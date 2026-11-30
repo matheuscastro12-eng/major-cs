@@ -7,14 +7,19 @@
   "playoffsStart": "2026-12-10",
   "listDate": "2026-11-02",
   "status": "oficial",
-  "updatedAt": "2026-11-02",
+  "updatedAt": "2026-11-30",
   "sources": [
    "https://www.hltv.org/news/45879/pgl-major-singapore-invites-set",
    "https://www.hotspawn.com/counter-strike/news/pgl-major-singapore-2026-invites-set",
    "https://github.com/ValveSoftware/counter-strike_regional_standings/blob/main/live/2026/standings_global_2026_10_05.md",
-   "https://cs2major.com/"
+   "https://cs2major.com/",
+   "https://news.pglesports.com/news/1794219566606-pgl-major-singapore-2026-team-rosters",
+   "https://www.hltv.org/news/45950/pgl-reveals-singapore-major-rosters",
+   "https://skinsmonkey.com/blog/singapore-major-stage-2/",
+   "https://www.keengamer.com/articles/features/reportages/pgl-major-singapore-2026-stage-1-results-flyquest-and-nip-lead-eight-teams-into-stage-2/"
   ],
-  "note": "OFICIAL (02/11/2026): os 32 convidados e o Stage de cada um vêm do anúncio de 02/11 (HLTV e Hotspawn, que batem). A ordem dos seeds DENTRO de cada Stage segue a VRS global oficial da Valve de 05/10/2026 (rankRef), a mais recente publicada no repositório da Valve; a de 02/11 ainda não saiu lá — quando sair, reordenar os seeds de cada Stage por ela. Elencos (roster) = VRS da Valve de 05/10 (rosterSource = página do time). rating dos times novos = 19,884 × média de mira/consistência/clutch dos 5 melhores do bo3-2026.json + 4,989 × teamwork − 479,9 (regressão nos 31 times da projeção, erro médio 0,3); os que já estavam mantêm o rating."
+  "note": "OFICIAL: os 32 convidados e o Stage de cada um vêm da lista oficial de 02/11/2026 (HLTV e Hotspawn, que batem); a ordem dos seeds dentro de cada Stage segue a VRS global da Valve de 05/10/2026 (rankRef). Elencos (roster) = lista travada da PGL de 09/11/2026 com os stand-ins anunciados (standIns), conferida nos relatos das partidas até 30/11/2026 (rosterSource = página da PGL nos times que mudaram; nos demais, a página do time na VRS, que bate com a PGL). Na PGL, quatro times jogam com nome de evento (eventName) por causa das regras de apostas de Singapura: BC.Game = GOSH, 1win = The One, PARIVISION = PVISION, BetBoom = BB TEAM. rating dos times novos = 19,884 × média de mira/consistência/clutch dos 5 do bo3-2026.json + 4,989 × teamwork − 479,9 (regressão nos 31 times da projeção, erro médio 0,3). Nos 7 times cujo cinco mudou (Legacy, FUT, Astralis, 9z, PARIVISION, The MongolZ, Chinggis Warriors), o rating foi recalculado pela mesma fórmula com o teamwork constante: rating antigo + 19,884 × (média nova − média antiga) — scripts/major-sg-roster-ratings.mts. Os outros mantêm o rating.",
+  "rostersDate": "2026-11-09"
  },
  "teams": [
   {
@@ -47,7 +52,7 @@
    "tag": "LGC",
    "country": "br",
    "seed": 2,
-   "rating": 1580,
+   "rating": 1569,
    "colors": [
     "#514f1f",
     "#a5e25a"
@@ -60,10 +65,16 @@
     "arT",
     "dumau",
     "latto",
-    "n1ssim",
+    "ksloks",
     "try"
    ],
-   "rosterSource": "https://github.com/ValveSoftware/counter-strike_regional_standings/blob/main/live/2026/details/2026_10_05/0002--legacy--art-dumau-latto-n1ssim-try.md"
+   "rosterSource": "https://news.pglesports.com/news/1794219566606-pgl-major-singapore-2026-team-rosters",
+   "standIns": [
+    {
+     "in": "ksloks",
+     "out": "n1ssim"
+    }
+   ]
   },
   {
    "id": "team-vitality",
@@ -87,7 +98,13 @@
     "ropz",
     "ZywOo"
    ],
-   "rosterSource": "https://github.com/ValveSoftware/counter-strike_regional_standings/blob/main/live/2026/details/2026_10_05/0003--vitality--apex-flamez-mezii-ropz-zywoo.md"
+   "rosterSource": "https://github.com/ValveSoftware/counter-strike_regional_standings/blob/main/live/2026/details/2026_10_05/0003--vitality--apex-flamez-mezii-ropz-zywoo.md",
+   "standIns": [
+    {
+     "in": "apEX",
+     "out": "jL"
+    }
+   ]
   },
   {
    "id": "mouz",
@@ -207,7 +224,8 @@
     "S1ren",
     "zorte"
    ],
-   "rosterSource": "https://github.com/ValveSoftware/counter-strike_regional_standings/blob/main/live/2026/details/2026_10_05/0011--betboom--boombl4-d1ledez-magnojez-s1ren-zorte.md"
+   "rosterSource": "https://github.com/ValveSoftware/counter-strike_regional_standings/blob/main/live/2026/details/2026_10_05/0011--betboom--boombl4-d1ledez-magnojez-s1ren-zorte.md",
+   "eventName": "BB TEAM"
   },
   {
    "id": "g2-esports",
@@ -239,7 +257,7 @@
    "tag": "FUT",
    "country": "tr",
    "seed": 10,
-   "rating": 1543,
+   "rating": 1559,
    "colors": [
     "#1f5137",
     "#5ae2e0"
@@ -249,13 +267,19 @@
    "rankRef": 8,
    "bo3Id": "bo3_team_20832",
    "roster": [
-    "cmtry",
+    "SunPayus",
     "dem0n",
     "dziugss",
     "Krabeni",
     "xfl0ud"
    ],
-   "rosterSource": "https://github.com/ValveSoftware/counter-strike_regional_standings/blob/main/live/2026/details/2026_10_05/0008--fut--cmtry-dem0n-dziugss-krabeni-xfl0ud.md"
+   "rosterSource": "https://news.pglesports.com/news/1794219566606-pgl-major-singapore-2026-team-rosters",
+   "standIns": [
+    {
+     "in": "SunPayus",
+     "out": "cmtry"
+    }
+   ]
   },
   {
    "id": "astralis",
@@ -263,7 +287,7 @@
    "tag": "AST",
    "country": "dk",
    "seed": 11,
-   "rating": 1500,
+   "rating": 1464,
    "colors": [
     "#231f51",
     "#a95ae2"
@@ -273,13 +297,19 @@
    "rankRef": 10,
    "bo3Id": "bo3_team_794",
    "roster": [
-    "HooXi",
-    "jabbi",
     "phzy",
+    "Staehr",
     "ryu",
-    "Staehr"
+    "siuhy",
+    "Anlelele"
    ],
-   "rosterSource": "https://github.com/ValveSoftware/counter-strike_regional_standings/blob/main/live/2026/details/2026_10_05/0010--astralis--hooxi-jabbi-phzy-ryu-staehr.md"
+   "rosterSource": "https://news.pglesports.com/news/1794219566606-pgl-major-singapore-2026-team-rosters",
+   "standIns": [
+    {
+     "in": "Anlelele",
+     "out": "jabbi"
+    }
+   ]
   },
   {
    "id": "mibr",
@@ -375,7 +405,8 @@
     "fame",
     "nafany"
    ],
-   "rosterSource": "https://github.com/ValveSoftware/counter-strike_regional_standings/blob/main/live/2026/details/2026_10_05/0038--1win--artfr0st-ax1le-belchonokk-fame-nafany.md"
+   "rosterSource": "https://github.com/ValveSoftware/counter-strike_regional_standings/blob/main/live/2026/details/2026_10_05/0038--1win--artfr0st-ax1le-belchonokk-fame-nafany.md",
+   "eventName": "The One"
   },
   {
    "id": "the-mongolz",
@@ -383,7 +414,7 @@
    "tag": "MGLZ",
    "country": "mn",
    "seed": 16,
-   "rating": 1555,
+   "rating": 1536,
    "colors": [
     "#1f5151",
     "#5aa0e2"
@@ -393,13 +424,13 @@
    "rankRef": 49,
    "bo3Id": "bo3_team_736",
    "roster": [
-    "910",
     "bLitz",
-    "DarkMeister",
-    "Techno",
-    "tikuak"
+    "Techno4K",
+    "910",
+    "cobrazera",
+    "nin9"
    ],
-   "rosterSource": "https://github.com/ValveSoftware/counter-strike_regional_standings/blob/main/live/2026/details/2026_10_05/0049--the_mongolz--910-blitz-darkmeister-techno-tikuak.md"
+   "rosterSource": "https://news.pglesports.com/news/1794219566606-pgl-major-singapore-2026-team-rosters"
   },
   {
    "id": "heroic",
@@ -431,7 +462,7 @@
    "tag": "9Z",
    "country": "ar",
    "seed": 18,
-   "rating": 1559,
+   "rating": 1548,
    "colors": [
     "#39511f",
     "#5de25a"
@@ -445,9 +476,15 @@
     "HUASOPEEK",
     "luchov",
     "max",
-    "meyern"
+    "history"
    ],
-   "rosterSource": "https://github.com/ValveSoftware/counter-strike_regional_standings/blob/main/live/2026/details/2026_10_05/0017--9z--dgt-huasopeek-luchov-max-meyern.md"
+   "rosterSource": "https://news.pglesports.com/news/1794219566606-pgl-major-singapore-2026-team-rosters",
+   "standIns": [
+    {
+     "in": "history",
+     "out": "meyern"
+    }
+   ]
   },
   {
    "id": "ninjas-in-pyjamas",
@@ -599,7 +636,7 @@
    "tag": "PRV",
    "country": "ru",
    "seed": 25,
-   "rating": 1547,
+   "rating": 1542,
    "colors": [
     "#471f51",
     "#e25ab9"
@@ -611,11 +648,12 @@
    "roster": [
     "FL1T",
     "Jame",
-    "slaxejezzz",
+    "HObbit",
     "xiELO",
     "zweih"
    ],
-   "rosterSource": "https://github.com/ValveSoftware/counter-strike_regional_standings/blob/main/live/2026/details/2026_10_05/0036--parivision--fl1t-jame-slaxejezzz-xielo-zweih.md"
+   "rosterSource": "https://news.pglesports.com/news/1794219566606-pgl-major-singapore-2026-team-rosters",
+   "eventName": "PVISION"
   },
   {
    "id": "dendele",
@@ -663,7 +701,8 @@
     "s1mple",
     "Senzu"
    ],
-   "rosterSource": "https://github.com/ValveSoftware/counter-strike_regional_standings/blob/main/live/2026/details/2026_10_05/0050--bc_game--asap-magisk-mzinho-s1mple-senzu.md"
+   "rosterSource": "https://github.com/ValveSoftware/counter-strike_regional_standings/blob/main/live/2026/details/2026_10_05/0050--bc_game--asap-magisk-mzinho-s1mple-senzu.md",
+   "eventName": "GOSH"
   },
   {
    "id": "imperial",
@@ -767,7 +806,7 @@
    "tag": "CW",
    "country": "mn",
    "seed": 32,
-   "rating": 1331,
+   "rating": 1354,
    "colors": [
     "#1f2851",
     "#855ae2"
@@ -777,13 +816,13 @@
    "rankRef": 87,
    "bo3Id": "bo3_team_9974",
    "roster": [
-    "cool4st",
-    "fury5k",
     "ROUX",
     "sk0R",
-    "yAmi"
+    "cool4st",
+    "fury5k",
+    "tikuak"
    ],
-   "rosterSource": "https://github.com/ValveSoftware/counter-strike_regional_standings/blob/main/live/2026/details/2026_10_05/0087--chinggis_warriors--cool4st-fury5k-roux-sk0r-yami.md"
+   "rosterSource": "https://news.pglesports.com/news/1794219566606-pgl-major-singapore-2026-team-rosters"
   }
  ]
 }

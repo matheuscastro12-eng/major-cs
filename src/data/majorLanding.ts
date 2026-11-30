@@ -94,9 +94,9 @@ export const MAJOR_FAVORITES: {
   status: 'oficial',
   listDate: '2026-11-02',
   teams: [
-    { id: 'team-vitality', tag: 'VIT', name: 'Team Vitality', pct: 29 },
-    { id: 'team-spirit', tag: 'TS', name: 'Team Spirit', pct: 24 },
-    { id: 'team-falcons', tag: 'FLC', name: 'Team Falcons', pct: 15.7 },
-    { id: 'furia', tag: 'FURIA', name: 'FURIA', pct: 12.4 },
+    { id: 'team-vitality', tag: 'VIT', name: 'Team Vitality', pct: 29.2 },
+    { id: 'team-spirit', tag: 'TS', name: 'Team Spirit', pct: 23.4 },
+    { id: 'team-falcons', tag: 'FLC', name: 'Team Falcons', pct: 17.1 },
+    { id: 'furia', tag: 'FURIA', name: 'FURIA', pct: 13 },
   ],
 };
