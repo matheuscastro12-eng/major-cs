@@ -34,6 +34,10 @@ export interface MajorTeam {
   roster?: string[];
   /** link da fonte do elenco (página do time na VRS da Valve) */
   rosterSource?: string;
+  /** nome com que o time joga no evento (regras de apostas de Singapura), ex.: BC.Game = GOSH */
+  eventName?: string;
+  /** stand-ins do elenco: quem entrou (in) no lugar de quem (out) */
+  standIns?: { in: string; out: string }[];
 }
 
 export interface MajorData {
@@ -44,6 +48,8 @@ export interface MajorData {
     end: string;
     playoffsStart: string;
     listDate: string;     // data da lista oficial de times
+    /** data da lista de elencos (AAAA-MM-DD) */
+    rostersDate?: string;
     status: 'projecao' | 'oficial';
     updatedAt: string;
     sources: string[];
