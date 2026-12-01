@@ -552,6 +552,13 @@ export default function App() {
   // `checkoutNick` é o jogador do RtP citado no reforço do Pix.
   const [inlineCheckout, setInlineCheckout] = useState(false);
   const [checkoutNick, setCheckoutNick] = useState('');
+  // funil: home-ultimate é a maior trava sem nenhum checkout_open em 28d (128
+  // visitantes únicos, 0 conversão) e era a única superfície de venda que ainda
+  // caía no formulário padrão (cartão) — upsell-card, ultimate-guest e rtp-demo
+  // já abrem com o QR Pix na hora (dado real: Pix confirma muito mais que o
+  // Stripe). Flag própria (não reusa inlineCheckout) pra não mexer na tela de
+  // destino pós-cadastro, só no método padrão do pagamento.
+  const [utGatePixFirst, setUtGatePixFirst] = useState(false);
   const openInlineCheckout = (src: string, nick?: string) => {
     setCheckoutSrc(src); // first-touch: se a trava/cliff já marcou a origem, ela fica
     setCheckoutNick(nick ?? '');
@@ -1387,13 +1394,13 @@ export default function App() {
         <AccountModal
           initialMode={authMode}
           payingAccount={account}
-          pixFirst={screen === 'rtp' || inlineCheckout || (!!account && !account.paid)} // conta grátis logada: QR Pix na hora (cartão logo abaixo)
+          pixFirst={screen === 'rtp' || inlineCheckout || utGatePixFirst || (!!account && !account.paid)} // conta grátis logada: QR Pix na hora (cartão logo abaixo)
           playerNick={checkoutNick}
-          onClose={() => { setAuthOpen(false); setAuthMode('login'); setInlineCheckout(false); }}
+          onClose={() => { setAuthOpen(false); setAuthMode('login'); setInlineCheckout(false); setUtGatePixFirst(false); }}
           onCheckout={startCheckout}
           onPixPaid={() => setPaidToast(true)}
           onPlay={async () => {
-            setAuthOpen(false); setInlineCheckout(false);
+            setAuthOpen(false); setInlineCheckout(false); setUtGatePixFirst(false);
             await refreshAccount();
             // checkout in-place (trava do RtP, upsell): fica na mesma tela — o
             // RoadToPro sai da trava sozinho (demo=false) no MESMO save.
@@ -1408,8 +1415,11 @@ export default function App() {
              e checkout_open baixo (~0,4-0,6%) contra ~1% do upsell-card — a
              diferença é que "Entrar" já abre o AccountModal na hora (authOpen)
              enquanto "Criar conta" mandava pra landing inteira, exigindo achar
-             o CTA de novo. Alinha o cadastro ao mesmo atalho do login. */
-          onSignup={() => { setUtGateOpen(false); setAuthMode('signup'); setAuthOpen(true); }}
+             o CTA de novo. Alinha o cadastro ao mesmo atalho do login.
+             28d mais recentes: 128 visitantes únicos nesta trava, 0
+             checkout_open — e era a única vitrine que não abria o passo de
+             pagamento já no Pix (utGatePixFirst, acima). */
+          onSignup={() => { setUtGateOpen(false); setUtGatePixFirst(true); setAuthMode('signup'); setAuthOpen(true); }}
           onLogin={() => { setUtGateOpen(false); setAuthMode('login'); setAuthOpen(true); }}
           onGuest={() => { setUtGateOpen(false); enableUtGuest(); setScreen('ultimate'); }}
         />
