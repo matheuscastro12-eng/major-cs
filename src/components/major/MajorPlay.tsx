@@ -180,6 +180,10 @@ function trackCampaignDone(c: MajorCampaign): boolean {
   const v = campaignView(D, c);
   if (v.next || !v.result) return false;
   track('major_sg_campaign_done', { champion: v.result.playoffs.champion === c.teamId ? 1 : 0 });
+  // conv/loop-20261206: zerar um Major inteiro é o maior momento de orgulho da
+  // vitrine livre, e até aqui nenhuma tela mostrava a oferta da vitalícia pra
+  // quem acabou de fazer isso (UpsellCard já ignora contas pagas por conta própria).
+  window.dispatchEvent(new CustomEvent('rtm:upsell', { detail: { trigger: 'major-sg-done' } }));
   return true;
 }
 
