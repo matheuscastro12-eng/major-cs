@@ -38,6 +38,12 @@ const HOOKS: Record<string, string> = {
   'split-win': 'Você acabou de conquistar um título. Que tal guardar essa campanha pra sempre?',
   'major': 'Campanha histórica! Não perca esse progresso.',
   'major-stage': 'Você se classificou pro MAJOR! Esse momento é histórico — garante ele na nuvem.',
+  // conv/loop-20261206: Modo Major (vitrine livre) virou ~35-40% das visitas
+  // semanais desde o lançamento (30/10), mas o único gancho de ativação dele
+  // era o pick'em — que já não trava (0 checkouts em 201 sessões, ver
+  // paywallGate.ts). Quem joga uma campanha inteira do Major de graça
+  // (major_sg_campaign_done, ~150 sessões/28d) nunca via NENHUM upsell.
+  'major-sg-done': 'Você zerou um Major inteiro de graça! Garanta essa campanha (e as próximas) salvas na nuvem com a conta vitalícia.',
   'world-1': 'TOPO DO MUNDO! Você é o #1 do VRS. Apoiadores eternizam essa marca no ladder vitalício.',
   'milestone': 'Sua carreira está ficando séria. Garanta que ela não se perca.',
   'save-risk': 'Seu progresso fica só neste navegador. Uma conta guarda tudo na nuvem.',
@@ -138,9 +144,12 @@ export function UpsellCard({ onUpgrade, onGuestUpgrade, onPixPaid }: { onUpgrade
       setHook(HOOKS[trigger ?? 'default'] ?? HOOKS.default);
       setCardSwitching(false); // botão de cartão destravado a cada abertura (só UI)
       setOpen(true);
-      // 'market' segue com src próprio (efeito isolado do gancho); os demais
-      // dividem 'upsell-card' e se separam pelo moment
-      trackPaywallView(trigger === 'market' ? 'upsell-card-market' : 'upsell-card', { moment, cap: PW.cap, variant: PW_VARIANT });
+      // 'market' e 'major-sg-done' seguem com src próprio (medem o efeito
+      // isolado do gancho); os demais dividem 'upsell-card' e se separam pelo moment
+      trackPaywallView(
+        trigger === 'market' ? 'upsell-card-market' : trigger === 'major-sg-done' ? 'major-sg-done' : 'upsell-card',
+        { moment, cap: PW.cap, variant: PW_VARIANT },
+      );
       localStorage.setItem(LAST_KEY, String(Date.now()));
     };
     window.addEventListener('rtm:upsell', onEvt);
