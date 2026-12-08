@@ -999,7 +999,17 @@ export function Landing({ onPlay, onCheckout, openSignup, onMajor, onDoor }: {
   // chegou de uma trava (home-rtp, wl-lock...) mantém a origem original.
   // src por botão: landing-nav, landing-hero, landing-pricing, landing-final e
   // landing-ghost; o "Entrar" segue com o src padrão 'landing'.
-  const openAcct = (mode: 'signup' | 'login' = 'signup', src: string = 'landing') => { setCheckoutSrc(src); setAcctMode(mode); setAcct(true); };
+  // funil: a landing conta só 1 paywall_view por visita inteira (App.tsx), e
+  // o checkout_open é raríssimo (28d: ~0,07% das ~2800 sessões que veem a
+  // landing) — sem nada entre esses dois pontos não dá pra saber SE o
+  // problema é o CTA (quase ninguém clica) ou o formulário (clica e some no
+  // e-mail). paywall_view com src próprio por botão (ex.: 'landing-hero-click')
+  // mede o clique de verdade, separado por posição, pra achar o gargalo real.
+  const openAcct = (mode: 'signup' | 'login' = 'signup', src: string = 'landing') => {
+    setCheckoutSrc(src);
+    if (mode === 'signup') trackPaywallView(`${src}-click`);
+    setAcctMode(mode); setAcct(true);
+  };
   // conta grátis já logada (cadastro pendente) que chegou aqui pra pagar (trava do
   // perfil/ranking → goToCheckout, /?criar): vai direto pro passo do pagamento,
   // sem refazer o cadastro (antes: os 4 campos + o aceite de novo).
