@@ -111,19 +111,23 @@ export function WeekendLeague({ account, onHub, onPlay, onCreateAccount }: { acc
             </p>
             {/* funil: era um <a href="/"> cru — reload da página inteira, sem
                 setCheckoutSrc, sem abrir o modal de conta direto. Já foi
-                trocado por um botão real, mas o botão continuava com o peso
-                visual de link de texto sublinhado (sem fundo, sem padding).
-                23 sids viram esse convite em 28d e 0 chegaram a signup_start/
-                checkout_open com src 'wl-guest' — o mesmo padrão de link fraco
-                que já emagreceu outras superfícies (ex.: home-skip, hoje
-                0,29% × 0,85%+ do botão equivalente). Aqui o convite é pra
-                conta GRÁTIS (sem preço, sem trava) — só o peso visual muda,
-                pro mesmo padrão `variant="gold"` já usado nos outros 2
-                botões desta tela. Mede pelo mesmo src que já existia. */}
+                trocado por um botão real, mas o padrão continua em 0 de 13
+                sids/28d chegando a signup_start (amostra pequena — ajuste
+                abaixo é HEURÍSTICA, não conclusão). Causa provável: o botão
+                promete conta "grátis", mas abre o MESMO modal usado em todo
+                paywall v2, que mostra o preço da vitalícia ANTES do campo de
+                e-mail — quem clicou esperando algo sem custo pode fechar ali
+                achando que caiu numa pegadinha, sem nem tentar o e-mail. A
+                legenda abaixo avisa o que vem a seguir sem prometer nada que
+                o modal não cumpra (cadastro é só e-mail; dá pra sair da tela
+                de preço sem pagar e continuar como conta grátis). */}
             {onCreateAccount ? (
-              <Button variant="gold" onClick={() => { setCheckoutSrc('wl-guest'); onCreateAccount(); }}>
-                {ct('Criar conta grátis / entrar →')}
-              </Button>
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+                <Button variant="gold" onClick={() => { setCheckoutSrc('wl-guest'); onCreateAccount(); }}>
+                  {ct('Criar conta grátis / entrar →')}
+                </Button>
+                <small className="ds-dim" style={{ fontSize: '10.5px' }}>{ct('só o e-mail pra começar · decide pagar (ou não) depois')}</small>
+              </div>
             ) : (
               <a href="/" style={{ color: 'var(--rtm-link)', fontWeight: 700, fontSize: '13px' }}>{ct('Criar conta grátis / entrar →')}</a>
             )}
