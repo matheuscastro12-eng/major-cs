@@ -684,6 +684,13 @@ export function AccountModal({ onClose, onCheckout, onPlay, onPixPaid, initialMo
   const blockedMessage = (reason: BlockReason): string => ({
     email: ct('Preencha um e-mail válido.'),
   })[reason];
+  // funil: dado real (28d) mostra 10 sessões travando em checkout_blocked
+  // (e-mail vazio/inválido) e 9 delas NUNCA voltam a abrir o checkout — o aviso
+  // de texto embaixo do campo passa batido. Joga o foco de volta pro campo (e
+  // rola ele pra tela, no celular o teclado pode cobrir a área) pra quem clicou
+  // errado corrigir na hora, sem precisar achar o erro sozinho.
+  const emailRef = useRef<HTMLInputElement>(null);
+  const focusEmail = () => { emailRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }); emailRef.current?.focus(); };
   // e-mail que já tem conta: o servidor manda entrar com a senha → vira login
   const handleAccountErr = (e: unknown) => {
     if (e instanceof AccountError && e.status === 409 && e.data.login) { setMode('login'); setPw(''); }
@@ -701,7 +708,7 @@ export function AccountModal({ onClose, onCheckout, onPlay, onPixPaid, initialMo
     if (busy) return;
     if (mode === 'signup') {
       const reason = signupBlockReason();
-      if (reason) { setErr(blockedMessage(reason)); trackCheckoutBlocked(reason); return; }
+      if (reason) { setErr(blockedMessage(reason)); trackCheckoutBlocked(reason); focusEmail(); return; }
     } else if (!valid) return;
     setBusy(true); setErr('');
     try {
@@ -735,7 +742,7 @@ export function AccountModal({ onClose, onCheckout, onPlay, onPixPaid, initialMo
   const goPix = async () => {
     if (busy) return;
     const reason = signupBlockReason(); // só bloqueia no cadastro; no modo 'pay' não há formulário
-    if (reason) { setErr(blockedMessage(reason)); trackCheckoutBlocked(reason); return; }
+    if (reason) { setErr(blockedMessage(reason)); trackCheckoutBlocked(reason); focusEmail(); return; }
     setBusy(true); setErr('');
     try {
       const acct = pixEmail ? { email: pixEmail, paid: false } : await resolveAccount();
@@ -837,7 +844,7 @@ export function AccountModal({ onClose, onCheckout, onPlay, onPixPaid, initialMo
       {info && mode !== 'signup' && !pixStep && <p style={{ color: 'var(--c-win)', fontSize: '0.8rem', margin: '0 0 12px' }}>{info}</p>}
       {mode === 'pay' || pixStep ? null : mode !== 'reset' ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-          <div><label style={lbl}>{ct('E-mail')}</label><input style={input} value={email} onChange={(e) => setEmail(e.target.value)} placeholder={ct("voce@email.com")} type="email" autoComplete="email" inputMode="email" onKeyDown={(e) => e.key === 'Enter' && mode === 'signup' && goPix()} /></div>
+          <div><label style={lbl}>{ct('E-mail')}</label><input ref={emailRef} style={input} value={email} onChange={(e) => setEmail(e.target.value)} placeholder={ct("voce@email.com")} type="email" autoComplete="email" inputMode="email" onKeyDown={(e) => e.key === 'Enter' && mode === 'signup' && goPix()} /></div>
           {mode === 'signup' && <p style={{ margin: '-6px 0 0', fontSize: '0.72rem', color: 'var(--em-muted)' }}>{ct('Só o e-mail. Nick e senha você cria depois que o Pix confirmar.')}</p>}
           {mode === 'login' && <div>
             <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
