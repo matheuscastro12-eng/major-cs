@@ -11,7 +11,7 @@ import { Button, Modal } from '../ds';
 import { BrandMark } from '../brand';
 import { FounderCounter } from '../FounderCounter';
 import { ct } from '../../state/career-i18n';
-import { trackPaywallView } from '../../state/track';
+import { trackCheckoutCtaClick, trackPaywallView } from '../../state/track';
 import { priceLabel, usePrice } from '../../state/price';
 
 export function UltimateGate({
@@ -57,7 +57,11 @@ export function UltimateGate({
         <FounderCounter style={{ marginTop: 10 }} />
       </div>
 
-      <Button variant="gold" style={{ width: '100%' }} onClick={onSignup}>
+      {/* funil: 147 paywall_view('home-ultimate')/28d e ZERO checkout_open no
+          mesmo período — este clique é o degrau que faltava pra saber se
+          ninguém toca aqui ou se o cadastro/checkout que vem depois é que
+          perde todo mundo (ver trackCheckoutCtaClick em state/track.ts). */}
+      <Button variant="gold" style={{ width: '100%' }} onClick={() => { trackCheckoutCtaClick('home-ultimate'); onSignup(); }}>
         {ct('Criar conta vitalícia')}
       </Button>
       <p style={{ fontSize: '0.8rem', color: 'var(--em-muted)', textAlign: 'center', margin: '12px 0' }}>

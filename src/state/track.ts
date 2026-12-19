@@ -30,7 +30,7 @@ export function sessionId(): string {
 // share_card {kind, channel} entra aqui: 1 evento por clique em compartilhar —
 // volume ínfimo e é o numerador do K-factor (quanto compartilhamento vira visita).
 const FUNNEL_TYPES = new Set([
-  'paywall_view', 'checkout_open', 'checkout_abandon', 'checkout_error', 'checkout_blocked', 'pix_copy_click', 'signup_start', 'signup_done', 'rtp_demo', 'ult_funnel', 'share_card',
+  'paywall_view', 'checkout_cta_click', 'checkout_open', 'checkout_abandon', 'checkout_error', 'checkout_blocked', 'pix_copy_click', 'signup_start', 'signup_done', 'rtp_demo', 'ult_funnel', 'share_card',
   // [medição do Major e da ativação] marcos raros, sem dado pessoal (só sid, ref e o modo/superfície)
   'major_sg_view', 'major_vitrine_click', 'major_pickem_submit', 'major_sg_campaign_done', 'first_match_done',
   // game_start/game_end (modo clássico): o corte de custo 3bf5f3f transformou
@@ -67,7 +67,7 @@ function seenOnce(key: string): boolean {
   return false;
 }
 // eventos de VENDA que carregam o ref de compartilhamento da sessão (first-touch)
-const REF_TYPES = new Set(['paywall_view', 'checkout_open', 'checkout_abandon', 'checkout_error', 'pix_copy_click', 'signup_start', 'signup_done']);
+const REF_TYPES = new Set(['paywall_view', 'checkout_cta_click', 'checkout_open', 'checkout_abandon', 'checkout_error', 'pix_copy_click', 'signup_start', 'signup_done']);
 
 // ─── ATRIBUIÇÃO DE COMPARTILHAMENTO ──────────────────────────────────────────
 // Links gerados por state/shareLink.ts chegam com ?ref=daily&utm_source=share…
@@ -104,7 +104,7 @@ export function sessionAttribution(): Record<string, string> {
 }
 
 // variante do A/B dos cards de oferta (state/offerAb.ts registra o getter — evita import circular)
-const OFFER_AB_TYPES = new Set(['paywall_view', 'checkout_open', 'signup_done']);
+const OFFER_AB_TYPES = new Set(['paywall_view', 'checkout_cta_click', 'checkout_open', 'signup_done']);
 let offerVariantGetter: (() => string) | null = null;
 export function registerOfferVariant(get: () => string): void { offerVariantGetter = get; }
 function withOfferVariant(type: string, data: Record<string, unknown>): Record<string, unknown> {
@@ -237,6 +237,18 @@ export function setCheckoutSrc(src: string): void {
 
 function getCheckoutSrc(): string {
   try { return sessionStorage.getItem(SRC_KEY) || memorySrc; } catch { return memorySrc; }
+}
+
+// funil: dado real (28d) — home-ultimate (UltimateGate, trava de quem tenta o
+// Ultimate deslogado) tem 147 paywall_view e ZERO checkout_open no período. O
+// clique em "Criar conta vitalícia" só vira sinal lá na frente, no submit do
+// cadastro (signup_start) ou no checkout — sem evento no meio, não dá pra
+// separar "ninguém toca no CTA" de "toca e o cadastro/checkout seguinte
+// perde todo mundo". 1x por sessão por src, igual ao paywall_view; dispara no
+// clique, antes de abrir o AccountModal.
+export function trackCheckoutCtaClick(src: string): void {
+  if (seenOnce(`checkout_cta_click:${src}`)) return;
+  track('checkout_cta_click', { src });
 }
 
 /** A UI de pagamento da vitalícia abriu de verdade (redirect Stripe ou QR Pix). */
