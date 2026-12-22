@@ -36,6 +36,60 @@ Efeitos, letras dos bombsites, céu, horizonte e os sons sintetizados também s�
 Nenhuma textura, modelo de personagem, arma ou som do Counter-Strike é usado. Counter-Strike e CS2 são marcas da Valve Corporation,
 que não tem relação com este projeto. Publicar comercialmente com essas malhas e radares pede uma decisão jurídica antes.
 
+## Fotos de jogadores
+
+**Não são assets abertos.** Os arquivos ficam em `public/players/`:
+
+- `webp-*.webp`: retratos do [bo3.gg](https://bo3.gg);
+- `liq-*.webp`: fotos do [Liquipedia Commons](https://liquipedia.net/commons), reduzidas para 480 px de largura. Nas 40 listadas
+  abaixo a página do arquivo diz `license=permission`: o fotógrafo ou organizador autorizou a **Liquipedia**, não este projeto. As
+  demais `liq-*` entraram antes e não foram conferidas.
+
+Uso comercial pede autorização dos donos ou a troca das fotos antes.
+
+| Jogador | Arquivo | Original no Liquipedia Commons | Autor | Direitos |
+|---|---|---|---|---|
+| nin9 | `liq-8ec7a1a252d9e10d.webp` | Nin9 at IEM Beijing 2026.jpg | Enos Ku | ESL Gaming GmbH |
+| Techno4K | `liq-7e7c29f92c75cb01.webp` | Techno4K at BLAST Open Spring 2026.jpg | Stephanie Lindgren | BLAST |
+| Anlelele | `liq-30ef71f5979b8d2a.webp` | Anlelele at PGL Major Singapore 2026.jpg | Adela Sznajder | SC PGL Esports S.R.L. |
+| kyxsan | `liq-4746e3b512b469a0.webp` | Kyxsan at StarLadder StarSeries Fall 2026.jpg | StarLadder | StarLadder |
+| Jimpphat | `liq-f922b85d82a7f806.webp` | Jimpphat at StarLadder StarSeries Fall 2026.jpg | StarLadder | StarLadder |
+| JBOEN | `liq-e6761c2305c48ba0.webp` | JBOEN at BLAST Bounty Summer 2026.jpg | João Ferreira | BLAST |
+| r1nkle | `liq-41c6a835c0a72be4.webp` | R1nkle at BLAST Open Fall 2026.jpg | Sophie Barrowclough | BLAST |
+| Jorko | `liq-4108dcbe1a1674ed.webp` | Jorko at BLAST Bounty Summer 2026.jpg | João Ferreira | BLAST |
+| mir | `liq-9e9347e37d5cc6c6.webp` | Mir at Esports World Cup 2026 LCQ.jpg | Esports World Cup | Esports World Cup |
+| AquaRS | `liq-0cd181943437d128.webp` | AquaRS at Stake Pulse Beat II.jpg | Stephanie Lindgren - Esports Photographer | Stephanie Lindgren |
+| Patsi | `liq-1798aab2b2ecd73c.webp` | Patsi at Roman Imperium Cup VII.jpg | Roman Imperium Cup | Roman Imperium Cup |
+| FL1T | `liq-d1ded9f4db24996b.webp` | FL1T at Esports World Cup 2026.jpg | Esports World Cup | Esports World Cup |
+| HObbit | `liq-f88008a9624cf4f0.webp` | HObbit at ESL Pro League S24.jpg | Adela Sznajder | ESL Gaming GmbH |
+| aliStair | `liq-fd16149558fa8762.webp` | AliStair at IEM Cologne 2026.jpg | Adela Sznajder | ESL Gaming GmbH |
+| reck | `liq-9696ec14c1003d57.webp` | Reck at Stake Ranked Episode 3.jpg | StarLadder | StarLadder |
+| shalfey | `liq-0598ac660b34da11.webp` | Shalfey at Stake Ranked Episode 6.jpg | StarLadder | StarLadder |
+| Kursy | `liq-fb0945e8bdc6ff9d.webp` | Kursy at Journey Winter 2026.jpg | Luc Bouchon | Luc Bouchon |
+| s1zzi | `liq-6a12d5cb82804c18.webp` | S1zzi at BLAST Open Spring 2026.jpg | Stephanie Lindgren | BLAST |
+| teme | `liq-7235fe28f55ab054.webp` | Teme at Elisa Open Suomi S7.jpg | Janne Maljanen | Janne Maljanen |
+| millert | `liq-67a80398a372d574.webp` | Millert at Elisa Open Suomi S7.jpg | Petri Leppävuori | Petri Leppävuori |
+| L1haNg | `liq-16bad14aee906f71.webp` | L1haNg at PGL Bucharest 2025.jpg | Sebastian Pandelache | SC PGL Esports S.R.L. |
+| robo | `liq-9703bdbd7038a3c5.webp` | Robo at Stake Ranked Episode 4.jpg | StarLadder | StarLadder |
+| Ltz | `liq-21009074cb6edf2e.webp` | Ltz at Esports World Cup 2026 LCQ.jpg | Esports World Cup | Esports World Cup |
+| realziN | `liq-dd5732cb7b8e7ec9.webp` | RealziN DH Rio 2019.jpg | Alex Maxwel | DreamHack |
+| Topa | `liq-2ea4e9f8464e5451.webp` | Topa at IEM Rio Major 2022 EU RMR.png | VaKarM | VaKarM |
+| Woro2k | `liq-93bcceaf7278261d.webp` | Woro2k at IEM Katowice 2024.jpg | Adela Sznajder | ESL Gaming GmbH |
+| DemQQ | `liq-d74edce0b9917548.webp` | DemQQ at Roman Imperium Cup VIII.jpg | Roman Imperium Cup | Roman Imperium Cup |
+| misfit | `liq-9efdbdfcde201240.webp` | Misfit at DBE 2024.jpg | uru6u | uru6u |
+| ckzao | `liq-2a8123d40a918316.webp` | Ckzao @ PGL Antwerp 2022 Americas RMR.jpg | João Ferreira | SC PGL Esports S.R.L. |
+| gut0 | `liq-fa7a1646189ffec2.webp` | Gut0 Fragadelphia 11.jpg | Ivan Roichman | Ivan Roichman |
+| maxcel | `liq-d989174a5b240418.webp` | Maxcel paiN.jpg | paiN Gaming | paiN Gaming |
+| Xamp | `liq-09eddfd01dadc5b7.webp` | Bravos Xamp.png | Bravos Gaming | Bravos Gaming |
+| skullz | `liq-05c89a86053e3413.webp` | Skullz at SL Budapest Major 2025.jpg | StarLadder | StarLadder |
+| KHTEX | `liq-20ea3206ffb678c4.webp` | KHTEX StarSeries & i-League CS-GO Season 8.jpg | StarLadder | StarLadder |
+| land1n | `liq-b54232c7e0fb2ded.webp` | Land1n StarSeries i-League S 7.jpg | StarLadder | StarLadder |
+| delboNi | `liq-3e28818531cbf11f.webp` | DelboNi @ PGL Antwerp 2022 Americas RMR.jpg | João Ferreira | SC PGL Esports S.R.L. |
+| mlhzin | `liq-f50a7c98027dcb79.webp` | Mlhzin at BLAST Austin Major 2025.jpg | Stephanie Lindgren | BLAST |
+| nicks | `liq-550879d0dd73e688.webp` | Nicks at DBE 2024.jpg | uru6u | uru6u |
+| Juve | `liq-6174106907114fc0.webp` | Juve at Roman Imperium Cup VII.jpg | Roman Imperium Cup | Roman Imperium Cup |
+| steel | `liq-fc97372fac255127.webp` | Steel @ PGL Antwerp 2022 Americas RMR.jpg | João Ferreira | SC PGL Esports S.R.L. |
+
 ## A conferir
 
 - `public/maps/*` (fotos dos mapas nos menus): origem e licença não registradas no repositório.
