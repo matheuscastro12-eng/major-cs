@@ -161,6 +161,7 @@ export function redactMatch(view: LiveMatchState, secrets: SeatSecrets): LiveMat
     units: view.units.map((u, i) => (i < 5 ? u : hideEnemy(u))),
     activePlanId: plan?.id ?? null, activeCalloutLabel: plan?.name ?? null, tacticalBonus: plan?.winProbBonus ?? 0,
     roundPlanId: attacking ? view.roundPlanId : '',
+    ctSetupLabel: attacking ? null : view.ctSetupLabel ?? null, trStratLabel: attacking ? view.trStratLabel ?? null : null,
     targetSite: attacking || planted ? view.c4Site ?? view.targetSite : 'A',
     executeAtClockSec: attacking ? view.executeAtClockSec : 0, retakeAtC4Sec: attacking ? null : view.retakeAtC4Sec,
     ctRotated: attacking ? false : view.ctRotated, plantProgressSec: attacking ? view.plantProgressSec : 0,

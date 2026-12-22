@@ -11,6 +11,8 @@ import {
   clamp, computeClubStrength, computeMapAdvantage, computeTeamRating, getNextOpponent, hashSeed,
 } from './career.ts';
 import { flashArchitectBonus, headshotBonus, isEntering, playStyleEdge } from './playStyles.ts';
+import { classifyDemoBuy, ctRotationDelay, demoHeadshotRate, executeUtility, pickCtSetup, pickTrStrat } from './tactics/demoPlaybooks.ts';
+import type { DemoBuy, TrStrat } from './tactics/demoPlaybooks.ts';
 
 // ─── Regras ──────────────────────────────────────────────────────────────────
 
@@ -23,7 +25,6 @@ const SMOKE_SECONDS = 18;
 const MOLOTOV_SECONDS = 7;
 const INTERMISSION_SECONDS = 4;
 const TRACER_SECONDS = 0.35;
-const ROTATION_DELAY = 6;
 /** Tempo do CT para se agrupar antes da retomada. */
 const RETAKE_DELAY = 7;
 /** Sem plant até aqui, o TR inteiro converge para o bomb. */
@@ -328,17 +329,28 @@ function assignPlanRoutes(m: LiveMatchState, plan: TacticalPlan, units: LiveUnit
   }
 }
 
+/**
+ * Granadas do execute. Quando a strat veio das demos (sem plano escolhido), usa as smokes e a molotov que o TR mais
+ * jogou naquele bomb nas demos reais; com plano escolhido, valem as granadas do plano.
+ */
 function deployUtility(m: LiveMatchState, plan: TacticalPlan): void {
-  m.activeSmokes = [...plan.smokes];
+  const demo = m.trStratLabel ? executeUtility(m.mapId, m.targetSite) : [];
+  const smokes = [...new Set(demo.filter((u) => u.type === 'smoke').map((u) => u.target))].slice(0, 3);
+  const molly = demo.find((u) => u.type === 'molotov')?.target;
+  m.activeSmokes = smokes.length ? smokes : [...plan.smokes];
   m.smokeTimerSec = SMOKE_SECONDS;
-  m.activeMolotov = plan.molly;
+  m.activeMolotov = molly ?? plan.molly;
   m.molotovTimerSec = MOLOTOV_SECONDS;
 }
 
-function rotateDefenders(m: LiveMatchState, plan: TacticalPlan, units: LiveUnit[]): void {
+/**
+ * O plano diz para onde vai quem está nas posições clássicas. Os setups das demos usam outros callouts: quem não está na
+ * tabela e segura o lado oposto vai para o bomb atacado. Sem bomb (default), só a tabela vale.
+ */
+function rotateDefenders(m: LiveMatchState, plan: TacticalPlan, units: LiveUnit[], site: 'A' | 'B' | null): void {
   const rotations = new Map(plan.ctRotations ?? []);
   for (const unit of units) {
-    const to = rotations.get(nodeOf(unit));
+    const to = rotations.get(nodeOf(unit)) ?? (site && nearestSite(m, unit) !== site ? siteLandmark(m.mapId, site) : undefined);
     if (to) setRoute(unit, m.mapId, [to]);
   }
 }
@@ -415,10 +427,11 @@ export function applyTacticalTimeout(match: LiveMatchState, planId: string): Liv
   deployUtility(m, plan);
   const team = alive(m, m.userSide);
   if (m.userSide === 'CT') {
-    rotateDefenders(m, plan, team);
+    rotateDefenders(m, plan, team, getPlanSite(plan));
     return m;
   }
   m.roundPlanId = plan.id;
+  m.trStratLabel = null;
   if (m.c4State === 'carried') {
     m.targetSite = getPlanSite(plan) ?? m.targetSite;
     m.roundPhase = 'execute';
@@ -481,6 +494,7 @@ export function applyLiveQuickCall(match: LiveMatchState, side: Side, call: Live
     } else {
       const from = m.targetSite;
       m.targetSite = otherSite(from);
+      m.trStratLabel = null;
       m.roundPhase = 'execute';
       m.executeAtClockSec = m.roundClockSec;
       m.plantProgressSec = 0;
@@ -579,11 +593,34 @@ function pay(u: LiveUnit, amount: number): void {
 export const getUserScore = (m: LiveMatchState) => (m.userSide === 'TR' ? m.scoreTR : m.scoreCT);
 export const getOpponentScore = (m: LiveMatchState) => (m.userSide === 'TR' ? m.scoreCT : m.scoreTR);
 
+/** Valor médio de equipamento do lado, como nas demos: a pistola inicial vale 200. */
+function averageEquipment(m: LiveMatchState, side: Side): number {
+  const team = alive(m, side);
+  const value = (u: LiveUnit) => (WEAPONS[u.weapon].price || 200) + { none: 0, kevlar: 650, helmet: 1000 }[u.armor]
+    + (u.hasKit ? 400 : 0) + u.utilities.reduce((s, item) => s + UTILITY_PRICE[item], 0);
+  return team.reduce((s, u) => s + value(u), 0) / Math.max(1, team.length);
+}
+
+const demoBuyOf = (m: LiveMatchState, side: Side): DemoBuy => classifyDemoBuy(isPistolRound(m.round), averageEquipment(m, side));
+
+/** Plano da casa que mais parece com a strat real: default para default; no bomb, um que passe pela entrada sorteada. */
+function planForStrat(m: LiveMatchState, strat: TrStrat, rng: Rng): TacticalPlan {
+  const plans = MAP_TACTICAL_PLANS[m.mapId];
+  const defaults = plans.filter((p) => getPlanSite(p) === null);
+  const onSite = plans.filter((p) => getPlanSite(p) === strat.site);
+  if (defaults.length && (strat.shape === 'default' || !onSite.length)) return pick(rng, defaults);
+  const site = siteLandmark(m.mapId, strat.site);
+  const entry = strat.entry?.nodes.filter((n) => n !== site) ?? [];
+  const matching = onSite.filter((p) => p.routes.some((route) => entry.some((n) => route.includes(n))));
+  return pick(rng, matching.length ? matching : onSite.length ? onSite : plans);
+}
+
 function startRound(m: LiveMatchState, rng: Rng, orders: RoundOrders = {}): void {
   const positions = MAP_UNIT_POSITIONS[m.mapId];
+  // Um sorteio só da partida alimenta a parte tática. A semente não pode sair do id e do round, que o rival conhece no PvP.
+  const tacticsRng = makeRng(Math.floor(rng() * 4294967296));
   m.roundPhase = 'setup';
   m.roundClockSec = ROUND_SECONDS;
-  m.executeAtClockSec = 60 + rng() * 25;
   m.c4State = 'carried';
   m.c4Site = undefined;
   m.c4TimerSec = C4_SECONDS;
@@ -597,9 +634,6 @@ function startRound(m: LiveMatchState, rng: Rng, orders: RoundOrders = {}): void
   m.smokeTimerSec = m.molotovTimerSec = m.tracerTimerSec = 0;
   const userPlan = findPlan(m.mapId, orders.trPlanId ?? null)
     ?? (m.userSide === 'TR' ? findPlan(m.mapId, m.activePlanId) : undefined);
-  const plan = userPlan ?? pick(rng, MAP_TACTICAL_PLANS[m.mapId]);
-  m.roundPlanId = plan.id;
-  m.targetSite = getPlanSite(plan) ?? (rng() < 0.5 ? 'A' : 'B');
   m.quickCall = null;
   m.roundBonus = 0;
   m.clutch = null;
@@ -616,9 +650,23 @@ function startRound(m: LiveMatchState, rng: Rng, orders: RoundOrders = {}): void
     u.hp = 100;
     u.hasC4 = false;
     buyByOrder(u, orders.buy?.[u.side], isPistolRound(m.round), rng);
+  }
+
+  // Depois da compra: setup, ritmo e forma dependem dela.
+  const setup = pickCtSetup(m.mapId, demoBuyOf(m, 'CT'), tacticsRng);
+  m.ctSetupLabel = setup.label;
+  const fixedSite = userPlan && (getPlanSite(userPlan) ?? (rng() < 0.5 ? 'A' : 'B'));
+  const strat = pickTrStrat(m.mapId, demoBuyOf(m, 'TR'), tacticsRng, fixedSite);
+  const plan = userPlan ?? planForStrat(m, strat, tacticsRng);
+  m.roundPlanId = plan.id;
+  m.targetSite = strat.site;
+  m.executeAtClockSec = strat.executeAtClockSec;
+  // Com plano escolhido, quem dá nome à execução é ele.
+  m.trStratLabel = userPlan ? null : strat.label;
+  for (const u of m.units) {
     const index = slot[u.side]++;
     placeAt(u, u.side === 'TR' ? 'TSpawn' : 'CTSpawn');
-    setRoute(u, m.mapId, [(u.side === 'TR' ? positions.tr : positions.ct)[index]]);
+    setRoute(u, m.mapId, [u.side === 'TR' ? positions.tr[index] : setup.holds[index].landmark]);
   }
   const attackers = alive(m, 'TR');
   (attackers.find((u) => u.role === 'ANCHOR') ?? attackers[0]).hasC4 = true;
@@ -864,7 +912,7 @@ function registerKill(
  * estes valores foram medidos em simulação com times iguais para o TR vencer perto de 50 − ctBias %.
  */
 const SIDE_CORRECTION: Record<MapId, number> = {
-  de_mirage: 0.23, de_inferno: 0.25, de_dust2: 0.08, de_ancient: 0.31, de_anubis: 0.15, de_nuke: 0.14, de_train: 0.29,
+  de_mirage: 0.175, de_inferno: 0.215, de_dust2: 0.05, de_ancient: 0.24, de_anubis: 0.12, de_nuke: 0.2, de_train: 0.25,
 };
 
 /**
@@ -901,6 +949,18 @@ function ultimateEdge(m: LiveMatchState, mine: LiveUnit, enemy: LiveUnit, throug
   return ((playStyleEdge(m, mine, throughSmoke) - playStyleEdge(m, enemy, throughSmoke) - teamworkEdge(m, m.rivalTeamwork, enemy, mine)) / 100) * 1.6;
 }
 
+/**
+ * O dado das demos é a parcela de abates na cabeça; aqui sorteia-se cada acerto, e tiro na cabeça mata mais. O fator em
+ * chances (p/(1−p)) desconta isso e foi medido em simulação com skill 85, para o HS% do placar bater com o das demos.
+ */
+const HEADSHOT_ODDS: Record<Side, number> = { TR: 0.465, CT: 0.65 };
+
+function headshotBase(m: LiveMatchState, side: Side): number {
+  const rate = demoHeadshotRate(m.mapId, side);
+  const odds = (rate / (1 - rate)) * HEADSHOT_ODDS[side];
+  return odds / (1 + odds);
+}
+
 function duel(m: LiveMatchState, tr: LiveUnit, ct: LiveUnit, throughSmoke: boolean, rng: Rng): void {
   const [mine, enemy] = m.userSide === 'TR' ? [tr, ct] : [ct, tr];
   const logit = (tr.skill - ct.skill) / SKILL_PER_LOGIT
@@ -912,7 +972,7 @@ function duel(m: LiveMatchState, tr: LiveUnit, ct: LiveUnit, throughSmoke: boole
     + (m.userSide === 'TR' ? 1 : -1) * (userEdge(m) + (teamworkEdge(m, m.teamwork, mine, enemy) / 100) * 1.6 + ultimateEdge(m, mine, enemy, throughSmoke));
   const [shooter, target] = rng() < 1 / (1 + Math.exp(-logit)) ? [tr, ct] : [ct, tr];
   const spec = WEAPONS[shooter.weapon];
-  const headshot = rng() < ((shooter.weapon === 'AWP' ? 0.08 : 0.2 + (shooter.skill - 75) * 0.006) + headshotBonus(shooter)) * (throughSmoke ? 0.6 : 1);
+  const headshot = rng() < ((shooter.weapon === 'AWP' ? 0.08 : headshotBase(m, shooter.side) + (shooter.skill - 85) * 0.006) + headshotBonus(shooter)) * (throughSmoke ? 0.6 : 1);
   const bullets = headshot || !spec.automatic ? 1 : 1 + Math.floor(rng() * 3);
   const armorFactor = target.armor === 'none' ? 1.2 : headshot && target.armor === 'kevlar' ? 1.2 : 1;
   const hpBefore = target.hp;
@@ -1072,9 +1132,9 @@ function step(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng): void {
 
   if (m.roundPhase === 'setup' && m.roundClockSec <= m.executeAtClockSec) beginExecute(m);
   if (m.roundPhase === 'execute') {
-    if (!m.ctRotated && m.roundClockSec <= m.executeAtClockSec - ROTATION_DELAY) {
+    if (!m.ctRotated && m.roundClockSec <= m.executeAtClockSec - ctRotationDelay(m.mapId, m.targetSite)) {
       m.ctRotated = true;
-      rotateDefenders(m, planOf(m), alive(m, 'CT'));
+      rotateDefenders(m, planOf(m), alive(m, 'CT'), m.targetSite);
     }
     const site = siteLandmark(m.mapId, m.targetSite);
     for (const u of alive(m, 'TR')) {
