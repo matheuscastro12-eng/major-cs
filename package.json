@@ -9,7 +9,10 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest run",
-    "ut-server": "node --max-old-space-size=256 --max-semi-space-size=2 server/ut-match-server.mjs"
+    "ut-server": "node --max-old-space-size=256 --max-semi-space-size=2 server/ut-match-server.mjs",
+    "build:desktop": "VITE_DESKTOP_LAUNCHER=1 tsc -b && VITE_DESKTOP_LAUNCHER=1 vite build",
+    "desktop:dev": "npx --yes @tauri-apps/cli@2 dev",
+    "desktop:build": "npx --yes @tauri-apps/cli@2 build"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.1.0",
