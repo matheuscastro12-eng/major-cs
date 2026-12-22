@@ -2,6 +2,7 @@
 // A simulação move as unidades em linha reta entre landmarks; aqui essa posição vira um ponto do corredor real,
 // para a câmera em 1ª pessoa não atravessar parede. Nada disto volta para a simulação.
 import type { MapId, MapMeta } from '../../types.ts';
+import { sightLevel } from '../sight.ts';
 import { registerMapSolids, SolidIndex } from './solids.ts';
 
 /** [x, y do chão, z, folga até a parede]. */
@@ -153,6 +154,12 @@ export class NavPaths {
       : [[a.x, a.y, a.z, a.clearance], [b.x, b.y, b.z, b.clearance]]);
     this.lanes.set(`${from}|${to}`, lane);
     return lane;
+  }
+
+  /** Pela tabela do mapa, sem raio: dois pontos dos corredores se veem? Sem tabela, talvez. */
+  likelySight(a: LanePosition, b: LanePosition): boolean {
+    const spot = ({ from, to, t }: LanePosition) => ({ originLandmark: from, targetLandmark: to, progress: t });
+    return !this.meta.sight || sightLevel(this.meta, spot(a), spot(b)) === 2;
   }
 
   neighbours(node: string): readonly string[] {

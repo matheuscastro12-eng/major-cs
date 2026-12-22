@@ -120,6 +120,7 @@ export function mirrorMatch(m: LiveMatchState, opponent: ClubInfo): LiveMatchSta
   return {
     ...m, opponent, userSide: flip(m.userSide), units: swapHalves(m.units),
     activeTracers: m.activeTracers.map(([a, b]) => [(a + 5) % 10, (b + 5) % 10]),
+    ...(m.contacts ? { contacts: m.contacts.map((c) => ({ ...c, tr: (c.tr + 5) % 10, ct: (c.ct + 5) % 10 })) } : {}),
     ...(m.winner ? { winner: other(m.winner) } : {}),
     roundLog: m.roundLog.map((r) => ({ ...r, winner: other(r.winner) })),
     userLossStreak: m.opponentLossStreak, opponentLossStreak: m.userLossStreak,

@@ -22,7 +22,7 @@ import { MeshRay } from './meshRay.ts';
 import { NavPaths, sampleLight } from './navPaths.ts';
 import type { MapBake } from './navPaths.ts';
 import { loadOpenModel } from './openModels.ts';
-import { angleDelta, CROUCH_DROP_M, engageLook, RUN_SPEED, SquadMotion, WALK_SPEED } from './playerMotion.ts';
+import { angleDelta, CROUCH_DROP_M, RUN_SPEED, SquadMotion, WALK_SPEED } from './playerMotion.ts';
 import { EYE_HEIGHT_M, PlayerModels } from './players3d.ts';
 import { basePixelRatio, ResolutionGovernor } from './resolution.ts';
 import { bodyOf, eyeClearance, FloorSurface, pathClear, resolvePlayerCollision, SolidIndex, TIGHT_RADIUS_M } from './solids.ts';
@@ -92,11 +92,15 @@ const BLEND_SECONDS = 0.7;
 const DEATH_CAM_SECONDS = 1.4;
 /** Quem está fora da tela tem a pose refeita 10 vezes por segundo. */
 const OFFSCREEN_POSE_SEC = 0.1;
-const AIM_HOLD_SECONDS = 0.9;
+const AIM_HOLD_SECONDS = 1.1;
 /** Metros por passo correndo: uns 3,4 passos por segundo. */
 const STEP_LENGTH_M = 1.7;
 /** Passo que dá para ouvir, em metros. */
 const HEARING_M = 26;
+/** No replay, quanto antes do abate os dois já se procuram. */
+const REPLAY_CONTACT_SECONDS = 1.4;
+/** A bala espera até isto a linha de visão abrir. */
+const SIGHT_WAIT_SECONDS = 0.75;
 /** Folga da lente até qualquer sólido, em metros. */
 const LENS_RADIUS_M = 0.2;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -117,6 +121,13 @@ export function replayMatch(m: LiveMatchState, clip: HighlightClip, frame: Repla
   return {
     ...m, activeTracers: [], activeSmokes: [], activeMolotov: null, c4State: 'carried', c4Site: undefined, clutch: null,
     roundKills: clip.kills.filter((k) => k.t <= frame.t),
+    // O clipe já sabe quem vai cair: os dois abrem o ângulo antes.
+    contacts: clip.kills.filter((k) => k.t > frame.t && k.t - frame.t < REPLAY_CONTACT_SECONDS).flatMap((k) => {
+      const [killer, victim] = [k.killerId, k.victimId].map((id) => m.units.findIndex((u) => u.id === id));
+      if (killer < 0 || victim < 0) return [];
+      const [tr, ct] = clip.unitSides[killer] === 'TR' ? [killer, victim] : [victim, killer];
+      return [{ tr, ct, in: k.t - frame.t, left: 1 }];
+    }),
     units: m.units.map((u, i) => {
       const hp = frame.units[i]?.[3] ?? 0;
       return { ...u, side: clip.unitSides[i] ?? u.side, hp, alive: hp > 0, weapon: clip.kills.find((k) => k.killerId === u.id)?.weapon ?? u.weapon };
@@ -152,7 +163,9 @@ interface Actor {
   owed: number;
 }
 
-interface PendingShot { at: number; shooter: number; target: number; last: boolean; weapon: WeaponId; end: THREE.Vector3; blocked: boolean }
+/** Uma rajada. `clear` só é decidido na hora do primeiro tiro, porque os dois ainda estão se movendo. */
+interface Burst { start: number; shooter: number; target: number; weapon: WeaponId; kill: boolean; clear: boolean | null; shift: number }
+interface PendingShot { at: number; last: boolean; burst: Burst }
 
 export function createMatchScene(
   host: HTMLElement, { meta, buffer }: MapAssets, bake: MapBake, radar: THREE.Texture, mapId: MapId,
@@ -325,7 +338,8 @@ export function createMatchScene(
       label: addLabel(at, 3, 'v3-label-unit', () => Boolean(shown?.units[i]?.alive)),
     };
   });
-  const squad = new SquadMotion(actors.length, nav, solids, metre);
+  const headAt = (p: { x: number; y: number; z: number }) => new THREE.Vector3(p.x, p.y + 1.5 * metre, p.z);
+  const squad = new SquadMotion(actors.length, nav, solids, metre, (a, b) => wallBetween(headAt(a), headAt(b)) === null);
   const eyeOf = (i: number, height = EYE_HEIGHT_M) => actors[i].at.clone().setY(actors[i].at.y + (height - actors[i].crouch * CROUCH_DROP_M) * metre);
 
   // ── Observador automático ──
@@ -418,9 +432,9 @@ export function createMatchScene(
   }
 
   // ── Movimento ──
-  function syncMotion(m: LiveMatchState, frame: ReplayFrame | null, dt: number): void {
+  function syncMotion(m: LiveMatchState, frame: ReplayFrame | null, dt: number, fresh: boolean): void {
     sinceSnapshot += dt;
-    if (!frame && m !== source) {
+    if (!frame && fresh) {
       // 15 estados por segundo aqui, outro ritmo online.
       snapshotSpan = THREE.MathUtils.clamp(sinceSnapshot, 0.02, 1.5);
       sinceSnapshot = 0;
@@ -534,26 +548,25 @@ export function createMatchScene(
   // ── Combate ──
   const farness = (p: THREE.Vector3) => Math.min(1, camera.position.distanceTo(p) / (60 * metre));
 
-  function engage(shooter: number, target: number, weapon: WeaponId): void {
+  function engage(shooter: number, target: number, weapon: WeaponId, kill: boolean): void {
     if (!actors[shooter] || !actors[target]) return;
     const lead = squad.leadOf(shooter, target);
     // A mira do atirador vai ao alvo e quem leva o tiro vira para ele.
     squad.engage(shooter, target, clock + AIM_HOLD_SECONDS);
     freshShots.push([shooter, target]);
-    const { burst, cadence } = weaponFeel(weapon);
-    const eye = eyeOf(shooter, 1.45);
-    const head = eyeOf(target, 1.5);
-    // A simulação decide o duelo por distância. Com parede no meio, a bala segue a mira pelo corredor e para onde bater.
-    let end = head;
-    const blocked = wallBetween(eye, head) !== null;
-    if (blocked) {
-      const look = engageLook(squad.actors[shooter].motion, squad.actors[target].motion, nav, solids, metre);
-      const far = new THREE.Vector3(look.x, look.y, look.z).sub(eye).normalize().multiplyScalar(60 * metre).add(eye);
-      end = wallBetween(eye, far) ?? far;
-    }
-    for (let n = 0; n < burst; n++) {
-      queue.push({ at: clock + lead + n * cadence, shooter, target, last: n === burst - 1, weapon, end, blocked });
-    }
+    const { burst: bullets, cadence } = weaponFeel(weapon);
+    const burst: Burst = { start: clock + lead, shooter, target, weapon, kill, clear: null, shift: 0 };
+    for (let n = 0; n < bullets; n++) queue.push({ at: burst.start + n * cadence, last: n === bullets - 1, burst });
+  }
+
+  /** Quem já morreu na simulação fica de pé na cena até a bala que o matou sair. */
+  function untilHit(m: LiveMatchState): LiveMatchState {
+    const standing = new Set(queue.filter((s) => s.burst.kill).map((s) => m.units[s.burst.target]?.id));
+    if (!standing.size) return m;
+    return {
+      ...m, roundKills: m.roundKills.filter((k) => !standing.has(k.victimId)),
+      units: m.units.map((u) => (standing.has(u.id) && !u.alive ? { ...u, alive: true, hp: Math.max(1, u.hp) } : u)),
+    };
   }
 
   function muzzleOf(i: number, own: boolean): THREE.Vector3 {
@@ -567,24 +580,37 @@ export function createMatchScene(
 
   function fireQueue(): void {
     for (let i = queue.length - 1; i >= 0; i--) {
-      const s = queue[i];
-      if (s.at > clock) continue;
+      const { at, last, burst } = queue[i];
+      if (at + burst.shift > clock) continue;
+      if (burst.clear === null) {
+        burst.clear = wallBetween(eyeOf(burst.shooter, 1.45), eyeOf(burst.target, 1.5)) === null;
+        // Ainda abrindo o ângulo: segura o dedo.
+        if (!burst.clear && clock < burst.start + SIGHT_WAIT_SECONDS && actors[burst.shooter].alive) {
+          burst.clear = null;
+          continue;
+        }
+        burst.shift = clock - burst.start;
+        if (at + burst.shift > clock) continue;
+      }
       queue.splice(i, 1);
+      const s = { ...burst, last };
+      // Sem visão ninguém gasta bala na parede. Só o tiro que matou sai, e atravessa.
+      if (!s.clear && !(s.kill && s.last)) continue;
       const own = firstPerson && s.shooter === povIndex;
       const from = muzzleOf(s.shooter, own);
       // O alvo anda entre a mira e a bala.
-      const aim = s.blocked ? s.end.clone() : eyeOf(s.target, 1.42);
+      const aim = eyeOf(s.target, 1.42);
       const jitter = s.last ? 0 : 0.34 * metre;
       aim.add(new THREE.Vector3((Math.random() - 0.5) * jitter, (Math.random() - 0.3) * jitter, (Math.random() - 0.5) * jitter));
       let end = aim;
-      if (!s.last && !s.blocked) {
+      if (!s.last) {
         // Bala que passa do alvo termina na parede atrás dele, não no ar.
         const far = aim.clone().sub(from).normalize().multiplyScalar(70 * metre).add(from);
         end = wallBetween(from, far) ?? far;
       }
-      effects.shoot(from, end, { hit: s.last && !s.blocked, muzzle: !own, flash: weaponFeel(s.weapon).flash });
+      effects.shoot(from, end, { hit: s.last, muzzle: !own, flash: weaponFeel(s.weapon).flash });
       actors[s.shooter].rig.shoot();
-      if (s.blocked || !s.last) audio.playImpact(farness(end), Math.random() < 0.18);
+      if (!s.last) audio.playImpact(farness(end), Math.random() < 0.18);
       audio.playWeaponShot(s.weapon, own ? 0 : farness(from));
       if (!own) continue;
       viewmodel.fire();
@@ -759,7 +785,7 @@ export function createMatchScene(
       const snapshot = director.update({
         dt, round: m.round, phase: m.roundPhase, elapsedSec: clip ? clipTime : m.roundElapsedSec,
         units: m.units.map((u, i) => ({ id: u.id, nick: u.nick, side: u.side, role: u.role, alive: u.alive, at: actors[i].at, yaw: actors[i].yaw, speed: squad.actors[i].motion.speed, hasC4: u.hasC4, knife: squad.actors[i].knife })),
-        shots: freshShots, kills: m.roundKills, bombAt: site, planting: m.plantProgressSec > 0 && m.c4State === 'carried', defusing: m.defuseProgressSec > 0 && m.c4State === 'planted',
+        shots: freshShots, contacts: m.contacts, kills: m.roundKills, bombAt: site, planting: m.plantProgressSec > 0 && m.c4State === 'carried', defusing: m.defuseProgressSec > 0 && m.c4State === 'planted',
         clutchId: m.clutch?.unitId ?? null, utility: freshUtility, xray: getProps().xray ?? true, aspect: camera.aspect,
       });
       firstPerson = snapshot.mode === 'POV';
@@ -1012,7 +1038,9 @@ export function createMatchScene(
     camera.aspect = viewCamera.aspect = width / height;
     viewCamera.updateProjectionMatrix();
   };
-  const observer = new ResizeObserver(resize);
+  // Trocar o tamanho apaga o canvas: fica para o começo do próximo quadro, antes de desenhar, senão a tela pisca preto.
+  let resizeDue = false;
+  const observer = new ResizeObserver(() => { resizeDue = true; });
   observer.observe(host);
   resize();
 
@@ -1032,7 +1060,7 @@ export function createMatchScene(
     for (const k of killsBetween(active.kills, before, clipTime)) {
       const [shooter, target] = [k.killerId, k.victimId].map((id) => m.units.findIndex((u) => u.id === id));
       if (shooter < 0 || target < 0) continue;
-      engage(shooter, target, k.weapon);
+      engage(shooter, target, k.weapon, true);
       if (shooter === povIndex) audio.playKillDink(k.headshot);
     }
     return { match, frame };
@@ -1044,6 +1072,10 @@ export function createMatchScene(
     const gap = now - last;
     const dt = Math.min(0.25, Math.max(0, gap / 1000));
     last = now;
+    if (resizeDue) {
+      resizeDue = false;
+      resize();
+    }
     if (!width || !height) return;
     const props = getProps();
     // Durante a troca de mapa a cena antiga ainda pode receber um quadro.
@@ -1079,12 +1111,14 @@ export function createMatchScene(
     const jumped = !previous || (!clip && m.round !== round);
     if (jumped && previous) cut();
     round = m.round;
-    syncMotion(m, frame, step);
-    if (!clip && m !== source) {
+    const fresh = m !== source;
+    if (!clip && fresh) {
       const shots = jumped ? [] : newTracers(source?.activeTracers ?? [], m.activeTracers);
-      for (const [a, b] of shots) if (m.units[a]) engage(a, b, m.units[a].weapon);
+      for (const [a, b] of shots) if (m.units[a]) engage(a, b, m.units[a].weapon, !m.units[b]?.alive);
     }
     source = m;
+    m = untilHit(m);
+    syncMotion(m, frame, step, fresh);
     shown = m;
     if (props.view !== view) enterView(props.view);
     syncDirector(m, step);
@@ -1143,7 +1177,7 @@ export function createMatchScene(
       onReady();
     }
     // Trocar o tamanho no meio de uma gravação cortaria o vídeo.
-    if (!recording && governor.frame(gap, performance.now() - began)) resize();
+    if (!recording && governor.frame(gap, performance.now() - began)) resizeDue = true;
   }
   frameId = requestAnimationFrame(render);
 

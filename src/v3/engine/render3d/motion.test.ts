@@ -192,6 +192,38 @@ describe('câmera', () => {
   });
 });
 
+describe('briga na tela', () => {
+  it.each(['de_mirage', 'de_inferno', 'de_nuke'] as const)('%s: os dois abrem o ângulo e se veem na hora do tiro', (id) => {
+    const { nav, solids, metre, meta } = id === 'de_mirage' ? mirage : world(id);
+    let m = live(id);
+    let squad = new SquadMotion(10, nav, solids, metre);
+    let [shots, clean] = [0, 0];
+    // A cena segura a bala por até 0,75 s enquanto o ângulo abre.
+    let waiting: { a: number; b: number; left: number }[] = [];
+    for (let i = 0; i < 15 * 60 * 5 && m.round <= 3; i++) {
+      const before = m;
+      m = tickLiveMatch(m, 1 / 15, meta);
+      if (m.round !== before.round) {
+        squad = new SquadMotion(10, nav, solids, metre);
+        waiting = [];
+      }
+      squad.update(m, { dt: 1 / 15, time: i / 15, clock: i / 15 });
+      if (m.round === before.round) for (const [a, b] of m.activeTracers.filter((t) => !before.activeTracers.includes(t))) {
+        shots++;
+        squad.engage(a, b, i / 15 + 1);
+        waiting.push({ a, b, left: 0.75 });
+      }
+      waiting = waiting.filter((w) => {
+        if (!canSee(squad.actors[w.a].motion.at, squad.actors[w.b].motion.at, solids, metre)) return (w.left -= 1 / 15) > 0;
+        clean++;
+        return false;
+      });
+    }
+    expect(shots).toBeGreaterThan(20);
+    expect(clean / shots).toBeGreaterThan(0.8);
+  }, 20000);
+});
+
 describe('tática', () => {
   it.each(MAP_IDS)('%s: cada CT tem posição real, com ângulos que existem', (id) => {
     const { meta, nav } = id === 'de_mirage' ? mirage : world(id);

@@ -2,7 +2,7 @@
 // A simulação diz em que corredor a unidade está; daqui sai uma posição que só anda por corredor livre,
 // com aceleração, counter-strafe e distância de troca, e um ponto de mira na altura da cabeça.
 import { PRO_TACTICS, tradeDelay } from '../../data/proTactics.ts';
-import type { LiveUnit, MapId, PlayerRole, RoundPhase } from '../../types.ts';
+import type { LiveContact, LiveUnit, MapId, PlayerRole, RoundPhase } from '../../types.ts';
 import type { LanePosition, NavPaths, NavPoint, RouteLeg } from './navPaths.ts';
 import { bodyOf, floorUnder, groundYAt, pathClear, resolvePlayerCollision, slideMove, solidAt, SolidIndex, TIGHT_RADIUS_M } from './solids.ts';
 import type { Body, Point3 } from './solids.ts';
@@ -166,6 +166,8 @@ export interface MotionGoal {
   toEnemy: number;
   /** Correndo para o bomb: nada de andar em silêncio. */
   rush: boolean;
+  /** Encontro marcado: sai da formação e fica na linha em que um vê o outro. */
+  tight?: boolean;
   /** Segundos entre dois estados da partida. No online eles chegam espaçados, e o passo se espalha entre um e outro. */
   every?: number;
 }
@@ -372,14 +374,18 @@ export class ActorMotion implements ActorState {
 
   private wantedOffset(peek: number): { x: number; z: number } {
     const open = 1 - (1 - CLOSE_FORMATION) * clamp((this.travelled - 6) / 8, 0, 1);
-    const x = this.slot[0] * open + this.nudge.x;
-    const z = this.slot[1] * open + this.nudge.z;
+    const loose = 1 - this.tight;
+    const x = (this.slot[0] * open + this.nudge.x) * loose;
+    const z = (this.slot[1] * open + this.nudge.z) * loose;
     const side = this.peekAxis();
-    return { x: (x + side.x * peek * PEEK_M) * this.metre, z: (z + side.z * peek * PEEK_M) * this.metre };
+    const reach = peek * PEEK_M * (1 - 0.55 * this.tight);
+    return { x: (x + side.x * reach) * this.metre, z: (z + side.z * reach) * this.metre };
   }
 
   /** Metros andados desde que apareceu em cena. */
   private travelled = 0;
+  /** 0 na formação, 1 no meio do corredor para o duelo. */
+  private tight = 0;
   private facing = 0;
   /** Direção do olhar, para o peek abrir de lado. */
   face(yaw: number): void {
@@ -416,6 +422,7 @@ export class ActorMotion implements ActorState {
     if (!this.lane) return this.place(goal.lane);
     this.swept.length = 0;
     if (dt <= 0) return;
+    this.tight += (Number(goal.tight ?? false) - this.tight) * (1 - Math.exp(-9 * dt));
     const { metre } = this;
     this.legs = this.nav.route(this.lane, goal.lane);
     this.lag = this.remaining;
@@ -425,7 +432,7 @@ export class ActorMotion implements ActorState {
     const top = goal.knife ? KNIFE_SPEED : RUN_SPEED;
     // Perto do inimigo e sem pressa, anda sem fazer barulho. Muito atrás da simulação, aperta o passo.
     const sneak = !goal.rush && !goal.knife && goal.toEnemy < 17 && left < 5;
-    const hurry = left > 6 ? Math.min(HURRY, 1 + (left - 6) / 14) + clamp((left - 15) / 14, 0, 1.1) : 1;
+    const hurry = goal.tight ? 1.25 + clamp((left - 5) / 10, 0, 1) : left > 6 ? Math.min(HURRY, 1 + (left - 6) / 14) + clamp((left - 15) / 14, 0, 1.1) : 1;
     let wanted = Math.min((sneak ? WALK_SPEED : top) * hurry, Math.sqrt(2 * BRAKE * left));
     if (goal.every && goal.every > 0.25) wanted = Math.min(wanted, Math.max(0.8, (left / goal.every) * 1.3));
     const stop = goal.engaged && left < 14;
@@ -472,7 +479,9 @@ export class ActorMotion implements ActorState {
     } else {
       this.combat = this.dance = 0;
       this.stance = this.peek;
-      if (goal.arrived && left < 0.4) target = peekOffset(time, this.seed);
+      // Abrindo o ângulo: vai reto ao ponto de onde se vê, sem vaivém.
+      if (goal.tight) target = 0;
+      else if (goal.arrived && left < 0.4) target = peekOffset(time, this.seed);
       else if (!goal.knife && goal.toEnemy < WARY_M) target = Math.sin(time * 3.4 + this.seed * 1.9) * 0.55 * clamp((WARY_M - goal.toEnemy) / 6, 0, 1);
     }
     const wanted = clamp((target - this.peek) * 9, -4.6, 4.6);
@@ -633,6 +642,75 @@ export function patrolLane(node: string, angles: readonly string[], nav: NavPath
   return reach > 1 ? { from: node, to, t: reach / length } : null;
 }
 
+/** Posições a até `reach` de caminho (unidades de cena), com o quanto se anda até cada uma. */
+export function lanesWithin(nav: NavPaths, from: LanePosition, reach: number, step: number): { lane: LanePosition; walk: number }[] {
+  const out = [{ lane: from, walk: 0 }];
+  const left = new Map<string, number>();
+  const spread = (node: string, walked: number, skip: string | null) => {
+    if (walked > reach || walked >= (left.get(node) ?? Infinity)) return;
+    left.set(node, walked);
+    for (const next of nav.neighbours(node)) {
+      if (next === skip) continue;
+      const length = nav.laneLength(node, next);
+      for (let d = 0; d < length && walked + d <= reach; d += step) out.push({ lane: { from: node, to: next, t: d / length }, walk: walked + d });
+      spread(next, walked + length, node);
+    }
+  };
+  if (from.from === from.to) {
+    spread(from.to, 0, null);
+    return out;
+  }
+  const length = nav.laneLength(from.from, from.to);
+  const done = from.t * length;
+  for (let d = step; d <= reach; d += step) {
+    if (done - d > 0) out.push({ lane: { ...from, t: (done - d) / length }, walk: d });
+    if (done + d < length) out.push({ lane: { ...from, t: (done + d) / length }, walk: d });
+  }
+  spread(from.from, done, from.to);
+  spread(from.to, length - done, from.from);
+  return out;
+}
+
+/** Cada um abre no máximo isto para achar o outro, em metros. */
+const OPEN_REACH_LIMIT_M = 9;
+/** Sem linha por perto, procura mais longe e com menos detalhe. */
+const FAR_REACH_M = 17;
+/** Pares conferidos com raio por busca. Mais que isto apareceria como engasgo na tela. */
+const PLAN_CHECKS = 48;
+/** Folga da linha de visão: um passo para o lado não pode esconder o outro. */
+const OPEN_MARGIN_M = 0.4;
+
+/**
+ * Onde os dois se encontram: o par de posições com visão limpa que menos faz andar. Quem estava parado cede menos,
+ * então quem chega é quem abre o ângulo. null = não há visão ao alcance.
+ */
+export function planContact(
+  a: { lane: LanePosition; fixed: boolean; holding: boolean }, b: { lane: LanePosition; fixed: boolean; holding: boolean },
+  nav: NavPaths, metre: number, sees: (a: Point3, b: Point3) => boolean, reach = OPEN_REACH_LIMIT_M,
+): [LanePosition, LanePosition] | null {
+  const options = ({ lane, fixed, holding }: typeof a) => (fixed ? [{ lane, walk: 0 }] : lanesWithin(nav, lane, reach * metre, (reach / 12) * metre))
+    .map((o) => ({ ...o, at: nav.at(o.lane.from, o.lane.to, o.lane.t), cost: (o.walk / metre) * (holding ? 1.6 : 1) }));
+  const [from, to] = [options(a), options(b)];
+  // A tabela do mapa descarta de graça quase todos os pares; o raio confirma os que sobram.
+  const pairs = from.flatMap((p) => to.filter((q) => nav.likelySight(p.lane, q.lane)).map((q) => ({ p, q, cost: Math.max(p.cost, q.cost) + 0.3 * (p.cost + q.cost) }))).sort((x, y) => x.cost - y.cost);
+  const firm = (p: Point3, q: Point3) => {
+    const d = Math.hypot(q.x - p.x, q.z - p.z) || 1;
+    const [x, z] = [(-(q.z - p.z) / d) * OPEN_MARGIN_M * metre, ((q.x - p.x) / d) * OPEN_MARGIN_M * metre];
+    return [1, -1].every((k) => sees({ x: p.x + x * k, y: p.y, z: p.z + z * k }, { x: q.x + x * k, y: q.y, z: q.z + z * k }));
+  };
+  let found: (typeof pairs)[number] | undefined;
+  let checks = 0;
+  for (const pair of pairs) {
+    if (++checks > PLAN_CHECKS) break;
+    if (!sees(pair.p.at, pair.q.at)) continue;
+    found ??= pair;
+    if (!firm(pair.p.at, pair.q.at)) continue;
+    found = pair;
+    break;
+  }
+  return found ? [found.p.lane, found.q.lane] : null;
+}
+
 /** Ponto de mira de quem segura posição: o fundo visível do corredor que leva ao ângulo da vez. */
 export function holdLook(angles: readonly string[], node: string, from: Point3, nav: NavPaths, solids: SolidIndex, metre: number, time: number, seed: number): Point3 | null {
   if (!angles.length) return null;
@@ -734,6 +812,8 @@ export interface SquadActor extends ActorState {
   aim: { index: number; until: number } | null;
   /** Inimigo à vista que ele acompanha com a mira, ou -1. */
   spot: number;
+  /** Encontro marcado: onde ele abre o ângulo, contra quem e até quando. */
+  stage: { lane: LanePosition; foe: number; until: number } | null;
 }
 
 export interface SquadStep {
@@ -751,6 +831,9 @@ export interface SquadStep {
 }
 
 const LOOK_EVERY = 4;
+/** Quanto ele fica no ângulo depois da última troca. */
+const STAGE_HOLD_SECONDS = 0.9;
+const PLAN_RETRY_SECONDS = 0.2;
 const STILL: ActorState = { crouching: false, crouch: 0, strafeRate: 0 };
 
 /** Junta tudo para uma partida. A cena e os testes usam este mesmo código. */
@@ -759,23 +842,29 @@ export class SquadMotion {
   private readonly nav: NavPaths;
   private readonly solids: SolidIndex;
   private readonly metre: number;
+  private readonly clear: (a: Point3, b: Point3) => boolean;
   private tick = 0;
+  /** Quando cada par pode procurar linha de novo. */
+  private readonly retryAt = new Map<number, number>();
 
-  constructor(count: number, nav: NavPaths, solids: SolidIndex | null | undefined, metre: number) {
+  /** `clear`: segunda testemunha da visão, contra a malha desenhada. */
+  constructor(count: number, nav: NavPaths, solids: SolidIndex | null | undefined, metre: number, clear: (a: Point3, b: Point3) => boolean = () => true) {
+    this.clear = clear;
     this.nav = nav;
     this.solids = solids ?? new SolidIndex([]);
     this.metre = metre;
     this.actors = Array.from({ length: count }, (_, i) => ({
-      motion: new ActorMotion(i, nav, this.solids, metre), goal: null, yaw: new AngleSpring(), pitch: new AngleSpring(), look: null, knife: false, aim: null, spot: -1,
+      motion: new ActorMotion(i, nav, this.solids, metre), goal: null, yaw: new AngleSpring(), pitch: new AngleSpring(), look: null, knife: false, aim: null, spot: -1, stage: null,
       crouching: false, crouch: 0, strafeRate: 0,
     }));
   }
 
   /** Round novo, troca de clipe: todos aparecem direto no lugar. */
   reset(): void {
+    this.retryAt.clear();
     for (const a of this.actors) {
       a.motion.lane = null;
-      a.goal = a.look = a.aim = null;
+      a.goal = a.look = a.aim = a.stage = null;
       a.spot = -1;
       a.knife = false;
     }
@@ -790,6 +879,43 @@ export class SquadMotion {
     // Quem leva o tiro vira para quem atirou.
     b.aim ??= { index: shooter, until };
     a.knife = b.knife = false;
+  }
+
+  /** Marca onde cada contato acontece, assim que ele é anunciado: a tela tem um segundo para abrir o ângulo antes do tiro. */
+  private stageContacts(m: { units: readonly LiveUnit[]; contacts?: readonly LiveContact[] }, time: number): void {
+    const { actors, nav, metre, solids } = this;
+    const contacts = m.contacts ?? [];
+    // Vale enquanto o contato existe. Depois ele segura o ângulo um instante, mas um contato novo passa na frente.
+    const live = (i: number) => contacts.some((c) => (c.tr === i && c.ct === actors[i].stage?.foe) || (c.ct === i && c.tr === actors[i].stage?.foe));
+    for (const a of actors) if (a.stage && a.stage.until < time) a.stage = null;
+    for (const c of [...contacts].sort((x, y) => x.in - y.in)) {
+      const [a, b] = [actors[c.tr], actors[c.ct]];
+      if (!a?.motion.lane || !b?.motion.lane) continue;
+      const until = time + STAGE_HOLD_SECONDS;
+      if (!live(c.tr)) a.stage = null;
+      if (!live(c.ct)) b.stage = null;
+      if (a.stage && b.stage) {
+        a.stage.until = b.stage.until = until;
+        continue;
+      }
+      const side = (actor: SquadActor, i: number) => ({
+        lane: actor.stage?.lane ?? { ...actor.motion.lane! }, fixed: actor.stage !== null, holding: m.units[i].progress >= 1,
+      });
+      const sees = (p: Point3, q: Point3) => canSee(p, q, solids, metre) && this.clear(p, q);
+      const from = [side(a, c.tr), side(b, c.ct)] as const;
+      // O corpo ainda vem atrás da simulação e não acha linha: marca o encontro onde a simulação já está.
+      // Sem linha agora, tenta de novo daqui a pouco: os corpos ainda andam, e a busca inteira por quadro travaria a tela.
+      const key = c.tr * 16 + c.ct;
+      if ((this.retryAt.get(key) ?? 0) > time) continue;
+      this.retryAt.set(key, time + PLAN_RETRY_SECONDS);
+      const plan = planContact(...from, nav, metre, sees) ?? planContact(...from, nav, metre, sees, FAR_REACH_M)
+        ?? planContact({ ...from[0], lane: a.stage?.lane ?? a.goal ?? from[0].lane }, { ...from[1], lane: b.stage?.lane ?? b.goal ?? from[1].lane }, nav, metre, sees);
+      if (!plan) continue;
+      a.stage ??= { lane: plan[0], foe: c.ct, until };
+      b.stage ??= { lane: plan[1], foe: c.tr, until };
+      a.stage.until = b.stage.until = until;
+      a.knife = b.knife = false;
+    }
   }
 
   /** Segundos até a mira de `shooter` chegar em `target`. */
@@ -838,11 +964,12 @@ export class SquadMotion {
     return openLook(at, p ? Math.atan2(p.x - at.x, p.z - at.z) : a.yaw.value, solids, metre) ?? a.look;
   }
 
-  update(m: { mapId: MapId; units: readonly LiveUnit[]; roundPhase: RoundPhase; roundElapsedSec: number; targetSite: 'A' | 'B'; c4State: string; c4Site?: 'A' | 'B' }, step: SquadStep): void {
+  update(m: { mapId: MapId; units: readonly LiveUnit[]; roundPhase: RoundPhase; roundElapsedSec: number; targetSite: 'A' | 'B'; c4State: string; c4Site?: 'A' | 'B'; contacts?: readonly LiveContact[] }, step: SquadStep): void {
     const { nav, solids, metre, actors } = this;
     const { dt, time, clock, frame } = step;
     const trail = frame ? null : tradeSpacing(m.units);
     this.tick++;
+    this.stageContacts(m, time);
     m.units.forEach((unit, i) => {
       const a = actors[i];
       if (!a) return;
@@ -869,11 +996,15 @@ export class SquadMotion {
           + route.reduce((s, name, k) => s + nav.laneLength(k ? route[k - 1] : goal.to, name), 0);
         a.knife = wantsKnife({ phase: m.roundPhase, elapsedSec: m.roundElapsedSec, toHold: a.motion.remaining + ahead / metre, toEnemy, engaged: a.aim !== null });
       }
-      const waiting = !frame && arrived && !a.aim && a.spot < 0 && toEnemy > PATROL_CLEAR_M && (m.roundPhase === 'setup' || (m.roundPhase === 'execute' && unit.side === 'CT'));
+      const stage = a.stage && actors[a.stage.foe]?.motion.lane ? a.stage : null;
+      // Viu o outro, planta o pé. Perdeu de vista, volta a abrir.
+      const facing = stage !== null && canSee(a.motion.at, actors[stage.foe].motion.at, solids, metre) && this.clear(a.motion.at, actors[stage.foe].motion.at);
+      const waiting = !frame && !stage && arrived && !a.aim && a.spot < 0 && toEnemy > PATROL_CLEAR_M && (m.roundPhase === 'setup' || (m.roundPhase === 'execute' && unit.side === 'CT'));
       const patrol = waiting ? patrolLane(goal.to, anglesOf(m.mapId, unit, nav, m.targetSite, false), nav, metre, time, i) : null;
       const motionGoal: MotionGoal = {
-        lane: patrol ?? goal, arrived, route, trailSec: trail?.[i] ?? 0, knife: a.knife, engaged: a.aim !== null, toEnemy, every: step.every,
-        rush: Boolean(frame) || (m.roundPhase === 'execute' && unit.role !== 'LURKER') || m.roundPhase === 'postplant',
+        lane: stage?.lane ?? patrol ?? goal, arrived: arrived || stage !== null, route: stage ? [] : route, trailSec: trail?.[i] ?? 0, knife: a.knife,
+        engaged: stage ? facing || (a.aim !== null && a.motion.remaining < 0.4) : a.aim !== null, toEnemy, every: step.every, tight: stage !== null,
+        rush: Boolean(frame) || stage !== null || (m.roundPhase === 'execute' && unit.role !== 'LURKER') || m.roundPhase === 'postplant',
       };
       if (!first) a.motion.makeRoom(actors.filter((o, j) => o !== a && o.motion.lane && m.units[j]?.alive).map((o) => o.motion.at), dt);
       a.motion.step(motionGoal, time, dt);
@@ -885,7 +1016,7 @@ export class SquadMotion {
       const { at } = a.motion;
       const target = step.prefire && step.prefire(i) >= 0 ? step.prefire(i) : a.aim?.index ?? -1;
       if ((this.tick + i) % LOOK_EVERY === 0) a.spot = a.knife ? -1 : this.spotted(m.units, i);
-      const eyed = target >= 0 ? target : a.spot >= 0 && m.units[a.spot]?.alive ? a.spot : -1;
+      const eyed = target >= 0 ? target : stage && m.units[stage.foe]?.alive ? stage.foe : a.spot >= 0 && m.units[a.spot]?.alive ? a.spot : -1;
       if (eyed >= 0 && actors[eyed]?.motion.lane) {
         a.look = engageLook(a.motion, actors[eyed].motion, nav, solids, metre);
       } else if (first || !a.look || (this.tick + i) % LOOK_EVERY === 0) {

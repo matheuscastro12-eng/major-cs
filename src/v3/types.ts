@@ -20,6 +20,27 @@ export interface Landmark {
   ry: number;
 }
 
+/** Visão entre pontos dos corredores, gravada por scripts/bake-sight3d.ts e lida por engine/sight.ts. */
+export interface MapSight {
+  /** Amostras em cada corredor "Origem|Destino", na ordem dos bits. */
+  lanes: Record<string, number>;
+  /** Base64, um bit por par: já se veem. */
+  clear: string;
+  /** Base64, um bit por par: se veem se cada um abrir poucos passos. */
+  open: string;
+}
+
+/** Dois jogadores que vão se encontrar: abrem o ângulo e trocam tiro. */
+export interface LiveContact {
+  /** Índices de units. */
+  tr: number;
+  ct: number;
+  /** Segundos até a próxima troca. */
+  in: number;
+  /** Trocas que ainda cabem neste contato. */
+  left: number;
+}
+
 export interface MapMeta {
   map: string;
   displayName: string;
@@ -28,6 +49,8 @@ export interface MapMeta {
   hasLowerRadar: boolean;
   /** Existe <mapa>_visual.glb, gerado por scripts/optimize-source2-map.ts. */
   visual?: boolean;
+  /** Sem a tabela, o combate olha só a distância. */
+  sight?: MapSight;
   bounds: { min: number[]; max: number[] };
   radarTransform: {
     pos_x: number;
@@ -394,6 +417,8 @@ export interface LiveMatchState {
   activeMolotov: string | null;
   /** Pares [atirador, alvo], índices de units. */
   activeTracers: [number, number][];
+  /** Contatos abertos. A cena posiciona os dois antes do tiro. */
+  contacts?: LiveContact[];
   finished: boolean;
   winner?: 'USER' | 'OPPONENT';
 

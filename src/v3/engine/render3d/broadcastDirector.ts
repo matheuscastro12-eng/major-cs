@@ -44,6 +44,8 @@ export interface DirectorInput {
   units: readonly DirectorUnit[];
   /** Disparos novos neste quadro: [atirador, alvo], índices de `units`. */
   shots: readonly (readonly [number, number])[];
+  /** Quem está abrindo o ângulo contra quem, antes do primeiro tiro. Índices de `units`. */
+  contacts?: readonly { tr: number; ct: number; in: number }[];
   /** Todos os abates do round, na ordem. O diretor separa os novos. */
   kills: readonly { killerId: string; victimId: string }[];
   /** Onde a C4 está ou vai ser plantada. */
@@ -107,6 +109,8 @@ const EYE_M = 1.55;
 const FAIR_SHARE = 4;
 /** A partir desta nota o lance manda, e o rodízio não opina. */
 const DECISIVE = 34;
+/** O plano atual só dá lugar a um duelo que vai começar depois disto. */
+const ANTICIPATE_SECONDS = 1.1;
 
 type Kind = DirectorSnapshot['shot'];
 interface Choice { index: number; score: number; reason: string }
@@ -273,6 +277,8 @@ export class BroadcastDirector {
 
     // 2. O rollout termina no primeiro contato ou no fim do tempo.
     if (this.kind === 'ROLLOUT') {
+      const peek = this.peeker(input);
+      if (peek && this.age >= 1) return this.cutToPlayer(input, peek.index, peek.reason);
       if (this.age < ROLLOUT_SECONDS && !input.shots.length && !this.lostSight) return;
       const opener = this.opener(input);
       if (opener >= 0) this.cutToPlayer(input, opener, input.shots.length ? 'Primeiro contato' : `${units[opener].nick} chega primeiro no contato`);
@@ -285,6 +291,12 @@ export class BroadcastDirector {
       const busy = (this.kind === 'POV' || this.kind === 'CHASE') && hot(this.focus);
       const brawl = busy ? undefined : input.shots.find(([a, b]) => units[a]?.alive && units[b] && a !== this.focus && b !== this.focus && far(units[a].at, units[b].at) < CLOSE_M * this.metre);
       if (brawl) return this.cutToPlayer(input, brawl[0], `${units[brawl[0]].nick} em duelo à queima-roupa`);
+    }
+
+    // A câmera chega antes do tiro: corta para quem está abrindo o ângulo.
+    if (this.age >= ANTICIPATE_SECONDS && !hot(this.focus) && !input.contacts?.some((c) => c.tr === this.focus || c.ct === this.focus)) {
+      const peek = this.peeker(input);
+      if (peek) return this.cutToPlayer(input, peek.index, peek.reason);
     }
 
     // 4. Parede na frente da lente: não há plano para segurar.
@@ -492,6 +504,14 @@ export class BroadcastDirector {
     return best;
   }
 
+  /** No contato que está para estourar, quem abre: o que se mexe. O parado só espera a cabeça aparecer. */
+  private peeker({ units, contacts = [] }: DirectorInput): { index: number; reason: string } | null {
+    const next = contacts.filter((c) => units[c.tr]?.alive && units[c.ct]?.alive).sort((a, b) => a.in - b.in)[0];
+    if (!next) return null;
+    const [index, foe] = (units[next.tr].speed ?? 1) >= (units[next.ct].speed ?? 0) ? [next.tr, next.ct] : [next.ct, next.tr];
+    return { index, reason: `${units[index].nick} abre o ângulo contra ${units[foe].nick}` };
+  }
+
   // ── Pontuação ──
 
   private nearestEnemy(units: readonly DirectorUnit[], i: number): { index: number; distance: number } {
@@ -523,6 +543,8 @@ export class BroadcastDirector {
       if (canSee(u.at, units[enemy.index].at, this.solids, this.metre)) add(18 + near * 20, `${u.nick} contra ${units[enemy.index].nick}`);
       else add(near * 14, `${u.nick} perto do contato`);
     }
+    const contact = input.contacts?.find((c) => c.tr === i || c.ct === i);
+    if (contact) add(30, `${u.nick} abre o ângulo contra ${units[contact.tr === i ? contact.ct : contact.tr]?.nick}`);
     add(fade(this.lastShot[i], 2.4) * 46, `${u.nick} trocando tiro`);
     add(fade(this.lastHit[i], 2) * 16, `${u.nick} sob fogo`);
     if (input.clutchId === u.id) add(34, `Clutch de ${u.nick}`);

@@ -4,13 +4,14 @@ import { findPlan, MAP_LANES, MAP_TACTICAL_PLANS, MAP_UNIT_POSITIONS } from '../
 import { OPPONENT_LINEUPS } from '../data/initialState.ts';
 import type {
   BuyType, CareerState, CircuitStage, ClubInfo, CoachTimeoutSpeech, EmotionalState, HighlightKind, LiveComm, LiveMatchState,
-  LiveQuickCall, LiveUnit, MapId, MapMeta, PlayerRole, PlayStyleId, RoundEndReason, RoundOrders, Side, TacticalPlan, TeamworkBonus, UnitMatchStats,
+  LiveContact, LiveQuickCall, LiveUnit, MapId, MapMeta, PlayerRole, PlayStyleId, RoundEndReason, RoundOrders, Side, TacticalPlan, TeamworkBonus, UnitMatchStats,
   UtilityId, VenueContext, WeaponId,
 } from '../types.ts';
 import {
   clamp, computeClubStrength, computeMapAdvantage, computeTeamRating, getNextOpponent, hashSeed,
 } from './career.ts';
 import { flashArchitectBonus, headshotBonus, isEntering, playStyleEdge } from './playStyles.ts';
+import { sightLevel } from './sight.ts';
 import { classifyDemoBuy, ctRotationDelay, demoHeadshotRate, executeUtility, pickCtSetup, pickTrStrat } from './tactics/demoPlaybooks.ts';
 import type { DemoBuy, TrStrat } from './tactics/demoPlaybooks.ts';
 
@@ -641,6 +642,7 @@ function startRound(m: LiveMatchState, rng: Rng, orders: RoundOrders = {}): void
   m.roundKills = [];
   m.roundElapsedSec = 0;
   m.replayBuffer = [];
+  m.contacts = [];
   m.coachSpeechRounds = Math.max(0, m.coachSpeechRounds - (m.lastSpeechRound === m.round ? 0 : 1));
   if (m.coachSpeechRounds === 0) m.coachSpeechBonus = 0;
 
@@ -731,6 +733,7 @@ function endRound(m: LiveMatchState, winnerSide: Side, reason: RoundEndReason): 
   closeRoundStats(m, winnerSide);
   m.intermissionSec = INTERMISSION_SECONDS;
   m.activeTracers = [];
+  m.contacts = [];
 
   if (userWon) {
     m.userLossStreak = 0;
@@ -913,7 +916,7 @@ function registerKill(
  * estes valores foram medidos em simulação com times iguais para o TR vencer perto de 50 − ctBias %.
  */
 const SIDE_CORRECTION: Record<MapId, number> = {
-  de_mirage: 0.175, de_inferno: 0.215, de_dust2: 0.05, de_ancient: 0.24, de_anubis: 0.12, de_nuke: 0.2, de_train: 0.25,
+  de_mirage: 0.22, de_inferno: 0.29, de_dust2: 0.05, de_ancient: 0.375, de_anubis: 0.315, de_nuke: 0.35, de_train: 0.28,
 };
 
 /**
@@ -987,7 +990,33 @@ function duel(m: LiveMatchState, tr: LiveUnit, ct: LiveUnit, throughSmoke: boole
   if (target.hp <= 0) kill(m, shooter, target, headshot, throughSmoke, rng);
 }
 
+/** Segundos entre o contato e o primeiro tiro: quem já se vê atira logo; quem não se vê precisa abrir o ângulo. */
+const CONTACT_SECONDS: Record<1 | 2, number> = { 1: 1.6, 2: 0.9 };
+/** Quem está à vista briga quase na hora. Quem depende de abrir o ângulo escolhe a hora. */
+const CONTACT_RATE: Record<1 | 2, number> = { 1: 0.5, 2: 2.2 };
+
+/** Leva adiante os contatos abertos: cada troca é um duelo, e o contato acaba na morte, na distância ou quando um recua. */
+function fightContacts(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng): void {
+  const open: LiveContact[] = [];
+  for (const c of m.contacts ?? []) {
+    const [tr, ct] = [m.units[c.tr], m.units[c.ct]];
+    if (!tr.alive || !ct.alive) continue;
+    c.in -= dt;
+    if (c.in <= 0) {
+      if (sightLevel(meta, tr, ct) === 0) continue;
+      duel(m, tr, ct, crossesSmoke(m, getUnitPosition(tr, meta), getUnitPosition(ct, meta), meta), rng);
+      c.left--;
+      c.in = 0.4 + rng() * 0.45;
+    }
+    if (c.left > 0 && tr.alive && ct.alive) open.push(c);
+  }
+  m.contacts = open;
+}
+
 function resolveCombat(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng): void {
+  fightContacts(m, dt, meta, rng);
+  const contacts = m.contacts ?? [];
+  const busy = (i: number) => contacts.filter((c) => c.tr === i || c.ct === i).length;
   const positions = new Map(m.units.map((u) => [u, getUnitPosition(u, meta)]));
   for (const tr of alive(m, 'TR')) {
     for (const ct of alive(m, 'CT')) {
@@ -997,9 +1026,15 @@ function resolveCombat(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng): 
       const range = Math.max(WEAPONS[tr.weapon].range, WEAPONS[ct.weapon].range);
       const d = distance(a, b);
       if (d > range) continue;
+      const [i, j] = [m.units.indexOf(tr), m.units.indexOf(ct)];
+      // Um contra dois existe; mais que isso a tela não acompanha.
+      if (contacts.some((c) => c.tr === i && c.ct === j) || busy(i) > 1 || busy(j) > 1) continue;
+      const sight = sightLevel(meta, tr, ct);
+      // Entra na briga de outro só quem já está vendo.
+      if (sight === 0 || (sight === 1 && busy(i) + busy(j) > 0)) continue;
       const smoke = crossesSmoke(m, a, b, meta);
-      const rate = (0.04 + 0.45 * (1 - d / range)) * (smoke ? 0.25 : 1);
-      if (rng() < 1 - Math.exp(-rate * dt)) duel(m, tr, ct, smoke, rng);
+      const rate = (0.04 + 0.45 * (1 - d / range)) * (smoke ? 0.25 : 1) * CONTACT_RATE[sight];
+      if (rng() < 1 - Math.exp(-rate * dt)) contacts.push({ tr: i, ct: j, in: CONTACT_SECONDS[sight], left: 1 + Math.floor(rng() * 4) });
     }
   }
 }
@@ -1107,6 +1142,7 @@ function cloneMatch(m: LiveMatchState): LiveMatchState {
     killFeed: [...m.killFeed],
     activeSmokes: [...m.activeSmokes],
     activeTracers: [...m.activeTracers],
+    contacts: (m.contacts ?? []).map((c) => ({ ...c })),
     roundLog: [...m.roundLog],
   };
 }
@@ -1146,7 +1182,9 @@ function step(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng): void {
   }
 
   const travel = ((RUN_SPEED * 100) / (meta.radarTransform.scale * 1024)) * dt;
-  for (const u of m.units) if (u.alive) advanceUnit(u, travel, meta);
+  // Em contato ninguém segue correndo pela rota: briga primeiro.
+  const fighting = new Set((m.contacts ?? []).flatMap((c) => [c.tr, c.ct]));
+  m.units.forEach((u, i) => { if (u.alive && !fighting.has(i)) advanceUnit(u, travel, meta); });
   m.roundElapsedSec += dt;
   const killsBefore = m.roundKills.length;
   resolveCombat(m, dt, meta, rng);

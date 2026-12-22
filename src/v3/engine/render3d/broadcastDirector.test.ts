@@ -76,6 +76,24 @@ describe('ritmo do diretor', () => {
     expect(cuts[0].id).toBe('TR3');
   });
 
+  it('a câmera chega antes do tiro, em quem está abrindo o ângulo', () => {
+    const units = teams();
+    units[3].speed = 5;
+    const director = watching(units, 1, 6);
+    // O duelo da tela esfria; do outro lado, um contato vai estourar em 1,5 s.
+    run(director, 1.6, (t) => input(units, { phase: 'execute', elapsedSec: 30 + t }));
+    const cuts = run(director, 0.2, (t) => input(units, { phase: 'execute', elapsedSec: 32 + t, contacts: [{ tr: 3, ct: 8, in: 1.5 - t }] }));
+    expect(cuts).toMatchObject([{ id: 'TR3', mode: 'POV' }]);
+    expect(director.snapshot.reason).toBe('TR3 abre o ângulo contra CT3');
+  });
+
+  it('quem está no próprio contato não perde a câmera para outro', () => {
+    const units = teams();
+    const director = watching(units, 1, 6);
+    const contacts = [{ tr: 3, ct: 8, in: 0.5 }, { tr: 1, ct: 6, in: 1 }];
+    expect(run(director, 2.5, (t) => input(units, { phase: 'execute', elapsedSec: 30 + t, contacts }))).toHaveLength(0);
+  });
+
   it('nenhum plano dura menos que o mínimo num round sem abates', () => {
     const units = teams();
     units[2].at = { x: 40, y: 0, z: 0 };
