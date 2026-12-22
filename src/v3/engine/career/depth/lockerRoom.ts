@@ -1,0 +1,361 @@
+// Vestiário: hierarquia, panelinhas, duplas, idioma e promessas.
+import type { RealPlayer } from '../../../data/realTeams.ts';
+import type { PlayerRole } from '../../../types.ts';
+import { ATTR, clamp, formatMoneyK } from '../../career.ts';
+import { absWeek, getUserClub, mean, pushInbox, pushNews, shiftChemistry, startersOf, updateUserPlayers } from '../shared.ts';
+import type { FmCareerState } from '../types.ts';
+import { getPersonalityTraits } from './scouting.ts';
+import { getDepth, hash01, majorKey, pct, round1, withDepth } from './state.ts';
+import type {
+  LanguageCode, LockerRoomMember, LockerRoomSnapshot, PairChemistry, PlayerPromise, PlayerPromiseKind, SocialGroup, SquadRank,
+} from './types.ts';
+
+// ─── Idioma ──────────────────────────────────────────────────────────────────
+
+const LANGUAGE_OF: Record<string, LanguageCode> = {
+  BR: 'pt', PT: 'pt', AR: 'es', UY: 'es', CL: 'es', ES: 'es', GT: 'es', US: 'en', CA: 'en', GB: 'en', AU: 'en', NZ: 'en', ZA: 'en', EU: 'en',
+  RU: 'ru', UA: 'ru', BY: 'ru', KZ: 'ru', UZ: 'ru', AM: 'ru', AZ: 'ru', FR: 'fr', BE: 'fr', LU: 'fr', DE: 'de', AT: 'de', CH: 'de',
+  DK: 'da', SE: 'sv', NO: 'sv', PL: 'pl', TR: 'tr', CN: 'zh', MN: 'mn', SA: 'ar', JO: 'ar', LB: 'ar', IQ: 'ar', PS: 'ar',
+};
+export const LANGUAGE_LABEL: Record<LanguageCode, string> = {
+  pt: 'Português', es: 'Espanhol', en: 'Inglês', ru: 'Russo', fr: 'Francês', de: 'Alemão', da: 'Dinamarquês', sv: 'Sueco', pl: 'Polonês',
+  tr: 'Turco', zh: 'Chinês', mn: 'Mongol', ar: 'Árabe', outra: 'Outro idioma',
+};
+export const nativeLanguageOf = (nationality: string): LanguageCode => LANGUAGE_OF[nationality] ?? 'outra';
+
+/** Idioma das calls: o de três titulares ou mais; sem maioria, inglês. */
+export function getTeamLanguage(state: FmCareerState): LanguageCode {
+  const count = new Map<LanguageCode, number>();
+  for (const p of startersOf(getUserClub(state))) {
+    const lang = nativeLanguageOf(p.nationality);
+    count.set(lang, (count.get(lang) ?? 0) + 1);
+  }
+  const [top] = [...count].filter(([lang]) => lang !== 'outra').sort((a, b) => b[1] - a[1]);
+  return top && top[1] >= 3 ? top[0] : 'en';
+}
+
+const RELATED: [LanguageCode, LanguageCode][] = [['pt', 'es'], ['da', 'sv'], ['en', 'de']];
+/** Ponto de partida de quem acabou de chegar. */
+function arrivalLanguage(player: RealPlayer, team: LanguageCode): number {
+  const native = nativeLanguageOf(player.nationality);
+  const related = RELATED.some((pair) => pair.includes(native) && pair.includes(team));
+  // Inglês todo profissional arranha; espanhol e português se entendem.
+  return Math.round((team === 'en' ? 45 : related ? 50 : 18) + hash01(`${player.id}-chegada`) * 15);
+}
+
+/** 0..100. 100 para quem é nativo no idioma do time. */
+export function getLanguageAdaptation(state: FmCareerState, player: RealPlayer): number {
+  const team = getTeamLanguage(state);
+  return nativeLanguageOf(player.nationality) === team ? 100 : getDepth(state).languageAdaptation[player.id] ?? arrivalLanguage(player, team);
+}
+
+/** Pontos de força perdidos por não entender a call. Zero a partir de 70. */
+export const languagePenalty = (adaptation: number) => Math.max(0, 70 - adaptation) * 0.04;
+
+// ─── Hierarquia ──────────────────────────────────────────────────────────────
+
+export const tenureWeeks = (state: FmCareerState, playerId: string) =>
+  Math.max(0, absWeek(state) - (getDepth(state).joinedAbsWeek[playerId] ?? absWeek(state)));
+
+const LEADER_INFLUENCE = 58;
+
+/** Idade, tempo de casa, nível e liderança; a call pesa. 0..100. */
+export function getInfluence(state: FmCareerState, player: RealPlayer): number {
+  return Math.round(pct(
+    clamp(player.age - 18, 0, 14) * 2.2 + Math.min(104, tenureWeeks(state, player.id)) * 0.16 + clamp(player.overall - 68, 0, 26) * 0.8
+    + (player.attributes[ATTR.LIDERANCA] - 60) * 0.3 + (player.role === 'IGL' ? 18 : 0) + (player.isStarter ? 6 : -6),
+  ));
+}
+
+/** Posição de cada jogador na hierarquia. Sempre há pelo menos um líder; no máximo dois. */
+export function getSquadHierarchy(state: FmCareerState): Record<string, { rank: SquadRank; influence: number }> {
+  const players = getUserClub(state).players.map((p) => ({ p, influence: getInfluence(state, p) })).sort((a, b) => b.influence - a.influence);
+  return Object.fromEntries(players.map(({ p, influence }, i) => {
+    const tenure = tenureWeeks(state, p.id);
+    const rank: SquadRank = i === 0 || (i === 1 && influence >= LEADER_INFLUENCE) ? 'LIDER'
+      : p.age >= 27 || (tenure >= 78 && p.age >= 23) ? 'VETERANO'
+        : p.isStarter && (p.age > 20 || tenure >= 26) ? 'TITULAR' : 'NOVATO';
+    return [p.id, { rank, influence }];
+  }));
+}
+
+// ─── Duplas ──────────────────────────────────────────────────────────────────
+
+export const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+
+/** Função que joga junto: quem abre com quem dá a flash, quem chama com quem segura o mapa. */
+const SYNERGY: { roles: [PlayerRole, PlayerRole]; value: number; label: string }[] = [
+  { roles: ['ENTRY', 'ANCHOR'], value: 1.4, label: 'Entry e suporte' },
+  { roles: ['IGL', 'AWP'], value: 1.3, label: 'IGL e AWP' },
+  { roles: ['ENTRY', 'IGL'], value: 1.15, label: 'IGL e entry' },
+  { roles: ['AWP', 'ANCHOR'], value: 1.1, label: 'AWP e âncora' },
+  { roles: ['LURKER', 'IGL'], value: 1.05, label: 'IGL e lurker' },
+];
+const synergyOf = (a: PlayerRole, b: PlayerRole) =>
+  SYNERGY.find(({ roles: [x, y] }) => (x === a && y === b) || (x === b && y === a)) ?? { value: a === b ? 0.6 : 0.9, label: 'Dupla de rotação' };
+
+/** Afinidade antes de jogarem juntos: perto do neutro, com ajuda do idioma e da idade. */
+const startingAffinity = (a: RealPlayer, b: RealPlayer) => Math.round(
+  40 + hash01(pairKey(a.id, b.id)) * 14 + (nativeLanguageOf(a.nationality) === nativeLanguageOf(b.nationality) ? 4 : -2) + (Math.abs(a.age - b.age) <= 3 ? 2 : -1),
+);
+
+const MAX_TRADE_PCT = 8;
+const MAX_FLASH_PCT = 6;
+
+export function getPairChemistry(state: FmCareerState, a: RealPlayer, b: RealPlayer): PairChemistry {
+  const affinity = getDepth(state).pairAffinity[pairKey(a.id, b.id)] ?? startingAffinity(a, b);
+  const { value, label } = synergyOf(a.role, b.role);
+  // Sem entender a call, nem dupla antiga se encontra.
+  const understood = Math.min(getLanguageAdaptation(state, a), getLanguageAdaptation(state, b));
+  const bond = ((affinity - 50) / 50) * value - languagePenalty(understood) * 0.15;
+  return {
+    aId: a.id, bId: b.id, affinity: Math.round(affinity), synergy: value, label,
+    tradeKillBonus: round1(bond * MAX_TRADE_PCT), flashAssistBonus: round1(bond * MAX_FLASH_PCT),
+  };
+}
+
+const pairsOf = (players: RealPlayer[]): [RealPlayer, RealPlayer][] => players.flatMap((a, i) => players.slice(i + 1).map((b): [RealPlayer, RealPlayer] => [a, b]));
+
+export const getStarterPairs = (state: FmCareerState): PairChemistry[] =>
+  pairsOf(startersOf(getUserClub(state))).map(([a, b]) => getPairChemistry(state, a, b)).sort((x, y) => y.affinity - x.affinity);
+
+/** Bônus que as dez duplas titulares levam para a partida, em pontos percentuais por duelo de troca e de entrada. */
+export function getTeamworkBonus(state: FmCareerState): { tradeKillBonus: number; flashAssistBonus: number } {
+  const pairs = getStarterPairs(state);
+  return { tradeKillBonus: round1(mean(pairs.map((p) => p.tradeKillBonus))), flashAssistBonus: round1(mean(pairs.map((p) => p.flashAssistBonus))) };
+}
+
+/** Soma afinidade às duplas do grupo. Quanto mais perto de 100, mais devagar. */
+export function growPairs(state: FmCareerState, playerIds: string[], amount: number): FmCareerState {
+  const players = getUserClub(state).players.filter((p) => playerIds.includes(p.id));
+  const pairAffinity = { ...getDepth(state).pairAffinity };
+  for (const [a, b] of pairsOf(players)) {
+    const key = pairKey(a.id, b.id);
+    const now = pairAffinity[key] ?? startingAffinity(a, b);
+    pairAffinity[key] = round1(pct(now + (amount > 0 ? amount * (1 - now / 125) : amount)));
+  }
+  return withDepth(state, { pairAffinity });
+}
+
+// ─── Panelinhas ──────────────────────────────────────────────────────────────
+
+/** Laço social: mesma língua, idade parecida e afinidade alta. Precisa de dois dos três. */
+const isClose = (state: FmCareerState, a: RealPlayer, b: RealPlayer) =>
+  Number(nativeLanguageOf(a.nationality) === nativeLanguageOf(b.nationality) && nativeLanguageOf(a.nationality) !== 'outra')
+  + Number(Math.abs(a.age - b.age) <= 3) + Number(getPairChemistry(state, a, b).affinity >= 60) >= 2;
+
+/** Grupos de dois ou mais em que todos se dão com todos. Cada jogador fica em um só. */
+export function getSocialGroups(state: FmCareerState): SocialGroup[] {
+  const { players } = getUserClub(state);
+  const influence = new Map(players.map((p) => [p.id, getInfluence(state, p)]));
+  let left = [...players].sort((a, b) => influence.get(b.id)! - influence.get(a.id)! || a.id.localeCompare(b.id));
+  const groups: SocialGroup[] = [];
+  while (left.length) {
+    const [head, ...rest] = left;
+    const group = [head];
+    for (const p of rest) if (group.every((m) => isClose(state, m, p))) group.push(p);
+    left = left.filter((p) => !group.includes(p));
+    if (group.length < 2) continue;
+    const langs = new Set(group.map((p) => nativeLanguageOf(p.nationality)));
+    const young = group.every((p) => p.age <= 21);
+    groups.push({
+      id: `grupo-${head.id}`, memberIds: group.map((p) => p.id),
+      label: young ? 'Os novatos' : langs.size === 1 ? `Grupo de ${head.nick} (${LANGUAGE_LABEL[[...langs][0]].toLowerCase()})` : `Grupo de ${head.nick}`,
+      affinity: Math.round(mean(pairsOf(group).map(([a, b]) => getPairChemistry(state, a, b).affinity))),
+    });
+  }
+  return groups;
+}
+
+// ─── Promessas ───────────────────────────────────────────────────────────────
+
+interface PromiseSpec {
+  label: string;
+  weeks: number;
+  /** Moral ganha na hora em que a promessa é feita. */
+  hope: number;
+}
+export const PROMISE_CATALOG: Record<PlayerPromiseKind, PromiseSpec> = {
+  TITULAR_AWP: { label: 'Ser o AWP titular', weeks: 8, hope: 8 },
+  TITULAR_FIXO: { label: 'Ser titular fixo', weeks: 8, hope: 7 },
+  VAGA_MAJOR: { label: 'Chegar ao Major', weeks: 16, hope: 6 },
+  TREINO_INDIVIDUAL: { label: 'Treino individual', weeks: 4, hope: 4 },
+  AUMENTO_SALARIAL: { label: 'Aumento de salário', weeks: 6, hope: 5 },
+  SEM_BANCO: { label: 'Não ir para o banco', weeks: 6, hope: 6 },
+};
+const MAX_PROMISES_PER_PLAYER = 2;
+/** Parte das semanas em que o titular prometido precisa jogar. */
+const STARTER_SHARE = 0.7;
+const RAISE = 1.1;
+const INDIVIDUAL_SESSIONS = 3;
+
+/** Vagas e campanhas de Major do save, únicas entre temporadas. */
+const spotKeys = (state: FmCareerState) => [majorKey(state), state.majorSpot && `${state.season}-${state.majorSpot}`].filter((k): k is string => !!k);
+const hasNewSpot = (state: FmCareerState, baseline: string | null) => spotKeys(state).some((k) => !(baseline ?? '').split('|').includes(k));
+/** Vaga na mão ou campanha viva: prometer o Major agora não vale nada. */
+const isAtMajor = (state: FmCareerState) => (state.majorSpot !== null && state.majorRun?.cycle !== state.majorSpot) || state.majorRun?.eliminated === false;
+
+export const activePromises = (state: FmCareerState, playerId?: string) =>
+  getDepth(state).promises.filter((p) => p.status === 'ATIVA' && (!playerId || p.playerId === playerId));
+
+/**
+ * Promete algo a um jogador do elenco, com prazo em semanas (2..26). Uma do mesmo tipo por vez e duas por jogador.
+ * Promessa impossível (AWP para quem não é AWP, SEM_BANCO para reserva, Major com vaga na mão) devolve o mesmo estado.
+ */
+export function makePlayerPromise(
+  state: FmCareerState, playerId: string, kind: PlayerPromiseKind, weeks: number = PROMISE_CATALOG[kind]?.weeks, hope: number = PROMISE_CATALOG[kind]?.hope,
+): FmCareerState {
+  const player = getUserClub(state).players.find((p) => p.id === playerId);
+  const open = activePromises(state, playerId);
+  if (!player || !PROMISE_CATALOG[kind] || !Number.isInteger(weeks) || weeks < 2 || weeks > 26) return state;
+  if (open.length >= MAX_PROMISES_PER_PLAYER || open.some((p) => p.kind === kind)) return state;
+  if ((kind === 'TITULAR_AWP' && player.role !== 'AWP') || (kind === 'SEM_BANCO' && !player.isStarter) || (kind === 'VAGA_MAJOR' && isAtMajor(state))) return state;
+  const now = absWeek(state);
+  const target = { TITULAR_AWP: Math.ceil(weeks * STARTER_SHARE), TITULAR_FIXO: Math.ceil(weeks * STARTER_SHARE), SEM_BANCO: weeks, VAGA_MAJOR: 1,
+    TREINO_INDIVIDUAL: Math.min(weeks, INDIVIDUAL_SESSIONS), AUMENTO_SALARIAL: Math.max(player.salaryK + 1, Math.ceil(player.salaryK * RAISE)) }[kind];
+  const promise: PlayerPromise = {
+    id: `promessa-${state.nextSerial}`, playerId, playerNick: player.nick, kind, madeAbsWeek: now, weeks, deadlineAbsWeek: now + weeks - 1, target,
+    progress: kind === 'AUMENTO_SALARIAL' ? player.salaryK : 0, evaluatedWeeks: 0, baselineSpot: spotKeys(state).join('|') || null, status: 'ATIVA', closedAbsWeek: null,
+  };
+  const next = withDepth({ ...state, nextSerial: state.nextSerial + 1 }, { promises: [promise, ...getDepth(state).promises].slice(0, 40) });
+  return updateUserPlayers(next, (p) => (p.id === playerId ? { ...p, morale: pct(p.morale + hope) } : p));
+}
+
+/** 0..100, para a barra da tela. */
+export function promiseProgressPct(promise: PlayerPromise): number {
+  // No aumento, o progresso é o salário atual contra o prometido.
+  const from = promise.kind === 'AUMENTO_SALARIAL' ? promise.target / RAISE : 0;
+  return promise.status === 'CUMPRIDA' ? 100 : Math.round(pct((100 * (promise.progress - from)) / Math.max(0.1, promise.target - from)));
+}
+
+/** Conta uma sessão individual do jogador nas promessas de treino. */
+export function creditIndividualTraining(state: FmCareerState, playerId: string): FmCareerState {
+  if (!activePromises(state, playerId).some((p) => p.kind === 'TREINO_INDIVIDUAL')) return state;
+  return withDepth(state, {
+    promises: getDepth(state).promises.map((p) => (p.status === 'ATIVA' && p.playerId === playerId && p.kind === 'TREINO_INDIVIDUAL' ? { ...p, progress: p.progress + 1 } : p)),
+  });
+}
+
+const BROKEN_MORALE = -18;
+/** O que o resto do vestiário sente, por posição de quem foi enganado. */
+const RIPPLE: Record<SquadRank, { morale: number; chemistry: number }> = {
+  LIDER: { morale: -7, chemistry: -8 }, VETERANO: { morale: -5, chemistry: -6 }, TITULAR: { morale: -3, chemistry: -4 }, NOVATO: { morale: -2, chemistry: -2 },
+};
+
+function closePromise(state: FmCareerState, promise: PlayerPromise, status: 'CUMPRIDA' | 'QUEBRADA'): FmCareerState {
+  const { label } = PROMISE_CATALOG[promise.kind];
+  if (status === 'CUMPRIDA') {
+    const happy = updateUserPlayers(state, (p) => (p.id === promise.playerId ? { ...p, morale: pct(p.morale + 8) } : p));
+    return pushNews(shiftChemistry(happy, 2), {
+      category: 'Equipe', title: `Promessa cumprida: ${promise.playerNick}`, body: `${label}. O vestiário viu que a palavra vale.`,
+    });
+  }
+  const { rank } = getSquadHierarchy(state)[promise.playerId];
+  const friends = getSocialGroups(state).find((g) => g.memberIds.includes(promise.playerId))?.memberIds ?? [];
+  const ripple = RIPPLE[rank];
+  let next = updateUserPlayers(state, (p) => ({
+    ...p, morale: pct(p.morale + (p.id === promise.playerId ? BROKEN_MORALE : ripple.morale + (friends.includes(p.id) ? -3 : 0))),
+  }));
+  next = shiftChemistry(next, ripple.chemistry);
+  return pushInbox(next, {
+    from: 'JOGADOR', senderName: promise.playerNick, playerId: promise.playerId, subject: 'Você não cumpriu', link: 'ELENCO', choices: [],
+    body: `${label}: foi isso que combinamos.${rank === 'LIDER' || rank === 'VETERANO' ? ' O grupo todo está comentando.' : ' Não esqueço.'}`,
+  });
+}
+
+/** Fecha a conta da semana: soma progresso, cumpre ou quebra. Uma vez por semana, antes de virar. */
+export function evaluatePromisesWeekly(state: FmCareerState): FmCareerState {
+  const now = absWeek(state);
+  const { players } = getUserClub(state);
+  const closed: [PlayerPromise, 'CUMPRIDA' | 'QUEBRADA'][] = [];
+  const promises = getDepth(state).promises.map((promise): PlayerPromise => {
+    if (promise.status !== 'ATIVA') return promise;
+    const player = players.find((p) => p.id === promise.playerId);
+    if (!player) return { ...promise, status: 'CANCELADA', closedAbsWeek: now };
+    const evaluatedWeeks = promise.evaluatedWeeks + 1;
+    const left = Math.max(0, promise.deadlineAbsWeek - now);
+    const last = left === 0;
+    let { progress } = promise;
+    let done: boolean;
+    let broken: boolean;
+    if (promise.kind === 'TITULAR_AWP' || promise.kind === 'TITULAR_FIXO') {
+      progress += Number(player.isStarter);
+      done = progress >= promise.target;
+      broken = progress + left < promise.target;
+    } else if (promise.kind === 'SEM_BANCO') {
+      progress += Number(player.isStarter);
+      broken = !player.isStarter;
+      done = !broken && last;
+    } else {
+      if (promise.kind === 'AUMENTO_SALARIAL') progress = player.salaryK;
+      if (promise.kind === 'VAGA_MAJOR') progress = Number(hasNewSpot(state, promise.baselineSpot));
+      done = progress >= promise.target;
+      broken = !done && last;
+    }
+    const status = done ? 'CUMPRIDA' : broken ? 'QUEBRADA' : 'ATIVA';
+    const updated: PlayerPromise = { ...promise, progress, evaluatedWeeks, status, closedAbsWeek: status === 'ATIVA' ? null : now };
+    if (status !== 'ATIVA') closed.push([updated, status]);
+    return updated;
+  });
+  return closed.reduce((s, [promise, status]) => closePromise(s, promise, status), withDepth(state, { promises }));
+}
+
+/** Frase do que falta, para a tela. */
+export function describePromise(promise: PlayerPromise): string {
+  const { label } = PROMISE_CATALOG[promise.kind];
+  switch (promise.kind) {
+    case 'AUMENTO_SALARIAL': return `${label}: de ${formatMoneyK(promise.progress)} para ${formatMoneyK(promise.target)} por mês`;
+    case 'VAGA_MAJOR': return label;
+    case 'TREINO_INDIVIDUAL': return `${label}: ${promise.progress} de ${promise.target} sessões`;
+    default: return `${label}: ${promise.progress} de ${promise.target} semanas`;
+  }
+}
+
+// ─── Semana ──────────────────────────────────────────────────────────────────
+
+/** Registra quem chegou, esquece quem saiu e faz o idioma evoluir. */
+export function advanceLockerRoom(state: FmCareerState): FmCareerState {
+  const depth = getDepth(state);
+  const { players } = getUserClub(state);
+  const ids = new Set(players.map((p) => p.id));
+  const now = absWeek(state);
+  const team = getTeamLanguage(state);
+  const joinedAbsWeek = Object.fromEntries(players.map((p) => [p.id, depth.joinedAbsWeek[p.id] ?? now]));
+  const languageAdaptation = Object.fromEntries(players.map((p) => {
+    const native = nativeLanguageOf(p.nationality);
+    const value = depth.languageAdaptation[p.id] ?? arrivalLanguage(p, team);
+    if (native === team) return [p.id, value];
+    // Compatriota no elenco traduz a call, mas atrasa a aula.
+    const translator = players.some((o) => o.id !== p.id && nativeLanguageOf(o.nationality) === native);
+    const pace = 2 + getPersonalityTraits(p.id).workEthic / 50 + (p.age <= 22 ? 1 : 0) - (translator ? 0.5 : 0);
+    return [p.id, round1(pct(value + pace))];
+  }));
+  const pairAffinity = Object.fromEntries(Object.entries(depth.pairAffinity).filter(([key]) => key.split('|').every((id) => ids.has(id))));
+  const next = withDepth(state, { joinedAbsWeek, languageAdaptation, pairAffinity });
+  // Titular que não entende a call segura o entrosamento do time.
+  const lost = startersOf(getUserClub(next)).filter((p) => getLanguageAdaptation(next, p) < 45).length;
+  return lost ? shiftChemistry(next, -Math.min(2, lost)) : next;
+}
+
+// ─── Retrato ─────────────────────────────────────────────────────────────────
+
+/** Tudo que a tela do vestiário precisa, já calculado. */
+export function getLockerRoomSnapshot(state: FmCareerState): LockerRoomSnapshot {
+  const { players } = getUserClub(state);
+  const starters = players.filter((p) => p.isStarter);
+  const hierarchy = getSquadHierarchy(state);
+  const groups = getSocialGroups(state);
+  const pairs = getStarterPairs(state);
+  const members = players.map((p): LockerRoomMember => ({
+    playerId: p.id, nick: p.nick, ...hierarchy[p.id], tenureWeeks: tenureWeeks(state, p.id), nativeLanguage: nativeLanguageOf(p.nationality),
+    languageAdaptation: Math.round(getLanguageAdaptation(state, p)), morale: p.morale, groupId: groups.find((g) => g.memberIds.includes(p.id))?.id ?? null,
+  })).sort((a, b) => b.influence - a.influence);
+  const communication = Math.round(mean(starters.map((p) => p.attributes[ATTR.COMUNICACAO] * (0.6 + 0.004 * getLanguageAdaptation(state, p)))));
+  const cohesion = Math.round(pct(state.chemistry * 0.4 + mean(pairs.map((p) => p.affinity)) * 0.25 + mean(players.map((p) => p.morale)) * 0.25 + communication * 0.1));
+  return {
+    teamLanguage: getTeamLanguage(state), members, leaders: members.filter((m) => m.rank === 'LIDER').map((m) => m.playerId), groups, pairs,
+    ...getTeamworkBonus(state), communication, cohesion,
+    mood: cohesion >= 70 ? 'UNIDO' : cohesion >= 55 ? 'ESTAVEL' : cohesion >= 40 ? 'DIVIDIDO' : 'EM_CRISE',
+    promises: getDepth(state).promises,
+  };
+}

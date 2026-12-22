@@ -1,0 +1,418 @@
+// Mercado estilo manager: testes, empréstimo da base, contratos com cláusulas e disputa de propostas.
+import { FREE_AGENT_CLUB_ID } from '../../../data/realTeams.ts';
+import type { RealClub, RealPlayer } from '../../../data/realTeams.ts';
+import { clamp, formatMoneyK } from '../../career.ts';
+import { negotiateContractRenewal, signFreeAgent, STAFF_CATALOG, submitTransferBid, transferAskK, transferBlocker } from '../market.ts';
+import {
+  absWeek, ageGrowthFactor, book, changeOverall, ensureFiveStarters, getUserClub, MAX_ROSTER, pushInbox, pushNews, rngFor, shiftChemistry, startersOf,
+  syncFinances, updateClub,
+} from '../shared.ts';
+import type { FmCareerState, FmMatchRecord } from '../types.ts';
+import { getPersonalityTraits, raiseKnowledge, traitLabel } from './scouting.ts';
+import { findPlayer, getDepth, majorKey, withDepth } from './state.ts';
+import type { AcademyLoan, BiddingResponse, BiddingRival, ContractClauses, ContractOffer, PlayerTrial, TransferBiddingWar } from './types.ts';
+
+const patchById = <T extends { id: string }>(list: T[], id: string, change: Partial<T>) => list.map((x) => (x.id === id ? { ...x, ...change } : x));
+
+// ─── Cláusulas ───────────────────────────────────────────────────────────────
+
+export const NO_CLAUSES: ContractClauses = { majorBonusK: 0, prizeSharePct: 0, releaseClauseK: 0, benchSalaryCutPct: 0 };
+export const CLAUSE_LIMITS = { majorBonusK: 500, prizeSharePct: 30, benchSalaryCutPct: 50 } as const;
+
+/** Completa e confere. null quando algum número está fora do limite. */
+function readClauses(input: Partial<ContractClauses> | undefined, base = NO_CLAUSES): ContractClauses | null {
+  const c = { ...base, ...input };
+  const ok = Object.values(c).every((v) => Number.isFinite(v) && v >= 0)
+    && c.majorBonusK <= CLAUSE_LIMITS.majorBonusK && c.prizeSharePct <= CLAUSE_LIMITS.prizeSharePct && c.benchSalaryCutPct <= CLAUSE_LIMITS.benchSalaryCutPct;
+  return ok ? c : null;
+}
+export const getPlayerClauses = (state: FmCareerState, playerId: string): ContractClauses => getDepth(state).clauses[playerId] ?? NO_CLAUSES;
+
+/**
+ * Quanto as cláusulas valem por mês para o jogador, em mil. Bônus e premiação somam; desconto no banco subtrai, mais
+ * para quem é reserva. Multa rescisória baixa agrada: é a porta de saída. Nunca passa de 35% do salário.
+ */
+export function clauseValueK(player: RealPlayer, salaryK: number, clauses: ContractClauses): number {
+  const { releaseClauseK: release } = clauses;
+  const door = release > 0 ? clamp(1.5 - release / Math.max(1, player.buyoutK || salaryK * 24), 0, 1) * salaryK * 0.12 : 0;
+  const value = clauses.majorBonusK * 0.05 + salaryK * (clauses.prizeSharePct / 100) * 0.8 + door
+    - salaryK * (clauses.benchSalaryCutPct / 100) * (player.isStarter ? 0.2 : 0.7);
+  return Math.round(clamp(value, -salaryK * 0.35, salaryK * 0.35));
+}
+
+const setClauses = (state: FmCareerState, playerId: string, clauses: ContractClauses): FmCareerState => {
+  const rest = { ...getDepth(state).clauses };
+  delete rest[playerId];
+  return withDepth(state, { clauses: Object.values(clauses).some((v) => v > 0) ? { ...rest, [playerId]: clauses } : rest });
+};
+
+/**
+ * Proposta com cláusulas: renovação para quem é do elenco, contratação para quem está livre. A resposta fica em
+ * negotiations[0], como nas outras. Sem clauses numa renovação, as atuais continuam.
+ */
+export function submitContractOffer(state: FmCareerState, playerId: string, offer: ContractOffer): FmCareerState {
+  const mine = getUserClub(state).players.find((p) => p.id === playerId);
+  const player = mine ?? state.freeAgents.find((p) => p.id === playerId);
+  const clauses = readClauses(offer.clauses, mine ? getPlayerClauses(state, playerId) : NO_CLAUSES);
+  if (!player || !clauses) return state;
+  const valueK = clauseValueK(player, offer.salaryK, clauses);
+  const next = mine ? negotiateContractRenewal(state, playerId, offer.salaryK, offer.months, valueK) : signFreeAgent(state, playerId, offer.salaryK, offer.months, valueK);
+  return next !== state && next.negotiations[0].status === 'ACEITA' ? setClauses(next, playerId, clauses) : next;
+}
+
+/** Parte da premiação da partida que vai para quem tem a cláusula. */
+export function payPrizeShares(state: FmCareerState, record: FmMatchRecord): FmCareerState {
+  const share = getUserClub(state).players.reduce((s, p) => s + getPlayerClauses(state, p.id).prizeSharePct, 0);
+  // Mesmo com o elenco inteiro no teto, o clube fica com um terço.
+  const amountK = Math.round((record.prizeK * Math.min(66, share)) / 100);
+  return amountK ? book(state, 'Premiação dividida com jogadores', -amountK, 'FOLHA') : state;
+}
+
+/** Bônus de Major, uma vez por edição disputada. */
+export function payMajorBonuses(state: FmCareerState): FmCareerState {
+  const key = majorKey(state);
+  if (!key || key === getDepth(state).paidMajorKey) return state;
+  const amountK = getUserClub(state).players.reduce((s, p) => s + getPlayerClauses(state, p.id).majorBonusK, 0);
+  const next = withDepth(state, { paidMajorKey: key });
+  return amountK ? book(next, 'Bônus de contrato: Major', -amountK, 'FOLHA') : next;
+}
+
+/** No fechamento do mês, devolve ao caixa o desconto de quem ficou no banco. */
+export function settleBenchCuts(state: FmCareerState): FmCareerState {
+  const cutK = Math.round(getUserClub(state).players.filter((p) => !p.isStarter)
+    .reduce((s, p) => s + (p.salaryK * getPlayerClauses(state, p.id).benchSalaryCutPct) / 100, 0));
+  return cutK ? book(state, 'Desconto de contrato: banco', cutK, 'FOLHA') : state;
+}
+
+// ─── Transferência entre clubes ──────────────────────────────────────────────
+
+/** Leva um jogador para um clube rival, que paga priceK ao dono. Quem chega disputa a vaga da função. */
+function moveToRival(state: FmCareerState, player: RealPlayer, buyerId: string, priceK: number): FmCareerState {
+  const seller = state.clubs.find((c) => c.players.some((p) => p.id === player.id));
+  if (!seller || seller.id === buyerId) return state;
+  const serial = `t${absWeek(state)}-${player.id}`;
+  let next = updateClub(state, seller.id, (c) => ensureFiveStarters({ ...c, players: c.players.filter((p) => p.id !== player.id) }, serial));
+  next = seller.id === state.userClubId ? book(next, `Venda: ${player.nick}`, priceK, 'TRANSFERENCIA')
+    : updateClub(next, seller.id, (c) => ({ ...c, balanceK: c.balanceK + priceK }));
+  next = updateClub(next, buyerId, (c) => {
+    const rivalForRole = startersOf(c).find((p) => p.role === player.role) ?? [...startersOf(c)].sort((a, b) => a.overall - b.overall)[0];
+    const starts = player.overall > rivalForRole.overall;
+    return {
+      ...c, balanceK: c.balanceK - priceK,
+      players: [...c.players.map((p) => (starts && p.id === rivalForRole.id ? { ...p, isStarter: false } : p)), { ...player, clubId: c.id, isStarter: starts, contractMonths: 24 }],
+    };
+  });
+  return syncFinances(next);
+}
+
+/** Orgs reais com caixa para o jogador, as mais fortes primeiro no sorteio. */
+function interestedClubs(state: FmCareerState, sellerId: string, player: RealPlayer, priceK: number, limit: number): RealClub[] {
+  const rng = rngFor(state, `interesse-${player.id}`);
+  return state.clubs.filter((c) => c.id !== sellerId && c.id !== state.userClubId && c.balanceK >= priceK && c.players.length < MAX_ROSTER)
+    .filter((c) => Math.min(...startersOf(c).map((p) => p.overall)) <= player.overall + 1)
+    .map((c) => ({ c, order: c.vrsRank / 40 + rng() })).sort((a, b) => a.order - b.order).slice(0, limit).map((x) => x.c);
+}
+
+const RELEASE_CHANCE = 0.06;
+
+/** Multa fixa barata chama comprador: o rival paga e leva, sem negociação. Um por semana. */
+export function checkReleaseClauses(state: FmCareerState): FmCareerState {
+  const rng = rngFor(state, 'multas');
+  for (const player of getUserClub(state).players) {
+    const { releaseClauseK } = getPlayerClauses(state, player.id);
+    if (!releaseClauseK || player.loan || releaseClauseK > player.buyoutK * 1.3 || rng() >= RELEASE_CHANCE) continue;
+    const [buyer] = interestedClubs(state, state.userClubId, player, releaseClauseK, 1);
+    if (!buyer) continue;
+    return pushInbox(shiftChemistry(moveToRival(state, player, buyer.id, releaseClauseK), -4), {
+      from: 'DIRETORIA', senderName: 'Conselho do clube', subject: `${buyer.name} pagou a multa de ${player.nick}`, link: 'MERCADO', choices: [],
+      body: `Entraram ${formatMoneyK(releaseClauseK)}. A cláusula estava no contrato e não havia o que fazer.`,
+    });
+  }
+  return state;
+}
+
+// ─── Teste de duas semanas ───────────────────────────────────────────────────
+
+export const TRIAL_WEEKS = 2;
+export const TRIAL_COST_K = 6;
+const MAX_TRIALS = 2;
+
+/** Pode treinar com o time sem sair do clube: livre, reserva ou com até seis meses de contrato. */
+export function canTrial(state: FmCareerState, playerId: string): boolean {
+  const found = findPlayer(state, playerId);
+  const { trials } = getDepth(state);
+  if (!found || found.club?.id === state.userClubId || state.academy.some((p) => p.id === playerId) || found.player.loan) return false;
+  return trials.length < MAX_TRIALS && !trials.some((t) => t.playerId === playerId) && !state.boardroom.ultimatum
+    && (!found.club || !found.player.isStarter || found.player.contractMonths <= 6) && getUserClub(state).balanceK >= TRIAL_COST_K;
+}
+
+/** Traz um jogador por duas semanas. Ele continua registrado onde está; no fim, o clube sabe tudo sobre ele. */
+export function startPlayerTrial(state: FmCareerState, playerId: string): FmCareerState {
+  if (!canTrial(state, playerId)) return state;
+  const { player, club } = findPlayer(state, playerId)!;
+  const trial: PlayerTrial = {
+    id: `teste-${state.nextSerial}`, playerId, playerNick: player.nick, fromClubId: club?.id ?? FREE_AGENT_CLUB_ID, startedAbsWeek: absWeek(state), weeksLeft: TRIAL_WEEKS, status: 'EM_TESTE',
+  };
+  const next = withDepth({ ...state, nextSerial: state.nextSerial + 1 }, { trials: [...getDepth(state).trials, trial] });
+  return pushNews(book(next, `Teste: ${player.nick}`, -TRIAL_COST_K, 'OLHEIRO'), {
+    category: 'Mercado', title: `${player.nick} em teste`, body: `Duas semanas de treino com o elenco${club ? `, liberado por ${club.name}` : ''}.`,
+  });
+}
+
+function advanceTrials(state: FmCareerState): FmCareerState {
+  let next = state;
+  for (const trial of getDepth(state).trials) {
+    if (trial.status === 'CONCLUIDO') continue;
+    const found = findPlayer(next, trial.playerId);
+    if (!found || (found.club?.id ?? FREE_AGENT_CLUB_ID) !== trial.fromClubId) {
+      next = withDepth(next, { trials: getDepth(next).trials.filter((t) => t.id !== trial.id) });
+      continue;
+    }
+    const weeksLeft = trial.weeksLeft - 1;
+    next = raiseKnowledge(next, { [trial.playerId]: weeksLeft > 0 ? 40 : 100 });
+    next = withDepth(next, { trials: patchById(getDepth(next).trials, trial.id, { weeksLeft, status: weeksLeft > 0 ? 'EM_TESTE' : 'CONCLUIDO' }) });
+    if (weeksLeft > 0) continue;
+    const t = getPersonalityTraits(trial.playerId);
+    next = pushInbox(next, {
+      from: 'TECNICO', senderName: next.staff.find((m) => m.role === 'ASSISTENTE_TATICO')?.name ?? STAFF_CATALOG.ASSISTENTE_TATICO.name,
+      subject: `Fim do teste: ${trial.playerNick}`, link: 'MERCADO', choices: [],
+      body: `Overall ${found.player.overall}, teto em ${t.hiddenPotential}. ${traitLabel('workEthic', t.workEthic)}. ${traitLabel('tiltResilience', t.tiltResilience)}. ${traitLabel('lanClutch', t.lanClutch)}. Assinamos ou dispensamos?`,
+    });
+  }
+  return next;
+}
+
+export type TrialDecision = { action: 'DISPENSAR' } | ({ action: 'ASSINAR' } & ContractOffer & { /** Só para quem tem clube. Sem ele, vale o preço pedido. */ transferK?: number });
+
+/**
+ * Encerra um teste. Dispensar vale a qualquer momento; assinar, só depois das duas semanas. Livre assina por
+ * submitContractOffer; quem tem clube passa pela compra e depois pelo contrato. Proposta recusada mantém o teste aberto.
+ */
+export function resolvePlayerTrial(state: FmCareerState, trialId: string, decision: TrialDecision): FmCareerState {
+  const trial = getDepth(state).trials.find((t) => t.id === trialId);
+  if (!trial) return state;
+  const close = (s: FmCareerState) => withDepth(s, { trials: getDepth(s).trials.filter((t) => t.id !== trialId) });
+  if (decision.action === 'DISPENSAR') return close(state);
+  const found = findPlayer(state, trial.playerId);
+  if (!found || trial.status !== 'CONCLUIDO') return state;
+  let next: FmCareerState;
+  if (found.club) {
+    if (!readClauses(decision.clauses)) return state;
+    next = submitTransferBid(state, found.club.id, trial.playerId, { type: 'COMPRA', cashK: decision.transferK ?? transferAskK(found.club, found.player) });
+    if (next === state || next.negotiations[0].status !== 'ACEITA') return next;
+    // Sem acordo no contrato novo, ele vem com o que já tinha.
+    next = submitContractOffer(next, trial.playerId, decision);
+  } else {
+    next = submitContractOffer(state, trial.playerId, decision);
+    if (next === state || next.negotiations[0].status !== 'ACEITA') return next;
+  }
+  // Duas semanas de treino já valem como adaptação.
+  return close(withDepth(next, { languageAdaptation: { ...getDepth(next).languageAdaptation, [trial.playerId]: Math.max(55, getDepth(next).languageAdaptation[trial.playerId] ?? 0) } }));
+}
+
+// ─── Empréstimo da base ──────────────────────────────────────────────────────
+
+const LOAN_RANGE = [4, 26] as const;
+
+export const getAcademyLoan = (state: FmCareerState, prospectId: string): AcademyLoan | undefined => getDepth(state).academyLoans.find((l) => l.prospectId === prospectId);
+
+/** Clubes reais de Tier 2 e 3 onde o prospecto teria minutos. */
+export function loanDestinations(state: FmCareerState, prospectId: string): RealClub[] {
+  const prospect = state.academy.find((p) => p.id === prospectId);
+  if (!prospect) return [];
+  const { academyLoans } = getDepth(state);
+  return state.clubs.filter((c) => c.id !== state.userClubId && c.tier >= 2 && academyLoans.filter((l) => l.clubId === c.id).length < 2
+    && Math.min(...startersOf(c).map((p) => p.overall)) - prospect.overall <= 14);
+}
+
+/** Empresta um prospecto por 4 a 26 semanas. Ele evolui mais rápido e volta sozinho no fim. */
+export function loanAcademyProspect(state: FmCareerState, prospectId: string, clubId: string, weeks: number): FmCareerState {
+  const prospect = state.academy.find((p) => p.id === prospectId);
+  const club = loanDestinations(state, prospectId).find((c) => c.id === clubId);
+  if (!prospect || !club || getAcademyLoan(state, prospectId) || !Number.isInteger(weeks) || weeks < LOAN_RANGE[0] || weeks > LOAN_RANGE[1]) return state;
+  const loan: AcademyLoan = {
+    id: `cedido-${state.nextSerial}`, prospectId, prospectNick: prospect.nick, clubId, clubName: club.name, weeksTotal: weeks, weeksLeft: weeks, startOverall: prospect.overall,
+  };
+  return pushNews(withDepth({ ...state, nextSerial: state.nextSerial + 1 }, { academyLoans: [...getDepth(state).academyLoans, loan] }), {
+    category: 'Equipe', title: `${prospect.nick} vai jogar no ${club.name}`, body: `Empréstimo de ${weeks} semanas para ganhar partida oficial.`,
+  });
+}
+
+/** Chama de volta antes do prazo. O que ele evoluiu fica. */
+export const recallAcademyProspect = (state: FmCareerState, prospectId: string): FmCareerState =>
+  (getAcademyLoan(state, prospectId) ? withDepth(state, { academyLoans: getDepth(state).academyLoans.filter((l) => l.prospectId !== prospectId) }) : state);
+
+const LOAN_GROWTH = 0.16;
+
+function advanceAcademyLoans(state: FmCareerState): FmCareerState {
+  let next = state;
+  for (const loan of getDepth(state).academyLoans) {
+    const prospect = next.academy.find((p) => p.id === loan.prospectId);
+    const club = next.clubs.find((c) => c.id === loan.clubId);
+    if (!prospect || !club) {
+      next = withDepth(next, { academyLoans: getDepth(next).academyLoans.filter((l) => l.id !== loan.id) });
+      continue;
+    }
+    const rng = rngFor(next, loan.id);
+    // Clube menor dá mais minutos. Dedicação vale nos dois.
+    const chance = LOAN_GROWTH * ageGrowthFactor(prospect.age) * (club.tier === 3 ? 1.2 : 1) * (0.7 + getPersonalityTraits(prospect.id).workEthic / 170);
+    if (prospect.overall < prospect.potential && rng() < chance) {
+      next = { ...next, academy: next.academy.map((p) => (p.id === prospect.id ? { ...p, ...changeOverall(p, 1, rng) } : p)) };
+    }
+    const weeksLeft = loan.weeksLeft - 1;
+    next = withDepth(next, {
+      academyLoans: weeksLeft > 0 ? patchById(getDepth(next).academyLoans, loan.id, { weeksLeft }) : getDepth(next).academyLoans.filter((l) => l.id !== loan.id),
+    });
+    if (weeksLeft > 0) continue;
+    const now = next.academy.find((p) => p.id === prospect.id)!;
+    next = pushInbox(next, {
+      from: 'OLHEIRO', senderName: STAFF_CATALOG.OLHEIRO_CHEFE.name, subject: `${now.nick} está de volta`, link: 'MERCADO', choices: [],
+      body: `${loan.weeksTotal} semanas no ${loan.clubName}: overall ${loan.startOverall} → ${now.overall}.`,
+    });
+  }
+  return next;
+}
+
+// ─── Disputa de propostas ────────────────────────────────────────────────────
+
+const WAR_WEEKS = 2;
+const VALUED_OVERALL = 76;
+const MIN_RAISE = 1.05;
+
+export const topRivalBidK = (war: TransferBiddingWar) => Math.max(0, ...war.rivals.filter((r) => r.active).map((r) => r.bidK));
+/** Quanto as cláusulas pesam na escolha do jogador, em mil da proposta. */
+const appealK = (state: FmCareerState, war: TransferBiddingWar) => {
+  const player = findPlayer(state, war.playerId)?.player;
+  return player ? Math.max(0, clauseValueK(player, player.salaryK, war.clauses)) * 12 : 0;
+};
+/** Menor lance que cobre os rivais, já com o que as cláusulas somam. */
+export const minimumCoverK = (state: FmCareerState, war: TransferBiddingWar) =>
+  Math.max(war.askK, Math.ceil(topRivalBidK(war) * MIN_RAISE - appealK(state, war)));
+
+const saveWar = (state: FmCareerState, war: TransferBiddingWar) => withDepth(state, { biddingWars: patchById(getDepth(state).biddingWars, war.id, war) });
+
+/** Alvo que atrai concorrência: nível de titular do circuito ou jovem de teto alto. */
+export const isValuedPlayer = (player: RealPlayer) => player.overall >= VALUED_OVERALL || (player.age <= 21 && player.potential >= 86);
+
+/**
+ * Abre a disputa por um jogador valorizado de outro clube, com até duas orgs reais na conversa. Sem concorrente, sem
+ * caixa ou com o negócio barrado, devolve o mesmo estado: nesse caso vale submitTransferBid.
+ */
+export function openBiddingWar(state: FmCareerState, playerId: string, bidK: number, clauses?: Partial<ContractClauses>): FmCareerState {
+  const found = findPlayer(state, playerId);
+  const terms = readClauses(clauses);
+  if (!found?.club || found.club.id === state.userClubId || !terms || !isValuedPlayer(found.player)) return state;
+  const { player, club } = found;
+  const { biddingWars } = getDepth(state);
+  if (!Number.isFinite(bidK) || bidK <= 0 || bidK > getUserClub(state).balanceK || transferBlocker(state, club, player)) return state;
+  if (biddingWars.some((w) => w.status === 'ABERTA' && w.playerId === playerId)) return state;
+  const askK = transferAskK(club, player);
+  const orgs = interestedClubs(state, club.id, player, askK, 2);
+  if (!orgs.length) return state;
+  const rng = rngFor(state, `disputa-${playerId}`);
+  const rivals = orgs.map((c): BiddingRival => {
+    const maxK = Math.round(Math.min(c.balanceK, askK * (1.05 + rng() * 0.45)));
+    return { clubId: c.id, clubName: c.name, bidK: Math.min(maxK, Math.round(askK * (0.9 + rng() * 0.12))), maxK, active: true };
+  });
+  const war: TransferBiddingWar = {
+    id: `disputa-${state.nextSerial}`, playerId, playerNick: player.nick, sellerClubId: club.id, sellerName: club.name, askK, userBidK: Math.round(bidK), clauses: terms, rivals,
+    round: 1, deadlineAbsWeek: absWeek(state) + WAR_WEEKS, status: 'ABERTA', log: [`${rivals.map((r) => `${r.clubName}: ${formatMoneyK(r.bidK)}`).join('. ')}.`],
+  };
+  const next = withDepth({ ...state, nextSerial: state.nextSerial + 1 }, { biddingWars: [war, ...biddingWars].slice(0, 20) });
+  return pushInbox(next, {
+    from: 'OLHEIRO', senderName: STAFF_CATALOG.OLHEIRO_CHEFE.name, subject: `Disputa por ${player.nick}`, playerId, link: 'MERCADO', choices: [],
+    body: `${rivals.map((r) => r.clubName).join(' e ')} também ${rivals.length > 1 ? 'querem' : 'quer'} o jogador do ${club.name}. Maior lance: ${formatMoneyK(topRivalBidK(war))}. Temos duas semanas para cobrir, melhorar as cláusulas ou sair.`,
+  });
+}
+
+/** Fecha a compra pela porta de sempre, que confere caixa, vaga e ranking. */
+function winWar(state: FmCareerState, war: TransferBiddingWar): FmCareerState {
+  const next = submitTransferBid(state, war.sellerClubId, war.playerId, { type: 'COMPRA', cashK: war.userBidK });
+  if (next === state || next.negotiations[0].status !== 'ACEITA') return next === state ? state : saveWar(next, { ...war, log: [next.negotiations[0].message, ...war.log] });
+  return saveWar(setClauses(next, war.playerId, war.clauses), { ...war, status: 'VENCIDA', log: [`${war.playerNick} é nosso por ${formatMoneyK(war.userBidK)}.`, ...war.log] });
+}
+
+/** A melhor org rival leva. Sem nenhuma na disputa ou com o jogador já fora, ele fica onde está. */
+function loseWar(state: FmCareerState, war: TransferBiddingWar, status: 'PERDIDA' | 'DESISTIU'): FmCareerState {
+  const found = findPlayer(state, war.playerId);
+  const winner = [...war.rivals].filter((r) => r.active && r.bidK >= war.askK * 0.9).sort((a, b) => b.bidK - a.bidK)
+    .find((r) => (state.clubs.find((c) => c.id === r.clubId)?.balanceK ?? 0) >= r.bidK);
+  if (!found || found.club?.id !== war.sellerClubId || !winner) return saveWar(state, { ...war, status, log: ['O negócio não saiu.', ...war.log] });
+  const next = saveWar(moveToRival(state, found.player, winner.clubId, winner.bidK), {
+    ...war, status, log: [`${winner.clubName} fechou por ${formatMoneyK(winner.bidK)}.`, ...war.log],
+  });
+  return pushNews(next, { category: 'Mercado', title: `${war.playerNick} fecha com ${winner.clubName}`, body: `${formatMoneyK(winner.bidK)} pagos ao ${war.sellerName}.` });
+}
+
+/** Os rivais respondem ao novo cenário: cobrem até o próprio teto ou saem. */
+function rivalsReply(state: FmCareerState, war: TransferBiddingWar): TransferBiddingWar {
+  const target = war.userBidK + appealK(state, war);
+  const log: string[] = [];
+  const rivals = war.rivals.map((r) => {
+    if (!r.active) return r;
+    if (r.bidK * MIN_RAISE > target) return r;
+    const raise = Math.ceil(target * 1.04);
+    if (raise > r.maxK) {
+      log.push(`${r.clubName} saiu da disputa.`);
+      return { ...r, active: false };
+    }
+    log.push(`${r.clubName} subiu para ${formatMoneyK(raise)}.`);
+    return { ...r, bidK: raise };
+  });
+  return { ...war, rivals, round: war.round + 1, log: [...log, ...war.log].slice(0, 12) };
+}
+
+/**
+ * Responde à disputa: COBRIR sobe o lance, MELHORAR_CLAUSULAS convence o jogador sem subir o preço, DESISTIR entrega ao
+ * rival. Quando o último rival sai e o pedido do clube está coberto, a compra fecha na hora.
+ */
+export function respondBiddingWar(state: FmCareerState, warId: string, response: BiddingResponse): FmCareerState {
+  const war = getDepth(state).biddingWars.find((w) => w.id === warId);
+  if (!war || war.status !== 'ABERTA') return state;
+  if (response.action === 'DESISTIR') return loseWar(state, war, 'DESISTIU');
+  let updated: TransferBiddingWar;
+  if (response.action === 'COBRIR') {
+    const { bidK } = response;
+    if (!Number.isFinite(bidK) || bidK <= war.userBidK || bidK < minimumCoverK(state, war) || bidK > getUserClub(state).balanceK) return state;
+    updated = { ...war, userBidK: Math.round(bidK), log: [`Cobrimos: ${formatMoneyK(bidK)}.`, ...war.log] };
+  } else {
+    const clauses = readClauses(response.clauses, war.clauses);
+    if (!clauses || appealK(state, { ...war, clauses }) <= appealK(state, war)) return state;
+    updated = { ...war, clauses, log: ['Melhoramos as cláusulas.', ...war.log] };
+  }
+  updated = rivalsReply(state, updated);
+  const next = saveWar(state, updated);
+  return updated.rivals.every((r) => !r.active) && updated.userBidK >= updated.askK ? winWar(next, updated) : next;
+}
+
+/** Prazo vencido: leva quem está na frente. Contraproposta da semana em jogador valorizado pode virar disputa. */
+function advanceWars(state: FmCareerState): FmCareerState {
+  const now = absWeek(state);
+  let next = state;
+  for (const war of getDepth(state).biddingWars) {
+    if (war.status !== 'ABERTA') continue;
+    const found = findPlayer(next, war.playerId);
+    if (found?.club?.id !== war.sellerClubId) next = saveWar(next, { ...war, status: 'PERDIDA', log: ['O jogador já saiu do clube.', ...war.log] });
+    else if (war.deadlineAbsWeek <= now) {
+      const ahead = war.userBidK >= war.askK && war.userBidK + appealK(next, war) > topRivalBidK(war);
+      const tried = ahead ? winWar(next, war) : next;
+      const closed = getDepth(tried).biddingWars.find((w) => w.id === war.id)!;
+      next = closed.status === 'VENCIDA' ? tried : loseWar(tried, closed, 'PERDIDA');
+    }
+  }
+  const offer = next.negotiations.find((n) => n.season === next.season && n.week === next.week && n.kind === 'COMPRA' && n.status === 'CONTRAPROPOSTA');
+  return offer && rngFor(next, `rival-${offer.playerId}`)() < 0.4 ? openBiddingWar(next, offer.playerId, offer.offeredK) : next;
+}
+
+// ─── Semana ──────────────────────────────────────────────────────────────────
+
+/** Fim da semana, antes de virar o calendário. */
+export function advanceDeals(state: FmCareerState): FmCareerState {
+  const next = checkReleaseClauses(advanceWars(advanceAcademyLoans(advanceTrials(state))));
+  const ids = new Set(getUserClub(next).players.map((p) => p.id));
+  const { clauses } = getDepth(next);
+  // Contrato de quem saiu não vale mais.
+  return Object.keys(clauses).every((id) => ids.has(id)) ? next
+    : withDepth(next, { clauses: Object.fromEntries(Object.entries(clauses).filter(([id]) => ids.has(id))) });
+}
+

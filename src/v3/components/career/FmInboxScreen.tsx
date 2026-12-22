@@ -1,3 +1,4 @@
+import { Press } from "./Pressure";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, RefObject } from "react";
 import * as F from "../../engine/career/fmCareer";
@@ -141,115 +142,118 @@ export default function FmInboxScreen({
   const index = selected ? visible.findIndex((m) => m.id === selected.id) : -1,
     after = index >= 0 ? visible[index + 1] : undefined;
   return (
-    <div
-      className="fm-home"
-      ref={home}
-      data-compact={compact || undefined}
-      data-pane={compact && reading ? "reader" : "list"}
-    >
-      <Context s={s} w={w} cmd={cmd} />
-      <div className="fm-inbox">
-        <div className="fm-mail-list" ref={list} onKeyDown={onListKey}>
-          <div
-            className="fm-filters"
-            role="group"
-            aria-label="Filtrar mensagens"
-          >
-            {(
-              [
-                ["ALL", "Todas"],
-                ["UNREAD", "Não lidas"],
-                ["PENDING", "Pendentes"],
-              ] as const
-            ).map(([k, label]) => (
-              <button
-                key={k}
-                aria-pressed={filter === k}
-                onClick={() => {
-                  setFilter(k);
-                  keep(null);
-                }}
-              >
-                {label} <span className="fm-num">{counts[k]}</span>
-              </button>
-            ))}
-            <select
-              aria-label="Categoria"
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
+    <>
+      <Press s={s} set={set} />
+      <div
+        className="fm-home"
+        ref={home}
+        data-compact={compact || undefined}
+        data-pane={compact && reading ? "reader" : "list"}
+      >
+        <Context s={s} w={w} cmd={cmd} />
+        <div className="fm-inbox">
+          <div className="fm-mail-list" ref={list} onKeyDown={onListKey}>
+            <div
+              className="fm-filters"
+              role="group"
+              aria-label="Filtrar mensagens"
             >
-              <option value="">Categorias</option>
-              {Object.entries(CATEGORY).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v.label}
-                </option>
+              {(
+                [
+                  ["ALL", "Todas"],
+                  ["UNREAD", "Não lidas"],
+                  ["PENDING", "Pendentes"],
+                ] as const
+              ).map(([k, label]) => (
+                <button
+                  key={k}
+                  aria-pressed={filter === k}
+                  onClick={() => {
+                    setFilter(k);
+                    keep(null);
+                  }}
+                >
+                  {label} <span className="fm-num">{counts[k]}</span>
+                </button>
               ))}
-            </select>
+              <select
+                aria-label="Categoria"
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+              >
+                <option value="">Categorias</option>
+                {Object.entries(CATEGORY).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {!s.inbox.length ? (
+              <p className="fm-empty">
+                Nenhum recado nesta semana.{" "}
+                <a href="#carreira/calendario">Ver agenda</a> ·{" "}
+                <a href="#carreira/tatica">Preparação</a>
+              </p>
+            ) : !visible.length ? (
+              <p className="fm-empty">
+                Nada neste filtro.{" "}
+                <button onClick={() => (setFilter("ALL"), setCategory(""))}>
+                  Ver todas
+                </button>
+              </p>
+            ) : (
+              <ul aria-label="Mensagens">
+                {visible.map((m) => (
+                  <li key={m.id}>
+                    <button
+                      className="fm-mail-row"
+                      data-category={m.from}
+                      data-unread={!m.read || undefined}
+                      data-pending={pending(m) || undefined}
+                      aria-current={
+                        selected?.id === m.id && open ? "true" : undefined
+                      }
+                      aria-controls="fm-reader"
+                      aria-label={`${CATEGORY[m.from].label}, ${m.senderName}: ${m.subject}${!m.read ? ", não lida" : ""}${pending(m) ? ", aguarda decisão" : ""}`}
+                      onClick={() => select(m.id)}
+                    >
+                      <small>
+                        <span className="fm-cat">{CATEGORY[m.from].label}</span>
+                        <span>{m.senderName}</span>
+                        <span>S{m.week}</span>
+                      </small>
+                      <b>
+                        <span className="fm-dot" aria-hidden="true" />
+                        {m.subject}
+                        {pending(m) && (
+                          <span className="fm-decide" aria-hidden="true">
+                            <Icon name="Voltar" size={14} />
+                          </span>
+                        )}
+                      </b>
+                      <span className="fm-preview">
+                        {m.answerSummary ?? m.body}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
-          {!s.inbox.length ? (
-            <p className="fm-empty">
-              Nenhum recado nesta semana.{" "}
-              <a href="#carreira/calendario">Ver agenda</a> ·{" "}
-              <a href="#carreira/tatica">Preparação</a>
-            </p>
-          ) : !visible.length ? (
-            <p className="fm-empty">
-              Nada neste filtro.{" "}
-              <button onClick={() => (setFilter("ALL"), setCategory(""))}>
-                Ver todas
-              </button>
-            </p>
-          ) : (
-            <ul aria-label="Mensagens">
-              {visible.map((m) => (
-                <li key={m.id}>
-                  <button
-                    className="fm-mail-row"
-                    data-category={m.from}
-                    data-unread={!m.read || undefined}
-                    data-pending={pending(m) || undefined}
-                    aria-current={
-                      selected?.id === m.id && open ? "true" : undefined
-                    }
-                    aria-controls="fm-reader"
-                    aria-label={`${CATEGORY[m.from].label}, ${m.senderName}: ${m.subject}${!m.read ? ", não lida" : ""}${pending(m) ? ", aguarda decisão" : ""}`}
-                    onClick={() => select(m.id)}
-                  >
-                    <small>
-                      <span className="fm-cat">{CATEGORY[m.from].label}</span>
-                      <span>{m.senderName}</span>
-                      <span>S{m.week}</span>
-                    </small>
-                    <b>
-                      <span className="fm-dot" aria-hidden="true" />
-                      {m.subject}
-                      {pending(m) && (
-                        <span className="fm-decide" aria-hidden="true">
-                          <Icon name="Voltar" size={14} />
-                        </span>
-                      )}
-                    </b>
-                    <span className="fm-preview">
-                      {m.answerSummary ?? m.body}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
+          <Reader
+            key={open ? selected?.id : "none"}
+            s={s}
+            set={set}
+            m={open ? selected : null}
+            position={index >= 0 ? `${index + 1} de ${visible.length}` : ""}
+            onNext={after ? () => select(after.id) : undefined}
+            onBack={compact ? back : undefined}
+          />
         </div>
-        <Reader
-          key={open ? selected?.id : "none"}
-          s={s}
-          set={set}
-          m={open ? selected : null}
-          position={index >= 0 ? `${index + 1} de ${visible.length}` : ""}
-          onNext={after ? () => select(after.id) : undefined}
-          onBack={compact ? back : undefined}
-        />
+        <Wire s={s} world={world} onPhone={onPhone} />
       </div>
-      <Wire s={s} world={world} onPhone={onPhone} />
-    </div>
+    </>
   );
 }
 
@@ -497,90 +501,90 @@ function Reader({
       data-category={m.from}
     >
       <div className="fm-reader-scroll" tabIndex={0} aria-label="Mensagem">
-      {onBack && (
-        <button className="fm-back" onClick={onBack}>
-          <Icon name="Voltar" /> Voltar à lista
-        </button>
-      )}
-      <div className="fm-letterhead">
-        {player ? (
-          <Portrait
-            nick={player.nick}
-            playerId={player.id}
-            displayClubId={club.id}
-            clubs={s.clubs}
-            size="sm"
-          />
-        ) : (
-          <span className="fm-crest">
-            <Logo id={club.id} clubs={s.clubs} />
-          </span>
-        )}
-        <div>
-          <b>{m.senderName}</b>
-          <small>
-            Para: treinador de {club.name} · T{m.season} S{m.week}
-          </small>
-        </div>
-        <span className="fm-cat" data-category={m.from}>
-          <Icon name={CATEGORY[m.from].icon} /> {CATEGORY[m.from].label}
-        </span>
-      </div>
-      <small className="fm-status">
-        {m.answered ? "Respondida" : open ? "Aguarda sua decisão" : "Informe"}
-        {m.mapId &&
-          m.mapId !== s.selectedMapId &&
-          m.kind &&
-          ` · Relatório da ${mapName(m.mapId)} · mapa atual ${mapName(s.selectedMapId)}`}
-      </small>
-      <h2 id="fm-subject">{m.subject}</h2>
-      <p className="fm-body">{m.body}</p>
-      {m.answerSummary && <p className="fm-answer">{m.answerSummary}</p>}
-      </div>
-      <div className="fm-reader-actions">
-      <div className="fm-choices">
-        {open &&
-          m.choices.map((c) => (
-            <button
-              key={c.id}
-              className="fm-choice"
-              onClick={() => {
-                const next = F.answerInboxMessage(s, m.id, c.id);
-                if (next === s) return;
-                set(next);
-                say(`Resposta enviada: ${c.label}. ${c.responseSummary}`);
-              }}
-            >
-              <span>{c.label}</span>
-              <Effects rows={impact(s, m, c.id)} />
-            </button>
-          ))}
-        {link && (
-          <a className="fm-goto" href={LINKS[link].href}>
-            {LINKS[link].label}
-          </a>
-        )}
-        {player && link !== "ELENCO" && (
-          <a
-            className="fm-goto"
-            href={"#carreira/elenco/" + encodeURIComponent(player.id)}
-          >
-            Ver jogador
-          </a>
-        )}
-        {m.playerId && !player && <small>O jogador já deixou o clube.</small>}
-      </div>
-      <p className="fm-sr" aria-live="polite">
-        {said}
-      </p>
-      <footer className="fm-reader-foot">
-        <small>{position}</small>
-        {onNext && (
-          <button className="fm-textlink" onClick={onNext}>
-            Próxima mensagem
+        {onBack && (
+          <button className="fm-back" onClick={onBack}>
+            <Icon name="Voltar" /> Voltar à lista
           </button>
         )}
-      </footer>
+        <div className="fm-letterhead">
+          {player ? (
+            <Portrait
+              nick={player.nick}
+              playerId={player.id}
+              displayClubId={club.id}
+              clubs={s.clubs}
+              size="sm"
+            />
+          ) : (
+            <span className="fm-crest">
+              <Logo id={club.id} clubs={s.clubs} />
+            </span>
+          )}
+          <div>
+            <b>{m.senderName}</b>
+            <small>
+              Para: treinador de {club.name} · T{m.season} S{m.week}
+            </small>
+          </div>
+          <span className="fm-cat" data-category={m.from}>
+            <Icon name={CATEGORY[m.from].icon} /> {CATEGORY[m.from].label}
+          </span>
+        </div>
+        <small className="fm-status">
+          {m.answered ? "Respondida" : open ? "Aguarda sua decisão" : "Informe"}
+          {m.mapId &&
+            m.mapId !== s.selectedMapId &&
+            m.kind &&
+            ` · Relatório da ${mapName(m.mapId)} · mapa atual ${mapName(s.selectedMapId)}`}
+        </small>
+        <h2 id="fm-subject">{m.subject}</h2>
+        <p className="fm-body">{m.body}</p>
+        {m.answerSummary && <p className="fm-answer">{m.answerSummary}</p>}
+      </div>
+      <div className="fm-reader-actions">
+        <div className="fm-choices">
+          {open &&
+            m.choices.map((c) => (
+              <button
+                key={c.id}
+                className="fm-choice"
+                onClick={() => {
+                  const next = F.answerInboxMessage(s, m.id, c.id);
+                  if (next === s) return;
+                  set(next);
+                  say(`Resposta enviada: ${c.label}. ${c.responseSummary}`);
+                }}
+              >
+                <span>{c.label}</span>
+                <Effects rows={impact(s, m, c.id)} />
+              </button>
+            ))}
+          {link && (
+            <a className="fm-goto" href={LINKS[link].href}>
+              {LINKS[link].label}
+            </a>
+          )}
+          {player && link !== "ELENCO" && (
+            <a
+              className="fm-goto"
+              href={"#carreira/elenco/" + encodeURIComponent(player.id)}
+            >
+              Ver jogador
+            </a>
+          )}
+          {m.playerId && !player && <small>O jogador já deixou o clube.</small>}
+        </div>
+        <p className="fm-sr" aria-live="polite">
+          {said}
+        </p>
+        <footer className="fm-reader-foot">
+          <small>{position}</small>
+          {onNext && (
+            <button className="fm-textlink" onClick={onNext}>
+              Próxima mensagem
+            </button>
+          )}
+        </footer>
       </div>
     </article>
   );

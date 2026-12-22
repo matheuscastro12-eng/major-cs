@@ -1,0 +1,234 @@
+// Coletivas, rivalidades e o painel único de pressão externa.
+import type { RealClub } from '../../../data/realTeams.ts';
+import { VENUE_THEMES } from '../../../data/tournaments.ts';
+import type { Tournament } from '../../../data/tournaments.ts';
+import { clamp, formatMoneyK } from '../../career.ts';
+import { publishArticle, shiftFans } from '../../hltv/hltvEngine.ts';
+import { getBoardReport } from '../board.ts';
+import type { BoardReport } from '../board.ts';
+import { absWeek, getUserClub, mean, pushInbox, shiftBoard, shiftChemistry, startersOf, updateUserPlayers } from '../shared.ts';
+import type { FmCareerState, FmMatchRecord, InboxChoice, SponsorGoal } from '../types.ts';
+import { getPersonalityTraits } from './scouting.ts';
+import { getDepth, pct, withDepth } from './state.ts';
+import type { ClubRivalry, PressAnswer, PressConference, PressTone } from './types.ts';
+
+// ─── Rivalidade ──────────────────────────────────────────────────────────────
+
+export const CLASSIC_HEAT = 45;
+export const rivalryHeat = (state: FmCareerState, clubId: string) => getDepth(state).clubRivalries[clubId]?.heat ?? 0;
+
+/** Esquenta ou esfria. Passar da marca de clássico vira notícia na caixa. */
+export function shiftRivalry(state: FmCareerState, clubId: string, delta: number, reason: string): FmCareerState {
+  const club = state.clubs.find((c) => c.id === clubId);
+  const before = rivalryHeat(state, clubId);
+  if (!club || clubId === state.userClubId || !delta || (before === 0 && delta < 0)) return state;
+  const heat = pct(before + delta);
+  const old = getDepth(state).clubRivalries[clubId];
+  const rivalry: ClubRivalry = { clubId, heat, reason: delta > 0 ? reason : old?.reason ?? reason, lastAbsWeek: absWeek(state) };
+  const next = withDepth(state, { clubRivalries: { ...getDepth(state).clubRivalries, [clubId]: rivalry } });
+  return before < CLASSIC_HEAT && heat >= CLASSIC_HEAT ? pushInbox(next, {
+    from: 'IMPRENSA', senderName: 'Mesa-redonda do CS', subject: `${getUserClub(state).name} x ${club.name} virou clássico`, link: 'HLTV', opponentId: clubId, choices: [],
+    body: `${reason} A partir de agora, vencer vale mais para a torcida. Perder também.`,
+  }) : next;
+}
+
+/** O jogo alimenta a rivalidade, e o clássico mexe com torcida e elenco. */
+export function recordRivalryMatch(state: FmCareerState, record: FmMatchRecord, tournament: Tournament): FmCareerState {
+  const won = record.result === 'V';
+  const close = Math.abs(record.scoreUser - record.scoreOpponent) <= 3;
+  const classic = rivalryHeat(state, record.opponentId) >= CLASSIC_HEAT;
+  const next = shiftRivalry(state, record.opponentId, 5 + (close ? 6 : 0) + (tournament.kind === 'MAJOR' ? 8 : 0) + (won ? 0 : 2),
+    `${record.scoreUser}–${record.scoreOpponent} no ${tournament.name}.`);
+  if (!classic) return next;
+  return { ...updateUserPlayers(next, (p) => ({ ...p, morale: pct(p.morale + (won ? 2 : -2)) })), hltv: shiftFans(next.hltv, won ? 3 : -3) };
+}
+
+/** Sem jogo e sem declaração, a rivalidade esfria um ponto por semana. */
+export function coolRivalries(state: FmCareerState): FmCareerState {
+  const { clubRivalries } = getDepth(state);
+  const now = absWeek(state);
+  return withDepth(state, {
+    clubRivalries: Object.fromEntries(Object.entries(clubRivalries)
+      .map(([id, r]): [string, ClubRivalry] => [id, r.lastAbsWeek === now ? r : { ...r, heat: r.heat - 1 }]).filter(([, r]) => r.heat > 0)),
+  });
+}
+
+// ─── Coletivas ───────────────────────────────────────────────────────────────
+
+type Effects = Pick<PressAnswer, 'morale' | 'chemistry' | 'board' | 'fans' | 'rivalry'>;
+const fx = (morale: number, chemistry: number, board: number, fans: number, rivalry: number): Effects => ({ morale, chemistry, board, fans, rivalry });
+
+type Moment = 'VITORIA' | 'DERROTA' | 'ANTES';
+const EFFECTS: Record<Moment, Record<PressTone, Effects>> = {
+  VITORIA: { BLINDAR_ELENCO: fx(2, 3, 0, 1, 0), COBRAR_DESEMPENHO: fx(-2, 0, 3, 0, 0), TRASH_TALK: fx(3, 0, -2, 4, 16), HUMILDE_PROFISSIONAL: fx(1, 1, 1, 1, -4) },
+  DERROTA: { BLINDAR_ELENCO: fx(4, 2, -3, -1, 0), COBRAR_DESEMPENHO: fx(-6, -2, 3, 1, 0), TRASH_TALK: fx(1, 0, -4, -2, 14), HUMILDE_PROFISSIONAL: fx(1, 1, 0, 1, -3) },
+  ANTES: { BLINDAR_ELENCO: fx(3, 2, 0, 0, 0), COBRAR_DESEMPENHO: fx(-2, 0, 3, 1, 0), TRASH_TALK: fx(3, 0, -2, 5, 20), HUMILDE_PROFISSIONAL: fx(0, 1, 1, 0, -5) },
+};
+const TONES: PressTone[] = ['BLINDAR_ELENCO', 'COBRAR_DESEMPENHO', 'TRASH_TALK', 'HUMILDE_PROFISSIONAL'];
+export const PRESS_TONE_LABEL: Record<PressTone, string> = {
+  BLINDAR_ELENCO: 'Blindar o elenco', COBRAR_DESEMPENHO: 'Cobrar desempenho', TRASH_TALK: 'Provocar', HUMILDE_PROFISSIONAL: 'Humildade',
+};
+
+/** Fala e consequência de cada tom, conforme o momento. */
+const LINES: Record<Moment, Record<PressTone, (rival: string) => [label: string, outcome: string]>> = {
+  VITORIA: {
+    BLINDAR_ELENCO: () => ['O mérito é todo dos jogadores', 'O elenco se fechou ainda mais.'],
+    COBRAR_DESEMPENHO: () => ['Vencemos, mas jogamos abaixo', 'A diretoria aprovou. O vestiário achou duro.'],
+    TRASH_TALK: (r) => [`${r} não foi adversário hoje`, `O corte rodou a noite toda. ${r} guardou.`],
+    HUMILDE_PROFISSIONAL: (r) => [`Respeito a ${r}, foi um jogo difícil`, 'Coletiva curta, postura elogiada.'],
+  },
+  DERROTA: {
+    BLINDAR_ELENCO: () => ['A responsabilidade é minha', 'O elenco se sentiu protegido. A diretoria anotou.'],
+    COBRAR_DESEMPENHO: () => ['Faltou entrega, e eles sabem', 'O recado chegou ao vestiário, e doeu.'],
+    TRASH_TALK: (r) => [`${r} ganhou na sorte`, 'Virou meme antes de você sair da sala.'],
+    HUMILDE_PROFISSIONAL: (r) => [`Mérito de ${r}, vamos trabalhar`, 'Sem polêmica, com crédito para a próxima.'],
+  },
+  ANTES: {
+    BLINDAR_ELENCO: () => ['A pressão fica comigo, eles só jogam', 'O grupo entra mais leve.'],
+    COBRAR_DESEMPENHO: () => ['É jogo para mostrar por que estão aqui', 'A régua subiu. A diretoria gostou.'],
+    TRASH_TALK: (r) => [`${r} sabe que vai perder`, `A torcida foi à loucura. ${r} colou a frase na parede.`],
+    HUMILDE_PROFISSIONAL: (r) => [`${r} merece respeito, fizemos a lição`, 'Nada para a imprensa usar.'],
+  },
+};
+
+const PRESS_LIMIT = 20;
+
+/** Abre a coletiva e a carta que leva a ela. A mesma resposta vale pelos dois caminhos. */
+function openPress(state: FmCareerState, draft: Pick<PressConference, 'kind' | 'question'>, moment: Moment, opponent: { id: string; name: string }, sender: string, subject: string): FmCareerState {
+  const ethic = mean(getUserClub(state).players.map((p) => getPersonalityTraits(p.id).workEthic));
+  const answers = TONES.map((tone): PressAnswer => {
+    const [label, outcome] = LINES[moment][tone](opponent.name);
+    const effects = EFFECTS[moment][tone];
+    // Elenco profissional aguenta cobrança.
+    return { tone, label, outcome, ...effects, morale: effects.morale + (tone === 'COBRAR_DESEMPENHO' && ethic >= 58 ? 2 : 0) };
+  });
+  const press: PressConference = {
+    ...draft, id: `coletiva-${state.nextSerial}`, season: state.season, week: state.week, opponentId: opponent.id, opponentName: opponent.name, answers, answeredTone: null,
+  };
+  const next = withDepth({ ...state, nextSerial: state.nextSerial + 1 }, { press: [press, ...getDepth(state).press].slice(0, PRESS_LIMIT) });
+  return pushInbox(next, {
+    from: 'IMPRENSA', senderName: sender, subject, body: press.question, pressId: press.id, opponentId: opponent.id,
+    choices: answers.map((a): InboxChoice => ({ id: a.tone, label: a.label, moraleDelta: a.morale, chemistryDelta: a.chemistry, boardDelta: a.board, responseSummary: a.outcome })),
+  });
+}
+
+/** Coletiva depois da partida, com a pergunta que o jogo pede. Uma por resultado. */
+export function sendPressConference(state: FmCareerState, match: FmMatchRecord, tournament: Tournament): FmCareerState {
+  const won = match.result === 'V';
+  const where = tournament.lan ? `em ${VENUE_THEMES[tournament.venue].city}` : 'no servidor';
+  const morale = mean(startersOf(getUserClub(state)).map((p) => p.morale));
+  const streak = state.matchHistory.findIndex((m) => m.result !== match.result);
+  const run = streak < 0 ? state.matchHistory.length : streak;
+  const hot = rivalryHeat(state, match.opponentId) >= CLASSIC_HEAT;
+  const question = hot ? (won ? `O clássico é de vocês. Algum recado para ${match.opponentName}?` : `Perder justo para ${match.opponentName}. Como fica o vestiário?`)
+    : run >= 3 ? (won ? `São ${run} vitórias seguidas. Até onde vai?` : `São ${run} derrotas seguidas. O cargo está em risco?`)
+      : won ? 'O que fez a diferença hoje?' : morale < 60 ? 'O vestiário está abalado?' : 'Onde o jogo escapou?';
+  return openPress(state, { kind: 'POS_JOGO', question: `${match.scoreUser}–${match.scoreOpponent} ${where}. ${question}` }, won ? 'VITORIA' : 'DERROTA',
+    { id: match.opponentId, name: match.opponentName }, tournament.name, won ? `Coletiva: vitória sobre ${match.opponentName}` : `Coletiva: derrota para ${match.opponentName}`);
+}
+
+/** Coletiva antes de clássico, mata-mata de Major ou arena lotada. */
+export function sendPreMatchPress(state: FmCareerState, tournament: Tournament | null, opponent: RealClub | null): FmCareerState {
+  if (!tournament || !opponent) return state;
+  const classic = rivalryHeat(state, opponent.id) >= CLASSIC_HEAT;
+  if (!classic && tournament.majorStage !== 'LEGENDS' && tournament.pressure !== 'MAXIMA') return state;
+  const question = classic ? `É clássico contra ${opponent.name}. O clima esquentou de vez?`
+    : `${tournament.name}, ${VENUE_THEMES[tournament.venue].arena} cheia e ${opponent.name} pela frente. O time está pronto?`;
+  return openPress(state, { kind: 'PRE_CLASSICO', question }, 'ANTES', opponent, tournament.name, `Coletiva: antes de enfrentar ${opponent.name}`);
+}
+
+/** Responde uma vez: moral, entrosamento, diretoria, torcida, rivalidade e manchete. Marca também a carta. */
+export function answerPressConference(state: FmCareerState, pressId: string, tone: PressTone): FmCareerState {
+  const press = getDepth(state).press.find((p) => p.id === pressId);
+  const answer = press?.answers.find((a) => a.tone === tone);
+  if (!press || press.answeredTone || !answer) return state;
+  let next = updateUserPlayers(state, (p) => ({ ...p, morale: pct(p.morale + answer.morale) }));
+  next = shiftBoard(shiftChemistry(next, answer.chemistry), answer.board);
+  next = {
+    ...withDepth(next, { press: getDepth(next).press.map((p) => (p.id === pressId ? { ...p, answeredTone: tone } : p)) }),
+    hltv: shiftFans(next.hltv, answer.fans),
+    inbox: next.inbox.map((m) => (m.pressId === pressId ? { ...m, read: true, answered: true, answerSummary: answer.outcome } : m)),
+  };
+  // Humildade não rende manchete.
+  if (tone !== 'HUMILDE_PROFISSIONAL') {
+    next = { ...next, hltv: publishArticle(next.hltv, next, {
+      kind: 'ENTREVISTA', weight: tone === 'TRASH_TALK' ? 2 : 1, clubIds: [state.userClubId, press.opponentId],
+      headline: `“${answer.label}”: técnico do ${getUserClub(state).name} ${tone === 'TRASH_TALK' ? `provoca ${press.opponentName}` : 'fala na coletiva'}`, lead: answer.outcome, paragraphs: [],
+    }, tone === 'COBRAR_DESEMPENHO' ? 'RUIM' : 'NEUTRO') };
+  }
+  return shiftRivalry(next, press.opponentId, answer.rivalry, `“${answer.label}”, disse o técnico na coletiva.`);
+}
+
+export const getOpenPress = (state: FmCareerState): PressConference[] => {
+  // A carta já saiu da caixa: a coletiva passou.
+  const open = new Set(state.inbox.flatMap((m) => (m.pressId && !m.answered ? [m.pressId] : [])));
+  return getDepth(state).press.filter((p) => !p.answeredTone && open.has(p.id));
+};
+
+// ─── Pressão externa ─────────────────────────────────────────────────────────
+
+export interface SponsorGoalView extends SponsorGoal {
+  /** 0..100. */
+  progressPct: number;
+  progressLabel: string;
+  weeksLeft: number;
+  /** Prazo curto e meta longe. */
+  atRisk: boolean;
+  /** O que acontece nos dois finais. */
+  stakes: string;
+}
+
+/** Metas de patrocinador com progresso pronto para a tela. Bônus e penalidade são pagos pela diretoria. */
+export function getSponsorGoalViews(state: FmCareerState): SponsorGoalView[] {
+  const now = absWeek(state);
+  return state.boardroom.goals.map((g) => {
+    const start = Math.max(g.target, state.boardroom.startRank);
+    const progressPct = g.status === 'CUMPRIDA' ? 100 : Math.round(pct(
+      g.kind === 'TOP_VRS' ? (g.progress <= g.target ? 100 : (100 * (start + 1 - g.progress)) / (start + 1 - g.target))
+        : g.kind === 'RATING_MEDIO' ? (g.samples ? 100 * clamp((g.progress - (g.target - 0.2)) / 0.2, 0, 1) : 0) : (100 * g.progress) / g.target,
+    ));
+    const weeksLeft = g.status === 'ATIVA' ? Math.max(0, g.deadlineAbsWeek - now + 1) : 0;
+    return {
+      ...g, progressPct, weeksLeft, atRisk: g.status === 'ATIVA' && weeksLeft <= 4 && progressPct < 70,
+      progressLabel: g.kind === 'TOP_VRS' ? `#${g.progress} de #${g.target}` : g.kind === 'RATING_MEDIO' ? (g.samples ? `${g.progress.toFixed(2)} de ${g.target.toFixed(2)}` : 'Sem partidas ainda') : `${g.progress} de ${g.target}`,
+      stakes: `Cumprir paga ${formatMoneyK(g.rewardK)} e +${g.confidenceReward} de confiança. Falhar custa ${g.confidencePenalty}.`,
+    };
+  });
+}
+
+export interface RivalryView extends ClubRivalry { name: string; classic: boolean; played: number; lost: number; isNext: boolean }
+
+export function getClubRivalries(state: FmCareerState): RivalryView[] {
+  return Object.values(getDepth(state).clubRivalries).flatMap((r) => {
+    const club = state.clubs.find((c) => c.id === r.clubId);
+    const past = state.immersion.hall.rivalries.find((h) => h.clubId === r.clubId);
+    return club ? [{ ...r, name: club.name, classic: r.heat >= CLASSIC_HEAT, played: past?.played ?? 0, lost: past?.lost ?? 0, isNext: state.nextOpponentId === r.clubId }] : [];
+  }).sort((a, b) => b.heat - a.heat);
+}
+
+export interface ExternalPressure {
+  /** 0..100: diretoria, torcida, patrocinador e clássico somados. */
+  index: number;
+  level: 'TRANQUILA' | 'MODERADA' | 'ALTA' | 'SUFOCANTE';
+  board: BoardReport;
+  fans: { support: number; label: string };
+  goals: SponsorGoalView[];
+  hotRivalries: RivalryView[];
+  openPress: PressConference[];
+}
+
+/** Tudo que vem de fora do servidor, em um painel. */
+export function getExternalPressure(state: FmCareerState): ExternalPressure {
+  const board = getBoardReport(state);
+  const support = state.hltv.fanSupport;
+  const goals = getSponsorGoalViews(state).filter((g) => g.status === 'ATIVA');
+  const rivalries = getClubRivalries(state);
+  const index = Math.round(pct(
+    board.orgPressure * 0.5 + (100 - support) * 0.3 + goals.filter((g) => g.atRisk).length * 5 + (rivalries.find((r) => r.isNext)?.heat ?? 0) * 0.1,
+  ));
+  return {
+    index, level: index >= 70 ? 'SUFOCANTE' : index >= 50 ? 'ALTA' : index >= 30 ? 'MODERADA' : 'TRANQUILA', board,
+    fans: { support, label: support >= 75 ? 'Torcida em festa' : support >= 50 ? 'Torcida ao lado' : support >= 30 ? 'Torcida impaciente' : 'Torcida em protesto' },
+    goals, hotRivalries: rivalries.filter((r) => r.classic), openPress: getOpenPress(state),
+  };
+}

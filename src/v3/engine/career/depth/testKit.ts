@@ -1,0 +1,35 @@
+// Apoio dos testes dos sistemas de profundidade.
+import { expect } from 'vitest';
+import type { LiveMatchState } from '../../../types.ts';
+import { advanceCareerWeek, createFmCareer, finishFmCareerMatch, getDepth, getUserClub, startFmCareerMatch } from '../fmCareer.ts';
+import type { FmCareerState, FmDepthState } from '../fmCareer.ts';
+
+export const rich = (s: FmCareerState, balanceK = 50000): FmCareerState =>
+  ({ ...s, clubs: s.clubs.map((c) => (c.id === s.userClubId ? { ...c, balanceK } : c)) });
+export const career = (id = 'furia') => rich(createFmCareer(id));
+export const patch = (s: FmCareerState, change: Partial<FmDepthState>): FmCareerState => ({ ...s, depth: { ...getDepth(s), ...change } });
+export const advance = (s: FmCareerState, weeks = 1) => Array.from({ length: weeks }).reduce<FmCareerState>((n) => advanceCareerWeek(n), s);
+export const starters = (s: FmCareerState) => getUserClub(s).players.filter((p) => p.isStarter);
+export const setPlayers = (s: FmCareerState, change: (p: ReturnType<typeof starters>[number]) => object): FmCareerState =>
+  ({ ...s, clubs: s.clubs.map((c) => (c.id === s.userClubId ? { ...c, players: c.players.map((p) => ({ ...p, ...change(p) })) } : c)) });
+
+export function playWeek(s: FmCareerState, won: boolean): FmCareerState {
+  const live = startFmCareerMatch(s);
+  expect(live.liveMatch).not.toBeNull();
+  const m: LiveMatchState = live.liveMatch!;
+  const tr = m.userSide === 'TR';
+  return finishFmCareerMatch(live, { ...m, scoreTR: won === tr ? 13 : 7, scoreCT: won === tr ? 7 : 13, finished: true, winner: won ? 'USER' : 'OPPONENT' });
+}
+
+/** As invariantes de elenco e caixa que qualquer sistema novo precisa respeitar. */
+export function expectHealthy(s: FmCareerState) {
+  const ids = [...s.clubs.flatMap((c) => c.players), ...s.freeAgents, ...s.academy].map((p) => p.id);
+  expect(new Set(ids).size).toBe(ids.length);
+  for (const c of s.clubs) {
+    expect([c.id, c.players.filter((p) => p.isStarter).length]).toEqual([c.id, 5]);
+    for (const p of c.players) expect([p.id, p.clubId, p.overall <= p.potential]).toEqual([p.id, c.id, true]);
+  }
+  expect(s.finances.balanceK).toBe(getUserClub(s).balanceK);
+  expect(s.finances.monthlyPayrollK).toBe(getUserClub(s).players.reduce((sum, p) => sum + p.salaryK, 0));
+  expect(JSON.parse(JSON.stringify(s))).toEqual(s);
+}

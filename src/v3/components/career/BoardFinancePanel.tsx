@@ -1,3 +1,4 @@
+import { Pressure } from "./Pressure";
 import * as F from "../../engine/career/fmCareer";
 import type { FmLedgerCategory, SponsorGoal } from "../../engine/career/types";
 import { Bar } from "../ui";
@@ -50,6 +51,7 @@ export default function BoardFinancePanel({ s }: { s: F.FmCareerState }) {
   return (
     <>
       <h1>Diretoria e finanças</h1>
+      <Pressure s={s} />
       {board.ultimatum && (
         <section className="warning" role="alert">
           <h2>Ultimato da diretoria</h2>

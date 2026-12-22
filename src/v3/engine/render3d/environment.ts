@@ -58,6 +58,8 @@ interface SurfaceUniforms {
   uPbr: { value: number };
   /** Quanto da pintura procedural (segunda cor) continua sobre a foto. */
   uPaint: { value: number };
+  /** 0 = foto da alvenaria como é; 1 = só o relevo dela, na cor do tema. */
+  uWallCalm: { value: number };
   uWallDiff: { value: THREE.Texture };
   uWallRough: { value: THREE.Texture };
   uPlasterDiff: { value: THREE.Texture };
@@ -113,6 +115,7 @@ uniform float uPlaster;
 uniform vec3 uPlasterColor;
 uniform float uPbr;
 uniform float uPaint;
+uniform float uWallCalm;
 uniform sampler2D uWallDiff;
 uniform sampler2D uWallRough;
 uniform sampler2D uPlasterDiff;
@@ -170,6 +173,7 @@ const SURFACE_BODY = /* glsl */ `
   vec3 groundPhoto = vec3(1.0);
   if (uPbr > 0.0) {
     wallPhoto = photo(uWallDiff, wallPhotoUv, uWallMean.rgb);
+    wallPhoto = mix(wallPhoto, vec3(mix(1.0, dot(wallPhoto, vec3(0.333)), 0.45)), uWallCalm);
     plasterPhoto = photo(uPlasterDiff, plasterPhotoUv, uPlasterMean.rgb);
     groundPhoto = photo(uGroundDiff, groundPhotoUv, uGroundMean.rgb);
   }
@@ -871,7 +875,7 @@ export function createMapEnvironment(options: EnvironmentOptions): MapEnvironmen
     uTile: { value: new THREE.Vector2(3.2 * tile, 4.2 * tile) },
     uRadar: { value: radar ?? ground.detail }, uRadarMix: { value: 0 },
     uPlaster: { value: plaster }, uPlasterColor: color(theme.wall.plasterColor),
-    uPbr: { value: 0 }, uPaint: { value: theme.pbr.paint ?? 0 },
+    uPbr: { value: 0 }, uPaint: { value: theme.pbr.paint ?? 0 }, uWallCalm: { value: theme.pbr.calm ?? 0 },
     // Até as fotos chegarem, os amostradores apontam para a textura procedural, com peso zero.
     uWallDiff: { value: wall.detail }, uWallRough: { value: wall.detail },
     uPlasterDiff: { value: wall.detail }, uPlasterNormal: { value: wall.normal },

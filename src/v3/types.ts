@@ -249,6 +249,8 @@ export interface LiveUnit {
   skill: number;
   /** Sem idade, a pressão da arena é neutra para o jogador. */
   age?: number;
+  /** Quanto um golpe ruim pesa no humor. Sem ele, 1. */
+  tiltFactor?: number;
   /** -100 (tiltado) a +100 (pegando fogo). */
   tilt: number;
   emotionalState: EmotionalState;
@@ -410,6 +412,10 @@ export interface LiveMatchState {
   /** Pontos percentuais do anti-strat, na mesma escala de tacticalBonus. */
   antiStratBonus: number;
   antiStratLabel: string | null;
+  /** Entrosamento das duplas do usuário, em pontos percentuais. Só a carreira de técnico preenche. */
+  teamwork?: { tradeKillBonus: number; flashAssistBonus: number };
+  /** Livro de táticas do usuário neste mapa, em pontos percentuais por situação. */
+  playbook?: { ct: number; tr: number; pistol: number; antiEco: number };
   /** 0 = sem psicólogo. */
   psychologistLevel: number;
   /** Pontos percentuais da fala do coach enquanto coachSpeechRounds > 0. */

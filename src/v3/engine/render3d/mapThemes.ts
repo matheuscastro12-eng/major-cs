@@ -24,8 +24,9 @@ export interface MapTheme {
   /**
    * Fotos por camada: alvenaria à vista, massa por cima, piso e laje dos prédios. A cor do tema tinge a foto.
    * `paint` 0..1 mantém a faixa pintada da textura procedural (Nuke).
+   * `calm` 0..1 apaga as peças queimadas e vermelhas da foto de alvenaria (Inferno). Sem ele, a foto entra como é.
    */
-  pbr: { wall: PbrKind; plaster: PbrKind; ground: PbrKind; roof: PbrKind; paint?: number };
+  pbr: { wall: PbrKind; plaster: PbrKind; ground: PbrKind; roof: PbrKind; paint?: number; calm?: number };
   terrain: { color: number; relief: number };
   horizon: { kind: HorizonKind; color: number; accent: number };
 }
@@ -62,9 +63,9 @@ export const MAP_THEMES: Record<MapId, MapTheme> = {
     ambient: { sky: 0x9cc6f4, ground: 0xb98d62, intensity: 1.6, bounce: 1.4 },
     fog: { color: 0xc9dce6, near: 60, far: 320 },
     exposure: 0.9,
-    wall: { kind: 'brick', color: 0xa95f44, accent: 0x7f3f2c, plaster: 0.58, plasterColor: 0xd6a96c },
+    wall: { kind: 'brick', color: 0xba7b57, accent: 0xa86d4c, plaster: 0.58, plasterColor: 0xd6a96c },
     ground: { kind: 'cobble', color: 0x8f8577 },
-    pbr: { wall: 'brick_4', plaster: 'beige_wall_001', ground: 'cobblestone_04', roof: 'beige_wall_001' },
+    pbr: { wall: 'brick_4', plaster: 'beige_wall_001', ground: 'cobblestone_04', roof: 'beige_wall_001', calm: 0.75 },
     terrain: { color: 0x8a934f, relief: 24 },
     horizon: { kind: 'hill-town', color: 0xc58c62, accent: 0x4d6634 },
   },

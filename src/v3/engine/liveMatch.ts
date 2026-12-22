@@ -249,6 +249,7 @@ function shiftTilt(m: LiveMatchState, unit: LiveUnit, delta: number): void {
   if (delta < 0) {
     change *= arenaTiltFactor(unit.age, m.venueContext);
     if (isUserUnit(m, unit)) change *= 1 - 0.06 * m.psychologistLevel;
+    change *= unit.tiltFactor ?? 1;
   }
   setTilt(unit, unit.tilt + change);
 }
@@ -613,7 +614,7 @@ function startRound(m: LiveMatchState, rng: Rng, orders: RoundOrders = {}): void
     u.alive = true;
     u.hp = 100;
     u.hasC4 = false;
-    buyByOrder(u, orders.buy?.[u.side], m.round === 1 || m.round === HALFTIME_AFTER_ROUND + 1, rng);
+    buyByOrder(u, orders.buy?.[u.side], isPistolRound(m.round), rng);
     const index = slot[u.side]++;
     placeAt(u, u.side === 'TR' ? 'TSpawn' : 'CTSpawn');
     setRoute(u, m.mapId, [(u.side === 'TR' ? positions.tr : positions.ct)[index]]);
@@ -624,8 +625,20 @@ function startRound(m: LiveMatchState, rng: Rng, orders: RoundOrders = {}): void
   const buy = (side: Side) => alive(m, side).reduce((s, u) => s + WEAPONS[u.weapon].price, 0) / 5;
   const [tr, ct] = [buy('TR'), buy('CT')];
   m.ecoSide = tr < 1200 && ct > 2200 ? 'TR' : ct < 1200 && tr > 2200 ? 'CT' : null;
+  announcePistol(m);
   announceMapPoint(m);
 }
+
+/** Round 1 e o primeiro depois da troca de lado. */
+export const isPistolRound = (round: number) => round === 1 || round === HALFTIME_AFTER_ROUND + 1;
+
+function announcePistol(m: LiveMatchState): void {
+  if (isPistolRound(m.round)) crowd(m, [`${m.venueContext?.crowdSize.toLocaleString('pt-BR')} pessoas fazem a contagem do pistol.`]);
+}
+
+/** Última fala do IGL ou da torcida neste round. Fala de round passado não volta para a legenda. */
+export const currentComm = (m: LiveMatchState): LiveComm | undefined =>
+  m.liveComms.find((c) => c.speaker !== 'CASTER' && c.round === m.round);
 
 function announceMapPoint(m: LiveMatchState): void {
   const [user, opponent] = [getUserScore(m), getOpponentScore(m)];
@@ -776,7 +789,9 @@ function kill(
   pay(killer, WEAPONS[killer.weapon].killReward);
   const helpers = alive(m, killer.side).filter((u) => u !== killer);
   let assistId: string | null = null;
-  if (helpers.length && rng() < 0.3) {
+  // Dupla entrosada dá mais assistência de flash.
+  const flashAssist = isUserUnit(m, killer) ? (m.teamwork?.flashAssistBonus ?? 0) / 100 : 0;
+  if (helpers.length && rng() < 0.3 + flashAssist) {
     const helper = pick(rng, helpers);
     helper.assists++;
     assistId = helper.id;
@@ -853,7 +868,25 @@ const SIDE_CORRECTION: Record<MapId, number> = {
 function userEdge(m: LiveMatchState): number {
   // A tela estima a chance direto do save, que pode ser anterior a estes campos.
   const bonus = m.tacticalBonus + (m.antiStratBonus ?? 0) + (m.coachSpeechBonus ?? 0) + (m.roundBonus ?? 0);
-  return (bonus / 100) * 1.6 + ((m.userMorale - 70) / 100) * 0.25;
+  return ((bonus + playbookEdge(m)) / 100) * 1.6 + ((m.userMorale - 70) / 100) * 0.25;
+}
+
+/** Pontos percentuais do livro de táticas neste round: lado, pistol e eco do adversário. */
+function playbookEdge(m: LiveMatchState): number {
+  if (!m.playbook) return 0;
+  const { ct, tr, pistol, antiEco } = m.playbook;
+  return (m.userSide === 'CT' ? ct : tr) + (isPistolRound(m.round) ? pistol : 0) + (m.ecoSide === opposite(m.userSide) ? antiEco : 0);
+}
+
+/**
+ * Pontos percentuais do entrosamento das duplas neste duelo: a troca vale contra quem acabou de matar um companheiro;
+ * a flash, quando o time entra no bomb (execução de TR ou retomada de CT).
+ */
+function teamworkEdge(m: LiveMatchState, enemy: LiveUnit): number {
+  if (!m.teamwork) return 0;
+  const trade = m.roundKills.some((k) => k.killerId === enemy.id && m.roundElapsedSec - k.t <= TRADE_SECONDS);
+  const entering = m.userSide === 'TR' ? m.roundPhase === 'execute' : m.c4State === 'planted';
+  return (trade ? m.teamwork.tradeKillBonus : 0) + (entering ? m.teamwork.flashAssistBonus : 0);
 }
 
 function duel(m: LiveMatchState, tr: LiveUnit, ct: LiveUnit, throughSmoke: boolean, rng: Rng): void {
@@ -863,7 +896,7 @@ function duel(m: LiveMatchState, tr: LiveUnit, ct: LiveUnit, throughSmoke: boole
     + (tr.progress < 1 ? -0.08 : 0.08) - (ct.progress < 1 ? -0.08 : 0.08)
     - SIDE_CORRECTION[m.mapId]
     + ((tr.tilt - ct.tilt) / 100) * TILT_LOGIT
-    + (m.userSide === 'TR' ? 1 : -1) * userEdge(m);
+    + (m.userSide === 'TR' ? 1 : -1) * (userEdge(m) + (teamworkEdge(m, m.userSide === 'TR' ? ct : tr) / 100) * 1.6);
   const [shooter, target] = rng() < 1 / (1 + Math.exp(-logit)) ? [tr, ct] : [ct, tr];
   const spec = WEAPONS[shooter.weapon];
   const headshot = rng() < (shooter.weapon === 'AWP' ? 0.08 : 0.2 + (shooter.skill - 75) * 0.006) * (throughSmoke ? 0.6 : 1);
@@ -1165,6 +1198,8 @@ export interface LineupUnit {
   /** 1..100, já com química, moral e vantagem de mapa. */
   skill: number;
   age?: number;
+  /** Quanto um golpe ruim pesa no humor. 1 = normal, menor = mais frio. */
+  tiltFactor?: number;
 }
 
 export interface LineupMatchSetup {
@@ -1181,6 +1216,8 @@ export interface LineupMatchSetup {
   venueContext?: VenueContext;
   antiStrat?: { label: string; bonus: number };
   psychologistLevel?: number;
+  teamwork?: LiveMatchState['teamwork'];
+  playbook?: LiveMatchState['playbook'];
   /** Decisões do primeiro round. */
   orders?: RoundOrders;
 }
@@ -1227,6 +1264,7 @@ export function createLiveMatchFromLineups(setup: LineupMatchSetup): LiveMatchSt
     progress: 1, route: [], tilt: 0, emotionalState: 'FOCO', stats: emptyStats(),
     id: u.id, nick: u.nick, role: u.role, skill: clamp(u.skill, 1, 100),
     ...(u.age === undefined ? {} : { age: u.age }),
+    ...(u.tiltFactor === undefined ? {} : { tiltFactor: u.tiltFactor }),
   });
   const units: LiveUnit[] = [
     ...[...setup.user].sort(byRole).map((u) => unit(u, 'TR')),
@@ -1246,6 +1284,8 @@ export function createLiveMatchFromLineups(setup: LineupMatchSetup): LiveMatchSt
     intermissionSec: 0, userLossStreak: 0, opponentLossStreak: 0, userMorale: Math.round(setup.userMorale),
     lastTimeoutRound: null, roundLog: [], rngState: 0,
     ...(venueContext ? { venueContext } : {}),
+    ...(setup.teamwork ? { teamwork: setup.teamwork } : {}),
+    ...(setup.playbook ? { playbook: setup.playbook } : {}),
     liveComms: [], antiStratBonus: antiStrat?.bonus ?? 0, antiStratLabel: antiStrat?.label ?? null,
     psychologistLevel: setup.psychologistLevel ?? 0, coachSpeechBonus: 0, coachSpeechRounds: 0, lastSpeechRound: null,
     quickCall: null, clutch: null, ecoSide: null, roundKills: [], roundElapsedSec: 0, replayBuffer: [], highlights: [],
@@ -1253,7 +1293,6 @@ export function createLiveMatchFromLineups(setup: LineupMatchSetup): LiveMatchSt
   };
   if (venueContext && venueContext.crowdSize >= 1000) {
     say(m, 'CASTER', [`Direto da ${venueContext.arenaLabel}, ${venueContext.city}: a partida vai começar!`]);
-    crowd(m, [`${venueContext.crowdSize.toLocaleString('pt-BR')} pessoas fazem a contagem do pistol.`]);
   }
   if (antiStrat) say(m, 'IGL', [`Anti-strat valendo: ${antiStrat.label}. Eles não sabem que a gente sabe.`]);
 

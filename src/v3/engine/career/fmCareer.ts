@@ -18,7 +18,11 @@ import type { SaveStorage } from '../storage.ts';
 import { fanRevenueK } from './board.ts';
 import { openDemoReview } from './demo.ts';
 import { createLegacyStaff, playerMetaDelta, retireVeterans } from './depthMechanics.ts';
-import { sendPressConference, sendWeeklyInbox, sendWelcomeInbox } from './inbox.ts';
+import {
+  closeDepthWeek, depthStrengthGap, getMatchBonuses, openDepthWeek, recordDepthMatch, rivalSkillDelta, runWeeklySchedule, sendPressConference, tiltFactorOf,
+  userSkillDelta,
+} from './depth/index.ts';
+import { sendWeeklyInbox, sendWelcomeInbox } from './inbox.ts';
 import {
   advanceFmWorld, combinePrep, livingMoraleShift, livingSkillBonus, livingStrengthGap, migrateFmCareer, spreadCircuitRound, spreadFmMatch,
 } from './living.ts';
@@ -56,6 +60,8 @@ export {
 export {
   addFmGraffiti, answerFmInterview, answerFmPhone, equipFmSticker, fmPickemWorld, readFmPhone, setFmPickem, getFmCoverage, getFmMatchPickem, getFmStatLeaders, getFmWorldRanking, migrateFmCareer,
 } from './living.ts';
+
+export * from './depth/index.ts';
 
 export const FM_SAVE_KEY = 'rtm-v3-manager';
 
@@ -418,7 +424,7 @@ function applyUserResult(state: FmCareerState, tournament: Tournament, opponent:
     }
   }
   next = checkRankMilestone(next);
-  return sendPressConference(next, record, tournament);
+  return sendPressConference(recordDepthMatch(next, record, tournament), record, tournament);
 }
 
 const checkRankMilestone = (state: FmCareerState) =>
@@ -450,8 +456,8 @@ export function startFmCareerMatch(state: FmCareerState, mapId?: MapId): FmCaree
     mapId: map,
     opponent: toClubInfo(opponent),
     stageLabel: `${tournament.name.toUpperCase()}${tournament.majorStage ? ` • ${tournament.majorStage}` : ''}`,
-    user: startersOf(user).map((p) => ({ id: p.id, nick: p.nick, role: p.role, age: p.age, skill: p.overall + teamBonus + mapEdge + playerMetaDelta(p, patch) })),
-    rival: startersOf(opponent).map((p) => ({ id: p.id, nick: p.nick, role: p.role, age: p.age, skill: p.overall + playerMetaDelta(p, patch) })),
+    user: startersOf(user).map((p) => ({ id: p.id, nick: p.nick, role: p.role, age: p.age, skill: p.overall + teamBonus + mapEdge + playerMetaDelta(p, patch) + userSkillDelta(state, p, tournament.lan), tiltFactor: tiltFactorOf(p.id) })),
+    rival: startersOf(opponent).map((p) => ({ id: p.id, nick: p.nick, role: p.role, age: p.age, skill: p.overall + playerMetaDelta(p, patch) + rivalSkillDelta(p, tournament.lan), tiltFactor: tiltFactorOf(p.id) })),
     userMorale: clamp(mean(startersOf(user).map((p) => p.morale)) + livingMoraleShift(state), 0, 100),
     startRound: 1,
     venueContext: {
@@ -459,6 +465,7 @@ export function startFmCareerMatch(state: FmCareerState, mapId?: MapId): FmCaree
     },
     ...(prep ? { antiStrat: prep } : {}),
     psychologistLevel: staffLevel(state, 'PSICOLOGO'),
+    ...getMatchBonuses(state, opponent, map),
   });
   return { ...state, selectedMapId: map, liveMatch };
 }
@@ -496,7 +503,8 @@ export function estimateFmWinProbability(state: FmCareerState, mapId?: MapId): n
   const user = getUserClub(state);
   const map = mapId ?? (state.veto.completed ? state.veto.pickedMaps[0] : state.selectedMapId);
   return winProbability(computeFmTeamRating(state) - lineupStrength(opponent) + (user.mapWinrates[map] - opponent.mapWinrates[map]) / 10
-    + (selectedAntiStrat(state, opponent.id, map)?.bonusPct ?? 0) * 0.25 + livingStrengthGap(state, opponent, map));
+    + (selectedAntiStrat(state, opponent.id, map)?.bonusPct ?? 0) * 0.25 + livingStrengthGap(state, opponent, map)
+    + depthStrengthGap(state, opponent, map));
 }
 
 /** Resultado sem partida 3D, comandado pelo assistente. */
@@ -638,14 +646,16 @@ function startNewSeason(state: FmCareerState): FmCareerState {
 export function advanceCareerWeek(state: FmCareerState): FmCareerState {
   if (state.liveMatch && !state.liveMatch.finished) return state;
   const { season, week } = state;
-  let next = state.liveMatch ? finishFmCareerMatch(state, state.liveMatch) : simulateUserMatch(state);
+  // A agenda da semana vem antes do jogo que ela prepara.
+  let next = runWeeklySchedule(state);
+  next = next.liveMatch ? finishFmCareerMatch(next, next.liveMatch) : simulateUserMatch(next);
   next = { ...next, liveMatch: null };
   next = simulateRivalMatches(next);
   next = developPlayers(next);
   next = advanceBootcamp(next);
   next = shiftChemistry(next, next.chemistry < 90 ? 1 + Math.ceil(staffLevel(next, 'ASSISTENTE_TATICO') / 2) : 0);
   next = settleLoans(next);
-  next = advanceScouting(next);
+  next = closeDepthWeek(advanceScouting(next));
   next = checkRankMilestone(next);
 
   next = next.week >= SEASON_WEEKS ? retireVeterans(startNewSeason(next)) : { ...next, week: next.week + 1 };
@@ -655,7 +665,7 @@ export function advanceCareerWeek(state: FmCareerState): FmCareerState {
   const tournament = getActiveTournamentForWeek(next);
   // A vaga já rende stickers: o dinheiro entra na semana em que o Major começa.
   if (tournament?.kind === 'MAJOR') next = reachMajorStage(next, tournament, 'CHALLENGERS');
-  return sendWeeklyInbox(advanceFmWorld(next, { season, week }, isNewMonth), isNewMonth);
+  return openDepthWeek(sendWeeklyInbox(advanceFmWorld(next, { season, week }, isNewMonth), isNewMonth), isNewMonth);
 }
 
 /** Troca o tema visual da cabine. null volta ao tema do torneio da semana. */

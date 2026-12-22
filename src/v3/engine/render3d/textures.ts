@@ -72,14 +72,15 @@ const PAINTERS: Record<SurfaceKind | GroundKind, Painter> = {
       height: (1 - patch) * (0.75 + pits * 0.1 + stain * 0.08) + patch * brick.height * 0.55,
     };
   },
-  // Tijolo à vista, cada peça de um tom; o reboco por cima vem do shader.
+  // Tijolo à vista, cada peça um pouco diferente da outra; o reboco por cima vem do shader.
+  // Variação curta de propósito: peça muito escura ao lado de clara vira mancha na parede.
   brick: (u, v, fbm) => {
     const brick = courses(u, v, 12, 28, 0.1, (fbm(32, 2) - 0.5) * 0.45);
     const grain = fbm(64, 2);
     const soot = smooth(0.55, 0.85, fbm(4, 4));
     return {
-      light: (0.74 + brick.id * 0.34 + grain * 0.08 - soot * 0.12) * (0.55 + brick.height * 0.45),
-      accent: 0.25 + brick.id * 0.55 + (1 - brick.height) * 0.2,
+      light: (0.86 + brick.id * 0.12 + grain * 0.08 - soot * 0.04) * (0.68 + brick.height * 0.32),
+      accent: 0.2 + brick.id * 0.25 + (1 - brick.height) * 0.15,
       rough: 0.86,
       height: brick.height * (0.75 + grain * 0.2),
     };

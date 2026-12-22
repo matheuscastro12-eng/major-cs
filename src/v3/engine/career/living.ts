@@ -30,6 +30,7 @@ import {
   clubMetaEdge, createDemoRoom, createLegacyStaff, createMeta, expireComms, getActiveCounter, leakComms, legacyCoachSkill, maybeLeakComms,
   rollMetaPatch, tacticalMetaEdge, trackAlumni,
 } from './depthMechanics.ts';
+import { hydrateDepth } from './depth/state.ts';
 import {
   absWeek, benchOf, getUserClub, lineupStrength, mean, rngFor, shiftBoard, startersOf, updateUserPlayers, vrsExpectation, winProbability,
 } from './shared.ts';
@@ -89,7 +90,7 @@ function replayHistory(hall: HallOfFameState, state: FmCareerState): HallOfFameS
  */
 export function migrateFmCareer(saved: CoreFmCareer): FmCareerState {
   const { hltv, boardroom, demoRoom, meta, comms, legacy, immersion } = saved;
-  if (hltv && boardroom && demoRoom && meta && comms && legacy && immersion) return saved as FmCareerState;
+  if (hltv && boardroom && demoRoom && meta && comms && legacy && immersion) return hydrateDepth(saved as FmCareerState);
   const core = saved as FmCareerState;
   const club = getUserClub(core);
   const star = starOf(club);
@@ -109,7 +110,7 @@ export function migrateFmCareer(saved: CoreFmCareer): FmCareerState {
   if (!comms) next = leakComms(next, 'abertura', 'LIDERANCA');
   next = trackAlumni(next);
   // Carreira antiga já no Major, ou com vaga, recebe os stickers que teria ganhado.
-  return withCovers(syncMajorStickers(next));
+  return hydrateDepth(withCovers(syncMajorStickers(next)));
 }
 
 const withCovers = (state: FmCareerState): FmCareerState => withImmersion(state, { hall: archiveCovers(state.immersion.hall, state.hltv.articles) });

@@ -7,7 +7,7 @@ import {
   staffLevel, startersOf, syncFinances, updateClub, updateUserPlayers, absWeek, mean,
 } from './shared.ts';
 import type {
-  FmCareerState, ScoutingMission, StaffRole, TransferNegotiation, TransferOffer,
+  FmCareerState, ScoutingMission, StaffAttributes, StaffMember, StaffRole, TransferNegotiation, TransferOffer,
 } from './types.ts';
 
 export const LOAN_WEEKS = 13;
@@ -17,6 +17,7 @@ const MAX_CONTRACT_MONTHS = 36;
 const validContract = (salaryK: number, months: number) => Number.isFinite(salaryK) && salaryK > 0
   && Number.isInteger(months) && months >= MIN_CONTRACT_MONTHS && months <= MAX_CONTRACT_MONTHS;
 
+const LOANED_MESSAGE = 'Jogador emprestado não pode ser negociado.';
 const FROZEN_MESSAGE = 'O conselho congelou o mercado até o fim do ultimato.';
 
 type Answer = Pick<TransferNegotiation, 'kind' | 'status' | 'offeredK' | 'counterK' | 'message'>;
@@ -38,14 +39,17 @@ export function renewalAskK(player: RealPlayer, months: number): number {
   return Math.max(1, Math.round(marketSalaryK(player.overall) * factor));
 }
 
-/** Aceita no pedido, contrapropõe a partir de 80% e recusa abaixo disso, com queda de moral. */
+/**
+ * Aceita no pedido, contrapropõe a partir de 80% e recusa abaixo disso, com queda de moral. clauseValueK é quanto as
+ * cláusulas valem por mês para o jogador: entra na conta dele, não no salário.
+ */
 export function negotiateContractRenewal(
-  state: FmCareerState, playerId: string, offeredSalaryK: number, months: number,
+  state: FmCareerState, playerId: string, offeredSalaryK: number, months: number, clauseValueK = 0,
 ): FmCareerState {
   const club = getUserClub(state);
   const player = club.players.find((p) => p.id === playerId);
   if (!player || player.loan || !validContract(offeredSalaryK, months)) return state;
-  const askK = renewalAskK(player, months);
+  const askK = Math.max(1, renewalAskK(player, months) - clauseValueK);
   const answer = (status: Answer['status'], counterK: number | null, message: string): Answer =>
     ({ kind: 'RENOVACAO', status, offeredK: offeredSalaryK, counterK, message });
   if (offeredSalaryK >= askK) {
@@ -71,14 +75,14 @@ function addToRoster(state: FmCareerState, player: RealPlayer): FmCareerState {
   }));
 }
 
-/** Contrata sem taxa de transferência. O reforço chega no banco. */
-export function signFreeAgent(state: FmCareerState, freeAgentId: string, salaryK: number, months: number): FmCareerState {
+/** Contrata sem taxa de transferência. O reforço chega no banco. clauseValueK como em negotiateContractRenewal. */
+export function signFreeAgent(state: FmCareerState, freeAgentId: string, salaryK: number, months: number, clauseValueK = 0): FmCareerState {
   const player = state.freeAgents.find((p) => p.id === freeAgentId);
   if (!player || !validContract(salaryK, months)) return state;
   const club = getUserClub(state);
   // Jogador bem acima do elenco cobra para descer de nível.
   const gap = Math.max(0, player.overall - mean(startersOf(club).map((p) => p.overall)) - 3);
-  const askK = Math.max(1, Math.round(marketSalaryK(player.overall) * (1 + gap * 0.03)));
+  const askK = Math.max(1, Math.round(marketSalaryK(player.overall) * (1 + gap * 0.03) - clauseValueK));
   const reply = (status: Answer['status'], counterK: number | null, message: string) =>
     ({ kind: 'AGENTE_LIVRE', status, offeredK: salaryK, counterK, message }) as const;
   const free = { id: player.clubId, name: 'Agente livre' };
@@ -113,6 +117,15 @@ export function transferAskK(club: RealClub, player: RealPlayer): number {
 export const loanFeeK = (player: RealPlayer) => Math.max(3, Math.round(player.buyoutK * 0.15));
 export const swapValueK = (player: RealPlayer) => Math.round(player.buyoutK * 0.85);
 
+/** Motivo que impede a compra antes de falar de preço. null = pode conversar. */
+export function transferBlocker(state: FmCareerState, seller: RealClub, player: RealPlayer, rosterFull = getUserClub(state).players.length >= MAX_ROSTER): string | null {
+  if (state.boardroom.ultimatum) return FROZEN_MESSAGE;
+  if (player.loan) return LOANED_MESSAGE;
+  if (rosterFull) return `Elenco cheio: o limite é de ${MAX_ROSTER} jogadores.`;
+  if (player.overall >= 80 && getUserClub(state).vrsRank - seller.vrsRank > 20) return `${player.nick} só sai para um clube mais perto do topo do VRS.`;
+  return null;
+}
+
 /**
  * Proposta a um clube rival. O clube aceita no preço, contrapropõe a partir de 70% e recusa abaixo.
  * Empréstimo só de reserva, por 13 semanas. Estrela de clube do topo não desce para um time distante no VRS.
@@ -129,15 +142,10 @@ export function submitTransferBid(
 
   const reply = (status: Answer['status'], counterK: number | null, message: string) =>
     record(state, player, seller, { kind: offer.type, status, offeredK: offer.cashK, counterK, message });
-  if (state.boardroom.ultimatum) return reply('RECUSADA', null, FROZEN_MESSAGE);
-  if (player.loan || swap?.loan) return reply('RECUSADA', null, 'Jogador emprestado não pode ser negociado.');
+  if (swap?.loan) return reply('RECUSADA', null, LOANED_MESSAGE);
   if (offer.cashK > user.balanceK) return reply('RECUSADA', null, 'A diretoria barrou: não há caixa para essa proposta.');
-  if (!swap && user.players.length >= MAX_ROSTER) {
-    return reply('RECUSADA', null, `Elenco cheio: o limite é de ${MAX_ROSTER} jogadores.`);
-  }
-  if (player.overall >= 80 && user.vrsRank - seller.vrsRank > 20) {
-    return reply('RECUSADA', null, `${player.nick} só sai para um clube mais perto do topo do VRS.`);
-  }
+  const blocker = transferBlocker(state, seller, player, !swap && user.players.length >= MAX_ROSTER);
+  if (blocker) return reply('RECUSADA', null, blocker);
   if (offer.type === 'EMPRESTIMO' && player.isStarter) {
     return reply('RECUSADA', null, `${seller.name} não empresta titular.`);
   }
@@ -225,8 +233,13 @@ export function hireOrUpgradeStaff(state: FmCareerState, role: StaffRole): FmCar
   const level = hiredStaffLevel(state, role) + 1;
   const costK = staffCostK(level);
   if (level > MAX_STAFF_LEVEL || getUserClub(state).balanceK < costK) return state;
-  const { label, name, effect } = STAFF_CATALOG[role];
-  const member = { role, name, level, salaryK: 2 * level };
+  const { label, effect } = STAFF_CATALOG[role];
+  // Quem veio do mercado de comissão continua sendo a mesma pessoa, com os atributos dela um pouco melhores.
+  const current = state.staff.find((m) => m.role === role);
+  const name = current?.name ?? STAFF_CATALOG[role].name;
+  const attributes = current?.attributes
+    && (Object.fromEntries(Object.entries(current.attributes).map(([k, v]) => [k, Math.min(99, v + 4)])) as unknown as StaffAttributes);
+  const member: StaffMember = { role, name, level, salaryK: (current?.salaryK ?? 0) + 2, ...(attributes ? { attributes } : {}) };
   const staff = [...state.staff.filter((m) => m.role !== role), member];
   return pushNews(book({ ...state, staff }, `${label}: ${level === 1 ? 'contratação' : `nível ${level}`}`, -costK, 'COMISSAO'), {
     category: 'Equipe', title: level === 1 ? `${name} entra na comissão` : `${label} no nível ${level}`, body: effect,
@@ -281,11 +294,11 @@ export function advanceScouting(state: FmCareerState): FmCareerState {
   return next;
 }
 
-/** Leva um prospecto revelado para o banco do time principal. */
+/** Leva um prospecto revelado para o banco do time principal. Emprestado precisa voltar antes. */
 export function promoteAcademyProspect(state: FmCareerState, prospectId: string): FmCareerState {
   const prospect = state.academy.find((p) => p.id === prospectId);
   const club = getUserClub(state);
-  if (!prospect || club.players.length >= MAX_ROSTER) return state;
+  if (!prospect || club.players.length >= MAX_ROSTER || state.depth?.academyLoans.some((l) => l.prospectId === prospectId)) return state;
   const next = addToRoster({ ...state, academy: state.academy.filter((p) => p.id !== prospectId) }, {
     ...prospect, contractMonths: 24, morale: 90,
     buyoutK: marketBuyoutK(prospect.overall, prospect.potential, 24, prospect.salaryK),

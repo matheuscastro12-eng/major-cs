@@ -156,7 +156,7 @@ export default function Live({
     comeback = B.underdogComeback(m),
     heartbeat = replay ? 0 : B.clutchIntensity(m, pov),
     crowd = m.venueContext?.crowdSize ?? 0,
-    comm = m.liveComms.find((c) => c.speaker !== "CASTER"),
+    comm = E.currentComm(m),
     moment = m.solo?.pending,
     offer = online || replay || timeout ? null : M.clutchOffer(m),
     clutcher = offer && m.units.find((u) => u.id === offer.unitId),

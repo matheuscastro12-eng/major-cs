@@ -1,0 +1,97 @@
+.fm-work .depth {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+  line-height: 1.45;
+  margin-block: 8px;
+}
+.depth .dgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+  gap: 10px;
+  align-items: start;
+}
+.fm-work .depth section {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 14px;
+  margin: 0 0 8px;
+  min-width: 0;
+}
+.depth :is(.dline, .drow, .dm) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-block: 7px;
+}
+.depth .drow {
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  padding-top: 7px;
+}
+.depth .dm {
+  min-width: min(175px, 100%);
+  flex: 1;
+}
+.depth progress {
+  flex: 1;
+  min-width: 44px;
+  width: 60px;
+  height: 7px;
+  --fill: var(--ct);
+}
+.depth .bad progress {
+  --fill: var(--red);
+}
+.depth small {
+  color: var(--muted);
+  font-size: 12px;
+  background: var(--raised);
+  padding: 3px 6px;
+}
+.depth b {
+  color: var(--text);
+}
+.depth summary {
+  color: var(--ct);
+  cursor: pointer;
+  margin-block: 8px;
+}
+.depth :is(select, input, button) {
+  max-width: 100%;
+  font-size: 13px;
+}
+.depth input[type="number"] {
+  width: 86px;
+  display: block;
+}
+.depth button[aria-pressed="true"] {
+  border-color: var(--ct);
+  color: var(--ct);
+}
+.fm-work .depth h1 {
+  margin-block: 16px;
+}
+.depth .dline > label {
+  min-width: 0;
+  max-width: 100%;
+}
+.depth .map-choice {
+  display: grid;
+  gap: 5px;
+  flex: 1;
+  min-width: 125px;
+}
+.depth .map-choice progress {
+  width: 100%;
+  height: 4px;
+}
+.depth .map-choice[aria-pressed="true"] {
+  background: var(--raised);
+  --fill: var(--ct);
+}
+.depth .drow + h2,
+.depth .dline + h2 {
+  margin-top: 18px;
+}

@@ -1,3 +1,5 @@
+import { Report } from "./Depth";
+import { Deals, Offer } from "./Deals";
 import { useState } from "react";
 import type { RealClub, RealPlayer, RegionId } from "../../data/realTeams";
 import * as F from "../../engine/career/fmCareer";
@@ -35,6 +37,7 @@ export default function MarketPanel({ s, set }: Props) {
   return (
     <>
       <h1>Mercado</h1>
+      <Deals s={s} set={set} />
       {frozen && (
         <section className="warning" role="alert">
           <h2>Mercado fechado</h2>
@@ -162,7 +165,9 @@ function Target({
         <Portrait nick={p.nick} displayClubId={club.id} showOrgBadge />
         <div>
           <strong>{p.nick}</strong>
-          <strong className="orange">{p.overall} OVR</strong>
+          <strong className="orange">
+            {F.formatScoutedRange(F.getScoutedPlayerView(s, p).overall)} OVR
+          </strong>
           <small>
             {p.role} / {p.age} anos
           </small>
@@ -172,6 +177,13 @@ function Target({
         ${p.salaryK}k/mês
         {p.contractMonths > 0 && ` / ${p.contractMonths} meses de contrato`}
       </p>
+      <Report s={s} set={set} p={p} />
+      {F.canTrial(s, p.id) && (
+        <button onClick={() => set(F.startPlayerTrial(s, p.id))}>
+          Convidar para trial (2 sem) · ${F.TRIAL_COST_K}k
+        </button>
+      )}
+      <Offer s={s} set={set} p={p} seller={seller} />
       <form
         className="flex"
         onSubmit={(e) => {
@@ -282,7 +294,7 @@ function Academy({ s, set, full }: Props & { full: boolean }) {
                 {a.potential}
               </small>
               <button
-                disabled={full}
+                disabled={full || !!F.getAcademyLoan(s, a.id)}
                 onClick={() => set(F.promoteAcademyProspect(s, a.id))}
               >
                 {full ? "Elenco cheio" : "Promover"}

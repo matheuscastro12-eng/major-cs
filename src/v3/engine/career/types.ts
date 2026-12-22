@@ -4,8 +4,10 @@ import type { BrazilMilestone, CalendarState, MajorStage, VenueThemeId } from '.
 import type { FormResult, LiveMatchState, MapId, NewsItem, PlayerRole, Side, VetoState, WeaponId } from '../../types.ts';
 import type { HltvPortal } from '../hltv/hltvEngine.ts';
 import type { ImmersionState } from '../immersion/immersion.ts';
+import type { FmDepthState, PlayerPromiseKind, StaffAttributes } from './depth/types.ts';
 
 export type { AcademyProspect, MajorStage };
+export type * from './depth/types.ts';
 export type CareerMode = 'GLOBAL' | 'BRASIL_MAJOR';
 
 // ─── Comissão e base ─────────────────────────────────────────────────────────
@@ -18,6 +20,8 @@ export interface StaffMember {
   /** 1..5. Quem não foi contratado não aparece na lista. */
   level: number;
   salaryK: number;
+  /** Contratado no mercado de comissão. Sem eles, valem os de getStaffAttributes. */
+  attributes?: StaffAttributes;
 }
 
 export interface ScoutingMission {
@@ -312,6 +316,8 @@ export interface InboxChoice {
   chemistryDelta: number;
   boardDelta: number;
   responseSummary: string;
+  /** Escolher vira promessa com prazo. Só em mensagem com playerId. */
+  promise?: PlayerPromiseKind;
 }
 
 export interface InboxMessage {
@@ -334,6 +340,8 @@ export interface InboxMessage {
   link?: InboxLink;
   opponentId?: string;
   mapId?: MapId;
+  /** Coletiva de depth.press: a resposta passa por answerPressConference. */
+  pressId?: string;
 }
 
 // ─── Prancheta do treinador ──────────────────────────────────────────────────
@@ -428,6 +436,8 @@ export interface FmCareerState extends CalendarState {
   immersion: ImmersionState;
   /** Planos de prancheta e diretrizes de veto. Save antigo não tem: ler com getFmTactics. */
   tactics?: FmTactics;
+  /** Olheiros, vestiário, livro de táticas, agenda, mercado e imprensa. Ler com getDepth. */
+  depth?: FmDepthState;
 }
 
 export interface CustomClubInput {

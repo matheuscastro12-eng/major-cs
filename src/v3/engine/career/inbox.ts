@@ -2,13 +2,14 @@
 import { ACTIVE_DUTY_MAPS, MAP_UNIT_POSITIONS } from '../../data/maps.ts';
 import type { RealClub } from '../../data/realTeams.ts';
 import { getActiveTournamentForWeek, getCalendarWeek, VENUE_THEMES } from '../../data/tournaments.ts';
-import type { Tournament } from '../../data/tournaments.ts';
 import { clamp } from '../career.ts';
 import {
   absWeek, benchOf, getUserClub, mean, pushInbox, rngFor, shiftBoard, shiftChemistry, startersOf, updateUserPlayers,
 } from './shared.ts';
 import { renewalAskK } from './market.ts';
-import type { FmCareerState, FmMatchRecord, InboxChoice, MapZone } from './types.ts';
+import { makePlayerPromise } from './depth/lockerRoom.ts';
+import { answerPressConference } from './depth/press.ts';
+import type { FmCareerState, InboxChoice, MapZone, PressTone } from './types.ts';
 
 const choice = (
   id: string, label: string, [moraleDelta, chemistryDelta, boardDelta]: [number, number, number], responseSummary: string,
@@ -19,9 +20,12 @@ export function answerInboxMessage(state: FmCareerState, messageId: string, choi
   const message = state.inbox.find((m) => m.id === messageId);
   const chosen = message?.choices.find((c) => c.id === choiceId);
   if (!message || message.answered || !chosen) return state;
+  if (message.pressId && state.depth?.press.some((p) => p.id === message.pressId)) return answerPressConference(state, message.pressId, chosen.id as PressTone);
   let next = updateUserPlayers(state, (p) => (!message.playerId || message.playerId === p.id
     ? { ...p, morale: clamp(p.morale + chosen.moraleDelta, 0, 100) } : p));
   next = shiftBoard(shiftChemistry(next, chosen.chemistryDelta), chosen.boardDelta);
+  // A moral da escolha já foi dada acima: a promessa entra sem somar de novo.
+  if (chosen.promise && message.playerId) next = makePlayerPromise(next, message.playerId, chosen.promise, undefined, 0);
   return {
     ...next,
     inbox: next.inbox.map((m) => (m.id === messageId ? { ...m, read: true, answered: true, answerSummary: chosen.responseSummary } : m)),
@@ -154,7 +158,7 @@ export function sendWeeklyInbox(state: FmCareerState, isNewMonth: boolean): FmCa
       from: 'JOGADOR', senderName: unhappy.nick, playerId: unhappy.id, subject: BENCH_SUBJECT,
       body: 'Estou treinando no nível dos titulares e continuo no banco. Preciso saber qual é o plano.',
       choices: [
-        choice('prometer', 'Sua chance vem nas próximas semanas', [8, -1, 0], `${unhappy.nick} voltou animado para o treino.`),
+        { ...choice('prometer', 'Sua chance vem nas próximas semanas', [8, -1, 0], `${unhappy.nick} voltou animado para o treino, e vai cobrar.`), promise: 'TITULAR_FIXO' },
         choice('merito', 'Ganhe a vaga no servidor', [-3, 2, 0], 'Resposta dura. O grupo respeitou.'),
         choice('ignorar', 'Agora não é hora', [-9, -2, 0], `${unhappy.nick} saiu da sala sem responder.`),
       ],
@@ -185,28 +189,4 @@ export function sendWeeklyInbox(state: FmCareerState, isNewMonth: boolean): FmCa
     });
   }
   return next;
-}
-
-/** Coletiva depois da partida. Uma por resultado. */
-export function sendPressConference(state: FmCareerState, match: FmMatchRecord, tournament: Tournament): FmCareerState {
-  const won = match.result === 'V';
-  const star = [...startersOf(getUserClub(state))].sort((a, b) => b.overall - a.overall)[0];
-  const morale = mean(startersOf(getUserClub(state)).map((p) => p.morale));
-  const { city } = VENUE_THEMES[tournament.venue];
-  const where = tournament.lan ? `em ${city}` : 'no servidor';
-  return pushInbox(state, {
-    from: 'IMPRENSA', senderName: tournament.name,
-    subject: won ? `Coletiva: vitória sobre ${match.opponentName}` : `Coletiva: derrota para ${match.opponentName}`,
-    body: `${match.scoreUser}–${match.scoreOpponent} ${where}. `
-      + (won ? 'O que fez a diferença hoje?' : morale < 60 ? 'O vestiário está abalado?' : 'Onde o jogo escapou?'),
-    choices: won ? [
-      choice('grupo', 'O mérito é do grupo', [2, 3, 0], 'O elenco se fechou ainda mais.'),
-      choice('estrela', `${star.nick} jogou em outro nível`, [3, -2, 1], `${star.nick} virou manchete. Nem todos gostaram.`),
-      choice('cobranca', 'Ainda temos muito a corrigir', [-1, 1, 2], 'A diretoria aprovou a postura.'),
-    ] : [
-      choice('assumir', 'A responsabilidade é minha', [4, 2, -3], 'O elenco se sentiu protegido.'),
-      choice('cobrar', 'Faltou entrega individual', [-6, -2, 2], 'O recado chegou ao vestiário, e doeu.'),
-      choice('adversario', `Mérito de ${match.opponentName}`, [1, 0, 0], 'Coletiva curta, sem polêmica.'),
-    ],
-  });
 }

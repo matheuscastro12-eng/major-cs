@@ -1,3 +1,4 @@
+import Playbook from "./Playbook";
 import { useState } from "react";
 import * as F from "../../engine/career/fmCareer";
 import type {
@@ -7,11 +8,7 @@ import type {
   FmSidePlan,
 } from "../../engine/career/types";
 import { currentVetoAction } from "../../engine/career";
-import {
-  ACTIVE_DUTY_MAPS,
-  MAP_IDS,
-  MAP_UNIT_POSITIONS,
-} from "../../data/maps";
+import { ACTIVE_DUTY_MAPS, MAP_IDS, MAP_UNIT_POSITIONS } from "../../data/maps";
 import { RADAR_POINTS } from "../../data/radarPoints";
 import type { MapId, Side } from "../../types";
 import { Icon } from "../CsIcons";
@@ -91,6 +88,7 @@ export default function FmTacticsScreen({
           </small>
         )}
       </div>
+      <Playbook s={s} set={set} map={map} view={view} />
       <div className="fm-panes" role="tablist" aria-label="Painéis da tática">
         {(
           [
@@ -222,7 +220,11 @@ function Board({
             <Icon name={m.id} size={20} />
             <small>{m.code}</small>
             {m.id === matchMap && (
-              <span className="fm-match-dot" role="img" aria-label="Mapa da partida">
+              <span
+                className="fm-match-dot"
+                role="img"
+                aria-label="Mapa da partida"
+              >
                 Próximo
               </span>
             )}
@@ -230,9 +232,7 @@ function Board({
         ))}
       </div>
       <div className="fm-board-head">
-        <h2>
-          {info.displayName}
-        </h2>
+        <h2>{info.displayName}</h2>
         <div className="fm-side" role="group" aria-label="Lado em edição">
           {(["CT", "TR"] as const).map((k) => (
             <button

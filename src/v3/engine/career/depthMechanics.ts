@@ -75,7 +75,8 @@ export function getRevealedVices(state: FmCareerState, target: 'ADVERSARIO' | 'P
   return club ? getHiddenVices(club, state.season).filter((v) => state.demoRoom.revealed.includes(v.id)) : [];
 }
 
-const spendSession = (state: FmCareerState): DemoRoomState => ({
+/** Desconta uma sessão da semana. */
+export const spendDemoSession = (state: FmCareerState): DemoRoomState => ({
   ...state.demoRoom, sessionsAbsWeek: absWeek(state),
   sessionsUsed: (state.demoRoom.sessionsAbsWeek === absWeek(state) ? state.demoRoom.sessionsUsed : 0) + 1,
 });
@@ -88,7 +89,7 @@ export function analyzeDemo(state: FmCareerState, target: 'ADVERSARIO' | 'PROPRI
   const found = getHiddenVices(club, state.season).filter((v) => !state.demoRoom.revealed.includes(v.id))
     .sort((a, b) => useful(b) - useful(a) || b.bonusPct - a.bonusPct).slice(0, staffLevel(state, 'ANALISTA_DEMO') >= 4 ? 2 : 1);
   if (!found.length) return state;
-  return pushNews({ ...state, demoRoom: { ...spendSession(state), revealed: [...found.map((v) => v.id), ...state.demoRoom.revealed].slice(0, 160) } }, {
+  return pushNews({ ...state, demoRoom: { ...spendDemoSession(state), revealed: [...found.map((v) => v.id), ...state.demoRoom.revealed].slice(0, 160) } }, {
     category: 'Equipe', title: `Sala de demo: ${found[0].title}`,
     body: target === 'PROPRIO' ? `${found[0].tell} É nosso, e os outros também assistem demo.` : `${found[0].tell} Contra-tática: ${found[0].counterLabel}.`,
   });
@@ -116,7 +117,7 @@ export function correctOwnVice(state: FmCareerState, viceId: string): FmCareerSt
   const vice = getRevealedVices(state, 'PROPRIO').find((v) => v.id === viceId);
   if (!vice || state.demoRoom.corrected.includes(viceId) || demoSessionsLeft(state) <= 0) return state;
   const { mapId } = vice;
-  let next: FmCareerState = { ...state, demoRoom: { ...spendSession(state), corrected: [viceId, ...state.demoRoom.corrected].slice(0, 40) } };
+  let next: FmCareerState = { ...state, demoRoom: { ...spendDemoSession(state), corrected: [viceId, ...state.demoRoom.corrected].slice(0, 40) } };
   next = updateUserPlayers(next, (p) => ({ ...p, fatigue: clamp(p.fatigue + 4, 0, 100) }));
   if (mapId) {
     next = updateClub(next, next.userClubId, (c) => ({ ...c, mapWinrates: { ...c.mapWinrates, [mapId]: Math.min(88, c.mapWinrates[mapId] + 4) } }));

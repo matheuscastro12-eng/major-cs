@@ -1,3 +1,6 @@
+import { ScoutingPanel, LockerRoomPanel } from "./career/Depth";
+import StaffSchedulePanel from "./career/StaffSchedulePanel";
+import { Press } from "./career/Pressure";
 import { Icon } from "./CsIcons";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -149,7 +152,10 @@ const PAGES = [
     icon: "MAJOR",
     href: "hltv/noticias",
   },
-  { id: "mercado", label: "Olheiros & Mercado", icon: "Olheiro" },
+  { id: "olheiros", label: "Olheiros", icon: "Olheiro" },
+  { id: "vestiario", label: "Vestiário", icon: "Equipe" },
+  { id: "staff", label: "Comissão e agenda", icon: "Calendário" },
+  { id: "mercado", label: "Mercado", icon: "Olheiro" },
   { id: "sala", label: "Sala de Demo", icon: "Filme" },
   { id: "diretoria", label: "Diretoria & Finanças", icon: "Caixa" },
 ] as const;
@@ -311,7 +317,14 @@ function FmShell({
         <p className="fm-sr" aria-live="polite">
           {announce}
         </p>
-        {page === "elenco" ? (
+        {page === "diretoria" && <Press s={s} set={set} />}
+        {page === "olheiros" ? (
+          <ScoutingPanel s={s} set={set} />
+        ) : page === "vestiario" ? (
+          <LockerRoomPanel s={s} set={set} />
+        ) : page === "staff" ? (
+          <StaffSchedulePanel s={s} set={set} />
+        ) : page === "elenco" ? (
           <RosterScreen s={s} set={set} focusId={sub} />
         ) : page === "tatica" ? (
           <FmTacticsScreen s={s} set={set} w={w} initialMap={sub} />
@@ -439,10 +452,7 @@ function SideNav({
           <a href="#hltv/hall">Hall da Fama</a>
         </div>
       </details>
-      <div
-        className="fm-club"
-        style={{ ["--club" as string]: c.primaryColor }}
-      >
+      <div className="fm-club" style={{ ["--club" as string]: c.primaryColor }}>
         <span className="fm-club-mark" aria-hidden="true">
           <Logo id={c.id} clubs={s.clubs} />
         </span>
@@ -637,7 +647,9 @@ function TopBar({
                     <a href="#carreira/tatica">Preparar veto e prancheta</a>
                     <a href="#carreira/elenco">Quinteto</a>
                     {cmd.delegate && (
-                      <button onClick={cmd.delegate}>Delegar ao assistente</button>
+                      <button onClick={cmd.delegate}>
+                        Delegar ao assistente
+                      </button>
                     )}
                   </div>
                 </>
@@ -652,7 +664,9 @@ function TopBar({
           <dl className="fm-quick">
             <div>
               <dt>Moral</dt>
-              <dd className={w.morale < 45 ? "bad" : ""}>{Math.round(w.morale)}</dd>
+              <dd className={w.morale < 45 ? "bad" : ""}>
+                {Math.round(w.morale)}
+              </dd>
             </div>
             <div>
               <dt>Química</dt>
