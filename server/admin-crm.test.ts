@@ -2,7 +2,7 @@
 // integridade e plano de reparo (puros), e a rota api/admin-accounts.ts contra um
 // Neon falso (contrato, validação e as travas que vão no SQL).
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import { test } from 'vitest';
 import adminAccounts from '../api/admin-accounts.js';
 import adminLogin from '../api/admin-login.js';
 import beta from '../api/beta.js';

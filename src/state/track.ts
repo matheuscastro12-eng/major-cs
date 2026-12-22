@@ -62,3 +62,25 @@ export function trackVisit(): void {
   sessionStorage.setItem(key, String(Date.now()));
   track('visit', { ref: document.referrer.slice(0, 120), mobile: window.innerWidth < 720 });
 }
+
+// Compatibilidade com os módulos de conta trazidos com o CRM (#224, base master).
+// A v3 não guarda atribuição de sessão nem variante de oferta, então a atribuição sai vazia.
+export function sessionAttribution(): Record<string, string> {
+  return {};
+}
+export function registerOfferVariant(_get: () => string): void {
+  /* sem A/B de oferta na v3 */
+}
+export type UltFunnelStep =
+  | 'enter' | 'starter_claimed' | 'match_started' | 'match_completed' | 'squad_adjusted'
+  | 'second_match_started' | 'offer_viewed' | 'purchase_intent' | 'purchase_fulfilled' | 'target_selected'
+  | 'weekend_event_enter' | 'streak_at_risk_seen' | 'season_pack_open' | 'rival_overtaken_seen'
+  | 'community_goal_share' | 'community_goal_claim';
+const seenUltFunnel = new Set<string>();
+export function trackUltFunnel(step: UltFunnelStep, data: Record<string, string | number | boolean> = {}): void {
+  const suffix = step === 'purchase_fulfilled' ? String(data.orderId ?? '') : String(data.product_kind ?? '');
+  const key = 'ult_funnel_' + step + (suffix ? '_' + suffix : '');
+  if (seenUltFunnel.has(key)) return;
+  seenUltFunnel.add(key);
+  track('ult_funnel', { step, ...data });
+}

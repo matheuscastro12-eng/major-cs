@@ -17,14 +17,19 @@
   "dependencies": {
     "@neondatabase/serverless": "^1.1.0",
     "@types/three": "^0.188.0",
+    "lucide-react": "^1.21.0",
+    "nodemailer": "^9.1.1",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",
+    "stripe": "^22.6.2",
     "three": "^0.188.0",
-    "ws": "^8.23.4"
+    "ws": "^8.23.4",
+    "zustand": "^5.1.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^24.12.3",
+    "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.20.0",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",

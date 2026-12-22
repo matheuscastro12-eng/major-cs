@@ -30,6 +30,10 @@ export function setLang(l: LangCode | Locale): void {
   const locale = fromLegacy(l);
   if (locale) setLocale(locale);
 }
+/** re-renderiza quem usa useLang (ex.: o dicionário en/es do ct() chegou) */
+export function refreshLang(): void {
+  setLocale(getLocale());
+}
 
 type Dict = Record<string, string>;
 

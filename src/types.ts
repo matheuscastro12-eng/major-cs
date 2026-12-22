@@ -1,3 +1,4 @@
+import type { PlayerAttrs } from './engine/attrs/model';
 export type Game = 'CS 1.6' | 'CS:Source' | 'CS:GO' | 'CS2';
 
 export type Role = 'AWP' | 'IGL' | 'Rifler' | 'Entry' | 'Support' | 'Lurker';
@@ -30,12 +31,14 @@ export interface Player {
   name: string;
   country: string; // ISO-3166 alpha-2, lowercase
   role: Role;
+  role2?: Role; // função secundária (ex.: AWP + IGL); opcional, conta nas duas
   playstyle?: Playstyle; // estilo de jogo (default derivado da role)
   aim: number;
   clutch: number;
   consistency: number;
   awp: number;
   igl: number;
+  attrs?: PlayerAttrs | null; // [realismo FM] atributos próprios; sem eles, attrsOf() deriva dos 5 acima
 }
 
 export type CoachStyle = 'tactical' | 'aggressive' | 'discipline';
