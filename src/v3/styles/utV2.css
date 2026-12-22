@@ -123,6 +123,12 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+:is(.opponents, .rivals) .utv2-strip :is(b, small) {
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  letter-spacing: 0;
+}
 .utv2-strip b {
   font: 600 12px/16px var(--font-ui);
 }
@@ -429,6 +435,10 @@
   border-top-color: var(--red);
 }
 .utv2-swiss h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
   margin: 0;
   padding: 10px 12px;
 }
@@ -437,7 +447,14 @@
   padding: 0;
   list-style: none;
 }
+.utv2-swiss section:only-child ul {
+  columns: 4 210px;
+  column-gap: 0;
+  column-rule: 1px solid var(--line);
+}
 .utv2-swiss li {
+  break-inside: avoid;
+  overflow-wrap: anywhere;
   display: flex;
   justify-content: space-between;
   gap: 8px;
@@ -473,11 +490,12 @@
   border-radius: 4px;
 }
 .utv2-match > div {
+  overflow-wrap: anywhere;
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  min-height: 34px;
-  padding: 7px 12px;
+  min-height: 29px;
+  padding: 5px 12px;
   color: var(--gray);
   font-variant-numeric: tabular-nums;
 }
@@ -673,13 +691,53 @@ details .utv2-evo-preview {
   align-content: start;
   padding: 6px;
 }
-.utv2-slot {
-  display: grid;
+.sbc-requirements {
+  margin-bottom: 14px;
+  gap: 8px;
+}
+.sbc-requirements .utv2-tag {
+  padding: 5px 9px;
+  font-size: 13px;
+}
+.utcab .utv2-sbc-slots .utv2-slot {
+  width: 100%;
+  min-height: 196px;
+  padding: 14px 6px;
   place-items: center;
-  min-height: 220px;
-  border: 1px dashed var(--control-edge);
-  border-radius: 4px;
-  color: var(--gray);
+  align-content: center;
+  gap: 6px;
+  color: var(--accent);
+  background: radial-gradient(ellipse at 50% 35%, var(--ice), var(--panel));
+  border: 1px solid color-mix(in srgb, var(--accent) 70%, var(--line));
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 4px var(--panel), inset 0 0 0 5px var(--line);
+}
+.utv2-slot svg {
+  width: min(80px, 80%);
+  color: color-mix(in srgb, var(--accent) 65%, var(--white));
+}
+.utv2-slot b {
+  font: 700 24px/1 var(--display);
+  text-transform: uppercase;
+  color: var(--white);
+}
+.utcab .utv2-sbc-slots .utv2-slot:is(:hover:enabled, :focus-visible, [aria-pressed=true]) {
+  border-color: var(--accent);
+  background: var(--ice);
+  box-shadow: inset 0 0 0 4px var(--panel), inset 0 0 0 5px var(--accent);
+}
+.utcab-top[data-mode=dmes] + .utShell .division::before {
+  display: none;
+}
+.utcab-top[data-mode=dmes] + .utShell .foil::before {
+  background: radial-gradient(ellipse at top, var(--edge), #101924 70%);
+}
+.utcab-top[data-mode=dmes] + .utShell .foil::after {
+  background: none;
+}
+.utcab-top[data-mode=dmes] + .utShell i.ut-award {
+  transform: none;
+  background: linear-gradient(#785219, #211d19);
 }
 
 /* Mercado */
@@ -798,9 +856,6 @@ details .utv2-evo-preview {
   .utv2-sbc-slots,
   .utv2-showcase {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .utv2-slot {
-    min-height: 72px;
   }
   .utv2-stats {
     gap: 8px 20px;
@@ -927,7 +982,6 @@ details .utv2-evo-preview {
 .utcab .utShell .weekly .firstFive {background:transparent;border-top:0}
 .utcab .utShell .utv2-lobbies>button:is(.on,:hover) {background:var(--ice);border-color:var(--accent);color:var(--accent);box-shadow:inset 4px 0 var(--accent)}
 .utcab .utShell .utv2-lobbies>button>b {font-size:23px}
-.utcab .utv2-slot {min-height:142px;background:var(--lights);align-content:center;gap:6px}
 .utcab .utv2-evo-cards {position:relative;gap:28px}
 .utcab .utv2-filters {background:var(--panel);padding:14px;gap:9px;border-left:3px solid var(--accent)}
 .utcab .utv2-filters label {color:var(--gray)}
@@ -941,11 +995,8 @@ details .utv2-evo-preview {
 @media(max-width:680px){
   .utcab .utShell .utv2-ladder>h2 {font-size:30px;flex-wrap:wrap}
   .utcab .utv2-ladder>h2 small {margin-left:0}
-  .utcab .utv2-track small {font-size:10px;letter-spacing:0}
-  .utcab .utv2-room .utv2-strip b {font-size:13px}
   .utcab .utv2-strip {gap:3px}
   .utcab .utShell .firstFive {padding:6px}
-  .utcab .utv2-milestones button {font-size:15px}
 }
 
 .utcab .utv2-tiers {display:grid;grid-template-columns:repeat(12,1fr);list-style:none;padding:0;gap:4px;margin:18px 0}
@@ -970,7 +1021,6 @@ details .utv2-evo-preview {
 }
 @media(max-width:680px){
   .utcab .utv2-tiers {grid-template-columns:repeat(3,1fr)}
-  .utcab .utv2-track [data-next=true]:after {content:"↑";font-size:14px}
   .utcab .utv2-track {row-gap:12px}
 }
 .utcab .utv2-pass-cell .utv2-swatch {width:60px;height:30px;flex:none;transform:skew(-10deg);margin:5px auto}
@@ -987,7 +1037,6 @@ details .utv2-evo-preview {
 }
 .utcab .utcab-top[data-mode] h1 {font:800 clamp(24px,3vw,48px)/1 var(--display)}
 .utcab .utcab-top[data-mode=mercado] {--scene:url(/maps/mirage.jpg)}
-.utcab .utcab-top[data-mode=dmes] {--scene:url(/maps/nuke.jpg)}
 .utcab .utcab-top[data-mode=evolucoes] {--scene:url(/maps/ancient.jpg)}
 .utcab .utcab-top[data-mode=suico] {--scene:url(/maps/inferno.webp)}
 .utcab .utShell :is(.rank-stage,.store-stage,.season-stage,.debut,.faceit,.utv2-league) {
@@ -1025,7 +1074,9 @@ details .utv2-evo-preview {
 .utcab .duel .portrait {max-width:140px}
 .utcab .utShell .opponents {grid-template-columns:repeat(auto-fit,minmax(min(355px,100%),1fr))}
 .utcab .opponents .utv2-strip {gap:3px}
-.utcab .opponents .utv2-strip li {padding-top:10px}
+.utcab .opponents .utv2-strip li {padding-top:10px;container-type:inline-size}
+.utcab .opponents .utv2-strip b {font:700 clamp(12px,21cqw,17px)/1.3 var(--display)}
+.utcab .opponents .utv2-strip small {font:600 13px/1.35 var(--display)}
 .utcab .utShell .utv2-star .portrait {width:44%;height:auto;aspect-ratio:1}
 .difficulty {display:grid;gap:4px}
 .utcab .utShell .difficulty button {display:grid;grid-template-columns:1fr auto;text-align:left;white-space:normal;padding:7px;font:600 14px var(--display)}
@@ -1035,13 +1086,12 @@ details .utv2-evo-preview {
 .utv2-tiers li:nth-child(n+4){--metal:#aab9ca}
 .utv2-tiers li:nth-child(n+7){--metal:#d7ad57}
 .utv2-tiers li:nth-child(n+10){--metal:#4895dc}
-.utcab .utShell .utv2-slots section[data-empty=true],.utcab .utShell .utv2-slot {border:1px solid var(--line);background:linear-gradient(125deg,var(--panel),var(--ice))}
-.utv2-slots [data-empty=true]:before,.utcab .utShell .utv2-slot:before {
+.utcab .utShell .utv2-slots section[data-empty=true] {border:1px solid var(--line);background:linear-gradient(125deg,var(--panel),var(--ice))}
+.utv2-slots [data-empty=true]:before {
   content:"UT";display:grid;place-items:center;width:86px;height:115px;background:linear-gradient(140deg,var(--ice),var(--raised) 55%,var(--ice) 56%);color:var(--accent);font:800 italic 32px var(--display);
   clip-path:polygon(50% 0,96% 12%,100% 20%,100% 85%,50% 100%,0 85%,0 20%,4% 12%)
 }
 .utv2-slots [data-empty=true]:before {float:right;content:"»";font-size:64px}
-.utcab .utShell .utv2-slot {align-content:center;gap:10px;font:700 18px var(--display)}
 .utv2-evo-cards {position:relative;padding-top:36px;gap:30px}
 .utv2-evo-cards:before,.utv2-evo-cards:after {position:absolute;top:0;content:"ANTES";font:700 23px var(--display)}
 .utv2-evo-cards:after {left:52%;content:"→ DEPOIS";color:var(--accent)}
@@ -1070,9 +1120,103 @@ details .utv2-evo-preview {
 .utcab .utv2-evo-cards {max-width:570px;width:100%;margin:auto}
 .utcab .utv2-evo-preview h3 {font:700 30px var(--display)}
 .utcab .utShell .utv2-filters input {width:100%;max-width:none}
-.utcab .utv2-slot:before {box-shadow:inset 0 0 0 5px var(--ice)}
 @media(max-width:950px){
   .utcab section>.utv2-evo-preview {grid-template-columns:minmax(0,1fr);padding:6px}
   .utcab .utcab-top[data-mode] {background-image:linear-gradient(100deg,var(--panel) 26%,color-mix(in srgb,var(--panel) 72%,transparent)),var(--scene,url(/art/hero-arena.jpg))}
   .utcab .utShell .debut {background-image:linear-gradient(90deg,var(--panel),color-mix(in srgb,var(--panel) 65%,transparent)),url(/art/hero-arena.jpg)}
+}
+
+/* Suíço */
+.swiss-run p:empty { display: none }
+.swiss-summary .utv2-prizes { display: grid; gap: 8px }
+.swiss-summary .utv2-prizes > li { background: var(--raised); border-radius: 4px }
+.swiss-summary .utv2-prizes > [aria-current] { box-shadow: inset 3px 0 var(--accent) }
+.swiss-summary .utv2-prizes > [data-reward=true] { border-top: 2px solid var(--gold) }
+.swiss-summary .utv2-prizes .row { flex-wrap: wrap }
+.swiss-summary .utv2-reward { margin: 0 }
+@media (min-width: 760px) {
+  .swiss-summary .utv2-prizes { grid-template-columns: repeat(12, minmax(0, 1fr)) }
+  .swiss-summary .utv2-prizes > li { grid-column: span 3 }
+  .swiss-summary .utv2-prizes > [data-reward=true] { grid-column: span 4 }
+}
+@media (min-width: 1280px) {
+  .swiss-run {
+    display: grid;
+    grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
+    column-gap: 24px;
+    align-items: center;
+  }
+  .swiss-run > h2 { grid-column: 1 / -1 }
+  .swiss-run > .bracket { grid-area: 2 / 2 / span 7; height: 250px; margin: 0 }
+  .swiss-run > :not(h2, .bracket) { grid-column: 1 }
+  .swiss-run > button { justify-self: start }
+  .swiss-run .utv2-stats { gap: 10px 18px; margin: 0 }
+}
+@media (max-width: 680px) {
+  .swiss-run .bracket span { font-size: 14px }
+  .utcab .swiss-run > h2 { flex-wrap: wrap }
+  .utv2-sbc-slots > :last-child:nth-child(odd) {
+    grid-column: 1/-1;
+    max-width: calc(50% - 6px);
+    justify-self: center;
+    width: 100%;
+  }
+}
+
+/* Rivals no celular */
+@media (max-width: 680px) {
+  .utcab .utcab-top[data-mode=online] h1 { font-size: 30px }
+  .utcab-top[data-mode=online] .utcab-stats small { font-size: 12px }
+  .utcab .utShell .utv2-tabs[aria-label="Rivals"] button {
+    flex: 1 1 auto;
+    padding-inline: 4px;
+    font-size: 17px;
+    letter-spacing: 0;
+  }
+  .rivals { font-size: 16px }
+  .utcab .rivals section > h2 { font-size: 30px; flex-wrap: wrap }
+  .rivals h3 { font-size: 25px }
+  .rivals small, .rivals .utv2-tag, .rivals .bar .row, .rivals .utv2-stats dt {
+    font-size: 14px;
+    line-height: 1.4;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  .rivals .rank-stage b { letter-spacing: 0; font-size: 14px; text-wrap: balance }
+  .utcab .rivals .rank-stage h2 { font-size: 36px }
+  .rivals .utv2-streak { padding: 12px }
+  .utcab .rivals .utv2-track {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    align-items: stretch;
+    gap: 14px 6px;
+  }
+  .utcab .rivals .utv2-track li { padding: 5px 2px; border-radius: 4px }
+  .utcab .rivals .utv2-track li::after { font-size: 15px }
+  .rivals .utv2-streak strong { display: block; margin-bottom: 6px }
+  .utcab .rivals .utv2-checkpoints > div { padding: 16px; gap: 6px }
+  .utcab .rivals .utv2-checkpoints b { font-size: 24px; padding-right: 96px }
+  .utcab .rivals .utv2-checkpoints p { font-size: 16px }
+  .utcab .rivals .utv2-checkpoints button:disabled { font-size: 12px; letter-spacing: .02em; top: 22px }
+  .rivals .utv2-status { font-size: 15px }
+  .rivals .utv2-room > .flex { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px }
+  .utcab .rivals .utv2-room > .flex .action { padding-inline: 4px; letter-spacing: .01em }
+  .rivals .utv2-room input { width: 100%; grid-column: 1/-1; font-size: 16px }
+  .rivals button:not(.action) { font-size: 15px }
+  .rivals .utv2-strip li { container-type: inline-size }
+  .utcab .rivals .utv2-strip b { font: 700 clamp(14px,25cqw,18px)/1.35 var(--display) }
+  .utcab .rivals .utv2-strip small { font: 600 14px/1.3 var(--display) }
+  .rivals .utv2-milestones { grid-template-columns: 1fr; gap: 10px; margin-top: 14px }
+  .utcab .rivals .utv2-milestones button {
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    justify-items: start;
+    gap: 4px;
+    padding: 12px;
+    font-size: 21px;
+  }
+  .rivals .ut-loot { grid-area: 1 / 2 / 3; min-height: 0; margin: 0; font-size: 18px }
+  .utcab .utShell .rivals .ut-loot i.ut-award { font-size: 25px }
+  .utcab .utShell .rivals .ut-loot i.ut-coin { font-size: 20px }
+  .rivals .ut-no-games { padding: 8px 0 }
+  .rivals .ut-no-games strong, .utcab-top[data-mode=arena] + .utShell .ut-no-games strong { flex: none }
 }

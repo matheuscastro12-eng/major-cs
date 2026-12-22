@@ -386,7 +386,7 @@ export default function ArenaPanel({
             ? "Arena online. Seu quinteto defende o clube enquanto você está fora."
             : link.mode === "SEM_CONTA"
               ? "Servidor no ar. Entre para atacar clubes de outras pessoas e subir no ranking."
-              : "Treine contra os clubes da casa, sem ELO nem moedas."}{" "}
+              : "Treino local contra os clubes da casa, sem ELO nem moedas."}{" "}
         {note || link.note}
       </p>
       <div className="flex">
@@ -403,6 +403,9 @@ export default function ArenaPanel({
           >
             {club ? "Entrar na Arena" : "Complete o quinteto"}
           </button>
+        )}
+        {link.mode === "LOCAL" && (
+          <button onClick={reconnect}>Conectar à Arena online</button>
         )}
         {link.mode === "OFFLINE" && (
           <button onClick={reconnect}>Tentar conectar de novo</button>
@@ -519,7 +522,7 @@ export default function ArenaPanel({
           {!link.ranking && (
             <>
               <p>
-                Sem servidor, esta é a tabela dos clubes da casa. O ELO só muda
+                Ranking local dos clubes da casa. O ELO só muda
                 em ataques online.
               </p>
               <ol>

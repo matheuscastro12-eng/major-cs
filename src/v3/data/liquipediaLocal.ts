@@ -1,6 +1,12 @@
 // Retratos reais da Liquipedia (CC-BY-SA) guardados localmente em /public/players para jogadores do
 // Ultimate Team que não têm foto no catálogo bo3.gg. O proxy remoto (i0.wp.com) responde 429 com frequência.
 const liquipediaLocal: Record<string, string> = {
+  "schwarz": "/players/liq-debd5d236722468f.webp",
+  "henu": "/players/liq-94910621ff2f2b0f.webp",
+  "joeski": "/players/liq-81e48d4ca2098dc5.webp",
+  "pancc": "/players/liq-e464c983bdbd08d1.webp",
+  "danoco": "/players/liq-7a199bc009ad408f.webp",
+  "history": "/players/liq-6c6d7441db40b54a.webp",
   "910": "/players/liq-e205ee2a5de471a7.webp",
   "b4rtin": "/players/liq-d2006451da40827f.webp",
   "boltz": "/players/liq-3eb7f090db74056e.webp",

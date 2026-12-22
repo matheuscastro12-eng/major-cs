@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import * as U from "../../engine/ut/utEngine";
 import { Bar } from "../ui";
 import type { Run } from "./adapters";
@@ -27,7 +27,9 @@ export default function SbcPanel({ s, run }: { s: U.UtState; run: Run }) {
   const entries = U.listSbcs(s),
     [filter, sift] = useState<Filter>("todos"),
     [challengeId, choose] = useState(entries[0].challenge.id),
-    [picked, pick] = useState<string[]>([]),
+    [picked, pick] = useState<(string | null)[]>([]),
+    [target, aim] = useState<number | null>(null),
+    selection = useRef<HTMLHeadingElement>(null),
     [bench, onlyBench] = useState(true),
     [shown, more] = useState(PAGE),
     [note, tell] = useState("");
@@ -36,7 +38,11 @@ export default function SbcPanel({ s, run }: { s: U.UtState; run: Run }) {
       entries.find((e) => e.challenge.id === challengeId) ?? entries[0],
     { challenge } = entry,
     cards = new Map(s.clubCards.map((c) => [c.id, c])),
-    ids = picked.filter((id) => cards.has(id)),
+    slots = Array.from({ length: 5 }, (_, i) => {
+      const id = picked[i];
+      return id && cards.has(id) ? id : null;
+    }),
+    ids = slots.filter((id) => id !== null),
     v = U.evaluateSbcSubmission(s, challenge.id, ids)!,
     starterIds = new Set(Object.values(s.activeSquad)),
     starters = v.activeSquadIds.map((id) => cards.get(id)!.nick).join(", "),
@@ -55,13 +61,14 @@ export default function SbcPanel({ s, run }: { s: U.UtState; run: Run }) {
           !(starterIds.has(c.id) && (entry.classic || bench)),
       )
       .sort((a, b) => a.overall - b.overall);
-  function change(next: string[]) {
+  function change(next: (string | null)[]) {
+    aim(null);
     pick(next);
     tell("");
   }
   function suggest() {
     const r = U.suggestSbcCards(s, challenge.id);
-    pick(r.ids);
+    change(r.ids);
     tell(
       r.valid
         ? "Sugestão pronta com as reservas de menor valor. Confira antes de entregar."
@@ -133,14 +140,21 @@ export default function SbcPanel({ s, run }: { s: U.UtState; run: Run }) {
           {challenge.name} <Tags entry={entry} />
         </h2>
         <p>{challenge.description}</p>
+        <div className="utv2-tags sbc-requirements">
+          {v.checks.map((check) => (
+            <Tag key={check.label} tone={check.met ? "good" : undefined}>
+              {check.label}{check.met && " ✓"}
+            </Tag>
+          ))}
+        </div>
         <div className="utv2-sbc-slots">
-          {Array.from({ length: 5 }, (_, i) => {
-            const card = cards.get(ids[i]);
+          {slots.map((id, i) => {
+            const card = id && cards.get(id);
             return card ? (
               <button
                 key={card.id}
                 aria-label={`Tirar ${card.nick}`}
-                onClick={() => change(ids.filter((id) => id !== card.id))}
+                onClick={() => change(slots.with(i, null))}
               >
                 <Foil c={card} />
                 <small>
@@ -148,9 +162,26 @@ export default function SbcPanel({ s, run }: { s: U.UtState; run: Run }) {
                 </small>
               </button>
             ) : (
-              <div key={i} className="utv2-slot">
-                Vaga {i + 1}
-              </div>
+              <button
+                key={i}
+                className="utv2-slot"
+                aria-pressed={target === i}
+                disabled={entry.completed}
+                onClick={() => {
+                  aim(i);
+                  selection.current?.focus({ preventScroll: true });
+                  selection.current?.scrollIntoView({ block: "start" });
+                }}
+              >
+                <svg viewBox="0 0 80 80" aria-hidden="true">
+                  <circle cx="35" cy="24" r="15" fill="currentColor" />
+                  <path d="M6 69v-6q0-19 29-19t29 19v6Z" fill="currentColor" />
+                  <circle cx="60" cy="56" r="17" fill="var(--accent)" stroke="var(--ice)" strokeWidth="3" />
+                  <path d="M51 56h18m-9-9v18" stroke="var(--panel)" strokeWidth="4" />
+                </svg>
+                <b>Vaga {i + 1}</b>
+                <span>{entry.completed ? "Concluído" : bench || entry.classic ? "Escolher reserva" : "Escolher jogador"}</span>
+              </button>
             );
           })}
         </div>
@@ -206,8 +237,8 @@ export default function SbcPanel({ s, run }: { s: U.UtState; run: Run }) {
           </p>
         </section>
       </div>
-      <h2 className="division">
-        Suas cartas <small>{usable.length} podem entrar</small>
+      <h2 className="division" ref={selection} tabIndex={-1}>
+        {target === null ? "Suas cartas" : `Escolha para a vaga ${target + 1}`} <small>{usable.length} podem entrar</small>
       </h2>
       {!entry.classic && (
         <button
@@ -233,7 +264,9 @@ export default function SbcPanel({ s, run }: { s: U.UtState; run: Run }) {
               className={on ? "on" : ""}
               disabled={!on && ids.length >= 5}
               onClick={() =>
-                change(on ? ids.filter((id) => id !== c.id) : [...ids, c.id])
+                change(on
+                  ? slots.with(slots.indexOf(c.id), null)
+                  : slots.with(target ?? slots.indexOf(null), c.id))
               }
             >
               <Foil c={c} />

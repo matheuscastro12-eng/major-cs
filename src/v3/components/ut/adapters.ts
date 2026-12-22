@@ -1,5 +1,4 @@
-import photos from "../../../data/bo3-photos.json";
-import liquipediaLocal from "../../data/liquipediaLocal";
+import { playerPhoto } from "../../data/playerPhotos";
 import { ACTIVE_DUTY_MAPS } from "../../data/maps";
 import { getClubById } from "../../data/realTeams";
 import type { MapId, MapMeta } from "../../types";
@@ -77,13 +76,9 @@ export const MODE_LABEL: Record<U.UtMatchRecord["mode"], string> = {
   WEEKEND_MAJOR: "Weekend Major",
   DRAFT: "Draft",
 };
-const photographed = new Set(
-  [...Object.keys(photos), ...Object.keys(liquipediaLocal)].map((k) =>
-    k.trim().toLowerCase(),
-  ),
-);
-/** Nas vitrines, quem tem foto de verdade vem antes de quem só tem silhueta. */
+/** Nas vitrines, os retratos reais disponíveis localmente vêm primeiro. */
 export const photoFirst = <T extends { nick: string }>(list: T[]): T[] => {
-  const has = (t: T) => photographed.has(t.nick.trim().toLowerCase());
-  return [...list.filter(has), ...list.filter((t) => !has(t))];
+  const photos: T[] = [], avatars: T[] = [];
+  for (const item of list) (playerPhoto(item.nick, true) ? photos : avatars).push(item);
+  return [...photos, ...avatars];
 };

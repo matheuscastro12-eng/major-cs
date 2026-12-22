@@ -351,7 +351,7 @@ export default function EvolutionPanel({
   record: (m: ProfileMatch) => void;
 }) {
   const [view, see] = useState<"evo" | "lendas" | "base">("evo");
-  const { link, reconnect } = useArena(s, set, record),
+  const { link } = useArena(s, set, record),
     evo = s.evolutions,
     tracked = Object.entries(evo?.tracks ?? {}).flatMap(([playerId, track]) => {
       const card =
@@ -395,18 +395,13 @@ export default function EvolutionPanel({
         com o jogador entre os titulares.
       </p>
       {link.mode !== "ONLINE" && link.mode !== "CONECTANDO" && (
-        <section className="warning">
+        <section>
           <p>
             {link.mode === "SEM_CONTA"
-              ? "Você ainda não entrou na Arena. A trilha pode começar, mas só anda com partidas online."
-              : "Servidor fora do ar. A trilha pode começar agora e anda quando a Arena voltar."}
+              ? "Entre na Arena para avançar com partidas online."
+              : "Modo local. Você pode iniciar a trilha agora e avançar com partidas online."}
           </p>
-          <div className="flex">
-            <a href="#ut/arena">Abrir Arena</a>
-            {link.mode === "OFFLINE" && (
-              <button onClick={reconnect}>Tentar conectar de novo</button>
-            )}
-          </div>
+          <a href="#ut/arena">Abrir Arena</a>
         </section>
       )}
       <div className="grid tracks">

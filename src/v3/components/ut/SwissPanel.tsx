@@ -284,7 +284,7 @@ export default function SwissPanel({
           { id: "TREINO", label: "Major de treino" },
         ]}
       />
-      <section>
+      <section className="swiss-run">
         <h2>
           {kind === "ONLINE" ? "Major de fim de semana" : "Major de treino"}{" "}
           <small>
@@ -337,6 +337,8 @@ export default function SwissPanel({
               {busy ? "Jogando…" : club ? "Jogar playoff" : "Complete o quinteto"}
             </button>
           </>
+        ) : kind === "ONLINE" && link.mode === "LOCAL" ? (
+          <button className="action" onClick={reconnect}>Conectar à Arena online</button>
         ) : kind === "ONLINE" ? (
           <button
             className="action"
@@ -439,7 +441,7 @@ export default function SwissPanel({
         </h2>
         <Playoffs bracket={view.bracket} />
       </section>
-      <div className="split">
+      <div className="swiss-summary">
         <section>
           <h2>Premiação</h2>
           {kind === "TREINO" && (
@@ -454,6 +456,7 @@ export default function SwissPanel({
             {U.MAJOR_PRIZES.map((p) => (
               <li
                 key={p.placement}
+                data-reward={!!p.reward}
                 aria-current={
                   finished && mine === p.placement ? "step" : undefined
                 }

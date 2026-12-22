@@ -750,7 +750,7 @@ export default function RivalsPanel(props: Props) {
         ]}
       />
       {/* A sala fica montada em qualquer aba: sair dela derruba a conexão. */}
-      <div hidden={view !== "rivals"}>
+      <div className="rivals" hidden={view !== "rivals"}>
         <Ladder s={s} run={run} />
         <div className="split">
           <Room {...props} />
