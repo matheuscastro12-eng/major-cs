@@ -11,7 +11,7 @@ import { computeCsChemistry } from './chemistry.ts';
 import type { ChemistryContext } from './chemistry.ts';
 import { advanceEvolutions } from './evolution.ts';
 import type { EvolutionPerformance, UtEvolutions } from './evolution.ts';
-import { eloDelta, utClubInfo, utLineup } from './pvp.ts';
+import { eloDelta, utClubInfo, utLineup, utTeamwork } from './pvp.ts';
 import type { SwissRun, SwissWindow } from './swiss.ts';
 import type { UtCard } from './types.ts';
 
@@ -110,6 +110,11 @@ export interface ArenaPlayerLine {
   assists: number;
   rating: number;
   clutches: number;
+  /** Ausentes em servidor antigo. */
+  openingKills?: number;
+  headshots?: number;
+  flashAssists?: number;
+  awpKills?: number;
 }
 
 export interface ArenaAttackResult {
@@ -199,10 +204,12 @@ const cardsOf = (side: ArenaSide): UtCard[] => side.squad.map((id) => {
 
 export function createArenaMatch(setup: ArenaSetup): LiveMatchState {
   const { attacker, defender, week } = setup;
+  const [mine, theirs] = [cardsOf(attacker), cardsOf(defender)];
   return createLiveMatchFromLineups({
     id: setup.matchId, mapId: setup.mapId, seed: setup.seed, stageLabel: 'ARENA ASSÍNCRONA', userMorale: 70, startRound: 1,
     opponent: utClubInfo('ut-b', defender.clubName, defender.clubTag, defender.elo),
-    user: utLineup(cardsOf(attacker), 'a', { ...attacker, week }), rival: utLineup(cardsOf(defender), 'b', { ...defender, week }),
+    user: utLineup(mine, 'a', { ...attacker, week }), rival: utLineup(theirs, 'b', { ...defender, week }),
+    ...utTeamwork(setup.mapId, mine, theirs, attacker, defender),
   });
 }
 
@@ -218,6 +225,7 @@ export function runArenaMatch(setup: ArenaSetup, meta: MapMeta): LiveMatchState 
 export function playerLines(summary: Pick<ReturnType<typeof computeHltvPostMatchSummary>, 'players'>): ArenaPlayerLine[] {
   return summary.players.filter((p) => p.team === 'USER').map((p) => ({
     cardId: p.id.slice(2), nick: p.nick, kills: p.kills, deaths: p.deaths, assists: p.assists, rating: p.rating, clutches: p.clutchesWon,
+    openingKills: p.openingKills, headshots: p.headshots, flashAssists: p.flashAssists, awpKills: p.awpKills,
   }));
 }
 

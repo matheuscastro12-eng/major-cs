@@ -39,6 +39,7 @@ export default function SquadPanel({ s, run }: { s: U.UtState; run: Run }) {
     [shown, more] = useState(PAGE),
     squad = U.withFire(U.getActiveSquad(s), week),
     chem = U.getSquadChemistry(s),
+    lineup = U.getLineupChemistry(s),
     cards = U.computeUtChemistry(squad),
     links = linksOf(squad, s.pairGames),
     ids = new Set(squad.map((c) => c.id)),
@@ -80,10 +81,78 @@ export default function SquadPanel({ s, run }: { s: U.UtState; run: Run }) {
       {squad.length < 5 && (
         <p className="bad">Falta gente: escale um jogador por função.</p>
       )}
+      <section>
+        <h2 className="division">
+          Química de lineup CS2{" "}
+          <strong className="orange">{lineup.total}/100</strong>
+        </h2>
+        <div className="split">
+          <div>
+            <Bar
+              label="Idioma / região"
+              value={lineup.languageScore}
+              max={40}
+              text={lineup.languageScore + "/40"}
+            />
+            <Bar
+              label="Funções sem sobreposição"
+              value={lineup.roleBalanceScore}
+              max={35}
+              text={lineup.roleBalanceScore + "/35"}
+            />
+            <Bar
+              label="Pool de mapas"
+              value={lineup.mapPoolScore}
+              max={25}
+              text={lineup.mapPoolScore + "/25"}
+            />
+            <p>
+              {["IGL", "AWP", "ENTRY", "LURKER", "ANCHOR"].map((role) => (
+                <b
+                  key={role}
+                  className={
+                    squad.filter((c) => c.role === role).length === 1
+                      ? "good"
+                      : "bad"
+                  }
+                >
+                  {role} ×{squad.filter((c) => c.role === role).length}{" "}
+                </b>
+              ))}
+            </p>
+            {lineup.roleWarnings.map((w) => (
+              <p key={w.message} className="bad">
+                {w.message}
+              </p>
+            ))}
+          </div>
+          <div>
+            <h3>Mapas em comum</h3>
+            <p>
+              {lineup.sharedMaps
+                .map(
+                  (m) => m.mapId.replace("de_", "") + " (" + m.players + "/5)",
+                )
+                .join(" · ") ||
+                "Nenhum mapa forte para três ou mais titulares."}
+            </p>
+            {Object.entries({
+              "Trade Kill": lineup.tradeKillBonus,
+              "Flash Assist": lineup.flashAssistBonus,
+              Clutch: lineup.clutchBonus,
+            }).map(([name, v]) => (
+              <div key={name} className="row line">
+                {name}
+                <b className="good">+{Number(v.toFixed(2))} p.p.</b>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
       <div className="split">
         <section>
           <h2>
-            Química {chem.total}/{U.MAX_CS_CHEMISTRY}{" "}
+            Entrosamento {chem.total}/{U.MAX_CS_CHEMISTRY}{" "}
             <small className="orange">+{chem.boost} OVR para cada um</small>
           </h2>
           <Bar

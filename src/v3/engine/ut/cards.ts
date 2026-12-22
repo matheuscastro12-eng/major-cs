@@ -1,8 +1,9 @@
 // Catálogo de cartas e química. Usado pelo jogo e pelo servidor PvP: nada aqui depende do navegador.
 import { FREE_AGENTS_BR, PLAYER_ROLES, REAL_CLUBS } from '../../data/realTeams.ts';
 import type { RealPlayer } from '../../data/realTeams.ts';
-import type { PlayerAttributes, PlayerRole } from '../../types.ts';
+import type { PlayerAttributes, PlayerRole, PlayStyleId } from '../../types.ts';
 import { clamp } from '../career.ts';
+import { ICON_ROWS } from './icons.ts';
 import type { UtCard, UtCardTemplate, UtChemistry, UtRarity } from './types.ts';
 
 /** Da mais comum para a mais rara. */
@@ -38,17 +39,31 @@ const LEGEND_DELTAS: Record<PlayerRole, PlayerAttributes> = {
   LURKER: [2, 0, 4, -3, 4, -3, -10, 1, 3], ANCHOR: [0, -1, 4, 4, 3, 3, -4, 4, 2],
 };
 
-const legends: UtCardTemplate[] = LEGEND_TEAMS.flatMap(([clubId, clubName, players]) => players.map(([nick, nationality, role, overall, age]) => {
-  const templateId = `lenda-${nick.toLowerCase().replace(/[^a-z0-9]/g, '')}`;
+function legendNumbers(role: PlayerRole, overall: number): Pick<UtCardTemplate, 'attributes' | 'stats'> {
   return {
-    templateId, playerId: templateId, nick, nationality, realClubId: clubId, realClubName: clubName, role, age, overall, rarity: 'LENDA',
     attributes: LEGEND_DELTAS[role].map((d) => clamp(overall + d, 40, 99)) as PlayerAttributes,
     stats: {
       rating: round2(1.05 + (overall - 90) * 0.03), adr: round2(74 + (overall - 90) * 1.6),
       kast: 72 + Math.round((overall - 90) * 0.5), impact: round2(1.08 + (overall - 90) * 0.035),
     },
   };
+}
+
+const legends: UtCardTemplate[] = LEGEND_TEAMS.flatMap(([clubId, clubName, players]) => players.map(([nick, nationality, role, overall, age]) => {
+  const templateId = `lenda-${nick.toLowerCase().replace(/[^a-z0-9]/g, '')}`;
+  return {
+    templateId, playerId: templateId, nick, nationality, realClubId: clubId, realClubName: clubName, role, age, overall, rarity: 'LENDA',
+    ...legendNumbers(role, overall),
+  };
 }));
+
+/** Ícones e lendas com era e bio. Dão link de idioma e nacionalidade com qualquer um. */
+export const UT_ICON_CATALOG: UtCardTemplate[] = ICON_ROWS.map((r) => ({
+  templateId: r.id, playerId: r.playerId ?? r.id, nick: r.nick, nationality: r.nationality, realClubId: r.clubId, realClubName: r.clubName,
+  role: r.role, age: r.age, overall: r.overall, rarity: 'LENDA', ...legendNumbers(r.role, r.overall),
+  edition: r.edition, editionTitle: r.title, era: r.era, bio: r.bio, playStyles: r.playStyles,
+}));
+export const isIcon = (card: Pick<UtCardTemplate, 'edition'>): boolean => card.edition === 'ICON' || card.edition === 'LEGEND';
 
 // ─── Cartas dos jogadores atuais ─────────────────────────────────────────────
 
@@ -115,7 +130,35 @@ function evolvedTemplate(templateId: string): UtCardTemplate | undefined {
   };
 }
 
-export const getUtTemplate = (templateId: string) => byTemplate.get(templateId) ?? evolvedTemplate(templateId);
+// ─── Seleção da Semana e Major MVP ───────────────────────────────────────────
+
+const iconsById = new Map(UT_ICON_CATALOG.map((t) => [t.templateId, t]));
+const SPECIAL_ID = /^(totw|majormvp)-(.+)$/;
+const MAJOR_MVPS = ['spirit-donk', 'falcons-m0nesy', 'vitality-ropz', 'furia-kscerato', 'furia-yuurih', 'spirit-magixx'];
+const ROLE_STYLE: Record<PlayerRole, PlayStyleId> = {
+  IGL: 'IGL_MASTERMIND', AWP: 'ICE_VEINS', ENTRY: 'ONE_TAPPER', LURKER: 'CLUTCH_MINISTER', ANCHOR: 'FLASH_ARCHITECT',
+};
+
+/** "totw-<jogador>" existe para todo jogador real; "majormvp-<jogador>", só para os seis da lista. */
+function specialTemplate(templateId: string): UtCardTemplate | undefined {
+  const [, kind, playerId] = SPECIAL_ID.exec(templateId) ?? [];
+  const base = playerId ? byTemplate.get(`base-${playerId}`) : undefined;
+  const mvp = kind === 'majormvp';
+  if (!base || (mvp && !MAJOR_MVPS.includes(playerId))) return undefined;
+  const bonus = mvp ? 8 : 5;
+  return {
+    ...base, templateId, rarity: mvp ? 'MAJOR FOIL' : 'MVP EVENTO', overall: Math.min(99, base.overall + bonus),
+    attributes: base.attributes.map((v) => Math.min(99, v + bonus)) as PlayerAttributes,
+    stats: { ...base.stats, rating: round2(base.stats.rating + bonus * 0.015), impact: round2(base.stats.impact + bonus * 0.015) },
+    edition: mvp ? 'MAJOR_MVP' : 'TOTW', editionTitle: mvp ? 'Major MVP' : 'Seleção da Semana', ...(mvp ? { playStyles: [ROLE_STYLE[base.role]] } : {}),
+  };
+}
+
+export const UT_MAJOR_MVP_CATALOG: UtCardTemplate[] = MAJOR_MVPS.map((id) => specialTemplate(`majormvp-${id}`)!);
+
+/** Única porta para um modelo: jogo e servidor reconstroem por aqui também as cartas que não saem em pack. */
+export const getUtTemplate = (templateId: string) =>
+  byTemplate.get(templateId) ?? iconsById.get(templateId) ?? evolvedTemplate(templateId) ?? specialTemplate(templateId);
 
 // ─── Valor ───────────────────────────────────────────────────────────────────
 
@@ -155,7 +198,7 @@ const linkPoints = (count: number, max: number) => Math.min(max, Math.max(0, cou
 /**
  * Química do quinteto, 0..33. Cada carta vale até 6: até 3 por compatriotas (2, 3, 4+), até 2 por colegas de clube
  * (2, 3+) e 1 por cobrir a própria função. Função repetida é improviso: a carta mais fraca perde esse ponto e mais
- * um. As cinco funções cobertas somam 3 ao time.
+ * um. As cinco funções cobertas somam 3 ao time. Ícone conta como compatriota de todos.
  */
 export function computeUtChemistry(squad: UtCard[]): UtChemistry {
   const count = (same: (c: UtCard) => boolean) => squad.filter(same).length;
@@ -163,7 +206,7 @@ export function computeUtChemistry(squad: UtCard[]): UtChemistry {
   const attributeBoost: Record<string, number> = {};
   const breakdown = { nationalityLinks: 0, clubLinks: 0, positionPoints: 0, roleBonus: 0 };
   for (const card of squad) {
-    const nation = linkPoints(count((c) => c.nationality === card.nationality), 3);
+    const nation = linkPoints(count((c) => c.nationality === card.nationality || isIcon(c) || isIcon(card)), 3);
     // Agente livre não é clube.
     const club = card.realClubId === 'free-agent' ? 0 : linkPoints(count((c) => c.realClubId === card.realClubId), 2);
     const [owner] = squad.filter((c) => c.role === card.role).sort((a, b) => b.overall - a.overall || a.id.localeCompare(b.id));

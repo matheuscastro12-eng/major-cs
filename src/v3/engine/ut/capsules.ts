@@ -137,7 +137,8 @@ export function tradeUp(state: UtState, cardIds: string[], seed?: number): UtRes
   const cards = state.clubCards.filter((c) => ids.has(c.id));
   if (cards.length !== ids.size) return refuse('Uma das cartas não é do seu clube.');
   if (Object.values(state.activeSquad).some((id) => id && ids.has(id))) return refuse('Tire a carta do quinteto titular antes de trocar.');
-  if (cards.some((c) => isEvolving(state, c))) return refuse('Carta da Cria da Base não entra em contrato.');
+  const evolving = cards.find((c) => isEvolving(state, c));
+  if (evolving) return refuse(`Carta ${evolving.evo ? 'em trilha EVO' : 'da Cria da Base'} não entra em contrato.`);
   const [{ rarity }] = cards;
   if (cards.some((c) => c.rarity !== rarity)) return refuse('Todas as cartas precisam ser da mesma raridade.');
   const target = tradeUpTarget(rarity);

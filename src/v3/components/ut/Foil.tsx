@@ -1,3 +1,4 @@
+import { PLAY_STYLES } from "../../engine/ut/utEngine";
 import type { ReactNode } from "react";
 import type { UtCard } from "../../engine/ut/types";
 import Portrait from "../PlayerJerseyPortrait";
@@ -53,6 +54,20 @@ export default function Foil({
       <div className="edition">
         {c.nationality} / {c.rarity} <span>{c.serial}</span>
       </div>
+      {c.edition && (
+        <b>
+          {c.edition === "MAJOR_MVP"
+            ? "Major MVP"
+            : c.edition === "LEGEND"
+              ? "ICON · Legend"
+              : c.edition}
+        </b>
+      )}
+      {c.playStyles?.map((id) => (
+        <small key={id} title={PLAY_STYLES[id].description}>
+          ◆ {PLAY_STYLES[id].name}
+        </small>
+      ))}
       {c.isOnFire && <b>Em chamas +{c.fireBoost}</b>}
       {children}
     </div>

@@ -10,7 +10,7 @@ import { createMatchScene, WebGL2Unavailable } from '../engine/render3d/matchSce
 import type { MatchScene, SceneProps, ViewportHandle } from '../engine/render3d/matchScene.ts';
 import { loadMapBake } from '../engine/render3d/navPaths.ts';
 import { preloadWeaponModels } from '../engine/render3d/weapons3d.ts';
-import type { WeaponSticker } from '../engine/render3d/weapons3d.ts';
+import type { ViewmodelCosmetics, WeaponSticker } from '../engine/render3d/weapons3d.ts';
 import type { HighlightClip, LiveMatchState, MapId, MapMeta } from '../types.ts';
 
 export interface MatchViewport3DProps {
@@ -32,6 +32,8 @@ export interface MatchViewport3DProps {
   grafites?: readonly MapGraffiti[];
   /** Colado na arma em 1ª pessoa. */
   weaponSticker?: WeaponSticker | null;
+  /** Luvas e faca equipadas. Só visual. */
+  cosmetics?: ViewmodelCosmetics | null;
   /** Acende a arena nesta cor (azarão virando o jogo). */
   arenaAccentColor?: string | null;
   /** 0..1: vinheta pulsante do clutch. */
@@ -99,7 +101,7 @@ function RadarFallback({ assets, match, onAdvance, replaying }: {
 }
 
 export function MatchViewport3D({
-  match, onAdvance, view = 'GOTV_FPS', povPlayerId, onPovChange, onShots, grafites = NO_GRAFFITI, weaponSticker = null, arenaAccentColor = null,
+  match, onAdvance, view = 'GOTV_FPS', povPlayerId, onPovChange, onShots, grafites = NO_GRAFFITI, weaponSticker = null, cosmetics = null, arenaAccentColor = null,
   heartbeatIntensity = 0, replay = null, onReplayEnd, ref, className, style,
 }: MatchViewport3DProps) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -113,7 +115,7 @@ export function MatchViewport3D({
     onPovChange?.(id);
   };
   const props: SceneProps = {
-    match, onAdvance, view, povPlayerId: povPlayerId ?? ownPov, onPovChange: changePov, onShots, grafites, weaponSticker, arenaAccentColor,
+    match, onAdvance, view, povPlayerId: povPlayerId ?? ownPov, onPovChange: changePov, onShots, grafites, weaponSticker, cosmetics, arenaAccentColor,
     heartbeatIntensity, replay, onReplayEnd,
   };
   const latest = useRef(props);

@@ -8,10 +8,13 @@ import type { Side, UtilityId, WeaponId } from '../../types.ts';
 import { disposeTree } from './environment.ts';
 import { createStickerMaterial, stickerKey } from './stickers.ts';
 import type { WeaponSticker } from './stickers.ts';
+import { cosmeticsKey, paintMaterial, skinOf } from './cosmeticSkins.ts';
+import type { SkinPaint, ViewmodelCosmetics } from './cosmeticSkins.ts';
 import { createFlashTexture, tileNoise } from './textures.ts';
 
 export { createStickerMaterial, createStickerTexture } from './stickers.ts';
 export type { StickerTier, WeaponSticker } from './stickers.ts';
+export type { ViewmodelCosmetics } from './cosmeticSkins.ts';
 export { preloadWeaponModels } from './weaponModels.ts';
 
 export type GrenadeModelId = 'GRENADE_SMOKE' | 'GRENADE_FLASH' | 'GRENADE_MOLOTOV' | 'GRENADE_HE';
@@ -1033,6 +1036,7 @@ export interface WeaponModelOptions {
   /** Lado das luvas em 1ª pessoa. Sem isso, só a arma. */
   hands?: Side;
   sticker?: WeaponSticker | null;
+  cosmetics?: ViewmodelCosmetics | null;
 }
 
 export interface Weapon3D {
@@ -1058,6 +1062,8 @@ export class WeaponLibrary {
   /** Geometria síncrona trocada pelo .glb que chegou depois: ainda pode estar em cena. */
   private readonly retired: WeaponPart[][] = [];
   private readonly stickers = new Map<string, THREE.MeshStandardMaterial>();
+  /** Luvas e faca pintadas: clones, para a tinta nunca passar para a arma dos outros. */
+  private readonly skins = new Map<string, THREE.MeshStandardMaterial>();
   private readonly stickerPlane = new THREE.PlaneGeometry(1, 448 / 768).rotateY(-Math.PI / 2);
   private readonly flameMaterial = new THREE.SpriteMaterial({ map: createFlashTexture(64, 3), blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, color: 0xffa040 });
 
@@ -1075,12 +1081,28 @@ export class WeaponLibrary {
     return this.pick(this.geometry, id, weaponParts(id), () => drawWeapon(id));
   }
 
-  private hand(id: WeaponModelId, grip: Grip, side: Side, mirror: boolean): THREE.Group {
+  /** Tudo que recebe reflexo e luz da cena de 1ª pessoa. */
+  surfaces(): THREE.MeshStandardMaterial[] {
+    return [...Object.values(this.materials), ...this.skins.values()];
+  }
+
+  private surface(key: MaterialKey, paint: SkinPaint | null): THREE.MeshStandardMaterial {
+    if (!paint) return this.materials[key];
+    const id = [key, paint.color, paint.metalness, paint.roughness].join('|');
+    let material = this.skins.get(id);
+    if (!material) {
+      material = paintMaterial(this.materials[key], paint);
+      this.skins.set(id, material);
+    }
+    return material;
+  }
+
+  private hand(id: WeaponModelId, grip: Grip, side: Side, mirror: boolean, cosmetics?: ViewmodelCosmetics | null): THREE.Group {
     const hand = mirror ? 'left' : 'right';
     const parts = this.pick(this.hands, [id, hand, side].join('|'), armsParts(id, hand, side), () => handGeometry(handPose(grip, mirror), side));
     const group = new THREE.Group();
     group.name = mirror ? 'left-hand' : 'right-hand';
-    for (const p of parts) group.add(new THREE.Mesh(p.geometry, this.materials[p.material]));
+    for (const p of parts) group.add(new THREE.Mesh(p.geometry, this.surface(p.material, skinOf(p.material, cosmetics, false))));
     return group;
   }
 
@@ -1094,18 +1116,18 @@ export class WeaponLibrary {
     return material;
   }
 
-  create(id: WeaponModelId, { hands, sticker }: WeaponModelOptions = {}): Weapon3D {
+  create(id: WeaponModelId, { hands, sticker, cosmetics }: WeaponModelOptions = {}): Weapon3D {
     const spec = SPECS[id];
     const group = new THREE.Group();
     group.name = `weapon-${id}`;
     const slots = { body: new THREE.Group(), mag: new THREE.Group(), slide: new THREE.Group() };
     group.add(slots.body, slots.mag, slots.slide);
-    for (const p of this.parts(id)) slots[p.slot].add(new THREE.Mesh(p.geometry, this.materials[p.material]));
+    for (const p of this.parts(id)) slots[p.slot].add(new THREE.Mesh(p.geometry, this.surface(p.material, skinOf(p.material, cosmetics, id === 'KNIFE'))));
 
     const leftHand = new THREE.Group();
     if (hands) {
-      group.add(this.hand(id, spec.right, hands, false));
-      if (spec.left) leftHand.add(this.hand(id, spec.left, hands, true));
+      group.add(this.hand(id, spec.right, hands, false, cosmetics));
+      if (spec.left) leftHand.add(this.hand(id, spec.left, hands, true, cosmetics));
     }
     group.add(leftHand);
 
@@ -1144,12 +1166,13 @@ export class WeaponLibrary {
     this.retired.length = 0;
     this.stickerPlane.dispose();
     const textures = new Set<THREE.Texture>();
-    for (const m of [...Object.values(this.materials), ...this.stickers.values(), this.flameMaterial]) {
+    for (const m of [...this.surfaces(), ...this.stickers.values(), this.flameMaterial]) {
       for (const value of Object.values(m)) if (value instanceof THREE.Texture) textures.add(value);
       m.dispose();
     }
     textures.forEach((t) => t.dispose());
     this.stickers.clear();
+    this.skins.clear();
   }
 }
 
@@ -1240,13 +1263,13 @@ export class ViewmodelRig {
   }
 
   /** Troca de arma com animação de saque. Repetir a mesma arma não faz nada. */
-  equip(id: WeaponModelId, side: Side, sticker?: WeaponSticker | null): void {
-    const key = `${id}|${side}|${sticker ? stickerKey(sticker) : ''}`;
+  equip(id: WeaponModelId, side: Side, sticker?: WeaponSticker | null, cosmetics?: ViewmodelCosmetics | null): void {
+    const key = `${id}|${side}|${sticker ? stickerKey(sticker) : ''}|${cosmeticsKey(cosmetics)}`;
     if (key === this.key) return;
     const sameWeapon = this.weapon?.id === id;
     this.key = key;
     this.holder.clear();
-    this.weapon = this.library.create(id, { hands: side, sticker });
+    this.weapon = this.library.create(id, { hands: side, sticker, cosmetics });
     this.weapon.muzzle.add(this.flash);
     this.holder.add(this.weapon.group);
     if (sameWeapon) return;

@@ -1,0 +1,194 @@
+// Squad Battles em destaque: elencos temáticos, dificuldade à escolha e ranking semanal contra os clubes da casa.
+// Os quatro adversários calibrados pelo quinteto (state.squadBattles) continuam em utEngine.ts.
+import { makeRng, shuffle } from '../../../engine/rng.ts';
+import type { LiveMatchState, MapId, MapMeta } from '../../types.ts';
+import { hashSeed } from '../career.ts';
+import { getOpponentScore, getUserScore } from '../liveMatch.ts';
+import { BOT_CLUBS } from './bots.ts';
+import { createUtCard, getUtTemplate } from './cards.ts';
+import { chemistryContext, getActiveSquad } from './club.ts';
+import { buildUtMatch, playUtMatch, refuseMatch, settleUtMatch } from './matchFlow.ts';
+import type { UtMatchResult } from './matchFlow.ts';
+import { describeReward, grantReward } from './rewards.ts';
+import type { UtReward } from './rewards.ts';
+import { weekOf } from './totw.ts';
+import type { UtCard, UtResult, UtState } from './types.ts';
+
+export type FeaturedDifficulty = 'AMADOR' | 'PROFISSIONAL' | 'ELITE' | 'MAJOR';
+
+export interface FeaturedDifficultyInfo {
+  id: FeaturedDifficulty;
+  label: string;
+  /** Overall médio com que o elenco joga. As cartas mostradas não mudam. */
+  level: number;
+  /** Multiplica pontos e moedas. */
+  multiplier: number;
+}
+export const FEATURED_DIFFICULTIES: FeaturedDifficultyInfo[] = [
+  { id: 'AMADOR', label: 'Amador', level: 70, multiplier: 1 }, { id: 'PROFISSIONAL', label: 'Profissional', level: 79, multiplier: 1.6 },
+  { id: 'ELITE', label: 'Elite', level: 88, multiplier: 2.4 }, { id: 'MAJOR', label: 'Major', level: 96, multiplier: 3.2 },
+];
+
+export interface FeaturedSquad {
+  id: string;
+  name: string;
+  tag: string;
+  color: string;
+  description: string;
+  templateIds: string[];
+}
+export const FEATURED_SQUADS: FeaturedSquad[] = [
+  { id: 'selecao-br', name: 'Seleção BR do Major', tag: 'BRA', color: '#1D9E63', description: 'Os cinco brasileiros que a torcida escalaria.', templateIds: ['foil-furia-fallen', 'destaque-pain-saffee', 'destaque-legacy-latto', 'foil-furia-kscerato', 'foil-furia-yuurih'] },
+  { id: 'awp-caos', name: 'Quinteto AWP Caos', tag: 'AWP', color: '#4F5E34', description: 'Cinco AWPers e nenhuma economia.', templateIds: ['base-vitality-zywoo', 'base-falcons-m0nesy', 'base-spirit-sh1ro', 'base-mongolz-910', 'base-furia-molodoy'] },
+  { id: 'dream-team-eu', name: 'Dream Team EU', tag: 'EUR', color: '#2F5FD0', description: 'O superteam que ninguém consegue pagar.', templateIds: ['base-mouz-xertion', 'foil-vitality-zywoo', 'foil-vitality-flamez', 'foil-vitality-ropz', 'base-mouz-spinx'] },
+  { id: 'lendas-2016', name: 'Lendas 2016', tag: '2016', color: '#C9A24B', description: 'A geração que parou o Brasil, com reforços da época.', templateIds: ['lenda-fallen', 'lenda-kennys', 'lenda-olofmeister', 'lenda-coldzera', 'lenda-taco'] },
+  { id: 'muralha-cis', name: 'Muralha do Leste', tag: 'CIS', color: '#8FA3B8', description: 'Mira pesada e pouca conversa.', templateIds: ['base-spirit-magixx', 'foil-spirit-sh1ro', 'foil-spirit-donk', 'base-spirit-tn1r', 'base-navi-b1t'] },
+  { id: 'rota-da-seda', name: 'Rota da Seda', tag: 'MNG', color: '#D9342B', description: 'A Mongólia inteira num quinteto só.', templateIds: ['base-mongolz-blitz', 'foil-mongolz-910', 'base-mongolz-cobrazera', 'base-mongolz-mzinho', 'base-mongolz-techno4k'] },
+];
+export const FEATURED_PER_ROTATION = 4;
+
+export interface SquadBattlesWeek {
+  week: string;
+  points: number;
+  wins: number;
+  losses: number;
+  claimed: boolean;
+  /** Cresce a cada troca de elencos. */
+  rotation: number;
+  /** Dia da última troca. */
+  day: string;
+  squadIds: string[];
+  /** O que já foi jogado nesta rotação. */
+  played: Record<string, { difficulty: FeaturedDifficulty; won: boolean; points: number }>;
+}
+
+const dayOf = (now: number) => new Date(now).toISOString().slice(0, 10);
+
+function rotate(state: UtState, week: string, rotation: number): string[] {
+  return shuffle(makeRng(hashSeed(`${state.seed}-destaque-${week}-${rotation}`)), FEATURED_SQUADS).slice(0, FEATURED_PER_ROTATION).map((s) => s.id);
+}
+
+export function getSquadBattlesWeek(state: UtState, now = Date.now()): SquadBattlesWeek {
+  const week = weekOf(now);
+  if (state.featuredBattles?.week === week) return state.featuredBattles;
+  return { week, points: 0, wins: 0, losses: 0, claimed: false, rotation: 1, day: dayOf(now), squadIds: rotate(state, week, 1), played: {} };
+}
+
+/** As cartas de um elenco em destaque, para a tela e para a partida. */
+export const featuredCards = (squad: FeaturedSquad): UtCard[] => squad.templateIds.map((id, i) => createUtCard(getUtTemplate(id)!, 1 + i, `fs${i}`));
+
+/** Os elencos desta rotação, com o resultado de quem já foi jogado. */
+export function getFeaturedSquads(state: UtState, now = Date.now()): (FeaturedSquad & { played: SquadBattlesWeek['played'][string] | null })[] {
+  const w = getSquadBattlesWeek(state, now);
+  return w.squadIds.flatMap((id) => FEATURED_SQUADS.filter((s) => s.id === id).map((s) => ({ ...s, played: w.played[id] ?? null })));
+}
+
+// ─── Ranking ─────────────────────────────────────────────────────────────────
+
+const LEAGUE_SIZE = 50;
+
+export interface SquadBattlesRow {
+  position: number;
+  clubName: string;
+  points: number;
+  isUser: boolean;
+}
+
+/** Cinquenta clubes: o seu e quarenta e nove da casa, com pontuação fixa da semana. */
+export function squadBattlesRanking(state: UtState, now = Date.now()): SquadBattlesRow[] {
+  const w = getSquadBattlesWeek(state, now);
+  const rng = makeRng(hashSeed(`ranking-sb-${w.week}`));
+  const house = Array.from({ length: LEAGUE_SIZE - 1 }, (_, i) => ({
+    clubName: `${BOT_CLUBS[i % BOT_CLUBS.length][0]}${i < BOT_CLUBS.length ? '' : ` ${Math.floor(i / BOT_CLUBS.length) + 1}`}`,
+    points: Math.round(45_000 * ((LEAGUE_SIZE - 1 - i) / LEAGUE_SIZE) ** 2 * (0.92 + rng() * 0.16)) + 100, isUser: false,
+  }));
+  return [...house, { clubName: state.clubName, points: w.points, isUser: true }]
+    .sort((a, b) => b.points - a.points || Number(b.isUser) - Number(a.isUser)).map((row, i) => ({ ...row, position: i + 1 }));
+}
+
+/** Prêmio por posição final, do topo para baixo. */
+export const SQUAD_BATTLES_REWARDS: { maxPosition: number; label: string; reward: UtReward }[] = [
+  { maxPosition: 3, label: 'Top 3', reward: { coins: 25_000, packs: { MAJOR_FOIL: 1 }, draw: 'TOTW' } },
+  { maxPosition: 10, label: 'Top 10', reward: { coins: 15_000, packs: { MAJOR_FOIL: 1 } } },
+  { maxPosition: 25, label: 'Top 25', reward: { coins: 8_000, packs: { OURO_RMR: 1 } } },
+  { maxPosition: LEAGUE_SIZE, label: 'Participação', reward: { coins: 3_000, packs: { BRONZE: 1 } } },
+];
+
+function payWeek(state: UtState, w: SquadBattlesWeek, now: number) {
+  const position = squadBattlesRanking({ ...state, featuredBattles: w }, Date.parse(`${w.day}T12:00:00Z`)).find((r) => r.isUser)!.position;
+  const tier = SQUAD_BATTLES_REWARDS.find((r) => position <= r.maxPosition)!;
+  return { position, tier, ...grantReward(state, tier.reward, `sb-${w.week}`, now) };
+}
+
+/** Semana nova: o prêmio esquecido da passada entra no clube. */
+function roll(state: UtState, now: number): UtState {
+  const old = state.featuredBattles;
+  const paid = old && old.week !== weekOf(now) && !old.claimed && old.points > 0 ? payWeek(state, old, now).state : state;
+  return { ...paid, featuredBattles: getSquadBattlesWeek(state, now) };
+}
+
+/** Quatro elencos novos: uma vez por dia, ou assim que os quatro forem jogados. */
+export function refreshFeaturedSquads(state: UtState, now = Date.now()): UtResult {
+  const w = getSquadBattlesWeek(state, now);
+  const spent = w.squadIds.every((id) => w.played[id]);
+  if (!spent && w.day === dayOf(now)) return { state, ok: false, message: 'Jogue os quatro elencos ou volte amanhã.' };
+  const rotation = w.rotation + 1;
+  return {
+    state: { ...roll(state, now), featuredBattles: { ...w, rotation, day: dayOf(now), squadIds: rotate(state, w.week, rotation), played: {} } }, ok: true, message: 'Novos elencos em destaque.',
+  };
+}
+
+// ─── Partida ─────────────────────────────────────────────────────────────────
+
+const matchPrefix = (state: UtState, w: SquadBattlesWeek) => `fsb-${state.seed}-${w.week}-${w.rotation}-`;
+
+/** Partida para assistir no 3D. Guarde em state.liveMatch e feche com finishUtMatch. null se o elenco já foi jogado. */
+export function createFeaturedMatch(state: UtState, squadId: string, difficulty: FeaturedDifficulty, mapId: MapId, now = Date.now()): LiveMatchState | null {
+  const w = getSquadBattlesWeek(state, now);
+  const featured = getFeaturedSquads(state, now).find((s) => s.id === squadId);
+  const info = FEATURED_DIFFICULTIES.find((d) => d.id === difficulty);
+  if (!featured || featured.played || !info) return null;
+  return buildUtMatch({
+    id: `${matchPrefix(state, w)}${squadId}.${difficulty}`, mapId, stageLabel: `SQUAD BATTLES • ${info.label.toUpperCase()}`, squad: getActiveSquad(state),
+    context: chemistryContext(state), elo: state.elo, now,
+    rival: { id: `fs-${featured.id}`, name: featured.name, tag: featured.tag, color: featured.color, squad: featuredCards(featured), level: info.level },
+  });
+}
+
+/** Vitória vale mil pontos, cada round de saldo soma quarenta, e a dificuldade multiplica tudo. */
+export const featuredPoints = (won: boolean, scoreUser: number, scoreOpponent: number, multiplier: number): number =>
+  Math.round((won ? 1_000 + (scoreUser - scoreOpponent) * 40 : 200 + scoreUser * 20) * multiplier);
+
+export function finishFeaturedMatch(state: UtState, match: LiveMatchState, now = Date.now()): UtMatchResult {
+  // A partida pode ter começado antes da virada da semana: vale a semana do save.
+  const w = state.featuredBattles && match.id.startsWith(matchPrefix(state, state.featuredBattles)) ? state.featuredBattles : getSquadBattlesWeek(state, now);
+  const prefix = matchPrefix(state, w);
+  const [squadId, level] = match.id.slice(prefix.length).split('.');
+  const info = FEATURED_DIFFICULTIES.find((d) => d.id === level);
+  if (!match.id.startsWith(prefix) || !match.finished || !info || !w.squadIds.includes(squadId) || w.played[squadId]) return refuseMatch(state, 'Esta partida não vale pontos.');
+  const won = match.winner === 'USER';
+  const points = featuredPoints(won, getUserScore(match), getOpponentScore(match), info.multiplier);
+  const settled = settleUtMatch(state, match, 'SQUAD_BATTLE', { coins: Math.round((won ? 1_500 : 500) * info.multiplier), points: won ? Math.round(5 * info.multiplier) : 1 }, now);
+  const next: SquadBattlesWeek = {
+    ...w, points: w.points + points, wins: w.wins + Number(won), losses: w.losses + Number(!won), played: { ...w.played, [squadId]: { difficulty: info.id, won, points } },
+  };
+  // Se a semana virou no meio, roll paga a antiga já com esta partida na próxima ação.
+  const base = w.week === state.featuredBattles?.week ? settled.state : roll(settled.state, now);
+  return { ...settled, state: { ...base, featuredBattles: next }, message: `${settled.message} ${points.toLocaleString('pt-BR')} pontos no ranking.` };
+}
+
+export const playSquadBattleMatch = (state: UtState, squadId: string, difficulty: FeaturedDifficulty, meta: MapMeta, now = Date.now()): UtMatchResult =>
+  playUtMatch(state, createFeaturedMatch(state, squadId, difficulty, meta.map as MapId, now), meta, (s, m) => finishFeaturedMatch(s, m, now));
+
+/** Fecha a semana na posição atual. Quem esquecer recebe sozinho quando a semana virar. */
+export function claimSquadBattlesReward(state: UtState, now = Date.now()): UtResult<{ cards: UtCard[]; position: number | null }> {
+  const refuse = (message: string) => ({ state, ok: false, message, cards: [], position: null });
+  const w = getSquadBattlesWeek(state, now);
+  if (w.claimed) return refuse('O prêmio desta semana já foi resgatado.');
+  if (!w.points) return refuse('Jogue ao menos um elenco em destaque nesta semana.');
+  const paid = payWeek(state, w, now);
+  return {
+    state: { ...paid.state, featuredBattles: { ...w, claimed: true } }, ok: true, cards: paid.cards, position: paid.position,
+    message: `${paid.position}º lugar, ${paid.tier.label}: ${describeReward(paid.tier.reward)}.`,
+  };
+}

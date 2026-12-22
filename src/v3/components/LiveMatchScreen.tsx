@@ -26,6 +26,7 @@ import type { StickerInventory } from "../engine/immersion/stickers";
 import * as M from "../engine/minigames/matchMinigames";
 import * as B from "../engine/render3d/broadcast";
 import type { ViewportHandle } from "../engine/render3d/matchScene";
+import type { ViewmodelCosmetics } from "../engine/render3d/cosmeticSkins";
 import type { WeaponSticker } from "../engine/render3d/stickers";
 import Board from "./TacticsBoardModal";
 /** Como a partida se liga à carreira: tinta, adesivo e aposta do público. */
@@ -85,6 +86,7 @@ export default function Live({
   exit,
   life,
   weaponSticker,
+  cosmetics,
   muted,
   onToggleMute,
 }: {
@@ -106,6 +108,8 @@ export default function Live({
   life: LiveLife | null;
   /** Sem sticker equipado, a arma leva o autógrafo de quem está na câmera. */
   weaponSticker?: WeaponSticker | null;
+  /** Luvas e faca do Ultimate Team. Só visual. */
+  cosmetics?: ViewmodelCosmetics | null;
   muted: boolean;
   onToggleMute: () => void;
 }) {
@@ -418,6 +422,7 @@ export default function Live({
           })
         }
         weaponSticker={sticker}
+        cosmetics={cosmetics}
         arenaAccentColor={accent}
         heartbeatIntensity={heartbeat}
         replay={replay}

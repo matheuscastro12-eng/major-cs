@@ -19,8 +19,10 @@ export async function loadMapMeta(mapId: MapId): Promise<MapMeta> {
   if (!response.ok) throw new Error(`meta de ${mapId}: ${response.status}`);
   return (await response.json()) as MapMeta;
 }
-/** O adesivo da carta escolhida, no formato da arma 3D. */
+/** O sticker cosmético equipado; sem ele, o adesivo da carta escolhida. */
 export function cardSticker(s: U.UtState): WeaponSticker | null {
+  const cosmetic = U.cosmeticSticker(s);
+  if (cosmetic) return cosmetic;
   const card = s.clubCards.find((c) => c.id === s.stickerCardId);
   if (!card) return null;
   const tier = U.capsuleTierOf(card.rarity);

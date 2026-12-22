@@ -1,3 +1,7 @@
+import SeasonBattlesPanel from "./ut/SeasonBattlesPanel";
+import MarketCosmeticsPanel from "./ut/MarketCosmeticsPanel";
+import SbcPanel from "./ut/SbcPanel";
+import CompetitivePanel from "./ut/CompetitivePanel";
 import { useEffect, useRef, useState, lazy, Suspense } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import * as U from "../engine/ut/utEngine";
@@ -211,6 +215,7 @@ function Online({
             online={{ client, timeout }}
             life={null}
             weaponSticker={cardSticker(s)}
+            cosmetics={U.viewmodelCosmetics(s)}
             muted={muted}
             onToggleMute={onToggleMute}
             tag={s.clubTag}
@@ -270,17 +275,24 @@ export default function UT({
   onToggleMute,
 }: Props) {
   const [msg, say] = useState(""),
-    [cards, reveal] = useState<U.UtCard[]>([]),
-    [selected, pick] = useState<string[]>([]),
-    [sell, list] = useState(false);
+    [cards, reveal] = useState<U.UtCard[]>([]);
+  tab =
+    (
+      {
+        hub: "elenco",
+        evolucao: "evolucoes",
+        dme: "dmes",
+        leilao: "mercado",
+      } as Record<string, string>
+    )[tab] ?? tab;
+  useEffect(() => say(""), [tab]);
   useEffect(() => {
-    if (tab !== "leilao") return;
-    const id = setInterval(
-      () => set((v) => (v ? U.tickAuctionMarket(v, 1).state : v)),
-      1000,
-    );
-    return () => clearInterval(id);
-  }, [set, tab]);
+    if (tab !== "mercado") return;
+    const sync = () => set((v) => (v ? U.resolveExpiredAuctions(v).state : v));
+    sync();
+    const timer = setInterval(sync, 1000);
+    return () => clearInterval(timer);
+  }, [tab, set]);
   if (!s)
     return (
       <main className="enroll">
@@ -343,8 +355,6 @@ export default function UT({
     set(r.state);
     say(r.message);
   }
-  const active = U.getActiveSquad(s),
-    bench = s.clubCards.filter((c) => !active.includes(c));
   return (
     <main className="utShell">
       <ShellHead
@@ -362,11 +372,13 @@ export default function UT({
         base="#ut/"
         value={tab}
         items={[
-          { id: "hub", label: "Elenco e química" },
+          { id: "elenco", label: "Elenco e química" },
+          { id: "competitivo", label: "Competitivo" },
+          { id: "passe", label: "Passe e Battles" },
           { id: "arena", label: "Arena PvP" },
           { id: "suico", label: "Suíço" },
           { id: "totw", label: "Seleção da Semana" },
-          { id: "evolucao", label: "Evolução" },
+          { id: "evolucoes", label: "EVO e Lendas" },
           {
             id: "capsulas",
             label: "Cápsulas",
@@ -380,8 +392,8 @@ export default function UT({
             label: "Packs",
             badge: Object.values(s.unopenedPacks).reduce((a, b) => a + b, 0),
           },
-          { id: "dme", label: "DME" },
-          { id: "leilao", label: "Mercado" },
+          { id: "dmes", label: "DME" },
+          { id: "mercado", label: "Mercado" },
           { id: "online", label: "Rivals ao vivo" },
         ]}
       />
@@ -391,7 +403,15 @@ export default function UT({
         </a>
       )}
       <output>{msg}</output>
-      {tab === "online" ? (
+      {tab === "passe" ? (
+        <SeasonBattlesPanel s={s} run={run} record={record} />
+      ) : tab === "mercado" ? (
+        <MarketCosmeticsPanel s={s} run={run} />
+      ) : tab === "dmes" ? (
+        <SbcPanel s={s} run={run} />
+      ) : tab === "competitivo" ? (
+        <CompetitivePanel record={record} s={s} run={run} />
+      ) : tab === "online" ? (
         <Online
           s={s}
           set={set}
@@ -405,7 +425,7 @@ export default function UT({
         <SwissPanel s={s} set={set} run={run} record={record} />
       ) : tab === "totw" ? (
         <TotwPanel s={s} set={set} run={run} />
-      ) : tab === "evolucao" ? (
+      ) : tab === "evolucoes" ? (
         <EvolutionPanel s={s} set={set} run={run} record={record} />
       ) : tab === "capsulas" ? (
         <CapsulePanel s={s} set={set} run={run} />
@@ -449,128 +469,6 @@ export default function UT({
             {cards.map((c) => (
               <Foil key={c.id} c={c} />
             ))}
-          </div>
-        </>
-      ) : tab === "dme" ? (
-        <>
-          <div className="grid challenges">
-            {U.UT_SBC_CATALOG.map((a) => {
-              const v = U.evaluateSbc(
-                a,
-                s.clubCards.filter((c) => selected.includes(c.id)),
-              );
-              return (
-                <section key={a.id}>
-                  <h2>{a.name}</h2>
-                  {a.description}
-                  <p>
-                    OVR {v.avgOverall}/{a.minOverall} · Química {v.chemistry}/
-                    {a.minChemistry}
-                  </p>
-                  {v.reasons.join(" · ")}
-                  <button
-                    disabled={!v.valid}
-                    onClick={() => {
-                      const r = U.completeSbc(s, a.id, selected);
-                      run(r);
-                      if (r.ok) pick([]);
-                    }}
-                  >
-                    Entregar cartas / {a.reward.coins} +{" "}
-                    {a.reward.packId ?? a.reward.templateId}
-                  </button>
-                </section>
-              );
-            })}
-          </div>
-          <div className="cards">
-            {bench.map((c) => (
-              <button
-                key={c.id}
-                className={selected.includes(c.id) ? "on" : ""}
-                onClick={() =>
-                  pick(
-                    selected.includes(c.id)
-                      ? selected.filter((id) => id !== c.id)
-                      : [...selected, c.id],
-                  )
-                }
-              >
-                <Foil c={c} />
-              </button>
-            ))}
-          </div>
-        </>
-      ) : tab === "leilao" ? (
-        <>
-          <button onClick={() => list(!sell)}>
-            {sell ? "Ver leilões" : "Listar minha carta"}
-          </button>
-          <div className="cards auctions">
-            {sell
-              ? bench
-                  .filter((c) => !c.untradeable)
-                  .map((c) => {
-                    const r = U.auctionPriceRange(c);
-                    return (
-                      <form
-                        key={c.id}
-                        onSubmit={(e) => {
-                          e.preventDefault();
-                          const v = new FormData(e.currentTarget);
-                          run(
-                            U.listCardOnAuction(
-                              s,
-                              c.id,
-                              Number(v.get("min")),
-                              Number(v.get("max")),
-                            ),
-                          );
-                        }}
-                      >
-                        <Foil c={c} />
-                        <label>
-                          Lance mínimo
-                          <input
-                            type="number"
-                            name="min"
-                            defaultValue={r.min}
-                          />
-                        </label>
-                        <label>
-                          Compra direta
-                          <input
-                            type="number"
-                            name="max"
-                            defaultValue={r.max}
-                          />
-                        </label>
-                        <button>Listar</button>
-                      </form>
-                    );
-                  })
-              : s.market.listings.map((l) => (
-                  <div key={l.id}>
-                    <Foil c={l.card} />
-                    <p>
-                      {l.expiresAtSec - s.market.clockSec}s / {l.currentBid}
-                    </p>
-                    {!l.isUserListing && (
-                      <>
-                        <button
-                          onClick={() =>
-                            run(U.placeAuctionBid(s, l.id, U.minNextBid(l)))
-                          }
-                        >
-                          Lance {U.minNextBid(l)}
-                        </button>
-                        <button onClick={() => run(U.buyNowAuction(s, l.id))}>
-                          Comprar {l.buyNowPrice}
-                        </button>
-                      </>
-                    )}
-                  </div>
-                ))}
           </div>
         </>
       ) : (

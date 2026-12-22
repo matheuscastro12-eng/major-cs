@@ -4,12 +4,13 @@ import { findPlan, MAP_LANES, MAP_TACTICAL_PLANS, MAP_UNIT_POSITIONS } from '../
 import { OPPONENT_LINEUPS } from '../data/initialState.ts';
 import type {
   BuyType, CareerState, CircuitStage, ClubInfo, CoachTimeoutSpeech, EmotionalState, HighlightKind, LiveComm, LiveMatchState,
-  LiveQuickCall, LiveUnit, MapId, MapMeta, PlayerRole, RoundEndReason, RoundOrders, Side, TacticalPlan, UnitMatchStats,
+  LiveQuickCall, LiveUnit, MapId, MapMeta, PlayerRole, PlayStyleId, RoundEndReason, RoundOrders, Side, TacticalPlan, TeamworkBonus, UnitMatchStats,
   UtilityId, VenueContext, WeaponId,
 } from '../types.ts';
 import {
   clamp, computeClubStrength, computeMapAdvantage, computeTeamRating, getNextOpponent, hashSeed,
 } from './career.ts';
+import { flashArchitectBonus, headshotBonus, isEntering, playStyleEdge } from './playStyles.ts';
 
 // ─── Regras ──────────────────────────────────────────────────────────────────
 
@@ -789,11 +790,16 @@ function kill(
   pay(killer, WEAPONS[killer.weapon].killReward);
   const helpers = alive(m, killer.side).filter((u) => u !== killer);
   let assistId: string | null = null;
+  if (killer.weapon === 'AWP') killer.stats.awpKills = (killer.stats.awpKills ?? 0) + 1;
   // Dupla entrosada dá mais assistência de flash.
-  const flashAssist = isUserUnit(m, killer) ? (m.teamwork?.flashAssistBonus ?? 0) / 100 : 0;
-  if (helpers.length && rng() < 0.3 + flashAssist) {
+  const teamwork = isUserUnit(m, killer) ? m.teamwork : m.rivalTeamwork;
+  const flashAssist = (teamwork?.flashAssistBonus ?? 0) / 100 + flashArchitectBonus(m, killer.side);
+  const assistRoll = helpers.length ? rng() : 1;
+  if (assistRoll < 0.3 + flashAssist) {
     const helper = pick(rng, helpers);
     helper.assists++;
+    // Metade das assistências comuns é de dano; o resto, e tudo que vem do entrosamento, é flash.
+    if (assistRoll >= 0.15 && helper.utilities.includes('flash')) helper.stats.flashAssists = (helper.stats.flashAssists ?? 0) + 1;
     assistId = helper.id;
   }
   m.killFeed.unshift({
@@ -880,26 +886,33 @@ function playbookEdge(m: LiveMatchState): number {
 
 /**
  * Pontos percentuais do entrosamento das duplas neste duelo: a troca vale contra quem acabou de matar um companheiro;
- * a flash, quando o time entra no bomb (execução de TR ou retomada de CT).
+ * a flash, quando o time entra no bomb (execução de TR ou retomada de CT); o clutch, para o último vivo.
  */
-function teamworkEdge(m: LiveMatchState, enemy: LiveUnit): number {
-  if (!m.teamwork) return 0;
+function teamworkEdge(m: LiveMatchState, teamwork: TeamworkBonus | undefined, unit: LiveUnit, enemy: LiveUnit): number {
+  if (!teamwork) return 0;
   const trade = m.roundKills.some((k) => k.killerId === enemy.id && m.roundElapsedSec - k.t <= TRADE_SECONDS);
-  const entering = m.userSide === 'TR' ? m.roundPhase === 'execute' : m.c4State === 'planted';
-  return (trade ? m.teamwork.tradeKillBonus : 0) + (entering ? m.teamwork.flashAssistBonus : 0);
+  return (trade ? teamwork.tradeKillBonus : 0) + (isEntering(m, unit.side) ? teamwork.flashAssistBonus : 0)
+    + (m.clutch?.unitId === unit.id ? teamwork.clutchBonus ?? 0 : 0);
+}
+
+/** PlayStyles dos dois e entrosamento do adversário, em logit a favor do usuário. Zero fora do Ultimate Team. */
+function ultimateEdge(m: LiveMatchState, mine: LiveUnit, enemy: LiveUnit, throughSmoke: boolean): number {
+  if (!m.rivalTeamwork && !m.units.some((u) => u.playStyles)) return 0;
+  return ((playStyleEdge(m, mine, throughSmoke) - playStyleEdge(m, enemy, throughSmoke) - teamworkEdge(m, m.rivalTeamwork, enemy, mine)) / 100) * 1.6;
 }
 
 function duel(m: LiveMatchState, tr: LiveUnit, ct: LiveUnit, throughSmoke: boolean, rng: Rng): void {
+  const [mine, enemy] = m.userSide === 'TR' ? [tr, ct] : [ct, tr];
   const logit = (tr.skill - ct.skill) / SKILL_PER_LOGIT
     + (WEAPONS[tr.weapon].power - WEAPONS[ct.weapon].power) * 1.8
     // Quem espera parado acerta primeiro.
     + (tr.progress < 1 ? -0.08 : 0.08) - (ct.progress < 1 ? -0.08 : 0.08)
     - SIDE_CORRECTION[m.mapId]
     + ((tr.tilt - ct.tilt) / 100) * TILT_LOGIT
-    + (m.userSide === 'TR' ? 1 : -1) * (userEdge(m) + (teamworkEdge(m, m.userSide === 'TR' ? ct : tr) / 100) * 1.6);
+    + (m.userSide === 'TR' ? 1 : -1) * (userEdge(m) + (teamworkEdge(m, m.teamwork, mine, enemy) / 100) * 1.6 + ultimateEdge(m, mine, enemy, throughSmoke));
   const [shooter, target] = rng() < 1 / (1 + Math.exp(-logit)) ? [tr, ct] : [ct, tr];
   const spec = WEAPONS[shooter.weapon];
-  const headshot = rng() < (shooter.weapon === 'AWP' ? 0.08 : 0.2 + (shooter.skill - 75) * 0.006) * (throughSmoke ? 0.6 : 1);
+  const headshot = rng() < ((shooter.weapon === 'AWP' ? 0.08 : 0.2 + (shooter.skill - 75) * 0.006) + headshotBonus(shooter)) * (throughSmoke ? 0.6 : 1);
   const bullets = headshot || !spec.automatic ? 1 : 1 + Math.floor(rng() * 3);
   const armorFactor = target.armor === 'none' ? 1.2 : headshot && target.armor === 'kevlar' ? 1.2 : 1;
   const hpBefore = target.hp;
@@ -1200,6 +1213,7 @@ export interface LineupUnit {
   age?: number;
   /** Quanto um golpe ruim pesa no humor. 1 = normal, menor = mais frio. */
   tiltFactor?: number;
+  playStyles?: PlayStyleId[];
 }
 
 export interface LineupMatchSetup {
@@ -1216,7 +1230,8 @@ export interface LineupMatchSetup {
   venueContext?: VenueContext;
   antiStrat?: { label: string; bonus: number };
   psychologistLevel?: number;
-  teamwork?: LiveMatchState['teamwork'];
+  teamwork?: TeamworkBonus;
+  rivalTeamwork?: TeamworkBonus;
   playbook?: LiveMatchState['playbook'];
   /** Decisões do primeiro round. */
   orders?: RoundOrders;
@@ -1265,6 +1280,7 @@ export function createLiveMatchFromLineups(setup: LineupMatchSetup): LiveMatchSt
     id: u.id, nick: u.nick, role: u.role, skill: clamp(u.skill, 1, 100),
     ...(u.age === undefined ? {} : { age: u.age }),
     ...(u.tiltFactor === undefined ? {} : { tiltFactor: u.tiltFactor }),
+    ...(u.playStyles?.length ? { playStyles: u.playStyles } : {}),
   });
   const units: LiveUnit[] = [
     ...[...setup.user].sort(byRole).map((u) => unit(u, 'TR')),
@@ -1285,6 +1301,7 @@ export function createLiveMatchFromLineups(setup: LineupMatchSetup): LiveMatchSt
     lastTimeoutRound: null, roundLog: [], rngState: 0,
     ...(venueContext ? { venueContext } : {}),
     ...(setup.teamwork ? { teamwork: setup.teamwork } : {}),
+    ...(setup.rivalTeamwork ? { rivalTeamwork: setup.rivalTeamwork } : {}),
     ...(setup.playbook ? { playbook: setup.playbook } : {}),
     liveComms: [], antiStratBonus: antiStrat?.bonus ?? 0, antiStratLabel: antiStrat?.label ?? null,
     psychologistLevel: setup.psychologistLevel ?? 0, coachSpeechBonus: 0, coachSpeechRounds: 0, lastSpeechRound: null,
@@ -1359,6 +1376,10 @@ export interface HltvPlayerLine {
   hsPercent: number;
   openingKills: number;
   clutchesWon: number;
+  /** Ausentes no resumo de servidor antigo. */
+  headshots?: number;
+  flashAssists?: number;
+  awpKills?: number;
 }
 
 export interface HltvMatchSummary {
@@ -1392,6 +1413,7 @@ export function computeHltvPostMatchSummary(match: LiveMatchState): HltvMatchSum
       adr: round(adr, 1), kast: round(kast, 1), impact: round(impact, 2), rating: round(rating, 2),
       hsPercent: u.kills ? Math.round((100 * stats.headshots) / u.kills) : 0,
       openingKills: stats.openingKills, clutchesWon: stats.clutchesWon,
+      headshots: stats.headshots, flashAssists: stats.flashAssists ?? 0, awpKills: stats.awpKills ?? 0,
     };
   }).sort((a, b) => b.rating - a.rating || b.kills - a.kills);
   const winner = m.winner ?? null;

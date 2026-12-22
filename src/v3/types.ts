@@ -206,6 +206,17 @@ export interface KillFeedEvent {
   throughSmoke: boolean;
 }
 
+/** Estilos que uma carta do Ultimate Team leva para a partida. Efeitos em engine/playStyles.ts. */
+export type PlayStyleId = 'ONE_TAPPER' | 'ICE_VEINS' | 'SMOKE_CRIMINAL' | 'IGL_MASTERMIND' | 'FLASH_ARCHITECT' | 'CLUTCH_MINISTER';
+
+/** Entrosamento de um lado, em pontos percentuais por situação de duelo. */
+export interface TeamworkBonus {
+  tradeKillBonus: number;
+  flashAssistBonus: number;
+  /** Último vivo contra dois ou mais. */
+  clutchBonus?: number;
+}
+
 export type EmotionalState = 'ON_FIRE' | 'FOCO' | 'TENSO' | 'TILTADO';
 
 /** Acumulado da partida, base do resumo HLTV. */
@@ -221,6 +232,9 @@ export interface UnitMatchStats {
   clutchesWon: number;
   /** Rounds seguidos morrendo sem abate. */
   deathStreak: number;
+  /** Só aparecem depois do primeiro: partidas antigas não têm estes campos. */
+  flashAssists?: number;
+  awpKills?: number;
 }
 
 export interface LiveUnit {
@@ -255,6 +269,7 @@ export interface LiveUnit {
   tilt: number;
   emotionalState: EmotionalState;
   stats: UnitMatchStats;
+  playStyles?: PlayStyleId[];
 }
 
 export type CoachTimeoutSpeech = 'ACALMAR' | 'COBRAR' | 'MOTIVAR' | 'AJUSTE_FRIO';
@@ -412,8 +427,10 @@ export interface LiveMatchState {
   /** Pontos percentuais do anti-strat, na mesma escala de tacticalBonus. */
   antiStratBonus: number;
   antiStratLabel: string | null;
-  /** Entrosamento das duplas do usuário, em pontos percentuais. Só a carreira de técnico preenche. */
-  teamwork?: { tradeKillBonus: number; flashAssistBonus: number };
+  /** Entrosamento do usuário. A carreira de técnico e o Ultimate Team preenchem. */
+  teamwork?: TeamworkBonus;
+  /** O mesmo para o adversário. Só o Ultimate Team preenche. */
+  rivalTeamwork?: TeamworkBonus;
   /** Livro de táticas do usuário neste mapa, em pontos percentuais por situação. */
   playbook?: { ct: number; tr: number; pistol: number; antiEco: number };
   /** 0 = sem psicólogo. */

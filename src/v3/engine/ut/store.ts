@@ -69,9 +69,9 @@ export function openUtPack(state: UtState, packId: UtPackId, seed?: number): UtR
   return { ...added, ok: true, message: `${pack.name}: ${best.nick} ${best.rarity} de overall ${best.overall}.` };
 }
 
-/** Carta presa a uma trilha da Cria da Base: consumi-la apagaria a evolução junto. */
-export const isEvolving = (state: UtState, card: Pick<UtCard, 'id' | 'templateId'>): boolean =>
-  !!parseEvolved(card.templateId) || Object.values(state.evolutions?.cardIds ?? {}).includes(card.id);
+/** Carta com trilha, da Cria da Base ou EVO: consumi-la apagaria a evolução junto. */
+export const isEvolving = (state: UtState, card: Pick<UtCard, 'id' | 'templateId' | 'evo'>): boolean =>
+  !!card.evo || !!parseEvolved(card.templateId) || Object.values(state.evolutions?.cardIds ?? {}).includes(card.id);
 
 // ─── DMEs ────────────────────────────────────────────────────────────────────
 
@@ -133,7 +133,8 @@ export function completeSbc(state: UtState, sbcId: string, cardIds: string[]): U
   const cards = state.clubCards.filter((c) => ids.has(c.id));
   if (cards.length !== cardIds.length) return fail('Uma das cartas não é do seu clube.');
   if (Object.values(state.activeSquad).some((id) => id && ids.has(id))) return fail('Tire a carta do quinteto titular antes de enviar.');
-  if (cards.some((c) => isEvolving(state, c))) return fail('Carta da Cria da Base não entra em DME.');
+  const evolving = cards.find((c) => isEvolving(state, c));
+  if (evolving) return fail(`Carta ${evolving.evo ? 'em trilha EVO' : 'da Cria da Base'} não entra em DME.`);
   const evaluation = evaluateSbc(sbc, cards);
   if (!evaluation.valid) return fail(evaluation.reasons.join(' '), evaluation);
 

@@ -20,7 +20,7 @@ import type { LanePosition, MapBake, NavPoint } from './navPaths.ts';
 import { EYE_HEIGHT_M, PlayerModels } from './players3d.ts';
 import { loadSkyHdr } from './textures.ts';
 import { GRENADE_MODEL, ViewmodelRig, weaponFeel, WeaponLibrary } from './weapons3d.ts';
-import type { WeaponSticker } from './weapons3d.ts';
+import type { ViewmodelCosmetics, WeaponSticker } from './weapons3d.ts';
 
 export interface SceneProps {
   match: LiveMatchState;
@@ -33,6 +33,8 @@ export interface SceneProps {
   onShots?: (fired: number) => void;
   grafites: readonly MapGraffiti[];
   weaponSticker: WeaponSticker | null;
+  /** Luvas e faca do usuário. Só aparecem quando a câmera está num jogador dele. */
+  cosmetics?: ViewmodelCosmetics | null;
   arenaAccentColor: string | null;
   heartbeatIntensity: number;
   replay: HighlightClip | null;
@@ -77,6 +79,7 @@ const ORBIT_FOV = 38;
 const BLEND_SECONDS = 0.7;
 /** Tempo olhando para o próprio corpo antes de a câmera passar para outro jogador. */
 const DEATH_CAM_SECONDS = 1.4;
+const KNIFE_SECONDS = 3.5;
 const AIM_HOLD_SECONDS = 0.9;
 const UP = new THREE.Vector3(0, 1, 0);
 const LABEL_CSS = 'position:absolute;left:0;top:0;white-space:nowrap;padding:1px 6px;background:rgba(11,13,17,.86);'
@@ -201,7 +204,7 @@ export function createMatchScene(
   let reflection: THREE.WebGLRenderTarget = pmrem.fromScene(skyScene, 0.03, 1, 200);
   disposeTree(skyScene);
   // Metal sem reflexo fica preto. O material é o mesmo na mão e nas armas dos outros.
-  for (const m of Object.values(library.materials)) m.envMap = reflection.texture;
+  for (const m of library.surfaces()) m.envMap = reflection.texture;
   const viewScene = new THREE.Scene();
   viewScene.environment = reflection.texture;
   const viewCamera = new THREE.PerspectiveCamera(VIEWMODEL_FOV, 1, 0.01, 10);
@@ -218,7 +221,7 @@ export function createMatchScene(
     if (!hdr) return;
     if (!disposed) {
       const next = createSkyReflection(pmrem, hdr, MAP_SUN_DIRECTION[mapId]);
-      for (const m of Object.values(library.materials)) m.envMap = next.texture;
+      for (const m of library.surfaces()) m.envMap = next.texture;
       scene.environment = viewScene.environment = next.texture;
       reflection.dispose();
       reflection = next;
@@ -740,7 +743,11 @@ export function createMatchScene(
     const unit = m.units[povIndex];
     const a = actors[povIndex];
     const key = `${unit.id}|${m.round}|${clip?.id ?? ''}`;
-    if (clock >= grenadeUntil) viewmodel.equip(unit.weapon, unit.side, getProps().weaponSticker);
+    // Índices 0 a 4 são sempre o time do usuário, no replay também.
+    const cosmetics = povIndex < 5 ? getProps().cosmetics : null;
+    // Quem tem faca equipada começa o round com ela na mão, antes de sacar a arma.
+    const showKnife = !!cosmetics?.knife && !clip && m.roundPhase === 'setup' && m.roundElapsedSec < KNIFE_SECONDS;
+    if (clock >= grenadeUntil) viewmodel.equip(showKnife ? 'KNIFE' : unit.weapon, unit.side, getProps().weaponSticker, cosmetics);
     if (key !== equippedFor) {
       equippedFor = key;
       // Round novo, pente cheio.
@@ -771,7 +778,7 @@ export function createMatchScene(
     viewSun.intensity = damp(viewSun.intensity, theme.sun.intensity * THREE.MathUtils.smoothstep(sky, 0.3, 0.75) * 0.7 * gain, 5, dt);
     viewScene.environmentIntensity = (0.45 + 0.55 * sky) * gain;
     // envMap direto no material ignora environmentIntensity.
-    for (const material of Object.values(library.materials)) material.envMapIntensity = viewScene.environmentIntensity;
+    for (const material of library.surfaces()) material.envMapIntensity = viewScene.environmentIntensity;
   }
 
   function syncLabels(on: boolean): void {

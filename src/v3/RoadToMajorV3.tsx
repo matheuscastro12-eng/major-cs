@@ -198,7 +198,7 @@ export default function RoadToMajorV3() {
       });
     }
     if (mode === "ut" && u) {
-      const n = U.finishSquadBattle(u, m).state;
+      const n = U.finishUtMatch(u, m).state;
       ut(n);
       record({ ...result, mode: "UT_SQUAD_BATTLE", utDivision: n.division });
     }
@@ -336,6 +336,7 @@ export default function RoadToMajorV3() {
             }}
             life={life}
             weaponSticker={mode === "ut" && u ? cardSticker(u) : null}
+            cosmetics={mode === "ut" && u ? U.viewmodelCosmetics(u) : null}
             muted={p.audioMuted}
             onToggleMute={toggleMute}
           />

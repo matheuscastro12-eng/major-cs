@@ -22,7 +22,7 @@ import {
 } from '../src/v3/engine/liveMatch.ts';
 import { compact, diff } from '../src/v3/engine/ut/delta.ts';
 import {
-  buildOnlineResult, comparePlans, isBuyType, mirrorMatch, mirrorVeto, redactMatch, utClubInfo, utLineup,
+  buildOnlineResult, comparePlans, isBuyType, mirrorMatch, mirrorVeto, redactMatch, utClubInfo, utLineup, utTeamwork,
 } from '../src/v3/engine/ut/pvp.ts';
 import { ROOM_CODE_PATTERN } from '../src/v3/engine/ut/protocol.ts';
 import { weekOf } from '../src/v3/engine/ut/totw.ts';
@@ -181,6 +181,7 @@ class Room {
     return createLiveMatchFromLineups({
       id: this.matchId, mapId: this.veto.pickedMaps[0], opponent: this.clubInfo(away), stageLabel: 'RIVALS • PVP AO VIVO',
       user: this.lineup(home, 'a'), rival: this.lineup(away, 'b'), userMorale: 70, startRound: 1, seed: this.seed, orders,
+      ...utTeamwork(this.veto.pickedMaps[0], home.squad, away.squad, home, away),
     });
   }
 

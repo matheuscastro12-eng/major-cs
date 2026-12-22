@@ -1,11 +1,11 @@
 // Regras do PvP que rodam no servidor. Puras e sem navegador, para o servidor e os testes usarem o mesmo código.
 import { MAP_IDS, findPlan } from '../../data/maps.ts';
-import type { BuyType, ClubInfo, LiveComm, LiveMatchState, LiveUnit, MapId, Side, VetoState } from '../../types.ts';
+import type { BuyType, ClubInfo, LiveComm, LiveMatchState, LiveUnit, MapId, Side, TeamworkBonus, VetoState } from '../../types.ts';
 import { clamp } from '../career.ts';
 import { computeHltvPostMatchSummary, getOpponentScore, getPlanSite, getUserScore } from '../liveMatch.ts';
 import type { LineupUnit } from '../liveMatch.ts';
 import { averageOverall, cardFromId, computeUtChemistry, evolvedTemplateId, parseEvolved, squadProblem } from './cards.ts';
-import { computeCsChemistry, UT_COACHES } from './chemistry.ts';
+import { computeCsChemistry, findCoach, lineupTeamwork } from './chemistry.ts';
 import type { ChemistryContext } from './chemistry.ts';
 import { UT_DIVISIONS } from './divisions.ts';
 import { evolutionLevel } from './evolution.ts';
@@ -48,7 +48,7 @@ export function verifyOnlineClub(input: unknown, evolutions?: UtEvolutions): Ver
   if (squad.some((c) => !c)) return null;
   const cards = squad as UtCard[];
   if (squadProblem(cards)) return null;
-  const coachId = UT_COACHES.find((c) => c.id === club.coachId)?.id ?? null;
+  const coachId = findCoach(typeof club.coachId === 'string' ? club.coachId : null)?.id ?? null;
   return {
     squad: cards, coachId,
     profile: {
@@ -69,8 +69,18 @@ export interface LineupContext extends ChemistryContext {
 /** Química de CS e cartas Em Chamas entram na força. O prefixo separa as duas cópias quando os dois lados usam a mesma carta. */
 export function utLineup(squad: UtCard[], prefix: string, context: LineupContext = {}): LineupUnit[] {
   const { boost } = computeCsChemistry(squad, context);
-  return squad.map((c) => ({ id: `${prefix}-${c.id}`, nick: c.nick, role: c.role, skill: c.overall + boost + fireBoostOf(c, context.week) }));
+  return squad.map((c) => ({
+    id: `${prefix}-${c.id}`, nick: c.nick, role: c.role, skill: c.overall + boost + fireBoostOf(c, context.week),
+    ...(c.playStyles?.length ? { playStyles: c.playStyles } : {}),
+  }));
 }
+
+/** Troca, flash e clutch dos dois quintetos, para createLiveMatchFromLineups. Um lado nunca joga com bônus que o outro não teria. */
+export const utTeamwork = (
+  mapId: MapId, user: UtCard[], rival: UtCard[], userContext: ChemistryContext = {}, rivalContext: ChemistryContext = {},
+): { teamwork: TeamworkBonus; rivalTeamwork: TeamworkBonus } => ({
+  teamwork: lineupTeamwork(user, userContext, mapId), rivalTeamwork: lineupTeamwork(rival, rivalContext, mapId),
+});
 
 export function utClubInfo(id: string, name: string, tag: string, elo: number, primaryColor = '#C9A24B'): ClubInfo {
   return {
@@ -113,6 +123,7 @@ export function mirrorMatch(m: LiveMatchState, opponent: ClubInfo): LiveMatchSta
     ...(m.winner ? { winner: other(m.winner) } : {}),
     roundLog: m.roundLog.map((r) => ({ ...r, winner: other(r.winner) })),
     userLossStreak: m.opponentLossStreak, opponentLossStreak: m.userLossStreak,
+    ...(m.teamwork || m.rivalTeamwork ? { teamwork: m.rivalTeamwork, rivalTeamwork: m.teamwork } : {}),
     // 70 é a moral neutra da engine.
     userMorale: 140 - m.userMorale, tacticalBonus: negate(m.tacticalBonus), antiStratBonus: negate(m.antiStratBonus),
     coachSpeechBonus: negate(m.coachSpeechBonus), roundBonus: negate(m.roundBonus),

@@ -112,6 +112,7 @@ export function startEvolution(state: UtState, cardId: string): UtResult {
   if (state.liveMatch) return refuse('Termine a partida antes de mexer na evolução.');
   const card = state.clubCards.find((c) => c.id === cardId);
   if (!card) return refuse('Esta carta não é do seu clube.');
+  if (card.evo) return refuse(`${card.nick} já tem uma trilha EVO.`);
   const current = state.evolutions ?? { ...createEvolutions(), cardIds: {} };
   const linked = current.cardIds[card.playerId];
   if (linked && linked !== cardId && state.clubCards.some((c) => c.id === linked)) return refuse(`Outra cópia de ${card.nick} já está evoluindo.`);

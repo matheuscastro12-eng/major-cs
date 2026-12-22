@@ -1,14 +1,25 @@
 // Contrato do Ultimate Team. Não divide save, moeda nem elenco com as carreiras.
-import type { CardRarity, LiveMatchState, MapId, PlayerAttributes, PlayerRole, PlayerStats } from '../../types.ts';
+import type { CardRarity, LiveMatchState, MapId, PlayerAttributes, PlayerRole, PlayerStats, PlayStyleId } from '../../types.ts';
 import type { ArenaCredentials } from './arena.ts';
 import type { UtCapsuleId } from './capsules.ts';
+import type { UtCardEvo } from './cardEvo.ts';
+import type { UtEquippedCosmetics } from './cosmetics.ts';
+import type { UtDraft } from './draft.ts';
 import type { UtEvolutions } from './evolution.ts';
+import type { SquadBattlesWeek } from './featuredBattles.ts';
+import type { RivalsWeek } from './rivals.ts';
+import type { SeasonPassState } from './seasonPass.ts';
+import type { WeekendMajorRun, WeekendMajorTrophy } from './weekendMajor.ts';
 import type { SwissRun } from './swiss.ts';
 
 /** As quatro raridades das cartas antigas, mais as lendas. */
 export type UtRarity = CardRarity | 'LENDA';
 export type UtDivision =
   | 'DIV_10' | 'DIV_9' | 'DIV_8' | 'DIV_7' | 'DIV_6' | 'DIV_5' | 'DIV_4' | 'DIV_3' | 'DIV_2' | 'DIV_1' | 'ELITE';
+
+export type UtIconEdition = 'ICON' | 'LEGEND';
+/** Edições fora do catálogo de packs: só saem em prêmio e no Draft. */
+export type UtEdition = UtIconEdition | 'TOTW' | 'MAJOR_MVP';
 
 /** Uma carta possível. O servidor reconstrói qualquer carta a partir do id do modelo. */
 export interface UtCardTemplate {
@@ -24,6 +35,14 @@ export interface UtCardTemplate {
   rarity: UtRarity;
   attributes: PlayerAttributes;
   stats: PlayerStats;
+  edition?: UtEdition;
+  /** "coldzera 2016", "Major MVP". */
+  editionTitle?: string;
+  /** Só ícones e lendas. */
+  era?: string;
+  bio?: string;
+  /** Efeito real na partida. Descrições em PLAY_STYLES. */
+  playStyles?: PlayStyleId[];
 }
 
 export interface UtCard extends UtCardTemplate {
@@ -39,6 +58,8 @@ export interface UtCard extends UtCardTemplate {
   fireBoost?: number;
   totwWeek?: string;
   fireReason?: string;
+  /** Trilha EVO da carta. O ganho de overall já está em overall e attributes. */
+  evo?: UtCardEvo;
 }
 
 export type UtSquad = Record<PlayerRole, string | null>;
@@ -121,12 +142,22 @@ export interface UtListing {
   isUserListing: boolean;
   /** O lance atual é do usuário: as moedas dele estão retidas. */
   userIsHighBidder: boolean;
+  bidCount?: number;
 }
 
 export interface UtMarket {
   clockSec: number;
   listings: UtListing[];
   rngState: number;
+  /** Vendas fechadas por modelo de carta, da mais antiga para a mais nova. */
+  sales?: Record<string, UtPricePoint[]>;
+  /** Hora real até onde o mercado já andou. */
+  syncedAt?: number;
+}
+
+export interface UtPricePoint {
+  label: string;
+  price: number;
 }
 
 export type UtAuctionEventKind = 'VENDIDA' | 'NAO_VENDIDA' | 'ARREMATADA' | 'LANCE_SUPERADO';
@@ -161,7 +192,7 @@ export interface UtSquadBattle {
 
 export interface UtMatchRecord {
   id: string;
-  mode: 'PVP' | 'SQUAD_BATTLE' | 'ARENA' | 'SUICO';
+  mode: 'PVP' | 'SQUAD_BATTLE' | 'ARENA' | 'SUICO' | 'RIVALS' | 'WEEKEND_MAJOR' | 'DRAFT';
   opponentName: string;
   mapId: MapId;
   scoreUser: number;
@@ -232,6 +263,19 @@ export interface UtState {
   stickerCardId?: string;
   /** Partidas online que cada dupla jogou junta: "idA|idB". */
   pairGames?: Record<string, number>;
+
+  rivalsWeek?: RivalsWeek;
+  weekendMajor?: WeekendMajorRun;
+  /** Permanentes. */
+  weekendMajorTrophies?: WeekendMajorTrophy[];
+  draft?: UtDraft;
+  featuredBattles?: SquadBattlesWeek;
+  seasonPass?: SeasonPassState;
+  /** Ids de UT_COSMETICS. */
+  unlockedCosmetics?: string[];
+  equippedCosmetics?: UtEquippedCosmetics;
+  /** Ids de UT_SPECIAL_COACHES. */
+  unlockedCoaches?: string[];
 }
 
 /** Toda ação do UT responde assim. Com ok = false, state é a mesma referência recebida. */

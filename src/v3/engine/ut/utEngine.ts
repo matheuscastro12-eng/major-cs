@@ -5,37 +5,47 @@ import { PLAYER_ROLES } from '../../data/realTeams.ts';
 import type { LiveMatchState, MapId, MapMeta, PlayerRole } from '../../types.ts';
 import type { ProfileMatch } from '../profile.ts';
 import { clamp, hashSeed } from '../career.ts';
-import { createLiveMatchFromLineups, getOpponentScore, getUserScore } from '../liveMatch.ts';
+import { createLiveMatchFromLineups, getUserScore } from '../liveMatch.ts';
 import { readSave, writeSave } from '../storage.ts';
 import type { SaveStorage } from '../storage.ts';
 import { faceitLevel, nearestCommunity, performancesOf, playerLines, runTrainingAttack } from './arena.ts';
 import type { ArenaAttackResult, ArenaCredentials, ArenaDefense, ArenaProfile, SwissPlayResult } from './arena.ts';
 import { BOT_CLUBS, buildBotSquad } from './bots.ts';
 import { averageOverall, computeUtChemistry, squadProblem, UT_CARD_CATALOG } from './cards.ts';
-import { addPairGames, computeCsChemistry, UT_COACHES } from './chemistry.ts';
-import type { ChemistryContext, CsChemistry } from './chemistry.ts';
+import { dropBrokenFields } from './hydrate.ts';
+import { addPairGames, computeCsChemistry, computeLineupChemistry, findCoach, UT_COACHES } from './chemistry.ts';
+import type { ChemistryContext, CsChemistry, LineupChemistry } from './chemistry.ts';
+import { chemistryContext, divisionForPoints, getActiveSquad, recordMatch } from './club.ts';
 import { mergeEvolutions, syncEvolutions } from './evolution.ts';
 import type { EvolutionPerformance, UtEvolutions } from './evolution.ts';
 import { UT_DIVISIONS } from './divisions.ts';
 import { createMarket } from './market.ts';
 import type { OnlineClub, OnlineMatchResult } from './protocol.ts';
-import { utClubInfo, utLineup } from './pvp.ts';
+import { finishDraftMatch } from './draft.ts';
+import { finishFeaturedMatch } from './featuredBattles.ts';
+import { refuseMatch, settleUtMatch } from './matchFlow.ts';
+import type { UtMatchResult } from './matchFlow.ts';
+import { toMatchLine } from './performance.ts';
+import { utClubInfo, utLineup, utTeamwork } from './pvp.ts';
+import { finishRivalsMatch } from './rivalsMatch.ts';
 import { addCards } from './store.ts';
 import { createSwissRun, recordSwissRound, SWISS_FRAME, SWISS_PRIZE_COINS, swissTargetElo, swissTrophyLabel } from './swiss.ts';
 import type { SwissRun } from './swiss.ts';
 import { fireBoostOf, totwBattle, weekOf } from './totw.ts';
+import { finishWeekendMajorMatch } from './weekendMajor.ts';
 import type {
-  UtCard, UtDifficulty, UtDivision, UtMatchRecord, UtResult, UtSquad, UtSquadBattle, UtState,
+  UtCard, UtDifficulty, UtResult, UtSquad, UtSquadBattle, UtState,
 } from './types.ts';
 
 export type * from './types.ts';
 export {
-  averageOverall, computeUtChemistry, MAX_CHEMISTRY, UT_CARD_CATALOG, UT_RARITIES, utMarketValue,
+  averageOverall, computeUtChemistry, getUtTemplate, isIcon, MAX_CHEMISTRY, UT_CARD_CATALOG, UT_ICON_CATALOG, UT_MAJOR_MVP_CATALOG, UT_RARITIES, utMarketValue,
 } from './cards.ts';
 export {
-  AUCTION_TAX, auctionPriceRange, buyNowAuction, listCardOnAuction, MAX_USER_LISTINGS, minNextBid, placeAuctionBid, tickAuctionMarket,
+  AUCTION_TAX, auctionPriceRange, buyNowAuction, buyNowListing, getMarketListings, listCardForAuction, listCardOnAuction, MAX_USER_LISTINGS, minNextBid,
+  placeAuctionBid, placeMarketBid, priceHistory, resolveExpiredAuctions, tickAuctionMarket,
 } from './market.ts';
-export { completeSbc, evaluateSbc, getUtPack, openUtPack, packChanceOf, UT_PACK_CATALOG, UT_SBC_CATALOG } from './store.ts';
+export { evaluateSbc, getUtPack, openUtPack, packChanceOf, UT_PACK_CATALOG, UT_SBC_CATALOG } from './store.ts';
 export { UT_DIVISIONS } from './divisions.ts';
 export {
   ARENA_START_ELO, communityOpponents, createArenaMatch, FACEIT_THRESHOLDS, faceitLevel, faceitProgress, nearestCommunity, runArenaMatch,
@@ -45,7 +55,10 @@ export {
   capsuleTierOf, getUtCapsule, HISTORIC_ICONS, openCapsule, REEL_LENGTH, spinCapsule, TRADE_UP_SIZES, tradeUp, tradeUpTarget, UT_CAPSULE_CATALOG,
 } from './capsules.ts';
 export type * from './capsules.ts';
-export { computeCsChemistry, DOUBLE_AWP_PENALTY, languagesOf, MAX_CS_CHEMISTRY, NO_IGL_PENALTY, pairKey, UT_COACHES } from './chemistry.ts';
+export {
+  computeCsChemistry, computeLineupChemistry, DOUBLE_AWP_PENALTY, findCoach, HOME_MAP_BONUS, languagesOf, lineupRegionOf, lineupTeamwork,
+  MAX_CS_CHEMISTRY, MAX_TEAMWORK, NO_IGL_PENALTY, pairKey, strongMapsOf, UT_COACHES, UT_SPECIAL_COACHES,
+} from './chemistry.ts';
 export type * from './chemistry.ts';
 export { EVOLUTION_STAGES, evolutionChallenges, evolutionLevel, MAX_EVOLUTION_LEVEL, startEvolution, syncEvolutions } from './evolution.ts';
 export { evolvedTemplateId, isEvolvable } from './cards.ts';
@@ -54,11 +67,51 @@ export { SWISS_FRAME, SWISS_PRIZE_COINS, SWISS_TARGET, swissRecord, swissWindow 
 export type * from './swiss.ts';
 export { FIRE_BOOST, signTotwPlayer, teamOfTheWeek, totwBattle, totwPrice, weekOf, withFire } from './totw.ts';
 export type * from './totw.ts';
+export { DIVISION_THRESHOLDS, divisionForPoints, getActiveSquad } from './club.ts';
+export { PLAY_STYLE_IDS, PLAY_STYLES } from '../playStyles.ts';
+export type { PlayStyleInfo } from '../playStyles.ts';
+export {
+  eligibleEvoTracks, EVO_MAX_OVERALL, EVO_TRACKS, evoObjectives, evoProblem, getEvoTrack, MAX_ACTIVE_EVOS, recordEvoMatchProgress, startCardEvolution,
+} from './cardEvo.ts';
+export type * from './cardEvo.ts';
+export type * from './performance.ts';
+export { runUtMatch } from './matchFlow.ts';
+export type * from './matchFlow.ts';
+export { describeReward, rewardPool } from './rewards.ts';
+export type * from './rewards.ts';
+export { claimRivalsWeeklyReward, getRivalsWeek, RIVALS_WEEKLY_MILESTONES, rivalsWeeklyReward } from './rivals.ts';
+export type * from './rivals.ts';
+export { createRivalsMatch, playRivalsMatch, rivalsFixture } from './rivalsMatch.ts';
+export type * from './rivalsMatch.ts';
+export {
+  claimWeekendMajorReward, createWeekendMajorMatch, playWeekendMajorMatch, startWeekendMajor, WEEKEND_MAJOR_MATCHES, WEEKEND_MAJOR_TIERS,
+  weekendMajorFixture, weekendMajorTier,
+} from './weekendMajor.ts';
+export type * from './weekendMajor.ts';
+export {
+  claimDraftReward, createDraftMatch, DRAFT_CHOICES, DRAFT_ENTRY_COINS, DRAFT_REWARDS, DRAFT_ROUNDS, draftFixture, getDraftSquad, pickDraftSlot,
+  playDraftMatch, startUtDraft,
+} from './draft.ts';
+export type * from './draft.ts';
+export {
+  claimSquadBattlesReward, createFeaturedMatch, FEATURED_DIFFICULTIES, FEATURED_SQUADS, featuredCards, featuredPoints, getFeaturedSquads,
+  getSquadBattlesWeek, playSquadBattleMatch, refreshFeaturedSquads, SQUAD_BATTLES_REWARDS, squadBattlesRanking,
+} from './featuredBattles.ts';
+export type * from './featuredBattles.ts';
+export { completeSbc, evaluateSbcSubmission, SBC_CHALLENGES } from './sbcChallenges.ts';
+export type * from './sbcChallenges.ts';
+export {
+  addSeasonPassXp, claimSeasonPassTier, getMissions, getSeasonPass, SEASON_PASS_LEVELS, SEASON_PASS_TIERS, seasonOf, seasonPassLevel, UT_MISSIONS, XP_PER_LEVEL,
+} from './seasonPass.ts';
+export type * from './seasonPass.ts';
+export {
+  cosmeticSticker, equipUtCosmetic, getEquippedCosmetics, getProfileBanner, getUtCosmetic, ownsCosmetic, unlockUtCosmetic, UT_COSMETICS, viewmodelCosmetics,
+} from './cosmetics.ts';
+export type * from './cosmetics.ts';
 
 export const UT_SAVE_KEY = 'rtm-v3-ut';
 export const STARTING_COINS = 85_000;
 const START_ELO = 1000;
-const HISTORY_LIMIT = 60;
 
 // ─── Save e criação ──────────────────────────────────────────────────────────
 
@@ -95,6 +148,7 @@ export function migrateUtState(saved: UtState): UtState {
   if (!isRecord(s.arena) || !isRecord(s.arena.credentials) || !Number.isFinite(s.arena.elo) || !Number.isFinite(s.arena.defenseSeq)) delete s.arena;
   if (!isRecord(s.swiss) || !Array.isArray(s.swiss.rounds)) delete s.swiss;
   if (!Array.isArray(s.trophies)) delete s.trophies;
+  dropBrokenFields(s);
   return s.squadBattles.length ? s : refreshSquadBattles(s);
 }
 
@@ -126,10 +180,6 @@ export function createUtState({ clubName, clubTag, seed = randomSeed() }: Create
 
 // ─── Elenco ──────────────────────────────────────────────────────────────────
 
-/** Os titulares, na ordem IGL, AWP, ENTRY, LURKER, ANCHOR. Vaga vazia fica de fora. */
-export const getActiveSquad = (state: UtState): UtCard[] =>
-  PLAYER_ROLES.flatMap((role) => state.clubCards.filter((c) => c.id === state.activeSquad[role]));
-
 const fail = (state: UtState, message: string): UtResult => ({ state, ok: false, message });
 
 /** Escala uma carta. Se ela já é titular, as duas trocam de vaga. cardId null esvazia a vaga. */
@@ -147,15 +197,17 @@ export function setSquadCard(state: UtState, slot: PlayerRole, cardId: string | 
   return { state: { ...state, activeSquad: squad }, ok: true, message: `${card.nick} é titular.` };
 }
 
-/** O que muda a química do quinteto além das cartas: coach e partidas juntos. */
-const chemistryContext = (state: UtState): ChemistryContext => ({ coachId: state.coachId, pairGames: state.pairGames });
-
 /** Química de CS do quinteto atual, com notas, avisos e bônus prontos para a tela. */
 export const getSquadChemistry = (state: UtState): CsChemistry => computeCsChemistry(getActiveSquad(state), chemistryContext(state));
 
+/** Região, funções e mapas do quinteto atual, 0..100, com os bônus de troca, flash e clutch que entram na partida. */
+export const getLineupChemistry = (state: UtState, mapId?: MapId): LineupChemistry =>
+  computeLineupChemistry(getActiveSquad(state), chemistryContext(state), mapId);
+
 export function setCoach(state: UtState, coachId: string | null): UtResult {
-  const coach = UT_COACHES.find((c) => c.id === coachId);
+  const coach = findCoach(coachId);
   if (coachId !== null && !coach) return fail(state, 'Coach desconhecido.');
+  if (coach && !UT_COACHES.includes(coach) && !state.unlockedCoaches?.includes(coach.id)) return fail(state, `${coach.nick} só assina por DME.`);
   return { state: { ...state, coachId: coach?.id }, ok: true, message: coach ? `${coach.nick} assume a prancheta.` : 'Sem coach.' };
 }
 
@@ -206,33 +258,6 @@ export function quickSellCards(state: UtState, cardIds: string[]): UtResult<{ co
   };
 }
 
-// ─── Divisões ────────────────────────────────────────────────────────────────
-
-/** Pontos de Rivals para entrar em cada divisão, da 10 à Elite. */
-export const DIVISION_THRESHOLDS = [0, 80, 180, 300, 440, 600, 780, 980, 1200, 1440, 1700];
-
-export function divisionForPoints(points: number): UtDivision {
-  const index = DIVISION_THRESHOLDS.filter((t) => points >= t).length - 1;
-  return UT_DIVISIONS[clamp(index, 0, UT_DIVISIONS.length - 1)];
-}
-
-/** Derrota nunca derruba de divisão: o piso é a entrada da divisão atual. */
-function addRivalsPoints(state: UtState, points: number): UtState {
-  const floor = DIVISION_THRESHOLDS[UT_DIVISIONS.indexOf(state.division)];
-  const rivalsPoints = Math.max(floor, state.rivalsPoints + points);
-  return { ...state, rivalsPoints, division: divisionForPoints(rivalsPoints) };
-}
-
-/** Soma moedas, pontos, ELO, campanha e histórico. A mesma partida só conta uma vez. */
-function recordMatch(state: UtState, record: UtMatchRecord): UtState {
-  const won = record.result === 'V';
-  return {
-    ...addRivalsPoints(state, record.points), utCoins: state.utCoins + record.coins, elo: Math.max(0, state.elo + record.eloDelta),
-    record: { wins: state.record.wins + Number(won), losses: state.record.losses + Number(!won) },
-    history: [record, ...state.history].slice(0, HISTORY_LIMIT),
-  };
-}
-
 // ─── Squad Battles ───────────────────────────────────────────────────────────
 
 const BATTLES: { difficulty: UtDifficulty; gap: number; coins: number; points: number }[] = [
@@ -276,36 +301,41 @@ export function createSquadBattleMatch(state: UtState, battleId: string, mapId?:
   const squad = getActiveSquad(state);
   if (!battle || battle.result || squadProblem(squad)) return null;
   const id = battleMatchId(state, battleId);
+  const matchMap = mapId ?? pick(makeRng(hashSeed(id)), MAP_IDS);
   const week = weekOf(now);
   return createLiveMatchFromLineups({
-    id, mapId: mapId ?? pick(makeRng(hashSeed(id)), MAP_IDS),
+    id, mapId: matchMap,
     opponent: utClubInfo(battle.id, battle.clubName, battle.clubTag, state.elo, battle.primaryColor),
     stageLabel: `SQUAD BATTLES • ${battle.difficulty}`, user: utLineup(squad, 'u', { ...chemistryContext(state), week }),
     rival: utLineup(battle.squad, 'r', { week }), userMorale: 70, startRound: 1,
+    ...utTeamwork(matchMap, squad, battle.squad, chemistryContext(state)),
   });
 }
 
 /** Paga a batalha uma vez. Derrota rende uma parte. Com as quatro jogadas, entram adversários novos. */
-export function finishSquadBattle(state: UtState, match: LiveMatchState): UtResult<{ record: UtMatchRecord | null }> {
+export function finishSquadBattle(state: UtState, match: LiveMatchState, now = Date.now()): UtMatchResult {
   const battle = findBattle(state, match.id.slice(battleMatchId(state, '').length));
-  if (!battle || battle.result || !match.finished) return { ...fail(state, 'Esta partida não vale recompensa.'), record: null };
+  if (!battle || battle.result || !match.finished) return refuseMatch(state, 'Esta partida não vale recompensa.');
   const won = match.winner === 'USER';
-  const record: UtMatchRecord = {
-    id: match.id, mode: 'SQUAD_BATTLE', opponentName: battle.clubName, mapId: match.mapId, scoreUser: getUserScore(match),
-    scoreOpponent: getOpponentScore(match), result: won ? 'V' : 'D',
-    coins: won ? battle.rewardCoins : Math.round((battle.rewardCoins * (0.15 + getUserScore(match) * 0.02)) / 10) * 10,
-    points: won ? battle.rewardPoints : 1, eloDelta: 0, forfeit: false,
+  const settled = settleUtMatch(state, match, 'SQUAD_BATTLE', {
+    coins: won ? battle.rewardCoins : Math.round((battle.rewardCoins * (0.15 + getUserScore(match) * 0.02)) / 10) * 10, points: won ? battle.rewardPoints : 1,
+  }, now);
+  const played: UtState = {
+    ...settled.state, ...(battle.id.startsWith('totw-') ? { totwPaid: [battle.id.slice(5), ...(state.totwPaid ?? [])].slice(0, 12) } : {}),
+    squadBattles: state.squadBattles.map((b) => (b.id === battle.id ? { ...b, result: settled.record.result } : b)),
   };
-  const played = recordMatch(
-    {
-      ...state, liveMatch: null, ...(battle.id.startsWith('totw-') ? { totwPaid: [battle.id.slice(5), ...(state.totwPaid ?? [])].slice(0, 12) } : {}),
-      squadBattles: state.squadBattles.map((b) => (b.id === battle.id ? { ...b, result: record.result } : b)),
-    }, record,
-  );
-  return {
-    state: played.squadBattles.every((b) => b.result) ? refreshSquadBattles(played) : played, ok: true, record,
-    message: `${won ? 'Vitória' : 'Derrota'}: ${record.coins.toLocaleString('pt-BR')} moedas e ${record.points} pontos.`,
-  };
+  return { ...settled, state: played.squadBattles.every((b) => b.result) ? refreshSquadBattles(played) : played };
+}
+
+/**
+ * Fecha qualquer partida contra a casa: descobre o modo pelo id. Partida que não vale mais (a semana virou, por exemplo)
+ * sai do save do mesmo jeito, para não travar o clube.
+ */
+export function finishUtMatch(state: UtState, match: LiveMatchState, now = Date.now()): UtMatchResult {
+  const [mode] = match.id.split('-');
+  const finish = { wm: finishWeekendMajorMatch, draft: finishDraftMatch, fsb: finishFeaturedMatch, rv: finishRivalsMatch }[mode] ?? finishSquadBattle;
+  const result = finish(state, match, now);
+  return !result.ok && match.finished && state.liveMatch?.id === match.id ? { ...result, state: { ...state, liveMatch: null } } : result;
 }
 
 // ─── Online ──────────────────────────────────────────────────────────────────
@@ -330,15 +360,16 @@ const withServerEvolutions = (state: UtState, evolutions: UtEvolutions): UtState
 const withArenaElo = (state: UtState, elo: number): UtState => (state.arena ? { ...state, arena: { ...state.arena, elo } } : state);
 
 /** Aplica o resultado que o servidor mandou. A mesma partida só conta uma vez, mesmo que a mensagem se repita. */
-export function applyOnlineResult(state: UtState, result: OnlineMatchResult): UtResult {
+export function applyOnlineResult(state: UtState, result: OnlineMatchResult, now = Date.now()): UtResult {
   if (state.history.some((h) => h.id === result.matchId)) return fail(state, 'Resultado já aplicado.');
-  let next = recordMatch(state, {
+  const lines = result.summary ? playerLines(result.summary) : [];
+  let { state: next } = recordMatch(state, {
     id: result.matchId, mode: 'PVP', opponentName: result.opponent.clubName, mapId: result.mapId ?? 'de_mirage',
     scoreUser: result.scoreYou, scoreOpponent: result.scoreOpponent, result: result.won ? 'V' : 'D', coins: result.coins, points: result.points,
     eloDelta: result.eloDelta, forfeit: result.forfeit,
-  });
+  }, { lines: lines.map((l) => toMatchLine(l.cardId, l.clutches, l)), now });
   // Abandono não tem resumo e não faz ninguém evoluir.
-  if (result.summary) next = growSquad(next, performancesOf(playerLines(result.summary), result.won), result.account?.evolutions);
+  if (result.summary) next = growSquad(next, performancesOf(lines, result.won), result.account?.evolutions);
   if (result.account) next = withArenaElo(next, result.account.elo);
   return {
     state: next, ok: true,
@@ -360,13 +391,13 @@ export function trainOffline(state: UtState, opponentId: string, meta: MapMeta, 
   return club && runTrainingAttack({ ...club, ...chemistryContext(state) }, opponentId, meta, seed, weekOf(now));
 }
 
-function applyAttack(state: UtState, result: ArenaAttackResult, mode: 'ARENA' | 'SUICO'): UtState {
-  const next = recordMatch(state, {
+function applyAttack(state: UtState, result: ArenaAttackResult, mode: 'ARENA' | 'SUICO', now = Date.now()): UtState {
+  const { state: next } = recordMatch(state, {
     id: result.matchId, mode, opponentName: result.opponent.clubName, mapId: result.mapId, scoreUser: result.scoreYou,
     scoreOpponent: result.scoreOpponent, result: result.won ? 'V' : 'D', coins: result.coins, points: result.points,
     // O ELO da Arena é da conta. O do Rivals não muda aqui.
     eloDelta: 0, forfeit: false,
-  });
+  }, result.ranked ? { lines: result.players.map((l) => toMatchLine(l.cardId, l.clutches, l)), now } : null);
   return result.ranked ? withArenaElo(growSquad(next, performancesOf(result.players, result.won), result.evolutions), result.elo) : next;
 }
 

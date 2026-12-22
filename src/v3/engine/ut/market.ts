@@ -3,7 +3,7 @@ import { makeRng, pick, weightedIndex } from '../../../engine/rng.ts';
 import type { Rng } from '../../../engine/rng.ts';
 import { clamp, hashSeed } from '../career.ts';
 import { createUtCard, PRINT_RUN, UT_CARD_CATALOG, UT_RARITIES, utMarketValue } from './cards.ts';
-import type { UtAuctionEvent, UtCardTemplate, UtListing, UtMarket, UtResult, UtState } from './types.ts';
+import type { UtAuctionEvent, UtCardTemplate, UtListing, UtMarket, UtPricePoint, UtResult, UtState } from './types.ts';
 
 export const MARKET_SIZE = 14;
 export const MAX_USER_LISTINGS = 8;
@@ -52,7 +52,33 @@ const fail = (state: UtState, message: string): UtResult => ({ state, ok: false,
 const find = (state: UtState, id: string) => state.market.listings.find((l) => l.id === id);
 const withListings = (state: UtState, listings: UtListing[]): UtState => ({ ...state, market: { ...state.market, listings } });
 
-function takeCard(state: UtState, listing: UtListing): UtState {
+// ─── Histórico de preço ──────────────────────────────────────────────────────
+
+const SALES_PER_CARD = 8;
+const MAX_TRACKED_CARDS = 150;
+const HISTORY_DAYS = 6;
+
+function recordSale(state: UtState, templateId: string, price: number): UtState {
+  const { [templateId]: old = [], ...others } = state.market.sales ?? {};
+  const point: UtPricePoint = { label: `Dia ${Math.floor(state.market.clockSec / 86_400) + 1}`, price };
+  // A carta vendida agora vai para o fim: quem sai, quando enche, é a que não vende há mais tempo.
+  const kept = Object.entries(others).slice(-(MAX_TRACKED_CARDS - 1));
+  return { ...state, market: { ...state.market, sales: { ...Object.fromEntries(kept), [templateId]: [...old, point].slice(-SALES_PER_CARD) } } };
+}
+
+/**
+ * Preço da carta ao longo do tempo: seis dias de referência da casa e depois as vendas que fecharam neste mercado.
+ * A referência é fixa por carta e por clube: não prevê nem empurra o preço dos leilões.
+ */
+export function priceHistory(state: UtState, card: Pick<UtCardTemplate, 'templateId' | 'overall' | 'rarity'>): UtPricePoint[] {
+  const value = utMarketValue(card);
+  const rng = makeRng(hashSeed(`${state.seed}-preco-${card.templateId}`));
+  const reference = Array.from({ length: HISTORY_DAYS }, (_, i): UtPricePoint => ({ label: `D-${HISTORY_DAYS - i}`, price: roundCoins(value * (0.88 + rng() * 0.24)) }));
+  return [...reference, ...(state.market.sales?.[card.templateId] ?? [])];
+}
+
+function takeCard(before: UtState, listing: UtListing, price: number): UtState {
+  const state = recordSale(before, listing.card.templateId, price);
   return {
     ...withListings(state, state.market.listings.filter((l) => l.id !== listing.id)),
     nextSerial: state.nextSerial + 1,
@@ -69,7 +95,7 @@ export function buyNowAuction(state: UtState, listingId: string): UtResult {
   const held = listing.userIsHighBidder ? listing.currentBid : 0;
   if (state.utCoins + held < listing.buyNowPrice) return fail(state, 'Moedas insuficientes.');
   return {
-    state: takeCard({ ...state, utCoins: state.utCoins + held - listing.buyNowPrice }, listing), ok: true,
+    state: takeCard({ ...state, utCoins: state.utCoins + held - listing.buyNowPrice }, listing, listing.buyNowPrice), ok: true,
     message: `${listing.card.nick} é do seu clube.`,
   };
 }
@@ -87,7 +113,7 @@ export function placeAuctionBid(state: UtState, listingId: string, bidCoins: num
   if (state.utCoins + held < bidCoins) return fail(state, 'Moedas insuficientes.');
   return {
     state: withListings({ ...state, utCoins: state.utCoins + held - bidCoins }, state.market.listings.map((l) => (
-      l.id === listingId ? { ...l, currentBid: bidCoins, userIsHighBidder: true } : l))),
+      l.id === listingId ? { ...l, currentBid: bidCoins, userIsHighBidder: true, bidCount: (l.bidCount ?? 0) + 1 } : l))),
     ok: true, message: `Lance de ${bidCoins.toLocaleString('pt-BR')} em ${listing.card.nick}.`,
   };
 }
@@ -136,6 +162,7 @@ export function tickAuctionMarket(state: UtState, elapsedSec: number): UtResult<
   const drop = (id: string) => { next = withListings(next, next.market.listings.filter((l) => l.id !== id)); };
   const sell = (listing: UtListing, price: number) => {
     drop(listing.id);
+    next = recordSale(next, listing.card.templateId, price);
     if (listing.isUserListing) pay(listing, 'VENDIDA', Math.floor(price * (1 - AUCTION_TAX)));
   };
 
@@ -146,7 +173,7 @@ export function tickAuctionMarket(state: UtState, elapsedSec: number): UtResult<
     for (const listing of [...next.market.listings]) {
       if (listing.expiresAtSec <= clockSec) {
         if (listing.userIsHighBidder) {
-          next = takeCard(next, listing);
+          next = takeCard(next, listing, listing.currentBid);
           events.push({ kind: 'ARREMATADA', listingId: listing.id, nick: listing.card.nick, coins: 0 });
         } else if (listing.currentBid) {
           sell(listing, listing.currentBid);
@@ -170,7 +197,7 @@ export function tickAuctionMarket(state: UtState, elapsedSec: number): UtResult<
       } else if (minNextBid(listing) <= cap && minNextBid(listing) < listing.buyNowPrice && roll > 1 - rate(0.05 + heat * 0.3)) {
         if (listing.userIsHighBidder) pay(listing, 'LANCE_SUPERADO', listing.currentBid);
         const bid = minNextBid(listing);
-        next = withListings(next, next.market.listings.map((l) => (l.id === listing.id ? { ...l, currentBid: bid, userIsHighBidder: false } : l)));
+        next = withListings(next, next.market.listings.map((l) => (l.id === listing.id ? { ...l, currentBid: bid, userIsHighBidder: false, bidCount: (l.bidCount ?? 0) + 1 } : l)));
       }
     }
     while (next.market.listings.filter((l) => !l.isUserListing).length < MARKET_SIZE) {
@@ -178,6 +205,48 @@ export function tickAuctionMarket(state: UtState, elapsedSec: number): UtResult<
       next = { ...withListings(next, [...next.market.listings, fresh]), nextSerial: next.nextSerial + 1 };
     }
   }
-  next = { ...next, market: { ...next.market, rngState: nextState(rng) } };
+  const { syncedAt } = next.market;
+  next = {
+    ...next, market: { ...next.market, rngState: nextState(rng), ...(syncedAt === undefined ? {} : { syncedAt: syncedAt + elapsedSec * 1000 }) },
+  };
   return { state: next, ok: true, message: events.length ? `${events.length} novidades no leilão.` : 'Mercado atualizado.', events };
+}
+
+// ─── Mercado de transferências ───────────────────────────────────────────────
+// O mesmo leilão, com hora real, contagem de lances e histórico prontos para a tela.
+
+/** Quem ficou mais que isto fora encontra o mercado como se tivesse ficado só isto. */
+const MAX_AWAY_SEC = 3 * 86_400;
+
+export interface UtMarketListing extends UtListing {
+  secondsLeft: number;
+  /** Hora real em que fecha. */
+  expiresAt: number;
+  bidCount: number;
+  isUserHighBidder: boolean;
+  minNextBid: number;
+  priceHistory: UtPricePoint[];
+}
+
+export const getMarketListings = (state: UtState, now = Date.now()): UtMarketListing[] => state.market.listings.map((l) => {
+  const secondsLeft = Math.max(0, l.expiresAtSec - state.market.clockSec);
+  return {
+    ...l, secondsLeft, expiresAt: now + secondsLeft * 1000, bidCount: l.bidCount ?? Number(l.currentBid > 0), isUserHighBidder: l.userIsHighBidder,
+    minNextBid: minNextBid(l), priceHistory: priceHistory(state, l.card),
+  };
+});
+
+export const placeMarketBid = placeAuctionBid;
+export const buyNowListing = buyNowAuction;
+export const listCardForAuction = listCardOnAuction;
+
+/**
+ * Põe o mercado em dia com a hora real e fecha o que venceu enquanto o jogo estava fechado. Convive com
+ * tickAuctionMarket: o tempo que a tela já passou não conta de novo. A primeira chamada só marca a hora.
+ */
+export function resolveExpiredAuctions(state: UtState, now = Date.now()): UtResult<{ events: UtAuctionEvent[] }> {
+  const { syncedAt } = state.market;
+  const elapsed = syncedAt === undefined ? 0 : (now - syncedAt) / 1000;
+  const ticked = elapsed >= 1 ? tickAuctionMarket(state, Math.min(elapsed, MAX_AWAY_SEC)) : { state, message: 'Mercado em dia.', events: [] };
+  return { ...ticked, ok: true, state: { ...ticked.state, market: { ...ticked.state.market, syncedAt: elapsed >= 1 || syncedAt === undefined ? now : syncedAt } } };
 }
