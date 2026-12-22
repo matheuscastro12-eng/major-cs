@@ -124,7 +124,7 @@ describe('ícones, edições especiais e PlayStyles', () => {
 
   it('ícone se liga a qualquer um, nas três químicas', () => {
     // Quatro brasileiros sem inglês: só o ícone se entende com eles.
-    const four = ['base-fa-nqz', 'base-fa-lucaozy', 'base-fa-mlhzin', 'base-fa-danoco'];
+    const four = ['base-mibr-nqz', 'base-fa-lucaozy', 'base-fa-mlhzin', 'base-fa-danoco'];
     const [icon, legend] = [cards('icon-gla1ve-2018', ...four), cards('lenda-gla1ve', ...four)];
     expect(U.computeUtChemistry(icon).total).toBeGreaterThan(U.computeUtChemistry(legend).total);
     expect(U.computeCsChemistry(icon).languageScore).toBeGreaterThan(U.computeCsChemistry(legend).languageScore);
@@ -368,7 +368,7 @@ describe('DMEs temáticos', () => {
     'veteranos-de-major': ['base-mongolz-blitz', 'base-vitality-zywoo', 'base-spirit-donk', 'base-furia-kscerato', 'base-navi-b1t'],
     'lenda-fallen-prime': ['mvp-furia-fallen', 'base-furia-molodoy', 'base-furia-yekindar', 'mvp-furia-kscerato', 'mvp-furia-yuurih'],
     'prancheta-do-guerri': BRAZIL,
-    'reciclagem-destaque': ['destaque-pain-biguzera', 'destaque-pain-saffee', 'destaque-pain-snow', 'base-pain-vsm', 'base-pain-piriajr'],
+    'reciclagem-destaque': ['destaque-pain-biguzera', 'destaque-pain-saffee', 'destaque-pain-snow', 'base-pain-gtw', 'base-pain-rkzinho'],
   };
 
   it('todos têm solução com cartas do catálogo', () => {

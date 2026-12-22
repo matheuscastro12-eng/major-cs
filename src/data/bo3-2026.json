@@ -2465,91 +2465,6 @@
     ]
   },
   {
-    "id": "bo3_team_21396",
-    "team": "Gentle Mates",
-    "tag": "M8",
-    "era": "2026",
-    "game": "CS2",
-    "country": "es",
-    "teamwork": 81,
-    "honors": "#30 no ranking mundial",
-    "colors": [
-      "#514a1f",
-      "#b2e25a"
-    ],
-    "mapPrefs": {},
-    "coach": {
-      "nick": "deLonge",
-      "name": "Eloy Suárez",
-      "country": "es",
-      "rating": 72,
-      "style": "tactical"
-    },
-    "logoUrl": "https://files.bo3.gg/uploads/team/21396/image/webp-d9424ab9c7ee3b7c0a98b90867182af1.webp",
-    "players": [
-      {
-        "id": "bo3_32551",
-        "nick": "MartinezSa",
-        "name": "Antonio Martinez Sánchez",
-        "country": "es",
-        "role": "AWP",
-        "aim": 84,
-        "consistency": 84,
-        "clutch": 82,
-        "awp": 84,
-        "igl": 54
-      },
-      {
-        "id": "bo3_25097",
-        "nick": "sausol",
-        "name": "Pere Solsona Saumell",
-        "country": "es",
-        "role": "Support",
-        "aim": 81,
-        "consistency": 81,
-        "clutch": 79,
-        "awp": 55,
-        "igl": 50
-      },
-      {
-        "id": "bo3_20595",
-        "nick": "mopoz",
-        "name": "Alejandro Fernández-Quejo Cano",
-        "country": "es",
-        "role": "Entry",
-        "aim": 80,
-        "consistency": 80,
-        "clutch": 78,
-        "awp": 54,
-        "igl": 50
-      },
-      {
-        "id": "bo3_20596",
-        "nick": "alex",
-        "name": "Alejandro Masanet",
-        "country": "es",
-        "role": "IGL",
-        "aim": 80,
-        "consistency": 80,
-        "clutch": 78,
-        "awp": 54,
-        "igl": 81
-      },
-      {
-        "id": "bo3_24619",
-        "nick": "dav1g",
-        "name": "David Granado Bermudo",
-        "country": "es",
-        "role": "Lurker",
-        "aim": 78,
-        "consistency": 78,
-        "clutch": 76,
-        "awp": 52,
-        "igl": 48
-      }
-    ]
-  },
-  {
     "id": "bo3_team_2720",
     "team": "HOTU",
     "tag": "HOTU",
@@ -4420,91 +4335,6 @@
     ]
   },
   {
-    "id": "bo3_team_22414",
-    "team": "TDK",
-    "tag": "TDK",
-    "era": "2026",
-    "game": "CS2",
-    "country": "ru",
-    "teamwork": 81,
-    "honors": "#53 no ranking mundial",
-    "colors": [
-      "#2a511f",
-      "#5ae281"
-    ],
-    "mapPrefs": {},
-    "coach": {
-      "nick": "groove",
-      "name": "Konstantin Pikiner",
-      "country": "ru",
-      "rating": 70,
-      "style": "tactical"
-    },
-    "logoUrl": "https://files.bo3.gg/uploads/team/22414/image/webp-0b13cf913ffccb94a6e684534491034b.webp",
-    "players": [
-      {
-        "id": "bo3_18553",
-        "nick": "Ax1Le",
-        "name": "Sergey Rykhtorov",
-        "country": "ru",
-        "role": "Rifler",
-        "aim": 86,
-        "consistency": 86,
-        "clutch": 84,
-        "awp": 52,
-        "igl": 56
-      },
-      {
-        "id": "bo3_31575",
-        "nick": "Artfr0st",
-        "name": "Artem Kharitonov",
-        "country": "ru",
-        "role": "Rifler",
-        "aim": 84,
-        "consistency": 84,
-        "clutch": 82,
-        "awp": 58,
-        "igl": 51
-      },
-      {
-        "id": "bo3_23238",
-        "nick": "nafany",
-        "name": "Vladislav Gorshkov",
-        "country": "ru",
-        "role": "IGL",
-        "aim": 81,
-        "consistency": 81,
-        "clutch": 79,
-        "awp": 55,
-        "igl": 84
-      },
-      {
-        "id": "bo3_29272",
-        "nick": "Xant3r",
-        "name": "Kirill Kononov",
-        "country": "ru",
-        "role": "Entry",
-        "aim": 78,
-        "consistency": 78,
-        "clutch": 76,
-        "awp": 52,
-        "igl": 48
-      },
-      {
-        "id": "bo3_30763",
-        "nick": "sugaR",
-        "name": "Amin Azimov",
-        "country": "az",
-        "role": "AWP",
-        "aim": 78,
-        "consistency": 78,
-        "clutch": 76,
-        "awp": 86,
-        "igl": 48
-      }
-    ]
-  },
-  {
     "id": "bo3_team_2698",
     "team": "Gaimin Gladiators",
     "tag": "GAIM",
@@ -4613,16 +4443,16 @@
     "logoUrl": "https://files.bo3.gg/uploads/team/2575/image/webp-f8f2a8118f65e1735781dfe929aa5593.webp",
     "players": [
       {
-        "id": "bo3_26373",
-        "nick": "Raijin",
-        "name": "Konstantin Trubarov",
-        "country": "ru",
-        "role": "Entry",
+        "id": "bo3_33961",
+        "nick": "DSSj",
+        "name": "Timur Abdullin",
+        "country": "uz",
+        "role": "AWP",
         "aim": 82,
         "consistency": 82,
         "clutch": 80,
-        "awp": 56,
-        "igl": 52
+        "awp": 82,
+        "igl": 51
       },
       {
         "id": "bo3_28433",
@@ -4661,16 +4491,16 @@
         "igl": 82
       },
       {
-        "id": "bo3_29679",
-        "nick": "shg",
-        "country": "ru",
+        "id": "bo3_45425",
+        "nick": "kumao",
+        "country": "kz",
         "role": "Rifler",
-        "aim": 81,
-        "consistency": 81,
-        "clutch": 79,
-        "awp": 55,
-        "igl": 58,
-        "name": "Artem Shaginyan"
+        "aim": 72,
+        "consistency": 73,
+        "clutch": 72,
+        "awp": 44,
+        "igl": 41,
+        "name": "Maksat Serik"
       }
     ]
   },
@@ -4844,91 +4674,6 @@
     ]
   },
   {
-    "id": "bo3_team_21842",
-    "team": "illwill",
-    "tag": "ILLW",
-    "era": "2026",
-    "game": "CS2",
-    "country": "ua",
-    "teamwork": 79,
-    "honors": "#60 no ranking mundial",
-    "colors": [
-      "#2f1f51",
-      "#c95ae2"
-    ],
-    "mapPrefs": {},
-    "coach": {
-      "nick": "sprayxd",
-      "name": "Daniel Kogan",
-      "country": "il",
-      "rating": 70,
-      "style": "tactical"
-    },
-    "logoUrl": "https://files.bo3.gg/uploads/team/21842/image/webp-802e07c99e769605201f0472cb948bc4.webp",
-    "players": [
-      {
-        "id": "bo3_33637",
-        "nick": "7kick",
-        "name": "Radut Dragos Cristian",
-        "country": "ro",
-        "role": "AWP",
-        "aim": 82,
-        "consistency": 82,
-        "clutch": 80,
-        "awp": 82,
-        "igl": 52
-      },
-      {
-        "id": "bo3_30848",
-        "nick": "VLDN",
-        "name": "Vladan Radevic",
-        "country": "rs",
-        "role": "IGL",
-        "aim": 80,
-        "consistency": 80,
-        "clutch": 78,
-        "awp": 54,
-        "igl": 80
-      },
-      {
-        "id": "bo3_17955",
-        "nick": "hAdji",
-        "name": "Ali Haïnouss",
-        "country": "fr",
-        "role": "Entry",
-        "aim": 79,
-        "consistency": 79,
-        "clutch": 77,
-        "awp": 53,
-        "igl": 49
-      },
-      {
-        "id": "bo3_23614",
-        "nick": "Maden",
-        "name": "Pavle Bošković",
-        "country": "me",
-        "role": "Rifler",
-        "aim": 79,
-        "consistency": 79,
-        "clutch": 77,
-        "awp": 53,
-        "igl": 49
-      },
-      {
-        "id": "bo3_29986",
-        "nick": "shalfey",
-        "name": "Alexandr Marenov",
-        "country": "ru",
-        "role": "Support",
-        "aim": 77,
-        "consistency": 77,
-        "clutch": 75,
-        "awp": 51,
-        "igl": 47
-      }
-    ]
-  },
-  {
     "id": "bo3_team_21980",
     "team": "Acend",
     "tag": "ACE",
@@ -5085,16 +4830,16 @@
         "igl": 48
       },
       {
-        "id": "bo3_29232",
-        "nick": "Anlelele",
-        "country": "vn",
-        "role": "Rifler",
-        "aim": 80,
-        "consistency": 80,
-        "clutch": 78,
-        "awp": 54,
-        "igl": 57,
-        "name": "Anton Huynh"
+        "id": "bo3_26101",
+        "nick": "Cabbi",
+        "country": "dk",
+        "role": "IGL",
+        "aim": 79,
+        "consistency": 79,
+        "clutch": 77,
+        "awp": 53,
+        "igl": 81,
+        "name": "Casper Jenson"
       }
     ]
   },
@@ -5242,15 +4987,15 @@
         "name": "Sean Kaiwai"
       },
       {
-        "id": "bo3_31070",
-        "nick": "TjP",
-        "name": "Tynan Purtell",
+        "id": "bo3_25702",
+        "nick": "damyo",
+        "name": "Damon Portelli",
         "country": "au",
-        "role": "Support",
-        "aim": 78,
-        "consistency": 78,
-        "clutch": 76,
-        "awp": 52,
+        "role": "Rifler",
+        "aim": 77,
+        "consistency": 77,
+        "clutch": 73,
+        "awp": 54,
         "igl": 48
       },
       {
@@ -5303,16 +5048,16 @@
         "igl": 52
       },
       {
-        "id": "bo3_26684",
-        "nick": "rate",
-        "name": "Boldbaatar Tengis",
+        "id": "bo3_53688",
+        "nick": "sergelen19k",
+        "name": "Sergelen Baldansaruul",
         "country": "mn",
-        "role": "IGL",
-        "aim": 78,
-        "consistency": 78,
-        "clutch": 76,
-        "awp": 52,
-        "igl": 78
+        "role": "Support",
+        "aim": 79,
+        "consistency": 79,
+        "clutch": 77,
+        "awp": 53,
+        "igl": 49
       },
       {
         "id": "bo3_38519",
@@ -5424,16 +5169,16 @@
         "igl": 50
       },
       {
-        "id": "bo3_33960",
-        "nick": "Ryujin",
-        "name": "Boris Kim",
-        "country": "uz",
-        "role": "IGL",
-        "aim": 81,
-        "consistency": 81,
-        "clutch": 79,
-        "awp": 55,
-        "igl": 82
+        "id": "bo3_36035",
+        "nick": "ct0m",
+        "name": "Artem Maximov",
+        "country": "ru",
+        "role": "Rifler",
+        "aim": 82,
+        "consistency": 82,
+        "clutch": 80,
+        "awp": 56,
+        "igl": 45
       }
     ]
   },
@@ -6029,91 +5774,6 @@
         "clutch": 74,
         "awp": 50,
         "igl": 46
-      }
-    ]
-  },
-  {
-    "id": "bo3_team_20987",
-    "team": "KOLESIE",
-    "tag": "KOLE",
-    "era": "2026",
-    "game": "CS2",
-    "country": "pl",
-    "teamwork": 80,
-    "honors": "#76 no ranking mundial",
-    "colors": [
-      "#1f5150",
-      "#5aa3e2"
-    ],
-    "mapPrefs": {},
-    "coach": {
-      "nick": "coach",
-      "name": "Coach",
-      "country": "pl",
-      "rating": 70,
-      "style": "tactical"
-    },
-    "logoUrl": "https://files.bo3.gg/uploads/team/20987/image/webp-860b8c8e596dca060679cfb65c94876a.webp",
-    "players": [
-      {
-        "id": "bo3_28065",
-        "nick": "b1elany",
-        "name": "Maciej Biliński",
-        "country": "pl",
-        "role": "AWP",
-        "aim": 82,
-        "consistency": 82,
-        "clutch": 80,
-        "awp": 82,
-        "igl": 52
-      },
-      {
-        "id": "bo3_33655",
-        "nick": "Ex1st",
-        "name": "Mateusz Witman",
-        "country": "pl",
-        "role": "Rifler",
-        "aim": 82,
-        "consistency": 82,
-        "clutch": 80,
-        "awp": 56,
-        "igl": 45
-      },
-      {
-        "id": "bo3_34763",
-        "nick": "Qlocuu",
-        "name": "Konrad Klocek",
-        "country": "pl",
-        "role": "Entry",
-        "aim": 80,
-        "consistency": 80,
-        "clutch": 78,
-        "awp": 54,
-        "igl": 50
-      },
-      {
-        "id": "bo3_29895",
-        "nick": "fr3nd",
-        "name": "Sebastian Kuśmierz",
-        "country": "pl",
-        "role": "Support",
-        "aim": 80,
-        "consistency": 80,
-        "clutch": 78,
-        "awp": 54,
-        "igl": 50
-      },
-      {
-        "id": "bo3_17828",
-        "nick": "innocent",
-        "name": "Paweł Mocek",
-        "country": "pl",
-        "role": "IGL",
-        "aim": 75,
-        "consistency": 75,
-        "clutch": 73,
-        "awp": 49,
-        "igl": 82
       }
     ]
   },

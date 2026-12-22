@@ -81,4 +81,5 @@ export function findPlayer(state: FmCareerState, playerId: string): { player: Re
 
 export const isMapId = (id: unknown): id is MapId => MAP_IDS.includes(id as MapId);
 export const pct = (v: number) => clamp(v, 0, 100);
-export const round1 = (v: number) => Math.round(v * 10) / 10;
+/** O + 0 troca -0 por 0: o JSON do save não guarda o sinal. */
+export const round1 = (v: number) => Math.round(v * 10) / 10 + 0;

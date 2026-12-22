@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { playerPhoto } from "../data/playerPhotos";
+import { isEventPhoto, playerPhoto } from "../data/playerPhotos";
 import AcademyPortraitSvg from "./AcademyPortraitSvg";
 import { REAL_CLUBS, getClubById } from "../data/realTeams";
 import type { RealClub } from "../data/realTeams";
@@ -59,10 +59,11 @@ export function PlayerJerseyPortrait({
       .sort(
         (a, b) => Number(!!b?.startsWith("/")) - Number(!!a?.startsWith("/")),
       )
-      .find(Boolean);
+      .find((url) => url && !isEventPhoto(url));
   const full =
     own &&
     (ut ||
+      isEventPhoto(own) ||
       !displayClubId ||
       (originalClubId ?? origin.get(key(nick))) === displayClubId ||
       displayClubId === "free-agent");
@@ -123,7 +124,7 @@ export function PlayerJerseyPortrait({
         />
       )}
       {full
-        ? layer(own!)
+        ? layer(own!, !ut && isEventPhoto(own!) ? "event" : "")
         : layers.length > 0 && (
             <>
               {layer(donor!, "torso")}

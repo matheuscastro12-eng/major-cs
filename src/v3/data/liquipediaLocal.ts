@@ -1,17 +1,13 @@
-// Retratos reais da Liquipedia (CC-BY-SA) guardados localmente em /public/players para jogadores do
-// Ultimate Team que não têm foto no catálogo bo3.gg. O proxy remoto (i0.wp.com) responde 429 com frequência.
+// Retratos da Liquipedia guardados em /public/players para jogadores sem foto no catálogo bo3.gg.
+// Usados no Manager e no Ultimate Team. As fotos NÃO são CC-BY-SA: são de terceiros, que autorizaram a
+// Liquipedia (ver CREDITS.md). O proxy remoto (i0.wp.com) responde 429 com frequência.
 const liquipediaLocal: Record<string, string> = {
-  "schwarz": "/players/liq-debd5d236722468f.webp",
-  "henu": "/players/liq-94910621ff2f2b0f.webp",
-  "joeski": "/players/liq-81e48d4ca2098dc5.webp",
-  "pancc": "/players/liq-e464c983bdbd08d1.webp",
-  "danoco": "/players/liq-7a199bc009ad408f.webp",
-  "history": "/players/liq-6c6d7441db40b54a.webp",
   "910": "/players/liq-e205ee2a5de471a7.webp",
   "b4rtin": "/players/liq-d2006451da40827f.webp",
   "boltz": "/players/liq-3eb7f090db74056e.webp",
   "cogu": "/players/liq-363c49c0efc720be.webp",
   "coldzera": "/players/liq-8b17141ae55c84d9.webp",
+  "danoco": "/players/liq-7a199bc009ad408f.webp",
   "dav1deus": "/players/liq-f7b8d13a697f39c4.webp",
   "drop": "/players/liq-6e9d25362c485bc3.webp",
   "dupreeh": "/players/liq-55fbd3233b883651.webp",
@@ -23,6 +19,9 @@ const liquipediaLocal: Record<string, string> = {
   "get_right": "/players/liq-e00ccd87eba64316.webp",
   "gla1ve": "/players/liq-a6919faaa1c7d17d.webp",
   "hardzao": "/players/liq-fcb7a946565d0e35.webp",
+  "henu": "/players/liq-94910621ff2f2b0f.webp",
+  "history": "/players/liq-6c6d7441db40b54a.webp",
+  "joeski": "/players/liq-81e48d4ca2098dc5.webp",
   "kennys": "/players/liq-d7961f634f19442d.webp",
   "kngv-": "/players/liq-9393af83853d9e44.webp",
   "ksloks": "/players/liq-de0f90dd8084c2e7.webp",
@@ -35,12 +34,14 @@ const liquipediaLocal: Record<string, string> = {
   "naitte": "/players/liq-a6c9cc3823d2bbc9.webp",
   "nqz": "/players/liq-2a94de605adb1b2a.webp",
   "olofmeister": "/players/liq-6a00f4ebf1ba9fc4.webp",
+  "pancc": "/players/liq-e464c983bdbd08d1.webp",
   "pkl": "/players/liq-b6283f59a5423e54.webp",
   "ponter": "/players/liq-1291ef89d124b719.webp",
   "pronax": "/players/liq-080581e061455d78.webp",
   "rcf": "/players/liq-0311f5fb0eba8be9.webp",
   "righi": "/players/liq-b982f21ddfa8b85e.webp",
   "s1mple": "/players/liq-21c6f97972369349.webp",
+  "schwarz": "/players/liq-debd5d236722468f.webp",
   "souz4h": "/players/liq-55630e26804831e3.webp",
   "taco": "/players/liq-f869ce1c8414a264.webp",
   "tuurtle": "/players/liq-6f974673d079f358.webp",

@@ -140,8 +140,11 @@ describe('disputa de propostas', () => {
   });
 
   it('no prazo, quem está na frente leva', () => {
-    const ahead = F.advanceDeals({ ...open, week: open.week + 2 });
-    expect(war().userBidK).toBeGreaterThan(F.topRivalBidK(war()));
+    // Rival abre com até 1,02 do pedido: 1,05 sai na frente qualquer que seja o elenco.
+    const leading = F.openBiddingWar(s, target.id, Math.round(war().askK * 1.05));
+    const [mine] = F.getDepth(leading).biddingWars;
+    const ahead = F.advanceDeals({ ...leading, week: leading.week + 2 });
+    expect(mine.userBidK).toBeGreaterThan(F.topRivalBidK(mine));
     expect(F.getDepth(ahead).biddingWars[0].status).toBe('VENCIDA');
     expectHealthy(ahead);
   });

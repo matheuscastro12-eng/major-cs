@@ -744,6 +744,11 @@ header::before {
   object-fit: contain;
   object-position: center bottom;
 }
+/* Foto de evento (Liquipedia): retangular e com fundo, preenche o quadro a partir do rosto. */
+.portrait img.event {
+  object-fit: cover;
+  object-position: 50% 15%;
+}
 .portrait .crest,
 .portrait > b {
   position: absolute;

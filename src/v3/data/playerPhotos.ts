@@ -1,5 +1,5 @@
-import photos from "../../data/bo3-photos.json";
-import liquipediaLocal from "./liquipediaLocal";
+import photos from "../../data/bo3-photos.json" with { type: "json" };
+import liquipediaLocal from "./liquipediaLocal.ts";
 
 const cached = new Set(
   Object.keys(import.meta.glob("/public/players/*.webp")).map((path) =>
@@ -10,13 +10,18 @@ const bo3Photos = new Map(
   Object.entries(photos).map(([nick, url]) => [nick.trim().toLowerCase(), url]),
 );
 
-/** O UT só usa arquivos empacotados. O Manager mantém o fallback remoto do bo3. */
+/**
+ * Ordem: recorte do bo3 empacotado, foto da Liquipedia empacotada e, só no Manager, a URL remota do
+ * bo3. A remota vem por último porque o bo3 troca o hash do arquivo e a antiga passa a dar 404.
+ */
 export function playerPhoto(nick: string, ut: boolean, failed: string[] = []) {
   const key = nick.trim().toLowerCase();
   const url = bo3Photos.get(key);
-  const local = url && "/players/" + url.split("/").pop();
-  if (local && cached.has(local) && !failed.includes(local)) return local;
-  if (!ut) return url && !failed.includes(url) ? url : undefined;
-  const alternate = liquipediaLocal[key];
-  if (cached.has(alternate) && !failed.includes(alternate)) return alternate;
+  const packed = [url && "/players/" + url.split("/").pop(), liquipediaLocal[key]];
+  const local = packed.find((p) => p && cached.has(p) && !failed.includes(p));
+  if (local) return local;
+  return !ut && url && !failed.includes(url) ? url : undefined;
 }
+
+/** Foto de evento tem fundo: não serve de camisa nem de rosto recortado, só aparece inteira. */
+export const isEventPhoto = (url: string) => url.startsWith("/players/liq-");
