@@ -4,8 +4,9 @@ import * as THREE from 'three';
 import * as audio from '../../audio/soundEngine.ts';
 import { findPlan, MAP_UNIT_POSITIONS } from '../../data/maps.ts';
 import type { MapAssets } from '../../data/maps.ts';
+import { utilityTimeline } from '../../data/proTactics.ts';
 import { VENUE_THEMES } from '../../data/tournaments.ts';
-import type { HighlightClip, LiveMatchState, LiveUnit, MapId, MapMeta, ReplayFrame, WeaponId } from '../../types.ts';
+import type { HighlightClip, LiveMatchState, MapId, MapMeta, ReplayFrame, WeaponId } from '../../types.ts';
 import { defaultPov, killsBetween, newTracers, nextPov, sampleReplay } from './broadcast.ts';
 import type { CameraView } from './broadcast.ts';
 import { clipFileName, clipSupport, downloadBlob, startRecording } from './clipRecorder.ts';
@@ -14,10 +15,13 @@ import {
   applyRendererSettings, CombatEffects, createMapEnvironment, createSkyDome, createSkyReflection, disposeTree, flashExposure, GraffitiWall, LensOverlay, MAP_SUN_DIRECTION, MAP_THEMES, parseMapMesh,
 } from './cs2Effects.ts';
 import type { MapGraffiti } from './cs2Effects.ts';
-import { createMapProps } from './mapProps.ts';
+import { createContactShadowMaterial, createMapProps } from './mapProps.ts';
 import { NavPaths, sampleLight } from './navPaths.ts';
-import type { LanePosition, MapBake, NavPoint } from './navPaths.ts';
+import type { MapBake } from './navPaths.ts';
+import { loadOpenModel } from './openModels.ts';
+import { angleDelta, engageLook, RUN_SPEED, SquadMotion, WALK_SPEED } from './playerMotion.ts';
 import { EYE_HEIGHT_M, PlayerModels } from './players3d.ts';
+import { eyeClearance, resolvePlayerCollision, SolidIndex } from './solids.ts';
 import { loadSkyHdr } from './textures.ts';
 import { GRENADE_MODEL, ViewmodelRig, weaponFeel, WeaponLibrary } from './weapons3d.ts';
 import type { ViewmodelCosmetics, WeaponSticker } from './weapons3d.ts';
@@ -65,8 +69,6 @@ export class WebGL2Unavailable extends Error {}
 const CSS_COLOR = { TR: '#E3B23C', CT: '#4C8DFF' } as const;
 const COLOR = { TR: 0xe3b23c, CT: 0x4c8dff } as const;
 const ADVANCE_INTERVAL = 1 / 15;
-/** Salto maior que isto, em metros, é troca de round, não movimento. */
-const TELEPORT_M = 9;
 /** Unidades do Source por metro. */
 const SOURCE_UNIT_M = 0.0254;
 const FPS_FOV = 72;
@@ -79,14 +81,22 @@ const ORBIT_FOV = 38;
 const BLEND_SECONDS = 0.7;
 /** Tempo olhando para o próprio corpo antes de a câmera passar para outro jogador. */
 const DEATH_CAM_SECONDS = 1.4;
-const KNIFE_SECONDS = 3.5;
 const AIM_HOLD_SECONDS = 0.9;
+/** A mira chega antes da bala. */
+const AIM_LEAD_SECONDS = 0.13;
+/** Metros por passo correndo: uns 3,4 passos por segundo. */
+const STEP_LENGTH_M = 1.7;
+/** Passo que dá para ouvir, em metros. */
+const HEARING_M = 26;
+/** Folga da lente até qualquer sólido, em metros. */
+const LENS_RADIUS_M = 0.2;
 const UP = new THREE.Vector3(0, 1, 0);
+/** Piso de pedra; nos outros o passo soa em concreto. */
+const STONE_MAPS: ReadonlySet<MapId> = new Set<MapId>(['de_mirage', 'de_inferno', 'de_dust2', 'de_ancient', 'de_anubis']);
 const LABEL_CSS = 'position:absolute;left:0;top:0;white-space:nowrap;padding:1px 6px;background:rgba(11,13,17,.86);'
   + "pointer-events:none;font:600 11px/16px 'Inter',Arial,sans-serif;font-variant-numeric:lining-nums tabular-nums;will-change:transform;";
 
 const damp = (from: number, to: number, rate: number, dt: number) => from + (to - from) * (1 - Math.exp(-rate * dt));
-const angleDelta = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
 /** Unidades de cena por metro. Cada mapa tem a sua escala. */
 export function metreOf(meta: MapMeta): number {
@@ -114,16 +124,12 @@ interface Actor {
   label: HTMLSpanElement;
   /** Pés, na cena. */
   at: THREE.Vector3;
-  from: THREE.Vector3;
-  to: THREE.Vector3;
-  velocity: THREE.Vector3;
-  placed: boolean;
+  /** 0 parado, 1 correndo. */
   speed: number;
   yaw: number;
   pitch: number;
-  /** Alvo de um tiro recente. */
-  aim: { index: number; until: number } | null;
-  lane: LanePosition | null;
+  /** Metros andados, para passo, balanço e som. */
+  walked: number;
 }
 
 interface PendingShot { at: number; shooter: number; target: number; last: boolean; weapon: WeaponId; end: THREE.Vector3; blocked: boolean }
@@ -173,8 +179,12 @@ export function createMatchScene(
     mapId, mapPositions: env.mapMesh.geometry.getAttribute('position').array, nav: bake.nav, light: env.lightUniforms, metre,
     sites: { A: nav.node(positions.siteA), B: nav.node(positions.siteB) },
     spots: Object.keys(meta.landmarks).filter((name) => !/Spawn|^Bombsite/.test(name)).map((name) => nav.node(name)),
+    // A sombra do mapa é desenhada uma vez só: um modelo que chega depois pede outra.
+    onChange: () => { renderer.shadowMap.needsUpdate = true; },
   });
   scene.add(props.group);
+  // Paredes do mapa mais os objetos da cena: ninguém atravessa nenhum dos dois, nem a câmera.
+  const solids = new SolidIndex([...(bake.solids?.boxes ?? []), ...props.solids]);
 
   const raycaster = new THREE.Raycaster();
   /** Primeira parede entre dois pontos. Mil vezes por quadro seria caro; é usado uma vez por disparo. */
@@ -269,8 +279,8 @@ export function createMatchScene(
   const ringGeometry = flatDisc(new THREE.RingGeometry(1.2, 1.5, 32));
   // Deitado, o setor aponta para +Z, a frente do boneco.
   const coneGeometry = new THREE.CircleGeometry(5.4, 20, Math.PI / 2 - 0.42, 0.84).rotateX(Math.PI / 2);
-  const shadowGeometry = flatDisc(new THREE.CircleGeometry(0.42, 20));
-  const shadowMaterial = new THREE.MeshBasicMaterial({ color: 0x000000, opacity: 0.34, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+  const shadowGeometry = flatDisc(new THREE.PlaneGeometry(1.25, 1.25));
+  const shadowMaterial = createContactShadowMaterial(0.62);
   const sideMaterials = { TR: { ring: flat(COLOR.TR, 1), cone: flat(COLOR.TR, 0.26) }, CT: { ring: flat(COLOR.CT, 1), cone: flat(COLOR.CT, 0.26) } };
   const actors: Actor[] = getProps().match.units.map((_, i) => {
     const holder = new THREE.Group();
@@ -288,11 +298,11 @@ export function createMatchScene(
     markers.add(marker);
     const at = new THREE.Vector3();
     return {
-      holder, rig, marker, ring, cone, at, from: new THREE.Vector3(), to: new THREE.Vector3(), velocity: new THREE.Vector3(),
-      placed: false, speed: 0, yaw: 0, pitch: 0, aim: null, lane: null,
+      holder, rig, marker, ring, cone, at, speed: 0, yaw: 0, pitch: 0, walked: 0,
       label: addLabel(at, 3, 'v3-label-unit', () => Boolean(shown?.units[i]?.alive)),
     };
   });
+  const squad = new SquadMotion(actors.length, nav, solids, metre);
   const eyeOf = (i: number, height = EYE_HEIGHT_M) => actors[i].at.clone().setY(actors[i].at.y + height * metre);
 
   // ── C4 ──
@@ -301,6 +311,16 @@ export function createMatchScene(
   const bombLamp = new THREE.Mesh(new THREE.SphereGeometry(0.025, 10, 8).translate(0.09, 0.15, 0), new THREE.MeshBasicMaterial({ color: 0xff2a1f, toneMapped: false }));
   bomb.add(bombBody, bombLamp);
   bomb.scale.setScalar(metre * 1.3);
+  void loadOpenModel('c4').then((model) => {
+    if (!model || disposed) return;
+    bombBody.removeFromParent();
+    bombBody.geometry.dispose();
+    bombBody.material.dispose();
+    bomb.add(model.scene.clone());
+    // Sobre o LED do modelo.
+    bombLamp.position.set(-0.028, -0.018, 0.028);
+    bombLamp.scale.setScalar(0.6);
+  });
   const pulseMaterial = flat(0xe23b32, 0.8);
   const pulse = new THREE.Mesh(flatDisc(new THREE.RingGeometry(0.88, 1, 40)), pulseMaterial);
   pulse.renderOrder = 7;
@@ -324,7 +344,6 @@ export function createMatchScene(
   let lastHp = 100;
   let hurt = 0;
   let flash = 0;
-  let snapshotAge = 0;
   let snapshotSpan = ADVANCE_INTERVAL;
   let sinceSnapshot = 0;
   let shotsFired = 0;
@@ -335,6 +354,9 @@ export function createMatchScene(
   let accent: string | null | undefined;
   let round = -1;
   const queue: PendingShot[] = [];
+  /** Granadas do plano que ainda vão sair da mão, na ordem do relógio. */
+  const throws: { at: number; run: () => void }[] = [];
+  const lastThrow = actors.map(() => -9);
   const smokesDown = new Map<string, THREE.Vector3>();
   const smokesFlying = new Set<string>();
   let fireAt: string | null = null;
@@ -343,60 +365,51 @@ export function createMatchScene(
   /** Corta os efeitos e deixa todos aparecerem direto na posição nova. */
   function cut(): void {
     effects.reset();
-    queue.length = 0;
+    queue.length = throws.length = 0;
+    lastThrow.fill(-9);
     smokesDown.clear();
     smokesFlying.clear();
     fireAt = null;
     fireDown = false;
     flash = hurt = deadFor = shotsFired = grenadeUntil = 0;
-    for (const a of actors) {
-      a.placed = false;
-      a.aim = null;
-      a.lane = null;
-    }
+    squad.reset();
   }
 
   // ── Movimento ──
-  /** Quem divide o mesmo corredor abre para os lados, sem sair do espaço livre. */
-  function spread(i: number, p: NavPoint, out: THREE.Vector3): void {
-    const r = Math.min(p.clearance * 0.6, 0.85 * metre);
-    out.set(p.x + Math.cos(i * 2.4) * r, p.y, p.z + Math.sin(i * 2.4) * r);
-  }
-
-  function syncTargets(m: LiveMatchState, frame: ReplayFrame | null, dt: number): void {
-    const fresh = frame !== null || m !== source;
+  function syncMotion(m: LiveMatchState, frame: ReplayFrame | null, dt: number): void {
     sinceSnapshot += dt;
-    if (fresh) {
-      // A partida anda em passos (15 por segundo aqui, outro ritmo online): interpola entre os dois últimos.
-      snapshotSpan = frame ? 1e-3 : THREE.MathUtils.clamp(sinceSnapshot, 0.02, 1.1);
-      snapshotAge = sinceSnapshot = 0;
+    if (!frame && m !== source) {
+      // 15 estados por segundo aqui, outro ritmo online.
+      snapshotSpan = THREE.MathUtils.clamp(sinceSnapshot, 0.02, 1.5);
+      sinceSnapshot = 0;
     }
-    snapshotAge += dt;
-    const k = frame ? 1 : Math.min(1, snapshotAge / snapshotSpan);
+    // Em 2x e 4x a simulação anda mais no mesmo tempo real: o corpo acompanha, em passos curtos.
+    const rate = frame ? 1 : m.speed;
+    const steps = Math.max(1, Math.min(6, Math.ceil((dt * rate) / 0.08)));
+    const step = {
+      dt: (dt * rate) / steps, time, clock, frame: frame?.units, every: frame ? 0 : snapshotSpan * rate,
+      // No replay já se sabe quem vem: a mira chega antes do tiro.
+      prefire: clip ? (i: number) => {
+        const next = clip!.kills.find((k) => k.killerId === m.units[i].id && k.t >= clipTime - 0.3 && k.t - clipTime < 0.8);
+        return next ? m.units.findIndex((u) => u.id === next.victimId) : -1;
+      } : undefined,
+    };
+    for (let n = 0; n < steps; n++) squad.update(m, step);
     m.units.forEach((unit, i) => {
       const a = actors[i];
       if (!a) return;
-      if (fresh && (unit.alive || !a.placed)) {
-        a.from.copy(a.at);
-        let p: NavPoint;
-        const raw = frame?.units[i];
-        if (raw) {
-          a.lane = nav.locate(raw[0], raw[1], raw[2], a.lane);
-          p = nav.at(a.lane.from, a.lane.to, a.lane.t);
-        } else {
-          p = nav.at(unit.originLandmark, unit.targetLandmark, unit.progress);
-        }
-        spread(i, p, a.to);
-        if (!a.placed || a.from.distanceTo(a.to) > TELEPORT_M * metre) {
-          a.from.copy(a.to);
-          a.at.copy(a.to);
-        }
-      }
-      const before = a.at.clone();
-      a.at.lerpVectors(a.from, a.to, k);
-      if (dt > 0) a.velocity.lerp(before.sub(a.at).multiplyScalar(-1 / dt), 1 - Math.exp(-dt * 12));
-      // 5 m/s já é corrida.
-      a.speed = a.placed && unit.alive ? Math.min(1, Math.hypot(a.velocity.x, a.velocity.z) / (5 * metre)) : 0;
+      const { motion, yaw, pitch } = squad.actors[i];
+      a.at.set(motion.at.x, motion.at.y, motion.at.z);
+      a.speed = unit.alive ? Math.min(1, motion.speed / RUN_SPEED) : 0;
+      a.yaw = yaw.value;
+      a.pitch = pitch.value;
+      const before = Math.floor(a.walked / STEP_LENGTH_M);
+      if (unit.alive) a.walked += motion.speed * dt * rate;
+      const count = Math.floor(a.walked / STEP_LENGTH_M);
+      // Quem anda devagar não faz barulho.
+      if (count === before || motion.speed < WALK_SPEED * 1.15) return;
+      const far = i === povIndex ? 0.45 : camera.position.distanceTo(a.at) / (HEARING_M * metre);
+      if (far < 1 && getProps().view === 'GOTV_FPS') audio.playFootstep(far, STONE_MAPS.has(mapId) ? 'stone' : 'concrete', count % 2 === 0);
     });
   }
 
@@ -411,55 +424,15 @@ export function createMatchScene(
     return best;
   }
 
-  /** Ponto que o jogador olha: o alvo do tiro, o caminho adiante ou o corredor que ele segura. */
-  function lookPoint(m: LiveMatchState, unit: LiveUnit, i: number): THREE.Vector3 | null {
-    const a = actors[i];
-    const eye = EYE_HEIGHT_M * metre;
-    if (clip) {
-      // No replay já se sabe quem vem: a mira chega antes do tiro.
-      const next = clip.kills.find((k) => k.killerId === unit.id && k.t >= clipTime - 0.3 && k.t - clipTime < 0.8);
-      const j = next ? m.units.findIndex((u) => u.id === next.victimId) : -1;
-      if (actors[j]) return eyeOf(j, 1.35);
-    }
-    if (a.aim && a.aim.until > clock && actors[a.aim.index]) return eyeOf(a.aim.index, 1.35);
-    if (clip ? a.speed > 0.15 : unit.progress < 1) {
-      if (clip) return a.at.clone().add(a.velocity).setY(a.at.y + eye);
-      const reach = 3.5 * metre;
-      let p = nav.at(unit.originLandmark, unit.targetLandmark, unit.progress, reach);
-      const left = nav.laneLength(unit.originLandmark, unit.targetLandmark) * (1 - unit.progress);
-      if (left < reach && unit.route[0]) p = nav.at(unit.targetLandmark, unit.route[0], 0, reach - left);
-      if (Math.hypot(p.x - a.at.x, p.z - a.at.z) < 0.6 * metre) return null;
-      return new THREE.Vector3(p.x, p.y + eye, p.z);
-    }
-    const enemy = nearestEnemy(m, i);
-    if (enemy < 0) return null;
-    const node = clip ? (a.lane && (a.lane.t > 0.5 ? a.lane.to : a.lane.from)) : unit.targetLandmark;
-    const p = nav.watchPoint(node ?? '', actors[enemy].at.x, actors[enemy].at.z);
-    return new THREE.Vector3(p.x, p.y + eye, p.z);
-  }
-
   function syncActors(m: LiveMatchState, dt: number, aerial: boolean, hidePov: boolean): void {
     // O olho do ator observado: a câmera ainda não andou neste quadro.
     const lens = hidePov && actors[povIndex] ? eyeOf(povIndex) : null;
     m.units.forEach((unit, i) => {
       const a = actors[i];
       if (!a) return;
-      if (unit.alive) {
-        const look = lookPoint(m, unit, i);
-        const engaged = a.aim !== null && a.aim.until > clock;
-        if (look) {
-          const eye = eyeOf(i);
-          const yaw = Math.atan2(look.x - eye.x, look.z - eye.z) + (engaged || unit.progress < 1 ? 0 : Math.sin(time * 0.55 + i * 2) * 0.14);
-          const pitch = THREE.MathUtils.clamp(Math.atan2(look.y - eye.y, Math.hypot(look.x - eye.x, look.z - eye.z)), -0.6, 0.6);
-          const rate = a.placed ? 1 - Math.exp(-dt * (engaged ? 20 : 6)) : 1;
-          a.yaw += angleDelta(a.yaw, yaw) * rate;
-          a.pitch += (pitch - a.pitch) * rate;
-        }
-      }
-      a.placed = true;
       a.rig.setSide(unit.side);
-      a.rig.setWeapon(unit.weapon);
-      a.rig.update(dt, a.speed, a.pitch, unit.alive);
+      a.rig.setWeapon(squad.actors[i].knife ? 'KNIFE' : unit.weapon);
+      a.rig.update(dt, a.speed, a.pitch, unit.alive, squad.actors[i].motion.speed);
       a.holder.position.copy(a.at);
       a.holder.rotation.y = a.yaw;
       // De longe o boneco em escala real vira um ponto.
@@ -493,20 +466,28 @@ export function createMatchScene(
 
   function engage(shooter: number, target: number, weapon: WeaponId): void {
     if (!actors[shooter] || !actors[target]) return;
-    actors[shooter].aim = { index: target, until: clock + AIM_HOLD_SECONDS };
-    // Quem leva o tiro vira para quem atirou.
-    actors[target].aim ??= { index: shooter, until: clock + AIM_HOLD_SECONDS };
+    // A mira do atirador vai ao alvo e quem leva o tiro vira para ele.
+    squad.engage(shooter, target, clock + AIM_HOLD_SECONDS);
     const { burst, cadence } = weaponFeel(weapon);
-    const chest = eyeOf(target, 1.3);
-    // A simulação decide o duelo por distância. Se há parede no meio, a bala para nela.
-    const wallAt = wallBetween(eyeOf(shooter, 1.45), chest);
+    const eye = eyeOf(shooter, 1.45);
+    const head = eyeOf(target, 1.5);
+    // A simulação decide o duelo por distância. Com parede no meio, a bala segue a mira pelo corredor e para onde bater.
+    let end = head;
+    const blocked = wallBetween(eye, head) !== null;
+    if (blocked) {
+      const look = engageLook(squad.actors[shooter].motion, squad.actors[target].motion, nav, solids, metre);
+      const far = new THREE.Vector3(look.x, look.y, look.z).sub(eye).normalize().multiplyScalar(60 * metre).add(eye);
+      end = wallBetween(eye, far) ?? far;
+    }
     for (let n = 0; n < burst; n++) {
-      queue.push({ at: clock + 0.06 + n * cadence, shooter, target, last: n === burst - 1, weapon, end: wallAt ?? chest, blocked: wallAt !== null });
+      queue.push({ at: clock + AIM_LEAD_SECONDS + n * cadence, shooter, target, last: n === burst - 1, weapon, end, blocked });
     }
   }
 
   function muzzleOf(i: number, own: boolean): THREE.Vector3 {
     const a = actors[i];
+    const barrel = own || !a.holder.visible ? null : a.rig.muzzle(new THREE.Vector3());
+    if (barrel) return barrel;
     const forward = new THREE.Vector3(Math.sin(a.yaw), 0, Math.cos(a.yaw));
     const right = new THREE.Vector3(-forward.z, 0, forward.x);
     return eyeOf(i, own ? EYE_HEIGHT_M - 0.12 : 1.32).addScaledVector(forward, 0.9 * metre).addScaledVector(right, (own ? 0.12 : 0.05) * metre);
@@ -523,6 +504,7 @@ export function createMatchScene(
       const end = s.end.clone().add(new THREE.Vector3((Math.random() - 0.5) * jitter, (Math.random() - 0.3) * jitter, (Math.random() - 0.5) * jitter));
       effects.shoot(from, end, { hit: s.last && !s.blocked, muzzle: !own });
       actors[s.shooter].rig.shoot();
+      if (s.blocked || !s.last) audio.playImpact(farness(end), Math.random() < 0.18);
       audio.playWeaponShot(s.weapon, own ? 0 : farness(from));
       if (!own) continue;
       viewmodel.fire();
@@ -537,9 +519,12 @@ export function createMatchScene(
     let best = Infinity;
     m.units.forEach((u, i) => {
       const d = actors[i]?.at.distanceTo(to) ?? Infinity;
-      if (u.alive && u.side === 'TR' && d < best) [thrower, best] = [i, d];
+      // Quem acabou de arremessar ainda está com o braço no ar: a próxima sai de outra mão.
+      const cost = d + (clock - lastThrow[i] < 0.9 ? 40 * metre : 0);
+      if (u.alive && u.side === 'TR' && cost < best) [thrower, best] = [i, cost];
     });
     if (thrower < 0) return land();
+    lastThrow[thrower] = clock;
     if (thrower === povIndex && getProps().view === 'GOTV_FPS') {
       viewmodel.equip(GRENADE_MODEL[kind], m.units[thrower].side);
       viewmodel.throwGrenade();
@@ -549,6 +534,14 @@ export function createMatchScene(
   }
 
   function syncUtility(m: LiveMatchState, previous: LiveMatchState | null, instant: boolean): void {
+    // Smokes primeiro, molotov em seguida, flash por cima quando a entrada já está na esquina.
+    const plan = findPlan(mapId, m.roundPlanId);
+    const timeline = plan ? utilityTimeline(plan) : [];
+    const schedule = (kind: 'smoke' | 'molotov' | 'flash', node: string, run: () => void) => {
+      const wait = m.roundPhase === 'execute' ? timeline.find((t) => t.kind === kind && t.node === node)?.at ?? 0 : 0;
+      throws.push({ at: clock + wait / m.speed, run });
+    };
+    for (let i = throws.length - 1; i >= 0; i--) if (throws[i].at <= clock) throws.splice(i, 1)[0].run();
     const wanted = new Set(m.activeSmokes);
     for (const name of smokesDown.keys()) if (!wanted.has(name)) smokesDown.delete(name);
     for (const name of [...smokesFlying]) if (!wanted.has(name)) smokesFlying.delete(name);
@@ -560,10 +553,13 @@ export function createMatchScene(
         continue;
       }
       smokesFlying.add(name);
-      throwAt(m, at, 'smoke', () => {
-        if (!smokesFlying.delete(name)) return;
-        smokesDown.set(name, at);
-        audio.playSmokePop(farness(at));
+      schedule('smoke', name, () => {
+        if (!smokesFlying.has(name) || !shown) return;
+        throwAt(shown, at, 'smoke', () => {
+          if (!smokesFlying.delete(name)) return;
+          smokesDown.set(name, at);
+          audio.playSmokePop(farness(at));
+        });
       });
     }
     effects.setSmokes([...smokesDown].map(([id, at]) => ({ id, at })));
@@ -578,17 +574,17 @@ export function createMatchScene(
           if (!instant) audio.playMolotov(farness(ground(name)));
         };
         if (instant) land();
-        else throwAt(m, ground(name), 'molotov', land);
+        else schedule('molotov', name, () => { if (fireAt === name && shown) throwAt(shown, ground(name), 'molotov', land); });
       }
     }
     effects.setFire(fireAt && fireDown ? ground(fireAt) : null);
 
     if (instant || !previous) return;
     // A execução abre com a flash do plano.
-    const flashName = previous.roundPhase === 'setup' && m.roundPhase === 'execute' ? findPlan(mapId, m.roundPlanId)?.flash : undefined;
+    const flashName = previous.roundPhase === 'setup' && m.roundPhase === 'execute' ? plan?.flash : undefined;
     if (flashName && meta.landmarks[flashName]) {
       const at = ground(flashName, 1.6 * metre);
-      throwAt(m, at, 'flash', () => {
+      schedule('flash', flashName, () => throwAt(shown ?? m, at, 'flash', () => {
         effects.flashbang(at);
         const eye = eyeOf(povIndex);
         const a = actors[povIndex];
@@ -596,7 +592,7 @@ export function createMatchScene(
         const seen = getProps().view === 'GOTV_FPS' && !wallBetween(eye, at) ? flashExposure(eye, forward, at, metre) : 0;
         flash = Math.max(flash, seen);
         audio.playFlashbang(seen);
-      });
+      }));
     }
     if (m.c4State === 'exploded' && previous.c4State !== 'exploded' && m.c4Site) {
       const at = ground(siteName(m.c4Site), 0.2);
@@ -632,7 +628,7 @@ export function createMatchScene(
   let view: CameraView | null = null;
   let blend = 1;
   let ready = false;
-  let bobStride = 0;
+  const eyeHeight = { value: EYE_HEIGHT_M };
   let deathDrop = 0;
   let aerial: boolean | null = null;
   const [minX, , minZ] = meta.bounds.min;
@@ -673,10 +669,20 @@ export function createMatchScene(
     if (view === 'GOTV_FPS') {
       const alive = m.units[povIndex]?.alive;
       deathDrop = damp(deathDrop, alive ? 0 : 1, alive ? 30 : 5, dt);
-      bobStride += dt * a.speed * 10.5;
-      const bob = calm ? 0 : Math.abs(Math.sin(bobStride)) * 0.028 * a.speed;
-      pose.position.copy(eyeOf(povIndex, EYE_HEIGHT_M - bob - deathDrop * 1.25));
-      euler.set(a.pitch + viewmodel.punch.pitch, a.yaw + Math.PI + viewmodel.punch.yaw, deathDrop * 0.5);
+      // Um passo, um mergulho da cabeça; dois passos, um balanço de lado. Andando em silêncio quase some.
+      const phase = (a.walked / STEP_LENGTH_M) * Math.PI;
+      const gait = calm ? 0 : a.speed ** 1.4;
+      const breath = calm ? 0 : Math.sin(time * 1.5) * 0.0035 * (1 - a.speed);
+      const lift = -Math.abs(Math.sin(phase)) * 0.024 * gait + breath;
+      const side = Math.cos(phase) * 0.014 * gait * metre;
+      // Teto baixo agacha a câmera aos poucos; ela nunca entra nele.
+      const room = eyeClearance(a.at, EYE_HEIGHT_M * metre, solids, metre) / metre;
+      eyeHeight.value = Math.min(room, damp(eyeHeight.value, room, 9, dt));
+      const height = eyeHeight.value + Math.min(lift, room - eyeHeight.value) - deathDrop * Math.max(0, eyeHeight.value - 0.38);
+      const eye = { x: a.at.x + Math.cos(a.yaw) * side, y: a.at.y + (height - 0.05) * metre, z: a.at.z - Math.sin(a.yaw) * side };
+      const free = resolvePlayerCollision(eye, solids, LENS_RADIUS_M * metre, 0, 0.1 * metre);
+      pose.position.set(free.x, free.y + 0.05 * metre, free.z);
+      euler.set(a.pitch + viewmodel.punch.pitch, a.yaw + Math.PI + viewmodel.punch.yaw, deathDrop * 0.5 + Math.cos(phase) * 0.0035 * gait);
       pose.quaternion.setFromEuler(euler);
       pose.fov = THREE.MathUtils.lerp(FPS_FOV, SCOPE_FOV, viewmodel.scope);
     } else if (view === 'FREE') {
@@ -745,15 +751,15 @@ export function createMatchScene(
     const key = `${unit.id}|${m.round}|${clip?.id ?? ''}`;
     // Índices 0 a 4 são sempre o time do usuário, no replay também.
     const cosmetics = povIndex < 5 ? getProps().cosmetics : null;
-    // Quem tem faca equipada começa o round com ela na mão, antes de sacar a arma.
-    const showKnife = !!cosmetics?.knife && !clip && m.roundPhase === 'setup' && m.roundElapsedSec < KNIFE_SECONDS;
+    // Rollout: todos saem do spawn de faca e sacam a arma antes do primeiro contato.
+    const showKnife = squad.actors[povIndex].knife;
     if (clock >= grenadeUntil) viewmodel.equip(showKnife ? 'KNIFE' : unit.weapon, unit.side, getProps().weaponSticker, cosmetics);
     if (key !== equippedFor) {
       equippedFor = key;
       // Round novo, pente cheio.
       shotsFired = 0;
       // No começo do round há tempo de mostrar o sticker.
-      if (m.roundPhase === 'setup' && !clip) viewmodel.inspect();
+      if (m.roundPhase === 'setup' && !clip && !showKnife) viewmodel.inspect();
     }
     quietFor += dt;
     if (shotsFired !== shotsTold) getProps().onShots?.(shotsTold = shotsFired);
@@ -915,7 +921,7 @@ export function createMatchScene(
     const jumped = !previous || (!clip && m.round !== round);
     if (jumped && previous) cut();
     round = m.round;
-    syncTargets(m, frame, step);
+    syncMotion(m, frame, step);
     if (!clip && m !== source) {
       const shots = jumped ? [] : newTracers(source?.activeTracers ?? [], m.activeTracers);
       for (const [a, b] of shots) if (m.units[a]) engage(a, b, m.units[a].weapon);

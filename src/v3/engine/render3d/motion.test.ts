@@ -1,0 +1,252 @@
+// Faca, mira, peek, espaçamento e tática da transmissão, no mesmo código que a cena usa.
+import { readFileSync } from 'node:fs';
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import { MAP_IDS, MAP_TACTICAL_PLANS, MAP_UNIT_POSITIONS } from '../../data/maps.ts';
+import { PRO_TACTICS, tradeDelay, utilityTimeline } from '../../data/proTactics.ts';
+import type { LiveMatchState, MapId, MapMeta } from '../../types.ts';
+import { createLiveMatchFromLineups, tickLiveMatch } from '../liveMatch.ts';
+import { NavPaths } from './navPaths.ts';
+import type { MapNavData } from './navPaths.ts';
+import { parseOpenModel, stripExternalImages } from './openModels.ts';
+import {
+  ActorMotion, angleDelta, AngleSpring, canSee, DRAW_DISTANCE_M, HEAD_HEIGHT_M, KNIFE_SPEED, pathLook, peekOffset, RUN_SPEED, SquadMotion, tradeSpacing, WALK_SPEED, wantsKnife,
+} from './playerMotion.ts';
+import type { MotionGoal } from './playerMotion.ts';
+import { clipRate, gaitWeights, reachWith } from './players3d.ts';
+import { parseSolidBoxes, SolidIndex } from './solids.ts';
+import { knifeParts } from './weaponModels.ts';
+
+const PUBLIC = new URL('../../../../public/', import.meta.url);
+const bytes = (name: string): ArrayBuffer => {
+  const file = readFileSync(new URL(name, PUBLIC));
+  return file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer;
+};
+const json = <T>(name: string) => JSON.parse(readFileSync(new URL(name, PUBLIC), 'utf8')) as T;
+
+function world(id: MapId) {
+  const meta = json<MapMeta>(`maps3d/${id}_meta.json`);
+  const solids = new SolidIndex(parseSolidBoxes(bytes(`maps3d/${id}_solids.bin`)));
+  return { meta, solids, nav: new NavPaths(meta, json<MapNavData>(`maps3d/${id}_nav.json`)), metre: 100 / (meta.radarTransform.scale * 1024) / 0.0254 };
+}
+const mirage = world('de_mirage');
+
+const lineup = (side: string) => (['IGL', 'AWP', 'ENTRY', 'LURKER', 'ANCHOR'] as const).map((role, i) => ({ id: `${side}${i}`, nick: `${side}${i}`, role, skill: 82 }));
+const live = (mapId: MapId): LiveMatchState => createLiveMatchFromLineups({
+  id: `mira-${mapId}`, mapId, seed: 7, stageLabel: 'teste', userMorale: 70, user: lineup('u'), rival: lineup('r'), orders: { trPlanId: MAP_TACTICAL_PLANS[mapId][0].id },
+  opponent: { id: 'x', name: 'X', tag: 'X' } as LiveMatchState['opponent'],
+});
+
+describe('rollout de faca', () => {
+  const base = { phase: 'setup' as const, elapsedSec: 3, toHold: 30, toEnemy: 60, engaged: false };
+  it('corre de faca longe do contato e saca antes do ponto', () => {
+    expect(wantsKnife(base)).toBe(true);
+    expect(wantsKnife({ ...base, toHold: DRAW_DISTANCE_M - 1 })).toBe(false);
+  });
+  it('inimigo perto, tiro ou execução guardam a faca', () => {
+    expect(wantsKnife({ ...base, toEnemy: 12 })).toBe(false);
+    expect(wantsKnife({ ...base, engaged: true })).toBe(false);
+    expect(wantsKnife({ ...base, phase: 'execute' })).toBe(false);
+  });
+});
+
+describe('movimento', () => {
+  const goalAt = (t: number, over: Partial<MotionGoal> = {}): MotionGoal => ({
+    lane: { from: 'TSpawn', to: 'TopofMid', t }, arrived: false, route: [], trailSec: 0, knife: false, engaged: false, toEnemy: 60, rush: true, ...over,
+  });
+  const lane = mirage.nav.path('TSpawn', 'TopofMid');
+  const start = () => {
+    const a = new ActorMotion(1, mirage.nav, mirage.solids, mirage.metre);
+    a.place({ from: lane[0], to: lane[1], t: 0 });
+    return a;
+  };
+  const ahead = (over: Partial<MotionGoal> = {}) => goalAt(0, { lane: { from: lane[0], to: lane[1], t: 1 }, ...over });
+
+  it('acelera aos poucos e corre mais rápido de faca', () => {
+    const [rifle, knife] = [start(), start()];
+    rifle.step(ahead(), 0, 1 / 60);
+    expect(rifle.speed).toBeGreaterThan(0);
+    expect(rifle.speed).toBeLessThan(1.5);
+    // Alvo a poucos metros: sem o passo apertado de quem ficou para trás.
+    const near = () => 4.5 * mirage.metre / mirage.nav.laneLength(lane[0], lane[1]);
+    let [r, k] = [0, 0];
+    for (let i = 1; i < 50; i++) {
+      const at = (a: ActorMotion) => ({ from: lane[0], to: lane[1], t: Math.min(1, a.lane!.t + near()) });
+      rifle.step(goalAt(0, { lane: at(rifle) }), i / 60, 1 / 60);
+      knife.step(goalAt(0, { lane: at(knife), knife: true }), i / 60, 1 / 60);
+      [r, k] = [rifle.speed, knife.speed];
+    }
+    expect(r).toBeCloseTo(RUN_SPEED, 1);
+    expect(k).toBeCloseTo(KNIFE_SPEED, 1);
+  });
+
+  it('counter-strafe para em até 150 ms', () => {
+    const a = start();
+    for (let i = 0; i < 60; i++) a.step(goalAt(0, { lane: { from: lane[0], to: lane[1], t: Math.min(1, a.lane!.t + 0.1) } }), i / 60, 1 / 60);
+    expect(a.speed).toBeGreaterThan(4);
+    for (let i = 0; i < 9; i++) a.step(goalAt(0, { lane: { ...a.lane! }, engaged: true }), 1 + i / 60, 1 / 60);
+    expect(a.speed).toBe(0);
+  });
+
+  it('anda em silêncio perto do inimigo', () => {
+    const a = start();
+    const t = 4 * mirage.metre / mirage.nav.laneLength(lane[0], lane[1]);
+    for (let i = 0; i < 60; i++) a.step(goalAt(0, { lane: { from: lane[0], to: lane[1], t: Math.min(1, a.lane!.t + t) }, toEnemy: 10, rush: false }), i / 60, 1 / 60);
+    expect(a.speed).toBeLessThanOrEqual(WALK_SPEED + 1e-6);
+  });
+
+  it('peek abre o ombro e volta, sem salto', () => {
+    for (let seed = 0; seed < 10; seed++) {
+      const path = Array.from({ length: 2000 }, (_, i) => peekOffset(i / 100, seed));
+      expect(Math.max(...path.map(Math.abs))).toBeGreaterThan(0.5);
+      expect(Math.max(...path.map(Math.abs))).toBeLessThanOrEqual(1);
+      // Parado a maior parte do tempo: é ombro, não dança.
+      expect(path.filter((v) => v === 0).length).toBeGreaterThan(path.length * 0.4);
+    }
+  });
+});
+
+describe('câmera', () => {
+  it('a mola chega ao alvo sem passar e pelo lado curto', () => {
+    const spring = new AngleSpring();
+    spring.snap(3);
+    let last = Math.abs(angleDelta(spring.value, -3));
+    const speeds: number[] = [];
+    for (let i = 0; i < 90; i++) {
+      spring.step(-3, 0.3, 1 / 60);
+      const left = Math.abs(angleDelta(spring.value, -3));
+      expect(left).toBeLessThanOrEqual(last + 1e-6);
+      speeds.push(last - left);
+      last = left;
+    }
+    expect(last).toBeLessThan(0.01);
+    // Acelera e freia: o pico de giro não é no primeiro quadro.
+    expect(speeds.indexOf(Math.max(...speeds))).toBeGreaterThan(0);
+  });
+
+  it('na esquina, mira o ponto visível mais longe, na altura da cabeça', () => {
+    const wall = new SolidIndex([{ minX: 1, minY: 0, minZ: -10, maxX: 20, maxY: 4, maxZ: 6 }]);
+    const path = [...Array.from({ length: 8 }, (_, i) => ({ x: 0, y: 0, z: i + 1 })), ...Array.from({ length: 10 }, (_, i) => ({ x: i + 1, y: 0, z: 8 }))];
+    const look = pathLook({ x: 0, y: 0, z: 0 }, path, wall, 1)!;
+    expect(look.y).toBeCloseTo(HEAD_HEIGHT_M);
+    expect(canSee({ x: 0, y: 0, z: 0 }, { ...look, y: 0 }, wall, 1)).toBe(true);
+    // Mais perto da esquina, a mira varre para dentro do corredor.
+    const closer = pathLook({ x: 0, y: 0, z: 6 }, path, wall, 1)!;
+    expect(closer.x).toBeGreaterThan(look.x);
+  });
+
+  it.each(MAP_IDS)('%s: a mira fica na altura da cabeça e longe da parede', (id) => {
+    const { nav, solids, metre, meta } = id === 'de_mirage' ? mirage : world(id);
+    let m = live(id);
+    const squad = new SquadMotion(10, nav, solids, metre);
+    let [looks, blind, steep, knives, jump] = [0, 0, 0, 0, 0];
+    for (let i = 0; i < 60 * 25 && m.round === 1; i++) {
+      if (i % 4 === 0) m = tickLiveMatch(m, 4 / 60, meta);
+      const before = squad.actors.map((a) => a.yaw.value);
+      squad.update(m, { dt: 1 / 60, time: i / 60, clock: i / 60 });
+      if (i === 30) knives = squad.actors.filter((a) => a.knife).length;
+      squad.actors.forEach((a, k) => {
+        if (i) jump = Math.max(jump, Math.abs(angleDelta(before[k], a.yaw.value)));
+        if (!m.units[k].alive || !a.look || i % 6) return;
+        looks++;
+        const { at } = a.motion;
+        // 1,2 m à frente, na direção em que a câmera aponta de fato.
+        const front = { x: at.x + Math.sin(a.yaw.value) * 1.2 * metre, y: at.y, z: at.z + Math.cos(a.yaw.value) * 1.2 * metre };
+        if (!canSee(at, front, solids, metre)) blind++;
+        if (Math.abs(a.pitch.value) > 0.45) steep++;
+      });
+    }
+    expect(knives).toBe(10);
+    expect(looks).toBeGreaterThan(500);
+    expect(blind / looks).toBeLessThan(0.05);
+    expect(steep / looks).toBeLessThan(0.05);
+    // Menos de 20 graus por quadro: nenhum corte seco de câmera.
+    expect(jump).toBeLessThan(0.35);
+  });
+});
+
+describe('tática', () => {
+  it.each(MAP_IDS)('%s: cada CT tem posição real, com ângulos que existem', (id) => {
+    const { meta, nav } = id === 'de_mirage' ? mirage : world(id);
+    const tactics = PRO_TACTICS[id];
+    expect([...tactics.ct.map((s) => s.node)].sort()).toEqual([...MAP_UNIT_POSITIONS[id].ct].sort());
+    expect(new Set(tactics.ct.map((s) => s.role)).size).toBe(5);
+    const angles = [...tactics.ct.flatMap((s) => s.watch), ...Object.values(tactics.clear).flat(), ...Object.values(tactics.retake).flat()];
+    for (const name of angles) expect(meta.landmarks[name], name).toBeDefined();
+    for (const s of tactics.ct) for (const w of s.watch) expect(nav.graphDistance(s.node, w), `${s.node} ${w}`).toBeLessThan(Infinity);
+  });
+
+  it('Mirage: AWP na janela, âncora no B e as três jogadas com as smokes certas', () => {
+    const at = (role: string) => PRO_TACTICS.de_mirage.ct.find((s) => s.role === role)!.node;
+    expect([at('AWP'), at('ANCHOR')]).toEqual(['SnipersNest', 'BombsiteB']);
+    const plan = (id: string) => MAP_TACTICAL_PLANS.de_mirage.find((p) => p.id === id)!;
+    // Exec A: escada, jungle e CT; entrada por Palácio e Rampa.
+    expect(plan('mirage-exec-a').smokes).toEqual(['Stairs', 'Jungle', 'CTSpawn']);
+    expect(plan('mirage-exec-a').routes.map((r) => r[0])).toEqual(expect.arrayContaining(['PalaceInterior', 'TRamp']));
+    // Split pelo meio: janela e conector.
+    expect(plan('mirage-split-b').smokes).toEqual(['SnipersNest', 'Connector']);
+    // Exec B pelo tapete: mercado na porta e na janela, molotov na van.
+    expect(plan('mirage-exec-b')).toMatchObject({ smokes: ['Shop', 'SnipersNest'], molly: 'Truck' });
+  });
+
+  it('smokes, molotov e flash saem nesta ordem', () => {
+    for (const plan of Object.values(MAP_TACTICAL_PLANS).flat()) {
+      const line = utilityTimeline(plan);
+      expect(line.map((t) => t.at)).toEqual([...line.map((t) => t.at)].sort((a, b) => a - b));
+      expect(line.map((t) => t.kind)).toEqual([...plan.smokes.map(() => 'smoke'), 'molotov', 'flash']);
+    }
+  });
+
+  it('quem vem atrás chega de 1,8 a 2,5 s depois da entrada', () => {
+    const units = live('de_mirage').units.map((u) => ({ ...u, side: 'TR' as const, progress: 0, targetLandmark: 'BombsiteA', route: [] }));
+    const spacing = tradeSpacing(units);
+    expect(spacing.filter((s) => s === 0)).toHaveLength(1);
+    for (const s of spacing.filter((v) => v > 0)) {
+      expect(s).toBeGreaterThanOrEqual(1.8);
+      expect(s).toBeLessThanOrEqual(2.5);
+    }
+    expect(tradeDelay('ENTRY')).toBe(0);
+  });
+});
+
+describe('modelos abertos', () => {
+  it('tira a imagem externa que não vem no pacote e o modelo continua válido', async () => {
+    const data = bytes('models/props/k-survival-barrel.glb');
+    const clean = stripExternalImages(data);
+    expect(new TextDecoder().decode(clean)).not.toContain('colormap.png');
+    const { scene } = await parseOpenModel(data);
+    expect(new THREE.Box3().setFromObject(scene).isEmpty()).toBe(false);
+  });
+
+  it('knife.glb vira faca e braço para cada lado', async () => {
+    const { scene } = await parseOpenModel(bytes('models/weapons/knife.glb'));
+    const { knife, arm } = knifeParts(scene, 'CT');
+    expect(knife.map((p) => p.material)).toContain('blade');
+    expect(arm.map((p) => p.material).sort()).toEqual(['gloveCT', 'palmCT', 'rubber', 'sleeveCT']);
+  });
+
+  it('a passada mistura parado, andar e correr pela velocidade real', () => {
+    expect(gaitWeights(0)).toEqual({ Idle: 1, Walk: 0, Run: 0 });
+    expect(gaitWeights(WALK_SPEED * 0.9).Walk).toBeGreaterThan(0.95);
+    expect(gaitWeights(RUN_SPEED).Run).toBe(1);
+    for (const v of [0, 0.7, 2, 3.5, 6]) expect(Object.values(gaitWeights(v)).reduce((a, b) => a + b)).toBeCloseTo(1);
+    expect(clipRate('Run', RUN_SPEED)).toBeGreaterThan(clipRate('Run', 4));
+  });
+
+  it('o braço do soldado alcança a arma sem esticar o osso', () => {
+    // Só o esqueleto: em node não há imagem para as fotos do uniforme.
+    const root = new THREE.Group();
+    const bone = (parent: THREE.Object3D, y: number) => { const b = new THREE.Bone(); b.position.y = y; parent.add(b); return b; };
+    const upper = bone(root, 1.4);
+    const lower = bone(upper, 0.23);
+    const hand = bone(lower, 0.24);
+    root.scale.setScalar(0.77);
+    root.rotation.y = 1.1;
+    root.updateMatrixWorld(true);
+    const target = root.localToWorld(new THREE.Vector3(-0.1, 1.3, 0.3));
+    reachWith({ upper, lower, hand }, target, new THREE.Vector3(0, -1, 0));
+    root.updateMatrixWorld(true);
+    expect(hand.getWorldPosition(new THREE.Vector3()).distanceTo(target)).toBeLessThan(1e-3);
+    expect(lower.getWorldPosition(new THREE.Vector3()).y).toBeLessThan(target.y + 0.05);
+  });
+});

@@ -7,7 +7,10 @@ import type { MapId } from '../../types.ts';
 import { patchMaterial } from './environment.ts';
 import type { LightUniforms } from './environment.ts';
 import type { MapNavData, NavPoint } from './navPaths.ts';
-import { loadPbrTextures, PBR_INFO, seeded, tileNoise } from './textures.ts';
+import type { SolidBox } from './solids.ts';
+import { bakedGeometry, loadOpenModel } from './openModels.ts';
+import type { OpenModelId } from './openModels.ts';
+import { disposeTextures, loadPbrTextures, PBR_INFO, seeded, texturesOf, tileNoise } from './textures.ts';
 import type { PbrTextures, Rand } from './textures.ts';
 
 type PropKind = 'crate' | 'smallCrate' | 'barrel' | 'pallet' | 'sandbags' | 'container';
@@ -202,6 +205,33 @@ function container(b: PropBuilder, m: THREE.Matrix4, color: number): void {
   for (const z of [-0.6, -0.2, 0.2, 0.6]) b.add(box(0.06, h * 0.85, 0.05, w / 2 + 0.07, h / 2, z), 0x9aa0a4, m);
 }
 
+/** Estica a geometria para a medida pedida em metros, com a base no chão. */
+function fit(geometry: THREE.BufferGeometry, [w, h, d]: [number, number, number]): void {
+  geometry.computeBoundingBox();
+  let size = geometry.boundingBox!.getSize(new THREE.Vector3());
+  // Comprido no eixo pedido.
+  if ((size.x > size.z) !== (w > d) && Math.abs(size.x - size.z) > 1e-3 && w !== d) geometry.rotateY(Math.PI / 2);
+  geometry.computeBoundingBox();
+  size = geometry.boundingBox!.getSize(new THREE.Vector3());
+  const { min } = geometry.boundingBox!;
+  geometry.translate(-min.x - size.x / 2, -min.y, -min.z - size.z / 2).scale(w / size.x, h / size.y, d / size.z);
+}
+
+/** Escuro no meio e transparente na borda: a sombra de contato embaixo de quem encosta no chão. */
+export function createContactShadowMaterial(opacity = 0.55): THREE.MeshBasicMaterial {
+  const size = 64;
+  const data = new Uint8Array(size * size * 4);
+  for (let i = 0; i < size * size; i++) {
+    const r = Math.hypot(((i % size) + 0.5) / size - 0.5, (Math.floor(i / size) + 0.5) / size - 0.5) * 2;
+    const k = Math.max(0, 1 - r);
+    data[i * 4 + 3] = k * k * (3 - 2 * k) * 255;
+  }
+  const map = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
+  map.minFilter = map.magFilter = THREE.LinearFilter;
+  map.needsUpdate = true;
+  return new THREE.MeshBasicMaterial({ map, color: 0x000000, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+}
+
 // ─── Letras pintadas ─────────────────────────────────────────────────────────
 
 /** "A" e "B" de stencil, desenhadas por distância a segmentos: funciona em node, sem canvas. */
@@ -266,12 +296,16 @@ export interface MapPropsOptions {
   sites: { A: NavPoint; B: NavPoint };
   /** Outros callouts onde vale pôr objetos. */
   spots: NavPoint[];
+  /** Um modelo entrou em cena depois do primeiro quadro: a sombra precisa ser refeita. */
+  onChange?: () => void;
 }
 
 export interface MapProps {
   group: THREE.Group;
   /** Quantos objetos foram postos, para teste. */
   placed: number;
+  /** AABBs dos objetos postos, para a colisão. */
+  solids: SolidBox[];
   dispose: () => void;
 }
 
@@ -283,15 +317,35 @@ export function createMapProps(options: MapPropsOptions): MapProps {
   group.name = 'map-props';
   const builder = new PropBuilder();
   const planks = new PropBuilder(true);
-  const lanePoints: THREE.Vector3[] = Object.values(nav?.lanes ?? {}).flat().map(([x, y, z]) => new THREE.Vector3(x, y, z));
+  // Barris e containers ficam separados: quando o .glb chega, o desenho procedural deles sai de cena.
+  const barrels = new PropBuilder();
+  const containers = new PropBuilder();
+  const models: Record<'barrel' | 'container' | 'case', { at: THREE.Matrix4; color: number }[]> = { barrel: [], container: [], case: [] };
+  /** Mancha de contato no chão, em metros. */
+  const shadows: THREE.Matrix4[] = [];
+  const shadow = (m: THREE.Matrix4, size: number) => shadows.push(m.clone().multiply(new THREE.Matrix4().makeScale(size, 1, size)));
+  // Trechos, não pontos: num corredor reto só as pontas são gravadas, e a caixa caía no meio dele.
+  const laneSegments = Object.values(nav?.lanes ?? {}).flatMap((points) => points.slice(1).map((b, i) => [points[i], b] as const));
+  const solids: SolidBox[] = [];
   const taken: { at: THREE.Vector3; r: number }[] = [];
   let placed = 0;
 
   /** Livre se não cobre o caminho da câmera nem outro objeto. */
   const free = (at: THREE.Vector3, r: number) => {
     const lane = 0.75 * metre + r;
-    for (const p of lanePoints) if (Math.abs(p.y - at.y) < 2 * metre && Math.hypot(p.x - at.x, p.z - at.z) < lane) return false;
+    for (const [a, b] of laneSegments) {
+      if (Math.min(a[1], b[1]) > at.y + 2 * metre || Math.max(a[1], b[1]) < at.y - 2 * metre) continue;
+      const [dx, dz] = [b[0] - a[0], b[2] - a[2]];
+      const t = Math.min(1, Math.max(0, ((at.x - a[0]) * dx + (at.z - a[2]) * dz) / (dx * dx + dz * dz || 1)));
+      if (Math.hypot(a[0] + dx * t - at.x, a[2] + dz * t - at.z) < lane) return false;
+    }
     return !taken.some((t) => Math.hypot(t.at.x - at.x, t.at.z - at.z) < t.r + r);
+  };
+
+  /** Registra a AABB de um objeto de `w` por `d` metros e `h` de altura, já no lugar. */
+  const solid = (m: THREE.Matrix4, w: number, h: number, d: number, x = 0, y = 0, z = 0) => {
+    const b = new THREE.Box3(new THREE.Vector3(x - w / 2, y, z - d / 2), new THREE.Vector3(x + w / 2, y + h, z + d / 2)).applyMatrix4(m);
+    solids.push({ minX: b.min.x, minY: b.min.y, minZ: b.min.z, maxX: b.max.x, maxY: b.max.y, maxZ: b.max.z });
   };
 
   /** Pontos de parede ao redor, por raios horizontais na altura da cintura. */
@@ -309,21 +363,21 @@ export function createMapProps(options: MapPropsOptions): MapProps {
     return hits;
   };
 
-  /** Encosta um objeto de raio `r` (metros) na parede, de frente para ela, com chão embaixo. */
-  const against = (mesh: LocalMesh, hit: Hit, r: number, lift = 0): THREE.Matrix4 | null => {
+  /** Encosta um objeto de raio `r` (metros) na parede, de frente para ela, com chão embaixo. `reach` é até onde ele vai para os lados. */
+  const against = (mesh: LocalMesh, hit: Hit, r: number, reach = r): THREE.Matrix4 | null => {
     const normal = new THREE.Vector3(hit.normal.x, 0, hit.normal.z).normalize();
     const at = hit.point.clone().addScaledVector(normal, (r + 0.06) * metre);
     const floor = mesh.cast(at.clone().setY(at.y + 0.2 * metre), new THREE.Vector3(0, -1, 0), 2.5 * metre);
     if (!floor || floor.normal.y < 0.8) return null;
-    at.y = floor.point.y + lift;
+    at.y = floor.point.y;
     // Nada pode entrar na parede pelos lados.
     const tangent = new THREE.Vector3(-normal.z, 0, normal.x);
     for (const s of [1, -1]) {
-      const side = mesh.cast(at.clone().setY(at.y + 0.4 * metre), tangent.clone().multiplyScalar(s), r * metre);
+      const side = mesh.cast(at.clone().setY(at.y + 0.4 * metre), tangent.clone().multiplyScalar(s), reach * metre);
       if (side) return null;
     }
-    if (!free(at, r * metre)) return null;
-    taken.push({ at, r: r * metre });
+    if (!free(at, reach * metre)) return null;
+    taken.push({ at, r: reach * metre });
     const yaw = Math.atan2(normal.x, normal.z) + (rand() - 0.5) * 0.12;
     return new THREE.Matrix4().compose(at, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(metre, metre, metre));
   };
@@ -340,11 +394,14 @@ export function createMapProps(options: MapPropsOptions): MapProps {
     let stacks = 0;
     for (const hit of hits) {
       if (stacks >= 3) break;
-      const m = against(mesh, hit, 0.8);
+      const m = against(mesh, hit, 0.8, 1.75);
       if (!m) continue;
       crate(planks, m, 1.3, style.crate, rand);
-      if (rand() < 0.6) crate(planks, m.clone().multiply(new THREE.Matrix4().makeTranslation(0.1, 1.3, 0.05)), 0.9, style.crate, rand);
-      else crate(planks, m.clone().multiply(new THREE.Matrix4().makeTranslation(1.15, 0, 0.1)), 0.9, style.crate, rand);
+      solid(m, 1.3, 1.3, 1.3);
+      const [x, y, z] = rand() < 0.6 ? [0.1, 1.3, 0.05] : [1.15, 0, 0.1];
+      crate(planks, m.clone().multiply(new THREE.Matrix4().makeTranslation(x, y, z)), 0.9, style.crate, rand);
+      solid(m, 0.9, 0.9, 0.9, x, y, z);
+      shadow(m, 2.1);
       stacks++;
       placed++;
     }
@@ -382,30 +439,65 @@ export function createMapProps(options: MapPropsOptions): MapProps {
       if (done >= 2) break;
       const kind = style.kinds[Math.floor(rand() * style.kinds.length)];
       const size = { crate: 0.75, smallCrate: 0.5, barrel: 0.35, pallet: 0.7, sandbags: 1, container: 3.1 }[kind];
-      const m = against(mesh, hit, size);
+      const reach = { crate: 0.8, smallCrate: 0.6, barrel: 0.95, pallet: 0.9, sandbags: 1.25, container: 3.3 }[kind];
+      const m = against(mesh, hit, size, reach);
       if (!m) continue;
       const pick = (list: number[]) => list[Math.floor(rand() * list.length)];
-      if (kind === 'crate') crate(planks, m, 1.1, style.crate, rand);
-      else if (kind === 'smallCrate') crate(planks, m, 0.75, style.crate, rand);
-      else if (kind === 'barrel') {
-        barrel(builder, m, pick(style.barrel));
-        barrel(builder, m.clone().multiply(new THREE.Matrix4().makeTranslation(0.62, 0, 0.05)), pick(style.barrel));
-      } else if (kind === 'pallet') pallet(planks, m, style.crate, rand, 1 + Math.floor(rand() * 3));
-      else if (kind === 'sandbags') sandbags(builder, m, rand);
-      // O container fica de lado para a parede: gira 90° para encostar o comprido.
-      else container(builder, m.clone().multiply(new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(0, 0, 0.0)), pick(style.container));
+      const at = (x: number, y = 0, z = 0) => m.clone().multiply(new THREE.Matrix4().makeTranslation(x, y, z));
+      if (kind === 'crate') {
+        crate(planks, m, 1.1, style.crate, rand);
+        solid(m, 1.1, 1.1, 1.1);
+        // Maleta de armas largada em cima da caixa.
+        if (rand() < 0.5) models.case.push({ at: at(0, 1.1), color: 0x5b6148 });
+      } else if (kind === 'smallCrate') {
+        crate(planks, m, 0.75, style.crate, rand);
+        solid(m, 0.75, 0.75, 0.75);
+      } else if (kind === 'barrel') {
+        for (const [x, z] of [[0, 0], [0.62, 0.05]]) {
+          const color = pick(style.barrel);
+          barrel(barrels, at(x, 0, z), color);
+          models.barrel.push({ at: at(x, 0, z), color });
+          solid(m, 0.6, 0.9, 0.6, x, 0, z);
+        }
+      } else if (kind === 'pallet') {
+        const stack = 1 + Math.floor(rand() * 3);
+        pallet(planks, m, style.crate, rand, stack);
+        solid(m, 1.2, stack * 0.15, 1.2);
+      } else if (kind === 'sandbags') {
+        sandbags(builder, m, rand);
+        solid(m, 2.3, 0.55, 0.35);
+      } else {
+        // O container fica de lado para a parede: gira 90° para encostar o comprido.
+        const side = m.clone().multiply(new THREE.Matrix4().makeRotationY(Math.PI / 2));
+        const color = pick(style.container);
+        container(containers, side, color);
+        models.container.push({ at: side, color });
+        solid(side, 6, 2.6, 2.44);
+      }
+      shadow(m, reach * 2.1);
       done++;
       placed++;
     }
   }
 
-  const geometry = builder.build();
   const solidMaterial = patchMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.05 }), light);
-  if (geometry) {
+  const drawn = [builder, barrels, containers].map((b, i) => {
+    const geometry = b.build();
+    if (!geometry) return null;
     const mesh = new THREE.Mesh(geometry, solidMaterial);
-    mesh.name = 'props';
+    mesh.name = ['props', 'barrels', 'containers'][i];
     mesh.castShadow = mesh.receiveShadow = true;
     group.add(mesh);
+    return mesh;
+  });
+  const contactMaterial = createContactShadowMaterial();
+  const contactGeometry = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0.02, 0);
+  if (shadows.length) {
+    const contact = new THREE.InstancedMesh(contactGeometry, contactMaterial, shadows.length);
+    contact.name = 'contact-shadows';
+    contact.renderOrder = 1;
+    shadows.forEach((m, i) => contact.setMatrixAt(i, m));
+    group.add(contact);
   }
   // Madeira das caixas e paletes: cor por vértice até a foto chegar.
   const plankGeometry = planks.build();
@@ -418,10 +510,10 @@ export function createMapProps(options: MapPropsOptions): MapProps {
     mesh.castShadow = mesh.receiveShadow = true;
     group.add(mesh);
     void loadPbrTextures('wood_planks').then((set) => {
-      if (!set || disposed) return set && Object.values(set).forEach((t: THREE.Texture) => t.dispose());
+      if (!set || disposed) return disposeTextures(set);
       photo = set;
       const { mean, metres } = PBR_INFO.wood_planks;
-      for (const t of Object.values(set) as THREE.Texture[]) t.repeat.setScalar(1 / metres);
+      for (const t of texturesOf(set)) t.repeat.setScalar(1 / metres);
       // Dividir pela média deixa o tom com a cor da caixa; meio a meio com a cor da própria foto.
       const grey = (mean[0] + mean[1] + mean[2]) / 3;
       plankMaterial.color.setRGB(...(mean.map((c) => 0.5 / c + 0.5 / grey) as [number, number, number]), THREE.LinearSRGBColorSpace);
@@ -431,15 +523,63 @@ export function createMapProps(options: MapPropsOptions): MapProps {
   }
   group.add(...decals);
 
+  // ── Modelos abertos (Kenney, CC0) com a foto de metal enferrujado por cima ──
+  const metal = patchMaterial(new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0.35 }), light);
+  const modelGeometry: THREE.BufferGeometry[] = [];
+  let rust: PbrTextures | null = null;
+  const place = async (id: OpenModelId & keyof typeof models, size: [number, number, number], replaces: THREE.Mesh | null) => {
+    if (!models[id].length) return;
+    const gltf = await loadOpenModel(id);
+    if (!gltf || disposed) return;
+    const parts = bakedGeometry(gltf.scene);
+    const geometry = mergeGeometries(parts, false);
+    parts.forEach((p) => p.dispose());
+    if (!geometry) return;
+    fit(geometry, size);
+    woodUv(geometry);
+    modelGeometry.push(geometry);
+    const mesh = new THREE.InstancedMesh(geometry, metal, models[id].length);
+    mesh.name = `model-${id}`;
+    mesh.castShadow = mesh.receiveShadow = true;
+    models[id].forEach(({ at, color }, i) => {
+      mesh.setMatrixAt(i, at);
+      mesh.setColorAt(i, new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.12));
+    });
+    if (replaces) replaces.visible = false;
+    group.add(mesh);
+    options.onChange?.();
+  };
+  void Promise.all([
+    place('barrel', [0.6, 0.9, 0.6], drawn[1]), place('container', [6, 2.6, 2.44], drawn[2]), place('case', [0.8, 0.32, 0.5], null),
+  ]).then(async () => {
+    if (disposed || !modelGeometry.length) return;
+    const set = await loadPbrTextures('rusty_metal_02');
+    if (!set || disposed) return disposeTextures(set);
+    rust = set;
+    const { mean, metres } = PBR_INFO.rusty_metal_02;
+    for (const t of texturesOf(set)) t.repeat.setScalar(1 / metres);
+    // A pintura manda na cor: a foto entra dividida pela média dela, meio apagada.
+    metal.color.setRGB(...(mean.map((c) => 0.35 / c + 0.65 / ((mean[0] + mean[1] + mean[2]) / 3)) as [number, number, number]), THREE.LinearSRGBColorSpace);
+    Object.assign(metal, { map: set.diff, normalMap: set.nor, roughnessMap: set.rough, roughness: 1 });
+    metal.needsUpdate = true;
+  });
+
   return {
     group,
     placed,
+    solids,
     dispose() {
       disposed = true;
-      if (photo) Object.values(photo).forEach((t: THREE.Texture) => t.dispose());
+      disposeTextures(photo);
+      disposeTextures(rust);
+      modelGeometry.forEach((g) => g.dispose());
+      metal.dispose();
+      contactGeometry.dispose();
+      contactMaterial.map?.dispose();
+      contactMaterial.dispose();
       plankGeometry?.dispose();
       plankMaterial.dispose();
-      geometry?.dispose();
+      drawn.forEach((mesh) => mesh?.geometry.dispose());
       solidMaterial.dispose();
       letterGeometry.dispose();
       for (const m of letterMaterials) {

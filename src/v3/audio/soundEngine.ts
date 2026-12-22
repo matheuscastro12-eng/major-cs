@@ -1,4 +1,4 @@
-// Som procedural em Web Audio, sem arquivos. A UI chama; a engine nunca importa este módulo.
+// Som em Web Audio: procedural, com gravações CC0 por cima nos tiros, passos e na C4. A UI chama; a engine nunca importa este módulo.
 // Sem AudioContext (SSR, teste, navegador bloqueado) toda função vira um no-op silencioso.
 
 import type { VenueThemeId } from '../data/tournaments.ts';
@@ -163,6 +163,46 @@ function burst(output: Output, { at = 0, duration, gain, filter, freq, q = 1, at
   source.stop(start + duration + 0.02);
 }
 
+// ─── Amostras ────────────────────────────────────────────────────────────────
+
+/** Gravações CC0 de public/audio/sfx. Enquanto uma não chega, ou sem rede, vale o som sintetizado. */
+export const SFX_FILES = ['awp_fire', 'ak47_distant_b', 'c4_explode', 'step_concrete_1', 'step_stone_2', 'impact_concrete_1', 'ricochet_1'] as const;
+export type SfxId = (typeof SFX_FILES)[number];
+const samples = new Map<SfxId, AudioBuffer | null>();
+let samplesAsked = false;
+
+function requestSamples(ctx: AudioContext): void {
+  if (samplesAsked) return;
+  samplesAsked = true;
+  if (typeof window === 'undefined' || typeof fetch !== 'function' || !/^https?:$/.test(window.location?.protocol ?? '')) return;
+  for (const id of SFX_FILES) {
+    void fetch(`${import.meta.env?.BASE_URL ?? '/'}audio/sfx/${id}.ogg`)
+      .then((r) => (r.ok && !r.headers.get('content-type')?.includes('text/html') ? r.arrayBuffer() : Promise.reject(new Error(id))))
+      .then((data) => ctx.decodeAudioData(data))
+      .then((buffer) => samples.set(id, buffer))
+      // Safari antigo não lê ogg: fica o sintetizador.
+      .catch(() => samples.set(id, null));
+  }
+}
+
+/** Toca a gravação e devolve true; false = quem chamou sintetiza. */
+function sample({ ctx, out, now }: Output, id: SfxId, { gain, at = 0, rate = 1, cut = 20000 }: { gain: number; at?: number; rate?: number; cut?: number }): boolean {
+  requestSamples(ctx);
+  const buffer = samples.get(id);
+  if (!buffer) return false;
+  const source = ctx.createBufferSource();
+  const filter = ctx.createBiquadFilter();
+  const env = ctx.createGain();
+  source.buffer = buffer;
+  source.playbackRate.value = rate;
+  filter.type = 'lowpass';
+  filter.frequency.value = cut;
+  env.gain.value = gain;
+  source.connect(filter).connect(env).connect(out);
+  source.start(now + at);
+  return true;
+}
+
 const clamp01 = (v: number) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0);
 
 /** Intervalo entre bipes da C4: de 1 s com 40 s no relógio até 0,15 s no fim. */
@@ -281,6 +321,11 @@ export function playWeaponShot(weapon: ShotSoundId, distance = 0): void {
   const far = clamp01(distance);
   const level = (1 - far * 0.82) * 0.75;
   withAudio((o) => {
+    const cut = 18000 - far * 15000;
+    if (weapon === 'AWP' && sample(o, 'awp_fire', { gain: 0.95 * level, cut })) return;
+    // Rajada do outro lado do mapa: a gravação já vem com o eco da distância.
+    if (far > 0.22 && !v.silenced && weapon !== 'KNIFE' && v.tail[1] > 0.25
+      && sample(o, 'ak47_distant_b', { gain: 0.85 * level, rate: weapon === 'AK-47' ? 1 : 1.12, cut })) return;
     tone(o, { freq: v.body[0], to: v.body[1], duration: 0.11 + v.tail[1] * 0.18, gain: v.bodyGain * level, type: 'triangle' });
     burst(o, { duration: v.crack[1], gain: v.crack[2] * level * (1 - far * 0.55), filter: v.silenced ? 'bandpass' : 'highpass', freq: v.crack[0] * (1 - far * 0.5), attack: 0.001 });
     if (!v.silenced) burst(o, { duration: 0.045, gain: v.crack[2] * level * 0.8, filter: 'lowpass', freq: 900, attack: 0.001 });
@@ -316,9 +361,30 @@ export function playMolotov(distance = 0): void {
   });
 }
 
+/** Passo de bota. `surface` escolhe a gravação; quem anda devagar não faz barulho e nem chega aqui. */
+export function playFootstep(distance = 0, surface: 'concrete' | 'stone' = 'stone', left = false): void {
+  const level = (1 - clamp01(distance)) ** 1.6;
+  if (level < 0.03) return;
+  withAudio((o) => {
+    if (sample(o, surface === 'concrete' ? 'step_concrete_1' : 'step_stone_2', { gain: 0.4 * level, rate: left ? 0.94 : 1.05, cut: 2500 + level * 9000 })) return;
+    burst(o, { duration: 0.07, gain: 0.12 * level, filter: 'lowpass', freq: left ? 520 : 610 });
+    burst(o, { at: 0.012, duration: 0.03, gain: 0.05 * level, filter: 'bandpass', freq: 1900 });
+  });
+}
+
+/** Bala na parede. De vez em quando, ricochete. */
+export function playImpact(distance = 0, ricochet = false): void {
+  const level = 1 - clamp01(distance) * 0.85;
+  withAudio((o) => {
+    if (sample(o, ricochet ? 'ricochet_1' : 'impact_concrete_1', { gain: 0.3 * level, cut: 4000 + level * 12000 })) return;
+    burst(o, { duration: 0.05, gain: 0.1 * level, filter: 'bandpass', freq: 2100 });
+  });
+}
+
 export function playExplosion(distance = 0): void {
   const level = 1 - clamp01(distance) * 0.7;
   withAudio((o) => {
+    if (sample(o, 'c4_explode', { gain: 1.1 * level, cut: 3000 + level * 15000 })) return;
     tone(o, { freq: 88, to: 24, duration: 0.7, gain: 0.75 * level });
     burst(o, { duration: 0.12, gain: 0.5 * level, filter: 'highpass', freq: 1400, attack: 0.001 });
     burst(o, { duration: 1.3, gain: 0.42 * level, filter: 'lowpass', freq: 420, attack: 0.008 });

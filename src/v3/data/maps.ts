@@ -37,7 +37,7 @@ export interface MapUnitPositions {
 export const MAP_UNIT_POSITIONS: Record<MapId, MapUnitPositions> = {
   de_mirage: {
     tr: ['PalaceInterior', 'TopofMid', 'Scaffolding', 'Apartments', 'TRamp'],
-    ct: ['CTSpawn', 'Stairs', 'Jungle', 'SnipersNest', 'BombsiteB'],
+    ct: ['Jungle', 'SnipersNest', 'Stairs', 'CTSpawn', 'BombsiteB'],
     siteA: 'BombsiteA', siteB: 'BombsiteB', mid: 'Middle',
     smokes: ['Stairs', 'Jungle', 'CTSpawn'], molly: 'Scaffolding',
     calloutLabels: [
@@ -59,7 +59,7 @@ export const MAP_UNIT_POSITIONS: Record<MapId, MapUnitPositions> = {
   },
   de_dust2: {
     tr: ['LongA', 'TopofMid', 'Catwalk', 'UpperTunnel', 'Side'],
-    ct: ['UnderA', 'ARamp', 'CTSpawn', 'MidDoors', 'BombsiteB'],
+    ct: ['CTSpawn', 'MidDoors', 'ARamp', 'UnderA', 'BombsiteB'],
     siteA: 'BombsiteA', siteB: 'BombsiteB', mid: 'Middle',
     smokes: ['CTSpawn', 'ARamp', 'MidDoors'], molly: 'ExtendedA',
     calloutLabels: [
@@ -117,11 +117,13 @@ export const MAP_UNIT_POSITIONS: Record<MapId, MapUnitPositions> = {
 /**
  * Corredores caminháveis entre landmarks. As unidades andam de vértice em vértice,
  * então as rotas dos planos podem citar só os pontos importantes.
+ * Mirage: o rato não liga o beco ao L. Na malha do mapa o túnel termina embaixo de uma laje fechada, e o
+ * corredor que existia aqui subia através dela.
  */
 export const MAP_LANES: Record<MapId, [string, string][]> = {
   de_mirage: [
     ['TSpawn', 'TopofMid'], ['TSpawn', 'PalaceAlley'], ['TSpawn', 'SideAlley'], ['SideAlley', 'TopofMid'],
-    ['SideAlley', 'House'], ['House', 'BackAlley'], ['BackAlley', 'Apartments'], ['BackAlley', 'Underpass'],
+    ['SideAlley', 'House'], ['House', 'BackAlley'], ['BackAlley', 'Apartments'],
     ['Apartments', 'BombsiteB'], ['Apartments', 'Truck'], ['Truck', 'BombsiteB'],
     ['PalaceAlley', 'TRamp'], ['PalaceAlley', 'PalaceInterior'], ['PalaceInterior', 'Scaffolding'],
     ['Scaffolding', 'BombsiteA'], ['TRamp', 'Scaffolding'], ['TRamp', 'BombsiteA'],
@@ -220,8 +222,8 @@ export const MAP_TACTICAL_PLANS: Record<MapId, TacticalPlan[]> = {
     {
       id: 'mirage-split-b', name: 'SPLIT MID → B',
       routes: [['Middle', 'Catwalk', 'BombsiteB'], ['Apartments', 'BombsiteB']],
-      smokes: ['SnipersNest', 'Shop'], flash: 'Apartments', molly: 'Truck',
-      note: 'Cortem a janela. Sincronizem a entrada do tapete com o avanço pelo short.',
+      smokes: ['SnipersNest', 'Connector'], flash: 'Apartments', molly: 'Truck',
+      note: 'Cortem a janela e o conector. Sincronizem a entrada do tapete com o avanço pelo short.',
       winProbBonus: 6, moraleBonus: 4,
       ctRotations: [['CTSpawn', 'Shop'], ['Jungle', 'SnipersNest'], ['SnipersNest', 'Shop']],
     },
@@ -234,12 +236,12 @@ export const MAP_TACTICAL_PLANS: Record<MapId, TacticalPlan[]> = {
       ctRotations: [['Jungle', 'Connector'], ['Stairs', 'BombsiteA']],
     },
     {
-      id: 'mirage-mid-a', name: 'CONNECTOR SPLIT A',
-      routes: [['Middle', 'Connector', 'Stairs', 'BombsiteA'], ['TRamp', 'BombsiteA'], ['PalaceInterior', 'Scaffolding']],
-      smokes: ['SnipersNest', 'CTSpawn', 'Jungle'], flash: 'Connector', molly: 'Stairs',
-      note: 'Dois abrem o conector com a janela fechada. Rampa só sai quando a escada queimar.',
+      id: 'mirage-exec-b', name: 'EXEC B • TAPETE',
+      routes: [['Apartments', 'Truck', 'BombsiteB'], ['Apartments', 'BombsiteB'], ['Middle', 'Catwalk']],
+      smokes: ['Shop', 'SnipersNest'], flash: 'BombsiteB', molly: 'Truck',
+      note: 'Mercado fechado na porta e na janela, molotov na van. O par do meio segura a rotação pelo short.',
       winProbBonus: 7, moraleBonus: 4,
-      ctRotations: [['Jungle', 'CTSpawn'], ['BombsiteB', 'Shop']],
+      ctRotations: [['Jungle', 'SnipersNest'], ['CTSpawn', 'Shop'], ['SnipersNest', 'Shop']],
     },
   ]),
   de_inferno: plans('de_inferno', [

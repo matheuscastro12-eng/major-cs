@@ -1017,6 +1017,13 @@ function handGeometry(pose: HandPose, side: Side): WeaponPart[] {
   return k.build();
 }
 
+/** Onde as mãos pegam a arma, em metros no espaço dela (cano para -Z). O boneco em 3ª pessoa fecha os braços aqui. */
+export function weaponGrip(id: WeaponModelId): { right: [number, number, number]; left: [number, number, number] | null; stock: boolean } {
+  const { right, left } = SPECS[id];
+  const at = (g: Grip): [number, number, number] => [g.at[0] * CM, g.at[1] * CM, -g.at[2] * CM];
+  return { right: at(right), left: left ? at(left) : null, stock: left?.hold === 'fore' };
+}
+
 /** Geometria de uma arma, sem mãos. */
 export function drawWeapon(id: WeaponModelId): WeaponPart[] {
   const kit = new Kit();
@@ -1077,7 +1084,9 @@ export class WeaponLibrary {
     return parts;
   }
 
-  private parts(id: WeaponModelId): WeaponPart[] {
+  private parts(id: WeaponModelId, cosmetics?: ViewmodelCosmetics | null): WeaponPart[] {
+    // A faca comprada tem o desenho dela; a de série é o modelo aberto.
+    if (id === 'KNIFE' && cosmetics?.knife) return this.pick(this.hands, 'KNIFE|skin', undefined, () => drawWeapon(id));
     return this.pick(this.geometry, id, weaponParts(id), () => drawWeapon(id));
   }
 
@@ -1099,7 +1108,8 @@ export class WeaponLibrary {
 
   private hand(id: WeaponModelId, grip: Grip, side: Side, mirror: boolean, cosmetics?: ViewmodelCosmetics | null): THREE.Group {
     const hand = mirror ? 'left' : 'right';
-    const parts = this.pick(this.hands, [id, hand, side].join('|'), armsParts(id, hand, side), () => handGeometry(handPose(grip, mirror), side));
+    const own = id === 'KNIFE' && cosmetics?.knife;
+    const parts = this.pick(this.hands, [id, hand, side, own ? 'skin' : ''].join('|'), own ? undefined : armsParts(id, hand, side), () => handGeometry(handPose(grip, mirror), side));
     const group = new THREE.Group();
     group.name = mirror ? 'left-hand' : 'right-hand';
     for (const p of parts) group.add(new THREE.Mesh(p.geometry, this.surface(p.material, skinOf(p.material, cosmetics, false))));
@@ -1122,7 +1132,7 @@ export class WeaponLibrary {
     group.name = `weapon-${id}`;
     const slots = { body: new THREE.Group(), mag: new THREE.Group(), slide: new THREE.Group() };
     group.add(slots.body, slots.mag, slots.slide);
-    for (const p of this.parts(id)) slots[p.slot].add(new THREE.Mesh(p.geometry, this.surface(p.material, skinOf(p.material, cosmetics, id === 'KNIFE'))));
+    for (const p of this.parts(id, cosmetics)) slots[p.slot].add(new THREE.Mesh(p.geometry, this.surface(p.material, skinOf(p.material, cosmetics, id === 'KNIFE'))));
 
     const leftHand = new THREE.Group();
     if (hands) {

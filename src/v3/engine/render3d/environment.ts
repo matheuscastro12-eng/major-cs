@@ -9,6 +9,9 @@ import type { MapBake, MapLightData, MapNavData } from './navPaths.ts';
 import { createPatternTexture, createSurfaceTextures, loadPbrTextures, PBR_INFO, seeded, tileNoise, tryCanvas } from './textures.ts';
 import type { PbrTextures, Rand, SurfaceTextures } from './textures.ts';
 
+/** AABBs sólidas do mapa, tiradas da mesma malha que esta cena desenha. */
+export { getMapSolidBoxes } from './solids.ts';
+
 export type Quality = 'low' | 'high';
 
 // ─── Luz pré-calculada ───────────────────────────────────────────────────────
@@ -62,6 +65,9 @@ interface SurfaceUniforms {
   uWallCalm: { value: number };
   uWallDiff: { value: THREE.Texture };
   uWallRough: { value: THREE.Texture };
+  uWallAo: { value: THREE.Texture };
+  /** 1 quando a foto da alvenaria traz ao.jpg; 0 usa os vãos escuros da própria foto. */
+  uWallAoMix: { value: number };
   uPlasterDiff: { value: THREE.Texture };
   uPlasterNormal: { value: THREE.Texture };
   uGroundDiff: { value: THREE.Texture };
@@ -118,6 +124,8 @@ uniform float uPaint;
 uniform float uWallCalm;
 uniform sampler2D uWallDiff;
 uniform sampler2D uWallRough;
+uniform sampler2D uWallAo;
+uniform float uWallAoMix;
 uniform sampler2D uPlasterDiff;
 uniform sampler2D uPlasterNormal;
 uniform sampler2D uGroundDiff;
@@ -128,6 +136,7 @@ uniform vec4 uGroundMean;
 uniform vec3 uPbrTile;
 vec3 surfaceNormal;
 float surfaceRough;
+float surfaceAo;
 float hash31(vec3 p) { return fract(sin(dot(p, vec3(12.99, 78.23, 37.72))) * 43758.55); }
 // Foto dividida pela própria média: fica o desenho e parte da cor dela, e o tema do mapa manda no tom.
 vec3 photo(sampler2D map, vec2 uv, vec3 mean) {
@@ -211,9 +220,31 @@ const SURFACE_BODY = /* glsl */ `
     float gr = 0.88 + (texture2D(uGroundRough, groundPhotoUv).g - uGroundMean.a) * 0.6;
     surfaceRough = mix(surfaceRough, clamp(mix(mix(wr, 0.9, plaster), gr, isFloor), 0.72, 0.95), uPbr);
   }
+  // Vão entre as pedras: da foto de oclusão, quando existe, ou do que é escuro na foto de cor.
+  vec3 cavityPhoto = mix(mix(wallPhoto, plasterPhoto, plaster), groundPhoto, isFloor);
+  float cavity = mix(0.74, 1.0, smoothstep(0.25, 0.7, dot(cavityPhoto, vec3(0.333))));
+  float wallAo = mix(cavity, texture2D(uWallAo, wallPhotoUv).r, uWallAoMix * (1.0 - plaster) * (1.0 - isFloor));
+  surfaceAo = mix(1.0, wallAo, uPbr * 0.85);
   vec3 up = mix(vec3(0.0, 1.0, 0.0), vec3(0.0, 0.0, 1.0), isCeiling);
   vec3 side = mix(t, vec3(1.0, 0.0, 0.0), isCeiling);
   surfaceNormal = mix(side * wn.x + up * wn.y + n * wn.z, vec3(gn.x, 0.0, gn.y) + n * gn.z, isFloor);
+}
+`;
+
+/**
+ * Canto e pé de parede: a grade de luz perto da superfície enxerga menos céu que um passo adiante dela.
+ * Essa diferença é a sombra de contato, e é onde a sujeira se junta.
+ */
+const CONTACT_BODY = /* glsl */ `
+{
+  vec3 lightN = normalize(vWNorm) * (gl_FrontFacing ? 1.0 : -1.0);
+  float closeSky = texture(uLightTex, (vWPos + lightN * 0.35 - uLightMin) / uLightSize).r;
+  float openSky = texture(uLightTex, (vWPos + lightN * 2.0 - uLightMin) / uLightSize).r;
+  float corner = smoothstep(0.03, 0.42, openSky - closeSky);
+  float grime = corner * (0.7 + 0.3 * vnoise(vWPos * 1.7));
+  reflectedLight.indirectDiffuse *= surfaceAo * (1.0 - 0.42 * grime);
+  reflectedLight.directDiffuse *= mix(1.0, surfaceAo, 0.45) * (1.0 - 0.2 * grime);
+  reflectedLight.indirectSpecular *= surfaceAo * (1.0 - 0.5 * grime);
 }
 `;
 
@@ -226,7 +257,7 @@ export function patchMaterial<T extends THREE.MeshStandardMaterial>(material: T,
       .replace('#include <project_vertex>', `#include <project_vertex>\n${VERTEX_BODY}`);
     let fragment = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${LIGHT_HEAD}${surface ? SURFACE_HEAD : ''}`)
-      .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n${LIGHT_BODY}`);
+      .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n${LIGHT_BODY}${surface ? CONTACT_BODY : ''}`);
     if (surface) {
       fragment = fragment
         .replace('#include <map_fragment>', SURFACE_BODY)
@@ -877,7 +908,7 @@ export function createMapEnvironment(options: EnvironmentOptions): MapEnvironmen
     uPlaster: { value: plaster }, uPlasterColor: color(theme.wall.plasterColor),
     uPbr: { value: 0 }, uPaint: { value: theme.pbr.paint ?? 0 }, uWallCalm: { value: theme.pbr.calm ?? 0 },
     // Até as fotos chegarem, os amostradores apontam para a textura procedural, com peso zero.
-    uWallDiff: { value: wall.detail }, uWallRough: { value: wall.detail },
+    uWallDiff: { value: wall.detail }, uWallRough: { value: wall.detail }, uWallAo: { value: wall.detail }, uWallAoMix: { value: 0 },
     uPlasterDiff: { value: wall.detail }, uPlasterNormal: { value: wall.normal },
     uGroundDiff: { value: ground.detail }, uGroundRough: { value: ground.detail },
     uWallMean: mean(layers.wall), uPlasterMean: mean(layers.plaster), uGroundMean: mean(layers.ground),
@@ -966,6 +997,8 @@ export function createMapEnvironment(options: EnvironmentOptions): MapEnvironmen
       u.uWallDiff.value = w.diff;
       u.uWallNormal.value = w.nor;
       u.uWallRough.value = w.rough;
+      u.uWallAo.value = w.ao ?? w.rough;
+      u.uWallAoMix.value = w.ao ? 1 : 0;
       u.uPlasterDiff.value = p.diff;
       u.uPlasterNormal.value = p.nor;
       u.uGroundDiff.value = g.diff;

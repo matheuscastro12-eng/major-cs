@@ -1,7 +1,8 @@
-// Caminhos andáveis e luz pré-calculados por scripts/bake-maps3d.ts.
+// Caminhos andáveis (scripts/bake-nav3d.ts) e luz (scripts/bake-maps3d.ts) pré-calculados.
 // A simulação move as unidades em linha reta entre landmarks; aqui essa posição vira um ponto do corredor real,
 // para a câmera em 1ª pessoa não atravessar parede. Nada disto volta para a simulação.
 import type { MapId, MapMeta } from '../../types.ts';
+import { registerMapSolids, SolidIndex } from './solids.ts';
 
 /** [x, y do chão, z, folga até a parede]. */
 export type NavNode = [number, number, number, number];
@@ -54,9 +55,11 @@ export function sampleLight(light: MapLightData | null, x: number, y: number, z:
 export interface MapBake {
   nav: MapNavData | null;
   light: MapLightData | null;
+  /** AABBs sólidas do mapa. Sem elas não há colisão, só os corredores. */
+  solids?: SolidIndex | null;
 }
 
-/** Os dois arquivos são opcionais: sem eles, a cena usa linha reta e luz uniforme. */
+/** Os três arquivos são opcionais: sem eles, a cena usa linha reta e luz uniforme. */
 export async function loadMapBake(mapId: MapId): Promise<MapBake> {
   const base = `${import.meta.env.BASE_URL}maps3d/${mapId}`;
   const get = async <T>(url: string, read: (r: Response) => Promise<T>): Promise<T | null> => {
@@ -69,11 +72,12 @@ export async function loadMapBake(mapId: MapId): Promise<MapBake> {
       return null;
     }
   };
-  const [nav, light] = await Promise.all([
+  const [nav, light, solids] = await Promise.all([
     get(`${base}_nav.json`, (r) => r.json() as Promise<MapNavData>),
     get(`${base}_light.bin`, async (r) => parseLightData(await r.arrayBuffer())),
+    get(`${base}_solids.bin`, async (r) => new SolidIndex(registerMapSolids(mapId, await r.arrayBuffer()))),
   ]);
-  return { nav, light };
+  return { nav, light, solids };
 }
 
 export interface NavPoint {
@@ -88,6 +92,9 @@ export interface LanePosition {
   to: string;
   t: number;
 }
+
+/** Trecho de um corredor, de t0 a t1. */
+export interface RouteLeg { from: string; to: string; t0: number; t1: number; length: number }
 
 interface Lane {
   points: NavNode[];
@@ -111,6 +118,8 @@ export class NavPaths {
   private readonly nodes: Record<string, NavNode>;
   private readonly lanes = new Map<string, Lane>();
   private readonly links = new Map<string, string[]>();
+  /** Dijkstra a partir de cada nó já consultado: distância e nó anterior. */
+  private readonly trees = new Map<string, Map<string, { distance: number; previous: string | null }>>();
 
   constructor(meta: MapMeta, nav: MapNavData | null) {
     this.meta = meta;
@@ -136,10 +145,75 @@ export class NavPaths {
   private lane(from: string, to: string): Lane {
     const known = this.lanes.get(`${from}|${to}`);
     if (known) return known;
+    // Sem corredor direto, vai pelo grafo. Linha reta só quando o mapa não tem corredor nenhum.
+    const path = this.path(from, to);
     const [a, b] = [this.node(from), this.node(to)];
-    const lane = measure([[a.x, a.y, a.z, a.clearance], [b.x, b.y, b.z, b.clearance]]);
+    const lane = measure(path.length > 2
+      ? path.slice(1).flatMap((name, i) => this.lane(path[i], name).points.slice(i ? 1 : 0))
+      : [[a.x, a.y, a.z, a.clearance], [b.x, b.y, b.z, b.clearance]]);
     this.lanes.set(`${from}|${to}`, lane);
     return lane;
+  }
+
+  neighbours(node: string): readonly string[] {
+    return this.links.get(node) ?? [];
+  }
+
+  private tree(source: string) {
+    const known = this.trees.get(source);
+    if (known) return known;
+    const tree = new Map<string, { distance: number; previous: string | null }>([[source, { distance: 0, previous: null }]]);
+    const open = new Set([source]);
+    while (open.size) {
+      let node = '';
+      let best = Infinity;
+      for (const name of open) if (tree.get(name)!.distance < best) [node, best] = [name, tree.get(name)!.distance];
+      open.delete(node);
+      for (const next of this.neighbours(node)) {
+        const distance = best + this.lane(node, next).length;
+        if (distance >= (tree.get(next)?.distance ?? Infinity)) continue;
+        tree.set(next, { distance, previous: node });
+        open.add(next);
+      }
+    }
+    this.trees.set(source, tree);
+    return tree;
+  }
+
+  /** Metragem do menor caminho entre dois nós. Infinity se não houver. */
+  graphDistance(from: string, to: string): number {
+    return from === to ? 0 : this.tree(from).get(to)?.distance ?? Infinity;
+  }
+
+  /** Nós do menor caminho, com as duas pontas. Vazio se não houver. */
+  path(from: string, to: string): string[] {
+    if (from === to) return [from];
+    const tree = this.tree(from);
+    if (!tree.has(to)) return [];
+    const out = [to];
+    for (let node = tree.get(to)!.previous; node !== null; node = tree.get(node)!.previous) out.unshift(node);
+    return out;
+  }
+
+  /** Trechos a percorrer entre duas posições quaisquer, sempre por corredores. */
+  route(a: LanePosition, b: LanePosition): RouteLeg[] {
+    const leg = (from: string, to: string, t0: number, t1: number): RouteLeg =>
+      ({ from, to, t0, t1, length: from === to ? 0 : Math.abs(t1 - t0) * this.laneLength(from, to) });
+    if (a.from !== a.to && a.from === b.from && a.to === b.to) return [leg(a.from, a.to, a.t, b.t)];
+    if (a.from !== a.to && a.from === b.to && a.to === b.from) return [leg(a.from, a.to, a.t, 1 - b.t)];
+    let best: RouteLeg[] | null = null;
+    let shortest = Infinity;
+    for (const [exit, t] of a.from === a.to ? [[a.to, 1]] as const : [[a.to, 1], [a.from, 0]] as const) {
+      for (const [entry, u] of b.from === b.to ? [[b.to, 1]] as const : [[b.from, 0], [b.to, 1]] as const) {
+        const [first, last] = [leg(a.from, a.to, a.t, t), leg(b.from, b.to, u, b.t)];
+        const total = first.length + last.length + this.graphDistance(exit, entry);
+        if (total >= shortest) continue;
+        shortest = total;
+        const path = this.path(exit, entry);
+        best = [first, ...path.slice(1).map((name, i) => leg(path[i], name, 0, 1)), last];
+      }
+    }
+    return best ?? [leg(b.from, b.to, b.t, b.t)];
   }
 
   laneLength(from: string, to: string): number {
@@ -179,7 +253,12 @@ export class NavPaths {
         best = { from, to, t };
       }
     };
-    if (hint) test(hint.from, hint.to, 0.05);
+    // Os corredores se cruzam no plano (rato embaixo do meio): quem estava num deles só passa para um vizinho,
+    // a não ser que outro esteja claramente mais perto.
+    if (hint) {
+      test(hint.from, hint.to, 2);
+      for (const node of new Set([hint.from, hint.to])) for (const next of this.neighbours(node)) test(node, next, 1.6);
+    }
     for (const [from, tos] of this.links) for (const to of tos) if (from < to) test(from, to, 0);
     if (bestDistance === Infinity) {
       // Sem corredores: usa o landmark mais próximo.

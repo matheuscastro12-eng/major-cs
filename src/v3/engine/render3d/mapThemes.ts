@@ -4,7 +4,8 @@ import type { MapId } from '../../types.ts';
 export type SurfaceKind = 'plaster' | 'brick' | 'stone' | 'concrete' | 'metal' | 'sandstone' | 'mossStone' | 'panel';
 export type GroundKind = 'sand' | 'cobble' | 'earth' | 'concrete' | 'flagstone' | 'asphalt';
 /** Pastas de public/textures/pbr. */
-export type PbrKind = 'beige_wall_001' | 'brick_4' | 'concrete_wall_001' | 'cobblestone_04' | 'wood_planks';
+export type PbrKind = 'beige_wall_001' | 'brick_4' | 'concrete_wall_001' | 'cobblestone_04' | 'wood_planks'
+  | 'sandstone_brick_wall_01' | 'seaworn_sandstone_brick' | 'rusty_metal_02';
 export type HorizonKind = 'desert-town' | 'hill-town' | 'jungle' | 'river-ruins' | 'industrial' | 'rail-yard';
 
 export interface MapTheme {
@@ -49,10 +50,10 @@ export const MAP_THEMES: Record<MapId, MapTheme> = {
     sun: { color: 0xffdba6, intensity: 4.4 },
     ambient: { sky: 0xa9c8ec, ground: 0xc79a66, intensity: 1.55, bounce: 1.5 },
     fog: { color: 0xe6cfae, near: 45, far: 260 },
-    exposure: 0.92,
+    exposure: 1.04,
     wall: { kind: 'sandstone', color: 0xc29a6c, accent: 0x9a6c44, plaster: 0.62, plasterColor: 0xd9bd92 },
     ground: { kind: 'cobble', color: 0xae946e },
-    pbr: { wall: 'brick_4', plaster: 'beige_wall_001', ground: 'cobblestone_04', roof: 'concrete_wall_001' },
+    pbr: { wall: 'seaworn_sandstone_brick', plaster: 'beige_wall_001', ground: 'cobblestone_04', roof: 'sandstone_brick_wall_01' },
     terrain: { color: 0xc9a673, relief: 9 },
     horizon: { kind: 'desert-town', color: 0xcaa679, accent: 0x8d6a48 },
   },
@@ -78,7 +79,7 @@ export const MAP_THEMES: Record<MapId, MapTheme> = {
     exposure: 0.77,
     wall: { kind: 'sandstone', color: 0xc9a671, accent: 0x9f7a4a, plaster: 0.4, plasterColor: 0xd7bb88 },
     ground: { kind: 'sand', color: 0xc1a06c },
-    pbr: { wall: 'brick_4', plaster: 'beige_wall_001', ground: 'concrete_wall_001', roof: 'concrete_wall_001' },
+    pbr: { wall: 'seaworn_sandstone_brick', plaster: 'beige_wall_001', ground: 'cobblestone_04', roof: 'sandstone_brick_wall_01' },
     terrain: { color: 0xd8b67c, relief: 14 },
     horizon: { kind: 'desert-town', color: 0xd2b07a, accent: 0x94703f },
   },

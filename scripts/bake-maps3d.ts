@@ -4,11 +4,12 @@
  *
  * Saída em public/maps3d:
  *   <mapa>_nav.json   caminho andável de cada corredor de MAP_LANES: [x, y do chão, z, folga até a parede]
- *                     e roofs, o miolo dos prédios: [x0, z0, x1, z1, y]
+ *                     e roofs, o miolo dos prédios: [x0, z0, x1, z1, y]. Se o arquivo já existe, só roofs muda:
+ *                     nodes e lanes são de scripts/bake-nav3d.ts, que roda depois deste.
  *   <mapa>_light.bin  uint32 nx, ny, nz, terrainN · float32 min[3], cell[3] · float32 terrain[N*N] · uint8 RG[nx*ny*nz]
  *                     R = céu visível, G = luz do sol rebatida. Índice x + nx*(y + ny*z).
  */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { MAP_IDS, MAP_LANES } from '../src/v3/data/maps.ts';
 import { MAP_SUN_DIRECTION } from '../src/v3/engine/render3d/mapThemes.ts';
 import type { MapId, MapMeta } from '../src/v3/types.ts';
@@ -316,7 +317,10 @@ function bake(mapId: MapId): void {
     min[0] + (x0 - 0.6) * CELL, min[2] + (z0 - 0.6) * CELL, min[0] + (x1 + 1.6) * CELL, min[2] + (z1 + 1.6) * CELL, y,
   ].map(round));
   console.log(`  ${mapId}: ${roofsOut.length} blocos de telhado`);
-  writeFileSync(`${DIR}${mapId}_nav.json`, JSON.stringify({ map: mapId, nodes: nodesOut, lanes, roofs: roofsOut }));
+  // Os corredores que valem são os de scripts/bake-nav3d.ts, sem colisão: aqui só entram num mapa que ainda não tem arquivo.
+  const navFile = `${DIR}${mapId}_nav.json`;
+  const kept = existsSync(navFile) ? JSON.parse(readFileSync(navFile, 'utf8')) as { nodes: object; lanes: object } : { nodes: nodesOut, lanes };
+  writeFileSync(navFile, JSON.stringify({ map: mapId, nodes: kept.nodes, lanes: kept.lanes, roofs: roofsOut }));
   if (NAV_ONLY) return;
 
   // ── Terreno: o chão mais baixo de cada célula, com os vazios preenchidos por difusão ──
