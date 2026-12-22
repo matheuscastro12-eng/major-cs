@@ -6,7 +6,9 @@ import type { MapAssets } from '../data/maps.ts';
 import { povIndexFromKey } from '../engine/render3d/broadcast.ts';
 import type { CameraView } from '../engine/render3d/broadcast.ts';
 import type { DirectorSnapshot } from '../engine/render3d/broadcastDirector.ts';
+import { disposeTree } from '../engine/render3d/cs2Effects.ts';
 import type { MapGraffiti } from '../engine/render3d/cs2Effects.ts';
+import { loadMapVisual } from '../engine/render3d/mapVisual.ts';
 import { createMatchScene, WebGL2Unavailable } from '../engine/render3d/matchScene.ts';
 import type { MatchScene, SceneProps, ViewportHandle } from '../engine/render3d/matchScene.ts';
 import { loadMapBake } from '../engine/render3d/navPaths.ts';
@@ -168,15 +170,16 @@ export function MatchViewport3D({
       const models = Promise.race([Promise.all([preloadWeaponModels(), loadOpenModel('soldier')]), new Promise((done) => { setTimeout(done, MODELS_WAIT_MS); })]);
       const [loaded, bake] = await Promise.all([loadMapAssets(mapId), loadMapBake(mapId), models]);
       assets = loaded;
-      const radar = await new THREE.TextureLoader().loadAsync(loaded.radarUrl);
+      const [radar, visual] = await Promise.all([new THREE.TextureLoader().loadAsync(loaded.radarUrl), loadMapVisual(mapId, loaded.meta)]);
       if (cancelled) {
         radar.dispose();
+        if (visual) disposeTree(visual);
         return;
       }
       sceneRef.current = createMatchScene(target, loaded, bake, radar, mapId, () => latest.current, () => {
         flags.__RTM_READY = true;
         setStatus({ mapId, kind: 'ready' });
-      }, () => showRadar(loaded));
+      }, () => showRadar(loaded), visual);
     }
     start(host).catch((error: unknown) => {
       if (cancelled) return;

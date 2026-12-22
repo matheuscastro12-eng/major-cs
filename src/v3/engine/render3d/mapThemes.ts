@@ -8,8 +8,14 @@ export type PbrKind = 'beige_wall_001' | 'brick_4' | 'concrete_wall_001' | 'cobb
   | 'sandstone_brick_wall_01' | 'seaworn_sandstone_brick' | 'rusty_metal_02';
 export type HorizonKind = 'desert-town' | 'hill-town' | 'jungle' | 'river-ruins' | 'industrial' | 'rail-yard';
 
+/** Céu fotografado, em public/textures. `sunYaw` é a direção (x, z) do sol dentro da foto, em radianos. */
+export interface SkyPhoto { hdr: string; view: string | null; sunYaw: number }
+/** Os mapas sem foto própria. O sol dela está quase no horizonte: serve só para o reflexo. */
+export const DEFAULT_SKY: SkyPhoto = { hdr: 'pbr/sky_puresky_1k.hdr', view: null, sunYaw: 0.706 };
+
 export interface MapTheme {
   mood: string;
+  skyPhoto?: SkyPhoto;
   sky: { zenith: number; middle: number; horizon: number; glow: number; cloudColor: number; clouds: number };
   sun: { color: number; intensity: number };
   ambient: { sky: number; ground: number; intensity: number; bounce: number };
@@ -72,6 +78,8 @@ export const MAP_THEMES: Record<MapId, MapTheme> = {
   },
   de_dust2: {
     mood: 'Meio-dia no deserto',
+    // Sol a 48 graus na foto e a 48,7 no mapa: nuvem, sombra e reflexo contam a mesma hora.
+    skyPhoto: { hdr: 'sky/dust2_1k.hdr', view: 'sky/dust2.webp', sunYaw: 0.598 },
     sky: { zenith: 0x2d74bd, middle: 0x8fc0e2, horizon: 0xf0dfb9, glow: 0xffe2a8, cloudColor: 0xfff6e2, clouds: 0.24 },
     sun: { color: 0xfff0cd, intensity: 4.7 },
     ambient: { sky: 0xa4c8f0, ground: 0xd3a866, intensity: 1.6, bounce: 1.7 },

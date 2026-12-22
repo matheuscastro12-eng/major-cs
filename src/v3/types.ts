@@ -26,6 +26,8 @@ export interface MapMeta {
   vertices: number;
   triangles: number;
   hasLowerRadar: boolean;
+  /** Existe <mapa>_visual.glb, gerado por scripts/optimize-source2-map.ts. */
+  visual?: boolean;
   bounds: { min: number[]; max: number[] };
   radarTransform: {
     pos_x: number;

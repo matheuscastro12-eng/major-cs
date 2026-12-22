@@ -1,0 +1,91 @@
+import { readFileSync } from 'node:fs';
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import { parseMapMesh } from './environment.ts';
+import { MeshRay } from './meshRay.ts';
+import { basePixelRatio, PIXEL_BUDGET, ResolutionGovernor } from './resolution.ts';
+import { seeded } from './textures.ts';
+
+describe('raio contra a malha', () => {
+  it.each(['de_dust2', 'de_nuke'])('%s: mesma parede que o Raycaster do three', (mapId) => {
+    const file = readFileSync(new URL(`../../../../public/maps3d/${mapId}.bin`, import.meta.url));
+    const geometry = parseMapMesh(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer);
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+    const ray = new MeshRay(geometry.getAttribute('position').array);
+    const caster = new THREE.Raycaster();
+    const rand = seeded(11);
+    let walls = 0;
+    // 1 em 3 só anda num eixo: a grade tem caso próprio para raio reto e vertical.
+    for (let n = 0; n < 60; n++) {
+      const from = new THREE.Vector3((rand() - 0.5) * 110, rand() * 12, (rand() - 0.5) * 110);
+      const to = n % 3 ? new THREE.Vector3((rand() - 0.5) * 110, rand() * 12, (rand() - 0.5) * 110)
+        : from.clone().setComponent((n / 3) % 3, (rand() - 0.5) * 80);
+      const length = from.distanceTo(to);
+      caster.set(from, to.clone().sub(from).normalize());
+      caster.far = length;
+      const expected = caster.intersectObject(mesh, false)[0]?.distance ?? null;
+      const t = ray.hit(from, to);
+      if (expected === null) expect(t).toBeNull();
+      else {
+        walls++;
+        expect(t! * length).toBeCloseTo(expected, 2);
+      }
+    }
+    expect(walls).toBeGreaterThan(10);
+  });
+
+  it('malha vazia não tem parede', () => {
+    expect(new MeshRay([]).hit({ x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 })).toBeNull();
+  });
+});
+
+describe('resolução do canvas', () => {
+  /** Roda `seconds` de quadros; `gap` recebe a escala atual. */
+  const play = (g: ResolutionGovernor, seconds: number, gap: (scale: number) => number, work = 3) => {
+    for (let t = 0; t < seconds;) {
+      const ms = gap(g.scale);
+      g.frame(ms, work);
+      t += ms / 1000;
+    }
+  };
+
+  it('tela grande para no orçamento e tela pequena usa a densidade dela', () => {
+    expect(basePixelRatio(1440, 810, 2, 'high') ** 2 * 1440 * 810).toBeCloseTo(PIXEL_BUDGET.high, -1);
+    expect(basePixelRatio(390, 400, 3, 'low')).toBe(1.5);
+    // Nunca abaixo de 1 pixel por ponto antes de o governador medir.
+    expect(basePixelRatio(3840, 2160, 1, 'high')).toBe(1);
+  });
+
+  it('placa lenta perde pixels até fluir', () => {
+    const g = new ResolutionGovernor();
+    play(g, 20, (scale) => Math.max(16.7, 34 * scale ** 2));
+    expect(g.scale).toBeLessThan(0.8);
+    expect(34 * g.scale ** 2).toBeLessThanOrEqual(19);
+  });
+
+  it('quando o limite não é a placa, a imagem fica inteira', () => {
+    const blocked = new ResolutionGovernor();
+    play(blocked, 25, () => 33.3);
+    expect(blocked.scale).toBe(1);
+    const busy = new ResolutionGovernor();
+    play(busy, 25, () => 33.3, 30);
+    expect(busy.scale).toBe(1);
+  });
+
+  it('volta a subir quando sobra folga e não fica oscilando', () => {
+    const g = new ResolutionGovernor();
+    play(g, 5, (scale) => 30 * scale ** 2);
+    expect(g.scale).toBeLessThan(1);
+    play(g, 90, () => 16.7);
+    expect(g.scale).toBe(1);
+    const edge = new ResolutionGovernor();
+    let changes = 0;
+    let last = edge.scale;
+    play(edge, 120, (scale) => {
+      if (scale !== last) changes++;
+      last = scale;
+      return scale === 1 ? 24 : 16.7;
+    });
+    expect(changes).toBeLessThan(10);
+  });
+});

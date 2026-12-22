@@ -309,6 +309,9 @@ export interface MapProps {
   dispose: () => void;
 }
 
+/** Mapa sem objetos postos pela cena. */
+export const NO_PROPS: MapProps = { group: new THREE.Group(), placed: 0, solids: [], dispose() {} };
+
 export function createMapProps(options: MapPropsOptions): MapProps {
   const { mapId, mapPositions, nav, light, metre, sites, spots } = options;
   const style = MAP_PROPS[mapId];

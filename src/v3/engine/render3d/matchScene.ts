@@ -17,13 +17,16 @@ import {
   applyRendererSettings, CombatEffects, createMapEnvironment, createSkyDome, createSkyReflection, disposeTree, flashExposure, GraffitiWall, LensOverlay, MAP_SUN_DIRECTION, MAP_THEMES, parseMapMesh,
 } from './cs2Effects.ts';
 import type { MapGraffiti } from './cs2Effects.ts';
-import { createContactShadowMaterial, createMapProps } from './mapProps.ts';
+import { createContactShadowMaterial, createMapProps, NO_PROPS } from './mapProps.ts';
+import { MeshRay } from './meshRay.ts';
 import { NavPaths, sampleLight } from './navPaths.ts';
 import type { MapBake } from './navPaths.ts';
 import { loadOpenModel } from './openModels.ts';
 import { angleDelta, CROUCH_DROP_M, engageLook, RUN_SPEED, SquadMotion, WALK_SPEED } from './playerMotion.ts';
 import { EYE_HEIGHT_M, PlayerModels } from './players3d.ts';
+import { basePixelRatio, ResolutionGovernor } from './resolution.ts';
 import { bodyOf, eyeClearance, FloorSurface, pathClear, resolvePlayerCollision, SolidIndex, TIGHT_RADIUS_M } from './solids.ts';
+import { DEFAULT_SKY } from './mapThemes.ts';
 import { loadSkyHdr } from './textures.ts';
 import { GRENADE_MODEL, ViewmodelRig, weaponFeel, WeaponLibrary } from './weapons3d.ts';
 import type { ViewmodelCosmetics, WeaponSticker } from './weapons3d.ts';
@@ -87,6 +90,8 @@ const ORBIT_FOV = 38;
 const BLEND_SECONDS = 0.7;
 /** Tempo olhando para o próprio corpo antes de a câmera passar para outro jogador. */
 const DEATH_CAM_SECONDS = 1.4;
+/** Quem está fora da tela tem a pose refeita 10 vezes por segundo. */
+const OFFSCREEN_POSE_SEC = 0.1;
 const AIM_HOLD_SECONDS = 0.9;
 /** Metros por passo correndo: uns 3,4 passos por segundo. */
 const STEP_LENGTH_M = 1.7;
@@ -139,13 +144,17 @@ interface Actor {
   /** Altura do pé na tela: segue o chão e alisa o degrau. */
   footY: number;
   alive: boolean;
+  /** Fora do quadro anterior: não é desenhado e a pose anda em passos largos. */
+  offscreen: boolean;
+  /** Tempo de pose acumulado fora da tela. */
+  owed: number;
 }
 
 interface PendingShot { at: number; shooter: number; target: number; last: boolean; weapon: WeaponId; end: THREE.Vector3; blocked: boolean }
 
 export function createMatchScene(
   host: HTMLElement, { meta, buffer }: MapAssets, bake: MapBake, radar: THREE.Texture, mapId: MapId,
-  getProps: () => SceneProps, onReady: () => void, onLost: () => void,
+  getProps: () => SceneProps, onReady: () => void, onLost: () => void, visual: THREE.Object3D | null = null,
 ): MatchScene {
   const canvas = document.createElement('canvas');
   // O three r188 só roda em WebGL2: pedir o contexto antes evita uma exceção genérica lá dentro.
@@ -154,7 +163,7 @@ export function createMatchScene(
   const renderer = new THREE.WebGLRenderer({ canvas, context, antialias: true });
   const quality = window.innerWidth < 760 || (navigator.hardwareConcurrency ?? 8) <= 4 ? 'low' : 'high';
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, quality === 'high' ? 2 : 1.5));
+  const governor = new ResolutionGovernor();
   renderer.autoClear = false;
   applyRendererSettings(renderer, mapId);
   canvas.style.cssText = 'display:block;width:100%;height:100%;touch-action:none';
@@ -172,7 +181,7 @@ export function createMatchScene(
   radar.colorSpace = THREE.SRGBColorSpace;
   radar.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const env = createMapEnvironment({
-    metre, mapId, meta, geometry: parseMapMesh(buffer), bake, radar, quality, venueColor: venueTheme?.accent, bannerText: venueTheme?.eventTag,
+    metre, mapId, meta, geometry: parseMapMesh(buffer), bake, visual, radar, quality, venueColor: venueTheme?.accent, bannerText: venueTheme?.eventTag,
   });
   scene.add(env.group);
   scene.fog = env.fog;
@@ -184,7 +193,8 @@ export function createMatchScene(
   const positions = MAP_UNIT_POSITIONS[mapId];
   const siteName = (site: 'A' | 'B') => (site === 'A' ? positions.siteA : positions.siteB);
   // Caixas, letras dos bombsites e objetos do mapa. Antes do primeiro quadro: a sombra é desenhada uma vez só.
-  const props = createMapProps({
+  // O visual texturizado já traz os objetos dele.
+  const props = visual ? NO_PROPS : createMapProps({
     mapId, mapPositions: env.mapMesh.geometry.getAttribute('position').array, nav: bake.nav, light: env.lightUniforms, metre,
     sites: { A: nav.node(positions.siteA), B: nav.node(positions.siteB) },
     spots: Object.keys(meta.landmarks).filter((name) => !/Spawn|^Bombsite/.test(name)).map((name) => nav.node(name)),
@@ -195,13 +205,11 @@ export function createMatchScene(
   // Paredes do mapa mais os objetos da cena: ninguém atravessa nenhum dos dois, nem a câmera.
   const solids = new SolidIndex([...(bake.solids?.boxes ?? []), ...props.solids], 2, new FloorSurface(env.mapMesh.geometry.getAttribute('position').array, props.solids));
 
-  const raycaster = new THREE.Raycaster();
-  /** Primeira parede entre dois pontos. Mil vezes por quadro seria caro; é usado uma vez por disparo. */
+  const mapRay = new MeshRay(env.mapMesh.geometry.getAttribute('position').array);
+  /** Primeira parede entre dois pontos. */
   const wallBetween = (from: THREE.Vector3, to: THREE.Vector3): THREE.Vector3 | null => {
-    const direction = to.clone().sub(from);
-    raycaster.far = direction.length();
-    raycaster.set(from, direction.normalize());
-    return raycaster.intersectObject(env.mapMesh, false)[0]?.point ?? null;
+    const t = mapRay.hit(from, to);
+    return t === null ? null : new THREE.Vector3().lerpVectors(from, to, t);
   };
 
   const effects = new CombatEffects({ quality, metre, sun: env.sun.position.clone().sub(env.sun.target.position), ambient: new THREE.Color(theme.fog.color).lerp(new THREE.Color(0xffffff), 0.5) });
@@ -239,10 +247,11 @@ export function createMatchScene(
   scene.environment = reflection.texture;
   scene.environmentIntensity = 0.25;
   let disposed = false;
-  void loadSkyHdr().then((hdr) => {
+  const skyPhoto = theme.skyPhoto ?? DEFAULT_SKY;
+  void loadSkyHdr(skyPhoto.hdr).then((hdr) => {
     if (!hdr) return;
     if (!disposed) {
-      const next = createSkyReflection(pmrem, hdr, MAP_SUN_DIRECTION[mapId]);
+      const next = createSkyReflection(pmrem, hdr, MAP_SUN_DIRECTION[mapId], skyPhoto.sunYaw, theme.skyPhoto ? theme.ambient.ground : null);
       for (const m of library.surfaces()) m.envMap = next.texture;
       scene.environment = viewScene.environment = next.texture;
       reflection.dispose();
@@ -310,7 +319,7 @@ export function createMatchScene(
     markers.add(marker);
     const at = new THREE.Vector3();
     return {
-      holder, rig, marker, ring, cone, at, speed: 0, yaw: 0, pitch: 0, walked: 0, crouch: 0, strafe: 0, footY: 0, alive: true,
+      holder, rig, marker, ring, cone, at, speed: 0, yaw: 0, pitch: 0, walked: 0, crouch: 0, strafe: 0, footY: 0, alive: true, offscreen: false, owed: 0,
       label: addLabel(at, 3, 'v3-label-unit', () => Boolean(shown?.units[i]?.alive)),
     };
   });
@@ -322,7 +331,7 @@ export function createMatchScene(
   const director = new BroadcastDirector({
     solids, metre,
     places: Object.keys(meta.landmarks).map((name) => ({ name: callouts.get(name) ?? name.replace(/([a-z])([A-Z])/g, '$1 $2').toUpperCase(), at: nav.node(name) })),
-    clear: (a, b) => wallBetween(new THREE.Vector3(a.x, a.y, a.z), new THREE.Vector3(b.x, b.y, b.z)) === null,
+    clear: (a, b) => mapRay.hit(a, b) === null,
   });
   let told: DirectorSnapshot | null = null;
   /** Disparos e granadas deste quadro, para o diretor. */
@@ -488,7 +497,11 @@ export function createMatchScene(
       a.rig.setXray(xray && unit.alive && !(hidePov && i === povIndex));
       // Passo de lado também mexe as pernas, mesmo sem avançar no corredor.
       const pace = Math.max(squad.actors[i].motion.speed, Math.abs(a.strafe) * RUN_SPEED);
-      a.rig.update(dt, Math.min(1, pace / RUN_SPEED), a.pitch, unit.alive, pace, { crouch: a.crouch, strafe: a.strafe });
+      a.owed += dt;
+      if (!a.offscreen || a.owed >= OFFSCREEN_POSE_SEC) {
+        a.rig.update(a.owed, Math.min(1, pace / RUN_SPEED), a.pitch, unit.alive, pace, { crouch: a.crouch, strafe: a.strafe });
+        a.owed = 0;
+      }
       // Em 1ª pessoa o próprio corpo nunca aparece, e quem encosta na câmera também não.
       let clearOfLens = true;
       if (lens && i !== povIndex) {
@@ -542,7 +555,7 @@ export function createMatchScene(
 
   function muzzleOf(i: number, own: boolean): THREE.Vector3 {
     const a = actors[i];
-    const barrel = own || !a.holder.visible ? null : a.rig.muzzle(new THREE.Vector3());
+    const barrel = own || a.offscreen || !a.holder.visible ? null : a.rig.muzzle(new THREE.Vector3());
     if (barrel) return barrel;
     const forward = new THREE.Vector3(Math.sin(a.yaw), 0, Math.cos(a.yaw));
     const right = new THREE.Vector3(-forward.z, 0, forward.x);
@@ -854,6 +867,20 @@ export function createMatchScene(
     getProps().onPovChange?.(next);
   }
 
+  const frustum = new THREE.Frustum();
+  const bodySphere = new THREE.Sphere();
+  /** O esqueleto não tem caixa confiável para o three descartar sozinho: aqui vale uma esfera em volta do corpo, caído também. */
+  function cullActors(): void {
+    frustum.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    for (const a of actors) {
+      const scale = a.holder.scale.x;
+      bodySphere.center.copy(a.holder.position).y += 0.9 * scale;
+      bodySphere.radius = 2.2 * scale;
+      a.offscreen = !frustum.intersectsSphere(bodySphere);
+      if (a.offscreen) a.holder.visible = false;
+    }
+  }
+
   function syncViewmodel(m: LiveMatchState, dt: number): void {
     const unit = m.units[povIndex];
     const a = actors[povIndex];
@@ -973,6 +1000,7 @@ export function createMatchScene(
     width = host.clientWidth;
     height = host.clientHeight;
     if (!width || !height) return;
+    renderer.setPixelRatio(basePixelRatio(width, height, window.devicePixelRatio, quality) * governor.scale);
     renderer.setSize(width, height, false);
     camera.aspect = viewCamera.aspect = width / height;
     viewCamera.updateProjectionMatrix();
@@ -1006,12 +1034,14 @@ export function createMatchScene(
   function render(now: number): void {
     frameId = requestAnimationFrame(render);
     // Aba em segundo plano não vira um salto na partida.
-    const dt = Math.min(0.25, Math.max(0, (now - last) / 1000));
+    const gap = now - last;
+    const dt = Math.min(0.25, Math.max(0, gap / 1000));
     last = now;
     if (!width || !height) return;
     const props = getProps();
     // Durante a troca de mapa a cena antiga ainda pode receber um quadro.
     if (props.match.mapId !== mapId) return;
+    const began = performance.now();
 
     if (props.replay !== clip) {
       clip = props.replay?.frames.length ? props.replay : null;
@@ -1063,6 +1093,7 @@ export function createMatchScene(
     markers.visible = aerialView;
 
     updateCamera(m, dt);
+    cullActors();
     syncViewmodel(m, step);
     justCut = false;
     env.update(step, time);
@@ -1104,6 +1135,8 @@ export function createMatchScene(
       ready = true;
       onReady();
     }
+    // Trocar o tamanho no meio de uma gravação cortaria o vídeo.
+    if (!recording && governor.frame(gap, performance.now() - began)) resize();
   }
   frameId = requestAnimationFrame(render);
 

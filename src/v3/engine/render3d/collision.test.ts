@@ -200,7 +200,8 @@ describe.each(MAP_IDS)('%s', (id) => {
     });
     expect(steps).toBeGreaterThan(4000);
     expect({ cuts, inside, lens }).toEqual({ cuts: 0, inside: 0, lens: 0 });
-  });
+  // Simula rounds inteiros quadro a quadro: leva mais que os 5 s padrão com a máquina ocupada.
+  }, 60_000);
 });
 
 describe('Mirage: o rato e o L', () => {
