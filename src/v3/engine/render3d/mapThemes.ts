@@ -5,7 +5,7 @@ export type SurfaceKind = 'plaster' | 'brick' | 'stone' | 'concrete' | 'metal' |
 export type GroundKind = 'sand' | 'cobble' | 'earth' | 'concrete' | 'flagstone' | 'asphalt';
 /** Pastas de public/textures/pbr. */
 export type PbrKind = 'beige_wall_001' | 'brick_4' | 'concrete_wall_001' | 'cobblestone_04' | 'wood_planks'
-  | 'sandstone_brick_wall_01' | 'seaworn_sandstone_brick' | 'rusty_metal_02';
+  | 'seaworn_sandstone_brick' | 'rusty_metal_02';
 export type HorizonKind = 'desert-town' | 'hill-town' | 'jungle' | 'river-ruins' | 'industrial' | 'rail-yard';
 
 /** Céu fotografado, em public/textures. `sunYaw` é a direção (x, z) do sol dentro da foto, em radianos. */
@@ -59,7 +59,7 @@ export const MAP_THEMES: Record<MapId, MapTheme> = {
     exposure: 1.04,
     wall: { kind: 'sandstone', color: 0xc29a6c, accent: 0x9a6c44, plaster: 0.62, plasterColor: 0xd9bd92 },
     ground: { kind: 'cobble', color: 0xae946e },
-    pbr: { wall: 'seaworn_sandstone_brick', plaster: 'beige_wall_001', ground: 'cobblestone_04', roof: 'sandstone_brick_wall_01' },
+    pbr: { wall: 'seaworn_sandstone_brick', plaster: 'beige_wall_001', ground: 'cobblestone_04', roof: 'beige_wall_001' },
     terrain: { color: 0xc9a673, relief: 9 },
     horizon: { kind: 'desert-town', color: 0xcaa679, accent: 0x8d6a48 },
   },
@@ -87,7 +87,7 @@ export const MAP_THEMES: Record<MapId, MapTheme> = {
     exposure: 0.77,
     wall: { kind: 'sandstone', color: 0xc9a671, accent: 0x9f7a4a, plaster: 0.4, plasterColor: 0xd7bb88 },
     ground: { kind: 'sand', color: 0xc1a06c },
-    pbr: { wall: 'seaworn_sandstone_brick', plaster: 'beige_wall_001', ground: 'cobblestone_04', roof: 'sandstone_brick_wall_01' },
+    pbr: { wall: 'seaworn_sandstone_brick', plaster: 'beige_wall_001', ground: 'cobblestone_04', roof: 'beige_wall_001' },
     terrain: { color: 0xd8b67c, relief: 14 },
     horizon: { kind: 'desert-town', color: 0xd2b07a, accent: 0x94703f },
   },

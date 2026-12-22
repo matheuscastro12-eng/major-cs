@@ -14,7 +14,7 @@ import {
   ActorMotion, angleDelta, AngleSpring, canSee, DRAW_DISTANCE_M, HEAD_HEIGHT_M, KNIFE_SPEED, pathLook, peekOffset, RUN_SPEED, SquadMotion, tradeSpacing, WALK_SPEED, wantsKnife,
 } from './playerMotion.ts';
 import type { MotionGoal } from './playerMotion.ts';
-import { clipRate, gaitWeights, reachWith } from './players3d.ts';
+import { clipRate, gaitWeights, reachWith, SoldierBody } from './players3d.ts';
 import { FloorSurface, parseSolidBoxes, SolidIndex } from './solids.ts';
 import { knifeParts } from './weaponModels.ts';
 
@@ -250,5 +250,34 @@ describe('modelos abertos', () => {
     root.updateMatrixWorld(true);
     expect(hand.getWorldPosition(new THREE.Vector3()).distanceTo(target)).toBeLessThan(1e-3);
     expect(lower.getWorldPosition(new THREE.Vector3()).y).toBeLessThan(target.y + 0.05);
+  });
+});
+
+/** GLB sem materiais: em node não há quem decodifique a foto embutida, e aqui só importa o esqueleto. */
+function withoutMaterials(glb: ArrayBuffer): ArrayBuffer {
+  const length = new DataView(glb).getUint32(12, true);
+  const doc = JSON.parse(new TextDecoder().decode(new Uint8Array(glb, 20, length)));
+  for (const mesh of doc.meshes) for (const primitive of mesh.primitives) delete primitive.material;
+  const out = glb.slice(0);
+  new Uint8Array(out, 20, length).set(new TextEncoder().encode(JSON.stringify(doc).padEnd(length)));
+  return out;
+}
+
+describe('partida que abre pausada', () => {
+  it('o soldado já nasce em guarda, sem os braços em T', async () => {
+    const gltf = await parseOpenModel(withoutMaterials(bytes('models/characters/Soldier.glb')));
+    const material = new THREE.MeshStandardMaterial();
+    const pair = [material, material];
+    const body = new SoldierBody({ gltf, materials: { TR: material, CT: material }, visor: material, xray: { TR: pair, CT: pair } } as unknown as ConstructorParameters<typeof SoldierBody>[0]);
+    const holder = new THREE.Group().add(body.root);
+    body.desync(0.37);
+    body.update(0, 0, 0, true);
+    holder.updateMatrixWorld(true);
+    for (const side of ['Left', 'Right']) {
+      const at = (name: string) => body.root.getObjectByName(`mixamorig${side}${name}`)!.getWorldPosition(new THREE.Vector3());
+      const arm = at('ForeArm').sub(at('Arm')).normalize();
+      // Em T o braço fica na horizontal.
+      expect(arm.y).toBeLessThan(-0.4);
+    }
   });
 });

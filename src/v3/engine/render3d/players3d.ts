@@ -362,6 +362,15 @@ export class SoldierBody {
   /** Começa cada um em um ponto do ciclo, senão os dez pisam juntos. */
   desync(seconds: number): void {
     this.mixer.setTime(seconds);
+    // O que o mixer acabou de escrever vira o repouso: com a partida pausada ele não reescreve, e o soldado ficaria em T.
+    this.keepRest();
+  }
+
+  private keepRest(): void {
+    for (const { bone, q, p } of this.rest) {
+      q.copy(bone.quaternion);
+      p.copy(bone.position);
+    }
   }
 
   /** Clipe do quadro, sem pose por cima. */
@@ -376,10 +385,7 @@ export class SoldierBody {
       bone.position.copy(p);
     }
     this.mixer.update(alive ? dt : 0);
-    for (const { bone, q, p } of this.rest) {
-      q.copy(bone.quaternion);
-      p.copy(bone.position);
-    }
+    this.keepRest();
   }
 
   /** Guarda onde os pés estão antes de o quadril descer. */
