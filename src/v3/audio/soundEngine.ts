@@ -315,12 +315,13 @@ export const SHOT_VOICES: Record<ShotSoundId, ShotVoice> = {
   KNIFE: { body: [420, 180], bodyGain: 0.05, crack: [5200, 0.11, 0.2], tail: [3000, 0.12, 0.05] },
 };
 
-/** `distance` 0 na mão da câmera, 1 do outro lado do mapa: longe perde agudo e volume. */
-export function playWeaponShot(weapon: ShotSoundId, distance = 0): void {
+/** `distance` 0 na mão da câmera, 1 do outro lado do mapa: longe perde agudo e volume. `delay` em segundos. */
+export function playWeaponShot(weapon: ShotSoundId, distance = 0, delay = 0): void {
   const v = SHOT_VOICES[weapon];
   const far = clamp01(distance);
   const level = (1 - far * 0.82) * 0.75;
-  withAudio((o) => {
+  withAudio((output) => {
+    const o = { ...output, now: output.now + delay };
     const cut = 18000 - far * 15000;
     if (weapon === 'AWP' && sample(o, 'awp_fire', { gain: 0.95 * level, cut })) return;
     // Rajada do outro lado do mapa: a gravação já vem com o eco da distância.

@@ -65,6 +65,31 @@ describe('contato', () => {
     expect(shots).toBeGreaterThan(15);
   });
 
+  it.each(MAP_IDS)('%s: quem se vê sem fumaça não fica se encarando, e bala que erra não tira vida', (id) => {
+    const meta = metaOf(id);
+    let m = live(id);
+    let misses = 0;
+    const since = new Map<string, number>();
+    for (let i = 0; i < 5 * 300 && m.round <= 4; i++) {
+      const before = m;
+      m = tickLiveMatch(m, 0.2, meta);
+      if (m.round !== before.round || m.roundPhase === 'ended' || m.activeSmokes.length) {
+        since.clear();
+        continue;
+      }
+      const fresh = m.activeTracers.filter((t) => !before.activeTracers.includes(t));
+      if (fresh.length === 1 && m.units[fresh[0][1]].hp === before.units[fresh[0][1]].hp) misses++;
+      const busy = (u: number) => (m.contacts ?? []).some((c) => c.tr === u || c.ct === u);
+      m.units.forEach((tr, a) => m.units.forEach((ct, b) => {
+        const key = `${a}|${b}`;
+        if (tr.side !== 'TR' || ct.side !== 'CT' || !tr.alive || !ct.alive || busy(a) || busy(b) || sightLevel(meta, tr, ct) !== 2) return void since.delete(key);
+        since.set(key, (since.get(key) ?? 0) + 0.2);
+        expect(since.get(key)).toBeLessThan(3);
+      }));
+    }
+    expect(misses).toBeGreaterThan(0);
+  });
+
   it('o adversário online vê os mesmos contatos, com os índices trocados', () => {
     const meta = metaOf('de_mirage');
     let m = live('de_mirage');

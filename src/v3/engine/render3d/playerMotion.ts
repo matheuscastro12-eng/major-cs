@@ -2,6 +2,9 @@
 // A simulação diz em que corredor a unidade está; daqui sai uma posição que só anda por corredor livre,
 // com aceleração, counter-strafe e distância de troca, e um ponto de mira na altura da cabeça.
 import { PRO_TACTICS, tradeDelay } from '../../data/proTactics.ts';
+import { AimHand, aimLead } from './aimHand.ts';
+import type { AimMode } from './aimHand.ts';
+import { angleDelta, AngleSpring } from './angles.ts';
 import type { LiveContact, LiveUnit, MapId, PlayerRole, RoundPhase } from '../../types.ts';
 import type { LanePosition, NavPaths, NavPoint, RouteLeg } from './navPaths.ts';
 import { bodyOf, floorUnder, groundYAt, pathClear, resolvePlayerCollision, slideMove, solidAt, SolidIndex, TIGHT_RADIUS_M } from './solids.ts';
@@ -41,7 +44,6 @@ const WARY_M = 21;
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const lengthOf = (legs: readonly RouteLeg[]) => legs.reduce((s, l) => s + l.length, 0);
-export const angleDelta = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
 // ─── Arma na mão ─────────────────────────────────────────────────────────────
 
@@ -90,41 +92,12 @@ export function peekOffset(time: number, seed: number): number {
   return 0;
 }
 
-// ─── Câmera ──────────────────────────────────────────────────────────────────
-
-/** Mola criticamente amortecida para um ângulo: acelera e freia, sem giro linear e sem passar do alvo. */
-export class AngleSpring {
-  value = 0;
-  velocity = 0;
-
-  snap(value: number): void {
-    this.value = value;
-    this.velocity = 0;
-  }
-
-  /** `time` é quanto ela leva para quase chegar, em segundos. */
-  step(target: number, time: number, dt: number): number {
-    const omega = 2 / Math.max(1e-3, time);
-    const change = -angleDelta(this.value, target);
-    const e = Math.exp(-omega * dt);
-    const temp = (this.velocity + omega * change) * dt;
-    this.velocity = (this.velocity - omega * temp) * e;
-    this.value += -change + (change + temp) * e;
-    return this.value;
-  }
-}
 
 // ─── Olhar ───────────────────────────────────────────────────────────────────
 
 /** Fatia do corpo na linha dos olhos: o que ela atravessa, a mira enxerga. */
 export const sightBody = (metre: number): Body => ({ radius: 0.12 * metre, step: 1.45 * metre, height: 1.72 * metre });
 
-/** Mola da mira num duelo, em segundos. */
-const DUEL_AIM = 0.12;
-/** Quanto a bala espera depois de o duelo começar: o tempo de a mira chegar, para nenhum tiro sair de lado. `error` em radianos. */
-export function aimLead(error: number): number {
-  return clamp((DUEL_AIM / 2) * (Math.log(Math.max(1e-3, Math.abs(error)) / 0.03) + 1.7), 0.12, 0.42);
-}
 /** Alcance em que um inimigo à vista puxa a mira antes do primeiro tiro, e o meio ângulo do que ele enxerga. */
 const SPOT_M = 34;
 const SPOT_ANGLE = 1.05;
@@ -628,6 +601,13 @@ const PATROL_M = 5.5;
 /** Com inimigo mais perto que isto ninguém passeia: fica no ângulo. */
 const PATROL_CLEAR_M = 14;
 
+/** Subida de caixa ou de balcão é passagem: quem para no meio dela fica no ar. */
+function canStand(nav: NavPaths, { from, to, t }: LanePosition, metre: number): boolean {
+  const e = (0.45 * metre) / (nav.laneLength(from, to) || 1);
+  const [p, q] = [nav.at(from, to, Math.max(0, t - e)), nav.at(from, to, Math.min(1, t + e))];
+  return Math.abs(q.y - p.y) <= Math.hypot(q.x - p.x, q.z - p.z);
+}
+
 /**
  * Espera viva: antes da execução ninguém fica plantado. Avança um pouco num corredor de onde pode vir gente, tenta outro
  * e volta à posição. É só da cena: a simulação continua com ele no nó. null = na posição marcada.
@@ -639,7 +619,8 @@ export function patrolLane(node: string, angles: readonly string[], nav: NavPath
   const to = exits[turn % exits.length];
   const length = nav.laneLength(node, to) / metre;
   const reach = Math.min(PATROL_M * ((turn + seed) % 3 ? 0.55 : 1), length * 0.4);
-  return reach > 1 ? { from: node, to, t: reach / length } : null;
+  const lane = { from: node, to, t: reach / length };
+  return reach > 1 && canStand(nav, lane, metre) ? lane : null;
 }
 
 /** Posições a até `reach` de caminho (unidades de cena), com o quanto se anda até cada uma. */
@@ -676,7 +657,7 @@ const OPEN_REACH_LIMIT_M = 9;
 /** Sem linha por perto, procura mais longe e com menos detalhe. */
 const FAR_REACH_M = 17;
 /** Pares conferidos com raio por busca. Mais que isto apareceria como engasgo na tela. */
-const PLAN_CHECKS = 48;
+const PLAN_CHECKS = 24;
 /** Folga da linha de visão: um passo para o lado não pode esconder o outro. */
 const OPEN_MARGIN_M = 0.4;
 
@@ -688,16 +669,19 @@ export function planContact(
   a: { lane: LanePosition; fixed: boolean; holding: boolean }, b: { lane: LanePosition; fixed: boolean; holding: boolean },
   nav: NavPaths, metre: number, sees: (a: Point3, b: Point3) => boolean, reach = OPEN_REACH_LIMIT_M,
 ): [LanePosition, LanePosition] | null {
-  const options = ({ lane, fixed, holding }: typeof a) => (fixed ? [{ lane, walk: 0 }] : lanesWithin(nav, lane, reach * metre, (reach / 12) * metre))
-    .map((o) => ({ ...o, at: nav.at(o.lane.from, o.lane.to, o.lane.t), cost: (o.walk / metre) * (holding ? 1.6 : 1) }));
-  const [from, to] = [options(a), options(b)];
-  // A tabela do mapa descarta de graça quase todos os pares; o raio confirma os que sobram.
-  const pairs = from.flatMap((p) => to.filter((q) => nav.likelySight(p.lane, q.lane)).map((q) => ({ p, q, cost: Math.max(p.cost, q.cost) + 0.3 * (p.cost + q.cost) }))).sort((x, y) => x.cost - y.cost);
   const firm = (p: Point3, q: Point3) => {
     const d = Math.hypot(q.x - p.x, q.z - p.z) || 1;
     const [x, z] = [(-(q.z - p.z) / d) * OPEN_MARGIN_M * metre, ((q.x - p.x) / d) * OPEN_MARGIN_M * metre];
     return [1, -1].every((k) => sees({ x: p.x + x * k, y: p.y, z: p.z + z * k }, { x: q.x + x * k, y: q.y, z: q.z + z * k }));
   };
+  // Já se veem de onde estão: ninguém precisa andar.
+  const [p0, q0] = [a, b].map(({ lane }) => nav.at(lane.from, lane.to, lane.t));
+  if ([a, b].every((k) => k.fixed || canStand(nav, k.lane, metre)) && sees(p0, q0) && firm(p0, q0)) return [a.lane, b.lane];
+  const options = ({ lane, fixed, holding }: typeof a) => (fixed ? [{ lane, walk: 0 }] : lanesWithin(nav, lane, reach * metre, (reach / 12) * metre).filter((o) => canStand(nav, o.lane, metre)))
+    .map((o) => ({ ...o, at: nav.at(o.lane.from, o.lane.to, o.lane.t), cost: (o.walk / metre) * (holding ? 1.6 : 1) }));
+  const [from, to] = [options(a), options(b)];
+  // A tabela do mapa descarta de graça quase todos os pares; o raio confirma os que sobram.
+  const pairs = from.flatMap((p) => to.filter((q) => nav.likelySight(p.lane, q.lane)).map((q) => ({ p, q, cost: Math.max(p.cost, q.cost) + 0.3 * (p.cost + q.cost) }))).sort((x, y) => x.cost - y.cost);
   let found: (typeof pairs)[number] | undefined;
   let checks = 0;
   for (const pair of pairs) {
@@ -806,6 +790,9 @@ export interface SquadActor extends ActorState {
   /** Direção do olhar, radianos. 0 = +Z. */
   yaw: AngleSpring;
   pitch: AngleSpring;
+  hand: AimHand;
+  /** Segundos com o adversário do encontro na tela. */
+  sawFor: number;
   look: Point3 | null;
   /** Está com a faca na mão. Depois de sacar, não volta para ela no round. */
   knife: boolean;
@@ -834,6 +821,10 @@ const LOOK_EVERY = 4;
 /** Quanto ele fica no ângulo depois da última troca. */
 const STAGE_HOLD_SECONDS = 0.9;
 const PLAN_RETRY_SECONDS = 0.2;
+/** Do outro aparecer na tela até a mão se mexer. */
+const REACTION_SECONDS = 0.13;
+/** Quanto a mira espera fora da quina, em radianos. */
+const HOLD_WIDE = 0.085;
 const STILL: ActorState = { crouching: false, crouch: 0, strafeRate: 0 };
 
 /** Junta tudo para uma partida. A cena e os testes usam este mesmo código. */
@@ -853,10 +844,13 @@ export class SquadMotion {
     this.nav = nav;
     this.solids = solids ?? new SolidIndex([]);
     this.metre = metre;
-    this.actors = Array.from({ length: count }, (_, i) => ({
-      motion: new ActorMotion(i, nav, this.solids, metre), goal: null, yaw: new AngleSpring(), pitch: new AngleSpring(), look: null, knife: false, aim: null, spot: -1, stage: null,
+    this.actors = Array.from({ length: count }, (_, i) => {
+      const hand = new AimHand(i);
+      return {
+      motion: new ActorMotion(i, nav, this.solids, metre), goal: null, hand, yaw: hand.yaw, pitch: hand.pitch, sawFor: 0, look: null, knife: false, aim: null, spot: -1, stage: null,
       crouching: false, crouch: 0, strafeRate: 0,
-    }));
+      };
+    });
   }
 
   /** Round novo, troca de clipe: todos aparecem direto no lugar. */
@@ -866,6 +860,7 @@ export class SquadMotion {
       a.motion.lane = null;
       a.goal = a.look = a.aim = a.stage = null;
       a.spot = -1;
+      a.sawFor = 0;
       a.knife = false;
     }
   }
@@ -923,6 +918,13 @@ export class SquadMotion {
     const [a, b] = [this.actors[shooter], this.actors[target]];
     const look = engageLook(a.motion, b.motion, this.nav, this.solids, this.metre);
     return aimLead(angleDelta(a.yaw.value, Math.atan2(look.x - a.motion.at.x, look.z - a.motion.at.z)));
+  }
+
+  /** A mira de `shooter` já está no corpo de `target`? Antes disso o dedo não aperta. */
+  onTarget(shooter: number, target: number): boolean {
+    const [a, b] = [this.actors[shooter], this.actors[target]];
+    const [dx, dz] = [b.motion.at.x - a.motion.at.x, b.motion.at.z - a.motion.at.z];
+    return Math.abs(angleDelta(a.yaw.value, Math.atan2(dx, dz))) < Math.max(0.03, (0.4 * this.metre) / Math.hypot(dx, dz));
   }
 
   /** Inimigo que ele já está vendo, para a mira esperar na cabeça dele antes do tiro. -1 se nenhum. */
@@ -1034,18 +1036,17 @@ export class SquadMotion {
       if (!a.look) return;
       const flat = Math.hypot(a.look.x - at.x, a.look.z - at.z);
       if (flat < 0.35 * metre) return;
-      const yaw = Math.atan2(a.look.x - at.x, a.look.z - at.z);
+      // Quem espera segura a mira um pouco fora da quina: quando o outro aparece, reage e dá o flick.
+      a.sawFor = facing ? a.sawFor + dt : 0;
+      const reacted = target >= 0 || a.sawFor > REACTION_SECONDS;
+      const wide = stage && !reacted ? HOLD_WIDE * (((i * 7 + stage.foe * 3) % 5) / 2 - 1 || 0.6) : 0;
+      const yaw = Math.atan2(a.look.x - at.x, a.look.z - at.z) + wide;
       // Sem alvo, a mira fica na linha da cabeça: na escada ninguém encara o próprio pé.
       const tilt = eyed >= 0 ? 0.55 : 0.38;
       const pitch = clamp(Math.atan2(a.look.y - (at.y + (EYE_M - a.crouch * CROUCH_DROP_M) * metre), flat), -tilt, tilt);
-      if (first) {
-        a.yaw.snap(yaw);
-        a.pitch.snap(pitch);
-      } else if (dt > 0) {
-        const slow = target >= 0 ? DUEL_AIM : eyed >= 0 ? 0.24 : arrived ? 0.42 : 0.3;
-        a.yaw.step(yaw, slow, dt);
-        a.pitch.step(pitch, slow * 1.15, dt);
-      }
+      const mode: AimMode = eyed < 0 ? 'roam' : reacted && (target >= 0 || facing) ? 'duel' : 'spot';
+      if (first) a.hand.snap(yaw, pitch);
+      else a.hand.step(yaw, pitch, mode, dt);
       a.motion.face(a.yaw.value);
     });
   }

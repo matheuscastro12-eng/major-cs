@@ -34,6 +34,10 @@ export interface MatchViewport3DProps {
   onPovChange?: (unitId: string) => void;
   /** Tiros do jogador da câmera desde a última recarga. */
   onShots?: (fired: number) => void;
+  /** A bala que tirou vida chegou na tela. null = a cena desistiu das que estavam no ar. */
+  onImpact?: (victimId: string | null, hp: number) => void;
+  /** A cena 3D está desenhando a partida. No radar de reserva não há bala para esperar. */
+  onSceneChange?: (on: boolean) => void;
   grafites?: readonly MapGraffiti[];
   /** Colado na arma em 1ª pessoa. */
   weaponSticker?: WeaponSticker | null;
@@ -109,7 +113,7 @@ function RadarFallback({ assets, match, onAdvance, replaying }: {
 }
 
 export function MatchViewport3D({
-  match, onAdvance, view = 'GOTV_FPS', povPlayerId, onPovChange, onShots, grafites = NO_GRAFFITI, weaponSticker = null, cosmetics = null, arenaAccentColor = null,
+  match, onAdvance, view = 'GOTV_FPS', povPlayerId, onPovChange, onShots, onImpact, onSceneChange, grafites = NO_GRAFFITI, weaponSticker = null, cosmetics = null, arenaAccentColor = null,
   heartbeatIntensity = 0, replay = null, onReplayEnd, xray, onDirectorChange, ref, className, style,
 }: MatchViewport3DProps) {
   const { t } = useI18n();
@@ -124,7 +128,7 @@ export function MatchViewport3D({
     onPovChange?.(id);
   };
   const props: SceneProps = {
-    match, onAdvance, view, povPlayerId: povPlayerId ?? ownPov, onPovChange: changePov, onShots, grafites, weaponSticker, cosmetics, arenaAccentColor,
+    match, onAdvance, view, povPlayerId: povPlayerId ?? ownPov, onPovChange: changePov, onShots, onImpact, grafites, weaponSticker, cosmetics, arenaAccentColor,
     heartbeatIntensity, replay, onReplayEnd, xray: xray ?? (view === 'BROADCAST' || view === 'TACTICAL'), onDirectorChange,
   };
   const latest = useRef(props);
@@ -202,6 +206,10 @@ export function MatchViewport3D({
 
   const current = status?.mapId === mapId ? status : null;
   const kind = current?.kind ?? 'loading';
+  const drawing = kind === 'ready';
+  const sceneChange = useRef(onSceneChange);
+  useEffect(() => { sceneChange.current = onSceneChange; });
+  useEffect(() => { sceneChange.current?.(drawing); }, [drawing]);
   // Sem a cena 3D não há replay para tocar: devolve a tela à partida.
   const stuckReplay = replay !== null && (kind === 'radar' || kind === 'error');
   useEffect(() => {

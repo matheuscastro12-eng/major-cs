@@ -17,6 +17,7 @@ export class MeshRay {
   /** Última consulta que testou cada triângulo: os grandes ocupam várias células. */
   private readonly stamp: Uint32Array;
   private tick = 0;
+  private struck = -1;
 
   /** `position` são triângulos soltos, nove números cada. */
   constructor(position: ArrayLike<number>, cell = 1.5) {
@@ -87,7 +88,8 @@ export class MeshRay {
         const t = this.items[n];
         if (this.stamp[t] === tick) continue;
         this.stamp[t] = tick;
-        best = Math.min(best, this.triangle(t * 9, from, dx, dy, dz));
+        const d = this.triangle(t * 9, from, dx, dy, dz);
+        if (d < best) [best, this.struck] = [d, t];
       }
       const next = Math.min(tx, tz);
       // Achado dentro desta célula: nada adiante está mais perto.
@@ -97,6 +99,18 @@ export class MeshRay {
       if (i < 0 || k < 0 || i >= nx || k >= nz) break;
     }
     return best <= 1 ? best : null;
+  }
+
+  /** Normal da face da última parede achada por `hit`, virada para `from`. */
+  normalTo(from: Point3): Point3 {
+    const p = this.tris;
+    const i = this.struck * 9;
+    const u = [p[i + 3] - p[i], p[i + 4] - p[i + 1], p[i + 5] - p[i + 2]];
+    const v = [p[i + 6] - p[i], p[i + 7] - p[i + 1], p[i + 8] - p[i + 2]];
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const side = n[0] * (from.x - p[i]) + n[1] * (from.y - p[i + 1]) + n[2] * (from.z - p[i + 2]) < 0 ? -1 : 1;
+    const size = side / (Math.hypot(...n) || 1);
+    return { x: n[0] * size, y: n[1] * size, z: n[2] * size };
   }
 
   /** Möller–Trumbore, sem descartar o verso da face. */

@@ -11,9 +11,10 @@ import { NavPaths } from './navPaths.ts';
 import type { MapNavData } from './navPaths.ts';
 import { parseOpenModel, stripExternalImages } from './openModels.ts';
 import {
-  ActorMotion, angleDelta, AngleSpring, canSee, DRAW_DISTANCE_M, HEAD_HEIGHT_M, KNIFE_SPEED, pathLook, peekOffset, RUN_SPEED, SquadMotion, tradeSpacing, WALK_SPEED, wantsKnife,
+  ActorMotion, canSee, DRAW_DISTANCE_M, HEAD_HEIGHT_M, KNIFE_SPEED, pathLook, peekOffset, RUN_SPEED, SquadMotion, tradeSpacing, WALK_SPEED, wantsKnife,
 } from './playerMotion.ts';
 import type { MotionGoal } from './playerMotion.ts';
+import { angleDelta, AngleSpring } from './angles.ts';
 import { clipRate, gaitWeights, reachWith, SoldierBody } from './players3d.ts';
 import { FloorSurface, parseSolidBoxes, SolidIndex } from './solids.ts';
 import { knifeParts } from './weaponModels.ts';
@@ -198,7 +199,7 @@ describe('briga na tela', () => {
     let m = live(id);
     let squad = new SquadMotion(10, nav, solids, metre);
     let [shots, clean] = [0, 0];
-    // A cena segura a bala por até 0,75 s enquanto o ângulo abre.
+    // A cena segura a bala por até 0,9 s enquanto o ângulo abre.
     let waiting: { a: number; b: number; left: number }[] = [];
     for (let i = 0; i < 15 * 60 * 5 && m.round <= 3; i++) {
       const before = m;
@@ -211,7 +212,7 @@ describe('briga na tela', () => {
       if (m.round === before.round) for (const [a, b] of m.activeTracers.filter((t) => !before.activeTracers.includes(t))) {
         shots++;
         squad.engage(a, b, i / 15 + 1);
-        waiting.push({ a, b, left: 0.75 });
+        waiting.push({ a, b, left: 0.9 });
       }
       waiting = waiting.filter((w) => {
         if (!canSee(squad.actors[w.a].motion.at, squad.actors[w.b].motion.at, solids, metre)) return (w.left -= 1 / 15) > 0;

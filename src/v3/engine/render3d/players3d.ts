@@ -249,7 +249,10 @@ const BACKPEDAL = { on: 1.95, off: 1.45 };
 /** Quanto o tronco gira sobre o pé plantado antes de ele dar um passo, em radianos. */
 const TORSO_TWIST = 0.72;
 const wrap = (v: number) => Math.atan2(Math.sin(v), Math.cos(v));
-const COLLAPSE_SECONDS = 0.95;
+/** Na cabeça o corpo apaga na hora. */
+const COLLAPSE_SECONDS = { body: 0.78, head: 0.6 };
+/** Cede no mesmo quadro da bala e freia no fim. */
+const give = (t: number) => { const x = Math.min(1, Math.max(0, t)); return 1 - (1 - x) ** 2; };
 const smooth = (v: number) => THREE.MathUtils.smoothstep(v, 0, 1);
 
 interface Leg extends Arm { foot: THREE.Vector3; turn: THREE.Quaternion }
@@ -483,8 +486,8 @@ export class SoldierBody {
     this.speed = 0;
     this.animate(0, false);
     this.holdFeet();
-    const buckle = smooth(t / 0.42);
-    const fall = smooth((t - 0.2) / 0.8);
+    const buckle = give(t / 0.4);
+    const fall = smooth((t - 0.1) / 0.9);
     // Um quique curto quando as costas encontram o chão.
     const settle = Math.sin(Math.min(1, Math.max(0, (t - 0.78) / 0.22)) * Math.PI) * 0.05;
     const hands = [this.left, this.right].map((arm) => arm.hand.getWorldPosition(new THREE.Vector3()));
@@ -606,6 +609,7 @@ export class PlayerRig {
   private soldier: SoldierBody | null = null;
   private stride = 0;
   private kick = 0;
+  private jolt = 0;
   /** 0 em pé, 1 caído. */
   private fallen = 0;
   private xrayOn = false;
@@ -615,6 +619,7 @@ export class PlayerRig {
   private readonly roll: 1 | -1;
   /** Quanto o corpo gira ao cair, para achar chão livre atrás dele. */
   private fallYaw = 0;
+  private collapseSeconds = COLLAPSE_SECONDS.body;
   private readonly dropSpeed = new THREE.Vector3();
 
   constructor(sides: Record<Side, SideGeometry>, material: THREE.Material, library: WeaponLibrary, xray: XrayMaterials, roll: 1 | -1 = 1) {
@@ -660,8 +665,14 @@ export class PlayerRig {
   }
 
   /** Direção livre para o corpo cair de costas, em radianos a partir da frente dele. */
-  fallTowards(yaw: number): void {
+  fallTowards(yaw: number, headshot = false): void {
     this.fallYaw = yaw;
+    this.collapseSeconds = headshot ? COLLAPSE_SECONDS.head : COLLAPSE_SECONDS.body;
+  }
+
+  /** Tomou tiro e ficou de pé: o tronco dá um tranco para trás. */
+  flinch(): void {
+    this.jolt = 1;
   }
 
   setSide(side: Side): void {
@@ -781,8 +792,8 @@ export class PlayerRig {
 
   /** Boneco desenhado: joelhos dobram, o tronco desce e tomba girando no quadril. */
   private collapseDrawn(t: number): void {
-    const buckle = smooth(t / 0.42);
-    const fall = smooth((t - 0.2) / 0.8);
+    const buckle = give(t / 0.4);
+    const fall = smooth((t - 0.1) / 0.9);
     const tilt = -1.45 * fall + 0.25 * buckle * (1 - fall);
     const hips = 0.95 - 0.4 * buckle - 0.39 * fall;
     this.upper.rotation.set(tilt, this.roll * 0.35 * fall, this.roll * 0.16 * fall);
@@ -798,8 +809,9 @@ export class PlayerRig {
   update(dt: number, speed: number, pitch: number, alive: boolean, metres = speed * 5.72, pose: BodyPose = UPRIGHT): void {
     this.stride += dt * speed * 10.5;
     this.kick = Math.max(0, this.kick - dt * 7);
+    this.jolt = Math.max(0, this.jolt - dt * 5);
     const before = this.fallen;
-    this.fallen = alive ? 0 : Math.min(1, before + dt / COLLAPSE_SECONDS);
+    this.fallen = alive ? 0 : Math.min(1, before + dt / this.collapseSeconds);
     if ((before === 0) !== (this.fallen === 0)) this.showXray();
     if (this.fallen > 0) {
       this.group.rotation.y = this.fallYaw * smooth(this.fallen);
@@ -821,7 +833,7 @@ export class PlayerRig {
       this.hand.position.z = 0.27 - this.kick * 0.06;
       return;
     }
-    this.soldier.update(dt, metres, pitch, alive, pose, this.kick);
+    this.soldier.update(dt, metres, pitch, alive, pose, this.kick + this.jolt * 1.8);
     this.pose(this.soldier, speed, pitch, pose);
   }
 

@@ -7,8 +7,10 @@ import type { MapAssets } from '../../data/maps.ts';
 import { utilityTimeline } from '../../data/proTactics.ts';
 import { VENUE_THEMES } from '../../data/tournaments.ts';
 import type { HighlightClip, LiveMatchState, MapId, MapMeta, ReplayFrame, WeaponId } from '../../types.ts';
-import { defaultPov, killsBetween, newTracers, nextPov, sampleReplay } from './broadcast.ts';
+import { defaultPov, killsBetween, nextPov, sampleReplay } from './broadcast.ts';
 import type { CameraView } from './broadcast.ts';
+import { holdHits, releaseHit, shotsBetween } from './heldHits.ts';
+import type { HeldHit } from './heldHits.ts';
 import { BroadcastDirector } from './broadcastDirector.ts';
 import type { DirectorSnapshot } from './broadcastDirector.ts';
 import { clipFileName, clipSupport, downloadBlob, startRecording } from './clipRecorder.ts';
@@ -22,7 +24,9 @@ import { MeshRay } from './meshRay.ts';
 import { NavPaths, sampleLight } from './navPaths.ts';
 import type { MapBake } from './navPaths.ts';
 import { loadOpenModel } from './openModels.ts';
-import { angleDelta, CROUCH_DROP_M, RUN_SPEED, SquadMotion, WALK_SPEED } from './playerMotion.ts';
+import { angleDelta } from './angles.ts';
+import { CameraBody } from './cameraBody.ts';
+import { CROUCH_DROP_M, RUN_SPEED, SquadMotion, WALK_SPEED } from './playerMotion.ts';
 import { EYE_HEIGHT_M, PlayerModels } from './players3d.ts';
 import { basePixelRatio, ResolutionGovernor } from './resolution.ts';
 import { bodyOf, eyeClearance, FloorSurface, pathClear, resolvePlayerCollision, SolidIndex, TIGHT_RADIUS_M } from './solids.ts';
@@ -40,6 +44,8 @@ export interface SceneProps {
   onPovChange?: (unitId: string) => void;
   /** Tiros do jogador da câmera desde a última recarga, a cada mudança. */
   onShots?: (fired: number) => void;
+  /** A bala que tirou vida chegou na tela. null = a cena desistiu das que estavam no ar. */
+  onImpact?: (victimId: string | null, hp: number) => void;
   grafites: readonly MapGraffiti[];
   weaponSticker: WeaponSticker | null;
   /** Luvas e faca do usuário. Só aparecem quando a câmera está num jogador dele. */
@@ -92,7 +98,7 @@ const BLEND_SECONDS = 0.7;
 const DEATH_CAM_SECONDS = 1.4;
 /** Quem está fora da tela tem a pose refeita 10 vezes por segundo. */
 const OFFSCREEN_POSE_SEC = 0.1;
-const AIM_HOLD_SECONDS = 1.1;
+const AIM_HOLD_SECONDS = 1.4;
 /** Metros por passo correndo: uns 3,4 passos por segundo. */
 const STEP_LENGTH_M = 1.7;
 /** Passo que dá para ouvir, em metros. */
@@ -100,7 +106,7 @@ const HEARING_M = 26;
 /** No replay, quanto antes do abate os dois já se procuram. */
 const REPLAY_CONTACT_SECONDS = 1.4;
 /** A bala espera até isto a linha de visão abrir. */
-const SIGHT_WAIT_SECONDS = 0.75;
+const SIGHT_WAIT_SECONDS = 0.9;
 /** Folga da lente até qualquer sólido, em metros. */
 const LENS_RADIUS_M = 0.2;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -164,8 +170,30 @@ interface Actor {
 }
 
 /** Uma rajada. `clear` só é decidido na hora do primeiro tiro, porque os dois ainda estão se movendo. */
-interface Burst { start: number; shooter: number; target: number; weapon: WeaponId; kill: boolean; clear: boolean | null; shift: number }
+interface Burst {
+  start: number; shooter: number; target: number; weapon: WeaponId; headshot: boolean; clear: boolean | null; shift: number;
+  /** O dano que a última bala leva. */
+  hit: HeldHit | null;
+  /** Devolve fogo: só atira com a mira em cima, e nunca acerta. */
+  cover: boolean;
+  fired: number;
+}
 interface PendingShot { at: number; last: boolean; burst: Burst }
+
+/** Rajada contínua: até esta distância, em metros, e no máximo este tanto de balas. */
+const SPRAY_M = 20;
+const SPRAY_BULLETS = 12;
+
+/** Quantas balas saem: um ou dois toques quando é na cabeça, rajada curta de longe, spray de perto. */
+function burstLength(usual: number, metres: number, headshot: boolean, hit: boolean): number {
+  if (usual === 1) return 1;
+  const extra = Math.floor(Math.random() * 4);
+  if (headshot) return extra === 0 ? 2 : 1;
+  // O que acerta não demora: a rajada continua depois dele, se a briga continuar.
+  if (hit) return 2 + (extra % 2);
+  if (usual < 4) return usual + (extra % 2);
+  return metres > 24 ? 2 + (extra % 2) : metres > 13 ? usual + (extra % 3) : usual + 1 + extra;
+}
 
 export function createMatchScene(
   host: HTMLElement, { meta, buffer }: MapAssets, bake: MapBake, radar: THREE.Texture, mapId: MapId,
@@ -227,7 +255,7 @@ export function createMatchScene(
     return t === null ? null : new THREE.Vector3().lerpVectors(from, to, t);
   };
 
-  const effects = new CombatEffects({ quality, metre, sun: env.sun.position.clone().sub(env.sun.target.position), ambient: new THREE.Color(theme.fog.color).lerp(new THREE.Color(0xffffff), 0.5) });
+  const effects = new CombatEffects({ quality, metre, sun: env.sun.position.clone().sub(env.sun.target.position), ambient: new THREE.Color(theme.fog.color).lerp(new THREE.Color(0xffffff), 0.5), dust: STONE_MAPS.has(mapId) ? undefined : 0x9a9c9e });
   scene.add(effects.group);
   const wall = new GraffitiWall(mapId, env.lightUniforms, metre, (mesh, g) => {
     // O save guarda um ponto aproximado: encosta a tinta na superfície de verdade.
@@ -409,6 +437,10 @@ export function createMatchScene(
   /** Quadro de corte seco: nada herda balanço, exposição ou saque do plano anterior. */
   let justCut = false;
   const queue: PendingShot[] = [];
+  /** Danos que a simulação já contou e a tela ainda não: a bala está no cano ou no ar. */
+  let flying: HeldHit[] = [];
+  /** Quem caiu e se foi na cabeça. */
+  const fatal = new Map<string, boolean>();
   /** Granadas do plano que ainda vão sair da mão, na ordem do relógio. */
   const throws: { at: number; run: () => void }[] = [];
   const lastThrow = actors.map(() => -9);
@@ -421,6 +453,9 @@ export function createMatchScene(
   function cut(): void {
     effects.reset();
     queue.length = throws.length = 0;
+    flying = [];
+    fatal.clear();
+    getProps().onImpact?.(null, 0);
     lastThrow.fill(-9);
     smokesDown.clear();
     smokesFlying.clear();
@@ -509,7 +544,7 @@ export function createMatchScene(
       a.holder.rotation.y = a.yaw;
       // De longe o boneco em escala real vira um ponto.
       a.holder.scale.setScalar(metre * (aerial ? 1.7 : 1));
-      if (a.alive && !unit.alive) a.rig.fallTowards(freeFall(a));
+      if (a.alive && !unit.alive) a.rig.fallTowards(freeFall(a), fatal.get(unit.id) ?? false);
       a.alive = unit.alive;
       a.rig.setXray(xray && unit.alive && !(hidePov && i === povIndex));
       // Passo de lado também mexe as pernas, mesmo sem avançar no corredor.
@@ -548,25 +583,52 @@ export function createMatchScene(
   // ── Combate ──
   const farness = (p: THREE.Vector3) => Math.min(1, camera.position.distanceTo(p) / (60 * metre));
 
-  function engage(shooter: number, target: number, weapon: WeaponId, kill: boolean): void {
+  function engage(shooter: number, target: number, weapon: WeaponId, hit: HeldHit | null, headshot = false): void {
     if (!actors[shooter] || !actors[target]) return;
-    const lead = squad.leadOf(shooter, target);
+    if (hit) flying.push(hit);
+    const { burst: usual, cadence } = weaponFeel(weapon);
+    // Quem já está apertando o gatilho nesse alvo emenda: a rajada não para para começar outra.
+    const mine = queue.filter((s) => s.burst.shooter === shooter);
+    const spray = mine.find((s) => s.burst.cover && s.burst.target === target && s.burst.fired > 0);
+    for (const s of mine) if (s.burst.cover) queue.splice(queue.indexOf(s), 1);
+    // Duas rajadas do mesmo dono nunca se cruzam.
+    const busy = Math.max(...mine.filter((s) => !s.burst.cover).map((s) => s.at + s.burst.shift + cadence), 0);
+    const start = Math.max(busy, spray ? spray.at + spray.burst.shift : clock + squad.leadOf(shooter, target));
     // A mira do atirador vai ao alvo e quem leva o tiro vira para ele.
     squad.engage(shooter, target, clock + AIM_HOLD_SECONDS);
     freshShots.push([shooter, target]);
-    const { burst: bullets, cadence } = weaponFeel(weapon);
-    const burst: Burst = { start: clock + lead, shooter, target, weapon, kill, clear: null, shift: 0 };
-    for (let n = 0; n < bullets; n++) queue.push({ at: burst.start + n * cadence, last: n === bullets - 1, burst });
+    const metres = actors[shooter].at.distanceTo(actors[target].at) / metre;
+    const burst: Burst = { start, shooter, target, weapon, headshot, hit, clear: spray ? true : null, shift: 0, cover: false, fired: spray?.burst.fired ?? 0 };
+    const bullets = burstLength(usual, metres, headshot, hit !== null);
+    for (let n = 0; n < bullets; n++) queue.push({ at: start + n * cadence, last: n === bullets - 1, burst });
+    answer(target, shooter, metres);
   }
 
-  /** Quem já morreu na simulação fica de pé na cena até a bala que o matou sair. */
-  function untilHit(m: LiveMatchState): LiveMatchState {
-    const standing = new Set(queue.filter((s) => s.burst.kill).map((s) => m.units[s.burst.target]?.id));
-    if (!standing.size) return m;
-    return {
-      ...m, roundKills: m.roundKills.filter((k) => !standing.has(k.victimId)),
-      units: m.units.map((u) => (standing.has(u.id) && !u.alive ? { ...u, alive: true, hp: Math.max(1, u.hp) } : u)),
-    };
+  /** De perto os dois apertam o gatilho: o alvo devolve fogo enquanto está de pé. */
+  function answer(shooter: number, target: number, metres: number): void {
+    const weapon = shown?.units[shooter]?.weapon;
+    if (!weapon || metres > SPRAY_M || weaponFeel(weapon).burst < 4 || queue.some((s) => s.burst.shooter === shooter) || Math.random() < 0.2) return;
+    const start = clock + squad.leadOf(shooter, target) + 0.04 + Math.random() * 0.12;
+    queue.push({ at: start, last: false, burst: { start, shooter, target, weapon, headshot: false, hit: null, clear: null, shift: 0, cover: true, fired: 0 } });
+  }
+
+  /** Solto o último tiro previsto, de perto o dedo continua até a troca acabar. */
+  function keepSpraying({ at, burst }: PendingShot): void {
+    const { shooter, target, weapon, fired } = burst;
+    const { burst: usual, cadence } = weaponFeel(weapon);
+    if (usual < 4 || fired >= SPRAY_BULLETS || flying.some((h) => h.kill && h.victimId === shown?.units[target]?.id)) return;
+    if (!actors[target].alive || actors[shooter].at.distanceTo(actors[target].at) > SPRAY_M * metre || queue.some((s) => s.burst.shooter === shooter)) return;
+    if (!shown?.contacts?.some((c) => (c.tr === shooter && c.ct === target) || (c.tr === target && c.ct === shooter))) return;
+    queue.push({ at: at + cadence, last: false, burst: { ...burst, hit: null, headshot: false, cover: true } });
+  }
+
+  /** A bala chegou: agora sim cai a vida, toca o estalo e sai o abate no painel. */
+  function land({ hit, headshot, shooter }: Burst): void {
+    if (!hit || !flying.includes(hit)) return;
+    flying = releaseHit(flying, hit.victimId, hit.hp).slice();
+    if (hit.kill) fatal.set(hit.victimId, headshot);
+    if (!clip) getProps().onImpact?.(hit.victimId, hit.hp);
+    else if (shooter === povIndex) audio.playKillDink(headshot);
   }
 
   function muzzleOf(i: number, own: boolean): THREE.Vector3 {
@@ -578,40 +640,61 @@ export function createMatchScene(
     return eyeOf(i, own ? EYE_HEIGHT_M - 0.12 : 1.32).addScaledVector(forward, 0.9 * metre).addScaledVector(right, (own ? 0.12 : 0.05) * metre);
   }
 
-  function fireQueue(): void {
+  function fireQueue(step: number): void {
     for (let i = queue.length - 1; i >= 0; i--) {
       const { at, last, burst } = queue[i];
       if (at + burst.shift > clock) continue;
+      const standing = actors[burst.shooter].alive;
       if (burst.clear === null) {
         burst.clear = wallBetween(eyeOf(burst.shooter, 1.45), eyeOf(burst.target, 1.5)) === null;
-        // Ainda abrindo o ângulo: segura o dedo.
-        if (!burst.clear && clock < burst.start + SIGHT_WAIT_SECONDS && actors[burst.shooter].alive) {
+        const ready = burst.clear && squad.onTarget(burst.shooter, burst.target);
+        // Ainda abrindo o ângulo, ou a mira ainda não chegou: segura o dedo.
+        if (!ready && clock < burst.start + SIGHT_WAIT_SECONDS && standing) {
           burst.clear = null;
           continue;
         }
+        if (burst.cover && !ready) burst.clear = false;
         burst.shift = clock - burst.start;
         if (at + burst.shift > clock) continue;
       }
-      queue.splice(i, 1);
+      // Quem morre nesta bala ainda tem um abate para fazer: primeiro sai a dele.
+      if (last && burst.hit?.kill && flying.some((h) => h.kill && h.shooterId === burst.hit!.victimId && flying.indexOf(h) < flying.indexOf(burst.hit!))) {
+        burst.shift += step;
+        continue;
+      }
+      const [spent] = queue.splice(i, 1);
       const s = { ...burst, last };
-      // Sem visão ninguém gasta bala na parede. Só o tiro que matou sai, e atravessa.
-      if (!s.clear && !(s.kill && s.last)) continue;
+      // Sem visão ninguém gasta bala na parede, e morto não atira. Só o tiro que matou sai, e atravessa.
+      if (!(s.clear && standing) && !(s.hit?.kill && s.last)) {
+        if (last) land(burst);
+        continue;
+      }
+      burst.fired++;
       const own = firstPerson && s.shooter === povIndex;
       const from = muzzleOf(s.shooter, own);
       // O alvo anda entre a mira e a bala.
       const aim = eyeOf(s.target, 1.42);
-      const jitter = s.last ? 0 : 0.34 * metre;
+      const lands = s.last && s.hit !== null;
+      // A que erra passa rente: perto o bastante para dar susto, longe o bastante para não parecer acerto.
+      const jitter = lands ? 0 : (s.hit ? 0.5 : 1.1) * metre;
       aim.add(new THREE.Vector3((Math.random() - 0.5) * jitter, (Math.random() - 0.3) * jitter, (Math.random() - 0.5) * jitter));
+      const { flash: muzzleFlash, bolt } = weaponFeel(s.weapon);
       let end = aim;
-      if (!s.last) {
+      let normal: THREE.Vector3 | undefined;
+      if (!lands) {
         // Bala que passa do alvo termina na parede atrás dele, não no ar.
         const far = aim.clone().sub(from).normalize().multiplyScalar(70 * metre).add(from);
-        end = wallBetween(from, far) ?? far;
+        const wall = wallBetween(from, far);
+        if (wall) normal = new THREE.Vector3().copy(mapRay.normalTo(from) as THREE.Vector3);
+        end = wall ?? far;
       }
-      effects.shoot(from, end, { hit: s.last, muzzle: !own, flash: weaponFeel(s.weapon).flash });
+      effects.shoot(from, end, { hit: lands, headshot: s.headshot, muzzle: !own, flash: muzzleFlash, heavy: bolt, normal, landed: lands ? () => { land(burst); actors[s.target].rig.flinch(); } : undefined });
+      if (s.last || s.cover) keepSpraying(spent);
+      squad.actors[s.shooter].hand.fired();
       actors[s.shooter].rig.shoot();
-      if (!s.last) audio.playImpact(farness(end), Math.random() < 0.18);
-      audio.playWeaponShot(s.weapon, own ? 0 : farness(from));
+      if (!lands) audio.playImpact(farness(end), Math.random() < 0.18);
+      // O quadro chega um pouco depois da hora do tiro, cada vez um tanto: o som desconta isso e a rajada sai no compasso.
+      audio.playWeaponShot(s.weapon, own ? 0 : farness(from), Math.max(0, step - (clock - at - burst.shift)));
       if (!own) continue;
       viewmodel.fire();
       shotsFired++;
@@ -739,6 +822,7 @@ export function createMatchScene(
   let ready = false;
   const eyeHeight = { value: EYE_HEIGHT_M };
   let deathDrop = 0;
+  const body = new CameraBody();
   let aerial: boolean | null = null;
   const [minX, , minZ] = meta.bounds.min;
   const [maxX, , maxZ] = meta.bounds.max;
@@ -809,6 +893,8 @@ export function createMatchScene(
     if (firstPerson) {
       const alive = m.units[povIndex]?.alive;
       deathDrop = damp(deathDrop, alive ? 0 : 1, alive ? 30 : 5, dt);
+      if (justCut) body.settle();
+      if (!calm) body.step(a.speed, a.strafe, dt);
       // Um passo, um mergulho da cabeça; dois passos, um balanço de lado. Andando em silêncio quase some.
       const phase = (a.walked / STEP_LENGTH_M) * Math.PI;
       const gait = calm ? 0 : 0.18 * a.speed + 0.82 * THREE.MathUtils.smoothstep(a.speed, 0.5, 0.9);
@@ -820,10 +906,10 @@ export function createMatchScene(
       const room = eyeClearance(feet, (EYE_HEIGHT_M - a.crouch * CROUCH_DROP_M) * metre, solids, metre) / metre;
       eyeHeight.value = justCut ? room : Math.min(room, damp(eyeHeight.value, room, 13, dt));
       const height = eyeHeight.value + Math.min(lift, room - eyeHeight.value) - deathDrop * Math.max(0, eyeHeight.value - 0.38);
-      const eye = { x: a.at.x + Math.cos(a.yaw) * side, y: a.footY + (height - 0.05) * metre, z: a.at.z - Math.sin(a.yaw) * side };
+      const eye = { x: a.at.x + Math.cos(a.yaw) * side, y: a.footY + (height - 0.05 + body.drop) * metre, z: a.at.z - Math.sin(a.yaw) * side };
       const free = resolvePlayerCollision(eye, solids, LENS_RADIUS_M * metre, 0, 0.1 * metre);
       pose.position.set(free.x, free.y + 0.05 * metre, free.z);
-      euler.set(a.pitch + viewmodel.punch.pitch, a.yaw + Math.PI + viewmodel.punch.yaw, deathDrop * 0.5 + Math.cos(phase) * 0.0035 * gait - (calm ? 0 : a.strafe * 0.014));
+      euler.set(a.pitch + viewmodel.punch.pitch + body.pitch, a.yaw + Math.PI + viewmodel.punch.yaw + body.yaw, deathDrop * 0.5 + Math.cos(phase) * 0.0035 * gait + body.roll);
       pose.quaternion.setFromEuler(euler);
       pose.fov = THREE.MathUtils.lerp(FPS_FOV, SCOPE_FOV, viewmodel.scope);
     } else if (cinematic) {
@@ -885,7 +971,10 @@ export function createMatchScene(
       lastHp = m.units[index].hp;
     }
     const unit = m.units[povIndex];
-    if (unit.hp < lastHp) hurt = Math.min(0.8, hurt + (lastHp - unit.hp) / 80);
+    if (unit.hp < lastHp) {
+      hurt = Math.min(0.8, hurt + (lastHp - unit.hp) / 80);
+      body.flinch(lastHp - unit.hp);
+    }
     lastHp = unit.hp;
     deadFor = unit.alive ? 0 : deadFor + dt;
     if (directed || deadFor < DEATH_CAM_SECONDS) return;
@@ -1060,8 +1149,7 @@ export function createMatchScene(
     for (const k of killsBetween(active.kills, before, clipTime)) {
       const [shooter, target] = [k.killerId, k.victimId].map((id) => m.units.findIndex((u) => u.id === id));
       if (shooter < 0 || target < 0) continue;
-      engage(shooter, target, k.weapon, true);
-      if (shooter === povIndex) audio.playKillDink(k.headshot);
+      engage(shooter, target, k.weapon, { victimId: k.victimId, shooterId: k.killerId, kill: true, hp: 0, at: clipTime, before: shown ?? m }, k.headshot);
     }
     return { match, frame };
   }
@@ -1090,7 +1178,7 @@ export function createMatchScene(
       source = shown = null;
       if (props.replay && !clip) props.onReplayEnd?.();
     }
-    const running = clip !== null || (!props.match.paused && !props.match.finished);
+    const running = clip !== null || (!props.match.paused && (!props.match.finished || flying.length > 0));
     if (running) {
       time += dt;
       clock += dt;
@@ -1112,12 +1200,14 @@ export function createMatchScene(
     if (jumped && previous) cut();
     round = m.round;
     const fresh = m !== source;
-    if (!clip && fresh) {
-      const shots = jumped ? [] : newTracers(source?.activeTracers ?? [], m.activeTracers);
-      for (const [a, b] of shots) if (m.units[a]) engage(a, b, m.units[a].weapon, !m.units[b]?.alive);
+    if (!clip && fresh && !jumped) {
+      for (const { shooter, target, hit } of shotsBetween(source, m)) {
+        const unit = m.units[shooter];
+        if (unit) engage(shooter, target, unit.weapon, hit, hit?.kill && m.roundKills.some((k) => k.victimId === hit.victimId && k.headshot));
+      }
     }
     source = m;
-    m = untilHit(m);
+    m = holdHits(m, flying);
     syncMotion(m, frame, step, fresh);
     shown = m;
     if (props.view !== view) enterView(props.view);
@@ -1125,7 +1215,7 @@ export function createMatchScene(
     syncPov(m, step);
     const aerialView = view === 'TACTICAL';
     syncActors(m, step, aerialView, firstPerson);
-    fireQueue();
+    fireQueue(step);
     syncUtility(m, previous, jumped || clip !== null);
     syncBomb(m);
 
@@ -1174,6 +1264,9 @@ export function createMatchScene(
     if (clip && clipTime > clip.frames[clip.frames.length - 1].t + 1.1) props.onReplayEnd?.();
     if (!ready) {
       ready = true;
+      // Clarão, risco de bala, furo e fumaça ainda não apareceram: sem isto o shader deles nasce no primeiro tiro e a tela trava.
+      renderer.compile(scene, camera);
+      renderer.compile(viewScene, viewCamera);
       onReady();
     }
     // Trocar o tamanho no meio de uma gravação cortaria o vídeo.

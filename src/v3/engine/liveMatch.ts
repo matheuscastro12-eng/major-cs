@@ -916,7 +916,7 @@ function registerKill(
  * estes valores foram medidos em simulação com times iguais para o TR vencer perto de 50 − ctBias %.
  */
 const SIDE_CORRECTION: Record<MapId, number> = {
-  de_mirage: 0.22, de_inferno: 0.29, de_dust2: 0.05, de_ancient: 0.375, de_anubis: 0.315, de_nuke: 0.35, de_train: 0.28,
+  de_mirage: 0.12, de_inferno: 0.235, de_dust2: 0.025, de_ancient: 0.21, de_anubis: 0.2, de_nuke: 0.265, de_train: 0.185,
 };
 
 /**
@@ -965,7 +965,10 @@ function headshotBase(m: LiveMatchState, side: Side): number {
   return odds / (1 + odds);
 }
 
-function duel(m: LiveMatchState, tr: LiveUnit, ct: LiveUnit, throughSmoke: boolean, rng: Rng): void {
+/** Chance de a rajada pegar: de perto quase sempre, no limite da arma menos da metade, além dele é tiro de sorte. */
+const accuracy = (weapon: WeaponId, d: number): number => clamp(1.02 - 0.6 * (d / WEAPONS[weapon].range), 0.1, 0.92);
+
+function duel(m: LiveMatchState, tr: LiveUnit, ct: LiveUnit, d: number, throughSmoke: boolean, rng: Rng): void {
   const [mine, enemy] = m.userSide === 'TR' ? [tr, ct] : [ct, tr];
   const logit = (tr.skill - ct.skill) / SKILL_PER_LOGIT
     + (WEAPONS[tr.weapon].power - WEAPONS[ct.weapon].power) * 1.8
@@ -975,6 +978,10 @@ function duel(m: LiveMatchState, tr: LiveUnit, ct: LiveUnit, throughSmoke: boole
     + ((tr.tilt - ct.tilt) / 100) * TILT_LOGIT
     + (m.userSide === 'TR' ? 1 : -1) * (userEdge(m) + (teamworkEdge(m, m.teamwork, mine, enemy) / 100) * 1.6 + ultimateEdge(m, mine, enemy, throughSmoke));
   const [shooter, target] = rng() < 1 / (1 + Math.exp(-logit)) ? [tr, ct] : [ct, tr];
+  // O tiro errado também sai: a cena mostra a bala passando.
+  m.activeTracers = [...m.activeTracers.slice(-3), [m.units.indexOf(shooter), m.units.indexOf(target)]];
+  m.tracerTimerSec = TRACER_SECONDS;
+  if (rng() > accuracy(shooter.weapon, d)) return;
   const spec = WEAPONS[shooter.weapon];
   const headshot = rng() < ((shooter.weapon === 'AWP' ? 0.08 : headshotBase(m, shooter.side) + (shooter.skill - 85) * 0.006) + headshotBonus(shooter)) * (throughSmoke ? 0.6 : 1);
   const bullets = headshot || !spec.automatic ? 1 : 1 + Math.floor(rng() * 3);
@@ -982,18 +989,15 @@ function duel(m: LiveMatchState, tr: LiveUnit, ct: LiveUnit, throughSmoke: boole
   const hpBefore = target.hp;
   target.hp = Math.round(target.hp - (headshot ? spec.head : spec.body * bullets) * armorFactor * (0.85 + rng() * 0.2));
   shooter.stats.damage += hpBefore - Math.max(0, target.hp);
-  m.activeTracers = [
-    ...m.activeTracers.slice(-3),
-    [m.units.indexOf(shooter), m.units.indexOf(target)],
-  ];
-  m.tracerTimerSec = TRACER_SECONDS;
   if (target.hp <= 0) kill(m, shooter, target, headshot, throughSmoke, rng);
 }
 
 /** Segundos entre o contato e o primeiro tiro: quem já se vê atira logo; quem não se vê precisa abrir o ângulo. */
-const CONTACT_SECONDS: Record<1 | 2, number> = { 1: 1.6, 2: 0.9 };
-/** Quem está à vista briga quase na hora. Quem depende de abrir o ângulo escolhe a hora. */
-const CONTACT_RATE: Record<1 | 2, number> = { 1: 0.5, 2: 2.2 };
+const CONTACT_SECONDS: Record<1 | 2, number> = { 1: 1.6, 2: 0.95 };
+/** Inícios de contato por segundo com o outro à vista: ninguém fica se encarando. */
+const SEEN_RATE = 4;
+/** Quem precisa abrir o ângulo escolhe a hora: a pressa cai com a distância. */
+const peekRate = (d: number, range: number): number => Math.max(0.35, 0.6 - 0.3 * (d / range));
 
 /** Leva adiante os contatos abertos: cada troca é um duelo, e o contato acaba na morte, na distância ou quando um recua. */
 function fightContacts(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng): void {
@@ -1004,7 +1008,8 @@ function fightContacts(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng): 
     c.in -= dt;
     if (c.in <= 0) {
       if (sightLevel(meta, tr, ct) === 0) continue;
-      duel(m, tr, ct, crossesSmoke(m, getUnitPosition(tr, meta), getUnitPosition(ct, meta), meta), rng);
+      const [a, b] = [getUnitPosition(tr, meta), getUnitPosition(ct, meta)];
+      duel(m, tr, ct, distance(a, b), crossesSmoke(m, a, b, meta), rng);
       c.left--;
       c.in = 0.4 + rng() * 0.45;
     }
@@ -1025,15 +1030,14 @@ function resolveCombat(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng): 
       const b = positions.get(ct)!;
       const range = Math.max(WEAPONS[tr.weapon].range, WEAPONS[ct.weapon].range);
       const d = distance(a, b);
-      if (d > range) continue;
       const [i, j] = [m.units.indexOf(tr), m.units.indexOf(ct)];
       // Um contra dois existe; mais que isso a tela não acompanha.
       if (contacts.some((c) => c.tr === i && c.ct === j) || busy(i) > 1 || busy(j) > 1) continue;
       const sight = sightLevel(meta, tr, ct);
       // Entra na briga de outro só quem já está vendo.
-      if (sight === 0 || (sight === 1 && busy(i) + busy(j) > 0)) continue;
+      if (sight === 0 || (sight === 1 && (d > range * 2 || busy(i) + busy(j) > 0))) continue;
       const smoke = crossesSmoke(m, a, b, meta);
-      const rate = (0.04 + 0.45 * (1 - d / range)) * (smoke ? 0.25 : 1) * CONTACT_RATE[sight];
+      const rate = (sight === 2 ? SEEN_RATE : peekRate(d, range)) * (smoke ? 0.12 : 1);
       if (rng() < 1 - Math.exp(-rate * dt)) contacts.push({ tr: i, ct: j, in: CONTACT_SECONDS[sight], left: 1 + Math.floor(rng() * 4) });
     }
   }

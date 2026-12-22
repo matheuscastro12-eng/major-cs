@@ -1,7 +1,8 @@
 // O observador da transmissão: decide de quem é a tela e onde fica a câmera de canto, como num Major.
 // Puro: sem three, sem DOM, com relógio próprio somado por `dt`. A cena entrega a partida e desenha o que ele escolher.
 import type { PlayerRole, RoundPhase, Side } from '../../types.ts';
-import { AngleSpring, canSee } from './playerMotion.ts';
+import { AngleSpring } from './angles.ts';
+import { canSee } from './playerMotion.ts';
 import { solidAt, solidBetween } from './solids.ts';
 import type { Point3, SolidIndex } from './solids.ts';
 

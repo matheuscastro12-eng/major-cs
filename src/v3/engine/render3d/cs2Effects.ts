@@ -2,6 +2,7 @@
 // O cenário (céu, luz, terreno, arena) fica em environment.ts e sai por aqui também.
 import * as THREE from 'three';
 import type { MapId } from '../../types.ts';
+import { BulletTrails } from './bulletTrails.ts';
 import { disposeTree, patchMaterial } from './environment.ts';
 import type { LightUniforms } from './environment.ts';
 import { createPatternTexture, createPuffTexture, seeded, tryCanvas } from './textures.ts';
@@ -247,8 +248,22 @@ interface Particle {
   spin: number;
 }
 
-interface Tracer { mesh: THREE.Mesh; core: THREE.Mesh; from: THREE.Vector3; to: THREE.Vector3; travel: number; length: number; live: boolean }
 interface Thrown { mesh: THREE.Mesh; from: THREE.Vector3; to: THREE.Vector3; t: number; span: number; arc: number; land: () => void }
+
+export interface ShotOptions {
+  hit?: boolean;
+  headshot?: boolean;
+  /** Clarão no cano. Em 1ª pessoa quem desenha é a arma na mão. */
+  muzzle?: boolean;
+  light?: boolean;
+  flash?: number;
+  /** Fuzil de precisão. */
+  heavy?: boolean;
+  /** Normal da parede atingida: com ela a bala deixa furo. */
+  normal?: THREE.Vector3;
+  /** Chamado quando a bala chega. */
+  landed?: () => void;
+}
 
 export interface EffectsOptions {
   quality?: 'low' | 'high';
@@ -258,12 +273,10 @@ export interface EffectsOptions {
   sun?: THREE.Vector3Like;
   /** Cor da fumaça iluminada pelo ambiente do mapa. */
   ambient?: THREE.ColorRepresentation;
+  /** Pó que a parede solta quando leva tiro. */
+  dust?: THREE.ColorRepresentation;
 }
 
-/** m/s na tela. Bala de verdade ninguém vê: esta cruza o quadro em 4 ou 5 quadros. */
-const TRACER_SPEED = 170;
-/** Espessura mínima do rastro vista de longe, em fração da distância até a câmera. */
-const TRACER_ANGLE = 0.0011;
 const MUZZLE_LIGHTS = 2;
 const MUZZLE_LIGHT_SECONDS = 0.085;
 
@@ -275,11 +288,11 @@ export class CombatEffects {
   private readonly smokeLight: THREE.Color;
   private readonly smokes = new Map<string, SmokeVolume>();
   private readonly particles: Particle[] = [];
-  private readonly tracers: Tracer[];
+  private readonly trails: BulletTrails;
+  private readonly dust: THREE.Color;
   private readonly thrown: Thrown[] = [];
-  private readonly tracerGeometry = new THREE.CylinderGeometry(1, 0.25, 1, 8, 1, true).rotateX(Math.PI / 2);
-  private readonly tracerMaterial = new THREE.MeshBasicMaterial({ color: 0xff9a2e, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
-  private readonly coreMaterial = new THREE.MeshBasicMaterial({ color: 0xfff3cf, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  /** Impactos à espera da bala chegar. */
+  private readonly arrivals: { wait: number; land: () => void }[] = [];
   /** Clarões de cano no mundo: iluminam a parede e o pilar ao lado de quem atira. */
   private readonly muzzles: { light: THREE.PointLight; life: number; power: number }[];
   private readonly canGeometry = new THREE.CapsuleGeometry(0.035, 0.06, 4, 8);
@@ -295,25 +308,15 @@ export class CombatEffects {
   private time = 0;
   private readonly rand = seeded(99);
 
-  constructor({ quality = 'high', metre = 0.77, ambient = 0xdfe3e6, sun }: EffectsOptions = {}) {
+  constructor({ quality = 'high', metre = 0.77, ambient = 0xdfe3e6, sun, dust }: EffectsOptions = {}) {
     this.metre = metre;
     this.puffs = quality === 'high' ? 78 : 36;
     this.batch = new SpriteBatch(quality === 'high' ? 760 : 380);
     if (sun) this.batch.sun.copy(sun).normalize();
     this.smokeLight = new THREE.Color(ambient);
     this.group.name = 'combat';
-    this.tracers = Array.from({ length: 14 }, () => {
-      const mesh = new THREE.Mesh(this.tracerGeometry, this.tracerMaterial);
-      mesh.visible = false;
-      mesh.frustumCulled = false;
-      const core = new THREE.Mesh(this.tracerGeometry, this.coreMaterial);
-      core.scale.set(0.42, 0.42, 0.8);
-      core.position.z = 0.1;
-      core.frustumCulled = false;
-      mesh.add(core);
-      this.group.add(mesh);
-      return { mesh, core, from: new THREE.Vector3(), to: new THREE.Vector3(), travel: 0, length: 0, live: false };
-    });
+    this.trails = new BulletTrails(metre, quality);
+    this.dust = dust ? new THREE.Color(dust) : SANDSTONE;
     this.rings = Array.from({ length: 3 }, () => {
       const mesh = new THREE.Mesh(this.ringGeometry, new THREE.MeshBasicMaterial({ color: 0xffe2b4, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
       mesh.visible = false;
@@ -321,13 +324,13 @@ export class CombatEffects {
       return { mesh, t: 1, span: 0.5, reach: 1 };
     });
     // Luzes sempre na cena, com intensidade 0: ligar e desligar recompilaria os materiais.
-    this.muzzles = Array.from({ length: MUZZLE_LIGHTS }, () => ({ light: new THREE.PointLight(0xffb765, 0, 11 * metre, 1.6), life: 0, power: 0 }));
-    this.group.add(this.batch.mesh, this.burst, this.fireLight, ...this.muzzles.map((m) => m.light));
+    this.muzzles = Array.from({ length: MUZZLE_LIGHTS }, () => ({ light: new THREE.PointLight(0xffb765, 0, 8 * metre, 1.6), life: 0, power: 0 }));
+    this.group.add(this.trails.group, this.batch.mesh, this.burst, this.fireLight, ...this.muzzles.map((m) => m.light));
   }
 
   // ── Consulta ──
   get smokeCount(): number { return this.smokes.size; }
-  get liveTracers(): number { return this.tracers.filter((t) => t.live).length; }
+  get liveTracers(): number { return this.trails.live; }
   get spriteCount(): number { return this.batch.size; }
   get burning(): boolean { return Boolean(this.fire?.on); }
   smoke(id: string): SmokeVolume | undefined { return this.smokes.get(id); }
@@ -361,7 +364,8 @@ export class CombatEffects {
     this.smokes.clear();
     this.particles.length = 0;
     this.fire = null;
-    this.tracers.forEach((t) => { t.live = t.mesh.visible = false; });
+    this.trails.reset();
+    this.arrivals.length = 0;
     this.thrown.forEach((t) => t.mesh.removeFromParent());
     this.thrown.length = 0;
     this.rings.forEach((r) => { r.t = 1; r.mesh.visible = false; });
@@ -407,40 +411,50 @@ export class CombatEffects {
   get liveMuzzles(): number { return this.muzzles.filter((m) => m.light.intensity > 0).length; }
 
   /** Um projétil: rastro, clarão no cano e impacto. `flash` é o clarão da arma: 1 num rifle, 0,3 com silenciador. */
-  shoot(from: THREE.Vector3, to: THREE.Vector3, { hit = false, muzzle = true, light = true, flash = 1 }: { hit?: boolean; muzzle?: boolean; light?: boolean; flash?: number } = {}): void {
-    const tracer = this.tracers.find((t) => !t.live) ?? this.tracers[0];
-    tracer.from.copy(from);
-    tracer.to.copy(to);
-    tracer.length = from.distanceTo(to);
-    tracer.travel = 0;
-    tracer.live = true;
-    tracer.mesh.position.copy(from);
-    tracer.mesh.lookAt(to);
+  shoot(from: THREE.Vector3, to: THREE.Vector3, options: ShotOptions = {}): void {
+    const { muzzle = true, light = true, flash = 1, heavy = false } = options;
+    const wait = this.trails.fire(from, to, heavy, !muzzle);
     const m = this.metre;
     const direction = to.clone().sub(from).normalize();
     if (muzzle) {
       const s = 0.55 + 0.45 * flash;
-      this.emit({ x: from.x, y: from.y, z: from.z, life: 0.055, size: 1.05 * s * m, color: MUZZLE, glow: 1 });
-      // Língua de fogo à frente do cano.
-      this.emit({ x: from.x + direction.x * 0.28 * m, y: from.y + direction.y * 0.28 * m, z: from.z + direction.z * 0.28 * m, life: 0.045, size: 0.6 * s * m, color: WHITE_HOT, glow: 1 });
-      this.emit({ x: from.x, y: from.y, z: from.z, vx: direction.x * m, vy: 0.3 * m, vz: direction.z * m, life: 0.55, size: 0.28 * m, grow: 1 * m, color: GUN_SMOKE, alpha: 0.24 });
+      this.trails.star(from, direction, s);
+      this.emit({ x: from.x, y: from.y, z: from.z, life: 0.05, size: 0.62 * s * m, color: MUZZLE, glow: 1, alpha: 0.8 });
+      this.emit({ x: from.x, y: from.y, z: from.z, vx: direction.x * 1.6 * m, vy: 0.3 * m, vz: direction.z * 1.6 * m, life: 0.6, size: 0.16 * m, grow: 0.9 * m, color: GUN_SMOKE, alpha: 0.2 });
     }
     // Um palmo à frente e acima do cano, para a luz pegar na parede e não dentro da arma.
-    if (light) this.muzzleLight(new THREE.Vector3(from.x + direction.x * 0.4 * m, from.y + 0.25 * m, from.z + direction.z * 0.4 * m), 34 * (0.25 + 0.75 * Math.min(1.4, flash)));
+    if (light) this.muzzleLight(new THREE.Vector3(from.x + direction.x * 0.4 * m, from.y + 0.25 * m, from.z + direction.z * 0.4 * m), (muzzle ? 9 : 2.2) * (0.25 + 0.75 * Math.min(1.4, flash)));
+    const end = to.clone();
+    this.arrivals.push({ wait, land: () => { this.impact(end, direction, options); options.landed?.(); } });
+  }
+
+  private impact(to: THREE.Vector3, direction: THREE.Vector3, { hit = false, heavy = false, headshot = false, normal }: ShotOptions): void {
+    const m = this.metre;
     const back = direction.clone().multiplyScalar(-0.7);
     if (hit) {
-      this.spray(to, 9, 2.1 * m, () => ({ life: 0.42, size: 0.12 * m, grow: 0.32 * m, gravity: 5 * m, color: BLOOD, alpha: 0.88 }), back);
-      // Faísca do colete: é o que diz, de longe, que a bala pegou.
-      this.emit({ x: to.x - direction.x * 0.2 * m, y: to.y, z: to.z - direction.z * 0.2 * m, life: 0.09, size: 0.5 * m, color: SPARK, glow: 1 });
-      this.spray(to, 7, 5.2 * m, () => ({ life: 0.2, size: 0.05 * m, gravity: 8 * m, color: SPARK, glow: 1 }), back);
+      // Névoa fina que segue a bala, gotas que caem e a faísca do colete ou do capacete.
+      this.spray(to, headshot ? 9 : 5, 1.5 * m, () => ({ life: 0.34, size: 0.1 * m, grow: 0.7 * m, gravity: 1.2 * m, color: BLOOD, alpha: 0.55, drag: 3 }), direction);
+      this.spray(to, 8, 2.6 * m, () => ({ life: 0.45, size: 0.045 * m, gravity: 9 * m, color: BLOOD, alpha: 0.95, drag: 0.6 }), back);
+      this.emit({ x: to.x - direction.x * 0.2 * m, y: to.y, z: to.z - direction.z * 0.2 * m, life: 0.08, size: (headshot ? 0.62 : 0.36) * m, color: SPARK, glow: 1 });
+      this.spray(to, headshot ? 12 : 5, 5.6 * m, () => ({ life: 0.16 + this.rand() * 0.1, size: 0.035 * m, gravity: 9 * m, color: SPARK, glow: 1 }), back);
       return;
     }
-    // Recuado da parede: metade de um sprite dentro dela some no teste de profundidade.
-    const at = to.clone().addScaledVector(direction, -0.08 * m);
-    this.emit({ x: at.x, y: at.y, z: at.z, life: 0.07, size: 0.42 * m, color: SPARK, glow: 1 });
-    this.spray(at, 10, 5 * m, () => ({ life: 0.2 + this.rand() * 0.16, size: 0.05 * m, gravity: 11 * m, color: SPARK, glow: 1, drag: 0.8 }), back);
-    this.spray(at, 5, 1.1 * m, () => ({ life: 0.7 + this.rand() * 0.5, size: 0.26 * m, grow: 0.95 * m, gravity: 0.25 * m, color: SANDSTONE, alpha: 0.5, drag: 2.6 }), back);
-    this.spray(at, 4, 2.6 * m, () => ({ life: 0.55, size: 0.045 * m, gravity: 10 * m, color: DUST, drag: 0.6 }), back);
+    const face = normal ?? back.clone().normalize();
+    if (normal) this.trails.hole(to, normal, heavy ? 1.9 : 1);
+    // A faísca ricocheteia; o pó sai reto da parede. Recuado dela: metade de um sprite lá dentro some no teste de profundidade.
+    const bounce = direction.clone().addScaledVector(face, -2 * direction.dot(face)).multiplyScalar(0.8);
+    const at = to.clone().addScaledVector(face, 0.07 * m);
+    this.emit({ x: at.x, y: at.y, z: at.z, life: 0.055, size: (heavy ? 0.6 : 0.36) * m, color: SPARK, glow: 1 });
+    this.spray(at, 7, 5.4 * m, () => ({ life: 0.14 + this.rand() * 0.16, size: 0.032 * m, gravity: 11 * m, color: SPARK, glow: 1, drag: 0.8 }), bounce);
+    const { dust } = this;
+    for (let i = 0; i < 4; i++) {
+      const v = (0.7 + i * 0.75) * m;
+      this.emit({
+        x: at.x, y: at.y, z: at.z, vx: face.x * v + (this.rand() - 0.5) * 0.5 * m, vy: face.y * v + this.rand() * 0.35 * m, vz: face.z * v + (this.rand() - 0.5) * 0.5 * m,
+        life: 0.55 + this.rand() * 0.55, size: (0.14 + i * 0.04) * (heavy ? 1.6 : 1) * m, grow: (heavy ? 1.1 : 0.75) * m, gravity: 0.35 * m, color: dust, alpha: 0.5, drag: 3.4,
+      });
+    }
+    this.spray(at, 5, 2.4 * m, () => ({ life: 0.6, size: (0.025 + this.rand() * 0.03) * m, gravity: 10 * m, color: DUST, drag: 0.5 }), face);
   }
 
   /** Arremesso visual: a granada voa e chama `land` ao chegar. */
@@ -480,13 +494,20 @@ export class CombatEffects {
 
   update(dt: number, camera: THREE.Vector3): void {
     this.time += dt;
-    const { batch, metre: m } = this;
+    const { batch } = this;
     batch.begin();
     for (const [id, smoke] of this.smokes) {
       if (smoke.update(dt)) smoke.draw(batch, this.smokeLight);
       else this.smokes.delete(id);
     }
     this.updateFire(dt);
+    for (let i = this.arrivals.length - 1; i >= 0; i--) {
+      const a = this.arrivals[i];
+      a.wait -= dt;
+      if (a.wait > 0) continue;
+      this.arrivals.splice(i, 1);
+      a.land();
+    }
 
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
@@ -508,22 +529,7 @@ export class CombatEffects {
       batch.push(p.x, p.y, p.z, p.size, p.spin, p.alpha * Math.min(1, k * 1.6), p.color.r, p.color.g, p.color.b, p.glow);
     }
 
-    for (const t of this.tracers) {
-      if (!t.live) continue;
-      t.travel += TRACER_SPEED * m * dt;
-      const streak = Math.min(11 * m, t.length * 0.7);
-      const head = Math.min(t.length, t.travel);
-      const tail = Math.max(0, t.travel - streak);
-      if (tail >= t.length) {
-        t.live = t.mesh.visible = false;
-        continue;
-      }
-      t.mesh.visible = true;
-      t.mesh.position.lerpVectors(t.from, t.to, (head + tail) / 2 / t.length);
-      // Afina perto da lente e nunca some de longe: legível na mão e na câmera de canto.
-      const width = Math.max(0.02 * m, Math.min(0.09 * m, camera.distanceTo(t.mesh.position) * TRACER_ANGLE));
-      t.mesh.scale.set(width, width, Math.max(0.05, head - tail));
-    }
+    this.trails.update(dt);
 
     for (let i = this.thrown.length - 1; i >= 0; i--) {
       const g = this.thrown[i];
@@ -596,15 +602,12 @@ export class CombatEffects {
     this.ringGeometry.dispose();
     this.canGeometry.dispose();
     this.canMaterial.dispose();
-    this.tracerGeometry.dispose();
-    this.tracerMaterial.dispose();
-    this.coreMaterial.dispose();
+    this.trails.dispose();
     disposeTree(this.group);
   }
 }
 
 const MUZZLE = new THREE.Color(3.2, 2, 0.9);
-const WHITE_HOT = new THREE.Color(4.2, 3.4, 2);
 const SANDSTONE = new THREE.Color(0.86, 0.7, 0.48);
 const FIRE_CORE = new THREE.Color(2.8, 1.1, 0.25);
 const WHITE = new THREE.Color(4, 4, 4);

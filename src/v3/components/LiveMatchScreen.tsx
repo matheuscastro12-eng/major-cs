@@ -26,6 +26,8 @@ import { getEquippedSticker } from "../engine/immersion/stickers";
 import type { StickerInventory } from "../engine/immersion/stickers";
 import * as M from "../engine/minigames/matchMinigames";
 import * as B from "../engine/render3d/broadcast";
+import { holdHits, releaseHit, stepHeld } from "../engine/render3d/heldHits";
+import type { HeldHit } from "../engine/render3d/heldHits";
 import type { DirectorSnapshot } from "../engine/render3d/broadcastDirector";
 import type { ViewportHandle } from "../engine/render3d/matchScene";
 import type { ViewmodelCosmetics } from "../engine/render3d/cosmeticSkins";
@@ -135,7 +137,16 @@ export default function Live({
     [idle, rest] = useState(false),
     [teams, showTeams] = useState(false),
     [asking, ask] = useState(false);
-  const m = online ? initial : local;
+  const live = online ? initial : local;
+  // A tela mostra o dano quando a bala chega na cena, e não quando a simulação decide.
+  const [drawing, draw] = useState(false),
+    [held, hold] = useState<readonly HeldHit[]>([]),
+    [stepped, track] = useState(live);
+  if (stepped !== live) {
+    track(live);
+    if (drawing) hold(stepHeld(held, stepped, live));
+  }
+  const m = useMemo(() => holdHits(live, held), [live, held]);
   const [pov, watch] = useState(() => B.defaultPov(m));
   const viewport = useRef<ViewportHandle>(null),
     beforeReplay = useRef({ view, pov }),
@@ -207,10 +218,10 @@ export default function Live({
     result = m.finished ? E.computeHltvPostMatchSummary(m) : null;
   const patch = (data: Partial<LiveMatchState>) =>
     set((x) => ({ ...x, ...data }));
-  const latest = useRef({ checkpoint, m });
+  const latest = useRef({ checkpoint, m: live });
   useEffect(() => {
-    latest.current = { checkpoint, m };
-  }, [checkpoint, m]);
+    latest.current = { checkpoint, m: live };
+  }, [checkpoint, live]);
   useEffect(() => {
     const save = () => latest.current.checkpoint(latest.current.m);
     const timer = setInterval(save, 5000);
@@ -318,7 +329,7 @@ export default function Live({
   /** Resolve o momento-chave da carreira solo, com ou sem a nota do mini-game. */
   function decide(choiceId: string, performance?: M.MinigameResult) {
     if (!moment || !solo) return;
-    const r = S.resolveSoloKeyMoment(m, solo, moment.id, choiceId, performance);
+    const r = S.resolveSoloKeyMoment(live, solo, moment.id, choiceId, performance);
     choose(null);
     set(r.match);
     saveSolo({ ...r.state, liveMatch: r.match });
@@ -448,7 +459,12 @@ export default function Live({
         onReplayEnd={endReplay}
         xray={xray}
         onDirectorChange={setDirector}
-        match={timeout || moment || offer || asking ? { ...m, paused: true } : m}
+        match={timeout || moment || offer || asking ? { ...live, paused: true } : live}
+        onImpact={(id, hp) => hold((h) => (!h.length ? h : id ? releaseHit(h, id, hp) : []))}
+        onSceneChange={(on) => {
+          draw(on);
+          if (!on) hold([]);
+        }}
         onAdvance={
           online
             ? undefined
@@ -815,7 +831,7 @@ export default function Live({
                   onClick={() =>
                     online
                       ? online.client.quickCall(k)
-                      : set(E.applyLiveQuickCall(m, m.userSide, k))
+                      : set(E.applyLiveQuickCall(live, m.userSide, k))
                   }
                 >
                   {td(label)}
@@ -889,7 +905,7 @@ export default function Live({
       </div>
       {(timeout || online?.timeout) && (
         <Board
-          m={m}
+          m={live}
           close={() => (online ? online.client.resumeTimeout() : board(false))}
           apply={(next) => {
             if (online) online.client.resumeTimeout(next.activePlanId);
@@ -916,12 +932,12 @@ export default function Live({
         <MatchMinigameModal
           key={m.round}
           title={t("live.sozinhoContra", { nick: clutcher.nick, against: m.clutch?.against ?? 1 })}
-          make={(pointer) => M.createClutchChallenge(m, offer, pointer)}
+          make={(pointer) => M.createClutchChallenge(live, offer, pointer)}
           skipLabel={t("live.deixarComOTime")}
-          onSkip={() => set(M.closeClutchOffer(m))}
+          onSkip={() => set(M.closeClutchOffer(live))}
           bonus={(r) => clutchReward(r)}
           onDone={(r) =>
-            set(M.closeClutchOffer(M.applyMinigameResult(m, offer.unitId, r)))
+            set(M.closeClutchOffer(M.applyMinigameResult(live, offer.unitId, r)))
           }
         />
       )}
@@ -930,7 +946,7 @@ export default function Live({
           key={moment.id + choice}
           title={td(moment.title)}
           make={(pointer) =>
-            S.createMomentMinigame(m, solo.player, moment, choice, pointer)
+            S.createMomentMinigame(live, solo.player, moment, choice, pointer)
           }
           skipLabel={t("live.decidirSemMiniGame")}
           onSkip={() => decide(choice)}
@@ -1001,7 +1017,7 @@ export default function Live({
           {clip && (
             <button onClick={() => startReplay(clip)}>{t("live.replay3", { label: td(clip.label) })}</button>
           )}
-          <button className="action" onClick={() => finish(m)}>{t("live.voltarAoHub")}</button>
+          <button className="action" onClick={() => finish(live)}>{t("live.voltarAoHub")}</button>
         </section>
       )}
     </div>
