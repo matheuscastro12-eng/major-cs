@@ -1,7 +1,8 @@
 // Cartas Em Chamas: a formação da semana, no estilo da HLTV. A semana define a seleção, então jogo e servidor chegam
 // aos mesmos cinco nomes sem trocar mensagem.
 import { makeRng } from '../../../engine/rng.ts';
-import type { PlayerRole } from '../../types.ts';
+import { ACTIVE_DUTY_MAPS, MAP_IDS } from '../../data/maps.ts';
+import type { MapId, PlayerRole } from '../../types.ts';
 import { PLAYER_ROLES } from '../../data/realTeams.ts';
 import { hashSeed } from '../career.ts';
 import { averageOverall, computeUtChemistry, createUtCard, getUtTemplate, UT_CARD_CATALOG, utMarketValue } from './cards.ts';
@@ -34,6 +35,13 @@ export function weekOf(now: number): string {
   return `${year}-W${String(week).padStart(2, '0')}`;
 }
 
+/** Próxima segunda-feira, 00:00 UTC: a hora em que Rivals, Squad Battles, missões e Seleção da Semana viram. */
+export function nextWeekReset(now: number): number {
+  const day = Math.floor(now / DAY_MS);
+  return (day + 7 - ((new Date(now).getUTCDay() + 6) % 7)) * DAY_MS;
+}
+export const nextDayReset = (now: number): number => (Math.floor(now / DAY_MS) + 1) * DAY_MS;
+
 const REASONS: Record<PlayerRole, string> = {
   IGL: 'leu o adversário e ainda abriu espaço no placar', AWP: 'segurou os bombs sozinho com a AWP', ENTRY: 'abriu quase todo round que importava',
   LURKER: 'apareceu nas costas na hora certa', ANCHOR: 'não deixou o bomb cair',
@@ -42,11 +50,16 @@ const REASONS: Record<PlayerRole, string> = {
 const PLAYERS = UT_CARD_CATALOG.filter((t) => t.rarity === 'BASE');
 let cached: { week: string; team: OnFirePlayer[] } | null = null;
 
+/** A forma de todo jogador na semana. A ordem do sorteio é fixa: titulares e banco saem da mesma lista. */
+function formOf(week: string) {
+  const rng = makeRng(hashSeed(`em-chamas-${week}`));
+  return PLAYERS.map((t) => ({ t, rating: t.stats.rating + rng() * 0.45, maps: 3 + Math.floor(rng() * 5) }));
+}
+
 /** Um jogador por função: o rating de carreira pesa, a semana decide. */
 export function teamOfTheWeek(week: string): OnFirePlayer[] {
   if (cached?.week === week) return cached.team;
-  const rng = makeRng(hashSeed(`em-chamas-${week}`));
-  const form = PLAYERS.map((t) => ({ t, rating: t.stats.rating + rng() * 0.45, maps: 3 + Math.floor(rng() * 5) }));
+  const form = formOf(week);
   const team = PLAYER_ROLES.map((role): OnFirePlayer => {
     const { t, rating, maps } = form.filter((f) => f.t.role === role).reduce((a, b) => (b.rating > a.rating ? b : a));
     const weeklyRating = Math.round(rating * 100) / 100;
@@ -57,6 +70,52 @@ export function teamOfTheWeek(week: string): OnFirePlayer[] {
   });
   cached = { week, team };
   return team;
+}
+
+export interface TotwFeature {
+  playerId: string;
+  nick: string;
+  role: PlayerRole;
+  clubName: string;
+  /** Carta da Seleção para os titulares, BASE para o banco. */
+  overall: number;
+  rating: number;
+  adr: number;
+  kd: number;
+  impact: number;
+  maps: number;
+  bestMap: MapId;
+  /** Selo curto: "MVP da semana". */
+  badge: string;
+  /** Uma linha: "1.34 de rating na Mirage". */
+  headline: string;
+}
+
+const BADGES: Record<PlayerRole, string> = { IGL: 'Prancheta da semana', AWP: 'AWP da semana', ENTRY: 'Abridor da semana', LURKER: 'Sombra da semana', ANCHOR: 'Muralha da semana' };
+
+/** Os cinco titulares e um reserva por função, com os números da semana dentro do jogo. */
+export function totwShowcase(week: string): { starters: TotwFeature[]; bench: TotwFeature[] } {
+  const form = formOf(week);
+  const starters = teamOfTheWeek(week);
+  const mvp = starters.reduce((a, b) => (b.weeklyRating > a.weeklyRating ? b : a)).playerId;
+  const feature = ({ t, rating, maps }: (typeof form)[number], starter: boolean): TotwFeature => {
+    const rng = makeRng(hashSeed(`numeros-${week}-${t.playerId}`));
+    const gain = rating - t.stats.rating;
+    const peak = (rating + 0.08 + rng() * 0.2).toFixed(2);
+    const bestMap = MAP_IDS[Math.floor(rng() * MAP_IDS.length)];
+    return {
+      playerId: t.playerId, nick: t.nick, role: t.role, clubName: t.realClubName, overall: getUtTemplate(`${starter ? 'totw' : 'base'}-${t.playerId}`)!.overall,
+      rating: Math.round(rating * 100) / 100, adr: Math.round((t.stats.adr + gain * 42) * 10) / 10, kd: Math.round((rating * 1.04 - 0.03 + rng() * 0.06) * 100) / 100,
+      impact: Math.round((t.stats.impact + gain * 1.1) * 100) / 100, maps, bestMap,
+      badge: starter ? (t.playerId === mvp ? 'MVP da semana' : BADGES[t.role]) : 'Banco da semana',
+      headline: `${peak} de rating na ${ACTIVE_DUTY_MAPS.find((m) => m.id === bestMap)!.displayName}`,
+    };
+  };
+  const of = (role: PlayerRole) => form.filter((f) => f.t.role === role).sort((a, b) => b.rating - a.rating);
+  return {
+    starters: starters.map((p) => feature(form.find((f) => f.t.playerId === p.playerId)!, true)),
+    bench: PLAYER_ROLES.map((role) => feature(of(role).find((f) => !starters.some((p) => p.playerId === f.t.playerId))!, false)),
+  };
 }
 
 /** Vale para qualquer edição do jogador, inclusive a evoluída. Sem semana não há bônus. */

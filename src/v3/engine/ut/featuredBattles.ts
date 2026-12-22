@@ -11,7 +11,7 @@ import { buildUtMatch, playUtMatch, refuseMatch, settleUtMatch } from './matchFl
 import type { UtMatchResult } from './matchFlow.ts';
 import { describeReward, grantReward } from './rewards.ts';
 import type { UtReward } from './rewards.ts';
-import { weekOf } from './totw.ts';
+import { nextWeekReset, weekOf } from './totw.ts';
 import type { UtCard, UtResult, UtState } from './types.ts';
 
 export type FeaturedDifficulty = 'AMADOR' | 'PROFISSIONAL' | 'ELITE' | 'MAJOR';
@@ -106,13 +106,57 @@ export function squadBattlesRanking(state: UtState, now = Date.now()): SquadBatt
     .sort((a, b) => b.points - a.points || Number(b.isUser) - Number(a.isUser)).map((row, i) => ({ ...row, position: i + 1 }));
 }
 
-/** Prêmio por posição final, do topo para baixo. */
-export const SQUAD_BATTLES_REWARDS: { maxPosition: number; label: string; reward: UtReward }[] = [
-  { maxPosition: 3, label: 'Top 3', reward: { coins: 25_000, packs: { MAJOR_FOIL: 1 }, draw: 'TOTW' } },
-  { maxPosition: 10, label: 'Top 10', reward: { coins: 15_000, packs: { MAJOR_FOIL: 1 } } },
-  { maxPosition: 25, label: 'Top 25', reward: { coins: 8_000, packs: { OURO_RMR: 1 } } },
-  { maxPosition: LEAGUE_SIZE, label: 'Participação', reward: { coins: 3_000, packs: { BRONZE: 1 } } },
+export interface SquadBattlesTier {
+  maxPosition: number;
+  label: string;
+  reward: UtReward;
+}
+
+/** Prêmio por posição final na liga, do topo para baixo. */
+export const SQUAD_BATTLES_REWARDS: SquadBattlesTier[] = [
+  { maxPosition: 1, label: 'Elite 1', reward: { coins: 35_000, packs: { MAJOR_FOIL: 2 }, draw: 'TOTW' } },
+  { maxPosition: 3, label: 'Elite 2', reward: { coins: 25_000, packs: { MAJOR_FOIL: 1 }, draw: 'TOTW' } },
+  { maxPosition: 6, label: 'Elite 3', reward: { coins: 18_000, packs: { MAJOR_FOIL: 1 }, evoTickets: 1 } },
+  { maxPosition: 10, label: 'Ouro 1', reward: { coins: 15_000, packs: { MAJOR_FOIL: 1 } } },
+  { maxPosition: 15, label: 'Ouro 2', reward: { coins: 11_000, packs: { OURO_RMR: 2 } } },
+  { maxPosition: 20, label: 'Ouro 3', reward: { coins: 9_000, packs: { OURO_RMR: 1, BRONZE: 1 } } },
+  { maxPosition: 25, label: 'Prata 1', reward: { coins: 8_000, packs: { OURO_RMR: 1 } } },
+  { maxPosition: 30, label: 'Prata 2', reward: { coins: 6_000, packs: { BRONZE: 2 } } },
+  { maxPosition: 36, label: 'Prata 3', reward: { coins: 5_000, packs: { BRONZE: 2 } } },
+  { maxPosition: 42, label: 'Bronze 1', reward: { coins: 4_000, packs: { BRONZE: 1 } } },
+  { maxPosition: 47, label: 'Bronze 2', reward: { coins: 3_500, packs: { BRONZE: 1 } } },
+  { maxPosition: LEAGUE_SIZE, label: 'Bronze 3', reward: { coins: 3_000, packs: { BRONZE: 1 } } },
 ];
+
+export interface SquadBattlesStanding {
+  position: number;
+  points: number;
+  tier: SquadBattlesTier;
+  next: SquadBattlesTier | null;
+  /** Pontos de quem segura a última vaga da faixa atual e da próxima. */
+  floor: number;
+  ceiling: number | null;
+  toNext: number;
+  claimed: boolean;
+  resetsAt: number;
+}
+
+/** Faixa atual e quanto falta para a de cima. A pontuação da casa é fixa na semana, então a conta é exata. */
+export function squadBattlesStanding(state: UtState, now = Date.now()): SquadBattlesStanding {
+  const w = getSquadBattlesWeek(state, now);
+  const ranking = squadBattlesRanking(state, now);
+  const { position } = ranking.find((r) => r.isUser)!;
+  const house = ranking.filter((r) => !r.isUser);
+  const index = SQUAD_BATTLES_REWARDS.findIndex((t) => position <= t.maxPosition);
+  const next = SQUAD_BATTLES_REWARDS[index - 1] ?? null;
+  // Empate é do usuário: basta alcançar quem hoje ocupa a última vaga da faixa.
+  const entry = (t: SquadBattlesTier) => house[t.maxPosition - 1]?.points ?? 0;
+  const ceiling = next && entry(next);
+  return {
+    position, points: w.points, tier: SQUAD_BATTLES_REWARDS[index], next, floor: entry(SQUAD_BATTLES_REWARDS[index]), ceiling,
+    toNext: ceiling === null ? 0 : Math.max(0, ceiling - w.points), claimed: w.claimed, resetsAt: nextWeekReset(now),
+  };
+}
 
 function payWeek(state: UtState, w: SquadBattlesWeek, now: number) {
   const position = squadBattlesRanking({ ...state, featuredBattles: w }, Date.parse(`${w.day}T12:00:00Z`)).find((r) => r.isUser)!.position;
@@ -125,6 +169,13 @@ function roll(state: UtState, now: number): UtState {
   const old = state.featuredBattles;
   const paid = old && old.week !== weekOf(now) && !old.claimed && old.points > 0 ? payWeek(state, old, now).state : state;
   return { ...paid, featuredBattles: getSquadBattlesWeek(state, now) };
+}
+
+/** Os quatro adversários calibrados pontuam na mesma liga dos elencos em destaque. */
+export function addSquadBattlePoints(state: UtState, points: number, won: boolean, now: number): UtState {
+  const rolled = roll(state, now);
+  const w = rolled.featuredBattles!;
+  return { ...rolled, featuredBattles: { ...w, points: w.points + points, wins: w.wins + Number(won), losses: w.losses + Number(!won) } };
 }
 
 /** Quatro elencos novos: uma vez por dia, ou assim que os quatro forem jogados. */

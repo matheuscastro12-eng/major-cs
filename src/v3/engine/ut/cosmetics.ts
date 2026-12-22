@@ -4,7 +4,7 @@ import type { ViewmodelCosmetics } from '../render3d/cosmeticSkins.ts';
 import type { UtResult, UtState } from './types.ts';
 
 export type UtCosmeticKind = 'STICKER' | 'GLOVE' | 'KNIFE' | 'BANNER';
-export type UtCosmeticSource = 'LOJA' | 'PASSE' | 'DME' | 'WEEKEND_MAJOR';
+export type UtCosmeticSource = 'LOJA' | 'PASSE' | 'PASSE_PREMIUM' | 'DME' | 'WEEKEND_MAJOR';
 
 interface CosmeticBase {
   id: string;
@@ -47,7 +47,15 @@ export const UT_COSMETICS: UtCosmeticItem[] = [
   { id: 'banner-veterano', kind: 'BANNER', name: 'Veterano de Major', description: 'Prêmio do DME dos veteranos.', source: 'DME', price: null, banner: { from: '#31453a', to: '#10170f', accent: '#e3b23c' } },
 ];
 
-export const getUtCosmetic = (id: string | null | undefined) => UT_COSMETICS.find((c) => c.id === id);
+/** Exclusivos da trilha Premium do passe. Ficam fora de UT_COSMETICS, que só tem o que se compra ou se ganha jogando. */
+export const UT_PREMIUM_COSMETICS: UtCosmeticItem[] = [
+  { id: 'banner-ouro-negro', kind: 'BANNER', name: 'Ouro Negro', description: 'Preto fosco com filete dourado.', source: 'PASSE_PREMIUM', price: null, banner: { from: '#2a2418', to: '#07080a', accent: '#e0b04a' } },
+  { id: 'sticker-gg-ouro', kind: 'STICKER', name: 'GG WP (Ouro)', description: 'Para fechar a partida com educação.', source: 'PASSE_PREMIUM', price: null, sticker: { text: 'GG WP', label: 'Passe Premium', tier: 'GOLD', color: '#d9a93a' } },
+  { id: 'luva-aurora', kind: 'GLOVE', name: 'Luvas Aurora', description: 'Verde-boreal sobre grafite.', source: 'PASSE_PREMIUM', price: null, glove: { main: '#1f7a63', pad: '#15191d', trim: '#a8f0d0' } },
+  { id: 'faca-aurora', kind: 'KNIFE', name: 'Karambit Aurora', description: 'Lâmina verde-água do nível 15 Premium.', source: 'PASSE_PREMIUM', price: null, knife: { blade: '#2fb89a', handle: '#15191d', metalness: 1, roughness: 0.14 } },
+];
+
+export const getUtCosmetic = (id: string | null | undefined) => UT_COSMETICS.find((c) => c.id === id) ?? UT_PREMIUM_COSMETICS.find((c) => c.id === id);
 export const ownsCosmetic = (state: UtState, id: string): boolean => !!state.unlockedCosmetics?.includes(id);
 export const getEquippedCosmetics = (state: UtState): UtEquippedCosmetics => ({ ...NO_COSMETICS, ...state.equippedCosmetics });
 
@@ -62,7 +70,7 @@ export function unlockUtCosmetic(state: UtState, id: string): UtResult {
   if (!item) return refuse('Cosmético desconhecido.');
   if (ownsCosmetic(state, id)) return refuse(`${item.name} já é seu.`);
   if (item.price === null) {
-    return refuse(`${item.name} não está à venda: ${{ LOJA: '', PASSE: 'suba no Passe de Temporada', DME: 'complete o DME', WEEKEND_MAJOR: 'conquiste no Weekend Major' }[item.source]}.`);
+    return refuse(`${item.name} não está à venda: ${{ LOJA: '', PASSE: 'suba no Passe de Temporada', PASSE_PREMIUM: 'exclusivo da trilha Premium do passe', DME: 'complete o DME', WEEKEND_MAJOR: 'conquiste no Weekend Major' }[item.source]}.`);
   }
   if (state.utCoins < item.price) return refuse(`Faltam ${(item.price - state.utCoins).toLocaleString('pt-BR')} moedas.`);
   return { state: grantCosmetic({ ...state, utCoins: state.utCoins - item.price }, id), ok: true, message: `${item.name} é seu.` };

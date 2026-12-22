@@ -16,7 +16,8 @@ const isCounts = (v: unknown) => isShape(v) && Object.values(v).every(isNumber);
 const numbers = (v: Shape, ...keys: string[]) => keys.every((k) => isNumber(v[k]));
 
 /** Só entram campos opcionais: apagar qualquer um deles é seguro. */
-type OptionalKey = 'rivalsWeek' | 'weekendMajor' | 'weekendMajorTrophies' | 'draft' | 'featuredBattles' | 'seasonPass' | 'unlockedCosmetics' | 'equippedCosmetics' | 'unlockedCoaches';
+type OptionalKey = 'rivalsWeek' | 'weekendMajor' | 'weekendMajorTrophies' | 'draft' | 'featuredBattles' | 'seasonPass' | 'unlockedCosmetics' | 'equippedCosmetics' | 'unlockedCoaches'
+  | 'rivalsCheckpoints' | 'evoTickets' | 'watchlist' | 'packDealDay' | 'arenaTables' | 'majorPlayoffs' | 'majorHistory' | 'practiceSwiss';
 
 const VALID: Record<OptionalKey, (v: unknown) => boolean> = {
   rivalsWeek: (v) => isShape(v) && isText(v.week) && numbers(v, 'wins', 'losses') && isList(v.claimed, isNumber) && (UT_DIVISIONS as unknown[]).includes(v.division),
@@ -26,10 +27,19 @@ const VALID: Record<OptionalKey, (v: unknown) => boolean> = {
     && isList(v.coachOffers, isText) && isList(v.mapOffers, isText) && PLAYER_ROLES.every((r) => isList((v.offers as Shape)[r], isAnyShape)),
   featuredBattles: (v) => isShape(v) && isText(v.week) && isText(v.day) && Number.isFinite(Date.parse(v.day)) && numbers(v, 'points', 'wins', 'losses', 'rotation')
     && isShape(v.played) && isList(v.squadIds, isText) && v.squadIds.every((id) => FEATURED_SQUADS.some((s) => s.id === id)),
-  seasonPass: (v) => isShape(v) && isText(v.seasonId) && isText(v.day) && isText(v.week) && isNumber(v.xp) && isList(v.claimed, isNumber) && isCounts(v.missions),
+  seasonPass: (v) => isShape(v) && isText(v.seasonId) && isText(v.day) && isText(v.week) && isNumber(v.xp) && isList(v.claimed, isNumber) && isCounts(v.missions)
+    && (v.milestones === undefined || isCounts(v.milestones)) && (v.premiumClaimed === undefined || isList(v.premiumClaimed, isNumber)),
   unlockedCosmetics: (v) => isList(v, isText),
   equippedCosmetics: isShape,
   unlockedCoaches: (v) => isList(v, isText),
+  rivalsCheckpoints: (v) => isList(v, isText),
+  evoTickets: (v) => isNumber(v) && v >= 0,
+  watchlist: (v) => isList(v, isText),
+  packDealDay: isText,
+  arenaTables: (v) => isShape(v) && isText(v.seasonId) && numbers(v, 'wins', 'losses', 'streak', 'bestStreak', 'net') && isList(v.claimed, isNumber),
+  majorPlayoffs: (v) => isShape(v) && Object.values(v).every((p) => isShape(p) && isText(p.runId) && isText(p.status) && isList(p.rounds, isAnyShape)),
+  majorHistory: (v) => isList(v, isAnyShape) && v.every((h) => isText(h.id) && isText(h.date) && isText(h.record) && isText(h.placement)),
+  practiceSwiss: (v) => isShape(v) && isText(v.status) && numbers(v, 'wins', 'losses') && isList(v.rounds, isAnyShape),
 };
 
 /** EVO de trilha que não existe mais, ou com registro torto, sai da carta. O overall ganho fica. */
