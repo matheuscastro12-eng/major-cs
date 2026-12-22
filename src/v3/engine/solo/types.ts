@@ -4,6 +4,8 @@ import type { ArenaPressure, MajorStage, Tournament, TournamentKind, VenueThemeI
 import type {
   FormResult, LiveMatchState, MapId, NewsItem, PlayerAttributes, PlayerRole,
 } from '../../types.ts';
+import type { HltvPortal } from '../hltv/hltvEngine.ts';
+import type { ImmersionState } from '../immersion/immersion.ts';
 
 // ─── Jogador ─────────────────────────────────────────────────────────────────
 
@@ -95,6 +97,29 @@ export interface SoloOffer extends SoloContract {
   expiresAbsWeek: number;
   /** Só dá para pedir mais uma vez. */
   negotiated: boolean;
+}
+
+export interface ScoutRequirement {
+  id: 'MAPAS' | 'REPUTACAO' | 'ESPERA';
+  /** Pronto para exibir. */
+  label: string;
+  done: boolean;
+}
+
+/** Um clube que acompanha o jogador. A regra é a mesma que gera a proposta de verdade. */
+export interface ScoutRadarEntry {
+  clubId: string;
+  clubName: string;
+  clubTag: string;
+  tier: ClubTier;
+  region: RegionId;
+  vrsRank: number;
+  /** 0..100. Em 100 o clube já toparia contratar. */
+  interestPct: number;
+  status: 'OBSERVANDO' | 'INTERESSADO' | 'PRONTO' | 'PROPOSTA';
+  requirements: ScoutRequirement[];
+  /** O primeiro requisito pendente, ou null quando só falta a proposta chegar. */
+  missing: string | null;
 }
 
 export interface SoloClubStanding {
@@ -393,4 +418,8 @@ export interface SoloCareerState {
   /** Mais recente primeiro. */
   news: NewsItem[];
   nextSerial: number;
+
+  // Mundo vivo. Save antigo ganha estes campos em loadSoloCareer.
+  hltv: HltvPortal;
+  immersion: ImmersionState;
 }

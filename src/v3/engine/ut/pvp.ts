@@ -4,9 +4,14 @@ import type { BuyType, ClubInfo, LiveComm, LiveMatchState, LiveUnit, MapId, Side
 import { clamp } from '../career.ts';
 import { computeHltvPostMatchSummary, getOpponentScore, getPlanSite, getUserScore } from '../liveMatch.ts';
 import type { LineupUnit } from '../liveMatch.ts';
-import { averageOverall, cardFromId, computeUtChemistry, squadProblem } from './cards.ts';
+import { averageOverall, cardFromId, computeUtChemistry, evolvedTemplateId, parseEvolved, squadProblem } from './cards.ts';
+import { computeCsChemistry, UT_COACHES } from './chemistry.ts';
+import type { ChemistryContext } from './chemistry.ts';
 import { UT_DIVISIONS } from './divisions.ts';
+import { evolutionLevel } from './evolution.ts';
+import type { UtEvolutions } from './evolution.ts';
 import type { OnlineClub, OnlineMatchResult, OnlineOpponent } from './protocol.ts';
+import { fireBoostOf } from './totw.ts';
 import type { UtCard } from './types.ts';
 
 const flip = (side: Side): Side => (side === 'TR' ? 'CT' : 'TR');
@@ -21,31 +26,50 @@ const text = (value: unknown, max: number) => (typeof value === 'string'
 export interface VerifiedClub {
   profile: OnlineOpponent;
   squad: UtCard[];
+  coachId: string | null;
 }
 
-export function verifyOnlineClub(input: unknown): VerifiedClub | null {
+/** Carta evoluída acima do nível registrado na conta volta ao nível que a conta tem. Sem conta, à carta original. */
+function honestCard(id: string, evolutions?: UtEvolutions): UtCard | null {
+  const [templateId, copy] = id.split('~');
+  const evolved = parseEvolved(templateId);
+  if (!evolved || !cardFromId(id)) return cardFromId(id);
+  return cardFromId(`${evolvedTemplateId(evolved.playerId, Math.min(evolved.level, evolutionLevel(evolutions, evolved.playerId)))}~${copy}`);
+}
+
+/** Id de carta mais longo que o servidor aceita ler. */
+const MAX_CARD_ID = 80;
+
+export function verifyOnlineClub(input: unknown, evolutions?: UtEvolutions): VerifiedClub | null {
   const club = (input ?? {}) as Partial<OnlineClub>;
   const clubName = text(club.clubName, 24);
   if (!clubName || !Array.isArray(club.squad) || club.squad.length !== 5) return null;
-  const squad = club.squad.map((id) => (typeof id === 'string' ? cardFromId(id) : null));
+  const squad = club.squad.map((id) => (typeof id === 'string' && id.length <= MAX_CARD_ID ? honestCard(id, evolutions) : null));
   if (squad.some((c) => !c)) return null;
   const cards = squad as UtCard[];
   if (squadProblem(cards)) return null;
+  const coachId = UT_COACHES.find((c) => c.id === club.coachId)?.id ?? null;
   return {
-    squad: cards,
+    squad: cards, coachId,
     profile: {
       clubName, clubTag: text(club.clubTag, 5).toUpperCase() || 'UT',
       elo: Number.isFinite(club.elo) ? clamp(Math.round(club.elo!), 0, 4000) : 1000,
       division: UT_DIVISIONS.includes(club.division!) ? club.division! : 'DIV_10',
       avgOverall: averageOverall(cards), chemistry: computeUtChemistry(cards).total,
+      csChemistry: computeCsChemistry(cards, { coachId }).total,
     },
   };
 }
 
-/** A química entra na força. O prefixo separa as duas cópias quando os dois lados usam a mesma carta. */
-export function utLineup(squad: UtCard[], prefix: string): LineupUnit[] {
-  const { attributeBoost } = computeUtChemistry(squad);
-  return squad.map((c) => ({ id: `${prefix}-${c.id}`, nick: c.nick, role: c.role, skill: c.overall + attributeBoost[c.id] }));
+export interface LineupContext extends ChemistryContext {
+  /** Semana das cartas Em Chamas. Sem ela, ninguém recebe o bônus. */
+  week?: string | null;
+}
+
+/** Química de CS e cartas Em Chamas entram na força. O prefixo separa as duas cópias quando os dois lados usam a mesma carta. */
+export function utLineup(squad: UtCard[], prefix: string, context: LineupContext = {}): LineupUnit[] {
+  const { boost } = computeCsChemistry(squad, context);
+  return squad.map((c) => ({ id: `${prefix}-${c.id}`, nick: c.nick, role: c.role, skill: c.overall + boost + fireBoostOf(c, context.week) }));
 }
 
 export function utClubInfo(id: string, name: string, tag: string, elo: number, primaryColor = '#C9A24B'): ClubInfo {

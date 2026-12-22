@@ -1,0 +1,269 @@
+// Diretoria: metas de patrocinador, risco de demissão, pressão da organização e finanças projetadas.
+// A confiança mora em state.board.confidence; aqui ficam as metas e o ultimato.
+import { SEASON_WEEKS } from '../../data/tournaments.ts';
+import type { Tournament } from '../../data/tournaments.ts';
+import { clamp, formatMoneyK } from '../career.ts';
+import { absWeek, book, getUserClub, pushInbox, pushNews, shiftBoard, updateClub, updateUserPlayers, syncFinances } from './shared.ts';
+import type {
+  BoardroomState, DismissalRisk, FmCareerState, FmLedgerCategory, FmMatchRecord, SponsorGoal, SponsorGoalKind,
+} from './types.ts';
+
+// ─── Splits ──────────────────────────────────────────────────────────────────
+
+/** Última semana de cada split. Cada um termina na pausa ou no fim do ano e tem um Major dentro. */
+export const SPLIT_ENDS = [10, 19, SEASON_WEEKS];
+export const splitOf = (week: number) => SPLIT_ENDS.findIndex((end) => week <= end);
+export const isSplitStart = (week: number) => week === 1 || SPLIT_ENDS.includes(week - 1);
+
+// ─── Risco e pressão ─────────────────────────────────────────────────────────
+
+const ULTIMATUM_BELOW = 18;
+const ULTIMATUM_WEEKS = 4;
+const ULTIMATUM_WINS = 2;
+
+export const RISK_LABEL: Record<DismissalRisk, string> = {
+  SEGURO: 'Cargo seguro', ATENCAO: 'Diretoria atenta', PRESSAO: 'Cargo sob pressão', ULTIMATO: 'Ultimato em vigor',
+};
+
+const losingStreak = (state: FmCareerState) => {
+  const firstWin = state.matchHistory.findIndex((m) => m.result === 'V');
+  return firstWin < 0 ? state.matchHistory.length : firstWin;
+};
+
+/** 0..100: confiança baixa, caixa negativo, derrotas seguidas e metas perdidas na temporada. */
+export function computeOrgPressure(state: FmCareerState): number {
+  const failed = state.boardroom.goals.filter((g) => g.status === 'FALHOU' && g.season === state.season).length;
+  return Math.round(clamp(
+    (100 - state.board.confidence) * 0.75 + (getUserClub(state).balanceK < 0 ? 18 : 0) + Math.min(5, losingStreak(state)) * 4 + failed * 6, 0, 100,
+  ));
+}
+
+export function getDismissalRisk(state: FmCareerState): DismissalRisk {
+  const { confidence } = state.board;
+  if (state.boardroom.ultimatum || confidence < ULTIMATUM_BELOW) return 'ULTIMATO';
+  if (confidence < 35 || (confidence < 55 && getUserClub(state).balanceK < 0)) return 'PRESSAO';
+  return confidence < 55 ? 'ATENCAO' : 'SEGURO';
+}
+
+/** Moral que a cobrança tira do time quando passa do ponto. */
+export const orgMoraleShift = (state: FmCareerState): number => -Math.round(Math.max(0, computeOrgPressure(state) - 65) * 0.15);
+
+/** No ultimato a diretoria não assina cheque: compra, troca, empréstimo e agente livre param. */
+export const isMarketFrozen = (state: FmCareerState) => state.boardroom.ultimatum !== null;
+
+// ─── Metas de patrocinador ───────────────────────────────────────────────────
+
+const SPONSORS = ['Volt Energia', 'Kortex Periféricos', 'Banco Aurora', 'Rota Telecom', 'Nimbus Cloud', 'Café Trincheira'];
+
+/** Degraus de ranking que um patrocinador coloca em contrato. */
+const RANK_STEPS = [1, 3, 5, 8, 12, 15, 20, 25, 30, 35];
+
+/** Três metas por split, na medida do clube. */
+export function createSponsorGoals(state: FmCareerState): SponsorGoal[] {
+  const club = getUserClub(state);
+  const split = splitOf(state.week);
+  // Split quase no fim: a meta vale também para o próximo.
+  const end = SPLIT_ENDS[split] - state.week < 3 ? split + 1 : split;
+  const deadlineAbsWeek = (state.season - 1) * SEASON_WEEKS + (end < SPLIT_ENDS.length ? SPLIT_ENDS[end] : SEASON_WEEKS + SPLIT_ENDS[0]);
+  const baseK = Math.max(8, Math.round(club.monthlySponsorK * 0.4));
+  // Clube de base quase não pisa em arena: a meta dele é vencer onde joga.
+  const winsKind: SponsorGoalKind = club.vrsRank <= 20 ? 'VITORIAS_LAN' : 'VITORIAS';
+  const rankTarget = [...RANK_STEPS].reverse().find((r) => r < club.vrsRank) ?? 1;
+  const ratingTarget = club.vrsRank <= 8 ? 1.08 : club.vrsRank <= 20 ? 1.04 : 1;
+  const goal = (i: number, kind: SponsorGoalKind, target: number, label: string, weight: number): SponsorGoal => ({
+    id: `meta-${state.season}-${split}-${kind}`, season: state.season, kind, label, target, progress: 0, samples: 0,
+    sponsor: SPONSORS[(split + i * 2 + state.season) % SPONSORS.length], deadlineAbsWeek,
+    rewardK: Math.round(baseK * weight), confidenceReward: Math.round(5 * weight), confidencePenalty: Math.round(4 * weight), status: 'ATIVA',
+  });
+  return [
+    { ...goal(0, 'TOP_VRS', rankTarget, rankTarget === 1 ? 'Chegar ao topo do VRS' : `Atingir o top ${rankTarget} do VRS`, 1.5), progress: club.vrsRank },
+    winsKind === 'VITORIAS_LAN' ? goal(1, winsKind, 3, 'Vencer 3 séries em LAN', 1.2) : goal(1, winsKind, 4, 'Vencer 4 séries oficiais', 1.2),
+    goal(2, 'RATING_MEDIO', ratingTarget, `Manter o rating médio do time em ${ratingTarget.toFixed(2)} ou mais`, 1),
+  ];
+}
+
+export function createBoardroom(state: FmCareerState): BoardroomState {
+  const rank = getUserClub(state).vrsRank;
+  return {
+    goals: createSponsorGoals(state), ultimatum: null,
+    startRank: rank, startAbsWeek: absWeek(state),
+    expectedRank: rank <= 5 ? 3 : rank <= 15 ? 12 : rank <= 27 ? 18 : 27,
+  };
+}
+
+const GOAL_LIMIT = 18;
+/** Mapas mínimos para uma média valer. */
+const MIN_RATING_MAPS = 3;
+
+function closeGoal(state: FmCareerState, goal: SponsorGoal, done: boolean): FmCareerState {
+  const next: FmCareerState = {
+    ...state,
+    boardroom: { ...state.boardroom, goals: state.boardroom.goals.map((g) => (g.id === goal.id ? { ...goal, status: done ? 'CUMPRIDA' : 'FALHOU' } : g)) },
+  };
+  if (!done) {
+    return pushNews(shiftBoard(next, -goal.confidencePenalty), {
+      category: 'Equipe', title: `${goal.sponsor}: meta não cumprida`, body: `${goal.label}. O bônus de ${formatMoneyK(goal.rewardK)} ficou na mesa.`,
+    });
+  }
+  return pushNews(book(shiftBoard(next, goal.confidenceReward), `Meta de patrocínio: ${goal.sponsor}`, goal.rewardK, 'META'), {
+    category: 'Equipe', title: `${goal.sponsor} paga o bônus`, body: `${goal.label}: cumprida. Entram ${formatMoneyK(goal.rewardK)}.`,
+  });
+}
+
+/** Ranking conta na hora em que é atingido, não só no fim do prazo. */
+function checkRankGoals(state: FmCareerState): FmCareerState {
+  const rank = getUserClub(state).vrsRank;
+  let next: FmCareerState = {
+    ...state,
+    boardroom: {
+      ...state.boardroom,
+      goals: state.boardroom.goals.map((g) => (g.status === 'ATIVA' && g.kind === 'TOP_VRS' ? { ...g, progress: rank } : g)),
+    },
+  };
+  for (const g of next.boardroom.goals) if (g.status === 'ATIVA' && g.kind === 'TOP_VRS' && rank <= g.target) next = closeGoal(next, g, true);
+  return next;
+}
+
+/** Metas e ultimato depois de uma partida. teamRating é a média dos titulares. */
+export function recordBoardMatch(state: FmCareerState, record: FmMatchRecord, tournament: Tournament, teamRating: number): FmCareerState {
+  const won = record.result === 'V';
+  const { boardroom } = state;
+  const goals = boardroom.goals.map((g): SponsorGoal => {
+    if (g.status !== 'ATIVA') return g;
+    if (g.kind === 'VITORIAS' || (g.kind === 'VITORIAS_LAN' && tournament.lan)) return { ...g, progress: g.progress + Number(won), samples: g.samples + 1 };
+    if (g.kind !== 'RATING_MEDIO') return g;
+    return { ...g, samples: g.samples + 1, progress: Math.round(((g.progress * g.samples + teamRating) / (g.samples + 1)) * 1000) / 1000 };
+  });
+  const { ultimatum } = boardroom;
+  let next: FmCareerState = {
+    ...state, boardroom: { ...boardroom, goals, ultimatum: ultimatum && { ...ultimatum, wins: ultimatum.wins + Number(won) } },
+  };
+  for (const g of goals) {
+    if (g.status === 'ATIVA' && (g.kind === 'VITORIAS' || g.kind === 'VITORIAS_LAN') && g.progress >= g.target) next = closeGoal(next, g, true);
+  }
+  next = checkRankGoals(next);
+  const saved = next.boardroom.ultimatum;
+  if (saved && saved.wins >= saved.winsNeeded) {
+    next = shiftBoard({ ...next, boardroom: { ...next.boardroom, ultimatum: null } }, 22);
+    next = pushInbox(next, {
+      from: 'DIRETORIA', senderName: 'Conselho do clube', subject: 'Ultimato encerrado', choices: [],
+      body: 'As vitórias vieram. O conselho recua e o mercado está liberado de novo.',
+    });
+  }
+  return next;
+}
+
+/** Virada da semana: prazos, ultimato novo e ultimato vencido. */
+export function advanceBoardWeek(state: FmCareerState): FmCareerState {
+  const now = absWeek(state);
+  let next = checkRankGoals(state);
+  for (const g of next.boardroom.goals) {
+    if (g.status !== 'ATIVA' || g.deadlineAbsWeek >= now) continue;
+    next = closeGoal(next, g, g.kind === 'RATING_MEDIO' && g.samples >= MIN_RATING_MAPS && g.progress >= g.target);
+  }
+  if (isSplitStart(state.week)) {
+    // Meta que atravessa o split continua valendo: só entram as que faltam.
+    const running = next.boardroom.goals.filter((g) => g.status === 'ATIVA').map((g) => g.kind);
+    const fresh = createSponsorGoals(next).filter((g) => !running.includes(g.kind));
+    const ids = new Set(fresh.map((g) => g.id));
+    next = { ...next, boardroom: { ...next.boardroom, goals: [...fresh, ...next.boardroom.goals.filter((g) => !ids.has(g.id))].slice(0, GOAL_LIMIT) } };
+  }
+  const { ultimatum } = next.boardroom;
+  const issue = (s: FmCareerState): FmCareerState =>
+    ({ ...s, boardroom: { ...s.boardroom, ultimatum: { startedAbsWeek: now, deadlineAbsWeek: now + ULTIMATUM_WEEKS, winsNeeded: ULTIMATUM_WINS, wins: 0 } } });
+  if (ultimatum && ultimatum.deadlineAbsWeek < now) {
+    // Sem demissão automática: o preço é verba, vestiário e outro prazo.
+    next = updateClub(next, next.userClubId, (c) => ({ ...c, monthlySponsorK: Math.max(1, Math.round(c.monthlySponsorK * 0.9)) }));
+    next = updateUserPlayers(next, (p) => ({ ...p, morale: clamp(p.morale - 6, 0, 100) }));
+    return pushInbox(issue(syncFinances(next)), {
+      from: 'DIRETORIA', senderName: 'Conselho do clube', subject: 'Prazo vencido', choices: [],
+      body: `O ultimato venceu sem as vitórias. O patrocínio caiu 10% e há um novo prazo de ${ULTIMATUM_WEEKS} semanas.`,
+    });
+  }
+  if (!ultimatum && next.board.confidence < ULTIMATUM_BELOW) {
+    return pushInbox(issue(next), {
+      from: 'DIRETORIA', senderName: 'Conselho do clube', subject: 'Ultimato', choices: [],
+      body: `São ${ULTIMATUM_WINS} vitórias em ${ULTIMATUM_WEEKS} semanas para seguir com o projeto. Até lá, o mercado está fechado.`,
+    });
+  }
+  return next;
+}
+
+/** Onde o clube deveria estar hoje: do ponto de partida até a meta, em uma temporada. */
+export function expectedRankNow(state: FmCareerState): number {
+  const { startRank, startAbsWeek, expectedRank } = state.boardroom;
+  const progress = clamp((absWeek(state) - startAbsWeek) / SEASON_WEEKS, 0, 1);
+  return Math.round(startRank + (Math.max(1, expectedRank) - startRank) * progress);
+}
+
+/** Avaliação do mês: puxa a confiança para o que o trabalho mostra, em vez de deixá-la presa no 0 ou no 100. */
+export function reviewBoardMonth(state: FmCareerState): FmCareerState {
+  const last = state.matchHistory.slice(0, 6);
+  const club = getUserClub(state);
+  const formPoints = last.length ? (last.filter((m) => m.result === 'V').length / last.length - 0.5) * 36 : 0;
+  const index = clamp(62 + (expectedRankNow(state) - club.vrsRank) * 3 + formPoints + (club.balanceK < 0 ? -15 : 4), 0, 100);
+  return shiftBoard(state, clamp(Math.round((index - state.board.confidence) * 0.2), -8, 6));
+}
+
+// ─── Finanças ────────────────────────────────────────────────────────────────
+
+/** Loja e bilheteria do mês: torcida, assunto na rede e tamanho do clube. */
+export function fanRevenueK(state: FmCareerState): number {
+  const base = { 1: 24, 2: 12, 3: 5 }[getUserClub(state).tier];
+  return Math.round((base * (state.hltv.fanSupport * 0.65 + state.immersion.phone.hype * 0.35)) / 50);
+}
+
+export interface FinanceReport {
+  balanceK: number;
+  monthly: { sponsorK: number; fansK: number; payrollK: number; staffK: number; netK: number };
+  /** Soma da temporada por categoria. Saída é negativa. */
+  season: Partial<Record<FmLedgerCategory, number>>;
+  /** Média de premiação por mês nesta temporada, sem prometer que ela continue. */
+  averagePrizeK: number;
+  /** Próximos seis meses só com o que é contratado: patrocínio, loja e folha. */
+  projection: { month: number; balanceK: number }[];
+  /** Meses até o caixa zerar. null = não zera nesse ritmo. */
+  runwayMonths: number | null;
+  health: 'FOLGADA' | 'EQUILIBRADA' | 'APERTADA' | 'CRITICA';
+}
+
+export function buildFinanceReport(state: FmCareerState): FinanceReport {
+  const { balanceK, monthlyPayrollK, monthlyStaffK, monthlySponsorK, ledger } = state.finances;
+  const fansK = fanRevenueK(state);
+  const netK = monthlySponsorK + fansK - monthlyPayrollK - monthlyStaffK;
+  const season: FinanceReport['season'] = {};
+  for (const l of ledger) if (l.season === state.season) season[l.category] = (season[l.category] ?? 0) + l.amountK;
+  const runwayMonths = netK < 0 ? Math.max(0, Math.floor(balanceK / -netK)) : null;
+  return {
+    balanceK, season,
+    monthly: { sponsorK: monthlySponsorK, fansK, payrollK: monthlyPayrollK, staffK: monthlyStaffK, netK },
+    averagePrizeK: Math.round((season.PREMIACAO ?? 0) / Math.max(1, state.week / 4)),
+    projection: Array.from({ length: 6 }, (_, i) => ({ month: i + 1, balanceK: balanceK + netK * (i + 1) })),
+    runwayMonths,
+    health: balanceK < 0 ? 'CRITICA' : runwayMonths !== null && runwayMonths < 4 ? 'APERTADA' : netK >= 0 && balanceK > monthlyPayrollK * 6 ? 'FOLGADA' : 'EQUILIBRADA',
+  };
+}
+
+export interface BoardReport {
+  confidence: number;
+  risk: DismissalRisk;
+  riskLabel: string;
+  orgPressure: number;
+  currentRank: number;
+  /** Posição que a diretoria espera hoje. */
+  expectedRank: number;
+  goals: SponsorGoal[];
+  ultimatum: (NonNullable<BoardroomState['ultimatum']> & { weeksLeft: number }) | null;
+  marketFrozen: boolean;
+}
+
+export function getBoardReport(state: FmCareerState): BoardReport {
+  const { ultimatum, goals } = state.boardroom;
+  const risk = getDismissalRisk(state);
+  return {
+    confidence: state.board.confidence, risk, riskLabel: RISK_LABEL[risk], orgPressure: computeOrgPressure(state),
+    currentRank: getUserClub(state).vrsRank, expectedRank: expectedRankNow(state), goals,
+    ultimatum: ultimatum && { ...ultimatum, weeksLeft: Math.max(0, ultimatum.deadlineAbsWeek - absWeek(state) + 1) },
+    marketFrozen: isMarketFrozen(state),
+  };
+}

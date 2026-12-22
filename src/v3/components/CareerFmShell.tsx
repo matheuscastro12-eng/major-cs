@@ -1,19 +1,33 @@
+import { Icon } from "./CsIcons";
 import { useState } from "react";
 import * as F from "../engine/career/fmCareer";
 import { currentVetoAction } from "../engine/career";
 import { REAL_CLUBS } from "../data/realTeams";
-import { MAP_IDS } from "../data/maps";
+import { ACTIVE_DUTY_MAPS, MAP_IDS } from "../data/maps";
 import {
   getActiveTournamentForWeek,
   SEASON_CALENDAR,
 } from "../data/tournaments";
+import { BackstageButton } from "./BackstageOverlays";
+import BoardFinancePanel from "./career/BoardFinancePanel";
+import DemoRoomPanel from "./career/DemoRoomPanel";
+import MarketPanel from "./career/MarketPanel";
+import HltvPortalPanel from "./HltvPortalPanel";
 import Portrait, { Logo } from "./PlayerJerseyPortrait";
+import { fmWorld } from "./portal/worlds";
+import type { PortalWorld } from "./portal/worlds";
+import RosterScreen from "./RosterScreen";
+import { Bar, ShellHead, Tabs } from "./ui";
 const regions = ["BR/SA", "EU", "CIS", "NA", "ASIA"] as const;
 type Props = {
   s: F.FmCareerState | null;
   set: (n: F.FmCareerState) => void;
   tab: string;
+  /** Seção do portal: #carreira/hltv/<sub>. */
+  sub: string;
 };
+const mapName = (id: string) =>
+  ACTIVE_DUTY_MAPS.find((m) => m.id === id)?.displayName ?? id;
 function Selection({ s, set, tab }: Props) {
   const br = tab === "brasil",
     [tier, T] = useState(""),
@@ -29,7 +43,7 @@ function Selection({ s, set, tab }: Props) {
     location.hash = "carreira/hub";
   }
   return (
-    <main>
+    <main className="selection">
       <div className="banner">
         <small>Manager / 2026</small>
         <h1>Escolha seu clube</h1>
@@ -54,7 +68,7 @@ function Selection({ s, set, tab }: Props) {
             </button>
           ))}
         {!br && (
-          <select onChange={(e) => R(e.target.value)}>
+          <select aria-label="Região" onChange={(e) => R(e.target.value)}>
             <option value="">Todas as regiões</option>
             {regions.map((r) => (
               <option key={r}>{r}</option>
@@ -115,405 +129,334 @@ function Selection({ s, set, tab }: Props) {
   );
 }
 export default function Manager(props: Props) {
-  const { s, set, tab } = props,
-    [q, Q] = useState(""),
-    [map, M] = useState(MAP_IDS[0]);
+  const { s, set, tab, sub } = props;
   if (!s || ["novo", "brasil"].includes(tab))
     return <Selection key={tab} {...props} />;
   const c = F.getUserClub(s),
-    o = F.getNextFmOpponent(s),
-    d = s.demoReview ?? F.openDemoReview(s).demoReview,
-    v = s.veto,
-    t = getActiveTournamentForWeek(s),
-    market = tab === "mercado",
-    n = s.negotiations[0];
+    world = fmWorld(s, set),
+    // "demo" é o endereço antigo da sala.
+    page = tab === "demo" ? "sala" : tab,
+    items = [
+      { id: "hub", label: "Cabine" },
+      { id: "elenco", label: "Elenco e química" },
+      { id: "diretoria", label: "Diretoria e finanças" },
+      {
+        id: "sala",
+        label: "Sala de demo",
+        badge: s.comms.filter((x) => x.status === "ABERTA").length,
+      },
+      { id: "mercado", label: "Mercado" },
+      {
+        id: "hltv",
+        label: "HLTV",
+        badge: s.hltv.interviews.filter((i) => i.status === "ABERTA").length,
+      },
+      {
+        id: "inbox",
+        label: "Inbox",
+        badge: s.inbox.filter((x) => !x.read).length,
+      },
+      { id: "novo", label: "Novo save" },
+    ];
   return (
-    <main>
-      <div className="flex">
-        <strong>
-          <Logo id={c.id} />
-          {c.name}
-        </strong>
-        <small>
-          S{s.season} / Semana {s.week} / ${c.balanceK}k
-        </small>
-        {["hub", "demo", "elenco", "mercado", "inbox", "novo"].map((k) => (
-          <a key={k} className={tab === k ? "on" : ""} href={"#carreira/" + k}>
-            {k === "novo"
-              ? "Novo save"
-              : k === "inbox"
-                ? "Inbox " + s.inbox.filter((x) => !x.read).length
-                : k}
-          </a>
-        ))}
-      </div>
-      {tab === "inbox" ? (
-        s.inbox.map((x) => (
-          <section key={x.id}>
-            <small>
-              {x.senderName} / {x.from}
-            </small>
-            <h2>{x.subject}</h2>
-            {x.body}
-            <p>{x.answerSummary}</p>
-            {!x.read && (
-              <button onClick={() => set(F.markInboxRead(s, x.id))}>
-                Marcar lida
-              </button>
-            )}
-            {!x.answered &&
-              x.choices.map((a) => (
-                <button
-                  key={a.id}
-                  onClick={() => set(F.answerInboxMessage(s, x.id, a.id))}
-                >
-                  {a.label}
-                </button>
-              ))}
-          </section>
-        ))
-      ) : tab === "demo" ? (
-        <section>
-          <h2>Anti-strat / {o?.name ?? "Sem adversário"}</h2>
-          {MAP_IDS.map((id) => (
-            <button
-              key={id}
-              className={id === d?.mapId ? "on" : ""}
-              onClick={() => set(F.openDemoReview(s, id))}
-            >
-              {id}
-            </button>
-          ))}
-          {d && (
-            <div className="split">
-              <svg viewBox="0 0 100 100">
-                <image
-                  href={"/maps3d/" + d.mapId + "_radar.png"}
-                  width="100"
-                  height="100"
-                />
-                {d.points.map((p, i) => (
-                  <circle
-                    key={i}
-                    cx={p.rx * 100}
-                    cy={p.ry * 100}
-                    r="3"
-                    fill={p.side === "TR" ? "orange" : "cyan"}
-                    opacity={p.weight * 0.55}
-                  />
-                ))}
-              </svg>
-              <div>
-                <h2>A / Mid / B</h2>
-                {[d.attackRates, d.defenseRates].map((r, i) => (
-                  <p key={i}>
-                    {i ? "CT · Azul" : "TR · Laranja"}　{r.A}% / {r.MID}% /{" "}
-                    {r.B}%
-                  </p>
-                ))}
-                Force {d.forceBuyPct}% · Rush eco {d.ecoRushPct}%
-                {d.options.map((a) => (
-                  <button
-                    className={d.selectedAntiStratId === a.id ? "on" : ""}
-                    key={a.id}
-                    onClick={() =>
-                      set(F.selectAntiStrat({ ...s, demoReview: d }, a.id))
-                    }
-                  >
-                    {a.label} +{a.bonusPct}% · {a.description}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-        </section>
-      ) : market || tab === "elenco" ? (
-        <>
-          <h1>{market ? "Mercado" : "Elenco"}</h1>
-          {market && (
-            <input
-              value={q}
-              onChange={(e) => Q(e.target.value)}
-              placeholder="Nick, clube ou livre"
-            />
-          )}
-          <p role="status">
-            {n?.playerNick} {n?.message}{" "}
-            {n?.counterK && " / $" + n.counterK + "k"}
-          </p>
-          <div className="grid">
-            {(market
-              ? [
-                  ...s.freeAgents,
-                  ...s.clubs
-                    .filter((a) => a.id !== c.id)
-                    .flatMap((a) => a.players),
-                ]
-              : c.players
-            )
-              .filter(
-                (p) =>
-                  !market ||
-                  (
-                    p.nick +
-                    " " +
-                    (s.clubs.find((a) => a.id === p.clubId)?.name ?? "livre")
-                  )
-                    .toLowerCase()
-                    .includes(q.toLowerCase()),
-              )
-              .map((p) => {
-                const seller = s.clubs.find((a) => a.id === p.clubId);
-                return (
-                  <section key={p.id}>
-                    <small>
-                      {seller?.name ?? "Livre"} / {p.role} / {p.age} anos
-                    </small>
-                    <strong>
-                      {p.nick} · {p.overall}
-                    </strong>
-                    <Portrait nick={p.nick} displayClubId={p.clubId} />
-                    {market ? (
-                      <>
-                        <Portrait
-                          nick={p.nick}
-                          displayClubId={c.id}
-                          showOrgBadge
-                        />
-                        <p>Preview na sua camisa oficial</p>
-                      </>
-                    ) : (
-                      <button
-                        onClick={() => set(F.toggleStarterStatus(s, p.id))}
-                      >
-                        {p.isStarter ? "Mover ao banco" : "Escalar"}
-                      </button>
-                    )}
-                    <p>
-                      {p.contractMonths} meses · ${p.salaryK}k/mês
-                    </p>
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        const data = new FormData(e.currentTarget),
-                          cash = Number(data.get("cash"));
-                        set(
-                          !market
-                            ? F.negotiateContractRenewal(s, p.id, cash, 24)
-                            : seller
-                              ? F.submitTransferBid(s, seller.id, p.id, {
-                                  cashK: cash,
-                                  type: data.get("type") as F.TransferOfferType,
-                                  swapPlayerId: String(data.get("swap")),
-                                })
-                              : F.signFreeAgent(s, p.id, cash, 24),
-                        );
-                        window.scrollTo(0, 0);
-                      }}
-                    >
-                      {market && seller && (
-                        <>
-                          <select name="type">
-                            <option>COMPRA</option>
-                            <option>TROCA</option>
-                            <option>EMPRESTIMO</option>
-                          </select>
-                          <select name="swap">
-                            {c.players.map((a) => (
-                              <option key={a.id} value={a.id}>
-                                {a.nick}
-                              </option>
-                            ))}
-                          </select>
-                        </>
-                      )}
-                      <label>
-                        $ mil{" "}
-                        <input
-                          type="number"
-                          name="cash"
-                          min="0"
-                          required
-                          defaultValue={
-                            market && seller ? p.buyoutK : p.salaryK
-                          }
-                        />
-                      </label>
-                      <button>{market ? "Propor" : "Renovar 24m"}</button>
-                    </form>
-                  </section>
-                );
-              })}
-          </div>
-          {!market && (
-            <section>
-              <h2>Comissão técnica</h2>
-              {(Object.keys(F.STAFF_CATALOG) as F.StaffRole[]).map((r) => {
-                const l = s.staff.find((a) => a.role === r)?.level ?? 0;
-                return (
-                  <button
-                    key={r}
-                    disabled={l >= 5}
-                    onClick={() => set(F.hireOrUpgradeStaff(s, r))}
-                  >
-                    {F.STAFF_CATALOG[r].label} · Nv {l} → ${F.staffCostK(l + 1)}
-                    k
-                  </button>
-                );
-              })}
-              <h2>Academia Sub-19 / Missões</h2>
-              {regions.map((r) => (
-                <button
-                  key={r}
-                  onClick={() => set(F.launchScoutingMission(s, r))}
-                >
-                  {r}{" "}
-                  {s.scoutingMissions.find((a) => a.region === r)?.weeksLeft}{" "}
-                  sem.
-                </button>
-              ))}
-              {s.academy.map((a) => (
-                <button
-                  key={a.id}
-                  onClick={() => set(F.promoteAcademyProspect(s, a.id))}
-                >
-                  <Portrait nick={a.nick} displayClubId={c.id} size="sm" />
-                  Promover {a.nick} · POT {a.potential}
-                </button>
-              ))}
-            </section>
-          )}
-        </>
+    <main className="managerShell">
+      <ShellHead
+        mark={<Logo id={c.id} clubs={s.clubs} />}
+        label={`Manager · Temporada ${s.season}`}
+        title={c.name}
+        stats={[
+          ["Semana", s.week + " / " + SEASON_CALENDAR.length],
+          ["VRS", "#" + c.vrsRank],
+          ["Caixa", "$" + c.balanceK.toLocaleString("pt-BR") + "k"],
+        ]}
+      >
+        {world.life && <BackstageButton life={world.life} />}
+      </ShellHead>
+      <Tabs label="Carreira" base="#carreira/" value={page} items={items} />
+      {page === "elenco" ? (
+        <RosterScreen s={s} set={set} />
+      ) : page === "diretoria" ? (
+        <BoardFinancePanel s={s} />
+      ) : page === "sala" ? (
+        <DemoRoomPanel s={s} set={set} />
+      ) : page === "mercado" ? (
+        <MarketPanel s={s} set={set} />
+      ) : page === "hltv" ? (
+        <HltvPortalPanel world={world} base="#carreira/hltv/" section={sub} />
+      ) : page === "inbox" ? (
+        <Inbox s={s} set={set} />
       ) : (
-        <>
-          <div className="banner">
-            <small>
-              {t?.name ?? "Pausa"} / {F.getCurrentVenueTheme(s).arena}
-            </small>
-            <h1>
-              {c.tag} × {o?.tag ?? "—"}
-            </h1>
-            <button
-              className="action"
-              disabled={!o || F.hasPlayedThisWeek(s)}
-              onClick={() => {
-                set(F.startFmCareerMatch(s));
-                location.hash = "carreira/partida";
-              }}
-            >
-              Jogar · {s.selectedMapId}
-            </button>
-            <button
-              disabled={!!s.liveMatch}
-              onClick={() => set(F.advanceCareerWeek(s))}
-            >
-              Avançar semana →
-            </button>
-          </div>
-          <div className="flex calendar">
-            {SEASON_CALENDAR.map((w) => (
-              <span
-                title={w.label}
-                className={s.week === w.week ? "on" : ""}
-                key={w.week}
-              >
-                {w.week}
-              </span>
-            ))}
-          </div>
-          {s.brazilMilestones.map((b) => (
-            <small key={b.id} className={b.completed ? "orange" : ""}>
-              {b.label} /{" "}
-            </small>
-          ))}
-          <div className="split">
-            <div>
-              <section>
-                <h2>
-                  Veto / {currentVetoAction(v) ?? v.pickedMaps.join(" · ")}
-                </h2>
-                {(["BO1", "BO3"] as const).map((k) => (
-                  <button
-                    key={k}
-                    className={v.format === k ? "on" : ""}
-                    onClick={() => set(F.switchFmVetoFormat(s, k))}
-                  >
-                    {k}
-                  </button>
-                ))}
-                <p />
-                {v.available.map((id) => (
-                  <button
-                    key={id}
-                    disabled={v.completed}
-                    onClick={() => set(F.stepFmVeto(s, id))}
-                  >
-                    {id} {c.mapWinrates[id]}%
-                  </button>
-                ))}
-              </section>
-              <section>
-                <h2>Treino / {s.weeklyPlan.focus}</h2>
-                <select
-                  value={map}
-                  onChange={(e) => M(e.target.value as typeof map)}
-                >
-                  {MAP_IDS.map((id) => (
-                    <option key={id}>{id}</option>
-                  ))}
-                </select>
-                {(
-                  [
-                    "MAPA",
-                    "UTILITARIO",
-                    "RETAKE",
-                    "ANTI_ECO",
-                    "DESCANSO",
-                  ] as const
-                ).map((k) => (
-                  <button
-                    key={k}
-                    disabled={!F.canTrainThisWeek(s)}
-                    onClick={() => set(F.setWeeklyTraining(s, k, map))}
-                  >
-                    {k}
-                  </button>
-                ))}
-              </section>
-              <section>
-                <h2>Diretoria · {s.board.confidence}%</h2>
-                <progress max="100" value={s.board.confidence} />{" "}
-                {s.board.expectation}
-                <p>
-                  Folha ${s.finances.monthlyPayrollK}k / Patrocínio $
-                  {s.finances.monthlySponsorK}k
-                </p>
-                <strong>Cápsulas Major · ${s.majorStickers.totalK}k</strong>
-                {s.majorStickers.history.map((h, i) => (
-                  <p key={i}>
-                    {h.majorName} · ${h.paidK}k
-                  </p>
-                ))}
-                <button onClick={() => set(F.startEuropeBootcamp(s))}>
-                  Bootcamp na Europa ($45k) · {s.europeBootcamp.activeWeeks}{" "}
-                  sem.
-                </button>
-              </section>
-            </div>
-            <section className="rank">
-              <h2>VRS / Top 40</h2>
-              {s.clubs.map((a) => (
-                <div className="row" key={a.id}>
-                  #{a.vrsRank}
-                  <Logo id={a.id} />
-                  {a.name}
-                  <b>{a.vrsPoints}</b>
-                </div>
-              ))}
-            </section>
-          </div>
-        </>
+        <Cabin s={s} set={set} world={world} />
       )}
     </main>
+  );
+}
+type Panel = { s: F.FmCareerState; set: Props["set"] };
+function Inbox({ s, set }: Panel) {
+  if (!s.inbox.length) return <p>Inbox vazia.</p>;
+  return s.inbox.map((x) => (
+    <section key={x.id}>
+      <small>
+        {x.senderName} / {x.from} / semana {x.week}
+        {!x.read && <span className="badge">Nova</span>}
+      </small>
+      <h2>{x.subject}</h2>
+      <p>{x.body}</p>
+      {x.answerSummary && <p className="orange">{x.answerSummary}</p>}
+      <div className="flex">
+        {!x.answered &&
+          x.choices.map((a) => (
+            <button
+              key={a.id}
+              onClick={() => set(F.answerInboxMessage(s, x.id, a.id))}
+            >
+              {a.label}
+            </button>
+          ))}
+        {!x.read && (
+          <button onClick={() => set(F.markInboxRead(s, x.id))}>
+            Marcar lida
+          </button>
+        )}
+      </div>
+    </section>
+  ));
+}
+function Cabin({ s, set, world }: Panel & { world: PortalWorld }) {
+  const [map, M] = useState(MAP_IDS[0]),
+    c = F.getUserClub(s),
+    o = F.getNextFmOpponent(s),
+    v = s.veto,
+    t = getActiveTournamentForWeek(s),
+    board = F.getBoardReport(s),
+    chance = F.estimateFmWinProbability(s),
+    crowd = F.getFmMatchPickem(s),
+    prep = o && F.getActiveCounter(s, o.id, s.selectedMapId),
+    starters = c.players.filter((p) => p.isStarter),
+    mean = (of: (p: (typeof starters)[number]) => number) =>
+      starters.reduce((sum, p) => sum + of(p), 0) /
+      Math.max(1, starters.length),
+    morale = mean((p) => p.morale),
+    fatigue = mean((p) => p.fatigue),
+    played = F.hasPlayedThisWeek(s),
+    camp = s.europeBootcamp;
+  return (
+    <>
+      <div className="banner matchDay">
+        <small>
+          {t?.name ?? "Pausa"} / {F.getCurrentVenueTheme(s).arena}
+        </small>
+        <h1 className="versus">
+          <Logo id={c.id} clubs={s.clubs} /> {c.tag}
+          {o && (
+            <>
+              {" "}
+              <span>vs</span> {o.tag} <Logo id={o.id} clubs={s.clubs} />
+            </>
+          )}
+        </h1>
+        <p>
+          {!o
+            ? "Sem partida nesta semana."
+            : played
+              ? "Partida da semana já jogada."
+              : `${mapName(s.selectedMapId)}${chance === null ? "" : ` / chance de ${Math.round(chance * 100)}%`}${crowd ? ` / público: ${crowd.userPct}% em você` : ""}`}
+          {prep && !played && ` / contra-tática +${prep.bonusPct}%`}
+        </p>
+        <div className="flex">
+          <button
+            className="action"
+            disabled={!o || played}
+            onClick={() => {
+              set(F.startFmCareerMatch(s));
+              location.hash = "carreira/partida";
+            }}
+          >
+            {s.liveMatch ? "Retomar partida" : "Jogar partida 3D"}
+          </button>
+          <button
+            disabled={!!s.liveMatch}
+            onClick={() => set(F.advanceCareerWeek(s))}
+          >
+            {s.liveMatch
+              ? "Termine a partida para avançar"
+              : o && !played
+                ? "Avançar semana (o assistente joga)"
+                : "Avançar semana"}
+          </button>
+        </div>
+      </div>
+      <div className="calendar" aria-label="Calendário da temporada">
+        {SEASON_CALENDAR.map((w) => (
+          <span
+            title={w.label}
+            className={s.week === w.week ? "on" : ""}
+            key={w.week}
+          >
+            {w.week}
+          </span>
+        ))}
+      </div>
+      {s.brazilMilestones.length > 0 && (
+        <ol className="ladder">
+          {s.brazilMilestones.map((b) => (
+            <li key={b.id} className={b.completed ? "done" : ""}>
+              {b.label}
+            </li>
+          ))}
+        </ol>
+      )}
+      <div className="grid metrics">
+        <Bar
+          label="Moral dos titulares"
+          value={morale}
+          tone={morale < 45 ? "bad" : undefined}
+        />
+        <Bar label="Química" value={s.chemistry} />
+        <Bar
+          label="Fadiga"
+          value={fatigue}
+          tone={fatigue > 65 ? "bad" : undefined}
+        />
+        <Bar
+          label={"Diretoria: " + board.riskLabel}
+          value={board.confidence}
+          tone={board.confidence < 40 ? "bad" : undefined}
+        />
+      </div>
+      <section>
+        <h2>
+          Quinteto <a href="#carreira/elenco">Ver elenco</a>
+        </h2>
+        <div className="lineup">
+          {starters.map((p) => (
+            <div key={p.id}>
+              <Portrait nick={p.nick} displayClubId={c.id} showOrgBadge />
+              <b>{p.nick}</b>
+              <small>
+                {p.role} / {p.overall}
+              </small>
+            </div>
+          ))}
+        </div>
+      </section>
+      <div className="split">
+        <div>
+          <section>
+            <h2>
+              Veto{" "}
+              <small>
+                {currentVetoAction(v) ?? v.pickedMaps.map(mapName).join(" / ")}
+              </small>
+            </h2>
+            <div className="flex">
+              {(["BO1", "BO3"] as const).map((k) => (
+                <button
+                  key={k}
+                  className={v.format === k ? "on" : ""}
+                  aria-pressed={v.format === k}
+                  onClick={() => set(F.switchFmVetoFormat(s, k))}
+                >
+                  {k}
+                </button>
+              ))}
+            </div>
+            <div className="grid vetoMaps">
+              {v.available.map((id) => (
+                <button
+                  key={id}
+                  disabled={v.completed}
+                  onClick={() => set(F.stepFmVeto(s, id))}
+                >
+                  <Icon name={id} size={24} /> {mapName(id)}{" "}
+                  <b>{c.mapWinrates[id]}%</b>
+                </button>
+              ))}
+            </div>
+          </section>
+          <section>
+            <h2>
+              Treino{" "}
+              <small>
+                {F.canTrainThisWeek(s)
+                  ? "1 sessão disponível"
+                  : "Feito nesta semana"}
+              </small>
+            </h2>
+            <div className="flex">
+              <select
+                aria-label="Mapa do treino"
+                value={map}
+                onChange={(e) => M(e.target.value as typeof map)}
+              >
+                {MAP_IDS.map((id) => (
+                  <option key={id} value={id}>
+                    {mapName(id)}
+                  </option>
+                ))}
+              </select>
+              {(
+                [
+                  ["MAPA", "Mapa"],
+                  ["UTILITARIO", "Utilitária"],
+                  ["RETAKE", "Retake"],
+                  ["ANTI_ECO", "Anti-eco"],
+                  ["DESCANSO", "Descanso"],
+                ] as const
+              ).map(([k, label]) => (
+                <button
+                  key={k}
+                  className={s.weeklyPlan.focus === k ? "on" : ""}
+                  disabled={!F.canTrainThisWeek(s)}
+                  onClick={() => set(F.setWeeklyTraining(s, k, map))}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <button
+              disabled={
+                camp.activeWeeks > 0 ||
+                camp.cooldownWeeks > 0 ||
+                c.balanceK < camp.costK
+              }
+              onClick={() => set(F.startEuropeBootcamp(s))}
+            >
+              {camp.activeWeeks > 0
+                ? `Bootcamp em andamento: ${camp.activeWeeks} sem.`
+                : camp.cooldownWeeks > 0
+                  ? `Próximo bootcamp em ${camp.cooldownWeeks} sem.`
+                  : c.balanceK < camp.costK
+                    ? `Bootcamp na Europa: faltam $${Math.ceil(camp.costK - c.balanceK)}k`
+                    : `Bootcamp na Europa por $${camp.costK}k`}
+            </button>
+          </section>
+        </div>
+        <section>
+          <h2>
+            Na HLTV <a href="#carreira/hltv/noticias">Abrir portal</a>
+          </h2>
+          {world.hltv.articles.slice(0, 4).map((a) => (
+            <article key={a.id}>
+              <small>semana {a.week}</small>
+              <b>{a.headline}</b>
+            </article>
+          ))}
+          <h2>Bastidor</h2>
+          {s.news.slice(0, 3).map((n) => (
+            <article key={n.id}>
+              <small>{n.category}</small>
+              <b>{n.title}</b>
+              <p>{n.body}</p>
+            </article>
+          ))}
+          <div className="flex">
+            <a href="#carreira/hltv/pickem">Pick'Em</a>
+            <a href="#carreira/hltv/hall">Hall da Fama</a>
+            <a href="#carreira/hltv/ranking">Ranking</a>
+          </div>
+        </section>
+      </div>
+    </>
   );
 }

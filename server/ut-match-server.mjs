@@ -1,26 +1,34 @@
-// Servidor autoritativo do PvP do Ultimate Team.
+// Servidor autoritativo do Ultimate Team: PvP ao vivo por WebSocket e Arena Assíncrona por HTTP, na mesma porta.
 //
 //   npm run ut-server            porta 8787, ou PORT
-//   GET /health                  { ok, rooms, queue }
+//   UT_DATA_DIR=/var/lib/rtm     onde ficam as contas da Arena. Sem isto, elas somem ao reiniciar
+//   UT_TRUST_PROXY=1             atrás de nginx ou Caddy: usa o IP que o proxy informa
+//   UT_MAX_ROOMS=150             teto de partidas simultâneas
+//   GET /health                  salas, fila, contas e memória
 //
 // Roda a MESMA engine da partida 3D, importada em TypeScript: precisa de Node 22.18 ou mais novo, que remove os tipos
 // sozinho. O cliente manda só intenções e ids de cartas; overall, química, sorteio e placar nascem aqui.
-// Limite conhecido: não há contas, então ELO e posse das cartas são os que o cliente declara.
+// Limite conhecido: o servidor não sabe quais cartas cada clube tem. Ele garante que a carta existe, que os números são
+// os do catálogo e que a Cria da Base está no nível da conta; a posse é a que o cliente declara.
 import { randomInt, randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { createVetoState } from '../src/v3/data/initialState.ts';
-import { findPlan, MAP_IDS } from '../src/v3/data/maps.ts';
+import { findPlan } from '../src/v3/data/maps.ts';
 import { applyVeto } from '../src/v3/engine/career.ts';
 import {
   applyLiveQuickCall, applyTacticalTimeout, createLiveMatchFromLineups, startNextRound, tickLiveMatch,
 } from '../src/v3/engine/liveMatch.ts';
+import { compact, diff } from '../src/v3/engine/ut/delta.ts';
 import {
-  buildOnlineResult, comparePlans, isBuyType, mirrorMatch, mirrorVeto, redactMatch, utClubInfo, utLineup, verifyOnlineClub,
+  buildOnlineResult, comparePlans, isBuyType, mirrorMatch, mirrorVeto, redactMatch, utClubInfo, utLineup,
 } from '../src/v3/engine/ut/pvp.ts';
 import { ROOM_CODE_PATTERN } from '../src/v3/engine/ut/protocol.ts';
+import { weekOf } from '../src/v3/engine/ut/totw.ts';
+import { Arena, ARENA_DEFAULTS, MAP_METAS } from './ut-arena.mjs';
+import { createHttpHandler } from './ut-http.mjs';
+import { clientIp, TokenBuckets } from './ut-limits.mjs';
 
 const DEFAULTS = {
   vetoTurnMs: 15_000,
@@ -33,39 +41,62 @@ const DEFAULTS = {
   queueTimeoutMs: 45_000,
   /** Tempo total que cada jogador pode passar desconectado numa partida. */
   reconnectGraceMs: 45_000,
-  maxRooms: 500,
+  /** Folga para uma VPS de um núcleo: 60 salas usam perto de 10% de um núcleo rápido. */
+  maxRooms: 150,
+  maxClients: 1000,
+  /** Operadora de celular põe muita gente atrás do mesmo IP. */
+  maxClientsPerIp: 40,
+  /** Espera na fila até oferecer adversários da Arena. */
+  arenaOfferMs: 12_000,
+  lobbyTtlMs: 10 * 60_000,
+  finishedTtlMs: 60_000,
+  /** Conexão aberta sem fila nem sala. */
+  idleClientMs: 120_000,
+  heartbeatMs: 15_000,
+  gcMs: 30_000,
+  /** Mensagens por conexão: rajada aceita e tempo para voltar cada uma. */
+  messageBurst: 40,
+  messageRefillMs: 50,
+  /** Pedidos HTTP e conexões novas, por IP. */
+  requestBurst: 120,
+  requestRefillMs: 250,
+  registerBurst: 20,
+  registerRefillMs: 60_000,
+  trustProxy: false,
+  now: Date.now,
+  ...ARENA_DEFAULTS,
 };
-const LOBBY_TTL_MS = 10 * 60_000;
-const FINISHED_TTL_MS = 60_000;
-const HEARTBEAT_MS = 15_000;
-const MAX_MESSAGES_PER_SEC = 25;
+/** Recusas seguidas antes de derrubar quem não para de mandar. */
+const MAX_REFUSED = 100;
+/** Quanto pesa cada mensagem no limite. As que não estão aqui custam 1. */
+const MESSAGE_COST = { RESYNC: 5, JOIN_QUEUE: 5, CREATE_ROOM: 5, JOIN_ROOM: 5, REJOIN: 3 };
 const MAX_CALLS_PER_ROUND = 3;
 /** Com a rede do cliente entupida, pula instantâneos em vez de acumular memória. */
 const MAX_BUFFERED_BYTES = 512 * 1024;
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const QUICK_CALLS = ['ROTACIONAR', 'FAKE', 'SEGURAR_BOMB', 'SAVE'];
 
-const metas = new Map(MAP_IDS.map((id) => [
-  id, JSON.parse(readFileSync(new URL(`../public/maps3d/${id}_meta.json`, import.meta.url), 'utf8')),
-]));
-
 const seconds = (ms) => Math.max(0, Math.ceil(ms / 1000));
 
 // ─── Sala ────────────────────────────────────────────────────────────────────
 
 class Room {
-  constructor(code, options, onClose) {
+  /** arena só vem nas salas da fila: é ela que soma a partida nas contas. */
+  constructor(code, options, onClose, arena = null) {
+    this.arena = arena;
     this.code = code;
     this.options = options;
     this.onClose = onClose;
     this.matchId = `pvp-${randomUUID()}`;
     this.phase = 'LOBBY';
-    this.clockMs = LOBBY_TTL_MS;
+    this.clockMs = options.lobbyTtlMs;
     /** seats[0] é o USER da engine: bane primeiro e começa de TR. */
     this.seats = [];
     this.veto = null;
     this.match = null;
     this.timeoutBy = null;
+    /** Cartas Em Chamas da semana em que a sala abriu. */
+    this.week = weekOf(options.now());
     this.seq = 0;
     this.sinceBroadcastMs = 0;
     this.closed = false;
@@ -86,14 +117,18 @@ class Room {
   }
 
   joinMessage(seat) {
-    return { type: 'ROOM_JOINED', roomCode: this.code, token: seat.token, opponent: this.rival(seat).profile };
+    return { type: 'ROOM_JOINED', roomCode: this.code, token: seat.token, reconnectToken: seat.token, opponent: this.rival(seat).profile };
+  }
+
+  createdMessage(seat) {
+    return { type: 'ROOM_CREATED', roomCode: this.code, token: seat.token, reconnectToken: seat.token };
   }
 
   // Entrada
 
-  addSeat(client, club) {
+  addSeat(client, club, delta) {
     const seat = {
-      ...club, client, token: randomUUID(), graceMs: this.options.reconnectGraceMs, timeoutsLeft: this.options.timeoutsPerTeam,
+      ...club, client, delta, sent: null, sentSeq: 0, delivered: false, token: randomUUID(), graceMs: this.options.reconnectGraceMs, timeoutsLeft: this.options.timeoutsPerTeam,
       decision: null, planId: null, comms: [], calls: 0,
     };
     client.room = this;
@@ -106,6 +141,11 @@ class Room {
     // Moeda para quem bane primeiro e começa de TR.
     if (randomInt(2)) this.seats.reverse();
     this.sendAll((seat) => this.joinMessage(seat));
+    for (const seat of this.seats) {
+      // O tempo fora esperando o amigo não desconta do saldo da partida.
+      seat.graceMs = this.options.reconnectGraceMs;
+      if (!seat.client) this.sendGone(seat);
+    }
     this.phase = 'VETO';
     this.veto = createVetoState('BO1');
     this.clockMs = this.options.vetoTurnMs;
@@ -140,8 +180,12 @@ class Room {
     const [home, away] = this.seats;
     return createLiveMatchFromLineups({
       id: this.matchId, mapId: this.veto.pickedMaps[0], opponent: this.clubInfo(away), stageLabel: 'RIVALS • PVP AO VIVO',
-      user: utLineup(home.squad, 'a'), rival: utLineup(away.squad, 'b'), userMorale: 70, startRound: 1, seed: this.seed, orders,
+      user: this.lineup(home, 'a'), rival: this.lineup(away, 'b'), userMorale: 70, startRound: 1, seed: this.seed, orders,
     });
+  }
+
+  lineup({ squad, coachId, pairGames }, prefix) {
+    return utLineup(squad, prefix, { coachId, pairGames, week: this.week });
   }
 
   clubInfo(seat) {
@@ -261,7 +305,7 @@ class Room {
   }
 
   simulate(dtMs) {
-    const meta = metas.get(this.match.mapId);
+    const meta = MAP_METAS.get(this.match.mapId);
     let left = (dtMs / 1000) * this.options.simSpeed;
     // Para no fim do round: o próximo só começa depois do freeze-time.
     while (left > 1e-9 && !this.match.finished && this.match.roundPhase !== 'ended') {
@@ -273,15 +317,16 @@ class Room {
     else this.broadcast();
   }
 
-  viewFor(seat) {
-    return seat === this.seats[0] ? this.match : mirrorMatch(this.match, this.clubInfo(this.seats[0]));
+  viewFor(seat, match = this.match) {
+    return seat === this.seats[0] ? match : mirrorMatch(match, this.clubInfo(this.seats[0]));
   }
 
-  stateMessage(seat) {
-    const match = redactMatch(this.viewFor(seat), { planId: seat.planId, comms: seat.comms });
+  /** O que este jogador pode ver agora. light é a partida sem os quadros de replay, que não saem do servidor. */
+  viewState(seat, light) {
+    const match = redactMatch(this.viewFor(seat, light), { planId: seat.planId, comms: seat.comms });
     return {
-      type: 'MATCH_STATE', seq: this.seq, phase: this.phase, secondsLeft: seconds(this.clockMs), opponentConnected: !!this.rival(seat).client,
-      timeoutsLeft: this.timeoutsFor(seat), match: { ...match, paused: this.phase !== 'LIVE' || this.seats.some((s) => !s.client) },
+      phase: this.phase, secondsLeft: seconds(this.clockMs), opponentConnected: !!this.rival(seat).client, timeoutsLeft: this.timeoutsFor(seat),
+      match: { ...match, paused: this.phase !== 'LIVE' || this.seats.some((s) => !s.client) },
     };
   }
 
@@ -289,21 +334,60 @@ class Room {
     if (!this.match) return;
     this.seq++;
     this.sinceBroadcastMs = 0;
-    for (const seat of this.seats) if (seat.client && !seat.client.congested()) this.send(seat, this.stateMessage(seat));
+    const light = { ...this.match, replayBuffer: [], highlights: [] };
+    // Rede entupida: pula. A próxima diferença parte do último estado que saiu, então nada se perde.
+    for (const seat of this.seats) if (seat.client && !seat.client.congested()) this.sendState(seat, light);
+  }
+
+  /** Inteiro para quem não pediu delta ou ainda não tem base; para os outros, só o que mudou desde o último envio. */
+  sendState(seat, light) {
+    const state = this.viewState(seat, light);
+    if (!seat.delta) return void this.send(seat, { type: 'MATCH_STATE', seq: this.seq, ...state });
+    const next = compact(state, seat.sent);
+    const patch = seat.sent && diff(seat.sent, next);
+    if (!seat.sent) this.send(seat, { type: 'MATCH_STATE', seq: this.seq, ...next });
+    else if (patch) this.send(seat, { type: 'DELTA', seq: this.seq, base: seat.sentSeq, patch });
+    else return undefined;
+    seat.sent = next;
+    seat.sentSeq = this.seq;
+    return undefined;
+  }
+
+  resync(seat) {
+    seat.sent = null;
+    if (this.match) this.sendState(seat, { ...this.match, replayBuffer: [], highlights: [] });
   }
 
   // Fim
 
   finish(winner, forfeit) {
     this.phase = 'FINISHED';
-    this.clockMs = FINISHED_TTL_MS;
+    this.clockMs = this.options.finishedTtlMs;
     this.broadcast();
     for (const seat of this.seats) {
       seat.result = buildOnlineResult(
         this.matchId, this.match && this.viewFor(seat), seat === winner, seat.profile, this.rival(seat).profile, forfeit,
       );
-      this.send(seat, { type: 'MATCH_END', result: seat.result });
     }
+    if (this.arena) {
+      const ranked = this.arena.rankLivePair(this.seats[0].accountId, this.seats[1].accountId);
+      for (const seat of this.seats) {
+        const account = seat.accountId && this.arena.settleLive(seat.accountId, seat.squad, seat.result, ranked);
+        if (account) seat.result.account = account;
+      }
+    }
+    // A partida é o maior objeto da sala, e daqui em diante só o resultado interessa.
+    this.match = null;
+    for (const seat of this.seats) {
+      seat.sent = null;
+      this.deliver(seat);
+    }
+  }
+
+  deliver(seat) {
+    if (!seat.client) return;
+    this.send(seat, { type: 'MATCH_END', result: seat.result });
+    seat.delivered = true;
   }
 
   close() {
@@ -312,8 +396,7 @@ class Room {
     for (const seat of this.seats) {
       if (!seat.client) continue;
       this.send(seat, { type: 'ROOM_CLOSED' });
-      seat.client.room = null;
-      seat.client.seat = null;
+      seat.client.stand();
       seat.client = null;
     }
     this.onClose(this);
@@ -325,38 +408,42 @@ class Room {
 
   // Conexão
 
+  sendGone(seat) {
+    this.send(this.rival(seat), { type: 'OPPONENT_DISCONNECTED', graceSeconds: seconds(seat.graceMs) });
+  }
+
   disconnect(seat) {
     seat.client = null;
-    if (this.phase === 'LOBBY') this.close();
-    else if (this.playing) {
-      this.send(this.rival(seat), { type: 'OPPONENT_DISCONNECTED', graceSeconds: seconds(seat.graceMs) });
+    seat.sent = null;
+    if (this.playing) {
+      this.sendGone(seat);
       this.broadcast();
-    } else if (this.seats.every((s) => !s.client)) this.close();
+    } else if (this.phase === 'FINISHED' && this.seats.every((s) => !s.client && s.delivered)) this.close();
+    // Na espera do amigo a sala continua: no celular, sair para mandar o código derruba a conexão.
   }
 
   leave(seat) {
+    if (this.phase === 'LOBBY') return void this.close();
     if (this.playing) this.finish(this.rival(seat), true);
-    if (seat.client) {
-      seat.client.room = null;
-      seat.client.seat = null;
-    }
-    this.disconnect(seat);
+    seat.delivered = true;
+    seat.client?.stand();
+    return void this.disconnect(seat);
   }
 
-  rejoin(seat, client) {
+  rejoin(seat, client, delta) {
     const previous = seat.client;
     if (previous) {
       // Aba nova com a mesma chave: a antiga sai sem contar como queda.
-      previous.room = null;
-      previous.seat = null;
+      previous.stand();
       previous.close();
     }
     client.room = this;
     client.seat = seat;
-    seat.client = client;
+    Object.assign(seat, { client, delta, sent: null });
+    if (this.phase === 'LOBBY') return void this.send(seat, this.createdMessage(seat));
     this.send(seat, this.joinMessage(seat));
     if (!previous && this.playing) this.send(this.rival(seat), { type: 'OPPONENT_RECONNECTED' });
-    if (this.phase === 'FINISHED') this.send(seat, { type: 'MATCH_END', result: seat.result });
+    if (this.phase === 'FINISHED') this.deliver(seat);
     else if (this.phase === 'VETO') this.send(seat, this.vetoMessage(seat, false));
     else {
       if (this.phase === 'FREEZE') {
@@ -368,6 +455,7 @@ class Room {
       if (this.phase === 'TIMEOUT') this.send(seat, this.timeoutMessage(seat));
       this.broadcast();
     }
+    return undefined;
   }
 
   // Relógio
@@ -387,7 +475,11 @@ class Room {
     this.clockMs -= dtMs;
     this.sinceBroadcastMs += dtMs;
     const expired = this.clockMs <= 0;
-    if (this.phase === 'LOBBY' || this.phase === 'FINISHED') {
+    if (this.phase === 'LOBBY') {
+      const [host] = this.seats;
+      if (!host.client) host.graceMs -= dtMs;
+      if (expired || host.graceMs <= 0) this.close();
+    } else if (this.phase === 'FINISHED') {
       if (expired) this.close();
     } else if (this.phase === 'VETO') {
       if (expired) this.ban(this.veto.available[randomInt(this.veto.available.length)], true);
@@ -404,13 +496,16 @@ class Room {
 // ─── Conexão ─────────────────────────────────────────────────────────────────
 
 class Client {
-  constructor(socket) {
+  constructor(socket, ip, options) {
     this.socket = socket;
+    this.ip = ip;
+    this.now = options.now;
     this.room = null;
     this.seat = null;
     this.alive = true;
-    this.windowStart = 0;
-    this.messages = 0;
+    this.idleSince = options.now();
+    this.bucket = new TokenBuckets(options.messageBurst, options.messageRefillMs, options.now);
+    this.refused = 0;
   }
 
   send(message) {
@@ -421,25 +516,36 @@ class Client {
     this.send({ type: 'ERROR', code, message });
   }
 
-  close() {
-    this.socket.close();
+  close(code, reason) {
+    this.socket.close(code, reason);
+  }
+
+  /** Levanta da sala sem fechar a conexão. */
+  stand() {
+    this.room = null;
+    this.seat = null;
+    this.idleSince = this.now();
   }
 
   congested() {
     return this.socket.bufferedAmount > MAX_BUFFERED_BYTES;
   }
 
-  /** true quando passou do limite neste segundo. */
-  flooding(now) {
-    if (now - this.windowStart >= 1000) {
-      this.windowStart = now;
-      this.messages = 0;
+  /** false quando passou do limite. Avisa uma vez por rajada e derruba quem insiste. */
+  allow(cost) {
+    if (this.bucket.take('mensagens', cost)) {
+      this.refused = 0;
+      return true;
     }
-    return ++this.messages > MAX_MESSAGES_PER_SEC;
+    if (++this.refused === 1) this.error('RATE_LIMIT', 'Mensagens demais.');
+    else if (this.refused > MAX_REFUSED) this.socket.terminate();
+    return false;
   }
 }
 
 // ─── Servidor ────────────────────────────────────────────────────────────────
+
+const megabytes = (bytes) => Math.round(bytes / 104_857.6) / 10;
 
 /**
  * Sobe o servidor e resolve quando ele está ouvindo. Porta 0 escolhe uma livre. As opções existem para os testes
@@ -447,89 +553,170 @@ class Client {
  */
 export async function startUtMatchServer(port = Number(process.env.PORT ?? 8787), overrides = {}) {
   const options = { ...DEFAULTS, ...overrides };
+  const arena = new Arena(options, options.now);
   const rooms = new Map();
   const clients = new Set();
+  const clientsPerIp = new Map();
+  const limits = {
+    requests: new TokenBuckets(options.requestBurst, options.requestRefillMs, options.now),
+    register: new TokenBuckets(options.registerBurst, options.registerRefillMs, options.now),
+  };
+  const ipOf = (request) => clientIp(request, options.trustProxy);
+  const startedAt = Date.now();
   let queue = [];
 
-  const http = createServer((request, response) => {
-    const healthy = request.method === 'GET' && request.url === '/health';
-    response.writeHead(healthy ? 200 : 404, { 'content-type': 'application/json' });
-    response.end(JSON.stringify(healthy ? { ok: true, rooms: rooms.size, queue: queue.length } : { ok: false }));
-  });
-  const wss = new WebSocketServer({ server: http, maxPayload: 16 * 1024 });
+  const stats = () => ({ rooms: rooms.size, queue: queue.length, clients: clients.size, accounts: arena.store.size });
+  const health = () => {
+    const { rss, heapUsed } = process.memoryUsage();
+    return {
+      ok: true, ...stats(), pendingSims: arena.pendingSims, uptimeSec: Math.round((Date.now() - startedAt) / 1000),
+      memory: { rssMb: megabytes(rss), heapUsedMb: megabytes(heapUsed) },
+      // Disco cheio ou sem permissão: as contas seguem na memória, mas se perdem ao reiniciar.
+      storage: !options.dataDir ? 'MEMORIA' : arena.store.lastError ? 'FALHA' : 'DISCO',
+    };
+  };
 
-  function createRoom() {
+  const http = createServer({ requestTimeout: 10_000, headersTimeout: 10_000, keepAliveTimeout: 5_000, maxHeaderSize: 8 * 1024 },
+    createHttpHandler({ arena, health, limits, ipOf }));
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 4 * 1024 });
+
+  // Recusa antes do handshake: conexão a mais não chega a ocupar memória.
+  http.on('upgrade', (request, socket, head) => {
+    const ip = ipOf(request);
+    const full = clients.size >= options.maxClients;
+    if (full || (clientsPerIp.get(ip) ?? 0) >= options.maxClientsPerIp || !limits.requests.take(ip)) {
+      socket.on('error', () => {});
+      socket.end(`HTTP/1.1 ${full ? '503 Service Unavailable' : '429 Too Many Requests'}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+      return;
+    }
+    wss.handleUpgrade(request, socket, head, (ws) => connected(ws, ip));
+  });
+
+  // ─── Relógio ───────────────────────────────────────────────────────────────
+
+  let loop = null;
+  let last = 0;
+  let sinceMatching = 0;
+
+  /** O relógio só anda com sala ou fila. Servidor vazio não gasta CPU. */
+  function wake() {
+    if (loop) return;
+    last = performance.now();
+    loop = setInterval(tick, options.tickMs);
+  }
+
+  function tick() {
+    const now = performance.now();
+    // Um engasgo do processo não vira um salto no jogo.
+    const dt = Math.min(now - last, options.tickMs * 5);
+    last = now;
+    if (++sinceMatching >= 5) matchQueue(Date.now());
+    for (const room of [...rooms.values()]) {
+      try {
+        room.update(dt);
+      } catch (error) {
+        // Uma sala com defeito fecha sozinha; as outras continuam.
+        console.error(`[ut-server] sala ${room.code}`, error);
+        room.close();
+      }
+    }
+    if (rooms.size || queue.length) return;
+    clearInterval(loop);
+    loop = null;
+  }
+
+  // ─── Fila ──────────────────────────────────────────────────────────────────
+
+  function createRoom(fromQueue) {
     let code;
     do code = Array.from({ length: 6 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('');
     while (rooms.has(code));
-    const room = new Room(code, options, () => rooms.delete(code));
+    const room = new Room(code, options, () => rooms.delete(code), fromQueue ? arena : null);
     rooms.set(code, room);
+    wake();
     return room;
   }
 
-  const leaveQueue = (client) => { queue = queue.filter((q) => q.client !== client); };
+  const queued = (client) => queue.some((q) => q.client === client);
+  function leaveQueue(client) {
+    if (!queued(client)) return;
+    queue = queue.filter((q) => q.client !== client);
+    client.idleSince = options.now();
+  }
+
+  const arenaFor = ({ club }) => arena.opponents(club.accountId && arena.store.get(club.accountId), club.profile.elo);
 
   /** Pareia por ELO. A janela começa em 100 pontos e abre 15 por segundo de espera; na mesma divisão, abre mais. */
   function matchQueue(now) {
+    sinceMatching = 0;
     for (const entry of [...queue]) {
       if (!queue.includes(entry)) continue;
-      if (now - entry.since >= options.queueTimeoutMs) {
+      const waited = now - entry.since;
+      if (waited >= options.queueTimeoutMs) {
         leaveQueue(entry.client);
-        entry.client.send({ type: 'QUEUE_TIMEOUT' });
+        entry.client.send({ type: 'QUEUE_TIMEOUT', arena: arenaFor(entry) });
         continue;
       }
       const gap = (q) => Math.abs(q.club.profile.elo - entry.club.profile.elo);
-      const reach = (q) => 100 + (Math.max(now - q.since, now - entry.since) / 1000) * 15
-        + (q.club.profile.division === entry.club.profile.division ? 100 : 0);
-      const [rival] = queue.filter((q) => q !== entry && gap(q) <= reach(q)).sort((a, b) => gap(a) - gap(b));
-      if (!rival || rooms.size >= options.maxRooms) continue;
-      leaveQueue(entry.client);
-      leaveQueue(rival.client);
-      const room = createRoom();
-      room.addSeat(entry.client, entry.club);
-      room.addSeat(rival.client, rival.club);
-      room.start();
+      const reach = (q) => 100 + (Math.max(now - q.since, waited) / 1000) * 15 + (q.club.profile.division === entry.club.profile.division ? 100 : 0);
+      // Duas abas da mesma conta não jogam uma contra a outra.
+      const stranger = (q) => q !== entry && (!q.club.accountId || q.club.accountId !== entry.club.accountId);
+      const [rival] = queue.filter((q) => stranger(q) && gap(q) <= reach(q)).sort((a, b) => gap(a) - gap(b));
+      if (rival && rooms.size < options.maxRooms) {
+        queue = queue.filter((q) => q !== entry && q !== rival);
+        const room = createRoom(true);
+        for (const { client, club, delta } of [entry, rival]) room.addSeat(client, club, delta);
+        room.start();
+      } else if (waited >= options.arenaOfferMs && !entry.offered) {
+        entry.offered = true;
+        entry.client.send({ type: 'ARENA_OFFER', opponents: arenaFor(entry) });
+      }
     }
   }
 
+  // ─── Mensagens ─────────────────────────────────────────────────────────────
+
   function enter(client, message, use) {
-    if (client.room || queue.some((q) => q.client === client)) return client.error('ALREADY_IN_ROOM', 'Você já está numa sala ou na fila.');
-    const club = verifyOnlineClub(message.club);
+    if (client.room || queued(client)) return client.error('ALREADY_IN_ROOM', 'Você já está numa sala ou na fila.');
+    const account = message.account == null ? null : arena.authenticate(message.account);
+    if (message.account != null && !account) return client.error('BAD_ACCOUNT', 'Conta da Arena não reconhecida.');
+    const club = arena.liveClub(message.club, account);
     if (!club) return client.error('BAD_SQUAD', 'Quinteto inválido: são cinco cartas de jogadores diferentes.');
     if (message.type !== 'JOIN_ROOM' && rooms.size >= options.maxRooms) return client.error('SERVER_FULL', 'Servidor cheio. Tente de novo em instantes.');
-    return use(club);
+    return use(club, message.delta === true);
   }
 
   const findRoom = (code) => (typeof code === 'string' && ROOM_CODE_PATTERN.test(code.toUpperCase()) ? rooms.get(code.toUpperCase()) : undefined);
 
   const lobby = {
-    JOIN_QUEUE: (client, message) => enter(client, message, (club) => {
-      queue.push({ client, club, since: Date.now() });
+    JOIN_QUEUE: (client, message) => enter(client, message, (club, delta) => {
+      queue.push({ client, club, delta, since: Date.now(), offered: false });
       client.send({ type: 'QUEUED', position: queue.length });
+      wake();
       matchQueue(Date.now());
     }),
     LEAVE_QUEUE: (client) => {
       leaveQueue(client);
       client.send({ type: 'QUEUE_LEFT' });
     },
-    CREATE_ROOM: (client, message) => enter(client, message, (club) => {
-      const room = createRoom();
-      const seat = room.addSeat(client, club);
-      client.send({ type: 'ROOM_CREATED', roomCode: room.code, token: seat.token });
+    CREATE_ROOM: (client, message) => enter(client, message, (club, delta) => {
+      const room = createRoom(false);
+      client.send(room.createdMessage(room.addSeat(client, club, delta)));
     }),
-    JOIN_ROOM: (client, message) => enter(client, message, (club) => {
+    JOIN_ROOM: (client, message) => enter(client, message, (club, delta) => {
       const room = findRoom(message.roomCode);
       if (!room) return client.error('ROOM_NOT_FOUND', 'Sala não encontrada. Confira o código.');
       if (room.phase !== 'LOBBY' || room.seats.length !== 1) return client.error('ROOM_FULL', 'Esta sala já está completa.');
-      room.addSeat(client, club);
+      room.addSeat(client, club, delta);
       return room.start();
     }),
     REJOIN: (client, message) => {
       const room = findRoom(message.roomCode);
-      const seat = room?.phase !== 'LOBBY' && room?.seats.find((s) => s.token === message.token);
+      const token = message.reconnectToken ?? message.token;
+      const seat = typeof token === 'string' && room?.seats.find((s) => s.token === token);
       if (!seat || client.room) return client.error('ROOM_NOT_FOUND', 'Esta partida não existe mais.');
       leaveQueue(client);
-      return room.rejoin(seat, client);
+      return room.rejoin(seat, client, message.delta === true);
     },
     PING: (client) => client.send({ type: 'PONG' }),
   };
@@ -568,13 +755,15 @@ export async function startUtMatchServer(port = Number(process.env.PORT ?? 8787)
       if (planId !== null && (typeof planId !== 'string' || !findPlan(room.match.mapId, planId))) return ['BAD_MESSAGE', 'Plano desconhecido.'];
       return room.resumeTimeout(planId);
     },
+    RESYNC(room, seat) {
+      room.resync(seat);
+    },
     LEAVE(room, seat) {
       room.leave(seat);
     },
   };
 
   function receive(client, raw) {
-    if (client.flooding(Date.now())) return client.error('RATE_LIMIT', 'Mensagens demais.');
     let message;
     try {
       message = JSON.parse(raw);
@@ -582,6 +771,7 @@ export async function startUtMatchServer(port = Number(process.env.PORT ?? 8787)
       message = null;
     }
     const type = message && typeof message === 'object' ? message.type : null;
+    if (!client.allow(typeof type === 'string' && Object.hasOwn(MESSAGE_COST, type) ? MESSAGE_COST[type] : 1)) return undefined;
     if (typeof type === 'string' && Object.hasOwn(lobby, type)) return lobby[type](client, message);
     if (typeof type !== 'string' || !Object.hasOwn(inRoom, type)) return client.error('BAD_MESSAGE', 'Mensagem desconhecida.');
     const { room, seat } = client;
@@ -593,12 +783,14 @@ export async function startUtMatchServer(port = Number(process.env.PORT ?? 8787)
     return undefined;
   }
 
-  wss.on('connection', (socket) => {
-    const client = new Client(socket);
+  function connected(socket, ip) {
+    const client = new Client(socket, ip, options);
     clients.add(client);
-    socket.on('message', (data) => {
+    clientsPerIp.set(ip, (clientsPerIp.get(ip) ?? 0) + 1);
+    socket.on('message', (data, isBinary) => {
+      client.alive = true;
       try {
-        receive(client, data.toString());
+        receive(client, isBinary ? '' : data.toString());
       } catch (error) {
         console.error('[ut-server] mensagem', error);
         client.error('BAD_MESSAGE', 'Não foi possível processar a mensagem.');
@@ -608,28 +800,16 @@ export async function startUtMatchServer(port = Number(process.env.PORT ?? 8787)
     socket.on('error', () => socket.terminate());
     socket.on('close', () => {
       clients.delete(client);
+      const left = clientsPerIp.get(ip) - 1;
+      if (left) clientsPerIp.set(ip, left);
+      else clientsPerIp.delete(ip);
       leaveQueue(client);
       if (client.seat) client.room.disconnect(client.seat);
     });
-  });
+  }
 
-  let last = performance.now();
-  const loop = setInterval(() => {
-    const now = performance.now();
-    // Um engasgo do processo não vira um salto no jogo.
-    const dt = Math.min(now - last, options.tickMs * 5);
-    last = now;
-    matchQueue(Date.now());
-    for (const room of [...rooms.values()]) {
-      try {
-        room.update(dt);
-      } catch (error) {
-        // Uma sala com defeito fecha sozinha; as outras continuam.
-        console.error(`[ut-server] sala ${room.code}`, error);
-        room.close();
-      }
-    }
-  }, options.tickMs);
+  // ─── Rotinas ───────────────────────────────────────────────────────────────
+
   const heartbeat = setInterval(() => {
     for (const client of clients) {
       if (!client.alive) client.socket.terminate();
@@ -638,28 +818,48 @@ export async function startUtMatchServer(port = Number(process.env.PORT ?? 8787)
         client.socket.ping();
       }
     }
-  }, HEARTBEAT_MS);
+  }, options.heartbeatMs);
+
+  const gc = setInterval(() => {
+    const now = options.now();
+    for (const client of clients) if (!client.room && !queued(client) && now - client.idleSince > options.idleClientMs) client.close(1000, 'ocioso');
+    limits.requests.sweep();
+    limits.register.sweep();
+    arena.sweep();
+  }, options.gcMs);
 
   await new Promise((resolve, reject) => {
     http.once('error', reject);
     http.listen(port, resolve);
+  }).catch((error) => {
+    clearInterval(heartbeat);
+    clearInterval(gc);
+    throw error;
   });
   const bound = http.address().port;
+  let closing = null;
   return {
     port: bound,
     url: `ws://localhost:${bound}`,
-    stats: () => ({ rooms: rooms.size, queue: queue.length, clients: clients.size }),
-    close: () => {
-      clearInterval(loop);
-      clearInterval(heartbeat);
+    stats,
+    close: () => (closing ??= (async () => {
+      for (const timer of [loop, heartbeat, gc]) clearInterval(timer);
+      const stopped = new Promise((resolve) => { http.close(resolve); });
       for (const client of clients) client.socket.terminate();
-      return new Promise((resolve) => { wss.close(() => http.close(() => resolve())); });
-    },
+      // Responde o que está no meio antes de cortar, e grava as contas por último.
+      await arena.close();
+      http.closeAllConnections();
+      await stopped;
+    })()),
   };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const server = await startUtMatchServer();
-  console.log(`[ut-server] PvP do Ultimate Team na porta ${server.port}`);
+  const { UT_DATA_DIR, UT_TRUST_PROXY, UT_MAX_ROOMS } = process.env;
+  const server = await startUtMatchServer(undefined, {
+    dataDir: UT_DATA_DIR || null, trustProxy: UT_TRUST_PROXY === '1', ...(Number(UT_MAX_ROOMS) > 0 ? { maxRooms: Number(UT_MAX_ROOMS) } : {}),
+  });
+  console.log(`[ut-server] Ultimate Team na porta ${server.port}`);
+  if (!UT_DATA_DIR) console.warn('[ut-server] UT_DATA_DIR não definido: as contas da Arena ficam só na memória.');
   for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => void server.close().then(() => process.exit(0)));
 }

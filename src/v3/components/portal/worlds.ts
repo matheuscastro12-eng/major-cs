@@ -1,0 +1,146 @@
+// O portal lê a carreira de técnico, a solo ou uma prévia sem save pelo mesmo formato.
+import { getCalendarWeek } from "../../data/tournaments";
+import { REAL_CLUBS } from "../../data/realTeams";
+import type { RealClub } from "../../data/realTeams";
+import * as F from "../../engine/career/fmCareer";
+import {
+  buildCoverage,
+  buildWorldRanking,
+  createHltvPortal,
+  getStatLeaders,
+} from "../../engine/hltv/hltvEngine";
+import type {
+  HltvCoverage,
+  HltvLeaderboard,
+  HltvMetric,
+  HltvPortal,
+  HltvRankingRow,
+} from "../../engine/hltv/hltvEngine";
+import type { ImmersionState } from "../../engine/immersion/immersion";
+import type {
+  PickemBoard,
+  PickemWorld,
+} from "../../engine/immersion/pickemBoard";
+import type { StickerSlot } from "../../engine/immersion/stickers";
+import * as S from "../../engine/solo/soloCareer";
+
+/** O que só existe com carreira salva: conversa, palpite, memória. */
+export interface PortalLife {
+  immersion: ImmersionState;
+  pickem: PickemWorld;
+  answerInterview: (id: string, optionId: string) => void;
+  answerPhone: (id: string, replyId: string) => void;
+  readPhone: (id: string) => void;
+  setPickem: (boards: PickemBoard[]) => void;
+  equip: (slot: StickerSlot, stickerId: string | null) => void;
+}
+export interface PortalWorld {
+  id: "carreira" | "solo" | "previa";
+  label: string;
+  protagonist: string;
+  clubId: string | null;
+  season: number;
+  week: number;
+  absWeek: number;
+  clubs: RealClub[];
+  hltv: HltvPortal;
+  ranking: HltvRankingRow[];
+  coverage: HltvCoverage;
+  leaders: (metric: HltvMetric) => HltvLeaderboard;
+  life: PortalLife | null;
+}
+
+export function fmWorld(
+  s: F.FmCareerState,
+  set: (s: F.FmCareerState) => void,
+): PortalWorld {
+  const club = F.getUserClub(s);
+  return {
+    id: "carreira",
+    label: "Manager",
+    protagonist: club.name,
+    clubId: club.id,
+    season: s.season,
+    week: s.week,
+    absWeek: F.absWeek(s),
+    clubs: s.clubs,
+    hltv: s.hltv,
+    ranking: F.getFmWorldRanking(s),
+    coverage: F.getFmCoverage(s),
+    leaders: (metric) => F.getFmStatLeaders(s, metric, 10),
+    life: {
+      immersion: s.immersion,
+      pickem: F.fmPickemWorld(s),
+      answerInterview: (id, option) => set(F.answerFmInterview(s, id, option)),
+      answerPhone: (id, reply) => set(F.answerFmPhone(s, id, reply)),
+      readPhone: (id) => set(F.readFmPhone(s, id)),
+      setPickem: (boards) => set(F.setFmPickem(s, boards)),
+      equip: (slot, id) => set(F.equipFmSticker(s, slot, id)),
+    },
+  };
+}
+
+export function soloWorld(
+  s: S.SoloCareerState,
+  set: (s: S.SoloCareerState) => void,
+): PortalWorld {
+  return {
+    id: "solo",
+    label: "Jogador solo",
+    protagonist: s.player.nick,
+    clubId: S.getSoloClub(s)?.id ?? null,
+    season: s.season,
+    week: s.week,
+    absWeek: S.soloAbsWeek(s),
+    clubs: S.getSoloClubs(s),
+    hltv: s.hltv,
+    ranking: S.getSoloWorldRanking(s),
+    coverage: S.getSoloCoverage(s, S.getSoloFixture(s)),
+    leaders: (metric) => S.getSoloStatLeaders(s, metric, 10),
+    life: {
+      immersion: s.immersion,
+      pickem: S.soloPickemWorld(s),
+      answerInterview: (id, option) =>
+        set(S.answerSoloInterview(s, id, option)),
+      answerPhone: (id, reply) => set(S.answerSoloPhone(s, id, reply)),
+      readPhone: (id) => set(S.readSoloPhone(s, id)),
+      setPickem: (boards) => set(S.setSoloPickem(s, boards)),
+      equip: (slot, id) => set(S.equipSoloSticker(s, slot, id)),
+    },
+  };
+}
+
+/** Sem carreira nenhuma, o portal abre na primeira semana do circuito real. */
+export function previewWorld(favoriteClubId: string | null): PortalWorld {
+  const when = { season: 1, week: 1 };
+  const hltv = createHltvPortal({
+    ...when,
+    absWeek: 1,
+    clubs: REAL_CLUBS,
+    userClubId: favoriteClubId,
+    protagonist: "a sua estreia",
+  });
+  return {
+    ...when,
+    id: "previa",
+    label: "Prévia do circuito",
+    protagonist: "Circuito 2026",
+    clubId: favoriteClubId,
+    absWeek: 1,
+    clubs: REAL_CLUBS,
+    hltv,
+    ranking: buildWorldRanking(hltv, REAL_CLUBS, favoriteClubId),
+    coverage: buildCoverage(hltv, {
+      tournaments: getCalendarWeek(1).tournaments,
+      clubs: REAL_CLUBS,
+      userClubId: favoriteClubId,
+      userTournament: null,
+      opponentName: null,
+      liveMatch: null,
+      finished: null,
+    }),
+    leaders: (metric) =>
+      getStatLeaders(hltv, REAL_CLUBS, metric, favoriteClubId, 10),
+    life: null,
+  };
+}

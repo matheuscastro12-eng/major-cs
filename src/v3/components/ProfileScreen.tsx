@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { REAL_CLUBS } from "../data/realTeams";
 import { ACHIEVEMENTS, getUnlockedTitles } from "../engine/profile";
 import type { UserProfile, ProfilePatch } from "../engine/profile";
+import { Icon } from "./CsIcons";
 import { Identity } from "./CentralHub";
 import { Logo } from "./PlayerJerseyPortrait";
 export default function ProfileScreen({
@@ -14,7 +15,7 @@ export default function ProfileScreen({
   children: ReactNode;
 }) {
   return (
-    <main>
+    <main className="profile">
       <h1>Credencial</h1>
       <Identity p={p} />
       <section>
@@ -32,7 +33,11 @@ export default function ProfileScreen({
               <input name={k} defaultValue={p[k]} maxLength={[16, 2, 40][i]} />
             </label>
           ))}
-          <select name="equippedTitle" defaultValue={p.equippedTitle}>
+          <select
+            aria-label="Título"
+            name="equippedTitle"
+            defaultValue={p.equippedTitle}
+          >
             {getUnlockedTitles(p).map((t) => (
               <option key={t}>{t}</option>
             ))}
@@ -55,16 +60,29 @@ export default function ProfileScreen({
           </div>
         </details>
       </section>
-      <h2>
+      <div className="flex">
+        <a href="#hltv/noticias">HLTV Vivo</a>
+        <a href="#hltv/hall">Hall da Fama</a>
+        <a href="#hub">Modos de jogo</a>
+      </div>
+      <h2 className="division">
         Sala de troféus{" "}
-        <small>{Object.keys(p.achievements).length}/21 conquistas</small>
+        <small>
+          {Object.keys(p.achievements).length}/{ACHIEVEMENTS.length} conquistas
+        </small>
       </h2>
+      {!p.trophies.length && (
+        <p>
+          Nenhum troféu ainda. Vale título de carreira, solo ou suíço do UT.
+        </p>
+      )}
       {p.trophies.map((t) => (
         <strong key={t.id}>{t.label}</strong>
       ))}
-      <div className="grid">
+      <div className="grid trophies">
         {ACHIEVEMENTS.map((a) => (
-          <section key={a.id}>
+          <section key={a.id} className={p.achievements[a.id] ? "earned" : ""}>
+            <Icon name="MAJOR" size={32} />
             <small>
               {a.mode} / {a.xp} XP
             </small>

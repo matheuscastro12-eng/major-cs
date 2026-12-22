@@ -7,7 +7,7 @@ import { SEASON_WEEKS } from '../../data/tournaments.ts';
 import type { BrazilMilestone } from '../../data/tournaments.ts';
 import type { ClubInfo, NewsItem, PlayerAttributes } from '../../types.ts';
 import { clamp, hashSeed } from '../career.ts';
-import type { BoardStatus, FmCareerState, FmLedgerCategory, InboxMessage, StaffRole } from './types.ts';
+import type { BoardStatus, FmCareerState, FmLedgerCategory, InboxMessage, LegacyRole, StaffRole } from './types.ts';
 
 export const MAX_ROSTER = 8;
 
@@ -50,7 +50,7 @@ export function syncFinances(state: FmCareerState): FmCareerState {
       ...state.finances,
       balanceK: club.balanceK,
       monthlyPayrollK: club.players.reduce((s, p) => s + p.salaryK, 0),
-      monthlyStaffK: state.staff.reduce((s, m) => s + m.salaryK, 0),
+      monthlyStaffK: [...state.staff, ...state.legacy.hired].reduce((s, m) => s + m.salaryK, 0),
       monthlySponsorK: club.monthlySponsorK,
     },
   };
@@ -105,7 +105,16 @@ export function completeMilestone(state: FmCareerState, id: BrazilMilestone['id'
   );
 }
 
-export const staffLevel = (state: FmCareerState, role: StaffRole) => state.staff.find((m) => m.role === role)?.level ?? 0;
+/** Nível contratado, sem a ajuda dos ex-jogadores. É o que se paga para subir. */
+export const hiredStaffLevel = (state: FmCareerState, role: StaffRole) => state.staff.find((m) => m.role === role)?.level ?? 0;
+
+const LEGACY_OF: Partial<Record<StaffRole, LegacyRole>> = { ASSISTENTE_TATICO: 'TECNICO', ANALISTA_DEMO: 'ANALISTA', OLHEIRO_CHEFE: 'OLHEIRO' };
+
+/** Nível em jogo, 0..5: o contratado mais metade do nível do ex-jogador da mesma área. */
+export function staffLevel(state: FmCareerState, role: StaffRole): number {
+  const legend = state.legacy.hired.find((m) => m.role === LEGACY_OF[role]);
+  return Math.min(5, hiredStaffLevel(state, role) + Math.ceil((legend?.level ?? 0) / 2));
+}
 
 // ─── Elenco ──────────────────────────────────────────────────────────────────
 

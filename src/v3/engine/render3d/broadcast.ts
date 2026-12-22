@@ -1,0 +1,185 @@
+// Regras da transmissão, sem three nem DOM: ponto de vista, replay, adrenalina, azarão, stickers e falas do caster.
+import type {
+  HighlightClip, LiveMatchState, LiveUnit, ReplayFrame, RoundKill, WeaponId,
+} from '../../types.ts';
+import type { CasterCue, CasterHype } from '../../audio/soundEngine.ts';
+import type { WeaponSticker } from './stickers.ts';
+
+/** Câmera da tela. É estado da UI: o save continua com `cameraMode` tactical/broadcast. */
+export type CameraView = 'GOTV_FPS' | 'BROADCAST' | 'TACTICAL' | 'FREE';
+
+export const CAMERA_VIEWS: { id: CameraView; label: string }[] = [
+  { id: 'GOTV_FPS', label: '1ª pessoa' },
+  { id: 'BROADCAST', label: 'Broadcast' },
+  { id: 'TACTICAL', label: 'Tática' },
+  { id: 'FREE', label: 'Livre' },
+];
+
+// ─── Ponto de vista ──────────────────────────────────────────────────────────
+
+/** Teclas 1 a 9 e 0, na ordem de `units`. null = não é tecla de câmera. */
+export function povIndexFromKey(key: string): number | null {
+  if (!/^[0-9]$/.test(key)) return null;
+  return key === '0' ? 9 : Number(key) - 1;
+}
+
+/** Quem a câmera mostra ao abrir: o jogador da carreira solo ou o melhor do time do usuário. */
+export function defaultPov(m: LiveMatchState): string {
+  const own = m.units.filter((u) => u.side === m.userSide);
+  const pool = own.some((u) => u.alive) ? own.filter((u) => u.alive) : m.units.filter((u) => u.alive);
+  const solo = pool.find((u) => u.id === m.solo?.playerId);
+  return (solo ?? [...(pool.length ? pool : m.units)].sort((a, b) => b.skill - a.skill)[0]).id;
+}
+
+/** Depois da morte: companheiro vivo com mais abates, depois quem o matou, depois qualquer vivo. */
+export function nextPov(m: LiveMatchState, deadId: string): string | null {
+  const dead = m.units.find((u) => u.id === deadId);
+  const alive = m.units.filter((u) => u.alive && u.id !== deadId);
+  if (!alive.length) return null;
+  const mates = alive.filter((u) => u.side === dead?.side).sort((a, b) => b.kills - a.kills);
+  const killer = m.roundKills?.find((k) => k.victimId === deadId)?.killerId;
+  return (mates[0] ?? alive.find((u) => u.id === killer) ?? alive[0]).id;
+}
+
+/** Próximo vivo na ordem da tela, para os botões anterior e próximo. */
+export function stepPov(units: readonly Pick<LiveUnit, 'id' | 'alive'>[], currentId: string | null, step: 1 | -1): string | null {
+  const start = Math.max(0, units.findIndex((u) => u.id === currentId));
+  for (let i = 1; i <= units.length; i++) {
+    const u = units[(start + i * step + units.length * 2) % units.length];
+    if (u.alive) return u.id;
+  }
+  return null;
+}
+
+/** Balas no pente. A cena conta os tiros que mostra e recarrega sozinha. */
+export const MAGAZINE: Record<WeaponId, number> = {
+  'AK-47': 30, M4A4: 30, 'M4A1-S': 20, AWP: 5, 'SSG 08': 10, 'Desert Eagle': 7, 'Glock-18': 20, 'USP-S': 12, MP9: 30, FAMAS: 25, Galil: 35,
+};
+
+export const bulletsLeft = (weapon: WeaponId, fired: number): number => Math.max(0, MAGAZINE[weapon] - fired);
+
+// ─── Replay ──────────────────────────────────────────────────────────────────
+
+/** O round atual, ou o que acabou de terminar, no formato dos melhores momentos. */
+export function buildRoundClip(m: LiveMatchState): HighlightClip | null {
+  const frames = m.replayBuffer ?? [];
+  if (frames.length < 2) return null;
+  const kills = (m.roundKills ?? []).filter((k) => k.t >= frames[0].t);
+  const count = new Map<string, number>();
+  for (const k of kills) count.set(k.killerId, (count.get(k.killerId) ?? 0) + 1);
+  const best = [...count].sort((a, b) => b[1] - a[1])[0]?.[0];
+  const star = m.units.find((u) => u.id === best) ?? m.units[0];
+  return {
+    id: `${m.id}-round-${m.round}`, round: m.round, mapId: m.mapId, kind: '3K', label: `Round ${m.round}`,
+    playerId: star.id, nick: star.nick, side: star.side, unitSides: m.units.map((u) => u.side), kills: kills.map((k) => ({ ...k })), frames: [...frames],
+  };
+}
+
+/** Quadro interpolado no tempo t. Os quadros gravados têm um segundo entre si. */
+export function sampleReplay(frames: readonly ReplayFrame[], t: number): ReplayFrame {
+  if (t <= frames[0].t) return frames[0];
+  let i = 1;
+  while (i < frames.length - 1 && frames[i].t < t) i++;
+  const a = frames[i - 1];
+  const b = frames[i];
+  if (!b || t >= b.t) return b ?? a;
+  const k = (t - a.t) / Math.max(1e-6, b.t - a.t);
+  return {
+    t,
+    // A vida é a do quadro anterior: ninguém morre antes do tiro.
+    units: a.units.map((p, n) => {
+      const q = b.units[n];
+      return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k, p[2] + (q[2] - p[2]) * k, p[3]];
+    }),
+  };
+}
+
+/** Abates entre dois instantes, para disparar rastro e coice uma vez só. */
+export function killsBetween(kills: readonly RoundKill[], from: number, to: number): RoundKill[] {
+  return kills.filter((k) => k.t > from && k.t <= to);
+}
+
+type Shot = readonly [number, number];
+
+/** Disparos que entraram na lista desde a última leitura. A engine acrescenta no fim e corta no começo; online a lista chega com pares novos, então a comparação é por valor. */
+export function newTracers(previous: readonly Shot[], next: readonly Shot[]): Shot[] {
+  for (let cut = 0; cut <= previous.length; cut++) {
+    const kept = previous.slice(cut);
+    if (kept.length <= next.length && kept.every(([a, b], i) => next[i][0] === a && next[i][1] === b)) return next.slice(kept.length);
+  }
+  return [...next];
+}
+
+// ─── Adrenalina e azarão ─────────────────────────────────────────────────────
+
+/** 0..1 para a vinheta e o som do coração. Só bate para quem está no clutch. */
+export function clutchIntensity(m: LiveMatchState, povId: string | null): number {
+  const { clutch } = m;
+  if (!clutch || clutch.unitId !== povId || m.roundPhase === 'ended' || m.finished) return 0;
+  const unit = m.units.find((u) => u.id === clutch.unitId);
+  if (!unit?.alive) return 0;
+  const clock = m.c4State === 'planted' ? 1 - Math.min(1, m.c4TimerSec / 40) : 1 - Math.min(1, m.roundClockSec / 60);
+  return Math.min(1, 0.4 + clutch.against * 0.08 + Math.max(0, clock) * 0.25 + (1 - unit.hp / 100) * 0.15);
+}
+
+/** Lado do time mais fraco que está virando o jogo, ou null. */
+export function underdogComeback(m: LiveMatchState): 'USER' | 'OPPONENT' | null {
+  const log = m.roundLog ?? [];
+  if (log.length < 6) return null;
+  const strength = (own: boolean) => {
+    const units = m.units.filter((u) => (u.side === m.userSide) === own);
+    return units.reduce((s, u) => s + u.skill, 0) / Math.max(1, units.length);
+  };
+  const gap = strength(true) - strength(false);
+  if (Math.abs(gap) < 2) return null;
+  const dog = gap < 0 ? 'USER' : 'OPPONENT';
+  // Maior desvantagem que já teve, e onde está agora.
+  let diff = 0;
+  let worst = 0;
+  for (const r of log) {
+    diff += r.winner === dog ? 1 : -1;
+    worst = Math.min(worst, diff);
+  }
+  const hot = log.slice(-4).filter((r) => r.winner === dog).length >= 3;
+  return worst <= -3 && hot && diff - worst >= 3 ? dog : null;
+}
+
+// ─── Stickers ────────────────────────────────────────────────────────────────
+
+export function defaultSticker(unit: Pick<LiveUnit, 'nick' | 'skill'>, clubColor: string, majorLabel: string): WeaponSticker {
+  return { nick: unit.nick, clubColor, majorLabel, tier: unit.skill >= 88 ? 'GOLD' : unit.skill >= 78 ? 'HOLO' : 'PAPER' };
+}
+
+// ─── Caster ──────────────────────────────────────────────────────────────────
+
+const WEAPON_CALL: Partial<Record<WeaponId, string>> = { AWP: 'de AWP', 'Desert Eagle': 'de Deagle', 'SSG 08': 'de Scout' };
+
+/** Falas novas entre dois estados da partida. A engine já narra; aqui entram o peso de cada fala e o que ela não cobre. */
+export function casterCuesBetween(prev: LiveMatchState, next: LiveMatchState, now: number): CasterCue[] {
+  if (prev.id !== next.id) return [];
+  const cues: CasterCue[] = [];
+  const known = new Set((prev.liveComms ?? []).map((c) => c.id));
+  const kills = next.roundKills ?? [];
+  const streak = Math.max(0, ...next.units.map((u) => kills.filter((k) => k.killerId === u.id).length));
+  const ended = next.roundLog.length > prev.roundLog.length;
+  const clutchWon = ended && next.highlights?.[0]?.id !== prev.highlights?.[0]?.id && next.highlights?.[0]?.kind === 'CLUTCH';
+  for (const c of [...(next.liveComms ?? [])].reverse()) {
+    if (c.speaker !== 'CASTER' || known.has(c.id)) continue;
+    const hype: CasterHype = clutchWon || streak >= 5 ? 'LEGENDARY' : streak === 4 || next.clutch ? 'HIGH' : next.c4State === 'planted' || streak === 3 ? 'MID' : 'LOW';
+    cues.push({ id: c.id, text: c.text, hype, at: now });
+  }
+  const say = (id: string, hype: CasterHype, text: string) => cues.push({ id: `${next.id}-${next.round}-${id}`, text, hype, at: now });
+  const first = kills[0];
+  if (first && !(prev.roundKills?.length && prev.round === next.round)) {
+    const killer = next.units.find((u) => u.id === first.killerId)?.nick;
+    const victim = next.units.find((u) => u.id === first.victimId)?.nick;
+    if (killer && victim) say('first', 'MID', `${killer} abre o round em cima de ${victim}${WEAPON_CALL[first.weapon] ? `, ${WEAPON_CALL[first.weapon]}` : ''}.`);
+  }
+  if (next.c4State === 'defused' && prev.c4State !== 'defused') say('defuse', 'HIGH', 'Desarmou! Nos últimos segundos, a C4 está neutralizada!');
+  if (next.c4State === 'exploded' && prev.c4State !== 'exploded') say('boom', 'HIGH', 'Não deu tempo! A C4 explode e o round é do TR.');
+  const dog = underdogComeback(next);
+  if (dog && ended && !underdogComeback(prev)) say('underdog', 'LEGENDARY', 'O azarão está virando o jogo! Ninguém esperava por isso!');
+  if (next.finished && !prev.finished) say('final', 'LEGENDARY', 'Acabou! Que partida, senhoras e senhores!');
+  else if (ended && Math.max(next.scoreTR, next.scoreCT) === 12 && Math.max(prev.scoreTR, prev.scoreCT) < 12) say('point', 'HIGH', 'Match point no placar. Um round separa o time da vitória.');
+  return cues;
+}

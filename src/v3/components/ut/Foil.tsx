@@ -1,0 +1,60 @@
+import type { ReactNode } from "react";
+import type { UtCard } from "../../engine/ut/types";
+import Portrait from "../PlayerJerseyPortrait";
+
+/** Cabeçalho comum às cartas do clube e às edições semanais. */
+export function CardPortrait({
+  nick,
+  club,
+  metric,
+  role,
+  weekly,
+}: {
+  nick: string;
+  club: string;
+  metric: string | number;
+  role: string;
+  weekly?: boolean;
+}) {
+  return (
+    <>
+      <div className="foilPhoto">
+        <Portrait
+          nick={nick}
+          originalClubId={club}
+          displayClubId={club}
+          showOrgBadge
+        />
+        <div className="foilRating">
+          <small>{weekly ? "Rating" : "OVR"}</small>
+          <b>{metric}</b>
+          <span>{role}</span>
+        </div>
+      </div>
+      <strong>{nick}</strong>
+    </>
+  );
+}
+export default function Foil({
+  c,
+  children,
+}: {
+  c: UtCard;
+  children?: ReactNode;
+}) {
+  return (
+    <div className={"foil " + c.rarity + (c.isOnFire ? " fire" : "")}>
+      <CardPortrait
+        nick={c.nick}
+        club={c.realClubId}
+        metric={c.overall + (c.fireBoost ?? 0)}
+        role={c.role}
+      />
+      <div className="edition">
+        {c.nationality} / {c.rarity} <span>{c.serial}</span>
+      </div>
+      {c.isOnFire && <b>Em chamas +{c.fireBoost}</b>}
+      {children}
+    </div>
+  );
+}

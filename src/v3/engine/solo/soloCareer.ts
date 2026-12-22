@@ -12,6 +12,8 @@ import type { Tournament } from '../../data/tournaments.ts';
 import type { ClubInfo, FormResult, LiveMatchState, MapId, NewsItem, PlayerAttributes } from '../../types.ts';
 import { clamp, hashSeed, mapDisplayName, roleScore } from '../career.ts';
 import { ageGrowthFactor, lineupStrength, tierForRank, toClubInfo, vrsExpectation, winProbability } from '../career/shared.ts';
+import { pressureMoraleShift } from '../immersion/backstagePhone.ts';
+import type { PhoneFact } from '../immersion/backstagePhone.ts';
 import { computeHltvPostMatchSummary, createLiveMatchFromLineups, getOpponentScore, getUserScore } from '../liveMatch.ts';
 import type { LineupUnit } from '../liveMatch.ts';
 import { readSave, writeSave } from '../storage.ts';
@@ -20,19 +22,27 @@ import {
   DEFAULT_APPEARANCE, SOLO_ACTIONS, SOLO_ARCHETYPES, SOLO_LADDER, SOLO_LIFE_EVENTS, SOLO_PERKS, SOLO_SPONSORS,
 } from './content.ts';
 import { getSoloAttributes } from './keyMoments.ts';
+import {
+  advanceSoloWorld, answerInterviewWith, answerPhoneWith, migrateSoloCareer, spreadSoloCircuit, spreadSoloMatch,
+} from './living.ts';
+import type { CoreSoloCareer, SoloPairing } from './living.ts';
 import { advanceRivals, computeHltvRace, createRace, emptyTally, tallyWeek, trophyPointsFor } from './race.ts';
 import type {
-  CreateSoloInput, SoloAction, SoloAward, SoloCareerState, SoloClubStanding, SoloContract, SoloEffects, SoloFixture,
+  CreateSoloInput, ScoutRadarEntry, ScoutRequirement, SoloAction, SoloAward, SoloCareerState, SoloClubStanding, SoloContract, SoloEffects, SoloFixture,
   SoloMatchRecord, SoloNemesis, SoloOffer, SoloPerkId, SoloPhase, SoloPlayer, SoloRolePromise, SoloSeasonStats,
 } from './types.ts';
 
 export type * from './types.ts';
 export * from './content.ts';
 export {
-  generateSoloKeyMoment, getSoloAttributes, MAX_MOMENTS_PER_MATCH, resolveSoloKeyMoment, tickSoloMatch,
+  createMomentMinigame, generateSoloKeyMoment, GESTURE_SWING_PCT, getSoloAttributes, MAX_MOMENTS_PER_MATCH, minigameForChoice, resolveSoloKeyMoment, tickSoloMatch,
 } from './keyMoments.ts';
 export type { ResolvedMoment } from './keyMoments.ts';
 export { computeHltvRace, computeMajorMvpRace } from './race.ts';
+export {
+  addSoloGraffiti, equipSoloSticker, getSoloClubs, getSoloCoverage, getSoloMatchPickem, getSoloStatLeaders, getSoloWorldRanking, readSoloPhone, setSoloPickem,
+  soloPickemWorld,
+} from './living.ts';
 
 export const SOLO_SAVE_KEY = 'rtm-v3-solo-career';
 export const SOLO_PLAYER_ID = 'solo-player';
@@ -54,8 +64,11 @@ const rngFor = (s: Pick<SoloCareerState, 'seed' | 'season' | 'week'>, topic: str
 
 export const saveSoloCareer = (state: SoloCareerState, storage?: SaveStorage): boolean => writeSave(SOLO_SAVE_KEY, state, storage);
 
-export const loadSoloCareer = (storage?: SaveStorage): SoloCareerState | null =>
-  readSave<SoloCareerState>(SOLO_SAVE_KEY, (s) => s.version === 1 && s.player?.id === SOLO_PLAYER_ID && Array.isArray(s.clubs), storage);
+/** Lê o save e completa o que uma versão antiga não gravava. */
+export function loadSoloCareer(storage?: SaveStorage): SoloCareerState | null {
+  const saved = readSave<CoreSoloCareer>(SOLO_SAVE_KEY, (s) => s.version === 1 && s.player?.id === SOLO_PLAYER_ID && Array.isArray(s.clubs), storage);
+  return saved && migrateSoloCareer(saved, radarFacts);
+}
 
 // ─── Criação ─────────────────────────────────────────────────────────────────
 
@@ -92,7 +105,7 @@ export function createSoloCareer(input: CreateSoloInput): SoloCareerState {
   };
   const clubs: SoloClubStanding[] = REAL_CLUBS.map(({ id, vrsPoints, vrsRank, tier, region: home, form }) =>
     ({ id, vrsPoints, vrsRank, tier, region: home, form: [...form] }));
-  let state: SoloCareerState = {
+  let core: CoreSoloCareer = {
     version: 1, seed, season: 1, week: 1, player, contract: null, signedAbsWeek: null, elo: START_ELO,
     coachTrust: 40, chemistry: 40, mediaHype: 5, wealth: 0, followers: 120, sponsors: [], xp: 0, xpSpent: 0,
     weekActions: [], offers: [], pendingEvent: null, clubs, majorSpot: null, majorRun: null,
@@ -104,12 +117,13 @@ export function createSoloCareer(input: CreateSoloInput): SoloCareerState {
   if (input.startPath === 'ACADEMIA') {
     const [club] = shuffle(makeRng(seed), clubs.filter((c) => c.tier === 3 && c.region === region));
     if (club) {
-      state = {
-        ...state, coachTrust: START_TRUST.ACADEMIA,
+      core = {
+        ...core, coachTrust: START_TRUST.ACADEMIA,
         contract: { clubId: club.id, rolePromise: 'ACADEMIA', salaryK: 0.3, monthsLeft: 12 },
       };
     }
   }
+  const state = migrateSoloCareer(core, radarFacts);
   const home = getSoloClub(state);
   return pushNews(state, {
     category: 'Equipe', title: home ? `${nick} entra na base da ${home.name}` : `${nick} abre a fila da ladder`,
@@ -275,6 +289,14 @@ export function answerSoloEvent(state: SoloCareerState, choiceId: string): SoloC
   return pushNews(signSponsors(next), { category: 'Equipe', title: state.pendingEvent.title, body: choice.outcome });
 }
 
+/** Resposta na HLTV: moral, seguidores e confiança do coach. */
+export const answerSoloInterview = (state: SoloCareerState, interviewId: string, optionId: string): SoloCareerState =>
+  answerInterviewWith(state, interviewId, optionId, applyEffects);
+
+/** Resposta no celular: moral, pressão e hype. */
+export const answerSoloPhone = (state: SoloCareerState, messageId: string, replyId: string): SoloCareerState =>
+  answerPhoneWith(state, messageId, replyId, applyEffects);
+
 // ─── Mercado ─────────────────────────────────────────────────────────────────
 
 const recentRating = (state: SoloCareerState) => {
@@ -336,18 +358,70 @@ function addOffer(state: SoloCareerState, offer: SoloOffer): SoloCareerState {
   );
 }
 
+/** Clubes que podem chamar este jogador. Ninguém cruza o oceano para jogar a base do circuito, nem desce muito de ranking. */
+function scoutingClubs(state: SoloCareerState): SoloClubStanding[] {
+  const current = state.clubs.find((c) => c.id === state.contract?.clubId);
+  return state.clubs.filter((c) => c.id !== current?.id && (c.tier < 3 || c.region === state.player.region)
+    && (!current || isAmateur(state) || c.vrsRank < current.vrsRank + 4));
+}
+
+const isAmateur = (state: SoloCareerState) => !state.contract || state.contract.rolePromise === 'ACADEMIA';
+const MIN_SCOUTED_MAPS = 3;
+
+/** Semanas até o mercado voltar a olhar para quem acabou de assinar. */
+const transferWaitWeeks = (state: SoloCareerState) => (isAmateur(state) || state.signedAbsWeek === null
+  ? 0 : Math.max(0, TRANSFER_COOLDOWN_WEEKS - (soloAbsWeek(state) - state.signedAbsWeek)));
+
+const RADAR_SIZE = 8;
+
+/**
+ * Radar de Olheiros: quem acompanha o jogador, quanto falta e o quê. Usa a conta que decide as propostas, então 100% e
+ * nenhum requisito pendente significa que a proposta pode chegar em qualquer virada de semana. Nunca vem vazio.
+ */
+export function getScoutRadar(state: SoloCareerState): ScoutRadarEntry[] {
+  const mapsLeft = Math.max(0, MIN_SCOUTED_MAPS - state.careerStats.maps);
+  const wait = transferWaitWeeks(state);
+  // Proposta na mesa fica no radar mesmo que o ranking tenha mudado depois dela.
+  const eligible = scoutingClubs(state);
+  const bidding = state.clubs.filter((c) => c.id !== state.contract?.clubId && !eligible.includes(c) && state.offers.some((o) => o.clubId === c.id));
+  const entries = [...bidding, ...eligible].map((standing): ScoutRadarEntry => {
+    const club = getClubById(standing.id)!;
+    const fit = clubInterest(state, standing);
+    const gap = Math.max(0, -fit);
+    const requirements: ScoutRequirement[] = [
+      { id: 'MAPAS', done: !mapsLeft, label: mapsLeft ? `Jogar mais ${mapsLeft} ${mapsLeft === 1 ? 'partida' : 'partidas'}` : 'Partidas suficientes para avaliar' },
+      {
+        id: 'REPUTACAO', done: !gap,
+        label: gap ? `Subir ${gap.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} de reputação: overall, rating recente ${state.contract ? 'e hype' : 'e ELO'}` : 'Reputação no nível do clube',
+      },
+      ...(wait ? [{ id: 'ESPERA' as const, done: false, label: `Contrato recente: esperar ${wait} ${wait === 1 ? 'semana' : 'semanas'}` }] : []),
+    ];
+    const offered = state.offers.some((o) => o.clubId === club.id);
+    const interestPct = Math.round(clamp(100 - gap * 4.5, 4, 100) * (mapsLeft ? 0.8 : 1));
+    const missing = offered ? null : requirements.find((r) => !r.done)?.label ?? null;
+    return {
+      clubId: club.id, clubName: club.name, clubTag: club.tag, tier: standing.tier, region: standing.region, vrsRank: standing.vrsRank, interestPct,
+      status: offered ? 'PROPOSTA' : !missing ? 'PRONTO' : interestPct >= 60 ? 'INTERESSADO' : 'OBSERVANDO', requirements, missing,
+    };
+  }).sort((a, b) => Number(b.status === 'PROPOSTA') - Number(a.status === 'PROPOSTA') || b.interestPct - a.interestPct || a.vrsRank - b.vrsRank);
+  if (!isAmateur(state)) return entries.slice(0, RADAR_SIZE);
+  // Quem começa vê a base de casa e, logo acima, o Tier 2: o próximo degrau também precisa aparecer.
+  const next = entries.filter((e) => e.tier === 2).sort((a, b) => Number(b.region === state.player.region) - Number(a.region === state.player.region) || b.interestPct - a.interestPct).slice(0, 3);
+  const rest = entries.filter((e) => !next.includes(e)).slice(0, RADAR_SIZE - next.length);
+  return entries.filter((e) => next.includes(e) || rest.includes(e));
+}
+
+/** O agente comenta o clube mais próximo de fazer proposta. */
+const radarFacts = (state: SoloCareerState): PhoneFact[] => getScoutRadar(state).slice(0, 2)
+  .map((e) => ({ kind: 'INTERESSE', clubName: e.clubName, pct: e.interestPct }));
+
 /** Olheiros da semana. Sem clube, a primeira proposta chega assim que houver interesse. */
 function scoutOffers(state: SoloCareerState): SoloCareerState {
-  if (state.careerStats.maps < 3 || state.offers.length >= MAX_OPEN_OFFERS) return state;
+  if (state.careerStats.maps < MIN_SCOUTED_MAPS || state.offers.length >= MAX_OPEN_OFFERS) return state;
   const rng = rngFor(state, 'olheiros');
-  const amateur = !state.contract || state.contract.rolePromise === 'ACADEMIA';
-  if (rng() > (amateur ? 0.7 : 0.16 + state.mediaHype / 400)) return state;
-  if (!amateur && state.signedAbsWeek !== null && soloAbsWeek(state) - state.signedAbsWeek < TRANSFER_COOLDOWN_WEEKS) return state;
-  const current = state.clubs.find((c) => c.id === state.contract?.clubId);
-  const options = state.clubs
-    .filter((c) => c.id !== current?.id && !state.offers.some((o) => o.clubId === c.id)
-      // Ninguém cruza o oceano para jogar a base do circuito, nem desce muito de ranking.
-      && (c.tier < 3 || c.region === state.player.region) && (!current || amateur || c.vrsRank < current.vrsRank + 4))
+  if (rng() > (isAmateur(state) ? 0.7 : 0.16 + state.mediaHype / 400)) return state;
+  if (transferWaitWeeks(state)) return state;
+  const options = scoutingClubs(state).filter((c) => !state.offers.some((o) => o.clubId === c.id))
     .map((club) => ({ club, fit: clubInterest(state, club) }))
     .filter((o) => o.fit >= 0);
   if (!options.length) return state;
@@ -484,7 +558,7 @@ export const hasPlayedSoloWeek = (state: SoloCareerState) => state.lastMatchAbsW
 function matchSkill(state: SoloCareerState): number {
   const { player } = state;
   return getSoloOverall(player) + (player.morale - 70) * 0.05 - Math.max(0, player.fatigue - 40) * 0.06
-    + (state.weekActions.includes('ESTUDO_DEMO') ? 1.5 : 0);
+    + (state.weekActions.includes('ESTUDO_DEMO') ? 1.5 : 0) + pressureMoraleShift(state.immersion.phone) * 0.1;
 }
 
 interface Lineups {
@@ -646,11 +720,11 @@ export function finishSoloMatch(state: SoloCareerState, match: LiveMatchState): 
   const summary = computeHltvPostMatchSummary(match);
   const line = summary.players.find((p) => p.id === track.playerId);
   if (!line) return state;
-  return applySoloResult(state, track.fixture, {
+  return spreadSoloMatch(state, applySoloResult(state, track.fixture, {
     id: match.id, mapId: match.mapId, scoreUser: getUserScore(match), scoreOpponent: getOpponentScore(match),
     kills: line.kills, deaths: line.deaths, adr: line.adr, kast: line.kast, impact: line.impact, rating: line.rating,
     mvp: summary.mvp.id === track.playerId, moments: track.resolved, playedLive: true,
-  });
+  }), match);
 }
 
 /** Semana virada sem abrir o 3D: a partida é decidida pela força dos dois lados. Sem momentos-chave, sem o extra deles. */
@@ -666,12 +740,12 @@ export function simulateSoloMatch(state: SoloCareerState): SoloCareerState {
   const round = (v: number, digits: number) => Math.round(v * 10 ** digits) / 10 ** digits;
   const rating = round(clamp(1 + (matchSkill(state) - rivalLevel) * 0.012 + (won ? 0.07 : -0.07) + (rng() + rng() - 1) * 0.3, 0.45, 1.9), 2);
   const rounds = 13 + loser;
-  return applySoloResult(state, fixture, {
+  return spreadSoloMatch(state, applySoloResult(state, fixture, {
     id: `solo-${state.seed}-${soloAbsWeek(state)}-sim`, mapId: pick(rng, MAP_IDS), scoreUser: won ? 13 : loser, scoreOpponent: won ? loser : 13,
     kills: Math.round(rounds * 0.68 * rating), deaths: Math.round(rounds * clamp(1.32 - rating * 0.62, 0.35, 0.95)),
     adr: round(76 * rating, 1), kast: round(clamp(50 + rating * 21, 40, 90), 1), impact: round(rating * 1.05 - 0.03 + rng() * 0.1, 2), rating,
     mvp: rating >= 1.35 && won, moments: [], playedLive: false,
-  });
+  }));
 }
 
 // ─── Virada da semana ────────────────────────────────────────────────────────
@@ -679,6 +753,7 @@ export function simulateSoloMatch(state: SoloCareerState): SoloCareerState {
 function simulateCircuit(state: SoloCareerState): SoloCareerState {
   if (getCalendarWeek(state.week).tournaments.some((t) => t.kind === 'PAUSA')) return state;
   const rng = rngFor(state, 'circuito');
+  const pairings: SoloPairing[] = [];
   const change = new Map<string, { points: number; result: FormResult }>();
   const queue = state.clubs.filter((c) => c.id !== state.contract?.clubId);
   while (queue.length >= 2) {
@@ -688,14 +763,15 @@ function simulateCircuit(state: SoloCareerState): SoloCareerState {
     const points = Math.round(60 * (Number(aWon) - vrsExpectation(a.vrsPoints - b.vrsPoints)));
     change.set(a.id, { points, result: aWon ? 'V' : 'D' });
     change.set(b.id, { points: -points, result: aWon ? 'D' : 'V' });
+    pairings.push({ aId: a.id, bId: b.id, aWon });
   }
-  return {
+  return spreadSoloCircuit({
     ...state,
     clubs: rankStandings(state.clubs.map((c) => {
       const played = change.get(c.id);
       return played ? { ...c, vrsPoints: Math.max(50, c.vrsPoints + played.points), form: pushForm(c.form, played.result) } : c;
     })),
-  };
+  }, pairings);
 }
 
 /** Rivais da HLTV, campeão da semana e MVP. */
@@ -827,5 +903,6 @@ export function advanceSoloWeek(state: SoloCareerState): SoloCareerState {
     const reset = { majorWeeks: 0, majorRatingSum: 0 };
     next = { ...next, majorName: major.name, seasonStats: { ...next.seasonStats, ...reset }, race: next.race.map((r) => ({ ...r, ...reset })) };
   }
-  return checkMilestones(rollLifeEvent(scoutOffers(next)));
+  next = rollLifeEvent(scoutOffers(next));
+  return checkMilestones(advanceSoloWorld(next, state.season, radarFacts(next), getSoloFixture(next)?.opponentId ?? null));
 }

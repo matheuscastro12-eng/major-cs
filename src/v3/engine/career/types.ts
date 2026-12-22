@@ -1,7 +1,9 @@
 // Contrato da carreira FM. Sem cartas, packs ou raridades: isso é do Ultimate Team.
 import type { AcademyProspect, RealClub, RealPlayer, RegionId } from '../../data/realTeams.ts';
 import type { BrazilMilestone, CalendarState, MajorStage, VenueThemeId } from '../../data/tournaments.ts';
-import type { FormResult, LiveMatchState, MapId, NewsItem, PlayerRole, Side, VetoState } from '../../types.ts';
+import type { FormResult, LiveMatchState, MapId, NewsItem, PlayerRole, Side, VetoState, WeaponId } from '../../types.ts';
+import type { HltvPortal } from '../hltv/hltvEngine.ts';
+import type { ImmersionState } from '../immersion/immersion.ts';
 
 export type { AcademyProspect, MajorStage };
 export type CareerMode = 'GLOBAL' | 'BRASIL_MAJOR';
@@ -56,7 +58,11 @@ export interface TransferNegotiation {
 // ─── Finanças ────────────────────────────────────────────────────────────────
 
 export type FmLedgerCategory =
-  | 'PATROCINIO' | 'PREMIACAO' | 'STICKERS' | 'FOLHA' | 'COMISSAO' | 'TRANSFERENCIA' | 'BOOTCAMP' | 'OLHEIRO';
+  | 'PATROCINIO' | 'PREMIACAO' | 'STICKERS' | 'FOLHA' | 'COMISSAO' | 'TRANSFERENCIA' | 'BOOTCAMP' | 'OLHEIRO'
+  /** Bônus de meta de patrocinador. */
+  | 'META'
+  /** Loja e bilheteria. */
+  | 'TORCIDA';
 
 export interface FmLedgerEntry {
   id: string;
@@ -100,6 +106,39 @@ export interface BoardStatus {
   confidence: number;
   expectation: string;
   mood: 'ENCANTADA' | 'SATISFEITA' | 'ATENTA' | 'IMPACIENTE';
+}
+
+export type DismissalRisk = 'SEGURO' | 'ATENCAO' | 'PRESSAO' | 'ULTIMATO';
+export type SponsorGoalKind = 'TOP_VRS' | 'VITORIAS_LAN' | 'VITORIAS' | 'RATING_MEDIO';
+
+export interface SponsorGoal {
+  id: string;
+  season: number;
+  sponsor: string;
+  kind: SponsorGoalKind;
+  /** Pronto para exibir. */
+  label: string;
+  target: number;
+  /** Posição atual em TOP_VRS, vitórias somadas ou média de rating. */
+  progress: number;
+  /** Partidas que já entraram na conta. */
+  samples: number;
+  deadlineAbsWeek: number;
+  rewardK: number;
+  confidenceReward: number;
+  confidencePenalty: number;
+  status: 'ATIVA' | 'CUMPRIDA' | 'FALHOU';
+}
+
+export interface BoardroomState {
+  /** Mais recente primeiro. */
+  goals: SponsorGoal[];
+  /** Vitórias exigidas até o prazo. Enquanto existe, o mercado fica fechado. */
+  ultimatum: { startedAbsWeek: number; deadlineAbsWeek: number; winsNeeded: number; wins: number } | null;
+  startRank: number;
+  startAbsWeek: number;
+  /** Onde a diretoria quer estar depois de uma temporada. */
+  expectedRank: number;
 }
 
 // ─── Preparação ──────────────────────────────────────────────────────────────
@@ -160,6 +199,100 @@ export interface EuropeBootcampState {
   totalCompleted: number;
   cooldownWeeks: number;
   costK: number;
+}
+
+export type ViceKind =
+  | 'ROTACIONA_CEDO' | 'FORCA_ECO' | 'AWP_REPETE' | 'EXECUCAO_REPETIDA' | 'ENTRADA_SEM_FLASH' | 'PAUSA_PREVISIVEL'
+  | 'LURK_TARDIO' | 'RETAKE_EM_FILA' | 'MEIO_ABANDONADO';
+
+export interface HiddenVice {
+  id: string;
+  clubId: string;
+  kind: ViceKind;
+  /** null = vale em qualquer mapa. */
+  mapId: MapId | null;
+  title: string;
+  /** O que a demo mostra. */
+  tell: string;
+  counterLabel: string;
+  counterPlan: string;
+  /** Pontos percentuais por round, antes do analista. */
+  bonusPct: number;
+}
+
+/** Só os ids: os vícios são recalculados do clube e da temporada. */
+export interface DemoRoomState {
+  revealed: string[];
+  /** Vícios do próprio time já corrigidos. */
+  corrected: string[];
+  /** Contra-tática ensaiada para a partida da semana. */
+  activeCounterId: string | null;
+  sessionsAbsWeek: number;
+  sessionsUsed: number;
+}
+
+export type MetaWeapon = Exclude<WeaponId, 'USP-S' | 'Glock-18'>;
+
+export interface MetaPatch {
+  id: string;
+  version: string;
+  season: number;
+  week: number;
+  title: string;
+  notes: string[];
+  /** Nota de cada arma, 0..100. */
+  weapons: Record<MetaWeapon, number>;
+  /** O que este patch mexeu. */
+  weaponDeltas: Partial<Record<MetaWeapon, number>>;
+  /** Pontos de força por função. Vale para todos os times. */
+  roles: Partial<Record<PlayerRole, number>>;
+  /** Peso extra de cada fundamento treinado. 0 = normal. */
+  tactics: { utility: number; retake: number; antiEco: number };
+  /** Índice de PlayerAttributes que o patch premia. */
+  focus: number | null;
+}
+
+export interface MetaState {
+  current: MetaPatch;
+  /** Mais recente primeiro. */
+  history: MetaPatch[];
+}
+
+export interface LeakedComms {
+  id: string;
+  season: number;
+  week: number;
+  tone: 'LIDERANCA' | 'TENSAO';
+  title: string;
+  lines: { speaker: string; text: string }[];
+  choices: { id: string; label: string; morale: number; chemistry: number; board: number; outcome: string }[];
+  status: 'ABERTA' | 'RESPONDIDA' | 'EXPIRADA';
+  answeredId: string | null;
+  expiresAbsWeek: number;
+}
+
+export type LegacyRole = 'TECNICO' | 'ANALISTA' | 'OLHEIRO';
+
+export interface LegacyStaffMember {
+  id: string;
+  nick: string;
+  nationality: string;
+  role: LegacyRole;
+  /** 1..5, pelo auge como jogador. */
+  level: number;
+  salaryK: number;
+  formerClub: string;
+  /** 0 = já estava aposentado quando a carreira começou. */
+  retiredSeason: number;
+  /** Já vestiu a camisa do clube do usuário. */
+  alumni: boolean;
+}
+
+export interface LegacyStaffState {
+  pool: LegacyStaffMember[];
+  hired: LegacyStaffMember[];
+  /** Quem já jogou no clube do usuário. */
+  alumniIds: string[];
 }
 
 // ─── Caixa de entrada ────────────────────────────────────────────────────────
@@ -255,6 +388,16 @@ export interface FmCareerState extends CalendarState {
   matchHistory: FmMatchRecord[];
   /** Numeração de notícias, lançamentos, mensagens e negociações. */
   nextSerial: number;
+
+  // Mundo vivo. Save antigo ganha estes campos em migrateFmCareer.
+  hltv: HltvPortal;
+  boardroom: BoardroomState;
+  demoRoom: DemoRoomState;
+  meta: MetaState;
+  /** Mais recente primeiro. */
+  comms: LeakedComms[];
+  legacy: LegacyStaffState;
+  immersion: ImmersionState;
 }
 
 export interface CustomClubInput {

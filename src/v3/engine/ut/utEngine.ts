@@ -1,21 +1,31 @@
 // Ultimate Team: clube, quinteto, Squad Battles e resultado das partidas online. Ponto de entrada do módulo.
 import { makeRng, pick, randomSeed, shuffle } from '../../../engine/rng.ts';
-import type { Rng } from '../../../engine/rng.ts';
 import { MAP_IDS } from '../../data/maps.ts';
 import { PLAYER_ROLES } from '../../data/realTeams.ts';
-import type { LiveMatchState, MapId, PlayerRole } from '../../types.ts';
+import type { LiveMatchState, MapId, MapMeta, PlayerRole } from '../../types.ts';
+import type { ProfileMatch } from '../profile.ts';
 import { clamp, hashSeed } from '../career.ts';
 import { createLiveMatchFromLineups, getOpponentScore, getUserScore } from '../liveMatch.ts';
 import { readSave, writeSave } from '../storage.ts';
 import type { SaveStorage } from '../storage.ts';
-import { averageOverall, computeUtChemistry, createUtCard, squadProblem, UT_CARD_CATALOG } from './cards.ts';
+import { faceitLevel, nearestCommunity, performancesOf, playerLines, runTrainingAttack } from './arena.ts';
+import type { ArenaAttackResult, ArenaCredentials, ArenaDefense, ArenaProfile, SwissPlayResult } from './arena.ts';
+import { BOT_CLUBS, buildBotSquad } from './bots.ts';
+import { averageOverall, computeUtChemistry, squadProblem, UT_CARD_CATALOG } from './cards.ts';
+import { addPairGames, computeCsChemistry, UT_COACHES } from './chemistry.ts';
+import type { ChemistryContext, CsChemistry } from './chemistry.ts';
+import { mergeEvolutions, syncEvolutions } from './evolution.ts';
+import type { EvolutionPerformance, UtEvolutions } from './evolution.ts';
 import { UT_DIVISIONS } from './divisions.ts';
 import { createMarket } from './market.ts';
 import type { OnlineClub, OnlineMatchResult } from './protocol.ts';
 import { utClubInfo, utLineup } from './pvp.ts';
 import { addCards } from './store.ts';
+import { createSwissRun, recordSwissRound, SWISS_FRAME, SWISS_PRIZE_COINS, swissTargetElo, swissTrophyLabel } from './swiss.ts';
+import type { SwissRun } from './swiss.ts';
+import { fireBoostOf, totwBattle, weekOf } from './totw.ts';
 import type {
-  UtCard, UtCardTemplate, UtDifficulty, UtDivision, UtMatchRecord, UtResult, UtSquad, UtSquadBattle, UtState,
+  UtCard, UtDifficulty, UtDivision, UtMatchRecord, UtResult, UtSquad, UtSquadBattle, UtState,
 } from './types.ts';
 
 export type * from './types.ts';
@@ -27,6 +37,23 @@ export {
 } from './market.ts';
 export { completeSbc, evaluateSbc, getUtPack, openUtPack, packChanceOf, UT_PACK_CATALOG, UT_SBC_CATALOG } from './store.ts';
 export { UT_DIVISIONS } from './divisions.ts';
+export {
+  ARENA_START_ELO, communityOpponents, createArenaMatch, FACEIT_THRESHOLDS, faceitLevel, faceitProgress, nearestCommunity, runArenaMatch,
+} from './arena.ts';
+export type * from './arena.ts';
+export {
+  capsuleTierOf, getUtCapsule, HISTORIC_ICONS, openCapsule, REEL_LENGTH, spinCapsule, TRADE_UP_SIZES, tradeUp, tradeUpTarget, UT_CAPSULE_CATALOG,
+} from './capsules.ts';
+export type * from './capsules.ts';
+export { computeCsChemistry, DOUBLE_AWP_PENALTY, languagesOf, MAX_CS_CHEMISTRY, NO_IGL_PENALTY, pairKey, UT_COACHES } from './chemistry.ts';
+export type * from './chemistry.ts';
+export { EVOLUTION_STAGES, evolutionChallenges, evolutionLevel, MAX_EVOLUTION_LEVEL, startEvolution, syncEvolutions } from './evolution.ts';
+export { evolvedTemplateId, isEvolvable } from './cards.ts';
+export type * from './evolution.ts';
+export { SWISS_FRAME, SWISS_PRIZE_COINS, SWISS_TARGET, swissRecord, swissWindow } from './swiss.ts';
+export type * from './swiss.ts';
+export { FIRE_BOOST, signTotwPlayer, teamOfTheWeek, totwBattle, totwPrice, weekOf, withFire } from './totw.ts';
+export type * from './totw.ts';
 
 export const UT_SAVE_KEY = 'rtm-v3-ut';
 export const STARTING_COINS = 85_000;
@@ -37,8 +64,39 @@ const HISTORY_LIMIT = 60;
 
 export const saveUtState = (state: UtState, storage?: SaveStorage): boolean => writeSave(UT_SAVE_KEY, state, storage);
 
-export const loadUtState = (storage?: SaveStorage): UtState | null =>
-  readSave<UtState>(UT_SAVE_KEY, (s) => s.version === 1 && Array.isArray(s.clubCards) && !!s.activeSquad && !!s.market, storage);
+export function loadUtState(storage?: SaveStorage): UtState | null {
+  const saved = readSave<UtState>(UT_SAVE_KEY, (s) => s.version === 1 && Array.isArray(s.clubCards) && !!s.activeSquad && !!s.market, storage);
+  return saved && migrateUtState(saved);
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/**
+ * Traz um save de qualquer época para o formato atual, sem mexer em moeda, carta ou campanha. Campo que falta ganha o
+ * padrão; mecânica nova com registro quebrado some, em vez de derrubar o clube inteiro. Save em dia volta igual.
+ */
+export function migrateUtState(saved: UtState): UtState {
+  const s: UtState = {
+    ...saved, unopenedPacks: saved.unopenedPacks ?? {}, completedSbcs: saved.completedSbcs ?? {}, squadBattles: saved.squadBattles ?? [],
+    battleRotation: saved.battleRotation ?? 0, liveMatch: saved.liveMatch ?? null, history: saved.history ?? [], record: saved.record ?? { wins: 0, losses: 0 },
+    elo: Number.isFinite(saved.elo) ? saved.elo : START_ELO, rivalsPoints: Number.isFinite(saved.rivalsPoints) ? saved.rivalsPoints : 0,
+  };
+  s.division = UT_DIVISIONS.includes(s.division) ? s.division : divisionForPoints(s.rivalsPoints);
+  // O próximo número nunca pode repetir uma cópia que já existe.
+  if (!Number.isFinite(s.nextSerial)) s.nextSerial = 1000 + s.clubCards.reduce((max, c) => Math.max(max, Number(c.id.split('~')[1]) || 0), 0);
+  // Titular que não está mais no clube deixa a vaga aberta.
+  const owned = new Set(s.clubCards.map((c) => c.id));
+  s.activeSquad = Object.fromEntries(PLAYER_ROLES.map((r) => [r, owned.has(s.activeSquad[r]!) ? s.activeSquad[r] : null])) as UtSquad;
+
+  if (!isRecord(s.unopenedCapsules)) delete s.unopenedCapsules;
+  if (!isRecord(s.pairGames)) delete s.pairGames;
+  if (!isRecord(s.evolutions) || !isRecord(s.evolutions.tracks)) delete s.evolutions;
+  else if (!isRecord(s.evolutions.cardIds)) s.evolutions = { ...s.evolutions, cardIds: {} };
+  if (!isRecord(s.arena) || !isRecord(s.arena.credentials) || !Number.isFinite(s.arena.elo) || !Number.isFinite(s.arena.defenseSeq)) delete s.arena;
+  if (!isRecord(s.swiss) || !Array.isArray(s.swiss.rounds)) delete s.swiss;
+  if (!Array.isArray(s.trophies)) delete s.trophies;
+  return s.squadBattles.length ? s : refreshSquadBattles(s);
+}
 
 export interface CreateUtInput {
   clubName: string;
@@ -89,10 +147,22 @@ export function setSquadCard(state: UtState, slot: PlayerRole, cardId: string | 
   return { state: { ...state, activeSquad: squad }, ok: true, message: `${card.nick} é titular.` };
 }
 
-/** Força do quinteto em jogo: overall mais o bônus de química. */
-export function squadPower(squad: UtCard[]): number {
-  const { attributeBoost } = computeUtChemistry(squad);
-  return Math.round((squad.reduce((s, c) => s + c.overall + attributeBoost[c.id], 0) / Math.max(1, squad.length)) * 10) / 10;
+/** O que muda a química do quinteto além das cartas: coach e partidas juntos. */
+const chemistryContext = (state: UtState): ChemistryContext => ({ coachId: state.coachId, pairGames: state.pairGames });
+
+/** Química de CS do quinteto atual, com notas, avisos e bônus prontos para a tela. */
+export const getSquadChemistry = (state: UtState): CsChemistry => computeCsChemistry(getActiveSquad(state), chemistryContext(state));
+
+export function setCoach(state: UtState, coachId: string | null): UtResult {
+  const coach = UT_COACHES.find((c) => c.id === coachId);
+  if (coachId !== null && !coach) return fail(state, 'Coach desconhecido.');
+  return { state: { ...state, coachId: coach?.id }, ok: true, message: coach ? `${coach.nick} assume a prancheta.` : 'Sem coach.' };
+}
+
+/** Força do quinteto em jogo: overall, química de CS e, com a semana informada, as cartas Em Chamas. */
+export function squadPower(squad: UtCard[], context: ChemistryContext & { week?: string } = {}): number {
+  const { boost } = computeCsChemistry(squad, context);
+  return Math.round((squad.reduce((s, c) => s + c.overall + boost + fireBoostOf(c, context.week), 0) / Math.max(1, squad.length)) * 10) / 10;
 }
 
 /** Melhor quinteto com uma carta por função: parte dos maiores overalls e troca enquanto a força total subir. */
@@ -100,13 +170,14 @@ export function autoBuildSquad(state: UtState): UtResult {
   if (state.liveMatch) return fail(state, 'Termine a partida antes de mexer no quinteto.');
   const options = PLAYER_ROLES.map((role) => state.clubCards.filter((c) => c.role === role).sort((a, b) => b.overall - a.overall).slice(0, 25));
   if (options.some((o) => !o.length)) return fail(state, 'Falta carta para alguma função.');
+  const power = (cards: UtCard[]) => squadPower(cards, chemistryContext(state));
   let squad = options.map((o) => o[0]);
   for (let improved = true; improved;) {
     improved = false;
     for (const [slot, candidates] of options.entries()) {
       for (const card of candidates) {
         const trial = squad.map((c, i) => (i === slot ? card : c));
-        if (!squadProblem(trial) && (squadProblem(squad) || squadPower(trial) > squadPower(squad))) {
+        if (!squadProblem(trial) && (squadProblem(squad) || power(trial) > power(squad))) {
           squad = trial;
           improved = true;
         }
@@ -116,7 +187,7 @@ export function autoBuildSquad(state: UtState): UtResult {
   if (squadProblem(squad)) return fail(state, squadProblem(squad)!);
   return {
     state: { ...state, activeSquad: Object.fromEntries(PLAYER_ROLES.map((r, i) => [r, squad[i].id])) as UtSquad }, ok: true,
-    message: `Quinteto de força ${squadPower(squad)}.`,
+    message: `Quinteto de força ${power(squad)}.`,
   };
 }
 
@@ -170,26 +241,6 @@ const BATTLES: { difficulty: UtDifficulty; gap: number; coins: number; points: n
   { difficulty: 'LENDARIO', gap: 4, coins: 4_600, points: 15 },
   { difficulty: 'ULTIMATE', gap: 8, coins: 7_500, points: 22 },
 ];
-const BOT_CLUBS: [name: string, tag: string, color: string][] = [
-  ['Lan do Tião', 'TIAO', '#E0A030'], ['Fumaça & Fé', 'FUMO', '#7FA6C9'], ['Rush B Futebol Clube', 'RUSH', '#D7263D'], ['Os Ecônomos', 'ECO', '#2BB673'],
-  ['Kebab Five', 'KBB', '#C9713A'], ['Clube do Bolinha', 'BOLA', '#7A3FF2'], ['Meia-Noite CT', 'MNCT', '#3D7FD9'], ['Sem Kit', 'NOKIT', '#F5C518'],
-  ['Vodka Juniors', 'VDK', '#8FA3B8'], ['Pixel Perfeito', 'PXL', '#2BD4C4'], ['Smoke Criminal', 'SMK', '#8D949C'], ['Banana Republic', 'BNN', '#E8C15A'],
-];
-
-/** Quinteto perto do nível pedido, puxando para compatriotas e colegas de clube para ter química de gente. */
-function buildBotSquad(target: number, rng: Rng, copy: string): UtCard[] {
-  const theme = pick(rng, UT_CARD_CATALOG.filter((t) => Math.abs(t.overall - target) <= 3 || t.overall >= 93));
-  const squad: UtCardTemplate[] = [];
-  for (const role of PLAYER_ROLES) {
-    const cost = (t: UtCardTemplate) => Math.abs(t.overall - target) * 1.5 + rng() * 3
-      - (t.nationality === theme.nationality ? 4 : 0) - (squad.some((s) => s.realClubId === t.realClubId) ? 3 : 0);
-    const [best] = UT_CARD_CATALOG
-      .filter((t) => t.role === role && !squad.some((s) => s.playerId === t.playerId))
-      .map((t) => ({ t, cost: cost(t) })).sort((a, b) => a.cost - b.cost);
-    squad.push(best.t);
-  }
-  return squad.map((t, i) => createUtCard(t, 1 + Math.floor(rng() * 200), `${copy}${i}`));
-}
 
 /** Quatro adversários novos, calibrados pelo quinteto atual. */
 export function refreshSquadBattles(state: UtState): UtState {
@@ -212,22 +263,31 @@ export function refreshSquadBattles(state: UtState): UtState {
 
 const battleMatchId = (state: UtState, battleId: string) => `ut-${state.seed}-${battleId}`;
 
+/** Batalha da lista ou o desafio da Seleção da Semana, que não ocupa vaga na lista. */
+function findBattle(state: UtState, battleId: string): UtSquadBattle | undefined {
+  if (!battleId.startsWith('totw-')) return state.squadBattles.find((b) => b.id === battleId);
+  const week = battleId.slice(5);
+  return state.totwPaid?.includes(week) ? undefined : totwBattle(week);
+}
+
 /** Partida 3D contra um dos quatro elencos. null com o quinteto incompleto ou a batalha já jogada. */
-export function createSquadBattleMatch(state: UtState, battleId: string, mapId?: MapId): LiveMatchState | null {
-  const battle = state.squadBattles.find((b) => b.id === battleId);
+export function createSquadBattleMatch(state: UtState, battleId: string, mapId?: MapId, now = Date.now()): LiveMatchState | null {
+  const battle = findBattle(state, battleId);
   const squad = getActiveSquad(state);
   if (!battle || battle.result || squadProblem(squad)) return null;
   const id = battleMatchId(state, battleId);
+  const week = weekOf(now);
   return createLiveMatchFromLineups({
     id, mapId: mapId ?? pick(makeRng(hashSeed(id)), MAP_IDS),
     opponent: utClubInfo(battle.id, battle.clubName, battle.clubTag, state.elo, battle.primaryColor),
-    stageLabel: `SQUAD BATTLES • ${battle.difficulty}`, user: utLineup(squad, 'u'), rival: utLineup(battle.squad, 'r'), userMorale: 70, startRound: 1,
+    stageLabel: `SQUAD BATTLES • ${battle.difficulty}`, user: utLineup(squad, 'u', { ...chemistryContext(state), week }),
+    rival: utLineup(battle.squad, 'r', { week }), userMorale: 70, startRound: 1,
   });
 }
 
 /** Paga a batalha uma vez. Derrota rende uma parte. Com as quatro jogadas, entram adversários novos. */
 export function finishSquadBattle(state: UtState, match: LiveMatchState): UtResult<{ record: UtMatchRecord | null }> {
-  const battle = state.squadBattles.find((b) => battleMatchId(state, b.id) === match.id);
+  const battle = findBattle(state, match.id.slice(battleMatchId(state, '').length));
   if (!battle || battle.result || !match.finished) return { ...fail(state, 'Esta partida não vale recompensa.'), record: null };
   const won = match.winner === 'USER';
   const record: UtMatchRecord = {
@@ -237,7 +297,10 @@ export function finishSquadBattle(state: UtState, match: LiveMatchState): UtResu
     points: won ? battle.rewardPoints : 1, eloDelta: 0, forfeit: false,
   };
   const played = recordMatch(
-    { ...state, liveMatch: null, squadBattles: state.squadBattles.map((b) => (b.id === battle.id ? { ...b, result: record.result } : b)) }, record,
+    {
+      ...state, liveMatch: null, ...(battle.id.startsWith('totw-') ? { totwPaid: [battle.id.slice(5), ...(state.totwPaid ?? [])].slice(0, 12) } : {}),
+      squadBattles: state.squadBattles.map((b) => (b.id === battle.id ? { ...b, result: record.result } : b)),
+    }, record,
   );
   return {
     state: played.squadBattles.every((b) => b.result) ? refreshSquadBattles(played) : played, ok: true, record,
@@ -251,19 +314,147 @@ export function finishSquadBattle(state: UtState, match: LiveMatchState): UtResu
 export function toOnlineClub(state: UtState): OnlineClub | null {
   const squad = getActiveSquad(state);
   return squadProblem(squad) ? null
-    : { clubName: state.clubName, clubTag: state.clubTag, elo: state.elo, division: state.division, squad: squad.map((c) => c.id) };
+    : { clubName: state.clubName, clubTag: state.clubTag, elo: state.elo, division: state.division, squad: squad.map((c) => c.id),
+      ...(state.coachId ? { coachId: state.coachId } : {}) };
 }
+
+/** Entrosamento e Cria da Base depois de uma partida online. Só o servidor soma progresso: sem conta, a carta não evolui. */
+function growSquad(state: UtState, performances: EvolutionPerformance[], evolutions: UtEvolutions | null | undefined): UtState {
+  const played: UtState = { ...state, pairGames: addPairGames(state.pairGames, performances) };
+  return evolutions ? withServerEvolutions(played, evolutions) : played;
+}
+
+const withServerEvolutions = (state: UtState, evolutions: UtEvolutions): UtState =>
+  syncEvolutions(state, { ...mergeEvolutions(state.evolutions, evolutions), cardIds: state.evolutions?.cardIds ?? {} }).state;
+
+const withArenaElo = (state: UtState, elo: number): UtState => (state.arena ? { ...state, arena: { ...state.arena, elo } } : state);
 
 /** Aplica o resultado que o servidor mandou. A mesma partida só conta uma vez, mesmo que a mensagem se repita. */
 export function applyOnlineResult(state: UtState, result: OnlineMatchResult): UtResult {
   if (state.history.some((h) => h.id === result.matchId)) return fail(state, 'Resultado já aplicado.');
-  const next = recordMatch(state, {
+  let next = recordMatch(state, {
     id: result.matchId, mode: 'PVP', opponentName: result.opponent.clubName, mapId: result.mapId ?? 'de_mirage',
     scoreUser: result.scoreYou, scoreOpponent: result.scoreOpponent, result: result.won ? 'V' : 'D', coins: result.coins, points: result.points,
     eloDelta: result.eloDelta, forfeit: result.forfeit,
   });
+  // Abandono não tem resumo e não faz ninguém evoluir.
+  if (result.summary) next = growSquad(next, performancesOf(playerLines(result.summary), result.won), result.account?.evolutions);
+  if (result.account) next = withArenaElo(next, result.account.elo);
   return {
     state: next, ok: true,
     message: `${result.won ? 'Vitória' : 'Derrota'} no Rivals: ELO ${next.elo} (${result.eloDelta > 0 ? '+' : ''}${result.eloDelta}).`,
   };
+}
+
+// ─── Arena ───────────────────────────────────────────────────────────────────
+
+/** Liga o save à conta e traz a Cria da Base dela. Conta nova começa a contar as defesas do zero. */
+export function linkArena(state: UtState, credentials: ArenaCredentials, profile: ArenaProfile): UtState {
+  const same = state.arena?.credentials.playerId === credentials.playerId;
+  return withServerEvolutions({ ...state, arena: { credentials, elo: profile.elo, defenseSeq: same ? state.arena!.defenseSeq : 0 } }, profile.evolutions);
+}
+
+/** Treino contra um clube da casa, sem servidor. meta é o do mapa que será jogado. Aplique com applyArenaAttack. */
+export function trainOffline(state: UtState, opponentId: string, meta: MapMeta, seed = randomSeed(), now = Date.now()): ArenaAttackResult | null {
+  const club = toOnlineClub(state);
+  return club && runTrainingAttack({ ...club, ...chemistryContext(state) }, opponentId, meta, seed, weekOf(now));
+}
+
+function applyAttack(state: UtState, result: ArenaAttackResult, mode: 'ARENA' | 'SUICO'): UtState {
+  const next = recordMatch(state, {
+    id: result.matchId, mode, opponentName: result.opponent.clubName, mapId: result.mapId, scoreUser: result.scoreYou,
+    scoreOpponent: result.scoreOpponent, result: result.won ? 'V' : 'D', coins: result.coins, points: result.points,
+    // O ELO da Arena é da conta. O do Rivals não muda aqui.
+    eloDelta: 0, forfeit: false,
+  });
+  return result.ranked ? withArenaElo(growSquad(next, performancesOf(result.players, result.won), result.evolutions), result.elo) : next;
+}
+
+/** Aplica um ataque da Arena, do servidor ou do treino offline. */
+export function applyArenaAttack(state: UtState, result: ArenaAttackResult): UtResult {
+  if (state.history.some((h) => h.id === result.matchId)) return fail(state, 'Resultado já aplicado.');
+  const delta = `${result.eloDelta > 0 ? '+' : ''}${result.eloDelta}`;
+  return {
+    state: applyAttack(state, result, 'ARENA'), ok: true,
+    message: `${result.won ? 'Vitória' : 'Derrota'} na Arena, ${result.scoreYou} a ${result.scoreOpponent}: ${
+      result.ranked ? `ELO ${result.elo} (${delta}), nível ${faceitLevel(result.elo)}` : 'treino offline, sem ELO'}.`,
+  };
+}
+
+/** Paga as defesas offline ainda não vistas. A lista pode vir repetida: cada uma só conta uma vez. */
+export function applyArenaDefenses(state: UtState, defenses: ArenaDefense[], elo?: number): UtResult<{ fresh: ArenaDefense[] }> {
+  if (!state.arena) return { ...fail(state, 'Entre na Arena primeiro.'), fresh: [] };
+  const seen = state.arena.defenseSeq;
+  const fresh = defenses.filter((d) => d.seq > seen);
+  if (!fresh.length) return { state, ok: false, message: 'Ninguém atacou enquanto você estava fora.', fresh };
+  const coins = fresh.reduce((sum, d) => sum + d.coins, 0);
+  const held = fresh.filter((d) => d.held).length;
+  return {
+    fresh, ok: true, message: `${held} de ${fresh.length} defesas seguras: ${coins.toLocaleString('pt-BR')} moedas.`,
+    state: {
+      ...state, utCoins: state.utCoins + coins,
+      arena: { ...state.arena, elo: elo ?? state.arena.elo, defenseSeq: Math.max(...fresh.map((d) => d.seq)) },
+    },
+  };
+}
+
+// ─── Major de Fim de Semana ──────────────────────────────────────────────────
+
+/**
+ * Aplica uma rodada do suíço. trophy é o nome para mandar ao perfil junto da partida (ProfileMatch.trophy), e só vem na
+ * terceira vitória.
+ */
+export function applySwissPlay(state: UtState, result: SwissPlayResult): UtResult<{ trophy: string | null }> {
+  if (state.history.some((h) => h.id === result.matchId)) return { ...fail(state, 'Resultado já aplicado.'), trophy: null };
+  return syncSwissRun(applyAttack(state, result, 'SUICO'), result.run);
+}
+
+/**
+ * Guarda a campanha que o servidor tem. Na terceira vitória entrega troféu, moldura, cápsula e moedas, uma vez por fim
+ * de semana. Chame também ao abrir a tela: se a resposta da última rodada se perdeu na rede, o prêmio não se perde.
+ */
+export function syncSwissRun(state: UtState, run: SwissRun): UtResult<{ trophy: string | null }> {
+  const next: UtState = { ...state, swiss: run };
+  const id = `suico-${run.week}`;
+  const trophies = next.trophies ?? [];
+  if (run.status !== 'CLASSIFICADO' || trophies.some((t) => t.id === id)) {
+    return { state: next, ok: true, trophy: null, message: run.status === 'ELIMINADO' ? `Eliminado com ${run.wins}-${run.losses}.` : `Campanha ${run.wins}-${run.losses}.` };
+  }
+  const label = swissTrophyLabel(run.week);
+  return {
+    ok: true, trophy: label, message: `${label}. Uma cápsula exclusiva espera por você.`,
+    state: {
+      ...next, utCoins: next.utCoins + SWISS_PRIZE_COINS, trophies: [{ id, label, week: run.week }, ...trophies], rankingFrame: SWISS_FRAME,
+      unopenedCapsules: { ...next.unopenedCapsules, SUICO: (next.unopenedCapsules?.SUICO ?? 0) + 1 },
+    },
+  };
+}
+
+/**
+ * Rodada do suíço de treino, contra os clubes da casa: mesma regra de 3 vitórias ou 3 derrotas, sem moeda, ponto nem
+ * troféu. Serve para quando o servidor está fora ou o fim de semana não chegou. Campanha encerrada começa outra.
+ */
+export function playPracticeSwiss(state: UtState, meta: MapMeta, seed = randomSeed(), now = Date.now()): UtResult<{ result: ArenaAttackResult | null }> {
+  const old = state.practiceSwiss;
+  const run = old?.status === 'ATIVO' ? old : createSwissRun('treino');
+  const [opponent] = nearestCommunity(swissTargetElo(state.arena?.elo ?? state.elo, run), 1, (id) => run.rounds.some((r) => r.opponentId === id));
+  const result = opponent ? trainOffline(state, opponent.id, meta, seed, now) : null;
+  if (!result) return { ...fail(state, 'Complete o quinteto, com um jogador por função.'), result: null };
+  const next = recordSwissRound(run, {
+    matchId: result.matchId, opponentId: opponent.id, opponentName: opponent.clubName, won: result.won, scoreYou: result.scoreYou, scoreOpponent: result.scoreOpponent,
+  });
+  const line = `${result.won ? 'Vitória' : 'Derrota'} por ${result.scoreYou} a ${result.scoreOpponent} contra ${opponent.clubName}. Campanha ${next.wins}-${next.losses}.`;
+  return { state: { ...applyAttack(state, result, 'SUICO'), practiceSwiss: next }, ok: true, message: line, result };
+}
+
+/**
+ * Uma partida do histórico, pronta para recordMatchToProfile. Arena e suíço contam como Squad Battle: do outro
+ * lado estava um quinteto salvo, e a conquista de PvP é só para quem venceu alguém ao vivo.
+ */
+export function toProfileMatch(state: UtState, matchId: string, trophy?: string | null): ProfileMatch | null {
+  const record = state.history.find((h) => h.id === matchId);
+  return record ? {
+    id: record.id, mode: record.mode === 'PVP' ? 'UT_PVP' : 'UT_SQUAD_BATTLE', won: record.result === 'V', utDivision: state.division,
+    ...(trophy ? { trophy } : {}),
+  } : null;
 }

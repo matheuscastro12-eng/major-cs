@@ -1,6 +1,7 @@
 import { useState } from "react";
 import photos from "../../data/bo3-photos.json";
 import { REAL_CLUBS, getClubById } from "../data/realTeams";
+import type { RealClub } from "../data/realTeams";
 const key = (s: string) => s.trim().toLowerCase();
 const urls = new Map(Object.entries(photos).map(([k, v]) => [key(k), v]));
 const cached = new Set(
@@ -18,8 +19,9 @@ const preferred: Record<string, string> = {
 const origin = new Map(
   REAL_CLUBS.flatMap((c) => c.players.map((p) => [key(p.nick), c.id] as const)),
 );
-export function Logo({ id }: { id: string }) {
-  const c = getClubById(id);
+/** clubs traz os clubes do save: é onde vive a org própria. */
+export function Logo({ id, clubs }: { id: string; clubs?: RealClub[] }) {
+  const c = getClubById(id, clubs) ?? getClubById(id);
   return c?.logoUrl ? (
     <img className="crest" src={c.logoUrl} alt={c.tag} />
   ) : (

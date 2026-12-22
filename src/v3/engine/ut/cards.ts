@@ -29,6 +29,8 @@ const LEGEND_TEAMS: [clubId: string, clubName: string, players: LegendRow[]][] =
   ['fnatic-2015', 'fnatic 2015', [['olofmeister', 'SE', 'ENTRY', 95, 23], ['flusha', 'SE', 'LURKER', 93, 22], ['pronax', 'SE', 'IGL', 91, 24]]],
   ['nip-2013', 'NiP 2013', [['GeT_RiGhT', 'SE', 'LURKER', 95, 23], ['f0rest', 'SE', 'ENTRY', 94, 25]]],
   ['envyus-2015', 'EnVyUs 2015', [['kennyS', 'FR', 'AWP', 94, 20]]],
+  // Fez 17 em 2024; o catálogo só tem maiores de idade.
+  ['spirit-2024', 'Spirit 2024', [['donk', 'RU', 'ENTRY', 98, 18]]],
 ];
 
 const LEGEND_DELTAS: Record<PlayerRole, PlayerAttributes> = {
@@ -81,7 +83,39 @@ export const UT_CARD_CATALOG: UtCardTemplate[] = [
 ];
 const byTemplate = new Map(UT_CARD_CATALOG.map((t) => [t.templateId, t]));
 
-export const getUtTemplate = (templateId: string) => byTemplate.get(templateId);
+// ─── Cria da Base ────────────────────────────────────────────────────────────
+
+const TIER_3_CLUBS = new Set(REAL_CLUBS.filter((c) => c.tier === 3).map((c) => c.id));
+const EVOLVED_ID = /^cria([234])-(.+)$/;
+const EVOLVED: Record<number, [overall: number, rarity: UtRarity]> = { 2: [78, 'DESTAQUE'], 3: [84, 'MVP EVENTO'], 4: [90, 'MAJOR FOIL'] };
+
+/** Carta BASE de 70 a 75, de brasileiro ou de clube Tier 3. */
+export const isEvolvable = (t: UtCardTemplate) =>
+  t.rarity === 'BASE' && t.overall >= 70 && t.overall <= 75 && (t.nationality === 'BR' || TIER_3_CLUBS.has(t.realClubId));
+
+/** Jogador e nível de um modelo evoluído ("cria3-<jogador>"), ou null. */
+export function parseEvolved(templateId: string): { playerId: string; level: number } | null {
+  const match = EVOLVED_ID.exec(templateId);
+  return match && { playerId: match[2], level: Number(match[1]) };
+}
+
+export const evolvedTemplateId = (playerId: string, level: number) => (level > 1 ? `cria${level}-${playerId}` : `base-${playerId}`);
+
+/** As versões evoluídas ficam fora do catálogo: não saem em pack, cápsula nem leilão. */
+function evolvedTemplate(templateId: string): UtCardTemplate | undefined {
+  const evolved = parseEvolved(templateId);
+  const base = evolved && byTemplate.get(`base-${evolved.playerId}`);
+  if (!base || !isEvolvable(base)) return undefined;
+  const [floor, rarity] = EVOLVED[evolved.level];
+  const overall = floor + Math.floor((base.overall - 70) / 2);
+  const gain = overall - base.overall;
+  return {
+    ...base, templateId, rarity, overall, attributes: base.attributes.map((v) => clamp(v + gain, 1, 99)) as PlayerAttributes,
+    stats: { ...base.stats, rating: round2(base.stats.rating + gain * 0.015), impact: round2(base.stats.impact + gain * 0.015) },
+  };
+}
+
+export const getUtTemplate = (templateId: string) => byTemplate.get(templateId) ?? evolvedTemplate(templateId);
 
 // ─── Valor ───────────────────────────────────────────────────────────────────
 

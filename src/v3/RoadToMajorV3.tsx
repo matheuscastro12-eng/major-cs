@@ -1,11 +1,11 @@
 import { useEffect, useState, lazy, Suspense } from "react";
-import type { Dispatch, SetStateAction } from "react";
-import type { CareerState, LiveMatchState } from "./types";
+import type { CSSProperties } from "react";
+import { Icon } from "./components/CsIcons";
+import type { LiveMatchState } from "./types";
 import * as P from "./engine/profile";
 import * as F from "./engine/career/fmCareer";
 import * as S from "./engine/solo/soloCareer";
 import * as U from "./engine/ut/utEngine";
-import { readSave, writeSave } from "./engine/storage";
 import { computeHltvPostMatchSummary } from "./engine/liveMatch";
 import { VENUE_THEMES } from "./data/tournaments";
 import { setMuted } from "./audio/soundEngine";
@@ -15,22 +15,42 @@ import Profile from "./components/ProfileScreen";
 import Manager from "./components/CareerFmShell";
 import Solo from "./components/SoloCareerShell";
 import UT from "./components/UltimateTeamShell";
+import Portal from "./components/HltvPortalPanel";
+import { fmWorld, previewWorld, soloWorld } from "./components/portal/worlds";
+import { cardSticker } from "./components/ut/adapters";
+import type { LiveLife } from "./components/LiveMatchScreen";
 import "./styles/cabine.css";
 const Live = lazy(() => import("./components/LiveMatchScreen"));
-export type Props = {
-  s: CareerState;
-  set: Dispatch<SetStateAction<CareerState>>;
-};
-const key = "rtm-v3-manager";
+function earnedBy(s: S.SoloCareerState | null, u: U.UtState | null) {
+  const earned = new Set<P.AchievementId>();
+  if (s?.contract && s.contract.rolePromise !== "ACADEMIA")
+    earned.add("PRIMEIRO_CONTRATO");
+  for (const a of s?.awards ?? []) {
+    if (a.kind === "MVP_MAJOR") earned.add("MVP_DO_MAJOR");
+    if (a.kind === "HLTV_TOP20") {
+      earned.add("TOP_20_HLTV");
+      if (a.rank === 1) earned.add("NUMERO_1_DO_MUNDO");
+    }
+  }
+  if (u) {
+    if (Object.values(u.completedSbcs).some(Boolean))
+      earned.add("PRIMEIRO_DME");
+    if (U.computeUtChemistry(U.getActiveSquad(u)).total === 33)
+      earned.add("QUIMICA_PERFEITA");
+    if (u.clubCards.some((c) => c.rarity === "LENDA"))
+      earned.add("CARTA_LENDA");
+  }
+  return [...earned];
+}
 export default function RoadToMajorV3() {
   const [hash, route] = useState(location.hash),
     [p, profile] = useState(() => P.loadProfile()),
-    [f, fm] = useState(() =>
-      readSave<F.FmCareerState>(key, (v) => v.clubs?.length === 40 && !!v.veto),
-    ),
+    [f, fm] = useState(() => F.loadFmCareer()),
     [s, solo] = useState(() => S.loadSoloCareer()),
-    [u, ut] = useState(() => U.loadUtState());
-  const [mode, tab = "hub"] = hash.slice(1).split("/");
+    [u, ut] = useState(() => U.loadUtState()),
+    // Com as duas carreiras salvas, o portal do Hub mostra uma de cada vez.
+    [lens, see] = useState<"carreira" | "solo">("carreira");
+  const [mode, tab = "hub", sub = ""] = hash.slice(1).split("/");
   useEffect(() => {
     function change() {
       route(location.hash);
@@ -44,7 +64,7 @@ export default function RoadToMajorV3() {
     setMuted(p.audioMuted);
   }, [p]);
   useEffect(() => {
-    if (f) writeSave(key, f);
+    if (f) F.saveFmCareer(f);
   }, [f]);
   useEffect(() => {
     if (s) S.saveSoloCareer(s);
@@ -52,31 +72,11 @@ export default function RoadToMajorV3() {
   useEffect(() => {
     if (u) U.saveUtState(u);
   }, [u]);
-  useEffect(() => {
-    const earned: P.AchievementId[] = [];
-    if (s?.contract && s.contract.rolePromise !== "ACADEMIA")
-      earned.push("PRIMEIRO_CONTRATO");
-    for (const a of s?.awards ?? []) {
-      if (a.kind === "MVP_MAJOR") earned.push("MVP_DO_MAJOR");
-      if (a.kind === "HLTV_TOP20") {
-        earned.push("TOP_20_HLTV");
-        if (a.rank === 1) earned.push("NUMERO_1_DO_MUNDO");
-      }
-    }
-    if (u) {
-      if (Object.values(u.completedSbcs).some(Boolean))
-        earned.push("PRIMEIRO_DME");
-      if (U.computeUtChemistry(U.getActiveSquad(u)).total === 33)
-        earned.push("QUIMICA_PERFEITA");
-      if (u.clubCards.some((c) => c.rarity === "LENDA"))
-        earned.push("CARTA_LENDA");
-    }
-    if (earned.length)
-      profile((prev) =>
-        earned.reduce((v, id) => P.unlockAchievement(v, id), prev),
-      );
-  }, [s, u]);
+  // Conquista vem do save, não de um evento: entra no perfil no mesmo render em que aparece.
+  const due = earnedBy(s, u).filter((id) => !p.achievements[id]);
+  if (due.length) profile(due.reduce((v, id) => P.unlockAchievement(v, id), p));
   const edit = (v: P.ProfilePatch) => profile(P.updateProfile(p, v));
+  const toggleMute = () => edit({ audioMuted: !p.audioMuted });
   const record = (v: P.ProfileMatch) =>
     profile((prev) => P.recordMatchToProfile(prev, v));
   const match = (
@@ -86,38 +86,55 @@ export default function RoadToMajorV3() {
     p.venuePreview ??
     match?.venueContext?.venueId ??
     (mode === "carreira" && f ? F.getCurrentVenueTheme(f).id : "rio");
+  const soloFixture = s && mode === "solo" ? S.getSoloFixture(s) : null;
+  const theme = VENUE_THEMES[venue];
+  const nextMode = p.colorMode === "dark" ? "Claro" : "Escuro";
   const controls = (
     <>
-      <select
-        aria-label="Arena"
-        value={p.venuePreview ?? ""}
-        onChange={(e) =>
-          edit({
-            venuePreview: (e.target.value ||
-              null) as P.UserProfile["venuePreview"],
-          })
-        }
+      <div
+        className="venuePicker"
+        title={theme.arena + " · " + theme.atmosphere}
       >
-        <option value="">Auto / {VENUE_THEMES[venue].city}</option>
-        {Object.values(VENUE_THEMES).map((v) => (
-          <option value={v.id} key={v.id}>
-            {v.arena} · {v.city}
-          </option>
-        ))}
-      </select>
+        <Icon name="Local" />
+        <span>{theme.city}</span>
+        <select
+          aria-label="Arena"
+          value={p.venuePreview ?? ""}
+          onChange={(e) =>
+            edit({
+              venuePreview: (e.target.value ||
+                null) as P.UserProfile["venuePreview"],
+            })
+          }
+        >
+          <option value="">Auto / {VENUE_THEMES[venue].city}</option>
+          {Object.values(VENUE_THEMES).map((v) => (
+            <option value={v.id} key={v.id}>
+              {v.arena} · {v.city}
+            </option>
+          ))}
+        </select>
+      </div>
       <button
+        className="tool"
+        title={"Tema " + nextMode.toLowerCase()}
         aria-label="Alternar tema"
         onClick={() =>
           edit({ colorMode: p.colorMode === "dark" ? "light" : "dark" })
         }
       >
-        {p.colorMode === "dark" ? "Claro" : "Escuro"}
+        <Icon name={nextMode} />
+        <span>{nextMode}</span>
       </button>
       <button
+        className="tool"
+        title={p.audioMuted ? "Ativar som" : "Silenciar"}
+        aria-label={p.audioMuted ? "Ativar som" : "Silenciar"}
         aria-pressed={!p.audioMuted}
-        onClick={() => edit({ audioMuted: !p.audioMuted })}
+        onClick={toggleMute}
       >
-        Som {p.audioMuted ? "off" : "on"}
+        <Icon name={p.audioMuted ? "Mudo" : "Som"} />
+        <span>Som {p.audioMuted ? "off" : "on"}</span>
       </button>
     </>
   );
@@ -171,6 +188,40 @@ export default function RoadToMajorV3() {
     }
     location.hash = mode + "/hub";
   }
+  const world =
+    mode === "hltv"
+      ? f && (!s || lens === "carreira")
+        ? fmWorld(f, fm)
+        : s
+          ? soloWorld(s, solo)
+          : previewWorld(p.favoriteClubId)
+      : null;
+  const life: LiveLife | null =
+    mode === "carreira" && f
+      ? {
+          grafites: f.immersion.graffiti,
+          stickers: f.immersion.stickers,
+          pickem: F.getFmMatchPickem(f),
+          context: {
+            season: f.season,
+            week: f.week,
+            majorName: match?.stageLabel ?? "Temporada",
+          },
+          spray: (g) => fm((old) => old && F.addFmGraffiti(old, g)),
+        }
+      : mode === "solo" && s
+        ? {
+            grafites: s.immersion.graffiti,
+            stickers: s.immersion.stickers,
+            pickem: soloFixture && S.getSoloMatchPickem(s, soloFixture),
+            context: {
+              season: s.season,
+              week: s.week,
+              majorName: match?.stageLabel ?? "Temporada",
+            },
+            spray: (g) => solo((old) => old && S.addSoloGraffiti(old, g)),
+          }
+        : null;
   const home =
     mode === "carreira" && f
       ? F.getUserClub(f)
@@ -178,20 +229,65 @@ export default function RoadToMajorV3() {
         ? S.getSoloClub(s)
         : null;
   return (
-    <div className="rtm" data-color-mode={p.colorMode} data-venue-theme={venue}>
+    <div
+      className="rtm"
+      data-color-mode={p.colorMode}
+      data-venue-theme={venue}
+      style={
+        {
+          "--accent": theme.accent,
+          "--secondary": theme.accentSoft,
+        } as CSSProperties
+      }
+    >
       <header>
-        <a className="brand" href="#hub">
-          <em>///</em> RTM
+        <a
+          className="brand"
+          href="#hub"
+          aria-label="Road to Major · Central de jogo"
+        >
+          <span aria-hidden="true" />
+          RTM
         </a>
-        <a className="modeLabel" href={"#" + mode}>
-          {mode || "CS2"} / 26
-        </a>
+        <div className="mastLinks">
+          <a href="#hub" aria-current={mode === "hub" ? "page" : undefined}>
+            Central
+          </a>
+          <a
+            href="#hltv/noticias"
+            aria-current={
+              mode === "hltv" && tab !== "hall" ? "page" : undefined
+            }
+          >
+            HLTV Vivo
+          </a>
+          <a
+            href="#hltv/hall"
+            aria-current={
+              mode === "hltv" && tab === "hall" ? "page" : undefined
+            }
+          >
+            Hall da Fama
+          </a>
+          {["carreira", "solo", "ut"].includes(mode) && (
+            <a className="modeLabel" href={"#" + mode}>
+              {mode === "carreira"
+                ? "Manager"
+                : mode === "solo"
+                  ? "Solo"
+                  : "Ultimate Team"}
+            </a>
+          )}
+        </div>
         {controls}
-        <a className="pill" href="#perfil">
-          {p.nick}{" "}
-          <small>
-            LV {p.level} · {p.xp} XP
-          </small>
+        <a className="pill" href="#perfil" aria-label={"Perfil de " + p.nick}>
+          <Icon name="Equipe" size={20} />
+          <span>
+            {p.nick}{" "}
+            <small>
+              LV {p.level} · {p.xp} XP
+            </small>
+          </span>
         </a>
       </header>
       {tab === "partida" && match ? (
@@ -225,20 +321,54 @@ export default function RoadToMajorV3() {
             solo={mode === "solo" ? s : null}
             saveSolo={solo}
             finish={finish}
+            life={life}
+            weaponSticker={mode === "ut" && u ? cardSticker(u) : null}
+            muted={p.audioMuted}
+            onToggleMute={toggleMute}
           />
         </Suspense>
       ) : mode === "hub" ? (
-        <Hub p={p} saves={[!!f, !!s, !!u]} />
+        <Hub p={p} fm={f} solo={s} ut={u} />
       ) : mode === "perfil" ? (
         <Profile p={p} edit={edit}>
           {controls}
         </Profile>
       ) : mode === "carreira" ? (
-        <Manager s={f} set={fm} tab={tab} />
+        <Manager s={f} set={fm} tab={tab} sub={sub} />
       ) : mode === "solo" ? (
-        <Solo s={s} set={solo} nick={p.nick} />
+        <Solo s={s} set={solo} nick={p.nick} tab={tab} sub={sub} />
       ) : mode === "ut" ? (
-        <UT s={u} set={ut} tab={tab} record={record} />
+        <UT
+          s={u}
+          set={ut}
+          tab={tab}
+          record={record}
+          muted={p.audioMuted}
+          onToggleMute={toggleMute}
+        />
+      ) : world ? (
+        <main>
+          {f && s && (
+            <div className="flex" role="group" aria-label="Carreira no portal">
+              {(
+                [
+                  ["carreira", "Manager"],
+                  ["solo", "Jogador solo"],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  className={lens === id ? "on" : ""}
+                  aria-pressed={lens === id}
+                  onClick={() => see(id)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          <Portal key={world.id} world={world} base="#hltv/" section={tab} />
+        </main>
       ) : (
         <Landing />
       )}

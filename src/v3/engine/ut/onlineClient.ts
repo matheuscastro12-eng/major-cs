@@ -1,9 +1,16 @@
-// Cliente do PvP para o navegador. Cuida de conexão, reconexão e da queda para Squad Battles quando não há servidor ou
-// adversário. Não guarda estado de partida: cada instantâneo do servidor substitui o anterior.
+// Cliente do PvP para o navegador. Cuida de conexão, reconexão, sinal de vida e da queda para Arena ou Squad Battles
+// quando não há servidor ou adversário. O servidor manda só o que mudou; daqui a partida sai sempre inteira.
 import type { BuyType, LiveQuickCall, MapId } from '../../types.ts';
+import { nearestCommunity } from './arena.ts';
+import type { ArenaCredentials, ArenaOpponent } from './arena.ts';
+import { createUtArenaClient } from './arenaClient.ts';
+import type { ArenaClientOptions, UtArenaClient } from './arenaClient.ts';
+import { applyPatch } from './delta.ts';
 import { DEFAULT_UT_SERVER_PORT } from './protocol.ts';
 import type { ClientMessage, OnlineClub, OnlineErrorCode, OnlineMatchResult, OnlineOpponent, ServerMessage } from './protocol.ts';
 import type { UtSquadBattle } from './types.ts';
+
+export type { ArenaResponse, UtArenaClient } from './arenaClient.ts';
 
 export type OnlineStatus = 'IDLE' | 'CONNECTING' | 'QUEUED' | 'WAITING_FRIEND' | 'PLAYING' | 'RECONNECTING' | 'FINISHED' | 'FALLBACK' | 'CLOSED';
 export type FallbackReason = 'SERVER_UNREACHABLE' | 'QUEUE_TIMEOUT' | 'CONNECTION_LOST';
@@ -13,6 +20,7 @@ type Message<T extends ServerMessage['type']> = Omit<Extract<ServerMessage, { ty
 /** Guarde em sessionStorage para voltar à partida depois de recarregar a página. */
 export interface OnlineSession {
   roomCode: string;
+  /** O reconnectToken do servidor. Não mostre nem mande a ninguém. */
   token: string;
 }
 
@@ -36,8 +44,10 @@ export interface OnlineCallbacks {
   onMatchEnd?(result: OnlineMatchResult): void;
   /** Ação recusada. A conexão continua de pé. */
   onError?(code: OnlineErrorCode, message: string): void;
-  /** Sem online agora: ofereça estes adversários offline. Dispara uma vez por tentativa. */
-  onFallback?(fallback: { reason: FallbackReason; battles: UtSquadBattle[] }): void;
+  /** A fila está demorando: ofereça um ataque na Arena. A busca continua. */
+  onArenaOffer?(opponents: ArenaOpponent[]): void;
+  /** Sem online agora: ofereça estes adversários. Dispara uma vez por tentativa. arena traz só clubes da casa sem servidor. */
+  onFallback?(fallback: { reason: FallbackReason; battles: UtSquadBattle[]; arena: ArenaOpponent[] }): void;
 }
 
 export interface OnlineClientOptions {
@@ -45,6 +55,8 @@ export interface OnlineClientOptions {
   url?: string;
   club: OnlineClub;
   callbacks: OnlineCallbacks;
+  /** Conta da Arena (state.arena.credentials). Com ela, a fila vale o ELO da conta e a Cria da Base evolui. */
+  account?: ArenaCredentials | null;
   /** Os Squad Battles do save. */
   fallbackBattles: () => UtSquadBattle[];
   connectTimeoutMs?: number;
@@ -53,6 +65,10 @@ export interface OnlineClientOptions {
   maxReconnects?: number;
   /** Dobra a cada tentativa, até 5 s. */
   reconnectDelayMs?: number;
+  /** De quanto em quanto tempo perguntar se o servidor está lá. */
+  pingMs?: number;
+  /** Pergunta sem resposta por este tempo conta como queda. No celular a conexão morre sem avisar. */
+  silenceMs?: number;
 }
 
 export interface UtOnlineClient {
@@ -82,16 +98,32 @@ export function defaultUtServerUrl(): string {
   return `${page?.protocol === 'https:' ? 'wss' : 'ws'}://${page?.hostname || 'localhost'}:${DEFAULT_UT_SERVER_PORT}`;
 }
 
+/** Cliente da Arena no mesmo servidor do PvP. */
+export const connectArena = (options: Partial<ArenaClientOptions> = {}): UtArenaClient =>
+  createUtArenaClient({ ...options, url: options.url ?? defaultUtServerUrl() });
+
 const MAX_RECONNECT_DELAY_MS = 5000;
+const FALLBACK_OPPONENTS = 6;
+const QUEUE_RECONNECTS = 3;
 
 export function createUtOnlineClient(options: OnlineClientOptions): UtOnlineClient {
   const {
-    club, callbacks: on, fallbackBattles, connectTimeoutMs = 5000, queueTimeoutMs = 60_000, maxReconnects = 6, reconnectDelayMs = 500,
+    club, callbacks: on, fallbackBattles, connectTimeoutMs = 5000, queueTimeoutMs = 60_000, maxReconnects = 10, reconnectDelayMs = 500,
+    pingMs = 10_000, silenceMs = 15_000,
   } = options;
+  const entry = { club, delta: true, ...(options.account ? { account: options.account } : {}) };
   let status: OnlineStatus = 'IDLE';
   let session: OnlineSession | null = null;
   let socket: WebSocket | null = null;
   let attempts = 0;
+  /** Última partida recebida, base do próximo delta. */
+  let state: Message<'MATCH_STATE'> | null = null;
+  /** O último delta não encaixou e o estado inteiro já foi pedido. */
+  let resyncing = false;
+  let heardAt = 0;
+  /** Está na fila: uma queda agora volta para ela, em vez de desistir. */
+  let searching = false;
+  let pingTimer: ReturnType<typeof setInterval> | undefined;
   let connectTimer: ReturnType<typeof setTimeout> | undefined;
   let queueTimer: ReturnType<typeof setTimeout> | undefined;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -105,6 +137,7 @@ export function createUtOnlineClient(options: OnlineClientOptions): UtOnlineClie
     clearTimeout(connectTimer);
     clearTimeout(queueTimer);
     clearTimeout(retryTimer);
+    clearInterval(pingTimer);
   };
   const send = (message: ClientMessage) => {
     if (socket?.readyState === 1) socket.send(JSON.stringify(message));
@@ -123,31 +156,38 @@ export function createUtOnlineClient(options: OnlineClientOptions): UtOnlineClie
 
   function stop(next: OnlineStatus) {
     clearTimers();
+    searching = false;
+    state = null;
     drop();
     setStatus(next);
   }
 
-  function fallBack(reason: FallbackReason) {
+  function fallBack(reason: FallbackReason, arena = nearestCommunity(club.elo, FALLBACK_OPPONENTS)) {
     if (status === 'FALLBACK' || status === 'CLOSED' || status === 'FINISHED') return;
     session = null;
     stop('FALLBACK');
-    on.onFallback?.({ reason, battles: fallbackBattles() });
+    on.onFallback?.({ reason, battles: fallbackBattles(), arena });
   }
 
   /** A conexão caiu ou nem abriu. */
   function lost(opened: boolean) {
     clearTimeout(connectTimer);
-    if (!session) return fallBack(opened ? 'CONNECTION_LOST' : 'SERVER_UNREACHABLE');
-    if (attempts >= maxReconnects) return fallBack('CONNECTION_LOST');
+    clearInterval(pingTimer);
+    if (!session && !searching) return fallBack(opened ? 'CONNECTION_LOST' : 'SERVER_UNREACHABLE');
+    // Quem só estava na fila não perde nada: melhor oferecer outra coisa logo.
+    if (attempts >= (session ? maxReconnects : Math.min(QUEUE_RECONNECTS, maxReconnects))) return fallBack('CONNECTION_LOST');
     setStatus('RECONNECTING');
-    const { roomCode, token } = session;
-    retryTimer = setTimeout(() => connect({ type: 'REJOIN', roomCode, token }), Math.min(MAX_RECONNECT_DELAY_MS, reconnectDelayMs * 2 ** attempts));
+    const again: ClientMessage = session
+      ? { type: 'REJOIN', roomCode: session.roomCode, reconnectToken: session.token, delta: true } : { type: 'JOIN_QUEUE', ...entry };
+    retryTimer = setTimeout(() => connect(again), Math.min(MAX_RECONNECT_DELAY_MS, reconnectDelayMs * 2 ** attempts));
     attempts++;
   }
 
   function connect(first: ClientMessage) {
     clearTimers();
     drop();
+    state = null;
+    resyncing = false;
     let opened = false;
     let current: WebSocket;
     try {
@@ -167,9 +207,23 @@ export function createUtOnlineClient(options: OnlineClientOptions): UtOnlineClie
       opened = true;
       clearTimeout(connectTimer);
       send(first);
+      heardAt = Date.now();
+      // Só conta silêncio depois de uma pergunta sem resposta: aba em segundo plano atrasa o timer e não é queda.
+      let askedAt = 0;
+      pingTimer = setInterval(() => {
+        const waiting = askedAt > heardAt;
+        if (waiting && Date.now() - askedAt >= silenceMs) {
+          // Trocou de Wi-Fi para 4G: o navegador ainda acha que está conectado.
+          drop();
+          return lost(true);
+        }
+        if (!waiting) askedAt = Date.now();
+        return send({ type: 'PING' });
+      }, pingMs);
     };
     current.onmessage = (event) => {
       if (socket !== current) return;
+      heardAt = Date.now();
       let message: ServerMessage;
       try {
         message = JSON.parse(String(event.data)) as ServerMessage;
@@ -189,25 +243,45 @@ export function createUtOnlineClient(options: OnlineClientOptions): UtOnlineClie
   function receive(message: ServerMessage) {
     switch (message.type) {
       case 'QUEUED':
+        searching = true;
         setStatus('QUEUED');
+        clearTimeout(queueTimer);
         queueTimer = setTimeout(() => fallBack('QUEUE_TIMEOUT'), queueTimeoutMs);
         return on.onQueued?.(message.position);
       case 'QUEUE_TIMEOUT':
-        return fallBack('QUEUE_TIMEOUT');
+        return fallBack('QUEUE_TIMEOUT', message.arena);
+      case 'ARENA_OFFER': return on.onArenaOffer?.(message.opponents);
       case 'ROOM_CREATED':
+        // Sair do navegador para mandar o código ao amigo derruba a conexão no celular: a chave traz de volta.
+        attempts = 0;
+        session = { roomCode: message.roomCode, token: message.reconnectToken ?? message.token };
         setStatus('WAITING_FRIEND');
         return on.onRoomCreated?.(message.roomCode);
       case 'ROOM_JOINED':
         clearTimeout(queueTimer);
+        searching = false;
         attempts = 0;
-        session = { roomCode: message.roomCode, token: message.token };
+        session = { roomCode: message.roomCode, token: message.reconnectToken ?? message.token };
         setStatus('PLAYING');
         return on.onOpponent?.(message.opponent, session);
       case 'VETO_STATE': return on.onVeto?.(message);
       case 'FREEZE_START': return on.onFreezeStart?.(message);
       case 'FREEZE_ACK': return on.onFreezeAck?.(message);
       case 'OPPONENT_READY': return on.onOpponentReady?.(message.round);
-      case 'MATCH_STATE': return on.onMatchState?.(message);
+      case 'MATCH_STATE':
+        state = message;
+        resyncing = false;
+        return on.onMatchState?.(message);
+      case 'DELTA': {
+        if (!state || state.seq !== message.base) {
+          // Um pedido só: os deltas seguintes também não vão encaixar até o estado inteiro chegar.
+          if (!resyncing) send({ type: 'RESYNC' });
+          resyncing = true;
+          return undefined;
+        }
+        state = { ...applyPatch(state, message.patch), seq: message.seq };
+        return on.onMatchState?.(state);
+      }
       case 'QUICK_CALL_ACK': return on.onQuickCallAck?.(message.call, message.round);
       case 'TIMEOUT_START': return on.onTimeoutStart?.(message);
       case 'TIMEOUT_END': return on.onTimeoutEnd?.();
@@ -224,7 +298,7 @@ export function createUtOnlineClient(options: OnlineClientOptions): UtOnlineClie
         // A sala sumiu enquanto a conexão estava fora: não há para onde voltar.
         if (status === 'RECONNECTING' && message.code === 'ROOM_NOT_FOUND') return fallBack('CONNECTION_LOST');
         // Entrada recusada: volta ao começo para o jogador tentar outra sala.
-        if (status === 'CONNECTING') stop('IDLE');
+        if (status === 'CONNECTING' || (status === 'RECONNECTING' && !session)) stop('IDLE');
         return on.onError?.(message.code, message.message);
       case 'QUEUE_LEFT':
       case 'PONG':
@@ -243,15 +317,15 @@ export function createUtOnlineClient(options: OnlineClientOptions): UtOnlineClie
   return {
     get status() { return status; },
     get session() { return session; },
-    joinQueue: () => begin({ type: 'JOIN_QUEUE', club }),
-    createRoom: () => begin({ type: 'CREATE_ROOM', club }),
-    joinRoom: (roomCode) => begin({ type: 'JOIN_ROOM', roomCode: roomCode.trim().toUpperCase(), club }),
+    joinQueue: () => begin({ type: 'JOIN_QUEUE', ...entry }),
+    createRoom: () => begin({ type: 'CREATE_ROOM', ...entry }),
+    joinRoom: (roomCode) => begin({ type: 'JOIN_ROOM', roomCode: roomCode.trim().toUpperCase(), ...entry }),
     resume: (saved) => {
       if (status !== 'IDLE' && status !== 'CLOSED') return;
       session = saved;
       attempts = 0;
       setStatus('RECONNECTING');
-      connect({ type: 'REJOIN', ...saved });
+      connect({ type: 'REJOIN', roomCode: saved.roomCode, reconnectToken: saved.token, delta: true });
     },
     banMap: (mapId) => send({ type: 'VETO_BAN', mapId }),
     decideFreeze: (round, buyType, planId) => send({ type: 'FREEZE_DECISION', round, buyType, planId }),

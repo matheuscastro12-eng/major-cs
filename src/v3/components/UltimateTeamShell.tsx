@@ -2,43 +2,53 @@ import { useEffect, useRef, useState, lazy, Suspense } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import * as U from "../engine/ut/utEngine";
 import { createUtOnlineClient } from "../engine/ut/onlineClient";
-import type { UtOnlineClient } from "../engine/ut/onlineClient";
+import type { OnlineStatus, UtOnlineClient } from "../engine/ut/onlineClient";
 import type { ServerMessage } from "../engine/ut/protocol";
 import type { ProfileMatch } from "../engine/profile";
 import type { LiveMatchState } from "../types";
 import { MAP_TACTICAL_PLANS } from "../data/maps";
 import { playPackReveal } from "../audio/soundEngine";
-import Portrait from "./PlayerJerseyPortrait";
+import { ShellHead, Tabs } from "./ui";
+import ArenaPanel from "./ut/ArenaPanel";
+import { cardSticker } from "./ut/adapters";
+import CapsulePanel from "./ut/CapsulePanel";
+import EvolutionPanel from "./ut/EvolutionPanel";
+import Foil, { CardPortrait } from "./ut/Foil";
+import SquadPanel from "./ut/SquadPanel";
+import SwissPanel from "./ut/SwissPanel";
+import TotwPanel from "./ut/TotwPanel";
 const Live = lazy(() => import("./LiveMatchScreen"));
 type Props = {
   s: U.UtState | null;
   set: Dispatch<SetStateAction<U.UtState | null>>;
   tab: string;
   record: (m: ProfileMatch) => void;
+  muted: boolean;
+  onToggleMute: () => void;
 };
-function Foil({ c }: { c: U.UtCard }) {
-  return (
-    <div className={"foil " + c.rarity}>
-      <strong>
-        {c.overall} · {c.role}
-      </strong>
-      <Portrait
-        nick={c.nick}
-        originalClubId={c.realClubId}
-        displayClubId={c.realClubId}
-        showOrgBadge
-      />
-      <strong>{c.nick}</strong>
-      {c.nationality} / {c.rarity} · {c.serial}
-    </div>
-  );
-}
+const DIFFICULTY: Record<U.UtDifficulty, string> = {
+  AMADOR: "Amador",
+  PRO: "Pro",
+  LENDARIO: "Lendário",
+  ULTIMATE: "Ultimate",
+};
+const STATUS: Partial<Record<OnlineStatus, string>> = {
+  CONNECTING: "Conectando…",
+  QUEUED: "Na fila. Procurando alguém do seu ELO…",
+  WAITING_FRIEND: "Sala criada. Mande o código para quem vai jogar.",
+  PLAYING: "Partida em andamento.",
+  RECONNECTING: "Conexão caiu. Voltando…",
+  CLOSED: "Você saiu.",
+};
 function Online({
   s,
   set,
   record,
-}: Pick<Props, "set" | "record"> & { s: U.UtState }) {
-  const client = useRef<UtOnlineClient | null>(null),
+  muted,
+  onToggleMute,
+}: Omit<Props, "s" | "tab"> & { s: U.UtState }) {
+  const [client, hold] = useState<UtOnlineClient | null>(null),
+    latest = useRef(s),
     [status, report] = useState(""),
     [code, C] = useState(""),
     [match, M] = useState<LiveMatchState>(),
@@ -52,22 +62,24 @@ function Online({
     [plan, A] = useState("");
   useEffect(() => {
     const id = setInterval(() => T((t) => Math.max(0, t - 1)), 1000);
-    return () => {
-      clearInterval(id);
-      client.current?.disconnect();
-    };
+    return () => clearInterval(id);
   }, []);
+  useEffect(() => {
+    latest.current = s;
+  }, [s]);
+  // Trocar de cliente ou sair da aba encerra a conexão anterior.
+  useEffect(() => () => client?.disconnect(), [client]);
   function connect(action: string) {
     const club = U.toOnlineClub(s);
     if (!club) return report("Complete o quinteto");
-    client.current?.disconnect();
     M(undefined);
     P(undefined);
     const c = createUtOnlineClient({
       club,
+      account: s.arena?.credentials,
       fallbackBattles: () => s.squadBattles,
       callbacks: {
-        onStatus: report,
+        onStatus: (status) => report(STATUS[status] ?? ""),
         onRoomCreated: C,
         onError: (_, m) => report(m),
         onVeto: (v) => {
@@ -92,7 +104,7 @@ function Online({
         },
         onMatchEnd: (r) => {
           P(undefined);
-          const n = U.applyOnlineResult(s, r).state;
+          const n = U.applyOnlineResult(latest.current, r).state;
           set(n);
           record({
             id: r.matchId,
@@ -108,10 +120,13 @@ function Online({
               r.scoreOpponent,
           );
         },
-        onFallback: () => report("Sem conexão · escolha um Squad Battle"),
+        onFallback: () =>
+          report(
+            "Ninguém do outro lado agora. Jogue um Squad Battle ou a Arena.",
+          ),
       },
     });
-    client.current = c;
+    hold(c);
     if (action === "fila") c.joinQueue();
     else if (action === "criar") c.createRoom();
     else c.joinRoom(code);
@@ -120,18 +135,25 @@ function Online({
     <>
       <section>
         <h2>Rivals / ELO {s.elo}</h2>
-        <button onClick={() => connect("fila")}>Buscar por ELO</button>
-        <button onClick={() => connect("criar")}>Criar sala</button>
-        <input
-          placeholder="Código"
-          maxLength={6}
-          value={code}
-          onChange={(e) => C(e.target.value.toUpperCase())}
-        />
-        <button disabled={code.length !== 6} onClick={() => connect("entrar")}>
-          Entrar
-        </button>
-        <button onClick={() => client.current?.leave()}>Sair</button>
+        <div className="flex">
+          <button onClick={() => connect("fila")}>Buscar por ELO</button>
+          <button onClick={() => connect("criar")}>Criar sala</button>
+          <input
+            placeholder="Código"
+            maxLength={6}
+            value={code}
+            onChange={(e) => C(e.target.value.toUpperCase())}
+          />
+          <button
+            disabled={code.length !== 6}
+            onClick={() => connect("entrar")}
+          >
+            Entrar
+          </button>
+          <button disabled={!client} onClick={() => client?.leave()}>
+            Sair
+          </button>
+        </div>
         <p>{status}</p>
         <div className={phase ? "decision" : ""}>
           {phase && (
@@ -147,7 +169,7 @@ function Online({
               <button
                 disabled={!phase.yourTurn}
                 key={id}
-                onClick={() => client.current?.banMap(id)}
+                onClick={() => client?.banMap(id)}
               >
                 Ban {id}
               </button>
@@ -171,7 +193,7 @@ function Online({
                   key={b}
                   disabled={lock}
                   onClick={() =>
-                    client.current?.decideFreeze(phase.round, b, plan || null)
+                    client?.decideFreeze(phase.round, b, plan || null)
                   }
                 >
                   {b}
@@ -181,12 +203,16 @@ function Online({
           )}
         </div>
       </section>
-      {match && client.current && (
+      {match && client && (
         <Suspense>
           <Live
             key={match.id}
             initial={match}
-            online={{ client: client.current, timeout }}
+            online={{ client, timeout }}
+            life={null}
+            weaponSticker={cardSticker(s)}
+            muted={muted}
+            onToggleMute={onToggleMute}
             tag={s.clubTag}
             home=""
             solo={null}
@@ -215,10 +241,14 @@ function Online({
             }}
           >
             <small>
-              {b.difficulty} / {b.avgOverall} OVR
+              {DIFFICULTY[b.difficulty]} / {b.avgOverall} OVR
             </small>
             <strong>{b.clubName}</strong>
-            {b.result ?? "Jogar"} · {b.rewardCoins} coins
+            {b.result
+              ? b.result === "V"
+                ? "Vencida"
+                : "Perdida"
+              : "Jogar"} · {b.rewardCoins.toLocaleString("pt-BR")} moedas
           </button>
         ))}
       </div>
@@ -228,7 +258,14 @@ function Online({
     </>
   );
 }
-export default function UT({ s, set, tab, record }: Props) {
+export default function UT({
+  s,
+  set,
+  tab,
+  record,
+  muted,
+  onToggleMute,
+}: Props) {
   const [msg, say] = useState(""),
     [cards, reveal] = useState<U.UtCard[]>([]),
     [selected, pick] = useState<string[]>([]),
@@ -243,10 +280,33 @@ export default function UT({ s, set, tab, record }: Props) {
   }, [set, tab]);
   if (!s)
     return (
-      <main>
+      <main className="enroll">
         <div className="banner utArt">
+          <div className="samples" aria-label="Prévia do catálogo">
+            {U.UT_CARD_CATALOG.filter(
+              (c) =>
+                c.rarity === "MAJOR FOIL" &&
+                ["ZywOo", "FalleN"].includes(c.nick),
+            ).map((c) => (
+              <div key={c.templateId} className="foil FOIL">
+                <CardPortrait
+                  nick={c.nick}
+                  club={c.realClubId}
+                  metric={c.overall}
+                  role={c.role}
+                />
+                <div className="edition">{c.rarity}</div>
+              </div>
+            ))}
+          </div>
+          <small>Online / PvP</small>
           <h1>Ultimate Team</h1>
+          <p>
+            Escolha o nome e a sigla do seu clube para receber o primeiro
+            elenco.
+          </p>
           <form
+            className="flex"
             onSubmit={(e) => {
               e.preventDefault();
               const v = new FormData(e.currentTarget);
@@ -258,8 +318,19 @@ export default function UT({ s, set, tab, record }: Props) {
               );
             }}
           >
-            <input required name="club" placeholder="Clube" />
-            <input required name="tag" placeholder="TAG" maxLength={5} />
+            <input
+              required
+              name="club"
+              aria-label="Clube"
+              placeholder="Clube"
+            />
+            <input
+              required
+              name="tag"
+              aria-label="Sigla"
+              placeholder="TAG"
+              maxLength={5}
+            />
             <button className="action">Criar clube</button>
           </form>
         </div>
@@ -270,20 +341,47 @@ export default function UT({ s, set, tab, record }: Props) {
     say(r.message);
   }
   const active = U.getActiveSquad(s),
-    chem = U.computeUtChemistry(active),
     bench = s.clubCards.filter((c) => !active.includes(c));
   return (
-    <main>
-      <div className="flex">
-        {["hub", "packs", "dme", "leilao", "online"].map((k) => (
-          <a className={tab === k ? "on" : ""} href={"#ut/" + k} key={k}>
-            {k}
-          </a>
-        ))}
-        <strong>{s.utCoins.toLocaleString("pt-BR")} coins</strong>
-        {s.division} / {s.elo} ELO
-      </div>
-      <h1>{s.clubName}</h1>
+    <main className="utShell">
+      <ShellHead
+        mark={s.clubTag}
+        label="Ultimate Team"
+        title={s.clubName}
+        stats={[
+          ["Moedas", s.utCoins.toLocaleString("pt-BR")],
+          ["Divisão", s.division.replace("DIV_", "").replace("ELITE", "Elite")],
+          ["Elo Rivals", s.elo],
+        ]}
+      />
+      <Tabs
+        label="Ultimate Team"
+        base="#ut/"
+        value={tab}
+        items={[
+          { id: "hub", label: "Elenco e química" },
+          { id: "arena", label: "Arena PvP" },
+          { id: "suico", label: "Suíço" },
+          { id: "totw", label: "Seleção da Semana" },
+          { id: "evolucao", label: "Evolução" },
+          {
+            id: "capsulas",
+            label: "Cápsulas",
+            badge: Object.values(s.unopenedCapsules ?? {}).reduce(
+              (a, b) => a + b,
+              0,
+            ),
+          },
+          {
+            id: "packs",
+            label: "Packs",
+            badge: Object.values(s.unopenedPacks).reduce((a, b) => a + b, 0),
+          },
+          { id: "dme", label: "DME" },
+          { id: "leilao", label: "Mercado" },
+          { id: "online", label: "Rivals ao vivo" },
+        ]}
+      />
       {s.liveMatch && (
         <a className="action" href="#ut/partida">
           Retomar partida
@@ -291,21 +389,39 @@ export default function UT({ s, set, tab, record }: Props) {
       )}
       <output>{msg}</output>
       {tab === "online" ? (
-        <Online s={s} set={set} record={record} />
+        <Online
+          s={s}
+          set={set}
+          record={record}
+          muted={muted}
+          onToggleMute={onToggleMute}
+        />
+      ) : tab === "arena" ? (
+        <ArenaPanel s={s} set={set} run={run} record={record} />
+      ) : tab === "suico" ? (
+        <SwissPanel s={s} set={set} run={run} record={record} />
+      ) : tab === "totw" ? (
+        <TotwPanel s={s} set={set} run={run} />
+      ) : tab === "evolucao" ? (
+        <EvolutionPanel s={s} set={set} run={run} record={record} />
+      ) : tab === "capsulas" ? (
+        <CapsulePanel s={s} set={set} run={run} />
       ) : tab === "packs" ? (
         <>
-          <div className="grid">
+          <div className="grid store">
             {U.UT_PACK_CATALOG.map((a) => (
               <section key={a.id}>
                 <h2>{a.name}</h2>
                 {a.description}
                 {Object.entries(a.odds).map(([k, v]) => (
-                  <p key={k}>
-                    {k}　{+(v * 100).toFixed(3)}%
-                  </p>
+                  <div className="row line" key={k}>
+                    <span>{k}</span>
+                    <b>{+(v * 100).toFixed(3)}%</b>
+                  </div>
                 ))}
                 <button
                   className="action"
+                  disabled={!s.unopenedPacks[a.id] && s.utCoins < a.price}
                   onClick={() => {
                     const r = U.openUtPack(s, a.id);
                     run(r);
@@ -317,7 +433,11 @@ export default function UT({ s, set, tab, record }: Props) {
                       );
                   }}
                 >
-                  Abrir / {s.unopenedPacks[a.id] ? "Grátis" : a.price}
+                  {s.unopenedPacks[a.id]
+                    ? `Abrir (${s.unopenedPacks[a.id]} no estoque)`
+                    : s.utCoins < a.price
+                      ? `Faltam ${(a.price - s.utCoins).toLocaleString("pt-BR")}`
+                      : `Abrir por ${a.price.toLocaleString("pt-BR")}`}
                 </button>
               </section>
             ))}
@@ -330,7 +450,7 @@ export default function UT({ s, set, tab, record }: Props) {
         </>
       ) : tab === "dme" ? (
         <>
-          <div className="grid">
+          <div className="grid challenges">
             {U.UT_SBC_CATALOG.map((a) => {
               const v = U.evaluateSbc(
                 a,
@@ -383,7 +503,7 @@ export default function UT({ s, set, tab, record }: Props) {
           <button onClick={() => list(!sell)}>
             {sell ? "Ver leilões" : "Listar minha carta"}
           </button>
-          <div className="cards">
+          <div className="cards auctions">
             {sell
               ? bench
                   .filter((c) => !c.untradeable)
@@ -406,8 +526,22 @@ export default function UT({ s, set, tab, record }: Props) {
                         }}
                       >
                         <Foil c={c} />
-                        <input type="number" name="min" defaultValue={r.min} />
-                        <input type="number" name="max" defaultValue={r.max} />
+                        <label>
+                          Lance mínimo
+                          <input
+                            type="number"
+                            name="min"
+                            defaultValue={r.min}
+                          />
+                        </label>
+                        <label>
+                          Compra direta
+                          <input
+                            type="number"
+                            name="max"
+                            defaultValue={r.max}
+                          />
+                        </label>
                         <button>Listar</button>
                       </form>
                     );
@@ -437,39 +571,7 @@ export default function UT({ s, set, tab, record }: Props) {
           </div>
         </>
       ) : (
-        <>
-          <h2>
-            Química {chem.total}/33 <progress max="33" value={chem.total} />
-          </h2>
-          País {chem.breakdown.nationalityLinks} / Clube{" "}
-          {chem.breakdown.clubLinks} / Funções{" "}
-          {chem.breakdown.positionPoints + chem.breakdown.roleBonus}
-          <div className="cards">
-            {active.map((c) => (
-              <Foil key={c.id} c={c} />
-            ))}
-          </div>
-          <a href="#ut/online" className="action">
-            Rivals / Squad Battles →
-          </a>
-          <h2>
-            Reservas{" "}
-            <button onClick={() => run(U.autoBuildSquad(s))}>
-              Escalar automaticamente
-            </button>
-          </h2>
-          <div className="cards">
-            {bench.map((c) => (
-              <button
-                key={c.id}
-                onClick={() => run(U.setSquadCard(s, c.role, c.id))}
-              >
-                <Foil c={c} />
-                Escalar {c.role}
-              </button>
-            ))}
-          </div>
-        </>
+        <SquadPanel s={s} run={run} />
       )}
     </main>
   );

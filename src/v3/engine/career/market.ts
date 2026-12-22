@@ -3,7 +3,7 @@ import { ACADEMY_PROSPECTS_POOL, marketBuyoutK, marketSalaryK } from '../../data
 import type { RealClub, RealPlayer, RegionId } from '../../data/realTeams.ts';
 import { clamp, formatMoneyK } from '../career.ts';
 import {
-  benchOf, book, ensureFiveStarters, getUserClub, MAX_ROSTER, pushInbox, pushNews, rngFor, shiftChemistry,
+  benchOf, book, ensureFiveStarters, getUserClub, hiredStaffLevel, MAX_ROSTER, pushInbox, pushNews, rngFor, shiftChemistry,
   staffLevel, startersOf, syncFinances, updateClub, updateUserPlayers, absWeek, mean,
 } from './shared.ts';
 import type {
@@ -16,6 +16,8 @@ const MAX_CONTRACT_MONTHS = 36;
 
 const validContract = (salaryK: number, months: number) => Number.isFinite(salaryK) && salaryK > 0
   && Number.isInteger(months) && months >= MIN_CONTRACT_MONTHS && months <= MAX_CONTRACT_MONTHS;
+
+const FROZEN_MESSAGE = 'O conselho congelou o mercado até o fim do ultimato.';
 
 type Answer = Pick<TransferNegotiation, 'kind' | 'status' | 'offeredK' | 'counterK' | 'message'>;
 
@@ -80,6 +82,7 @@ export function signFreeAgent(state: FmCareerState, freeAgentId: string, salaryK
   const reply = (status: Answer['status'], counterK: number | null, message: string) =>
     ({ kind: 'AGENTE_LIVRE', status, offeredK: salaryK, counterK, message }) as const;
   const free = { id: player.clubId, name: 'Agente livre' };
+  if (state.boardroom.ultimatum) return record(state, player, free, reply('RECUSADA', null, FROZEN_MESSAGE));
   if (club.players.length >= MAX_ROSTER) {
     return record(state, player, free, reply('RECUSADA', null, `Elenco cheio: o limite é de ${MAX_ROSTER} jogadores.`));
   }
@@ -108,7 +111,7 @@ export function transferAskK(club: RealClub, player: RealPlayer): number {
 }
 
 export const loanFeeK = (player: RealPlayer) => Math.max(3, Math.round(player.buyoutK * 0.15));
-const swapValueK = (player: RealPlayer) => Math.round(player.buyoutK * 0.85);
+export const swapValueK = (player: RealPlayer) => Math.round(player.buyoutK * 0.85);
 
 /**
  * Proposta a um clube rival. O clube aceita no preço, contrapropõe a partir de 70% e recusa abaixo.
@@ -126,6 +129,7 @@ export function submitTransferBid(
 
   const reply = (status: Answer['status'], counterK: number | null, message: string) =>
     record(state, player, seller, { kind: offer.type, status, offeredK: offer.cashK, counterK, message });
+  if (state.boardroom.ultimatum) return reply('RECUSADA', null, FROZEN_MESSAGE);
   if (player.loan || swap?.loan) return reply('RECUSADA', null, 'Jogador emprestado não pode ser negociado.');
   if (offer.cashK > user.balanceK) return reply('RECUSADA', null, 'A diretoria barrou: não há caixa para essa proposta.');
   if (!swap && user.players.length >= MAX_ROSTER) {
@@ -218,7 +222,7 @@ export const staffCostK = (nextLevel: number) => 12 * nextLevel;
 
 /** Contrata no nível 1 ou sobe um nível. Sem caixa ou no nível máximo, devolve o mesmo estado. */
 export function hireOrUpgradeStaff(state: FmCareerState, role: StaffRole): FmCareerState {
-  const level = staffLevel(state, role) + 1;
+  const level = hiredStaffLevel(state, role) + 1;
   const costK = staffCostK(level);
   if (level > MAX_STAFF_LEVEL || getUserClub(state).balanceK < costK) return state;
   const { label, name, effect } = STAFF_CATALOG[role];

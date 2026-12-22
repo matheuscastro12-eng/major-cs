@@ -1,0 +1,291 @@
+// Texturas procedurais em DataTexture: funcionam no navegador e no Vitest em node, sem canvas.
+import * as THREE from 'three';
+import type { GroundKind, SurfaceKind } from './mapThemes.ts';
+
+export type Rand = () => number;
+
+export function seeded(seed: number): Rand {
+  let s = seed >>> 0 || 1;
+  return () => {
+    s = (Math.imul(s ^ (s >>> 15), 1 | s) + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 7), 61 | s) ^ s;
+    t = (t ^ (t >>> 14)) >>> 0;
+    return t / 4294967296;
+  };
+}
+
+/** Ruído de valor que se repete a cada `period` células, 0..1. */
+export function tileNoise(seed: number): (x: number, y: number, period: number) => number {
+  const rand = seeded(seed);
+  const table = Float32Array.from({ length: 4096 }, rand);
+  const at = (x: number, y: number, p: number) => {
+    const i = ((x % p) + p) % p;
+    const j = ((y % p) + p) % p;
+    return table[(i * 73 + j * 1259 + p * 31) & 4095];
+  };
+  return (x, y, period) => {
+    const i = Math.floor(x);
+    const j = Math.floor(y);
+    const u = (x - i) ** 2 * (3 - 2 * (x - i));
+    const v = (y - j) ** 2 * (3 - 2 * (y - j));
+    const a = at(i, j, period) * (1 - u) + at(i + 1, j, period) * u;
+    const b = at(i, j + 1, period) * (1 - u) + at(i + 1, j + 1, period) * u;
+    return a * (1 - v) + b * v;
+  };
+}
+
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+const smooth = (a: number, b: number, v: number) => {
+  const t = clamp01((v - a) / (b - a));
+  return t * t * (3 - 2 * t);
+};
+
+/** luz = brilho relativo, accent = quanto usa a segunda cor, rough = rugosidade, height = relevo. */
+interface Texel { light: number; accent: number; rough: number; height: number }
+
+type Painter = (u: number, v: number, fbm: (scale: number, octaves?: number) => number) => Texel;
+
+/** Fiada de tijolos ou blocos, com junta. Devolve a altura e um sorteio por peça. */
+function courses(u: number, v: number, cols: number, rows: number, joint: number, wobble: number) {
+  const row = Math.floor(v * rows);
+  const x = u * cols + (row % 2) * 0.5;
+  const col = Math.floor(x);
+  const fx = x - col;
+  const fy = v * rows - row;
+  const jx = joint * (cols / rows);
+  const edge = Math.min(Math.min(fx, 1 - fx) / jx, Math.min(fy, 1 - fy) / joint) + wobble;
+  const id = Math.abs(Math.sin(((col + cols) % cols) * 127.1 + row * 311.7) * 43758.5453) % 1;
+  return { height: smooth(0.35, 1.1, edge), id };
+}
+
+const PAINTERS: Record<SurfaceKind | GroundKind, Painter> = {
+  plaster: (u, v, fbm) => {
+    const patch = smooth(0.6, 0.68, fbm(4, 4));
+    const brick = courses(u, v, 14, 32, 0.12, 0);
+    const stain = fbm(3, 5);
+    const pits = fbm(48, 2);
+    return {
+      light: (0.86 + stain * 0.22 + pits * 0.06) * (1 - patch) + patch * (0.62 + brick.id * 0.3) * (0.62 + brick.height * 0.38),
+      accent: patch * 0.9 + smooth(0.55, 0.85, stain) * 0.18,
+      rough: 0.9,
+      height: (1 - patch) * (0.75 + pits * 0.1 + stain * 0.08) + patch * brick.height * 0.55,
+    };
+  },
+  brick: (u, v, fbm) => {
+    const patch = smooth(0.44, 0.52, fbm(3, 4));
+    const brick = courses(u, v, 14, 32, 0.12, (fbm(32, 2) - 0.5) * 0.5);
+    const grain = fbm(64, 2);
+    return {
+      light: (0.72 + brick.id * 0.36) * (0.6 + brick.height * 0.4) * (1 - patch) + patch * (0.9 + fbm(8, 3) * 0.16),
+      accent: (1 - patch) * (0.55 + brick.id * 0.35),
+      rough: 0.88,
+      height: (1 - patch) * brick.height * 0.7 + patch * (0.85 + grain * 0.08),
+    };
+  },
+  stone: (_u, _v, fbm) => {
+    const block = courses(_u, _v, 5, 10, 0.05, (fbm(24, 3) - 0.5) * 0.9);
+    const wear = fbm(12, 4);
+    return {
+      light: (0.76 + block.id * 0.24 + wear * 0.2) * (0.68 + block.height * 0.32),
+      accent: smooth(0.5, 0.8, fbm(3, 4)) * 0.5 + (1 - block.height) * 0.4,
+      rough: 0.92,
+      height: block.height * (0.72 + wear * 0.28),
+    };
+  },
+  concrete: (u, v, fbm) => {
+    const seam = Math.min(...[u * 2, v * 2].map((x) => Math.abs(x - Math.round(x)))) / 2;
+    const line = smooth(0.001, 0.006, seam);
+    const stain = fbm(4, 5);
+    const drip = fbm(16, 2) * smooth(0.4, 0.9, fbm(2, 2));
+    return {
+      light: (0.8 + stain * 0.32 - drip * 0.16) * (0.6 + line * 0.4),
+      accent: smooth(0.62, 0.82, stain) * 0.25,
+      rough: 0.82 + stain * 0.12,
+      height: 0.5 + line * 0.35 + fbm(64, 2) * 0.12,
+    };
+  },
+  metal: (u, _v, fbm) => {
+    const wave = Math.abs(Math.sin(u * Math.PI * 24));
+    const rust = smooth(0.58, 0.75, fbm(5, 5));
+    return { light: 0.7 + wave * 0.3 - rust * 0.2, accent: rust, rough: 0.5 + rust * 0.4, height: wave * 0.8 };
+  },
+  sand: (_u, v, fbm) => {
+    const drift = fbm(5, 5);
+    const ripple = Math.sin((v * 22 + fbm(4, 3) * 5) * Math.PI * 2) * 0.5 + 0.5;
+    const pebble = smooth(0.78, 0.9, fbm(56, 1));
+    return {
+      light: 0.8 + drift * 0.28 + ripple * 0.05 - pebble * 0.2, accent: smooth(0.55, 0.85, drift) * 0.4, rough: 0.97,
+      height: 0.3 + drift * 0.35 + ripple * 0.14 + pebble * 0.3,
+    };
+  },
+  cobble: (u, v, fbm) => {
+    const slab = courses(u, v, 8, 12, 0.07, (fbm(20, 3) - 0.5) * 0.8);
+    const wear = fbm(6, 4);
+    return {
+      light: (0.7 + slab.id * 0.26 + wear * 0.24) * (0.62 + slab.height * 0.38), accent: (1 - slab.height) * 0.5 + wear * 0.15,
+      rough: 0.86 - slab.height * 0.12, height: slab.height * (0.8 + wear * 0.2),
+    };
+  },
+  earth: (_u, _v, fbm) => {
+    const soil = fbm(6, 5);
+    const moss = smooth(0.48, 0.66, fbm(4, 5));
+    const stones = smooth(0.7, 0.82, fbm(22, 2));
+    return {
+      light: 0.68 + soil * 0.4 + stones * 0.22, accent: moss, rough: 0.96 - stones * 0.2, height: soil * 0.55 + stones * 0.4 + moss * 0.1,
+    };
+  },
+};
+
+export interface SurfaceTextures {
+  /** R brilho, G segunda cor, B rugosidade, A relevo. */
+  detail: THREE.DataTexture;
+  normal: THREE.DataTexture;
+}
+
+function finish(texture: THREE.DataTexture): THREE.DataTexture {
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.generateMipmaps = true;
+  texture.anisotropy = 8;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+export function createSurfaceTextures(kind: SurfaceKind | GroundKind, size = 512, seed = 7): SurfaceTextures {
+  const paint = PAINTERS[kind];
+  const noise = tileNoise(seed);
+  const detail = new Uint8Array(size * size * 4);
+  const height = new Float32Array(size * size);
+  let u = 0;
+  let v = 0;
+  const fbm = (scale: number, octaves = 3) => {
+    let sum = 0;
+    let total = 0;
+    let amplitude = 1;
+    let period = scale;
+    for (let o = 0; o < octaves; o++) {
+      sum += noise(u * period, v * period, period) * amplitude;
+      total += amplitude;
+      amplitude *= 0.55;
+      period *= 2;
+    }
+    return sum / total;
+  };
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      u = x / size;
+      v = y / size;
+      const t = paint(u, v, fbm);
+      const o = (x + y * size) * 4;
+      // 0,5 no canal de brilho = cor do tema sem mudança.
+      detail[o] = clamp01(t.light * 0.5) * 255;
+      detail[o + 1] = clamp01(t.accent) * 255;
+      detail[o + 2] = clamp01(t.rough) * 255;
+      detail[o + 3] = clamp01(t.height) * 255;
+      height[x + y * size] = t.height;
+    }
+  }
+  const normal = new Uint8Array(size * size * 4);
+  const h = (x: number, y: number) => height[((x + size) % size) + ((y + size) % size) * size];
+  const strength = size / 110;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const nx = (h(x - 1, y) - h(x + 1, y)) * strength;
+      const ny = (h(x, y - 1) - h(x, y + 1)) * strength;
+      const l = Math.hypot(nx, ny, 1);
+      const o = (x + y * size) * 4;
+      normal[o] = (nx / l * 0.5 + 0.5) * 255;
+      normal[o + 1] = (ny / l * 0.5 + 0.5) * 255;
+      normal[o + 2] = (1 / l * 0.5 + 0.5) * 255;
+      normal[o + 3] = 255;
+    }
+  }
+  return {
+    detail: finish(new THREE.DataTexture(detail, size, size, THREE.RGBAFormat)),
+    normal: finish(new THREE.DataTexture(normal, size, size, THREE.RGBAFormat)),
+  };
+}
+
+/** Disco macio com ruído, para fumaça, fogo, clarão e poeira. */
+export function createPuffTexture(size = 128, seed = 11, hard = 0.0): THREE.DataTexture {
+  const noise = tileNoise(seed);
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const [u, v] = [(x + 0.5) / size, (y + 0.5) / size];
+      const r = Math.hypot(u - 0.5, v - 0.5) * 2;
+      const n = noise(u * 5, v * 5, 5) * 0.6 + noise(u * 11, v * 11, 11) * 0.4;
+      const alpha = smooth(1, hard, r + (n - 0.5) * 0.55 * smooth(0, 0.6, r)) * smooth(1, 0.86, r);
+      const o = (x + y * size) * 4;
+      data[o] = data[o + 1] = data[o + 2] = 205 + n * 50;
+      data[o + 3] = clamp01(alpha) * 255;
+    }
+  }
+  const texture = finish(new THREE.DataTexture(data, size, size, THREE.RGBAFormat));
+  texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
+  return texture;
+}
+
+/** Estrela de clarão da boca do cano. */
+export function createFlashTexture(size = 128, points = 6): THREE.DataTexture {
+  const data = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const [u, v] = [((x + 0.5) / size) * 2 - 1, ((y + 0.5) / size) * 2 - 1];
+      const r = Math.hypot(u, v);
+      const a = Math.atan2(v, u);
+      const ray = Math.abs(Math.cos((a * points) / 2)) ** 9 * (0.75 + 0.25 * Math.cos(a * 2 + 1));
+      const alpha = clamp01(smooth(0.42, 0, r) + smooth(1, 0.05, r) * ray);
+      const core = smooth(0.5, 0, r);
+      const o = (x + y * size) * 4;
+      data[o] = 255;
+      data[o + 1] = 170 + core * 85;
+      data[o + 2] = 70 + core * 170;
+      data[o + 3] = alpha * 255;
+    }
+  }
+  const texture = finish(new THREE.DataTexture(data, size, size, THREE.RGBAFormat));
+  texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+export interface CanvasSurface {
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+}
+
+/** null em node ou navegador sem canvas 2D. Quem chama usa createPatternTexture. */
+export function tryCanvas(width: number, height: number): CanvasSurface | null {
+  try {
+    if (typeof document === 'undefined') return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    return ctx ? { canvas, ctx } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Reserva sem canvas: retângulo da cor pedida com moldura clara. */
+export function createPatternTexture(color: THREE.ColorRepresentation, width = 32, height = 16): THREE.DataTexture {
+  const c = new THREE.Color(color).convertLinearToSRGB();
+  const data = new Uint8Array(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const border = x < 2 || y < 2 || x >= width - 2 || y >= height - 2;
+      const o = (x + y * width) * 4;
+      data[o] = border ? 245 : c.r * 255;
+      data[o + 1] = border ? 245 : c.g * 255;
+      data[o + 2] = border ? 245 : c.b * 255;
+      data[o + 3] = 255;
+    }
+  }
+  const texture = new THREE.DataTexture(data, width, height, THREE.RGBAFormat);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
+  return texture;
+}

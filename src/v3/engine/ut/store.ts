@@ -4,7 +4,7 @@ import type { Rng } from '../../../engine/rng.ts';
 import { REAL_CLUBS } from '../../data/realTeams.ts';
 import { hashSeed } from '../career.ts';
 import {
-  averageOverall, computeUtChemistry, createUtCard, getUtTemplate, PRINT_RUN, rarityRank, squadProblem, UT_CARD_CATALOG, UT_RARITIES,
+  averageOverall, computeUtChemistry, createUtCard, getUtTemplate, parseEvolved, PRINT_RUN, rarityRank, squadProblem, UT_CARD_CATALOG, UT_RARITIES,
 } from './cards.ts';
 import type { UtCard, UtCardTemplate, UtPack, UtPackId, UtRarity, UtResult, UtSbc, UtSbcEvaluation, UtState } from './types.ts';
 
@@ -69,6 +69,10 @@ export function openUtPack(state: UtState, packId: UtPackId, seed?: number): UtR
   return { ...added, ok: true, message: `${pack.name}: ${best.nick} ${best.rarity} de overall ${best.overall}.` };
 }
 
+/** Carta presa a uma trilha da Cria da Base: consumi-la apagaria a evolução junto. */
+export const isEvolving = (state: UtState, card: Pick<UtCard, 'id' | 'templateId'>): boolean =>
+  !!parseEvolved(card.templateId) || Object.values(state.evolutions?.cardIds ?? {}).includes(card.id);
+
 // ─── DMEs ────────────────────────────────────────────────────────────────────
 
 const EUROPE_TIER_1 = REAL_CLUBS.filter((c) => c.tier === 1 && c.region === 'EU').map((c) => c.id);
@@ -129,6 +133,7 @@ export function completeSbc(state: UtState, sbcId: string, cardIds: string[]): U
   const cards = state.clubCards.filter((c) => ids.has(c.id));
   if (cards.length !== cardIds.length) return fail('Uma das cartas não é do seu clube.');
   if (Object.values(state.activeSquad).some((id) => id && ids.has(id))) return fail('Tire a carta do quinteto titular antes de enviar.');
+  if (cards.some((c) => isEvolving(state, c))) return fail('Carta da Cria da Base não entra em DME.');
   const evaluation = evaluateSbc(sbc, cards);
   if (!evaluation.valid) return fail(evaluation.reasons.join(' '), evaluation);
 

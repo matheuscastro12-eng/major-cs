@@ -35,6 +35,18 @@ export function WeaponIcon({ weapon }: { weapon: WeaponId }) {
   );
 }
 const symbols: Record<string, string> = {
+  Local:
+    "M12 22Q4 14 4 9a8 8 0 1 1 16 0Q20 14 12 22ZM9 9a3 3 0 1 0 6 0a3 3 0 1 0-6 0",
+  Claro:
+    "M7 12a5 5 0 1 0 10 0a5 5 0 1 0-10 0M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2",
+  Escuro: "M11 3a9 9 0 1 0 10 11A8 8 0 0 1 11 3Z",
+  Som: "M2 9h4l6-5v16l-6-5H2ZM15 8q4 4 0 8m3-11q7 7 0 14",
+  Mudo: "M2 9h4l6-5v16l-6-5H2ZM16 9l6 6m0-6-6 6",
+  Avançar: "M2 12h19m-8-8 8 8-8 8",
+  Voltar: "M22 12H3m8-8-8 8 8 8",
+  Cartas: "M9 6h11v16H9zM6 18H3V2h12M11 13h7m-7 4h4",
+  Celular: "M6 2h12v20H6zM10 18h4",
+  Rede: "M2 4h20v16H2ZM6 8h5v4H6zM14 8h5m-5 4h5M6 16h13",
   smoke: "M8 6H17V22H7V6ZM9 6V2H16L21 10M7 10H17M7 18H17",
   flash: "M8 6H16V22H8ZM10 6V2H16L20 9M7 9H17M7 18H17M11 12V15M14 12V15",
   molotov: "M9 8H14V12L17 15V22H6V15L9 12ZM11 6Q8 4 14 1L14 4L18 2Q18 7 11 6",

@@ -1,0 +1,369 @@
+// Mundo vivo da carreira de técnico: liga portal, diretoria, profundidade e imersão à partida, à semana e ao save.
+import { getActiveTournamentForWeek, getCalendarWeek, SEASON_CALENDAR } from '../../data/tournaments.ts';
+import type { Tournament } from '../../data/tournaments.ts';
+import type { RealClub } from '../../data/realTeams.ts';
+import type { LiveMatchState, MapId } from '../../types.ts';
+import { clamp } from '../career.ts';
+import {
+  answerInterview, buildCoverage, buildWorldRanking, createHltvPortal, expireInterviews, getStatLeaders, interviewTopicFor, isInField,
+  isNotableMatch, openInterview, publishArticle, publishCircuitRound, publishMatch, readMatchDrama, resetSeasonTallies, rollRankingWeek,
+  shiftFans, simulateStatLines, tallyStatLines,
+} from '../hltv/hltvEngine.ts';
+import type { HltvCoverage, HltvLeaderboard, HltvMetric, HltvRankingRow, HltvResult, HltvStatLine, MatchStory } from '../hltv/hltvEngine.ts';
+import { advancePhoneWeek, answerPhoneMessage, markPhoneRead, pressureMoraleShift, reactToMatch } from '../immersion/backstagePhone.ts';
+import type { PhoneContext, PhoneFact } from '../immersion/backstagePhone.ts';
+import { archiveCovers, recordHallMatch } from '../immersion/fragmovie.ts';
+import type { HallOfFameState } from '../immersion/fragmovie.ts';
+import { addGraffiti, clutchSizeOf, detectGraffiti } from '../immersion/graffiti.ts';
+import type { CareerGraffiti } from '../immersion/graffiti.ts';
+import { createImmersion } from '../immersion/immersion.ts';
+import type { ImmersionState } from '../immersion/immersion.ts';
+import { computeMatchPickem, recordPickem } from '../immersion/pickemArena.ts';
+import type { MatchPickem } from '../immersion/pickemArena.ts';
+import { equipSticker, unlockMajorStickers } from '../immersion/stickers.ts';
+import type { StickerSlot } from '../immersion/stickers.ts';
+import { settleBoards } from '../immersion/pickemBoard.ts';
+import type { PickemBoard, PickemWorld } from '../immersion/pickemBoard.ts';
+import { computeHltvPostMatchSummary } from '../liveMatch.ts';
+import { advanceBoardWeek, createBoardroom, isSplitStart, orgMoraleShift, recordBoardMatch, reviewBoardMonth } from './board.ts';
+import {
+  clubMetaEdge, createDemoRoom, createLegacyStaff, createMeta, expireComms, getActiveCounter, leakComms, legacyCoachSkill, maybeLeakComms,
+  rollMetaPatch, tacticalMetaEdge, trackAlumni,
+} from './depthMechanics.ts';
+import {
+  absWeek, benchOf, getUserClub, lineupStrength, mean, rngFor, shiftBoard, startersOf, updateUserPlayers, vrsExpectation, winProbability,
+} from './shared.ts';
+import type { FmCareerState, FmMatchRecord } from './types.ts';
+
+// ─── Contexto ────────────────────────────────────────────────────────────────
+
+const starOf = (club: RealClub) => [...startersOf(club)].sort((a, b) => b.overall - a.overall)[0];
+
+/** O que há de verdade no save para virar conversa. */
+function phoneFacts(state: FmCareerState): PhoneFact[] {
+  const club = getUserClub(state);
+  const facts: PhoneFact[] = [];
+  const weakest = [...startersOf(club)].sort((a, b) => a.overall - b.overall)[0];
+  const target = [...state.freeAgents].filter((p) => p.role === weakest.role).sort((a, b) => b.overall - a.overall)[0]
+    ?? [...state.freeAgents].sort((a, b) => b.overall - a.overall)[0];
+  if (target) facts.push({ kind: 'ALVO', nick: target.nick, clubName: 'livre no mercado' });
+  const expiring = club.players.find((p) => !p.loan && p.contractMonths <= 6);
+  if (expiring) facts.push({ kind: 'CONTRATO', nick: expiring.nick, months: expiring.contractMonths });
+  const sad = [...startersOf(club), ...benchOf(club)].find((p) => p.morale < 55);
+  if (sad) facts.push({ kind: 'MORAL', nick: sad.nick });
+  return facts;
+}
+
+function phoneContext(state: FmCareerState): PhoneContext {
+  const rival = state.clubs.find((c) => c.id === state.nextOpponentId);
+  return {
+    season: state.season, week: state.week, protagonist: getUserClub(state).name, seed: `${state.userClubId}-tecnico`,
+    rival: rival ? { name: rival.name, star: starOf(rival).nick } : null, facts: phoneFacts(state),
+  };
+}
+
+const withImmersion = (state: FmCareerState, change: Partial<ImmersionState>): FmCareerState =>
+  ({ ...state, immersion: { ...state.immersion, ...change } });
+
+// ─── Criação e migração ──────────────────────────────────────────────────────
+
+/** Save sem o mundo vivo: carreira nova por dentro, ou arquivo gravado antes dele existir. */
+export type CoreFmCareer = Omit<FmCareerState, LivingField> & Partial<Pick<FmCareerState, LivingField>>;
+type LivingField = 'hltv' | 'boardroom' | 'demoRoom' | 'meta' | 'comms' | 'legacy' | 'immersion';
+
+/** Camisa, taças e rivalidades de um save antigo, pelo histórico. Sem rating por partida gravado, vale a média da carreira. */
+function replayHistory(hall: HallOfFameState, state: FmCareerState): HallOfFameState {
+  const club = getUserClub(state);
+  const rating = mean(startersOf(club).map((p) => p.stats.rating));
+  const played = [...state.matchHistory].reverse().reduce((h, m) => recordHallMatch(h, {
+    season: m.season, week: m.week, tournamentName: m.tournamentName, major: false, trophy: false, won: m.result === 'V', rating, club,
+    scoreUser: m.scoreUser, scoreOpponent: m.scoreOpponent, opponent: { id: m.opponentId, name: m.opponentName }, playerIds: [],
+  }), hall);
+  const trophies = state.majorStickers.history.filter((h) => h.stage === 'CHAMPIONS').map((h) => `${h.majorName} T${h.season}`).reverse();
+  return trophies.length ? { ...played, jerseys: played.jerseys.map((j) => (j.clubId === club.id ? { ...j, trophies } : j)) } : played;
+}
+
+/**
+ * Preenche só o que falta, com conteúdo desde a primeira tela. Save completo volta na mesma referência. Não mexe em
+ * caixa, moral, confiança nem numeração do que já existia.
+ */
+export function migrateFmCareer(saved: CoreFmCareer): FmCareerState {
+  const { hltv, boardroom, demoRoom, meta, comms, legacy, immersion } = saved;
+  if (hltv && boardroom && demoRoom && meta && comms && legacy && immersion) return saved as FmCareerState;
+  const core = saved as FmCareerState;
+  const club = getUserClub(core);
+  const star = starOf(club);
+  const world = createImmersion({ phone: phoneContext(core), signature: star.nick, color: club.primaryColor, club });
+  let next: FmCareerState = {
+    ...core,
+    hltv: hltv ?? createHltvPortal({
+      season: core.season, week: core.week, absWeek: absWeek(core), clubs: core.clubs, userClubId: core.userClubId, protagonist: club.name,
+    }),
+    boardroom: boardroom ?? createBoardroom(core),
+    demoRoom: demoRoom ?? createDemoRoom(),
+    meta: meta ?? createMeta(core.season, core.week),
+    comms: comms ?? [],
+    legacy: legacy ?? createLegacyStaff(),
+    immersion: immersion ?? { ...world, hall: replayHistory(world.hall, core) },
+  };
+  if (!comms) next = leakComms(next, 'abertura', 'LIDERANCA');
+  next = trackAlumni(next);
+  // Carreira antiga já no Major, ou com vaga, recebe os stickers que teria ganhado.
+  return withCovers(syncMajorStickers(next));
+}
+
+const withCovers = (state: FmCareerState): FmCareerState => withImmersion(state, { hall: archiveCovers(state.immersion.hall, state.hltv.articles) });
+
+const majorNameOf = (cycle: Tournament['majorCycle']) =>
+  SEASON_CALENDAR.flatMap((w) => w.tournaments).find((t) => t.kind === 'MAJOR' && t.majorCycle === cycle)?.name ?? 'Major';
+
+/** Vaga garantida ou campanha em andamento libera os autógrafos. Repetir não duplica. */
+function syncMajorStickers(state: FmCareerState): FmCareerState {
+  const cycle = state.majorRun?.cycle ?? state.majorSpot;
+  if (!cycle) return state;
+  const club = getUserClub(state);
+  const star = starOf(club);
+  const nicks = [star, ...startersOf(club).filter((p) => p.id !== star.id)].map((p) => p.nick);
+  const stickers = unlockMajorStickers(
+    state.immersion.stickers, { season: state.season, majorLabel: majorNameOf(cycle), clubColor: club.primaryColor }, nicks, state.majorRun?.stage ?? 'CHALLENGERS',
+  );
+  return stickers === state.immersion.stickers ? state : withImmersion(state, { stickers });
+}
+
+// ─── Antes da partida ────────────────────────────────────────────────────────
+
+/** Moral que a rede e a diretoria tiram ou dão no começo da partida. */
+export const livingMoraleShift = (state: FmCareerState) => pressureMoraleShift(state.immersion.phone) + orgMoraleShift(state);
+
+/** Força além do elenco: técnico ex-jogador e fundamento que o patch valoriza. */
+export const livingSkillBonus = (state: FmCareerState) => legacyCoachSkill(state) + tacticalMetaEdge(state);
+
+/** O mesmo, na conta de quem simula: soma o meta dos dois elencos, a contra-tática e a pressão de fora. */
+export function livingStrengthGap(state: FmCareerState, opponent: RealClub, mapId: MapId): number {
+  const { current } = state.meta;
+  return livingSkillBonus(state) + clubMetaEdge(getUserClub(state), current) - clubMetaEdge(opponent, current)
+    + (getActiveCounter(state, opponent.id, mapId)?.bonusPct ?? 0) * 0.25 + livingMoraleShift(state) * 0.04;
+}
+
+const MAX_PREP_BONUS = 14;
+
+/** Anti-strat e contra-tática na mesma prancheta. undefined quando não há nada ensaiado. */
+export function combinePrep(
+  state: FmCareerState, opponentId: string, mapId: MapId, antiStrat: { label: string; bonusPct: number } | undefined,
+): { label: string; bonus: number } | undefined {
+  const counter = getActiveCounter(state, opponentId, mapId);
+  if (!counter) return antiStrat && { label: antiStrat.label, bonus: antiStrat.bonusPct };
+  return {
+    label: [antiStrat?.label, counter.vice.counterLabel].filter(Boolean).join(' + '),
+    bonus: Math.round(Math.min(MAX_PREP_BONUS, (antiStrat?.bonusPct ?? 0) + counter.bonusPct) * 10) / 10,
+  };
+}
+
+/** Palpite do mundo para a partida: só o que é público, sem o que foi descoberto na demo. */
+function matchPickem(state: FmCareerState, opponent: RealClub, crowdSize: number): MatchPickem {
+  const user = getUserClub(state);
+  const chance = (winProbability(lineupStrength(user) - lineupStrength(opponent)) + vrsExpectation(user.vrsPoints - opponent.vrsPoints)) / 2;
+  return computeMatchPickem(chance, `${state.userClubId}-${absWeek(state)}-${opponent.id}`, crowdSize);
+}
+
+/** Pick'Em da partida da semana, ou null sem adversário. */
+export function getFmMatchPickem(state: FmCareerState): MatchPickem | null {
+  const opponent = state.clubs.find((c) => c.id === state.nextOpponentId);
+  return opponent ? matchPickem(state, opponent, getActiveTournamentForWeek(state)?.crowdSize ?? 0) : null;
+}
+
+// ─── Depois da partida ───────────────────────────────────────────────────────
+
+/**
+ * Tudo que uma partida do usuário espalha pelo mundo. before é o save na hora do jogo; next, com placar, ranking e caixa
+ * já aplicados. Sem match, a partida foi comandada pelo assistente: não há lances nem virada para contar.
+ */
+export function spreadFmMatch(
+  before: FmCareerState, next: FmCareerState, tournament: Tournament, opponent: RealClub, match?: LiveMatchState,
+): FmCareerState {
+  const record: FmMatchRecord = next.matchHistory[0];
+  const user = getUserClub(before);
+  const won = record.result === 'V';
+  const mineIds = startersOf(user).map((p) => p.id);
+  const isMine = (id: string) => mineIds.includes(id);
+  const summary = match ? computeHltvPostMatchSummary(match) : null;
+  const rng = rngFor(before, 'numeros');
+  const lines: HltvStatLine[] = summary
+    ? summary.players.map((p) => ({ playerId: p.id, rating: p.rating, adr: p.adr, kast: p.kast, impact: p.impact, clutches: p.clutchesWon }))
+    : [...simulateStatLines(startersOf(user), won, rng), ...simulateStatLines(startersOf(opponent), !won, rng)];
+  const teamRating = mean(lines.filter((l) => isMine(l.playerId)).map((l) => l.rating));
+  const pickem = matchPickem(before, opponent, tournament.crowdSize);
+
+  const highlights = match?.highlights ?? [];
+  const clutch = highlights.filter((h) => h.kind === 'CLUTCH').sort((a, b) => clutchSizeOf(b) - clutchSizeOf(a))[0];
+  const ace = highlights.find((h) => h.kind === 'ACE');
+  const trophy = won && tournament.majorStage === 'LEGENDS';
+  const story: MatchStory = {
+    matchId: record.id, season: before.season, week: before.week, tournamentName: tournament.name, mapId: record.mapId, lan: tournament.lan,
+    major: tournament.kind === 'MAJOR', trophy, scoreUser: record.scoreUser, scoreOpponent: record.scoreOpponent, crowdPct: pickem.userPct,
+    user: { clubId: user.id, name: user.name, rank: user.vrsRank }, opponent: { clubId: opponent.id, name: opponent.name, rank: opponent.vrsRank },
+    ...(match ? { roundLog: match.roundLog } : {}),
+    ...(summary ? { mvp: { nick: summary.mvp.nick, rating: summary.mvp.rating, mine: isMine(summary.mvp.id) } } : {}),
+    ...(clutch ? { clutch: { nick: clutch.nick, against: clutchSizeOf(clutch), mine: isMine(clutch.playerId) } } : {}),
+    ...(ace ? { ace: { nick: ace.nick, mine: isMine(ace.playerId) } } : {}),
+  };
+  const drama = readMatchDrama(story);
+
+  let hltv = publishMatch(tallyStatLines(next.hltv, lines), story);
+  hltv = shiftFans(hltv, (won ? 2 : -2) + (drama.upset === 'AZARAO' ? 4 : drama.upset ? -3 : 0) + (drama.comebackFrom ? 2 : 0) + (trophy ? 12 : 0));
+  // A coletiva de sempre já está na caixa de entrada. A entrevista do portal fica para jogo que virou assunto.
+  if (isNotableMatch(story)) {
+    hltv = openInterview(hltv, {
+      season: before.season, week: before.week, absWeek: absWeek(before), topic: interviewTopicFor(story), teamName: user.name, rivalName: opponent.name,
+      score: `${record.scoreUser}–${record.scoreOpponent}`,
+    });
+  }
+
+  const { immersion } = next;
+  const fresh = match ? detectGraffiti(match, {
+    season: before.season, week: before.week, majorName: tournament.name, playoffs: tournament.majorStage === 'LEGENDS', color: user.primaryColor, playerIds: mineIds,
+  }) : [];
+  let state: FmCareerState = withImmersion({ ...next, hltv }, {
+    graffiti: addGraffiti(immersion.graffiti, fresh),
+    phone: reactToMatch(immersion.phone, {
+      season: before.season, week: before.week, protagonist: user.name, opponentName: opponent.name, won, upset: drama.upset !== null,
+      comeback: drama.comebackFrom > 0, major: story.major, score: `${record.scoreUser}–${record.scoreOpponent}`,
+    }, record.id),
+    pickem: recordPickem(immersion.pickem, {
+      matchId: record.id, season: before.season, week: before.week, opponentName: opponent.name, userPct: pickem.userPct, won,
+    }),
+    hall: recordHallMatch(immersion.hall, {
+      season: before.season, week: before.week, tournamentName: tournament.name, major: story.major, trophy, won, rating: teamRating,
+      scoreUser: record.scoreUser, scoreOpponent: record.scoreOpponent, club: user, opponent, match, playerIds: mineIds,
+    }),
+  });
+  state = recordBoardMatch(state, record, tournament, teamRating);
+  return withCovers(maybeLeakComms(syncMajorStickers(state)));
+}
+
+// ─── Virada da semana ────────────────────────────────────────────────────────
+
+export type RivalPairing = { aId: string; bId: string; aWon: boolean };
+
+/** Placar e evento de cada jogo entre rivais. O vencedor é o da simulação; aqui só ganha forma. */
+function toResults(state: FmCareerState, pairings: RivalPairing[]): HltvResult[] {
+  const rng = rngFor(state, 'placares');
+  const events = getCalendarWeek(state.week).tournaments.filter((t) => t.kind !== 'PAUSA').sort((a, b) => a.tier - b.tier);
+  const club = (id: string) => state.clubs.find((c) => c.id === id)!;
+  return pairings.map(({ aId, bId, aWon }) => {
+    const loser = 3 + Math.floor(rng() * 9);
+    const event = events.find((t) => isInField(t, club(aId)) && isInField(t, club(bId)));
+    return { aId, bId, scoreA: aWon ? 13 : loser, scoreB: aWon ? loser : 13, eventName: event?.name ?? 'Circuito online' };
+  });
+}
+
+/** Rodada dos rivais no portal: resultados, zebra e números. state ainda está na semana que terminou. */
+export function spreadCircuitRound(state: FmCareerState, pairings: RivalPairing[]): FmCareerState {
+  if (!pairings.length) return state;
+  const rng = rngFor(state, 'numeros-rivais');
+  const lines = pairings.flatMap(({ aId, bId, aWon }) => [[aId, aWon], [bId, !aWon]] as const).flatMap(([id, won]) =>
+    simulateStatLines(startersOf(state.clubs.find((c) => c.id === id)!), won, rng));
+  const mine = state.lastMatchAbsWeek === absWeek(state) ? state.matchHistory[0] : undefined;
+  const results: HltvResult[] = [
+    ...(mine ? [{ aId: state.userClubId, bId: mine.opponentId, scoreA: mine.scoreUser, scoreB: mine.scoreOpponent, eventName: mine.tournamentName }] : []),
+    ...toResults(state, pairings),
+  ];
+  return { ...state, hltv: publishCircuitRound(tallyStatLines(state.hltv, lines), state, results, state.clubs) };
+}
+
+/** Transferências fechadas na semana viram matéria. */
+function publishTransfers(state: FmCareerState, ended: Pick<FmCareerState, 'season' | 'week'>): FmCareerState {
+  const club = getUserClub(state);
+  const closed = state.negotiations.filter((n) => n.season === ended.season && n.week === ended.week && n.status === 'ACEITA' && n.kind !== 'RENOVACAO');
+  return closed.slice(0, 2).reduce<FmCareerState>((s, n) => ({
+    ...s,
+    hltv: publishArticle(s.hltv, ended, {
+      kind: 'MERCADO', weight: 2, clubIds: [club.id], headline: `OFICIAL: ${n.playerNick} é de ${club.name}`,
+      lead: n.kind === 'AGENTE_LIVRE' ? 'Estava livre no mercado.' : `Chega de ${n.clubName}.`, paragraphs: [],
+    }),
+  }), state);
+}
+
+/** O que o Pick'Em do Major lê da carreira. */
+export const fmPickemWorld = (state: FmCareerState): PickemWorld => ({
+  season: state.season, week: state.week, majorSpot: state.majorSpot, majorRun: state.majorRun, clubs: state.clubs, userClubId: state.userClubId,
+  seed: state.userClubId, playedThisWeek: state.lastMatchAbsWeek === absWeek(state),
+});
+
+function settlePickem(state: FmCareerState): ImmersionState['pickem'] {
+  const { pickem } = state.immersion;
+  const boards = settleBoards(pickem.boards ?? [], fmPickemWorld(state));
+  return boards === pickem.boards || !boards.length ? pickem : { ...pickem, boards };
+}
+
+/** Semana nova. state já está nela, com adversário definido; ended é a que acabou. */
+export function advanceFmWorld(state: FmCareerState, ended: Pick<FmCareerState, 'season' | 'week'>, isNewMonth: boolean): FmCareerState {
+  let next = publishTransfers(state, ended);
+  next = {
+    ...next, demoRoom: next.demoRoom.activeCounterId ? { ...next.demoRoom, activeCounterId: null } : next.demoRoom,
+    hltv: expireInterviews(rollRankingWeek(next.hltv, next, next.clubs, next.userClubId), absWeek(next)),
+  };
+  if (next.season > ended.season) next = { ...next, hltv: resetSeasonTallies(next.hltv) };
+  if (isSplitStart(next.week)) {
+    const meta = rollMetaPatch(next.meta, next.userClubId, next.season, next.week);
+    next = {
+      ...next, meta,
+      hltv: publishArticle(next.hltv, next, {
+        kind: 'META', weight: 2, clubIds: [], headline: `Patch ${meta.current.version}: ${meta.current.title}`,
+        lead: meta.current.notes[0], paragraphs: meta.current.notes.slice(1),
+      }),
+    };
+  }
+  next = trackAlumni(expireComms(advanceBoardWeek(next)));
+  if (isNewMonth) next = reviewBoardMonth(next);
+  next = withImmersion(next, { phone: advancePhoneWeek(next.immersion.phone, phoneContext(next)), pickem: settlePickem(next) });
+  return withCovers(syncMajorStickers(next));
+}
+
+// ─── Ações da tela ───────────────────────────────────────────────────────────
+
+const shiftMorale = (state: FmCareerState, delta: number) =>
+  updateUserPlayers(state, (p) => ({ ...p, morale: clamp(p.morale + delta, 0, 100) }));
+
+/** Resposta na HLTV: moral do elenco, torcida e diretoria. */
+export function answerFmInterview(state: FmCareerState, interviewId: string, optionId: string): FmCareerState {
+  const { portal, effects } = answerInterview(state.hltv, state, interviewId, optionId);
+  return effects ? shiftBoard(shiftMorale({ ...state, hltv: portal }, effects.morale), effects.board) : state;
+}
+
+/** Resposta no celular: moral do elenco, pressão e hype. */
+export function answerFmPhone(state: FmCareerState, messageId: string, replyId: string): FmCareerState {
+  const { phone, effects } = answerPhoneMessage(state.immersion.phone, messageId, replyId);
+  return effects ? shiftMorale(withImmersion(state, { phone }), effects.morale) : state;
+}
+
+export const setFmPickem = (state: FmCareerState, boards: PickemBoard[]): FmCareerState =>
+  withImmersion(state, { pickem: { ...state.immersion.pickem, boards } });
+
+export const readFmPhone = (state: FmCareerState, messageId: string): FmCareerState =>
+  withImmersion(state, { phone: markPhoneRead(state.immersion.phone, messageId) });
+
+/** Tinta escolhida pelo usuário depois de um lance marcante. O mesmo lance só pinta uma vez. */
+export const addFmGraffiti = (state: FmCareerState, graffiti: CareerGraffiti): FmCareerState =>
+  withImmersion(state, { graffiti: addGraffiti(state.immersion.graffiti, [graffiti]) });
+
+export function equipFmSticker(state: FmCareerState, slot: StickerSlot, stickerId: string | null): FmCareerState {
+  const stickers = equipSticker(state.immersion.stickers, slot, stickerId);
+  return stickers === state.immersion.stickers ? state : withImmersion(state, { stickers });
+}
+
+export const getFmWorldRanking = (state: FmCareerState): HltvRankingRow[] => buildWorldRanking(state.hltv, state.clubs, state.userClubId);
+
+export const getFmStatLeaders = (state: FmCareerState, metric: HltvMetric, limit = 10): HltvLeaderboard =>
+  getStatLeaders(state.hltv, state.clubs, metric, state.userClubId, limit);
+
+export function getFmCoverage(state: FmCareerState): HltvCoverage {
+  const tournament = getActiveTournamentForWeek(state);
+  const played = state.lastMatchAbsWeek === absWeek(state) ? state.matchHistory[0] : null;
+  return buildCoverage(state.hltv, {
+    tournaments: getCalendarWeek(state.week).tournaments, clubs: state.clubs, userClubId: state.userClubId,
+    // Depois do jogo, o torneio é o da partida: a queda no Major já tirou o clube do próximo.
+    userTournament: played ? { id: played.tournamentId, name: played.tournamentName } : tournament,
+    opponentName: state.clubs.find((c) => c.id === state.nextOpponentId)?.name ?? null, liveMatch: state.liveMatch, finished: played,
+  });
+}

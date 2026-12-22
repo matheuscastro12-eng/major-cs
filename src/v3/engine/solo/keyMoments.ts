@@ -5,6 +5,12 @@ import { ATTR, clamp, hashSeed } from '../career.ts';
 import {
   addLiveComm, applyLiveQuickCall, applyScriptedKills, getOpponentScore, getUserScore, nudgeTilt, tickLiveMatch,
 } from '../liveMatch.ts';
+import {
+  computeClutchHeartbeat, createFlickChallenge, createHoldChallenge, createSprayChallenge, recordFeat,
+} from '../minigames/matchMinigames.ts';
+import type {
+  FlickChallenge, HoldChallenge, MinigameKind, MinigameResult, PointerKind, SprayChallenge,
+} from '../minigames/matchMinigames.ts';
 import { SOLO_PERKS } from './content.ts';
 import type {
   SoloCareerState, SoloKeyMoment, SoloMomentChoice, SoloMomentKind, SoloMomentResult, SoloPlayer, SoloRisk,
@@ -246,6 +252,45 @@ export function tickSoloMatch(match: LiveMatchState, soloPlayer: SoloPlayer, dtS
   return m;
 }
 
+// ─── Mini-games ──────────────────────────────────────────────────────────────
+
+/** Escolha que se decide na cabeça, sem gesto. */
+const NO_GESTURE = ['guardar', 'tempo', 'stack', 'ousada', 'fake', 'padrao', 'info', 'trade', 'cobertura'];
+
+/** Mini-game que executa a escolha, ou null quando ela é só decisão. */
+export function minigameForChoice(match: LiveMatchState, moment: SoloKeyMoment, choiceId: string): MinigameKind | null {
+  if (!moment.choices.some((c) => c.id === choiceId) || NO_GESTURE.includes(choiceId)) return null;
+  if (choiceId === 'ninja') return 'DEFUSE_NINJA';
+  if (choiceId === 'flash' || choiceId === 'molotov') return 'POP_FLASH';
+  if (moment.kind === 'ECO_DEAGLE' || moment.kind === 'PICK_AWP') return 'FLICK';
+  const weapon = match.units.find((u) => u.id === match.solo?.playerId)?.weapon;
+  return weapon === 'AK-47' || weapon === 'M4A4' || weapon === 'M4A1-S' ? 'SPRAY' : 'FLICK';
+}
+
+/**
+ * Desafio pronto para a tela desenhar, com a mira do jogador e o batimento da situação. O duplo de AWP é sem luneta.
+ * A nota (scoreFlick, scoreSpray ou scoreHold) vai no último argumento de resolveSoloKeyMoment.
+ */
+export function createMomentMinigame(
+  match: LiveMatchState, soloPlayer: SoloPlayer, moment: SoloKeyMoment, choiceId: string, pointer: PointerKind,
+): FlickChallenge | SprayChallenge | HoldChallenge | null {
+  const kind = minigameForChoice(match, moment, choiceId);
+  const unit = soloUnit(match, match.solo?.playerId ?? '');
+  if (!kind || !unit) return null;
+  const attributes = getSoloAttributes(soloPlayer);
+  const { intensity } = computeClutchHeartbeat(moment.enemiesAlive, unit.hp, match.c4State === 'planted' ? match.c4TimerSec : null);
+  const setup = {
+    seed: `${moment.id}-${choiceId}`, pointer, intensity: moment.kind === 'CLUTCH' ? intensity : intensity / 2,
+    skill: attributes[kind === 'FLICK' || kind === 'SPRAY' ? AIM : kind === 'DEFUSE_NINJA' ? MENTAL : UTILITARIO],
+  };
+  if (kind === 'FLICK') return createFlickChallenge(setup, moment.kind === 'ECO_DEAGLE' ? 'Desert Eagle' : unit.weapon, choiceId === 'duplo');
+  if (kind === 'SPRAY') return createSprayChallenge(setup, unit.weapon === 'M4A4' || unit.weapon === 'M4A1-S' ? unit.weapon : 'AK-47');
+  return createHoldChallenge(setup, kind);
+}
+
+/** Pontos de chance entre o pior e o melhor gesto. O atributo ainda decide; a mão desempata. */
+export const GESTURE_SWING_PCT = 70;
+
 // ─── Resolução ───────────────────────────────────────────────────────────────
 
 const WIN_LINES: Record<SoloMomentKind, ((n: string) => string)[]> = {
@@ -279,10 +324,11 @@ export interface ResolvedMoment {
 /**
  * Aplica a escolha: abates e quedas entram no killfeed e nas estatísticas (logo, no Rating 2.1), o time ganha ou
  * perde força no round, e tilt, confiança do coach, hype e XP mudam. Retoma a partida. A mesma escolha no mesmo
- * momento dá sempre o mesmo resultado.
+ * momento dá sempre o mesmo resultado. Com performance, a nota do mini-game sobe ou desce a chance mostrada.
  */
 export function resolveSoloKeyMoment(
   match: LiveMatchState, soloState: SoloCareerState, momentId: string, choiceId: string,
+  performance?: MinigameResult,
 ): ResolvedMoment {
   const moment = generateSoloKeyMoment(match, soloState.player);
   const shown = moment?.choices.find((c) => c.id === choiceId);
@@ -291,7 +337,10 @@ export function resolveSoloKeyMoment(
 
   const { playerId } = match.solo;
   const rng = makeRng(hashSeed(`${momentId}-${choiceId}`));
-  const success = rng() * 100 < shown.successPct;
+  // Nota de outro mini-game não vale para esta escolha.
+  const gesture = performance && performance.kind === minigameForChoice(match, moment, choiceId) ? performance : null;
+  const successPct = gesture ? clamp(shown.successPct + (gesture.quality - 0.5) * GESTURE_SWING_PCT, 2, 98) : shown.successPct;
+  const success = rng() * 100 < successPct;
   const outcome = success ? spec.win : spec.lose;
   const nick = soloState.player.nick;
 
@@ -309,6 +358,7 @@ export function resolveSoloKeyMoment(
   const cleared = m.userSide === 'CT' && m.c4State === 'planted' && !enemiesOf(m).length;
   if (outcome.bomb === 'DEFUSE' || cleared) m = { ...m, c4State: 'defused' };
   if (outcome.bomb === 'EXPLODE') m = { ...m, c4TimerSec: 0 };
+  if (success && gesture?.feat) m = recordFeat(m, playerId, gesture.feat);
   if (outcome.teamPct) m = { ...m, roundBonus: (m.roundBonus ?? 0) + outcome.teamPct };
   m = nudgeTilt(m, playerId, outcome.tilt);
   const callout = pick(rng, (success ? WIN_LINES : LOSE_LINES)[moment.kind])(nick);

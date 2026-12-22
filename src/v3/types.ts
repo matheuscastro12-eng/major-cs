@@ -321,6 +321,20 @@ export interface HighlightClip {
   frames: ReplayFrame[];
 }
 
+export type MatchFeatKind = 'NOSCOPE' | 'DEFUSE_NINJA';
+
+/** Lance que só o mini-game sabe contar: a simulação não registra noscope nem quem desarmou. */
+export interface MatchFeat {
+  round: number;
+  kind: MatchFeatKind;
+  playerId: string;
+  nick: string;
+  /** Bomb do defuse. */
+  site?: 'A' | 'B';
+  /** Onde o jogador estava, em coordenadas da cena. */
+  at?: [x: number, y: number, z: number];
+}
+
 export type RoundPhase = 'setup' | 'execute' | 'postplant' | 'ended';
 export type RoundEndReason = 'ELIMINACAO' | 'BOMBA' | 'DEFUSE' | 'TEMPO';
 
@@ -416,6 +430,10 @@ export interface LiveMatchState {
   /** Mais recente primeiro. */
   highlights: HighlightClip[];
   commSeq: number;
+  /** Lances de mini-game dignos de grafite. */
+  feats?: MatchFeat[];
+  /** Rounds em que o mini-game de clutch já foi oferecido, na carreira de técnico e nos Squad Battles. */
+  minigameRounds?: number[];
   /** Só na carreira solo: quem é o jogador e quais momentos-chave já aconteceram. */
   solo?: SoloMatchTrack;
 }

@@ -9,7 +9,7 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest run",
-    "ut-server": "node server/ut-match-server.mjs"
+    "ut-server": "node --max-old-space-size=256 --max-semi-space-size=2 server/ut-match-server.mjs"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.1.0",

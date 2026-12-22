@@ -1,5 +1,9 @@
 // Contrato do Ultimate Team. Não divide save, moeda nem elenco com as carreiras.
 import type { CardRarity, LiveMatchState, MapId, PlayerAttributes, PlayerRole, PlayerStats } from '../../types.ts';
+import type { ArenaCredentials } from './arena.ts';
+import type { UtCapsuleId } from './capsules.ts';
+import type { UtEvolutions } from './evolution.ts';
+import type { SwissRun } from './swiss.ts';
 
 /** As quatro raridades das cartas antigas, mais as lendas. */
 export type UtRarity = CardRarity | 'LENDA';
@@ -30,6 +34,11 @@ export interface UtCard extends UtCardTemplate {
   quickSellCoins: number;
   /** Prêmio de DME e carta inicial não vão a leilão nem viram moeda. */
   untradeable?: boolean;
+  /** Só para exibir, preenchidos por withFire. A partida confere a semana sozinha e ignora estes campos. */
+  isOnFire?: boolean;
+  fireBoost?: number;
+  totwWeek?: string;
+  fireReason?: string;
 }
 
 export type UtSquad = Record<PlayerRole, string | null>;
@@ -152,7 +161,7 @@ export interface UtSquadBattle {
 
 export interface UtMatchRecord {
   id: string;
-  mode: 'PVP' | 'SQUAD_BATTLE';
+  mode: 'PVP' | 'SQUAD_BATTLE' | 'ARENA' | 'SUICO';
   opponentName: string;
   mapId: MapId;
   scoreUser: number;
@@ -163,6 +172,22 @@ export interface UtMatchRecord {
   eloDelta: number;
   /** Vitória ou derrota por abandono. */
   forfeit: boolean;
+}
+
+/** Título do Ultimate Team. Nunca sai do clube. */
+export interface UtTrophy {
+  id: string;
+  label: string;
+  /** Fim de semana em que foi ganho. */
+  week: string;
+}
+
+/** O que o clube guarda da conta na Arena. O servidor é quem manda no ELO. */
+export interface UtArenaState {
+  credentials: ArenaCredentials;
+  elo: number;
+  /** Última defesa offline já paga. */
+  defenseSeq: number;
 }
 
 export interface UtState {
@@ -187,6 +212,26 @@ export interface UtState {
   /** Mais recente primeiro. */
   history: UtMatchRecord[];
   nextSerial: number;
+
+  // Campos novos são opcionais: saves da primeira versão continuam abrindo.
+  unopenedCapsules?: Partial<Record<UtCapsuleId, number>>;
+  /** cardIds liga cada trilha à cópia da carta que evolui. */
+  evolutions?: UtEvolutions & { cardIds: Record<string, string> };
+  arena?: UtArenaState;
+  swiss?: SwissRun;
+  trophies?: UtTrophy[];
+  /** Moldura do ranking. */
+  rankingFrame?: string;
+  /** Id de UT_COACHES. */
+  coachId?: string;
+  /** Semanas em que o desafio da Seleção da Semana já foi pago. */
+  totwPaid?: string[];
+  /** Desafio Suíço de treino, contra os clubes da casa. Não paga nada. */
+  practiceSwiss?: SwissRun;
+  /** Carta cujo adesivo vai colado na arma. */
+  stickerCardId?: string;
+  /** Partidas online que cada dupla jogou junta: "idA|idB". */
+  pairGames?: Record<string, number>;
 }
 
 /** Toda ação do UT responde assim. Com ok = false, state é a mesma referência recebida. */

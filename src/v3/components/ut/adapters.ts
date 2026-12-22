@@ -1,0 +1,55 @@
+import { getClubById } from "../../data/realTeams";
+import type { MapId, MapMeta } from "../../types";
+import type { WeaponSticker } from "../../engine/render3d/stickers";
+import * as U from "../../engine/ut/utEngine";
+export const cardClubs = new Map(
+  U.UT_CARD_CATALOG.map((c) => [c.playerId, c.realClubId]),
+);
+export type Run = (r: U.UtResult) => void;
+export const CAPSULE_TIER: Record<U.CapsuleTier, string> = {
+  PAPER: "Papel",
+  FOIL: "Foil",
+  HOLO: "Holo",
+  GOLD: "Ouro",
+  ICONE: "Ícone histórico",
+};
+/** Só o que o treino offline precisa: a cena 3D do mapa fica fora. */
+export async function loadMapMeta(mapId: MapId): Promise<MapMeta> {
+  const response = await fetch(`/maps3d/${mapId}_meta.json`);
+  if (!response.ok) throw new Error(`meta de ${mapId}: ${response.status}`);
+  return (await response.json()) as MapMeta;
+}
+/** O adesivo da carta escolhida, no formato da arma 3D. */
+export function cardSticker(s: U.UtState): WeaponSticker | null {
+  const card = s.clubCards.find((c) => c.id === s.stickerCardId);
+  if (!card) return null;
+  const tier = U.capsuleTierOf(card.rarity);
+  return {
+    nick: card.nick,
+    tier:
+      tier === "PAPER"
+        ? "PAPER"
+        : tier === "GOLD" || tier === "ICONE"
+          ? "GOLD"
+          : "HOLO",
+    clubColor: getClubById(card.realClubId)?.primaryColor ?? "#ff6a1a",
+    majorLabel: card.realClubName,
+  };
+}
+/** Campeão do suíço: o troféu vai ao perfil mesmo quando a resposta da última rodada se perdeu na rede. */
+export const swissProfileMatch = (
+  state: U.UtState,
+  run: U.SwissRun,
+  trophy: string | null,
+) => {
+  const last = run.rounds.at(-1);
+  if (!last || !trophy) return null;
+  return (
+    U.toProfileMatch(state, last.matchId, trophy) ?? {
+      id: last.matchId,
+      mode: "UT_SQUAD_BATTLE" as const,
+      won: true,
+      trophy,
+    }
+  );
+};
