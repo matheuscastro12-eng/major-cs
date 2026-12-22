@@ -555,6 +555,11 @@ export function AccountModal({ onClose, onCheckout, onPlay, onPixPaid, initialMo
   const [info, setInfo] = useState('');
   const nick = ''; // [paywall v2] nick sai do cadastro: criado depois do pagamento
   const [email, setEmail] = useState('');
+  // funil: checkout_blocked (reason 'email') é hoje o maior gargalo do gancho
+  // rtp-demo-cliff — tanta gente toca em pagar quanto abre o Pix, sem nunca ter
+  // preenchido o e-mail. O campo fica focado assim que o cadastro aparece e
+  // reganha foco quando o clique é bloqueado, pra ninguém trancar em silêncio.
+  const emailRef = useRef<HTMLInputElement>(null);
   const [pw, setPw] = useState('');
   const [showPw, setShowPw] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -701,7 +706,7 @@ export function AccountModal({ onClose, onCheckout, onPlay, onPixPaid, initialMo
     if (busy) return;
     if (mode === 'signup') {
       const reason = signupBlockReason();
-      if (reason) { setErr(blockedMessage(reason)); trackCheckoutBlocked(reason); return; }
+      if (reason) { setErr(blockedMessage(reason)); trackCheckoutBlocked(reason); emailRef.current?.focus(); return; }
     } else if (!valid) return;
     setBusy(true); setErr('');
     try {
@@ -735,7 +740,7 @@ export function AccountModal({ onClose, onCheckout, onPlay, onPixPaid, initialMo
   const goPix = async () => {
     if (busy) return;
     const reason = signupBlockReason(); // só bloqueia no cadastro; no modo 'pay' não há formulário
-    if (reason) { setErr(blockedMessage(reason)); trackCheckoutBlocked(reason); return; }
+    if (reason) { setErr(blockedMessage(reason)); trackCheckoutBlocked(reason); emailRef.current?.focus(); return; }
     setBusy(true); setErr('');
     try {
       const acct = pixEmail ? { email: pixEmail, paid: false } : await resolveAccount();
@@ -769,6 +774,14 @@ export function AccountModal({ onClose, onCheckout, onPlay, onPixPaid, initialMo
   // celular, o QR e o "Copiar" caíam abaixo da dobra. pixFirst + conta grátis já
   // abre direto no passo (sem piscar o preço antes do auto-Pix).
   const pixStep = !!pix || pixGenerating || (!!pixErr && !!pixEmail) || (pixFirst && mode === 'pay');
+  // foco automático no e-mail assim que o cadastro aparece (abertura do modal
+  // ou troca pra "Criar conta"): o checkout_blocked (reason 'email') mostra que
+  // boa parte de quem toca em pagar nunca preencheu o campo — o cursor já fica
+  // nele em vez de esperar o clique errado.
+  useEffect(() => {
+    if (mode === 'signup' && !pixStep) emailRef.current?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode]);
   // fechar com o QR Pix aberto e sem pagamento confirmado: UM nudge leve inline
   // (1x por sessão), honesto e descartável. Depois disso, fechar fecha mesmo.
   const requestClose = () => {
@@ -837,7 +850,7 @@ export function AccountModal({ onClose, onCheckout, onPlay, onPixPaid, initialMo
       {info && mode !== 'signup' && !pixStep && <p style={{ color: 'var(--c-win)', fontSize: '0.8rem', margin: '0 0 12px' }}>{info}</p>}
       {mode === 'pay' || pixStep ? null : mode !== 'reset' ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-          <div><label style={lbl}>{ct('E-mail')}</label><input style={input} value={email} onChange={(e) => setEmail(e.target.value)} placeholder={ct("voce@email.com")} type="email" autoComplete="email" inputMode="email" onKeyDown={(e) => e.key === 'Enter' && mode === 'signup' && goPix()} /></div>
+          <div><label style={lbl}>{ct('E-mail')}</label><input ref={emailRef} style={input} value={email} onChange={(e) => setEmail(e.target.value)} placeholder={ct("voce@email.com")} type="email" autoComplete="email" inputMode="email" onKeyDown={(e) => e.key === 'Enter' && mode === 'signup' && goPix()} /></div>
           {mode === 'signup' && <p style={{ margin: '-6px 0 0', fontSize: '0.72rem', color: 'var(--em-muted)' }}>{ct('Só o e-mail. Nick e senha você cria depois que o Pix confirmar.')}</p>}
           {mode === 'login' && <div>
             <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
