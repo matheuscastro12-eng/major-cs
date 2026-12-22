@@ -363,30 +363,6 @@
     "logoUrl": "https://files.bo3.gg/uploads/team/765/image/bcbdcf50fb2c79b6ab45b0014300b9e0.png",
     "players": [
       {
-        "id": "bo3_59472",
-        "nick": "xelex",
-        "name": "Adrian Vincze",
-        "country": "hu",
-        "role": "Entry",
-        "aim": 83,
-        "consistency": 83,
-        "clutch": 81,
-        "awp": 57,
-        "igl": 56
-      },
-      {
-        "id": "bo3_29530",
-        "nick": "xertioN",
-        "name": "Dorian Berman",
-        "country": "il",
-        "role": "IGL",
-        "aim": 86,
-        "consistency": 86,
-        "clutch": 84,
-        "awp": 60,
-        "igl": 83
-      },
-      {
         "id": "bo3_25519",
         "nick": "Spinx",
         "name": "Lotan Giladi",
@@ -411,16 +387,40 @@
         "igl": 58
       },
       {
-        "id": "bo3_17853",
-        "nick": "Brollan",
-        "name": "Ludvig Brolin",
-        "country": "se",
-        "role": "Lurker",
-        "aim": 87,
-        "consistency": 87,
-        "clutch": 85,
-        "awp": 61,
-        "igl": 57
+        "id": "bo3_29530",
+        "nick": "xertioN",
+        "name": "Dorian Berman",
+        "country": "il",
+        "role": "IGL",
+        "aim": 86,
+        "consistency": 86,
+        "clutch": 84,
+        "awp": 60,
+        "igl": 83
+      },
+      {
+        "id": "bo3_34951",
+        "nick": "PR",
+        "name": "Oldřich Nový",
+        "country": "cz",
+        "role": "Rifler",
+        "aim": 80,
+        "consistency": 80,
+        "clutch": 78,
+        "awp": 54,
+        "igl": 44
+      },
+      {
+        "id": "bo3_59472",
+        "nick": "xelex",
+        "name": "Adrian Vincze",
+        "country": "hu",
+        "role": "Entry",
+        "aim": 83,
+        "consistency": 83,
+        "clutch": 81,
+        "awp": 57,
+        "igl": 56
       }
     ]
   },
@@ -448,6 +448,18 @@
     "logoUrl": "https://files.bo3.gg/uploads/team/8118/image/webp-e4a3b023443f1f3ba4ef588164e73111.webp",
     "players": [
       {
+        "id": "bo3_19665",
+        "nick": "arT",
+        "name": "Andrei Piovezan",
+        "country": "br",
+        "role": "IGL",
+        "aim": 84,
+        "consistency": 84,
+        "clutch": 82,
+        "awp": 58,
+        "igl": 84
+      },
+      {
         "id": "bo3_24105",
         "nick": "dumau",
         "name": "Eduardo Wolkmer",
@@ -458,6 +470,18 @@
         "clutch": 82,
         "awp": 84,
         "igl": 54
+      },
+      {
+        "id": "bo3_25439",
+        "nick": "try",
+        "name": "Santino Rigal",
+        "country": "ar",
+        "role": "AWP",
+        "aim": 81,
+        "consistency": 81,
+        "clutch": 79,
+        "awp": 81,
+        "igl": 51
       },
       {
         "id": "bo3_23685",
@@ -472,40 +496,16 @@
         "igl": 52
       },
       {
-        "id": "bo3_36217",
-        "nick": "saadzin",
-        "name": "Guilherme Pacheco",
+        "id": "bo3_34515",
+        "nick": "ksloks",
         "country": "br",
         "role": "Rifler",
-        "aim": 80,
-        "consistency": 80,
-        "clutch": 78,
-        "awp": 54,
-        "igl": 50
-      },
-      {
-        "id": "bo3_29163",
-        "nick": "n1ssim",
-        "name": "Vinicius Pereira",
-        "country": "br",
-        "role": "Support",
-        "aim": 85,
-        "consistency": 85,
-        "clutch": 83,
-        "awp": 59,
-        "igl": 55
-      },
-      {
-        "id": "bo3_19665",
-        "nick": "arT",
-        "name": "Andrei Piovezan",
-        "country": "br",
-        "role": "IGL",
-        "aim": 84,
-        "consistency": 84,
-        "clutch": 82,
-        "awp": 58,
-        "igl": 84
+        "aim": 83,
+        "consistency": 83,
+        "clutch": 81,
+        "awp": 57,
+        "igl": 60,
+        "name": "Italo Meinberg"
       }
     ]
   },
@@ -533,6 +533,42 @@
     "logoUrl": "https://files.bo3.gg/uploads/team/736/image/webp-499cad826b4cd83ce22f8bd2b13261d6.webp",
     "players": [
       {
+        "id": "bo3_25586",
+        "nick": "nin9",
+        "country": "mn",
+        "role": "Rifler",
+        "aim": 85,
+        "consistency": 85,
+        "clutch": 83,
+        "awp": 59,
+        "igl": 62,
+        "name": "Yesuntumur Gantulga"
+      },
+      {
+        "id": "bo3_29449",
+        "nick": "Techno4K",
+        "name": "Sodbayar Munkhbold",
+        "country": "mn",
+        "role": "Support",
+        "aim": 86,
+        "consistency": 86,
+        "clutch": 84,
+        "awp": 60,
+        "igl": 54
+      },
+      {
+        "id": "bo3_29638",
+        "nick": "bLitz",
+        "name": "Garidmagnai Byambasuren",
+        "country": "mn",
+        "role": "IGL",
+        "aim": 84,
+        "consistency": 84,
+        "clutch": 82,
+        "awp": 58,
+        "igl": 80
+      },
+      {
         "id": "bo3_34130",
         "nick": "910",
         "name": "Usukhbayar Banzragch",
@@ -555,42 +591,6 @@
         "clutch": 76,
         "awp": 52,
         "igl": 48
-      },
-      {
-        "id": "bo3_32321",
-        "nick": "mzinho",
-        "name": "Ayush Batbold",
-        "country": "mn",
-        "role": "Rifler",
-        "aim": 87,
-        "consistency": 87,
-        "clutch": 85,
-        "awp": 61,
-        "igl": 57
-      },
-      {
-        "id": "bo3_29638",
-        "nick": "bLitz",
-        "name": "Garidmagnai Byambasuren",
-        "country": "mn",
-        "role": "IGL",
-        "aim": 84,
-        "consistency": 84,
-        "clutch": 82,
-        "awp": 58,
-        "igl": 80
-      },
-      {
-        "id": "bo3_29449",
-        "nick": "Techno4K",
-        "name": "Sodbayar Munkhbold",
-        "country": "mn",
-        "role": "Support",
-        "aim": 86,
-        "consistency": 86,
-        "clutch": 84,
-        "awp": 60,
-        "igl": 54
       }
     ]
   },
@@ -630,18 +630,6 @@
         "igl": 44
       },
       {
-        "id": "bo3_32185",
-        "nick": "Wicadia",
-        "name": "Ali Haydar Yalçın",
-        "country": "tr",
-        "role": "Rifler",
-        "aim": 82,
-        "consistency": 82,
-        "clutch": 80,
-        "awp": 56,
-        "igl": 52
-      },
-      {
         "id": "bo3_17720",
         "nick": "woxic",
         "name": "Özgür Eker",
@@ -654,28 +642,40 @@
         "igl": 54
       },
       {
-        "id": "bo3_31567",
-        "nick": "Soulfly",
-        "name": "Caner Kesici",
-        "country": "tr",
-        "role": "Lurker",
-        "aim": 76,
-        "consistency": 76,
-        "clutch": 74,
-        "awp": 50,
-        "igl": 46
+        "id": "bo3_27680",
+        "nick": "kyxsan",
+        "country": "mk",
+        "role": "Rifler",
+        "aim": 80,
+        "consistency": 80,
+        "clutch": 78,
+        "awp": 54,
+        "igl": 57,
+        "name": "Damjan Stoilkovski"
       },
       {
-        "id": "bo3_17675",
-        "nick": "MAJ3R",
-        "name": "Engin Küpeli",
+        "id": "bo3_26600",
+        "nick": "Jimpphat",
+        "country": "fi",
+        "role": "Rifler",
+        "aim": 80,
+        "consistency": 80,
+        "clutch": 78,
+        "awp": 54,
+        "igl": 57,
+        "name": "Jimi Salo"
+      },
+      {
+        "id": "bo3_32185",
+        "nick": "Wicadia",
+        "name": "Ali Haydar Yalçın",
         "country": "tr",
-        "role": "IGL",
-        "aim": 74,
-        "consistency": 74,
-        "clutch": 72,
-        "awp": 48,
-        "igl": 82
+        "role": "Rifler",
+        "aim": 82,
+        "consistency": 82,
+        "clutch": 80,
+        "awp": 56,
+        "igl": 52
       }
     ]
   },
@@ -715,28 +715,28 @@
         "igl": 52
       },
       {
-        "id": "bo3_34951",
-        "nick": "PR",
-        "name": "Oldřich Nový",
-        "country": "cz",
+        "id": "bo3_31171",
+        "nick": "FL4MUS",
+        "name": "Timur Marev",
+        "country": "ru",
         "role": "Rifler",
-        "aim": 80,
-        "consistency": 80,
-        "clutch": 78,
-        "awp": 54,
-        "igl": 44
+        "aim": 81,
+        "consistency": 81,
+        "clutch": 79,
+        "awp": 55,
+        "igl": 51
       },
       {
-        "id": "bo3_39358",
-        "nick": "hypex",
-        "name": "Milan Polowiec",
-        "country": "pl",
-        "role": "Entry",
-        "aim": 80,
-        "consistency": 80,
-        "clutch": 78,
-        "awp": 54,
-        "igl": 50
+        "id": "bo3_29986",
+        "nick": "shalfey",
+        "name": "Alexandr Marenov",
+        "country": "ru",
+        "role": "Support",
+        "aim": 77,
+        "consistency": 77,
+        "clutch": 75,
+        "awp": 51,
+        "igl": 47
       },
       {
         "id": "bo3_29393",
@@ -751,16 +751,16 @@
         "igl": 49
       },
       {
-        "id": "bo3_17502",
-        "nick": "Snax",
-        "name": "Janusz Pogorzelski",
+        "id": "bo3_39358",
+        "nick": "hypex",
+        "name": "Milan Polowiec",
         "country": "pl",
-        "role": "IGL",
-        "aim": 74,
-        "consistency": 74,
-        "clutch": 72,
-        "awp": 48,
-        "igl": 80
+        "role": "Entry",
+        "aim": 80,
+        "consistency": 80,
+        "clutch": 78,
+        "awp": 54,
+        "igl": 50
       }
     ]
   },
@@ -788,18 +788,6 @@
     "logoUrl": "https://files.bo3.gg/uploads/team/794/image/webp-3c221c1ccd05db6a010e09d9f9f0e367.webp",
     "players": [
       {
-        "id": "bo3_29391",
-        "nick": "Staehr",
-        "name": "Victor Staehr",
-        "country": "dk",
-        "role": "Rifler",
-        "aim": 84,
-        "consistency": 84,
-        "clutch": 82,
-        "awp": 55,
-        "igl": 54
-      },
-      {
         "id": "bo3_30118",
         "nick": "phzy",
         "name": "Love Smidebrant",
@@ -812,16 +800,28 @@
         "igl": 51
       },
       {
-        "id": "bo3_25249",
-        "nick": "jabbi",
-        "name": "Jakob Nygaard",
+        "id": "bo3_28060",
+        "nick": "siuhy",
+        "name": "Kamil Szkaradek",
+        "country": "pl",
+        "role": "IGL",
+        "aim": 83,
+        "consistency": 83,
+        "clutch": 81,
+        "awp": 57,
+        "igl": 83
+      },
+      {
+        "id": "bo3_29391",
+        "nick": "Staehr",
+        "name": "Victor Staehr",
         "country": "dk",
         "role": "Rifler",
-        "aim": 86,
-        "consistency": 86,
-        "clutch": 84,
-        "awp": 60,
-        "igl": 56
+        "aim": 84,
+        "consistency": 84,
+        "clutch": 82,
+        "awp": 55,
+        "igl": 54
       },
       {
         "id": "bo3_29072",
@@ -836,16 +836,16 @@
         "igl": 48
       },
       {
-        "id": "bo3_20513",
-        "nick": "HooXi",
-        "name": "Rasmus Nielsen",
-        "country": "dk",
-        "role": "IGL",
-        "aim": 79,
-        "consistency": 79,
-        "clutch": 77,
-        "awp": 53,
-        "igl": 79
+        "id": "bo3_29232",
+        "nick": "Anlelele",
+        "country": "vn",
+        "role": "Rifler",
+        "aim": 82,
+        "consistency": 82,
+        "clutch": 80,
+        "awp": 56,
+        "igl": 59,
+        "name": "Anton Huynh"
       }
     ]
   },
@@ -958,6 +958,42 @@
     "logoUrl": "https://files.bo3.gg/uploads/team/20832/image/webp-3c31da5dd03e58f5041420c56c14ed52.webp",
     "players": [
       {
+        "id": "bo3_28291",
+        "nick": "xfl0ud",
+        "name": "Yasin Koç",
+        "country": "tr",
+        "role": "Entry",
+        "aim": 80,
+        "consistency": 80,
+        "clutch": 78,
+        "awp": 54,
+        "igl": 45
+      },
+      {
+        "id": "bo3_25096",
+        "nick": "SunPayus",
+        "name": "Alvaro Garcia",
+        "country": "es",
+        "role": "AWP",
+        "aim": 81,
+        "consistency": 81,
+        "clutch": 79,
+        "awp": 82,
+        "igl": 51
+      },
+      {
+        "id": "bo3_34940",
+        "nick": "dem0n",
+        "name": "Dmytro Myroshnychenko",
+        "country": "ua",
+        "role": "Rifler",
+        "aim": 79,
+        "consistency": 79,
+        "clutch": 77,
+        "awp": 53,
+        "igl": 49
+      },
+      {
         "id": "bo3_35205",
         "nick": "Krabeni",
         "name": "Aulon Fazlija",
@@ -980,42 +1016,6 @@
         "clutch": 78,
         "awp": 54,
         "igl": 51
-      },
-      {
-        "id": "bo3_30902",
-        "nick": "lauNX",
-        "name": "Laurentiu Tarlea",
-        "country": "ro",
-        "role": "Entry",
-        "aim": 80,
-        "consistency": 80,
-        "clutch": 78,
-        "awp": 54,
-        "igl": 50
-      },
-      {
-        "id": "bo3_34940",
-        "nick": "dem0n",
-        "name": "Dmytro Myroshnychenko",
-        "country": "ua",
-        "role": "Rifler",
-        "aim": 79,
-        "consistency": 79,
-        "clutch": 77,
-        "awp": 53,
-        "igl": 49
-      },
-      {
-        "id": "bo3_37544",
-        "nick": "cmtry",
-        "name": "Nikita Samolyotov",
-        "country": "ua",
-        "role": "AWP",
-        "aim": 78,
-        "consistency": 78,
-        "clutch": 76,
-        "awp": 81,
-        "igl": 48
       }
     ]
   },
@@ -1043,6 +1043,30 @@
     "logoUrl": "https://files.bo3.gg/uploads/team/793/image/webp-8f844f6a25c797dfe74b411d147983ff.webp",
     "players": [
       {
+        "id": "bo3_17958",
+        "nick": "huNter-",
+        "name": "Nemanja Kovač",
+        "country": "ba",
+        "role": "IGL",
+        "aim": 78,
+        "consistency": 78,
+        "clutch": 76,
+        "awp": 52,
+        "igl": 82
+      },
+      {
+        "id": "bo3_29220",
+        "nick": "r1nkle",
+        "country": "ua",
+        "role": "Rifler",
+        "aim": 81,
+        "consistency": 81,
+        "clutch": 79,
+        "awp": 55,
+        "igl": 58,
+        "name": "Artem Moroz"
+      },
+      {
         "id": "bo3_24880",
         "nick": "Nertz",
         "name": "Guy Iluz",
@@ -1067,18 +1091,6 @@
         "igl": 52
       },
       {
-        "id": "bo3_25096",
-        "nick": "SunPayus",
-        "name": "Alvaro Garcia",
-        "country": "es",
-        "role": "AWP",
-        "aim": 81,
-        "consistency": 81,
-        "clutch": 79,
-        "awp": 82,
-        "igl": 51
-      },
-      {
         "id": "bo3_31187",
         "nick": "MATYS",
         "name": "Matúš Šimko",
@@ -1089,18 +1101,6 @@
         "clutch": 78,
         "awp": 54,
         "igl": 50
-      },
-      {
-        "id": "bo3_17958",
-        "nick": "huNter-",
-        "name": "Nemanja Kovač",
-        "country": "ba",
-        "role": "IGL",
-        "aim": 78,
-        "consistency": 78,
-        "clutch": 76,
-        "awp": 52,
-        "igl": 82
       }
     ]
   },
@@ -1140,28 +1140,28 @@
         "igl": 51
       },
       {
-        "id": "bo3_49420",
-        "nick": "zweih",
-        "name": "Ivan Gogin",
-        "country": "ru",
-        "role": "IGL",
-        "aim": 79,
-        "consistency": 79,
-        "clutch": 77,
-        "awp": 53,
-        "igl": 79
-      },
-      {
-        "id": "bo3_38327",
-        "nick": "nota",
-        "name": "Emil Moskvitin",
+        "id": "bo3_19214",
+        "nick": "FL1T",
         "country": "ru",
         "role": "Rifler",
-        "aim": 76,
-        "consistency": 76,
-        "clutch": 74,
-        "awp": 50,
-        "igl": 46
+        "aim": 77,
+        "consistency": 77,
+        "clutch": 75,
+        "awp": 51,
+        "igl": 54,
+        "name": "Evgeny Lebedev"
+      },
+      {
+        "id": "bo3_17535",
+        "nick": "HObbit",
+        "country": "kz",
+        "role": "Rifler",
+        "aim": 77,
+        "consistency": 77,
+        "clutch": 75,
+        "awp": 51,
+        "igl": 54,
+        "name": "Abay Khasenov"
       },
       {
         "id": "bo3_36877",
@@ -1176,16 +1176,16 @@
         "igl": 46
       },
       {
-        "id": "bo3_29674",
-        "nick": "BELCHONOKK",
-        "name": "Andrey Yasinskiy",
+        "id": "bo3_49420",
+        "nick": "zweih",
+        "name": "Ivan Gogin",
         "country": "ru",
-        "role": "Support",
-        "aim": 75,
-        "consistency": 75,
-        "clutch": 73,
-        "awp": 49,
-        "igl": 45
+        "role": "IGL",
+        "aim": 79,
+        "consistency": 79,
+        "clutch": 77,
+        "awp": 53,
+        "igl": 79
       }
     ]
   },
@@ -1213,16 +1213,16 @@
     "logoUrl": "https://files.bo3.gg/uploads/team/324/image/webp-847d6324439266b5de80bcb2e23fa38e.webp",
     "players": [
       {
-        "id": "bo3_29259",
-        "nick": "luchov",
-        "name": "Luciano Herrera",
-        "country": "ar",
-        "role": "Entry",
-        "aim": 84,
-        "consistency": 84,
-        "clutch": 82,
-        "awp": 53,
-        "igl": 54
+        "id": "bo3_18184",
+        "nick": "BIT",
+        "country": "br",
+        "role": "Rifler",
+        "aim": 81,
+        "consistency": 81,
+        "clutch": 79,
+        "awp": 55,
+        "igl": 58,
+        "name": "Bruno Lima"
       },
       {
         "id": "bo3_29831",
@@ -1237,6 +1237,30 @@
         "igl": 46
       },
       {
+        "id": "bo3_29259",
+        "nick": "luchov",
+        "name": "Luciano Herrera",
+        "country": "ar",
+        "role": "Entry",
+        "aim": 84,
+        "consistency": 84,
+        "clutch": 82,
+        "awp": 53,
+        "igl": 54
+      },
+      {
+        "id": "bo3_30713",
+        "nick": "history",
+        "country": "br",
+        "role": "Rifler",
+        "aim": 81,
+        "consistency": 81,
+        "clutch": 79,
+        "awp": 55,
+        "igl": 58,
+        "name": "Allan Lawrenz Santi Botton"
+      },
+      {
         "id": "bo3_32597",
         "nick": "HUASOPEEK",
         "name": "Matías Ibañez",
@@ -1247,30 +1271,6 @@
         "clutch": 80,
         "awp": 56,
         "igl": 52
-      },
-      {
-        "id": "bo3_21430",
-        "nick": "meyern",
-        "name": "Ignacio Meyer",
-        "country": "ar",
-        "role": "AWP",
-        "aim": 79,
-        "consistency": 79,
-        "clutch": 77,
-        "awp": 84,
-        "igl": 49
-      },
-      {
-        "id": "bo3_21431",
-        "nick": "max",
-        "name": "Maximiliano Gonzalez",
-        "country": "uy",
-        "role": "IGL",
-        "aim": 76,
-        "consistency": 76,
-        "clutch": 74,
-        "awp": 50,
-        "igl": 82
       }
     ]
   },
@@ -1383,16 +1383,16 @@
     "logoUrl": "https://files.bo3.gg/uploads/team/7498/image/webp-0ea46f32f16140a97fa47ed839e5bb69.webp",
     "players": [
       {
-        "id": "bo3_33349",
-        "nick": "Magnojez",
-        "name": "Kirill Rodnov",
+        "id": "bo3_18002",
+        "nick": "Boombl4",
+        "name": "Kirill Mikhailov",
         "country": "ru",
-        "role": "Rifler",
-        "aim": 85,
-        "consistency": 85,
-        "clutch": 83,
-        "awp": 56,
-        "igl": 55
+        "role": "IGL",
+        "aim": 84,
+        "consistency": 84,
+        "clutch": 82,
+        "awp": 58,
+        "igl": 84
       },
       {
         "id": "bo3_23853",
@@ -1407,16 +1407,16 @@
         "igl": 52
       },
       {
-        "id": "bo3_31171",
-        "nick": "FL4MUS",
-        "name": "Timur Marev",
+        "id": "bo3_29730",
+        "nick": "s1ren",
         "country": "ru",
         "role": "Rifler",
-        "aim": 81,
-        "consistency": 81,
-        "clutch": 79,
-        "awp": 55,
-        "igl": 51
+        "aim": 82,
+        "consistency": 82,
+        "clutch": 80,
+        "awp": 56,
+        "igl": 59,
+        "name": "Pavel Ogloblin"
       },
       {
         "id": "bo3_29336",
@@ -1431,16 +1431,16 @@
         "igl": 49
       },
       {
-        "id": "bo3_18002",
-        "nick": "Boombl4",
-        "name": "Kirill Mikhailov",
+        "id": "bo3_33349",
+        "nick": "Magnojez",
+        "name": "Kirill Rodnov",
         "country": "ru",
-        "role": "IGL",
-        "aim": 84,
-        "consistency": 84,
-        "clutch": 82,
-        "awp": 58,
-        "igl": 84
+        "role": "Rifler",
+        "aim": 85,
+        "consistency": 85,
+        "clutch": 83,
+        "awp": 56,
+        "igl": 55
       }
     ]
   },
@@ -1468,28 +1468,16 @@
     "logoUrl": "https://files.bo3.gg/uploads/team/22218/image/webp-239b86baa849b6da4911c1df5e5a3220.webp",
     "players": [
       {
-        "id": "bo3_52226",
-        "nick": "tENZY",
-        "name": "Nikita Kochenyuk",
+        "id": "bo3_32660",
+        "nick": "lattykk",
+        "name": "Vlad Vydrin",
         "country": "ru",
-        "role": "Entry",
-        "aim": 84,
-        "consistency": 84,
-        "clutch": 82,
-        "awp": 56,
-        "igl": 54
-      },
-      {
-        "id": "bo3_51081",
-        "nick": "mo0n",
-        "name": "Abdurakhim Issa",
-        "country": "kz",
         "role": "AWP",
-        "aim": 82,
-        "consistency": 82,
-        "clutch": 80,
-        "awp": 84,
-        "igl": 47
+        "aim": 86,
+        "consistency": 86,
+        "clutch": 84,
+        "awp": 86,
+        "igl": 56
       },
       {
         "id": "bo3_31812",
@@ -1526,6 +1514,18 @@
         "clutch": 75,
         "awp": 51,
         "igl": 82
+      },
+      {
+        "id": "bo3_52226",
+        "nick": "tENZY",
+        "name": "Nikita Kochenyuk",
+        "country": "ru",
+        "role": "Entry",
+        "aim": 84,
+        "consistency": 84,
+        "clutch": 82,
+        "awp": 56,
+        "igl": 54
       }
     ]
   },
@@ -1553,16 +1553,28 @@
     "logoUrl": "https://files.bo3.gg/uploads/team/637/image/bbca8149e4329579128f8ace16cc729c.png",
     "players": [
       {
-        "id": "bo3_24830",
-        "nick": "piriajr",
-        "name": "Guilherme Barbosa",
+        "id": "bo3_28000",
+        "nick": "saffee",
+        "name": "Rafael Costa",
         "country": "br",
-        "role": "Support",
-        "aim": 80,
-        "consistency": 80,
-        "clutch": 78,
-        "awp": 54,
-        "igl": 51
+        "role": "AWP",
+        "aim": 82,
+        "consistency": 82,
+        "clutch": 80,
+        "awp": 82,
+        "igl": 52
+      },
+      {
+        "id": "bo3_20370",
+        "nick": "biguzera",
+        "name": "Rodrigo Bittencourt",
+        "country": "br",
+        "role": "IGL",
+        "aim": 81,
+        "consistency": 81,
+        "clutch": 79,
+        "awp": 55,
+        "igl": 80
       },
       {
         "id": "bo3_33759",
@@ -1577,40 +1589,28 @@
         "igl": 49
       },
       {
-        "id": "bo3_28000",
-        "nick": "saffee",
-        "name": "Rafael Costa",
-        "country": "br",
-        "role": "AWP",
-        "aim": 82,
-        "consistency": 82,
-        "clutch": 80,
-        "awp": 82,
-        "igl": 52
-      },
-      {
-        "id": "bo3_21439",
-        "nick": "vsm",
-        "name": "Vinicius Moreira",
+        "id": "bo3_52980",
+        "nick": "gtw",
         "country": "br",
         "role": "Rifler",
-        "aim": 77,
-        "consistency": 77,
-        "clutch": 75,
-        "awp": 51,
-        "igl": 47
+        "aim": 80,
+        "consistency": 80,
+        "clutch": 78,
+        "awp": 54,
+        "igl": 57,
+        "name": "Gustavo Porfirio"
       },
       {
-        "id": "bo3_20370",
-        "nick": "biguzera",
-        "name": "Rodrigo Bittencourt",
+        "id": "bo3_68792",
+        "nick": "Rkzinho",
         "country": "br",
-        "role": "IGL",
-        "aim": 81,
-        "consistency": 81,
-        "clutch": 79,
-        "awp": 55,
-        "igl": 80
+        "role": "Rifler",
+        "aim": 80,
+        "consistency": 80,
+        "clutch": 78,
+        "awp": 54,
+        "igl": 57,
+        "name": "Rickson Ribeiro Dias"
       }
     ]
   },
@@ -1638,6 +1638,30 @@
     "logoUrl": "https://files.bo3.gg/uploads/team/755/image/webp-84e170577e1c963891b1c54b21fceb83.webp",
     "players": [
       {
+        "id": "bo3_30092",
+        "nick": "LNZ",
+        "name": "Linus Holtäng",
+        "country": "se",
+        "role": "IGL",
+        "aim": 77,
+        "consistency": 77,
+        "clutch": 75,
+        "awp": 51,
+        "igl": 85
+      },
+      {
+        "id": "bo3_30006",
+        "nick": "nqz",
+        "country": "br",
+        "role": "Rifler",
+        "aim": 80,
+        "consistency": 80,
+        "clutch": 78,
+        "awp": 54,
+        "igl": 57,
+        "name": "Lucas Soarez"
+      },
+      {
         "id": "bo3_31758",
         "nick": "insani",
         "name": "Felipe Yuji",
@@ -1648,18 +1672,6 @@
         "clutch": 79,
         "awp": 59,
         "igl": 51
-      },
-      {
-        "id": "bo3_38336",
-        "nick": "kl1m",
-        "name": "Klimentiy Krivosheev",
-        "country": "ru",
-        "role": "AWP",
-        "aim": 85,
-        "consistency": 85,
-        "clutch": 83,
-        "awp": 81,
-        "igl": 47
       },
       {
         "id": "bo3_31537",
@@ -1674,28 +1686,16 @@
         "igl": 49
       },
       {
-        "id": "bo3_30092",
-        "nick": "LNZ",
-        "name": "Linus Holtäng",
-        "country": "se",
-        "role": "IGL",
-        "aim": 77,
-        "consistency": 77,
-        "clutch": 75,
-        "awp": 51,
-        "igl": 85
-      },
-      {
-        "id": "bo3_30732",
-        "nick": "brnz4n",
-        "name": "Breno Poletto",
-        "country": "br",
-        "role": "Support",
-        "aim": 76,
-        "consistency": 76,
-        "clutch": 74,
-        "awp": 50,
-        "igl": 46
+        "id": "bo3_34321",
+        "nick": "tomaszin",
+        "name": "Tomas Corna",
+        "country": "ar",
+        "role": "AWP",
+        "aim": 85,
+        "consistency": 85,
+        "clutch": 83,
+        "awp": 85,
+        "igl": 55
       }
     ]
   },
@@ -1723,64 +1723,64 @@
     "logoUrl": "https://files.bo3.gg/uploads/team/3581/image/webp-b166e2cbbc071eafb274a57d53b55353.webp",
     "players": [
       {
-        "id": "bo3_26097",
-        "nick": "afro",
-        "name": "Aurélien Drapier",
-        "country": "fr",
-        "role": "AWP",
-        "aim": 83,
-        "consistency": 83,
-        "clutch": 81,
-        "awp": 83,
-        "igl": 53
-      },
-      {
-        "id": "bo3_23859",
-        "nick": "Rainwaker",
-        "name": "Alex Petrov",
-        "country": "bg",
-        "role": "Rifler",
-        "aim": 81,
-        "consistency": 81,
-        "clutch": 79,
-        "awp": 55,
-        "igl": 45
-      },
-      {
-        "id": "bo3_26144",
-        "nick": "Bymas",
-        "name": "Aurimas Pipiras",
-        "country": "lt",
+        "id": "bo3_19643",
+        "nick": "sdy",
+        "name": "Viktor Orudjev",
+        "country": "ua",
         "role": "Entry",
-        "aim": 82,
-        "consistency": 82,
-        "clutch": 80,
-        "awp": 56,
-        "igl": 52
+        "aim": 79,
+        "consistency": 79,
+        "clutch": 77,
+        "awp": 53,
+        "igl": 49
       },
       {
-        "id": "bo3_33841",
-        "nick": "AZUWU",
-        "name": "Oscar Bell",
+        "id": "bo3_24954",
+        "nick": "mantuu",
+        "country": "pl",
+        "role": "Rifler",
+        "aim": 79,
+        "consistency": 79,
+        "clutch": 77,
+        "awp": 53,
+        "igl": 56,
+        "name": "Mateusz Wilczewski"
+      },
+      {
+        "id": "bo3_27743",
+        "nick": "CYPHER",
         "country": "gb",
         "role": "Rifler",
-        "aim": 75,
-        "consistency": 75,
-        "clutch": 73,
-        "awp": 49,
-        "igl": 45
+        "aim": 79,
+        "consistency": 79,
+        "clutch": 77,
+        "awp": 53,
+        "igl": 56,
+        "name": "Cai Watson"
       },
       {
-        "id": "bo3_29007",
-        "nick": "Gizmy",
-        "name": "Jack von Spreckelsen",
-        "country": "gb",
-        "role": "IGL",
-        "aim": 75,
-        "consistency": 75,
-        "clutch": 73,
-        "awp": 49,
-        "igl": 81
+        "id": "bo3_29625",
+        "nick": "br0",
+        "name": "Alexander Bro",
+        "country": "dk",
+        "role": "Entry",
+        "aim": 80,
+        "consistency": 80,
+        "clutch": 78,
+        "awp": 54,
+        "igl": 44
+      },
+      {
+        "id": "bo3_52953",
+        "nick": "St0m4k",
+        "country": "ua",
+        "role": "Rifler",
+        "aim": 79,
+        "consistency": 79,
+        "clutch": 77,
+        "awp": 53,
+        "igl": 56,
+        "name": "Vladyslav Lykhoshva"
       }
     ]
   },
@@ -1832,18 +1832,6 @@
         "igl": 88
       },
       {
-        "id": "bo3_20372",
-        "nick": "broky",
-        "name": "Helvijs Saukants",
-        "country": "lv",
-        "role": "AWP",
-        "aim": 87,
-        "consistency": 87,
-        "clutch": 85,
-        "awp": 87,
-        "igl": 57
-      },
-      {
         "id": "bo3_31227",
         "nick": "Neityu",
         "name": "Ryan Aubry",
@@ -1866,6 +1854,18 @@
         "clutch": 74,
         "awp": 50,
         "igl": 46
+      },
+      {
+        "id": "bo3_38131",
+        "nick": "JBOEN",
+        "country": "dk",
+        "role": "Rifler",
+        "aim": 82,
+        "consistency": 82,
+        "clutch": 80,
+        "awp": 56,
+        "igl": 59,
+        "name": "Jason Boe Nielsen"
       }
     ]
   },
@@ -1905,30 +1905,6 @@
         "igl": 58
       },
       {
-        "id": "bo3_45252",
-        "nick": "xKacpersky",
-        "name": "Kacper Gabara",
-        "country": "pl",
-        "role": "Entry",
-        "aim": 83,
-        "consistency": 83,
-        "clutch": 81,
-        "awp": 57,
-        "igl": 53
-      },
-      {
-        "id": "bo3_45766",
-        "nick": "cairne",
-        "name": "Artem Mushynskyi",
-        "country": "ua",
-        "role": "Rifler",
-        "aim": 79,
-        "consistency": 79,
-        "clutch": 77,
-        "awp": 53,
-        "igl": 49
-      },
-      {
         "id": "bo3_20483",
         "nick": "sjuush",
         "name": "Rasmus Beck",
@@ -1941,16 +1917,40 @@
         "igl": 52
       },
       {
-        "id": "bo3_17667",
-        "nick": "Snappi",
-        "name": "Marco Pfeiffer",
-        "country": "dk",
-        "role": "IGL",
-        "aim": 80,
-        "consistency": 80,
-        "clutch": 78,
-        "awp": 54,
-        "igl": 80
+        "id": "bo3_25664",
+        "nick": "Krimbo",
+        "country": "de",
+        "role": "Rifler",
+        "aim": 82,
+        "consistency": 82,
+        "clutch": 80,
+        "awp": 56,
+        "igl": 59,
+        "name": "Karim Moussa"
+      },
+      {
+        "id": "bo3_30957",
+        "nick": "adamb",
+        "country": "se",
+        "role": "Rifler",
+        "aim": 82,
+        "consistency": 82,
+        "clutch": 80,
+        "awp": 56,
+        "igl": 59,
+        "name": "Adam Ångström"
+      },
+      {
+        "id": "bo3_45252",
+        "nick": "xKacpersky",
+        "name": "Kacper Gabara",
+        "country": "pl",
+        "role": "Entry",
+        "aim": 83,
+        "consistency": 83,
+        "clutch": 81,
+        "awp": 57,
+        "igl": 53
       }
     ]
   },
@@ -2063,30 +2063,6 @@
     "logoUrl": "https://files.bo3.gg/uploads/team/6062/image/webp-e27c53242a4d463cf7dc9f32fc597462.webp",
     "players": [
       {
-        "id": "bo3_23118",
-        "nick": "mhL",
-        "name": "Miłosz Knasiak",
-        "country": "pl",
-        "role": "AWP",
-        "aim": 85,
-        "consistency": 85,
-        "clutch": 83,
-        "awp": 85,
-        "igl": 55
-      },
-      {
-        "id": "bo3_25059",
-        "nick": "nEMANHA",
-        "name": "Nemanja Đukić",
-        "country": "rs",
-        "role": "IGL",
-        "aim": 82,
-        "consistency": 82,
-        "clutch": 80,
-        "awp": 56,
-        "igl": 82
-      },
-      {
         "id": "bo3_25316",
         "nick": "HexT",
         "name": "Jadan Postma",
@@ -2121,6 +2097,30 @@
         "clutch": 76,
         "awp": 52,
         "igl": 48
+      },
+      {
+        "id": "bo3_29895",
+        "nick": "fr3nd",
+        "name": "Sebastian Kuśmierz",
+        "country": "pl",
+        "role": "Support",
+        "aim": 80,
+        "consistency": 80,
+        "clutch": 78,
+        "awp": 54,
+        "igl": 50
+      },
+      {
+        "id": "bo3_25059",
+        "nick": "nEMANHA",
+        "name": "Nemanja Đukić",
+        "country": "rs",
+        "role": "IGL",
+        "aim": 82,
+        "consistency": 82,
+        "clutch": 80,
+        "awp": 56,
+        "igl": 82
       }
     ]
   },
@@ -2148,6 +2148,18 @@
     "logoUrl": "https://files.bo3.gg/uploads/team/696/image/webp-4a4503319e0f5ad215490147afddaf50.webp",
     "players": [
       {
+        "id": "bo3_18297",
+        "nick": "Maka",
+        "name": "Bryan Canda",
+        "country": "fr",
+        "role": "AWP",
+        "aim": 79,
+        "consistency": 79,
+        "clutch": 77,
+        "awp": 81,
+        "igl": 49
+      },
+      {
         "id": "bo3_24779",
         "nick": "misutaaa",
         "name": "Kévin Rabier",
@@ -2172,30 +2184,6 @@
         "igl": 46
       },
       {
-        "id": "bo3_18297",
-        "nick": "Maka",
-        "name": "Bryan Canda",
-        "country": "fr",
-        "role": "AWP",
-        "aim": 79,
-        "consistency": 79,
-        "clutch": 77,
-        "awp": 81,
-        "igl": 49
-      },
-      {
-        "id": "bo3_29580",
-        "nick": "Ex3rcice",
-        "name": "Pierre Bulinge",
-        "country": "fr",
-        "role": "IGL",
-        "aim": 76,
-        "consistency": 76,
-        "clutch": 74,
-        "awp": 50,
-        "igl": 80
-      },
-      {
         "id": "bo3_31226",
         "nick": "Graviti",
         "name": "Filip Brankovic",
@@ -2206,6 +2194,18 @@
         "clutch": 74,
         "awp": 50,
         "igl": 46
+      },
+      {
+        "id": "bo3_28899",
+        "nick": "Kursy",
+        "country": "fr",
+        "role": "Rifler",
+        "aim": 78,
+        "consistency": 78,
+        "clutch": 76,
+        "awp": 52,
+        "igl": 55,
+        "name": "Jeremy Gast"
       }
     ]
   },
@@ -2233,6 +2233,18 @@
     "logoUrl": "https://files.bo3.gg/uploads/team/759/image/webp-1bfbd1b3d4fd35e75a874b7d032a0353.webp",
     "players": [
       {
+        "id": "bo3_17853",
+        "nick": "Brollan",
+        "name": "Ludvig Brolin",
+        "country": "se",
+        "role": "Lurker",
+        "aim": 87,
+        "consistency": 87,
+        "clutch": 85,
+        "awp": 61,
+        "igl": 57
+      },
+      {
         "id": "bo3_29248",
         "nick": "nilo",
         "name": "Linus Bergman",
@@ -2245,30 +2257,6 @@
         "igl": 52
       },
       {
-        "id": "bo3_28291",
-        "nick": "xfl0ud",
-        "name": "Yasin Koç",
-        "country": "tr",
-        "role": "Entry",
-        "aim": 80,
-        "consistency": 80,
-        "clutch": 78,
-        "awp": 54,
-        "igl": 45
-      },
-      {
-        "id": "bo3_32578",
-        "nick": "yxngstxr",
-        "name": "Simon Boije",
-        "country": "se",
-        "role": "AWP",
-        "aim": 78,
-        "consistency": 78,
-        "clutch": 76,
-        "awp": 82,
-        "igl": 48
-      },
-      {
         "id": "bo3_31194",
         "nick": "susp",
         "name": "Tim Ångström",
@@ -2279,6 +2267,18 @@
         "clutch": 74,
         "awp": 50,
         "igl": 46
+      },
+      {
+        "id": "bo3_32551",
+        "nick": "MartinezSa",
+        "name": "Antonio Martinez Sánchez",
+        "country": "es",
+        "role": "AWP",
+        "aim": 84,
+        "consistency": 84,
+        "clutch": 82,
+        "awp": 84,
+        "igl": 54
       },
       {
         "id": "bo3_35543",
@@ -2403,42 +2403,6 @@
     "logoUrl": "https://files.bo3.gg/uploads/team/8221/image/webp-8680a863eafafe6b38906048aedc0145.webp",
     "players": [
       {
-        "id": "bo3_30143",
-        "nick": "eraa",
-        "name": "Sean Knutsson",
-        "country": "se",
-        "role": "AWP",
-        "aim": 85,
-        "consistency": 85,
-        "clutch": 83,
-        "awp": 85,
-        "igl": 55
-      },
-      {
-        "id": "bo3_40459",
-        "nick": "MaiL09",
-        "name": "Liam Tügel",
-        "country": "se",
-        "role": "Rifler",
-        "aim": 84,
-        "consistency": 84,
-        "clutch": 82,
-        "awp": 58,
-        "igl": 47
-      },
-      {
-        "id": "bo3_38205",
-        "nick": "Avid",
-        "name": "Arvid Åberg",
-        "country": "se",
-        "role": "Support",
-        "aim": 81,
-        "consistency": 81,
-        "clutch": 79,
-        "awp": 55,
-        "igl": 51
-      },
-      {
         "id": "bo3_17546",
         "nick": "twist",
         "name": "Simon Eliasson",
@@ -2451,6 +2415,30 @@
         "igl": 84
       },
       {
+        "id": "bo3_30143",
+        "nick": "eraa",
+        "name": "Sean Knutsson",
+        "country": "se",
+        "role": "AWP",
+        "aim": 85,
+        "consistency": 85,
+        "clutch": 83,
+        "awp": 85,
+        "igl": 55
+      },
+      {
+        "id": "bo3_31147",
+        "nick": "bobeksde",
+        "name": "Jonatan Persson",
+        "country": "se",
+        "role": "Rifler",
+        "aim": 79,
+        "consistency": 79,
+        "clutch": 77,
+        "awp": 53,
+        "igl": 46
+      },
+      {
         "id": "bo3_38025",
         "nick": "upE",
         "name": "Markus Johansson",
@@ -2461,6 +2449,18 @@
         "clutch": 73,
         "awp": 49,
         "igl": 45
+      },
+      {
+        "id": "bo3_38205",
+        "nick": "Avid",
+        "name": "Arvid Åberg",
+        "country": "se",
+        "role": "Support",
+        "aim": 81,
+        "consistency": 81,
+        "clutch": 79,
+        "awp": 55,
+        "igl": 51
       }
     ]
   },
@@ -2658,18 +2658,6 @@
     "logoUrl": "https://files.bo3.gg/uploads/team/757/image/17873415da0f03df35299283b43408d7.png",
     "players": [
       {
-        "id": "bo3_29592",
-        "nick": "Jee",
-        "name": "Dongkai Ji",
-        "country": "cn",
-        "role": "AWP",
-        "aim": 83,
-        "consistency": 83,
-        "clutch": 81,
-        "awp": 83,
-        "igl": 53
-      },
-      {
         "id": "bo3_24084",
         "nick": "JamYoung",
         "name": "Yang Yi",
@@ -2682,28 +2670,16 @@
         "igl": 49
       },
       {
-        "id": "bo3_34808",
-        "nick": "Moseyuh",
-        "name": "QianHao Chen",
+        "id": "bo3_29592",
+        "nick": "Jee",
+        "name": "Dongkai Ji",
         "country": "cn",
-        "role": "Entry",
-        "aim": 80,
-        "consistency": 80,
-        "clutch": 78,
-        "awp": 54,
-        "igl": 50
-      },
-      {
-        "id": "bo3_38270",
-        "nick": "Zero",
-        "name": "Jingshen Su",
-        "country": "cn",
-        "role": "Rifler",
-        "aim": 80,
-        "consistency": 80,
-        "clutch": 78,
-        "awp": 54,
-        "igl": 50
+        "role": "AWP",
+        "aim": 83,
+        "consistency": 83,
+        "clutch": 81,
+        "awp": 83,
+        "igl": 53
       },
       {
         "id": "bo3_32656",
@@ -2716,6 +2692,30 @@
         "clutch": 77,
         "awp": 53,
         "igl": 83
+      },
+      {
+        "id": "bo3_35998",
+        "nick": "L1haNg",
+        "country": "cn",
+        "role": "Rifler",
+        "aim": 81,
+        "consistency": 81,
+        "clutch": 79,
+        "awp": 55,
+        "igl": 58,
+        "name": "Li Yihang"
+      },
+      {
+        "id": "bo3_38270",
+        "nick": "Zero",
+        "name": "Jingshen Su",
+        "country": "cn",
+        "role": "Rifler",
+        "aim": 80,
+        "consistency": 80,
+        "clutch": 78,
+        "awp": 54,
+        "igl": 50
       }
     ]
   },
@@ -2998,28 +2998,40 @@
     "logoUrl": "https://files.bo3.gg/uploads/team/3254/image/webp-0cb971f64329d464365ebe3bdeaacea9.webp",
     "players": [
       {
-        "id": "bo3_31156",
-        "nick": "maxster",
-        "name": "Max Jansson",
-        "country": "se",
-        "role": "AWP",
-        "aim": 80,
-        "consistency": 80,
-        "clutch": 78,
-        "awp": 80,
-        "igl": 50
-      },
-      {
-        "id": "bo3_31147",
-        "nick": "bobeksde",
-        "name": "Jonatan Persson",
+        "id": "bo3_17564",
+        "nick": "KRIMZ",
         "country": "se",
         "role": "Rifler",
-        "aim": 79,
-        "consistency": 79,
-        "clutch": 77,
-        "awp": 53,
-        "igl": 46
+        "aim": 78,
+        "consistency": 78,
+        "clutch": 76,
+        "awp": 52,
+        "igl": 55,
+        "name": "Freddy Johansson"
+      },
+      {
+        "id": "bo3_17561",
+        "nick": "JW",
+        "name": "Jesper Wecksell",
+        "country": "se",
+        "role": "IGL",
+        "aim": 76,
+        "consistency": 76,
+        "clutch": 74,
+        "awp": 50,
+        "igl": 79
+      },
+      {
+        "id": "bo3_24243",
+        "nick": "Sapec",
+        "name": "Anton Palmgren",
+        "country": "se",
+        "role": "Lurker",
+        "aim": 78,
+        "consistency": 78,
+        "clutch": 76,
+        "awp": 52,
+        "igl": 48
       },
       {
         "id": "bo3_32517",
@@ -3034,28 +3046,16 @@
         "igl": 48
       },
       {
-        "id": "bo3_51492",
-        "nick": "dex",
-        "name": "Sebastian Samuelsson",
+        "id": "bo3_31156",
+        "nick": "maxster",
+        "name": "Max Jansson",
         "country": "se",
-        "role": "Entry",
-        "aim": 76,
-        "consistency": 76,
-        "clutch": 74,
-        "awp": 50,
-        "igl": 46
-      },
-      {
-        "id": "bo3_17561",
-        "nick": "JW",
-        "name": "Jesper Wecksell",
-        "country": "se",
-        "role": "IGL",
-        "aim": 76,
-        "consistency": 76,
-        "clutch": 74,
-        "awp": 50,
-        "igl": 79
+        "role": "AWP",
+        "aim": 80,
+        "consistency": 80,
+        "clutch": 78,
+        "awp": 80,
+        "igl": 50
       }
     ]
   },
@@ -3083,28 +3083,16 @@
     "logoUrl": "https://files.bo3.gg/uploads/team/22184/image/webp-15e337fe91fd38030504ade10468c088.webp",
     "players": [
       {
-        "id": "bo3_50678",
-        "nick": "Jorko",
-        "name": "Georgi Mitev",
-        "country": "bg",
-        "role": "Entry",
-        "aim": 82,
-        "consistency": 82,
-        "clutch": 80,
-        "awp": 52,
-        "igl": 52
-      },
-      {
-        "id": "bo3_40044",
-        "nick": "Matheos",
-        "name": "Mateo Prišlin",
-        "country": "hr",
-        "role": "Entry",
-        "aim": 81,
-        "consistency": 81,
-        "clutch": 79,
-        "awp": 55,
-        "igl": 47
+        "id": "bo3_30144",
+        "nick": "ztr",
+        "name": "Erik Gustafsson",
+        "country": "se",
+        "role": "IGL",
+        "aim": 77,
+        "consistency": 77,
+        "clutch": 75,
+        "awp": 51,
+        "igl": 81
       },
       {
         "id": "bo3_28964",
@@ -3119,28 +3107,40 @@
         "igl": 50
       },
       {
-        "id": "bo3_28437",
-        "nick": "volt",
-        "name": "Sebastian Malos",
-        "country": "ro",
-        "role": "AWP",
-        "aim": 78,
-        "consistency": 78,
-        "clutch": 76,
-        "awp": 82,
-        "igl": 48
+        "id": "bo3_33749",
+        "nick": "podi",
+        "country": "fi",
+        "role": "Rifler",
+        "aim": 80,
+        "consistency": 80,
+        "clutch": 78,
+        "awp": 54,
+        "igl": 57,
+        "name": "Paavo Heiskanen"
       },
       {
-        "id": "bo3_30144",
-        "nick": "ztr",
-        "name": "Erik Gustafsson",
+        "id": "bo3_38024",
+        "nick": "jocab",
+        "name": "Jacob Nerheden",
         "country": "se",
-        "role": "IGL",
-        "aim": 77,
-        "consistency": 77,
-        "clutch": 75,
-        "awp": 51,
-        "igl": 81
+        "role": "Rifler",
+        "aim": 83,
+        "consistency": 83,
+        "clutch": 81,
+        "awp": 57,
+        "igl": 47
+      },
+      {
+        "id": "bo3_40044",
+        "nick": "Matheos",
+        "name": "Mateo Prišlin",
+        "country": "hr",
+        "role": "Entry",
+        "aim": 81,
+        "consistency": 81,
+        "clutch": 79,
+        "awp": 55,
+        "igl": 47
       }
     ]
   },
@@ -3253,6 +3253,30 @@
     "logoUrl": "https://files.bo3.gg/uploads/team/18539/image/webp-cff3a03de825c20f6acac6cbea304e36.webp",
     "players": [
       {
+        "id": "bo3_73097",
+        "nick": "senka",
+        "name": "Arseniy Kozlovsky",
+        "country": "by",
+        "role": "IGL",
+        "aim": 76,
+        "consistency": 76,
+        "clutch": 74,
+        "awp": 50,
+        "igl": 81
+      },
+      {
+        "id": "bo3_40626",
+        "nick": "Djon8",
+        "country": "ru",
+        "role": "Rifler",
+        "aim": 80,
+        "consistency": 80,
+        "clutch": 78,
+        "awp": 54,
+        "igl": 57,
+        "name": "Evgeny Mudrenov"
+      },
+      {
         "id": "bo3_68292",
         "nick": "flouzer",
         "name": "Ilya Selifonov",
@@ -3263,30 +3287,6 @@
         "clutch": 81,
         "awp": 55,
         "igl": 53
-      },
-      {
-        "id": "bo3_39388",
-        "nick": "z1k4",
-        "name": "Timur Askhadulin",
-        "country": "ru",
-        "role": "AWP",
-        "aim": 81,
-        "consistency": 81,
-        "clutch": 79,
-        "awp": 83,
-        "igl": 46
-      },
-      {
-        "id": "bo3_40008",
-        "nick": "m1QUSE",
-        "name": "Denis Karpovich",
-        "country": "by",
-        "role": "Rifler",
-        "aim": 80,
-        "consistency": 80,
-        "clutch": 78,
-        "awp": 54,
-        "igl": 50
       },
       {
         "id": "bo3_76716",
@@ -3301,16 +3301,16 @@
         "igl": 49
       },
       {
-        "id": "bo3_73097",
-        "nick": "senka",
-        "name": "Arseniy Kozlovsky",
-        "country": "by",
-        "role": "IGL",
-        "aim": 76,
-        "consistency": 76,
-        "clutch": 74,
-        "awp": 50,
-        "igl": 81
+        "id": "bo3_81652",
+        "nick": "tronic",
+        "country": "ru",
+        "role": "Rifler",
+        "aim": 80,
+        "consistency": 80,
+        "clutch": 78,
+        "awp": 54,
+        "igl": 57,
+        "name": "Kamil Shakhov"
       }
     ]
   },
@@ -3338,28 +3338,16 @@
     "logoUrl": "https://files.bo3.gg/uploads/team/655/image/webp-998a59d1bbae3fd5e32b1e46a3f6204e.webp",
     "players": [
       {
-        "id": "bo3_39890",
-        "nick": "SYPH0",
-        "name": "Daniel Ageyev",
-        "country": "kz",
-        "role": "AWP",
-        "aim": 83,
-        "consistency": 83,
-        "clutch": 81,
-        "awp": 83,
-        "igl": 53
-      },
-      {
-        "id": "bo3_34801",
-        "nick": "khaN",
-        "name": "Beksultan Ospan",
-        "country": "kz",
-        "role": "Rifler",
-        "aim": 82,
-        "consistency": 82,
-        "clutch": 80,
-        "awp": 56,
-        "igl": 46
+        "id": "bo3_29272",
+        "nick": "Xant3r",
+        "name": "Kirill Kononov",
+        "country": "ru",
+        "role": "Entry",
+        "aim": 78,
+        "consistency": 78,
+        "clutch": 76,
+        "awp": 52,
+        "igl": 48
       },
       {
         "id": "bo3_26545",
@@ -3374,28 +3362,40 @@
         "igl": 51
       },
       {
-        "id": "bo3_35463",
-        "nick": "sowalio",
-        "name": "Maxim Beketov",
+        "id": "bo3_38207",
+        "nick": "robo",
         "country": "ru",
         "role": "Rifler",
         "aim": 80,
         "consistency": 80,
         "clutch": 78,
         "awp": 54,
-        "igl": 50
+        "igl": 57,
+        "name": "Nikita Dushin"
       },
       {
-        "id": "bo3_29067",
-        "nick": "1eeR",
-        "name": "Aleksandr Nahornyj",
-        "country": "by",
-        "role": "IGL",
-        "aim": 76,
-        "consistency": 76,
-        "clutch": 74,
-        "awp": 50,
-        "igl": 82
+        "id": "bo3_34801",
+        "nick": "khaN",
+        "name": "Beksultan Ospan",
+        "country": "kz",
+        "role": "Rifler",
+        "aim": 82,
+        "consistency": 82,
+        "clutch": 80,
+        "awp": 56,
+        "igl": 46
+      },
+      {
+        "id": "bo3_39890",
+        "nick": "SYPH0",
+        "name": "Daniel Ageyev",
+        "country": "kz",
+        "role": "AWP",
+        "aim": 83,
+        "consistency": 83,
+        "clutch": 81,
+        "awp": 83,
+        "igl": 53
       }
     ]
   },
@@ -3435,6 +3435,18 @@
         "igl": 81
       },
       {
+        "id": "bo3_25660",
+        "nick": "Patsi",
+        "country": "ru",
+        "role": "Rifler",
+        "aim": 80,
+        "consistency": 80,
+        "clutch": 78,
+        "awp": 54,
+        "igl": 57,
+        "name": "Robert Isyanov"
+      },
+      {
         "id": "bo3_49050",
         "nick": "b1st",
         "name": "Vladimir Krasikov",
@@ -3457,18 +3469,6 @@
         "clutch": 77,
         "awp": 53,
         "igl": 49
-      },
-      {
-        "id": "bo3_74510",
-        "nick": "F0R3VER",
-        "name": "Dias Kutubay",
-        "country": "kz",
-        "role": "Rifler",
-        "aim": 78,
-        "consistency": 78,
-        "clutch": 76,
-        "awp": 52,
-        "igl": 48
       },
       {
         "id": "bo3_68537",
@@ -3508,6 +3508,42 @@
     "logoUrl": "https://files.bo3.gg/uploads/team/10718/image/webp-826c6ac76b1a275d3ee7294304fa3ad2.webp",
     "players": [
       {
+        "id": "bo3_24539",
+        "nick": "clax",
+        "country": "ru",
+        "role": "Rifler",
+        "aim": 80,
+        "consistency": 80,
+        "clutch": 78,
+        "awp": 54,
+        "igl": 57,
+        "name": "Timur Sabirov"
+      },
+      {
+        "id": "bo3_29283",
+        "nick": "X5G7V",
+        "name": "Daniil Maryshev",
+        "country": "ru",
+        "role": "IGL",
+        "aim": 77,
+        "consistency": 77,
+        "clutch": 75,
+        "awp": 51,
+        "igl": 79
+      },
+      {
+        "id": "bo3_49421",
+        "nick": "kashl1d",
+        "name": "Danila Dronov",
+        "country": "ru",
+        "role": "Entry",
+        "aim": 79,
+        "consistency": 79,
+        "clutch": 77,
+        "awp": 53,
+        "igl": 49
+      },
+      {
         "id": "bo3_35943",
         "nick": "XeeDo",
         "name": "Aleksey Mikulich",
@@ -3530,42 +3566,6 @@
         "clutch": 77,
         "awp": 53,
         "igl": 47
-      },
-      {
-        "id": "bo3_49421",
-        "nick": "kashl1d",
-        "name": "Danila Dronov",
-        "country": "ru",
-        "role": "Entry",
-        "aim": 79,
-        "consistency": 79,
-        "clutch": 77,
-        "awp": 53,
-        "igl": 49
-      },
-      {
-        "id": "bo3_29283",
-        "nick": "X5G7V",
-        "name": "Daniil Maryshev",
-        "country": "ru",
-        "role": "IGL",
-        "aim": 77,
-        "consistency": 77,
-        "clutch": 75,
-        "awp": 51,
-        "igl": 79
-      },
-      {
-        "id": "bo3_28376",
-        "nick": "fame",
-        "name": "Petr Bolyshev",
-        "country": "ru",
-        "role": "Support",
-        "aim": 83,
-        "consistency": 83,
-        "clutch": 81,
-        "awp": 57,
-        "igl": 53
       }
     ]
   },
@@ -3593,18 +3593,6 @@
     "logoUrl": "https://files.bo3.gg/uploads/team/19186/image/webp-6aedbd6f8fdc86d26052f90540031e1e.webp",
     "players": [
       {
-        "id": "bo3_40536",
-        "nick": "Dawy",
-        "name": "David Bibik",
-        "country": "ua",
-        "role": "Rifler",
-        "aim": 82,
-        "consistency": 82,
-        "clutch": 80,
-        "awp": 56,
-        "igl": 52
-      },
-      {
         "id": "bo3_28431",
         "nick": "headtr1ck",
         "name": "Daniil Valitov",
@@ -3615,18 +3603,6 @@
         "clutch": 80,
         "awp": 82,
         "igl": 45
-      },
-      {
-        "id": "bo3_37979",
-        "nick": "zeRRoFIX",
-        "name": "Eduard Petrovskyi",
-        "country": "ua",
-        "role": "Entry",
-        "aim": 78,
-        "consistency": 78,
-        "clutch": 76,
-        "awp": 52,
-        "igl": 48
       },
       {
         "id": "bo3_29943",
@@ -3641,16 +3617,40 @@
         "igl": 47
       },
       {
-        "id": "bo3_35117",
-        "nick": "onic",
-        "name": "Viktor Babii",
+        "id": "bo3_40536",
+        "nick": "Dawy",
+        "name": "David Bibik",
         "country": "ua",
-        "role": "IGL",
-        "aim": 75,
-        "consistency": 75,
-        "clutch": 73,
-        "awp": 49,
-        "igl": 82
+        "role": "Rifler",
+        "aim": 82,
+        "consistency": 82,
+        "clutch": 80,
+        "awp": 56,
+        "igl": 52
+      },
+      {
+        "id": "bo3_37979",
+        "nick": "zeRRoFIX",
+        "name": "Eduard Petrovskyi",
+        "country": "ua",
+        "role": "Entry",
+        "aim": 78,
+        "consistency": 78,
+        "clutch": 76,
+        "awp": 52,
+        "igl": 48
+      },
+      {
+        "id": "bo3_35750",
+        "nick": "3ippoch",
+        "country": "ua",
+        "role": "Rifler",
+        "aim": 79,
+        "consistency": 79,
+        "clutch": 77,
+        "awp": 53,
+        "igl": 56,
+        "name": "Volodymyr Sivak"
       }
     ]
   },
@@ -3775,18 +3775,6 @@
         "igl": 49
       },
       {
-        "id": "bo3_21433",
-        "nick": "malbsMd",
-        "name": "Mario Samayoa",
-        "country": "gt",
-        "role": "Entry",
-        "aim": 86,
-        "consistency": 86,
-        "clutch": 84,
-        "awp": 60,
-        "igl": 56
-      },
-      {
         "id": "bo3_17528",
         "nick": "EliGE",
         "name": "Jonathan Jablonowski",
@@ -3799,28 +3787,40 @@
         "igl": 49
       },
       {
-        "id": "bo3_33654",
-        "nick": "ultimate",
-        "name": "Roland Tomkowiak",
-        "country": "pl",
-        "role": "Support",
-        "aim": 77,
-        "consistency": 77,
-        "clutch": 75,
-        "awp": 51,
-        "igl": 47
+        "id": "bo3_18338",
+        "nick": "JT",
+        "name": "Johnny Theodosiou",
+        "country": "za",
+        "role": "IGL",
+        "aim": 76,
+        "consistency": 76,
+        "clutch": 74,
+        "awp": 50,
+        "igl": 81
       },
       {
-        "id": "bo3_28060",
-        "nick": "siuhy",
-        "name": "Kamil Szkaradek",
-        "country": "pl",
-        "role": "IGL",
-        "aim": 83,
-        "consistency": 83,
-        "clutch": 81,
-        "awp": 57,
-        "igl": 83
+        "id": "bo3_21433",
+        "nick": "malbsMd",
+        "name": "Mario Samayoa",
+        "country": "gt",
+        "role": "Entry",
+        "aim": 86,
+        "consistency": 86,
+        "clutch": 84,
+        "awp": 60,
+        "igl": 56
+      },
+      {
+        "id": "bo3_50678",
+        "nick": "Jorko",
+        "name": "Georgi Mitev",
+        "country": "bg",
+        "role": "Entry",
+        "aim": 82,
+        "consistency": 82,
+        "clutch": 80,
+        "awp": 52,
+        "igl": 52
       }
     ]
   },
@@ -3860,16 +3860,16 @@
         "igl": 52
       },
       {
-        "id": "bo3_29514",
-        "nick": "SaMey",
-        "name": "Dawid Stańczak",
+        "id": "bo3_29296",
+        "nick": "sNx",
         "country": "pl",
-        "role": "IGL",
-        "aim": 80,
-        "consistency": 80,
-        "clutch": 78,
-        "awp": 54,
-        "igl": 80
+        "role": "Rifler",
+        "aim": 79,
+        "consistency": 79,
+        "clutch": 77,
+        "awp": 53,
+        "igl": 56,
+        "name": "Rafal Snopek"
       },
       {
         "id": "bo3_29407",
@@ -3896,16 +3896,16 @@
         "igl": 48
       },
       {
-        "id": "bo3_36211",
-        "nick": "moonwalk",
-        "name": "Bartek Mikołajczyk",
+        "id": "bo3_86427",
+        "nick": "mrouz",
         "country": "pl",
-        "role": "Support",
-        "aim": 77,
-        "consistency": 77,
-        "clutch": 75,
-        "awp": 51,
-        "igl": 47
+        "role": "Rifler",
+        "aim": 79,
+        "consistency": 79,
+        "clutch": 77,
+        "awp": 53,
+        "igl": 56,
+        "name": "Michał Gołota"
       }
     ]
   },
@@ -3945,28 +3945,28 @@
         "igl": 54
       },
       {
-        "id": "bo3_45474",
-        "nick": "poiii",
-        "name": "Alex Nyholm Sundgren",
-        "country": "se",
-        "role": "Rifler",
+        "id": "bo3_17523",
+        "nick": "rain",
+        "name": "Håvard Nygaard",
+        "country": "no",
+        "role": "IGL",
         "aim": 83,
         "consistency": 83,
         "clutch": 81,
         "awp": 57,
-        "igl": 53
+        "igl": 83
       },
       {
-        "id": "bo3_29093",
-        "nick": "Ag1l",
-        "name": "André Gil",
-        "country": "pt",
-        "role": "Entry",
-        "aim": 81,
-        "consistency": 81,
-        "clutch": 79,
-        "awp": 55,
-        "igl": 51
+        "id": "bo3_29007",
+        "nick": "Gizmy",
+        "name": "Jack von Spreckelsen",
+        "country": "gb",
+        "role": "IGL",
+        "aim": 75,
+        "consistency": 75,
+        "clutch": 73,
+        "awp": 49,
+        "igl": 81
       },
       {
         "id": "bo3_35926",
@@ -3981,16 +3981,16 @@
         "igl": 50
       },
       {
-        "id": "bo3_17523",
-        "nick": "rain",
-        "name": "Håvard Nygaard",
-        "country": "no",
-        "role": "IGL",
+        "id": "bo3_45474",
+        "nick": "poiii",
+        "name": "Alex Nyholm Sundgren",
+        "country": "se",
+        "role": "Rifler",
         "aim": 83,
         "consistency": 83,
         "clutch": 81,
         "awp": 57,
-        "igl": 83
+        "igl": 53
       }
     ]
   },
@@ -4018,40 +4018,40 @@
     "logoUrl": "https://files.bo3.gg/uploads/team/1024/image/webp-59520b504d28179a76fbe8e7e99310bf.webp",
     "players": [
       {
-        "id": "bo3_30810",
-        "nick": "sl3nd",
-        "name": "Henrich Hevesi",
-        "country": "hu",
-        "role": "AWP",
-        "aim": 87,
-        "consistency": 87,
-        "clutch": 85,
-        "awp": 87,
-        "igl": 57
-      },
-      {
-        "id": "bo3_29838",
-        "nick": "Dytor",
-        "name": "Martin Handl",
-        "country": "cz",
+        "id": "bo3_27465",
+        "nick": "ScrunK",
+        "country": "de",
         "role": "Rifler",
         "aim": 80,
         "consistency": 80,
         "clutch": 78,
         "awp": 54,
-        "igl": 49
+        "igl": 57,
+        "name": "Robin Röpke"
       },
       {
-        "id": "bo3_20389",
-        "nick": "kreaz",
-        "name": "Rasmus Johansson",
-        "country": "se",
-        "role": "IGL",
-        "aim": 79,
-        "consistency": 79,
-        "clutch": 77,
-        "awp": 53,
-        "igl": 80
+        "id": "bo3_28437",
+        "nick": "volt",
+        "name": "Sebastian Malos",
+        "country": "ro",
+        "role": "AWP",
+        "aim": 78,
+        "consistency": 78,
+        "clutch": 76,
+        "awp": 82,
+        "igl": 48
+      },
+      {
+        "id": "bo3_29667",
+        "nick": "kyuubii",
+        "country": "de",
+        "role": "Rifler",
+        "aim": 80,
+        "consistency": 80,
+        "clutch": 78,
+        "awp": 54,
+        "igl": 57,
+        "name": "Can Kamber"
       },
       {
         "id": "bo3_29584",
@@ -4066,16 +4066,16 @@
         "igl": 48
       },
       {
-        "id": "bo3_29775",
-        "nick": "mhN1",
-        "name": "Mihnea Gheață",
-        "country": "ro",
-        "role": "Support",
-        "aim": 76,
-        "consistency": 76,
-        "clutch": 74,
-        "awp": 50,
-        "igl": 46
+        "id": "bo3_30810",
+        "nick": "sl3nd",
+        "name": "Henrich Hevesi",
+        "country": "hu",
+        "role": "AWP",
+        "aim": 87,
+        "consistency": 87,
+        "clutch": 85,
+        "awp": 87,
+        "igl": 57
       }
     ]
   },
@@ -4103,18 +4103,6 @@
     "logoUrl": "https://files.bo3.gg/uploads/team/5701/image/webp-ddb54dbf09ab14bb62ca024970df4b6b.webp",
     "players": [
       {
-        "id": "bo3_34321",
-        "nick": "tomaszin",
-        "name": "Tomas Corna",
-        "country": "ar",
-        "role": "AWP",
-        "aim": 85,
-        "consistency": 85,
-        "clutch": 83,
-        "awp": 85,
-        "igl": 55
-      },
-      {
         "id": "bo3_29661",
         "nick": "cass1n",
         "name": "Cássio Santos",
@@ -4125,6 +4113,18 @@
         "clutch": 80,
         "awp": 56,
         "igl": 52
+      },
+      {
+        "id": "bo3_30082",
+        "nick": "drop",
+        "name": "André Abreu",
+        "country": "br",
+        "role": "Entry",
+        "aim": 79,
+        "consistency": 79,
+        "clutch": 77,
+        "awp": 53,
+        "igl": 49
       },
       {
         "id": "bo3_28829",
@@ -4139,23 +4139,23 @@
         "igl": 82
       },
       {
+        "id": "bo3_28003",
+        "nick": "kauez",
+        "name": "Kaue Kaschuk",
+        "country": "br",
+        "role": "IGL",
+        "aim": 79,
+        "consistency": 79,
+        "clutch": 77,
+        "awp": 53,
+        "igl": 79
+      },
+      {
         "id": "bo3_72237",
         "nick": "timo",
         "name": "Cristhian Perez",
         "country": "uy",
         "role": "Entry",
-        "aim": 79,
-        "consistency": 79,
-        "clutch": 77,
-        "awp": 53,
-        "igl": 49
-      },
-      {
-        "id": "bo3_26719",
-        "nick": "nacho",
-        "name": "Ignacio Rodriguez",
-        "country": "ar",
-        "role": "Support",
         "aim": 79,
         "consistency": 79,
         "clutch": 77,
@@ -4273,28 +4273,16 @@
     "logoUrl": "https://files.bo3.gg/uploads/team/751/image/webp-87de7c373cc69c650e0011c626ba0709.webp",
     "players": [
       {
-        "id": "bo3_18169",
-        "nick": "Grim",
-        "name": "Michael Wince",
+        "id": "bo3_17527",
+        "nick": "nitr0",
+        "name": "Nick Cannella",
         "country": "us",
-        "role": "Rifler",
-        "aim": 80,
-        "consistency": 80,
-        "clutch": 78,
-        "awp": 53,
-        "igl": 50
-      },
-      {
-        "id": "bo3_29625",
-        "nick": "br0",
-        "name": "Alexander Bro",
-        "country": "dk",
-        "role": "Entry",
-        "aim": 80,
-        "consistency": 80,
-        "clutch": 78,
-        "awp": 54,
-        "igl": 44
+        "role": "IGL",
+        "aim": 74,
+        "consistency": 74,
+        "clutch": 72,
+        "awp": 48,
+        "igl": 80
       },
       {
         "id": "bo3_18336",
@@ -4309,28 +4297,40 @@
         "igl": 49
       },
       {
-        "id": "bo3_20561",
-        "nick": "oSee",
-        "name": "Josh Ohm",
+        "id": "bo3_18169",
+        "nick": "Grim",
+        "name": "Michael Wince",
         "country": "us",
-        "role": "AWP",
-        "aim": 79,
-        "consistency": 79,
-        "clutch": 77,
-        "awp": 80,
-        "igl": 49
+        "role": "Rifler",
+        "aim": 80,
+        "consistency": 80,
+        "clutch": 78,
+        "awp": 53,
+        "igl": 50
       },
       {
-        "id": "bo3_17527",
-        "nick": "nitr0",
-        "name": "Nick Cannella",
+        "id": "bo3_18347",
+        "nick": "hallzerk",
+        "country": "no",
+        "role": "Rifler",
+        "aim": 78,
+        "consistency": 78,
+        "clutch": 76,
+        "awp": 52,
+        "igl": 55,
+        "name": "Håkon Fjærli"
+      },
+      {
+        "id": "bo3_29361",
+        "nick": "Jeorge",
         "country": "us",
-        "role": "IGL",
-        "aim": 74,
-        "consistency": 74,
-        "clutch": 72,
-        "awp": 48,
-        "igl": 80
+        "role": "Rifler",
+        "aim": 78,
+        "consistency": 78,
+        "clutch": 76,
+        "awp": 52,
+        "igl": 55,
+        "name": "Jeorge Endicott"
       }
     ]
   },
@@ -4358,64 +4358,64 @@
     "logoUrl": "https://files.bo3.gg/uploads/team/238/image/webp-6095482923ef3047986cef1e26fe80fa.webp",
     "players": [
       {
-        "id": "bo3_32660",
-        "nick": "lattykk",
-        "name": "Vlad Vydrin",
+        "id": "bo3_23238",
+        "nick": "nafany",
+        "name": "Vladislav Gorshkov",
         "country": "ru",
-        "role": "AWP",
+        "role": "IGL",
+        "aim": 81,
+        "consistency": 81,
+        "clutch": 79,
+        "awp": 55,
+        "igl": 84
+      },
+      {
+        "id": "bo3_18553",
+        "nick": "Ax1Le",
+        "name": "Sergey Rykhtorov",
+        "country": "ru",
+        "role": "Rifler",
         "aim": 86,
         "consistency": 86,
         "clutch": 84,
-        "awp": 86,
+        "awp": 52,
         "igl": 56
       },
       {
-        "id": "bo3_49751",
-        "nick": "cronuss",
-        "name": "Kirill Savin",
+        "id": "bo3_28376",
+        "nick": "fame",
+        "name": "Petr Bolyshev",
         "country": "ru",
-        "role": "IGL",
-        "aim": 80,
-        "consistency": 80,
-        "clutch": 78,
-        "awp": 54,
-        "igl": 80
+        "role": "Support",
+        "aim": 83,
+        "consistency": 83,
+        "clutch": 81,
+        "awp": 57,
+        "igl": 53
       },
       {
-        "id": "bo3_38203",
-        "nick": "reyoz",
-        "name": "Nikita Rolzing",
+        "id": "bo3_29674",
+        "nick": "BELCHONOKK",
+        "name": "Andrey Yasinskiy",
         "country": "ru",
-        "role": "Entry",
-        "aim": 80,
-        "consistency": 80,
-        "clutch": 78,
-        "awp": 54,
-        "igl": 50
+        "role": "Support",
+        "aim": 75,
+        "consistency": 75,
+        "clutch": 73,
+        "awp": 49,
+        "igl": 45
       },
       {
-        "id": "bo3_33884",
-        "nick": "oz1k",
-        "name": "Alexandr Sevastyanov",
+        "id": "bo3_31575",
+        "nick": "Artfr0st",
+        "name": "Artem Kharitonov",
         "country": "ru",
         "role": "Rifler",
-        "aim": 79,
-        "consistency": 79,
-        "clutch": 77,
-        "awp": 53,
-        "igl": 49
-      },
-      {
-        "id": "bo3_17796",
-        "nick": "Qikert",
-        "name": "Alexey Golubev",
-        "country": "kz",
-        "role": "Support",
-        "aim": 76,
-        "consistency": 76,
-        "clutch": 74,
-        "awp": 50,
-        "igl": 46
+        "aim": 84,
+        "consistency": 84,
+        "clutch": 82,
+        "awp": 58,
+        "igl": 51
       }
     ]
   },
@@ -4625,18 +4625,6 @@
         "igl": 52
       },
       {
-        "id": "bo3_33961",
-        "nick": "DSSj",
-        "name": "Timur Abdullin",
-        "country": "uz",
-        "role": "AWP",
-        "aim": 82,
-        "consistency": 82,
-        "clutch": 80,
-        "awp": 82,
-        "igl": 51
-      },
-      {
         "id": "bo3_28433",
         "nick": "synyx",
         "name": "Daniil Mazur",
@@ -4647,6 +4635,18 @@
         "clutch": 80,
         "awp": 56,
         "igl": 52
+      },
+      {
+        "id": "bo3_26549",
+        "nick": "Get_Jeka",
+        "name": "Jenya Smakilo",
+        "country": "by",
+        "role": "Support",
+        "aim": 77,
+        "consistency": 77,
+        "clutch": 75,
+        "awp": 51,
+        "igl": 47
       },
       {
         "id": "bo3_33960",
@@ -4661,16 +4661,16 @@
         "igl": 82
       },
       {
-        "id": "bo3_26549",
-        "nick": "Get_Jeka",
-        "name": "Jenya Smakilo",
-        "country": "by",
-        "role": "Support",
-        "aim": 77,
-        "consistency": 77,
-        "clutch": 75,
-        "awp": 51,
-        "igl": 47
+        "id": "bo3_29679",
+        "nick": "shg",
+        "country": "ru",
+        "role": "Rifler",
+        "aim": 81,
+        "consistency": 81,
+        "clutch": 79,
+        "awp": 55,
+        "igl": 58,
+        "name": "Artem Shaginyan"
       }
     ]
   },
@@ -4698,18 +4698,6 @@
     "logoUrl": "https://files.bo3.gg/uploads/team/1527/image/webp-528d013ccb8d81fc2f4725b95ee04516.webp",
     "players": [
       {
-        "id": "bo3_36188",
-        "nick": "jottAAA",
-        "name": "Samet Köklü",
-        "country": "tr",
-        "role": "Rifler",
-        "aim": 80,
-        "consistency": 80,
-        "clutch": 78,
-        "awp": 56,
-        "igl": 50
-      },
-      {
         "id": "bo3_29673",
         "nick": "regali",
         "name": "Iulian Harjău",
@@ -4722,28 +4710,16 @@
         "igl": 48
       },
       {
-        "id": "bo3_24676",
-        "nick": "DemQQ",
-        "name": "Sergiy Demchenko",
-        "country": "ua",
-        "role": "Entry",
-        "aim": 79,
-        "consistency": 79,
-        "clutch": 77,
-        "awp": 53,
-        "igl": 49
-      },
-      {
-        "id": "bo3_30214",
-        "nick": "rigoN",
-        "name": "Rigon Gashi",
-        "country": "ch",
-        "role": "Rifler",
-        "aim": 78,
-        "consistency": 78,
-        "clutch": 76,
-        "awp": 52,
-        "igl": 48
+        "id": "bo3_31567",
+        "nick": "soulfly",
+        "name": "Caner Kesici",
+        "country": "tr",
+        "role": "Lurker",
+        "aim": 76,
+        "consistency": 76,
+        "clutch": 74,
+        "awp": 50,
+        "igl": 46
       },
       {
         "id": "bo3_19256",
@@ -4756,6 +4732,30 @@
         "clutch": 76,
         "awp": 52,
         "igl": 82
+      },
+      {
+        "id": "bo3_31791",
+        "nick": "Kvem",
+        "name": "Vladislav Korol",
+        "country": "ua",
+        "role": "Rifler",
+        "aim": 81,
+        "consistency": 81,
+        "clutch": 79,
+        "awp": 55,
+        "igl": 46
+      },
+      {
+        "id": "bo3_36188",
+        "nick": "jottAAA",
+        "name": "Samet Köklü",
+        "country": "tr",
+        "role": "Rifler",
+        "aim": 80,
+        "consistency": 80,
+        "clutch": 78,
+        "awp": 56,
+        "igl": 50
       }
     ]
   },
@@ -4782,6 +4782,18 @@
     },
     "logoUrl": "https://files.bo3.gg/uploads/team/11174/image/webp-1b676d27e092ed8f1ad3c5d7efecb399.webp",
     "players": [
+      {
+        "id": "bo3_29105",
+        "nick": "abizz",
+        "name": "Matias Muñiz Cusi",
+        "country": "ar",
+        "role": "Rifler",
+        "aim": 77,
+        "consistency": 77,
+        "clutch": 75,
+        "awp": 51,
+        "igl": 47
+      },
       {
         "id": "bo3_25449",
         "nick": "tom1jed",
@@ -4819,28 +4831,15 @@
         "igl": 51
       },
       {
-        "id": "bo3_29105",
-        "nick": "abizz",
-        "name": "Matias Muñiz Cusi",
+        "id": "bo3_45605",
+        "nick": "GuTy2k",
         "country": "ar",
         "role": "Rifler",
-        "aim": 77,
-        "consistency": 77,
-        "clutch": 75,
-        "awp": 51,
-        "igl": 47
-      },
-      {
-        "id": "bo3_69726",
-        "nick": "FraGuTy",
-        "name": "Lautaro Agustin Morales Gomez",
-        "country": "ar",
-        "role": "Support",
-        "aim": 70,
-        "consistency": 70,
-        "clutch": 68,
-        "awp": 44,
-        "igl": 40
+        "aim": 78,
+        "consistency": 78,
+        "clutch": 76,
+        "awp": 52,
+        "igl": 55
       }
     ]
   },
@@ -4953,18 +4952,6 @@
     "logoUrl": "https://files.bo3.gg/uploads/team/21980/image/webp-6373fdbf9784805ac36ebf26c7b181ec.webp",
     "players": [
       {
-        "id": "bo3_28279",
-        "nick": "h4rn",
-        "name": "Deyvid Benchev",
-        "country": "bg",
-        "role": "AWP",
-        "aim": 85,
-        "consistency": 85,
-        "clutch": 83,
-        "awp": 85,
-        "igl": 55
-      },
-      {
         "id": "bo3_24747",
         "nick": "REDSTAR",
         "name": "Hristiyan Pironkov",
@@ -4977,28 +4964,16 @@
         "igl": 45
       },
       {
-        "id": "bo3_30113",
-        "nick": "KalubeR",
-        "name": "Kalin Erenditsov",
+        "id": "bo3_18177",
+        "nick": "SHiPZ",
         "country": "bg",
-        "role": "Entry",
+        "role": "Rifler",
         "aim": 80,
         "consistency": 80,
         "clutch": 78,
         "awp": 54,
-        "igl": 50
-      },
-      {
-        "id": "bo3_32077",
-        "nick": "Skrimo",
-        "name": "Dimitar Yanulov",
-        "country": "bg",
-        "role": "Rifler",
-        "aim": 78,
-        "consistency": 78,
-        "clutch": 76,
-        "awp": 52,
-        "igl": 48
+        "igl": 57,
+        "name": "Georgi Grigorov"
       },
       {
         "id": "bo3_20371",
@@ -5011,6 +4986,30 @@
         "clutch": 73,
         "awp": 49,
         "igl": 84
+      },
+      {
+        "id": "bo3_32558",
+        "nick": "AwaykeN",
+        "country": "bg",
+        "role": "Rifler",
+        "aim": 80,
+        "consistency": 80,
+        "clutch": 78,
+        "awp": 54,
+        "igl": 57,
+        "name": "Slaven Lyubenov"
+      },
+      {
+        "id": "bo3_32077",
+        "nick": "Skrimo",
+        "name": "Dimitar Yanulov",
+        "country": "bg",
+        "role": "Rifler",
+        "aim": 78,
+        "consistency": 78,
+        "clutch": 76,
+        "awp": 52,
+        "igl": 48
       }
     ]
   },
@@ -5038,18 +5037,6 @@
     "logoUrl": "https://files.bo3.gg/uploads/team/3081/image/webp-30284259ba847f032d020e333791831e.webp",
     "players": [
       {
-        "id": "bo3_29825",
-        "nick": "Zyphon",
-        "name": "Rasmus Nordfoss",
-        "country": "dk",
-        "role": "Lurker",
-        "aim": 82,
-        "consistency": 82,
-        "clutch": 80,
-        "awp": 55,
-        "igl": 52
-      },
-      {
         "id": "bo3_19958",
         "nick": "acoR",
         "name": "Frederik Gyldstrand",
@@ -5062,40 +5049,52 @@
         "igl": 49
       },
       {
-        "id": "bo3_26101",
-        "nick": "Cabbi",
-        "name": "Casper Jenson",
-        "country": "dk",
-        "role": "IGL",
-        "aim": 79,
-        "consistency": 79,
-        "clutch": 77,
-        "awp": 53,
-        "igl": 81
-      },
-      {
-        "id": "bo3_28644",
-        "nick": "MistR",
-        "name": "Mikkel Thomsen",
-        "country": "dk",
+        "id": "bo3_17790",
+        "nick": "Hatz",
+        "country": "au",
         "role": "Rifler",
-        "aim": 78,
-        "consistency": 78,
-        "clutch": 76,
-        "awp": 52,
-        "igl": 48
+        "aim": 80,
+        "consistency": 80,
+        "clutch": 78,
+        "awp": 54,
+        "igl": 57,
+        "name": "Jordan Bajic"
       },
       {
-        "id": "bo3_45406",
-        "nick": "Beccie",
-        "name": "Lukas Bauder Balcells",
+        "id": "bo3_29825",
+        "nick": "Zyphon",
+        "name": "Rasmus Nordfoss",
         "country": "dk",
+        "role": "Lurker",
+        "aim": 82,
+        "consistency": 82,
+        "clutch": 80,
+        "awp": 55,
+        "igl": 52
+      },
+      {
+        "id": "bo3_31070",
+        "nick": "TjP",
+        "name": "Tynan Purtell",
+        "country": "au",
         "role": "Support",
         "aim": 78,
         "consistency": 78,
         "clutch": 76,
         "awp": 52,
         "igl": 48
+      },
+      {
+        "id": "bo3_29232",
+        "nick": "Anlelele",
+        "country": "vn",
+        "role": "Rifler",
+        "aim": 80,
+        "consistency": 80,
+        "clutch": 78,
+        "awp": 54,
+        "igl": 57,
+        "name": "Anton Huynh"
       }
     ]
   },
@@ -5122,18 +5121,6 @@
     },
     "players": [
       {
-        "id": "bo3_31219",
-        "nick": "Alisson",
-        "name": "Alisson Farias",
-        "country": "br",
-        "role": "AWP",
-        "aim": 83,
-        "consistency": 83,
-        "clutch": 81,
-        "awp": 83,
-        "igl": 53
-      },
-      {
         "id": "bo3_30076",
         "nick": "zmb",
         "name": "Leonardo Toledo",
@@ -5146,16 +5133,28 @@
         "igl": 83
       },
       {
-        "id": "bo3_39610",
-        "nick": "divine",
-        "name": "Gustavo Santicioli Altapini",
+        "id": "bo3_19707",
+        "nick": "pancc",
         "country": "br",
-        "role": "Entry",
+        "role": "Rifler",
         "aim": 81,
         "consistency": 81,
         "clutch": 79,
         "awp": 55,
-        "igl": 51
+        "igl": 58,
+        "name": "Fillipe Martins"
+      },
+      {
+        "id": "bo3_31219",
+        "nick": "Alisson",
+        "name": "Alisson Farias",
+        "country": "br",
+        "role": "AWP",
+        "aim": 83,
+        "consistency": 83,
+        "clutch": 81,
+        "awp": 83,
+        "igl": 53
       },
       {
         "id": "bo3_31539",
@@ -5170,16 +5169,16 @@
         "igl": 49
       },
       {
-        "id": "bo3_27435",
-        "nick": "Leomonster",
-        "name": "Leonardo Enrique",
+        "id": "bo3_39610",
+        "nick": "divine",
+        "name": "Gustavo Santicioli Altapini",
         "country": "br",
-        "role": "Support",
-        "aim": 79,
-        "consistency": 79,
-        "clutch": 77,
-        "awp": 53,
-        "igl": 49
+        "role": "Entry",
+        "aim": 81,
+        "consistency": 81,
+        "clutch": 79,
+        "awp": 55,
+        "igl": 51
       }
     ]
   },
@@ -5207,30 +5206,6 @@
     "logoUrl": "https://files.bo3.gg/uploads/team/22032/image/webp-b69cc32fad1931aabdb86cd558d19c38.webp",
     "players": [
       {
-        "id": "bo3_23805",
-        "nick": "asap",
-        "name": "Tyson Paterson",
-        "country": "au",
-        "role": "AWP",
-        "aim": 85,
-        "consistency": 85,
-        "clutch": 83,
-        "awp": 85,
-        "igl": 55
-      },
-      {
-        "id": "bo3_17793",
-        "nick": "aliStair",
-        "name": "Alistair Johnston",
-        "country": "au",
-        "role": "IGL",
-        "aim": 84,
-        "consistency": 84,
-        "clutch": 82,
-        "awp": 58,
-        "igl": 84
-      },
-      {
         "id": "bo3_17791",
         "nick": "Liazz",
         "name": "Jay Tregillgas",
@@ -5255,6 +5230,18 @@
         "igl": 50
       },
       {
+        "id": "bo3_17735",
+        "nick": "Gratisfaction",
+        "country": "nz",
+        "role": "Rifler",
+        "aim": 82,
+        "consistency": 82,
+        "clutch": 80,
+        "awp": 56,
+        "igl": 59,
+        "name": "Sean Kaiwai"
+      },
+      {
         "id": "bo3_31070",
         "nick": "TjP",
         "name": "Tynan Purtell",
@@ -5265,6 +5252,18 @@
         "clutch": 76,
         "awp": 52,
         "igl": 48
+      },
+      {
+        "id": "bo3_29601",
+        "nick": "viridian",
+        "country": "au",
+        "role": "Rifler",
+        "aim": 82,
+        "consistency": 82,
+        "clutch": 80,
+        "awp": 56,
+        "igl": 59,
+        "name": "Eddie Azzi"
       }
     ]
   },
@@ -5377,40 +5376,16 @@
     "logoUrl": "https://files.bo3.gg/uploads/team/16748/image/webp-5a8b3944bae1d4ac8f0d7389f6534e71.webp",
     "players": [
       {
-        "id": "bo3_29596",
-        "nick": "deko",
-        "name": "Denis Zhukov",
-        "country": "ru",
-        "role": "AWP",
-        "aim": 87,
-        "consistency": 87,
-        "clutch": 85,
-        "awp": 87,
-        "igl": 57
-      },
-      {
-        "id": "bo3_36035",
-        "nick": "ct0m",
-        "name": "Artem Maximov",
+        "id": "bo3_38351",
+        "nick": "tried",
         "country": "ru",
         "role": "Rifler",
-        "aim": 82,
-        "consistency": 82,
-        "clutch": 80,
-        "awp": 56,
-        "igl": 45
-      },
-      {
-        "id": "bo3_38242",
-        "nick": "m3wsu",
-        "name": "Timur Korenev",
-        "country": "ru",
-        "role": "Entry",
-        "aim": 80,
-        "consistency": 80,
-        "clutch": 78,
-        "awp": 54,
-        "igl": 50
+        "aim": 79,
+        "consistency": 79,
+        "clutch": 77,
+        "awp": 53,
+        "igl": 56,
+        "name": "Gleb Kholmogorov"
       },
       {
         "id": "bo3_37273",
@@ -5435,6 +5410,30 @@
         "clutch": 70,
         "awp": 46,
         "igl": 42
+      },
+      {
+        "id": "bo3_38242",
+        "nick": "m3wsu",
+        "name": "Timur Korenev",
+        "country": "ru",
+        "role": "Entry",
+        "aim": 80,
+        "consistency": 80,
+        "clutch": 78,
+        "awp": 54,
+        "igl": 50
+      },
+      {
+        "id": "bo3_33960",
+        "nick": "Ryujin",
+        "name": "Boris Kim",
+        "country": "uz",
+        "role": "IGL",
+        "aim": 81,
+        "consistency": 81,
+        "clutch": 79,
+        "awp": 55,
+        "igl": 82
       }
     ]
   },
@@ -5462,28 +5461,40 @@
     "logoUrl": "https://files.bo3.gg/uploads/team/7429/image/webp-19cfa025b2a7af9c8e25f1314d401f47.webp",
     "players": [
       {
-        "id": "bo3_26158",
-        "nick": "glowiing",
-        "name": "Alexander Matsievich",
+        "id": "bo3_38327",
+        "nick": "nota",
+        "name": "Emil Moskvitin",
         "country": "ru",
-        "role": "IGL",
-        "aim": 83,
-        "consistency": 83,
-        "clutch": 81,
-        "awp": 55,
-        "igl": 81
+        "role": "Rifler",
+        "aim": 76,
+        "consistency": 76,
+        "clutch": 74,
+        "awp": 50,
+        "igl": 46
       },
       {
-        "id": "bo3_68291",
-        "nick": "fluffy",
-        "name": "Vladislav Galimov",
+        "id": "bo3_59580",
+        "nick": "yiksrezo",
         "country": "ru",
-        "role": "AWP",
-        "aim": 81,
-        "consistency": 81,
-        "clutch": 79,
-        "awp": 83,
-        "igl": 53
+        "role": "Rifler",
+        "aim": 80,
+        "consistency": 80,
+        "clutch": 78,
+        "awp": 54,
+        "igl": 57,
+        "name": "Vladimir Mitrofanov"
+      },
+      {
+        "id": "bo3_29210",
+        "nick": "alpha",
+        "name": "Danill Demin",
+        "country": "ru",
+        "role": "Support",
+        "aim": 77,
+        "consistency": 77,
+        "clutch": 75,
+        "awp": 51,
+        "igl": 47
       },
       {
         "id": "bo3_51952",
@@ -5498,28 +5509,16 @@
         "igl": 49
       },
       {
-        "id": "bo3_40054",
-        "nick": "bl1x1",
-        "name": "David Stepanyants",
-        "country": "ru",
+        "id": "bo3_51601",
+        "nick": "alkarenn",
+        "country": "kz",
         "role": "Rifler",
-        "aim": 79,
-        "consistency": 79,
-        "clutch": 77,
-        "awp": 53,
-        "igl": 49
-      },
-      {
-        "id": "bo3_29210",
-        "nick": "alpha",
-        "name": "Danill Demin",
-        "country": "ru",
-        "role": "Support",
-        "aim": 77,
-        "consistency": 77,
-        "clutch": 75,
-        "awp": 51,
-        "igl": 47
+        "aim": 80,
+        "consistency": 80,
+        "clutch": 78,
+        "awp": 54,
+        "igl": 57,
+        "name": "Älımjan Bıtımbai"
       }
     ]
   },
@@ -5547,52 +5546,52 @@
     "logoUrl": "https://files.bo3.gg/uploads/team/7631/image/webp-be111847f9997eaebf26599d77aa1fa6.webp",
     "players": [
       {
-        "id": "bo3_25439",
-        "nick": "try",
-        "name": "Santino Rigal",
-        "country": "ar",
-        "role": "AWP",
-        "aim": 81,
-        "consistency": 81,
-        "clutch": 79,
-        "awp": 81,
-        "igl": 51
-      },
-      {
-        "id": "bo3_31791",
-        "nick": "Kvem",
-        "name": "Vladislav Korol",
+        "id": "bo3_24659",
+        "nick": "Topa",
+        "name": "Alexey Topchienko",
         "country": "ua",
-        "role": "Rifler",
-        "aim": 81,
-        "consistency": 81,
-        "clutch": 79,
-        "awp": 55,
-        "igl": 46
+        "role": "IGL",
+        "aim": 76,
+        "consistency": 76,
+        "clutch": 74,
+        "awp": 50,
+        "igl": 53
       },
       {
-        "id": "bo3_19643",
-        "nick": "sdy",
-        "name": "Viktor Orudjev",
+        "id": "bo3_29475",
+        "nick": "Woro2k",
+        "name": "Volodymyr Veletniuk",
+        "country": "ua",
+        "role": "AWP",
+        "aim": 78,
+        "consistency": 78,
+        "clutch": 76,
+        "awp": 52,
+        "igl": 55
+      },
+      {
+        "id": "bo3_24676",
+        "nick": "DemQQ",
+        "name": "Sergiy Demchenko",
         "country": "ua",
         "role": "Entry",
         "aim": 79,
         "consistency": 79,
         "clutch": 77,
         "awp": 53,
-        "igl": 49
+        "igl": 56
       },
       {
-        "id": "bo3_18338",
-        "nick": "JT",
-        "name": "Johnny Theodosiou",
-        "country": "za",
-        "role": "IGL",
-        "aim": 76,
-        "consistency": 76,
-        "clutch": 74,
-        "awp": 50,
-        "igl": 81
+        "id": "bo3_45598",
+        "nick": "s-chilla",
+        "name": "Vsevolod Shchurov",
+        "country": "ua",
+        "role": "Rifler",
+        "aim": 74,
+        "consistency": 74,
+        "clutch": 72,
+        "awp": 48,
+        "igl": 51
       },
       {
         "id": "bo3_35048",
@@ -5632,40 +5631,40 @@
     "logoUrl": "https://files.bo3.gg/uploads/team/554/image/ccf20fb1f2ae97d355e6608f4e710da7.png",
     "players": [
       {
-        "id": "bo3_25589",
-        "nick": "dav1deuS",
-        "name": "David Maldonado",
-        "country": "cl",
-        "role": "AWP",
-        "aim": 84,
-        "consistency": 84,
-        "clutch": 82,
-        "awp": 84,
-        "igl": 54
-      },
-      {
-        "id": "bo3_28003",
-        "nick": "kauez",
-        "name": "Kaue Kaschuk",
+        "id": "bo3_35376",
+        "nick": "gut0",
+        "name": "Augusto Bertora",
         "country": "br",
         "role": "IGL",
-        "aim": 79,
-        "consistency": 79,
-        "clutch": 77,
-        "awp": 53,
-        "igl": 79
+        "aim": 74,
+        "consistency": 74,
+        "clutch": 72,
+        "awp": 48,
+        "igl": 51
       },
       {
-        "id": "bo3_30082",
-        "nick": "drop",
-        "name": "André Abreu",
+        "id": "bo3_20369",
+        "nick": "maxcel",
+        "name": "Maxcel Rocha",
+        "country": "br",
+        "role": "AWP",
+        "aim": 74,
+        "consistency": 74,
+        "clutch": 72,
+        "awp": 48,
+        "igl": 51
+      },
+      {
+        "id": "bo3_31603",
+        "nick": "Xamp",
+        "name": "Willian Caldas",
         "country": "br",
         "role": "Entry",
-        "aim": 79,
-        "consistency": 79,
-        "clutch": 77,
-        "awp": 53,
-        "igl": 49
+        "aim": 73,
+        "consistency": 73,
+        "clutch": 71,
+        "awp": 47,
+        "igl": 50
       },
       {
         "id": "bo3_53557",
@@ -5802,40 +5801,16 @@
     "logoUrl": "https://files.bo3.gg/uploads/team/1430/image/webp-c1f2d155d75d6d7f397fb61abb1ce1ad.webp",
     "players": [
       {
-        "id": "bo3_28840",
-        "nick": "decenty",
-        "name": "Lucas Bacelar",
+        "id": "bo3_19666",
+        "nick": "VINI",
+        "name": "Vinicius Figueiredo",
         "country": "br",
-        "role": "Support",
-        "aim": 82,
-        "consistency": 82,
-        "clutch": 80,
-        "awp": 53,
-        "igl": 52
-      },
-      {
-        "id": "bo3_39571",
-        "nick": "noway",
-        "name": "Kaiky Santos",
-        "country": "br",
-        "role": "Rifler",
-        "aim": 81,
-        "consistency": 81,
-        "clutch": 79,
-        "awp": 55,
-        "igl": 48
-      },
-      {
-        "id": "bo3_38580",
-        "nick": "levi",
-        "name": "Gustavo Guilherme",
-        "country": "br",
-        "role": "AWP",
-        "aim": 79,
-        "consistency": 79,
-        "clutch": 77,
-        "awp": 82,
-        "igl": 49
+        "role": "IGL",
+        "aim": 78,
+        "consistency": 78,
+        "clutch": 76,
+        "awp": 52,
+        "igl": 81
       },
       {
         "id": "bo3_17729",
@@ -5850,16 +5825,40 @@
         "igl": 54
       },
       {
-        "id": "bo3_19666",
-        "nick": "VINI",
-        "name": "Vinicius Figueiredo",
+        "id": "bo3_28840",
+        "nick": "decenty",
+        "name": "Lucas Bacelar",
         "country": "br",
-        "role": "IGL",
-        "aim": 78,
-        "consistency": 78,
-        "clutch": 76,
-        "awp": 52,
-        "igl": 81
+        "role": "Support",
+        "aim": 82,
+        "consistency": 82,
+        "clutch": 80,
+        "awp": 53,
+        "igl": 52
+      },
+      {
+        "id": "bo3_36217",
+        "nick": "saadzin",
+        "name": "Guilherme Pacheco",
+        "country": "br",
+        "role": "Rifler",
+        "aim": 80,
+        "consistency": 80,
+        "clutch": 78,
+        "awp": 54,
+        "igl": 50
+      },
+      {
+        "id": "bo3_39571",
+        "nick": "noway",
+        "name": "Kaiky Santos",
+        "country": "br",
+        "role": "Rifler",
+        "aim": 81,
+        "consistency": 81,
+        "clutch": 79,
+        "awp": 55,
+        "igl": 48
       }
     ]
   },
@@ -5887,6 +5886,18 @@
     "logoUrl": "https://files.bo3.gg/uploads/team/22191/image/webp-396d0b6e7398071c866b380c73da0e50.webp",
     "players": [
       {
+        "id": "bo3_26373",
+        "nick": "Raijin",
+        "name": "Konstantin Trubarov",
+        "country": "ru",
+        "role": "Entry",
+        "aim": 82,
+        "consistency": 82,
+        "clutch": 80,
+        "awp": 56,
+        "igl": 52
+      },
+      {
         "id": "bo3_34798",
         "nick": "Z1Nny",
         "name": "Pavel Prokopiev",
@@ -5897,6 +5908,18 @@
         "clutch": 80,
         "awp": 82,
         "igl": 52
+      },
+      {
+        "id": "bo3_29679",
+        "nick": "shg",
+        "country": "ru",
+        "role": "Rifler",
+        "aim": 80,
+        "consistency": 80,
+        "clutch": 78,
+        "awp": 54,
+        "igl": 57,
+        "name": "Artem Shaginyan"
       },
       {
         "id": "bo3_38329",
@@ -5911,18 +5934,6 @@
         "igl": 81
       },
       {
-        "id": "bo3_28652",
-        "nick": "KIRO",
-        "name": "Aleksandr Sherov",
-        "country": "ru",
-        "role": "Entry",
-        "aim": 81,
-        "consistency": 81,
-        "clutch": 79,
-        "awp": 55,
-        "igl": 51
-      },
-      {
         "id": "bo3_69653",
         "nick": "bluewh1te",
         "name": "Lubsan Mulonov",
@@ -5933,18 +5944,6 @@
         "clutch": 77,
         "awp": 53,
         "igl": 49
-      },
-      {
-        "id": "bo3_23230",
-        "nick": "kinqie",
-        "name": "Semyon Lisitsyn",
-        "country": "ru",
-        "role": "Support",
-        "aim": 75,
-        "consistency": 75,
-        "clutch": 73,
-        "awp": 49,
-        "igl": 45
       }
     ]
   },
@@ -5972,64 +5971,64 @@
     "logoUrl": "https://files.bo3.gg/uploads/team/9847/image/webp-4fa68f375d60fd65237b73f80504034d.webp",
     "players": [
       {
-        "id": "bo3_19021",
-        "nick": "nawwk",
-        "name": "Tim Jonasson",
-        "country": "se",
-        "role": "AWP",
-        "aim": 83,
-        "consistency": 83,
-        "clutch": 81,
-        "awp": 83,
-        "igl": 53
-      },
-      {
-        "id": "bo3_38024",
-        "nick": "jocab",
-        "name": "Jacob Nerheden",
+        "id": "bo3_17852",
+        "nick": "hampus",
         "country": "se",
         "role": "Rifler",
-        "aim": 83,
-        "consistency": 83,
-        "clutch": 81,
-        "awp": 57,
-        "igl": 47
+        "aim": 80,
+        "consistency": 80,
+        "clutch": 78,
+        "awp": 54,
+        "igl": 57,
+        "name": "Hampus Poser"
       },
       {
-        "id": "bo3_30131",
-        "nick": "HEAP",
-        "name": "Ludvig Alonso",
+        "id": "bo3_29777",
+        "nick": "Svedjehed",
+        "country": "se",
+        "role": "Rifler",
+        "aim": 80,
+        "consistency": 80,
+        "clutch": 78,
+        "awp": 54,
+        "igl": 57,
+        "name": "Leo Svedjehed"
+      },
+      {
+        "id": "bo3_30626",
+        "nick": "draken",
+        "country": "se",
+        "role": "Rifler",
+        "aim": 80,
+        "consistency": 80,
+        "clutch": 78,
+        "awp": 54,
+        "igl": 57,
+        "name": "William Sundin"
+      },
+      {
+        "id": "bo3_30960",
+        "nick": "bsover",
+        "country": "se",
+        "role": "Rifler",
+        "aim": 80,
+        "consistency": 80,
+        "clutch": 78,
+        "awp": 54,
+        "igl": 57,
+        "name": "Oliwer Ekbäck"
+      },
+      {
+        "id": "bo3_51492",
+        "nick": "dex",
+        "name": "Sebastian Samuelsson",
         "country": "se",
         "role": "Entry",
-        "aim": 78,
-        "consistency": 78,
-        "clutch": 76,
-        "awp": 52,
-        "igl": 48
-      },
-      {
-        "id": "bo3_24243",
-        "nick": "Sapec",
-        "name": "Anton Palmgren",
-        "country": "se",
-        "role": "Lurker",
-        "aim": 78,
-        "consistency": 78,
-        "clutch": 76,
-        "awp": 52,
-        "igl": 48
-      },
-      {
-        "id": "bo3_17547",
-        "nick": "Lekr0",
-        "name": "Jonas Olofsson",
-        "country": "se",
-        "role": "IGL",
-        "aim": 77,
-        "consistency": 77,
-        "clutch": 75,
-        "awp": 51,
-        "igl": 83
+        "aim": 76,
+        "consistency": 76,
+        "clutch": 74,
+        "awp": 50,
+        "igl": 46
       }
     ]
   },
@@ -6227,40 +6226,40 @@
     "logoUrl": "https://files.bo3.gg/uploads/team/23334/image/webp-9d1579a8f72218e0b24dee071cfe23ba.webp",
     "players": [
       {
-        "id": "bo3_40009",
-        "nick": "FenomeN",
-        "name": "Ilya Kolodko",
-        "country": "by",
-        "role": "AWP",
-        "aim": 87,
-        "consistency": 87,
-        "clutch": 85,
-        "awp": 87,
-        "igl": 57
-      },
-      {
-        "id": "bo3_45655",
-        "nick": "finW",
-        "name": "Aleksandr Potapov",
+        "id": "bo3_22946",
+        "nick": "El1an",
         "country": "ru",
-        "role": "IGL",
-        "aim": 85,
-        "consistency": 85,
-        "clutch": 83,
-        "awp": 59,
-        "igl": 85
-      },
-      {
-        "id": "bo3_35789",
-        "nick": "K0s",
-        "name": "Matvey Abramov",
-        "country": "ru",
-        "role": "Entry",
+        "role": "Rifler",
         "aim": 83,
         "consistency": 83,
         "clutch": 81,
         "awp": 57,
-        "igl": 53
+        "igl": 60,
+        "name": "Aleksey Gusev"
+      },
+      {
+        "id": "bo3_35929",
+        "nick": "fin",
+        "country": "ru",
+        "role": "Rifler",
+        "aim": 83,
+        "consistency": 83,
+        "clutch": 81,
+        "awp": 57,
+        "igl": 60,
+        "name": "Alexander Potapov"
+      },
+      {
+        "id": "bo3_40008",
+        "nick": "m1QUSE",
+        "name": "Denis Karpovich",
+        "country": "by",
+        "role": "Rifler",
+        "aim": 80,
+        "consistency": 80,
+        "clutch": 78,
+        "awp": 54,
+        "igl": 50
       },
       {
         "id": "bo3_38802",
@@ -6312,6 +6311,42 @@
     "logoUrl": "https://files.bo3.gg/uploads/team/10049/image/webp-57019b37cba1495b2bd7c835c7cd4116.webp",
     "players": [
       {
+        "id": "bo3_17728",
+        "nick": "PKL",
+        "country": "br",
+        "role": "Rifler",
+        "aim": 78,
+        "consistency": 78,
+        "clutch": 76,
+        "awp": 52,
+        "igl": 55,
+        "name": "Vinicios Coelho"
+      },
+      {
+        "id": "bo3_19670",
+        "nick": "DeStiNy",
+        "name": "Lucas Bullo",
+        "country": "br",
+        "role": "Rifler",
+        "aim": 78,
+        "consistency": 78,
+        "clutch": 76,
+        "awp": 52,
+        "igl": 48
+      },
+      {
+        "id": "bo3_29758",
+        "nick": "detr0ittJ",
+        "country": "br",
+        "role": "Rifler",
+        "aim": 78,
+        "consistency": 78,
+        "clutch": 76,
+        "awp": 52,
+        "igl": 55,
+        "name": "Patrick Carvalho"
+      },
+      {
         "id": "bo3_29173",
         "nick": "gbb",
         "name": "Gabriel Pereira",
@@ -6334,42 +6369,6 @@
         "clutch": 77,
         "awp": 53,
         "igl": 79
-      },
-      {
-        "id": "bo3_46701",
-        "nick": "k1not1",
-        "name": "Fabricio Manheze",
-        "country": "br",
-        "role": "Entry",
-        "aim": 79,
-        "consistency": 79,
-        "clutch": 77,
-        "awp": 53,
-        "igl": 49
-      },
-      {
-        "id": "bo3_19670",
-        "nick": "DeStiNy",
-        "name": "Lucas Bullo",
-        "country": "br",
-        "role": "Rifler",
-        "aim": 78,
-        "consistency": 78,
-        "clutch": 76,
-        "awp": 52,
-        "igl": 48
-      },
-      {
-        "id": "bo3_23684",
-        "nick": "nython",
-        "name": "Gabriel Lino",
-        "country": "br",
-        "role": "AWP",
-        "aim": 73,
-        "consistency": 73,
-        "clutch": 71,
-        "awp": 82,
-        "igl": 43
       }
     ]
   },
@@ -6397,6 +6396,18 @@
     "logoUrl": "https://files.bo3.gg/uploads/team/786/image/ad89f7dc89e3fa6517672637f67cefb5.png",
     "players": [
       {
+        "id": "bo3_25545",
+        "nick": "fEAR",
+        "name": "Rodion Smyk",
+        "country": "ua",
+        "role": "IGL",
+        "aim": 75,
+        "consistency": 75,
+        "clutch": 73,
+        "awp": 49,
+        "igl": 82
+      },
+      {
         "id": "bo3_37272",
         "nick": "jambo",
         "name": "Dmytro Semera",
@@ -6421,40 +6432,28 @@
         "igl": 45
       },
       {
-        "id": "bo3_34915",
-        "nick": "Polbandana",
-        "name": "Zahar Siledchik",
+        "id": "bo3_45766",
+        "nick": "cairne",
+        "name": "Artem Mushynskyi",
         "country": "ua",
-        "role": "Entry",
-        "aim": 81,
-        "consistency": 81,
-        "clutch": 79,
-        "awp": 55,
-        "igl": 51
+        "role": "Rifler",
+        "aim": 79,
+        "consistency": 79,
+        "clutch": 77,
+        "awp": 53,
+        "igl": 49
       },
       {
-        "id": "bo3_74532",
-        "nick": "Br4tkO",
-        "name": "Ruslan Kekot",
+        "id": "bo3_52465",
+        "nick": "mazay",
         "country": "ua",
-        "role": "Lurker",
-        "aim": 78,
-        "consistency": 78,
-        "clutch": 76,
-        "awp": 52,
-        "igl": 48
-      },
-      {
-        "id": "bo3_25545",
-        "nick": "fEAR",
-        "name": "Rodion Smyk",
-        "country": "ua",
-        "role": "IGL",
-        "aim": 75,
-        "consistency": 75,
-        "clutch": 73,
-        "awp": 49,
-        "igl": 82
+        "role": "Rifler",
+        "aim": 80,
+        "consistency": 80,
+        "clutch": 78,
+        "awp": 54,
+        "igl": 57,
+        "name": "Volodymyr Iorhachov"
       }
     ]
   },
@@ -6482,6 +6481,42 @@
     "logoUrl": "https://files.bo3.gg/uploads/team/22560/image/webp-e6821360ffd8faf77705c364454533ee.webp",
     "players": [
       {
+        "id": "bo3_26684",
+        "nick": "rate",
+        "name": "Boldbaatar Tengis",
+        "country": "mn",
+        "role": "IGL",
+        "aim": 78,
+        "consistency": 78,
+        "clutch": 76,
+        "awp": 52,
+        "igl": 78
+      },
+      {
+        "id": "bo3_17734",
+        "nick": "erkaSt",
+        "name": "Erdenetsogt Gantulga",
+        "country": "mn",
+        "role": "IGL",
+        "aim": 79,
+        "consistency": 79,
+        "clutch": 77,
+        "awp": 53,
+        "igl": 79
+      },
+      {
+        "id": "bo3_29200",
+        "nick": "xerolte",
+        "country": "mn",
+        "role": "Rifler",
+        "aim": 79,
+        "consistency": 79,
+        "clutch": 77,
+        "awp": 53,
+        "igl": 56,
+        "name": "Munkhtogtokh Enkhbat"
+      },
+      {
         "id": "bo3_33602",
         "nick": "MiQ",
         "name": "Temuulen Byambadalai",
@@ -6504,42 +6539,6 @@
         "clutch": 77,
         "awp": 84,
         "igl": 49
-      },
-      {
-        "id": "bo3_53688",
-        "nick": "sergelen19k",
-        "name": "Sergelen Baldansaruul",
-        "country": "mn",
-        "role": "Support",
-        "aim": 79,
-        "consistency": 79,
-        "clutch": 77,
-        "awp": 53,
-        "igl": 49
-      },
-      {
-        "id": "bo3_17734",
-        "nick": "erkaSt",
-        "name": "Erdenetsogt Gantulga",
-        "country": "mn",
-        "role": "IGL",
-        "aim": 79,
-        "consistency": 79,
-        "clutch": 77,
-        "awp": 53,
-        "igl": 79
-      },
-      {
-        "id": "bo3_36614",
-        "nick": "AccuracyTG",
-        "name": "Otgonlhagva Batjargal",
-        "country": "mn",
-        "role": "Entry",
-        "aim": 75,
-        "consistency": 75,
-        "clutch": 73,
-        "awp": 49,
-        "igl": 45
       }
     ]
   },
@@ -6579,6 +6578,30 @@
         "igl": 55
       },
       {
+        "id": "bo3_17806",
+        "nick": "INS",
+        "name": "Joshua Potter",
+        "country": "au",
+        "role": "IGL",
+        "aim": 80,
+        "consistency": 80,
+        "clutch": 78,
+        "awp": 54,
+        "igl": 85
+      },
+      {
+        "id": "bo3_17793",
+        "nick": "aliStair",
+        "name": "Alistair Johnston",
+        "country": "au",
+        "role": "IGL",
+        "aim": 84,
+        "consistency": 84,
+        "clutch": 82,
+        "awp": 58,
+        "igl": 84
+      },
+      {
         "id": "bo3_23785",
         "nick": "Vexite",
         "name": "Declan Portelli",
@@ -6591,18 +6614,6 @@
         "igl": 50
       },
       {
-        "id": "bo3_29539",
-        "nick": "story",
-        "name": "João Vieira",
-        "country": "pt",
-        "role": "AWP",
-        "aim": 83,
-        "consistency": 83,
-        "clutch": 81,
-        "awp": 85,
-        "igl": 53
-      },
-      {
         "id": "bo3_23770",
         "nick": "nettik",
         "name": "Corey Browne",
@@ -6613,18 +6624,6 @@
         "clutch": 78,
         "awp": 54,
         "igl": 50
-      },
-      {
-        "id": "bo3_17806",
-        "nick": "INS",
-        "name": "Joshua Potter",
-        "country": "au",
-        "role": "IGL",
-        "aim": 80,
-        "consistency": 80,
-        "clutch": 78,
-        "awp": 54,
-        "igl": 85
       }
     ]
   },
@@ -6652,28 +6651,16 @@
     "logoUrl": "https://files.bo3.gg/uploads/team/9974/image/webp-13470ab4ee340469f4a8784168a5e295.webp",
     "players": [
       {
-        "id": "bo3_76366",
-        "nick": "tikuak",
-        "name": "Zolbayar Chimedtseren",
+        "id": "bo3_26686",
+        "nick": "sk0R",
         "country": "mn",
-        "role": "AWP",
-        "aim": 83,
-        "consistency": 83,
-        "clutch": 81,
-        "awp": 83,
-        "igl": 53
-      },
-      {
-        "id": "bo3_26731",
-        "nick": "yAmi",
-        "name": "Yalalt Oyunbileg",
-        "country": "mn",
-        "role": "IGL",
-        "aim": 79,
-        "consistency": 79,
-        "clutch": 77,
-        "awp": 53,
-        "igl": 79
+        "role": "Rifler",
+        "aim": 78,
+        "consistency": 78,
+        "clutch": 76,
+        "awp": 52,
+        "igl": 55,
+        "name": "Tengis Batjargal"
       },
       {
         "id": "bo3_29490",
@@ -6688,28 +6675,40 @@
         "igl": 47
       },
       {
-        "id": "bo3_38231",
-        "nick": "Efire",
-        "name": "Tugserdene Erdenebold",
+        "id": "bo3_26732",
+        "nick": "cool4st",
         "country": "mn",
         "role": "Rifler",
-        "aim": 77,
-        "consistency": 77,
-        "clutch": 75,
-        "awp": 51,
-        "igl": 47
+        "aim": 78,
+        "consistency": 78,
+        "clutch": 76,
+        "awp": 52,
+        "igl": 55,
+        "name": "Sodbileg Batbaatar"
       },
       {
-        "id": "bo3_27944",
-        "nick": "hasteka",
-        "name": "Chinguun Bayarmaa",
+        "id": "bo3_31670",
+        "nick": "fury5k",
         "country": "mn",
-        "role": "Support",
-        "aim": 75,
-        "consistency": 75,
-        "clutch": 73,
-        "awp": 49,
-        "igl": 45
+        "role": "Rifler",
+        "aim": 78,
+        "consistency": 78,
+        "clutch": 76,
+        "awp": 52,
+        "igl": 55,
+        "name": "Davaasuren Ganbaatar"
+      },
+      {
+        "id": "bo3_76366",
+        "nick": "tikuak",
+        "name": "Zolbayar Chimedtseren",
+        "country": "mn",
+        "role": "AWP",
+        "aim": 83,
+        "consistency": 83,
+        "clutch": 81,
+        "awp": 83,
+        "igl": 53
       }
     ]
   },
@@ -6749,40 +6748,16 @@
         "igl": 50
       },
       {
-        "id": "bo3_24570",
-        "nick": "NOPEEJ",
-        "name": "Filipe Dias",
+        "id": "bo3_29088",
+        "nick": "arrozdoce",
         "country": "pt",
-        "role": "IGL",
+        "role": "Rifler",
         "aim": 78,
         "consistency": 78,
         "clutch": 76,
         "awp": 52,
-        "igl": 78
-      },
-      {
-        "id": "bo3_39462",
-        "nick": "TMKj",
-        "name": "Tiago Martins",
-        "country": "pt",
-        "role": "Entry",
-        "aim": 77,
-        "consistency": 77,
-        "clutch": 75,
-        "awp": 51,
-        "igl": 47
-      },
-      {
-        "id": "bo3_29529",
-        "nick": "snapy",
-        "name": "Diogo Rodrigues",
-        "country": "pt",
-        "role": "Rifler",
-        "aim": 77,
-        "consistency": 77,
-        "clutch": 75,
-        "awp": 51,
-        "igl": 47
+        "igl": 55,
+        "name": "Rafael Wing"
       },
       {
         "id": "bo3_29538",
@@ -6795,6 +6770,30 @@
         "clutch": 74,
         "awp": 50,
         "igl": 46
+      },
+      {
+        "id": "bo3_24965",
+        "nick": "Shr",
+        "country": "pt",
+        "role": "Rifler",
+        "aim": 78,
+        "consistency": 78,
+        "clutch": 76,
+        "awp": 52,
+        "igl": 55,
+        "name": "José Gil"
+      },
+      {
+        "id": "bo3_36775",
+        "nick": "aragornN",
+        "country": "pt",
+        "role": "Rifler",
+        "aim": 78,
+        "consistency": 78,
+        "clutch": 76,
+        "awp": 52,
+        "igl": 55,
+        "name": "António Barbosa"
       }
     ]
   }
