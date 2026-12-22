@@ -304,6 +304,7 @@ function FmShell({
         s={s}
         w={w}
         cmd={cmd}
+        page={page}
         onMenu={() => drawer.current?.showModal()}
       />
       <main className="fm-work" id="fm-work" ref={work} tabIndex={-1}>
@@ -438,7 +439,13 @@ function SideNav({
           <a href="#hltv/hall">Hall da Fama</a>
         </div>
       </details>
-      <div className="fm-club">
+      <div
+        className="fm-club"
+        style={{ ["--club" as string]: c.primaryColor }}
+      >
+        <span className="fm-club-mark" aria-hidden="true">
+          <Logo id={c.id} clubs={s.clubs} />
+        </span>
         <span className="fm-crest">
           <Logo id={c.id} clubs={s.clubs} />
         </span>
@@ -460,9 +467,10 @@ function SideNav({
             </dd>
           </div>
           <div>
-            <dt>Diretoria</dt>
+            <dt>Confiança da diretoria</dt>
             <dd className={board.confidence < 40 ? "bad" : ""}>
-              {board.confidence}
+              {Math.round(board.confidence)}
+              <small>/100</small>
             </dd>
           </div>
         </dl>
@@ -543,11 +551,13 @@ function TopBar({
   s,
   w,
   cmd,
+  page,
   onMenu,
 }: {
   s: F.FmCareerState;
   w: FmWeek;
   cmd: WeekCommand;
+  page: PageId;
   onMenu: () => void;
 }) {
   const c = w.club,
@@ -573,94 +583,91 @@ function TopBar({
         </small>
         <b>{w.tournament?.name ?? "Pausa no circuito"}</b>
       </div>
-      <details className="fm-fixture">
-        <summary aria-label="Detalhes do confronto">
-          {result ? (
-            <>
-              <Logo id={c.id} clubs={s.clubs} />
-              <span>
-                {c.tag}{" "}
-                <b className={result.result === "V" ? "good" : "bad"}>
-                  {result.scoreUser}–{result.scoreOpponent}
-                </b>{" "}
-                {result.opponentName}
-              </span>
-            </>
-          ) : o ? (
-            <>
-              <Logo id={c.id} clubs={s.clubs} />
-              <span>
-                {c.tag} vs {o.tag} · {mapCode(w.mapId)}
-                {w.chance !== null && ` · ${w.chance}%`}
-              </span>
-              <Logo id={o.id} clubs={s.clubs} />
-            </>
-          ) : (
-            <span>Sem partida</span>
-          )}
-        </summary>
-        <div className="fm-fixture-card">
-          {o ? (
-            <>
-              <strong>
-                {c.name} vs {o.name}
-              </strong>
-              <p>
-                {w.venue ? `${w.venue.arena} · ${w.venue.city}` : ""} ·{" "}
-                {s.veto.format}
-                <br />
-                {mapName(w.mapId)}{" "}
-                {w.mapConfirmed ? "(confirmado)" : "(previsto)"}
-              </p>
-              {w.chance !== null && (
-                <p>
-                  Estimativa do assistente: <b>{w.chance}%</b>
-                  {w.crowd && (
-                    <> · Pick’Em do público: {w.crowd.userPct}% em você</>
+      {/* Na Caixa de Entrada a faixa da partida já traz confronto e comando. */}
+      {page !== "hub" && (
+        <>
+          <details className="fm-fixture">
+            <summary aria-label="Detalhes do confronto">
+              {result ? (
+                <>
+                  <Logo id={c.id} clubs={s.clubs} />
+                  <span>
+                    {c.tag}{" "}
+                    <b className={result.result === "V" ? "good" : "bad"}>
+                      {result.scoreUser}–{result.scoreOpponent}
+                    </b>{" "}
+                    {result.opponentName}
+                  </span>
+                </>
+              ) : o ? (
+                <>
+                  <Logo id={c.id} clubs={s.clubs} />
+                  <span>
+                    {c.tag} vs {o.tag} · {mapCode(w.mapId)}
+                    {w.chance !== null && ` · ${w.chance}%`}
+                  </span>
+                  <Logo id={o.id} clubs={s.clubs} />
+                </>
+              ) : (
+                <span>Sem partida</span>
+              )}
+            </summary>
+            <div className="fm-fixture-card">
+              {o ? (
+                <>
+                  <strong>
+                    {c.name} vs {o.name}
+                  </strong>
+                  <p>
+                    {w.venue ? `${w.venue.arena} · ${w.venue.city}` : ""} ·{" "}
+                    {s.veto.format}
+                    <br />
+                    {mapName(w.mapId)}{" "}
+                    {w.mapConfirmed ? "(confirmado)" : "(previsto)"}
+                  </p>
+                  {w.chance !== null && (
+                    <p>
+                      Estimativa do assistente: <b>{w.chance}%</b>
+                      {w.crowd && (
+                        <> · Pick’Em do público: {w.crowd.userPct}% em você</>
+                      )}
+                    </p>
                   )}
+                  <div className="flex">
+                    <a href="#carreira/tatica">Preparar veto e prancheta</a>
+                    <a href="#carreira/elenco">Quinteto</a>
+                    {cmd.delegate && (
+                      <button onClick={cmd.delegate}>Delegar ao assistente</button>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <p>
+                  Semana sem confronto.{" "}
+                  <a href="#carreira/calendario">Ver agenda</a>
                 </p>
               )}
-              <div className="flex">
-                <a href="#carreira/tatica">Preparar veto e prancheta</a>
-                <a href="#carreira/elenco">Quinteto</a>
-                {cmd.delegate && (
-                  <button onClick={cmd.delegate}>Delegar ao assistente</button>
-                )}
-              </div>
-            </>
-          ) : (
-            <p>
-              Semana sem confronto.{" "}
-              <a href="#carreira/calendario">Ver agenda</a>
-            </p>
-          )}
-        </div>
-      </details>
-      <dl className="fm-quick">
-        <div>
-          <dt>Caixa</dt>
-          <dd
-            title={`US$ ${Math.round(c.balanceK).toLocaleString("pt-BR")} mil em caixa`}
-          >
-            {moneyK(c.balanceK)}
-          </dd>
-        </div>
-        <div>
-          <dt>Moral</dt>
-          <dd className={w.morale < 45 ? "bad" : ""}>{Math.round(w.morale)}</dd>
-        </div>
-        <div>
-          <dt>Química</dt>
-          <dd>{Math.round(s.chemistry)}</dd>
-        </div>
-      </dl>
-      <button className="fm-continue" onClick={cmd.run}>
-        <span>
-          {cmd.title}
-          <span className="fm-subtitle">{cmd.subtitle}</span>
-        </span>
-        <Icon name="Avançar" size={24} />
-      </button>
+            </div>
+          </details>
+          <dl className="fm-quick">
+            <div>
+              <dt>Moral</dt>
+              <dd className={w.morale < 45 ? "bad" : ""}>{Math.round(w.morale)}</dd>
+            </div>
+            <div>
+              <dt>Química</dt>
+              <dd>{Math.round(s.chemistry)}</dd>
+            </div>
+          </dl>
+          <button className="fm-continue" onClick={cmd.run}>
+            <span>
+              {cmd.title}
+              <span className="fm-subtitle">{cmd.subtitle}</span>
+            </span>
+            <Icon name="Avançar" size={24} />
+          </button>
+        </>
+      )}
     </div>
   );
 }

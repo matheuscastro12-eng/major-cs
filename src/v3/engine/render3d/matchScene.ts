@@ -11,13 +11,14 @@ import type { CameraView } from './broadcast.ts';
 import { clipFileName, clipSupport, downloadBlob, startRecording } from './clipRecorder.ts';
 import type { ClipSupport, Recording } from './clipRecorder.ts';
 import {
-  applyRendererSettings, CombatEffects, createMapEnvironment, createSkyDome, disposeTree, flashExposure, GraffitiWall, LensOverlay, MAP_SUN_DIRECTION, MAP_THEMES, parseMapMesh,
+  applyRendererSettings, CombatEffects, createMapEnvironment, createSkyDome, createSkyReflection, disposeTree, flashExposure, GraffitiWall, LensOverlay, MAP_SUN_DIRECTION, MAP_THEMES, parseMapMesh,
 } from './cs2Effects.ts';
 import type { MapGraffiti } from './cs2Effects.ts';
 import { createMapProps } from './mapProps.ts';
 import { NavPaths, sampleLight } from './navPaths.ts';
 import type { LanePosition, MapBake, NavPoint } from './navPaths.ts';
 import { EYE_HEIGHT_M, PlayerModels } from './players3d.ts';
+import { loadSkyHdr } from './textures.ts';
 import { GRENADE_MODEL, ViewmodelRig, weaponFeel, WeaponLibrary } from './weapons3d.ts';
 import type { WeaponSticker } from './weapons3d.ts';
 
@@ -38,8 +39,13 @@ export interface SceneProps {
   onReplayEnd?: () => void;
 }
 
-/** Comandos de gravação da tela. */
+/** Um jogador no radar, 0..1 da imagem do mapa. `dx`/`dy` é a direção do olhar. */
+export interface RadarBlip { x: number; y: number; dx: number; dy: number; alive: boolean }
+
+/** O que a tela pede à cena: radar e gravação. */
 export interface ViewportHandle {
+  /** Os dez jogadores como a cena os desenha neste quadro, no replay também. null antes do primeiro quadro. */
+  radar: () => readonly RadarBlip[] | null;
   /** O que startClip vai produzir neste navegador. */
   clipSupport: () => ClipSupport;
   /** 'video' começou a gravar; 'photo' já baixou uma foto; null = nada a gravar ainda. */
@@ -74,7 +80,7 @@ const DEATH_CAM_SECONDS = 1.4;
 const AIM_HOLD_SECONDS = 0.9;
 const UP = new THREE.Vector3(0, 1, 0);
 const LABEL_CSS = 'position:absolute;left:0;top:0;white-space:nowrap;padding:1px 6px;background:rgba(11,13,17,.86);'
-  + "pointer-events:none;font:600 11px/16px 'IBM Plex Mono',ui-monospace,monospace;will-change:transform;";
+  + "pointer-events:none;font:600 11px/16px 'Inter',Arial,sans-serif;font-variant-numeric:lining-nums tabular-nums;will-change:transform;";
 
 const damp = (from: number, to: number, rate: number, dt: number) => from + (to - from) * (1 - Math.exp(-rate * dt));
 const angleDelta = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
@@ -148,7 +154,7 @@ export function createMatchScene(
   radar.colorSpace = THREE.SRGBColorSpace;
   radar.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const env = createMapEnvironment({
-    mapId, meta, geometry: parseMapMesh(buffer), bake, radar, quality, venueColor: venueTheme?.accent, bannerText: venueTheme?.eventTag,
+    metre, mapId, meta, geometry: parseMapMesh(buffer), bake, radar, quality, venueColor: venueTheme?.accent, bannerText: venueTheme?.eventTag,
   });
   scene.add(env.group);
   scene.fog = env.fog;
@@ -176,7 +182,7 @@ export function createMatchScene(
     return raycaster.intersectObject(env.mapMesh, false)[0]?.point ?? null;
   };
 
-  const effects = new CombatEffects({ quality, metre, ambient: new THREE.Color(theme.fog.color).lerp(new THREE.Color(0xffffff), 0.5) });
+  const effects = new CombatEffects({ quality, metre, sun: env.sun.position.clone().sub(env.sun.target.position), ambient: new THREE.Color(theme.fog.color).lerp(new THREE.Color(0xffffff), 0.5) });
   scene.add(effects.group);
   const wall = new GraffitiWall(mapId, env.lightUniforms, metre, (mesh, g) => {
     // O save guarda um ponto aproximado: encosta a tinta na superfície de verdade.
@@ -192,9 +198,8 @@ export function createMatchScene(
   const pmrem = new THREE.PMREMGenerator(renderer);
   const skyScene = new THREE.Scene();
   skyScene.add(createSkyDome(mapId, 50));
-  const reflection = pmrem.fromScene(skyScene, 0.03, 1, 200);
+  let reflection: THREE.WebGLRenderTarget = pmrem.fromScene(skyScene, 0.03, 1, 200);
   disposeTree(skyScene);
-  pmrem.dispose();
   // Metal sem reflexo fica preto. O material é o mesmo na mão e nas armas dos outros.
   for (const m of Object.values(library.materials)) m.envMap = reflection.texture;
   const viewScene = new THREE.Scene();
@@ -205,6 +210,24 @@ export function createMatchScene(
   const viewSky = new THREE.HemisphereLight(theme.ambient.sky, theme.ambient.ground, theme.ambient.intensity);
   const viewmodel = new ViewmodelRig(library);
   viewScene.add(viewSun, viewSky, viewmodel.group);
+  // O mapa também reflete: o shader dele já apaga o reflexo onde a luz assada diz que não há céu.
+  scene.environment = reflection.texture;
+  scene.environmentIntensity = 0.25;
+  let disposed = false;
+  void loadSkyHdr().then((hdr) => {
+    if (!hdr) return;
+    if (!disposed) {
+      const next = createSkyReflection(pmrem, hdr, MAP_SUN_DIRECTION[mapId]);
+      for (const m of Object.values(library.materials)) m.envMap = next.texture;
+      scene.environment = viewScene.environment = next.texture;
+      reflection.dispose();
+      reflection = next;
+      // Parte da luz do céu agora vem da foto: a semiesfera cede o mesmo tanto.
+      scene.environmentIntensity = 0.42;
+      env.hemisphere.intensity = theme.ambient.intensity * 0.72;
+    }
+    hdr.dispose();
+  });
   const lens = new LensOverlay();
 
   // ── Marcadores da visão aérea ──
@@ -954,7 +977,21 @@ export function createMatchScene(
     return clipFileName(['rtm', mapId.slice(3), clip?.label ?? `round ${m.round}`, m.units[povIndex]?.nick ?? ''], extension);
   };
 
+  const blips: RadarBlip[] = actors.map(() => ({ x: 0, y: 0, dx: 0, dy: 1, alive: false }));
   return {
+    radar() {
+      if (!shown) return null;
+      actors.forEach((a, i) => {
+        // Mesma projeção do piso em SURFACE_BODY: a cena tem 100 unidades de lado e o centro do radar na origem.
+        const b = blips[i];
+        b.x = 0.5 + a.at.x / 100;
+        b.y = 0.5 + a.at.z / 100;
+        b.dx = Math.sin(a.yaw);
+        b.dy = Math.cos(a.yaw);
+        b.alive = shown!.units[i]?.alive ?? false;
+      });
+      return blips;
+    },
     clipSupport: () => clipSupport(canvas),
     async startClip() {
       if (recording) return 'video';
@@ -977,6 +1014,7 @@ export function createMatchScene(
       downloadBlob(blob, fileName(blob.type.includes('mp4') ? 'mp4' : 'webm'));
     },
     dispose() {
+      disposed = true;
       cancelAnimationFrame(frameId);
       observer.disconnect();
       recording?.cancel();
@@ -1002,6 +1040,7 @@ export function createMatchScene(
       library.dispose();
       for (const s of Object.values(sideMaterials)) Object.values(s).forEach((material) => material.dispose());
       reflection.dispose();
+      pmrem.dispose();
       radar.dispose();
       renderer.dispose();
       // Libera o contexto já, sem esperar o GC: o navegador limita quantos ficam vivos.

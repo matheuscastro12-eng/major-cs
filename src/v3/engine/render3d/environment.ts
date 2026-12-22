@@ -4,10 +4,10 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { MapId, MapMeta } from '../../types.ts';
 import { MAP_SUN_DIRECTION, MAP_THEMES } from './mapThemes.ts';
-import type { MapTheme } from './mapThemes.ts';
+import type { MapTheme, PbrKind } from './mapThemes.ts';
 import type { MapBake, MapLightData, MapNavData } from './navPaths.ts';
-import { createPatternTexture, createSurfaceTextures, seeded, tileNoise, tryCanvas } from './textures.ts';
-import type { Rand, SurfaceTextures } from './textures.ts';
+import { createPatternTexture, createSurfaceTextures, loadPbrTextures, PBR_INFO, seeded, tileNoise, tryCanvas } from './textures.ts';
+import type { PbrTextures, Rand, SurfaceTextures } from './textures.ts';
 
 export type Quality = 'low' | 'high';
 
@@ -54,6 +54,22 @@ interface SurfaceUniforms {
   /** 0..1: quanto da parede é reboco por cima da alvenaria. 0 = só alvenaria. */
   uPlaster: { value: number };
   uPlasterColor: { value: THREE.Color };
+  /** 0 = textura procedural; 1 = fotos PBR. Muda por uniforme, sem recompilar. */
+  uPbr: { value: number };
+  /** Quanto da pintura procedural (segunda cor) continua sobre a foto. */
+  uPaint: { value: number };
+  uWallDiff: { value: THREE.Texture };
+  uWallRough: { value: THREE.Texture };
+  uPlasterDiff: { value: THREE.Texture };
+  uPlasterNormal: { value: THREE.Texture };
+  uGroundDiff: { value: THREE.Texture };
+  uGroundRough: { value: THREE.Texture };
+  /** Cor média da foto em rgb e rugosidade média em a: dividir por ela deixa a cor com o tema do mapa. */
+  uWallMean: { value: THREE.Vector4 };
+  uPlasterMean: { value: THREE.Vector4 };
+  uGroundMean: { value: THREE.Vector4 };
+  /** Lado do ladrilho das fotos, em unidades da cena: parede, massa, piso. */
+  uPbrTile: { value: THREE.Vector3 };
 }
 
 const VERTEX_HEAD = /* glsl */ `
@@ -95,9 +111,29 @@ uniform sampler2D uRadar;
 uniform float uRadarMix;
 uniform float uPlaster;
 uniform vec3 uPlasterColor;
+uniform float uPbr;
+uniform float uPaint;
+uniform sampler2D uWallDiff;
+uniform sampler2D uWallRough;
+uniform sampler2D uPlasterDiff;
+uniform sampler2D uPlasterNormal;
+uniform sampler2D uGroundDiff;
+uniform sampler2D uGroundRough;
+uniform vec4 uWallMean;
+uniform vec4 uPlasterMean;
+uniform vec4 uGroundMean;
+uniform vec3 uPbrTile;
 vec3 surfaceNormal;
 float surfaceRough;
 float hash31(vec3 p) { return fract(sin(dot(p, vec3(12.99, 78.23, 37.72))) * 43758.55); }
+// Foto dividida pela própria média: fica o desenho e parte da cor dela, e o tema do mapa manda no tom.
+vec3 photo(sampler2D map, vec2 uv, vec3 mean) {
+  // Segunda leitura em outra escala e girada: quebra a repetição em parede grande e piso aberto.
+  vec3 near = texture2D(map, uv).rgb / mean;
+  vec3 far = texture2D(map, mat2(0.8, 0.6, -0.6, 0.8) * uv * 0.31).rgb / mean;
+  vec3 c = min(near * mix(vec3(1.0), far, 0.35), vec3(2.2));
+  return mix(vec3(dot(c, vec3(0.333))), c, 0.4);
+}
 // Ruído no espaço do mundo: contínuo de uma face para a outra, então o reboco não quebra nas quinas dos triângulos.
 float vnoise(vec3 p) {
   vec3 i = floor(p);
@@ -118,19 +154,32 @@ const SURFACE_BODY = /* glsl */ `
   float isCeiling = step(n.y, -0.68);
   vec2 wallUv = mix(vec2(dot(vWPos, t), vWPos.y), vWPos.xz, isCeiling) / uTile.x;
   vec2 floorUv = vWPos.xz / uTile.y;
+  vec2 wallPhotoUv = wallUv * uTile.x / uPbrTile.x;
+  vec2 plasterPhotoUv = wallUv * uTile.x / uPbrTile.y;
+  vec2 groundPhotoUv = vWPos.xz / uPbrTile.z;
   vec4 wall = texture2D(uWallDetail, wallUv);
   vec4 ground = texture2D(uGroundDetail, floorUv);
   float macro = texture2D(uGroundDetail, vWPos.xz * 0.017 + vWPos.y * 0.01).r;
   float fine = mix(texture2D(uWallDetail, wallUv * 5.3).r, texture2D(uGroundDetail, floorUv * 4.7).r, isFloor);
   // Cada fachada ganha um tom próprio, sem costura dentro do mesmo plano.
   float facade = hash31(floor(n * 4.0 + 0.5) + floor(dot(vWPos, n) * 0.4));
-  vec3 wallColor = mix(uWallColor, uWallAccent, clamp(wall.g + (facade - 0.6) * 0.45, 0.0, 1.0)) * (0.84 + facade * 0.3);
-  float wallLight = wall.r;
+  float accent = mix(wall.g, wall.g * uPaint, uPbr);
+  vec3 wallColor = mix(uWallColor, uWallAccent, clamp(accent + (facade - 0.6) * 0.45, 0.0, 1.0)) * (0.84 + facade * 0.3);
+  vec3 wallPhoto = vec3(1.0);
+  vec3 plasterPhoto = vec3(1.0);
+  vec3 groundPhoto = vec3(1.0);
+  if (uPbr > 0.0) {
+    wallPhoto = photo(uWallDiff, wallPhotoUv, uWallMean.rgb);
+    plasterPhoto = photo(uPlasterDiff, plasterPhotoUv, uPlasterMean.rgb);
+    groundPhoto = photo(uGroundDiff, groundPhotoUv, uGroundMean.rgb);
+  }
+  float wallLight = mix(wall.r, 0.46, uPbr);
+  float wallHeight = mix(wall.a, 0.25 + wallPhoto.g * 0.3, uPbr);
   // Reboco descascado: onde o ruído do mundo passa do limite, a alvenaria some sob a massa.
   float plaster = 0.0;
   if (uPlaster > 0.0) {
     float n3 = vnoise(vWPos * 0.3) * 0.62 + vnoise(vWPos * 0.95 + 7.0) * 0.38;
-    float edge = n3 + (wall.a - 0.5) * 0.16;
+    float edge = n3 + (wallHeight - 0.5) * 0.16;
     plaster = smoothstep(1.0 - uPlaster - 0.03, 1.0 - uPlaster + 0.03, edge) * (1.0 - isFloor);
     // Borda escura onde a massa quebra.
     wallLight *= 1.0 - 0.28 * (smoothstep(1.0 - uPlaster - 0.09, 1.0 - uPlaster - 0.02, edge) - plaster) * (1.0 - isFloor);
@@ -139,7 +188,8 @@ const SURFACE_BODY = /* glsl */ `
   wallLight = mix(wallLight, 0.47 + (texture2D(uWallDetail, wallUv * 2.7 + 0.31).a - 0.5) * 0.08, plaster);
   vec3 groundColor = mix(uGroundColor, uGroundColor * vec3(0.72, 0.78, 0.7), ground.g);
   vec4 detail = mix(vec4(wallLight, wall.g, mix(wall.b, 0.95, plaster), wall.a), ground, isFloor);
-  vec3 base = mix(wallColor, groundColor, isFloor) * detail.r * 2.0;
+  detail.r = mix(detail.r, mix(detail.r, 0.47, isFloor), uPbr);
+  vec3 base = mix(wallColor * mix(wallPhoto, plasterPhoto, plaster), groundColor * groundPhoto, isFloor) * detail.r * 2.0;
   base *= mix(0.82, 1.18, macro) * mix(0.86, 1.14, fine);
   if (uRadarMix > 0.0) {
     vec4 radar = texture2D(uRadar, vec2(vWPos.x * 0.01 + 0.5, 0.5 - vWPos.z * 0.01));
@@ -147,8 +197,16 @@ const SURFACE_BODY = /* glsl */ `
   }
   diffuseColor.rgb *= base;
   surfaceRough = detail.b;
-  vec3 wn = mix(texture2D(uWallNormal, wallUv).xyz * 2.0 - 1.0, vec3(0.0, 0.0, 1.0), plaster * 0.85);
-  vec3 gn = texture2D(uGroundNormal, floorUv).xyz * 2.0 - 1.0;
+  vec3 wn = texture2D(uWallNormal, mix(wallUv, wallPhotoUv, uPbr)).xyz * 2.0 - 1.0;
+  vec3 pn = mix(vec3(wn.xy * 0.15, 1.0), texture2D(uPlasterNormal, plasterPhotoUv).xyz * 2.0 - 1.0, uPbr);
+  wn = mix(wn, pn, plaster);
+  vec3 gn = texture2D(uGroundNormal, mix(floorUv, groundPhotoUv, uPbr)).xyz * 2.0 - 1.0;
+  if (uPbr > 0.0) {
+    // Pedra e reboco ficam entre 0,72 e 0,94: a foto só dá a variação em volta disso.
+    float wr = 0.86 + (texture2D(uWallRough, wallPhotoUv).g - uWallMean.a) * 0.6;
+    float gr = 0.88 + (texture2D(uGroundRough, groundPhotoUv).g - uGroundMean.a) * 0.6;
+    surfaceRough = mix(surfaceRough, clamp(mix(mix(wr, 0.9, plaster), gr, isFloor), 0.72, 0.95), uPbr);
+  }
   vec3 up = mix(vec3(0.0, 1.0, 0.0), vec3(0.0, 0.0, 1.0), isCeiling);
   vec3 side = mix(t, vec3(1.0, 0.0, 0.0), isCeiling);
   surfaceNormal = mix(side * wn.x + up * wn.y + n * wn.z, vec3(gn.x, 0.0, gn.y) + n * gn.z, isFloor);
@@ -577,6 +635,34 @@ export function createSkyDome(mapId: MapId, radius = 600): THREE.Mesh<THREE.Sphe
   return mesh;
 }
 
+/** Direção (x, z) do sol dentro de sky_puresky_1k.hdr, em radianos. Medida no pixel mais claro da foto. */
+const HDR_SUN_YAW = 0.706;
+/** Teto de brilho: o disco do sol já é a luz direcional, e sem isto ele viraria pontos brancos no reflexo. */
+const HDR_PEAK = 14;
+
+/** Reflexo filtrado (PMREM) do céu HDR, girado para o sol da foto bater com o do mapa. */
+export function createSkyReflection(pmrem: THREE.PMREMGenerator, hdr: THREE.Texture, sun: readonly [number, number, number]): THREE.WebGLRenderTarget {
+  const scene = new THREE.Scene();
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(50, 48, 32), new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, toneMapped: false,
+    uniforms: { map: { value: hdr }, turn: { value: Math.atan2(sun[2], sun[0]) - HDR_SUN_YAW }, peak: { value: HDR_PEAK } },
+    vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: /* glsl */ `
+      varying vec3 vDir;
+      uniform sampler2D map; uniform float turn; uniform float peak;
+      void main() {
+        vec3 d = normalize(vDir);
+        vec2 uv = vec2(fract((atan(d.z, d.x) - turn) * 0.15915494 + 0.5), asin(clamp(d.y, -1.0, 1.0)) * 0.31830989 + 0.5);
+        gl_FragColor = vec4(min(textureLod(map, uv, 0.0).rgb, vec3(peak)), 1.0);
+      }`,
+  }));
+  scene.add(dome);
+  const target = pmrem.fromScene(scene, 0, 1, 200);
+  dome.geometry.dispose();
+  dome.material.dispose();
+  return target;
+}
+
 // ─── Arena: feixes de luz e bandeiras, tingidos pelo azarão ─────────────────
 
 export class ArenaLights {
@@ -658,6 +744,11 @@ export class ArenaLights {
     return this.strength;
   }
 
+  /** Os feixes são da transmissão aérea: em 1ª pessoa viravam riscos no céu. */
+  showBeams(on: boolean): void {
+    for (const beam of this.beams) beam.visible = on;
+  }
+
   update(dt: number, time: number): void {
     const k = 1 - Math.exp(-dt * 1.6);
     this.current.lerp(this.target.getHex() || this.strength ? this.target : this.base, k);
@@ -718,7 +809,7 @@ export function applyRendererSettings(renderer: RendererSettings, mapId: MapId):
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = MAP_THEMES[mapId].exposure;
   renderer.shadowMap.enabled = true;
-  // O three r188 removeu PCFSoftShadowMap: avisa no console e troca por PCFShadowMap, que já é o filtro suave.
+  // PCF suave. O three r188 removeu PCFSoftShadowMap: avisa no console e troca por PCFShadowMap, que já é o filtro suave.
   renderer.shadowMap.type = THREE.PCFShadowMap;
   // Só a arquitetura projeta sombra, e ela não se move: um quadro basta.
   renderer.shadowMap.autoUpdate = false;
@@ -735,6 +826,8 @@ export interface EnvironmentOptions {
   quality?: Quality;
   venueColor?: THREE.ColorRepresentation;
   bannerText?: string;
+  /** Unidades de cena por metro: dá o tamanho real do tijolo e da laje. */
+  metre?: number;
   /** Lado das texturas procedurais. Os testes usam um valor pequeno. */
   textureSize?: number;
 }
@@ -745,6 +838,7 @@ export interface MapEnvironment {
   sky: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
   mapMesh: THREE.Mesh;
   sun: THREE.DirectionalLight;
+  hemisphere: THREE.HemisphereLight;
   arena: ArenaLights;
   heightAt: HeightAt;
   lightUniforms: LightUniforms;
@@ -755,7 +849,7 @@ export interface MapEnvironment {
 }
 
 export function createMapEnvironment(options: EnvironmentOptions): MapEnvironment {
-  const { mapId, meta, geometry, radar = null, quality = 'high' } = options;
+  const { mapId, meta, geometry, radar = null, quality = 'high', metre = 0.77 } = options;
   const bake = options.bake ?? { nav: null, light: null };
   const theme = MAP_THEMES[mapId];
   const group = new THREE.Group();
@@ -765,14 +859,29 @@ export function createMapEnvironment(options: EnvironmentOptions): MapEnvironmen
   const ground: SurfaceTextures = createSurfaceTextures(theme.ground.kind, size, 23);
   const lightUniforms = createLightUniforms(bake.light, theme);
   const color = (hex: number) => ({ value: new THREE.Color(hex) });
-  const surface = (groundColor: number, wallColor: number, accent: number, tile = 1, plaster = 0): SurfaceUniforms => ({
+  type Layers = Record<'wall' | 'plaster' | 'ground', PbrKind>;
+  const surfaces: { uniforms: SurfaceUniforms; layers: Layers }[] = [];
+  const mean = (kind: PbrKind) => ({ value: new THREE.Vector4(...PBR_INFO[kind].mean, PBR_INFO[kind].rough) });
+  const surface = (groundColor: number, wallColor: number, accent: number, tile = 1, plaster = 0, over: Partial<Layers> = {}): SurfaceUniforms => {
+    const layers: Layers = { wall: theme.pbr.wall, plaster: theme.pbr.plaster, ground: theme.pbr.ground, ...over };
+    const uniforms: SurfaceUniforms = {
     uWallDetail: { value: wall.detail }, uWallNormal: { value: wall.normal },
     uGroundDetail: { value: ground.detail }, uGroundNormal: { value: ground.normal },
     uWallColor: color(wallColor), uWallAccent: color(accent), uGroundColor: color(groundColor),
     uTile: { value: new THREE.Vector2(3.2 * tile, 4.2 * tile) },
     uRadar: { value: radar ?? ground.detail }, uRadarMix: { value: 0 },
     uPlaster: { value: plaster }, uPlasterColor: color(theme.wall.plasterColor),
-  });
+    uPbr: { value: 0 }, uPaint: { value: theme.pbr.paint ?? 0 },
+    // Até as fotos chegarem, os amostradores apontam para a textura procedural, com peso zero.
+    uWallDiff: { value: wall.detail }, uWallRough: { value: wall.detail },
+    uPlasterDiff: { value: wall.detail }, uPlasterNormal: { value: wall.normal },
+    uGroundDiff: { value: ground.detail }, uGroundRough: { value: ground.detail },
+    uWallMean: mean(layers.wall), uPlasterMean: mean(layers.plaster), uGroundMean: mean(layers.ground),
+    uPbrTile: { value: new THREE.Vector3(PBR_INFO[layers.wall].metres, PBR_INFO[layers.plaster].metres, PBR_INFO[layers.ground].metres).multiplyScalar(metre * (tile > 2 ? 2 : 1)) },
+    };
+    surfaces.push({ uniforms, layers });
+    return uniforms;
+  };
 
   const mapSurface = surface(theme.ground.color, theme.wall.color, theme.wall.accent, 1, theme.wall.plaster);
   const mapMesh = new THREE.Mesh(
@@ -791,7 +900,7 @@ export function createMapEnvironment(options: EnvironmentOptions): MapEnvironmen
 
   // Cor por vértice manda; a textura de parede entra por cima.
   const cityMaterial = patchMaterial(
-    new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), lightUniforms, surface(0xffffff, 0xffffff, 0xe4d8cc, 1.6),
+    new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), lightUniforms, surface(0xffffff, 0xffffff, 0xe4d8cc, 1.6, 0, { wall: theme.pbr.roof, ground: theme.pbr.roof }),
   );
   const city = createHorizonGeometry(mapId, meta, heightAt, quality);
   if (city) {
@@ -802,7 +911,7 @@ export function createMapEnvironment(options: EnvironmentOptions): MapEnvironmen
   const roofs = createRoofGeometry(bake.nav);
   if (roofs) {
     const mesh = new THREE.Mesh(roofs, patchMaterial(
-      new THREE.MeshStandardMaterial({ vertexColors: true }), lightUniforms, surface(theme.wall.accent, theme.wall.color, theme.wall.accent, 1.3),
+      new THREE.MeshStandardMaterial({ vertexColors: true }), lightUniforms, surface(theme.wall.accent, theme.wall.color, theme.wall.accent, 1.3, 0, { ground: theme.pbr.roof }),
     ));
     mesh.name = 'roofs';
     mesh.receiveShadow = true;
@@ -839,19 +948,45 @@ export function createMapEnvironment(options: EnvironmentOptions): MapEnvironmen
   if (options.bannerText) arena.setBanner(options.bannerText);
   group.add(arena.group);
 
+  // ── Fotos PBR: chegam depois do primeiro quadro e trocam todas de uma vez, para o mapa não mudar por partes ──
+  let disposed = false;
+  const photos: PbrTextures[] = [];
+  const kinds = [...new Set(surfaces.flatMap(({ layers }) => Object.values(layers)))];
+  const release = (sets: (PbrTextures | null)[]) => sets.forEach((set) => set && Object.values(set).forEach((t: THREE.Texture) => t.dispose()));
+  void Promise.all(kinds.map((kind) => loadPbrTextures(kind))).then((sets) => {
+    if (disposed || sets.some((set) => !set)) return release(sets);
+    const of = (kind: PbrKind) => sets[kinds.indexOf(kind)]!;
+    photos.push(...kinds.map(of));
+    for (const { uniforms: u, layers } of surfaces) {
+      const [w, p, g] = [of(layers.wall), of(layers.plaster), of(layers.ground)];
+      u.uWallDiff.value = w.diff;
+      u.uWallNormal.value = w.nor;
+      u.uWallRough.value = w.rough;
+      u.uPlasterDiff.value = p.diff;
+      u.uPlasterNormal.value = p.nor;
+      u.uGroundDiff.value = g.diff;
+      u.uGroundNormal.value = g.nor;
+      u.uGroundRough.value = g.rough;
+      u.uPbr.value = 1;
+    }
+  });
+
   const fog = new THREE.Fog(theme.fog.color, theme.fog.near, theme.fog.far);
   return {
-    group, fog, sky, mapMesh, sun, arena, heightAt, lightUniforms,
+    group, fog, sky, mapMesh, sun, hemisphere, arena, heightAt, lightUniforms,
     setAerial(aerial) {
       fog.near = aerial ? theme.fog.near + 130 : theme.fog.near;
       fog.far = aerial ? theme.fog.far + 270 : theme.fog.far;
+      arena.showBeams(aerial);
       mapSurface.uRadarMix.value = aerial && radar ? 0.5 : 0;
     },
     update(dt, time) {
       arena.update(dt, time);
     },
     dispose() {
+      disposed = true;
       disposeTree(group);
+      release(photos);
       for (const set of [wall, ground]) {
         set.detail.dispose();
         set.normal.dispose();

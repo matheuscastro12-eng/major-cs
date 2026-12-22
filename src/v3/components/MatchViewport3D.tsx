@@ -9,6 +9,7 @@ import type { MapGraffiti } from '../engine/render3d/cs2Effects.ts';
 import { createMatchScene, WebGL2Unavailable } from '../engine/render3d/matchScene.ts';
 import type { MatchScene, SceneProps, ViewportHandle } from '../engine/render3d/matchScene.ts';
 import { loadMapBake } from '../engine/render3d/navPaths.ts';
+import { preloadWeaponModels } from '../engine/render3d/weapons3d.ts';
 import type { WeaponSticker } from '../engine/render3d/weapons3d.ts';
 import type { HighlightClip, LiveMatchState, MapId, MapMeta } from '../types.ts';
 
@@ -38,12 +39,13 @@ export interface MatchViewport3DProps {
   /** Enquanto houver um clipe, ele toca no lugar da partida, que fica parada. */
   replay?: HighlightClip | null;
   onReplayEnd?: () => void;
-  /** Gravação de clipe. */
+  /** Radar e gravação de clipe. */
   ref?: Ref<ViewportHandle>;
   className?: string;
   style?: CSSProperties;
 }
 
+const MODELS_WAIT_MS = 2500;
 const NO_GRAFFITI: readonly MapGraffiti[] = [];
 const CSS_COLOR = { TR: '#E3B23C', CT: '#4C8DFF' } as const;
 
@@ -81,7 +83,7 @@ function RadarFallback({ assets, match, onAdvance, replaying }: {
               style={{
                 position: 'absolute', left: `${(a.rx + (b.rx - a.rx) * u.progress) * 100}%`, top: `${(a.ry + (b.ry - a.ry) * u.progress) * 100}%`,
                 transform: 'translate(-50%,-50%)', padding: '1px 6px', whiteSpace: 'nowrap', color: CSS_COLOR[u.side],
-                background: 'rgba(11,13,17,.86)', borderBottom: '2px solid', font: "600 11px/16px 'IBM Plex Mono',monospace",
+                background: 'rgba(11,13,17,.86)', borderBottom: '2px solid', font: "600 11px/16px 'Inter',Arial,sans-serif", fontVariantNumeric: 'lining-nums tabular-nums',
               }}
             >
               {u.nick} {u.hp}
@@ -118,6 +120,7 @@ export function MatchViewport3D({
   useEffect(() => { latest.current = props; });
 
   useImperativeHandle(ref, () => ({
+    radar: () => sceneRef.current?.radar() ?? null,
     clipSupport: () => sceneRef.current?.clipSupport() ?? 'photo',
     startClip: async () => (await sceneRef.current?.startClip()) ?? null,
     stopClip: async () => sceneRef.current?.stopClip(),
@@ -153,7 +156,9 @@ export function MatchViewport3D({
       setStatus({ mapId, kind: 'radar', assets: loaded });
     };
     async function start(target: HTMLDivElement) {
-      const [loaded, bake] = await Promise.all([loadMapAssets(mapId), loadMapBake(mapId)]);
+      // As armas baixam junto com o mapa, sem segurar a partida: atrasou, entra a geometria desenhada na hora, que é a mesma.
+      const models = Promise.race([preloadWeaponModels(), new Promise((done) => { setTimeout(done, MODELS_WAIT_MS); })]);
+      const [loaded, bake] = await Promise.all([loadMapAssets(mapId), loadMapBake(mapId), models]);
       assets = loaded;
       const radar = await new THREE.TextureLoader().loadAsync(loaded.radarUrl);
       if (cancelled) {

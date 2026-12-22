@@ -7,8 +7,8 @@ import type { MapId } from '../../types.ts';
 import { patchMaterial } from './environment.ts';
 import type { LightUniforms } from './environment.ts';
 import type { MapNavData, NavPoint } from './navPaths.ts';
-import { seeded, tileNoise } from './textures.ts';
-import type { Rand } from './textures.ts';
+import { loadPbrTextures, PBR_INFO, seeded, tileNoise } from './textures.ts';
+import type { PbrTextures, Rand } from './textures.ts';
 
 type PropKind = 'crate' | 'smallCrate' | 'barrel' | 'pallet' | 'sandbags' | 'container';
 
@@ -79,15 +79,40 @@ class LocalMesh {
 
 // ─── Peças ───────────────────────────────────────────────────────────────────
 
+/** UV em metros, com o veio no comprimento da peça. Calculada antes de `place`, para girar junto com a caixa. */
+function woodUv(geometry: THREE.BufferGeometry): void {
+  geometry.computeBoundingBox();
+  const size = geometry.boundingBox!.getSize(new THREE.Vector3()).toArray();
+  const long = size.indexOf(Math.max(...size));
+  const p = geometry.getAttribute('position');
+  const n = geometry.getAttribute('normal');
+  const uv = new Float32Array(p.count * 2);
+  for (let i = 0; i < p.count; i++) {
+    const at = [p.getX(i), p.getY(i), p.getZ(i)];
+    const normal = [n.getX(i), n.getY(i), n.getZ(i)].map(Math.abs);
+    const face = normal.indexOf(Math.max(...normal));
+    const [a, b] = [0, 1, 2].filter((axis) => axis !== face);
+    const along = b === long || (a !== long && b !== 1) ? b : a;
+    uv.set([at[along], at[along === a ? b : a] + face * 0.37], i * 2);
+  }
+  geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+}
+
 class PropBuilder {
   private readonly parts: THREE.BufferGeometry[] = [];
   private readonly tint = new THREE.Color();
+  private readonly wood: boolean;
+
+  constructor(wood = false) {
+    this.wood = wood;
+  }
 
   /** Consome a geometria em metros, já no espaço do objeto; `place` leva ao mundo. */
   add(source: THREE.BufferGeometry, color: number, place: THREE.Matrix4, shade = 1): void {
     const geometry = source.index ? source.toNonIndexed() : source;
     if (geometry !== source) source.dispose();
-    geometry.deleteAttribute('uv');
+    if (this.wood) woodUv(geometry);
+    else geometry.deleteAttribute('uv');
     geometry.applyMatrix4(place);
     this.tint.set(color).multiplyScalar(shade);
     const n = geometry.getAttribute('position').count;
@@ -257,6 +282,7 @@ export function createMapProps(options: MapPropsOptions): MapProps {
   const group = new THREE.Group();
   group.name = 'map-props';
   const builder = new PropBuilder();
+  const planks = new PropBuilder(true);
   const lanePoints: THREE.Vector3[] = Object.values(nav?.lanes ?? {}).flat().map(([x, y, z]) => new THREE.Vector3(x, y, z));
   const taken: { at: THREE.Vector3; r: number }[] = [];
   let placed = 0;
@@ -316,9 +342,9 @@ export function createMapProps(options: MapPropsOptions): MapProps {
       if (stacks >= 3) break;
       const m = against(mesh, hit, 0.8);
       if (!m) continue;
-      crate(builder, m, 1.3, style.crate, rand);
-      if (rand() < 0.6) crate(builder, m.clone().multiply(new THREE.Matrix4().makeTranslation(0.1, 1.3, 0.05)), 0.9, style.crate, rand);
-      else crate(builder, m.clone().multiply(new THREE.Matrix4().makeTranslation(1.15, 0, 0.1)), 0.9, style.crate, rand);
+      crate(planks, m, 1.3, style.crate, rand);
+      if (rand() < 0.6) crate(planks, m.clone().multiply(new THREE.Matrix4().makeTranslation(0.1, 1.3, 0.05)), 0.9, style.crate, rand);
+      else crate(planks, m.clone().multiply(new THREE.Matrix4().makeTranslation(1.15, 0, 0.1)), 0.9, style.crate, rand);
       stacks++;
       placed++;
     }
@@ -359,12 +385,12 @@ export function createMapProps(options: MapPropsOptions): MapProps {
       const m = against(mesh, hit, size);
       if (!m) continue;
       const pick = (list: number[]) => list[Math.floor(rand() * list.length)];
-      if (kind === 'crate') crate(builder, m, 1.1, style.crate, rand);
-      else if (kind === 'smallCrate') crate(builder, m, 0.75, style.crate, rand);
+      if (kind === 'crate') crate(planks, m, 1.1, style.crate, rand);
+      else if (kind === 'smallCrate') crate(planks, m, 0.75, style.crate, rand);
       else if (kind === 'barrel') {
         barrel(builder, m, pick(style.barrel));
         barrel(builder, m.clone().multiply(new THREE.Matrix4().makeTranslation(0.62, 0, 0.05)), pick(style.barrel));
-      } else if (kind === 'pallet') pallet(builder, m, style.crate, rand, 1 + Math.floor(rand() * 3));
+      } else if (kind === 'pallet') pallet(planks, m, style.crate, rand, 1 + Math.floor(rand() * 3));
       else if (kind === 'sandbags') sandbags(builder, m, rand);
       // O container fica de lado para a parede: gira 90° para encostar o comprido.
       else container(builder, m.clone().multiply(new THREE.Matrix4().makeRotationY(Math.PI / 2).setPosition(0, 0, 0.0)), pick(style.container));
@@ -381,12 +407,38 @@ export function createMapProps(options: MapPropsOptions): MapProps {
     mesh.castShadow = mesh.receiveShadow = true;
     group.add(mesh);
   }
+  // Madeira das caixas e paletes: cor por vértice até a foto chegar.
+  const plankGeometry = planks.build();
+  const plankMaterial = patchMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86 }), light);
+  let photo: PbrTextures | null = null;
+  let disposed = false;
+  if (plankGeometry) {
+    const mesh = new THREE.Mesh(plankGeometry, plankMaterial);
+    mesh.name = 'planks';
+    mesh.castShadow = mesh.receiveShadow = true;
+    group.add(mesh);
+    void loadPbrTextures('wood_planks').then((set) => {
+      if (!set || disposed) return set && Object.values(set).forEach((t: THREE.Texture) => t.dispose());
+      photo = set;
+      const { mean, metres } = PBR_INFO.wood_planks;
+      for (const t of Object.values(set) as THREE.Texture[]) t.repeat.setScalar(1 / metres);
+      // Dividir pela média deixa o tom com a cor da caixa; meio a meio com a cor da própria foto.
+      const grey = (mean[0] + mean[1] + mean[2]) / 3;
+      plankMaterial.color.setRGB(...(mean.map((c) => 0.5 / c + 0.5 / grey) as [number, number, number]), THREE.LinearSRGBColorSpace);
+      Object.assign(plankMaterial, { map: set.diff, normalMap: set.nor, roughnessMap: set.rough, roughness: 1 });
+      plankMaterial.needsUpdate = true;
+    });
+  }
   group.add(...decals);
 
   return {
     group,
     placed,
     dispose() {
+      disposed = true;
+      if (photo) Object.values(photo).forEach((t: THREE.Texture) => t.dispose());
+      plankGeometry?.dispose();
+      plankMaterial.dispose();
       geometry?.dispose();
       solidMaterial.dispose();
       letterGeometry.dispose();

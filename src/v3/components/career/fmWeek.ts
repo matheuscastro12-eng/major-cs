@@ -74,6 +74,15 @@ export function fmWeek(s: F.FmCareerState) {
 }
 export type FmWeek = ReturnType<typeof fmWeek>;
 
-/** "$4.350k", como no placar da cabine. */
+/** Valores do save vêm em mil dólares: "US$ 4,35 mi" ou "US$ 45 mil". */
 export const moneyK = (k: number) =>
-  "$" + Math.round(k).toLocaleString("pt-BR") + "k";
+  Math.abs(k) >= 1000
+    ? `US$ ${(k / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 2 })} mi`
+    : `US$ ${Math.round(k).toLocaleString("pt-BR")} mil`;
+
+/** Número com casas fixas no formato daqui: 1.18 → "1,18". */
+export const decimal = (n: number, digits: number) =>
+  n.toLocaleString("pt-BR", {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });

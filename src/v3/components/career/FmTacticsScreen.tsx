@@ -10,13 +10,15 @@ import { currentVetoAction } from "../../engine/career";
 import {
   ACTIVE_DUTY_MAPS,
   MAP_IDS,
-  MAP_TACTICAL_PLANS,
   MAP_UNIT_POSITIONS,
 } from "../../data/maps";
 import { RADAR_POINTS } from "../../data/radarPoints";
 import type { MapId, Side } from "../../types";
 import { Icon } from "../CsIcons";
 import { Logo } from "../PlayerJerseyPortrait";
+import { floorOf, hasFloors, onFloor } from "./radarFloors";
+import type { Floor } from "./radarFloors";
+import { TacticalRadar } from "./TacticalRadar";
 import { mapName, moneyK } from "./fmWeek";
 import type { FmWeek } from "./fmWeek";
 
@@ -51,12 +53,6 @@ const ROLE_LABEL: Record<string, string> = {
   LURKER: "Lurker",
   ANCHOR: "Support",
 };
-const radarUrl = (id: MapId) =>
-  `${import.meta.env.BASE_URL}maps3d/${id}_radar.png`;
-const pt = (map: MapId, id: string) => {
-  const p = RADAR_POINTS[map][id];
-  return p ? { x: p[0] * 1000, y: p[1] * 1000 } : null;
-};
 const label = (map: MapId, id: string) =>
   MAP_UNIT_POSITIONS[map].calloutLabels.find(([l]) => l === id)?.[1] ??
   id.replace(/([a-z])([A-Z])/g, "$1 $2");
@@ -64,7 +60,7 @@ const label = (map: MapId, id: string) =>
 const without = <T,>(d: Record<string, T>, key: string) =>
   Object.fromEntries(Object.entries(d).filter(([k]) => k !== key));
 
-type Pane = "board" | "pool" | "veto";
+type Pane = "board" | "pool" | "train";
 
 export default function FmTacticsScreen({
   s,
@@ -99,8 +95,8 @@ export default function FmTacticsScreen({
         {(
           [
             ["board", "Prancheta"],
-            ["pool", "Map Pool"],
-            ["veto", "Veto"],
+            ["pool", "Pool e veto"],
+            ["train", "Treino"],
           ] as const
         ).map(([k, t]) => (
           <button
@@ -124,13 +120,14 @@ export default function FmTacticsScreen({
             view={view}
             onTrain={(id) => {
               setTrainMap(id);
+              show("train");
               document
                 .getElementById("fm-training")
                 ?.scrollIntoView({ block: "nearest" });
             }}
           />
-          <Training s={s} set={set} map={trainMap} setMap={setTrainMap} />
           <Veto s={s} set={set} w={w} />
+          <Training s={s} set={set} map={trainMap} setMap={setTrainMap} />
         </div>
       </div>
     </div>
@@ -158,6 +155,7 @@ function Board({
       text: string;
     } | null>(null),
     [active, pick] = useState<string | null>(null),
+    [floor, setFloor] = useState<Floor>("upper"),
     [exec, setExec] = useState(false),
     [broken, setBroken] = useState(false),
     [said, say] = useState("");
@@ -169,8 +167,27 @@ function Board({
     starters = F.orderedStarters(s),
     info = ACTIVE_DUTY_MAPS.find((m) => m.id === map)!,
     spots = Object.keys(RADAR_POINTS[map]),
-    tactical = MAP_TACTICAL_PLANS[map][0],
-    tint = side === "CT" ? "var(--ct)" : "var(--tr)";
+    pins = starters.flatMap((p, i) => {
+      const spot = plan.assignments[p.id];
+      return spot
+        ? [
+            {
+              id: p.id,
+              n: i + 1,
+              nick: p.nick,
+              role: ROLE_LABEL[p.role],
+              spot,
+            },
+          ]
+        : [];
+    }),
+    elsewhere = pins.filter((p) => !onFloor(map, p.spot, floor)).length;
+  /** Escolher na legenda leva ao piso do jogador. */
+  function choose(id: string | null) {
+    pick(id);
+    const spot = id && plan.assignments[id];
+    if (spot) setFloor(floorOf(map, spot, floor));
+  }
   function edit(next: FmSidePlan, text = "") {
     if (text) setUndo({ key, plan, text });
     setDrafts((d) => ({ ...d, [key]: next }));
@@ -184,9 +201,9 @@ function Board({
       text,
     );
     say(text);
+    setFloor(floorOf(map, spot, floor));
     pick(null);
   }
-  const shared = new Map<string, number>();
   return (
     <section className="fm-board" aria-label="Prancheta tática">
       <div className="fm-map-tabs" role="group" aria-label="Mapa da prancheta">
@@ -194,13 +211,20 @@ function Board({
           <button
             key={m.id}
             aria-pressed={map === m.id}
-            onClick={() => view(m.id)}
+            onClick={() => {
+              view(m.id);
+              pick(null);
+              setFloor("upper");
+              setBroken(false);
+            }}
             title={m.displayName}
           >
             <Icon name={m.id} size={20} />
             <small>{m.code}</small>
             {m.id === matchMap && (
-              <span className="fm-match-dot" aria-label="Mapa da partida" />
+              <span className="fm-match-dot" role="img" aria-label="Mapa da partida">
+                Próximo
+              </span>
             )}
           </button>
         ))}
@@ -208,7 +232,6 @@ function Board({
       <div className="fm-board-head">
         <h2>
           {info.displayName}
-          {map === matchMap && <small>Mapa da partida</small>}
         </h2>
         <div className="fm-side" role="group" aria-label="Lado em edição">
           {(["CT", "TR"] as const).map((k) => (
@@ -227,6 +250,35 @@ function Board({
         {info.description} Tendência{" "}
         {info.ctBias >= 0 ? `CT +${info.ctBias}` : `TR +${-info.ctBias}`} p.p.
       </p>
+      {hasFloors(map) && (
+        <div className="fm-floors">
+          <div className="fm-side" role="group" aria-label="Piso do radar">
+            {(
+              [
+                ["upper", "Superior"],
+                ["lower", "Inferior"],
+              ] as const
+            ).map(([k, t]) => (
+              <button
+                key={k}
+                aria-pressed={floor === k}
+                onClick={() => {
+                  setFloor(k);
+                  setBroken(false);
+                }}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+          {elsewhere > 0 && (
+            <small>
+              {elsewhere} {elsewhere === 1 ? "atleta" : "atletas"} no piso{" "}
+              {floor === "upper" ? "inferior" : "superior"}
+            </small>
+          )}
+        </div>
+      )}
       <div className="fm-radar" data-side={side}>
         {broken ? (
           <div className="fm-radar-fail">
@@ -234,125 +286,20 @@ function Board({
             <button onClick={() => setBroken(false)}>Tentar novamente</button>
           </div>
         ) : (
-          <img src={radarUrl(map)} alt="" onError={() => setBroken(true)} />
+          <TacticalRadar
+            map={map}
+            name={info.displayName}
+            side={side}
+            floor={floor}
+            pins={pins}
+            active={active}
+            routes={exec}
+            labelOf={(id) => label(map, id)}
+            onPick={choose}
+            onMove={move}
+            onFail={() => setBroken(true)}
+          />
         )}
-        <svg
-          viewBox="0 0 1000 1000"
-          role="group"
-          aria-label={`Radar da ${info.displayName}, lado ${side}`}
-        >
-          {MAP_UNIT_POSITIONS[map].calloutLabels.map(([id, text, dx, dy]) => {
-            const p = pt(map, id);
-            return (
-              p && (
-                <text
-                  key={id}
-                  className="fm-callout"
-                  x={p.x + dx}
-                  y={p.y + dy}
-                  textAnchor="middle"
-                >
-                  {text}
-                </text>
-              )
-            );
-          })}
-          {exec &&
-            (side === "TR"
-              ? tactical.routes.map((r, i) => (
-                  <polyline
-                    key={i}
-                    className="fm-route"
-                    points={r
-                      .map((id) => pt(map, id))
-                      .filter(Boolean)
-                      .map((p) => `${p!.x},${p!.y}`)
-                      .join(" ")}
-                  />
-                ))
-              : (tactical.ctRotations ?? []).map(([a, b], i) => {
-                  const p = pt(map, a),
-                    q = pt(map, b);
-                  return p && q ? (
-                    <line
-                      key={i}
-                      className="fm-route ct"
-                      x1={p.x}
-                      y1={p.y}
-                      x2={q.x}
-                      y2={q.y}
-                    />
-                  ) : null;
-                }))}
-          {active &&
-            spots.map((id) => {
-              const p = pt(map, id)!;
-              return (
-                <circle
-                  key={id}
-                  className="fm-spot"
-                  cx={p.x}
-                  cy={p.y}
-                  r={22}
-                  role="button"
-                  tabIndex={0}
-                  aria-label={`Mover para ${label(map, id)}`}
-                  onClick={() => move(active, id)}
-                  onKeyDown={(e) =>
-                    (e.key === "Enter" || e.key === " ") && move(active, id)
-                  }
-                />
-              );
-            })}
-          {starters.map((p, i) => {
-            const spot = plan.assignments[p.id],
-              at = spot ? pt(map, spot) : null;
-            if (!at) return null;
-            const n = shared.get(spot) ?? 0;
-            shared.set(spot, n + 1);
-            // Mesma posição: o ponto fica, só a etiqueta desce.
-            const ly = at.y - 34 + n * 44;
-            return (
-              <g
-                key={p.id}
-                className="fm-pin"
-                data-role={p.role}
-                aria-pressed={active === p.id}
-                role="button"
-                tabIndex={0}
-                aria-label={`${p.nick}, ${ROLE_LABEL[p.role]}, em ${label(map, spot)}. Selecionar para mover.`}
-                onClick={() => pick(active === p.id ? null : p.id)}
-                onKeyDown={(e) =>
-                  (e.key === "Enter" || e.key === " ") &&
-                  pick(active === p.id ? null : p.id)
-                }
-              >
-                <circle
-                  cx={at.x}
-                  cy={at.y}
-                  r={active === p.id ? 20 : 15}
-                  fill={tint}
-                />
-                <text
-                  className="fm-pin-num"
-                  x={at.x}
-                  y={at.y + 6}
-                  textAnchor="middle"
-                >
-                  {i + 1}
-                </text>
-                <text
-                  className="fm-pin-label"
-                  x={Math.min(900, Math.max(100, at.x))}
-                  y={Math.max(30, ly)}
-                  textAnchor="middle"
-                >
-                  {p.nick} · {ROLE_LABEL[p.role]}
-                </text>
-              </g>
-            );
-          })}
-        </svg>
       </div>
       <p className="fm-hint" aria-live="polite">
         {active
@@ -380,9 +327,18 @@ function Board({
         <summary>Posições</summary>
         <ol>
           {starters.map((p, i) => (
-            <li key={p.id} data-role={p.role}>
-              <span className="fm-pin-num-list">{i + 1}</span>
-              <b>{p.nick}</b>
+            <li key={p.id}>
+              <button
+                className="fm-legend"
+                aria-pressed={active === p.id}
+                aria-label={`Selecionar ${p.nick} no radar`}
+                onClick={() => choose(active === p.id ? null : p.id)}
+              >
+                <span className="fm-pin-num-list" data-side={side}>
+                  {i + 1}
+                </span>
+                <b>{p.nick}</b>
+              </button>
               <span className="fm-role" data-role={p.role}>
                 {ROLE_LABEL[p.role]}
               </span>
@@ -529,7 +485,7 @@ function MapPool({
                     ) || undefined
                   }
                 >
-                  <th scope="row">
+                  <th scope="row" data-next={w.mapId === id || undefined}>
                     <button
                       className="fm-linkish"
                       onClick={() => view(id)}
@@ -551,8 +507,8 @@ function MapPool({
                       <small
                         className={diff > 0 ? "good" : diff < 0 ? "bad" : ""}
                       >
-                        {o!.tag} {o!.mapWinrates[id]}% ({diff > 0 ? "+" : ""}
-                        {diff})
+                        {diff > 0 ? "+" : diff < 0 ? "−" : ""}
+                        {Math.abs(diff)} p.p. vs {o!.tag}
                       </small>
                     )}
                   </td>
@@ -561,10 +517,10 @@ function MapPool({
                   </td>
                   <td>
                     <select
-                      aria-label={`Diretriz para ${mapName(id)}`}
+                      aria-label={`Diretriz para ${mapName(id)}${!tag && suggested[id] ? ", sugestão do assistente" : ""}`}
                       value={shown}
                       data-tag={shown}
-                      data-suggested={!tag || undefined}
+                      data-suggested={(!tag && !!suggested[id]) || undefined}
                       onChange={(e) =>
                         set(F.setFmMapTag(s, id, e.target.value as FmMapTag))
                       }
@@ -572,18 +528,17 @@ function MapPool({
                       {TAGS.map(([k, t]) => (
                         <option key={k} value={k}>
                           {t}
-                          {!tag && suggested[id] === k ? " (sugestão)" : ""}
                         </option>
                       ))}
                     </select>
                   </td>
                   <td>
                     <button
-                      className="fm-plus"
+                      className="fm-textlink"
                       aria-label={`Preparar treino em ${mapName(id)}`}
                       onClick={() => onTrain(id)}
                     >
-                      +
+                      Treinar
                     </button>
                   </td>
                 </tr>
@@ -593,11 +548,39 @@ function MapPool({
         </table>
       </div>
       <small className="fm-note">
-        Diretriz orienta o veto; nenhum ban é feito sozinho. Um Pick e um
-        Permaban por vez.
+        Borda tracejada é sugestão do assistente. A diretriz orienta o veto;
+        nenhum ban é feito sozinho. Um Pick e um Permaban por vez.
       </small>
     </section>
   );
+}
+
+/** Projeção pura do treino: roda numa cópia e devolve [rótulo, diferença, é bom?]. */
+function trainingEffects(
+  s: F.FmCareerState,
+  focus: (typeof TRAINING)[number][0],
+  map: MapId,
+): [string, number, boolean][] {
+  const next = F.setWeeklyTraining(s, focus, map),
+    a = F.getUserClub(s),
+    b = F.getUserClub(next),
+    mean = (c: typeof a, key: "fatigue" | "morale") => {
+      const five = c.players.filter((p) => p.isStarter);
+      return five.reduce((n, p) => n + p[key], 0) / Math.max(1, five.length);
+    },
+    p = s.weeklyPlan.proficiency,
+    q = next.weeklyPlan.proficiency,
+    rows: [string, number, boolean][] = [
+      [mapName(map), b.mapWinrates[map] - a.mapWinrates[map], true],
+      ["Utilitária", q.utility - p.utility, true],
+      ["Retake", q.retake - p.retake, true],
+      ["Anti-eco", q.antiEco - p.antiEco, true],
+      ["Moral", Math.round(mean(b, "morale") - mean(a, "morale")), true],
+      ["Fadiga", Math.round(mean(b, "fatigue") - mean(a, "fatigue")), false],
+    ];
+  return rows
+    .filter(([, v]) => v !== 0)
+    .map(([k, v, more]) => [k, v, v > 0 === more]);
 }
 
 function Training({
@@ -614,7 +597,9 @@ function Training({
   const c = F.getUserClub(s),
     can = F.canTrainThisWeek(s),
     camp = s.europeBootcamp,
-    prof = s.weeklyPlan.proficiency;
+    prof = s.weeklyPlan.proficiency,
+    [focus, setFocus] = useState<(typeof TRAINING)[number][0]>("MAPA"),
+    effects = can ? trainingEffects(s, focus, map) : [];
   return (
     <section
       className="fm-training"
@@ -643,21 +628,32 @@ function Training({
         {TRAINING.map(([k, t]) => (
           <button
             key={k}
-            aria-pressed={s.weeklyPlan.focus === k && !can}
+            aria-pressed={can ? focus === k : s.weeklyPlan.focus === k}
             disabled={!can}
-            onClick={() => set(F.setWeeklyTraining(s, k, map))}
-            title={
-              k === "MAPA"
-                ? `Treinar ${mapName(map)}`
-                : k === "DESCANSO"
-                  ? "Recupera fadiga"
-                  : undefined
-            }
+            onClick={() => setFocus(k)}
           >
             {t}
           </button>
         ))}
       </div>
+      {can && (
+        <div className="fm-train-confirm">
+          <span className="fm-effects" aria-live="polite">
+            {effects.map(([k, v, up]) => (
+              <span key={k} data-tone={up ? "up" : "down"}>
+                {k} {v > 0 ? "+" : "−"}
+                {Math.abs(v)}
+              </span>
+            ))}
+          </span>
+          <button
+            className="fm-outline"
+            onClick={() => set(F.setWeeklyTraining(s, focus, map))}
+          >
+            Confirmar treino
+          </button>
+        </div>
+      )}
       <small className="fm-note">
         Proficiência: utilitária {prof.utility} · retake {prof.retake} ·
         anti-eco {prof.antiEco}. Descanso tira fadiga; os demais cansam o

@@ -1,6 +1,7 @@
-// Texturas procedurais em DataTexture: funcionam no navegador e no Vitest em node, sem canvas.
+// Texturas procedurais em DataTexture, que funcionam no navegador e no Vitest em node, sem canvas,
+// e as fotos PBR CC0 da Poly Haven, que entram por cima quando baixam.
 import * as THREE from 'three';
-import type { GroundKind, SurfaceKind } from './mapThemes.ts';
+import type { GroundKind, PbrKind, SurfaceKind } from './mapThemes.ts';
 
 export type Rand = () => number;
 
@@ -351,4 +352,52 @@ export function createPatternTexture(color: THREE.ColorRepresentation, width = 3
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.needsUpdate = true;
   return texture;
+}
+
+// ─── Fotos PBR (Poly Haven, CC0) ─────────────────────────────────────────────
+
+/** Média de cada foto em luz linear e da rugosidade, e quantos metros reais cobre um ladrilho. */
+export const PBR_INFO: Record<PbrKind, { mean: [r: number, g: number, b: number]; rough: number; metres: number }> = {
+  beige_wall_001: { mean: [0.347, 0.267, 0.19], rough: 0.62, metres: 3 },
+  brick_4: { mean: [0.325, 0.177, 0.095], rough: 0.78, metres: 1.35 },
+  concrete_wall_001: { mean: [0.295, 0.279, 0.247], rough: 0.42, metres: 3.2 },
+  cobblestone_04: { mean: [0.126, 0.103, 0.077], rough: 0.96, metres: 1.9 },
+  wood_planks: { mean: [0.195, 0.099, 0.038], rough: 0.86, metres: 1.3 },
+};
+
+export interface PbrTextures { diff: THREE.Texture; nor: THREE.Texture; rough: THREE.Texture }
+
+/** Base das fotos e do céu. Só é lida no navegador: em node não existe `import.meta.env`. */
+const pbrBase = () => `${import.meta.env?.BASE_URL ?? '/'}textures/pbr/`;
+
+/** Há imagem de verdade para baixar? Em node, jsdom e Vitest não há, e vale a textura procedural. */
+export function canLoadImages(): boolean {
+  return typeof window !== 'undefined' && typeof createImageBitmap === 'function' && /^https?:$/.test(window.location?.protocol ?? '');
+}
+
+/** null sem rede, sem navegador ou com arquivo ausente: quem chama fica com a textura procedural. */
+export async function loadPbrTextures(kind: PbrKind, anisotropy = 8): Promise<PbrTextures | null> {
+  if (!canLoadImages()) return null;
+  const loader = new THREE.TextureLoader();
+  const results = await Promise.allSettled((['diff', 'nor', 'rough'] as const).map((map) => loader.loadAsync(`${pbrBase()}${kind}/${map}.jpg`)));
+  const loaded = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+  if (loaded.length < 3) {
+    loaded.forEach((t) => t.dispose());
+    return null;
+  }
+  const [diff, nor, rough] = loaded;
+  diff.colorSpace = THREE.SRGBColorSpace;
+  for (const t of loaded) {
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = anisotropy;
+  }
+  return { diff, nor, rough };
+}
+
+/** Céu HDR (equiretangular) para os reflexos. null nas mesmas condições das fotos. */
+export async function loadSkyHdr(): Promise<THREE.DataTexture | null> {
+  if (!canLoadImages()) return null;
+  // RGBELoader virou apelido obsoleto de HDRLoader no three r180: mesmo leitor, sem o aviso no console.
+  const { HDRLoader } = await import('three/addons/loaders/HDRLoader.js');
+  return new HDRLoader().loadAsync(`${pbrBase()}sky_puresky_1k.hdr`).catch(() => null);
 }

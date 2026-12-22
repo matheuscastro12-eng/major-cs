@@ -4,8 +4,10 @@ import * as F from "../engine/career/fmCareer";
 import type { RealPlayer } from "../data/realTeams";
 import { STICKER_SLOTS } from "../engine/immersion/stickers";
 import { RoleBadgeIcon } from "./CsIcons";
+import { FormMark } from "./career/FormMark";
+import { decimal } from "./career/fmWeek";
 import Portrait from "./PlayerJerseyPortrait";
-const signed = (n: number) => (n > 0 ? "+" : "") + n.toFixed(1);
+const signed = (n: number) => (n > 0 ? "+" : "") + decimal(n, 1);
 const ROLE: Record<RealPlayer["role"], string> = {
   IGL: "IGL",
   AWP: "AWP",
@@ -87,7 +89,8 @@ export default function RosterScreen({
   const head = (key: SortKey, short: string, long: string) => (
     <th
       scope="col"
-      data-col={key}
+      // A coluna de contrato ordena por meses, mas some junto com as células "contract".
+      data-col={key === "contractMonths" ? "contract" : key}
       aria-sort={
         sort?.key === key
           ? sort.dir === 1
@@ -125,7 +128,9 @@ export default function RosterScreen({
         <td data-col="photo">
           <Portrait
             nick={p.nick}
+            playerId={p.id}
             displayClubId={group === "base" ? club.id : p.clubId}
+            clubs={s.clubs}
             size="sm"
           />
         </td>
@@ -150,8 +155,8 @@ export default function RosterScreen({
         <td data-col="overall" className="fm-ovr">
           {p.overall}
         </td>
-        <td data-col="rating">{p.stats.rating.toFixed(2)}</td>
-        <td data-col="adr">{p.stats.adr.toFixed(1)}</td>
+        <td data-col="rating">{decimal(p.stats.rating, 2)}</td>
+        <td data-col="adr">{decimal(p.stats.adr, 1)}</td>
         <td data-col="kast">{Math.round(p.stats.kast)}%</td>
         <td data-col="morale">
           <span className="fm-morale" data-low={p.morale < 45 || undefined}>
@@ -167,23 +172,11 @@ export default function RosterScreen({
         <td data-col="form">
           <span className="fm-formline">
             {[
-              ...Array(Math.max(0, 5 - p.form.length)).fill(null),
+              ...Array<null>(Math.max(0, 5 - p.form.length)).fill(null),
               ...p.form.slice(-5),
-            ].map((r, i) =>
-              r ? (
-                <b
-                  key={i}
-                  className={r === "V" ? "V" : "D"}
-                  aria-label={r === "V" ? "Vitória" : "Derrota"}
-                >
-                  {r === "V" ? "W" : "L"}
-                </b>
-              ) : (
-                <b key={i} className="fm-none" aria-label="Sem dados">
-                  –
-                </b>
-              ),
-            )}
+            ].map((r, i) => (
+              <FormMark key={i} r={r} />
+            ))}
           </span>
         </td>
         <td
@@ -198,8 +191,12 @@ export default function RosterScreen({
             <span
               title={`US$ ${p.salaryK} mil por mês, ${p.loan ? `${p.loan.weeksLeft} semanas de empréstimo` : `${p.contractMonths} meses restantes`}`}
             >
-              ${p.salaryK}k ·{" "}
-              {p.loan ? `${p.loan.weeksLeft}sem` : `${p.contractMonths}m`}
+              <b>US$ {p.salaryK} mil/mês</b>
+              <small>
+                {p.loan
+                  ? `${p.loan.weeksLeft} semanas`
+                  : `${p.contractMonths} meses`}
+              </small>
             </span>
           )}
         </td>
@@ -220,6 +217,7 @@ export default function RosterScreen({
           ) : (
             <button
               disabled={!canSwap}
+              className={p.isStarter ? "fm-textlink" : undefined}
               aria-label={`${p.isStarter ? "Mover ao banco" : "Escalar"} ${p.nick}`}
               onClick={() => set(F.toggleStarterStatus(s, p.id))}
             >
@@ -239,7 +237,7 @@ export default function RosterScreen({
     <tbody className="fm-group" data-group={kind}>
       <tr>
         <th scope="rowgroup" colSpan={11}>
-          {title}
+          {title} <span className="fm-num">{list.length}</span>
         </th>
       </tr>
       {list.length ? (
@@ -259,7 +257,7 @@ export default function RosterScreen({
         <h1>Elenco</h1>
         <div className="fm-ruler">
           <span>
-            Força <b>{rating.toFixed(1)}</b>
+            Força <b>{decimal(rating, 1)}</b>
           </span>
           <span className={morale < 45 ? "bad" : ""}>
             Moral <b>{Math.round(morale)}</b>
@@ -314,7 +312,7 @@ export default function RosterScreen({
                 Papel
               </th>
               {head("overall", "OVR", "Overall")}
-              {head("rating", "Rtg 2.1", "Rating 2.1 · estimativa do jogo")}
+              {head("rating", "Rating 2.1", "Rating 2.1 · estimativa do jogo")}
               {head("adr", "ADR", "Dano médio por round")}
               {head("kast", "KAST", "KAST %")}
               {head("morale", "Moral", "Moral")}
@@ -323,7 +321,7 @@ export default function RosterScreen({
               </th>
               {head(
                 "contractMonths",
-                "Mês · Contr.",
+                "Contrato",
                 "Salário mensal e meses de contrato",
               )}
               <th scope="col" data-col="action">
@@ -332,13 +330,13 @@ export default function RosterScreen({
             </tr>
           </thead>
           {group(
-            `Titulares (${starters.length})`,
+            "Titulares",
             starters,
             "titular",
             "Sem titulares.",
           )}
           {group(
-            `Banco (${bench.length})`,
+            "Banco",
             bench,
             "banco",
             <>
@@ -346,7 +344,7 @@ export default function RosterScreen({
             </>,
           )}
           {group(
-            `Academia (${s.academy.length})`,
+            "Academia",
             s.academy,
             "base",
             <>
@@ -458,7 +456,9 @@ function PlayerSheet({
       <div className="fm-identity">
         <Portrait
           nick={p.nick}
+          playerId={p.id}
           displayClubId={academy ? club.id : p.clubId}
+          clubs={s.clubs}
           size="lg"
           showOrgBadge
         />
@@ -481,11 +481,11 @@ function PlayerSheet({
       <dl className="fm-stat-grid">
         <div>
           <dt>Rating 2.1</dt>
-          <dd>{p.stats.rating.toFixed(2)}</dd>
+          <dd>{decimal(p.stats.rating, 2)}</dd>
         </div>
         <div>
           <dt>ADR</dt>
-          <dd>{p.stats.adr.toFixed(1)}</dd>
+          <dd>{decimal(p.stats.adr, 1)}</dd>
         </div>
         <div>
           <dt>KAST</dt>
@@ -493,7 +493,7 @@ function PlayerSheet({
         </div>
         <div>
           <dt>Impact</dt>
-          <dd>{p.stats.impact.toFixed(2)}</dd>
+          <dd>{decimal(p.stats.impact, 2)}</dd>
         </div>
         <div>
           <dt>Moral</dt>

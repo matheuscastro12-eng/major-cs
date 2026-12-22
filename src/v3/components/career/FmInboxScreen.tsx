@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { KeyboardEvent, RefObject } from "react";
 import * as F from "../../engine/career/fmCareer";
 import type { InboxLink, InboxMessage } from "../../engine/career/types";
 import { Icon } from "../CsIcons";
+import { FormMark } from "./FormMark";
 import Portrait, { Logo } from "../PlayerJerseyPortrait";
 import type { PortalWorld } from "../portal/worlds";
 import type { WeekCommand } from "../CareerFmShell";
@@ -35,19 +36,18 @@ const FALLBACK: Partial<Record<InboxMessage["from"], InboxLink>> = {
 const pending = (m: InboxMessage) => !m.answered && m.choices.length > 0;
 type Filter = "ALL" | "UNREAD" | "PENDING";
 
-/** Largura compacta: a caixa mostra um painel por vez. */
-function useCompact() {
-  const query = "(max-width: 851px)";
-  const [compact, setCompact] = useState(
-    () => typeof matchMedia === "function" && matchMedia(query).matches,
-  );
-  useEffect(() => {
-    if (typeof matchMedia !== "function") return;
-    const mq = matchMedia(query),
-      on = () => setCompact(mq.matches);
-    mq.addEventListener("change", on);
-    return () => mq.removeEventListener("change", on);
-  }, []);
+/** Largura compacta: a caixa mostra um painel por vez. Mede o próprio painel, não a janela. */
+function useCompact(ref: RefObject<HTMLElement | null>) {
+  const [compact, setCompact] = useState(() => innerWidth < 900);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const on = () => setCompact(el.clientWidth < 820);
+    on();
+    const ro = new ResizeObserver(on);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref]);
   return compact;
 }
 
@@ -68,7 +68,9 @@ export default function FmInboxScreen({
   focusId: string;
   onPhone: () => void;
 }) {
-  const compact = useCompact(),
+  const home = useRef<HTMLDivElement>(null),
+    listTop = useRef(0),
+    compact = useCompact(home),
     [filter, setFilter] = useState<Filter>("ALL"),
     [category, setCategory] = useState(""),
     [chosen, choose] = useState<string | null>(
@@ -100,9 +102,20 @@ export default function FmInboxScreen({
       set(F.markInboxRead(s, selected.id));
   }, [selected?.id, open]); // eslint-disable-line react-hooks/exhaustive-deps
   const select = (id: string) => {
+    const pane = home.current?.closest(".fm-work");
+    if (compact && pane) {
+      if (!reading) listTop.current = pane.scrollTop;
+      requestAnimationFrame(() => pane.scrollTo(0, 0));
+    }
     choose(id);
     keep(id);
     read(true);
+  };
+  const back = () => {
+    read(false);
+    requestAnimationFrame(() =>
+      home.current?.closest(".fm-work")?.scrollTo(0, listTop.current),
+    );
   };
   const counts = {
     ALL: s.inbox.length,
@@ -128,7 +141,12 @@ export default function FmInboxScreen({
   const index = selected ? visible.findIndex((m) => m.id === selected.id) : -1,
     after = index >= 0 ? visible[index + 1] : undefined;
   return (
-    <div className="fm-home" data-pane={compact && reading ? "reader" : "list"}>
+    <div
+      className="fm-home"
+      ref={home}
+      data-compact={compact || undefined}
+      data-pane={compact && reading ? "reader" : "list"}
+    >
       <Context s={s} w={w} cmd={cmd} />
       <div className="fm-inbox">
         <div className="fm-mail-list" ref={list} onKeyDown={onListKey}>
@@ -207,7 +225,7 @@ export default function FmInboxScreen({
                       {m.subject}
                       {pending(m) && (
                         <span className="fm-decide" aria-hidden="true">
-                          ↩
+                          <Icon name="Voltar" size={14} />
                         </span>
                       )}
                     </b>
@@ -227,7 +245,7 @@ export default function FmInboxScreen({
           m={open ? selected : null}
           position={index >= 0 ? `${index + 1} de ${visible.length}` : ""}
           onNext={after ? () => select(after.id) : undefined}
-          onBack={compact ? () => read(false) : undefined}
+          onBack={compact ? back : undefined}
         />
       </div>
       <Wire s={s} world={world} onPhone={onPhone} />
@@ -250,7 +268,7 @@ function Context({
     slots = [...Array(5 - form.length).fill(null), ...form] as (
       string | null
     )[],
-    kpis = [
+    meters = [
       {
         label: "Moral",
         value: w.morale,
@@ -264,14 +282,12 @@ function Context({
         bad: w.fatigue > 65,
         note: "Cansaço alto",
       },
-      {
-        label: "Diretoria",
-        value: w.board.confidence,
-        bad: w.board.confidence < 40 || !!w.board.ultimatum,
-        note: w.board.riskLabel,
-      },
     ],
-    result = w.lastThisWeek;
+    result = w.lastThisWeek,
+    missing = 5 - w.starters.length,
+    playing = w.action === "JOGAR",
+    // O complemento sai do valor já arredondado: a régua sempre fecha em 100.
+    odds = playing && w.chance !== null ? w.chance : null;
   return (
     <div className="fm-context">
       <div className="fm-title-row">
@@ -282,112 +298,164 @@ function Context({
           aria-label="Ver o quinteto no Elenco"
         >
           {w.starters.map((p) => (
-            <Portrait key={p.id} nick={p.nick} displayClubId={c.id} size="sm" />
+            <Portrait
+              key={p.id}
+              nick={p.nick}
+              playerId={p.id}
+              displayClubId={c.id}
+              clubs={s.clubs}
+              size="sm"
+            />
           ))}
         </a>
       </div>
-      <div className="fm-matchband">
-        <div className="fm-band-fixture">
-          <span className="fm-crests">
-            <Logo id={c.id} clubs={s.clubs} />
-            {o && <Logo id={o.id} clubs={s.clubs} />}
+      <section className="fm-matchband" aria-label="Partida da semana">
+        <div className="fm-band-event">
+          {o && (
+            <img
+              src={`${import.meta.env.BASE_URL}maps3d/${w.mapId}_radar.png`}
+              alt=""
+            />
+          )}
+          <b>{w.tournament?.name ?? "Pausa no circuito"}</b>
+          <span>
+            {o
+              ? `${w.venue?.arena ?? "Online"} · ${s.veto.format}`
+              : "Sem confronto oficial"}
           </span>
-          <div>
-            {result ? (
-              <>
-                <b>
-                  {result.result === "V" ? "Vitória" : "Derrota"}{" "}
-                  {result.scoreUser}–{result.scoreOpponent} vs{" "}
-                  {result.opponentName}
-                </b>
-                <small>
-                  {mapName(result.mapId)} · VRS{" "}
+          {o && (
+            <span>
+              {mapName(w.mapId)}
+              {!w.mapConfirmed && " prevista"}
+            </span>
+          )}
+        </div>
+        <div className="fm-band-teams">
+          {o ? (
+            <>
+              <div className="fm-versus">
+                <span className="fm-team">
+                  <span className="fm-crest">
+                    <Logo id={c.id} clubs={s.clubs} />
+                  </span>
+                  <b title={c.name}>{c.tag}</b>
+                </span>
+                {result ? (
+                  <span
+                    className="fm-band-score"
+                    data-result={result.result}
+                    aria-label={`${result.result === "V" ? "Vitória" : "Derrota"} por ${result.scoreUser} a ${result.scoreOpponent}`}
+                  >
+                    {result.scoreUser}–{result.scoreOpponent}
+                  </span>
+                ) : (
+                  <span className="fm-band-vs">vs</span>
+                )}
+                <span className="fm-team">
+                  <b title={o.name}>{o.tag}</b>
+                  <span className="fm-crest">
+                    <Logo id={o.id} clubs={s.clubs} />
+                  </span>
+                </span>
+              </div>
+              {odds !== null && (
+                <div className="fm-odds">
+                  <b>{odds}%</b>
+                  <span
+                    className="fm-odds-bar"
+                    role="img"
+                    aria-label={`Estimativa do modelo: ${c.tag} ${odds}%, ${o.tag} ${100 - odds}%`}
+                  >
+                    <span style={{ width: `${odds}%` }} />
+                  </span>
+                  <b>{100 - odds}%</b>
+                  <small>
+                    Estimativa do modelo
+                    {w.crowd && ` · Público ${w.crowd.userPct}% em ${c.tag}`}
+                  </small>
+                </div>
+              )}
+              {result && (
+                <small className="fm-band-note">
+                  {result.result === "V" ? "Vitória" : "Derrota"} · VRS{" "}
                   {result.vrsDelta >= 0 ? "+" : ""}
                   {result.vrsDelta}
                 </small>
-              </>
-            ) : o ? (
-              <>
-                <b>
-                  {c.tag} vs {o.tag}
-                </b>
-                <small>
-                  {w.venue?.arena ?? "Online"} · {s.veto.format} ·{" "}
-                  {mapName(w.mapId)} {w.mapConfirmed ? "" : "(prevista)"}
-                </small>
-              </>
-            ) : (
-              <>
-                <b>Semana de pausa</b>
-                <small>Sem confronto oficial</small>
-              </>
-            )}
-          </div>
+              )}
+            </>
+          ) : (
+            <p>
+              <b>Semana de pausa</b>
+              Use a sessão de treino antes de avançar.
+            </p>
+          )}
         </div>
-        <div
-          className="fm-form"
-          aria-label="Forma recente, mais recente à direita"
-        >
-          <small>Forma</small>
-          <span>
-            {slots.map((r, i) =>
-              r ? (
-                <b
-                  key={i}
-                  className={r === "V" ? "V" : "D"}
-                  aria-label={r === "V" ? "Vitória" : "Derrota"}
-                >
-                  {r === "V" ? "W" : "L"}
-                </b>
+        <div className="fm-band-action">
+          {playing && missing > 0 ? (
+            <>
+              <a className="fm-cta" href="#carreira/elenco">
+                Escalar titulares <Icon name="Avançar" size={20} />
+              </a>
+              <small>
+                {missing === 1
+                  ? "Falta 1 titular para jogar"
+                  : `Faltam ${missing} titulares para jogar`}
+              </small>
+            </>
+          ) : (
+            <>
+              <button className="fm-cta" onClick={cmd.run}>
+                {playing || w.action === "RETOMAR" || w.action === "RESULTADO"
+                  ? cmd.subtitle
+                  : `Avançar: ${cmd.subtitle}`}
+                <Icon name="Avançar" size={20} />
+              </button>
+              {cmd.delegate ? (
+                <button className="fm-textlink" onClick={cmd.delegate}>
+                  Delegar ao assistente
+                </button>
+              ) : result ? (
+                <a className="fm-textlink" href="#carreira/hltv/entrevistas">
+                  Ler coletiva
+                </a>
               ) : (
-                <b key={i} className="fm-none" aria-label="Sem dados">
-                  –
-                </b>
-              ),
-            )}
+                <a className="fm-textlink" href="#carreira/tatica">
+                  {o ? "Preparar veto e prancheta" : "Planejar treino"}
+                </a>
+              )}
+            </>
+          )}
+        </div>
+      </section>
+      <div className="fm-strip" role="group" aria-label="Estado do time">
+        <div className="fm-strip-item">
+          <span>Forma</span>
+          <span
+            className="fm-formline"
+            role="group"
+            aria-label="Forma recente, mais recente à direita"
+          >
+            {slots.map((r, i) => (
+              <FormMark key={i} r={r} />
+            ))}
           </span>
         </div>
-        <dl className="fm-kpis">
-          {kpis.map((k) => (
-            <div key={k.label} data-bad={k.bad || undefined}>
-              <dt>{k.label}</dt>
-              <dd>
-                {Math.round(k.value)}
-                {k.bad && <small>{k.note}</small>}
-              </dd>
-              <progress
-                max={100}
-                value={k.value}
-                aria-label={`${k.label}: ${Math.round(k.value)} de 100`}
-              />
-            </div>
-          ))}
-        </dl>
-        <div className="fm-band-action">
-          {w.action === "RETOMAR" || w.action === "RESULTADO" ? (
-            <button className="fm-outline" onClick={cmd.run}>
-              {cmd.subtitle}
-            </button>
-          ) : w.action === "JOGAR" ? (
-            <button className="fm-outline" onClick={cmd.run}>
-              <Icon name="Avançar" /> Jogar Partida 3D
-            </button>
-          ) : result ? (
-            <a className="fm-outline" href="#carreira/hltv/entrevistas">
-              Ler coletiva
-            </a>
-          ) : (
-            <a className="fm-outline" href="#carreira/tatica">
-              Planejar treino
-            </a>
-          )}
-          {w.chance !== null && (
-            <small title="Estimativa do assistente">
-              Chance {w.chance}%
-              {w.crowd ? ` · público ${w.crowd.userPct}%` : ""}
-            </small>
-          )}
-        </div>
+        {meters.map((k) => (
+          <div
+            className="fm-strip-item"
+            key={k.label}
+            data-bad={k.bad || undefined}
+          >
+            <span>{k.label}</span>
+            <b>{Math.round(k.value)}</b>
+            <progress
+              max={100}
+              value={k.value}
+              aria-label={`${k.label}: ${Math.round(k.value)} de 100`}
+            />
+            {k.bad && <small>{k.note}</small>}
+          </div>
+        ))}
       </div>
     </div>
   );
@@ -408,8 +476,7 @@ function Reader({
   onNext?: () => void;
   onBack?: () => void;
 }) {
-  const [hover, setHover] = useState<string | null>(null),
-    [said, say] = useState("");
+  const [said, say] = useState("");
   if (!m)
     return (
       <div className="fm-reader fm-reader-empty" id="fm-reader">
@@ -421,11 +488,7 @@ function Reader({
       ? club.players.find((p) => p.id === m.playerId)
       : undefined,
     link = m.link ?? FALLBACK[m.from],
-    open = pending(m),
-    preview = open
-      ? (m.choices.find((c) => c.id === hover) ?? m.choices[0])
-      : null,
-    effect = preview && impact(s, m, preview.id);
+    open = pending(m);
   return (
     <article
       className="fm-reader"
@@ -433,6 +496,7 @@ function Reader({
       aria-labelledby="fm-subject"
       data-category={m.from}
     >
+      <div className="fm-reader-scroll" tabIndex={0} aria-label="Mensagem">
       {onBack && (
         <button className="fm-back" onClick={onBack}>
           <Icon name="Voltar" /> Voltar à lista
@@ -440,7 +504,13 @@ function Reader({
       )}
       <div className="fm-letterhead">
         {player ? (
-          <Portrait nick={player.nick} displayClubId={club.id} size="sm" />
+          <Portrait
+            nick={player.nick}
+            playerId={player.id}
+            displayClubId={club.id}
+            clubs={s.clubs}
+            size="sm"
+          />
         ) : (
           <span className="fm-crest">
             <Logo id={club.id} clubs={s.clubs} />
@@ -466,27 +536,14 @@ function Reader({
       <h2 id="fm-subject">{m.subject}</h2>
       <p className="fm-body">{m.body}</p>
       {m.answerSummary && <p className="fm-answer">{m.answerSummary}</p>}
-      {effect && preview && (
-        <div className="fm-impact" aria-live="polite">
-          <small>Se responder “{preview.label}”</small>
-          <ul>
-            {effect.map(([k, v]) => (
-              <li key={k} className={v > 0 ? "good" : v < 0 ? "bad" : ""}>
-                {k} {v > 0 ? "+" : ""}
-                {v}
-              </li>
-            ))}
-            {!effect.length && <li>Sem efeito nos indicadores</li>}
-          </ul>
-        </div>
-      )}
+      </div>
+      <div className="fm-reader-actions">
       <div className="fm-choices">
         {open &&
           m.choices.map((c) => (
             <button
               key={c.id}
-              onMouseEnter={() => setHover(c.id)}
-              onFocus={() => setHover(c.id)}
+              className="fm-choice"
               onClick={() => {
                 const next = F.answerInboxMessage(s, m.id, c.id);
                 if (next === s) return;
@@ -494,7 +551,8 @@ function Reader({
                 say(`Resposta enviada: ${c.label}. ${c.responseSummary}`);
               }}
             >
-              {c.label}
+              <span>{c.label}</span>
+              <Effects rows={impact(s, m, c.id)} />
             </button>
           ))}
         {link && (
@@ -517,9 +575,32 @@ function Reader({
       </p>
       <footer className="fm-reader-foot">
         <small>{position}</small>
-        {onNext && <button onClick={onNext}>Próxima mensagem</button>}
+        {onNext && (
+          <button className="fm-textlink" onClick={onNext}>
+            Próxima mensagem
+          </button>
+        )}
       </footer>
+      </div>
     </article>
+  );
+}
+
+/** Efeito previsto junto da opção: vale igual para mouse, toque e teclado. */
+function Effects({ rows }: { rows: [string, number][] }) {
+  return (
+    <span className="fm-effects">
+      {rows.length ? (
+        rows.map(([k, v]) => (
+          <span key={k} data-tone={v > 0 ? "up" : "down"}>
+            {k} {v > 0 ? "+" : "−"}
+            {Math.abs(v)}
+          </span>
+        ))
+      ) : (
+        <span>Sem efeito previsto</span>
+      )}
+    </span>
   );
 }
 

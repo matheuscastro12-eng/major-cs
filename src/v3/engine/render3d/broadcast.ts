@@ -56,6 +56,11 @@ export const MAGAZINE: Record<WeaponId, number> = {
   'AK-47': 30, M4A4: 30, 'M4A1-S': 20, AWP: 5, 'SSG 08': 10, 'Desert Eagle': 7, 'Glock-18': 20, 'USP-S': 12, MP9: 30, FAMAS: 25, Galil: 35,
 };
 
+/** Munição de reserva no começo do round. */
+export const RESERVE: Record<WeaponId, number> = {
+  'AK-47': 90, M4A4: 90, 'M4A1-S': 80, AWP: 30, 'SSG 08': 90, 'Desert Eagle': 35, 'Glock-18': 120, 'USP-S': 24, MP9: 120, FAMAS: 90, Galil: 90,
+};
+
 export const bulletsLeft = (weapon: WeaponId, fired: number): number => Math.max(0, MAGAZINE[weapon] - fired);
 
 // ─── Replay ──────────────────────────────────────────────────────────────────

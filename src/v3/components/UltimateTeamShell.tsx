@@ -219,6 +219,9 @@ function Online({
             manager={false}
             saveSolo={() => {}}
             checkpoint={() => {}}
+            exit={() => {
+              location.hash = "ut/hub";
+            }}
             finish={() => {
               M(undefined);
               location.hash = "ut/hub";

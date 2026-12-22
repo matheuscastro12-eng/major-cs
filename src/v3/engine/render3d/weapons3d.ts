@@ -2,7 +2,8 @@
 // Medidas em centímetros no desenho e em metros na cena. Eixos: cano para -Z, cima +Y, direita +X.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+import { armsParts, weaponParts } from './weaponModels.ts';
 import type { Side, UtilityId, WeaponId } from '../../types.ts';
 import { disposeTree } from './environment.ts';
 import { createStickerMaterial, stickerKey } from './stickers.ts';
@@ -11,6 +12,7 @@ import { createFlashTexture, tileNoise } from './textures.ts';
 
 export { createStickerMaterial, createStickerTexture } from './stickers.ts';
 export type { StickerTier, WeaponSticker } from './stickers.ts';
+export { preloadWeaponModels } from './weaponModels.ts';
 
 export type GrenadeModelId = 'GRENADE_SMOKE' | 'GRENADE_FLASH' | 'GRENADE_MOLOTOV' | 'GRENADE_HE';
 export type WeaponModelId = WeaponId | 'KNIFE' | GrenadeModelId;
@@ -21,10 +23,10 @@ export const GRENADE_MODEL: Record<UtilityId, GrenadeModelId> = {
 
 // ─── Materiais ───────────────────────────────────────────────────────────────
 
-type MaterialKey =
+export type MaterialKey =
   | 'steel' | 'brushed' | 'chrome' | 'polymer' | 'rubber' | 'wood' | 'olive' | 'tan' | 'glass' | 'brass' | 'blade'
   | 'smokeCan' | 'flashCan' | 'heBody' | 'bottle' | 'cloth' | 'mark' | 'gloveTR' | 'gloveCT' | 'padTR' | 'padCT' | 'sleeveTR' | 'sleeveCT'
-  | 'palmTR' | 'palmCT' | 'cuffTR' | 'cuffCT' | 'parkerized' | 'scopeGlass' | 'dot';
+  | 'palmTR' | 'palmCT' | 'cuffTR' | 'cuffCT' | 'trimTR' | 'trimCT' | 'parkerized' | 'scopeGlass' | 'dot';
 
 type GrainKind = 'wood' | 'wear' | 'weave' | 'leather' | 'stipple';
 
@@ -39,15 +41,16 @@ function grainTexture(kind: GrainKind): THREE.DataTexture {
       const o = (x + y * size) * 4;
       if (kind === 'wood') {
         // Laminado do AK: lâminas finas coladas, cada uma de um tom, com veio ondulado e poros escuros.
-        const wave = noise(u * 4, v * 6, 6) * 0.9 + noise(u * 12, v * 3, 12) * 0.25;
-        const layer = (v * 9 + wave) % 1;
-        const ply = Math.floor(v * 9 + wave);
-        const tone = 0.72 + ((ply * 0.618) % 1) * 0.3;
-        const glue = Math.max(0, 1 - Math.min(layer, 1 - layer) * 26);
-        const fiber = noise(u * 10, v * 160, 160);
-        const pores = noise(u * 64, v * 64, 64) > 0.83 ? 0.72 : 1;
-        const k = (tone * (0.82 + fiber * 0.26) - glue * 0.32) * pores;
-        data.set([Math.min(255, 196 * k), Math.min(255, 92 * k), Math.min(255, 46 * k), 255], o);
+        const wave = noise(u * 3, v * 5, 5) * 0.8 + noise(u * 9, v * 3, 9) * 0.3;
+        const layer = (v * 14 + wave) % 1;
+        const ply = Math.floor(v * 14 + wave) % 14;
+        const tone = 0.84 + ((ply * 0.618) % 1) * 0.2;
+        const glue = Math.max(0, 1 - Math.min(layer, 1 - layer) * 18);
+        const fiber = noise(u * 7, v * 170, 170) * 0.6 + noise(u * 23, v * 90, 90) * 0.4;
+        const pores = noise(u * 40, v * 200, 200) > 0.9 ? 0.86 : 1;
+        const cloud = 0.88 + noise(u * 4, v * 4, 4) * 0.24;
+        const k = (tone * (0.76 + fiber * 0.36) - glue * 0.14) * pores * cloud;
+        data.set([Math.min(255, 178 * k), Math.min(255, 98 * k * (0.94 + fiber * 0.12)), Math.min(255, 50 * k), 255], o);
       } else if (kind === 'wear') {
         // Cinza = rugosidade: risco fino ao longo, manchas de mão e quinas mais lisas.
         const scratch = noise(u * 6, v * 128, 128) * 0.35 + noise(u * 40, v * 40, 40) * 0.35 + noise(u * 5, v * 5, 5) * 0.3;
@@ -105,8 +108,9 @@ function createMaterials(): Record<MaterialKey, THREE.MeshStandardMaterial> {
     // Verde oliva fosco do chassi da AWP.
     olive: pbr(0x4f5e34, 0.06, 0.7, { bumpMap: stipple, bumpScale: 0.25 }),
     tan: pbr(0x9c8459, 0.08, 0.7),
-    glass: pbr(0x0f2a33, 0.9, 0.05, { roughnessMap: null, emissive: 0x0f4a52, emissiveIntensity: 0.45 }),
-    scopeGlass: pbr(0x123a4a, 1, 0.04, { roughnessMap: null, emissive: 0x1b6e7a, emissiveIntensity: 0.6 }),
+    glass: pbr(0x0b1c24, 0.95, 0.05, { roughnessMap: null }),
+    // Lente escura com leve revestimento azul: quem ilumina é o reflexo do céu.
+    scopeGlass: pbr(0x1a2f3d, 1, 0.05, { roughnessMap: null, emissive: 0x081820, emissiveIntensity: 0.4 }),
     brass: pbr(0xcfa24b, 0.95, 0.32),
     blade: pbr(0xc2c8cf, 1, 0.2),
     smokeCan: pbr(0x6f7b6a, 0.45, 0.52),
@@ -116,27 +120,67 @@ function createMaterials(): Record<MaterialKey, THREE.MeshStandardMaterial> {
     cloth: pbr(0xcfc3a5, 0, 0.95),
     mark: pbr(0xe6e2d4, 0.1, 0.6),
     dot: pbr(0xf4f4ec, 0, 0.5, { roughnessMap: null, emissive: 0xd8f0d0, emissiveIntensity: 0.25 }),
-    // Luvas: TR de couro marrom gasto, CT de tecido técnico grafite.
-    gloveTR: hide(0x5b4630, 0.82),
-    gloveCT: hide(0x2a2f35, 0.78),
-    padTR: hide(0x2c2217, 0.6),
-    padCT: pbr(0x121417, 0.3, 0.38, { bumpMap: weave, bumpScale: 0.3 }),
-    palmTR: hide(0x3a2c1e, 0.9),
-    palmCT: hide(0x17191c, 0.9),
-    cuffTR: fabric(0x3e3527, 0.95),
-    cuffCT: fabric(0x1d232b, 0.95),
-    // Mangas: TR jaqueta oliva/areia, CT azul-marinho.
-    sleeveTR: fabric(0x7a6d4a),
-    sleeveCT: fabric(0x2b3a52),
+    // Luvas esportivas: malha técnica, palma de couro, proteção rígida nos nós e vivo na cor do lado.
+    gloveTR: fabric(0x57493a, 0.86),
+    gloveCT: fabric(0x39424d, 0.86),
+    padTR: pbr(0x17181a, 0.12, 0.5, { bumpMap: weave, bumpScale: 0.35 }),
+    padCT: pbr(0x111418, 0.12, 0.48, { bumpMap: weave, bumpScale: 0.35 }),
+    palmTR: hide(0x2f261d, 0.88),
+    palmCT: hide(0x191c20, 0.88),
+    cuffTR: fabric(0x25211b, 0.95),
+    cuffCT: fabric(0x151a20, 0.95),
+    trimTR: pbr(0xb9812f, 0, 0.7),
+    trimCT: pbr(0x4a7fbd, 0, 0.7),
+    // Mangas: TR jaqueta cáqui, CT azul-marinho.
+    sleeveTR: fabric(0x73674c),
+    sleeveCT: fabric(0x33445c),
   };
 }
 
 // ─── Kit de peças ────────────────────────────────────────────────────────────
 
 type P2 = [forward: number, y: number];
-type Slot = 'body' | 'mag' | 'slide';
+/** Estação de um volume esculpido: centro no perfil, meia largura, meia altura e quão quadrada é a seção (2 = elipse). */
+type Station = [forward: number, y: number, halfWidth: number, halfHeight: number, square?: number];
+export type Slot = 'body' | 'mag' | 'slide';
 
 const CM = 0.01;
+
+export interface WeaponPart { slot: Slot; material: MaterialKey; geometry: THREE.BufferGeometry }
+
+/** Arredonda as quinas de um perfil, para a peça não parecer recortada em chapa. */
+function soften(points: P2[], r: number): P2[] {
+  return points.flatMap((p, i): P2[] => {
+    const a = points[(i + points.length - 1) % points.length];
+    const b = points[(i + 1) % points.length];
+    const cut = (q: P2): P2 => {
+      const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+      const k = Math.min(r, l / 2.1) / l;
+      return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k];
+    };
+    const [from, to] = [cut(a), cut(b)];
+    return [0, 0.25, 0.5, 0.75, 1].map((t): P2 => {
+      const [x, y, z] = [(1 - t) ** 2, 2 * t * (1 - t), t * t];
+      return [from[0] * x + p[0] * y + to[0] * z, from[1] * x + p[1] * y + to[1] * z];
+    });
+  });
+}
+
+/** Seção em arco: base reta e topo redondo, como a tampa do AK. */
+function arch(half: number, y0: number, shoulder: number, top: number, steps = 10): [x: number, y: number][] {
+  const curve = Array.from({ length: steps + 1 }, (_, i): [number, number] => {
+    const a = (i / steps) * Math.PI;
+    return [Math.sign(Math.cos(a)) * Math.abs(Math.cos(a)) ** 0.75 * half, shoulder + Math.sin(a) ** 0.85 * (top - shoulder)];
+  });
+  return [[-half, y0], [half, y0], ...curve];
+}
+
+/** Normais suaves dentro do chanfro e vivas nas quinas de verdade. */
+function smooth(geometry: THREE.BufferGeometry, crease = 0.62): THREE.BufferGeometry {
+  const out = toCreasedNormals(geometry, crease);
+  if (out !== geometry) geometry.dispose();
+  return out;
+}
 
 /** Junta peças por parte móvel e material. Tudo em centímetros, com `forward` positivo para o cano. */
 class Kit {
@@ -160,9 +204,9 @@ class Kit {
     if (hole) shape.holes.push(new THREE.Path(hole.map(([f, y]) => new THREE.Vector2(f, y))));
     const b = Math.min(bevel, width / 2.2);
     const geometry = new THREE.ExtrudeGeometry(shape, {
-      depth: width - b * 2, bevelEnabled: b > 0, bevelThickness: b, bevelSize: b, bevelOffset: -b, bevelSegments: 2, curveSegments: 6,
+      depth: width - b * 2, bevelEnabled: b > 0, bevelThickness: b, bevelSize: b, bevelOffset: -b, bevelSegments: b > 0.4 ? 4 : 2, curveSegments: 6,
     });
-    return this.put(geometry.translate(0, 0, b - width / 2).rotateY(Math.PI / 2).translate(x, 0, 0), material);
+    return this.put(smooth(geometry.translate(0, 0, b - width / 2).rotateY(Math.PI / 2).translate(x, 0, 0)), material);
   }
 
   block(f0: number, f1: number, y0: number, y1: number, width: number, material: MaterialKey, x = 0, bevel = 0.18): this {
@@ -175,7 +219,53 @@ class Kit {
     const geometry = new THREE.ExtrudeGeometry(shape, {
       depth: f1 - f0 - bevel * 2, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 2,
     });
-    return this.put(geometry.translate(0, 0, -f1 + bevel), material);
+    return this.put(smooth(geometry.translate(0, 0, -f1 + bevel)), material);
+  }
+
+  /** Volume esculpido por estações ao longo de uma curva: coronha, guarda-mão e punho sem face plana. */
+  loft(stations: Station[], material: MaterialKey, { x = 0, seg = 28, steps = 5, cap = 0.35 }: { x?: number; seg?: number; steps?: number; cap?: number } = {}): this {
+    const path = new THREE.CatmullRomCurve3(stations.map(([f, y]) => new THREE.Vector3(f, y, 0)), false, 'centripetal');
+    const size = new THREE.CatmullRomCurve3(stations.map(([, , w, h, n = 3]) => new THREE.Vector3(w, h, n)), false, 'centripetal');
+    const count = (stations.length - 1) * steps;
+    const rings: { c: THREE.Vector3; t: THREE.Vector3; w: number; h: number; n: number }[] = [];
+    for (let i = 0; i <= count; i++) {
+      const u = i / count;
+      const s = size.getPoint(u);
+      rings.push({ c: path.getPoint(u), t: path.getTangent(u), w: s.x, h: s.y, n: Math.max(2, s.z) });
+    }
+    // Pontas abauladas.
+    const close = (r: (typeof rings)[number], way: number) => [[0.45, 0.94], [0.85, 0.78], [1, 0]].map(([d, k]) => (
+      { ...r, c: r.c.clone().addScaledVector(r.t, way * d * cap * Math.min(r.w, r.h)), w: r.w * k, h: r.h * k }
+    ));
+    rings.unshift(...close(rings[0], -1).reverse());
+    rings.push(...close(rings[rings.length - 1], 1));
+    const position: number[] = [];
+    const uv: number[] = [];
+    let travelled = 0;
+    rings.forEach((r, j) => {
+      if (j) travelled += r.c.distanceTo(rings[j - 1].c);
+      for (let s = 0; s <= seg; s++) {
+        const a = (s / seg) * Math.PI * 2;
+        const at = (v: number) => Math.sign(v) * Math.abs(v) ** (2 / r.n);
+        const [sx, sy] = [at(Math.cos(a)) * r.w, at(Math.sin(a)) * r.h];
+        // A normal do perfil é a tangente girada 90° no plano da arma.
+        position.push(x + sx, r.c.y + r.t.x * sy, -(r.c.x - r.t.y * sy));
+        uv.push(travelled, (s / seg) * 3 * (r.w + r.h));
+      }
+    });
+    const index: number[] = [];
+    for (let j = 0; j < rings.length - 1; j++) {
+      for (let s = 0; s < seg; s++) {
+        const a = j * (seg + 1) + s;
+        index.push(a, a + seg + 1, a + 1, a + 1, a + seg + 1, a + seg + 2);
+      }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geometry.setIndex(index);
+    geometry.computeVertexNormals();
+    return this.put(smooth(geometry, 1), material);
   }
 
   tube(f0: number, f1: number, y: number, r: number, material: MaterialKey, { x = 0, end = r, seg = 18, open = false }: { x?: number; end?: number; seg?: number; open?: boolean } = {}): this {
@@ -216,7 +306,7 @@ class Kit {
     );
   }
 
-  build(): { slot: Slot; material: MaterialKey; geometry: THREE.BufferGeometry }[] {
+  build(): WeaponPart[] {
     return [...this.parts].map(([key, list]) => {
       const [slot, material] = key.split('|') as [Slot, MaterialKey];
       const geometry = mergeGeometries(list, false);
@@ -227,7 +317,7 @@ class Kit {
 }
 
 /** Arco grosso, para carregador curvo: centro à frente, desce girando. */
-function arcProfile(cf: number, cy: number, r0: number, r1: number, a0: number, a1: number, steps = 9): P2[] {
+function arcProfile(cf: number, cy: number, r0: number, r1: number, a0: number, a1: number, steps = 20): P2[] {
   const at = (r: number, a: number): P2 => [cf - Math.cos(a) * r, cy - Math.sin(a) * r];
   const angles = Array.from({ length: steps + 1 }, (_, i) => a0 + ((a1 - a0) * i) / steps);
   return [...angles.map((a) => at(r1, a)), ...angles.reverse().map((a) => at(r0, a))];
@@ -277,59 +367,89 @@ const gripShape = (f: number, y: number, h: number, lean = 2.6, w = 4.4): P2[] =
 
 function drawAk(k: Kit, light = false): void {
   const furniture: MaterialKey = light ? 'polymer' : 'wood';
-  k.side([[0, 0], [26, 0], [26, 4.4], [0, 4.4]], 3.3, 'steel');
-  k.bar(1.2, 24, [[-1.5, 4.2], [1.5, 4.2], [1.45, 5.3], [0.85, 6.1], [-0.85, 6.1], [-1.45, 5.3]], 'steel');
-  // Tampa estampada: nervuras baixas e transversais, e a trava traseira saliente.
-  for (let f = 5; f < 22; f += 2.4) k.bar(f, f + 0.35, [[-1.52, 4.4], [1.52, 4.4], [1.48, 5.36], [0.88, 6.2], [-0.88, 6.2], [-1.48, 5.36]], 'parkerized', 0.04);
-  k.block(-0.4, 1.4, 4.3, 5.4, 1.6, 'steel', 0, 0.12);
-  // Janela de ejeção, alavanca de manejo e seletor.
-  k.block(13, 20, 3.4, 4.8, 0.5, 'brushed', 1.55, 0.05).pin(1.4, 4.1, 18.6, 4.3, 0.45, 'brushed').block(6, 15, 2.3, 3.1, 0.35, 'steel', 1.75, 0.08);
-  for (const f of [2, 9.5, 14, 22.5]) k.pin(-1.78, 1.78, f, 1.2, 0.35, 'brushed', 8);
-  k.side(gripShape(3.2, 0.2, 10.4), 2.9, furniture, { bevel: 0.7 });
-  // Serrilha do punho.
-  for (let i = 0; i < 7; i++) k.block(0.7 - i * 0.33, 2.9 - i * 0.33, -1.6 - i * 1.15, -1.3 - i * 1.15, 3, 'parkerized', 0, 0.04);
-  k.guard(6.6, 13.4, -3.6, 0.3, 'steel').side([[9.4, 0.3], [10.2, 0.3], [10.7, -2.4], [10.1, -2.5]], 0.7, 'steel', { bevel: 0.1 });
-  // Coronha.
+  // Caixa estampada com o rebaixo do carregador e a canaleta superior.
+  k.side(soften([[0, 0], [26, 0], [26, 4.4], [0, 4.4]], 0.5), 3.2, 'steel', { bevel: 0.28 });
+  k.block(0.4, 25.6, 3.9, 4.35, 3.5, 'parkerized', 0, 0.12);
+  for (const x of [-1.62, 1.62]) k.side(soften([[14.2, 0.8], [20.4, 0.8], [20.4, 2], [14.2, 2]], 0.5), 0.12, 'parkerized', { x, bevel: 0.04 });
+  // Tampa em arco com estrias transversais e a trava traseira.
+  k.bar(0.9, 23.6, arch(1.5, 4.2, 4.9, 6.3), 'steel', 0.18);
+  for (let f = 3; f < 21.5; f += 2.1) k.bar(f, f + 0.55, arch(1.54, 4.5, 4.95, 6.46), 'parkerized', 0.1);
+  k.block(-0.5, 1.2, 4.2, 5.5, 1.5, 'steel', 0, 0.2);
+  // Janela de ejeção com o ferrolho, alavanca de manejo e seletor de tiro comprido.
+  k.block(12.6, 20.4, 3.6, 5, 0.4, 'brushed', 1.42, 0.08).pin(1.4, 3.4, 18.8, 4.5, 0.42, 'brushed').put(new THREE.SphereGeometry(0.62, 12, 8).translate(3.7, 4.5, -18.8), 'brushed');
+  k.pin(1.5, 2.1, 4.6, 3, 0.62, 'steel', 16).side(soften([[4.2, 2.5], [13.6, 2.75], [14.6, 2.2], [14.6, 3.2], [13.4, 3.4], [4.2, 3.5]], 0.3), 0.3, 'steel', { x: 1.92, bevel: 0.08 });
+  for (const [f, y] of [[1.6, 1.1], [9.4, 0.9], [11.4, 2.9], [22.6, 1.1], [24.4, 3], [24.4, 1.1]]) k.pin(-1.74, 1.74, f, y, 0.3, 'brushed', 12);
+  // Punho anatômico, com base alargada.
+  k.loft([[4.9, 0.6, 1.25, 2, 2.6], [4.4, -2.2, 1.3, 1.7, 2.4], [3.6, -5.6, 1.45, 1.75, 2.4], [2.5, -9.4, 1.5, 2.05, 2.6]], furniture);
+  k.guard(6.8, 13.2, -3.5, 0.3, 'steel').side(soften([[9.4, 0.3], [10.3, 0.3], [10.5, -1.2], [11, -2.5], [10.4, -2.6], [9.8, -1.2]], 0.3), 0.7, 'steel', { bevel: 0.14 });
+  // Retém do carregador.
+  k.side(soften([[12.8, 0.2], [13.8, 0.2], [13.5, -2.2], [12.9, -2.2]], 0.3), 0.9, 'steel', { bevel: 0.12 });
   if (light) {
     k.tube(-22, 0.5, 3.6, 0.65, 'steel', { x: 0 }).tube(-21, 0, -0.6, 0.6, 'steel').block(-23.5, -21, -5.5, 4.6, 2.4, 'rubber', 0, 0.4);
   } else {
-    k.side([[0.6, 4.1], [0.6, 0.4], [-5, -0.8], [-24, -7.6], [-25.4, -7.4], [-24.6, 3.2], [-8, 3.4]], 3.2, 'wood', { bevel: 0.75 });
-    k.side([[-24.8, -7.7], [-26, -7.5], [-25.1, 3.3], [-24.2, 3.3]], 3.3, 'steel', { bevel: 0.2 });
+    // Coronha laminada: fina no punho, cheia na soleira, com chapa de aço no fim.
+    k.loft([[0.9, 2.3, 1.45, 1.75, 3.4], [-3.4, 1.9, 1.42, 1.85, 2.8], [-9, 0.9, 1.5, 2.55, 2.6], [-16, -0.5, 1.68, 3.65, 2.7], [-24.6, -2.1, 1.8, 4.95, 3]], 'wood', { cap: 0.05 });
+    k.loft([[-24.6, -2.1, 1.84, 5.05, 3], [-25.6, -2.3, 1.8, 5, 3]], 'steel', { cap: 0.2 });
+    k.pin(-1.7, 1.7, -19, -2.6, 0.45, 'steel', 14);
   }
-  // Guarda-mão inferior com ombros e superior com o tubo de gás.
-  k.side([[26, 0.1], [29, -0.5], [38, -0.4], [44, 0.6], [44, 3.6], [26, 3.9]], 4.1, furniture, { bevel: 0.95 });
-  k.bar(28.5, 42.5, [[-1.5, 4.3], [1.5, 4.3], [1.6, 5.6], [0.9, 6.9], [-0.9, 6.9], [-1.6, 5.6]], furniture, 0.45);
-  for (const f of [31, 34, 37, 40]) k.block(f, f + 1.6, 4.7, 5.3, 3.35, 'steel', 0, 0.05);
-  k.block(25.6, 28.6, 3.4, 7, 2.5, 'steel').side([[21.5, 6], [28, 6], [28, 7], [22, 7.9]], 1.3, 'steel', { bevel: 0.1 });
-  k.tube(26, 67, 3, 0.82, 'steel').tube(42, 48, 5.7, 0.95, 'steel').block(44, 48.6, 1.9, 6.4, 2, 'steel').tube(48, 63, 1.4, 0.28, 'brushed', { seg: 8 });
-  // Massa de mira, com orelhas, e freio de boca em bisel.
-  k.side([[59.6, 2], [63.4, 2], [62.6, 7.6], [60.6, 7.6]], 1.6, 'steel').pin(-0.1, 0.1, 61.6, 8.4, 0.2, 'steel');
-  k.block(60.9, 62.3, 7.2, 9.6, 0.35, 'steel', -0.95, 0.05).block(60.9, 62.3, 7.2, 9.6, 0.35, 'steel', 0.95, 0.05).block(61.4, 61.8, 7.2, 9, 0.3, 'steel', 0, 0.04);
-  // Freio de boca em bisel: corpo cilíndrico com a ponta cortada na diagonal.
-  k.lathe([[66, 0], [66, 1.15], [70, 1.2], [70, 0.5]], 3, 'steel');
-  k.side([[69.8, 1.85], [70.9, 1.85], [72.3, 4.15], [69.8, 4.15]], 2.3, 'steel', { bevel: 0.3 });
+  // Guarda-mão inferior com barriga e superior com o tubo de gás e janelas.
+  k.loft([[26, 1.7, 1.75, 1.75, 3], [29, 1.45, 2.1, 2, 2.7], [35, 1.45, 2.2, 2.05, 2.5], [41, 1.75, 1.95, 1.8, 2.6], [44, 1.95, 1.7, 1.55, 3]], furniture, { cap: 0.1 });
+  k.loft([[28.4, 5.2, 1.35, 1.35, 2.8], [32, 5.3, 1.5, 1.45, 2.5], [39, 5.25, 1.45, 1.4, 2.5], [42.6, 5.1, 1.25, 1.2, 2.8]], furniture, { cap: 0.1 });
+  for (const f of [31, 34, 37]) for (const x of [-1.46, 1.46]) k.side(soften([[f, 4.9], [f + 1.9, 4.9], [f + 1.9, 5.5], [f, 5.5]], 0.28), 0.16, 'rubber', { x, bevel: 0.03 });
+  k.block(25.6, 28.4, 1, 6.6, 3, 'steel', 0, 0.35).block(43.6, 44.8, 0.2, 4, 3.3, 'steel', 0, 0.3);
+  // Alça de mira com cursor.
+  k.block(22.6, 28.2, 6, 6.8, 1.9, 'steel', 0, 0.2).side(soften([[21.4, 6.6], [27.8, 6.6], [27.8, 7.2], [22, 7.9], [21.4, 7.7]], 0.3), 1.2, 'steel', { bevel: 0.12 });
+  k.block(21.4, 21.9, 7.4, 8.2, 0.35, 'steel', -0.42, 0.05).block(21.4, 21.9, 7.4, 8.2, 0.35, 'steel', 0.42, 0.05);
+  // Cano torneado, bloco de gás inclinado e vareta.
+  k.lathe([[26, 0], [26, 0.95], [43, 0.95], [44.5, 0.86], [58, 0.78], [66, 0.76], [66, 0]], 3, 'steel', 0, 24);
+  k.tube(42, 45.4, 5.4, 0.85, 'steel').side(soften([[44.4, 2], [48.4, 2], [48.4, 3.8], [46.4, 6.5], [44.4, 6.5]], 0.5), 1.9, 'steel', { bevel: 0.35 });
+  k.tube(44.8, 64, 1.5, 0.24, 'brushed', { seg: 10 }).tube(63.4, 65, 1.5, 0.36, 'steel', { seg: 12 });
+  // Massa de mira: torre inclinada, poste e orelhas.
+  k.side(soften([[59, 1.9], [64, 1.9], [63.2, 5.6], [62.6, 7.4], [60.6, 7.4], [60.2, 5]], 0.5), 1.5, 'steel', { bevel: 0.3 }).tube(59, 64, 3, 1.12, 'steel', { seg: 20 });
+  for (const x of [-0.78, 0.78]) k.side(soften([[60.6, 7], [62.6, 7], [62.4, 9], [61.6, 9.5], [60.8, 9]], 0.4), 0.3, 'steel', { x, bevel: 0.08 });
+  k.put(new THREE.CylinderGeometry(0.13, 0.17, 1.9, 10).translate(0, 8.1, -61.6), 'steel');
+  // Compensador em bisel: o lábio de baixo avança e desvia o gás para cima.
+  k.lathe([[65.6, 0], [65.6, 1], [66, 1.15], [70, 1.15]], 3, 'steel', 0, 24);
+  const lip = new THREE.CylinderGeometry(1.15, 1.15, 2, 24, 1).rotateX(-Math.PI / 2);
+  const bore = new THREE.CircleGeometry(0.72, 20).rotateY(Math.PI);
+  const cutAt = (y: number) => 72 - (y / 1.15) * 1.25;
+  for (const [g, lift] of [[lip, 0], [bore, 0.03]] as const) {
+    const p = g.getAttribute('position');
+    for (let i = 0; i < p.count; i++) p.setZ(i, g === bore || p.getZ(i) < 0 ? -(cutAt(p.getY(i)) + lift) : -70);
+    g.computeVertexNormals();
+  }
+  k.put(lip.translate(0, 3, 0), 'steel').put(bore.translate(0, 3, 0), 'rubber');
   k.slot = 'mag';
-  const bend = light ? 0.52 : 0.68;
-  k.side(arcProfile(47.6, 1.4, 26.6, 33.6, 0, bend), 2.5, light ? 'polymer' : 'parkerized', { bevel: 0.35 });
-  for (const r of [28.4, 30.1, 31.8]) k.side(arcProfile(47.6, 1.4, r - 0.28, r + 0.28, 0.14, bend - 0.05), 2.85, light ? 'polymer' : 'steel', { bevel: 0.12 });
-  k.side(arcProfile(47.6, 1.4, 26.3, 33.9, bend - 0.05, bend + 0.015), 2.9, 'steel', { bevel: 0.15 });
+  // Carregador banana: chapa curva com três nervuras, reforço nas costas e tampa.
+  const bend = light ? 0.52 : 0.7;
+  const shell: MaterialKey = light ? 'polymer' : 'parkerized';
+  k.side(arcProfile(47.6, 1.6, 26.8, 33.4, 0, bend), 2.4, shell, { bevel: 0.45 });
+  for (const r of [28.5, 30.1, 31.7]) k.side(soften(arcProfile(47.6, 1.6, r - 0.34, r + 0.34, 0.17, bend - 0.06), 0.2), 2.72, shell, { bevel: 0.2 });
+  k.side(arcProfile(47.6, 1.6, 33.1, 33.75, 0.12, bend), 1.3, 'steel', { bevel: 0.2 });
+  k.side(arcProfile(47.6, 1.6, 26.5, 33.8, bend - 0.035, bend + 0.012, 4), 2.8, 'steel', { bevel: 0.2 });
   k.slot = 'body';
 }
 
 function drawM4(k: Kit, suppressed: boolean): void {
-  k.side([[0, 2], [20, 2], [20, 6.2], [2, 6.2], [0, 5.2]], 3.3, 'parkerized', { bevel: 0.4 });
-  k.side([[1, 2.3], [20, 2.3], [19.4, -3.8], [11.4, -3.8], [10.6, -0.6], [3, -0.6], [1, 0.6]], 2.9, 'polymer', { bevel: 0.3 });
+  // Receptor superior e inferior em alumínio anodizado, com o poço do carregador alargado na boca.
+  k.side(soften([[0, 2.2], [20.2, 2.2], [20.2, 6.2], [2, 6.2], [0, 5.2]], 0.7), 3.2, 'parkerized', { bevel: 0.5 });
+  k.side(soften([[0.6, 2.3], [20, 2.3], [19.4, -3.6], [11.4, -3.6], [10.6, -0.6], [3, -0.6], [0.6, 0.8]], 0.7), 2.8, 'steel', { bevel: 0.4 });
+  k.side(soften([[10.9, -2.6], [19.6, -2.6], [19.5, -3.9], [11.1, -3.9]], 0.3), 3.1, 'steel', { bevel: 0.3 });
+  k.loft([[4.2, 3.6, 0.5, 0.75, 2], [7.4, 4.2, 0.6, 0.7, 2]], 'parkerized', { x: 1.6, seg: 16 }).pin(1.5, 2.3, 7, 1.2, 0.5, 'steel', 14).side(soften([[6.6, 1], [9, 1.05], [9, 1.5], [6.6, 1.5]], 0.2), 0.3, 'steel', { x: -1.6, bevel: 0.08 });
   k.block(8.4, 14, 3.4, 5.2, 0.35, 'brushed', 1.62, 0.06).side([[4.4, 3.4], [7, 3.4], [6, 5]], 0.9, 'steel', { x: 1.9, bevel: 0.1 });
   k.block(-0.8, 1.6, 5.4, 6.2, 3.8, 'steel', 0, 0.1);
   for (const [f, y] of [[2.4, 1.3], [18.6, 1.3], [8.4, 0.6]]) k.pin(-1.6, 1.6, f, y, 0.42, 'steel', 10);
   k.block(12.4, 13.6, 0.9, 2, 0.4, 'steel', -1.6, 0.08);
-  k.side(gripShape(1.6, -0.2, 9.8, 3), 2.8, 'polymer', { bevel: 0.7 });
-  for (let i = 0; i < 6; i++) k.block(-0.9 - i * 0.36, 1.9 - i * 0.36, -3 - i * 1, -2.65 - i, 2.95, 'rubber', 0, 0.05);
+  k.loft([[3.6, 0.2, 1.25, 2.1, 2.6], [2.9, -2.6, 1.32, 1.75, 2.4], [1.8, -6, 1.42, 1.85, 2.4], [0.6, -9.4, 1.4, 2.1, 2.7]], 'polymer');
   k.guard(5.2, 11.2, -3.8, -0.4, 'polymer').side([[7.6, -0.5], [8.3, -0.5], [8.8, -2.9], [8.2, -3]], 0.6, 'steel', { bevel: 0.08 });
   // Tubo e coronha retrátil.
-  k.tube(-19, 0.4, 4, 1.45, 'parkerized');
-  k.side([[-3, 5.7], [-22, 5.7], [-22.6, -5.6], [-19.4, -5.6], [-14, 0.6], [-4, 1.6]], 2.9, 'polymer', { bevel: 0.45, hole: [[-17.4, 0.6], [-19.6, -2.8], [-20.4, -2.8], [-20.2, 1.4], [-17, 1.6]] });
-  k.block(-23.4, -22.2, -5.6, 5.8, 3, 'rubber', 0, 0.35);
+  k.tube(-19, 0.4, 4, 1.45, 'parkerized', { seg: 24 });
+  for (const f of [-3.4, -5.4]) k.lathe([[f, 1.45], [f + 0.1, 1.62], [f + 0.9, 1.62], [f + 1, 1.45]], 4, 'steel', 0, 24);
+  // Coronha telescópica: corpo sobre o tubo, espinha oca, alavanca e soleira de borracha.
+  k.loft([[-6.4, 3.9, 1.75, 1.75, 2.6], [-13, 3.9, 1.85, 1.9, 2.8], [-22, 3.9, 1.8, 1.95, 3]], 'polymer', { cap: 0.1 });
+  k.side(soften([[-7.4, 2.8], [-22.2, 3.4], [-22.8, -5.8], [-19.6, -5.8], [-14.4, 0.2], [-9, 1.4]], 1), 2.6, 'polymer', { bevel: 0.55, hole: soften([[-16.6, 1.3], [-20.4, 1.5], [-20.8, -3.2], [-19.8, -3.2]], 0.6) });
+  k.side(soften([[-8, 1.8], [-13, 0.8], [-12.6, 0], [-8, 0.9]], 0.4), 1.2, 'steel', { bevel: 0.2 });
+  k.loft([[-22.6, -0.1, 1.55, 5.9, 3.4], [-23.6, -0.1, 1.5, 5.8, 3.4]], 'rubber', { cap: 0.2 });
   if (suppressed) {
     // A1-S: guarda-mão fino e redondo com fendas de refrigeração e o silenciador longo.
     k.lathe([[20, 0], [20, 2.2], [20.8, 2.45], [42.8, 2.45], [43.6, 2.2], [43.6, 0]], 4, 'parkerized', 0, 20);
@@ -343,10 +463,13 @@ function drawM4(k: Kit, suppressed: boolean): void {
     k.lathe([[49.5, 0], [49.5, 1.7], [50.5, 2.05], [76.5, 2.05], [77.4, 1.75], [77.4, 0.6], [75.5, 0.55]], 4, 'parkerized', 0, 28);
     for (const f of [51.2, 52.1, 53]) k.lathe([[f, 2.05], [f + 0.15, 2.17], [f + 0.55, 2.17], [f + 0.7, 2.05]], 4, 'steel', 0, 28);
     k.lathe([[75.6, 2.05], [75.8, 2.12], [76.4, 2.12], [76.5, 2.05]], 4, 'steel', 0, 28);
-    // Alça de transporte com a mira traseira, e massa de mira na ponta do guarda-mão.
-    k.side([[1, 6.4], [18.6, 6.4], [17.4, 9.1], [14, 10.6], [2, 11], [1, 9.8]], 1.7, 'parkerized', { bevel: 0.3, hole: [[4, 7.4], [15.4, 7.4], [14.6, 8.7], [13, 9.4], [4, 9.6]] });
-    k.pin(-0.95, 0.95, 3.4, 10.2, 0.75, 'steel').block(2.4, 4.6, 10.9, 12, 1.2, 'steel', 0, 0.15);
-    k.side([[40.6, 6.2], [42.2, 6.2], [41.9, 8.6], [40.9, 8.6]], 1.2, 'steel', { bevel: 0.15 });
+    // Trilho Picatinny no topo com alça curta de mira, e massa triangular sobre o bloco de gás.
+    k.rail(0.6, 20, 6.2, 2.1, 'parkerized');
+    k.side(soften([[1.2, 6.9], [12.6, 6.9], [11.6, 9], [9.4, 10], [2.2, 10.4], [1.2, 9.6]], 0.7), 1.6, 'parkerized', { bevel: 0.35, hole: soften([[3.6, 7.7], [10.6, 7.7], [9.8, 8.8], [8.6, 9.2], [3.6, 9.4]], 0.5) });
+    k.pin(0.6, 1.5, 3, 9.6, 0.62, 'steel', 16).block(1.8, 3.6, 10.1, 11, 0.32, 'steel', -0.5, 0.08).block(1.8, 3.6, 10.1, 11, 0.32, 'steel', 0.5, 0.08);
+    k.side(soften([[38.4, 6], [43.2, 6], [41.9, 9.4], [40.9, 9.4]], 0.4), 1.3, 'steel', { bevel: 0.25, hole: soften([[39.8, 6.5], [42, 6.5], [41.5, 8.2], [41.1, 8.2]], 0.2) });
+    for (const x of [-0.6, 0.6]) k.block(40.7, 42, 9.1, 10.4, 0.28, 'steel', x, 0.06);
+    k.put(new THREE.CylinderGeometry(0.12, 0.15, 1.2, 8).translate(0, 9.8, -41.4), 'steel');
   } else {
     // A4: topo plano com trilho contínuo e mira traseira dobrável.
     k.rail(0.6, 41, 6.2);
@@ -364,7 +487,8 @@ function drawM4(k: Kit, suppressed: boolean): void {
   k.slot = 'mag';
   if (suppressed) {
     // Carregador reto e curto de 20.
-    k.side([[11.7, 0], [18, 0], [18.3, -12.2], [12.1, -12.6]], 2.2, 'parkerized', { bevel: 0.3 });
+    k.side(soften([[11.7, 0], [18, 0], [18.3, -12.2], [12.1, -12.6]], 0.4), 2.2, 'parkerized', { bevel: 0.4 });
+    for (const f of [13.2, 14.8, 16.4]) k.side(soften([[f, -4.4], [f + 0.7, -4.4], [f + 0.85, -11.2], [f + 0.15, -11.2]], 0.25), 2.42, 'steel', { bevel: 0.12 });
     k.block(11.8, 18.6, -13.4, -12.2, 2.5, 'steel', 0, 0.2);
   } else {
     // STANAG de 30, levemente curvo, com nervuras.
@@ -380,37 +504,51 @@ function drawAwp(k: Kit, scout: boolean): void {
   if (scout) {
     k.side([[-27, 2.4], [-27.6, -8.4], [-24.4, -8.6], [-15, -2.4], [-6, -1.6], [-4.4, -9.4], [0, -9.2], [1.4, -1.6], [20, -1.4], [40, 0.4], [41, 2.6], [0, 3], [-8, 2.6]], 3, body, { bevel: 0.7, hole: [[-22, -1.4], [-23, -4.8], [-16.6, -0.9]] });
   } else {
-    // Chassi com furo de polegar e apoio de rosto.
-    k.side([[-29, 4.6], [-30, -8.2], [-25.6, -8.6], [-16.4, -4.8], [-9.6, -3.4], [-7.2, -11], [-2, -10.8], [-0.2, -3], [18, -2.8], [31, -2.2], [46, 0.2], [46.6, 2.8], [4, 3.2], [0, 2], [-9, 2.4], [-12, 5.4]], 4.4, body, { bevel: 1, hole: [[-16, 0.6], [-17, -2.2], [-8.6, -1.6], [-4.4, -0.6], [-7, 0.9]] });
-    k.side([[-14, 5.2], [-27, 5], [-27, 6.6], [-15, 6.8]], 3.4, 'rubber', { bevel: 0.6 });
-    for (const f of [22, 27, 32, 37]) k.side([[f, -1], [f + 2.8, -0.8], [f + 2.6, 0.7], [f + 0.2, 0.6]], 4.5, 'rubber', { bevel: 0.1 });
+    // Chassi esculpido com furo de polegar passante, e almofada de rosto regulável.
+    k.side(soften([[-29, 4.4], [-30, -8.2], [-25.6, -8.6], [-16.4, -5], [-10.6, -4], [-8.4, -10.8], [-3.2, -10.8], [-0.4, -3.2], [18, -2.8], [31, -2.3], [46, -0.2], [46.6, 2.6], [4, 3.2], [-1, 2.2], [-9, 2.2], [-13, 4.6]], 2), 4.5, body, {
+      bevel: 1.25, hole: soften([[-15.6, 0.8], [-17.6, -2.4], [-10.4, -2.3], [-5, -1.6], [-4.2, 0.2], [-8, 1]], 1.3),
+    });
+    // Barriga do guarda-mão, mais larga que o chassi, para a mão de apoio.
+    k.loft([[17, -0.2, 2.2, 2.2, 3], [26, -0.3, 2.45, 2.3, 2.8], [38, 0.2, 2.3, 2, 2.8], [46.4, 1.1, 1.95, 1.4, 3]], body, { cap: 0.3 });
+    k.loft([[-13.6, 5.3, 1.5, 0.9, 2.6], [-20, 5.6, 1.75, 1.15, 2.6], [-27, 5.4, 1.6, 1, 2.8]], 'rubber');
+    for (const f of [-16, -24]) k.pin(-1.9, 1.9, f, 4.4, 0.4, 'steel', 12);
+    for (const f of [22, 27, 32, 37]) for (const x of [-2.4, 2.4]) k.side(soften([[f, -0.7], [f + 3, -0.6], [f + 2.8, 0.5], [f + 0.2, 0.4]], 0.5), 0.2, 'rubber', { x, bevel: 0.05 });
+    for (const f of [2, 12, 20]) k.pin(-2.32, 2.32, f, 0.6, 0.42, 'steel', 14);
   }
-  k.block(-31.4, -29.4, -8.4, 4.8, scout ? 3 : 3.8, 'rubber', 0, 0.6);
+  k.loft([[-29.4, -1.8, scout ? 1.45 : 1.9, 6.5, 3.2], [-31, -1.8, scout ? 1.4 : 1.8, 6.4, 3.2]], 'rubber', { cap: 0.25 });
   // Caixa da culatra, cano pesado e freio de boca.
-  k.tube(-2, 24, 4.4, 1.85, 'steel', { seg: 24 });
+  k.tube(-2, 24, 4.4, 1.85, 'steel', { seg: 32 });
+  k.block(-1, 23, 5.7, 6.5, 1.8, 'parkerized', 0, 0.2);
   k.block(8, 16, 4.4, 6, 1.2, 'brushed', 1.25, 0.1);
   k.lathe([[24, 0], [24, 1.5], [30, 1.35], [scout ? 74 : 86, 0.95], [scout ? 74 : 86, 0]], 4.4, 'steel', 0, 20);
   if (scout) k.lathe([[73, 0], [73, 1.05], [76, 1.05], [76, 0.5]], 4.4, 'steel');
   else {
-    // Freio de boca retangular com três janelas de cada lado.
-    k.block(84, 95, 2.3, 6.5, 3.7, 'parkerized', 0, 0.35);
-    for (const f of [85.6, 88.4, 91.2]) for (const x of [-1.86, 1.86]) k.block(f, f + 1.8, 3.2, 5.6, 0.12, 'rubber', x, 0.02);
-    k.lathe([[94.9, 0.5], [95.1, 0.5], [95.1, 0]], 4.4, 'rubber', 0, 12);
+    // Cano canelado e freio de boca torneado, com anéis e janelas laterais.
+    for (let a = 0; a < 6; a++) k.put(new THREE.BoxGeometry(0.34, 0.1, 40).translate(0, 1.26, 0).rotateZ((a / 6) * Math.PI * 2 + 0.52).translate(0, 4.4, -52), 'rubber');
+    k.lathe([[84, 0.95], [84.4, 1.5], [85, 1.75], [86.4, 1.75], [86.7, 1.5], [87.3, 1.5], [87.6, 1.75], [89.6, 1.75], [89.9, 1.5], [90.5, 1.5], [90.8, 1.75], [92.8, 1.75], [93.1, 1.5], [93.7, 1.5], [94, 1.75], [95.2, 1.75], [95.8, 1.4], [95.8, 0.6], [94, 0.55]], 4.4, 'parkerized', 0, 28);
+    for (const f of [87.8, 91]) for (const x of [-1.72, 1.72]) k.side(soften([[f, 3.7], [f + 1.6, 3.7], [f + 1.6, 5.1], [f, 5.1]], 0.4), 0.14, 'rubber', { x, bevel: 0.03 });
   }
   k.guard(1, 8, -6, -2.4, 'steel').side([[4, -2.6], [4.8, -2.6], [5.4, -5], [4.8, -5.1]], 0.7, 'brushed', { bevel: 0.1 });
   // Luneta: ocular, tubo, torres, sino e lentes.
   const y = scout ? 9.2 : 9.8;
-  k.lathe([[-6, 0], [-6, 1.9], [-5.4, 2.25], [0, 2.25], [2, 1.55], [20, 1.55], [25, 2.75], [32, 2.85], [32.6, 2.6], [32.6, 2.2], [31, 2.2], [31, 0]], y, 'steel', 0, 26);
-  k.lathe([[31.1, 0], [31.4, 1.2], [31.5, 2.2]], y, 'scopeGlass', 0, 26).lathe([[-6.15, 1.75], [-6.1, 0]], y, 'scopeGlass', 0, 24);
-  for (const f of [4, 16]) k.block(f, f + 2.2, 5.6, y - 0.8, 2, 'steel').tube(f, f + 2.2, y, 1.9, 'steel');
-  k.put(new THREE.CylinderGeometry(1.15, 1.25, 2, 16).translate(0, y + 2.3, -10.5), 'steel').pin(1.3, 3.4, 10.5, y, 1.15, 'steel', 16).pin(-3, -1.3, 10.5, y, 0.95, 'steel', 16);
+  k.lathe([[-6, 1.7], [-6, 2], [-5.5, 2.3], [-3.2, 2.3], [-3, 2.18], [-0.4, 2.18], [0, 2.3], [0.8, 2.2], [2.4, 1.55], [20, 1.55], [24.6, 2.7], [31.6, 2.85], [32.4, 2.75], [32.6, 2.5], [32.4, 2.3], [31, 2.25]], y, 'steel', 0, 36);
+  // Estrias do anel de zoom e lentes escuras recuadas.
+  for (let a = 0; a < 18; a++) k.put(new THREE.BoxGeometry(0.22, 0.16, 2.2).translate(0, 2.25, 0).rotateZ((a / 18) * Math.PI * 2).translate(0, y, 1.8), 'rubber');
+  k.lathe([[31, 2.3], [31.5, 1.3], [31.7, 0]], y, 'scopeGlass', 0, 32).lathe([[-5.95, 0], [-5.8, 1], [-5.4, 1.85]], y, 'scopeGlass', 0, 28);
+  for (const f of [4, 16]) k.block(f, f + 2.2, 5.6, y - 0.8, 2, 'steel', 0, 0.3).tube(f, f + 2.2, y, 1.95, 'steel', { seg: 28 }).pin(-2.3, 2.3, f + 1.1, y - 0.2, 0.35, 'brushed', 12);
+  // Torres de ajuste com tampa estriada.
+  const turret = (g: THREE.BufferGeometry) => g.translate(0, y, -10.5);
+  for (const [turn, reach] of [[0, 1.3], [-Math.PI / 2, 1.3], [Math.PI / 2, 1]]) {
+    k.put(turret(new THREE.CylinderGeometry(1.05, 1.25, 1.2, 20).translate(0, reach + 0.6, 0).rotateZ(turn)), 'steel');
+    k.put(turret(new THREE.CylinderGeometry(1.15, 1.15, 0.9, 14).translate(0, reach + 1.6, 0).rotateZ(turn)), 'parkerized');
+  }
   // Bipé recolhido.
   if (!scout) {
     k.block(43.4, 46.4, -1.6, 1, 3.4, 'steel');
     for (const x of [-1.9, 1.9]) k.tube(46, 68, 0.2, 0.55, 'steel', { x, end: 0.45, seg: 10 }).tube(66.5, 69, 0.2, 0.8, 'rubber', { x, seg: 10 });
   }
   k.slot = 'slide';
-  k.pin(1.4, 5.6, 2.4, 3.8, 0.42, 'brushed').put(new THREE.SphereGeometry(1.05, 14, 10).translate(6, 3.4, -2.4), 'steel').tube(-3.4, 1, 4.4, 1.35, 'brushed');
+  k.pin(1.4, 5.6, 2.4, 3.8, 0.42, 'brushed').put(new THREE.SphereGeometry(1.05, 20, 14).translate(6, 3.4, -2.4), 'parkerized').tube(-3.4, 1, 4.4, 1.35, 'brushed');
   k.slot = 'mag';
   k.side([[10.4, -2], [19, -2], [19.4, -7], [10.8, -7.4]], scout ? 2.2 : 2.9, 'polymer', { bevel: 0.35 });
   k.slot = 'body';
@@ -440,10 +578,13 @@ function drawDeagle(k: Kit): void {
 function drawPistol(k: Kit, kind: 'usp' | 'glock'): void {
   const usp = kind === 'usp';
   const length = usp ? 16.8 : 16;
-  k.side([[-1.4, 0.3], [length - 0.8, 0], [length - 0.4, 2.2], [-1.4, 2.4]], 2.6, 'polymer', { bevel: 0.3 });
-  if (usp) k.side(gripShape(-1.8, 1, 10.6, 2.2, 5), 2.9, 'polymer', { bevel: 0.6 });
-  else k.side([[-1.8, 1], [3.6, 0.6], [3.1, -2.4], [2.6, -4.2], [2.4, -6.2], [1.5, -9.6], [-4, -9.4], [-2.6, -4]], 2.9, 'polymer', { bevel: 0.7 });
-  for (let i = 0; i < 5; i++) k.block(-2 - i * 0.24, 2.4 - i * 0.24, -3 - i * 1.1, -2.6 - i * 1.1, 3, 'rubber', 0, 0.06);
+  k.side(soften([[-1.4, 0.3], [length - 0.8, 0], [length - 0.4, 2.2], [-1.4, 2.4]], 0.6), 2.6, 'polymer', { bevel: 0.45 });
+  if (usp) k.loft([[0.9, 1, 1.3, 2.4, 2.8], [0.4, -2.2, 1.4, 2.1, 2.5], [-0.5, -5.8, 1.48, 2.2, 2.5], [-1.4, -9.4, 1.5, 2.5, 2.8]], 'polymer');
+  else k.loft([[0.9, 1, 1.3, 2.5, 2.8], [0.5, -2, 1.38, 2.15, 2.5], [-0.1, -4.4, 1.46, 2.35, 2.5], [-0.7, -6.6, 1.46, 2.2, 2.5], [-1.3, -9.2, 1.5, 2.6, 2.8]], 'polymer');
+  // Painel texturizado do punho e rabo de castor sobre a mão.
+  for (const x of [-1.4, 1.4]) k.side(soften([[1.6, -2], [-1.2, -2], [-2.6, -8.4], [0.6, -8.4]], 0.7), 0.26, 'rubber', { x, bevel: 0.1 });
+  k.side(soften([[-3.4, 1.7], [-1, 2.3], [-0.6, 0.2], [-2, 0.4]], 0.4), 1.8, 'polymer', { bevel: 0.4 });
+  k.block(8, 10, 1.4, 1.9, 0.25, 'steel', -1.32, 0.08).block(1.4, 5, 1.7, 2.2, 0.25, 'steel', -1.32, 0.08);
   k.guard(3.2, 9.6, -3.4, 0.4, 'polymer', 1.3).side([[5.6, 0.2], [6.2, 0.2], [6.8, -2.3], [6.2, -2.4]], 0.7, usp ? 'steel' : 'polymer', { bevel: 0.1 });
   k.rail(10.4, length - 1.2, 0.05, 1.7, 'polymer', Math.PI);
   if (usp) {
@@ -453,7 +594,7 @@ function drawPistol(k: Kit, kind: 'usp' | 'glock'): void {
   } else k.tube(length - 0.3, length + 0.5, 4, 0.72, 'brushed').tube(length - 0.2, length + 0.54, 4, 0.48, 'rubber');
   k.slot = 'slide';
   const c = usp ? 0.55 : 0.95;
-  k.bar(-2, length, [[-1.45, 2.4], [1.45, 2.4], [1.45, 5.6 - c], [1.45 - c * 0.8, 5.6], [-1.45 + c * 0.8, 5.6], [-1.45, 5.6 - c]], 'steel', 0.18);
+  k.bar(-2, length, [[-1.45, 2.4], [1.45, 2.4], [1.45, 5.6 - c], [1.45 - c * 0.8, 5.6], [-1.45 + c * 0.8, 5.6], [-1.45, 5.6 - c]], 'steel', 0.34);
   for (let f = -1.4; f < 2.4; f += 0.72) k.block(f, f + 0.3, 2.8, 5, 3, 'rubber', 0, 0.03);
   // Janela de ejeção prateada.
   k.block(5.6, 9, 4.4, 5.7, 1.1, usp ? 'chrome' : 'brushed', 0.75, 0.08);
@@ -527,50 +668,53 @@ function drawFamas(k: Kit): void {
   k.slot = 'body';
 }
 
-/** Rifle no canto inferior direito, cano convergindo para a mira, coronha fora do quadro. */
-const RIFLE_VIEW: Pick<Spec, 'cadence' | 'burst' | 'turn'> = { cadence: 0.1, burst: 4, turn: [0.035, 0.1, 0] };
+/**
+ * `view` e `turn` são por arma: põem a boca do cano perto de (56%, 58%) da tela e o receptor em (71%, 76%), em 16:9 com 68°.
+ * A mira fica livre e a coronha sai pelo canto inferior direito.
+ */
+const RIFLE: Pick<Spec, 'cadence' | 'burst'> = { cadence: 0.1, burst: 4 };
 /** Pistola com os braços estendidos: os antebraços descem para os cantos e não tampam a arma. */
 const PISTOL: Pick<Spec, 'right' | 'left' | 'cadence' | 'burst' | 'turn'> = {
-  right: { at: [0, -5, -0.4], hold: 'grip', radius: 2.1, tilt: 0.28, arm: [0.3, -0.78, 0.56] },
-  left: { at: [-0.4, -6.2, 0.2], hold: 'support', radius: 3.2, tilt: 0.28, arm: [-0.5, -0.74, 0.5] },
-  cadence: 0.17, burst: 2, turn: [0.02, 0.02, 0],
+  right: { at: [0, -3.5, 0], hold: 'grip', radius: 2, tilt: 0.28, arm: [0.42, -0.5, 0.76] },
+  left: { at: [-0.4, -4.9, 0.6], hold: 'support', radius: 3, tilt: 0.28, arm: [-0.62, -0.5, 0.6] },
+  cadence: 0.17, burst: 2, turn: [0.04, 0.07, 0],
 };
 
 const SPECS: Record<WeaponModelId, Spec> = {
   'AK-47': {
     draw: (k) => drawAk(k), muzzle: [3, 72], eject: [4.4, 16],
     right: { at: [0, -5.2, 3.6], hold: 'grip', radius: 2.1, tilt: 0.3 }, left: { at: [0, 1.6, 35], hold: 'fore', radius: 2.7 },
-    sticker: { y: 2.2, f: 8.6, x: -1.72, width: 6.4 }, view: [0.14, -0.13, -0.34], kick: 1, flash: 1, ...RIFLE_VIEW,
+    sticker: { y: 2.2, f: 8.6, x: -1.72, width: 6.4 }, view: [0.253, -0.204, -0.34], turn: [0.086, 0.142, 0], kick: 1, flash: 1, ...RIFLE,
   },
   'M4A1-S': {
     draw: (k) => drawM4(k, true), muzzle: [4, 75], eject: [4.4, 11],
     right: { at: [0, -5, 1.4], hold: 'grip', radius: 2, tilt: 0.3 }, left: { at: [0, 4, 33], hold: 'fore', radius: 2.9 },
-    sticker: { y: 4.1, f: 9, x: -1.68, width: 6 }, view: [0.14, -0.136, -0.34], kick: 0.75, flash: 0.35, ...RIFLE_VIEW, cadence: 0.1,
+    sticker: { y: 4.1, f: 9, x: -1.68, width: 6 }, view: [0.231, -0.199, -0.34], turn: [0.063, 0.112, 0], kick: 0.75, flash: 0.35, ...RIFLE,
   },
   M4A4: {
     draw: (k) => drawM4(k, false), muzzle: [4, 65], eject: [4.4, 11],
     right: { at: [0, -5, 1.4], hold: 'grip', radius: 2, tilt: 0.3 }, left: { at: [0, 4, 32], hold: 'fore', radius: 3.1 },
-    sticker: { y: 4.1, f: 9, x: -1.68, width: 6 }, view: [0.14, -0.136, -0.34], kick: 0.85, flash: 0.95, ...RIFLE_VIEW, cadence: 0.09,
+    sticker: { y: 4.1, f: 9, x: -1.68, width: 6 }, view: [0.231, -0.199, -0.34], turn: [0.063, 0.112, 0], kick: 0.85, flash: 0.95, ...RIFLE, cadence: 0.09,
   },
   AWP: {
     draw: (k) => drawAwp(k, false), muzzle: [4.4, 96], eject: [5, 12],
     right: { at: [0, -5.6, -5], hold: 'grip', radius: 2.4, tilt: 0.22 }, left: { at: [0, -0.4, 34], hold: 'fore', radius: 3 },
-    sticker: { y: 0.4, f: 13.4, x: -2.24, width: 8.4 }, view: [0.145, -0.146, -0.37], turn: [0.035, 0.1, 0], kick: 2.6, flash: 1.5, cadence: 1.4, burst: 1, scope: true, bolt: true,
+    sticker: { y: 0.4, f: 13.4, x: -2.24, width: 8.4 }, view: [0.233, -0.201, -0.34], turn: [0.037, 0.115, 0], kick: 2.6, flash: 1.5, cadence: 1.4, burst: 1, scope: true, bolt: true,
   },
   'SSG 08': {
     draw: (k) => drawAwp(k, true), muzzle: [4.4, 77], eject: [5, 12],
     right: { at: [0, -5.6, -2.4], hold: 'grip', radius: 2.1, tilt: 0.1 }, left: { at: [0, 0.4, 32], hold: 'fore', radius: 2.4 },
-    view: [0.145, -0.144, -0.36], turn: [0.035, 0.1, 0], kick: 1.8, flash: 1.1, cadence: 1.2, burst: 1, scope: true, bolt: true,
+    view: [0.233, -0.201, -0.34], turn: [0.037, 0.115, 0], kick: 1.8, flash: 1.1, cadence: 1.2, burst: 1, scope: true, bolt: true,
   },
   Galil: {
     draw: (k) => drawAk(k, true), muzzle: [3, 72], eject: [4.4, 16],
     right: { at: [0, -5.2, 3.6], hold: 'grip', radius: 2.1, tilt: 0.3 }, left: { at: [0, 1.6, 35], hold: 'fore', radius: 2.7 },
-    view: [0.14, -0.13, -0.34], kick: 0.85, flash: 0.95, ...RIFLE_VIEW,
+    view: [0.253, -0.204, -0.34], turn: [0.086, 0.142, 0], kick: 0.85, flash: 0.95, ...RIFLE,
   },
   FAMAS: {
     draw: drawFamas, muzzle: [2.6, 45], eject: [3, -19],
     right: { at: [0, -5.4, 0], hold: 'grip', radius: 2.1, tilt: 0.25 }, left: { at: [0, 1.2, 16], hold: 'fore', radius: 2.9 },
-    view: [0.11, -0.128, -0.36], kick: 0.8, flash: 0.95, ...RIFLE_VIEW,
+    view: [0.17, -0.18, -0.36], turn: [0.06, 0.12, 0], kick: 0.8, flash: 0.95, ...RIFLE,
   },
   MP9: {
     draw: drawMp9, muzzle: [3.4, 26], eject: [4, 6],
@@ -579,10 +723,10 @@ const SPECS: Record<WeaponModelId, Spec> = {
   },
   'Desert Eagle': {
     draw: drawDeagle, muzzle: [4, 23], eject: [5, 5], ...PISTOL,
-    sticker: { y: 1.2, f: 10.2, x: -1.54, width: 4 }, view: [0.068, -0.08, -0.26], kick: 2, flash: 1.25, cadence: 0.24,
+    sticker: { y: 1.2, f: 10.2, x: -1.54, width: 4 }, view: [0.1, -0.098, -0.33], kick: 2, flash: 1.25, cadence: 0.24,
   },
-  'USP-S': { draw: (k) => drawPistol(k, 'usp'), muzzle: [4, 36], eject: [5, 6], ...PISTOL, view: [0.068, -0.078, -0.25], kick: 0.7, flash: 0.25 },
-  'Glock-18': { draw: (k) => drawPistol(k, 'glock'), muzzle: [4, 17], eject: [5, 6], ...PISTOL, view: [0.068, -0.078, -0.25], kick: 0.6, flash: 0.8, cadence: 0.12, burst: 3 },
+  'USP-S': { draw: (k) => drawPistol(k, 'usp'), muzzle: [4, 36], eject: [5, 6], ...PISTOL, view: [0.1, -0.098, -0.33], kick: 0.7, flash: 0.25 },
+  'Glock-18': { draw: (k) => drawPistol(k, 'glock'), muzzle: [4, 17], eject: [5, 6], ...PISTOL, view: [0.1, -0.098, -0.33], kick: 0.6, flash: 0.8, cadence: 0.12, burst: 3 },
   KNIFE: {
     draw: drawKnife, muzzle: [0, 16], right: { at: [0, 0.2, -2], hold: 'fist', radius: 1.5 },
     view: [0.13, -0.12, -0.36], turn: [0.5, 0.75, 0.25], kick: 0, flash: 0, cadence: 0.5, burst: 1,
@@ -616,16 +760,21 @@ export function weaponFeel(id: WeaponModelId): WeaponFeel {
  * Tubo contínuo e afunilado por uma curva suave, com pontas arredondadas. É o que forma dedos, polegar, punho e manga:
  * um único volume da raiz à ponta, sem esferas soltas nas juntas.
  */
-function sweep(points: THREE.Vector3[], radii: number[], { seg = 12, flat = 1, up = new THREE.Vector3(0, 1, 0), steps = 0, caps = true } = {}): THREE.BufferGeometry {
+function sweep(points: THREE.Vector3[], radii: number[], { seg = 12, flat = 1, up = new THREE.Vector3(0, 1, 0), steps = 0, caps = true, folds = 0 }: {
+  seg?: number; /** Achatamento da seção, fixo ou por trecho. */ flat?: number | number[]; up?: THREE.Vector3; steps?: number; caps?: boolean; /** Altura das dobras do tecido. */ folds?: number;
+} = {}): THREE.BufferGeometry {
   const curve = new THREE.CatmullRomCurve3(points, false, 'centripetal');
   const n = steps || Math.max(8, points.length * 7);
-  const radiusAt = (t: number) => {
-    const x = t * (radii.length - 1);
-    const i = Math.min(radii.length - 2, Math.floor(x));
-    return radii.length === 1 ? radii[0] : THREE.MathUtils.lerp(radii[i], radii[i + 1], x - i);
+  const along = (list: number[], t: number) => {
+    const x = t * (list.length - 1);
+    const i = Math.min(list.length - 2, Math.floor(x));
+    // Transição suave entre os trechos: sem quina de cone no antebraço.
+    return list.length === 1 ? list[0] : THREE.MathUtils.lerp(list[i], list[i + 1], THREE.MathUtils.smoothstep(x - i, 0, 1) * 0.5 + (x - i) * 0.5);
   };
+  const radiusAt = (t: number) => along(radii, t);
+  const flatAt = (t: number) => (typeof flat === 'number' ? flat : along(flat, t));
   // Anéis: [centro, tangente, raio, quanto do anel já virou tampa].
-  const rings: { c: THREE.Vector3; t: THREE.Vector3; r: number; cap: number }[] = [];
+  const rings: { c: THREE.Vector3; t: THREE.Vector3; r: number; cap: number; u: number }[] = [];
   const capSteps = caps ? 4 : 0;
   const start = curve.getPointAt(0);
   const startT = curve.getTangentAt(0);
@@ -634,16 +783,16 @@ function sweep(points: THREE.Vector3[], radii: number[], { seg = 12, flat = 1, u
   for (let k = capSteps; k >= 1; k--) {
     const phi = (k / capSteps) * (Math.PI / 2);
     const r0 = radiusAt(0);
-    rings.push({ c: start.clone().addScaledVector(startT, -Math.sin(phi) * r0 * 0.85), t: startT, r: Math.cos(phi) * r0, cap: -Math.sin(phi) });
+    rings.push({ c: start.clone().addScaledVector(startT, -Math.sin(phi) * r0 * 0.85), t: startT, r: Math.cos(phi) * r0, cap: -Math.sin(phi), u: 0 });
   }
   for (let i = 0; i <= n; i++) {
     const u = i / n;
-    rings.push({ c: curve.getPointAt(u), t: curve.getTangentAt(u), r: radiusAt(u), cap: 0 });
+    rings.push({ c: curve.getPointAt(u), t: curve.getTangentAt(u), r: radiusAt(u), cap: 0, u });
   }
   for (let k = 1; k <= capSteps; k++) {
     const phi = (k / capSteps) * (Math.PI / 2);
     const r1 = radiusAt(1);
-    rings.push({ c: end.clone().addScaledVector(endT, Math.sin(phi) * r1 * 0.85), t: endT, r: Math.max(1e-3, Math.cos(phi) * r1), cap: Math.sin(phi) });
+    rings.push({ c: end.clone().addScaledVector(endT, Math.sin(phi) * r1 * 0.85), t: endT, r: Math.max(1e-3, Math.cos(phi) * r1), cap: Math.sin(phi), u: 1 });
   }
   const position: number[] = [];
   const normal: number[] = [];
@@ -660,8 +809,11 @@ function sweep(points: THREE.Vector3[], radii: number[], { seg = 12, flat = 1, u
     lift.crossVectors(side, ring.t).normalize();
     for (let s = 0; s <= seg; s++) {
       const a = (s / seg) * Math.PI * 2;
-      radial.copy(side).multiplyScalar(Math.cos(a)).addScaledVector(lift, Math.sin(a) * flat);
-      position.push(ring.c.x + radial.x * ring.r, ring.c.y + radial.y * ring.r, ring.c.z + radial.z * ring.r);
+      radial.copy(side).multiplyScalar(Math.cos(a)).addScaledVector(lift, Math.sin(a) * flatAt(ring.u));
+      // Dobras: anéis tortos, mais fundos perto do punho e do cotovelo, que somem no meio do antebraço.
+      const crease = Math.sin(travelled * 1.15 + Math.sin(a + travelled * 0.2) * 1.5) * 0.6 + Math.sin(travelled * 2.3 - Math.cos(a * 2) * 1.2) * 0.4;
+      const r = ring.r + (folds ? folds * crease * (0.35 + 0.65 * Math.abs(ring.u * 2 - 1)) * (1 - Math.abs(ring.cap)) : 0);
+      position.push(ring.c.x + radial.x * r, ring.c.y + radial.y * r, ring.c.z + radial.z * r);
       const nrm = radial.clone().normalize().multiplyScalar(Math.sqrt(1 - ring.cap * ring.cap)).addScaledVector(ring.t, ring.cap).normalize();
       normal.push(nrm.x, nrm.y, nrm.z);
       uv.push((s / seg) * Math.PI * 2 * ring.r, travelled);
@@ -680,12 +832,12 @@ function sweep(points: THREE.Vector3[], radii: number[], { seg = 12, flat = 1, u
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geometry.setIndex(index);
-  return geometry;
+  return folds ? smooth(geometry, 1.2) : geometry;
 }
 
 /** Bloco de cantos arredondados, orientado por uma base [largura, comprimento, espessura] e afinando na ponta de trás. */
 function slab(center: THREE.Vector3, basis: [THREE.Vector3, THREE.Vector3, THREE.Vector3], size: [number, number, number], round: number, taper = 1): THREE.BufferGeometry {
-  const geometry = new RoundedBoxGeometry(size[0], size[1], size[2], 3, Math.min(round, Math.min(...size) / 2.05));
+  const geometry = new RoundedBoxGeometry(size[0], size[1], size[2], 2, Math.min(round, Math.min(...size) / 2.05));
   const p = geometry.getAttribute('position');
   for (let i = 0; i < p.count; i++) {
     // y negativo é o lado do punho: estreita a mão até a largura do pulso.
@@ -755,13 +907,14 @@ function basePose(grip: Grip, mirror: boolean): HandPose {
 }
 
 /** Mão enluvada de CS2: dedos contínuos em volta da peça, placa nos nós, punho com velcro e manga tática até sair do quadro. */
-function handGeometry(pose: HandPose, side: Side): ReturnType<Kit['build']> {
+function handGeometry(pose: HandPose, side: Side): WeaponPart[] {
   const k = new Kit();
   const glove: MaterialKey = side === 'TR' ? 'gloveTR' : 'gloveCT';
   const pad: MaterialKey = side === 'TR' ? 'padTR' : 'padCT';
   const palmSkin: MaterialKey = side === 'TR' ? 'palmTR' : 'palmCT';
   const sleeve: MaterialKey = side === 'TR' ? 'sleeveTR' : 'sleeveCT';
   const cuff: MaterialKey = side === 'TR' ? 'cuffTR' : 'cuffCT';
+  const trim: MaterialKey = side === 'TR' ? 'trimTR' : 'trimCT';
   const { center, axis, palm, spin, radius, arm } = pose;
   const front = new THREE.Vector3().crossVectors(axis, palm).multiplyScalar(spin);
   const finger = 0.92;
@@ -786,25 +939,39 @@ function handGeometry(pose: HandPose, side: Side): ReturnType<Kit['build']> {
       const end = reach[i];
       path = [around(-0.2, ring + 1.1, s), around(0.3, ring + 0.5, s), around(end * 0.42, ring + 0.05, s - 0.1), around(end * 0.72, ring - 0.05, s - 0.2), around(end, ring - 0.2, s - 0.3)];
     }
-    put(sweep(path, [r * 1.12, r * 1.08, r, r * 0.95, r * 0.86], { seg: 10, up: axis }), glove);
+    // Engrossa nas juntas e afina na ponta, como um dedo.
+    put(sweep(path, [r * 1.1, r * 1.16, r * 0.99, r * 1.05, r * 0.93, r * 0.97, r * 0.8], { seg: 12, up: axis, steps: 16 }), glove);
+    // Ponta do dedo em couro, por cima da malha.
+    const tip = path[path.length - 1];
+    put(sweep([tip.clone().lerp(path[path.length - 2], 0.42), tip.clone().lerp(path[path.length - 2], 0.05)], [r * 0.99, r * 0.86], { seg: 14, up: axis, steps: 6 }), palmSkin);
     // Placa de proteção no primeiro segmento, como as luvas do CS2.
     const a0 = path[1];
     const a1 = path[2];
     const along = a1.clone().sub(a0).normalize();
     const out = a0.clone().add(a1).multiplyScalar(0.5).sub(center).addScaledVector(axis, -s).normalize();
     const plate = a0.clone().add(a1).multiplyScalar(0.5).addScaledVector(out, r * 0.95);
-    put(slab(plate, [axis.clone(), along, out], [1.45, Math.max(1, a0.distanceTo(a1) * 0.8), 0.42], 0.18), pad);
+    put(slab(plate, [axis.clone(), along, out], [1.3, Math.max(1, a0.distanceTo(a1) * 0.72), 0.5], 0.24), pad);
   });
 
-  // Dorso e palma: um bloco que afina até o pulso.
+  // Dorso e palma: um volume só, redondo no pulso e largo e achatado nos nós.
   const backDir = front.clone().negate();
   const thick = palm.clone();
-  const handCenter = local(ring + 0.95, -2.7, 0.05);
-  put(slab(handCenter, [axis.clone(), backDir.clone().negate(), thick], [8.4, 8.2, 2.7], 1.1, 0.72), glove);
-  // Palma reforçada por dentro e placa rígida de nós por fora.
-  put(slab(local(ring - 0.25, -2.4, 0.05), [axis.clone(), backDir.clone().negate(), thick], [7.6, 6.6, 0.5], 0.24, 0.8), palmSkin);
-  put(slab(local(ring + 2.25, -0.7, 0.05), [axis.clone(), backDir.clone().negate(), thick], [7.4, 2.9, 0.75], 0.34, 0.92), pad);
-  put(slab(local(ring + 2.2, -3.6, 0.1), [axis.clone(), backDir.clone().negate(), thick], [5.4, 3.0, 0.55], 0.26, 0.85), pad);
+  put(sweep(
+    [local(ring + 1.0, -7.2, -0.5), local(ring + 1.05, -5, -0.3), local(ring + 1.05, -2.4, 0), local(ring + 0.85, 0.2, 0.05)],
+    [2.55, 3.05, 3.75, 4.15, 4.2, 3.95], { seg: 26, flat: [0.8, 0.62, 0.45, 0.37, 0.34, 0.3], up: thick, steps: 18 },
+  ), glove);
+  // Palma reforçada, com o volume da base do polegar.
+  put(slab(local(ring - 0.3, -2.4, 0.05), [axis.clone(), backDir.clone().negate(), thick], [6.8, 6, 0.6], 0.28, 0.78), palmSkin);
+  // Proteção rígida: uma cúpula por nó, ligada por uma barra, e placa central no dorso.
+  rows.forEach((s, i) => {
+    const dome = new THREE.SphereGeometry(1, 12, 7).scale(0.86, 1.15, 0.62);
+    const m = new THREE.Matrix4().makeBasis(axis.clone(), front.clone(), axis.clone().cross(front)).setPosition(local(ring + 2.0 - i * 0.03, 0.05, s * 1.02));
+    put(dome.applyMatrix4(m), pad);
+  });
+  put(sweep([local(ring + 2.15, -1.25, -3), local(ring + 2.42, -1.35, 0), local(ring + 2.15, -1.25, 3)], [0.5, 0.62, 0.5], { seg: 12, flat: 0.55, up: thick }), pad);
+  put(sweep([local(ring + 2.35, -2.3, 0), local(ring + 2.3, -4.6, -0.15)], [2.1, 1.9, 1.35], { seg: 18, flat: 0.2, up: thick, steps: 8 }), pad);
+  // Vivo na cor do lado, dos dois lados da placa.
+  for (const s of [-2.75, 2.75]) put(sweep([local(ring + 2.02, -1.9, s), local(ring + 1.95, -3.6, s * 0.9), local(ring + 1.75, -5.4, s * 0.62)], [0.2, 0.22, 0.16], { seg: 8, flat: 0.6, up: thick }), trim);
 
   // Polegar: sai da base da palma, sem junta solta.
   const top = rows[0];
@@ -816,22 +983,48 @@ function handGeometry(pose: HandPose, side: Side): ReturnType<Kit['build']> {
   } else {
     thumb = [local(ring + 0.6, -4.6, top - 2), local(ring + 0.2, -2.2, top + 0.6), local(ring - 0.1, 0.6, top + 1.25), local(ring - 0.3, 2.8, top + 1.2), local(ring - 0.35, 4.1, top + 0.95)];
   }
-  put(sweep(thumb, [1.55, 1.22, 1.05, 0.98, 0.88], { seg: 12, up: axis }), glove);
+  put(sweep(thumb, [1.75, 1.6, 1.22, 1.14, 1.18, 1.02, 0.82], { seg: 14, up: axis, steps: 18 }), glove);
+  // Reforço de couro na base do polegar e costura na cor do lado: é o que a câmera mais vê na pistola.
+  const web = new THREE.CatmullRomCurve3(thumb, false, 'centripetal');
+  put(sweep([web.getPointAt(0.3), web.getPointAt(0.42), web.getPointAt(0.56)], [1.44, 1.3, 1.24], { seg: 14, up: axis, steps: 6, caps: false }), palmSkin);
+  for (const t of [0.285, 0.57]) put(sweep([web.getPointAt(t), web.getPointAt(t + 0.025)], t < 0.4 ? [1.5, 1.48] : [1.27, 1.26], { seg: 14, up: axis, steps: 2, caps: false }), trim);
+  const nail = thumb[thumb.length - 1];
+  put(sweep([nail.clone().lerp(thumb[thumb.length - 2], 0.5), nail.clone().lerp(thumb[thumb.length - 2], 0.05)], [1.12, 0.9], { seg: 14, up: axis, steps: 6 }), palmSkin);
 
-  // Pulso, punho da luva com velcro e manga tática até sair do quadro.
+  // Pulso, punho elástico com velcro e manga: antebraço cheio perto do cotovelo, fino no pulso.
   const wrist = local(ring + 1.0, -6.6, -0.5);
-  const elbow = wrist.clone().addScaledVector(arm, 44);
   const forearmUp = palm.clone().negate().addScaledVector(arm, palm.dot(arm)).normalize();
   const along = (d: number) => wrist.clone().addScaledVector(arm, d);
-  put(sweep([wrist.clone().addScaledVector(arm, -2.5), along(1.5), along(5)], [2.55, 2.75, 3.0], { seg: 16, flat: 0.82, up: forearmUp }), glove);
-  put(sweep([along(3.2), along(6.4)], [3.25, 3.3], { seg: 18, flat: 0.84, up: forearmUp, caps: false }), cuff);
-  const strapCenter = along(4.8).addScaledVector(palm, 3.0 * 0.84 * 0.95);
-  put(slab(strapCenter, [arm.clone().cross(palm).normalize(), arm.clone(), palm.clone()], [4.2, 2.6, 0.4], 0.16), pad);
-  put(sweep([along(6.6), along(14), along(26), elbow], [3.55, 3.95, 4.6, 5.2], { seg: 20, flat: 0.86, up: forearmUp }), sleeve);
-  // Bainha da manga e duas dobras do tecido.
-  put(sweep([along(6.2), along(8)], [3.85, 3.9], { seg: 20, flat: 0.86, up: forearmUp, caps: false }), sleeve);
-  for (const d of [15, 21]) put(sweep([along(d), along(d + 1.2)], [4.12 + (d - 15) * 0.05, 4.2 + (d - 15) * 0.05], { seg: 20, flat: 0.86, up: forearmUp, steps: 4 }), sleeve);
+  put(sweep([wrist.clone().addScaledVector(arm, -2.2), along(1.5), along(5)], [2.45, 2.5, 2.75], { seg: 22, flat: 0.8, up: forearmUp }), glove);
+  put(sweep([along(2.6), along(3.4), along(6)], [2.85, 2.98, 3.05], { seg: 22, flat: 0.82, up: forearmUp }), cuff);
+  const strap = arm.clone().cross(palm).normalize();
+  put(slab(along(4.2).addScaledVector(palm, 2.95 * 0.82), [strap, arm.clone(), palm.clone()], [3.6, 1.7, 0.45], 0.2), pad);
+  put(slab(along(4.2).addScaledVector(palm, 3.02 * 0.82).addScaledVector(strap, 1.1), [strap, arm.clone(), palm.clone()], [0.9, 1.5, 0.5], 0.2), trim);
+  // O cotovelo dobra para baixo e para fora: o braço não é um cano reto até a borda da tela.
+  const outward = new THREE.Vector3(Math.sign(arm.x) * 0.55, -0.75, 0.2);
+  const elbow = along(27).addScaledVector(outward, 1.6);
+  const shoulder = along(46).addScaledVector(outward, 9);
+  put(sweep(
+    [along(5.8), along(12).addScaledVector(outward, -0.35), along(19).addScaledVector(outward, -0.1), elbow, shoulder],
+    [3.35, 3.7, 4.35, 4.75, 4.7, 4.45, 4.5, 5.1, 5.5, 5.7], { seg: 24, flat: [0.84, 0.88, 0.92, 0.95, 1], up: forearmUp, steps: 46, folds: 0.34 },
+  ), sleeve);
+  // Bainha dobrada da manga e a costura.
+  put(sweep([along(5.4), along(6.1), along(7.6)], [3.45, 3.72, 3.78, 3.6], { seg: 28, flat: 0.85, up: forearmUp, steps: 10 }), sleeve);
+  put(sweep([along(7.75), along(8.05)], [3.7, 3.7], { seg: 28, flat: 0.85, up: forearmUp, steps: 3 }), cuff);
   return k.build();
+}
+
+/** Geometria de uma arma, sem mãos. */
+export function drawWeapon(id: WeaponModelId): WeaponPart[] {
+  const kit = new Kit();
+  SPECS[id].draw(kit);
+  return kit.build();
+}
+
+/** As duas mãos na empunhadura da arma. Usada pelo script que gera os .glb. */
+export function drawHands(id: WeaponModelId, side: Side): { right: WeaponPart[]; left: WeaponPart[] | null } {
+  const { right, left } = SPECS[id];
+  return { right: handGeometry(handPose(right, false), side), left: left ? handGeometry(handPose(left, true), side) : null };
 }
 
 // ─── Biblioteca ──────────────────────────────────────────────────────────────
@@ -860,30 +1053,31 @@ export interface Weapon3D {
 /** Guarda geometrias e materiais compartilhados entre a arma na mão e as dos outros jogadores. */
 export class WeaponLibrary {
   readonly materials = createMaterials();
-  private readonly geometry = new Map<WeaponModelId, ReturnType<Kit['build']>>();
-  private readonly hands = new Map<string, ReturnType<typeof handGeometry>>();
+  private readonly geometry = new Map<WeaponModelId, WeaponPart[]>();
+  private readonly hands = new Map<string, WeaponPart[]>();
+  /** Geometria síncrona trocada pelo .glb que chegou depois: ainda pode estar em cena. */
+  private readonly retired: WeaponPart[][] = [];
   private readonly stickers = new Map<string, THREE.MeshStandardMaterial>();
   private readonly stickerPlane = new THREE.PlaneGeometry(1, 448 / 768).rotateY(-Math.PI / 2);
   private readonly flameMaterial = new THREE.SpriteMaterial({ map: createFlashTexture(64, 3), blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, color: 0xffa040 });
 
-  private parts(id: WeaponModelId) {
-    let parts = this.geometry.get(id);
-    if (!parts) {
-      const kit = new Kit();
-      SPECS[id].draw(kit);
-      parts = kit.build();
-      this.geometry.set(id, parts);
-    }
+  /** O .glb quando já baixou; antes disso, a mesma peça desenhada na hora. */
+  private pick<K>(cache: Map<K, WeaponPart[]>, key: K, model: WeaponPart[] | undefined, draw: () => WeaponPart[]): WeaponPart[] {
+    const old = cache.get(key);
+    if (old && (!model || old === model)) return old;
+    if (old) this.retired.push(old);
+    const parts = model ?? draw();
+    cache.set(key, parts);
     return parts;
   }
 
+  private parts(id: WeaponModelId): WeaponPart[] {
+    return this.pick(this.geometry, id, weaponParts(id), () => drawWeapon(id));
+  }
+
   private hand(id: WeaponModelId, grip: Grip, side: Side, mirror: boolean): THREE.Group {
-    const key = [id, mirror ? 'left' : 'right', side].join('|');
-    let parts = this.hands.get(key);
-    if (!parts) {
-      parts = handGeometry(handPose(grip, mirror), side);
-      this.hands.set(key, parts);
-    }
+    const hand = mirror ? 'left' : 'right';
+    const parts = this.pick(this.hands, [id, hand, side].join('|'), armsParts(id, hand, side), () => handGeometry(handPose(grip, mirror), side));
     const group = new THREE.Group();
     group.name = mirror ? 'left-hand' : 'right-hand';
     for (const p of parts) group.add(new THREE.Mesh(p.geometry, this.materials[p.material]));
@@ -944,9 +1138,10 @@ export class WeaponLibrary {
   }
 
   dispose(): void {
-    for (const parts of [...this.geometry.values(), ...this.hands.values()]) parts.forEach((p) => p.geometry.dispose());
+    for (const parts of [...this.geometry.values(), ...this.hands.values(), ...this.retired]) parts.forEach((p) => p.geometry.dispose());
     this.geometry.clear();
     this.hands.clear();
+    this.retired.length = 0;
     this.stickerPlane.dispose();
     const textures = new Set<THREE.Texture>();
     for (const m of [...Object.values(this.materials), ...this.stickers.values(), this.flameMaterial]) {
@@ -983,6 +1178,8 @@ const DRAW_SECONDS = 0.45;
 const RELOAD_SECONDS = 2;
 const INSPECT_SECONDS = 3.4;
 const THROW_SECONDS = 0.75;
+const RECOIL_RATE = 28;
+const RECOIL_STEP = 1 / 240;
 
 /** Arma na mão da câmera: respiração, passada, atraso da mira, coice, clarão, cápsula, recarga e inspeção. */
 export class ViewmodelRig {
@@ -1062,7 +1259,7 @@ export class ViewmodelRig {
     const { kick, flash, bolt } = weaponFeel(this.weapon.id);
     this.shots++;
     const side = Math.sin(this.shots * 2.3);
-    this.kickVelocity += 9 * Math.min(1.8, 0.6 + kick * 0.5);
+    this.kickVelocity += 22 * Math.min(1.8, 0.6 + kick * 0.5);
     this.roll += side * 0.03 * kick;
     this.punch.pitch += 0.0085 * kick;
     this.punch.yaw += side * 0.0032 * kick;
@@ -1118,10 +1315,12 @@ export class ViewmodelRig {
     this.throwing = Math.max(0, this.throwing - dt / THROW_SECONDS);
     this.bolt = Math.max(0, this.bolt - dt / 1.15);
 
-    // Mola do coice: sobe de uma vez e volta com leve passada do ponto.
-    const step = Math.min(dt, 1 / 30);
-    this.kickVelocity += (-this.kick * 260 - this.kickVelocity * 24) * step;
-    this.kick += this.kickVelocity * step;
+    // Mola do coice com amortecimento crítico: sobe de uma vez e volta ao repouso em cerca de 190 ms, em qualquer taxa de quadros.
+    for (let left = Math.min(dt, 0.25); left > 0; left -= RECOIL_STEP) {
+      const step = Math.min(left, RECOIL_STEP);
+      this.kickVelocity += (-this.kick * RECOIL_RATE ** 2 - this.kickVelocity * 2 * RECOIL_RATE) * step;
+      this.kick += this.kickVelocity * step;
+    }
     this.roll = damp(this.roll, 0, 11, dt);
     this.punch.pitch = damp(this.punch.pitch, 0, 7, dt);
     this.punch.yaw = damp(this.punch.yaw, 0, 7, dt);
@@ -1142,15 +1341,15 @@ export class ViewmodelRig {
     const look = this.inspecting > 0 ? THREE.MathUtils.smoothstep(bell(1 - this.inspecting), 0, 0.55) : 0;
 
     this.holder.position.set(
-      vx + Math.sin(this.stride) * 0.007 * bob - this.sway.x * 0.35 - this.scope * vx - look * 0.02,
+      vx + Math.sin(this.stride) * 0.007 * bob - this.sway.x * 0.35 - this.scope * vx + look * 0.035,
       vy + breath * 0.0016 - Math.abs(Math.cos(this.stride)) * 0.009 * bob - drop * 0.2 + this.sway.y * 0.3 + this.scope * 0.045
-        - load * 0.012 + windup * 0.07 - release * 0.3 + look * 0.012,
+        - load * 0.012 + windup * 0.07 - release * 0.3 - look * 0.02,
       vz + this.kick * 0.055 * Math.max(0.6, spec.kick * 0.55) + windup * 0.12 - release * 0.35 - look * 0.05,
     );
     this.holder.rotation.set(
       tx + this.kick * 0.06 * Math.max(0.6, spec.kick * 0.6) - drop * 0.7 + breath * 0.003 + load * 0.2 + this.sway.y * 0.7 + windup * 0.7 - release * 1.1 + look * 0.12,
-      ty + 0.06 + this.sway.x * 1.1 + Math.sin(this.stride) * 0.01 * bob + look * 0.36 + load * 0.16,
-      tz + this.roll + Math.sin(this.stride + 0.6) * 0.012 * bob - this.sway.x * 0.8 + load * 0.38 - look * 0.3,
+      ty + this.sway.x * 1.1 + Math.sin(this.stride) * 0.01 * bob + look * 0.2 + load * 0.16,
+      tz + this.roll + Math.sin(this.stride + 0.6) * 0.012 * bob - this.sway.x * 0.8 + load * 0.38 - look * 0.34,
     );
 
     // Recarga: a mão esquerda desce com o carregador e volta com um cheio.

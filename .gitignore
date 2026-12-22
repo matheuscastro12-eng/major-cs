@@ -13,6 +13,7 @@ dist-ssr
 *.local
 scripts/*.cjs
 scripts/*.mjs
+!scripts/generate-weapon-glbs.mjs
 .env
 .env.*
 .vercel

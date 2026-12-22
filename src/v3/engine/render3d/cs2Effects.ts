@@ -7,7 +7,7 @@ import type { LightUniforms } from './environment.ts';
 import { createPatternTexture, createPuffTexture, seeded, tryCanvas } from './textures.ts';
 
 export {
-  applyRendererSettings, ArenaLights, createMapEnvironment, createSkyDome, disposeTree, parseMapMesh,
+  applyRendererSettings, ArenaLights, createMapEnvironment, createSkyDome, createSkyReflection, disposeTree, parseMapMesh,
 } from './environment.ts';
 export type { EnvironmentOptions, MapEnvironment, RendererSettings } from './environment.ts';
 export { MAP_SUN_DIRECTION, MAP_THEMES } from './mapThemes.ts';
@@ -39,6 +39,9 @@ class SpriteBatch {
   private readonly tint: THREE.InstancedBufferAttribute;
   private readonly depth: { sprite: Sprite; d: number }[] = [];
 
+  /** Direção do sol no mundo. */
+  readonly sun = new THREE.Vector3(0.4, 0.8, 0.4).normalize();
+
   constructor(capacity: number) {
     this.capacity = capacity;
     const geometry = new THREE.InstancedBufferGeometry();
@@ -58,31 +61,38 @@ class SpriteBatch {
       transparent: true, depthWrite: false, fog: true,
       // Alfa pré-multiplicado: o mesmo lote mistura fumaça opaca e fogo aditivo.
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, premultipliedAlpha: true,
-      uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), map: { value: createPuffTexture() } },
+      uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), map: { value: createPuffTexture() }, sunView: { value: new THREE.Vector3(0.4, 0.8, 0.4) } },
       vertexShader: /* glsl */ `
         attribute vec4 place; attribute vec3 look; attribute vec3 tint;
-        varying vec2 vUv; varying vec3 vTint; varying vec2 vLook; varying float vNear;
+        varying vec2 vUv; varying vec2 vDisc; varying vec3 vTint; varying vec2 vLook; varying float vNear;
         #include <fog_pars_vertex>
         void main() {
           vUv = position.xy + 0.5; vTint = tint; vLook = look.yz;
           vec4 mvPosition = modelViewMatrix * vec4(place.xyz, 1.0);
           float c = cos(look.x), s = sin(look.x);
-          mvPosition.xy += mat2(c, s, -s, c) * position.xy * place.w;
+          vDisc = mat2(c, s, -s, c) * position.xy * 2.0;
+          mvPosition.xy += vDisc * 0.5 * place.w;
           // Some antes de cortar no plano próximo, para a câmera atravessar a fumaça sem estalo.
           vNear = smoothstep(0.1, 0.9, -mvPosition.z);
           gl_Position = projectionMatrix * mvPosition;
           #include <fog_vertex>
         }`,
       fragmentShader: /* glsl */ `
-        uniform sampler2D map;
-        varying vec2 vUv; varying vec3 vTint; varying vec2 vLook; varying float vNear;
+        uniform sampler2D map; uniform vec3 sunView;
+        varying vec2 vUv; varying vec2 vDisc; varying vec3 vTint; varying vec2 vLook; varying float vNear;
         #include <common>
         #include <fog_pars_fragment>
         void main() {
           vec4 t = texture2D(map, vUv);
           float a = t.a * vLook.x * vNear;
           if (a < 0.004) discard;
-          gl_FragColor = vec4(vTint * t.rgb * (0.86 + 0.28 * vUv.y), 1.0);
+          // Cada tufo é tratado como uma bola: o lado do sol clareia, o oposto fica na sombra. Fogo e faísca não têm sombra.
+          vec3 n = normalize(vec3(vDisc + (t.rg - 0.9) * 1.6, sqrt(max(0.05, 1.0 - dot(vDisc, vDisc)))));
+          float lit = mix(0.55, 1.0, smoothstep(-0.7, 0.9, dot(n, sunView)));
+          // Ruído em outra escala desfaz a borda redonda e dá camada ao miolo.
+          float wisp = texture2D(map, vUv * 0.55 + 0.22 + vTint.xy * 0.05).r;
+          a *= mix(smoothstep(0.0, 0.45, a * wisp * 1.25), 1.0, vLook.y);
+          gl_FragColor = vec4(vTint * t.rgb * mix(lit * (0.8 + 0.25 * wisp), 0.86 + 0.28 * vUv.y, vLook.y), 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
           #include <fog_fragment>
@@ -93,6 +103,9 @@ class SpriteBatch {
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 20;
     this.mesh.name = 'particles';
+    this.mesh.onBeforeRender = (_renderer, _scene, camera) => {
+      (material.uniforms.sunView.value as THREE.Vector3).copy(this.sun).transformDirection(camera.matrixWorldInverse);
+    };
   }
 
   begin(): void {
@@ -241,6 +254,8 @@ export interface EffectsOptions {
   quality?: 'low' | 'high';
   /** Unidades de cena por metro: os mapas têm escalas diferentes. */
   metre?: number;
+  /** Direção do sol: ilumina um lado da fumaça. */
+  sun?: THREE.Vector3Like;
   /** Cor da fumaça iluminada pelo ambiente do mapa. */
   ambient?: THREE.ColorRepresentation;
 }
@@ -272,10 +287,11 @@ export class CombatEffects {
   private time = 0;
   private readonly rand = seeded(99);
 
-  constructor({ quality = 'high', metre = 0.77, ambient = 0xdfe3e6 }: EffectsOptions = {}) {
+  constructor({ quality = 'high', metre = 0.77, ambient = 0xdfe3e6, sun }: EffectsOptions = {}) {
     this.metre = metre;
-    this.puffs = quality === 'high' ? 54 : 30;
-    this.batch = new SpriteBatch(quality === 'high' ? 620 : 340);
+    this.puffs = quality === 'high' ? 78 : 36;
+    this.batch = new SpriteBatch(quality === 'high' ? 760 : 380);
+    if (sun) this.batch.sun.copy(sun).normalize();
     this.smokeLight = new THREE.Color(ambient);
     this.group.name = 'combat';
     this.tracers = Array.from({ length: 14 }, () => {

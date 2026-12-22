@@ -152,6 +152,8 @@ export default function RoadToMajorV3() {
   // O Manager tem barra própria: na gestão, o cabeçalho global sai para não empilhar duas barras.
   const managerShell =
     mode === "carreira" && !!f && !["novo", "brasil", "partida"].includes(tab);
+  // Na partida a cena ocupa a tela inteira, com o próprio botão de sair.
+  const broadcasting = tab === "partida" && !!match;
   function finish(m: LiveMatchState) {
     const lines = computeHltvPostMatchSummary(m).players.filter(
       (l) => l.team === "USER",
@@ -254,7 +256,7 @@ export default function RoadToMajorV3() {
         } as CSSProperties
       }
     >
-      {!managerShell && (
+      {!managerShell && !broadcasting && (
         <header>
           <a
             className="brand"
@@ -329,6 +331,9 @@ export default function RoadToMajorV3() {
             solo={mode === "solo" ? s : null}
             saveSolo={solo}
             finish={finish}
+            exit={() => {
+              location.hash = mode + "/hub";
+            }}
             life={life}
             weaponSticker={mode === "ut" && u ? cardSticker(u) : null}
             muted={p.audioMuted}

@@ -21,3 +21,25 @@
 - Corrigido na revisão: killfeed sobre os botões no celular, HUD quebrando linha, chat atrás da lista de jogadores, nick quebrado no elenco, texto selecionado durante o mini-game, link do perfil para ele mesmo.
 - Não testado: GPU e celular reais, som ouvido de fato.
 - `/unslop` não foi rodado: a linguagem visual não mudou.
+
+## 22/12/2026: Onda 4, Parte 1 · fontes, retratos e Manager (modo autônomo)
+- Direção: `design/wave4-polish-spec.md` §1 a 3, pedida pelo Matheus. A troca de fonte (Plex por Inter e Barlow Condensed) está nesse pedido. A composição do Manager foi mantida; não houve novas direções nem mockups.
+- Antes: `/workspace/rtm-v3-screenshots-wave3/`.
+- Fontes: Inter 400–700 e Barlow Condensed 500–800 (latin e latin-ext com `unicode-range`). Nenhum elemento renderiza em Plex ou monoespaçada. 111 e 888 medem a mesma largura nas duas famílias.
+- Superfícies frias nos dois temas. Dentro do Manager o destaque é o azul da spec; a cor da arena segue valendo fora dele.
+- Retratos: sem foto própria, com imagem em erro ou carregando, entra o SVG de `AcademyPortraitSvg.tsx`. Os traços vêm só do nick (`rtm-face-v1`), a camisa vem do clube.
+- Inbox: uma faixa de partida e um CTA; efeitos previstos dentro de cada resposta; ações fixas no rodapé da leitura.
+- Tática: recorte por mapa e piso, discos de 22 px, colisão em anel com linha até o ponto real, etiqueta só no selecionado. Treino mostra o efeito e pede confirmação.
+- Revisão: Inbox, Elenco e Tática em 1440, 1280, 900, 390 e 320, sem rolagem lateral e sem erro no console.
+- Não testado: celular e leitor de tela reais, partida 3D (fora desta parte). `/unslop` não foi rodado.
+
+## 22/12/2026: Onda 4, Parte 2 · armas, materiais e transmissão (modo autônomo)
+- Direção: `design/wave4-polish-spec.md` §4 e 5, pedida pelo Matheus. Sem novas direções nem mockups.
+- Armas e braços: `node scripts/generate-weapon-glbs.mjs` gera os `.glb` do mesmo desenho que serve de reserva síncrona. Enquadramento por arma, `viewmodel_fov` 68, mira livre.
+- Mapas: fotos PBR da Poly Haven (CC0), tingidas pela cor de cada mapa e no tamanho real em metros. Reflexos do céu HDR. Sem rede, vale a textura procedural.
+- Sombra: `PCFShadowMap`. O three r188 removeu `PCFSoftShadowMap` e troca por ele.
+- HUD: cena em tela cheia, placar no topo, radar no lugar do chat, times nas laterais, K/D real, uma barra de controles que recolhe em 3 s. Escuro nos dois temas.
+- Radar: lê as posições da própria cena, então vale no replay. Nuke e Train trocam de piso.
+- Diferenças da spec: radar de 196 px (pedido do Matheus, a spec dizia 220) e fumaça em partículas, não em volume por raio.
+- Revisão: 1440×900, 1100×720, 844×390 e 390×844 em Mirage, Dust2, Inferno, Nuke e Train.
+- Não testado: placa de vídeo e celular reais (as capturas saíram de renderização por CPU), tempo de quadro, Ancient e Anubis, partida online. `/unslop` não foi rodado.
