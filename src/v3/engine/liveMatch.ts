@@ -333,8 +333,8 @@ function assignPlanRoutes(m: LiveMatchState, plan: TacticalPlan, units: LiveUnit
  * Granadas do execute. Quando a strat veio das demos (sem plano escolhido), usa as smokes e a molotov que o TR mais
  * jogou naquele bomb nas demos reais; com plano escolhido, valem as granadas do plano.
  */
-function deployUtility(m: LiveMatchState, plan: TacticalPlan): void {
-  const demo = m.trStratLabel ? executeUtility(m.mapId, m.targetSite) : [];
+function deployUtility(m: LiveMatchState, plan: TacticalPlan, fromDemos = !!m.trStratLabel): void {
+  const demo = fromDemos ? executeUtility(m.mapId, m.targetSite) : [];
   const smokes = [...new Set(demo.filter((u) => u.type === 'smoke').map((u) => u.target))].slice(0, 3);
   const molly = demo.find((u) => u.type === 'molotov')?.target;
   m.activeSmokes = smokes.length ? smokes : [...plan.smokes];
@@ -424,7 +424,8 @@ export function applyTacticalTimeout(match: LiveMatchState, planId: string): Liv
   }
   // Entre rounds só fica a escolha; a execução entra no próximo.
   if (m.roundPhase === 'ended') return m;
-  deployUtility(m, plan);
+  // O plano acabou de ser escolhido: a strat das demos, que ainda está no estado, não manda nas granadas.
+  deployUtility(m, plan, false);
   const team = alive(m, m.userSide);
   if (m.userSide === 'CT') {
     rotateDefenders(m, plan, team, getPlanSite(plan));
