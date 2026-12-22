@@ -1,8 +1,8 @@
 // Direção de arte de cada mapa: céu, sol, neblina, materiais e horizonte. Só dados; quem desenha é cs2Effects.ts.
 import type { MapId } from '../../types.ts';
 
-export type SurfaceKind = 'plaster' | 'brick' | 'stone' | 'concrete' | 'metal';
-export type GroundKind = 'sand' | 'cobble' | 'earth' | 'concrete';
+export type SurfaceKind = 'plaster' | 'brick' | 'stone' | 'concrete' | 'metal' | 'sandstone' | 'mossStone' | 'panel';
+export type GroundKind = 'sand' | 'cobble' | 'earth' | 'concrete' | 'flagstone' | 'asphalt';
 export type HorizonKind = 'desert-town' | 'hill-town' | 'jungle' | 'river-ruins' | 'industrial' | 'rail-yard';
 
 export interface MapTheme {
@@ -13,7 +13,11 @@ export interface MapTheme {
   /** Distâncias da neblina em 1ª pessoa; a visão aérea usa um alcance maior. */
   fog: { color: number; near: number; far: number };
   exposure: number;
-  wall: { kind: SurfaceKind; color: number; accent: number };
+  /**
+   * Alvenaria (`kind`, `color`, `accent`) e o reboco por cima: `plaster` 0..1 é quanto da parede ele cobre,
+   * desenhado no shader por ruído do mundo para não quebrar nas quinas da malha.
+   */
+  wall: { kind: SurfaceKind; color: number; accent: number; plaster: number; plasterColor: number };
   ground: { kind: GroundKind; color: number };
   terrain: { color: number; relief: number };
   horizon: { kind: HorizonKind; color: number; accent: number };
@@ -38,8 +42,8 @@ export const MAP_THEMES: Record<MapId, MapTheme> = {
     ambient: { sky: 0xa9c8ec, ground: 0xc79a66, intensity: 1.55, bounce: 1.5 },
     fog: { color: 0xe6cfae, near: 45, far: 260 },
     exposure: 0.92,
-    wall: { kind: 'plaster', color: 0xd9b98c, accent: 0xb08058 },
-    ground: { kind: 'cobble', color: 0xb99e78 },
+    wall: { kind: 'sandstone', color: 0xc29a6c, accent: 0x9a6c44, plaster: 0.62, plasterColor: 0xd9bd92 },
+    ground: { kind: 'cobble', color: 0xae946e },
     terrain: { color: 0xc9a673, relief: 9 },
     horizon: { kind: 'desert-town', color: 0xcaa679, accent: 0x8d6a48 },
   },
@@ -50,8 +54,8 @@ export const MAP_THEMES: Record<MapId, MapTheme> = {
     ambient: { sky: 0x9cc6f4, ground: 0xb98d62, intensity: 1.6, bounce: 1.4 },
     fog: { color: 0xc9dce6, near: 60, far: 320 },
     exposure: 0.9,
-    wall: { kind: 'brick', color: 0xd3a878, accent: 0xa4583a },
-    ground: { kind: 'cobble', color: 0x9c9080 },
+    wall: { kind: 'brick', color: 0xa95f44, accent: 0x7f3f2c, plaster: 0.58, plasterColor: 0xd6a96c },
+    ground: { kind: 'cobble', color: 0x8f8577 },
     terrain: { color: 0x8a934f, relief: 24 },
     horizon: { kind: 'hill-town', color: 0xc58c62, accent: 0x4d6634 },
   },
@@ -62,8 +66,8 @@ export const MAP_THEMES: Record<MapId, MapTheme> = {
     ambient: { sky: 0xa4c8f0, ground: 0xd3a866, intensity: 1.6, bounce: 1.7 },
     fog: { color: 0xeadbb8, near: 55, far: 300 },
     exposure: 0.84,
-    wall: { kind: 'stone', color: 0xd8bd8a, accent: 0xa88756 },
-    ground: { kind: 'sand', color: 0xcbab76 },
+    wall: { kind: 'sandstone', color: 0xc9a671, accent: 0x9f7a4a, plaster: 0.4, plasterColor: 0xd7bb88 },
+    ground: { kind: 'sand', color: 0xc1a06c },
     terrain: { color: 0xd8b67c, relief: 14 },
     horizon: { kind: 'desert-town', color: 0xd2b07a, accent: 0x94703f },
   },
@@ -74,8 +78,8 @@ export const MAP_THEMES: Record<MapId, MapTheme> = {
     ambient: { sky: 0xacd0bd, ground: 0x6f7a4c, intensity: 1.75, bounce: 1.2 },
     fog: { color: 0xb5cbb0, near: 22, far: 170 },
     exposure: 0.95,
-    wall: { kind: 'stone', color: 0x99a08a, accent: 0x57703f },
-    ground: { kind: 'earth', color: 0x77704f },
+    wall: { kind: 'mossStone', color: 0x8e9179, accent: 0x4a6a34, plaster: 0, plasterColor: 0x9a9a86 },
+    ground: { kind: 'earth', color: 0x6f6a4a },
     terrain: { color: 0x4d6536, relief: 18 },
     horizon: { kind: 'jungle', color: 0x3f6131, accent: 0x6d8a45 },
   },
@@ -86,32 +90,32 @@ export const MAP_THEMES: Record<MapId, MapTheme> = {
     ambient: { sky: 0xb7bfe0, ground: 0xc08a58, intensity: 1.5, bounce: 1.6 },
     fog: { color: 0xe9bd8e, near: 40, far: 240 },
     exposure: 0.95,
-    wall: { kind: 'stone', color: 0xd2ab78, accent: 0x9b6b3f },
-    ground: { kind: 'sand', color: 0xb8925f },
+    wall: { kind: 'sandstone', color: 0xd0a56c, accent: 0x9b6b3f, plaster: 0.18, plasterColor: 0xe0c28c },
+    ground: { kind: 'flagstone', color: 0xbc9563 },
     terrain: { color: 0xc99a62, relief: 11 },
     horizon: { kind: 'river-ruins', color: 0xc6986a, accent: 0x5b7a45 },
   },
   de_nuke: {
     mood: 'Usina sob céu nublado',
-    sky: { zenith: 0x7391a8, middle: 0xaebfc9, horizon: 0xdde3e3, glow: 0xf7f0dc, cloudColor: 0xf4f6f6, clouds: 0.86 },
-    sun: { color: 0xfff3dd, intensity: 3.0 },
-    ambient: { sky: 0xc3d5e2, ground: 0x8c8d84, intensity: 1.85, bounce: 1.0 },
-    fog: { color: 0xc8d2d5, near: 35, far: 230 },
-    exposure: 0.92,
-    wall: { kind: 'concrete', color: 0xb4bbb9, accent: 0x587a8c },
-    ground: { kind: 'concrete', color: 0x8f938f },
+    sky: { zenith: 0x4f7898, middle: 0x9db4c4, horizon: 0xd3dcdf, glow: 0xf7ecd2, cloudColor: 0xeef1f2, clouds: 0.62 },
+    sun: { color: 0xffeacc, intensity: 3.4 },
+    ambient: { sky: 0xb6c9d8, ground: 0x7a7b72, intensity: 1.45, bounce: 1.0 },
+    fog: { color: 0xb3c0c6, near: 45, far: 240 },
+    exposure: 0.84,
+    wall: { kind: 'panel', color: 0x9aa3a6, accent: 0x355f80, plaster: 0, plasterColor: 0xa9afae },
+    ground: { kind: 'concrete', color: 0x737672 },
     terrain: { color: 0x74815f, relief: 13 },
     horizon: { kind: 'industrial', color: 0x9aa5a8, accent: 0x4c6146 },
   },
   de_train: {
     mood: 'Pátio ferroviário depois da chuva',
     sky: { zenith: 0x5d7689, middle: 0x98a9b3, horizon: 0xcdd2cf, glow: 0xefe2c6, cloudColor: 0xdfe5e7, clouds: 0.92 },
-    sun: { color: 0xffeccd, intensity: 2.7 },
-    ambient: { sky: 0xb4c6d4, ground: 0x7b756a, intensity: 1.85, bounce: 1.0 },
+    sun: { color: 0xffe6c2, intensity: 3.2 },
+    ambient: { sky: 0xadc0d0, ground: 0x6e675c, intensity: 1.5, bounce: 1.0 },
     fog: { color: 0xb4bfc2, near: 26, far: 190 },
     exposure: 0.95,
-    wall: { kind: 'brick', color: 0xa79684, accent: 0x7c4a38 },
-    ground: { kind: 'concrete', color: 0x7b7a73 },
+    wall: { kind: 'brick', color: 0x8a5442, accent: 0x5f3628, plaster: 0.22, plasterColor: 0x9a978c },
+    ground: { kind: 'asphalt', color: 0x67655f },
     terrain: { color: 0x6c7258, relief: 9 },
     horizon: { kind: 'rail-yard', color: 0x858b8a, accent: 0x7a4b38 },
   },

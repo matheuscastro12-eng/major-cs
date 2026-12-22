@@ -297,7 +297,13 @@ export interface LegacyStaffState {
 
 // ─── Caixa de entrada ────────────────────────────────────────────────────────
 
-export type InboxSender = 'DIRETORIA' | 'JOGADOR' | 'OLHEIRO' | 'IMPRENSA';
+export type InboxSender = 'DIRETORIA' | 'JOGADOR' | 'OLHEIRO' | 'IMPRENSA' | 'TECNICO' | 'TORNEIO';
+
+/** Destino interno de um recado. A interface resolve a rota; o motor nunca lê o assunto. */
+export type InboxLink = 'FINANCAS' | 'TATICA' | 'DEMO' | 'CALENDARIO' | 'ELENCO' | 'MERCADO' | 'HLTV';
+
+/** Tipo do informe, quando a mensagem não pede decisão. */
+export type InboxKind = 'PRE_JOGO' | 'SCOUT' | 'AGENDA' | 'SESSAO_LIVRE' | 'DEMO_PROPRIA';
 
 export interface InboxChoice {
   id: string;
@@ -324,6 +330,28 @@ export interface InboxMessage {
   playerId?: string;
   /** responseSummary da escolha feita. */
   answerSummary?: string;
+  kind?: InboxKind;
+  link?: InboxLink;
+  opponentId?: string;
+  mapId?: MapId;
+}
+
+// ─── Prancheta do treinador ──────────────────────────────────────────────────
+
+export type FmPace = 'PADRAO' | 'AGRESSIVO' | 'LENTO' | 'ANTI_STRAT';
+export type FmEconomy = 'AGRESSIVA' | 'EQUILIBRADA' | 'CONSERVADORA';
+export type FmMapTag = 'PERMABAN' | 'PICK' | 'CONFORTO' | 'NEUTRO';
+
+export interface FmSidePlan {
+  /** ID do titular → landmark do radar. */
+  assignments: Record<string, string>;
+  pace: FmPace;
+  economy: FmEconomy;
+}
+
+export interface FmTactics {
+  byMap: Partial<Record<MapId, Partial<Record<Side, FmSidePlan>>>>;
+  tags: Partial<Record<MapId, FmMapTag>>;
 }
 
 // ─── Partidas ────────────────────────────────────────────────────────────────
@@ -398,6 +426,8 @@ export interface FmCareerState extends CalendarState {
   comms: LeakedComms[];
   legacy: LegacyStaffState;
   immersion: ImmersionState;
+  /** Planos de prancheta e diretrizes de veto. Save antigo não tem: ler com getFmTactics. */
+  tactics?: FmTactics;
 }
 
 export interface CustomClubInput {

@@ -37,6 +37,9 @@ export type * from './types.ts';
 export { generateOpponentHeatmap, openDemoReview, selectAntiStrat } from './demo.ts';
 export { answerInboxMessage, markInboxRead } from './inbox.ts';
 export {
+  getFmTactics, orderedStarters, resetFmSidePlan, resolveFmSidePlan, setFmMapTag, setFmSidePlan, suggestFmMapTags,
+} from './tactics.ts';
+export {
   hireOrUpgradeStaff, launchScoutingMission, loanFeeK, LOAN_WEEKS, MAX_STAFF_LEVEL, negotiateContractRenewal,
   promoteAcademyProspect, renewalAskK, SCOUTING_COST_K, signFreeAgent, STAFF_CATALOG, staffCostK, submitTransferBid,
   swapValueK, toggleStarterStatus, transferAskK,

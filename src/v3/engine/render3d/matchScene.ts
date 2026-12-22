@@ -14,6 +14,7 @@ import {
   applyRendererSettings, CombatEffects, createMapEnvironment, createSkyDome, disposeTree, flashExposure, GraffitiWall, LensOverlay, MAP_SUN_DIRECTION, MAP_THEMES, parseMapMesh,
 } from './cs2Effects.ts';
 import type { MapGraffiti } from './cs2Effects.ts';
+import { createMapProps } from './mapProps.ts';
 import { NavPaths, sampleLight } from './navPaths.ts';
 import type { LanePosition, MapBake, NavPoint } from './navPaths.ts';
 import { EYE_HEIGHT_M, PlayerModels } from './players3d.ts';
@@ -62,7 +63,10 @@ const TELEPORT_M = 9;
 const SOURCE_UNIT_M = 0.0254;
 const FPS_FOV = 72;
 const SCOPE_FOV = 20;
-const VIEWMODEL_FOV = 54;
+/** Campo de visão da arma na mão, como o viewmodel_fov 68 do CS2. */
+const VIEWMODEL_FOV = 68;
+/** Quem está mais perto que isto da câmera em 1ª pessoa some, para não tampar a lente. Em metros. */
+const LENS_CLEAR_M = 1.25;
 const ORBIT_FOV = 38;
 const BLEND_SECONDS = 0.7;
 /** Tempo olhando para o próprio corpo antes de a câmera passar para outro jogador. */
@@ -155,6 +159,13 @@ export function createMatchScene(
   };
   const positions = MAP_UNIT_POSITIONS[mapId];
   const siteName = (site: 'A' | 'B') => (site === 'A' ? positions.siteA : positions.siteB);
+  // Caixas, letras dos bombsites e objetos do mapa. Antes do primeiro quadro: a sombra é desenhada uma vez só.
+  const props = createMapProps({
+    mapId, mapPositions: env.mapMesh.geometry.getAttribute('position').array, nav: bake.nav, light: env.lightUniforms, metre,
+    sites: { A: nav.node(positions.siteA), B: nav.node(positions.siteB) },
+    spots: Object.keys(meta.landmarks).filter((name) => !/Spawn|^Bombsite/.test(name)).map((name) => nav.node(name)),
+  });
+  scene.add(props.group);
 
   const raycaster = new THREE.Raycaster();
   /** Primeira parede entre dois pontos. Mil vezes por quadro seria caro; é usado uma vez por disparo. */
@@ -402,6 +413,8 @@ export function createMatchScene(
   }
 
   function syncActors(m: LiveMatchState, dt: number, aerial: boolean, hidePov: boolean): void {
+    // O olho do ator observado: a câmera ainda não andou neste quadro.
+    const lens = hidePov && actors[povIndex] ? eyeOf(povIndex) : null;
     m.units.forEach((unit, i) => {
       const a = actors[i];
       if (!a) return;
@@ -425,7 +438,15 @@ export function createMatchScene(
       a.holder.rotation.y = a.yaw;
       // De longe o boneco em escala real vira um ponto.
       a.holder.scale.setScalar(metre * (aerial ? 1.7 : 1));
-      a.holder.visible = !(hidePov && i === povIndex);
+      // Em 1ª pessoa o próprio corpo nunca aparece, e quem encosta na câmera também não.
+      let clearOfLens = true;
+      if (lens && i !== povIndex) {
+        const d = Math.hypot(a.at.x - lens.x, a.at.z - lens.z) / metre;
+        // Colado na lateral também some: dele só entraria um braço cortado na borda da tela.
+        const off = Math.abs(angleDelta(actors[povIndex].yaw, Math.atan2(a.at.x - lens.x, a.at.z - lens.z)));
+        clearOfLens = d >= LENS_CLEAR_M && !(d < LENS_CLEAR_M * 1.8 && off > 0.7);
+      }
+      a.holder.visible = !(hidePov && i === povIndex) && clearOfLens;
       a.marker.visible = unit.alive;
       a.marker.position.copy(a.at).setY(a.at.y + 0.2);
       a.marker.rotation.y = a.yaw;
@@ -663,7 +684,8 @@ export function createMatchScene(
     env.sky.position.copy(camera.position);
     // O olho se adapta: num beco coberto a exposição sobe, no sol volta ao valor do mapa.
     const [sky] = sampleLight(bake.light, camera.position.x, camera.position.y, camera.position.z);
-    const exposure = theme.exposure * (view === 'GOTV_FPS' ? THREE.MathUtils.lerp(2.9, 1.15, THREE.MathUtils.smoothstep(sky, 0.1, 0.8)) : 1);
+    // Pouca adaptação: mais que isso estoura a parede clara em branco puro.
+    const exposure = theme.exposure * (view === 'GOTV_FPS' ? THREE.MathUtils.lerp(1.65, 1, THREE.MathUtils.smoothstep(sky, 0.1, 0.8)) : 1);
     renderer.toneMappingExposure = ready ? damp(renderer.toneMappingExposure, exposure, 2.5, dt) : exposure;
     const high = view === 'TACTICAL' || view === 'BROADCAST' || camera.position.y > meta.bounds.max[1] + 4;
     if (high !== aerial) env.setAerial(aerial = high);
@@ -902,7 +924,8 @@ export function createMatchScene(
     const speed = actors[povIndex].speed;
     lens.set({
       height, aspect: width / height, time,
-      crosshair: inHand && viewmodel.scope < 0.3 && !viewmodel.inspectingNow && !weaponFeel(m.units[povIndex].weapon).scope ? 0.9 : 0,
+      // Mira de CS2 sempre no centro; AWP e Scout sem luneta não têm mira, como no jogo.
+      crosshair: inHand && viewmodel.scope < 0.3 && !weaponFeel(m.units[povIndex].weapon).scope ? 1 : 0,
       spread: 4 + speed * 7 + viewmodel.punch.pitch * 260,
       scope: inHand ? THREE.MathUtils.smoothstep(viewmodel.scope, 0.6, 0.9) : 0,
       flash: firstPerson ? Math.min(1, flash * 1.6) : 0,
@@ -968,6 +991,7 @@ export function createMatchScene(
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
       wall.dispose();
+      props.dispose();
       effects.dispose();
       viewmodel.dispose();
       lens.dispose();

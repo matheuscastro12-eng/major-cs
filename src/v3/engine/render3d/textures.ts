@@ -71,15 +71,58 @@ const PAINTERS: Record<SurfaceKind | GroundKind, Painter> = {
       height: (1 - patch) * (0.75 + pits * 0.1 + stain * 0.08) + patch * brick.height * 0.55,
     };
   },
+  // Tijolo à vista, cada peça de um tom; o reboco por cima vem do shader.
   brick: (u, v, fbm) => {
-    const patch = smooth(0.44, 0.52, fbm(3, 4));
-    const brick = courses(u, v, 14, 32, 0.12, (fbm(32, 2) - 0.5) * 0.5);
+    const brick = courses(u, v, 12, 28, 0.1, (fbm(32, 2) - 0.5) * 0.45);
     const grain = fbm(64, 2);
+    const soot = smooth(0.55, 0.85, fbm(4, 4));
     return {
-      light: (0.72 + brick.id * 0.36) * (0.6 + brick.height * 0.4) * (1 - patch) + patch * (0.9 + fbm(8, 3) * 0.16),
-      accent: (1 - patch) * (0.55 + brick.id * 0.35),
-      rough: 0.88,
-      height: (1 - patch) * brick.height * 0.7 + patch * (0.85 + grain * 0.08),
+      light: (0.74 + brick.id * 0.34 + grain * 0.08 - soot * 0.12) * (0.55 + brick.height * 0.45),
+      accent: 0.25 + brick.id * 0.55 + (1 - brick.height) * 0.2,
+      rough: 0.86,
+      height: brick.height * (0.75 + grain * 0.2),
+    };
+  },
+  // Arenito em blocos grandes com quinas gastas: Mirage, Dust2 e Anubis.
+  sandstone: (u, v, fbm) => {
+    const block = courses(u, v, 3, 7, 0.035, (fbm(16, 3) - 0.5) * 1.1);
+    const erosion = fbm(10, 5);
+    const chips = smooth(0.7, 0.86, fbm(40, 2));
+    const streak = smooth(0.5, 0.9, fbm(2, 3)) * smooth(0.3, 1, Math.abs(Math.sin(u * 40 + fbm(6, 2) * 6)));
+    return {
+      light: (0.82 + block.id * 0.16 + erosion * 0.18 - chips * 0.16 - streak * 0.05) * (0.74 + block.height * 0.26),
+      accent: smooth(0.45, 0.8, erosion) * 0.45 + (1 - block.height) * 0.35,
+      rough: 0.93,
+      height: block.height * (0.78 + erosion * 0.2) - chips * 0.15,
+    };
+  },
+  // Pedra maia com musgo nas juntas e no topo dos blocos.
+  mossStone: (u, v, fbm) => {
+    const block = courses(u, v, 4, 6, 0.05, (fbm(20, 3) - 0.5) * 1.2);
+    const wear = fbm(9, 5);
+    const moss = Math.max(1 - block.height, smooth(0.52, 0.7, fbm(5, 5) + (1 - v) * 0.05) * 0.85);
+    return {
+      light: (0.74 + block.id * 0.26 + wear * 0.18) * (0.66 + block.height * 0.34),
+      accent: Math.min(1, moss),
+      rough: 0.94,
+      height: block.height * (0.7 + wear * 0.3) + moss * 0.08,
+    };
+  },
+  // Painel industrial do Nuke: chapas com junta, rebites e faixa pintada embaixo.
+  panel: (u, v, fbm) => {
+    const pu = (u * 3) % 1;
+    const pv = (v * 2) % 1;
+    const seam = Math.min(Math.min(pu, 1 - pu), Math.min(pv, 1 - pv));
+    const joint = smooth(0.004, 0.012, seam);
+    const rivet = [0.035, 0.965].some((a) => [0.035, 0.5, 0.965].some((b) => Math.hypot(pu - a, (pv - b) * 0.66) < 0.012)) ? 1 : 0;
+    const band = v < 0.22 ? 1 : 0;
+    const dirt = fbm(5, 5);
+    const drip = fbm(24, 2) * smooth(0.4, 0.95, fbm(2, 2)) * (1 - pv);
+    return {
+      light: (0.86 + dirt * 0.18 - drip * 0.2) * (0.55 + joint * 0.45) + rivet * 0.15,
+      accent: band * (0.85 + dirt * 0.15) + smooth(0.68, 0.84, dirt) * 0.15,
+      rough: 0.6 + dirt * 0.25,
+      height: 0.5 + joint * 0.3 + rivet * 0.25 + (v > 0.215 && v < 0.225 ? 0.15 : 0),
     };
   },
   stone: (_u, _v, fbm) => {
@@ -124,6 +167,26 @@ const PAINTERS: Record<SurfaceKind | GroundKind, Painter> = {
     return {
       light: (0.7 + slab.id * 0.26 + wear * 0.24) * (0.62 + slab.height * 0.38), accent: (1 - slab.height) * 0.5 + wear * 0.15,
       rough: 0.86 - slab.height * 0.12, height: slab.height * (0.8 + wear * 0.2),
+    };
+  },
+  // Lajotas grandes e irregulares, com areia nas juntas.
+  flagstone: (u, v, fbm) => {
+    const slab = courses(u, v, 4, 5, 0.04, (fbm(10, 3) - 0.5) * 1.4);
+    const wear = fbm(8, 4);
+    return {
+      light: (0.76 + slab.id * 0.24 + wear * 0.18) * (0.66 + slab.height * 0.34), accent: (1 - slab.height) * 0.7 + wear * 0.1,
+      rough: 0.9, height: slab.height * (0.82 + wear * 0.18),
+    };
+  },
+  // Asfalto escuro com trincas e mancha de óleo.
+  asphalt: (u, v, fbm) => {
+    const grain = fbm(96, 2);
+    const crack = 1 - smooth(0.0, 0.025, Math.abs(fbm(6, 4) - 0.5));
+    const stain = smooth(0.55, 0.8, fbm(3, 4));
+    const seam = Math.min(Math.abs(((u * 2) % 1) - 0.5), Math.abs(((v * 2) % 1) - 0.5)) > 0.49 ? 1 : 0;
+    return {
+      light: 0.7 + grain * 0.22 - crack * 0.25 - stain * 0.15 - seam * 0.2, accent: stain * 0.4, rough: 0.9 - stain * 0.3,
+      height: 0.55 + grain * 0.15 - crack * 0.35 - seam * 0.2,
     };
   },
   earth: (_u, _v, fbm) => {

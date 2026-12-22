@@ -75,7 +75,8 @@ export function book(state: FmCareerState, label: string, amountK: number, categ
   });
 }
 
-export type InboxDraft = Pick<InboxMessage, 'from' | 'senderName' | 'subject' | 'body' | 'choices' | 'playerId'>;
+export type InboxDraft = Pick<InboxMessage, 'from' | 'senderName' | 'subject' | 'body' | 'choices' | 'playerId'>
+  & Partial<Pick<InboxMessage, 'kind' | 'link' | 'opponentId' | 'mapId'>>;
 
 export function pushInbox(state: FmCareerState, draft: InboxDraft): FmCareerState {
   const message: InboxMessage = {

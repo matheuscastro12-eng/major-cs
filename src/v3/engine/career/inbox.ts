@@ -1,12 +1,14 @@
 // Caixa de entrada do treinador.
-import { VENUE_THEMES } from '../../data/tournaments.ts';
+import { ACTIVE_DUTY_MAPS, MAP_UNIT_POSITIONS } from '../../data/maps.ts';
+import type { RealClub } from '../../data/realTeams.ts';
+import { getActiveTournamentForWeek, getCalendarWeek, VENUE_THEMES } from '../../data/tournaments.ts';
 import type { Tournament } from '../../data/tournaments.ts';
 import { clamp } from '../career.ts';
 import {
-  benchOf, getUserClub, mean, pushInbox, rngFor, shiftBoard, shiftChemistry, startersOf, updateUserPlayers,
+  absWeek, benchOf, getUserClub, mean, pushInbox, rngFor, shiftBoard, shiftChemistry, startersOf, updateUserPlayers,
 } from './shared.ts';
 import { renewalAskK } from './market.ts';
-import type { FmCareerState, FmMatchRecord, InboxChoice } from './types.ts';
+import type { FmCareerState, FmMatchRecord, InboxChoice, MapZone } from './types.ts';
 
 const choice = (
   id: string, label: string, [moraleDelta, chemistryDelta, boardDelta]: [number, number, number], responseSummary: string,
@@ -31,9 +33,33 @@ export function markInboxRead(state: FmCareerState, messageId: string): FmCareer
   return { ...state, inbox: state.inbox.map((m) => (m.id === messageId ? { ...m, read: true } : m)) };
 }
 
+const ZONE_LABEL: Record<MapZone, string> = { A: 'no A', MID: 'no meio', B: 'no B' };
+
+/** Calibra a carta da diretoria pela expectativa do clube, sem prometer o que o motor não cobra. */
+function boardAsk(club: RealClub): string {
+  const goal = club.boardExpectation.replace(/\.$/, '');
+  return `Treinador, começamos a temporada em ${club.vrsRank}º no VRS. A meta do conselho é: ${goal.charAt(0).toLowerCase() + goal.slice(1)}.`;
+}
+
+/**
+ * Seis cartas na abertura do save: três decisões (diretoria, capitão, imprensa) e três informes
+ * do staff (pré-jogo, scout do adversário e agenda). Empilha na ordem inversa da leitura.
+ */
 export function sendWelcomeInbox(state: FmCareerState): FmCareerState {
   const club = getUserClub(state);
-  const captain = startersOf(club).find((p) => p.role === 'IGL') ?? club.players[0];
+  const starters = startersOf(club);
+  const captain = starters.find((p) => p.role === 'IGL') ?? club.players[0];
+  const tournament = getActiveTournamentForWeek(state);
+  const rival = state.clubs.find((c) => c.id === state.nextOpponentId) ?? null;
+  const mapId = state.selectedMapId;
+  const mapName = ACTIVE_DUTY_MAPS.find((m) => m.id === mapId)?.displayName ?? mapId;
+  const fatigue = Math.round(mean(starters.map((p) => p.fatigue)));
+  const analyst = state.staff.find((m) => m.role === 'ANALISTA_DEMO');
+  const assistant = state.staff.find((m) => m.role === 'ASSISTENTE_TATICO');
+  const freeSession = state.weeklyPlan.lastTrainedAbsWeek !== absWeek(state);
+  const spots = MAP_UNIT_POSITIONS[mapId];
+  const callout = (spots.calloutLabels.find(([id]) => spots.ct.includes(id) && id !== 'CTSpawn' && !id.startsWith('Bombsite'))
+    ?? spots.calloutLabels[0])?.[1].toLowerCase() ?? 'bomb';
   let next = pushInbox(state, {
     from: 'IMPRENSA', senderName: 'Mesa-redonda do CS', subject: 'Primeira coletiva',
     body: `Você assume ${club.name} em #${club.vrsRank} no VRS. O que a torcida pode esperar?`,
@@ -46,17 +72,65 @@ export function sendWelcomeInbox(state: FmCareerState): FmCareerState {
   next = pushInbox(next, {
     from: 'JOGADOR', senderName: captain.nick, playerId: captain.id, subject: 'Como vamos jogar?',
     body: 'Coach, quero saber quanto da chamada fica comigo no meio do round.',
+    link: 'ELENCO',
     choices: [
       choice('liberdade', 'O servidor é seu', [6, 1, 0], `${captain.nick} assume a chamada com confiança.`),
       choice('estrutura', 'Quero protocolo e estrutura', [-2, 4, 0], 'Menos improviso, mais entrosamento.'),
     ],
   });
+  const following = getCalendarWeek(state.week + 1).tournaments[0];
+  const theme = tournament ? VENUE_THEMES[tournament.venue] : null;
+  next = pushInbox(next, {
+    from: 'TORNEIO', senderName: 'Operações do clube', subject: `Agenda da semana ${state.week}`, kind: 'AGENDA', link: 'CALENDARIO',
+    body: tournament && rival && theme
+      ? `Abrimos ${tournament.name} contra ${rival.name} ${tournament.lan ? `na ${theme.arena}, em ${theme.city}` : 'no servidor online'}. `
+        + `O veto está em ${state.veto.format}. `
+        + (following ? `Na previsão do circuito, a etapa seguinte é ${following.name}, sem convite garantido.` : '')
+      : 'Semana sem partida oficial. Use a pausa para treinar e revisar a própria demo.',
+    choices: [],
+  });
+  const review = state.demoReview;
+  if (rival && review) {
+    const order = (Object.entries(review.attackRates) as [MapZone, number][]).sort((a, b) => b[1] - a[1]);
+    const [top] = order;
+    const optionNames = review.options.slice(0, 2).map((o) => o.label.toLowerCase());
+    next = pushInbox(next, {
+      from: 'TECNICO', senderName: analyst?.name ?? 'Departamento de análise', subject: `${rival.tag} concentra os ataques ${ZONE_LABEL[top[0]]}`,
+      kind: 'SCOUT', link: 'DEMO', opponentId: rival.id, mapId: review.mapId,
+      body: `Na ${ACTIVE_DUTY_MAPS.find((m) => m.id === review.mapId)?.displayName ?? review.mapId}, estimamos `
+        + order.map(([zone, pct]) => `${pct}% dos ataques ${ZONE_LABEL[zone]}`).join(', ')
+        + `. O relatório tem ${review.confidencePct}% de confiança.`
+        + (optionNames.length === 2 ? ` Vale comparar ${optionNames[0]} com ${optionNames[1]}.` : ''),
+      choices: [],
+    });
+    next = pushInbox(next, {
+      from: 'TECNICO', senderName: assistant?.name ?? 'Assistente técnico', subject: `Plano para a estreia na ${mapName}`,
+      kind: 'PRE_JOGO', link: 'TATICA', opponentId: rival.id, mapId,
+      body: `Nosso domínio na ${mapName} é de ${club.mapWinrates[mapId]}%. O da ${rival.tag} é de ${rival.mapWinrates[mapId]}%. `
+        + `O quinteto chega com fadiga média de ${fatigue}. `
+        + (freeSession ? `Temos uma sessão livre. Se mantivermos a ${mapName}, sugiro ensaiar a defesa a partir de ${callout}.` : 'A sessão desta semana já foi usada.'),
+      choices: [],
+    });
+  } else {
+    next = pushInbox(next, {
+      from: 'TECNICO', senderName: analyst?.name ?? 'Departamento de análise', subject: 'Revisão da própria demo',
+      kind: 'DEMO_PROPRIA', link: 'DEMO',
+      body: 'Sem adversário nesta semana. Separamos as últimas partidas do clube para revisar vícios do nosso próprio jogo.',
+      choices: [],
+    });
+    next = pushInbox(next, {
+      from: 'TECNICO', senderName: assistant?.name ?? 'Assistente técnico', subject: 'Sessão livre para o quinteto',
+      kind: 'SESSAO_LIVRE', link: 'TATICA',
+      body: `O quinteto está com fadiga média de ${fatigue}. ${freeSession ? 'Temos uma sessão livre para treino de mapa ou descanso.' : 'A sessão desta semana já foi usada.'}`,
+      choices: [],
+    });
+  }
   return pushInbox(next, {
-    from: 'DIRETORIA', senderName: 'Conselho do clube', subject: 'Bem-vindo à cabine',
-    body: `Meta: ${club.boardExpectation.toLowerCase()}. O caixa e o patrocínio estão na tela de finanças.`,
+    from: 'DIRETORIA', senderName: 'Conselho do clube', subject: 'Bem-vindo à cabine', link: 'FINANCAS',
+    body: `${boardAsk(club)}${rival ? ` Antes da estreia contra ${rival.name}, precisamos saber` : ' Precisamos saber'} se você assume essa meta com o elenco atual.`,
     choices: [
-      choice('aceitar', 'Meta aceita', [0, 0, 4], 'O conselho saiu da reunião confiante.'),
-      choice('prazo', 'Preciso de tempo para reconstruir', [2, 1, -3], 'O conselho aceitou, com o pé atrás.'),
+      choice('aceitar', 'Aceitar meta', [0, 0, 4], 'O conselho saiu da reunião confiante.'),
+      choice('prazo', 'Pedir prazo para reconstruir', [2, 1, -3], 'O conselho aceitou, com o pé atrás.'),
     ],
   });
 }

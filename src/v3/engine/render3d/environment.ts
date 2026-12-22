@@ -51,6 +51,9 @@ interface SurfaceUniforms {
   uTile: { value: THREE.Vector2 };
   uRadar: { value: THREE.Texture | null };
   uRadarMix: { value: number };
+  /** 0..1: quanto da parede é reboco por cima da alvenaria. 0 = só alvenaria. */
+  uPlaster: { value: number };
+  uPlasterColor: { value: THREE.Color };
 }
 
 const VERTEX_HEAD = /* glsl */ `
@@ -90,9 +93,21 @@ uniform vec3 uGroundColor;
 uniform vec2 uTile;
 uniform sampler2D uRadar;
 uniform float uRadarMix;
+uniform float uPlaster;
+uniform vec3 uPlasterColor;
 vec3 surfaceNormal;
 float surfaceRough;
 float hash31(vec3 p) { return fract(sin(dot(p, vec3(12.99, 78.23, 37.72))) * 43758.55); }
+// Ruído no espaço do mundo: contínuo de uma face para a outra, então o reboco não quebra nas quinas dos triângulos.
+float vnoise(vec3 p) {
+  vec3 i = floor(p);
+  vec3 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(mix(hash31(i), hash31(i + vec3(1, 0, 0)), f.x), mix(hash31(i + vec3(0, 1, 0)), hash31(i + vec3(1, 1, 0)), f.x), f.y),
+    mix(mix(hash31(i + vec3(0, 0, 1)), hash31(i + vec3(1, 0, 1)), f.x), mix(hash31(i + vec3(0, 1, 1)), hash31(i + vec3(1, 1, 1)), f.x), f.y),
+    f.z);
+}
 `;
 // Parede e piso usam a própria posição no mundo como UV: a malha de colisão não traz UV de textura.
 const SURFACE_BODY = /* glsl */ `
@@ -110,8 +125,20 @@ const SURFACE_BODY = /* glsl */ `
   // Cada fachada ganha um tom próprio, sem costura dentro do mesmo plano.
   float facade = hash31(floor(n * 4.0 + 0.5) + floor(dot(vWPos, n) * 0.4));
   vec3 wallColor = mix(uWallColor, uWallAccent, clamp(wall.g + (facade - 0.6) * 0.45, 0.0, 1.0)) * (0.84 + facade * 0.3);
+  float wallLight = wall.r;
+  // Reboco descascado: onde o ruído do mundo passa do limite, a alvenaria some sob a massa.
+  float plaster = 0.0;
+  if (uPlaster > 0.0) {
+    float n3 = vnoise(vWPos * 0.3) * 0.62 + vnoise(vWPos * 0.95 + 7.0) * 0.38;
+    float edge = n3 + (wall.a - 0.5) * 0.16;
+    plaster = smoothstep(1.0 - uPlaster - 0.03, 1.0 - uPlaster + 0.03, edge) * (1.0 - isFloor);
+    // Borda escura onde a massa quebra.
+    wallLight *= 1.0 - 0.28 * (smoothstep(1.0 - uPlaster - 0.09, 1.0 - uPlaster - 0.02, edge) - plaster) * (1.0 - isFloor);
+  }
+  wallColor = mix(wallColor, uPlasterColor * (0.86 + facade * 0.24), plaster);
+  wallLight = mix(wallLight, 0.47 + (texture2D(uWallDetail, wallUv * 2.7 + 0.31).a - 0.5) * 0.08, plaster);
   vec3 groundColor = mix(uGroundColor, uGroundColor * vec3(0.72, 0.78, 0.7), ground.g);
-  vec4 detail = mix(wall, ground, isFloor);
+  vec4 detail = mix(vec4(wallLight, wall.g, mix(wall.b, 0.95, plaster), wall.a), ground, isFloor);
   vec3 base = mix(wallColor, groundColor, isFloor) * detail.r * 2.0;
   base *= mix(0.82, 1.18, macro) * mix(0.86, 1.14, fine);
   if (uRadarMix > 0.0) {
@@ -120,7 +147,7 @@ const SURFACE_BODY = /* glsl */ `
   }
   diffuseColor.rgb *= base;
   surfaceRough = detail.b;
-  vec3 wn = texture2D(uWallNormal, wallUv).xyz * 2.0 - 1.0;
+  vec3 wn = mix(texture2D(uWallNormal, wallUv).xyz * 2.0 - 1.0, vec3(0.0, 0.0, 1.0), plaster * 0.85);
   vec3 gn = texture2D(uGroundNormal, floorUv).xyz * 2.0 - 1.0;
   vec3 up = mix(vec3(0.0, 1.0, 0.0), vec3(0.0, 0.0, 1.0), isCeiling);
   vec3 side = mix(t, vec3(1.0, 0.0, 0.0), isCeiling);
@@ -738,15 +765,16 @@ export function createMapEnvironment(options: EnvironmentOptions): MapEnvironmen
   const ground: SurfaceTextures = createSurfaceTextures(theme.ground.kind, size, 23);
   const lightUniforms = createLightUniforms(bake.light, theme);
   const color = (hex: number) => ({ value: new THREE.Color(hex) });
-  const surface = (groundColor: number, wallColor: number, accent: number, tile = 1): SurfaceUniforms => ({
+  const surface = (groundColor: number, wallColor: number, accent: number, tile = 1, plaster = 0): SurfaceUniforms => ({
     uWallDetail: { value: wall.detail }, uWallNormal: { value: wall.normal },
     uGroundDetail: { value: ground.detail }, uGroundNormal: { value: ground.normal },
     uWallColor: color(wallColor), uWallAccent: color(accent), uGroundColor: color(groundColor),
     uTile: { value: new THREE.Vector2(3.2 * tile, 4.2 * tile) },
     uRadar: { value: radar ?? ground.detail }, uRadarMix: { value: 0 },
+    uPlaster: { value: plaster }, uPlasterColor: color(theme.wall.plasterColor),
   });
 
-  const mapSurface = surface(theme.ground.color, theme.wall.color, theme.wall.accent);
+  const mapSurface = surface(theme.ground.color, theme.wall.color, theme.wall.accent, 1, theme.wall.plaster);
   const mapMesh = new THREE.Mesh(
     geometry,
     patchMaterial(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, shadowSide: THREE.DoubleSide }), lightUniforms, mapSurface),

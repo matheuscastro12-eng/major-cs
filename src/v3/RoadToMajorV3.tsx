@@ -138,6 +138,20 @@ export default function RoadToMajorV3() {
       </button>
     </>
   );
+  const pill = (
+    <a className="pill" href="#perfil" aria-label={"Perfil de " + p.nick}>
+      <Icon name="Equipe" size={20} />
+      <span>
+        {p.nick}{" "}
+        <small>
+          LV {p.level} · {p.xp} XP
+        </small>
+      </span>
+    </a>
+  );
+  // O Manager tem barra própria: na gestão, o cabeçalho global sai para não empilhar duas barras.
+  const managerShell =
+    mode === "carreira" && !!f && !["novo", "brasil", "partida"].includes(tab);
   function finish(m: LiveMatchState) {
     const lines = computeHltvPostMatchSummary(m).players.filter(
       (l) => l.team === "USER",
@@ -240,56 +254,50 @@ export default function RoadToMajorV3() {
         } as CSSProperties
       }
     >
-      <header>
-        <a
-          className="brand"
-          href="#hub"
-          aria-label="Road to Major · Central de jogo"
-        >
-          <span aria-hidden="true" />
-          RTM
-        </a>
-        <div className="mastLinks">
-          <a href="#hub" aria-current={mode === "hub" ? "page" : undefined}>
-            Central
-          </a>
+      {!managerShell && (
+        <header>
           <a
-            href="#hltv/noticias"
-            aria-current={
-              mode === "hltv" && tab !== "hall" ? "page" : undefined
-            }
+            className="brand"
+            href="#hub"
+            aria-label="Road to Major · Central de jogo"
           >
-            HLTV Vivo
+            <span aria-hidden="true" />
+            RTM
           </a>
-          <a
-            href="#hltv/hall"
-            aria-current={
-              mode === "hltv" && tab === "hall" ? "page" : undefined
-            }
-          >
-            Hall da Fama
-          </a>
-          {["carreira", "solo", "ut"].includes(mode) && (
-            <a className="modeLabel" href={"#" + mode}>
-              {mode === "carreira"
-                ? "Manager"
-                : mode === "solo"
-                  ? "Solo"
-                  : "Ultimate Team"}
+          <div className="mastLinks">
+            <a href="#hub" aria-current={mode === "hub" ? "page" : undefined}>
+              Central
             </a>
-          )}
-        </div>
-        {controls}
-        <a className="pill" href="#perfil" aria-label={"Perfil de " + p.nick}>
-          <Icon name="Equipe" size={20} />
-          <span>
-            {p.nick}{" "}
-            <small>
-              LV {p.level} · {p.xp} XP
-            </small>
-          </span>
-        </a>
-      </header>
+            <a
+              href="#hltv/noticias"
+              aria-current={
+                mode === "hltv" && tab !== "hall" ? "page" : undefined
+              }
+            >
+              HLTV Vivo
+            </a>
+            <a
+              href="#hltv/hall"
+              aria-current={
+                mode === "hltv" && tab === "hall" ? "page" : undefined
+              }
+            >
+              Hall da Fama
+            </a>
+            {["carreira", "solo", "ut"].includes(mode) && (
+              <a className="modeLabel" href={"#" + mode}>
+                {mode === "carreira"
+                  ? "Manager"
+                  : mode === "solo"
+                    ? "Solo"
+                    : "Ultimate Team"}
+              </a>
+            )}
+          </div>
+          {controls}
+          {pill}
+        </header>
+      )}
       {tab === "partida" && match ? (
         <Suspense fallback="Carregando arena…">
           <Live
@@ -334,7 +342,14 @@ export default function RoadToMajorV3() {
           {controls}
         </Profile>
       ) : mode === "carreira" ? (
-        <Manager s={f} set={fm} tab={tab} sub={sub} />
+        <Manager
+          s={f}
+          set={fm}
+          tab={tab}
+          sub={sub}
+          controls={controls}
+          profile={pill}
+        />
       ) : mode === "solo" ? (
         <Solo s={s} set={solo} nick={p.nick} tab={tab} sub={sub} />
       ) : mode === "ut" ? (

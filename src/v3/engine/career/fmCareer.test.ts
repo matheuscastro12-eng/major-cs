@@ -10,7 +10,8 @@ import {
 import type { LiveMatchState, MapMeta } from '../../types.ts';
 import {
   advanceCareerWeek, answerInboxMessage, computeFmTeamRating, computeMajorStickerMoney, createFmCareer, finishFmCareerMatch,
-  generateOpponentHeatmap, getCurrentVenueTheme, getUserClub, hireOrUpgradeStaff, launchScoutingMission, loanFeeK,
+  generateOpponentHeatmap, getCurrentVenueTheme, getFmTactics, getUserClub, orderedStarters, resetFmSidePlan, resolveFmSidePlan,
+  setFmMapTag, setFmSidePlan, suggestFmMapTags, hireOrUpgradeStaff, launchScoutingMission, loanFeeK,
   negotiateContractRenewal, promoteAcademyProspect, renewalAskK, selectAntiStrat, setPreviewVenueTheme, setWeeklyTraining,
   signFreeAgent, startEuropeBootcamp, startFmCareerMatch, stepFmVeto, submitTransferBid, toggleStarterStatus, transferAskK,
 } from './fmCareer.ts';
@@ -375,10 +376,54 @@ describe('caixa de entrada', () => {
     expect(changed.map((p) => p.id)).toEqual([message.playerId]);
   });
 
+  it('save novo abre com seis cartas: três decisões e três informes do staff', () => {
+    const s = createFmCareer('furia');
+    expect(s.inbox).toHaveLength(6);
+    expect(s.inbox.map((m) => m.from)).toEqual(['DIRETORIA', 'TECNICO', 'TECNICO', 'TORNEIO', 'JOGADOR', 'IMPRENSA']);
+    expect(s.inbox.filter((m) => m.choices.length).map((m) => m.choices.map((c) => c.id))).toEqual([
+      ['aceitar', 'prazo'], ['liberdade', 'estrutura'], ['ambicioso', 'pes-no-chao', 'base'],
+    ]);
+    const scout = s.inbox.find((m) => m.kind === 'SCOUT')!;
+    expect(scout).toMatchObject({ opponentId: s.nextOpponentId, mapId: s.demoReview!.mapId, link: 'DEMO' });
+    expect(scout.body).toContain(`${s.demoReview!.confidencePct}% de confiança`);
+    const board = s.inbox[0];
+    const after = answerInboxMessage(s, board.id, 'aceitar');
+    expect(after.board.confidence).toBe(s.board.confidence + 4);
+    expect(answerInboxMessage(after, board.id, 'aceitar')).toBe(after);
+    expect(after.inbox.filter((m) => !m.answered && m.choices.length)).toHaveLength(2);
+  });
+
   it('partida gera coletiva; mês novo gera reunião da diretoria', () => {
     const s = advance(journey(), 4);
     expect(s.inbox.some((m) => m.subject.startsWith('Coletiva'))).toBe(true);
     expect(s.inbox.some((m) => m.subject === 'Reunião mensal')).toBe(true);
+  });
+});
+
+describe('prancheta do treinador', () => {
+  it('posições padrão cobrem os cinco titulares e o plano salvo sobrevive à troca de titular', () => {
+    const s = createFmCareer('furia');
+    const plan = resolveFmSidePlan(s, 'de_nuke', 'CT');
+    const starters = orderedStarters(s);
+    expect(Object.keys(plan.assignments)).toEqual(starters.map((p) => p.id));
+    expect(Object.values(plan.assignments)).toEqual(['Heaven', 'Garage', 'Hell', 'Ramp', 'BombsiteB']);
+    const moved = setFmSidePlan(s, 'de_nuke', 'CT', { ...plan, assignments: { ...plan.assignments, [starters[0].id]: 'Ramp' }, pace: 'LENTO' });
+    expect(resolveFmSidePlan(moved, 'de_nuke', 'CT')).toMatchObject({ pace: 'LENTO', assignments: { [starters[0].id]: 'Ramp' } });
+    expect(resolveFmSidePlan(moved, 'de_nuke', 'TR').pace).toBe('PADRAO');
+    const swapped = toggleStarterStatus(moved, getUserClub(moved).players.find((p) => !p.isStarter)!.id);
+    expect(Object.keys(resolveFmSidePlan(swapped, 'de_nuke', 'CT').assignments)).toHaveLength(5);
+    expect(resetFmSidePlan(moved, 'de_nuke', 'CT').tactics!.byMap.de_nuke!.CT).toBeUndefined();
+  });
+
+  it('diretriz aceita um Pick e um Permaban; sugestão segue o domínio', () => {
+    const s = createFmCareer('furia');
+    const tags = suggestFmMapTags(s);
+    expect(Object.values(tags).filter((t) => t === 'PICK')).toHaveLength(1);
+    expect(Object.values(tags).filter((t) => t === 'CONFORTO')).toHaveLength(2);
+    const once = setFmMapTag(s, 'de_nuke', 'PICK');
+    const twice = setFmMapTag(once, 'de_mirage', 'PICK');
+    expect(getFmTactics(twice).tags).toMatchObject({ de_nuke: 'NEUTRO', de_mirage: 'PICK' });
+    expect(getFmTactics(createFmCareer('furia'))).toEqual({ byMap: {}, tags: {} });
   });
 });
 
