@@ -8,14 +8,16 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "ut-server": "node server/ut-match-server.mjs"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.1.0",
     "@types/three": "^0.188.0",
     "react": "^19.2.6",
     "react-dom": "^19.2.6",
-    "three": "^0.188.0"
+    "three": "^0.188.0",
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -23,6 +25,7 @@
     "@types/pg": "^8.20.0",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
+    "@types/ws": "^8.18.2",
     "@vercel/node": "^5.8.15",
     "@vitejs/plugin-react": "^6.0.1",
     "eslint": "^10.3.0",

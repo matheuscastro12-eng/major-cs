@@ -1,4 +1,6 @@
 // Contrato de dados da Cabine V3. A UI só depende deste arquivo, de data/ e de engine/.
+import type { ArenaPressure, VenueThemeId } from './data/tournaments.ts';
+import type { SoloMatchTrack } from './engine/solo/types.ts';
 
 export type MapId =
   | 'de_mirage'
@@ -204,6 +206,23 @@ export interface KillFeedEvent {
   throughSmoke: boolean;
 }
 
+export type EmotionalState = 'ON_FIRE' | 'FOCO' | 'TENSO' | 'TILTADO';
+
+/** Acumulado da partida, base do resumo HLTV. */
+export interface UnitMatchStats {
+  damage: number;
+  headshots: number;
+  /** Rounds com abate, assistência, sobrevivência ou troca. */
+  kastRounds: number;
+  openingKills: number;
+  openingDeaths: number;
+  /** Rounds com dois abates ou mais. */
+  multiKillRounds: number;
+  clutchesWon: number;
+  /** Rounds seguidos morrendo sem abate. */
+  deathStreak: number;
+}
+
 export interface LiveUnit {
   id: string;
   nick: string;
@@ -228,6 +247,78 @@ export interface LiveUnit {
   route: string[];
   /** Força no duelo, 0..100. */
   skill: number;
+  /** Sem idade, a pressão da arena é neutra para o jogador. */
+  age?: number;
+  /** -100 (tiltado) a +100 (pegando fogo). */
+  tilt: number;
+  emotionalState: EmotionalState;
+  stats: UnitMatchStats;
+}
+
+export type CoachTimeoutSpeech = 'ACALMAR' | 'COBRAR' | 'MOTIVAR' | 'AJUSTE_FRIO';
+export type LiveQuickCall = 'ROTACIONAR' | 'FAKE' | 'SEGURAR_BOMB' | 'SAVE';
+/** FULL compra completo ou guarda; FORCE gasta o que tiver; ECO não compra. */
+export type BuyType = 'FULL' | 'FORCE' | 'ECO';
+
+/** Decisões tomadas antes do round. Lado sem ordem compra como a IA. */
+export interface RoundOrders {
+  buy?: Partial<Record<Side, BuyType>>;
+  /** Execução do TR. Sem ela, vale o plano do usuário ou um sorteio. */
+  trPlanId?: string | null;
+}
+
+export interface VenueContext {
+  venueId: VenueThemeId;
+  arenaLabel: string;
+  city: string;
+  crowdSize: number;
+  pressure: ArenaPressure;
+}
+
+export interface LiveComm {
+  id: string;
+  round: number;
+  clock: string;
+  speaker: 'CASTER' | 'IGL' | 'TORCIDA';
+  text: string;
+}
+
+export interface RoundKill {
+  /** Segundos desde o começo do round. */
+  t: number;
+  killerId: string;
+  victimId: string;
+  assistId: string | null;
+  weapon: WeaponId;
+  headshot: boolean;
+  /** A vítima foi vingada em até 5 segundos. */
+  traded: boolean;
+}
+
+/** Instantâneo do round. units segue a ordem de LiveMatchState.units: [x, y, z, hp], hp 0 = morto. */
+export interface ReplayFrame {
+  t: number;
+  units: [x: number, y: number, z: number, hp: number][];
+}
+
+export type HighlightKind = '3K' | '4K' | 'ACE' | 'CLUTCH';
+
+export interface HighlightClip {
+  id: string;
+  round: number;
+  mapId: MapId;
+  kind: HighlightKind;
+  /** Pronto para exibir: "ACE de donk". */
+  label: string;
+  playerId: string;
+  nick: string;
+  /** Lado do jogador naquele round. */
+  side: Side;
+  /** Lado de cada unidade naquele round, na ordem dos frames. */
+  unitSides: Side[];
+  kills: RoundKill[];
+  /** Em ordem de tempo, um por segundo e um em cada abate. */
+  frames: ReplayFrame[];
 }
 
 export type RoundPhase = 'setup' | 'execute' | 'postplant' | 'ended';
@@ -241,6 +332,7 @@ export interface RoundResult {
 }
 
 export interface LiveMatchState {
+  replayFrame?: ReplayFrame;
   id: string;
   mapId: MapId;
   opponent: ClubInfo;
@@ -296,6 +388,36 @@ export interface LiveMatchState {
   lastTimeoutRound: number | null;
   roundLog: RoundResult[];
   rngState: number;
+
+  // Psicologia, comunicação e replay.
+  venueContext?: VenueContext;
+  /** Mais recente primeiro. */
+  liveComms: LiveComm[];
+  /** Pontos percentuais do anti-strat, na mesma escala de tacticalBonus. */
+  antiStratBonus: number;
+  antiStratLabel: string | null;
+  /** 0 = sem psicólogo. */
+  psychologistLevel: number;
+  /** Pontos percentuais da fala do coach enquanto coachSpeechRounds > 0. */
+  coachSpeechBonus: number;
+  coachSpeechRounds: number;
+  /** Pontos percentuais a favor do usuário só no round atual (momentos-chave da carreira solo). */
+  roundBonus?: number;
+  lastSpeechRound: number | null;
+  /** Chamada rápida em vigor neste round. */
+  quickCall: { side: Side; call: LiveQuickCall } | null;
+  /** Jogador sozinho contra dois ou mais. */
+  clutch: { unitId: string; against: number } | null;
+  /** Lado em eco contra compra cheia neste round. */
+  ecoSide: Side | null;
+  roundKills: RoundKill[];
+  roundElapsedSec: number;
+  replayBuffer: ReplayFrame[];
+  /** Mais recente primeiro. */
+  highlights: HighlightClip[];
+  commSeq: number;
+  /** Só na carreira solo: quem é o jogador e quais momentos-chave já aconteceram. */
+  solo?: SoloMatchTrack;
 }
 
 export type CircuitStage = 'VRS' | 'RMR' | 'MAJOR';

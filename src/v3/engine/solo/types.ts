@@ -1,0 +1,396 @@
+// Contrato da carreira solo "Rumo ao Estrelato". Nada de cartas ou packs aqui: isso é do Ultimate Team.
+import type { ClubTier, RegionId } from '../../data/realTeams.ts';
+import type { ArenaPressure, MajorStage, Tournament, TournamentKind, VenueThemeId } from '../../data/tournaments.ts';
+import type {
+  FormResult, LiveMatchState, MapId, NewsItem, PlayerAttributes, PlayerRole,
+} from '../../types.ts';
+
+// ─── Jogador ─────────────────────────────────────────────────────────────────
+
+export type SoloArchetype = 'FRIO_CLUTCH' | 'AGRO_ENTRY' | 'AWP_IMPACTO' | 'CEREBRO_IGL' | 'ANCORA_MURO';
+
+export type SkinTone = 'CLARA' | 'MEDIA' | 'MORENA' | 'PARDA' | 'NEGRA';
+export type HairStyle = 'CURTO' | 'DEGRADE' | 'CACHEADO' | 'LONGO' | 'COQUE' | 'RASPADO' | 'BONE';
+export type HairColor = 'PRETO' | 'CASTANHO' | 'LOIRO' | 'RUIVO' | 'PLATINADO' | 'AZUL';
+export type FacialHair = 'NENHUM' | 'BIGODE' | 'CAVANHAQUE' | 'BARBA_CURTA' | 'BARBA_CHEIA';
+export type HeadsetStyle = 'CLASSICO' | 'ESTUDIO' | 'NEON' | 'PALCO' | 'SEM_HEADSET';
+
+/** Tudo o que o retrato com camisa precisa para desenhar o jogador. */
+export interface SoloAppearance {
+  skinTone: SkinTone;
+  hairStyle: HairStyle;
+  hairColor: HairColor;
+  facialHair: FacialHair;
+  headsetStyle: HeadsetStyle;
+}
+
+export type SoloPerkId =
+  | 'GELADO_1VX' | 'PRIMEIRO_ABATE' | 'LEITURA_TIMING' | 'PULSO_PALCO' | 'MESTRE_UTILITARIA'
+  | 'ECO_LETAL' | 'MURO_BOMB' | 'VOZ_DO_TIME' | 'ROTINA_CAMPEAO' | 'LENDA_VIVA';
+
+export interface SoloPlayer {
+  /** Sempre SOLO_PLAYER_ID: é também o id da unidade na partida 3D. */
+  id: string;
+  nick: string;
+  age: number;
+  /** ISO de duas letras. */
+  nationality: string;
+  city: string;
+  region: RegionId;
+  role: PlayerRole;
+  archetype: SoloArchetype;
+  appearance: SoloAppearance;
+  /** Sem os bônus de perk. Use getSoloAttributes para o valor em jogo. */
+  attributes: PlayerAttributes;
+  /** 0..1: quanto falta para cada atributo subir um ponto. */
+  progress: number[];
+  overall: number;
+  potential: number;
+  perks: SoloPerkId[];
+  morale: number;
+  fatigue: number;
+}
+
+export interface CreateSoloInput {
+  nick: string;
+  /** 16..19. */
+  age: number;
+  nationality?: string;
+  city: string;
+  role: PlayerRole;
+  archetype: SoloArchetype;
+  appearance?: Partial<SoloAppearance>;
+  /** MIX começa sem clube. ACADEMIA entra na base de um clube Tier 3 da região. */
+  startPath?: 'MIX' | 'ACADEMIA';
+  seed?: number;
+}
+
+// ─── Clube e mercado ─────────────────────────────────────────────────────────
+
+export type SoloRolePromise = 'ACADEMIA' | 'RESERVA' | 'ROTACAO' | 'TITULAR' | 'ESTRELA';
+
+export interface SoloContract {
+  clubId: string;
+  rolePromise: SoloRolePromise;
+  /** Milhares de USD por mês. */
+  salaryK: number;
+  monthsLeft: number;
+}
+
+export interface SoloOffer extends SoloContract {
+  id: string;
+  kind: 'PROPOSTA' | 'RENOVACAO';
+  clubName: string;
+  clubTag: string;
+  tier: ClubTier;
+  region: RegionId;
+  country: string;
+  /** 0..100, pelo ranking VRS. */
+  prestige: number;
+  /** Fora da região do jogador. */
+  international: boolean;
+  signingBonus: number;
+  pitch: string;
+  /** Última semana absoluta em que dá para responder. */
+  expiresAbsWeek: number;
+  /** Só dá para pedir mais uma vez. */
+  negotiated: boolean;
+}
+
+export interface SoloClubStanding {
+  id: string;
+  vrsPoints: number;
+  vrsRank: number;
+  tier: ClubTier;
+  region: RegionId;
+  form: FormResult[];
+}
+
+// ─── Rotina ──────────────────────────────────────────────────────────────────
+
+export type SoloAction = 'DM_AIM' | 'ESTUDO_DEMO' | 'TREINO_TATICO' | 'DESCANSO_MENTAL' | 'STREAM';
+
+export interface SoloSponsor {
+  id: string;
+  name: string;
+  minFollowers: number;
+  /** USD. */
+  weeklyIncome: number;
+}
+
+export interface SoloEffects {
+  coachTrust?: number;
+  chemistry?: number;
+  hype?: number;
+  morale?: number;
+  fatigue?: number;
+  /** USD. */
+  wealth?: number;
+  followers?: number;
+  xp?: number;
+}
+
+export interface SoloEventChoice {
+  id: string;
+  label: string;
+  effects: SoloEffects;
+  outcome: string;
+}
+
+export interface SoloLifeEvent {
+  id: string;
+  title: string;
+  body: string;
+  /** Só aparece para quem já tem clube. */
+  needsClub?: boolean;
+  minFollowers?: number;
+  choices: SoloEventChoice[];
+}
+
+// ─── Momentos-chave ──────────────────────────────────────────────────────────
+
+export type SoloMomentKind =
+  | 'CLUTCH' | 'ENTRY' | 'RETAKE' | 'ECO_DEAGLE' | 'CALL_IGL' | 'PICK_AWP' | 'LURK' | 'ANCORA';
+export type SoloRisk = 'BAIXO' | 'MEDIO' | 'ALTO';
+
+export interface SoloMomentChoice {
+  id: string;
+  label: string;
+  description: string;
+  risk: SoloRisk;
+  /** 5..95, já com atributos, perks, humor, cansaço e arena. É a chance usada na resolução. */
+  successPct: number;
+  /** Pronto para exibir. */
+  reward: string;
+  penalty: string;
+  /** Índices de PlayerAttributes que pesam na escolha. */
+  attributes: number[];
+}
+
+export interface SoloKeyMoment {
+  id: string;
+  kind: SoloMomentKind;
+  round: number;
+  title: string;
+  situation: string;
+  /** Adversários vivos. */
+  enemiesAlive: number;
+  /** Sugestão para o relógio da tela. A engine não cobra o tempo. */
+  timeLimitSec: number;
+  /** Sempre três. */
+  choices: SoloMomentChoice[];
+}
+
+export interface SoloMomentResult {
+  momentId: string;
+  kind: SoloMomentKind;
+  round: number;
+  choiceId: string;
+  choiceLabel: string;
+  success: boolean;
+  kills: number;
+  died: boolean;
+  callout: string;
+  tiltDelta: number;
+  coachTrustDelta: number;
+  hypeDelta: number;
+  xp: number;
+}
+
+/** Fica em LiveMatchState.solo e sobrevive a cada tick. */
+export interface SoloMatchTrack {
+  playerId: string;
+  absWeek: number;
+  fixture: SoloFixture;
+  /** Momento esperando a escolha. A partida fica pausada enquanto houver um. */
+  pending: SoloKeyMoment | null;
+  resolved: SoloMomentResult[];
+}
+
+// ─── Partidas ────────────────────────────────────────────────────────────────
+
+export type SoloFixtureKind = 'MIX' | 'ACADEMIA' | 'OFICIAL';
+export type SoloPhase = 'GRUPOS' | 'QUARTAS' | 'SEMIFINAL' | 'FINAL';
+
+export interface SoloFixture {
+  kind: SoloFixtureKind;
+  tournamentId: string;
+  tournamentName: string;
+  tournamentKind: TournamentKind;
+  /** Peso do nível: 1 é a elite. */
+  tier: ClubTier;
+  phase: SoloPhase;
+  stageLabel: string;
+  venue: VenueThemeId;
+  lan: boolean;
+  crowdSize: number;
+  pressure: ArenaPressure;
+  vrsWeight: number;
+  prizePoolK: number;
+  opponentId: string;
+  opponentName: string;
+  majorCycle?: Tournament['majorCycle'];
+  majorStage?: Tournament['majorStage'];
+}
+
+export interface SoloMatchRecord {
+  id: string;
+  season: number;
+  week: number;
+  fixture: SoloFixture;
+  clubId: string | null;
+  mapId: MapId;
+  scoreUser: number;
+  scoreOpponent: number;
+  result: FormResult;
+  kills: number;
+  deaths: number;
+  adr: number;
+  kast: number;
+  impact: number;
+  rating: number;
+  mvp: boolean;
+  trophy: boolean;
+  moments: SoloMomentResult[];
+  playedLive: boolean;
+}
+
+// ─── Corrida HLTV ────────────────────────────────────────────────────────────
+
+export interface HltvRaceTally {
+  /** Semanas com partida. */
+  weeks: number;
+  /** Somas ponderadas pelo nível do campeonato. */
+  weight: number;
+  ratingSum: number;
+  impactSum: number;
+  /** Pontos de título, já com o peso do campeonato. */
+  trophyPoints: number;
+  mvps: number;
+  majorWeeks: number;
+  majorRatingSum: number;
+}
+
+export interface HltvRival extends HltvRaceTally {
+  playerId: string;
+}
+
+export interface HltvRaceEntry {
+  rank: number;
+  playerId: string;
+  nick: string;
+  nationality: string;
+  clubId: string | null;
+  rating: number;
+  impact: number;
+  trophyPoints: number;
+  mvps: number;
+  score: number;
+  isUser: boolean;
+}
+
+export interface HltvRaceView {
+  top20: HltvRaceEntry[];
+  user: HltvRaceEntry;
+  /** Precisa de presença em campeonato oficial para entrar na lista. */
+  eligible: boolean;
+  /** Pontos que faltam para o 20º lugar. 0 quando já está dentro. */
+  gapToTop20: number;
+}
+
+export interface MajorMvpEntry {
+  rank: number;
+  playerId: string;
+  nick: string;
+  clubId: string | null;
+  rating: number;
+  isUser: boolean;
+}
+
+export interface SoloAward {
+  season: number;
+  week: number;
+  kind: 'TROFEU' | 'MVP_MAJOR' | 'MVP_EVENTO' | 'HLTV_TOP20';
+  label: string;
+  /** Posição no Top 20. */
+  rank?: number;
+}
+
+// ─── Save ────────────────────────────────────────────────────────────────────
+
+export interface SoloSeasonStats extends HltvRaceTally {
+  maps: number;
+  wins: number;
+  kills: number;
+  deaths: number;
+  /** Rating simples, sem peso de campeonato. */
+  plainRatingSum: number;
+}
+
+export interface SoloCareerStats {
+  maps: number;
+  wins: number;
+  kills: number;
+  deaths: number;
+  ratingSum: number;
+  bestRating: number;
+  momentsWon: number;
+  momentsPlayed: number;
+}
+
+/** Prospecto da mesma geração: sobe junto e serve de régua. */
+export interface SoloNemesis {
+  playerId: string;
+  nick: string;
+  nationality: string;
+  overall: number;
+  clubId: string | null;
+}
+
+export interface SoloCareerState {
+  version: 1;
+  seed: number;
+  season: number;
+  /** 1..26. */
+  week: number;
+  player: SoloPlayer;
+  contract: SoloContract | null;
+  /** Semana absoluta da última assinatura. */
+  signedAbsWeek: number | null;
+  /** ELO da ladder. Importa até o primeiro contrato. */
+  elo: number;
+  /** 0..100. */
+  coachTrust: number;
+  chemistry: number;
+  mediaHype: number;
+  /** USD. */
+  wealth: number;
+  followers: number;
+  sponsors: string[];
+  /** Total ganho na carreira. O saldo é xp - xpSpent. */
+  xp: number;
+  xpSpent: number;
+  /** Até duas por semana. */
+  weekActions: SoloAction[];
+  offers: SoloOffer[];
+  pendingEvent: SoloLifeEvent | null;
+  clubs: SoloClubStanding[];
+  majorSpot: Tournament['majorCycle'] | null;
+  majorRun: { cycle: NonNullable<Tournament['majorCycle']>; stage: MajorStage; eliminated: boolean } | null;
+  seasonStats: SoloSeasonStats;
+  careerStats: SoloCareerStats;
+  race: HltvRival[];
+  /** Nome do Major que está valendo na corrida de MVP. */
+  majorName: string | null;
+  nemesis: SoloNemesis;
+  awards: SoloAward[];
+  /** Degraus da escada já alcançados. */
+  milestones: string[];
+  lastMatchAbsWeek: number | null;
+  liveMatch: LiveMatchState | null;
+  /** Mais recente primeiro. */
+  history: SoloMatchRecord[];
+  /** Mais recente primeiro. */
+  news: NewsItem[];
+  nextSerial: number;
+}

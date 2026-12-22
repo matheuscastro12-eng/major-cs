@@ -143,7 +143,7 @@ export function currentVetoAction(veto: VetoState): 'BAN' | 'PICK' | null {
   return veto.format === 'BO1' ? 'BAN' : BO3_ACTIONS[veto.steps.length];
 }
 
-function applyVeto(veto: VetoState, mapId: MapId): VetoState {
+export function applyVeto(veto: VetoState, mapId: MapId): VetoState {
   const action = currentVetoAction(veto);
   if (!action) return veto;
   const user = veto.nextTurn === 'USER';
@@ -213,7 +213,7 @@ const ROLE_WEIGHTS: Record<PlayerRole, PlayerAttributes> = {
   ANCHOR: [2, 2, 4, 2, 2, 1, 1, 3, 1],
 };
 
-function roleScore(role: PlayerRole, attributes: PlayerAttributes): number {
+export function roleScore(role: PlayerRole, attributes: PlayerAttributes): number {
   const weights = ROLE_WEIGHTS[role];
   return Math.round(attributes.reduce((s, v, i) => s + v * weights[i], 0) / weights.reduce((s, w) => s + w, 0));
 }

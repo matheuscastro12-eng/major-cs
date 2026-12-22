@@ -10,9 +10,13 @@ import { UtilityIcon } from "./CsIcons";
 export default function Board({
   m,
   apply,
+  close,
+  children,
 }: {
   m: LiveMatchState;
   apply: (m: LiveMatchState) => void;
+  close: () => void;
+  children?: React.ReactNode;
 }) {
   const plans = MAP_TACTICAL_PLANS[m.mapId];
   const [p, P] = useState(
@@ -55,13 +59,13 @@ export default function Board({
       </g>
     );
   }
-  const close = () => (location.hash = "partida");
   return (
     <dialog ref={dialog} onCancel={close}>
       <h2>
         Timeout tático // {mapDisplayName(m.mapId)}{" "}
         <button onClick={close}>Fechar ×</button>
       </h2>
+      {children}
       <div className="paper">
         <div className="radar">
           <img
@@ -191,7 +195,7 @@ export default function Board({
             className="wide on"
             onClick={() => {
               apply(next);
-              close();
+
             }}
           >
             Aplicar tática e retomar

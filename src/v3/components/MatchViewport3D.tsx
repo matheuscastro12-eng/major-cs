@@ -354,8 +354,9 @@ function createScene(
         actor.placed = false;
         return;
       }
-      const { x, z } = getUnitPosition(unit, meta);
-      const y = THREE.MathUtils.lerp(groundOf(unit.originLandmark), groundOf(unit.targetLandmark), unit.progress);
+      const frame = match.replayFrame?.units[i];
+      const { x, z } = frame ? {x:frame[0],z:frame[2]} : getUnitPosition(unit, meta);
+      const y = frame?.[1] ?? THREE.MathUtils.lerp(groundOf(unit.originLandmark), groundOf(unit.targetLandmark), unit.progress);
       // Afasta quem divide o mesmo landmark.
       actor.target.set(x + Math.cos(i * 2.4) * 1.3, y, z + Math.sin(i * 2.4) * 1.3);
       const jumped = actor.group.position.distanceTo(actor.target) > TELEPORT_DISTANCE;

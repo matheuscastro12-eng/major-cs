@@ -1,0 +1,293 @@
+// Contratos, transferências, comissão e base.
+import { ACADEMY_PROSPECTS_POOL, marketBuyoutK, marketSalaryK } from '../../data/realTeams.ts';
+import type { RealClub, RealPlayer, RegionId } from '../../data/realTeams.ts';
+import { clamp, formatMoneyK } from '../career.ts';
+import {
+  benchOf, book, ensureFiveStarters, getUserClub, MAX_ROSTER, pushInbox, pushNews, rngFor, shiftChemistry,
+  staffLevel, startersOf, syncFinances, updateClub, updateUserPlayers, absWeek, mean,
+} from './shared.ts';
+import type {
+  FmCareerState, ScoutingMission, StaffRole, TransferNegotiation, TransferOffer,
+} from './types.ts';
+
+export const LOAN_WEEKS = 13;
+const MIN_CONTRACT_MONTHS = 6;
+const MAX_CONTRACT_MONTHS = 36;
+
+const validContract = (salaryK: number, months: number) => Number.isFinite(salaryK) && salaryK > 0
+  && Number.isInteger(months) && months >= MIN_CONTRACT_MONTHS && months <= MAX_CONTRACT_MONTHS;
+
+type Answer = Pick<TransferNegotiation, 'kind' | 'status' | 'offeredK' | 'counterK' | 'message'>;
+
+/** Toda proposta válida vira um registro em negotiations[0], com a resposta e o motivo. */
+function record(state: FmCareerState, player: RealPlayer, club: { id: string; name: string }, answer: Answer): FmCareerState {
+  const negotiation: TransferNegotiation = {
+    id: `neg-${state.nextSerial}`, season: state.season, week: state.week,
+    playerId: player.id, playerNick: player.nick, clubId: club.id, clubName: club.name, ...answer,
+  };
+  return { ...state, nextSerial: state.nextSerial + 1, negotiations: [negotiation, ...state.negotiations].slice(0, 40) };
+}
+
+// ─── Contratos ───────────────────────────────────────────────────────────────
+
+/** Salário que o jogador pede para renovar. Moral baixa, potencial alto e contrato curto encarecem. */
+export function renewalAskK(player: RealPlayer, months: number): number {
+  const factor = (1 + (75 - player.morale) * 0.006) * (1 + (player.potential - player.overall) * 0.012) * (months < 12 ? 1.1 : 1);
+  return Math.max(1, Math.round(marketSalaryK(player.overall) * factor));
+}
+
+/** Aceita no pedido, contrapropõe a partir de 80% e recusa abaixo disso, com queda de moral. */
+export function negotiateContractRenewal(
+  state: FmCareerState, playerId: string, offeredSalaryK: number, months: number,
+): FmCareerState {
+  const club = getUserClub(state);
+  const player = club.players.find((p) => p.id === playerId);
+  if (!player || player.loan || !validContract(offeredSalaryK, months)) return state;
+  const askK = renewalAskK(player, months);
+  const answer = (status: Answer['status'], counterK: number | null, message: string): Answer =>
+    ({ kind: 'RENOVACAO', status, offeredK: offeredSalaryK, counterK, message });
+  if (offeredSalaryK >= askK) {
+    const next = updateUserPlayers(state, (p) => (p.id === player.id ? {
+      ...p, salaryK: offeredSalaryK, contractMonths: months, morale: clamp(p.morale + 6, 0, 100),
+      buyoutK: marketBuyoutK(p.overall, p.potential, months, offeredSalaryK),
+    } : p));
+    return pushNews(
+      syncFinances(record(next, player, club, answer('ACEITA', null, `${player.nick} assinou por ${months} meses.`))),
+      { category: 'Equipe', title: `${player.nick} renova`, body: `Vínculo de ${months} meses, ${formatMoneyK(offeredSalaryK)} por mês.` },
+    );
+  }
+  if (offeredSalaryK >= askK * 0.8) {
+    return record(state, player, club, answer('CONTRAPROPOSTA', askK, `${player.nick} quer ${formatMoneyK(askK)} por mês.`));
+  }
+  const upset = updateUserPlayers(state, (p) => (p.id === player.id ? { ...p, morale: clamp(p.morale - 4, 0, 100) } : p));
+  return record(upset, player, club, answer('RECUSADA', askK, `${player.nick} achou a oferta baixa e encerrou a conversa.`));
+}
+
+function addToRoster(state: FmCareerState, player: RealPlayer): FmCareerState {
+  return updateClub(state, state.userClubId, (c) => ({
+    ...c, players: [...c.players, { ...player, clubId: c.id, isStarter: false }],
+  }));
+}
+
+/** Contrata sem taxa de transferência. O reforço chega no banco. */
+export function signFreeAgent(state: FmCareerState, freeAgentId: string, salaryK: number, months: number): FmCareerState {
+  const player = state.freeAgents.find((p) => p.id === freeAgentId);
+  if (!player || !validContract(salaryK, months)) return state;
+  const club = getUserClub(state);
+  // Jogador bem acima do elenco cobra para descer de nível.
+  const gap = Math.max(0, player.overall - mean(startersOf(club).map((p) => p.overall)) - 3);
+  const askK = Math.max(1, Math.round(marketSalaryK(player.overall) * (1 + gap * 0.03)));
+  const reply = (status: Answer['status'], counterK: number | null, message: string) =>
+    ({ kind: 'AGENTE_LIVRE', status, offeredK: salaryK, counterK, message }) as const;
+  const free = { id: player.clubId, name: 'Agente livre' };
+  if (club.players.length >= MAX_ROSTER) {
+    return record(state, player, free, reply('RECUSADA', null, `Elenco cheio: o limite é de ${MAX_ROSTER} jogadores.`));
+  }
+  if (salaryK < askK) {
+    return salaryK >= askK * 0.75
+      ? record(state, player, free, reply('CONTRAPROPOSTA', askK, `${player.nick} pede ${formatMoneyK(askK)} por mês.`))
+      : record(state, player, free, reply('RECUSADA', askK, `${player.nick} não aceita conversar por esse valor.`));
+  }
+  const signed: RealPlayer = {
+    ...player, salaryK, contractMonths: months, morale: clamp(player.morale + 5, 0, 100),
+    buyoutK: marketBuyoutK(player.overall, player.potential, months, salaryK),
+  };
+  const next = addToRoster({ ...state, freeAgents: state.freeAgents.filter((p) => p.id !== player.id) }, signed);
+  return pushNews(
+    syncFinances(shiftChemistry(record(next, player, free, reply('ACEITA', null, `${player.nick} é nosso, sem taxa.`)), -2)),
+    { category: 'Mercado', title: `${player.nick} assina com ${club.name}`, body: `${player.role}, ${player.age} anos, chega livre por ${months} meses.` },
+  );
+}
+
+// ─── Transferências ──────────────────────────────────────────────────────────
+
+/** Quanto o clube dono pede. Titular, clube forte e contrato longo encarecem. */
+export function transferAskK(club: RealClub, player: RealPlayer): number {
+  const factor = (player.isStarter ? 1.15 : 0.9) * (club.tier === 1 ? 1.1 : 1) * (player.contractMonths <= 6 ? 0.7 : 1);
+  return Math.max(5, Math.round(player.buyoutK * factor));
+}
+
+export const loanFeeK = (player: RealPlayer) => Math.max(3, Math.round(player.buyoutK * 0.15));
+const swapValueK = (player: RealPlayer) => Math.round(player.buyoutK * 0.85);
+
+/**
+ * Proposta a um clube rival. O clube aceita no preço, contrapropõe a partir de 70% e recusa abaixo.
+ * Empréstimo só de reserva, por 13 semanas. Estrela de clube do topo não desce para um time distante no VRS.
+ */
+export function submitTransferBid(
+  state: FmCareerState, targetClubId: string, playerId: string, offer: TransferOffer,
+): FmCareerState {
+  const user = getUserClub(state);
+  const seller = state.clubs.find((c) => c.id === targetClubId && c.id !== user.id);
+  const player = seller?.players.find((p) => p.id === playerId);
+  if (!seller || !player || !Number.isFinite(offer.cashK) || offer.cashK < 0) return state;
+  const swap = offer.type === 'TROCA' ? user.players.find((p) => p.id === offer.swapPlayerId) : undefined;
+  if (offer.type === 'TROCA' && !swap) return state;
+
+  const reply = (status: Answer['status'], counterK: number | null, message: string) =>
+    record(state, player, seller, { kind: offer.type, status, offeredK: offer.cashK, counterK, message });
+  if (player.loan || swap?.loan) return reply('RECUSADA', null, 'Jogador emprestado não pode ser negociado.');
+  if (offer.cashK > user.balanceK) return reply('RECUSADA', null, 'A diretoria barrou: não há caixa para essa proposta.');
+  if (!swap && user.players.length >= MAX_ROSTER) {
+    return reply('RECUSADA', null, `Elenco cheio: o limite é de ${MAX_ROSTER} jogadores.`);
+  }
+  if (player.overall >= 80 && user.vrsRank - seller.vrsRank > 20) {
+    return reply('RECUSADA', null, `${player.nick} só sai para um clube mais perto do topo do VRS.`);
+  }
+  if (offer.type === 'EMPRESTIMO' && player.isStarter) {
+    return reply('RECUSADA', null, `${seller.name} não empresta titular.`);
+  }
+
+  const askK = offer.type === 'EMPRESTIMO'
+    ? loanFeeK(player)
+    : Math.max(0, transferAskK(seller, player) - (swap ? swapValueK(swap) : 0));
+  if (offer.cashK < askK) {
+    return offer.cashK + (swap ? swapValueK(swap) : 0) >= (askK + (swap ? swapValueK(swap) : 0)) * 0.7
+      ? reply('CONTRAPROPOSTA', askK, `${seller.name} fecha por ${formatMoneyK(askK)}${swap ? ` mais ${swap.nick}` : ''}.`)
+      : reply('RECUSADA', askK, `${seller.name} considerou a proposta muito baixa.`);
+  }
+
+  const incoming: RealPlayer = {
+    ...player, morale: clamp(player.morale + 3, 0, 100),
+    ...(offer.type === 'EMPRESTIMO' ? { loan: { ownerClubId: seller.id, weeksLeft: LOAN_WEEKS } } : {}),
+  };
+  let next = reply('ACEITA', null, `${seller.name} aceitou. ${player.nick} se apresenta hoje.`);
+  const serial = `s${absWeek(state)}`;
+  next = updateClub(next, seller.id, (c) => ensureFiveStarters({
+    ...c, balanceK: c.balanceK + offer.cashK,
+    players: [...c.players.filter((p) => p.id !== player.id), ...(swap ? [{ ...swap, clubId: c.id, isStarter: player.isStarter }] : [])],
+  }, serial));
+  next = updateClub(next, user.id, (c) => ({ ...c, players: c.players.filter((p) => p.id !== swap?.id) }));
+  next = addToRoster(next, incoming);
+  // Quem chega na troca por um titular assume a vaga dele.
+  next = updateClub(next, user.id, (c) => ensureFiveStarters(
+    { ...c, players: c.players.map((p) => (p.id === player.id && swap?.isStarter ? { ...p, isStarter: true } : p)) }, serial,
+  ));
+  const verb = { COMPRA: 'Compra', TROCA: 'Troca', EMPRESTIMO: 'Empréstimo' }[offer.type];
+  next = book(next, `${verb}: ${player.nick} (${seller.name})`, -offer.cashK, 'TRANSFERENCIA');
+  return pushNews(shiftChemistry(next, -4), {
+    category: 'Mercado',
+    title: `${player.nick} é do ${user.name}`,
+    body: `${verb} fechado com ${seller.name}${offer.cashK ? ` por ${formatMoneyK(offer.cashK)}` : ''}${swap ? `, com ${swap.nick} no negócio` : ''}.`,
+  });
+}
+
+/** Devolve os emprestados cujo prazo acabou. Chamado na virada da semana. */
+export function settleLoans(state: FmCareerState): FmCareerState {
+  let next = updateUserPlayers(state, (p) => (p.loan ? { ...p, loan: { ...p.loan, weeksLeft: p.loan.weeksLeft - 1 } } : p));
+  for (const player of getUserClub(next).players.filter((p) => p.loan && p.loan.weeksLeft <= 0)) {
+    const { loan, ...rest } = player;
+    next = updateClub(next, loan!.ownerClubId, (c) => ({ ...c, players: [...c.players, { ...rest, clubId: c.id, isStarter: false }] }));
+    next = updateClub(next, next.userClubId, (c) =>
+      ensureFiveStarters({ ...c, players: c.players.filter((p) => p.id !== player.id) }, `l${absWeek(next)}`));
+    next = pushNews(next, { category: 'Mercado', title: `Fim do empréstimo de ${player.nick}`, body: 'O jogador voltou ao clube de origem.' });
+  }
+  return next;
+}
+
+/** Promove um reserva no lugar do titular da mesma função, ou do mais fraco. Num titular, faz o caminho inverso. */
+export function toggleStarterStatus(state: FmCareerState, playerId: string): FmCareerState {
+  const club = getUserClub(state);
+  const player = club.players.find((p) => p.id === playerId);
+  if (!player) return state;
+  const others = player.isStarter ? benchOf(club) : startersOf(club);
+  const sameRole = others.filter((p) => p.role === player.role);
+  const pool = sameRole.length ? sameRole : others;
+  const [partner] = [...pool].sort((a, b) => (player.isStarter ? b.overall - a.overall : a.overall - b.overall));
+  if (!partner) return state;
+  const [up, down] = player.isStarter ? [partner, player] : [player, partner];
+  const next = updateUserPlayers(state, (p) => (p.id === up.id ? { ...p, isStarter: true, morale: clamp(p.morale + 4, 0, 100) }
+    : p.id === down.id ? { ...p, isStarter: false, morale: clamp(p.morale - 5, 0, 100) } : p));
+  return pushNews(shiftChemistry(next, -2), {
+    category: 'Equipe', title: `${up.nick} entra no time titular`, body: `${down.nick} vai para o banco.`,
+  });
+}
+
+// ─── Comissão ────────────────────────────────────────────────────────────────
+
+export const MAX_STAFF_LEVEL = 5;
+
+export const STAFF_CATALOG: Record<StaffRole, { label: string; name: string; effect: string }> = {
+  ASSISTENTE_TATICO: { label: 'Assistente tático', name: 'Renato Alcântara', effect: 'Treino rende mais e o entrosamento sobe toda semana.' },
+  ANALISTA_DEMO: { label: 'Analista de demo', name: 'Iara Montenegro', effect: 'Mapa de calor mais preciso e anti-strat com bônus maior.' },
+  PSICOLOGO: { label: 'Psicólogo', name: 'Caio Verdasca', effect: 'Moral sobe toda semana, o tilt pesa menos e a fala do coach rende mais.' },
+  OLHEIRO_CHEFE: { label: 'Olheiro-chefe', name: 'Dora Quintanilha', effect: 'Missões mais curtas, que revelam mais prospectos.' },
+};
+
+export const staffCostK = (nextLevel: number) => 12 * nextLevel;
+
+/** Contrata no nível 1 ou sobe um nível. Sem caixa ou no nível máximo, devolve o mesmo estado. */
+export function hireOrUpgradeStaff(state: FmCareerState, role: StaffRole): FmCareerState {
+  const level = staffLevel(state, role) + 1;
+  const costK = staffCostK(level);
+  if (level > MAX_STAFF_LEVEL || getUserClub(state).balanceK < costK) return state;
+  const { label, name, effect } = STAFF_CATALOG[role];
+  const member = { role, name, level, salaryK: 2 * level };
+  const staff = [...state.staff.filter((m) => m.role !== role), member];
+  return pushNews(book({ ...state, staff }, `${label}: ${level === 1 ? 'contratação' : `nível ${level}`}`, -costK, 'COMISSAO'), {
+    category: 'Equipe', title: level === 1 ? `${name} entra na comissão` : `${label} no nível ${level}`, body: effect,
+  });
+}
+
+// ─── Base ────────────────────────────────────────────────────────────────────
+
+export const SCOUTING_COST_K = 8;
+const MAX_MISSIONS = 2;
+
+/** Prospectos da região que ninguém revelou nem contratou neste save. */
+function hiddenProspects(state: FmCareerState, region: RegionId) {
+  const known = new Set([...state.academy, ...state.clubs.flatMap((c) => c.players), ...state.freeAgents].map((p) => p.id));
+  return ACADEMY_PROSPECTS_POOL.filter((p) => p.region === region && !known.has(p.id));
+}
+
+/** Até duas missões ao mesmo tempo, uma por região. Sem caixa ou região esgotada, não muda nada. */
+export function launchScoutingMission(state: FmCareerState, region: RegionId): FmCareerState {
+  const blocked = state.scoutingMissions.length >= MAX_MISSIONS || state.scoutingMissions.some((m) => m.region === region)
+    || getUserClub(state).balanceK < SCOUTING_COST_K || !hiddenProspects(state, region).length;
+  if (blocked) return state;
+  const weeksLeft = Math.max(1, 3 - Math.floor(staffLevel(state, 'OLHEIRO_CHEFE') / 2));
+  const mission: ScoutingMission = { id: `scout-${state.nextSerial}`, region, weeksLeft, costK: SCOUTING_COST_K };
+  return pushNews(
+    book({ ...state, scoutingMissions: [...state.scoutingMissions, mission] }, `Observação de base: ${region}`, -SCOUTING_COST_K, 'OLHEIRO'),
+    { category: 'Olheiro', title: `Olheiros a caminho: ${region}`, body: `Relatório em ${weeksLeft} ${weeksLeft === 1 ? 'semana' : 'semanas'}.` },
+  );
+}
+
+/** Chamado na virada da semana. */
+export function advanceScouting(state: FmCareerState): FmCareerState {
+  const missions = state.scoutingMissions.map((m) => ({ ...m, weeksLeft: m.weeksLeft - 1 }));
+  let next: FmCareerState = { ...state, scoutingMissions: missions.filter((m) => m.weeksLeft > 0) };
+  for (const mission of missions.filter((m) => m.weeksLeft <= 0)) {
+    const rng = rngFor(next, mission.id);
+    const count = 2 + Math.floor(staffLevel(next, 'OLHEIRO_CHEFE') / 3);
+    const found = hiddenProspects(next, mission.region)
+      .map((p) => ({ p, order: rng() })).sort((a, b) => a.order - b.order).slice(0, count)
+      .map(({ p }) => structuredClone(p));
+    if (!found.length) continue;
+    const best = found.reduce((a, b) => (b.potential > a.potential ? b : a));
+    next = pushInbox({ ...next, academy: [...next.academy, ...found] }, {
+      from: 'OLHEIRO', senderName: STAFF_CATALOG.OLHEIRO_CHEFE.name, subject: `Relatório de base: ${mission.region}`,
+      body: `Encontramos ${found.map((p) => `${p.nick} (${p.role}, ${p.age})`).join(', ')}. O nome é ${best.nick}: potencial ${best.potential}.`,
+      choices: [
+        { id: 'priorizar', label: `Priorizar ${best.nick}`, moraleDelta: 0, chemistryDelta: 0, boardDelta: 2, responseSummary: 'A diretoria gostou do plano para a base.' },
+        { id: 'observar', label: 'Seguir observando', moraleDelta: 0, chemistryDelta: 1, boardDelta: 0, responseSummary: 'O elenco entendeu que as vagas seguem com quem está aqui.' },
+      ],
+    });
+  }
+  return next;
+}
+
+/** Leva um prospecto revelado para o banco do time principal. */
+export function promoteAcademyProspect(state: FmCareerState, prospectId: string): FmCareerState {
+  const prospect = state.academy.find((p) => p.id === prospectId);
+  const club = getUserClub(state);
+  if (!prospect || club.players.length >= MAX_ROSTER) return state;
+  const next = addToRoster({ ...state, academy: state.academy.filter((p) => p.id !== prospectId) }, {
+    ...prospect, contractMonths: 24, morale: 90,
+    buyoutK: marketBuyoutK(prospect.overall, prospect.potential, 24, prospect.salaryK),
+  });
+  return pushNews(syncFinances(next), {
+    category: 'Equipe', title: `${prospect.nick} sobe da base`,
+    body: `${prospect.role} de ${prospect.age} anos, potencial ${prospect.potential}. Contrato de 24 meses.`,
+  });
+}

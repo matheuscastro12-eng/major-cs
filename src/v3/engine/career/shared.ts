@@ -1,0 +1,187 @@
+// Peças comuns da carreira FM. Tudo puro: recebe estado, devolve estado novo.
+import { makeRng } from '../../../engine/rng.ts';
+import type { Rng } from '../../../engine/rng.ts';
+import { createYouthPlayer, FREE_AGENT_CLUB_ID, marketBuyoutK, PLAYER_ROLES } from '../../data/realTeams.ts';
+import type { ClubTier, RealClub, RealPlayer } from '../../data/realTeams.ts';
+import { SEASON_WEEKS } from '../../data/tournaments.ts';
+import type { BrazilMilestone } from '../../data/tournaments.ts';
+import type { ClubInfo, NewsItem, PlayerAttributes } from '../../types.ts';
+import { clamp, hashSeed } from '../career.ts';
+import type { BoardStatus, FmCareerState, FmLedgerCategory, InboxMessage, StaffRole } from './types.ts';
+
+export const MAX_ROSTER = 8;
+
+export const mean = (values: number[]) => (values.length ? values.reduce((s, v) => s + v, 0) / values.length : 0);
+export const absWeek = (s: Pick<FmCareerState, 'season' | 'week'>) => (s.season - 1) * SEASON_WEEKS + s.week;
+/** Mesmo save, mesma semana e mesmo assunto: mesmo sorteio. */
+export const rngFor = (s: FmCareerState, topic: string): Rng => makeRng(hashSeed(`${s.userClubId}-${absWeek(s)}-${topic}`));
+
+export function getUserClub(state: FmCareerState): RealClub {
+  const club = state.clubs.find((c) => c.id === state.userClubId);
+  if (!club) throw new Error(`Clube do usuário fora do save: ${state.userClubId}`);
+  return club;
+}
+
+export const startersOf = (club: RealClub) => club.players.filter((p) => p.isStarter);
+export const benchOf = (club: RealClub) => club.players.filter((p) => !p.isStarter);
+
+export function updateClub(state: FmCareerState, id: string, change: (club: RealClub) => RealClub): FmCareerState {
+  return { ...state, clubs: state.clubs.map((c) => (c.id === id ? change(c) : c)) };
+}
+
+export const updateUserPlayers = (state: FmCareerState, change: (p: RealPlayer) => RealPlayer): FmCareerState =>
+  updateClub(state, state.userClubId, (c) => ({ ...c, players: c.players.map(change) }));
+
+// ─── Registros ───────────────────────────────────────────────────────────────
+
+export function pushNews(state: FmCareerState, item: Omit<NewsItem, 'id' | 'time'>): FmCareerState {
+  const news: NewsItem = {
+    id: `fn-${state.nextSerial}`, time: `T${state.season} • SEMANA ${String(state.week).padStart(2, '0')}`, ...item,
+  };
+  return { ...state, nextSerial: state.nextSerial + 1, news: [news, ...state.news].slice(0, 60) };
+}
+
+/** Folha, comissão e patrocínio são derivados do clube: recalcule depois de mexer no elenco. */
+export function syncFinances(state: FmCareerState): FmCareerState {
+  const club = getUserClub(state);
+  return {
+    ...state,
+    finances: {
+      ...state.finances,
+      balanceK: club.balanceK,
+      monthlyPayrollK: club.players.reduce((s, p) => s + p.salaryK, 0),
+      monthlyStaffK: state.staff.reduce((s, m) => s + m.salaryK, 0),
+      monthlySponsorK: club.monthlySponsorK,
+    },
+  };
+}
+
+/** Única porta de entrada e saída de dinheiro do usuário. */
+export function book(state: FmCareerState, label: string, amountK: number, category: FmLedgerCategory): FmCareerState {
+  const next = updateClub(state, state.userClubId, (c) => ({ ...c, balanceK: c.balanceK + amountK }));
+  const { finances } = state;
+  return syncFinances({
+    ...next,
+    nextSerial: state.nextSerial + 1,
+    finances: {
+      ...finances,
+      prizeMoneyK: finances.prizeMoneyK + (category === 'PREMIACAO' ? amountK : 0),
+      stickerMoneyK: finances.stickerMoneyK + (category === 'STICKERS' ? amountK : 0),
+      ledger: [
+        { id: `fl-${state.nextSerial}`, season: state.season, week: state.week, label, amountK, category },
+        ...finances.ledger,
+      ].slice(0, 120),
+    },
+  });
+}
+
+export type InboxDraft = Pick<InboxMessage, 'from' | 'senderName' | 'subject' | 'body' | 'choices' | 'playerId'>;
+
+export function pushInbox(state: FmCareerState, draft: InboxDraft): FmCareerState {
+  const message: InboxMessage = {
+    ...draft, id: `msg-${state.nextSerial}`, season: state.season, week: state.week, read: false, answered: false,
+  };
+  return { ...state, nextSerial: state.nextSerial + 1, inbox: [message, ...state.inbox].slice(0, 50) };
+}
+
+function moodOf(confidence: number): BoardStatus['mood'] {
+  return confidence >= 80 ? 'ENCANTADA' : confidence >= 55 ? 'SATISFEITA' : confidence >= 35 ? 'ATENTA' : 'IMPACIENTE';
+}
+
+export function shiftBoard(state: FmCareerState, delta: number): FmCareerState {
+  const confidence = clamp(Math.round(state.board.confidence + delta), 0, 100);
+  return { ...state, board: { ...state.board, confidence, mood: moodOf(confidence) } };
+}
+
+export const shiftChemistry = (state: FmCareerState, delta: number): FmCareerState =>
+  ({ ...state, chemistry: clamp(Math.round(state.chemistry + delta), 0, 100) });
+
+export function completeMilestone(state: FmCareerState, id: BrazilMilestone['id']): FmCareerState {
+  const milestone = state.brazilMilestones.find((m) => m.id === id);
+  if (!milestone || milestone.completed) return state;
+  return pushNews(
+    { ...state, brazilMilestones: state.brazilMilestones.map((m) => (m.id === id ? { ...m, completed: true } : m)) },
+    { category: 'Circuito', title: `Jornada Brasil: ${milestone.label.toLowerCase()}`, body: 'Mais um passo do caminho até o Major.' },
+  );
+}
+
+export const staffLevel = (state: FmCareerState, role: StaffRole) => state.staff.find((m) => m.role === role)?.level ?? 0;
+
+// ─── Elenco ──────────────────────────────────────────────────────────────────
+
+/** Completa os cinco titulares: primeiro o banco, de preferência na função vaga; depois um jovem. */
+export function ensureFiveStarters(club: RealClub, serial: string): RealClub {
+  let players = club.players;
+  for (let i = 0; ; i++) {
+    const starters = players.filter((p) => p.isStarter);
+    if (starters.length >= 5) return players === club.players ? club : { ...club, players };
+    const open = PLAYER_ROLES.find((r) => !starters.some((p) => p.role === r)) ?? 'ANCHOR';
+    const [sub] = players.filter((p) => !p.isStarter)
+      .sort((a, b) => Number(b.role === open) - Number(a.role === open) || b.overall - a.overall);
+    players = sub
+      ? players.map((p) => (p.id === sub.id ? { ...p, isStarter: true } : p))
+      : [...players, createYouthPlayer(club.id, club.region, open, `${serial}-${i}`, true)];
+  }
+}
+
+export function toFreeAgent(player: RealPlayer): RealPlayer {
+  const free: RealPlayer = { ...player, clubId: FREE_AGENT_CLUB_ID, isStarter: false, contractMonths: 0, buyoutK: 0 };
+  delete free.loan;
+  return free;
+}
+
+/** Um ponto de overall a mais ou a menos, com três atributos acompanhando. */
+export function changeOverall(player: RealPlayer, delta: 1 | -1, rng: Rng): RealPlayer {
+  const attributes = [...player.attributes] as PlayerAttributes;
+  for (let i = 0; i < 3; i++) {
+    const at = Math.floor(rng() * attributes.length);
+    attributes[at] = clamp(attributes[at] + delta, 30, 99);
+  }
+  const overall = clamp(player.overall + delta, 55, 97);
+  const potential = Math.max(overall, delta < 0 ? player.potential - 1 : player.potential);
+  return {
+    ...player, overall, potential, attributes,
+    buyoutK: marketBuyoutK(overall, potential, player.contractMonths, player.salaryK),
+  };
+}
+
+export const ageGrowthFactor = (age: number) => (age <= 19 ? 1.5 : age <= 22 ? 1 : age <= 25 ? 0.5 : 0.15);
+
+// ─── Força e ranking ─────────────────────────────────────────────────────────
+
+export const lineupStrength = (club: RealClub) => mean(startersOf(club).map((p) => p.overall));
+
+/**
+ * Força do time do usuário na escala de overall: titulares ajustados por entrosamento, moral, fadiga,
+ * funções vagas e preparação.
+ */
+export function computeFmTeamRating(state: FmCareerState): number {
+  const starters = startersOf(getUserClub(state));
+  const missingRoles = PLAYER_ROLES.filter((r) => !starters.some((p) => p.role === r)).length;
+  const { utility, retake, antiEco } = state.weeklyPlan.proficiency;
+  const rating = mean(starters.map((p) => p.overall))
+    + (state.chemistry - 60) * 0.04
+    + (mean(starters.map((p) => p.morale)) - 70) * 0.04
+    - Math.max(0, mean(starters.map((p) => p.fatigue)) - 30) * 0.06
+    + (mean([utility, retake, antiEco]) - 50) * 0.03
+    - missingRoles * 1.5;
+  return Math.round(clamp(rating, 1, 99) * 10) / 10;
+}
+
+export const winProbability = (strengthGap: number) => 1 / (1 + Math.exp(-strengthGap / 6));
+/** Expectativa pelo ranking. Um ponto de força equivale a cerca de 70 pontos de VRS. */
+export const vrsExpectation = (pointsGap: number) => 1 / (1 + Math.exp(-pointsGap / 420));
+
+export const tierForRank = (rank: number): ClubTier => (rank <= 15 ? 1 : rank <= 27 ? 2 : 3);
+
+export function rankClubs(clubs: RealClub[]): RealClub[] {
+  return [...clubs]
+    .sort((a, b) => b.vrsPoints - a.vrsPoints || a.vrsRank - b.vrsRank)
+    .map((c, i) => ({ ...c, vrsRank: i + 1, tier: tierForRank(i + 1) }));
+}
+
+/** Clube real no formato que a partida ao vivo e os componentes de escudo já usam. */
+export function toClubInfo(club: RealClub): ClubInfo {
+  const { id, name, tag, region, vrsRank, vrsPoints, form, primaryColor, secondaryColor, accentColor, mapWinrates } = club;
+  return { id, name, tag, region, vrsRank, vrsPoints, form, primaryColor, secondaryColor, accentColor, mapWinrates };
+}
