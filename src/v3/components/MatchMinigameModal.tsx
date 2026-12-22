@@ -1,3 +1,4 @@
+import { useI18n, td, tk } from "../i18n";
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as Press } from "react";
 import * as audio from "../audio/soundEngine";
@@ -20,18 +21,18 @@ import { gradeOf } from "./minigameGrade";
 
 export type Challenge = FlickChallenge | SprayChallenge | HoldChallenge;
 const INFO: Record<Challenge["kind"], { name: string; how: string }> = {
-  FLICK: { name: "Flick", how: "Toque na cabeça quando o anel fechar." },
+  FLICK: { name: tk("minigame.flick"), how: tk("minigame.toqueNaCabecaQuandoOAnel") },
   SPRAY: {
-    name: "Spray",
-    how: "Segure e siga o ponto. Ele desenha o contrário do coice.",
+    name: tk("minigame.spray"),
+    how: tk("minigame.segureESigaOPontoEle"),
   },
   POP_FLASH: {
-    name: "Pop-flash",
-    how: "Segure o botão. Solte quando a barra entrar na faixa.",
+    name: tk("minigame.popFlash"),
+    how: tk("minigame.segureOBotaoSolteQuandoA"),
   },
   DEFUSE_NINJA: {
-    name: "Defuse ninja",
-    how: "Segure o kit no ritmo do pulso. Solte dentro da faixa.",
+    name: tk("minigame.defuseNinja"),
+    how: tk("minigame.segureOKitNoRitmoDo"),
   },
 };
 /** Folga para o dedo chegar depois do toque em Começar. */
@@ -54,6 +55,7 @@ export default function MatchMinigameModal({
   onSkip: () => void;
   skipLabel: string;
 }) {
+  const { t } = useI18n();
   const [game, start] = useState<Challenge | null>(null),
     [result, finish] = useState<MinigameResult | null>(null),
     sheet = useRef<HTMLDialogElement>(null),
@@ -73,13 +75,13 @@ export default function MatchMinigameModal({
     <dialog
       ref={sheet}
       className="minigame"
-      aria-label={title}
+      aria-label={td(title)}
       onCancel={(e) => {
         e.preventDefault();
         if (!game) onSkip();
       }}
     >
-      <small>{title}</small>
+      <small>{td(title)}</small>
       <strong>
         <Icon
           name={
@@ -92,11 +94,11 @@ export default function MatchMinigameModal({
           }
           size={32}
         />
-        {info.name}
+        {td(info.name)}
       </strong>
       {!game && (
         <>
-          <p>{info.how}</p>
+          <p>{td(info.how)}</p>
           <div className="flex">
             <button
               className="action"
@@ -106,16 +108,14 @@ export default function MatchMinigameModal({
                 };
                 start(make(native.pointerType === "touch" ? "touch" : "mouse"));
               }}
-            >
-              Começar
-            </button>
+            >{t("minigame.comecar")}</button>
             <button onClick={onSkip}>{skipLabel}</button>
           </div>
         </>
       )}
       {game && !result && (
         <>
-          <p>{info.how}</p>
+          <p>{td(info.how)}</p>
           {game.kind === "FLICK" ? (
             <Flick game={game} end={end} />
           ) : game.kind === "SPRAY" ? (
@@ -129,9 +129,7 @@ export default function MatchMinigameModal({
         <div className="graded">
           <b className={"grade " + grade}>{grade}</b>
           <p>{bonus(result)}</p>
-          <button className="action" onClick={() => onDone(result)}>
-            Voltar ao round
-          </button>
+          <button className="action" onClick={() => onDone(result)}>{t("minigame.voltarAoRound")}</button>
         </div>
       )}
     </dialog>
@@ -139,7 +137,7 @@ export default function MatchMinigameModal({
 }
 /** Relógio do gesto: começa depois da folga e avisa uma vez quando o tempo acaba. */
 function useGestureClock(durationMs: number, expire: () => void) {
-  const [t, tick] = useState(-LEAD_MS),
+  const [ms, tick] = useState(-LEAD_MS),
     zero = useRef(0),
     last = useRef(expire);
   useEffect(() => {
@@ -157,7 +155,7 @@ function useGestureClock(durationMs: number, expire: () => void) {
     id = requestAnimationFrame(step);
     return () => cancelAnimationFrame(id);
   }, [durationMs]);
-  return { t, now: () => performance.now() - zero.current };
+  return { t: ms, now: () => performance.now() - zero.current };
 }
 const spot = (e: Press<HTMLElement>) => {
   const box = e.currentTarget.getBoundingClientRect();
@@ -174,17 +172,18 @@ function Flick({
   game: FlickChallenge;
   end: (r: MinigameResult) => void;
 }) {
+  const { t } = useI18n();
   const over = useRef(false),
     close = (r: MinigameResult) => {
       if (over.current) return;
       over.current = true;
       end(r);
     },
-    { t, now } = useGestureClock(game.durationMs, () =>
+    { t: ms, now } = useGestureClock(game.durationMs, () =>
       close(scoreFlick(game, null)),
     ),
-    ring = Math.max(0, 1 - Math.max(0, t) / game.ringMs),
-    near = Math.abs(t - game.ringMs) <= game.goodMs;
+    ring = Math.max(0, 1 - Math.max(0, ms) / game.ringMs),
+    near = Math.abs(ms - game.ringMs) <= game.goodMs;
   return (
     <div
       className="range"
@@ -195,7 +194,7 @@ function Flick({
         close(scoreFlick(game, { x, y, atMs: now() }, aspect));
       }}
     >
-      {t >= 0 && (
+      {ms >= 0 && (
         <div
           className={"target " + (near ? "near" : "")}
           style={
@@ -213,8 +212,8 @@ function Flick({
           <span className="ring" />
         </div>
       )}
-      {t < 0 && <b>Mira pronta…</b>}
-      {game.noscope && <small>Sem luneta: alvo menor</small>}
+      {ms < 0 && <b>{t("minigame.miraPronta")}</b>}
+      {game.noscope && <small>{t("minigame.semLunetaAlvoMenor")}</small>}
     </div>
   );
 }
@@ -225,10 +224,11 @@ function Spray({
   game: SprayChallenge;
   end: (r: MinigameResult) => void;
 }) {
+  const { t } = useI18n();
   const path = useRef<SprayPoint[]>([]),
     aspect = useRef(1),
     zero = useRef(0),
-    [t, tick] = useState<number | null>(null),
+    [ms, tick] = useState<number | null>(null),
     [dot, move] = useState<{ x: number; y: number } | null>(null),
     over = useRef(false);
   function close() {
@@ -241,7 +241,7 @@ function Spray({
   useEffect(() => {
     last.current = close;
   });
-  const running = t !== null;
+  const running = ms !== null;
   useEffect(() => {
     if (!running) return;
     let id = 0;
@@ -267,7 +267,7 @@ function Spray({
     finger.current = { x: p.x, y: p.y };
     move(p);
   }
-  const at = t ?? 0,
+  const at = ms ?? 0,
     bullet = game.guide.findLast((g) => g.atMs <= at) ?? game.guide[0];
   return (
     <div
@@ -302,7 +302,7 @@ function Spray({
           style={{ left: dot.x * 100 + "%", top: dot.y * 100 + "%" }}
         />
       )}
-      {!running && <b>Segure no ponto e arraste</b>}
+      {!running && <b>{t("minigame.segureNoPontoEArraste")}</b>}
     </div>
   );
 }
@@ -313,6 +313,7 @@ function Hold({
   game: HoldChallenge;
   end: (r: MinigameResult) => void;
 }) {
+  const { t } = useI18n();
   const pressed = useRef<number | null>(null),
     [since, hold] = useState<number | null>(null),
     over = useRef(false);
@@ -321,8 +322,8 @@ function Hold({
     over.current = true;
     end(scoreHold(game, pressed.current ?? game.durationMs, releasedAt));
   }
-  const { t, now } = useGestureClock(game.durationMs, () => close(null)),
-    held = since === null ? 0 : Math.max(0, t - since),
+  const { t: ms, now } = useGestureClock(game.durationMs, () => close(null)),
+    held = since === null ? 0 : Math.max(0, ms - since),
     span = game.holdMs * 1.5,
     beat = 60 / holdBpmAt(game, held),
     beatRef = useRef(beat);
@@ -391,9 +392,9 @@ function Hold({
           if (e.key === " " || e.key === "Enter") release();
         }}
       >
-        {t < 0 ? "Prepare-se" : since === null ? "Segurar" : "Solte na faixa"}
+        {ms < 0 ? t("minigame.prepareSe") : since === null ? t("minigame.segurar") : t("minigame.solteNaFaixa")}
       </button>
-      <small>{Math.round(holdBpmAt(game, held))} bpm</small>
+      <small>{t("minigame.bpm", { holdBpmAt: Math.round(holdBpmAt(game, held)) })}</small>
     </div>
   );
 }

@@ -8,6 +8,8 @@
   font-weight: 400 700;
   font-style: normal;
   font-display: swap;
+  /* Só latim: cirílico e latim estendido vêm da Inter do Google Fonts (index.html). */
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
   font-family: "Barlow Condensed";
@@ -120,8 +122,11 @@
   /* elevação reutilizável */
   --elev-1: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 4px 14px rgba(0, 0, 0, 0.25);
   --elev-2: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 10px 30px rgba(0, 0, 0, 0.38);
-  --font-display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
-  --font-ui: 'Inter', Arial, sans-serif;
+  /* Escrita chinesa e japonesa: a ordem muda com o idioma, porque o mesmo código tem desenho diferente. */
+  --font-cjk: 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans JP';
+  /* A Barlow não tem cirílico: a Roboto Condensed cobre, com as letras do cazaque. */
+  --font-display: 'Barlow Condensed', 'Roboto Condensed', 'Arial Narrow', var(--font-cjk), sans-serif;
+  --font-ui: 'Inter', 'Noto Sans', var(--font-cjk), Arial, sans-serif;
   --display: var(--font-display);
   --sans: var(--font-ui);
   --font: var(--font-ui);

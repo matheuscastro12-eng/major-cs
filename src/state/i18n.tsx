@@ -1,41 +1,34 @@
-// i18n leve, sem dependências. Português é o idioma principal (fallback);
-// inglês e espanhol cobrem a home e a navegação para alcançar o público
-// internacional. Use o hook useLang() para ler o idioma e traduzir com t().
-import { useEffect, useReducer } from 'react';
+// Textos das telas antigas. O idioma é um só, guardado em src/v3/i18n: trocar aqui troca lá
+// e vice-versa. Os dicionários daqui existem em português, inglês e espanhol; pt-PT lê o
+// português e os outros idiomas leem o inglês.
+import { useSyncExternalStore } from 'react';
+import { fromLegacy, getLocale, setLocale, subscribeLocale, toLegacy } from '../v3/i18n/core';
+import { LOCALES } from '../v3/i18n/types';
+import type { Locale } from '../v3/i18n/types';
 
+/** Idioma do dicionário em uso nas telas antigas. */
 export type Lang = 'pt' | 'en' | 'es';
-export const LANGS: { code: Lang; label: string; flag: string }[] = [
-  { code: 'pt', label: 'PT', flag: '🇧🇷' },
-  { code: 'en', label: 'EN', flag: '🇺🇸' },
-  { code: 'es', label: 'ES', flag: '🇪🇸' },
-];
+/** Código guardado: 'pt' é o pt-BR; os demais são iguais aos da v3. */
+export type LangCode = Lang | Exclude<Locale, 'pt-BR'>;
 
-const KEY = 'rtm-lang-v1';
-const read = (): Lang => {
-  try {
-    const v = localStorage.getItem(KEY) as Lang | null;
-    if (v === 'pt' || v === 'en' || v === 'es') return v;
-  } catch {
-    /* sem storage */
-  }
-  return 'pt';
+const FLAGS: Record<Locale, string> = {
+  'pt-BR': '🇧🇷', 'pt-PT': '🇵🇹', en: '🇺🇸', es: '🇪🇸', fr: '🇫🇷',
+  de: '🇩🇪', ru: '🇷🇺', 'zh-CN': '🇨🇳', ja: '🇯🇵', kk: '🇰🇿',
 };
+export const LANGS: { code: LangCode; label: string; flag: string }[] = LOCALES.map((l) => ({
+  code: toLegacy(l.code) as LangCode,
+  label: l.code === 'pt-BR' ? 'PT' : l.shortCode,
+  flag: FLAGS[l.code],
+}));
 
-let current: Lang = read();
-const listeners = new Set<() => void>();
+const dictOf = (l: Locale): Lang => (l === 'pt-BR' || l === 'pt-PT' ? 'pt' : l === 'es' ? 'es' : 'en');
 
 export function getLang(): Lang {
-  return current;
+  return dictOf(getLocale());
 }
-export function setLang(l: Lang): void {
-  current = l;
-  try {
-    localStorage.setItem(KEY, l);
-    document.documentElement.lang = l === 'pt' ? 'pt-BR' : l;
-  } catch {
-    /* sem storage */
-  }
-  listeners.forEach((f) => f());
+export function setLang(l: LangCode | Locale): void {
+  const locale = fromLegacy(l);
+  if (locale) setLocale(locale);
 }
 
 type Dict = Record<string, string>;
@@ -1030,14 +1023,14 @@ const ES: Dict = {
 
 const DICT: Record<Lang, Dict> = { pt: PT, en: EN, es: ES };
 
-export function useLang(): { lang: Lang; setLang: (l: Lang) => void; t: (k: string) => string } {
-  const [, force] = useReducer((x) => x + 1, 0);
-  useEffect(() => {
-    listeners.add(force);
-    return () => {
-      listeners.delete(force);
-    };
-  }, []);
-  const t = (k: string): string => DICT[current][k] ?? PT[k] ?? k;
-  return { lang: current, setLang, t };
+export function useLang(): {
+  lang: Lang;
+  code: LangCode;
+  setLang: (l: LangCode | Locale) => void;
+  t: (k: string) => string;
+} {
+  const locale = useSyncExternalStore(subscribeLocale, getLocale, getLocale);
+  const lang = dictOf(locale);
+  const t = (k: string): string => DICT[lang][k] ?? PT[k] ?? k;
+  return { lang, code: toLegacy(locale) as LangCode, setLang, t };
 }

@@ -1,3 +1,4 @@
+import { useI18n } from "../i18n";
 import { useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { MAP_UNIT_POSITIONS } from "../data/maps";
@@ -58,6 +59,7 @@ export function GotvRadar2D({
   viewport: RefObject<ViewportHandle | null>;
   replaying: boolean;
 }) {
+  const { t } = useI18n();
   const map = match.mapId,
     info = MAP_UNIT_POSITIONS[map],
     focus = match.units.find((u) => u.id === pov),
@@ -221,13 +223,7 @@ export function GotvRadar2D({
       <div
         className="gotv-radar-map"
         role="img"
-        aria-label={`Radar. C4 ${
-          match.c4State === "planted"
-            ? `plantada no site ${match.c4Site}`
-            : carrier
-              ? `com ${carrier.nick}`
-              : "fora de jogo"
-        }.`}
+        aria-label={t("live.radarC4", { value: match.c4State === "planted" ? t("live.plantadaNoSite", { c4Site: match.c4Site }) : carrier ? t("live.comNick", { nick: carrier.nick }) : t("live.foraDeJogo") })}
       >
         <img
           alt=""
@@ -259,10 +255,10 @@ export function GotvRadar2D({
       </div>
       {hasFloors(map) && (
         <button
-          aria-label={`Piso ${floor === "upper" ? "superior" : "inferior"}. Trocar piso`}
+          aria-label={t("live.pisoTrocarPiso", { value: floor === "upper" ? t("live.superior") : t("live.inferior") })}
           onClick={() => setPick(floor === "upper" ? "lower" : "upper")}
         >
-          {floor === "upper" ? "Superior" : "Inferior"}
+          {floor === "upper" ? t("live.superior") : t("live.inferior")}
         </button>
       )}
     </div>

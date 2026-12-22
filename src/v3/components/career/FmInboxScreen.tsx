@@ -1,3 +1,4 @@
+import { useI18n, t, td, tk } from "../../i18n";
 import { Press } from "./Pressure";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, RefObject } from "react";
@@ -13,21 +14,21 @@ import type { FmWeek } from "./fmWeek";
 
 const CATEGORY: Record<InboxMessage["from"], { label: string; icon: string }> =
   {
-    DIRETORIA: { label: "Diretoria", icon: "Caixa" },
-    TECNICO: { label: "Técnico", icon: "Tática" },
-    JOGADOR: { label: "Elenco", icon: "Equipe" },
-    OLHEIRO: { label: "Mercado", icon: "Olheiro" },
-    TORNEIO: { label: "Torneio", icon: "MAJOR" },
-    IMPRENSA: { label: "Imprensa", icon: "Rede" },
+    DIRETORIA: { label: tk("hltv.diretoria"), icon: "Caixa" },
+    TECNICO: { label: tk("inbox.tecnico"), icon: "Tática" },
+    JOGADOR: { label: tk("career.elenco"), icon: "Equipe" },
+    OLHEIRO: { label: tk("career.mercado"), icon: "Olheiro" },
+    TORNEIO: { label: tk("inbox.torneio"), icon: "MAJOR" },
+    IMPRENSA: { label: tk("inbox.imprensa"), icon: "Rede" },
   };
 const LINKS: Record<InboxLink, { href: string; label: string }> = {
-  FINANCAS: { href: "#carreira/diretoria", label: "Ver finanças" },
-  TATICA: { href: "#carreira/tatica", label: "Preparar na prancheta" },
-  DEMO: { href: "#carreira/sala", label: "Abrir Sala de Demo" },
-  CALENDARIO: { href: "#carreira/calendario", label: "Ver calendário" },
-  ELENCO: { href: "#carreira/elenco", label: "Ver elenco" },
-  MERCADO: { href: "#carreira/mercado", label: "Ver mercado" },
-  HLTV: { href: "#carreira/hltv/noticias", label: "Abrir HLTV" },
+  FINANCAS: { href: "#carreira/diretoria", label: tk("inbox.verFinancas") },
+  TATICA: { href: "#carreira/tatica", label: tk("inbox.prepararNaPrancheta") },
+  DEMO: { href: "#carreira/sala", label: tk("inbox.abrirSalaDeDemo") },
+  CALENDARIO: { href: "#carreira/calendario", label: tk("inbox.verCalendario") },
+  ELENCO: { href: "#carreira/elenco", label: tk("inbox.verElenco") },
+  MERCADO: { href: "#carreira/mercado", label: tk("inbox.verMercado") },
+  HLTV: { href: "#carreira/hltv/noticias", label: tk("inbox.abrirHltv") },
 };
 /** Recados antigos sem destino tipado: o remetente decide. */
 const FALLBACK: Partial<Record<InboxMessage["from"], InboxLink>> = {
@@ -69,6 +70,7 @@ export default function FmInboxScreen({
   focusId: string;
   onPhone: () => void;
 }) {
+  const { t } = useI18n();
   const home = useRef<HTMLDivElement>(null),
     listTop = useRef(0),
     compact = useCompact(home),
@@ -156,13 +158,13 @@ export default function FmInboxScreen({
             <div
               className="fm-filters"
               role="group"
-              aria-label="Filtrar mensagens"
+              aria-label={t("inbox.filtrarMensagens")}
             >
               {(
                 [
-                  ["ALL", "Todas"],
-                  ["UNREAD", "Não lidas"],
-                  ["PENDING", "Pendentes"],
+                  ["ALL", t("hltv.todas")],
+                  ["UNREAD", t("inbox.naoLidas")],
+                  ["PENDING", t("inbox.pendentes")],
                 ] as const
               ).map(([k, label]) => (
                 <button
@@ -173,37 +175,31 @@ export default function FmInboxScreen({
                     keep(null);
                   }}
                 >
-                  {label} <span className="fm-num">{counts[k]}</span>
+                  {td(label)} <span className="fm-num">{counts[k]}</span>
                 </button>
               ))}
               <select
-                aria-label="Categoria"
+                aria-label={t("hltv.categoria")}
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
               >
-                <option value="">Categorias</option>
+                <option value="">{t("inbox.categorias")}</option>
                 {Object.entries(CATEGORY).map(([k, v]) => (
                   <option key={k} value={k}>
-                    {v.label}
+                    {td(v.label)}
                   </option>
                 ))}
               </select>
             </div>
             {!s.inbox.length ? (
-              <p className="fm-empty">
-                Nenhum recado nesta semana.{" "}
-                <a href="#carreira/calendario">Ver agenda</a> ·{" "}
-                <a href="#carreira/tatica">Preparação</a>
+              <p className="fm-empty">{t("inbox.nenhumRecadoNestaSemana")}{" "}<a href="#carreira/calendario">{t("career.verAgenda")}</a> ·{" "}
+                <a href="#carreira/tatica">{t("inbox.preparacao")}</a>
               </p>
             ) : !visible.length ? (
-              <p className="fm-empty">
-                Nada neste filtro.{" "}
-                <button onClick={() => (setFilter("ALL"), setCategory(""))}>
-                  Ver todas
-                </button>
+              <p className="fm-empty">{t("inbox.nadaNesteFiltro")}{" "}<button onClick={() => (setFilter("ALL"), setCategory(""))}>{t("inbox.verTodas")}</button>
               </p>
             ) : (
-              <ul aria-label="Mensagens">
+              <ul aria-label={t("backstage.mensagens")}>
                 {visible.map((m) => (
                   <li key={m.id}>
                     <button
@@ -215,17 +211,17 @@ export default function FmInboxScreen({
                         selected?.id === m.id && open ? "true" : undefined
                       }
                       aria-controls="fm-reader"
-                      aria-label={`${CATEGORY[m.from].label}, ${m.senderName}: ${m.subject}${!m.read ? ", não lida" : ""}${pending(m) ? ", aguarda decisão" : ""}`}
+                      aria-label={`${td(CATEGORY[m.from].label)}, ${td(m.senderName)}: ${td(m.subject)}${!m.read ? t("inbox.naoLida") : ""}${pending(m) ? t("inbox.aguardaDecisao") : ""}`}
                       onClick={() => select(m.id)}
                     >
                       <small>
-                        <span className="fm-cat">{CATEGORY[m.from].label}</span>
-                        <span>{m.senderName}</span>
+                        <span className="fm-cat">{td(CATEGORY[m.from].label)}</span>
+                        <span>{td(m.senderName)}</span>
                         <span>S{m.week}</span>
                       </small>
                       <b>
                         <span className="fm-dot" aria-hidden="true" />
-                        {m.subject}
+                        {td(m.subject)}
                         {pending(m) && (
                           <span className="fm-decide" aria-hidden="true">
                             <Icon name="Voltar" size={14} />
@@ -233,7 +229,7 @@ export default function FmInboxScreen({
                         )}
                       </b>
                       <span className="fm-preview">
-                        {m.answerSummary ?? m.body}
+                        {td(m.answerSummary ?? m.body)}
                       </span>
                     </button>
                   </li>
@@ -246,7 +242,7 @@ export default function FmInboxScreen({
             s={s}
             set={set}
             m={open ? selected : null}
-            position={index >= 0 ? `${index + 1} de ${visible.length}` : ""}
+            position={index >= 0 ? t("inbox.nDe", { index: index + 1, total: visible.length }) : ""}
             onNext={after ? () => select(after.id) : undefined}
             onBack={compact ? back : undefined}
           />
@@ -266,6 +262,7 @@ function Context({
   w: FmWeek;
   cmd: WeekCommand;
 }) {
+  const { t } = useI18n();
   const c = w.club,
     o = w.opponent,
     form = c.form.slice(-5),
@@ -274,17 +271,17 @@ function Context({
     )[],
     meters = [
       {
-        label: "Moral",
+        label: t("career.moral"),
         value: w.morale,
         bad: w.morale < 45,
-        note: "Moral baixa",
+        note: t("inbox.moralBaixa"),
       },
-      { label: "Química", value: s.chemistry, bad: false, note: "" },
+      { label: t("career.quimica"), value: s.chemistry, bad: false, note: "" },
       {
-        label: "Fadiga",
+        label: t("roster.fadiga"),
         value: w.fatigue,
         bad: w.fatigue > 65,
-        note: "Cansaço alto",
+        note: t("inbox.cansacoAlto"),
       },
     ],
     result = w.lastThisWeek,
@@ -295,11 +292,11 @@ function Context({
   return (
     <div className="fm-context">
       <div className="fm-title-row">
-        <h1>Caixa de Entrada</h1>
+        <h1>{t("career.caixaDeEntrada")}</h1>
         <a
           className="fm-five"
           href="#carreira/elenco"
-          aria-label="Ver o quinteto no Elenco"
+          aria-label={t("inbox.verOQuintetoNoElenco")}
         >
           {w.starters.map((p) => (
             <Portrait
@@ -313,7 +310,7 @@ function Context({
           ))}
         </a>
       </div>
-      <section className="fm-matchband" aria-label="Partida da semana">
+      <section className="fm-matchband" aria-label={t("inbox.partidaDaSemana")}>
         <div className="fm-band-event">
           {o && (
             <img
@@ -321,16 +318,14 @@ function Context({
               alt=""
             />
           )}
-          <b>{w.tournament?.name ?? "Pausa no circuito"}</b>
+          <b>{w.tournament?.name ?? t("career.pausaNoCircuito")}</b>
           <span>
-            {o
-              ? `${w.venue?.arena ?? "Online"} · ${s.veto.format}`
-              : "Sem confronto oficial"}
+            {o ? `${td(w.venue?.arena) ?? t("landing.online")} · ${s.veto.format}` : t("inbox.semConfrontoOficial")}
           </span>
           {o && (
             <span>
               {mapName(w.mapId)}
-              {!w.mapConfirmed && " prevista"}
+              {!w.mapConfirmed && ` ${t("inbox.prevista")}`}
             </span>
           )}
         </div>
@@ -348,12 +343,12 @@ function Context({
                   <span
                     className="fm-band-score"
                     data-result={result.result}
-                    aria-label={`${result.result === "V" ? "Vitória" : "Derrota"} por ${result.scoreUser} a ${result.scoreOpponent}`}
+                    aria-label={t("inbox.porA", { value: result.result === "V" ? t("ut.vitoria") : t("ut.derrota"), scoreUser: result.scoreUser, scoreOpponent: result.scoreOpponent })}
                   >
                     {result.scoreUser}–{result.scoreOpponent}
                   </span>
                 ) : (
-                  <span className="fm-band-vs">vs</span>
+                  <span className="fm-band-vs">{t("inbox.vs")}</span>
                 )}
                 <span className="fm-team">
                   <b title={o.name}>{o.tag}</b>
@@ -368,76 +363,58 @@ function Context({
                   <span
                     className="fm-odds-bar"
                     role="img"
-                    aria-label={`Estimativa do modelo: ${c.tag} ${odds}%, ${o.tag} ${100 - odds}%`}
+                    aria-label={t("inbox.estimativaDoModelo", { tag: c.tag, odds, tag2: o.tag, value: 100 - odds })}
                   >
                     <span style={{ width: `${odds}%` }} />
                   </span>
                   <b>{100 - odds}%</b>
-                  <small>
-                    Estimativa do modelo
-                    {w.crowd && ` · Público ${w.crowd.userPct}% em ${c.tag}`}
-                  </small>
+                  <small>{t("inbox.estimativaDoModelo2", { crowd: w.crowd && (" " + t("inbox.publicoEm", { userPct: w.crowd.userPct, tag: c.tag })) })}</small>
                 </div>
               )}
               {result && (
-                <small className="fm-band-note">
-                  {result.result === "V" ? "Vitória" : "Derrota"} · VRS{" "}
-                  {result.vrsDelta >= 0 ? "+" : ""}
-                  {result.vrsDelta}
-                </small>
+                <small className="fm-band-note">{t("inbox.vrs", { value: result.result === "V" ? t("ut.vitoria") : t("ut.derrota"), value2: result.vrsDelta >= 0 ? "+" : "", vrsDelta: result.vrsDelta })}</small>
               )}
             </>
           ) : (
             <p>
-              <b>Semana de pausa</b>
-              Use a sessão de treino antes de avançar.
-            </p>
+              <b>{t("inbox.semanaDePausa")}</b>{t("inbox.useASessaoDeTreinoAntes")}</p>
           )}
         </div>
         <div className="fm-band-action">
           {playing && missing > 0 ? (
             <>
-              <a className="fm-cta" href="#carreira/elenco">
-                Escalar titulares <Icon name="Avançar" size={20} />
+              <a className="fm-cta" href="#carreira/elenco">{t("inbox.escalarTitulares")}{" "}<Icon name="Avançar" size={20} />
               </a>
               <small>
-                {missing === 1
-                  ? "Falta 1 titular para jogar"
-                  : `Faltam ${missing} titulares para jogar`}
+                {missing === 1 ? t("inbox.falta1TitularParaJogar") : t("inbox.faltamTitularesParaJogar", { missing })}
               </small>
             </>
           ) : (
             <>
               <button className="fm-cta" onClick={cmd.run}>
-                {playing || w.action === "RETOMAR" || w.action === "RESULTADO"
-                  ? cmd.subtitle
-                  : `Avançar: ${cmd.subtitle}`}
+                {playing || w.action === "RETOMAR" || w.action === "RESULTADO" ? td(cmd.subtitle) : t("inbox.avancar", { subtitle: td(cmd.subtitle) })}
                 <Icon name="Avançar" size={20} />
               </button>
               {cmd.delegate ? (
-                <button className="fm-textlink" onClick={cmd.delegate}>
-                  Delegar ao assistente
-                </button>
+                <button className="fm-textlink" onClick={cmd.delegate}>{t("career.delegarAoAssistente")}</button>
               ) : result ? (
-                <a className="fm-textlink" href="#carreira/hltv/entrevistas">
-                  Ler coletiva
-                </a>
+                <a className="fm-textlink" href="#carreira/hltv/entrevistas">{t("inbox.lerColetiva")}</a>
               ) : (
                 <a className="fm-textlink" href="#carreira/tatica">
-                  {o ? "Preparar veto e prancheta" : "Planejar treino"}
+                  {o ? t("career.prepararVetoEPrancheta") : t("inbox.planejarTreino")}
                 </a>
               )}
             </>
           )}
         </div>
       </section>
-      <div className="fm-strip" role="group" aria-label="Estado do time">
+      <div className="fm-strip" role="group" aria-label={t("inbox.estadoDoTime")}>
         <div className="fm-strip-item">
-          <span>Forma</span>
+          <span>{t("roster.forma")}</span>
           <span
             className="fm-formline"
             role="group"
-            aria-label="Forma recente, mais recente à direita"
+            aria-label={t("inbox.formaRecenteMaisRecenteADireita")}
           >
             {slots.map((r, i) => (
               <FormMark key={i} r={r} />
@@ -450,14 +427,14 @@ function Context({
             key={k.label}
             data-bad={k.bad || undefined}
           >
-            <span>{k.label}</span>
+            <span>{td(k.label)}</span>
             <b>{Math.round(k.value)}</b>
             <progress
               max={100}
               value={k.value}
-              aria-label={`${k.label}: ${Math.round(k.value)} de 100`}
+              aria-label={t("inbox.de100", { label: td(k.label), value: Math.round(k.value) })}
             />
-            {k.bad && <small>{k.note}</small>}
+            {k.bad && <small>{td(k.note)}</small>}
           </div>
         ))}
       </div>
@@ -480,11 +457,12 @@ function Reader({
   onNext?: () => void;
   onBack?: () => void;
 }) {
+  const { t } = useI18n();
   const [said, say] = useState("");
   if (!m)
     return (
       <div className="fm-reader fm-reader-empty" id="fm-reader">
-        <p>Selecione uma mensagem.</p>
+        <p>{t("inbox.selecioneUmaMensagem")}</p>
       </div>
     );
   const club = F.getUserClub(s),
@@ -500,11 +478,10 @@ function Reader({
       aria-labelledby="fm-subject"
       data-category={m.from}
     >
-      <div className="fm-reader-scroll" tabIndex={0} aria-label="Mensagem">
+      <div className="fm-reader-scroll" tabIndex={0} aria-label={t("inbox.mensagem")}>
         {onBack && (
           <button className="fm-back" onClick={onBack}>
-            <Icon name="Voltar" /> Voltar à lista
-          </button>
+            <Icon name="Voltar" />{" "}{t("inbox.voltarALista")}</button>
         )}
         <div className="fm-letterhead">
           {player ? (
@@ -521,25 +498,22 @@ function Reader({
             </span>
           )}
           <div>
-            <b>{m.senderName}</b>
-            <small>
-              Para: treinador de {club.name} · T{m.season} S{m.week}
-            </small>
+            <b>{td(m.senderName)}</b>
+            <small>{t("inbox.paraTreinadorDeTS", { name: club.name, season: m.season, week: m.week })}</small>
           </div>
           <span className="fm-cat" data-category={m.from}>
-            <Icon name={CATEGORY[m.from].icon} /> {CATEGORY[m.from].label}
+            <Icon name={CATEGORY[m.from].icon} /> {td(CATEGORY[m.from].label)}
           </span>
         </div>
         <small className="fm-status">
-          {m.answered ? "Respondida" : open ? "Aguarda sua decisão" : "Informe"}
+          {m.answered ? t("inbox.respondida") : open ? t("inbox.aguardaSuaDecisao") : t("inbox.informe")}
           {m.mapId &&
             m.mapId !== s.selectedMapId &&
-            m.kind &&
-            ` · Relatório da ${mapName(m.mapId)} · mapa atual ${mapName(s.selectedMapId)}`}
+            m.kind && (" " + t("inbox.relatorioDaMapaAtual", { mapId: mapName(m.mapId), selectedMapId: mapName(s.selectedMapId) }))}
         </small>
-        <h2 id="fm-subject">{m.subject}</h2>
-        <p className="fm-body">{m.body}</p>
-        {m.answerSummary && <p className="fm-answer">{m.answerSummary}</p>}
+        <h2 id="fm-subject">{td(m.subject)}</h2>
+        <p className="fm-body">{td(m.body)}</p>
+        {m.answerSummary && <p className="fm-answer">{td(m.answerSummary)}</p>}
       </div>
       <div className="fm-reader-actions">
         <div className="fm-choices">
@@ -552,27 +526,25 @@ function Reader({
                   const next = F.answerInboxMessage(s, m.id, c.id);
                   if (next === s) return;
                   set(next);
-                  say(`Resposta enviada: ${c.label}. ${c.responseSummary}`);
+                  say(t("inbox.respostaEnviada", { label: td(c.label), responseSummary: td(c.responseSummary) }));
                 }}
               >
-                <span>{c.label}</span>
+                <span>{td(c.label)}</span>
                 <Effects rows={impact(s, m, c.id)} />
               </button>
             ))}
           {link && (
             <a className="fm-goto" href={LINKS[link].href}>
-              {LINKS[link].label}
+              {td(LINKS[link].label)}
             </a>
           )}
           {player && link !== "ELENCO" && (
             <a
               className="fm-goto"
               href={"#carreira/elenco/" + encodeURIComponent(player.id)}
-            >
-              Ver jogador
-            </a>
+            >{t("inbox.verJogador")}</a>
           )}
-          {m.playerId && !player && <small>O jogador já deixou o clube.</small>}
+          {m.playerId && !player && <small>{t("inbox.oJogadorJaDeixouOClube")}</small>}
         </div>
         <p className="fm-sr" aria-live="polite">
           {said}
@@ -580,9 +552,7 @@ function Reader({
         <footer className="fm-reader-foot">
           <small>{position}</small>
           {onNext && (
-            <button className="fm-textlink" onClick={onNext}>
-              Próxima mensagem
-            </button>
+            <button className="fm-textlink" onClick={onNext}>{t("inbox.proximaMensagem")}</button>
           )}
         </footer>
       </div>
@@ -592,6 +562,7 @@ function Reader({
 
 /** Efeito previsto junto da opção: vale igual para mouse, toque e teclado. */
 function Effects({ rows }: { rows: [string, number][] }) {
+  const { t } = useI18n();
   return (
     <span className="fm-effects">
       {rows.length ? (
@@ -602,7 +573,7 @@ function Effects({ rows }: { rows: [string, number][] }) {
           </span>
         ))
       ) : (
-        <span>Sem efeito previsto</span>
+        <span>{t("inbox.semEfeitoPrevisto")}</span>
       )}
     </span>
   );
@@ -624,11 +595,11 @@ function impact(
         : list.reduce((a, p) => a + p.morale, 0) / Math.max(1, list.length),
     rows: [string, number][] = [
       [
-        m.playerId ? "Moral do jogador" : "Moral do elenco",
+        m.playerId ? t("inbox.moralDoJogador") : t("inbox.moralDoElenco"),
         Math.round(moraleOf(after) - moraleOf(before)),
       ],
-      ["Química", Math.round(next.chemistry - s.chemistry)],
-      ["Diretoria", Math.round(next.board.confidence - s.board.confidence)],
+      [t("career.quimica"), Math.round(next.chemistry - s.chemistry)],
+      [t("hltv.diretoria"), Math.round(next.board.confidence - s.board.confidence)],
     ];
   return rows.filter(([, v]) => v !== 0);
 }
@@ -642,17 +613,17 @@ function Wire({
   world: PortalWorld;
   onPhone: () => void;
 }) {
+  const { t } = useI18n();
   return (
     <details className="fm-wire" open>
-      <summary>
-        HLTV Vivo e bastidor <small>Mais da semana</small>
+      <summary>{t("inbox.hltvVivoEBastidor")}{" "}<small>{t("inbox.maisDaSemana")}</small>
       </summary>
       <div className="fm-wire-body">
         <div>
           {world.hltv.articles.slice(0, 4).map((a) => (
             <article key={a.id}>
-              <small>HLTV · semana {a.week}</small>
-              <b>{a.headline}</b>
+              <small>{t("inbox.hltvSemana", { week: a.week })}</small>
+              <b>{td(a.headline)}</b>
             </article>
           ))}
         </div>
@@ -660,17 +631,17 @@ function Wire({
           {s.news.slice(0, 3).map((n) => (
             <article key={n.id}>
               <small>{n.category}</small>
-              <b>{n.title}</b>
-              <p>{n.body}</p>
+              <b>{td(n.title)}</b>
+              <p>{td(n.body)}</p>
             </article>
           ))}
         </div>
       </div>
       <div className="flex">
-        <a href="#carreira/hltv/ranking">Ranking</a>
-        <a href="#carreira/hltv/pickem">Pick’Em</a>
-        <a href="#carreira/hltv/hall">Hall da Fama</a>
-        {world.life && <button onClick={onPhone}>Bastidor</button>}
+        <a href="#carreira/hltv/ranking">{t("hltv.ranking")}</a>
+        <a href="#carreira/hltv/pickem">{t("hltv.pickEm2")}</a>
+        <a href="#carreira/hltv/hall">{t("app.hallDaFama")}</a>
+        {world.life && <button onClick={onPhone}>{t("inbox.bastidor")}</button>}
       </div>
     </details>
   );

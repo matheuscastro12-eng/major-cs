@@ -1,3 +1,4 @@
+import { td } from "../i18n";
 import type {
   WeaponId,
   UtilityId,
@@ -102,7 +103,7 @@ export function Icon({ name, size = 17 }: { name: string; size?: number }) {
       stroke="currentColor"
       strokeWidth="1.8"
     >
-      <title>{name}</title>
+      <title>{td(name)}</title>
       <path d={symbols[name]} />
     </svg>
   );

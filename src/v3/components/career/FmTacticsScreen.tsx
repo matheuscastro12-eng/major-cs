@@ -1,3 +1,4 @@
+import { useI18n, t, td, tk } from "../../i18n";
 import Playbook from "./Playbook";
 import { useState } from "react";
 import * as F from "../../engine/career/fmCareer";
@@ -20,35 +21,35 @@ import { mapName, moneyK } from "./fmWeek";
 import type { FmWeek } from "./fmWeek";
 
 const PACE: [FmPace, string, string][] = [
-  ["PADRAO", "Padrão", "Tempos normais de execução e rotação."],
-  ["AGRESSIVO", "Agressivo", "Antecipa a entrada TR ou a rotação CT."],
-  ["LENTO", "Lento", "Segura a execução TR ou espera confirmação CT."],
-  ["ANTI_STRAT", "Anti-Strat", "Joga em cima do relatório de demo do rival."],
+  ["PADRAO", tk("tactics.padrao"), tk("tactics.temposNormaisDeExecucaoERotacao")],
+  ["AGRESSIVO", tk("tactics.agressivo"), tk("tactics.antecipaAEntradaTrOuA")],
+  ["LENTO", tk("tactics.lento"), tk("tactics.seguraAExecucaoTrOuEspera")],
+  ["ANTI_STRAT", tk("tactics.antiStrat"), tk("tactics.jogaEmCimaDoRelatorioDe")],
 ];
 const ECONOMY: [FmEconomy, string, string][] = [
-  ["AGRESSIVA", "Agressiva", "Força compra nos rounds de recurso limitado."],
-  ["EQUILIBRADA", "Equilibrada", "Mantém a rotina de compra do time."],
-  ["CONSERVADORA", "Conservadora", "Poupa para compra cheia."],
+  ["AGRESSIVA", tk("tactics.agressiva"), tk("tactics.forcaCompraNosRoundsDeRecurso")],
+  ["EQUILIBRADA", tk("board.equilibrada"), tk("tactics.mantemARotinaDeCompraDo")],
+  ["CONSERVADORA", tk("tactics.conservadora"), tk("tactics.poupaParaCompraCheia")],
 ];
 const TAGS: [FmMapTag, string][] = [
-  ["PICK", "Pick"],
-  ["CONFORTO", "Conforto"],
-  ["PERMABAN", "Permaban"],
+  ["PICK", tk("tactics.pick")],
+  ["CONFORTO", tk("tactics.conforto")],
+  ["PERMABAN", tk("tactics.permaban")],
   ["NEUTRO", "—"],
 ];
 const TRAINING = [
-  ["MAPA", "Mapa"],
-  ["UTILITARIO", "Utilitária"],
-  ["RETAKE", "Retake"],
-  ["ANTI_ECO", "Anti-eco"],
-  ["DESCANSO", "Descanso"],
+  ["MAPA", tk("tactics.mapa")],
+  ["UTILITARIO", tk("roster.utilitaria")],
+  ["RETAKE", tk("tactics.retake")],
+  ["ANTI_ECO", tk("tactics.antiEco")],
+  ["DESCANSO", tk("tactics.descanso")],
 ] as const;
 const ROLE_LABEL: Record<string, string> = {
   IGL: "IGL",
   AWP: "AWP",
-  ENTRY: "Entry",
-  LURKER: "Lurker",
-  ANCHOR: "Support",
+  ENTRY: tk("roster.entry"),
+  LURKER: tk("roster.lurker"),
+  ANCHOR: tk("roster.support"),
 };
 const label = (map: MapId, id: string) =>
   MAP_UNIT_POSITIONS[map].calloutLabels.find(([l]) => l === id)?.[1] ??
@@ -70,6 +71,7 @@ export default function FmTacticsScreen({
   w: FmWeek;
   initialMap: string;
 }) {
+  const { t } = useI18n();
   const [map, view] = useState<MapId>(
     (MAP_IDS as string[]).includes(initialMap)
       ? (initialMap as MapId)
@@ -80,30 +82,27 @@ export default function FmTacticsScreen({
   return (
     <div className="fm-tactics-page">
       <div className="fm-page-head">
-        <h1>Tática &amp; Map Pool</h1>
+        <h1>{t("career.taticaMapPool")}</h1>
         {w.opponent && (
-          <small>
-            Próximo: {w.club.tag} vs {w.opponent.tag} · {mapName(w.mapId)}{" "}
-            {w.mapConfirmed ? "confirmada" : "prevista"}
-          </small>
+          <small>{t("tactics.proximoVs", { tag: w.club.tag, tag2: w.opponent.tag, mapId: mapName(w.mapId), value: w.mapConfirmed ? t("tactics.confirmada") : t("inbox.prevista") })}</small>
         )}
       </div>
       <Playbook s={s} set={set} map={map} view={view} />
-      <div className="fm-panes" role="tablist" aria-label="Painéis da tática">
+      <div className="fm-panes" role="tablist" aria-label={t("tactics.paineisDaTatica")}>
         {(
           [
-            ["board", "Prancheta"],
-            ["pool", "Pool e veto"],
-            ["train", "Treino"],
+            ["board", t("roster.prancheta")],
+            ["pool", t("tactics.poolEVeto")],
+            ["train", t("tactics.treino")],
           ] as const
-        ).map(([k, t]) => (
+        ).map(([k, label]) => (
           <button
             key={k}
             role="tab"
             aria-selected={pane === k}
             onClick={() => show(k)}
           >
-            {t}
+            {td(label)}
           </button>
         ))}
       </div>
@@ -145,6 +144,7 @@ function Board({
   view: (m: MapId) => void;
   matchMap: MapId;
 }) {
+  const { t } = useI18n();
   const [side, setSide] = useState<Side>("CT"),
     [drafts, setDrafts] = useState<Record<string, FmSidePlan>>({}),
     [undo, setUndo] = useState<{
@@ -173,7 +173,7 @@ function Board({
               id: p.id,
               n: i + 1,
               nick: p.nick,
-              role: ROLE_LABEL[p.role],
+              role: td(ROLE_LABEL[p.role]),
               spot,
             },
           ]
@@ -203,8 +203,8 @@ function Board({
     pick(null);
   }
   return (
-    <section className="fm-board" aria-label="Prancheta tática">
-      <div className="fm-map-tabs" role="group" aria-label="Mapa da prancheta">
+    <section className="fm-board" aria-label={t("tactics.pranchetaTatica")}>
+      <div className="fm-map-tabs" role="group" aria-label={t("tactics.mapaDaPrancheta")}>
         {ACTIVE_DUTY_MAPS.map((m) => (
           <button
             key={m.id}
@@ -223,17 +223,15 @@ function Board({
               <span
                 className="fm-match-dot"
                 role="img"
-                aria-label="Mapa da partida"
-              >
-                Próximo
-              </span>
+                aria-label={t("tactics.mapaDaPartida")}
+              >{t("tactics.proximo")}</span>
             )}
           </button>
         ))}
       </div>
       <div className="fm-board-head">
         <h2>{info.displayName}</h2>
-        <div className="fm-side" role="group" aria-label="Lado em edição">
+        <div className="fm-side" role="group" aria-label={t("tactics.ladoEmEdicao")}>
           {(["CT", "TR"] as const).map((k) => (
             <button
               key={k}
@@ -246,19 +244,16 @@ function Board({
           ))}
         </div>
       </div>
-      <p className="fm-note">
-        {info.description} Tendência{" "}
-        {info.ctBias >= 0 ? `CT +${info.ctBias}` : `TR +${-info.ctBias}`} p.p.
-      </p>
+      <p className="fm-note">{t("tactics.tendenciaPP", { description: td(info.description), value: info.ctBias >= 0 ? t("tactics.ct", { ctBias: info.ctBias }) : t("tactics.tr", { value: -info.ctBias }) })}</p>
       {hasFloors(map) && (
         <div className="fm-floors">
-          <div className="fm-side" role="group" aria-label="Piso do radar">
+          <div className="fm-side" role="group" aria-label={t("tactics.pisoDoRadar")}>
             {(
               [
-                ["upper", "Superior"],
-                ["lower", "Inferior"],
+                ["upper", t("live.superior")],
+                ["lower", t("live.inferior")],
               ] as const
-            ).map(([k, t]) => (
+            ).map(([k, label]) => (
               <button
                 key={k}
                 aria-pressed={floor === k}
@@ -267,23 +262,20 @@ function Board({
                   setBroken(false);
                 }}
               >
-                {t}
+                {td(label)}
               </button>
             ))}
           </div>
           {elsewhere > 0 && (
-            <small>
-              {elsewhere} {elsewhere === 1 ? "atleta" : "atletas"} no piso{" "}
-              {floor === "upper" ? "inferior" : "superior"}
-            </small>
+            <small>{t("tactics.noPiso", { elsewhere, value: elsewhere === 1 ? t("tactics.atleta") : t("tactics.atletas"), value2: floor === "upper" ? t("live.inferior") : t("live.superior") })}</small>
           )}
         </div>
       )}
       <div className="fm-radar" data-side={side}>
         {broken ? (
           <div className="fm-radar-fail">
-            <p>Radar indisponível. Use a lista de posições abaixo.</p>
-            <button onClick={() => setBroken(false)}>Tentar novamente</button>
+            <p>{t("tactics.radarIndisponivelUseAListaDe")}</p>
+            <button onClick={() => setBroken(false)}>{t("tactics.tentarNovamente")}</button>
           </div>
         ) : (
           <TacticalRadar
@@ -302,36 +294,31 @@ function Board({
         )}
       </div>
       <p className="fm-hint" aria-live="polite">
-        {active
-          ? `Escolha o novo ponto de ${starters.find((p) => p.id === active)?.nick} no radar ou na lista.`
-          : said ||
-            "Toque num jogador para mover a posição de início de round."}
+        {active ? t("tactics.escolhaONovoPontoDeNo", { nick: starters.find((p) => p.id === active)?.nick }) : said || t("tactics.toqueNumJogadorParaMoverA")}
       </p>
       <div className="fm-board-tools">
         <button aria-pressed={exec} onClick={() => setExec(!exec)}>
-          {side === "TR" ? "Ver execução" : "Ver rotações"}
+          {side === "TR" ? t("tactics.verExecucao") : t("tactics.verRotacoes")}
         </button>
         {undo && undo.key === key && (
           <button
             onClick={() => {
               setDrafts((d) => ({ ...d, [key]: undo.plan }));
               setUndo(null);
-              say("Alteração desfeita.");
+              say(t("tactics.alteracaoDesfeita"));
             }}
-          >
-            Desfazer
-          </button>
+          >{t("tactics.desfazer")}</button>
         )}
       </div>
       <details className="fm-positions" open>
-        <summary>Posições</summary>
+        <summary>{t("tactics.posicoes")}</summary>
         <ol>
           {starters.map((p, i) => (
             <li key={p.id}>
               <button
                 className="fm-legend"
                 aria-pressed={active === p.id}
-                aria-label={`Selecionar ${p.nick} no radar`}
+                aria-label={t("tactics.selecionarNoRadar", { nick: p.nick })}
                 onClick={() => choose(active === p.id ? null : p.id)}
               >
                 <span className="fm-pin-num-list" data-side={side}>
@@ -340,10 +327,10 @@ function Board({
                 <b>{p.nick}</b>
               </button>
               <span className="fm-role" data-role={p.role}>
-                {ROLE_LABEL[p.role]}
+                {td(ROLE_LABEL[p.role])}
               </span>
               <select
-                aria-label={`Posição de ${p.nick}`}
+                aria-label={t("tactics.posicaoDe", { nick: p.nick })}
                 value={plan.assignments[p.id]}
                 onChange={(e) => move(p.id, e.target.value)}
               >
@@ -359,38 +346,34 @@ function Board({
       </details>
       <div className="fm-orders">
         <fieldset>
-          <legend>Ritmo de jogo</legend>
-          {PACE.map(([k, t, d]) => (
+          <legend>{t("tactics.ritmoDeJogo")}</legend>
+          {PACE.map(([k, label, d]) => (
             <button
               key={k}
               aria-pressed={plan.pace === k}
-              title={d}
+              title={td(d)}
               onClick={() => edit({ ...plan, pace: k })}
             >
-              {t}
+              {td(label)}
             </button>
           ))}
-          <small>{PACE.find(([k]) => k === plan.pace)?.[2]}</small>
+          <small>{td(PACE.find(([k]) => k === plan.pace)?.[2])}</small>
         </fieldset>
         <fieldset>
-          <legend>Postura econômica</legend>
-          {ECONOMY.map(([k, t, d]) => (
+          <legend>{t("tactics.posturaEconomica")}</legend>
+          {ECONOMY.map(([k, label, d]) => (
             <button
               key={k}
               aria-pressed={plan.economy === k}
-              title={d}
+              title={td(d)}
               onClick={() => edit({ ...plan, economy: k })}
             >
-              {t}
+              {td(label)}
             </button>
           ))}
-          <small>{ECONOMY.find(([k]) => k === plan.economy)?.[2]}</small>
+          <small>{td(ECONOMY.find(([k]) => k === plan.economy)?.[2])}</small>
         </fieldset>
-        <p className="fm-note">
-          O plano fica salvo no save por mapa e lado. Posições, ritmo e economia
-          entram no motor da partida 3D na próxima integração; hoje o que muda o
-          jogo é treino, domínio, demo, contra-tática e veto.
-        </p>
+        <p className="fm-note">{t("tactics.oPlanoFicaSalvoNoSave")}</p>
         <div className="flex">
           <button
             className="action"
@@ -398,21 +381,17 @@ function Board({
             onClick={() => {
               set(F.setFmSidePlan(s, map, side, plan));
               setDrafts((d) => without(d, key));
-              say(`Plano da ${info.displayName} ${side} salvo.`);
+              say(t("tactics.planoDaSalvo", { displayName: info.displayName, side }));
             }}
-          >
-            Salvar plano
-          </button>
+          >{t("tactics.salvarPlano")}</button>
           <button
             onClick={() => {
               set(F.resetFmSidePlan(s, map, side));
               setDrafts((d) => without(d, key));
-              say(`${info.displayName} ${side} voltou ao padrão.`);
+              say(t("tactics.voltouAoPadrao", { displayName: info.displayName, side }));
             }}
-          >
-            Restaurar padrão
-          </button>
-          {dirty && <small>Alterações não salvas</small>}
+          >{t("tactics.restaurarPadrao")}</button>
+          {dirty && <small>{t("tactics.alteracoesNaoSalvas")}</small>}
         </div>
       </div>
     </section>
@@ -434,33 +413,30 @@ function MapPool({
   view: (m: MapId) => void;
   onTrain: (m: MapId) => void;
 }) {
+  const { t } = useI18n();
   const c = w.club,
     o = w.opponent,
     tags = F.getFmTactics(s).tags,
     suggested = F.suggestFmMapTags(s),
     season = s.matchHistory.filter((m) => m.season === s.season);
   return (
-    <section className="fm-map-pool" aria-label="Map Pool do clube">
-      <h2>
-        Map Pool{" "}
-        <small>
-          {season.length
-            ? `${season.length} jogos na temporada`
-            : "Sem partidas nesta temporada"}
+    <section className="fm-map-pool" aria-label={t("tactics.mapPoolDoClube")}>
+      <h2>{t("tactics.mapPool")}{" "}<small>
+          {season.length ? t("tactics.jogosNaTemporada", { count: season.length }) : t("tactics.semPartidasNestaTemporada")}
         </small>
       </h2>
       <div className="fm-scroll">
         <table>
           <thead>
             <tr>
-              <th scope="col">Mapa</th>
-              <th scope="col">Domínio</th>
+              <th scope="col">{t("tactics.mapa")}</th>
+              <th scope="col">{t("tactics.dominio")}</th>
               <th scope="col">
-                <abbr title="Vitórias e derrotas na temporada">V–D</abbr>
+                <abbr title={t("tactics.vitoriasEDerrotasNaTemporada")}>{t("tactics.vd")}</abbr>
               </th>
-              <th scope="col">Diretriz</th>
+              <th scope="col">{t("tactics.diretriz")}</th>
               <th scope="col">
-                <span className="fm-sr">Treino</span>
+                <span className="fm-sr">{t("tactics.treino")}</span>
               </th>
             </tr>
           </thead>
@@ -489,7 +465,7 @@ function MapPool({
                     <button
                       className="fm-linkish"
                       onClick={() => view(id)}
-                      aria-label={`Estudar ${mapName(id)} na prancheta`}
+                      aria-label={t("tactics.estudarNaPrancheta", { id: mapName(id) })}
                     >
                       <Icon name={id} /> {mapName(id)}
                     </button>
@@ -499,17 +475,14 @@ function MapPool({
                       <progress
                         max={100}
                         value={c.mapWinrates[id]}
-                        aria-label={`Domínio na ${mapName(id)}`}
+                        aria-label={t("tactics.dominioNa", { id: mapName(id) })}
                       />
                       <b>{c.mapWinrates[id]}%</b>
                     </span>
                     {diff !== null && (
                       <small
                         className={diff > 0 ? "good" : diff < 0 ? "bad" : ""}
-                      >
-                        {diff > 0 ? "+" : diff < 0 ? "−" : ""}
-                        {Math.abs(diff)} p.p. vs {o!.tag}
-                      </small>
+                      >{t("tactics.pPVs", { value: diff > 0 ? "+" : diff < 0 ? "−" : "", diff: Math.abs(diff), tag: o!.tag })}</small>
                     )}
                   </td>
                   <td className="fm-num">
@@ -517,7 +490,7 @@ function MapPool({
                   </td>
                   <td>
                     <select
-                      aria-label={`Diretriz para ${mapName(id)}${!tag && suggested[id] ? ", sugestão do assistente" : ""}`}
+                      aria-label={t("tactics.diretrizPara", { id: mapName(id), value: !tag && suggested[id] ? t("tactics.sugestaoDoAssistente") : "" })}
                       value={shown}
                       data-tag={shown}
                       data-suggested={(!tag && !!suggested[id]) || undefined}
@@ -525,9 +498,9 @@ function MapPool({
                         set(F.setFmMapTag(s, id, e.target.value as FmMapTag))
                       }
                     >
-                      {TAGS.map(([k, t]) => (
+                      {TAGS.map(([k, label]) => (
                         <option key={k} value={k}>
-                          {t}
+                          {td(label)}
                         </option>
                       ))}
                     </select>
@@ -535,11 +508,9 @@ function MapPool({
                   <td>
                     <button
                       className="fm-textlink"
-                      aria-label={`Preparar treino em ${mapName(id)}`}
+                      aria-label={t("tactics.prepararTreinoEm", { id: mapName(id) })}
                       onClick={() => onTrain(id)}
-                    >
-                      Treinar
-                    </button>
+                    >{t("tactics.treinar")}</button>
                   </td>
                 </tr>
               );
@@ -547,10 +518,7 @@ function MapPool({
           </tbody>
         </table>
       </div>
-      <small className="fm-note">
-        Borda tracejada é sugestão do assistente. A diretriz orienta o veto;
-        nenhum ban é feito sozinho. Um Pick e um Permaban por vez.
-      </small>
+      <small className="fm-note">{t("tactics.bordaTracejadaESugestaoDoAssistente")}</small>
     </section>
   );
 }
@@ -572,11 +540,11 @@ function trainingEffects(
     q = next.weeklyPlan.proficiency,
     rows: [string, number, boolean][] = [
       [mapName(map), b.mapWinrates[map] - a.mapWinrates[map], true],
-      ["Utilitária", q.utility - p.utility, true],
-      ["Retake", q.retake - p.retake, true],
-      ["Anti-eco", q.antiEco - p.antiEco, true],
-      ["Moral", Math.round(mean(b, "morale") - mean(a, "morale")), true],
-      ["Fadiga", Math.round(mean(b, "fatigue") - mean(a, "fatigue")), false],
+      [t("roster.utilitaria"), q.utility - p.utility, true],
+      [t("tactics.retake"), q.retake - p.retake, true],
+      [t("tactics.antiEco"), q.antiEco - p.antiEco, true],
+      [t("career.moral"), Math.round(mean(b, "morale") - mean(a, "morale")), true],
+      [t("roster.fadiga"), Math.round(mean(b, "fatigue") - mean(a, "fatigue")), false],
     ];
   return rows
     .filter(([, v]) => v !== 0)
@@ -594,6 +562,7 @@ function Training({
   map: MapId;
   setMap: (m: MapId) => void;
 }) {
+  const { t } = useI18n();
   const c = F.getUserClub(s),
     can = F.canTrainThisWeek(s),
     camp = s.europeBootcamp,
@@ -604,18 +573,14 @@ function Training({
     <section
       className="fm-training"
       id="fm-training"
-      aria-label="Treino da semana"
+      aria-label={t("tactics.treinoDaSemana")}
     >
-      <h2>
-        Treino{" "}
-        <small>
-          {can ? "1 sessão disponível" : "Sessão concluída nesta semana"}
+      <h2>{t("tactics.treino")}{" "}<small>
+          {can ? t("tactics.1SessaoDisponivel") : t("tactics.sessaoConcluidaNestaSemana")}
         </small>
       </h2>
       <div className="flex">
-        <label>
-          Mapa
-          <select value={map} onChange={(e) => setMap(e.target.value as MapId)}>
+        <label>{t("tactics.mapa")}<select value={map} onChange={(e) => setMap(e.target.value as MapId)}>
             {MAP_IDS.map((id) => (
               <option key={id} value={id}>
                 {mapName(id)} · {c.mapWinrates[id]}%
@@ -624,15 +589,15 @@ function Training({
           </select>
         </label>
       </div>
-      <div className="fm-train-row" role="group" aria-label="Foco do treino">
-        {TRAINING.map(([k, t]) => (
+      <div className="fm-train-row" role="group" aria-label={t("tactics.focoDoTreino")}>
+        {TRAINING.map(([k, label]) => (
           <button
             key={k}
             aria-pressed={can ? focus === k : s.weeklyPlan.focus === k}
             disabled={!can}
             onClick={() => setFocus(k)}
           >
-            {t}
+            {td(label)}
           </button>
         ))}
       </div>
@@ -649,16 +614,10 @@ function Training({
           <button
             className="fm-outline"
             onClick={() => set(F.setWeeklyTraining(s, focus, map))}
-          >
-            Confirmar treino
-          </button>
+          >{t("tactics.confirmarTreino")}</button>
         </div>
       )}
-      <small className="fm-note">
-        Proficiência: utilitária {prof.utility} · retake {prof.retake} ·
-        anti-eco {prof.antiEco}. Descanso tira fadiga; os demais cansam o
-        quinteto.
-      </small>
+      <small className="fm-note">{t("tactics.proficienciaUtilitariaRetakeAntiEcoDescanso", { utility: prof.utility, retake: prof.retake, antiEco: prof.antiEco })}</small>
       <button
         className="fm-bootcamp"
         disabled={
@@ -668,13 +627,7 @@ function Training({
         }
         onClick={() => set(F.startEuropeBootcamp(s))}
       >
-        {camp.activeWeeks > 0
-          ? `Bootcamp em andamento: ${camp.activeWeeks} sem.`
-          : camp.cooldownWeeks > 0
-            ? `Próximo bootcamp em ${camp.cooldownWeeks} sem.`
-            : c.balanceK < camp.costK
-              ? `Bootcamp na Europa: faltam ${moneyK(camp.costK - c.balanceK)}`
-              : `Bootcamp na Europa · ${moneyK(camp.costK)} · 2 semanas (sobra ${moneyK(c.balanceK - camp.costK)})`}
+        {camp.activeWeeks > 0 ? t("tactics.bootcampEmAndamentoSem", { activeWeeks: camp.activeWeeks }) : camp.cooldownWeeks > 0 ? t("tactics.proximoBootcampEmSem", { cooldownWeeks: camp.cooldownWeeks }) : c.balanceK < camp.costK ? t("tactics.bootcampNaEuropaFaltam", { costK: moneyK(camp.costK - c.balanceK) }) : t("tactics.bootcampNaEuropa2SemanasSobra", { costK: moneyK(camp.costK), balanceK: moneyK(c.balanceK - camp.costK) })}
       </button>
     </section>
   );
@@ -689,6 +642,7 @@ function Veto({
   set: (n: F.FmCareerState) => void;
   w: FmWeek;
 }) {
+  const { t } = useI18n();
   const v = s.veto,
     o = w.opponent,
     action = currentVetoAction(v),
@@ -696,29 +650,21 @@ function Veto({
   if (!o)
     return (
       <section className="fm-veto">
-        <h2>Veto</h2>
-        <p>
-          Sem confronto nesta semana. Use a sessão para treino e análise
-          própria.
-        </p>
+        <h2>{t("tactics.veto")}</h2>
+        <p>{t("tactics.semConfrontoNestaSemanaUseA")}</p>
       </section>
     );
   return (
-    <section className="fm-veto" aria-label="Veto do próximo jogo">
+    <section className="fm-veto" aria-label={t("tactics.vetoDoProximoJogo")}>
       <h2>
         <span className="fm-vs">
-          <Logo id={w.club.id} clubs={s.clubs} /> vs{" "}
-          <Logo id={o.id} clubs={s.clubs} />
+          <Logo id={w.club.id} clubs={s.clubs} />{" "}{t("inbox.vs")}{" "}<Logo id={o.id} clubs={s.clubs} />
         </span>
         <small>
-          {locked
-            ? "Somente consulta"
-            : action
-              ? `Sua vez de ${action === "BAN" ? "banir" : "escolher"}`
-              : "Veto concluído"}
+          {locked ? t("tactics.somenteConsulta") : action ? t("tactics.suaVezDe", { value: action === "BAN" ? t("tactics.banirMin") : t("tactics.escolherMin") }) : t("tactics.vetoConcluido")}
         </small>
       </h2>
-      <div className="fm-format" role="group" aria-label="Formato">
+      <div className="fm-format" role="group" aria-label={t("tactics.formato")}>
         {(["BO1", "BO3"] as const).map((k) => (
           <button
             key={k}
@@ -728,7 +674,7 @@ function Veto({
               if (v.format === k) return;
               if (
                 v.steps.length &&
-                !confirm("Trocar o formato reinicia o veto. Continuar?")
+                !confirm(t("tactics.trocarOFormatoReiniciaOVeto"))
               )
                 return;
               set(F.switchFmVetoFormat(s, k));
@@ -747,15 +693,13 @@ function Veto({
               key={id}
               data-step={step?.action}
               disabled={locked || v.completed || !open}
-              aria-label={`${step ? `${mapName(id)}: ${step.action} por ${step.by === "TR" ? w.club.tag : step.by === "CT" ? o.tag : "sobra"}` : `${action === "PICK" ? "Escolher" : "Banir"} ${mapName(id)}`}`}
+              aria-label={`${step ? t("tactics.por", { id: mapName(id), action: step.action, value: step.by === "TR" ? w.club.tag : step.by === "CT" ? o.tag : t("tactics.sobra") }) : `${action === "PICK" ? t("profile.escolher") : t("tactics.banir")} ${mapName(id)}`}`}
               onClick={() => set(F.stepFmVeto(s, id))}
             >
               <Icon name={id} size={20} />
               <span>{mapName(id)}</span>
               <small>
-                {step
-                  ? `${step.action === "BAN" ? "Ban" : step.action === "PICK" ? "Pick" : "Decider"} · ${step.by === "TR" ? w.club.tag : step.by === "CT" ? o.tag : "—"}`
-                  : `${w.club.mapWinrates[id]}% / ${o.mapWinrates[id]}%`}
+                {step ? `${step.action === "BAN" ? t("tactics.ban") : step.action === "PICK" ? t("tactics.pick") : t("tactics.decider")} · ${step.by === "TR" ? w.club.tag : step.by === "CT" ? o.tag : "—"}` : `${w.club.mapWinrates[id]}% / ${o.mapWinrates[id]}%`}
               </small>
             </button>
           );
@@ -763,9 +707,7 @@ function Veto({
       </div>
       {v.completed && (
         <p>
-          {v.format === "BO3"
-            ? `Mapas: ${v.pickedMaps.map(mapName).join(" → ")}. Mapa jogável: ${mapName(v.pickedMaps[0])} (a simulação joga o primeiro).`
-            : `Mapa da partida: ${mapName(v.pickedMaps[0])}.`}
+          {v.format === "BO3" ? t("tactics.mapasMapaJogavelASimulacaoJoga", { pickedMaps: v.pickedMaps.map(mapName).join(" → "), pickedMaps2: mapName(v.pickedMaps[0]) }) : t("tactics.mapaDaPartida2", { pickedMaps: mapName(v.pickedMaps[0]) })}
         </p>
       )}
     </section>

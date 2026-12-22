@@ -1,3 +1,4 @@
+import { useI18n, td } from "../../i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as audio from "../../audio/soundEngine";
 import { createReplayMatch } from "../../engine/immersion/fragmovie";
@@ -23,6 +24,7 @@ export default function ReplayTheater({
   onDone?: () => void;
   onClose: () => void;
 }) {
+  const { t } = useI18n();
   const match = useMemo(() => createReplayMatch(play), [play]),
     [view, look] = useState<CameraView>("GOTV_FPS"),
     [pov, watch] = useState(play.clip.playerId),
@@ -44,33 +46,31 @@ export default function ReplayTheater({
       if (recording) {
         record(false);
         await viewport.current?.stopClip();
-        tell("Clipe salvo nos downloads.");
+        tell(t("live.clipeSalvoNosDownloads"));
         return;
       }
       const kind = await viewport.current?.startClip();
       record(kind === "video");
       tell(
         kind === "video"
-          ? "Gravando."
+          ? t("replay.gravando")
           : kind === "photo"
-            ? "Este navegador não grava vídeo. Foto salva nos downloads."
-            : "A cena 3D ainda não abriu.",
+            ? t("live.esteNavegadorNaoGravaVideoFoto")
+            : t("live.aCena3dAindaNaoAbriu"),
       );
     } catch {
       record(false);
-      tell("A gravação falhou. Tente de novo.");
+      tell(t("live.aGravacaoFalhouTenteDeNovo"));
     }
   }
   return (
-    <dialog ref={sheet} className="theater" aria-label="Replay 3D" onClose={onClose}>
+    <dialog ref={sheet} className="theater" aria-label={t("replay.replay3d")} onClose={onClose}>
       <div className="row">
         <div>
-          <small>
-            {play.tournamentName} / {play.scoreline} contra {play.opponent.tag}
-          </small>
-          <strong>{play.clip.label}</strong>
+          <small>{t("replay.contra", { tournamentName: td(play.tournamentName), scoreline: play.scoreline, tag: play.opponent.tag })}</small>
+          <strong>{td(play.clip.label)}</strong>
         </div>
-        <button onClick={() => sheet.current?.close()}>Fechar</button>
+        <button onClick={() => sheet.current?.close()}>{t("backstage.fechar")}</button>
       </div>
       <div className="stage">
         <MatchViewport3D
@@ -99,7 +99,7 @@ export default function ReplayTheater({
             aria-pressed={v.id === view}
             onClick={() => look(v.id)}
           >
-            {v.label}
+            {td(v.label)}
           </button>
         ))}
         <button
@@ -109,18 +109,16 @@ export default function ReplayTheater({
             end(false);
             again((n) => n + 1);
           }}
-        >
-          Repetir
-        </button>
+        >{t("replay.repetir")}</button>
         <button
           className={recording ? "rec" : ""}
           aria-pressed={recording}
           onClick={() => void toggleRecording()}
         >
-          {recording ? "Parar e salvar" : "Gravar clipe"}
+          {recording ? t("replay.pararESalvar") : t("live.gravarClipe")}
         </button>
-        {onDone && <button onClick={onDone}>Próximo lance</button>}
-        <span role="status">{notice || (ended ? "Fim do lance." : "")}</span>
+        {onDone && <button onClick={onDone}>{t("replay.proximoLance")}</button>}
+        <span role="status">{notice || (ended ? t("replay.fimDoLance") : "")}</span>
       </div>
     </dialog>
   );

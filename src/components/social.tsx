@@ -1,15 +1,15 @@
 import { useEffect, useRef } from 'react';
 import { LANGS, useLang } from '../state/i18n';
 
-// seletor de idioma (PT / EN / ES)
+// seletor de idioma
 export function LangSwitcher() {
-  const { lang, setLang } = useLang();
+  const { code, setLang } = useLang();
   return (
     <div className="lang-switch" role="group" aria-label="Idioma">
       {LANGS.map((l) => (
         <button
           key={l.code}
-          className={`lang-btn${lang === l.code ? ' on' : ''}`}
+          className={`lang-btn${code === l.code ? ' on' : ''}`}
           onClick={() => setLang(l.code)}
           title={l.code.toUpperCase()}
         >

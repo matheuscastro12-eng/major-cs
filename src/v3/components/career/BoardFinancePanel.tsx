@@ -1,3 +1,4 @@
+import { useI18n, td, tk, formatNumber } from "../../i18n";
 import { Pressure } from "./Pressure";
 import * as F from "../../engine/career/fmCareer";
 import type { FmLedgerCategory, SponsorGoal } from "../../engine/career/types";
@@ -5,25 +6,25 @@ import { Bar } from "../ui";
 const money = (k: number) =>
   (k < 0 ? "−" : "") +
   "$" +
-  Math.abs(Math.round(k)).toLocaleString("pt-BR") +
+  formatNumber(Math.abs(Math.round(k))) +
   "k";
 const CATEGORY: Record<FmLedgerCategory, string> = {
-  PATROCINIO: "Patrocínio",
-  PREMIACAO: "Premiação",
-  STICKERS: "Stickers do Major",
-  FOLHA: "Folha",
-  COMISSAO: "Comissão",
-  TRANSFERENCIA: "Transferências",
-  BOOTCAMP: "Bootcamp",
-  OLHEIRO: "Olheiros",
-  META: "Bônus de meta",
-  TORCIDA: "Loja e bilheteria",
+  PATROCINIO: tk("board.patrocinio"),
+  PREMIACAO: tk("board.premiacao"),
+  STICKERS: tk("board.stickersDoMajor"),
+  FOLHA: tk("board.folha"),
+  COMISSAO: tk("board.comissao"),
+  TRANSFERENCIA: tk("board.transferencias"),
+  BOOTCAMP: tk("board.bootcamp"),
+  OLHEIRO: tk("career.olheiros"),
+  META: tk("board.bonusDeMeta"),
+  TORCIDA: tk("board.lojaEBilheteria"),
 };
 const HEALTH = {
-  FOLGADA: "Folgada",
-  EQUILIBRADA: "Equilibrada",
-  APERTADA: "Apertada",
-  CRITICA: "Crítica",
+  FOLGADA: tk("board.folgada"),
+  EQUILIBRADA: tk("board.equilibrada"),
+  APERTADA: tk("board.apertada"),
+  CRITICA: tk("board.critica"),
 };
 /** Em ranking, menos é melhor: a barra enche conforme o clube chega à posição pedida. */
 const goalPct = (g: SponsorGoal) =>
@@ -34,6 +35,7 @@ const goalPct = (g: SponsorGoal) =>
     : Math.min(100, (100 * g.progress) / g.target);
 
 export default function BoardFinancePanel({ s }: { s: F.FmCareerState }) {
+  const { t } = useI18n();
   const board = F.getBoardReport(s),
     money6 = F.buildFinanceReport(s),
     now = F.absWeek(s),
@@ -50,52 +52,46 @@ export default function BoardFinancePanel({ s }: { s: F.FmCareerState }) {
     month = money6.monthly;
   return (
     <>
-      <h1>Diretoria e finanças</h1>
+      <h1>{t("board.diretoriaEFinancas")}</h1>
       <Pressure s={s} />
       {board.ultimatum && (
         <section className="warning" role="alert">
-          <h2>Ultimato da diretoria</h2>
+          <h2>{t("board.ultimatoDaDiretoria")}</h2>
           <Bar
-            label={`Vença ${board.ultimatum.winsNeeded} em ${board.ultimatum.weeksLeft} semanas`}
+            label={t("board.vencaEmSemanas", { winsNeeded: board.ultimatum.winsNeeded, weeksLeft: board.ultimatum.weeksLeft })}
             value={board.ultimatum.wins}
             max={board.ultimatum.winsNeeded}
             text={`${board.ultimatum.wins}/${board.ultimatum.winsNeeded}`}
             tone="bad"
           />
-          <p>
-            Até lá, compra, troca, empréstimo e agente livre estão bloqueados.
-          </p>
+          <p>{t("board.ateLaCompraTrocaEmprestimoE")}</p>
         </section>
       )}
       <div className="split trust">
         <section>
-          <h2>
-            Confiança <small>Risco: {board.riskLabel}</small>
+          <h2>{t("board.confianca")}{" "}<small>{t("board.risco", { riskLabel: td(board.riskLabel) })}</small>
           </h2>
           <Bar
-            label="Confiança da diretoria"
+            label={t("career.confiancaDaDiretoria")}
             value={board.confidence}
             tone={board.confidence < 40 ? "bad" : "good"}
           />
           <Bar
-            label="Pressão da organização"
+            label={t("board.pressaoDaOrganizacao")}
             value={board.orgPressure}
             tone={board.orgPressure > 60 ? "bad" : undefined}
           />
-          <p>
-            {s.board.expectation}. Hoje: #{board.currentRank} no VRS. Esperado
-            para esta altura: #{board.expectedRank}.
-          </p>
+          <p>{t("board.hojeNoVrsEsperadoParaEsta", { expectation: td(s.board.expectation), currentRank: board.currentRank, expectedRank: board.expectedRank })}</p>
         </section>
         <section>
-          <h2>Metas dos patrocinadores</h2>
+          <h2>{t("board.metasDosPatrocinadores")}</h2>
           {board.goals.length === 0 && (
-            <p>As metas chegam no começo do split.</p>
+            <p>{t("board.asMetasChegamNoComecoDo")}</p>
           )}
           {board.goals.slice(0, 6).map((g) => (
             <div key={g.id}>
               <Bar
-                label={`${g.sponsor}: ${g.label}`}
+                label={`${g.sponsor}: ${td(g.label)}`}
                 value={goalPct(g)}
                 text={
                   g.kind === "RATING_MEDIO"
@@ -112,49 +108,34 @@ export default function BoardFinancePanel({ s }: { s: F.FmCareerState }) {
                       : undefined
                 }
               />
-              <small>
-                {g.status === "ATIVA"
-                  ? `Prazo: ${Math.max(0, g.deadlineAbsWeek - now)} semanas`
-                  : g.status === "CUMPRIDA"
-                    ? "Cumprida"
-                    : "Não cumprida"}{" "}
-                / bônus {money(g.rewardK)}
-              </small>
+              <small>{t("board.bonus", { value: g.status === "ATIVA" ? t("board.prazoSemanas", { value: Math.max(0, g.deadlineAbsWeek - now) }) : g.status === "CUMPRIDA" ? t("board.cumprida") : t("board.naoCumprida"), money: money(g.rewardK) })}</small>
             </div>
           ))}
         </section>
       </div>
       <div className="split">
         <section className="ledger">
-          <h2>
-            Caixa <em>{money(money6.balanceK)}</em>{" "}
-            <small>{HEALTH[money6.health]}</small>
+          <h2>{t("career.caixa")}{" "}<em>{money(money6.balanceK)}</em>{" "}
+            <small>{td(HEALTH[money6.health])}</small>
           </h2>
           {(
             [
-              ["Patrocínio", month.sponsorK],
-              ["Loja e bilheteria", month.fansK],
-              ["Folha dos jogadores", -month.payrollK],
-              ["Comissão", -month.staffK],
-              ["Saldo do mês", month.netK],
+              [t("board.patrocinio"), month.sponsorK],
+              [t("board.lojaEBilheteria"), month.fansK],
+              [t("board.folhaDosJogadores"), -month.payrollK],
+              [t("board.comissao"), -month.staffK],
+              [t("board.saldoDoMes"), month.netK],
             ] as const
           ).map(([label, k]) => (
             <div className="row line" key={label}>
-              <span>{label}</span>
+              <span>{td(label)}</span>
               <b className={k < 0 ? "bad" : "good"}>{money(k)}</b>
             </div>
           ))}
-          <p>
-            {money6.runwayMonths === null
-              ? "Nesse ritmo o caixa não zera."
-              : `Nesse ritmo o caixa zera em ${money6.runwayMonths} meses.`}{" "}
-            Premiação média: {money(money6.averagePrizeK)} por mês, fora da
-            projeção.
-          </p>
+          <p>{t("board.premiacaoMediaPorMesForaDa", { value: money6.runwayMonths === null ? t("board.nesseRitmoOCaixaNaoZera") : t("board.nesseRitmoOCaixaZeraEm", { runwayMonths: money6.runwayMonths }), money: money(money6.averagePrizeK) })}</p>
         </section>
         <section className="forecast">
-          <h2>
-            Projeção de 6 meses <small>Caixa estimado</small>
+          <h2>{t("board.projecaoDe6Meses")}{" "}<small>{t("board.caixaEstimado")}</small>
           </h2>
           <svg
             viewBox="0 0 600 128"
@@ -183,7 +164,7 @@ export default function BoardFinancePanel({ s }: { s: F.FmCareerState }) {
           <div className="columns">
             {money6.projection.map((p) => (
               <div key={p.month} className={p.balanceK < 0 ? "bad" : ""}>
-                <small>Mês {p.month}</small>
+                <small>{t("board.mes", { month: p.month })}</small>
                 <b>{money(p.balanceK)}</b>
               </div>
             ))}
@@ -192,28 +173,28 @@ export default function BoardFinancePanel({ s }: { s: F.FmCareerState }) {
       </div>
       <div className="split">
         <section>
-          <h2>Temporada por categoria</h2>
+          <h2>{t("board.temporadaPorCategoria")}</h2>
           {Object.entries(money6.season).map(([k, v]) => (
             <div className="row line" key={k}>
-              <span>{CATEGORY[k as FmLedgerCategory]}</span>
+              <span>{td(CATEGORY[k as FmLedgerCategory])}</span>
               <b className={v < 0 ? "bad" : "good"}>{money(v)}</b>
             </div>
           ))}
-          {!Object.keys(money6.season).length && <p>Nada lançado ainda.</p>}
+          {!Object.keys(money6.season).length && <p>{t("board.nadaLancadoAinda")}</p>}
         </section>
         <section>
-          <h2>Últimos lançamentos</h2>
+          <h2>{t("board.ultimosLancamentos")}</h2>
           {s.finances.ledger.slice(0, 10).map((l) => (
             <div className="row line" key={l.id}>
               <span>
-                {l.label} <small>semana {l.week}</small>
+                {td(l.label)} <small>{t("board.semana", { week: l.week })}</small>
               </span>
               <b className={l.amountK < 0 ? "bad" : "good"}>
                 {money(l.amountK)}
               </b>
             </div>
           ))}
-          <p>Stickers de Major no total: {money(s.majorStickers.totalK)}</p>
+          <p>{t("board.stickersDeMajorNoTotal", { money: money(s.majorStickers.totalK) })}</p>
           {s.majorStickers.history.map((h) => (
             <p key={h.season + h.majorName}>
               {h.majorName}: {money(h.paidK)}

@@ -1,47 +1,54 @@
+import { t as tr, td, useI18n } from "../../i18n";
 import { useState } from "react";
 import * as F from "../../engine/career/fmCareer";
 import { Meter, type Props } from "./Depth";
+/** O motor entrega "#6 de #12": curto demais para o td() reconhecer com segurança. */
+function progress(label: string) {
+  const m = /^(#?[\d.]+) de (#?[\d.]+)$/.exec(label);
+  return m ? tr("common.aDeB", { a: m[1], b: m[2] }) : td(label);
+}
 export function Press({ s, set }: Props) {
+  const { t } = useI18n();
   const [feedback, show] = useState(""),
     open = F.getOpenPress(s);
   if (!open.length && !feedback) return null;
   return (
     <div className="depth">
       <section>
-        <h2>Coletiva de imprensa</h2>
+        <h2>{t("press.coletivaDeImprensa")}</h2>
         {feedback && (
           <p role="status">
-            {feedback} <button onClick={() => show("")}>Fechar</button>
+            {feedback} <button onClick={() => show("")}>{t("backstage.fechar")}</button>
           </p>
         )}
         {open.map((p) => (
           <div key={p.id}>
             <b>
-              {p.opponentName} · {p.question}
+              {p.opponentName} · {td(p.question)}
             </b>
             <div className="dline">
               {p.answers.map((a) => (
                 <button
                   key={a.tone}
-                  title={a.label}
+                  title={td(a.label)}
                   onClick={() => {
                     set(F.answerPressConference(s, p.id, a.tone));
                     show(
-                      a.outcome +
+                      td(a.outcome) +
                         " · " +
                         Object.entries({
-                          Moral: a.morale,
-                          Diretoria: a.board,
-                          Torcida: a.fans,
-                          Rivalidade: a.rivalry,
-                          Química: a.chemistry,
+                          [t("career.moral")]: a.morale,
+                          [t("hltv.diretoria")]: a.board,
+                          [t("press.torcida")]: a.fans,
+                          [t("press.rivalidade")]: a.rivalry,
+                          [t("career.quimica")]: a.chemistry,
                         })
                           .map(([k, v]) => k + " " + (v > 0 ? "+" : "") + v)
                           .join(" / "),
                     );
                   }}
                 >
-                  {F.PRESS_TONE_LABEL[a.tone]}
+                  {td(F.PRESS_TONE_LABEL[a.tone])}
                 </button>
               ))}
             </div>
@@ -52,6 +59,7 @@ export function Press({ s, set }: Props) {
   );
 }
 export function Pressure({ s }: Pick<Props, "s">) {
+  const { t } = useI18n();
   const x = F.getExternalPressure(s),
     r = F.getClubRivalries(s),
     risk = ["SEGURO", "ATENCAO", "PRESSAO", "ULTIMATO"].indexOf(x.board.risk);
@@ -59,18 +67,14 @@ export function Pressure({ s }: Pick<Props, "s">) {
     <div className="depth">
       <div className="dgrid">
         <section>
-          <h2>
-            Pressão externa · {x.level} {x.index}/100
-          </h2>
-          <Meter label="Diretoria" value={x.board.confidence} />
-          <Meter label="Torcida" value={x.fans.support} />
-          <div className="dline">
-            Demissão{" "}
-            <progress aria-label="Nível de risco" max={4} value={risk + 1} />
-            {x.board.riskLabel}
+          <h2>{t("press.pressaoExterna100", { level: td(x.level), index: x.index })}</h2>
+          <Meter label={t("hltv.diretoria")} value={x.board.confidence} />
+          <Meter label={t("press.torcida")} value={x.fans.support} />
+          <div className="dline">{t("press.demissao")}{" "}<progress aria-label={t("press.nivelDeRisco")} max={4} value={risk + 1} />
+            {td(x.board.riskLabel)}
           </div>
-          <h2>Rivalidades</h2>
-          {!r.length && "Nenhuma rivalidade registrada."}
+          <h2>{t("press.rivalidades")}</h2>
+          {!r.length && t("press.nenhumaRivalidadeRegistrada")}
           {r.map((c) => (
             <Meter
               key={c.clubId}
@@ -81,22 +85,20 @@ export function Pressure({ s }: Pick<Props, "s">) {
           ))}
         </section>
         <section>
-          <h2>Metas dos patrocinadores</h2>
-          {!x.goals.length && "Sem metas no momento."}
+          <h2>{t("board.metasDosPatrocinadores")}</h2>
+          {!x.goals.length && t("press.semMetasNoMomento")}
           {x.goals.map((g) => (
             <div key={g.id}>
               <b>
                 {g.sponsor} · ${g.rewardK}k
               </b>{" "}
-              · {g.label}
+              · {td(g.label)}
               <Meter
-                label={g.progressLabel}
+                label={progress(g.progressLabel)}
                 value={g.progressPct}
                 danger={g.atRisk}
               />
-              <small>
-                {g.status} · {g.weeksLeft} sem
-              </small>
+              <small>{t("press.sem", { status: td(g.status), weeksLeft: g.weeksLeft })}</small>
             </div>
           ))}
         </section>

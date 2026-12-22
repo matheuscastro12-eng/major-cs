@@ -1,3 +1,4 @@
+import { useI18n, td, tk, formatNumber } from "../i18n";
 import { useEffect, useRef, useState } from "react";
 import type { PhoneSender } from "../engine/immersion/backstagePhone";
 import type { PortalLife } from "./portal/worlds";
@@ -5,13 +6,14 @@ import { Icon } from "./CsIcons";
 import { Bar } from "./ui";
 
 const FROM: Record<PhoneSender, string> = {
-  AGENTE: "Agente",
-  INSIDER: "Insider",
-  RIVAL: "Rival",
-  AMIGO: "Amizade",
+  AGENTE: tk("backstage.agente"),
+  INSIDER: tk("backstage.insider"),
+  RIVAL: tk("backstage.rival"),
+  AMIGO: tk("backstage.amizade"),
 };
 /** Celular de bastidor: conversas de um lado, a rede do outro. */
 export function PhonePanel({ life }: { life: PortalLife }) {
+  const { t } = useI18n();
   const phone = life.immersion.phone,
     [picked, open] = useState<string | null>(null),
     chat =
@@ -22,21 +24,21 @@ export function PhonePanel({ life }: { life: PortalLife }) {
   return (
     <>
       <div className="split">
-        <Bar label="Hype na rede" value={phone.hype} />
+        <Bar label={t("backstage.hypeNaRede")} value={phone.hype} />
         <Bar
-          label="Pressão no vestiário"
+          label={t("backstage.pressaoNoVestiario")}
           value={phone.pressure}
           tone={phone.pressure > 60 ? "bad" : undefined}
         />
       </div>
       <div className="split backstage">
-        <section className="phone" aria-label="Mensagens">
+        <section className="phone" aria-label={t("backstage.mensagens")}>
           <div className="phoneTop" aria-hidden="true">
             <span>RTM</span>
             <span />
             5G
           </div>
-          <h2>Mensagens</h2>
+          <h2>{t("backstage.mensagens")}</h2>
           <div className="threads">
             {phone.messages.map((m) => (
               <button
@@ -48,21 +50,19 @@ export function PhonePanel({ life }: { life: PortalLife }) {
                   if (!m.read) life.readPhone(m.id);
                 }}
               >
-                {!m.read && <span className="badge">Nova</span>}
-                {m.senderName}
+                {!m.read && <span className="badge">{t("backstage.nova")}</span>}
+                {td(m.senderName)}
               </button>
             ))}
           </div>
           {chat && (
             <div className="chat">
-              <small>
-                {chat.senderName} / {FROM[chat.from]} / semana {chat.week}
-              </small>
-              <p className="bubble">{chat.body}</p>
+              <small>{t("backstage.semana", { senderName: td(chat.senderName), from: td(FROM[chat.from]), week: chat.week })}</small>
+              <p className="bubble">{td(chat.body)}</p>
               {answer ? (
                 <>
-                  <p className="bubble mineSide">{answer.label}</p>
-                  <p>{answer.outcome}</p>
+                  <p className="bubble mineSide">{td(answer.label)}</p>
+                  <p>{td(answer.outcome)}</p>
                 </>
               ) : chat.replies.length ? (
                 <div className="choices">
@@ -74,19 +74,18 @@ export function PhonePanel({ life }: { life: PortalLife }) {
                         life.answerPhone(chat.id, r.id);
                       }}
                     >
-                      {r.label}
+                      {td(r.label)}
                     </button>
                   ))}
                 </div>
               ) : (
-                <small>Só para você saber. Não pede resposta.</small>
+                <small>{t("backstage.soParaVoceSaberNaoPede")}</small>
               )}
             </div>
           )}
         </section>
-        <section className="feed" aria-label="Feed X">
-          <h2>
-            Feed X <small>Para você</small>
+        <section className="feed" aria-label={t("backstage.feedX")}>
+          <h2>{t("backstage.feedX")}{" "}<small>{t("backstage.paraVoce")}</small>
           </h2>
           {phone.posts.map((p) => (
             <article key={p.id}>
@@ -94,14 +93,11 @@ export function PhonePanel({ life }: { life: PortalLife }) {
                 {p.handle.replace("@", "").slice(0, 2)}
               </span>
               <b>{p.handle}</b>{" "}
-              <small>
-                {" "}
-                · {p.kind.toLowerCase()} · semana {p.week}
-              </small>
-              <p>{p.body}</p>
+              <small>{" "}{t("backstage.semana2", { kind: td(p.kind), week: p.week })}</small>
+              <p>{td(p.body)}</p>
               <div className="reactions">
-                <span>♡ {p.likes.toLocaleString("pt-BR")} curtidas</span>
-                <span>⇄ {p.reposts.toLocaleString("pt-BR")} reposts</span>
+                <span>{t("backstage.curtidas", { likes: formatNumber(p.likes) })}</span>
+                <span>{t("backstage.reposts", { reposts: formatNumber(p.reposts) })}</span>
               </div>
             </article>
           ))}
@@ -112,6 +108,7 @@ export function PhonePanel({ life }: { life: PortalLife }) {
 }
 /** O mesmo celular por cima de qualquer tela da carreira. */
 export function BackstageButton({ life }: { life: PortalLife }) {
+  const { t } = useI18n();
   const [shown, show] = useState(false),
     sheet = useRef<HTMLDialogElement>(null),
     unread = life.immersion.phone.messages.filter((m) => !m.read).length;
@@ -121,19 +118,18 @@ export function BackstageButton({ life }: { life: PortalLife }) {
   return (
     <>
       <button onClick={() => show(true)}>
-        <Icon name="Celular" /> Celular{" "}
-        {unread > 0 && <span className="badge">{unread}</span>}
+        <Icon name="Celular" />{" "}{t("backstage.celular")}{" "}{unread > 0 && <span className="badge">{unread}</span>}
       </button>
       {shown && (
         <dialog
           ref={sheet}
           className="sheet"
-          aria-label="Celular de bastidor"
+          aria-label={t("backstage.celularDeBastidor")}
           onClose={() => show(false)}
         >
           <div className="row">
-            <h2>Celular de bastidor</h2>
-            <button onClick={() => sheet.current?.close()}>Fechar</button>
+            <h2>{t("backstage.celularDeBastidor")}</h2>
+            <button onClick={() => sheet.current?.close()}>{t("backstage.fechar")}</button>
           </div>
           <PhonePanel life={life} />
         </dialog>

@@ -1,34 +1,34 @@
+import { useI18n, td, tk } from "../../i18n";
 import * as F from "../../engine/career/fmCareer";
 import { keys, Meter, type Props } from "./Depth";
 import { MAP_IDS } from "../../data/maps";
 import { mapName } from "./fmWeek";
 const roles = {
-  ASSISTENTE_TATICO: "Coach assistente",
-  ANALISTA_DEMO: "Analista",
-  PSICOLOGO: "Psicólogo",
-  OLHEIRO_CHEFE: "Olheiro chefe",
+  ASSISTENTE_TATICO: tk("staff.coachAssistente"),
+  ANALISTA_DEMO: tk("staff.analista"),
+  PSICOLOGO: tk("staff.psicologo"),
+  OLHEIRO_CHEFE: tk("staff.olheiroChefe"),
 };
 const stats = (a: ReturnType<typeof F.getStaffAttributes>) => (
   <div className="dline">
     {keys(a).map((k) => (
       <small key={k}>
-        {k} <b>{a[k]}</b>
+        {td(k)} <b>{a[k]}</b>
       </small>
     ))}
   </div>
 );
 export default function StaffSchedulePanel({ s, set }: Props) {
+  const { t } = useI18n();
   const w = F.getWeeklySchedule(s),
     rivals = s.clubs.filter((c) => F.canScrimAgainst(s, c.id).ok),
     team = F.getUserClub(s);
   return (
     <div className="depth">
-      <h1>Comissão e agenda</h1>
+      <h1>{t("career.comissaoEAgenda")}</h1>
       <section>
         <div className="drow">
-          <h2>
-            Semana {s.week} · {w.active ? "Automática" : "Manual"}
-          </h2>
+          <h2>{t("staff.semana", { week: s.week, value: w.active ? t("staff.automatica") : t("staff.manual") })}</h2>
           <button
             onClick={() =>
               set(
@@ -37,25 +37,21 @@ export default function StaffSchedulePanel({ s, set }: Props) {
                   : F.setWeeklySchedule(s, w.blocks),
               )
             }
-          >
-            {w.active ? "Desativar" : "Ativar"} agenda
-          </button>
+          >{t("staff.agenda", { value: w.active ? t("staff.desativar") : t("staff.ativar") })}</button>
           <button
             className="action"
             disabled={!F.canRunSchedule(s)}
             onClick={() => set(F.runWeeklySchedule(s))}
-          >
-            Executar semana
-          </button>
+          >{t("staff.executarSemana")}</button>
         </div>
         {w.active && !F.canRunSchedule(s) && (
-          <p>Treino da semana já realizado.</p>
+          <p>{t("staff.treinoDaSemanaJaRealizado")}</p>
         )}
         {w.blocks.map((b, i) => (
           <div className="drow" key={i}>
-            <b>{["Seg", "Ter", "Qua", "Qui", "Sex"][i]}</b>
+            <b>{[t("staff.seg"), t("staff.ter"), t("staff.qua"), t("staff.qui"), t("staff.sex")][i]}</b>
             <select
-              aria-label={"Bloco " + (i + 1)}
+              aria-label={t("staff.bloco", { value: (i + 1) })}
               value={b.kind}
               onChange={(e) =>
                 set(
@@ -67,13 +63,13 @@ export default function StaffSchedulePanel({ s, set }: Props) {
             >
               {keys(F.TRAINING_BLOCKS).map((k) => (
                 <option key={k} value={k}>
-                  {F.TRAINING_BLOCKS[k].label}
+                  {td(F.TRAINING_BLOCKS[k].label)}
                 </option>
               ))}
             </select>
             {(b.kind === "SCRIM" || b.kind === "UTILITARIO") && (
               <select
-                aria-label="Mapa"
+                aria-label={t("tactics.mapa")}
                 value={b.mapId ?? s.selectedMapId}
                 onChange={(e) =>
                   set(
@@ -93,7 +89,7 @@ export default function StaffSchedulePanel({ s, set }: Props) {
             )}
             {b.kind === "SCRIM" && (
               <select
-                aria-label="Adversário"
+                aria-label={t("staff.adversario")}
                 value={b.opponentId ?? ""}
                 onChange={(e) =>
                   set(
@@ -106,9 +102,7 @@ export default function StaffSchedulePanel({ s, set }: Props) {
                   )
                 }
               >
-                <option disabled value="">
-                  Escolher rival
-                </option>
+                <option disabled value="">{t("staff.escolherRival")}</option>
                 {rivals.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
@@ -116,7 +110,7 @@ export default function StaffSchedulePanel({ s, set }: Props) {
                 ))}
               </select>
             )}
-            <small>{F.TRAINING_BLOCKS[b.kind].effect}</small>
+            <small>{td(F.TRAINING_BLOCKS[b.kind].effect)}</small>
           </div>
         ))}
         {F.getDepth(s)
@@ -130,7 +124,7 @@ export default function StaffSchedulePanel({ s, set }: Props) {
       </section>
       <div className="dgrid">
         <section>
-          <h2>Condição do elenco</h2>
+          <h2>{t("staff.condicaoDoElenco")}</h2>
           {team.players.map((p) => {
             const c = F.getPlayerCondition(s, p);
             return (
@@ -140,21 +134,21 @@ export default function StaffSchedulePanel({ s, set }: Props) {
                   <strong
                     className={c.status !== "OK" || c.jetlag >= 40 ? "bad" : ""}
                   >
-                    {c.status} {c.jetlag >= 40 && "· Jetlag alto"}
+                    {td(c.status)} {c.jetlag >= 40 && t("staff.jetlagAlto")}
                   </strong>
                 </div>
                 <Meter
-                  label="Fadiga"
+                  label={t("roster.fadiga")}
                   value={c.fatigue}
                   danger={c.fatigue >= 70}
                 />
                 <Meter
-                  label="Burnout"
+                  label={t("staff.burnout")}
                   value={c.burnoutRisk}
                   danger={c.burnoutRisk >= 60}
                 />
                 <Meter
-                  label="Jetlag"
+                  label={t("staff.jetlag")}
                   value={c.jetlag}
                   danger={c.jetlag >= 40}
                 />
@@ -163,41 +157,33 @@ export default function StaffSchedulePanel({ s, set }: Props) {
           })}
         </section>
         <section>
-          <h2>Comissão · ${team.balanceK}k em caixa</h2>
+          <h2>{t("staff.comissaoKEmCaixa", { balanceK: team.balanceK })}</h2>
           {stats(F.getStaffAttributes(s))}
           {keys(roles).map((k) => {
             const m = s.staff.find((x) => x.role === k);
             return (
               <div key={k} className="drow">
-                {roles[k]}
+                {td(roles[k])}
                 {m ? (
                   <>
-                    <b>
-                      {m.name} · ${m.salaryK}k/mês
-                    </b>
-                    <button onClick={() => set(F.fireStaffMember(s, k))}>
-                      Demitir
-                    </button>
+                    <b>{t("staff.kMes", { name: m.name, salaryK: m.salaryK })}</b>
+                    <button onClick={() => set(F.fireStaffMember(s, k))}>{t("staff.demitir")}</button>
                   </>
                 ) : (
-                  "Vaga aberta"
+                  t("staff.vagaAberta")
                 )}
               </div>
             );
           })}
-          <h2>Mercado de staff</h2>
+          <h2>{t("staff.mercadoDeStaff")}</h2>
           {F.getStaffMarket(s).candidates.map((c) => (
             <div key={c.id}>
               <div className="drow">
-                <b>{c.name}</b>
-                {roles[c.role]} · ${c.salaryK}k/mês
-                <button
+                <b>{c.name}</b>{t("staff.kMes2", { roles: td(roles[c.role]), salaryK: c.salaryK })}<button
                   disabled={F.hireStaffCandidate(s, c.id) === s}
                   onClick={() => set(F.hireStaffCandidate(s, c.id))}
                 >
-                  {s.staff.some((m) => m.role === c.role)
-                    ? "Cargo ocupado"
-                    : "Contratar"}{" "}
+                  {s.staff.some((m) => m.role === c.role) ? t("staff.cargoOcupado") : t("demo.contratar")}{" "}
                   · ${c.signingFeeK}k
                 </button>
               </div>

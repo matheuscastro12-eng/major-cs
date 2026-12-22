@@ -1,3 +1,4 @@
+import { t, formatNumber } from "../../i18n";
 // Situação da semana do Manager: um retrato puro do save, compartilhado pela barra, início e tática.
 import * as F from "../../engine/career/fmCareer";
 import { ACTIVE_DUTY_MAPS } from "../../data/maps";
@@ -68,8 +69,8 @@ export function fmWeek(s: F.FmCareerState) {
     board,
     action,
     nextLabel: lastWeek
-      ? `Temporada ${s.season + 1} · Semana 1`
-      : `Semana ${s.week + 1}`,
+      ? t("career.temporadaSemana1", { season: s.season + 1 })
+      : t("calendar.semana2", { week: s.week + 1 }),
   };
 }
 export type FmWeek = ReturnType<typeof fmWeek>;
@@ -77,12 +78,12 @@ export type FmWeek = ReturnType<typeof fmWeek>;
 /** Valores do save vêm em mil dólares: "US$ 4,35 mi" ou "US$ 45 mil". */
 export const moneyK = (k: number) =>
   Math.abs(k) >= 1000
-    ? `US$ ${(k / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 2 })} mi`
-    : `US$ ${Math.round(k).toLocaleString("pt-BR")} mil`;
+    ? t("career.usMi", { value: formatNumber(k / 1000, { maximumFractionDigits: 2 }) })
+    : t("career.usMil2", { value: formatNumber(Math.round(k)) });
 
 /** Número com casas fixas no formato daqui: 1.18 → "1,18". */
 export const decimal = (n: number, digits: number) =>
-  n.toLocaleString("pt-BR", {
+  formatNumber(n, {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
   });

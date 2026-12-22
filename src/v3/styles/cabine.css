@@ -5,6 +5,8 @@
   font-weight: 400 700;
   font-style: normal;
   font-display: swap;
+  /* Só latim: cirílico e latim estendido vêm da Inter do Google Fonts (index.html). */
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
   font-family: "Barlow Condensed";
@@ -86,8 +88,11 @@
   --green: #69dda9;
   --positive: #69dda9;
   --negative: #ff9292;
-  --font-display: "Barlow Condensed", "Arial Narrow", sans-serif;
-  --font-ui: "Inter", Arial, sans-serif;
+  /* Escrita chinesa e japonesa: a ordem muda com o idioma, porque o mesmo código tem desenho diferente. */
+  --font-cjk: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", "Noto Sans JP";
+  /* A Barlow não tem cirílico: a Roboto Condensed cobre, com as letras do cazaque. */
+  --font-display: "Barlow Condensed", "Roboto Condensed", "Arial Narrow", var(--font-cjk), sans-serif;
+  --font-ui: "Inter", "Noto Sans", var(--font-cjk), Arial, sans-serif;
   --display: var(--font-display);
   --sans: var(--font-ui);
   --title: 800 32px/34px var(--font-display);
@@ -102,6 +107,16 @@
   --clock: 600 30px/32px var(--font-display);
   --hud-stat: 700 34px/34px var(--font-display);
   --hud-name: 500 20px/24px var(--font-display);
+}
+/* Com a Barlow na frente, letras latinas e cirílicas da mesma palavra sairiam de fontes diferentes. */
+:root:is(:lang(ru), :lang(kk)) {
+  --font-display: "Roboto Condensed", "Barlow Condensed", "Arial Narrow", sans-serif;
+}
+:root:lang(ja) {
+  --font-cjk: "Noto Sans JP", "Hiragino Sans", "Yu Gothic", "Noto Sans SC";
+}
+:root:is(:lang(zh-CN), :lang(ja)) .rtm {
+  line-break: strict;
 }
 .rtm {
   --lamp: var(--accent);
@@ -570,6 +585,10 @@ header::before {
   height: 100%;
   opacity: 0;
 }
+.venuePicker option {
+  color: var(--text);
+  background: var(--panel);
+}
 .venuePicker:is(:hover, :focus-within) {
   border-color: var(--orange);
 }
@@ -680,6 +699,18 @@ header::before {
   input,
   select {
     font-size: 16px;
+  }
+}
+/* No celular, cidade, idioma e marca não cabem lado a lado: a arena fica só com o ícone. */
+@media (max-width: 480px) {
+  header .venuePicker span {
+    display: none;
+  }
+  header .venuePicker svg {
+    display: block;
+  }
+  header .venuePicker {
+    flex-shrink: 0;
   }
 }
 .portrait {
@@ -7136,4 +7167,160 @@ dialog.sheet.fm-drawer[open] {
 .rtm *::before,
 .rtm *::after {
   font-variant-numeric: lining-nums tabular-nums !important;
+}
+
+/* Idioma. O popover fica acima da barra fixa e das gavetas do Manager. */
+.langPicker {
+  flex: none;
+}
+.langPicker .langTrigger {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 10px;
+  background: var(--wash);
+  color: var(--white);
+  white-space: nowrap;
+}
+.langTrigger svg,
+.langOptions span {
+  color: var(--orange);
+}
+.langTrigger::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  rotate: 45deg;
+  margin: -3px 2px 0;
+}
+.langPicker:has(:popover-open) .langTrigger::after {
+  rotate: 225deg;
+  margin-top: 3px;
+}
+header .langTrigger span,
+.fm-tool-row .langTrigger span {
+  display: none;
+}
+.langPicker .langOptions {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: min(248px, 100vw - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+  background: var(--panel);
+  color: var(--white);
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--orange);
+  border-radius: 4px;
+  box-shadow: 0 12px 36px #0004;
+}
+.langOptions button {
+  display: grid;
+  grid-template-columns: 16px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  width: 100%;
+  padding: 0 10px;
+  background: transparent;
+  border: 0;
+  font: 600 14px/1.4 var(--sans);
+}
+.langOptions button::before {
+  content: "";
+}
+.langOptions button[aria-pressed="true"]::before {
+  content: "✓";
+  color: var(--orange);
+}
+.langOptions span {
+  font: 700 12px var(--sans);
+}
+.langOptions button:is([aria-pressed="true"], :hover) {
+  background: var(--wash);
+}
+.langPicker button:focus-visible {
+  outline: 2px solid var(--orange);
+  outline-offset: -2px;
+}
+@media (max-width: 480px) {
+  .rtm header {
+    padding-inline: 8px;
+    gap: 2px;
+  }
+  header .langPicker .langTrigger {
+    min-width: 44px;
+    justify-content: center;
+    padding-inline: 6px;
+    font-size: 12px;
+  }
+  header .langTrigger svg,
+  header .venuePicker::after {
+    display: none;
+  }
+  header .venuePicker {
+    width: 44px;
+    justify-content: center;
+  }
+}
+
+/* Rótulos traduzidos. As abas continuam rolando em uma única faixa. */
+.rtm :is(.grid, .identity, .choices, .shortcuts, .fm-nav-link, .profile .flex) > * {
+  min-width: 0;
+}
+.rtm :is(.heroCopy, .modes, .shortcuts, .hub, .profile, .soloShell, .utShell, .fm-work, .fm-nav-link, .gotv-pause, .gotv-notice) {
+  overflow-wrap: anywhere;
+}
+.rtm .tabs a {
+  white-space: nowrap;
+}
+.rtm:is(:lang(de), :lang(ru), :lang(kk)) :is(.action, .choices button, .fm-nav-link, .modes b, .journey) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+.rtm:is(:lang(de), :lang(ru), :lang(kk)) :is(h2, .modeIndex, .identity, .fm-tool-row) {
+  flex-wrap: wrap;
+}
+.rtm:is(:lang(de), :lang(ru), :lang(kk), :lang(zh-CN), :lang(ja)) :is(h1, h2, h3, .mastLinks a, .action, .modeIndex, .fm-nav-link) {
+  text-transform: none;
+  letter-spacing: normal;
+}
+.rtm:is(:lang(zh-CN), :lang(ja)) :is(h1, h2, h3, strong, small, button, .action, .tabs a, .fm-nav-link, .heroCopy p) {
+  letter-spacing: normal;
+  line-height: 1.4;
+}
+header .brand {
+  flex: none;
+}
+header .venuePicker {
+  min-width: 0;
+}
+header .venuePicker span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 350px) {
+  header .langTrigger::after {
+    display: none;
+  }
+  header .brand {
+    font-size: 24px;
+  }
+}
+.gotv .gotv-leave div {
+  flex-wrap: wrap;
+}
+.gotv .gotv-leave button,
+.gotv .gotv-menu > div > button {
+  height: auto;
+  min-height: 40px;
+  padding-block: 6px;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }

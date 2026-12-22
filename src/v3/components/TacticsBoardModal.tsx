@@ -1,3 +1,4 @@
+import { useI18n, td } from "../i18n";
 import { useEffect, useState, useRef } from "react";
 import type { LiveMatchState, MapMeta, UtilityId } from "../types";
 import { MAP_TACTICAL_PLANS, loadMapAssets } from "../data/maps";
@@ -18,6 +19,7 @@ export default function Board({
   close: () => void;
   children?: React.ReactNode;
 }) {
+  const { t } = useI18n();
   const plans = MAP_TACTICAL_PLANS[m.mapId];
   const [p, P] = useState(
       plans.find((x) => x.id === m.activePlanId) ?? plans[0],
@@ -61,9 +63,7 @@ export default function Board({
   }
   return (
     <dialog ref={dialog} onCancel={close}>
-      <h2>
-        Timeout tático // {mapDisplayName(m.mapId)}{" "}
-        <button onClick={close}>Fechar ×</button>
+      <h2>{t("tactics.timeoutTatico", { mapId: mapDisplayName(m.mapId) })}{" "}<button onClick={close}>{t("tactics.fechar")}</button>
       </h2>
       {children}
       <div className="paper">
@@ -71,7 +71,7 @@ export default function Board({
           <img
             src={"/maps3d/" + m.mapId + "_radar.png"}
             draggable={false}
-            alt="Radar"
+            alt={t("tactics.radar")}
           />
           <svg
             viewBox="0 0 1000 1000"
@@ -161,19 +161,19 @@ export default function Board({
           </svg>
         </div>
         <div>
-          <small>EXECUÇÃO SELECIONADA • {p.name}</small>
-          <h3>01 / EXECUÇÃO</h3>
+          <small>{t("tactics.execucaoSelecionada", { name: td(p.name) })}</small>
+          <h3>{t("tactics.01Execucao")}</h3>
           {plans.map((x) => (
             <button
               key={x.id}
               className={p === x ? "on" : ""}
               onClick={() => P(x)}
             >
-              {x.name}
+              {td(x.name)}
             </button>
           ))}
-          <h3>02 / CAMADAS</h3>
-          {["Smokes", "Flashes", "Molotovs", "Rotas CT"].map((x, i) => (
+          <h3>{t("tactics.02Camadas")}</h3>
+          {[t("tactics.smokes"), t("tactics.flashes"), t("tactics.molotovs"), t("tactics.rotasCt")].map((x, i) => (
             <label key={x}>
               <input
                 type="checkbox"
@@ -183,23 +183,18 @@ export default function Board({
               {x}
             </label>
           ))}
-          <p>Vermelho → TR Azul ⇢ CT</p>
-          <button onClick={() => D([])}>Limpar caneta</button>
-          <h3>03 / NOTAS DO IGL</h3>
-          {p.note}
-          <p>
-            Vitória {estimateRoundWinProbability(next)}% Moral +
-            {next.userMorale - m.userMorale}
-          </p>
+          <p>{t("tactics.vermelhoTrAzulCt")}</p>
+          <button onClick={() => D([])}>{t("tactics.limparCaneta")}</button>
+          <h3>{t("tactics.03NotasDoIgl")}</h3>
+          {td(p.note)}
+          <p>{t("tactics.vitoriaMoral", { roundWinProbability: estimateRoundWinProbability(next), userMorale: next.userMorale - m.userMorale })}</p>
           <button
             className="wide on"
             onClick={() => {
               apply(next);
 
             }}
-          >
-            Aplicar tática e retomar
-          </button>
+          >{t("tactics.aplicarTaticaERetomar")}</button>
         </div>
       </div>
     </dialog>

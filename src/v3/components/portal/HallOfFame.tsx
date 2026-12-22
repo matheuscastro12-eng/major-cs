@@ -1,3 +1,4 @@
+import { useI18n, td, tk } from "../../i18n";
 import { Icon } from "../CsIcons";
 import { lazy, Suspense, useState } from "react";
 import { ACTIVE_DUTY_MAPS } from "../../data/maps";
@@ -18,15 +19,15 @@ const Theater = lazy(() => import("./ReplayTheater"));
 
 const FEAT: Record<GraffitiFeat, string> = {
   ACE: "ACE",
-  CLUTCH: "Clutch",
+  CLUTCH: tk("roster.clutch"),
   QUADRA: "4K",
-  NOSCOPE: "Noscope",
-  DEFUSE_NINJA: "Defuse ninja",
+  NOSCOPE: tk("hall.noscope"),
+  DEFUSE_NINJA: tk("minigame.defuseNinja"),
 };
 const TIER: Record<StickerTier, string> = {
-  PAPER: "Papel",
-  HOLO: "Holo",
-  GOLD: "Ouro",
+  PAPER: tk("hall.papel"),
+  HOLO: tk("hall.holo"),
+  GOLD: tk("hall.ouro"),
 };
 const mapName = (id: string) =>
   ACTIVE_DUTY_MAPS.find((m) => m.id === id)?.displayName ?? id;
@@ -38,6 +39,7 @@ export default function HallOfFame({
   life: PortalLife;
   world: PortalWorld;
 }) {
+  const { t } = useI18n();
   const { hall, graffiti, stickers } = life.immersion,
     [play, watch] = useState<SavedPlay | null>(null),
     [chapter, turn] = useState<number | null>(null),
@@ -58,17 +60,12 @@ export default function HallOfFame({
           <strong>
             {hall.jerseys.reduce((n, j) => n + j.trophies.length, 0)}
           </strong>
-          <small>Títulos</small>
+          <small>{t("hall.titulos")}</small>
         </div>
-        <small>Hall da Fama</small>
-        <h1>{movie.title}</h1>
-        <p>
-          {movie.chapters.length} capítulos / {Math.round(movie.totalSec)}{" "}
-          segundos
-        </p>
-        <button className="action" onClick={() => turn(0)}>
-          ▶ Assistir ao fragmovie
-        </button>
+        <small>{t("app.hallDaFama")}</small>
+        <h1>{td(movie.title)}</h1>
+        <p>{t("hall.capitulosSegundos", { count: movie.chapters.length, totalSec: Math.round(movie.totalSec) })}</p>
+        <button className="action" onClick={() => turn(0)}>{t("hall.assistirAoFragmovie")}</button>
       </div>
       {scene && scene.kind !== "LANCE" && (
         <Chapter
@@ -79,7 +76,7 @@ export default function HallOfFame({
         />
       )}
       {showing && (
-        <Suspense fallback={<p role="status">Abrindo o replay…</p>}>
+        <Suspense fallback={<p role="status">{t("hall.abrindoOReplay")}</p>}>
           <Theater
             key={showing.id}
             play={showing}
@@ -94,53 +91,40 @@ export default function HallOfFame({
         </Suspense>
       )}
       <section>
-        <h2>
-          Maiores lances{" "}
-          <small>
+        <h2>{t("hall.maioresLances")}{" "}<small>
             {hall.plays.length}/{MAX_PLAYS}
           </small>
         </h2>
         {!hall.plays.length && (
-          <p>
-            Vazio por enquanto. ACE, clutch e 4K das suas partidas 3D entram
-            aqui sozinhos, com replay.
-          </p>
+          <p>{t("hall.vazioPorEnquantoAceClutchE")}</p>
         )}
         <div className="grid">
           {hall.plays.map((p, i) => (
             <div className="play" key={p.id}>
               <Portrait nick={p.clip.nick} displayClubId={club} showOrgBadge />
               <div>
-                <small>
-                  #{i + 1} / {mapName(p.clip.mapId)} / round {p.clip.round}
-                </small>
-                <strong>{p.clip.label}</strong>
-                <p>
-                  {p.tournamentName} / {p.scoreline} contra {p.opponent.name}
-                </p>
-                <button onClick={() => watch(p)}>Assistir Replay 3D</button>
+                <small>{t("hall.round", { value: i + 1, mapId: mapName(p.clip.mapId), round: p.clip.round })}</small>
+                <strong>{td(p.clip.label)}</strong>
+                <p>{t("hall.contra", { tournamentName: td(p.tournamentName), scoreline: p.scoreline, name: p.opponent.name })}</p>
+                <button onClick={() => watch(p)}>{t("hall.assistirReplay3d")}</button>
               </div>
             </div>
           ))}
         </div>
       </section>
       <section>
-        <h2>
-          Grafites eternizados <small>{graffiti.length}</small>
+        <h2>{t("hall.grafitesEternizados")}{" "}<small>{graffiti.length}</small>
         </h2>
         {!graffiti.length && (
-          <p>
-            Nenhuma parede pintada. Depois de um ACE, clutch ou 4K seu, use
-            “Grafitar o lance” na partida.
-          </p>
+          <p>{t("hall.nenhumaParedePintadaDepoisDeUm")}</p>
         )}
         <div className="wall">
           {graffiti.map((g) => (
             <div key={g.id} style={{ borderColor: g.color }}>
-              <b>{g.title}</b>
+              <b>{td(g.title)}</b>
               <span>{g.playerNick}</span>
               <small>
-                {FEAT[g.feat]} / {mapName(g.mapId)} / {g.majorName} / S
+                {td(FEAT[g.feat])} / {mapName(g.mapId)} / {g.majorName} / S
                 {g.season}
               </small>
             </div>
@@ -148,8 +132,7 @@ export default function HallOfFame({
         </div>
       </section>
       <section>
-        <h2>
-          Stickers colecionados <small>{stickers.owned.length}</small>
+        <h2>{t("hall.stickersColecionados")}{" "}<small>{stickers.owned.length}</small>
         </h2>
         <div className="grid">
           {STICKER_SLOTS.map((slot) => (
@@ -159,10 +142,10 @@ export default function HallOfFame({
                 value={stickers.equipped[slot] ?? ""}
                 onChange={(e) => life.equip(slot, e.target.value || null)}
               >
-                <option value="">Sem sticker</option>
+                <option value="">{t("roster.semSticker")}</option>
                 {stickers.owned.map((o) => (
                   <option key={o.id} value={o.id}>
-                    {o.nick} / {TIER[o.tier]}
+                    {o.nick} / {td(TIER[o.tier])}
                   </option>
                 ))}
               </select>
@@ -173,20 +156,20 @@ export default function HallOfFame({
           {stickers.owned.map((o) => (
             <div key={o.id} className={"sticker " + o.tier}>
               <b>{o.nick}</b>
-              <span>{TIER[o.tier]}</span>
+              <span>{td(TIER[o.tier])}</span>
               <small>
                 {o.majorLabel} / {o.source}
               </small>
             </div>
           ))}
         </div>
-        <p>O sticker equipado aparece colado na arma em 1ª pessoa.</p>
+        <p>{t("hall.oStickerEquipadoApareceColadoNa")}</p>
       </section>
       <div className="split">
         <section>
-          <h2>Camisas da carreira</h2>
+          <h2>{t("hall.camisasDaCarreira")}</h2>
           {!hall.jerseys.length && (
-            <p>A primeira camisa entra na sua próxima partida.</p>
+            <p>{t("hall.aPrimeiraCamisaEntraNaSua")}</p>
           )}
           {hall.jerseys.map((j) => (
             <div className="row line" key={j.clubId + j.fromSeason}>
@@ -203,24 +186,17 @@ export default function HallOfFame({
                 />{" "}
                 <Logo id={j.clubId} clubs={world.clubs} /> {j.clubName}
               </span>
-              <small>
-                S{j.fromSeason}
-                {j.toSeason > j.fromSeason && "–" + j.toSeason} / {j.maps} mapas
-                / {j.wins} vitórias
-                {j.trophies.length > 0 && " / " + j.trophies.join(", ")}
-              </small>
+              <small>{t("hall.sMapasVitorias", { fromSeason: j.fromSeason, toSeason: j.toSeason > j.fromSeason && "–" + j.toSeason, maps: j.maps, wins: j.wins, count: j.trophies.length > 0 && " / " + j.trophies.join(", ") })}</small>
             </div>
           ))}
         </section>
         <section>
-          <h2>Capas que você rendeu</h2>
-          {!hall.covers.length && <p>Seu nome ainda não foi capa.</p>}
+          <h2>{t("hall.capasQueVoceRendeu")}</h2>
+          {!hall.covers.length && <p>{t("hall.seuNomeAindaNaoFoiCapa")}</p>}
           {hall.covers.slice(0, 6).map((c) => (
             <article key={c.id}>
-              <small>
-                S{c.season} semana {c.week}
-              </small>
-              <b>{c.headline}</b>
+              <small>{t("hall.sSemana", { season: c.season, week: c.week })}</small>
+              <b>{td(c.headline)}</b>
             </article>
           ))}
         </section>
@@ -239,29 +215,25 @@ function Chapter({
   next: () => void;
   stop: () => void;
 }) {
+  const { t } = useI18n();
   return (
-    <div className="decision" role="dialog" aria-label={scene.title}>
-      <strong>{scene.title}</strong>
-      {"text" in scene && <p>{scene.text}</p>}
+    <div className="decision" role="dialog" aria-label={td(scene.title)}>
+      <strong>{td(scene.title)}</strong>
+      {"text" in scene && <p>{td(scene.text)}</p>}
       {scene.kind === "CAMISAS" &&
         scene.jerseys.map((j) => (
           <p key={j.clubId + j.fromSeason}>
-            <Logo id={j.clubId} clubs={world.clubs} /> {j.clubName}: {j.maps}{" "}
-            mapas, {Math.round(j.winPct)}% de vitórias, rating{" "}
-            {j.averageRating.toFixed(2)}
-          </p>
+            <Logo id={j.clubId} clubs={world.clubs} />{" "}{t("hall.mapasDeVitoriasRating", { clubName: j.clubName, maps: j.maps, winPct: Math.round(j.winPct), averageRating: j.averageRating.toFixed(2) })}</p>
         ))}
       {scene.kind === "CAPAS" &&
         scene.covers.map((c) => (
           <p key={c.id}>
-            <b>{c.headline}</b>
+            <b>{td(c.headline)}</b>
           </p>
         ))}
       <div className="flex">
-        <button className="action" onClick={next}>
-          Continuar
-        </button>
-        <button onClick={stop}>Sair</button>
+        <button className="action" onClick={next}>{t("hall.continuar")}</button>
+        <button onClick={stop}>{t("live.sair")}</button>
       </div>
     </div>
   );

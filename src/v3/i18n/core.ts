@@ -1,0 +1,289 @@
+// Núcleo sem React: um único estado de idioma para a v3 e para as telas antigas (src/state/i18n.tsx).
+import ptBR from "./locales/pt-BR";
+import ptPT from "./locales/pt-PT";
+import en from "./locales/en";
+import es from "./locales/es";
+import fr from "./locales/fr";
+import de from "./locales/de";
+import ru from "./locales/ru";
+import zhCN from "./locales/zh-CN";
+import ja from "./locales/ja";
+import kk from "./locales/kk";
+import { DEFAULT_LOCALE, isLocale, localeMeta } from "./types";
+import type {
+  Catalog,
+  Locale,
+  TranslationKey,
+  TranslationParams,
+} from "./types";
+
+export const CATALOGS: Record<Locale, Catalog> = {
+  "pt-BR": ptBR,
+  "pt-PT": ptPT,
+  en,
+  es,
+  fr,
+  de,
+  ru,
+  "zh-CN": zhCN,
+  ja,
+  kk,
+};
+
+export const STORAGE_KEY = "rtm-locale-v3";
+export const LEGACY_STORAGE_KEY = "rtm-lang-v1";
+
+/** Primeiro idioma do navegador que o jogo fala. */
+export function detectLocale(languages: readonly string[]): Locale {
+  const byPrefix: Record<string, Locale> = {
+    pt: "pt-BR",
+    ru: "ru",
+    fr: "fr",
+    de: "de",
+    es: "es",
+    en: "en",
+    zh: "zh-CN",
+    ja: "ja",
+    kk: "kk",
+  };
+  for (const raw of languages) {
+    const tag = String(raw).toLowerCase().replace("_", "-");
+    if (tag === "pt-pt") return "pt-PT";
+    const found = byPrefix[tag.split("-")[0]];
+    if (found) return found;
+  }
+  return DEFAULT_LOCALE;
+}
+
+/** A chave antiga guardava "pt", "en" ou "es". */
+export const fromLegacy = (v: string | null): Locale | null =>
+  v === "pt" ? "pt-BR" : isLocale(v) ? v : null;
+export const toLegacy = (l: Locale): string => (l === "pt-BR" ? "pt" : l);
+
+function readStored(): Locale | null {
+  try {
+    const v = localStorage.getItem(STORAGE_KEY);
+    return isLocale(v) ? v : fromLegacy(localStorage.getItem(LEGACY_STORAGE_KEY));
+  } catch {
+    return null; // sem storage
+  }
+}
+
+export function resolveInitialLocale(): Locale {
+  const stored = readStored();
+  if (stored) return stored;
+  if (typeof navigator === "undefined") return DEFAULT_LOCALE;
+  return detectLocale(
+    navigator.languages?.length
+      ? navigator.languages
+      : [navigator.language ?? ""],
+  );
+}
+
+function applyToDocument(l: Locale) {
+  if (typeof document === "undefined") return;
+  document.documentElement.lang = l;
+  document.documentElement.dir = localeMeta(l).dir;
+}
+
+let current: Locale = resolveInitialLocale();
+applyToDocument(current);
+const listeners = new Set<() => void>();
+
+export const getLocale = (): Locale => current;
+export function setLocale(l: Locale): void {
+  if (!isLocale(l)) return;
+  current = l;
+  try {
+    localStorage.setItem(STORAGE_KEY, l);
+    localStorage.setItem(LEGACY_STORAGE_KEY, toLegacy(l));
+  } catch {
+    /* sem storage: vale só nesta sessão */
+  }
+  applyToDocument(l);
+  listeners.forEach((f) => f());
+}
+export function subscribeLocale(f: () => void): () => void {
+  listeners.add(f);
+  return () => {
+    listeners.delete(f);
+  };
+}
+
+export function interpolate(text: string, params?: TranslationParams): string {
+  if (!params) return text;
+  return text.replace(/\{(\w+)\}/g, (whole, name: string) => {
+    if (!(name in params)) return whole;
+    const v = params[name];
+    return v === null || v === undefined || typeof v === "boolean"
+      ? ""
+      : String(v);
+  });
+}
+
+/** Idioma pedido → pt-BR → a própria chave, para nunca deixar buraco na tela. */
+export function translate(
+  locale: Locale,
+  key: TranslationKey,
+  params?: TranslationParams,
+): string {
+  return interpolate(CATALOGS[locale]?.[key] || ptBR[key] || key, params);
+}
+export const t = (key: TranslationKey, params?: TranslationParams): string =>
+  translate(current, key, params);
+
+/** Marca uma chave guardada em tabela de módulo; o texto sai depois, com td(). */
+export const tk = (key: TranslationKey): TranslationKey => key;
+
+// ---- Textos que chegam prontos do motor ----
+// O motor e os saves guardam português. td() acha a chave pelo texto pt-BR, inclusive
+// quando ele tem números no meio, e devolve o original se não houver tradução.
+let exact: Map<string, TranslationKey> | null = null;
+let patterns: { re: RegExp; names: string[]; key: TranslationKey }[] = [];
+const memo = new Map<string, string>();
+let memoLocale: Locale | null = null;
+
+function buildIndex() {
+  exact = new Map();
+  patterns = [];
+  for (const key of Object.keys(ptBR) as TranslationKey[]) {
+    const text: string = ptBR[key];
+    if (!text.includes("{")) {
+      if (!exact.has(text)) exact.set(text, key);
+      continue;
+    }
+    // Só os modelos do motor viram padrão: os da interface já chegam por t().
+    if (!key.startsWith("data.")) continue;
+    const names: string[] = [];
+    const source = text
+      .split(/(\{\w+\})/)
+      .map((part) => {
+        if (!/^\{\w+\}$/.test(part))
+          return part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        names.push(part.slice(1, -1));
+        return "(.*?)";
+      })
+      .join("");
+    patterns.push({ re: new RegExp(`^${source}$`, "s"), names, key });
+  }
+  // O modelo com mais texto fixo ganha do mais genérico.
+  const fixed = (k: TranslationKey) => ptBR[k].replace(/\{\w+\}/g, "").length;
+  patterns.sort((a, b) => fixed(b.key) - fixed(a.key));
+}
+
+/** "15.000" e "1,5" chegam no formato pt-BR e saem no do idioma atual. */
+function localizePart(part: string): string {
+  if (/^\d{1,3}(\.\d{3})+$/.test(part))
+    return formatNumber(Number(part.replaceAll(".", "")));
+  if (/^\d+,\d+$/.test(part)) return formatNumber(Number(part.replace(",", ".")));
+  return td(part);
+}
+
+function lookup(text: string): string | null {
+  if (Object.hasOwn(ptBR, text)) return t(text as TranslationKey);
+  if (current === DEFAULT_LOCALE) return null;
+  if (!exact) buildIndex();
+  const key = exact!.get(text);
+  if (key) return t(key);
+  // "7.000 moedas, 2× Pack Ouro RMR": a lista vem antes, ou "{a}× {b}" engole a vírgula.
+  const list = lookupParts(text, ", ");
+  if (list) return list;
+  for (const p of patterns) {
+    const m = p.re.exec(text);
+    if (!m) continue;
+    const params: TranslationParams = {};
+    // Um nome ou motivo dentro da frase pode ter tradução própria.
+    p.names.forEach((n, i) => (params[n] = localizePart(m[i + 1])));
+    return t(p.key, params);
+  }
+  return lookupParts(text, /(?<=[.!?]) /, " ");
+}
+
+/** Lista de prêmios ou frases seguidas: só troca se conhecer todas as partes. */
+function lookupParts(
+  text: string,
+  split: string | RegExp,
+  join = ", ",
+): string | null {
+  const parts = text.split(split);
+  if (parts.length < 2) return null;
+  const done: string[] = [];
+  for (const part of parts) {
+    const found = lookup(part);
+    if (found === null) return null;
+    done.push(found);
+  }
+  return done.join(join);
+}
+
+export function td(text: string): string;
+export function td(text: string | null | undefined): string | undefined;
+export function td(text: string | null | undefined): string | undefined {
+  if (!text) return text ?? undefined;
+  if (memoLocale !== current || memo.size > 2000) {
+    memo.clear();
+    memoLocale = current;
+  }
+  const hit = memo.get(text);
+  if (hit !== undefined) return hit;
+  const out = lookup(text) ?? text;
+  memo.set(text, out);
+  return out;
+}
+
+// ---- Formatadores ----
+function safe(run: () => string, fallback: () => string): string {
+  try {
+    return run();
+  } catch {
+    return fallback(); // navegador sem os dados do idioma ou opção inválida
+  }
+}
+const tag = () => localeMeta(current).bcp47;
+
+export const formatNumber = (
+  n: number,
+  options?: Intl.NumberFormatOptions,
+): string =>
+  safe(
+    () => new Intl.NumberFormat(tag(), options).format(n),
+    () => String(n),
+  );
+/** O dinheiro do jogo é em dólar: trocar o idioma não converte valores. */
+export const formatCurrency = (
+  n: number,
+  currency = "USD",
+  options?: Intl.NumberFormatOptions,
+): string =>
+  safe(
+    () =>
+      new Intl.NumberFormat(tag(), {
+        maximumFractionDigits: 0,
+        ...options,
+        style: "currency",
+        currency,
+      }).format(n),
+    () => `${currency} ${n}`,
+  );
+export const formatDate = (
+  date: Date | number | string,
+  options: Intl.DateTimeFormatOptions = { dateStyle: "medium" },
+): string =>
+  safe(
+    () => new Intl.DateTimeFormat(tag(), options).format(new Date(date)),
+    () => String(date),
+  );
+/** Recebe fração: 0.42 → 42%. */
+export const formatPercent = (
+  n: number,
+  options?: Intl.NumberFormatOptions,
+): string =>
+  safe(
+    () =>
+      new Intl.NumberFormat(tag(), {
+        maximumFractionDigits: 0,
+        ...options,
+        style: "percent",
+      }).format(n),
+    () => `${Math.round(n * 100)}%`,
+  );

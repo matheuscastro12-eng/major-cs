@@ -1,3 +1,4 @@
+import { t } from "../../i18n";
 import { useEffect, useRef, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import type { ProfileMatch } from "../../engine/profile";
@@ -66,7 +67,7 @@ export function useArena(
             ? {
                 ...seen,
                 mode: "SEM_CONTA",
-                note: "O servidor não reconhece mais esta conta. Crie outra para voltar ao ranking.",
+                note: t("ut.oServidorNaoReconheceMaisEsta"),
               }
             : { ...EMPTY, mode: "OFFLINE", note: profile.message },
         );
@@ -121,7 +122,7 @@ export function useArena(
     /** Cria a conta e já publica o quinteto como defesa. */
     register: async () => {
       const club = U.toOnlineClub(s);
-      if (!club || !link.client) return "Complete o quinteto antes de entrar.";
+      if (!club || !link.client) return t("ut.completeOQuintetoAntesDeEntrar");
       const answer = await link.client.register(club);
       if (!answer.ok) return answer.message;
       const joined = U.linkArena(
@@ -133,7 +134,7 @@ export function useArena(
       set(joined);
       setLink(EMPTY);
       retry((n) => n + 1);
-      return "Conta criada. O seu quinteto já defende o clube.";
+      return t("ut.contaCriadaOSeuQuintetoJa");
     },
   };
 }

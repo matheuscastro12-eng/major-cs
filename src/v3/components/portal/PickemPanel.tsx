@@ -1,3 +1,4 @@
+import { useI18n, td, tk } from "../../i18n";
 import { useState } from "react";
 import {
   canStillPick,
@@ -23,9 +24,9 @@ import { Bar } from "../ui";
 import type { PortalLife, PortalWorld } from "./worlds";
 
 const MEDAL = {
-  OURO: "Medalha de ouro",
-  PRATA: "Medalha de prata",
-  BRONZE: "Medalha de bronze",
+  OURO: tk("pickem.medalhaDeOuro"),
+  PRATA: tk("pickem.medalhaDePrata"),
+  BRONZE: tk("pickem.medalhaDeBronze"),
 };
 export default function PickemPanel({
   life,
@@ -34,6 +35,7 @@ export default function PickemPanel({
   life: PortalLife;
   world: PortalWorld;
 }) {
+  const { t } = useI18n();
   const boards = life.immersion.pickem.boards ?? [],
     done = boards.filter((b) => b.standings),
     draft = draftBoard(boards, life.pickem),
@@ -60,16 +62,12 @@ export default function PickemPanel({
         />
       ) : (
         <section>
-          <p>
-            Os Majors desta temporada acabaram. A próxima cartela abre no ano
-            que vem.
-          </p>
+          <p>{t("pickem.osMajorsDestaTemporadaAcabaramA")}</p>
         </section>
       )}
       <div className="split">
         <section>
-          <h2>
-            Palpite do público <small>Título do Major</small>
+          <h2>{t("pickem.palpiteDoPublico")}{" "}<small>{t("pickem.tituloDoMajor")}</small>
           </h2>
           {crowd.map((r) => (
             <Bar
@@ -85,16 +83,16 @@ export default function PickemPanel({
           ))}
         </section>
         <section>
-          <h2>Quem apostou em você</h2>
+          <h2>{t("pickem.quemApostouEmVoce")}</h2>
           {!history.length && (
-            <p>Depois de cada partida, o palpite do público aparece aqui.</p>
+            <p>{t("pickem.depoisDeCadaPartidaOPalpite")}</p>
           )}
           {history.slice(0, 8).map((h) => (
             <div className="row line" key={h.matchId}>
               <span>
                 <span className={h.won ? "V" : "D"}>{h.won ? "V" : "D"}</span>{" "}
                 {h.opponentName}
-                {h.upset && <b className="orange"> Zebra</b>}
+                {h.upset && <b className="orange">{" "}{t("pickem.zebra")}</b>}
               </span>
               <b>{h.userPct}%</b>
             </div>
@@ -115,6 +113,7 @@ function Draft({
   canPick: boolean;
   save: (b: PickemBoard) => void;
 }) {
+  const { t } = useI18n();
   const [bucket, aim] = useState<PickBucket>("INVICTO"),
     frozen = board.locked || !canPick,
     rule = PICK_RULES[bucket],
@@ -125,18 +124,10 @@ function Draft({
     name = (id: string) => world.clubs.find((c) => c.id === id)?.name ?? id;
   return (
     <section className="pickem">
-      <h2>
-        Pick'Em / {board.majorName}{" "}
-        <small>
-          Fase Challengers na semana {challengersWeekOf(board.cycle)}
-        </small>
+      <h2>{t("pickem.pickEm", { majorName: board.majorName })}{" "}<small>{t("pickem.faseChallengersNaSemana", { challengersWeekOf: challengersWeekOf(board.cycle) })}</small>
       </h2>
       <p>
-        {board.locked
-          ? "Cartela travada. O resultado sai quando a fase Challengers acabar."
-          : canPick
-            ? "Escolha uma coluna e toque nos clubes. Travou, não muda mais."
-            : "A sua partida da fase já aconteceu, então esta cartela fechou. A próxima abre no Major seguinte."}
+        {board.locked ? t("pickem.cartelaTravadaOResultadoSaiQuando") : canPick ? t("pickem.escolhaUmaColunaEToqueNos") : t("pickem.aSuaPartidaDaFaseJa")}
       </p>
       <div className="buckets">
         {PICK_BUCKETS.map((b) => (
@@ -147,11 +138,8 @@ function Draft({
               className={b === bucket && !frozen ? "on" : ""}
               onClick={() => aim(b)}
             >
-              {PICK_RULES[b].label} {board.picks[b].length}/{PICK_RULES[b].size}
-              <small>
-                {PICK_RULES[b].points}{" "}
-                {PICK_RULES[b].points > 1 ? "pontos" : "ponto"} por acerto
-              </small>
+              {td(PICK_RULES[b].label)} {board.picks[b].length}/{PICK_RULES[b].size}
+              <small>{t("pickem.porAcerto", { points: PICK_RULES[b].points, value: PICK_RULES[b].points > 1 ? t("pickem.pontos") : t("pickem.ponto") })}</small>
             </button>
             <div className="slots" aria-hidden="true">
               {Array.from({ length: PICK_RULES[b].size }, (_, i) => (
@@ -165,7 +153,7 @@ function Draft({
               <button
                 key={id}
                 disabled={frozen}
-                aria-label={"Tirar " + name(id)}
+                aria-label={t("pickem.tirar", { name: name(id) })}
                 onClick={() => save(togglePick(board, b, id))}
               >
                 <Logo id={id} clubs={world.clubs} /> {name(id)}
@@ -190,7 +178,7 @@ function Draft({
                 >
                   <Logo id={id} clubs={world.clubs} />
                   {name(id)}
-                  <small>{at ? PICK_RULES[at].label : "Livre"}</small>
+                  <small>{at ? td(PICK_RULES[at].label) : t("pickem.livre")}</small>
                 </button>
               );
             })}
@@ -200,7 +188,7 @@ function Draft({
             disabled={!isBoardFull(board)}
             onClick={() => save(lockBoard(board))}
           >
-            {left ? `Faltam ${left} palpites` : "Travar palpites"}
+            {left ? t("pickem.faltamPalpites", { left }) : t("pickem.travarPalpites")}
           </button>
         </>
       )}
@@ -216,30 +204,26 @@ function Result({
   world: PortalWorld;
   open: () => void;
 }) {
+  const { t } = useI18n();
   const score = scoreBoard(board);
   if (!score) return null;
   if (!board.checked)
     return (
       <section>
-        <h2>{board.majorName}: saiu o resultado</h2>
-        <button className="action" onClick={open}>
-          Conferir pontos
-        </button>
+        <h2>{t("pickem.saiuOResultado", { majorName: board.majorName })}</h2>
+        <button className="action" onClick={open}>{t("pickem.conferirPontos")}</button>
       </section>
     );
   return (
     <section>
       <h2>
-        {board.majorName} <small>Temporada {board.season}</small>
+        {board.majorName} <small>{t("pickem.temporada", { season: board.season })}</small>
       </h2>
-      <strong className="orange">
-        {score.points}/{MAX_PICK_POINTS} pontos /{" "}
-        {score.medal ? MEDAL[score.medal] : "Sem medalha desta vez"}
-      </strong>
+      <strong className="orange">{t("pickem.resultado", { points: score.points, maxPickPoints: MAX_PICK_POINTS, value: score.medal ? td(MEDAL[score.medal]) : t("pickem.semMedalhaDestaVez") })}</strong>
       <div className="buckets">
         {PICK_BUCKETS.map((b) => (
           <div key={b}>
-            <small>{PICK_RULES[b].label}</small>
+            <small>{td(PICK_RULES[b].label)}</small>
             {board.picks[b].map((id) => {
               const row = board.standings?.find((s) => s.clubId === id),
                 hit = isHit(b, row);
@@ -248,7 +232,7 @@ function Result({
                   <Logo id={id} clubs={world.clubs} />{" "}
                   {world.clubs.find((c) => c.id === id)?.name ?? id}{" "}
                   <b>
-                    {row?.wins}-{row?.losses} {hit ? "acertou" : "errou"}
+                    {row?.wins}-{row?.losses} {hit ? t("pickem.acertou") : t("pickem.errou")}
                   </b>
                 </p>
               );

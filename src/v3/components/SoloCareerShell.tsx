@@ -1,3 +1,4 @@
+import { useI18n, td, tk, formatNumber } from "../i18n";
 import * as S from "../engine/solo/soloCareer";
 import { ATTR } from "../engine/career";
 import { PLAYER_ROLES } from "../data/realTeams";
@@ -11,22 +12,22 @@ type Panel = {
   set: (s: S.SoloCareerState) => void;
 };
 const STATUS: Record<S.SoloSquadStatus, string> = {
-  SEM_CLUBE: "Sem clube",
-  ACADEMIA: "Academia",
-  RESERVA: "Reserva",
-  TITULAR: "Titular",
-  ESTRELA: "Estrela",
+  SEM_CLUBE: tk("solo.semClube"),
+  ACADEMIA: tk("roster.academia"),
+  RESERVA: tk("solo.reserva"),
+  TITULAR: tk("solo.titular"),
+  ESTRELA: tk("solo.estrela"),
 };
 const SCOUT: Record<S.ScoutRadarEntry["status"], string> = {
-  OBSERVANDO: "Observando",
-  INTERESSADO: "Interessado",
-  PRONTO: "Pronto para propor",
-  PROPOSTA: "Proposta na mesa",
+  OBSERVANDO: tk("solo.observando"),
+  INTERESSADO: tk("solo.interessado"),
+  PRONTO: tk("solo.prontoParaPropor"),
+  PROPOSTA: tk("solo.propostaNaMesa"),
 };
 const ANSWER = {
-  ACEITAR: "Aceitar",
-  NEGOCIAR: "Negociar",
-  RECUSAR: "Recusar",
+  ACEITAR: tk("solo.aceitar"),
+  NEGOCIAR: tk("solo.negociar"),
+  RECUSAR: tk("solo.recusar"),
 } as const;
 export default function Solo({
   s,
@@ -42,12 +43,13 @@ export default function Solo({
   /** Seção do portal: #solo/hltv/<sub>. */
   sub: string;
 }) {
+  const { t } = useI18n();
   if (!s)
     return (
       <main className="enroll">
         <div className="banner soloArt">
-          <small>Carreira solo</small>
-          <h1>Rumo ao estrelato</h1>
+          <small>{t("solo.carreiraSolo")}</small>
+          <h1>{t("solo.rumoAoEstrelato")}</h1>
         </div>
         <form
           className="grid"
@@ -68,12 +70,9 @@ export default function Solo({
               );
           }}
         >
-          <label>
-            Nick <input required name="nick" defaultValue={nick} />
+          <label>{t("profile.nick")}{" "}<input required name="nick" defaultValue={nick} />
           </label>
-          <label>
-            Idade{" "}
-            <input
+          <label>{t("solo.idade")}{" "}<input
               name="age"
               type="number"
               required
@@ -82,37 +81,30 @@ export default function Solo({
               defaultValue={17}
             />
           </label>
-          <label>
-            País{" "}
-            <input
+          <label>{t("solo.pais")}{" "}<input
               name="country"
               required
               pattern="[a-zA-Z]{2}"
               defaultValue="BR"
             />
           </label>
-          <label>
-            Cidade <input name="city" required defaultValue="São Paulo" />
+          <label>{t("profile.cidade")}{" "}<input name="city" required defaultValue="São Paulo" />
           </label>
-          <label>
-            Função{" "}
-            <select name="role">
+          <label>{t("solo.funcao")}{" "}<select name="role">
               {PLAYER_ROLES.map((r) => (
                 <option key={r}>{r}</option>
               ))}
             </select>
           </label>
-          <label>
-            Arquétipo{" "}
-            <select name="arch">
+          <label>{t("solo.arquetipo")}{" "}<select name="arch">
               {Object.entries(S.SOLO_ARCHETYPES).map(([k, a]) => (
                 <option key={k} value={k}>
-                  {a.label}
+                  {td(a.label)}
                 </option>
               ))}
             </select>
           </label>
-          <button className="action">Entrar na academia</button>
+          <button className="action">{t("solo.entrarNaAcademia")}</button>
         </form>
       </main>
     );
@@ -122,25 +114,25 @@ export default function Solo({
     <main className="soloShell">
       <ShellHead
         mark={c ? <Logo id={c.id} /> : s.player.nationality}
-        label={`${c?.name ?? "Mix"} · ${STATUS[S.getSoloSquadStatus(s)]}`}
+        label={`${c?.name ?? t("solo.mix")} · ${td(STATUS[S.getSoloSquadStatus(s)])}`}
         title={s.player.nick}
         stats={[
-          ["Temporada", s.season],
-          ["Semana", s.week],
+          [t("app.temporada"), s.season],
+          [t("solo.semana"), s.week],
           ["OVR", S.getSoloOverall(s.player)],
         ]}
       >
         {world.life && <BackstageButton life={world.life} />}
       </ShellHead>
       <Tabs
-        label="Carreira solo"
+        label={t("solo.carreiraSolo")}
         base="#solo/"
         value={tab}
         items={[
-          { id: "hub", label: "Semana", badge: s.pendingEvent ? 1 : 0 },
-          { id: "radar", label: "Radar de Olheiros", badge: s.offers.length },
-          { id: "jornada", label: "Jornada" },
-          { id: "evolucao", label: "Habilidades e prêmios" },
+          { id: "hub", label: t("solo.semana"), badge: s.pendingEvent ? 1 : 0 },
+          { id: "radar", label: t("solo.radarDeOlheiros"), badge: s.offers.length },
+          { id: "jornada", label: t("solo.jornada") },
+          { id: "evolucao", label: t("solo.habilidadesEPremios") },
           {
             id: "hltv",
             label: "HLTV",
@@ -164,6 +156,7 @@ export default function Solo({
   );
 }
 function Week({ s, set }: Panel) {
+  const { t } = useI18n();
   const p = s.player,
     c = S.getSoloClub(s),
     event = s.pendingEvent,
@@ -177,21 +170,16 @@ function Week({ s, set }: Panel) {
     <>
       <div className="banner soloArt matchDay">
         <small>
-          {fixture
-            ? [...new Set([fixture.tournamentName, fixture.stageLabel])].join(
-                " / ",
-              )
-            : "Semana sem partida"}
+          {fixture ? (fixture.stageLabel.toLowerCase() === fixture.tournamentName.toLowerCase()
+            ? [fixture.tournamentName]
+            : [fixture.tournamentName, fixture.stageLabel]
+          ).map((x) => td(x)).join(" / ") : t("hub.semanaSemPartida")}
         </small>
         <h1>
-          {p.nick} <em>{S.getSoloOverall(p)} OVR</em>
+          {p.nick} <em>{t("solo.ovr", { soloOverall: S.getSoloOverall(p) })}</em>
         </h1>
         <p>
-          {fixture
-            ? played
-              ? "Partida da semana já jogada."
-              : `Contra ${fixture.opponentName}${crowd ? `. Público: ${crowd.userPct}% em você.` : ""}`
-            : "Use as duas ações da rotina e avance."}
+          {fixture ? played ? t("solo.partidaDaSemanaJaJogada") : t("solo.contra", { opponentName: fixture.opponentName, value: crowd ? t("solo.publicoEmVoce", { userPct: crowd.userPct }) : "" }) : t("solo.useAsDuasAcoesDaRotina")}
         </p>
         <div className="flex">
           <button
@@ -202,34 +190,28 @@ function Week({ s, set }: Panel) {
               location.hash = "solo/partida";
             }}
           >
-            {s.liveMatch ? "Retomar partida" : "Jogar partida 3D"}
+            {s.liveMatch ? t("career.retomarPartida") : t("solo.jogarPartida3d")}
           </button>
           <button
             disabled={!!s.liveMatch}
             onClick={() => set(S.advanceSoloWeek(s))}
           >
-            {s.liveMatch
-              ? "Termine a partida para avançar"
-              : fixture && !played
-                ? "Avançar semana (simula a partida)"
-                : "Avançar semana"}
+            {s.liveMatch ? t("solo.termineAPartidaParaAvancar") : fixture && !played ? t("solo.avancarSemanaSimulaAPartida") : t("solo.avancarSemana")}
           </button>
         </div>
       </div>
       {goal && (
         <section className="mine nextGoal">
-          <small>Próximo degrau / {goal.xp} XP</small>
+          <small>{t("solo.proximoDegrauXp", { xp: goal.xp })}</small>
           <h2>
-            {goal.label} <a href="#solo/jornada">Ver jornada</a>
+            {td(goal.label)} <a href="#solo/jornada">{t("solo.verJornada")}</a>
           </h2>
-          <p>{goal.hint}</p>
+          <p>{td(goal.hint)}</p>
         </section>
       )}
       <div className="split">
         <section className="athlete">
-          <h2>
-            {p.role} / {p.age} anos
-          </h2>
+          <h2>{t("solo.anos", { role: p.role, age: p.age })}</h2>
           <div className="flex playerHead">
             <Portrait
               size="lg"
@@ -246,36 +228,27 @@ function Week({ s, set }: Panel) {
             </div>
           </div>
           <Bar
-            label="Confiança do coach"
+            label={t("solo.confiancaDoCoach")}
             value={s.coachTrust}
             tone={s.coachTrust < 35 ? "bad" : undefined}
           />
-          <Bar label="Química" value={s.chemistry} />
-          <Bar label="Hype" value={s.mediaHype} />
+          <Bar label={t("career.quimica")} value={s.chemistry} />
+          <Bar label={t("solo.hype")} value={s.mediaHype} />
           <Bar
-            label="Moral"
+            label={t("career.moral")}
             value={p.morale}
             tone={p.morale < 40 ? "bad" : undefined}
           />
           <Bar
-            label="Fadiga"
+            label={t("roster.fadiga")}
             value={p.fatigue}
             tone={p.fatigue > 65 ? "bad" : undefined}
           />
-          <p>
-            {s.followers.toLocaleString("pt-BR")} seguidores / $
-            {s.wealth.toLocaleString("pt-BR")}
-            {s.contract &&
-              ` / contrato de $${s.contract.salaryK}k por ${s.contract.monthsLeft} meses`}
-          </p>
+          <p>{t("solo.seguidores", { followers: formatNumber(s.followers), wealth: formatNumber(s.wealth), contract: s.contract && (" " + t("solo.contratoDeKPorMeses", { salaryK: s.contract.salaryK, monthsLeft: s.contract.monthsLeft })) })}</p>
         </section>
         <div>
           <section className="routine">
-            <h2>
-              Rotina{" "}
-              <small>
-                {s.weekActions.length} de {S.ACTIONS_PER_WEEK} ações
-              </small>
+            <h2>{t("solo.rotina")}{" "}<small>{t("solo.deAcoes", { count: s.weekActions.length, actionsPerWeek: S.ACTIONS_PER_WEEK })}</small>
             </h2>
             <div className="choices">
               {(Object.keys(S.SOLO_ACTIONS) as S.SoloAction[]).map((a) => (
@@ -285,24 +258,24 @@ function Week({ s, set }: Panel) {
                   disabled={full || !!s.liveMatch}
                   onClick={() => set(S.chooseSoloAction(s, a))}
                 >
-                  {S.SOLO_ACTIONS[a].label}
-                  <small>{S.SOLO_ACTIONS[a].description}</small>
+                  {td(S.SOLO_ACTIONS[a].label)}
+                  <small>{td(S.SOLO_ACTIONS[a].description)}</small>
                 </button>
               ))}
             </div>
-            {full && <p>Rotina fechada. Jogue ou avance a semana.</p>}
+            {full && <p>{t("solo.rotinaFechadaJogueOuAvanceA")}</p>}
           </section>
           {event && (
             <section className="mine">
-              <h2>{event.title}</h2>
-              <p>{event.body}</p>
+              <h2>{td(event.title)}</h2>
+              <p>{td(event.body)}</p>
               <div className="choices">
                 {event.choices.map((a) => (
                   <button
                     key={a.id}
                     onClick={() => set(S.answerSoloEvent(s, a.id))}
                   >
-                    {a.label}
+                    {td(a.label)}
                   </button>
                 ))}
               </div>
@@ -313,17 +286,17 @@ function Week({ s, set }: Panel) {
               <small>
                 {interview.outlet} / {interview.reporter}
               </small>
-              <h2>{interview.question}</h2>
-              <a href="#solo/hltv/entrevistas">Responder</a>
+              <h2>{td(interview.question)}</h2>
+              <a href="#solo/hltv/entrevistas">{t("solo.responder")}</a>
             </section>
           )}
           <section>
-            <h2>Últimas partidas</h2>
-            {!s.history.length && <p>Nenhuma ainda.</p>}
+            <h2>{t("solo.ultimasPartidas")}</h2>
+            {!s.history.length && <p>{t("solo.nenhumaAinda")}</p>}
             {s.history.slice(0, 5).map((h) => (
               <div className="row line" key={h.id}>
                 <span>
-                  <span className={h.result}>{h.result}</span>{" "}
+                  <span className={h.result}>{td(h.result)}</span>{" "}
                   {h.fixture.opponentName}
                 </span>
                 <b>
@@ -338,37 +311,25 @@ function Week({ s, set }: Panel) {
   );
 }
 function Radar({ s, set }: Panel) {
+  const { t } = useI18n();
   const radar = S.getScoutRadar(s);
   return (
     <>
-      <h1>Radar de Olheiros</h1>
+      <h1>{t("solo.radarDeOlheiros")}</h1>
       <p>
-        <span className="tag">
-          Reputação {Math.round(S.getSoloReputation(s))}
-        </span>{" "}
-        Com 100% de interesse e nada pendente, a proposta pode chegar em
-        qualquer virada de semana.
-      </p>
+        <span className="tag">{t("solo.reputacao", { soloReputation: Math.round(S.getSoloReputation(s)) })}</span>{" "}{t("solo.com100DeInteresseENada")}</p>
       {s.offers.map((o) => (
         <section className="mine" key={o.id}>
-          <small>
-            {o.kind === "RENOVACAO" ? "Renovação" : "Proposta"} / Tier {o.tier}{" "}
-            / {o.region} / responde em até{" "}
-            {Math.max(0, o.expiresAbsWeek - S.soloAbsWeek(s))} sem.
-          </small>
+          <small>{t("solo.tierRespondeEmAteSem", { value: o.kind === "RENOVACAO" ? t("solo.renovacao") : t("solo.proposta"), tier: o.tier, region: o.region, value2: Math.max(0, o.expiresAbsWeek - S.soloAbsWeek(s)) })}</small>
           <h2>
             <span>
               <Logo id={o.clubId} /> {o.clubName}
             </span>
-            <small>
-              ${o.salaryK}k/mês / {o.monthsLeft} meses /{" "}
-              {o.rolePromise.toLowerCase()}
-            </small>
+            <small>{t("solo.kMesMeses", { salaryK: o.salaryK, monthsLeft: o.monthsLeft, rolePromise: td(o.rolePromise) })}</small>
           </h2>
           <p>
-            {o.pitch}
-            {o.signingBonus > 0 &&
-              ` Luvas de $${o.signingBonus.toLocaleString("pt-BR")}.`}
+            {td(o.pitch)}
+            {o.signingBonus > 0 && (" " + t("solo.luvasDe", { signingBonus: formatNumber(o.signingBonus) }))}
           </p>
           <div className="flex">
             {(["ACEITAR", "NEGOCIAR", "RECUSAR"] as const).map((k) => (
@@ -378,11 +339,11 @@ function Radar({ s, set }: Panel) {
                 disabled={!!s.liveMatch || (k === "NEGOCIAR" && o.negotiated)}
                 onClick={() => set(S.respondSoloOffer(s, o.id, k))}
               >
-                {k === "NEGOCIAR" && o.negotiated ? "Já negociada" : ANSWER[k]}
+                {k === "NEGOCIAR" && o.negotiated ? t("solo.jaNegociada") : td(ANSWER[k])}
               </button>
             ))}
           </div>
-          {s.liveMatch && <p>Termine a partida aberta para responder.</p>}
+          {s.liveMatch && <p>{t("solo.termineAPartidaAbertaParaResponder")}</p>}
         </section>
       ))}
       <div className="grid scouting">
@@ -391,32 +352,26 @@ function Radar({ s, set }: Panel) {
             key={r.clubId}
             className={r.status === "PRONTO" ? "mine" : ""}
           >
-            <small>
-              #{r.vrsRank} VRS / Tier {r.tier} / {r.region}
-            </small>
+            <small>{t("solo.vrsTier", { vrsRank: r.vrsRank, tier: r.tier, region: r.region })}</small>
             <h2>
               <span>
                 <Logo id={r.clubId} /> {r.clubName}
               </span>
             </h2>
             <Bar
-              label={SCOUT[r.status]}
+              label={td(SCOUT[r.status])}
               value={r.interestPct}
               tone={r.interestPct >= 100 ? "good" : undefined}
             />
             <ul className="checks">
               {r.requirements.map((q) => (
                 <li key={q.id} className={q.done ? "done" : ""}>
-                  {q.label}
+                  {td(q.label)}
                 </li>
               ))}
             </ul>
             <p>
-              {r.missing
-                ? "Falta: " + r.missing
-                : r.status === "PROPOSTA"
-                  ? "Responda acima."
-                  : "Tudo certo. Só falta a proposta chegar."}
+              {r.missing ? t("solo.falta", { missing: td(r.missing) }) : r.status === "PROPOSTA" ? t("solo.respondaAcima") : t("solo.tudoCertoSoFaltaAProposta")}
             </p>
           </section>
         ))}
@@ -425,15 +380,16 @@ function Radar({ s, set }: Panel) {
   );
 }
 function Journey({ s }: { s: S.SoloCareerState }) {
+  const { t } = useI18n();
   const goal = S.getSoloNextGoal(s),
     done = (step: S.SoloLadderStep) =>
       s.milestones.includes(step.id) || step.done(s),
     count = S.SOLO_LADDER.filter(done).length;
   return (
     <>
-      <h1>Do mix ao topo do mundo</h1>
+      <h1>{t("solo.doMixAoTopoDoMundo")}</h1>
       <Bar
-        label="Degraus da jornada"
+        label={t("solo.degrausDaJornada")}
         value={count}
         max={S.SOLO_LADDER.length}
         text={`${count}/${S.SOLO_LADDER.length}`}
@@ -444,15 +400,13 @@ function Journey({ s }: { s: S.SoloCareerState }) {
             key={step.id}
             className={done(step) ? "done" : step.id === goal?.id ? "now" : ""}
           >
-            <b>{step.label}</b>
-            <p>
-              {done(step) ? "Feito" : step.hint} / {step.xp} XP
-            </p>
+            <b>{td(step.label)}</b>
+            <p>{t("solo.xp", { value: done(step) ? t("solo.feito") : td(step.hint), xp: step.xp })}</p>
           </li>
         ))}
       </ol>
       <section>
-        <h2>O rival da sua geração</h2>
+        <h2>{t("solo.oRivalDaSuaGeracao")}</h2>
         <div className="flex playerHead">
           <Portrait
             nick={s.nemesis.nick}
@@ -461,10 +415,7 @@ function Journey({ s }: { s: S.SoloCareerState }) {
           />
           <div>
             <strong>{s.nemesis.nick}</strong>
-            <p>
-              {s.nemesis.overall} OVR contra os seus{" "}
-              {S.getSoloOverall(s.player)}. Sobe junto com você.
-            </p>
+            <p>{t("solo.ovrContraOsSeusSobeJunto", { overall: s.nemesis.overall, soloOverall: S.getSoloOverall(s.player) })}</p>
           </div>
         </div>
       </section>
@@ -472,12 +423,12 @@ function Journey({ s }: { s: S.SoloCareerState }) {
   );
 }
 function Growth({ s, set }: Panel) {
+  const { t } = useI18n();
   const p = s.player,
     race = S.computeHltvRace(s);
   return (
     <>
-      <h2>
-        Habilidades <small>{S.getSoloAvailableXp(s)} XP para gastar</small>
+      <h2>{t("solo.habilidades")}{" "}<small>{t("solo.xpParaGastar", { soloAvailableXp: S.getSoloAvailableXp(s) })}</small>
       </h2>
       <div className="grid">
         {S.SOLO_PERKS.map((a) => {
@@ -491,14 +442,10 @@ function Growth({ s, set }: Panel) {
               disabled={!S.canUnlockSoloPerk(s, a.id)}
               onClick={() => set(S.unlockSoloPerk(s, a.id))}
             >
-              <strong>{a.name}</strong>
-              {a.description}
+              <strong>{td(a.name)}</strong>
+              {td(a.description)}
               <small>
-                {owned
-                  ? "Ativa"
-                  : before && !p.perks.includes(before.id)
-                    ? "Precisa de " + before.name
-                    : a.cost + " XP"}
+                {owned ? t("solo.ativa") : before && !p.perks.includes(before.id) ? t("solo.precisaDe", { name: td(before.name) }) : a.cost + " XP"}
               </small>
             </button>
           );
@@ -507,16 +454,14 @@ function Growth({ s, set }: Panel) {
       <div className="split">
         {[race.top20, S.computeMajorMvpRace(s)].map((rows, i) => (
           <section key={i} className="ranked">
-            <h2>{i ? "MVP do Major" : "HLTV Top 20"}</h2>
+            <h2>{i ? t("solo.mvpDoMajor") : t("solo.hltvTop20")}</h2>
             {!i && !race.eligible && (
-              <p>Você entra na conta quando jogar campeonato oficial.</p>
+              <p>{t("solo.voceEntraNaContaQuandoJogar")}</p>
             )}
             {!i && race.eligible && race.gapToTop20 > 0 && (
-              <p>
-                Faltam {race.gapToTop20.toFixed(1)} pontos para o 20º lugar.
-              </p>
+              <p>{t("solo.faltamPontosParaO20Lugar", { gapToTop20: race.gapToTop20.toFixed(1) })}</p>
             )}
-            {!rows.length && <p>Aguardando o primeiro Major da temporada.</p>}
+            {!rows.length && <p>{t("solo.aguardandoOPrimeiroMajorDaTemporada")}</p>}
             <ol>
               {rows.map((r) => (
                 <li key={r.playerId} className={r.isUser ? "mine" : ""}>
@@ -537,12 +482,11 @@ function Growth({ s, set }: Panel) {
         ))}
       </div>
       <section>
-        <h2>Estante</h2>
-        {!s.awards.length && <p>Nenhum prêmio ainda.</p>}
+        <h2>{t("solo.estante")}</h2>
+        {!s.awards.length && <p>{t("solo.nenhumPremioAinda")}</p>}
         {s.awards.map((a, i) => (
           <p key={i}>
-            <b className="orange">{a.label}</b> / S{a.season} semana {a.week}
-          </p>
+            <b className="orange">{td(a.label)}</b>{" "}{t("solo.sSemana", { season: a.season, week: a.week })}</p>
         ))}
       </section>
     </>

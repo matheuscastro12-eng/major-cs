@@ -1,3 +1,4 @@
+import { useI18n, t, td, tk, formatNumber } from "../i18n";
 import { getClubById } from "../data/realTeams";
 import { useState, useEffect, useRef, useMemo } from "react";
 import type {
@@ -39,12 +40,12 @@ export interface LiveLife {
 }
 const IDLE_MS = 3000;
 const QUICK_CALLS = [
-  ["ROTACIONAR", "Rotacionar"],
-  ["FAKE", "Fake"],
-  ["SEGURAR_BOMB", "Segurar bomb"],
-  ["SAVE", "Salvar armas"],
+  ["ROTACIONAR", tk("live.rotacionar")],
+  ["FAKE", tk("live.fake")],
+  ["SEGURAR_BOMB", tk("live.segurarBomb")],
+  ["SAVE", tk("live.salvarArmas")],
 ] as const;
-const PRESSURE = { BAIXA: "baixa", MÉDIA: "média", ALTA: "alta" } as Record<
+const PRESSURE = { BAIXA: tk("live.baixa"), MÉDIA: tk("live.media"), ALTA: tk("live.alta") } as Record<
   string,
   string
 >;
@@ -54,15 +55,15 @@ const minutes = (sec: number) =>
 const MAX_CLIP_MS = 60_000;
 function clutchReward(r: M.MinigameResult): string {
   if (r.kind === "DEFUSE_NINJA")
-    return r.success ? "C4 desarmada." : "O kit escapou. A bomba continua.";
+    return r.success ? t("live.c4Desarmada") : t("live.oKitEscapouABombaContinua");
   if (r.kind === "POP_FLASH") {
     const pct = Math.round((r.quality - 0.5) * 24);
-    return `${pct >= 0 ? "+" : "−"}${Math.abs(pct)}% de força neste round.`;
+    return t("live.deForcaNesteRound", { value: pct >= 0 ? "+" : "−", pct: Math.abs(pct) });
   }
-  if (r.kills) return r.kills > 1 ? `${r.kills} abates.` : "1 abate.";
+  if (r.kills) return r.kills > 1 ? t("live.abatesN", { kills: r.kills }) : t("live.1Abate");
   return r.quality < 0.35
-    ? "O adversário atirou primeiro."
-    : "Ninguém caiu. O duelo continua.";
+    ? t("live.oAdversarioAtirouPrimeiro")
+    : t("live.ninguemCaiuODueloContinua");
 }
 const Skull = () => (
   <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden>
@@ -113,6 +114,7 @@ export default function Live({
   muted: boolean;
   onToggleMute: () => void;
 }) {
+  const { t } = useI18n();
   const [local, set] = useState(initial),
     [timeout, board] = useState(false),
     [speech, speak] = useState<CoachTimeoutSpeech>("ACALMAR"),
@@ -190,12 +192,12 @@ export default function Live({
     planted = m.c4State === "planted",
     clock = Math.max(0, Math.ceil(planted ? m.c4TimerSec : m.roundClockSec)),
     clockLabel = m.finished
-      ? "Fim de jogo"
+      ? t("live.fimDeJogo")
       : m.roundPhase === "ended"
-        ? "Fim do round"
+        ? t("live.fimDoRound")
         : m.paused
-          ? "Pausado"
-          : `Round ${m.round}`,
+          ? t("live.pausado")
+          : t("live.round", { round: m.round }),
     result = m.finished ? E.computeHltvPostMatchSummary(m) : null;
   const patch = (data: Partial<LiveMatchState>) =>
     set((x) => ({ ...x, ...data }));
@@ -320,9 +322,9 @@ export default function Live({
     record(false);
     try {
       await viewport.current?.stopClip();
-      tell("Clipe salvo nos downloads.");
+      tell(t("live.clipeSalvoNosDownloads"));
     } catch {
-      tell("A gravação falhou. Tente de novo.");
+      tell(t("live.aGravacaoFalhouTenteDeNovo"));
     }
   }
   async function startClip() {
@@ -333,11 +335,11 @@ export default function Live({
         kind === "video"
           ? ""
           : kind === "photo"
-            ? "Este navegador não grava vídeo. Foto salva nos downloads."
-            : "A cena 3D ainda não abriu.",
+            ? t("live.esteNavegadorNaoGravaVideoFoto")
+            : t("live.aCena3dAindaNaoAbriu"),
       );
     } catch {
-      tell("Este navegador não conseguiu gravar.");
+      tell(t("live.esteNavegadorNaoConseguiuGravar"));
     }
   }
   useEffect(() => {
@@ -462,18 +464,12 @@ export default function Live({
             );
           })}
           <div className="gotv-clock">
-            <small>{planted ? `C4 no site ${m.c4Site}` : clockLabel}</small>
+            <small>{planted ? t("live.c4NoSite", { c4Site: m.c4Site }) : clockLabel}</small>
             <strong>{minutes(clock)}</strong>
           </div>
         </div>
         {m.paused && !m.finished && (
-          <p className="gotv-pause">
-            {m.venueContext?.arenaLabel ?? "Online"}
-            {crowd > 0 && `, ${crowd.toLocaleString("pt-BR")} pessoas`}. Pressão{" "}
-            {PRESSURE[m.venueContext?.pressure ?? "BAIXA"] ??
-              m.venueContext?.pressure.toLowerCase()}
-            . Chance da {tag} no round: {E.estimateRoundWinProbability(m)}%
-          </p>
+          <p className="gotv-pause">{t("live.pressaoChanceDaNoRound", { arenaLabel: m.venueContext?.arenaLabel ?? t("landing.online"), crowd: crowd > 0 && t("live.pessoas", { crowd: formatNumber(crowd) }), pressure: td(PRESSURE[m.venueContext?.pressure ?? "BAIXA"]) ?? m.venueContext?.pressure.toLowerCase(), tag, roundWinProbability: E.estimateRoundWinProbability(m) })}</p>
         )}
         {notice && (
           <p className="gotv-notice" role="status">
@@ -483,35 +479,29 @@ export default function Live({
       </div>
       <button
         className="gotv-exit"
-        aria-label="Sair da partida"
+        aria-label={t("live.sairDaPartida")}
         onClick={() => {
           if (m.finished) return exit();
           ask(true);
           leaving.current?.showModal();
         }}
       >
-        <span>Sair</span>
+        <span>{t("live.sair")}</span>
         <I.Icon name="Fechar" size={14} />
       </button>
       <dialog
         className="gotv-leave"
         ref={leaving}
-        aria-label="Sair da partida"
+        aria-label={t("live.sairDaPartida")}
         onClose={() => ask(false)}
       >
-        <h2>Sair da partida?</h2>
+        <h2>{t("live.sairDaPartida2")}</h2>
         <p>
-          {online
-            ? "Sair agora encerra a sua conexão com esta partida online."
-            : `Ela fica salva no round ${m.round}. Você retoma pelo hub quando quiser.`}
+          {online ? t("live.sairAgoraEncerraASuaConexao") : t("live.elaFicaSalvaNoRoundVoce", { round: m.round })}
         </p>
         <div>
-          <button autoFocus onClick={() => leaving.current?.close()}>
-            Continuar na partida
-          </button>
-          <button className="on" onClick={exit}>
-            Sair
-          </button>
+          <button autoFocus onClick={() => leaving.current?.close()}>{t("live.continuarNaPartida")}</button>
+          <button className="on" onClick={exit}>{t("live.sair")}</button>
         </div>
       </dialog>
       {recording && (
@@ -534,7 +524,7 @@ export default function Live({
       <button
         className="gotv-alive"
         aria-expanded={teams}
-        aria-label="Ver os dez jogadores"
+        aria-label={t("live.verOsDezJogadores")}
         onClick={() => showTeams(!teams)}
       >
         {(["TR", "CT"] as const).map((side) => (
@@ -549,7 +539,7 @@ export default function Live({
           className={"gotv-team " + side}
           key={side}
           role="group"
-          aria-label={side === "TR" ? "Terroristas" : "Contraterroristas"}
+          aria-label={side === "TR" ? t("live.terroristas") : t("live.contraterroristas")}
         >
           {m.units.map((u, i) =>
             u.side !== side ? null : (
@@ -557,7 +547,7 @@ export default function Live({
                 key={u.id}
                 className="gotv-unit"
                 aria-pressed={u.id === pov}
-                aria-label={`${u.nick}, ${u.alive ? `${u.hp} de vida` : "eliminado"}, ${u.kills} abates e ${u.deaths} mortes. Ver câmera`}
+                aria-label={t("live.abatesEMortesVerCamera", { nick: u.nick, value: u.alive ? t("live.deVida", { hp: u.hp }) : t("live.eliminado"), kills: u.kills, deaths: u.deaths })}
                 data-dead={!u.alive || undefined}
                 disabled={!u.alive && !replay && u.id !== pov}
                 onClick={() => {
@@ -587,7 +577,7 @@ export default function Live({
                     <I.ArmorIcon armor={u.armor} />
                   </span>
                   <span className="gotv-money">
-                    ${u.money.toLocaleString("pt-BR")}
+                    ${formatNumber(u.money)}
                   </span>
                   <span className="gotv-kd">
                     {u.kills}/{u.deaths}
@@ -610,38 +600,34 @@ export default function Live({
           <div className="gotv-chat" aria-hidden>
             {chat.map((l) => (
               <p key={l.id}>
-                <b>{l.user}</b> {l.text}
+                <b>{l.user}</b> {td(l.text)}
               </p>
             ))}
           </div>
         )}
         {(replay || cue || comm) && !m.finished && (
           <p className="gotv-caption" data-hype={replay ? undefined : cue?.hype}>
-            <b>{replay ? "Replay" : cue ? "Caster" : comm?.speaker}</b>{" "}
-            {replay
-              ? /round \d/i.test(replay.label)
-                ? replay.label.replace(/^replay /i, "")
-                : `${replay.label}, round ${replay.round}`
-              : (cue?.text ?? comm?.text)}
+            <b>{replay ? t("live.replay") : cue ? t("live.caster") : td(comm?.speaker)}</b>{" "}
+            {replay ? /round \d/i.test(replay.label) ? replay.label.replace(/^replay /i, "") : t("live.round2", { label: td(replay.label), round: replay.round }) : (td(cue?.text) ?? td(comm?.text))}
           </p>
         )}
         {view === "GOTV_FPS" && !m.finished && !replay && (
           <div
             className={"gotv-card " + star.side}
             role="group"
-            aria-label={"Na câmera: " + star.nick}
+            aria-label={t("live.naCamera", { nick: star.nick })}
           >
             <div className="gotv-vitals">
               <span>
                 <b data-low={star.hp <= 25 || undefined}>
                   {Math.max(0, Math.round(star.hp))}
                 </b>
-                <small>HP</small>
+                <small>{t("live.hp")}</small>
               </span>
               <span>
                 <b>{star.armor === "none" ? 0 : 100}</b>
                 {star.armor === "none" ? (
-                  <small>sem colete</small>
+                  <small>{t("live.semColete")}</small>
                 ) : (
                   <I.ArmorIcon armor={star.armor} />
                 )}
@@ -649,7 +635,7 @@ export default function Live({
             </div>
             <div className="gotv-who">
               <strong>{star.nick}</strong>
-              <small title={`Sticker ${sticker.nick}, ${sticker.tier.toLowerCase()}`}>
+              <small title={t("live.sticker", { nick: sticker.nick, tier: td(sticker.tier) })}>
                 {clubOf(ownTeam)}
               </small>
             </div>
@@ -670,13 +656,13 @@ export default function Live({
         <div
           className="gotv-bar"
           role="toolbar"
-          aria-label="Controles da transmissão"
+          aria-label={t("live.controlesDaTransmissao")}
         >
           {!online && (
             <>
               <button
                 className="gotv-play"
-                aria-label={m.paused ? "Retomar" : "Pausar"}
+                aria-label={m.paused ? t("live.retomar") : t("live.pausar")}
                 onClick={() => patch({ paused: !m.paused })}
               >
                 <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden>
@@ -686,7 +672,7 @@ export default function Live({
                   />
                 </svg>
               </button>
-              <div className="gotv-wide" role="group" aria-label="Velocidade">
+              <div className="gotv-wide" role="group" aria-label={t("live.velocidade")}>
                 {([1, 2, 4] as const).map((speed) => (
                   <button
                     key={speed}
@@ -699,7 +685,7 @@ export default function Live({
               </div>
               <button
                 className="gotv-slim"
-                aria-label={`Velocidade ${m.speed}x. Trocar`}
+                aria-label={t("live.velocidadeXTrocar", { speed: m.speed })}
                 onClick={() =>
                   patch({ speed: nextOf([1, 2, 4] as const, m.speed) })
                 }
@@ -709,20 +695,20 @@ export default function Live({
               <hr />
             </>
           )}
-          <div className="gotv-wide" role="group" aria-label="Câmera">
+          <div className="gotv-wide" role="group" aria-label={t("live.camera")}>
             {B.CAMERA_VIEWS.map((v) => (
               <button
                 key={v.id}
                 aria-pressed={view === v.id}
                 onClick={() => look(v.id)}
               >
-                {v.label}
+                {td(v.label)}
               </button>
             ))}
           </div>
           <button
             className="gotv-slim"
-            aria-label={`Câmera ${viewLabel}. Trocar`}
+            aria-label={t("live.cameraTrocar", { viewLabel })}
             onClick={() =>
               look(
                 nextOf(
@@ -735,8 +721,8 @@ export default function Live({
             <I.Icon name="Filme" size={18} />
           </button>
           <hr />
-          <div className="gotv-wide" role="group" aria-label="Jogador na câmera">
-            <button aria-label="Jogador anterior" onClick={() => step(-1)}>
+          <div className="gotv-wide" role="group" aria-label={t("live.jogadorNaCamera")}>
+            <button aria-label={t("live.jogadorAnterior")} onClick={() => step(-1)}>
               ‹
             </button>
             {m.units.map((u, i) =>
@@ -745,7 +731,7 @@ export default function Live({
                   key={u.id}
                   className={"gotv-slot " + u.side}
                   title={u.nick}
-                  aria-label={`${u.nick}, tecla ${(i + 1) % 10}`}
+                  aria-label={t("live.tecla", { nick: u.nick, value: (i + 1) % 10 })}
                   aria-pressed={u.id === pov}
                   disabled={!u.alive && !replay && u.id !== pov}
                   onClick={() => {
@@ -757,21 +743,21 @@ export default function Live({
                 </button>
               ) : null,
             )}
-            <button aria-label="Próximo jogador" onClick={() => step(1)}>
+            <button aria-label={t("live.proximoJogador")} onClick={() => step(1)}>
               ›
             </button>
           </div>
           <button
             className="gotv-slim"
-            aria-label={`Na câmera: ${star.nick}. Próximo jogador`}
+            aria-label={t("live.naCameraProximoJogador", { nick: star.nick })}
             onClick={() => step(1)}
           >
             <I.Icon name="Equipe" size={18} />
           </button>
           <hr />
           <details className="gotv-menu" name="gotv-menu">
-            <summary aria-label="Tática">
-              <span>Tática</span>
+            <summary aria-label={t("live.tatica")}>
+              <span>{t("live.tatica")}</span>
               <I.Icon name="Tática" size={18} />
             </summary>
             <div>
@@ -779,9 +765,7 @@ export default function Live({
                 onClick={() =>
                   online ? online.client.requestTimeout() : board(true)
                 }
-              >
-                Timeout / prancheta do IGL
-              </button>
+              >{t("live.timeoutPranchetaDoIgl")}</button>
               {QUICK_CALLS.map(([k, label]) => (
                 <button
                   key={k}
@@ -794,32 +778,28 @@ export default function Live({
                       : set(E.applyLiveQuickCall(m, m.userSide, k))
                   }
                 >
-                  {label}
+                  {td(label)}
                 </button>
               ))}
             </div>
           </details>
           <details className="gotv-menu" name="gotv-menu">
-            <summary aria-label="Mais: replay, clipe, som e chat">
-              <span>Mais</span>
+            <summary aria-label={t("live.maisReplayClipeSomEChat")}>
+              <span>{t("live.mais")}</span>
               <I.Icon name="Menu" size={18} />
             </summary>
             <div>
               {!replay && (m.replayBuffer?.length ?? 0) > 1 && (
-                <button onClick={() => startReplay(B.buildRoundClip(m))}>
-                  Replay do round
-                </button>
+                <button onClick={() => startReplay(B.buildRoundClip(m))}>{t("live.replayDoRound")}</button>
               )}
               {!replay && clip && (
-                <button onClick={() => startReplay(clip)}>
-                  Replay: {clip.label}
-                </button>
+                <button onClick={() => startReplay(clip)}>{t("live.replay2", { label: td(clip.label) })}</button>
               )}
               <button
                 aria-pressed={recording}
                 onClick={() => void (recording ? stopClip() : startClip())}
               >
-                {recording ? "Parar e salvar clipe" : "Gravar clipe"}
+                {recording ? t("live.pararESalvarClipe") : t("live.gravarClipe")}
               </button>
               {paintJob && life && !replay && (
                 <button
@@ -827,20 +807,18 @@ export default function Live({
                   onClick={() => {
                     life.spray(paintJob);
                     tell(
-                      `${paintJob.title} de ${paintJob.playerNick} pintado em ${mapDisplayName(m.mapId)}.`,
+                      t("live.dePintadoEm", { title: td(paintJob.title), playerNick: paintJob.playerNick, mapId: mapDisplayName(m.mapId) }),
                     );
                   }}
                 >
-                  {painted ? "Lance grafitado" : "Grafitar o " + paintJob.title}
+                  {painted ? t("live.lanceGrafitado") : t("live.grafitarO", { title: td(paintJob.title) })}
                 </button>
               )}
-              <h3>Som e chat</h3>
+              <h3>{t("live.somEChat")}</h3>
               <button aria-pressed={!muted} onClick={onToggleMute}>
-                {muted ? "Ligar som" : "Silenciar"}
+                {muted ? t("live.ligarSom") : t("app.silenciar")}
               </button>
-              <label>
-                Volume {Math.round(volume * 100)}%
-                <input
+              <label>{t("live.volume", { volume: Math.round(volume * 100) })}<input
                   type="range"
                   min="0"
                   max="1"
@@ -854,24 +832,18 @@ export default function Live({
                 />
               </label>
               {!online && (
-                <button aria-pressed={chatOn} onClick={() => showChat(!chatOn)}>
-                  Chat da torcida: {chatOn ? "ligado" : "desligado"}
-                </button>
+                <button aria-pressed={chatOn} onClick={() => showChat(!chatOn)}>{t("live.chatDaTorcida", { value: chatOn ? t("live.ligado") : t("live.desligado") })}</button>
               )}
               {audio.isCasterVoiceAvailable() && (
                 <button
                   aria-pressed={voice}
                   onClick={() => setVoice(audio.setCasterVoiceEnabled(!voice))}
-                >
-                  Voz do caster: {voice ? "ligada" : "desligada"}
-                </button>
+                >{t("live.vozDoCaster", { value: voice ? t("live.ligada") : t("live.desligada") })}</button>
               )}
             </div>
           </details>
           {replay && (
-            <button className="gotv-play" onClick={endReplay}>
-              Sair do replay
-            </button>
+            <button className="gotv-play" onClick={endReplay}>{t("live.sairDoReplay")}</button>
           )}
         </div>
       </div>
@@ -888,9 +860,7 @@ export default function Live({
           }}
         >
           {manager && (
-            <label>
-              Discurso{" "}
-              <select
+            <label>{t("live.discurso")}{" "}<select
                 value={speech}
                 onChange={(e) => speak(e.target.value as CoachTimeoutSpeech)}
               >
@@ -905,9 +875,9 @@ export default function Live({
       {offer && clutcher && (
         <MatchMinigameModal
           key={m.round}
-          title={`${clutcher.nick} sozinho contra ${m.clutch?.against ?? 1}`}
+          title={t("live.sozinhoContra", { nick: clutcher.nick, against: m.clutch?.against ?? 1 })}
           make={(pointer) => M.createClutchChallenge(m, offer, pointer)}
-          skipLabel="Deixar com o time"
+          skipLabel={t("live.deixarComOTime")}
           onSkip={() => set(M.closeClutchOffer(m))}
           bonus={(r) => clutchReward(r)}
           onDone={(r) =>
@@ -918,15 +888,15 @@ export default function Live({
       {moment && solo && choice && (
         <MatchMinigameModal
           key={moment.id + choice}
-          title={moment.title}
+          title={td(moment.title)}
           make={(pointer) =>
             S.createMomentMinigame(m, solo.player, moment, choice, pointer)
           }
-          skipLabel="Decidir sem mini-game"
+          skipLabel={t("live.decidirSemMiniGame")}
           onSkip={() => decide(choice)}
           bonus={(r) => {
             const swing = Math.round((r.quality - 0.5) * S.GESTURE_SWING_PCT);
-            return `${swing >= 0 ? "+" : "−"}${Math.abs(swing)} pontos na chance da jogada.`;
+            return t("live.pontosNaChanceDaJogada", { value: swing >= 0 ? "+" : "−", swing: Math.abs(swing) });
           }}
           onDone={(r) => decide(choice, r)}
         />
@@ -934,7 +904,7 @@ export default function Live({
       {moment && solo && !choice && (
         <section className="gotv-result">
           <strong>
-            {solo.player.nick} / {moment.title}
+            {solo.player.nick} / {td(moment.title)}
           </strong>
           {moment.situation}
           {moment.choices.map((a) => (
@@ -946,9 +916,9 @@ export default function Live({
                   : decide(a.id)
               }
             >
-              {a.label} · {a.risk} / {a.successPct}%
+              {td(a.label)} · {td(a.risk)} / {a.successPct}%
               {S.minigameForChoice(m, moment, a.id) && (
-                <small>Abre mini-game</small>
+                <small>{t("live.abreMiniGame")}</small>
               )}
               <p>
                 {a.reward} / {a.penalty}
@@ -965,13 +935,11 @@ export default function Live({
           <Portrait
             nick={result.mvp.nick}
             displayClubId={result.mvp.team === "USER" ? home : m.opponent.id}
-          />{" "}
-          MVP / {result.mvp.nick}
-          <table>
+          />{" "}{t("live.mvp", { nick: result.mvp.nick })}<table>
             <thead>
               <tr>
-                {["HLTV", "K/D", "ADR", "KAST", "Impact", "2.1"].map((t) => (
-                  <th key={t}>{t}</th>
+                {["HLTV", "K/D", "ADR", "KAST", t("hltv.impact"), "2.1"].map((col) => (
+                  <th key={col}>{col}</th>
                 ))}
               </tr>
             </thead>
@@ -991,13 +959,9 @@ export default function Live({
             </tbody>
           </table>
           {clip && (
-            <button onClick={() => startReplay(clip)}>
-              Replay / {clip.label}
-            </button>
+            <button onClick={() => startReplay(clip)}>{t("live.replay3", { label: td(clip.label) })}</button>
           )}
-          <button className="action" onClick={() => finish(m)}>
-            Voltar ao hub
-          </button>
+          <button className="action" onClick={() => finish(m)}>{t("live.voltarAoHub")}</button>
         </section>
       )}
     </div>

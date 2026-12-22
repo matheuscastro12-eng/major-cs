@@ -1,3 +1,4 @@
+import { useI18n, td } from "../../i18n";
 import { useLayoutEffect, useRef, useState } from "react";
 import { RADAR_POINTS } from "../../data/radarPoints";
 import { MAP_TACTICAL_PLANS, MAP_UNIT_POSITIONS } from "../../data/maps";
@@ -78,6 +79,7 @@ export function TacticalRadar({
   onMove: (id: string, spot: string) => void;
   onFail: () => void;
 }) {
+  const { t } = useI18n();
   const box = useRef<SVGSVGElement>(null),
     [width, measure] = useState(520);
   useLayoutEffect(() => {
@@ -89,14 +91,14 @@ export function TacticalRadar({
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const [l, t, r, b] =
+  const [l, topEdge, r, b] =
       (floor === "lower" && LOWER_BOUNDS[map]) || BOUNDS[map],
     // Lado do quadro: a maior dimensão do piso mais 6% de margem de cada lado.
-    size = Math.max(r - l, b - t) * 1.12,
+    size = Math.max(r - l, b - topEdge) * 1.12,
     // Mapa largo e baixo (Nuke) não precisa de quadro quadrado.
-    height = Math.min(size, Math.max((b - t) * 1.12, size * 0.66)),
+    height = Math.min(size, Math.max((b - topEdge) * 1.12, size * 0.66)),
     left = (l + r) / 2 - size / 2,
-    top = (t + b) / 2 - height / 2,
+    top = (topEdge + b) / 2 - height / 2,
     // Unidades do desenho por pixel de tela: disco e texto têm tamanho fixo em px.
     u = size / width,
     info = MAP_UNIT_POSITIONS[map],
@@ -212,7 +214,7 @@ export function TacticalRadar({
       ref={box}
       viewBox={`${left} ${top} ${size} ${height}`}
       role="group"
-      aria-label={`Radar da ${name}, lado ${side}`}
+      aria-label={t("common.radarDaLado", { name, side })}
     >
       <defs>
         <marker
@@ -249,7 +251,7 @@ export function TacticalRadar({
           strokeWidth={3 * u}
           textAnchor="middle"
         >
-          {c.text}
+          {td(c.text)}
         </text>
       ))}
       {routes &&
@@ -277,7 +279,7 @@ export function TacticalRadar({
               strokeDasharray={`${4 * u} ${3 * u}`}
               role="button"
               tabIndex={0}
-              aria-label={`Mover para ${labelOf(id)}`}
+              aria-label={t("common.moverPara", { labelOf: labelOf(id) })}
               onClick={() => onMove(active, id)}
               onKeyDown={(e) => {
                 if (e.key !== "Enter" && e.key !== " ") return;
@@ -328,7 +330,7 @@ export function TacticalRadar({
             aria-pressed={on}
             role="button"
             tabIndex={0}
-            aria-label={`${p.n}, ${p.nick}, ${p.role}, em ${labelOf(p.spot)}. Selecionar para mover.`}
+            aria-label={t("common.emSelecionarParaMover", { value: p.n, nick: p.nick, role: p.role, labelOf: labelOf(p.spot) })}
             onClick={() => onPick(on ? null : p.id)}
             onKeyDown={(e) => {
               if (e.key !== "Enter" && e.key !== " ") return;
