@@ -191,7 +191,12 @@ export function photoForNick(nick: string, size = 120): string | undefined {
   // fotos reais do bo3.gg (URLs diretas) têm prioridade
   const bo3 = BO3_PHOTOS[key];
   if (bo3) return bo3;
-  const path = PHOTOS[key];
+  return backupPhotoForNick(nick, size);
+}
+
+/** Foto da Liquipedia, usada quando a do bo3.gg não existe ou saiu do ar. */
+export function backupPhotoForNick(nick: string, size = 120): string | undefined {
+  const path = PHOTOS[nick.toLowerCase()];
   if (!path) return undefined;
   return `https://i0.wp.com/liquipedia.net${path}?resize=${size},${size}&ssl=1`;
 }
