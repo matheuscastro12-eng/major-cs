@@ -56,10 +56,11 @@ export function RevenueCRM({ onExit }: { onExit: () => void }) {
       <AdminNav current="/admin/receita" theme={theme} />
       <div className="crm-layout">
         <aside>
-          <strong>CRM {demo ? '· Demo' : ''}</strong>
+          <strong>Operações {demo ? '· Demo' : ''}</strong>
           {tabs.map(([id, label, Icon]) => (
             <button
               key={id}
+              aria-current={tab === id ? 'page' : undefined}
               className={tab === id ? 'on' : ''}
               onClick={() => go(id)}
             >

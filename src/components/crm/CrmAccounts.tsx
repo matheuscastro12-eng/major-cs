@@ -184,14 +184,14 @@ export function CrmAccounts({
                     <code>{a.email}</code>
                   </span>
                   <span>
-                    {status(a)}
+                    <span className={a.paid ? 'crm-rank' : undefined}>{status(a)}</span>
                     <small>
                       {a.isFounder && (
                         <span className="crm-rank">
                           Fundador #{a.founderNo ?? '—'}
                         </span>
                       )}{' '}
-                      {a.isAdmin && 'Admin'}
+                      {a.isAdmin && <span className="crm-rank">Admin</span>}
                     </small>
                   </span>
                   <span>

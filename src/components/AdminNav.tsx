@@ -30,6 +30,7 @@ export function AdminNav({
       {LINKS.map(([path, label]) => (
         <button
           key={path}
+          aria-current={current === path ? 'page' : undefined}
           className={`crm-link${current === path ? ' on' : ''}`}
           onClick={() => go(path)}
         >
