@@ -1,0 +1,548 @@
+// CRM de contas (/admin/receita): a lógica do painel num lugar só.
+//
+// Uma leitura consistente do banco (loadCrmSnapshot, transação só de leitura)
+// vira uma lista de PESSOAS (buildPeople), e tudo sai dela: busca, filtros,
+// ordenação, paginação, KPIs, integridade e plano de reparo. Contador e lista
+// não divergem porque são a mesma conta. A base tem ~600 contas e ~500
+// pendentes; filtrar em memória é barato até algumas dezenas de milhares.
+//
+// As escritas são transações SQL com a condição repetida no WHERE: mesmo que o
+// dado mude entre a leitura e a gravação, nada é aplicado fora da regra.
+import type { NeonQueryFunction } from '@neondatabase/serverless';
+import { accessOverridesDdl, accountReference, paidMethodEvidence } from './payments.js';
+import { rtmEmailFromCorrelation } from './woovi.js';
+
+export type CrmSql = NeonQueryFunction<false, false>;
+type Row = Record<string, unknown>;
+
+// ------------------------------------------------------------------ datas
+
+const SP_OFFSET_MS = 3 * 3_600_000; // America/Sao_Paulo é UTC-3 fixo desde 2019
+const DAY_MS = 86_400_000;
+
+/** timestamptz do driver (Date), texto ou epoch em ms → ISO; inválido/ausente → null */
+export function toIso(v: unknown): string | null {
+  if (v === null || v === undefined || v === '') return null;
+  const d = v instanceof Date ? v : new Date(typeof v === 'bigint' ? Number(v) : (v as string | number));
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+/** dia "YYYY-MM-DD" no fuso de São Paulo */
+export const spDay = (iso: string | number): string => new Date(new Date(iso).getTime() - SP_OFFSET_MS).toISOString().slice(0, 10);
+
+/** coluna ::date. O driver devolve Date à meia-noite LOCAL: ler em UTC erra o
+ *  dia quando o processo roda num fuso à frente de UTC. */
+export function isoDay(v: unknown): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  if (v instanceof Date) return `${v.getFullYear()}-${p(v.getMonth() + 1)}-${p(v.getDate())}`;
+  const s = String(v ?? '');
+  return /^\d{4}-\d{2}-\d{2}/.exec(s)?.[0] ?? s;
+}
+
+// ------------------------------------------------------------------ modelo
+
+export const PAYMENT_METHODS = ['pix', 'stripe', 'admin', 'legacy'] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+export const isPaymentMethod = (v: unknown): v is PaymentMethod => (PAYMENT_METHODS as readonly unknown[]).includes(v);
+
+export type PersonKind = 'conta' | 'pago_sem_conta' | 'pendente';
+
+export type IssueCode =
+  | 'pago_sem_conta'          // pagou e a conta não nasceu
+  | 'premium_sem_registro'    // conta paga fora de rtm_paid_emails
+  | 'registro_sem_premium'    // em rtm_paid_emails com a conta grátis
+  | 'pendente_convertido'     // cadastro pendente de quem já tem conta paga
+  | 'fundador_sem_premium'    // selo de Fundador em conta grátis
+  | 'fundador_sem_numero'
+  | 'fundador_duplicado'      // dois donos do mesmo número
+  | 'admin_sem_premium'       // o login recusa conta grátis: o admin fica de fora
+  | 'sem_metodo'
+  | 'metodo_divergente';      // o método gravado contradiz a prova de pagamento
+export interface Issue { code: IssueCode; severity: 'erro' | 'aviso' }
+
+const WARNINGS: readonly IssueCode[] = ['sem_metodo', 'metodo_divergente', 'fundador_sem_numero'];
+const issue = (code: IssueCode): Issue => ({ code, severity: WARNINGS.includes(code) ? 'aviso' : 'erro' });
+
+export interface Person {
+  kind: PersonKind;
+  email: string;
+  nick: string | null;
+  paid: boolean;                      // tem acesso Premium de fato (conta paga)
+  isFounder: boolean;
+  founderNo: number | null;
+  isAdmin: boolean;
+  createdAt: string | null;           // conta; sem conta, a 1ª data conhecida
+  paidAt: string | null;              // rtm_paid_emails.created_at
+  pendingAt: string | null;           // existe em rtm_pending_signups
+  paymentMethod: string | null;       // o que está gravado
+  evidence: PaymentMethod | null;     // o que os registros de pagamento provam
+  /** método pra exibir e somar: gravado → prova → 'desconhecido'; null = nunca pagou */
+  method: PaymentMethod | 'desconhecido' | null;
+  hasPaymentSession: boolean;
+  needsPassword: boolean;
+  savesCount: number;
+  lastSaveAt: string | null;
+  lastActiveAt: string | null;
+  streak: { current: number; best: number; lastDay: string | null };
+  revokedAt: string | null;
+  issues: Issue[];
+}
+
+export interface CrmSnapshot {
+  accounts: Row[]; paidEmails: Row[]; pending: Row[]; sessions: Row[];
+  pixEvents: Row[]; saves: Row[]; overrides: Row[];
+}
+
+const text = (v: unknown): string | null => { const s = String(v ?? '').trim(); return s || null; };
+const later = (a: string | null, b: string | null): string | null => (!a ? b : !b ? a : a > b ? a : b);
+
+export function buildPeople(snap: CrmSnapshot, now = Date.now()): Person[] {
+  const by = (rows: Row[]) => new Map(rows.map((r) => [String(r.email), r]));
+  const paid = by(snap.paidEmails);
+  const pending = by(snap.pending);
+  const sessions = by(snap.sessions);
+  const saves = by(snap.saves);
+  const overrides = by(snap.overrides);
+  const accounts = by(snap.accounts);
+  const pix = new Map<string, string>(); // e-mail → último Pix processado
+  for (const r of snap.pixEvents) {
+    const email = rtmEmailFromCorrelation(String(r.correlation_id ?? ''));
+    if (email) pix.set(email, later(pix.get(email) ?? null, toIso(r.created_at)) ?? '');
+  }
+  const founderNos = new Map<number, number>();
+  for (const a of snap.accounts) if (a.founder_no != null) founderNos.set(Number(a.founder_no), (founderNos.get(Number(a.founder_no)) ?? 0) + 1);
+
+  // relógio adiantado do cliente não vira atividade no futuro
+  const clamp = (iso: string | null) => (iso && new Date(iso).getTime() > now ? new Date(now).toISOString() : iso);
+
+  const evidenceOf = (email: string): PaymentMethod | null => {
+    const courtesy = toIso(overrides.get(email)?.courtesy_at);
+    const session = toIso(sessions.get(email)?.last_at);
+    if (sessions.has(email) && (!courtesy || (session ?? '') > courtesy)) return 'stripe';
+    if (pix.has(email) && (!courtesy || (pix.get(email) ?? '') > courtesy)) return 'pix';
+    return courtesy ? 'admin' : null;
+  };
+
+  const make = (kind: PersonKind, email: string): Person => {
+    const a = accounts.get(email);
+    const p = paid.get(email);
+    const w = pending.get(email);
+    const s = saves.get(email);
+    const isPaid = Boolean(a?.paid);
+    const recorded = a ? text(a.payment_method) : null;
+    const evidence = evidenceOf(email);
+    const lastSaveAt = clamp(toIso(Number(s?.last_ms ?? 0) || null));
+    const lastDay = text(a?.streak_last_day);
+    const streakAt = lastDay && /^\d{4}-\d{2}-\d{2}$/.test(lastDay) ? toIso(`${lastDay}T00:00:00-03:00`) : null;
+    const founderNo = a?.founder_no != null ? Number(a.founder_no) : null;
+    const issues: Issue[] = [];
+    if (kind === 'pago_sem_conta') issues.push(issue('pago_sem_conta'));
+    if (a) {
+      if (isPaid && !p) issues.push(issue('premium_sem_registro'));
+      if (!isPaid && p) issues.push(issue('registro_sem_premium'));
+      if (isPaid && w) issues.push(issue('pendente_convertido'));
+      if (a.is_founder && !isPaid) issues.push(issue('fundador_sem_premium'));
+      if (a.is_founder && founderNo === null) issues.push(issue('fundador_sem_numero'));
+      if (founderNo !== null && (founderNos.get(founderNo) ?? 0) > 1) issues.push(issue('fundador_duplicado'));
+      if (a.is_admin && !isPaid) issues.push(issue('admin_sem_premium'));
+      if (isPaid && !recorded) issues.push(issue('sem_metodo'));
+      if (isPaid && recorded && evidence && evidence !== 'admin' && recorded !== evidence) issues.push(issue('metodo_divergente'));
+    }
+    return {
+      kind, email,
+      nick: text(a?.nick ?? w?.nick),
+      paid: isPaid,
+      isFounder: Boolean(a?.is_founder),
+      founderNo,
+      isAdmin: Boolean(a?.is_admin),
+      createdAt: toIso(a?.created_at) ?? toIso(w?.created_at) ?? toIso(p?.created_at),
+      paidAt: toIso(p?.created_at),
+      pendingAt: toIso(w?.created_at),
+      paymentMethod: recorded,
+      evidence,
+      method: isPaid || p ? (isPaymentMethod(recorded) ? recorded : evidence ?? 'desconhecido') : null,
+      hasPaymentSession: sessions.has(email),
+      needsPassword: Boolean(a?.needs_password ?? w?.needs_password),
+      savesCount: Number(s?.n ?? 0),
+      lastSaveAt,
+      lastActiveAt: clamp(later(lastSaveAt, streakAt)),
+      streak: { current: Number(a?.streak_current ?? 0), best: Number(a?.streak_best ?? 0), lastDay },
+      revokedAt: toIso(overrides.get(email)?.revoked_at),
+      issues,
+    };
+  };
+
+  return [
+    ...[...accounts.keys()].map((e) => make('conta', e)),
+    ...[...paid.keys()].filter((e) => !accounts.has(e)).map((e) => make('pago_sem_conta', e)),
+    ...[...pending.keys()].filter((e) => !accounts.has(e) && !paid.has(e)).map((e) => make('pendente', e)),
+  ];
+}
+
+// ------------------------------------------------------------------ filtros
+
+export const CRM_FILTERS = ['todos', 'premium', 'gratuito', 'fundador', 'admin', 'pendente', 'sem_conta', 'sem_nick', 'sem_metodo', 'inconsistente'] as const;
+export type CrmFilter = (typeof CRM_FILTERS)[number];
+const FILTER_ALIASES: Record<string, CrmFilter> = { all: 'todos', paid: 'premium', pago: 'premium', free: 'gratuito', gratis: 'gratuito', founder: 'fundador', pending: 'pendente' };
+
+const isAccount = (p: Person) => p.kind === 'conta';
+export const FILTER_TESTS: Record<CrmFilter, (p: Person) => boolean> = {
+  todos: isAccount,
+  premium: (p) => isAccount(p) && p.paid,
+  gratuito: (p) => isAccount(p) && !p.paid,
+  fundador: (p) => isAccount(p) && p.isFounder,
+  admin: (p) => isAccount(p) && p.isAdmin,
+  pendente: (p) => p.kind === 'pendente',
+  sem_conta: (p) => p.kind === 'pago_sem_conta',
+  sem_nick: (p) => isAccount(p) && !p.nick,
+  sem_metodo: (p) => p.issues.some((i) => i.code === 'sem_metodo'),
+  inconsistente: (p) => p.issues.some((i) => i.severity === 'erro'),
+};
+
+const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+/** busca por e-mail ou nick (sem acento/maiúscula; %, _ são texto) ou "#12" = Fundador 12 */
+export function matchesSearch(p: Person, query: string): boolean {
+  const q = fold(query.trim());
+  if (!q) return true;
+  const no = /^#0*(\d+)$/.exec(q);
+  if (no) return p.founderNo === Number(no[1]);
+  return fold(p.email).includes(q) || fold(p.nick ?? '').includes(q);
+}
+
+export const CRM_SORTS = ['created_at', 'email', 'nick', 'status', 'founder_no', 'last_active'] as const;
+export type CrmSort = (typeof CRM_SORTS)[number];
+const rank = (p: Person) => (p.isFounder ? 3 : p.paid ? 2 : p.kind === 'pago_sem_conta' ? 1 : 0);
+const SORT_KEYS: Record<CrmSort, (p: Person) => string | number | null> = {
+  created_at: (p) => p.createdAt,
+  email: (p) => p.email,
+  nick: (p) => (p.nick ? fold(p.nick) : null),
+  status: rank,
+  founder_no: (p) => p.founderNo,
+  last_active: (p) => p.lastActiveAt,
+};
+
+/** vazios sempre no fim; e-mail desempata, pra nenhuma linha repetir ou sumir entre páginas */
+export function sortPeople(people: Person[], sort: CrmSort, dir: 'asc' | 'desc'): Person[] {
+  const key = SORT_KEYS[sort];
+  const sign = dir === 'asc' ? 1 : -1;
+  return [...people].sort((a, b) => {
+    const x = key(a), y = key(b);
+    if (x !== y) {
+      if (x === null) return 1;
+      if (y === null) return -1;
+      return (x < y ? -1 : 1) * sign;
+    }
+    return a.email < b.email ? -1 : a.email > b.email ? 1 : 0;
+  });
+}
+
+export interface ListQuery { query: string; filter: CrmFilter; sort: CrmSort; dir: 'asc' | 'desc'; page: number; pageSize: number }
+export const MAX_PAGE_SIZE = 200;
+
+export function parseListQuery(body: Row): ListQuery {
+  const f = String(body.filter ?? 'todos').trim().toLowerCase();
+  const filter = (CRM_FILTERS as readonly string[]).includes(f) ? f as CrmFilter : FILTER_ALIASES[f] ?? 'todos';
+  const sort = (CRM_SORTS as readonly unknown[]).includes(body.sort) ? body.sort as CrmSort : 'created_at';
+  const int = (v: unknown, fallback: number) => { const n = Math.floor(Number(v)); return Number.isFinite(n) && n >= 1 ? n : fallback; };
+  return {
+    query: String(body.query ?? '').slice(0, 200),
+    filter, sort,
+    dir: body.dir === 'asc' || body.dir === 'desc' ? body.dir : sort === 'email' || sort === 'nick' || sort === 'founder_no' ? 'asc' : 'desc',
+    page: int(body.page, 1),
+    // cliente antigo (sem `page`) não sabe paginar: recebe o máximo de uma vez
+    pageSize: Math.min(MAX_PAGE_SIZE, int(body.pageSize, body.page === undefined ? MAX_PAGE_SIZE : 50)),
+  };
+}
+
+export interface PeoplePage {
+  rows: Person[]; total: number; page: number; pageSize: number; pages: number;
+  /** quantos a busca atual acha em CADA filtro (os números dos chips) */
+  facets: Record<CrmFilter, number>;
+}
+
+export function listPeople(people: Person[], q: ListQuery): PeoplePage {
+  const found = people.filter((p) => matchesSearch(p, q.query));
+  const facets = Object.fromEntries(CRM_FILTERS.map((f) => [f, found.filter(FILTER_TESTS[f]).length])) as Record<CrmFilter, number>;
+  const rows = sortPeople(found.filter(FILTER_TESTS[q.filter]), q.sort, q.dir);
+  const pages = Math.max(1, Math.ceil(rows.length / q.pageSize));
+  const page = Math.min(q.page, pages); // página que deixou de existir → a última
+  return { rows: rows.slice((page - 1) * q.pageSize, page * q.pageSize), total: rows.length, page, pageSize: q.pageSize, pages, facets };
+}
+
+// ------------------------------------------------------------------ KPIs
+
+/** vendas da vitalícia com o valor real, gravadas pelo webhook (purchase_done) */
+export interface ConfirmedSales { count: number; cents: number }
+
+export interface CrmKpis {
+  totalContas: number; premiumAtivos: number; gratuitas: number; fundadores: number; vagasFundadorUsadas: number; admins: number;
+  pendentes: number; pagosSemConta: number; semNick: number; semMetodo: number; inconsistentes: number;
+  ativos7d: number; ativos30d: number;
+  pagantes: number; cortesias: number;
+  /** pagantes ÷ todos que deixaram e-mail (conta, pago ou pendente), sem as cortesias. 0..100 */
+  conversaoPct: number;
+  porMetodo: { method: string; n: number }[];
+  receita: {
+    precoCents: number;
+    confirmadaCents: number; confirmadaVendas: number; // valor real
+    estimadaCents: number; estimadaVendas: number;     // sem valor gravado: preço atual
+    totalCents: number;
+  };
+}
+
+export function computeKpis(people: Person[], priceCents: number, confirmed: ConfirmedSales = { count: 0, cents: 0 }, now = Date.now()): CrmKpis {
+  const n = (f: (p: Person) => boolean) => people.filter(f).length;
+  const access = people.filter((p) => p.method !== null); // conta paga ou e-mail pago
+  const cortesias = access.filter((p) => p.method === 'admin').length;
+  const pagantes = access.length - cortesias;
+  const leads = people.length - cortesias;
+  const active = (days: number) => n((p) => isAccount(p) && p.lastActiveAt !== null && now - new Date(p.lastActiveAt).getTime() <= days * DAY_MS);
+  const methods = new Map<string, number>();
+  for (const p of access) {
+    const m = publicMethod(p.method);
+    methods.set(m, (methods.get(m) ?? 0) + 1);
+  }
+  const estimadaVendas = Math.max(0, pagantes - confirmed.count);
+  const estimadaCents = estimadaVendas * priceCents;
+  return {
+    totalContas: n(FILTER_TESTS.todos), premiumAtivos: n(FILTER_TESTS.premium), gratuitas: n(FILTER_TESTS.gratuito),
+    fundadores: n(FILTER_TESTS.fundador), vagasFundadorUsadas: people.reduce((m, p) => Math.max(m, p.founderNo ?? 0), 0), admins: n(FILTER_TESTS.admin),
+    pendentes: n(FILTER_TESTS.pendente), pagosSemConta: n(FILTER_TESTS.sem_conta), semNick: n(FILTER_TESTS.sem_nick),
+    semMetodo: n(FILTER_TESTS.sem_metodo), inconsistentes: n(FILTER_TESTS.inconsistente),
+    ativos7d: active(7), ativos30d: active(30),
+    pagantes, cortesias,
+    conversaoPct: leads > 0 ? Math.round((pagantes / leads) * 1000) / 10 : 0,
+    porMetodo: [...methods].map(([method, count]) => ({ method, n: count })).sort((a, b) => b.n - a.n),
+    receita: { precoCents: priceCents, confirmadaCents: confirmed.cents, confirmadaVendas: confirmed.count, estimadaCents, estimadaVendas, totalCents: confirmed.cents + estimadaCents },
+  };
+}
+
+/** 'legacy' (marcado no reparo) e 'desconhecido' são a mesma coisa pro painel */
+export const publicMethod = (m: string | null): string => (!m || m === 'legacy' ? 'desconhecido' : m);
+
+/** cadastros × vendas por dia (fuso de SP). Cadastro = 1ª vez que o e-mail aparece, pagando ou não. */
+export function buildTrend(people: Person[], days = 30, now = Date.now()): { day: string; signups: number; sales: number }[] {
+  const out = new Map<string, { day: string; signups: number; sales: number }>();
+  for (let i = days - 1; i >= 0; i--) { const day = spDay(now - i * DAY_MS); out.set(day, { day, signups: 0, sales: 0 }); }
+  for (const p of people) {
+    const s = p.createdAt && out.get(spDay(p.createdAt));
+    if (s) s.signups += 1;
+    const v = p.paidAt && p.method !== 'admin' && out.get(spDay(p.paidAt));
+    if (v) v.sales += 1;
+  }
+  return [...out.values()];
+}
+
+// ------------------------------------------------------------------ reparo
+
+export const REPAIR_OPS = ['registrar_pagos', 'ativar_premium', 'promover_pendentes', 'limpar_pendentes', 'inferir_metodo', 'marcar_legacy', 'corrigir_fundador'] as const;
+export type RepairOp = (typeof REPAIR_OPS)[number];
+/** 'marcar_legacy' só roda quando pedido pelo nome */
+export const DEFAULT_REPAIRS: RepairOp[] = REPAIR_OPS.filter((o) => o !== 'marcar_legacy');
+
+const REPAIR_TESTS: Record<RepairOp, (p: Person) => boolean> = {
+  registrar_pagos: (p) => p.issues.some((i) => i.code === 'premium_sem_registro'),
+  ativar_premium: (p) => p.issues.some((i) => i.code === 'registro_sem_premium'),
+  // sem cadastro pendente não há senha: a conta nasce quando a pessoa entrar
+  promover_pendentes: (p) => p.kind === 'pago_sem_conta' && p.pendingAt !== null,
+  limpar_pendentes: (p) => p.issues.some((i) => i.code === 'pendente_convertido'),
+  inferir_metodo: (p) => FILTER_TESTS.sem_metodo(p) && p.evidence !== null,
+  marcar_legacy: (p) => FILTER_TESTS.sem_metodo(p) && p.evidence === null,
+  corrigir_fundador: (p) => p.issues.some((i) => i.code === 'fundador_sem_premium'),
+};
+
+export function planRepairs(people: Person[], ops: readonly RepairOp[] = DEFAULT_REPAIRS, email?: string): { op: RepairOp; emails: string[] }[] {
+  const scope = email ? people.filter((p) => p.email === email) : people;
+  return REPAIR_OPS.filter((o) => ops.includes(o)).map((op) => ({ op, emails: scope.filter(REPAIR_TESTS[op]).map((p) => p.email) }));
+}
+
+// ------------------------------------------------------------------ banco
+
+let schemaPromise: Promise<void> | null = null;
+/** DDL aditiva e idempotente, 1× por instância. Rodava em TODA chamada do CRM, e
+ *  cada ALTER TABLE pega lock exclusivo em rtm_accounts (fila pra login e webhook). */
+export function ensureCrmSchema(sql: CrmSql): Promise<void> {
+  schemaPromise ??= sql.transaction([
+    sql`CREATE TABLE IF NOT EXISTS rtm_accounts (email TEXT PRIMARY KEY, nick TEXT, pass_hash TEXT NOT NULL, paid BOOLEAN DEFAULT false, created_at TIMESTAMPTZ DEFAULT now())`,
+    sql`ALTER TABLE rtm_accounts ADD COLUMN IF NOT EXISTS stripe_ref TEXT, ADD COLUMN IF NOT EXISTS is_founder BOOLEAN DEFAULT false, ADD COLUMN IF NOT EXISTS founder_no INT,
+        ADD COLUMN IF NOT EXISTS payment_method TEXT, ADD COLUMN IF NOT EXISTS is_admin BOOLEAN DEFAULT false,
+        ADD COLUMN IF NOT EXISTS streak_current INT DEFAULT 0, ADD COLUMN IF NOT EXISTS streak_best INT DEFAULT 0, ADD COLUMN IF NOT EXISTS streak_last_day TEXT`,
+    sql`CREATE TABLE IF NOT EXISTS rtm_paid_emails (email TEXT PRIMARY KEY, created_at TIMESTAMPTZ DEFAULT now())`,
+    sql`CREATE TABLE IF NOT EXISTS rtm_pending_signups (email TEXT PRIMARY KEY, nick TEXT, pass_hash TEXT NOT NULL, created_at TIMESTAMPTZ DEFAULT now())`,
+    sql`CREATE TABLE IF NOT EXISTS rtm_payment_sessions (session_id TEXT PRIMARY KEY, email TEXT NOT NULL, stripe_event_id TEXT, created_at TIMESTAMPTZ DEFAULT now())`,
+    sql`CREATE TABLE IF NOT EXISTS rtm_webhook_events (provider TEXT NOT NULL, event_key TEXT NOT NULL, correlation_id TEXT, created_at TIMESTAMPTZ DEFAULT now(), PRIMARY KEY (provider, event_key))`,
+    sql`CREATE TABLE IF NOT EXISTS rtm_saves (email TEXT, slot TEXT, data TEXT, updated_at BIGINT DEFAULT 0, PRIMARY KEY (email, slot))`,
+    sql`CREATE TABLE IF NOT EXISTS rtm_coin_orders (correlation_id TEXT PRIMARY KEY, email TEXT NOT NULL, tier TEXT NOT NULL, coins INT NOT NULL, cents INT NOT NULL, status TEXT DEFAULT 'pending', created_at TIMESTAMPTZ DEFAULT now(), paid_at TIMESTAMPTZ, claimed_at TIMESTAMPTZ)`,
+    sql`ALTER TABLE rtm_coin_orders ADD COLUMN IF NOT EXISTS method TEXT DEFAULT 'pix'`,
+    // mesma DDL do api/ranking.ts — garante a tabela mesmo se o ranking nunca rodou nesta instância
+    sql`CREATE TABLE IF NOT EXISTS rtm_match_reports (code TEXT, email TEXT, nick TEXT, won BOOLEAN NOT NULL, status TEXT DEFAULT 'pending', reported_at TIMESTAMPTZ DEFAULT now(), PRIMARY KEY (code, email))`,
+    accessOverridesDdl(sql),
+  ]).then(() => undefined).catch((e) => { schemaPromise = null; throw e; });
+  return schemaPromise;
+}
+
+/** tudo que o CRM precisa, numa transação só de leitura. Nunca lê hash de senha nem o conteúdo do save. */
+export async function loadCrmSnapshot(sql: CrmSql): Promise<CrmSnapshot> {
+  const [accounts, paidEmails, pending, sessions, pixEvents, saves, overrides] = await sql.transaction([
+    sql`SELECT email, nick, paid, is_founder, founder_no, is_admin, created_at, payment_method, streak_current, streak_best, streak_last_day,
+               pass_hash LIKE 'setup:%' AS needs_password FROM rtm_accounts`,
+    sql`SELECT email, created_at FROM rtm_paid_emails`,
+    sql`SELECT email, nick, created_at, pass_hash LIKE 'setup:%' AS needs_password FROM rtm_pending_signups`,
+    sql`SELECT email, max(created_at) AS last_at FROM rtm_payment_sessions GROUP BY email`,
+    sql`SELECT correlation_id, created_at FROM rtm_webhook_events WHERE provider = 'woovi' AND correlation_id LIKE 'rtm-%'`,
+    // save apagado fica como lápide (data = ''): não conta como save
+    sql`SELECT email, count(*) FILTER (WHERE data <> '')::int AS n, max(updated_at)::float8 AS last_ms FROM rtm_saves GROUP BY email`,
+    sql`SELECT email, revoked_at, courtesy_at, founder_removed_at FROM rtm_access_overrides`,
+  ], { readOnly: true, isolationLevel: 'RepeatableRead' });
+  return { accounts, paidEmails, pending, sessions, pixEvents, saves, overrides };
+}
+
+/** vendas confirmadas com valor. Tabela da telemetria: ausente = nenhuma. */
+export async function loadConfirmedSales(sql: CrmSql): Promise<ConfirmedSales> {
+  try {
+    // ck = hash da cobrança; DISTINCT protege de evento repetido
+    const r = await sql`SELECT count(*)::int AS n, COALESCE(sum(cents), 0)::float8 AS cents FROM (
+        SELECT DISTINCT ON (data->>'ck') (data->>'cents')::int AS cents FROM events
+        WHERE type = 'purchase_done' AND data->>'product' = 'vitalicia' AND data->>'cents' ~ '^[0-9]{1,8}$'
+        ORDER BY data->>'ck') v`;
+    return { count: Number(r[0]?.n ?? 0), cents: Number(r[0]?.cents ?? 0) };
+  } catch { return { count: 0, cents: 0 }; }
+}
+
+// ------------------------------------------------------------------ ações
+
+export type ActionResult = { ok: true; [k: string]: unknown } | { ok: false; status: 400 | 404 | 409; error: string };
+const fail = (status: 400 | 404 | 409, error: string): ActionResult => ({ ok: false, status, error });
+
+/** concede Premium. Quem já é Premium não muda (não vira cortesia nem perde o método). */
+export async function grantPremium(sql: CrmSql, email: string, actor: string, method?: PaymentMethod): Promise<ActionResult> {
+  const evidence = paidMethodEvidence(sql, email);
+  await sql.transaction([
+    // cortesia = sem registro de pagamento e sem prova (ou voltando de uma revogação)
+    sql`INSERT INTO rtm_access_overrides (email, courtesy_at, actor)
+        SELECT ${email}, now(), ${actor}
+        WHERE ${!method || method === 'admin'}::boolean
+          AND NOT EXISTS (SELECT 1 FROM rtm_paid_emails WHERE email=${email})
+          AND NOT EXISTS (SELECT 1 FROM rtm_accounts WHERE email=${email} AND (paid OR payment_method IS NOT NULL)
+            AND NOT EXISTS (SELECT 1 FROM rtm_access_overrides WHERE email=${email} AND revoked_at IS NOT NULL))
+          AND (${evidence} IS NULL OR EXISTS (SELECT 1 FROM rtm_access_overrides WHERE email=${email} AND revoked_at IS NOT NULL))
+        ON CONFLICT (email) DO UPDATE SET courtesy_at=now(), actor=EXCLUDED.actor, updated_at=now()`,
+    sql`INSERT INTO rtm_paid_emails (email) VALUES (${email}) ON CONFLICT DO NOTHING`,
+    // cadastro pendente vira conta; o UPDATE abaixo ativa
+    sql`INSERT INTO rtm_accounts (email, nick, pass_hash, paid, stripe_ref)
+        SELECT email, nick, pass_hash, false, ${accountReference(email)} FROM rtm_pending_signups WHERE email=${email}
+        ON CONFLICT (email) DO NOTHING`,
+    sql`UPDATE rtm_accounts SET paid=true, payment_method=CASE
+          WHEN ${method ?? null}::text IS NOT NULL THEN ${method ?? null}::text
+          WHEN paid THEN payment_method
+          WHEN EXISTS (SELECT 1 FROM rtm_access_overrides WHERE email=${email} AND revoked_at IS NOT NULL) THEN 'admin'
+          ELSE COALESCE(${evidence}, payment_method, 'admin') END
+        WHERE email=${email}`,
+    sql`DELETE FROM rtm_pending_signups WHERE email=${email}`,
+    sql`UPDATE rtm_access_overrides SET revoked_at=NULL, actor=${actor}, updated_at=now() WHERE email=${email} AND revoked_at IS NOT NULL`,
+  ]);
+  const account = await sql`SELECT 1 FROM rtm_accounts WHERE email=${email}`;
+  return { ok: true, email, applied: account.length > 0 }; // applied=false: falta a pessoa criar a conta
+}
+
+/** revoga Premium. Fica registrado, senão o login seguinte acharia o pagamento
+ *  antigo no Stripe e devolveria o acesso. O cadastro pendente é mantido: sem
+ *  ele, um Pix pago depois não teria conta pra ativar. */
+export async function revokePremium(sql: CrmSql, email: string, actor: string): Promise<ActionResult> {
+  const adminError = 'Esta conta é admin. Tire o cargo de admin antes de revogar o Premium.';
+  const known = await sql`SELECT email, is_admin AS admin_role FROM rtm_accounts WHERE email=${email}`;
+  if (known[0]?.admin_role) return fail(409, adminError);
+  const [, , emails, accounts] = await sql.transaction([
+    // mesma trava do cargo de admin: ninguém é promovido no meio da revogação
+    sql`SELECT pg_advisory_xact_lock(hashtext('rtm_admin_role'))`,
+    sql`INSERT INTO rtm_access_overrides (email, revoked_at, actor)
+        SELECT ${email}, now(), ${actor} WHERE NOT EXISTS (SELECT 1 FROM rtm_accounts WHERE email=${email} AND is_admin)
+        ON CONFLICT (email) DO UPDATE SET revoked_at=now(), courtesy_at=NULL, actor=EXCLUDED.actor, updated_at=now()`,
+    sql`DELETE FROM rtm_paid_emails WHERE email=${email} AND NOT EXISTS (SELECT 1 FROM rtm_accounts WHERE email=${email} AND is_admin) RETURNING email`,
+    // perde o selo; o founder_no fica aposentado (ninguém herda o número nem
+    // anda uma posição na fila — O0-42)
+    sql`UPDATE rtm_accounts SET paid=false, is_founder=false WHERE email=${email} AND NOT COALESCE(is_admin, false) RETURNING email`,
+  ]);
+  if (known.length && !accounts.length) {
+    const now = await sql`SELECT email, is_admin AS admin_role FROM rtm_accounts WHERE email=${email}`;
+    if (now[0]?.admin_role) return fail(409, adminError);
+  }
+  return { ok: true, email, applied: accounts.length > 0 || emails.length > 0 };
+}
+
+/** dá ou tira o cargo. Nunca deixa o sistema sem admin que consiga entrar (o login recusa conta grátis). */
+export async function setAdmin(sql: CrmSql, email: string, value: boolean): Promise<ActionResult> {
+  const lock = sql`SELECT pg_advisory_xact_lock(hashtext('rtm_admin_role'))`; // dois admins se rebaixando ao mesmo tempo
+  const [, rows] = value
+    ? await sql.transaction([lock, sql`UPDATE rtm_accounts SET is_admin=true WHERE email=${email} AND paid RETURNING email`])
+    : await sql.transaction([lock, sql`UPDATE rtm_accounts SET is_admin=false WHERE email=${email}
+        AND (NOT COALESCE(is_admin, false) OR EXISTS (SELECT 1 FROM rtm_accounts o WHERE o.is_admin AND o.paid AND o.email <> ${email})) RETURNING email`]);
+  if (rows.length) return { ok: true, email, isAdmin: value };
+  const known = await sql`SELECT email FROM rtm_accounts WHERE email=${email}`;
+  if (!known.length) return fail(404, 'Conta não encontrada.');
+  return value
+    ? fail(409, 'Só conta Premium pode ser admin (o login recusa conta grátis). Conceda o Premium antes.')
+    : fail(409, 'Este é o último admin. Promova outra conta antes de tirar o cargo.');
+}
+
+/** dá ou tira o selo de Fundador. O número dado é da conta pra sempre. */
+export async function setFounder(sql: CrmSql, email: string, value: boolean, actor: string, limit: number): Promise<ActionResult> {
+  const known = await sql`SELECT email, paid FROM rtm_accounts WHERE email=${email}`;
+  if (!known.length) return fail(404, 'Conta não encontrada.');
+  if (!value) {
+    await sql.transaction([
+      sql`INSERT INTO rtm_access_overrides (email, founder_removed_at, actor) VALUES (${email}, now(), ${actor})
+          ON CONFLICT (email) DO UPDATE SET founder_removed_at=now(), actor=EXCLUDED.actor, updated_at=now()`,
+      sql`UPDATE rtm_accounts SET is_founder=false WHERE email=${email}`,
+    ]);
+    return { ok: true, email, isFounder: false };
+  }
+  if (!known[0].paid) return fail(409, 'Só conta Premium pode ser Fundador.');
+  const [, rows] = await sql.transaction([
+    sql`SELECT pg_advisory_xact_lock(hashtext('rtm_founder_no'))`, // a mesma trava do assignFounderNumbers
+    sql`WITH top AS (SELECT COALESCE(MAX(founder_no), 0) AS n FROM rtm_accounts)
+        UPDATE rtm_accounts a SET is_founder=true, founder_no=COALESCE(a.founder_no, top.n + 1) FROM top
+        WHERE a.email=${email} AND a.paid AND (a.founder_no IS NOT NULL OR top.n < ${limit}) RETURNING a.founder_no`,
+  ]);
+  if (!rows.length) return fail(409, `As ${limit} vagas de Fundador já foram usadas.`);
+  await sql`UPDATE rtm_access_overrides SET founder_removed_at=NULL, actor=${actor}, updated_at=now() WHERE email=${email}`;
+  return { ok: true, email, isFounder: true, founderNo: Number(rows[0].founder_no) };
+}
+
+export async function setPaymentMethod(sql: CrmSql, email: string, method: PaymentMethod): Promise<ActionResult> {
+  const r = await sql`UPDATE rtm_accounts SET payment_method=${method} WHERE email=${email} AND paid RETURNING email`;
+  if (r.length) return { ok: true, email, paymentMethod: method };
+  const known = await sql`SELECT email FROM rtm_accounts WHERE email=${email}`;
+  return known.length ? fail(409, 'Conta grátis não tem método de pagamento.') : fail(404, 'Conta não encontrada.');
+}
+
+/** aplica o plano. A condição se repete no WHERE: o que mudou desde o plano fica como está. */
+export async function applyRepairs(sql: CrmSql, plan: { op: RepairOp; emails: string[] }[]): Promise<{ op: RepairOp; emails: string[] }[]> {
+  const query = (op: RepairOp, emails: string[]) => {
+    switch (op) {
+      // data da venda = criação da conta; now() inventaria um pico de vendas hoje
+      case 'registrar_pagos': return sql`INSERT INTO rtm_paid_emails (email, created_at)
+        SELECT email, created_at FROM rtm_accounts WHERE paid AND email = ANY(${emails}::text[]) ON CONFLICT DO NOTHING RETURNING email`;
+      case 'ativar_premium': return sql`UPDATE rtm_accounts a SET paid=true, payment_method=COALESCE(a.payment_method, ${paidMethodEvidence(sql, sql.unsafe('a.email'))})
+        WHERE a.email = ANY(${emails}::text[]) AND NOT COALESCE(a.paid, false) AND EXISTS (SELECT 1 FROM rtm_paid_emails p WHERE p.email = a.email) RETURNING a.email`;
+      case 'promover_pendentes': return sql`WITH moved AS (
+          DELETE FROM rtm_pending_signups s USING rtm_paid_emails p WHERE p.email = s.email AND s.email = ANY(${emails}::text[])
+            AND NOT EXISTS (SELECT 1 FROM rtm_accounts a WHERE a.email = s.email) RETURNING s.email, s.nick, s.pass_hash, s.created_at)
+        INSERT INTO rtm_accounts (email, nick, pass_hash, paid, created_at, payment_method)
+        SELECT m.email, m.nick, m.pass_hash, true, m.created_at, ${paidMethodEvidence(sql, sql.unsafe('m.email'))} FROM moved m RETURNING email`;
+      case 'limpar_pendentes': return sql`DELETE FROM rtm_pending_signups s USING rtm_accounts a
+        WHERE a.email = s.email AND a.paid AND s.email = ANY(${emails}::text[]) RETURNING s.email`;
+      case 'inferir_metodo': return sql`WITH e AS (SELECT a.email, ${paidMethodEvidence(sql, sql.unsafe('a.email'))} AS method FROM rtm_accounts a WHERE a.email = ANY(${emails}::text[]))
+        UPDATE rtm_accounts a SET payment_method=e.method FROM e WHERE a.email = e.email AND a.paid AND a.payment_method IS NULL AND e.method IS NOT NULL RETURNING a.email`;
+      case 'marcar_legacy': return sql`UPDATE rtm_accounts a SET payment_method='legacy'
+        WHERE a.email = ANY(${emails}::text[]) AND a.paid AND a.payment_method IS NULL AND ${paidMethodEvidence(sql, sql.unsafe('a.email'))} IS NULL RETURNING a.email`;
+      case 'corrigir_fundador': return sql`UPDATE rtm_accounts SET is_founder=false
+        WHERE email = ANY(${emails}::text[]) AND is_founder AND NOT COALESCE(paid, false) RETURNING email`;
+    }
+  };
+  const todo = plan.filter((p) => p.emails.length);
+  if (!todo.length) return [];
+  const results = await sql.transaction(todo.map((p) => query(p.op, p.emails))); // tudo ou nada
+  return todo.map((p, i) => ({ op: p.op, emails: results[i].map((r) => String(r.email)) }));
+}

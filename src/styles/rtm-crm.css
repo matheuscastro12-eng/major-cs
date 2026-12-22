@@ -1,0 +1,665 @@
+@font-face {
+  font-family: 'RTM Inter';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('/fonts/inter-latin-ext-wght-normal.woff2') format('woff2');
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
+    U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB,
+    U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'RTM Inter';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('/fonts/inter-latin-wght-normal.woff2') format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212,
+    U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'RTM JetBrains Mono';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('/fonts/jetbrains-mono-latin-ext-wght-normal.woff2') format('woff2');
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
+    U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB,
+    U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'RTM JetBrains Mono';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('/fonts/jetbrains-mono-latin-wght-normal.woff2') format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212,
+    U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'RTM Barlow Condensed';
+  font-display: swap;
+  font-weight: 700;
+  src: url('/fonts/barlow-condensed-latin-ext-700-normal.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+1E00-1EFF;
+}
+
+@font-face {
+  font-family: 'RTM Barlow Condensed';
+  font-display: swap;
+  font-weight: 700;
+  src: url('/fonts/barlow-condensed-latin-700-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+2000-206F, U+20AC;
+}
+
+@font-face {
+  font-family: 'RTM Barlow Condensed';
+  font-display: swap;
+  font-weight: 800;
+  src: url('/fonts/barlow-condensed-latin-ext-800-normal.woff2') format('woff2');
+  unicode-range: U+0100-02BA, U+1E00-1EFF;
+}
+
+@font-face {
+  font-family: 'RTM Barlow Condensed';
+  font-display: swap;
+  font-weight: 800;
+  src: url('/fonts/barlow-condensed-latin-800-normal.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+2000-206F, U+20AC;
+}
+
+.rtm-crm-shell {
+  color-scheme: light;
+  --t-surface: #eff3f8;
+  --t-card: #fff;
+  --t-raised: #f7f9fc;
+  --t-line: #d9e1eb;
+  --t-control: #73839a;
+  --t-ink: #101c30;
+  --t-muted: #495c73;
+  --t-blue: #174ea6;
+  --t-blue-soft: #e4efff;
+  --t-blue-solid: #154ea7;
+  --t-blue-solid-hover: #103f89;
+  --t-on-solid: #fff;
+  --t-ok: #12633f;
+  --t-danger: #a12736;
+  --t-warn-soft: #fff2d4;
+  --t-warn: #885500;
+  --t-font-display: 'RTM Barlow Condensed', sans-serif;
+  --t-font-sans: 'RTM Inter', system-ui, sans-serif;
+  --t-type-caption: 500 12px/16px var(--t-font-sans);
+  --t-type-dense: 450 13px/18px var(--t-font-sans);
+  --t-type-body: 425 14px/20px var(--t-font-sans);
+  --t-type-label: 700 11px/16px var(--t-font-sans);
+  --t-type-code: 500 12px/18px 'RTM JetBrains Mono', monospace;
+  --t-type-h1: 700 28px/1.1 var(--t-font-display);
+  --t-type-h2: 700 22px/1.15 var(--t-font-display);
+  --t-line-subtle: var(--t-line);
+}
+
+.rtm-crm-shell[data-theme='dark'] {
+  color-scheme: dark;
+  --t-surface: #0b1017;
+  --t-card: #131b26;
+  --t-raised: #1b2736;
+  --t-line: #2b3849;
+  --t-control: #637994;
+  --t-ink: #f4f7fc;
+  --t-muted: #a8b8cc;
+  --t-blue: #83bbff;
+  --t-blue-soft: #1b3350;
+  --t-blue-solid: #83bbff;
+  --t-blue-solid-hover: #a5cfff;
+  --t-on-solid: #08182a;
+  --t-ok: #69dda9;
+  --t-danger: #ff9292;
+  --t-warn-soft: #352b19;
+  --t-warn: #f4be50;
+}
+.rtm-crm-shell {
+  font: var(--t-type-body);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--t-ink);
+  background: var(--t-surface);
+  overflow-wrap: anywhere;
+  &.crm-screen {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  &.crm-center {
+    display: grid;
+    place-items: center;
+    padding: 22px;
+  }
+  &.crm-center section {
+    max-width: 420px;
+    padding: 36px;
+  }
+  & * {
+    box-sizing: border-box;
+  }
+  & :is(h1, h2, strong) {
+    color: var(--t-ink);
+    font: var(--t-type-h1);
+    letter-spacing: 0;
+    text-transform: none;
+    margin: 0;
+  }
+  & h1, & h2 {
+    text-transform: uppercase;
+  }
+  & h2::before {
+    content: '';
+    display: inline-block;
+    width: 4px;
+    height: 0.8em;
+    margin: 0 9px 0 3px;
+    background: var(--t-blue);
+    transform: skew(-20deg);
+  }
+  & h2 {
+    font: var(--t-type-h2);
+    margin-bottom: 16px;
+  }
+  & small,
+  & code {
+    display: block;
+    color: var(--t-muted);
+    font: var(--t-type-caption);
+  }
+  & code {
+    font: var(--t-type-code);
+    white-space: normal;
+    background: none;
+    padding: 0;
+  }
+  & :is(button, input, select) {
+    font: var(--t-type-dense);
+    letter-spacing: normal;
+    text-transform: none;
+    background: var(--t-card);
+    color: var(--t-ink);
+    border: 1px solid var(--t-control);
+    border-radius: 4px;
+    padding: 8px 12px;
+    min-height: 36px;
+    max-width: 100%;
+    box-shadow: none;
+  }
+  & input::placeholder {
+    color: var(--t-muted);
+  }
+  & button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    cursor: pointer;
+    font-weight: 550;
+    white-space: nowrap;
+  }
+  & button svg {
+    height: 17px;
+    width: 17px;
+    stroke-width: 1.7;
+  }
+  & button:hover {
+    background: var(--t-raised);
+  }
+  & button:disabled {
+    color: var(--t-muted);
+    cursor: default;
+  }
+  & button.on {
+    background: var(--t-blue-soft);
+    color: var(--t-blue);
+  }
+  & button.primary {
+    background: var(--t-blue-solid);
+    color: var(--t-on-solid);
+    border-color: transparent;
+  }
+  & button.primary:hover {
+    background: var(--t-blue-solid-hover);
+  }
+  & :focus-visible {
+    outline: 2px solid var(--t-blue);
+    outline-offset: 1px;
+  }
+  &.crm-links,
+  & aside {
+    display: flex;
+    background: var(--t-card);
+    gap: 5px;
+    padding: 10px 22px;
+    align-items: center;
+    overflow: auto;
+    border-bottom: 1px solid var(--t-line);
+  }
+  &.crm-links button,
+  & aside button,
+  & .filters button {
+    border-color: transparent;
+    background: transparent;
+  }
+  &.crm-links button:hover,
+  & aside button:hover,
+  & .filters button:hover {
+    background: var(--t-raised);
+  }
+  &.crm-links button.on,
+  & aside button.on,
+  & .filters button.on {
+    background: var(--t-blue-soft);
+    color: var(--t-blue);
+  }
+  & .crm-brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+    font: 800 24px/1 var(--t-font-display);
+    letter-spacing: 0.025em;
+    color: var(--t-ink);
+    margin-right: 24px;
+  }
+  &.crm-center .crm-brand {
+    margin: 0 0 24px;
+  }
+
+  & .crm-brand::before {
+    content: '';
+    width: 17px;
+    height: 20px;
+    transform: skew(-20deg);
+    background: repeating-linear-gradient(90deg, var(--t-blue) 0 3px, transparent 3px 7px);
+  }
+  & .crm-brand span {
+    font: 700 13px var(--t-font-sans);
+  }
+  & aside button.on {
+    box-shadow: inset 3px 0 var(--t-blue);
+  }
+  & aside button svg {
+    color: var(--t-muted);
+  }
+  & aside button.on svg {
+    color: inherit;
+  }
+  & .crm-rank, & .crm-profile span, & .crm-grid .issue {
+    display: inline-block;
+    width: fit-content;
+    padding: 2px 6px;
+    margin: 1px 0;
+    color: var(--t-blue);
+    background: var(--t-blue-soft);
+    border-radius: 4px;
+    font: 600 11px/16px var(--t-font-sans);
+  }
+  & .crm-grid .issue {
+    color: var(--t-danger);
+    background: color-mix(in srgb, var(--t-danger) 10%, var(--t-card));
+  }
+  & .crm-profile {
+    padding: 16px;
+    background: var(--t-raised);
+    border-left: 3px solid var(--t-blue);
+  }
+  & .crm-profile div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 12px;
+  }
+
+  & .crm-layout {
+    display: grid;
+    grid-template-columns: 240px minmax(0, 1fr);
+    min-height: calc(100dvh - 58px);
+  }
+  & aside {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 28px 14px;
+    border-right: 1px solid var(--t-line);
+  }
+  & aside strong {
+    font: var(--t-type-label);
+    padding: 6px 12px 16px;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--t-muted);
+  }
+  & aside button {
+    justify-content: flex-start;
+    min-height: 42px;
+  }
+  & aside button:nth-last-child(2) {
+    margin-top: auto;
+    border-top: 1px solid var(--t-line);
+  }
+  & .crm-content {
+    width: 100%;
+    min-width: 0;
+    max-width: 1500px;
+    margin: 0 auto;
+    padding: 22px clamp(16px, 3vw, 48px) 56px;
+  }
+  & section {
+    min-width: 0;
+    background: var(--t-card);
+    border: 1px solid var(--t-line-subtle);
+    border-radius: 4px;
+    padding: 22px;
+    margin-top: 16px;
+  }
+  & .crm-row,
+  & .crm-tools {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    flex-wrap: wrap;
+    padding: 10px 0;
+  }
+  & .crm-row {
+    justify-content: space-between;
+  }
+  & .crm-row + .crm-row {
+    border-top: 1px solid var(--t-line-subtle);
+  }
+  & .crm-tools input {
+    flex: 1;
+    min-width: 160px;
+  }
+  & .filters {
+    gap: 3px;
+  }
+  & .filters button {
+    padding: 6px 9px;
+  }
+  & .crm-stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    padding: 0;
+    gap: 1px;
+    background: var(--t-line-subtle);
+    overflow: hidden;
+  }
+  & .crm-stats div {
+    padding: 20px;
+    background: var(--t-card);
+  }
+  & .crm-stats strong {
+    display: block;
+    margin: 6px 0;
+    font-family: var(--t-font-display);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    font-size: clamp(22px, 2vw, 32px);
+  }
+  & .crm-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1.8fr) minmax(260px, 1fr);
+    gap: 16px;
+  }
+  & progress {
+    display: block;
+    width: 100%;
+    height: 6px;
+    border: 0;
+    accent-color: var(--t-blue);
+    margin-bottom: 10px;
+  }
+  & progress::-webkit-progress-bar {
+    background: var(--t-raised);
+    border-radius: 4px;
+  }
+  & progress::-webkit-progress-value {
+    background: var(--t-blue);
+    border-radius: 4px;
+  }
+  & .notice {
+    background: var(--t-warn-soft);
+    color: var(--t-warn);
+    padding: 18px 22px;
+  }
+  & .crm-table {
+    padding: 0;
+    overflow: hidden;
+  }
+  & .crm-grid {
+    display: grid;
+    width: 100%;
+    grid-template-columns: 2fr 1.15fr 1fr 1.2fr 1fr;
+    gap: 12px;
+    text-align: left;
+    border: 0;
+    border-bottom: 1px solid var(--t-line-subtle);
+    border-radius: 0;
+    padding: 14px 18px;
+    white-space: normal;
+    align-items: center;
+  }
+  & .crm-grid:first-child {
+    font: var(--t-type-caption);
+    color: var(--t-muted);
+    background: var(--t-raised);
+  }
+  & .crm-grid:first-child,
+  & table th,
+  & .crm-stats small:first-child {
+    font: var(--t-type-label);
+    text-transform: uppercase;
+    letter-spacing: 0.09em;
+    color: var(--t-ink);
+  }
+  & .crm-achievement strong {
+    color: var(--t-blue);
+  }
+  & .crm-grid span {
+    min-width: 0;
+  }
+  & .crm-table .crm-row {
+    padding: 14px 18px;
+  }
+  & .issue {
+    color: var(--t-danger);
+  }
+  & .good {
+    color: var(--t-ok);
+  }
+  & table {
+    width: 100%;
+    border-collapse: collapse;
+    color: inherit;
+    font: inherit;
+  }
+  & :is(td, th) {
+    padding: 10px 4px;
+    text-align: left;
+    border-bottom: 1px solid var(--t-line-subtle);
+    color: inherit;
+    background: transparent;
+  }
+  & :is(td, th):last-child {
+    text-align: right;
+  }
+  & dialog {
+    position: fixed;
+    inset: 0 0 0 auto;
+    margin: 0;
+    padding: 24px;
+    width: min(520px, 100%);
+    max-width: 100%;
+    height: 100dvh;
+    max-height: none;
+    border: none;
+    background: var(--t-card);
+    color: var(--t-ink);
+    overscroll-behavior: contain;
+  }
+  & dialog::backdrop {
+    background: rgb(15 19 22/0.36);
+  }
+  & dialog h2 {
+    margin: 18px 0 8px;
+  }
+  & fieldset {
+    border: none;
+    padding: 0;
+    margin: 0;
+    min-width: 0;
+  }
+  & label,
+  & summary {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 0;
+    cursor: pointer;
+  }
+  & input[type='checkbox'] {
+    min-height: 0;
+    width: 16px;
+    height: 16px;
+    accent-color: var(--t-blue);
+    flex: none;
+  }
+  & summary:before {
+    content: '+';
+  }
+  & details[open] summary:before {
+    content: '−';
+  }
+  @media (min-width: 1051px) {
+    &.crm-links {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      height: 58px;
+    }
+    & .crm-layout > aside {
+      position: sticky;
+      top: 58px;
+      height: calc(100dvh - 58px);
+      align-self: start;
+      padding-bottom: 12px;
+    }
+    & aside button {
+      flex-shrink: 0;
+    }
+  }
+  @media (max-width: 1050px) {
+    &.crm-links {
+      display: grid;
+      grid-template-columns: repeat(5, max-content);
+      padding: 8px 12px;
+    }
+    &.crm-links .crm-brand {
+      grid-column: 1/-1;
+      position: sticky;
+      left: 0;
+      width: max-content;
+    }
+    & .filters button,
+    & aside button {
+      flex-shrink: 0;
+    }
+    & .crm-layout {
+      display: block;
+    }
+    & aside {
+      flex-direction: row;
+      padding: 6px 12px;
+    }
+    & aside strong {
+      display: none;
+    }
+    & aside button:nth-last-child(2) {
+      margin: 0;
+      border: none;
+    }
+  }
+  @media (max-width: 760px) {
+    & .crm-content {
+      padding: 12px;
+    }
+    & .crm-split {
+      display: block;
+    }
+    & section {
+      padding: 14px;
+    }
+    & section.crm-stats {
+      padding: 0;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    & .crm-stats div {
+      padding: 12px;
+    }
+    & .crm-stats strong {
+      font-size: 20px;
+    }
+    & .crm-table {
+      background: none;
+      border: none;
+    }
+    & .crm-grid:first-child {
+      display: none;
+    }
+    & button.crm-grid {
+      background: var(--t-card);
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      border: 1px solid var(--t-line);
+      border-radius: 4px;
+      margin-bottom: 10px;
+    }
+    & .crm-grid > span:first-child {
+      grid-column: 1/-1;
+    }
+    & .filters {
+      overflow: auto;
+      flex-wrap: nowrap;
+    }
+    & table {
+      font-size: 12px;
+    }
+    & button {
+      min-height: 42px;
+    }
+    & dialog {
+      padding: 16px;
+    }
+  }
+}
+/* Os controles do jogo usam regras globais com !important. */
+.rtm-crm-shell :is(input:not([type='checkbox']), select) {
+  background: var(--t-card) !important;
+  color: var(--t-ink) !important;
+  border: 1px solid var(--t-control) !important;
+  font: var(--t-type-dense) !important;
+}
+.rtm-crm-shell :focus-visible {
+  outline: 2px solid var(--t-blue) !important;
+}
+.rtm-crm-shell .crm-grid b {
+  font-weight: 620;
+}

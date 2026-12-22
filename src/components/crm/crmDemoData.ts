@@ -1,0 +1,338 @@
+import type { live } from './api';
+import type {
+  AdminAccount,
+  AccountFilter,
+  RepairOp,
+} from '../../state/adminAccounts';
+import type { BetaRequest } from '../../state/beta';
+const ago = (days: number) =>
+  new Date(Date.now() - 86400000 * days).toISOString();
+const people: AdminAccount[] = Array.from({ length: 1112 }, (_, i) => {
+  const nick =
+    ['Vortex', 'Nebula', 'Kaito', 'Mira', 'Pixel', 'Raptor', 'Echo', 'Tundra'][
+      i % 8
+    ] +
+    (Math.floor(i / 8) + 10);
+  const paid = i < 594,
+    missing = i < 214,
+    method =
+      !paid || missing ? null : i < 454 ? 'pix' : i < 584 ? 'stripe' : 'admin';
+  return {
+    nick: i >= 581 && i < 598 ? null : nick,
+    email: nick.toLowerCase() + '@exemplo.gg',
+    kind: i < 598 ? 'conta' : i < 608 ? 'pago_sem_conta' : 'pendente',
+    paid,
+    isFounder: i < 500,
+    founderNo: i < 500 ? 500 - i : null,
+    isAdmin: i === 2,
+    created_at: i < 598 ? ago(i / 5) : null,
+    paidAt: i < 594 || (i >= 598 && i < 608) ? ago(i / 5) : null,
+    pendingAt: i >= 608 ? ago(i / 12) : null,
+    hasRef: i === 0 || method === 'stripe',
+    paymentMethod: method,
+    method: missing ? 'desconhecido' : method,
+    evidence: i === 0 ? 'stripe' : method,
+    needsPassword: false,
+    savesCount: paid ? 1 : 0,
+    lastSaveAt: paid ? ago(i / 8) : null,
+    lastActiveAt: paid ? ago(i / 8) : null,
+    streak: { current: 1, best: 5, lastDay: null },
+    revokedAt: null,
+    issues: missing
+      ? [{ code: 'sem_metodo', severity: 'aviso' }]
+      : i >= 598 && i < 608
+        ? [{ code: 'pago_sem_conta', severity: 'erro' }]
+        : [],
+  };
+});
+const tests: Record<AccountFilter, (a: AdminAccount) => boolean> = {
+  todos: (a) => a.kind === 'conta',
+  premium: (a) => a.paid,
+  gratuito: (a) => a.kind === 'conta' && !a.paid,
+  fundador: (a) => a.isFounder,
+  admin: (a) => a.isAdmin,
+  pendente: (a) => a.kind === 'pendente',
+  sem_conta: (a) => a.kind === 'pago_sem_conta',
+  sem_nick: (a) => !a.nick,
+  sem_metodo: (a) => a.method === 'desconhecido',
+  inconsistente: (a) => a.issues.some((i) => i.severity === 'erro'),
+};
+const byMethod = [
+  { method: 'pix', n: 240 },
+  { method: 'stripe', n: 130 },
+  { method: 'admin', n: 10 },
+  { method: 'desconhecido', n: 224 },
+];
+const days = Array.from({ length: 60 }, (_, i) => ({
+  day: ago(59 - i).slice(0, 10),
+  vitPix: 2 + ((i * 7) % 5),
+  vitStripe: (i * 5) % 3,
+  vitOther: 0,
+  vitAdmin: 0,
+  orders: 3,
+  ordPixCents: 1500,
+  ordStripeCents: 2000,
+  coinsCents: 500 * (i % 6),
+  passeCents: 3500 - 500 * (i % 6),
+  visitors: 140,
+}));
+const beta: BetaRequest[] = people
+  .slice(4, 20)
+  .map((a, i) => ({
+    nick: a.nick!,
+    status: i < 6 ? 'pending' : i < 12 ? 'approved' : 'rejected',
+    created_at: ago(i),
+    updated_at: ago(i),
+  }));
+const repairs = (a: AdminAccount): RepairOp[] =>
+  tests.sem_metodo(a) ? [a.evidence ? 'inferir_metodo' : 'marcar_legacy'] : [];
+const readOnly = async () => ({
+  ok: false,
+  error: 'Demonstração · alterações administrativas desativadas.',
+});
+export const demoApi: typeof live = {
+  password: () => '',
+  grantAccess: readOnly,
+  revokeAccess: readOnly,
+  setAccountNick: readOnly,
+  setUserPassword: readOnly,
+  setAccountFounder: readOnly,
+  setAccountAdmin: readOnly,
+  setAccountMethod: readOnly,
+  settleWl: readOnly,
+  async listAccounts(
+    _,
+    {
+      query = '',
+      sort = 'created_at',
+      dir,
+      filter = 'todos',
+      page = 1,
+      pageSize = 20,
+    } = {},
+  ) {
+    const matches = people.filter((a) =>
+      (a.email + ' ' + a.nick).toLowerCase().includes(query.toLowerCase()),
+    );
+    const facets = Object.fromEntries(
+      Object.entries(tests).map(([k, test]) => [
+        k,
+        matches.filter(test).length,
+      ]),
+    ) as Record<AccountFilter, number>;
+    const val = (a: AdminAccount) =>
+      String(
+        {
+          created_at: a.created_at || a.pendingAt || a.paidAt,
+          email: a.email,
+          nick: a.nick,
+          last_active: a.lastActiveAt,
+          status: a.paid,
+          founder_no: a.founderNo,
+        }[sort] ?? '',
+      );
+    const rows = matches
+      .filter(tests[filter])
+      .sort(
+        (a, b) =>
+          val(a).localeCompare(val(b), 'pt', { numeric: true }) *
+          (dir === 'asc' ? 1 : -1),
+      );
+    return {
+      accounts: rows.slice((page - 1) * pageSize, page * pageSize),
+      facets,
+      page: {
+        page,
+        pageSize,
+        pages: Math.ceil(rows.length / pageSize),
+        total: rows.length,
+      },
+      total: 598,
+      paidTotal: 594,
+      orphanPaid: [],
+      trend: days
+        .slice(-30)
+        .map((d, i) => ({
+          day: d.day,
+          signups: 5 + ((i * 7) % 11),
+          sales: d.vitPix + d.vitStripe,
+        })),
+      kpis: {
+        totalContas: 598,
+        premiumAtivos: 594,
+        gratuitas: 4,
+        fundadores: 500,
+        vagasFundadorUsadas: 500,
+        limiteFundador: 500,
+        admins: 1,
+        pendentes: 504,
+        pagosSemConta: 10,
+        semNick: 17,
+        semMetodo: 214,
+        inconsistentes: 10,
+        ativos7d: 56,
+        ativos30d: 240,
+        pagantes: 594,
+        cortesias: 10,
+        conversaoPct: 53.9,
+        porMetodo: byMethod,
+        receita: {
+          precoCents: 2990,
+          confirmadaCents: 1106300,
+          confirmadaVendas: 370,
+          estimadaCents: 669760,
+          estimadaVendas: 224,
+          totalCents: 1776060,
+        },
+      },
+    };
+  },
+  async getAccountDetails(_, email) {
+    const a = people.find((p) => p.email === email)!;
+    return {
+      account: { ...a, stripeRef: a.hasRef ? 'cs_demo_0042' : null },
+      saves: a.paid
+        ? [
+            {
+              slot: 'Carreira 01',
+              updatedAt: a.lastSaveAt,
+              bytes: 84201,
+              deleted: false,
+            },
+          ]
+        : [],
+      paymentSessions: a.hasRef
+        ? [{ sessionId: 'cs_demo_0042', createdAt: a.paidAt }]
+        : [],
+      orders: a.paid
+        ? [
+            {
+              tier: 'p10',
+              coins: 1000,
+              cents: 1000,
+              method: 'pix',
+              status: 'paid',
+              at: ago(1),
+            },
+          ]
+        : [],
+      repairs: repairs(a),
+    };
+  },
+  async lookupStripe(_, e) {
+    return {
+      found: !!people.find((a) => a.email === e)?.hasRef,
+      sessionId: 'cs_demo_0042',
+      paymentStatus: 'paid',
+      amount: 2990,
+      currency: 'BRL',
+    };
+  },
+  async repairAccounts(_, { ops = [], email, apply } = {}) {
+    if (apply) return readOnly();
+    return {
+      ok: true,
+      plan: ops.map((op) => {
+        const emails = people
+          .filter(
+            (a) => (!email || a.email === email) && repairs(a).includes(op),
+          )
+          .map((a) => a.email);
+        return { op, count: emails.length, emails };
+      }),
+    };
+  },
+  async listRequests() {
+    return beta;
+  },
+  async decideAccess(_, nick, d) {
+    beta.find((r) => r.nick === nick)!.status =
+      d === 'approve' ? 'approved' : 'rejected';
+    return true;
+  },
+  async getRevenue() {
+    return {
+      days,
+      vitPriceCents: 2990,
+      visitorsAvailable: true,
+      allTime: {
+        vitByMethod: byMethod,
+        orders: [
+          { method: 'pix', product: 'Coins', orders: 135, cents: 135000 },
+          { method: 'stripe', product: 'Passe', orders: 90, cents: 180000 },
+        ],
+      },
+      funnel: {
+        available: true,
+        days: ['paywall_view', 'checkout_open'].map((type, i) => ({
+          day: ago(1),
+          type,
+          src: 'home',
+          n: i ? 321 : 1850,
+        })),
+      },
+    };
+  },
+  async getFinance() {
+    return {
+      lifetime: {
+        paid: 594,
+        founders: 500,
+        total: 598,
+        revenueCents: 1776060,
+        byMethod,
+      },
+      coins: {
+        paidOrders: 135,
+        coinsSold: 135000,
+        revenueCents: 135000,
+        pendingOrders: 1,
+        buyers: 98,
+        byMethod: [],
+        byTier: [],
+        recent: [],
+        trend: [],
+        attention: [
+          {
+            email: people[4].email,
+            tier: 'p10',
+            coins: 1000,
+            cents: 1000,
+            method: 'pix',
+            status: 'refund_pending',
+            at: ago(1),
+          },
+        ],
+      },
+    };
+  },
+  async getRankingIntegrity() {
+    return {
+      byStatus: [],
+      matches: { total: 820, conflicts: 0, total7: 98, conflicts7: 0 },
+      stalePending: 2,
+      conflicts: [],
+      offenders: [],
+    };
+  },
+  async getWlBoard() {
+    return {
+      window: { id: 'W48', startsAt: ago(2), endsAt: ago(-1), open: true },
+      windowId: 'W48',
+      prizes: [500],
+      board: [
+        {
+          rank: 1,
+          nick: 'Vortex10',
+          email: people[0].email,
+          division: 'Elite',
+          wins: 12,
+          losses: 2,
+          roundBalance: 65,
+          prize: 500,
+          paid: false,
+        },
+      ],
+    };
+  },
+};

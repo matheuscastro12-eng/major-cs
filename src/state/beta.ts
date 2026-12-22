@@ -22,7 +22,10 @@ async function post(body: Record<string, unknown>): Promise<Record<string, unkno
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(9000),
   });
-  return (await r.json()) as Record<string, unknown>;
+  const j = (await r.json().catch(() => ({}))) as Record<string, unknown>;
+  // erro do servidor não pode virar resposta: o pedido que falhou aparecia como "pendente"
+  if (!r.ok) throw new Error(typeof j.error === 'string' ? j.error : `HTTP ${r.status}`);
+  return j;
 }
 
 export async function requestAccess(nick: string): Promise<BetaStatus> {
@@ -39,11 +42,11 @@ export async function checkAccess(nick: string): Promise<BetaStatus> {
   }
 }
 export async function listRequests(password: string): Promise<BetaRequest[] | null> {
-  const j = await post({ action: 'list', password });
-  if (Array.isArray(j.requests)) return j.requests as BetaRequest[];
-  return null;
+  try {
+    const j = await post({ action: 'list', password });
+    return Array.isArray(j.requests) ? j.requests as BetaRequest[] : null;
+  } catch { return null; }
 }
 export async function decideAccess(password: string, nick: string, decision: 'approve' | 'reject'): Promise<boolean> {
-  const j = await post({ action: 'decide', password, nick, decision });
-  return j.ok === true;
+  try { return (await post({ action: 'decide', password, nick, decision })).ok === true; } catch { return false; }
 }

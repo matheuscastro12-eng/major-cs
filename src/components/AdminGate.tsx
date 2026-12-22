@@ -1,96 +1,151 @@
-import { useState, type ReactNode } from 'react';
+import '../styles/rtm-crm.css';
+import { CrmBrand } from './crm/CrmBrand';
+import { readTheme } from './crm/theme';
+import { useEffect, useState, type ReactNode } from 'react';
+import { fetchAdminKey, type Account } from '../state/account';
+import { ADMIN_RENEW_MS, adminSessionAlive } from '../state/adminSession';
 
 const KEY = 'major-admin-unlocked-v1';
 const PASS_KEY = 'major-admin-key-v1';
 
 export function isAdminUnlocked(): boolean {
-  return localStorage.getItem(KEY) === '1';
+  // sessão vencida não destrava: as telas disparavam chamadas com ela, tomavam
+  // 401 em série e trancavam o IP do admin por 15 min
+  try {
+    return (
+      localStorage.getItem(KEY) === '1' &&
+      (import.meta.env.DEV || localStorage.getItem(PASS_KEY) !== 'dev') &&
+      adminSessionAlive(localStorage.getItem(PASS_KEY))
+    );
+  } catch {
+    return false;
+  }
 }
 
+// Credencial do CRM usada pelos endpoints de admin (enviada como body.password).
+// É a SESSÃO de admin da conta (12h, "adm.…"), renovada a cada abertura do CRM via
+// fetchAdminKey — não mais a ADMIN_PASSWORD (O0-16). Um valor antigo guardado
+// (a senha mestra, de antes desta versão) é descartado na leitura.
 export function adminPassword(): string {
-  return localStorage.getItem(PASS_KEY) ?? '';
+  try {
+    const v = localStorage.getItem(PASS_KEY) ?? '';
+    if (v && v !== 'dev' && !v.startsWith('adm.')) {
+      localStorage.removeItem(PASS_KEY);
+      return '';
+    }
+    return v;
+  } catch {
+    return '';
+  }
 }
 
 export function lockAdmin(): void {
-  localStorage.removeItem(KEY);
-  localStorage.removeItem(PASS_KEY);
-}
-
-// Em produção valida contra /api/admin-login (ADMIN_PASSWORD na Vercel).
-// Em desenvolvimento local (sem backend) aceita a senha de desenvolvimento.
-async function checkPassword(password: string): Promise<boolean> {
   try {
-    const res = await fetch('/api/admin-login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ password }),
-      signal: AbortSignal.timeout(8000),
-    });
-    if (res.status === 200) return true;
-    if (res.status === 401) return false;
+    localStorage.removeItem(KEY);
+    localStorage.removeItem(PASS_KEY);
   } catch {
-    /* backend indisponível (dev local) */
+    /* sem storage */
   }
-  if (import.meta.env.DEV || location.hostname === 'localhost') {
-    return password === 'dev';
-  }
-  return false;
 }
 
-export function AdminGate({ children }: { children: ReactNode }) {
-  const [unlocked, setUnlocked] = useState(isAdminUnlocked());
-  const [password, setPassword] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+// Acesso ao CRM é por CONTA (account.admin) — não mais por senha/rota secreta. Conta
+// admin destrava sozinha (troca o token pela chave do CRM). Não-admin vê "acesso
+// restrito". Em dev local (sem backend) libera pra poder testar a UI do CRM.
+export function AdminGate({
+  account,
+  ready = true,
+  onExit,
+  children,
+}: {
+  account?: Account | null;
+  ready?: boolean;
+  onExit?: () => void;
+  children: ReactNode;
+}) {
+  const demo =
+    import.meta.env.DEV &&
+    /^\/admin\/(receita|acessos|financeiro)\/?$/.test(location.pathname) &&
+    new URLSearchParams(window.location.search).get('demo') === '1';
+  const [state, setState] = useState<'checking' | 'ok' | 'denied'>(() =>
+    isAdminUnlocked() ? 'ok' : 'checking',
+  );
 
-  if (unlocked) return <>{children}</>;
-
-  const submit = async () => {
-    if (busy || !password) return;
-    setBusy(true);
-    setError('');
-    const ok = await checkPassword(password);
-    setBusy(false);
-    if (ok) {
-      localStorage.setItem(KEY, '1');
-      localStorage.setItem(PASS_KEY, password);
-      setUnlocked(true);
-    } else {
-      setError('Senha incorreta.');
-      setPassword('');
+  useEffect(() => {
+    if (demo) return;
+    if (!ready) {
+      setState((s) => (s === 'ok' ? 'ok' : 'checking'));
+      return;
     }
-  };
+    let on = true;
+    const isDev = import.meta.env.DEV;
+    if (account?.admin) {
+      // sessão de admin expira (12h): renova a cada abertura do CRM (sobrescreve a antiga).
+      const renew = () =>
+        fetchAdminKey().then((key) => {
+          if (!on) return;
+          if (key) {
+            try {
+              localStorage.setItem(KEY, '1');
+              localStorage.setItem(PASS_KEY, key);
+            } catch {
+              /* sem storage */
+            }
+            setState('ok');
+          } else if (isDev) {
+            try {
+              localStorage.setItem(KEY, '1');
+              localStorage.setItem(PASS_KEY, 'dev');
+            } catch {
+              /* sem storage */
+            }
+            setState('ok');
+          } else if (!isAdminUnlocked()) setState('denied'); // rede caiu, mas a sessão guardada ainda vale: segue
+        });
+      void renew();
+      // aba aberta por mais de 12h perdia a sessão sem aviso
+      const timer = setInterval(() => {
+        void renew();
+      }, ADMIN_RENEW_MS);
+      return () => {
+        on = false;
+        clearInterval(timer);
+      };
+    } else if (isDev && !account) {
+      // dev local sem /api: /me falha → sem conta. Libera pra testar a UI do CRM.
+      try {
+        localStorage.setItem(KEY, '1');
+        localStorage.setItem(PASS_KEY, 'dev');
+      } catch {
+        /* sem storage */
+      }
+      setState('ok');
+    } else {
+      lockAdmin();
+      setState('denied');
+    }
+    return () => {
+      on = false;
+    };
+  }, [account, ready, demo]);
+
+  if (demo || state === 'ok') return <>{children}</>;
 
   return (
-    <div className="fade-in">
-      <div className="panel" style={{ maxWidth: 440, margin: '60px auto' }}>
-        <div className="panel-head">🔒 Área administrativa</div>
-        <div className="panel-body">
-          <p className="muted small" style={{ marginTop: 0 }}>
-            A base de dados só pode ser gerenciada pelo administrador. Digite a senha para continuar.
-          </p>
-          <div className="field">
-            <label>Senha</label>
-            <input
-              type="password"
-              value={password}
-              autoFocus
-              onChange={(e) => setPassword(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && submit()}
-            />
-          </div>
-          {error && (
-            <div className="neg small" style={{ marginTop: 8 }}>
-              {error}
-            </div>
-          )}
-          <div style={{ marginTop: 14 }}>
-            <button className="btn" onClick={submit} disabled={busy || !password}>
-              {busy ? 'Verificando…' : 'Entrar'}
-            </button>
-          </div>
-        </div>
-      </div>
+    <div
+      className="rtm-crm-shell crm-screen crm-center"
+      data-theme={readTheme()}
+    >
+      <section>
+        <CrmBrand />
+        <h1>
+          {state === 'checking' ? 'Verificando acesso…' : 'Acesso restrito'}
+        </h1>
+        <p>
+          Entre com uma conta administradora do Road to Major para acessar este
+          painel.
+        </p>
+        {onExit && <button onClick={onExit}>Voltar ao jogo</button>}
+      </section>
     </div>
   );
 }
