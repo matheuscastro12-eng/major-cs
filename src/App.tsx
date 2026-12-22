@@ -1257,6 +1257,18 @@ export default function App() {
 
   // Portão do Setup: não vive só no botão "Jogar". Sem manager criado, qualquer
   // entrada direta no jogo (deep link, F5, retorno do Stripe em /jogar) cai aqui.
+  // Administração de contas independe da criação de um manager no jogo.
+  if (screen === 'revenueCRM') {
+    const exit = () => setScreen(manager ? 'home' : 'landing');
+    return (
+      <AdminGate account={account} ready={accountReady} onExit={exit}>
+        <Suspense fallback={<Loader text="…" />}>
+          <RevenueCRM onExit={exit} />
+        </Suspense>
+      </AdminGate>
+    );
+  }
+
   if (screen === 'setup' || !manager) {
     return (
       <Suspense fallback={<Loader text="…" />}>
@@ -1619,11 +1631,6 @@ export default function App() {
       {screen === 'careerCRM' && (
         <AdminGate account={account} ready={accountReady} onExit={() => setScreen('home')}>
           <CareerCRM onExit={() => setScreen('home')} />
-        </AdminGate>
-      )}
-      {screen === 'revenueCRM' && (
-        <AdminGate account={account} ready={accountReady} onExit={() => setScreen('home')}>
-          <RevenueCRM onExit={() => setScreen('home')} />
         </AdminGate>
       )}
       {screen === 'liveopsCRM' && (

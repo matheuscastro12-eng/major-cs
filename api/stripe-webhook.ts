@@ -3,6 +3,7 @@ import type Stripe from 'stripe';
 import { expectedOrder, logSettleAttention, settleOrder, stripePaidCents } from '../server/order-settle.js';
 import { productOfTier, recordPurchase } from '../server/purchase-event.js';
 import {
+  accessOverridesDdl,
   accountReference,
   assignFounderNumbers,
   checkoutEmail,
@@ -91,6 +92,7 @@ async function fetchHandler(request: Request): Promise<Response> {
     sql`CREATE TABLE IF NOT EXISTS rtm_paid_emails (email TEXT PRIMARY KEY, created_at TIMESTAMPTZ DEFAULT now())`,
     sql`CREATE TABLE IF NOT EXISTS rtm_payment_sessions (session_id TEXT PRIMARY KEY, email TEXT NOT NULL, stripe_event_id TEXT, created_at TIMESTAMPTZ DEFAULT now())`,
     sql`CREATE TABLE IF NOT EXISTS rtm_pending_signups (email TEXT PRIMARY KEY, nick TEXT, pass_hash TEXT NOT NULL, created_at TIMESTAMPTZ DEFAULT now())`,
+    accessOverridesDdl(sql), // assignFounderNumbers consulta
   ]);
 
   let email = '';

@@ -43,6 +43,8 @@
     "api/metrics.ts",
     "api/teams.ts",
     "server/admin-auth.test.ts",
+    "server/admin-crm.ts",
+    "server/admin-crm.test.ts",
     "server/nick.ts",
     "server/nick.test.ts",
     "server/hall.ts",

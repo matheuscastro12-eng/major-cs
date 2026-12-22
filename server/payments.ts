@@ -14,6 +14,30 @@ export const founderLimit = (): number => Number(cleanEnv(process.env.FOUNDER_LI
 // cliente sql do neon (template tag + transaction), o mesmo das rotas.
 type FounderSql = NeonQueryFunction<false, false>;
 
+// Decisões manuais do admin que os pagamentos precisam respeitar (tabela aditiva):
+// - revoked_at: acesso revogado. A reconciliação com o Stripe ignora pagamento
+//   anterior a esta data — antes o login seguinte devolvia o acesso revogado;
+// - courtesy_at: acesso concedido SEM pagamento. Distingue cortesia de venda
+//   quando o e-mail ainda não tem conta (onde não há payment_method);
+// - founder_removed_at: selo de Fundador retirado à mão; não volta sozinho.
+export function accessOverridesDdl(sql: FounderSql) {
+  return sql`CREATE TABLE IF NOT EXISTS rtm_access_overrides (email TEXT PRIMARY KEY, revoked_at TIMESTAMPTZ, courtesy_at TIMESTAMPTZ, founder_removed_at TIMESTAMPTZ, actor TEXT, updated_at TIMESTAMPTZ DEFAULT now())`;
+}
+
+// Método de pagamento PROVADO da vitalícia, como subconsulta SQL (NULL = sem
+// prova). stripe_ref NÃO serve de prova: é um HMAC do e-mail gravado em todo
+// login, inclusive de quem pagou por Pix. As provas são a sessão de checkout
+// paga (Stripe) e a cobrança "rtm-<email>-<unix>" processada pelo webhook (Pix).
+// Só vale pagamento posterior à cortesia; sem ele, cortesia = 'admin'.
+export function paidMethodEvidence(sql: FounderSql, email: unknown) {
+  return sql`(SELECT CASE
+      WHEN EXISTS (SELECT 1 FROM rtm_payment_sessions s WHERE s.email = k.email AND s.created_at > COALESCE(v.courtesy_at, '-infinity'::timestamptz)) THEN 'stripe'
+      WHEN EXISTS (SELECT 1 FROM rtm_webhook_events w WHERE w.provider = 'woovi' AND w.correlation_id LIKE 'rtm-%'
+        AND lower(regexp_replace(w.correlation_id, '-[0-9]+$', '')) = 'rtm-' || k.email AND w.created_at > COALESCE(v.courtesy_at, '-infinity'::timestamptz)) THEN 'pix'
+      WHEN v.courtesy_at IS NOT NULL THEN 'admin'
+    END FROM (SELECT ${email}::text AS email) k LEFT JOIN rtm_access_overrides v ON v.email = k.email)`;
+}
+
 // Numeração de FUNDADOR estável (O0-42/ECON-13). Antes o renumber reordenava
 // TODOS os pagos a cada pagamento, revogação ou grant: um revoke deslocava todo
 // mundo depois dele e podia tirar o selo do #500, que é o que foi vendido.
@@ -36,12 +60,14 @@ export async function assignFounderNumbers(sql: FounderSql, limit = founderLimit
         FROM rtm_accounts a
         LEFT JOIN rtm_paid_emails pe ON pe.email = a.email
         WHERE a.paid AND a.founder_no IS NULL AND COALESCE(a.payment_method, '') <> 'admin'
+          AND NOT EXISTS (SELECT 1 FROM rtm_access_overrides v WHERE v.email = a.email AND v.founder_removed_at IS NOT NULL)
       )
       UPDATE rtm_accounts a
       SET founder_no = (base.top + q.rn)::int, is_founder = true
       FROM queue q, base
       WHERE a.email = q.email AND base.top + q.rn <= ${limit}`,
-    sql`UPDATE rtm_accounts SET is_founder = true WHERE paid AND founder_no IS NOT NULL AND NOT COALESCE(is_founder, false)`,
+    sql`UPDATE rtm_accounts a SET is_founder = true WHERE paid AND founder_no IS NOT NULL AND NOT COALESCE(is_founder, false)
+        AND NOT EXISTS (SELECT 1 FROM rtm_access_overrides v WHERE v.email = a.email AND v.founder_removed_at IS NOT NULL)`,
   ]);
 }
 
@@ -252,6 +278,7 @@ export function checkoutBase(origin: unknown): string {
 export async function findPaidCheckoutForEmail(
   stripe: Stripe,
   email: string,
+  createdAfterMs = 0, // ignora pagamento anterior a uma revogação do admin
 ): Promise<Stripe.Checkout.Session | null> {
   const sessions = await stripe.checkout.sessions.list({
     customer_details: { email: normalizeEmail(email) },
@@ -259,5 +286,6 @@ export async function findPaidCheckoutForEmail(
     limit: 100,
     expand: ['data.line_items'],
   });
-  return sessions.data.find((session) => checkoutIsPaid(session) && checkoutHasExpectedPrice(session)) ?? null;
+  return sessions.data.find((session) => checkoutIsPaid(session) && checkoutHasExpectedPrice(session)
+    && (!createdAfterMs || session.created * 1000 > createdAfterMs)) ?? null;
 }

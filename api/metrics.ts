@@ -53,17 +53,17 @@ export default async function handler(
             COUNT(*) FILTER (WHERE type = 'ad_click' AND created_at > now() - interval '1 day') AS ad_clicks_24h,
             COUNT(*) FILTER (WHERE type = 'share_card') AS share_cards
           FROM events`,
-      sql`SELECT date_trunc('day', created_at AT TIME ZONE 'America/Sao_Paulo')::date AS day,
+      sql`SELECT (created_at AT TIME ZONE 'America/Sao_Paulo')::date::text AS day,
                  COUNT(*) AS visits,
                  COUNT(DISTINCT sid) AS visitors
-          FROM events WHERE type = 'visit' AND created_at > now() - interval '14 days'
+          FROM events WHERE type = 'visit' AND created_at >= (((now() AT TIME ZONE 'America/Sao_Paulo')::date - 13)::timestamp AT TIME ZONE 'America/Sao_Paulo')
           GROUP BY 1 ORDER BY 1 DESC`,
-      sql`SELECT COUNT(*) FILTER (WHERE COALESCE((data->>'champion')::boolean, false)) AS titles,
+      sql`SELECT COUNT(*) FILTER (WHERE data->>'champion' = 'true') AS titles,
                  COUNT(*) AS total
           FROM events WHERE type = 'game_end'`,
       sql`SELECT COALESCE(data->>'difficulty', 'normal') AS difficulty,
                  COUNT(*) AS games,
-                 COUNT(*) FILTER (WHERE COALESCE((data->>'champion')::boolean, false)) AS titles
+                 COUNT(*) FILTER (WHERE data->>'champion' = 'true') AS titles
           FROM events WHERE type = 'game_end'
           GROUP BY 1 ORDER BY 2 DESC`,
       sql`SELECT COALESCE(data->>'pool', 'world') AS pool, COUNT(*) AS games

@@ -1,31 +1,84 @@
 // Cliente do CRM de contas pagas (admin). Manda a senha de admin em cada chamada.
 import { ct } from './career-i18n';
-export interface AdminAccount { email: string; nick: string | null; paid: boolean; isFounder: boolean; founderNo: number | null; created_at: string; hasRef: boolean; }
+export type PersonKind = 'conta' | 'pago_sem_conta' | 'pendente';
+export type PaymentMethod = 'pix' | 'stripe' | 'admin' | 'legacy';
+export interface AccountIssue { code: string; severity: 'erro' | 'aviso'; }
+export interface AdminAccount {
+  kind: PersonKind; email: string; nick: string | null; paid: boolean; isFounder: boolean; founderNo: number | null; isAdmin: boolean;
+  created_at: string | null; paidAt: string | null; pendingAt: string | null;
+  /** tem checkout pago no Stripe */
+  hasRef: boolean;
+  /** gravado na conta · pra exibir (gravado → provado → 'desconhecido'; null = nunca pagou) · provado */
+  paymentMethod: PaymentMethod | null; method: string | null; evidence: PaymentMethod | null;
+  needsPassword: boolean; savesCount: number; lastSaveAt: string | null; lastActiveAt: string | null;
+  streak: { current: number; best: number; lastDay: string | null };
+  revokedAt: string | null; issues: AccountIssue[];
+}
+export type AccountFilter = 'todos' | 'premium' | 'gratuito' | 'fundador' | 'admin' | 'pendente' | 'sem_conta' | 'sem_nick' | 'sem_metodo' | 'inconsistente';
+export type AccountSort = 'created_at' | 'email' | 'nick' | 'status' | 'founder_no' | 'last_active';
+export interface AccountsQuery { query?: string; filter?: AccountFilter; sort?: AccountSort; dir?: 'asc' | 'desc'; page?: number; pageSize?: number; }
+export interface AccountsKpis {
+  totalContas: number; premiumAtivos: number; gratuitas: number; fundadores: number; vagasFundadorUsadas: number; limiteFundador: number; admins: number;
+  pendentes: number; pagosSemConta: number; semNick: number; semMetodo: number; inconsistentes: number;
+  ativos7d: number; ativos30d: number; pagantes: number; cortesias: number; conversaoPct: number;
+  porMetodo: { method: string; n: number }[];
+  receita: { precoCents: number; confirmadaCents: number; confirmadaVendas: number; estimadaCents: number; estimadaVendas: number; totalCents: number };
+}
 export interface OrphanPaid { email: string; created_at: string; }
 export interface TrendPoint { day: string; signups: number; sales: number; }
-export interface AccountsList { accounts: AdminAccount[]; orphanPaid: OrphanPaid[]; total: number; paidTotal: number; foundersTotal?: number; founderLimit?: number; new7?: number; new30?: number; paid30?: number; orphanTotal?: number; withRefTotal?: number; trend?: TrendPoint[]; }
+export interface AccountsList {
+  accounts: AdminAccount[]; page: { page: number; pageSize: number; pages: number; total: number };
+  facets: Record<AccountFilter, number>; kpis: AccountsKpis;
+  orphanPaid: OrphanPaid[]; total: number; paidTotal: number; foundersTotal?: number; founderLimit?: number; new7?: number; new30?: number; paid30?: number; orphanTotal?: number; withRefTotal?: number; trend?: TrendPoint[]; }
 export interface StripeLookup { found: boolean; sessionId?: string; amount?: number | null; currency?: string | null; created?: number | null; paymentStatus?: string | null; error?: string; }
 
 async function post(body: Record<string, unknown>): Promise<Record<string, unknown>> {
-  const r = await fetch('/api/admin-accounts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const r = await fetch('/api/admin-accounts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(20_000) });
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(typeof data?.error === 'string' ? data.error : (r.status === 401 ? ct('Login de admin necessário.') : ct('erro')));
   return data as Record<string, unknown>;
 }
 
-export async function listAccounts(password: string, query = ''): Promise<AccountsList | null> {
-  try { return (await post({ action: 'list', password, query })) as unknown as AccountsList; } catch { return null; }
+export async function listAccounts(password: string, q: AccountsQuery = {}): Promise<AccountsList | null> {
+  try { return (await post({ action: 'list', password, page: 1, pageSize: 50, ...q })) as unknown as AccountsList; } catch { return null; }
 }
-export async function grantAccess(password: string, email: string): Promise<boolean> {
-  try { const d = await post({ action: 'grant', password, email }); return !!d.ok; } catch { return false; }
+/** applied=false no grant: acesso guardado, mas a pessoa ainda não criou a conta */
+export interface ActionOutcome { ok: boolean; applied?: boolean; error?: string; }
+async function act(body: Record<string, unknown>): Promise<ActionOutcome> {
+  try { const d = await post(body); return { ok: d.ok === true, applied: d.applied !== false }; }
+  catch (e) { return { ok: false, error: e instanceof Error ? e.message : ct('erro') }; }
 }
-export async function revokeAccess(password: string, email: string): Promise<boolean> {
-  try { const d = await post({ action: 'revoke', password, email }); return !!d.ok; } catch { return false; }
+export const grantAccess = (password: string, email: string, method?: PaymentMethod) => act({ action: 'grant', password, email, ...(method ? { method } : {}) });
+export const revokeAccess = (password: string, email: string) => act({ action: 'revoke', password, email });
+export const setAccountNick = (password: string, email: string, nick: string) => act({ action: 'setnick', password, email, nick });
+export const setAccountMethod = (password: string, email: string, method: PaymentMethod) => act({ action: 'setmethod', password, email, method });
+export const setAccountFounder = (password: string, email: string, value: boolean) => act({ action: 'setfounder', password, email, value });
+export const setAccountAdmin = (password: string, email: string, value: boolean) => act({ action: 'setadmin', password, email, value });
+
+export interface AccountDetails {
+  account: AdminAccount & { stripeRef: string | null };
+  saves: { slot: string; updatedAt: string | null; bytes: number; deleted: boolean }[];
+  paymentSessions: { sessionId: string; createdAt: string | null }[];
+  orders: { tier: string; coins: number; cents: number; method: string; status: string; at: string | null }[];
+  /** reparos que se aplicam a esta pessoa */
+  repairs: RepairOp[];
+}
+export async function getAccountDetails(password: string, email: string): Promise<AccountDetails | null> {
+  try { return (await post({ action: 'details', password, email })) as unknown as AccountDetails; } catch { return null; }
+}
+
+export type RepairOp = 'registrar_pagos' | 'ativar_premium' | 'promover_pendentes' | 'limpar_pendentes' | 'inferir_metodo' | 'marcar_legacy' | 'corrigir_fundador';
+export interface RepairStep { op: RepairOp; count: number; emails: string[]; }
+export interface RepairResult { ok: boolean; applied?: boolean; plan?: RepairStep[]; done?: RepairStep[]; error?: string; }
+/** simula por padrão; grava só com apply: true */
+export async function repairAccounts(password: string, opts: { ops?: RepairOp[]; email?: string; apply?: boolean } = {}): Promise<RepairResult> {
+  try { return (await post({ action: 'repair', password, ...opts })) as unknown as RepairResult; }
+  catch (e) { return { ok: false, error: e instanceof Error ? e.message : ct('erro') }; }
 }
 // reseta/define a senha de um usuário (suporte: pagou e esqueceu a senha)
 export async function setUserPassword(password: string, email: string, newPassword: string): Promise<{ ok: boolean; applied?: boolean; error?: string }> {
   try { const d = await post({ action: 'setpassword', password, email, newPassword }); return { ok: !!d.ok, applied: !!d.applied, error: d.error as string | undefined }; }
-  catch { return { ok: false, error: 'falha de rede' }; }
+  catch (e) { return { ok: false, error: e instanceof Error ? e.message : ct('erro') }; }
 }
 export async function lookupStripe(password: string, email: string): Promise<StripeLookup> {
   try { return (await post({ action: 'stripe', password, email })) as unknown as StripeLookup; }

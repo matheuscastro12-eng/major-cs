@@ -1,0 +1,711 @@
+/* Fontes do app, vendorizadas em public/fonts (sem CDN; regra do design-plano.md:10).
+   Arquivos variáveis do Fontsource 5.3.0, latin e latin-ext, licença SIL OFL 1.1
+   (public/fonts/OFL-*.txt). Inter: texto do app. Hanken Grotesk: números do ADM.
+   JetBrains Mono: IDs e código. */
+
+@font-face {
+  font-family: 'RTM Inter';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('/fonts/inter-latin-ext-wght-normal.woff2') format('woff2');
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
+    U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB,
+    U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'RTM Inter';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('/fonts/inter-latin-wght-normal.woff2') format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212,
+    U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'RTM Hanken Grotesk';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('/fonts/hanken-grotesk-latin-ext-wght-normal.woff2') format('woff2');
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
+    U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB,
+    U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'RTM Hanken Grotesk';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('/fonts/hanken-grotesk-latin-wght-normal.woff2') format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212,
+    U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'RTM JetBrains Mono';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('/fonts/jetbrains-mono-latin-ext-wght-normal.woff2') format('woff2');
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
+    U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB,
+    U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'RTM JetBrains Mono';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('/fonts/jetbrains-mono-latin-wght-normal.woff2') format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212,
+    U+2215, U+FEFF, U+FFFD;
+}
+/* PRECEPTOR! · tokens do CRM. Fonte única de cor, tipo, espaço, raio, sombra e movimento.
+   Tailwind lê daqui por src/index.css; o ADM lê por src/adm/styles/colors_and_type.css.
+   Contraste conferido em DESIGN_SPEC §2.4: texto ≥ 4,5:1, limite de controle e foco ≥ 3:1. */
+.rtm-crm-shell {
+  color-scheme: light;
+  --t-brand: #202220;
+  --t-wordmark: var(--t-brand);
+  --t-surface: #f3f2ee;
+  --t-rail: #fffefa;
+  --t-card: #fffefa;
+  --t-raised: #fffefa;
+  --t-hover: #efefea;
+  --t-pressed: #e6e7e0;
+  --t-line-subtle: #e4e4dd;
+  --t-line: #d6d7cf;
+  --t-line-strong: #bcbdb6;
+  --t-control: #80837b;
+  --t-grid: #d9dbd3;
+  --t-ink: #202220;
+  --t-body: #373a35;
+  --t-muted: #60645d;
+  --t-faint: #696d65;
+  --t-blue: #2f568e;
+  --t-blue-dark: #244472;
+  --t-blue-soft: #e7edf6;
+  --t-blue-solid: #2f568e;
+  --t-blue-solid-hover: #244472;
+  --t-blue-solid-active: #1c3659;
+  /* --t-blue é o azul cobalto primário da marca/UI. O azul secundário (--t-azul) marca comparações. */
+  --t-azul: #2f568e;
+  --t-azul-ink: #294d7e;
+  --t-azul-soft: #e7edf6;
+  --t-azul-linha: var(--t-azul);
+  --t-on-solid: #ffffff;
+  --t-focus: #2f568e;
+  --t-ok: #26725e;
+  --t-ok-ink: #215f50;
+  --t-ok-soft: #ecefeb;
+  --t-warn: #816f50;
+  --t-warn-ink: #695a41;
+  --t-warn-soft: #f0eee8;
+  --t-danger: #9e6254;
+  --t-danger-ink: #864f44;
+  --t-danger-soft: #f2ece9;
+  --t-danger-solid: #984530;
+  --t-danger-hover: #813927;
+  --t-danger-active: #692e20;
+  --t-ia-fundo: #f0eee8;
+  --t-ia-borda: #807764;
+  --t-serie-meta: var(--t-blue);
+  --t-serie-google: #6f7480;
+  --t-serie-3: #30342f;
+  --t-serie-4: #737970;
+  --t-serie-5: #655f55;
+  --t-veil: rgb(25 26 24 / 0.38);
+  --t-navy: #0a1a2f;
+  --t-navy-2: #0d2137;
+  --t-navy-3: #12304a;
+  --t-cyan: #35d6e8;
+  --t-slateblue: #9fb3c8;
+
+  --t-font-sans: 'RTM Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --t-font-display: 'RTM Hanken Grotesk', 'RTM Inter', system-ui, sans-serif;
+  --t-font-code: 'RTM JetBrains Mono', ui-monospace, 'SF Mono', monospace;
+  --t-font-num: var(--t-font-display);
+  --t-type-caption: 500 0.75rem/1rem var(--t-font-sans);
+  --t-type-dense: 450 0.8125rem/1.125rem var(--t-font-sans);
+  --t-type-body: 425 0.875rem/1.25rem var(--t-font-sans);
+  --t-type-read: 400 1rem/1.5rem var(--t-font-sans);
+  --t-type-label: 600 0.8125rem/1.125rem var(--t-font-sans);
+  --t-type-h3: 650 1rem/1.375rem var(--t-font-display);
+  --t-type-h2: 680 1.25rem/1.625rem var(--t-font-display);
+  --t-type-h1: 720 1.75rem/2.125rem var(--t-font-display);
+  --t-type-hero: 720 2.5rem/2.75rem var(--t-font-display);
+  --t-type-kpi: 600 1.5rem/1.875rem var(--t-font-num);
+  --t-type-code: 500 0.75rem/1.125rem var(--t-font-code);
+  --t-track-title: -0.042em;
+  --t-track-kpi: -0.036em;
+  --t-track-caps: 0.055em;
+
+  --t-s0: 0px;
+  --t-s1: 4px;
+  --t-s2: 8px;
+  --t-s3: 12px;
+  --t-s4: 16px;
+  --t-s5: 20px;
+  --t-s6: 24px;
+  --t-s8: 32px;
+  --t-s10: 40px;
+  --t-s12: 48px;
+  --t-s16: 64px;
+  --t-radius-xs: 4px;
+  --t-radius-sm: 8px;
+  --t-radius: 11px;
+  --t-radius-lg: 15px;
+  --t-radius-xl: 20px;
+  --t-radius-pill: 999px;
+  --t-shadow-rail:
+    0 2px 5px rgb(25 26 25 / 0.05), 0 12px 30px -10px rgb(25 26 25 / 0.19);
+  --t-shadow-xs: 0 1px 1px rgb(33 34 28 / 0.06);
+  --t-shadow-sm: 0 2px 5px rgb(33 34 28 / 0.09);
+  --t-shadow:
+    0 3px 8px rgb(33 34 28 / 0.08), 0 12px 28px -8px rgb(33 34 28 / 0.16);
+  --t-shadow-md:
+    0 8px 24px -6px rgb(33 34 28 / 0.18), 0 2px 6px rgb(33 34 28 / 0.06);
+  --t-shadow-lg:
+    0 18px 58px -12px rgb(33 34 28 / 0.27), 0 4px 12px rgb(33 34 28 / 0.08);
+  --t-shadow-blue: 0 0 0 1px var(--t-blue);
+  --t-z-local: 1;
+  --t-z-sticky: 10;
+  --t-z-shell: 20;
+  --t-z-pop: 30;
+  --t-z-tip: 35;
+  --t-z-drag: 40;
+  --t-z-veil: 50;
+  --t-z-dialog: 60;
+  --t-z-nested: 70;
+  --t-z-toast: 80;
+  --t-rail-w: clamp(264px, 21vw, 306px);
+  --t-top: 52px;
+  --t-gutter: 24px;
+  --t-grid-gap: 16px;
+  --t-page-max: 1520px;
+  --t-row-h: 44px;
+  --t-hit: 32px;
+  --t-btn-h: 36px;
+  --t-fast: 90ms;
+  --t-base: 140ms;
+  --t-enter: 180ms;
+  --t-drawer: 220ms;
+  --t-ease: cubic-bezier(0.2, 0, 0, 1);
+  --t-exit: cubic-bezier(0.4, 0, 1, 1);
+}
+.rtm-crm-shell[data-theme='dark'] {
+  color-scheme: dark;
+  --t-wordmark: #f4f3ee;
+  --t-surface: #191a19;
+  --t-rail: #242524;
+  --t-card: #232423;
+  --t-raised: #2b2c2b;
+  --t-hover: #303230;
+  --t-pressed: #393b39;
+  --t-line-subtle: #333532;
+  --t-line: #3d403c;
+  --t-line-strong: #575b55;
+  --t-control: #92968e;
+  --t-grid: #393c39;
+  --t-ink: #f4f3ee;
+  --t-body: #dedfd9;
+  --t-muted: #b3b6ae;
+  --t-faint: #a3a79e;
+  --t-blue: #8fb3e6;
+  --t-blue-dark: #b2cdf3;
+  --t-blue-soft: #273448;
+  --t-blue-solid: #2f568e;
+  --t-blue-solid-hover: #3a669f;
+  --t-blue-solid-active: #274a7a;
+  --t-azul: #8fb3e6;
+  --t-azul-ink: #b2cdf3;
+  --t-azul-soft: #273448;
+  --t-focus: #8fb3e6;
+  --t-ok: #91b4a8;
+  --t-ok-ink: #b2cdc4;
+  --t-ok-soft: #2c3431;
+  --t-warn: #bbaa8a;
+  --t-warn-ink: #d2c7b1;
+  --t-warn-soft: #34332f;
+  --t-danger: #ca9586;
+  --t-danger-ink: #e0b6aa;
+  --t-danger-soft: #38312f;
+  --t-ia-fundo: #34332f;
+  --t-ia-borda: #bbaa8a;
+  --t-serie-3: #e1e2dc;
+  --t-serie-4: #a3a99f;
+  --t-serie-5: #cec8bc;
+  --t-veil: rgb(4 5 4 / 0.65);
+  --t-shadow-rail: 0 8px 26px rgb(0 0 0 / 0.36);
+  --t-shadow-xs: 0 1px 2px rgb(0 0 0 / 0.2);
+  --t-shadow-sm: 0 2px 5px rgb(0 0 0 / 0.25);
+  --t-shadow: 0 8px 26px rgb(0 0 0 / 0.3);
+  --t-shadow-md: 0 10px 34px rgb(0 0 0 / 0.36);
+  --t-shadow-lg: 0 18px 60px rgb(0 0 0 / 0.45);
+}
+@media (min-width: 960px) and (max-width: 1199.98px) {
+  .rtm-crm-shell {
+    --t-rail-w: 80px;
+    --t-gutter: 20px;
+  }
+}
+@media (max-width: 959.98px) {
+  .rtm-crm-shell {
+    --t-rail-w: 0px;
+    --t-gutter: 16px;
+    --t-grid-gap: 12px;
+  }
+}
+@media (max-width: 639.98px) {
+  .rtm-crm-shell {
+    --t-top: 48px;
+    --t-type-h1: 720 1.5rem/1.875rem var(--t-font-display);
+  }
+}
+@media (max-width: 639.98px), (pointer: coarse) {
+  .rtm-crm-shell {
+    --t-hit: 44px;
+    --t-btn-h: 44px;
+    --t-row-h: 52px;
+  }
+}
+.rtm-crm-shell {
+  font: var(--t-type-body);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--t-body);
+  background: var(--t-surface);
+  overflow-wrap: anywhere;
+  &.crm-screen {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  &.crm-center {
+    display: grid;
+    place-items: center;
+    padding: 22px;
+  }
+  &.crm-center section {
+    max-width: 420px;
+    padding: 36px;
+  }
+  & * {
+    box-sizing: border-box;
+  }
+  & :is(h1, h2, strong) {
+    color: var(--t-ink);
+    font: var(--t-type-h1);
+    letter-spacing: -0.036em;
+    text-transform: none;
+    margin: 0;
+  }
+  & h2 {
+    font: var(--t-type-h2);
+    margin-bottom: 16px;
+  }
+  & small,
+  & code {
+    display: block;
+    color: var(--t-muted);
+    font: var(--t-type-caption);
+  }
+  & code {
+    font: var(--t-type-code);
+    white-space: normal;
+    background: none;
+    padding: 0;
+  }
+  & :is(button, input, select) {
+    font: var(--t-type-dense);
+    letter-spacing: normal;
+    text-transform: none;
+    background: var(--t-card);
+    color: var(--t-body);
+    border: 1px solid var(--t-line);
+    border-radius: 7px;
+    padding: 8px 12px;
+    min-height: 36px;
+    max-width: 100%;
+    box-shadow: none;
+  }
+  & input::placeholder {
+    color: var(--t-muted);
+  }
+  & button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    cursor: pointer;
+    font-weight: 550;
+    white-space: nowrap;
+  }
+  & button svg {
+    height: 17px;
+    width: 17px;
+    stroke-width: 1.7;
+  }
+  & button:hover {
+    background: var(--t-hover);
+  }
+  & button:disabled {
+    color: var(--t-faint);
+    cursor: default;
+  }
+  & button.on {
+    background: var(--t-blue-soft);
+    color: var(--t-blue-dark);
+  }
+  & button.primary {
+    background: var(--t-blue-solid);
+    color: white;
+    border-color: transparent;
+  }
+  & button.primary:hover {
+    background: var(--t-blue-solid-hover);
+  }
+  & :focus-visible {
+    outline: 2px solid var(--t-blue);
+    outline-offset: 1px;
+  }
+  &.crm-links,
+  & aside {
+    display: flex;
+    background: var(--t-rail);
+    gap: 5px;
+    padding: 10px 22px;
+    align-items: center;
+    overflow: auto;
+    border-bottom: 1px solid var(--t-line);
+  }
+  &.crm-links button,
+  & aside button,
+  & .filters button {
+    border-color: transparent;
+    background: transparent;
+  }
+  &.crm-links button:hover,
+  & aside button:hover,
+  & .filters button:hover {
+    background: var(--t-hover);
+  }
+  &.crm-links button.on,
+  & aside button.on,
+  & .filters button.on {
+    background: var(--t-blue-soft);
+    color: var(--t-blue-dark);
+  }
+  & .crm-brand {
+    white-space: nowrap;
+    font: var(--t-type-h2);
+    letter-spacing: -0.04em;
+    color: var(--t-ink);
+    margin-right: 32px;
+  }
+  & .crm-layout {
+    display: grid;
+    grid-template-columns: 224px minmax(0, 1fr);
+    min-height: calc(100dvh - 58px);
+  }
+  & aside {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 28px 14px;
+    border-right: 1px solid var(--t-line);
+  }
+  & aside strong {
+    font: var(--t-type-label);
+    padding: 6px 12px 16px;
+    letter-spacing: 0.08em;
+    color: var(--t-muted);
+  }
+  & aside button {
+    justify-content: flex-start;
+    min-height: 42px;
+  }
+  & aside button:nth-last-child(2) {
+    margin-top: 32px;
+    border-top: 1px solid var(--t-line);
+  }
+  & .crm-content {
+    width: 100%;
+    min-width: 0;
+    max-width: 1500px;
+    margin: 0 auto;
+    padding: 22px clamp(16px, 3vw, 48px) 56px;
+  }
+  & section {
+    min-width: 0;
+    background: var(--t-card);
+    border: 1px solid var(--t-line-subtle);
+    border-radius: 12px;
+    padding: 22px;
+    margin-top: 16px;
+  }
+  & .crm-row,
+  & .crm-tools {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    flex-wrap: wrap;
+    padding: 10px 0;
+  }
+  & .crm-row {
+    justify-content: space-between;
+  }
+  & .crm-row + .crm-row {
+    border-top: 1px solid var(--t-line-subtle);
+  }
+  & .crm-tools input {
+    flex: 1;
+    min-width: 160px;
+  }
+  & .filters {
+    gap: 3px;
+  }
+  & .filters button {
+    padding: 6px 9px;
+  }
+  & .crm-stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    padding: 0;
+    gap: 1px;
+    background: var(--t-line-subtle);
+    overflow: hidden;
+  }
+  & .crm-stats div {
+    padding: 20px;
+    background: var(--t-card);
+  }
+  & .crm-stats strong {
+    display: block;
+    margin: 6px 0;
+    font-size: clamp(22px, 2vw, 32px);
+  }
+  & .crm-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1.8fr) minmax(260px, 1fr);
+    gap: 16px;
+  }
+  & progress {
+    display: block;
+    width: 100%;
+    height: 6px;
+    border: 0;
+    accent-color: var(--t-blue);
+    margin-bottom: 10px;
+  }
+  & progress::-webkit-progress-bar {
+    background: var(--t-hover);
+    border-radius: 4px;
+  }
+  & progress::-webkit-progress-value {
+    background: var(--t-blue);
+    border-radius: 4px;
+  }
+  & .notice {
+    background: var(--t-warn-soft);
+    padding: 18px 22px;
+  }
+  & .crm-table {
+    padding: 0;
+    overflow: hidden;
+  }
+  & .crm-grid {
+    display: grid;
+    width: 100%;
+    grid-template-columns: 2fr 1.15fr 1fr 1.2fr 1fr;
+    gap: 12px;
+    text-align: left;
+    border: 0;
+    border-bottom: 1px solid var(--t-line-subtle);
+    border-radius: 0;
+    padding: 14px 18px;
+    white-space: normal;
+    align-items: center;
+  }
+  & .crm-grid:first-child {
+    font: var(--t-type-caption);
+    color: var(--t-muted);
+    background: var(--t-hover);
+  }
+  & .crm-grid span {
+    min-width: 0;
+  }
+  & .crm-table .crm-row {
+    padding: 14px 18px;
+  }
+  & .issue {
+    color: var(--t-danger-ink);
+  }
+  & .good {
+    color: var(--t-ok-ink);
+  }
+  & table {
+    width: 100%;
+    border-collapse: collapse;
+    color: inherit;
+    font: inherit;
+  }
+  & :is(td, th) {
+    padding: 10px 4px;
+    text-align: left;
+    border-bottom: 1px solid var(--t-line-subtle);
+    color: inherit;
+    background: transparent;
+  }
+  & :is(td, th):last-child {
+    text-align: right;
+  }
+  & dialog {
+    position: fixed;
+    inset: 0 0 0 auto;
+    margin: 0;
+    padding: 24px;
+    width: min(520px, 100%);
+    max-width: 100%;
+    height: 100dvh;
+    max-height: none;
+    border: none;
+    background: var(--t-card);
+    color: var(--t-body);
+    overscroll-behavior: contain;
+  }
+  & dialog::backdrop {
+    background: rgb(15 19 22/0.36);
+  }
+  & dialog h2 {
+    margin: 18px 0 8px;
+  }
+  & fieldset {
+    border: none;
+    padding: 0;
+    margin: 0;
+    min-width: 0;
+  }
+  & label,
+  & summary {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 0;
+    cursor: pointer;
+  }
+  & input[type='checkbox'] {
+    min-height: 0;
+    width: 16px;
+    height: 16px;
+    accent-color: var(--t-blue);
+    flex: none;
+  }
+  & summary:before {
+    content: '+';
+  }
+  & details[open] summary:before {
+    content: '−';
+  }
+  @media (max-width: 1050px) {
+    & .crm-layout {
+      display: block;
+    }
+    & aside {
+      flex-direction: row;
+      padding: 6px 12px;
+    }
+    & aside strong {
+      display: none;
+    }
+    & aside button:nth-last-child(2) {
+      margin: 0;
+      border: none;
+    }
+  }
+  @media (max-width: 760px) {
+    & .crm-content {
+      padding: 12px;
+    }
+    & .crm-split {
+      display: block;
+    }
+    & section {
+      padding: 14px;
+    }
+    & .crm-stats {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    & .crm-stats div {
+      padding: 12px;
+    }
+    & .crm-stats strong {
+      font-size: 20px;
+    }
+    & .crm-table {
+      background: none;
+      border: none;
+    }
+    & .crm-grid:first-child {
+      display: none;
+    }
+    & button.crm-grid {
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      border: 1px solid var(--t-line);
+      border-radius: 10px;
+      margin-bottom: 10px;
+    }
+    & .crm-grid span:first-child {
+      grid-column: 1/-1;
+    }
+    & .filters {
+      overflow: auto;
+      flex-wrap: nowrap;
+    }
+    & table {
+      font-size: 12px;
+    }
+    & button {
+      min-height: 42px;
+    }
+    & dialog {
+      padding: 16px;
+    }
+  }
+}
+/* Os controles do jogo usam regras globais com !important. */
+.rtm-crm-shell :is(input:not([type='checkbox']), select) {
+  background: var(--t-card) !important;
+  color: var(--t-body) !important;
+  border: 1px solid var(--t-line) !important;
+  font: var(--t-type-dense) !important;
+}
+.rtm-crm-shell :focus-visible {
+  outline: 2px solid var(--t-blue) !important;
+}
+.rtm-crm-shell .crm-layout > aside {
+  height: auto;
+  max-height: none;
+  align-self: stretch;
+}
+.rtm-crm-shell .crm-grid b {
+  font-weight: 620;
+}
