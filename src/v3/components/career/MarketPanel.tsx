@@ -14,7 +14,7 @@ const OFFER: Record<F.TransferOfferType, string> = {
   EMPRESTIMO: tk("market.emprestimo"),
 };
 
-export default function MarketPanel({ s, set }: Props) {
+export default function MarketPanel({ s, set, focusId = "" }: Props & { focusId?: string }) {
   const { t } = useI18n();
   const [query, search] = useState(""),
     [role, only] = useState(""),
@@ -39,7 +39,7 @@ export default function MarketPanel({ s, set }: Props) {
   return (
     <>
       <h1>{t("career.mercado")}</h1>
-      <Deals s={s} set={set} />
+      <Deals s={s} set={set} focusId={focusId} />
       {frozen && (
         <section className="warning" role="alert">
           <h2>{t("market.mercadoFechado")}</h2>

@@ -18,6 +18,8 @@ import Manager from "./components/CareerFmShell";
 import Solo from "./components/SoloCareerShell";
 import UT from "./components/UltimateTeamShell";
 import Portal from "./components/HltvPortalPanel";
+import { ManagerSave, useManagerSave } from "./components/career/managerSave";
+import type { SaveUpdate } from "./components/career/managerSave";
 import { fmWorld, previewWorld, soloWorld } from "./components/portal/worlds";
 import { cardSticker } from "./components/ut/adapters";
 import type { LiveLife } from "./components/LiveMatchScreen";
@@ -55,7 +57,8 @@ function Game() {
   const { t } = useI18n();
   const [hash, route] = useState(location.hash),
     [p, profile] = useState(() => P.loadProfile()),
-    [f, fm] = useState(() => F.loadFmCareer()),
+    [save] = useState(() => new ManagerSave()),
+    { state: f, status: saveStatus } = useManagerSave(save),
     [s, solo] = useState(() => S.loadSoloCareer()),
     [u, ut] = useState(() => U.loadUtState()),
     // Com as duas carreiras salvas, o portal do Hub mostra uma de cada vez.
@@ -73,9 +76,20 @@ function Game() {
     P.saveProfile(p);
     setMuted(p.audioMuted);
   }, [p]);
+  // Todo comando do Manager passa por aqui: concilia as decisões e grava uma vez.
+  const fm = (update: SaveUpdate) =>
+    void save.commit((old) => {
+      const next = typeof update === "function" ? update(old) : update;
+      return next && next !== old ? F.syncDecisions(next) : next;
+    });
   useEffect(() => {
-    if (f) F.saveFmCareer(f);
-  }, [f]);
+    // A outra aba já gravou: esta para de escrever até a escolha.
+    const on = (e: StorageEvent) => {
+      if (e.key === F.FM_SAVE_KEY || e.key === null) save.external();
+    };
+    window.addEventListener("storage", on);
+    return () => window.removeEventListener("storage", on);
+  }, [save]);
   useEffect(() => {
     if (s) S.saveSoloCareer(s);
   }, [s]);
@@ -160,7 +174,10 @@ function Game() {
   );
   // O Manager tem barra própria: na gestão, o cabeçalho global sai para não empilhar duas barras.
   const managerShell =
-    mode === "carreira" && !!f && !["novo", "brasil", "partida"].includes(tab);
+    mode === "carreira" &&
+    !!f &&
+    !["novo", "brasil"].includes(tab) &&
+    !(tab === "partida" && !!match);
   // Na partida a cena ocupa a tela inteira, com o próprio botão de sair.
   const broadcasting = tab === "partida" && !!match;
   function finish(m: LiveMatchState) {
@@ -181,15 +198,19 @@ function Game() {
         (h) => h.kind === "ACE" && lines.some((l) => l.id === h.playerId),
       ),
     };
-    if (mode === "carreira" && f) {
-      const n = F.finishFmCareerMatch(f, m);
+    if (mode === "carreira") {
+      // A versão do save, não a do render: um segundo aviso da mesma partida não encontra mais nada aberto.
+      const open = save.read().state;
+      if (!open || open.liveMatch?.id !== m.id) return;
+      const n = F.finishFmCareerMatch(open, m);
+      if (n === open || n.liveMatch) return;
       fm(n);
       record({
         ...result,
         mode: "MANAGER",
         vrsRank: F.getUserClub(n).vrsRank,
         trophy:
-          n.majorStickers.history.length > f.majorStickers.history.length &&
+          n.majorStickers.history.length > open.majorStickers.history.length &&
           n.majorStickers.history[0].stage === "CHAMPIONS"
             ? n.majorStickers.history[0].majorName
             : undefined,
@@ -262,6 +283,8 @@ function Game() {
         {
           "--accent": theme.accent,
           "--secondary": theme.accentSoft,
+          // O Manager redefine --accent em azul; a cor da sede segue por aqui.
+          "--fm-venue": theme.accent,
         } as CSSProperties
       }
     >
@@ -351,7 +374,9 @@ function Game() {
           s={f}
           set={fm}
           tab={tab}
-          sub={sub}
+          hash={hash}
+          save={save}
+          saveStatus={saveStatus}
           controls={controls}
           profile={pill}
         />

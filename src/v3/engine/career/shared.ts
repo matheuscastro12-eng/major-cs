@@ -76,13 +76,18 @@ export function book(state: FmCareerState, label: string, amountK: number, categ
 }
 
 export type InboxDraft = Pick<InboxMessage, 'from' | 'senderName' | 'subject' | 'body' | 'choices' | 'playerId'>
-  & Partial<Pick<InboxMessage, 'kind' | 'link' | 'opponentId' | 'mapId' | 'pressId'>>;
+  & Partial<Pick<InboxMessage, 'kind' | 'link' | 'opponentId' | 'mapId' | 'pressId' | 'decisionId'>>;
+
+const INBOX_LIMIT = 50;
 
 export function pushInbox(state: FmCareerState, draft: InboxDraft): FmCareerState {
   const message: InboxMessage = {
     ...draft, id: `msg-${state.nextSerial}`, season: state.season, week: state.week, read: false, answered: false,
   };
-  return { ...state, nextSerial: state.nextSerial + 1, inbox: [message, ...state.inbox].slice(0, 50) };
+  // Proposta ainda aberta não sai da caixa, por mais cartas que cheguem.
+  const open = new Set((state.diary?.events ?? []).flatMap((e) => (e.ref.kind === 'SALE' && (e.status === 'OPEN' || e.status === 'DEFERRED') ? [e.ref.messageId] : [])));
+  const inbox = [message, ...state.inbox];
+  return { ...state, nextSerial: state.nextSerial + 1, inbox: inbox.filter((m, i) => i < INBOX_LIMIT || open.has(m.id)) };
 }
 
 function moodOf(confidence: number): BoardStatus['mood'] {

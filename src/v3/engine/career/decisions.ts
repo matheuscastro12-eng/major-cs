@@ -1,0 +1,346 @@
+// O que para o relógio, em que ordem, e o que cada resposta faz. Os seletores não mudam estado nem sorteiam.
+import { getActiveTournamentForWeek, SEASON_CALENDAR } from '../../data/tournaments.ts';
+import { acceptSaleOffer, closeSaleOffer, saleBlocker } from './depth/deals.ts';
+import { makePlayerPromise } from './depth/lockerRoom.ts';
+import { canScrimAgainst, getWeeklySchedule, pendingBlock, setTrainingBlock, TRAINING_BLOCKS } from './depth/staff.ts';
+import { getDepth } from './depth/state.ts';
+import {
+  absDay, addNote, closeDecision, CLOSING_DAY, findDecision, firstDayOf, getDiary, isPending, MATCH_DAY, MORALE_LOW, onCooldown, openDecision, pruneDiary, setCooldown,
+  updateDecision, wasShown, wasShownThisWeek, withDiary,
+} from './diary.ts';
+import { absWeek, getUserClub, mean, startersOf, updateUserPlayers } from './shared.ts';
+import type { DecisionRef, FmCareerState, FmDecision, FmMatchRecord, FmWorkday } from './types.ts';
+
+// ─── Contexto do dia ─────────────────────────────────────────────────────────
+
+export type FmPhase = 'LIVE' | 'PLAYED' | 'MATCH_DAY' | 'PREP' | 'FREE' | 'PAUSE';
+
+export interface FmFixture {
+  key: string;
+  tournamentId: string;
+  tournamentName: string;
+  opponentId: string;
+}
+
+export interface FmDayContext {
+  season: number;
+  week: number;
+  day: FmDayIndex;
+  absDay: number;
+  phase: FmPhase;
+  /** Confronto da semana, jogado ou não. */
+  fixture: FmFixture | null;
+  /** Registro da partida desta semana. */
+  record: FmMatchRecord | null;
+  /** Dias até o sábado. 0 no dia do jogo ou em atraso; null sem jogo por fazer. */
+  daysToMatch: number | null;
+}
+type FmDayIndex = NonNullable<FmCareerState['diary']>['day'];
+
+export const fixtureKeyOf = (season: number, tournamentId: string, opponentId: string) => `t${season}-${tournamentId}-${opponentId}`;
+
+export function getDayContext(state: FmCareerState): FmDayContext {
+  const { day } = getDiary(state);
+  const played = state.lastMatchAbsWeek === absWeek(state);
+  const last = state.matchHistory[0];
+  // Depois do jogo vale o registro: a queda no ranking já pode ter trocado o torneio da semana.
+  const record = played && last?.season === state.season && last.week === state.week ? last : null;
+  const tournament = getActiveTournamentForWeek(state);
+  const fixture: FmFixture | null = record
+    ? { key: fixtureKeyOf(state.season, record.tournamentId, record.opponentId), tournamentId: record.tournamentId, tournamentName: record.tournamentName, opponentId: record.opponentId }
+    : !played && tournament && state.nextOpponentId
+      ? { key: fixtureKeyOf(state.season, tournament.id, state.nextOpponentId), tournamentId: tournament.id, tournamentName: tournament.name, opponentId: state.nextOpponentId }
+      : null;
+  const phase: FmPhase = state.liveMatch ? 'LIVE' : played ? 'PLAYED' : fixture ? (day >= MATCH_DAY ? 'MATCH_DAY' : 'PREP') : isBreakWeek(state) ? 'PAUSE' : 'FREE';
+  return {
+    season: state.season, week: state.week, day, absDay: absDay(state), phase, fixture, record,
+    daysToMatch: fixture && !played ? Math.max(0, MATCH_DAY - day) : null,
+  };
+}
+
+const BREAK_WEEKS = new Set(SEASON_CALENDAR.filter((w) => w.tournaments.some((t) => t.kind === 'PAUSA')).map((w) => w.week));
+const isBreakWeek = (state: FmCareerState) => BREAK_WEEKS.has(state.week);
+
+// ─── Fila ────────────────────────────────────────────────────────────────────
+
+export type FmStopKind = 'LIVE' | 'LINEUP' | 'FIXTURE' | DecisionRef['kind'];
+
+export interface FmStop {
+  id: string;
+  kind: FmStopKind;
+  /** 0 = mais urgente. */
+  priority: 0 | 1 | 2 | 3 | 4 | 5 | 6;
+  /** true quando não há como seguir sem resolver; false aceita "seguir sem responder". */
+  mandatory: boolean;
+  openedDay: number;
+  dueDay?: number;
+  ref?: DecisionRef;
+}
+
+const MORALE_CRITICAL = 35;
+
+/** Quem controla a resposta ainda a aceita? */
+function sourceIsOpen(state: FmCareerState, ref: DecisionRef): boolean {
+  switch (ref.kind) {
+    case 'SALE': return !saleBlocker(state, ref);
+    case 'MORALE': return (getUserClub(state).players.find((p) => p.id === ref.playerId)?.morale ?? 100) < MORALE_RECOVERED;
+    case 'DRAW': return getActiveTournamentForWeek(state)?.id === ref.tournamentId && state.nextOpponentId === ref.opponentId && state.lastMatchAbsWeek !== absWeek(state);
+    case 'TRAINING': return ref.block === getDiary(state).day && trainingNeed(state)?.cause === ref.cause;
+    case 'MAIL': return state.inbox.some((m) => m.id === ref.sourceId && !m.answered && m.choices.length > 0);
+    case 'COMMS': return state.comms.some((c) => c.id === ref.sourceId && c.status === 'ABERTA');
+    case 'PHONE': return state.immersion.phone.messages.some((m) => m.id === ref.sourceId && !m.answeredId && m.replies.length > 0);
+    case 'INTERVIEW': return state.hltv.interviews.some((i) => i.id === ref.sourceId && i.status === 'ABERTA');
+    case 'WAR': return getDepth(state).biddingWars.some((w) => w.id === ref.sourceId && w.status === 'ABERTA');
+    case 'TRIAL': return getDepth(state).trials.some((t) => t.id === ref.sourceId && t.status === 'CONCLUIDO');
+    case 'BOARD': return state.boardroom.ultimatum?.startedAbsWeek === ref.startedAbsWeek;
+    case 'CONTRACT': return getUserClub(state).players.some((p) => p.id === ref.playerId && !p.loan && p.contractMonths === 1);
+  }
+}
+
+const isMandatory = (d: FmDecision): boolean => {
+  switch (d.ref.kind) {
+    case 'SALE': case 'DRAW': case 'TRAINING': case 'CONTRACT': case 'WAR': return true;
+    case 'MORALE': return !!d.ref.promiseId || d.ref.after < MORALE_CRITICAL;
+    default: return false;
+  }
+};
+const PRIORITY: Record<DecisionRef['kind'], 3 | 4 | 6> = {
+  SALE: 3, MORALE: 3, DRAW: 4, TRAINING: 4, CONTRACT: 4, WAR: 4, COMMS: 6, PHONE: 6, INTERVIEW: 6, BOARD: 6, TRIAL: 6, MAIL: 6,
+};
+const byCode = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+/** Só cinco titulares diferentes entram no servidor. */
+export function isLineupValid(state: FmCareerState): boolean {
+  const ids = startersOf(getUserClub(state)).map((p) => p.id);
+  return ids.length === 5 && new Set(ids).size === 5;
+}
+
+/** Tudo que impede o próximo dia, do mais urgente ao menos. A primeira alimenta botão, faixa e interrupção. */
+export function getAdvanceStops(state: FmCareerState): FmStop[] {
+  const today = absDay(state);
+  const context = getDayContext(state);
+  const stops: FmStop[] = getDiary(state).events
+    .filter((d) => (d.status === 'OPEN' || (d.status === 'DEFERRED' && (d.wakeDay ?? 0) <= today)) && (d.dueDay ?? today) >= today && sourceIsOpen(state, d.ref))
+    .map((d) => ({
+      id: d.id, kind: d.ref.kind, ref: d.ref, openedDay: d.openedDay, mandatory: isMandatory(d), priority: d.dueDay === today ? 2 : PRIORITY[d.ref.kind],
+      ...(d.dueDay === undefined ? {} : { dueDay: d.dueDay }),
+    }));
+  if (state.liveMatch) stops.push({ id: `live-${state.liveMatch.id}`, kind: 'LIVE', priority: 0, mandatory: true, openedDay: today });
+  else if (context.phase === 'MATCH_DAY') {
+    if (!isLineupValid(state)) stops.push({ id: 'lineup', kind: 'LINEUP', priority: 1, mandatory: true, openedDay: today });
+    stops.push({ id: `fixture-${context.fixture!.key}`, kind: 'FIXTURE', priority: 5, mandatory: true, openedDay: today });
+  }
+  return stops.sort((a, b) => a.priority - b.priority || (a.dueDay ?? Infinity) - (b.dueDay ?? Infinity) || a.openedDay - b.openedDay || byCode(a.id, b.id));
+}
+
+/** Pendências adiadas, para a caixa prioritária: não param o dia, mas ainda esperam. */
+export const getDeferredDecisions = (state: FmCareerState): FmDecision[] => getDiary(state).events
+  .filter((d) => d.status === 'DEFERRED' && (d.wakeDay ?? 0) > absDay(state) && sourceIsOpen(state, d.ref))
+  .sort((a, b) => (a.dueDay ?? Infinity) - (b.dueDay ?? Infinity) || byCode(a.id, b.id));
+
+// ─── Treino que pede confirmação ─────────────────────────────────────────────
+
+const FATIGUE_LIMIT = 65;
+
+export interface TrainingNeed { cause: 'SCRIM' | 'FATIGUE'; /** O adversário marcado não pode mais treinar. */ invalidOpponent: boolean }
+
+/** O bloco de hoje merece uma segunda olhada? */
+export function trainingNeed(state: FmCareerState): TrainingNeed | null {
+  const block = pendingBlock(state);
+  if (!block) return null;
+  if (block.kind === 'SCRIM' && block.opponentId) {
+    if (!canScrimAgainst(state, block.opponentId).ok) return { cause: 'SCRIM', invalidOpponent: true };
+    const tournament = getActiveTournamentForWeek(state);
+    const rival = state.clubs.find((c) => c.id === block.opponentId);
+    if ((tournament?.kind === 'RMR' || tournament?.kind === 'MAJOR') && (rival?.vrsRank ?? 99) <= 10 && (block.mapId ?? state.selectedMapId) === state.selectedMapId) {
+      return { cause: 'SCRIM', invalidOpponent: false };
+    }
+  }
+  const tired = mean(startersOf(getUserClub(state)).map((p) => p.fatigue)) > FATIGUE_LIMIT;
+  return tired && TRAINING_BLOCKS[block.kind].fatigue > 0 ? { cause: 'FATIGUE', invalidOpponent: false } : null;
+}
+
+function openTrainingStop(state: FmCareerState): FmCareerState {
+  const need = trainingNeed(state);
+  if (!need) return state;
+  const ref: DecisionRef = { kind: 'TRAINING', block: getDiary(state).day as FmWorkday, cause: need.cause };
+  // Um aviso de carga por semana. Adversário inválido insiste até o plano mudar.
+  if (need.cause === 'FATIGUE') return onCooldown(state, 'load') ? state : openDecision(setCooldown(state, 'load', firstDayOf(absWeek(state) + 1) - absDay(state)), ref);
+  const shown = getDiary(state).events.find((e) => e.openedDay >= firstDayOf(absWeek(state)) && e.ref.kind === 'TRAINING' && e.ref.block === ref.block && e.ref.cause === 'SCRIM');
+  if (!shown) return openDecision(state, ref);
+  return need.invalidOpponent && !isPending(shown) ? reopen(state, shown.id) : state;
+}
+
+const reopen = (state: FmCareerState, id: string): FmCareerState => withDiary(state, {
+  events: getDiary(state).events.map((e) => (e.id === id ? { id: e.id, ref: e.ref, openedDay: e.openedDay, status: 'OPEN' as const } : e)),
+});
+
+/** Fatos do calendário de hoje. Pode ser chamada quantas vezes for: cada origem entra uma vez. */
+export function openCalendarStops(state: FmCareerState): FmCareerState {
+  const { day } = getDiary(state);
+  const now = absWeek(state);
+  let next = state;
+  const tournament = getActiveTournamentForWeek(state);
+  if (day < MATCH_DAY && tournament && state.nextOpponentId && (tournament.kind === 'RMR' || tournament.kind === 'MAJOR') && state.lastMatchAbsWeek !== now) {
+    const ref: DecisionRef = { kind: 'DRAW', tournamentId: tournament.id, opponentId: state.nextOpponentId };
+    if (!wasShownThisWeek(next, ref)) next = openDecision(next, ref);
+  }
+  if (day < MATCH_DAY) next = openTrainingStop(next);
+  if (day === CLOSING_DAY) {
+    const due = { dueDay: absDay(state) };
+    if (now % WEEKS_PER_MONTH === 0) {
+      for (const p of getUserClub(state).players.filter((x) => !x.loan && x.contractMonths === 1)) {
+        const ref: DecisionRef = { kind: 'CONTRACT', playerId: p.id };
+        if (!wasShownThisWeek(next, ref)) next = openDecision(next, ref, due);
+      }
+    }
+    for (const war of getDepth(state).biddingWars.filter((w) => w.status === 'ABERTA' && w.deadlineAbsWeek <= now)) {
+      const ref: DecisionRef = { kind: 'WAR', sourceId: war.id };
+      if (!wasShownThisWeek(next, ref)) next = openDecision(next, ref, due);
+    }
+  }
+  if (state.boardroom.ultimatum?.startedAbsWeek === now) {
+    const ref: DecisionRef = { kind: 'BOARD', startedAbsWeek: now };
+    if (!wasShown(next, ref)) next = openDecision(next, ref);
+  }
+  for (const trial of getDepth(state).trials.filter((t) => t.status === 'CONCLUIDO')) {
+    const ref: DecisionRef = { kind: 'TRIAL', sourceId: trial.id };
+    if (!wasShown(next, ref)) next = openDecision(next, ref);
+  }
+  return next;
+}
+const WEEKS_PER_MONTH = 4;
+
+// ─── Sincronização ───────────────────────────────────────────────────────────
+
+const MORALE_RECOVERED = 50;
+const MORALE_DROP = 12;
+const MORALE_DROP_CEILING = 55;
+const MORALE_GAP_DAYS = 14;
+
+/** Promessa recém-quebrada e ainda sem conversa. */
+const brokenPromise = (state: FmCareerState, playerId: string) => getDepth(state).promises.find((p) =>
+  p.playerId === playerId && p.status === 'QUEBRADA' && (p.closedAbsWeek ?? 0) >= absWeek(state) - 1
+  && !getDiary(state).events.some((e) => e.ref.kind === 'MORALE' && e.ref.promiseId === p.id));
+
+function watchMorale(state: FmCareerState): FmCareerState {
+  const { players } = getUserClub(state);
+  const diary = getDiary(state);
+  const same = players.length === Object.keys(diary.lastMorale).length && players.every((p) => diary.lastMorale[p.id] === p.morale);
+  if (same && !getDepth(state).promises.some((p) => p.status === 'QUEBRADA' && brokenPromise(state, p.playerId))) return state;
+  const armed: Record<string, boolean> = {};
+  let next = state;
+  const cases: { id: string; before: number; after: number; promiseId?: string }[] = [];
+  for (const p of players) {
+    const before = diary.lastMorale[p.id] ?? p.morale;
+    const wasArmed = diary.moraleArmed[p.id] ?? p.morale >= MORALE_LOW;
+    armed[p.id] = wasArmed || p.morale >= MORALE_RECOVERED;
+    const promise = brokenPromise(state, p.id);
+    const crossed = wasArmed && before >= MORALE_LOW && p.morale < MORALE_LOW;
+    const plunged = before - p.morale >= MORALE_DROP && p.morale < MORALE_DROP_CEILING;
+    const critical = before >= MORALE_CRITICAL && p.morale < MORALE_CRITICAL;
+    if (!promise && !critical && (!(crossed || plunged) || onCooldown(state, `morale:${p.id}`))) continue;
+    // Moral boa mesmo depois da quebra: fica o informe na caixa.
+    if (p.morale >= MORALE_RECOVERED) continue;
+    armed[p.id] = false;
+    cases.push({ id: p.id, before, after: p.morale, ...(promise ? { promiseId: promise.id } : {}) });
+  }
+  next = withDiary(next, { moraleArmed: armed, lastMorale: Object.fromEntries(players.map((p) => [p.id, p.morale])) });
+  for (const c of cases.sort((a, b) => Number(!!b.promiseId) - Number(!!a.promiseId) || a.after - b.after || byCode(a.id, b.id))) {
+    const { id, ...rest } = c;
+    const open = getDiary(next).events.find((e) => isPending(e) && e.ref.kind === 'MORALE' && e.ref.playerId === id);
+    // Um caso por atleta: a causa nova entra no que já está aberto.
+    if (open) next = updateDecision(next, open.id, { ref: { kind: 'MORALE', playerId: id, ...rest, before: open.ref.kind === 'MORALE' ? open.ref.before : rest.before } });
+    else next = addNote(openDecision(setCooldown(next, `morale:${id}`, MORALE_GAP_DAYS), { kind: 'MORALE', playerId: id, ...rest }), { code: 'MORALE_DROP', refId: id, delta: rest.after - rest.before });
+  }
+  return next;
+}
+
+/** Fecha o que outra tela já respondeu, o que venceu e o que perdeu a validade; depois olha a moral. */
+export function syncDecisions(state: FmCareerState): FmCareerState {
+  if (!state.diary) return state;
+  const today = absDay(state);
+  let next = state;
+  for (const d of state.diary.events) {
+    if (!isPending(d)) continue;
+    if (d.dueDay !== undefined && d.dueDay < today) {
+      next = d.ref.kind === 'SALE' ? closeSaleOffer(next, d.id, 'EXPIRED', 'EXPIRED') : closeDecision(next, d.id, 'EXPIRED', 'EXPIRED');
+      continue;
+    }
+    if (d.status === 'DEFERRED' && (d.wakeDay ?? 0) <= today) next = updateDecision(next, d.id, { status: 'OPEN' });
+    if (sourceIsOpen(next, d.ref)) continue;
+    const blocker = d.ref.kind === 'SALE' ? saleBlocker(next, d.ref) : null;
+    // Partida aberta só congela o negócio.
+    if (blocker === 'LIVE') continue;
+    next = blocker ? closeSaleOffer(next, d.id, blocker, 'VOID') : closeDecision(next, d.id, 'ANSWERED');
+  }
+  return pruneDiary(watchMorale(next));
+}
+
+// ─── Respostas ───────────────────────────────────────────────────────────────
+
+export type DecisionChoice =
+  | 'ACCEPT' | 'DECLINE' | 'DEFER' | 'LAPSE'
+  | 'TALK' | 'PROMISE' | 'KEEP'
+  | 'CONFIRM' | 'REST' | 'INTERNAL'
+  | 'LET_GO' | 'HOLD' | 'SKIP';
+
+export type DecisionResult = { state: FmCareerState; resultCode: string };
+
+const TALK_MORALE = 3;
+
+/** Alternativas que valem agora, na ordem em que a tela mostra. */
+export function getDecisionChoices(state: FmCareerState, id: string): DecisionChoice[] {
+  const d = findDecision(state, id);
+  if (!d || !isPending(d) || !sourceIsOpen(state, d.ref)) return [];
+  switch (d.ref.kind) {
+    case 'SALE': return absDay(state) < d.dueDay! ? ['ACCEPT', 'DECLINE', ...(d.status === 'OPEN' ? ['DEFER' as const] : [])] : ['ACCEPT', 'DECLINE', 'LAPSE'];
+    case 'MORALE': return ['TALK', ...(makePlayerPromise(state, d.ref.playerId, 'TITULAR_FIXO') !== state ? ['PROMISE' as const] : []), 'KEEP'];
+    case 'DRAW': return ['CONFIRM'];
+    case 'TRAINING': {
+      const block = getWeeklySchedule(state).blocks[d.ref.block];
+      return [...(trainingNeed(state)?.invalidOpponent ? [] : ['CONFIRM' as const]), ...(block.opponentId ? ['INTERNAL' as const] : []), 'REST'];
+    }
+    case 'CONTRACT': return ['LET_GO'];
+    case 'WAR': return ['HOLD'];
+    default: return ['SKIP'];
+  }
+}
+
+/** Responde uma vez. Escolha inválida, item fechado ou repetido devolve a mesma referência. */
+export function resolveDecision(state: FmCareerState, id: string, choice: DecisionChoice): DecisionResult {
+  const d = findDecision(state, id);
+  const same = (resultCode: string): DecisionResult => ({ state, resultCode });
+  if (!d) return same('NOT_FOUND');
+  if (!isPending(d)) return same(d.outcome ?? d.status);
+  if (d.dueDay !== undefined && d.dueDay < absDay(state)) return same('EXPIRED');
+  if (d.ref.kind === 'SALE') {
+    const blocker = saleBlocker(state, d.ref);
+    if (blocker === 'LIVE') return same('LIVE');
+    if (blocker) return { state: closeSaleOffer(state, id, blocker, 'VOID'), resultCode: 'WITHDRAWN' };
+  }
+  if (!getDecisionChoices(state, id).includes(choice)) return same('UNAVAILABLE');
+  const done = (next: FmCareerState, resultCode: string): DecisionResult => ({ state: syncDecisions(closeDecision(next, id, resultCode)), resultCode });
+  switch (choice) {
+    case 'ACCEPT': return { state: syncDecisions(acceptSaleOffer(state, id)), resultCode: 'SOLD' };
+    case 'DECLINE': return { state: closeSaleOffer(state, id, 'DECLINED'), resultCode: 'DECLINED' };
+    case 'LAPSE': return { state: closeSaleOffer(state, id, 'LAPSED'), resultCode: 'LAPSED' };
+    case 'DEFER': return { state: updateDecision(state, id, { status: 'DEFERRED', wakeDay: d.dueDay! }), resultCode: 'DEFERRED' };
+    case 'TALK': {
+      const playerId = d.ref.kind === 'MORALE' ? d.ref.playerId : '';
+      return done(updateUserPlayers(state, (p) => (p.id === playerId ? { ...p, morale: Math.min(100, p.morale + TALK_MORALE) } : p)), 'TALKED');
+    }
+    case 'PROMISE': return done(makePlayerPromise(state, d.ref.kind === 'MORALE' ? d.ref.playerId : '', 'TITULAR_FIXO'), 'PROMISED');
+    case 'KEEP': return done(state, 'KEPT');
+    case 'CONFIRM': return done(state, 'CONFIRMED');
+    case 'REST': return done(d.ref.kind === 'TRAINING' ? setTrainingBlock(state, d.ref.block, { kind: 'DESCANSO' }) : state, 'RESTED');
+    case 'INTERNAL': {
+      if (d.ref.kind !== 'TRAINING') return same('UNAVAILABLE');
+      const block = getWeeklySchedule(state).blocks[d.ref.block];
+      return done(setTrainingBlock(state, d.ref.block, { kind: 'SCRIM', mapId: block.mapId ?? state.selectedMapId }), 'INTERNAL');
+    }
+    case 'LET_GO': return done(state, 'LET_GO');
+    case 'HOLD': return done(state, 'HELD');
+    case 'SKIP': return done(state, 'DISMISSED');
+  }
+}

@@ -11,7 +11,8 @@ import {
   absWeek, book, getUserClub, hiredStaffLevel, lineupStrength, pushInbox, pushNews, rngFor, shiftChemistry, staffLevel, startersOf, syncFinances,
   updateClub, updateUserPlayers, winProbability,
 } from '../shared.ts';
-import type { FmCareerState, FmTrainingFocus, StaffRole } from '../types.ts';
+import { getDiary, MATCH_DAY, trainedDays, withDiary } from '../diary.ts';
+import type { FmCareerState, FmTrainingFocus, FmWorkday, StaffRole } from '../types.ts';
 import { creditIndividualTraining, growPairs } from './lockerRoom.ts';
 import { growFamiliarity } from './playbook.ts';
 import { getPersonalityTraits, raiseKnowledge } from './scouting.ts';
@@ -202,9 +203,9 @@ export const setTrainingBlock = (state: FmCareerState, day: number, block: Train
 export const scheduleScrim = (state: FmCareerState, day: number, opponentId: string, mapId: MapId): FmCareerState =>
   setTrainingBlock(state, day, { kind: 'SCRIM', opponentId, mapId });
 
-/** Volta a escolher uma sessão por semana na mão. */
+/** Volta a escolher uma sessão por semana na mão. Com bloco já feito, só a partir da próxima segunda. */
 export const disableWeeklySchedule = (state: FmCareerState): FmCareerState =>
-  (getWeeklySchedule(state).active ? withDepth(state, { schedule: { ...getWeeklySchedule(state), active: false } }) : state);
+  (getWeeklySchedule(state).active && !trainedDays(state) ? withDepth(state, { schedule: { ...getWeeklySchedule(state), active: false } }) : state);
 
 function trainAttributes(state: FmCareerState, topic: string, attributes: number[], chance: number, focusId?: string): FmCareerState {
   const rng = rngFor(state, topic);
@@ -284,20 +285,42 @@ export const canRunSchedule = (state: FmCareerState) => {
   return active && lastRunAbsWeek !== now && state.weeklyPlan.lastTrainedAbsWeek !== now;
 };
 
-/**
- * Roda os cinco dias. Substitui a sessão única da semana: quem já treinou não roda a agenda, e vice-versa. A virada da
- * semana chama sozinha se a agenda está ligada e ainda não rodou.
- */
-export function runWeeklySchedule(state: FmCareerState): FmCareerState {
-  if (!canRunSchedule(state)) return state;
-  const { blocks } = getWeeklySchedule(state);
-  const trained = blocks.reduce(runBlock, state);
+/** O bloco como vai rodar: mapa fixado e, sem adversário válido, scrim interna. */
+function settleBlock(state: FmCareerState, block: TrainingBlock): TrainingBlock {
+  const usesMap = block.kind === 'SCRIM' || block.kind === 'UTILITARIO' || block.kind === 'BOOTCAMP';
+  const fixed: TrainingBlock = { ...block, ...(usesMap ? { mapId: block.mapId ?? state.selectedMapId } : {}) };
+  if (fixed.opponentId && !canScrimAgainst(state, fixed.opponentId).ok) delete fixed.opponentId;
+  return fixed;
+}
+
+/** Bloco do dia ainda por fazer, ou null com a agenda desligada, dia sem treino ou sessão já consumida. */
+export function pendingBlock(state: FmCareerState, day: number = getDiary(state).day): TrainingBlock | null {
+  return day >= 0 && day < MATCH_DAY && canRunSchedule(state) && !(trainedDays(state) & (1 << day)) ? getWeeklySchedule(state).blocks[day] : null;
+}
+
+/** Faz o bloco de um dia, uma vez. Sem bloco devido, devolve o mesmo estado. */
+export function runScheduleDay(state: FmCareerState, day: FmWorkday): FmCareerState {
+  const block = pendingBlock(state, day);
+  if (!block) return state;
+  const applied = settleBlock(state, block);
+  const before = trainedDays(state) ? getDiary(state).weekTraining!.applied : [];
+  return withDiary(runBlock(state, applied, day), {
+    weekTraining: { weekAbs: absWeek(state), doneMask: trainedDays(state) | (1 << day), applied: [...before, applied] },
+  });
+}
+
+/** Fecha a semana de treino pelos blocos feitos: foco, mapas, notícia e os dois carimbos. Uma vez por semana. */
+export function finishScheduleWeek(state: FmCareerState): FmCareerState {
+  const mask = trainedDays(state);
+  if (!mask || getWeeklySchedule(state).lastRunAbsWeek === absWeek(state)) return state;
+  const blocks = getDiary(state).weekTraining!.applied;
+  const days = DAY.filter((_, i) => mask & (1 << i));
   const worked = blocks.filter((b) => b.kind !== 'DESCANSO' && b.kind !== 'MEDIA_DAY');
   const maps = [...new Set(blocks.filter((b) => b.kind === 'SCRIM').map((b) => b.mapId ?? state.selectedMapId))];
   const focus: FmTrainingFocus = !worked.length ? 'DESCANSO' : maps.length ? 'MAPA' : 'UTILITARIO';
   const next: FmCareerState = withDepth({
-    ...trained, weeklyPlan: { ...trained.weeklyPlan, focus, targetMapId: focus === 'MAPA' ? maps[0] : null, lastTrainedAbsWeek: absWeek(state) },
-  }, { schedule: { ...getWeeklySchedule(trained), lastRunAbsWeek: absWeek(state) } });
+    ...state, weeklyPlan: { ...state.weeklyPlan, focus, targetMapId: focus === 'MAPA' ? maps[0] : null, lastTrainedAbsWeek: absWeek(state) },
+  }, { schedule: { ...getWeeklySchedule(state), lastRunAbsWeek: absWeek(state) } });
   const winrates = updateClub(next, next.userClubId, (c) => ({
     ...c, mapWinrates: { ...c.mapWinrates, ...Object.fromEntries(maps.map((id) => [id, Math.max(c.mapWinrates[id], Math.min(85, c.mapWinrates[id] + 1))])) },
   }));
@@ -305,8 +328,17 @@ export function runWeeklySchedule(state: FmCareerState): FmCareerState {
   return pushNews(winrates, {
     category: 'Equipe', title: 'Agenda da semana cumprida',
     body: scrims.length ? scrims.map((r) => `${r.roundsUser}–${r.roundsOpponent} contra ${r.opponentName} na ${mapDisplayName(r.mapId)}`).join('. ') + '.'
-      : blocks.map((b, i) => `${DAY[i]}: ${TRAINING_BLOCKS[b.kind].label.toLowerCase()}`).join(', ') + '.',
+      : blocks.map((b, i) => `${days[i]}: ${TRAINING_BLOCKS[b.kind].label.toLowerCase()}`).join(', ') + '.',
   });
+}
+
+/**
+ * Roda de uma vez os dias que faltam. Substitui a sessão única da semana: quem já treinou não roda a agenda, e
+ * vice-versa. É a virada em lote; na gestão diária cada dia roda o seu bloco.
+ */
+export function runWeeklySchedule(state: FmCareerState): FmCareerState {
+  if (!canRunSchedule(state)) return state;
+  return finishScheduleWeek(([0, 1, 2, 3, 4] as FmWorkday[]).reduce(runScheduleDay, state));
 }
 
 /** Mapas em que a agenda mexe, para a tela. */

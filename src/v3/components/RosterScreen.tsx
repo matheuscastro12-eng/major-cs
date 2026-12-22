@@ -7,15 +7,9 @@ import { STICKER_SLOTS } from "../engine/immersion/stickers";
 import { RoleBadgeIcon } from "./CsIcons";
 import { FormMark } from "./career/FormMark";
 import { decimal } from "./career/fmWeek";
+import { ROLE } from "./career/roles";
 import Portrait from "./PlayerJerseyPortrait";
 const signed = (n: number) => (n > 0 ? "+" : "") + decimal(n, 1);
-const ROLE: Record<RealPlayer["role"], string> = {
-  IGL: "IGL",
-  AWP: "AWP",
-  ENTRY: tk("roster.entry"),
-  LURKER: tk("roster.lurker"),
-  ANCHOR: tk("roster.support"),
-};
 const ATTRS = [
   tk("roster.mira"),
   tk("roster.reflexo"),
@@ -53,10 +47,13 @@ export default function RosterScreen({
   s,
   set,
   focusId = "",
+  notice,
 }: {
   s: F.FmCareerState;
   set: (s: F.FmCareerState) => void;
   focusId?: string;
+  /** Decisão pendente sobre o jogador aberto: entra no alto da ficha. */
+  notice?: ReactNode;
 }) {
   const { t } = useI18n();
   const club = F.getUserClub(s),
@@ -71,7 +68,7 @@ export default function RosterScreen({
     full = club.players.length >= F.MAX_ROSTER,
     [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 } | null>(null),
     [view, setView] = useState<View>("geral"),
-    id = decodeURIComponent(focusId),
+    id = focusId,
     focus =
       club.players.find((p) => p.id === id) ??
       s.academy.find((p) => p.id === id) ??
@@ -364,6 +361,7 @@ export default function RosterScreen({
           p={focus}
           s={s}
           set={set}
+          notice={notice}
           academy={!club.players.some((x) => x.id === focus.id)}
           onClose={() => {
             const back = lastFocus.current;
@@ -387,12 +385,14 @@ function PlayerSheet({
   s,
   set,
   academy,
+  notice,
   onClose,
 }: {
   p: RealPlayer;
   s: F.FmCareerState;
   set: (s: F.FmCareerState) => void;
   academy: boolean;
+  notice?: ReactNode;
   onClose: () => void;
 }) {
   const { t } = useI18n();
@@ -429,6 +429,7 @@ function PlayerSheet({
       <div className="fm-sheet-head">
         <button className="fm-back" onClick={() => sheet.current?.close()}>{t("roster.elenco")}</button>
       </div>
+      {notice}
       <div className="fm-identity">
         <Portrait
           nick={p.nick}

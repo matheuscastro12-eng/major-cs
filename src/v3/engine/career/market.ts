@@ -197,6 +197,15 @@ export function settleLoans(state: FmCareerState): FmCareerState {
   return next;
 }
 
+/** Deixa exatamente cinco titulares: o excedente mais fraco vai ao banco, a falta vem dele ou, sem banco, da base. */
+export function completeLineup(state: FmCareerState): FmCareerState {
+  const extra = new Set([...startersOf(getUserClub(state))].sort((a, b) => b.overall - a.overall).slice(5).map((p) => p.id));
+  const trimmed = extra.size ? updateUserPlayers(state, (p) => (extra.has(p.id) ? { ...p, isStarter: false } : p)) : state;
+  const club = getUserClub(trimmed);
+  const full = ensureFiveStarters(club, `titular-${absWeek(state)}`);
+  return full === club ? trimmed : { ...trimmed, clubs: trimmed.clubs.map((c) => (c.id === club.id ? full : c)) };
+}
+
 /** Promove um reserva no lugar do titular da mesma função, ou do mais fraco. Num titular, faz o caminho inverso. */
 export function toggleStarterStatus(state: FmCareerState, playerId: string): FmCareerState {
   const club = getUserClub(state);

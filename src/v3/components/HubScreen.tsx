@@ -19,6 +19,7 @@ export default function HubScreen({
   const { t } = useI18n();
   const club = fm && F.getUserClub(fm),
     rival = fm && F.getNextFmOpponent(fm),
+    played = fm && F.getDayContext(fm).record,
     soloClub = solo && S.getSoloClub(solo),
     goal = solo && S.getSoloNextGoal(solo),
     // O Hall mora na carreira. Sem nenhuma, o portal explica como abrir uma.
@@ -59,7 +60,7 @@ export default function HubScreen({
               <strong>
                 <Logo id={club.id} clubs={fm.clubs} /> {club.name}
               </strong>
-              {fm.liveMatch ? t("hub.partidaAbertaRetomar") : rival ? t("hub.proximo", { name: rival.name }) : t("hub.semanaSemPartida")}
+              {fm.liveMatch ? t("hub.partidaAbertaRetomar") : played ? `${club.tag} ${played.scoreUser}–${played.scoreOpponent} ${played.opponentName}` : rival ? t("hub.proximo", { name: rival.name }) : t("hub.semanaSemPartida")}
             </a>
           )}
           {solo && (

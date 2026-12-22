@@ -43,3 +43,14 @@
 - Diferenças da spec: radar de 196 px (pedido do Matheus, a spec dizia 220) e fumaça em partículas, não em volume por raio.
 - Revisão: 1440×900, 1100×720, 844×390 e 390×844 em Mirage, Dust2, Inferno, Nuke e Train.
 - Não testado: placa de vídeo e celular reais (as capturas saíram de renderização por CPU), tempo de quadro, Ancient e Anubis, partida online. `/unslop` não foi rodado.
+
+## 22/12/2026: Manager FM · Visão Geral, Avançar por dias e simulação rápida
+- Direção: `ASTRA-FM-OVERVIEW-SPEC.md` e pedido do Matheus durante a sessão: o GPT-6.3 Astra (xhigh, sem fast) imagina e faz a Visão Geral, a simulação rápida em pop-up e as telas do mesmo fluxo. Sem rodada de mockups: o pedido era fazer.
+- Autoria: motor de dias, controlador do Avançar, rotas, traduções e primeira versão das telas por Claude Opus 5.6. Composição visual atual, pop-up da simulação e relatório de rounds pelo Astra. Os créditos do Codex acabaram na etapa de testes dele; o Opus terminou os testes, revisou e corrigiu.
+- Composição: foto do mapa atrás do confronto, régua da semana no topo, barra de estimativa entre os clubes, moral em segmentos, retratos grandes no pré-jogo e vitórias por mapa lado a lado. Tokens, fontes e temas por sede continuam os mesmos.
+- Simulação: o resultado é o mesmo da delegação e é salvo antes do primeiro round. O motor da delegação só decide placar e estatísticas; a ordem dos rounds é reconstituída do placar por seed, e a tela diz isso.
+- Corrigido na revisão: rating quebrando linha em 390, sublinha do botão cortada, logo passando do quadro, troféu sobre o texto na chave, "Sem participação" em Major que ainda não abriu, foco perdido depois de responder e simulação que não abria no modo "só nesta sessão".
+- Revisão: 1440×900, 1280×800 e 390×844 sem rolagem lateral e sem erro no console; contraste medido em 9 sedes, claro e escuro, sem falha; alvos de 44 px no celular. Venda, adiamento, recarga, delegação, veto, Espaço, Esc e Enter exercidos no navegador.
+- `/unslop`: ok. Exceções do sistema: títulos em caixa alta e peso 800.
+- Não testado: celular e leitor de tela reais, zoom de 200%.
+- Barra lateral (pedido do Matheus na mesma sessão, feita pelo Opus porque os créditos do Astra acabaram): 13 destinos em quatro grupos (semana, Time, Clube, Mundo), clube em bloco compacto, sede, tema, som, idioma e perfil numa linha de ícones, Novo Save no menu do logo. Em 1280×800 tudo aparece sem rolar; antes a lista cortava no oitavo item em 1440×900.

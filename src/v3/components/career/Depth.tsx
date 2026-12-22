@@ -163,13 +163,13 @@ export function ScoutingPanel({ s, set }: Props) {
     </div>
   );
 }
-export function LockerRoomPanel({ s, set }: Props) {
+export function LockerRoomPanel({ s, set, focusId = "" }: Props & { focusId?: string }) {
   const { t } = useI18n();
   const r = F.getLockerRoomSnapshot(s),
     team = F.getUserClub(s).players,
     player = (id: string) => team.find((p) => p.id === id),
     nick = (id: string) => player(id)?.nick,
-    [id, choose] = useState(team[0]?.id),
+    [id, choose] = useState(team.some((p) => p.id === focusId) ? focusId : team[0]?.id),
     [kind, pick] = useState<keyof typeof F.PROMISE_CATALOG>("TITULAR_FIXO"),
     active = r.promises.filter((p) => p.status === "ATIVA");
   return (
@@ -179,7 +179,7 @@ export function LockerRoomPanel({ s, set }: Props) {
         <section>
           <h2>{t("depth.hierarquia", { languageLabel: td(F.LANGUAGE_LABEL[r.teamLanguage]) })}</h2>
           {r.members.map((m) => (
-            <div className="drow" key={m.playerId}>
+            <div className="drow" key={m.playerId} data-decide={m.playerId === focusId || undefined}>
               <Portrait nick={m.nick} displayClubId={s.userClubId} size="sm" />
               <div>
                 <b>{m.nick}</b> · {player(m.playerId)?.role}

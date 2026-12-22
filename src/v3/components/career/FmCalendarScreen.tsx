@@ -7,6 +7,7 @@ import {
   SEASON_CALENDAR,
   VENUE_THEMES,
 } from "../../data/tournaments";
+import { fmHref } from "./fmRoutes";
 import { mapName } from "./fmWeek";
 
 /** Agenda da temporada. Consultar outra semana nunca avança o relógio. */
@@ -80,7 +81,7 @@ export default function FmCalendarScreen({
           <p key={m.id}>
             <b className={m.result === "V" ? "V" : "D"}>
               {m.result === "V" ? "W" : "L"}
-            </b>{" "}{t("calendar.vs", { scoreUser: m.scoreUser, scoreOpponent: m.scoreOpponent, opponentName: m.opponentName, mapId: mapName(m.mapId), tournamentName: td(m.tournamentName), value: !m.playedLive && (" " + t("calendar.assistente")) })}</p>
+            </b>{" "}{t("calendar.vs", { scoreUser: m.scoreUser, scoreOpponent: m.scoreOpponent, opponentName: m.opponentName, mapId: mapName(m.mapId), tournamentName: td(m.tournamentName), value: !m.playedLive && (" " + t("calendar.assistente")) })}{" "}<a href={fmHref("resultado", m.id)}>{t("fm.overview.report")}</a></p>
         ))}
         {pause ? (
           <p>{t("calendar.pausaNoCircuitoSemPartidaOficial")}</p>
@@ -91,7 +92,7 @@ export default function FmCalendarScreen({
                 venue = VENUE_THEMES[event.venue];
               return (
                 <li key={event.id} data-eligible={ok || undefined}>
-                  <b>{event.name}</b>
+                  <b><a href={fmHref("torneio", F.competitionIdOf(s.season, event))}>{event.name}</a></b>
                   <small>{t("calendar.tier", { kind: td(event.kind), value: event.majorStage ? ` · ${event.majorStage}` : "", value2: event.lan ? `${td(venue.arena)}, ${td(venue.city)}` : t("landing.online"), tier: event.tier })}</small>
                   <span>
                     {ok ? when === "futuro" ? t("calendar.previsaoElegivel") : t("calendar.elegivel") : t("calendar.foraDoAlcancePeloVrs")}

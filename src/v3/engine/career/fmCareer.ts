@@ -19,7 +19,7 @@ import { fanRevenueK } from './board.ts';
 import { openDemoReview } from './demo.ts';
 import { createLegacyStaff, playerMetaDelta, retireVeterans } from './depthMechanics.ts';
 import {
-  closeDepthWeek, depthStrengthGap, getMatchBonuses, openDepthWeek, recordDepthMatch, rivalSkillDelta, runWeeklySchedule, sendPressConference, tiltFactorOf,
+  closeDepthWeek, canRunSchedule, depthStrengthGap, getMatchBonuses, openDepthWeek, recordDepthMatch, rivalSkillDelta, runWeeklySchedule, sendPressConference, tiltFactorOf,
   userSkillDelta,
 } from './depth/index.ts';
 import { sendWeeklyInbox, sendWelcomeInbox } from './inbox.ts';
@@ -27,6 +27,12 @@ import {
   advanceFmWorld, combinePrep, livingMoraleShift, livingSkillBonus, livingStrengthGap, migrateFmCareer, spreadCircuitRound, spreadFmMatch,
 } from './living.ts';
 import type { CoreFmCareer, RivalPairing } from './living.ts';
+import { closeCompetitions, prepareCompetition, recordCompetitionMatch } from './competition.ts';
+import { openPostMatchStory } from './dailyEvents.ts';
+import { rebaseDiary, stepDay } from './day.ts';
+import type { DayStep } from './day.ts';
+import { getAdvanceStops, getDayContext, syncDecisions } from './decisions.ts';
+import { addNote, CLOSING_DAY, createDiary, getDiary, isNewerSave, MATCH_DAY, trainedDays, withDiary } from './diary.ts';
 import { advanceScouting, settleLoans } from './market.ts';
 import {
   absWeek, ageGrowthFactor, book, changeOverall, completeMilestone, computeFmTeamRating, ensureFiveStarters,
@@ -38,6 +44,7 @@ import type {
 } from './types.ts';
 
 export type * from './types.ts';
+export { HALF_ROUNDS, REGULATION_ROUNDS, quickRounds, quickSides } from './quickMatch.ts';
 export { generateOpponentHeatmap, openDemoReview, selectAntiStrat } from './demo.ts';
 export { answerInboxMessage, markInboxRead } from './inbox.ts';
 export {
@@ -46,7 +53,7 @@ export {
 export {
   hireOrUpgradeStaff, launchScoutingMission, loanFeeK, LOAN_WEEKS, MAX_STAFF_LEVEL, negotiateContractRenewal,
   promoteAcademyProspect, renewalAskK, SCOUTING_COST_K, signFreeAgent, STAFF_CATALOG, staffCostK, submitTransferBid,
-  swapValueK, toggleStarterStatus, transferAskK,
+  completeLineup, swapValueK, toggleStarterStatus, transferAskK,
 } from './market.ts';
 export { absWeek, computeFmTeamRating, getUserClub, MAX_ROSTER, staffLevel, toClubInfo } from './shared.ts';
 export {
@@ -62,10 +69,17 @@ export {
 } from './living.ts';
 
 export * from './depth/index.ts';
+export { fixtureKeyOf, getAdvanceStops, getDayContext, getDecisionChoices, getDeferredDecisions, isLineupValid, resolveDecision, syncDecisions, trainingNeed } from './decisions.ts';
+export type { DecisionChoice, DecisionResult, FmDayContext, FmFixture, FmPhase, FmStop, FmStopKind } from './decisions.ts';
+export { absDay, CLOSING_DAY, findDecision, getDiary, isPending, MATCH_DAY, trainedDays } from './diary.ts';
+export type { DayStep } from './day.ts';
+export { competitionIdOf, currentCompetitionId, getCompetitionView, majorIdOf, standingsAfter, SWISS_ROUNDS } from './competition.ts';
+export type { FmCampaignStatus, FmCompetitionView } from './competition.ts';
 
 export const FM_SAVE_KEY = 'rtm-v3-manager';
 
-export const saveFmCareer = (state: FmCareerState, storage?: SaveStorage): boolean => writeSave(FM_SAVE_KEY, state, storage);
+/** false quando não gravou: sem espaço, sem armazenamento ou arquivo de uma versão mais nova do jogo. */
+export const saveFmCareer = (state: FmCareerState, storage?: SaveStorage): boolean => !isNewerSave(state) && writeSave(FM_SAVE_KEY, state, storage);
 
 /** Lê o save e completa o que uma versão antiga não gravava. */
 export function loadFmCareer(storage?: SaveStorage): FmCareerState | null {
@@ -145,7 +159,8 @@ export function createFmCareer(clubIdOrCustom: string, options: CreateFmCareerOp
       ? 'A Jornada Brasil começa no servidor. O destino é o palco do Major.'
       : `Meta da diretoria: ${club.boardExpectation.toLowerCase()}.`,
   });
-  return sendWelcomeInbox(opened);
+  const started = sendWelcomeInbox(opened);
+  return { ...started, diary: createDiary(started) };
 }
 
 // ─── Adversário e veto ───────────────────────────────────────────────────────
@@ -169,8 +184,9 @@ function chooseOpponent(state: FmCareerState, tournament: Tournament): string {
 /** Define adversário, veto e demo da semana corrente. */
 function prepareWeek(state: FmCareerState): FmCareerState {
   const tournament = getActiveTournamentForWeek(state);
-  const nextOpponentId = tournament ? chooseOpponent(state, tournament) : null;
-  const next: FmCareerState = { ...state, nextOpponentId, veto: createVetoState(state.veto.format), demoReview: null };
+  const edition = prepareCompetition(state, tournament, tournament ? chooseOpponent(state, tournament) : null);
+  const nextOpponentId = edition.opponentId;
+  const next: FmCareerState = { ...edition.state, nextOpponentId, veto: createVetoState(state.veto.format), demoReview: null };
   return nextOpponentId ? openDemoReview(next) : next;
 }
 
@@ -210,7 +226,9 @@ const TRAINING: Record<FmTrainingFocus, { fatigue: number; morale: number; title
 };
 const PROFICIENCY = { UTILITARIO: 'utility', RETAKE: 'retake', ANTI_ECO: 'antiEco' } as const;
 
-export const canTrainThisWeek = (state: FmCareerState) => state.weeklyPlan.lastTrainedAbsWeek !== absWeek(state);
+/** Livre até o jogo da semana, se nenhum bloco da agenda já rodou. */
+export const canTrainThisWeek = (state: FmCareerState) =>
+  state.weeklyPlan.lastTrainedAbsWeek !== absWeek(state) && !trainedDays(state) && !(hasPlayedThisWeek(state) && getDiary(state).day >= MATCH_DAY);
 
 /** Uma sessão por semana. targetMapId só vale em MAPA; sem ele, treina o mapa selecionado. */
 export function setWeeklyTraining(state: FmCareerState, focus: FmTrainingFocus, targetMapId?: MapId): FmCareerState {
@@ -394,6 +412,7 @@ function applyUserResult(state: FmCareerState, tournament: Tournament, opponent:
     id: result.id, season: state.season, week: state.week, tournamentId: tournament.id, tournamentName: tournament.name,
     venue: tournament.venue, opponentId: opponent.id, opponentName: opponent.name, mapId: result.mapId,
     scoreUser: result.scoreUser, scoreOpponent: result.scoreOpponent, result: outcome, prizeK, vrsDelta, playedLive: result.playedLive,
+    day: getDiary(state).day === CLOSING_DAY ? CLOSING_DAY : MATCH_DAY,
   };
   next = { ...next, matchHistory: [record, ...next.matchHistory].slice(0, 200) };
   // Ganhar de quem estava acima vale mais para a diretoria.
@@ -467,7 +486,24 @@ export function startFmCareerMatch(state: FmCareerState, mapId?: MapId): FmCaree
     psychologistLevel: staffLevel(state, 'PSICOLOGO'),
     ...getMatchBonuses(state, opponent, map),
   });
-  return { ...state, selectedMapId: map, liveMatch };
+  return { ...reachMatchDay(state), selectedMapId: map, liveMatch };
+}
+
+/**
+ * Partida aberta antes do sábado, por quem não passa pelo relógio diário: o diário vai para o dia do jogo, e a agenda
+ * que ainda não rodou fica para o fechamento.
+ */
+function reachMatchDay(state: FmCareerState): FmCareerState {
+  if (getDiary(state).day >= MATCH_DAY) return state;
+  return withDiary(state, {
+    day: MATCH_DAY, enteredThrough: getDiary(state).enteredThrough + MATCH_DAY - getDiary(state).day, ...(canRunSchedule(state) ? { legacyBatchDue: true } : {}),
+  });
+}
+
+/** Resultado no diário: nota do dia, moral e, se o jogo virou assunto, a coletiva. */
+function settleMatchDay(state: FmCareerState): FmCareerState {
+  const [match] = state.matchHistory;
+  return openPostMatchStory(syncDecisions(addNote(recordCompetitionMatch(state, match), { code: match.result === 'V' ? 'MATCH_WON' : 'MATCH_LOST', refId: match.id })));
 }
 
 /** Aplica o resultado da partida ao vivo. Só com ela encerrada, e uma vez por partida. */
@@ -493,7 +529,7 @@ export function finishFmCareerMatch(state: FmCareerState, match: LiveMatchState)
       },
     };
   });
-  return spreadFmMatch(state, played, tournament, opponent, match);
+  return settleMatchDay(spreadFmMatch(state, played, tournament, opponent, match));
 }
 
 /** Chance de vencer a partida da semana se o assistente comandar, 0..1. null sem adversário. */
@@ -512,17 +548,33 @@ function simulateUserMatch(state: FmCareerState): FmCareerState {
   const tournament = getActiveTournamentForWeek(state);
   const opponent = getNextFmOpponent(state);
   if (!tournament || !opponent || hasPlayedThisWeek(state)) return state;
+  state = reachMatchDay(state);
   const mapId = state.veto.completed ? state.veto.pickedMaps[0] : state.selectedMapId;
   const rng = rngFor(state, 'assistente');
   const p = estimateFmWinProbability(state, mapId)!;
   const won = rng() < p;
   // Quanto mais improvável o tropeço, mais apertado o placar do perdedor.
   const loser = clamp(Math.round(11 - Math.abs(p - 0.5) * (won === p > 0.5 ? 10 : 2) - rng() * 4), 2, 11);
-  return spreadFmMatch(state, applyUserResult(state, tournament, opponent, {
+  return settleMatchDay(spreadFmMatch(state, applyUserResult(state, tournament, opponent, {
     id: `fm-${absWeek(state)}-${opponent.id}-${mapId}`, mapId,
     scoreUser: won ? 13 : loser, scoreOpponent: won ? loser : 13, playedLive: false,
-  }), tournament, opponent);
+  }), tournament, opponent));
 }
+
+/** O assistente joga a partida de hoje. Exige o confronto que a tela mostrou, dia de jogo e nenhuma trava antes dele. */
+export function delegateCurrentFixture(state: FmCareerState, fixtureKey: string): FmCareerState {
+  return canPlayFixture(state, fixtureKey) ? simulateUserMatch(state) : state;
+}
+
+/** Mesma porta para jogar ao vivo e delegar. */
+export function canPlayFixture(state: FmCareerState, fixtureKey: string): boolean {
+  const { phase, fixture } = getDayContext(state);
+  return phase === 'MATCH_DAY' && fixture?.key === fixtureKey && getAdvanceStops(state)[0]?.kind === 'FIXTURE';
+}
+
+/** Abre no 3D o confronto de hoje, pela mesma porta. */
+export const playCurrentFixture = (state: FmCareerState, fixtureKey: string, mapId?: MapId): FmCareerState =>
+  (canPlayFixture(state, fixtureKey) ? startFmCareerMatch(state, mapId) : state);
 
 // ─── Virada da semana ────────────────────────────────────────────────────────
 
@@ -640,17 +692,12 @@ function startNewSeason(state: FmCareerState): FmCareerState {
 }
 
 /**
- * Vira a semana: fecha a partida pendente (o assistente joga se você não jogou), roda os rivais, atualiza o
- * VRS, evolui jogadores e paga as contas a cada quatro semanas. Partida ao vivo em andamento trava a virada.
+ * Fecha uma semana já liquidada ou livre e abre a seguinte: rivais, evolução, contas a cada quatro semanas, adversário e
+ * caixa. Não joga nem treina por ninguém.
  */
-export function advanceCareerWeek(state: FmCareerState): FmCareerState {
-  if (state.liveMatch && !state.liveMatch.finished) return state;
+function closeSettledWeek(state: FmCareerState): FmCareerState {
   const { season, week } = state;
-  // A agenda da semana vem antes do jogo que ela prepara.
-  let next = runWeeklySchedule(state);
-  next = next.liveMatch ? finishFmCareerMatch(next, next.liveMatch) : simulateUserMatch(next);
-  next = { ...next, liveMatch: null };
-  next = simulateRivalMatches(next);
+  let next = closeCompetitions(simulateRivalMatches({ ...state, liveMatch: null }));
   next = developPlayers(next);
   next = advanceBootcamp(next);
   next = shiftChemistry(next, next.chemistry < 90 ? 1 + Math.ceil(staffLevel(next, 'ASSISTENTE_TATICO') / 2) : 0);
@@ -666,6 +713,21 @@ export function advanceCareerWeek(state: FmCareerState): FmCareerState {
   // A vaga já rende stickers: o dinheiro entra na semana em que o Major começa.
   if (tournament?.kind === 'MAJOR') next = reachMajorStage(next, tournament, 'CHALLENGERS');
   return openDepthWeek(sendWeeklyInbox(advanceFmWorld(next, { season, week }, isNewMonth), isNewMonth), isNewMonth);
+}
+
+/** Avança zero ou um dia. A parada, quando há, diz o que falta resolver. É o relógio da gestão. */
+export const stepCareerDay = (state: FmCareerState): DayStep => stepDay(state, { runBatch: runWeeklySchedule, closeWeek: closeSettledWeek });
+
+/**
+ * Vira a semana de uma vez, com o assistente no lugar de quem não jogou. Só para testes e simulação em lote: a tela usa
+ * stepCareerDay. Partida ao vivo em andamento trava a virada.
+ */
+export function advanceCareerWeek(state: FmCareerState): FmCareerState {
+  if (state.liveMatch && !state.liveMatch.finished) return state;
+  // A agenda da semana vem antes do jogo que ela prepara.
+  const trained = runWeeklySchedule(state);
+  const settled = trained.liveMatch ? finishFmCareerMatch(trained, trained.liveMatch) : simulateUserMatch(trained);
+  return rebaseDiary(closeSettledWeek(settled));
 }
 
 /** Troca o tema visual da cabine. null volta ao tema do torneio da semana. */

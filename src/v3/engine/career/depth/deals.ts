@@ -7,7 +7,8 @@ import {
   absWeek, ageGrowthFactor, book, changeOverall, ensureFiveStarters, getUserClub, MAX_ROSTER, pushInbox, pushNews, rngFor, shiftChemistry, startersOf,
   syncFinances, updateClub,
 } from '../shared.ts';
-import type { FmCareerState, FmMatchRecord } from '../types.ts';
+import { absDay, closeDecision, findDecision, firstDayOf, getDiary, isPending, onCooldown, openDecision, setCooldown, addNote } from '../diary.ts';
+import type { FmCareerState, FmDecision, FmMatchRecord } from '../types.ts';
 import { getPersonalityTraits, raiseKnowledge, traitLabel } from './scouting.ts';
 import { findPlayer, getDepth, majorKey, withDepth } from './state.ts';
 import type { AcademyLoan, BiddingResponse, BiddingRival, ContractClauses, ContractOffer, PlayerTrial, TransferBiddingWar } from './types.ts';
@@ -111,6 +112,134 @@ function interestedClubs(state: FmCareerState, sellerId: string, player: RealPla
   return state.clubs.filter((c) => c.id !== sellerId && c.id !== state.userClubId && c.balanceK >= priceK && c.players.length < MAX_ROSTER)
     .filter((c) => Math.min(...startersOf(c).map((p) => p.overall)) <= player.overall + 1)
     .map((c) => ({ c, order: c.vrsRank / 40 + rng() })).sort((a, b) => a.order - b.order).slice(0, limit).map((x) => x.c);
+}
+
+// ─── Proposta recebida ───────────────────────────────────────────────────────
+
+const SALE_LAST_WEEKDAY = 4;
+const SALE_GAP_DAYS = 21;
+const SALE_PLAYER_GAP_DAYS = 42;
+const SALE_CHANCE = 0.1;
+const SALE_HOT_FACTOR = 1.5;
+const SALE_STARTER_CHEMISTRY = -2;
+
+type SaleRef = Extract<FmDecision['ref'], { kind: 'SALE' }>;
+export type SaleBlocker = 'PLAYER_GONE' | 'LOANED' | 'NO_CONTRACT' | 'FROZEN' | 'LIVE' | 'NO_REPLACEMENT' | 'CLAUSE' | 'BUYER_GONE' | 'BUYER_FUNDS' | 'BUYER_FULL';
+
+/** O que impede a venda agora. null = dá para fechar. */
+export function saleBlocker(state: FmCareerState, ref: Pick<SaleRef, 'playerId' | 'buyerId' | 'priceK'>): SaleBlocker | null {
+  const club = getUserClub(state);
+  const player = club.players.find((p) => p.id === ref.playerId);
+  const buyer = state.clubs.find((c) => c.id === ref.buyerId);
+  if (!player) return 'PLAYER_GONE';
+  if (player.loan) return 'LOANED';
+  if (player.contractMonths <= 0) return 'NO_CONTRACT';
+  if (state.boardroom.ultimatum) return 'FROZEN';
+  if (state.liveMatch) return 'LIVE';
+  if (club.players.length - 1 < 5) return 'NO_REPLACEMENT';
+  const { releaseClauseK } = getPlayerClauses(state, player.id);
+  if (releaseClauseK > 0 && ref.priceK >= releaseClauseK) return 'CLAUSE';
+  if (!buyer || buyer.id === club.id) return 'BUYER_GONE';
+  if (buyer.balanceK < ref.priceK) return 'BUYER_FUNDS';
+  if (buyer.players.length >= MAX_ROSTER) return 'BUYER_FULL';
+  return null;
+}
+
+/** Último dia para responder: dois dias depois da chegada, nunca depois de sexta. */
+export const saleDueDay = (state: FmCareerState) => Math.min(absDay(state) + 2, firstDayOf(absWeek(state)) + SALE_LAST_WEEKDAY);
+
+/** Registra a proposta e a carta que leva a ela, na mesma transação. Proposta inviável não muda nada. */
+export function openSaleOffer(state: FmCareerState, terms: Pick<SaleRef, 'playerId' | 'buyerId' | 'priceK'>): FmCareerState {
+  const priceK = Math.round(terms.priceK);
+  if (!(priceK > 0) || saleBlocker(state, { ...terms, priceK }) || getDiary(state).day > SALE_LAST_WEEKDAY) return state;
+  if (getDiary(state).events.some((e) => isPending(e) && e.ref.kind === 'SALE')) return state;
+  const player = getUserClub(state).players.find((p) => p.id === terms.playerId)!;
+  const buyer = state.clubs.find((c) => c.id === terms.buyerId)!;
+  const posted = pushInbox(state, {
+    from: 'OLHEIRO', senderName: buyer.name, subject: `${buyer.name} quer contratar ${player.nick}`, playerId: player.id, opponentId: buyer.id, link: 'MERCADO', choices: [],
+    body: `${buyer.name} oferece ${formatMoneyK(priceK)} por ${player.nick}.`,
+  });
+  const messageId = posted.inbox[0].id;
+  let next = openDecision(posted, { kind: 'SALE', messageId, playerId: player.id, buyerId: buyer.id, priceK }, { dueDay: saleDueDay(state) });
+  const decision = getDiary(next).events.at(-1)!;
+  next = { ...next, inbox: next.inbox.map((m) => (m.id === messageId ? { ...m, decisionId: decision.id } : m)) };
+  next = setCooldown(setCooldown(next, 'sale', SALE_GAP_DAYS), `sale:${player.id}`, SALE_PLAYER_GAP_DAYS);
+  return addNote(next, { code: 'SALE_OPENED', refId: player.id, delta: priceK });
+}
+
+/** Sorteio do dia: quase sempre nada. Reserva em boa fase ou titular embalado chama mais atenção. */
+export function rollIncomingSale(state: FmCareerState): FmCareerState {
+  const { day, events } = getDiary(state);
+  if (day < 1 || day > 3 || onCooldown(state, 'sale') || state.boardroom.ultimatum || state.liveMatch || events.some((e) => isPending(e) && e.ref.kind === 'SALE')) return state;
+  const club = getUserClub(state);
+  const wins = (p: RealPlayer) => p.form.slice(-5).filter((r) => r === 'V').length;
+  const candidates = club.players.filter((p) => !p.loan && p.contractMonths > 0 && p.buyoutK > 0 && !onCooldown(state, `sale:${p.id}`)).sort((a, b) => (a.id < b.id ? -1 : 1));
+  const hot = candidates.some((p) => (!p.isStarter && p.stats.rating >= 1.1) || (p.isStarter && p.form.length >= 3 && p.form.slice(-3).every((r) => r === 'V')));
+  if (rngFor(state, `diary:v1:d${day}:sale:gate`)() >= SALE_CHANCE * (hot ? SALE_HOT_FACTOR : 1)) return state;
+  const order = candidates.map((p) => {
+    const weight = 1 + (p.isStarter ? 0 : 2) + (wins(p) >= 3 ? 1 : 0);
+    return { p, key: -Math.log(Math.max(rngFor(state, `diary:v1:d${day}:sale:player:${p.id}`)(), 1e-9)) / weight };
+  }).sort((a, b) => a.key - b.key || (a.p.id < b.p.id ? -1 : 1));
+  for (const { p } of order) {
+    const priceK = Math.round(p.buyoutK * (0.9 + 0.25 * rngFor(state, `diary:v1:d${day}:sale:price:${p.id}`)()));
+    const buyer = interestedClubs(state, club.id, p, priceK, state.clubs.length).find((c) => c.id !== state.nextOpponentId);
+    if (!buyer) continue;
+    const next = openSaleOffer(state, { playerId: p.id, buyerId: buyer.id, priceK });
+    if (next !== state) return next;
+  }
+  return state;
+}
+
+/** Quem saiu não deixa rastro na preparação: promessa, cláusula, treino individual e prancheta. O histórico fica. */
+function forgetPlayer(state: FmCareerState, playerId: string): FmCareerState {
+  const depth = getDepth(state);
+  const clauses = { ...depth.clauses };
+  delete clauses[playerId];
+  const strip = <T extends { assignments: Record<string, string> }>(plan: T): T =>
+    ({ ...plan, assignments: Object.fromEntries(Object.entries(plan.assignments).filter(([id]) => id !== playerId)) });
+  const next = withDepth(state, {
+    clauses,
+    promises: depth.promises.map((p) => (p.status === 'ATIVA' && p.playerId === playerId ? { ...p, status: 'CANCELADA' as const, closedAbsWeek: absWeek(state) } : p)),
+    schedule: { ...depth.schedule, blocks: depth.schedule.blocks.map((b) => {
+      if (b.playerId !== playerId) return b;
+      const open = { ...b };
+      delete open.playerId;
+      return open;
+    }) as typeof depth.schedule.blocks },
+    playbooks: Object.fromEntries(Object.entries(depth.playbooks).map(([id, book]) => [id, {
+      ...book, ctAnchors: { A: book.ctAnchors.A === playerId ? null : book.ctAnchors.A, B: book.ctAnchors.B === playerId ? null : book.ctAnchors.B },
+    }])),
+  });
+  if (!state.tactics) return next;
+  return { ...next, tactics: { ...state.tactics, byMap: Object.fromEntries(Object.entries(state.tactics.byMap).map(([map, sides]) =>
+    [map, Object.fromEntries(Object.entries(sides).map(([side, plan]) => [side, strip(plan)]))])) } };
+}
+
+const settleLetter = (state: FmCareerState, messageId: string, answerSummary: string): FmCareerState =>
+  ({ ...state, inbox: state.inbox.map((m) => (m.id === messageId ? { ...m, read: true, answered: true, answerSummary } : m)) });
+
+/** Encerra sem negócio: recusa, prazo ou retirada. Posse e caixa ficam como estão. */
+export function closeSaleOffer(state: FmCareerState, id: string, outcome: string, status: FmDecision['status'] = 'RESOLVED'): FmCareerState {
+  const decision = findDecision(state, id);
+  if (!decision || decision.ref.kind !== 'SALE' || !isPending(decision)) return state;
+  const summary = status === 'VOID' ? 'A oferta foi retirada.' : status === 'EXPIRED' || outcome === 'LAPSED' ? 'O prazo passou sem resposta.' : 'Proposta recusada.';
+  return closeDecision(settleLetter(state, decision.ref.messageId, summary), id, outcome, status);
+}
+
+/** Fecha a venda uma única vez: um jogador, um débito e um crédito. */
+export function acceptSaleOffer(state: FmCareerState, id: string): FmCareerState {
+  const decision = findDecision(state, id);
+  if (!decision || decision.ref.kind !== 'SALE' || !isPending(decision)) return state;
+  const { playerId, buyerId, priceK, messageId } = decision.ref;
+  const blocker = saleBlocker(state, decision.ref);
+  if (blocker) return closeSaleOffer(state, id, blocker, 'VOID');
+  const player = getUserClub(state).players.find((p) => p.id === playerId)!;
+  const buyer = state.clubs.find((c) => c.id === buyerId)!;
+  let next = forgetPlayer(moveToRival(state, player, buyerId, priceK), playerId);
+  if (player.isStarter) next = shiftChemistry(next, SALE_STARTER_CHEMISTRY);
+  next = pushNews(next, { category: 'Mercado', title: `${player.nick} vai para ${buyer.name}`, body: `${formatMoneyK(priceK)} entram no caixa.` });
+  next = closeDecision(settleLetter(next, messageId, `${player.nick} foi vendido por ${formatMoneyK(priceK)}.`), id, 'SOLD');
+  return addNote(next, { code: 'SOLD', refId: playerId, delta: priceK });
 }
 
 const RELEASE_CHANCE = 0.06;

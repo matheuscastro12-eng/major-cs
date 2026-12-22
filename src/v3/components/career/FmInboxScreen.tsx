@@ -1,15 +1,21 @@
 import { useI18n, t, td, tk } from "../../i18n";
 import { Press } from "./Pressure";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { KeyboardEvent, RefObject } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { KeyboardEvent } from "react";
 import * as F from "../../engine/career/fmCareer";
+import type { FmStop } from "../../engine/career/fmCareer";
 import type { InboxLink, InboxMessage } from "../../engine/career/types";
 import { Icon } from "../CsIcons";
-import { FormMark } from "./FormMark";
 import Portrait, { Logo } from "../PlayerJerseyPortrait";
 import type { PortalWorld } from "../portal/worlds";
-import type { WeekCommand } from "../CareerFmShell";
-import { mapName } from "./fmWeek";
+import { Effects } from "./Effects";
+import { StopLine } from "./FmDecisionFocus";
+import FmSaleDecision, { SaleTerms } from "./FmSaleDecision";
+import { fmHref } from "./fmRoutes";
+import { dayShort, effectRows, nickOf, outcomeText, refTitle, stopDetail } from "./fmText";
+import { mapName, moneyK } from "./fmWeek";
+import { isSale, mailPending } from "./overview";
+import { useCompact } from "./useCompact";
 import type { FmWeek } from "./fmWeek";
 
 const CATEGORY: Record<InboxMessage["from"], { label: string; icon: string }> =
@@ -35,45 +41,42 @@ const FALLBACK: Partial<Record<InboxMessage["from"], InboxLink>> = {
   OLHEIRO: "MERCADO",
   DIRETORIA: "FINANCAS",
 };
-const pending = (m: InboxMessage) => !m.answered && m.choices.length > 0;
+/** A proposta guarda só a referência: o assunto sai no idioma de agora. */
+const mailSubject = (s: F.FmCareerState, m: InboxMessage) => {
+  const d = m.decisionId ? F.findDecision(s, m.decisionId) : undefined;
+  return d && isSale(d) ? refTitle(s, d.ref) : td(m.subject);
+};
+const previewOf = (s: F.FmCareerState, m: InboxMessage) => {
+  const d = m.decisionId ? F.findDecision(s, m.decisionId) : undefined;
+  if (!d || !isSale(d)) return td(m.answerSummary ?? m.body);
+  return F.isPending(d) ? t("fm.note.sale", { amount: moneyK(d.ref.priceK), nick: nickOf(s, d.ref.playerId) }) : outcomeText(s, d);
+};
 type Filter = "ALL" | "UNREAD" | "PENDING";
-
-/** Largura compacta: a caixa mostra um painel por vez. Mede o próprio painel, não a janela. */
-function useCompact(ref: RefObject<HTMLElement | null>) {
-  const [compact, setCompact] = useState(() => innerWidth < 900);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const on = () => setCompact(el.clientWidth < 820);
-    on();
-    const ro = new ResizeObserver(on);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [ref]);
-  return compact;
-}
 
 export default function FmInboxScreen({
   s,
   set,
   w,
-  cmd,
   world,
   focusId,
+  stops,
+  halted,
   onPhone,
 }: {
   s: F.FmCareerState;
   set: (n: F.FmCareerState) => void;
   w: FmWeek;
-  cmd: WeekCommand;
   world: PortalWorld;
   focusId: string;
+  stops: FmStop[];
+  /** O avanço parou nesta fila. */
+  halted: boolean;
   onPhone: () => void;
 }) {
   const { t } = useI18n();
   const home = useRef<HTMLDivElement>(null),
     listTop = useRef(0),
-    compact = useCompact(home),
+    compact = useCompact(home, 820),
     [filter, setFilter] = useState<Filter>("ALL"),
     [category, setCategory] = useState(""),
     [chosen, choose] = useState<string | null>(
@@ -81,8 +84,20 @@ export default function FmInboxScreen({
     ),
     [reading, read] = useState(!!focusId),
     // Recém-tratado continua visível no filtro até mudar a seleção.
-    [sticky, keep] = useState<string | null>(null),
-    list = useRef<HTMLDivElement>(null);
+    [sticky, keep] = useState<string | null>(focusId || null),
+    [opened, follow] = useState(focusId),
+    list = useRef<HTMLDivElement>(null),
+    pending = (m: InboxMessage) => mailPending(s, m),
+    subjectOf = (m: InboxMessage) => mailSubject(s, m);
+  // Outra carta pedida pelo endereço: abre sem perder o filtro nem a rolagem da lista.
+  if (focusId !== opened) {
+    follow(focusId);
+    if (s.inbox.some((m) => m.id === focusId)) {
+      choose(focusId);
+      keep(focusId);
+      read(true);
+    } else read(false);
+  }
   const visible = useMemo(
     () =>
       s.inbox.filter(
@@ -90,10 +105,10 @@ export default function FmInboxScreen({
           (m.id === sticky ||
             filter === "ALL" ||
             (filter === "UNREAD" && !m.read) ||
-            (filter === "PENDING" && pending(m))) &&
-          (!category || m.from === category),
+            (filter === "PENDING" && mailPending(s, m))) &&
+          (!category || m.from === category || m.id === sticky),
       ),
-    [s.inbox, filter, category, sticky],
+    [s, filter, category, sticky],
   );
   const selected =
     s.inbox.find((m) => m.id === chosen) ??
@@ -152,7 +167,7 @@ export default function FmInboxScreen({
         data-compact={compact || undefined}
         data-pane={compact && reading ? "reader" : "list"}
       >
-        <Context s={s} w={w} cmd={cmd} />
+        <Context w={w} />
         <div className="fm-inbox">
           <div className="fm-mail-list" ref={list} onKeyDown={onListKey}>
             <div
@@ -211,7 +226,7 @@ export default function FmInboxScreen({
                         selected?.id === m.id && open ? "true" : undefined
                       }
                       aria-controls="fm-reader"
-                      aria-label={`${td(CATEGORY[m.from].label)}, ${td(m.senderName)}: ${td(m.subject)}${!m.read ? t("inbox.naoLida") : ""}${pending(m) ? t("inbox.aguardaDecisao") : ""}`}
+                      aria-label={`${td(CATEGORY[m.from].label)}, ${td(m.senderName)}: ${subjectOf(m)}${!m.read ? t("inbox.naoLida") : ""}${pending(m) ? t("inbox.aguardaDecisao") : ""}`}
                       onClick={() => select(m.id)}
                     >
                       <small>
@@ -221,7 +236,7 @@ export default function FmInboxScreen({
                       </small>
                       <b>
                         <span className="fm-dot" aria-hidden="true" />
-                        {td(m.subject)}
+                        {subjectOf(m)}
                         {pending(m) && (
                           <span className="fm-decide" aria-hidden="true">
                             <Icon name="Voltar" size={14} />
@@ -229,7 +244,7 @@ export default function FmInboxScreen({
                         )}
                       </b>
                       <span className="fm-preview">
-                        {td(m.answerSummary ?? m.body)}
+                        {previewOf(s, m)}
                       </span>
                     </button>
                   </li>
@@ -242,6 +257,8 @@ export default function FmInboxScreen({
             s={s}
             set={set}
             m={open ? selected : null}
+            stops={stops}
+            halted={halted}
             position={index >= 0 ? t("inbox.nDe", { index: index + 1, total: visible.length }) : ""}
             onNext={after ? () => select(after.id) : undefined}
             onBack={compact ? back : undefined}
@@ -253,191 +270,20 @@ export default function FmInboxScreen({
   );
 }
 
-function Context({
-  s,
-  w,
-  cmd,
-}: {
-  s: F.FmCareerState;
-  w: FmWeek;
-  cmd: WeekCommand;
-}) {
+/** Título da caixa e o caminho de volta ao confronto. O comando da semana fica só na barra. */
+function Context({ w }: { w: FmWeek }) {
   const { t } = useI18n();
-  const c = w.club,
-    o = w.opponent,
-    form = c.form.slice(-5),
-    slots = [...Array(5 - form.length).fill(null), ...form] as (
-      string | null
-    )[],
-    meters = [
-      {
-        label: t("career.moral"),
-        value: w.morale,
-        bad: w.morale < 45,
-        note: t("inbox.moralBaixa"),
-      },
-      { label: t("career.quimica"), value: s.chemistry, bad: false, note: "" },
-      {
-        label: t("roster.fadiga"),
-        value: w.fatigue,
-        bad: w.fatigue > 65,
-        note: t("inbox.cansacoAlto"),
-      },
-    ],
-    result = w.lastThisWeek,
-    missing = 5 - w.starters.length,
-    playing = w.action === "JOGAR",
-    // O complemento sai do valor já arredondado: a régua sempre fecha em 100.
-    odds = playing && w.chance !== null ? w.chance : null;
+  const { fixture, record } = w.context;
   return (
-    <div className="fm-context">
-      <div className="fm-title-row">
-        <h1>{t("career.caixaDeEntrada")}</h1>
-        <a
-          className="fm-five"
-          href="#carreira/elenco"
-          aria-label={t("inbox.verOQuintetoNoElenco")}
-        >
-          {w.starters.map((p) => (
-            <Portrait
-              key={p.id}
-              nick={p.nick}
-              playerId={p.id}
-              displayClubId={c.id}
-              clubs={s.clubs}
-              size="sm"
-            />
-          ))}
+    <div className="fm-title-row">
+      <h1>{t("career.caixaDeEntrada")}</h1>
+      {fixture && (
+        <a href={fmHref("pre-jogo", fixture.key)}>
+          {record
+            ? `${w.club.tag} ${record.scoreUser}–${record.scoreOpponent} ${record.opponentName}`
+            : `${w.club.tag} × ${w.opponent?.tag ?? "—"} · ${dayShort(F.MATCH_DAY)}`}
         </a>
-      </div>
-      <section className="fm-matchband" aria-label={t("inbox.partidaDaSemana")}>
-        <div className="fm-band-event">
-          {o && (
-            <img
-              src={`${import.meta.env.BASE_URL}maps3d/${w.mapId}_radar.png`}
-              alt=""
-            />
-          )}
-          <b>{w.tournament?.name ?? t("career.pausaNoCircuito")}</b>
-          <span>
-            {o ? `${td(w.venue?.arena) ?? t("landing.online")} · ${s.veto.format}` : t("inbox.semConfrontoOficial")}
-          </span>
-          {o && (
-            <span>
-              {mapName(w.mapId)}
-              {!w.mapConfirmed && ` ${t("inbox.prevista")}`}
-            </span>
-          )}
-        </div>
-        <div className="fm-band-teams">
-          {o ? (
-            <>
-              <div className="fm-versus">
-                <span className="fm-team">
-                  <span className="fm-crest">
-                    <Logo id={c.id} clubs={s.clubs} />
-                  </span>
-                  <b title={c.name}>{c.tag}</b>
-                </span>
-                {result ? (
-                  <span
-                    className="fm-band-score"
-                    data-result={result.result}
-                    aria-label={t("inbox.porA", { value: result.result === "V" ? t("ut.vitoria") : t("ut.derrota"), scoreUser: result.scoreUser, scoreOpponent: result.scoreOpponent })}
-                  >
-                    {result.scoreUser}–{result.scoreOpponent}
-                  </span>
-                ) : (
-                  <span className="fm-band-vs">{t("inbox.vs")}</span>
-                )}
-                <span className="fm-team">
-                  <b title={o.name}>{o.tag}</b>
-                  <span className="fm-crest">
-                    <Logo id={o.id} clubs={s.clubs} />
-                  </span>
-                </span>
-              </div>
-              {odds !== null && (
-                <div className="fm-odds">
-                  <b>{odds}%</b>
-                  <span
-                    className="fm-odds-bar"
-                    role="img"
-                    aria-label={t("inbox.estimativaDoModelo", { tag: c.tag, odds, tag2: o.tag, value: 100 - odds })}
-                  >
-                    <span style={{ width: `${odds}%` }} />
-                  </span>
-                  <b>{100 - odds}%</b>
-                  <small>{t("inbox.estimativaDoModelo2", { crowd: w.crowd && (" " + t("inbox.publicoEm", { userPct: w.crowd.userPct, tag: c.tag })) })}</small>
-                </div>
-              )}
-              {result && (
-                <small className="fm-band-note">{t("inbox.vrs", { value: result.result === "V" ? t("ut.vitoria") : t("ut.derrota"), value2: result.vrsDelta >= 0 ? "+" : "", vrsDelta: result.vrsDelta })}</small>
-              )}
-            </>
-          ) : (
-            <p>
-              <b>{t("inbox.semanaDePausa")}</b>{t("inbox.useASessaoDeTreinoAntes")}</p>
-          )}
-        </div>
-        <div className="fm-band-action">
-          {playing && missing > 0 ? (
-            <>
-              <a className="fm-cta" href="#carreira/elenco">{t("inbox.escalarTitulares")}{" "}<Icon name="Avançar" size={20} />
-              </a>
-              <small>
-                {missing === 1 ? t("inbox.falta1TitularParaJogar") : t("inbox.faltamTitularesParaJogar", { missing })}
-              </small>
-            </>
-          ) : (
-            <>
-              <button className="fm-cta" onClick={cmd.run}>
-                {playing || w.action === "RETOMAR" || w.action === "RESULTADO" ? td(cmd.subtitle) : t("inbox.avancar", { subtitle: td(cmd.subtitle) })}
-                <Icon name="Avançar" size={20} />
-              </button>
-              {cmd.delegate ? (
-                <button className="fm-textlink" onClick={cmd.delegate}>{t("career.delegarAoAssistente")}</button>
-              ) : result ? (
-                <a className="fm-textlink" href="#carreira/hltv/entrevistas">{t("inbox.lerColetiva")}</a>
-              ) : (
-                <a className="fm-textlink" href="#carreira/tatica">
-                  {o ? t("career.prepararVetoEPrancheta") : t("inbox.planejarTreino")}
-                </a>
-              )}
-            </>
-          )}
-        </div>
-      </section>
-      <div className="fm-strip" role="group" aria-label={t("inbox.estadoDoTime")}>
-        <div className="fm-strip-item">
-          <span>{t("roster.forma")}</span>
-          <span
-            className="fm-formline"
-            role="group"
-            aria-label={t("inbox.formaRecenteMaisRecenteADireita")}
-          >
-            {slots.map((r, i) => (
-              <FormMark key={i} r={r} />
-            ))}
-          </span>
-        </div>
-        {meters.map((k) => (
-          <div
-            className="fm-strip-item"
-            key={k.label}
-            data-bad={k.bad || undefined}
-          >
-            <span>{td(k.label)}</span>
-            <b>{Math.round(k.value)}</b>
-            <progress
-              max={100}
-              value={k.value}
-              aria-label={t("inbox.de100", { label: td(k.label), value: Math.round(k.value) })}
-            />
-            {k.bad && <small>{td(k.note)}</small>}
-          </div>
-        ))}
-      </div>
+      )}
     </div>
   );
 }
@@ -446,6 +292,8 @@ function Reader({
   s,
   set,
   m,
+  stops,
+  halted,
   position,
   onNext,
   onBack,
@@ -453,6 +301,8 @@ function Reader({
   s: F.FmCareerState;
   set: (n: F.FmCareerState) => void;
   m: InboxMessage | null;
+  stops: FmStop[];
+  halted: boolean;
   position: string;
   onNext?: () => void;
   onBack?: () => void;
@@ -470,7 +320,11 @@ function Reader({
       ? club.players.find((p) => p.id === m.playerId)
       : undefined,
     link = m.link ?? FALLBACK[m.from],
-    open = pending(m);
+    open = mailPending(s, m),
+    linked = m.decisionId ? F.findDecision(s, m.decisionId) : undefined,
+    sale = linked && isSale(linked) ? linked : undefined,
+    // A carta que segura o dia: pela própria proposta ou pelo prazo da resposta.
+    stop = stops.find((x) => x.ref && (x.ref.kind === "SALE" ? x.ref.messageId === m.id : x.ref.kind === "MAIL" && x.ref.sourceId === m.id));
   return (
     <article
       className="fm-reader"
@@ -483,8 +337,9 @@ function Reader({
           <button className="fm-back" onClick={onBack}>
             <Icon name="Voltar" />{" "}{t("inbox.voltarALista")}</button>
         )}
+        {stop && <StopLine s={s} stops={stops} stop={stop} halted={halted} />}
         <div className="fm-letterhead">
-          {player ? (
+          {player && !sale ? (
             <Portrait
               nick={player.nick}
               playerId={player.id}
@@ -494,7 +349,7 @@ function Reader({
             />
           ) : (
             <span className="fm-crest">
-              <Logo id={club.id} clubs={s.clubs} />
+              <Logo id={sale ? sale.ref.buyerId : club.id} clubs={s.clubs} />
             </span>
           )}
           <div>
@@ -511,8 +366,12 @@ function Reader({
             m.mapId !== s.selectedMapId &&
             m.kind && (" " + t("inbox.relatorioDaMapaAtual", { mapId: mapName(m.mapId), selectedMapId: mapName(s.selectedMapId) }))}
         </small>
-        <h2 id="fm-subject">{td(m.subject)}</h2>
-        <p className="fm-body">{td(m.body)}</p>
+        <h2 id="fm-subject" tabIndex={-1} data-fm-focus>
+          {mailSubject(s, m)}
+        </h2>
+        {sale ? <SaleTerms s={s} d={sale} /> : <p className="fm-body">{td(m.body)}</p>}
+        {sale && sale.status !== "OPEN" && <p className="fm-answer">{outcomeText(s, sale)}</p>}
+        {stop?.ref?.kind === "MAIL" && <p>{stopDetail(s, stop)}</p>}
         {m.answerSummary && <p className="fm-answer">{td(m.answerSummary)}</p>}
       </div>
       <div className="fm-reader-actions">
@@ -530,10 +389,16 @@ function Reader({
                 }}
               >
                 <span>{td(c.label)}</span>
-                <Effects rows={impact(s, m, c.id)} />
+                <Effects rows={effectRows(s, F.answerInboxMessage(s, m.id, c.id), m.playerId ?? undefined)} />
               </button>
             ))}
-          {link && (
+          {sale && F.isPending(sale) && <FmSaleDecision s={s} set={set} d={sale} />}
+          {stop?.ref?.kind === "MAIL" && F.getDecisionChoices(s, stop.id).includes("SKIP") && (
+            <button className="fm-choice" onClick={() => set(F.resolveDecision(s, stop.id, "SKIP").state)}>
+              {t("fm.event.skip")}
+            </button>
+          )}
+          {link && !sale && (
             <a className="fm-goto" href={LINKS[link].href}>
               {td(LINKS[link].label)}
             </a>
@@ -544,7 +409,7 @@ function Reader({
               href={"#carreira/elenco/" + encodeURIComponent(player.id)}
             >{t("inbox.verJogador")}</a>
           )}
-          {m.playerId && !player && <small>{t("inbox.oJogadorJaDeixouOClube")}</small>}
+          {m.playerId && !player && !sale && <small>{t("inbox.oJogadorJaDeixouOClube")}</small>}
         </div>
         <p className="fm-sr" aria-live="polite">
           {said}
@@ -558,50 +423,6 @@ function Reader({
       </div>
     </article>
   );
-}
-
-/** Efeito previsto junto da opção: vale igual para mouse, toque e teclado. */
-function Effects({ rows }: { rows: [string, number][] }) {
-  const { t } = useI18n();
-  return (
-    <span className="fm-effects">
-      {rows.length ? (
-        rows.map(([k, v]) => (
-          <span key={k} data-tone={v > 0 ? "up" : "down"}>
-            {k} {v > 0 ? "+" : "−"}
-            {Math.abs(v)}
-          </span>
-        ))
-      ) : (
-        <span>{t("inbox.semEfeitoPrevisto")}</span>
-      )}
-    </span>
-  );
-}
-
-/** Projeção pura: responde numa cópia e compara, sem gravar. */
-function impact(
-  s: F.FmCareerState,
-  m: InboxMessage,
-  choiceId: string,
-): [string, number][] {
-  const next = F.answerInboxMessage(s, m.id, choiceId);
-  if (next === s) return [];
-  const before = F.getUserClub(s).players,
-    after = F.getUserClub(next).players,
-    moraleOf = (list: typeof before) =>
-      m.playerId
-        ? (list.find((p) => p.id === m.playerId)?.morale ?? 0)
-        : list.reduce((a, p) => a + p.morale, 0) / Math.max(1, list.length),
-    rows: [string, number][] = [
-      [
-        m.playerId ? t("inbox.moralDoJogador") : t("inbox.moralDoElenco"),
-        Math.round(moraleOf(after) - moraleOf(before)),
-      ],
-      [t("career.quimica"), Math.round(next.chemistry - s.chemistry)],
-      [t("hltv.diretoria"), Math.round(next.board.confidence - s.board.confidence)],
-    ];
-  return rows.filter(([, v]) => v !== 0);
 }
 
 function Wire({

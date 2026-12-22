@@ -1,0 +1,148 @@
+// Endereços do Manager. Lê o hash uma vez, com segurança, e diz para onde cada parada leva.
+import * as F from "../../engine/career/fmCareer";
+import type { FmStop } from "../../engine/career/fmCareer";
+import { MAP_IDS } from "../../data/maps";
+import { SEASON_CALENDAR } from "../../data/tournaments";
+
+export const PAGE_IDS = [
+  "hub", "inbox", "elenco", "tatica", "calendario", "hltv", "olheiros",
+  "vestiario", "staff", "mercado", "sala", "diretoria",
+] as const;
+export type PageId = (typeof PAGE_IDS)[number];
+/** Telas internas: têm endereço, mas não linha no menu. */
+export type InnerView = "torneio" | "resultado" | "pre-jogo";
+
+export interface FmRoute {
+  /** Item aceso no menu. */
+  page: PageId;
+  view: InnerView | null;
+  /** Terceiro segmento: id, mapa, semana ou seção do portal. */
+  sub: string;
+  /** Quarto segmento: item dentro da seção do portal. */
+  item: string;
+  /** Página desconhecida ou percent-encoding quebrado. */
+  broken: boolean;
+}
+
+// "partida" só chega aqui sem partida aberta: a raiz mostra a arena quando há uma.
+const ALIAS: Record<string, PageId> = { "": "hub", partida: "hub", "visao-geral": "hub", demo: "sala" };
+const PARENT: Record<InnerView, PageId> = {
+  torneio: "calendario",
+  resultado: "calendario",
+  "pre-jogo": "hub",
+};
+
+/** null quando o texto não é um percent-encoding válido. */
+function decode(raw: string): string | null {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return null;
+  }
+}
+
+/** Separa antes de decodificar: uma barra codificada continua dentro do id. */
+export function parseFmHash(hash: string): FmRoute {
+  const [, tab = "", rawSub = "", rawItem = ""] = hash.replace(/^#/, "").split("/"),
+    sub = decode(rawSub),
+    item = decode(rawItem),
+    view = tab in PARENT ? (tab as InnerView) : null,
+    page = view ? PARENT[view] : (ALIAS[tab] ?? PAGE_IDS.find((p) => p === tab));
+  return {
+    page: page ?? "hub",
+    view: sub === null || (view && !sub) ? null : view,
+    sub: sub ?? "",
+    item: item ?? "",
+    broken: !page || sub === null || item === null || (!!view && !sub),
+  };
+}
+
+export const goTo = (href: string) => {
+  location.hash = href;
+};
+export const fmHref = (...parts: string[]) =>
+  "#carreira/" + parts.map(encodeURIComponent).join("/");
+
+/** Tela e item onde a parada se resolve. */
+export function stopHref(s: F.FmCareerState, stop: Pick<FmStop, "kind" | "ref">): string {
+  const { ref } = stop;
+  if (!ref)
+    return stop.kind === "LIVE"
+      ? fmHref("partida")
+      : stop.kind === "LINEUP"
+        ? fmHref("elenco")
+        : fmHref("pre-jogo", F.getDayContext(s).fixture?.key ?? "");
+  switch (ref.kind) {
+    case "SALE":
+      return fmHref("inbox", ref.messageId);
+    case "MAIL":
+      return fmHref("inbox", ref.sourceId);
+    case "MORALE":
+      return fmHref("vestiario", ref.playerId);
+    case "DRAW":
+      return fmHref("torneio", F.currentCompetitionId(s) ?? "");
+    case "TRAINING":
+      return fmHref("staff", String(ref.block));
+    case "CONTRACT":
+      return fmHref("elenco", ref.playerId);
+    case "WAR":
+    case "TRIAL":
+      return fmHref("mercado", ref.sourceId);
+    case "COMMS":
+      return fmHref("sala", ref.sourceId);
+    case "PHONE":
+      return fmHref("hltv", "celular", ref.sourceId);
+    case "INTERVIEW":
+      return fmHref("hltv", "entrevistas", ref.sourceId);
+    case "BOARD":
+      return fmHref("diretoria", "ultimato");
+  }
+}
+
+/** Mesmo destino, ainda que o endereço tenha outra codificação ou apelido. */
+export function sameRoute(a: string, b: string): boolean {
+  const x = parseFmHash(a),
+    y = parseFmHash(b);
+  return x.page === y.page && x.view === y.view && x.sub === y.sub && x.item === y.item;
+}
+
+/** A tela aberta já é a da parada? A página de elenco vale inteira para o quinteto incompleto. */
+export const atStop = (s: F.FmCareerState, stop: FmStop, hash: string) =>
+  stop.kind === "LINEUP"
+    ? parseFmHash(hash).page === "elenco"
+    : sameRoute(hash, stopHref(s, stop));
+
+/** O endereço aponta para um item que este save não tem. Torneio, resultado e pré-jogo avisam na própria tela. */
+export function itemMissing(s: F.FmCareerState, r: FmRoute): boolean {
+  if (r.broken) return true;
+  const { sub, item } = r;
+  if (r.view || !sub) return false;
+  const depth = F.getDepth(s),
+    has = (list: { id: string }[], id = sub) => list.some((x) => x.id === id);
+  switch (r.page) {
+    case "inbox":
+      return !has(s.inbox);
+    case "vestiario":
+      return !has(F.getUserClub(s).players);
+    case "staff":
+      return !/^[0-4]$/.test(sub);
+    case "mercado":
+      return !has(depth.biddingWars) && !has(depth.trials);
+    case "sala":
+      return !has(s.comms);
+    case "tatica":
+      return !(MAP_IDS as string[]).includes(sub);
+    case "calendario":
+      return !(Number(sub) >= 1 && Number(sub) <= SEASON_CALENDAR.length);
+    case "hltv":
+      if (!item) return false;
+      return sub === "entrevistas"
+        ? !has(s.hltv.interviews, item)
+        : sub === "celular"
+          ? !has(s.immersion.phone.messages, item)
+          : true;
+    // O elenco já tem o próprio aviso de jogador ausente.
+    default:
+      return false;
+  }
+}

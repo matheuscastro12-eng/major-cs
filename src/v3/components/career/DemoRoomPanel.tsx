@@ -9,9 +9,10 @@ const mapName = (id: string) =>
   ACTIVE_DUTY_MAPS.find((m) => m.id === id)?.displayName ?? id;
 const signed = (n: number) => (n > 0 ? "+" : "") + n;
 
-export default function DemoRoomPanel({ s, set }: Props) {
+export default function DemoRoomPanel({ s, set, focusId = "" }: Props & { focusId?: string }) {
   const { t } = useI18n();
-  const rival = F.getNextFmOpponent(s),
+  const leak = s.comms.some((c) => c.id === focusId),
+    rival = F.getNextFmOpponent(s),
     left = F.demoSessionsLeft(s),
     review = s.demoReview ?? F.openDemoReview(s).demoReview,
     known = F.getRevealedVices(s, "ADVERSARIO"),
@@ -20,6 +21,7 @@ export default function DemoRoomPanel({ s, set }: Props) {
   return (
     <>
       <h1>{t("demo.salaDeDemo")}</h1>
+      {leak && <Comms s={s} set={set} focusId={focusId} />}
       <p>
         {left ? t("demo.deAnaliseNestaSemana", { left, value: left > 1 ? t("demo.sessoes") : t("demo.sessao") }) : t("demo.asSessoesDestaSemanaAcabaramVoltam")}
       </p>
@@ -145,7 +147,7 @@ export default function DemoRoomPanel({ s, set }: Props) {
       )}
       <OwnVices s={s} set={set} left={left} />
       <Patch s={s} />
-      <Comms s={s} set={set} />
+      {!leak && <Comms s={s} set={set} />}
       <Staff s={s} set={set} />
     </>
   );
@@ -239,8 +241,10 @@ function Patch({ s }: { s: F.FmCareerState }) {
     </section>
   );
 }
-function Comms({ s, set }: Props) {
+function Comms({ s, set, focusId = "" }: Props & { focusId?: string }) {
   const { t } = useI18n();
+  // O caso pedido pelo endereço vem primeiro, mesmo fora do recorte.
+  const list = [...s.comms].sort((a, b) => Number(b.id === focusId) - Number(a.id === focusId));
   return (
     <section>
       <small className="tag">{t("demo.comms")}</small>
@@ -248,10 +252,10 @@ function Comms({ s, set }: Props) {
       {!s.comms.length && (
         <p>{t("demo.nenhumAudioVazouAsVezesAcontece")}</p>
       )}
-      {s.comms.slice(0, 4).map((c) => {
+      {list.slice(0, 4).map((c) => {
         const answer = c.choices.find((a) => a.id === c.answeredId);
         return (
-          <div className="leak" key={c.id}>
+          <div className="leak" key={c.id} data-decide={c.id === focusId || undefined}>
             <small>{t("demo.semana", { week: c.week, value: c.tone === "TENSAO" ? t("demo.tensao") : t("roster.lideranca") })}</small>
             <strong>{td(c.title)}</strong>
             {c.lines.map((l, i) => (

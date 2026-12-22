@@ -1,10 +1,11 @@
 // Contrato da carreira FM. Sem cartas, packs ou raridades: isso é do Ultimate Team.
 import type { AcademyProspect, RealClub, RealPlayer, RegionId } from '../../data/realTeams.ts';
-import type { BrazilMilestone, CalendarState, MajorStage, VenueThemeId } from '../../data/tournaments.ts';
+import type { BrazilMilestone, CalendarState, MajorStage, Tournament, VenueThemeId } from '../../data/tournaments.ts';
 import type { FormResult, LiveMatchState, MapId, NewsItem, PlayerRole, Side, VetoState, WeaponId } from '../../types.ts';
-import type { HltvPortal } from '../hltv/hltvEngine.ts';
+import type { HltvPortal, HltvStatLine } from '../hltv/hltvEngine.ts';
 import type { ImmersionState } from '../immersion/immersion.ts';
-import type { FmDepthState, PlayerPromiseKind, StaffAttributes } from './depth/types.ts';
+import type { SwissStanding } from '../immersion/pickemBoard.ts';
+import type { FmDepthState, PlayerPromiseKind, StaffAttributes, TrainingBlock } from './depth/types.ts';
 
 export type { AcademyProspect, MajorStage };
 export type * from './depth/types.ts';
@@ -342,6 +343,8 @@ export interface InboxMessage {
   mapId?: MapId;
   /** Coletiva de depth.press: a resposta passa por answerPressConference. */
   pressId?: string;
+  /** Proposta negociada em diary.events: a resposta passa por resolveDecision. */
+  decisionId?: string;
 }
 
 // ─── Prancheta do treinador ──────────────────────────────────────────────────
@@ -364,6 +367,15 @@ export interface FmTactics {
 
 // ─── Partidas ────────────────────────────────────────────────────────────────
 
+export interface FmQuickMatch {
+  matchId: string;
+  mvpId: string;
+  /** Um caractere por round, U para o clube e O para o adversário. */
+  rounds: string;
+  lines: (HltvStatLine & { nick: string; mine: boolean })[];
+  moraleDelta: number;
+}
+
 export interface FmMatchRecord {
   id: string;
   season: number;
@@ -381,6 +393,83 @@ export interface FmMatchRecord {
   vrsDelta: number;
   /** false quando o assistente comandou porque a semana virou sem jogo. */
   playedLive: boolean;
+  /** Registro antigo não tem o dia. */
+  day?: FmDay;
+}
+
+// ─── Diário ──────────────────────────────────────────────────────────────────
+
+/** 0 = segunda, 4 = sexta, 5 = sábado de jogo, 6 = domingo de balanço. */
+export type FmDay = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+export type FmEventState = 'OPEN' | 'DEFERRED' | 'RESOLVED' | 'EXPIRED' | 'VOID';
+export type FmWorkday = 0 | 1 | 2 | 3 | 4;
+
+/** Só a referência: a verdade da resposta fica no módulo de origem. */
+export type DecisionRef =
+  | { kind: 'SALE'; messageId: string; playerId: string; buyerId: string; priceK: number }
+  | { kind: 'MORALE'; playerId: string; before: number; after: number; promiseId?: string }
+  | { kind: 'DRAW'; tournamentId: string; opponentId: string }
+  | { kind: 'TRAINING'; block: FmWorkday; cause: 'SCRIM' | 'FATIGUE' }
+  | { kind: 'MAIL' | 'COMMS' | 'PHONE' | 'INTERVIEW' | 'WAR' | 'TRIAL'; sourceId: string }
+  | { kind: 'BOARD'; startedAbsWeek: number }
+  | { kind: 'CONTRACT'; playerId: string };
+
+export interface FmDecision {
+  id: string;
+  ref: DecisionRef;
+  /** Dias absolutos, como todos os prazos do diário. */
+  openedDay: number;
+  dueDay?: number;
+  wakeDay?: number;
+  status: FmEventState;
+  /** Código semântico: DECLINED, DISMISSED... A tela traduz. */
+  outcome?: string;
+}
+
+export interface FmDiaryNote { at: number; code: string; refId?: string; delta?: number }
+
+export interface FmDiary {
+  version: 1;
+  day: FmDay;
+  /** Último dia absoluto cuja abertura já foi processada. */
+  enteredThrough: number;
+  events: FmDecision[];
+  cooldownUntil: Record<string, number>;
+  weekTraining?: { weekAbs: number; doneMask: number; applied: TrainingBlock[] };
+  /** Save antigo que jogou antes de rodar a agenda: o lote roda uma vez no fechamento. */
+  legacyBatchDue?: boolean;
+  moraleArmed: Record<string, boolean>;
+  lastMorale: Record<string, number>;
+  /** Mais recente primeiro. */
+  log: FmDiaryNote[];
+}
+
+// ─── Competição ──────────────────────────────────────────────────────────────
+
+export interface FmNode {
+  id: string;
+  round: 'R1' | 'R2' | 'R3' | 'R4' | 'R5' | 'QF' | 'SF' | 'F' | 'WEEK';
+  slots: [string | null, string | null];
+  /** Nós de onde saem os dois lados. */
+  from?: [string | null, string | null];
+  winnerId?: string;
+  /** FmMatchRecord com o placar. */
+  matchId?: string;
+  origin: 'SCHEDULED' | 'SUMMARY' | 'CAREER';
+  /** Dia absoluto a partir do qual o vencedor pode aparecer. */
+  revealDay: number;
+}
+
+export interface FmCompetition {
+  id: string;
+  season: number;
+  eventIds: string[];
+  cycle?: NonNullable<Tournament['majorCycle']>;
+  format: 'WEEK' | 'MAJOR' | 'LEGACY';
+  field: { clubId: string; seed: number; points: number }[];
+  nodes: FmNode[];
+  standings?: SwissStanding[];
+  phase: 'ENTRY' | 'SWISS' | 'PLAYOFF' | 'CLOSED';
 }
 
 export interface FmCareerState extends CalendarState {
@@ -422,6 +511,8 @@ export interface FmCareerState extends CalendarState {
   inbox: InboxMessage[];
   /** Mais recente primeiro. */
   matchHistory: FmMatchRecord[];
+  /** Só o último mapa tem relatório detalhado, fora do histórico de 200 jogos. */
+  quickMatch?: FmQuickMatch;
   /** Numeração de notícias, lançamentos, mensagens e negociações. */
   nextSerial: number;
 
@@ -438,6 +529,10 @@ export interface FmCareerState extends CalendarState {
   tactics?: FmTactics;
   /** Olheiros, vestiário, livro de táticas, agenda, mercado e imprensa. Ler com getDepth. */
   depth?: FmDepthState;
+  /** Dia da semana, decisões e registro dos dias. Ler com getDiary. */
+  diary?: FmDiary;
+  /** Mais recente primeiro. Só Majors: evento de uma semana sai do calendário e do histórico. */
+  competitions?: FmCompetition[];
 }
 
 export interface CustomClubInput {

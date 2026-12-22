@@ -1,0 +1,61 @@
+import { describe, expect, it } from "vitest";
+import * as F from "../../engine/career/fmCareer";
+import { career, pass, quiet, setPlayers } from "../../engine/career/depth/testKit";
+import { atStop, fmHref, itemMissing, parseFmHash, sameRoute, stopHref } from "./fmRoutes";
+
+describe("endereços do Manager", () => {
+  it("lê páginas, apelidos e telas internas", () => {
+    expect(parseFmHash("#carreira")).toMatchObject({ page: "hub", view: null, broken: false });
+    expect(parseFmHash("#carreira/visao-geral")).toMatchObject({ page: "hub", broken: false });
+    expect(parseFmHash("#carreira/partida")).toMatchObject({ page: "hub", broken: false });
+    expect(parseFmHash("#carreira/inbox/m1")).toMatchObject({ page: "inbox", sub: "m1" });
+    expect(parseFmHash("#carreira/torneio/t1-major-H1")).toMatchObject({ page: "calendario", view: "torneio", sub: "t1-major-H1" });
+    expect(parseFmHash("#carreira/pre-jogo/k")).toMatchObject({ page: "hub", view: "pre-jogo" });
+  });
+  it("não quebra com endereço inválido", () => {
+    for (const hash of ["#carreira/nada", "#carreira/inbox/%E0%A4%A", "#carreira/torneio", "#carreira/hltv/celular/%"])
+      expect([hash, parseFmHash(hash).broken]).toEqual([hash, true]);
+    expect(parseFmHash("#carreira/torneio").view).toBeNull();
+  });
+  it("mantém a barra codificada dentro do id", () => {
+    const id = "a/b c%#é";
+    expect(parseFmHash(fmHref("inbox", id)).sub).toBe(id);
+    expect(sameRoute("#carreira/inbox/a%2Fb", fmHref("inbox", "a/b"))).toBe(true);
+    expect(sameRoute(fmHref("inbox", "a"), fmHref("inbox", "b"))).toBe(false);
+  });
+  it("avisa quando o item não existe neste save", () => {
+    const s = career();
+    const missing = (...p: string[]) => itemMissing(s, parseFmHash(fmHref(...p)));
+    expect(missing("inbox", "xx")).toBe(true);
+    expect(missing("inbox", s.inbox[0].id)).toBe(false);
+    expect(missing("vestiario", F.getUserClub(s).players[0].id)).toBe(false);
+    expect(missing("staff", "4")).toBe(false);
+    expect(missing("staff", "9")).toBe(true);
+    expect(missing("hltv", "ranking")).toBe(false);
+    expect(missing("hltv", "celular", "xx")).toBe(true);
+  });
+  it("toda parada que surge no caminho tem uma tela que existe", () => {
+    let s = quiet(career());
+    const kinds = new Set<string>();
+    for (let i = 0; i < 35; i++) {
+      for (const stop of F.getAdvanceStops(s)) {
+        const href = stopHref(s, stop);
+        expect([stop.kind, itemMissing(s, parseFmHash(href)), atStop(s, stop, href)]).toEqual([stop.kind, false, true]);
+        kinds.add(stop.kind);
+      }
+      s = pass(s);
+    }
+    expect(kinds.has("FIXTURE")).toBe(true);
+  });
+  it("leva o quinteto incompleto ao elenco inteiro", () => {
+    // O quinteto só trava o tempo no dia da partida.
+    let day = quiet(career()),
+      first = true;
+    while (!F.getAdvanceStops(day).some((x) => x.kind === "FIXTURE")) day = pass(day);
+    const s = setPlayers(day, (p) => (p.isStarter && first ? ((first = false), { isStarter: false }) : {}));
+    const stop = F.getAdvanceStops(s).find((x) => x.kind === "LINEUP")!;
+    expect(stop).toBeDefined();
+    expect(stopHref(s, stop)).toBe("#carreira/elenco");
+    expect(atStop(s, stop, fmHref("elenco", "qualquer"))).toBe(true);
+  });
+});
