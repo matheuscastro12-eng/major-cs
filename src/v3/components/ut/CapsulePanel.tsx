@@ -1,10 +1,97 @@
 import { useState } from "react";
 import { playPackReveal, playUiTick } from "../../audio/soundEngine";
 import * as U from "../../engine/ut/utEngine";
-import { CAPSULE_TIER } from "./adapters";
-import type { Run } from "./adapters";
+import { CAPSULE_TIER, num, pct, type Run } from "./adapters";
+import { getUtTemplate } from "../../engine/ut/cards";
 import Foil from "./Foil";
+import { SquadStrip, Tag, ViewTabs } from "./UtParts";
 const PAGE = 20;
+type Category = "adesivos" | "autografos" | "lendas";
+const CATEGORIES: { id: Category; label: string; capsules: U.UtCapsuleId[] }[] =
+  [
+    { id: "adesivos", label: "Adesivos Major", capsules: ["MAJOR", "SUICO"] },
+    { id: "autografos", label: "Autógrafos", capsules: ["AUTOGRAFOS"] },
+    { id: "lendas", label: "Lendas", capsules: ["ICONES"] },
+  ];
+
+/** A cápsula aberta em detalhe: chance de cada acabamento e o que de melhor pode sair. */
+function CapsuleOffer({
+  s,
+  capsule: c,
+  spinning,
+  open,
+}: {
+  s: U.UtState;
+  capsule: U.UtCapsule;
+  spinning: boolean;
+  open: () => void;
+}) {
+  const free = s.unopenedCapsules?.[c.id] ?? 0,
+    short = c.price !== null && s.utCoins < c.price,
+    stars = U.capsuleHighlights(c.id, 5);
+  return (
+    <section><i aria-hidden="true" className="ut-can" />
+      <h2>
+        {c.name} {free > 0 && <Tag tone="good">{free} no estoque</Tag>}
+      </h2>
+      <p>{c.description}</p>
+      <table className="utv2-odds">
+        <caption>Chance por giro</caption>
+        <tbody>
+          {(Object.entries(c.odds) as [U.CapsuleTier, number][])
+            .filter(([, v]) => v > 0)
+            .map(([tier, v]) => (
+              <tr key={tier}>
+                <th scope="row">
+                  <span className="utv2-finish" data-tier={tier} />{" "}
+                  {CAPSULE_TIER[tier]}
+                </th>
+                <td style={{ backgroundSize: `${100 * v}% 3px` }}>{pct(v)}</td>
+              </tr>
+            ))}
+        </tbody>
+      </table>
+      <h3>Destaques desta cápsula</h3>
+      <SquadStrip
+        cards={stars.map((d) => ({
+          id: d.templateId,
+          nick: d.nick,
+          overall: d.overall,
+          role: d.role,
+          realClubId: getUtTemplate(d.templateId)?.realClubId ?? "",
+        }))}
+      />
+      <details>
+        <summary>Chance exata de cada destaque</summary>
+        {stars.map((d) => (
+          <div className="row line" key={d.templateId}>
+            <span>{d.label}</span>
+            <b>
+              {(d.chance * 100).toLocaleString("pt-BR", {
+                maximumSignificantDigits: 2,
+              })}
+              %
+            </b>
+          </div>
+        ))}
+      </details>
+      <button
+        className="action"
+        disabled={spinning || (!free && (c.price === null || short))}
+        onClick={open}
+      >
+        {free
+          ? "Abrir do estoque"
+          : c.price === null
+            ? "Ganhe no Major de fim de semana"
+            : short
+              ? `Faltam ${num(c.price - s.utCoins)}`
+              : `Abrir por ${num(c.price)}`}
+      </button>
+    </section>
+  );
+}
+
 type Spin = {
   key: number;
   reel: U.CapsuleDrop[];
@@ -20,6 +107,12 @@ export default function CapsulePanel({
   set: (s: U.UtState) => void;
   run: Run;
 }) {
+  const stockOf = (ids: U.UtCapsuleId[]) =>
+      ids.reduce((n, id) => n + (s.unopenedCapsules?.[id] ?? 0), 0),
+    // Abre onde já existe cápsula ganha.
+    [category, browse] = useState<Category>(
+      () => CATEGORIES.find((c) => stockOf(c.capsules) > 0)?.id ?? "adesivos",
+    );
   const [spin, roll] = useState<Spin | null>(null),
     [stopped, stop] = useState(false),
     [rarity, sift] = useState<U.UtRarity | "">(""),
@@ -54,41 +147,26 @@ export default function CapsulePanel({
   }
   return (
     <>
-      <h2 className="division">Cápsulas de sticker</h2>
+      <ViewTabs
+        label="Categorias de cápsula"
+        value={category}
+        onChange={browse}
+        items={CATEGORIES.map((c) => ({
+          id: c.id,
+          label: c.label,
+          count: stockOf(c.capsules),
+        }))}
+      />
       <div className="grid store capsules">
-        {U.UT_CAPSULE_CATALOG.map((c) => {
-          const free = s.unopenedCapsules?.[c.id] ?? 0,
-            short = c.price !== null && s.utCoins < c.price;
-          return (
-            <section key={c.id}>
-              <h2>{c.name}</h2>
-              <p>{c.description}</p>
-              {(Object.entries(c.odds) as [U.CapsuleTier, number][])
-                .filter(([, v]) => v > 0)
-                .map(([tier, v]) => (
-                  <div className="row line" key={tier}>
-                    <span>{CAPSULE_TIER[tier]}</span>
-                    <b>{+(v * 100).toFixed(3)}%</b>
-                  </div>
-                ))}
-              <button
-                className="action"
-                disabled={
-                  (!!spin && !stopped) || (!free && (c.price === null || short))
-                }
-                onClick={() => open(c.id)}
-              >
-                {free
-                  ? `Abrir (${free} no estoque)`
-                  : c.price === null
-                    ? "Ganhe no Major de fim de semana"
-                    : short
-                      ? `Faltam ${(c.price - s.utCoins).toLocaleString("pt-BR")}`
-                      : `Abrir por ${c.price.toLocaleString("pt-BR")}`}
-              </button>
-            </section>
-          );
-        })}
+        {CATEGORIES.find((c) => c.id === category)!.capsules.map((id) => (
+          <CapsuleOffer
+            key={id}
+            s={s}
+            capsule={U.getUtCapsule(id)!}
+            spinning={!!spin && !stopped}
+            open={() => open(id)}
+          />
+        ))}
       </div>
       {spin && (
         <section aria-live="polite">

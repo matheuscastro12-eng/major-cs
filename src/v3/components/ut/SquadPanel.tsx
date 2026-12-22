@@ -79,6 +79,24 @@ export default function SquadPanel({ s, run }: { s: U.UtState; run: Run }) {
           </Foil>
         ))}
       </div>
+      <div className="flex utv2-quick" role="group" aria-label="Ações rápidas">
+        <button
+          className="action"
+          disabled={!!s.liveMatch}
+          onClick={() => run(U.autoBuildSquad(s, "QUIMICA"))}
+        >
+          Montar melhor química
+        </button>
+        <button
+          disabled={!!s.liveMatch}
+          onClick={() => run(U.autoBuildSquad(s))}
+        >
+          Montar time mais forte
+        </button>
+        <a href="#ut/online">Jogar Rivals</a>
+        <a href="#ut/packs">Abrir packs</a>
+        <a href="#ut/mercado">Procurar no mercado</a>
+      </div>
       {squad.length < 5 && (
         <p className="bad">Falta gente: escale um jogador por função.</p>
       )}
@@ -228,9 +246,6 @@ export default function SquadPanel({ s, run }: { s: U.UtState; run: Run }) {
       <h2>
         Reservas <small>{bench.length}</small>
       </h2>
-      <button onClick={() => run(U.autoBuildSquad(s))}>
-        Escalar automaticamente
-      </button>
       <div className="cards">
         {bench.slice(0, shown).map((c) => (
           <div key={c.id} className="sticked">

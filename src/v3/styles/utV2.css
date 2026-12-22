@@ -1,0 +1,1078 @@
+/* Ultimate Team V2: peças novas das telas. Cor, fonte e respiro vêm dos tokens de cabine.css. */
+.utcab .utShell output:not(:empty) {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: linear-gradient(var(--wash), var(--wash)), var(--panel);
+}
+
+/* Abas, números e selos */
+.utv2-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 16px;
+}
+.utv2-tabs button {
+  min-height: 40px;
+}
+.utv2-countdown {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.utv2-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  margin: 0 0 16px;
+}
+.utv2-stats dt {
+  color: var(--gray);
+  font: 500 12px/16px var(--font-ui);
+}
+.utv2-stats dd {
+  margin: 0;
+  font: 700 22px/26px var(--display);
+  font-variant-numeric: tabular-nums;
+}
+.utv2-tag {
+  display: inline-block;
+  padding: 2px 7px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--raised);
+  color: var(--gray);
+  font: 600 11px/16px var(--font-ui);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.challenges section > .utv2-tag,
+.foil > .utv2-tag {
+  align-self: flex-start;
+}
+.foil > .utv2-tag {
+  align-self: center;
+}
+.utv2-tag.hot {
+  border-color: var(--orange);
+  color: var(--orange);
+}
+.utv2-tag.good {
+  border-color: var(--green);
+  color: var(--green);
+}
+.utv2-tag.bad {
+  border-color: var(--red);
+}
+.utv2-tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.utv2-quick {
+  margin: 12px 0 16px;
+}
+.utv2-toolbar {
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0 0 16px;
+}
+.utv2-scroll {
+  overflow-x: auto;
+}
+.utv2-scroll :is(td, th) {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.utv2-scroll tr.mine :is(td, th) {
+  background: var(--selected);
+}
+
+.utv2-history :is(td, th):is(:nth-child(2), :nth-child(3), :nth-child(4)) {
+  text-align: left;
+}
+.utv2-swiss li span {
+  white-space: nowrap;
+}
+
+/* Rostos do quinteto */
+.utv2-strip {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+}
+.utv2-strip li {
+  min-width: 0;
+  margin: 0;
+  text-align: center;
+}
+.utv2-strip .portrait {
+  width: 100%;
+  max-width: 84px;
+  height: auto;
+  aspect-ratio: 1;
+  margin: 0 auto 4px;
+}
+.utv2-strip :is(b, small) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.utv2-strip b {
+  font: 600 12px/16px var(--font-ui);
+}
+.utv2-strip small {
+  font: 500 11px/14px var(--font-ui);
+}
+
+/* Prêmios e chances */
+.utv2-reward {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.utv2-reward > li {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.utv2-reward > li:last-child {
+  border: 0;
+}
+.utv2-reward .utv2-strip {
+  margin-top: 8px;
+}
+.utv2-odds {
+  width: 100%;
+  margin-bottom: 12px;
+}
+.utv2-odds caption {
+  padding: 4px 0;
+  text-align: left;
+  font: 600 13px/18px var(--font-ui);
+}
+.utv2-odds :is(td, th) {
+  font-variant-numeric: tabular-nums;
+}
+.utv2-odds td {
+  text-align: right;
+}
+.utv2-odds thead th:not(:first-child) {
+  text-align: right;
+}
+.utv2-finish {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 4px;
+  background: var(--gray);
+}
+.utv2-finish[data-tier="FOIL"] {
+  background: var(--ct);
+}
+.utv2-finish[data-tier="HOLO"] {
+  background: linear-gradient(135deg, var(--ct), var(--green), var(--tr));
+}
+.utv2-finish:is([data-tier="GOLD"], [data-tier="ICONE"]) {
+  background: var(--tr);
+}
+.utv2-prizes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.utv2-prizes > li {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.utv2-prizes > li > p {
+  margin: 4px 0 0;
+}
+.utv2-prizes [aria-current] {
+  background: var(--selected);
+}
+.utv2-compare {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 16px;
+  margin: 16px 0;
+}
+.utv2-compare > div {
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.utv2-compare > .utv2-compare-next {
+  background: var(--raised);
+  border-color: var(--accent);
+}
+
+/* Rivals */
+.utv2-streak {
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.utv2-streak strong {
+  margin-right: 8px;
+  font: 700 22px/26px var(--display);
+}
+.utv2-streak[data-active="true"] {
+  background: var(--wash);
+  border-color: var(--orange);
+}
+.utv2-track {
+  display: grid;
+  grid-template-columns: repeat(11, minmax(0, 1fr));
+  gap: 3px;
+  margin: 20px 0;
+  padding: 0;
+  list-style: none;
+}
+.utv2-track li {
+  padding: 8px 4px;
+  border-top: 4px solid var(--line);
+  color: var(--gray);
+  text-align: center;
+}
+.utv2-track b {
+  display: block;
+  font: 700 20px/24px var(--display);
+}
+.utv2-track li[data-checkpoint="true"] {
+  border-top-color: var(--tr);
+}
+.utv2-track li[data-status="PASSADA"] {
+  border-top-color: var(--accent);
+  color: var(--white);
+}
+.utv2-track li[data-status="ATUAL"] {
+  border-top-color: var(--accent);
+  background: var(--selected);
+  color: var(--accent);
+}
+.utv2-checkpoints,
+.utv2-milestones {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.utv2-milestones {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 14px;
+}
+.utv2-checkpoints > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.utv2-checkpoints > div[data-status="LIBERADO"] {
+  border-color: var(--green);
+}
+.utv2-checkpoints button {
+  margin-top: auto;
+}
+.utv2-milestones button {
+  display: grid;
+  min-height: 56px;
+}
+.utv2-milestones button[data-status="LIBERADO"] small {
+  color: var(--green);
+}
+.utv2-status {
+  color: var(--gray);
+  font: 600 13px/18px var(--font-ui);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.utv2-status:is([data-status="QUEUED"], [data-status="WAITING_FRIEND"]) {
+  color: var(--orange);
+}
+.utv2-status[data-status="PLAYING"] {
+  color: var(--green);
+}
+.utv2-code {
+  color: var(--accent);
+  font: 700 28px/32px var(--display);
+  letter-spacing: 0.12em;
+  user-select: all;
+}
+.utv2-crest {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-width: 48px;
+  height: 48px;
+  padding: 0 6px;
+  border: 2px solid var(--line);
+  background: var(--raised);
+  font: 700 16px var(--display);
+}
+.row:has(> .utv2-crest) {
+  justify-content: flex-start;
+  gap: 12px;
+}
+.row:has(> .utv2-crest) small {
+  display: block;
+}
+.utv2-star {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.utv2-star .portrait {
+  flex: none;
+  width: 72px;
+  height: 72px;
+}
+
+/* Escolhas em cartão: mesas, trilhas EVO, DMEs */
+.utv2-lobbies > button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 14px 16px;
+  text-align: left;
+  white-space: normal;
+}
+.utv2-lobbies > button > b {
+  font: 700 20px/24px var(--display);
+}
+.utv2-lobbies > button > span:last-child {
+  margin-top: auto;
+  font: 500 12px/18px var(--font-ui);
+}
+.utv2-modes > section {
+  display: flex;
+  flex-direction: column;
+}
+.utv2-modes {
+  grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr));
+}
+.utv2-modes > section > :last-child {
+  margin-top: auto;
+}
+.utv2-goal {
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+/* Arena: veto */
+.utv2-veto {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.utv2-veto button {
+  display: grid;
+  min-height: 60px;
+}
+.utv2-veto button[data-by] b {
+  text-decoration: line-through;
+}
+.utv2-veto button[data-picked="true"] {
+  border-color: var(--green);
+  opacity: 1;
+}
+
+/* Draft e playoffs */
+.utv2-rounds {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+.utv2-rounds li {
+  padding: 10px 12px;
+  border-top: 3px solid var(--line);
+  background: var(--raised);
+}
+.utv2-rounds li[aria-current] {
+  border-top-color: var(--accent);
+}
+.utv2-rounds li[data-result="V"] {
+  border-top-color: var(--green);
+}
+.utv2-rounds li[data-result="D"] {
+  border-top-color: var(--red);
+}
+.utv2-rounds small {
+  display: block;
+}
+.utv2-swiss {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  gap: 12px;
+}
+.utv2-swiss section {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--line);
+}
+.utv2-swiss section[data-tone="good"] {
+  border-top-color: var(--green);
+}
+.utv2-swiss section[data-tone="bad"] {
+  border-top-color: var(--red);
+}
+.utv2-swiss h3 {
+  margin: 0;
+  padding: 10px 12px;
+}
+.utv2-swiss ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.utv2-swiss li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 12px;
+  border-top: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.utv2-swiss li.mine,
+.utv2-match .mine {
+  background: var(--selected);
+}
+.utv2-bracket {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+}
+.utv2-bracket > div {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: 12px;
+}
+.utv2-bracket > div > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-around;
+  gap: 12px;
+}
+.utv2-bracket h3 {
+  margin: 0;
+}
+.utv2-match {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.utv2-match > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 34px;
+  padding: 7px 12px;
+  color: var(--gray);
+  font-variant-numeric: tabular-nums;
+}
+.utv2-match > div + div {
+  border-top: 1px solid var(--line);
+}
+.utv2-match .won {
+  color: var(--white);
+  font-weight: 700;
+}
+
+/* Passe */
+.utv2-pass {
+  display: flex;
+  overflow-x: auto;
+  padding-bottom: 8px;
+  scroll-snap-type: x proximity;
+}
+.utv2-pass-head,
+.utv2-pass-level {
+  display: grid;
+  flex: none;
+  grid-template-rows: 48px 122px 122px;
+  gap: 6px;
+}
+.utv2-pass-head {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  align-items: center;
+  width: 76px;
+  background: var(--panel);
+  color: var(--gray);
+  font: 600 12px/16px var(--font-ui);
+}
+.utv2-pass-level {
+  width: 148px;
+  margin-right: 6px;
+  scroll-snap-align: start;
+  scroll-margin-left: 80px;
+}
+.utv2-pass-level > button {
+  justify-content: center;
+  font: 700 20px var(--display);
+}
+.utv2-pass-level[data-current="true"] > button {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.utv2-pass-cell {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--raised);
+}
+.utv2-pass-cell p {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  font: 600 12px/17px var(--font-ui);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+}
+.utv2-pass-cell button {
+  width: 100%;
+  min-height: 36px;
+  padding: 4px;
+}
+.utv2-pass-cell:last-child {
+  border-color: color-mix(in srgb, var(--tr) 55%, var(--line));
+}
+.utv2-pass-cell[data-state="LIBERADO"] {
+  border-color: var(--green);
+}
+.utv2-premium {
+  border-top: 3px solid var(--tr);
+}
+.utv2-perks {
+  margin: 0 0 16px;
+  padding-left: 18px;
+}
+.utv2-perks li {
+  margin-bottom: 6px;
+}
+.utv2-cosmetics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.utv2-cosmetics small {
+  display: block;
+}
+.utv2-swatch {
+  height: 44px;
+  margin-bottom: 8px;
+}
+
+/* EVO */
+.utv2-slots {
+  align-items: start;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.utv2-slots .foil {
+  max-width: 200px;
+  margin: 0 auto 12px;
+}
+.utv2-slots > section[data-empty="true"] {
+  border-style: dashed;
+}
+.utv2-stages {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.utv2-stages li {
+  padding: 8px 0 8px 14px;
+  border-left: 3px solid var(--line);
+}
+.utv2-stages li[data-state="ATUAL"] {
+  border-left-color: var(--accent);
+}
+.utv2-stages li[data-state="FEITA"] {
+  border-left-color: var(--green);
+}
+.utv2-stages p {
+  margin: 4px 0;
+}
+.utv2-evo-preview {
+  display: grid;
+  grid-template-columns: minmax(0, 420px) minmax(0, 1fr);
+  gap: 24px;
+  margin-top: 16px;
+}
+details .utv2-evo-preview {
+  grid-template-columns: minmax(0, 1fr);
+}
+.utv2-evo-cards {
+  display: grid;
+  align-items: start;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.utv2-gains {
+  margin: 0 0 12px;
+}
+.utv2-gains > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.utv2-gains dd {
+  margin: 0;
+}
+/* A moldura da carta que passou por uma trilha inteira. */
+.utcab .foil.utv2-evolved {
+  --metal: #7fe9c4;
+  --edge: #1f7a68;
+}
+.utv2-evo-mark {
+  margin-top: 6px;
+  color: var(--metal);
+}
+.utv2-legends > div {
+  display: grid;
+}
+.utv2-legends .foil p {
+  color: white;
+  font: 400 12px/17px var(--font-ui);
+}
+.utv2-legends > div[data-owned="false"] .foilPhoto .portrait {
+  opacity: 0.55;
+}
+
+/* DME */
+.utv2-sbc-slots {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.utv2-sbc-slots > button {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  padding: 6px;
+}
+.utv2-slot {
+  display: grid;
+  place-items: center;
+  min-height: 220px;
+  border: 1px dashed var(--control-edge);
+  border-radius: 4px;
+  color: var(--gray);
+}
+
+/* Mercado */
+.utv2-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+  align-items: end;
+  margin-bottom: 16px;
+}
+.utv2-filters label {
+  display: grid;
+  gap: 6px;
+  font: 600 12px/16px var(--font-ui);
+}
+.utv2-field {
+  display: grid;
+  gap: 6px;
+}
+.utv2-field select {
+  width: 100%;
+  min-width: 0;
+}
+.utv2-filters :is(input, select) {
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+}
+.utv2-search {
+  grid-column: span 2;
+}
+.utv2-trend {
+  margin: 12px 0;
+}
+.utv2-trend svg {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+}
+.utv2-trend polyline {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.utv2-trend line {
+  stroke: var(--control-edge);
+  stroke-dasharray: 3 4;
+}
+
+/* Abertura de pack. O fundo é a própria moldura das cartas, sem brilho extra. */
+.utcab .utv2-stage {
+  inset: 0;
+  width: min(1040px, 94vw);
+  height: fit-content;
+  max-height: 92dvh;
+  margin: auto;
+  padding: 24px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--white);
+}
+.utv2-stage h2 {
+  color: inherit;
+}
+.utv2-stage-cards {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: 24px;
+  align-items: center;
+  margin-bottom: 16px;
+}
+.utv2-stage-best {
+  animation: utv2-land 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.utv2-stage-rest {
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  animation: utv2-land 0.5s 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+@keyframes utv2-land {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+.utv2-showcase {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+@media (max-width: 1050px) {
+  .utv2-checkpoints {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .utv2-slots,
+  .utv2-evo-preview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .utv2-tabs button {
+    min-height: 44px;
+  }
+}
+@media (max-width: 680px) {
+  .utv2-track {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .utv2-rounds,
+  .utv2-checkpoints,
+  .utv2-bracket,
+  .utv2-stage-cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .utv2-stage-best {
+    max-width: 220px;
+    margin: auto;
+  }
+  .utv2-sbc-slots,
+  .utv2-showcase {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .utv2-slot {
+    min-height: 72px;
+  }
+  .utv2-stats {
+    gap: 8px 20px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .utv2-stage-best,
+  .utv2-stage-rest {
+    animation: none;
+  }
+}
+
+/* Identidade de transmissão do UT */
+.utcab .utShell {
+  --gold: #ffd078;
+  --ice: color-mix(in srgb,var(--accent) 13%,var(--panel));
+  --medal: color-mix(in srgb,var(--gold) 13%,var(--panel));
+  --lights: var(--panel);
+  --foil: linear-gradient(110deg,var(--medal),var(--panel) 65%);
+  min-width:0;
+  font-variant-numeric:tabular-nums;
+}
+.rtm[data-color-mode="light"] .utcab .utShell {--gold:#885100}
+.utcab .utShell section {min-width:0;border-radius:6px}
+.utcab .utShell section>h2 {letter-spacing:.015em;font:700 28px/1.05 var(--display)}
+.utcab .utShell section>h2 small {letter-spacing:.035em}
+.utcab .utShell .utv2-tabs {border-bottom:1px solid var(--line);gap:2px}
+.utcab .utShell .utv2-tabs button {
+  border:0;border-radius:0;background:transparent;color:var(--gray);
+  font:700 17px var(--display);text-transform:uppercase;letter-spacing:.035em
+}
+.utcab .utShell .utv2-tabs :is(.on,button:hover) {background:var(--ice);box-shadow:inset 0 -3px var(--accent);color:var(--accent)}
+.utcab .utShell .action {font:700 18px/1.15 var(--display);letter-spacing:.04em}
+.utcab .utShell progress {height:8px;border-radius:1px}
+.utcab .utShell .utv2-stats dd {font:700 27px/1.1 var(--display);color:var(--accent)}
+.utcab .utShell :is(.utv2-ladder,.utv2-league,.utv2-modes>section,.utv2-battles>section,.utv2-house,.utv2-evo-preview,.firstFive,.utv2-lobbies>button,.challenges>section,section:has(>.utv2-strip)) {
+  background:var(--lights);border-top:2px solid var(--accent)
+}
+.utcab .utShell .utv2-ladder>h2 {justify-content:flex-start;gap:14px;font-size:40px;border:0}
+.utv2-ladder>h2 small {margin-left:auto}
+.ut-rank,.utcab .utv2-crest {
+  display:grid;place-items:center;width:54px;height:56px;flex:none;
+  background:linear-gradient(135deg,#b4deff,#3997f7 47%,#1861aa 48%,#112e56);
+  clip-path:polygon(50% 0,100% 18%,92% 73%,50% 100%,8% 73%,0 18%);
+  color:white;text-shadow:0 2px 4px #071d3b;font:700 32px var(--display)
+}
+.utcab .utv2-crest {font-size:17px;background:linear-gradient(135deg,#ffffff42,#0008),#152941;border-width:6px}
+.utcab .utv2-streak {background:var(--ice);border:0;border-left:4px solid var(--accent)}
+.utcab .utv2-streak strong {font:700 28px var(--display);text-transform:uppercase;color:var(--accent)}
+.utcab .utv2-streak[data-active=true] {background:var(--medal);border-color:var(--gold)}
+.utcab .utv2-track {align-items:end;gap:4px;margin:22px 0}
+.utcab .utv2-track li {position:relative;background:var(--raised);padding:9px 0;border-top-width:3px}
+.utcab .utv2-track b {font:700 26px var(--display)}
+.utcab .utv2-track [data-checkpoint=true] {color:var(--gold);background:var(--medal)}
+.utv2-track [data-checkpoint=true]:before {content:"";position:absolute;top:-6px;left:46%;width:9px;height:9px;transform:rotate(45deg);background:var(--gold)}
+.utcab .utv2-track li[aria-current] {background:linear-gradient(145deg,#2278cf,#103668);color:white}
+.utcab .utv2-track li[aria-current] small {color:white}
+.utv2-track [aria-current]:after,.utv2-track [data-next=true]:after {display:block;content:"ATUAL";font:700 12px var(--display)}
+.utv2-track [data-next=true]:after {content:"SUBIR ↑";color:var(--accent)}
+@media(min-width:900px){
+  .utcab .utv2-track li {padding-top:calc(10px + var(--step)*3px)}
+  .utv2-track li[aria-current]:after,.utv2-track li[data-next=true]:after {position:absolute;top:100%;width:100%;padding:2px 0;background:var(--selected);color:var(--accent)}
+  .utcab .utv2-track {margin-bottom:32px}
+}
+.utcab .utv2-checkpoints>div {background:linear-gradient(120deg,var(--medal),var(--panel));border:0;box-shadow:inset 0 2px var(--gold)}
+.utv2-checkpoints b {font:700 21px var(--display);text-transform:uppercase}
+.utcab .utv2-checkpoints p {margin:3px 0;font-size:13px}
+.utcab .utShell .utv2-checkpoints button:disabled {background:none;opacity:1;min-height:0;padding:0;border:0;color:var(--gray);justify-content:start;font:600 11px var(--font-ui);text-transform:uppercase;letter-spacing:.08em}
+.utcab .utv2-strip li {background:linear-gradient(transparent,var(--ice));padding-bottom:7px;border-bottom:2px solid var(--accent)}
+.utcab .utv2-room .portrait {max-width:120px}
+.utcab .utv2-room .utv2-strip b {font:700 18px var(--display)}
+.utcab .utv2-strip small {color:var(--accent)}
+.utcab .utv2-milestones {gap:5px;margin-top:4px}
+.utcab .utv2-milestones button {padding:9px 2px;white-space:normal;justify-items:center;font:700 17px var(--display);border-top:3px solid var(--accent)}
+.ut-loot {display:flex;align-items:center;justify-content:center;gap:5px;color:var(--gold);flex-wrap:wrap;margin:5px 0}
+.utcab .utv2-compare>div {background:var(--ice);border:0;border-left:3px solid var(--accent)}
+.utcab .utv2-compare>.utv2-compare-next {background:var(--foil);border-color:var(--gold)}
+.utcab .utv2-compare-next h3,.utcab .utv2-pass-head span:last-child {color:var(--gold)}
+.ut-no-games {display:flex;align-items:center;gap:20px;padding:16px;background:var(--lights)}
+.ut-no-games strong {font:700 36px var(--display);color:var(--accent);white-space:nowrap}
+.utcab .ut-no-games p {margin:0}
+.utcab .utv2-tiers li {border-bottom:4px solid #bd845b;background:var(--raised)}
+.utcab .utv2-tiers li:nth-child(n+2) {border-color:#95aabd}
+.utcab .utv2-tiers li:nth-last-child(-n+2) {border-color:var(--gold)}
+.utcab .utv2-tiers li[aria-current] {background:var(--selected);color:var(--accent);box-shadow:inset 0 0 0 2px var(--accent)}
+.utcab .utv2-star {padding:8px;background:var(--medal)}
+
+/* Embalagens, moedas e trilhas */
+.utcab .utShell i:is(.ut-award,.ut-coin,.ut-can) {
+  display:inline-grid;place-items:center;vertical-align:middle;flex:none;
+  width:1em;height:1.32em;font-size:26px;border-radius:2px;
+  color:#fff2b9;background:
+    linear-gradient(115deg,transparent 32%,#fff5 40%,transparent 52%),
+    linear-gradient(135deg,#825420,#ffd579 20%,#483116 21%,#131c29 55%,#ae762e 56%,#171c22 78%,#d9a047);
+  border-block:.09em solid #e0ae55;box-shadow:0 4px 8px #0003,inset 0 0 0 1px #fac569;
+  transform:rotate(8deg)
+}
+.utcab i.ut-award:before,.utcab i.ut-can:before {content:"UT";font:800 .6em var(--display);transform:skew(-9deg);text-shadow:0 1px 3px #121212}
+.utcab .utShell i.ut-coin {font-size:21px;border-radius:50%;height:1em;border:2px solid #f2bc56;background:linear-gradient(130deg,#fff8b1,#d88e1e);box-shadow:inset 0 0 0 2px #ac701b}
+.utcab i.ut-coin:before {content:"";background:#905312;width:32%;height:49%;transform:skew(-18deg)}
+.utcab .utShell .utv2-checkpoints i.ut-award {font-size:19px;margin-right:9px}
+.utcab .utv2-checkpoints>div {position:relative}
+.utcab .utShell .utv2-checkpoints button:disabled {position:absolute;right:10px;top:18px;font-size:10px}
+.utcab .utv2-checkpoints b {padding-right:78px}
+.utcab .utv2-reward i.ut-award {float:right;margin:3px 5px}
+.utcab .utv2-reward li {display:flow-root}
+.utcab :is(.utv2-pass-head,.utv2-pass-level) {grid-template-rows:44px 175px 175px}
+.utcab .utv2-pass-cell {background:var(--lights);align-items:center;text-align:center}
+.utcab .utv2-pass-cell i {margin:6px auto}
+.utcab .utv2-pass-cell p {line-height:15px}
+.utcab .utShell :is(.utv2-premium,.utv2-pass-cell:last-child,.utv2-pack,.capsules>section,.weekly) {background:var(--foil);border-top:3px solid var(--gold)}
+.utcab .utv2-pass-level:is([data-current=true],:has(.on))>button {background:var(--accent);color:var(--panel)}
+.utcab .utv2-pass-level[data-current=true] .utv2-pass-cell {box-shadow:inset 0 0 0 2px var(--accent)}
+.utcab .utShell :is(.utv2-pack,.capsules)>i:is(.ut-award,.ut-can),.utcab .utShell .capsules section>i.ut-can {float:right;font-size:56px;margin:5px 12px 14px}
+.utcab .utShell i.ut-can {border-radius:40% / 14%;background:linear-gradient(90deg,#10213e,#467bbc,#122644 78%,#396295)}
+.utcab .utShell :is(.utv2-pack,.capsules section) h2 {display:block;color:var(--gold)}
+.utcab .utv2-odds td {background:linear-gradient(90deg,var(--accent),var(--accent)) left bottom no-repeat}
+.utcab .utShell .utv2-showcase[tabindex] {display:flex;overflow:auto;scroll-snap-type:x mandatory;gap:12px;clear:both;padding-block:8px}
+.utcab .utShell .utv2-showcase[tabindex]>* {flex:0 0 max(160px,19%);scroll-snap-align:start}
+.utcab .utShell .utv2-stage {background:radial-gradient(ellipse at 25% 45%,var(--medal),transparent 65%),var(--lights)}
+.utcab .utv2-stage-best {filter:drop-shadow(0 8px 20px #e0ad472b)}
+.utcab .utShell .weekly>h2 {font-size:clamp(32px,4vw,60px);color:var(--gold)}
+.utcab .utShell .firstFive {padding:14px;border-bottom:1px solid var(--line)}
+.utcab .utShell .weekly .firstFive {background:transparent;border-top:0}
+.utcab .utShell .utv2-lobbies>button:is(.on,:hover) {background:var(--ice);border-color:var(--accent);color:var(--accent);box-shadow:inset 4px 0 var(--accent)}
+.utcab .utShell .utv2-lobbies>button>b {font-size:23px}
+.utcab .utv2-slot {min-height:142px;background:var(--lights);align-content:center;gap:6px}
+.utcab .utv2-evo-cards {position:relative;gap:28px}
+.utcab .utv2-filters {background:var(--panel);padding:14px;gap:9px;border-left:3px solid var(--accent)}
+.utcab .utv2-filters label {color:var(--gray)}
+.utcab .utv2-trend {padding:8px;background:var(--ice)}
+.utcab .utShell .utv2-swiss section {border-left:3px solid var(--accent)}
+.utcab .utv2-match {background:var(--raised);border-left:3px solid var(--accent)}
+.utcab .utShell .utv2-match .won {background:var(--ice);font-weight:700}
+.utcab .utShell tbody tr:nth-child(even) {background:var(--wash)}
+.utcab .utShell .utv2-modes {counter-reset:mode}
+.utcab .utv2-modes>section:before {counter-increment:mode;content:counter(mode,decimal-leading-zero) "  /  UT";font:700 14px var(--display);letter-spacing:.12em;color:var(--accent);margin-bottom:12px}
+@media(max-width:680px){
+  .utcab .utShell .utv2-ladder>h2 {font-size:30px;flex-wrap:wrap}
+  .utcab .utv2-ladder>h2 small {margin-left:0}
+  .utcab .utv2-track small {font-size:10px;letter-spacing:0}
+  .utcab .utv2-room .utv2-strip b {font-size:13px}
+  .utcab .utv2-strip {gap:3px}
+  .utcab .utShell .firstFive {padding:6px}
+  .utcab .utv2-milestones button {font-size:15px}
+}
+
+.utcab .utv2-tiers {display:grid;grid-template-columns:repeat(12,1fr);list-style:none;padding:0;gap:4px;margin:18px 0}
+.utcab .utv2-tiers li {padding:12px 0;text-align:center;font:700 17px var(--display)}
+.utcab .utv2-tiers li small {display:block;margin-top:4px}
+.utcab .utv2-tiers li:nth-child(-n+3) {border-color:#bd845b}
+.utcab .utv2-tiers li:nth-child(n+7) {border-color:var(--gold);background:var(--medal)}
+.utcab .utv2-tiers li:nth-child(n+10) {border-color:var(--accent);background:var(--ice)}
+.utcab .utShell .utv2-battles {grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr))}
+.utcab .utv2-battles section {display:flex;flex-direction:column;gap:12px}
+.utcab .utv2-battles select,.utcab .utv2-battles .action {width:100%;margin-top:auto}
+.utcab .utv2-battles :is(strong,.utv2-star b) {display:block;font:700 21px var(--display)}
+.utcab .utv2-battles p b {color:var(--gold)}
+.utcab .utv2-history span {display:inline-grid;place-items:center;min-width:26px;height:26px;background:var(--raised);font:700 18px var(--display)}
+.utcab .utShell .challenges section:has(.utv2-trend) .action {width:100%;margin-bottom:6px}
+.utcab .utv2-swiss h3 {background:var(--raised);font:700 22px var(--display)}
+.utcab .utv2-modes>section>h2 {min-height:2.15em}
+.utcab .utShell .utv2-pack[data-pack="LENDAS_BR"] {background:var(--lights);border-color:var(--accent)}
+.utcab .utShell .utv2-pack[data-pack="LENDAS_BR"] h2 {color:var(--accent)}
+@media(max-width:1199px){
+  .utcab .utv2-tiers {grid-template-columns:repeat(6,1fr)}
+}
+@media(max-width:680px){
+  .utcab .utv2-tiers {grid-template-columns:repeat(3,1fr)}
+  .utcab .utv2-track [data-next=true]:after {content:"↑";font-size:14px}
+  .utcab .utv2-track {row-gap:12px}
+}
+.utcab .utv2-pass-cell .utv2-swatch {width:60px;height:30px;flex:none;transform:skew(-10deg);margin:5px auto}
+.ut-ticket {padding:4px 10px;border-inline:3px dashed var(--accent);background:var(--ice);font:700 19px var(--display);color:var(--accent);transform:rotate(-6deg)}
+.utcab .utv2-pass-cell button:disabled {opacity:1;background:transparent;border:0;color:var(--gray)}
+.utcab .utShell .utv2-pass-cell:last-child button:disabled {color:var(--gold)}
+
+/* Cenários por modo */
+.utcab .utcab-top[data-mode] {
+  background:linear-gradient(95deg,var(--panel) 16%,transparent 51%,var(--panel) 76%),var(--scene,url(/art/hero-arena.jpg)) center 44%/cover;
+}
+.utcab .utcab-top:is([data-mode=mercado],[data-mode=dmes],[data-mode=competitivo],[data-mode=suico],[data-mode=elenco],[data-mode=arena],[data-mode=capsulas],[data-mode=totw],[data-mode=evolucoes]) {
+  min-height:98px;
+}
+.utcab .utcab-top[data-mode] h1 {font:800 clamp(24px,3vw,48px)/1 var(--display)}
+.utcab .utcab-top[data-mode=mercado] {--scene:url(/maps/mirage.jpg)}
+.utcab .utcab-top[data-mode=dmes] {--scene:url(/maps/nuke.jpg)}
+.utcab .utcab-top[data-mode=evolucoes] {--scene:url(/maps/ancient.jpg)}
+.utcab .utcab-top[data-mode=suico] {--scene:url(/maps/inferno.webp)}
+.utcab .utShell :is(.rank-stage,.store-stage,.season-stage,.debut,.faceit,.utv2-league) {
+  background:linear-gradient(100deg,var(--panel) 4%,color-mix(in srgb,var(--panel) 74%,transparent) 60%,var(--panel)),url(/art/hero-arena.jpg) center 46%/cover;
+  padding:clamp(14px,2vw,36px);border-left:4px solid var(--accent);
+}
+.rank-stage {display:grid;grid-template-columns:18% 23% 1fr;align-items:center;gap:2%}
+.division-badge {width:100%;display:block;max-width:210px;margin:auto;filter:drop-shadow(0 5px 6px #0004)}
+.utcab .utShell :is(.rank-stage,.season-stage,.store-stage,.faceit) h2,.debut strong {
+  display:block;font:800 clamp(32px,3.6vw,68px)/1 var(--display);text-transform:uppercase;margin:6px 0;border:0
+}
+.rank-stage b,.store-stage b,.debut b {color:var(--accent);letter-spacing:.1em}
+.rank-stage>div>strong {font:600 24px var(--display)}
+.utcab .rank-stage .split {margin:0;align-items:center;grid-template-columns:repeat(2,minmax(0,1fr))}
+.utcab .utv2-track li {border:0;background:transparent;padding:0 4px 6px}
+.utcab .utv2-track li:not(:last-child) {background-image:linear-gradient(var(--line),var(--line));background-size:100% 3px;background-position:center;background-repeat:no-repeat}
+.utcab .utv2-track li[data-next=true] {box-shadow:inset 0 0 0 2px var(--accent);background-color:var(--ice)}
+.utcab .utv2-track li[aria-current] {background-color:#145499}
+.utv2-track .division-badge {max-width:92px}
+@media(min-width:1000px){
+  .utcab .utv2-track li {margin-bottom:calc(var(--step)*4px)}
+}
+.utcab .utv2-track li[data-checkpoint=true] {border-top:2px solid var(--gold)}
+.ut-loot {display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:7px;min-height:78px;color:var(--gold)}
+.utcab .utShell :is(.ut-loot,.utv2-pass-cell) i.ut-award {font-size:42px}
+.utcab .utShell .ut-loot i.ut-coin {font-size:32px}
+.utcab .utShell .store-stage {display:flex;justify-content:space-between;align-items:center;border-color:var(--gold);background:linear-gradient(95deg,var(--panel),var(--medal) 56%,transparent),url(/art/mode-ut.jpg) center/cover;margin-bottom:18px}
+.utcab .utShell .store-stage i.ut-award {font-size:clamp(54px,6vw,108px);margin-right:10%;box-shadow:-12px 5px #805928,-23px 12px #392b21}
+.utcab .season-stage h2 small {display:block;margin-top:10px;font:600 16px var(--display)}
+.utcab .utShell .debut {padding:6%;background:linear-gradient(90deg,var(--panel) 18%,color-mix(in srgb,var(--panel) 76%,transparent) 44%,transparent),url(/art/hero-arena.jpg) center/cover}
+.debut p {max-width:min(45ch,60%);line-height:1.6}
+.ut-no-games,.duel {display:flex;align-items:center;gap:18px}
+.ut-no-games strong,.duel strong {font:800 italic 40px var(--display);color:var(--accent)}
+.duel ul {flex:1;min-width:0}
+.utcab .duel .portrait {max-width:140px}
+.utcab .utShell .opponents {grid-template-columns:repeat(auto-fit,minmax(min(355px,100%),1fr))}
+.utcab .opponents .utv2-strip {gap:3px}
+.utcab .opponents .utv2-strip li {padding-top:10px}
+.utcab .utShell .utv2-star .portrait {width:44%;height:auto;aspect-ratio:1}
+.difficulty {display:grid;gap:4px}
+.utcab .utShell .difficulty button {display:grid;grid-template-columns:1fr auto;text-align:left;white-space:normal;padding:7px;font:600 14px var(--display)}
+.difficulty span {grid-column:2;color:var(--gold)}
+.utcab .utShell .difficulty [aria-pressed=true] {background:var(--ice);box-shadow:inset 3px 0 var(--accent);color:var(--accent)}
+.utcab .utv2-tiers li:before {content:"";display:block;width:30px;height:32px;margin:0 auto 6px;background:linear-gradient(140deg,#fff8,transparent 48%,#16203466 50%),var(--metal,#b77e58);clip-path:polygon(0 0,50% 22%,100% 0,100% 62%,50% 100%,0 62%)}
+.utv2-tiers li:nth-child(n+4){--metal:#aab9ca}
+.utv2-tiers li:nth-child(n+7){--metal:#d7ad57}
+.utv2-tiers li:nth-child(n+10){--metal:#4895dc}
+.utcab .utShell .utv2-slots section[data-empty=true],.utcab .utShell .utv2-slot {border:1px solid var(--line);background:linear-gradient(125deg,var(--panel),var(--ice))}
+.utv2-slots [data-empty=true]:before,.utcab .utShell .utv2-slot:before {
+  content:"UT";display:grid;place-items:center;width:86px;height:115px;background:linear-gradient(140deg,var(--ice),var(--raised) 55%,var(--ice) 56%);color:var(--accent);font:800 italic 32px var(--display);
+  clip-path:polygon(50% 0,96% 12%,100% 20%,100% 85%,50% 100%,0 85%,0 20%,4% 12%)
+}
+.utv2-slots [data-empty=true]:before {float:right;content:"»";font-size:64px}
+.utcab .utShell .utv2-slot {align-content:center;gap:10px;font:700 18px var(--display)}
+.utv2-evo-cards {position:relative;padding-top:36px;gap:30px}
+.utv2-evo-cards:before,.utv2-evo-cards:after {position:absolute;top:0;content:"ANTES";font:700 23px var(--display)}
+.utv2-evo-cards:after {left:52%;content:"→ DEPOIS";color:var(--accent)}
+.utv2-evo-cards>:last-child {filter:drop-shadow(0 0 14px color-mix(in srgb,var(--accent) 34%,transparent))}
+.utcab .utShell .utv2-filters {grid-template-columns:repeat(2,minmax(0,1fr));padding:10px;gap:7px}
+.utcab .utv2-filters label {gap:3px;min-width:0}
+.utcab .utShell .utv2-filters :is(input,select,button) {height:38px;font-size:14px;padding:4px 7px}
+@media(min-width:760px){.utcab .utShell .utv2-filters {grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(min-width:1300px){.utcab .utShell .utv2-filters {grid-template-columns:1.6fr repeat(6,minmax(0,1fr)) 1.4fr auto}.utcab .utv2-search {grid-column:auto}}
+@media(max-width:1150px){
+  .rank-stage {grid-template-columns:30% 1fr;gap:14px}
+  .rank-stage .split {grid-column:1/-1}
+  .duel {flex-direction:column;gap:6px}
+  .duel ul {width:100%}
+}
+@media(max-width:680px){
+  .utcab .rank-stage .split {grid-template-columns:1fr}
+  .utcab .utcab-top[data-mode] {min-height:60px}
+  .debut p {max-width:100%;background:var(--panel);padding:8px}
+  .utcab .utShell .store-stage i.ut-award {margin-right:2%}
+}
+.utcab .utShell .utv2-crest {width:64px;white-space:nowrap;font-size:15px}
+.utcab .utv2-star div,.utcab .utv2-battles .row>div {min-width:0;overflow-wrap:anywhere}
+.utcab .utv2-evo-preview {padding:16px;background:radial-gradient(ellipse at 25% 70%,var(--ice),var(--panel))}
+.utcab section>.utv2-evo-preview {grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}
+.utcab .utv2-evo-cards {max-width:570px;width:100%;margin:auto}
+.utcab .utv2-evo-preview h3 {font:700 30px var(--display)}
+.utcab .utShell .utv2-filters input {width:100%;max-width:none}
+.utcab .utv2-slot:before {box-shadow:inset 0 0 0 5px var(--ice)}
+@media(max-width:950px){
+  .utcab section>.utv2-evo-preview {grid-template-columns:minmax(0,1fr);padding:6px}
+  .utcab .utcab-top[data-mode] {background-image:linear-gradient(100deg,var(--panel) 26%,color-mix(in srgb,var(--panel) 72%,transparent)),var(--scene,url(/art/hero-arena.jpg))}
+  .utcab .utShell .debut {background-image:linear-gradient(90deg,var(--panel),color-mix(in srgb,var(--panel) 65%,transparent)),url(/art/hero-arena.jpg)}
+}

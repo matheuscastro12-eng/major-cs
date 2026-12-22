@@ -2,8 +2,11 @@
 import { makeRng, pick, weightedIndex } from '../../../engine/rng.ts';
 import type { Rng } from '../../../engine/rng.ts';
 import { clamp, hashSeed } from '../career.ts';
-import { createUtCard, PRINT_RUN, UT_CARD_CATALOG, UT_RARITIES, utMarketValue } from './cards.ts';
-import type { UtAuctionEvent, UtCardTemplate, UtListing, UtMarket, UtPricePoint, UtResult, UtState } from './types.ts';
+import { createUtCard, getUtTemplate, PRINT_RUN, UT_CARD_CATALOG, UT_RARITIES, utMarketValue } from './cards.ts';
+import { lineupRegionOf } from './chemistry.ts';
+import type { LineupRegion } from './chemistry.ts';
+import type { PlayerRole } from '../../types.ts';
+import type { UtRarity, UtAuctionEvent, UtCardTemplate, UtListing, UtMarket, UtPricePoint, UtResult, UtState } from './types.ts';
 
 export const MARKET_SIZE = 14;
 export const MAX_USER_LISTINGS = 8;
@@ -57,6 +60,8 @@ const withListings = (state: UtState, listings: UtListing[]): UtState => ({ ...s
 const SALES_PER_CARD = 8;
 const MAX_TRACKED_CARDS = 150;
 const HISTORY_DAYS = 6;
+/** Novidades guardadas para a aba de vendas. */
+const LOG_LIMIT = 20;
 
 function recordSale(state: UtState, templateId: string, price: number): UtState {
   const { [templateId]: old = [], ...others } = state.market.sales ?? {};
@@ -207,7 +212,8 @@ export function tickAuctionMarket(state: UtState, elapsedSec: number): UtResult<
   }
   const { syncedAt } = next.market;
   next = {
-    ...next, market: { ...next.market, rngState: nextState(rng), ...(syncedAt === undefined ? {} : { syncedAt: syncedAt + elapsedSec * 1000 }) },
+    ...next, market: { ...next.market, rngState: nextState(rng), ...(syncedAt === undefined ? {} : { syncedAt: syncedAt + elapsedSec * 1000 }),
+      ...(events.length ? { log: [...[...events].reverse(), ...(next.market.log ?? [])].slice(0, LOG_LIMIT) } : {}) },
   };
   return { state: next, ok: true, message: events.length ? `${events.length} novidades no leilão.` : 'Mercado atualizado.', events };
 }
@@ -249,4 +255,84 @@ export function resolveExpiredAuctions(state: UtState, now = Date.now()): UtResu
   const elapsed = syncedAt === undefined ? 0 : (now - syncedAt) / 1000;
   const ticked = elapsed >= 1 ? tickAuctionMarket(state, Math.min(elapsed, MAX_AWAY_SEC)) : { state, message: 'Mercado em dia.', events: [] };
   return { ...ticked, ok: true, state: { ...ticked.state, market: { ...ticked.state.market, syncedAt: elapsed >= 1 || syncedAt === undefined ? now : syncedAt } } };
+}
+
+// ─── Busca, tendência e favoritos ────────────────────────────────────────────
+
+export type PriceVerdict = 'ABAIXO' | 'NA_MEDIA' | 'ACIMA';
+
+export interface PriceTrend {
+  average: number;
+  low: number;
+  high: number;
+  /** Última venda ou referência contra a média, em %. */
+  changePct: number;
+}
+
+export function priceTrend(points: UtPricePoint[]): PriceTrend {
+  const prices = points.map((p) => p.price);
+  if (!prices.length) return { average: 0, low: 0, high: 0, changePct: 0 };
+  const average = roundCoins(prices.reduce((sum, p) => sum + p, 0) / prices.length);
+  return { average, low: Math.min(...prices), high: Math.max(...prices), changePct: average ? Math.round((prices.at(-1)! / average - 1) * 100) : 0 };
+}
+
+/** O preço pedido contra a média da carta. Até 5% de diferença é estar na média. */
+export function priceVerdict(price: number, average: number): { verdict: PriceVerdict; pct: number } {
+  const pct = average ? Math.round((price / average - 1) * 100) : 0;
+  return { pct, verdict: pct < -5 ? 'ABAIXO' : pct > 5 ? 'ACIMA' : 'NA_MEDIA' };
+}
+
+export type MarketSort = 'TERMINANDO' | 'PRECO_MENOR' | 'PRECO_MAIOR' | 'OVERALL' | 'DESCONTO';
+
+export interface MarketFilters {
+  /** Nome do jogador ou do clube, sem ligar para acento e caixa. */
+  query?: string;
+  role?: PlayerRole;
+  region?: LineupRegion;
+  rarity?: UtRarity;
+  minOverall?: number;
+  maxOverall?: number;
+  /** Teto da compra na hora. */
+  maxPrice?: number;
+  /** Só modelos favoritados. */
+  watchlist?: string[];
+  sort?: MarketSort;
+}
+
+const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+
+export function filterMarketListings(listings: UtMarketListing[], f: MarketFilters): UtMarketListing[] {
+  const query = plain(f.query ?? '');
+  const discount = (l: UtMarketListing) => l.buyNowPrice / Math.max(1, priceTrend(l.priceHistory).average);
+  const order: Record<MarketSort, (a: UtMarketListing, b: UtMarketListing) => number> = {
+    TERMINANDO: (a, b) => a.secondsLeft - b.secondsLeft, PRECO_MENOR: (a, b) => a.buyNowPrice - b.buyNowPrice, PRECO_MAIOR: (a, b) => b.buyNowPrice - a.buyNowPrice,
+    OVERALL: (a, b) => b.card.overall - a.card.overall, DESCONTO: (a, b) => discount(a) - discount(b),
+  };
+  return listings.filter(({ card, buyNowPrice }) => (!query || plain(card.nick).includes(query) || plain(card.realClubName).includes(query))
+    && (!f.role || card.role === f.role) && (!f.region || lineupRegionOf(card) === f.region) && (!f.rarity || card.rarity === f.rarity)
+    && card.overall >= (f.minOverall ?? 0) && card.overall <= (f.maxOverall ?? 99) && buyNowPrice <= (f.maxPrice ?? Infinity)
+    && (!f.watchlist || f.watchlist.includes(card.templateId))).sort(order[f.sort ?? 'TERMINANDO']);
+}
+
+export const MAX_WATCHLIST = 30;
+
+/** Favorita ou solta um modelo de carta. O leilão fecha em uma hora; o favorito fica para os próximos. */
+export function toggleWatchlist(state: UtState, templateId: string): UtResult {
+  const watched = state.watchlist ?? [];
+  if (watched.includes(templateId)) return { state: { ...state, watchlist: watched.filter((id) => id !== templateId) }, ok: true, message: 'Fora da watchlist.' };
+  const template = getUtTemplate(templateId);
+  if (!template) return fail(state, 'Carta desconhecida.');
+  if (watched.length >= MAX_WATCHLIST) return fail(state, `Limite de ${MAX_WATCHLIST} cartas na watchlist.`);
+  return { state: { ...state, watchlist: [templateId, ...watched] }, ok: true, message: `${template.nick} ${template.rarity} na watchlist.` };
+}
+
+/** Cada favorita com a tendência dela e os anúncios abertos agora. */
+export function watchlistRows(state: UtState, now = Date.now()): { template: UtCardTemplate; trend: PriceTrend; history: UtPricePoint[]; listings: UtMarketListing[] }[] {
+  const open = getMarketListings(state, now);
+  return (state.watchlist ?? []).flatMap((id) => {
+    const template = getUtTemplate(id);
+    if (!template) return [];
+    const history = priceHistory(state, template);
+    return [{ template, history, trend: priceTrend(history), listings: open.filter((l) => l.card.templateId === id && !l.isUserListing) }];
+  });
 }

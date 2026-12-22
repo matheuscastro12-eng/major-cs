@@ -1,15 +1,75 @@
 import { useState } from "react";
 import * as U from "../../engine/ut/utEngine";
+import { Bar } from "../ui";
 import type { Run } from "./adapters";
 import Foil from "./Foil";
+import { Countdown, RewardDetail, Tag, ViewTabs } from "./UtParts";
+
+const PAGE = 20;
+type Filter = "todos" | U.SbcTag | "concluidos";
+
+function Tags({ entry }: { entry: U.SbcEntry }) {
+  return (
+    <span className="utv2-tags">
+      {entry.tags.includes("DESTAQUE") && <Tag tone="hot">Destaque</Tag>}
+      {entry.tags.includes("REPETIVEL") && <Tag>Repetível</Tag>}
+      {entry.expiresAt && (
+        <Tag>
+          Expira em <Countdown to={entry.expiresAt} />
+        </Tag>
+      )}
+      {entry.completed && <Tag tone="good">Concluído</Tag>}
+    </span>
+  );
+}
+
 export default function SbcPanel({ s, run }: { s: U.UtState; run: Run }) {
-  const [challenge, choose] = useState(U.SBC_CHALLENGES[0]),
-    [ids, pick] = useState<string[]>([]);
-  const v = U.evaluateSbcSubmission(s, challenge.id, ids)!;
-  const starters = s.clubCards
-    .filter((c) => v.activeSquadIds.includes(c.id))
-    .map((c) => c.nick)
-    .join(", ");
+  const entries = U.listSbcs(s),
+    [filter, sift] = useState<Filter>("todos"),
+    [challengeId, choose] = useState(entries[0].challenge.id),
+    [picked, pick] = useState<string[]>([]),
+    [bench, onlyBench] = useState(true),
+    [shown, more] = useState(PAGE),
+    [note, tell] = useState("");
+  // O semanal troca de id na virada da semana: sem ele, vale o primeiro da lista.
+  const entry =
+      entries.find((e) => e.challenge.id === challengeId) ?? entries[0],
+    { challenge } = entry,
+    cards = new Map(s.clubCards.map((c) => [c.id, c])),
+    ids = picked.filter((id) => cards.has(id)),
+    v = U.evaluateSbcSubmission(s, challenge.id, ids)!,
+    starterIds = new Set(Object.values(s.activeSquad)),
+    starters = v.activeSquadIds.map((id) => cards.get(id)!.nick).join(", "),
+    list = entries.filter((e) =>
+      filter === "todos"
+        ? true
+        : filter === "concluidos"
+          ? e.completed
+          : e.tags.includes(filter),
+    ),
+    // Só o que entra: carta em evolução nunca, titular só nos temáticos.
+    usable = s.clubCards
+      .filter(
+        (c) =>
+          !U.isEvolving(s, c) &&
+          !(starterIds.has(c.id) && (entry.classic || bench)),
+      )
+      .sort((a, b) => a.overall - b.overall);
+  function change(next: string[]) {
+    pick(next);
+    tell("");
+  }
+  function suggest() {
+    const r = U.suggestSbcCards(s, challenge.id);
+    pick(r.ids);
+    tell(
+      r.valid
+        ? "Sugestão pronta com as reservas de menor valor. Confira antes de entregar."
+        : r.ids.length < 5
+          ? "Suas reservas não completam cinco cartas."
+          : "Suas reservas não fecham este DME. Este é o quinteto que chega mais perto.",
+    );
+  }
   function submit() {
     if (
       starters &&
@@ -24,81 +84,168 @@ export default function SbcPanel({ s, run }: { s: U.UtState; run: Run }) {
       confirmActiveSquad: !!starters,
     });
     run(result);
-    if (result.ok) pick([]);
+    if (result.ok) change([]);
   }
+  const count = (tag: U.SbcTag) =>
+    entries.filter((e) => e.tags.includes(tag)).length;
   return (
     <>
-      <div className="flex">
-        {U.SBC_CHALLENGES.map((c) => (
+      <ViewTabs
+        label="Filtro de DMEs"
+        value={filter}
+        onChange={sift}
+        items={[
+          { id: "todos", label: "Todos", count: entries.length },
+          { id: "DESTAQUE", label: "Destaque", count: count("DESTAQUE") },
+          { id: "REPETIVEL", label: "Repetíveis", count: count("REPETIVEL") },
+          { id: "EXPIRA", label: "Com prazo", count: count("EXPIRA") },
+          {
+            id: "concluidos",
+            label: "Concluídos",
+            count: entries.filter((e) => e.completed).length,
+          },
+        ]}
+      />
+      {!list.length && <p>Nenhum DME neste filtro.</p>}
+      <div className="grid utv2-lobbies" role="group" aria-label="DMEs">
+        {list.map((e) => (
           <button
-            key={c.id}
-            className={challenge === c ? "on" : ""}
-            onClick={() => choose(c)}
+            key={e.challenge.id}
+            className={e === entry ? "on" : ""}
+            aria-pressed={e === entry}
+            onClick={() => {
+              choose(e.challenge.id);
+              change([]);
+            }}
           >
-            {c.name}
+            <Tags entry={e} />
+            <b>{e.challenge.name}</b>
+            <small>{U.describeReward(e.challenge.reward)}</small>
+            <span>
+              {e.done} de {e.challenge.maxCompletions}{" "}
+              {e.challenge.maxCompletions > 1 ? "entregas" : "entrega"}
+            </span>
           </button>
         ))}
       </div>
-      <div className="split">
-        <section>
-          <h2>{challenge.name}</h2>
-          {challenge.description}
-          <p className="orange">{U.describeReward(challenge.reward)}</p>
-          <p>{ids.length} cartas serão consumidas em definitivo.</p>
-          {starters && (
-            <p className="bad">Titulares que deixarão o elenco · {starters}</p>
-          )}
+      <section>
+        <h2>
+          {challenge.name} <Tags entry={entry} />
+        </h2>
+        <p>{challenge.description}</p>
+        <div className="utv2-sbc-slots">
+          {Array.from({ length: 5 }, (_, i) => {
+            const card = cards.get(ids[i]);
+            return card ? (
+              <button
+                key={card.id}
+                aria-label={`Tirar ${card.nick}`}
+                onClick={() => change(ids.filter((id) => id !== card.id))}
+              >
+                <Foil c={card} />
+                <small>
+                  {starterIds.has(card.id) ? "Titular, tirar" : "Tirar"}
+                </small>
+              </button>
+            ) : (
+              <div key={i} className="utv2-slot">
+                Vaga {i + 1}
+              </div>
+            );
+          })}
+        </div>
+        <div className="flex">
           <button
             className="action"
-            disabled={!v.valid || !!s.liveMatch}
+            disabled={!v.valid || entry.completed || !!s.liveMatch}
             onClick={submit}
           >
-            Concluir DME
-          </button>{" "}
-          <button onClick={() => pick([])}>Limpar</button>
+            {entry.completed ? "DME concluído" : "Entregar cinco cartas"}
+          </button>
+          <button disabled={entry.completed} onClick={suggest}>
+            Auto-sugerir elegíveis
+          </button>
+          <button disabled={!ids.length} onClick={() => change([])}>
+            Limpar
+          </button>
+        </div>
+        <p role="status">{note}</p>
+        {starters && (
+          <p className="bad">Titulares que deixarão o elenco: {starters}.</p>
+        )}
+      </section>
+      <div className="split">
+        <section>
+          <h2>
+            Requisitos{" "}
+            <small>
+              {v.checks.filter((c) => c.met).length} de {v.checks.length}
+            </small>
+          </h2>
+          {v.checks.map((c) => (
+            <Bar
+              key={c.label}
+              label={c.label}
+              value={Math.min(c.current, c.target)}
+              max={c.target}
+              text={`${c.current}/${c.target}${c.met ? " ✓" : ""}`}
+              tone={c.met ? "good" : undefined}
+            />
+          ))}
+          {ids.length > 0 &&
+            v.reasons
+              .filter((r) => !v.checks.some((c) => r.startsWith(c.label)))
+              .map((r) => <p key={r}>{r}</p>)}
         </section>
         <section>
-          <h2>Requisitos</h2>
-          {v.checks.map((c) => (
-            <div
-              key={c.label}
-              className={"row line " + (c.met ? "good" : "bad")}
-            >
-              <b>
-                {c.met ? "✓" : "×"} {c.label}
-              </b>
-              {c.current}/{c.target}
-            </div>
-          ))}
-          {v.reasons
-            .filter((r) => !v.checks.some((c) => r.startsWith(c.label)))
-            .map((r) => (
-              <p key={r}>{r}</p>
-            ))}
+          <h2>Prêmio</h2>
+          <RewardDetail reward={challenge.reward} />
+          <p>
+            As cinco cartas são consumidas em definitivo.
+            {entry.classic && " Este DME não aceita titulares."}
+          </p>
         </section>
       </div>
+      <h2 className="division">
+        Suas cartas <small>{usable.length} podem entrar</small>
+      </h2>
+      {!entry.classic && (
+        <button
+          aria-pressed={!bench}
+          className={bench ? "" : "on"}
+          onClick={() => onlyBench(!bench)}
+        >
+          Incluir titulares
+        </button>
+      )}
+      {!usable.length && (
+        <p>
+          Nenhuma reserva livre. <a href="#ut/packs">Abrir packs</a>
+        </p>
+      )}
       <div className="cards">
-        {s.clubCards.map((c) => (
-          <button
-            key={c.id}
-            aria-pressed={ids.includes(c.id)}
-            className={ids.includes(c.id) ? "on" : ""}
-            onClick={() =>
-              pick(
-                ids.includes(c.id)
-                  ? ids.filter((id) => id !== c.id)
-                  : [...ids, c.id],
-              )
-            }
-          >
-            <Foil c={c} />
-            {Object.values(s.activeSquad).includes(c.id)
-              ? "Titular"
-              : "Reserva"}{" "}
-            {ids.includes(c.id) && "✓"}
-          </button>
-        ))}
+        {usable.slice(0, shown).map((c) => {
+          const on = ids.includes(c.id);
+          return (
+            <button
+              key={c.id}
+              aria-pressed={on}
+              className={on ? "on" : ""}
+              disabled={!on && ids.length >= 5}
+              onClick={() =>
+                change(on ? ids.filter((id) => id !== c.id) : [...ids, c.id])
+              }
+            >
+              <Foil c={c} />
+              {starterIds.has(c.id) ? "Titular" : "Reserva"}
+              {on && ", no DME"}
+            </button>
+          );
+        })}
       </div>
+      {usable.length > shown && (
+        <button onClick={() => more(shown + PAGE)}>Mostrar mais</button>
+      )}
     </>
   );
 }

@@ -10,7 +10,7 @@ import type { UtCard, UtCardTemplate, UtRarity, UtResult, UtState } from './type
 export type CapsuleRarity = 'PAPER' | 'FOIL' | 'HOLO' | 'GOLD';
 /** Ícone Histórico é o topo: acabamento GOLD, carta LENDA. */
 export type CapsuleTier = CapsuleRarity | 'ICONE';
-export type UtCapsuleId = 'MAJOR' | 'ICONES' | 'SUICO';
+export type UtCapsuleId = 'MAJOR' | 'AUTOGRAFOS' | 'ICONES' | 'SUICO';
 
 const TIERS: CapsuleTier[] = ['PAPER', 'FOIL', 'HOLO', 'GOLD', 'ICONE'];
 /** PAPER = BASE, FOIL = DESTAQUE, HOLO = MVP EVENTO, GOLD = MAJOR FOIL, ICONE = LENDA. */
@@ -32,6 +32,7 @@ const odds = (paper: number, foil: number, holo: number, gold: number, icone: nu
 
 export const UT_CAPSULE_CATALOG: UtCapsule[] = [
   { id: 'MAJOR', name: 'Cápsula do Major', description: 'Um adesivo por giro, do papel ao ouro.', price: 6_000, odds: odds(0.65, 0.26, 0.07, 0.017, 0.003) },
+  { id: 'AUTOGRAFOS', name: 'Cápsula de Autógrafos', description: 'Assinaturas de quem joga o Major. Nunca sai papel.', price: 14_000, odds: odds(0, 0.72, 0.22, 0.052, 0.008) },
   { id: 'ICONES', name: 'Cápsula Ícones Históricos', description: 'A maior chance de FalleN 2016, coldzera 2016, s1mple 2021 e donk 2024.', price: 45_000, odds: odds(0, 0.45, 0.35, 0.13, 0.07) },
   { id: 'SUICO', name: 'Cápsula do Major de Fim de Semana', description: 'Só para quem fecha 3 vitórias no suíço. No mínimo HOLO.', price: null, odds: odds(0, 0, 0.55, 0.33, 0.12) },
 ];
@@ -98,6 +99,19 @@ export function spinCapsule(capsuleId: UtCapsuleId, seed: number): CapsuleSpin |
   const reel = Array.from({ length: REEL_LENGTH }, () => rollDrop(capsule, rng));
   const winnerIndex = WINNER_RANGE[0] + Math.floor(rng() * (WINNER_RANGE[1] - WINNER_RANGE[0] + 1));
   return { reel, winnerIndex, reward: reel[winnerIndex] };
+}
+
+/** Os melhores itens que esta cápsula pode dar, com a chance exata de cada um por giro. */
+export function capsuleHighlights(capsuleId: UtCapsuleId, count = 6): (CapsuleDrop & { chance: number })[] {
+  const capsule = getUtCapsule(capsuleId);
+  if (!capsule) return [];
+  return TIERS.filter((t) => capsule.odds[t] > 0).flatMap((tier) => {
+    const pool = byRarity.get(cardRarityOf(tier))!;
+    const weight = tier === 'ICONE' ? iconWeight : pullWeight;
+    const total = pool.reduce((sum, t) => sum + weight(t), 0);
+    return pool.map((t) => ({ ...toDrop(t), chance: (capsule.odds[tier] * weight(t)) / total }));
+  }).sort((a, b) => rarityRank(b.rarity) - rarityRank(a.rarity) || b.overall - a.overall)
+    .filter((d, i, all) => all.findIndex((x) => x.nick === d.nick) === i).slice(0, count);
 }
 
 type SpinResult = UtResult<{ reel: CapsuleDrop[]; winnerIndex: number; reward: CapsuleDrop | null; card: UtCard | null }>;

@@ -45,7 +45,13 @@ export default function Foil({
   children?: ReactNode;
 }) {
   return (
-    <div className={"foil " + c.rarity + (c.isOnFire ? " fire" : "")}>
+    <div className={
+        "foil " +
+        c.rarity +
+        (c.isOnFire ? " fire" : "") +
+        (c.evo ? (c.evo.completed ? " utv2-evolved" : " utv2-evolving") : "")
+      }
+    >
       <CardPortrait
         nick={c.nick}
         club={c.realClubId}
@@ -69,6 +75,13 @@ export default function Foil({
           ◆ {PLAY_STYLES[id].name}
         </small>
       ))}
+      {c.evo && (
+        <b className="utv2-evo-mark">
+          {c.evo.completed
+            ? `EVO completa, era ${c.evo.baseOverall}`
+            : `EVO etapa ${c.evo.stage + 1}`}
+        </b>
+      )}
       {c.isOnFire && <b>Em chamas +{c.fireBoost}</b>}
       {children}
     </div>
