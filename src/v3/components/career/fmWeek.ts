@@ -3,8 +3,7 @@ import { t, formatNumber } from "../../i18n";
 import * as F from "../../engine/career/fmCareer";
 import { ACTIVE_DUTY_MAPS } from "../../data/maps";
 import {
-  getActiveTournamentForWeek,
-  SEASON_CALENDAR,
+  getCalendarWeek,
   VENUE_THEMES,
 } from "../../data/tournaments";
 import type { MapId } from "../../types";
@@ -14,18 +13,17 @@ export const mapName = (id: string) =>
 export const mapCode = (id: string) =>
   ACTIVE_DUTY_MAPS.find((m) => m.id === id)?.code ?? id.slice(3, 6);
 
-export type WeekAction =
-  "RETOMAR" | "RESULTADO" | "AVANCAR_JOGADO" | "JOGAR" | "AVANCAR_PAUSA";
-
 export function fmWeek(s: F.FmCareerState) {
   const club = F.getUserClub(s),
-    tournament = getActiveTournamentForWeek(s),
-    opponent = F.getNextFmOpponent(s),
+    // Depois do jogo vale o registro: a queda no VRS já pode ter trocado o evento e o rival da semana.
+    context = F.getDayContext(s),
+    { fixture } = context,
+    tournament =
+      getCalendarWeek(s.week).tournaments.find((e) => e.id === fixture?.tournamentId) ?? null,
+    opponent = s.clubs.find((c) => c.id === fixture?.opponentId) ?? null,
     played = F.hasPlayedThisWeek(s),
     live = s.liveMatch,
-    lastThisWeek = played
-      ? s.matchHistory.find((m) => m.season === s.season && m.week === s.week)
-      : undefined,
+    lastThisWeek = context.record ?? undefined,
     vetoStarted = s.veto.steps.length > 0,
     mapId: MapId =
       live?.mapId ??
@@ -38,20 +36,10 @@ export function fmWeek(s: F.FmCareerState) {
     mean = (of: (p: (typeof starters)[number]) => number) =>
       starters.reduce((sum, p) => sum + of(p), 0) /
       Math.max(1, starters.length),
-    board = F.getBoardReport(s),
-    action: WeekAction =
-      live && !live.finished
-        ? "RETOMAR"
-        : live?.finished
-          ? "RESULTADO"
-          : played
-            ? "AVANCAR_JOGADO"
-            : tournament && opponent
-              ? "JOGAR"
-              : "AVANCAR_PAUSA",
-    lastWeek = s.week >= SEASON_CALENDAR.length;
+    board = F.getBoardReport(s);
   return {
     club,
+    context,
     tournament,
     venue: tournament ? VENUE_THEMES[tournament.venue] : null,
     opponent,
@@ -67,10 +55,6 @@ export function fmWeek(s: F.FmCareerState) {
     morale: mean((p) => p.morale),
     fatigue: mean((p) => p.fatigue),
     board,
-    action,
-    nextLabel: lastWeek
-      ? t("career.temporadaSemana1", { season: s.season + 1 })
-      : t("calendar.semana2", { week: s.week + 1 }),
   };
 }
 export type FmWeek = ReturnType<typeof fmWeek>;

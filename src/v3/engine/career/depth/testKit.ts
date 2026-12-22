@@ -1,7 +1,10 @@
 // Apoio dos testes dos sistemas de profundidade.
 import { expect } from 'vitest';
 import type { LiveMatchState } from '../../../types.ts';
-import { advanceCareerWeek, createFmCareer, finishFmCareerMatch, getDepth, getUserClub, startFmCareerMatch } from '../fmCareer.ts';
+import {
+  advanceCareerWeek, createFmCareer, delegateCurrentFixture, finishFmCareerMatch, getDayContext, getDecisionChoices, getDepth, getDiary, getUserClub, resolveDecision,
+  startFmCareerMatch, stepCareerDay,
+} from '../fmCareer.ts';
 import type { FmCareerState, FmDepthState } from '../fmCareer.ts';
 
 export const rich = (s: FmCareerState, balanceK = 50000): FmCareerState =>
@@ -32,4 +35,35 @@ export function expectHealthy(s: FmCareerState) {
   expect(s.finances.balanceK).toBe(getUserClub(s).balanceK);
   expect(s.finances.monthlyPayrollK).toBe(getUserClub(s).players.reduce((sum, p) => sum + p.salaryK, 0));
   expect(JSON.parse(JSON.stringify(s))).toEqual(s);
+}
+
+/** Sem sorteios opcionais: sobra só o calendário. */
+export const quiet = (s: FmCareerState): FmCareerState => ({ ...s, diary: { ...getDiary(s), cooldownUntil: { sale: 1e9, story: 1e9 } } });
+
+/** Um dia, dispensando ou aceitando o que aparecer no caminho. */
+export function pass(s: FmCareerState): FmCareerState {
+  let next = s;
+  for (let i = 0; i < 40; i++) {
+    const step = stepCareerDay(next);
+    expect(step.failed).toBeUndefined();
+    next = step.state;
+    if (step.moved) return next;
+    const stop = step.stop!;
+    expect(stop).toBeDefined();
+    if (stop.kind === 'FIXTURE') next = delegateCurrentFixture(next, getDayContext(next).fixture!.key);
+    else {
+      const choices = getDecisionChoices(next, stop.id);
+      expect([stop.kind, choices.length > 0]).toEqual([stop.kind, true]);
+      const done = resolveDecision(next, stop.id, choices.at(-1)!);
+      expect(done.state).not.toBe(next);
+      next = done.state;
+    }
+  }
+  throw new Error('dia sem saída');
+}
+
+export function noDiary(s: FmCareerState): FmCareerState {
+  const copy = { ...s };
+  delete copy.diary;
+  return copy;
 }

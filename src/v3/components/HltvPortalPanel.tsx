@@ -7,6 +7,9 @@ import HallOfFame from "./portal/HallOfFame";
 import PickemPanel from "./portal/PickemPanel";
 import type { PortalWorld } from "./portal/worlds";
 import { Empty, Tabs } from "./ui";
+import { fmHref } from "./career/fmRoutes";
+import { competitionIdOf } from "../engine/career/fmCareer";
+import { getCalendarWeek } from "../data/tournaments";
 
 const KIND: Record<HltvArticleKind, string> = {
   VIRADA: tk("hltv.partidas"),
@@ -40,6 +43,11 @@ const metricText = (m: HltvMetric, v: number) =>
       : m === "ADR"
         ? v.toFixed(1)
         : String(Math.round(v));
+/** Página do torneio dentro da carreira. */
+const cupHref = (season: number, week: number, id: string) => {
+  const event = getCalendarWeek(week).tournaments.find((x) => x.id === id);
+  return event ? fmHref("torneio", competitionIdOf(season, event)) : fmHref("calendario");
+};
 const signed = (n: number) => (n > 0 ? "+" + n : String(n));
 
 function News({ world, base }: { world: PortalWorld; base: string }) {
@@ -275,7 +283,7 @@ function Leaders({ world }: { world: PortalWorld }) {
     </>
   );
 }
-function Interviews({ world }: { world: PortalWorld }) {
+function Interviews({ world, focusId = "" }: { world: PortalWorld; focusId?: string }) {
   const { t } = useI18n();
   const life = world.life;
   if (!life)
@@ -284,11 +292,11 @@ function Interviews({ world }: { world: PortalWorld }) {
   return (
     <>
       <p>{t("hltv.apoioDaTorcidaCadaRespostaVira", { fanSupport: Math.round(world.hltv.fanSupport) })}</p>
-      {world.hltv.interviews.map((i) => {
+      {[...world.hltv.interviews].sort((a, b) => Number(b.id === focusId) - Number(a.id === focusId)).map((i) => {
         const answer = i.options.find((o) => o.id === i.answeredId),
           left = i.expiresAbsWeek - world.absWeek;
         return (
-          <section key={i.id}>
+          <section key={i.id} data-decide={i.id === focusId || undefined}>
             <small>{t("hltv.semana2", { outlet: i.outlet, reporter: i.reporter, week: i.week, status: i.status === "ABERTA" && (left > 0 ? (" " + t("hltv.respondeEmAteSem", { left })) : (" " + t("hltv.ultimaSemana"))) })}</small>
             <h2>{td(i.question)}</h2>
             {i.status === "ABERTA" ? (
@@ -370,6 +378,9 @@ function Tournaments({ world }: { world: PortalWorld }) {
           <section key={e.tournamentId} className={e.isUserEvent ? "mine" : ""}>
             <small>{t("hltv.tierK", { tier: e.tier, prizePoolK: formatNumber(e.prizePoolK), isUserEvent: e.isUserEvent && (" " + t("hltv.voceJogaAqui")) })}</small>
             <h2>{e.name}</h2>
+            {world.id === "carreira" && (
+              <a href={cupHref(world.season, world.week, e.tournamentId)}>{t("fm.overview.seeTournament")}</a>
+            )}
             <p>
               {td(e.stageLabel)} / {e.venueLabel}
             </p>
@@ -426,10 +437,13 @@ export default function HltvPortalPanel({
   world,
   base,
   section,
+  itemId = "",
 }: {
   world: PortalWorld;
   base: string;
   section: string;
+  /** Entrevista ou mensagem pedida pelo endereço. */
+  itemId?: string;
 }) {
   const { t } = useI18n();
   const life = world.life,
@@ -457,7 +471,7 @@ export default function HltvPortalPanel({
       {tab === "noticias" && <News world={world} base={base} />}
       {tab === "ranking" && <Ranking world={world} />}
       {tab === "lideres" && <Leaders world={world} />}
-      {tab === "entrevistas" && <Interviews world={world} />}
+      {tab === "entrevistas" && <Interviews world={world} focusId={itemId} />}
       {tab === "torneios" && <Tournaments world={world} />}
       {tab === "pickem" &&
         (life ? (
@@ -467,7 +481,7 @@ export default function HltvPortalPanel({
         ))}
       {tab === "celular" &&
         (life ? (
-          <PhonePanel life={life} />
+          <PhonePanel key={itemId} life={life} focusId={itemId} />
         ) : (
           <NeedsCareer title={t("backstage.celularDeBastidor")} what={t("hltv.receberMensagens")} />
         ))}

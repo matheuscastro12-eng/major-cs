@@ -65,11 +65,14 @@ export default function FmTacticsScreen({
   set,
   w,
   initialMap,
+  initialPane = "",
 }: {
   s: F.FmCareerState;
   set: (n: F.FmCareerState) => void;
   w: FmWeek;
   initialMap: string;
+  /** "veto" ou "treino" no quarto segmento do endereço. */
+  initialPane?: string;
 }) {
   const { t } = useI18n();
   const [map, view] = useState<MapId>(
@@ -77,8 +80,10 @@ export default function FmTacticsScreen({
       ? (initialMap as MapId)
       : w.mapId,
   );
-  const [pane, show] = useState<Pane>("board"),
-    [trainMap, setTrainMap] = useState<MapId>(w.mapId);
+  const [pane, show] = useState<Pane>(
+      initialPane === "veto" ? "pool" : initialPane === "treino" ? "train" : "board",
+    ),
+    [trainMap, setTrainMap] = useState<MapId>(initialMap ? map : w.mapId);
   return (
     <div className="fm-tactics-page">
       <div className="fm-page-head">

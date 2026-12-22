@@ -2,6 +2,7 @@ import { useI18n, td, tk } from "../../i18n";
 import * as F from "../../engine/career/fmCareer";
 import { keys, Meter, type Props } from "./Depth";
 import { MAP_IDS } from "../../data/maps";
+import { dayFull } from "./fmText";
 import { mapName } from "./fmWeek";
 const roles = {
   ASSISTENTE_TATICO: tk("staff.coachAssistente"),
@@ -18,11 +19,17 @@ const stats = (a: ReturnType<typeof F.getStaffAttributes>) => (
     ))}
   </div>
 );
-export default function StaffSchedulePanel({ s, set }: Props) {
+export default function StaffSchedulePanel({ s, set, focusBlock = null }: Props & { focusBlock?: number | null }) {
   const { t } = useI18n();
   const w = F.getWeeklySchedule(s),
     rivals = s.clubs.filter((c) => F.canScrimAgainst(s, c.id).ok),
-    team = F.getUserClub(s);
+    team = F.getUserClub(s),
+    { day } = F.getDiary(s),
+    done = F.getDiary(s).weekTraining,
+    mask = done?.weekAbs === F.absWeek(s) ? done.doneMask : 0,
+    ran = (i: number) => (mask & (1 << i)) !== 0,
+    // A agenda roda sozinha, um bloco por dia: aqui só se vê qual vem a seguir.
+    next = F.canRunSchedule(s) ? w.blocks.findIndex((_, i) => i >= day && !ran(i)) : -1;
   return (
     <div className="depth">
       <h1>{t("career.comissaoEAgenda")}</h1>
@@ -30,6 +37,7 @@ export default function StaffSchedulePanel({ s, set }: Props) {
         <div className="drow">
           <h2>{t("staff.semana", { week: s.week, value: w.active ? t("staff.automatica") : t("staff.manual") })}</h2>
           <button
+            disabled={w.active && mask > 0}
             onClick={() =>
               set(
                 w.active
@@ -37,22 +45,22 @@ export default function StaffSchedulePanel({ s, set }: Props) {
                   : F.setWeeklySchedule(s, w.blocks),
               )
             }
-          >{t("staff.agenda", { value: w.active ? t("staff.desativar") : t("staff.ativar") })}</button>
-          <button
-            className="action"
-            disabled={!F.canRunSchedule(s)}
-            onClick={() => set(F.runWeeklySchedule(s))}
-          >{t("staff.executarSemana")}</button>
+          >{w.active ? t("staff.agenda", { value: t("staff.desativar") }) : t("fm.staff.use")}</button>
         </div>
-        {w.active && !F.canRunSchedule(s) && (
+        {next >= 0 && (
+          <p>{t("fm.staff.next", { day: dayFull(next), label: td(F.TRAINING_BLOCKS[w.blocks[next].kind].label) })}</p>
+        )}
+        {mask > 0 && <p>{t("fm.staff.locked")}</p>}
+        {w.active && mask === 0 && !F.canRunSchedule(s) && (
           <p>{t("staff.treinoDaSemanaJaRealizado")}</p>
         )}
         {w.blocks.map((b, i) => (
-          <div className="drow" key={i}>
+          <div className="drow" key={i} data-decide={i === focusBlock || undefined}>
             <b>{[t("staff.seg"), t("staff.ter"), t("staff.qua"), t("staff.qui"), t("staff.sex")][i]}</b>
             <select
               aria-label={t("staff.bloco", { value: (i + 1) })}
               value={b.kind}
+              disabled={ran(i)}
               onChange={(e) =>
                 set(
                   F.setTrainingBlock(s, i, {
@@ -71,6 +79,7 @@ export default function StaffSchedulePanel({ s, set }: Props) {
               <select
                 aria-label={t("tactics.mapa")}
                 value={b.mapId ?? s.selectedMapId}
+                disabled={ran(i)}
                 onChange={(e) =>
                   set(
                     F.setTrainingBlock(s, i, {
@@ -91,6 +100,7 @@ export default function StaffSchedulePanel({ s, set }: Props) {
               <select
                 aria-label={t("staff.adversario")}
                 value={b.opponentId ?? ""}
+                disabled={ran(i)}
                 onChange={(e) =>
                   set(
                     F.scheduleScrim(
@@ -110,7 +120,7 @@ export default function StaffSchedulePanel({ s, set }: Props) {
                 ))}
               </select>
             )}
-            <small>{td(F.TRAINING_BLOCKS[b.kind].effect)}</small>
+            <small>{ran(i) ? t("fm.staff.done") : td(F.TRAINING_BLOCKS[b.kind].effect)}</small>
           </div>
         ))}
         {F.getDepth(s)

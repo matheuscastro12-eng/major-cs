@@ -107,7 +107,7 @@ export function Offer({
     </details>
   );
 }
-export function Deals({ s, set }: Props) {
+export function Deals({ s, set, focusId = "" }: Props & { focusId?: string }) {
   const { t } = useI18n();
   const d = F.getDepth(s),
     wars = d.biddingWars.filter((w) => w.status === "ABERTA"),
@@ -125,7 +125,7 @@ export function Deals({ s, set }: Props) {
               (x) => x.id === trial2.playerId,
             );
           return (
-            <div key={trial2.id}>
+            <div key={trial2.id} data-decide={trial2.id === focusId || undefined}>
               <div className="drow">
                 <b>{trial2.playerNick}</b>{t("deals.semRestantes", { weeksLeft: trial2.weeksLeft })}<button
                   onClick={() =>
@@ -143,7 +143,7 @@ export function Deals({ s, set }: Props) {
           const min = F.minimumCoverK(s, w),
             bidK = Math.max(min, w.userBidK + 1);
           return (
-            <div key={w.id}>
+            <div key={w.id} data-decide={w.id === focusId || undefined}>
               <div className="drow">
                 <b>
                   {w.playerNick} · ${w.userBidK}k

@@ -30,7 +30,11 @@ import {
   clubMetaEdge, createDemoRoom, createLegacyStaff, createMeta, expireComms, getActiveCounter, leakComms, legacyCoachSkill, maybeLeakComms,
   rollMetaPatch, tacticalMetaEdge, trackAlumni,
 } from './depthMechanics.ts';
+import { canRunSchedule } from './depth/staff.ts';
+import { quickMatchReport } from './quickMatch.ts';
 import { hydrateDepth } from './depth/state.ts';
+import { hasOwnBracket, standingsForBoard } from './competition.ts';
+import { getDiary, hydrateDiary, MATCH_DAY } from './diary.ts';
 import {
   absWeek, benchOf, getUserClub, lineupStrength, mean, rngFor, shiftBoard, startersOf, updateUserPlayers, vrsExpectation, winProbability,
 } from './shared.ts';
@@ -90,7 +94,7 @@ function replayHistory(hall: HallOfFameState, state: FmCareerState): HallOfFameS
  */
 export function migrateFmCareer(saved: CoreFmCareer): FmCareerState {
   const { hltv, boardroom, demoRoom, meta, comms, legacy, immersion } = saved;
-  if (hltv && boardroom && demoRoom && meta && comms && legacy && immersion) return hydrateDepth(saved as FmCareerState);
+  if (hltv && boardroom && demoRoom && meta && comms && legacy && immersion) return hydrateDiary(hydrateDepth(saved as FmCareerState), canRunSchedule);
   const core = saved as FmCareerState;
   const club = getUserClub(core);
   const star = starOf(club);
@@ -110,7 +114,7 @@ export function migrateFmCareer(saved: CoreFmCareer): FmCareerState {
   if (!comms) next = leakComms(next, 'abertura', 'LIDERANCA');
   next = trackAlumni(next);
   // Carreira antiga já no Major, ou com vaga, recebe os stickers que teria ganhado.
-  return hydrateDepth(withCovers(syncMajorStickers(next)));
+  return hydrateDiary(hydrateDepth(withCovers(syncMajorStickers(next))), canRunSchedule);
 }
 
 const withCovers = (state: FmCareerState): FmCareerState => withImmersion(state, { hall: archiveCovers(state.immersion.hall, state.hltv.articles) });
@@ -192,6 +196,12 @@ export function spreadFmMatch(
   const lines: HltvStatLine[] = summary
     ? summary.players.map((p) => ({ playerId: p.id, rating: p.rating, adr: p.adr, kast: p.kast, impact: p.impact, clutches: p.clutchesWon }))
     : [...simulateStatLines(startersOf(user), won, rng), ...simulateStatLines(startersOf(opponent), !won, rng)];
+  if (match) {
+    next = { ...next };
+    delete next.quickMatch;
+  } else {
+    next = { ...next, quickMatch: quickMatchReport(before, next, lines) };
+  }
   const teamRating = mean(lines.filter((l) => isMine(l.playerId)).map((l) => l.rating));
   const pickem = matchPickem(before, opponent, tournament.crowdSize);
 
@@ -249,7 +259,7 @@ export type RivalPairing = { aId: string; bId: string; aWon: boolean };
 /** Placar e evento de cada jogo entre rivais. O vencedor é o da simulação; aqui só ganha forma. */
 function toResults(state: FmCareerState, pairings: RivalPairing[]): HltvResult[] {
   const rng = rngFor(state, 'placares');
-  const events = getCalendarWeek(state.week).tournaments.filter((t) => t.kind !== 'PAUSA').sort((a, b) => a.tier - b.tier);
+  const events = getCalendarWeek(state.week).tournaments.filter((t) => t.kind !== 'PAUSA' && !hasOwnBracket(state, t)).sort((a, b) => a.tier - b.tier);
   const club = (id: string) => state.clubs.find((c) => c.id === id)!;
   return pairings.map(({ aId, bId, aWon }) => {
     const loser = 3 + Math.floor(rng() * 9);
@@ -288,13 +298,18 @@ function publishTransfers(state: FmCareerState, ended: Pick<FmCareerState, 'seas
 /** O que o Pick'Em do Major lê da carreira. */
 export const fmPickemWorld = (state: FmCareerState): PickemWorld => ({
   season: state.season, week: state.week, majorSpot: state.majorSpot, majorRun: state.majorRun, clubs: state.clubs, userClubId: state.userClubId,
-  seed: state.userClubId, playedThisWeek: state.lastMatchAbsWeek === absWeek(state),
+  seed: state.userClubId,
+  // Fora do Major, a tabela sai no sábado: a cartela fecha com ela.
+  playedThisWeek: state.lastMatchAbsWeek === absWeek(state) || (getDiary(state).day >= MATCH_DAY && getActiveTournamentForWeek(state)?.kind !== 'MAJOR'),
 });
 
 function settlePickem(state: FmCareerState): ImmersionState['pickem'] {
   const { pickem } = state.immersion;
-  const boards = settleBoards(pickem.boards ?? [], fmPickemWorld(state));
-  return boards === pickem.boards || !boards.length ? pickem : { ...pickem, boards };
+  const before = pickem.boards ?? [];
+  // Cartela com os mesmos 16 do torneio lê a tabela dele; com outra lista, simula a sua.
+  const boards = settleBoards(before, fmPickemWorld(state)).map((b, i) =>
+    (b === before[i] || !b.standings ? b : { ...b, standings: standingsForBoard(state, b.season, b.cycle, b.field) ?? b.standings }));
+  return boards.every((b, i) => b === before[i]) ? pickem : { ...pickem, boards };
 }
 
 /** Semana nova. state já está nela, com adversário definido; ended é a que acabou. */

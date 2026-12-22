@@ -12,10 +12,10 @@ const FROM: Record<PhoneSender, string> = {
   AMIGO: tk("backstage.amizade"),
 };
 /** Celular de bastidor: conversas de um lado, a rede do outro. */
-export function PhonePanel({ life }: { life: PortalLife }) {
+export function PhonePanel({ life, focusId }: { life: PortalLife; focusId?: string }) {
   const { t } = useI18n();
   const phone = life.immersion.phone,
-    [picked, open] = useState<string | null>(null),
+    [picked, open] = useState<string | null>(focusId || null),
     chat =
       phone.messages.find((m) => m.id === picked) ??
       phone.messages.find((m) => !m.read) ??
