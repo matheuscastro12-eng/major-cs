@@ -364,13 +364,12 @@ export const PBR_INFO: Record<PbrKind, { mean: [r: number, g: number, b: number]
   concrete_wall_001: { mean: [0.295, 0.279, 0.247], rough: 0.42, metres: 3.2 },
   cobblestone_04: { mean: [0.126, 0.103, 0.077], rough: 0.96, metres: 1.9 },
   wood_planks: { mean: [0.195, 0.099, 0.038], rough: 0.86, metres: 1.3 },
-  sandstone_brick_wall_01: { mean: [0.074, 0.041, 0.025], rough: 0.87, metres: 2.4 },
   seaworn_sandstone_brick: { mean: [0.261, 0.191, 0.122], rough: 0.77, metres: 2.2 },
   rusty_metal_02: { mean: [0.413, 0.289, 0.137], rough: 0.42, metres: 1.6 },
 };
 
 /** Conjuntos que trazem oclusão própria (ao.webp). Nos outros ela sai do vão escuro da foto. */
-export const PBR_WITH_AO: readonly PbrKind[] = ['sandstone_brick_wall_01', 'seaworn_sandstone_brick', 'rusty_metal_02'];
+export const PBR_WITH_AO: readonly PbrKind[] = ['seaworn_sandstone_brick', 'rusty_metal_02'];
 
 export interface PbrTextures { diff: THREE.Texture; nor: THREE.Texture; rough: THREE.Texture; ao?: THREE.Texture }
 export const texturesOf = (set: PbrTextures): THREE.Texture[] => Object.values(set) as THREE.Texture[];
