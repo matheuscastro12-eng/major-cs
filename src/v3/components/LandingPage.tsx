@@ -1,3 +1,4 @@
+import { useI18n, td, tk } from "../i18n";
 import { useState } from "react";
 import { REAL_CLUBS, getClubById } from "../data/realTeams";
 import { Icon } from "./CsIcons";
@@ -7,29 +8,30 @@ const modes = [
   [
     "carreira",
     "manager",
-    "Manager",
-    "Comande um clube do circuito mundial.",
+    tk("app.manager"),
+    tk("landing.comandeUmClubeDoCircuitoMundial"),
     "Tática",
-    "Carreira de técnico",
+    tk("landing.carreiraDeTecnico"),
   ],
   [
     "solo",
     "solo",
-    "Jogador solo",
-    "Da academia brasileira ao Tier 1.",
+    tk("app.jogadorSolo"),
+    tk("landing.daAcademiaBrasileiraAoTier1"),
     "AWP",
-    "Carreira de atleta",
+    tk("landing.carreiraDeAtleta"),
   ],
   [
     "ut",
     "ut",
-    "Ultimate Team",
-    "Colecione cartas e dispute a Arena PvP.",
+    tk("app.ultimateTeam"),
+    tk("landing.colecioneCartasEDisputeAArena"),
     "Cartas",
-    "Online",
+    tk("landing.online"),
   ],
 ];
 export function Modes({ saves }: { saves?: boolean[] }) {
+  const { t } = useI18n();
   return (
     <div className="modes">
       {modes.map(([url, art, name, desc, icon, type], i) => (
@@ -39,18 +41,16 @@ export function Modes({ saves }: { saves?: boolean[] }) {
             <span className="modeIndex">
               <Icon name={icon} size={22} /> 0{i + 1}
             </span>
-            <small>{type}</small>
-            <h3>{name}</h3>
-            <span>{desc}</span>
+            <small>{td(type)}</small>
+            <h3>{td(name)}</h3>
+            <span>{td(desc)}</span>
             <b>
-              {saves ? (saves[i] ? "Continuar save" : "Novo save") : "Jogar"}{" "}
+              {saves ? (saves[i] ? t("career.continuarSave") : t("landing.novoSave")) : t("landing.jogar")}{" "}
               <Icon name="Avançar" />
             </b>
           </a>
           {!i && (
-            <a className="journey" href="#carreira/brasil">
-              Jornada Brasil → Major
-            </a>
+            <a className="journey" href="#carreira/brasil">{t("career.jornadaBrasilMajor")}</a>
           )}
         </article>
       ))}
@@ -66,11 +66,12 @@ const covers = [
   ["falcons", "NiKo", "karrigan", "m0NESY"],
 ];
 function Spotlight() {
+  const { t } = useI18n();
   const [index, select] = useState(0);
   const [id, ...players] = covers[index];
   const club = getClubById(id)!;
   return (
-    <div className="spotlight" aria-label="Clubes em destaque">
+    <div className="spotlight" aria-label={t("landing.clubesEmDestaque")}>
       <div className="cast" key={id}>
         {players.map((nick) => (
           <Portrait key={nick} nick={nick} displayClubId={id} size="lg" />
@@ -79,19 +80,19 @@ function Spotlight() {
       <div className="lowerThird">
         <Logo id={id} />
         <div aria-live="polite">
-          <small>Em destaque</small>
+          <small>{t("landing.emDestaque")}</small>
           <strong>
-            {club.name} <span>#{club.vrsRank} VRS</span>
+            {club.name} <span>{t("landing.vrs", { vrsRank: club.vrsRank })}</span>
           </strong>
         </div>
         <button
-          aria-label="Clube anterior"
+          aria-label={t("landing.clubeAnterior")}
           onClick={() => select((index + covers.length - 1) % covers.length)}
         >
           <Icon name="Voltar" />
         </button>
         <button
-          aria-label="Próximo clube"
+          aria-label={t("landing.proximoClube")}
           onClick={() => select((index + 1) % covers.length)}
         >
           <Icon name="Avançar" />
@@ -101,68 +102,58 @@ function Spotlight() {
   );
 }
 export default function LandingPage() {
+  const { t } = useI18n();
   return (
     <>
       <div className="hero">
         <div className="heroCopy">
-          <small>
-            Counter-Strike 2 <span>/</span> Temporada 2026
-          </small>
+          <small>{t("landing.counterStrike2")}{" "}<span>/</span>{" "}{t("landing.temporada2026")}</small>
           <h1>
             Road to
             <br />
             <em>Major</em>
           </h1>
-          <p>
-            Do primeiro veto ao último clutch.
-            <br />
-            Escreva seu nome na história do Major.
-          </p>
-          <a className="action" href="#hub">
-            Entrar no hub <Icon name="Avançar" size={20} />
+          <p>{t("landing.doPrimeiroVetoAoUltimoClutch")}<br />{t("landing.escrevaSeuNomeNaHistoriaDo")}</p>
+          <a className="action" href="#hub">{t("landing.entrarNoHub")}{" "}<Icon name="Avançar" size={20} />
           </a>
         </div>
         <Spotlight />
       </div>
       <a className="ticker" href="#hltv/ranking">
-        <strong>
-          Circuito <em>2026</em>
+        <strong>{t("landing.circuito")}{" "}<em>2026</em>
         </strong>
         <span>
           {REAL_CLUBS.slice(0, 12).map((c) => (
             <Logo key={c.id} id={c.id} />
           ))}
         </span>
-        <b>
-          {REAL_CLUBS.length} clubes <Icon name="Avançar" />
+        <b>{t("landing.clubes", { count: REAL_CLUBS.length })}{" "}<Icon name="Avançar" />
         </b>
       </a>
       <main>
-        <h2 className="division">
-          Escolha seu modo <small>03 / Saves independentes</small>
+        <h2 className="division">{t("landing.escolhaSeuModo")}{" "}<small>{t("landing.03SavesIndependentes")}</small>
         </h2>
         <Modes />
-        <h2 className="division">
-          Fora do servidor <small>Acesso livre</small>
+        <h2 className="division">{t("landing.foraDoServidor")}{" "}<small>{t("landing.acessoLivre")}</small>
         </h2>
         <div className="grid shortcuts">
           {[
             [
               "#hltv/noticias",
-              "HLTV Vivo",
-              "Manchetes, ranking mundial e líderes em cinco métricas.",
+              t("app.hltvVivo"),
+              t("landing.manchetesRankingMundialELideresEm"),
               "Rede",
             ],
             [
               "#hltv/hall",
-              "Hall da Fama",
-              "Seus maiores lances em replay 3D, grafites e stickers.",
+              t("app.hallDaFama"),
+              t("landing.seusMaioresLancesEmReplay3d"),
               "MAJOR",
             ],
             [
               "#perfil",
-              "Perfil",
-              "Credencial, clube favorito, tema e troféus.",
+              t("career.perfil"),
+              t("landing.credencialClubeFavoritoTemaETrofeus"),
               "Equipe",
             ],
           ].map(([href, name, text, icon]) => (
@@ -171,7 +162,7 @@ export default function LandingPage() {
                 <Icon name={icon} size={22} />
                 {name}
               </strong>
-              {text}
+              {td(text)}
             </a>
           ))}
         </div>

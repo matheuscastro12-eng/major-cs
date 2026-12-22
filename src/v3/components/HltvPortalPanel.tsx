@@ -1,3 +1,4 @@
+import { useI18n, td, tk, formatNumber } from "../i18n";
 import { useState } from "react";
 import type { HltvArticleKind, HltvMetric } from "../engine/hltv/hltvEngine";
 import { PhonePanel } from "./BackstageOverlays";
@@ -8,28 +9,28 @@ import type { PortalWorld } from "./portal/worlds";
 import { Empty, Tabs } from "./ui";
 
 const KIND: Record<HltvArticleKind, string> = {
-  VIRADA: "Partidas",
-  COLAPSO: "Partidas",
-  ATROPELO: "Partidas",
-  RESULTADO: "Partidas",
-  ZEBRA: "Partidas",
-  CLUTCH: "Lances",
-  ACE: "Lances",
-  MVP: "Lances",
-  TITULO: "Circuito",
-  RANKING: "Circuito",
-  CIRCUITO: "Circuito",
-  META: "Circuito",
-  MERCADO: "Mercado",
-  ENTREVISTA: "Entrevistas",
-  EDITORIAL: "Editorial",
+  VIRADA: tk("hltv.partidas"),
+  COLAPSO: tk("hltv.partidas"),
+  ATROPELO: tk("hltv.partidas"),
+  RESULTADO: tk("hltv.partidas"),
+  ZEBRA: tk("hltv.partidas"),
+  CLUTCH: tk("hltv.lances"),
+  ACE: tk("hltv.lances"),
+  MVP: tk("hltv.lances"),
+  TITULO: tk("hltv.circuito"),
+  RANKING: tk("hltv.circuito"),
+  CIRCUITO: tk("hltv.circuito"),
+  META: tk("hltv.circuito"),
+  MERCADO: tk("career.mercado"),
+  ENTREVISTA: tk("hltv.entrevistas"),
+  EDITORIAL: tk("hltv.editorial"),
 };
 const METRICS: { id: HltvMetric; label: string; hint: string }[] = [
-  { id: "RATING", label: "Rating 2.1", hint: "Nota geral por mapa" },
-  { id: "ADR", label: "ADR", hint: "Dano médio por round" },
-  { id: "KAST", label: "KAST", hint: "Rounds em que fez diferença" },
-  { id: "IMPACT", label: "Impact", hint: "Multikills e aberturas" },
-  { id: "CLUTCHES", label: "Clutches", hint: "1vX vencidos" },
+  { id: "RATING", label: tk("hltv.rating21"), hint: tk("hltv.notaGeralPorMapa") },
+  { id: "ADR", label: "ADR", hint: tk("hltv.danoMedioPorRound") },
+  { id: "KAST", label: "KAST", hint: tk("hltv.roundsEmQueFezDiferenca") },
+  { id: "IMPACT", label: tk("hltv.impact"), hint: tk("hltv.multikillsEAberturas") },
+  { id: "CLUTCHES", label: tk("hltv.clutches"), hint: tk("hltv.1vxVencidos") },
 ];
 const metricText = (m: HltvMetric, v: number) =>
   m === "RATING" || m === "IMPACT"
@@ -42,20 +43,21 @@ const metricText = (m: HltvMetric, v: number) =>
 const signed = (n: number) => (n > 0 ? "+" + n : String(n));
 
 function News({ world, base }: { world: PortalWorld; base: string }) {
-  const [filter, pick] = useState("Todas"),
+  const { t } = useI18n();
+  const [filter, pick] = useState(""),
     all = world.hltv.articles,
-    kinds = ["Todas", ...new Set(all.map((a) => KIND[a.kind]))],
+    kinds = ["", ...new Set(all.map((a) => KIND[a.kind]))],
     // Um filtro que ficou sem matéria não pode deixar a página vazia.
-    active = kinds.includes(filter) ? filter : "Todas",
-    list = all.filter((a) => active === "Todas" || KIND[a.kind] === active),
+    active = kinds.includes(filter) ? filter : "",
+    list = all.filter((a) => !active || KIND[a.kind] === active),
     cover = list.reduce<(typeof list)[number] | null>(
       (best, a) => (!best || a.weight > best.weight ? a : best),
       null,
     );
-  if (!cover) return <Empty>Nenhuma matéria publicada ainda.</Empty>;
+  if (!cover) return <Empty>{t("hltv.nenhumaMateriaPublicadaAinda")}</Empty>;
   return (
     <>
-      <div className="flex filters" role="group" aria-label="Categoria">
+      <div className="flex filters" role="group" aria-label={t("hltv.categoria")}>
         {kinds.map((k) => (
           <button
             key={k}
@@ -63,7 +65,7 @@ function News({ world, base }: { world: PortalWorld; base: string }) {
             aria-pressed={k === active}
             onClick={() => pick(k)}
           >
-            {k}
+            {k ? td(k) : t("hltv.todas")}
           </button>
         ))}
       </div>
@@ -71,10 +73,8 @@ function News({ world, base }: { world: PortalWorld; base: string }) {
         <div>
           <article className="cover">
             <div className="coverPhoto">
-              <small>
-                Capa / {KIND[cover.kind]} / S{cover.season} semana {cover.week}
-              </small>
-              <h2>{cover.headline}</h2>
+              <small>{t("hltv.capaSSemana", { kind: td(KIND[cover.kind]), season: cover.season, week: cover.week })}</small>
+              <h2>{td(cover.headline)}</h2>
               <div className="flex">
                 {cover.clubIds.slice(0, 4).map((id) => (
                   <Logo key={id} id={id} clubs={world.clubs} />
@@ -93,10 +93,8 @@ function News({ world, base }: { world: PortalWorld; base: string }) {
               .filter((a) => a !== cover)
               .map((a) => (
                 <article key={a.id}>
-                  <small>
-                    {KIND[a.kind]} / semana {a.week}
-                  </small>
-                  <strong>{a.headline}</strong>
+                  <small>{t("hltv.semana", { kind: td(KIND[a.kind]), week: a.week })}</small>
+                  <strong>{td(a.headline)}</strong>
                   <p>{a.lead}</p>
                   {a.paragraphs.map((p) => (
                     <p key={p}>{p}</p>
@@ -113,8 +111,7 @@ function News({ world, base }: { world: PortalWorld; base: string }) {
         </div>
         <div className="newsRail">
           <section className="ranked">
-            <h2>
-              Top 5 <a href={base + "ranking"}>Ranking completo ↗</a>
+            <h2>{t("hltv.top5")}{" "}<a href={base + "ranking"}>{t("hltv.rankingCompleto")}</a>
             </h2>
             <ol>
               {world.ranking.slice(0, 5).map((r) => (
@@ -122,14 +119,13 @@ function News({ world, base }: { world: PortalWorld; base: string }) {
                   <b>#{r.rank}</b>
                   <Logo id={r.clubId} clubs={world.clubs} />
                   <span className="who">{r.name}</span>
-                  <b>{r.points.toLocaleString("pt-BR")}</b>
+                  <b>{formatNumber(r.points)}</b>
                 </li>
               ))}
             </ol>
           </section>
           <section className="ranked">
-            <h2>
-              Líderes <a href={base + "lideres"}>Estatísticas ↗</a>
+            <h2>{t("hltv.lideres")}{" "}<a href={base + "lideres"}>{t("hltv.estatisticas")}</a>
             </h2>
             <ol>
               {METRICS.map(({ id, label }) => {
@@ -143,7 +139,7 @@ function News({ world, base }: { world: PortalWorld; base: string }) {
                         displayClubId={top.clubId ?? ""}
                       />
                       <span className="who">
-                        <small>{label}</small>
+                        <small>{td(label)}</small>
                         <b>{top.nick}</b>
                       </span>
                       <b>{metricText(id, top.value)}</b>
@@ -159,23 +155,24 @@ function News({ world, base }: { world: PortalWorld; base: string }) {
   );
 }
 function Comments({ list }: { list: { user: string; text: string }[] }) {
+  const { t } = useI18n();
   if (!list.length) return null;
   return (
     <details>
-      <summary>Comentários ({list.length})</summary>
+      <summary>{t("hltv.comentarios", { count: list.length })}</summary>
       {list.map((c) => (
         <p key={c.user + c.text}>
-          <b>{c.user}</b> {c.text}
+          <b>{c.user}</b> {td(c.text)}
         </p>
       ))}
     </details>
   );
 }
 function Ranking({ world }: { world: PortalWorld }) {
+  const { t } = useI18n();
   return (
     <section className="ranked">
-      <h2>
-        Ranking mundial <small>Top 40 / pontos VRS</small>
+      <h2>{t("hltv.rankingMundial")}{" "}<small>{t("hltv.top40PontosVrs")}</small>
       </h2>
       <ol>
         {world.ranking.map((r) => (
@@ -183,24 +180,16 @@ function Ranking({ world }: { world: PortalWorld }) {
             <b>#{r.rank}</b>
             <span
               className={"move " + r.trend}
-              title={
-                r.trend === "SAME"
-                  ? "Mesma posição"
-                  : (r.move > 0 ? "Subiu " : "Caiu ") + Math.abs(r.move)
-              }
+              title={r.trend === "SAME" ? t("hltv.mesmaPosicao") : (r.move > 0 ? (t("hltv.subiu") + " ") : (t("hltv.caiu") + " ")) + Math.abs(r.move)}
             >
-              {r.trend === "UP"
-                ? "▲ " + r.move
-                : r.trend === "DOWN"
-                  ? "▼ " + Math.abs(r.move)
-                  : "="}
+              {r.trend === "UP" ? "▲ " + r.move : r.trend === "DOWN" ? "▼ " + Math.abs(r.move) : "="}
             </span>
             <Logo id={r.clubId} clubs={world.clubs} />
             <span className="who">
               <b>{r.name}</b>
               <small>
                 {r.region}
-                {r.isUser && " / seu clube"}
+                {r.isUser && (" " + t("hltv.seuClube"))}
               </small>
             </span>
             <span className="form">
@@ -210,7 +199,7 @@ function Ranking({ world }: { world: PortalWorld }) {
                 </span>
               ))}
             </span>
-            <b>{r.points.toLocaleString("pt-BR")}</b>
+            <b>{formatNumber(r.points)}</b>
           </li>
         ))}
       </ol>
@@ -218,13 +207,14 @@ function Ranking({ world }: { world: PortalWorld }) {
   );
 }
 function Leaders({ world }: { world: PortalWorld }) {
+  const { t } = useI18n();
   const [metric, pick] = useState<HltvMetric>("RATING"),
     board = world.leaders(metric),
     info = METRICS.find((m) => m.id === metric)!,
     top = board.leaders[0];
   return (
     <>
-      <div className="flex filters" role="group" aria-label="Métrica">
+      <div className="flex filters" role="group" aria-label={t("hltv.metrica")}>
         {METRICS.map((m) => (
           <button
             key={m.id}
@@ -232,15 +222,13 @@ function Leaders({ world }: { world: PortalWorld }) {
             aria-pressed={m.id === metric}
             onClick={() => pick(m.id)}
           >
-            {m.label}
+            {td(m.label)}
           </button>
         ))}
       </div>
       <p>
-        {info.hint}.{" "}
-        {board.basis === "TEMPORADA"
-          ? "Números desta temporada."
-          : "A temporada ainda tem poucos mapas: valem os números de carreira."}
+        {td(info.hint)}.{" "}
+        {board.basis === "TEMPORADA" ? t("hltv.numerosDestaTemporada") : t("hltv.aTemporadaAindaTemPoucosMapas")}
       </p>
       {top && (
         <div className="split leaders">
@@ -252,14 +240,14 @@ function Leaders({ world }: { world: PortalWorld }) {
               showOrgBadge={!!top.clubId}
             />
             <div>
-              <small>Líder em {info.label}</small>
+              <small>{t("hltv.liderEm", { label: td(info.label) })}</small>
               <strong>{top.nick}</strong>
               <strong className="orange">
                 {metricText(metric, top.value)}
               </strong>
               <p>
                 {top.clubName} / {top.nationality}
-                {top.maps > 0 && ` / ${top.maps} mapas`}
+                {top.maps > 0 && (" " + t("hltv.mapas", { maps: top.maps }))}
               </p>
             </div>
           </section>
@@ -288,29 +276,21 @@ function Leaders({ world }: { world: PortalWorld }) {
   );
 }
 function Interviews({ world }: { world: PortalWorld }) {
+  const { t } = useI18n();
   const life = world.life;
   if (!life)
-    return <NeedsCareer title="Entrevistas" what="responder à imprensa" />;
-  const coach = world.id === "solo" ? "Coach" : "Diretoria";
+    return <NeedsCareer title={t("hltv.entrevistas")} what={t("hltv.responderAImprensa")} />;
+  const coach = world.id === "solo" ? t("hltv.coach") : t("hltv.diretoria");
   return (
     <>
-      <p>
-        Apoio da torcida: {Math.round(world.hltv.fanSupport)}%. Cada resposta
-        vira manchete e mexe no vestiário.
-      </p>
+      <p>{t("hltv.apoioDaTorcidaCadaRespostaVira", { fanSupport: Math.round(world.hltv.fanSupport) })}</p>
       {world.hltv.interviews.map((i) => {
         const answer = i.options.find((o) => o.id === i.answeredId),
           left = i.expiresAbsWeek - world.absWeek;
         return (
           <section key={i.id}>
-            <small>
-              {i.outlet} / {i.reporter} / semana {i.week}
-              {i.status === "ABERTA" &&
-                (left > 0
-                  ? ` / responde em até ${left} sem.`
-                  : " / última semana")}
-            </small>
-            <h2>{i.question}</h2>
+            <small>{t("hltv.semana2", { outlet: i.outlet, reporter: i.reporter, week: i.week, status: i.status === "ABERTA" && (left > 0 ? (" " + t("hltv.respondeEmAteSem", { left })) : (" " + t("hltv.ultimaSemana"))) })}</small>
+            <h2>{td(i.question)}</h2>
             {i.status === "ABERTA" ? (
               <div className="choices">
                 {i.options.map((o) => (
@@ -319,11 +299,7 @@ function Interviews({ world }: { world: PortalWorld }) {
                     onClick={() => life.answerInterview(i.id, o.id)}
                   >
                     “{o.quote}”
-                    <small>
-                      Moral {signed(o.effects.morale)} / Torcida{" "}
-                      {signed(o.effects.fans)} / {coach}{" "}
-                      {signed(o.effects.board)}
-                    </small>
+                    <small>{t("hltv.moralTorcida", { signed: signed(o.effects.morale), signed2: signed(o.effects.fans), coach, signed3: signed(o.effects.board) })}</small>
                   </button>
                 ))}
               </div>
@@ -331,10 +307,10 @@ function Interviews({ world }: { world: PortalWorld }) {
               <p>
                 {answer ? (
                   <>
-                    “{answer.quote}” <b className="orange">{answer.headline}</b>
+                    “{answer.quote}” <b className="orange">{td(answer.headline)}</b>
                   </>
                 ) : (
-                  "Sem resposta. A pauta esfriou."
+                  t("hltv.semRespostaAPautaEsfriou")
                 )}
               </p>
             )}
@@ -345,6 +321,7 @@ function Interviews({ world }: { world: PortalWorld }) {
   );
 }
 function Tournaments({ world }: { world: PortalWorld }) {
+  const { t } = useI18n();
   const { events, userMatch, results } = world.coverage,
     home =
       world.id === "previa"
@@ -357,27 +334,23 @@ function Tournaments({ world }: { world: PortalWorld }) {
       {userMatch && (
         <section>
           <h2>
-            {userMatch.tournamentName}{" "}
+            {td(userMatch.tournamentName)}{" "}
             <small className={userMatch.status === "AO_VIVO" ? "orange" : ""}>
-              {
-                {
-                  EM_BREVE: "Em breve",
-                  AO_VIVO: "Ao vivo",
-                  ENCERRADA: "Encerrada",
-                }[userMatch.status]
-              }
+              {{
+                  EM_BREVE: t("hltv.emBreve"),
+                  AO_VIVO: t("hltv.aoVivo"),
+                  ENCERRADA: t("hltv.encerrada"),
+                }[userMatch.status]}
             </small>
           </h2>
           <strong>
             {world.protagonist}{" "}
-            {userMatch.status === "EM_BREVE"
-              ? "×"
-              : `${userMatch.scoreUser} × ${userMatch.scoreOpponent}`}{" "}
+            {userMatch.status === "EM_BREVE" ? "×" : `${userMatch.scoreUser} × ${userMatch.scoreOpponent}`}{" "}
             {userMatch.opponentName}
           </strong>
           {userMatch.feed.slice(0, 8).map((f, i) => (
             <p key={i}>
-              <b>{f.clock}</b> {f.text}
+              <b>{f.clock}</b> {td(f.text)}
             </p>
           ))}
           {home && userMatch.status !== "ENCERRADA" && (
@@ -387,9 +360,7 @@ function Tournaments({ world }: { world: PortalWorld }) {
                 home + (userMatch.status === "AO_VIVO" ? "/partida" : "/hub")
               }
             >
-              {userMatch.status === "AO_VIVO"
-                ? "Voltar à partida"
-                : "Ir para o pré-jogo"}
+              {userMatch.status === "AO_VIVO" ? t("hltv.voltarAPartida") : t("hltv.irParaOPreJogo")}
             </a>
           )}
         </section>
@@ -397,13 +368,10 @@ function Tournaments({ world }: { world: PortalWorld }) {
       <div className="grid">
         {events.map((e) => (
           <section key={e.tournamentId} className={e.isUserEvent ? "mine" : ""}>
-            <small>
-              Tier {e.tier} / ${e.prizePoolK.toLocaleString("pt-BR")}k
-              {e.isUserEvent && " / você joga aqui"}
-            </small>
+            <small>{t("hltv.tierK", { tier: e.tier, prizePoolK: formatNumber(e.prizePoolK), isUserEvent: e.isUserEvent && (" " + t("hltv.voceJogaAqui")) })}</small>
             <h2>{e.name}</h2>
             <p>
-              {e.stageLabel} / {e.venueLabel}
+              {td(e.stageLabel)} / {e.venueLabel}
             </p>
             <div className="field">
               {e.field.slice(0, 16).map((c) => (
@@ -419,10 +387,10 @@ function Tournaments({ world }: { world: PortalWorld }) {
           </section>
         ))}
       </div>
-      {!events.length && <Empty>O circuito está em pausa nesta semana.</Empty>}
+      {!events.length && <Empty>{t("hltv.oCircuitoEstaEmPausaNesta")}</Empty>}
       {results.length > 0 && (
         <section>
-          <h2>Última rodada</h2>
+          <h2>{t("hltv.ultimaRodada")}</h2>
           {results.map((r, i) => (
             <div className="row line" key={i}>
               <span className={r.scoreA > r.scoreB ? "orange" : ""}>
@@ -442,14 +410,13 @@ function Tournaments({ world }: { world: PortalWorld }) {
   );
 }
 function NeedsCareer({ title, what }: { title: string; what: string }) {
+  const { t } = useI18n();
   return (
     <div className="banner hallArt">
-      <small>Portal do circuito</small>
-      <h1>{title}</h1>
-      <p>Comece uma carreira de técnico ou de jogador para {what}.</p>
-      <a className="action" href="#hub">
-        Escolher um modo
-      </a>
+      <small>{t("hltv.portalDoCircuito")}</small>
+      <h1>{td(title)}</h1>
+      <p>{t("hltv.comeceUmaCarreiraDeTecnicoOu", { what })}</p>
+      <a className="action" href="#hub">{t("hltv.escolherUmModo")}</a>
     </div>
   );
 }
@@ -464,32 +431,29 @@ export default function HltvPortalPanel({
   base: string;
   section: string;
 }) {
+  const { t } = useI18n();
   const life = world.life,
     open = world.hltv.interviews.filter((i) => i.status === "ABERTA").length,
     unread = life?.immersion.phone.messages.filter((m) => !m.read).length,
     items = [
-      { id: "noticias", label: "Notícias" },
-      { id: "ranking", label: "Ranking" },
-      { id: "lideres", label: "Líderes" },
-      { id: "entrevistas", label: "Entrevistas", badge: life ? open : 0 },
-      { id: "torneios", label: "Torneios" },
-      { id: "pickem", label: "Pick'Em" },
-      { id: "celular", label: "Celular", badge: unread },
-      { id: "hall", label: "Hall da Fama" },
+      { id: "noticias", label: t("hltv.noticias") },
+      { id: "ranking", label: t("hltv.ranking") },
+      { id: "lideres", label: t("hltv.lideres") },
+      { id: "entrevistas", label: t("hltv.entrevistas"), badge: life ? open : 0 },
+      { id: "torneios", label: t("hltv.torneios") },
+      { id: "pickem", label: t("hltv.pickEm") },
+      { id: "celular", label: t("backstage.celular"), badge: unread },
+      { id: "hall", label: t("app.hallDaFama") },
     ],
     tab = items.some((i) => i.id === section) ? section : "noticias";
   return (
     <div className="portal">
       <div className="row portalHead">
-        <h2>
-          HLTV <em>Vivo</em>
+        <h2>{t("hltv.hltv")}{" "}<em>{t("hltv.vivo")}</em>
         </h2>
-        <small>
-          {world.label} / {world.protagonist} / S{world.season} semana{" "}
-          {world.week}
-        </small>
+        <small>{t("hltv.sSemana", { label: td(world.label), protagonist: world.protagonist, season: world.season, week: world.week })}</small>
       </div>
-      <Tabs label="Seções do portal" base={base} value={tab} items={items} />
+      <Tabs label={t("hltv.secoesDoPortal")} base={base} value={tab} items={items} />
       {tab === "noticias" && <News world={world} base={base} />}
       {tab === "ranking" && <Ranking world={world} />}
       {tab === "lideres" && <Leaders world={world} />}
@@ -499,19 +463,19 @@ export default function HltvPortalPanel({
         (life ? (
           <PickemPanel life={life} world={world} />
         ) : (
-          <NeedsCareer title="Pick’Em" what="montar o seu Pick'Em" />
+          <NeedsCareer title={t("hltv.pickEm2")} what={t("hltv.montarOSeuPickEm")} />
         ))}
       {tab === "celular" &&
         (life ? (
           <PhonePanel life={life} />
         ) : (
-          <NeedsCareer title="Celular de bastidor" what="receber mensagens" />
+          <NeedsCareer title={t("backstage.celularDeBastidor")} what={t("hltv.receberMensagens")} />
         ))}
       {tab === "hall" &&
         (life ? (
           <HallOfFame life={life} world={world} />
         ) : (
-          <NeedsCareer title="Hall da Fama" what="escrever a sua história" />
+          <NeedsCareer title={t("app.hallDaFama")} what={t("hltv.escreverASuaHistoria")} />
         ))}
     </div>
   );

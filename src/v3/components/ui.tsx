@@ -1,3 +1,4 @@
+import { td } from "../i18n";
 import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 /** Abas por link: cada uma tem endereço e o botão voltar do navegador funciona. */
@@ -32,7 +33,7 @@ export function Tabs({
           className={t.id === value ? "on" : ""}
           aria-current={t.id === value ? "page" : undefined}
         >
-          {t.label}
+          {td(t.label)}
           {!!t.badge && <span className="badge">{t.badge}</span>}
         </a>
       ))}

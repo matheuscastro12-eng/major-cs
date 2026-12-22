@@ -1,3 +1,4 @@
+import { useI18n, td, tk } from "../i18n";
 import { useEffect, useRef, useState } from "react";
 import type { MouseEvent, ReactNode } from "react";
 import * as F from "../engine/career/fmCareer";
@@ -11,20 +12,20 @@ const signed = (n: number) => (n > 0 ? "+" : "") + decimal(n, 1);
 const ROLE: Record<RealPlayer["role"], string> = {
   IGL: "IGL",
   AWP: "AWP",
-  ENTRY: "Entry",
-  LURKER: "Lurker",
-  ANCHOR: "Support",
+  ENTRY: tk("roster.entry"),
+  LURKER: tk("roster.lurker"),
+  ANCHOR: tk("roster.support"),
 };
 const ATTRS = [
-  "Mira",
-  "Reflexo",
-  "Posicionamento",
-  "Utilitária",
-  "Clutch",
-  "Comunicação",
-  "Liderança",
-  "Consistência",
-  "Mental",
+  tk("roster.mira"),
+  tk("roster.reflexo"),
+  tk("roster.posicionamento"),
+  tk("roster.utilitaria"),
+  tk("roster.clutch"),
+  tk("roster.comunicacao"),
+  tk("roster.lideranca"),
+  tk("roster.consistencia"),
+  tk("roster.mental"),
 ];
 type SortKey =
   | "overall"
@@ -57,6 +58,7 @@ export default function RosterScreen({
   set: (s: F.FmCareerState) => void;
   focusId?: string;
 }) {
+  const { t } = useI18n();
   const club = F.getUserClub(s),
     starters = club.players.filter((p) => p.isStarter),
     bench = club.players.filter((p) => !p.isStarter),
@@ -100,7 +102,7 @@ export default function RosterScreen({
       }
     >
       <button
-        aria-label={`Ordenar por ${long}`}
+        aria-label={t("roster.ordenarPor", { long: td(long) })}
         onClick={() =>
           setSort(
             sort?.key === key
@@ -109,7 +111,7 @@ export default function RosterScreen({
           )
         }
       >
-        <abbr title={long}>{short}</abbr>
+        <abbr title={td(long)}>{short}</abbr>
       </button>
     </th>
   );
@@ -143,13 +145,11 @@ export default function RosterScreen({
           >
             {p.nick}
           </a>
-          <small>
-            {p.nationality} · {p.age} anos{p.academy && " · Base"}
-          </small>
+          <small>{t("roster.anos", { nationality: p.nationality, age: p.age, academy: p.academy && (" " + t("roster.base")) })}</small>
         </td>
         <td data-col="role">
           <span className="fm-role" data-role={p.role}>
-            <RoleBadgeIcon role={p.role} /> {ROLE[p.role]}
+            <RoleBadgeIcon role={p.role} /> {td(ROLE[p.role])}
           </span>
         </td>
         <td data-col="overall" className="fm-ovr">
@@ -163,10 +163,10 @@ export default function RosterScreen({
             <progress
               max={100}
               value={p.morale}
-              aria-label={`Moral de ${p.nick}`}
+              aria-label={t("roster.moralDe", { nick: p.nick })}
             />
             <b>{Math.round(p.morale)}</b>
-            {p.morale < 45 && <span className="fm-sr">moral baixa</span>}
+            {p.morale < 45 && <span className="fm-sr">{t("roster.moralBaixa")}</span>}
           </span>
         </td>
         <td data-col="form">
@@ -189,13 +189,11 @@ export default function RosterScreen({
             "—"
           ) : (
             <span
-              title={`US$ ${p.salaryK} mil por mês, ${p.loan ? `${p.loan.weeksLeft} semanas de empréstimo` : `${p.contractMonths} meses restantes`}`}
+              title={t("roster.usMilPorMes", { salaryK: p.salaryK, value: p.loan ? t("roster.semanasDeEmprestimo", { weeksLeft: p.loan.weeksLeft }) : t("roster.mesesRestantes", { contractMonths: p.contractMonths }) })}
             >
-              <b>US$ {p.salaryK} mil/mês</b>
+              <b>{t("roster.usMilMes", { salaryK: p.salaryK })}</b>
               <small>
-                {p.loan
-                  ? `${p.loan.weeksLeft} semanas`
-                  : `${p.contractMonths} meses`}
+                {p.loan ? t("roster.nSemanas", { weeks: p.loan.weeksLeft }) : t("roster.meses", { value: p.contractMonths })}
               </small>
             </span>
           )}
@@ -204,24 +202,18 @@ export default function RosterScreen({
           {group === "base" ? (
             <button
               disabled={full}
-              aria-label={`Promover ${p.nick} ao elenco`}
+              aria-label={t("roster.promoverAoElenco", { nick: p.nick })}
               onClick={() => set(F.promoteAcademyProspect(s, p.id))}
-              title={
-                full
-                  ? `${club.players.length}/${F.MAX_ROSTER} · libere uma vaga`
-                  : `Contrato de 24 meses, $${p.salaryK}k/mês`
-              }
-            >
-              Promover
-            </button>
+              title={full ? t("roster.libereUmaVaga", { count: club.players.length, maxRoster: F.MAX_ROSTER }) : t("roster.contratoDe24MesesKMes", { salaryK: p.salaryK })}
+            >{t("roster.promover")}</button>
           ) : (
             <button
               disabled={!canSwap}
               className={p.isStarter ? "fm-textlink" : undefined}
-              aria-label={`${p.isStarter ? "Mover ao banco" : "Escalar"} ${p.nick}`}
+              aria-label={`${p.isStarter ? t("roster.moverAoBanco") : t("roster.escalar")} ${p.nick}`}
               onClick={() => set(F.toggleStarterStatus(s, p.id))}
             >
-              {p.isStarter ? "Banco" : "Escalar"}
+              {p.isStarter ? t("roster.banco") : t("roster.escalar")}
             </button>
           )}
         </td>
@@ -237,7 +229,7 @@ export default function RosterScreen({
     <tbody className="fm-group" data-group={kind}>
       <tr>
         <th scope="rowgroup" colSpan={11}>
-          {title} <span className="fm-num">{list.length}</span>
+          {td(title)} <span className="fm-num">{list.length}</span>
         </th>
       </tr>
       {list.length ? (
@@ -254,34 +246,30 @@ export default function RosterScreen({
   return (
     <div className="fm-roster">
       <div className="fm-page-head">
-        <h1>Elenco</h1>
+        <h1>{t("career.elenco")}</h1>
         <div className="fm-ruler">
-          <span>
-            Força <b>{decimal(rating, 1)}</b>
+          <span>{t("roster.forca")}{" "}<b>{decimal(rating, 1)}</b>
           </span>
-          <span className={morale < 45 ? "bad" : ""}>
-            Moral <b>{Math.round(morale)}</b>
+          <span className={morale < 45 ? "bad" : ""}>{t("career.moral")}{" "}<b>{Math.round(morale)}</b>
           </span>
-          <span>
-            Química <b>{Math.round(s.chemistry)}</b>
+          <span>{t("career.quimica")}{" "}<b>{Math.round(s.chemistry)}</b>
           </span>
-          <span className={edge < 0 ? "bad" : edge > 0 ? "good" : ""}>
-            Patch {s.meta.current.version} <b>{signed(edge)}</b>
+          <span className={edge < 0 ? "bad" : edge > 0 ? "good" : ""}>{t("roster.patch", { version: s.meta.current.version })}{" "}<b>{signed(edge)}</b>
           </span>
           <span>
             {club.players.length}/{F.MAX_ROSTER}
-            {full && " · libere uma vaga"}
+            {full && (" " + t("roster.libereUmaVaga2"))}
           </span>
-          <a href="#carreira/mercado">Mercado</a>
-          <a href="#carreira/tatica">Prancheta</a>
+          <a href="#carreira/mercado">{t("career.mercado")}</a>
+          <a href="#carreira/tatica">{t("roster.prancheta")}</a>
         </div>
       </div>
-      <div className="fm-views" role="group" aria-label="Colunas da tabela">
+      <div className="fm-views" role="group" aria-label={t("roster.colunasDaTabela")}>
         {(
           [
-            ["geral", "Geral"],
-            ["desempenho", "Desempenho"],
-            ["contratos", "Contratos"],
+            ["geral", t("roster.geral")],
+            ["desempenho", t("roster.desempenho")],
+            ["contratos", t("roster.contratos")],
           ] as const
         ).map(([k, t]) => (
           <button
@@ -293,68 +281,58 @@ export default function RosterScreen({
             {t}
           </button>
         ))}
-        {sort && <button onClick={() => setSort(null)}>Restaurar ordem</button>}
+        {sort && <button onClick={() => setSort(null)}>{t("roster.restaurarOrdem")}</button>}
       </div>
       <div className="fm-scroll fm-table-wrap">
         <table className="fm-roster-table" data-view={view}>
-          <caption className="fm-sr">
-            Elenco de {club.name}: titulares, banco e academia
-          </caption>
+          <caption className="fm-sr">{t("roster.elencoDeTitularesBancoEAcademia", { name: club.name })}</caption>
           <thead>
             <tr>
               <th scope="col" data-col="photo">
-                <span className="fm-sr">Foto</span>
+                <span className="fm-sr">{t("roster.foto")}</span>
               </th>
-              <th scope="col" data-col="identity">
-                Jogador
-              </th>
-              <th scope="col" data-col="role">
-                Papel
-              </th>
-              {head("overall", "OVR", "Overall")}
-              {head("rating", "Rating 2.1", "Rating 2.1 · estimativa do jogo")}
-              {head("adr", "ADR", "Dano médio por round")}
-              {head("kast", "KAST", "KAST %")}
-              {head("morale", "Moral", "Moral")}
-              <th scope="col" data-col="form">
-                Forma
-              </th>
+              <th scope="col" data-col="identity">{t("roster.jogador")}</th>
+              <th scope="col" data-col="role">{t("roster.papel")}</th>
+              {head("overall", "OVR", t("roster.overall"))}
+              {head("rating", t("hltv.rating21"), t("roster.rating21EstimativaDoJogo"))}
+              {head("adr", "ADR", t("hltv.danoMedioPorRound"))}
+              {head("kast", "KAST", t("roster.kast"))}
+              {head("morale", t("career.moral"), t("career.moral"))}
+              <th scope="col" data-col="form">{t("roster.forma")}</th>
               {head(
                 "contractMonths",
-                "Contrato",
-                "Salário mensal e meses de contrato",
+                t("roster.contrato"),
+                t("roster.salarioMensalEMesesDeContrato"),
               )}
               <th scope="col" data-col="action">
-                <span className="fm-sr">Ação</span>
+                <span className="fm-sr">{t("roster.acao")}</span>
               </th>
             </tr>
           </thead>
           {group(
-            "Titulares",
+            t("roster.titulares"),
             starters,
             "titular",
-            "Sem titulares.",
+            t("roster.semTitulares"),
           )}
           {group(
-            "Banco",
+            t("roster.banco"),
             bench,
             "banco",
-            <>
-              Banco vazio. <a href="#carreira/mercado">Buscar reforço</a>
+            <>{t("roster.bancoVazio")}{" "}<a href="#carreira/mercado">{t("roster.buscarReforco")}</a>
             </>,
           )}
           {group(
-            "Academia",
+            t("roster.academia"),
             s.academy,
             "base",
-            <>
-              Academia vazia. <a href="#carreira/mercado">Enviar olheiro</a>
+            <>{t("roster.academiaVazia")}{" "}<a href="#carreira/mercado">{t("roster.enviarOlheiro")}</a>
             </>,
           )}
         </table>
       </div>
       <details className="fm-stickers">
-        <summary>Stickers equipados</summary>
+        <summary>{t("roster.stickersEquipados")}</summary>
         <div className="grid">
           {STICKER_SLOTS.map((slot) => (
             <label key={slot}>
@@ -365,7 +343,7 @@ export default function RosterScreen({
                   set(F.equipFmSticker(s, slot, e.target.value || null))
                 }
               >
-                <option value="">Sem sticker</option>
+                <option value="">{t("roster.semSticker")}</option>
                 {owned.map((o) => (
                   <option key={o.id} value={o.id}>
                     {o.nick} / {o.majorLabel}
@@ -377,8 +355,7 @@ export default function RosterScreen({
         </div>
       </details>
       {focusId && !focus && (
-        <p role="status" className="fm-note">
-          Jogador não encontrado no elenco. <a href={href()}>Voltar à tabela</a>
+        <p role="status" className="fm-note">{t("roster.jogadorNaoEncontradoNoElenco")}{" "}<a href={href()}>{t("roster.voltarATabela")}</a>
         </p>
       )}
       {focus && (
@@ -418,6 +395,7 @@ function PlayerSheet({
   academy: boolean;
   onClose: () => void;
 }) {
+  const { t } = useI18n();
   const sheet = useRef<HTMLDialogElement>(null),
     club = F.getUserClub(s),
     [months, term] = useState(24),
@@ -449,9 +427,7 @@ function PlayerSheet({
       onClick={(e) => e.target === sheet.current && sheet.current?.close()}
     >
       <div className="fm-sheet-head">
-        <button className="fm-back" onClick={() => sheet.current?.close()}>
-          ← Elenco
-        </button>
+        <button className="fm-back" onClick={() => sheet.current?.close()}>{t("roster.elenco")}</button>
       </div>
       <div className="fm-identity">
         <Portrait
@@ -465,57 +441,51 @@ function PlayerSheet({
         <div>
           <h2 id="fm-sheet-title">{p.nick}</h2>
           {p.name && <p>{p.name}</p>}
-          <small>
-            {p.nationality} · {p.age} anos · {academy ? "Academia" : club.tag}
-          </small>
+          <small>{t("roster.anos2", { nationality: p.nationality, age: p.age, value: academy ? t("roster.academia") : club.tag })}</small>
           <span className="fm-role" data-role={p.role}>
-            <RoleBadgeIcon role={p.role} /> {ROLE[p.role]}
-            {p.role === "ANCHOR" && " · Âncora na defesa"}
+            <RoleBadgeIcon role={p.role} /> {td(ROLE[p.role])}
+            {p.role === "ANCHOR" && (" " + t("roster.ancoraNaDefesa"))}
           </span>
           <p className="fm-ovr-line">
-            <b>{p.overall}</b> OVR · potencial {p.potential}
-          </p>
+            <b>{p.overall}</b>{" "}{t("roster.ovrPotencial", { potential: p.potential })}</p>
         </div>
       </div>
-      <h3>Rendimento</h3>
+      <h3>{t("roster.rendimento")}</h3>
       <dl className="fm-stat-grid">
         <div>
-          <dt>Rating 2.1</dt>
+          <dt>{t("hltv.rating21")}</dt>
           <dd>{decimal(p.stats.rating, 2)}</dd>
         </div>
         <div>
-          <dt>ADR</dt>
+          <dt>{t("roster.adr")}</dt>
           <dd>{decimal(p.stats.adr, 1)}</dd>
         </div>
         <div>
-          <dt>KAST</dt>
+          <dt>{t("roster.kast2")}</dt>
           <dd>{Math.round(p.stats.kast)}%</dd>
         </div>
         <div>
-          <dt>Impact</dt>
+          <dt>{t("hltv.impact")}</dt>
           <dd>{decimal(p.stats.impact, 2)}</dd>
         </div>
         <div>
-          <dt>Moral</dt>
+          <dt>{t("career.moral")}</dt>
           <dd className={p.morale < 45 ? "bad" : ""}>{Math.round(p.morale)}</dd>
         </div>
         <div>
-          <dt>Fadiga</dt>
+          <dt>{t("roster.fadiga")}</dt>
           <dd className={p.fatigue > 65 ? "bad" : ""}>
             {Math.round(p.fatigue)}
           </dd>
         </div>
         <div>
-          <dt>Patch</dt>
+          <dt>{t("roster.patch2")}</dt>
           <dd className={delta > 0 ? "good" : delta < 0 ? "bad" : ""}>
             {signed(delta)}
           </dd>
         </div>
       </dl>
-      <small className="fm-note">
-        Estatísticas geradas pelo jogo a partir da ficha inicial e das partidas
-        3D concluídas; não são números da bo3.gg.
-      </small>
+      <small className="fm-note">{t("roster.estatisticasGeradasPeloJogoAPartir")}</small>
       <dl className="fm-attributes">
         {ATTRS.map((a, i) => (
           <div key={a}>
@@ -526,27 +496,16 @@ function PlayerSheet({
       </dl>
       {!academy && (
         <>
-          <h3>Encaixe</h3>
-          <p>
-            Química do quinteto {Math.round(s.chemistry)}/100 ·{" "}
-            {p.isStarter ? "titular" : "reserva"} como {ROLE[p.role]}.
-            {partner
-              ? ` ${p.isStarter ? `Sai ${p.nick}, entra ${partner.nick}` : `Entra ${p.nick}, sai ${partner.nick}`}: química ${Math.round(s.chemistry)} → ${Math.round(swap.chemistry)}, moral +4 para quem entra e −5 para quem sai.`
-              : " Sem reserva para entrar."}
-          </p>
-          <h3>Contrato</h3>
-          <p>
-            ${p.salaryK}k por mês · {p.contractMonths} meses restantes · multa $
-            {p.buyoutK}k
-            {p.loan &&
-              ` · emprestado, ${p.loan.weeksLeft} semanas para devolver`}
-          </p>
+          <h3>{t("roster.encaixe")}</h3>
+          <p>{t("roster.quimicaDoQuinteto100Como", { chemistry: Math.round(s.chemistry), value: p.isStarter ? t("roster.titularMin") : t("roster.reservaMin"), role: td(ROLE[p.role]), value2: partner ? (" " + t("roster.quimicaMoral4ParaQuemEntra", { value: p.isStarter ? t("roster.saiEntra", { nick: p.nick, nick2: partner.nick }) : t("roster.entraSai", { nick: p.nick, nick2: partner.nick }), chemistry: Math.round(s.chemistry), chemistry2: Math.round(swap.chemistry) })) : (" " + t("roster.semReservaParaEntrar")) })}</p>
+          <h3>{t("roster.contrato")}</h3>
+          <p>{t("roster.kPorMesMesesRestantesMulta", { salaryK: p.salaryK, contractMonths: p.contractMonths, buyoutK: p.buyoutK, loan: p.loan && (" " + t("roster.emprestadoSemanasParaDevolver", { weeksLeft: p.loan.weeksLeft })) })}</p>
           {last &&
             (last.kind === "RENOVACAO" || last.kind === "AGENTE_LIVRE") &&
             last.playerNick === p.nick && (
               <p role="status">
-                {last.message}
-                {last.counterK && ` Pede $${last.counterK}k.`}
+                {td(last.message)}
+                {last.counterK && (" " + t("roster.pedeK", { counterK: last.counterK }))}
               </p>
             )}
         </>
@@ -560,22 +519,16 @@ function PlayerSheet({
               set(F.promoteAcademyProspect(s, p.id));
             }}
           >
-            {full
-              ? `Elenco cheio (${club.players.length}/${F.MAX_ROSTER})`
-              : `Promover · $${p.salaryK}k/mês, 24 meses`}
+            {full ? t("roster.elencoCheio", { count: club.players.length, maxRoster: F.MAX_ROSTER }) : t("roster.promoverKMes24Meses", { salaryK: p.salaryK })}
           </button>
         ) : (
           <button disabled={!partner} onClick={() => set(swap)}>
-            {p.isStarter
-              ? partner
-                ? "Mover ao banco"
-                : "Sem reserva para entrar"
-              : "Escalar"}
+            {p.isStarter ? partner ? t("roster.moverAoBanco") : t("roster.semReservaParaEntrar2") : t("roster.escalar")}
           </button>
         )}
         {!academy && !p.loan && (
           <details>
-            <summary>Renovar contrato</summary>
+            <summary>{t("roster.renovarContrato")}</summary>
             <form
               className="flex"
               onSubmit={(e) => {
@@ -584,9 +537,7 @@ function PlayerSheet({
                 bid(null);
               }}
             >
-              <label>
-                Prazo
-                <select
+              <label>{t("roster.prazo")}<select
                   value={months}
                   onChange={(e) => {
                     term(Number(e.target.value));
@@ -594,15 +545,11 @@ function PlayerSheet({
                   }}
                 >
                   {[12, 24, 36].map((m) => (
-                    <option key={m} value={m}>
-                      {m} meses
-                    </option>
+                    <option key={m} value={m}>{t("roster.meses", { value: m })}</option>
                   ))}
                 </select>
               </label>
-              <label>
-                Salário em $ mil
-                <input
+              <label>{t("roster.salarioEmMil")}<input
                   type="number"
                   min="1"
                   required
@@ -610,15 +557,13 @@ function PlayerSheet({
                   onChange={(e) => bid(Number(e.target.value))}
                 />
               </label>
-              <button>Propor</button>
+              <button>{t("roster.propor")}</button>
             </form>
-            <p>
-              A pedida para {months} meses é ${ask}k por mês.
-            </p>
+            <p>{t("roster.aPedidaParaMesesEK", { months, ask })}</p>
           </details>
         )}
         {!academy && (
-          <a href="#carreira/mercado">Ver mercado (venda e troca)</a>
+          <a href="#carreira/mercado">{t("roster.verMercadoVendaETroca")}</a>
         )}
       </div>
     </dialog>

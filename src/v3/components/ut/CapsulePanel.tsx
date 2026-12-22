@@ -1,3 +1,4 @@
+import { useI18n, td, formatNumber } from "../../i18n";
 import { useState } from "react";
 import { playPackReveal, playUiTick } from "../../audio/soundEngine";
 import * as U from "../../engine/ut/utEngine";
@@ -20,6 +21,7 @@ export default function CapsulePanel({
   set: (s: U.UtState) => void;
   run: Run;
 }) {
+  const { t } = useI18n();
   const [spin, roll] = useState<Spin | null>(null),
     [stopped, stop] = useState(false),
     [rarity, sift] = useState<U.UtRarity | "">(""),
@@ -35,7 +37,7 @@ export default function CapsulePanel({
     const r = U.openCapsule(s, id);
     run({
       ...r,
-      message: r.ok ? "Cápsula aberta." : r.message,
+      message: r.ok ? t("ut.capsulaAberta") : r.message,
     });
     if (!r.ok || !r.card) return;
     playUiTick();
@@ -54,20 +56,20 @@ export default function CapsulePanel({
   }
   return (
     <>
-      <h2 className="division">Cápsulas de sticker</h2>
+      <h2 className="division">{t("ut.capsulasDeSticker")}</h2>
       <div className="grid store capsules">
         {U.UT_CAPSULE_CATALOG.map((c) => {
           const free = s.unopenedCapsules?.[c.id] ?? 0,
             short = c.price !== null && s.utCoins < c.price;
           return (
             <section key={c.id}>
-              <h2>{c.name}</h2>
-              <p>{c.description}</p>
+              <h2>{td(c.name)}</h2>
+              <p>{td(c.description)}</p>
               {(Object.entries(c.odds) as [U.CapsuleTier, number][])
                 .filter(([, v]) => v > 0)
                 .map(([tier, v]) => (
                   <div className="row line" key={tier}>
-                    <span>{CAPSULE_TIER[tier]}</span>
+                    <span>{td(CAPSULE_TIER[tier])}</span>
                     <b>{+(v * 100).toFixed(3)}%</b>
                   </div>
                 ))}
@@ -78,13 +80,7 @@ export default function CapsulePanel({
                 }
                 onClick={() => open(c.id)}
               >
-                {free
-                  ? `Abrir (${free} no estoque)`
-                  : c.price === null
-                    ? "Ganhe no Major de fim de semana"
-                    : short
-                      ? `Faltam ${(c.price - s.utCoins).toLocaleString("pt-BR")}`
-                      : `Abrir por ${c.price.toLocaleString("pt-BR")}`}
+                {free ? t("ut.abrirNoEstoque2", { free }) : c.price === null ? t("ut.ganheNoMajorDeFimDe") : short ? t("ut.faltam", { price: formatNumber(c.price - s.utCoins) }) : t("ut.abrirPor", { price: formatNumber(c.price) })}
               </button>
             </section>
           );
@@ -117,28 +113,19 @@ export default function CapsulePanel({
           {stopped ? (
             <div className="reveal prize">
               <Foil c={spin.card} />
-              <p>
-                {CAPSULE_TIER[U.capsuleTierOf(spin.card.rarity)]}:{" "}
-                {spin.card.nick}, {spin.card.overall} OVR.
-              </p>
+              <p>{t("ut.ovr2", { capsuleTier: td(CAPSULE_TIER[U.capsuleTierOf(spin.card.rarity)]), nick: spin.card.nick, overall: spin.card.overall })}</p>
             </div>
           ) : (
-            <button onClick={land}>Pular animação</button>
+            <button onClick={land}>{t("ut.pularAnimacao")}</button>
           )}
         </section>
       )}
       <section>
-        <h2>
-          Contrato de troca{" "}
-          <small>
-            {picked.length}/{U.TRADE_UP_SIZES.join(" ou ")}
+        <h2>{t("ut.contratoDeTroca")}{" "}<small>
+            {picked.length}/{U.TRADE_UP_SIZES.join(` ${t("ut.ou")} `)}
           </small>
         </h2>
-        <p>
-          Marque no álbum 5 ou 10 cartas da mesma raridade, fora do quinteto.
-          Elas viram uma da raridade seguinte.
-          {target && ` Prêmio garantido: ${target}.`}
-        </p>
+        <p>{t("ut.marqueNoAlbum5Ou10", { target: target && (" " + t("ut.premioGarantido", { target })) })}</p>
         <div className="flex">
           <button
             className="action"
@@ -150,18 +137,13 @@ export default function CapsulePanel({
               playPackReveal(r.card.rarity);
               pick([]);
             }}
-          >
-            Fechar contrato
-          </button>
-          <button disabled={!picked.length} onClick={() => pick([])}>
-            Limpar seleção
-          </button>
+          >{t("ut.fecharContrato")}</button>
+          <button disabled={!picked.length} onClick={() => pick([])}>{t("ut.limparSelecao")}</button>
         </div>
       </section>
-      <h2>
-        Álbum <small>{s.clubCards.length} stickers</small>
+      <h2>{t("ut.album")}{" "}<small>{t("ut.stickers", { count: s.clubCards.length })}</small>
       </h2>
-      <div className="flex" role="group" aria-label="Raridade">
+      <div className="flex" role="group" aria-label={t("ut.raridade")}>
         {(["", ...U.UT_RARITIES] as const).map((r) => (
           <button
             key={r}
@@ -172,7 +154,7 @@ export default function CapsulePanel({
               more(PAGE);
             }}
           >
-            {r ? CAPSULE_TIER[U.capsuleTierOf(r)] : "Todos"}
+            {r ? td(CAPSULE_TIER[U.capsuleTierOf(r)]) : t("career.todos")}
           </button>
         ))}
       </div>
@@ -196,7 +178,7 @@ export default function CapsulePanel({
                   set({ ...s, stickerCardId: glued ? undefined : c.id })
                 }
               >
-                {glued ? "Na arma, tirar" : "Colar na arma"}
+                {glued ? t("ut.naArmaTirar") : t("ut.colarNaArma")}
               </button>
               <button
                 className={marked ? "on" : ""}
@@ -210,18 +192,14 @@ export default function CapsulePanel({
                   )
                 }
               >
-                {active.has(c.id)
-                  ? "Titular"
-                  : marked
-                    ? "No contrato"
-                    : "Trocar"}
+                {active.has(c.id) ? t("solo.titular") : marked ? t("ut.noContrato") : t("ut.trocar")}
               </button>
             </div>
           );
         })}
       </div>
       {album.length > shown && (
-        <button onClick={() => more(shown + PAGE)}>Mostrar mais</button>
+        <button onClick={() => more(shown + PAGE)}>{t("market.mostrarMais")}</button>
       )}
     </>
   );

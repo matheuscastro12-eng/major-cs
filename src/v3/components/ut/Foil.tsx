@@ -1,3 +1,4 @@
+import { useI18n, td } from "../../i18n";
 import { PLAY_STYLES } from "../../engine/ut/utEngine";
 import type { ReactNode } from "react";
 import type { UtCard } from "../../engine/ut/types";
@@ -17,6 +18,7 @@ export function CardPortrait({
   role: string;
   weekly?: boolean;
 }) {
+  const { t } = useI18n();
   return (
     <>
       <div className="foilPhoto">
@@ -28,7 +30,7 @@ export function CardPortrait({
           showOrgBadge
         />
         <div className="foilRating">
-          <small>{weekly ? "Rating" : "OVR"}</small>
+          <small>{weekly ? t("ut.rating") : "OVR"}</small>
           <b>{metric}</b>
           <span>{role}</span>
         </div>
@@ -44,6 +46,7 @@ export default function Foil({
   c: UtCard;
   children?: ReactNode;
 }) {
+  const { t } = useI18n();
   return (
     <div className={"foil " + c.rarity + (c.isOnFire ? " fire" : "")}>
       <CardPortrait
@@ -53,23 +56,19 @@ export default function Foil({
         role={c.role}
       />
       <div className="edition">
-        {c.nationality} / {c.rarity} <span>{c.serial}</span>
+        {c.nationality} / {td(c.rarity)} <span>{c.serial}</span>
       </div>
       {c.edition && (
         <b>
-          {c.edition === "MAJOR_MVP"
-            ? "Major MVP"
-            : c.edition === "LEGEND"
-              ? "ICON · Legend"
-              : c.edition}
+          {c.edition === "MAJOR_MVP" ? t("ut.majorMvp") : c.edition === "LEGEND" ? t("ut.iconLegend") : c.edition}
         </b>
       )}
       {c.playStyles?.map((id) => (
-        <small key={id} title={PLAY_STYLES[id].description}>
-          ◆ {PLAY_STYLES[id].name}
+        <small key={id} title={td(PLAY_STYLES[id].description)}>
+          ◆ {td(PLAY_STYLES[id].name)}
         </small>
       ))}
-      {c.isOnFire && <b>Em chamas +{c.fireBoost}</b>}
+      {c.isOnFire && <b>{t("ut.emChamas", { fireBoost: c.fireBoost })}</b>}
       {children}
     </div>
   );

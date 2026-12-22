@@ -1,34 +1,35 @@
 import { useRef, useEffect, type ReactNode } from "react";
 import type { UtState } from "../../engine/ut/types";
 import { Icon } from "../CsIcons";
+import { useI18n, tk, td, formatNumber } from "../../i18n";
 import "../../styles/utCabin.css";
 
 const groups = [
   [
-    "Clube",
+    tk("ut.clube"),
     [
-      ["elenco", "Elenco e química", "Equipe"],
-      ["evolucoes", "EVO e Lendas", "Tática"],
-      ["totw", "Seleção da Semana", "Calendário"],
+      ["elenco", tk("ut.elencoEQuimica"), "Equipe"],
+      ["evolucoes", tk("ut.evoELendas"), "Tática"],
+      ["totw", tk("ut.selecaoDaSemana"), "Calendário"],
     ],
   ],
   [
-    "Competição",
+    tk("ut.competicao"),
     [
-      ["online", "Rivals ao vivo", "Rede"],
-      ["competitivo", "Competitivo", "MAJOR"],
-      ["suico", "Suíço", "RMR"],
-      ["arena", "Arena PvP", "AWP"],
-      ["passe", "Passe e Battles", "VRS"],
+      ["online", tk("ut.rivalsAoVivo"), "Rede"],
+      ["competitivo", tk("ut.competitivo"), "MAJOR"],
+      ["suico", tk("ut.suico"), "RMR"],
+      ["arena", tk("ut.arenaPvp"), "AWP"],
+      ["passe", tk("ut.passeEBattles"), "VRS"],
     ],
   ],
   [
-    "Mercado e itens",
+    tk("ut.mercadoEItens"),
     [
-      ["packs", "Packs", "Cartas"],
-      ["capsulas", "Cápsulas", "Caixa"],
+      ["packs", tk("ut.packs"), "Cartas"],
+      ["capsulas", tk("ut.capsulas"), "Caixa"],
       ["dmes", "DME", "Folha"],
-      ["mercado", "Mercado", "Mercado"],
+      ["mercado", tk("career.mercado"), "Mercado"],
     ],
   ],
 ] as const;
@@ -44,6 +45,7 @@ export default function UtCabin({
   tools: ReactNode;
   children: ReactNode;
 }) {
+  const { t } = useI18n();
   const drawer = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     drawer.current?.close();
@@ -61,19 +63,19 @@ export default function UtCabin({
   const menu = (
     <>
       <a className="utcab-home" href="#hub">
-        <Icon name="Voltar" size={17} /> Central
+        <Icon name="Voltar" size={17} /> {t("app.central")}
       </a>
       <div className="utcab-club">
         <b>{s.clubTag}</b>
         <div>
-          <small>Ultimate Team</small>
+          <small>{t("app.ultimateTeam")}</small>
           {s.clubName}
         </div>
       </div>
-      <nav aria-label="Ultimate Team">
+      <nav aria-label={t("app.ultimateTeam")}>
         {groups.map(([name, items]) => (
           <div key={name}>
-            <small>{name}</small>
+            <small>{t(name)}</small>
             {items.map(([id, label, icon]) => (
               <a
                 key={id}
@@ -84,7 +86,7 @@ export default function UtCabin({
                 <span aria-hidden="true">
                   <Icon name={icon} size={18} />
                 </span>
-                {label}
+                {label === "DME" ? label : t(label)}
                 {counts[id] > 0 && <b>{counts[id]}</b>}
               </a>
             ))}
@@ -99,14 +101,14 @@ export default function UtCabin({
       <aside>{menu}</aside>
       <dialog
         ref={drawer}
-        aria-label="Menu Ultimate Team"
+        aria-label={t("app.ultimateTeam")}
         onClick={(e) => {
           if (e.target === drawer.current) drawer.current.close();
         }}
       >
         <div>
           <button
-            aria-label="Fechar menu"
+            aria-label={t("career.fecharMenu")}
             onClick={() => drawer.current?.close()}
           >
             <Icon name="Fechar" />
@@ -117,23 +119,23 @@ export default function UtCabin({
       <div className="utcab-body">
         <div className="utcab-top">
           <button
-            aria-label="Abrir menu"
+            aria-label={t("career.abrirMenu")}
             onClick={() => drawer.current?.showModal()}
           >
             <Icon name="Menu" />
           </button>
-          <h1>{current[1]}</h1>
+          <h1>{current[1] === "DME" ? "DME" : t(current[1])}</h1>
           <div className="utcab-stats">
             <div>
-              <small>Moedas</small>
-              {s.utCoins.toLocaleString("pt-BR")}
+              <small>{t("ut.moedas2")}</small>
+              {formatNumber(s.utCoins)}
             </div>
             <div>
-              <small>Divisão</small>
-              {s.division.replace("DIV_", "").replace("ELITE", "Elite")}
+              <small>{t("ut.divisao")}</small>
+              {s.division.replace("DIV_", "").replace("ELITE", td("Elite"))}
             </div>
             <div>
-              <small>Elo Rivals</small>
+              <small>{t("ut.eloRivals")}</small>
               {s.elo}
             </div>
           </div>

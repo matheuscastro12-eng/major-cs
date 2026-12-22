@@ -1,3 +1,4 @@
+import { useI18n } from "../i18n";
 import { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type { CSSProperties, Ref } from 'react';
 import * as THREE from 'three';
@@ -58,6 +59,7 @@ type Status = { mapId: MapId } & ({ kind: 'ready' | 'error' } | { kind: 'radar';
 function RadarFallback({ assets, match, onAdvance, replaying }: {
   assets: MapAssets; match: LiveMatchState; onAdvance?: MatchViewport3DProps['onAdvance']; replaying: boolean;
 }) {
+  const { t } = useI18n();
   const { meta, radarUrl } = assets;
   const running = !match.paused && !match.finished && !replaying;
   const advance = useRef(onAdvance);
@@ -75,7 +77,7 @@ function RadarFallback({ assets, match, onAdvance, replaying }: {
   return (
     <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', containerType: 'size' }}>
       <div style={{ position: 'relative', width: 'min(100cqw, 100cqh)', aspectRatio: '1' }}>
-        <img src={radarUrl} alt={`Radar de ${meta.displayName}`} style={{ width: '100%', height: '100%', display: 'block' }} />
+        <img src={radarUrl} alt={t("live.radarDe", { displayName: meta.displayName })} style={{ width: '100%', height: '100%', display: 'block' }} />
         {match.units.filter((u) => u.alive).map((u) => {
           const [a, b] = [meta.landmarks[u.originLandmark], meta.landmarks[u.targetLandmark]];
           return (
@@ -85,7 +87,7 @@ function RadarFallback({ assets, match, onAdvance, replaying }: {
               style={{
                 position: 'absolute', left: `${(a.rx + (b.rx - a.rx) * u.progress) * 100}%`, top: `${(a.ry + (b.ry - a.ry) * u.progress) * 100}%`,
                 transform: 'translate(-50%,-50%)', padding: '1px 6px', whiteSpace: 'nowrap', color: CSS_COLOR[u.side],
-                background: 'rgba(11,13,17,.86)', borderBottom: '2px solid', font: "600 11px/16px 'Inter',Arial,sans-serif", fontVariantNumeric: 'lining-nums tabular-nums',
+                background: 'rgba(11,13,17,.86)', borderBottom: '2px solid ', font: "600 11px/16px 'Inter',Arial,sans-serif", fontVariantNumeric: 'lining-nums tabular-nums',
               }}
             >
               {u.nick} {u.hp}
@@ -93,9 +95,7 @@ function RadarFallback({ assets, match, onAdvance, replaying }: {
           );
         })}
       </div>
-      <p role="status" style={{ position: 'absolute', bottom: 8, margin: 0, padding: '2px 8px', color: '#F2F0EA', background: 'rgba(11,13,17,.86)' }}>
-        Radar 2D: a cena 3D não abriu neste navegador.
-      </p>
+      <p role="status" style={{ position: 'absolute', bottom: 8, margin: 0, padding: '2px 8px', color: '#F2F0EA', background: 'rgba(11,13,17,.86)' }}>{t("live.radar2dACena3dNao")}</p>
     </div>
   );
 }
@@ -104,6 +104,7 @@ export function MatchViewport3D({
   match, onAdvance, view = 'GOTV_FPS', povPlayerId, onPovChange, onShots, grafites = NO_GRAFFITI, weaponSticker = null, cosmetics = null, arenaAccentColor = null,
   heartbeatIntensity = 0, replay = null, onReplayEnd, ref, className, style,
 }: MatchViewport3DProps) {
+  const { t } = useI18n();
   const hostRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<MatchScene | null>(null);
   const [status, setStatus] = useState<Status | null>(null);
@@ -212,7 +213,7 @@ export function MatchViewport3D({
           role="status"
           style={{ position: 'absolute', inset: 0, margin: 0, display: 'grid', placeItems: 'center', color: '#9AA3B2', pointerEvents: 'none' }}
         >
-          {kind === 'error' ? 'Mapa 3D indisponível. Verifique a conexão e abra a partida de novo.' : 'Carregando mapa 3D'}
+          {kind === 'error' ? t("live.mapa3dIndisponivelVerifiqueAConexao") : t("live.carregandoMapa3d")}
         </p>
       )}
     </div>

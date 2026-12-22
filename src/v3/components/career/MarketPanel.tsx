@@ -1,3 +1,4 @@
+import { useI18n, td, tk, formatNumber } from "../../i18n";
 import { Report } from "./Depth";
 import { Deals, Offer } from "./Deals";
 import { useState } from "react";
@@ -8,12 +9,13 @@ type Props = { s: F.FmCareerState; set: (s: F.FmCareerState) => void };
 const PAGE = 18;
 const REGIONS: RegionId[] = ["BR/SA", "EU", "CIS", "NA", "ASIA"];
 const OFFER: Record<F.TransferOfferType, string> = {
-  COMPRA: "Compra",
-  TROCA: "Troca",
-  EMPRESTIMO: "Empréstimo",
+  COMPRA: tk("market.compra"),
+  TROCA: tk("market.troca"),
+  EMPRESTIMO: tk("market.emprestimo"),
 };
 
 export default function MarketPanel({ s, set }: Props) {
+  const { t } = useI18n();
   const [query, search] = useState(""),
     [role, only] = useState(""),
     [shown, more] = useState(PAGE),
@@ -36,25 +38,19 @@ export default function MarketPanel({ s, set }: Props) {
     );
   return (
     <>
-      <h1>Mercado</h1>
+      <h1>{t("career.mercado")}</h1>
       <Deals s={s} set={set} />
       {frozen && (
         <section className="warning" role="alert">
-          <h2>Mercado fechado</h2>
-          <p>
-            A diretoria deu um ultimato. Contratações voltam quando ele cair.
-          </p>
-          <a href="#carreira/diretoria">Ver o ultimato</a>
+          <h2>{t("market.mercadoFechado")}</h2>
+          <p>{t("market.aDiretoriaDeuUmUltimatoContratacoes")}</p>
+          <a href="#carreira/diretoria">{t("market.verOUltimato")}</a>
         </section>
       )}
-      <p>
-        Caixa ${club.balanceK.toLocaleString("pt-BR")}k / Elenco{" "}
-        {club.players.length} de {F.MAX_ROSTER}
-        {full && ". Elenco cheio: só entra alguém por troca."}
-      </p>
+      <p>{t("market.caixaKElencoDe", { balanceK: formatNumber(club.balanceK), count: club.players.length, maxRoster: F.MAX_ROSTER, full: full && t("market.elencoCheioSoEntraAlguemPor") })}</p>
       {s.negotiations.length > 0 && (
         <section>
-          <h2>Negociações</h2>
+          <h2>{t("market.negociacoes")}</h2>
           {s.negotiations.slice(0, 4).map((n) => (
             <p key={n.id}>
               <b
@@ -68,8 +64,8 @@ export default function MarketPanel({ s, set }: Props) {
               >
                 {n.playerNick}
               </b>{" "}
-              {n.message}
-              {n.counterK !== null && ` Pedem $${n.counterK}k.`}
+              {td(n.message)}
+              {n.counterK !== null && (" " + t("market.pedemK", { counterK: n.counterK }))}
             </p>
           ))}
         </section>
@@ -77,28 +73,28 @@ export default function MarketPanel({ s, set }: Props) {
       <div className="flex marketSearch">
         <input
           type="search"
-          aria-label="Buscar jogador"
+          aria-label={t("depth.buscarJogador")}
           value={query}
           onChange={(e) => {
             search(e.target.value);
             more(PAGE);
           }}
-          placeholder="Nick, clube ou livre"
+          placeholder={t("market.nickClubeOuLivre")}
         />
         <select
-          aria-label="Função"
+          aria-label={t("solo.funcao")}
           value={role}
           onChange={(e) => {
             only(e.target.value);
             more(PAGE);
           }}
         >
-          <option value="">Todas as funções</option>
+          <option value="">{t("market.todasAsFuncoes")}</option>
           {["IGL", "AWP", "ENTRY", "LURKER", "ANCHOR"].map((r) => (
             <option key={r}>{r}</option>
           ))}
         </select>
-        <small>{list.length} jogadores</small>
+        <small>{t("market.jogadores", { count: list.length })}</small>
       </div>
       <div className="grid squadGrid transfers">
         {list.slice(0, shown).map(({ p, seller }) => (
@@ -114,10 +110,10 @@ export default function MarketPanel({ s, set }: Props) {
         ))}
       </div>
       {!list.length && (
-        <p>Ninguém com esse nome. Tente o clube ou limpe a busca.</p>
+        <p>{t("market.ninguemComEsseNomeTenteO")}</p>
       )}
       {list.length > shown && (
-        <button onClick={() => more(shown + PAGE)}>Mostrar mais</button>
+        <button onClick={() => more(shown + PAGE)}>{t("market.mostrarMais")}</button>
       )}
       <Academy s={s} set={set} full={full} />
     </>
@@ -136,6 +132,7 @@ function Target({
   frozen: boolean;
   full: boolean;
 }) {
+  const { t } = useI18n();
   const club = F.getUserClub(s),
     [type, pick] = useState<F.TransferOfferType>("COMPRA"),
     [cash, offer] = useState<number | null>(null),
@@ -156,32 +153,23 @@ function Target({
     <section>
       <small>
         {seller ? <Logo id={seller.id} clubs={s.clubs} /> : null}{" "}
-        {seller?.name ?? "Agente livre"}
+        {seller?.name ?? t("market.agenteLivre")}
       </small>
       <div className="flex playerHead">
-        <span className="originKit" title="Clube de origem">
+        <span className="originKit" title={t("market.clubeDeOrigem")}>
           <Portrait nick={p.nick} displayClubId={p.clubId} size="sm" />
         </span>
         <Portrait nick={p.nick} displayClubId={club.id} showOrgBadge />
         <div>
           <strong>{p.nick}</strong>
-          <strong className="orange">
-            {F.formatScoutedRange(F.getScoutedPlayerView(s, p).overall)} OVR
-          </strong>
-          <small>
-            {p.role} / {p.age} anos
-          </small>
+          <strong className="orange">{t("market.ovr", { formatScoutedRange: F.formatScoutedRange(F.getScoutedPlayerView(s, p).overall) })}</strong>
+          <small>{t("solo.anos", { role: p.role, age: p.age })}</small>
         </div>
       </div>
-      <p>
-        ${p.salaryK}k/mês
-        {p.contractMonths > 0 && ` / ${p.contractMonths} meses de contrato`}
-      </p>
+      <p>{t("market.kMes", { salaryK: p.salaryK, contractMonths: p.contractMonths > 0 && (" " + t("market.mesesDeContrato", { contractMonths: p.contractMonths })) })}</p>
       <Report s={s} set={set} p={p} />
       {F.canTrial(s, p.id) && (
-        <button onClick={() => set(F.startPlayerTrial(s, p.id))}>
-          Convidar para trial (2 sem) · ${F.TRIAL_COST_K}k
-        </button>
+        <button onClick={() => set(F.startPlayerTrial(s, p.id))}>{t("market.convidarParaTrial2SemK", { trialCostK: F.TRIAL_COST_K })}</button>
       )}
       <Offer s={s} set={set} p={p} seller={seller} />
       <form
@@ -202,7 +190,7 @@ function Target({
       >
         {seller && (
           <select
-            aria-label="Tipo de proposta"
+            aria-label={t("market.tipoDeProposta")}
             value={type}
             onChange={(e) => {
               pick(e.target.value as F.TransferOfferType);
@@ -211,14 +199,14 @@ function Target({
           >
             {Object.entries(OFFER).map(([id, label]) => (
               <option key={id} value={id}>
-                {label}
+                {td(label)}
               </option>
             ))}
           </select>
         )}
         {seller && type === "TROCA" && (
           <select
-            aria-label="Quem vai na troca"
+            aria-label={t("market.quemVaiNaTroca")}
             value={swap}
             onChange={(e) => {
               trade(e.target.value);
@@ -233,7 +221,7 @@ function Target({
           </select>
         )}
         <label>
-          {seller ? "$ mil" : "Salário, $ mil"}
+          {seller ? t("market.mil") : t("market.salarioMil")}
           <input
             type="number"
             min="0"
@@ -243,24 +231,18 @@ function Target({
           />
         </label>
         <button disabled={frozen || noRoom || starterLoan}>
-          {frozen
-            ? "Mercado fechado"
-            : noRoom
-              ? "Elenco cheio"
-              : starterLoan
-                ? "Titular não é emprestado"
-                : "Propor"}
+          {frozen ? t("market.mercadoFechado") : noRoom ? t("market.elencoCheio") : starterLoan ? t("market.titularNaoEEmprestado") : t("roster.propor")}
         </button>
       </form>
     </section>
   );
 }
 function Academy({ s, set, full }: Props & { full: boolean }) {
+  const { t } = useI18n();
   const cash = F.getUserClub(s).balanceK;
   return (
     <section>
-      <h2>
-        Academia sub-19 <small>Missão de olheiro: ${F.SCOUTING_COST_K}k</small>
+      <h2>{t("market.academiaSub19")}{" "}<small>{t("market.missaoDeOlheiroK", { scoutingCostK: F.SCOUTING_COST_K })}</small>
       </h2>
       <div className="flex">
         {REGIONS.map((r) => {
@@ -269,35 +251,24 @@ function Academy({ s, set, full }: Props & { full: boolean }) {
           return (
             <button key={r} disabled={next === s} onClick={() => set(next)}>
               {r}{" "}
-              {mission
-                ? `volta em ${mission.weeksLeft} sem.`
-                : next !== s
-                  ? "enviar olheiro"
-                  : cash < F.SCOUTING_COST_K
-                    ? "sem caixa"
-                    : s.scoutingMissions.length
-                      ? "olheiros ocupados"
-                      : "já mapeada"}
+              {mission ? t("market.voltaEmSem", { weeksLeft: mission.weeksLeft }) : next !== s ? t("market.enviarOlheiro") : cash < F.SCOUTING_COST_K ? t("market.semCaixa") : s.scoutingMissions.length ? t("market.olheirosOcupados") : t("market.jaMapeada")}
             </button>
           );
         })}
       </div>
-      {!s.academy.length && <p>Nenhum prospecto revelado ainda.</p>}
+      {!s.academy.length && <p>{t("market.nenhumProspectoReveladoAinda")}</p>}
       <div className="grid">
         {s.academy.map((a) => (
           <div className="flex playerHead" key={a.id}>
             <Portrait nick={a.nick} displayClubId={s.userClubId} />
             <div>
               <strong>{a.nick}</strong>
-              <small>
-                {a.role} / {a.age} anos / {a.overall} OVR / potencial{" "}
-                {a.potential}
-              </small>
+              <small>{t("market.anosOvrPotencial", { role: a.role, age: a.age, overall: a.overall, potential: a.potential })}</small>
               <button
                 disabled={full || !!F.getAcademyLoan(s, a.id)}
                 onClick={() => set(F.promoteAcademyProspect(s, a.id))}
               >
-                {full ? "Elenco cheio" : "Promover"}
+                {full ? t("market.elencoCheio") : t("roster.promover")}
               </button>
             </div>
           </div>

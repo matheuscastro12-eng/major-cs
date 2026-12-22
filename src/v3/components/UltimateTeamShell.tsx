@@ -1,3 +1,4 @@
+import { useI18n, td, tk, formatNumber } from "../i18n";
 import SeasonBattlesPanel from "./ut/SeasonBattlesPanel";
 import MarketCosmeticsPanel from "./ut/MarketCosmeticsPanel";
 import SbcPanel from "./ut/SbcPanel";
@@ -32,18 +33,18 @@ type Props = {
   onToggleMute: () => void;
 };
 const DIFFICULTY: Record<U.UtDifficulty, string> = {
-  AMADOR: "Amador",
-  PRO: "Pro",
-  LENDARIO: "Lendário",
-  ULTIMATE: "Ultimate",
+  AMADOR: tk("ut.amador"),
+  PRO: tk("ut.pro"),
+  LENDARIO: tk("ut.lendario"),
+  ULTIMATE: tk("ut.ultimate"),
 };
 const STATUS: Partial<Record<OnlineStatus, string>> = {
-  CONNECTING: "Conectando…",
-  QUEUED: "Na fila. Procurando alguém do seu ELO…",
-  WAITING_FRIEND: "Sala criada. Mande o código para quem vai jogar.",
-  PLAYING: "Partida em andamento.",
-  RECONNECTING: "Conexão caiu. Voltando…",
-  CLOSED: "Você saiu.",
+  CONNECTING: tk("ut.conectando"),
+  QUEUED: tk("ut.naFilaProcurandoAlguemDoSeu"),
+  WAITING_FRIEND: tk("ut.salaCriadaMandeOCodigoPara"),
+  PLAYING: tk("ut.partidaEmAndamento"),
+  RECONNECTING: tk("ut.conexaoCaiuVoltando"),
+  CLOSED: tk("ut.voceSaiu"),
 };
 function Online({
   s,
@@ -52,6 +53,7 @@ function Online({
   muted,
   onToggleMute,
 }: Omit<Props, "s" | "tab"> & { s: U.UtState }) {
+  const { t } = useI18n();
   const [client, hold] = useState<UtOnlineClient | null>(null),
     latest = useRef(s),
     [status, report] = useState(""),
@@ -66,7 +68,7 @@ function Online({
     [timeout, board] = useState(false),
     [plan, A] = useState("");
   useEffect(() => {
-    const id = setInterval(() => T((t) => Math.max(0, t - 1)), 1000);
+    const id = setInterval(() => T((left) => Math.max(0, left - 1)), 1000);
     return () => clearInterval(id);
   }, []);
   useEffect(() => {
@@ -76,7 +78,7 @@ function Online({
   useEffect(() => () => client?.disconnect(), [client]);
   function connect(action: string) {
     const club = U.toOnlineClub(s);
-    if (!club) return report("Complete o quinteto");
+    if (!club) return report(t("ut.completeOQuinteto"));
     M(undefined);
     P(undefined);
     const c = createUtOnlineClient({
@@ -118,7 +120,7 @@ function Online({
             utDivision: n.division,
           });
           report(
-            (r.won ? "Vitória" : "Derrota") +
+            (r.won ? t("ut.vitoria") : t("ut.derrota")) +
               " " +
               r.scoreYou +
               " × " +
@@ -127,7 +129,7 @@ function Online({
         },
         onFallback: () =>
           report(
-            "Ninguém do outro lado agora. Jogue um Squad Battle ou a Arena.",
+            t("ut.ninguemDoOutroLadoAgoraJogue"),
           ),
       },
     });
@@ -139,12 +141,12 @@ function Online({
   return (
     <>
       <section>
-        <h2>Rivals / ELO {s.elo}</h2>
+        <h2>{t("ut.rivalsElo", { elo: s.elo })}</h2>
         <div className="flex">
-          <button onClick={() => connect("fila")}>Buscar por ELO</button>
-          <button onClick={() => connect("criar")}>Criar sala</button>
+          <button onClick={() => connect("fila")}>{t("ut.buscarPorElo")}</button>
+          <button onClick={() => connect("criar")}>{t("ut.criarSala")}</button>
           <input
-            placeholder="Código"
+            placeholder={t("ut.codigo")}
             maxLength={6}
             value={code}
             onChange={(e) => C(e.target.value.toUpperCase())}
@@ -152,20 +154,14 @@ function Online({
           <button
             disabled={code.length !== 6}
             onClick={() => connect("entrar")}
-          >
-            Entrar
-          </button>
-          <button disabled={!client} onClick={() => client?.leave()}>
-            Sair
-          </button>
+          >{t("ut.entrar")}</button>
+          <button disabled={!client} onClick={() => client?.leave()}>{t("live.sair")}</button>
         </div>
-        <p>{status}</p>
+        <p>{td(status)}</p>
         <div className={phase ? "decision" : ""}>
           {phase && (
             <strong>
-              {phase.type === "VETO_STATE"
-                ? "Veto BO1"
-                : "Freeze · R" + phase.round}{" "}
+              {phase.type === "VETO_STATE" ? t("ut.vetoBo1") : t("ut.freezeR", { round: phase.round })}{" "}
               / {sec}s
             </strong>
           )}
@@ -175,9 +171,7 @@ function Online({
                 disabled={!phase.yourTurn}
                 key={id}
                 onClick={() => client?.banMap(id)}
-              >
-                Ban {id}
-              </button>
+              >{t("ut.ban", { id })}</button>
             ))}
           {phase?.type === "FREEZE_START" && (
             <>
@@ -186,10 +180,10 @@ function Online({
                 value={plan}
                 onChange={(e) => A(e.target.value)}
               >
-                <option value="">Automático</option>
+                <option value="">{t("ut.automatico")}</option>
                 {MAP_TACTICAL_PLANS[phase.mapId].map((a) => (
                   <option value={a.id} key={a.id}>
-                    {a.name}
+                    {td(a.name)}
                   </option>
                 ))}
               </select>
@@ -235,7 +229,7 @@ function Online({
           />
         </Suspense>
       )}
-      <h2>Squad Battles / PvE</h2>
+      <h2>{t("ut.squadBattlesPve")}</h2>
       <div className="grid">
         {s.squadBattles.map((b) => (
           <button
@@ -249,21 +243,11 @@ function Online({
               }
             }}
           >
-            <small>
-              {DIFFICULTY[b.difficulty]} / {b.avgOverall} OVR
-            </small>
-            <strong>{b.clubName}</strong>
-            {b.result
-              ? b.result === "V"
-                ? "Vencida"
-                : "Perdida"
-              : "Jogar"} · {b.rewardCoins.toLocaleString("pt-BR")} moedas
-          </button>
+            <small>{t("ut.ovr", { difficulty: td(DIFFICULTY[b.difficulty]), avgOverall: b.avgOverall })}</small>
+            <strong>{b.clubName}</strong>{t("ut.moedas", { value: b.result ? b.result === "V" ? t("ut.vencida") : t("ut.perdida") : t("landing.jogar"), rewardCoins: formatNumber(b.rewardCoins) })}</button>
         ))}
       </div>
-      <button onClick={() => set(U.refreshSquadBattles(s))}>
-        Atualizar adversários
-      </button>
+      <button onClick={() => set(U.refreshSquadBattles(s))}>{t("ut.atualizarAdversarios")}</button>
     </>
   );
 }
@@ -276,6 +260,7 @@ export default function UT({
   muted,
   onToggleMute,
 }: Props) {
+  const { t } = useI18n();
   const [msg, say] = useState(""),
     [cards, reveal] = useState<U.UtCard[]>([]);
   tab =
@@ -299,7 +284,7 @@ export default function UT({
     return (
       <main className="enroll">
         <div className="banner utArt">
-          <div className="samples" aria-label="Prévia do catálogo">
+          <div className="samples" aria-label={t("ut.previaDoCatalogo")}>
             {U.UT_CARD_CATALOG.filter(
               (c) =>
                 c.rarity === "MAJOR FOIL" &&
@@ -316,12 +301,9 @@ export default function UT({
               </div>
             ))}
           </div>
-          <small>Online / PvP</small>
-          <h1>Ultimate Team</h1>
-          <p>
-            Escolha o nome e a sigla do seu clube para receber o primeiro
-            elenco.
-          </p>
+          <small>{t("ut.onlinePvp")}</small>
+          <h1>{t("app.ultimateTeam")}</h1>
+          <p>{t("ut.escolhaONomeEASigla")}</p>
           <form
             className="flex"
             onSubmit={(e) => {
@@ -338,17 +320,17 @@ export default function UT({
             <input
               required
               name="club"
-              aria-label="Clube"
-              placeholder="Clube"
+              aria-label={t("ut.clube")}
+              placeholder={t("ut.clube")}
             />
             <input
               required
               name="tag"
-              aria-label="Sigla"
+              aria-label={t("ut.sigla")}
               placeholder="TAG"
               maxLength={5}
             />
-            <button className="action">Criar clube</button>
+            <button className="action">{t("ut.criarClube")}</button>
           </form>
         </div>
       </main>
@@ -360,11 +342,9 @@ export default function UT({
   return (
     <UtCabin s={s} tab={tab} tools={tools}>
       {s.liveMatch && (
-        <a className="action" href="#ut/partida">
-          Retomar partida
-        </a>
+        <a className="action" href="#ut/partida">{t("career.retomarPartida")}</a>
       )}
-      <output>{msg}</output>
+      <output>{td(msg)}</output>
       {tab === "passe" ? (
         <SeasonBattlesPanel s={s} run={run} record={record} />
       ) : tab === "mercado" ? (
@@ -396,8 +376,8 @@ export default function UT({
           <div className="grid store">
             {U.UT_PACK_CATALOG.map((a) => (
               <section key={a.id}>
-                <h2>{a.name}</h2>
-                {a.description}
+                <h2>{td(a.name)}</h2>
+                {td(a.description)}
                 {Object.entries(a.odds).map(([k, v]) => (
                   <div className="row line" key={k}>
                     <span>{k}</span>
@@ -418,11 +398,7 @@ export default function UT({
                       );
                   }}
                 >
-                  {s.unopenedPacks[a.id]
-                    ? `Abrir (${s.unopenedPacks[a.id]} no estoque)`
-                    : s.utCoins < a.price
-                      ? `Faltam ${(a.price - s.utCoins).toLocaleString("pt-BR")}`
-                      : `Abrir por ${a.price.toLocaleString("pt-BR")}`}
+                  {s.unopenedPacks[a.id] ? t("ut.abrirNoEstoque", { unopenedPacks: s.unopenedPacks[a.id] }) : s.utCoins < a.price ? t("ut.faltam", { price: formatNumber(a.price - s.utCoins) }) : t("ut.abrirPor", { price: formatNumber(a.price) })}
                 </button>
               </section>
             ))}

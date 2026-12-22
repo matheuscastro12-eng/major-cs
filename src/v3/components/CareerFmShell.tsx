@@ -1,3 +1,4 @@
+import { useI18n, t, td, tk, formatNumber } from "../i18n";
 import { ScoutingPanel, LockerRoomPanel } from "./career/Depth";
 import StaffSchedulePanel from "./career/StaffSchedulePanel";
 import { Press } from "./career/Pressure";
@@ -34,11 +35,12 @@ type Props = {
   profile?: ReactNode;
 };
 function Selection({ s, set, tab }: Props) {
+  const { t } = useI18n();
   const br = tab === "brasil",
     [tier, T] = useState(""),
     [region, R] = useState("");
   function start(id: string, customClub?: F.CustomClubInput) {
-    if (s && !confirm("Substituir a carreira atual?")) return;
+    if (s && !confirm(t("career.substituirACarreiraAtual"))) return;
     set(
       F.createFmCareer(id, {
         customClub,
@@ -50,40 +52,37 @@ function Selection({ s, set, tab }: Props) {
   return (
     <main className="selection">
       <div className="banner">
-        <small>Manager / 2026</small>
-        <h1>Escolha seu clube</h1>
+        <small>{t("career.manager2026")}</small>
+        <h1>{t("career.escolhaSeuClube")}</h1>
         <a className="action" href={br ? "#carreira/novo" : "#carreira/brasil"}>
-          {br ? "Voltar ao circuito global" : "Jornada Brasil → Major"}
+          {br ? t("career.voltarAoCircuitoGlobal") : t("career.jornadaBrasilMajor")}
         </a>
-        <p>
-          GC Série A / Dust2 Brasil → CCT SA → CBCS → ECL SA → RMR Américas →
-          IEM Rio → Major
-        </p>
+        <p>{t("career.gcSerieADust2BrasilCct")}</p>
       </div>
       <div className="flex">
         {["", "1", "2", "3"]
-          .filter((t) => !br || t !== "1")
-          .map((t) => (
+          .filter((n) => !br || n !== "1")
+          .map((n) => (
             <button
-              key={t}
-              className={t === tier ? "on" : ""}
-              onClick={() => T(t)}
+              key={n}
+              className={n === tier ? "on" : ""}
+              onClick={() => T(n)}
             >
-              {t ? "Tier " + t : "Todos"}
+              {n ? t("career.tier", { value: n }) : t("career.todos")}
             </button>
           ))}
         {!br && (
-          <select aria-label="Região" onChange={(e) => R(e.target.value)}>
-            <option value="">Todas as regiões</option>
+          <select aria-label={t("career.regiao")} onChange={(e) => R(e.target.value)}>
+            <option value="">{t("career.todasAsRegioes")}</option>
             {regions.map((r) => (
               <option key={r}>{r}</option>
             ))}
           </select>
         )}
-        {s && <a href="#carreira/hub">Continuar save</a>}
+        {s && <a href="#carreira/hub">{t("career.continuarSave")}</a>}
       </div>
       <details>
-        <summary>Criar org própria</summary>
+        <summary>{t("career.criarOrgPropria")}</summary>
         <form
           className="flex"
           onSubmit={(e) => {
@@ -98,10 +97,10 @@ function Selection({ s, set, tab }: Props) {
             });
           }}
         >
-          <input required name="org" placeholder="Organização BR" />
+          <input required name="org" placeholder={t("career.organizacaoBr")} />
           <input required name="tag" maxLength={5} placeholder="TAG" />
           <input type="color" name="color" />
-          <button>Criar org</button>
+          <button>{t("career.criarOrg")}</button>
         </form>
       </details>
       <div className="grid">
@@ -113,14 +112,12 @@ function Selection({ s, set, tab }: Props) {
               : !region || region === c.region),
         ).map((c) => (
           <button className="team" key={c.id} onClick={() => start(c.id)}>
-            <small>
-              #{c.vrsRank} VRS / T{c.tier} / {c.region} / ${c.balanceK}k
-            </small>
+            <small>{t("career.vrsTK", { vrsRank: c.vrsRank, tier: c.tier, region: c.region, balanceK: c.balanceK })}</small>
             <strong>
               <Logo id={c.id} />
               {c.name}
             </strong>
-            {c.boardExpectation}
+            {td(c.boardExpectation)}
             <p>
               {c.players
                 .filter((p) => p.isStarter)
@@ -142,22 +139,22 @@ export default function Manager(props: Props) {
 
 /** Destinos do menu, em ordem. "hub" e "inbox" abrem a mesma caixa; "demo" é o endereço antigo da sala. */
 const PAGES = [
-  { id: "hub", label: "Caixa de Entrada", icon: "Envelope" },
-  { id: "elenco", label: "Elenco", icon: "Equipe" },
-  { id: "tatica", label: "Tática & Map Pool", icon: "Tática" },
-  { id: "calendario", label: "Calendário", icon: "Calendário" },
+  { id: "hub", label: tk("career.caixaDeEntrada"), icon: "Envelope" },
+  { id: "elenco", label: tk("career.elenco"), icon: "Equipe" },
+  { id: "tatica", label: tk("career.taticaMapPool"), icon: "Tática" },
+  { id: "calendario", label: tk("career.calendario"), icon: "Calendário" },
   {
     id: "hltv",
-    label: "HLTV & Torneios",
+    label: tk("career.hltvTorneios"),
     icon: "MAJOR",
     href: "hltv/noticias",
   },
-  { id: "olheiros", label: "Olheiros", icon: "Olheiro" },
-  { id: "vestiario", label: "Vestiário", icon: "Equipe" },
-  { id: "staff", label: "Comissão e agenda", icon: "Calendário" },
-  { id: "mercado", label: "Mercado", icon: "Olheiro" },
-  { id: "sala", label: "Sala de Demo", icon: "Filme" },
-  { id: "diretoria", label: "Diretoria & Finanças", icon: "Caixa" },
+  { id: "olheiros", label: tk("career.olheiros"), icon: "Olheiro" },
+  { id: "vestiario", label: tk("career.vestiario"), icon: "Equipe" },
+  { id: "staff", label: tk("career.comissaoEAgenda"), icon: "Calendário" },
+  { id: "mercado", label: tk("career.mercado"), icon: "Olheiro" },
+  { id: "sala", label: tk("career.salaDeDemo"), icon: "Filme" },
+  { id: "diretoria", label: tk("career.diretoriaFinancas"), icon: "Caixa" },
 ] as const;
 type PageId = (typeof PAGES)[number]["id"];
 const ALIAS: Record<string, PageId> = { "": "hub", inbox: "hub", demo: "sala" };
@@ -190,7 +187,7 @@ function useWeekCommand({ s, set }: Live, w: FmWeek): WeekCommand {
     if (
       w.vetoPending &&
       !confirm(
-        `O veto ainda não terminou. A partida usará ${mapName(w.mapId)}, o mapa previsto. Jogar assim?`,
+        t("career.oVetoAindaNaoTerminouA", { mapId: mapName(w.mapId) }),
       )
     )
       return;
@@ -205,7 +202,7 @@ function useWeekCommand({ s, set }: Live, w: FmWeek): WeekCommand {
       ? guard(() => {
           if (
             confirm(
-              `O assistente joga contra ${w.opponent!.tag} e a carreira passa à ${w.nextLabel.toLowerCase()}.`,
+              t("career.oAssistenteJogaContraEA", { tag: w.opponent!.tag, nextLabel: w.nextLabel }),
             )
           )
             set(F.advanceCareerWeek(s));
@@ -214,28 +211,28 @@ function useWeekCommand({ s, set }: Live, w: FmWeek): WeekCommand {
   switch (w.action) {
     case "RETOMAR":
       return {
-        title: "Dia de jogo",
-        subtitle: "Retomar partida",
+        title: t("career.diaDeJogo"),
+        subtitle: t("career.retomarPartida"),
         run: resume,
         delegate: null,
       };
     case "RESULTADO":
       return {
-        title: "Dia de jogo",
-        subtitle: "Ver resultado",
+        title: t("career.diaDeJogo"),
+        subtitle: t("career.verResultado"),
         run: resume,
         delegate: null,
       };
     case "JOGAR":
       return {
-        title: "Dia de jogo",
-        subtitle: "Jogar Partida 3D",
+        title: t("career.diaDeJogo"),
+        subtitle: t("career.jogarPartida3d"),
         run: play,
         delegate,
       };
     default:
       return {
-        title: "Avançar",
+        title: t("career.avancar"),
         subtitle: w.nextLabel,
         run: advance,
         delegate: null,
@@ -251,6 +248,7 @@ function FmShell({
   controls,
   profile,
 }: Props & { s: F.FmCareerState }) {
+  const { t } = useI18n();
   const page = pageOf(tab),
     world = fmWorld(s, set),
     w = fmWeek(s),
@@ -274,7 +272,7 @@ function FmShell({
   useEffect(() => {
     if (seen.current !== stamp) {
       seen.current = stamp;
-      say(`Agora: temporada ${s.season}, semana ${s.week}.`);
+      say(t("career.agoraTemporadaSemana", { season: s.season, week: s.week }));
     }
   }, [stamp, s.season, s.week]);
   const nav = (
@@ -300,10 +298,8 @@ function FmShell({
           e.preventDefault();
           work.current?.focus();
         }}
-      >
-        Ir para o conteúdo
-      </a>
-      <aside className="fm-sidebar" aria-label="Menu do Manager">
+      >{t("career.irParaOConteudo")}</a>
+      <aside className="fm-sidebar" aria-label={t("career.menuDoManager")}>
         {nav}
       </aside>
       <TopBar
@@ -354,12 +350,12 @@ function FmShell({
       <dialog
         ref={drawer}
         className="sheet fm-drawer"
-        aria-label="Menu do Manager"
+        aria-label={t("career.menuDoManager")}
         onClick={(e) => e.target === drawer.current && drawer.current?.close()}
       >
         <button
           className="fm-drawer-close"
-          aria-label="Fechar menu"
+          aria-label={t("career.fecharMenu")}
           onClick={() => drawer.current?.close()}
         >
           <Icon name="Fechar" size={20} />
@@ -370,12 +366,12 @@ function FmShell({
         <dialog
           ref={phone}
           className="sheet"
-          aria-label="Celular de bastidor"
+          aria-label={t("backstage.celularDeBastidor")}
           onClose={() => openPhone(false)}
         >
           <div className="row">
-            <h2>Celular de bastidor</h2>
-            <button onClick={() => phone.current?.close()}>Fechar</button>
+            <h2>{t("backstage.celularDeBastidor")}</h2>
+            <button onClick={() => phone.current?.close()}>{t("backstage.fechar")}</button>
           </div>
           <PhonePanel life={world.life} />
         </dialog>
@@ -401,6 +397,7 @@ function SideNav({
   profile?: ReactNode;
   onPhone: () => void;
 }) {
+  const { t } = useI18n();
   const c = w.club,
     board = w.board,
     hltvRow = world.ranking.find((r) => r.clubId === c.id),
@@ -412,44 +409,44 @@ function SideNav({
     > = {
       hub: {
         n: s.inbox.filter((m) => !m.read).length,
-        label: "mensagens não lidas",
+        label: t("career.mensagensNaoLidas"),
       },
       hltv: {
         n: s.hltv.interviews.filter((i) => i.status === "ABERTA").length,
-        label: "entrevistas abertas",
+        label: t("career.entrevistasAbertas"),
       },
       sala: {
         n: s.comms.filter((x) => x.status === "ABERTA").length,
-        label: "comunicações abertas",
+        label: t("career.comunicacoesAbertas"),
       },
       elenco: expiring
-        ? { risk: true, label: "contrato perto do fim" }
+        ? { risk: true, label: t("career.contratoPertoDoFim") }
         : undefined,
       tatica: w.vetoPending
-        ? { risk: true, label: "veto incompleto" }
+        ? { risk: true, label: t("career.vetoIncompleto") }
         : undefined,
       mercado: board.marketFrozen
-        ? { risk: true, label: "mercado bloqueado pela diretoria" }
+        ? { risk: true, label: t("career.mercadoBloqueadoPelaDiretoria") }
         : undefined,
       diretoria: board.ultimatum
         ? {
             risk: true,
-            label: `ultimato: ${board.ultimatum.weeksLeft} semanas`,
+            label: t("career.ultimatoSemanas", { weeksLeft: board.ultimatum.weeksLeft }),
           }
         : undefined,
     };
   return (
     <>
       <details className="fm-brand">
-        <summary aria-label="Menu global do Road to Major">
+        <summary aria-label={t("career.menuGlobalDoRoadToMajor")}>
           <span className="fm-bars" aria-hidden="true" />
           <b>RTM</b> Manager
         </summary>
         <div className="fm-brand-menu">
-          <a href="#hub">Central</a>
-          <a href="#perfil">Perfil</a>
-          <a href="#hltv/noticias">HLTV Vivo</a>
-          <a href="#hltv/hall">Hall da Fama</a>
+          <a href="#hub">{t("app.central")}</a>
+          <a href="#perfil">{t("career.perfil")}</a>
+          <a href="#hltv/noticias">{t("app.hltvVivo")}</a>
+          <a href="#hltv/hall">{t("app.hallDaFama")}</a>
         </div>
       </details>
       <div className="fm-club" style={{ ["--club" as string]: c.primaryColor }}>
@@ -463,21 +460,19 @@ function SideNav({
           <b className="fm-club-name" title={c.name}>
             {c.name}
           </b>
-          <small title="O ranking da HLTV no portal acompanha o VRS da carreira.">
-            VRS #{c.vrsRank} · HLTV #{hltvRow?.rank ?? c.vrsRank}
-          </small>
+          <small title={t("career.oRankingDaHltvNoPortal")}>{t("career.vrsHltv", { vrsRank: c.vrsRank, rank: hltvRow?.rank ?? c.vrsRank })}</small>
         </div>
         <dl>
           <div>
-            <dt>Caixa</dt>
+            <dt>{t("career.caixa")}</dt>
             <dd
-              title={`US$ ${Math.round(c.balanceK).toLocaleString("pt-BR")} mil`}
+              title={t("career.usMil", { balanceK: formatNumber(Math.round(c.balanceK)) })}
             >
               {moneyK(c.balanceK)}
             </dd>
           </div>
           <div>
-            <dt>Confiança da diretoria</dt>
+            <dt>{t("career.confiancaDaDiretoria")}</dt>
             <dd className={board.confidence < 40 ? "bad" : ""}>
               {Math.round(board.confidence)}
               <small>/100</small>
@@ -487,7 +482,7 @@ function SideNav({
         <progress
           max={100}
           value={board.confidence}
-          aria-label={`Confiança da diretoria: ${board.confidence} de 100, ${board.riskLabel}`}
+          aria-label={t("career.confiancaDaDiretoriaDe100", { confidence: board.confidence, riskLabel: td(board.riskLabel) })}
           style={
             board.confidence < 40
               ? { ["--fill" as string]: "var(--red)" }
@@ -495,7 +490,7 @@ function SideNav({
           }
         />
       </div>
-      <nav className="fm-nav" aria-label="Seções do Manager">
+      <nav className="fm-nav" aria-label={t("career.secoesDoManager")}>
         {PAGES.map((p) => {
           const badge = counts[p.id],
             n = badge?.n ?? 0;
@@ -505,18 +500,16 @@ function SideNav({
               className="fm-nav-link"
               href={"#carreira/" + ("href" in p ? p.href : p.id)}
               aria-current={page === p.id ? "page" : undefined}
-              aria-label={
-                p.label +
+              aria-label={td(p.label) +
                 (n
                   ? `, ${n} ${badge!.label}`
                   : badge?.risk
-                    ? `, atenção: ${badge.label}`
-                    : "")
-              }
-              title={badge?.risk ? badge.label : undefined}
+                    ? t("career.atencao", { label: td(badge.label) })
+                    : "")}
+              title={badge?.risk ? td(badge.label) : undefined}
             >
               <Icon name={p.icon} size={18} />
-              <span>{p.label}</span>
+              <span>{td(p.label)}</span>
               {n > 0 && <span className="fm-count">{n}</span>}
               {badge?.risk && (
                 <span className="fm-risk" aria-hidden="true">
@@ -532,19 +525,16 @@ function SideNav({
           <button
             className="fm-nav-link"
             onClick={onPhone}
-            aria-label={
-              "Celular de Bastidor" +
-              (unreadPhone ? `, ${unreadPhone} não lidas` : "")
-            }
+            aria-label={t("career.celularDeBastidor", { value: (unreadPhone ? t("career.naoLidas", { unreadPhone }) : "") })}
           >
             <Icon name="Celular" size={18} />
-            <span>Celular de Bastidor</span>
+            <span>{t("career.celularDeBastidor2")}</span>
             {unreadPhone > 0 && <span className="fm-count">{unreadPhone}</span>}
           </button>
         )}
         <a className="fm-nav-link" href="#carreira/novo">
           <Icon name="NovoSave" size={18} />
-          <span>Novo Save</span>
+          <span>{t("career.novoSave")}</span>
         </a>
         {(controls || profile) && (
           <div className="fm-tool-row">
@@ -570,12 +560,13 @@ function TopBar({
   page: PageId;
   onMenu: () => void;
 }) {
+  const { t } = useI18n();
   const c = w.club,
     o = w.opponent,
     result = w.lastThisWeek;
   return (
-    <div className="fm-topbar" role="banner" aria-label="Barra da semana">
-      <button className="fm-menu" aria-label="Abrir menu" onClick={onMenu}>
+    <div className="fm-topbar" role="banner" aria-label={t("career.barraDaSemana")}>
+      <button className="fm-menu" aria-label={t("career.abrirMenu")} onClick={onMenu}>
         <Icon name="Menu" size={22} />
       </button>
       <div className="fm-when">
@@ -583,21 +574,19 @@ function TopBar({
           <Logo id={c.id} clubs={s.clubs} />
         </span>
         <small>
-          <span className="fm-wide">
-            Temp. {s.season} • Sem. {s.week}/{SEASON_CALENDAR.length}
-          </span>
+          <span className="fm-wide">{t("career.tempSem", { season: s.season, week: s.week, count: SEASON_CALENDAR.length })}</span>
           <span className="fm-narrow">
             T{s.season} · S{String(s.week).padStart(2, "0")}/
             {SEASON_CALENDAR.length}
           </span>
         </small>
-        <b>{w.tournament?.name ?? "Pausa no circuito"}</b>
+        <b>{w.tournament?.name ?? t("career.pausaNoCircuito")}</b>
       </div>
       {/* Na Caixa de Entrada a faixa da partida já traz confronto e comando. */}
       {page !== "hub" && (
         <>
           <details className="fm-fixture">
-            <summary aria-label="Detalhes do confronto">
+            <summary aria-label={t("career.detalhesDoConfronto")}>
               {result ? (
                 <>
                   <Logo id={c.id} clubs={s.clubs} />
@@ -612,71 +601,61 @@ function TopBar({
               ) : o ? (
                 <>
                   <Logo id={c.id} clubs={s.clubs} />
-                  <span>
-                    {c.tag} vs {o.tag} · {mapCode(w.mapId)}
-                    {w.chance !== null && ` · ${w.chance}%`}
-                  </span>
+                  <span>{t("career.vs", { tag: c.tag, tag2: o.tag, mapId: mapCode(w.mapId), chance: w.chance !== null && ` · ${w.chance}%` })}</span>
                   <Logo id={o.id} clubs={s.clubs} />
                 </>
               ) : (
-                <span>Sem partida</span>
+                <span>{t("career.semPartida")}</span>
               )}
             </summary>
             <div className="fm-fixture-card">
               {o ? (
                 <>
-                  <strong>
-                    {c.name} vs {o.name}
-                  </strong>
+                  <strong>{t("career.vs2", { name: c.name, name2: o.name })}</strong>
                   <p>
-                    {w.venue ? `${w.venue.arena} · ${w.venue.city}` : ""} ·{" "}
+                    {w.venue ? `${td(w.venue.arena)} · ${td(w.venue.city)}` : ""} ·{" "}
                     {s.veto.format}
                     <br />
                     {mapName(w.mapId)}{" "}
-                    {w.mapConfirmed ? "(confirmado)" : "(previsto)"}
+                    {w.mapConfirmed ? t("career.confirmado") : t("career.previsto")}
                   </p>
                   {w.chance !== null && (
-                    <p>
-                      Estimativa do assistente: <b>{w.chance}%</b>
+                    <p>{t("career.estimativaDoAssistente")}{" "}<b>{w.chance}%</b>
                       {w.crowd && (
-                        <> · Pick’Em do público: {w.crowd.userPct}% em você</>
+                        <>{" "}{t("career.pickEmDoPublicoEmVoce", { userPct: w.crowd.userPct })}</>
                       )}
                     </p>
                   )}
                   <div className="flex">
-                    <a href="#carreira/tatica">Preparar veto e prancheta</a>
-                    <a href="#carreira/elenco">Quinteto</a>
+                    <a href="#carreira/tatica">{t("career.prepararVetoEPrancheta")}</a>
+                    <a href="#carreira/elenco">{t("career.quinteto")}</a>
                     {cmd.delegate && (
-                      <button onClick={cmd.delegate}>
-                        Delegar ao assistente
-                      </button>
+                      <button onClick={cmd.delegate}>{t("career.delegarAoAssistente")}</button>
                     )}
                   </div>
                 </>
               ) : (
-                <p>
-                  Semana sem confronto.{" "}
-                  <a href="#carreira/calendario">Ver agenda</a>
+                <p>{t("career.semanaSemConfronto")}{" "}<a href="#carreira/calendario">{t("career.verAgenda")}</a>
                 </p>
               )}
             </div>
           </details>
           <dl className="fm-quick">
             <div>
-              <dt>Moral</dt>
+              <dt>{t("career.moral")}</dt>
               <dd className={w.morale < 45 ? "bad" : ""}>
                 {Math.round(w.morale)}
               </dd>
             </div>
             <div>
-              <dt>Química</dt>
+              <dt>{t("career.quimica")}</dt>
               <dd>{Math.round(s.chemistry)}</dd>
             </div>
           </dl>
           <button className="fm-continue" onClick={cmd.run}>
             <span>
-              {cmd.title}
-              <span className="fm-subtitle">{cmd.subtitle}</span>
+              {td(cmd.title)}
+              <span className="fm-subtitle">{td(cmd.subtitle)}</span>
             </span>
             <Icon name="Avançar" size={24} />
           </button>

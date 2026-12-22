@@ -1,3 +1,4 @@
+import { tk } from "../../i18n";
 import { getClubById } from "../../data/realTeams";
 import type { MapId, MapMeta } from "../../types";
 import type { WeaponSticker } from "../../engine/render3d/stickers";
@@ -7,11 +8,11 @@ export const cardClubs = new Map(
 );
 export type Run = (r: U.UtResult) => void;
 export const CAPSULE_TIER: Record<U.CapsuleTier, string> = {
-  PAPER: "Papel",
+  PAPER: tk("hall.papel"),
   FOIL: "Foil",
-  HOLO: "Holo",
-  GOLD: "Ouro",
-  ICONE: "Ícone histórico",
+  HOLO: tk("hall.holo"),
+  GOLD: tk("hall.ouro"),
+  ICONE: tk("ut.iconeHistorico"),
 };
 /** Só o que o treino offline precisa: a cena 3D do mapa fica fora. */
 export async function loadMapMeta(mapId: MapId): Promise<MapMeta> {

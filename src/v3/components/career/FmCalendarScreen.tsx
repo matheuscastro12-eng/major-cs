@@ -1,3 +1,4 @@
+import { useI18n, td } from "../../i18n";
 import { useState } from "react";
 import * as F from "../../engine/career/fmCareer";
 import {
@@ -16,6 +17,7 @@ export default function FmCalendarScreen({
   s: F.FmCareerState;
   focusWeek: number | null;
 }) {
+  const { t } = useI18n();
   const [week, pick] = useState(
     focusWeek && focusWeek >= 1 && focusWeek <= SEASON_CALENDAR.length
       ? focusWeek
@@ -23,7 +25,7 @@ export default function FmCalendarScreen({
   );
   const club = F.getUserClub(s),
     cal = getCalendarWeek(week),
-    pause = cal.tournaments.some((t) => t.kind === "PAUSA"),
+    pause = cal.tournaments.some((event) => event.kind === "PAUSA"),
     eligible = pause
       ? []
       : getEligibleTournamentsForClub(
@@ -39,25 +41,22 @@ export default function FmCalendarScreen({
     when = week < s.week ? "passado" : week === s.week ? "atual" : "futuro";
   return (
     <div className="fm-calendar">
-      <h1>Calendário</h1>
-      <p className="fm-lede">
-        Temporada {s.season} · semana {s.week} de {SEASON_CALENDAR.length}.
-        Semanas futuras são previsão: o convite depende do VRS na época.
-      </p>
-      <div className="fm-weeks" role="group" aria-label="Semanas da temporada">
+      <h1>{t("career.calendario")}</h1>
+      <p className="fm-lede">{t("calendar.temporadaSemanaDeSemanasFuturasSao", { season: s.season, week: s.week, count: SEASON_CALENDAR.length })}</p>
+      <div className="fm-weeks" role="group" aria-label={t("calendar.semanasDaTemporada")}>
         {SEASON_CALENDAR.map((w) => {
           const res = s.matchHistory.find(
               (m) => m.season === s.season && m.week === w.week,
             ),
-            isPause = w.tournaments.some((t) => t.kind === "PAUSA"),
-            major = w.tournaments.some((t) => t.kind === "MAJOR"),
-            rmr = w.tournaments.some((t) => t.kind === "RMR");
+            isPause = w.tournaments.some((event) => event.kind === "PAUSA"),
+            major = w.tournaments.some((event) => event.kind === "MAJOR"),
+            rmr = w.tournaments.some((event) => event.kind === "RMR");
           return (
             <button
               key={w.week}
               aria-pressed={week === w.week}
               aria-current={s.week === w.week ? "date" : undefined}
-              aria-label={`Semana ${w.week}: ${w.label}${res ? `, ${res.result === "V" ? "vitória" : "derrota"}` : ""}`}
+              aria-label={t("calendar.semana", { week: w.week, label: td(w.label), value: res ? `, ${res.result === "V" ? t("calendar.vitoria") : t("calendar.derrota")}` : "" })}
               data-kind={
                 isPause ? "pausa" : major ? "major" : rmr ? "rmr" : "circuito"
               }
@@ -66,64 +65,36 @@ export default function FmCalendarScreen({
             >
               <b>{w.week}</b>
               <small>
-                {isPause
-                  ? "Pausa"
-                  : major
-                    ? "Major"
-                    : rmr
-                      ? "RMR"
-                      : res
-                        ? res.result === "V"
-                          ? "W"
-                          : "L"
-                        : ""}
+                {isPause ? t("calendar.pausa") : major ? t("calendar.major") : rmr ? "RMR" : res ? res.result === "V" ? t("data.enum.v") : t("data.enum.d") : ""}
               </small>
             </button>
           );
         })}
       </div>
       <section className="fm-week-detail" aria-live="polite">
-        <h2>
-          Semana {week}{" "}
-          <small>
-            {cal.label} · {when}
+        <h2>{t("calendar.semana2", { week })}{" "}<small>
+            {td(cal.label)} · {t(when === "passado" ? "calendar.passado" : when === "futuro" ? "calendar.futuro" : "calendar.atual")}
           </small>
         </h2>
         {played.map((m) => (
           <p key={m.id}>
             <b className={m.result === "V" ? "V" : "D"}>
               {m.result === "V" ? "W" : "L"}
-            </b>{" "}
-            {m.scoreUser}–{m.scoreOpponent} vs {m.opponentName} ·{" "}
-            {mapName(m.mapId)} · {m.tournamentName}
-            {!m.playedLive && " · assistente"}
-          </p>
+            </b>{" "}{t("calendar.vs", { scoreUser: m.scoreUser, scoreOpponent: m.scoreOpponent, opponentName: m.opponentName, mapId: mapName(m.mapId), tournamentName: td(m.tournamentName), value: !m.playedLive && (" " + t("calendar.assistente")) })}</p>
         ))}
         {pause ? (
-          <p>
-            Pausa no circuito. Sem partida oficial: semana para treino, descanso
-            e mercado.
-          </p>
+          <p>{t("calendar.pausaNoCircuitoSemPartidaOficial")}</p>
         ) : (
           <ul className="fm-events">
-            {cal.tournaments.map((t) => {
-              const ok = eligible.some((e) => e.id === t.id),
-                venue = VENUE_THEMES[t.venue];
+            {cal.tournaments.map((event) => {
+              const ok = eligible.some((e) => e.id === event.id),
+                venue = VENUE_THEMES[event.venue];
               return (
-                <li key={t.id} data-eligible={ok || undefined}>
-                  <b>{t.name}</b>
-                  <small>
-                    {t.kind}
-                    {t.majorStage ? ` · ${t.majorStage}` : ""} ·{" "}
-                    {t.lan ? `${venue.arena}, ${venue.city}` : "Online"} · Tier{" "}
-                    {t.tier}
-                  </small>
+                <li key={event.id} data-eligible={ok || undefined}>
+                  <b>{event.name}</b>
+                  <small>{t("calendar.tier", { kind: td(event.kind), value: event.majorStage ? ` · ${event.majorStage}` : "", value2: event.lan ? `${td(venue.arena)}, ${td(venue.city)}` : t("landing.online"), tier: event.tier })}</small>
                   <span>
-                    {ok
-                      ? when === "futuro"
-                        ? "Previsão: elegível"
-                        : "Elegível"
-                      : "Fora do alcance pelo VRS"}
+                    {ok ? when === "futuro" ? t("calendar.previsaoElegivel") : t("calendar.elegivel") : t("calendar.foraDoAlcancePeloVrs")}
                   </span>
                 </li>
               );
@@ -131,12 +102,12 @@ export default function FmCalendarScreen({
           </ul>
         )}
         {week === s.week && s.nextOpponentId && (
-          <a href="#carreira/tatica">Preparar o confronto da semana</a>
+          <a href="#carreira/tatica">{t("calendar.prepararOConfrontoDaSemana")}</a>
         )}
       </section>
       {s.brazilMilestones.length > 0 && (
         <section>
-          <h2>Jornada Brasil</h2>
+          <h2>{t("calendar.jornadaBrasil")}</h2>
           <ol className="ladder">
             {s.brazilMilestones.map((b, i) => (
               <li
@@ -149,7 +120,7 @@ export default function FmCalendarScreen({
                       : ""
                 }
               >
-                {b.label}
+                {td(b.label)}
               </li>
             ))}
           </ol>

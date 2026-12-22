@@ -1,3 +1,4 @@
+import { t } from "../../i18n";
 // O portal lê a carreira de técnico, a solo ou uma prévia sem save pelo mesmo formato.
 import { getCalendarWeek } from "../../data/tournaments";
 import { REAL_CLUBS } from "../../data/realTeams";
@@ -57,7 +58,7 @@ export function fmWorld(
   const club = F.getUserClub(s);
   return {
     id: "carreira",
-    label: "Manager",
+    label: t("app.manager"),
     protagonist: club.name,
     clubId: club.id,
     season: s.season,
@@ -86,7 +87,7 @@ export function soloWorld(
 ): PortalWorld {
   return {
     id: "solo",
-    label: "Jogador solo",
+    label: t("app.jogadorSolo"),
     protagonist: s.player.nick,
     clubId: S.getSoloClub(s)?.id ?? null,
     season: s.season,
@@ -118,13 +119,13 @@ export function previewWorld(favoriteClubId: string | null): PortalWorld {
     absWeek: 1,
     clubs: REAL_CLUBS,
     userClubId: favoriteClubId,
-    protagonist: "a sua estreia",
+    protagonist: t("hltv.aSuaEstreia"),
   });
   return {
     ...when,
     id: "previa",
-    label: "Prévia do circuito",
-    protagonist: "Circuito 2026",
+    label: t("hltv.previaDoCircuito"),
+    protagonist: t("hltv.circuito2026"),
     clubId: favoriteClubId,
     absWeek: 1,
     clubs: REAL_CLUBS,

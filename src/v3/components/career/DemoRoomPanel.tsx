@@ -1,3 +1,4 @@
+import { useI18n, td, formatNumber } from "../../i18n";
 import { Logo } from "../PlayerJerseyPortrait";
 import * as F from "../../engine/career/fmCareer";
 import { ACTIVE_DUTY_MAPS, MAP_IDS } from "../../data/maps";
@@ -9,6 +10,7 @@ const mapName = (id: string) =>
 const signed = (n: number) => (n > 0 ? "+" : "") + n;
 
 export default function DemoRoomPanel({ s, set }: Props) {
+  const { t } = useI18n();
   const rival = F.getNextFmOpponent(s),
     left = F.demoSessionsLeft(s),
     review = s.demoReview ?? F.openDemoReview(s).demoReview,
@@ -17,20 +19,16 @@ export default function DemoRoomPanel({ s, set }: Props) {
     active = rival && F.getActiveCounter(s, rival.id, s.selectedMapId);
   return (
     <>
-      <h1>Sala de demo</h1>
+      <h1>{t("demo.salaDeDemo")}</h1>
       <p>
-        {left
-          ? `${left} ${left > 1 ? "sessões" : "sessão"} de análise nesta semana.`
-          : "As sessões desta semana acabaram. Voltam na próxima."}
+        {left ? t("demo.deAnaliseNestaSemana", { left, value: left > 1 ? t("demo.sessoes") : t("demo.sessao") }) : t("demo.asSessoesDestaSemanaAcabaramVoltam")}
       </p>
       <section className="demoFocus">
-        <small className="tag">Anti-strat</small>
+        <small className="tag">{t("demo.antiStrat")}</small>
         <h2>
           {rival && <Logo id={rival.id} clubs={s.clubs} />}
-          {rival ? "Vícios de " + rival.name : "Vícios do adversário"}{" "}
-          <small>
-            {known.length}/{total} descobertos
-          </small>
+          {rival ? t("demo.viciosDe", { name: rival.name }) : t("demo.viciosDoAdversario")}{" "}
+          <small>{t("demo.descobertos", { count: known.length, total })}</small>
         </h2>
         {rival ? (
           <>
@@ -39,30 +37,18 @@ export default function DemoRoomPanel({ s, set }: Props) {
               disabled={!left || known.length >= total}
               onClick={() => set(F.analyzeDemo(s, "ADVERSARIO"))}
             >
-              {known.length >= total
-                ? "Demo esgotada"
-                : left
-                  ? "Assistir demo de " + rival.tag
-                  : "Sem sessões"}
+              {known.length >= total ? t("demo.demoEsgotada") : left ? t("demo.assistirDemoDe", { tag: rival.tag }) : t("demo.semSessoes")}
             </button>
             {active && (
-              <p className="good">
-                Contra-tática pronta para {mapName(s.selectedMapId)}: +
-                {active.bonusPct}% por round.
-              </p>
+              <p className="good">{t("demo.contraTaticaProntaParaPorRound", { selectedMapId: mapName(s.selectedMapId), bonusPct: active.bonusPct })}</p>
             )}
             {s.demoRoom.activeCounterId && !active && (
-              <p className="bad">
-                A contra-tática ensaiada vale em outro mapa. Em{" "}
-                {mapName(s.selectedMapId)} ela não entra.
-              </p>
+              <p className="bad">{t("demo.aContraTaticaEnsaiadaValeEm", { selectedMapId: mapName(s.selectedMapId) })}</p>
             )}
             <div className="grid">
               {known.map((v) => (
                 <Vice key={v.id} v={v}>
-                  <b className="orange">
-                    {v.counterLabel}: +{F.counterBonusPct(s, v)}% por round
-                  </b>
+                  <b className="orange">{t("demo.porRound", { counterLabel: td(v.counterLabel), counterBonusPct: F.counterBonusPct(s, v) })}</b>
                   <p>{v.counterPlan}</p>
                   <button
                     className={s.demoRoom.activeCounterId === v.id ? "on" : ""}
@@ -76,22 +62,19 @@ export default function DemoRoomPanel({ s, set }: Props) {
                       )
                     }
                   >
-                    {s.demoRoom.activeCounterId === v.id
-                      ? "Ensaiada, desfazer"
-                      : "Ensaiar contra-tática"}
+                    {s.demoRoom.activeCounterId === v.id ? t("demo.ensaiadaDesfazer") : t("demo.ensaiarContraTatica")}
                   </button>
                 </Vice>
               ))}
             </div>
           </>
         ) : (
-          <p>Sem partida nesta semana. Aproveite para olhar a própria demo.</p>
+          <p>{t("demo.semPartidaNestaSemanaAproveitePara")}</p>
         )}
       </section>
       {rival && review && (
         <section>
-          <h2>
-            Mapa de calor <small>Confiança de {review.confidencePct}%</small>
+          <h2>{t("demo.mapaDeCalor")}{" "}<small>{t("demo.confiancaDe", { confidencePct: review.confidencePct })}</small>
           </h2>
           <div className="flex">
             {MAP_IDS.map((id) => (
@@ -109,7 +92,7 @@ export default function DemoRoomPanel({ s, set }: Props) {
             <svg
               viewBox="0 0 100 100"
               role="img"
-              aria-label="Radar com as posições do adversário"
+              aria-label={t("demo.radarComAsPosicoesDoAdversario")}
             >
               <image
                 href={"/maps3d/" + review.mapId + "_radar.png"}
@@ -132,19 +115,16 @@ export default function DemoRoomPanel({ s, set }: Props) {
               {(["A", "MID", "B"] as const).map((z) => (
                 <div key={z}>
                   <Bar
-                    label={`Ataque ${z === "MID" ? "pelo meio" : z}`}
+                    label={t("demo.ataque", { value: z === "MID" ? t("demo.peloMeio") : z })}
                     value={review.attackRates[z]}
                   />
                   <Bar
-                    label={`Defesa ${z === "MID" ? "no meio" : z}`}
+                    label={t("demo.defesa", { value: z === "MID" ? t("demo.noMeio") : z })}
                     value={review.defenseRates[z]}
                   />
                 </div>
               ))}
-              <p>
-                Força compra em {review.forceBuyPct}% dos ecos. Rush em eco:{" "}
-                {review.ecoRushPct}%.
-              </p>
+              <p>{t("demo.forcaCompraEmDosEcosRush", { forceBuyPct: review.forceBuyPct, ecoRushPct: review.ecoRushPct })}</p>
               <div className="choices">
                 {review.options.map((a) => (
                   <button
@@ -155,7 +135,7 @@ export default function DemoRoomPanel({ s, set }: Props) {
                       set(F.selectAntiStrat({ ...s, demoReview: review }, a.id))
                     }
                   >
-                    {a.label} +{a.bonusPct}%<small>{a.description}</small>
+                    {td(a.label)} +{a.bonusPct}%<small>{td(a.description)}</small>
                   </button>
                 ))}
               </div>
@@ -171,35 +151,29 @@ export default function DemoRoomPanel({ s, set }: Props) {
   );
 }
 function Vice({ v, children }: { v: HiddenVice; children: React.ReactNode }) {
+  const { t } = useI18n();
   return (
     <div className="vice">
-      <small>{v.mapId ? mapName(v.mapId) : "Qualquer mapa"}</small>
-      <strong>{v.title}</strong>
+      <small>{v.mapId ? mapName(v.mapId) : t("demo.qualquerMapa")}</small>
+      <strong>{td(v.title)}</strong>
       <p>{v.tell}</p>
       {children}
     </div>
   );
 }
 function OwnVices({ s, set, left }: Props & { left: number }) {
+  const { t } = useI18n();
   const mine = F.getRevealedVices(s, "PROPRIO"),
     total = F.getHiddenVices(F.getUserClub(s), s.season).length;
   return (
     <section>
-      <h2>
-        Os nossos vícios{" "}
-        <small>
-          {mine.length}/{total} descobertos
-        </small>
+      <h2>{t("demo.osNossosVicios")}{" "}<small>{t("demo.descobertos", { count: mine.length, total })}</small>
       </h2>
       <button
         disabled={!left || mine.length >= total}
         onClick={() => set(F.analyzeDemo(s, "PROPRIO"))}
       >
-        {mine.length >= total
-          ? "Nada mais a descobrir"
-          : left
-            ? "Assistir a nossa demo"
-            : "Sem sessões"}
+        {mine.length >= total ? t("demo.nadaMaisADescobrir") : left ? t("demo.assistirANossaDemo") : t("demo.semSessoes")}
       </button>
       <div className="grid">
         {mine.map((v) => {
@@ -210,11 +184,7 @@ function OwnVices({ s, set, left }: Props & { left: number }) {
                 disabled={fixed || !left}
                 onClick={() => set(F.correctOwnVice(s, v.id))}
               >
-                {fixed
-                  ? "Corrigido"
-                  : left
-                    ? "Corrigir (usa 1 sessão)"
-                    : "Corrigir na próxima semana"}
+                {fixed ? t("demo.corrigido") : left ? t("demo.corrigirUsa1Sessao") : t("demo.corrigirNaProximaSemana")}
               </button>
             </Vice>
           );
@@ -224,21 +194,20 @@ function OwnVices({ s, set, left }: Props & { left: number }) {
   );
 }
 function Patch({ s }: { s: F.FmCareerState }) {
+  const { t } = useI18n();
   const patch = s.meta.current,
     weapons = Object.entries(patch.weapons).sort((a, b) => b[1] - a[1]);
   return (
     <section>
-      <small className="tag">Meta</small>
-      <h2>
-        Patch {patch.version}: {patch.title}{" "}
-        <small>desde a semana {patch.week}</small>
+      <small className="tag">{t("demo.meta")}</small>
+      <h2>{t("demo.patch", { version: patch.version, title: td(patch.title) })}{" "}<small>{t("demo.desdeASemana", { week: patch.week })}</small>
       </h2>
       {patch.notes.map((n) => (
-        <p key={n}>{n}</p>
+        <p key={n}>{td(n)}</p>
       ))}
       <div className="split">
         <div>
-          <h3>Armas</h3>
+          <h3>{t("demo.armas")}</h3>
           {weapons.slice(0, 6).map(([w, grade]) => {
             const d = patch.weaponDeltas[w as keyof typeof patch.weaponDeltas];
             return (
@@ -255,44 +224,39 @@ function Patch({ s }: { s: F.FmCareerState }) {
           })}
         </div>
         <div>
-          <h3>Funções</h3>
+          <h3>{t("demo.funcoes")}</h3>
           {F.rankMetaRoles(patch).map((r) => (
             <div className="row line" key={r.role}>
               <span>{r.role}</span>
               <b className={r.delta > 0 ? "good" : r.delta < 0 ? "bad" : ""}>
-                {r.delta ? signed(r.delta) : "sem mudança"}
+                {r.delta ? signed(r.delta) : t("demo.semMudanca")}
               </b>
             </div>
           ))}
-          <p>
-            O seu quinteto ganha{" "}
-            {F.clubMetaEdge(F.getUserClub(s), patch).toFixed(1)} de força neste
-            patch.
-          </p>
+          <p>{t("demo.oSeuQuintetoGanhaDeForca", { clubMetaEdge: F.clubMetaEdge(F.getUserClub(s), patch).toFixed(1) })}</p>
         </div>
       </div>
     </section>
   );
 }
 function Comms({ s, set }: Props) {
+  const { t } = useI18n();
   return (
     <section>
-      <small className="tag">Comms</small>
-      <h2>Comms vazadas</h2>
+      <small className="tag">{t("demo.comms")}</small>
+      <h2>{t("demo.commsVazadas")}</h2>
       {!s.comms.length && (
-        <p>Nenhum áudio vazou. Às vezes acontece depois de uma partida.</p>
+        <p>{t("demo.nenhumAudioVazouAsVezesAcontece")}</p>
       )}
       {s.comms.slice(0, 4).map((c) => {
         const answer = c.choices.find((a) => a.id === c.answeredId);
         return (
           <div className="leak" key={c.id}>
-            <small>
-              Semana {c.week} / {c.tone === "TENSAO" ? "Tensão" : "Liderança"}
-            </small>
-            <strong>{c.title}</strong>
+            <small>{t("demo.semana", { week: c.week, value: c.tone === "TENSAO" ? t("demo.tensao") : t("roster.lideranca") })}</small>
+            <strong>{td(c.title)}</strong>
             {c.lines.map((l, i) => (
               <p key={i}>
-                <b>{l.speaker}:</b> {l.text}
+                <b>{l.speaker}:</b> {td(l.text)}
               </p>
             ))}
             {c.status === "ABERTA" ? (
@@ -302,17 +266,14 @@ function Comms({ s, set }: Props) {
                     key={a.id}
                     onClick={() => set(F.answerLeakedComms(s, c.id, a.id))}
                   >
-                    {a.label}
-                    <small>
-                      Moral {signed(a.morale)} / Química {signed(a.chemistry)} /
-                      Diretoria {signed(a.board)}
-                    </small>
+                    {td(a.label)}
+                    <small>{t("demo.moralQuimicaDiretoria", { signed: signed(a.morale), signed2: signed(a.chemistry), signed3: signed(a.board) })}</small>
                   </button>
                 ))}
               </div>
             ) : (
               <p className="orange">
-                {answer?.outcome ?? "Você não respondeu a tempo."}
+                {td(answer?.outcome) ?? t("demo.voceNaoRespondeuATempo")}
               </p>
             )}
           </div>
@@ -322,12 +283,12 @@ function Comms({ s, set }: Props) {
   );
 }
 function Staff({ s, set }: Props) {
+  const { t } = useI18n();
   const cash = F.getUserClub(s).balanceK;
   return (
     <section>
-      <small className="tag">Staff</small>
-      <h2>
-        Comissão técnica <small>Caixa ${cash.toLocaleString("pt-BR")}k</small>
+      <small className="tag">{t("demo.staff")}</small>
+      <h2>{t("demo.comissaoTecnica")}{" "}<small>{t("demo.caixaK", { cash: formatNumber(cash) })}</small>
       </h2>
       <div className="grid">
         {(Object.keys(F.STAFF_CATALOG) as F.StaffRole[]).map((r) => {
@@ -336,34 +297,27 @@ function Staff({ s, set }: Props) {
             top = level >= F.MAX_STAFF_LEVEL;
           return (
             <div className="vice" key={r}>
-              <small>
-                {F.STAFF_CATALOG[r].label} / nível {level}
-              </small>
+              <small>{t("demo.nivel", { label: td(F.STAFF_CATALOG[r].label), level })}</small>
               <strong>{F.STAFF_CATALOG[r].name}</strong>
-              <p>{F.STAFF_CATALOG[r].effect}</p>
+              <p>{td(F.STAFF_CATALOG[r].effect)}</p>
               <button
                 disabled={top || cash < cost}
                 onClick={() => set(F.hireOrUpgradeStaff(s, r))}
               >
-                {top
-                  ? "Nível máximo"
-                  : cash < cost
-                    ? `Faltam $${Math.ceil(cost - cash)}k`
-                    : (level ? "Subir de nível" : "Contratar") +
-                      ` por $${cost}k`}
+                {top ? t("demo.nivelMaximo") : cash < cost ? t("demo.faltamK", { cost: Math.ceil(cost - cash) }) : t("demo.porK", { value: (level ? t("demo.subirDeNivel") : t("demo.contratar")), cost })}
               </button>
             </div>
           );
         })}
       </div>
-      <h2>Ex-jogadores na comissão</h2>
+      <h2>{t("demo.exJogadoresNaComissao")}</h2>
       {(Object.keys(F.LEGACY_CATALOG) as LegacyRole[]).map((role) => {
         const info = F.LEGACY_CATALOG[role],
           hired = s.legacy.hired.find((m) => m.role === role);
         return (
           <div key={role}>
-            <h3>{info.label}</h3>
-            <p>{info.effect}</p>
+            <h3>{td(info.label)}</h3>
+            <p>{td(info.effect)}</p>
             <div className="grid">
               {(hired
                 ? [hired]
@@ -372,26 +326,19 @@ function Staff({ s, set }: Props) {
                 const cost = F.legacyHireCostK(m);
                 return (
                   <div className="vice legend" key={m.id}>
-                    <small>
-                      {m.nationality} / ex-{m.formerClub} / nível {m.level}
-                      {m.alumni && " / prata da casa"}
-                    </small>
+                    <small>{t("demo.exNivel", { nationality: m.nationality, formerClub: m.formerClub, level: m.level, alumni: m.alumni && (" " + t("demo.prataDaCasa")) })}</small>
                     <strong>{m.nick}</strong>
-                    <p>${m.salaryK}k por mês</p>
+                    <p>{t("demo.kPorMes", { salaryK: m.salaryK })}</p>
                     {hired ? (
                       <button
                         onClick={() => set(F.dismissLegacyStaff(s, m.id))}
-                      >
-                        Encerrar contrato
-                      </button>
+                      >{t("demo.encerrarContrato")}</button>
                     ) : (
                       <button
                         disabled={cash < cost}
                         onClick={() => set(F.hireLegacyStaff(s, m.id))}
                       >
-                        {cash < cost
-                          ? `Faltam $${Math.ceil(cost - cash)}k`
-                          : `Contratar por $${cost}k`}
+                        {cash < cost ? t("demo.faltamK", { cost: Math.ceil(cost - cash) }) : t("demo.contratarPorK", { cost })}
                       </button>
                     )}
                   </div>

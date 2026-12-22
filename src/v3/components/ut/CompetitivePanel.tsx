@@ -1,3 +1,4 @@
+import { useI18n, td, formatNumber } from "../../i18n";
 import { useState, useRef, useEffect } from "react";
 import * as U from "../../engine/ut/utEngine";
 import type { ProfileMatch } from "../../engine/profile";
@@ -22,6 +23,7 @@ export function MatchButtons({
   create: () => ReturnType<typeof U.createRivalsMatch>;
   play: (meta: Awaited<ReturnType<typeof loadMapMeta>>) => U.UtMatchResult;
 }) {
+  const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const current = useRef<U.UtState | null>(s);
   useEffect(() => {
@@ -36,7 +38,7 @@ export function MatchButtons({
       return run({
         state: s,
         ok: false,
-        message: "Confira as cinco posições do elenco.",
+        message: t("ut.confiraAsCincoPosicoesDoElenco"),
       });
     run({ state: { ...s, liveMatch: match }, ok: true, message: "" });
     location.hash = "ut/partida";
@@ -56,7 +58,7 @@ export function MatchButtons({
         run({
           state: s,
           ok: false,
-          message: "Falha ao simular. Confira o mapa e tente novamente.",
+          message: t("ut.falhaAoSimularConfiraOMapa"),
         });
     } finally {
       setBusy(false);
@@ -68,19 +70,18 @@ export function MatchButtons({
         className="action"
         disabled={busy || !!s.liveMatch}
         onClick={live}
-      >
-        Jogar 3D
-      </button>
+      >{t("ut.jogar3d")}</button>
       <button disabled={busy || !!s.liveMatch} onClick={quick}>
-        {busy ? "Simulando…" : "Simular rápido"}
+        {busy ? t("ut.simulando") : t("ut.simularRapido")}
       </button>
     </div>
   );
 }
 
 export default function CompetitivePanel(props: MatchProps) {
+  const { t } = useI18n();
   const { s, run } = props;
-  const [mode, choose] = useState("Division Rivals");
+  const [mode, choose] = useState("RIVALS");
   const w = U.getRivalsWeek(s),
     r = U.rivalsFixture(s),
     m = s.weekendMajor,
@@ -90,25 +91,25 @@ export default function CompetitivePanel(props: MatchProps) {
   return (
     <>
       <div className="flex">
-        {["Division Rivals", "Major de Fim de Semana", "UT Draft"].map((x) => (
+        {([["RIVALS", t("ut.divisionRivals")], ["WEEKEND", t("ut.majorDeFimDeSemana")], ["DRAFT", t("ut.utDraft")]] as const).map(([x, label]) => (
           <button
             className={mode === x ? "on" : ""}
             key={x}
             onClick={() => choose(x)}
           >
-            {x}
+            {label}
           </button>
         ))}
       </div>
-      {mode === "Division Rivals" ? (
+      {mode === "RIVALS" ? (
         <div className="split">
           <section>
-            <h2>Division Rivals · {s.division.replace("DIV_", "Divisão ")}</h2>
+            <h2>{t("ut.divisionRivals2", { division: s.division === "ELITE" ? td("Elite") : t("ut.divisaoN", { division: s.division.replace("DIV_", "") }) })}</h2>
             <Bar
-              label="Vitórias da semana"
+              label={t("ut.vitoriasDaSemana")}
               value={w.wins}
               max={12}
-              text={w.wins + " V · " + w.losses + " D"}
+              text={t("ut.recorde", { wins: w.wins, losses: w.losses })}
             />
             <p>
               {s.clubTag} × {r.rival.name} · {r.mapId}
@@ -121,13 +122,9 @@ export default function CompetitivePanel(props: MatchProps) {
             />
           </section>
           <section>
-            <h2>Prêmios semanais</h2>
+            <h2>{t("ut.premiosSemanais")}</h2>
             {U.RIVALS_WEEKLY_MILESTONES.map((n) => (
-              <p className={w.wins >= n ? "good" : ""} key={n}>
-                {n} vitórias ·{" "}
-                {U.describeReward(U.rivalsWeeklyReward(w.division, n))}{" "}
-                {w.claimed.includes(n) && "✓"}
-              </p>
+              <p className={w.wins >= n ? "good" : ""} key={n}>{t("ut.vitorias", { value: n, reward: td(U.describeReward(U.rivalsWeeklyReward(w.division, n))), includes: w.claimed.includes(n) && "✓" })}</p>
             ))}
             <button
               disabled={
@@ -136,23 +133,21 @@ export default function CompetitivePanel(props: MatchProps) {
                 )
               }
               onClick={() => run(U.claimRivalsWeeklyReward(s))}
-            >
-              Resgatar prêmio semanal
-            </button>
+            >{t("ut.resgatarPremioSemanal")}</button>
           </section>
         </div>
-      ) : mode === "Major de Fim de Semana" ? (
+      ) : mode === "WEEKEND" ? (
         <div className="split">
           <section>
-            <h2>Weekend Major · {U.weekendMajorTier(m?.wins ?? 0).label}</h2>
+            <h2>{t("ut.weekendMajor", { label: td(U.weekendMajorTier(m?.wins ?? 0).label) })}</h2>
             <Bar
-              label="Partidas"
+              label={t("hltv.partidas")}
               max={U.WEEKEND_MAJOR_MATCHES}
               value={m?.results.length ?? 0}
               text={(m?.results.length ?? 0) + "/" + U.WEEKEND_MAJOR_MATCHES}
             />
             <p>
-              {m?.wins ?? 0} V · {m?.losses ?? 0} D
+              {t("ut.recorde", { wins: m?.wins ?? 0, losses: m?.losses ?? 0 })}
             </p>
             {f ? (
               <>
@@ -167,30 +162,26 @@ export default function CompetitivePanel(props: MatchProps) {
                 />
               </>
             ) : m && !m.claimed && m.results.length > 0 ? (
-              <button onClick={() => run(U.claimWeekendMajorReward(s))}>
-                Resgatar prêmio do Major
-              </button>
+              <button onClick={() => run(U.claimWeekendMajorReward(s))}>{t("ut.resgatarPremioDoMajor")}</button>
             ) : (
-              <button onClick={() => run(U.startWeekendMajor(s))}>
-                Iniciar série de 15 partidas
-              </button>
+              <button onClick={() => run(U.startWeekendMajor(s))}>{t("ut.iniciarSerieDe15Partidas")}</button>
             )}
-            <h3>Troféus · {s.weekendMajorTrophies?.length ?? 0}</h3>
-            {s.weekendMajorTrophies?.map((t) => (
-              <p key={t.id}>
-                {t.label} · {t.week}
+            <h3>{t("ut.trofeus", { count: s.weekendMajorTrophies?.length ?? 0 })}</h3>
+            {s.weekendMajorTrophies?.map((tier) => (
+              <p key={tier.id}>
+                {td(tier.label)} · {tier.week}
               </p>
             ))}
           </section>
           <section>
-            <h2>Classificação</h2>
-            {U.WEEKEND_MAJOR_TIERS.map((t) => (
+            <h2>{t("ut.classificacao")}</h2>
+            {U.WEEKEND_MAJOR_TIERS.map((tier) => (
               <p
-                key={t.tier}
-                className={t.minWins <= (m?.wins ?? 0) ? "good" : ""}
+                key={tier.tier}
+                className={tier.minWins <= (m?.wins ?? 0) ? "good" : ""}
               >
-                {t.label} · {t.minWins} V<br />
-                {U.describeReward(t.reward)} {t.trophy && " + Troféu"}
+                {td(tier.label)} · {tier.minWins} V<br />
+                {td(U.describeReward(tier.reward))} {tier.trophy && (" " + t("ut.trofeu"))}
               </p>
             ))}
           </section>
@@ -198,7 +189,7 @@ export default function CompetitivePanel(props: MatchProps) {
       ) : (
         <>
           <section>
-            <h2>UT Draft</h2>
+            <h2>{t("ut.utDraft")}</h2>
             <div className="flex">
               {U.DRAFT_ROUNDS.map((round, i) => {
                 const result = d?.results[i];
@@ -222,9 +213,7 @@ export default function CompetitivePanel(props: MatchProps) {
               })}
             </div>
             {!d || d.claimed ? (
-              <button onClick={() => run(U.startUtDraft(s))}>
-                Entrar · {U.DRAFT_ENTRY_COINS.toLocaleString("pt-BR")} moedas
-              </button>
+              <button onClick={() => run(U.startUtDraft(s))}>{t("ut.entrarMoedas", { draftEntryCoins: formatNumber(U.DRAFT_ENTRY_COINS) })}</button>
             ) : next ? (
               <>
                 <p>
@@ -238,14 +227,9 @@ export default function CompetitivePanel(props: MatchProps) {
                 />
               </>
             ) : d.status === "ENCERRADO" ? (
-              <button onClick={() => run(U.claimDraftReward(s))}>
-                Resgatar · {U.describeReward(U.DRAFT_REWARDS[d.wins])}
-              </button>
+              <button onClick={() => run(U.claimDraftReward(s))}>{t("ut.resgatar", { reward: td(U.describeReward(U.DRAFT_REWARDS[d.wins])) })}</button>
             ) : (
-              <p>
-                Escolha um por função, um técnico e um mapa. A última escolha
-                fecha o time.
-              </p>
+              <p>{t("ut.escolhaUmPorFuncaoUmTecnico")}</p>
             )}
           </section>
           {d?.status === "MONTANDO"

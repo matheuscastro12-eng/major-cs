@@ -1,3 +1,4 @@
+import { useI18n, td } from "../../i18n";
 import { useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import { ACTIVE_DUTY_MAPS, MAP_IDS } from "../../data/maps";
@@ -14,26 +15,25 @@ const mapName = (id: string) =>
 const signed = (n: number) => (n > 0 ? "+" : "") + n;
 
 export function AttackReport({ r }: { r: U.ArenaAttackResult }) {
+  const { t } = useI18n();
   return (
     <section className="mine" role="status">
       <h2>
-        {r.won ? "Vitória" : "Derrota"} {r.scoreYou} × {r.scoreOpponent}{" "}
+        {r.won ? t("ut.vitoria") : t("ut.derrota")} {r.scoreYou} × {r.scoreOpponent}{" "}
         <small>
           {r.opponent.clubName} / {mapName(r.mapId)}
         </small>
       </h2>
       <p>
-        {r.ranked
-          ? `ELO ${r.elo} (${signed(r.eloDelta)}), +${r.coins} moedas, ${signed(r.points)} pontos.`
-          : "Treino: não vale ELO nem moedas."}
+        {r.ranked ? t("ut.eloMoedasPontos", { elo: r.elo, signed: signed(r.eloDelta), coins: r.coins, signed2: signed(r.points) }) : t("ut.treinoNaoValeEloNemMoedas")}
       </p>
       <table>
         <thead>
           <tr>
-            <th>Jogador</th>
+            <th>{t("roster.jogador")}</th>
             <th>K/D</th>
-            <th>Clutches</th>
-            <th>Rating</th>
+            <th>{t("hltv.clutches")}</th>
+            <th>{t("ut.rating")}</th>
           </tr>
         </thead>
         <tbody>
@@ -63,6 +63,7 @@ export default function ArenaPanel({
   run: Run;
   record: (m: ProfileMatch) => void;
 }) {
+  const { t } = useI18n();
   const { link, setLink, reconnect, register } = useArena(s, set, record),
     [map, pick] = useState(MAP_IDS[0]),
     [busy, wait] = useState(""),
@@ -103,12 +104,12 @@ export default function ArenaPanel({
       } else {
         const result = U.trainOffline(s, o.id, await loadMapMeta(map));
         if (!result)
-          return tell("Complete o quinteto, com um jogador por função.");
+          return tell(t("ut.completeOQuintetoComUmJogador"));
         run(U.applyArenaAttack(s, result));
         show(result);
       }
     } catch {
-      tell("O mapa não carregou. Verifique a conexão e tente de novo.");
+      tell(t("ut.oMapaNaoCarregouVerifiqueA"));
     } finally {
       wait("");
     }
@@ -120,8 +121,8 @@ export default function ArenaPanel({
           {level.level}
         </div>
         <div>
-          <small>FACEIT · Arena PvP</small>
-          <strong>{elo} ELO</strong>
+          <small>{t("ut.faceitArenaPvp")}</small>
+          <strong>{t("ut.elo", { elo })}</strong>
         </div>
         <div className="levelScale">
           <div aria-hidden="true">
@@ -141,22 +142,16 @@ export default function ArenaPanel({
             ))}
           </div>
           <Bar
-            label={`Nível ${level.level}`}
+            label={t("ut.nivel", { level: level.level })}
             value={elo - level.floor}
             max={(level.ceiling ?? elo + 1) - level.floor}
-            text={level.toNext === null ? "Topo" : `faltam ${level.toNext}`}
+            text={level.toNext === null ? t("ut.topo") : t("ut.faltamParaNivel", { elo: level.toNext })}
           />
         </div>
       </section>
       <p role="status">
-        {link.mode === "CONECTANDO"
-          ? "Procurando o servidor da Arena…"
-          : online
-            ? "Arena online. Seu quinteto defende o clube enquanto você está fora."
-            : link.mode === "SEM_CONTA"
-              ? "Servidor no ar. Entre para atacar clubes de outras pessoas e subir no ranking."
-              : "Treine contra os clubes da casa, sem ELO nem moedas."}{" "}
-        {note || link.note}
+        {link.mode === "CONECTANDO" ? t("ut.procurandoOServidorDaArena") : online ? t("ut.arenaOnlineSeuQuintetoDefendeO") : link.mode === "SEM_CONTA" ? t("ut.servidorNoArEntreParaAtacar") : t("ut.treineContraOsClubesDaCasa")}{" "}
+        {td(note) || td(link.note)}
       </p>
       <div className="flex">
         {link.mode === "SEM_CONTA" && (
@@ -170,11 +165,11 @@ export default function ArenaPanel({
                 .finally(() => wait(""));
             }}
           >
-            {club ? "Entrar na Arena" : "Complete o quinteto"}
+            {club ? t("ut.entrarNaArena") : t("ut.completeOQuinteto")}
           </button>
         )}
         {link.mode === "OFFLINE" && (
-          <button onClick={reconnect}>Tentar conectar de novo</button>
+          <button onClick={reconnect}>{t("ut.tentarConectarDeNovo")}</button>
         )}
         {online && club && (
           <button
@@ -185,19 +180,15 @@ export default function ArenaPanel({
                 .client!.publishDefense(club)
                 .then((r) =>
                   tell(
-                    r.ok ? "Quinteto atual publicado como defesa." : r.message,
+                    r.ok ? t("ut.quintetoAtualPublicadoComoDefesa") : r.message,
                   ),
                 )
                 .finally(() => wait(""));
             }}
-          >
-            Usar quinteto atual na defesa
-          </button>
+          >{t("ut.usarQuintetoAtualNaDefesa")}</button>
         )}
         {!online && link.mode !== "CONECTANDO" && (
-          <label>
-            Mapa do treino{" "}
-            <select
+          <label>{t("ut.mapaDoTreino")}{" "}<select
               value={map}
               onChange={(e) => pick(e.target.value as typeof map)}
             >
@@ -211,14 +202,12 @@ export default function ArenaPanel({
         )}
       </div>
       {report && <AttackReport r={report} />}
-      <h2>Adversários do seu nível</h2>
-      {!club && <p>Escale um jogador por função para atacar.</p>}
+      <h2>{t("ut.adversariosDoSeuNivel")}</h2>
+      {!club && <p>{t("ut.escaleUmJogadorPorFuncaoPara")}</p>}
       <div className="grid opponents">
         {list.map((o) => (
           <section key={o.id}>
-            <small>
-              Nível {o.level} / {o.elo} ELO{o.isCommunity && " / clube da casa"}
-            </small>
+            <small>{t("ut.nivelElo", { level: o.level, elo: o.elo, isCommunity: o.isCommunity && (" " + t("ut.clubeDaCasa")) })}</small>
             <h2>
               {o.clubName} <small>{o.clubTag}</small>
             </h2>
@@ -238,31 +227,23 @@ export default function ArenaPanel({
                 );
               })}
             </div>
-            <p>
-              {o.avgOverall} OVR / química {o.csChemistry}
-            </p>
+            <p>{t("ut.ovrQuimica", { avgOverall: o.avgOverall, csChemistry: o.csChemistry })}</p>
             <button
               className="action"
               disabled={!club || !!busy}
               onClick={() => void attack(o)}
             >
-              {busy === o.id
-                ? "Jogando…"
-                : online
-                  ? "Atacar"
-                  : "Treinar contra"}
+              {busy === o.id ? t("ut.jogando") : online ? t("ut.atacar") : t("ut.treinarContra")}
             </button>
           </section>
         ))}
       </div>
       <div className="split">
         <section>
-          <h2>Defesas</h2>
+          <h2>{t("ut.defesas")}</h2>
           {!link.defenses.length && (
             <p>
-              {online
-                ? "Ninguém atacou o seu quinteto ainda."
-                : "O histórico de defesas vem do servidor da Arena."}
+              {online ? t("ut.ninguemAtacouOSeuQuintetoAinda") : t("ut.oHistoricoDeDefesasVemDo")}
             </p>
           )}
           {link.defenses.slice(0, 12).map((d) => (
@@ -271,20 +252,15 @@ export default function ArenaPanel({
                 <span className={d.held ? "V" : "D"}>{d.held ? "V" : "D"}</span>{" "}
                 {d.attackerName} ({d.attackerElo})
               </span>
-              <b>
-                {d.scoreYou} × {d.scoreOpponent} / {signed(d.eloDelta)} ELO / +
-                {d.coins}
-              </b>
+              <b>{t("ut.elo2", { scoreYou: d.scoreYou, scoreOpponent: d.scoreOpponent, signed: signed(d.eloDelta), coins: d.coins })}</b>
             </div>
           ))}
         </section>
         <section className="ranked">
-          <h2>Ranking da Arena</h2>
+          <h2>{t("ut.rankingDaArena")}</h2>
           {!link.ranking?.rows.length && (
             <p>
-              {link.ranking
-                ? "Ainda sem clubes no ranking. A primeira vaga pode ser sua."
-                : "O ranking aparece quando o servidor responder."}
+              {link.ranking ? t("ut.aindaSemClubesNoRankingA") : t("ut.oRankingApareceQuandoOServidor")}
             </p>
           )}
           <ol>
@@ -296,9 +272,7 @@ export default function ArenaPanel({
                 <b>#{r.position}</b>
                 <span className="who">
                   <b>{r.clubName}</b>
-                  <small>
-                    Nível {r.level} / {r.wins}V {r.losses}D
-                  </small>
+                  <small>{t("ut.nivelVD", { level: r.level, wins: r.wins, losses: r.losses })}</small>
                 </span>
                 <b>{r.elo}</b>
               </li>
@@ -306,10 +280,7 @@ export default function ArenaPanel({
           </ol>
           {link.ranking?.you &&
             !link.ranking.rows.some((r) => r.id === link.ranking?.you?.id) && (
-              <p className="orange">
-                Você está em #{link.ranking.you.position}, com{" "}
-                {link.ranking.you.elo} de ELO.
-              </p>
+              <p className="orange">{t("ut.voceEstaEmComDeElo", { position: link.ranking.you.position, elo: link.ranking.you.elo })}</p>
             )}
         </section>
       </div>

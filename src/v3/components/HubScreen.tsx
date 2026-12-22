@@ -1,3 +1,4 @@
+import { useI18n, td, formatNumber } from "../i18n";
 import { Icon } from "./CsIcons";
 import * as F from "../engine/career/fmCareer";
 import * as S from "../engine/solo/soloCareer";
@@ -15,6 +16,7 @@ export default function HubScreen({
   solo: S.SoloCareerState | null;
   ut: UtState | null;
 }) {
+  const { t } = useI18n();
   const club = fm && F.getUserClub(fm),
     rival = fm && F.getNextFmOpponent(fm),
     soloClub = solo && S.getSoloClub(solo),
@@ -23,77 +25,62 @@ export default function HubScreen({
     portal = [
       {
         href: "#hltv/noticias",
-        name: "HLTV Vivo",
+        name: t("app.hltvVivo"),
         text:
           (fm ?? solo)?.hltv.articles[0]?.headline ??
-          "Notícias, ranking mundial e líderes do circuito.",
+          t("hub.noticiasRankingMundialELideresDo"),
       },
       {
         href: "#hltv/pickem",
-        name: "Pick'Em",
-        text: "Monte a cartela do próximo Major.",
+        name: t("hltv.pickEm"),
+        text: t("hub.monteACartelaDoProximoMajor"),
       },
       {
         href: "#hltv/hall",
-        name: "Hall da Fama",
-        text: "Replays, grafites e stickers da carreira.",
+        name: t("app.hallDaFama"),
+        text: t("hub.replaysGrafitesEStickersDaCarreira"),
       },
       {
         href: "#perfil",
-        name: "Perfil",
-        text: "Credencial, títulos e conquistas.",
+        name: t("career.perfil"),
+        text: t("hub.credencialTitulosEConquistas"),
       },
     ];
   return (
     <>
-      <h2 className="division">
-        Modos de jogo <small>Três saves independentes</small>
+      <h2 className="division">{t("hub.modosDeJogo")}{" "}<small>{t("hub.tresSavesIndependentes")}</small>
       </h2>
       <Modes saves={[!!fm, !!solo, !!ut]} />
       {(fm || solo || ut) && (
         <div className="grid resume">
           {fm && club && (
             <a href={fm.liveMatch ? "#carreira/partida" : "#carreira/hub"}>
-              <small>
-                Manager / S{fm.season} semana {fm.week}
-              </small>
+              <small>{t("hub.managerSSemana", { season: fm.season, week: fm.week })}</small>
               <strong>
                 <Logo id={club.id} clubs={fm.clubs} /> {club.name}
               </strong>
-              {fm.liveMatch
-                ? "Partida aberta. Retomar."
-                : rival
-                  ? `Próximo: ${rival.name}`
-                  : "Semana sem partida"}
+              {fm.liveMatch ? t("hub.partidaAbertaRetomar") : rival ? t("hub.proximo", { name: rival.name }) : t("hub.semanaSemPartida")}
             </a>
           )}
           {solo && (
             <a href={solo.liveMatch ? "#solo/partida" : "#solo/hub"}>
-              <small>
-                Jogador solo / S{solo.season} semana {solo.week}
-              </small>
+              <small>{t("hub.jogadorSoloSSemana", { season: solo.season, week: solo.week })}</small>
               <strong>
                 {soloClub && <Logo id={soloClub.id} />} {solo.player.nick}
               </strong>
-              {solo.liveMatch
-                ? "Partida aberta. Retomar."
-                : goal
-                  ? `Próximo degrau: ${goal.label}`
-                  : "Jornada completa"}
+              {solo.liveMatch ? t("hub.partidaAbertaRetomar") : goal ? t("hub.proximoDegrau", { label: td(goal.label) }) : t("hub.jornadaCompleta")}
             </a>
           )}
           {ut && (
             <a href={ut.liveMatch ? "#ut/partida" : "#ut/hub"}>
-              <small>Ultimate Team</small>
+              <small>{t("app.ultimateTeam")}</small>
               <strong>{ut.clubName}</strong>
-              {ut.liveMatch
-                ? "Partida aberta. Retomar."
-                : `${ut.utCoins.toLocaleString("pt-BR")} moedas / ${ut.arena?.elo ?? ut.elo} ELO`}
+              {ut.liveMatch ? t("hub.partidaAbertaRetomar") : t("hub.moedasElo", { utCoins: formatNumber(ut.utCoins), elo: ut.arena?.elo ?? ut.elo })}
             </a>
           )}
         </div>
       )}
-      <h2 className="division">O mundo do CS</h2>
+      <h2 className="division">{t("hub.oMundoDoCs")}</h2>
       <div className="grid shortcuts">
         {portal.map((l, index) => (
           <a key={l.href} href={l.href}>
@@ -104,7 +91,7 @@ export default function HubScreen({
               />
               {l.name}
             </strong>
-            {l.text}
+            {td(l.text)}
           </a>
         ))}
       </div>

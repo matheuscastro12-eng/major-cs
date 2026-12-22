@@ -1,3 +1,4 @@
+import { I18nProvider, useI18n, td } from "./i18n";
 import { useEffect, useState, lazy, Suspense } from "react";
 import type { CSSProperties } from "react";
 import { Icon } from "./components/CsIcons";
@@ -9,6 +10,7 @@ import * as U from "./engine/ut/utEngine";
 import { computeHltvPostMatchSummary } from "./engine/liveMatch";
 import { VENUE_THEMES } from "./data/tournaments";
 import { setMuted } from "./audio/soundEngine";
+import LanguageSelector from "./components/LanguageSelector";
 import Landing from "./components/LandingPage";
 import Hub from "./components/CentralHub";
 import Profile from "./components/ProfileScreen";
@@ -43,6 +45,14 @@ function earnedBy(s: S.SoloCareerState | null, u: U.UtState | null) {
   return [...earned];
 }
 export default function RoadToMajorV3() {
+  return (
+    <I18nProvider>
+      <Game />
+    </I18nProvider>
+  );
+}
+function Game() {
+  const { t } = useI18n();
   const [hash, route] = useState(location.hash),
     [p, profile] = useState(() => P.loadProfile()),
     [f, fm] = useState(() => F.loadFmCareer()),
@@ -93,12 +103,12 @@ export default function RoadToMajorV3() {
     <>
       <div
         className="venuePicker"
-        title={theme.arena + " · " + theme.atmosphere}
+        title={td(theme.arena) + " · " + td(theme.atmosphere)}
       >
         <Icon name="Local" />
-        <span>{theme.city}</span>
+        <span>{td(theme.city)}</span>
         <select
-          aria-label="Arena"
+          aria-label={t("app.arena")}
           value={p.venuePreview ?? ""}
           onChange={(e) =>
             edit({
@@ -107,45 +117,44 @@ export default function RoadToMajorV3() {
             })
           }
         >
-          <option value="">Auto / {VENUE_THEMES[venue].city}</option>
+          <option value="">{t("app.auto", { city: td(VENUE_THEMES[venue].city) })}</option>
           {Object.values(VENUE_THEMES).map((v) => (
             <option value={v.id} key={v.id}>
-              {v.arena} · {v.city}
+              {td(v.arena)} · {td(v.city)}
             </option>
           ))}
         </select>
       </div>
       <button
         className="tool"
-        title={"Tema " + nextMode.toLowerCase()}
-        aria-label="Alternar tema"
+        title={t(nextMode === "Claro" ? "app.usarTemaClaro" : "app.usarTemaEscuro")}
+        aria-label={t("app.alternarTema")}
         onClick={() =>
           edit({ colorMode: p.colorMode === "dark" ? "light" : "dark" })
         }
       >
         <Icon name={nextMode} />
-        <span>{nextMode}</span>
+        <span>{t(nextMode === "Claro" ? "app.claro" : "app.escuro")}</span>
       </button>
       <button
         className="tool"
-        title={p.audioMuted ? "Ativar som" : "Silenciar"}
-        aria-label={p.audioMuted ? "Ativar som" : "Silenciar"}
+        title={p.audioMuted ? t("app.ativarSom") : t("app.silenciar")}
+        aria-label={p.audioMuted ? t("app.ativarSom") : t("app.silenciar")}
         aria-pressed={!p.audioMuted}
         onClick={toggleMute}
       >
         <Icon name={p.audioMuted ? "Mudo" : "Som"} />
-        <span>Som {p.audioMuted ? "off" : "on"}</span>
+        <span>{t("app.som", { value: p.audioMuted ? t("app.off") : t("app.on") })}</span>
       </button>
+      <LanguageSelector />
     </>
   );
   const pill = (
-    <a className="pill" href="#perfil" aria-label={"Perfil de " + p.nick}>
+    <a className="pill" href="#perfil" aria-label={t("app.perfilDe", { nick: p.nick })}>
       <Icon name="Equipe" size={20} />
       <span>
         {p.nick}{" "}
-        <small>
-          LV {p.level} · {p.xp} XP
-        </small>
+        <small>{t("app.lvXp", { level: p.level, xp: p.xp })}</small>
       </span>
     </a>
   );
@@ -261,38 +270,28 @@ export default function RoadToMajorV3() {
           <a
             className="brand"
             href="#hub"
-            aria-label="Road to Major · Central de jogo"
+            aria-label={t("app.roadToMajorCentralDeJogo")}
           >
             <span aria-hidden="true" />
             RTM
           </a>
           <div className="mastLinks">
-            <a href="#hub" aria-current={mode === "hub" ? "page" : undefined}>
-              Central
-            </a>
+            <a href="#hub" aria-current={mode === "hub" ? "page" : undefined}>{t("app.central")}</a>
             <a
               href="#hltv/noticias"
               aria-current={
                 mode === "hltv" && tab !== "hall" ? "page" : undefined
               }
-            >
-              HLTV Vivo
-            </a>
+            >{t("app.hltvVivo")}</a>
             <a
               href="#hltv/hall"
               aria-current={
                 mode === "hltv" && tab === "hall" ? "page" : undefined
               }
-            >
-              Hall da Fama
-            </a>
+            >{t("app.hallDaFama")}</a>
             {["carreira", "solo", "ut"].includes(mode) && (
               <a className="modeLabel" href={"#" + mode}>
-                {mode === "carreira"
-                  ? "Manager"
-                  : mode === "solo"
-                    ? "Solo"
-                    : "Ultimate Team"}
+                {mode === "carreira" ? t("app.manager") : mode === "solo" ? t("app.solo") : t("app.ultimateTeam")}
               </a>
             )}
           </div>
@@ -301,7 +300,7 @@ export default function RoadToMajorV3() {
         </header>
       )}
       {tab === "partida" && match ? (
-        <Suspense fallback="Carregando arena…">
+        <Suspense fallback={t("app.carregandoArena")}>
           <Live
             key={match.id}
             checkpoint={(liveMatch) => {
@@ -376,11 +375,11 @@ export default function RoadToMajorV3() {
       ) : world ? (
         <main>
           {f && s && (
-            <div className="flex" role="group" aria-label="Carreira no portal">
+            <div className="flex" role="group" aria-label={t("app.carreiraNoPortal")}>
               {(
                 [
-                  ["carreira", "Manager"],
-                  ["solo", "Jogador solo"],
+                  ["carreira", t("app.manager")],
+                  ["solo", t("app.jogadorSolo")],
                 ] as const
               ).map(([id, label]) => (
                 <button
@@ -389,7 +388,7 @@ export default function RoadToMajorV3() {
                   aria-pressed={lens === id}
                   onClick={() => see(id)}
                 >
-                  {label}
+                  {td(label)}
                 </button>
               ))}
             </div>

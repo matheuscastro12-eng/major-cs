@@ -1,17 +1,17 @@
+import { useI18n, td, formatNumber } from "../../i18n";
 import { useState } from "react";
 import * as U from "../../engine/ut/utEngine";
 import type { Run } from "./adapters";
 import Foil from "./Foil";
 
 function History({ points }: { points: U.UtPricePoint[] }) {
+  const { t } = useI18n();
   const values = points.map((p) => p.price),
     min = Math.min(...values),
     max = Math.max(...values);
   return (
     <figure style={{ margin: "12px 0" }}>
-      <figcaption>
-        Histórico de preços · {min}–{max}
-      </figcaption>
+      <figcaption>{t("ut.historicoDePrecos", { min, max })}</figcaption>
       <svg
         viewBox="0 0 240 54"
         width="100%"
@@ -44,7 +44,8 @@ export default function MarketCosmeticsPanel({
   s: U.UtState;
   run: Run;
 }) {
-  const [tab, select] = useState("Leilões");
+  const { t } = useI18n();
+  const [tab, select] = useState("LEILOES");
   const bench = s.clubCards.filter(
     (c) => !c.untradeable && !Object.values(s.activeSquad).includes(c.id),
   );
@@ -52,27 +53,21 @@ export default function MarketCosmeticsPanel({
   return (
     <>
       <div className="flex">
-        {["Leilões", "Listar carta", "Cosméticos 3D"].map((t) => (
+        {([["LEILOES", t("ut.leiloes")], ["LISTAR", t("ut.listarCarta")], ["COSMETICOS", t("ut.cosmeticos3d")]] as const).map(([item, label]) => (
           <button
-            className={tab === t ? "on" : ""}
-            key={t}
-            onClick={() => select(t)}
+            className={tab === item ? "on" : ""}
+            key={item}
+            onClick={() => select(item)}
           >
-            {t}
+            {label}
           </button>
         ))}
       </div>
-      {tab === "Cosméticos 3D" ? (
+      {tab === "COSMETICOS" ? (
         <>
-          <h2 className="division">
-            Vitrine <small className="good">100% Cosmético · Sem P2W</small>
+          <h2 className="division">{t("ut.vitrine")}{" "}<small className="good">{t("ut.100CosmeticoSemP2w")}</small>
           </h2>
-          <p>
-            Banner · {U.getProfileBanner(s)?.name ?? "Padrão"} ·{" "}
-            {U.viewmodelCosmetics(s)
-              ? "Personalização 3D ativa"
-              : "Visual 3D padrão"}
-          </p>
+          <p>{t("ut.banner", { name: U.getProfileBanner(s)?.name ?? t("tactics.padrao"), value: U.viewmodelCosmetics(s) ? t("ut.personalizacao3dAtiva") : t("ut.visual3dPadrao") })}</p>
           <div className="grid challenges">
             {U.UT_COSMETICS.map((c) => {
               const active = equipped.includes(c.id),
@@ -95,24 +90,22 @@ export default function MarketCosmeticsPanel({
                     }}
                   />
                   <small>
-                    {
-                      {
-                        STICKER: "Sticker holográfico",
-                        GLOVE: "Luvas",
-                        KNIFE: "Faca",
-                        BANNER: "Banner",
-                      }[c.kind]
-                    }
+                    {{
+                        STICKER: t("ut.stickerHolografico"),
+                        GLOVE: t("ut.luvas"),
+                        KNIFE: t("ut.faca"),
+                        BANNER: t("ut.banner2"),
+                      }[c.kind]}
                   </small>
-                  <h2>{c.name}</h2>
-                  <p>{c.description}</p>
+                  <h2>{td(c.name)}</h2>
+                  <p>{td(c.description)}</p>
                   {owned ? (
                     <button
                       onClick={() =>
                         run(U.equipUtCosmetic(s, active ? null : c.id, c.kind))
                       }
                     >
-                      {active ? "Equipado · Remover" : "Equipar"}
+                      {active ? t("ut.equipadoRemover") : t("ut.equipar")}
                     </button>
                   ) : c.price === null ? (
                     <b>{c.source.replaceAll("_", " ")}</b>
@@ -120,21 +113,16 @@ export default function MarketCosmeticsPanel({
                     <button
                       disabled={c.price > s.utCoins}
                       onClick={() => run(U.unlockUtCosmetic(s, c.id))}
-                    >
-                      Desbloquear · {c.price.toLocaleString("pt-BR")}
-                    </button>
+                    >{t("ut.desbloquear", { price: formatNumber(c.price) })}</button>
                   )}
                 </section>
               );
             })}
           </div>
         </>
-      ) : tab === "Listar carta" ? (
+      ) : tab === "LISTAR" ? (
         <>
-          <p>
-            {bench.length} reservas negociáveis · Taxa de venda{" "}
-            {U.AUCTION_TAX * 100}%
-          </p>
+          <p>{t("ut.reservasNegociaveisTaxaDeVenda", { count: bench.length, auctionTax: U.AUCTION_TAX * 100 })}</p>
           <div className="grid">
             {bench.map((c) => {
               const { min, max } = U.auctionPriceRange(c);
@@ -156,9 +144,7 @@ export default function MarketCosmeticsPanel({
                       );
                     }}
                   >
-                    <label>
-                      Lance inicial
-                      <input
+                    <label>{t("ut.lanceInicial")}<input
                         required
                         type="number"
                         min={min}
@@ -167,9 +153,7 @@ export default function MarketCosmeticsPanel({
                         defaultValue={min}
                       />
                     </label>
-                    <label>
-                      Comprar agora
-                      <input
+                    <label>{t("ut.comprarAgora")}<input
                         required
                         type="number"
                         min={min + 1}
@@ -178,7 +162,7 @@ export default function MarketCosmeticsPanel({
                         defaultValue={max}
                       />
                     </label>
-                    <button>Listar carta</button>
+                    <button>{t("ut.listarCarta")}</button>
                   </form>
                 </section>
               );
@@ -195,12 +179,9 @@ export default function MarketCosmeticsPanel({
               </div>
               <Foil c={l.card} />
               <History points={l.priceHistory} />
-              <p>
-                {l.bidCount} lances · {l.currentBid || "Sem lance"}{" "}
-                {l.isUserHighBidder && "· Liderando"}
-              </p>
+              <p>{t("ut.lances", { bidCount: l.bidCount, currentBid: l.currentBid || t("ut.semLance"), isUserHighBidder: l.isUserHighBidder && t("ut.liderando") })}</p>
               {l.isUserListing ? (
-                <b>Seu anúncio · {l.buyNowPrice}</b>
+                <b>{t("ut.seuAnuncio", { buyNowPrice: l.buyNowPrice })}</b>
               ) : (
                 <>
                   <button
@@ -210,16 +191,12 @@ export default function MarketCosmeticsPanel({
                       !l.secondsLeft
                     }
                     onClick={() => run(U.placeMarketBid(s, l.id, l.minNextBid))}
-                  >
-                    Dar lance · {l.minNextBid}
-                  </button>
+                  >{t("ut.darLance", { minNextBid: l.minNextBid })}</button>
                   <button
                     className="action"
                     disabled={!l.secondsLeft}
                     onClick={() => run(U.buyNowListing(s, l.id))}
-                  >
-                    Comprar agora · {l.buyNowPrice}
-                  </button>
+                  >{t("ut.comprarAgora2", { buyNowPrice: l.buyNowPrice })}</button>
                 </>
               )}
             </section>
