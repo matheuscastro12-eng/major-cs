@@ -21,6 +21,8 @@ export interface LightUniforms {
   uLightTex: { value: THREE.Data3DTexture };
   uLightMin: { value: THREE.Vector3 };
   uLightSize: { value: THREE.Vector3 };
+  /** Luz de dentro, onde o céu não alcança. */
+  uLamp: { value: THREE.Color };
   uBounce: { value: THREE.Color };
 }
 
@@ -40,6 +42,7 @@ export function createLightUniforms(light: MapLightData | null, theme: MapTheme)
         ? new THREE.Vector3(light.size[0] * light.cell[0], light.size[1] * light.cell[1], light.size[2] * light.cell[2])
         : new THREE.Vector3(1000, 1000, 1000),
     },
+    uLamp: { value: new THREE.Color(theme.lamp.color).multiplyScalar(theme.lamp.intensity) },
     uBounce: { value: new THREE.Color(theme.sun.color).multiply(new THREE.Color(theme.wall.color)).multiplyScalar(theme.ambient.bounce * 3.2) },
   };
 }
@@ -96,6 +99,7 @@ uniform highp sampler3D uLightTex;
 uniform vec3 uLightMin;
 uniform vec3 uLightSize;
 uniform vec3 uBounce;
+uniform vec3 uLamp;
 `;
 const LIGHT_BODY = /* glsl */ `
 {
@@ -103,7 +107,10 @@ const LIGHT_BODY = /* glsl */ `
   vec3 cell = (vWPos + lightN * 0.7 - uLightMin) / uLightSize;
   vec2 baked = any(lessThan(cell, vec3(0.0))) || any(greaterThan(cell, vec3(1.0))) ? vec2(1.0, 0.25) : texture(uLightTex, cell).rg;
   float skyLight = mix(0.09, 1.0, smoothstep(0.0, 0.95, baked.r));
-  reflectedLight.indirectDiffuse = reflectedLight.indirectDiffuse * skyLight + uBounce * baked.g * diffuseColor.rgb * RECIPROCAL_PI;
+  // Onde o céu não chega, a luz do lugar: vem de cima, desenha o relevo e deixa ler o jogador no fundo do corredor.
+  vec3 lampN = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
+  float lamp = (1.0 - smoothstep(0.05, 0.75, baked.r)) * (0.62 + 0.3 * lampN.y + 0.14 * lampN.x - 0.08 * lampN.z);
+  reflectedLight.indirectDiffuse = reflectedLight.indirectDiffuse * skyLight + (uBounce * baked.g + uLamp * lamp) * diffuseColor.rgb * RECIPROCAL_PI;
   reflectedLight.indirectSpecular *= skyLight;
 }
 `;
@@ -199,11 +206,11 @@ const SURFACE_BODY = /* glsl */ `
   // Reboco descascado: onde o ruído do mundo passa do limite, a alvenaria some sob a massa.
   float plaster = 0.0;
   if (uPlaster > 0.0 && onWall) {
-    float n3 = vnoise(vWPos * 0.3) * 0.62 + vnoise(vWPos * 0.95 + 7.0) * 0.38;
+    float n3 = vnoise(vWPos * 0.3) * 0.56 + vnoise(vWPos * 0.95 + 7.0) * 0.3 + vnoise(vWPos * 3.1 + 3.0) * 0.14;
     float edge = n3 + (wallHeight - 0.5) * 0.16;
     plaster = smoothstep(1.0 - uPlaster - 0.03, 1.0 - uPlaster + 0.03, edge) * (1.0 - isFloor);
     // Borda escura onde a massa quebra.
-    wallLight *= 1.0 - 0.28 * (smoothstep(1.0 - uPlaster - 0.09, 1.0 - uPlaster - 0.02, edge) - plaster) * (1.0 - isFloor);
+    wallLight *= 1.0 - 0.18 * (smoothstep(1.0 - uPlaster - 0.05, 1.0 - uPlaster - 0.02, edge) - plaster) * (1.0 - isFloor);
   }
   if (uPbr > 0.0 && plaster > 0.0) plasterPhoto = photo(uPlasterDiff, plasterPhotoUv, plasterDx, plasterDy, uPlasterMean.rgb);
   wallColor = mix(wallColor, uPlasterColor * (0.86 + facade * 0.24), plaster);
@@ -823,7 +830,7 @@ export class ArenaLights {
     const k = 1 - Math.exp(-dt * 1.6);
     this.current.lerp(this.target.getHex() || this.strength ? this.target : this.base, k);
     const { power } = this.beamMaterial.uniforms;
-    power.value += ((this.strength ? 0.5 + Math.sin(time * 2.4) * 0.14 : 0.07) - power.value) * k;
+    power.value += ((this.strength ? 0.16 + Math.sin(time * 2.4) * 0.05 : 0.05) - power.value) * k;
     this.bannerMaterial.emissiveIntensity += ((this.strength ? 0.75 + Math.sin(time * 2.4) * 0.25 : 0.12) - this.bannerMaterial.emissiveIntensity) * k;
     for (const beam of this.beams) {
       const { phase } = beam.userData as { phase: number };

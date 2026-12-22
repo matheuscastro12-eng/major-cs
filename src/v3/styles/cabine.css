@@ -4240,6 +4240,10 @@ html:has(.gotv) {
 .gotv-bar button:disabled {
   opacity: 0.35;
 }
+.gotv-bar .gotv-xray[aria-pressed="true"] {
+  background: #e8b23a;
+  color: #14110a;
+}
 .gotv-bar .gotv-slot {
   padding: 0;
 }
@@ -7329,7 +7333,7 @@ header .venuePicker span {
   white-space: normal;
   overflow-wrap: anywhere;
 }
-/* Transmissão: selo do observador automático e botão de X-Ray. */
+/* Transmissão: selo do observador automático. */
 .gotv-broadcast {
   position: absolute;
   top: 74px;
@@ -7357,15 +7361,4 @@ header .venuePicker span {
 .gotv-broadcast-cam[data-side="CT"] { box-shadow: inset 3px 0 0 #4c8dff; }
 .gotv-broadcast-cam[data-side="TR"] { box-shadow: inset 3px 0 0 #f0b23c; }
 .gotv-broadcast small { color: #b8c0cc; font-size: 12px; letter-spacing: 0.04em; text-transform: none; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
-.gotv-broadcast-xray {
-  pointer-events: auto;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  background: transparent;
-  color: #cfd6e0;
-  font: inherit;
-  letter-spacing: inherit;
-  padding: 3px 8px;
-  cursor: pointer;
-}
-.gotv-broadcast-xray[aria-pressed="true"] { background: #e8b23a; border-color: #e8b23a; color: #14110a; }
 @media (max-width: 760px) { .gotv-broadcast small { display: none; } .gotv-broadcast { top: 64px; } }

@@ -613,6 +613,26 @@ export function anglesOf(mapId: MapId, unit: Pick<LiveUnit, 'side' | 'targetLand
   return [...nav.neighbours(node)].sort((a, b) => nav.graphDistance(a, enemy) - nav.graphDistance(b, enemy)).slice(0, 2);
 }
 
+/** Segundos em cada ponto da espera, e até onde ela sai da posição marcada, em metros. */
+const PATROL_SECONDS = 6.5;
+const PATROL_M = 5.5;
+/** Com inimigo mais perto que isto ninguém passeia: fica no ângulo. */
+const PATROL_CLEAR_M = 14;
+
+/**
+ * Espera viva: antes da execução ninguém fica plantado. Avança um pouco num corredor de onde pode vir gente, tenta outro
+ * e volta à posição. É só da cena: a simulação continua com ele no nó. null = na posição marcada.
+ */
+export function patrolLane(node: string, angles: readonly string[], nav: NavPaths, metre: number, time: number, seed: number): LanePosition | null {
+  const exits = [...new Set(angles.map((angle) => nav.path(node, angle)[1]).filter(Boolean))];
+  const turn = Math.floor(time / PATROL_SECONDS + seed * 0.37);
+  if (!exits.length || (turn + seed) % 3 === 2) return null;
+  const to = exits[turn % exits.length];
+  const length = nav.laneLength(node, to) / metre;
+  const reach = Math.min(PATROL_M * ((turn + seed) % 3 ? 0.55 : 1), length * 0.4);
+  return reach > 1 ? { from: node, to, t: reach / length } : null;
+}
+
 /** Ponto de mira de quem segura posição: o fundo visível do corredor que leva ao ângulo da vez. */
 export function holdLook(angles: readonly string[], node: string, from: Point3, nav: NavPaths, solids: SolidIndex, metre: number, time: number, seed: number): Point3 | null {
   if (!angles.length) return null;
@@ -849,8 +869,10 @@ export class SquadMotion {
           + route.reduce((s, name, k) => s + nav.laneLength(k ? route[k - 1] : goal.to, name), 0);
         a.knife = wantsKnife({ phase: m.roundPhase, elapsedSec: m.roundElapsedSec, toHold: a.motion.remaining + ahead / metre, toEnemy, engaged: a.aim !== null });
       }
+      const waiting = !frame && arrived && !a.aim && a.spot < 0 && toEnemy > PATROL_CLEAR_M && (m.roundPhase === 'setup' || (m.roundPhase === 'execute' && unit.side === 'CT'));
+      const patrol = waiting ? patrolLane(goal.to, anglesOf(m.mapId, unit, nav, m.targetSite, false), nav, metre, time, i) : null;
       const motionGoal: MotionGoal = {
-        lane: goal, arrived, route, trailSec: trail?.[i] ?? 0, knife: a.knife, engaged: a.aim !== null, toEnemy, every: step.every,
+        lane: patrol ?? goal, arrived, route, trailSec: trail?.[i] ?? 0, knife: a.knife, engaged: a.aim !== null, toEnemy, every: step.every,
         rush: Boolean(frame) || (m.roundPhase === 'execute' && unit.role !== 'LURKER') || m.roundPhase === 'postplant',
       };
       if (!first) a.motion.makeRoom(actors.filter((o, j) => o !== a && o.motion.lane && m.units[j]?.alive).map((o) => o.motion.at), dt);
@@ -867,7 +889,8 @@ export class SquadMotion {
       if (eyed >= 0 && actors[eyed]?.motion.lane) {
         a.look = engageLook(a.motion, actors[eyed].motion, nav, solids, metre);
       } else if (first || !a.look || (this.tick + i) % LOOK_EVERY === 0) {
-        const moving = !arrived || a.motion.remaining > 0.8;
+        // Na espera ele se desloca de lado ou de costas, sem tirar a mira do ângulo.
+        const moving = !arrived || (!waiting && a.motion.remaining > 0.8);
         const ahead = moving ? pathLook(at, pointsAhead(nav, a.motion.lane!, motionGoal, metre), solids, metre) : null;
         const planted = m.c4State === 'planted';
         // Chegando: a mira já vai para o ângulo antes de o pé parar.

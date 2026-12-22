@@ -28,6 +28,8 @@ export interface DirectorUnit {
   hasC4: boolean;
   /** Para onde ele olha, em radianos. 0 = +Z. */
   yaw?: number;
+  /** Metros por segundo. Na calmaria, quem se mexe rende mais que quem está parado. */
+  speed?: number;
   /** De faca na mão ninguém está para trocar tiro. */
   knife?: boolean;
 }
@@ -101,6 +103,10 @@ const CROWD_M = 17;
 /** Quanto um plano novo precisa ser melhor que o atual. */
 const MARGIN = 14;
 const EYE_M = 1.55;
+/** Tempo de tela que um jogador tem na calmaria antes de a câmera preferir os outros, em segundos. */
+const FAIR_SHARE = 4;
+/** A partir desta nota o lance manda, e o rodízio não opina. */
+const DECISIVE = 34;
 
 type Kind = DirectorSnapshot['shot'];
 interface Choice { index: number; score: number; reason: string }
@@ -146,6 +152,8 @@ export class BroadcastDirector {
   private lastShot: number[] = [];
   private lastHit: number[] = [];
   private lastUtility = -99;
+  /** Segundos recentes de tela de cada um; esvazia devagar quando a câmera sai dele. */
+  private airtime: number[] = [];
   private povs = 0;
   private blocked = 0;
   private lookedAt = 0;
@@ -183,6 +191,7 @@ export class BroadcastDirector {
     this.lastShot = [];
     this.lastHit = [];
     this.lastUtility = -99;
+    this.airtime = [];
     this.povs = 0;
   }
 
@@ -201,6 +210,9 @@ export class BroadcastDirector {
       this.lastHit[b] = this.now;
     }
     if (input.utility?.length) this.lastUtility = this.now;
+    input.units.forEach((_, i) => {
+      this.airtime[i] = Math.max(0, (this.airtime[i] ?? 0) + (i === this.focus ? input.dt : -input.dt * 0.25));
+    });
     const news = input.kills.slice(this.killsSeen);
     this.killsSeen = input.kills.length;
 
@@ -308,7 +320,7 @@ export class BroadcastDirector {
       const crowded = !objective && (crowd >= 3 || executing);
       if (crowded && this.cutToCorner(input, best.index, crowd >= 3 ? 'Trocação aberta' : 'Entrada com utilitárias')) return;
       if (this.kind === 'POV' && (crowded || calm || this.povs >= 2 || (best.index === this.focus && this.age >= TIRED_SECONDS))) {
-        const reason = calm ? (input.phase === 'postplant' ? `${units[best.index].nick} no pós-plant` : `${units[best.index].nick} avançando`) : best.reason;
+        const reason = calm ? (input.phase === 'postplant' ? `${units[best.index].nick} no pós-plant` : `${units[best.index].nick} ${(units[best.index].speed ?? 5) > 1.2 ? 'avançando' : 'segurando posição'}`) : best.reason;
         if (this.cutToChase(input, best.index, reason)) return;
         if (!objective && this.cutToCorner(input, best.index, input.phase === 'postplant' ? 'Pós-plant' : 'Leitura de mapa')) return;
       }
@@ -521,8 +533,14 @@ export class BroadcastDirector {
     return { index: i, score, reason };
   }
 
+  /** Na calmaria a tela roda entre os dez: quem se mexe sobe, quem já apareceu bastante desce. */
   private rank(input: DirectorInput): Choice[] {
-    return input.units.map((_, i) => this.score(input, i)).filter((c) => c.score >= 0).sort((a, b) => b.score - a.score || a.index - b.index);
+    const rotate = (c: Choice): Choice => {
+      if (c.score < 0 || c.score >= DECISIVE) return c;
+      const tired = clamp(((this.airtime[c.index] ?? 0) - FAIR_SHARE) * 4, 0, 24);
+      return { ...c, score: clamp(c.score + clamp((input.units[c.index].speed ?? 0) / 5, 0, 1) * 9 - tired, 0, DECISIVE) };
+    };
+    return input.units.map((_, i) => rotate(this.score(input, i))).filter((c) => c.score >= 0).sort((a, b) => b.score - a.score || a.index - b.index);
   }
 
   // ── Câmera de canto ──

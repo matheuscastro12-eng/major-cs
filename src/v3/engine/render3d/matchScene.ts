@@ -141,6 +141,8 @@ interface Actor {
   walked: number;
   crouch: number;
   strafe: number;
+  /** Direção do passo em relação ao olhar, em radianos: 0 frente, positivo para a esquerda. */
+  move: number;
   /** Altura do pé na tela: segue o chão e alisa o degrau. */
   footY: number;
   alive: boolean;
@@ -319,7 +321,7 @@ export function createMatchScene(
     markers.add(marker);
     const at = new THREE.Vector3();
     return {
-      holder, rig, marker, ring, cone, at, speed: 0, yaw: 0, pitch: 0, walked: 0, crouch: 0, strafe: 0, footY: 0, alive: true, offscreen: false, owed: 0,
+      holder, rig, marker, ring, cone, at, speed: 0, yaw: 0, pitch: 0, walked: 0, crouch: 0, strafe: 0, move: 0, footY: 0, alive: true, offscreen: false, owed: 0,
       label: addLabel(at, 3, 'v3-label-unit', () => Boolean(shown?.units[i]?.alive)),
     };
   });
@@ -440,6 +442,7 @@ export function createMatchScene(
       if (!a) return;
       const { motion, yaw, pitch, crouch, strafeRate } = squad.actors[i];
       const moved = Math.hypot(motion.at.x - a.at.x, motion.at.z - a.at.z);
+      if (moved > 0.004 * metre) a.move = angleDelta(yaw.value, Math.atan2(motion.at.x - a.at.x, motion.at.z - a.at.z));
       a.at.set(motion.at.x, motion.at.y, motion.at.z);
       a.crouch = crouch;
       a.strafe = strafeRate;
@@ -499,7 +502,7 @@ export function createMatchScene(
       const pace = Math.max(squad.actors[i].motion.speed, Math.abs(a.strafe) * RUN_SPEED);
       a.owed += dt;
       if (!a.offscreen || a.owed >= OFFSCREEN_POSE_SEC) {
-        a.rig.update(a.owed, Math.min(1, pace / RUN_SPEED), a.pitch, unit.alive, pace, { crouch: a.crouch, strafe: a.strafe });
+        a.rig.update(a.owed, Math.min(1, pace / RUN_SPEED), a.pitch, unit.alive, pace, { crouch: a.crouch, strafe: a.strafe, move: a.move, yaw: a.yaw });
         a.owed = 0;
       }
       // Em 1ª pessoa o próprio corpo nunca aparece, e quem encosta na câmera também não.
@@ -755,7 +758,7 @@ export function createMatchScene(
       const site = nav.node(siteName(m.c4Site ?? m.targetSite));
       const snapshot = director.update({
         dt, round: m.round, phase: m.roundPhase, elapsedSec: clip ? clipTime : m.roundElapsedSec,
-        units: m.units.map((u, i) => ({ id: u.id, nick: u.nick, side: u.side, role: u.role, alive: u.alive, at: actors[i].at, yaw: actors[i].yaw, hasC4: u.hasC4, knife: squad.actors[i].knife })),
+        units: m.units.map((u, i) => ({ id: u.id, nick: u.nick, side: u.side, role: u.role, alive: u.alive, at: actors[i].at, yaw: actors[i].yaw, speed: squad.actors[i].motion.speed, hasC4: u.hasC4, knife: squad.actors[i].knife })),
         shots: freshShots, kills: m.roundKills, bombAt: site, planting: m.plantProgressSec > 0 && m.c4State === 'carried', defusing: m.defuseProgressSec > 0 && m.c4State === 'planted',
         clutchId: m.clutch?.unitId ?? null, utility: freshUtility, xray: getProps().xray ?? true, aspect: camera.aspect,
       });
@@ -878,6 +881,8 @@ export function createMatchScene(
       bodySphere.radius = 2.2 * scale;
       a.offscreen = !frustum.intersectsSphere(bodySphere);
       if (a.offscreen) a.holder.visible = false;
+      // Com luneta o alvo distante enche a tela: conta o tamanho que ele tem na imagem.
+      else a.rig.setFar(camera.position.distanceTo(a.holder.position) * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) > 13 * metre);
     }
   }
 
@@ -903,8 +908,8 @@ export function createMatchScene(
       if (m.roundPhase === 'setup' && !clip && !showKnife && view === 'GOTV_FPS') viewmodel.inspect();
     }
     quietFor += dt;
-    // O pente na tela é do jogador que o usuário escolheu, não do que o diretor mostra.
-    if (view === 'GOTV_FPS' && shotsFired !== shotsTold) getProps().onShots?.(shotsTold = shotsFired);
+    // O pente na tela é de quem está na câmera, escolhido pelo usuário ou pelo diretor.
+    if (firstPerson && shotsFired !== shotsTold) getProps().onShots?.(shotsTold = shotsFired);
     if (shotsFired >= 4 && quietFor > 1.5 && unit.alive && !viewmodel.busy) {
       viewmodel.reload();
       audio.playReload();
@@ -933,17 +938,19 @@ export function createMatchScene(
     for (const material of library.surfaces()) material.envMapIntensity = viewScene.environmentIntensity;
   }
 
-  /** `close`: na câmera de canto só os nomes, logo acima da cabeça. */
-  function syncLabels(on: boolean, close: boolean): void {
+  /** De cima, todos os nomes e os bombsites. De perto, nome e vida de quem o X-Ray mostra; sem ele, só na câmera de canto. */
+  function syncLabels(above: boolean, xray: boolean): void {
+    const on = above || xray || cinematic;
     overlay.style.display = on ? '' : 'none';
     if (!on) return;
     const taken: [number, number][] = [];
     const p = new THREE.Vector3();
     for (const { el, anchor, lift, player, shown: visible } of labels) {
-      p.copy(anchor).setY(anchor.y + (close ? 2.1 * metre : lift)).project(camera);
+      p.copy(anchor).setY(anchor.y + (above ? lift : 2.1 * metre)).project(camera);
       const x = ((p.x + 1) * width) / 2;
       let y = ((1 - p.y) * height) / 2;
-      const inside = visible() && (player || !close) && Math.abs(p.z) < 1 && x > 30 && x < width - 30 && y > 20 && y < height;
+      const own = firstPerson && player && anchor === actors[povIndex].at;
+      const inside = visible() && (player || above) && !own && Math.abs(p.z) < 1 && x > 30 && x < width - 30 && y > 20 && y < height;
       el.style.display = inside ? '' : 'none';
       if (!inside) continue;
       while (taken.some(([u, v]) => Math.abs(x - u) < 78 && Math.abs(y - v) < 22)) y -= 23;
@@ -1128,7 +1135,7 @@ export function createMatchScene(
       canvas.toBlob(photo, 'image/png');
       photo = null;
     }
-    syncLabels(cinematic || (aerialView && blend > 0.6), cinematic);
+    syncLabels(aerialView && blend > 0.6, props.xray ?? false);
 
     if (clip && clipTime > clip.frames[clip.frames.length - 1].t + 1.1) props.onReplayEnd?.();
     if (!ready) {

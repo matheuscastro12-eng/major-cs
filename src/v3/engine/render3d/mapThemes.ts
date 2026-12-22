@@ -19,6 +19,8 @@ export interface MapTheme {
   sky: { zenith: number; middle: number; horizon: number; glow: number; cloudColor: number; clouds: number };
   sun: { color: number; intensity: number };
   ambient: { sky: number; ground: number; intensity: number; bounce: number };
+  /** Luz própria dos lugares cobertos e da sombra funda, onde o céu não chega. */
+  lamp: { color: number; intensity: number };
   /** Distâncias da neblina em 1ª pessoa; a visão aérea usa um alcance maior. */
   fog: { color: number; near: number; far: number };
   exposure: number;
@@ -55,6 +57,7 @@ export const MAP_THEMES: Record<MapId, MapTheme> = {
     sky: { zenith: 0x3f78b8, middle: 0x9dc0d8, horizon: 0xf4d3a2, glow: 0xffc47a, cloudColor: 0xffe9cf, clouds: 0.38 },
     sun: { color: 0xffdba6, intensity: 4.4 },
     ambient: { sky: 0xa9c8ec, ground: 0xc79a66, intensity: 1.55, bounce: 1.5 },
+    lamp: { color: 0xffe2bd, intensity: 1.0 },
     fog: { color: 0xe6cfae, near: 45, far: 260 },
     exposure: 1.04,
     wall: { kind: 'sandstone', color: 0xc29a6c, accent: 0x9a6c44, plaster: 0.62, plasterColor: 0xd9bd92 },
@@ -68,6 +71,7 @@ export const MAP_THEMES: Record<MapId, MapTheme> = {
     sky: { zenith: 0x2467b5, middle: 0x74b2e2, horizon: 0xdcecf2, glow: 0xfff0c9, cloudColor: 0xffffff, clouds: 0.46 },
     sun: { color: 0xffeec9, intensity: 4.5 },
     ambient: { sky: 0x9cc6f4, ground: 0xb98d62, intensity: 1.6, bounce: 1.4 },
+    lamp: { color: 0xffe6c8, intensity: 1.0 },
     fog: { color: 0xc9dce6, near: 60, far: 320 },
     exposure: 0.9,
     wall: { kind: 'brick', color: 0xba7b57, accent: 0xa86d4c, plaster: 0.58, plasterColor: 0xd6a96c },
@@ -83,6 +87,7 @@ export const MAP_THEMES: Record<MapId, MapTheme> = {
     sky: { zenith: 0x2d74bd, middle: 0x8fc0e2, horizon: 0xf0dfb9, glow: 0xffe2a8, cloudColor: 0xfff6e2, clouds: 0.24 },
     sun: { color: 0xfff0cd, intensity: 4.7 },
     ambient: { sky: 0xa4c8f0, ground: 0xd3a866, intensity: 1.6, bounce: 1.7 },
+    lamp: { color: 0xe9dcc6, intensity: 1.35 },
     fog: { color: 0xeadbb8, near: 55, far: 300 },
     exposure: 0.77,
     wall: { kind: 'sandstone', color: 0xc9a671, accent: 0x9f7a4a, plaster: 0.4, plasterColor: 0xd7bb88 },
@@ -96,6 +101,7 @@ export const MAP_THEMES: Record<MapId, MapTheme> = {
     sky: { zenith: 0x5c8f9c, middle: 0xa3c6bd, horizon: 0xdbe6c8, glow: 0xf6f3c4, cloudColor: 0xf1f7ea, clouds: 0.66 },
     sun: { color: 0xfff2c4, intensity: 3.6 },
     ambient: { sky: 0xacd0bd, ground: 0x6f7a4c, intensity: 1.75, bounce: 1.2 },
+    lamp: { color: 0xdcebd2, intensity: 0.9 },
     fog: { color: 0xb5cbb0, near: 22, far: 170 },
     exposure: 0.95,
     wall: { kind: 'mossStone', color: 0x8e9179, accent: 0x4a6a34, plaster: 0, plasterColor: 0x9a9a86 },
@@ -107,13 +113,14 @@ export const MAP_THEMES: Record<MapId, MapTheme> = {
   de_anubis: {
     mood: 'Pôr do sol dourado no Nilo',
     sky: { zenith: 0x4a6fa8, middle: 0xc4b3b0, horizon: 0xf9bb78, glow: 0xff9d4d, cloudColor: 0xffd2a4, clouds: 0.42 },
-    sun: { color: 0xffc987, intensity: 4.4 },
+    sun: { color: 0xffd9aa, intensity: 4.3 },
     ambient: { sky: 0xb7bfe0, ground: 0xc08a58, intensity: 1.5, bounce: 1.6 },
+    lamp: { color: 0xffdfb8, intensity: 1.0 },
     fog: { color: 0xe9bd8e, near: 40, far: 240 },
     exposure: 0.95,
-    wall: { kind: 'sandstone', color: 0xd0a56c, accent: 0x9b6b3f, plaster: 0.18, plasterColor: 0xe0c28c },
-    ground: { kind: 'flagstone', color: 0xbc9563 },
-    pbr: { wall: 'beige_wall_001', plaster: 'beige_wall_001', ground: 'cobblestone_04', roof: 'beige_wall_001' },
+    wall: { kind: 'sandstone', color: 0xc8ab80, accent: 0xa07e56, plaster: 0.42, plasterColor: 0xd9c39a },
+    ground: { kind: 'flagstone', color: 0xb0956c },
+    pbr: { wall: 'seaworn_sandstone_brick', plaster: 'beige_wall_001', ground: 'cobblestone_04', roof: 'beige_wall_001' },
     terrain: { color: 0xc99a62, relief: 11 },
     horizon: { kind: 'river-ruins', color: 0xc6986a, accent: 0x5b7a45 },
   },
@@ -122,6 +129,7 @@ export const MAP_THEMES: Record<MapId, MapTheme> = {
     sky: { zenith: 0x4f7898, middle: 0x9db4c4, horizon: 0xd3dcdf, glow: 0xf7ecd2, cloudColor: 0xeef1f2, clouds: 0.62 },
     sun: { color: 0xffeacc, intensity: 3.4 },
     ambient: { sky: 0xb6c9d8, ground: 0x7a7b72, intensity: 1.45, bounce: 1.0 },
+    lamp: { color: 0xeef0ea, intensity: 2.0 },
     fog: { color: 0xb3c0c6, near: 45, far: 240 },
     exposure: 0.84,
     wall: { kind: 'panel', color: 0x9aa3a6, accent: 0x355f80, plaster: 0, plasterColor: 0xa9afae },
@@ -135,6 +143,7 @@ export const MAP_THEMES: Record<MapId, MapTheme> = {
     sky: { zenith: 0x5d7689, middle: 0x98a9b3, horizon: 0xcdd2cf, glow: 0xefe2c6, cloudColor: 0xdfe5e7, clouds: 0.92 },
     sun: { color: 0xffe6c2, intensity: 3.2 },
     ambient: { sky: 0xadc0d0, ground: 0x6e675c, intensity: 1.5, bounce: 1.0 },
+    lamp: { color: 0xf6e6cc, intensity: 1.8 },
     fog: { color: 0xb4bfc2, near: 26, far: 190 },
     exposure: 0.95,
     wall: { kind: 'concrete', color: 0x8d8a82, accent: 0x7d5a48, plaster: 0.22, plasterColor: 0x9a978c },

@@ -5,7 +5,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 
 export const OPEN_MODELS = {
-  soldier: 'characters/Soldier.glb',
+  soldier: 'characters/operators.glb',
   knife: 'weapons/knife.glb',
   c4: 'props/c4.glb',
   barrel: 'props/k-survival-barrel.glb',

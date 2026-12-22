@@ -85,6 +85,21 @@ describe('ritmo do diretor', () => {
     expect(new Set(cuts.map((c) => c.mode))).toEqual(new Set(['POV', 'CINEMATIC']));
   });
 
+  it('na calmaria a tela roda entre os jogadores, sem insistir em um só', () => {
+    const units = teams();
+    // Um deles está sempre um pouco mais perto do contato que os outros.
+    units[2].at = { x: 40, y: 0, z: 0 };
+    const director = open();
+    const seconds = new Map<string, number>();
+    run(director, 60, (t) => {
+      const id = director.snapshot.focusPlayerId ?? '';
+      seconds.set(id, (seconds.get(id) ?? 0) + DT);
+      return input(units, { elapsedSec: t });
+    });
+    expect(seconds.size).toBeGreaterThanOrEqual(5);
+    expect(Math.max(...seconds.values())).toBeLessThan(25);
+  });
+
   it('corta na hora quando o jogador da tela morre, para quem o matou', () => {
     const units = teams();
     const director = watching(units, 1, 6);

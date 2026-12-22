@@ -9,7 +9,8 @@ O que o jogo carrega de terceiros, de onde veio e sob qual licença. Atualizado 
 | Texturas PBR (cor, normal, rugosidade, oclusão) | `public/textures/pbr/*/` | [Poly Haven](https://polyhaven.com) | CC0 |
 | Céu HDR | `public/textures/pbr/sky_puresky_1k.hdr` | [Poly Haven](https://polyhaven.com) | CC0 |
 | Céu da Dust2 (reflexo e foto) | `public/textures/sky/dust2_1k.hdr`, `public/textures/sky/dust2.webp` | [Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky), Poly Haven | CC0 |
-| Soldado animado (Idle, Walk, Run) | `public/models/characters/Soldier.glb` | Exemplos do [three.js](https://github.com/mrdoob/three.js); o personagem é o Vanguard, da Mixamo | MIT (three.js); o personagem segue os termos da Mixamo |
+| Operadores CT e TR | `public/models/characters/operators.glb` | [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) (Police_Male_02 e Male_Adult_05), montados por `scripts/build-operators.mjs` | MIT, © Microsoft |
+| Animações dos operadores (Idle, Walk, Run) e esqueleto de base | `public/models/characters/Soldier.glb` | Exemplos do [three.js](https://github.com/mrdoob/three.js); o personagem é o Vanguard, da Mixamo | MIT (three.js); o personagem segue os termos da Mixamo |
 | Faca em 1ª pessoa e C4 | `public/models/weapons/knife.glb`, `public/models/props/c4.glb` | [StarKnightt/counter-strike-in-browser](https://github.com/StarKnightt/counter-strike-in-browser) | MIT, © 2026 StarKnightt |
 | Tiros, passos, impactos, ricochete e explosão | `public/audio/sfx/*.ogg` | [StarKnightt/counter-strike-in-browser](https://github.com/StarKnightt/counter-strike-in-browser), com gravações do Freesound | CC0 (gravações) |
 | Barris, containers e maletas | `public/models/props/k-*.glb` | [Kenney](https://kenney.nl) e [Quaternius](https://quaternius.com), via [Touhid-HZ/shooter-asset-library](https://github.com/Touhid-HZ/shooter-asset-library) | CC0 |

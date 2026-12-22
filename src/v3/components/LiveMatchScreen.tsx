@@ -143,7 +143,9 @@ export default function Live({
     root = useRef<HTMLDivElement>(null),
     leaving = useRef<HTMLDialogElement>(null);
   const clip = m.highlights[0],
-    star = m.units.find((u) => u.id === pov) ?? m.units[0],
+    // Na transmissão quem está na tela é a escolha do diretor, não a última câmera manual.
+    onAir = (view === "BROADCAST" && !replay && director?.focusPlayerId) || pov,
+    star = m.units.find((u) => u.id === onAir) ?? m.units[0],
     clubColor = (own: boolean) =>
       (own ? getClubById(home)?.primaryColor : m.opponent.primaryColor) ??
       "#ff6a1a",
@@ -164,7 +166,7 @@ export default function Live({
       [weaponSticker, life?.stickers, star.id, star.weapon],
     ),
     comeback = B.underdogComeback(m),
-    heartbeat = replay ? 0 : B.clutchIntensity(m, pov),
+    heartbeat = replay ? 0 : B.clutchIntensity(m, onAir),
     crowd = m.venueContext?.crowdSize ?? 0,
     comm = E.currentComm(m),
     moment = m.solo?.pending,
@@ -401,7 +403,10 @@ export default function Live({
       window.removeEventListener("pointerdown", onDown);
     };
   }, [online, teams]);
-  const step = (way: 1 | -1) => watch(B.stepPov(m.units, pov, way) ?? pov),
+  const step = (way: 1 | -1) => {
+      watch(B.stepPov(m.units, onAir, way) ?? onAir);
+      if (view === "BROADCAST") look("GOTV_FPS");
+    },
     nextOf = <T,>(list: readonly T[], now: T) =>
       list[(list.indexOf(now) + 1) % list.length],
     viewLabel = B.CAMERA_VIEWS.find((v) => v.id === view)?.label,
@@ -418,7 +423,11 @@ export default function Live({
         ref={viewport}
         view={view}
         povPlayerId={pov}
-        onPovChange={watch}
+        onPovChange={(id) => {
+          watch(id);
+          // Escolher um jogador pelo teclado tira a tela do diretor.
+          if (view === "BROADCAST") look("GOTV_FPS");
+        }}
         grafites={life?.grafites}
         onShots={(n) =>
           count((x) => {
@@ -453,7 +462,7 @@ export default function Live({
       />
       <GotvRadar2D
         match={m}
-        pov={pov}
+        pov={onAir}
         viewport={viewport}
         replaying={replay !== null}
       />
@@ -487,7 +496,7 @@ export default function Live({
           </p>
         )}
       </div>
-      {view === "BROADCAST" && !replay && (
+      {view === "BROADCAST" && !replay && !still && (
         <div className="gotv-broadcast" role="status" aria-live="polite">
           <span className="gotv-broadcast-live">
             <i aria-hidden="true" />
@@ -497,15 +506,6 @@ export default function Live({
             {director?.cameraLabel || "Câmera de transmissão"}
           </span>
           {director?.reason && <small>{director.reason}</small>}
-          <button
-            type="button"
-            className="gotv-broadcast-xray"
-            aria-pressed={xray}
-            aria-label="X-Ray: silhueta dos jogadores através das paredes (tecla X)"
-            onClick={() => setXray((v) => !v)}
-          >
-            X-RAY {xray ? "ON" : "OFF"}
-          </button>
         </div>
       )}
       <button
@@ -577,10 +577,10 @@ export default function Live({
               <button
                 key={u.id}
                 className="gotv-unit"
-                aria-pressed={u.id === pov}
+                aria-pressed={u.id === onAir}
                 aria-label={t("live.abatesEMortesVerCamera", { nick: u.nick, value: u.alive ? t("live.deVida", { hp: u.hp }) : t("live.eliminado"), kills: u.kills, deaths: u.deaths })}
                 data-dead={!u.alive || undefined}
-                disabled={!u.alive && !replay && u.id !== pov}
+                disabled={!u.alive && !replay && u.id !== onAir}
                 onClick={() => {
                   watch(u.id);
                   look("GOTV_FPS");
@@ -642,7 +642,7 @@ export default function Live({
             {replay ? /round \d/i.test(replay.label) ? replay.label.replace(/^replay /i, "") : t("live.round2", { label: td(replay.label), round: replay.round }) : (td(cue?.text) ?? td(comm?.text))}
           </p>
         )}
-        {view === "GOTV_FPS" && !m.finished && !replay && (
+        {(view === "GOTV_FPS" || (view === "BROADCAST" && director?.mode === "POV")) && !m.finished && !replay && (
           <div
             className={"gotv-card " + star.side}
             role="group"
@@ -751,6 +751,15 @@ export default function Live({
           >
             <I.Icon name="Filme" size={18} />
           </button>
+          <button
+            type="button"
+            className="gotv-xray"
+            aria-pressed={xray}
+            title="X-Ray (X)"
+            onClick={() => setXray((v) => !v)}
+          >
+            X-Ray
+          </button>
           <hr />
           <div className="gotv-wide" role="group" aria-label={t("live.jogadorNaCamera")}>
             <button aria-label={t("live.jogadorAnterior")} onClick={() => step(-1)}>
@@ -763,8 +772,8 @@ export default function Live({
                   className={"gotv-slot " + u.side}
                   title={u.nick}
                   aria-label={t("live.tecla", { nick: u.nick, value: (i + 1) % 10 })}
-                  aria-pressed={u.id === pov}
-                  disabled={!u.alive && !replay && u.id !== pov}
+                  aria-pressed={u.id === onAir}
+                  disabled={!u.alive && !replay && u.id !== onAir}
                   onClick={() => {
                     watch(u.id);
                     look("GOTV_FPS");

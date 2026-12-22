@@ -137,6 +137,31 @@ describe('câmera', () => {
     expect(closer.x).toBeGreaterThan(look.x);
   });
 
+  it('na espera do default ninguém fica plantado, e todos seguem perto da posição', () => {
+    const { nav, solids, metre } = mirage;
+    const base = live('de_mirage');
+    const nodes = MAP_UNIT_POSITIONS.de_mirage.tr;
+    const m: LiveMatchState = {
+      ...base, roundPhase: 'setup', roundElapsedSec: 30,
+      units: base.units.map((u, i) => ({ ...u, originLandmark: nodes[i % 5], targetLandmark: nodes[i % 5], progress: 1, route: [] })).filter((u) => u.side === 'TR'),
+    };
+    const squad = new SquadMotion(m.units.length, nav, solids, metre);
+    const walked = m.units.map(() => 0);
+    let far = 0;
+    for (let i = 0; i < 60 * 30; i++) {
+      const before = squad.actors.map((a) => ({ ...a.motion.at }));
+      squad.update(m, { dt: 1 / 60, time: i / 60, clock: i / 60 });
+      if (i < 60) continue;
+      squad.actors.forEach(({ motion: { at } }, k) => {
+        const home = nav.node(nodes[k]);
+        walked[k] += Math.hypot(at.x - before[k].x, at.z - before[k].z) / metre;
+        far = Math.max(far, Math.hypot(at.x - home.x, at.z - home.z) / metre);
+      });
+    }
+    expect(Math.min(...walked)).toBeGreaterThan(4);
+    expect(far).toBeLessThan(10);
+  });
+
   it.each(MAP_IDS)('%s: a mira fica na altura da cabeça e longe da parede', (id) => {
     const { nav, solids, metre, meta } = id === 'de_mirage' ? mirage : world(id);
     let m = live(id);
@@ -265,10 +290,10 @@ function withoutMaterials(glb: ArrayBuffer): ArrayBuffer {
 
 describe('partida que abre pausada', () => {
   it('o soldado já nasce em guarda, sem os braços em T', async () => {
-    const gltf = await parseOpenModel(withoutMaterials(bytes('models/characters/Soldier.glb')));
+    const gltf = await parseOpenModel(withoutMaterials(bytes('models/characters/operators.glb')));
     const material = new THREE.MeshStandardMaterial();
     const pair = [material, material];
-    const body = new SoldierBody({ gltf, materials: { TR: material, CT: material }, visor: material, xray: { TR: pair, CT: pair } } as unknown as ConstructorParameters<typeof SoldierBody>[0]);
+    const body = new SoldierBody({ gltf, materials: { TR: material, CT: material }, xray: { TR: pair, CT: pair } } as unknown as ConstructorParameters<typeof SoldierBody>[0]);
     const holder = new THREE.Group().add(body.root);
     body.desync(0.37);
     body.update(0, 0, 0, true);
