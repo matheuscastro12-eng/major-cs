@@ -1,0 +1,19 @@
+{
+  "version": "1.0.0",
+  "notes": "Primeira versão do Road to Major Desktop Launcher.",
+  "pub_date": "2026-12-22T00:00:00Z",
+  "platforms": {
+    "windows-x86_64": {
+      "signature": "COLE_A_ASSINATURA_AQUI",
+      "url": "https://roadtomajor.com.br/releases/Road-to-Major_1.0.0_x64_en-US.msi.zip"
+    },
+    "darwin-x86_64": {
+      "signature": "COLE_A_ASSINATURA_AQUI",
+      "url": "https://roadtomajor.com.br/releases/Road-to-Major_1.0.0_x64.app.tar.gz"
+    },
+    "darwin-aarch64": {
+      "signature": "COLE_A_ASSINATURA_AQUI",
+      "url": "https://roadtomajor.com.br/releases/Road-to-Major_1.0.0_aarch64.app.tar.gz"
+    }
+  }
+}
