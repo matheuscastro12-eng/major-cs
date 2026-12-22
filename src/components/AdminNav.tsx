@@ -1,3 +1,4 @@
+import { CrmBrand } from './crm/CrmBrand';
 import { readTheme } from './crm/theme';
 import '../styles/rtm-crm.css';
 // Barra de navegação compartilhada entre as telas de admin. Cada link aponta pro
@@ -25,7 +26,7 @@ export function AdminNav({
   };
   return (
     <div className="rtm-crm-shell crm-links" data-theme={theme}>
-      <span className="crm-brand">Road to Major</span>
+      <CrmBrand />
       {LINKS.map(([path, label]) => (
         <button
           key={path}

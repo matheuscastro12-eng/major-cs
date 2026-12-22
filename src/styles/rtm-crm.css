@@ -79,7 +79,8 @@
    Contraste conferido em DESIGN_SPEC §2.4: texto ≥ 4,5:1, limite de controle e foco ≥ 3:1. */
 .rtm-crm-shell {
   color-scheme: light;
-  --t-brand: #202220;
+  --t-brand: #805c00;
+  --notch: 8px;
   --t-wordmark: var(--t-brand);
   --t-surface: #f3f2ee;
   --t-rail: #fffefa;
@@ -136,9 +137,10 @@
   --t-slateblue: #9fb3c8;
 
   --t-font-sans: 'RTM Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --t-font-display: 'RTM Hanken Grotesk', 'RTM Inter', system-ui, sans-serif;
+  --t-font-display:
+    'Barlow Condensed', 'RTM Hanken Grotesk', 'RTM Inter', system-ui, sans-serif;
   --t-font-code: 'RTM JetBrains Mono', ui-monospace, 'SF Mono', monospace;
-  --t-font-num: var(--t-font-display);
+  --t-font-num: 'Oswald', 'RTM Hanken Grotesk', sans-serif;
   --t-type-caption: 500 0.75rem/1rem var(--t-font-sans);
   --t-type-dense: 450 0.8125rem/1.125rem var(--t-font-sans);
   --t-type-body: 425 0.875rem/1.25rem var(--t-font-sans);
@@ -209,31 +211,31 @@
 }
 .rtm-crm-shell[data-theme='dark'] {
   color-scheme: dark;
-  --t-wordmark: #f4f3ee;
-  --t-surface: #191a19;
-  --t-rail: #242524;
-  --t-card: #232423;
-  --t-raised: #2b2c2b;
-  --t-hover: #303230;
-  --t-pressed: #393b39;
-  --t-line-subtle: #333532;
-  --t-line: #3d403c;
-  --t-line-strong: #575b55;
-  --t-control: #92968e;
-  --t-grid: #393c39;
-  --t-ink: #f4f3ee;
-  --t-body: #dedfd9;
-  --t-muted: #b3b6ae;
-  --t-faint: #a3a79e;
+  --t-brand: #e8b64a;
+  --t-surface: #070d19;
+  --t-rail: #08101f;
+  --t-card: #0e1829;
+  --t-raised: #13213a;
+  --t-hover: #1c2c47;
+  --t-pressed: #243757;
+  --t-line-subtle: #16243b;
+  --t-line: #1c2c47;
+  --t-line-strong: #243757;
+  --t-control: #8fa2bf;
+  --t-grid: #243757;
+  --t-ink: #eaf0f8;
+  --t-body: #b7c4d8;
+  --t-muted: #8fa2bf;
+  --t-faint: #8fa2bf;
   --t-blue: #8fb3e6;
   --t-blue-dark: #b2cdf3;
-  --t-blue-soft: #273448;
+  --t-blue-soft: #1c3150;
   --t-blue-solid: #2f568e;
   --t-blue-solid-hover: #3a669f;
   --t-blue-solid-active: #274a7a;
   --t-azul: #8fb3e6;
   --t-azul-ink: #b2cdf3;
-  --t-azul-soft: #273448;
+  --t-azul-soft: #1c3150;
   --t-focus: #8fb3e6;
   --t-ok: #91b4a8;
   --t-ok-ink: #b2cdc4;
@@ -314,7 +316,7 @@
   & :is(h1, h2, strong) {
     color: var(--t-ink);
     font: var(--t-type-h1);
-    letter-spacing: -0.036em;
+    letter-spacing: 0;
     text-transform: none;
     margin: 0;
   }
@@ -414,12 +416,57 @@
     background: var(--t-blue-soft);
     color: var(--t-blue-dark);
   }
+  &.crm-links {
+    border-bottom-color: var(--t-brand);
+  }
+  &.crm-links[data-theme='dark'] {
+    background: #15161a;
+  }
   & .crm-brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     white-space: nowrap;
-    font: var(--t-type-h2);
-    letter-spacing: -0.04em;
-    color: var(--t-ink);
-    margin-right: 32px;
+    font: 700 21px/1 var(--t-font-display);
+    letter-spacing: 0.025em;
+    color: var(--t-brand);
+    margin-right: 24px;
+  }
+  &.crm-center .crm-brand {
+    margin: 0 0 24px;
+  }
+  & .crm-brand span,
+  & .crm-rank {
+    display: inline-block;
+    padding: 4px 12px 4px 8px;
+    clip-path: polygon(
+      0 0,
+      100% 0,
+      100% calc(100% - var(--notch)),
+      calc(100% - var(--notch)) 100%,
+      0 100%
+    );
+    color: var(--t-brand);
+    background: color-mix(in srgb, var(--t-brand) 12%, var(--t-card));
+    font: 600 14px/1.2 var(--t-font-display);
+    letter-spacing: 0.035em;
+  }
+  & .crm-profile {
+    padding: 16px;
+    background: var(--t-hover);
+    border-left: 3px solid var(--t-blue);
+  }
+  & .crm-profile div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 12px;
+  }
+  & .crm-profile span:not(.crm-rank) {
+    padding: 3px 8px;
+    background: var(--t-blue-soft);
+    color: var(--t-blue-dark);
+    border-radius: 4px;
   }
   & .crm-layout {
     display: grid;
@@ -500,6 +547,9 @@
   & .crm-stats strong {
     display: block;
     margin: 6px 0;
+    font-family: var(--t-font-num);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
     font-size: clamp(22px, 2vw, 32px);
   }
   & .crm-split {
@@ -548,6 +598,24 @@
     font: var(--t-type-caption);
     color: var(--t-muted);
     background: var(--t-hover);
+  }
+  & .crm-grid:first-child,
+  & table th,
+  & .crm-stats small:first-child {
+    font: 600 14px/1.25 var(--t-font-display);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--t-body);
+  }
+  & .crm-stats small:first-child {
+    border-left: 3px solid var(--t-blue);
+    padding-left: 8px;
+  }
+  & .crm-achievement strong {
+    color: var(--t-brand);
+  }
+  & .crm-achievement small:first-child {
+    border-color: var(--t-brand);
   }
   & .crm-grid span {
     min-width: 0;
@@ -625,6 +693,20 @@
     content: '−';
   }
   @media (max-width: 1050px) {
+    &.crm-links {
+      display: grid;
+      grid-template-columns: repeat(5, max-content);
+      padding: 8px 12px;
+    }
+    &.crm-links .crm-brand {
+      grid-column: 1/-1;
+      position: sticky;
+      left: 0;
+      width: max-content;
+    }
+    & aside button {
+      flex-shrink: 0;
+    }
     & .crm-layout {
       display: block;
     }

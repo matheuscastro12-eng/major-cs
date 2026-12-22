@@ -119,7 +119,14 @@ export function Overview({
               ' estimada',
           ],
         ].map(([n, value, sub]) => (
-          <div key={n}>
+          <div
+            key={n}
+            className={
+              n === 'Fundadores' || n === 'Receita total'
+                ? 'crm-achievement'
+                : undefined
+            }
+          >
             <small>{n}</small>
             <strong>{value}</strong>
             <small>{sub}</small>

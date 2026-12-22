@@ -1,5 +1,5 @@
 import '../styles/rtm-crm.css';
-import { LockKeyhole } from 'lucide-react';
+import { CrmBrand } from './crm/CrmBrand';
 import { readTheme } from './crm/theme';
 import { useEffect, useState, type ReactNode } from 'react';
 import { fetchAdminKey, type Account } from '../state/account';
@@ -136,7 +136,7 @@ export function AdminGate({
       data-theme={readTheme()}
     >
       <section>
-        <LockKeyhole />
+        <CrmBrand />
         <h1>
           {state === 'checking' ? 'Verificando acesso…' : 'Acesso restrito'}
         </h1>

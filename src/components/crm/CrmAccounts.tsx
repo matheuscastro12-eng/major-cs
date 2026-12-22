@@ -186,7 +186,11 @@ export function CrmAccounts({
                   <span>
                     {status(a)}
                     <small>
-                      {a.isFounder && 'Fundador #' + (a.founderNo ?? '—')}{' '}
+                      {a.isFounder && (
+                        <span className="crm-rank">
+                          Fundador #{a.founderNo ?? '—'}
+                        </span>
+                      )}{' '}
                       {a.isAdmin && 'Admin'}
                     </small>
                   </span>

@@ -55,16 +55,23 @@ export function CrmAccountDrawer({
           <X />
         </button>
       </div>
-      <code>{email}</code>
+      {!a && <code>{email}</code>}
       <p role="status">{msg}</p>
       {!a || !d ? (
         loading(d)
       ) : (
         <fieldset disabled={busy}>
-          <h1>{a.nick || 'Sem nick'}</h1>
-          {a.kind} · {status(a)} ·{' '}
-          {a.isFounder ? 'Fundador #' + a.founderNo : 'Não fundador'} ·{' '}
-          {a.isAdmin ? 'Admin' : 'Usuário'}
+          <div className="crm-profile">
+            <h1>{a.nick || 'Sem nick'}</h1>
+            <code>{email}</code>
+            <div>
+              <span>{status(a)}</span>
+              {a.isFounder && (
+                <span className="crm-rank">Fundador #{a.founderNo ?? '—'}</span>
+              )}
+              {a.isAdmin && <span>Admin</span>}
+            </div>
+          </div>
           <p>
             Cadastro · {date(a.created_at || a.pendingAt)}
             <br />
