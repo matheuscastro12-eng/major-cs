@@ -7,6 +7,8 @@ import * as P from "./engine/profile";
 import * as F from "./engine/career/fmCareer";
 import * as S from "./engine/solo/soloCareer";
 import * as U from "./engine/ut/utEngine";
+import * as V from "./engine/veteran";
+import { isDesktopLauncherMode } from "../desktop/tauriBridge";
 import { computeHltvPostMatchSummary } from "./engine/liveMatch";
 import { VENUE_THEMES } from "./data/tournaments";
 import { setMuted } from "./audio/soundEngine";
@@ -23,6 +25,7 @@ import { cardSticker } from "./components/ut/adapters";
 import type { LiveLife } from "./components/LiveMatchScreen";
 import "./styles/cabine.css";
 const Live = lazy(() => import("./components/LiveMatchScreen"));
+const VeteranNotice = lazy(() => import("./components/VeteranNotice"));
 function earnedBy(s: S.SoloCareerState | null, u: U.UtState | null) {
   const earned = new Set<P.AchievementId>();
   if (s?.contract && s.contract.rolePromise !== "ACADEMIA")
@@ -58,6 +61,9 @@ function Game() {
     [f, fm] = useState(() => F.loadFmCareer()),
     [s, solo] = useState(() => S.loadSoloCareer()),
     [u, ut] = useState(() => U.loadUtState()),
+    [vet, veteran] = useState(() => V.loadVeteran()),
+    [vetTry, askAgain] = useState(0),
+    [vetFailed, vetFail] = useState(false),
     // Com as duas carreiras salvas, o portal do Hub mostra uma de cada vez.
     [lens, see] = useState<"carreira" | "solo">("carreira");
   const [mode, tab = "hub", sub = ""] = hash.slice(1).split("/");
@@ -82,6 +88,32 @@ function Game() {
   useEffect(() => {
     if (u) U.saveUtState(u);
   }, [u]);
+  // Depois do clube: se a aba fechar aqui, o clube já lembra que recebeu.
+  useEffect(() => {
+    if (vet) V.saveVeteran(vet);
+  }, [vet]);
+  const claimId = vet?.pack === "PENDENTE" ? vet.claimId : null;
+  useEffect(() => {
+    if (!claimId) return;
+    let active = true;
+    import("./engine/veteranClient")
+      .then((m) => m.claimVeteran(claimId))
+      .catch(() => ({ kind: "FALHA" }) as const)
+      .then((answer) => {
+        if (!active) return;
+        vetFail(answer.kind === "FALHA");
+        veteran((old) => old && V.applyVeteranAnswer(old, answer));
+      });
+    return () => {
+      active = false;
+    };
+  }, [claimId, vetTry]);
+  // O prêmio entra assim que houver clube do Ultimate, no mesmo render.
+  if (u && vet) {
+    const gift = V.deliverVeteran(u, vet);
+    if (gift.ut !== u) ut(gift.ut);
+    if (gift.veteran !== vet) veteran(gift.veteran);
+  }
   // Conquista vem do save, não de um evento: entra no perfil no mesmo render em que aparece.
   const due = earnedBy(s, u).filter((id) => !p.achievements[id]);
   if (due.length) profile(due.reduce((v, id) => P.unlockAchievement(v, id), p));
@@ -345,6 +377,18 @@ function Game() {
       ) : mode === "perfil" ? (
         <Profile p={p} edit={edit}>
           {controls}
+          {!isDesktopLauncherMode() && (
+            <button
+              onClick={() =>
+                veteran((old) => ({
+                  ...(old ?? V.createVeteran(false, "LOGIN")),
+                  seen: false,
+                }))
+              }
+            >
+              {t("veteran.jaJogava")}
+            </button>
+          )}
         </Profile>
       ) : mode === "carreira" ? (
         <Manager
@@ -397,6 +441,24 @@ function Game() {
         </main>
       ) : (
         <Landing />
+      )}
+      {vet && !vet.seen && !broadcasting && (
+        <Suspense fallback={null}>
+          <VeteranNotice
+            v={vet}
+            hasClub={!!u}
+            failed={vetFailed}
+            retry={() => {
+              vetFail(false);
+              askAgain(vetTry + 1);
+            }}
+            loggedIn={() => {
+              vetFail(false);
+              veteran((old) => old && { ...old, pack: "PENDENTE" });
+            }}
+            close={() => veteran((old) => old && { ...old, seen: true })}
+          />
+        </Suspense>
       )}
     </div>
   );

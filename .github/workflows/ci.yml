@@ -1,0 +1,45 @@
+# Portão de PR e de push: typecheck, testes e build. O deploy continua na Vercel.
+# O lint fica de fora por enquanto: a v3 chegou com 68 erros antigos. Quando
+# estiver zerado, basta um passo com "npm run lint".
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master, feat/road-to-major-v3-consolidado]
+
+# Um push novo no mesmo PR cancela a rodada anterior.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Typecheck (app e Vite)
+        run: npx tsc -b
+
+      # O tsc -b não olha a pasta api/.
+      - name: Typecheck (rotas da API)
+        run: npx tsc -p tsconfig.payments.json
+
+      - name: Testes
+        run: npm test
+
+      - name: Build
+        run: npx vite build

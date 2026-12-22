@@ -294,6 +294,8 @@ export interface UtState {
   majorPlayoffs?: Partial<Record<MajorKind, MajorPlayoff>>;
   /** Campanhas encerradas, da mais nova para a mais antiga. */
   majorHistory?: MajorHistoryEntry[];
+  /** Pedido da recompensa de veterano que já entrou neste clube. */
+  veteranClaim?: string;
 }
 
 /** Toda ação do UT responde assim. Com ok = false, state é a mesma referência recebida. */

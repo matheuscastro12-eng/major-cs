@@ -1,17 +1,18 @@
-import { neon } from '@neondatabase/serverless';
+import { neon, type NeonQueryFunction } from '@neondatabase/serverless';
 import {
   evaluateDesktopLicenseRequest,
   type DesktopLicenseErrorCode,
   type DesktopLicenseResponse,
   type EntitlementLookupResult,
-} from '../server/desktop-license.ts';
+} from '../server/desktop-license.js';
 
 interface Res {
   status: (code: number) => { json: (body: unknown) => void; end: (s?: string) => void };
   setHeader: (k: string, v: string | string[]) => void;
 }
 
-type PlanString = 'premium' | 'founder' | 'admin' | 'beta' | 'free';
+type Sql = NeonQueryFunction<false, false>;
+type PlanString = 'premium' | 'founder' | 'admin' | 'free';
 
 const ALLOWED_ORIGINS = [
   'tauri://localhost',
@@ -37,69 +38,35 @@ function setCors(res: Res, origin: string | undefined) {
 }
 
 async function lookupEntitlementFromDb(
-  sql: ReturnType<typeof neon>,
+  sql: Sql,
   email: string,
 ): Promise<EntitlementLookupResult> {
   const lowerEmail = email.toLowerCase().trim();
 
-  let accountRow: Record<string, unknown> | undefined;
-  try {
-    const rows = await sql`SELECT nick, plan, password_hash FROM rtm_accounts WHERE LOWER(email) = ${lowerEmail} LIMIT 1`;
-    accountRow = rows[0] as Record<string, unknown> | undefined;
-  } catch {
-    // table may not exist
-  }
+  // As colunas são as de api/account.ts: a senha é pass_hash e a compra é paid.
+  // rtm_paid_emails cobre quem pagou e ainda não teve a conta marcada; revogar o
+  // acesso limpa as duas (revokePremium, server/admin-crm.ts).
+  const [accounts, paidEmails] = await Promise.all([
+    sql`SELECT nick, pass_hash, paid, is_founder, is_admin FROM rtm_accounts WHERE email = ${lowerEmail}`,
+    sql`SELECT 1 AS paid FROM rtm_paid_emails WHERE email = ${lowerEmail}`,
+  ]);
+  const account = accounts[0];
+  if (!account && !paidEmails.length) return { found: false, account: null, passwordHash: null };
 
-  let overrideRow: Record<string, unknown> | undefined;
-  try {
-    const rows = await sql`SELECT plan FROM rtm_access_overrides WHERE LOWER(email) = ${lowerEmail} AND active = true LIMIT 1`;
-    overrideRow = rows[0] as Record<string, unknown> | undefined;
-  } catch {
-    // table may not exist
-  }
-
-  let paidRow: Record<string, unknown> | undefined;
-  try {
-    const rows = await sql`SELECT plan, expires_at FROM rtm_paid_emails WHERE LOWER(email) = ${lowerEmail} LIMIT 1`;
-    paidRow = rows[0] as Record<string, unknown> | undefined;
-  } catch {
-    // table may not exist
-  }
-
-  if (!accountRow && !overrideRow && !paidRow) {
-    return { found: false, account: null, passwordHash: null };
-  }
-
-  const nick = (accountRow?.nick as string | null) ?? null;
-  const passwordHash = (accountRow?.password_hash as string | null) ?? null;
-
-  let plan: PlanString = 'free';
-
-  if (overrideRow) {
-    const p = overrideRow.plan as string;
-    if (p === 'admin' || p === 'founder' || p === 'premium' || p === 'beta') plan = p;
-  }
-
-  if (plan === 'free' && paidRow) {
-    const p = paidRow.plan as string;
-    const expiresAt = paidRow.expires_at ? new Date(paidRow.expires_at as string) : null;
-    const active = !expiresAt || expiresAt.getTime() > Date.now();
-    if (active && (p === 'premium' || p === 'founder' || p === 'admin' || p === 'beta')) plan = p;
-  }
-
-  if (plan === 'free' && accountRow) {
-    const p = (accountRow.plan as string) ?? 'free';
-    if (p === 'premium' || p === 'founder' || p === 'admin' || p === 'beta') plan = p;
-  }
-
-  return { found: true, account: { email: lowerEmail, nick, plan }, passwordHash };
+  const paid = Boolean(account?.paid) || paidEmails.length > 0;
+  const plan: PlanString = account?.is_admin ? 'admin' : !paid ? 'free' : account?.is_founder ? 'founder' : 'premium';
+  return {
+    found: true,
+    account: { email: lowerEmail, nick: (account?.nick as string | null) ?? null, plan },
+    passwordHash: (account?.pass_hash as string | null) ?? null,
+  };
 }
 
 async function lookupViaSupabase(
   supabaseUrl: string,
   supabaseKey: string,
   bearerToken: string,
-  sql: ReturnType<typeof neon> | null,
+  sql: Sql | null,
 ): Promise<{ email: string; nick: string | null } | null> {
   const resp = await fetch(`${supabaseUrl}/auth/v1/user`, {
     headers: { Authorization: `Bearer ${bearerToken}`, apikey: supabaseKey },
@@ -115,7 +82,7 @@ async function lookupViaSupabase(
 
   if (sql) {
     const existing = await lookupEntitlementFromDb(sql, user.email);
-    if (existing) return { email: user.email, nick: nick ?? existing.nick };
+    if (existing) return { email: user.email, nick: nick ?? existing.account?.nick ?? null };
   }
   return { email: user.email, nick };
 }

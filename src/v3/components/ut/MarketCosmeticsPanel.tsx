@@ -438,6 +438,7 @@ const SOURCE: Record<U.UtCosmeticSource, string> = {
   PASSE_PREMIUM: "Prêmio do Passe Premium",
   DME: "Prêmio de DME",
   WEEKEND_MAJOR: "Prêmio do Weekend Major",
+  VETERANO: "Presente de veterano",
 };
 
 function Cosmetics({ s, run }: { s: U.UtState; run: Run }) {
@@ -454,14 +455,18 @@ function Cosmetics({ s, run }: { s: U.UtState; run: Run }) {
           : td("Visual 3D padrão.")}
       </p>
       <div className="grid challenges">
-        {[...U.UT_COSMETICS, ...U.UT_PREMIUM_COSMETICS].map((c) => {
+        {[
+          ...U.UT_VETERAN_COSMETICS.filter((c) => U.ownsCosmetic(s, c.id)),
+          ...U.UT_COSMETICS,
+          ...U.UT_PREMIUM_COSMETICS,
+        ].map((c) => {
           const active = equipped.includes(c.id);
           return (
             <section key={c.id}>
               <CosmeticSwatch item={c} />
               <small>{KIND[c.kind]}</small>
-              <h2>{c.name}</h2>
-              <p>{c.description}</p>
+              <h2>{td(c.name)}</h2>
+              <p>{td(c.description)}</p>
               {U.ownsCosmetic(s, c.id) ? (
                 <button
                   className={active ? "on" : ""}
