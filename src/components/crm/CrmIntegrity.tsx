@@ -93,18 +93,9 @@ export function Repairs({
   );
 }
 export function CrmIntegrity() {
-  const api = useApi(),
-    [v, reload] = useState(0),
-    [busy, lock] = useState(false),
-    [id, set] = useState('');
+  const api = useApi();
   const rank = useLoad(
     useCallback(() => api.getRankingIntegrity(api.password()), [api]),
-  );
-  const wl = useLoad(
-    useCallback(() => {
-      void v;
-      return api.getWlBoard(api.password(), id || undefined);
-    }, [api, id, v]),
   );
   return (
     <>
@@ -139,62 +130,6 @@ export function CrmIntegrity() {
           </>
         ) : (
           loading(rank)
-        )}
-      </section>
-      <section>
-        <h2>Major da Semana · Weekend League</h2>
-        <form
-          className="crm-tools"
-          onSubmit={(e) => {
-            e.preventDefault();
-            set(String(new FormData(e.currentTarget).get('id')).trim());
-          }}
-        >
-          <input name="id" placeholder="ID da semana (vazio = atual)" />
-          <button>Consultar</button>
-        </form>
-        {wl ? (
-          <>
-            <p>
-              {wl.windowId} · {wl.window.open ? 'Em andamento' : 'Fechada'}
-            </p>
-            {wl.board.map((r) => (
-              <div className="crm-row" key={r.email}>
-                #{r.rank} {r.nick} · {r.division} · {r.wins}V {r.losses}D ·{' '}
-                {r.prize} coins {r.paid && '✓ pago'}
-              </div>
-            ))}
-            <button
-              disabled={busy || !wl.board.length}
-              onClick={async () => {
-                const force = wl.window.open && wl.window.id === wl.windowId;
-                if (
-                  !confirm(
-                    (force
-                      ? 'Forçar pagamento com a liga aberta'
-                      : 'Pagar prêmios') +
-                      ' · ' +
-                      wl.windowId +
-                      '?',
-                  )
-                )
-                  return;
-                lock(true);
-                const r = await api.settleWl(
-                  api.password(),
-                  wl.windowId,
-                  force,
-                );
-                lock(false);
-                alert(r.ok ? 'Processados · ' + r.paid?.length : r.error);
-                reload(v + 1);
-              }}
-            >
-              Distribuir prêmios
-            </button>
-          </>
-        ) : (
-          loading(wl)
         )}
       </section>
     </>
