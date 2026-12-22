@@ -123,7 +123,7 @@ export {
 } from './seasonPass.ts';
 export type * from './seasonPass.ts';
 export {
-  cosmeticSticker, equipUtCosmetic, getEquippedCosmetics, getProfileBanner, getUtCosmetic, ownsCosmetic, unlockUtCosmetic, UT_COSMETICS, UT_PREMIUM_COSMETICS, viewmodelCosmetics,
+  cosmeticSticker, equipUtCosmetic, getEquippedCosmetics, getProfileBanner, getUtCosmetic, ownsCosmetic, unlockUtCosmetic, UT_COSMETICS, UT_PREMIUM_COSMETICS, UT_VETERAN_COSMETICS, viewmodelCosmetics,
 } from './cosmetics.ts';
 export type * from './cosmetics.ts';
 

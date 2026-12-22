@@ -33,6 +33,7 @@ import {
 } from '../server/payments.js';
 import { claimPaidOrders } from '../server/paid-credit.js';
 import { ultEconomySchemaQueries, type SqlTag } from '../server/ultimate-economy.js';
+import { claimVeteranReward, validClaimId, veteranCutoff } from '../server/veteran-reward.js';
 import { mailConfigured, sendMail } from '../server/mail.js';
 import { findReusableCharge, rememberCharge } from '../server/order-settle.js';
 
@@ -162,6 +163,7 @@ const RATE = {
   resetConfirm: { ip: [30, 3600], email: [10, 3600] },
   setNick: { ip: [20, 3600], email: [5, 86400] },
   setPassword: { ip: [20, 3600], email: [10, 3600] },
+  veteranClaim: { ip: [120, 3600], email: [30, 3600] },
 } as const;
 // reconciliação com o Stripe (list de 100 sessões com expand) no máx. 1x a cada
 // 2 min por e-mail: o 'me' de um cadastro pendente não vira flood na API do Stripe.
@@ -982,6 +984,22 @@ export default async function handler(
       .map((o) => ({ orderId: o.orderId, season: o.season ?? 0 }))
       .filter((o) => o.season > 0);
     res.status(200).json({ orders, vouchers: r.vouchers, credits: r.credits });
+    return;
+  }
+
+  // veteranClaim: recompensa de quem já jogava antes da v3, 1x por conta
+  // (regras e idempotência em server/veteran-reward.ts). Sem VETERAN_CUTOFF
+  // responde 503: o cliente guarda o pedido e tenta de novo, ninguém perde.
+  if (action === 'veteranClaim') {
+    const em = verifyToken(String(body.token ?? ''));
+    if (!em) { res.status(401).json({ error: 'Faça login.' }); return; }
+    if (!validClaimId(body.claimId)) { res.status(400).json({ error: 'pedido inválido' }); return; }
+    if (await limited('veteranClaim', em)) return;
+    const cutoff = veteranCutoff();
+    if (!cutoff) { console.error('veteran_cutoff_missing'); res.status(503).json({ error: 'Recompensa ainda não liberada.' }); return; }
+    const esql = sql as unknown as SqlTag;
+    await ensureUltSchema(esql);
+    res.status(200).json(await claimVeteranReward(esql, em, body.claimId, cutoff));
     return;
   }
 

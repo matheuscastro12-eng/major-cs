@@ -4,7 +4,7 @@ import type { ViewmodelCosmetics } from '../render3d/cosmeticSkins.ts';
 import type { UtResult, UtState } from './types.ts';
 
 export type UtCosmeticKind = 'STICKER' | 'GLOVE' | 'KNIFE' | 'BANNER';
-export type UtCosmeticSource = 'LOJA' | 'PASSE' | 'PASSE_PREMIUM' | 'DME' | 'WEEKEND_MAJOR';
+export type UtCosmeticSource = 'LOJA' | 'PASSE' | 'PASSE_PREMIUM' | 'DME' | 'WEEKEND_MAJOR' | 'VETERANO';
 
 interface CosmeticBase {
   id: string;
@@ -55,7 +55,12 @@ export const UT_PREMIUM_COSMETICS: UtCosmeticItem[] = [
   { id: 'faca-aurora', kind: 'KNIFE', name: 'Karambit Aurora', description: 'Lâmina verde-água do nível 15 Premium.', source: 'PASSE_PREMIUM', price: null, knife: { blade: '#2fb89a', handle: '#15191d', metalness: 1, roughness: 0.14 } },
 ];
 
-export const getUtCosmetic = (id: string | null | undefined) => UT_COSMETICS.find((c) => c.id === id) ?? UT_PREMIUM_COSMETICS.find((c) => c.id === id);
+/** Presente de quem já jogava antes da v3 (engine/veteran.ts). Não se compra nem se ganha jogando: a vitrine só mostra a quem tem. */
+export const UT_VETERAN_COSMETICS: UtCosmeticItem[] = [
+  { id: 'luva-pioneiro', kind: 'GLOVE', name: 'Luvas Pioneiro', description: 'Para quem já estava na estrada antes da v3.', source: 'VETERANO', price: null, glove: { main: '#c8641c', pad: '#16181d', trim: '#ffe2b8' } },
+];
+
+export const getUtCosmetic = (id: string | null | undefined) => [...UT_COSMETICS, ...UT_PREMIUM_COSMETICS, ...UT_VETERAN_COSMETICS].find((c) => c.id === id);
 export const ownsCosmetic = (state: UtState, id: string): boolean => !!state.unlockedCosmetics?.includes(id);
 export const getEquippedCosmetics = (state: UtState): UtEquippedCosmetics => ({ ...NO_COSMETICS, ...state.equippedCosmetics });
 
@@ -70,7 +75,7 @@ export function unlockUtCosmetic(state: UtState, id: string): UtResult {
   if (!item) return refuse('Cosmético desconhecido.');
   if (ownsCosmetic(state, id)) return refuse(`${item.name} já é seu.`);
   if (item.price === null) {
-    return refuse(`${item.name} não está à venda: ${{ LOJA: '', PASSE: 'suba no Passe de Temporada', PASSE_PREMIUM: 'exclusivo da trilha Premium do passe', DME: 'complete o DME', WEEKEND_MAJOR: 'conquiste no Weekend Major' }[item.source]}.`);
+    return refuse(`${item.name} não está à venda: ${{ LOJA: '', PASSE: 'suba no Passe de Temporada', PASSE_PREMIUM: 'exclusivo da trilha Premium do passe', DME: 'complete o DME', WEEKEND_MAJOR: 'conquiste no Weekend Major', VETERANO: 'exclusivo de quem já jogava antes da v3' }[item.source]}.`);
   }
   if (state.utCoins < item.price) return refuse(`Faltam ${(item.price - state.utCoins).toLocaleString('pt-BR')} moedas.`);
   return { state: grantCosmetic({ ...state, utCoins: state.utCoins - item.price }, id), ok: true, message: `${item.name} é seu.` };
