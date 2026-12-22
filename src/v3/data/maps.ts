@@ -1,0 +1,486 @@
+import type { MapId, MapMeta, TacticalPlan } from '../types.ts';
+
+export interface ActiveDutyMap {
+  id: MapId;
+  displayName: string;
+  code: string;
+  /** Pontos percentuais a favor do CT. Negativo favorece o TR. */
+  ctBias: number;
+  description: string;
+}
+
+export const ACTIVE_DUTY_MAPS: ActiveDutyMap[] = [
+  { id: 'de_mirage', displayName: 'Mirage', code: 'MRG', ctBias: 1, description: 'Controle de meio decide a rotação. Execuções A com três smokes.' },
+  { id: 'de_inferno', displayName: 'Inferno', code: 'INF', ctBias: 2, description: 'Disputa de banana no início e retomadas apertadas nos dois bombs.' },
+  { id: 'de_dust2', displayName: 'Dust2', code: 'D2', ctBias: -1, description: 'Duelos longos de AWP no meio e no fundo. Split pelo short.' },
+  { id: 'de_ancient', displayName: 'Ancient', code: 'ANC', ctBias: 3, description: 'Rotações rápidas do CT pelo meio e disputa de donut e caverna.' },
+  { id: 'de_anubis', displayName: 'Anubis', code: 'ANB', ctBias: -3, description: 'Mapa de TR: ponte, canal e entradas largas nos dois bombs.' },
+  { id: 'de_nuke', displayName: 'Nuke', code: 'NUK', ctBias: 6, description: 'Dois andares. O lado CT segura fora, rampa e bomb A.' },
+  { id: 'de_train', displayName: 'Train', code: 'TRN', ctBias: 4, description: 'Corredores entre vagões, AWP forte e entradas por ivy e popdog.' },
+];
+
+export const MAP_IDS: MapId[] = ACTIVE_DUTY_MAPS.map((m) => m.id);
+
+export interface MapUnitPositions {
+  /** Posições de meio de round na ordem IGL, AWP, ENTRY, LURKER, ANCHOR. */
+  tr: string[];
+  ct: string[];
+  siteA: string;
+  siteB: string;
+  mid: string;
+  smokes: string[];
+  molly: string;
+  /** [landmark, texto, dx, dy], deslocamento no viewBox 1000×1000 do radar. */
+  calloutLabels: [string, string, number, number][];
+}
+
+export const MAP_UNIT_POSITIONS: Record<MapId, MapUnitPositions> = {
+  de_mirage: {
+    tr: ['PalaceInterior', 'TopofMid', 'Scaffolding', 'Apartments', 'TRamp'],
+    ct: ['CTSpawn', 'Stairs', 'Jungle', 'SnipersNest', 'BombsiteB'],
+    siteA: 'BombsiteA', siteB: 'BombsiteB', mid: 'Middle',
+    smokes: ['Stairs', 'Jungle', 'CTSpawn'], molly: 'Scaffolding',
+    calloutLabels: [
+      ['BombsiteA', 'SITE A', 0, 52], ['BombsiteB', 'SITE B', 0, -48], ['Middle', 'MID', 0, -32],
+      ['PalaceInterior', 'PALACE', 24, 32], ['Stairs', 'STAIRS', 27, -48],
+      ['Jungle', 'JUNGLE', -52, -44], ['CTSpawn', 'CT', 0, 50],
+    ],
+  },
+  de_inferno: {
+    tr: ['TopofMid', 'Middle', 'Balcony', 'Banana', 'Apartments'],
+    ct: ['Library', 'Arch', 'Pit', 'Ruins', 'BombsiteB'],
+    siteA: 'BombsiteA', siteB: 'BombsiteB', mid: 'Middle',
+    smokes: ['Library', 'Arch', 'Pit'], molly: 'Quad',
+    calloutLabels: [
+      ['BombsiteA', 'SITE A', 0, 44], ['BombsiteB', 'SITE B', -58, 0], ['Middle', 'MEIO', 0, -32],
+      ['Banana', 'BANANA', -58, 0], ['Balcony', 'VARANDA', 0, 42], ['Library', 'BIBLIOTECA', -10, -44],
+      ['Arch', 'ARCO', -46, 0], ['Pit', 'PIT', 0, 44],
+    ],
+  },
+  de_dust2: {
+    tr: ['LongA', 'TopofMid', 'Catwalk', 'UpperTunnel', 'Side'],
+    ct: ['UnderA', 'ARamp', 'CTSpawn', 'MidDoors', 'BombsiteB'],
+    siteA: 'BombsiteA', siteB: 'BombsiteB', mid: 'Middle',
+    smokes: ['CTSpawn', 'ARamp', 'MidDoors'], molly: 'ExtendedA',
+    calloutLabels: [
+      ['BombsiteA', 'SITE A', 0, -44], ['BombsiteB', 'SITE B', 0, -44], ['Middle', 'MEIO', 0, 34],
+      ['LongA', 'FUNDO', 0, 42], ['Catwalk', 'SHORT', 0, 34], ['UpperTunnel', 'TÚNEL', 0, 42],
+      ['CTSpawn', 'CT', 0, 42],
+    ],
+  },
+  de_ancient: {
+    tr: ['MainHall', 'Middle', 'SideHall', 'Ramp', 'MainHall'],
+    ct: ['CTSpawn', 'TopofMid', 'House', 'Alley', 'BombsiteB'],
+    siteA: 'BombsiteA', siteB: 'BombsiteB', mid: 'Middle',
+    smokes: ['CTSpawn', 'House', 'TopofMid'], molly: 'BombsiteA',
+    calloutLabels: [
+      ['BombsiteA', 'SITE A', 0, -48], ['BombsiteB', 'SITE B', 0, -46], ['Middle', 'MEIO', 0, 34],
+      ['MainHall', 'MAIN A', 0, 42], ['SideHall', 'DONUT', 0, 42], ['SideEntrance', 'CAVERNA', -10, 40],
+      ['Ramp', 'RAMPA B', 0, 42], ['CTSpawn', 'CT', 0, -42],
+    ],
+  },
+  de_anubis: {
+    tr: ['Main', 'MidDoors', 'Walkway', 'OutsideLong', 'Canal'],
+    ct: ['Heaven', 'TunnelStairs', 'Tunnel', 'PalaceInterior', 'BombsiteB'],
+    siteA: 'BombsiteA', siteB: 'BombsiteB', mid: 'Middle',
+    smokes: ['Heaven', 'TunnelStairs', 'Fountain'], molly: 'BombsiteA',
+    calloutLabels: [
+      ['BombsiteA', 'SITE A', 0, -40], ['BombsiteB', 'SITE B', -50, -34], ['Middle', 'MEIO', 0, -34],
+      ['Heaven', 'HEAVEN', 0, -40], ['Main', 'MAIN A', 0, 42], ['OutsideLong', 'MAIN B', -46, 34],
+      ['Bridge', 'PONTE', 0, 40], ['Canal', 'CANAL', 46, 30],
+    ],
+  },
+  de_nuke: {
+    tr: ['Lobby', 'Outside', 'Hut', 'Secret', 'Squeaky'],
+    ct: ['Heaven', 'Garage', 'Hell', 'Ramp', 'BombsiteB'],
+    siteA: 'BombsiteA', siteB: 'BombsiteB', mid: 'Outside',
+    smokes: ['Heaven', 'Hell', 'Garage'], molly: 'Mini',
+    calloutLabels: [
+      ['BombsiteA', 'SITE A', 40, -10], ['BombsiteB', 'SITE B', 62, 14], ['Outside', 'FORA', -36, 40],
+      ['Lobby', 'LOBBY', -52, 0], ['Ramp', 'RAMPA', 0, -34], ['Secret', 'SECRET', 0, 42],
+      ['Heaven', 'HEAVEN', 66, -26], ['Garage', 'GARAGEM', 52, 0],
+    ],
+  },
+  de_train: {
+    tr: ['Ivy', 'TMain', 'ElectricalBox', 'BackofB', 'LongDog'],
+    ct: ['CTSpawn', 'Tunnels', 'Connector', 'Entrance', 'BombsiteB'],
+    siteA: 'BombsiteA', siteB: 'BombsiteB', mid: 'Connector',
+    smokes: ['Connector', 'Tunnels', 'Ivy'], molly: 'BombsiteA',
+    calloutLabels: [
+      ['BombsiteA', 'SITE A', 40, 36], ['BombsiteB', 'SITE B', 0, 44], ['Connector', 'CONECTOR', 40, 34],
+      ['Ivy', 'IVY', 0, -36], ['TMain', 'MAIN A', -52, 0], ['LongDog', 'POPDOG', -52, 0],
+      ['BackofB', 'FUNDO B', 0, 42], ['Tunnels', 'TÚNEL CT', 0, 42],
+    ],
+  },
+};
+
+/**
+ * Corredores caminháveis entre landmarks. As unidades andam de vértice em vértice,
+ * então as rotas dos planos podem citar só os pontos importantes.
+ */
+export const MAP_LANES: Record<MapId, [string, string][]> = {
+  de_mirage: [
+    ['TSpawn', 'TopofMid'], ['TSpawn', 'PalaceAlley'], ['TSpawn', 'SideAlley'], ['SideAlley', 'TopofMid'],
+    ['SideAlley', 'House'], ['House', 'BackAlley'], ['BackAlley', 'Apartments'], ['BackAlley', 'Underpass'],
+    ['Apartments', 'BombsiteB'], ['Apartments', 'Truck'], ['Truck', 'BombsiteB'],
+    ['PalaceAlley', 'TRamp'], ['PalaceAlley', 'PalaceInterior'], ['PalaceInterior', 'Scaffolding'],
+    ['Scaffolding', 'BombsiteA'], ['TRamp', 'Scaffolding'], ['TRamp', 'BombsiteA'],
+    ['TopofMid', 'Middle'], ['Middle', 'Catwalk'], ['Middle', 'Underpass'], ['Middle', 'Connector'],
+    ['Catwalk', 'BombsiteB'], ['Catwalk', 'Ladder'], ['Ladder', 'SnipersNest'],
+    ['Connector', 'Stairs'], ['Connector', 'Jungle'], ['Stairs', 'BombsiteA'], ['Stairs', 'Jungle'],
+    ['Jungle', 'BombsiteA'], ['Jungle', 'CTSpawn'], ['Jungle', 'SnipersNest'],
+    ['CTSpawn', 'BombsiteA'], ['CTSpawn', 'Shop'], ['SnipersNest', 'Shop'], ['Shop', 'BombsiteB'],
+  ],
+  de_inferno: [
+    ['TSpawn', 'LowerMid'], ['LowerMid', 'TRamp'], ['LowerMid', 'Upstairs'], ['LowerMid', 'Bridge'],
+    ['TRamp', 'Middle'], ['TRamp', 'Banana'], ['Middle', 'TopofMid'], ['Middle', 'Underpass'],
+    ['Bridge', 'Deck'], ['Upstairs', 'Kitchen'], ['Kitchen', 'Deck'], ['Kitchen', 'Underpass'],
+    ['Deck', 'SecondMid'], ['Underpass', 'SecondMid'], ['SecondMid', 'BackAlley'], ['SecondMid', 'Apartments'],
+    ['SecondMid', 'TopofMid'], ['BackAlley', 'Apartments'], ['Apartments', 'Balcony'], ['Apartments', 'Quad'],
+    ['Balcony', 'Quad'], ['Balcony', 'Pit'], ['Pit', 'BombsiteA'], ['Quad', 'BombsiteA'],
+    ['TopofMid', 'Quad'], ['TopofMid', 'BombsiteA'], ['TopofMid', 'Arch'], ['Arch', 'Library'],
+    ['Arch', 'BombsiteA'], ['Arch', 'CTSpawn'], ['Library', 'BombsiteA'], ['Library', 'CTSpawn'],
+    ['Banana', 'BombsiteB'], ['BombsiteB', 'Ruins'], ['Banana', 'Ruins'], ['Ruins', 'CTSpawn'],
+  ],
+  de_dust2: [
+    ['TSpawn', 'TRamp'], ['TSpawn', 'TopofMid'], ['TSpawn', 'OutsideLong'], ['TRamp', 'OutsideTunnel'],
+    ['OutsideTunnel', 'TopofMid'], ['OutsideTunnel', 'UpperTunnel'], ['UpperTunnel', 'BombsiteB'],
+    ['UpperTunnel', 'TunnelStairs'], ['TunnelStairs', 'LowerTunnel'], ['LowerTunnel', 'Middle'],
+    ['TopofMid', 'Middle'], ['TopofMid', 'Catwalk'], ['TopofMid', 'OutsideLong'], ['Middle', 'Catwalk'],
+    ['Middle', 'MidDoors'], ['MidDoors', 'CTSpawn'], ['MidDoors', 'BDoors'], ['BDoors', 'BombsiteB'],
+    ['BDoors', 'Hole'], ['Hole', 'BombsiteB'], ['Catwalk', 'ShortStairs'], ['ShortStairs', 'ExtendedA'],
+    ['ExtendedA', 'BombsiteA'], ['ExtendedA', 'CTSpawn'], ['OutsideLong', 'LongDoors'], ['LongDoors', 'Side'],
+    ['LongDoors', 'Pit'], ['Side', 'Pit'], ['Side', 'LongA'], ['Pit', 'LongA'], ['LongA', 'ARamp'],
+    ['ARamp', 'BombsiteA'], ['ARamp', 'UnderA'], ['UnderA', 'CTSpawn'], ['UnderA', 'BombsiteA'],
+  ],
+  de_ancient: [
+    ['TSpawn', 'MainHall'], ['TSpawn', 'Middle'], ['TSpawn', 'Tunnel'], ['Tunnel', 'Water'], ['Water', 'Ruins'],
+    ['Ruins', 'Ramp'], ['Ruins', 'TSideLower'], ['TSideLower', 'Ramp'], ['TSideLower', 'TSideUpper'],
+    ['TSideUpper', 'Middle'], ['TSideUpper', 'SideEntrance'], ['SideEntrance', 'BombsiteB'],
+    ['Ramp', 'BombsiteB'], ['Middle', 'TopofMid'], ['Middle', 'SideHall'], ['SideHall', 'BombsiteA'],
+    ['MainHall', 'BombsiteA'], ['TopofMid', 'House'], ['House', 'CTSpawn'], ['House', 'BombsiteA'],
+    ['House', 'Alley'], ['Alley', 'BombsiteB'], ['Alley', 'CTSpawn'], ['CTSpawn', 'BombsiteA'],
+  ],
+  de_anubis: [
+    ['TSpawn', 'Street'], ['TSpawn', 'Ruins'], ['TSpawn', 'Bridge'], ['Street', 'TStairs'],
+    ['Street', 'TSideUpper'], ['TStairs', 'TSideUpper'], ['TStairs', 'Canal'], ['TSideUpper', 'Main'],
+    ['Main', 'Fountain'], ['Main', 'Walkway'], ['Canal', 'Walkway'], ['Canal', 'MidDoors'],
+    ['Canal', 'Connector'], ['Fountain', 'BombsiteA'], ['Walkway', 'BombsiteA'], ['BombsiteA', 'Heaven'],
+    ['BombsiteA', 'TunnelStairs'], ['Heaven', 'TunnelStairs'], ['TunnelStairs', 'Tunnel'],
+    ['TunnelStairs', 'Middle'], ['Tunnel', 'CTSpawn'], ['CTSpawn', 'Water'], ['CTSpawn', 'CTSideUpper'],
+    ['CTSideUpper', 'PalaceInterior'], ['CTSideUpper', 'SnipersNest'], ['PalaceInterior', 'Middle'],
+    ['PalaceInterior', 'Bricks'], ['PalaceInterior', 'LowerTunnel'], ['LowerTunnel', 'SnipersNest'],
+    ['LowerTunnel', 'Alley'], ['SnipersNest', 'Alley'], ['Alley', 'Bricks'], ['Alley', 'BombsiteB'],
+    ['Bricks', 'BackofB'], ['BackofB', 'BombsiteB'], ['BackofB', 'Connector'], ['Connector', 'Bridge'],
+    ['BombsiteB', 'OutsideLong'], ['OutsideLong', 'Ruins'], ['Bridge', 'MidDoors'], ['MidDoors', 'Middle'],
+  ],
+  de_nuke: [
+    ['TSpawn', 'Outside'], ['TSpawn', 'Lobby'], ['TSpawn', 'Roof'], ['Roof', 'Silo'], ['Silo', 'Outside'],
+    ['Lobby', 'Hut'], ['Lobby', 'Squeaky'], ['Lobby', 'Vending'], ['Lobby', 'Trophy'], ['Vending', 'Trophy'],
+    ['Trophy', 'Control'], ['Control', 'Ramp'], ['Ramp', 'BombsiteB'], ['Ramp', 'Admin'], ['Hut', 'BombsiteA'],
+    ['Hut', 'HutRoof'], ['Squeaky', 'BombsiteA'], ['HutRoof', 'Rafters'], ['Rafters', 'Heaven'],
+    ['Rafters', 'Crane'], ['Crane', 'BombsiteA'], ['Heaven', 'Catwalk'], ['Heaven', 'Hell'],
+    ['Hell', 'BombsiteA'], ['Hell', 'LockerRoom'], ['Hell', 'Admin'], ['LockerRoom', 'CTSpawn'],
+    ['Catwalk', 'CTSpawn'], ['Outside', 'Mini'], ['Mini', 'BombsiteA'], ['Outside', 'Garage'],
+    ['Outside', 'Secret'], ['Garage', 'Secret'], ['Garage', 'CTSpawn'], ['Secret', 'Tunnels'],
+    ['Tunnels', 'BombsiteB'], ['Tunnels', 'Decon'], ['Tunnels', 'Observation'], ['Decon', 'BombsiteB'],
+    ['Observation', 'BombsiteB'], ['BombsiteA', 'Vents'], ['Vents', 'BombsiteB'],
+  ],
+  de_train: [
+    ['TSpawn', 'TStairs'], ['TSpawn', 'Dumpster'], ['Dumpster', 'Alley'], ['Dumpster', 'TMain'],
+    ['Alley', 'Ivy'], ['Ivy', 'Tunnels'], ['TStairs', 'TMain'], ['TMain', 'ElectricalBox'],
+    ['TMain', 'TSideUpper'], ['TSideUpper', 'LongDog'], ['TSideUpper', 'ElectricalBox'],
+    ['LongDog', 'ElectricalBox'], ['LongDog', 'BackofB'], ['BackofB', 'BombsiteB'],
+    ['ElectricalBox', 'BombsiteA'], ['ElectricalBox', 'Connector'], ['Connector', 'BombsiteA'],
+    ['Connector', 'BombsiteB'], ['Connector', 'Tunnels'], ['Tunnels', 'BombsiteA'], ['Tunnels', 'CTSpawn'],
+    ['BombsiteB', 'Entrance'], ['Entrance', 'CTSpawn'],
+  ],
+};
+
+type PlanInput = Omit<TacticalPlan, 'mapId' | 'impactLabel'>;
+
+function plans(mapId: MapId, list: PlanInput[]): TacticalPlan[] {
+  return list.map((p) => ({
+    ...p,
+    mapId,
+    impactLabel: `+${p.winProbBonus}% Prob. Round • +${p.moraleBonus} Moral`,
+  }));
+}
+
+export const MAP_TACTICAL_PLANS: Record<MapId, TacticalPlan[]> = {
+  de_mirage: plans('de_mirage', [
+    {
+      id: 'mirage-exec-a', name: 'EXEC A • PALACE + RAMP',
+      routes: [['PalaceInterior', 'BombsiteA'], ['TRamp', 'Scaffolding', 'BombsiteA'], ['Middle', 'Connector']],
+      smokes: ['Stairs', 'Jungle', 'CTSpawn'], flash: 'BombsiteA', molly: 'Scaffolding',
+      note: 'Fechem escada, jungle e CT. Flash alta antes da saída do Palace.',
+      winProbBonus: 8, moraleBonus: 6,
+      ctRotations: [['SnipersNest', 'Jungle'], ['BombsiteB', 'Shop'], ['CTSpawn', 'BombsiteA']],
+    },
+    {
+      id: 'mirage-split-b', name: 'SPLIT MID → B',
+      routes: [['Middle', 'Catwalk', 'BombsiteB'], ['Apartments', 'BombsiteB']],
+      smokes: ['SnipersNest', 'Shop'], flash: 'Apartments', molly: 'Truck',
+      note: 'Cortem a janela. Sincronizem a entrada do tapete com o avanço pelo short.',
+      winProbBonus: 6, moraleBonus: 4,
+      ctRotations: [['CTSpawn', 'Shop'], ['Jungle', 'SnipersNest'], ['SnipersNest', 'Shop']],
+    },
+    {
+      id: 'mirage-default', name: 'DEFAULT 2-1-2',
+      routes: [['TSpawn', 'Middle'], ['TRamp', 'Scaffolding'], ['Apartments', 'Truck']],
+      smokes: ['SnipersNest'], flash: 'Middle', molly: 'Connector',
+      note: 'Duplas nas pontas. Ganhem espaço no meio e queimem o conector.',
+      winProbBonus: 4, moraleBonus: 5,
+      ctRotations: [['Jungle', 'Connector'], ['Stairs', 'BombsiteA']],
+    },
+    {
+      id: 'mirage-mid-a', name: 'CONNECTOR SPLIT A',
+      routes: [['Middle', 'Connector', 'Stairs', 'BombsiteA'], ['TRamp', 'BombsiteA'], ['PalaceInterior', 'Scaffolding']],
+      smokes: ['SnipersNest', 'CTSpawn', 'Jungle'], flash: 'Connector', molly: 'Stairs',
+      note: 'Dois abrem o conector com a janela fechada. Rampa só sai quando a escada queimar.',
+      winProbBonus: 7, moraleBonus: 4,
+      ctRotations: [['Jungle', 'CTSpawn'], ['BombsiteB', 'Shop']],
+    },
+  ]),
+  de_inferno: plans('de_inferno', [
+    {
+      id: 'inferno-exec-a', name: 'EXEC A • XUXA + MEIO',
+      routes: [['Apartments', 'Balcony', 'BombsiteA'], ['Middle', 'TopofMid', 'BombsiteA'], ['SecondMid', 'TopofMid', 'Arch']],
+      smokes: ['Library', 'Arch', 'CTSpawn'], flash: 'BombsiteA', molly: 'Pit',
+      note: 'Biblioteca e arco fechados. Varanda salta junto com o topo do meio.',
+      winProbBonus: 7, moraleBonus: 5,
+      ctRotations: [['Ruins', 'CTSpawn'], ['Arch', 'BombsiteA'], ['BombsiteB', 'Ruins']],
+    },
+    {
+      id: 'inferno-exec-b', name: 'EXEC B • BANANA',
+      routes: [['Banana', 'BombsiteB'], ['TRamp', 'Banana', 'BombsiteB'], ['Middle', 'TopofMid']],
+      smokes: ['Ruins', 'CTSpawn'], flash: 'BombsiteB', molly: 'Ruins',
+      note: 'Banana dominada antes de sair. CT e caixão com smoke, um segura o meio contra o flanco.',
+      winProbBonus: 8, moraleBonus: 5,
+      ctRotations: [['Arch', 'CTSpawn'], ['Library', 'CTSpawn'], ['Ruins', 'BombsiteB']],
+    },
+    {
+      id: 'inferno-default', name: 'DEFAULT • CONTROLE DE BANANA',
+      routes: [['TRamp', 'Banana'], ['Kitchen', 'Deck', 'SecondMid'], ['Middle']],
+      smokes: ['TopofMid'], flash: 'Banana', molly: 'Banana',
+      note: 'Molotov no primeiro contato da banana. Segundo meio trava a rotação sem dar a cara.',
+      winProbBonus: 4, moraleBonus: 5,
+      ctRotations: [['BombsiteB', 'Banana'], ['Pit', 'BombsiteA']],
+    },
+    {
+      id: 'inferno-pit-a', name: 'SPLIT PIT + ARCO',
+      routes: [['BackAlley', 'Apartments', 'Balcony', 'Pit', 'BombsiteA'], ['TopofMid', 'Arch', 'Library']],
+      smokes: ['CTSpawn', 'Quad'], flash: 'Pit', molly: 'Library',
+      note: 'Xuxa limpa o pit primeiro. O par do meio corta a chegada pela biblioteca.',
+      winProbBonus: 6, moraleBonus: 4,
+      ctRotations: [['Ruins', 'CTSpawn'], ['Library', 'Arch']],
+    },
+  ]),
+  de_dust2: plans('de_dust2', [
+    {
+      id: 'dust2-exec-long', name: 'EXEC A • FUNDO',
+      routes: [['OutsideLong', 'LongDoors', 'LongA', 'ARamp', 'BombsiteA'], ['LongDoors', 'Side', 'LongA', 'ARamp'], ['Catwalk', 'ShortStairs']],
+      smokes: ['CTSpawn', 'UnderA'], flash: 'LongDoors', molly: 'ARamp',
+      note: 'Duas flashes na porta do fundo. Cruzem só com o CT fechado.',
+      winProbBonus: 7, moraleBonus: 5,
+      ctRotations: [['UnderA', 'BombsiteA'], ['CTSpawn', 'UnderA'], ['MidDoors', 'CTSpawn'], ['BombsiteB', 'BDoors']],
+    },
+    {
+      id: 'dust2-split-a', name: 'SPLIT A • SHORT + FUNDO',
+      routes: [['TopofMid', 'Catwalk', 'ShortStairs', 'ExtendedA', 'BombsiteA'], ['LongDoors', 'LongA', 'ARamp', 'BombsiteA']],
+      smokes: ['MidDoors', 'CTSpawn'], flash: 'ExtendedA', molly: 'BombsiteA',
+      note: 'Xbox fechado para subir o short. Fundo espera o contato do short para cruzar.',
+      winProbBonus: 8, moraleBonus: 6,
+      ctRotations: [['CTSpawn', 'ExtendedA'], ['MidDoors', 'CTSpawn'], ['BombsiteB', 'BDoors']],
+    },
+    {
+      id: 'dust2-exec-b', name: 'EXEC B • TÚNEL + PORTA',
+      routes: [['OutsideTunnel', 'UpperTunnel', 'BombsiteB'], ['LowerTunnel', 'Middle', 'MidDoors', 'BDoors', 'BombsiteB']],
+      smokes: ['BDoors', 'CTSpawn'], flash: 'BombsiteB', molly: 'Hole',
+      note: 'Três no túnel, dois pelo meio. A porta abre quando a flash do túnel estourar.',
+      winProbBonus: 7, moraleBonus: 4,
+      ctRotations: [['MidDoors', 'BDoors'], ['CTSpawn', 'BDoors'], ['ARamp', 'CTSpawn']],
+    },
+    {
+      id: 'dust2-default', name: 'DEFAULT 1-3-1',
+      routes: [['LongDoors', 'Pit'], ['TopofMid', 'Middle'], ['OutsideTunnel', 'UpperTunnel']],
+      smokes: ['MidDoors'], flash: 'Middle', molly: 'ShortStairs',
+      note: 'AWP no meio, pressão nas pontas. Leiam a rotação antes de escolher o bomb.',
+      winProbBonus: 4, moraleBonus: 5,
+      ctRotations: [['CTSpawn', 'ExtendedA']],
+    },
+  ]),
+  de_ancient: plans('de_ancient', [
+    {
+      id: 'ancient-exec-a', name: 'EXEC A • MAIN + DONUT',
+      routes: [['MainHall', 'BombsiteA'], ['Middle', 'SideHall', 'BombsiteA'], ['Middle', 'TopofMid']],
+      smokes: ['CTSpawn', 'House'], flash: 'BombsiteA', molly: 'SideHall',
+      note: 'CT e casa fechados. Donut entra um tempo depois da main.',
+      winProbBonus: 7, moraleBonus: 5,
+      ctRotations: [['TopofMid', 'House'], ['Alley', 'CTSpawn'], ['House', 'BombsiteA']],
+    },
+    {
+      id: 'ancient-exec-b', name: 'EXEC B • RAMPA + CAVERNA',
+      routes: [['Ruins', 'Ramp', 'BombsiteB'], ['TSideUpper', 'SideEntrance', 'BombsiteB'], ['Middle']],
+      smokes: ['Alley', 'SideEntrance'], flash: 'BombsiteB', molly: 'BombsiteB',
+      note: 'Smoke longa no beco. Rampa puxa a mira e a caverna fecha o crossfire.',
+      winProbBonus: 8, moraleBonus: 5,
+      ctRotations: [['House', 'Alley'], ['CTSpawn', 'Alley'], ['Alley', 'BombsiteB']],
+    },
+    {
+      id: 'ancient-mid', name: 'DOMÍNIO DE MEIO',
+      routes: [['Middle', 'TopofMid', 'House'], ['TSideUpper', 'SideEntrance'], ['TSpawn', 'MainHall']],
+      smokes: ['TopofMid', 'SideHall'], flash: 'TopofMid', molly: 'House',
+      note: 'Ganhem o topo do meio e cortem o mapa. Bomb se decide pela rotação deles.',
+      winProbBonus: 5, moraleBonus: 6,
+      ctRotations: [['House', 'TopofMid']],
+    },
+  ]),
+  de_anubis: plans('de_anubis', [
+    {
+      id: 'anubis-exec-a', name: 'EXEC A • MAIN + CANAL',
+      routes: [['TSideUpper', 'Main', 'BombsiteA'], ['Canal', 'Walkway', 'BombsiteA'], ['MidDoors', 'Middle']],
+      smokes: ['Heaven', 'TunnelStairs'], flash: 'BombsiteA', molly: 'Fountain',
+      note: 'Heaven e escada do túnel fechados. Canal sai junto com a main.',
+      winProbBonus: 8, moraleBonus: 5,
+      ctRotations: [['PalaceInterior', 'TunnelStairs'], ['BombsiteB', 'Alley'], ['TunnelStairs', 'BombsiteA']],
+    },
+    {
+      id: 'anubis-exec-b', name: 'EXEC B • MAIN + CONECTOR',
+      routes: [['Ruins', 'OutsideLong', 'BombsiteB'], ['Bridge', 'Connector', 'BackofB', 'BombsiteB']],
+      smokes: ['Alley', 'Bricks'], flash: 'BombsiteB', molly: 'BackofB',
+      note: 'Fechem beco e tijolos. O conector isola o fundo do bomb antes da entrada.',
+      winProbBonus: 7, moraleBonus: 5,
+      ctRotations: [['PalaceInterior', 'Bricks'], ['Heaven', 'TunnelStairs'], ['TunnelStairs', 'Middle']],
+    },
+    {
+      id: 'anubis-mid-b', name: 'PONTE → SPLIT B',
+      routes: [['Bridge', 'MidDoors', 'Middle', 'PalaceInterior', 'Bricks'], ['OutsideLong', 'BombsiteB'], ['Connector', 'BackofB']],
+      smokes: ['CTSideUpper', 'TunnelStairs'], flash: 'Middle', molly: 'Bricks',
+      note: 'Dois atravessam a ponte e o palácio. A main só entra quando os tijolos caírem.',
+      winProbBonus: 6, moraleBonus: 6,
+      ctRotations: [['PalaceInterior', 'LowerTunnel'], ['Heaven', 'TunnelStairs']],
+    },
+    {
+      id: 'anubis-default', name: 'DEFAULT 2-1-2',
+      routes: [['Ruins', 'OutsideLong'], ['Bridge', 'MidDoors'], ['TSideUpper', 'Main']],
+      smokes: ['Middle'], flash: 'MidDoors', molly: 'Walkway',
+      note: 'Espaço nas duas mains e um no meio. Guardem as utilitárias da execução.',
+      winProbBonus: 4, moraleBonus: 5,
+      ctRotations: [['Heaven', 'BombsiteA'], ['TunnelStairs', 'Middle']],
+    },
+  ]),
+  de_nuke: plans('de_nuke', [
+    {
+      id: 'nuke-exec-a', name: 'EXEC A • HUT + SQUEAKY',
+      routes: [['Lobby', 'Hut', 'BombsiteA'], ['Squeaky', 'BombsiteA'], ['Outside', 'Mini']],
+      smokes: ['Heaven', 'Hell'], flash: 'BombsiteA', molly: 'Rafters',
+      note: 'Heaven e hell fechados. Hut e squeaky abrem no mesmo tempo, mini corta a saída.',
+      winProbBonus: 7, moraleBonus: 5,
+      ctRotations: [['Garage', 'Mini'], ['Ramp', 'Hell'], ['Heaven', 'Rafters']],
+    },
+    {
+      id: 'nuke-secret-b', name: 'FORA → SECRET B',
+      routes: [['Outside', 'Secret', 'Tunnels', 'BombsiteB'], ['TSpawn', 'Outside', 'Secret'], ['Lobby', 'Trophy']],
+      smokes: ['Garage', 'Mini', 'Outside'], flash: 'Garage', molly: 'Garage',
+      note: 'Parede de smokes fora. Passem os três para o secret e segurem lobby com ruído.',
+      winProbBonus: 8, moraleBonus: 6,
+      ctRotations: [['Heaven', 'Ramp'], ['Garage', 'CTSpawn'], ['Hell', 'Ramp']],
+    },
+    {
+      id: 'nuke-ramp-b', name: 'RAMPA → B',
+      routes: [['Lobby', 'Trophy', 'Control', 'Ramp', 'BombsiteB'], ['Vending', 'Trophy', 'Control', 'Ramp'], ['Outside']],
+      smokes: ['Admin', 'Ramp'], flash: 'Ramp', molly: 'Control',
+      note: 'Flash alta pelo controle. Desçam em bloco antes da rotação do heaven.',
+      winProbBonus: 6, moraleBonus: 5,
+      ctRotations: [['Hell', 'Admin'], ['Heaven', 'Hell'], ['BombsiteB', 'Observation']],
+    },
+    {
+      id: 'nuke-default', name: 'DEFAULT • CONTROLE DE FORA',
+      routes: [['TSpawn', 'Outside'], ['Roof', 'Silo'], ['Lobby', 'Hut']],
+      smokes: ['Garage'], flash: 'Outside', molly: 'Mini',
+      note: 'Silo dá cobertura para ganhar o vermelho. Lobby segura a agressão da rampa.',
+      winProbBonus: 4, moraleBonus: 4,
+      ctRotations: [['Garage', 'Outside']],
+    },
+  ]),
+  de_train: plans('de_train', [
+    {
+      id: 'train-exec-a', name: 'EXEC A • IVY + MAIN',
+      routes: [['Alley', 'Ivy', 'Tunnels', 'BombsiteA'], ['TMain', 'ElectricalBox', 'BombsiteA'], ['TSideUpper', 'LongDog']],
+      smokes: ['Connector', 'Tunnels'], flash: 'BombsiteA', molly: 'ElectricalBox',
+      note: 'Conector e túnel fechados. Ivy sai no som da main.',
+      winProbBonus: 7, moraleBonus: 5,
+      ctRotations: [['BombsiteB', 'Connector'], ['Entrance', 'CTSpawn'], ['Tunnels', 'BombsiteA']],
+    },
+    {
+      id: 'train-exec-b', name: 'EXEC B • FUNDO + POPDOG',
+      routes: [['TSideUpper', 'LongDog', 'BackofB', 'BombsiteB'], ['LongDog', 'BackofB', 'BombsiteB'], ['TMain', 'ElectricalBox', 'Connector']],
+      smokes: ['Entrance', 'Connector'], flash: 'BombsiteB', molly: 'BombsiteB',
+      note: 'Fechem a entrada CT e o conector. O par do conector trava a rotação do A.',
+      winProbBonus: 7, moraleBonus: 5,
+      ctRotations: [['Connector', 'BombsiteB'], ['Tunnels', 'CTSpawn'], ['CTSpawn', 'Entrance']],
+    },
+    {
+      id: 'train-pop-a', name: 'POPDOG SPLIT A',
+      routes: [['TSideUpper', 'ElectricalBox', 'BombsiteA'], ['Dumpster', 'TMain', 'ElectricalBox'], ['Alley', 'Ivy']],
+      smokes: ['Tunnels', 'Ivy'], flash: 'ElectricalBox', molly: 'Connector',
+      note: 'Popdog cai entre os vagões com a main avançando. Ivy só segura quem recua.',
+      winProbBonus: 6, moraleBonus: 6,
+      ctRotations: [['Connector', 'BombsiteA'], ['BombsiteB', 'Connector']],
+    },
+    {
+      id: 'train-default', name: 'DEFAULT 2-1-2',
+      routes: [['Alley', 'Ivy'], ['TMain'], ['LongDog', 'BackofB']],
+      smokes: ['Connector'], flash: 'TMain', molly: 'Tunnels',
+      note: 'Informação de ivy e fundo B. Esperem a primeira smoke deles para bater.',
+      winProbBonus: 4, moraleBonus: 5,
+      ctRotations: [['Tunnels', 'Ivy']],
+    },
+  ]),
+};
+
+export function findPlan(mapId: MapId, planId: string | null): TacticalPlan | undefined {
+  return MAP_TACTICAL_PLANS[mapId].find((p) => p.id === planId);
+}
+
+export interface MapAssets {
+  meta: MapMeta;
+  buffer: ArrayBuffer;
+  radarUrl: string;
+  /** Andar de baixo (Nuke e Train). */
+  radarLowerUrl?: string;
+}
+
+// Guarda a Promise para que pedidos simultâneos dividam o mesmo download.
+const assetCache = new Map<MapId, Promise<MapAssets>>();
+
+async function fetchOk(url: string): Promise<Response> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Falha ao carregar ${url} (HTTP ${res.status})`);
+  return res;
+}
+
+async function fetchMapAssets(mapId: MapId): Promise<MapAssets> {
+  const base = `${import.meta.env.BASE_URL}maps3d/${mapId}`;
+  const [meta, buffer] = await Promise.all([
+    fetchOk(`${base}_meta.json`).then((r) => r.json() as Promise<MapMeta>),
+    fetchOk(`${base}.bin`).then((r) => r.arrayBuffer()),
+  ]);
+  return {
+    meta,
+    buffer,
+    radarUrl: `${base}_radar.png`,
+    ...(meta.hasLowerRadar ? { radarLowerUrl: `${base}_radar_lower.png` } : {}),
+  };
+}
+
+/** Baixa malha e metadados sob demanda. Uma falha não fica em cache. */
+export function loadMapAssets(mapId: MapId): Promise<MapAssets> {
+  const cached = assetCache.get(mapId);
+  if (cached) return cached;
+  const pending = fetchMapAssets(mapId);
+  assetCache.set(mapId, pending);
+  pending.catch(() => assetCache.delete(mapId));
+  return pending;
+}
