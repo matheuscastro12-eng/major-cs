@@ -247,7 +247,7 @@ interface Particle {
   spin: number;
 }
 
-interface Tracer { mesh: THREE.Mesh; from: THREE.Vector3; to: THREE.Vector3; travel: number; length: number; live: boolean }
+interface Tracer { mesh: THREE.Mesh; core: THREE.Mesh; from: THREE.Vector3; to: THREE.Vector3; travel: number; length: number; live: boolean }
 interface Thrown { mesh: THREE.Mesh; from: THREE.Vector3; to: THREE.Vector3; t: number; span: number; arc: number; land: () => void }
 
 export interface EffectsOptions {
@@ -260,7 +260,12 @@ export interface EffectsOptions {
   ambient?: THREE.ColorRepresentation;
 }
 
-const TRACER_SPEED = 190;
+/** m/s na tela. Bala de verdade ninguém vê: esta cruza o quadro em 4 ou 5 quadros. */
+const TRACER_SPEED = 170;
+/** Espessura mínima do rastro vista de longe, em fração da distância até a câmera. */
+const TRACER_ANGLE = 0.0011;
+const MUZZLE_LIGHTS = 2;
+const MUZZLE_LIGHT_SECONDS = 0.085;
 
 export class CombatEffects {
   readonly group = new THREE.Group();
@@ -272,8 +277,11 @@ export class CombatEffects {
   private readonly particles: Particle[] = [];
   private readonly tracers: Tracer[];
   private readonly thrown: Thrown[] = [];
-  private readonly tracerGeometry = new THREE.CylinderGeometry(1, 0.35, 1, 6, 1, true).rotateX(Math.PI / 2);
-  private readonly tracerMaterial = new THREE.MeshBasicMaterial({ color: 0xffd88a, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  private readonly tracerGeometry = new THREE.CylinderGeometry(1, 0.25, 1, 8, 1, true).rotateX(Math.PI / 2);
+  private readonly tracerMaterial = new THREE.MeshBasicMaterial({ color: 0xff9a2e, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  private readonly coreMaterial = new THREE.MeshBasicMaterial({ color: 0xfff3cf, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  /** Clarões de cano no mundo: iluminam a parede e o pilar ao lado de quem atira. */
+  private readonly muzzles: { light: THREE.PointLight; life: number; power: number }[];
   private readonly canGeometry = new THREE.CapsuleGeometry(0.035, 0.06, 4, 8);
   private readonly canMaterial = new THREE.MeshStandardMaterial({ color: 0x4d5a48, roughness: 0.6, metalness: 0.4 });
   private readonly ringGeometry = new THREE.RingGeometry(0.86, 1, 48).rotateX(-Math.PI / 2);
@@ -298,8 +306,13 @@ export class CombatEffects {
       const mesh = new THREE.Mesh(this.tracerGeometry, this.tracerMaterial);
       mesh.visible = false;
       mesh.frustumCulled = false;
+      const core = new THREE.Mesh(this.tracerGeometry, this.coreMaterial);
+      core.scale.set(0.42, 0.42, 0.8);
+      core.position.z = 0.1;
+      core.frustumCulled = false;
+      mesh.add(core);
       this.group.add(mesh);
-      return { mesh, from: new THREE.Vector3(), to: new THREE.Vector3(), travel: 0, length: 0, live: false };
+      return { mesh, core, from: new THREE.Vector3(), to: new THREE.Vector3(), travel: 0, length: 0, live: false };
     });
     this.rings = Array.from({ length: 3 }, () => {
       const mesh = new THREE.Mesh(this.ringGeometry, new THREE.MeshBasicMaterial({ color: 0xffe2b4, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
@@ -308,7 +321,8 @@ export class CombatEffects {
       return { mesh, t: 1, span: 0.5, reach: 1 };
     });
     // Luzes sempre na cena, com intensidade 0: ligar e desligar recompilaria os materiais.
-    this.group.add(this.batch.mesh, this.burst, this.fireLight);
+    this.muzzles = Array.from({ length: MUZZLE_LIGHTS }, () => ({ light: new THREE.PointLight(0xffb765, 0, 11 * metre, 1.6), life: 0, power: 0 }));
+    this.group.add(this.batch.mesh, this.burst, this.fireLight, ...this.muzzles.map((m) => m.light));
   }
 
   // ── Consulta ──
@@ -352,6 +366,7 @@ export class CombatEffects {
     this.thrown.length = 0;
     this.rings.forEach((r) => { r.t = 1; r.mesh.visible = false; });
     this.burst.intensity = this.burstLife = 0;
+    this.muzzles.forEach((m) => { m.life = m.light.intensity = 0; });
   }
 
   // ── Eventos ──
@@ -380,29 +395,52 @@ export class CombatEffects {
     this.burstLife = 1;
   }
 
-  /** Um projétil: rastro, clarão no cano e impacto. */
-  shoot(from: THREE.Vector3, to: THREE.Vector3, { hit = false, muzzle = true, light = true }: { hit?: boolean; muzzle?: boolean; light?: boolean } = {}): void {
+  /** Acende a luz de cano mais apagada das que já estão na cena. */
+  private muzzleLight(at: THREE.Vector3, power: number): void {
+    const slot = this.muzzles.reduce((a, b) => (b.life < a.life ? b : a));
+    slot.light.position.copy(at);
+    slot.life = 1;
+    slot.power = power;
+  }
+
+  /** Quantas luzes de cano estão acesas. */
+  get liveMuzzles(): number { return this.muzzles.filter((m) => m.light.intensity > 0).length; }
+
+  /** Um projétil: rastro, clarão no cano e impacto. `flash` é o clarão da arma: 1 num rifle, 0,3 com silenciador. */
+  shoot(from: THREE.Vector3, to: THREE.Vector3, { hit = false, muzzle = true, light = true, flash = 1 }: { hit?: boolean; muzzle?: boolean; light?: boolean; flash?: number } = {}): void {
     const tracer = this.tracers.find((t) => !t.live) ?? this.tracers[0];
     tracer.from.copy(from);
     tracer.to.copy(to);
     tracer.length = from.distanceTo(to);
     tracer.travel = 0;
     tracer.live = true;
+    tracer.mesh.position.copy(from);
     tracer.mesh.lookAt(to);
     const m = this.metre;
     const direction = to.clone().sub(from).normalize();
     if (muzzle) {
-      this.emit({ x: from.x, y: from.y, z: from.z, life: 0.05, size: 0.9 * m, color: MUZZLE, glow: 1 });
-      this.emit({ x: from.x, y: from.y, z: from.z, vx: direction.x, vy: 0.3, vz: direction.z, life: 0.5, size: 0.28 * m, grow: 1 * m, color: GUN_SMOKE, alpha: 0.22 });
+      const s = 0.55 + 0.45 * flash;
+      this.emit({ x: from.x, y: from.y, z: from.z, life: 0.055, size: 1.05 * s * m, color: MUZZLE, glow: 1 });
+      // Língua de fogo à frente do cano.
+      this.emit({ x: from.x + direction.x * 0.28 * m, y: from.y + direction.y * 0.28 * m, z: from.z + direction.z * 0.28 * m, life: 0.045, size: 0.6 * s * m, color: WHITE_HOT, glow: 1 });
+      this.emit({ x: from.x, y: from.y, z: from.z, vx: direction.x * m, vy: 0.3 * m, vz: direction.z * m, life: 0.55, size: 0.28 * m, grow: 1 * m, color: GUN_SMOKE, alpha: 0.24 });
     }
-    if (light) this.flashAt(from, 26, 0xffc27a);
+    // Um palmo à frente e acima do cano, para a luz pegar na parede e não dentro da arma.
+    if (light) this.muzzleLight(new THREE.Vector3(from.x + direction.x * 0.4 * m, from.y + 0.25 * m, from.z + direction.z * 0.4 * m), 34 * (0.25 + 0.75 * Math.min(1.4, flash)));
     const back = direction.clone().multiplyScalar(-0.7);
     if (hit) {
-      this.spray(to, 7, 1.9 * m, () => ({ life: 0.4, size: 0.11 * m, grow: 0.3 * m, gravity: 5 * m, color: BLOOD, alpha: 0.85 }), back);
-    } else {
-      this.spray(to, 6, 3.4 * m, () => ({ life: 0.22, size: 0.055 * m, gravity: 7 * m, color: SPARK, glow: 1 }), back);
-      this.spray(to, 3, 0.8 * m, () => ({ life: 0.8, size: 0.3 * m, grow: 0.9 * m, color: DUST, alpha: 0.4 }), back);
+      this.spray(to, 9, 2.1 * m, () => ({ life: 0.42, size: 0.12 * m, grow: 0.32 * m, gravity: 5 * m, color: BLOOD, alpha: 0.88 }), back);
+      // Faísca do colete: é o que diz, de longe, que a bala pegou.
+      this.emit({ x: to.x - direction.x * 0.2 * m, y: to.y, z: to.z - direction.z * 0.2 * m, life: 0.09, size: 0.5 * m, color: SPARK, glow: 1 });
+      this.spray(to, 7, 5.2 * m, () => ({ life: 0.2, size: 0.05 * m, gravity: 8 * m, color: SPARK, glow: 1 }), back);
+      return;
     }
+    // Recuado da parede: metade de um sprite dentro dela some no teste de profundidade.
+    const at = to.clone().addScaledVector(direction, -0.08 * m);
+    this.emit({ x: at.x, y: at.y, z: at.z, life: 0.07, size: 0.42 * m, color: SPARK, glow: 1 });
+    this.spray(at, 10, 5 * m, () => ({ life: 0.2 + this.rand() * 0.16, size: 0.05 * m, gravity: 11 * m, color: SPARK, glow: 1, drag: 0.8 }), back);
+    this.spray(at, 5, 1.1 * m, () => ({ life: 0.7 + this.rand() * 0.5, size: 0.26 * m, grow: 0.95 * m, gravity: 0.25 * m, color: SANDSTONE, alpha: 0.5, drag: 2.6 }), back);
+    this.spray(at, 4, 2.6 * m, () => ({ life: 0.55, size: 0.045 * m, gravity: 10 * m, color: DUST, drag: 0.6 }), back);
   }
 
   /** Arremesso visual: a granada voa e chama `land` ao chegar. */
@@ -472,8 +510,8 @@ export class CombatEffects {
 
     for (const t of this.tracers) {
       if (!t.live) continue;
-      t.travel += TRACER_SPEED * dt;
-      const streak = Math.min(9 * m, t.length * 0.6);
+      t.travel += TRACER_SPEED * m * dt;
+      const streak = Math.min(11 * m, t.length * 0.7);
       const head = Math.min(t.length, t.travel);
       const tail = Math.max(0, t.travel - streak);
       if (tail >= t.length) {
@@ -482,7 +520,9 @@ export class CombatEffects {
       }
       t.mesh.visible = true;
       t.mesh.position.lerpVectors(t.from, t.to, (head + tail) / 2 / t.length);
-      t.mesh.scale.set(0.016 * m, 0.016 * m, Math.max(0.05, head - tail));
+      // Afina perto da lente e nunca some de longe: legível na mão e na câmera de canto.
+      const width = Math.max(0.02 * m, Math.min(0.09 * m, camera.distanceTo(t.mesh.position) * TRACER_ANGLE));
+      t.mesh.scale.set(width, width, Math.max(0.05, head - tail));
     }
 
     for (let i = this.thrown.length - 1; i >= 0; i--) {
@@ -507,6 +547,10 @@ export class CombatEffects {
     }
     this.burstLife = Math.max(0, this.burstLife - dt / 0.13);
     this.burst.intensity = this.burstPower * this.burstLife ** 2;
+    for (const slot of this.muzzles) {
+      slot.light.intensity = slot.power * slot.life ** 1.5;
+      slot.life = Math.max(0, slot.life - dt / MUZZLE_LIGHT_SECONDS);
+    }
     batch.flush(camera);
   }
 
@@ -554,11 +598,14 @@ export class CombatEffects {
     this.canMaterial.dispose();
     this.tracerGeometry.dispose();
     this.tracerMaterial.dispose();
+    this.coreMaterial.dispose();
     disposeTree(this.group);
   }
 }
 
 const MUZZLE = new THREE.Color(3.2, 2, 0.9);
+const WHITE_HOT = new THREE.Color(4.2, 3.4, 2);
+const SANDSTONE = new THREE.Color(0.86, 0.7, 0.48);
 const FIRE_CORE = new THREE.Color(2.8, 1.1, 0.25);
 const WHITE = new THREE.Color(4, 4, 4);
 const SPARK = new THREE.Color(3.4, 2, 0.7);
@@ -934,11 +981,11 @@ export class LensOverlay {
           }
           if (crosshair > 0.01) {
             vec2 a = abs(px);
-            float inner = spread, outer = spread + 6.5;
-            float arm = max(step(a.y, 1.0) * step(inner, a.x) * step(a.x, outer), step(a.x, 1.0) * step(inner, a.y) * step(a.y, outer));
-            float line = max(step(a.y, 2.0) * step(inner - 1.0, a.x) * step(a.x, outer + 1.0), step(a.x, 2.0) * step(inner - 1.0, a.y) * step(a.y, outer + 1.0));
-            over(o, vec3(0.0), line * 0.6 * crosshair);
-            over(o, vec3(0.18, 1.0, 0.45), arm * crosshair);
+            float inner = spread, outer = spread + 9.0;
+            float arm = max(step(a.y, 1.5) * step(inner, a.x) * step(a.x, outer), step(a.x, 1.5) * step(inner, a.y) * step(a.y, outer));
+            float line = max(step(a.y, 2.6) * step(inner - 1.0, a.x) * step(a.x, outer + 1.0), step(a.x, 2.6) * step(inner - 1.0, a.y) * step(a.y, outer + 1.0));
+            over(o, vec3(0.0), line * 0.85 * crosshair);
+            over(o, vec3(0.1, 1.0, 0.3), arm * crosshair);
           }
           over(o, vec3(1.0), flash);
           gl_FragColor = o;

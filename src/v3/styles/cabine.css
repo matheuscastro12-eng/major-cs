@@ -7137,3 +7137,44 @@ dialog.sheet.fm-drawer[open] {
 .rtm *::after {
   font-variant-numeric: lining-nums tabular-nums !important;
 }
+
+/* Transmissão: selo do observador automático e botão de X-Ray. */
+.gotv-broadcast {
+  position: absolute;
+  top: 74px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 6px 5px 12px;
+  background: rgba(8, 11, 18, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-bottom: 2px solid #e8b23a;
+  color: #f2f4f8;
+  font: 600 13px/1 "Barlow Condensed", "Arial Narrow", sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.gotv-broadcast-live { display: inline-flex; align-items: center; gap: 7px; color: #ff5a4e; font-weight: 800; }
+.gotv-broadcast-live i { width: 8px; height: 8px; border-radius: 50%; background: #ff3b30; box-shadow: 0 0 0 3px rgba(255, 59, 48, 0.25); animation: gotv-live-pulse 1.4s ease-in-out infinite; }
+@keyframes gotv-live-pulse { 50% { opacity: 0.35; } }
+.gotv-broadcast-cam { padding: 3px 8px; background: rgba(255, 255, 255, 0.08); color: #fff; }
+.gotv-broadcast-cam[data-side="CT"] { box-shadow: inset 3px 0 0 #4c8dff; }
+.gotv-broadcast-cam[data-side="TR"] { box-shadow: inset 3px 0 0 #f0b23c; }
+.gotv-broadcast small { color: #b8c0cc; font-size: 12px; letter-spacing: 0.04em; text-transform: none; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+.gotv-broadcast-xray {
+  pointer-events: auto;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: transparent;
+  color: #cfd6e0;
+  font: inherit;
+  letter-spacing: inherit;
+  padding: 3px 8px;
+  cursor: pointer;
+}
+.gotv-broadcast-xray[aria-pressed="true"] { background: #e8b23a; border-color: #e8b23a; color: #14110a; }
+@media (max-width: 760px) { .gotv-broadcast small { display: none; } .gotv-broadcast { top: 64px; } }

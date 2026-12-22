@@ -25,6 +25,7 @@ import { getEquippedSticker } from "../engine/immersion/stickers";
 import type { StickerInventory } from "../engine/immersion/stickers";
 import * as M from "../engine/minigames/matchMinigames";
 import * as B from "../engine/render3d/broadcast";
+import type { DirectorSnapshot } from "../engine/render3d/broadcastDirector";
 import type { ViewportHandle } from "../engine/render3d/matchScene";
 import type { ViewmodelCosmetics } from "../engine/render3d/cosmeticSkins";
 import type { WeaponSticker } from "../engine/render3d/stickers";
@@ -116,7 +117,10 @@ export default function Live({
   const [local, set] = useState(initial),
     [timeout, board] = useState(false),
     [speech, speak] = useState<CoachTimeoutSpeech>("ACALMAR"),
-    [view, look] = useState<B.CameraView>("GOTV_FPS"),
+    // A partida abre na transmissão: o observador automático corta para onde está a trocação.
+    [view, look] = useState<B.CameraView>("BROADCAST"),
+    [director, setDirector] = useState<DirectorSnapshot | null>(null),
+    [xray, setXray] = useState(true),
     [replay, play] = useState<HighlightClip | null>(null),
     [recording, record] = useState(false),
     [notice, tell] = useState(""),
@@ -371,6 +375,10 @@ export default function Live({
     const openMenu = () =>
       root.current?.querySelector<HTMLDetailsElement>(".gotv-menu[open]");
     const onKey = (e: KeyboardEvent) => {
+      if ((e.key === "x" || e.key === "X") && !e.ctrlKey && !e.metaKey && !(e.target instanceof HTMLElement && e.target.closest("input,select,textarea"))) {
+        setXray((v) => !v);
+        return;
+      }
       if (e.key !== "Escape" || document.querySelector("dialog[open]")) return;
       const menu = openMenu();
       if (menu) {
@@ -427,6 +435,8 @@ export default function Live({
         heartbeatIntensity={heartbeat}
         replay={replay}
         onReplayEnd={endReplay}
+        xray={xray}
+        onDirectorChange={setDirector}
         match={timeout || moment || offer || asking ? { ...m, paused: true } : m}
         onAdvance={
           online
@@ -481,6 +491,27 @@ export default function Live({
           </p>
         )}
       </div>
+      {view === "BROADCAST" && !replay && (
+        <div className="gotv-broadcast" role="status" aria-live="polite">
+          <span className="gotv-broadcast-live">
+            <i aria-hidden="true" />
+            AO VIVO · AUTO-OBSERVER
+          </span>
+          <span className="gotv-broadcast-cam" data-side={director?.focusSide ?? undefined}>
+            {director?.cameraLabel || "Câmera de transmissão"}
+          </span>
+          {director?.reason && <small>{director.reason}</small>}
+          <button
+            type="button"
+            className="gotv-broadcast-xray"
+            aria-pressed={xray}
+            aria-label="X-Ray: silhueta dos jogadores através das paredes (tecla X)"
+            onClick={() => setXray((v) => !v)}
+          >
+            X-RAY {xray ? "ON" : "OFF"}
+          </button>
+        </div>
+      )}
       <button
         className="gotv-exit"
         aria-label="Sair da partida"
