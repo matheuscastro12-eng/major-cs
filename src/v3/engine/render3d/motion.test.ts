@@ -6,6 +6,7 @@ import { MAP_IDS, MAP_TACTICAL_PLANS, MAP_UNIT_POSITIONS } from '../../data/maps
 import { PRO_TACTICS, tradeDelay, utilityTimeline } from '../../data/proTactics.ts';
 import type { LiveMatchState, MapId, MapMeta } from '../../types.ts';
 import { createLiveMatchFromLineups, tickLiveMatch } from '../liveMatch.ts';
+import { parseMapMesh } from './environment.ts';
 import { NavPaths } from './navPaths.ts';
 import type { MapNavData } from './navPaths.ts';
 import { parseOpenModel, stripExternalImages } from './openModels.ts';
@@ -14,7 +15,7 @@ import {
 } from './playerMotion.ts';
 import type { MotionGoal } from './playerMotion.ts';
 import { clipRate, gaitWeights, reachWith } from './players3d.ts';
-import { parseSolidBoxes, SolidIndex } from './solids.ts';
+import { FloorSurface, parseSolidBoxes, SolidIndex } from './solids.ts';
 import { knifeParts } from './weaponModels.ts';
 
 const PUBLIC = new URL('../../../../public/', import.meta.url);
@@ -26,7 +27,8 @@ const json = <T>(name: string) => JSON.parse(readFileSync(new URL(name, PUBLIC),
 
 function world(id: MapId) {
   const meta = json<MapMeta>(`maps3d/${id}_meta.json`);
-  const solids = new SolidIndex(parseSolidBoxes(bytes(`maps3d/${id}_solids.bin`)));
+  const floor = new FloorSurface(parseMapMesh(bytes(`maps3d/${id}.bin`)).getAttribute('position').array);
+  const solids = new SolidIndex(parseSolidBoxes(bytes(`maps3d/${id}_solids.bin`)), 2, floor);
   return { meta, solids, nav: new NavPaths(meta, json<MapNavData>(`maps3d/${id}_nav.json`)), metre: 100 / (meta.radarTransform.scale * 1024) / 0.0254 };
 }
 const mirage = world('de_mirage');

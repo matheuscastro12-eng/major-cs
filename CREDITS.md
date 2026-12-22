@@ -8,6 +8,7 @@ O que o jogo carrega de terceiros, de onde veio e sob qual licença. Atualizado 
 |---|---|---|---|
 | Texturas PBR (cor, normal, rugosidade, oclusão) | `public/textures/pbr/*/` | [Poly Haven](https://polyhaven.com) | CC0 |
 | Céu HDR | `public/textures/pbr/sky_puresky_1k.hdr` | [Poly Haven](https://polyhaven.com) | CC0 |
+| Céu da Dust2 (reflexo e foto) | `public/textures/sky/dust2_1k.hdr`, `public/textures/sky/dust2.webp` | [Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky), Poly Haven | CC0 |
 | Soldado animado (Idle, Walk, Run) | `public/models/characters/Soldier.glb` | Exemplos do [three.js](https://github.com/mrdoob/three.js); o personagem é o Vanguard, da Mixamo | MIT (three.js); o personagem segue os termos da Mixamo |
 | Faca em 1ª pessoa e C4 | `public/models/weapons/knife.glb`, `public/models/props/c4.glb` | [StarKnightt/counter-strike-in-browser](https://github.com/StarKnightt/counter-strike-in-browser) | MIT, © 2026 StarKnightt |
 | Tiros, passos, impactos, ricochete e explosão | `public/audio/sfx/*.ogg` | [StarKnightt/counter-strike-in-browser](https://github.com/StarKnightt/counter-strike-in-browser), com gravações do Freesound | CC0 (gravações) |
@@ -32,6 +33,9 @@ Efeitos, letras dos bombsites, céu, horizonte e os sons sintetizados também s�
 - imagens de radar: `public/maps3d/*_radar.png`;
 - posições e nomes dos callouts: `public/maps3d/*_meta.json`;
 - o que é calculado a partir da malha: `*_nav.json`, `*_solids.bin` e `*_light.bin`.
+
+`scripts/optimize-source2-map.ts` sabe converter o export visual de um mapa do CS2 (`*_visual.glb`), mas nenhum arquivo desses está no
+repositório. Um `*_visual.glb` feito do jogo leva malhas e texturas da Valve e muda a frase abaixo: decidir o jurídico antes de versionar.
 
 Nenhuma textura, modelo de personagem, arma ou som do Counter-Strike é usado. Counter-Strike e CS2 são marcas da Valve Corporation,
 que não tem relação com este projeto. Publicar comercialmente com essas malhas e radares pede uma decisão jurídica antes.

@@ -1,0 +1,207 @@
+// O observador automático: rollout, corte para o duelo, tempo mínimo de plano, corte no abate e escolha do canto.
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import type { MapMeta } from '../../types.ts';
+import { BroadcastDirector, HOLD_SECONDS, ROLLOUT_SECONDS } from './broadcastDirector.ts';
+import type { DirectorInput, DirectorUnit } from './broadcastDirector.ts';
+import { parseMapMesh } from './environment.ts';
+import { NavPaths } from './navPaths.ts';
+import type { MapNavData } from './navPaths.ts';
+import { parseSolidBoxes, solidAt, SolidIndex } from './solids.ts';
+import type { Point3, SolidBox } from './solids.ts';
+
+const DT = 1 / 30;
+const ROLES = ['IGL', 'AWP', 'ENTRY', 'LURKER', 'ANCHOR'] as const;
+/** Dois times a 60 m um do outro num campo aberto. */
+const teams = (): DirectorUnit[] => (['TR', 'CT'] as const).flatMap((side, s) => ROLES.map((role, i) => ({
+  id: `${side}${i}`, nick: `${side}${i}`, side, role, alive: true, at: { x: s * 60 + (i % 2), y: 0, z: i * 1.5 }, hasC4: side === 'TR' && i === 0,
+})));
+const input = (units: DirectorUnit[], over: Partial<DirectorInput> = {}): DirectorInput => ({
+  dt: DT, round: 1, phase: 'setup', elapsedSec: 0, units, shots: [], kills: [], bombAt: { x: 60, y: 0, z: 0 }, planting: false, defusing: false, clutchId: null, ...over,
+});
+const open = (boxes: SolidBox[] = []) => new BroadcastDirector({ solids: new SolidIndex(boxes), metre: 1, places: [{ name: 'Base', at: { x: 0, y: 0, z: 0 } }] });
+
+/** Roda `seconds` e devolve os cortes: [instante, foco, modo]. */
+function run(director: BroadcastDirector, seconds: number, make: (t: number) => DirectorInput) {
+  const cuts: { t: number; id: string | null; mode: string }[] = [];
+  let last = director.snapshot;
+  for (let f = 0; f < Math.round(seconds / DT); f++) {
+    const next = director.update(make(f * DT));
+    if (next !== last) cuts.push({ t: f * DT, id: next.focusPlayerId, mode: next.mode });
+    last = next;
+  }
+  return cuts;
+}
+/** Já no meio do round, com a tela em `id`. */
+function watching(units: DirectorUnit[], shooter: number, target: number) {
+  const director = open();
+  director.update(input(units, { phase: 'execute', elapsedSec: 30, shots: [[shooter, target]] }));
+  expect(director.snapshot).toMatchObject({ mode: 'POV', focusPlayerId: units[shooter].id });
+  return director;
+}
+
+describe('ritmo do diretor', () => {
+  it('abre com a câmera alta no rollout e corta para a entrada ou o AWP', () => {
+    const units = teams();
+    const director = open();
+    const first = director.update(input(units));
+    expect(first).toMatchObject({ mode: 'CINEMATIC', focusSide: 'TR', cameraLabel: 'Rollout Base', xrayActive: true });
+    const height = director.camera().position.y;
+    expect(height).toBeGreaterThanOrEqual(3.5);
+    expect(height).toBeLessThanOrEqual(7);
+    const cuts = run(director, ROLLOUT_SECONDS + 0.3, (t) => input(units, { elapsedSec: t }));
+    expect(cuts).toHaveLength(1);
+    expect(cuts[0].t).toBeCloseTo(ROLLOUT_SECONDS, 0);
+    expect(cuts[0].mode).toBe('POV');
+    expect(units.find((u) => u.id === cuts[0].id)!.role).toMatch(/ENTRY|AWP/);
+  });
+
+  it('o primeiro tiro encerra o rollout na tela de quem atirou', () => {
+    const units = teams();
+    const director = open();
+    director.update(input(units));
+    director.update(input(units, { elapsedSec: 1, shots: [[6, 2]] }));
+    expect(director.snapshot).toMatchObject({ mode: 'POV', focusPlayerId: 'CT1' });
+  });
+
+  it('segura o plano de 2,8 a 4 s mesmo com outro duelo mais quente, e depois corta', () => {
+    const units = teams();
+    // Outro duelo, longe o bastante para não ser à queima-roupa.
+    units[3].at = { x: 30, y: 0, z: 40 };
+    units[8].at = { x: 50, y: 0, z: 40 };
+    const director = watching(units, 1, 6);
+    const cuts = run(director, 6, (t) => input(units, { phase: 'execute', elapsedSec: 30 + t, shots: t % 0.5 < DT ? [[3, 8]] : [] }));
+    expect(cuts[0].t).toBeGreaterThanOrEqual(HOLD_SECONDS[0] - DT * 2);
+    expect(cuts[0].t).toBeLessThanOrEqual(HOLD_SECONDS[1] + DT * 2);
+    expect(cuts[0].id).toBe('TR3');
+  });
+
+  it('nenhum plano dura menos que o mínimo num round sem abates', () => {
+    const units = teams();
+    units[2].at = { x: 40, y: 0, z: 0 };
+    const cuts = run(open(), 60, (t) => input(units, { elapsedSec: t, phase: t < 20 ? 'setup' : 'execute', shots: t > 20 && Math.round(t / DT) % 25 === 0 ? [[2, 5 + Math.floor(t) % 5]] : [] }));
+    expect(cuts.length).toBeGreaterThan(6);
+    for (let i = 1; i < cuts.length; i++) expect(cuts[i].t - cuts[i - 1].t).toBeGreaterThan(HOLD_SECONDS[0] - DT * 2);
+    expect(new Set(cuts.map((c) => c.mode))).toEqual(new Set(['POV', 'CINEMATIC']));
+  });
+
+  it('corta na hora quando o jogador da tela morre, para quem o matou', () => {
+    const units = teams();
+    const director = watching(units, 1, 6);
+    units[1] = { ...units[1], alive: false };
+    director.update(input(units, { phase: 'execute', elapsedSec: 30.1, kills: [{ killerId: 'CT3', victimId: 'TR1' }] }));
+    expect(director.snapshot).toMatchObject({ mode: 'POV', focusPlayerId: 'CT3', reason: 'Abate de CT3' });
+  });
+
+  it('abate em outro ponto fura o tempo mínimo; quem está no meio do duelo fica na tela', () => {
+    const units = teams();
+    const kill = [{ killerId: 'CT4', victimId: 'TR3' }];
+    const at = (t: number, over: Partial<DirectorInput> = {}) => input(units, { phase: 'execute', elapsedSec: 30 + t, ...over });
+    const calm = watching(units, 1, 6);
+    run(calm, 1.7, (t) => at(t));
+    units[3] = { ...units[3], alive: false };
+    calm.update(at(1.8, { kills: kill }));
+    expect(calm.age).toBeLessThan(HOLD_SECONDS[0]);
+    expect(calm.snapshot.focusPlayerId).toBe('CT4');
+
+    units[3] = { ...units[3], alive: true };
+    const busy = watching(units, 1, 6);
+    run(busy, 1.7, (t) => at(t, { shots: [[1, 6]] }));
+    units[3] = { ...units[3], alive: false };
+    busy.update(at(1.8, { kills: kill, shots: [[1, 6]] }));
+    expect(busy.snapshot.focusPlayerId).toBe('TR1');
+  });
+
+  it('duelo à queima-roupa também fura o tempo mínimo', () => {
+    const units = teams();
+    units[3].at = { x: 30, y: 0, z: 40 };
+    units[8].at = { x: 35, y: 0, z: 40 };
+    const director = watching(units, 1, 6);
+    run(director, 1.8, (t) => input(units, { phase: 'execute', elapsedSec: 30 + t }));
+    director.update(input(units, { phase: 'execute', elapsedSec: 32, shots: [[8, 3]] }));
+    expect(director.snapshot).toMatchObject({ mode: 'POV', focusPlayerId: 'CT3' });
+  });
+
+  it('plant, defuse e clutch vão para a tela de quem decide', () => {
+    const units = teams();
+    const late = { phase: 'postplant' as const, elapsedSec: 60 };
+    expect(open().update(input(units, { ...late, phase: 'execute', planting: true })).focusPlayerId).toBe('TR0');
+    expect(open().update(input(units, { ...late, defusing: true })).reason).toBe('CT0 desarmando');
+    expect(open().update(input(units, { ...late, clutchId: 'CT2' })).focusPlayerId).toBe('CT2');
+  });
+
+  it('trocação com três ou mais atirando abre a câmera de canto', () => {
+    const units = teams();
+    units[2].at = { x: 50, y: 0, z: 0 };
+    const director = watching(units, 2, 5);
+    const cuts = run(director, 4.5, (t) => input(units, { phase: 'execute', elapsedSec: 30 + t, shots: [[2, 5], [5, 2], [6, 2]] }));
+    // Quem está na tela segue atirando: o plano só abre quando o dele cansa.
+    expect(cuts).toHaveLength(0);
+    const wide = run(director, 6, (t) => input(units, { phase: 'execute', elapsedSec: 35 + t, shots: [[2, 5], [5, 2], [6, 2]] }));
+    expect(wide[0]).toMatchObject({ mode: 'CINEMATIC' });
+    expect(director.camera().target.x).toBeGreaterThan(45);
+  });
+
+  it('round novo recomeça do rollout, e o xray acompanha a opção', () => {
+    const units = teams();
+    const director = watching(units, 1, 6);
+    expect(director.update(input(units, { round: 2, xray: false }))).toMatchObject({ mode: 'CINEMATIC', reason: 'Saída do spawn', xrayActive: false });
+  });
+});
+
+describe('canto da câmera', () => {
+  it('nunca escolhe um lugar atrás da parede ou dentro dela', () => {
+    const wall: SolidBox = { minX: 2, minY: 0, minZ: -30, maxX: 4, maxY: 12, maxZ: 30 };
+    const director = open([wall]);
+    const anchor = director.findAnchor({ x: 0, y: 0, z: 0 })!;
+    expect(anchor.x).toBeLessThan(2);
+    // Num quarto com teto baixo não há canto: o diretor fica no POV.
+    const room: SolidBox[] = [{ minX: -20, minY: 2.6, minZ: -20, maxX: 20, maxY: 3, maxZ: 20 }];
+    expect(open(room).findAnchor({ x: 0, y: 0, z: 0 })).toBeNull();
+    // A malha tem a última palavra.
+    expect(new BroadcastDirector({ solids: new SolidIndex([]), metre: 1, clear: () => false }).findAnchor({ x: 0, y: 0, z: 0 })).toBeNull();
+  });
+
+  it('Mirage: bombs, meio e rampa têm canto elevado, com visão limpa também na malha original', () => {
+    const DIR = new URL('../../../../public/maps3d/', import.meta.url);
+    const bytes = (name: string) => {
+      const f = readFileSync(new URL(name, DIR));
+      return f.buffer.slice(f.byteOffset, f.byteOffset + f.byteLength) as ArrayBuffer;
+    };
+    const json = <T>(name: string) => JSON.parse(readFileSync(new URL(name, DIR), 'utf8')) as T;
+    const meta = json<MapMeta>('de_mirage_meta.json');
+    const nav = new NavPaths(meta, json<MapNavData>('de_mirage_nav.json'));
+    const metre = 100 / (meta.radarTransform.scale * 1024) / 0.0254;
+    const solids = new SolidIndex(parseSolidBoxes(bytes('de_mirage_solids.bin')));
+    const p = parseMapMesh(bytes('de_mirage.bin')).getAttribute('position').array;
+    /** Möller–Trumbore direto nos triângulos. */
+    const clear = (a: Point3, b: Point3): boolean => {
+      const [dx, dy, dz] = [b.x - a.x, b.y - a.y, b.z - a.z];
+      for (let i = 0; i < p.length; i += 9) {
+        const [ax, ay, az] = [p[i + 3] - p[i], p[i + 4] - p[i + 1], p[i + 5] - p[i + 2]];
+        const [bx, by, bz] = [p[i + 6] - p[i], p[i + 7] - p[i + 1], p[i + 8] - p[i + 2]];
+        const [px, py, pz] = [dy * bz - dz * by, dz * bx - dx * bz, dx * by - dy * bx];
+        const det = ax * px + ay * py + az * pz;
+        if (Math.abs(det) < 1e-12) continue;
+        const [sx, sy, sz] = [a.x - p[i], a.y - p[i + 1], a.z - p[i + 2]];
+        const u = (sx * px + sy * py + sz * pz) / det;
+        const [qx, qy, qz] = [sy * az - sz * ay, sz * ax - sx * az, sx * ay - sy * ax];
+        const v = (dx * qx + dy * qy + dz * qz) / det;
+        const t = (bx * qx + by * qy + bz * qz) / det;
+        if (u >= 0 && v >= 0 && u + v <= 1 && t >= 0 && t <= 1) return false;
+      }
+      return true;
+    };
+    const director = new BroadcastDirector({ solids, metre, clear });
+    for (const name of ['BombsiteA', 'BombsiteB', 'Middle', 'TRamp', 'TSpawn']) {
+      const at = nav.node(name);
+      const anchor = director.findAnchor(at);
+      expect(anchor, name).not.toBeNull();
+      const height = (anchor!.y - at.y) / metre;
+      expect(height, name).toBeGreaterThanOrEqual(3.5);
+      expect(height, name).toBeLessThanOrEqual(7.5);
+      expect(solidAt(anchor!, solids, { radius: 0.4 * metre, step: 0, height: 0.1 * metre }), name).toBeNull();
+      expect(clear(anchor!, { x: at.x, y: at.y + 1.2 * metre, z: at.z }), name).toBe(true);
+    }
+  });
+});

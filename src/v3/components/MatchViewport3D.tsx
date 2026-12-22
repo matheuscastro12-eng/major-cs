@@ -6,10 +6,14 @@ import { loadMapAssets } from '../data/maps.ts';
 import type { MapAssets } from '../data/maps.ts';
 import { povIndexFromKey } from '../engine/render3d/broadcast.ts';
 import type { CameraView } from '../engine/render3d/broadcast.ts';
+import type { DirectorSnapshot } from '../engine/render3d/broadcastDirector.ts';
+import { disposeTree } from '../engine/render3d/cs2Effects.ts';
 import type { MapGraffiti } from '../engine/render3d/cs2Effects.ts';
+import { loadMapVisual } from '../engine/render3d/mapVisual.ts';
 import { createMatchScene, WebGL2Unavailable } from '../engine/render3d/matchScene.ts';
 import type { MatchScene, SceneProps, ViewportHandle } from '../engine/render3d/matchScene.ts';
 import { loadMapBake } from '../engine/render3d/navPaths.ts';
+import { loadOpenModel } from '../engine/render3d/openModels.ts';
 import { preloadWeaponModels } from '../engine/render3d/weapons3d.ts';
 import type { ViewmodelCosmetics, WeaponSticker } from '../engine/render3d/weapons3d.ts';
 import type { HighlightClip, LiveMatchState, MapId, MapMeta } from '../types.ts';
@@ -42,6 +46,10 @@ export interface MatchViewport3DProps {
   /** Enquanto houver um clipe, ele toca no lugar da partida, que fica parada. */
   replay?: HighlightClip | null;
   onReplayEnd?: () => void;
+  /** Silhueta dos jogadores através da parede. Sem valor: ligada em Broadcast e Tática, desligada na 1ª pessoa e na livre. */
+  xray?: boolean;
+  /** A cada corte do observador automático, com `view` em BROADCAST: quem está na tela, câmera e motivo. */
+  onDirectorChange?: (snapshot: DirectorSnapshot) => void;
   /** Radar e gravação de clipe. */
   ref?: Ref<ViewportHandle>;
   className?: string;
@@ -102,7 +110,7 @@ function RadarFallback({ assets, match, onAdvance, replaying }: {
 
 export function MatchViewport3D({
   match, onAdvance, view = 'GOTV_FPS', povPlayerId, onPovChange, onShots, grafites = NO_GRAFFITI, weaponSticker = null, cosmetics = null, arenaAccentColor = null,
-  heartbeatIntensity = 0, replay = null, onReplayEnd, ref, className, style,
+  heartbeatIntensity = 0, replay = null, onReplayEnd, xray, onDirectorChange, ref, className, style,
 }: MatchViewport3DProps) {
   const { t } = useI18n();
   const hostRef = useRef<HTMLDivElement>(null);
@@ -117,7 +125,7 @@ export function MatchViewport3D({
   };
   const props: SceneProps = {
     match, onAdvance, view, povPlayerId: povPlayerId ?? ownPov, onPovChange: changePov, onShots, grafites, weaponSticker, cosmetics, arenaAccentColor,
-    heartbeatIntensity, replay, onReplayEnd,
+    heartbeatIntensity, replay, onReplayEnd, xray: xray ?? (view === 'BROADCAST' || view === 'TACTICAL'), onDirectorChange,
   };
   const latest = useRef(props);
   useEffect(() => { latest.current = props; });
@@ -159,19 +167,20 @@ export function MatchViewport3D({
       setStatus({ mapId, kind: 'radar', assets: loaded });
     };
     async function start(target: HTMLDivElement) {
-      // As armas baixam junto com o mapa, sem segurar a partida: atrasou, entra a geometria desenhada na hora, que é a mesma.
-      const models = Promise.race([preloadWeaponModels(), new Promise((done) => { setTimeout(done, MODELS_WAIT_MS); })]);
+      // Armas e soldado baixam junto com o mapa, sem segurar a partida: atrasou, entra a geometria desenhada na hora, que é a mesma.
+      const models = Promise.race([Promise.all([preloadWeaponModels(), loadOpenModel('soldier')]), new Promise((done) => { setTimeout(done, MODELS_WAIT_MS); })]);
       const [loaded, bake] = await Promise.all([loadMapAssets(mapId), loadMapBake(mapId), models]);
       assets = loaded;
-      const radar = await new THREE.TextureLoader().loadAsync(loaded.radarUrl);
+      const [radar, visual] = await Promise.all([new THREE.TextureLoader().loadAsync(loaded.radarUrl), loadMapVisual(mapId, loaded.meta)]);
       if (cancelled) {
         radar.dispose();
+        if (visual) disposeTree(visual);
         return;
       }
       sceneRef.current = createMatchScene(target, loaded, bake, radar, mapId, () => latest.current, () => {
         flags.__RTM_READY = true;
         setStatus({ mapId, kind: 'ready' });
-      }, () => showRadar(loaded));
+      }, () => showRadar(loaded), visual);
     }
     start(host).catch((error: unknown) => {
       if (cancelled) return;
