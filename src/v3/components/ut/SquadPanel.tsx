@@ -80,6 +80,24 @@ export default function SquadPanel({ s, run }: { s: U.UtState; run: Run }) {
           </Foil>
         ))}
       </div>
+      <div className="flex utv2-quick" role="group" aria-label={td("Ações rápidas")}>
+        <button
+          className="action"
+          disabled={!!s.liveMatch}
+          onClick={() => run(U.autoBuildSquad(s, "QUIMICA"))}
+        >
+          {td("Montar melhor química")}
+        </button>
+        <button
+          disabled={!!s.liveMatch}
+          onClick={() => run(U.autoBuildSquad(s))}
+        >
+          {td("Montar time mais forte")}
+        </button>
+        <a href="#ut/online">{td("Jogar Rivals")}</a>
+        <a href="#ut/packs">{td("Abrir packs")}</a>
+        <a href="#ut/mercado">{td("Procurar no mercado")}</a>
+      </div>
       {squad.length < 5 && (
         <p className="bad">{t("ut.faltaGenteEscaleUmJogadorPor")}</p>
       )}
@@ -116,7 +134,7 @@ export default function SquadPanel({ s, run }: { s: U.UtState; run: Run }) {
                       : "bad"
                   }
                 >
-                  {role} ×{squad.filter((c) => c.role === role).length}{" "}
+                  {role} {td("×")}{squad.filter((c) => c.role === role).length}{" "}
                 </b>
               ))}
             </p>
@@ -142,7 +160,7 @@ export default function SquadPanel({ s, run }: { s: U.UtState; run: Run }) {
             }).map(([name, v]) => (
               <div key={name} className="row line">
                 {name}
-                <b className="good">+{Number(v.toFixed(2))} p.p.</b>
+                <b className="good">+{Number(v.toFixed(2))} {td("p.p.")}</b>
               </div>
             ))}
           </div>
@@ -216,7 +234,6 @@ export default function SquadPanel({ s, run }: { s: U.UtState; run: Run }) {
       </div>
       <h2>{t("ut.reservas")}{" "}<small>{bench.length}</small>
       </h2>
-      <button onClick={() => run(U.autoBuildSquad(s))}>{t("ut.escalarAutomaticamente")}</button>
       <div className="cards">
         {bench.slice(0, shown).map((c) => (
           <div key={c.id} className="sticked">

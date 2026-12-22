@@ -8,7 +8,7 @@ import * as U from "../../engine/ut/utEngine";
 import { swissProfileMatch } from "./adapters";
 
 export interface ArenaLink {
-  mode: "CONECTANDO" | "SEM_CONTA" | "ONLINE" | "OFFLINE";
+  mode: "CONECTANDO" | "SEM_CONTA" | "ONLINE" | "LOCAL" | "OFFLINE";
   note: string;
   client: UtArenaClient | null;
   ranking: U.ArenaRanking | null;
@@ -47,11 +47,18 @@ export function useArena(
       timeoutMs: 4000,
       retries: 0,
     });
+    // A sonda inicial só descobre a disponibilidade. Erro apenas após ação explícita.
+    function unavailable(message: string) {
+      setLink(
+        attempt === 0
+          ? { ...EMPTY, mode: "LOCAL" }
+          : { ...EMPTY, mode: "OFFLINE", note: message },
+      );
+    }
     async function open() {
       const ranking = await client.ranking();
       if (gone) return;
-      if (!ranking.ok)
-        return setLink({ ...EMPTY, mode: "OFFLINE", note: ranking.message });
+      if (!ranking.ok) return unavailable(ranking.message);
       const seen = { ...EMPTY, client, ranking: ranking.data };
       if (!client.credentials) return setLink({ ...seen, mode: "SEM_CONTA" });
       const [profile, opponents, defenses, swiss] = await Promise.all([
@@ -61,16 +68,14 @@ export function useArena(
         client.swiss(),
       ]);
       if (gone) return;
-      if (!profile.ok)
-        return setLink(
-          profile.code === "BAD_ACCOUNT"
-            ? {
-                ...seen,
-                mode: "SEM_CONTA",
-                note: t("ut.oServidorNaoReconheceMaisEsta"),
-              }
-            : { ...EMPTY, mode: "OFFLINE", note: profile.message },
-        );
+      if (!profile.ok) {
+        if (profile.code !== "BAD_ACCOUNT") return unavailable(profile.message);
+        return setLink({
+          ...seen,
+          mode: "SEM_CONTA",
+          note: "O servidor não reconhece mais esta conta. Crie outra para voltar ao ranking.",
+        });
+      }
       let next = U.linkArena(
           latest.current.s,
           client.credentials,

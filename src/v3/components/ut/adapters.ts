@@ -1,4 +1,6 @@
 import { tk } from "../../i18n";
+import { playerPhoto } from "../../data/playerPhotos";
+import { ACTIVE_DUTY_MAPS } from "../../data/maps";
 import { getClubById } from "../../data/realTeams";
 import type { MapId, MapMeta } from "../../types";
 import type { WeaponSticker } from "../../engine/render3d/stickers";
@@ -55,4 +57,29 @@ export const swissProfileMatch = (
       trophy,
     }
   );
+};
+
+export const num = (n: number) => n.toLocaleString("pt-BR");
+export const signed = (n: number) => (n > 0 ? "+" : "") + num(n);
+export const pct = (p: number) =>
+  (p * 100).toLocaleString("pt-BR", {
+    maximumFractionDigits: p < 0.01 ? 2 : 1,
+  }) + "%";
+export const mapName = (id: string) =>
+  ACTIVE_DUTY_MAPS.find((m) => m.id === id)?.displayName ?? id;
+export const ROLES = ["IGL", "AWP", "ENTRY", "LURKER", "ANCHOR"] as const;
+export const MODE_LABEL: Record<U.UtMatchRecord["mode"], string> = {
+  PVP: "Rivals ao vivo",
+  RIVALS: "Rivals contra a casa",
+  SQUAD_BATTLE: "Squad Battle",
+  ARENA: "Arena",
+  SUICO: "Suíço",
+  WEEKEND_MAJOR: "Weekend Major",
+  DRAFT: "Draft",
+};
+/** Nas vitrines, os retratos reais disponíveis localmente vêm primeiro. */
+export const photoFirst = <T extends { nick: string }>(list: T[]): T[] => {
+  const photos: T[] = [], avatars: T[] = [];
+  for (const item of list) (playerPhoto(item.nick, true) ? photos : avatars).push(item);
+  return [...photos, ...avatars];
 };

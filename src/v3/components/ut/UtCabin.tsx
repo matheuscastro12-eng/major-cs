@@ -117,7 +117,7 @@ export default function UtCabin({
         </div>
       </dialog>
       <div className="utcab-body">
-        <div className="utcab-top">
+        <div className="utcab-top" data-mode={current[0]}>
           <button
             aria-label={t("career.abrirMenu")}
             onClick={() => drawer.current?.showModal()}

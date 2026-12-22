@@ -29,18 +29,18 @@ export function packChanceOf(pack: UtPack, rarity: UtRarity): number {
   return 1 - (1 - perCard) ** pack.cards;
 }
 
-const poolOf = (pack: UtPack, rarity: UtRarity) =>
+export const packPool = (pack: UtPack, rarity: UtRarity) =>
   UT_CARD_CATALOG.filter((t) => t.rarity === rarity && (!pack.nationality || t.nationality === pack.nationality));
 
 /** Dentro da raridade, quanto maior o overall, mais difícil. */
-const pullWeight = (t: UtCardTemplate) => 1.09 ** (80 - t.overall);
+export const pullWeight = (t: UtCardTemplate) => 1.09 ** (80 - t.overall);
 
 export function rollPack(pack: UtPack, rng: Rng): UtCardTemplate[] {
   const pulled: UtCardTemplate[] = [];
   while (pulled.length < pack.cards) {
     const rarity = UT_RARITIES[weightedIndex(rng, UT_RARITIES.map((r) => pack.odds[r]))];
     // Sem carta repetida no mesmo pack. O sorteio da raridade não muda por isso.
-    const pool = poolOf(pack, rarity).filter((t) => !pulled.includes(t));
+    const pool = packPool(pack, rarity).filter((t) => !pulled.includes(t));
     if (pool.length) pulled.push(pool[weightedIndex(rng, pool.map(pullWeight))]);
   }
   return pulled;
@@ -99,6 +99,13 @@ export const UT_SBC_CATALOG: UtSbc[] = [
   },
 ];
 
+/** A carta cumpre, sozinha, todos os filtros do DME clássico? */
+export const matchesSbc = (sbc: UtSbc, c: Pick<UtCard, 'nationality' | 'rarity' | 'realClubId' | 'age'>): boolean =>
+  (!sbc.requiredNationality || c.nationality === sbc.requiredNationality)
+  && (!sbc.requiredRarity || rarityRank(c.rarity) >= rarityRank(sbc.requiredRarity))
+  && (!sbc.requiredClubIds || sbc.requiredClubIds.includes(c.realClubId))
+  && (!sbc.requiredMaxAge || c.age <= sbc.requiredMaxAge);
+
 export function evaluateSbc(sbc: UtSbc, submittedCards: UtCard[]): UtSbcEvaluation {
   const avgOverall = averageOverall(submittedCards);
   const chemistry = computeUtChemistry(submittedCards).total;
@@ -107,10 +114,7 @@ export function evaluateSbc(sbc: UtSbc, submittedCards: UtCard[]): UtSbcEvaluati
   if (problem) reasons.push(problem);
   if (avgOverall < sbc.minOverall) reasons.push(`Overall médio ${avgOverall} de ${sbc.minOverall}.`);
   if (chemistry < sbc.minChemistry) reasons.push(`Química ${chemistry} de ${sbc.minChemistry}.`);
-  const matching = submittedCards.filter((c) => (!sbc.requiredNationality || c.nationality === sbc.requiredNationality)
-    && (!sbc.requiredRarity || rarityRank(c.rarity) >= rarityRank(sbc.requiredRarity))
-    && (!sbc.requiredClubIds || sbc.requiredClubIds.includes(c.realClubId))
-    && (!sbc.requiredMaxAge || c.age <= sbc.requiredMaxAge)).length;
+  const matching = submittedCards.filter((c) => matchesSbc(sbc, c)).length;
   if (matching < sbc.requiredMinPlayers) {
     const what = [
       sbc.requiredNationality && `nacionalidade ${sbc.requiredNationality}`, sbc.requiredMaxAge && `até ${sbc.requiredMaxAge} anos`,
