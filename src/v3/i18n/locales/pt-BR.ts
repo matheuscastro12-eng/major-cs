@@ -2521,4 +2521,7 @@ export default {
   "fm.staff.next": "Próximo bloco: {day}, {label}",
   "fm.staff.done": "Feito",
   "fm.staff.locked": "O treino desta semana já começou. A agenda volta a mudar na segunda.",
+  "fm.nav.team": "Time",
+  "fm.nav.club": "Clube",
+  "fm.nav.world": "Mundo",
 } as const;

@@ -2522,5 +2522,8 @@ const catalog: Catalog = {
   "fm.staff.next": "下一项：{day}，{label}",
   "fm.staff.done": "完成",
   "fm.staff.locked": "本周训练已开始。日程将在周一重新开放。",
+  "fm.nav.team": "队伍",
+  "fm.nav.club": "俱乐部",
+  "fm.nav.world": "世界",
 };
 export default catalog;

@@ -3,7 +3,7 @@ import { ScoutingPanel, LockerRoomPanel } from "./career/Depth";
 import StaffSchedulePanel from "./career/StaffSchedulePanel";
 import { Press } from "./career/Pressure";
 import { Icon } from "./CsIcons";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useId } from "react";
 import type { ReactNode } from "react";
 import * as F from "../engine/career/fmCareer";
 import { REAL_CLUBS } from "../data/realTeams";
@@ -152,25 +152,38 @@ export default function Manager(props: Props) {
   return <FmShell {...props} s={s} />;
 }
 
-/** Destinos do menu, em ordem. */
-const PAGES: { id: PageId; label: string; icon: string; href?: string }[] = [
-  { id: "hub", label: tk("fm.overview.title"), icon: "Início" },
-  { id: "inbox", label: tk("career.caixaDeEntrada"), icon: "Envelope" },
-  { id: "elenco", label: tk("career.elenco"), icon: "Equipe" },
-  { id: "tatica", label: tk("career.taticaMapPool"), icon: "Tática" },
-  { id: "calendario", label: tk("career.calendario"), icon: "Calendário" },
+/** Destinos do menu, por assunto. O primeiro grupo é a semana e dispensa título. */
+type NavItem = { id: PageId; label: string; icon: string; href?: string };
+const NAV: { title?: string; items: NavItem[] }[] = [
   {
-    id: "hltv",
-    label: tk("career.hltvTorneios"),
-    icon: "MAJOR",
-    href: "hltv/noticias",
+    items: [
+      { id: "hub", label: tk("fm.overview.title"), icon: "Início" },
+      { id: "inbox", label: tk("career.caixaDeEntrada"), icon: "Envelope" },
+      { id: "calendario", label: tk("career.calendario"), icon: "Calendário" },
+    ],
   },
-  { id: "olheiros", label: tk("career.olheiros"), icon: "Olheiro" },
-  { id: "vestiario", label: tk("career.vestiario"), icon: "Equipe" },
-  { id: "staff", label: tk("career.comissaoEAgenda"), icon: "Calendário" },
-  { id: "mercado", label: tk("career.mercado"), icon: "Olheiro" },
-  { id: "sala", label: tk("career.salaDeDemo"), icon: "Filme" },
-  { id: "diretoria", label: tk("career.diretoriaFinancas"), icon: "Caixa" },
+  {
+    title: tk("fm.nav.team"),
+    items: [
+      { id: "elenco", label: tk("career.elenco"), icon: "Equipe" },
+      { id: "tatica", label: tk("career.taticaMapPool"), icon: "Tática" },
+      { id: "sala", label: tk("career.salaDeDemo"), icon: "Filme" },
+      { id: "vestiario", label: tk("career.vestiario"), icon: "Camisa" },
+      { id: "staff", label: tk("career.comissaoEAgenda"), icon: "Folha" },
+    ],
+  },
+  {
+    title: tk("fm.nav.club"),
+    items: [
+      { id: "mercado", label: tk("career.mercado"), icon: "Mercado" },
+      { id: "olheiros", label: tk("career.olheiros"), icon: "Olheiro" },
+      { id: "diretoria", label: tk("career.diretoriaFinancas"), icon: "Caixa" },
+    ],
+  },
+  {
+    title: tk("fm.nav.world"),
+    items: [{ id: "hltv", label: tk("career.hltvTorneios"), icon: "MAJOR", href: "hltv/noticias" }],
+  },
 ];
 
 function FmShell({
@@ -382,6 +395,7 @@ function SideNav({
   onPhone: () => void;
 }) {
   const { t } = useI18n();
+  const navId = useId();
   const c = w.club,
     board = w.board,
     hltvRow = world.ranking.find((r) => r.clubId === c.id),
@@ -431,6 +445,7 @@ function SideNav({
           <a href="#perfil">{t("career.perfil")}</a>
           <a href="#hltv/noticias">{t("app.hltvVivo")}</a>
           <a href="#hltv/hall">{t("app.hallDaFama")}</a>
+          <a href="#carreira/novo">{t("career.novoSave")}</a>
         </div>
       </details>
       <div className="fm-club" style={{ ["--club" as string]: c.primaryColor }}>
@@ -456,7 +471,7 @@ function SideNav({
             </dd>
           </div>
           <div>
-            <dt>{t("career.confiancaDaDiretoria")}</dt>
+            <dt title={t("career.confiancaDaDiretoria")}>{t("hltv.diretoria")}</dt>
             <dd className={board.confidence < 40 ? "bad" : ""}>
               {Math.round(board.confidence)}
               <small>/100</small>
@@ -475,37 +490,38 @@ function SideNav({
         />
       </div>
       <nav className="fm-nav" aria-label={t("career.secoesDoManager")}>
-        {PAGES.map((p) => {
-          const badge = counts[p.id],
-            n = badge?.n ?? 0;
-          return (
-            <a
-              key={p.id}
-              className="fm-nav-link"
-              href={"#carreira/" + (p.href ?? p.id)}
-              aria-current={page === p.id ? "page" : undefined}
-              aria-label={td(p.label) +
-                (n
-                  ? `, ${n} ${badge!.label}`
-                  : badge?.risk
-                    ? t("career.atencao", { label: td(badge.label) })
-                    : "")}
-              title={badge?.risk ? td(badge.label) : undefined}
-            >
-              <Icon name={p.icon} size={18} />
-              <span>{td(p.label)}</span>
-              {n > 0 && <span className="fm-count">{n}</span>}
-              {badge?.risk && (
-                <span className="fm-risk" aria-hidden="true">
-                  !
-                </span>
-              )}
-            </a>
-          );
-        })}
-      </nav>
-      <div className="fm-tools">
-        {world.life && (
+        {NAV.map((group, g) => (
+          <div className="fm-nav-group" key={g} role="group" aria-labelledby={group.title && `${navId}-${g}`}>
+            {group.title && <h2 id={`${navId}-${g}`}>{td(group.title)}</h2>}
+            {group.items.map((p) => {
+              const badge = counts[p.id],
+                n = badge?.n ?? 0;
+              return (
+                <a
+                  key={p.id}
+                  className="fm-nav-link"
+                  href={"#carreira/" + (p.href ?? p.id)}
+                  aria-current={page === p.id ? "page" : undefined}
+                  aria-label={td(p.label) +
+                    (n
+                      ? `, ${n} ${badge!.label}`
+                      : badge?.risk
+                        ? t("career.atencao", { label: td(badge.label) })
+                        : "")}
+                  title={badge?.risk ? td(badge.label) : undefined}
+                >
+                  <Icon name={p.icon} size={18} />
+                  <span>{td(p.label)}</span>
+                  {n > 0 && <span className="fm-count">{n}</span>}
+                  {badge?.risk && (
+                    <span className="fm-risk" aria-hidden="true">
+                      !
+                    </span>
+                  )}
+                </a>
+              );
+            })}
+            {g === NAV.length - 1 && world.life && (
           <button
             className="fm-nav-link"
             onClick={onPhone}
@@ -516,10 +532,10 @@ function SideNav({
             {unreadPhone > 0 && <span className="fm-count">{unreadPhone}</span>}
           </button>
         )}
-        <a className="fm-nav-link" href="#carreira/novo">
-          <Icon name="NovoSave" size={18} />
-          <span>{t("career.novoSave")}</span>
-        </a>
+          </div>
+        ))}
+      </nav>
+      <div className="fm-tools">
         {(controls || profile) && (
           <div className="fm-tool-row">
             {controls}

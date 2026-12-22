@@ -2522,5 +2522,8 @@ const catalog: Catalog = {
   "fm.staff.next": "Próximo bloco: {day}, {label}",
   "fm.staff.done": "Feito",
   "fm.staff.locked": "O treino desta semana já começou. A agenda volta a abrir na segunda.",
+  "fm.nav.team": "Equipa",
+  "fm.nav.club": "Clube",
+  "fm.nav.world": "Mundo",
 };
 export default catalog;

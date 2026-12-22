@@ -53,3 +53,4 @@
 - Revisão: 1440×900, 1280×800 e 390×844 sem rolagem lateral e sem erro no console; contraste medido em 9 sedes, claro e escuro, sem falha; alvos de 44 px no celular. Venda, adiamento, recarga, delegação, veto, Espaço, Esc e Enter exercidos no navegador.
 - `/unslop`: ok. Exceções do sistema: títulos em caixa alta e peso 800.
 - Não testado: celular e leitor de tela reais, zoom de 200%.
+- Barra lateral (pedido do Matheus na mesma sessão, feita pelo Opus porque os créditos do Astra acabaram): 13 destinos em quatro grupos (semana, Time, Clube, Mundo), clube em bloco compacto, sede, tema, som, idioma e perfil numa linha de ícones, Novo Save no menu do logo. Em 1280×800 tudo aparece sem rolar; antes a lista cortava no oitavo item em 1440×900.
