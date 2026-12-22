@@ -32,7 +32,7 @@ describe("simulação rápida do Manager", () => {
       expect(next.hltv.tallies[p.playerId]).toEqual([1, ...[p.rating, p.adr, p.kast, p.impact].map(x => Math.round(x * 100) / 100), p.clutches]);
     if (team === "furia") {
       expect(next.hltv.tallies["furia-fallen"]).toEqual([1, 1.02, 70.84, 70.36, 1, 1]);
-      expect(next.hltv.tallies["mongolz-blitz"]).toEqual([2, 1.93, 132.95, 136.85, 1.95, 0]);
+      expect(next.hltv.tallies["furia-molodoy"]).toEqual([1, 1.17, 79.13, 73.69, 1.29, 0]);
     }
     const rounds = F.quickRounds(report);
     expect(rounds.filter((r) => r.mine)).toHaveLength(scoreUser);
