@@ -12,7 +12,7 @@ import type { ProfileMatch } from "../engine/profile";
 import type { LiveMatchState } from "../types";
 import { MAP_TACTICAL_PLANS } from "../data/maps";
 import { playPackReveal } from "../audio/soundEngine";
-import { ShellHead, Tabs } from "./ui";
+import UtCabin from "./ut/UtCabin";
 import ArenaPanel from "./ut/ArenaPanel";
 import { cardSticker } from "./ut/adapters";
 import CapsulePanel from "./ut/CapsulePanel";
@@ -23,6 +23,7 @@ import SwissPanel from "./ut/SwissPanel";
 import TotwPanel from "./ut/TotwPanel";
 const Live = lazy(() => import("./LiveMatchScreen"));
 type Props = {
+  tools?: React.ReactNode;
   s: U.UtState | null;
   set: Dispatch<SetStateAction<U.UtState | null>>;
   tab: string;
@@ -267,6 +268,7 @@ function Online({
   );
 }
 export default function UT({
+  tools,
   s,
   set,
   tab,
@@ -356,47 +358,7 @@ export default function UT({
     say(r.message);
   }
   return (
-    <main className="utShell">
-      <ShellHead
-        mark={s.clubTag}
-        label="Ultimate Team"
-        title={s.clubName}
-        stats={[
-          ["Moedas", s.utCoins.toLocaleString("pt-BR")],
-          ["Divisão", s.division.replace("DIV_", "").replace("ELITE", "Elite")],
-          ["Elo Rivals", s.elo],
-        ]}
-      />
-      <Tabs
-        label="Ultimate Team"
-        base="#ut/"
-        value={tab}
-        items={[
-          { id: "elenco", label: "Elenco e química" },
-          { id: "competitivo", label: "Competitivo" },
-          { id: "passe", label: "Passe e Battles" },
-          { id: "arena", label: "Arena PvP" },
-          { id: "suico", label: "Suíço" },
-          { id: "totw", label: "Seleção da Semana" },
-          { id: "evolucoes", label: "EVO e Lendas" },
-          {
-            id: "capsulas",
-            label: "Cápsulas",
-            badge: Object.values(s.unopenedCapsules ?? {}).reduce(
-              (a, b) => a + b,
-              0,
-            ),
-          },
-          {
-            id: "packs",
-            label: "Packs",
-            badge: Object.values(s.unopenedPacks).reduce((a, b) => a + b, 0),
-          },
-          { id: "dmes", label: "DME" },
-          { id: "mercado", label: "Mercado" },
-          { id: "online", label: "Rivals ao vivo" },
-        ]}
-      />
+    <UtCabin s={s} tab={tab} tools={tools}>
       {s.liveMatch && (
         <a className="action" href="#ut/partida">
           Retomar partida
@@ -474,6 +436,6 @@ export default function UT({
       ) : (
         <SquadPanel s={s} run={run} />
       )}
-    </main>
+    </UtCabin>
   );
 }

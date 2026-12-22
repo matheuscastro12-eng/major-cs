@@ -21,6 +21,7 @@ export function CardPortrait({
     <>
       <div className="foilPhoto">
         <Portrait
+          ut
           nick={nick}
           originalClubId={club}
           displayClubId={club}

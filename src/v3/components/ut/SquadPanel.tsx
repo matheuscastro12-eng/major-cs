@@ -54,6 +54,7 @@ export default function SquadPanel({ s, run }: { s: U.UtState; run: Run }) {
         <div className="stars">
           {U.teamOfTheWeek(week).map((p) => (
             <Portrait
+              ut
               key={p.playerId}
               nick={p.nick}
               displayClubId={cardClubs.get(p.playerId) ?? ""}

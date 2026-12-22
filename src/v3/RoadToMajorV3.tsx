@@ -256,7 +256,7 @@ export default function RoadToMajorV3() {
         } as CSSProperties
       }
     >
-      {!managerShell && !broadcasting && (
+      {!managerShell && !(mode === "ut" && u) && !broadcasting && (
         <header>
           <a
             className="brand"
@@ -360,6 +360,12 @@ export default function RoadToMajorV3() {
         <Solo s={s} set={solo} nick={p.nick} tab={tab} sub={sub} />
       ) : mode === "ut" ? (
         <UT
+          tools={
+            <>
+              {controls}
+              {pill}
+            </>
+          }
           s={u}
           set={ut}
           tab={tab}

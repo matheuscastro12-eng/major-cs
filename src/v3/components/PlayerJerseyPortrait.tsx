@@ -1,4 +1,5 @@
 import { useState } from "react";
+import liquipediaLocal from "../data/liquipediaLocal";
 import photos from "../../data/bo3-photos.json";
 import AcademyPortraitSvg from "./AcademyPortraitSvg";
 import { REAL_CLUBS, getClubById } from "../data/realTeams";
@@ -37,7 +38,9 @@ export function PlayerJerseyPortrait({
   showOrgBadge = false,
   playerId,
   clubs,
+  ut = false,
 }: {
+  ut?: boolean;
   nick: string;
   originalClubId?: string;
   displayClubId: string;
@@ -57,7 +60,12 @@ export function PlayerJerseyPortrait({
     if (cached.has(local) && !bad.includes(local)) return local;
     return bad.includes(url) ? undefined : url;
   };
-  const own = photo(nick),
+  // Sem foto bo3: usa a foto real da Liquipedia salva localmente (só nas cartas do UT).
+  const local = ut && !urls.has(key(nick)) ? liquipediaLocal[key(nick)] : undefined;
+  const secondary = local && cached.has(local) ? local : undefined;
+  const own =
+      photo(nick) ??
+      (secondary && !bad.includes(secondary) ? secondary : undefined),
     donor = getClubById(displayClubId)
       ?.players.filter((p) => p.isStarter)
       .sort(
@@ -72,7 +80,8 @@ export function PlayerJerseyPortrait({
       .find(Boolean);
   const full =
     own &&
-    (!displayClubId ||
+    (ut ||
+      !displayClubId ||
       (originalClubId ?? origin.get(key(nick))) === displayClubId ||
       displayClubId === "free-agent");
   // Rosto próprio de outro clube só entra se houver um corpo com a camisa atual.
@@ -100,16 +109,39 @@ export function PlayerJerseyPortrait({
   );
   return (
     <span className={"portrait " + size} role="img" aria-label={nick}>
-      {!shown && (
-        <AcademyPortraitSvg
-          nick={nick}
-          playerId={playerId}
-          club={
-            getClubById(displayClubId, clubs) ?? getClubById(displayClubId)
-          }
-          small={size === "sm"}
-        />
-      )}
+      {!shown &&
+        (ut ? (
+          <svg className="drawn" viewBox="0 0 120 120" aria-hidden="true">
+            <path
+              fill="#394654"
+              stroke="#8796a5"
+              strokeWidth=".7"
+              d="M4 120l4-25q1-7 10-11l26-11 2-13-6-12-3-1-3-13 3-1Q33 5 60 5t23 28l3 1-3 13-3 1-6 12 2 13 26 11q9 4 10 11l4 25"
+            />
+            <path
+              fill="#1b2531"
+              d="M46 59q14 14 28 0l2 14 26 11q9 4 10 11l4 25H4l4-25q1-7 10-11l26-11z"
+            />
+            <path
+              fill="none"
+              stroke={
+                getClubById(displayClubId)?.primaryColor || "var(--accent)"
+              }
+              strokeWidth="3"
+              opacity=".6"
+              d="M15 88l27-12q18 21 36 0l27 12"
+            />
+          </svg>
+        ) : (
+          <AcademyPortraitSvg
+            nick={nick}
+            playerId={playerId}
+            club={
+              getClubById(displayClubId, clubs) ?? getClubById(displayClubId)
+            }
+            small={size === "sm"}
+          />
+        ))}
       {full
         ? layer(own!)
         : layers.length > 0 && (

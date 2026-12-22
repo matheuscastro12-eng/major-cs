@@ -228,6 +228,7 @@ export default function ArenaPanel({
                 return (
                   c && (
                     <Portrait
+                      ut
                       key={id}
                       size="sm"
                       nick={c.nick}
