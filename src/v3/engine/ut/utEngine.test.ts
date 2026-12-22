@@ -106,7 +106,7 @@ describe('química 0 a 33', () => {
   });
 
   it('estranhos na mesma função dão zero ou quase', () => {
-    const clash = computeUtChemistry(cards('base-vitality-zywoo', 'base-mouz-torzsi', 'base-g2-sunpayus', 'base-virtuspro-b1st', 'base-furia-molodoy'));
+    const clash = computeUtChemistry(cards('base-vitality-zywoo', 'base-mouz-torzsi', 'base-g2-r1nkle', 'base-virtuspro-b1st', 'base-furia-molodoy'));
     expect(clash.breakdown).toMatchObject({ nationalityLinks: 0, clubLinks: 0, roleBonus: 0 });
     // Só o dono da função pontua.
     expect(clash.total).toBe(1);
@@ -194,24 +194,24 @@ describe('packs', () => {
 
 describe('DMEs', () => {
   const sbc = (id: string) => UT_SBC_CATALOG.find((x) => x.id === id)!;
-  const u23 = () => cards('base-fa-nicks', 'base-fa-juve', 'base-fa-mlhzin', 'base-fa-nqz', 'base-fa-danoco');
+  const u23 = () => cards('base-fa-nicks', 'base-fa-juve', 'base-fa-mlhzin', 'base-mibr-nqz', 'base-fa-danoco');
 
   it('explica cada critério que falta', () => {
-    const weak = evaluateSbc(sbc('lenda-do-major'), cards('base-fa-nicks', 'base-fa-juve', 'base-fa-mlhzin', 'base-fa-nqz', 'base-fa-danoco'));
+    const weak = evaluateSbc(sbc('lenda-do-major'), cards('base-fa-nicks', 'base-fa-juve', 'base-fa-mlhzin', 'base-mibr-nqz', 'base-fa-danoco'));
     expect(weak.valid).toBe(false);
     expect(weak.reasons.join(' ')).toMatch(/Overall médio/);
     expect(weak.reasons.join(' ')).toMatch(/0 de 3 cartas com raridade MVP EVENTO/);
     expect(evaluateSbc(sbc('base-ao-palco'), u23().slice(0, 4)).reasons[0]).toMatch(/cinco cartas/);
     // Danoco tem 29 anos: quatro sub-23 bastam, três não.
     expect(evaluateSbc(sbc('brasil-sub23'), u23()).valid).toBe(true);
-    const old = evaluateSbc(sbc('brasil-sub23'), cards('base-fa-nicks', 'base-fa-lucas1', 'base-fa-mlhzin', 'base-fa-nqz', 'base-fa-wood7'));
+    const old = evaluateSbc(sbc('brasil-sub23'), cards('base-fa-nicks', 'base-fa-lucas1', 'base-fa-mlhzin', 'base-mibr-nqz', 'base-fa-wood7'));
     expect(old.reasons.some((r) => r.startsWith('3 de 4'))).toBe(true);
   });
 
   it('todos os DMEs têm solução com cartas do catálogo', () => {
     const solutions: Record<string, string[]> = {
-      'base-ao-palco': ['base-fa-nicks', 'base-fa-juve', 'base-fa-mlhzin', 'base-fa-nqz', 'base-fa-danoco'],
-      'brasil-sub23': ['base-fa-nicks', 'base-fa-juve', 'base-fa-mlhzin', 'base-fa-nqz', 'base-fa-danoco'],
+      'base-ao-palco': ['base-fa-nicks', 'base-fa-juve', 'base-fa-mlhzin', 'base-mibr-nqz', 'base-fa-danoco'],
+      'brasil-sub23': ['base-fa-nicks', 'base-fa-juve', 'base-fa-mlhzin', 'base-mibr-nqz', 'base-fa-danoco'],
       'tier1-europa': ['base-vitality-apex', 'base-vitality-zywoo', 'base-vitality-flamez', 'base-vitality-ropz', 'base-vitality-mezii'],
       'lenda-do-major': ['mvp-furia-fallen', 'base-furia-molodoy', 'base-furia-yekindar', 'mvp-furia-kscerato', 'mvp-furia-yuurih'],
     };
@@ -377,14 +377,14 @@ describe('cápsulas e contrato de troca', () => {
   });
 
   it('cinco ou dez iguais sobem uma raridade, sem virar moeda', () => {
-    const five = cards('base-fa-nicks', 'base-fa-juve', 'base-fa-mlhzin', 'base-fa-nqz', 'base-fa-danoco');
+    const five = cards('base-fa-nicks', 'base-fa-juve', 'base-fa-mlhzin', 'base-mibr-nqz', 'base-fa-danoco');
     const s = give(club(), ...five);
     const ids = five.map((c) => c.id);
     const done = tradeUp(s, ids, 3);
     expect(done.card).toMatchObject({ rarity: 'DESTAQUE', untradeable: true, quickSellCoins: 0 });
     expect(done.state.clubCards).toHaveLength(s.clubCards.length - 4);
     expect(done.state.utCoins).toBe(s.utCoins);
-    const ten = [...five, ...cards('base-fa-nicks', 'base-fa-juve', 'base-fa-mlhzin', 'base-fa-nqz', 'base-fa-danoco')];
+    const ten = [...five, ...cards('base-fa-nicks', 'base-fa-juve', 'base-fa-mlhzin', 'base-mibr-nqz', 'base-fa-danoco')];
     const median = UT_CARD_CATALOG.filter((t) => t.rarity === 'DESTAQUE').map((t) => t.overall).sort((a, b) => a - b);
     expect(tradeUp(give(club(), ...ten), ten.map((c) => c.id), 3).card!.overall).toBeGreaterThanOrEqual(median[Math.floor(median.length / 2) - 1]);
 
@@ -412,7 +412,7 @@ describe('química de CS', () => {
 
   it('sem IGL e com dois AWPers, cada erro custa o publicado', () => {
     const right = cards('lenda-fallen', 'lenda-cogu', 'lenda-fer', 'lenda-coldzera', 'lenda-taco');
-    const twoAwps = [card('base-fa-nqz'), ...right.slice(1)];
+    const twoAwps = [card('base-fa-naitte'), ...right.slice(1)];
     expect(twoAwps.filter((c) => c.role === 'AWP')).toHaveLength(2);
     const chem = computeCsChemistry(twoAwps);
     expect(chem.penalties.map((p) => [p.code, p.points])).toEqual([['SEM_IGL', -NO_IGL_PENALTY], ['DOIS_AWPERS', -DOUBLE_AWP_PENALTY]]);
@@ -423,9 +423,9 @@ describe('química de CS', () => {
 
   it('IGL ou coach bilíngue traduz para quem não fala o idioma do time', () => {
     // Três brasileiros, FalleN com inglês, e dev1ce que só fala dinamarquês e inglês.
-    const mixed = cards('lenda-fallen', 'lenda-dev1ce', 'base-fa-nqz', 'base-fa-mlhzin', 'base-fa-danoco');
+    const mixed = cards('lenda-fallen', 'lenda-dev1ce', 'base-mibr-nqz', 'base-fa-mlhzin', 'base-fa-danoco');
     expect(codes(mixed)).toEqual(expect.arrayContaining(['IDIOMAS_MISTOS', 'IGL_BILINGUE']));
-    const monoglot = cards('base-fa-nicks', 'lenda-dev1ce', 'base-fa-nqz', 'base-fa-mlhzin', 'base-fa-danoco');
+    const monoglot = cards('base-fa-nicks', 'lenda-dev1ce', 'base-mibr-nqz', 'base-fa-mlhzin', 'base-fa-danoco');
     expect(languagesOf(monoglot.find((c) => c.role === 'IGL')!)).toEqual(['PT-BR']);
     expect(codes(monoglot)).not.toContain('IGL_BILINGUE');
     expect(codes(monoglot, { coachId: 'zews' })).toContain('COACH_BILINGUE');
@@ -523,7 +523,7 @@ describe('Cria da Base', () => {
 
     // Presa à trilha, não vai para DME nem contrato.
     const benched = setSquadCard(s, mine.role, null).state;
-    const four = cards('base-fa-nicks', 'base-fa-juve', 'base-fa-mlhzin', 'base-fa-nqz');
+    const four = cards('base-fa-nicks', 'base-fa-juve', 'base-fa-mlhzin', 'base-mibr-nqz');
     expect(completeSbc(give(benched, ...four), 'base-ao-palco', [...four.map((c) => c.id), evolved.id]).message).toMatch(/Cria da Base/);
     expect(quickSellCards(benched, [evolved.id]).ok).toBe(false);
   });

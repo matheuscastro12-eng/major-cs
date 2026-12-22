@@ -3,10 +3,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { MapId, MapMeta } from '../../types.ts';
-import { MAP_SUN_DIRECTION, MAP_THEMES } from './mapThemes.ts';
+import { DEFAULT_SKY, MAP_SUN_DIRECTION, MAP_THEMES } from './mapThemes.ts';
 import type { MapTheme, PbrKind } from './mapThemes.ts';
+import { prepareMapVisual } from './mapVisual.ts';
 import type { MapBake, MapLightData, MapNavData } from './navPaths.ts';
-import { createPatternTexture, createSurfaceTextures, loadPbrTextures, PBR_INFO, seeded, tileNoise, tryCanvas } from './textures.ts';
+import { createPatternTexture, createSurfaceTextures, loadPbrTextures, loadSkyPhoto, PBR_INFO, seeded, tileNoise, tryCanvas } from './textures.ts';
 import type { PbrTextures, Rand, SurfaceTextures } from './textures.ts';
 
 /** AABBs sólidas do mapa, tiradas da mesma malha que esta cena desenha. */
@@ -66,7 +67,7 @@ interface SurfaceUniforms {
   uWallDiff: { value: THREE.Texture };
   uWallRough: { value: THREE.Texture };
   uWallAo: { value: THREE.Texture };
-  /** 1 quando a foto da alvenaria traz ao.jpg; 0 usa os vãos escuros da própria foto. */
+  /** 1 quando a foto da alvenaria traz ao.webp; 0 usa os vãos escuros da própria foto. */
   uWallAoMix: { value: number };
   uPlasterDiff: { value: THREE.Texture };
   uPlasterNormal: { value: THREE.Texture };
@@ -139,10 +140,12 @@ float surfaceRough;
 float surfaceAo;
 float hash31(vec3 p) { return fract(sin(dot(p, vec3(12.99, 78.23, 37.72))) * 43758.55); }
 // Foto dividida pela própria média: fica o desenho e parte da cor dela, e o tema do mapa manda no tom.
-vec3 photo(sampler2D map, vec2 uv, vec3 mean) {
+// Gradiente explícito: a leitura acontece dentro de um desvio, onde a derivada automática não vale.
+vec3 photo(sampler2D map, vec2 uv, vec2 dx, vec2 dy, vec3 mean) {
   // Segunda leitura em outra escala e girada: quebra a repetição em parede grande e piso aberto.
-  vec3 near = texture2D(map, uv).rgb / mean;
-  vec3 far = texture2D(map, mat2(0.8, 0.6, -0.6, 0.8) * uv * 0.31).rgb / mean;
+  const mat2 turn = mat2(0.8, 0.6, -0.6, 0.8);
+  vec3 near = textureGrad(map, uv, dx, dy).rgb / mean;
+  vec3 far = textureGrad(map, turn * uv * 0.31, turn * dx * 0.31, turn * dy * 0.31).rgb / mean;
   vec3 c = min(near * mix(vec3(1.0), far, 0.35), vec3(2.2));
   return mix(vec3(dot(c, vec3(0.333))), c, 0.4);
 }
@@ -180,23 +183,29 @@ const SURFACE_BODY = /* glsl */ `
   vec3 wallPhoto = vec3(1.0);
   vec3 plasterPhoto = vec3(1.0);
   vec3 groundPhoto = vec3(1.0);
+  vec2 wallDx = dFdx(wallPhotoUv), wallDy = dFdy(wallPhotoUv);
+  vec2 plasterDx = dFdx(plasterPhotoUv), plasterDy = dFdy(plasterPhotoUv);
+  vec2 groundDx = dFdx(groundPhotoUv), groundDy = dFdy(groundPhotoUv);
+  // Cada pixel lê só as fotos da camada que ele mostra: piso não lê parede, reboco inteiro não lê alvenaria.
+  bool onWall = isFloor < 0.5;
   if (uPbr > 0.0) {
-    wallPhoto = photo(uWallDiff, wallPhotoUv, uWallMean.rgb);
-    wallPhoto = mix(wallPhoto, vec3(mix(1.0, dot(wallPhoto, vec3(0.333)), 0.45)), uWallCalm);
-    plasterPhoto = photo(uPlasterDiff, plasterPhotoUv, uPlasterMean.rgb);
-    groundPhoto = photo(uGroundDiff, groundPhotoUv, uGroundMean.rgb);
+    if (onWall) {
+      wallPhoto = photo(uWallDiff, wallPhotoUv, wallDx, wallDy, uWallMean.rgb);
+      wallPhoto = mix(wallPhoto, vec3(mix(1.0, dot(wallPhoto, vec3(0.333)), 0.45)), uWallCalm);
+    } else groundPhoto = photo(uGroundDiff, groundPhotoUv, groundDx, groundDy, uGroundMean.rgb);
   }
   float wallLight = mix(wall.r, 0.46, uPbr);
   float wallHeight = mix(wall.a, 0.25 + wallPhoto.g * 0.3, uPbr);
   // Reboco descascado: onde o ruído do mundo passa do limite, a alvenaria some sob a massa.
   float plaster = 0.0;
-  if (uPlaster > 0.0) {
+  if (uPlaster > 0.0 && onWall) {
     float n3 = vnoise(vWPos * 0.3) * 0.62 + vnoise(vWPos * 0.95 + 7.0) * 0.38;
     float edge = n3 + (wallHeight - 0.5) * 0.16;
     plaster = smoothstep(1.0 - uPlaster - 0.03, 1.0 - uPlaster + 0.03, edge) * (1.0 - isFloor);
     // Borda escura onde a massa quebra.
     wallLight *= 1.0 - 0.28 * (smoothstep(1.0 - uPlaster - 0.09, 1.0 - uPlaster - 0.02, edge) - plaster) * (1.0 - isFloor);
   }
+  if (uPbr > 0.0 && plaster > 0.0) plasterPhoto = photo(uPlasterDiff, plasterPhotoUv, plasterDx, plasterDy, uPlasterMean.rgb);
   wallColor = mix(wallColor, uPlasterColor * (0.86 + facade * 0.24), plaster);
   wallLight = mix(wallLight, 0.47 + (texture2D(uWallDetail, wallUv * 2.7 + 0.31).a - 0.5) * 0.08, plaster);
   vec3 groundColor = mix(uGroundColor, uGroundColor * vec3(0.72, 0.78, 0.7), ground.g);
@@ -210,20 +219,33 @@ const SURFACE_BODY = /* glsl */ `
   }
   diffuseColor.rgb *= base;
   surfaceRough = detail.b;
-  vec3 wn = texture2D(uWallNormal, mix(wallUv, wallPhotoUv, uPbr)).xyz * 2.0 - 1.0;
-  vec3 pn = mix(vec3(wn.xy * 0.15, 1.0), texture2D(uPlasterNormal, plasterPhotoUv).xyz * 2.0 - 1.0, uPbr);
-  wn = mix(wn, pn, plaster);
-  vec3 gn = texture2D(uGroundNormal, mix(floorUv, groundPhotoUv, uPbr)).xyz * 2.0 - 1.0;
+  vec3 wn = vec3(0.0, 0.0, 1.0);
+  vec3 gn = wn;
+  vec2 pbrRough = vec2(uWallMean.a, uGroundMean.a);
+  vec2 detailDx = mix(dFdx(wallUv), wallDx, uPbr), detailDy = mix(dFdy(wallUv), wallDy, uPbr);
+  vec2 floorDx = mix(dFdx(floorUv), groundDx, uPbr), floorDy = mix(dFdy(floorUv), groundDy, uPbr);
+  if (onWall) {
+    wn = textureGrad(uWallNormal, mix(wallUv, wallPhotoUv, uPbr), detailDx, detailDy).xyz * 2.0 - 1.0;
+    if (plaster > 0.0) {
+      vec3 pn = mix(vec3(wn.xy * 0.15, 1.0), textureGrad(uPlasterNormal, plasterPhotoUv, plasterDx, plasterDy).xyz * 2.0 - 1.0, uPbr);
+      wn = mix(wn, pn, plaster);
+    }
+    if (uPbr > 0.0 && plaster < 1.0) pbrRough.x = textureGrad(uWallRough, wallPhotoUv, wallDx, wallDy).g;
+  } else {
+    gn = textureGrad(uGroundNormal, mix(floorUv, groundPhotoUv, uPbr), floorDx, floorDy).xyz * 2.0 - 1.0;
+    if (uPbr > 0.0) pbrRough.y = textureGrad(uGroundRough, groundPhotoUv, groundDx, groundDy).g;
+  }
   if (uPbr > 0.0) {
     // Pedra e reboco ficam entre 0,72 e 0,94: a foto só dá a variação em volta disso.
-    float wr = 0.86 + (texture2D(uWallRough, wallPhotoUv).g - uWallMean.a) * 0.6;
-    float gr = 0.88 + (texture2D(uGroundRough, groundPhotoUv).g - uGroundMean.a) * 0.6;
+    float wr = 0.86 + (pbrRough.x - uWallMean.a) * 0.6;
+    float gr = 0.88 + (pbrRough.y - uGroundMean.a) * 0.6;
     surfaceRough = mix(surfaceRough, clamp(mix(mix(wr, 0.9, plaster), gr, isFloor), 0.72, 0.95), uPbr);
   }
   // Vão entre as pedras: da foto de oclusão, quando existe, ou do que é escuro na foto de cor.
   vec3 cavityPhoto = mix(mix(wallPhoto, plasterPhoto, plaster), groundPhoto, isFloor);
   float cavity = mix(0.74, 1.0, smoothstep(0.25, 0.7, dot(cavityPhoto, vec3(0.333))));
-  float wallAo = mix(cavity, texture2D(uWallAo, wallPhotoUv).r, uWallAoMix * (1.0 - plaster) * (1.0 - isFloor));
+  float aoMix = uWallAoMix * (1.0 - plaster) * (1.0 - isFloor);
+  float wallAo = aoMix > 0.0 ? mix(cavity, textureGrad(uWallAo, wallPhotoUv, wallDx, wallDy).r, aoMix) : cavity;
   surfaceAo = mix(1.0, wallAo, uPbr * 0.85);
   vec3 up = mix(vec3(0.0, 1.0, 0.0), vec3(0.0, 0.0, 1.0), isCeiling);
   vec3 side = mix(t, vec3(1.0, 0.0, 0.0), isCeiling);
@@ -615,6 +637,7 @@ export function createSkyDome(mapId: MapId, radius = 600): THREE.Mesh<THREE.Sphe
     depthWrite: false,
     fog: false,
     uniforms: {
+      photo: { value: null }, photoOn: { value: 0 }, photoTurn: { value: 0 },
       zenith: { value: new THREE.Color(sky.zenith) },
       middle: { value: new THREE.Color(sky.middle) },
       horizon: { value: new THREE.Color(sky.horizon) },
@@ -632,7 +655,8 @@ export function createSkyDome(mapId: MapId, radius = 600): THREE.Mesh<THREE.Sphe
     fragmentShader: /* glsl */ `
       varying vec3 vDir;
       uniform vec3 zenith, middle, horizon, glow, cloudColor, sun;
-      uniform float clouds;
+      uniform float clouds, photoOn, photoTurn;
+      uniform sampler2D photo;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(vec2 p) {
         vec2 i = floor(p), f = fract(p);
@@ -647,6 +671,17 @@ export function createSkyDome(mapId: MapId, radius = 600): THREE.Mesh<THREE.Sphe
       void main() {
         vec3 d = normalize(vDir);
         float h = max(d.y, 0.0);
+        if (photoOn > 0.5) {
+          vec2 uv = vec2((atan(d.z, d.x) - photoTurn) * 0.15915494 + 0.5, clamp(asin(h) * 0.63661977, 0.001, 0.999));
+          // Poeira no horizonte: a foto acaba em mar de nuvem, e a Dust2 em areia.
+          vec3 air = texture2D(photo, uv).rgb;
+          // Céu de deserto é mais claro e lavado que o da foto; a nuvem, que já é clara, quase não muda.
+          float light = dot(air, vec3(0.2126, 0.7152, 0.0722));
+          air = mix(air, middle, 0.45 * (1.0 - smoothstep(0.25, 0.7, light)));
+          vec3 dust = mix(horizon, air, smoothstep(0.0, 0.32, h));
+          gl_FragColor = linearToOutputTexel(vec4(dust, 1.0));
+          return;
+        }
         vec3 color = mix(horizon, middle, smoothstep(0.0, 0.22, h));
         color = mix(color, zenith, smoothstep(0.15, 0.85, h));
         float s = max(dot(d, sun), 0.0);
@@ -670,25 +705,25 @@ export function createSkyDome(mapId: MapId, radius = 600): THREE.Mesh<THREE.Sphe
   return mesh;
 }
 
-/** Direção (x, z) do sol dentro de sky_puresky_1k.hdr, em radianos. Medida no pixel mais claro da foto. */
-const HDR_SUN_YAW = 0.706;
 /** Teto de brilho: o disco do sol já é a luz direcional, e sem isto ele viraria pontos brancos no reflexo. */
 const HDR_PEAK = 14;
 
 /** Reflexo filtrado (PMREM) do céu HDR, girado para o sol da foto bater com o do mapa. */
-export function createSkyReflection(pmrem: THREE.PMREMGenerator, hdr: THREE.Texture, sun: readonly [number, number, number]): THREE.WebGLRenderTarget {
+export function createSkyReflection(pmrem: THREE.PMREMGenerator, hdr: THREE.Texture, sun: readonly [number, number, number], sunYaw = DEFAULT_SKY.sunYaw, ground: THREE.ColorRepresentation | null = null): THREE.WebGLRenderTarget {
   const scene = new THREE.Scene();
   const dome = new THREE.Mesh(new THREE.SphereGeometry(50, 48, 32), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, toneMapped: false,
-    uniforms: { map: { value: hdr }, turn: { value: Math.atan2(sun[2], sun[0]) - HDR_SUN_YAW }, peak: { value: HDR_PEAK } },
+    uniforms: { map: { value: hdr }, turn: { value: Math.atan2(sun[2], sun[0]) - sunYaw }, peak: { value: HDR_PEAK }, ground: { value: new THREE.Color(ground ?? 0) }, groundOn: { value: ground === null ? 0 : 1 } },
     vertexShader: 'varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: /* glsl */ `
       varying vec3 vDir;
-      uniform sampler2D map; uniform float turn; uniform float peak;
+      uniform sampler2D map; uniform float turn; uniform float peak; uniform vec3 ground; uniform float groundOn;
       void main() {
         vec3 d = normalize(vDir);
         vec2 uv = vec2(fract((atan(d.z, d.x) - turn) * 0.15915494 + 0.5), asin(clamp(d.y, -1.0, 1.0)) * 0.31830989 + 0.5);
-        gl_FragColor = vec4(min(textureLod(map, uv, 0.0).rgb, vec3(peak)), 1.0);
+        vec3 c = min(textureLod(map, uv, 0.0).rgb, vec3(peak));
+        // Embaixo do horizonte a foto é um espelho azul do céu; num mapa de areia quem reflete é o chão.
+        gl_FragColor = vec4(mix(c, ground, groundOn * smoothstep(0.02, -0.06, d.y)), 1.0);
       }`,
   }));
   scene.add(dome);
@@ -857,6 +892,8 @@ export interface EnvironmentOptions {
   /** Malha do mapa já pronta (parseMapMesh). */
   geometry: THREE.BufferGeometry;
   bake?: MapBake;
+  /** Mapa texturizado: toma o lugar da malha de colisão na tela. */
+  visual?: THREE.Object3D | null;
   radar?: THREE.Texture | null;
   quality?: Quality;
   venueColor?: THREE.ColorRepresentation;
@@ -890,6 +927,7 @@ export function createMapEnvironment(options: EnvironmentOptions): MapEnvironmen
   const group = new THREE.Group();
   group.name = `environment-${mapId}`;
   const size = options.textureSize ?? (quality === 'high' ? 512 : 256);
+  let disposed = false;
   const wall: SurfaceTextures = createSurfaceTextures(theme.wall.kind, size, 7);
   const ground: SurfaceTextures = createSurfaceTextures(theme.ground.kind, size, 23);
   const lightUniforms = createLightUniforms(bake.light, theme);
@@ -926,6 +964,11 @@ export function createMapEnvironment(options: EnvironmentOptions): MapEnvironmen
   mapMesh.name = 'map';
   mapMesh.castShadow = mapMesh.receiveShadow = true;
   group.add(mapMesh);
+  if (options.visual) {
+    // A malha de colisão segue valendo para raio e piso, só não é desenhada.
+    mapMesh.visible = false;
+    group.add(prepareMapVisual(options.visual, lightUniforms));
+  }
 
   const heightAt = createTerrainHeight(meta, bake.light, theme.terrain.relief, 31);
   const terrainMaterial = patchMaterial(
@@ -943,7 +986,7 @@ export function createMapEnvironment(options: EnvironmentOptions): MapEnvironmen
     mesh.name = 'horizon';
     group.add(mesh);
   }
-  const roofs = createRoofGeometry(bake.nav);
+  const roofs = options.visual ? null : createRoofGeometry(bake.nav);
   if (roofs) {
     const mesh = new THREE.Mesh(roofs, patchMaterial(
       new THREE.MeshStandardMaterial({ vertexColors: true }), lightUniforms, surface(theme.wall.accent, theme.wall.color, theme.wall.accent, 1.3, 0, { ground: theme.pbr.roof }),
@@ -955,6 +998,16 @@ export function createMapEnvironment(options: EnvironmentOptions): MapEnvironmen
 
   const sky = createSkyDome(mapId);
   group.add(sky);
+  let skyPhoto: THREE.Texture | null = null;
+  const skyView = theme.skyPhoto?.view;
+  if (skyView) void loadSkyPhoto(skyView).then((texture) => {
+    if (!texture || disposed) return texture?.dispose();
+    skyPhoto = texture;
+    const [x, , z] = MAP_SUN_DIRECTION[mapId];
+    sky.material.uniforms.photo.value = texture;
+    sky.material.uniforms.photoTurn.value = Math.atan2(z, x) - theme.skyPhoto!.sunYaw;
+    sky.material.uniforms.photoOn.value = 1;
+  });
 
   // ── Luzes ──
   const [minX, , minZ] = meta.bounds.min;
@@ -984,7 +1037,6 @@ export function createMapEnvironment(options: EnvironmentOptions): MapEnvironmen
   group.add(arena.group);
 
   // ── Fotos PBR: chegam depois do primeiro quadro e trocam todas de uma vez, para o mapa não mudar por partes ──
-  let disposed = false;
   const photos: PbrTextures[] = [];
   const kinds = [...new Set(surfaces.flatMap(({ layers }) => Object.values(layers)))];
   const release = (sets: (PbrTextures | null)[]) => sets.forEach((set) => set && Object.values(set).forEach((t: THREE.Texture) => t.dispose()));
@@ -1024,6 +1076,7 @@ export function createMapEnvironment(options: EnvironmentOptions): MapEnvironmen
       disposed = true;
       disposeTree(group);
       release(photos);
+      skyPhoto?.dispose();
       for (const set of [wall, ground]) {
         set.detail.dispose();
         set.normal.dispose();

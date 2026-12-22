@@ -97,11 +97,15 @@ function buildSide(side: Side): SideGeometry {
 
 // ─── Soldado animado ─────────────────────────────────────────────────────────
 
-/** Uniforme de cada lado: CT azul-marinho com viseira, TR areia e terracota sem ela. */
-const UNIFORM: Record<Side, { cloth: number; pants: number; vest: number; helmet: number }> = {
-  CT: { cloth: 0x4f6f9c, pants: 0x364660, vest: 0x26354d, helmet: 0x2f4260 },
-  TR: { cloth: 0xbd9460, pants: 0x8f8058, vest: 0x8a4a2c, helmet: 0xb08a55 },
+/** Uniforme de cada lado: CT marinho e ardósia com cobalto, TR deserto e carvão com âmbar. O colete escuro solta o TR do arenito. */
+const UNIFORM: Record<Side, { cloth: number; pants: number; vest: number; helmet: number; accent: number }> = {
+  CT: { cloth: 0x35548a, pants: 0x25324a, vest: 0x16223a, helmet: 0x22365c, accent: 0x4c8dff },
+  TR: { cloth: 0xa07c50, pants: 0x453f36, vest: 0x26231f, helmet: 0x6b5236, accent: 0xf5a623 },
 };
+/** Contorno frio ou quente na borda do corpo: separa o jogador da parede sem parecer aceso. */
+const RIM: Record<Side, number> = { CT: 0x5f9cff, TR: 0xffb347 };
+/** Silhueta por trás da parede, como no GOTV. */
+const XRAY: Record<Side, number> = { CT: 0x5b9cf5, TR: 0xf0a030 };
 /** m/s em que o pé não escorrega em cada clipe, medido no dedão durante o apoio. */
 export const CLIP_SPEED = { Walk: 1.6, Run: 4.4 } as const;
 const GAITS = ['Idle', 'Walk', 'Run'] as const;
@@ -117,7 +121,60 @@ export function gaitWeights(speed: number): Record<Gait, number> {
 /** Quanto acelerar um clipe para o pé acompanhar o chão. */
 export const clipRate = (gait: 'Walk' | 'Run', speed: number): number => THREE.MathUtils.clamp(speed / CLIP_SPEED[gait], 0.5, 1.7);
 
-interface SoldierAssets { gltf: GLTF; materials: Record<Side, THREE.MeshStandardMaterial>; visor: THREE.MeshStandardMaterial }
+interface SoldierAssets { gltf: GLTF; materials: Record<Side, THREE.MeshStandardMaterial>; visor: THREE.MeshStandardMaterial; xray: XrayMaterials }
+
+/** Marca no estêncil: aqui já há corpo à vista, ou a silhueta dele já foi desenhada. */
+const VISIBLE = 1;
+/** Corpo e arma depois do mapa: só assim a marca no estêncil é do que ficou mesmo à vista. */
+const BODY_ORDER = 1;
+
+/** Marca o que está à vista, para a silhueta nunca cair em cima de um corpo ou de uma arma. */
+export function markVisible(material: THREE.Material): void {
+  material.stencilWrite = true;
+  material.stencilRef = VISIBLE;
+  material.stencilZPass = THREE.ReplaceStencilOp;
+}
+
+/**
+ * Silhueta do GOTV: só passa onde há parede na frente. `fill` é o miolo quase transparente; `line`, o contorno:
+ * o mesmo corpo inflado dois pixels, desenhado só para fora do miolo.
+ */
+export function createXrayMaterial(side: Side, kind: 'fill' | 'line'): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthTest: true, depthFunc: THREE.GreaterDepth, depthWrite: false,
+    stencilWrite: true, stencilRef: 0, stencilFunc: THREE.EqualStencilFunc, stencilZPass: THREE.IncrementStencilOp,
+    uniforms: { tint: { value: new THREE.Color(XRAY[side]) }, grow: { value: kind === 'line' ? 0.0052 : 0 }, alpha: { value: kind === 'line' ? 0.9 : 0.13 } },
+    vertexShader: /* glsl */ `
+      #include <common>
+      #include <skinning_pars_vertex>
+      uniform float grow;
+      void main() {
+        #include <beginnormal_vertex>
+        #include <skinbase_vertex>
+        #include <skinnormal_vertex>
+        #include <begin_vertex>
+        #include <skinning_vertex>
+        vec4 mvPosition = modelViewMatrix * vec4(transformed, 1.0);
+        gl_Position = projectionMatrix * mvPosition;
+        vec2 out2 = (normalMatrix * objectNormal).xy;
+        gl_Position.xy += out2 / max(1e-4, length(out2)) * vec2(projectionMatrix[0][0] / projectionMatrix[1][1], 1.0) * grow * gl_Position.w;
+        // Um palmo de folga: chão sob a bota e a própria arma não contam como parede.
+        vec4 near = projectionMatrix * vec4(mvPosition.xyz * (1.0 - min(0.5, 0.28 / max(0.3, -mvPosition.z))), 1.0);
+        gl_Position.z = near.z / near.w * gl_Position.w;
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 tint; uniform float alpha;
+      void main() {
+        gl_FragColor = vec4(tint, alpha);
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
+export type XrayMaterials = Record<Side, readonly [fill: THREE.ShaderMaterial, line: THREE.ShaderMaterial]>;
+const createXrayMaterials = (): XrayMaterials => ({
+  TR: [createXrayMaterial('TR', 'fill'), createXrayMaterial('TR', 'line')], CT: [createXrayMaterial('CT', 'fill'), createXrayMaterial('CT', 'line')],
+});
 
 /** Pinta o uniforme por região do corpo na pose de repouso: a foto dá costura e dobra, o lado dá a cor. */
 function uniformMaterial(source: THREE.MeshStandardMaterial, side: Side, light: LightUniforms): THREE.MeshStandardMaterial {
@@ -126,11 +183,11 @@ function uniformMaterial(source: THREE.MeshStandardMaterial, side: Side, light: 
   const lit = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
     lit.call(material, shader, renderer);
-    Object.assign(shader.uniforms, { uCloth: tones.cloth, uPants: tones.pants, uVest: tones.vest, uHelmet: tones.helmet });
+    Object.assign(shader.uniforms, { uCloth: tones.cloth, uPants: tones.pants, uVest: tones.vest, uHelmet: tones.helmet, uAccent: tones.accent, uRim: { value: new THREE.Color(RIM[side]) }, uGlow: { value: side === 'CT' ? 0.3 : 0.17 } });
     // O repouso do modelo está em centímetros, de braços abertos, com Z para cima.
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBind;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBind = position;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vBind;\nuniform vec3 uCloth;\nuniform vec3 uPants;\nuniform vec3 uVest;\nuniform vec3 uHelmet;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vBind;\nuniform vec3 uCloth;\nuniform vec3 uPants;\nuniform vec3 uVest;\nuniform vec3 uHelmet;\nuniform vec3 uAccent;\nuniform vec3 uRim;\nuniform float uGlow;')
       .replace('#include <map_fragment>', `#include <map_fragment>
   float shade = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11));
   float torso = smoothstep(104.0, 107.0, vBind.z) * (1.0 - smoothstep(147.0, 150.0, vBind.z)) * (1.0 - smoothstep(18.0, 20.0, abs(vBind.x)));
@@ -139,9 +196,16 @@ function uniformMaterial(source: THREE.MeshStandardMaterial, side: Side, light: 
   tone = mix(mix(tone, uVest, torso), uHelmet, head);
   // Bota e luva seguem escuras.
   tone = mix(tone, vec3(0.05), max(1.0 - smoothstep(16.0, 20.0, vBind.z), smoothstep(72.0, 75.0, abs(vBind.x))) * 0.8);
-  diffuseColor.rgb = tone * clamp(shade * 3.4, 0.28, 1.2);`);
+  // Braçadeira e faixa do capacete na cor do lado: é o que se lê de longe.
+  float arm = smoothstep(27.0, 28.0, abs(vBind.x)) * (1.0 - smoothstep(34.0, 35.0, abs(vBind.x))) * step(120.0, vBind.z);
+  float band = smoothstep(171.0, 171.6, vBind.z) * (1.0 - smoothstep(173.6, 174.2, vBind.z));
+  float badge = max(arm, band);
+  diffuseColor.rgb = mix(tone * clamp(shade * 3.4, 0.28, 1.2), uAccent * clamp(shade * 3.0, 0.6, 1.1), badge);`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  float rimEdge = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 3.2);
+  totalEmissiveRadiance += uRim * rimEdge * uGlow + uAccent * badge * 0.12;`);
   };
-  material.customProgramCacheKey = () => 'rtm-soldier';
+  material.customProgramCacheKey = () => 'rtm-soldier-2';
   return material;
 }
 
@@ -181,19 +245,50 @@ export function reachWith(arm: Arm, target: THREE.Vector3, pole: THREE.Vector3):
   swing(arm.lower, c.sub(b), goal.sub(b));
 }
 
+/** O que o corpo faz além de andar. */
+export interface BodyPose {
+  /** 0 em pé, 1 agachado. */
+  crouch: number;
+  /** -1 a 1: passo de lado em relação ao olhar. */
+  strafe: number;
+}
+const UPRIGHT: BodyPose = { crouch: 0, strafe: 0 };
+/** Quanto o quadril desce agachado, em centímetros do esqueleto. */
+const CROUCH_HIPS_CM = 38;
+/** O quadril do modelo em pé fica a 106 cm; caído, a 15. */
+const FALLEN_HIPS_CM = 91;
+const COLLAPSE_SECONDS = 0.95;
+const smooth = (v: number) => THREE.MathUtils.smoothstep(v, 0, 1);
+
+interface Leg extends Arm { foot: THREE.Vector3; turn: THREE.Quaternion }
+
+/** Põe um osso numa orientação do mundo. */
+function orient(bone: THREE.Object3D, world: THREE.Quaternion): void {
+  bone.parent!.getWorldQuaternion(IK.parent);
+  bone.quaternion.copy(IK.parent.invert().multiply(world));
+  bone.updateMatrixWorld(true);
+}
+
 /** Um clone do soldado: esqueleto e mixer próprios, geometria e fotos divididas entre os dez. */
 export class SoldierBody {
   readonly root: THREE.Object3D;
   readonly right: Arm;
   readonly left: Arm;
+  private readonly hips: THREE.Object3D;
+  private readonly spine: THREE.Object3D;
   private readonly chest: THREE.Object3D;
+  private readonly neck: THREE.Object3D;
+  private readonly head: THREE.Object3D;
+  private readonly legs: { left: Leg; right: Leg };
   private readonly mixer: THREE.AnimationMixer;
   private readonly actions: Record<Gait, THREE.AnimationAction>;
   private readonly body: THREE.SkinnedMesh[] = [];
   private readonly visor: THREE.SkinnedMesh[] = [];
+  private readonly ghosts: THREE.SkinnedMesh[] = [];
   private readonly assets: SoldierAssets;
   private speed = 0;
-  private readonly rest = new THREE.Quaternion();
+  /** O que o mixer escreveu por último em cada osso que a pose mexe. */
+  private readonly rest: { bone: THREE.Object3D; q: THREE.Quaternion; p: THREE.Vector3 }[];
 
   constructor(assets: SoldierAssets) {
     this.assets = assets;
@@ -203,20 +298,43 @@ export class SoldierBody {
     this.root.traverse((object) => {
       if (!(object instanceof THREE.SkinnedMesh)) return;
       object.frustumCulled = false;
+      object.renderOrder = BODY_ORDER;
       if (/visor/i.test((object.material as THREE.Material).name)) {
         object.material = assets.visor;
         this.visor.push(object);
       } else this.body.push(object);
     });
+    for (const mesh of this.body) {
+      // Mesma geometria no mesmo esqueleto: a silhueta segue a animação sem custo de pose.
+      for (const pass of [0, 1] as const) {
+        const ghost = new THREE.SkinnedMesh(mesh.geometry, assets.xray.TR[pass]);
+        ghost.name = 'xray';
+        ghost.position.copy(mesh.position);
+        ghost.quaternion.copy(mesh.quaternion);
+        ghost.scale.copy(mesh.scale);
+        ghost.bind(mesh.skeleton, mesh.bindMatrix);
+        ghost.frustumCulled = false;
+        ghost.renderOrder = 12 + pass;
+        ghost.visible = false;
+        mesh.parent!.add(ghost);
+        this.ghosts.push(ghost);
+      }
+    }
     const bone = (name: string) => {
       const found = this.root.getObjectByName(`mixamorig${name}`);
       if (!found) throw new Error(`Soldado sem o osso ${name}.`);
       return found;
     };
     const arm = (side: 'Right' | 'Left'): Arm => ({ upper: bone(`${side}Arm`), lower: bone(`${side}ForeArm`), hand: bone(`${side}Hand`) });
+    const leg = (side: 'Right' | 'Left'): Leg => ({ upper: bone(`${side}UpLeg`), lower: bone(`${side}Leg`), hand: bone(`${side}Foot`), foot: new THREE.Vector3(), turn: new THREE.Quaternion() });
     this.right = arm('Right');
     this.left = arm('Left');
+    this.legs = { left: leg('Left'), right: leg('Right') };
+    this.hips = bone('Hips');
+    this.spine = bone('Spine');
     this.chest = bone('Spine1');
+    this.neck = bone('Neck');
+    this.head = bone('Head');
     this.mixer = new THREE.AnimationMixer(this.root);
     const action = (name: Gait) => {
       const clip = assets.gltf.animations.find((c) => c.name === name);
@@ -226,33 +344,139 @@ export class SoldierBody {
       return a;
     };
     this.actions = { Idle: action('Idle'), Walk: action('Walk'), Run: action('Run') };
-    this.rest.copy(this.chest.quaternion);
+    const limbs = [this.right, this.left, this.legs.left, this.legs.right].flatMap((l) => [l.upper, l.lower, l.hand]);
+    this.rest = [this.hips, this.spine, this.chest, this.neck, this.head, ...limbs].map((b) => ({ bone: b, q: b.quaternion.clone(), p: b.position.clone() }));
     this.setSide('TR');
   }
 
   setSide(side: Side): void {
     for (const mesh of this.body) mesh.material = this.assets.materials[side];
+    this.ghosts.forEach((mesh, i) => { mesh.material = this.assets.xray[side][i % 2]; });
     for (const mesh of this.visor) mesh.visible = side === 'CT';
+  }
+
+  setXray(on: boolean): void {
+    for (const mesh of this.ghosts) mesh.visible = on;
   }
 
   /** Começa cada um em um ponto do ciclo, senão os dez pisam juntos. */
   desync(seconds: number): void {
     this.mixer.setTime(seconds);
+    // O que o mixer acabou de escrever vira o repouso: com a partida pausada ele não reescreve, e o soldado ficaria em T.
+    this.keepRest();
   }
 
-  /** `speed` em m/s. */
-  update(dt: number, speed: number, pitch: number, alive: boolean): void {
-    this.speed += (speed - this.speed) * (1 - Math.exp(-dt * 12));
+  private keepRest(): void {
+    for (const { bone, q, p } of this.rest) {
+      q.copy(bone.quaternion);
+      p.copy(bone.position);
+    }
+  }
+
+  /** Clipe do quadro, sem pose por cima. */
+  private animate(dt: number, alive: boolean): void {
     const weights = gaitWeights(alive ? this.speed : 0);
     for (const gait of GAITS) this.actions[gait].setEffectiveWeight(weights[gait]);
     this.actions.Walk.setEffectiveTimeScale(clipRate('Walk', this.speed));
     this.actions.Run.setEffectiveTimeScale(clipRate('Run', this.speed));
-    // O mixer só escreve no osso quando o valor muda: sem devolver o repouso, a inclinação se somaria a cada quadro.
-    this.chest.quaternion.copy(this.rest);
+    // O mixer só escreve no osso quando o valor muda: sem devolver o repouso, a pose se somaria a cada quadro.
+    for (const { bone, q, p } of this.rest) {
+      bone.quaternion.copy(q);
+      bone.position.copy(p);
+    }
     this.mixer.update(alive ? dt : 0);
-    this.rest.copy(this.chest.quaternion);
-    // Inclina o tronco com a mira.
-    if (alive) this.chest.rotateX(-pitch * 0.4);
+    this.keepRest();
+  }
+
+  /** Guarda onde os pés estão antes de o quadril descer. */
+  private holdFeet(): void {
+    this.root.updateWorldMatrix(true, true);
+    for (const leg of [this.legs.left, this.legs.right]) {
+      leg.hand.getWorldPosition(leg.foot);
+      leg.hand.getWorldQuaternion(leg.turn);
+    }
+  }
+
+  /** Direção do corpo no mundo: esquerda, cima, frente. */
+  private toWorld(x: number, y: number, z: number): THREE.Vector3 {
+    return new THREE.Vector3(x, y, z).transformDirection(this.root.parent!.matrixWorld);
+  }
+
+  /** `speed` em m/s. `kick` 0..1 é o coice do tiro. */
+  update(dt: number, speed: number, pitch: number, alive: boolean, { crouch, strafe }: BodyPose = UPRIGHT, kick = 0): void {
+    this.speed += (speed - this.speed) * (1 - Math.exp(-dt * 12));
+    this.animate(dt, alive);
+    if (!alive) return;
+    const run = Math.min(1, this.speed / 5.7);
+    // Ossos da coluna: +X dobra para a frente, +Y gira para a esquerda, +Z tomba para a direita.
+    const twist = strafe * 0.62;
+    this.hips.rotateY(-twist);
+    this.spine.rotateY(twist);
+    this.spine.rotateZ(strafe * 0.1);
+    this.spine.rotateX(crouch * 0.34 + run * 0.07 - pitch * 0.14 - kick * 0.05);
+    this.chest.rotateX(-pitch * 0.34 - kick * 0.12);
+    this.chest.rotateY(-kick * 0.07);
+    this.chest.rotateZ(strafe * 0.07);
+    this.neck.rotateX(-pitch * 0.16 - crouch * 0.14 + kick * 0.05);
+    this.head.rotateX(-pitch * 0.24 - crouch * 0.16 + kick * 0.04);
+    this.head.rotateZ(-strafe * 0.1);
+    if (crouch < 0.01) return;
+    // Agachar de verdade: o quadril desce, os pés ficam e os joelhos dobram para a frente, um pé adiante do outro.
+    this.holdFeet();
+    this.hips.position.z -= CROUCH_HIPS_CM * crouch;
+    this.root.updateWorldMatrix(false, true);
+    const metre = this.root.getWorldScale(new THREE.Vector3()).x;
+    const front = this.toWorld(0, 0, 1);
+    const still = crouch * (1 - run);
+    for (const [leg, step, out] of [[this.legs.left, 0.17, 0.22], [this.legs.right, -0.2, -0.3]] as const) {
+      reachWith(leg, leg.foot.addScaledVector(front, step * still * metre), this.toWorld(out, 0.25, 1));
+      orient(leg.hand, leg.turn);
+    }
+  }
+
+  /**
+   * Queda articulada, `t` de 0 a 1: os joelhos cedem, o quadril bate no chão, o tronco torce e tomba para trás
+   * e os braços se abrem. `side` é o lado para onde ele rola.
+   */
+  collapse(t: number, side: 1 | -1): void {
+    this.speed = 0;
+    this.animate(0, false);
+    this.holdFeet();
+    const buckle = smooth(t / 0.42);
+    const fall = smooth((t - 0.2) / 0.8);
+    // Um quique curto quando as costas encontram o chão.
+    const settle = Math.sin(Math.min(1, Math.max(0, (t - 0.78) / 0.22)) * Math.PI) * 0.05;
+    const hands = [this.left, this.right].map((arm) => arm.hand.getWorldPosition(new THREE.Vector3()));
+    this.hips.position.z -= FALLEN_HIPS_CM * (0.5 * buckle + 0.5 * fall);
+    this.hips.position.y -= 22 * fall;
+    this.hips.rotateX(0.22 * buckle * (1 - fall) - 1.46 * fall);
+    this.hips.rotateY(side * 0.42 * fall);
+    this.spine.rotateX(0.42 * buckle * (1 - fall) + settle);
+    this.spine.rotateY(side * 0.38 * fall);
+    this.chest.rotateX(0.24 * buckle * (1 - fall) - 0.1 * fall);
+    this.chest.rotateZ(side * 0.24 * fall);
+    this.neck.rotateX(0.35 * buckle * (1 - fall) - 0.12 * fall);
+    this.head.rotateY(side * 0.7 * fall);
+    this.head.rotateZ(side * 0.2 * fall);
+    const { parent } = this.root;
+    this.root.updateWorldMatrix(true, true);
+    const metre = this.root.getWorldScale(new THREE.Vector3()).x;
+    // Uma perna estica, a outra fica dobrada para o lado.
+    const natural = new THREE.Quaternion();
+    for (const [leg, straight] of [[this.legs.left, side < 0], [this.legs.right, side > 0]] as const) {
+      const out = leg === this.legs.left ? 1 : -1;
+      leg.foot.addScaledVector(this.toWorld(0, 0, 1), (straight ? 0.52 : 0.16) * fall * metre)
+        .addScaledVector(this.toWorld(out, 0, 0), (straight ? 0.08 : 0.24) * fall * metre);
+      reachWith(leg, leg.foot, this.toWorld(out * (0.25 + 0.9 * fall), straight ? 0.6 : 0.35, 1 - 0.4 * fall));
+      leg.hand.getWorldQuaternion(natural);
+      orient(leg.hand, leg.turn.slerp(natural, fall * 0.8));
+    }
+    const goal = new THREE.Vector3();
+    for (const [i, arm] of [this.left, this.right].entries()) {
+      const out = i === 0 ? 1 : -1;
+      parent!.localToWorld(goal.set(out * (out === side ? 0.74 : 0.58), 0.07, out === side ? -0.72 : -0.2));
+      reachWith(arm, hands[i].lerp(goal, fall), this.toWorld(out, 0.5 + 0.5 * fall, -0.3));
+    }
   }
 
   dispose(): void {
@@ -268,6 +492,7 @@ export class PlayerModels {
   private readonly library: WeaponLibrary;
   private readonly sides: Record<Side, SideGeometry> = { TR: buildSide('TR'), CT: buildSide('CT') };
 
+  private readonly xray = createXrayMaterials();
   private readonly rigs: PlayerRig[] = [];
   private soldier: SoldierAssets | null = null;
   private disposed = false;
@@ -275,13 +500,14 @@ export class PlayerModels {
   constructor(light: LightUniforms, library: WeaponLibrary) {
     this.library = library;
     this.material = patchMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86 }), light);
+    for (const m of [this.material, ...library.surfaces()]) markVisible(m);
     void loadOpenModel('soldier').then((gltf) => {
       if (gltf && !this.disposed) this.useSoldier(gltf, light);
     });
   }
 
   create(): PlayerRig {
-    const rig = new PlayerRig(this.sides, this.material, this.library);
+    const rig = new PlayerRig(this.sides, this.material, this.library, this.xray, this.rigs.length % 2 ? 1 : -1);
     this.rigs.push(rig);
     if (this.soldier) rig.adopt(new SoldierBody(this.soldier));
     return rig;
@@ -296,8 +522,10 @@ export class PlayerModels {
     if (!source) return;
     const assets: SoldierAssets = {
       gltf, materials: { TR: uniformMaterial(source, 'TR', light), CT: uniformMaterial(source, 'CT', light) },
-      visor: patchMaterial(new THREE.MeshStandardMaterial({ color: 0x16283f, roughness: 0.18, metalness: 0.6 }), light),
+      visor: patchMaterial(new THREE.MeshStandardMaterial({ color: 0x1d4fa8, roughness: 0.16, metalness: 0.6, emissive: 0x4c8dff, emissiveIntensity: 0.28 }), light),
+      xray: this.xray,
     };
+    for (const m of [assets.materials.TR, assets.materials.CT, assets.visor]) markVisible(m);
     // Antes de tocar nos bonecos: se um falhar, nenhum troca.
     let bodies: SoldierBody[];
     try {
@@ -317,6 +545,7 @@ export class PlayerModels {
     for (const rig of this.rigs) rig.dispose();
     if (this.soldier) [...Object.values(this.soldier.materials), this.soldier.visor].forEach((m) => m.dispose());
     for (const s of Object.values(this.sides)) Object.values(s).forEach((g: THREE.BufferGeometry) => g.dispose());
+    for (const m of Object.values(this.xray).flat()) m.dispose();
     this.material.dispose();
   }
 }
@@ -339,8 +568,18 @@ export class PlayerRig {
   private kick = 0;
   /** 0 em pé, 1 caído. */
   private fallen = 0;
+  private xrayOn = false;
+  private readonly xray: XrayMaterials;
+  private readonly ghosts: THREE.Mesh[];
+  /** Lado para onde ele rola ao cair. */
+  private readonly roll: 1 | -1;
+  /** Quanto o corpo gira ao cair, para achar chão livre atrás dele. */
+  private fallYaw = 0;
+  private readonly dropSpeed = new THREE.Vector3();
 
-  constructor(sides: Record<Side, SideGeometry>, material: THREE.Material, library: WeaponLibrary) {
+  constructor(sides: Record<Side, SideGeometry>, material: THREE.Material, library: WeaponLibrary, xray: XrayMaterials, roll: 1 | -1 = 1) {
+    this.xray = xray;
+    this.roll = roll;
     this.sides = sides;
     this.library = library;
     this.torso = new THREE.Mesh(sides.TR.torso, material);
@@ -354,7 +593,35 @@ export class PlayerRig {
     this.hand.position.set(-0.06, 1.3, 0.27);
     this.hand.rotation.y = Math.PI;
     this.upper.add(this.torso, this.head, this.hand);
+    this.ghosts = [this.torso, this.head, ...this.legs].flatMap((mesh) => {
+      mesh.renderOrder = BODY_ORDER;
+      return ([0, 1] as const).map((pass) => {
+        const ghost = new THREE.Mesh(mesh.geometry, xray.TR[pass]);
+        ghost.name = 'xray';
+        ghost.renderOrder = 12 + pass;
+        ghost.visible = false;
+        mesh.add(ghost);
+        return ghost;
+      });
+    });
     this.group.add(this.upper, ...this.legs);
+  }
+
+  /** Silhueta visível através da parede. Morto nunca aparece. */
+  setXray(on: boolean): void {
+    this.xrayOn = on;
+    this.showXray();
+  }
+
+  private showXray(): void {
+    const on = this.xrayOn && this.fallen === 0;
+    for (const ghost of this.ghosts) ghost.visible = on;
+    this.soldier?.setXray(on);
+  }
+
+  /** Direção livre para o corpo cair de costas, em radianos a partir da frente dele. */
+  fallTowards(yaw: number): void {
+    this.fallYaw = yaw;
   }
 
   setSide(side: Side): void {
@@ -364,6 +631,10 @@ export class PlayerRig {
     this.torso.geometry = g.torso;
     this.head.geometry = g.head;
     for (const leg of this.legs) leg.geometry = g.leg;
+    this.ghosts.forEach((ghost, i) => {
+      ghost.geometry = [g.torso, g.head, g.leg, g.leg][i >> 1];
+      ghost.material = this.xray[side][i % 2];
+    });
     this.soldier?.setSide(side);
   }
 
@@ -374,6 +645,7 @@ export class PlayerRig {
     this.torso.visible = this.head.visible = false;
     for (const leg of this.legs) leg.visible = false;
     this.group.add(soldier.root, this.hand);
+    this.showXray();
   }
 
   get animated(): boolean {
@@ -396,6 +668,7 @@ export class PlayerRig {
     this.hand.clear();
     this.held = this.library.create(id);
     this.grip = weaponGrip(id);
+    this.held.group.traverse((part) => { part.renderOrder = part instanceof THREE.Mesh ? BODY_ORDER : 0; });
     this.hand.add(this.held.group);
   }
 
@@ -404,7 +677,7 @@ export class PlayerRig {
   }
 
   /** Arma no ombro (ou à frente, na pistola) e mãos nos pontos de pega. A faca fica na mão direita, no balanço da corrida. */
-  private pose(soldier: SoldierBody, speed: number, pitch: number): void {
+  private pose(soldier: SoldierBody, speed: number, pitch: number, { crouch, strafe }: BodyPose): void {
     const { hand, grip, group } = this;
     group.updateWorldMatrix(true, true);
     if (this.weapon === 'KNIFE') {
@@ -414,11 +687,13 @@ export class PlayerRig {
       hand.rotation.set(-0.5, Math.PI, 0, 'YXZ');
       return;
     }
-    // Correndo, o cano baixa um pouco; parado, a coronha encaixa no ombro.
+    // Correndo, o cano baixa um pouco; parado, a coronha encaixa no ombro. O coice empurra a arma e o ombro para trás.
     const low = speed * 0.09;
-    if (grip.stock) hand.position.set(-0.1, 1.38 - low, 0.27 - this.kick * 0.035);
-    else hand.position.set(-0.05, 1.43 - low, 0.47 - this.kick * 0.03);
-    hand.rotation.set(pitch - low * 1.6 + this.kick * 0.04, Math.PI, 0, 'YXZ');
+    const drop = crouch * 0.37;
+    const back = this.kick ** 0.7;
+    if (grip.stock) hand.position.set(-0.1 - strafe * 0.05, 1.38 - low - drop + back * 0.012, 0.27 + crouch * 0.1 - back * 0.075);
+    else hand.position.set(-0.05 - strafe * 0.05, 1.43 - low - drop + back * 0.02, 0.47 + crouch * 0.08 - back * 0.07);
+    hand.rotation.set(pitch - low * 1.6 + back * (grip.stock ? 0.075 : 0.16), Math.PI, strafe * 0.09, 'YXZ');
     hand.updateMatrixWorld(true);
     const target = new THREE.Vector3();
     const pole = (x: number) => new THREE.Vector3(x, -1, -0.15).transformDirection(group.matrixWorld);
@@ -430,31 +705,89 @@ export class PlayerRig {
     const shoulder = soldier.left.upper.getWorldPosition(new THREE.Vector3());
     const scale = group.getWorldScale(new THREE.Vector3()).x;
     // Guarda-mão longo demais para o braço: a mão recua ao longo da arma até alcançar.
-    for (let back = 0.05; back < 0.4; back += 0.04) {
-      hand.localToWorld(target.set(x - 0.02, y - 0.05, Math.min(z + back, grip.right[2] - 0.06)));
+    for (let slide = 0.05; slide < 0.4; slide += 0.04) {
+      hand.localToWorld(target.set(x - 0.02, y - 0.05, Math.min(z + slide, grip.right[2] - 0.06)));
       if (target.distanceTo(shoulder) < 0.45 * scale) break;
     }
     reachWith(soldier.left, target, pole(0.5));
   }
 
+  /** A arma escapa da mão, bate no chão e deita de lado. */
+  private dropWeapon(dt: number, first: boolean): void {
+    const { hand, dropSpeed: v } = this;
+    if (first) {
+      this.group.attach(hand);
+      hand.rotation.order = 'YXZ';
+      v.set(-this.roll * 0.7, 1, 0.9);
+    }
+    const floor = 0.05;
+    for (let left = Math.min(dt, 0.25); left > 0; left -= 1 / 60) {
+      const h = Math.min(left, 1 / 60);
+      v.y -= 9.8 * h;
+      hand.position.addScaledVector(v, h);
+      if (hand.position.y > floor) continue;
+      hand.position.y = floor;
+      v.set(v.x * 0.45, v.y < -1 ? -v.y * 0.28 : 0, v.z * 0.45);
+    }
+    const lie = 1 - Math.exp(-dt * 7);
+    hand.rotation.x += (0 - hand.rotation.x) * lie;
+    hand.rotation.z += ((this.roll * Math.PI) / 2 - hand.rotation.z) * lie;
+    hand.rotation.y += v.x * dt * 1.6;
+  }
+
+  /** Boneco desenhado: joelhos dobram, o tronco desce e tomba girando no quadril. */
+  private collapseDrawn(t: number): void {
+    const buckle = smooth(t / 0.42);
+    const fall = smooth((t - 0.2) / 0.8);
+    const tilt = -1.45 * fall + 0.25 * buckle * (1 - fall);
+    const hips = 0.95 - 0.4 * buckle - 0.39 * fall;
+    this.upper.rotation.set(tilt, this.roll * 0.35 * fall, this.roll * 0.16 * fall);
+    this.upper.position.set(0, hips - 0.95 * Math.cos(tilt), -0.95 * Math.sin(tilt));
+    this.legs.forEach((leg, i) => {
+      leg.position.y = hips;
+      leg.rotation.x = -(i ? 1.1 : 0.8) * buckle * (1 - fall) - (i ? 1.35 : 1.5) * fall;
+      leg.rotation.z = (i ? 0.3 : -0.14) * fall;
+    });
+  }
+
   /** `speed` 0..1 da corrida; `metres` é a velocidade em m/s, para o passo casar com o chão. */
-  update(dt: number, speed: number, pitch: number, alive: boolean, metres = speed * 5.72): void {
+  update(dt: number, speed: number, pitch: number, alive: boolean, metres = speed * 5.72, pose: BodyPose = UPRIGHT): void {
     this.stride += dt * speed * 10.5;
-    this.kick = Math.max(0, this.kick - dt * 9);
-    this.fallen = alive ? 0 : Math.min(1, this.fallen + dt / 0.55);
-    const fall = this.fallen ** 2 * (3 - 2 * this.fallen);
-    const swing = Math.sin(this.stride) * 0.62 * speed * (1 - fall);
-    this.legs[0].rotation.x = swing + fall * 0.25;
-    this.legs[1].rotation.x = -swing - fall * 0.1;
-    this.upper.position.y = Math.abs(Math.cos(this.stride)) * 0.03 * speed;
-    this.upper.rotation.x = 0.06 + speed * 0.1 - pitch * 0.35 - this.kick * 0.05;
-    if (!this.soldier) this.hand.position.z = 0.27 - this.kick * 0.035;
-    this.group.rotation.x = -fall * (Math.PI / 2 - 0.08);
-    this.group.position.y = fall * 0.14;
-    this.hand.visible = fall < 0.6;
-    if (!this.soldier) return;
-    this.soldier.update(dt, metres, pitch, alive);
-    if (alive) this.pose(this.soldier, speed, pitch);
+    this.kick = Math.max(0, this.kick - dt * 7);
+    const before = this.fallen;
+    this.fallen = alive ? 0 : Math.min(1, before + dt / COLLAPSE_SECONDS);
+    if ((before === 0) !== (this.fallen === 0)) this.showXray();
+    if (this.fallen > 0) {
+      this.group.rotation.y = this.fallYaw * smooth(this.fallen);
+      if (this.soldier && !(before === 1)) this.soldier.collapse(this.fallen, this.roll);
+      else if (!this.soldier) this.collapseDrawn(this.fallen);
+      this.dropWeapon(dt, before === 0);
+      return;
+    }
+    if (before > 0) this.stand();
+    const { crouch, strafe } = pose;
+    const swing = Math.sin(this.stride) * 0.62 * speed;
+    this.legs.forEach((leg, i) => {
+      leg.position.y = 0.95 - crouch * 0.1;
+      leg.rotation.set((i ? -swing : swing) - crouch * (i ? -0.55 : 0.75), 0, strafe * 0.12);
+    });
+    this.upper.position.set(0, Math.abs(Math.cos(this.stride)) * 0.03 * speed - crouch * 0.24, 0);
+    this.upper.rotation.set(0.06 + speed * 0.1 + crouch * 0.12 - pitch * 0.35 - this.kick * 0.09, 0, strafe * 0.08);
+    if (!this.soldier) {
+      this.hand.position.z = 0.27 - this.kick * 0.06;
+      return;
+    }
+    this.soldier.update(dt, metres, pitch, alive, pose, this.kick);
+    this.pose(this.soldier, speed, pitch, pose);
+  }
+
+  /** Round novo: corpo de pé e arma de volta à mão. */
+  private stand(): void {
+    this.group.rotation.y = this.fallYaw = 0;
+    (this.soldier ? this.group : this.upper).add(this.hand);
+    this.hand.position.set(-0.06, 1.3, 0.27);
+    this.hand.rotation.set(0, Math.PI, 0);
+    this.hand.scale.setScalar(1);
   }
 
   get down(): boolean {

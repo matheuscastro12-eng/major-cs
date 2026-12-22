@@ -14,9 +14,9 @@ const keyOf = (s: F.FmCareerState) => F.getDayContext(s).fixture!.key;
 describe("simulação rápida do Manager", () => {
   // Placar, prêmios e linhas da delegação anterior ao relatório de rounds.
   it.each([
-    ["furia", 13, 6, 34, 77],
+    ["furia", 13, 6, 34, 73],
     ["spirit", 8, 13, 9, -92],
-    ["navi", 10, 13, 9, -92],
+    ["navi", 10, 13, 9, -96],
   ] as const)("preserva a delegação de %s e fecha exatamente no último round", (team, scoreUser, scoreOpponent, prizeK, vrsDelta) => {
     const s = saturday(team);
     const next = F.delegateCurrentFixture(s, keyOf(s));
@@ -32,7 +32,7 @@ describe("simulação rápida do Manager", () => {
       expect(next.hltv.tallies[p.playerId]).toEqual([1, ...[p.rating, p.adr, p.kast, p.impact].map(x => Math.round(x * 100) / 100), p.clutches]);
     if (team === "furia") {
       expect(next.hltv.tallies["furia-fallen"]).toEqual([1, 1.02, 70.84, 70.36, 1, 1]);
-      expect(next.hltv.tallies["mongolz-mzinho"]).toEqual([1, 1.28, 85.97, 75.63, 1.27, 0]);
+      expect(next.hltv.tallies["mongolz-blitz"]).toEqual([2, 1.93, 132.95, 136.85, 1.95, 0]);
     }
     const rounds = F.quickRounds(report);
     expect(rounds.filter((r) => r.mine)).toHaveLength(scoreUser);

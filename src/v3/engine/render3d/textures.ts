@@ -364,13 +364,12 @@ export const PBR_INFO: Record<PbrKind, { mean: [r: number, g: number, b: number]
   concrete_wall_001: { mean: [0.295, 0.279, 0.247], rough: 0.42, metres: 3.2 },
   cobblestone_04: { mean: [0.126, 0.103, 0.077], rough: 0.96, metres: 1.9 },
   wood_planks: { mean: [0.195, 0.099, 0.038], rough: 0.86, metres: 1.3 },
-  sandstone_brick_wall_01: { mean: [0.074, 0.041, 0.025], rough: 0.87, metres: 2.4 },
   seaworn_sandstone_brick: { mean: [0.261, 0.191, 0.122], rough: 0.77, metres: 2.2 },
   rusty_metal_02: { mean: [0.413, 0.289, 0.137], rough: 0.42, metres: 1.6 },
 };
 
-/** Conjuntos que trazem oclusão própria (ao.jpg). Nos outros ela sai do vão escuro da foto. */
-export const PBR_WITH_AO: readonly PbrKind[] = ['sandstone_brick_wall_01', 'seaworn_sandstone_brick', 'rusty_metal_02'];
+/** Conjuntos que trazem oclusão própria (ao.webp). Nos outros ela sai do vão escuro da foto. */
+export const PBR_WITH_AO: readonly PbrKind[] = ['seaworn_sandstone_brick', 'rusty_metal_02'];
 
 export interface PbrTextures { diff: THREE.Texture; nor: THREE.Texture; rough: THREE.Texture; ao?: THREE.Texture }
 export const texturesOf = (set: PbrTextures): THREE.Texture[] => Object.values(set) as THREE.Texture[];
@@ -388,7 +387,7 @@ export function canLoadImages(): boolean {
 export async function loadPbrTextures(kind: PbrKind, anisotropy = 8): Promise<PbrTextures | null> {
   if (!canLoadImages()) return null;
   const loader = new THREE.TextureLoader();
-  const results = await Promise.allSettled(([...(['diff', 'nor', 'rough'] as const), ...(PBR_WITH_AO.includes(kind) ? ['ao' as const] : [])]).map((map) => loader.loadAsync(`${pbrBase()}${kind}/${map}.jpg`)));
+  const results = await Promise.allSettled(([...(['diff', 'nor', 'rough'] as const), ...(PBR_WITH_AO.includes(kind) ? ['ao' as const] : [])]).map((map) => loader.loadAsync(`${pbrBase()}${kind}/${map}.webp`)));
   const loaded = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
   if (loaded.length < results.length) {
     loaded.forEach((t) => t.dispose());
@@ -404,9 +403,22 @@ export async function loadPbrTextures(kind: PbrKind, anisotropy = 8): Promise<Pb
 }
 
 /** Céu HDR (equiretangular) para os reflexos. null nas mesmas condições das fotos. */
-export async function loadSkyHdr(): Promise<THREE.DataTexture | null> {
+export async function loadSkyHdr(file = 'pbr/sky_puresky_1k.hdr'): Promise<THREE.DataTexture | null> {
   if (!canLoadImages()) return null;
   // RGBELoader virou apelido obsoleto de HDRLoader no three r180: mesmo leitor, sem o aviso no console.
   const { HDRLoader } = await import('three/addons/loaders/HDRLoader.js');
-  return new HDRLoader().loadAsync(`${pbrBase()}sky_puresky_1k.hdr`).catch(() => null);
+  return new HDRLoader().loadAsync(`${import.meta.env?.BASE_URL ?? '/'}textures/${file}`).catch(() => null);
+}
+
+/** Foto do céu visível: metade de cima de uma equiretangular. null nas mesmas condições das fotos. */
+export async function loadSkyPhoto(file: string): Promise<THREE.Texture | null> {
+  if (!canLoadImages()) return null;
+  const texture = await new THREE.TextureLoader().loadAsync(`${import.meta.env?.BASE_URL ?? '/'}textures/${file}`).catch(() => null);
+  if (!texture) return null;
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.RepeatWrapping;
+  // Sem mipmap: na emenda dos 360 graus a derivada salta e o menor nível viraria um risco vertical.
+  texture.generateMipmaps = false;
+  texture.minFilter = THREE.LinearFilter;
+  return texture;
 }

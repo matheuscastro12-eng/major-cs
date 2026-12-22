@@ -12,7 +12,7 @@ import { NavPaths } from './navPaths.ts';
 import type { MapNavData, NavNode } from './navPaths.ts';
 import { SquadMotion } from './playerMotion.ts';
 import {
-  bodyOf, eyeClearance, pathClear, PLAYER_RADIUS_M, registerMapSolids, resolvePlayerCollision, slideMove, solidAt, solidBetween, SolidIndex, TIGHT_RADIUS_M,
+  bodyOf, eyeClearance, FloorSurface, groundYAt, pathClear, PLAYER_RADIUS_M, registerMapSolids, resolvePlayerCollision, slideMove, solidAt, solidBetween, SolidIndex, STEP_HEIGHT_M, TIGHT_RADIUS_M,
 } from './solids.ts';
 import type { Point3, SolidBox } from './solids.ts';
 
@@ -29,8 +29,10 @@ function load(id: MapId) {
   const nav = json<MapNavData>(`${id}_nav.json`);
   registerMapSolids(id, bytes(`${id}_solids.bin`));
   const boxes = getMapSolidBoxes(id);
+  // Como a cena monta: caixas para a parede, malha para o chão.
+  const mesh = parseMapMesh(bytes(`${id}.bin`)).getAttribute('position').array;
   const metre = 100 / (meta.radarTransform.scale * 1024) / 0.0254;
-  return { id, meta, nav, boxes, index: new SolidIndex(boxes), metre, paths: new NavPaths(meta, nav), body: bodyOf(metre), thin: bodyOf(metre, TIGHT_RADIUS_M) };
+  return { id, meta, nav, boxes, index: new SolidIndex(boxes, 2, new FloorSurface(mesh)), mesh, metre, paths: new NavPaths(meta, nav), body: bodyOf(metre), thin: bodyOf(metre, TIGHT_RADIUS_M) };
 }
 const cache = new Map<MapId, ReturnType<typeof load>>();
 const world = (id: MapId) => cache.get(id) ?? cache.set(id, load(id)).get(id)!;
@@ -198,10 +200,86 @@ describe.each(MAP_IDS)('%s', (id) => {
     });
     expect(steps).toBeGreaterThan(4000);
     expect({ cuts, inside, lens }).toEqual({ cuts: 0, inside: 0, lens: 0 });
-  });
+  // Simula rounds inteiros quadro a quadro: leva mais que os 5 s padrão com a máquina ocupada.
+  }, 60_000);
 });
 
 describe('Mirage: o rato e o L', () => {
+  /** Alturas em que a vertical por (x, z) cruza a malha crua. Não usa nada de solids.ts: é a testemunha do chão. */
+  const meshHeights = (p: ArrayLike<number>, x: number, z: number): number[] => {
+    const out: number[] = [];
+    for (let i = 0; i < p.length; i += 9) {
+      const [ax, az, bx, bz, cx, cz] = [p[i] - x, p[i + 2] - z, p[i + 3] - x, p[i + 5] - z, p[i + 6] - x, p[i + 8] - z];
+      const [a, b, c] = [bx * cz - bz * cx, cx * az - cz * ax, ax * bz - az * bx];
+      const eps = 1e-4;
+      if (!((a >= -eps && b >= -eps && c >= -eps) || (a <= eps && b <= eps && c <= eps)) || Math.abs(a + b + c) < 1e-9) continue;
+      out.push((a * p[i + 1] + b * p[i + 4] + c * p[i + 7]) / (a + b + c));
+    }
+    return out;
+  };
+
+  it('round inteiro quadro a quadro: 600 quadros a 30 FPS, ninguém na parede nem fora do chão', () => {
+    const { meta, paths, index, mesh, metre, thin } = world('de_mirage');
+    const step = STEP_HEIGHT_M * metre;
+    const seen = { frames: 0, phases: new Set<string>(), engaged: 0, crouched: 0, strafed: 0 };
+    let [intersectionsWithWalls, offFloor, cuts, worst] = [0, 0, 0, 0];
+    let [witnessed, floating] = [0, 0];
+    for (const [n, plan] of MAP_TACTICAL_PLANS.de_mirage.entries()) {
+      let m = newMatch('de_mirage', 500 + n, plan.id);
+      // Encosta a janela de 20 s na execução: sete segundos de setup, o resto de entrada e trocação.
+      while (m.roundPhase === 'setup' && m.roundClockSec > m.executeAtClockSec + 7) m = tickLiveMatch(m, 1 / 15, meta);
+      const squad = new SquadMotion(10, paths, index, metre);
+      let shots = m.activeTracers;
+      for (let f = 0; f < 600; f++) {
+        // Round encerrado cedo: os vivos seguem em cena até o fim da janela.
+        if (m.roundPhase !== 'ended') m = tickLiveMatch(m, 1 / 30, meta);
+        const clock = f / 30;
+        if (m.activeTracers !== shots) for (const [a, b] of m.activeTracers) if (m.units[a].alive && m.units[b].alive) squad.engage(a, b, clock + 0.9);
+        shots = m.activeTracers;
+        squad.update(m, { dt: 1 / 30, time: clock, clock });
+        seen.frames++;
+        seen.phases.add(m.roundPhase);
+        squad.actors.forEach((actor, i) => {
+          const { at, swept } = actor.motion;
+          if (solidAt(at, index, thin)) intersectionsWithWalls++;
+          const floorY = groundYAt(at, index, step, step);
+          worst = Math.max(worst, Math.abs(at.y - floorY));
+          if (Math.abs(at.y - floorY) >= 0.05) offFloor++;
+          cuts += swept.filter(([a, b]) => !pathClear(a, b, index, thin)).length;
+          if (actor.aim) seen.engaged++;
+          if (actor.crouching) seen.crouched++;
+          if (Math.abs(actor.strafeRate) > 0.25) seen.strafed++;
+          if ((f + i) % 45) return;
+          witnessed++;
+          if (!meshHeights(mesh, at.x, at.z).some((y) => Math.abs(y - at.y) < 0.05)) floating++;
+        });
+      }
+    }
+    expect(seen.frames).toBe(600 * MAP_TACTICAL_PLANS.de_mirage.length);
+    expect([...seen.phases]).toEqual(expect.arrayContaining(['setup', 'execute']));
+    expect(Math.min(seen.engaged, seen.crouched, seen.strafed)).toBeGreaterThan(20);
+    expect({ intersectionsWithWalls, offFloor, cuts }).toEqual({ intersectionsWithWalls: 0, offFloor: 0, cuts: 0 });
+    expect(worst).toBeLessThan(0.05);
+    // Beirada e queda: o pé apoia na borda e o ponto exato pode cair fora do triângulo.
+    expect(witnessed).toBeGreaterThan(300);
+    expect(floating / witnessed).toBeLessThan(0.02);
+  });
+
+  it('o chão é o da malha: sobe degrau, não cai no andar de baixo e, sem piso, fica onde está', () => {
+    const quad = (y: number, x0: number, x1: number) => [x0, y, -2, x1, y, -2, x1, y, 2, x0, y, -2, x1, y, 2, x0, y, 2];
+    const floor = new SolidIndex([], 2, new FloorSurface([...quad(0, -4, 0), ...quad(0.4, 0, 4), ...quad(-3, 4, 8)]));
+    expect(groundYAt({ x: -2, y: 0.1, z: 0 }, floor)).toBeCloseTo(0);
+    expect(groundYAt({ x: 1, y: 0, z: 0 }, floor)).toBeCloseTo(0.4);
+    expect(groundYAt({ x: 1, y: 0, z: 0 }, floor, 0.2)).toBe(0);
+    expect(groundYAt({ x: 6, y: 0.4, z: 0 }, floor)).toBe(0.4);
+    // Meio pé para fora ainda apoia na borda.
+    expect(groundYAt({ x: 4.1, y: 0.4, z: 0 }, floor)).toBeCloseTo(0.4);
+    // Só com caixas, vale o topo mais alto no alcance.
+    const box = (maxY: number): SolidBox => ({ minX: -1, minY: maxY - 0.2, minZ: -1, maxX: 1, maxY, maxZ: 1 });
+    expect(groundYAt({ x: 0, y: 0, z: 0 }, [box(0.1), box(0.3), box(2)])).toBeCloseTo(0.3);
+    expect(groundYAt({ x: 5, y: 1, z: 0 }, [box(0.3)])).toBe(1);
+  });
+
   it('não existe caminho direto entre o túnel e o L, que têm uma laje no meio', () => {
     const { index, body, paths } = world('de_mirage');
     expect(pathClear({ x: -6.9, y: -1.2, z: -22.4 }, { x: -6.3, y: 2.6, z: -21.2 }, index, body)).toBe(false);
