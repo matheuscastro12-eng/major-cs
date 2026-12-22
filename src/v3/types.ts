@@ -402,6 +402,10 @@ export interface LiveMatchState {
   /** Plano que o lado TR executa neste round (do usuário ou do adversário). */
   roundPlanId: string;
   targetSite: 'A' | 'B';
+  /** Setup de CT sorteado das demos neste round, ex. "3A-1M-1B". Ausente em save antigo e na cena do round 14. */
+  ctSetupLabel?: string | null;
+  /** Strat de TR sorteada das demos, ex. "A rápido • split". null quando vale um plano escolhido ou uma chamada. */
+  trStratLabel?: string | null;
   ctRotated: boolean;
   /** Valor de c4TimerSec em que o CT decide entre retomar e salvar. null = já decidiu. */
   retakeAtC4Sec: number | null;

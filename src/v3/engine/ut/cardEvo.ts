@@ -35,6 +35,8 @@ export interface EvoTrack {
   /** Só promessas. */
   maxAge?: number;
   stages: EvoStage[];
+  /** Moedas para entrar. Um Ticket EVO cobre qualquer trilha. */
+  cost: number;
 }
 
 export interface UtCardEvo {
@@ -53,21 +55,21 @@ export const MAX_ACTIVE_EVOS = 3;
 
 export const EVO_TRACKS: EvoTrack[] = [
   {
-    id: 'abre-alas', name: 'Abre-alas da Mirage', description: 'Quem entra primeiro aprende a não pedir licença.', roles: ['ENTRY', 'LURKER'], minOverall: 70, maxOverall: 84,
+    id: 'abre-alas', cost: 3_000, name: 'Abre-alas da Mirage', description: 'Quem entra primeiro aprende a não pedir licença.', roles: ['ENTRY', 'LURKER'], minOverall: 70, maxOverall: 84,
     stages: [
       { objectives: [{ label: '5 kills de entry em qualquer mapa', metric: 'ENTRY_KILLS', target: 5 }], overall: 3 },
       { objectives: [{ label: '15 kills de entry na Mirage', metric: 'ENTRY_KILLS', target: 15, mapId: 'de_mirage' }], overall: 4, attributes: { 0: 2, 1: 2 }, playStyle: 'ONE_TAPPER' },
     ],
   },
   {
-    id: 'ministerio-do-clutch', name: 'Ministério do Clutch', description: 'Sobrou um, e era quem tinha que sobrar.', minOverall: 70, maxOverall: 84,
+    id: 'ministerio-do-clutch', cost: 3_500, name: 'Ministério do Clutch', description: 'Sobrou um, e era quem tinha que sobrar.', minOverall: 70, maxOverall: 84,
     stages: [
       { objectives: [{ label: '1 clutch vencido', metric: 'CLUTCHES', target: 1 }], overall: 3, playStyle: 'ICE_VEINS' },
       { objectives: [{ label: '5 clutches vencidos', metric: 'CLUTCHES', target: 5 }], overall: 4, attributes: { 4: 4, 8: 2 }, playStyle: 'CLUTCH_MINISTER' },
     ],
   },
   {
-    id: 'arquitetura-da-flash', name: 'Arquitetura da Flash', description: 'Trilha de quem cega o rival para o companheiro brilhar.', roles: ['IGL', 'ANCHOR'], minOverall: 70, maxOverall: 84,
+    id: 'arquitetura-da-flash', cost: 3_000, name: 'Arquitetura da Flash', description: 'Trilha de quem cega o rival para o companheiro brilhar.', roles: ['IGL', 'ANCHOR'], minOverall: 70, maxOverall: 84,
     stages: [
       { objectives: [{ label: '4 flash assists', metric: 'FLASH_ASSISTS', target: 4 }], overall: 3, attributes: { 3: 2 } },
       {
@@ -77,21 +79,21 @@ export const EVO_TRACKS: EvoTrack[] = [
     ],
   },
   {
-    id: 'prancheta', name: 'Dono da Prancheta', description: 'O capitão que faz os outros quatro jogarem melhor.', roles: ['IGL'], minOverall: 68, maxOverall: 84,
+    id: 'prancheta', cost: 3_000, name: 'Dono da Prancheta', description: 'O capitão que faz os outros quatro jogarem melhor.', roles: ['IGL'], minOverall: 68, maxOverall: 84,
     stages: [
       { objectives: [{ label: '4 partidas', metric: 'MATCHES', target: 4 }], overall: 3, attributes: { 6: 2 } },
       { objectives: [{ label: '6 vitórias', metric: 'WINS', target: 6 }], overall: 4, attributes: { 5: 3, 6: 3 }, playStyle: 'IGL_MASTERMIND' },
     ],
   },
   {
-    id: 'fumaca-na-inferno', name: 'Fumaça na Inferno', description: 'Abates de quem conhece cada fresta da smoke.', roles: ['AWP', 'LURKER', 'ANCHOR'], minOverall: 70, maxOverall: 84,
+    id: 'fumaca-na-inferno', cost: 3_500, name: 'Fumaça na Inferno', description: 'Abates de quem conhece cada fresta da smoke.', roles: ['AWP', 'LURKER', 'ANCHOR'], minOverall: 70, maxOverall: 84,
     stages: [
       { objectives: [{ label: '50 abates', metric: 'KILLS', target: 50 }], overall: 3 },
       { objectives: [{ label: '60 abates na Inferno', metric: 'KILLS', target: 60, mapId: 'de_inferno' }], overall: 4, attributes: { 2: 3 }, playStyle: 'SMOKE_CRIMINAL' },
     ],
   },
   {
-    id: 'joia-da-base', name: 'Joia da Base', description: 'Para promessas de até 21 anos: caminho longo, teto alto.', minOverall: 66, maxOverall: 86, maxAge: 21,
+    id: 'joia-da-base', cost: 5_000, name: 'Joia da Base', description: 'Para promessas de até 21 anos: caminho longo, teto alto.', minOverall: 66, maxOverall: 86, maxAge: 21,
     stages: [
       { objectives: [{ label: '3 partidas', metric: 'MATCHES', target: 3 }, { label: '30 abates', metric: 'KILLS', target: 30 }], overall: 3 },
       { objectives: [{ label: '40 headshots', metric: 'HEADSHOTS', target: 40 }], overall: 3, playStyle: 'ONE_TAPPER' },
@@ -134,9 +136,12 @@ export function startCardEvolution(state: UtState, cardId: string, trackId: stri
   const problem = evoProblem(card, track);
   if (problem) return refuse(problem);
   if (state.clubCards.filter((c) => c.evo && !c.evo.completed).length >= MAX_ACTIVE_EVOS) return refuse(`Limite de ${MAX_ACTIVE_EVOS} cartas evoluindo.`);
+  const ticket = (state.evoTickets ?? 0) > 0;
+  if (!ticket && state.utCoins < track.cost) return refuse(`Faltam ${(track.cost - state.utCoins).toLocaleString('pt-BR')} moedas ou um Ticket EVO.`);
+  const paid: UtState = ticket ? { ...state, evoTickets: state.evoTickets! - 1 } : { ...state, utCoins: state.utCoins - track.cost };
   const evo: UtCardEvo = { trackId, stage: 0, progress: track.stages[0].objectives.map(() => 0), completed: false, baseOverall: card.overall };
   return {
-    state: { ...state, clubCards: state.clubCards.map((c) => (c === card ? { ...c, evo, untradeable: true, quickSellCoins: 0 } : c)) }, ok: true,
+    state: { ...paid, clubCards: state.clubCards.map((c) => (c === card ? { ...c, evo, untradeable: true, quickSellCoins: 0 } : c)) }, ok: true,
     message: `${card.nick} entrou na trilha ${track.name}.`,
   };
 }
@@ -153,6 +158,29 @@ function applyStage(card: UtCard, stage: EvoStage): UtCard {
   return {
     ...card, overall, attributes: card.attributes.map((v, i) => Math.min(99, v + gain + (stage.attributes?.[i] ?? 0))) as PlayerAttributes,
     ...(styles.size ? { playStyles: [...styles] } : {}),
+  };
+}
+
+export interface EvoPreview {
+  before: UtCard;
+  /** A carta depois de cada etapa que falta, na ordem. */
+  stages: UtCard[];
+  after: UtCard;
+  /** Por posição de PlayerAttributes. */
+  gains: number[];
+  overallGain: number;
+  newStyles: PlayStyleId[];
+}
+
+/** Como a carta fica no fim da trilha, pelas mesmas contas da evolução. Carta já na trilha parte da etapa atual. */
+export function previewCardEvolution(card: UtCard, track: EvoTrack): EvoPreview {
+  const stages: UtCard[] = [];
+  for (const stage of track.stages.slice(card.evo?.trackId === track.id ? card.evo.stage : 0)) stages.push(applyStage(stages.at(-1) ?? card, stage));
+  const last = stages.at(-1) ?? card;
+  const after: UtCard = { ...last, evo: { trackId: track.id, stage: track.stages.length, progress: [], completed: true, baseOverall: card.evo?.baseOverall ?? card.overall } };
+  return {
+    before: card, stages, after, gains: after.attributes.map((v, i) => v - card.attributes[i]), overallGain: after.overall - card.overall,
+    newStyles: (after.playStyles ?? []).filter((p) => !card.playStyles?.includes(p)),
   };
 }
 

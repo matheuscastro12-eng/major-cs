@@ -1,7 +1,9 @@
 // Contrato do Ultimate Team. Não divide save, moeda nem elenco com as carreiras.
 import type { CardRarity, LiveMatchState, MapId, PlayerAttributes, PlayerRole, PlayerStats, PlayStyleId } from '../../types.ts';
 import type { ArenaCredentials } from './arena.ts';
+import type { ArenaTablesState } from './arenaTables.ts';
 import type { UtCapsuleId } from './capsules.ts';
+import type { MajorHistoryEntry, MajorKind, MajorPlayoff } from './majorField.ts';
 import type { UtCardEvo } from './cardEvo.ts';
 import type { UtEquippedCosmetics } from './cosmetics.ts';
 import type { UtDraft } from './draft.ts';
@@ -151,6 +153,8 @@ export interface UtMarket {
   rngState: number;
   /** Vendas fechadas por modelo de carta, da mais antiga para a mais nova. */
   sales?: Record<string, UtPricePoint[]>;
+  /** O que aconteceu com os anúncios e lances do usuário, do mais novo ao mais antigo. */
+  log?: UtAuctionEvent[];
   /** Hora real até onde o mercado já andou. */
   syncedAt?: number;
 }
@@ -276,6 +280,20 @@ export interface UtState {
   equippedCosmetics?: UtEquippedCosmetics;
   /** Ids de UT_SPECIAL_COACHES. */
   unlockedCoaches?: string[];
+
+  /** Checkpoints da escada do Rivals já resgatados. */
+  rivalsCheckpoints?: UtDivision[];
+  /** Pagam a entrada numa trilha EVO no lugar das moedas. */
+  evoTickets?: number;
+  /** Modelos de carta favoritados no mercado. */
+  watchlist?: string[];
+  /** Dia em que a oferta do dia da loja foi usada. */
+  packDealDay?: string;
+  arenaTables?: ArenaTablesState;
+  /** Mata-mata depois do suíço: o valendo prêmio e o de treino. */
+  majorPlayoffs?: Partial<Record<MajorKind, MajorPlayoff>>;
+  /** Campanhas encerradas, da mais nova para a mais antiga. */
+  majorHistory?: MajorHistoryEntry[];
 }
 
 /** Toda ação do UT responde assim. Com ok = false, state é a mesma referência recebida. */

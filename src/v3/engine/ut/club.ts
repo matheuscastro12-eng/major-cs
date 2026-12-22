@@ -4,7 +4,7 @@ import { clamp } from '../career.ts';
 import { recordEvoMatchProgress } from './cardEvo.ts';
 import type { EvoUpgrade } from './cardEvo.ts';
 import type { ChemistryContext } from './chemistry.ts';
-import { UT_DIVISIONS } from './divisions.ts';
+import { DIVISION_THRESHOLDS, UT_DIVISIONS } from './divisions.ts';
 import type { UtMatchLine } from './performance.ts';
 import { recordRivalsResult } from './rivals.ts';
 import { recordPassMatch } from './seasonPass.ts';
@@ -19,8 +19,7 @@ export const getActiveSquad = (state: UtState): UtCard[] =>
 /** O que muda a química do quinteto além das cartas: coach e partidas juntos. */
 export const chemistryContext = (state: UtState): ChemistryContext => ({ coachId: state.coachId, pairGames: state.pairGames });
 
-/** Pontos de Rivals para entrar em cada divisão, da 10 à Elite. */
-export const DIVISION_THRESHOLDS = [0, 80, 180, 300, 440, 600, 780, 980, 1200, 1440, 1700];
+export { DIVISION_THRESHOLDS };
 
 export function divisionForPoints(points: number): UtDivision {
   const index = DIVISION_THRESHOLDS.filter((t) => points >= t).length - 1;

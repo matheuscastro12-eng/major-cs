@@ -1,8 +1,24 @@
-import { useI18n, td, formatNumber } from "../../i18n";
+import { td, t as i18nT } from "../../i18n";
 import { useState } from "react";
 import * as U from "../../engine/ut/utEngine";
+import { Bar } from "../ui";
+import { cardClubs, mapName, num, pct, type Run } from "./adapters";
 import { CardPortrait } from "./Foil";
-import { cardClubs, type Run } from "./adapters";
+import { Countdown, SquadStrip, Stats, Tag } from "./UtParts";
+
+function Numbers({ p }: { p: U.TotwFeature }) {
+  return (
+    <Stats
+      items={[
+        ["Rating", p.rating.toFixed(2)],
+        ["ADR", p.adr.toFixed(1)],
+        ["K/D", p.kd.toFixed(2)],
+        ["Impacto", p.impact.toFixed(2)],
+      ]}
+    />
+  );
+}
+
 export default function TotwPanel({
   s,
   set,
@@ -12,61 +28,165 @@ export default function TotwPanel({
   set: (s: U.UtState) => void;
   run: Run;
 }) {
-  const { t } = useI18n();
-  const [week] = useState(() => U.weekOf(Date.now())),
+  const [now] = useState(() => Date.now()),
+    week = U.weekOf(now),
     battle = U.totwBattle(week),
+    { starters, bench } = U.totwShowcase(week),
+    players = new Map(U.teamOfTheWeek(week).map((p) => [p.playerId, p])),
     paid = !!s.totwPaid?.includes(week),
-    ready = !!U.toOnlineClub(s);
+    ready = !!U.toOnlineClub(s),
+    owned = new Set(s.clubCards.map((c) => c.playerId)),
+    mine = starters.filter((p) => owned.has(p.playerId)).length;
+  function challenge() {
+    const liveMatch = U.createSquadBattleMatch(s, battle.id);
+    if (!liveMatch) return;
+    set({ ...s, liveMatch });
+    window.location.assign("#ut/partida");
+  }
   return (
     <>
       <div className="weekly">
-        <small>{t("ut.ultimateTeamTotw")}</small>
-        <h2>{t("ut.selecaoDaSemana")}{" "}<small>{week}</small>
+        <h2>
+          {i18nT("ut.selecaoDaSemana")}{" "}
+          <small>
+            {week}{td(", troca em")} <Countdown to={U.nextWeekReset(now)} />
+          </small>
         </h2>
-        <p>{t("ut.quemEstaEmChamasGanhaDe", { fireBoost: U.FIRE_BOOST })}</p>
+        <p>
+          {td("Quem está em chamas ganha +")}{U.FIRE_BOOST} {td("de overall em qualquer edição da carta, até a virada de segunda-feira.")}
+        </p>
+        <div className="flex utv2-quick">
+          <button
+            className="action"
+            disabled={paid || !ready || !!s.liveMatch}
+            onClick={challenge}
+          >
+            {paid
+              ? td("Desafio já jogado nesta semana")
+              : s.liveMatch
+                ? i18nT("ut.termineAPartidaAberta")
+                : ready
+                  ? td("Desafiar TOTW")
+                  : i18nT("ut.completeOQuinteto")}
+          </button>
+          <a href="#ut/packs/promocao">{td("Ir para Packs TOTW")}</a>
+        </div>
         <div className="cards firstFive">
-          {U.teamOfTheWeek(week).map((p) => {
-            const owned = s.clubCards.some((c) => c.playerId === p.playerId),
-              price = U.totwPrice(p),
-              club = cardClubs.get(p.playerId) ?? "";
+          {starters.map((p) => {
+            const player = players.get(p.playerId)!,
+              has = owned.has(p.playerId),
+              price = U.totwPrice(player);
             return (
-              <div key={p.playerId} className="foil fire">
+              <article key={p.playerId} className="foil fire">
                 <CardPortrait
                   nick={p.nick}
-                  club={club}
-                  metric={p.weeklyRating.toFixed(2)}
+                  club={cardClubs.get(p.playerId) ?? ""}
+                  metric={p.overall}
                   role={p.role}
-                  weekly
                 />
-                {p.clubName}
-                <p>{td(p.reason)}</p>
+                <Tag tone="hot">{p.badge}</Tag>
+                <p>
+                  <b>{p.headline}</b>
+                </p>
+                <Numbers p={p} />
+                <p>
+                  {player.reason} {p.clubName}.
+                </p>
                 <button
-                  disabled={owned || s.utCoins < price}
+                  disabled={has || s.utCoins < price}
                   onClick={() => run(U.signTotwPlayer(s, p.playerId, week))}
                 >
-                  {owned ? t("ut.noSeuClube") : s.utCoins < price ? t("ut.faltam", { price: formatNumber(price - s.utCoins) }) : t("ut.contratarPor", { price: formatNumber(price) })}
+                  {has
+                    ? i18nT("ut.noSeuClube")
+                    : s.utCoins < price
+                      ? `Faltam ${num(price - s.utCoins)}`
+                      : `Contratar por ${num(price)}`}
                 </button>
-              </div>
+              </article>
             );
           })}
         </div>
       </div>
       <section>
-        <h2>{t("ut.desafioDaSemana")}</h2>
-        <p>{t("ut.enfrenteOsCincoJuntosNumaPartida", { avgOverall: battle.avgOverall, chemistry: battle.chemistry, rewardCoins: formatNumber(battle.rewardCoins), rewardPoints: battle.rewardPoints })}</p>
-        <button
-          className="action"
-          disabled={paid || !ready || !!s.liveMatch}
-          onClick={() => {
-            const liveMatch = U.createSquadBattleMatch(s, battle.id);
-            if (!liveMatch) return;
-            set({ ...s, liveMatch });
-            location.hash = "ut/partida";
-          }}
-        >
-          {paid ? t("ut.jaJogadoNestaSemana") : s.liveMatch ? t("ut.termineAPartidaAberta") : ready ? t("ut.enfrentarASelecao") : t("ut.completeOQuinteto")}
-        </button>
+        <h2>
+          {td("Banco da semana")} <small>{td("Um reserva por função")}</small>
+        </h2>
+        <div className="utv2-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">{i18nT("roster.jogador")}</th>
+                <th scope="col">{i18nT("solo.funcao")}</th>
+                <th scope="col">{td("OVR")}</th>
+                <th scope="col">{i18nT("ut.rating")}</th>
+                <th scope="col">{i18nT("roster.adr")}</th>
+                <th scope="col">{td("K/D")}</th>
+                <th scope="col">{td("Impacto")}</th>
+                <th scope="col">{td("Melhor mapa")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {bench.map((p) => (
+                <tr key={p.playerId}>
+                  <th scope="row">
+                    {p.nick} <small>{p.clubName}</small>
+                  </th>
+                  <td>{p.role}</td>
+                  <td>{p.overall}</td>
+                  <td>{p.rating.toFixed(2)}</td>
+                  <td>{p.adr.toFixed(1)}</td>
+                  <td>{p.kd.toFixed(2)}</td>
+                  <td>{p.impact.toFixed(2)}</td>
+                  <td>{mapName(p.bestMap)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p>
+          {td("Números da semana dentro do jogo, sorteados a partir do histórico de cada um. O banco não ganha o bônus de chamas.")}
+        </p>
       </section>
+      <div className="split">
+        <section>
+          <h2>{i18nT("ut.desafioDaSemana")}</h2>
+          <SquadStrip cards={battle.squad} />
+          <Stats
+            items={[
+              ["OVR", battle.avgOverall],
+              ["Química", battle.chemistry],
+              ["Prêmio", `${num(battle.rewardCoins)} moedas`],
+              ["Divisão", `+${battle.rewardPoints} pontos`],
+            ]}
+          />
+          <p>
+            {td("Os cinco juntos numa partida 3D. Estilo:")}{" "}
+            {U.squadStyle(battle.squad).toLowerCase()}{td(". Paga uma vez por semana.")}
+          </p>
+          <button
+            disabled={paid || !ready || !!s.liveMatch}
+            onClick={challenge}
+          >
+            {paid ? td("Já jogado") : i18nT("ut.enfrentarASelecao")}
+          </button>
+        </section>
+        <section>
+          <h2>{U.TOTW_PACK.name}</h2>
+          <p>
+            {U.TOTW_PACK.cards} {td("cartas por")} {num(U.TOTW_PACK.price)} {td("moedas,")}{" "}
+            {pct(1 - (1 - U.totwPackOdds().totw) ** U.TOTW_PACK.cards)} {td("de sair ao menos um titular da Seleção.")}
+          </p>
+          <Bar
+            label={td("Titulares no seu clube")}
+            value={mine}
+            max={5}
+            text={`${mine}/5`}
+          />
+          <a className="action" href="#ut/packs/promocao">
+            {td("Ver Packs TOTW")}
+          </a>
+        </section>
+      </div>
     </>
   );
 }

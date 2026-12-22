@@ -217,7 +217,10 @@ describe('EVO', () => {
     const done = U.finishUtMatch(s, match, FRIDAY);
     const mine = lines.find((l) => l.cardId === evolving.id)!;
     const after = done.state.clubCards.find((c) => c.id === evolving.id)!;
-    expect(after.evo!.progress[0]).toBe(Math.min(U.getEvoTrack(after.evo!.trackId)!.stages[0].objectives[0].target, after.evo!.trackId === 'fumaca-na-inferno' ? mine.kills : mine.clutches));
+    const { target } = U.getEvoTrack(after.evo!.trackId)!.stages[0].objectives[0];
+    const counted = after.evo!.trackId === 'fumaca-na-inferno' ? mine.kills : mine.clutches;
+    // Bater a meta fecha a etapa, e a contagem da seguinte começa do zero.
+    expect(after.evo).toMatchObject(counted >= target ? { stage: 1, progress: [0] } : { stage: 0, progress: [counted] });
     expect(done.state.seasonPass!.xp).toBeGreaterThanOrEqual(50);
     expect(done.state.history[0]).toMatchObject({ id: match.id, mode: 'SQUAD_BATTLE' });
   });

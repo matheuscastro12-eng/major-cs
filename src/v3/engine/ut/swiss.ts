@@ -44,6 +44,8 @@ export interface SwissRun {
   losses: number;
   status: SwissStatus;
   rounds: SwissRound[];
+  /** Número da campanha de treino. Ausente no online e em saves antigos. */
+  campaign?: number;
 }
 
 export const createSwissRun = (week: string): SwissRun => ({ week, wins: 0, losses: 0, status: 'ATIVO', rounds: [] });
