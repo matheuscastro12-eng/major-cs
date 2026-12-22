@@ -209,11 +209,11 @@ const CURATED_LINEUPS: Record<string, { source: RosterSource; teamwork: number; 
   },
   fluxo: {
     source: 'WEB_2026', teamwork: 79,
-    players: [['exit', 'BR', 'IGL', 79], ['zevy', 'BR', 'AWP', 82], ['kye', 'BR', 'ENTRY', 80], ['history', 'BR', 'LURKER', 80], ['Ltz', 'BR', 'ANCHOR', 78]],
+    players: [['exit', 'BR', 'IGL', 79], ['zevy', 'BR', 'AWP', 82], ['kye', 'BR', 'ENTRY', 80], ['dav1deuS', 'CL', 'LURKER', 82], ['Ltz', 'BR', 'ANCHOR', 78]],
   },
   oddik: {
     source: 'WEB_2026', teamwork: 78,
-    players: [['righi', 'AR', 'IGL', 78], ['nardes', 'BR', 'AWP', 80], ['PremiuM', 'BR', 'ENTRY', 79], ['Ceruttera', 'BR', 'LURKER', 78], ['diozera', 'BR', 'ANCHOR', 77]],
+    players: [['righi', 'AR', 'IGL', 78], ['nardes', 'BR', 'AWP', 80], ['NEKIZ', 'BR', 'ENTRY', 76], ['Ceruttera', 'BR', 'LURKER', 78], ['diozera', 'BR', 'ANCHOR', 77]],
   },
   solid: {
     source: 'HISTORICO', teamwork: 76,
@@ -388,8 +388,8 @@ type FreeAgentRow = [nick: string, name: string, age: number, role: PlayerRole, 
 
 // Jogadores reais. Nome civil só quando está nos dados do repo. Idades aproximadas; a situação de
 // agente livre é uma escolha do jogo, não uma informação conferida.
+// Quem aparece como titular de um clube (nqz no MIBR, ksloks na Legacy) sai daqui.
 const FREE_AGENT_ROWS: FreeAgentRow[] = [
-  ['nqz', 'Lucas Soares', 21, 'AWP', 79, 87],
   ['skullz', '', 24, 'LURKER', 79, 84],
   ['lux', 'Lucas Meneghini', 24, 'ANCHOR', 77, 81],
   ['Lucaozy', 'Lucas Neves', 23, 'ENTRY', 76, 81],
@@ -401,7 +401,6 @@ const FREE_AGENT_ROWS: FreeAgentRow[] = [
   ['Tuurtle', 'Arthur Vieira', 26, 'LURKER', 74],
   ['naitte', 'João Maia', 23, 'AWP', 75, 80],
   ['matios', 'João Guedes', 23, 'ENTRY', 74, 79],
-  ['ksloks', '', 23, 'ENTRY', 74, 80],
   ['pancc', '', 23, 'ANCHOR', 73, 78],
   ['ponter', 'Gabriel Amaral', 24, 'ANCHOR', 72, 75],
   ['hardzao', 'Wesley Lopes', 28, 'AWP', 74],

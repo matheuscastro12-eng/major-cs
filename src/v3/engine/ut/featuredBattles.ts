@@ -43,7 +43,7 @@ export const FEATURED_SQUADS: FeaturedSquad[] = [
   { id: 'dream-team-eu', name: 'Dream Team EU', tag: 'EUR', color: '#2F5FD0', description: 'O superteam que ninguém consegue pagar.', templateIds: ['base-mouz-xertion', 'foil-vitality-zywoo', 'foil-vitality-flamez', 'foil-vitality-ropz', 'base-mouz-spinx'] },
   { id: 'lendas-2016', name: 'Lendas 2016', tag: '2016', color: '#C9A24B', description: 'A geração que parou o Brasil, com reforços da época.', templateIds: ['lenda-fallen', 'lenda-kennys', 'lenda-olofmeister', 'lenda-coldzera', 'lenda-taco'] },
   { id: 'muralha-cis', name: 'Muralha do Leste', tag: 'CIS', color: '#8FA3B8', description: 'Mira pesada e pouca conversa.', templateIds: ['base-spirit-magixx', 'foil-spirit-sh1ro', 'foil-spirit-donk', 'base-spirit-tn1r', 'base-navi-b1t'] },
-  { id: 'rota-da-seda', name: 'Rota da Seda', tag: 'MNG', color: '#D9342B', description: 'A Mongólia inteira num quinteto só.', templateIds: ['base-mongolz-blitz', 'foil-mongolz-910', 'base-mongolz-cobrazera', 'base-mongolz-mzinho', 'base-mongolz-techno4k'] },
+  { id: 'rota-da-seda', name: 'Rota da Seda', tag: 'MNG', color: '#D9342B', description: 'A Mongólia inteira num quinteto só.', templateIds: ['base-mongolz-blitz', 'foil-mongolz-910', 'base-mongolz-cobrazera', 'base-mongolz-nin9', 'base-mongolz-techno4k'] },
 ];
 export const FEATURED_PER_ROTATION = 4;
 
