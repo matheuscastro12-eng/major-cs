@@ -99,8 +99,8 @@ function buildSide(side: Side): SideGeometry {
 
 /** Contorno frio ou quente na borda do corpo: separa o jogador da parede sem parecer aceso. */
 const RIM: Record<Side, number> = { CT: 0x8fb4e8, TR: 0xe8c48f };
-/** Tecido preto some em parede escura: o CT ganha luz e um tom de marinho; o TR escurece, senão o colete claro estoura no sol. */
-const CLOTH: Record<Side, { tint: number; lift: number }> = { CT: { tint: 0xc9d8f2, lift: 1.75 }, TR: { tint: 0xe2c79c, lift: 0.8 } };
+/** Tecido preto some em parede escura: o CT ganha luz e um tom de marinho. O TR fica neutro: a roupa dele já sai escura de `trOutfit`. */
+const CLOTH: Record<Side, { tint: number; lift: number }> = { CT: { tint: 0xc9d8f2, lift: 1.75 }, TR: { tint: 0xd9d4c6, lift: 0.95 } };
 /** Silhueta por trás da parede, como no GOTV. */
 const XRAY: Record<Side, number> = { CT: 0x5b9cf5, TR: 0xf0a030 };
 /** m/s em que o pé não escorrega em cada clipe, medido no dedão durante o apoio. */
@@ -173,11 +173,61 @@ const createXrayMaterials = (): XrayMaterials => ({
   TR: [createXrayMaterial('TR', 'fill'), createXrayMaterial('TR', 'line')], CT: [createXrayMaterial('CT', 'fill'), createXrayMaterial('CT', 'line')],
 });
 
+/**
+ * Uniforme do TR sobre a foto do Rocketbox (UV com v de cima para baixo, como no glTF): colete caramelo vira oliva quase preto,
+ * calça marrom vira cáqui escuro e a bota clara escurece. Manga verde, balaclava, equipamento e pele (mãos e olhos) ficam.
+ * Recebe e devolve sRGB de 0 a 1.
+ */
+export function trOutfit(r: number, g: number, b: number, u: number, v: number): [number, number, number] {
+  const hands = v > 0.83 && (u < 0.106 || (u > 0.376 && u < 0.5));
+  // Só a metade esquerda do atlas é roupa; o tecido quente é o que muda (a camiseta e a manga são verdes).
+  if (hands || u >= 0.5 || r - b < 0.06 || g >= r) return [r, g, b];
+  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const tone = (base: readonly [number, number, number], ref: number, gain: number): [number, number, number] => {
+    const k = Math.min(1.25, (lum / ref) ** gain);
+    return [base[0] * k, base[1] * k, base[2] * k];
+  };
+  if (v > 0.68) return tone([0.1, 0.085, 0.07], 0.45, 0.9); // bota
+  if (u > 0.14 && u < 0.36) return tone([0.15, 0.16, 0.11], 0.62, 1.2); // colete
+  return tone([0.3, 0.27, 0.19], 0.2, 0.8); // calça
+}
+
+/** Aplica `trOutfit` na foto uma vez, num canvas. Sem DOM (node) ou sem imagem, devolve a foto como veio. */
+function recolorTr(map: THREE.Texture | null): THREE.Texture | null {
+  const image = map?.image as (CanvasImageSource & { width: number; height: number }) | undefined;
+  if (!map || !image?.width || typeof document === 'undefined') return map;
+  const canvas = document.createElement('canvas');
+  canvas.width = image.width;
+  canvas.height = image.height;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return map;
+  ctx.drawImage(image, 0, 0);
+  const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const data = pixels.data;
+  const { width, height } = canvas;
+  for (let y = 0; y < height; y++) {
+    const v = (y + 0.5) / height;
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      const [r, g, b] = trOutfit(data[i] / 255, data[i + 1] / 255, data[i + 2] / 255, (x + 0.5) / width, v);
+      data[i] = r * 255;
+      data[i + 1] = g * 255;
+      data[i + 2] = b * 255;
+    }
+  }
+  ctx.putImageData(pixels, 0, 0);
+  const out = map.clone();
+  out.image = canvas;
+  out.needsUpdate = true;
+  out.userData.recolored = true;
+  return out;
+}
+
 /** Roupa da foto, com a luz do mapa e um contorno discreto que solta o corpo do fundo. */
 function uniformMaterial(source: THREE.MeshStandardMaterial, side: Side, light: LightUniforms): THREE.MeshStandardMaterial {
   const { tint, lift } = CLOTH[side];
   const material = patchMaterial(new THREE.MeshStandardMaterial({
-    map: source.map, normalMap: source.normalMap, roughness: 0.84, metalness: 0, color: new THREE.Color(tint).multiplyScalar(lift),
+    map: side === 'TR' ? recolorTr(source.map) : source.map, normalMap: source.normalMap, roughness: 0.84, metalness: 0, color: new THREE.Color(tint).multiplyScalar(lift),
   }), light);
   const lit = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
@@ -291,6 +341,7 @@ export class SoldierBody {
   private planted: number | null = null;
   private stepping = false;
   /** O que o mixer escreveu por último em cada osso que a pose mexe. */
+  private armLength = 0;
   private readonly rest: { bone: THREE.Object3D; q: THREE.Quaternion; p: THREE.Vector3 }[];
 
   constructor(assets: SoldierAssets) {
@@ -402,6 +453,26 @@ export class SoldierBody {
     }
     this.mixer.update(alive ? dt : 0);
     this.keepRest();
+  }
+
+  /** Alcance do braço, do ombro ao pulso, em metros do mundo. Os ossos não mudam de tamanho: mede uma vez, na escala do corpo. */
+  get reach(): number {
+    const scale = this.root.getWorldScale(IK.axis).x;
+    if (this.armLength === 0) {
+      this.root.updateWorldMatrix(true, true);
+      const at = (o: THREE.Object3D, out: THREE.Vector3) => o.getWorldPosition(out);
+      const [a, b, c] = [at(this.left.upper, IK.a), at(this.left.lower, IK.b), at(this.left.hand, IK.c)];
+      this.armLength = (a.distanceTo(b) + b.distanceTo(c)) / scale;
+    }
+    return this.armLength * scale;
+  }
+
+  /** Vira o tronco para a direita sobre a coluna, sem tirar a cabeça do alvo. Depois de `update`, antes das mãos. */
+  blade(twist: number): void {
+    // +Y do osso gira para a esquerda.
+    this.chest.rotateY(-twist);
+    this.neck.rotateY(twist * 0.55);
+    this.head.rotateY(twist * 0.4);
   }
 
   /** Guarda onde os pés estão antes de o quadril descer. */
@@ -586,11 +657,39 @@ export class PlayerModels {
   dispose(): void {
     this.disposed = true;
     for (const rig of this.rigs) rig.dispose();
-    if (this.soldier) Object.values(this.soldier.materials).forEach((m) => m.dispose());
+    if (this.soldier) Object.values(this.soldier.materials).forEach((m) => {
+      if (m.map?.userData.recolored) m.map.dispose();
+      m.dispose();
+    });
     for (const s of Object.values(this.sides)) Object.values(s).forEach((g: THREE.BufferGeometry) => g.dispose());
     for (const m of Object.values(this.xray).flat()) m.dispose();
     this.material.dispose();
   }
+}
+
+/** Como o soldado segura o rifle, em metros no espaço do corpo (+X esquerda, +Z frente). */
+export const HOLD = {
+  /** Coronha em relação à articulação do ombro direito: um pouco para dentro, abaixo e à frente, no encaixe do peitoral. */
+  pocket: [0.035, -0.012, 0.07] as const,
+  /** Pulso esquerdo em relação ao ponto de apoio, no espaço da arma: abaixo do guarda-mão e um tico atrás da palma. */
+  wrist: [-0.015, -0.035, 0.045] as const,
+  /** Fração do alcance do braço a partir da qual a mão recua no guarda-mão. */
+  reach: 0.96,
+  /** Quanto o tronco vira para a direita com o rifle, em radianos. */
+  blade: 0.42,
+  /** Cotovelo direito baixo e colado; o de apoio para baixo e para fora. */
+  rightPole: [-0.45, -1, -0.2] as const,
+  leftPole: [0.85, -1, -0.05] as const,
+  pistolPole: [0.5, -1, -0.15] as const,
+};
+
+const HOLD_TMP = { target: new THREE.Vector3(), pocket: new THREE.Vector3(), shoulder: new THREE.Vector3(), butt: new THREE.Vector3(), pole: new THREE.Vector3() };
+
+/** Fim da coronha: o ponto mais de trás da arma, na altura do punho. Sem malha (ainda carregando), uma coronha de rifle padrão. */
+export function buttOf(weapon: THREE.Object3D, right: readonly [number, number, number]): [number, number, number] {
+  const box = new THREE.Box3().setFromObject(weapon);
+  const z = box.isEmpty() || box.max.z < right[2] + 0.1 ? right[2] + 0.27 : box.max.z;
+  return [0, right[1] * 0.6, z];
 }
 
 export class PlayerRig {
@@ -606,6 +705,8 @@ export class PlayerRig {
   private weapon: WeaponModelId | null = null;
   private held: Weapon3D | null = null;
   private grip = weaponGrip('AK-47');
+  /** Fim da coronha no espaço da arma: [x, y, z]. */
+  private butt: [number, number, number] = [0, -0.03, 0.27];
   private soldier: SoldierBody | null = null;
   private stride = 0;
   private kick = 0;
@@ -723,6 +824,7 @@ export class PlayerRig {
     this.hand.clear();
     this.held = this.library.create(id);
     this.grip = weaponGrip(id);
+    this.butt = buttOf(this.held.group, this.grip.right);
     this.held.group.traverse((part) => { part.renderOrder = part instanceof THREE.Mesh ? BODY_ORDER : 0; });
     this.hand.add(this.held.group);
   }
@@ -734,6 +836,9 @@ export class PlayerRig {
   /** Arma no ombro (ou à frente, na pistola) e mãos nos pontos de pega. A faca fica na mão direita, no balanço da corrida. */
   private pose(soldier: SoldierBody, speed: number, pitch: number, { crouch, strafe }: BodyPose): void {
     const { hand, grip, group } = this;
+    const { target, pocket, shoulder, butt } = HOLD_TMP;
+    // Rifle: o tronco vira de lado, ombro esquerdo à frente, como quem encaixa a coronha.
+    if (grip.stock && this.weapon !== 'KNIFE') soldier.blade(HOLD.blade);
     group.updateWorldMatrix(true, true);
     if (this.weapon === 'KNIFE') {
       group.worldToLocal(soldier.right.hand.getWorldPosition(hand.position));
@@ -742,29 +847,38 @@ export class PlayerRig {
       hand.rotation.set(-0.5, Math.PI, 0, 'YXZ');
       return;
     }
-    // Correndo, o cano baixa um pouco; parado, a coronha encaixa no ombro. O coice empurra a arma e o ombro para trás.
+    // Correndo, o cano baixa um pouco. O coice empurra a arma e o ombro para trás.
     const low = speed * 0.09;
-    const drop = crouch * 0.37;
     const back = this.kick ** 0.7;
-    if (grip.stock) hand.position.set(-0.1 - strafe * 0.05, 1.38 - low - drop + back * 0.012, 0.27 + crouch * 0.1 - back * 0.075);
-    else hand.position.set(-0.05 - strafe * 0.05, 1.43 - low - drop + back * 0.02, 0.47 + crouch * 0.08 - back * 0.07);
-    hand.rotation.set(pitch - low * 1.6 + back * (grip.stock ? 0.075 : 0.16), Math.PI, strafe * 0.09, 'YXZ');
+    if (grip.stock) {
+      // A coronha encaixa no ombro direito e a arma gira em volta dela: mirar para cima ou para baixo não tira a coronha do lugar.
+      hand.rotation.set(pitch - low * 1.6 + back * 0.075, Math.PI, strafe * 0.09, 'YXZ');
+      group.worldToLocal(soldier.right.upper.getWorldPosition(pocket));
+      pocket.x += HOLD.pocket[0];
+      pocket.y += HOLD.pocket[1] - low * 0.25;
+      pocket.z += HOLD.pocket[2] - back * 0.035;
+      butt.set(0, this.butt[1], this.butt[2]).applyEuler(hand.rotation);
+      hand.position.copy(pocket).sub(butt);
+    } else {
+      const drop = crouch * 0.37;
+      hand.position.set(-0.05 - strafe * 0.05, 1.43 - low - drop + back * 0.02, 0.47 + crouch * 0.08 - back * 0.07);
+      hand.rotation.set(pitch - low * 1.6 + back * 0.16, Math.PI, strafe * 0.09, 'YXZ');
+    }
     hand.updateMatrixWorld(true);
-    const target = new THREE.Vector3();
-    const pole = (x: number) => new THREE.Vector3(x, -1, -0.15).transformDirection(group.matrixWorld);
     // O osso é o pulso: a palma fica alguns centímetros adiante dele.
     target.set(grip.right[0], grip.right[1] - 0.02, grip.right[2] + 0.07);
-    reachWith(soldier.right, hand.localToWorld(target), pole(-0.55));
+    reachWith(soldier.right, hand.localToWorld(target), HOLD_TMP.pole.set(...HOLD.rightPole).transformDirection(group.matrixWorld));
     if (!grip.left) return;
     const [x, y, z] = grip.left;
-    const shoulder = soldier.left.upper.getWorldPosition(new THREE.Vector3());
-    const scale = group.getWorldScale(new THREE.Vector3()).x;
-    // Guarda-mão longo demais para o braço: a mão recua ao longo da arma até alcançar.
-    for (let slide = 0.05; slide < 0.4; slide += 0.04) {
-      hand.localToWorld(target.set(x - 0.02, y - 0.05, Math.min(z + slide, grip.right[2] - 0.06)));
-      if (target.distanceTo(shoulder) < 0.45 * scale) break;
+    soldier.left.upper.getWorldPosition(shoulder);
+    // A mão só recua ao longo da arma quando o guarda-mão passa do alcance do braço.
+    const reach = soldier.reach * HOLD.reach;
+    for (let slide = HOLD.wrist[2]; slide < 0.4; slide += 0.02) {
+      hand.localToWorld(target.set(x + HOLD.wrist[0], y + HOLD.wrist[1], Math.min(z + slide, grip.right[2] - 0.06)));
+      if (target.distanceTo(shoulder) < reach) break;
     }
-    reachWith(soldier.left, target, pole(0.5));
+    const [px, py, pz] = grip.stock ? HOLD.leftPole : HOLD.pistolPole;
+    reachWith(soldier.left, target, HOLD_TMP.pole.set(px, py, pz).transformDirection(group.matrixWorld));
   }
 
   /** A arma escapa da mão, bate no chão e deita de lado. */
