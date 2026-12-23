@@ -1,6 +1,7 @@
 import { makeRng, pick } from '../../engine/rng.ts';
 import type { Rng } from '../../engine/rng.ts';
 import { findPlan, MAP_LANES, MAP_TACTICAL_PLANS, MAP_UNIT_POSITIONS } from '../data/maps.ts';
+import { LANE_METRES } from '../data/laneLengths.ts';
 import { OPPONENT_LINEUPS } from '../data/initialState.ts';
 import type {
   BuyType, CareerState, CircuitStage, ClubInfo, CoachTimeoutSpeech, EmotionalState, HighlightKind, LiveComm, LiveMatchState,
@@ -31,8 +32,8 @@ const RETAKE_DELAY = 7;
 /** Sem plant até aqui, o TR inteiro converge para o bomb. */
 const LATE_ROUND_SECONDS = 35;
 const STEP_SECONDS = 0.2;
-/** Velocidade de corrida no CS2, em unidades do jogo por segundo. */
-const RUN_SPEED = 225;
+/** Velocidade de corrida no CS2 (225 unidades), em metros por segundo. */
+const RUN_SPEED = 225 * 0.0254;
 const MAX_MONEY = 16000;
 const SITE_RADIUS = 5;
 /** TR vivo a esta distância ainda bate no bomb e impede o defuse. */
@@ -93,7 +94,7 @@ function laneGraph(mapId: MapId): Map<string, string[]> {
 
 const pathCache = new Map<string, string[]>();
 
-/** Menor caminho pelos corredores, sem incluir a origem. */
+/** Menor caminho pelos corredores, em metros andados, sem incluir a origem. */
 export function findPath(mapId: MapId, from: string, to: string): string[] {
   if (from === to) return [];
   const key = `${mapId}|${from}|${to}`;
@@ -105,21 +106,31 @@ export function findPath(mapId: MapId, from: string, to: string): string[] {
   return [...path];
 }
 
+/** Metros de caminho entre dois callouts vizinhos. */
+export function laneMetres(mapId: MapId, from: string, to: string): number {
+  const lanes = LANE_METRES[mapId];
+  return lanes[`${from}|${to}`] ?? lanes[`${to}|${from}`] ?? 20;
+}
+
 function searchPath(mapId: MapId, from: string, to: string): string[] {
   const graph = laneGraph(mapId);
-  const previous = new Map<string, string>([[from, from]]);
-  const queue = [from];
-  for (let node = queue.shift(); node !== undefined; node = queue.shift()) {
-    for (const next of graph.get(node) ?? []) {
-      if (previous.has(next)) continue;
-      previous.set(next, node);
-      if (next !== to) {
-        queue.push(next);
-        continue;
-      }
+  const walked = new Map<string, number>([[from, 0]]);
+  const previous = new Map<string, string>();
+  const open = new Set([from]);
+  while (open.size) {
+    const node = [...open].reduce((x, y) => (walked.get(y)! < walked.get(x)! ? y : x));
+    open.delete(node);
+    if (node === to) {
       const path = [to];
-      for (let at = node; at !== from; at = previous.get(at)!) path.unshift(at);
+      for (let at = previous.get(to)!; at !== from; at = previous.get(at)!) path.unshift(at);
       return path;
+    }
+    for (const next of graph.get(node) ?? []) {
+      const total = walked.get(node)! + laneMetres(mapId, node, next);
+      if (total >= (walked.get(next) ?? Infinity)) continue;
+      walked.set(next, total);
+      previous.set(next, node);
+      open.add(next);
     }
   }
   return [to];
@@ -179,12 +190,11 @@ function placeAt(unit: LiveUnit, landmark: string): void {
   unit.route = [];
 }
 
-function advanceUnit(unit: LiveUnit, travel: number, meta: MapMeta): void {
+/** `travel` em metros. O corredor tem o comprimento do caminho de verdade, com escada e curva, que é o que o boneco anda na tela. */
+function advanceUnit(unit: LiveUnit, travel: number, mapId: MapId): void {
   let left = travel;
   while (left > 0 && unit.progress < 1) {
-    const a = meta.landmarks[unit.originLandmark];
-    const b = meta.landmarks[unit.targetLandmark];
-    const length = Math.max(0.5, Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z));
+    const length = Math.max(0.5, laneMetres(mapId, unit.originLandmark, unit.targetLandmark));
     const need = (1 - unit.progress) * length;
     if (left < need) {
       unit.progress += left / length;
@@ -916,7 +926,7 @@ function registerKill(
  * estes valores foram medidos em simulação com times iguais para o TR vencer perto de 50 − ctBias %.
  */
 const SIDE_CORRECTION: Record<MapId, number> = {
-  de_mirage: 0.12, de_inferno: 0.235, de_dust2: 0.025, de_ancient: 0.21, de_anubis: 0.2, de_nuke: 0.265, de_train: 0.185,
+  de_mirage: 0.195, de_inferno: 0.262, de_dust2: -0.047, de_ancient: 0.297, de_anubis: 0.245, de_nuke: 0.364, de_train: 0.16,
 };
 
 /**
@@ -1185,10 +1195,9 @@ function step(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng): void {
     }
   }
 
-  const travel = ((RUN_SPEED * 100) / (meta.radarTransform.scale * 1024)) * dt;
   // Em contato ninguém segue correndo pela rota: briga primeiro.
   const fighting = new Set((m.contacts ?? []).flatMap((c) => [c.tr, c.ct]));
-  m.units.forEach((u, i) => { if (u.alive && !fighting.has(i)) advanceUnit(u, travel, meta); });
+  m.units.forEach((u, i) => { if (u.alive && !fighting.has(i)) advanceUnit(u, RUN_SPEED * dt, m.mapId); });
   m.roundElapsedSec += dt;
   const killsBefore = m.roundKills.length;
   resolveCombat(m, dt, meta, rng);

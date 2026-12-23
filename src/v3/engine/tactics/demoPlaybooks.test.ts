@@ -159,9 +159,11 @@ describe('sorteios', () => {
   });
 
   it('o relógio do execute cai com o tempo de plant e fica na faixa segura', () => {
-    expect(executeAtClock(60)).toBeGreaterThan(executeAtClock(80));
-    expect(executeAtClock(1)).toBe(EXECUTE_CLOCK_RANGE.max);
-    expect(executeAtClock(ROUND_SECONDS)).toBe(EXECUTE_CLOCK_RANGE.min);
+    for (const id of MAP_IDS) for (const site of SITES) {
+      expect(executeAtClock(70, id, site)).toBeGreaterThan(executeAtClock(90, id, site));
+      expect(executeAtClock(1, id, site)).toBe(EXECUTE_CLOCK_RANGE.max);
+      expect(executeAtClock(ROUND_SECONDS + 20, id, site)).toBe(EXECUTE_CLOCK_RANGE.min);
+    }
   });
 
   it('a compra usa os cortes do minerador', () => {

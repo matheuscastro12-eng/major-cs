@@ -240,8 +240,11 @@ export const ctRotationDelay = (mapId: DemoMapId, site: Bomb): number => getDemo
 // ─── TR ──────────────────────────────────────────────────────────────────────
 
 const DEMO_ROUND_SECONDS = 115;
-/** Do começo do execute ao fim do plant na engine. Medido em simulação: as medianas dos mapas vão de 6 a 20 s; este é o meio. */
-const EXECUTE_LEAD_SECONDS = 11;
+/** Do começo do execute ao fim do plant na engine, em segundos: a mediana medida em simulação para cada bomb. */
+const EXECUTE_LEAD_SECONDS: Record<MapId, Record<Bomb, number>> = {
+  de_mirage: { A: 9, B: 25 }, de_inferno: { A: 18, B: 28 }, de_dust2: { A: 24, B: 34 }, de_ancient: { A: 8, B: 31 },
+  de_anubis: { A: 14, B: 27 }, de_nuke: { A: 7, B: 31 }, de_train: { A: 14, B: 20 },
+};
 export const EXECUTE_CLOCK_RANGE = { min: 25, max: 95 } as const;
 /** Limites do minerador: rápido até 45 s, médio até 75 s. */
 const TEMPO_RANGE: Record<TrTempo, [number, number]> = { fast: [0, 45], mid: [45, 75], late: [75, Infinity] };
@@ -270,8 +273,8 @@ export function samplePlantTime(mapId: DemoMapId, site: Bomb, rng: Rng, tempo?: 
 }
 
 /** Relógio regressivo em que o execute precisa começar para plantar naquele tempo, dentro de uma faixa jogável. */
-export function executeAtClock(plantTimeSec: number): number {
-  const clock = DEMO_ROUND_SECONDS - plantTimeSec + EXECUTE_LEAD_SECONDS;
+export function executeAtClock(plantTimeSec: number, mapId: MapId, site: Bomb): number {
+  const clock = DEMO_ROUND_SECONDS - plantTimeSec + EXECUTE_LEAD_SECONDS[mapId][site];
   return Math.min(EXECUTE_CLOCK_RANGE.max, Math.max(EXECUTE_CLOCK_RANGE.min, clock));
 }
 
@@ -306,7 +309,7 @@ export function pickTrStrat(mapId: MapId, buy: DemoBuy, rng: Rng, fixedSite?: Bo
   const routes = entryRoutes(mapId, site);
   const entry = routes.length ? routes[weightedIndex(rng, routes.map((r) => r.share))] : null;
   return {
-    site, tempo, shape, plantTimeSec, executeAtClockSec: executeAtClock(plantTimeSec), entry, entryRoutes: routes,
+    site, tempo, shape, plantTimeSec, executeAtClockSec: executeAtClock(plantTimeSec, mapId, site), entry, entryRoutes: routes,
     utility: executeUtility(mapId, site), label: `${site} ${TEMPO_LABEL[tempo]} • ${SHAPE_LABEL[shape]}`,
   };
 }

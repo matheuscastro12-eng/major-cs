@@ -3,7 +3,10 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { MAP_IDS, MAP_LANES } from '../data/maps.ts';
 import type { LiveMatchState, MapId, MapMeta } from '../types.ts';
-import { createLiveMatchFromLineups, getUnitPosition, tickLiveMatch } from './liveMatch.ts';
+import { LANE_METRES } from '../data/laneLengths.ts';
+import { createLiveMatchFromLineups, findPath, getUnitPosition, laneMetres, tickLiveMatch } from './liveMatch.ts';
+import { NavPaths } from './render3d/navPaths.ts';
+import type { MapNavData } from './render3d/navPaths.ts';
 import { sightLevel } from './sight.ts';
 import { mirrorMatch } from './ut/pvp.ts';
 
@@ -38,6 +41,29 @@ describe('tabela de visão', () => {
     const meta = { ...metaOf('de_mirage'), sight: undefined };
     const at = (name: string) => ({ originLandmark: name, targetLandmark: name, progress: 1 });
     expect(sightLevel(meta, at('TSpawn'), at('CTSpawn'))).toBe(1);
+  });
+});
+
+describe('comprimento dos corredores', () => {
+  it.each(MAP_IDS)('%s: mede todo corredor pelo caminho que o boneco anda, e a rota é a mais curta em metros', (id) => {
+    const meta = metaOf(id);
+    const metre = 100 / (meta.radarTransform.scale * 1024) / 0.0254;
+    const nav = new NavPaths(meta, JSON.parse(readFileSync(new URL(`../../../public/maps3d/${id}_nav.json`, import.meta.url), 'utf8')) as MapNavData);
+    expect(Object.keys(LANE_METRES[id])).toHaveLength(MAP_LANES[id].length);
+    const names = [...new Set(MAP_LANES[id].flat())];
+    const best = new Map(names.flatMap((a) => names.map((b) => [`${a}|${b}`, a === b ? 0 : Infinity] as [string, number])));
+    for (const [a, b] of MAP_LANES[id]) {
+      expect(LANE_METRES[id][`${a}|${b}`]).toBeCloseTo(nav.laneLength(a, b) / metre, 0);
+      best.set(`${a}|${b}`, laneMetres(id, a, b)).set(`${b}|${a}`, laneMetres(id, b, a));
+    }
+    for (const k of names) for (const a of names) for (const b of names) {
+      best.set(`${a}|${b}`, Math.min(best.get(`${a}|${b}`)!, best.get(`${a}|${k}`)! + best.get(`${k}|${b}`)!));
+    }
+    for (const a of names) for (const b of names) {
+      const path = [a, ...findPath(id, a, b)];
+      const total = path.slice(1).reduce((sum, to, i) => sum + laneMetres(id, path[i], to), 0);
+      expect(total).toBeCloseTo(best.get(`${a}|${b}`)!, 6);
+    }
   });
 });
 

@@ -658,6 +658,10 @@ const OPEN_REACH_LIMIT_M = 9;
 const FAR_REACH_M = 17;
 /** Pares conferidos com raio por busca. Mais que isto apareceria como engasgo na tela. */
 const PLAN_CHECKS = 24;
+/** Perto disto de um encontro que não deu certo, é o mesmo encontro. */
+const FAILED_M = 1.2;
+/** Os dois no lugar e ainda sem se ver por este tempo: o corpo não coube no ponto combinado. */
+const BLIND_SECONDS = 0.3;
 /** Folga da linha de visão: um passo para o lado não pode esconder o outro. */
 const OPEN_MARGIN_M = 0.4;
 
@@ -667,7 +671,7 @@ const OPEN_MARGIN_M = 0.4;
  */
 export function planContact(
   a: { lane: LanePosition; fixed: boolean; holding: boolean }, b: { lane: LanePosition; fixed: boolean; holding: boolean },
-  nav: NavPaths, metre: number, sees: (a: Point3, b: Point3) => boolean, reach = OPEN_REACH_LIMIT_M,
+  nav: NavPaths, metre: number, sees: (a: Point3, b: Point3) => boolean, reach = OPEN_REACH_LIMIT_M, failed: readonly (readonly [Point3, Point3])[] = [],
 ): [LanePosition, LanePosition] | null {
   const firm = (p: Point3, q: Point3) => {
     const d = Math.hypot(q.x - p.x, q.z - p.z) || 1;
@@ -676,7 +680,8 @@ export function planContact(
   };
   // Já se veem de onde estão: ninguém precisa andar.
   const [p0, q0] = [a, b].map(({ lane }) => nav.at(lane.from, lane.to, lane.t));
-  if ([a, b].every((k) => k.fixed || canStand(nav, k.lane, metre)) && sees(p0, q0) && firm(p0, q0)) return [a.lane, b.lane];
+  const again = (p: Point3, q: Point3) => failed.some(([x, y]) => Math.hypot(p.x - x.x, p.z - x.z) < FAILED_M * metre && Math.hypot(q.x - y.x, q.z - y.z) < FAILED_M * metre);
+  if ([a, b].every((k) => k.fixed || canStand(nav, k.lane, metre)) && !again(p0, q0) && sees(p0, q0) && firm(p0, q0)) return [a.lane, b.lane];
   const options = ({ lane, fixed, holding }: typeof a) => (fixed ? [{ lane, walk: 0 }] : lanesWithin(nav, lane, reach * metre, (reach / 12) * metre).filter((o) => canStand(nav, o.lane, metre)))
     .map((o) => ({ ...o, at: nav.at(o.lane.from, o.lane.to, o.lane.t), cost: (o.walk / metre) * (holding ? 1.6 : 1) }));
   const [from, to] = [options(a), options(b)];
@@ -685,6 +690,7 @@ export function planContact(
   let found: (typeof pairs)[number] | undefined;
   let checks = 0;
   for (const pair of pairs) {
+    if (failed.length && again(pair.p.at, pair.q.at)) continue;
     if (++checks > PLAN_CHECKS) break;
     if (!sees(pair.p.at, pair.q.at)) continue;
     found ??= pair;
@@ -801,6 +807,8 @@ export interface SquadActor extends ActorState {
   spot: number;
   /** Encontro marcado: onde ele abre o ângulo, contra quem e até quando. */
   stage: { lane: LanePosition; foe: number; until: number } | null;
+  /** Segundos parado no ponto combinado sem ver o adversário. */
+  blindFor: number;
 }
 
 export interface SquadStep {
@@ -833,13 +841,15 @@ export class SquadMotion {
   private readonly nav: NavPaths;
   private readonly solids: SolidIndex;
   private readonly metre: number;
-  private readonly clear: (a: Point3, b: Point3) => boolean;
+  private readonly clear: ((a: Point3, b: Point3) => boolean) | null;
   private tick = 0;
   /** Quando cada par pode procurar linha de novo. */
   private readonly retryAt = new Map<number, number>();
+  /** Encontros marcados onde, na prática, um não vê o outro. */
+  private readonly failed = new Map<number, [Point3, Point3][]>();
 
   /** `clear`: segunda testemunha da visão, contra a malha desenhada. */
-  constructor(count: number, nav: NavPaths, solids: SolidIndex | null | undefined, metre: number, clear: (a: Point3, b: Point3) => boolean = () => true) {
+  constructor(count: number, nav: NavPaths, solids: SolidIndex | null | undefined, metre: number, clear: ((a: Point3, b: Point3) => boolean) | null = null) {
     this.clear = clear;
     this.nav = nav;
     this.solids = solids ?? new SolidIndex([]);
@@ -847,7 +857,7 @@ export class SquadMotion {
     this.actors = Array.from({ length: count }, (_, i) => {
       const hand = new AimHand(i);
       return {
-      motion: new ActorMotion(i, nav, this.solids, metre), goal: null, hand, yaw: hand.yaw, pitch: hand.pitch, sawFor: 0, look: null, knife: false, aim: null, spot: -1, stage: null,
+      motion: new ActorMotion(i, nav, this.solids, metre), goal: null, hand, yaw: hand.yaw, pitch: hand.pitch, sawFor: 0, look: null, knife: false, aim: null, spot: -1, stage: null, blindFor: 0,
       crouching: false, crouch: 0, strafeRate: 0,
       };
     });
@@ -856,11 +866,12 @@ export class SquadMotion {
   /** Round novo, troca de clipe: todos aparecem direto no lugar. */
   reset(): void {
     this.retryAt.clear();
+    this.failed.clear();
     for (const a of this.actors) {
       a.motion.lane = null;
       a.goal = a.look = a.aim = a.stage = null;
       a.spot = -1;
-      a.sawFor = 0;
+      a.sawFor = a.blindFor = 0;
       a.knife = false;
     }
   }
@@ -877,7 +888,7 @@ export class SquadMotion {
   }
 
   /** Marca onde cada contato acontece, assim que ele é anunciado: a tela tem um segundo para abrir o ângulo antes do tiro. */
-  private stageContacts(m: { units: readonly LiveUnit[]; contacts?: readonly LiveContact[] }, time: number): void {
+  private stageContacts(m: { units: readonly LiveUnit[]; contacts?: readonly LiveContact[] }, time: number, dt: number): void {
     const { actors, nav, metre, solids } = this;
     const contacts = m.contacts ?? [];
     // Vale enquanto o contato existe. Depois ele segura o ângulo um instante, mas um contato novo passa na frente.
@@ -889,6 +900,18 @@ export class SquadMotion {
       const until = time + STAGE_HOLD_SECONDS;
       if (!live(c.tr)) a.stage = null;
       if (!live(c.ct)) b.stage = null;
+      const key = c.tr * 16 + c.ct;
+      if (a.stage?.foe === c.ct && b.stage?.foe === c.tr) {
+        const waiting = a.motion.remaining < 0.3 && b.motion.remaining < 0.3 && !this.inView(a.motion.at, b.motion.at);
+        a.blindFor = waiting ? a.blindFor + dt : 0;
+        if (a.blindFor > BLIND_SECONDS) {
+          const spot = ({ from, to, t }: LanePosition): Point3 => nav.at(from, to, t);
+          this.failed.set(key, [...(this.failed.get(key) ?? []), [spot(a.stage.lane), spot(b.stage.lane)]]);
+          this.retryAt.delete(key);
+          a.stage = b.stage = null;
+          a.blindFor = 0;
+        }
+      }
       if (a.stage && b.stage) {
         a.stage.until = b.stage.until = until;
         continue;
@@ -896,15 +919,15 @@ export class SquadMotion {
       const side = (actor: SquadActor, i: number) => ({
         lane: actor.stage?.lane ?? { ...actor.motion.lane! }, fixed: actor.stage !== null, holding: m.units[i].progress >= 1,
       });
-      const sees = (p: Point3, q: Point3) => canSee(p, q, solids, metre) && this.clear(p, q);
+      const sees = (p: Point3, q: Point3) => canSee(p, q, solids, metre) && (this.clear?.(p, q) ?? true);
       const from = [side(a, c.tr), side(b, c.ct)] as const;
       // O corpo ainda vem atrás da simulação e não acha linha: marca o encontro onde a simulação já está.
       // Sem linha agora, tenta de novo daqui a pouco: os corpos ainda andam, e a busca inteira por quadro travaria a tela.
-      const key = c.tr * 16 + c.ct;
       if ((this.retryAt.get(key) ?? 0) > time) continue;
       this.retryAt.set(key, time + PLAN_RETRY_SECONDS);
-      const plan = planContact(...from, nav, metre, sees) ?? planContact(...from, nav, metre, sees, FAR_REACH_M)
-        ?? planContact({ ...from[0], lane: a.stage?.lane ?? a.goal ?? from[0].lane }, { ...from[1], lane: b.stage?.lane ?? b.goal ?? from[1].lane }, nav, metre, sees);
+      const failed = this.failed.get(key);
+      const plan = planContact(...from, nav, metre, sees, OPEN_REACH_LIMIT_M, failed) ?? planContact(...from, nav, metre, sees, FAR_REACH_M, failed)
+        ?? planContact({ ...from[0], lane: a.stage?.lane ?? a.goal ?? from[0].lane }, { ...from[1], lane: b.stage?.lane ?? b.goal ?? from[1].lane }, nav, metre, sees, OPEN_REACH_LIMIT_M, failed);
       if (!plan) continue;
       a.stage ??= { lane: plan[0], foe: c.ct, until };
       b.stage ??= { lane: plan[1], foe: c.tr, until };
@@ -927,6 +950,11 @@ export class SquadMotion {
     return Math.abs(angleDelta(a.yaw.value, Math.atan2(dx, dz))) < Math.max(0.03, (0.4 * this.metre) / Math.hypot(dx, dz));
   }
 
+  /** Um aparece na tela do outro. As caixas arredondam para mais e negam visão que a parede desenhada deixa passar: ela decide. */
+  private inView(a: Point3, b: Point3): boolean {
+    return this.clear ? this.clear(a, b) : canSee(a, b, this.solids, this.metre);
+  }
+
   /** Inimigo que ele já está vendo, para a mira esperar na cabeça dele antes do tiro. -1 se nenhum. */
   private spotted(units: readonly LiveUnit[], i: number): number {
     const a = this.actors[i];
@@ -939,7 +967,7 @@ export class SquadMotion {
       const p = b.motion.at;
       const d = Math.hypot(p.x - at.x, p.z - at.z);
       if (d >= least || Math.abs(angleDelta(a.yaw.value, Math.atan2(p.x - at.x, p.z - at.z))) > SPOT_ANGLE) return;
-      if (canSee(at, p, this.solids, this.metre)) [best, least] = [j, d];
+      if (this.inView(at, p)) [best, least] = [j, d];
     });
     return best;
   }
@@ -971,7 +999,7 @@ export class SquadMotion {
     const { dt, time, clock, frame } = step;
     const trail = frame ? null : tradeSpacing(m.units);
     this.tick++;
-    this.stageContacts(m, time);
+    this.stageContacts(m, time, dt);
     m.units.forEach((unit, i) => {
       const a = actors[i];
       if (!a) return;
@@ -1000,7 +1028,7 @@ export class SquadMotion {
       }
       const stage = a.stage && actors[a.stage.foe]?.motion.lane ? a.stage : null;
       // Viu o outro, planta o pé. Perdeu de vista, volta a abrir.
-      const facing = stage !== null && canSee(a.motion.at, actors[stage.foe].motion.at, solids, metre) && this.clear(a.motion.at, actors[stage.foe].motion.at);
+      const facing = stage !== null && this.inView(a.motion.at, actors[stage.foe].motion.at);
       const waiting = !frame && !stage && arrived && !a.aim && a.spot < 0 && toEnemy > PATROL_CLEAR_M && (m.roundPhase === 'setup' || (m.roundPhase === 'execute' && unit.side === 'CT'));
       const patrol = waiting ? patrolLane(goal.to, anglesOf(m.mapId, unit, nav, m.targetSite, false), nav, metre, time, i) : null;
       const motionGoal: MotionGoal = {

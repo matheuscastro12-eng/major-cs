@@ -11,7 +11,7 @@ import { NavPaths } from './navPaths.ts';
 import type { MapNavData } from './navPaths.ts';
 import { parseOpenModel, stripExternalImages } from './openModels.ts';
 import {
-  ActorMotion, canSee, DRAW_DISTANCE_M, HEAD_HEIGHT_M, KNIFE_SPEED, pathLook, peekOffset, RUN_SPEED, SquadMotion, tradeSpacing, WALK_SPEED, wantsKnife,
+  ActorMotion, canSee, DRAW_DISTANCE_M, HEAD_HEIGHT_M, KNIFE_SPEED, pathLook, peekOffset, planContact, RUN_SPEED, SquadMotion, tradeSpacing, WALK_SPEED, wantsKnife,
 } from './playerMotion.ts';
 import type { MotionGoal } from './playerMotion.ts';
 import { angleDelta, AngleSpring } from './angles.ts';
@@ -194,6 +194,24 @@ describe('câmera', () => {
 });
 
 describe('briga na tela', () => {
+  it('encontro que não deu visão é remarcado em outro ponto', () => {
+    const { nav, solids, metre } = mirage;
+    const sees = (p: { x: number; y: number; z: number }, q: { x: number; y: number; z: number }) => canSee(p, q, solids, metre);
+    const spot = (l: { from: string; to: string; t: number }) => nav.at(l.from, l.to, l.t);
+    let replanned = 0;
+    for (const [a, b] of [['BombsiteA', 'CTSpawn'], ['BombsiteA', 'TRamp'], ['BombsiteB', 'Apartments'], ['TopofMid', 'Connector'], ['BombsiteA', 'PalaceInterior']]) {
+      const [from, to] = [a, b].map((name) => ({ lane: { from: name, to: name, t: 1 }, fixed: false, holding: false }));
+      const first = planContact(from, to, nav, metre, sees);
+      const second = first && planContact(from, to, nav, metre, sees, undefined, [[spot(first[0]), spot(first[1])]]);
+      if (!first || !second) continue;
+      replanned++;
+      const moved = [0, 1].map((i) => Math.hypot(spot(first[i]).x - spot(second[i]).x, spot(first[i]).z - spot(second[i]).z) / metre);
+      expect(Math.max(...moved)).toBeGreaterThan(1.1);
+      expect(sees(spot(second[0]), spot(second[1]))).toBe(true);
+    }
+    expect(replanned).toBeGreaterThan(1);
+  });
+
   it.each(['de_mirage', 'de_inferno', 'de_nuke'] as const)('%s: os dois abrem o ângulo e se veem na hora do tiro', (id) => {
     const { nav, solids, metre, meta } = id === 'de_mirage' ? mirage : world(id);
     let m = live(id);
