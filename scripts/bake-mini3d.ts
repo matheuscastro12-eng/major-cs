@@ -2,20 +2,21 @@
  * Maquete de cada mapa para o veto: a mesma malha da partida, só com o que se vê de cima, mais um mapa de alturas.
  * O shader da maquete tira sombra e contraste dessas alturas.
  *
- *   <mapa>_mini.bin   uint32 n · n vértices int16 x, y, z, pedaço · n cores rgba8
+ *   <mapa>_mini.bin   malha de miniFormat.ts em gzip
  *   <mapa>_mini.webp  vermelho = altura, verde = oclusão, azul = altura a partir da qual o sol alcança
  *   mini.json         altura total e os dois bombs de cada mapa, na escala da maquete
  *
  * Rode com: node scripts/bake-mini3d.ts [mapa]
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import sharp from 'sharp';
 import type { MiniFrame } from '../src/v3/engine/render3d/miniFormat.ts';
 import type { MapId, MapMeta } from '../src/v3/types.ts';
 import { MAP_UNIT_POSITIONS } from '../src/v3/data/maps.ts';
 import { MAP_DRESS, dressMesh, skinNames } from '../src/v3/engine/render3d/mapSkins.ts';
 import { LOOSE, parseLightData, parseMapShape } from '../src/v3/engine/render3d/navPaths.ts';
-import { MINI, miniSun } from '../src/v3/engine/render3d/miniFormat.ts';
+import { MINI, miniSun, packMini } from '../src/v3/engine/render3d/miniFormat.ts';
 
 const DIR = new URL('../public/maps3d/', import.meta.url).pathname;
 const ids = (process.argv[2] ? [process.argv[2]] : Object.keys(MAP_DRESS)) as MapId[];
@@ -146,7 +147,7 @@ for (const id of ids) {
     if (landAt(m[0], m[2]) && spots.some(([x, y, z]) => sees(x, y, z))) seen.push({ t, area });
   }
   // Peça miúda some na distância da maquete: fica o que tem mais área, até o teto.
-  for (const { t } of seen.sort((a, b) => b.area - a.area).slice(0, MINI.triangles)) {
+  for (const { t } of seen.sort((a, b) => b.area - a.area).slice(0, MINI.triangles).sort((a, b) => a.t - b.t)) {
     const p = pos.subarray(t * 9, t * 9 + 9);
     const m = [(p[0] + p[3] + p[6]) / 3, (p[1] + p[4] + p[7]) / 3, (p[2] + p[5] + p[8]) / 3];
     const c = colors[skin[t * 6]] ?? 0x999999;
@@ -187,17 +188,32 @@ for (const id of ids) {
     if (!inside(i, j + 1)) quad(wx(i), wz(j + 1), wx(i + 1), wz(j + 1), low(i, j + 1), low(i + 1, j + 1));
   }
 
-  const n = keep.length / 3;
-  const out = Buffer.alloc(4 + n * 12);
-  out.writeUInt32LE(n, 0);
-  for (let i = 0; i < n; i++) {
-    const at = 4 + i * 8;
-    out.writeInt16LE(Math.round((keep[i * 3] - cx) / half * 32000), at);
-    out.writeInt16LE(Math.round((keep[i * 3 + 1] - floor) / half * 32000), at + 2);
-    out.writeInt16LE(Math.round((keep[i * 3 + 2] - cz) / half * 32000), at + 4);
-    out.writeInt16LE(chunk[i], at + 6);
-    out.set(color.slice(i * 4, i * 4 + 4), 4 + n * 8 + i * 4);
+  // Canto repetido vira um vértice só; a cor e o pedaço entram na conta para a quina não borrar.
+  const known = new Map<string, number>();
+  const at: number[] = [];
+  const tone: number[] = [];
+  const lumps: number[] = [];
+  const order: number[] = [];
+  for (let i = 0; i < keep.length / 3; i++) {
+    const q = [(keep[i * 3] - cx) / half, (keep[i * 3 + 1] - floor) / half, (keep[i * 3 + 2] - cz) / half].map((v) => Math.round(v * MINI.grid));
+    const c = color.slice(i * 4, i * 4 + 4).map(Math.floor);
+    const key = [...q, ...c, chunk[i]].join();
+    let to = known.get(key);
+    if (to === undefined) {
+      to = lumps.length;
+      known.set(key, to);
+      at.push(...q);
+      tone.push(...c);
+      lumps.push(chunk[i]);
+    }
+    order.push(to);
   }
+  const tris: number[] = [];
+  for (let i = 0; i < order.length; i += 3) {
+    const [a, b, c] = order.slice(i, i + 3);
+    if (a !== b && b !== c && a !== c) tris.push(a, b, c);
+  }
+  const out = gzipSync(packMini({ at: Int16Array.from(at), tone: Uint8Array.from(tone), lump: Uint8Array.from(lumps), index: Uint32Array.from(tris) }), { level: 9 });
   writeFileSync(`${DIR}${id}_mini.bin`, out);
 
   // Oclusão: quanto do céu cada ponto do topo vê, andando nas alturas em 16 direções.
@@ -231,8 +247,8 @@ for (const id of ids) {
     rgb[o * 3 + 1] = Math.round(open / 16 * 255);
     rgb[o * 3 + 2] = byte(dark);
   }
-  await sharp(rgb, { raw: { width: N, height: N, channels: 3 } }).webp({ lossless: true, effort: 6 }).toFile(`${DIR}${id}_mini.webp`);
-  console.log(id, 'triângulos', nt, '→', n / 3, 'bin', Math.round(out.length / 1024), 'KB');
+  await sharp(rgb, { raw: { width: N, height: N, channels: 3 } }).webp({ nearLossless: true, quality: 40, effort: 6 }).toFile(`${DIR}${id}_mini.webp`);
+  console.log(id, 'triângulos', nt, '→', tris.length / 3, 'vértices', lumps.length, 'bin', Math.round(out.length / 1024), 'KB');
 }
 
 const file = `${DIR}mini.json`;

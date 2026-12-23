@@ -10144,7 +10144,7 @@ header .venuePicker span {
 .fm-vetoshow[data-turn="TR"] [data-side="CT"], .fm-vetoshow[data-turn="CT"] [data-side="TR"] { opacity: 0.45; transform: scale(0.86); }
 
 .fm-vetoshow-stage { position: relative; display: grid; place-items: center; min-height: 240px; pointer-events: none; }
-.fm-vetoshow-stage > .fm-mini { max-width: 86%; max-height: 100%; object-fit: contain; }
+.fm-vetoshow-stage > img { position: absolute; inset: -14%; width: 128%; height: 128%; object-fit: contain; }
 .fm-vetoshow-stamp { padding: 6px 26px 8px; border: 5px solid currentColor; border-radius: 6px; background: #0a0f16e0; color: var(--white); font: 800 clamp(44px, 6vw, 88px)/1 var(--display); rotate: -5deg; animation: fm-veto-stamp 230ms cubic-bezier(0.3, 0, 0.2, 1.25) backwards, fm-veto-off 260ms ease-in 860ms forwards; }
 .fm-vetoshow-stamp[data-pick] { color: var(--accent); rotate: 0deg; }
 @keyframes fm-veto-stamp { from { opacity: 0; transform: scale(2.6); } }
@@ -10249,11 +10249,11 @@ header .venuePicker span {
 .fm-hero-tag { --go: -1; position: absolute; z-index: -3; top: 74px; left: 2.4cqw; color: color-mix(in srgb, var(--map) 70%, #e9f1fb); font: 800 min(calc(92cqw / var(--tag)), 300px)/0.82 var(--display); letter-spacing: 0; transform: translateX(calc(var(--lean) * -8px)); transition: transform 500ms cubic-bezier(0.2, 0.8, 0.2, 1); animation: fm-hero-slide 760ms cubic-bezier(0.16, 0.8, 0.24, 1) backwards; }
 .fm-hero-tag[data-side="them"] { --go: 1; right: 2.4cqw; left: auto; }
 @keyframes fm-hero-slide { from { opacity: 0; transform: translateX(calc(var(--go) * 22cqw)); } }
-.fm-hero-table { position: absolute; inset: 0; z-index: -2; cursor: grab; touch-action: pan-y; }
-.fm-hero-table:active { cursor: grabbing; }
-.fm-hero-table canvas { display: block; width: 100%; height: 100%; }
-.fm-hero-stage { position: absolute; inset: 92px 23% 84px; z-index: -2; display: grid; place-items: center; pointer-events: none; }
-.fm-hero-stage .fm-mini { max-width: 100%; max-height: 100%; object-fit: contain; }
+.fm-hero-stage { position: absolute; inset: 92px 23% 84px; z-index: -2; pointer-events: none; transform: translateX(calc(var(--lean) * -4px)); transition: transform 500ms cubic-bezier(0.2, 0.8, 0.2, 1); animation: fm-hero-land 900ms cubic-bezier(0.16, 0.8, 0.24, 1) 80ms backwards; }
+/* A imagem traz o prato em volta: passa do palco na mesma medida em que foi gerada. */
+.fm-hero-stage img { position: absolute; inset: -14%; width: 128%; height: 128%; object-fit: contain; opacity: 0; transform: scale(0.94); transition: opacity 700ms, transform 900ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.fm-hero-stage img[data-on] { opacity: 1; transform: none; }
+@keyframes fm-hero-land { from { opacity: 0; transform: translateY(-36px) scale(1.08); } }
 /* O craque entra de baixo e some no rodapé, onde ficam os números. */
 .fm-hero-star { --go: -1; position: absolute; z-index: -1; bottom: 0; left: 6.5cqw; width: 31cqw; max-width: 400px; pointer-events: none; mask-image: linear-gradient(#000 56%, transparent 92%); transform: translateX(calc(var(--lean) * 10px)); transition: transform 500ms cubic-bezier(0.2, 0.8, 0.2, 1); animation: fm-hero-rise 820ms cubic-bezier(0.16, 0.8, 0.24, 1) 160ms backwards; }
 .fm-hero-star[data-side="them"] { --go: 1; right: 6.5cqw; left: auto; }

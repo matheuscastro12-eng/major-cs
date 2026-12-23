@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import type { MapId } from '../../types.ts';
 import { MAP_THEMES } from './mapThemes.ts';
-import { miniSun } from './miniFormat.ts';
+import { MINI, miniSun, unpackMini } from './miniFormat.ts';
 
 type Spot = [number, number, number];
 type MiniIndex = Record<MapId, { tall: number; a: Spot; b: Spot }>;
@@ -16,9 +16,9 @@ export type SiteMarks = { a: [number, number]; b: [number, number]; shown: numbe
 export interface VetoSceneOptions {
   /** Sem corrida, tremor nem queda: só troca. */
   calm: boolean;
-  /** Vitrine: só a maquete da vez. A que sai encolhe em vez de virar vizinha. */
-  solo?: boolean;
   onMarks: (marks: SiteMarks) => void;
+  /** O aparelho não dá conta da cena: quem chamou descarta e mostra as fotos. */
+  onSlow: () => void;
 }
 
 const SPACING = 2.2;
@@ -28,11 +28,18 @@ const PITCH = 0.62;
 /** Largura da maquete girando, com folga, em unidades da cena. */
 const SPAN = 2.16;
 const FALL_S = 1.25;
+/** Pixels por ponto da tela: teto, piso e o quadro lento que faz a cena descer um degrau. */
+const MAX_RATIO = 1.5;
+const MIN_RATIO = 0.6;
+const SLOW_MS = 22;
+/** Quadro lento demais para insistir: já no piso, e em qualquer resolução. */
+const STUCK_MS = 40;
+const HOPELESS_MS = 90;
 /** Quanto a luz da mesa abre em cada mapa: a Train é quase toda asfalto e tijolo escuro. */
 const EXPOSURE: Partial<Record<MapId, number>> = { de_train: 1.75, de_dust2: 1.15, de_inferno: 0.92 };
 
 const VERTEX = /* glsl */ `
-attribute vec4 aAt;
+attribute float aLump;
 attribute vec4 aTone;
 uniform float uBreak;
 uniform float uRise;
@@ -41,8 +48,8 @@ varying vec4 vTone;
 varying float vGone;
 float h1(float n) { return fract(sin(n * 91.17) * 43758.5453); }
 void main() {
-  vec3 p = aAt.xyz / 32000.0;
-  float lump = aAt.w;
+  vec3 p = position / GRID;
+  float lump = aLump;
   vP = p;
   vTone = aTone;
   // Cada pedaço cai no seu tempo, de fora para dentro.
@@ -163,6 +170,10 @@ export class VetoScene {
   private dive = 0;
   private diving: (() => void) | null = null;
   private frame = 0;
+  private ratio = Math.min(window.devicePixelRatio, MAX_RATIO);
+  /** Tempos de quadro da janela atual, em ms. */
+  private pace: number[] = [];
+  private paceMs = 0;
   private last = 0;
   private readonly dust: THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private readonly host: HTMLElement;
@@ -178,7 +189,7 @@ export class VetoScene {
     this.renderer = new THREE.WebGLRenderer({ canvas, context, antialias: true, alpha: true });
     this.renderer.setClearColor(0, 0);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(this.ratio);
     canvas.setAttribute('aria-hidden', 'true');
     host.append(canvas);
     this.table.add(turntable(accent));
@@ -252,14 +263,6 @@ export class VetoScene {
     return new Promise((done) => { this.diving = done; });
   }
 
-  /** Fora da tela, a cena não gasta quadro. */
-  pause(off: boolean): void {
-    cancelAnimationFrame(this.frame);
-    if (off) return;
-    this.last = performance.now();
-    this.frame = requestAnimationFrame(this.render);
-  }
-
   private x(mini: Mini): number {
     return (mini.slot - this.place) * SPACING;
   }
@@ -270,7 +273,7 @@ export class VetoScene {
     const base = `${import.meta.env.BASE_URL}maps3d/${id}_mini`;
     const pending = Promise.all([
       this.index,
-      fetch(`${base}.bin`).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.arrayBuffer(); }),
+      fetch(`${base}.bin`).then((r) => { if (!r.ok || !r.body) throw new Error(`HTTP ${r.status}`); return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); }),
       new THREE.ImageBitmapLoader().setOptions({ imageOrientation: 'none', colorSpaceConversion: 'none', premultiplyAlpha: 'none' }).loadAsync(`${base}.webp`),
     ]).then(([index, buffer, image]) => {
       if (this.gone) return null;
@@ -302,9 +305,10 @@ export class VetoScene {
 
   private readonly render = (now: number) => {
     this.frame = requestAnimationFrame(this.render);
-    const dt = Math.min(0.05, (now - this.last) / 1000);
+    const took = now - this.last;
+    const dt = Math.min(0.05, took / 1000);
     this.last = now;
-    const { calm, solo } = this.options;
+    const { calm } = this.options;
     const goal = this.focused ? Math.max(0, this.reel.indexOf(this.focused)) : 0;
     this.place = calm ? goal : ease(this.place, goal, this.rate, dt);
     this.spin = this.drag ? this.spin * 0.86 : ease(this.spin, 0, 2.4, dt);
@@ -322,14 +326,14 @@ export class VetoScene {
       if (at >= 0) mini.slot = calm ? at : ease(mini.slot, at, 5, dt);
       const x = this.x(mini);
       const away = Math.min(1.6, Math.abs(x) / SPACING);
-      mini.group.visible = away < (solo ? 0.96 : 1.6) && mini.fall < 1 && (at >= 0 || mini.falling !== null);
+      mini.group.visible = away < 1.6 && mini.fall < 1 && (at >= 0 || mini.falling !== null);
       if (!mini.group.visible) continue;
       const near = 1 - THREE.MathUtils.smoothstep(away, 0, 1);
       if (mini.rise < 1 && !this.reelIsRunning()) mini.rise = Math.min(1, mini.rise + dt / 1.15);
       mini.yaw += (calm ? 0 : 0.1 * near) * dt + this.spin * near * dt * 0.35;
       mini.group.position.set(x, -0.05, -away * 0.75);
       mini.group.rotation.y = mini.yaw;
-      mini.group.scale.setScalar(solo ? 0.2 + near * 0.8 : 0.66 + near * 0.34);
+      mini.group.scale.setScalar(0.66 + near * 0.34);
       const u = mini.material.uniforms;
       u.uRise.value = mini.rise;
       u.uBreak.value = mini.fall;
@@ -343,7 +347,27 @@ export class VetoScene {
     this.look(dt);
     this.renderer.render(this.scene, this.camera);
     this.mark();
+    // Por último: pode descartar a cena.
+    this.adapt(took);
   };
+
+  /** Aparelho que não acompanha perde resolução; se nem assim, a tela troca a cena pelas fotos. */
+  private adapt(ms: number): void {
+    // Aba que voltou do fundo não diz nada sobre o aparelho.
+    if (ms > 1000) { this.pace = []; this.paceMs = 0; return; }
+    this.pace.push(ms);
+    this.paceMs += ms;
+    if (this.paceMs < 900) return;
+    // Mediana: um engasgo de carregamento não conta como aparelho lento.
+    const typical = this.pace.sort((a, b) => a - b)[this.pace.length >> 1];
+    this.pace = [];
+    this.paceMs = 0;
+    if (typical < SLOW_MS || !this.minis.size) return;
+    if (typical > HOPELESS_MS || (this.ratio <= MIN_RATIO && typical > STUCK_MS)) return this.options.onSlow();
+    if (this.ratio <= MIN_RATIO) return;
+    this.ratio = Math.max(MIN_RATIO, this.ratio * 0.75);
+    this.renderer.setPixelRatio(this.ratio);
+  }
 
   /** Fila correndo: a maquete que passa não começa a se montar no meio do caminho. */
   private reelIsRunning(): boolean {
@@ -395,6 +419,9 @@ export class VetoScene {
   dispose(): void {
     this.gone = true;
     cancelAnimationFrame(this.frame);
+    // Quem espera uma queda ou o mergulho segue em frente.
+    for (const mini of this.minis.values()) mini.falling?.();
+    this.diving?.();
     window.removeEventListener('pointermove', this.onMove);
     window.removeEventListener('pointerup', this.onUp);
     this.scene.traverse((o) => {
@@ -410,13 +437,12 @@ export class VetoScene {
 }
 
 function createMini(id: MapId, buffer: ArrayBuffer, image: ImageBitmap, tall: number, accent: THREE.Color): Mini {
-  const [n] = new Uint32Array(buffer, 0, 1);
+  const { at, tone, lump, index } = unpackMini(new Uint8Array(buffer));
   const geometry = new THREE.BufferGeometry();
-  // O three conta os vértices por `position`; o shader lê o mesmo dado em aAt.
-  const at = new THREE.BufferAttribute(new Int16Array(buffer, 4, n * 4), 4);
-  geometry.setAttribute('position', at);
-  geometry.setAttribute('aAt', at);
-  geometry.setAttribute('aTone', new THREE.BufferAttribute(new Uint8Array(buffer, 4 + n * 8, n * 4), 4, true));
+  geometry.setAttribute('position', new THREE.BufferAttribute(at, 3));
+  geometry.setAttribute('aTone', new THREE.BufferAttribute(tone, 4, true));
+  geometry.setAttribute('aLump', new THREE.BufferAttribute(lump, 1));
+  geometry.setIndex(new THREE.BufferAttribute(index, 1));
   const height = new THREE.Texture(image);
   height.flipY = false;
   height.generateMipmaps = false;
@@ -426,7 +452,7 @@ function createMini(id: MapId, buffer: ArrayBuffer, image: ImageBitmap, tall: nu
   // Luz de estúdio: puxa o sol do mapa para o neutro, senão a Ancient fica verde-limão.
   const lamp = (color: number, power: number) => new THREE.Color(color).lerp(new THREE.Color(0xffffff), 0.4).multiplyScalar(power * (EXPOSURE[id] ?? 1));
   const material = new THREE.ShaderMaterial({
-    vertexShader: VERTEX, fragmentShader: FRAGMENT, side: THREE.DoubleSide,
+    defines: { GRID: MINI.grid.toFixed(1) }, vertexShader: VERTEX, fragmentShader: FRAGMENT, side: THREE.DoubleSide,
     uniforms: {
       uHeight: { value: height }, uTall: { value: tall }, uSun: { value: new THREE.Vector3(...miniSun(id)) },
       uSunColor: { value: lamp(theme.sun.color, 2.2) },

@@ -20,7 +20,7 @@ const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 /** Passadas da roleta do rival, em ms: corre e vai freando até parar no mapa. */
 const HOPS = [130, 130, 145, 170, 215, 290];
 
-/** Foto da maquete, recortada. É ela que aparece na fila e no lugar da cena 3D quando não há WebGL. */
+/** Foto pequena da maquete, para a fila. No palco sem 3D entra a grande, de /maps/table. */
 const Mini = ({ id }: { id: MapId }) => <img className="fm-mini" alt="" src={`/maps/mini/${id}.webp`} />;
 
 /** Número que corre até o valor novo quando o mapa em cena muda. */
@@ -112,7 +112,16 @@ export default function FmVetoStage({
     void import("../../engine/render3d/vetoScene").then(({ VetoScene: Scene }) => {
       if (off || !table.current) return;
       try {
-        const it = new Scene(table.current, getComputedStyle(table.current).getPropertyValue("--accent").trim() || "#78b4ff", { calm: calmMotion(), onMarks: place });
+        const it = new Scene(table.current, getComputedStyle(table.current).getPropertyValue("--accent").trim() || "#78b4ff", {
+          calm: calmMotion(),
+          onMarks: place,
+          onSlow: () => {
+            it.dispose();
+            scene.current = null;
+            for (const el of [siteA.current, siteB.current]) if (el) el.style.opacity = "0";
+            setSolid(false);
+          },
+        });
         scene.current = it;
         it.setReel(first.current.reel);
         it.focus(first.current.focus);
@@ -309,7 +318,7 @@ export default function FmVetoStage({
       </header>
 
       <div className="fm-vetoshow-stage" ref={stage}>
-        {!solid && <Mini id={focus} />}
+        {!solid && <img alt="" src={`/maps/table/${focus}.webp`} />}
         {hit && (
           <p className="fm-vetoshow-stamp" key={hit.id} data-pick={hit.pick || undefined}>
             {t(hit.pick ? "tactics.pick" : "tactics.ban")} {hit.tag}
