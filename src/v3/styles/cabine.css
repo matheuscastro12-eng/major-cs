@@ -9520,6 +9520,10 @@ header .venuePicker span {
     gap: 0 4px;
     padding-block: 4px;
   }
+  /* Sem botão de fechar não há segunda coluna: título e torneio ficam um embaixo do outro. */
+  .fm-sim-head > :is(h2, small) {
+    grid-column: 1;
+  }
   .fm-shell .fm-sim-head button {
     grid-area: 1 / 2 / 3;
   }
@@ -10011,7 +10015,8 @@ header .venuePicker span {
 .gotv-fast-track { width: 100%; height: 4px; overflow: hidden; border-radius: 2px; background: var(--raised); }
 .gotv-fast-track i { display: block; height: 100%; background: #f8faff; transform-origin: 0 50%; transition: transform 200ms ease-out; }
 .gotv .gotv-fast button { min-height: 40px; margin-top: 8px; padding-inline: 20px; background: var(--raised); }
-.gotv-styles { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 24px; margin: 12px 0; }
+.gotv-styles h3 { margin: 0; color: var(--gray); font: 600 13px/18px var(--font-ui); text-transform: none; }
+.gotv-styles dl { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 6px 0 0; }
 .gotv-styles dt { color: var(--gray); font: 500 12px/16px var(--font-ui); }
 .gotv-styles dd { margin: 0; font: 700 20px/24px var(--font-display); font-variant-numeric: lining-nums tabular-nums; }
 @media (max-width: 700px) {
@@ -10302,3 +10307,126 @@ header .venuePicker span {
 @media (prefers-reduced-motion: reduce) {
   .fm-hero, .fm-hero * { animation: none !important; transition: none !important; }
 }
+
+/* Chance de vitória: a linha sobe quando é nossa. Embaixo, quem levou cada round. */
+.chance { margin: 0; }
+.chance figcaption, .chance-notes span { color: var(--gray); font: 600 13px/18px var(--font-ui); }
+.chance-plot { position: relative; height: clamp(84px, 15dvh, 150px); margin-top: 8px; background: linear-gradient(var(--line), var(--line)) 0 50% / 100% 1px no-repeat; }
+.chance-plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; clip-path: inset(-6px calc((1 - var(--shown)) * 100%) -6px -6px); transition: clip-path 90ms linear; }
+.chance-line { fill: none; stroke: var(--accent); stroke-width: 3; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.chance-area { fill: var(--accent); opacity: 0.16; }
+.chance-plot i { position: absolute; width: 16px; height: 16px; margin: -8px; border: 3px solid var(--panel); border-radius: 50%; background: var(--white); animation: chance-pin 420ms cubic-bezier(0.2, 0.9, 0.3, 1.4) backwards; }
+@keyframes chance-pin { from { transform: scale(0); } }
+.chance ol { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 2px; height: 30px; margin: 8px 0 0; padding: 0; list-style: none; }
+.chance li { position: relative; min-width: 0; border-radius: 2px; background: linear-gradient(var(--gray), var(--gray)) 0 100% / 100% 12px no-repeat; transition: opacity 160ms, transform 200ms; }
+.chance li[data-mine] { background: linear-gradient(var(--accent), var(--accent)) 0 0 / 100% 12px no-repeat; }
+.chance li[data-off] { opacity: 0; transform: scaleY(0.2); }
+.chance li[data-turn]::after { content: ""; position: absolute; inset: -4px -3px; border: 2px solid var(--white); border-radius: 4px; }
+.chance-notes { display: flex; flex-wrap: wrap; gap: 12px 40px; }
+.chance-notes p { display: grid; justify-items: start; margin: 0; }
+.chance-notes b { font: 800 24px/28px var(--font-display); }
+.chance-notes small { color: var(--text); font: 500 13px/18px var(--font-ui); }
+
+/* Fim de jogo em tela cheia */
+.finale {
+  --accent: #83bbff;
+  --pad: clamp(16px, 3.4vw, 56px);
+  position: absolute;
+  z-index: 6;
+  inset: 0;
+  margin: 0;
+  border: 0;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) auto / minmax(0, 5fr) minmax(0, 7fr);
+  column-gap: clamp(24px, 4vw, 72px);
+  padding: 20px var(--pad) 16px;
+  overflow: hidden;
+  isolation: isolate;
+  color: var(--white);
+  background: radial-gradient(80% 80% at 34% 40%, color-mix(in srgb, var(--map) 50%, #0b1119), #0a0f16 84%);
+  animation: finale-in 420ms ease-out;
+}
+.finale[hidden] { display: none; }
+@keyframes finale-in { from { opacity: 0; } }
+.finale :is(p, h2, h3, figure, dl, dd, ul) { margin: 0; padding: 0; }
+.finale-word { position: absolute; z-index: -2; top: 11dvh; left: calc(var(--pad) - 0.05em); color: color-mix(in srgb, var(--map) 62%, #93a5bb); visibility: hidden; font: 800 min(calc(196vw / var(--word)), 62dvh)/0.84 var(--font-display); white-space: nowrap; mask-image: linear-gradient(90deg, #000 24vw, #0000001f 46vw); }
+.finale[data-done] .finale-word { visibility: visible; animation: finale-slam 620ms cubic-bezier(0.16, 0.9, 0.24, 1) backwards; }
+@keyframes finale-slam { from { opacity: 0; transform: scale(1.35); } }
+.finale header { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 0 clamp(16px, 3vw, 44px); position: static; height: auto; padding: 0; border: 0; background: none; }
+.finale header::before { content: none; }
+.finale header strong { display: flex; align-items: center; gap: 0.12em; font: 800 clamp(72px, 13dvh, 132px)/0.9 var(--font-display); font-variant-numeric: lining-nums tabular-nums; }
+.finale header strong em { color: inherit; opacity: 0.6; font-size: 0.7em; }
+.finale header strong span { animation: finale-tick 160ms ease-out; }
+@keyframes finale-tick { from { transform: translateY(-10%); opacity: 0.4; } }
+.finale header > small { grid-column: 1 / -1; color: var(--text); font: 600 14px/20px var(--font-ui); text-align: center; }
+.finale-club { display: flex; align-items: center; gap: 14px; transition: opacity 400ms; }
+.finale-club:first-child { justify-content: flex-end; flex-direction: row; }
+.finale-club:first-child b { order: -1; }
+.finale-club b { font: 800 clamp(30px, 4vw, 56px)/1 var(--font-display); }
+.finale-club .crest { width: clamp(44px, 5vw, 68px); height: clamp(44px, 5vw, 68px); }
+.finale[data-done] .finale-club:not([data-lead]) { opacity: 0.55; }
+.finale-star { position: relative; align-self: end; height: 100%; min-height: 0; }
+.finale .finale-star .portrait { position: absolute; left: 50%; bottom: 0; width: min(118%, 74dvh); max-width: none; aspect-ratio: 1; background: none; transform: translateX(-52%); mask-image: linear-gradient(#000 48%, transparent 88%); filter: drop-shadow(0 0 40px #05080cc0); }
+.finale .finale-star .portrait:has(.event) { width: min(86%, 56dvh); mask-image: radial-gradient(closest-side, #000 62%, transparent); bottom: 12%; }
+.finale-star, .finale-body > * { opacity: 0; transform: translateY(40px); transition: opacity 500ms, transform 700ms cubic-bezier(0.16, 0.8, 0.24, 1); }
+.finale-body > .chance { opacity: 1; transform: none; }
+.finale[data-done] :is(.finale-star, .finale-body > *) { opacity: 1; transform: none; }
+.finale-star figcaption { position: absolute; inset: auto 0 8px; }
+.finale-star figcaption > small { color: var(--text); font: 600 14px/20px var(--font-ui); }
+.finale-star figcaption > b { display: block; font: 800 clamp(48px, 6.4vw, 96px)/0.9 var(--font-display); overflow-wrap: anywhere; }
+.finale-star dl { display: flex; flex-wrap: wrap; gap: 4px 28px; margin-top: 10px; }
+.finale-star dt { color: var(--gray); font: 600 13px/18px var(--font-ui); }
+.finale-star dd { font: 800 30px/32px var(--font-display); font-variant-numeric: lining-nums tabular-nums; }
+.finale-body { display: flex; flex-direction: column; gap: clamp(12px, 2.2dvh, 22px); min-height: 0; padding: 12px 0; overflow: hidden auto; scrollbar-width: thin; }
+.finale-body h2 { min-height: 0; border: 0; font: 800 clamp(34px, 4.2vw, 60px)/1 var(--font-display); text-transform: none; }
+.finale-tabs { display: flex; gap: 20px; border-bottom: 1px solid #ffffff2e; }
+.finale .finale-tabs button { min-height: 44px; padding: 0 2px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; color: var(--text); font: 700 15px/20px var(--font-ui); }
+.finale .finale-tabs button[aria-pressed="true"] { border-color: var(--accent); color: var(--white); }
+.finale .chance-notes button { min-height: 36px; padding: 0; border: 0; background: none; color: var(--accent); font: 700 14px/20px var(--font-ui); }
+.finale .chance-notes button:hover { text-decoration: underline; text-underline-offset: 4px; }
+.finale-clips h3 { color: var(--gray); font: 600 13px/18px var(--font-ui); text-transform: none; }
+.finale-clips ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 0 20px; margin-top: 4px; list-style: none; }
+.finale .finale-clips button { display: grid; grid-template-columns: 48px 1fr; align-items: end; column-gap: 12px; width: 100%; padding: 6px 0 0; border: 0; border-bottom: 1px solid #ffffff2e; border-radius: 0; background: none; color: var(--white); text-align: start; }
+.finale .finale-clips .portrait { grid-row: span 2; width: 48px; background: none; }
+.finale-clips b { font: 700 15px/20px var(--font-ui); }
+.finale-clips small { padding-bottom: 8px; color: var(--gray); font: 500 13px/18px var(--font-ui); }
+.finale .finale-clips button:hover { border-color: var(--accent); }
+.finale-tables { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px 32px; }
+.finale-tables table { width: 100%; border-collapse: collapse; font-variant-numeric: lining-nums tabular-nums; }
+.finale-tables :is(th, td) { padding: 9px 4px; border: 0; border-bottom: 1px solid #ffffff1f; background: none; color: var(--white); font: 600 14px/20px var(--font-ui); text-align: end; }
+.finale-tables th:first-child { text-align: start; }
+.finale-tables thead th { color: var(--gray); font-size: 13px; }
+.finale-tables thead th:first-child { color: var(--white); font: 800 22px/24px var(--font-display); }
+.finale-tables td:last-child { color: var(--accent); font-weight: 700; }
+.finale footer { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; padding: 14px 0 0; border: 0; border-top: 1px solid #ffffff2e; background: none; }
+.finale-share { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.finale-share button { min-height: 48px; padding: 0 18px; border: 1px solid var(--control-edge, #7e90a8); border-radius: 4px; background: none; color: inherit; font: 700 15px/20px var(--font-ui); }
+.finale-share button:hover { border-color: var(--accent); color: var(--accent); }
+.finale-share span { color: var(--text); font: 500 14px/20px var(--font-ui); }
+.finale .finale-go { display: flex; align-items: center; justify-content: space-between; gap: 32px; min-height: 52px; padding: 0 20px; border: 0; border-radius: 4px; background: #83bbff; color: #08182a; font: 800 22px/26px var(--font-display); }
+.finale .finale-go:hover { background: #a5cdff; }
+@media (max-width: 860px) {
+  .finale { display: flex; flex-direction: column; gap: 12px; padding: 14px 14px 0; overflow-y: auto; }
+  .finale-word { top: 112px; left: 0; right: 0; text-align: center; mask-image: none; }
+  .finale header strong { font-size: 72px; }
+  .finale-club { flex-direction: column; gap: 4px; }
+  .finale-club:first-child { flex-direction: column; }
+  .finale-club:first-child b { order: 0; }
+  .finale-club b { font-size: 26px; }
+  .finale-star { flex: none; align-self: stretch; height: 330px; }
+  .finale .finale-star .portrait { width: 320px; bottom: 30px; }
+  .finale-star dl { gap: 4px 20px; }
+  .finale-star dd { font-size: 26px; line-height: 28px; }
+  .finale-body { flex: none; overflow: visible; }
+  .finale footer { position: sticky; bottom: 0; margin: 0 -14px; padding: 10px 14px; background: #0a0f16; }
+  .finale-share { flex: 1 1 100%; }
+  .finale-share button { flex: 1; padding: 0 8px; }
+  .finale .finale-go { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .finale, .finale *, .chance * { animation: none !important; transition: none !important; }
+}
+
+.fm-story { display: grid; gap: 16px; margin-bottom: 24px; }
+.fm-shell .fm-story h3 { margin: 0; font: 800 40px/42px var(--display); text-transform: none; }
+.fm-shell .fm-story .chance-plot { height: 120px; }

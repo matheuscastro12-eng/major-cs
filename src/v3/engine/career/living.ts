@@ -196,12 +196,7 @@ export function spreadFmMatch(
   const lines: HltvStatLine[] = summary
     ? summary.players.map((p) => ({ playerId: p.id, rating: p.rating, adr: p.adr, kast: p.kast, impact: p.impact, clutches: p.clutchesWon }))
     : [...simulateStatLines(startersOf(user), won, rng), ...simulateStatLines(startersOf(opponent), !won, rng)];
-  if (match) {
-    next = { ...next };
-    delete next.quickMatch;
-  } else {
-    next = { ...next, quickMatch: quickMatchReport(before, next, lines) };
-  }
+  next = { ...next, quickMatch: quickMatchReport(before, next, lines, match?.roundLog) };
   const teamRating = mean(lines.filter((l) => isMine(l.playerId)).map((l) => l.rating));
   const pickem = matchPickem(before, opponent, tournament.crowdSize);
 

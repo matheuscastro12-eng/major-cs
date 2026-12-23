@@ -4,6 +4,10 @@ import { td, useI18n } from "../../i18n";
 import { SEASON_CALENDAR, VENUE_THEMES } from "../../data/tournaments";
 import Portrait, { Logo } from "../PlayerJerseyPortrait";
 import { Icon } from "../CsIcons";
+import { matchStory } from "../../engine/matchStory";
+import { ChanceChart, ShareMatch, StoryNotes } from "../MatchFinale";
+import { useHeadline } from "../matchHeadline";
+import type { FinaleMatch } from "../MatchFinale";
 import FmDuel, { MapScene } from "./FmDuel";
 import { clubOf, signed } from "./fmText";
 import { fmHref } from "./fmRoutes";
@@ -132,6 +136,19 @@ export function MatchLinks({ s, m, close }: Match & { close?: () => void }) {
   );
 }
 
+/** A história do mapa, com o card para postar. */
+function Story({ m }: { m: FinaleMatch }) {
+  const headline = useHeadline(m.story);
+  return (
+    <section className="fm-story">
+      <h3>{headline}</h3>
+      <ChanceChart story={m.story} />
+      <StoryNotes story={m.story} tags={[m.sides[0].tag, m.sides[1].tag]} />
+      <ShareMatch m={m} />
+    </section>
+  );
+}
+
 /** O relógio só revela o que já foi salvo. A página de resultado usa o mesmo quadro aberto no fim. */
 export default function FmQuickMatch({ s, m, report, close }: Report & { close?: () => void }) {
   const { t } = useI18n();
@@ -144,6 +161,7 @@ export default function FmQuickMatch({ s, m, report, close }: Report & { close?:
     last = rounds.at(-1),
     tags = [F.getUserClub(s).tag, clubOf(s, m.opponentId)?.tag ?? m.opponentName],
     venue = VENUE_THEMES[m.venue],
+    story = done ? matchStory(rounds) : null,
     score = (last?.scoreUser ?? 0) + "–" + (last?.scoreOpponent ?? 0),
     heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -184,7 +202,14 @@ export default function FmQuickMatch({ s, m, report, close }: Report & { close?:
         </div>
       </div>
       <div className="fm-sim-body">
-        <small>{t("fm.sim.timeline")}</small>
+        {story && (
+          <Story m={{
+            mapId: m.mapId, event: td(m.tournamentName), clubs: s.clubs, story, mvpId: report.mvpId,
+            sides: [{ id: s.userClubId, tag: tags[0] }, { id: m.opponentId, tag: tags[1] }],
+            lines: report.lines.map((l) => ({ ...l, id: l.playerId })),
+          }} />
+        )}
+        <small>{t(report.reasons ? "finale.rounds" : "fm.sim.timeline")}</small>
         <Timeline rounds={rounds} tags={tags} />
         {done && <MatchEffects s={s} m={m} report={report} />}
         <Numbers s={s} m={m} report={report} final={done} />

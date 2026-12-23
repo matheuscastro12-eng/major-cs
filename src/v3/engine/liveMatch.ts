@@ -87,8 +87,8 @@ const TRADE_M = 25;
 const REGROUP_SECONDS = { min: 8, spread: 14 };
 const TRADE_SECONDS = 5;
 const REPLAY_FRAME_SECONDS = 1;
-/** Frames guardados do round atual; um clipe nunca passa disso. */
-const REPLAY_MAX_FRAMES = 60;
+/** O round inteiro, com plant no último segundo e um quadro a mais por abate. */
+const REPLAY_MAX_FRAMES = 180;
 const MAX_HIGHLIGHTS = 8;
 const MAX_COMMS = 40;
 
@@ -1276,19 +1276,27 @@ const HIGHLIGHT_LABEL: Record<HighlightKind, string> = {
   '3K': 'Triple kill', '4K': 'Quadra kill', ACE: 'ACE', CLUTCH: 'Clutch',
 };
 
+/** Quanto o lance vale na hora de escolher o que guardar e mostrar. */
+export const HIGHLIGHT_WEIGHT: Record<HighlightKind, number> = { '3K': 1, '4K': 2, CLUTCH: 3, ACE: 4 };
+
 function recordHighlight(m: LiveMatchState, unit: LiveUnit, kind: HighlightKind, against?: number): void {
   const kills = m.roundKills.filter((k) => k.killerId === unit.id);
   // Começa três segundos antes do primeiro abate, ou nos últimos 15 s de um clutch sem abates.
   const from = kills.length ? kills[0].t - 3 : m.roundElapsedSec - 15;
+  const to = kind === 'CLUTCH' || !kills.length ? Infinity : kills[kills.length - 1].t + 3;
   m.highlights.unshift({
     id: `${m.id}-h${m.round}-${unit.id}`, round: m.round, mapId: m.mapId, kind,
     label: `${HIGHLIGHT_LABEL[kind]}${against ? ` 1v${against}` : ''} de ${unit.nick}`,
     playerId: unit.id, nick: unit.nick, side: unit.side,
     unitSides: m.units.map((u) => u.side),
     kills: kills.map((k) => ({ ...k })),
-    frames: m.replayBuffer.filter((f) => f.t >= from),
+    frames: m.replayBuffer.filter((f) => f.t >= from && f.t <= to),
   });
-  m.highlights.length = Math.min(m.highlights.length, MAX_HIGHLIGHTS);
+  // Sobrou: sai o lance mais comum, e entre iguais o mais antigo. O ACE do round 2 fica até o fim.
+  if (m.highlights.length > MAX_HIGHLIGHTS) {
+    const weakest = Math.min(...m.highlights.slice(1).map((h) => HIGHLIGHT_WEIGHT[h.kind]));
+    m.highlights.splice(m.highlights.findLastIndex((h) => HIGHLIGHT_WEIGHT[h.kind] === weakest), 1);
+  }
 }
 
 /** Fecha KAST, tilt, clutch e melhores momentos. Roda com o placar do round já somado. */

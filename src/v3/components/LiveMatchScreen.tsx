@@ -14,7 +14,7 @@ import { advanceReel, nextRecording, prepareReel, REEL_STEP, skippedSeconds } fr
 import type { ReelTick } from "../engine/highlightReel";
 import { playerPhoto } from "../data/playerPhotos";
 import * as audio from "../audio/soundEngine";
-import Portrait, { Logo } from "./PlayerJerseyPortrait";
+import { Logo } from "./PlayerJerseyPortrait";
 import * as I from "./CsIcons";
 import { GotvRadar2D } from "./GotvRadar2D";
 import { MatchRadarStage } from "./MatchRadarStage";
@@ -28,6 +28,8 @@ import { readReel, readScreen, saveReel, saveScreen } from "./viewPrefs";
 import type { MatchScreen } from "./viewPrefs";
 import { MatchViewport3D } from "./MatchViewport3D";
 import MatchMinigameModal from "./MatchMinigameModal";
+import MatchFinale from "./MatchFinale";
+import { matchStory } from "../engine/matchStory";
 import { mapDisplayName } from "../engine/simulation";
 import { sprayHighlight, canSpray } from "../engine/immersion/graffiti";
 import type { CareerGraffiti } from "../engine/immersion/graffiti";
@@ -297,7 +299,8 @@ export default function Live({
         : m.paused
           ? t("live.pausado")
           : t("live.round", { round: m.round }),
-    result = m.finished ? E.computeHltvPostMatchSummary(m) : null;
+    result = m.finished ? E.computeHltvPostMatchSummary(m) : null,
+    story = m.finished ? matchStory(m.roundLog.map((r) => ({ ...r, mine: r.winner === "USER" }))) : null;
   const patch = (data: Partial<LiveMatchState>) =>
     set((x) => ({ ...x, ...data }));
   const latest = useRef({ checkpoint, m: live });
@@ -1326,43 +1329,24 @@ export default function Live({
           ))}
         </section>
       )}
-      {result && !replay && (
-        <section className="gotv-result">
-          <strong>
-            {result.scoreUser} × {result.scoreOpponent}
-          </strong>
-          <Portrait
-            nick={result.mvp.nick}
-            displayClubId={result.mvp.team === "USER" ? home : m.opponent.id}
-          />{" "}{t("live.mvp", { nick: result.mvp.nick })}<table>
-            <thead>
-              <tr>
-                {["HLTV", "K/D", "ADR", "KAST", t("hltv.impact"), "2.1"].map((col) => (
-                  <th key={col}>{col}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {result.players.map((l) => (
-                <tr key={l.id}>
-                  <td>{l.nick}</td>
-                  <td>
-                    {l.kills}/{l.deaths}
-                  </td>
-                  <td>{l.adr}</td>
-                  <td>{l.kast}%</td>
-                  <td>{l.impact}</td>
-                  <td>{l.rating}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      {result && story && (
+        <MatchFinale
+          m={{
+            mapId: m.mapId,
+            event: td(m.stageLabel),
+            sides: [{ id: home, tag }, { id: m.opponent.id, tag: m.opponent.tag }],
+            story,
+            lines: result.players.map((l) => ({ id: l.id, nick: l.nick, mine: l.team === "USER", rating: l.rating, adr: l.adr, kast: l.kast, impact: l.impact, kd: `${l.kills}/${l.deaths}` })),
+            mvpId: result.mvp.id,
+          }}
+          clips={m.highlights}
+          onReplay={flat ? undefined : startReplay}
+          onDone={() => finish(live)}
+          doneLabel={t("live.voltarAoHub")}
+          hidden={!!replay}
+        >
           <CoachRecord m={m} />
-          {clip && !flat && (
-            <button onClick={() => startReplay(clip)}>{t("live.replay3", { label: td(clip.label) })}</button>
-          )}
-          <button className="action" onClick={() => finish(live)}>{t("live.voltarAoHub")}</button>
-        </section>
+        </MatchFinale>
       )}
     </div>
   );

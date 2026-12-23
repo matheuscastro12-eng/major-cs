@@ -499,7 +499,7 @@ export function startFmCareerMatch(state: FmCareerState, mapId?: MapId): FmCaree
     ...(state.matchSalt && { seed: hashSeed(`${state.matchSalt}-${id}`) }),
     mapId: map,
     opponent: toClubInfo(opponent),
-    stageLabel: `${tournament.name.toUpperCase()}${tournament.majorStage ? ` • ${tournament.majorStage}` : ''}`,
+    stageLabel: `${tournament.name}${tournament.majorStage ? ` • ${tournament.majorStage}` : ''}`,
     user: startersOf(user).map((p) => ({ id: p.id, nick: p.nick, role: p.role, age: p.age, skill: p.overall + teamBonus + mapEdge + playerMetaDelta(p, patch) + userSkillDelta(state, p, tournament.lan), tiltFactor: tiltFactorOf(p.id) })),
     rival: startersOf(opponent).map((p) => ({ id: p.id, nick: p.nick, role: p.role, age: p.age, skill: p.overall + playerMetaDelta(p, patch) + rivalSkillDelta(p, tournament.lan), tiltFactor: tiltFactorOf(p.id) })),
     userMorale: clamp(mean(startersOf(user).map((p) => p.morale)) + livingMoraleShift(state), 0, 100),

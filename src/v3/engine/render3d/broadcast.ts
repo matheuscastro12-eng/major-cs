@@ -67,16 +67,17 @@ export const bulletsLeft = (weapon: WeaponId, fired: number): number => Math.max
 
 /** O round atual, ou o que acabou de terminar, no formato dos melhores momentos. */
 export function buildRoundClip(m: LiveMatchState): HighlightClip | null {
-  const frames = m.replayBuffer ?? [];
+  const kills = m.roundKills ?? [];
+  // Pula a caminhada: começa pouco antes do primeiro abate.
+  const frames = (m.replayBuffer ?? []).filter((f) => f.t >= (kills[0]?.t ?? 0) - 6);
   if (frames.length < 2) return null;
-  const kills = (m.roundKills ?? []).filter((k) => k.t >= frames[0].t);
   const count = new Map<string, number>();
   for (const k of kills) count.set(k.killerId, (count.get(k.killerId) ?? 0) + 1);
   const best = [...count].sort((a, b) => b[1] - a[1])[0]?.[0];
   const star = m.units.find((u) => u.id === best) ?? m.units[0];
   return {
     id: `${m.id}-round-${m.round}`, round: m.round, mapId: m.mapId, kind: '3K', label: `Round ${m.round}`,
-    playerId: star.id, nick: star.nick, side: star.side, unitSides: m.units.map((u) => u.side), kills: kills.map((k) => ({ ...k })), frames: [...frames],
+    playerId: star.id, nick: star.nick, side: star.side, unitSides: m.units.map((u) => u.side), kills: kills.map((k) => ({ ...k })), frames,
   };
 }
 

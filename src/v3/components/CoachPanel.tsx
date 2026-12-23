@@ -150,15 +150,19 @@ export function CoachDecisionCard({
 export function CoachRecord({ m }: { m: LiveMatchState }) {
   const { t } = useI18n();
   const rows = TEAM_STYLES.flatMap((style) => (m.coach?.record[style] ? [[style, m.coach.record[style]] as const] : []));
-  if (!rows.length) return null;
+  // Um estilo só repete o placar.
+  if (rows.length < 2) return null;
   return (
-    <dl className="gotv-styles" aria-label={t("coach.byStyle")}>
+    <div className="gotv-styles">
+      <h3>{t("coach.byStyle")}</h3>
+      <dl>
       {rows.map(([style, [w, l]]) => (
         <div key={style}>
           <dt>{t(STYLE_LABEL[style])}</dt>
           <dd>{w}–{l}</dd>
         </div>
       ))}
-    </dl>
+      </dl>
+    </div>
   );
 }

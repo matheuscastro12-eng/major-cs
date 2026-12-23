@@ -1,6 +1,7 @@
 import type { HltvStatLine } from '../hltv/hltvEngine.ts';
 import { HALFTIME_AFTER_ROUND, isPistolRound, ROUNDS_TO_WIN } from '../liveMatch.ts';
 import { getUserClub, mean, rngFor, startersOf } from './shared.ts';
+import type { RoundResult } from '../../types.ts';
 import type { FmCareerState, FmQuickMatch } from './types.ts';
 
 export const HALF_ROUNDS = HALFTIME_AFTER_ROUND;
@@ -14,7 +15,7 @@ const morale = (s: FmCareerState) => Math.round(mean(startersOf(getUserClub(s)).
  * Condiciona a sequência ao placar já fechado: reserva o ponto decisivo e
  * distribui os demais sem reposição. A seed é isolada do placar e da HLTV.
  */
-export function quickMatchReport(before: FmCareerState, after: FmCareerState, lines: HltvStatLine[]): FmQuickMatch {
+export function quickMatchReport(before: FmCareerState, after: FmCareerState, lines: HltvStatLine[], log?: RoundResult[]): FmQuickMatch {
   const [m] = after.matchHistory;
   const draw = rngFor(before, 'rounds-' + m.id);
   const won = m.scoreUser > m.scoreOpponent;
@@ -26,6 +27,8 @@ export function quickMatchReport(before: FmCareerState, after: FmCareerState, li
     if (mine) left--;
   }
   rounds += won ? 'U' : 'O';
+  // Jogada ao vivo, a sequência é a que aconteceu.
+  if (log) rounds = log.map((r) => (r.winner === 'USER' ? 'U' : 'O')).join('');
   const players = [getUserClub(before), before.clubs.find((c) => c.id === m.opponentId)!].flatMap(startersOf);
   // Assim como no 3D, o destaque é o maior rating da equipe vencedora.
   const winners = lines.filter((line) => players.some((p) =>
@@ -33,6 +36,7 @@ export function quickMatchReport(before: FmCareerState, after: FmCareerState, li
   const mvp = winners.reduce((a, b) => b.rating > a.rating ? b : a);
   return {
     matchId: m.id, mvpId: mvp.playerId, rounds, moraleDelta: morale(after) - morale(before),
+    ...(log && { reasons: log.map((r) => r.reason) }),
     lines: lines.map((line) => {
       const player = players.find((p) => p.id === line.playerId)!;
       return { ...line, nick: player.nick, mine: player.clubId === before.userClubId };
@@ -50,7 +54,7 @@ export function quickRounds(report: FmQuickMatch) {
     const [userSide, rivalSide] = quickSides(round);
     const winnerSide = mine ? userSide : rivalSide;
     return {
-      round, mine, userSide, winnerSide, scoreUser, scoreOpponent,
+      round, mine, userSide, winnerSide, reason: report.reasons?.[i], scoreUser, scoreOpponent,
       pistol: isPistolRound(round), mapPoint: Math.max(scoreUser, scoreOpponent) === ROUNDS_TO_WIN - 1,
     };
   });

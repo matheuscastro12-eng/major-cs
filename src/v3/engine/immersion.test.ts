@@ -178,6 +178,11 @@ describe('narração, replay e resumo', () => {
     expect(m.liveComms.length).toBeLessThanOrEqual(40);
     expect(new Set(m.liveComms.map((c) => c.id)).size).toBe(m.liveComms.length);
     expect(m.highlights.length).toBeLessThanOrEqual(8);
+    // O replay tem de mostrar a jogada inteira, mesmo em round longo. O quadro guarda o tempo com duas casas.
+    for (const clip of m.highlights) {
+      expect(clip.frames[0].t).toBeLessThanOrEqual(clip.kills[0]?.t ?? Infinity);
+      expect(clip.frames.at(-1)!.t).toBeGreaterThanOrEqual((clip.kills.at(-1)?.t ?? 0) - 0.01);
+    }
     expect(JSON.stringify(m).length).toBeLessThan(250_000);
     const { players, mvp, rounds, winner } = computeHltvPostMatchSummary(m);
     expect(players).toHaveLength(10);

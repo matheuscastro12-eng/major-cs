@@ -1,7 +1,7 @@
 // Contrato da carreira FM. Sem cartas, packs ou raridades: isso é do Ultimate Team.
 import type { AcademyProspect, RealClub, RealPlayer, RegionId } from '../../data/realTeams.ts';
 import type { BrazilMilestone, CalendarState, MajorStage, Tournament, VenueThemeId } from '../../data/tournaments.ts';
-import type { CoachEconomy, FormResult, LiveMatchState, MapId, NewsItem, PlayerRole, Side, TeamStyle, VetoState, WeaponId } from '../../types.ts';
+import type { CoachEconomy, FormResult, LiveMatchState, MapId, NewsItem, PlayerRole, RoundEndReason, Side, TeamStyle, VetoState, WeaponId } from '../../types.ts';
 import type { HltvPortal, HltvStatLine } from '../hltv/hltvEngine.ts';
 import type { ImmersionState } from '../immersion/immersion.ts';
 import type { SwissStanding } from '../immersion/pickemBoard.ts';
@@ -372,6 +372,8 @@ export interface FmQuickMatch {
   mvpId: string;
   /** Um caractere por round, U para o clube e O para o adversário. */
   rounds: string;
+  /** Só na partida ao vivo: como cada round acabou, na mesma ordem. */
+  reasons?: RoundEndReason[];
   lines: (HltvStatLine & { nick: string; mine: boolean })[];
   moraleDelta: number;
 }
