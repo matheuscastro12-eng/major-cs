@@ -973,6 +973,8 @@ export interface SquadActor extends ActorState {
   blindFor: number;
   /** Alvo contínuo entre os estados da partida. */
   track: GoalTrack;
+  /** Corredor lateral escolhido para o trecho atual: só é recalculado quando o trecho ou o corredor muda. */
+  check: { window: number; from: string; to: string; point: Point3 | null };
 }
 
 export interface SquadStep {
@@ -1032,7 +1034,7 @@ export class SquadMotion {
     this.actors = Array.from({ length: count }, (_, i) => {
       const hand = new AimHand(i);
       return {
-      motion: new ActorMotion(i, nav, this.solids, metre), goal: null, hand, yaw: hand.yaw, pitch: hand.pitch, sawFor: 0, look: null, knife: false, aim: null, spot: -1, stage: null, blindFor: 0, track: new GoalTrack(nav),
+      motion: new ActorMotion(i, nav, this.solids, metre), goal: null, hand, yaw: hand.yaw, pitch: hand.pitch, sawFor: 0, look: null, knife: false, aim: null, spot: -1, stage: null, blindFor: 0, track: new GoalTrack(nav), check: { window: -1, from: '', to: '', point: null },
       crouching: false, crouch: 0, strafeRate: 0,
       };
     });
@@ -1049,6 +1051,7 @@ export class SquadMotion {
       a.sawFor = a.blindFor = 0;
       a.knife = false;
       a.track.reset();
+      a.check.window = -1;
     }
   }
 
@@ -1184,11 +1187,18 @@ export class SquadMotion {
   private sideCheck(a: SquadActor, i: number, goal: MotionGoal, path: Point3, time: number): Point3 | null {
     const { nav, solids, metre } = this;
     const lane = a.motion.lane!;
-    if (motionHash(i * 131 + 17, Math.floor(time / CHECK_SECONDS + i * 0.29)) >= CHECK_SHARE) return null;
+    const window = Math.floor(time / CHECK_SECONDS + i * 0.29);
+    if (motionHash(i * 131 + 17, window) >= CHECK_SHARE) return null;
     const { at } = a.motion;
     const corner = nav.node(lane.to);
     // Curva logo ali: olho no caminho.
     if (Math.hypot(corner.x - at.x, corner.z - at.z) < CHECK_CURVE_M * metre) return null;
+    const cache = a.check;
+    if (cache.window === window && cache.from === lane.from && cache.to === lane.to) return cache.point;
+    cache.window = window;
+    cache.from = lane.from;
+    cache.to = lane.to;
+    cache.point = null;
     const route = new Set([lane.from, lane.to, goal.lane.from, goal.lane.to, ...goal.route.slice(0, 2)]);
     const along = Math.atan2(path.x - at.x, path.z - at.z);
     let best: Point3 | null = null;
@@ -1202,9 +1212,11 @@ export class SquadMotion {
         // Parede na cara não é ângulo; o que fica no próprio caminho já está sendo olhado.
         const turn = Math.abs(angleDelta(along, Math.atan2(look.x - at.x, look.z - at.z)));
         if (d < OPEN_ENOUGH_M * metre || d >= least || turn < CHECK_MIN_TURN || turn > CHECK_MAX_TURN) continue;
-        [best, least] = [look, d];
+        best = look;
+        least = d;
       }
     }
+    cache.point = best;
     return best;
   }
 
