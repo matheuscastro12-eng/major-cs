@@ -594,6 +594,22 @@ function saveLostRound(m: LiveMatchState): void {
   for (const u of team) setRoute(u, m.mapId, ['TSpawn']);
 }
 
+/** Relógio mínimo, em segundos, para o CT sair caçando quem guardou a arma. */
+const HUNT_CLOCK_SEC = 25;
+
+/**
+ * Três ou mais a mais e o TR escondido para salvar: dois CTs vão varrer até o spawn dele. Sem isso o round morria no
+ * relógio com o TR intacto, e a arma que o CT deixou de tirar volta no round seguinte.
+ */
+function huntSavers(m: LiveMatchState): void {
+  if (!m.trSaving || m.ctHunting || m.quickCall?.side === 'CT' || m.roundClockSec < HUNT_CLOCK_SEC) return;
+  const [tr, ct] = [alive(m, 'TR').length, alive(m, 'CT')];
+  if (!tr || ct.length < tr + 3) return;
+  m.ctHunting = true;
+  const hunters = ct.filter((u) => !inContact(m, u)).sort((a, b) => metresTo(m, a, 'TSpawn') - metresTo(m, b, 'TSpawn')).slice(0, 2);
+  for (const u of hunters) setRoute(u, m.mapId, ['TSpawn']);
+}
+
 /** Chance de quem busca a primeira briga ser o CT, avançando atrás de informação. */
 const CT_PUSH = 0.35;
 
@@ -1086,6 +1102,7 @@ function startRound(m: LiveMatchState, rng: Rng, orders: RoundOrders = {}): void
   m.defuseTaps = 0;
   m.retakeGo = false;
   m.trSaving = false;
+  m.ctHunting = false;
   m.shuffleInSec = 16 + tacticsRng() * 8;
   // O CT que avança escolhe a própria hora, em geral depois.
   m.braveAtSec = { TR: sampleFirstContact(m.mapId, tacticsRng), CT: sampleFirstContact(m.mapId, tacticsRng) * 1.3 };
@@ -1756,7 +1773,10 @@ function step(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng): void {
     if (m.roundClockSec <= m.executeAtClockSec) beginExecute(m);
   }
   const careful = m.roundPhase === 'setup' ? respectAngles(m, meta) : [];
-  if (m.roundPhase === 'execute') saveLostRound(m);
+  if (m.roundPhase === 'execute') {
+    saveLostRound(m);
+    huntSavers(m);
+  }
   let waiting: LiveUnit[] = m.roundPhase === 'postplant' ? regroupRetake(m) : [];
   if (m.roundPhase === 'execute') {
     if (!m.ctRotated && m.roundClockSec <= m.executeAtClockSec - ctRotationDelay(m.mapId, m.targetSite)) {

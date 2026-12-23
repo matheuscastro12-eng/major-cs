@@ -223,6 +223,24 @@ describe('ritmo do meio do round', () => {
     expect(lost).toBe(0);
   });
 
+  it('TR que guardou a arma com três a menos é caçado: o round não morre no relógio', () => {
+    let [saves, clock] = [0, 0];
+    for (const id of ['de_mirage', 'de_nuke'] as MapId[]) {
+      const meta = metaOf(id);
+      for (const seed of [1, 2, 3, 4, 5, 6]) {
+        let saving = false;
+        play(id, seed * 7_919 + 3, meta, (m, before) => {
+          if (m.round !== before.round) saving = false;
+          if (m.trSaving && !saving && alive(m, 'CT').length >= alive(m, 'TR').length + 3 && m.roundClockSec >= 30) [saving, saves] = [true, saves + 1];
+          if (saving && m.roundPhase === 'ended' && before.roundPhase !== 'ended' && m.roundLog.at(-1)!.reason === 'TEMPO') clock++;
+        });
+      }
+    }
+    expect(saves).toBeGreaterThan(8);
+    // Antes, 8 em 10 rounds assim acabavam no tempo com o TR intacto no spawn; caçando, metade.
+    expect(clock / saves).toBeLessThan(0.65);
+  });
+
   it('CT sem chance na retomada guarda a arma em vez de entrar para morrer', () => {
     const meta = metaOf('de_mirage');
     let saves = 0;
