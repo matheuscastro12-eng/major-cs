@@ -10,6 +10,8 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+# Cópia da engine: a pasta se chama dist no pacote de origem
+!vendor/xash3d-fwgs/dist
 *.local
 scripts/*.cjs
 scripts/*.mjs
