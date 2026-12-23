@@ -23,12 +23,15 @@ export default function FmPreMatchScreen({
   w,
   fixtureKey,
   onAsk,
+  onVeto,
 }: {
   s: F.FmCareerState;
   set: (n: F.FmCareerState) => void;
   w: FmWeek;
   fixtureKey: string;
   onAsk: (ask: MatchAsk) => void;
+  /** Abre o veto antes do dia do jogo, sem começar a partida. */
+  onVeto: () => void;
 }) {
   const { t } = useI18n();
   const [screen, look] = useState(readScreen);
@@ -56,7 +59,7 @@ export default function FmPreMatchScreen({
     met = s.matchHistory.find((m) => m.opponentId === o.id),
     review = s.demoReview?.opponentId === o.id ? s.demoReview : null,
     checks = [
-      { label: t("fm.pre.check.veto"), done: s.veto.completed, href: fmHref("tatica", w.mapId, "veto") },
+      { label: t("fm.pre.check.veto"), done: s.veto.completed, href: "" },
       { label: t("fm.pre.check.demo"), done: !!review, href: "#carreira/sala" },
       { label: t("fm.pre.check.antiStrat"), done: !!review?.selectedAntiStratId, href: "#carreira/sala" },
       { label: t("fm.pre.check.rest"), done: F.orderedStarters(s).every((p) => p.fatigue <= 65), href: "#carreira/elenco" },
@@ -101,7 +104,7 @@ export default function FmPreMatchScreen({
         <dl className="fm-facts">
           <div>
             <dt>{t("tactics.mapa")}</dt>
-            <dd>{w.mapConfirmed ? map : t("fm.match.predicted", { map })}</dd>
+            <dd>{w.mapConfirmed ? map : t("fm.veto.tbd")}</dd>
           </div>
           <div>
             <dt>{t("fm.match.vetoFormat", { format: s.veto.format })}</dt>
@@ -137,7 +140,7 @@ export default function FmPreMatchScreen({
           <WatchChoice onScreen={look} />
           <div className="fm-actions">
             <button className="fm-cta" onClick={() => onAsk("PLAY")}>
-              {t("fm.match.play")} · {screen === "3D" ? "3D" : t("live.minimapa")} <Icon name="Avançar" size={20} />
+              {s.veto.completed ? `${t("fm.match.play")} · ${screen === "3D" ? "3D" : t("live.minimapa")}` : t("fm.veto.go")} <Icon name="Avançar" size={20} />
             </button>
             <button className="fm-outline" onClick={() => onAsk("DELEGATE")}>
               {t("fm.sim.title")}
@@ -159,7 +162,7 @@ export default function FmPreMatchScreen({
             <ul>
               {checks.map(({ label, done, href }) => (
                 <li key={label} data-done={done || undefined}>
-                  <a href={href}>{label}</a>
+                  {href ? <a href={href}>{label}</a> : done ? <b>{label}</b> : <button onClick={onVeto}>{label}</button>}
                   <span>{t(done ? "fm.pre.done" : "fm.pre.todo")}</span>
                 </li>
               ))}

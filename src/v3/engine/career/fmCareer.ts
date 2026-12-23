@@ -214,6 +214,17 @@ export function stepFmVeto(state: FmCareerState, mapId: MapId): FmCareerState {
   return state.demoReview?.mapId === next.selectedMapId ? next : openDemoReview(next);
 }
 
+/** O mapa que o assistente banaria ou escolheria agora: fora o que mais favorece o rival, dentro o que mais nos favorece. */
+export function suggestVetoMap(state: FmCareerState): MapId | null {
+  const opponent = getNextFmOpponent(state);
+  const action = currentVetoAction(state.veto);
+  if (!opponent || !action) return null;
+  const user = getUserClub(state);
+  const edge = (id: MapId) => user.mapWinrates[id] - opponent.mapWinrates[id];
+  const sorted = [...state.veto.available].sort((a, b) => edge(a) - edge(b));
+  return sorted[action === 'BAN' ? 0 : sorted.length - 1];
+}
+
 export function switchFmVetoFormat(state: FmCareerState, format: VetoFormat): FmCareerState {
   return { ...state, veto: createVetoState(format) };
 }

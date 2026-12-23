@@ -24,6 +24,7 @@ import { atStop, fmHref, itemMissing } from "./career/fmRoutes";
 import type { PageId } from "./career/fmRoutes";
 import { dayStamp } from "./career/fmText";
 import type { ManagerSave, SaveStatus } from "./career/managerSave";
+import FmVetoStage from "./career/FmVetoStage";
 import MatchDialog from "./career/MatchDialog";
 import type { MatchAsk } from "./career/MatchDialog";
 import { useAdvanceController } from "./career/useAdvanceController";
@@ -205,9 +206,12 @@ function FmShell({
     work = useRef<HTMLElement>(null),
     [phoneOpen, openPhone] = useState(false),
     [ask, askMatch] = useState<MatchAsk | null>(null),
+    // Veto aberto, e o que vem depois dele: a partida, a simulação ou nada, se foi feito antes do dia.
+    [veto, openVeto] = useState<{ next: MatchAsk | null } | null>(null),
     [announce, say] = useState("");
   const onAsk = (kind: MatchAsk) => {
-    if (kind === "DELEGATE" || w.vetoPending) return askMatch(kind);
+    if (!s.veto.completed && !s.liveMatch) return openVeto({ next: kind });
+    if (kind === "DELEGATE") return askMatch(kind);
     const next = F.playCurrentFixture(s, w.context.fixture?.key ?? "");
     if (!next.liveMatch) return;
     set(next);
@@ -306,7 +310,7 @@ function FmShell({
         ) : view === "resultado" ? (
           <FmResultScreen s={s} id={sub} />
         ) : view === "pre-jogo" ? (
-          <FmPreMatchScreen s={s} set={set} w={w} fixtureKey={sub} onAsk={onAsk} />
+          <FmPreMatchScreen s={s} set={set} w={w} fixtureKey={sub} onAsk={onAsk} onVeto={() => openVeto({ next: null })} />
         ) : page === "olheiros" ? (
           <ScoutingPanel s={s} set={set} />
         ) : page === "vestiario" ? (
@@ -357,6 +361,19 @@ function FmShell({
         </button>
         {nav}
       </dialog>
+      {veto && w.opponent && (
+        <FmVetoStage
+          s={s}
+          set={set}
+          w={w}
+          next={veto.next}
+          onReady={(next) => {
+            openVeto(null);
+            onAsk(next);
+          }}
+          close={() => openVeto(null)}
+        />
+      )}
       {ask && <MatchDialog key={ask} s={s} set={set} save={save} w={w} ask={ask} close={() => {
         askMatch(null);
         if (w.played) work.current?.querySelector<HTMLElement>("[data-fm-focus]")?.focus();

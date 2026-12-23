@@ -53,7 +53,7 @@ export function commandOf(
       ? {
           kind: "PLAY",
           verb: t("fm.match.play"),
-          sub: `${mapName(s.veto.completed ? s.veto.pickedMaps[0] : s.selectedMapId)} · 3D`,
+          sub: s.veto.completed ? mapName(s.veto.pickedMaps[0]) : t("fm.pre.check.veto"),
           stop,
         }
       : { kind: "PREVIEW", verb: t("fm.match.preview"), sub: stopLabel(s, stop), stop };

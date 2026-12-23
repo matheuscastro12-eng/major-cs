@@ -18,7 +18,7 @@ const noop = () => {};
 describe("pré-jogo e relatório", () => {
   it("só oferece simulação no dia do jogo", () => {
     const preview = (s: F.FmCareerState) => renderToStaticMarkup(
-      <FmPreMatchScreen s={s} set={noop} fixtureKey={fixtureKey} w={fmWeek(s)} onAsk={noop} />
+      <FmPreMatchScreen s={s} set={noop} fixtureKey={fixtureKey} w={fmWeek(s)} onAsk={noop} onVeto={noop} />
     );
     expect(preview(monday)).not.toContain(t("fm.sim.title"));
     expect(preview(game)).toContain(t("fm.sim.title"));
