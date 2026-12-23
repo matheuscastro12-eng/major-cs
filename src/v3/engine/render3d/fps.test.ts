@@ -86,6 +86,22 @@ describe('resolução do canvas', () => {
       last = scale;
       return scale === 1 ? 24 : 16.7;
     });
-    expect(changes).toBeLessThan(10);
+    // Desce, tenta subir uma vez, desce de novo e fica: cada troca é um quadro travado.
+    expect(changes).toBeLessThanOrEqual(3);
+  });
+
+  it('quando baixar não adianta, não fica trocando de tamanho a partida inteira', () => {
+    const g = new ResolutionGovernor();
+    let changes = 0;
+    let last = g.scale;
+    // Limite fora da placa por 10 minutos: cada tentativa inútil desce e volta.
+    play(g, 600, (scale) => {
+      if (scale !== last) changes++;
+      last = scale;
+      return 33.3;
+    });
+    expect(g.scale).toBe(1);
+    // Duas tentativas, cada uma desce e volta. Antes eram duas trocas a cada 30 s.
+    expect(changes).toBeLessThanOrEqual(4);
   });
 });

@@ -195,20 +195,32 @@ export default function Live({
       (own ? getClubById(home)?.primaryColor : m.opponent.primaryColor) ??
       "#ff6a1a",
     ownTeam = m.units.indexOf(star) < 5,
-    // Na solo o adesivo é do seu jogador; no técnico, do time inteiro.
-    own = m.solo ? star.id === m.solo.playerId : ownTeam,
-    sticker = useMemo(
-      () =>
-        (own && life
-          ? getEquippedSticker(life.stickers, star.weapon)
+    stickerOf = (unit: (typeof m.units)[number]) => {
+      // Na solo o adesivo é do seu jogador; no técnico, do time inteiro.
+      const team = m.units.indexOf(unit) < 5,
+        mine = m.solo ? unit.id === m.solo.playerId : team;
+      return (
+        (mine && life
+          ? getEquippedSticker(life.stickers, unit.weapon)
           : weaponSticker) ??
         B.defaultSticker(
-          star,
-          clubColor(ownTeam),
+          unit,
+          clubColor(team),
           m.venueContext?.arenaLabel ?? "Road to Major",
-        ),
+        )
+      );
+    },
+    sticker = useMemo(
+      () => stickerOf(star),
       // eslint-disable-next-line react-hooks/exhaustive-deps -- a partida muda 15x por segundo; o sticker só muda com o jogador, a arma e o inventário
       [weaponSticker, life?.stickers, star.id, star.weapon],
+    ),
+    // Os adesivos de todos: a cena prepara cada um antes de a câmera chegar no jogador.
+    armory = m.units.map((u) => u.id + u.weapon).join(),
+    stickerPool = useMemo(
+      () => m.units.map(stickerOf),
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- mesmo motivo: só muda com quem joga, as armas e o inventário
+      [weaponSticker, life?.stickers, armory],
     ),
     comeback = B.underdogComeback(m),
     heartbeat = replay ? 0 : B.clutchIntensity(m, onAir),
@@ -495,6 +507,7 @@ export default function Live({
           })
         }
         weaponSticker={sticker}
+        stickerPool={stickerPool}
         cosmetics={cosmetics}
         arenaAccentColor={accent}
         heartbeatIntensity={heartbeat}

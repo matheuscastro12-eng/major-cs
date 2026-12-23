@@ -949,6 +949,8 @@ export interface MapEnvironment {
   arena: ArenaLights;
   heightAt: HeightAt;
   lightUniforms: LightUniforms;
+  /** As fotos das superfícies, já em uso quando a promessa resolve. Vazio se não vierem. */
+  photos: Promise<THREE.Texture[]>;
   /** Visão aérea: neblina recua e o radar aparece no piso. */
   setAerial: (aerial: boolean) => void;
   update: (dt: number, time: number) => void;
@@ -1095,20 +1097,24 @@ export function createMapEnvironment(options: EnvironmentOptions): MapEnvironmen
 
   // ── Fotos: chegam depois do primeiro quadro e trocam todas de uma vez, para o mapa não mudar por partes ──
   let atlas: PhotoAtlas | null = null;
-  void loadPhotoAtlas(kinds, quality === 'high' ? 1024 : 512).then((loaded) => {
-    if (!loaded) return;
-    if (disposed) return [loaded.photos, loaded.reliefs].forEach((t) => t.dispose());
+  const photos = loadPhotoAtlas(kinds, quality === 'high' ? 1024 : 512).then((loaded): THREE.Texture[] => {
+    if (!loaded) return [];
+    if (disposed) {
+      [loaded.photos, loaded.reliefs].forEach((t) => t.dispose());
+      return [];
+    }
     atlas = loaded;
     for (const u of surfaces) {
       u.uPhotos.value = loaded.photos;
       u.uReliefs.value = loaded.reliefs;
       u.uPbr.value = 1;
     }
-  });
+    return [loaded.photos, loaded.reliefs];
+  }, () => []);
 
   const fog = new THREE.Fog(theme.fog.color, theme.fog.near, theme.fog.far);
   return {
-    group, fog, sky, mapMesh, mapRay, sun, hemisphere, arena, heightAt, lightUniforms,
+    group, fog, sky, mapMesh, mapRay, sun, hemisphere, arena, heightAt, lightUniforms, photos,
     setAerial(aerial) {
       fog.near = aerial ? theme.fog.near + 130 : theme.fog.near;
       fog.far = aerial ? theme.fog.far + 270 : theme.fog.far;

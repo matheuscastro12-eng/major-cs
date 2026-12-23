@@ -41,6 +41,8 @@ export interface MatchViewport3DProps {
   grafites?: readonly MapGraffiti[];
   /** Colado na arma em 1ª pessoa. */
   weaponSticker?: WeaponSticker | null;
+  /** Adesivos que podem aparecer na partida, preparados antes do primeiro corte. */
+  stickerPool?: readonly WeaponSticker[];
   /** Luvas e faca equipadas. Só visual. */
   cosmetics?: ViewmodelCosmetics | null;
   /** Acende a arena nesta cor (azarão virando o jogo). */
@@ -116,7 +118,7 @@ function RadarFallback({ assets, match, onAdvance, replaying }: {
 }
 
 export function MatchViewport3D({
-  match, onAdvance, view = 'GOTV_FPS', povPlayerId, onPovChange, onShots, onImpact, onSceneChange, grafites = NO_GRAFFITI, weaponSticker = null, cosmetics = null, arenaAccentColor = null,
+  match, onAdvance, view = 'GOTV_FPS', povPlayerId, onPovChange, onShots, onImpact, onSceneChange, grafites = NO_GRAFFITI, weaponSticker = null, stickerPool, cosmetics = null, arenaAccentColor = null,
   heartbeatIntensity = 0, replay = null, onReplayEnd, xray, photoOf, onPhotoError, onDirectorChange, ref, className, style,
 }: MatchViewport3DProps) {
   const { t } = useI18n();
@@ -131,7 +133,7 @@ export function MatchViewport3D({
     onPovChange?.(id);
   };
   const props: SceneProps = {
-    match, onAdvance, view, povPlayerId: povPlayerId ?? ownPov, onPovChange: changePov, onShots, onImpact, grafites, weaponSticker, cosmetics, arenaAccentColor,
+    match, onAdvance, view, povPlayerId: povPlayerId ?? ownPov, onPovChange: changePov, onShots, onImpact, grafites, weaponSticker, stickerPool, cosmetics, arenaAccentColor,
     heartbeatIntensity, replay, onReplayEnd, xray: xray ?? (view === 'BROADCAST' || view === 'TACTICAL'), photoOf, onPhotoError, onDirectorChange,
   };
   const latest = useRef(props);
