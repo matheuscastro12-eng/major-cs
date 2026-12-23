@@ -2,8 +2,8 @@
 import type { RealPlayer } from '../../../data/realTeams.ts';
 import type { PlayerRole } from '../../../types.ts';
 import { ATTR, clamp, formatMoneyK } from '../../career.ts';
-import { absWeek, getUserClub, mean, pushInbox, pushNews, shiftChemistry, startersOf, updateUserPlayers } from '../shared.ts';
-import type { FmCareerState } from '../types.ts';
+import { absWeek, brokenPromises, getUserClub, mean, pushInbox, pushNews, shiftChemistry, startersOf, updateUserPlayers } from '../shared.ts';
+import type { FmCareerState, InboxLink } from '../types.ts';
 import { getPersonalityTraits } from './scouting.ts';
 import { getDepth, hash01, majorKey, pct, round1, withDepth } from './state.ts';
 import type {
@@ -218,7 +218,9 @@ export function makePlayerPromise(
     progress: kind === 'AUMENTO_SALARIAL' ? player.salaryK : 0, evaluatedWeeks: 0, baselineSpot: spotKeys(state).join('|') || null, status: 'ATIVA', closedAbsWeek: null,
   };
   const next = withDepth({ ...state, nextSerial: state.nextSerial + 1 }, { promises: [promise, ...getDepth(state).promises].slice(0, 40) });
-  return updateUserPlayers(next, (p) => (p.id === playerId ? { ...p, morale: pct(p.morale + hope) } : p));
+  // Quem já foi enganado se anima pela metade a cada promessa quebrada.
+  const trust = 2 ** -brokenPromises(state, playerId);
+  return updateUserPlayers(next, (p) => (p.id === playerId ? { ...p, morale: pct(p.morale + Math.round(hope * trust)) } : p));
 }
 
 /** 0..100, para a barra da tela. */
@@ -263,11 +265,25 @@ function closePromise(state: FmCareerState, promise: PlayerPromise, status: 'CUM
   });
 }
 
-/** Fecha a conta da semana: soma progresso, cumpre ou quebra. Uma vez por semana, antes de virar. */
+/** Prazo no fim e nada feito? Quem prometeu presença só ouve quando já não pode faltar mais nenhuma semana. */
+function isRunningOut(promise: PlayerPromise, left: number): boolean {
+  if (promise.reminded || promise.kind === 'SEM_BANCO') return false;
+  return promise.kind === 'TITULAR_AWP' || promise.kind === 'TITULAR_FIXO' ? promise.progress + left === promise.target : left <= 2 && promise.progress < promise.target;
+}
+const REMIND_LINK: Record<PlayerPromiseKind, InboxLink> = {
+  TITULAR_AWP: 'ELENCO', TITULAR_FIXO: 'ELENCO', SEM_BANCO: 'ELENCO', AUMENTO_SALARIAL: 'ELENCO', TREINO_INDIVIDUAL: 'AGENDA', VAGA_MAJOR: 'CALENDARIO',
+};
+const remind = (state: FmCareerState, promise: PlayerPromise): FmCareerState => pushInbox(state, {
+  from: 'JOGADOR', senderName: promise.playerNick, playerId: promise.playerId, subject: 'Lembra do que combinamos?', link: REMIND_LINK[promise.kind], choices: [],
+  body: `${PROMISE_CATALOG[promise.kind].label}. O prazo está acabando, e eu continuo esperando.`,
+});
+
+/** Fecha a conta da semana: soma progresso, cobra, cumpre ou quebra. Uma vez por semana, antes de virar. */
 export function evaluatePromisesWeekly(state: FmCareerState): FmCareerState {
   const now = absWeek(state);
   const { players } = getUserClub(state);
   const closed: [PlayerPromise, 'CUMPRIDA' | 'QUEBRADA'][] = [];
+  const late: PlayerPromise[] = [];
   const promises = getDepth(state).promises.map((promise): PlayerPromise => {
     if (promise.status !== 'ATIVA') return promise;
     const player = players.find((p) => p.id === promise.playerId);
@@ -295,9 +311,13 @@ export function evaluatePromisesWeekly(state: FmCareerState): FmCareerState {
     const status = done ? 'CUMPRIDA' : broken ? 'QUEBRADA' : 'ATIVA';
     const updated: PlayerPromise = { ...promise, progress, evaluatedWeeks, status, closedAbsWeek: status === 'ATIVA' ? null : now };
     if (status !== 'ATIVA') closed.push([updated, status]);
+    else if (isRunningOut(updated, left)) {
+      late.push(updated);
+      return { ...updated, reminded: true };
+    }
     return updated;
   });
-  return closed.reduce((s, [promise, status]) => closePromise(s, promise, status), withDepth(state, { promises }));
+  return closed.reduce((s, [promise, status]) => closePromise(s, promise, status), late.reduce(remind, withDepth(state, { promises })));
 }
 
 /** Frase do que falta, para a tela. */

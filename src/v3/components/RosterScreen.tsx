@@ -399,7 +399,7 @@ function PlayerSheet({
   const sheet = useRef<HTMLDialogElement>(null),
     club = F.getUserClub(s),
     [months, term] = useState(24),
-    ask = F.renewalAskK(p, months),
+    ask = F.renewalAskK(p, months, F.brokenPromises(s, p.id)),
     [offer, bid] = useState<number | null>(null),
     delta = F.playerMetaDelta(p, s.meta.current),
     swap = academy ? s : F.toggleStarterStatus(s, p.id),

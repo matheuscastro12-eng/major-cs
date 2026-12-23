@@ -14,7 +14,7 @@ export default function FmGamePlan({ s, set, w }: { s: F.FmCareerState; set: (n:
   const rival = w.opponent;
   if (!rival) return null;
   // Quem estudou a demo sabe como eles jogam antes do primeiro round.
-  const read = s.demoReview?.opponentId === rival.id ? rivalHomeStyle(rival.id) : null;
+  const read = F.hasStudied(s, rival.id) ? rivalHomeStyle(rival.id) : null;
   const choose = (side: Side, pace: TeamStyle) => set(F.setFmSidePlan(s, w.mapId, side, { ...F.resolveFmSidePlan(s, w.mapId, side), pace }));
   return (
     <section className="fm-gameplan" aria-labelledby="fm-gameplan-title">

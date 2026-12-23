@@ -6,7 +6,7 @@ import type { LiveMatchState, MapId } from '../../types.ts';
 import { clamp } from '../career.ts';
 import {
   answerInterview, buildCoverage, buildWorldRanking, createHltvPortal, expireInterviews, getStatLeaders, interviewTopicFor, isInField,
-  isNotableMatch, openInterview, publishArticle, publishCircuitRound, publishMatch, readMatchDrama, resetSeasonTallies, rollRankingWeek,
+  isNotableMatch, publishArticle, publishCircuitRound, publishMatch, readMatchDrama, resetSeasonTallies, rollRankingWeek,
   shiftFans, simulateStatLines, tallyStatLines,
 } from '../hltv/hltvEngine.ts';
 import type { HltvCoverage, HltvLeaderboard, HltvMetric, HltvRankingRow, HltvResult, MatchStory } from '../hltv/hltvEngine.ts';
@@ -30,6 +30,7 @@ import {
   clubMetaEdge, createDemoRoom, createLegacyStaff, createMeta, expireComms, getActiveCounter, leakComms, legacyCoachSkill, maybeLeakComms,
   rollMetaPatch, tacticalMetaEdge, trackAlumni,
 } from './depthMechanics.ts';
+import { shiftRivalry } from './depth/press.ts';
 import { canRunSchedule } from './depth/staff.ts';
 import { quickMatchReport, seriesLines } from './quickMatch.ts';
 import { hydrateDepth } from './depth/state.ts';
@@ -103,9 +104,10 @@ export function migrateFmCareer(saved: CoreFmCareer): FmCareerState {
   const world = createImmersion({ phone: phoneContext(core), signature: star.nick, color: club.primaryColor, club });
   let next: FmCareerState = {
     ...core,
-    hltv: hltv ?? createHltvPortal({
+    // No Manager a imprensa fala com o técnico só na coletiva.
+    hltv: hltv ?? { ...createHltvPortal({
       season: core.season, week: core.week, absWeek: absWeek(core), clubs: core.clubs, userClubId: core.userClubId, protagonist: club.name,
-    }),
+    }), interviews: [] },
     boardroom: boardroom ?? createBoardroom(core),
     demoRoom: demoRoom ?? createDemoRoom(),
     meta: meta ?? createMeta(core.season, core.week),
@@ -236,16 +238,11 @@ export function spreadFmMatch(
   let hltv = maps.reduce((portal, m) => tallyStatLines(portal, m.lines ?? []), next.hltv);
   if (news) hltv = publishMatch(hltv, story);
   hltv = shiftFans(hltv, (won ? 1 : -1) + (drama.upset === 'AZARAO' ? 4 : drama.upset ? -3 : 0) + (drama.comebackFrom ? 2 : 0) + (trophy ? 12 : 0));
-  // A coletiva de sempre já está na caixa de entrada. A entrevista do portal fica para jogo que virou assunto.
-  if (last && isNotableMatch(story)) {
-    hltv = openInterview(hltv, {
-      season: before.season, week: before.week, absWeek: absWeek(before), topic: interviewTopicFor(story), teamName: user.name, rivalName: opponent.name,
-      score: `${record.scoreUser}–${record.scoreOpponent}`,
-    });
-  }
 
   const { immersion } = next;
-  let state: FmCareerState = withImmersion({ ...next, hltv }, {
+  // Jogo que virou assunto: é por aí que a coletiva começa.
+  const matchHistory = isNotableMatch(story) ? next.matchHistory.map((m) => (m.id === record.id ? { ...m, topic: interviewTopicFor(story) } : m)) : next.matchHistory;
+  let state: FmCareerState = withImmersion({ ...next, hltv, matchHistory }, {
     ...(news && { phone: reactToMatch(immersion.phone, {
       season: before.season, week: before.week, protagonist: user.name, opponentName: opponent.name, won, upset: drama.upset !== null,
       comeback: drama.comebackFrom > 0, major: story.major, score: `${record.scoreUser}–${record.scoreOpponent}`,
@@ -364,7 +361,12 @@ export function answerFmInterview(state: FmCareerState, interviewId: string, opt
 /** Resposta no celular: moral do elenco, pressão e hype. */
 export function answerFmPhone(state: FmCareerState, messageId: string, replyId: string): FmCareerState {
   const { phone, effects } = answerPhoneMessage(state.immersion.phone, messageId, replyId);
-  return effects ? shiftMorale(withImmersion(state, { phone }), effects.morale) : state;
+  if (!effects) return state;
+  const next = shiftMorale(withImmersion(state, { phone }), effects.morale);
+  // Provocação respondida vira print, e o print chega ao outro vestiário.
+  const taunt = state.immersion.phone.messages.find((m) => m.id === messageId && m.from === 'RIVAL');
+  const rival = replyId === 'responder' && taunt ? state.clubs.find((c) => taunt.senderName.endsWith(` ${c.name}`)) : undefined;
+  return rival ? shiftRivalry(next, rival.id, 8, `Resposta à torcida de ${rival.name} no celular.`) : next;
 }
 
 export const setFmPickem = (state: FmCareerState, boards: PickemBoard[]): FmCareerState =>

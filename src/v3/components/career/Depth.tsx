@@ -171,7 +171,9 @@ export function LockerRoomPanel({ s, set, focusId = "" }: Props & { focusId?: st
     nick = (id: string) => player(id)?.nick,
     [id, choose] = useState(team.some((p) => p.id === focusId) ? focusId : team[0]?.id),
     [kind, pick] = useState<keyof typeof F.PROMISE_CATALOG>("TITULAR_FIXO"),
-    active = r.promises.filter((p) => p.status === "ATIVA");
+    active = r.promises.filter((p) => p.status === "ATIVA"),
+    closed = r.promises.filter((p) => p.status === "CUMPRIDA" || p.status === "QUEBRADA").slice(0, 6),
+    broken = F.brokenPromises(s, id);
   return (
     <div className="depth">
       <h1>{t("depth.vestiario", { mood: td(r.mood) })}</h1>
@@ -229,15 +231,25 @@ export function LockerRoomPanel({ s, set, focusId = "" }: Props & { focusId?: st
               onClick={() => set(F.makePlayerPromise(s, id, kind))}
             >{t("depth.prometerSem", { weeks: F.PROMISE_CATALOG[kind].weeks })}</button>
           </div>
+          {broken > 0 && <p className="bad">{t("depth.lowTrust", { nick: nick(id) ?? "", count: broken })}</p>}
           {active.map((p) => (
             <div key={p.id}>
-              <b>{p.playerNick}</b> · {F.describePromise(p)}
+              <b>{p.playerNick}</b> · {td(F.describePromise(p))}
               <Meter
-                label={p.deadlineAbsWeek - F.absWeek(s) + 1 + " sem"}
+                label={t("depth.nSem", { weeks: p.deadlineAbsWeek - F.absWeek(s) + 1 })}
                 value={F.promiseProgressPct(p)}
               />
             </div>
           ))}
+          {closed.length > 0 && (
+            <ul className="promise-log" aria-label={t("depth.promiseLog")}>
+              {closed.map((p) => (
+                <li key={p.id} data-kept={p.status === "CUMPRIDA" || undefined}>
+                  <b>{p.playerNick}</b> <span>{td(F.PROMISE_CATALOG[p.kind].label)}</span> <em>{t(p.status === "CUMPRIDA" ? "depth.promiseKept" : "depth.promiseBroken")}</em>
+                </li>
+              ))}
+            </ul>
+          )}
           <h2>{t("depth.duplasBonusEmPP")}</h2>
           {r.pairs.map((p) => (
             <div className="drow" key={p.aId + p.bId}>

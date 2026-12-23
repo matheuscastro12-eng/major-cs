@@ -310,12 +310,15 @@ export function effectRows(before: F.FmCareerState, after: F.FmCareerState, play
         : list.reduce((a, p) => a + p.morale, 0) / Math.max(1, list.length);
     },
     a = moraleOf(before),
-    b = moraleOf(after);
+    b = moraleOf(after),
+    heatOf = (s: F.FmCareerState) => Object.values(s.depth?.clubRivalries ?? {}).reduce((n, r) => n + r.heat, 0);
   return (
     [
       [t(playerId ? "inbox.moralDoJogador" : "inbox.moralDoElenco"), a === undefined || b === undefined ? 0 : Math.round(b - a)],
       [t("career.quimica"), Math.round(after.chemistry - before.chemistry)],
       [t("hltv.diretoria"), Math.round(after.board.confidence - before.board.confidence)],
+      [t("press.torcida"), Math.round(after.hltv.fanSupport - before.hltv.fanSupport)],
+      [t("press.rivalidade"), Math.round(heatOf(after) - heatOf(before))],
     ] as [string, number][]
   ).filter(([, v]) => v !== 0);
 }

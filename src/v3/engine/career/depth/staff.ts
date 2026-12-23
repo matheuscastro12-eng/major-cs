@@ -168,7 +168,6 @@ export const TRAINING_BLOCKS: Record<TrainingBlockKind, { label: string; effect:
   DESCANSO: { label: 'Descanso', effect: 'Tira fadiga, burnout e jetlag. Moral sobe.', fatigue: -8, burnout: -5 },
   MEDIA_DAY: { label: 'Dia de mídia', effect: 'Torcida e verba de patrocínio. O elenco cansa das câmeras.', fatigue: 1, burnout: 1.5 },
 };
-const DAY = ['segunda', 'terça', 'quarta', 'quinta', 'sexta'];
 const SCRIM_RANK_GAP = 18;
 
 export const getWeeklySchedule = (state: FmCareerState) => getDepth(state).schedule;
@@ -204,9 +203,39 @@ export const setTrainingBlock = (state: FmCareerState, day: number, block: Train
 export const scheduleScrim = (state: FmCareerState, day: number, opponentId: string, mapId: MapId): FmCareerState =>
   setTrainingBlock(state, day, { kind: 'SCRIM', opponentId, mapId });
 
-/** Volta a escolher uma sessão por semana na mão. Com bloco já feito, só a partir da próxima segunda. */
-export const disableWeeklySchedule = (state: FmCareerState): FmCareerState =>
-  (getWeeklySchedule(state).active && !trainedDays(state) ? withDepth(state, { schedule: { ...getWeeklySchedule(state), active: false } }) : state);
+/** Semana pronta para cada foco. A sexta alivia a perna antes do jogo. */
+const FOCUS_WEEK: Record<FmTrainingFocus, TrainingBlockKind[]> = {
+  MAPA: ['SCRIM', 'UTILITARIO', 'SCRIM', 'DEMO_REVIEW', 'DESCANSO'],
+  UTILITARIO: ['UTILITARIO', 'SCRIM', 'UTILITARIO', 'AIM_DM', 'DESCANSO'],
+  RETAKE: ['RETAKE', 'SCRIM', 'RETAKE', 'UTILITARIO', 'DESCANSO'],
+  ANTI_ECO: ['DEMO_REVIEW', 'AIM_DM', 'DEMO_REVIEW', 'SCRIM', 'DESCANSO'],
+  DESCANSO: ['DESCANSO', 'DESCANSO', 'DESCANSO', 'DESCANSO', 'DESCANSO'],
+};
+const usesMap = (kind: TrainingBlockKind) => kind === 'SCRIM' || kind === 'UTILITARIO' || kind === 'BOOTCAMP';
+
+/** Dias que o trabalho da semana ocupa na agenda: o foco passa por volta deles. */
+const drilledDays = (state: FmCareerState) => state.workPlan?.schedule?.days ?? [];
+
+/**
+ * Preenche a agenda com o foco pedido, e ela se repete toda semana até mudar. Dia já treinado, sessão individual e dia
+ * do trabalho em teste ficam como estão.
+ */
+export function setTrainingFocus(state: FmCareerState, focus: FmTrainingFocus, mapId: MapId = state.selectedMapId): FmCareerState {
+  const schedule = getWeeklySchedule(state);
+  const week = FOCUS_WEEK[focus].map((kind): TrainingBlock => ({ kind, ...(usesMap(kind) && { mapId }) }));
+  const fill = (blocks: WeekBlocks, kept: (day: number) => boolean) => blocks.map((b, i) => (kept(i) || b.playerId ? b : week[i])) as WeekBlocks;
+  const done = trainedDays(state);
+  const plan = state.workPlan;
+  const next = plan?.schedule ? { ...state, workPlan: { ...plan, schedule: { ...plan.schedule, blocks: fill(plan.schedule.blocks, () => false) } } } : state;
+  return withDepth(next, { schedule: { ...schedule, active: true, blocks: fill(schedule.blocks, (i) => !!(done & (1 << i)) || drilledDays(state).includes(i)) } });
+}
+
+/** O foco que a agenda segue hoje, ou null quando ela foi montada dia a dia. */
+export function trainingFocus(state: FmCareerState): FmTrainingFocus | null {
+  const { blocks } = getWeeklySchedule(state);
+  const fixed = drilledDays(state);
+  return (Object.keys(FOCUS_WEEK) as FmTrainingFocus[]).find((f) => blocks.every((b, i) => b.playerId || fixed.includes(i) || b.kind === FOCUS_WEEK[f][i])) ?? null;
+}
 
 function trainAttributes(state: FmCareerState, topic: string, attributes: number[], chance: number, focusId?: string): FmCareerState {
   const rng = rngFor(state, topic);
@@ -291,8 +320,7 @@ export const canRunSchedule = (state: FmCareerState) => {
 
 /** O bloco como vai rodar: mapa fixado e, sem adversário válido, scrim interna. */
 function settleBlock(state: FmCareerState, block: TrainingBlock): TrainingBlock {
-  const usesMap = block.kind === 'SCRIM' || block.kind === 'UTILITARIO' || block.kind === 'BOOTCAMP';
-  const fixed: TrainingBlock = { ...block, ...(usesMap ? { mapId: block.mapId ?? state.selectedMapId } : {}) };
+  const fixed: TrainingBlock = { ...block, ...(usesMap(block.kind) ? { mapId: block.mapId ?? state.selectedMapId } : {}) };
   if (fixed.opponentId && !canScrimAgainst(state, fixed.opponentId).ok) delete fixed.opponentId;
   return fixed;
 }
@@ -313,14 +341,17 @@ export function runScheduleDay(state: FmCareerState, day: FmWorkday): FmCareerSt
   });
 }
 
+/** Mapas das scrims já feitas nesta semana. */
+export const scrimmedMaps = (state: FmCareerState): MapId[] =>
+  [...new Set((getDiary(state).weekTraining?.weekAbs === absWeek(state) ? getDiary(state).weekTraining!.applied : []).filter((b) => b.kind === 'SCRIM').map((b) => b.mapId ?? state.selectedMapId))];
+
 /** Fecha a semana de treino pelos blocos feitos: foco, mapas, notícia e os dois carimbos. Uma vez por semana. */
 export function finishScheduleWeek(state: FmCareerState): FmCareerState {
   const mask = trainedDays(state);
   if (!mask || getWeeklySchedule(state).lastRunAbsWeek === absWeek(state)) return state;
   const blocks = getDiary(state).weekTraining!.applied;
-  const days = DAY.filter((_, i) => mask & (1 << i));
   const worked = blocks.filter((b) => b.kind !== 'DESCANSO' && b.kind !== 'MEDIA_DAY');
-  const maps = [...new Set(blocks.filter((b) => b.kind === 'SCRIM').map((b) => b.mapId ?? state.selectedMapId))];
+  const maps = scrimmedMaps(state);
   const focus: FmTrainingFocus = !worked.length ? 'DESCANSO' : maps.length ? 'MAPA' : 'UTILITARIO';
   const next: FmCareerState = withDepth({
     ...state, weeklyPlan: { ...state.weeklyPlan, focus, targetMapId: focus === 'MAPA' ? maps[0] : null, lastTrainedAbsWeek: absWeek(state) },
@@ -332,7 +363,7 @@ export function finishScheduleWeek(state: FmCareerState): FmCareerState {
   return pushNews(winrates, {
     category: 'Equipe', title: 'Agenda da semana cumprida',
     body: scrims.length ? scrims.map((r) => `${r.roundsUser}–${r.roundsOpponent} contra ${r.opponentName} na ${mapDisplayName(r.mapId)}`).join('. ') + '.'
-      : blocks.map((b, i) => `${days[i]}: ${TRAINING_BLOCKS[b.kind].label.toLowerCase()}`).join(', ') + '.',
+      : blocks.map((b) => TRAINING_BLOCKS[b.kind].label).join(', '),
   });
 }
 

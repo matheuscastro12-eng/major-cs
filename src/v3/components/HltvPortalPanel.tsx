@@ -5,7 +5,7 @@ import { PhonePanel } from "./BackstageOverlays";
 import Portrait, { Logo } from "./PlayerJerseyPortrait";
 import HallOfFame from "./portal/HallOfFame";
 import PickemPanel from "./portal/PickemPanel";
-import type { PortalWorld } from "./portal/worlds";
+import type { PortalWorld, PressLine } from "./portal/worlds";
 import { Empty, Tabs } from "./ui";
 import { fmHref } from "./career/fmRoutes";
 import { competitionIdOf } from "../engine/career/fmCareer";
@@ -288,6 +288,7 @@ function Interviews({ world, focusId = "" }: { world: PortalWorld; focusId?: str
   const life = world.life;
   if (!life)
     return <NeedsCareer title={t("hltv.entrevistas")} what={t("hltv.responderAImprensa")} />;
+  if (world.press) return <PressRoom world={world} lines={world.press} />;
   const coach = world.id === "solo" ? t("hltv.coach") : t("hltv.diretoria");
   return (
     <>
@@ -325,6 +326,34 @@ function Interviews({ world, focusId = "" }: { world: PortalWorld; focusId?: str
           </section>
         );
       })}
+    </>
+  );
+}
+/** O que o técnico disse em coletiva e o que aquilo virou. Responder é na carta. */
+function PressRoom({ world, lines }: { world: PortalWorld; lines: PressLine[] }) {
+  const { t } = useI18n();
+  return (
+    <>
+      <p>{t("press.room", { fanSupport: Math.round(world.hltv.fanSupport) })}</p>
+      {!lines.length && <p>{t("press.none")}</p>}
+      <ol className="press-room">
+        {lines.map((p) => (
+          <li key={p.id}>
+            <small>{t("press.when", { season: p.season, week: p.week, name: p.opponentName })}</small>
+            <h3>{td(p.question)}</h3>
+            {p.said ? (
+              <p>
+                <q>{td(p.said)}</q> {td(p.outcome ?? "")}
+              </p>
+            ) : p.href ? (
+              <a href={p.href}>{t("fm.overview.press")}</a>
+            ) : (
+              <p>{t("hltv.semRespostaAPautaEsfriou")}</p>
+            )}
+            {p.recall && <b data-kept={p.recall.kept || undefined}>{t(p.recall.kept ? "press.kept" : "press.lost")}</b>}
+          </li>
+        ))}
+      </ol>
     </>
   );
 }
@@ -447,13 +476,13 @@ export default function HltvPortalPanel({
 }) {
   const { t } = useI18n();
   const life = world.life,
-    open = world.hltv.interviews.filter((i) => i.status === "ABERTA").length,
+    open = world.press ? world.press.filter((p) => p.href).length : world.hltv.interviews.filter((i) => i.status === "ABERTA").length,
     unread = life?.immersion.phone.messages.filter((m) => !m.read).length,
     items = [
       { id: "noticias", label: t("hltv.noticias") },
       { id: "ranking", label: t("hltv.ranking") },
       { id: "lideres", label: t("hltv.lideres") },
-      { id: "entrevistas", label: t("hltv.entrevistas"), badge: life ? open : 0 },
+      { id: "entrevistas", label: t(world.press ? "press.tab" : "hltv.entrevistas"), badge: life ? open : 0 },
       { id: "torneios", label: t("hltv.torneios") },
       { id: "pickem", label: t("hltv.pickEm") },
       { id: "celular", label: t("backstage.celular"), badge: unread },

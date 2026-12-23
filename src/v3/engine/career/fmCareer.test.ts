@@ -12,8 +12,8 @@ import { counterOf, matchupPp, rivalHomeStyle, TEAM_STYLES } from '../coach.ts';
 import {
   advanceCareerWeek, answerInboxMessage, computeFmTeamRating, computeMajorStickerMoney, createFmCareer, estimateFmWinProbability, finishFmCareerMatch,
   generateOpponentHeatmap, getCurrentVenueTheme, getFmTactics, getNextFmOpponent, getUserClub, orderedStarters, resetFmSidePlan, resolveFmSidePlan,
-  setFmMapTag, setFmSidePlan, suggestFmMapTags, hireOrUpgradeStaff, launchScoutingMission, loanFeeK,
-  negotiateContractRenewal, openDemoReview, promoteAcademyProspect, renewalAskK, selectAntiStrat, setPreviewVenueTheme, setWeeklyTraining,
+  setFmMapTag, setFmSidePlan, studyRival, suggestFmMapTags, hireOrUpgradeStaff, launchScoutingMission, loanFeeK,
+  negotiateContractRenewal, openDemoReview, promoteAcademyProspect, renewalAskK, selectAntiStrat, runWeeklySchedule, setPreviewVenueTheme, setTrainingFocus,
   signFreeAgent, startEuropeBootcamp, startFmCareerMatch, stepFmVeto, submitTransferBid, toggleStarterStatus, transferAskK,
 } from './fmCareer.ts';
 import type { FmCareerState } from './fmCareer.ts';
@@ -185,14 +185,40 @@ describe('semana, treino e bootcamp', () => {
     expect(month.map((l) => Math.sign(l.amountK)).sort()).toEqual([-1, 1]);
   });
 
+  it('a semana puxa tudo para o meio: ninguém gruda no teto nem no chão', () => {
+    const extreme = (v: number) => {
+      const s = setTrainingFocus(createFmCareer('furia'), 'DESCANSO');
+      return {
+        ...s, weeklyPlan: { ...s.weeklyPlan, proficiency: { utility: v, retake: v, antiEco: v } },
+        clubs: s.clubs.map((c) => (c.id === s.userClubId ? {
+          ...c, players: c.players.map((p) => ({ ...p, morale: v, fatigue: v })),
+          mapWinrates: Object.fromEntries(MAP_IDS.map((id) => [id, v ? 88 : 22])) as typeof c.mapWinrates,
+        } : c)),
+      };
+    };
+    const read = (s: FmCareerState) => {
+      const c = getUserClub(s), avg = (values: number[]) => values.reduce((x, y) => x + y, 0) / values.length;
+      return { morale: avg(c.players.map((p) => p.morale)), fatigue: avg(c.players.map((p) => p.fatigue)), maps: avg(Object.values(c.mapWinrates)), retake: s.weeklyPlan.proficiency.retake };
+    };
+    const later = (s: FmCareerState) => read(Array.from({ length: 6 }).reduce<FmCareerState>((n) => advanceCareerWeek(n), s));
+    const [high, low] = [later(extreme(100)), later(extreme(0))];
+    expect(high.morale - low.morale).toBeLessThan(70);
+    expect(high.fatigue).toBeLessThan(40);
+    expect(high.maps).toBeLessThan(85);
+    expect(low.maps).toBeGreaterThan(24);
+    expect(high.retake).toBeLessThan(85);
+    expect(low.retake).toBe(0);
+  });
+
   it('treino vale uma vez por semana e mexe no alvo', () => {
     const s = journey();
     const before = getUserClub(s);
-    const map = setWeeklyTraining(s, 'MAPA', 'de_nuke');
-    expect(getUserClub(map).mapWinrates.de_nuke).toBe(before.mapWinrates.de_nuke + 3);
-    expect(setWeeklyTraining(map, 'RETAKE')).toBe(map);
-    expect(setWeeklyTraining(s, 'RETAKE').weeklyPlan.proficiency.retake).toBeGreaterThan(50);
-    const rest = setWeeklyTraining(s, 'DESCANSO');
+    const train = (focus: Parameters<typeof setTrainingFocus>[1]) => runWeeklySchedule(setTrainingFocus(s, focus, 'de_nuke'));
+    const map = train('MAPA');
+    expect(getUserClub(map).mapWinrates.de_nuke).toBeGreaterThan(before.mapWinrates.de_nuke);
+    expect(runWeeklySchedule(map)).toBe(map);
+    expect(train('RETAKE').weeklyPlan.proficiency.retake).toBeGreaterThan(s.weeklyPlan.proficiency.retake);
+    const rest = train('DESCANSO');
     getUserClub(rest).players.forEach((p, i) => expect(p.fatigue).toBeLessThanOrEqual(before.players[i].fatigue));
   });
 
@@ -238,13 +264,16 @@ describe('demo e anti-strat', () => {
     }
   });
 
-  it('o anti-strat escolhido entra na partida desse mapa, e só dele', () => {
+  it('a resposta ensaiada vale em todo mapa da série, no valor de cada um', () => {
     const s = journey();
     const option = s.demoReview!.options[0];
     const picked = selectAntiStrat(s, option.id);
     expect(startFmCareerMatch(picked).liveMatch).toMatchObject({ antiStratBonus: option.bonusPct, antiStratLabel: option.label });
     const otherMap = MAP_IDS.find((id) => id !== s.demoReview!.mapId)!;
-    expect(startFmCareerMatch(picked, otherMap).liveMatch).toMatchObject({ antiStratBonus: 0, antiStratLabel: null });
+    const there = startFmCareerMatch(picked, otherMap).liveMatch!;
+    const same = openDemoReview(picked, otherMap).demoReview!;
+    expect(same.options.find((o) => o.id === same.selectedAntiStratId)).toMatchObject({ bonusPct: there.antiStratBonus, label: there.antiStratLabel });
+    expect(there.antiStratBonus).toBeGreaterThan(0);
     expect(selectAntiStrat(s, 'nada')).toBe(s);
   });
 });
@@ -426,7 +455,7 @@ describe('forma de jogar na simulação', () => {
     const rival = getNextFmOpponent(s)!;
     const map = s.selectedMapId;
     const playing = (pace: TeamStyle, seen: boolean) => {
-      const base = seen ? openDemoReview(s) : { ...s, demoReview: null };
+      const base = seen ? studyRival(s) : s;
       return (['TR', 'CT'] as const).reduce((x, side) => setFmSidePlan(x, map, side, { ...resolveFmSidePlan(x, map, side), pace }), base);
     };
     const home = rivalHomeStyle(rival.id);

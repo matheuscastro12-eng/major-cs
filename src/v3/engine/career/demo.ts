@@ -108,20 +108,49 @@ export function generateOpponentHeatmap(opponent: RealClub, mapId: MapId, demoAn
   };
 }
 
-/** Abre a demo do próximo adversário. Sem mapId, usa o mapa selecionado. */
+/** Leituras já feitas, por escalação: a tela pede a mesma várias vezes. */
+const readings = new WeakMap<RealClub, Map<string, OpponentHeatmap>>();
+export function readHeatmap(state: FmCareerState, opponent: RealClub, mapId: MapId): OpponentHeatmap {
+  const level = staffLevel(state, 'ANALISTA_DEMO');
+  const known = readings.get(opponent) ?? new Map<string, OpponentHeatmap>();
+  readings.set(opponent, known);
+  const key = `${mapId}-${level}`;
+  const map = known.get(key) ?? generateOpponentHeatmap(opponent, mapId, level);
+  known.set(key, map);
+  return map;
+}
+
+/** stack, brecha, economia ou awp: a mesma resposta existe em todo mapa, com valor próprio em cada um. */
+const responseKey = (optionId: string) => optionId.slice(optionId.lastIndexOf('-') + 1);
+
+/** A mesma resposta, no valor que ela tem em outro mapa. */
+export function optionOnMap(state: FmCareerState, opponentId: string, optionId: string, mapId: MapId): AntiStratOption | undefined {
+  const opponent = state.clubs.find((c) => c.id === opponentId);
+  return opponent && readHeatmap(state, opponent, mapId).options.find((o) => responseKey(o.id) === responseKey(optionId));
+}
+
+/** A resposta ensaiada contra este adversário, no valor que ela tem neste mapa. */
+export function rehearsedOption(state: FmCareerState, opponentId: string, mapId: MapId): AntiStratOption | undefined {
+  const review = state.demoReview;
+  const chosen = review?.opponentId === opponentId ? review.selectedAntiStratId : null;
+  return chosen ? optionOnMap(state, opponentId, chosen, mapId) : undefined;
+}
+
+/** Abre a demo do próximo adversário. Sem mapId, usa o mapa selecionado. A resposta já ensaiada continua valendo. */
 export function openDemoReview(state: FmCareerState, mapId: MapId = state.selectedMapId): FmCareerState {
   const opponent = state.clubs.find((c) => c.id === state.nextOpponentId);
   if (!opponent) return state;
-  const heatmap = generateOpponentHeatmap(opponent, mapId, staffLevel(state, 'ANALISTA_DEMO'));
-  return { ...state, demoReview: { ...heatmap, selectedAntiStratId: null } };
+  return { ...state, demoReview: { ...readHeatmap(state, opponent, mapId), selectedAntiStratId: rehearsedOption(state, opponent.id, mapId)?.id ?? null } };
 }
 
-/** Escolhe o anti-strat da demo aberta. Ele só vale na partida contra esse adversário, nesse mapa. */
+/** Escolhe a resposta da demo aberta. Vale contra esse adversário, em todo mapa da série, e toma o lugar da contra-tática. */
 export function selectAntiStrat(state: FmCareerState, antiStratId: string): FmCareerState {
   const review = state.demoReview;
   const option = review?.options.find((o) => o.id === antiStratId);
   if (!review || !option || review.selectedAntiStratId === antiStratId) return state;
-  return pushNews({ ...state, demoReview: { ...review, selectedAntiStratId: antiStratId } }, {
+  return pushNews({
+    ...state, demoReview: { ...review, selectedAntiStratId: antiStratId }, demoRoom: { ...state.demoRoom, activeCounterId: null },
+  }, {
     category: 'Equipe',
     title: `Anti-strat ensaiado: ${option.label}`,
     body: `${option.description} Ganho estimado de ${option.bonusPct.toLocaleString('pt-BR')} pontos por round em ${mapDisplayName(review.mapId)}.`,

@@ -72,6 +72,8 @@ export interface PlayerPromise {
   /** Semanas como titular, sessões individuais, salário em mil ou 1 pela vaga no Major. */
   target: number;
   progress: number;
+  /** O jogador já lembrou que o prazo está no fim. */
+  reminded?: boolean;
   /** Semanas já avaliadas. */
   evaluatedWeeks: number;
   /** Vaga de Major que já existia quando a promessa foi feita. */
@@ -334,6 +336,20 @@ export interface PressConference {
   question: string;
   answers: PressAnswer[];
   answeredTone: PressTone | null;
+  /** Provocação que o placar já cobrou. */
+  settled?: boolean;
+  /** A frase antiga que esta coletiva trouxe de volta, e o que ela custou ou rendeu. */
+  recall?: PressRecall;
+}
+
+export interface PressRecall {
+  label: string;
+  season: number;
+  week: number;
+  /** O placar deu razão a ela. */
+  kept: boolean;
+  fans: number;
+  board: number;
 }
 
 export interface ClubRivalry {

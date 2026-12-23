@@ -3,7 +3,7 @@ import { ACADEMY_PROSPECTS_POOL, marketBuyoutK, marketSalaryK } from '../../data
 import type { RealClub, RealPlayer, RegionId } from '../../data/realTeams.ts';
 import { clamp, formatMoneyK } from '../career.ts';
 import {
-  benchOf, book, ensureFiveStarters, getUserClub, hiredStaffLevel, MAX_ROSTER, pushInbox, pushNews, rngFor, shiftChemistry,
+  benchOf, book, brokenPromises, ensureFiveStarters, getUserClub, hiredStaffLevel, MAX_ROSTER, pushInbox, pushNews, rngFor, shiftChemistry,
   staffLevel, startersOf, syncFinances, updateClub, updateUserPlayers, absWeek, mean,
 } from './shared.ts';
 import type {
@@ -34,9 +34,10 @@ function record(state: FmCareerState, player: RealPlayer, club: { id: string; na
 // ─── Contratos ───────────────────────────────────────────────────────────────
 
 /** Salário que o jogador pede para renovar. Moral baixa, potencial alto e contrato curto encarecem. */
-export function renewalAskK(player: RealPlayer, months: number): number {
+export function renewalAskK(player: RealPlayer, months: number, broken = 0): number {
   const factor = (1 + (75 - player.morale) * 0.006) * (1 + (player.potential - player.overall) * 0.012) * (months < 12 ? 1.1 : 1);
-  return Math.max(1, Math.round(marketSalaryK(player.overall) * factor));
+  const askK = Math.max(1, Math.round(marketSalaryK(player.overall) * factor));
+  return Math.ceil(askK * (1 + Math.min(broken, 3) * 0.08));
 }
 
 /**
@@ -49,7 +50,7 @@ export function negotiateContractRenewal(
   const club = getUserClub(state);
   const player = club.players.find((p) => p.id === playerId);
   if (!player || player.loan || !validContract(offeredSalaryK, months)) return state;
-  const askK = Math.max(1, renewalAskK(player, months) - clauseValueK);
+  const askK = Math.max(1, renewalAskK(player, months, brokenPromises(state, playerId)) - clauseValueK);
   const answer = (status: Answer['status'], counterK: number | null, message: string): Answer =>
     ({ kind: 'RENOVACAO', status, offeredK: offeredSalaryK, counterK, message });
   if (offeredSalaryK >= askK) {

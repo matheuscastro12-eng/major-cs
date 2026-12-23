@@ -3,9 +3,9 @@ import { MAP_IDS } from '../../../data/maps.ts';
 import type { RealClub } from '../../../data/realTeams.ts';
 import type { MapId, PlayerRole, Side } from '../../../types.ts';
 import { clamp, mapDisplayName } from '../../career.ts';
-import { generateOpponentHeatmap } from '../demo.ts';
-import { demoSessionsLeft, getRevealedVices, spendDemoSession } from '../depthMechanics.ts';
-import { absWeek, getUserClub, pushNews, staffLevel, startersOf } from '../shared.ts';
+import { readHeatmap } from '../demo.ts';
+import { analyzeDemo, demoSessionsLeft, getHiddenVices, getRevealedVices, spendDemoSession } from '../depthMechanics.ts';
+import { absWeek, getUserClub, pushNews, startersOf } from '../shared.ts';
 import type { FmCareerState, MapZone, OpponentHeatmap } from '../types.ts';
 import { getStaffAttributes } from './staff.ts';
 import { getDepth, pct, round1, withDepth } from './state.ts';
@@ -99,8 +99,7 @@ const ranked = (rates: OpponentHeatmap['attackRates']) => (Object.entries(rates)
 
 /** Lê as tendências do rival num mapa e escolhe o lado que mais ganha com isso. */
 function readOpponent(state: FmCareerState, opponent: RealClub, mapId: MapId): Omit<AntiStratPlan, 'id' | 'preparedAbsWeek' | 'status'> {
-  const level = staffLevel(state, 'ANALISTA_DEMO');
-  const map = generateOpponentHeatmap(opponent, mapId, level);
+  const map = readHeatmap(state, opponent, mapId);
   const attack = ranked(map.attackRates);
   const defense = ranked(map.defenseRates);
   const [favorite, favoritePct] = attack[0];
@@ -134,22 +133,37 @@ function readOpponent(state: FmCareerState, opponent: RealClub, mapId: MapId): O
 
 export const getActiveAntiStrat = (state: FmCareerState): AntiStratPlan | null => getDepth(state).antiStratPlans.find((p) => p.status === 'ATIVO') ?? null;
 
-/** Plano que vale nesta partida: este adversário, neste mapa. */
+/** O plano contra este adversário, lido no mapa pedido: o estudo cobre a série inteira. */
 export const antiStratFor = (state: FmCareerState, opponentId: string, mapId: MapId): AntiStratPlan | null => {
   const plan = getActiveAntiStrat(state);
-  return plan?.opponentId === opponentId && plan.mapId === mapId ? plan : null;
+  const opponent = plan?.opponentId === opponentId ? state.clubs.find((c) => c.id === opponentId) : undefined;
+  return plan && opponent ? { ...plan, ...readOpponent(state, opponent, mapId) } : null;
 };
 
-/**
- * Gasta uma sessão da sala de demo e monta o plano contra o próximo adversário. Sem mapId, usa o mapa selecionado.
- * Um plano por vez: outro mapa substitui o anterior. Sem adversário, sem sessão ou com a partida em andamento, nada muda.
- */
-export function prepareAntiStrat(state: FmCareerState, mapId: MapId = state.selectedMapId): FmCareerState {
+/** Este adversário já foi estudado: a comissão sabe como ele joga. */
+export const hasStudied = (state: FmCareerState, opponentId: string) => getActiveAntiStrat(state)?.opponentId === opponentId;
+
+/** Ainda há o que aprender do próximo adversário nesta semana? */
+export function canStudyRival(state: FmCareerState): boolean {
   const opponent = state.clubs.find((c) => c.id === state.nextOpponentId);
-  if (!opponent || state.liveMatch || state.lastMatchAbsWeek === absWeek(state) || demoSessionsLeft(state) <= 0 || antiStratFor(state, opponent.id, mapId)) return state;
-  const plan: AntiStratPlan = { ...readOpponent(state, opponent, mapId), id: `anti-${state.nextSerial}`, preparedAbsWeek: absWeek(state), status: 'ATIVO' };
-  const old = getDepth(state).antiStratPlans.map((p) => (p.status === 'ATIVO' ? { ...p, status: 'EXPIRADO' as const } : p));
-  const next = withDepth({ ...state, nextSerial: state.nextSerial + 1, demoRoom: spendDemoSession(state) }, { antiStratPlans: [plan, ...old].slice(0, 12) });
+  return !!opponent && !state.liveMatch && state.lastMatchAbsWeek !== absWeek(state) && demoSessionsLeft(state) > 0
+    && (!hasStudied(state, opponent.id) || getRevealedVices(state, 'ADVERSARIO').length < getHiddenVices(opponent, state.season).length);
+}
+
+/**
+ * Uma sessão de estudo do próximo adversário: descobre um vício dele e monta o plano que vale em todos os mapas da
+ * série. A segunda sessão descobre outro vício e melhora o mesmo plano. O que se descobre fica para os próximos encontros.
+ */
+export function studyRival(state: FmCareerState): FmCareerState {
+  const opponent = state.clubs.find((c) => c.id === state.nextOpponentId);
+  if (!opponent || !canStudyRival(state)) return state;
+  const seen = analyzeDemo(state, 'ADVERSARIO');
+  const read = seen === state ? { ...state, demoRoom: spendDemoSession(state) } : seen;
+  if (hasStudied(read, opponent.id)) return read;
+  const mapId = state.selectedMapId;
+  const plan: AntiStratPlan = { ...readOpponent(read, opponent, mapId), id: `anti-${read.nextSerial}`, preparedAbsWeek: absWeek(read), status: 'ATIVO' };
+  const old = getDepth(read).antiStratPlans.map((p) => (p.status === 'ATIVO' ? { ...p, status: 'EXPIRADO' as const } : p));
+  const next = withDepth({ ...read, nextSerial: read.nextSerial + 1 }, { antiStratPlans: [plan, ...old].slice(0, 12) });
   return pushNews(next, { category: 'Equipe', title: `Plano contra ${opponent.name}: ${plan.label.toLowerCase()}`, body: `${mapDisplayName(mapId)}. ${plan.description}` });
 }
 

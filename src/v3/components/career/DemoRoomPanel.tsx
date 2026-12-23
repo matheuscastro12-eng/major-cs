@@ -1,154 +1,24 @@
-import { useI18n, td, formatNumber } from "../../i18n";
-import { Logo } from "../PlayerJerseyPortrait";
+import { useI18n, td } from "../../i18n";
 import * as F from "../../engine/career/fmCareer";
-import { ACTIVE_DUTY_MAPS, MAP_IDS } from "../../data/maps";
-import type { HiddenVice, LegacyRole } from "../../engine/career/types";
+import { mapName } from "./fmWeek";
+import RivalStudy from "./RivalStudy";
+import type { HiddenVice } from "../../engine/career/types";
 import { Bar } from "../ui";
 type Props = { s: F.FmCareerState; set: (s: F.FmCareerState) => void };
-const mapName = (id: string) =>
-  ACTIVE_DUTY_MAPS.find((m) => m.id === id)?.displayName ?? id;
 const signed = (n: number) => (n > 0 ? "+" : "") + n;
 
 export default function DemoRoomPanel({ s, set, focusId = "" }: Props & { focusId?: string }) {
   const { t } = useI18n();
   const leak = s.comms.some((c) => c.id === focusId),
-    rival = F.getNextFmOpponent(s),
-    left = F.demoSessionsLeft(s),
-    review = s.demoReview ?? F.openDemoReview(s).demoReview,
-    known = F.getRevealedVices(s, "ADVERSARIO"),
-    total = rival ? F.getHiddenVices(rival, s.season).length : 0,
-    active = rival && F.getActiveCounter(s, rival.id, s.selectedMapId);
+    left = F.demoSessionsLeft(s);
   return (
     <>
       <h1>{t("demo.salaDeDemo")}</h1>
       {leak && <Comms s={s} set={set} focusId={focusId} />}
-      <p>
-        {left ? t("demo.deAnaliseNestaSemana", { left, value: left > 1 ? t("demo.sessoes") : t("demo.sessao") }) : t("demo.asSessoesDestaSemanaAcabaramVoltam")}
-      </p>
-      <section className="demoFocus">
-        <small className="tag">{t("demo.antiStrat")}</small>
-        <h2>
-          {rival && <Logo id={rival.id} clubs={s.clubs} />}
-          {rival ? t("demo.viciosDe", { name: rival.name }) : t("demo.viciosDoAdversario")}{" "}
-          <small>{t("demo.descobertos", { count: known.length, total })}</small>
-        </h2>
-        {rival ? (
-          <>
-            <button
-              className="action"
-              disabled={!left || known.length >= total}
-              onClick={() => set(F.analyzeDemo(s, "ADVERSARIO"))}
-            >
-              {known.length >= total ? t("demo.demoEsgotada") : left ? t("demo.assistirDemoDe", { tag: rival.tag }) : t("demo.semSessoes")}
-            </button>
-            {active && (
-              <p className="good">{t("demo.contraTaticaProntaParaPorRound", { selectedMapId: mapName(s.selectedMapId), bonusPct: active.bonusPct })}</p>
-            )}
-            {s.demoRoom.activeCounterId && !active && (
-              <p className="bad">{t("demo.aContraTaticaEnsaiadaValeEm", { selectedMapId: mapName(s.selectedMapId) })}</p>
-            )}
-            <div className="grid">
-              {known.map((v) => (
-                <Vice key={v.id} v={v}>
-                  <b className="orange">{t("demo.porRound", { counterLabel: td(v.counterLabel), counterBonusPct: F.counterBonusPct(s, v) })}</b>
-                  <p>{v.counterPlan}</p>
-                  <button
-                    className={s.demoRoom.activeCounterId === v.id ? "on" : ""}
-                    aria-pressed={s.demoRoom.activeCounterId === v.id}
-                    onClick={() =>
-                      set(
-                        F.prepareCounter(
-                          s,
-                          s.demoRoom.activeCounterId === v.id ? null : v.id,
-                        ),
-                      )
-                    }
-                  >
-                    {s.demoRoom.activeCounterId === v.id ? t("demo.ensaiadaDesfazer") : t("demo.ensaiarContraTatica")}
-                  </button>
-                </Vice>
-              ))}
-            </div>
-          </>
-        ) : (
-          <p>{t("demo.semPartidaNestaSemanaAproveitePara")}</p>
-        )}
-      </section>
-      {rival && review && (
-        <section>
-          <h2>{t("demo.mapaDeCalor")}{" "}<small>{t("demo.confiancaDe", { confidencePct: review.confidencePct })}</small>
-          </h2>
-          <div className="flex">
-            {MAP_IDS.map((id) => (
-              <button
-                key={id}
-                className={id === review.mapId ? "on" : ""}
-                aria-pressed={id === review.mapId}
-                onClick={() => set(F.openDemoReview(s, id))}
-              >
-                {mapName(id)}
-              </button>
-            ))}
-          </div>
-          <div className="split">
-            <svg
-              viewBox="0 0 100 100"
-              role="img"
-              aria-label={t("demo.radarComAsPosicoesDoAdversario")}
-            >
-              <image
-                href={"/maps3d/" + review.mapId + "_radar.png"}
-                width="100"
-                height="100"
-              />
-              {review.points.map((p, i) => (
-                <circle
-                  key={i}
-                  cx={p.rx * 100}
-                  cy={p.ry * 100}
-                  r="3"
-                  className={p.side}
-                  fill="currentColor"
-                  opacity={p.weight * 0.6}
-                />
-              ))}
-            </svg>
-            <div>
-              {(["A", "MID", "B"] as const).map((z) => (
-                <div key={z}>
-                  <Bar
-                    label={t("demo.ataque", { value: z === "MID" ? t("demo.peloMeio") : z })}
-                    value={review.attackRates[z]}
-                  />
-                  <Bar
-                    label={t("demo.defesa", { value: z === "MID" ? t("demo.noMeio") : z })}
-                    value={review.defenseRates[z]}
-                  />
-                </div>
-              ))}
-              <p>{t("demo.forcaCompraEmDosEcosRush", { forceBuyPct: review.forceBuyPct, ecoRushPct: review.ecoRushPct })}</p>
-              <div className="choices">
-                {review.options.map((a) => (
-                  <button
-                    key={a.id}
-                    className={review.selectedAntiStratId === a.id ? "on" : ""}
-                    aria-pressed={review.selectedAntiStratId === a.id}
-                    onClick={() =>
-                      set(F.selectAntiStrat({ ...s, demoReview: review }, a.id))
-                    }
-                  >
-                    {td(a.label)} +{a.bonusPct}%<small>{td(a.description)}</small>
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-        </section>
-      )}
+      <RivalStudy s={s} set={set} />
       <OwnVices s={s} set={set} left={left} />
       <Patch s={s} />
       {!leak && <Comms s={s} set={set} />}
-      <Staff s={s} set={set} />
     </>
   );
 }
@@ -158,7 +28,7 @@ function Vice({ v, children }: { v: HiddenVice; children: React.ReactNode }) {
     <div className="vice">
       <small>{v.mapId ? mapName(v.mapId) : t("demo.qualquerMapa")}</small>
       <strong>{td(v.title)}</strong>
-      <p>{v.tell}</p>
+      <p>{td(v.tell)}</p>
       {children}
     </div>
   );
@@ -280,75 +150,6 @@ function Comms({ s, set, focusId = "" }: Props & { focusId?: string }) {
                 {td(answer?.outcome) ?? t("demo.voceNaoRespondeuATempo")}
               </p>
             )}
-          </div>
-        );
-      })}
-    </section>
-  );
-}
-function Staff({ s, set }: Props) {
-  const { t } = useI18n();
-  const cash = F.getUserClub(s).balanceK;
-  return (
-    <section>
-      <small className="tag">{t("demo.staff")}</small>
-      <h2>{t("demo.comissaoTecnica")}{" "}<small>{t("demo.caixaK", { cash: formatNumber(cash) })}</small>
-      </h2>
-      <div className="grid">
-        {(Object.keys(F.STAFF_CATALOG) as F.StaffRole[]).map((r) => {
-          const level = s.staff.find((a) => a.role === r)?.level ?? 0,
-            cost = F.staffCostK(level + 1),
-            top = level >= F.MAX_STAFF_LEVEL;
-          return (
-            <div className="vice" key={r}>
-              <small>{t("demo.nivel", { label: td(F.STAFF_CATALOG[r].label), level })}</small>
-              <strong>{F.STAFF_CATALOG[r].name}</strong>
-              <p>{td(F.STAFF_CATALOG[r].effect)}</p>
-              <button
-                disabled={top || cash < cost}
-                onClick={() => set(F.hireOrUpgradeStaff(s, r))}
-              >
-                {top ? t("demo.nivelMaximo") : cash < cost ? t("demo.faltamK", { cost: Math.ceil(cost - cash) }) : t("demo.porK", { value: (level ? t("demo.subirDeNivel") : t("demo.contratar")), cost })}
-              </button>
-            </div>
-          );
-        })}
-      </div>
-      <h2>{t("demo.exJogadoresNaComissao")}</h2>
-      {(Object.keys(F.LEGACY_CATALOG) as LegacyRole[]).map((role) => {
-        const info = F.LEGACY_CATALOG[role],
-          hired = s.legacy.hired.find((m) => m.role === role);
-        return (
-          <div key={role}>
-            <h3>{td(info.label)}</h3>
-            <p>{td(info.effect)}</p>
-            <div className="grid">
-              {(hired
-                ? [hired]
-                : s.legacy.pool.filter((m) => m.role === role)
-              ).map((m) => {
-                const cost = F.legacyHireCostK(m);
-                return (
-                  <div className="vice legend" key={m.id}>
-                    <small>{t("demo.exNivel", { nationality: m.nationality, formerClub: m.formerClub, level: m.level, alumni: m.alumni && (" " + t("demo.prataDaCasa")) })}</small>
-                    <strong>{m.nick}</strong>
-                    <p>{t("demo.kPorMes", { salaryK: m.salaryK })}</p>
-                    {hired ? (
-                      <button
-                        onClick={() => set(F.dismissLegacyStaff(s, m.id))}
-                      >{t("demo.encerrarContrato")}</button>
-                    ) : (
-                      <button
-                        disabled={cash < cost}
-                        onClick={() => set(F.hireLegacyStaff(s, m.id))}
-                      >
-                        {cash < cost ? t("demo.faltamK", { cost: Math.ceil(cost - cash) }) : t("demo.contratarPorK", { cost })}
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
           </div>
         );
       })}

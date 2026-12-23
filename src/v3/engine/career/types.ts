@@ -2,7 +2,7 @@
 import type { AcademyProspect, RealClub, RealPlayer, RegionId } from '../../data/realTeams.ts';
 import type { BrazilMilestone, CalendarState, FormatId, MajorStage, Tournament, VenueThemeId } from '../../data/tournaments.ts';
 import type { CoachEconomy, FormResult, LiveMatchState, MapId, MatchTopic, NewsItem, PlayerRole, RoundEndReason, Side, TeamStyle, TopicTallies, TopicTally, VetoState, WeaponId } from '../../types.ts';
-import type { HltvPortal, HltvStatLine } from '../hltv/hltvEngine.ts';
+import type { HltvInterviewTopic, HltvPortal, HltvStatLine } from '../hltv/hltvEngine.ts';
 import type { ImmersionState } from '../immersion/immersion.ts';
 import type { FmDepthState, PlayerPromiseKind, StaffAttributes, TrainingBlock, WeekBlocks } from './depth/types.ts';
 
@@ -304,7 +304,7 @@ export interface LegacyStaffState {
 export type InboxSender = 'DIRETORIA' | 'JOGADOR' | 'OLHEIRO' | 'IMPRENSA' | 'TECNICO' | 'TORNEIO';
 
 /** Destino interno de um recado. A interface resolve a rota; o motor nunca lê o assunto. */
-export type InboxLink = 'FINANCAS' | 'TATICA' | 'DEMO' | 'CALENDARIO' | 'ELENCO' | 'MERCADO' | 'HLTV';
+export type InboxLink = 'FINANCAS' | 'TATICA' | 'DEMO' | 'CALENDARIO' | 'ELENCO' | 'MERCADO' | 'HLTV' | 'AGENDA';
 
 /** Tipo do informe, quando a mensagem não pede decisão. */
 export type InboxKind = 'PRE_JOGO' | 'SCOUT' | 'AGENDA' | 'SESSAO_LIVRE' | 'DEMO_PROPRIA';
@@ -381,6 +381,8 @@ export interface FmQuickMatch {
 
 export interface FmMatchRecord {
   id: string;
+  /** O que fez este jogo virar assunto, quando virou. */
+  topic?: HltvInterviewTopic;
   season: number;
   week: number;
   tournamentId: string;
@@ -429,7 +431,7 @@ export interface FmWorkPlan {
   openedAbsWeek: number;
   playerId?: string;
   /** Dias da agenda tomados pelo treino e o que havia neles. */
-  schedule?: { days: number[]; blocks: WeekBlocks; active: boolean };
+  schedule?: { days: number[]; blocks: WeekBlocks };
 }
 
 export interface FmWorkResult {

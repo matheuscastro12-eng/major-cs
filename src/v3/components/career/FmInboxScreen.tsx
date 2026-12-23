@@ -1,5 +1,4 @@
 import { useI18n, t, td, tk } from "../../i18n";
-import { Press } from "./Pressure";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import * as F from "../../engine/career/fmCareer";
@@ -33,6 +32,7 @@ const LINKS: Record<InboxLink, { href: string; label: string }> = {
   DEMO: { href: "#carreira/sala", label: tk("inbox.abrirSalaDeDemo") },
   CALENDARIO: { href: "#carreira/calendario", label: tk("inbox.verCalendario") },
   ELENCO: { href: "#carreira/elenco", label: tk("inbox.verElenco") },
+  AGENDA: { href: "#carreira/staff", label: tk("career.comissaoEAgenda") },
   MERCADO: { href: "#carreira/mercado", label: tk("inbox.verMercado") },
   HLTV: { href: "#carreira/hltv/noticias", label: tk("inbox.abrirHltv") },
 };
@@ -160,7 +160,6 @@ export default function FmInboxScreen({
     after = index >= 0 ? visible[index + 1] : undefined;
   return (
     <>
-      <Press s={s} set={set} />
       <div
         className="fm-home"
         ref={home}
@@ -323,6 +322,7 @@ function Reader({
     open = mailPending(s, m),
     linked = m.decisionId ? F.findDecision(s, m.decisionId) : undefined,
     sale = linked && isSale(linked) ? linked : undefined,
+    recall = m.pressId ? F.getDepth(s).press.find((p) => p.id === m.pressId)?.recall : undefined,
     // A carta que segura o dia: pela própria proposta ou pelo prazo da resposta.
     stop = stops.find((x) => x.ref && (x.ref.kind === "SALE" ? x.ref.messageId === m.id : x.ref.kind === "MAIL" && x.ref.sourceId === m.id));
   return (
@@ -370,6 +370,7 @@ function Reader({
           {mailSubject(s, m)}
         </h2>
         {sale ? <SaleTerms s={s} d={sale} /> : <p className="fm-body">{td(m.body)}</p>}
+        {recall && <Recall r={recall} />}
         {sale && sale.status !== "OPEN" && <p className="fm-answer">{outcomeText(s, sale)}</p>}
         {stop?.ref?.kind === "MAIL" && <p>{stopDetail(s, stop)}</p>}
         {m.answerSummary && <p className="fm-answer">{td(m.answerSummary)}</p>}
@@ -422,6 +423,19 @@ function Reader({
         </footer>
       </div>
     </article>
+  );
+}
+
+/** A frase que o técnico disse antes do jogo, e o que o placar fez com ela. */
+function Recall({ r }: { r: F.PressRecall }) {
+  const { t } = useI18n();
+  return (
+    <blockquote className="fm-recall" data-kept={r.kept || undefined}>
+      <small>{t("press.recall", { season: r.season, week: r.week })}</small>
+      <p>“{td(r.label)}”</p>
+      <b>{t(r.kept ? "press.kept" : "press.lost")}</b>
+      <Effects rows={[[t("press.torcida"), r.fans], [t("hltv.diretoria"), r.board]]} />
+    </blockquote>
   );
 }
 

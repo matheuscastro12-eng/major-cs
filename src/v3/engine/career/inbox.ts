@@ -4,7 +4,7 @@ import type { RealClub } from '../../data/realTeams.ts';
 import { getActiveTournamentForWeek, getCalendarWeek, VENUE_THEMES } from '../../data/tournaments.ts';
 import { clamp } from '../career.ts';
 import {
-  absWeek, benchOf, getUserClub, mean, pushInbox, rngFor, shiftBoard, shiftChemistry, startersOf, updateUserPlayers,
+  benchOf, brokenPromises, getUserClub, mean, pushInbox, rngFor, shiftBoard, shiftChemistry, startersOf, updateUserPlayers,
 } from './shared.ts';
 import { renewalAskK } from './market.ts';
 import { makePlayerPromise } from './depth/lockerRoom.ts';
@@ -60,7 +60,6 @@ export function sendWelcomeInbox(state: FmCareerState): FmCareerState {
   const fatigue = Math.round(mean(starters.map((p) => p.fatigue)));
   const analyst = state.staff.find((m) => m.role === 'ANALISTA_DEMO');
   const assistant = state.staff.find((m) => m.role === 'ASSISTENTE_TATICO');
-  const freeSession = state.weeklyPlan.lastTrainedAbsWeek !== absWeek(state);
   const spots = MAP_UNIT_POSITIONS[mapId];
   const callout = (spots.calloutLabels.find(([id]) => spots.ct.includes(id) && id !== 'CTSpawn' && !id.startsWith('Bombsite'))
     ?? spots.calloutLabels[0])?.[1].toLowerCase() ?? 'bomb';
@@ -112,7 +111,7 @@ export function sendWelcomeInbox(state: FmCareerState): FmCareerState {
       kind: 'PRE_JOGO', link: 'TATICA', opponentId: rival.id, mapId,
       body: `Nosso domínio na ${mapName} é de ${club.mapWinrates[mapId]}%. O da ${rival.tag} é de ${rival.mapWinrates[mapId]}%. `
         + `O quinteto chega com fadiga média de ${fatigue}. `
-        + (freeSession ? `Temos uma sessão livre. Se mantivermos a ${mapName}, sugiro ensaiar a defesa a partir de ${callout}.` : 'A sessão desta semana já foi usada.'),
+        + `Se mantivermos a ${mapName}, sugiro ensaiar a defesa a partir de ${callout}.`,
       choices: [],
     });
   } else {
@@ -123,9 +122,9 @@ export function sendWelcomeInbox(state: FmCareerState): FmCareerState {
       choices: [],
     });
     next = pushInbox(next, {
-      from: 'TECNICO', senderName: assistant?.name ?? 'Assistente técnico', subject: 'Sessão livre para o quinteto',
+      from: 'TECNICO', senderName: assistant?.name ?? 'Assistente técnico', subject: 'A agenda desta semana',
       kind: 'SESSAO_LIVRE', link: 'TATICA',
-      body: `O quinteto está com fadiga média de ${fatigue}. ${freeSession ? 'Temos uma sessão livre para treino de mapa ou descanso.' : 'A sessão desta semana já foi usada.'}`,
+      body: `O quinteto está com fadiga média de ${fatigue}. Sem jogo, dá para carregar no treino ou dar descanso.`,
       choices: [],
     });
   }
@@ -168,7 +167,7 @@ export function sendWeeklyInbox(state: FmCareerState, isNewMonth: boolean): FmCa
   if (expiring && isNewMonth) {
     next = pushInbox(next, {
       from: 'JOGADOR', senderName: expiring.nick, playerId: expiring.id, subject: RENEWAL_SUBJECT,
-      body: `Faltam ${expiring.contractMonths} meses de contrato. Meu empresário fala em US$ ${renewalAskK(expiring, 24)} mil por mês para dois anos.`,
+      body: `Faltam ${expiring.contractMonths} meses de contrato. Meu empresário fala em US$ ${renewalAskK(expiring, 24, brokenPromises(state, expiring.id))} mil por mês para dois anos.`,
       choices: [
         choice('renovar', 'Vamos sentar esta semana', [5, 1, 0], 'Conversa aberta. Falta fechar os números na tela de elenco.'),
         choice('esperar', 'Falamos no fim da temporada', [-6, 0, 1], `${expiring.nick} começou a ouvir outras propostas.`),

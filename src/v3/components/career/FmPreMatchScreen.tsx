@@ -66,11 +66,11 @@ export default function FmPreMatchScreen({
     wins = met.filter((m) => m.result === "V").length,
     series = w.series,
     label = series && series.bestOf > 1 && s.veto.completed ? t("cup.playMap", { map: series.maps.length + 1, name: mapName(w.mapId) }) : t("fm.match.play"),
-    review = s.demoReview?.opponentId === o.id ? s.demoReview : null,
+    heat = F.rivalryHeat(s, o.id),
     checks = [
       { label: t("fm.pre.check.veto"), done: s.veto.completed, href: "" },
-      { label: t("fm.pre.check.demo"), done: !!review, href: "#carreira/sala" },
-      { label: t("fm.pre.check.antiStrat"), done: !!review?.selectedAntiStratId, href: "#carreira/sala" },
+      { label: t("fm.pre.check.demo"), done: F.hasStudied(s, o.id), href: "#carreira/sala" },
+      { label: t("fm.pre.check.antiStrat"), done: !!F.rehearsedOption(s, o.id, w.mapId) || !!s.demoRoom.activeCounterId, href: "#carreira/sala" },
       { label: t("fm.pre.check.rest"), done: F.orderedStarters(s).every((p) => p.fatigue <= 65), href: "#carreira/elenco" },
     ];
   return (
@@ -105,6 +105,12 @@ export default function FmPreMatchScreen({
             <div>
               <dt>{t("cup.h2h")}</dt>
               <dd>{wins}–{met.length - wins}</dd>
+            </div>
+          )}
+          {heat > 0 && (
+            <div>
+              <dt>{t("press.rivalidade")}</dt>
+              <dd>{heat >= F.CLASSIC_HEAT ? t("study.classic") : `${Math.round(heat)}/100`}</dd>
             </div>
           )}
           {w.crowd && (

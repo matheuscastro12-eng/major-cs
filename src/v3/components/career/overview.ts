@@ -50,11 +50,10 @@ export type Suggestion = "RESULT" | "REST" | "VETO" | "TRAIN" | "STUDY" | "PAUSE
 export function suggestionFor(s: F.FmCareerState, fatigue: number): Suggestion {
   const { phase } = F.getDayContext(s);
   if (phase === "PLAYED") return "RESULT";
-  const free = F.canTrainThisWeek(s) && !F.canRunSchedule(s);
-  if (free && fatigue > 65) return "REST";
+  if (F.canRunSchedule(s) && fatigue > 65 && F.trainingFocus(s) !== "DESCANSO") return "REST";
   if (phase === "FREE" || phase === "PAUSE") return "PAUSE";
   if (s.veto.steps.length > 0 && !s.veto.completed) return "VETO";
-  return free ? "TRAIN" : "STUDY";
+  return F.canStudyRival(s) ? "STUDY" : "TRAIN";
 }
 
 /** Próxima semana em que o ranking de hoje dá vaga. Estimativa, sem adversário. */

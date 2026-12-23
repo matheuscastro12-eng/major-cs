@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MAP_IDS } from '../../../data/maps.ts';
 import { ATTR } from '../../career.ts';
 import * as F from '../fmCareer.ts';
-import { advance, career, expectHealthy, patch, playWeek, setPlayers, starters } from './testKit.ts';
+import { advance, career, expectHealthy, patch, playSeries, playWeek, setPlayers, starters } from './testKit.ts';
 
 const opponentOf = (s: F.FmCareerState) => F.getNextFmOpponent(s)!;
 
@@ -40,33 +40,40 @@ describe('livro de táticas', () => {
 });
 
 describe('anti-strat', () => {
-  it('lê o rival, vale só neste mapa e adversário, e é gasto na partida', () => {
+  it('lê o rival, vale na série inteira contra ele e é gasto na partida', () => {
     // Série longa só tem mapa certo com o veto fechado.
     const s = F.completeFmVeto(career());
     const map = s.selectedMapId;
-    const ready = F.prepareAntiStrat(s);
+    const ready = F.studyRival(s);
     const plan = F.getActiveAntiStrat(ready)!;
     expect(plan).toMatchObject({ opponentId: s.nextOpponentId, mapId: map, status: 'ATIVO' });
     expect(plan.strengths.length).toBeGreaterThan(1);
     expect(plan.tendencies.length).toBeGreaterThan(1);
     expect(F.demoSessionsLeft(ready)).toBe(F.demoSessionsLeft(s) - 1);
-    expect(F.prepareAntiStrat(ready)).toBe(ready);
+    // O que se descobre fica: outra sessão acha outro vício no mesmo plano.
+    const seen = (n: F.FmCareerState) => F.getRevealedVices(n, 'ADVERSARIO').length;
+    expect(seen(ready)).toBeGreaterThan(seen(s));
+    const again = F.studyRival({ ...ready, demoRoom: { ...ready.demoRoom, sessionsUsed: 0 } });
+    expect(seen(again)).toBeGreaterThan(seen(ready));
+    expect(F.getActiveAntiStrat(again)!.id).toBe(plan.id);
 
     const mods = (n: F.FmCareerState, id = map) => F.getPlaybookMods(n, opponentOf(n), id);
     expect(mods(ready).ct).toBeGreaterThan(mods(s).ct);
     expect(mods(ready).tr).toBeGreaterThan(mods(s).tr);
     const other = MAP_IDS.find((id) => id !== map)!;
-    expect(mods(ready, other)).toEqual(mods(s, other));
+    expect(mods(ready, other).ct + mods(ready, other).tr).toBeGreaterThan(mods(s, other).ct + mods(s, other).tr);
+    const stranger = s.clubs.find((c) => c.id !== s.userClubId && c.id !== s.nextOpponentId)!;
+    expect(F.getPlaybookMods(ready, stranger, map)).toEqual(F.getPlaybookMods(s, stranger, map));
     expect(F.startFmCareerMatch(ready).liveMatch!.playbook).toEqual(mods(ready));
     expect(F.estimateFmWinProbability(ready)!).toBeGreaterThan(F.estimateFmWinProbability(s)!);
 
-    const after = playWeek(ready, true);
+    const after = playSeries(ready, true);
     expect(F.getActiveAntiStrat(after)).toBeNull();
     expect(F.getDepth(after).antiStratPlans[0].status).toBe('CONSUMIDO');
   });
 
   it('plano não usado vence na virada', () => {
-    const s = F.prepareAntiStrat({ ...career(), lastMatchAbsWeek: null });
+    const s = F.studyRival({ ...career(), lastMatchAbsWeek: null });
     const skipped = F.openDepthWeek({ ...s, week: s.week + 1 }, false);
     expect(F.getDepth(skipped).antiStratPlans[0].status).toBe('EXPIRADO');
   });
@@ -119,18 +126,17 @@ describe('agenda, scrim, burnout e jetlag', () => {
     expect(F.getStarterPairs(ran)[0].affinity).toBeGreaterThanOrEqual(F.getStarterPairs(s)[0].affinity);
   });
 
-  it('roda uma vez por semana, no lugar da sessão única, e só quando ligada', () => {
+  it('roda uma vez por semana, e já nasce ligada', () => {
     const s = career();
-    expect(F.runWeeklySchedule(s)).toBe(s);
+    expect(F.getDepth(F.runWeeklySchedule(s)).schedule.lastRunAbsWeek).toBe(1);
     const ran = F.runWeeklySchedule(F.setWeeklySchedule(s, week('UTILITARIO', 'UTILITARIO', 'DEMO_REVIEW', 'BOOTCAMP', 'MEDIA_DAY')));
     expect(F.runWeeklySchedule(ran)).toBe(ran);
-    expect(F.canTrainThisWeek(ran)).toBe(false);
+    expect(F.canRunSchedule(ran)).toBe(false);
     expect(ran.weeklyPlan.proficiency.utility).toBeGreaterThan(s.weeklyPlan.proficiency.utility);
     expect(ran.hltv.fanSupport).toBeGreaterThan(s.hltv.fanSupport);
     const auto = F.setWeeklySchedule(s, week('SCRIM', 'SCRIM', 'SCRIM', 'SCRIM', 'SCRIM'));
     expect(F.getDepth(advance(auto)).schedule.lastRunAbsWeek).toBe(1);
     expect(F.setWeeklySchedule(s, week('SCRIM'))).toBe(s);
-    expect(F.disableWeeklySchedule(auto).depth!.schedule.active).toBe(false);
   });
 
   it('burnout tira mira e consistência na partida e avisa uma vez; descanso alivia', () => {

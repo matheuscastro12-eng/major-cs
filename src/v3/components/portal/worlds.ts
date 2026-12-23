@@ -24,6 +24,7 @@ import type {
 } from "../../engine/immersion/pickemBoard";
 import type { StickerSlot } from "../../engine/immersion/stickers";
 import * as S from "../../engine/solo/soloCareer";
+import { fmHref } from "../career/fmRoutes";
 
 /** O que só existe com carreira salva: conversa, palpite, memória. */
 export interface PortalLife {
@@ -49,6 +50,34 @@ export interface PortalWorld {
   coverage: HltvCoverage;
   leaders: (metric: HltvMetric) => HltvLeaderboard;
   life: PortalLife | null;
+  /** Coletivas do técnico. Quem não é técnico dá entrevista ao portal. */
+  press?: PressLine[];
+}
+export interface PressLine {
+  id: string;
+  season: number;
+  week: number;
+  opponentName: string;
+  question: string;
+  said: string | null;
+  outcome: string | null;
+  /** O que o placar fez com a frase citada na pergunta. */
+  recall?: F.PressRecall;
+  /** A carta, enquanto dá para responder. */
+  href: string | null;
+}
+
+function pressLines(s: F.FmCareerState): PressLine[] {
+  const open = new Map(s.inbox.flatMap((m) => (m.pressId && !m.answered ? [[m.pressId, m.id] as const] : [])));
+  return F.getDepth(s).press.map((p) => {
+    const answer = p.answers.find((a) => a.tone === p.answeredTone),
+      mail = open.get(p.id);
+    return {
+      id: p.id, season: p.season, week: p.week, opponentName: p.opponentName, question: p.question,
+      said: answer?.label ?? null, outcome: answer?.outcome ?? null, recall: p.recall,
+      href: !answer && mail ? fmHref("inbox", mail) : null,
+    };
+  });
 }
 
 export function fmWorld(
@@ -69,6 +98,7 @@ export function fmWorld(
     ranking: F.getFmWorldRanking(s),
     coverage: F.getFmCoverage(s),
     leaders: (metric) => F.getFmStatLeaders(s, metric, 10),
+    press: pressLines(s),
     life: {
       immersion: s.immersion,
       pickem: F.fmPickemWorld(s),

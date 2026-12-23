@@ -66,7 +66,8 @@ describe('olheiros e conhecimento parcial', () => {
   });
 
   it('circuito revela só quem joga nele e respeita a capacidade', () => {
-    const sent = F.startCircuitScouting(s, 'REGIONAL_ASIA');
+    // Sem análise de demo na agenda: só o olheiro ensina.
+    const sent = F.startCircuitScouting(F.setTrainingFocus(s, 'DESCANSO'), 'REGIONAL_ASIA');
     expect(F.startCircuitScouting(sent, 'FPL')).toBe(sent);
     expect(F.startCircuitScouting(hire(sent, 'OLHEIRO_CHEFE', 2), 'FPL').depth!.scouts).toHaveLength(2);
     const done = advance(sent, 4);

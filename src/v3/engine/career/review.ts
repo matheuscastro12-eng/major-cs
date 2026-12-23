@@ -4,7 +4,7 @@ import { imagineFacts, matchCauses, mergeTallies, tallyRounds } from '../matchCa
 import type { MatchCause } from '../matchCauses.ts';
 import { growPairs } from './depth/lockerRoom.ts';
 import { getMapPlaybook, setMapPlaybook } from './depth/playbook.ts';
-import { withDepth, getDepth } from './depth/state.ts';
+import { withDepth } from './depth/state.ts';
 import { getWeeklySchedule } from './depth/staff.ts';
 import type { MapPlaybookChange, TrainingBlockKind, WeekBlocks } from './depth/types.ts';
 import { addNote, getDiary, MATCH_DAY, trainedDays } from './diary.ts';
@@ -102,10 +102,10 @@ function releaseSchedule(state: FmCareerState): FmCareerState {
   const plan = state.workPlan;
   if (!plan?.schedule) return state;
   const now = getWeeklySchedule(state);
-  const { blocks, active, days } = plan.schedule;
+  const { blocks, days } = plan.schedule;
   const kind = TOPIC_BLOCK[plan.topic];
   return withDepth({ ...state, workPlan: { ...plan, schedule: undefined } }, {
-    schedule: { ...now, blocks: now.blocks.map((b, i) => (days.includes(i) && b.kind === kind ? blocks[i] : b)) as WeekBlocks, active: active && now.active },
+    schedule: { ...now, blocks: now.blocks.map((b, i) => (days.includes(i) && b.kind === kind ? blocks[i] : b)) as WeekBlocks },
   });
 }
 
@@ -130,9 +130,8 @@ export function openWorkPlan(input: FmCareerState, topic: MatchTopic, answer: Fm
   const days = drillDays(state);
   const kind = TOPIC_BLOCK[topic];
   if (!days.length) return input;
-  const { active } = now;
   const block = { kind, ...(kind === 'SCRIM' || kind === 'UTILITARIO' ? { mapId: last.mapId } : {}) };
-  return withDepth({ ...state, workPlan: { ...plan, schedule: { days, blocks: getDepth(state).schedule.blocks, active } } }, {
+  return withDepth({ ...state, workPlan: { ...plan, schedule: { days, blocks: now.blocks } } }, {
     schedule: { ...now, active: true, blocks: now.blocks.map((b, i) => (days.includes(i) ? { ...block } : b)) as WeekBlocks },
   });
 }

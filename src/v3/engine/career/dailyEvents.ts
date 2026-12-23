@@ -2,10 +2,9 @@
 import { getCalendarWeek } from '../../data/tournaments.ts';
 import { rollIncomingSale } from './depth/deals.ts';
 import { CLASSIC_HEAT, rivalryHeat } from './depth/press.ts';
-import { canRunSchedule } from './depth/staff.ts';
 import { getDepth } from './depth/state.ts';
 import { getAdvanceStops, openCalendarStops, syncDecisions } from './decisions.ts';
-import { absDay, addNote, firstDayOf, getDiary, MATCH_DAY, onCooldown, openDecision, setCooldown, trainedDays, wasShown, withDiary } from './diary.ts';
+import { absDay, addNote, firstDayOf, getDiary, MATCH_DAY, onCooldown, openDecision, setCooldown, wasShown, withDiary } from './diary.ts';
 import { absWeek, benchOf, getUserClub, rngFor } from './shared.ts';
 import type { DecisionRef, FmCareerState } from './types.ts';
 
@@ -48,7 +47,6 @@ function writeReminders(state: FmCareerState): FmCareerState {
   const { day } = getDiary(state);
   const now = absWeek(state);
   let next = state;
-  if (day === 1 && !canRunSchedule(state) && !trainedDays(state) && state.weeklyPlan.lastTrainedAbsWeek !== now) next = addNote(next, { code: 'FREE_SESSION' });
   if (day !== 0) return next;
   if (now % 4 === 0) for (const p of getUserClub(state).players.filter((x) => !x.loan && x.contractMonths === 1)) next = addNote(next, { code: 'CONTRACT_ENDING', refId: p.id });
   for (const w of getDepth(state).biddingWars.filter((x) => x.status === 'ABERTA' && x.deadlineAbsWeek === now)) next = addNote(next, { code: 'WAR_ENDING', refId: w.playerId });

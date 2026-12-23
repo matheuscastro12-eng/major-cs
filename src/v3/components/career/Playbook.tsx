@@ -11,8 +11,8 @@ export default function Playbook({
 }: Props & { map: MapId; view: (id: MapId) => void }) {
   const { t } = useI18n();
   const b = F.getMapPlaybook(s, map),
-    plan = F.getActiveAntiStrat(s),
-    op = F.getNextFmOpponent(s);
+    op = F.getNextFmOpponent(s),
+    plan = op && F.antiStratFor(s, op.id, map);
   function field<K extends string>(
     label: string,
     options: Record<K, string | { label: string }>,
@@ -87,18 +87,11 @@ export default function Playbook({
             antiEco,
           }))}
         </div>
-        <h2>{t("playbook.antiStrat", { name: op?.name ?? t("playbook.semAdversarioDefinido") })}</h2>
-        {plan && (
-          <p>
-            <b>{t("playbook.ctTrPPPorRound", { mapId: mapName(plan.mapId), ct: plan.bonusPct.CT, tr: plan.bonusPct.TR })}</b>{" "}
-            · {td(plan.description)}
+        {op && (
+          <p className="fm-note">
+            {plan ? t("playbook.studied", { tag: op.tag, map: mapName(map), ct: plan.bonusPct.CT, tr: plan.bonusPct.TR }) : t("playbook.notStudied", { tag: op.tag })}{" "}
+            <a href="#carreira/sala">{t("fm.overview.study", { tag: op.tag })}</a>
           </p>
-        )}
-        {op && plan?.mapId !== map && (
-          <button
-            disabled={F.prepareAntiStrat(s, map) === s}
-            onClick={() => set(F.prepareAntiStrat(s, map))}
-          >{t("playbook.1SessaoRestantes", { value: plan ? t("playbook.substituirPlano") : t("playbook.analisarDemos"), map: mapName(map), demoSessionsLeft: F.demoSessionsLeft(s) })}</button>
         )}
       </section>
     </div>

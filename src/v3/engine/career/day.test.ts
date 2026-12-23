@@ -10,7 +10,10 @@ describe('relógio diário', () => {
     const s = quiet(career());
     const { state, moved, stop } = F.stepCareerDay(s);
     expect([moved, stop, F.getDiary(state).day, state.week]).toEqual([true, undefined, 1, 1]);
-    expect(F.getUserClub(state)).toEqual(F.getUserClub(s));
+    const { vrsPoints, vrsRank, balanceK, players } = F.getUserClub(s);
+    // Do elenco, só o treino do dia mexe.
+    const contract = ({ id, contractMonths, salaryK, isStarter }: (typeof players)[number]) => ({ id, contractMonths, salaryK, isStarter });
+    expect(F.getUserClub(state)).toMatchObject({ vrsPoints, vrsRank, balanceK, players: players.map(contract) });
   });
 
   it('para no sábado antes do jogo, e insistir não muda nada', () => {

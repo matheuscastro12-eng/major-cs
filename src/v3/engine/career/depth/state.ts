@@ -29,7 +29,7 @@ export function createDepth(state: FmCareerState): FmDepthState {
     pairAffinity: {}, promises: [],
     playbooks: {}, antiStratPlans: [],
     staffMarket: { refreshedAbsWeek: now, candidates: rollStaffCandidates(state.userClubId, now) },
-    schedule: { blocks: defaultBlocks(), active: false, lastRunAbsWeek: null },
+    schedule: { blocks: defaultBlocks(), active: true, lastRunAbsWeek: null },
     scrims: [], condition: {}, timezone: REGION_UTC[club.region],
     trials: [], academyLoans: [], clauses: {}, biddingWars: [],
     // Bônus de Major só vale para vaga conquistada depois do contrato.
@@ -61,7 +61,10 @@ export function hydrateDepth(state: FmCareerState): FmCareerState {
   if (!missing.includes('schedule') && (!Array.isArray(schedule?.blocks) || schedule.blocks.length !== 5)) missing.push('schedule');
   const market = saved.staffMarket as FmDepthState['staffMarket'] | undefined;
   if (!missing.includes('staffMarket') && !Array.isArray(market?.candidates)) missing.push('staffMarket');
-  if (!missing.length) return state;
+  if (!missing.length) {
+    // Save de quando o treino era uma sessão avulsa: a agenda passa a valer.
+    return schedule!.active ? state : { ...state, depth: { ...state.depth!, schedule: { ...schedule!, active: true } } };
+  }
   return { ...state, depth: { ...base, ...saved, ...Object.fromEntries(missing.map((k) => [k, base[k]])) } as FmDepthState };
 }
 

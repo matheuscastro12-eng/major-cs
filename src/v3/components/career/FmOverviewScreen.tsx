@@ -53,7 +53,7 @@ function Today({ s, w, view }: { s: F.FmCareerState; w: FmWeek; view: AdvanceVie
     last = w.context.record,
     press = kind === "RESULT" ? openPressMail(s) : undefined,
     fixtureLine = t(s.matchHistory.length ? "fm.overview.nextMatch" : "fm.overview.opener", { day: dayFull(F.MATCH_DAY), tag }),
-    canTrain = F.canTrainThisWeek(s) && !F.canRunSchedule(s),
+    canTrain = F.canRunSchedule(s),
     row: { title: string; note: string; href: string; verb: string } =
       kind === "RESULT" && last
         ? {
@@ -67,7 +67,7 @@ function Today({ s, w, view }: { s: F.FmCareerState; w: FmWeek; view: AdvanceVie
           : kind === "VETO"
             ? { title: fixtureLine, note: t("fm.overview.vetoLeft"), href: fmHref("tatica", w.mapId, "veto"), verb: t("fm.match.finishVeto") }
             : kind === "TRAIN"
-              ? { title: fixtureLine, note: t("fm.overview.freeSession", { map }), href: fmHref("tatica", w.mapId, "treino"), verb: t("fm.overview.prepareMap", { map }) }
+              ? { title: fixtureLine, note: t("fm.overview.agenda", { map }), href: fmHref("tatica", w.mapId, "treino"), verb: t("fm.overview.prepareMap", { map }) }
               : kind === "STUDY"
                 ? { title: fixtureLine, note: t("fm.overview.ready"), href: "#carreira/sala", verb: t("fm.overview.study", { tag }) }
                 : {

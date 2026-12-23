@@ -702,7 +702,8 @@ describe('migração de saves antigos', () => {
   it('carreira nova já abre cheia nos dois modos', () => {
     for (const s of [fm(), F.createFmCareer('legacy'), rookie(), rookie({ startPath: 'ACADEMIA' })]) {
       expect(s.hltv.articles.length).toBeGreaterThan(0);
-      expect(s.hltv.interviews.some((i) => i.status === 'ABERTA')).toBe(true);
+      // O técnico fala nas coletivas; só o jogador solo dá entrevista ao portal.
+      expect(s.hltv.interviews.some((i) => i.status === 'ABERTA')).toBe(!('board' in s));
       expect(s.immersion.phone.messages.length).toBeGreaterThan(0);
       expect(s.immersion.stickers.owned.length).toBeGreaterThan(0);
     }

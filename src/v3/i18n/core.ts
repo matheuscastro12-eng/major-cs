@@ -161,7 +161,8 @@ function buildIndex() {
         if (!/^\{\w+\}$/.test(part))
           return part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
         names.push(part.slice(1, -1));
-        return "(.*?)";
+        // "St. Julian’s" é um nome só: o ponto dele não fecha frase.
+        return "((?:St\\. |.)*?)";
       })
       .join("");
     patterns.push({ re: new RegExp(`^${source}$`, "s"), names, key });
@@ -179,14 +180,14 @@ function localizePart(part: string): string {
   return td(part);
 }
 
-function lookup(text: string): string | null {
+function lookup(text: string, split = true): string | null {
   if (Object.hasOwn(ptBR, text)) return t(text as TranslationKey);
   if (current === DEFAULT_LOCALE) return null;
   if (!exact) buildIndex();
   const key = exact!.get(text);
   if (key) return t(key);
   // "7.000 moedas, 2× Pack Ouro RMR": a lista vem antes, ou "{a}× {b}" engole a vírgula.
-  const list = lookupParts(text, ", ");
+  const list = lookupList(text);
   if (list) return list;
   for (const p of patterns) {
     const m = p.re.exec(text);
@@ -196,16 +197,25 @@ function lookup(text: string): string | null {
     p.names.forEach((n, i) => (params[n] = localizePart(m[i + 1])));
     return t(p.key, params);
   }
-  return lookupParts(text, /(?<=[.!?]) /, " ");
+  return split ? lookupSentences(text) : null;
 }
 
-/** Lista de prêmios ou frases seguidas: só troca se conhecer todas as partes. */
-function lookupParts(
-  text: string,
-  split: string | RegExp,
-  join = ", ",
-): string | null {
-  const parts = text.split(split);
+/** Frases seguidas: cada modelo pode cobrir uma ou várias. Só troca se conhecer o texto todo. */
+function lookupSentences(text: string): string | null {
+  const parts = text.split(/(?<=[.!?])(?<!\bSt\.) /);
+  for (let k = 1; k < parts.length; k++) {
+    const head = parts.slice(0, k).join(" "),
+      // "Nuke. Reforço cedo no bomb A": nome próprio sozinho numa frase não se traduz.
+      first = lookup(head, false) ?? (/^[\p{Lu}\d][\p{L}\d]*\.$/u.test(head) ? head : null),
+      rest = first === null ? null : lookup(parts.slice(k).join(" "));
+    if (rest !== null) return `${first} ${rest}`;
+  }
+  return null;
+}
+
+/** Lista de prêmios: só troca se conhecer todas as partes. */
+function lookupList(text: string): string | null {
+  const parts = text.split(", ");
   if (parts.length < 2) return null;
   const done: string[] = [];
   for (const part of parts) {
@@ -213,7 +223,7 @@ function lookupParts(
     if (found === null) return null;
     done.push(found);
   }
-  return done.join(join);
+  return done.join(", ");
 }
 
 export function td(text: string): string;

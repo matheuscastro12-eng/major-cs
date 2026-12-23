@@ -13,6 +13,10 @@ export const MAX_ROSTER = 8;
 
 export const mean = (values: number[]) => (values.length ? values.reduce((s, v) => s + v, 0) / values.length : 0);
 export const absWeek = (s: Pick<FmCareerState, 'season' | 'week'>) => (s.season - 1) * SEASON_WEEKS + s.week;
+/** Promessas que este jogador já viu quebrar: a palavra seguinte vale menos, e o contrato custa mais. */
+export const brokenPromises = (state: FmCareerState, playerId: string): number =>
+  (state.depth?.promises ?? []).filter((p) => p.playerId === playerId && p.status === 'QUEBRADA').length;
+
 /** Mesmo save, mesma semana e mesmo assunto: mesmo sorteio. */
 export const rngFor = (s: FmCareerState, topic: string): Rng => makeRng(hashSeed(`${s.userClubId}-${absWeek(s)}-${topic}`));
 

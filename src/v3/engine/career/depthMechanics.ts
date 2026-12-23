@@ -95,11 +95,14 @@ export function analyzeDemo(state: FmCareerState, target: 'ADVERSARIO' | 'PROPRI
   });
 }
 
-/** Ensaia a resposta a um vício revelado do adversário da semana. null desfaz. */
+/** Ensaia a resposta a um vício revelado do adversário da semana, no lugar da que estava ensaiada. null desfaz. */
 export function prepareCounter(state: FmCareerState, viceId: string | null): FmCareerState {
   if (viceId === state.demoRoom.activeCounterId) return state;
   if (viceId !== null && !getRevealedVices(state, 'ADVERSARIO').some((v) => v.id === viceId)) return state;
-  return { ...state, demoRoom: { ...state.demoRoom, activeCounterId: viceId } };
+  return {
+    ...state, demoRoom: { ...state.demoRoom, activeCounterId: viceId },
+    ...(viceId && state.demoReview?.selectedAntiStratId ? { demoReview: { ...state.demoReview, selectedAntiStratId: null } } : {}),
+  };
 }
 
 export const counterBonusPct = (state: FmCareerState, vice: HiddenVice) =>

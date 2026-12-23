@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as F from '../fmCareer.ts';
 import type { FmCareerState, TrainingBlock } from '../fmCareer.ts';
-import { career, noDiary, playWeek, quiet, setPlayers } from './testKit.ts';
+import { advance, career, noDiary, patch, playWeek, quiet, setPlayers } from './testKit.ts';
 
 const step = (s: FmCareerState, n = 1) => Array.from({ length: n }).reduce<FmCareerState>((x) => F.stepCareerDay(x).state, s);
 const blocks: TrainingBlock[] = [{ kind: 'UTILITARIO' }, { kind: 'SCRIM', opponentId: 'faze' }, { kind: 'DEMO_REVIEW' }, { kind: 'AIM_DM', playerId: 'furia-fallen' }, { kind: 'BOOTCAMP' }];
@@ -19,20 +19,34 @@ describe('agenda dia a dia', () => {
     expect(F.runWeeklySchedule(daily)).toBe(daily);
   });
 
-  it('ligada na quarta, treina só de quarta em diante', () => {
-    const s = F.setWeeklySchedule(step(quiet(career()), 2), blocks);
-    const friday = step(s, 3);
-    expect(F.getDiary(friday).weekTraining).toMatchObject({ doneMask: 0b11100 });
-    expect([ran(friday), F.getDepth(friday).scrims.length]).toEqual([1, 0]);
+  it('trocada na quarta, vale só de quarta em diante', () => {
+    const wednesday = step(quiet(career()), 2);
+    const before = F.getDiary(wednesday).weekTraining!.applied;
+    const friday = step(F.setWeeklySchedule(wednesday, blocks), 3);
+    expect(F.getDiary(friday).weekTraining).toMatchObject({ doneMask: 0b11111 });
+    expect(F.getDiary(friday).weekTraining!.applied.slice(0, 2)).toEqual(before);
+    expect(F.getDiary(friday).weekTraining!.applied.slice(2)).toEqual(blocks.slice(2).map((b) => expect.objectContaining(b)));
+    expect(ran(friday)).toBe(1);
   });
 
-  it('bloco feito fecha a sessão única e a volta ao manual; sessão única cancela a agenda da semana', () => {
+  it('o foco preenche a semana e respeita o dia já treinado e a sessão individual', () => {
     const tuesday = step(planned());
-    expect(F.canTrainThisWeek(tuesday)).toBe(false);
-    expect(F.setWeeklyTraining(tuesday, 'RETAKE')).toBe(tuesday);
-    expect(F.disableWeeklySchedule(tuesday)).toBe(tuesday);
-    const manual = F.setWeeklyTraining(planned(), 'RETAKE');
-    expect(F.trainedDays(step(manual, 5))).toBe(0);
+    const focused = F.setTrainingFocus(tuesday, 'RETAKE', 'de_nuke');
+    const kinds = F.getWeeklySchedule(focused).blocks.map((b) => b.kind);
+    expect(kinds).toEqual(['UTILITARIO', 'SCRIM', 'RETAKE', 'AIM_DM', 'DESCANSO']);
+    expect(F.getWeeklySchedule(focused).blocks[1].mapId).toBe('de_nuke');
+    expect(F.getWeeklySchedule(focused).blocks[3].playerId).toBe('furia-fallen');
+    const fresh = F.setTrainingFocus(quiet(career()), 'DESCANSO');
+    expect(F.trainingFocus(fresh)).toBe('DESCANSO');
+    expect(F.trainingFocus(planned())).toBeNull();
+    // Repete toda semana, até mudar.
+    expect(F.trainingFocus(advance(fresh, 2))).toBe('DESCANSO');
+  });
+
+  it('save antigo com a agenda desligada volta com ela ligada', () => {
+    const s = planned();
+    const old = patch(s, { schedule: { ...F.getWeeklySchedule(s), active: false } });
+    expect(F.getWeeklySchedule(F.migrateFmCareer(JSON.parse(JSON.stringify(old)))).active).toBe(true);
   });
 
   it('scrim com o rival da semana pede troca antes de rodar', () => {

@@ -246,7 +246,7 @@ describe('saves', () => {
     const partial: Partial<F.FmDepthState> = { ...F.getDepth(s) };
     delete partial.condition;
     const fixed = F.loadFmCareer(memory({ ...s, depth: { ...partial, promises: 'x', schedule: { blocks: [] } } }))!;
-    expect(F.getDepth(fixed)).toMatchObject({ condition: {}, promises: [], schedule: { active: false } });
+    expect(F.getDepth(fixed)).toMatchObject({ condition: {}, promises: [], schedule: { active: true } });
     expect(F.getDepth(fixed).scouts).toEqual(F.getDepth(s).scouts);
     expectHealthy(advance(rich(fixed), 2));
   });

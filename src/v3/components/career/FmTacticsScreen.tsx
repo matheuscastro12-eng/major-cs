@@ -17,6 +17,7 @@ import { Logo } from "../PlayerJerseyPortrait";
 import { floorOf, hasFloors, onFloor } from "./radarFloors";
 import type { Floor } from "./radarFloors";
 import { TacticalRadar } from "./TacticalRadar";
+import TrainingWeek from "./TrainingWeek";
 import { mapName, moneyK } from "./fmWeek";
 import type { FmWeek } from "./fmWeek";
 
@@ -531,13 +532,12 @@ function MapPool({
   );
 }
 
-/** Projeção pura do treino: roda numa cópia e devolve [rótulo, diferença, é bom?]. */
+/** O que ainda falta treinar nesta semana, rodado numa cópia: [rótulo, diferença, é bom?]. */
 function trainingEffects(
   s: F.FmCareerState,
-  focus: (typeof TRAINING)[number][0],
   map: MapId,
 ): [string, number, boolean][] {
-  const next = F.setWeeklyTraining(s, focus, map),
+  const next = F.runWeeklySchedule(s),
     a = F.getUserClub(s),
     b = F.getUserClub(next),
     mean = (c: typeof a, key: "fatigue" | "morale") => {
@@ -555,6 +555,7 @@ function trainingEffects(
       [t("roster.fadiga"), Math.round(mean(b, "fatigue") - mean(a, "fatigue")), false],
     ];
   return rows
+    .map(([k, v, more]): [string, number, boolean] => [k, Math.round(v * 10) / 10, more])
     .filter(([, v]) => v !== 0)
     .map(([k, v, more]) => [k, v, v > 0 === more]);
 }
@@ -572,11 +573,11 @@ function Training({
 }) {
   const { t } = useI18n();
   const c = F.getUserClub(s),
-    can = F.canTrainThisWeek(s),
     camp = s.europeBootcamp,
     prof = s.weeklyPlan.proficiency,
-    [focus, setFocus] = useState<(typeof TRAINING)[number][0]>("MAPA"),
-    effects = can ? trainingEffects(s, focus, map) : [];
+    focus = F.trainingFocus(s),
+    can = F.canRunSchedule(s),
+    effects = can ? trainingEffects(s, map) : [];
   return (
     <section
       className="fm-training"
@@ -584,11 +585,15 @@ function Training({
       aria-label={t("tactics.treinoDaSemana")}
     >
       <h2>{t("tactics.treino")}{" "}<small>
-          {can ? t("tactics.1SessaoDisponivel") : t("tactics.sessaoConcluidaNestaSemana")}
+          {can ? t("training.repeats") : t("training.done")}
         </small>
       </h2>
       <div className="flex">
-        <label>{t("tactics.mapa")}<select value={map} onChange={(e) => setMap(e.target.value as MapId)}>
+        <label>{t("tactics.mapa")}<select value={map} onChange={(e) => {
+              const next = e.target.value as MapId;
+              setMap(next);
+              if (focus) set(F.setTrainingFocus(s, focus, next));
+            }}>
             {MAP_IDS.map((id) => (
               <option key={id} value={id}>
                 {mapName(id)} · {c.mapWinrates[id]}%
@@ -601,16 +606,16 @@ function Training({
         {TRAINING.map(([k, label]) => (
           <button
             key={k}
-            aria-pressed={can ? focus === k : s.weeklyPlan.focus === k}
-            disabled={!can}
-            onClick={() => setFocus(k)}
+            aria-pressed={focus === k}
+            onClick={() => set(F.setTrainingFocus(s, k, map))}
           >
             {td(label)}
           </button>
         ))}
       </div>
-      {can && (
-        <div className="fm-train-confirm">
+      <TrainingWeek s={s} />
+      <div className="fm-train-confirm">
+        {effects.length > 0 && (
           <span className="fm-effects" aria-live="polite">
             {effects.map(([k, v, up]) => (
               <span key={k} data-tone={up ? "up" : "down"}>
@@ -619,13 +624,10 @@ function Training({
               </span>
             ))}
           </span>
-          <button
-            className="fm-outline"
-            onClick={() => set(F.setWeeklyTraining(s, focus, map))}
-          >{t("tactics.confirmarTreino")}</button>
-        </div>
-      )}
-      <small className="fm-note">{t("tactics.proficienciaUtilitariaRetakeAntiEcoDescanso", { utility: prof.utility, retake: prof.retake, antiEco: prof.antiEco })}</small>
+        )}
+        <a className="fm-textlink" href="#carreira/staff">{t("training.byDay")}</a>
+      </div>
+      <small className="fm-note">{t("tactics.proficienciaUtilitariaRetakeAntiEcoDescanso", { utility: Math.round(prof.utility), retake: Math.round(prof.retake), antiEco: Math.round(prof.antiEco) })}</small>
       <button
         className="fm-bootcamp"
         disabled={

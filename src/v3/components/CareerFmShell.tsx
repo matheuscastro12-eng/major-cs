@@ -1,7 +1,6 @@
 import { useI18n, td, tk, formatNumber } from "../i18n";
 import { ScoutingPanel, LockerRoomPanel } from "./career/Depth";
 import StaffSchedulePanel from "./career/StaffSchedulePanel";
-import { Press } from "./career/Pressure";
 import { Icon } from "./CsIcons";
 import { useEffect, useMemo, useRef, useState, useId } from "react";
 import type { ReactNode } from "react";
@@ -305,7 +304,6 @@ function FmShell({
           </p>
         )}
         {!inSheet && decision}
-        {page === "diretoria" && <Press s={s} set={set} />}
         {view === "torneio" ? (
           <FmTournamentScreen key={sub} s={s} id={sub} />
         ) : view === "resultado" ? (
@@ -428,10 +426,6 @@ function SideNav({
       inbox: {
         n: s.inbox.filter((m) => !m.read).length,
         label: t("career.mensagensNaoLidas"),
-      },
-      hltv: {
-        n: s.hltv.interviews.filter((i) => i.status === "ABERTA").length,
-        label: t("career.entrevistasAbertas"),
       },
       sala: {
         n: s.comms.filter((x) => x.status === "ABERTA").length,
