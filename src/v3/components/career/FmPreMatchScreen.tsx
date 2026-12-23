@@ -12,6 +12,7 @@ import type { FmWeek } from "./fmWeek";
 import { FormMark } from "./FormMark";
 import FmFaceOff from "./FmFaceOff";
 import FmGamePlan from "./FmGamePlan";
+import FmWorkPlan from "./FmWorkPlan";
 import WatchChoice from "../WatchChoice";
 import { readScreen } from "../viewPrefs";
 import { useState } from "react";
@@ -134,6 +135,7 @@ export default function FmPreMatchScreen({
           <FmMapRates w={w} />
         </div>
         <div>
+          <FmWorkPlan s={s} set={set} />
           <FmGamePlan s={s} set={set} w={w} />
           <section className="fm-checks" aria-labelledby="fm-prepare-title">
             <h2 id="fm-prepare-title">{t("fm.match.prepare")}</h2>

@@ -94,6 +94,8 @@ export function stopHref(s: F.FmCareerState, stop: Pick<FmStop, "kind" | "ref">)
       return fmHref("hltv", "celular", ref.sourceId);
     case "INTERVIEW":
       return fmHref("hltv", "entrevistas", ref.sourceId);
+    case "REVIEW":
+      return fmHref("resultado", ref.sourceId);
     case "BOARD":
       return fmHref("diretoria", "ultimato");
   }

@@ -8,6 +8,7 @@ import {
   absDay, addNote, closeDecision, CLOSING_DAY, findDecision, firstDayOf, getDiary, isPending, MATCH_DAY, MORALE_LOW, onCooldown, openDecision, pruneDiary, setCooldown,
   updateDecision, wasShown, wasShownThisWeek, withDiary,
 } from './diary.ts';
+import { boardFix, openWorkPlan, reviewPlayerId, reviewTopic } from './review.ts';
 import { absWeek, getUserClub, mean, startersOf, updateUserPlayers } from './shared.ts';
 import type { DecisionRef, FmCareerState, FmDecision, FmMatchRecord, FmWorkday } from './types.ts';
 
@@ -92,6 +93,7 @@ function sourceIsOpen(state: FmCareerState, ref: DecisionRef): boolean {
     case 'INTERVIEW': return state.hltv.interviews.some((i) => i.id === ref.sourceId && i.status === 'ABERTA');
     case 'WAR': return getDepth(state).biddingWars.some((w) => w.id === ref.sourceId && w.status === 'ABERTA');
     case 'TRIAL': return getDepth(state).trials.some((t) => t.id === ref.sourceId && t.status === 'CONCLUIDO');
+    case 'REVIEW': return state.matchHistory[0]?.id === ref.sourceId && state.lastMatchAbsWeek === absWeek(state);
     case 'BOARD': return state.boardroom.ultimatum?.startedAbsWeek === ref.startedAbsWeek;
     case 'CONTRACT': return getUserClub(state).players.some((p) => p.id === ref.playerId && !p.loan && p.contractMonths === 1);
   }
@@ -105,7 +107,7 @@ const isMandatory = (d: FmDecision): boolean => {
   }
 };
 const PRIORITY: Record<DecisionRef['kind'], 3 | 4 | 6> = {
-  SALE: 3, MORALE: 3, DRAW: 4, TRAINING: 4, CONTRACT: 4, WAR: 4, COMMS: 6, PHONE: 6, INTERVIEW: 6, BOARD: 6, TRIAL: 6, MAIL: 6,
+  SALE: 3, MORALE: 3, DRAW: 4, TRAINING: 4, CONTRACT: 4, WAR: 4, REVIEW: 6, COMMS: 6, PHONE: 6, INTERVIEW: 6, BOARD: 6, TRIAL: 6, MAIL: 6,
 };
 const byCode = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -187,6 +189,12 @@ export function openCalendarStops(state: FmCareerState): FmCareerState {
   }
   if (day < MATCH_DAY) next = openTrainingStop(next);
   if (day === CLOSING_DAY) {
+    const review = reviewTopic(state);
+    if (review) {
+      const { matchId, cause: { topic, won, total } } = review;
+      const ref: DecisionRef = { kind: 'REVIEW', sourceId: matchId, topic, tally: { won, total }, playerId: reviewPlayerId(state) };
+      if (!wasShown(next, ref)) next = openDecision(next, ref);
+    }
     const due = { dueDay: absDay(state) };
     if (now % WEEKS_PER_MONTH === 0) {
       for (const p of getUserClub(state).players.filter((x) => !x.loan && x.contractMonths === 1)) {
@@ -282,6 +290,7 @@ export function syncDecisions(state: FmCareerState): FmCareerState {
 export type DecisionChoice =
   | 'ACCEPT' | 'DECLINE' | 'DEFER' | 'LAPSE'
   | 'TALK' | 'PROMISE' | 'KEEP'
+  | 'DRILL' | 'REBOARD'
   | 'CONFIRM' | 'REST' | 'INTERNAL'
   | 'LET_GO' | 'HOLD' | 'SKIP';
 
@@ -303,6 +312,7 @@ export function getDecisionChoices(state: FmCareerState, id: string): DecisionCh
     }
     case 'CONTRACT': return ['LET_GO'];
     case 'WAR': return ['HOLD'];
+    case 'REVIEW': return ['DRILL', ...(boardFix(state, d.ref.topic, state.matchHistory[0].mapId) ? ['REBOARD' as const] : []), 'TALK', 'SKIP'];
     default: return ['SKIP'];
   }
 }
@@ -326,7 +336,10 @@ export function resolveDecision(state: FmCareerState, id: string, choice: Decisi
     case 'DECLINE': return { state: closeSaleOffer(state, id, 'DECLINED'), resultCode: 'DECLINED' };
     case 'LAPSE': return { state: closeSaleOffer(state, id, 'LAPSED'), resultCode: 'LAPSED' };
     case 'DEFER': return { state: updateDecision(state, id, { status: 'DEFERRED', wakeDay: d.dueDay! }), resultCode: 'DEFERRED' };
+    case 'DRILL': case 'REBOARD':
+      return d.ref.kind === 'REVIEW' ? done(openWorkPlan(state, d.ref.topic, choice === 'DRILL' ? 'DRILL' : 'BOARD'), choice === 'DRILL' ? 'DRILLED' : 'REBOARDED') : same('UNAVAILABLE');
     case 'TALK': {
+      if (d.ref.kind === 'REVIEW') return done(openWorkPlan(state, d.ref.topic, 'TALK'), 'WORK_TALKED');
       const playerId = d.ref.kind === 'MORALE' ? d.ref.playerId : '';
       return done(updateUserPlayers(state, (p) => (p.id === playerId ? { ...p, morale: Math.min(100, p.morale + TALK_MORALE) } : p)), 'TALKED');
     }

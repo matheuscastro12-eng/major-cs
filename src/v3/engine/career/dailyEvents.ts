@@ -15,7 +15,7 @@ const THEME_GAP_DAYS = 14;
 const PHONE_PRESSURE = 60;
 const LOSING_RUN = 3;
 
-type StoryRef = Extract<DecisionRef, { sourceId: string }>;
+type StoryRef = Exclude<Extract<DecisionRef, { sourceId: string }>, { kind: 'REVIEW' }>;
 
 /** Abre uma narrativa opcional e guarda o intervalo da semana, do dia e do tema. */
 function openStory(state: FmCareerState, ref: StoryRef): FmCareerState {

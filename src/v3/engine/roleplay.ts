@@ -1,5 +1,5 @@
 // O que cada jogador faz de diferente dentro da partida: atributos por situação e a função em campo.
-import type { CtSetup, LiveMatchState, LiveUnit, PlayerAttributes, PlayerRole, Side, TeamBoard } from '../types.ts';
+import type { CtSetup, LiveMatchState, LiveUnit, MatchTopic, PlayerAttributes, PlayerRole, Side, TeamBoard } from '../types.ts';
 import { isEntering } from './playStyles.ts';
 import type { Zone } from './tactics/demoPlaybooks.ts';
 
@@ -59,6 +59,26 @@ export function drillEdge(m: LiveMatchState): number {
   if (m.userSide === 'TR' && m.roundPhase === 'execute') edge += worth(drills.utility);
   if (m.ecoSide && m.ecoSide !== m.userSide) edge += worth(drills.antiEco);
   return edge;
+}
+
+/** Segundos em que uma morte ainda pode ser vingada. */
+const AVENGE_SECONDS = 5;
+
+/** O que o time preparou para hoje, só enquanto a situação está acontecendo. Logit a favor do usuário. */
+export function focusEdge(m: LiveMatchState): number {
+  const focus = m.board?.focus;
+  if (!focus) return 0;
+  const planted = m.c4State === 'planted';
+  const attack = m.userSide === 'TR';
+  const last = m.roundKills[m.roundKills.length - 1];
+  const now: Record<MatchTopic, boolean> = {
+    RETAKE: !attack && planted, POSTPLANT: attack && planted, EXECUTE: attack && m.roundPhase === 'execute',
+    SITE_A: !attack && !planted && m.roundPhase === 'execute' && m.targetSite === 'A', SITE_B: !attack && !planted && m.roundPhase === 'execute' && m.targetSite === 'B',
+    OPENING: !m.roundKills.length,
+    TRADES: !!last && m.roundElapsedSec - last.t <= AVENGE_SECONDS && m.units.some((u) => u.id === last.victimId && u.side === m.userSide),
+    ANTI_ECO: !!m.ecoSide && m.ecoSide !== m.userSide,
+  };
+  return now[focus.topic] ? focus.logit : 0;
 }
 
 /** Quem é constante varia menos de um dia para o outro. 1 = normal. */

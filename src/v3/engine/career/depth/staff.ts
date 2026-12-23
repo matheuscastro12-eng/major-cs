@@ -164,6 +164,7 @@ export const TRAINING_BLOCKS: Record<TrainingBlockKind, { label: string; effect:
   DEMO_REVIEW: { label: 'Análise de demo', effect: 'Conhecimento do próximo adversário e disciplina contra eco.', fatigue: 0, burnout: 0.5 },
   AIM_DM: { label: 'Aim e deathmatch', effect: 'Mira e reflexo. Pode focar em um jogador.', fatigue: 3, burnout: 1 },
   BOOTCAMP: { label: 'Dia de bootcamp', effect: 'Todos os fundamentos e o entrosamento, com carga alta.', fatigue: 6, burnout: 3 },
+  RETAKE: { label: 'Retomada e pós-plant', effect: 'Posição, tempo e clutch com a bomba plantada, dos dois lados.', fatigue: 3, burnout: 1 },
   DESCANSO: { label: 'Descanso', effect: 'Tira fadiga, burnout e jetlag. Moral sobe.', fatigue: -8, burnout: -5 },
   MEDIA_DAY: { label: 'Dia de mídia', effect: 'Torcida e verba de patrocínio. O elenco cansa das câmeras.', fatigue: 1, burnout: 1.5 },
 };
@@ -267,6 +268,9 @@ function runBlock(state: FmCareerState, block: TrainingBlock, day: number): FmCa
       break;
     case 'BOOTCAMP':
       next = growPairs(shiftChemistry(shiftProficiency(growFamiliarity(next, mapId, 2), { utility: 1, retake: 2, antiEco: 1 }), 1), getUserClub(next).players.map((p) => p.id), 1.2);
+      break;
+    case 'RETAKE':
+      next = trainAttributes(shiftProficiency(next, { retake: 3 }), `retake-${day}`, [ATTR.POSICIONAMENTO, ATTR.CLUTCH], coach);
       break;
     case 'MEDIA_DAY':
       next = book({ ...next, hltv: shiftFans(next.hltv, 2) }, 'Dia de mídia', Math.max(1, Math.round(getUserClub(next).monthlySponsorK * 0.04)), 'PATROCINIO');

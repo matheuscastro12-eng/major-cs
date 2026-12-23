@@ -5,6 +5,9 @@ import * as F from "../../engine/career/fmCareer";
 import type { DecisionChoice, FmStop } from "../../engine/career/fmCareer";
 import type { DecisionRef, FmDecision, FmDiaryNote } from "../../engine/career/types";
 import { SEASON_CALENDAR } from "../../data/tournaments";
+import { mapDisplayName } from "../../engine/simulation";
+import type { MapId, MatchTopic } from "../../types";
+import { causeText, TOPIC_NAME } from "../causeText";
 import { moneyK } from "./fmWeek";
 
 const SHORT = ["staff.seg", "staff.ter", "staff.qua", "staff.qui", "staff.sex", "fm.day.sat", "fm.day.sun"] as const;
@@ -17,6 +20,8 @@ export const dayStamp = (s: F.FmCareerState) =>
   t("fm.day.stamp", { day: dayShort(F.getDiary(s).day), season: s.season, week: pad(s.week), total: SEASON_CALENDAR.length });
 export const dayWeek = (s: F.FmCareerState) =>
   t("fm.day.week", { day: dayShort(F.getDiary(s).day), week: pad(s.week) });
+
+export const VERDICT = { BETTER: "work.better", SAME: "work.same", WORSE: "work.worse" } as const satisfies Record<F.FmWorkResult["verdict"], TranslationKey>;
 
 export const signed = (n: number) =>
   (n > 0 ? "+" : n < 0 ? "−" : "") + formatNumber(Math.abs(n));
@@ -71,6 +76,8 @@ export function stopLabel(s: F.FmCareerState, stop: Pick<FmStop, "kind" | "ref">
       return t("fm.stop.interview");
     case "MAIL":
       return t("fm.stop.mail", { name: td(s.inbox.find((m) => m.id === ref.sourceId)?.senderName ?? "—") });
+    case "REVIEW":
+      return t(TOPIC_NAME[ref.topic]);
     case "BOARD":
       return t("fm.stop.board");
   }
@@ -105,6 +112,8 @@ export function refTitle(s: F.FmCareerState, ref: DecisionRef): string {
       return td(s.hltv.interviews.find((i) => i.id === ref.sourceId)?.question ?? t("fm.stop.interview"));
     case "MAIL":
       return td(s.inbox.find((m) => m.id === ref.sourceId)?.subject ?? "—");
+    case "REVIEW":
+      return causeText({ topic: ref.topic, ...ref.tally });
     case "BOARD":
       return t("fm.event.board");
   }
@@ -141,6 +150,8 @@ export function stopDetail(s: F.FmCareerState, stop: Pick<FmStop, "kind" | "ref"
       return t("fm.detail.interview");
     case "MAIL":
       return t("fm.detail.mail");
+    case "REVIEW":
+      return t("fm.detail.review");
     case "BOARD":
       return t("fm.detail.board");
   }
@@ -156,7 +167,27 @@ export function stakes(s: F.FmCareerState): string {
   return t(e.kind === "MAJOR" ? "fm.bracket.conditionFinal" : "fm.bracket.conditionWeek");
 }
 
-export function choiceLabel(ref: DecisionRef, choice: DecisionChoice, day: string): string {
+/** O que a comissão vai fazer, com dia, mapa ou nome. */
+export function answerLabel(s: F.FmCareerState, topic: MatchTopic, answer: F.FmWorkAnswer, days: number[], mapId: MapId, playerId?: string): string {
+  if (answer === "TALK") return t("work.talk", { nick: nickOf(s, playerId ?? "") });
+  if (answer === "BOARD") return t("work.board", { map: mapDisplayName(mapId) });
+  return t("work.drill", { block: td(F.TRAINING_BLOCKS[F.TOPIC_BLOCK[topic]].label), days: days.map(dayFull).join(", ") });
+}
+
+/** O que muda no livro com a resposta de prancheta. */
+export function boardFixText(s: F.FmCareerState, topic: MatchTopic, mapId: MapId): string {
+  const fix = F.boardFix(s, topic, mapId);
+  if (!fix) return "";
+  const anchor = fix.ctAnchors?.[topic === "SITE_B" ? "B" : "A"];
+  return [
+    fix.ctSetup && `CT: ${td(F.CT_SETUPS[fix.ctSetup].label)}`, fix.trSetup && `TR: ${td(F.TR_SETUPS[fix.trSetup].label)}`,
+    fix.antiEco && td(F.ANTI_ECO_PROTOCOLS[fix.antiEco]), anchor && topic.startsWith("SITE") && t("work.anchor", { nick: nickOf(s, anchor), site: topic === "SITE_B" ? "B" : "A" }),
+  ].filter(Boolean).join(" · ");
+}
+
+export function choiceLabel(s: F.FmCareerState, ref: DecisionRef, choice: DecisionChoice, day: string): string {
+  if (ref.kind === "REVIEW" && choice !== "SKIP")
+    return answerLabel(s, ref.topic, choice === "TALK" ? "TALK" : choice === "REBOARD" ? "BOARD" : "DRILL", F.drillDays(s), s.matchHistory[0].mapId, ref.playerId);
   switch (choice) {
     case "ACCEPT":
       return t("fm.offer.review");
@@ -182,7 +213,11 @@ export function choiceLabel(ref: DecisionRef, choice: DecisionChoice, day: strin
       return t("fm.choice.letGo");
     case "HOLD":
       return t("fm.choice.hold");
+    case "DRILL":
+    case "REBOARD":
+      return "";
     case "SKIP":
+      if (ref.kind === "REVIEW") return t("work.leave");
       return t(ref.kind === "BOARD" ? "fm.choice.read" : "fm.event.skip");
   }
 }
@@ -211,6 +246,9 @@ const OUTCOME: Record<string, TranslationKey> = {
   LET_GO: "fm.result.letGo",
   HELD: "fm.result.held",
   DISMISSED: "fm.result.dismissed",
+  DRILLED: "work.drilled",
+  REBOARDED: "work.reboarded",
+  WORK_TALKED: "work.talked",
   ANSWERED: "fm.result.answered",
   EXPIRED: "fm.result.expired",
 };
@@ -229,6 +267,10 @@ export function outcomeText(s: F.FmCareerState, d: FmDecision): string {
 export function noteText(s: F.FmCareerState, n: FmDiaryNote): string {
   const nick = nickOf(s, n.refId ?? "");
   switch (n.code) {
+    case "WORK_BETTER":
+    case "WORK_SAME":
+    case "WORK_WORSE":
+      return `${t(TOPIC_NAME[n.refId as MatchTopic])}: ${t(VERDICT[n.code.slice(5) as F.FmWorkResult["verdict"]]).toLocaleLowerCase()}`;
     case "SALE_OPENED":
       return t("fm.note.sale", { amount: moneyK(n.delta ?? 0), nick });
     case "SOLD":

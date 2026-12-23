@@ -34,6 +34,7 @@ import MatchFinale from "./MatchFinale";
 import { MatchEntrance, TrophyScene } from "./MatchStage";
 import { hasStage } from "../data/tournaments";
 import { matchStory } from "../engine/matchStory";
+import { tallyRounds } from "../engine/matchCauses";
 import { mapDisplayName } from "../engine/simulation";
 import { sprayHighlight, canSpray } from "../engine/immersion/graffiti";
 import type { CareerGraffiti } from "../engine/immersion/graffiti";
@@ -1370,6 +1371,7 @@ export default function Live({
             story,
             lines: result.players.map((l) => ({ id: l.id, nick: l.nick, mine: l.team === "USER", rating: l.rating, adr: l.adr, kast: l.kast, impact: l.impact, kd: `${l.kills}/${l.deaths}` })),
             mvpId: result.mvp.id,
+            tallies: tallyRounds(m.roundLog),
           }}
           clips={m.highlights}
           onReplay={flat ? undefined : startReplay}

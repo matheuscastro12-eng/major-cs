@@ -192,7 +192,7 @@ export interface StaffCandidate {
 
 export interface StaffMarket { refreshedAbsWeek: number; candidates: StaffCandidate[] }
 
-export type TrainingBlockKind = 'SCRIM' | 'UTILITARIO' | 'DEMO_REVIEW' | 'AIM_DM' | 'BOOTCAMP' | 'DESCANSO' | 'MEDIA_DAY';
+export type TrainingBlockKind = 'SCRIM' | 'UTILITARIO' | 'DEMO_REVIEW' | 'AIM_DM' | 'BOOTCAMP' | 'RETAKE' | 'DESCANSO' | 'MEDIA_DAY';
 
 export interface TrainingBlock {
   kind: TrainingBlockKind;

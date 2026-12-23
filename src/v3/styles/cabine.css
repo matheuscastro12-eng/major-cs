@@ -10647,3 +10647,41 @@ header .venuePicker span {
   .walkout, .walkout * { animation: none !important; transition: none !important; }
   .walkout-paper { display: none; }
 }
+
+/* Causas da partida: o número grande é quantas deram certo, e cada marca é um caso. */
+.match-causes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 20px 40px; }
+.rtm .match-causes section { margin: 0; padding: 0; border: 0; background: none; }
+.rtm .match-causes h3, .rtm .fm-verdict h3 { margin: 0 0 4px; color: var(--gray); font: 600 13px/18px var(--font-ui); text-transform: none; letter-spacing: 0; }
+.match-causes ul { margin: 0; padding: 0; list-style: none; }
+.match-causes li { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center; gap: 4px 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.match-causes li > b { grid-row: span 2; font: 800 38px/38px var(--font-display); font-variant-numeric: lining-nums tabular-nums; }
+.match-causes li > b small, .fm-verdict dd small { color: var(--gray); font: 700 0.55em/1 var(--font-display); }
+.match-causes li > span:nth-child(2) { color: var(--white); font: 600 15px/20px var(--font-ui); }
+.tally-pips { display: flex; gap: 3px; max-width: 260px; }
+.tally-pips i { flex: 1 1 0; max-width: 22px; height: 6px; border-radius: 1px; background: color-mix(in srgb, var(--gray) 45%, transparent); }
+.tally-pips i[data-on] { background: var(--accent); }
+.finale .match-causes li { border-color: #ffffff2e; }
+
+/* Trabalho da semana: o problema que o time está corrigindo. */
+.fm-shell .fm-weekjob { display: grid; justify-items: start; gap: 6px; }
+.fm-shell .fm-matchday .fm-weekjob, .fm-shell .depth section.fm-weekjob { padding: 14px 16px 12px; border-inline-start: 3px solid var(--accent); background: var(--selected); }
+.fm-shell .fm-weekjob h2 { margin: 0; color: var(--gray); font: 600 13px/18px var(--sans); text-transform: none; }
+.fm-shell .fm-weekjob p { margin: 0; color: var(--text); font: 500 14px/20px var(--sans); }
+.fm-shell .fm-weekjob-topic { display: grid; gap: 6px; width: 100%; }
+.fm-weekjob-topic b { color: var(--white); font: 800 28px/30px var(--display); }
+.fm-weekjob small { display: block; color: var(--gray); font: 600 13px/18px var(--sans); text-transform: none; letter-spacing: 0; }
+.fm-weekjob small[data-ready] { color: var(--positive); }
+.fm-shell .fm-weekjob .fm-textlink { min-height: 44px; }
+.fm-shell .fm-verdict { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 4px 24px; margin: 0; padding: 14px 16px; border: 0; background: var(--selected); }
+.fm-verdict h3 { grid-column: 1 / -1; }
+.fm-shell .fm-verdict dl { display: flex; flex-wrap: wrap; gap: 8px 40px; margin: 0; }
+.fm-verdict dl > div { display: grid; gap: 2px; min-width: 120px; }
+.fm-verdict dt { color: var(--gray); font: 500 13px/18px var(--sans); }
+.fm-verdict dd { margin: 0; color: var(--white); font: 800 34px/36px var(--display); font-variant-numeric: lining-nums tabular-nums; }
+.fm-shell .fm-verdict > p { margin: 0; color: var(--white); font: 800 26px/30px var(--display); }
+.fm-shell .fm-verdict[data-verdict="BETTER"] > p { color: var(--positive); }
+.fm-shell .fm-decide-focus[data-kind="REVIEW"] h2 { color: var(--white); font: 800 30px/32px var(--display); text-transform: none; }
+.fm-choice > small { color: var(--gray); font: 500 13px/18px var(--sans); text-transform: none; letter-spacing: 0; }
+.fm-sim .match-causes { margin: 20px 0 12px; }
+.fm-shell .fm-sim .fm-verdict { margin: 0 0 16px; }
+.depth section.fm-weekjob small, .fm-shell .fm-weekjob small { padding: 0; background: none; }

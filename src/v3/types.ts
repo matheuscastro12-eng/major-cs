@@ -316,6 +316,8 @@ export interface TeamBoard {
   anchors?: { A: string | null; B: string | null };
   /** Proficiências treinadas, 0..100. */
   drills?: { utility: number; retake: number; antiEco: number };
+  /** O que o time trabalhou para esta partida, com a vantagem em logit quando a situação aparece. */
+  focus?: { topic: MatchTopic; logit: number };
 }
 
 export type CoachTimeoutSpeech = 'ACALMAR' | 'COBRAR' | 'MOTIVAR' | 'AJUSTE_FRIO';
@@ -447,7 +449,29 @@ export interface RoundResult {
   winner: 'USER' | 'OPPONENT';
   winnerSide: Side;
   reason: RoundEndReason;
+  /** O que o round teve. Ausente em save antigo. */
+  facts?: RoundFacts;
 }
+
+export interface RoundFacts {
+  /** Lado do usuário. */
+  side: Side;
+  /** Bomb atacado. */
+  site: 'A' | 'B';
+  planted: boolean;
+  /** Primeiro abate do round. */
+  opener?: { killerId: string; victimId: string; mine: boolean };
+  /** Mortes do usuário, e quantas foram vingadas. */
+  fallen: number;
+  avenged: number;
+  /** Lado de pistola na mão contra compra cheia. */
+  eco?: Side;
+}
+
+/** Situações em que uma partida se decide. SITE_A e SITE_B: defesa daquele bomb antes do plant. */
+export type MatchTopic = 'RETAKE' | 'POSTPLANT' | 'EXECUTE' | 'SITE_A' | 'SITE_B' | 'OPENING' | 'TRADES' | 'ANTI_ECO';
+export interface TopicTally { won: number; total: number }
+export type TopicTallies = Partial<Record<MatchTopic, TopicTally>>;
 
 export interface LiveMatchState {
   replayFrame?: ReplayFrame;

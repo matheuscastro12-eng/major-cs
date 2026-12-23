@@ -8,9 +8,10 @@ import type { MatchStoryline, StoryRound } from "../engine/matchStory";
 import { HIGHLIGHT_WEIGHT } from "../engine/liveMatch";
 import { mapDisplayName } from "../engine/simulation";
 import { formatNumber, td, useI18n } from "../i18n";
-import type { HighlightClip, MapId, RoundEndReason } from "../types";
+import type { HighlightClip, MapId, RoundEndReason, TopicTallies } from "../types";
 import { Icon } from "./CsIcons";
 import Portrait, { Logo } from "./PlayerJerseyPortrait";
+import MatchCauses from "./MatchCauses";
 import { useHeadline } from "./matchHeadline";
 import { drawMatchCard, saveBlob } from "./shareCard";
 
@@ -35,6 +36,8 @@ export interface FinaleMatch {
   story: MatchStoryline;
   lines: FinaleLine[];
   mvpId: string;
+  /** O que aconteceu em cada situação. Ausente em partida de save antigo. */
+  tallies?: TopicTallies | null;
 }
 
 const REASON = { ELIMINACAO: "finale.whyKills", BOMBA: "finale.whyBomb", DEFUSE: "finale.whyDefuse", TEMPO: "finale.whyTime" } as const satisfies Record<RoundEndReason, string>;
@@ -248,6 +251,7 @@ export default function MatchFinale({ m, clips = [], onReplay, onDone, doneLabel
             <StoryNotes story={story} tags={[sides[0].tag, sides[1].tag]}>
               {decisive && onReplay && <button onClick={() => onReplay(decisive)}>{t("finale.watch")}</button>}
             </StoryNotes>
+            {done && <MatchCauses tallies={m.tallies ?? null} won={story.won} />}
             {onReplay && clips.length > 0 && (
               <div className="finale-clips">
                 <h3>{t("finale.clips")}</h3>

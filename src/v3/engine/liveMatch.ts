@@ -17,8 +17,9 @@ import {
 import type { CoachOrder } from './coach.ts';
 import { flashArchitectBonus, headshotBonus, isEntering, playStyleEdge } from './playStyles.ts';
 import {
-  attributeEdge, castHolds, drillEdge, formSwing, OPENER_METRES, readSpeed, setupWeight, situationOf, tradeChance,
+  attributeEdge, castHolds, drillEdge, focusEdge, formSwing, OPENER_METRES, readSpeed, setupWeight, situationOf, tradeChance,
 } from './roleplay.ts';
+import { readRoundFacts } from './matchCauses.ts';
 import { sightLevel } from './sight.ts';
 import { classifyDemoBuy, EXECUTE_CLOCK_RANGE, ctHolds, ctRotationDelay, demoHeadshotRate, demoZoneOf, executeUtility, pickCtSetup, pickTrStrat, sampleFirstContact, sampleFirstZone, trHolds } from './tactics/demoPlaybooks.ts';
 import type { DemoBuy, TrShape, TrStrat, Zone } from './tactics/demoPlaybooks.ts';
@@ -1371,7 +1372,7 @@ function endRound(m: LiveMatchState, winnerSide: Side, reason: RoundEndReason): 
   const userWon = winnerSide === m.userSide;
   if (winnerSide === 'TR') m.scoreTR++;
   else m.scoreCT++;
-  m.roundLog.push({ round: m.round, winner: userWon ? 'USER' : 'OPPONENT', winnerSide, reason });
+  m.roundLog.push({ round: m.round, winner: userWon ? 'USER' : 'OPPONENT', winnerSide, reason, facts: readRoundFacts(m) });
   m.roundPhase = 'ended';
   closeRoundStats(m, winnerSide);
   m.intermissionSec = INTERMISSION_SECONDS;
@@ -1571,7 +1572,7 @@ function registerKill(
  * estes valores foram medidos em simulação com times iguais para o TR vencer perto de 50 − ctBias %.
  */
 const SIDE_CORRECTION: Record<MapId, number> = {
-  de_mirage: .06, de_inferno: .24, de_dust2: .115, de_ancient: .265, de_anubis: .09, de_nuke: .22, de_train: .17,
+  de_mirage: .06, de_inferno: .19, de_dust2: .115, de_ancient: .19, de_anubis: .09, de_nuke: .22, de_train: .17,
 };
 
 /**
@@ -1663,7 +1664,7 @@ function duel(m: LiveMatchState, tr: LiveUnit, ct: LiveUnit, d: number, throughS
     + (tr.progress < 1 ? -HOLD_LOGIT : HOLD_LOGIT) - (ct.progress < 1 ? -HOLD_LOGIT : HOLD_LOGIT)
     - SIDE_CORRECTION[m.mapId] + holderEdge(m) + siteEdge(m) + (isPistolRound(m.round) ? PISTOL_LOGIT : 0)
     + ((tr.tilt - ct.tilt) / 100) * TILT_LOGIT
-    + (m.userSide === 'TR' ? 1 : -1) * (userEdge(m) + drillEdge(m) + (teamworkEdge(m, m.teamwork, mine, enemy) / 100) * 1.6 + ultimateEdge(m, mine, enemy, throughSmoke));
+    + (m.userSide === 'TR' ? 1 : -1) * (userEdge(m) + drillEdge(m) + focusEdge(m) + (teamworkEdge(m, m.teamwork, mine, enemy) / 100) * 1.6 + ultimateEdge(m, mine, enemy, throughSmoke));
   // Quem está com as mãos na bomba não atira de volta.
   const hands = handsOnBomb(m);
   const first = rng() < 1 / (1 + Math.exp(-logit));

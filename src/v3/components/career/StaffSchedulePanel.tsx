@@ -4,6 +4,7 @@ import { keys, Meter, type Props } from "./Depth";
 import { MAP_IDS } from "../../data/maps";
 import { dayFull } from "./fmText";
 import { mapName } from "./fmWeek";
+import FmWorkPlan from "./FmWorkPlan";
 const roles = {
   ASSISTENTE_TATICO: tk("staff.coachAssistente"),
   ANALISTA_DEMO: tk("staff.analista"),
@@ -33,6 +34,7 @@ export default function StaffSchedulePanel({ s, set, focusBlock = null }: Props 
   return (
     <div className="depth">
       <h1>{t("career.comissaoEAgenda")}</h1>
+      <FmWorkPlan s={s} set={set} />
       <section>
         <div className="drow">
           <h2>{t("staff.semana", { week: s.week, value: w.active ? t("staff.automatica") : t("staff.manual") })}</h2>

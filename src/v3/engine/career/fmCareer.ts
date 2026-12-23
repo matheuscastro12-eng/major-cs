@@ -32,6 +32,7 @@ import type { CoreFmCareer, RivalPairing } from './living.ts';
 import { closeCompetitions, prepareCompetition, recordCompetitionMatch } from './competition.ts';
 import { openPostMatchStory } from './dailyEvents.ts';
 import { rebaseDiary, stepDay } from './day.ts';
+import { expireWorkPlan, planFocus, planStrength, reviewMatch } from './review.ts';
 import type { DayStep } from './day.ts';
 import { getAdvanceStops, getDayContext, syncDecisions } from './decisions.ts';
 import { addNote, CLOSING_DAY, createDiary, getDiary, isNewerSave, MATCH_DAY, trainedDays, withDiary } from './diary.ts';
@@ -74,6 +75,7 @@ export {
 } from './living.ts';
 
 export * from './depth/index.ts';
+export { boardFix, drillDays, dropWorkPlan, isPlanReady, openWorkPlan, planFocus, reviewPlayerId, TOPIC_BLOCK, weekCauses } from './review.ts';
 export { fixtureKeyOf, getAdvanceStops, getDayContext, getDecisionChoices, getDeferredDecisions, isLineupValid, resolveDecision, syncDecisions, trainingNeed } from './decisions.ts';
 export type { DecisionChoice, DecisionResult, FmDayContext, FmFixture, FmPhase, FmStop, FmStopKind } from './decisions.ts';
 export { absDay, CLOSING_DAY, findDecision, getDiary, isPending, MATCH_DAY, trainedDays } from './diary.ts';
@@ -486,6 +488,7 @@ export function startFmCareerMatch(state: FmCareerState, mapId?: MapId): FmCaree
   const mapEdge = (user.mapWinrates[map] - opponent.mapWinrates[map]) / 10;
   const prep = combinePrep(state, opponent.id, map, selectedAntiStrat(state, opponent.id, map));
   const id = `fm-${absWeek(state)}-${opponent.id}-${map}`;
+  const focus = planFocus(state, map);
   const liveMatch = createLiveMatchFromLineups({
     id,
     ...(state.matchSalt && { seed: hashSeed(`${state.matchSalt}-${id}`) }),
@@ -505,7 +508,7 @@ export function startFmCareerMatch(state: FmCareerState, mapId?: MapId): FmCaree
     ...(prep ? { antiStrat: prep } : {}),
     psychologistLevel: staffLevel(state, 'PSICOLOGO'),
     ...getMatchBonuses(state, opponent, map),
-    board: resolveTeamBoard(state, map),
+    board: { ...resolveTeamBoard(state, map), ...(focus && { focus }) },
     coach: createCoach(opponent.id, coachPlans(state, map)),
   });
   return { ...reachMatchDay(state), selectedMapId: map, liveMatch };
@@ -551,7 +554,7 @@ export function finishFmCareerMatch(state: FmCareerState, match: LiveMatchState)
       },
     };
   });
-  return settleMatchDay(spreadFmMatch(state, played, tournament, opponent, match));
+  return settleMatchDay(reviewMatch(state, spreadFmMatch(state, played, tournament, opponent, match), match));
 }
 
 /** Quanto o confronto de estilos vale em força: na partida jogada, o estilo certo rende perto de 5% de vitória a mais. */
@@ -573,7 +576,7 @@ export function estimateFmWinProbability(state: FmCareerState, mapId?: MapId, fu
   const map = mapId ?? (state.veto.completed ? state.veto.pickedMaps[0] : state.selectedMapId);
   return winProbability(computeFmTeamRating(state) - lineupStrength(opponent) + (user.mapWinrates[map] - opponent.mapWinrates[map]) / 10
     + (selectedAntiStrat(state, opponent.id, map)?.bonusPct ?? 0) * 0.25 + livingStrengthGap(state, opponent, map)
-    + depthStrengthGap(state, opponent, map)
+    + depthStrengthGap(state, opponent, map) + planStrength(state, map)
     + (full || state.demoReview?.opponentId === opponent.id ? styleGap(state, opponent.id, map) : 0));
 }
 
@@ -589,10 +592,10 @@ function simulateUserMatch(state: FmCareerState): FmCareerState {
   const won = rng() < p;
   // Quanto mais improvável o tropeço, mais apertado o placar do perdedor.
   const loser = clamp(Math.round(11 - Math.abs(p - 0.5) * (won === p > 0.5 ? 10 : 2) - rng() * 4), 2, 11);
-  return settleMatchDay(spreadFmMatch(state, applyUserResult(state, tournament, opponent, {
+  return settleMatchDay(reviewMatch(state, spreadFmMatch(state, applyUserResult(state, tournament, opponent, {
     id: `fm-${absWeek(state)}-${opponent.id}-${mapId}`, mapId,
     scoreUser: won ? 13 : loser, scoreOpponent: won ? loser : 13, playedLive: false,
-  }), tournament, opponent));
+  }), tournament, opponent)));
 }
 
 /** O assistente joga a partida de hoje. Exige o confronto que a tela mostrou, dia de jogo e nenhuma trava antes dele. */
@@ -736,7 +739,7 @@ function closeSettledWeek(state: FmCareerState): FmCareerState {
   next = advanceBootcamp(next);
   next = shiftChemistry(next, next.chemistry < 90 ? 1 + Math.ceil(staffLevel(next, 'ASSISTENTE_TATICO') / 2) : 0);
   next = settleLoans(next);
-  next = closeDepthWeek(advanceScouting(next));
+  next = expireWorkPlan(closeDepthWeek(advanceScouting(next)));
   next = checkRankMilestone(next);
 
   next = next.week >= SEASON_WEEKS ? retireVeterans(startNewSeason(next)) : { ...next, week: next.week + 1 };

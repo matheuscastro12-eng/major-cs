@@ -1,11 +1,11 @@
 // Contrato da carreira FM. Sem cartas, packs ou raridades: isso é do Ultimate Team.
 import type { AcademyProspect, RealClub, RealPlayer, RegionId } from '../../data/realTeams.ts';
 import type { BrazilMilestone, CalendarState, MajorStage, Tournament, VenueThemeId } from '../../data/tournaments.ts';
-import type { CoachEconomy, FormResult, LiveMatchState, MapId, NewsItem, PlayerRole, RoundEndReason, Side, TeamStyle, VetoState, WeaponId } from '../../types.ts';
+import type { CoachEconomy, FormResult, LiveMatchState, MapId, MatchTopic, NewsItem, PlayerRole, RoundEndReason, Side, TeamStyle, TopicTallies, TopicTally, VetoState, WeaponId } from '../../types.ts';
 import type { HltvPortal, HltvStatLine } from '../hltv/hltvEngine.ts';
 import type { ImmersionState } from '../immersion/immersion.ts';
 import type { SwissStanding } from '../immersion/pickemBoard.ts';
-import type { FmDepthState, PlayerPromiseKind, StaffAttributes, TrainingBlock } from './depth/types.ts';
+import type { FmDepthState, PlayerPromiseKind, StaffAttributes, TrainingBlock, WeekBlocks } from './depth/types.ts';
 
 export type { AcademyProspect, MajorStage };
 export type * from './depth/types.ts';
@@ -397,6 +397,39 @@ export interface FmMatchRecord {
   playedLive: boolean;
   /** Registro antigo não tem o dia. */
   day?: FmDay;
+  /** Aproveitamento em cada situação do jogo. */
+  tallies?: TopicTallies;
+  /** Veredito do trabalho que foi testado nesta partida. */
+  work?: FmWorkResult;
+}
+
+// ─── Trabalho da semana ──────────────────────────────────────────────────────
+
+/** Como a comissão responde a um problema: treino na agenda, mudança no livro ou conversa. */
+export type FmWorkAnswer = 'DRILL' | 'BOARD' | 'TALK';
+
+/** O que o time está corrigindo agora. Sai daqui quando uma partida testa a situação. */
+export interface FmWorkPlan {
+  topic: MatchTopic;
+  answer: FmWorkAnswer;
+  /** Aproveitamento na partida que abriu o assunto. */
+  before: TopicTally;
+  opponentId: string;
+  /** Mapa do problema. Só a prancheta fica presa a ele. */
+  mapId: MapId;
+  openedAbsWeek: number;
+  playerId?: string;
+  /** Dias da agenda tomados pelo treino e o que havia neles. */
+  schedule?: { days: number[]; blocks: WeekBlocks; active: boolean };
+}
+
+export interface FmWorkResult {
+  topic: MatchTopic;
+  answer: FmWorkAnswer;
+  opponentId: string;
+  before: TopicTally;
+  after: TopicTally;
+  verdict: 'BETTER' | 'SAME' | 'WORSE';
 }
 
 // ─── Diário ──────────────────────────────────────────────────────────────────
@@ -414,6 +447,7 @@ export type DecisionRef =
   | { kind: 'TRAINING'; block: FmWorkday; cause: 'SCRIM' | 'FATIGUE' }
   | { kind: 'MAIL' | 'COMMS' | 'PHONE' | 'INTERVIEW' | 'WAR' | 'TRIAL'; sourceId: string }
   | { kind: 'BOARD'; startedAbsWeek: number }
+  | { kind: 'REVIEW'; sourceId: string; topic: MatchTopic; tally: TopicTally; playerId: string }
   | { kind: 'CONTRACT'; playerId: string };
 
 export interface FmDecision {
@@ -535,6 +569,8 @@ export interface FmCareerState extends CalendarState {
   depth?: FmDepthState;
   /** Dia da semana, decisões e registro dos dias. Ler com getDiary. */
   diary?: FmDiary;
+  /** Problema da última partida que o time está corrigindo. */
+  workPlan?: FmWorkPlan | null;
   /** Mais recente primeiro. Só Majors: evento de uma semana sai do calendário e do histórico. */
   competitions?: FmCompetition[];
 }

@@ -14,6 +14,8 @@ import { clubOf, signed } from "./fmText";
 import { fmHref } from "./fmRoutes";
 import { decimal, mapName, moneyK } from "./fmWeek";
 import { openPressMail } from "./overview";
+import MatchCauses from "../MatchCauses";
+import { WorkVerdict } from "./FmWorkPlan";
 
 type Match = { s: F.FmCareerState; m: F.FmMatchRecord };
 type Report = Match & { report: F.FmQuickMatch };
@@ -226,6 +228,8 @@ export default function FmQuickMatch({ s, m, report, close }: Report & { close?:
             lines: report.lines.map((l) => ({ ...l, id: l.playerId })),
           }} />
         )}
+        {done && <MatchCauses tallies={m.tallies ?? null} won={m.result === "V"} />}
+        {done && m.work && <WorkVerdict s={s} work={m.work} />}
         <small>{t(report.reasons ? "finale.rounds" : "fm.sim.timeline")}</small>
         <Timeline rounds={rounds} tags={tags} />
         {done && <MatchEffects s={s} m={m} report={report} />}

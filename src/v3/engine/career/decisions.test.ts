@@ -9,6 +9,12 @@ const offer = (s: FmCareerState) => F.openSaleOffer(s, { playerId: 'furia-trovz'
 const kinds = (s: FmCareerState) => F.getAdvanceStops(s).map((x) => x.kind);
 const wednesday = () => step(quiet(career()), 2);
 
+/** A demo da partida vem por último na fila do domingo e tem teste próprio (review.test.ts): aqui ela é deixada como está. */
+const afterReview = (s: FmCareerState) => {
+  const last = F.getAdvanceStops(s).at(-1);
+  return last?.kind === 'REVIEW' ? F.resolveDecision(s, last.id, 'SKIP').state : s;
+};
+
 describe('fila de decisões', () => {
   it('ordena por prioridade, sem depender da ordem da lista', () => {
     const hurt = F.syncDecisions(setPlayers(offer(wednesday()), (p) => (p.id === 'furia-fallen' ? { morale: 30 } : {})));
@@ -75,7 +81,7 @@ describe('fila de decisões', () => {
     s = setPlayers(s, (p) => (p.id === 'furia-fallen' ? { contractMonths: 1 } : {}));
     s = step(quiet({ ...s, diary: { ...F.getDiary(s), day: 5, enteredThrough: 26 } }), 1);
     s = F.delegateCurrentFixture(s, F.getDayContext(s).fixture!.key);
-    s = step(s);
+    s = afterReview(step(s));
     expect([F.getDiary(s).day, kinds(s)]).toEqual([6, ['CONTRACT']]);
     const { id } = F.getAdvanceStops(s)[0];
     const renewed = F.negotiateContractRenewal(s, 'furia-fallen', 999, 24);
@@ -88,7 +94,7 @@ describe('fila de decisões', () => {
     const saturday = step(quiet(career()), 5);
     const war = { id: 'g', playerId: 'x', playerNick: 'x', sellerClubId: 'faze', sellerName: 'FaZe', askK: 1, userBidK: 1, clauses: F.NO_CLAUSES, rivals: [], round: 1, deadlineAbsWeek: 1, status: 'ABERTA' as const, log: [] };
     let s = patch(saturday, { biddingWars: [war] });
-    s = step(F.delegateCurrentFixture(s, F.getDayContext(s).fixture!.key));
+    s = afterReview(step(F.delegateCurrentFixture(s, F.getDayContext(s).fixture!.key)));
     expect(kinds(s)).toEqual(['WAR']);
     expect(kinds(F.resolveDecision(s, F.getAdvanceStops(s)[0].id, 'HOLD').state)).toEqual([]);
   });

@@ -4,7 +4,7 @@ import * as F from "../../engine/career/fmCareer";
 import type { DecisionChoice, FmStop } from "../../engine/career/fmCareer";
 import { Effects } from "./Effects";
 import { goTo } from "./fmRoutes";
-import { choiceLabel, dayFull, dayShort, effectRows, outcomeText, stopDetail, stopTitle } from "./fmText";
+import { boardFixText, choiceLabel, dayFull, dayShort, effectRows, outcomeText, stopDetail, stopTitle } from "./fmText";
 
 type Props = {
   s: F.FmCareerState;
@@ -85,7 +85,9 @@ export default function FmDecisionFocus({ s, set, stops, stop, halted }: Props) 
         {ref &&
           F.getDecisionChoices(s, stop.id).map((c) => (
             <button key={c} className="fm-choice" onClick={() => choose(c)}>
-              <span>{choiceLabel(ref, c, due)}</span>
+              <span>{choiceLabel(s, ref, c, due)}</span>
+              {ref.kind === "REVIEW" && c === "REBOARD" && <small>{boardFixText(s, ref.topic, s.matchHistory[0].mapId)}</small>}
+              {ref.kind === "REVIEW" && c === "TALK" && <Effects rows={effectRows(s, F.resolveDecision(s, stop.id, c).state, ref.playerId)} />}
               {playerId && (
                 <Effects rows={effectRows(s, F.resolveDecision(s, stop.id, c).state, playerId)} />
               )}

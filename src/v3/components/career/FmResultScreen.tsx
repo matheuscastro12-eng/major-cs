@@ -3,6 +3,8 @@ import * as F from "../../engine/career/fmCareer";
 import { VENUE_THEMES } from "../../data/tournaments";
 import FmQuickMatch, { MatchEffects, MatchLinks } from "./FmQuickMatch";
 import FmDuel, { MapScene } from "./FmDuel";
+import MatchCauses from "../MatchCauses";
+import { WorkVerdict } from "./FmWorkPlan";
 import { dayFull } from "./fmText";
 import { mapName } from "./fmWeek";
 
@@ -50,6 +52,8 @@ export default function FmResultScreen({ s, id }: { s: F.FmCareerState; id: stri
           </b>
         </FmDuel>
         </div>
+        <MatchCauses tallies={m.tallies ?? null} won={m.result === "V"} />
+        {m.work && <WorkVerdict s={s} work={m.work} />}
         <MatchEffects s={s} m={m} />
         <MatchLinks s={s} m={m} />
       </section>
