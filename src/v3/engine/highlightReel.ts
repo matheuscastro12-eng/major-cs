@@ -37,6 +37,12 @@ export function isKeyRound(states: readonly LiveMatchState[]): boolean {
     || states.some((m) => m.clutch) || last.c4State === 'defused' || last.c4State === 'exploded';
 }
 
+/** Callout em que caiu a vítima do abate que aparece no estado `at`. */
+function placeOfKill(states: readonly LiveMatchState[], at: number): string | undefined {
+  const { roundKills, units } = states[at];
+  return units.find((u) => u.id === roundKills[roundKills.length - 1]?.victimId)?.targetLandmark;
+}
+
 /** Trechos do rolo que vão para a tela, como [início, fim] em índices. */
 export function reelWindows(states: readonly LiveMatchState[]): [number, number][] {
   const found: { at: number; kind: keyof typeof LEAD }[] = [];
@@ -49,8 +55,12 @@ export function reelWindows(states: readonly LiveMatchState[]): [number, number]
     if (!a.defuserId && b.defuserId) found.push({ at: i, kind: 'defuse' });
     if (a.roundPhase !== 'ended' && b.roundPhase === 'ended') found.push({ at: i, kind: 'end' });
   }
-  // No round comum basta o desfecho: o último abate ou a bomba, e o fim.
-  const wanted = isKeyRound(states) ? found : [...found.filter((e) => e.kind === 'kill').slice(-1), ...found.filter((e) => e.kind === 'end')];
+  // No round comum entram o desfecho e o que ele não conta: a abertura, se foi em outro canto do mapa, ou o plant.
+  const kills = found.filter((e) => e.kind === 'kill');
+  const [opening, closing] = [kills[0], kills[kills.length - 1]];
+  const elsewhere = kills.length > 1 && placeOfKill(states, opening.at) !== placeOfKill(states, closing.at);
+  const ordinary = [...(elsewhere ? [opening] : found.filter((e) => e.kind === 'plant')), ...kills.slice(-1), ...found.filter((e) => e.kind === 'end')];
+  const wanted = isKeyRound(states) ? found : ordinary;
   const ticks = (sec: number) => Math.round(sec / REEL_STEP);
   const windows = wanted.map(({ at, kind }): [number, number] => [Math.max(0, at - ticks(LEAD[kind])), Math.min(states.length - 1, at + ticks(TAIL[kind]))])
     .sort((a, b) => a[0] - b[0]);

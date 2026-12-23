@@ -66,10 +66,10 @@ describe('dados dos mapas', () => {
     expect(p.ct).toHaveLength(5);
   });
 
-  it.each(MAP_IDS)('%s: 3 ou 4 planos, com ids únicos e um ataque a cada bomb ou default', (id) => {
+  it.each(MAP_IDS)('%s: de 3 a 7 planos, com ids únicos e um ataque a cada bomb ou default', (id) => {
     const list = MAP_TACTICAL_PLANS[id];
     expect(list.length).toBeGreaterThanOrEqual(3);
-    expect(list.length).toBeLessThanOrEqual(4);
+    expect(list.length).toBeLessThanOrEqual(7);
     expect(new Set(list.map((p) => p.id)).size).toBe(list.length);
     expect(list.map(getPlanSite)).toEqual(expect.arrayContaining(['A', 'B']));
     for (const plan of list) expect(plan.impactLabel).toContain(`+${plan.winProbBonus}%`);

@@ -110,7 +110,7 @@ describe('rounds que não se repetem', () => {
         counted = m.round;
         rounds++;
         const ct = m.units.find((u) => u.side === 'CT' && [m.roundKills[0].killerId, m.roundKills[0].victimId].includes(u.id))!;
-        if (['Outside', 'Garage', 'Secret', 'Silo'].includes(ct.progress > 0.5 ? ct.targetLandmark : ct.originLandmark)) outside++;
+        if (['Outside', 'Garage', 'Secret', 'Silo', 'Yard', 'Red', 'Cross', 'Main'].includes(ct.progress > 0.5 ? ct.targetLandmark : ct.originLandmark)) outside++;
       });
     }
     expect(getDemoPlaybook('de_nuke').combat.firstContactZone.M).toBeLessThan(0.5);
@@ -157,7 +157,7 @@ describe('economia do time', () => {
     let [pistols, attackers, together, buys] = [0, 0, 0, 0];
     for (const id of ['de_inferno', 'de_mirage', 'de_nuke'] as MapId[]) {
       const meta = metaOf(id);
-      for (let seed = 1; seed <= 6; seed++) {
+      for (let seed = 1; seed <= 20; seed++) {
         const m = play(id, seed * 40_503, meta, (now, before) => {
           if (now.round === before.round || now.round === 1 || now.round === 13) return;
           for (const side of ['TR', 'CT'] as const) {

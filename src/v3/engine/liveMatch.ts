@@ -1431,7 +1431,7 @@ function registerKill(
  * estes valores foram medidos em simulação com times iguais para o TR vencer perto de 50 − ctBias %.
  */
 const SIDE_CORRECTION: Record<MapId, number> = {
-  de_mirage: .13, de_inferno: .19, de_dust2: .19, de_ancient: .22, de_anubis: .135, de_nuke: .255, de_train: .2,
+  de_mirage: .13, de_inferno: .19, de_dust2: .19, de_ancient: .22, de_anubis: .135, de_nuke: .195, de_train: .2,
 };
 
 /**
@@ -1451,7 +1451,7 @@ const holderEdge = (m: LiveMatchState): number =>
  */
 const SITE_LOGIT: Record<MapId, Record<'A' | 'B', number>> = {
   de_mirage: { A: 0, B: 0 }, de_inferno: { A: -.5, B: .5 }, de_dust2: { A: .9, B: -.9 }, de_ancient: { A: -.6, B: .6 },
-  de_anubis: { A: 0, B: 0 }, de_nuke: { A: 0, B: 0 }, de_train: { A: -.35, B: .35 },
+  de_anubis: { A: 0, B: 0 }, de_nuke: { A: -.12, B: .12 }, de_train: { A: -.35, B: .35 },
 };
 const siteEdge = (m: LiveMatchState): number =>
   m.roundPhase === 'execute' && m.c4State === 'carried' ? SITE_LOGIT[m.mapId][m.targetSite] : 0;

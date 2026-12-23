@@ -209,9 +209,32 @@ export function parseSetup(label: string): Record<Zone, number> {
   return { A: Number(a), M: Number(m), B: Number(b) };
 }
 
+/**
+ * Callout grande demais para um ponto só: as demos contam o pátio inteiro da Nuke como "Outside", e os dois times
+ * acabavam no mesmo lugar. Aqui a presença se divide pelos pontos em que cada lado joga dentro dele.
+ */
+const WIDE_CALLOUTS: Partial<Record<MapId, Record<string, Record<Side, Record<string, number>>>>> = {
+  de_nuke: {
+    Outside: { TR: { Red: 0.4, Silo: 0.35, Yard: 0.25 }, CT: { Main: 0.45, Garage: 0.3, Cross: 0.25 } },
+  },
+};
+
+function spread(mapId: MapId, side: Side, holds: DemoShare[]): DemoShare[] {
+  const wide = WIDE_CALLOUTS[mapId];
+  if (!wide) return holds;
+  const out = new Map<string, DemoShare>();
+  for (const hold of holds) {
+    for (const [k, part] of Object.entries(wide[hold.k]?.[side] ?? { [hold.k]: 1 })) {
+      const known = out.get(k);
+      out.set(k, { k, n: Math.round(hold.n * part) + (known?.n ?? 0), share: hold.share * part + (known?.share ?? 0) });
+    }
+  }
+  return [...out.values()].sort((a, b) => b.share - a.share);
+}
+
 /** Callouts em que o CT segura cada zona e que existem no mapa. O TSpawn sai: é onde o TR nasce. */
 export function ctHolds(mapId: MapId, zone: Zone): DemoShare[] {
-  return getDemoPlaybook(mapId).ct.holds[zone].filter((h) => h.k !== 'TSpawn' && h.share > 0 && nodesOf(mapId).has(h.k));
+  return spread(mapId, 'CT', getDemoPlaybook(mapId).ct.holds[zone].filter((h) => h.k !== 'TSpawn' && h.share > 0 && nodesOf(mapId).has(h.k)));
 }
 
 /** Sorteia o setup pela frequência real e um callout por CT, sem repetir enquanto a zona tiver opção. */
@@ -241,7 +264,7 @@ export const ctRotationDelay = (mapId: DemoMapId, site: Bomb): number => getDemo
 
 /** Callouts em que o TR está aos 20 s de round em cada zona e que existem no mapa. */
 export function trHolds(mapId: MapId, zone: Zone): DemoShare[] {
-  return (getDemoPlaybook(mapId).tr.earlyPresence[zone] ?? []).filter((h) => h.k !== 'TSpawn' && h.share >= 0.02 && nodesOf(mapId).has(h.k));
+  return spread(mapId, 'TR', (getDemoPlaybook(mapId).tr.earlyPresence[zone] ?? []).filter((h) => h.k !== 'TSpawn' && h.share >= 0.02 && nodesOf(mapId).has(h.k)));
 }
 
 const DEMO_ROUND_SECONDS = 115;
