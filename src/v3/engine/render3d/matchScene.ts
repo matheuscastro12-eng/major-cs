@@ -32,6 +32,7 @@ import { basePixelRatio, ResolutionGovernor } from './resolution.ts';
 import { bodyOf, eyeClearance, FloorSurface, pathClear, resolvePlayerCollision, SolidIndex, TIGHT_RADIUS_M } from './solids.ts';
 import { DEFAULT_SKY } from './mapThemes.ts';
 import { loadSkyHdr } from './textures.ts';
+import { ActorShadowPass } from './playerShadow.ts';
 import { GRENADE_MODEL, ViewmodelRig, weaponFeel, WeaponLibrary } from './weapons3d.ts';
 import type { ViewmodelCosmetics, WeaponSticker } from './weapons3d.ts';
 
@@ -385,20 +386,25 @@ export function createMatchScene(
   }
 
   // ── Jogadores ──
-  const models = new PlayerModels(env.lightUniforms, library);
+  // Os jogadores não recebem a própria sombra: nessa resolução ela viraria acne no corpo.
+  const models = new PlayerModels({ ...env.lightUniforms, uActorShadowOn: { value: 0 } }, library);
+  const actorShadow = new ActorShadowPass(env.sun.position.clone().sub(env.sun.target.position), metre, quality, env.lightUniforms);
+  const contactDiscs: THREE.Mesh[] = [];
   const people = new THREE.Group();
   scene.add(people);
   const ringGeometry = flatDisc(new THREE.RingGeometry(1.2, 1.5, 32));
   // Deitado, o setor aponta para +Z, a frente do boneco.
   const coneGeometry = new THREE.CircleGeometry(5.4, 20, Math.PI / 2 - 0.42, 0.84).rotateX(Math.PI / 2);
   const shadowGeometry = flatDisc(new THREE.PlaneGeometry(1.25, 1.25));
-  const shadowMaterial = createContactShadowMaterial(0.62);
+  // Mais fraco: a sombra de verdade (playerShadow.ts) faz o resto; o disco fica para longe e lugar fechado.
+  const shadowMaterial = createContactShadowMaterial(0.4);
   const sideMaterials = { TR: { ring: flat(COLOR.TR, 1), cone: flat(COLOR.TR, 0.26) }, CT: { ring: flat(COLOR.CT, 1), cone: flat(COLOR.CT, 0.26) } };
   const actors: Actor[] = getProps().match.units.map((_, i) => {
     const holder = new THREE.Group();
     const rig = models.create();
     const shadow = new THREE.Mesh(shadowGeometry, shadowMaterial);
     shadow.position.y = 0.03;
+    contactDiscs.push(shadow);
     holder.add(rig.group, shadow);
     holder.scale.setScalar(metre);
     people.add(holder);
@@ -1046,6 +1052,14 @@ export function createMatchScene(
     }
   }
 
+  const holders = actors.map((a) => a.holder);
+  /** Corpos e armas vistos do sol; o disco de contato não entra. */
+  function renderActorShadow(on: boolean): void {
+    for (const d of contactDiscs) d.visible = false;
+    actorShadow.render(renderer, people, holders, camera, actors[povIndex]?.footY ?? camera.position.y - 1.7 * metre, on);
+    for (const d of contactDiscs) d.visible = true;
+  }
+
   function syncViewmodel(m: LiveMatchState, dt: number): void {
     const unit = m.units[povIndex];
     const a = actors[povIndex];
@@ -1296,6 +1310,8 @@ export function createMatchScene(
 
     renderer.clear();
     renderer.render(scene, camera);
+    // Depois do quadro: a sombra deste passo vale para o próximo (1 quadro de atraso) e a GPU não espera por ela.
+    renderActorShadow(!aerialView);
     const inHand = firstPerson && blend >= 1 && m.units[povIndex].alive;
     if (inHand) {
       viewCamera.quaternion.copy(camera.quaternion);
@@ -1398,6 +1414,7 @@ export function createMatchScene(
       viewmodel.dispose();
       lens.dispose();
       models.dispose();
+      actorShadow.dispose();
       env.dispose();
       disposeTree(scene);
       disposeTree(viewScene);
