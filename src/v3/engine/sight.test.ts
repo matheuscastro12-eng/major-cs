@@ -12,8 +12,8 @@ import { mirrorMatch } from './ut/pvp.ts';
 
 const metaOf = (id: MapId) => JSON.parse(readFileSync(new URL(`../../../public/maps3d/${id}_meta.json`, import.meta.url), 'utf8')) as MapMeta;
 const lineup = (side: string) => (['IGL', 'AWP', 'ENTRY', 'LURKER', 'ANCHOR'] as const).map((role, i) => ({ id: `${side}${i}`, nick: `${side}${i}`, role, skill: 82 }));
-const live = (mapId: MapId): LiveMatchState => createLiveMatchFromLineups({
-  id: `visao-${mapId}`, mapId, seed: 11, stageLabel: 'teste', userMorale: 70, user: lineup('u'), rival: lineup('r'),
+const live = (mapId: MapId, seed = 11): LiveMatchState => createLiveMatchFromLineups({
+  id: `visao-${mapId}`, mapId, seed, stageLabel: 'teste', userMorale: 70, user: lineup('u'), rival: lineup('r'),
   opponent: { id: 'x', name: 'X', tag: 'X' } as LiveMatchState['opponent'],
 });
 
@@ -162,9 +162,9 @@ describe('smoke no meio da briga', () => {
 describe('granadas da execução', () => {
   it.each(MAP_IDS)('%s: só voam com a entrada chegando no bomb, e ainda estão no ar no plant', (id) => {
     const meta = metaOf(id);
-    let m = live(id);
     let [thrown, plants, covered] = [0, 0, 0];
-    for (let i = 0; i < 6000 && !m.finished; i++) {
+    // Três partidas: numa só pode haver um único plant.
+    for (const seed of [11, 12, 13]) for (let i = 0, m = live(id, seed); i < 6000 && !m.finished; i++) {
       const before = m;
       m = tickLiveMatch(m, 0.2, meta);
       if (m.round !== before.round) continue;

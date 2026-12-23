@@ -4438,7 +4438,7 @@ html:has(.gotv) {
   }
 }
 /* Barra curta: um alvo por função, tocando troca para o próximo. */
-@media (max-width: 860px) {
+@media (max-width: 1040px) {
   .gotv-bar > .gotv-wide,
   .gotv-bar hr,
   .gotv-menu summary span,

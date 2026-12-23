@@ -458,6 +458,9 @@ export interface LiveMatchState {
   braveAtSec?: Record<Side, number>;
   /** Zona do mapa que briga primeiro neste round: nas outras, os dois lados esperam mais. */
   firstZone?: 'A' | 'M' | 'B';
+  /** Alguém já saiu para buscar a primeira briga, e quem foi. */
+  firstFightSought?: boolean;
+  openerId?: string | null;
   /** Segundos até alguém trocar de posição enquanto o round está parado. */
   shuffleInSec?: number;
   smokeTimerSec: number;

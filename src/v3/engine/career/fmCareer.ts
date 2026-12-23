@@ -11,7 +11,7 @@ import {
 } from '../../data/tournaments.ts';
 import type { MajorStage, Tournament, VenueThemeId } from '../../data/tournaments.ts';
 import type { FormResult, LiveMatchState, MapId, PlayerAttributes, VetoFormat } from '../../types.ts';
-import { applyVeto, ATTR, clamp, currentVetoAction, formatMoneyK, mapDisplayName } from '../career.ts';
+import { hashSeed, applyVeto, ATTR, clamp, currentVetoAction, formatMoneyK, mapDisplayName } from '../career.ts';
 import { computeHltvPostMatchSummary, createLiveMatchFromLineups, getOpponentScore, getUserScore } from '../liveMatch.ts';
 import { readSave, writeSave } from '../storage.ts';
 import type { SaveStorage } from '../storage.ts';
@@ -109,7 +109,7 @@ function enterCustomClub(clubs: RealClub[], custom: RealClub): { clubs: RealClub
  * argumento é ignorado. BRASIL_MAJOR só existe para clube BR/SA: em outra região, a carreira vira GLOBAL.
  */
 export function createFmCareer(clubIdOrCustom: string, options: CreateFmCareerOptions = {}): FmCareerState {
-  const { customClub, careerMode: requested = 'GLOBAL' } = options;
+  const { customClub, careerMode: requested = 'GLOBAL', matchSalt } = options;
   let clubs = structuredClone(REAL_CLUBS);
   let freeAgents = structuredClone(FREE_AGENTS_BR);
   let userClubId = clubIdOrCustom;
@@ -130,6 +130,7 @@ export function createFmCareer(clubIdOrCustom: string, options: CreateFmCareerOp
   const best = MAP_IDS.reduce((a, b) => (club.mapWinrates[b] > club.mapWinrates[a] ? b : a));
 
   const base: CoreFmCareer = {
+    ...(matchSalt && { matchSalt }),
     careerMode, season: 1, week: 1, userClubId, clubs, freeAgents,
     staff: [],
     academy: structuredClone(ACADEMY_PROSPECTS_POOL.filter((p) => p.region === club.region).slice(-2)),
@@ -470,8 +471,10 @@ export function startFmCareerMatch(state: FmCareerState, mapId?: MapId): FmCaree
   const patch = state.meta.current;
   const mapEdge = (user.mapWinrates[map] - opponent.mapWinrates[map]) / 10;
   const prep = combinePrep(state, opponent.id, map, selectedAntiStrat(state, opponent.id, map));
+  const id = `fm-${absWeek(state)}-${opponent.id}-${map}`;
   const liveMatch = createLiveMatchFromLineups({
-    id: `fm-${absWeek(state)}-${opponent.id}-${map}`,
+    id,
+    ...(state.matchSalt && { seed: hashSeed(`${state.matchSalt}-${id}`) }),
     mapId: map,
     opponent: toClubInfo(opponent),
     stageLabel: `${tournament.name.toUpperCase()}${tournament.majorStage ? ` • ${tournament.majorStage}` : ''}`,

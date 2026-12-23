@@ -175,3 +175,46 @@ describe('economia do time', () => {
     expect(attackers / pistols).toBeLessThan(0.75);
   });
 });
+
+describe('ritmo do meio do round', () => {
+  it.each<MapId>(['de_nuke', 'de_mirage'])('%s: o abate de abertura não vira uma fila de duelos antes da execução', (id) => {
+    const meta = metaOf(id);
+    let executes = 0;
+    let packed = 0;
+    for (const seed of [101, 202, 303, 404]) {
+      play(id, seed, meta, (m, before) => {
+        if (before.roundPhase !== 'setup' || m.roundPhase !== 'execute') return;
+        executes++;
+        if (alive(m, 'TR').length >= 4) packed++;
+      });
+    }
+    expect(packed / executes).toBeGreaterThan(0.5);
+  });
+
+  it('depois do abate no meio do mapa, os dois lados esperam antes de abrir outro ângulo', () => {
+    const meta = metaOf('de_nuke');
+    let checked = 0;
+    for (const seed of [5, 6]) {
+      play('de_nuke', seed, meta, (m, before) => {
+        if (m.round !== before.round || m.roundPhase !== 'setup' || m.roundKills.length <= before.roundKills.length) return;
+        if (alive(m, 'TR').length >= alive(m, 'CT').length + 2 || alive(m, 'CT').length === 1) return;
+        checked++;
+        expect(m.braveAtSec!.TR).toBeGreaterThanOrEqual(m.roundElapsedSec + 7);
+        expect(m.braveAtSec!.CT).toBeGreaterThanOrEqual(m.braveAtSec!.TR);
+      });
+    }
+    expect(checked).toBeGreaterThan(3);
+  });
+
+  it('CT sem chance na retomada guarda a arma em vez de entrar para morrer', () => {
+    const meta = metaOf('de_mirage');
+    let saves = 0;
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      play('de_mirage', seed, meta, (m, before) => {
+        if (m.roundPhase !== 'ended' || before.roundPhase === 'ended') return;
+        if (m.roundLog.at(-1)!.reason === 'BOMBA' && alive(m, 'CT').length) saves++;
+      });
+    }
+    expect(saves).toBeGreaterThan(0);
+  });
+});

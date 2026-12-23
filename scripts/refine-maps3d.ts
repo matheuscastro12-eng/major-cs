@@ -37,6 +37,11 @@ const CRUMPLED = 24;
 const SCAR = 5;
 /** Vão entre dois pisos da mesma altura, em células, que ganha uma ponte. */
 const BRIDGE = 1.6;
+/** O mesmo quando não há nada embaixo do vão: buraco para o vazio nunca é da obra. */
+const CHASM = 5;
+/** Placa rente a um piso inteiro, até esta altura em células (e no máximo SKIM_TOP), é sobra: só a lateral preta dela aparece. */
+const SKIM = 0.5;
+const SKIM_TOP = 0.17;
 /** Fenda mais estreita que isto, em células, é tapada. */
 const SLIT = 1;
 /** Fenda com mais lados que isto fica como está. */
@@ -484,7 +489,7 @@ function refine(mapId: MapId, last: boolean): void {
       }
     }
     /** Altura do piso neste ponto, se houver um perto de `y`. */
-    const floorAt = (x: number, y: number, z: number): number | null => {
+    const floorAt = (x: number, y: number, z: number, below = cell * 0.7): number | null => {
       for (const t of grid.get(`${Math.floor(x / size)},${Math.floor(z / size)}`) ?? []) {
         const [a, b, c] = [0, 1, 2].map((k) => at(tri[t * 3 + k]));
         const det = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]);
@@ -493,7 +498,7 @@ function refine(mapId: MapId, last: boolean): void {
         const w = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / det;
         if (u < 0 || w < 0 || u + w > 1) continue;
         const h = u * a[1] + w * b[1] + (1 - u - w) * c[1];
-        if (Math.abs(h - y) < cell * 0.7) return h;
+        if (h - y < cell * 0.7 && y - h < below) return h;
       }
       return null;
     };
@@ -514,8 +519,9 @@ function refine(mapId: MapId, last: boolean): void {
       const parts = Math.max(1, Math.round(length / (cell * 1.5)));
       const reach = (p: V3): V3 | null => {
         if (floorAt(p[0] + ox * cell * 0.06, p[1], p[2] + oz * cell * 0.06) !== null) return null;
-        for (let d = 0.15; d <= BRIDGE; d += 0.12) {
+        for (let d = 0.15; d <= CHASM; d += 0.12) {
           const h = floorAt(p[0] + ox * cell * d, p[1], p[2] + oz * cell * d);
+          if (h === null && d > BRIDGE && floorAt(p[0] + ox * cell * d, p[1], p[2] + oz * cell * d, Infinity) !== null) return null;
           if (h !== null) return [p[0] + ox * cell * (d + 0.1), h, p[2] + oz * cell * (d + 0.1)];
         }
         return null;
@@ -533,6 +539,51 @@ function refine(mapId: MapId, last: boolean): void {
       }
     }
     return out;
+  }
+
+  function skim(): void {
+    const floors = standing().filter((t) => normals[t * 3 + 1] > 0.98).map((t) => corners(t));
+    const size = 1.5;
+    const grid = new Map<string, V3[][]>();
+    for (const spots of floors) {
+      const [lo, hi] = [Math.min, Math.max].map((pick) => [0, 2].map((k) => Math.floor(pick(...spots.map((p) => p[k])) / size)));
+      for (let x = lo[0]; x <= hi[0]; x++) for (let z = lo[1]; z <= hi[1]; z++) {
+        const list = grid.get(`${x},${z}`);
+        if (list) list.push(spots); else grid.set(`${x},${z}`, [spots]);
+      }
+    }
+    const top = Math.min(SKIM_TOP, cell * SKIM);
+    /** Altura do piso logo abaixo, ou nada. */
+    const under = ([x, y, z]: V3): number | null => {
+      for (const [a, b, c] of grid.get(`${Math.floor(x / size)},${Math.floor(z / size)}`) ?? []) {
+        const det = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]);
+        if (Math.abs(det) < 1e-9) continue;
+        const u = ((b[2] - c[2]) * (x - c[0]) + (c[0] - b[0]) * (z - c[2])) / det;
+        const w = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / det;
+        if (u < 0 || w < 0 || u + w > 1) continue;
+        const h = u * a[1] + w * b[1] + (1 - u - w) * c[1];
+        if (y - h > 0.004 && y - h < top) return h;
+      }
+      return null;
+    };
+    // O piso tem de continuar em volta: no degrau de escada ele acaba no espelho, e a escada fica como está.
+    const rests = ([x, y, z]: V3): boolean => [[-1, 0], [1, 0], [0, -1], [0, 1]].every(([dx, dz]) => under([x + dx * 0.05, y, z + dz * 0.05]) !== null);
+    // O canto da placa que passa da borda do piso não sai: desce até ele.
+    const used = new Set(standing().flatMap((t) => [tri[t * 3], tri[t * 3 + 1], tri[t * 3 + 2]]));
+    const lower = [...used].flatMap((v) => { const h = under(at(v)); return h !== null && rests(at(v)) ? [[v, h + 0.006]] : []; });
+    for (const [v, h] of lower) pos[v * 3 + 1] = h;
+    // A face que inclinou junto deixa o plano antigo e passa a ser desenhada com a normal dela.
+    const tilted = [...new Set(lower.flatMap(([v]) => fans[v]))];
+    measure(tilted);
+    for (const t of tilted) if (region[t] !== NONE && dot(normalOf(t), planes[region[t]].n) < 0.98) region[t] = NONE;
+    const out: number[] = [];
+    for (const t of standing()) {
+      const spots = corners(t);
+      const probes = [[1, 1, 1], [8, 1, 1], [1, 8, 1], [1, 1, 8], [5, 5, 1], [1, 5, 5], [5, 1, 5]].map((f) => [0, 1, 2]
+        .map((k) => (spots[0][k] * f[0] + spots[1][k] * f[1] + spots[2][k] * f[2]) / (f[0] + f[1] + f[2])) as V3);
+      if (probes.every(rests)) out.push(t);
+    }
+    for (const t of out) gone[t] = 1;
   }
 
   const standing = () => Array.from({ length: nt }, (_, t) => t).filter((t) => !gone[t]);
@@ -601,6 +652,7 @@ function refine(mapId: MapId, last: boolean): void {
   }
   // O que precisou ficar encosta na parede ou no piso em que está preso.
   for (const members of kept) if (members.reduce((sum, m) => sum + areas[m], 0) < unitArea * BUMP) flatten(members, true);
+  if (last) skim();
   const keep = standing();
   const patches = closeSlits(keep, new Set());
   // Na segunda volta, com tudo no lugar.

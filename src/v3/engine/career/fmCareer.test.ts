@@ -498,3 +498,22 @@ describe('partida da carreira e Major', () => {
     expect(computeFmTeamRating(s)).toBeGreaterThan(60);
   });
 });
+
+describe('sorteio da carreira', () => {
+  const first = (matchSalt?: string) => {
+    let s = createFmCareer('furia', { matchSalt });
+    for (let i = 0; i < 6 && !startFmCareerMatch(s).liveMatch; i++) s = advanceCareerWeek(s);
+    return startFmCareerMatch(s).liveMatch!;
+  };
+
+  it('duas carreiras no mesmo clube não repetem a mesma partida; a mesma carreira repete', () => {
+    const [a, b] = [first('a'), first('b')];
+    expect(a.id).toBe(b.id);
+    expect(a.rngState).not.toBe(b.rngState);
+    expect(first('a').rngState).toBe(a.rngState);
+  });
+
+  it('save antigo, sem sorteio próprio, continua valendo', () => {
+    expect(first().rngState).toBe(first().rngState);
+  });
+});

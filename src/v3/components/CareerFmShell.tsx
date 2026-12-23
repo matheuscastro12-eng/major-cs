@@ -6,6 +6,7 @@ import { Icon } from "./CsIcons";
 import { useEffect, useMemo, useRef, useState, useId } from "react";
 import type { ReactNode } from "react";
 import * as F from "../engine/career/fmCareer";
+import { randomSeed } from "../../engine/rng";
 import { REAL_CLUBS } from "../data/realTeams";
 import { PhonePanel } from "./BackstageOverlays";
 import BoardFinancePanel from "./career/BoardFinancePanel";
@@ -60,6 +61,7 @@ function Selection({ s, set, tab }: Props) {
       F.createFmCareer(id, {
         customClub,
         careerMode: br ? "BRASIL_MAJOR" : "GLOBAL",
+        matchSalt: String(randomSeed()),
       }),
     );
     location.hash = "carreira/hub";

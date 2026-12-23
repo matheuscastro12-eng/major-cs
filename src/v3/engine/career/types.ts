@@ -473,6 +473,8 @@ export interface FmCompetition {
 }
 
 export interface FmCareerState extends CalendarState {
+  /** Entra na semente das partidas 3D. Save antigo não tem, e segue como era. */
+  matchSalt?: string;
   careerMode: CareerMode;
   season: number;
   /** 1..26. */
@@ -546,6 +548,8 @@ export interface CustomClubInput {
 export interface CreateFmCareerOptions {
   careerMode?: CareerMode;
   customClub?: CustomClubInput;
+  /** Sorteio desta carreira. Sem ele, duas carreiras iguais veem as mesmas partidas. */
+  matchSalt?: string;
 }
 
 export type { PlayerRole };
