@@ -5,6 +5,7 @@ import { SEASON_CALENDAR, VENUE_THEMES } from "../../data/tournaments";
 import Portrait, { Logo } from "../PlayerJerseyPortrait";
 import { Icon } from "../CsIcons";
 import { matchStory } from "../../engine/matchStory";
+import { TrophyScene } from "../MatchStage";
 import { ChanceChart, ShareMatch, StoryNotes } from "../MatchFinale";
 import { useHeadline } from "../matchHeadline";
 import type { FinaleMatch } from "../MatchFinale";
@@ -163,6 +164,10 @@ export default function FmQuickMatch({ s, m, report, close }: Report & { close?:
     venue = VENUE_THEMES[m.venue],
     story = done ? matchStory(rounds) : null,
     score = (last?.scoreUser ?? 0) + "–" + (last?.scoreOpponent ?? 0),
+    [lifted, lift] = useState(false),
+    // A mesma conta do jogo ao vivo: playoffs do Major ganhos na semana valem a taça.
+    title = SEASON_CALENDAR.flatMap((w) => w.tournaments).find((e) => e.id === m.tournamentId && e.majorStage === "LEGENDS"),
+    cup = close && done && !lifted && m.result === "V" ? title : undefined,
     heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (done || paused) return;
@@ -176,6 +181,18 @@ export default function FmQuickMatch({ s, m, report, close }: Report & { close?:
   }, [done, close]);
   return (
     <div className="fm-sim">
+      {cup && (
+        <div className="gotv gotv-over">
+          <TrophyScene
+            five={report.lines.filter((l) => l.mine).map((l) => ({ id: l.playerId, nick: l.nick, role: F.getUserClub(s).players.find((p) => p.id === l.playerId)?.role ?? "IGL" }))}
+            venue={{ venueId: m.venue, arenaLabel: venue.arena, city: venue.city, crowdSize: cup.crowdSize, pressure: cup.pressure, event: m.tournamentName, stakes: "FINAL", major: true }}
+            side={{ id: s.userClubId, tag: tags[0] }}
+            clubs={s.clubs}
+            mvp={report.lines.find((l) => l.playerId === report.mvpId)?.nick ?? ""}
+            onDone={() => lift(true)}
+          />
+        </div>
+      )}
       <div className="fm-sim-head">
         <h2 ref={heading} id={close ? "fm-sim-title" : undefined} tabIndex={-1}>
           {t(done ? "fm.sim.final" : "fm.sim.title")}

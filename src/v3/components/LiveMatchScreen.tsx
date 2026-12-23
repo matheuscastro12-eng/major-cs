@@ -31,6 +31,8 @@ import type { MatchScreen } from "./viewPrefs";
 import { MatchViewport3D } from "./MatchViewport3D";
 import MatchMinigameModal from "./MatchMinigameModal";
 import MatchFinale from "./MatchFinale";
+import { MatchEntrance, TrophyScene } from "./MatchStage";
+import { hasStage } from "../data/tournaments";
 import { matchStory } from "../engine/matchStory";
 import { mapDisplayName } from "../engine/simulation";
 import { sprayHighlight, canSpray } from "../engine/immersion/graffiti";
@@ -204,6 +206,9 @@ export default function Live({
     [passed, pass] = useState<{ round: number; mine: number; theirs: number } | null>(null),
     [broken, breakPhoto] = useState<string[]>([]);
   const live = online ? initial : local;
+  // Entrada dos times na arena, só no começo de uma partida com público; e a taça, quando o jogo valia título.
+  const [entering, enter] = useState(() => !online && hasStage(initial.venueContext) && initial.round === 1 && !initial.roundLog.length && initial.roundElapsedSec === 0),
+    [celebrated, celebrate] = useState(false);
   // A tela mostra o dano quando a bala chega na cena, e não quando a simulação decide.
   const [drawing, draw] = useState(false),
     [held, hold] = useState<readonly HeldHit[]>([]),
@@ -317,6 +322,7 @@ export default function Live({
           : t("live.round", { round: m.round }),
     result = m.finished ? E.computeHltvPostMatchSummary(m) : null,
     story = m.finished ? matchStory(m.roundLog.map((r) => ({ ...r, mine: r.winner === "USER" }))) : null;
+  const cup = story?.won && !celebrated && m.venueContext?.stakes === "FINAL" && hasStage(m.venueContext) ? m.venueContext : null;
   const patch = (data: Partial<LiveMatchState>) =>
     set((x) => ({ ...x, ...data }));
   const latest = useRef({ checkpoint, m: live });
@@ -354,14 +360,15 @@ export default function Live({
       save();
     };
   }, []);
-  const { venueId, arenaLabel, city } = m.venueContext ?? {};
+  const { venueId, arenaLabel, city, stakes } = m.venueContext ?? {};
   useEffect(() => {
     audio.startArenaAmbience(
       audio.resolveArenaTheme({ venueId, arenaLabel, city }),
       crowd,
     );
+    audio.setArenaStakes(stakes === "FINAL" ? 1 : stakes ? 0.5 : 0);
     return audio.stopBroadcastAudio;
-  }, [venueId, arenaLabel, city, crowd]);
+  }, [venueId, arenaLabel, city, crowd, stakes]);
   const previous = useRef(m),
     beep = useRef(0),
     scene = useRef({ view, pov });
@@ -423,7 +430,7 @@ export default function Live({
     }, 200);
     return () => clearInterval(id);
   }, []);
-  const still = m.paused || asking || timeout || !!online?.timeout || !!moment || !!offer || !!decision || !!fast,
+  const still = entering || m.paused || asking || timeout || !!online?.timeout || !!moment || !!offer || !!decision || !!fast,
     pulse = still ? 0 : Math.round(heartbeat * 10) / 10;
   useEffect(() => {
     if (!pulse) return;
@@ -679,7 +686,7 @@ export default function Live({
                   solo
                     ? S.tickSoloMatch(x, solo.player, sec, meta)
                     : E.tickLiveMatch(x, sec, meta);
-                if (!reel) return set((x) => advance(x, dt));
+                if (!reel) return entering ? undefined : set((x) => advance(x, dt));
                 // A velocidade já está nos passos: o rolo anda em segundos de jogo.
                 const tick = (y: LiveMatchState, sec: number) => advance(y, sec / y.speed);
                 reelTick.current = tick;
@@ -688,6 +695,8 @@ export default function Live({
                 const holding = upcoming === local;
                 // Sem rolo nenhum (começo da partida, volta de uma escolha), a tela espera a gravação em vez de travar.
                 if (!prepareReel(upcoming, tick, holding ? REEL_HOLD_MS : REEL_AHEAD_MS, needsUser) && holding) return;
+                // A entrada dos times é o tempo de gravar o primeiro round.
+                if (entering) return;
                 owed.current += dt * m.speed;
                 const ticks = Math.floor(owed.current / REEL_STEP + 1e-6);
                 if (!ticks) return;
@@ -1346,7 +1355,13 @@ export default function Live({
           onSettled={settleMoment}
         />
       )}
-      {result && story && (
+      {entering && hasStage(live.venueContext) && (
+        <MatchEntrance m={live} venue={live.venueContext} sides={[{ id: home, tag }, { id: live.opponent.id, tag: live.opponent.tag }]} onDone={() => enter(false)} />
+      )}
+      {result && story && cup && (
+        <TrophyScene five={live.units.slice(0, 5)} venue={cup} side={{ id: home, tag }} mvp={result.mvp.nick} onDone={() => celebrate(true)} />
+      )}
+      {result && story && !cup && (
         <MatchFinale
           m={{
             mapId: m.mapId,

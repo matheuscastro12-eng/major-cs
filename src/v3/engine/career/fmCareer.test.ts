@@ -454,7 +454,9 @@ describe('partida da carreira e Major', () => {
   it('leva jogadores reais, arena e pressão; o resultado mexe em tudo uma vez só', () => {
     const s = createFmCareer('furia');
     const live = startFmCareerMatch({ ...s, week: 12 });
-    expect(live.liveMatch!.venueContext).toMatchObject({ venueId: 'rio', pressure: 'MAXIMA' });
+    expect(live.liveMatch!.venueContext).toMatchObject({ venueId: 'rio', pressure: 'MAXIMA', event: 'IEM Rio', major: false });
+    // Só os playoffs do Major valem a taça, e é o mesmo sinal que abre a cerimônia.
+    expect(live.liveMatch!.venueContext!.stakes).toBeUndefined();
     expect(live.liveMatch!.units.slice(0, 5).map((u) => u.nick)).toEqual(['FalleN', 'molodoy', 'YEKINDAR', 'KSCERATO', 'yuurih']);
     expect(live.liveMatch!.units.every((u) => (u.age ?? 0) > 15)).toBe(true);
     expect(advanceCareerWeek(live)).toBe(live);
@@ -490,6 +492,7 @@ describe('partida da carreira e Major', () => {
     s = advance(playWeek(s, true), 1);
     expect(s.majorStickers.totalK).toBe(450);
     expect(getActiveTournamentForWeek(s)?.majorStage).toBe('LEGENDS');
+    expect(startFmCareerMatch(s).liveMatch!.venueContext).toMatchObject({ stakes: 'FINAL', major: true });
     s = playWeek(s, true);
     expect(s.majorStickers.totalK).toBe(1200);
     expect(s.finances.stickerMoneyK).toBe(1200);

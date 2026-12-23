@@ -503,6 +503,8 @@ let arenaNodes: ArenaNodes | null = null;
 let wantedArena: { theme: ArenaTheme; crowd: number } | null = null;
 let arenaTension = 0;
 let arenaHeat = 0;
+/** Calor mínimo da torcida: em jogo de mata-mata ela não esfria entre as jogadas. */
+let arenaFloor = 0;
 
 /** Tema tocando ou à espera do som ser ligado. */
 export function currentArenaTheme(): ArenaTheme | null {
@@ -565,7 +567,7 @@ function scheduleArena(): void {
   const nodes = arenaNodes;
   if (!nodes || !context || context.state !== 'running') return;
   const { theme } = nodes;
-  arenaHeat *= 0.985;
+  arenaHeat = Math.max(arenaFloor, arenaHeat * 0.985);
   const sixteenth = 60 / theme.bpm / 4;
   if (nodes.nextAt < context.currentTime) nodes.nextAt = context.currentTime + 0.05;
   try {
@@ -666,11 +668,17 @@ export function stopArenaAmbience(): void {
   }
 }
 
+/** 0 = jogo comum, 1 = final. A torcida canta mais alto e não para. */
+export function setArenaStakes(value: number): void {
+  arenaFloor = clamp01(value) * 0.7;
+  setArenaTension(arenaTension);
+}
+
 /** 0 = arena normal, 1 = silêncio de clutch. */
 export function setArenaTension(value: number): void {
   arenaTension = clamp01(value);
   try {
-    if (arenaNodes && context) arenaNodes.bed.gain.setTargetAtTime(1 - arenaTension * 0.75, context.currentTime, 0.4);
+    if (arenaNodes && context) arenaNodes.bed.gain.setTargetAtTime((1 - arenaTension * 0.75) * (1 + arenaFloor * 0.6), context.currentTime, 0.4);
   } catch {
     // Sem contexto, vale só o número.
   }

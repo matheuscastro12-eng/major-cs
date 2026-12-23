@@ -1,5 +1,6 @@
 // Calendário anual de CS2 em 26 semanas, temas de arena e a trilha "Jornada Brasil → Major".
 import type { ClubTier, RegionId } from './realTeams.ts';
+import type { VenueContext } from '../types.ts';
 
 export type VenueThemeId =
   | 'rio' | 'katowice' | 'cologne' | 'copenhagen' | 'austin' | 'shanghai' | 'riyadh' | 'malta' | 'bootcamp';
@@ -25,6 +26,10 @@ export const VENUE_THEMES: Record<VenueThemeId, VenueTheme> = {
   malta: { id: 'malta', city: 'St. Julian’s', arena: 'Estúdio ESL Malta', eventTag: 'ESL Pro League', accent: '#2C8FB8', accentSoft: '#E3D9C3', atmosphere: 'Azul-mediterrâneo e calcário. Estúdio fechado, série longa.' },
   bootcamp: { id: 'bootcamp', city: 'Online', arena: 'Estúdio Técnico', eventTag: 'Circuito Online', accent: '#8A93A0', accentSoft: '#2A2F36', atmosphere: 'Sala escura, fone fechado e cinco cadeiras. Só o servidor importa.' },
 };
+
+/** Sede com palco pronto em public/art/arena (scripts/bake-arena.ts) e gente na arquibancada: tem entrada e cerimônia. */
+export const hasStage = (venue?: VenueContext): venue is VenueContext =>
+  !!venue && venue.crowdSize >= 1000 && venue.venueId !== 'bootcamp';
 
 export type TournamentKind =
   | 'LIGA' | 'CUP' | 'QUALIFICATORIO' | 'LAN' | 'RMR' | 'MAJOR' | 'PAUSA';

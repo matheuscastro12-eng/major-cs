@@ -10146,7 +10146,7 @@ header .venuePicker span {
 .fm-shell .fm-story .chance-plot { height: 120px; }
 
 /* Hora da decisão: a cena congela e as escolhas viram colunas medidas pela regra */
-.gotv:has(.call, dialog.minigame) :is(.gotv-top, .gotv-team, .gotv-alive, .gotv-bottom, .gotv-kills, .gotv-radar, .gotv-broadcast, .gotv-caption, .gotv-chat) { visibility: hidden; }
+.gotv:has(.call, .walkout, dialog.minigame) :is(.gotv-top, .gotv-team, .gotv-alive, .gotv-bottom, .gotv-kills, .gotv-radar, .gotv-broadcast, .gotv-caption, .gotv-chat) { visibility: hidden; }
 .gotv:has(.call) .gotv-exit { z-index: 7; }
 .call {
   --pad: clamp(16px, 3.4vw, 56px);
@@ -10520,4 +10520,110 @@ header .venuePicker span {
 @media (prefers-reduced-motion: reduce) {
   .call, .call *, .call *::before, .huddle, .minigame, .minigame * { animation: none !important; transition: none !important; }
   .holding[data-demo] .fill, .demo-aim { transform: none; }
+}
+
+/* Palco da sede: entrada dos times e cerimônia da taça. A arena é imagem pronta; aqui só andam transform e opacity. */
+.walkout {
+  --img: var(--arena);
+  position: absolute;
+  z-index: 8;
+  inset: 0;
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: var(--white);
+  background: #05070c;
+  font: 500 16px/24px var(--font-ui);
+}
+.walkout :is(p, h2, ol, figure, figcaption) { margin: 0; padding: 0; }
+.walkout.walkout h2 { display: block; min-height: 0; border: 0; text-transform: none; }
+.walkout-set, .walkout-crowd { position: absolute; inset: 0; background: var(--img) center 42% / cover; animation: walkout-push 13s cubic-bezier(0.2, 0.5, 0.3, 1) both; transform-origin: 50% 46%; }
+@keyframes walkout-push { from { transform: scale(1.2); } to { transform: scale(1.02); } }
+.walkout-set::after { content: ""; position: absolute; inset: 0; background: radial-gradient(60% 56% at 50% 44%, color-mix(in srgb, var(--team) 46%, transparent), transparent); opacity: 0; transition: opacity 500ms; }
+.walkout:is([data-beat="rival"], [data-beat="home"], .walkout-cup) .walkout-set::after { opacity: 1; }
+/* A mesma imagem por cima, só no rodapé: o público fica na frente dos jogadores. */
+.walkout-crowd { pointer-events: none; mask-image: linear-gradient(transparent 77%, #000 90%); }
+.walkout-beam { position: absolute; top: 14%; left: calc(14% + var(--i) * 24%); width: 9vw; height: 130vh; margin-left: -4.5vw; background: linear-gradient(color-mix(in srgb, var(--team) 40%, #fff), transparent 74%); clip-path: polygon(46% 0, 54% 0, 100% 100%, 0 100%); mix-blend-mode: screen; opacity: 0.16; transform-origin: 50% 0; animation: walkout-sweep 5.2s ease-in-out calc(var(--i) * -1.3s) infinite alternate; }
+@keyframes walkout-sweep { from { transform: rotate(-26deg); } to { transform: rotate(26deg); } }
+.walkout-title, .walkout-team, .walkout-duel { position: absolute; inset: 0; animation: finale-in 420ms ease-out; }
+
+.walkout-duel { z-index: 2; }
+.walkout-title { display: grid; align-content: center; justify-items: center; gap: 10px; padding: 0 5vw 16dvh; text-align: center; text-shadow: 0 2px 18px #05070c; }
+.walkout-title h2 { font: 800 clamp(56px, 10.5vw, 190px)/0.88 var(--font-display); text-wrap: balance; animation: walkout-slam 900ms cubic-bezier(0.16, 0.9, 0.24, 1) both; }
+@keyframes walkout-slam { from { opacity: 0; transform: scale(1.35); } }
+.walkout-title p { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 24px; font: 700 clamp(17px, 1.7vw, 26px)/1.3 var(--font-ui); font-variant-numeric: lining-nums tabular-nums; animation: finale-in 600ms ease-out 350ms backwards; }
+
+.walkout-team { display: grid; justify-items: center; align-content: start; padding-top: 3dvh; }
+.gotv .walkout .crest { box-sizing: border-box; aspect-ratio: 1; padding: 0.9dvh; border-radius: 50%; background: #fff; object-fit: contain; }
+.gotv .walkout-team > .crest { width: auto; height: 15dvh; box-shadow: 0 0 60px color-mix(in srgb, var(--team) 80%, #fff); animation: walkout-slam 700ms cubic-bezier(0.16, 0.9, 0.24, 1) both; }
+.walkout-team h2 { margin-top: 10px; font: 800 min(calc(120vw / var(--len)), 17dvh)/0.9 var(--font-display); white-space: nowrap; text-shadow: 0 4px 30px #05070c; animation: finale-in 500ms ease-out 180ms backwards; }
+.walkout-five { position: absolute; inset: 40% 3vw 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); list-style: none; }
+.walkout-five li { position: relative; min-width: 0; animation: walkout-rise 760ms cubic-bezier(0.16, 0.9, 0.24, 1) calc(var(--i) * 130ms + 260ms) backwards; }
+.walkout-five li:nth-child(2n) { z-index: 1; }
+@keyframes walkout-rise { from { opacity: 0; transform: translateY(34%); } }
+.gotv .walkout .portrait { position: absolute; left: 50%; bottom: 8%; width: min(30vw, 62dvh); max-width: none; aspect-ratio: 1; background: none; transform: translateX(-50%); mask-image: linear-gradient(#000 66%, transparent 98%); }
+.gotv .walkout .portrait:has(.event) { width: min(20vw, 42dvh); bottom: 19%; mask-image: radial-gradient(closest-side, #000 78%, transparent); }
+.walkout-five li > span:last-child { position: absolute; z-index: 2; inset: auto 0 9%; display: grid; justify-items: center; text-align: center; text-shadow: 0 2px 10px #05070c, 0 0 3px #05070c; }
+.walkout-five b { max-width: 100%; font: 800 clamp(20px, 2.7vw, 44px)/1 var(--font-display); overflow-wrap: anywhere; }
+.gotv .walkout-five small { color: #e3eaf3; font: 600 15px/20px var(--font-ui); }
+.walkout-five, .walkout-duel figcaption { z-index: 3; }
+
+.walkout-duel figure { position: absolute; inset: 0 50% 0 0; animation: walkout-left 700ms cubic-bezier(0.16, 0.9, 0.24, 1) both; }
+.walkout-duel figure::before { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, color-mix(in srgb, var(--team) 62%, #05070c), transparent 96%); }
+.walkout-duel figure[data-side="them"] { inset: 0 0 0 50%; animation-name: walkout-right; }
+.walkout-duel figure[data-side="them"]::before { background: linear-gradient(-90deg, color-mix(in srgb, var(--team) 62%, #05070c), transparent 96%); }
+@keyframes walkout-left { from { opacity: 0; transform: translateX(-18%); } }
+@keyframes walkout-right { from { opacity: 0; transform: translateX(18%); } }
+.gotv .walkout-duel .portrait { bottom: 0; width: min(58vw, 88dvh); mask-image: linear-gradient(#000 60%, transparent 92%); }
+.gotv .walkout-duel .portrait:has(.event) { width: min(38vw, 58dvh); bottom: 24%; }
+.walkout-duel figcaption { position: absolute; inset: auto 0 9%; display: grid; justify-items: center; text-shadow: 0 2px 14px #05070c; }
+.gotv .walkout-duel .crest { width: auto; height: 9dvh; }
+.walkout-duel figcaption b { font: 800 clamp(48px, 7.4vw, 128px)/0.9 var(--font-display); }
+.gotv .walkout-duel small { color: #e3eaf3; font: 700 20px/26px var(--font-ui); }
+.walkout-duel > h2 { position: absolute; z-index: 4; inset: 5dvh 0 auto; width: 100%; max-width: none; font: 800 clamp(48px, 7vw, 120px)/0.9 var(--font-display); text-align: center; text-shadow: 0 4px 26px #05070c; animation: finale-in 500ms ease-out 260ms backwards; }
+
+.gotv .walkout-skip { position: absolute; z-index: 5; right: clamp(10px, 1.6vw, 24px); top: clamp(10px, 1.6vw, 20px); display: inline-flex; align-items: center; gap: 10px; min-height: 44px; margin: 0; padding: 0 16px; border: 1px solid #ffffff52; border-radius: 4px; background: #05070cc7; color: var(--white); font: 600 15px/20px var(--font-ui); }
+.gotv .walkout-skip:hover { border-color: var(--white); background: #05070c; color: var(--white); }
+
+/* Campeões: os cinco no palco e a taça na frente */
+.walkout-cup .walkout-five { inset: 34% 34vw 0 2vw; }
+.gotv .walkout-cup .portrait { width: min(20vw, 56dvh); }
+.gotv .walkout-cup .portrait:has(.event) { width: min(13vw, 32dvh); }
+.walkout-cup .walkout-five b { font-size: clamp(18px, 1.9vw, 32px); }
+.walkout-trophy { position: absolute; z-index: 3; right: 5vw; bottom: 3dvh; width: auto; height: 86dvh; max-width: 40vw; object-fit: contain; filter: drop-shadow(0 0 60px color-mix(in srgb, var(--gold, #f2c14e) 46%, transparent)); animation: walkout-lift 1500ms cubic-bezier(0.16, 0.9, 0.24, 1) 500ms backwards; }
+@keyframes walkout-lift { from { opacity: 0; transform: translateY(60%); } }
+.walkout-win { position: absolute; z-index: 4; inset: 5dvh auto auto clamp(16px, 3.4vw, 56px); max-width: 60vw; text-shadow: 0 2px 16px #05070c; }
+.walkout-win p { max-width: 48ch; font: 600 clamp(16px, 1.4vw, 21px)/1.45 var(--font-ui); }
+.walkout .walkout-win h2 { margin: 2px 0 0.24em; font: 800 clamp(64px, 11.4vw, 200px)/0.86 var(--font-display); animation: walkout-slam 900ms cubic-bezier(0.16, 0.9, 0.24, 1) both; }
+.walkout-cup[data-major] .walkout-win h2 { color: #ffd98a; }
+.walkout-paper { position: absolute; z-index: 3; inset: 0; pointer-events: none; }
+.walkout-paper i { position: absolute; top: -4%; left: var(--x); width: var(--w); height: calc(var(--w) * 1.7); margin: 0; border-radius: 1px; background: color-mix(in srgb, var(--team) calc(var(--tone) * 45%), #f8faff); animation: walkout-fall var(--d) linear var(--wait) infinite; }
+@keyframes walkout-fall { to { transform: translate3d(var(--drift), 110dvh, 0) rotate3d(1, 0.6, 0.3, var(--turn)); } }
+
+@media (max-width: 760px), (orientation: portrait) {
+  .walkout { --img: var(--arena-tall); }
+  .walkout-team { padding-top: 12dvh; }
+  .gotv .walkout-team > .crest { height: 12dvh; }
+  .walkout-five { inset: 42% 0 0; }
+  .gotv .walkout .portrait { width: min(40vw, 42dvh); bottom: 14%; }
+  .gotv .walkout .portrait:has(.event) { width: 23vw; bottom: 22%; }
+  .walkout-five li:nth-child(2n) .portrait { translate: 0 -9%; }
+  .walkout-five li > span:last-child { inset-block-end: 13%; }
+  .walkout-five b { font-size: 16px; }
+  .gotv .walkout-five small { font: 600 12px/16px var(--font-ui); }
+  .gotv .walkout-duel .portrait { width: 92vw; bottom: 22%; }
+  .gotv .walkout-duel .portrait:has(.event) { width: 46vw; bottom: 34%; }
+  .walkout-duel figcaption { inset-block-end: 16%; }
+  .walkout-duel > h2 { inset-block-start: 12dvh; }
+  .walkout-win { inset: 3dvh 16px auto; max-width: none; }
+  .walkout .walkout-win h2 { font-size: 21vw; }
+  .walkout-trophy { right: auto; left: 50%; bottom: 25dvh; height: 40dvh; max-width: none; margin-left: -15.5dvh; }
+  .walkout-cup .walkout-five { inset: auto 0 0; height: 34dvh; }
+  .gotv .walkout-cup .portrait { width: 32vw; }
+  .walkout-cup .walkout-five b { font-size: 15px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .walkout, .walkout * { animation: none !important; transition: none !important; }
+  .walkout-paper { display: none; }
 }

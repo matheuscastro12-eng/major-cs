@@ -355,6 +355,11 @@ export interface VenueContext {
   city: string;
   crowdSize: number;
   pressure: ArenaPressure;
+  /** Nome do campeonato, sem a fase. */
+  event?: string;
+  /** Mata-mata ou jogo que vale a taça. */
+  stakes?: 'PLAYOFF' | 'FINAL';
+  major?: boolean;
 }
 
 export interface LiveComm {

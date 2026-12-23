@@ -636,7 +636,9 @@ export function createSoloMatch(state: SoloCareerState, mapId?: MapId): LiveMatc
     ...createLiveMatchFromLineups({
       id, mapId: map, opponent, stageLabel: fixture.stageLabel, user: user.map((u) => ({ ...u, skill: u.skill + mapEdge })), rival, startRound: 1,
       userMorale: clamp(58 + state.chemistry * 0.2 + (state.player.morale - 70) * 0.1, 40, 90),
-      venueContext: { venueId: venue.id, arenaLabel: venue.arena, city: venue.city, crowdSize: fixture.crowdSize, pressure: fixture.pressure },
+      venueContext: { venueId: venue.id, arenaLabel: venue.arena, city: venue.city, crowdSize: fixture.crowdSize, pressure: fixture.pressure,
+        event: fixture.tournamentName, major: fixture.tournamentKind === 'MAJOR',
+        ...(fixture.phase !== 'GRUPOS' && { stakes: fixture.phase === 'FINAL' ? 'FINAL' as const : 'PLAYOFF' as const }) },
       // Quem é IGL chama o jogo: estilo, compra e as decisões entre os rounds. Nas outras funções, manda o técnico do clube.
       ...(state.player.role === 'IGL' && { coach: createCoach(fixture.opponentId) }),
     }),

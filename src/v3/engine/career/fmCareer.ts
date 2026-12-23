@@ -496,6 +496,9 @@ export function startFmCareerMatch(state: FmCareerState, mapId?: MapId): FmCaree
     startRound: 1,
     venueContext: {
       venueId: venue.id, arenaLabel: venue.arena, city: venue.city, crowdSize: tournament.crowdSize, pressure: tournament.pressure,
+      event: tournament.name, major: tournament.kind === 'MAJOR',
+      // Nos playoffs do Major a partida da semana decide a taça.
+      ...(tournament.majorStage === 'LEGENDS' && { stakes: 'FINAL' as const }),
     },
     ...(prep ? { antiStrat: prep } : {}),
     psychologistLevel: staffLevel(state, 'PSICOLOGO'),
