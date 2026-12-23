@@ -73,18 +73,20 @@ describe('passo de pro', () => {
   it('em 3 rounds reais: tiro com o pé quase parado e agachar só depois do spray começar', () => {
     const { meta, solids, nav, metre } = world('de_dust2');
     const lineup = (side: string) => (['IGL', 'AWP', 'ENTRY', 'LURKER', 'ANCHOR'] as const).map((role, i) => ({ id: `${side}${i}`, nick: `${side}${i}`, role, skill: 82 }));
-    let m: LiveMatchState = createLiveMatchFromLineups({
-      id: 'passo-pro', mapId: 'de_dust2', seed: 7, stageLabel: 'teste', userMorale: 70, user: lineup('u'), rival: lineup('r'), orders: { trPlanId: MAP_TACTICAL_PLANS.de_dust2[0].id },
+    const start = (seed: number): LiveMatchState => createLiveMatchFromLineups({
+      id: 'passo-pro', mapId: 'de_dust2', seed, stageLabel: 'teste', userMorale: 70, user: lineup('u'), rival: lineup('r'), orders: { trPlanId: MAP_TACTICAL_PLANS.de_dust2[0].id },
       opponent: { id: 'x', name: 'X', tag: 'X' } as LiveMatchState['opponent'],
     });
-    let squad = new SquadMotion(10, nav, solids, metre);
     const speeds: number[] = [];
     const crouched: [number, number][] = [[0, 0], [0, 0], [0, 0]];
-    let prev = squad.actors.map((a) => ({ ...a.motion.at }));
-    for (let i = 0; i < 60 * 60 * 5 && m.round <= 3; i++) {
+    const squad = new SquadMotion(10, nav, solids, metre);
+    // O agachar é sorteado por rajada: três partidas dão rajadas bastantes para a taxa não ser a de um spray só.
+    for (const seed of [7, 14, 21]) for (let i = 0, m = start(seed), prev = squad.actors.map((a) => ({ ...a.motion.at })); i < 60 * 60 * 5 && m.round <= 3; i++) {
+      if (i === 0) squad.reset();
       const before = m;
       if (i % 4 === 0) m = tickLiveMatch(m, 1 / 15, meta);
-      if (m.round !== before.round) squad = new SquadMotion(10, nav, solids, metre);
+      // Como na cena: o time é o mesmo a partida inteira, e o sorteio da rajada não recomeça a cada round.
+      if (m.round !== before.round) squad.reset();
       squad.update(m, { dt: 1 / 60, time: i / 60, clock: i / 60 });
       const now = squad.actors.map((a) => ({ ...a.motion.at }));
       if (m !== before && m.round === before.round) {

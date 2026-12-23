@@ -36,7 +36,7 @@ import type { DayStep } from './day.ts';
 import { getAdvanceStops, getDayContext, syncDecisions } from './decisions.ts';
 import { addNote, CLOSING_DAY, createDiary, getDiary, isNewerSave, MATCH_DAY, trainedDays, withDiary } from './diary.ts';
 import { advanceScouting, settleLoans } from './market.ts';
-import { resolveFmSidePlan } from './tactics.ts';
+import { resolveFmSidePlan, resolveTeamBoard } from './tactics.ts';
 import {
   absWeek, ageGrowthFactor, book, changeOverall, completeMilestone, computeFmTeamRating, ensureFiveStarters,
   getUserClub, lineupStrength, mean, pushInbox, pushNews, rankClubs, rngFor, shiftBoard, shiftChemistry, staffLevel,
@@ -52,7 +52,9 @@ export { generateOpponentHeatmap, openDemoReview, selectAntiStrat } from './demo
 export { answerInboxMessage, markInboxRead } from './inbox.ts';
 export {
   getFmTactics, orderedStarters, resetFmSidePlan, resolveFmSidePlan, setFmMapTag, setFmSidePlan, suggestFmMapTags,
+  hasFmSidePlan, resolveTeamBoard,
 } from './tactics.ts';
+export { BOARD_ROUNDS } from '../liveMatch.ts';
 export {
   hireOrUpgradeStaff, launchScoutingMission, loanFeeK, LOAN_WEEKS, MAX_STAFF_LEVEL, negotiateContractRenewal,
   promoteAcademyProspect, renewalAskK, SCOUTING_COST_K, signFreeAgent, STAFF_CATALOG, staffCostK, submitTransferBid,
@@ -490,8 +492,8 @@ export function startFmCareerMatch(state: FmCareerState, mapId?: MapId): FmCaree
     mapId: map,
     opponent: toClubInfo(opponent),
     stageLabel: `${tournament.name}${tournament.majorStage ? ` • ${tournament.majorStage}` : ''}`,
-    user: startersOf(user).map((p) => ({ id: p.id, nick: p.nick, role: p.role, age: p.age, skill: p.overall + teamBonus + mapEdge + playerMetaDelta(p, patch) + userSkillDelta(state, p, tournament.lan), tiltFactor: tiltFactorOf(p.id) })),
-    rival: startersOf(opponent).map((p) => ({ id: p.id, nick: p.nick, role: p.role, age: p.age, skill: p.overall + playerMetaDelta(p, patch) + rivalSkillDelta(p, tournament.lan), tiltFactor: tiltFactorOf(p.id) })),
+    user: startersOf(user).map((p) => ({ id: p.id, nick: p.nick, role: p.role, age: p.age, skill: p.overall + teamBonus + mapEdge + playerMetaDelta(p, patch) + userSkillDelta(state, p, tournament.lan), attributes: p.attributes, tiltFactor: tiltFactorOf(p.id) })),
+    rival: startersOf(opponent).map((p) => ({ id: p.id, nick: p.nick, role: p.role, age: p.age, skill: p.overall + playerMetaDelta(p, patch) + rivalSkillDelta(p, tournament.lan), attributes: p.attributes, tiltFactor: tiltFactorOf(p.id) })),
     userMorale: clamp(mean(startersOf(user).map((p) => p.morale)) + livingMoraleShift(state), 0, 100),
     startRound: 1,
     venueContext: {
@@ -503,6 +505,7 @@ export function startFmCareerMatch(state: FmCareerState, mapId?: MapId): FmCaree
     ...(prep ? { antiStrat: prep } : {}),
     psychologistLevel: staffLevel(state, 'PSICOLOGO'),
     ...getMatchBonuses(state, opponent, map),
+    board: resolveTeamBoard(state, map),
     coach: createCoach(opponent.id, coachPlans(state, map)),
   });
   return { ...reachMatchDay(state), selectedMapId: map, liveMatch };

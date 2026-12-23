@@ -839,7 +839,7 @@ const catalog: Catalog = {
   "tactics.posicaoDe": "{nick}のポジション",
   "tactics.ritmoDeJogo": "試合のテンポ",
   "tactics.posturaEconomica": "経済方針",
-  "tactics.oPlanoFicaSalvoNoSave": "プランはマップとサイドごとにセーブされます。ポジション、テンポ、経済は次の統合で3D試合エンジンに反映されます。現在試合に影響するのは練習、習熟度、デモ、カウンター戦術、BAN/PICKです。",
+  "tactics.oPlanoFicaSalvoNoSave": "3D試合に反映されます。保存すると、CTラウンドの{ct}%、Tラウンドの{tr}%でこの配置から始まります。残りはIGLが変化をつけ、相手に読まれないようにします。同じサイトに3人以上置くと攻撃がそこへ寄ります。",
   "tactics.planoDaSalvo": "{displayName} {side}のプランを保存しました。",
   "tactics.salvarPlano": "プランを保存",
   "tactics.voltouAoPadrao": "{displayName} {side}をデフォルトに戻しました。",
@@ -2713,5 +2713,8 @@ const catalog: Catalog = {
   "tactics.execucao": "作戦",
   "tactics.chanceDoRound": "次のラウンドの勝率",
   "tactics.voltarSemMudar": "変更せずに戻る",
+  "tactics.igLivre": "マップの標準配置。保存したプランがなければ、毎ラウンドIGLが配置を決めます。",
+  "tactics.planoValendo": "このサイドで保存済みプランが有効です。",
+  "playbook.emCampo": "試合では、セットアップが各自の立ち位置とテンポを変えます。サイト担当がその側を守り、練習したリテイク・投げ物・対エコはその場面だけで効きます。",
 };
 export default catalog;

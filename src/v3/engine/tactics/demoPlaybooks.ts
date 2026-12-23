@@ -238,11 +238,11 @@ export function ctHolds(mapId: MapId, zone: Zone): DemoShare[] {
 }
 
 /** Sorteia o setup pela frequência real e um callout por CT, sem repetir enquanto a zona tiver opção. */
-export function pickCtSetup(mapId: MapId, buy: DemoBuy, rng: Rng): CtSetup {
+export function pickCtSetup(mapId: MapId, buy: DemoBuy, rng: Rng, weigh: (counts: Record<Zone, number>) => number = () => 1): CtSetup {
   const { setups, setupsByBuy } = getDemoPlaybook(mapId).ct;
   const byBuy = setupsByBuy[buy];
   const list = byBuy?.length ? byBuy : setups;
-  const label = list[weightedIndex(rng, list.map((s) => s.share))].k;
+  const label = list[weightedIndex(rng, list.map((s) => s.share * weigh(parseSetup(s.k))))].k;
   const counts = parseSetup(label);
   const holds: CtSetup['holds'] = [];
   for (const zone of ZONES) {
@@ -363,11 +363,13 @@ const TEMPO_LABEL: Record<TrTempo, string> = { fast: 'rápido', mid: 'médio', l
 const SHAPE_LABEL: Record<TrShape, string> = { grouped: 'agrupado', split: 'split', default: 'default', late: 'saída tardia' };
 
 /** Sorteia bomb, ritmo e forma pelas frequências reais daquela compra. Com fixedSite, o bomb já veio do plano. */
-export function pickTrStrat(mapId: MapId, buy: DemoBuy, rng: Rng, fixedSite?: Bomb): TrStrat {
+export function pickTrStrat(mapId: MapId, buy: DemoBuy, rng: Rng, fixedSite?: Bomb, wanted?: TrShape): TrStrat {
   const { tr } = getDemoPlaybook(mapId);
   const site = fixedSite ?? pickKey(tr.plantSite, rng);
   const tempo = pickKey(tr.tempoByBuy[buy] ?? tr.tempoByBuy.gun!, rng);
-  const shape = pickKey(tr.earlyShapeByBuy[buy] ?? tr.earlyShape, rng);
+  const usual = pickKey(tr.earlyShapeByBuy[buy] ?? tr.earlyShape, rng);
+  // A forma do livro sai em metade dos rounds; no resto o IGL varia como nas demos.
+  const shape = wanted && rng() < 0.5 ? wanted : usual;
   const plantTimeSec = samplePlantTime(mapId, site, rng, tempo);
   const routes = entryRoutes(mapId, site);
   const entry = routes.length ? routes[weightedIndex(rng, routes.map((r) => r.share))] : null;

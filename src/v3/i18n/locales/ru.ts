@@ -839,7 +839,7 @@ const catalog: Catalog = {
   "tactics.posicaoDe": "Позиция {nick}",
   "tactics.ritmoDeJogo": "Темп игры",
   "tactics.posturaEconomica": "Экономика",
-  "tactics.oPlanoFicaSalvoNoSave": "План сохраняется в сейве по карте и стороне. Позиции, темп и экономика попадут в движок 3D-матча в следующей интеграции; сейчас на игру влияют тренировки, доминирование, демо, контртактика и вето.",
+  "tactics.oPlanoFicaSalvoNoSave": "Это работает в 3D-матче: с сохранённым планом команда начинает с этих позиций в {ct}% раундов за CT и {tr}% за T. В остальных IGL меняет расстановку, чтобы соперник вас не прочитал. Трое и больше на одном плэнте тянут выход туда.",
   "tactics.planoDaSalvo": "План {displayName} {side} сохранён.",
   "tactics.salvarPlano": "Сохранить план",
   "tactics.voltouAoPadrao": "{displayName} {side}: возврат к стандарту.",
@@ -2713,5 +2713,8 @@ const catalog: Catalog = {
   "tactics.execucao": "Тактика",
   "tactics.chanceDoRound": "шанс в следующем раунде",
   "tactics.voltarSemMudar": "Вернуться без изменений",
+  "tactics.igLivre": "Стандарт карты. Без сохранённого плана позиции каждый раунд выбирает IGL.",
+  "tactics.planoValendo": "Сохранённый план действует на этой стороне.",
+  "playbook.emCampo": "На сервере: сетап меняет позиции игроков и темп. Хозяин плэнта держит свою сторону; отработанные ретейки, гранаты и анти-эко работают только в эти моменты.",
 };
 export default catalog;

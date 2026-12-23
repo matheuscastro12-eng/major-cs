@@ -181,6 +181,8 @@ export interface MotionGoal {
 /** Fora da tela, quem fica tanto atrás da simulação por tanto tempo reaparece no lugar. */
 const CATCH_UP_M = 20;
 const CATCH_UP_SECONDS = 2;
+/** Quem dá meia-volta planta o pé este tanto antes de sair para o outro lado. */
+const TURN_SECONDS = 0.1;
 /** No encontro marcado, à vista, o passo apertado tem teto. */
 const TIGHT_HURRY = 1.2;
 /** Zona morta da abertura lateral para quem está parado, em metros. */
@@ -193,6 +195,8 @@ const HOLD_M = 2;
 const CARRY_PULL = [0, 0.05, 0.1, 0.2, 0.35];
 /** Frações da abertura tentadas pelo `settle`, da inteira para o meio. */
 const SETTLE_K = [1, 0.7, 0.4, 0.15];
+/** Só com a borda da bota apoiada nas de cima: as do meio podem cair em cheio num degrau. */
+const SETTLE_FINE_K = [0.85, 0.55, 0.28, 0.07];
 
 export type Segment = readonly [Point3, Point3];
 
@@ -312,7 +316,7 @@ export class ActorMotion implements ActorState {
   private appear(lane: LanePosition): void {
     this.lane = { ...lane };
     this.legs = [];
-    this.speed = this.lag = this.peek = this.peekSpeed = this.stance = this.combat = this.dance = this.crouch = this.strafeRate = this.travelled = this.behindFor = 0;
+    this.speed = this.lag = this.peek = this.peekSpeed = this.stance = this.combat = this.dance = this.crouch = this.strafeRate = this.travelled = this.behindFor = this.turning = 0;
     this.nudge.x = this.nudge.z = 0;
     this.going = { x: 0, z: 0 };
     this.crouching = false;
@@ -384,11 +388,13 @@ export class ActorMotion implements ActorState {
       let edge: (Point3 & { ground: number }) | null = null;
       // Histerese: parado, tenta antes a fração que serviu no quadro anterior, senão o ponto alterna entre duas.
       const order = this.held && this.lastK < 1 ? [this.lastK, ...SETTLE_K.filter((k) => k !== this.lastK)] : SETTLE_K;
-      for (const k of order) {
+      for (const k of [...order, ...SETTLE_FINE_K]) {
         const to = this.spot({ x: offset.x * k, z: offset.z * k });
         // Consulta barata antes da varredura: sem piso no ponto exato, tenta mais para dentro.
         if (floor && k > 0.15 && floor.heightAt(to.x, to.z, to.y - step, to.y + step) === null) continue;
         const p = slideMove(centre, to, this.solids, this.body);
+        // Deslizou para trás de uma quina: dali o corredor não se vê, e o passo seguinte cortaria a parede.
+        if (!pathClear(centre, p, this.solids, this.thin)) continue;
         const ground = this.standing(p);
         if (ground === null) continue;
         // Com o centro do pé no piso, fica. Só a borda da bota apoiada: vale se não houver nada melhor.
@@ -428,6 +434,8 @@ export class ActorMotion implements ActorState {
 
   /** Metros andados desde que apareceu em cena. */
   private travelled = 0;
+  /** Pé plantado antes de voltar, em segundos que faltam. */
+  private turning = 0;
   /** Segundos fora da tela e longe demais da simulação. */
   private behindFor = 0;
   /** Na tela neste passo: aí o pé tem teto de velocidade. */
@@ -475,7 +483,11 @@ export class ActorMotion implements ActorState {
     this.legs = this.nav.route(this.lane, goal.lane);
     this.lag = this.remaining;
     // A simulação virou o alvo para trás: ninguém dá meia-volta correndo, o pé para antes de voltar.
-    if (this.speed > 0 && this.legs.length && this.heading(this.legs[0]) < 0) this.speed = 0;
+    if (this.speed > 0 && this.legs.length && this.heading(this.legs[0]) < 0) {
+      this.speed = 0;
+      this.turning = TURN_SECONDS;
+    }
+    this.turning = Math.max(0, this.turning - dt);
     const trail = goal.arrived ? 0 : Math.min(MAX_TRAIL_M, goal.trailSec * RUN_SPEED);
     const left = Math.max(0, this.lag - trail);
 
@@ -499,7 +511,7 @@ export class ActorMotion implements ActorState {
     if (!goal.unseen) wanted = Math.min(wanted, KNIFE_SPEED);
     if (goal.every && goal.every > 0.25) wanted = Math.min(wanted, Math.max(0.8, (left / goal.every) * 1.3));
     const stop = goal.engaged && left < 14;
-    if (stop) wanted = 0;
+    if (stop || this.turning > 0) wanted = 0;
     // Arrancada forte no começo e suave perto do topo. Frear tem força constante.
     if (wanted > this.speed) {
       // Atrasado atrás da simulação, a cauda da curva não pode segurar o corpo: vale o empurrão que for maior.
@@ -594,7 +606,7 @@ export class ActorMotion implements ActorState {
     if (goal.knife || this.speed > SHOT_SIDE_SPEED || Math.abs(this.strafeRate) > SHOT_SIDE_SPEED / RUN_SPEED) return false;
     // No spray, o primeiro tiro sai em pé e o corpo desce em seguida. Nem todos agacham sempre.
     // Desce depois que o spray começa: sorteio por rajada, mais provável a cada tiro.
-    if (stop) return motionHash(this.seed, this.burst) < SPRAY_CROUCH[Math.min(2, Math.max(0, this.shots - 1))];
+    if (stop) return motionHash(this.seed, this.burst) < SPRAY_CROUCH[Math.min(2, this.shots)];
     return goal.arrived && left < 0.4 && goal.toEnemy < 34 && motionHash(this.seed + 101, Math.floor(time / 5.2)) < IDLE_CROUCH;
   }
 
@@ -718,7 +730,8 @@ export class ActorMotion implements ActorState {
       if (still && !back && t > 0 && t < 1) {
         const c = { x: from.x + sx * t, y: from.y, z: from.z + sz * t };
         const ground = this.standing(c);
-        if (near - gap(c) >= PROGRESS_M * this.metre && ground !== null && Math.abs(ground - this.at.y) <= this.body.step && pathClear(from, c, solids, thin)) {
+        if (near - gap(c) >= PROGRESS_M * this.metre && ground !== null && Math.abs(ground - this.at.y) <= this.body.step
+          && pathClear(from, c, solids, thin) && pathClear(this.base, c, solids, thin)) {
           this.swept.push([from, c]);
           return this.land({ ...c, ground });
         }
@@ -1286,7 +1299,11 @@ export class SquadMotion {
     m.units.forEach((unit, i) => {
       const a = actors[i];
       if (!a) return;
-      if (a.aim && a.aim.until <= clock) a.aim = null;
+      if (a.aim && a.aim.until <= clock) {
+        a.aim = null;
+        // Rajada acabou: ele levanta antes da próxima.
+        a.motion.shots = 0;
+      }
       if (!unit.alive && a.motion.lane) {
         a.motion.halt();
         Object.assign(a, STILL);

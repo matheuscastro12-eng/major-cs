@@ -839,7 +839,7 @@ const catalog: Catalog = {
   "tactics.posicaoDe": "Posição de {nick}",
   "tactics.ritmoDeJogo": "Ritmo de jogo",
   "tactics.posturaEconomica": "Postura económica",
-  "tactics.oPlanoFicaSalvoNoSave": "O plano fica guardado no save por mapa e lado. Posições, ritmo e economia entram no motor da partida 3D na próxima integração; hoje o que muda o jogo é treino, domínio, demo, contra-tática e veto.",
+  "tactics.oPlanoFicaSalvoNoSave": "Vale na partida 3D: com o plano guardado, a equipa sai destas posições em {ct}% das rondas de CT e {tr}% das de TR. No resto o IGL varia para o rival não decorar. Três ou mais no mesmo bomb puxam a execução para lá.",
   "tactics.planoDaSalvo": "Plano de {displayName} {side} guardado.",
   "tactics.salvarPlano": "Guardar plano",
   "tactics.voltouAoPadrao": "{displayName} {side} voltou ao padrão.",
@@ -2713,5 +2713,8 @@ const catalog: Catalog = {
   "tactics.execucao": "Jogada",
   "tactics.chanceDoRound": "de hipótese na próxima ronda",
   "tactics.voltarSemMudar": "Voltar sem mudar",
+  "tactics.igLivre": "Padrão do mapa. Sem plano guardado, o IGL escolhe as posições em cada ronda.",
+  "tactics.planoValendo": "Plano guardado e a valer neste lado.",
+  "playbook.emCampo": "Em campo: o setup muda onde cada um joga e o ritmo da equipa. O dono do bomb segura aquele lado; retoma, granadas e anti-eco treinados pesam só nesses momentos.",
 };
 export default catalog;

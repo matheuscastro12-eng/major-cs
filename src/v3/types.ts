@@ -294,11 +294,28 @@ export interface LiveUnit {
   age?: number;
   /** Quanto um golpe ruim pesa no humor. Sem ele, 1. */
   tiltFactor?: number;
+  /** Pesam conforme a situação do duelo. Sem eles, só o skill conta. */
+  attributes?: PlayerAttributes;
   /** -100 (tiltado) a +100 (pegando fogo). */
   tilt: number;
   emotionalState: EmotionalState;
   stats: UnitMatchStats;
   playStyles?: PlayStyleId[];
+}
+
+export type CtSetup = '2-1-2' | '1-3-1' | 'AGGRESSIVE_INFO' | 'RETAKE_HEAVY';
+export type TrSetup = 'DEFAULT_CONTROL' | 'FAST_EXEC' | 'SPLIT_MID' | 'LURK_PRESSURE';
+
+/** O que o técnico preparou para um mapa e o time leva para dentro do servidor. */
+export interface TeamBoard {
+  /** Só os lados que o técnico mexeu: jogador → landmark. Nos outros o IGL varia como nas demos. */
+  spots?: Partial<Record<Side, Record<string, string>>>;
+  ctSetup?: CtSetup;
+  trSetup?: TrSetup;
+  /** Dono de cada bomb. */
+  anchors?: { A: string | null; B: string | null };
+  /** Proficiências treinadas, 0..100. */
+  drills?: { utility: number; retake: number; antiEco: number };
 }
 
 export type CoachTimeoutSpeech = 'ACALMAR' | 'COBRAR' | 'MOTIVAR' | 'AJUSTE_FRIO';
@@ -503,6 +520,8 @@ export interface LiveMatchState {
   firstZone?: 'A' | 'M' | 'B';
   /** Alguém já saiu para buscar a primeira briga, e quem foi. */
   firstFightSought?: boolean;
+  /** Fila da execução: quem está esperando e quem já saiu. */
+  queue?: { line: 'MARCH' | 'ENTRY'; waiting: string[]; gone: string[] };
   openerId?: string | null;
   /** Segundos até alguém trocar de posição enquanto o round está parado. */
   shuffleInSec?: number;
@@ -532,6 +551,8 @@ export interface LiveMatchState {
   rivalTeamwork?: TeamworkBonus;
   /** Livro de táticas do usuário neste mapa, em pontos percentuais por situação. */
   playbook?: { ct: number; tr: number; pistol: number; antiEco: number };
+  /** Prancheta, livro e treino do usuário neste mapa. */
+  board?: TeamBoard;
   /** 0 = sem psicólogo. */
   psychologistLevel: number;
   /** Pontos percentuais da fala do coach enquanto coachSpeechRounds > 0. */

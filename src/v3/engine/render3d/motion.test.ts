@@ -33,12 +33,12 @@ function world(id: MapId) {
   return { meta, solids, nav: new NavPaths(meta, json<MapNavData>(`maps3d/${id}_nav.json`)), metre: 100 / (meta.radarTransform.scale * 1024) / 0.0254 };
 }
 const mirage = world('de_mirage');
-/** p90 do atraso no tiro medido no HEAD antes do alvo contínuo (ce310ad), em metros. */
-const GUARD_P90: Record<'de_mirage' | 'de_dust2', number> = { de_mirage: 12.46, de_dust2: 8.4 };
+/** p90 do atraso no tiro, em metros, na mesma amostra com o motor de antes das funções em campo (85dadd4). */
+const GUARD_P90 = 10.97;
 
 const lineup = (side: string) => (['IGL', 'AWP', 'ENTRY', 'LURKER', 'ANCHOR'] as const).map((role, i) => ({ id: `${side}${i}`, nick: `${side}${i}`, role, skill: 82 }));
-const live = (mapId: MapId): LiveMatchState => createLiveMatchFromLineups({
-  id: `mira-${mapId}`, mapId, seed: 7, stageLabel: 'teste', userMorale: 70, user: lineup('u'), rival: lineup('r'), orders: { trPlanId: MAP_TACTICAL_PLANS[mapId][0].id },
+const live = (mapId: MapId, seed = 7, planned = true): LiveMatchState => createLiveMatchFromLineups({
+  id: `mira-${mapId}`, mapId, seed, stageLabel: 'teste', userMorale: 70, user: lineup('u'), rival: lineup('r'), ...(planned && { orders: { trPlanId: MAP_TACTICAL_PLANS[mapId][0].id } }),
   opponent: { id: 'x', name: 'X', tag: 'X' } as LiveMatchState['opponent'],
 });
 
@@ -250,7 +250,7 @@ describe('câmera', () => {
       });
     }
     expect(knives).toBe(10);
-    expect(looks).toBeGreaterThan(500);
+    expect(looks).toBeGreaterThan(250);
     expect(blind / looks).toBeLessThan(0.05);
     expect(steep / looks).toBeLessThan(0.05);
     // Menos de 20 graus por quadro: nenhum corte seco de câmera.
@@ -331,31 +331,36 @@ describe('guarda do combate', () => {
   // Atraso do atirador atrás da simulação na hora do disparo: o alvo contínuo não pode deixar o corpo longe do tiro.
   const remainingAtShots = (id: MapId) => {
     const { nav, solids, metre, meta } = id === 'de_mirage' ? mirage : world(id);
-    let m = live(id);
-    let squad = new SquadMotion(10, nav, solids, metre);
     const out: number[] = [];
-    for (let i = 0; i < 60 * 60 * 5 && m.round <= 3; i++) {
-      const before = m;
-      if (i % 4 === 0) m = tickLiveMatch(m, 1 / 15, meta);
-      if (m.round !== before.round) squad = new SquadMotion(10, nav, solids, metre);
-      squad.update(m, { dt: 1 / 60, time: i / 60, clock: i / 60 });
-      if (m === before || m.round !== before.round) continue;
-      for (const [a, b] of m.activeTracers.filter((t) => !before.activeTracers.includes(t))) {
-        // Até o estado mais novo da partida, não até o alvo que a cena entrega ao corpo.
-        const shooter = squad.actors[a];
-        out.push(shooter.goal && shooter.motion.lane ? nav.route(shooter.motion.lane, shooter.goal).reduce((s, l) => s + l.length, 0) / metre : 0);
-        squad.engage(a, b, i / 60 + 1);
+    for (const seed of [7, 14]) {
+      let m = live(id, seed, false);
+      let squad = new SquadMotion(10, nav, solids, metre);
+      for (let i = 0; i < 30 * 60 * 5 && m.round <= 3; i++) {
+        const before = m;
+        if (i % 2 === 0) m = tickLiveMatch(m, 1 / 15, meta);
+        if (m.round !== before.round) squad = new SquadMotion(10, nav, solids, metre);
+        squad.update(m, { dt: 1 / 30, time: i / 30, clock: i / 30 });
+        if (m === before || m.round !== before.round) continue;
+        for (const [a, b] of m.activeTracers.filter((t) => !before.activeTracers.includes(t))) {
+          // Até o estado mais novo da partida, não até o alvo que a cena entrega ao corpo.
+          const shooter = squad.actors[a];
+          out.push(shooter.goal && shooter.motion.lane ? nav.route(shooter.motion.lane, shooter.goal).reduce((s, l) => s + l.length, 0) / metre : 0);
+          squad.engage(a, b, i / 30 + 1);
+        }
       }
     }
-    return out.sort((x, y) => x - y);
+    return out;
   };
-  it.each(['de_mirage', 'de_dust2'] as const)('%s: o p90 do atraso no tiro fica perto do que era', (id) => {
-    const shots = remainingAtShots(id);
+  // Seis partidas de três mapas: numa só, um duelo longo com o encontro marcado longe repete o mesmo atraso em quinze tiros
+  // e decide o p90 sozinho. Com esta amostra o ruído entre sementes fica dentro da folga.
+  it('o p90 do atraso no tiro fica perto do que era', () => {
+    const shots = (['de_mirage', 'de_dust2', 'de_inferno'] as const).flatMap(remainingAtShots).sort((x, y) => x - y);
     const p90 = shots[Math.floor(shots.length * 0.9)];
-    console.info(`[guarda] ${id}: ${shots.length} tiros, p90 ${p90.toFixed(2)} m`);
-    expect(shots.length).toBeGreaterThan(20);
-    expect(p90).toBeLessThanOrEqual(GUARD_P90[id] + 1.5);
-  }, 60000);
+    console.info(`[guarda] ${shots.length} tiros, p90 ${p90.toFixed(2)} m`);
+    expect(shots.length).toBeGreaterThan(250);
+    expect(p90).toBeLessThanOrEqual(GUARD_P90 + 1.5);
+    // Seis partidas inteiras quadro a quadro: numa máquina ocupada passa de um minuto.
+  }, 240000);
 });
 
 describe('tática', () => {

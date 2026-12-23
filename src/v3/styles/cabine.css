@@ -5083,6 +5083,26 @@ input::placeholder {
   min-height: 60px;
   padding-block: 12px;
 }
+.fm-board-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+}
+.fm-board-state::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  opacity: 0.7;
+}
+.fm-board-state[data-on]::before {
+  background: currentColor;
+  opacity: 1;
+}
 .fm-note {
   color: var(--gray);
   font: 400 13px/1.45 var(--sans);

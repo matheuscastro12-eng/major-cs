@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LiveMatchState, MapMeta } from '../types.ts';
-import { createCoach } from './coach.ts';
+import { COACH_CHOICES, createCoach } from './coach.ts';
 import { skipAhead } from './fastForward.ts';
 import type { SkipTarget } from './fastForward.ts';
 import { advanceReel } from './highlightReel.ts';
@@ -63,7 +63,7 @@ describe('pular', () => {
     expect(asked.status).toBe('ASK');
     expect(asked.match.coach!.pending).not.toBeNull();
     const kind = asked.match.coach!.pending!.kind;
-    const answered = answerCoachDecision(asked.match, kind === 'PISTOL_PERDIDO' ? 'GUARDAR' : kind === 'SEQUENCIA' ? 'ESFRIAR' : 'CONTROLE');
+    const answered = answerCoachDecision(asked.match, COACH_CHOICES[kind].assistant);
     expect(answered.coach!.pending).toBeNull();
     expect(skipAhead(answered, 'ROUND', answered.round, tick, Infinity, assistant).status).toBe('DONE');
   });

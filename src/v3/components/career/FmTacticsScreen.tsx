@@ -298,6 +298,9 @@ function Board({
           />
         )}
       </div>
+      <p className="fm-board-state" data-on={F.hasFmSidePlan(s, map, side) || undefined}>
+        {F.hasFmSidePlan(s, map, side) ? t("tactics.planoValendo") : t("tactics.igLivre")}
+      </p>
       <p className="fm-hint" aria-live="polite">
         {active ? t("tactics.escolhaONovoPontoDeNo", { nick: starters.find((p) => p.id === active)?.nick }) : said || t("tactics.toqueNumJogadorParaMoverA")}
       </p>
@@ -378,7 +381,7 @@ function Board({
           ))}
           <small>{td(ECONOMY.find(([k]) => k === plan.economy)?.[2])}</small>
         </fieldset>
-        <p className="fm-note">{t("tactics.oPlanoFicaSalvoNoSave")}</p>
+        <p className="fm-note">{t("tactics.oPlanoFicaSalvoNoSave", { ct: Math.round(F.BOARD_ROUNDS.CT * 100), tr: Math.round(F.BOARD_ROUNDS.TR * 100) })}</p>
         <div className="flex">
           <button
             className="action"

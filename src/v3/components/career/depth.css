@@ -95,3 +95,6 @@
 .depth .dline + h2 {
   margin-top: 18px;
 }
+.depth select {
+  max-width: 100%;
+}

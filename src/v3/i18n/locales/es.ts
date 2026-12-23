@@ -839,7 +839,7 @@ const catalog: Catalog = {
   "tactics.posicaoDe": "Posición de {nick}",
   "tactics.ritmoDeJogo": "Ritmo de juego",
   "tactics.posturaEconomica": "Postura económica",
-  "tactics.oPlanoFicaSalvoNoSave": "El plan se guarda en la partida por mapa y lado. Posiciones, ritmo y economía entrarán en el motor de la partida 3D en la próxima integración; hoy lo que cambia el juego es entrenamiento, dominio, demo, contratáctica y veto.",
+  "tactics.oPlanoFicaSalvoNoSave": "Cuenta en la partida 3D: con el plan guardado, el equipo sale de estas posiciones en el {ct}% de las rondas de CT y el {tr}% de las de TR. En el resto el IGL varía para que el rival no te lea. Tres o más en un sitio llevan la ejecución hacia allí.",
   "tactics.planoDaSalvo": "Plan de {displayName} {side} guardado.",
   "tactics.salvarPlano": "Guardar plan",
   "tactics.voltouAoPadrao": "{displayName} {side} volvió al estándar.",
@@ -2713,5 +2713,8 @@ const catalog: Catalog = {
   "tactics.execucao": "Jugada",
   "tactics.chanceDoRound": "de probabilidad en la próxima ronda",
   "tactics.voltarSemMudar": "Volver sin cambios",
+  "tactics.igLivre": "Predeterminado del mapa. Sin plan guardado, el IGL elige las posiciones en cada ronda.",
+  "tactics.planoValendo": "Plan guardado y activo en este lado.",
+  "playbook.emCampo": "En el servidor: el setup cambia dónde juega cada uno y el ritmo del equipo. El dueño del sitio defiende ese lado; retomas, granadas y anti-eco entrenados pesan solo en esos momentos.",
 };
 export default catalog;

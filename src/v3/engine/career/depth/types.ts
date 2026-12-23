@@ -1,5 +1,5 @@
 // Contrato dos seis sistemas de profundidade da carreira. Tudo mora em FmCareerState.depth e passa por JSON.
-import type { MapId, Side } from '../../../types.ts';
+import type { CtSetup, TrSetup, MapId, Side } from '../../../types.ts';
 import type { MapZone, StaffRole } from '../types.ts';
 
 // ─── 1. Olheiros ─────────────────────────────────────────────────────────────
@@ -134,8 +134,7 @@ export interface LockerRoomSnapshot {
 
 // ─── 3. Livro de táticas ─────────────────────────────────────────────────────
 
-export type CtSetup = '2-1-2' | '1-3-1' | 'AGGRESSIVE_INFO' | 'RETAKE_HEAVY';
-export type TrSetup = 'DEFAULT_CONTROL' | 'FAST_EXEC' | 'SPLIT_MID' | 'LURK_PRESSURE';
+export type { CtSetup, TrSetup };
 export type PistolProtocol = 'EXECUCAO_RAPIDA' | 'DEFAULT_ESPACADO' | 'STACK_SURPRESA';
 export type AntiEcoProtocol = 'DISTANCIA' | 'AGRESSIVO' | 'UTILITARIA_PESADA';
 

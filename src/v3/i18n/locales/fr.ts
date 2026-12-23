@@ -839,7 +839,7 @@ const catalog: Catalog = {
   "tactics.posicaoDe": "Position de {nick}",
   "tactics.ritmoDeJogo": "Rythme de jeu",
   "tactics.posturaEconomica": "Stratégie économique",
-  "tactics.oPlanoFicaSalvoNoSave": "Le plan est enregistré dans la save par map et par côté. Positions, rythme et économie entreront dans le moteur du match 3D à la prochaine intégration ; aujourd’hui, ce qui change le jeu, c’est l’entraînement, la maîtrise, la démo, la contre-tactique et le veto.",
+  "tactics.oPlanoFicaSalvoNoSave": "Cela compte dans le match 3D : plan enregistré, l’équipe part de ces positions dans {ct} % des rounds CT et {tr} % des rounds T. Le reste du temps, l’IGL varie pour ne pas être lu. Trois joueurs ou plus sur un site y attirent l’exécution.",
   "tactics.planoDaSalvo": "Plan {displayName} {side} enregistré.",
   "tactics.salvarPlano": "Enregistrer le plan",
   "tactics.voltouAoPadrao": "{displayName} {side} revenu par défaut.",
@@ -2713,5 +2713,8 @@ const catalog: Catalog = {
   "tactics.execucao": "Stratégie",
   "tactics.chanceDoRound": "de chance au prochain round",
   "tactics.voltarSemMudar": "Revenir sans changer",
+  "tactics.igLivre": "Par défaut. Sans plan enregistré, l’IGL choisit les positions à chaque round.",
+  "tactics.planoValendo": "Plan enregistré et actif de ce côté.",
+  "playbook.emCampo": "Sur le serveur : le setup change la place de chacun et le rythme. Le responsable du site tient ce côté ; retakes, grenades et anti-éco travaillés ne comptent que dans ces moments.",
 };
 export default catalog;

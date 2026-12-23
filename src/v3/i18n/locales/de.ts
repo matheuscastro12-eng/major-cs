@@ -839,7 +839,7 @@ const catalog: Catalog = {
   "tactics.posicaoDe": "Position von {nick}",
   "tactics.ritmoDeJogo": "Spieltempo",
   "tactics.posturaEconomica": "Wirtschaft",
-  "tactics.oPlanoFicaSalvoNoSave": "Der Plan wird pro Map und Seite im Spielstand gespeichert. Positionen, Tempo und Wirtschaft kommen mit dem nächsten Update in die 3D-Engine; aktuell zählen Training, Map-Stärke, Demo, Konter-Taktik und Veto.",
+  "tactics.oPlanoFicaSalvoNoSave": "Zählt im 3D-Match: Mit gespeichertem Plan startet das Team in {ct}% der CT-Runden und {tr}% der T-Runden von diesen Positionen. Sonst variiert der IGL, damit der Gegner euch nicht liest. Drei oder mehr an einem Spot ziehen den Execute dorthin.",
   "tactics.planoDaSalvo": "Plan für {displayName} {side} gespeichert.",
   "tactics.salvarPlano": "Plan speichern",
   "tactics.voltouAoPadrao": "{displayName} {side} auf Standard zurückgesetzt.",
@@ -2713,5 +2713,8 @@ const catalog: Catalog = {
   "tactics.execucao": "Spielzug",
   "tactics.chanceDoRound": "Chance in der nächsten Runde",
   "tactics.voltarSemMudar": "Ohne Änderung zurück",
+  "tactics.igLivre": "Map-Standard. Ohne gespeicherten Plan wählt der IGL jede Runde die Positionen.",
+  "tactics.planoValendo": "Gespeicherter Plan auf dieser Seite aktiv.",
+  "playbook.emCampo": "Auf dem Server: Das Setup ändert Positionen und Tempo. Der Site-Anker hält seine Seite; trainierte Retakes, Granaten und Anti-Eco zählen nur in diesen Momenten.",
 };
 export default catalog;

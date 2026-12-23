@@ -839,7 +839,7 @@ const catalog: Catalog = {
   "tactics.posicaoDe": "{nick}'s position",
   "tactics.ritmoDeJogo": "Tempo",
   "tactics.posturaEconomica": "Economy stance",
-  "tactics.oPlanoFicaSalvoNoSave": "The plan is saved per map and side. Positions, tempo and economy will feed the 3D match engine in the next integration; for now, practice, map mastery, demo, counter-strat and veto are what change the game.",
+  "tactics.oPlanoFicaSalvoNoSave": "This counts in the 3D match: with a saved plan the team starts from these spots in {ct}% of CT rounds and {tr}% of T rounds. In the rest your IGL mixes it up so the rival can't read you. Three or more on one site pull the execute there.",
   "tactics.planoDaSalvo": "{displayName} {side} plan saved.",
   "tactics.salvarPlano": "Save plan",
   "tactics.voltouAoPadrao": "{displayName} {side} reset to default.",
@@ -2713,5 +2713,8 @@ const catalog: Catalog = {
   "tactics.execucao": "Play",
   "tactics.chanceDoRound": "chance next round",
   "tactics.voltarSemMudar": "Go back unchanged",
+  "tactics.igLivre": "Map default. With no saved plan, your IGL picks the spots each round.",
+  "tactics.planoValendo": "Saved plan active on this side.",
+  "playbook.emCampo": "On the server: the setup changes where each player stands and the team's pace. The site owner holds that side; practiced retakes, utility and anti-eco count only in those moments.",
 };
 export default catalog;

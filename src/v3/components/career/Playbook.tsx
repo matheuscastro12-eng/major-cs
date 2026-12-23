@@ -65,6 +65,7 @@ export default function Playbook({
           ))}
         </div>
         <Meter label={mapName(map)} value={b.familiarity} />
+        <p className="fm-note">{t("playbook.emCampo")}</p>
         <div className="dline">
           {field(t("playbook.setupCt"), F.CT_SETUPS, b.ctSetup, (ctSetup) => ({
             ctSetup,

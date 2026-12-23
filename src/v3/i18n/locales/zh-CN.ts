@@ -839,7 +839,7 @@ const catalog: Catalog = {
   "tactics.posicaoDe": "{nick}的站位",
   "tactics.ritmoDeJogo": "比赛节奏",
   "tactics.posturaEconomica": "经济策略",
-  "tactics.oPlanoFicaSalvoNoSave": "计划按地图和阵营保存在存档中。站位、节奏和经济将在下次整合时接入3D比赛引擎；目前影响比赛的是训练、熟练度、Demo、反制战术和BP。",
+  "tactics.oPlanoFicaSalvoNoSave": "在3D比赛中生效：保存计划后，队伍在{ct}%的CT回合和{tr}%的T回合按这些站位开局。其余回合由指挥变化，避免被对手读透。同一包点放三人或以上，进攻会偏向那里。",
   "tactics.planoDaSalvo": "{displayName} {side}计划已保存。",
   "tactics.salvarPlano": "保存计划",
   "tactics.voltouAoPadrao": "{displayName} {side}已恢复默认。",
@@ -2713,5 +2713,8 @@ const catalog: Catalog = {
   "tactics.execucao": "战术",
   "tactics.chanceDoRound": "下一回合胜率",
   "tactics.voltarSemMudar": "不改动返回",
+  "tactics.igLivre": "地图默认站位。未保存计划时，每回合由指挥决定站位。",
+  "tactics.planoValendo": "此阵营的已保存计划正在生效。",
+  "playbook.emCampo": "赛场上：布置会改变每个人的站位和节奏。包点负责人守住那一侧；训练过的回防、道具和反ECO只在对应时刻起作用。",
 };
 export default catalog;

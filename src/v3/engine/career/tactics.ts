@@ -1,6 +1,7 @@
 // Prancheta do treinador: posições por mapa e lado, ritmo, economia e diretrizes de veto.
 import { MAP_IDS, MAP_UNIT_POSITIONS } from '../../data/maps.ts';
-import type { MapId, Side } from '../../types.ts';
+import type { MapId, Side, TeamBoard } from '../../types.ts';
+import { getMapPlaybook } from './depth/playbook.ts';
 import { getUserClub, startersOf } from './shared.ts';
 import type { FmCareerState, FmMapTag, FmSidePlan, FmTactics } from './types.ts';
 
@@ -27,6 +28,20 @@ export function resolveFmSidePlan(state: FmCareerState, mapId: MapId, side: Side
     assignments[p.id] = custom && valid.has(custom) ? custom : base[i % base.length];
   });
   return { assignments, pace: saved?.pace ?? 'PADRAO', economy: saved?.economy ?? 'EQUILIBRADA' };
+}
+
+/** O técnico já mexeu neste lado? Sem isso o IGL varia as posições como nas demos. */
+export const hasFmSidePlan = (state: FmCareerState, mapId: MapId, side: Side): boolean => !!getFmTactics(state).byMap[mapId]?.[side];
+
+/** Prancheta, livro e treino que o time leva para a partida 3D deste mapa. */
+export function resolveTeamBoard(state: FmCareerState, mapId: MapId): TeamBoard {
+  const { ctSetup, trSetup, ctAnchors } = getMapPlaybook(state, mapId);
+  const { utility, retake, antiEco } = state.weeklyPlan.proficiency;
+  const sides = (['TR', 'CT'] as const).filter((side) => hasFmSidePlan(state, mapId, side));
+  return {
+    ctSetup, trSetup, anchors: ctAnchors, drills: { utility, retake, antiEco },
+    ...(sides.length > 0 && { spots: Object.fromEntries(sides.map((side) => [side, resolveFmSidePlan(state, mapId, side).assignments])) }),
+  };
 }
 
 /** Grava o plano de um lado. IDs que não são titulares saem do plano. */
