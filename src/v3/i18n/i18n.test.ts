@@ -116,6 +116,18 @@ describe("estado do idioma", () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
+  it("trocar o idioma não devolve número nem dinheiro no formato velho", async () => {
+    const { i18n } = await boot(["en-US"]);
+    i18n.setLocale("en");
+    expect(i18n.formatNumber(1234.5)).toBe("1,234.5");
+    expect(i18n.formatCurrency(4750)).toBe("$4,750");
+    i18n.setLocale("pt-BR");
+    expect(i18n.formatNumber(1234.5)).toBe("1.234,5");
+    expect(i18n.formatCurrency(4750)).toMatch(/^US\$\s?4\.750$/);
+    i18n.setLocale("en");
+    expect(i18n.formatNumber(1234.5)).toBe("1,234.5");
+    expect(i18n.formatNumber(0.5, { style: "percent" })).toBe("50%");
+  });
   it("abre no idioma do navegador e marca o html", async () => {
     const { i18n } = await boot(["ja-JP"]);
     expect(i18n.getLocale()).toBe("ja");
