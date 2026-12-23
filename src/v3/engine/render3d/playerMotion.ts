@@ -155,6 +155,14 @@ const CATCH_UP_M = 20;
 const CATCH_UP_SECONDS = 2;
 /** No encontro marcado, à vista, o passo apertado tem teto. */
 const TIGHT_HURRY = 1.2;
+/** Zona morta da abertura lateral para quem está parado, em metros. */
+const STILL_M = 0.015;
+/** Parado, o pé só se mexe para ganhar ao menos isto rumo à abertura. */
+const PROGRESS_M = 0.002;
+/** Segurando o lugar com o corredor andando, o pé não fica mais longe que isto do meio. */
+const HOLD_M = 2;
+/** Frações da abertura tentadas pelo `settle`, da inteira para o meio. */
+const SETTLE_K = [1, 0.7, 0.4, 0.15];
 
 export type Segment = readonly [Point3, Point3];
 
@@ -268,6 +276,7 @@ export class ActorMotion implements ActorState {
     this.legs = [];
     this.speed = this.lag = this.peek = this.peekSpeed = this.stance = this.combat = this.dance = this.crouch = this.strafeRate = this.travelled = this.behindFor = 0;
     this.nudge.x = this.nudge.z = 0;
+    this.going = { x: 0, z: 0 };
     this.crouching = false;
     this.swept.length = 0;
     this.base = this.nav.at(lane.from, lane.to, lane.t);
@@ -333,7 +342,9 @@ export class ActorMotion implements ActorState {
       const { floor } = this.solids;
       const { step } = this.body;
       let edge: (Point3 & { ground: number }) | null = null;
-      for (const k of [1, 0.7, 0.4, 0.15]) {
+      // Histerese: parado, tenta antes a fração que serviu no quadro anterior, senão o ponto alterna entre duas.
+      const order = this.held && this.lastK < 1 ? [this.lastK, ...SETTLE_K.filter((k) => k !== this.lastK)] : SETTLE_K;
+      for (const k of order) {
         const to = this.spot({ x: offset.x * k, z: offset.z * k });
         // Consulta barata antes da varredura: sem piso no ponto exato, tenta mais para dentro.
         if (floor && k > 0.15 && floor.heightAt(to.x, to.z, to.y - step, to.y + step) === null) continue;
@@ -341,13 +352,20 @@ export class ActorMotion implements ActorState {
         const ground = this.standing(p);
         if (ground === null) continue;
         // Com o centro do pé no piso, fica. Só a borda da bota apoiada: vale se não houver nada melhor.
-        if (!floor || floor.heightAt(p.x, p.z, ground - 0.05, ground + 0.05) !== null) return { ...p, ground };
+        if (!floor || floor.heightAt(p.x, p.z, ground - 0.05, ground + 0.05) !== null) {
+          this.lastK = k;
+          return { ...p, ground };
+        }
         edge ??= { ...p, ground };
       }
       if (edge) return edge;
     }
     return this.middle(centre);
   }
+
+  /** Fração da abertura que coube no último `settle`, e se o corredor está parado neste passo. */
+  private lastK = 1;
+  private held = false;
 
   private land({ ground, ...foot }: Point3 & { ground: number }): void {
     this.foot = foot;
@@ -415,6 +433,8 @@ export class ActorMotion implements ActorState {
     const { metre } = this;
     this.legs = this.nav.route(this.lane, goal.lane);
     this.lag = this.remaining;
+    // A simulação virou o alvo para trás: ninguém dá meia-volta correndo, o pé para antes de voltar.
+    if (this.speed > 0 && this.legs.length && this.heading(this.legs[0]) < 0) this.speed = 0;
     const trail = goal.arrived ? 0 : Math.min(MAX_TRAIL_M, goal.trailSec * RUN_SPEED);
     const left = Math.max(0, this.lag - trail);
 
@@ -452,16 +472,34 @@ export class ActorMotion implements ActorState {
     this.travelled += distance / metre;
     distance /= hops;
     const before = { x: this.at.x, z: this.at.z };
+    const baseBefore = { x: this.base.x, z: this.base.z };
     const slide = this.sidestep(goal, stop, left, time, dt) / hops;
     for (let i = 0; i < hops; i++) {
       this.walk(distance);
       this.shift(dt / hops, slide);
     }
+    const moved = Math.hypot(this.base.x - baseBefore.x, this.base.z - baseBefore.z);
+    if (moved > 1e-6) this.going = { x: (this.base.x - baseBefore.x) / moved, z: (this.base.z - baseBefore.z) / moved };
     const side = this.peekAxis();
     const across = ((this.at.x - before.x) * side.x + (this.at.z - before.z) * side.z) / metre / dt;
     this.strafeRate += (clamp(across / RUN_SPEED, -1, 1) - this.strafeRate) * (1 - Math.exp(-14 * dt));
     this.crouching = this.wantsCrouch(goal, stop, left, time);
     this.crouch += (Number(this.crouching) - this.crouch) * (1 - Math.exp(-11 * dt));
+  }
+
+  /** Pé antes do último passo, para perceber o vaivém. */
+  private last = { x: 0, z: 0 };
+
+  /** Direção do último passo pelo corredor, para perceber a meia-volta. */
+  private going = { x: 0, z: 0 };
+
+  /** Cosseno entre o trecho que começa agora e o sentido em que ele vinha andando (0 sem sentido anterior). */
+  private heading(leg: RouteLeg): number {
+    const a = this.nav.at(leg.from, leg.to, leg.t0);
+    const b = this.nav.at(leg.from, leg.to, leg.t0 + (leg.t1 - leg.t0) * Math.min(1, (0.05 * this.metre) / Math.max(leg.length, 1e-9)));
+    const [x, z] = [b.x - a.x, b.z - a.z];
+    const size = Math.hypot(x, z);
+    return size > 0 ? (x * this.going.x + z * this.going.z) / size : 0;
   }
 
   /** Passo lateral deste quadro, de -1 a 1 do peek cheio. Acelera, planta e troca de lado como quem aperta A e D. */
@@ -544,6 +582,14 @@ export class ActorMotion implements ActorState {
     return null;
   }
 
+  /** O pé atual ainda serve com o corredor onde está agora: perto, à vista do meio e no mesmo piso. */
+  private holds(foot: Point3): boolean {
+    const centre = { x: this.base.x, y: this.base.y, z: this.base.z };
+    if (Math.hypot(foot.x - centre.x, foot.z - centre.z) > HOLD_M * this.metre || !pathClear(centre, foot, this.solids, this.thin)) return false;
+    const ground = this.standing(foot);
+    return ground !== null && Math.abs(ground - this.at.y) < 1e-6;
+  }
+
   /** Leva o corpo para o corredor mais a abertura lateral, por um caminho que não toca em parede, e pisa no chão. */
   private shift(dt: number, slide: number): void {
     const { solids, thin, nav, foot: from } = this;
@@ -567,7 +613,23 @@ export class ActorMotion implements ActorState {
         [dx, dz] = [dx * s, dz * s];
       }
     }
+    this.held = this.base.x === before.x && this.base.z === before.z && this.base.y === before.y;
     const spot = this.settle({ x: this.offset.x + dx, z: this.offset.z + dz });
+    this.held = false;
+    // Só sai do lugar se chegar mais perto de onde quer estar (corredor mais abertura, já com o peek). Contra a parede ou a
+    // beirada o ponto possível alterna entre duas respostas do `settle` e do deslize; ficar onde está, enquanto ainda é
+    // um lugar válido, é o que deixa o pé imóvel em vez de vibrar.
+    const gap = (p: Point3) => Math.hypot(this.base.x + open.x - p.x, this.base.z + open.z - p.z);
+    const still = this.base.x === before.x && this.base.z === before.z && this.base.y === before.y;
+    const near = gap(from);
+    if (near < STILL_M * this.metre && still) return;
+    // Voltar no sentido contrário ao último passo pede um ganho maior: sem isso, duas saídas da parede se alternam.
+    const back = (spot.x - from.x) * (from.x - this.last.x) + (spot.z - from.z) * (from.z - this.last.z) < 0;
+    this.last = { x: from.x, z: from.z };
+    if (near - gap(spot) < (back ? STILL_M : PROGRESS_M) * this.metre && (still || this.holds(from))) {
+      this.offset = { x: from.x - this.base.x, z: from.z - this.base.z };
+      return;
+    }
     const move = (to: Point3 & { ground: number }, ...via: Point3[]) => {
       let a: Point3 = from;
       const short = this.stride([from, ...via, to], dt);
