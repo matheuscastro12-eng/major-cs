@@ -189,6 +189,8 @@ const STILL_M = 0.015;
 const PROGRESS_M = 0.002;
 /** Segurando o lugar com o corredor andando, o pé não fica mais longe que isto do meio. */
 const HOLD_M = 2;
+/** Quanto o pé carregado pelo corredor se aproxima do meio quando a parede tapa o passo, em fração do afastamento. */
+const CARRY_PULL = [0, 0.05, 0.1, 0.2, 0.35];
 /** Frações da abertura tentadas pelo `settle`, da inteira para o meio. */
 const SETTLE_K = [1, 0.7, 0.4, 0.15];
 
@@ -677,18 +679,31 @@ export class ActorMotion implements ActorState {
     if (near < STILL_M * this.metre && still) return;
     // Voltar no sentido contrário ao último passo pede um ganho maior: sem isso, duas saídas da parede se alternam.
     const back = (spot.x - from.x) * (from.x - this.last.x) + (spot.z - from.z) * (from.z - this.last.z) < 0;
+    const step = { x: from.x - this.last.x, z: from.z - this.last.z };
     this.last = { x: from.x, z: from.z };
     // Segurar com o corredor andando é segurar a abertura, não o pé: o lugar de ficar anda o passo do corredor. Pé
     // cravado aqui deixava o corpo parado num quadro e com o passo dobrado no seguinte, aos degraus de 30 Hz. Só corrida
-    // (acima de 2,5 m/s) no sentido do passo anterior: o vaivém miúdo do corredor continua segurando o pé onde está.
+    // (acima de 2,5 m/s, ou freando dela com o pé já em movimento) no sentido do passo anterior: o vaivém miúdo do
+    // corredor continua segurando o pé onde está.
     const [wx, wz] = [this.base.x - before.x, this.base.z - before.z];
+    const pace = Math.hypot(wx, wz);
+    const rolling = pace > 0.6 * dt * this.metre && step.x * wx + step.z * wz > 0.5 * pace * pace;
+    const running = (pace > 2.5 * dt * this.metre || rolling) && wx * this.going.x + wz * this.going.z > 0;
     let carried: (Point3 & { ground: number }) | null = null;
-    if (Math.hypot(wx, wz) > 2.5 * dt * this.metre && wx * this.going.x + wz * this.going.z > 0) {
-      const p = { x: from.x + wx, y: from.y + this.base.y - before.y, z: from.z + wz };
-      const ground = this.standing(p);
-      if (ground !== null && Math.abs(ground - this.at.y) <= this.body.step && pathClear(from, p, solids, thin)
+    if (running) {
+      // Se a parede tapa o passo, o pé chega mais para o meio do corredor só o quanto precisa para caber.
+      for (const pull of CARRY_PULL) {
+        const p = {
+          x: from.x + wx + (before.x - from.x) * pull, y: from.y + this.base.y - before.y + (before.y - from.y) * pull,
+          z: from.z + wz + (before.z - from.z) * pull,
+        };
+        if (pull && Math.hypot(p.x - from.x, p.z - from.z) > (this.speed * 1.1 + SIDE_SPEED) * dt * this.metre) break;
+        const ground = this.standing(p);
         // O pé carregado continua ao alcance do meio do corredor, como o que sai do `settle`: o desvio pela quina depende disso.
-        && pathClear(this.base, p, solids, thin)) carried = { ...p, ground };
+        if (ground === null || Math.abs(ground - this.at.y) > this.body.step || !pathClear(from, p, solids, thin) || !pathClear(this.base, p, solids, thin)) continue;
+        carried = { ...p, ground };
+        break;
+      }
     }
     if (carried && gap(carried) - gap(spot) < PROGRESS_M * this.metre) {
       this.swept.push([from, carried]);
