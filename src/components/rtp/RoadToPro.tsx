@@ -148,6 +148,11 @@ export function RoadToPro({ onExit, demo = false, onUpgrade }: { onExit: () => v
   // BATIA nela sem saber de quantos. Roda 1x por sessão (dedupe no track).
   useEffect(() => { if (demo) trackRtpDemo('open'); }, [demo]);
 
+  // form_submit: preencheu a ficha e clicou 'Começar carreira', ANTES da
+  // peneira. Parte a perda de 53% entre open→created em dois pedaços (ficha
+  // vs. peneira) — sem isto os dois ficavam somados no mesmo número.
+  const handleFormSubmit = () => { if (demo) trackRtpDemo('form_submit'); };
+
   const handleCreated = (next: RoadToProSave) => {
     setSaveError(!saveRtp(next));
     setSave(loadRtp()); // recarrega já estampado (createdAt/_v)
@@ -200,7 +205,7 @@ export function RoadToPro({ onExit, demo = false, onUpgrade }: { onExit: () => v
   if (!save && !booted) return null;
 
   if (!save) {
-    return <RTPCreate onExit={onExit} onCreated={handleCreated} />;
+    return <RTPCreate onExit={onExit} onCreated={handleCreated} onFormSubmit={handleFormSubmit} />;
   }
   // Carreira encerrada (aposentadoria): tela de legado. Tem prioridade sobre tudo.
   if (save.retired) {

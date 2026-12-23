@@ -35,8 +35,10 @@ const ALLOWED_TYPES = new Set([
   'checkout_error',   // {src, method, reason} — beginCheckout()/beginPix() rejeitou
   'signup_start',     // {src} — submit do cadastro pré-pagamento
   'signup_done',      // {src} — cadastro criado (rtm_pending_signups/conta)
-  // funil da DEMO do Road to Pro (iter47): {step: 'open'|'created'|'week', week?}
-  // — o denominador que faltava pra medir a conversão da demo grátis
+  // funil da DEMO do Road to Pro (iter47): {step: 'open'|'form_submit'|'created'|'week', week?}
+  // — o denominador que faltava pra medir a conversão da demo grátis.
+  // form_submit (iter: conv/loop-20261223) separa a perda de 53% entre
+  // open→created em "largou a ficha" vs "largou na peneira".
   'rtp_demo',
   // [U02] funil do Ultimate: {step, mode?, won?, product_kind?, src?, method?, orderId?} — marcos por sessão, sem evento por round
   'ult_funnel',
