@@ -635,7 +635,8 @@ export function createMatchScene(
       const pace = Math.max(squad.actors[i].motion.speed, Math.abs(a.strafe) * RUN_SPEED);
       a.owed += dt;
       if (!a.offscreen || a.owed >= OFFSCREEN_POSE_SEC) {
-        a.rig.update(a.owed, Math.min(1, pace / RUN_SPEED), a.pitch, unit.alive, pace, { crouch: a.crouch, strafe: a.strafe, move: a.move, yaw: a.yaw });
+        // Plantando ou defusando: ajoelhado com as mãos na bomba.
+        a.rig.update(a.owed, Math.min(1, pace / RUN_SPEED), a.pitch, unit.alive, pace, { crouch: a.crouch, strafe: a.strafe, move: a.move, yaw: a.yaw, hands: unit.alive && (unit.id === m.defuserId || (m.c4State === 'carried' && unit.hasC4 && (m.plantProgressSec ?? 0) > 0)) });
         a.owed = 0;
       }
       // Em 1ª pessoa o próprio corpo nunca aparece, e quem encosta na câmera também não.
