@@ -21,6 +21,14 @@ const COLOR = { TR: "#E5A93B", CT: "#5B9CF5" } as const;
 const FRAME_MS = 1000 / 30;
 /** 60 graus de visão. */
 const CONE = Math.PI / 6;
+/**
+ * Clareamento de cada radar até o mesmo cinza. Os PNGs da Valve vêm em tons muito diferentes (luminância mediana do
+ * piso: anubis 137 e nuke 140 contra 58 a 98 nos outros), e um ganho único deixava Anubis e Nuke brancos, com os
+ * ícones amarelos sumindo em cima. Ganho = 136 / mediana, entre 0,95 e 2.
+ */
+const RADAR_GAIN: Record<MapId, number> = {
+  de_ancient: 1.77, de_anubis: 0.99, de_dust2: 1.72, de_inferno: 2, de_mirage: 1.86, de_nuke: 0.97, de_train: 1.42,
+};
 
 /** Sem a cena 3D (radar de reserva, carregando) a posição sai da rota da simulação. */
 function fromRoute(map: MapId, u: LiveUnit): Blip {
@@ -229,6 +237,7 @@ export function GotvRadar2D({
           alt=""
           src={`${import.meta.env.BASE_URL}maps3d/${map}_radar${floor === "lower" ? "_lower" : ""}.png`}
           style={{
+            filter: `grayscale(0.85) brightness(${RADAR_GAIN[map] ?? 1.7}) contrast(1.05)`,
             width: pct(1 / box.side),
             height: pct(1 / box.side),
             left: pct(-box.left / box.side),
