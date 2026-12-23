@@ -10,7 +10,8 @@ import { createMapProps } from './mapProps.ts';
 import { MAP_THEMES } from './mapThemes.ts';
 import { NavPaths } from './navPaths.ts';
 import type { MapNavData, NavNode } from './navPaths.ts';
-import { SquadMotion } from './playerMotion.ts';
+import { MeshRay } from './meshRay.ts';
+import { ActorMotion, SquadMotion } from './playerMotion.ts';
 import {
   bodyOf, eyeClearance, FloorSurface, groundYAt, pathClear, PLAYER_RADIUS_M, registerMapSolids, resolvePlayerCollision, slideMove, solidAt, solidBetween, SolidIndex, STEP_HEIGHT_M, TIGHT_RADIUS_M,
 } from './solids.ts';
@@ -122,6 +123,21 @@ describe.each(MAP_IDS)('%s', (id) => {
     expect(boxes.every((b) => b.maxX > b.minX && b.maxY > b.minY && b.maxZ > b.minZ)).toBe(true);
     expect(MAP_LANES[id].filter(([a, b]) => !((nav.lanes[`${a}|${b}`]?.length ?? 0) >= 1))).toEqual([]);
     expect(Object.keys(meta.landmarks).filter((name) => !nav.nodes[name])).toEqual([]);
+  });
+
+  it('o chão desenhado não engole a bota de quem anda pelos corredores', () => {
+    const { index, paths, metre, mesh } = world(id);
+    const ray = new MeshRay(mesh);
+    let [spots, sunk] = [0, 0];
+    for (const [from, to] of MAP_LANES[id]) for (let t = 0; t <= 1; t += 0.05) for (let seed = 0; seed < 3; seed++) {
+      const actor = new ActorMotion(seed, paths, index, metre);
+      actor.place({ from, to, t });
+      const { x, y, z } = actor.at;
+      spots++;
+      // Da cintura até quase a sola: qualquer superfície no meio é chão por cima do pé.
+      if (ray.hit({ x, y: y + 1.2 * metre, z }, { x, y: y + 0.1 * metre, z }) !== null) sunk++;
+    }
+    expect(sunk / spots).toBeLessThan(0.005);
   });
 
   it('nenhum waypoint fica dentro de sólido', () => {

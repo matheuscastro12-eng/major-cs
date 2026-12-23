@@ -321,6 +321,35 @@ function refine(mapId: MapId, last: boolean): void {
       else if (turn < -0.95 && Math.abs(dot(n, at(tri[m * 3])) - d) < cell * 0.3) gone[m] = 1;
     }
   }
+  // Onde o boneco pisa, a cada palmo de corredor e um pouco para os lados.
+  const soles = new Map<string, V3[]>();
+  for (const lane of Object.values(nav.lanes)) for (let i = 1; i < lane.length; i++) {
+    const [p, q] = [lane[i - 1], lane[i]];
+    const count = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[2] - p[2]) / 0.25));
+    for (let k = 0; k <= count; k++) for (const [ox, oz] of [[0, 0], [0.45, 0], [-0.45, 0], [0, 0.45], [0, -0.45]]) {
+      const [x, y, z] = [0, 1, 2].map((c) => p[c] + (q[c] - p[c]) * (k / count));
+      const key = `${Math.floor(x + ox)},${Math.floor(z + oz)}`;
+      const list = soles.get(key);
+      if (list) list.push([x + ox, y, z + oz]); else soles.set(key, [[x + ox, y, z + oz]]);
+    }
+  }
+  /** Face deitada por cima do caminho: engoliria os pés de quem passa. */
+  const buries = (spots: V3[]): boolean => {
+    const [a, b, c] = spots;
+    const det = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]);
+    if (Math.abs(det) < 1e-6) return false;
+    const [xs, zs] = [0, 2].map((k) => spots.map((p) => Math.floor(p[k])));
+    for (let x = Math.min(...xs); x <= Math.max(...xs); x++) for (let z = Math.min(...zs); z <= Math.max(...zs); z++) {
+      for (const p of soles.get(`${x},${z}`) ?? []) {
+        const u = ((b[2] - c[2]) * (p[0] - c[0]) + (c[0] - b[0]) * (p[2] - c[2])) / det;
+        const w = ((c[2] - a[2]) * (p[0] - c[0]) + (a[0] - c[0]) * (p[2] - c[2])) / det;
+        if (u < 0 || w < 0 || u + w > 1) continue;
+        const over = u * a[1] + w * b[1] + (1 - u - w) * c[1] - p[1];
+        if (over > 0.1 && over < 1.5) return true;
+      }
+    }
+    return false;
+  };
   /** Tapa as fendas: laço estreito de bordas soltas entre faces que olham para o mesmo lado. */
   function closeSlits(alive: number[], closed: Set<number>): { v: number[]; region: number }[] {
     const count = new Map<number, number>();
@@ -378,10 +407,12 @@ function refine(mapId: MapId, last: boolean): void {
       const healed = loop.filter((v, i) => scar.has(edge(v, loop[(i + 1) % size]))).length > size / 2;
       if ((2 * cost[0][size - 1]) / around > cell * (healed ? SCAR : SLIT)) continue;
       const found: { v: number[]; n: V3 }[] = [];
+      const cuts: number[][] = [];
       const cut = (i: number, j: number): void => {
         if (j - i < 2) return;
         const k = split[i][j];
         const n = cross(spot[i], spot[k], spot[j]);
+        cuts.push([i, k, j]);
         // O vértice de cada canto vem da face vizinha, com a posição já corrigida.
         if (Math.hypot(...n) > 1e-7) found.push({ v: [i, k, j].map((c) => sides[c]!.b), n: unit(n) });
         cut(i, k);
@@ -394,6 +425,7 @@ function refine(mapId: MapId, last: boolean): void {
       const whole: V3 = [0, 0, 0];
       for (const f of found) for (let k = 0; k < 3; k++) whole[k] += f.n[k];
       if (dot(facing, whole) <= 0) continue;
+      if (cuts.some((c) => buries(c.map((i) => spot[i])))) continue;
       loop.forEach((v, i) => closed.add(edge(v, loop[(i + 1) % size])));
       for (const { v, n } of found) {
         const wear = sides.map((side) => region[side!.t]).filter((r) => r !== NONE).sort((x, y) => dot(planes[y].n, n) - dot(planes[x].n, n))[0];

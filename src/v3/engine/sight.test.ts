@@ -1,7 +1,7 @@
 // Tabela de visão dos mapas e a fase de contato: ninguém troca tiro através da parede.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { MAP_IDS, MAP_LANES } from '../data/maps.ts';
+import { MAP_IDS, MAP_LANES, MAP_UNIT_POSITIONS } from '../data/maps.ts';
 import type { LiveMatchState, MapId, MapMeta } from '../types.ts';
 import { LANE_METRES } from '../data/laneLengths.ts';
 import { createLiveMatchFromLineups, findPath, getUnitPosition, laneMetres, tickLiveMatch } from './liveMatch.ts';
@@ -156,5 +156,35 @@ describe('smoke no meio da briga', () => {
     const { due, meta } = facing();
     const blind = { ...due, activeSmokes: ['Meio'], smokeTimerSec: 10, contacts: due.contacts.map((c) => ({ ...c, smoked: true })) };
     expect(shotsAfter(blind, meta)).toBeGreaterThan(0);
+  });
+});
+
+describe('granadas da execução', () => {
+  it.each(MAP_IDS)('%s: só voam com a entrada chegando no bomb, e ainda estão no ar no plant', (id) => {
+    const meta = metaOf(id);
+    let m = live(id);
+    let [thrown, plants, covered] = [0, 0, 0];
+    for (let i = 0; i < 6000 && !m.finished; i++) {
+      const before = m;
+      m = tickLiveMatch(m, 0.2, meta);
+      if (m.round !== before.round) continue;
+      if (before.c4State === 'carried' && m.c4State === 'planted') {
+        plants++;
+        if (m.activeSmokes.length) covered++;
+      }
+      const waiting = before.utilityPending || before.roundPhase === 'setup';
+      if (!waiting || m.utilityPending || m.roundPhase !== 'execute') continue;
+      thrown++;
+      expect(m.activeSmokes.length).toBeGreaterThan(0);
+      const site = MAP_UNIT_POSITIONS[id][m.targetSite === 'A' ? 'siteA' : 'siteB'];
+      const left = m.units.filter((u) => u.alive && u.side === 'TR').map((u) => {
+        const path = [u.originLandmark, u.targetLandmark, ...findPath(id, u.targetLandmark, site)];
+        return path.slice(1).reduce((sum, to, k) => sum + laneMetres(id, path[k], to) * (k ? 1 : 1 - u.progress), 0);
+      }).sort((a, b) => a - b);
+      // A dupla da frente está chegando, ou o relógio obrigou quem estava lá a entrar.
+      expect(left[m.roundClockSec > 35 ? Math.min(1, left.length - 1) : 0]).toBeLessThanOrEqual(28);
+    }
+    expect(thrown).toBeGreaterThan(5);
+    expect(covered / plants).toBeGreaterThan(0.4);
   });
 });

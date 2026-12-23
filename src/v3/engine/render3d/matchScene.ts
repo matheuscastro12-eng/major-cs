@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import * as audio from '../../audio/soundEngine.ts';
 import { findPlan, MAP_UNIT_POSITIONS } from '../../data/maps.ts';
+import { getPlanSite } from '../liveMatch.ts';
 import type { MapAssets } from '../../data/maps.ts';
 import { utilityTimeline } from '../../data/proTactics.ts';
 import { VENUE_THEMES } from '../../data/tournaments.ts';
@@ -85,6 +86,8 @@ const COLOR = { TR: 0xe3b23c, CT: 0x4c8dff } as const;
 const ADVANCE_INTERVAL = 1 / 15;
 /** Unidades do Source por metro. */
 const SOURCE_UNIT_M = 0.0254;
+/** Quem jogou a flash já virou o rosto. */
+const OWN_FLASH = 0.35;
 const FPS_FOV = 72;
 const SCOPE_FOV = 20;
 /** Campo de visão da arma na mão, como o viewmodel_fov 68 do CS2. */
@@ -724,7 +727,10 @@ export function createMatchScene(
   function syncUtility(m: LiveMatchState, previous: LiveMatchState | null, instant: boolean): void {
     // Smokes primeiro, molotov em seguida, flash por cima quando a entrada já está na esquina.
     const plan = findPlan(mapId, m.roundPlanId);
-    const timeline = plan ? utilityTimeline(plan) : [];
+    // A flash do plano só serve no bomb dele. Quando o round vai para o outro, ela abre em cima do bomb atacado.
+    const flashName = plan && [null, m.targetSite].includes(getPlanSite(plan)) && meta.landmarks[plan.flash] ? plan.flash : siteName(m.targetSite);
+    // A ordem é a das granadas que o round jogou, que podem ser as das demos e não as do plano.
+    const timeline = plan ? utilityTimeline({ smokes: m.activeSmokes, molly: m.activeMolotov ?? plan.molly, flash: flashName }) : [];
     const schedule = (kind: 'smoke' | 'molotov' | 'flash', node: string, run: () => void) => {
       const wait = m.roundPhase === 'execute' ? timeline.find((t) => t.kind === kind && t.node === node)?.at ?? 0 : 0;
       throws.push({ at: clock + wait / m.speed, run });
@@ -770,9 +776,8 @@ export function createMatchScene(
     effects.setFire(fireAt && fireDown ? ground(fireAt) : null);
 
     if (instant || !previous) return;
-    // A execução abre com a flash do plano.
-    const flashName = previous.roundPhase === 'setup' && m.roundPhase === 'execute' ? plan?.flash : undefined;
-    if (flashName && meta.landmarks[flashName]) {
+    // A flash entra junto com as outras granadas da execução.
+    if (plan && (previous.utilityPending || previous.roundPhase === 'setup') && !m.utilityPending && m.roundPhase === 'execute' && previous.round === m.round) {
       const at = ground(flashName, 1.6 * metre);
       schedule('flash', flashName, () => throwAt(shown ?? m, at, 'flash', () => {
         effects.flashbang(at);
@@ -780,7 +785,7 @@ export function createMatchScene(
         const eye = eyeOf(povIndex);
         const a = actors[povIndex];
         const forward = new THREE.Vector3(Math.sin(a.yaw), 0, Math.cos(a.yaw));
-        const seen = firstPerson && !wallBetween(eye, at) ? flashExposure(eye, forward, at, metre) : 0;
+        const seen = firstPerson && !wallBetween(eye, at) ? flashExposure(eye, forward, at, metre) * (m.units[povIndex].side === 'TR' ? OWN_FLASH : 1) : 0;
         flash = Math.max(flash, seen);
         audio.playFlashbang(seen);
       }));
@@ -867,7 +872,7 @@ export function createMatchScene(
       const site = nav.node(siteName(m.c4Site ?? m.targetSite));
       const snapshot = director.update({
         dt, round: m.round, phase: m.roundPhase, elapsedSec: clip ? clipTime : m.roundElapsedSec,
-        units: m.units.map((u, i) => ({ id: u.id, nick: u.nick, side: u.side, role: u.role, alive: u.alive, at: actors[i].at, yaw: actors[i].yaw, speed: squad.actors[i].motion.speed, hasC4: u.hasC4, knife: squad.actors[i].knife })),
+        units: m.units.map((u, i) => ({ id: u.id, nick: u.nick, side: u.side, role: u.role, alive: u.alive, at: actors[i].at, yaw: actors[i].yaw, speed: squad.actors[i].motion.speed, hasC4: u.hasC4, knife: squad.actors[i].knife, smoked: u.alive && effects.smokeAt(eyeOf(i)) > 0.4 })),
         shots: freshShots, contacts: m.contacts, kills: m.roundKills, bombAt: site, planting: m.plantProgressSec > 0 && m.c4State === 'carried', defusing: m.defuseProgressSec > 0 && m.c4State === 'planted',
         clutchId: m.clutch?.unitId ?? null, utility: freshUtility, xray: getProps().xray ?? true, aspect: camera.aspect,
       });

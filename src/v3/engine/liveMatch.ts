@@ -25,6 +25,8 @@ export const ROUNDS_TO_WIN = 13;
 export const HALFTIME_AFTER_ROUND = 12;
 const SMOKE_SECONDS = 18;
 const MOLOTOV_SECONDS = 7;
+/** Metros que faltam ao segundo TR até o bomb quando as granadas saem: uns cinco segundos de corrida, o tempo de a smoke abrir. */
+const UTILITY_M = 28;
 const INTERMISSION_SECONDS = 4;
 const TRACER_SECONDS = 0.35;
 /** Tempo do CT para se agrupar antes da retomada. */
@@ -348,10 +350,38 @@ function deployUtility(m: LiveMatchState, plan: TacticalPlan, fromDemos = !!m.tr
   const demo = fromDemos ? executeUtility(m.mapId, m.targetSite) : [];
   const smokes = [...new Set(demo.filter((u) => u.type === 'smoke').map((u) => u.target))].slice(0, 3);
   const molly = demo.find((u) => u.type === 'molotov')?.target;
-  m.activeSmokes = smokes.length ? smokes : [...plan.smokes];
+  // A smoke do fake, se ainda está no ar, continua lá.
+  m.activeSmokes = [...new Set([...m.activeSmokes, ...(smokes.length ? smokes : plan.smokes)])];
   m.smokeTimerSec = SMOKE_SECONDS;
   m.activeMolotov = molly ?? plan.molly;
   m.molotovTimerSec = MOLOTOV_SECONDS;
+  m.utilityPending = false;
+}
+
+/** Metros de corredor que faltam até o landmark, pelo caminho mais curto. */
+function metresTo(m: LiveMatchState, unit: LiveUnit, landmark: string): number {
+  let [from, left] = [unit.targetLandmark, (1 - unit.progress) * laneMetres(m.mapId, unit.originLandmark, unit.targetLandmark)];
+  for (const hop of findPath(m.mapId, from, landmark)) {
+    left += laneMetres(m.mapId, from, hop);
+    from = hop;
+  }
+  return left;
+}
+
+/**
+ * Granada que sai com o time no meio do mapa apaga antes da entrada. Ela espera a dupla da frente chegar, e quem chega
+ * primeiro espera junto, a não ser que o relógio já não deixe. Devolve quem fica parado esperando.
+ */
+function releaseUtility(m: LiveMatchState): LiveUnit[] {
+  const site = siteLandmark(m.mapId, m.targetSite);
+  const near = alive(m, 'TR').filter((u) => metresTo(m, u, site) <= UTILITY_M);
+  if (!near.length) return [];
+  if (near.length < Math.min(2, alive(m, 'TR').length) && m.roundClockSec > LATE_ROUND_SECONDS) return near;
+  const plan = planOf(m);
+  const planned = getPlanSite(plan);
+  // Depois de um rotate, as granadas do plano são do outro bomb: valem as que as demos jogam neste.
+  deployUtility(m, plan, !!m.trStratLabel || (planned !== null && planned !== m.targetSite));
+  return [];
 }
 
 /**
@@ -380,7 +410,7 @@ function beginExecute(m: LiveMatchState): void {
   // Quem chamou save fica no spawn: a execução programada não puxa ninguém de volta.
   if (isSaving(m, 'TR')) return;
   const plan = planOf(m);
-  deployUtility(m, plan);
+  m.utilityPending = true;
   assignPlanRoutes(m, plan, alive(m, 'TR'));
 }
 
@@ -437,6 +467,8 @@ export function applyTacticalTimeout(match: LiveMatchState, planId: string): Liv
   if (m.roundPhase === 'ended') return m;
   // O plano acabou de ser escolhido: a strat das demos, que ainda está no estado, não manda nas granadas.
   deployUtility(m, plan, false);
+  // Pausa longe do bomb: as primeiras apagam no caminho, e o time joga outras na entrada.
+  if (m.userSide === 'TR' && m.c4State === 'carried') m.utilityPending = true;
   const team = alive(m, m.userSide);
   if (m.userSide === 'CT') {
     rotateDefenders(m, plan, team, getPlanSite(plan));
@@ -507,6 +539,7 @@ export function applyLiveQuickCall(match: LiveMatchState, side: Side, call: Live
       const from = m.targetSite;
       m.targetSite = otherSite(from);
       m.trStratLabel = null;
+      m.utilityPending ||= m.roundPhase === 'setup';
       m.roundPhase = 'execute';
       m.executeAtClockSec = m.roundClockSec;
       m.plantProgressSec = 0;
@@ -674,6 +707,7 @@ function startRound(m: LiveMatchState, rng: Rng, orders: RoundOrders = {}): void
   m.roundPlanId = plan.id;
   m.targetSite = strat.site;
   m.executeAtClockSec = strat.executeAtClockSec;
+  m.utilityPending = false;
   // Com plano escolhido, quem dá nome à execução é ele.
   m.trStratLabel = userPlan ? null : strat.label;
   for (const u of m.units) {
@@ -926,7 +960,7 @@ function registerKill(
  * estes valores foram medidos em simulação com times iguais para o TR vencer perto de 50 − ctBias %.
  */
 const SIDE_CORRECTION: Record<MapId, number> = {
-  de_mirage: 0.208, de_inferno: 0.222, de_dust2: -0.016, de_ancient: 0.298, de_anubis: 0.258, de_nuke: 0.377, de_train: 0.219,
+  de_mirage: 0.223, de_inferno: 0.305, de_dust2: 0.004, de_ancient: 0.478, de_anubis: 0.54, de_nuke: 0.355, de_train: 0.234,
 };
 
 /**
@@ -1187,22 +1221,24 @@ function step(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng): void {
   else m.roundClockSec = Math.max(0, m.roundClockSec - dt);
 
   if (m.roundPhase === 'setup' && m.roundClockSec <= m.executeAtClockSec) beginExecute(m);
+  let waiting: LiveUnit[] = [];
   if (m.roundPhase === 'execute') {
     if (!m.ctRotated && m.roundClockSec <= m.executeAtClockSec - ctRotationDelay(m.mapId, m.targetSite)) {
       m.ctRotated = true;
       rotateDefenders(m, planOf(m), alive(m, 'CT'), m.targetSite);
     }
+    if (m.utilityPending) waiting = releaseUtility(m);
     const site = siteLandmark(m.mapId, m.targetSite);
     for (const u of alive(m, 'TR')) {
-      // Um default não termina no bomb: o portador segue sozinho, os outros vão no fim do round.
+      // Um default não termina no bomb: o time fecha nele, e quem faz o lurk só vai no fim do round.
       const idle = u.progress >= 1 && u.targetLandmark !== site && !isSaving(m, 'TR');
-      if (idle && (u.hasC4 || m.roundClockSec < LATE_ROUND_SECONDS)) setRoute(u, m.mapId, [site]);
+      if (idle && (u.hasC4 || u.role !== 'LURKER' || m.roundClockSec < LATE_ROUND_SECONDS)) setRoute(u, m.mapId, [site]);
     }
   }
 
   // Em contato ninguém segue correndo pela rota: briga primeiro.
   const fighting = new Set((m.contacts ?? []).flatMap((c) => [c.tr, c.ct]));
-  m.units.forEach((u, i) => { if (u.alive && !fighting.has(i)) advanceUnit(u, RUN_SPEED * dt, m.mapId); });
+  m.units.forEach((u, i) => { if (u.alive && !fighting.has(i) && !waiting.includes(u)) advanceUnit(u, RUN_SPEED * dt, m.mapId); });
   m.roundElapsedSec += dt;
   const killsBefore = m.roundKills.length;
   resolveCombat(m, dt, meta, rng);

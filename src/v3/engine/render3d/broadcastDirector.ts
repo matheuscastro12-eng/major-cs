@@ -33,6 +33,8 @@ export interface DirectorUnit {
   speed?: number;
   /** De faca na mão ninguém está para trocar tiro. */
   knife?: boolean;
+  /** Com a cabeça dentro da fumaça: pelos olhos dele a tela fica toda branca. */
+  smoked?: boolean;
 }
 
 export interface DirectorInput {
@@ -102,6 +104,8 @@ const FLASH_CUT_SECONDS = 0.7;
 const HOT_SECONDS = 1.5;
 const DUEL_M = 28;
 const CLOSE_M = 12;
+/** Quem está a esta distância da granada já faz parte da entrada. */
+const ENTRY_M = 26;
 const CROWD_M = 17;
 /** Quanto um plano novo precisa ser melhor que o atual. */
 const MARGIN = 14;
@@ -157,6 +161,8 @@ export class BroadcastDirector {
   private lastShot: number[] = [];
   private lastHit: number[] = [];
   private lastUtility = -99;
+  /** Onde caiu a última granada. */
+  private utilityAt: Point3 | null = null;
   /** Segundos recentes de tela de cada um; esvazia devagar quando a câmera sai dele. */
   private airtime: number[] = [];
   private povs = 0;
@@ -214,7 +220,7 @@ export class BroadcastDirector {
       this.lastShot[a] = this.now;
       this.lastHit[b] = this.now;
     }
-    if (input.utility?.length) this.lastUtility = this.now;
+    if (input.utility?.length) [this.lastUtility, this.utilityAt] = [this.now, input.utility[input.utility.length - 1]];
     input.units.forEach((_, i) => {
       this.airtime[i] = Math.max(0, (this.airtime[i] ?? 0) + (i === this.focus ? input.dt : -input.dt * 0.25));
     });
@@ -300,8 +306,9 @@ export class BroadcastDirector {
       if (peek) return this.cutToPlayer(input, peek.index, peek.reason);
     }
 
-    // 4. Parede na frente da lente: não há plano para segurar.
+    // 4. Parede na frente da lente, ou fumaça em volta dos olhos: não há plano para segurar.
     if (this.kind !== 'POV' && this.lostSight) return this.next(input);
+    if (this.kind === 'POV' && units[this.focus].smoked && this.age >= FLASH_CUT_SECONDS) return this.next(input);
     if (this.age < this.hold) return;
 
     const best = this.rank(input)[0];
@@ -326,22 +333,36 @@ export class BroadcastDirector {
     if (!ranked.length) return;
     const best = ranked[0];
     const crowd = units.filter((u, i) => u.alive && this.now - (this.lastShot[i] ?? -99) < 2.2 && far(u.at, units[best.index].at) < CROWD_M * this.metre).length;
-    const executing = this.now - this.lastUtility < 3;
+    // Entrada é quem está chegando onde as granadas caem. Com o time ainda longe, a câmera mostraria gente andando.
+    const entry = this.now - this.lastUtility < 3 ? this.entryMan(units) : -1;
+    const smoked = this.kind === 'POV' && Boolean(units[this.focus]?.smoked);
     const objective = input.planting || input.defusing || input.clutchId !== null;
     const calm = best.score < CALM;
     if (this.kind === 'POV' || this.kind === null) {
-      const crowded = !objective && (crowd >= 3 || executing);
-      if (crowded && this.cutToCorner(input, best.index, crowd >= 3 ? 'Trocação aberta' : 'Entrada com utilitárias')) return;
-      if (this.kind === 'POV' && (crowded || calm || this.povs >= 2 || (best.index === this.focus && this.age >= TIRED_SECONDS))) {
+      const crowded = !objective && (crowd >= 3 || entry >= 0);
+      if (crowded && this.cutToCorner(input, crowd >= 3 ? best.index : entry, crowd >= 3 ? 'Trocação aberta' : 'Entrada com utilitárias')) return;
+      if (this.kind === 'POV' && (crowded || calm || smoked || this.povs >= 2 || (best.index === this.focus && this.age >= TIRED_SECONDS))) {
         const reason = calm ? (input.phase === 'postplant' ? `${units[best.index].nick} no pós-plant` : `${units[best.index].nick} ${(units[best.index].speed ?? 5) > 1.2 ? 'avançando' : 'segurando posição'}`) : best.reason;
-        if (this.cutToChase(input, best.index, reason)) return;
+        if (!units[best.index].smoked && this.cutToChase(input, best.index, reason)) return;
         if (!objective && this.cutToCorner(input, best.index, input.phase === 'postplant' ? 'Pós-plant' : 'Leitura de mapa')) return;
       }
     }
     // Plano gasto e ninguém melhor: outro jogador, para a tela não congelar.
-    const again = this.kind === 'POV' && best.index === this.focus && (calm || this.age >= TIRED_SECONDS);
+    const again = this.kind === 'POV' && best.index === this.focus && (calm || smoked || this.age >= TIRED_SECONDS);
     const pick = again ? ranked[1] ?? best : best;
     this.cutToPlayer(input, pick.index, pick.reason);
+  }
+
+  /** O TR vivo mais perto da última granada, se já está na entrada e com alguém do lado. -1 sem ninguém: lurker sozinho não é entrada. */
+  private entryMan(units: DirectorInput['units']): number {
+    let [man, least] = [-1, ENTRY_M * this.metre];
+    units.forEach((u, i) => {
+      if (!this.utilityAt || !u.alive || u.side !== 'TR') return;
+      const d = far(u.at, this.utilityAt);
+      if (!units.some((o, j) => j !== i && o.alive && o.side === 'TR' && far(o.at, u.at) < CROWD_M * this.metre)) return;
+      if (d < least) [man, least] = [i, d];
+    });
+    return man;
   }
 
   private cut(kind: Kind, input: DirectorInput, index: number, cameraLabel: string, reason: string, hold: number): void {
@@ -553,7 +574,8 @@ export class BroadcastDirector {
     if (input.defusing && u.side === 'CT' && !units.some((o, j) => j !== i && o.alive && o.side === 'CT' && flat(o.at, input.bombAt) < flat(u.at, input.bombAt))) add(56, `${u.nick} desarmando`);
     if (input.phase === 'execute' && u.side === 'TR') score += clamp(1 - flat(u.at, input.bombAt) / (30 * this.metre), 0, 1) * 10;
     if (input.phase === 'postplant') score += clamp(1 - flat(u.at, input.bombAt) / (30 * this.metre), 0, 1) * 8;
-    return { index: i, score, reason };
+    // Quem está na fumaça só ganha a tela quando não sobra mais ninguém.
+    return { index: i, score: u.smoked ? score * 0.2 : score, reason };
   }
 
   /** Na calmaria a tela roda entre os dez: quem se mexe sobe, quem já apareceu bastante desce. */

@@ -428,6 +428,8 @@ export interface LiveMatchState {
   roundPhase: RoundPhase;
   /** Relógio em que o TR sai do setup para a execução. */
   executeAtClockSec: number;
+  /** A execução já começou, mas as granadas esperam o time chegar perto do bomb. */
+  utilityPending?: boolean;
   /** Plano que o lado TR executa neste round (do usuário ou do adversário). */
   roundPlanId: string;
   targetSite: 'A' | 'B';

@@ -321,7 +321,8 @@ export function eyeClearance(p: Point3, wanted: number, solids: Solids, metre: n
   const r = 0.22 * metre;
   let top = Infinity;
   indexOf(solids).query(p.x - r, p.z - r, p.x + r, p.z + r, (b) => {
-    if (b.minY > p.y + STEP_HEIGHT_M * metre) top = Math.min(top, b.minY);
+    // A lente é redonda: uma quina no canto do quadrado da consulta não abaixa a cabeça.
+    if (b.minY > p.y + STEP_HEIGHT_M * metre && gap(p.x, p.z, b) < r) top = Math.min(top, b.minY);
   });
   return Math.min(wanted, Math.max(STEP_HEIGHT_M * metre, top - p.y - 0.14 * metre));
 }

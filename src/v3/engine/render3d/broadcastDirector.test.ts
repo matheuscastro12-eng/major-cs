@@ -56,6 +56,37 @@ describe('ritmo do diretor', () => {
     expect(units.find((u) => u.id === cuts[0].id)!.role).toMatch(/ENTRY|AWP/);
   });
 
+  it('só mostra a entrada com utilitárias quando tem gente chegando onde elas caem', () => {
+    const reasons = (at: Point3, lurker?: Point3) => {
+      const units = teams();
+      if (lurker) units[3].at = lurker;
+      const director = watching(units, 2, 7);
+      const seen = new Set<string>();
+      for (let f = 0; f < 8 / DT; f++) {
+        const t = f * DT;
+        seen.add(director.update(input(units, { phase: 'execute', elapsedSec: 31 + t, utility: f % 30 === 0 ? [at] : [] })).reason);
+      }
+      return seen;
+    };
+    // Smoke a 40 m do time: a câmera não vende como entrada quem ainda está andando.
+    expect(reasons({ x: 40, y: 0, z: 3 })).not.toContain('Entrada com utilitárias');
+    expect(reasons({ x: 14, y: 0, z: 3 })).toContain('Entrada com utilitárias');
+    // Só o lurker por perto: também não é entrada.
+    expect(reasons({ x: 34, y: 0, z: 3 }, { x: 22, y: 0, z: 3 })).not.toContain('Entrada com utilitárias');
+  });
+
+  it('não fica nos olhos de quem está dentro da fumaça', () => {
+    const units = teams();
+    const director = watching(units, 2, 7);
+    units[2].smoked = true;
+    let white = 0;
+    for (let f = 0; f < 6 / DT; f++) {
+      const { mode, focusPlayerId } = director.update(input(units, { phase: 'execute', elapsedSec: 31 + f * DT }));
+      if (mode === 'POV' && focusPlayerId === units[2].id) white += DT;
+    }
+    expect(white).toBeLessThan(1);
+  });
+
   it('o primeiro tiro encerra o rollout na tela de quem atirou', () => {
     const units = teams();
     const director = open();
