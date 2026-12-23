@@ -14,6 +14,7 @@ import { holdHits, releaseHit, shotsBetween } from './heldHits.ts';
 import type { HeldHit } from './heldHits.ts';
 import { BroadcastDirector } from './broadcastDirector.ts';
 import type { DirectorSnapshot } from './broadcastDirector.ts';
+import type { EngineLayer } from '../gotvEngine/layer.ts';
 import { clipFileName, clipSupport, downloadBlob, startRecording } from './clipRecorder.ts';
 import type { ClipSupport, Recording } from './clipRecorder.ts';
 import {
@@ -27,7 +28,7 @@ import { loadOpenModel } from './openModels.ts';
 import { angleDelta } from './angles.ts';
 import { CameraBody } from './cameraBody.ts';
 import { CROUCH_DROP_M, RUN_SPEED, SquadMotion, WALK_SPEED } from './playerMotion.ts';
-import { EYE_HEIGHT_M, PlayerModels } from './players3d.ts';
+import { EYE_HEIGHT_M, markVisible, PlayerModels } from './players3d.ts';
 import { basePixelRatio, ResolutionGovernor } from './resolution.ts';
 import { bodyOf, eyeClearance, FloorSurface, pathClear, resolvePlayerCollision, SolidIndex, TIGHT_RADIUS_M } from './solids.ts';
 import { DEFAULT_SKY } from './mapThemes.ts';
@@ -228,12 +229,14 @@ function burstLength(usual: number, metres: number, headshot: boolean, hit: bool
 export function createMatchScene(
   host: HTMLElement, { meta, buffer }: MapAssets, bake: MapBake, radar: THREE.Texture, mapId: MapId,
   getProps: () => SceneProps, onReady: () => void, onLost: () => void, visual: THREE.Object3D | null = null,
+  /** Mapa e corpos desenhados pelo Xash3D (gotvEngine/layer.ts). Se ele não subir, a cena segue inteira no three. */
+  withEngine = false,
 ): MatchScene {
   const canvas = document.createElement('canvas');
   // O three r188 só roda em WebGL2: pedir o contexto antes evita uma exceção genérica lá dentro.
-  const context = canvas.getContext('webgl2', { antialias: true, alpha: false, stencil: true, powerPreference: 'high-performance' });
+  const context = canvas.getContext('webgl2', { antialias: true, alpha: withEngine, stencil: true, powerPreference: 'high-performance' });
   if (!context) throw new WebGL2Unavailable('WebGL2 indisponível');
-  const renderer = new THREE.WebGLRenderer({ canvas, context, antialias: true });
+  const renderer = new THREE.WebGLRenderer({ canvas, context, antialias: true, alpha: withEngine });
   // Em produção, ler o log do programa no primeiro uso força o quadro a esperar a compilação. O erro de shader aparece no dev.
   renderer.debug.checkShaderErrors = import.meta.env.DEV;
   const quality = window.innerWidth < 760 || (navigator.hardwareConcurrency ?? 8) <= 4 ? 'low' : 'high';
@@ -241,9 +244,10 @@ export function createMatchScene(
   const governor = new ResolutionGovernor();
   renderer.autoClear = false;
   applyRendererSettings(renderer, mapId);
-  canvas.style.cssText = 'display:block;width:100%;height:100%;touch-action:none';
+  canvas.style.cssText = `display:block;width:100%;height:100%;touch-action:none${withEngine ? ';position:relative;z-index:1' : ''}`;
+  if (withEngine) renderer.setClearColor(0x000000, 0);
   const overlay = document.createElement('div');
-  overlay.style.cssText = 'position:absolute;inset:0;overflow:hidden;pointer-events:none';
+  overlay.style.cssText = `position:absolute;inset:0;overflow:hidden;pointer-events:none${withEngine ? ';z-index:2' : ''}`;
   host.append(canvas, overlay);
 
   // ── Cenário ──
@@ -1319,6 +1323,52 @@ export function createMatchScene(
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('blur', onBlur);
 
+  // ── Engine por baixo ──
+  let layer: EngineLayer | null = null;
+  /** Atrás da tela de carregamento, a engine precisa do processador mais que a cena parada. */
+  let layerBooting = false;
+  let outline: THREE.Material | null = null;
+  /** Com duas camadas, foto e vídeo saem deste canvas, que junta as duas. */
+  let joined: { canvas: HTMLCanvasElement; draw: () => void } | null = null;
+  const joinLayers = () => {
+    if (!layer) return null;
+    const both = document.createElement('canvas');
+    const ctx = both.getContext('2d', { alpha: false });
+    const under = layer.canvas;
+    const draw = () => {
+      if (both.width !== canvas.width || both.height !== canvas.height) [both.width, both.height] = [canvas.width, canvas.height];
+      ctx?.drawImage(under, 0, 0, both.width, both.height);
+      ctx?.drawImage(canvas, 0, 0);
+    };
+    return { canvas: both, draw };
+  };
+  async function startLayer(): Promise<void> {
+    const body = actors[0]?.rig.body;
+    if (!body) throw new Error('engine: soldado não carregou');
+    const { createEngineLayer, cutout, lightenOnly } = await import('../gotvEngine/layer.ts');
+    const made = await createEngineLayer({
+      host, front: canvas, mapId, metre, quality, renderer, scene, map: env.mapMesh, fog: env.fog,
+      sun: { from: env.sun.position.clone().sub(env.sun.target.position), color: env.sun.color }, lightAt: (p) => sampleLight(bake.light, p.x, p.y, p.z),
+      sky: env.sky, hidden: scene.children.concat(env.group.children).filter((child) => child !== env.group && child !== env.sky && !(child as Partial<THREE.Light>).isLight),
+      eye: new THREE.Vector3((minX + maxX) / 2, meta.bounds.min[1] + 9, (minZ + maxZ) / 2),
+      bodies: () => actors.filter((a) => a.holder.visible).flatMap((a) => (a.rig.body?.shown ?? []).map((mesh) => ({ mesh, at: a.holder.position }))),
+      lights: scene.getObjectsByProperty('isPointLight', true) as THREE.PointLight[],
+      shapes: () => body.shapes().map(({ name, mesh }) => ({ name, mesh, gain: 2.6 })),
+    });
+    if (disposed) {
+      made.dispose();
+      return;
+    }
+    layer = made;
+    // O corpo vira só recorte: quem desenha ele é a engine.
+    outline = cutout();
+    markVisible(outline);
+    for (const a of actors) a.rig.body?.wear(outline);
+    [scene, viewScene, lens.scene].forEach(lightenOnly);
+    scene.matrixWorldAutoUpdate = false;
+    layer.resize(width, height, renderer.getPixelRatio());
+  }
+
   let width = 0;
   let height = 0;
   const resize = () => {
@@ -1327,6 +1377,7 @@ export function createMatchScene(
     if (!width || !height) return;
     renderer.setPixelRatio(basePixelRatio(width, height, window.devicePixelRatio, quality) * governor.scale);
     renderer.setSize(width, height, false);
+    layer?.resize(width, height, renderer.getPixelRatio());
     camera.aspect = viewCamera.aspect = width / height;
     viewCamera.updateProjectionMatrix();
   };
@@ -1369,7 +1420,7 @@ export function createMatchScene(
       resizeDue = false;
       resize();
     }
-    if (!width || !height) return;
+    if (!width || !height || layerBooting) return;
     const props = getProps();
     // Durante a troca de mapa a cena antiga ainda pode receber um quadro.
     if (props.match.mapId !== mapId) return;
@@ -1452,10 +1503,14 @@ export function createMatchScene(
     hurt = damp(hurt, 0, 2.4, step);
     flash = Math.max(0, flash - step / 2.2);
 
+    if (layer) {
+      scene.updateMatrixWorld();
+      layer.render(camera, now);
+    }
     renderer.clear();
     renderer.render(scene, camera);
     // Depois do quadro: a sombra deste passo vale para o próximo (1 quadro de atraso) e a GPU não espera por ela.
-    renderActorShadow(!aerialView);
+    if (!layer) renderActorShadow(!aerialView);
     const inHand = firstPerson && blend >= 1 && m.units[povIndex].alive;
     if (inHand) {
       viewCamera.quaternion.copy(camera.quaternion);
@@ -1478,9 +1533,12 @@ export function createMatchScene(
     renderer.render(lens.scene, lens.camera);
     if (photo) {
       // No mesmo quadro: depois dele o navegador limpa o canvas e a foto sairia preta.
-      canvas.toBlob(photo, 'image/png');
+      const both = joinLayers();
+      both?.draw();
+      (both?.canvas ?? canvas).toBlob(photo, 'image/png');
       photo = null;
     }
+    joined?.draw();
     syncLabels(aerialView && blend > 0.6, props.xray ?? false);
 
     if (clip && clipTime > clip.frames[clip.frames.length - 1].t + 1.1) props.onReplayEnd?.();
@@ -1534,6 +1592,17 @@ export function createMatchScene(
       }
     }
     if (disposed) return;
+    if (withEngine) {
+      layerBooting = true;
+      try {
+        await startLayer();
+      } catch (error) {
+        console.warn('GOTV: a engine não subiu, a partida segue no renderizador atual.', error);
+      } finally {
+        layerBooting = false;
+      }
+      if (disposed) return;
+    }
     await withCap(compileAll(), left());
     if (disposed) return;
     gate = null;
@@ -1586,7 +1655,11 @@ export function createMatchScene(
     async startClip() {
       if (recording) return 'video';
       if (clipSupport(canvas) === 'video') {
-        recording = startRecording(canvas);
+        joined = joinLayers();
+        // As camadas só têm imagem dentro do quadro delas: gravar antes disso abriria o vídeo no preto.
+        if (joined) await new Promise(requestAnimationFrame).then(() => new Promise(requestAnimationFrame));
+        if (disposed) return null;
+        recording ??= startRecording(joined?.canvas ?? canvas);
         return 'video';
       }
       const blob = await new Promise<Blob | null>((resolve) => { photo = resolve; });
@@ -1596,6 +1669,7 @@ export function createMatchScene(
     },
     async stopClip() {
       const active = recording;
+      joined = null;
       if (!active) return;
       recording = null;
       const blob = await active.stop();
@@ -1619,6 +1693,8 @@ export function createMatchScene(
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('blur', onBlur);
+      layer?.dispose();
+      outline?.dispose();
       wall.dispose();
       props.dispose();
       effects.dispose();

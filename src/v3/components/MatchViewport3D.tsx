@@ -68,6 +68,16 @@ export interface MatchViewport3DProps {
 }
 
 const MODELS_WAIT_MS = 2500;
+/** Teste da engine do CS 1.6 no GOTV: `?gotv=engine` liga, `?gotv=atual` desliga, e a escolha fica neste navegador. */
+function engineWanted(): boolean {
+  try {
+    const asked = new URLSearchParams(window.location.search).get('gotv');
+    if (asked) localStorage.setItem('rtm-gotv', asked);
+    return (asked ?? localStorage.getItem('rtm-gotv')) === 'engine';
+  } catch {
+    return false;
+  }
+}
 const NO_GRAFFITI: readonly MapGraffiti[] = [];
 const CSS_COLOR = { TR: '#E3B23C', CT: '#4C8DFF' } as const;
 
@@ -191,7 +201,7 @@ export function MatchViewport3D({
       sceneRef.current = createMatchScene(target, loaded, bake, radar, mapId, () => latest.current, () => {
         flags.__RTM_READY = true;
         setStatus({ mapId, kind: 'ready' });
-      }, () => showRadar(loaded), visual);
+      }, () => showRadar(loaded), visual, engineWanted());
     }
     start(host).catch((error: unknown) => {
       if (cancelled) return;
