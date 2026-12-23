@@ -635,8 +635,8 @@ export function createMatchScene(
       const pace = Math.max(squad.actors[i].motion.speed, Math.abs(a.strafe) * RUN_SPEED);
       a.owed += dt;
       if (!a.offscreen || a.owed >= OFFSCREEN_POSE_SEC) {
-        // Plantando ou defusando: ajoelhado com as mãos na bomba.
-        a.rig.update(a.owed, Math.min(1, pace / RUN_SPEED), a.pitch, unit.alive, pace, { crouch: a.crouch, strafe: a.strafe, move: a.move, yaw: a.yaw, hands: unit.alive && (unit.id === m.defuserId || (m.c4State === 'carried' && unit.hasC4 && (m.plantProgressSec ?? 0) > 0)) });
+        // Plantando ou defusando: ajoelhado com as mãos na bomba. No replay o defusador do round velho não vale, e quem mira solta a bomba.
+        a.rig.update(a.owed, Math.min(1, pace / RUN_SPEED), a.pitch, unit.alive, pace, { crouch: a.crouch, strafe: a.strafe, move: a.move, yaw: a.yaw, hands: !clip && unit.alive && !squad.actors[i].aim && ((m.c4State === 'planted' && unit.id === m.defuserId) || (m.c4State === 'carried' && unit.hasC4 && (m.plantProgressSec ?? 0) > 0)) });
         a.owed = 0;
       }
       // Em 1ª pessoa o próprio corpo nunca aparece, e quem encosta na câmera também não.
