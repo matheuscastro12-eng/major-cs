@@ -528,6 +528,8 @@ export function createMatchScene(
     const steps = Math.max(1, Math.min(6, Math.ceil((dt * rate) / 0.08)));
     const step = {
       dt: (dt * rate) / steps, time, clock, frame: frame?.units, every: frame ? 0 : snapshotSpan * rate,
+      // Só quem está fora da tela pode correr além da faca para alcançar a simulação.
+      unseen: (i: number) => actors[i]?.offscreen ?? false,
       // No replay já se sabe quem vem: a mira chega antes do tiro.
       prefire: clip ? (i: number) => {
         const next = clip!.kills.find((k) => k.killerId === m.units[i].id && k.t >= clipTime - 0.3 && k.t - clipTime < 0.8);
