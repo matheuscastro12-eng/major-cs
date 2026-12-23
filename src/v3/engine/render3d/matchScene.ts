@@ -56,6 +56,10 @@ export interface SceneProps {
   onReplayEnd?: () => void;
   /** Silhueta dos jogadores através da parede. */
   xray?: boolean;
+  /** Foto do jogador para o cartão ao lado do boneco. Sem foto, entra a inicial. */
+  photoOf?: (nick: string) => string | undefined;
+  /** A foto não abriu: quem manda as fotos tenta a próxima. */
+  onPhotoError?: (url: string) => void;
   /** A cada corte do observador automático, com `view` em BROADCAST. */
   onDirectorChange?: (snapshot: DirectorSnapshot) => void;
 }
@@ -81,7 +85,6 @@ export interface MatchScene extends ViewportHandle {
 
 export class WebGL2Unavailable extends Error {}
 
-const CSS_COLOR = { TR: '#E3B23C', CT: '#4C8DFF' } as const;
 const COLOR = { TR: 0xe3b23c, CT: 0x4c8dff } as const;
 const ADVANCE_INTERVAL = 1 / 15;
 /** Unidades do Source por metro. */
@@ -114,6 +117,11 @@ const LENS_RADIUS_M = 0.2;
 const UP = new THREE.Vector3(0, 1, 0);
 /** Piso de pedra; nos outros o passo soa em concreto. */
 const STONE_MAPS: ReadonlySet<MapId> = new Set<MapId>(['de_mirage', 'de_inferno', 'de_dust2', 'de_ancient', 'de_anubis']);
+/** Tamanho do cartão do jogador em px, igual ao do CSS (`.v3-label-unit`). */
+const CARD_WIDTH = 120;
+const CARD_HEIGHT = 36;
+/** Salto de relógio que nenhum passo normal dá, nem em 4x nem com a internet ruim. */
+const SKIP_SECONDS = 2.5;
 const LABEL_CSS = 'position:absolute;left:0;top:0;white-space:nowrap;padding:1px 6px;background:rgba(11,13,17,.86);'
   + "pointer-events:none;font:600 11px/16px 'Inter',Arial,sans-serif;font-variant-numeric:lining-nums tabular-nums;will-change:transform;";
 
@@ -149,7 +157,7 @@ interface Actor {
   marker: THREE.Group;
   ring: THREE.Mesh;
   cone: THREE.Mesh;
-  label: HTMLSpanElement;
+  card: (unit: { nick: string; side: 'TR' | 'CT'; hp: number }) => void;
   /** Pés, na cena. */
   at: THREE.Vector3;
   /** 0 parado, 1 correndo. */
@@ -320,10 +328,48 @@ export function createMatchScene(
   const addLabel = (anchor: THREE.Vector3, lift: number, className: string, shown: () => boolean) => {
     const el = document.createElement('span');
     el.className = `v3-label ${className}`;
-    el.style.cssText = LABEL_CSS;
+    // O cartão do jogador é desenhado no CSS da transmissão; aqui fica só a posição.
+    el.style.cssText = className === 'v3-label-unit' ? 'position:absolute;left:0;top:0;pointer-events:none;will-change:transform;' : LABEL_CSS;
     overlay.append(el);
     labels.push({ el, anchor, lift, player: className === 'v3-label-unit', shown });
     return el;
+  };
+  /** Cartão ao lado do boneco: foto, nome e vida. Só mexe no DOM quando algo muda. */
+  const playerCard = (el: HTMLSpanElement) => {
+    const face = document.createElement('span');
+    face.className = 'v3-face';
+    const nick = document.createElement('b');
+    const life = document.createElement('em');
+    const bar = document.createElement('u');
+    const text = document.createElement('span');
+    text.className = 'v3-who';
+    text.append(nick, bar, life);
+    el.append(face, text);
+    let told = '';
+    return (unit: { nick: string; side: 'TR' | 'CT'; hp: number }) => {
+      const hp = Math.max(0, Math.round(unit.hp));
+      const url = getProps().photoOf?.(unit.nick) ?? '';
+      const now = `${unit.nick}|${unit.side}|${hp}|${url}`;
+      if (now === told) return;
+      told = now;
+      el.dataset.side = unit.side;
+      nick.textContent = unit.nick;
+      life.textContent = String(hp);
+      bar.style.setProperty('--hp', String(Math.min(1, hp / 100)));
+      bar.dataset.low = String(hp <= 25);
+      if (face.dataset.url === url && face.dataset.nick === unit.nick) return;
+      face.dataset.url = url;
+      face.dataset.nick = unit.nick;
+      face.replaceChildren(unit.nick.slice(0, 1).toUpperCase());
+      if (!url) return;
+      const img = new Image();
+      img.alt = '';
+      img.decoding = 'async';
+      img.draggable = false;
+      img.onload = () => { if (face.dataset.url === url) face.replaceChildren(img); };
+      img.onerror = () => getProps().onPhotoError?.(url);
+      img.src = url;
+    };
   };
   const siteRing = flatDisc(new THREE.RingGeometry(3.4, 3.65, 48));
   const siteMaterial = flat(0xff6a1a, 0.55);
@@ -363,9 +409,10 @@ export function createMatchScene(
     marker.add(ring, cone);
     markers.add(marker);
     const at = new THREE.Vector3();
+    const label = addLabel(at, 3, 'v3-label-unit', () => Boolean(shown?.units[i]?.alive));
     return {
       holder, rig, marker, ring, cone, at, speed: 0, yaw: 0, pitch: 0, walked: 0, crouch: 0, strafe: 0, move: 0, footY: 0, alive: true, offscreen: false, owed: 0,
-      label: addLabel(at, 3, 'v3-label-unit', () => Boolean(shown?.units[i]?.alive)),
+      card: playerCard(label),
     };
   });
   const headAt = (p: { x: number; y: number; z: number }) => new THREE.Vector3(p.x, p.y + 1.5 * metre, p.z);
@@ -572,13 +619,7 @@ export function createMatchScene(
       a.marker.rotation.y = a.yaw;
       a.ring.material = sideMaterials[unit.side].ring;
       a.cone.material = sideMaterials[unit.side].cone;
-      const text = `${unit.nick} ${Math.max(0, Math.round(unit.hp))}`;
-      if (a.label.textContent !== text || a.label.dataset.side !== unit.side) {
-        a.label.textContent = text;
-        a.label.dataset.side = unit.side;
-        a.label.style.color = CSS_COLOR[unit.side];
-        a.label.style.borderBottom = `2px solid ${CSS_COLOR[unit.side]}`;
-      }
+      a.card(unit);
     });
   }
 
@@ -873,7 +914,7 @@ export function createMatchScene(
       const snapshot = director.update({
         dt, round: m.round, phase: m.roundPhase, elapsedSec: clip ? clipTime : m.roundElapsedSec,
         units: m.units.map((u, i) => ({ id: u.id, nick: u.nick, side: u.side, role: u.role, alive: u.alive, at: actors[i].at, yaw: actors[i].yaw, speed: squad.actors[i].motion.speed, hasC4: u.hasC4, knife: squad.actors[i].knife, smoked: u.alive && effects.smokeAt(eyeOf(i)) > 0.4 })),
-        shots: freshShots, contacts: m.contacts, kills: m.roundKills, bombAt: site, planting: m.plantProgressSec > 0 && m.c4State === 'carried', defusing: m.defuseProgressSec > 0 && m.c4State === 'planted',
+        shots: freshShots, contacts: m.contacts, kills: m.roundKills, bombAt: site, planting: m.plantProgressSec > 0 && m.c4State === 'carried', defusing: m.defuseProgressSec > 0 && m.c4State === 'planted', defuserId: m.defuserId ?? null,
         clutchId: m.clutch?.unitId ?? null, utility: freshUtility, xray: getProps().xray ?? true, aspect: camera.aspect,
       });
       firstPerson = snapshot.mode === 'POV';
@@ -1065,16 +1106,30 @@ export function createMatchScene(
     const taken: [number, number][] = [];
     const p = new THREE.Vector3();
     for (const { el, anchor, lift, player, shown: visible } of labels) {
-      p.copy(anchor).setY(anchor.y + (above ? lift : 2.1 * metre)).project(camera);
-      const x = ((p.x + 1) * width) / 2;
+      const beside = player && !above;
+      const away = beside ? camera.position.distanceTo(anchor) / metre : 0;
+      const crouch = beside ? actors.find((a) => a.at === anchor)?.crouch ?? 0 : 0;
+      p.copy(anchor).setY(anchor.y + (above ? lift : beside ? (1.45 - crouch * CROUCH_DROP_M) * metre : 2.1 * metre)).project(camera);
+      let x = ((p.x + 1) * width) / 2;
       let y = ((1 - p.y) * height) / 2;
       const own = firstPerson && player && anchor === actors[povIndex].at;
       const inside = visible() && (player || above) && !own && Math.abs(p.z) < 1 && x > 30 && x < width - 30 && y > 20 && y < height;
       el.style.display = inside ? '' : 'none';
       if (!inside) continue;
-      while (taken.some(([u, v]) => Math.abs(x - u) < 78 && Math.abs(y - v) < 22)) y -= 23;
+      if (!beside) {
+        while (taken.some(([u, v]) => Math.abs(x - u) < 96 && Math.abs(y - v) < 34)) y -= 35;
+        taken.push([x, y]);
+        el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%)`;
+        continue;
+      }
+      // Ao lado do ombro, do lado que cabe na tela. De longe o cartão encolhe com o boneco.
+      const k = THREE.MathUtils.clamp(15 / Math.max(1, away), 0.66, 1);
+      const shoulder = (0.42 * metre * height) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * Math.max(0.5, away) * metre) + 6;
+      const left = x + shoulder + CARD_WIDTH * k > width;
+      x += left ? -shoulder - (CARD_WIDTH * k) / 2 : shoulder + (CARD_WIDTH * k) / 2;
+      while (taken.some(([u, v]) => Math.abs(x - u) < CARD_WIDTH * 0.8 * k && Math.abs(y - v) < CARD_HEIGHT * k)) y -= CARD_HEIGHT * k + 2;
       taken.push([x, y]);
-      el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%)`;
+      el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%) scale(${k.toFixed(2)})`;
     }
   }
 
@@ -1200,8 +1255,11 @@ export function createMatchScene(
     let frame: ReplayFrame | null = null;
     if (clip) ({ match: m, frame } = stepReplay(props.match, clip, step));
     const previous = shown;
-    const jumped = !previous || (!clip && m.round !== round);
+    // Salto dos melhores momentos: é outro instante do round, os corpos aparecem já no lugar.
+    const skipped = previous !== null && !clip && m.round === round && Math.abs(m.roundElapsedSec - previous.roundElapsedSec) > SKIP_SECONDS;
+    const jumped = !previous || skipped || (!clip && m.round !== round);
     if (jumped && previous) cut();
+    if (skipped) director.reset();
     round = m.round;
     const fresh = m !== source;
     if (!clip && fresh && !jumped) {

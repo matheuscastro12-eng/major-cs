@@ -55,6 +55,8 @@ export interface DirectorInput {
   bombAt: Point3;
   planting: boolean;
   defusing: boolean;
+  /** Quem está com o kit na mão. Sem ele, vale o CT mais perto da bomba. */
+  defuserId?: string | null;
   clutchId: string | null;
   /** Granadas que abriram neste quadro. */
   utility?: readonly Point3[];
@@ -161,6 +163,8 @@ export class BroadcastDirector {
   private lastShot: number[] = [];
   private lastHit: number[] = [];
   private lastUtility = -99;
+  private handsSeen = -1;
+  private entrySeen = false;
   /** Onde caiu a última granada. */
   private utilityAt: Point3 | null = null;
   /** Segundos recentes de tela de cada um; esvazia devagar quando a câmera sai dele. */
@@ -202,6 +206,8 @@ export class BroadcastDirector {
     this.lastShot = [];
     this.lastHit = [];
     this.lastUtility = -99;
+    this.handsSeen = -1;
+    this.entrySeen = false;
     this.airtime = [];
     this.povs = 0;
   }
@@ -304,6 +310,27 @@ export class BroadcastDirector {
     if (this.age >= ANTICIPATE_SECONDS && !hot(this.focus) && !input.contacts?.some((c) => c.tr === this.focus || c.ct === this.focus)) {
       const peek = this.peeker(input);
       if (peek) return this.cutToPlayer(input, peek.index, peek.reason);
+    }
+
+    // Plant e defuse são o round: a câmera de fora mostra o jogador agachado na bomba, uma vez por tentativa.
+    const hands = this.handsOnBomb(input);
+    if (hands !== this.handsSeen && !hot(this.focus) && this.age >= FLASH_CUT_SECONDS) {
+      this.handsSeen = hands;
+      if (hands >= 0) {
+        const reason = `${units[hands].nick} ${input.planting ? 'plantando' : 'desarmando'}`;
+        if (this.cutToCorner(input, hands, reason) || this.cutToChase(input, hands, reason)) return;
+        return this.cutToPlayer(input, hands, reason);
+      }
+    }
+
+    // A execução prometida aparece: quando as granadas caem com o time na porta, a tela vai para a entrada.
+    if (input.phase === 'execute' && !this.entrySeen && hands < 0 && this.now - this.lastUtility < 3 && !hot(this.focus) && this.age >= FLASH_CUT_SECONDS) {
+      const entry = this.entryMan(units);
+      if (entry >= 0) {
+        this.entrySeen = true;
+        const reason = 'Entrada com utilitárias';
+        if (this.cutToCorner(input, entry, reason) || this.cutToChase(input, entry, reason)) return;
+      }
     }
 
     // 4. Parede na frente da lente, ou fumaça em volta dos olhos: não há plano para segurar.
@@ -571,11 +598,21 @@ export class BroadcastDirector {
     add(fade(this.lastHit[i], 2) * 16, `${u.nick} sob fogo`);
     if (input.clutchId === u.id) add(34, `Clutch de ${u.nick}`);
     if (input.planting && u.side === 'TR' && u.hasC4) add(52, `${u.nick} plantando`);
-    if (input.defusing && u.side === 'CT' && !units.some((o, j) => j !== i && o.alive && o.side === 'CT' && flat(o.at, input.bombAt) < flat(u.at, input.bombAt))) add(56, `${u.nick} desarmando`);
+    if (input.defusing && this.handsOnBomb(input) === i) add(56, `${u.nick} desarmando`);
     if (input.phase === 'execute' && u.side === 'TR') score += clamp(1 - flat(u.at, input.bombAt) / (30 * this.metre), 0, 1) * 10;
     if (input.phase === 'postplant') score += clamp(1 - flat(u.at, input.bombAt) / (30 * this.metre), 0, 1) * 8;
     // Quem está na fumaça só ganha a tela quando não sobra mais ninguém.
     return { index: i, score: u.smoked ? score * 0.2 : score, reason };
+  }
+
+  /** Quem planta ou desarma agora. -1 sem ninguém. */
+  private handsOnBomb({ units, planting, defusing, defuserId, bombAt }: DirectorInput): number {
+    if (planting) return units.findIndex((u) => u.alive && u.side === 'TR' && u.hasC4);
+    if (!defusing) return -1;
+    if (defuserId) return units.findIndex((u) => u.alive && u.id === defuserId);
+    let best = -1;
+    units.forEach((u, i) => { if (u.alive && u.side === 'CT' && (best < 0 || flat(u.at, bombAt) < flat(units[best].at, bombAt))) best = i; });
+    return best;
   }
 
   /** Na calmaria a tela roda entre os dez: quem se mexe sobe, quem já apareceu bastante desce. */

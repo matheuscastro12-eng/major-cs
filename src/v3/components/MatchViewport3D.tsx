@@ -52,6 +52,9 @@ export interface MatchViewport3DProps {
   onReplayEnd?: () => void;
   /** Silhueta dos jogadores através da parede. Sem valor: ligada em Broadcast e Tática, desligada na 1ª pessoa e na livre. */
   xray?: boolean;
+  /** Foto do jogador no cartão ao lado do boneco. */
+  photoOf?: (nick: string) => string | undefined;
+  onPhotoError?: (url: string) => void;
   /** A cada corte do observador automático, com `view` em BROADCAST: quem está na tela, câmera e motivo. */
   onDirectorChange?: (snapshot: DirectorSnapshot) => void;
   /** Radar e gravação de clipe. */
@@ -114,7 +117,7 @@ function RadarFallback({ assets, match, onAdvance, replaying }: {
 
 export function MatchViewport3D({
   match, onAdvance, view = 'GOTV_FPS', povPlayerId, onPovChange, onShots, onImpact, onSceneChange, grafites = NO_GRAFFITI, weaponSticker = null, cosmetics = null, arenaAccentColor = null,
-  heartbeatIntensity = 0, replay = null, onReplayEnd, xray, onDirectorChange, ref, className, style,
+  heartbeatIntensity = 0, replay = null, onReplayEnd, xray, photoOf, onPhotoError, onDirectorChange, ref, className, style,
 }: MatchViewport3DProps) {
   const { t } = useI18n();
   const hostRef = useRef<HTMLDivElement>(null);
@@ -129,7 +132,7 @@ export function MatchViewport3D({
   };
   const props: SceneProps = {
     match, onAdvance, view, povPlayerId: povPlayerId ?? ownPov, onPovChange: changePov, onShots, onImpact, grafites, weaponSticker, cosmetics, arenaAccentColor,
-    heartbeatIntensity, replay, onReplayEnd, xray: xray ?? (view === 'BROADCAST' || view === 'TACTICAL'), onDirectorChange,
+    heartbeatIntensity, replay, onReplayEnd, xray: xray ?? (view === 'BROADCAST' || view === 'TACTICAL'), photoOf, onPhotoError, onDirectorChange,
   };
   const latest = useRef(props);
   useEffect(() => { latest.current = props; });

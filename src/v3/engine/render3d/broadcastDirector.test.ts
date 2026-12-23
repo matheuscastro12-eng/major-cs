@@ -194,6 +194,22 @@ describe('ritmo do diretor', () => {
     expect(open().update(input(units, { ...late, clutchId: 'CT2' })).focusPlayerId).toBe('CT2');
   });
 
+  it('a câmera segue quem está com o kit, não o CT mais perto, e mostra cada tentativa uma vez', () => {
+    const units = teams();
+    const director = watching(units, 6, 1);
+    const cuts: string[] = [];
+    let last = director.snapshot;
+    for (let f = 0; f < 5 / DT; f++) {
+      const next = director.update(input(units, { phase: 'postplant', elapsedSec: 60 + f * DT, defusing: true, defuserId: 'CT3' }));
+      if (next !== last && next.reason === 'CT3 desarmando') cuts.push(next.mode);
+      last = next;
+    }
+    expect(cuts.length).toBeGreaterThanOrEqual(1);
+    expect(cuts[0]).not.toBe('POV');
+    expect(cuts.filter((mode) => mode !== 'POV')).toHaveLength(1);
+    expect(open().update(input(units, { phase: 'postplant', elapsedSec: 60, defusing: true, defuserId: 'CT3' })).focusPlayerId).toBe('CT3');
+  });
+
   it('trocação com três ou mais atirando abre a câmera de canto', () => {
     const units = teams();
     units[2].at = { x: 50, y: 0, z: 0 };

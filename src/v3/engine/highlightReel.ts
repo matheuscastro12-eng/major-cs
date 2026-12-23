@@ -1,0 +1,104 @@
+import type { LiveMatchState } from '../types.ts';
+import { isPistolRound } from './liveMatch.ts';
+
+/**
+ * Melhores momentos. O round inteiro é simulado antes de aparecer; a tela recebe só os trechos que contam e pula o
+ * resto. Nada muda no resultado: são os mesmos estados que a partida completa mostraria, em passos de REEL_STEP.
+ */
+export const REEL_STEP = 0.1;
+
+/** Segundos de tela antes e depois de cada lance. */
+const LEAD = { kill: 3.6, utility: 2, plant: 1, defuse: 1.2, end: 1 };
+const TAIL = { kill: 1.4, utility: 4, plant: 1.2, defuse: 0.8, end: 2 };
+/** Dois trechos com menos que isto entre eles viram um: cortar por tão pouco só confunde. */
+const JOIN_SECONDS = 5;
+/** O round mais longo possível, com folga: relógio, C4 e intervalo. */
+const MAX_TICKS = 260 / REEL_STEP;
+
+/** Avança a partida em segundos de jogo, sem a velocidade da tela. */
+export type ReelTick = (m: LiveMatchState, dtSec: number) => LiveMatchState;
+
+interface Spot { states: LiveMatchState[]; shown: boolean[]; index: number }
+
+/** De que rolo saiu cada estado. Qualquer mudança feita pelo usuário cria outro objeto, e daí nasce um rolo novo. */
+const spots = new WeakMap<LiveMatchState, Spot>();
+
+const topKills = (m: LiveMatchState): number => {
+  const by = new Map<string, number>();
+  for (const k of m.roundKills) by.set(k.killerId, (by.get(k.killerId) ?? 0) + 1);
+  return Math.max(0, ...by.values());
+};
+
+/** Round que merece ser visto quase inteiro: pistol, match point, clutch, três abates de um só ou bomba decidida no fim. */
+export function isKeyRound(states: readonly LiveMatchState[]): boolean {
+  const last = states.find((m) => m.roundPhase === 'ended') ?? states[states.length - 1];
+  const first = states[0];
+  return isPistolRound(first.round) || Math.max(first.scoreTR, first.scoreCT) >= 12 || topKills(last) >= 3
+    || states.some((m) => m.clutch) || last.c4State === 'defused' || last.c4State === 'exploded';
+}
+
+/** Trechos do rolo que vão para a tela, como [início, fim] em índices. */
+export function reelWindows(states: readonly LiveMatchState[]): [number, number][] {
+  const found: { at: number; kind: keyof typeof LEAD }[] = [];
+  for (let i = 1; i < states.length; i++) {
+    const [a, b] = [states[i - 1], states[i]];
+    if (a.round !== b.round) break;
+    if (b.roundKills.length > a.roundKills.length) found.push({ at: i, kind: 'kill' });
+    if (b.activeSmokes.length > a.activeSmokes.length) found.push({ at: i, kind: 'utility' });
+    if (a.c4State === 'carried' && b.c4State === 'planted') found.push({ at: i, kind: 'plant' });
+    if (!a.defuserId && b.defuserId) found.push({ at: i, kind: 'defuse' });
+    if (a.roundPhase !== 'ended' && b.roundPhase === 'ended') found.push({ at: i, kind: 'end' });
+  }
+  // No round comum basta o desfecho: o último abate ou a bomba, e o fim.
+  const wanted = isKeyRound(states) ? found : [...found.filter((e) => e.kind === 'kill').slice(-1), ...found.filter((e) => e.kind === 'end')];
+  const ticks = (sec: number) => Math.round(sec / REEL_STEP);
+  const windows = wanted.map(({ at, kind }): [number, number] => [Math.max(0, at - ticks(LEAD[kind])), Math.min(states.length - 1, at + ticks(TAIL[kind]))])
+    .sort((a, b) => a[0] - b[0]);
+  const merged: [number, number][] = [];
+  for (const w of windows) {
+    const last = merged[merged.length - 1];
+    if (last && w[0] - last[1] < ticks(JOIN_SECONDS)) last[1] = Math.max(last[1], w[1]);
+    else merged.push([...w]);
+  }
+  return merged;
+}
+
+function record(from: LiveMatchState, tick: ReelTick, stop: (m: LiveMatchState) => boolean): Spot {
+  const states = [from];
+  let m = from;
+  while (states.length < MAX_TICKS && !m.finished) {
+    const next = tick(m, REEL_STEP);
+    // Parada: a partida espera alguém. O rolo termina aqui e a tela mostra este instante.
+    if (next === m) break;
+    states.push(next);
+    if (next.round !== m.round || stop(next)) break;
+    m = next;
+  }
+  const shown = states.map(() => false);
+  for (const [a, b] of reelWindows(states)) shown.fill(true, a, b + 1);
+  // O último estado é o começo do próximo round, o fim da partida ou uma decisão: sempre passa pela tela.
+  shown[states.length - 1] = true;
+  states.forEach((state, index) => spots.set(state, { states, shown, index }));
+  return spots.get(from)!;
+}
+
+/**
+ * O estado que a tela mostra `ticks` passos depois de `from`, pulando o que não conta. `stop` marca o instante que
+ * depende do usuário (oferta de clutch, momento da carreira): o rolo não passa dele. É pura: a mesma entrada dá a mesma saída.
+ */
+export function advanceReel(from: LiveMatchState, ticks: number, tick: ReelTick, stop: (m: LiveMatchState) => boolean = () => false): LiveMatchState {
+  if (from.paused || from.finished || stop(from)) return from;
+  let spot = spots.get(from);
+  if (!spot || spot.index === spot.states.length - 1) spot = record(from, tick, stop);
+  const { states, shown } = spot;
+  let { index } = spot;
+  for (let left = ticks; left > 0 && index < states.length - 1; left--) {
+    index++;
+    while (!shown[index]) index++;
+  }
+  return states[index];
+}
+
+/** Segundos de round que a tela pulou entre dois estados seguidos. */
+export const skippedSeconds = (a: LiveMatchState, b: LiveMatchState): number =>
+  (a.round === b.round ? Math.max(0, b.roundElapsedSec - a.roundElapsedSec) : 0);

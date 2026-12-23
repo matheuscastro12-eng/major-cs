@@ -43,7 +43,7 @@ const RUN_SPEED = 225 * 0.0254;
 const MAX_MONEY = 16000;
 const SITE_RADIUS = 5;
 /** Segundos de defuse, com e sem kit. */
-const DEFUSE_SECONDS = { kit: 5, bare: 10 };
+export const DEFUSE_SECONDS = { kit: 5, bare: 10 };
 /** O clique da bomba é ouvido até esta distância de caminho, em metros, e quem ouve leva este tempo para reagir. */
 const DEFUSE_HEARD_M = 45;
 const DEFUSE_HEARD_SECONDS = 0.6;

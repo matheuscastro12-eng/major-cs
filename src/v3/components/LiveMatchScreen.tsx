@@ -8,6 +8,8 @@ import type {
 } from "../types";
 import * as E from "../engine/liveMatch";
 import * as S from "../engine/solo/soloCareer";
+import { advanceReel, REEL_STEP, skippedSeconds } from "../engine/highlightReel";
+import { playerPhoto } from "../data/playerPhotos";
 import * as audio from "../audio/soundEngine";
 import Portrait, { Logo } from "./PlayerJerseyPortrait";
 import * as I from "./CsIcons";
@@ -77,6 +79,28 @@ const Skull = () => (
     />
   </svg>
 );
+const REEL_KEY = "rtm-v3-live-view";
+const readReelMode = () => {
+  try {
+    return localStorage.getItem(REEL_KEY) !== "full";
+  } catch {
+    return true;
+  }
+};
+/** A partida espera uma decisão do usuário: o rolo dos melhores momentos não passa daqui. */
+const needsUser = (m: LiveMatchState) => !!m.solo?.pending || !!M.clutchOffer(m);
+/** Quem está com as mãos na bomba agora, e quanto falta. */
+function bombWork(m: LiveMatchState) {
+  if (m.roundPhase === "ended") return null;
+  if (m.c4State === "carried" && m.plantProgressSec > 0) {
+    const unit = m.units.find((u) => u.alive && u.hasC4);
+    return unit ? { side: "TR" as const, nick: unit.nick, done: Math.min(1, m.plantProgressSec / E.PLANT_SECONDS), left: Math.max(0, E.PLANT_SECONDS - m.plantProgressSec) } : null;
+  }
+  const unit = m.c4State === "planted" && m.defuseProgressSec > 0 ? m.units.find((u) => u.id === m.defuserId) : undefined;
+  if (!unit) return null;
+  const total = unit.hasKit ? E.DEFUSE_SECONDS.kit : E.DEFUSE_SECONDS.bare;
+  return { side: "CT" as const, nick: unit.nick, done: Math.min(1, m.defuseProgressSec / total), left: Math.max(0, total - m.defuseProgressSec) };
+}
 export default function Live({
   initial,
   online,
@@ -136,21 +160,31 @@ export default function Live({
     [chatOn, showChat] = useState(false),
     [idle, rest] = useState(false),
     [teams, showTeams] = useState(false),
-    [asking, ask] = useState(false);
+    [asking, ask] = useState(false),
+    // Os melhores momentos são o padrão; a escolha de ver o mapa inteiro fica guardada.
+    [reel, setReel] = useState(readReelMode),
+    [broken, breakPhoto] = useState<string[]>([]);
   const live = online ? initial : local;
   // A tela mostra o dano quando a bala chega na cena, e não quando a simulação decide.
   const [drawing, draw] = useState(false),
     [held, hold] = useState<readonly HeldHit[]>([]),
-    [stepped, track] = useState(live);
+    [stepped, track] = useState(live),
+    // Último salto do relógio nos melhores momentos: quanto pulou e em que instante caiu.
+    [leap, setLeap] = useState({ sec: 0, at: "" });
   if (stepped !== live) {
     track(live);
-    if (drawing) hold(stepHeld(held, stepped, live));
+    const skipped = skippedSeconds(stepped, live);
+    if (skipped > 2.5) setLeap({ sec: Math.round(skipped), at: `${live.round}:${live.roundElapsedSec}` });
+    // No salto dos melhores momentos nenhuma bala ficou no ar.
+    if (drawing) hold(skipped > 2.5 ? [] : stepHeld(held, stepped, live));
   }
   const m = useMemo(() => holdHits(live, held), [live, held]);
   const [pov, watch] = useState(() => B.defaultPov(m));
   const viewport = useRef<ViewportHandle>(null),
     beforeReplay = useRef({ view, pov }),
     caster = useRef(new audio.CasterQueue()),
+    // Segundos de jogo que ainda não viraram um passo do rolo.
+    owed = useRef(0),
     root = useRef<HTMLDivElement>(null),
     leaving = useRef<HTMLDialogElement>(null);
   const clip = m.highlights[0],
@@ -207,6 +241,7 @@ export default function Live({
     magKey = `${star.id}|${m.round}`,
     ammo = shots.key === magKey ? shots : { fired: 0, spent: 0 },
     planted = m.c4State === "planted",
+    bomb = bombWork(m),
     clock = Math.max(0, Math.ceil(planted ? m.c4TimerSec : m.roundClockSec)),
     clockLabel = m.finished
       ? t("live.fimDeJogo")
@@ -319,6 +354,14 @@ export default function Live({
     look("GOTV_FPS");
     watch(next.playerId);
     play(next);
+  }
+  function pickReel(on: boolean) {
+    setReel(on);
+    try {
+      localStorage.setItem(REEL_KEY, on ? "moments" : "full");
+    } catch {
+      // Sem armazenamento a escolha vale só nesta partida.
+    }
   }
   function endReplay() {
     if (!replay) return;
@@ -458,6 +501,8 @@ export default function Live({
         replay={replay}
         onReplayEnd={endReplay}
         xray={xray}
+        photoOf={(nick) => playerPhoto(nick, !life, broken)}
+        onPhotoError={(url) => breakPhoto((list) => (list.includes(url) ? list : [...list, url]))}
         onDirectorChange={setDirector}
         match={timeout || moment || offer || asking ? { ...live, paused: true } : live}
         onImpact={(id, hp) => hold((h) => (!h.length ? h : id ? releaseHit(h, id, hp) : []))}
@@ -468,12 +513,21 @@ export default function Live({
         onAdvance={
           online
             ? undefined
-            : (dt, meta) =>
-                set((x) =>
+            : (dt, meta) => {
+                const advance = (x: LiveMatchState, sec: number) =>
                   solo
-                    ? S.tickSoloMatch(x, solo.player, dt, meta)
-                    : E.tickLiveMatch(x, dt, meta),
-                )
+                    ? S.tickSoloMatch(x, solo.player, sec, meta)
+                    : E.tickLiveMatch(x, sec, meta);
+                if (!reel) return set((x) => advance(x, dt));
+                owed.current += dt * m.speed;
+                const ticks = Math.floor(owed.current / REEL_STEP + 1e-6);
+                if (!ticks) return;
+                owed.current -= ticks * REEL_STEP;
+                // A velocidade já está nos passos: o rolo anda em segundos de jogo.
+                set((x) =>
+                  advanceReel(x, ticks, (y, sec) => advance(y, sec / y.speed), needsUser),
+                );
+              }
         }
       />
       <GotvRadar2D
@@ -501,6 +555,7 @@ export default function Live({
           <div className="gotv-clock">
             <small>{planted ? t("live.c4NoSite", { c4Site: m.c4Site }) : clockLabel}</small>
             <strong>{minutes(clock)}</strong>
+            {leap.sec > 0 && !replay && <span key={leap.at} className="gotv-leap" aria-hidden="true">+{leap.sec} s</span>}
           </div>
         </div>
         {m.paused && !m.finished && (
@@ -516,7 +571,7 @@ export default function Live({
         <div className="gotv-broadcast" role="status" aria-live="polite">
           <span className="gotv-broadcast-live">
             <i aria-hidden="true" />
-            AO VIVO · AUTO-OBSERVER
+            {reel && !online ? t("live.melhoresMomentos") : t("live.aoVivo")}
           </span>
           <span className="gotv-broadcast-cam" data-side={director?.focusSide ?? undefined}>
             {director?.cameraLabel || "Câmera de transmissão"}
@@ -652,6 +707,14 @@ export default function Live({
             ))}
           </div>
         )}
+        {bomb && !replay && (
+          <div className={"gotv-bomb " + bomb.side} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(bomb.done * 100)} aria-label={t(bomb.side === "TR" ? "live.plantando" : "live.desarmando", { nick: bomb.nick })}>
+            {bomb.side === "TR" ? <I.C4Icon /> : <I.DefuseKitIcon />}
+            <span>{t(bomb.side === "TR" ? "live.plantando" : "live.desarmando", { nick: bomb.nick })}</span>
+            <b>{bomb.left.toFixed(1)}</b>
+            <em style={{ transform: `scaleX(${bomb.done})` }} />
+          </div>
+        )}
         {(replay || cue || comm) && !m.finished && (
           <p className="gotv-caption" data-hype={replay ? undefined : cue?.hype}>
             <b>{replay ? t("live.replay") : cue ? t("live.caster") : td(comm?.speaker)}</b>{" "}
@@ -719,6 +782,14 @@ export default function Live({
                   />
                 </svg>
               </button>
+              <div className="gotv-reel" role="group" aria-label={t("live.oQueVer")}>
+                {[true, false].map((on) => (
+                  <button key={String(on)} aria-pressed={reel === on} onClick={() => pickReel(on)}>
+                    {on ? t("live.melhoresMomentos") : t("live.mapaInteiro")}
+                  </button>
+                ))}
+              </div>
+              <hr />
               <div className="gotv-wide" role="group" aria-label={t("live.velocidade")}>
                 {([1, 2, 4] as const).map((speed) => (
                   <button
@@ -845,6 +916,11 @@ export default function Live({
               <I.Icon name="Menu" size={18} />
             </summary>
             <div>
+              {!online && !replay && [true, false].map((on) => (
+                <button key={String(on)} className="gotv-reel-menu" aria-pressed={reel === on} onClick={() => pickReel(on)}>
+                  {on ? t("live.melhoresMomentos") : t("live.mapaInteiro")}
+                </button>
+              ))}
               {!replay && (m.replayBuffer?.length ?? 0) > 1 && (
                 <button onClick={() => startReplay(B.buildRoundClip(m))}>{t("live.replayDoRound")}</button>
               )}

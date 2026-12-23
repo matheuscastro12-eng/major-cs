@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { getClubById, REAL_CLUBS } from '../../data/realTeams.ts';
 import type { LiveMatchState, MapMeta } from '../../types.ts';
 import { computeHltvPostMatchSummary, getOpponentScore, getUserScore, tickLiveMatch } from '../liveMatch.ts';
+import { advanceReel } from '../highlightReel.ts';
 import type { SaveStorage } from '../storage.ts';
 import {
   advanceSoloWeek, answerSoloEvent, chooseSoloAction, computeHltvRace, computeMajorMvpRace, createSoloCareer, createSoloMatch,
@@ -394,6 +395,23 @@ describe('partida 3D solo', () => {
       return;
     }
     throw new Error('nenhum defuse');
+  });
+
+  it('nos melhores momentos nenhuma decisão da carreira é pulada', () => {
+    let state = signed('furia');
+    let m = live(state);
+    let answered = 0;
+    for (let t = 0; t < 60_000 && !m.finished; t++) {
+      m = advanceReel(m, 2, (x, sec) => tickSoloMatch(x, state.player, sec / x.speed, meta), (x) => !!x.solo?.pending);
+      const pending = m.solo!.pending;
+      if (!pending) continue;
+      expect(advanceReel(m, 2, (x, sec) => tickSoloMatch(x, state.player, sec, meta))).toBe(m);
+      ({ match: m, state } = resolveSoloKeyMoment(m, state, pending.id, pending.choices[0].id));
+      answered++;
+    }
+    expect(m.finished).toBe(true);
+    expect(answered).toBeGreaterThan(0);
+    expect(m.solo!.resolved).toHaveLength(answered);
   });
 
   it('partida inteira: pausa em cada momento, termina e fecha a semana uma vez', () => {

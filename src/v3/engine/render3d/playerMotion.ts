@@ -139,6 +139,8 @@ export interface MotionGoal {
   toEnemy: number;
   /** Correndo para o bomb: nada de andar em silêncio. */
   rush: boolean;
+  /** Plantando ou defusando: agachado e quieto. */
+  hands?: boolean;
   /** Encontro marcado: sai da formação e fica na linha em que um vê o outro. */
   tight?: boolean;
   /** Segundos entre dois estados da partida. No online eles chegam espaçados, e o passo se espalha entre um e outro. */
@@ -455,6 +457,7 @@ export class ActorMotion implements ActorState {
       this.stance = this.peek;
       // Abrindo o ângulo: vai reto ao ponto de onde se vê, sem vaivém.
       if (goal.tight) target = 0;
+      else if (goal.hands) target = this.peek;
       else if (goal.arrived && left < 0.4) target = peekOffset(time, this.seed);
       else if (!goal.knife && goal.toEnemy < WARY_M) target = Math.sin(time * 3.4 + this.seed * 1.9) * 0.55 * clamp((WARY_M - goal.toEnemy) / 6, 0, 1);
     }
@@ -468,6 +471,7 @@ export class ActorMotion implements ActorState {
   }
 
   private wantsCrouch(goal: MotionGoal, stop: boolean, left: number, time: number): boolean {
+    if (goal.hands) return this.speed < 1.5;
     if (goal.knife || this.speed > 0.6 || Math.abs(this.strafeRate) > 0.3) return false;
     // No spray, o primeiro tiro sai em pé e o corpo desce em seguida. Nem todos agacham sempre.
     if (stop) return goal.toEnemy < 27 && this.combat > 0.16 && this.combat % DANCE_SECONDS < PLANT_SECONDS && (this.seed + Math.floor(this.combat / DANCE_SECONDS)) % 3 !== 2;
@@ -1012,7 +1016,7 @@ export class SquadMotion {
     return openLook(at, p ? Math.atan2(p.x - at.x, p.z - at.z) : a.yaw.value, solids, metre) ?? a.look;
   }
 
-  update(m: { mapId: MapId; units: readonly LiveUnit[]; roundPhase: RoundPhase; roundElapsedSec: number; targetSite: 'A' | 'B'; c4State: string; c4Site?: 'A' | 'B'; contacts?: readonly LiveContact[]; activeSmokes?: readonly string[] }, step: SquadStep): void {
+  update(m: { mapId: MapId; units: readonly LiveUnit[]; roundPhase: RoundPhase; roundElapsedSec: number; targetSite: 'A' | 'B'; c4State: string; c4Site?: 'A' | 'B'; contacts?: readonly LiveContact[]; activeSmokes?: readonly string[]; defuserId?: string | null; plantProgressSec?: number }, step: SquadStep): void {
     const { nav, solids, metre, actors } = this;
     const { dt, time, clock, frame } = step;
     const trail = frame ? null : tradeSpacing(m.units);
@@ -1047,11 +1051,12 @@ export class SquadMotion {
       const stage = a.stage && actors[a.stage.foe]?.motion.lane ? a.stage : null;
       // Viu o outro, planta o pé. Perdeu de vista, volta a abrir.
       const facing = stage !== null && this.inView(a.motion.at, actors[stage.foe].motion.at);
-      const waiting = !frame && !stage && arrived && !a.aim && a.spot < 0 && toEnemy > PATROL_CLEAR_M && (m.roundPhase === 'setup' || (m.roundPhase === 'execute' && unit.side === 'CT'));
+      const hands = !frame && !a.aim && (unit.id === m.defuserId || (m.c4State === 'carried' && unit.hasC4 && (m.plantProgressSec ?? 0) > 0));
+      const waiting = !hands && !frame && !stage && arrived && !a.aim && a.spot < 0 && toEnemy > PATROL_CLEAR_M && (m.roundPhase === 'setup' || (m.roundPhase === 'execute' && unit.side === 'CT'));
       const patrol = waiting ? patrolLane(goal.to, anglesOf(m.mapId, unit, nav, m.targetSite, false), nav, metre, time, i) : null;
       const motionGoal: MotionGoal = {
         lane: stage?.lane ?? patrol ?? goal, arrived: arrived || stage !== null, route: stage ? [] : route, trailSec: trail?.[i] ?? 0, knife: a.knife,
-        engaged: stage ? facing || (a.aim !== null && a.motion.remaining < 0.4) : a.aim !== null, toEnemy, every: step.every, tight: stage !== null,
+        engaged: stage ? facing || (a.aim !== null && a.motion.remaining < 0.4) : a.aim !== null, toEnemy, every: step.every, tight: stage !== null, hands,
         rush: Boolean(frame) || stage !== null || (m.roundPhase === 'execute' && unit.role !== 'LURKER') || m.roundPhase === 'postplant',
       };
       if (!first) a.motion.makeRoom(actors.filter((o, j) => o !== a && o.motion.lane && m.units[j]?.alive).map((o) => o.motion.at), dt);
@@ -1079,6 +1084,11 @@ export class SquadMotion {
         const hold = close ? holdLook(angles, node, at, nav, solids, metre, time, i) : null;
         a.look = (close ? hold : ahead) ?? this.fallback(a, angles[0]);
       }
+      if (hands && eyed < 0) {
+        // Olho na bomba, no chão logo à frente.
+        a.hand.step(a.yaw.value, -HANDS_TILT, 'roam', dt);
+        return;
+      }
       if (!a.look) return;
       const flat = Math.hypot(a.look.x - at.x, a.look.z - at.z);
       if (flat < 0.35 * metre) return;
@@ -1100,3 +1110,5 @@ export class SquadMotion {
 
 /** Altura do olho em pé. */
 export const EYE_M = 1.63;
+/** Inclinação da cabeça de quem está com as mãos na bomba, em radianos. */
+const HANDS_TILT = 0.75;

@@ -9791,3 +9791,92 @@ header .venuePicker span {
     overflow: visible;
   }
 }
+
+/* Cartão do jogador ao lado do boneco: foto, nome e vida. Mesmo tamanho de CARD_WIDTH e CARD_HEIGHT em matchScene.ts. */
+.v3-label-unit {
+  --side: #f0b23c;
+  display: grid;
+  grid-template-columns: 34px 1fr;
+  width: 120px;
+  height: 36px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: rgb(8 14 23 / 0.86);
+  box-shadow: inset 0 0 0 1px rgb(248 250 255 / 0.1), inset 2px 0 0 var(--side);
+  color: #f8faff;
+  transform-origin: 50% 50%;
+}
+.v3-label-unit[data-side="CT"] { --side: #5b9cf5; }
+.v3-face {
+  display: grid;
+  place-items: center;
+  height: 36px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--side) 24%, #0b1017);
+  color: var(--side);
+  font: 700 17px/1 "Barlow Condensed", "Arial Narrow", sans-serif;
+}
+.v3-face img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; transform: scale(1.5); transform-origin: 50% 8%; }
+.v3-who {
+  display: grid;
+  grid-template-columns: 1fr 20px;
+  align-content: center;
+  align-items: center;
+  gap: 2px 5px;
+  min-width: 0;
+  padding: 0 7px;
+  font: 600 12px/14px "Inter", Arial, sans-serif;
+}
+.v3-who b { grid-column: 1 / -1; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.v3-who em { text-align: right; font: 600 11px/12px "Inter", Arial, sans-serif; font-variant-numeric: lining-nums tabular-nums; color: #cdd7e4; }
+.v3-who u { height: 3px; border-radius: 2px; background: linear-gradient(var(--side), var(--side)) 0 / calc(var(--hp, 1) * 100%) 100% no-repeat, rgb(248 250 255 / 0.16); }
+.v3-who u[data-low="true"] { --side: #ff5a4e; }
+
+/* Plant e defuse */
+.gotv-bomb {
+  --side: var(--t);
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+  width: min(300px, 100%);
+  padding: 8px 12px 11px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--glass);
+  font: 600 13px/18px var(--font-ui);
+}
+.gotv-bomb.CT { --side: var(--c); }
+.gotv-bomb svg { color: var(--side); }
+.gotv-bomb span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gotv-bomb b { font-variant-numeric: lining-nums tabular-nums; }
+.gotv-bomb em { position: absolute; inset: auto 0 0; height: 4px; background: var(--side); transform-origin: 0 50%; transition: transform 0.1s linear; }
+
+/* Melhores momentos ou mapa inteiro */
+.gotv-reel { display: flex; gap: 2px; }
+.gotv-reel button { white-space: nowrap; }
+.gotv-bar .gotv-reel-menu { display: none; }
+@media (max-width: 1280px) {
+  .gotv-bar > .gotv-reel,
+  .gotv-bar > .gotv-reel + hr { display: none; }
+  .gotv-bar .gotv-reel-menu { display: grid; }
+}
+@media (prefers-reduced-motion: reduce) { .gotv-bomb em { transition: none; } }
+
+/* O relógio pulou um trecho sem lance: aparece por instantes no lugar do rótulo. */
+.gotv-clock { position: relative; }
+.gotv-leap {
+  position: absolute;
+  inset: 0 0 auto;
+  padding-top: 4px;
+  background: #0b1017;
+  color: #ffd27a;
+  text-align: center;
+  font: 700 13px/18px var(--font-ui);
+  font-variant-numeric: lining-nums tabular-nums;
+  opacity: 0;
+  pointer-events: none;
+  animation: gotv-leap 1.6s ease-out;
+}
+@keyframes gotv-leap { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
