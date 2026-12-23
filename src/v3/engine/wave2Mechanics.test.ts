@@ -4,6 +4,7 @@ import type { MapMeta, HighlightClip, LiveMatchState, RoundResult } from '../typ
 import * as F from './career/fmCareer.ts';
 import type { FmCareerState } from './career/fmCareer.ts';
 import { createSponsorGoals, recordBoardMatch, advanceBoardWeek, reviewBoardMonth } from './career/board.ts';
+import { playWeek } from './career/depth/testKit.ts';
 import { clubMetaEdge, createMeta, expireComms, getHiddenVices, leakComms, legacyHireCostK, playerMetaDelta, rollMetaPatch } from './career/depthMechanics.ts';
 import { getActiveTournamentForWeek } from '../data/tournaments.ts';
 import {
@@ -53,8 +54,8 @@ const finish = (m: LiveMatchState, won: boolean, extra: Partial<LiveMatchState> 
   const tr = won === (m.userSide === 'TR');
   return { ...m, scoreTR: tr ? 13 : 7, scoreCT: tr ? 7 : 13, finished: true, winner: won ? 'USER' : 'OPPONENT', ...extra };
 };
-/** Joga a partida da semana com resultado forçado. */
-const playFm = (s: FmCareerState, won = true): FmCareerState => F.finishFmCareerMatch(F.startFmCareerMatch(s), finish(live(s), won));
+/** Joga a semana inteira do clube com resultado forçado. */
+const playFm = (s: FmCareerState, won = true): FmCareerState => playWeek(s, won);
 const storyOf = (extra: Partial<MatchStory> = {}): MatchStory => ({
   matchId: 'm1', season: 1, week: 2, tournamentName: 'Copa', mapId: 'de_mirage', lan: true, major: false, trophy: false,
   user: { clubId: 'furia', name: 'FURIA', rank: 6 }, opponent: { clubId: 'pain', name: 'paiN', rank: 14 }, scoreUser: 13, scoreOpponent: 10, crowdPct: 50, ...extra,
@@ -155,7 +156,8 @@ describe('diretoria', () => {
     const lan = { ...getActiveTournamentForWeek(s)!, lan: true };
     const record = playFm(s).matchHistory[0];
     let next = s;
-    for (let i = 0; i < 5; i++) next = recordBoardMatch(next, { ...record, result: 'V' }, lan, 1.1);
+    const { target } = s.boardroom.goals.find((g) => g.kind === 'VITORIAS_LAN')!;
+    for (let i = 0; i < target + 2; i++) next = recordBoardMatch(next, { ...record, result: 'V' }, lan, 1.1);
     const goal = next.boardroom.goals.find((g) => g.kind === 'VITORIAS_LAN')!;
     expect(goal.status).toBe('CUMPRIDA');
     expect(next.board.confidence).toBeGreaterThan(50);
@@ -729,14 +731,23 @@ describe('três temporadas seguidas', () => {
   });
 
   it('partida ao vivo inteira alimenta o mundo', () => {
-    let s = F.startFmCareerMatch(fm());
-    let m = s.liveMatch!;
-    for (let i = 0; i < 60_000 && !m.finished; i++) m = tickLiveMatch(m, 0.5, metaOf(m));
-    expect(m.finished).toBe(true);
-    s = F.finishFmCareerMatch(s, m);
-    expect(s.matchHistory[0].scoreOpponent).toBe(getOpponentScore(m));
+    let s = fm();
+    let lost = 0;
+    // O confronto inteiro, mapa a mapa.
+    while (!s.matchHistory.length) {
+      s = F.startFmCareerMatch(s);
+      let m = s.liveMatch!;
+      for (let i = 0; i < 60_000 && !m.finished; i++) m = tickLiveMatch(m, 0.5, metaOf(m));
+      expect(m.finished).toBe(true);
+      s = F.finishFmCareerMatch(s, m);
+      lost += Number(m.winner === 'OPPONENT');
+      expect((s.series?.maps ?? s.matchHistory[0].maps)!.at(-1)).toMatchObject({ mapId: m.mapId, scoreOpponent: getOpponentScore(m), playedLive: true });
+    }
+    expect(s.matchHistory[0].scoreOpponent).toBe(lost);
+    // A notícia e o palpite da semana saem quando o clube termina o último jogo dela.
+    while (!F.hasPlayedThisWeek(s)) s = F.delegateRestOfWeek(s);
     expect(s.hltv.articles.some((a) => a.matchId === s.matchHistory[0].id)).toBe(true);
-    expect(s.immersion.pickem.history).toHaveLength(1);
+    expect(s.immersion.pickem.history).toHaveLength(s.matchHistory.length);
     for (const p of s.immersion.hall.plays) expect(createReplayMatch(p).units).toHaveLength(10);
   });
 });

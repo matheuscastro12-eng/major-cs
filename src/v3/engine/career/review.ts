@@ -1,5 +1,5 @@
 // A partida alimenta a semana: o que custou rounds vira treino, prancheta ou conversa, e o jogo seguinte diz se funcionou.
-import type { LiveMatchState, MapId, MatchTopic, TeamBoard, TopicTally } from '../../types.ts';
+import type { LiveMatchState, MapId, MatchTopic, TeamBoard, TopicTallies, TopicTally } from '../../types.ts';
 import { imagineFacts, matchCauses, mergeTallies, tallyRounds } from '../matchCauses.ts';
 import type { MatchCause } from '../matchCauses.ts';
 import { growPairs } from './depth/lockerRoom.ts';
@@ -10,7 +10,7 @@ import type { MapPlaybookChange, TrainingBlockKind, WeekBlocks } from './depth/t
 import { addNote, getDiary, MATCH_DAY, trainedDays } from './diary.ts';
 import { quickRounds } from './quickMatch.ts';
 import { absWeek, getUserClub, rngFor, startersOf, updateUserPlayers } from './shared.ts';
-import type { FmCareerState, FmMatchRecord, FmWorkAnswer, FmWorkPlan, FmWorkResult } from './types.ts';
+import type { FmCareerState, FmMapResult, FmMatchRecord, FmWorkAnswer, FmWorkPlan, FmWorkResult } from './types.ts';
 
 /** Bloco da agenda que ataca cada situação. */
 export const TOPIC_BLOCK: Record<MatchTopic, TrainingBlockKind> = {
@@ -50,6 +50,10 @@ export function reviewTopic(state: FmCareerState): { matchId: string; cause: Mat
   const [cause] = weekCauses(state);
   return last && cause ? { matchId: last.id, cause } : null;
 }
+
+/** O jogo da semana em que o assunto mais pesou: é o mapa dele que o trabalho ataca. */
+export const topicMatch = (state: FmCareerState, topic: MatchTopic): FmMatchRecord | undefined => weekRecords(state).filter((m) => m.tallies?.[topic])
+  .sort((a, b) => rate(a.tallies![topic]!) - rate(b.tallies![topic]!))[0] ?? state.matchHistory[0];
 
 /** Quem mais precisa da conversa: o menor rating do time na última partida, ou o titular de moral mais baixa. */
 export function reviewPlayerId(state: FmCareerState): string {
@@ -107,7 +111,7 @@ function releaseSchedule(state: FmCareerState): FmCareerState {
 
 /** Marca o trabalho da semana. Um por vez: o novo toma o lugar do que ainda esperava teste. */
 export function openWorkPlan(input: FmCareerState, topic: MatchTopic, answer: FmWorkAnswer): FmCareerState {
-  const [last] = input.matchHistory;
+  const last = topicMatch(input, topic);
   const before = mergeTallies(weekRecords(input).map((m) => m.tallies ?? {}))[topic] ?? last?.tallies?.[topic];
   if (!last || !before) return input;
   const state = releaseSchedule(input);
@@ -155,20 +159,23 @@ export const planStrength = (state: FmCareerState, mapId: MapId) => (planFocus(s
 
 const rate = ({ won, total }: TopicTally) => won / total;
 
+/** As situações de um mapa: as que aconteceram no 3D ou, sem ele, as que cabem naquela sequência de rounds. */
+export const tallyMap = (state: FmCareerState, mapId: MapId, map: Pick<FmMapResult, 'rounds' | 'reasons'>, id: string, log?: LiveMatchState['roundLog']): TopicTallies | undefined =>
+  tallyRounds(log ?? imagineFacts(quickRounds(map), rngFor(state, `causas-${id}`), planFocus(state, mapId)?.topic)) ?? undefined;
+
 /**
- * Conta a partida recém-gravada: guarda as situações no registro e, se havia um trabalho em teste, dá o veredito.
- * before é o save na hora do jogo.
+ * Conta a série recém-gravada: guarda as situações no registro e, se havia um trabalho em teste, dá o veredito pelos
+ * mapas em que ele valia. before é o save na hora do jogo.
  */
-export function reviewMatch(before: FmCareerState, state: FmCareerState, match?: LiveMatchState): FmCareerState {
+export function reviewMatch(before: FmCareerState, state: FmCareerState, maps: FmMapResult[]): FmCareerState {
   const [record] = state.matchHistory;
-  if (!record || state.quickMatch?.matchId !== record.id) return state;
-  const focus = planFocus(before, record.mapId);
-  const tallies = tallyRounds(match ? match.roundLog : imagineFacts(quickRounds(state.quickMatch), rngFor(before, `causas-${record.id}`), focus?.topic));
-  if (!tallies) return state;
+  const known = maps.filter((m) => m.tallies);
+  if (!record || state.quickMatch?.matchId !== record.id || !known.length) return state;
+  const tallies = mergeTallies(known.map((m) => m.tallies!));
   const save = (change: Partial<FmMatchRecord>) => [{ ...record, tallies, ...change }, ...state.matchHistory.slice(1)];
   const plan = state.workPlan;
-  const after = plan && tallies[plan.topic];
-  if (!plan || focus?.topic !== plan.topic || !after || after.total < MIN_TEST) return { ...state, matchHistory: save({}) };
+  const after = plan && mergeTallies(known.filter((m) => planFocus(before, m.mapId)?.topic === plan.topic).map((m) => m.tallies!))[plan.topic];
+  if (!plan || !after || after.total < MIN_TEST) return { ...state, matchHistory: save({}) };
   const gain = rate(after) - rate(plan.before);
   const verdict: FmWorkResult['verdict'] = gain > CHANGED ? 'BETTER' : gain < -CHANGED ? 'WORSE' : 'SAME';
   const { topic, answer, opponentId } = plan;

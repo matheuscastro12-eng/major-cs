@@ -129,15 +129,20 @@ export function recordHallMatch(hall: HallOfFameState, m: HallMatch): HallOfFame
     };
     next = { ...next, rivalries: [updated, ...next.rivalries.filter((r) => r.clubId !== id)].slice(0, RIVALRY_LIMIT) };
   }
+  return savePlays(next, m);
+}
+
+/** Lances do mapa que merecem ficar. Sem partida ao vivo, nada muda. */
+export function savePlays(hall: HallOfFameState, m: Omit<HallMatch, 'rating' | 'club' | 'opponent'>): HallOfFameState {
   const { match } = m;
-  if (!match) return next;
+  if (!match) return hall;
   const fresh = (match.highlights ?? []).filter((c) => m.playerIds.includes(c.playerId) && c.frames.length >= 2).map((clip): SavedPlay => ({
     id: clip.id, clip, score: playScore(clip, m), season: m.season, week: m.week, tournamentName: m.tournamentName,
     scoreline: `${m.scoreUser}–${m.scoreOpponent}`, opponent: match.opponent, lineup: match.units.map(({ id, nick, role }) => ({ id, nick, role })),
   }));
-  const known = new Set(next.plays.map((p) => p.id));
-  const plays = [...next.plays, ...fresh.filter((p) => !known.has(p.id))].sort((a, b) => b.score - a.score || a.id.localeCompare(b.id)).slice(0, MAX_PLAYS);
-  return { ...next, plays };
+  const known = new Set(hall.plays.map((p) => p.id));
+  const plays = [...hall.plays, ...fresh.filter((p) => !known.has(p.id))].sort((a, b) => b.score - a.score || a.id.localeCompare(b.id)).slice(0, MAX_PLAYS);
+  return { ...hall, plays };
 }
 
 /** Guarda as capas novas do portal: a lista de matérias gira, a história fica. */

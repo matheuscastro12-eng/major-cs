@@ -107,7 +107,7 @@ export function MatchEntrance({ m, venue, sides, onDone }: { m: LiveMatchState; 
         <div className="walkout-title" key="title">
           <p>{venue.arenaLabel}, {td(venue.city)}</p>
           <h2>{td(eventOf(m))}</h2>
-          <p>{venue.stakes && <b>{t(STAKES[venue.stakes])}</b>}<span>{t("stage.crowd", { n: formatNumber(venue.crowdSize) })}</span></p>
+          <p>{venue.stakes && <b>{t(STAKES[venue.stakes])}</b>}{venue.series && <b>BO{venue.series.bestOf}</b>}<span>{t("stage.crowd", { n: formatNumber(venue.crowdSize) })}</span></p>
         </div>
       )}
       {(beat === "rival" || beat === "home") && (

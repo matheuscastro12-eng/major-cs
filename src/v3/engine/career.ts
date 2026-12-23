@@ -135,12 +135,15 @@ export function getNextOpponent(state: CareerState): ClubInfo {
 
 // ─── Veto ────────────────────────────────────────────────────────────────────
 
-const BO3_ACTIONS = ['BAN', 'BAN', 'PICK', 'PICK', 'BAN', 'BAN'] as const;
+const SERIES_ACTIONS = {
+  BO3: ['BAN', 'BAN', 'PICK', 'PICK', 'BAN', 'BAN'],
+  BO5: ['BAN', 'BAN', 'PICK', 'PICK', 'PICK', 'PICK'],
+} as const;
 
 /** Ação do próximo passo, para o rótulo do botão na UI. */
 export function currentVetoAction(veto: VetoState): 'BAN' | 'PICK' | null {
   if (veto.completed) return null;
-  return veto.format === 'BO1' ? 'BAN' : BO3_ACTIONS[veto.steps.length];
+  return veto.format === 'BO1' ? 'BAN' : SERIES_ACTIONS[veto.format][veto.steps.length];
 }
 
 export function applyVeto(veto: VetoState, mapId: MapId): VetoState {

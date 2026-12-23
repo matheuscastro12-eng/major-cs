@@ -1,10 +1,9 @@
 // Contrato da carreira FM. Sem cartas, packs ou raridades: isso é do Ultimate Team.
 import type { AcademyProspect, RealClub, RealPlayer, RegionId } from '../../data/realTeams.ts';
-import type { BrazilMilestone, CalendarState, MajorStage, Tournament, VenueThemeId } from '../../data/tournaments.ts';
+import type { BrazilMilestone, CalendarState, FormatId, MajorStage, Tournament, VenueThemeId } from '../../data/tournaments.ts';
 import type { CoachEconomy, FormResult, LiveMatchState, MapId, MatchTopic, NewsItem, PlayerRole, RoundEndReason, Side, TeamStyle, TopicTallies, TopicTally, VetoState, WeaponId } from '../../types.ts';
 import type { HltvPortal, HltvStatLine } from '../hltv/hltvEngine.ts';
 import type { ImmersionState } from '../immersion/immersion.ts';
-import type { SwissStanding } from '../immersion/pickemBoard.ts';
 import type { FmDepthState, PlayerPromiseKind, StaffAttributes, TrainingBlock, WeekBlocks } from './depth/types.ts';
 
 export type { AcademyProspect, MajorStage };
@@ -376,6 +375,8 @@ export interface FmQuickMatch {
   reasons?: RoundEndReason[];
   lines: (HltvStatLine & { nick: string; mine: boolean })[];
   moraleDelta: number;
+  /** Série: um por mapa, na ordem. `rounds` acima é o do último. */
+  maps?: Pick<FmMapResult, 'mapId' | 'rounds' | 'reasons'>[];
 }
 
 export interface FmMatchRecord {
@@ -397,6 +398,14 @@ export interface FmMatchRecord {
   playedLive: boolean;
   /** Registro antigo não tem o dia. */
   day?: FmDay;
+  /** Série de mais de um mapa: aí o placar acima é em mapas. */
+  bestOf?: FmBestOf;
+  maps?: FmMapResult[];
+  /** Onde o jogo ficou no campeonato. */
+  competitionId?: string;
+  nodeId?: string;
+  /** Colocação final, quando este foi o último jogo do clube no evento. */
+  place?: [number, number];
   /** Aproveitamento em cada situação do jogo. */
   tallies?: TopicTallies;
   /** Veredito do trabalho que foi testado nesta partida. */
@@ -482,18 +491,32 @@ export interface FmDiary {
 
 // ─── Competição ──────────────────────────────────────────────────────────────
 
+export type FmBestOf = 1 | 3 | 5;
+/** Rodada do suíço, jogo do grupo (GSL ou dupla eliminação) ou fase do mata-mata. */
+export type FmRound =
+  | 'R1' | 'R2' | 'R3' | 'R4' | 'R5'
+  | 'OPEN' | 'WINNERS' | 'ELIM' | 'DECIDER'
+  | 'UB1' | 'UB2' | 'UBF' | 'LB1' | 'LB2' | 'LBF'
+  | 'R16' | 'QF' | 'SF' | 'F';
+
 export interface FmNode {
   id: string;
-  round: 'R1' | 'R2' | 'R3' | 'R4' | 'R5' | 'QF' | 'SF' | 'F' | 'WEEK';
+  /** Fase do formato, contando de 0, e a ordem do jogo dentro dela. */
+  stage?: number;
+  step?: number;
+  group?: string;
+  round: FmRound;
+  bestOf?: FmBestOf;
   slots: [string | null, string | null];
-  /** Nós de onde saem os dois lados. */
+  /** Nós de onde saem os dois lados. Vencedor, menos onde `loserOf` diz o contrário. */
   from?: [string | null, string | null];
+  loserOf?: [boolean, boolean];
   winnerId?: string;
+  /** Mapas da série, ou rounds quando é um mapa só, na ordem de `slots`. */
+  score?: [number, number];
   /** FmMatchRecord com o placar. */
   matchId?: string;
-  origin: 'SCHEDULED' | 'SUMMARY' | 'CAREER';
-  /** Dia absoluto a partir do qual o vencedor pode aparecer. */
-  revealDay: number;
+  origin: 'SUMMARY' | 'CAREER';
 }
 
 export interface FmCompetition {
@@ -501,11 +524,46 @@ export interface FmCompetition {
   season: number;
   eventIds: string[];
   cycle?: NonNullable<Tournament['majorCycle']>;
-  format: 'WEEK' | 'MAJOR' | 'LEGACY';
+  /** Edição de save antigo não tem: só fica o que ela já mostrava. */
+  formatId?: FormatId;
+  /** Inscritos, do melhor ao pior seed. */
   field: { clubId: string; seed: number; points: number }[];
   nodes: FmNode[];
-  standings?: SwissStanding[];
   phase: 'ENTRY' | 'SWISS' | 'PLAYOFF' | 'CLOSED';
+}
+
+/** Campeonato encerrado, para a história da carreira. */
+export interface FmHonour {
+  id: string;
+  season: number;
+  week: number;
+  tournamentId: string;
+  name: string;
+  championId: string;
+  runnerUpId: string;
+  /** Colocação do clube do usuário. Sem ela, ele não disputou. */
+  place?: [number, number];
+}
+
+/** Um mapa da série da carreira. */
+export interface FmMapResult {
+  mapId: MapId;
+  scoreUser: number;
+  scoreOpponent: number;
+  playedLive: boolean;
+  /** "UOUU…": quem venceu cada round. */
+  rounds: string;
+  reasons?: RoundEndReason[];
+  tallies?: TopicTallies;
+  /** Só na série em andamento e no último relatório: o histórico guarda o placar. */
+  lines?: HltvStatLine[];
+}
+
+/** Série em andamento: os mapas já jogados do confronto aberto. */
+export interface FmSeries {
+  fixtureKey: string;
+  bestOf: FmBestOf;
+  maps: FmMapResult[];
 }
 
 export interface FmCareerState extends CalendarState {
@@ -571,8 +629,12 @@ export interface FmCareerState extends CalendarState {
   diary?: FmDiary;
   /** Problema da última partida que o time está corrigindo. */
   workPlan?: FmWorkPlan | null;
-  /** Mais recente primeiro. Só Majors: evento de uma semana sai do calendário e do histórico. */
+  /** Mais recente primeiro: os campeonatos do clube e os principais do circuito. */
   competitions?: FmCompetition[];
+  /** Mais recente primeiro. */
+  honours?: FmHonour[];
+  /** null entre séries. */
+  series?: FmSeries | null;
 }
 
 export interface CustomClubInput {

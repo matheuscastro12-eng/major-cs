@@ -86,7 +86,7 @@ export default function FmDecisionFocus({ s, set, stops, stop, halted }: Props) 
           F.getDecisionChoices(s, stop.id).map((c) => (
             <button key={c} className="fm-choice" onClick={() => choose(c)}>
               <span>{choiceLabel(s, ref, c, due)}</span>
-              {ref.kind === "REVIEW" && c === "REBOARD" && <small>{boardFixText(s, ref.topic, s.matchHistory[0].mapId)}</small>}
+              {ref.kind === "REVIEW" && c === "REBOARD" && <small>{boardFixText(s, ref.topic, F.topicMatch(s, ref.topic)!.mapId)}</small>}
               {ref.kind === "REVIEW" && c === "TALK" && <Effects rows={effectRows(s, F.resolveDecision(s, stop.id, c).state, ref.playerId)} />}
               {playerId && (
                 <Effects rows={effectRows(s, F.resolveDecision(s, stop.id, c).state, playerId)} />

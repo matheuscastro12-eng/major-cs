@@ -14,11 +14,13 @@ const preferred: Record<string, string> = {
 const origin = new Map(
   REAL_CLUBS.flatMap((c) => c.players.map((p) => [key(p.nick), c.id] as const)),
 );
+/** Escudos brancos: num quadro claro eles somem, então o quadro escurece. */
+const LIGHT_LOGO = /\/(b8|bestia|fluxo)\./;
 /** clubs traz os clubes do save: é onde vive a org própria. */
 export function Logo({ id, clubs }: { id: string; clubs?: RealClub[] }) {
   const c = getClubById(id, clubs) ?? getClubById(id);
   return c?.logoUrl ? (
-    <img className="crest" src={c.logoUrl} alt={c.tag} />
+    <img className="crest" data-light={LIGHT_LOGO.test(c.logoUrl) || undefined} src={c.logoUrl} alt={c.tag} />
   ) : (
     <b>{c?.tag || id.slice(0, 3).toUpperCase()}</b>
   );

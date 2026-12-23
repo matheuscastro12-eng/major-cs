@@ -52,8 +52,9 @@ export function depthStrengthGap(state: FmCareerState, opponent: RealClub, mapId
 /** Depois do placar: premiação dividida, rivalidade, duplas, familiaridade e plano gasto. */
 export function recordDepthMatch(state: FmCareerState, record: FmMatchRecord, tournament: Tournament): FmCareerState {
   let next = recordRivalryMatch(payPrizeShares(state, record), record, tournament);
-  next = growPairs(next, startersOf(getUserClub(next)).map((p) => p.id), record.result === 'V' ? 3 : 1.5);
-  return closeAntiStrat(growFamiliarity(next, record.mapId, 2.5), 'CONSUMIDO', record.opponentId);
+  next = growPairs(next, startersOf(getUserClub(next)).map((p) => p.id), record.result === 'V' ? 1.2 : 0.6);
+  for (const mapId of record.maps?.map((m) => m.mapId) ?? [record.mapId]) next = growFamiliarity(next, mapId, 1);
+  return closeAntiStrat(next, 'CONSUMIDO', record.opponentId);
 }
 
 // ─── Na semana ───────────────────────────────────────────────────────────────

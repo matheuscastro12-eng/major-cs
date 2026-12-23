@@ -672,26 +672,9 @@ function Veto({
           {locked ? t("tactics.somenteConsulta") : action ? t("tactics.suaVezDe", { value: action === "BAN" ? t("tactics.banirMin") : t("tactics.escolherMin") }) : t("tactics.vetoConcluido")}
         </small>
       </h2>
-      <div className="fm-format" role="group" aria-label={t("tactics.formato")}>
-        {(["BO1", "BO3"] as const).map((k) => (
-          <button
-            key={k}
-            aria-pressed={v.format === k}
-            disabled={locked}
-            onClick={() => {
-              if (v.format === k) return;
-              if (
-                v.steps.length &&
-                !confirm(t("tactics.trocarOFormatoReiniciaOVeto"))
-              )
-                return;
-              set(F.switchFmVetoFormat(s, k));
-            }}
-          >
-            {k}
-          </button>
-        ))}
-      </div>
+      <p className="fm-format">
+        {t("tactics.formato")}: <b>{v.format}</b>
+      </p>
       <div className="fm-veto-maps">
         {MAP_IDS.map((id) => {
           const step = v.steps.find((x) => x.mapId === id),
@@ -715,7 +698,7 @@ function Veto({
       </div>
       {v.completed && (
         <p>
-          {v.format === "BO3" ? t("tactics.mapasMapaJogavelASimulacaoJoga", { pickedMaps: v.pickedMaps.map(mapName).join(" → "), pickedMaps2: mapName(v.pickedMaps[0]) }) : t("tactics.mapaDaPartida2", { pickedMaps: mapName(v.pickedMaps[0]) })}
+          {v.pickedMaps.length > 1 ? v.pickedMaps.map(mapName).join(" → ") : t("tactics.mapaDaPartida2", { pickedMaps: mapName(v.pickedMaps[0]) })}
         </p>
       )}
     </section>

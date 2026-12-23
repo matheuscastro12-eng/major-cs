@@ -55,6 +55,7 @@ import type { ViewmodelCosmetics } from "../engine/render3d/cosmeticSkins";
 import type { WeaponSticker } from "../engine/render3d/stickers";
 import Board from "./TacticsBoardModal";
 import { Frozen } from "./HudFreeze";
+import { roundsToWin } from "../engine/overtime";
 /** Como a partida se liga à carreira: tinta, adesivo e aposta do público. */
 export interface LiveLife {
   grafites: CareerGraffiti[];
@@ -208,7 +209,7 @@ export default function Live({
     [broken, breakPhoto] = useState<string[]>([]);
   const live = online ? initial : local;
   // Entrada dos times na arena, só no começo de uma partida com público; e a taça, quando o jogo valia título.
-  const [entering, enter] = useState(() => !online && hasStage(initial.venueContext) && initial.round === 1 && !initial.roundLog.length && initial.roundElapsedSec === 0),
+  const [entering, enter] = useState(() => !online && hasStage(initial.venueContext) && (initial.venueContext.series?.map ?? 1) === 1 && initial.round === 1 && !initial.roundLog.length && initial.roundElapsedSec === 0),
     [celebrated, celebrate] = useState(false);
   // A tela mostra o dano quando a bala chega na cena, e não quando a simulação decide.
   const [drawing, draw] = useState(false),
@@ -323,7 +324,10 @@ export default function Live({
           : t("live.round", { round: m.round }),
     result = m.finished ? E.computeHltvPostMatchSummary(m) : null,
     story = m.finished ? matchStory(m.roundLog.map((r) => ({ ...r, mine: r.winner === "USER" }))) : null;
-  const cup = story?.won && !celebrated && m.venueContext?.stakes === "FINAL" && hasStage(m.venueContext) ? m.venueContext : null;
+  // Em série, a taça só sobe no mapa que fecha a conta.
+  const series = m.venueContext?.series,
+    lastMap = !series || series.user + 1 > series.bestOf / 2;
+  const cup = story?.won && !celebrated && m.venueContext?.stakes === "FINAL" && lastMap && hasStage(m.venueContext) ? m.venueContext : null;
   const patch = (data: Partial<LiveMatchState>) =>
     set((x) => ({ ...x, ...data }));
   const latest = useRef({ checkpoint, m: live });
@@ -789,6 +793,11 @@ export default function Live({
                 ) : null}
                 <span>{c?.tag ?? tag}</span>
                 <b>{side === "TR" ? m.scoreTR : m.scoreCT}</b>
+                {series && (
+                  <em className="gotv-maps" role="img" aria-label={t("cup.map", { map: series.map, bestOf: series.bestOf }) + " · " + (c ? series.opponent : series.user)}>
+                    {Array.from({ length: Math.ceil(series.bestOf / 2) }, (_, i) => <em key={i} data-on={i < (c ? series.opponent : series.user) || undefined} />)}
+                  </em>
+                )}
               </div>
             );
           })}
@@ -815,6 +824,7 @@ export default function Live({
             <i aria-hidden="true" />
             {reel && !online ? t("live.melhoresMomentos") : t("live.aoVivo")}
           </span>
+          {series && <span className="gotv-series">{t("cup.map", { map: series.map, bestOf: series.bestOf })}</span>}
           <span className="gotv-broadcast-cam" data-side={director?.focusSide ?? undefined}>
             {director?.cameraLabel || "Câmera de transmissão"}
           </span>
@@ -1301,7 +1311,7 @@ export default function Live({
           <small>{t("live.simulando", { round: passed.round })}</small>
           <strong>{passed.mine} × {passed.theirs}</strong>
           <span className="gotv-fast-track" aria-hidden="true">
-            <i style={{ transform: `scaleX(${Math.max(passed.mine, passed.theirs) / E.ROUNDS_TO_WIN})` }} />
+            <i style={{ transform: `scaleX(${Math.max(passed.mine, passed.theirs) / roundsToWin(passed.mine, passed.theirs)})` }} />
           </span>
           {fast.target === "END" && m.coach && <p>{t("live.simularNota")}</p>}
           <button autoFocus onClick={() => landSkip(ahead.current)}>{t("live.pararAqui")}</button>
@@ -1366,7 +1376,7 @@ export default function Live({
         <MatchFinale
           m={{
             mapId: m.mapId,
-            event: td(m.stageLabel),
+            event: [td(m.stageLabel), series && t("cup.map", { map: series.map, bestOf: series.bestOf })].filter(Boolean).join(" · "),
             sides: [{ id: home, tag }, { id: m.opponent.id, tag: m.opponent.tag }],
             story,
             lines: result.players.map((l) => ({ id: l.id, nick: l.nick, mine: l.team === "USER", rating: l.rating, adr: l.adr, kast: l.kast, impact: l.impact, kd: `${l.kills}/${l.deaths}` })),
@@ -1376,7 +1386,7 @@ export default function Live({
           clips={m.highlights}
           onReplay={flat ? undefined : startReplay}
           onDone={() => finish(live)}
-          doneLabel={t("live.voltarAoHub")}
+          doneLabel={t(online ? "live.voltarAoHub" : "hall.continuar")}
           hidden={!!replay}
         >
           <CoachRecord m={m} />

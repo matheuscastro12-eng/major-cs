@@ -1,7 +1,7 @@
 // O que aconteceu numa partida, tirado só da ordem dos rounds: chance de vencer a cada placar, o round que virou o
 // jogo, a maior sequência e o tamanho da virada. Serve à partida ao vivo e à simulada.
 import type { RoundEndReason, Side } from '../types.ts';
-import { ROUNDS_TO_WIN } from './liveMatch.ts';
+import { HALFTIME_AFTER_ROUND, roundsToWin } from './overtime.ts';
 
 export interface StoryRound {
   round: number;
@@ -41,8 +41,11 @@ const THRILLER_MIN = 11;
 const known = new Map<number, number>();
 /** Chance de chegar primeiro ao placar final com cada round valendo meio a meio. */
 export function raceChance(mine: number, theirs: number): number {
-  if (mine >= ROUNDS_TO_WIN) return 1;
-  if (theirs >= ROUNDS_TO_WIN) return 0;
+  const need = roundsToWin(mine, theirs);
+  if (mine >= need) return 1;
+  if (theirs >= need) return 0;
+  // Dali em diante os dois são iguais: empate na prorrogação vale meio a meio, mesmo que abra outra.
+  if (mine === theirs && mine >= HALFTIME_AFTER_ROUND) return 0.5;
   const key = mine * 100 + theirs;
   const seen = known.get(key);
   if (seen !== undefined) return seen;
@@ -67,7 +70,7 @@ export function matchStory(log: readonly { mine: boolean; winnerSide: Side; reas
   let from = 0;
   let deficit = 0;
   rounds.forEach((r, i) => {
-    if (r.mine === won && (turning < 0 || swing(i) > swing(turning))) turning = i;
+    if (r.mine === won && (turning < 0 || swing(i) >= swing(turning))) turning = i;
     if (i && r.mine !== rounds[i - 1].mine) from = i;
     if (i - from > streak.to - streak.from) streak = { mine: r.mine, from: from + 1, to: i + 1 };
     deficit = Math.max(deficit, (r.scoreOpponent - r.scoreUser) * (won ? 1 : -1));

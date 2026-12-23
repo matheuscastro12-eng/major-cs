@@ -18,6 +18,7 @@ import Manager from "./components/CareerFmShell";
 import Solo from "./components/SoloCareerShell";
 import UT from "./components/UltimateTeamShell";
 import Portal from "./components/HltvPortalPanel";
+import { fmHref } from "./components/career/fmRoutes";
 import { ManagerSave, useManagerSave } from "./components/career/managerSave";
 import type { SaveUpdate } from "./components/career/managerSave";
 import { fmWorld, previewWorld, soloWorld } from "./components/portal/worlds";
@@ -210,11 +211,16 @@ function Game() {
         mode: "MANAGER",
         vrsRank: F.getUserClub(n).vrsRank,
         trophy:
-          n.majorStickers.history.length > open.majorStickers.history.length &&
-          n.majorStickers.history[0].stage === "CHAMPIONS"
-            ? n.majorStickers.history[0].majorName
+          n.matchHistory[0] !== open.matchHistory[0] && n.matchHistory[0]?.place?.[1] === 1
+            ? n.matchHistory[0].tournamentName
             : undefined,
       });
+      // Falta mapa na série, ou o evento tem outro jogo hoje: a próxima parada é o pré-jogo dele.
+      const { fixture, phase } = F.getDayContext(n);
+      if (fixture && phase !== "PLAYED") {
+        location.hash = fmHref("pre-jogo", fixture.key).slice(1);
+        return;
+      }
     }
     if (mode === "solo" && s) {
       const n = S.finishSoloMatch(s, m);

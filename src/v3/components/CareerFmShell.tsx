@@ -210,6 +210,7 @@ function FmShell({
     [veto, openVeto] = useState<{ next: MatchAsk | null } | null>(null),
     [announce, say] = useState("");
   const onAsk = (kind: MatchAsk) => {
+    if (kind === "REST") return askMatch(kind);
     if (!s.veto.completed && !s.liveMatch) return openVeto({ next: kind });
     if (kind === "DELEGATE") return askMatch(kind);
     const next = F.playCurrentFixture(s, w.context.fixture?.key ?? "");
@@ -374,7 +375,7 @@ function FmShell({
           close={() => openVeto(null)}
         />
       )}
-      {ask && <MatchDialog key={ask} s={s} set={set} save={save} w={w} ask={ask} close={() => {
+      {ask && <MatchDialog key={ask} s={s} save={save} w={w} ask={ask} close={() => {
         askMatch(null);
         if (w.played) work.current?.querySelector<HTMLElement>("[data-fm-focus]")?.focus();
       }} />}
@@ -597,7 +598,7 @@ function TopBar({
           <Logo id={c.id} clubs={s.clubs} />
         </span>
         <small>{dayStamp(s)}</small>
-        <b>{w.tournament?.name ?? t("career.pausaNoCircuito")}</b>
+        <b>{w.tournament?.name ?? t(w.context.phase === "PAUSE" ? "career.pausaNoCircuito" : "fm.overview.noFixture")}</b>
       </div>
       {adv.view.running || brief ? (
         <WeekRuler s={s} />

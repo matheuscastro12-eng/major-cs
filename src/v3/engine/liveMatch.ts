@@ -1,3 +1,4 @@
+import { HALFTIME_AFTER_ROUND, isMapOver, isMapPoint, opensHalf, OVERTIME_HALF, OVERTIME_MONEY, REGULATION_ROUNDS, roundsToWin, swapsBy } from './overtime.ts';
 import { makeRng, pick, weightedIndex } from '../../engine/rng.ts';
 import type { Rng } from '../../engine/rng.ts';
 import { findPlan, MAP_LANES, MAP_TACTICAL_PLANS, MAP_UNIT_POSITIONS } from '../data/maps.ts';
@@ -29,8 +30,6 @@ import type { DemoBuy, TrShape, TrStrat, Zone } from './tactics/demoPlaybooks.ts
 export const ROUND_SECONDS = 115;
 export const C4_SECONDS = 40;
 export const PLANT_SECONDS = 3.2;
-export const ROUNDS_TO_WIN = 13;
-export const HALFTIME_AFTER_ROUND = 12;
 const SMOKE_SECONDS = 18;
 /** Mais perto que isto, um vê o outro mesmo dentro da smoke. */
 const SMOKE_BLIND_M = 4;
@@ -1146,7 +1145,7 @@ function buyAsTeam(m: LiveMatchState, side: Side, rng: Rng): void {
   const ready = team.filter((u) => isArmed(u) || u.money >= FULL_BUY_MONEY).length;
   const bonus = nextLossBonus(side === m.userSide ? m.userLossStreak : m.opponentLossStreak);
   const [mine, theirs] = side === 'TR' ? [m.scoreTR, m.scoreCT] : [m.scoreCT, m.scoreTR];
-  const noTomorrow = m.round === HALFTIME_AFTER_ROUND || theirs === ROUNDS_TO_WIN - 1 || (mine === ROUNDS_TO_WIN - 1 && ready > 2);
+  const noTomorrow = opensHalf(m.round + 1) || theirs === roundsToWin(mine, theirs) - 1 || (mine === roundsToWin(mine, theirs) - 1 && ready > 2);
   const surprise = rng() < forceChance(m, side);
   if (ready >= 4 || noTomorrow || surprise) return team.forEach((u) => buyLoadout(u, rng));
   for (const u of team) {
@@ -1338,12 +1337,13 @@ export const currentComm = (m: LiveMatchState): LiveComm | undefined =>
 
 function announceMapPoint(m: LiveMatchState): void {
   const [user, opponent] = [getUserScore(m), getOpponentScore(m)];
-  const point = ROUNDS_TO_WIN - 1;
-  if (user !== point && opponent !== point) return;
-  if (user === opponent) {
-    say(m, 'CASTER', ['Doze a doze! Um round decide o mapa.']);
+  if (user === opponent && m.round > REGULATION_ROUNDS && (m.round - REGULATION_ROUNDS - 1) % (OVERTIME_HALF * 2) === 0) {
+    say(m, 'CASTER', [`${user} a ${opponent}! O mapa vai para a prorrogação.`]);
     crowd(m, ['A arena inteira está de pé!']);
-  } else if (user === point) {
+    return;
+  }
+  if (!isMapPoint(user, opponent)) return;
+  if (user > opponent) {
     say(m, 'CASTER', [`Map point! ${user}–${opponent}, falta um round.`]);
     say(m, 'IGL', ['Um round, só mais um. Joga simples.']);
   } else {
@@ -1355,17 +1355,23 @@ function announceMapPoint(m: LiveMatchState): void {
 function swapSides(m: LiveMatchState): void {
   m.userSide = opposite(m.userSide);
   [m.scoreTR, m.scoreCT] = [m.scoreCT, m.scoreTR];
-  for (const u of m.units) {
-    u.side = opposite(u.side);
-    u.money = 800;
-    stripGear(u);
-  }
-  m.userLossStreak = 0;
-  m.opponentLossStreak = 0;
+  for (const u of m.units) u.side = opposite(u.side);
   // O plano era do outro lado do mapa.
   m.activePlanId = null;
   m.activeCalloutLabel = null;
   m.tacticalBonus = 0;
+}
+
+/** Metade nova: dinheiro e equipamento do zero, com troca de lado quando é a hora dela. */
+function openHalf(m: LiveMatchState): void {
+  if (!opensHalf(m.round)) return;
+  if (swapsBy(m.round) > swapsBy(m.round - 1)) swapSides(m);
+  for (const u of m.units) {
+    u.money = m.round > REGULATION_ROUNDS ? OVERTIME_MONEY : 800;
+    stripGear(u);
+  }
+  m.userLossStreak = 0;
+  m.opponentLossStreak = 0;
 }
 
 function endRound(m: LiveMatchState, winnerSide: Side, reason: RoundEndReason): void {
@@ -1398,9 +1404,9 @@ function endRound(m: LiveMatchState, winnerSide: Side, reason: RoundEndReason): 
     const streak = isUserUnit(m, u) ? m.userLossStreak : m.opponentLossStreak;
     pay(u, 1400 + 500 * Math.min(4, streak - 1) + (u.side === 'TR' && planted ? 800 : 0));
   }
-  if (Math.max(m.scoreTR, m.scoreCT) >= ROUNDS_TO_WIN) {
+  if (isMapOver(m.scoreTR, m.scoreCT)) {
     m.finished = true;
-    m.winner = getUserScore(m) >= ROUNDS_TO_WIN ? 'USER' : 'OPPONENT';
+    m.winner = getUserScore(m) > getOpponentScore(m) ? 'USER' : 'OPPONENT';
   }
   if (coachAfterRound(m)) say(m, 'IGL', ['Eles mudaram alguma coisa. Fica de olho no ritmo deles.', 'O banco deles mexeu. Não é o mesmo time de antes.']);
 }
@@ -1939,7 +1945,7 @@ function step(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng): void {
     coachIntermission(m);
     if (m.intermissionSec > 0) return;
     m.round++;
-    if (m.round === HALFTIME_AFTER_ROUND + 1) swapSides(m);
+    openHalf(m);
     startRound(m, rng);
     return;
   }
@@ -2022,7 +2028,7 @@ export function startNextRound(match: LiveMatchState, orders: RoundOrders = {}):
   const m = cloneMatch(match);
   const rng = makeRng(m.rngState);
   m.round++;
-  if (m.round === HALFTIME_AFTER_ROUND + 1) swapSides(m);
+  openHalf(m);
   startRound(m, rng, orders);
   m.rngState = Math.floor(rng() * 4294967296);
   return m;

@@ -1,4 +1,5 @@
 // Regras da transmissão, sem three nem DOM: ponto de vista, replay, adrenalina, azarão, stickers e falas do caster.
+import { isMapPoint } from '../overtime.ts';
 import type {
   HighlightClip, LiveMatchState, LiveUnit, ReplayFrame, RoundKill, WeaponId,
 } from '../../types.ts';
@@ -186,6 +187,6 @@ export function casterCuesBetween(prev: LiveMatchState, next: LiveMatchState, no
   const dog = underdogComeback(next);
   if (dog && ended && !underdogComeback(prev)) say('underdog', 'LEGENDARY', 'O azarão está virando o jogo! Ninguém esperava por isso!');
   if (next.finished && !prev.finished) say('final', 'LEGENDARY', 'Acabou! Que partida, senhoras e senhores!');
-  else if (ended && Math.max(next.scoreTR, next.scoreCT) === 12 && Math.max(prev.scoreTR, prev.scoreCT) < 12) say('point', 'HIGH', 'Match point no placar. Um round separa o time da vitória.');
+  else if (ended && isMapPoint(next.scoreTR, next.scoreCT) && !isMapPoint(prev.scoreTR, prev.scoreCT)) say('point', 'HIGH', 'Match point no placar. Um round separa o time da vitória.');
   return cues;
 }

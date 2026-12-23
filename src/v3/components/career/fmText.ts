@@ -8,6 +8,7 @@ import { SEASON_CALENDAR } from "../../data/tournaments";
 import { mapDisplayName } from "../../engine/simulation";
 import type { MapId, MatchTopic } from "../../types";
 import { causeText, TOPIC_NAME } from "../causeText";
+import { stakeText } from "./bracket";
 import { moneyK } from "./fmWeek";
 
 const SHORT = ["staff.seg", "staff.ter", "staff.qua", "staff.qui", "staff.sex", "fm.day.sat", "fm.day.sun"] as const;
@@ -159,13 +160,14 @@ export function stopDetail(s: F.FmCareerState, stop: Pick<FmStop, "kind" | "ref"
 
 /** O que o jogo desta semana vale. */
 export function stakes(s: F.FmCareerState): string {
-  const id = F.currentCompetitionId(s),
-    e = id ? F.getCompetitionView(s, id)?.tournament : null;
-  if (!e) return "";
-  if (e.kind === "RMR") return t("fm.bracket.conditionRmr");
-  if (e.majorStage === "CHALLENGERS") return t("fm.bracket.condition", { stage: "Legends" });
-  return t(e.kind === "MAJOR" ? "fm.bracket.conditionFinal" : "fm.bracket.conditionWeek");
+  const at = F.fixtureStakes(s);
+  if (at) return t("cup.stakes", { win: stakeText(at.win), lose: stakeText(at.lose) });
+  // Save antigo, sem chave: só o prêmio e os pontos.
+  return F.currentCompetitionId(s) ? t("fm.bracket.conditionWeek") : "";
 }
+
+/** "3–4º": o bloco de colocação em que a campanha acabou. */
+export const placeText = ([best, worst]: [number, number]) => t("cup.place", { place: best === worst ? best : `${best}–${worst}` });
 
 /** O que a comissão vai fazer, com dia, mapa ou nome. */
 export function answerLabel(s: F.FmCareerState, topic: MatchTopic, answer: F.FmWorkAnswer, days: number[], mapId: MapId, playerId?: string): string {
@@ -187,7 +189,7 @@ export function boardFixText(s: F.FmCareerState, topic: MatchTopic, mapId: MapId
 
 export function choiceLabel(s: F.FmCareerState, ref: DecisionRef, choice: DecisionChoice, day: string): string {
   if (ref.kind === "REVIEW" && choice !== "SKIP")
-    return answerLabel(s, ref.topic, choice === "TALK" ? "TALK" : choice === "REBOARD" ? "BOARD" : "DRILL", F.drillDays(s), s.matchHistory[0].mapId, ref.playerId);
+    return answerLabel(s, ref.topic, choice === "TALK" ? "TALK" : choice === "REBOARD" ? "BOARD" : "DRILL", F.drillDays(s), F.topicMatch(s, ref.topic)!.mapId, ref.playerId);
   switch (choice) {
     case "ACCEPT":
       return t("fm.offer.review");

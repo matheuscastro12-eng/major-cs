@@ -1,42 +1,62 @@
 import type { HltvStatLine } from '../hltv/hltvEngine.ts';
-import { HALFTIME_AFTER_ROUND, isPistolRound, ROUNDS_TO_WIN } from '../liveMatch.ts';
-import { getUserClub, mean, rngFor, startersOf } from './shared.ts';
-import type { RoundResult } from '../../types.ts';
-import type { FmCareerState, FmQuickMatch } from './types.ts';
+import { isPistolRound } from '../liveMatch.ts';
+import { HALFTIME_AFTER_ROUND, isMapPoint, OVERTIME_HALF, REGULATION_ROUNDS, ROUNDS_TO_WIN, swapsBy } from '../overtime.ts';
+import type { Rng } from '../../../engine/rng.ts';
+import { getUserClub, mean, startersOf } from './shared.ts';
+import type { FmCareerState, FmMapResult, FmQuickMatch } from './types.ts';
 
 export const HALF_ROUNDS = HALFTIME_AFTER_ROUND;
-export const REGULATION_ROUNDS = HALF_ROUNDS * 2;
-export const quickSides = (round: number) => (Math.floor((round - 1) / HALF_ROUNDS) % 2 === 0
+export { OVERTIME_HALF, REGULATION_ROUNDS };
+export const quickSides = (round: number) => (swapsBy(round) % 2 === 0
   ? ['TR', 'CT'] as const : ['CT', 'TR'] as const);
 const morale = (s: FmCareerState) => Math.round(mean(startersOf(getUserClub(s)).map((p) => p.morale)));
 
 /**
- * O assistente resolve o mapa inteiro, sem simular compras, abates ou rounds.
- * Condiciona a sequência ao placar já fechado: reserva o ponto decisivo e
- * distribui os demais sem reposição. A seed é isolada do placar e da HLTV.
+ * Sequência de um mapa sem 3D: reserva o ponto decisivo e distribui os demais sem reposição, até o placar que já está
+ * fechado. Não simula compras, abates nem rounds.
  */
-export function quickMatchReport(before: FmCareerState, after: FmCareerState, lines: HltvStatLine[], log?: RoundResult[]): FmQuickMatch {
-  const [m] = after.matchHistory;
-  const draw = rngFor(before, 'rounds-' + m.id);
-  const won = m.scoreUser > m.scoreOpponent;
-  let left = m.scoreUser - Number(won);
+export function drawRounds(rng: Rng, scoreUser: number, scoreOpponent: number): string {
+  // Prorrogação: os 24 primeiros acabam empatados.
+  if (Math.max(scoreUser, scoreOpponent) > ROUNDS_TO_WIN)
+    return shuffleRounds(rng, HALF_ROUNDS, HALF_ROUNDS) + drawRounds(rng, scoreUser - HALF_ROUNDS, scoreOpponent - HALF_ROUNDS);
+  const won = scoreUser > scoreOpponent;
+  return shuffleRounds(rng, scoreUser - Number(won), scoreOpponent - Number(!won)) + (won ? 'U' : 'O');
+}
+
+function shuffleRounds(rng: Rng, user: number, opponent: number): string {
+  let left = user;
   let rounds = '';
-  for (let n = m.scoreUser + m.scoreOpponent - 1; n > 0; n--) {
-    const mine = draw() < left / n;
+  for (let n = user + opponent; n > 0; n--) {
+    const mine = rng() < left / n;
     rounds += mine ? 'U' : 'O';
     if (mine) left--;
   }
-  rounds += won ? 'U' : 'O';
-  // Jogada ao vivo, a sequência é a que aconteceu.
-  if (log) rounds = log.map((r) => (r.winner === 'USER' ? 'U' : 'O')).join('');
+  return rounds;
+}
+
+/** Números da série: média dos mapas, com os clutches somados. */
+export function seriesLines(maps: Pick<FmMapResult, 'lines'>[]): HltvStatLine[] {
+  const all = maps.flatMap((m) => m.lines ?? []);
+  return [...new Set(all.map((l) => l.playerId))].map((playerId) => {
+    const mine = all.filter((l) => l.playerId === playerId);
+    const of = (key: 'rating' | 'adr' | 'kast' | 'impact') => mean(mine.map((l) => l[key]));
+    return { playerId, rating: of('rating'), adr: of('adr'), kast: of('kast'), impact: of('impact'), clutches: mine.reduce((sum, l) => sum + l.clutches, 0) };
+  });
+}
+
+/** O relatório do último jogo, mapa a mapa. */
+export function quickMatchReport(before: FmCareerState, after: FmCareerState, lines: HltvStatLine[], maps: FmMapResult[]): FmQuickMatch {
+  const [m] = after.matchHistory;
+  const last = maps[maps.length - 1];
   const players = [getUserClub(before), before.clubs.find((c) => c.id === m.opponentId)!].flatMap(startersOf);
   // Assim como no 3D, o destaque é o maior rating da equipe vencedora.
   const winners = lines.filter((line) => players.some((p) =>
-    p.id === line.playerId && p.clubId === (won ? before.userClubId : m.opponentId)));
+    p.id === line.playerId && p.clubId === (m.result === 'V' ? before.userClubId : m.opponentId)));
   const mvp = winners.reduce((a, b) => b.rating > a.rating ? b : a);
   return {
-    matchId: m.id, mvpId: mvp.playerId, rounds, moraleDelta: morale(after) - morale(before),
-    ...(log && { reasons: log.map((r) => r.reason) }),
+    matchId: m.id, mvpId: mvp.playerId, rounds: last.rounds, moraleDelta: morale(after) - morale(before),
+    ...(last.reasons && { reasons: last.reasons }),
+    ...(maps.length > 1 && { maps: maps.map(({ mapId, rounds, reasons }) => ({ mapId, rounds, ...(reasons && { reasons }) })) }),
     lines: lines.map((line) => {
       const player = players.find((p) => p.id === line.playerId)!;
       return { ...line, nick: player.nick, mine: player.clubId === before.userClubId };
@@ -45,7 +65,7 @@ export function quickMatchReport(before: FmCareerState, after: FmCareerState, li
 }
 
 /** Mesmo lado inicial e mesma virada do jogo da carreira em 3D. */
-export function quickRounds(report: FmQuickMatch) {
+export function quickRounds(report: Pick<FmQuickMatch, 'rounds' | 'reasons'>) {
   let scoreUser = 0, scoreOpponent = 0;
   return [...report.rounds].map((winner, i) => {
     const round = i + 1, mine = winner === 'U';
@@ -55,7 +75,7 @@ export function quickRounds(report: FmQuickMatch) {
     const winnerSide = mine ? userSide : rivalSide;
     return {
       round, mine, userSide, winnerSide, reason: report.reasons?.[i], scoreUser, scoreOpponent,
-      pistol: isPistolRound(round), mapPoint: Math.max(scoreUser, scoreOpponent) === ROUNDS_TO_WIN - 1,
+      pistol: isPistolRound(round), mapPoint: isMapPoint(scoreUser, scoreOpponent),
     };
   });
 }

@@ -32,7 +32,10 @@ export const hasStage = (venue?: VenueContext): venue is VenueContext =>
   !!venue && venue.crowdSize >= 1000 && venue.venueId !== 'bootcamp';
 
 export type TournamentKind =
-  | 'LIGA' | 'CUP' | 'QUALIFICATORIO' | 'LAN' | 'RMR' | 'MAJOR' | 'PAUSA';
+  | 'LIGA' | 'CUP' | 'QUALIFICATORIO' | 'LAN' | 'MAJOR' | 'PAUSA';
+/** Como o campeonato é disputado. As regras de cada um ficam em engine/career/formats.ts. */
+export type FormatId =
+  | 'MAJOR' | 'MASTERS_24' | 'MASTERS_16' | 'RIVALS_8' | 'PRO_LEAGUE' | 'WORLD_CUP' | 'SWISS_16' | 'GSL_16' | 'GSL_8' | 'CUP_16' | 'CUP_8';
 export type MajorStage = 'CHALLENGERS' | 'LEGENDS' | 'CHAMPIONS';
 export type ArenaPressure = 'BAIXA' | 'MEDIA' | 'ALTA' | 'MAXIMA';
 
@@ -54,9 +57,13 @@ export interface Tournament {
   lan: boolean;
   crowdSize: number;
   pressure: ArenaPressure;
-  /** RMR e Major do mesmo ciclo compartilham o id. */
+  /** Ausente só na pausa. */
+  format?: FormatId;
+  /** Segunda semana de um evento: id da semana em que ele começou. Só joga quem segue vivo. */
+  opensAt?: string;
+  /** As duas semanas do mesmo Major compartilham o ciclo. */
   majorCycle?: 'austin' | 'shanghai' | 'budapest';
-  /** Fase disputada nesta semana do Major. */
+  /** Fase disputada nesta semana do Major: as três suíças ou o mata-mata. */
   majorStage?: 'CHALLENGERS' | 'LEGENDS';
 }
 
@@ -64,15 +71,17 @@ export interface CalendarWeek {
   week: number;
   label: string;
   tournaments: Tournament[];
+  /** No fim desta semana o ranking VRS fecha os convites deste Major. */
+  cutFor?: NonNullable<Tournament['majorCycle']>;
 }
 
-type Template = Omit<Tournament, 'id'>;
+type Template = Omit<Tournament, 'id' | 'opensAt'> & { secondWeek?: true };
 
 const event = (
-  name: string, tier: ClubTier, kind: TournamentKind, venue: VenueThemeId, prizePoolK: number, crowdSize: number,
+  name: string, tier: ClubTier, kind: TournamentKind, venue: VenueThemeId, prizePoolK: number, crowdSize: number, format?: FormatId,
   extra: Partial<Template> = {},
 ): Template => ({
-  name, tier, kind, venue, prizePoolK, crowdSize,
+  name, tier, kind, venue, prizePoolK, crowdSize, ...(format && { format }),
   regions: [],
   maxVrsRank: { 1: 16, 2: 30, 3: 99 }[tier],
   minVrsRank: { 1: 1, 2: 8, 3: 16 }[tier],
@@ -85,45 +94,46 @@ const event = (
 const SA: RegionId[] = ['BR/SA'];
 
 const T3 = {
-  gc: event('GC Série A', 3, 'LIGA', 'bootcamp', 40, 0, { regions: SA }),
-  dust2: event('Liga Dust2 Brasil', 3, 'LIGA', 'bootcamp', 35, 0, { regions: SA }),
-  cctSa: event('CCT South America', 3, 'LIGA', 'bootcamp', 50, 0, { regions: SA }),
-  cctEu: event('CCT Europe', 3, 'LIGA', 'bootcamp', 50, 0, { regions: ['EU', 'CIS'] }),
-  cbcs: event('CBCS', 3, 'CUP', 'bootcamp', 60, 0, { regions: SA }),
-  fire: event('FiReLEAGUE', 3, 'LAN', 'bootcamp', 70, 1500, { regions: SA }),
-  eclSa: event('ESL Challenger League SA', 3, 'LIGA', 'bootcamp', 50, 0, { regions: SA }),
-  eclEu: event('ESL Challenger League EU', 3, 'LIGA', 'bootcamp', 60, 0, { regions: ['EU', 'CIS'] }),
-  eclNa: event('ESL Challenger League NA', 3, 'LIGA', 'bootcamp', 50, 0, { regions: ['NA'] }),
-  cash: event('Cash Cup', 3, 'CUP', 'bootcamp', 12, 0, { vrsWeight: 0.5 }),
-  open: event('Open Qualifier', 3, 'QUALIFICATORIO', 'bootcamp', 8, 0, { vrsWeight: 0.7 }),
+  gc: event('GC Série A', 3, 'LIGA', 'bootcamp', 40, 0, 'GSL_8', { regions: SA }),
+  dust2: event('Liga Dust2 Brasil', 3, 'LIGA', 'bootcamp', 35, 0, 'GSL_8', { regions: SA }),
+  cctSa: event('CCT South America', 3, 'LIGA', 'bootcamp', 50, 0, 'GSL_8', { regions: SA }),
+  cctEu: event('CCT Europe', 3, 'LIGA', 'bootcamp', 50, 0, 'GSL_8', { regions: ['EU', 'CIS'] }),
+  cbcs: event('CBCS', 3, 'CUP', 'bootcamp', 60, 0, 'CUP_8', { regions: SA }),
+  fire: event('FiReLEAGUE', 3, 'LAN', 'bootcamp', 70, 1500, 'GSL_8', { regions: SA }),
+  eclSa: event('ESL Challenger League SA', 3, 'LIGA', 'bootcamp', 50, 0, 'GSL_8', { regions: SA }),
+  eclEu: event('ESL Challenger League EU', 3, 'LIGA', 'bootcamp', 60, 0, 'GSL_8', { regions: ['EU', 'CIS'] }),
+  eclNa: event('ESL Challenger League NA', 3, 'LIGA', 'bootcamp', 50, 0, 'GSL_8', { regions: ['NA'] }),
+  cash: event('Cash Cup', 3, 'CUP', 'bootcamp', 12, 0, 'CUP_8', { vrsWeight: 0.5 }),
+  open: event('Open Qualifier', 3, 'QUALIFICATORIO', 'bootcamp', 8, 0, 'CUP_8', { vrsWeight: 0.7 }),
 };
 const T2 = {
-  eclMalta: event('ESL Challenger LAN Malta', 2, 'LAN', 'malta', 100, 1800),
-  eclCph: event('ESL Challenger LAN Copenhagen', 2, 'LAN', 'copenhagen', 100, 2500),
-  thunderpick: event('Thunderpick World Championship', 2, 'LIGA', 'bootcamp', 250, 0),
-  elisa: event('Elisa Masters', 2, 'LAN', 'copenhagen', 200, 4000),
-  closed: event('Closed Qualifier', 2, 'QUALIFICATORIO', 'bootcamp', 30, 0),
+  eclMalta: event('ESL Challenger LAN Malta', 2, 'LAN', 'malta', 100, 1800, 'GSL_8'),
+  eclCph: event('ESL Challenger LAN Copenhagen', 2, 'LAN', 'copenhagen', 100, 2500, 'GSL_8'),
+  thunderpick: event('Thunderpick World Championship', 2, 'LIGA', 'bootcamp', 250, 0, 'GSL_16'),
+  elisa: event('Elisa Masters', 2, 'LAN', 'copenhagen', 200, 4000, 'GSL_16'),
+  cctFinals: event('CCT Global Finals', 2, 'LAN', 'bootcamp', 250, 0, 'GSL_16', { lan: true }),
+  closed: event('Closed Qualifier', 2, 'QUALIFICATORIO', 'bootcamp', 30, 0, 'CUP_8'),
 };
 const T1 = {
-  katowice: event('IEM Katowice', 1, 'LAN', 'katowice', 1000, 11500),
-  cologne: event('IEM Cologne', 1, 'LAN', 'cologne', 1000, 16000),
-  rio: event('IEM Rio', 1, 'LAN', 'rio', 1000, 15000),
-  blast: event('BLAST Premier Copenhagen', 1, 'LAN', 'copenhagen', 425, 12000),
-  epl: event('ESL Pro League Malta', 1, 'LAN', 'malta', 750, 1200, { maxVrsRank: 20 }),
-  ewc: event('Esports World Cup Riyadh', 1, 'LAN', 'riyadh', 1250, 8000),
+  katowice: event('IEM Katowice', 1, 'LAN', 'katowice', 1000, 11500, 'MASTERS_24', { maxVrsRank: 24 }),
+  cologne: event('IEM Cologne', 1, 'LAN', 'cologne', 1000, 16000, 'MASTERS_24', { maxVrsRank: 24 }),
+  rio: event('IEM Rio', 1, 'LAN', 'rio', 1000, 15000, 'MASTERS_16'),
+  blast: event('BLAST Open Copenhagen', 1, 'LAN', 'copenhagen', 425, 12000, 'MASTERS_16'),
+  rivals: event('BLAST Rivals Copenhagen', 1, 'LAN', 'copenhagen', 350, 12000, 'RIVALS_8', { maxVrsRank: 8 }),
+  pgl: event('PGL Masters', 1, 'LAN', 'bootcamp', 1250, 0, 'SWISS_16', { lan: true }),
+  epl: event('ESL Pro League Malta', 1, 'LAN', 'malta', 750, 1200, 'PRO_LEAGUE', { maxVrsRank: 24 }),
+  ewc: event('Esports World Cup Riyadh', 1, 'LAN', 'riyadh', 1250, 8000, 'WORLD_CUP'),
 };
-const BREAK = event('Player Break', 1, 'PAUSA', 'bootcamp', 0, 0, { maxVrsRank: 99, vrsWeight: 0 });
+const BREAK = event('Player Break', 1, 'PAUSA', 'bootcamp', 0, 0, undefined, { maxVrsRank: 99, vrsWeight: 0 });
 
 type Cycle = NonNullable<Tournament['majorCycle']>;
 
-function rmr(majorCycle: Cycle): Template[] {
-  const base = { majorCycle, maxVrsRank: 36, minVrsRank: 1, vrsWeight: 1.5 };
-  return [
-    event('RMR Américas', 2, 'RMR', 'rio', 250, 6000, { ...base, regions: ['BR/SA', 'NA'] }),
-    event('RMR Europa', 2, 'RMR', 'malta', 250, 1800, { ...base, regions: ['EU', 'CIS'] }),
-    event('RMR Ásia', 2, 'RMR', 'shanghai', 250, 5000, { ...base, regions: ['ASIA'] }),
-  ];
-}
+/** Última semana antes do corte: tudo que é jogo ainda mexe na lista de convites. */
+const CUT_WEEK = [T1.pgl, T2.cctFinals, T3.cctSa, T3.cctEu, T3.eclNa, T3.open];
+const second = (t: Template): Template => ({ ...t, secondWeek: true });
+
+/** Convites do Major, todos pelo ranking. */
+export const MAJOR_FIELD = 32;
 
 const MAJORS: Record<Cycle, [name: string, venue: VenueThemeId, crowd: number]> = {
   austin: ['Major Austin', 'austin', 15000],
@@ -133,48 +143,54 @@ const MAJORS: Record<Cycle, [name: string, venue: VenueThemeId, crowd: number]> 
 
 function major(majorCycle: Cycle, majorStage: 'CHALLENGERS' | 'LEGENDS'): Template {
   const [name, venue, crowd] = MAJORS[majorCycle];
-  // Sem vaga pelo RMR, só o top 12 recebe convite direto.
-  return event(name, 1, 'MAJOR', venue, 1250, crowd, { majorCycle, majorStage, maxVrsRank: 12, vrsWeight: 2.2 });
+  return event(name, 1, 'MAJOR', venue, 1250, crowd, 'MAJOR', { majorCycle, majorStage, maxVrsRank: MAJOR_FIELD, vrsWeight: 2.2 });
 }
 
-const WEEKS: [label: string, tournaments: Template[]][] = [
+const WEEKS: [label: string, tournaments: Template[], cutFor?: Cycle][] = [
   ['Abertura em Copenhague', [T1.blast, T2.thunderpick, T3.cctSa, T3.cctEu, T3.eclNa, T3.cash]],
   ['Inverno em Katowice', [T1.katowice, T2.closed, T3.gc, T3.eclEu, T3.cash]],
-  ['Playoffs no Spodek', [T1.katowice, T2.eclMalta, T3.dust2, T3.cctEu, T3.cash]],
-  ['Copenhague', [T1.blast, T2.elisa, T3.eclSa, T3.eclEu, T3.eclNa, T3.cash]],
-  ['Seletivas do RMR', [T1.epl, T2.closed, T3.open]],
-  ['RMR de Austin', [...rmr('austin'), T3.open]],
+  ['Playoffs no Spodek', [second(T1.katowice), T2.eclMalta, T3.dust2, T3.cctEu, T3.cash]],
+  ['Copenhague', [T1.rivals, T2.elisa, T3.eclSa, T3.eclEu, T3.eclNa, T3.cash]],
+  ['Reta final do VRS', [T1.epl, T2.closed, T3.open]],
+  ['Corte do VRS • Major Austin', CUT_WEEK, 'austin'],
   ['Pro League', [T1.epl, T2.eclCph, T3.cctSa, T3.cctEu, T3.cash]],
-  ['Challengers • Major Austin', [major('austin', 'CHALLENGERS'), T2.thunderpick, T3.cbcs, T3.eclEu, T3.cash]],
-  ['Legends • Major Austin', [major('austin', 'LEGENDS'), T2.closed, T3.cbcs, T3.cctEu, T3.cash]],
+  ['Fases suíças • Major Austin', [major('austin', 'CHALLENGERS'), T2.thunderpick, T3.cbcs, T3.eclEu, T3.cash]],
+  ['Playoffs • Major Austin', [major('austin', 'LEGENDS'), T2.closed, T3.cbcs, T3.cctEu, T3.cash]],
   ['Player Break', [BREAK]],
   ['Volta do circuito', [T1.epl, T2.elisa, T3.gc, T3.eclEu, T3.eclNa, T3.cash]],
   ['Rio de Janeiro', [T1.rio, T2.eclMalta, T3.fire, T3.cctEu, T3.cash]],
-  ['Seletivas do RMR', [T1.blast, T2.closed, T3.open]],
-  ['RMR de Xangai', [...rmr('shanghai'), T3.open]],
+  ['Reta final do VRS', [T1.blast, T2.closed, T3.open]],
+  ['Corte do VRS • Major Shanghai', CUT_WEEK, 'shanghai'],
   ['Riad', [T1.ewc, T2.thunderpick, T3.dust2, T3.eclEu, T3.eclNa, T3.cash]],
-  ['Final em Riad', [T1.ewc, T2.eclCph, T3.cctSa, T3.cctEu, T3.cash]],
-  ['Challengers • Major Shanghai', [major('shanghai', 'CHALLENGERS'), T2.elisa, T3.eclSa, T3.eclEu, T3.cash]],
-  ['Legends • Major Shanghai', [major('shanghai', 'LEGENDS'), T2.closed, T3.gc, T3.cctEu, T3.cash]],
+  ['Final em Riad', [second(T1.ewc), T2.eclCph, T3.cctSa, T3.cctEu, T3.cash]],
+  ['Fases suíças • Major Shanghai', [major('shanghai', 'CHALLENGERS'), T2.elisa, T3.eclSa, T3.eclEu, T3.cash]],
+  ['Playoffs • Major Shanghai', [major('shanghai', 'LEGENDS'), T2.closed, T3.gc, T3.cctEu, T3.cash]],
   ['Player Break', [BREAK]],
   ['Colônia', [T1.cologne, T2.eclMalta, T3.cbcs, T3.eclEu, T3.eclNa, T3.cash]],
-  ['Playoffs na Catedral', [T1.cologne, T2.thunderpick, T3.fire, T3.cctEu, T3.cash]],
-  ['Seletivas do RMR', [T1.blast, T2.closed, T3.open]],
-  ['RMR de Budapeste', [...rmr('budapest'), T3.open]],
+  ['Playoffs na Catedral', [second(T1.cologne), T2.thunderpick, T3.fire, T3.cctEu, T3.cash]],
+  ['Reta final do VRS', [T1.rivals, T2.closed, T3.open]],
+  ['Corte do VRS • Major Budapest', CUT_WEEK, 'budapest'],
   ['Pro League', [T1.epl, T2.elisa, T3.dust2, T3.eclEu, T3.cash]],
-  ['Challengers • Major Budapest', [major('budapest', 'CHALLENGERS'), T2.eclCph, T3.cctSa, T3.cctEu, T3.cash]],
-  ['Legends • Major Budapest', [major('budapest', 'LEGENDS'), T2.closed, T3.eclSa, T3.eclNa, T3.cash]],
+  ['Fases suíças • Major Budapest', [major('budapest', 'CHALLENGERS'), T2.eclCph, T3.cctSa, T3.cctEu, T3.cash]],
+  ['Playoffs • Major Budapest', [major('budapest', 'LEGENDS'), T2.closed, T3.eclSa, T3.eclNa, T3.cash]],
 ];
 
 const slug = (text: string) => text.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
-export const SEASON_CALENDAR: CalendarWeek[] = WEEKS.map(([label, tournaments], i) => ({
+const eventId = (week: number, name: string) => `w${String(week).padStart(2, '0')}-${slug(name)}`;
+
+export const SEASON_CALENDAR: CalendarWeek[] = WEEKS.map(([label, tournaments, cutFor], i) => ({
   week: i + 1,
   label,
-  tournaments: tournaments.map((t) => ({ ...t, id: `w${String(i + 1).padStart(2, '0')}-${slug(t.name)}` })),
+  ...(cutFor && { cutFor }),
+  tournaments: tournaments.map(({ secondWeek, ...t }) => ({ ...t, id: eventId(i + 1, t.name), ...(secondWeek && { opensAt: eventId(i, t.name) }) })),
 }));
 
 export const SEASON_WEEKS = SEASON_CALENDAR.length;
+
+const SECOND_WEEKS = new Set(SEASON_CALENDAR.flatMap((w) => w.tournaments.flatMap((t) => t.opensAt ?? [])));
+/** Primeira semana de um evento que só tem campeão na seguinte. */
+export const opensTwoWeeks = (t: Tournament): boolean => t.majorStage === 'CHALLENGERS' || SECOND_WEEKS.has(t.id);
 
 export interface BrazilMilestone {
   id: 'primeira-vitoria' | 'top-30' | 'bootcamp-europa' | 'rmr-americas' | 'vaga-major' | 'legends' | 'campeao';
@@ -185,9 +201,9 @@ export const BRAZIL_JOURNEY_MILESTONES: BrazilMilestone[] = [
   { id: 'primeira-vitoria', label: 'Vencer a primeira partida no circuito brasileiro' },
   { id: 'top-30', label: 'Entrar no top 30 do VRS' },
   { id: 'bootcamp-europa', label: 'Completar um bootcamp na Europa' },
-  { id: 'rmr-americas', label: 'Disputar o RMR Américas' },
+  { id: 'rmr-americas', label: 'Disputar um torneio Tier 1' },
   { id: 'vaga-major', label: 'Garantir vaga no Major' },
-  { id: 'legends', label: 'Chegar à fase Legends' },
+  { id: 'legends', label: 'Chegar aos playoffs do Major' },
   { id: 'campeao', label: 'Ser campeão do Major' },
 ];
 
@@ -218,10 +234,16 @@ export interface CalendarState {
   userClubId: string;
   careerMode: 'GLOBAL' | 'BRASIL_MAJOR';
   clubs: { id: string; tier: ClubTier; vrsRank: number; region: RegionId }[];
-  /** Ciclo de Major com vaga garantida pelo RMR. */
+  /** Ciclo de Major com convite garantido no corte do VRS. */
   majorSpot: Tournament['majorCycle'] | null;
   /** Campanha no Major em andamento. */
   majorRun: { cycle: NonNullable<Tournament['majorCycle']>; stage: MajorStage; eliminated: boolean } | null;
+  /** Quem foi convidado para o próximo Major. Antes do corte, vale o ranking do dia. */
+  majorInvites?: { cycle: NonNullable<Tournament['majorCycle']>; clubIds: string[] } | null;
+  /** Torneio que o clube já está disputando nesta semana: o ranking muda, a inscrição não. */
+  entry?: { week: number; tournamentId: string | null } | null;
+  /** Evento de duas semanas em que o clube segue vivo. `undefined` = quem lê não acompanha chave. */
+  aliveIn?: string | null;
 }
 
 /** Torneio que o clube do usuário disputa na semana, ou null na pausa. */
@@ -230,16 +252,18 @@ export function getActiveTournamentForWeek(state: CalendarState): Tournament | n
   if (!club) return null;
   const { tournaments } = getCalendarWeek(state.week);
   if (tournaments.some((t) => t.kind === 'PAUSA')) return null;
+  if (state.entry?.week === state.week) return tournaments.find((t) => t.id === state.entry!.tournamentId) ?? null;
   const eligible = getEligibleTournamentsForClub(
     club.tier, club.vrsRank, state.week, state.careerMode === 'BRASIL_MAJOR', club.region,
   );
   const majorEvent = tournaments.find((t) => t.kind === 'MAJOR');
   if (majorEvent) {
-    const inMajor = majorEvent.majorStage === 'CHALLENGERS'
-      ? state.majorSpot === majorEvent.majorCycle || eligible.includes(majorEvent)
+    const invited = state.majorInvites?.cycle === majorEvent.majorCycle ? state.majorInvites!.clubIds.includes(club.id)
+      : state.majorSpot === majorEvent.majorCycle || eligible.includes(majorEvent);
+    const inMajor = majorEvent.majorStage === 'CHALLENGERS' ? invited
       // A segunda semana é só de quem passou pela primeira.
       : state.majorRun?.cycle === majorEvent.majorCycle && state.majorRun?.stage !== 'CHALLENGERS';
     if (inMajor) return majorEvent;
   }
-  return eligible.find((t) => t.kind !== 'MAJOR') ?? null;
+  return eligible.find((t) => t.kind !== 'MAJOR' && (!t.opensAt || state.aliveIn === undefined || state.aliveIn === t.opensAt)) ?? null;
 }

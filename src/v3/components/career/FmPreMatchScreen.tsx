@@ -13,6 +13,8 @@ import { FormMark } from "./FormMark";
 import FmFaceOff from "./FmFaceOff";
 import FmGamePlan from "./FmGamePlan";
 import FmWorkPlan from "./FmWorkPlan";
+import EventPath from "./EventPath";
+import SeriesMaps from "./SeriesMaps";
 import WatchChoice from "../WatchChoice";
 import { readScreen } from "../viewPrefs";
 import { useState } from "react";
@@ -40,7 +42,7 @@ export default function FmPreMatchScreen({
   const { t } = useI18n();
   const [screen, look] = useState(readScreen);
   const past = s.matchHistory.find(
-    (m) => F.fixtureKeyOf(m.season, m.tournamentId, m.opponentId) === fixtureKey,
+    (m) => F.fixtureKeyOf(m.season, m.tournamentId, m.opponentId, m.nodeId) === fixtureKey,
   );
   if (past) return <FmResultScreen s={s} id={past.id} />;
   const { fixture, day } = w.context,
@@ -59,7 +61,11 @@ export default function FmPreMatchScreen({
     [first] = F.getAdvanceStops(s),
     blocker = today && !ready ? first : undefined,
     competition = F.currentCompetitionId(s),
-    met = s.matchHistory.find((m) => m.opponentId === o.id),
+    cup = competition ? F.getCompetitionView(s, competition) : null,
+    met = s.matchHistory.filter((m) => m.opponentId === o.id),
+    wins = met.filter((m) => m.result === "V").length,
+    series = w.series,
+    label = series && series.bestOf > 1 && s.veto.completed ? t("cup.playMap", { map: series.maps.length + 1, name: mapName(w.mapId) }) : t("fm.match.play"),
     review = s.demoReview?.opponentId === o.id ? s.demoReview : null,
     checks = [
       { label: t("fm.pre.check.veto"), done: s.veto.completed, href: "" },
@@ -81,8 +87,10 @@ export default function FmPreMatchScreen({
               : t("fm.overview.matchToday", { tag: o.tag })}
         </small>
       </div>
+      {cup?.hasBracket && <EventPath key={fixtureKey} s={s} v={cup} />}
       <section className="fm-prematch-card">
         <FmMatchHero s={s} w={w} rival={o} covered={covered} />
+        {series && s.veto.completed && <SeriesMaps bestOf={series.bestOf} maps={series.maps} order={s.veto.pickedMaps} />}
         <div className="fm-kickoff">
         <dl className="fm-facts">
           <div>
@@ -91,8 +99,14 @@ export default function FmPreMatchScreen({
           </div>
           <div>
             <dt>{t("fm.pre.last")}</dt>
-            <dd>{met ? `${met.scoreUser}–${met.scoreOpponent} · ${mapName(met.mapId)}` : t("fm.pre.first")}</dd>
+            <dd>{met.length ? <a href={fmHref("resultado", met[0].id)}>{met[0].scoreUser}–{met[0].scoreOpponent} · {met[0].tournamentName}</a> : t("fm.pre.first")}</dd>
           </div>
+          {met.length > 1 && (
+            <div>
+              <dt>{t("cup.h2h")}</dt>
+              <dd>{wins}–{met.length - wins}</dd>
+            </div>
+          )}
           {w.crowd && (
             <div>
               <dt>{t("fm.match.crowd")}</dt>
@@ -119,11 +133,16 @@ export default function FmPreMatchScreen({
           <WatchChoice onScreen={look} />
           <div className="fm-actions">
             <button className="fm-cta" onClick={() => onAsk("PLAY")}>
-              {s.veto.completed ? `${t("fm.match.play")} · ${screen === "3D" ? "3D" : t("live.minimapa")}` : t("fm.veto.go")} <Icon name="Avançar" size={20} />
+              {s.veto.completed ? `${label} · ${screen === "3D" ? "3D" : t("live.minimapa")}` : t("fm.veto.go")} <Icon name="Avançar" size={20} />
             </button>
             <button className="fm-outline" onClick={() => onAsk("DELEGATE")}>
               {t("fm.sim.title")}
             </button>
+            {cup && (
+              <button className="fm-textlink" onClick={() => onAsk("REST")}>
+                {t("cup.simRest")}
+              </button>
+            )}
           </div>
           </div>
         )}

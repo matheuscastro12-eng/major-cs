@@ -1,9 +1,23 @@
 import { describe, expect, it } from "vitest";
 import * as F from "../../engine/career/fmCareer";
-import { career, pass, playWeek, quiet, setPlayers, starters } from "../../engine/career/depth/testKit";
-import type { FmNode } from "../../engine/career/types";
-import { nodeScore, swissGroups, treeLayout } from "./bracket";
+import { career, pass, playSeries, quiet, setPlayers, starters } from "../../engine/career/depth/testKit";
+import { bracketLayout, CARD, pathOf, swissPools } from "./bracket";
 import { formSlots, nextWindow, priorityItems, suggestionFor } from "./overview";
+
+/** Um campeonato de cada formato que a FURIA disputa nas primeiras semanas, já encerrado. */
+let editions: { v: F.FmCompetitionView }[] | null = null;
+function seen() {
+  if (editions) return editions;
+  let s = quiet(career("furia"));
+  const byFormat = new Map<string, F.FmCompetitionView>();
+  for (let i = 0; i < 80; i++) {
+    const id = s.matchHistory[0]?.competitionId,
+      v = id ? F.getCompetitionView(s, id) : null;
+    if (v?.phase === "CLOSED") byFormat.set(v.formatId, v);
+    s = pass(s);
+  }
+  return (editions = [...byFormat.values()].map((v) => ({ v })));
+}
 
 describe("forma e quinteto", () => {
   it("mostra sempre cinco posições, a mais recente à direita", () => {
@@ -49,36 +63,41 @@ describe("prioridades e sugestão", () => {
 });
 
 describe("chave", () => {
-  it("lê o placar do lado certo", () => {
-    const s = playWeek(career(), true),
-      m = s.matchHistory.at(-1)!,
-      node = (slots: [string, string]) => ({ id: "x", round: "F", slots, matchId: m.id }) as unknown as FmNode;
-    expect(nodeScore(s, node([s.userClubId, m.opponentId]))).toEqual([m.scoreUser, m.scoreOpponent]);
-    expect(nodeScore(s, node([m.opponentId, s.userClubId]))).toEqual([m.scoreOpponent, m.scoreUser]);
-    expect(nodeScore(s, { ...node(["a", "b"]), matchId: undefined } as unknown as FmNode)).toBeNull();
+  it("o caminho lê o placar do lado do clube e leva até a taça", () => {
+    const s = playSeries(quiet(career("furia")), true),
+      m = s.matchHistory[0],
+      v = F.getCompetitionView(s, m.competitionId!)!,
+      path = pathOf(v, s.userClubId);
+    expect(path[0]).toMatchObject({ state: "won", opponentId: m.opponentId, score: [m.scoreUser, m.scoreOpponent], matchId: m.id });
+    expect(path.filter((x) => x.state === "next").length).toBeLessThanOrEqual(1);
+    expect(path.at(-1)!.state).not.toBe("won");
   });
-  it("a árvore cabe na largura medida", () => {
-    for (const width of [900, 1100, 1180, 1400]) {
-      const l = treeLayout(width);
-      expect(l.x[3] + l.title).toBeLessThanOrEqual(width);
-    }
-  });
-  it("os grupos do suíço cobrem cada equipe uma vez por rodada", () => {
-    let s = quiet(career("furia"));
-    for (let i = 0; i < 200; i++) {
-      const id = F.currentCompetitionId(s),
-        v = id ? F.getCompetitionView(s, id) : null;
-      if (v?.standings && v.nodes.some((n) => n.round === "R5")) {
-        for (let round = 1; round <= 5; round++) {
-          const clubs = swissGroups(v, round).flatMap((g) => g.clubs);
-          expect(new Set(clubs).size).toBe(clubs.length);
-          expect(swissGroups(v, round).every((g) => g.wins + g.losses === round && g.wins <= 3 && g.losses <= 3)).toBe(true);
+  it("a chave cabe na largura medida, sem cartão em cima de cartão", () => {
+    let brackets = 0;
+    for (const { v } of seen())
+      for (const st of v.stages.filter((x) => x.kind !== "SWISS" && x.nodes.length))
+        for (const width of [900, 1180]) {
+          const l = bracketLayout(st.nodes, width);
+          brackets++;
+          expect(l.cards).toHaveLength(st.nodes.length);
+          for (const c of l.cards) {
+            expect(c.x + l.col).toBeLessThanOrEqual(width);
+            expect(c.y + CARD.height).toBeLessThanOrEqual(l.height);
+            for (const d of l.cards) if (c !== d && c.x === d.x) expect(Math.abs(c.y - d.y)).toBeGreaterThanOrEqual(CARD.height);
+          }
         }
-        expect(v.field).toHaveLength(16);
-        return;
-      }
-      s = pass(s);
-    }
-    throw new Error("nenhum suíço concluído");
-  }, 30000);
+    expect(brackets).toBeGreaterThan(4);
+  });
+  it("cada equipe do suíço joga uma vez por rodada, contra quem tem a mesma campanha", () => {
+    let rounds = 0;
+    for (const { v } of seen())
+      for (const st of v.stages.filter((x) => x.kind === "SWISS" && x.done))
+        swissPools(st).forEach((pools, i) => {
+          rounds++;
+          const clubs = pools.flatMap((p) => p.nodes.flatMap((n) => n.slots));
+          expect(new Set(clubs).size).toBe(clubs.length);
+          expect(pools.every((p) => p.wins + p.losses === i && p.wins < 3 && p.losses < 3)).toBe(true);
+        });
+    expect(rounds).toBeGreaterThanOrEqual(5);
+  });
 });

@@ -80,7 +80,7 @@ describe('fila de decisões', () => {
     let s = quiet({ ...career(), week: 4 });
     s = setPlayers(s, (p) => (p.id === 'furia-fallen' ? { contractMonths: 1 } : {}));
     s = step(quiet({ ...s, diary: { ...F.getDiary(s), day: 5, enteredThrough: 26 } }), 1);
-    s = F.delegateCurrentFixture(s, F.getDayContext(s).fixture!.key);
+    s = F.delegateRestOfWeek(s);
     s = afterReview(step(s));
     expect([F.getDiary(s).day, kinds(s)]).toEqual([6, ['CONTRACT']]);
     const { id } = F.getAdvanceStops(s)[0];
@@ -94,7 +94,7 @@ describe('fila de decisões', () => {
     const saturday = step(quiet(career()), 5);
     const war = { id: 'g', playerId: 'x', playerNick: 'x', sellerClubId: 'faze', sellerName: 'FaZe', askK: 1, userBidK: 1, clauses: F.NO_CLAUSES, rivals: [], round: 1, deadlineAbsWeek: 1, status: 'ABERTA' as const, log: [] };
     let s = patch(saturday, { biddingWars: [war] });
-    s = afterReview(step(F.delegateCurrentFixture(s, F.getDayContext(s).fixture!.key)));
+    s = afterReview(step(F.delegateRestOfWeek(s)));
     expect(kinds(s)).toEqual(['WAR']);
     expect(kinds(F.resolveDecision(s, F.getAdvanceStops(s)[0].id, 'HOLD').state)).toEqual([]);
   });

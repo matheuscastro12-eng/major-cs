@@ -98,7 +98,7 @@ export default function FmMatchHero({ s, w, rival, covered }: {
           </p>
         ))}
         <p className="fm-hero-map">
-          <span>{t("tactics.mapa")}</span>
+          <span>{w.series && w.series.bestOf > 1 ? t("cup.map", { map: w.series.maps.length + 1, bestOf: w.series.bestOf }) : t("tactics.mapa")}</span>
           <b>{w.mapConfirmed ? mapName(w.mapId) : t("fm.veto.tbd")}</b>
           {w.chance !== null && <small>{t("fm.match.estimate")}</small>}
         </p>

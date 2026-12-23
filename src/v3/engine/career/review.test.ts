@@ -9,7 +9,8 @@ function sunday(topic: MatchTopic, tally: TopicTally, s: FmCareerState = quiet(c
   let next = s;
   while (next.matchHistory.length === s.matchHistory.length) next = pass(next);
   // pass() delega e já anda um dia: volta ao sábado para gravar o que o teste quer.
-  next = { ...next, matchHistory: [{ ...next.matchHistory[0], tallies: { [topic]: tally } }, ...next.matchHistory.slice(1)], workPlan: null };
+  // Semana com mais de um jogo: os outros ficam sem nada a dizer.
+  next = { ...next, matchHistory: next.matchHistory.map((m, i) => ({ ...m, tallies: i ? {} : { [topic]: tally } })), workPlan: null };
   next = { ...next, diary: { ...F.getDiary(next), events: [] } };
   return F.stepCareerDay(next).state;
 }

@@ -35,7 +35,7 @@ export function shiftRivalry(state: FmCareerState, clubId: string, delta: number
 /** O jogo alimenta a rivalidade, e o clássico mexe com torcida e elenco. */
 export function recordRivalryMatch(state: FmCareerState, record: FmMatchRecord, tournament: Tournament): FmCareerState {
   const won = record.result === 'V';
-  const close = Math.abs(record.scoreUser - record.scoreOpponent) <= 3;
+  const close = Math.abs(record.scoreUser - record.scoreOpponent) <= (record.bestOf ? 1 : 3);
   const classic = rivalryHeat(state, record.opponentId) >= CLASSIC_HEAT;
   const next = shiftRivalry(state, record.opponentId, 5 + (close ? 6 : 0) + (tournament.kind === 'MAJOR' ? 8 : 0) + (won ? 0 : 2),
     `${record.scoreUser}–${record.scoreOpponent} no ${tournament.name}.`);

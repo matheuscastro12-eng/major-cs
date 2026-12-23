@@ -21,6 +21,7 @@ import { matchupPp, TEAM_STYLES } from '../src/v3/engine/coach.ts';
 import {
   applyLiveQuickCall, applyTacticalTimeout, createLiveMatchFromLineups, startNextRound, tickLiveMatch,
 } from '../src/v3/engine/liveMatch.ts';
+import { swapsBy } from '../src/v3/engine/overtime.ts';
 import { compact, diff } from '../src/v3/engine/ut/delta.ts';
 import {
   buildOnlineResult, comparePlans, isBuyType, mirrorMatch, mirrorVeto, redactMatch, utClubInfo, utLineup, utTeamwork,
@@ -201,9 +202,9 @@ class Room {
     return this.match.roundPhase === 'ended' ? this.match.round + 1 : this.match.round;
   }
 
-  /** Lado do jogador no round pedido. A troca é depois do 12. */
+  /** Lado do jogador no round pedido, prorrogação incluída. */
   sideOf(seat, round) {
-    return (seat === this.seats[0]) === (round <= 12) ? 'TR' : 'CT';
+    return (seat === this.seats[0]) === (swapsBy(round) % 2 === 0) ? 'TR' : 'CT';
   }
 
   beginFreeze() {

@@ -12,35 +12,35 @@ function saturday(team = "furia") {
 const keyOf = (s: F.FmCareerState) => F.getDayContext(s).fixture!.key;
 
 describe("simulação rápida do Manager", () => {
-  // Placar, prêmios e linhas da delegação anterior ao relatório de rounds.
-  it.each([
-    ["furia", 13, 6, 34, 73],
-    ["spirit", 8, 13, 9, -92],
-    ["navi", 10, 13, 9, -96],
-  ] as const)("preserva a delegação de %s e fecha exatamente no último round", (team, scoreUser, scoreOpponent, prizeK, vrsDelta) => {
+  it.each(["furia", "spirit", "navi", "redcanids"])("o relatório de %s conta a mesma série do registro, até o último round de cada mapa", (team) => {
     const s = saturday(team);
     const next = F.delegateCurrentFixture(s, keyOf(s));
-    expect(next.matchHistory[0]).toMatchObject({ scoreUser, scoreOpponent, prizeK, vrsDelta });
-    const report = next.quickMatch!;
+    const record = next.matchHistory[0], report = next.quickMatch!;
+    const { scoreUser, scoreOpponent, bestOf = 1 } = record;
+    expect(next.matchHistory).toHaveLength(1);
+    expect(report.matchId).toBe(record.id);
+    expect(report).toEqual(F.delegateCurrentFixture(s, keyOf(s)).quickMatch);
     const winners = report.lines.filter(p => p.mine === (scoreUser > scoreOpponent));
     expect(report.lines.find(p => p.playerId === report.mvpId)?.rating).toEqual(Math.max(...winners.map(p => p.rating)));
     expect(report.moraleDelta).toBe(Math.round(fmWeek(next).morale) - Math.round(fmWeek(s).morale));
-    expect(report).toEqual(F.delegateCurrentFixture(s, keyOf(s)).quickMatch);
     expect(report.lines.filter((p) => p.mine)).toHaveLength(5);
     expect(report.lines.filter((p) => !p.mine)).toHaveLength(5);
-    for (const p of report.lines)
-      expect(next.hltv.tallies[p.playerId]).toEqual([1, ...[p.rating, p.adr, p.kast, p.impact].map(x => Math.round(x * 100) / 100), p.clutches]);
-    if (team === "furia") {
-      expect(next.hltv.tallies["furia-fallen"]).toEqual([1, 1.02, 70.84, 70.36, 1, 1]);
-      expect(next.hltv.tallies["furia-molodoy"]).toEqual([1, 1.17, 79.13, 73.69, 1.29, 0]);
+    const maps = record.maps ?? [record], played = report.maps ?? [{ mapId: record.mapId, rounds: report.rounds }];
+    expect(played.map(m => m.mapId)).toEqual(maps.map(m => m.mapId));
+    if (bestOf > 1) expect(Math.max(scoreUser, scoreOpponent)).toBe(F.winsNeeded(bestOf));
+    // A média da série vezes os mapas é o que cada jogador soma na temporada.
+    for (const p of report.lines) {
+      const [games, rating] = next.hltv.tallies[p.playerId];
+      expect(games).toBe(maps.length);
+      expect(rating).toBeCloseTo(p.rating * maps.length, 1);
     }
-    const rounds = F.quickRounds(report);
-    expect(rounds.filter((r) => r.mine)).toHaveLength(scoreUser);
-    expect(rounds.filter((r) => !r.mine)).toHaveLength(scoreOpponent);
-    expect(rounds.at(-1)).toMatchObject({ scoreUser, scoreOpponent });
-    expect(rounds.slice(0, -1).every(r => Math.max(r.scoreUser, r.scoreOpponent) < 13)).toBe(true);
-    expect(rounds.map(r => r.userSide)).toEqual(rounds.map((_, i) => i < 12 ? "TR" : "CT"));
-    expect(rounds.filter(r => r.pistol).map(r => r.round)).toEqual([1, 13]);
+    for (const [i, map] of played.entries()) {
+      const rounds = F.quickRounds(map);
+      expect(rounds.at(-1)).toMatchObject({ scoreUser: maps[i].scoreUser, scoreOpponent: maps[i].scoreOpponent });
+      expect(rounds.slice(0, -1).every(r => Math.max(r.scoreUser, r.scoreOpponent) < 13)).toBe(true);
+      expect(rounds.map(r => r.userSide)).toEqual(rounds.map((_, n) => n < 12 ? "TR" : "CT"));
+      expect(rounds.filter(r => r.pistol).map(r => r.round)).toEqual([1, 13]);
+    }
   });
 
   it("grava antes do primeiro round, recarrega no meio e bloqueia outra confirmação", () => {
@@ -73,7 +73,11 @@ describe("simulação rápida do Manager", () => {
     expect(s.matchHistory).toHaveLength(0);
     const save = new ManagerSave({ load: () => s, save: () => true });
     expect(confirmQuickMatch(save, s, keyOf(s))).toBeTruthy();
-    expect(save.read().state!.matchHistory[0].mapId).toBe(w.mapId);
+    // O assistente termina o veto: o banimento feito continua valendo e os mapas saem do que restou.
+    const m = save.read().state!.matchHistory[0],
+      maps = (m.maps ?? [m]).map((x) => x.mapId);
+    expect(maps).not.toContain("de_mirage");
+    expect(new Set(maps).size).toBe(maps.length);
   });
 
   it("quem aceitou jogar sem gravar também assiste à simulação", () => {

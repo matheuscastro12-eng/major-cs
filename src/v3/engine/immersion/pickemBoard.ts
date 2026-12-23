@@ -1,4 +1,4 @@
-// Pick'Em do Major: 16 clubes, três baldes de palpite, um cadeado e a conferência depois da fase Challengers.
+// Pick'Em do Major: 16 clubes, três baldes de palpite, um cadeado e a conferência depois da fase suíça.
 // A tabela suíça sai da força dos clubes no save. A campanha do usuário manda: se ele passou ou caiu, a tabela concorda.
 import { makeRng, shuffle } from '../../../engine/rng.ts';
 import type { Rng } from '../../../engine/rng.ts';
@@ -53,7 +53,7 @@ export interface MajorEvent {
   week: number;
 }
 
-/** O Major cuja fase Challengers ainda não acabou, ou null depois do último do ano. */
+/** O Major cuja fase suíça ainda não acabou, ou null depois do último do ano. */
 export function nextMajor(week: number): MajorEvent | null {
   for (const w of SEASON_CALENDAR) {
     const major = w.tournaments.find((t) => t.majorStage === 'CHALLENGERS');
@@ -65,7 +65,7 @@ export function nextMajor(week: number): MajorEvent | null {
 export const challengersWeekOf = (cycle: MajorCycle): number =>
   SEASON_CALENDAR.find((w) => w.tournaments.some((t) => t.majorCycle === cycle && t.majorStage === 'CHALLENGERS'))!.week;
 
-/** Os 16 melhores do ranking, e o clube do usuário se ele entrou pelo RMR. */
+/** Os 16 melhores do ranking, e o clube do usuário se ele foi convidado. */
 export function majorField(clubs: Pick<RealClub, 'id' | 'vrsRank'>[], userClubId: string | null, hasSpot: boolean): string[] {
   const ranked = [...clubs].sort((a, b) => a.vrsRank - b.vrsRank);
   const field = ranked.slice(0, FIELD_SIZE).map((c) => c.id);
@@ -156,6 +156,8 @@ export interface PickemWorld extends Pick<CalendarState, 'week' | 'majorSpot' | 
   userClubId: string | null;
   seed: string;
   playedThisWeek: boolean;
+  /** Os 16 da fase, quando quem chama já sabe. Sem ele, os 16 primeiros do ranking. */
+  field?: string[];
 }
 
 /** Cartela do próximo Major, com a lista de clubes de hoje enquanto não trava. null sem Major pela frente. */
@@ -164,7 +166,7 @@ export function draftBoard(boards: PickemBoard[], world: PickemWorld): PickemBoa
   if (!major) return null;
   const saved = boards.find((b) => b.season === world.season && b.cycle === major.cycle);
   if (saved?.locked) return saved;
-  const field = majorField(world.clubs, world.userClubId, world.majorSpot === major.cycle || world.majorRun?.cycle === major.cycle);
+  const field = world.field ?? majorField(world.clubs, world.userClubId, world.majorSpot === major.cycle || world.majorRun?.cycle === major.cycle);
   const picks = Object.fromEntries(PICK_BUCKETS.map((b) => [b, (saved?.picks[b] ?? []).filter((id) => field.includes(id))])) as Picks;
   return { season: world.season, cycle: major.cycle, majorName: major.name, field, picks, locked: false, standings: null, checked: false };
 }

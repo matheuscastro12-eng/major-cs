@@ -7,7 +7,7 @@ import {
   ACADEMY_PROSPECTS_POOL, buildPlayer, getClubById, marketSalaryK, PLAYER_ROLES, REAL_CLUBS,
 } from '../../data/realTeams.ts';
 import type { ClubTier, RealClub, RegionId } from '../../data/realTeams.ts';
-import { getActiveTournamentForWeek, getCalendarWeek, SEASON_WEEKS, VENUE_THEMES } from '../../data/tournaments.ts';
+import { getActiveTournamentForWeek, getCalendarWeek, MAJOR_FIELD, opensTwoWeeks, SEASON_WEEKS, VENUE_THEMES } from '../../data/tournaments.ts';
 import type { Tournament } from '../../data/tournaments.ts';
 import type { ClubInfo, FormResult, LiveMatchState, MapId, NewsItem, PlayerAttributes } from '../../types.ts';
 import { clamp, hashSeed, mapDisplayName, roleScore } from '../career.ts';
@@ -26,7 +26,7 @@ import {
 } from './content.ts';
 import { getSoloAttributes } from './keyMoments.ts';
 import {
-  advanceSoloWorld, answerInterviewWith, answerPhoneWith, migrateSoloCareer, spreadSoloCircuit, spreadSoloMatch,
+  advanceSoloWorld, answerInterviewWith, answerPhoneWith, migrateSoloCareer, soloAliveIn, spreadSoloCircuit, spreadSoloMatch,
 } from './living.ts';
 import type { CoreSoloCareer, SoloPairing } from './living.ts';
 import { advanceRivals, computeHltvRace, createRace, emptyTally, tallyWeek, trophyPointsFor } from './race.ts';
@@ -487,18 +487,19 @@ const PHASE_LABEL: Record<SoloPhase, string> = { GRUPOS: 'FASE DE GRUPOS', QUART
 
 function phaseOf(state: SoloCareerState, t: Tournament, club: RealClub): SoloPhase {
   if (t.kind === 'MAJOR') return t.majorStage === 'LEGENDS' ? 'FINAL' : 'GRUPOS';
-  if (t.kind === 'RMR' || t.kind === 'QUALIFICATORIO') return 'GRUPOS';
+  if (t.kind === 'QUALIFICATORIO' || opensTwoWeeks(t)) return 'GRUPOS';
   const roll = rngFor(state, 'chave')();
   // Favorito do campo chega mais longe.
   const favourite = club.vrsRank <= t.minVrsRank + 5 ? 0.06 : 0;
   const final = (t.kind === 'LIGA' ? 0.08 : 0.14) + favourite;
-  return roll < final ? 'FINAL' : roll < final + 0.22 ? 'SEMIFINAL' : roll < final + 0.46 ? 'QUARTAS' : 'GRUPOS';
+  // Na segunda semana do evento, só tem mata-mata.
+  return roll < final ? 'FINAL' : roll < final + 0.22 ? 'SEMIFINAL' : t.opensAt || roll < final + 0.46 ? 'QUARTAS' : 'GRUPOS';
 }
 
 function chooseRival(state: SoloCareerState, t: Tournament | null, club: RealClub, phase: SoloPhase): RealClub {
   const rng = rngFor(state, 'adversario');
   const regions = !t || t.tier === 3 ? [club.region] : t.regions;
-  const worst = t?.majorStage === 'LEGENDS' ? 8 : t?.majorStage ? 16 : t?.kind === 'RMR' ? 24 : Math.max(t?.maxVrsRank ?? 40, club.vrsRank + 4);
+  const worst = t?.majorStage === 'LEGENDS' ? 8 : t?.majorStage ? 16 : Math.max(t?.maxVrsRank ?? 40, club.vrsRank + 4);
   const others = state.clubs.filter((c) => c.id !== club.id);
   const regional = others.filter((c) => !regions.length || regions.includes(c.region));
   const field = regional.filter((c) => c.vrsRank <= worst);
@@ -515,6 +516,7 @@ function chooseRival(state: SoloCareerState, t: Tournament | null, club: RealClu
 const clubTournament = (state: SoloCareerState): Tournament | null => (state.contract
   ? getActiveTournamentForWeek({
     week: state.week, userClubId: state.contract.clubId, careerMode: 'GLOBAL', clubs: state.clubs, majorSpot: state.majorSpot, majorRun: state.majorRun,
+    aliveIn: soloAliveIn(state),
   }) : null);
 
 /**
@@ -546,7 +548,7 @@ export function getSoloFixture(state: SoloCareerState): SoloFixture | null {
   if (!t) return null;
   const phase = phaseOf(state, t, club);
   const rival = chooseRival(state, t, club, phase);
-  const label = t.kind === 'RMR' ? 'JOGO DA VAGA' : t.kind === 'QUALIFICATORIO' ? 'SELETIVA' : t.majorStage === 'CHALLENGERS' ? 'CHALLENGERS' : PHASE_LABEL[phase];
+  const label = t.kind === 'QUALIFICATORIO' ? 'SELETIVA' : opensTwoWeeks(t) ? 'FASE DE GRUPOS' : PHASE_LABEL[phase];
   return {
     kind: 'OFICIAL', tournamentId: t.id, tournamentName: t.name, tournamentKind: t.kind, tier: t.tier, phase,
     stageLabel: `${t.name.toUpperCase()} • ${label}`, venue: t.venue, lan: t.lan, crowdSize: t.crowdSize, pressure: t.pressure,
@@ -661,7 +663,7 @@ function rankStandings(clubs: SoloClubStanding[]): SoloClubStanding[] {
 const addAward = (state: SoloCareerState, award: Omit<SoloAward, 'season' | 'week'>): SoloCareerState =>
   ({ ...state, awards: [{ season: state.season, week: state.week, ...award }, ...state.awards] });
 
-/** Pontos de VRS do clube e campanha no RMR e no Major. */
+/** Pontos de VRS do clube e campanha no Major. */
 function applyClubResult(state: SoloCareerState, fixture: SoloFixture, won: boolean): SoloCareerState {
   const clubId = state.contract!.clubId;
   const points = (id: string) => state.clubs.find((c) => c.id === id)!.vrsPoints;
@@ -675,9 +677,6 @@ function applyClubResult(state: SoloCareerState, fixture: SoloFixture, won: bool
   };
   const cycle = fixture.majorCycle;
   if (!cycle) return next;
-  if (fixture.tournamentKind === 'RMR') {
-    return won ? pushNews({ ...next, majorSpot: cycle }, { category: 'Circuito', title: 'Vaga no Major garantida', body: `Passamos pelo ${fixture.tournamentName}.` }) : next;
-  }
   const stage = !won ? fixture.majorStage! : fixture.majorStage === 'CHALLENGERS' ? 'LEGENDS' : 'CHAMPIONS';
   return { ...next, majorRun: { cycle, stage, eliminated: !won } };
 }
@@ -905,6 +904,14 @@ function closeSeason(state: SoloCareerState): SoloCareerState {
   return checkMilestones({ ...next, player, season: state.season + 1, week: 1, seasonStats: emptySeason(), race: createRace(), majorName: null, majorSpot: null, majorRun: null });
 }
 
+/** Corte do ranking: o clube no top 32 recebe o convite do Major. */
+function sendInvite(state: SoloCareerState): SoloCareerState {
+  const cycle = getCalendarWeek(state.week).cutFor;
+  const club = getSoloClub(state);
+  if (!cycle || !club || club.vrsRank > MAJOR_FIELD) return state;
+  return pushNews({ ...state, majorSpot: cycle }, { category: 'Circuito', title: 'Vaga no Major garantida', body: `O corte do ranking fechou com ${club.name} em #${club.vrsRank}.` });
+}
+
 /**
  * Vira a semana: joga por simulação se a partida ficou pendente, roda o circuito e a corrida da HLTV, paga salário e
  * patrocínio, traz propostas e dilemas. Partida ao vivo em andamento trava a virada.
@@ -915,7 +922,7 @@ export function advanceSoloWeek(state: SoloCareerState): SoloCareerState {
   next = simulateSoloMatch({ ...next, liveMatch: null });
   next = advanceRace(next);
   next = simulateCircuit(next);
-  next = advanceNemesis(next);
+  next = sendInvite(advanceNemesis(next));
   const income = (next.contract?.salaryK ?? 0) * (1000 / WEEKS_PER_MONTH)
     + SOLO_SPONSORS.reduce((s, sponsor) => s + (next.sponsors.includes(sponsor.id) ? sponsor.weeklyIncome : 0), 0);
   next = applyEffects(next, { wealth: income, fatigue: -9, hype: next.mediaHype > 60 ? -3 : next.mediaHype > 20 ? -1 : 0 });

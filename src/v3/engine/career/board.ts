@@ -58,6 +58,10 @@ const SPONSORS = ['Volt Energia', 'Kortex Periféricos', 'Banco Aurora', 'Rota T
 /** Degraus de ranking que um patrocinador coloca em contrato. */
 const RANK_STEPS = [1, 3, 5, 8, 12, 15, 20, 25, 30, 35];
 
+/** Vitórias pedidas por split, com cada evento valendo de duas a seis séries. */
+const LAN_WINS = 8;
+const WINS = 12;
+
 /** Três metas por split, na medida do clube. */
 export function createSponsorGoals(state: FmCareerState): SponsorGoal[] {
   const club = getUserClub(state);
@@ -77,7 +81,7 @@ export function createSponsorGoals(state: FmCareerState): SponsorGoal[] {
   });
   return [
     { ...goal(0, 'TOP_VRS', rankTarget, rankTarget === 1 ? 'Chegar ao topo do VRS' : `Atingir o top ${rankTarget} do VRS`, 1.5), progress: club.vrsRank },
-    winsKind === 'VITORIAS_LAN' ? goal(1, winsKind, 3, 'Vencer 3 séries em LAN', 1.2) : goal(1, winsKind, 4, 'Vencer 4 séries oficiais', 1.2),
+    winsKind === 'VITORIAS_LAN' ? goal(1, winsKind, LAN_WINS, `Vencer ${LAN_WINS} séries em LAN`, 1.2) : goal(1, winsKind, WINS, `Vencer ${WINS} séries oficiais`, 1.2),
     goal(2, 'RATING_MEDIO', ratingTarget, `Manter o rating médio do time em ${ratingTarget.toFixed(2)} ou mais`, 1),
   ];
 }
@@ -198,7 +202,7 @@ export function expectedRankNow(state: FmCareerState): number {
 
 /** Avaliação do mês: puxa a confiança para o que o trabalho mostra, em vez de deixá-la presa no 0 ou no 100. */
 export function reviewBoardMonth(state: FmCareerState): FmCareerState {
-  const last = state.matchHistory.slice(0, 6);
+  const last = state.matchHistory.slice(0, 16);
   const club = getUserClub(state);
   const formPoints = last.length ? (last.filter((m) => m.result === 'V').length / last.length - 0.5) * 36 : 0;
   const index = clamp(62 + (expectedRankNow(state) - club.vrsRank) * 3 + formPoints + (club.balanceK < 0 ? -15 : 4), 0, 100);

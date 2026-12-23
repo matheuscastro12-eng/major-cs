@@ -119,8 +119,8 @@ export const isNewerSave = (state: FmCareerState) => Number(state.diary?.version
 export function hydrateDiary(input: FmCareerState, canRunBatch: (state: FmCareerState) => boolean): FmCareerState {
   if (isNewerSave(input)) return input;
   const last = input.matchHistory[0];
-  // Partida desta semana gravada sem o carimbo: não jogar de novo.
-  const state = last && last.season === input.season && last.week === input.week && input.lastMatchAbsWeek !== absWeek(input)
+  // Partida desta semana gravada sem o carimbo: não jogar de novo. Com chave, a semana só acaba quando ela diz.
+  const state = last && input.entry?.week !== input.week && last.season === input.season && last.week === input.week && input.lastMatchAbsWeek !== absWeek(input)
     ? { ...input, lastMatchAbsWeek: absWeek(input) } : input;
   const now = absWeek(state);
   const played = state.lastMatchAbsWeek === now;

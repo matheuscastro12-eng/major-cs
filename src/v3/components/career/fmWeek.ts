@@ -25,12 +25,14 @@ export function fmWeek(s: F.FmCareerState) {
     live = s.liveMatch,
     lastThisWeek = context.record ?? undefined,
     vetoStarted = s.veto.steps.length > 0,
+    // Mapas já jogados do confronto aberto.
+    series = F.openSeries(s),
     mapId: MapId =
       live?.mapId ??
       lastThisWeek?.mapId ??
-      (s.veto.completed ? s.veto.pickedMaps[0] : s.selectedMapId),
+      ((s.veto.completed && s.veto.pickedMaps[series?.maps.length ?? 0]) || s.selectedMapId),
     mapConfirmed = !!live || !!lastThisWeek || s.veto.completed,
-    chance = opponent && !played ? F.estimateFmWinProbability(s, mapId) : null,
+    chance = opponent && !played ? F.estimateFmSeriesProbability(s) : null,
     crowd = opponent && !played ? F.getFmMatchPickem(s) : null,
     starters = club.players.filter((p) => p.isStarter),
     mean = (of: (p: (typeof starters)[number]) => number) =>
@@ -45,6 +47,7 @@ export function fmWeek(s: F.FmCareerState) {
     opponent,
     played,
     lastThisWeek,
+    series,
     mapId,
     mapConfirmed,
     vetoStarted,

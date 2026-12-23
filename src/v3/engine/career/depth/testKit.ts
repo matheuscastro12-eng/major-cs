@@ -2,7 +2,7 @@
 import { expect } from 'vitest';
 import type { LiveMatchState } from '../../../types.ts';
 import {
-  advanceCareerWeek, createFmCareer, delegateCurrentFixture, finishFmCareerMatch, getDayContext, getDecisionChoices, getDepth, getDiary, getUserClub, resolveDecision,
+  advanceCareerWeek, createFmCareer, delegateCurrentFixture, finishFmCareerMatch, getDayContext, getDecisionChoices, getDepth, getDiary, getUserClub, hasPlayedThisWeek, resolveDecision,
   startFmCareerMatch, stepCareerDay,
 } from '../fmCareer.ts';
 import type { FmCareerState, FmDepthState } from '../fmCareer.ts';
@@ -16,12 +16,25 @@ export const starters = (s: FmCareerState) => getUserClub(s).players.filter((p) 
 export const setPlayers = (s: FmCareerState, change: (p: ReturnType<typeof starters>[number]) => object): FmCareerState =>
   ({ ...s, clubs: s.clubs.map((c) => (c.id === s.userClubId ? { ...c, players: c.players.map((p) => ({ ...p, ...change(p) })) } : c)) });
 
+/** O confronto aberto até o fim, com o mesmo lado vencendo todos os mapas. */
+export function playSeries(s: FmCareerState, won: boolean): FmCareerState {
+  const played = s.matchHistory[0]?.id;
+  let next = s;
+  do {
+    const live = startFmCareerMatch(next);
+    expect(live.liveMatch).not.toBeNull();
+    const m: LiveMatchState = live.liveMatch!;
+    const tr = m.userSide === 'TR';
+    next = finishFmCareerMatch(live, { ...m, scoreTR: won === tr ? 13 : 7, scoreCT: won === tr ? 7 : 13, finished: true, winner: won ? 'USER' : 'OPPONENT' });
+  } while (next.matchHistory[0]?.id === played);
+  return next;
+}
+
+/** Todos os jogos da semana: vencendo, até a taça ou a vaga nos playoffs; perdendo, até a queda. */
 export function playWeek(s: FmCareerState, won: boolean): FmCareerState {
-  const live = startFmCareerMatch(s);
-  expect(live.liveMatch).not.toBeNull();
-  const m: LiveMatchState = live.liveMatch!;
-  const tr = m.userSide === 'TR';
-  return finishFmCareerMatch(live, { ...m, scoreTR: won === tr ? 13 : 7, scoreCT: won === tr ? 7 : 13, finished: true, winner: won ? 'USER' : 'OPPONENT' });
+  let next = playSeries(s, won);
+  while (!hasPlayedThisWeek(next)) next = playSeries(next, won);
+  return next;
 }
 
 /** As invariantes de elenco e caixa que qualquer sistema novo precisa respeitar. */

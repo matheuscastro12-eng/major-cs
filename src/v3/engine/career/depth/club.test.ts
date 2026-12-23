@@ -28,7 +28,7 @@ describe('livro de táticas', () => {
   });
 
   it('partida e scrim sobem a familiaridade, e ela pesa na partida', () => {
-    const s = career();
+    const s = F.completeFmVeto(career());
     const played = playWeek(s, true);
     const map = played.matchHistory[0].mapId;
     expect(F.getMapPlaybook(played, map).familiarity).toBeGreaterThan(F.getMapPlaybook(s, map).familiarity);
@@ -41,7 +41,8 @@ describe('livro de táticas', () => {
 
 describe('anti-strat', () => {
   it('lê o rival, vale só neste mapa e adversário, e é gasto na partida', () => {
-    const s = career();
+    // Série longa só tem mapa certo com o veto fechado.
+    const s = F.completeFmVeto(career());
     const map = s.selectedMapId;
     const ready = F.prepareAntiStrat(s);
     const plan = F.getActiveAntiStrat(ready)!;

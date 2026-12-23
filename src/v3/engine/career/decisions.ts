@@ -8,9 +8,10 @@ import {
   absDay, addNote, closeDecision, CLOSING_DAY, findDecision, firstDayOf, getDiary, isPending, MATCH_DAY, MORALE_LOW, onCooldown, openDecision, pruneDiary, setCooldown,
   updateDecision, wasShown, wasShownThisWeek, withDiary,
 } from './diary.ts';
-import { boardFix, openWorkPlan, reviewPlayerId, reviewTopic } from './review.ts';
+import { boardFix, openWorkPlan, reviewPlayerId, reviewTopic, topicMatch } from './review.ts';
 import { absWeek, getUserClub, mean, startersOf, updateUserPlayers } from './shared.ts';
-import type { DecisionRef, FmCareerState, FmDecision, FmMatchRecord, FmWorkday } from './types.ts';
+import { currentFixtureNode } from './competition.ts';
+import type { DecisionRef, FmBestOf, FmCareerState, FmDecision, FmMatchRecord, FmNode, FmWorkday } from './types.ts';
 
 // ─── Contexto do dia ─────────────────────────────────────────────────────────
 
@@ -21,6 +22,9 @@ export interface FmFixture {
   tournamentId: string;
   tournamentName: string;
   opponentId: string;
+  bestOf: FmBestOf;
+  /** Jogo na chave do evento. */
+  node?: FmNode;
 }
 
 export interface FmDayContext {
@@ -38,7 +42,8 @@ export interface FmDayContext {
 }
 type FmDayIndex = NonNullable<FmCareerState['diary']>['day'];
 
-export const fixtureKeyOf = (season: number, tournamentId: string, opponentId: string) => `t${season}-${tournamentId}-${opponentId}`;
+/** Cada jogo da chave é um confronto: no mesmo evento, o mesmo rival pode voltar. */
+export const fixtureKeyOf = (season: number, tournamentId: string, opponentId: string, nodeId?: string) => nodeId ?? `t${season}-${tournamentId}-${opponentId}`;
 
 export function getDayContext(state: FmCareerState): FmDayContext {
   const { day } = getDiary(state);
@@ -47,10 +52,12 @@ export function getDayContext(state: FmCareerState): FmDayContext {
   // Depois do jogo vale o registro: a queda no ranking já pode ter trocado o torneio da semana.
   const record = played && last?.season === state.season && last.week === state.week ? last : null;
   const tournament = getActiveTournamentForWeek(state);
+  const open = played ? null : currentFixtureNode(state);
+  const node = open?.node ?? state.competitions?.find((c) => c.id === record?.competitionId)?.nodes.find((n) => n.id === record?.nodeId);
   const fixture: FmFixture | null = record
-    ? { key: fixtureKeyOf(state.season, record.tournamentId, record.opponentId), tournamentId: record.tournamentId, tournamentName: record.tournamentName, opponentId: record.opponentId }
+    ? { key: fixtureKeyOf(state.season, record.tournamentId, record.opponentId, record.nodeId), tournamentId: record.tournamentId, tournamentName: record.tournamentName, opponentId: record.opponentId, bestOf: record.bestOf ?? 1, ...(node && { node }) }
     : !played && tournament && state.nextOpponentId
-      ? { key: fixtureKeyOf(state.season, tournament.id, state.nextOpponentId), tournamentId: tournament.id, tournamentName: tournament.name, opponentId: state.nextOpponentId }
+      ? { key: fixtureKeyOf(state.season, tournament.id, state.nextOpponentId, open?.node.id), tournamentId: tournament.id, tournamentName: tournament.name, opponentId: state.nextOpponentId, bestOf: open?.bestOf ?? 1, ...(node && { node }) }
       : null;
   const phase: FmPhase = state.liveMatch ? 'LIVE' : played ? 'PLAYED' : fixture ? (day >= MATCH_DAY ? 'MATCH_DAY' : 'PREP') : isBreakWeek(state) ? 'PAUSE' : 'FREE';
   return {
@@ -154,7 +161,7 @@ export function trainingNeed(state: FmCareerState): TrainingNeed | null {
     if (!canScrimAgainst(state, block.opponentId).ok) return { cause: 'SCRIM', invalidOpponent: true };
     const tournament = getActiveTournamentForWeek(state);
     const rival = state.clubs.find((c) => c.id === block.opponentId);
-    if ((tournament?.kind === 'RMR' || tournament?.kind === 'MAJOR') && (rival?.vrsRank ?? 99) <= 10 && (block.mapId ?? state.selectedMapId) === state.selectedMapId) {
+    if (tournament?.kind === 'MAJOR' && (rival?.vrsRank ?? 99) <= 10 && (block.mapId ?? state.selectedMapId) === state.selectedMapId) {
       return { cause: 'SCRIM', invalidOpponent: false };
     }
   }
@@ -183,7 +190,7 @@ export function openCalendarStops(state: FmCareerState): FmCareerState {
   const now = absWeek(state);
   let next = state;
   const tournament = getActiveTournamentForWeek(state);
-  if (day < MATCH_DAY && tournament && state.nextOpponentId && (tournament.kind === 'RMR' || tournament.kind === 'MAJOR') && state.lastMatchAbsWeek !== now) {
+  if (day < MATCH_DAY && tournament && state.nextOpponentId && tournament.kind === 'MAJOR' && state.lastMatchAbsWeek !== now) {
     const ref: DecisionRef = { kind: 'DRAW', tournamentId: tournament.id, opponentId: state.nextOpponentId };
     if (!wasShownThisWeek(next, ref)) next = openDecision(next, ref);
   }
@@ -312,7 +319,7 @@ export function getDecisionChoices(state: FmCareerState, id: string): DecisionCh
     }
     case 'CONTRACT': return ['LET_GO'];
     case 'WAR': return ['HOLD'];
-    case 'REVIEW': return ['DRILL', ...(boardFix(state, d.ref.topic, state.matchHistory[0].mapId) ? ['REBOARD' as const] : []), 'TALK', 'SKIP'];
+    case 'REVIEW': return ['DRILL', ...(boardFix(state, d.ref.topic, topicMatch(state, d.ref.topic)!.mapId) ? ['REBOARD' as const] : []), 'TALK', 'SKIP'];
     default: return ['SKIP'];
   }
 }

@@ -27,10 +27,10 @@ describe('história da partida', () => {
     expect(s.turning.mine).toBe(false);
   });
 
-  it('no 13 a 12, o último round é o que decide', () => {
-    const s = play('UO'.repeat(12) + 'U');
+  it('no 16 a 14 da prorrogação, o último round é o que decide', () => {
+    const s = play('UO'.repeat(12) + 'UOUOUU');
     expect(s.kind).toBe('THRILLER');
-    expect(s.turning.round).toBe(25);
+    expect(s.turning.round).toBe(30);
   });
 
   it('ganho de ponta a ponta, vale o round que matou o jogo', () => {

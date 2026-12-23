@@ -7,7 +7,7 @@ import {
 import {
   BRAZIL_JOURNEY_MILESTONES, getActiveTournamentForWeek, getEligibleTournamentsForClub, SEASON_CALENDAR, VENUE_THEMES,
 } from '../../data/tournaments.ts';
-import type { LiveMatchState, MapMeta, TeamStyle } from '../../types.ts';
+import type { MapMeta, TeamStyle } from '../../types.ts';
 import { counterOf, matchupPp, rivalHomeStyle, TEAM_STYLES } from '../coach.ts';
 import {
   advanceCareerWeek, answerInboxMessage, computeFmTeamRating, computeMajorStickerMoney, createFmCareer, estimateFmWinProbability, finishFmCareerMatch,
@@ -17,6 +17,7 @@ import {
   signFreeAgent, startEuropeBootcamp, startFmCareerMatch, stepFmVeto, submitTransferBid, toggleStarterStatus, transferAskK,
 } from './fmCareer.ts';
 import type { FmCareerState } from './fmCareer.ts';
+import { playSeries, playWeek } from './depth/testKit.ts';
 
 /** Só as chaves: prova que o arquivo existe sem carregar nada. */
 const logoFiles = Object.keys(import.meta.glob('/public/logos/*', { query: '?url' }));
@@ -34,16 +35,6 @@ const advance = (s: FmCareerState, weeks: number) => {
   for (let i = 0; i < weeks; i++) next = advanceCareerWeek(next);
   return next;
 };
-const finishedMatch = (m: LiveMatchState, won: boolean): LiveMatchState => {
-  const userIsTr = m.userSide === 'TR';
-  return { ...m, scoreTR: won === userIsTr ? 13 : 7, scoreCT: won === userIsTr ? 7 : 13, finished: true, winner: won ? 'USER' : 'OPPONENT' };
-};
-/** Joga a semana com resultado forçado. */
-function playWeek(s: FmCareerState, won: boolean): FmCareerState {
-  const live = startFmCareerMatch(s);
-  expect(live.liveMatch).not.toBeNull();
-  return finishFmCareerMatch(live, finishedMatch(live.liveMatch!, won));
-}
 function expectHealthy(s: FmCareerState) {
   expect(s.clubs).toHaveLength(40);
   expect(s.clubs.map((c) => c.vrsRank)).toEqual(s.clubs.map((_, i) => i + 1));
@@ -453,23 +444,26 @@ describe('forma de jogar na simulação', () => {
 describe('partida da carreira e Major', () => {
   it('leva jogadores reais, arena e pressão; o resultado mexe em tudo uma vez só', () => {
     const s = createFmCareer('furia');
-    const live = startFmCareerMatch({ ...s, week: 12 });
-    expect(live.liveMatch!.venueContext).toMatchObject({ venueId: 'rio', pressure: 'MAXIMA', event: 'IEM Rio', major: false });
-    // Só os playoffs do Major valem a taça, e é o mesmo sinal que abre a cerimônia.
+    const rio = advance(s, 11);
+    expect(startFmCareerMatch(rio).liveMatch!.venueContext).toMatchObject({ venueId: 'rio', pressure: 'MAXIMA', event: 'IEM Rio', major: false });
+    const live = startFmCareerMatch(s);
+    // Só a final vale a taça, e é o mesmo sinal que abre a cerimônia.
     expect(live.liveMatch!.venueContext!.stakes).toBeUndefined();
     expect(live.liveMatch!.units.slice(0, 5).map((u) => u.nick)).toEqual(['FalleN', 'molodoy', 'YEKINDAR', 'KSCERATO', 'yuurih']);
     expect(live.liveMatch!.units.every((u) => (u.age ?? 0) > 15)).toBe(true);
     expect(advanceCareerWeek(live)).toBe(live);
     expect(finishFmCareerMatch(live, live.liveMatch!)).toBe(live);
 
-    const won = playWeek(s, true);
-    expect(won.liveMatch).toBeNull();
-    expect(won.matchHistory[0]).toMatchObject({ result: 'V', scoreUser: 13, scoreOpponent: 7, playedLive: true });
+    const first = playSeries(s, true);
+    expect(first.liveMatch).toBeNull();
+    expect(first.matchHistory[0]).toMatchObject({ result: 'V', bestOf: 3, scoreUser: 2, scoreOpponent: 0, playedLive: true });
+    expect(first.finances.prizeMoneyK).toBe(0);
+    const won = playWeek(first, true);
     expect(won.matchHistory[0].vrsDelta).toBeGreaterThan(0);
     expect(won.finances.prizeMoneyK).toBeGreaterThan(0);
     expect(won.board.confidence).toBeGreaterThan(s.board.confidence);
     expect(startFmCareerMatch(won)).toBe(won);
-    expect(advanceCareerWeek(won).matchHistory).toHaveLength(1);
+    expect(advanceCareerWeek(won).matchHistory).toEqual(won.matchHistory);
     expect(playWeek(s, false).matchHistory[0].vrsDelta).toBeLessThan(0);
   });
 
@@ -477,32 +471,31 @@ describe('partida da carreira e Major', () => {
     expect((['CHALLENGERS', 'LEGENDS', 'CHAMPIONS'] as const).map((x) => computeMajorStickerMoney(x, 8).amountK)).toEqual([150, 450, 1200]);
   });
 
-  it('Jornada Brasil até o título: RMR, vaga, stickers por diferença e marcos completos', () => {
+  it('Jornada Brasil até o título: corte do VRS, vaga, stickers por diferença e marcos completos', () => {
     let s = startEuropeBootcamp(journey());
     s = advance(s, 5);
     expect(s.week).toBe(6);
-    // Sobe no ranking para entrar no RMR.
-    s = { ...s, clubs: s.clubs.map((c) => (c.id === s.userClubId ? { ...c, vrsRank: 29, vrsPoints: 1040 } : c)) };
-    s = { ...s, nextOpponentId: 'pain' };
-    expect(getActiveTournamentForWeek(s)?.kind).toBe('RMR');
-    s = playWeek(s, true);
+    // Sobe no ranking para estar entre os convidados do corte.
+    s = { ...s, clubs: s.clubs.map((c) => (c.id === s.userClubId ? { ...c, vrsRank: 20, vrsPoints: 1200 } : c)) };
+    s = advance(playWeek(s, true), 1);
     expect(s.majorSpot).toBe('austin');
-    s = advance(s, 2);
+    s = advance(s, 1);
     expect(s).toMatchObject({ week: 8, majorStickers: { totalK: 150 } });
     s = advance(playWeek(s, true), 1);
     expect(s.majorStickers.totalK).toBe(450);
     expect(getActiveTournamentForWeek(s)?.majorStage).toBe('LEGENDS');
+    expect(startFmCareerMatch(s).liveMatch!.venueContext).toMatchObject({ stakes: 'PLAYOFF', major: true });
+    s = playSeries(playSeries(s, true), true);
     expect(startFmCareerMatch(s).liveMatch!.venueContext).toMatchObject({ stakes: 'FINAL', major: true });
-    s = playWeek(s, true);
+    s = playSeries(s, true);
     expect(s.majorStickers.totalK).toBe(1200);
     expect(s.finances.stickerMoneyK).toBe(1200);
     expect(s.brazilMilestones.filter((m) => !m.completed)).toEqual([]);
     expectHealthy(s);
   });
 
-  it('quem cai na Challengers não joga a semana Legends', () => {
-    let s: FmCareerState = { ...createFmCareer('vitality'), week: 7 };
-    s = advance(s, 1);
+  it('quem cai no suíço não joga a semana dos playoffs', () => {
+    let s = advance(createFmCareer('vitality'), 7);
     expect(s.majorStickers.totalK).toBe(150);
     s = advance(playWeek(s, false), 1);
     expect(getActiveTournamentForWeek(s)?.kind).not.toBe('MAJOR');

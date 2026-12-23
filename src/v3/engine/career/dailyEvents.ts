@@ -13,7 +13,7 @@ const STORY_CHANCE = 0.22;
 const STORY_GAP_DAYS = 3;
 const THEME_GAP_DAYS = 14;
 const PHONE_PRESSURE = 60;
-const LOSING_RUN = 3;
+const LOSING_RUN = 5;
 
 type StoryRef = Exclude<Extract<DecisionRef, { sourceId: string }>, { kind: 'REVIEW' }>;
 
@@ -67,7 +67,7 @@ export function enterDay(state: FmCareerState): FmCareerState {
   return next;
 }
 
-/** Depois do apito: só a coletiva de clássico, de Major ou de terceira derrota seguida pede atenção. */
+/** Depois do apito: só a coletiva de clássico, de Major ou de derrota que já virou sequência pede atenção. */
 export function openPostMatchStory(state: FmCareerState): FmCareerState {
   const [match] = state.matchHistory;
   if (!match || state.lastMatchAbsWeek !== absWeek(state)) return state;

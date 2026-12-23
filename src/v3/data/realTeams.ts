@@ -319,8 +319,8 @@ export function boardExpectationFor(rank: number, isBrazilJourney = false): stri
   if (isBrazilJourney) return 'Sair da cena brasileira e jogar um Major em duas temporadas';
   if (rank <= 5) return 'Título do Major e top 3 no VRS';
   if (rank <= 15) return 'Playoffs do Major e top 12 no VRS';
-  if (rank <= 27) return 'Vaga no Major pelo RMR';
-  return 'Subir para o Tier 2 e jogar um RMR';
+  if (rank <= 27) return 'Vaga no próximo Major';
+  return 'Subir para o Tier 2 e brigar pelo Major';
 }
 
 function buildWinrates(seed: string, level: number): Record<MapId, number> {

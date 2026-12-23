@@ -1,3 +1,4 @@
+import { isMapOver, roundsToWin } from './overtime.ts';
 import { describe, expect, it } from 'vitest';
 import {
   ACTIVE_DUTY_MAPS, findPlan, MAP_IDS, MAP_LANES, MAP_TACTICAL_PLANS, MAP_UNIT_POSITIONS,
@@ -429,7 +430,8 @@ describe('partida ao vivo', () => {
   it.each(MAP_IDS)('%s: partida completa termina com estado coerente', (id) => {
     const nicks = roundOne(id).units.map((u) => u.nick);
     const m = runUntil(roundOne(id, 5), (x) => x.finished);
-    expect(Math.max(m.scoreTR, m.scoreCT)).toBe(13);
+    expect(isMapOver(m.scoreTR, m.scoreCT)).toBe(true);
+    expect(Math.max(m.scoreTR, m.scoreCT)).toBe(Math.min(m.scoreTR, m.scoreCT) < 12 ? 13 : roundsToWin(m.scoreTR, m.scoreCT));
     expect(m.scoreTR + m.scoreCT).toBe(m.roundLog.length);
     expect(m.roundLog.filter((r) => r.winner === 'USER')).toHaveLength(getUserScore(m));
     expect(new Set(m.killFeed.map((k) => k.id)).size).toBe(m.killFeed.length);

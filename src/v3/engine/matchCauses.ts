@@ -15,8 +15,11 @@ const ROUNDS_EACH: Record<MatchTopic, number> = {
 const MIN_CASES: Record<MatchTopic, number> = {
   RETAKE: 3, POSTPLANT: 3, EXECUTE: 5, SITE_A: 4, SITE_B: 4, OPENING: 8, TRADES: 15, ANTI_ECO: 2,
 };
-/** Rounds abaixo do normal a partir dos quais a situação vira causa. */
+/** Rounds abaixo do normal a partir dos quais a situação vira causa, num mapa. */
 const CAUSE_ROUNDS = 0.7;
+const MAP_ROUNDS = 22;
+/** O acaso cresce com a raiz do número de mapas: numa série ou numa semana cheia, a régua sobe junto. */
+const causeBar = (tallies: TopicTallies) => CAUSE_ROUNDS * Math.sqrt(Math.max(1, (tallies.OPENING?.total ?? 0) / MAP_ROUNDS));
 
 export interface MatchCause extends TopicTally {
   topic: MatchTopic;
@@ -73,11 +76,11 @@ const readAll = (tallies: TopicTallies): MatchCause[] => MATCH_TOPICS.flatMap((t
 
 /** O que mais custou, do pior ao menos ruim. Vazio quando o time jogou dentro do normal em tudo. */
 export const matchCauses = (tallies: TopicTallies): MatchCause[] =>
-  readAll(tallies).filter((c) => c.cost >= CAUSE_ROUNDS).sort((a, b) => b.cost - a.cost);
+  readAll(tallies).filter((c) => c.cost >= causeBar(tallies)).sort((a, b) => b.cost - a.cost);
 
 /** O que mais rendeu, do melhor ao menos bom. */
 export const matchStrengths = (tallies: TopicTallies): MatchCause[] =>
-  readAll(tallies).filter((c) => c.cost <= -CAUSE_ROUNDS).sort((a, b) => a.cost - b.cost);
+  readAll(tallies).filter((c) => c.cost <= -causeBar(tallies)).sort((a, b) => a.cost - b.cost);
 
 const PISTOL_ROUNDS = new Set([1, 13]);
 

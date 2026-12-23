@@ -4,22 +4,21 @@ import * as F from "../../engine/career/fmCareer";
 import FmQuickMatch from "./FmQuickMatch";
 import { confirmQuickMatch } from "./managerSave";
 import type { ManagerSave } from "./managerSave";
-import { mapName } from "./fmWeek";
+import { fmHref } from "./fmRoutes";
 import type { FmWeek } from "./fmWeek";
 
-export type MatchAsk = "PLAY" | "DELEGATE";
+/** REST = o assistente joga tudo o que resta do evento na semana. */
+export type MatchAsk = "PLAY" | "DELEGATE" | "REST";
 
-/** Só aqui uma partida começa: ao vivo ou pelas mãos do assistente. Cancelar não muda nada. */
+/** Só aqui o assistente assume uma partida, ou o resto do evento. Cancelar não muda nada. */
 export default function MatchDialog({
   s,
-  set,
   save,
   w,
   ask,
   close,
 }: {
   s: F.FmCareerState;
-  set: (n: F.FmCareerState) => void;
   save: ManagerSave;
   w: FmWeek;
   ask: MatchAsk;
@@ -27,29 +26,26 @@ export default function MatchDialog({
 }) {
   const { t } = useI18n();
   const sheet = useRef<HTMLDialogElement>(null),
-    // Com o veto pela metade, a primeira pergunta é o mapa.
-    [mapAgreed, agree] = useState(!w.vetoPending),
     [shown] = useState(s),
-    cancel = useRef<HTMLButtonElement>(null),
     [key] = useState(w.context.fixture?.key ?? ""),
-    [matchId, watch] = useState<string | null>(null),
-    map = mapName(w.mapId);
+    [matchId, watch] = useState<string | null>(null);
   useEffect(() => {
     if (!sheet.current?.open) sheet.current?.showModal();
-    cancel.current?.focus();
-  }, [mapAgreed]);
-  const play = () => {
-      const next = F.playCurrentFixture(s, key);
+  }, []);
+  const run = () => {
+    if (ask === "REST") {
+      const next = F.delegateRestOfWeek(shown);
       sheet.current?.close();
-      if (!next.liveMatch) return;
-      set(next);
-      location.hash = "carreira/partida";
-    },
-    delegate = () => {
-      const id = confirmQuickMatch(save, shown, key);
-      if (id) watch(id);
-      else sheet.current?.close();
-    };
+      if (next === shown || save.read().state !== shown) return;
+      save.commit(F.syncDecisions(next));
+      // A campanha inteira de uma vez: quem conta a história é a chave.
+      location.hash = fmHref("torneio", next.matchHistory[0].competitionId ?? "").slice(1);
+      return;
+    }
+    const id = confirmQuickMatch(save, shown, key);
+    if (id) watch(id);
+    else sheet.current?.close();
+  };
   const m = s.matchHistory[0];
   if (matchId && m?.id === matchId && s.quickMatch?.matchId === matchId)
     return (
@@ -59,34 +55,15 @@ export default function MatchDialog({
     );
   return (
     <dialog ref={sheet} className="sheet fm-ask" aria-labelledby="fm-ask-title" onClose={close}>
-      <h2 id="fm-ask-title">{t(mapAgreed ? "fm.match.delegateTitle" : "fm.match.vetoTitle")}</h2>
-      <p>
-        {mapAgreed
-          ? t("fm.match.delegateConfirm", { tag: w.opponent?.tag ?? "" })
-          : t("fm.match.vetoBody", { map })}
-      </p>
+      <h2 id="fm-ask-title">{t(ask === "REST" ? "cup.simRest" : "fm.match.delegateTitle")}</h2>
+      <p>{ask === "REST" ? t("cup.simRestBody") : t("fm.match.delegateConfirm", { tag: w.opponent?.tag ?? "" })}</p>
       <div className="fm-ask-actions">
-        <button ref={cancel} autoFocus key={String(mapAgreed)} onClick={() => sheet.current?.close()}>
+        <button autoFocus onClick={() => sheet.current?.close()}>
           {t("depth.cancelar")}
         </button>
-        {mapAgreed ? (
-          <button className="action" onClick={delegate}>
-            {t("fm.sim.start")}
-          </button>
-        ) : (
-          <>
-            <a
-              className="fm-outline"
-              href={`#carreira/tatica/${w.mapId}/veto`}
-              onClick={() => sheet.current?.close()}
-            >
-              {t("fm.match.finishVeto")}
-            </a>
-            <button className="action" onClick={() => (ask === "PLAY" ? play() : agree(true))}>
-              {t("fm.match.useMap", { map })}
-            </button>
-          </>
-        )}
+        <button className="action" onClick={run}>
+          {t(ask === "REST" ? "cup.simRest" : "fm.sim.start")}
+        </button>
       </div>
     </dialog>
   );

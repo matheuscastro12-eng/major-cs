@@ -3,6 +3,7 @@ import { weightedIndex } from '../../../engine/rng.ts';
 import type { Rng } from '../../../engine/rng.ts';
 import { REAL_CLUBS } from '../../data/realTeams.ts';
 import type { RealClub, RealPlayer } from '../../data/realTeams.ts';
+import { opensTwoWeeks } from '../../data/tournaments.ts';
 import type { Tournament } from '../../data/tournaments.ts';
 import { clamp } from '../career.ts';
 import type {
@@ -48,7 +49,7 @@ export interface RivalWeek {
   race: HltvRival[];
   /** Campeonato de elite da semana, se houve. */
   event: Tournament | null;
-  /** Clube campeão. null em semana sem título (Challengers, RMR, pausa). */
+  /** Clube campeão. null em semana sem título (primeira semana de evento longo, pausa). */
   championId: string | null;
   mvpId: string | null;
 }
@@ -67,8 +68,7 @@ export function advanceRivals(
   race: HltvRival[], tournaments: Tournament[], clubs: SoloClubStanding[], user: UserEliteRun | null, rng: Rng,
 ): RivalWeek {
   const event = tournaments.find((t) => t.kind === 'MAJOR') ?? tournaments.find((t) => t.tier === 1 && t.kind !== 'PAUSA') ?? null;
-  const active = event ?? tournaments.find((t) => t.kind === 'RMR') ?? null;
-  if (!active) return { race, event: null, championId: null, mvpId: null };
+  if (!event) return { race, event: null, championId: null, mvpId: null };
   const invited = new Set(clubs.filter((c) => c.vrsRank <= 20).map((c) => c.id));
   const weekRating = new Map<string, number>();
   const played = race.map((r) => {
@@ -76,9 +76,9 @@ export function advanceRivals(
     const rating = clamp(player.stats.rating + (rng() + rng() + rng() - 1.5) * 0.28, 0.6, 1.75);
     weekRating.set(r.playerId, rating);
     // Quem não é convidado joga um evento menor, que vale menos.
-    return tallyWeek(r, invited.has(club.id) ? active : { tier: 2, kind: 'LIGA' }, rating, clamp(player.stats.impact + (rng() - 0.5) * 0.3, 0.5, 1.9));
+    return tallyWeek(r, invited.has(club.id) ? event : { tier: 2, kind: 'LIGA' }, rating, clamp(player.stats.impact + (rng() - 0.5) * 0.3, 0.5, 1.9));
   });
-  if (!event || event.majorStage === 'CHALLENGERS') return { race: played, event, championId: null, mvpId: null };
+  if (opensTwoWeeks(event)) return { race: played, event, championId: null, mvpId: null };
 
   // Quem perdeu a partida da semana não pode ser campeão.
   const field = clubs.filter((c) => c.vrsRank <= 16 && c.id !== user?.clubId);

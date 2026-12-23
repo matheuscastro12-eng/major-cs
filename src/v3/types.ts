@@ -168,7 +168,7 @@ export interface ClubInfo {
   mapWinrates: Record<MapId, number>;
 }
 
-export type VetoFormat = 'BO1' | 'BO3';
+export type VetoFormat = 'BO1' | 'BO3' | 'BO5';
 export type VetoAction = 'BAN' | 'PICK' | 'DECIDER';
 
 export interface VetoStep {
@@ -379,6 +379,8 @@ export interface VenueContext {
   /** Mata-mata ou jogo que vale a taça. */
   stakes?: 'PLAYOFF' | 'FINAL';
   major?: boolean;
+  /** Série de mais de um mapa: qual é este e quantos cada lado já levou. */
+  series?: { bestOf: number; map: number; user: number; opponent: number };
 }
 
 export interface LiveComm {

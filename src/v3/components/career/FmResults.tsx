@@ -34,7 +34,7 @@ export default function FmResults({ s, w }: { s: F.FmCareerState; w: FmWeek }) {
                     </small>
                   </span>
                   <span className="fm-result-map">
-                    {mapName(m.mapId)}
+                    {m.bestOf ? `BO${m.bestOf}` : mapName(m.mapId)}
                     <small>
                       {signed(m.vrsDelta)} VRS{!m.playedLive && ` · ${t("fm.overview.assistant")}`}
                     </small>

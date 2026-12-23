@@ -5,6 +5,9 @@ import FmQuickMatch, { MatchEffects, MatchLinks } from "./FmQuickMatch";
 import FmDuel, { MapScene } from "./FmDuel";
 import MatchCauses from "../MatchCauses";
 import { WorkVerdict } from "./FmWorkPlan";
+import EventPath from "./EventPath";
+import SeriesMaps from "./SeriesMaps";
+import { mapsOf } from "./bracket";
 import { dayFull } from "./fmText";
 import { mapName } from "./fmWeek";
 
@@ -21,7 +24,8 @@ export default function FmResultScreen({ s, id }: { s: F.FmCareerState; id: stri
         </p>
       </div>
     );
-  const venue = VENUE_THEMES[m.venue];
+  const venue = VENUE_THEMES[m.venue],
+    cup = m.competitionId ? F.getCompetitionView(s, m.competitionId) : null;
   return (
     <div className="fm-record">
       <div className="fm-page-head">
@@ -33,6 +37,7 @@ export default function FmResultScreen({ s, id }: { s: F.FmCareerState; id: stri
           {m.day !== undefined && ` · ${dayFull(m.day)}`}
         </small>
       </div>
+      {cup?.hasBracket && <EventPath key={m.id} s={s} v={cup} />}
       {s.quickMatch?.matchId === m.id ? (
         <FmQuickMatch key={m.id} s={s} m={m} report={s.quickMatch} />
       ) : (
@@ -42,7 +47,7 @@ export default function FmResultScreen({ s, id }: { s: F.FmCareerState; id: stri
         <div className="fm-card-head">
           <b className="fm-venue-name">{td(m.tournamentName)}</b>
           <small>
-            {td(venue.arena)} · {td(venue.city)} · {mapName(m.mapId)}
+            {td(venue.arena)} · {td(venue.city)} · {m.bestOf ? `BO${m.bestOf}` : mapName(m.mapId)}
             {!m.playedLive && ` · ${t("fm.overview.assistant")}`}
           </small>
         </div>
@@ -52,6 +57,7 @@ export default function FmResultScreen({ s, id }: { s: F.FmCareerState; id: stri
           </b>
         </FmDuel>
         </div>
+        <SeriesMaps bestOf={m.bestOf ?? 1} maps={mapsOf(m)} />
         <MatchCauses tallies={m.tallies ?? null} won={m.result === "V"} />
         {m.work && <WorkVerdict s={s} work={m.work} />}
         <MatchEffects s={s} m={m} />

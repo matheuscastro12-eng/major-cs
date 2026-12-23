@@ -275,11 +275,18 @@ export function getSoloStatLeaders(state: SoloCareerState, metric: HltvMetric, l
   return getStatLeaders(state.hltv, getSoloClubs(state), metric, club?.id ?? null, limit, state.hltv.tallies[player.id] ? [me] : []);
 }
 
+/** Evento de duas semanas: segue nele quem venceu a primeira. undefined fora da segunda semana. */
+export function soloAliveIn(state: SoloCareerState): string | null | undefined {
+  const opensAt = getCalendarWeek(state.week).tournaments.find((t) => t.opensAt)?.opensAt;
+  const [last] = state.history;
+  return opensAt && (last?.season === state.season && last.fixture.tournamentId === opensAt && last.result === 'V' ? opensAt : null);
+}
+
 export function getSoloCoverage(state: SoloCareerState, fixture: SoloFixture | null): HltvCoverage {
   const played = state.lastMatchAbsWeek === weekOf(state) ? state.history[0] : null;
   const clubId = state.contract?.clubId ?? null;
   const tournament = clubId ? getActiveTournamentForWeek({
-    week: state.week, userClubId: clubId, careerMode: 'GLOBAL', clubs: state.clubs, majorSpot: state.majorSpot, majorRun: state.majorRun,
+    week: state.week, userClubId: clubId, careerMode: 'GLOBAL', clubs: state.clubs, majorSpot: state.majorSpot, majorRun: state.majorRun, aliveIn: soloAliveIn(state),
   }) : null;
   const shown = played?.fixture ?? fixture;
   return buildCoverage(state.hltv, {

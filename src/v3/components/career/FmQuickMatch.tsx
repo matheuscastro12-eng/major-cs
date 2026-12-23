@@ -10,11 +10,15 @@ import { ChanceChart, ShareMatch, StoryNotes } from "../MatchFinale";
 import { useHeadline } from "../matchHeadline";
 import type { FinaleMatch } from "../MatchFinale";
 import FmDuel, { MapScene } from "./FmDuel";
-import { clubOf, signed } from "./fmText";
+import { clubOf, placeText, signed, tagOf } from "./fmText";
 import { fmHref } from "./fmRoutes";
 import { decimal, mapName, moneyK } from "./fmWeek";
 import { openPressMail } from "./overview";
 import MatchCauses from "../MatchCauses";
+import { hasStage } from "../../data/tournaments";
+import SeriesMaps from "./SeriesMaps";
+import { mapsOf } from "./bracket";
+import type { VenueContext } from "../../types";
 import { WorkVerdict } from "./FmWorkPlan";
 
 type Match = { s: F.FmCareerState; m: F.FmMatchRecord };
@@ -24,16 +28,20 @@ type Round = ReturnType<typeof F.quickRounds>[number];
 /** Cada coluna mostra o placar após o round. Só o ponto conquistado recebe a cor do lado. */
 function Timeline({ rounds, tags }: { rounds: Round[]; tags: string[] }) {
   const { t } = useI18n();
+  // Tempo normal em duas metades; cada prorrogação, em duas de três.
+  const extra = Math.ceil(Math.max(0, rounds.length - F.REGULATION_ROUNDS) / (F.OVERTIME_HALF * 2)) * 2,
+    halves = Array.from({ length: 2 + extra }, (_, i) => i < 2
+      ? { from: i * F.HALF_ROUNDS, size: F.HALF_ROUNDS } : { from: F.REGULATION_ROUNDS + (i - 2) * F.OVERTIME_HALF, size: F.OVERTIME_HALF });
   return (
     <div className="fm-timeline">
-      {Array.from({ length: Math.ceil(Math.max(F.REGULATION_ROUNDS, rounds.length) / F.HALF_ROUNDS) }, (_, half) => (
+      {halves.map(({ from, size }, half) => (
         <div className="fm-half" key={half}>
           <div>
-            <small>{half ? t("fm.sim.swap") : "#"}</small>
-            {F.quickSides(half * F.HALF_ROUNDS + 1).map((side, i) => <b key={side} data-side={side}>{tags[i]} <em>{side}</em></b>)}
+            <small>{half % 2 ? t("fm.sim.swap") : half ? t("live.overtime") : "#"}</small>
+            {F.quickSides(from + 1).map((side, i) => <b key={side} data-side={side}>{tags[i]} <em>{side}</em></b>)}
           </div>
-          {Array.from({ length: F.HALF_ROUNDS }, (_, i) => {
-            const index = half * F.HALF_ROUNDS + i, r = rounds[index],
+          {Array.from({ length: size }, (_, i) => {
+            const index = from + i, r = rounds[index],
               label = r && [t("live.round", { round: r.round }), t("fm.sim.winner", { tag: tags[r.mine ? 0 : 1] }),
                 r.winnerSide, r.scoreUser + "–" + r.scoreOpponent].join(" · ");
             return (
@@ -115,7 +123,8 @@ export function MatchEffects({ s, m, report }: Match & { report?: F.FmQuickMatch
       <dl className="fm-facts">
         <div><dt>{t("fm.record.title")}</dt><dd className={m.result === "V" ? "good" : "bad"}>{t(m.result === "V" ? "ut.vitoria" : "ut.derrota")}</dd></div>
         <div><dt>VRS</dt><dd>{signed(m.vrsDelta)}</dd></div>
-        <div><dt>{t("fm.record.prize")}</dt><dd>{moneyK(m.prizeK)}</dd></div>
+        {m.place && <div><dt>{t("cup.prizes")}</dt><dd>{placeText(m.place)} · {moneyK(m.prizeK)}</dd></div>}
+        {!m.place && m.prizeK > 0 && <div><dt>{t("fm.record.prize")}</dt><dd>{moneyK(m.prizeK)}</dd></div>}
         {report && <div><dt>{t("career.moral")}</dt><dd>{signed(report.moraleDelta)}</dd></div>}
       </dl>
     </div>
@@ -125,12 +134,17 @@ export function MatchEffects({ s, m, report }: Match & { report?: F.FmQuickMatch
 export function MatchLinks({ s, m, close }: Match & { close?: () => void }) {
   const { t } = useI18n();
   const event = SEASON_CALENDAR.flatMap(w => w.tournaments).find(e => e.id === m.tournamentId),
+    // O evento continua: o próximo jogo desta semana já tem adversário.
+    { fixture, phase } = F.getDayContext(s),
+    next = phase !== "PLAYED" && m.id === s.matchHistory[0]?.id && m.season === s.season && m.week === s.week ? fixture : null,
     press = m.season === s.season && m.week === s.week ? openPressMail(s) : undefined;
   return (
     <div className="fm-actions">
       {press && <a className="fm-outline" href={fmHref("inbox", press.id)} onClick={close}>{t("fm.overview.press")}</a>}
       {event && <a className="fm-outline" href={fmHref("torneio", F.competitionIdOf(m.season, event))} onClick={close}>{t("fm.overview.seeTournament")}</a>}
-      {close ? (
+      {next ? (
+        <a className="fm-cta" href={fmHref("pre-jogo", next.key)} onClick={close}>{t("cup.playNext", { tag: tagOf(s, next.opponentId) })} <Icon name="Avançar" size={18} /></a>
+      ) : close ? (
         <a className="fm-cta" href="#carreira/hub" onClick={close}>{t("hall.continuar")} <Icon name="Avançar" size={18} /></a>
       ) : (
         <a className="fm-textlink" href={fmHref("calendario", ...(m.season === s.season ? [String(m.week)] : []))}>{t("fm.record.calendar")}</a>
@@ -155,21 +169,33 @@ function Story({ m }: { m: FinaleMatch }) {
 /** O relógio só revela o que já foi salvo. A página de resultado usa o mesmo quadro aberto no fim. */
 export default function FmQuickMatch({ s, m, report, close }: Report & { close?: () => void }) {
   const { t } = useI18n();
-  const total = report.rounds.length,
+  // Mapa a mapa, na ordem em que a série foi jogada. O relógio passa por todos eles.
+  const maps = report.maps ?? [{ mapId: m.mapId, rounds: report.rounds, reasons: report.reasons }],
+    ends = maps.map((_, i) => maps.slice(0, i + 1).reduce((sum, x) => sum + x.rounds.length, 0)),
+    total = ends[ends.length - 1],
     [count, reveal] = useState(close ? 0 : total),
     [speed, setSpeed] = useState(1),
     [paused, pause] = useState(false),
+    [picked, pick] = useState(maps.length - 1),
     done = count >= total,
-    rounds = F.quickRounds(report).slice(0, count),
+    at = done ? picked : ends.findIndex((end) => count <= end),
+    map = maps[at],
+    shown = done ? map.rounds.length : count - (ends[at - 1] ?? 0),
+    rounds = F.quickRounds(map).slice(0, shown),
     last = rounds.at(-1),
     tags = [F.getUserClub(s).tag, clubOf(s, m.opponentId)?.tag ?? m.opponentName],
     venue = VENUE_THEMES[m.venue],
     story = done ? matchStory(rounds) : null,
-    score = (last?.scoreUser ?? 0) + "–" + (last?.scoreOpponent ?? 0),
+    bestOf = m.bestOf ?? 1,
+    score = done ? m.scoreUser + "–" + m.scoreOpponent : (last?.scoreUser ?? 0) + "–" + (last?.scoreOpponent ?? 0),
+    // Mapas que já fecharam no relógio.
+    closed = mapsOf(m).slice(0, done ? maps.length : ends.filter((end) => count >= end).length),
     [lifted, lift] = useState(false),
-    // A mesma conta do jogo ao vivo: playoffs do Major ganhos na semana valem a taça.
-    title = SEASON_CALENDAR.flatMap((w) => w.tournaments).find((e) => e.id === m.tournamentId && e.majorStage === "LEGENDS"),
-    cup = close && done && !lifted && m.result === "V" ? title : undefined,
+    event = SEASON_CALENDAR.flatMap((w) => w.tournaments).find((e) => e.id === m.tournamentId),
+    stage: VenueContext | null = event && m.place?.[1] === 1
+      ? { venueId: m.venue, arenaLabel: venue.arena, city: venue.city, crowdSize: event.crowdSize, pressure: event.pressure, event: m.tournamentName, stakes: "FINAL", major: event.kind === "MAJOR" } : null,
+    // A mesma conta do jogo ao vivo: a taça sobe em arena com palco.
+    cup = close && done && !lifted && stage && hasStage(stage) ? stage : null,
     heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (done || paused) return;
@@ -187,7 +213,7 @@ export default function FmQuickMatch({ s, m, report, close }: Report & { close?:
         <div className="gotv gotv-over">
           <TrophyScene
             five={report.lines.filter((l) => l.mine).map((l) => ({ id: l.playerId, nick: l.nick, role: F.getUserClub(s).players.find((p) => p.id === l.playerId)?.role ?? "IGL" }))}
-            venue={{ venueId: m.venue, arenaLabel: venue.arena, city: venue.city, crowdSize: cup.crowdSize, pressure: cup.pressure, event: m.tournamentName, stakes: "FINAL", major: true }}
+            venue={cup}
             side={{ id: s.userClubId, tag: tags[0] }}
             clubs={s.clubs}
             mvp={report.lines.find((l) => l.playerId === report.mvpId)?.nick ?? ""}
@@ -206,31 +232,33 @@ export default function FmQuickMatch({ s, m, report, close }: Report & { close?:
         {done ? t("fm.sim.final") + " " + tags[0] + " " + score + " " + tags[1] : t(paused ? "fm.sim.paused" : "fm.sim.running")}
       </p>
       <div className="fm-sim-stage">
-        <MapScene mapId={m.mapId} />
+        <MapScene mapId={map.mapId} />
         <FmDuel s={s} opponentId={m.opponentId} opponentName={m.opponentName}>
           <b className="fm-duel-score" data-result={done ? m.result : undefined}>{score}</b>
         </FmDuel>
         <div className="fm-call">
-          <b>{mapName(m.mapId)}</b>
+          <b>{mapName(map.mapId)}</b>
+          {bestOf > 1 && <span>{t("cup.map", { map: at + 1, bestOf })}</span>}
           {last && <>
-            <span>{t("live.round", { round: count })}</span>
+            <span>{t("live.round", { round: shown })}</span>
             <span>{t("fm.sim.winner", { tag: tags[last.mine ? 0 : 1] })} · {last.winnerSide}</span>
-            {!done && (last.mapPoint || last.pistol || count === F.HALF_ROUNDS) &&
+            {!done && (last.mapPoint || last.pistol || shown === F.HALF_ROUNDS) &&
               <b>{last.mapPoint ? t("fm.sim.point") : last.pistol ? t("playbook.pistol", { side: last.winnerSide }) : t("fm.sim.swap")}</b>}
           </>}
         </div>
       </div>
       <div className="fm-sim-body">
+        <SeriesMaps bestOf={bestOf} maps={closed} order={done ? [] : maps.slice(0, at + 1).map((x) => x.mapId)} at={at} pick={done ? pick : undefined} />
         {story && (
           <Story m={{
-            mapId: m.mapId, event: td(m.tournamentName), clubs: s.clubs, story, mvpId: report.mvpId,
+            mapId: map.mapId, event: td(m.tournamentName), clubs: s.clubs, story, mvpId: report.mvpId,
             sides: [{ id: s.userClubId, tag: tags[0] }, { id: m.opponentId, tag: tags[1] }],
             lines: report.lines.map((l) => ({ ...l, id: l.playerId })),
           }} />
         )}
         {done && <MatchCauses tallies={m.tallies ?? null} won={m.result === "V"} />}
         {done && m.work && <WorkVerdict s={s} work={m.work} />}
-        <small>{t(report.reasons ? "finale.rounds" : "fm.sim.timeline")}</small>
+        <small>{t(map.reasons ? "finale.rounds" : "fm.sim.timeline")}</small>
         <Timeline rounds={rounds} tags={tags} />
         {done && <MatchEffects s={s} m={m} report={report} />}
         <Numbers s={s} m={m} report={report} final={done} />

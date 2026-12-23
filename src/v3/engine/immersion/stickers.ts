@@ -50,7 +50,7 @@ export function createStickerInventory(nick: string, clubColor: string): Sticker
 }
 
 /**
- * Classificar já libera as três versões: papel do time inteiro, holo e ouro da estrela. A fase Legends traz o holo de
+ * Classificar já libera as três versões: papel do time inteiro, holo e ouro da estrela. Chegar aos playoffs traz o holo de
  * todos, e o título traz o ouro de todos. Chamar de novo com a mesma fase não muda nada.
  * nicks[0] é a estrela.
  */
@@ -59,7 +59,7 @@ export function unlockMajorStickers(inventory: StickerInventory, drop: Omit<Stic
   if (!star) return inventory;
   const all = (tier: StickerTier) => nicks.map((n): [string, StickerTier] => [n, tier]);
   let next = grant(inventory, { ...drop, source: `Vaga no ${drop.majorLabel}` }, [[star, 'GOLD'], [star, 'HOLO'], ...all('PAPER')]);
-  if (stage !== 'CHALLENGERS') next = grant(next, { ...drop, source: `Legends no ${drop.majorLabel}` }, all('HOLO'));
+  if (stage !== 'CHALLENGERS') next = grant(next, { ...drop, source: `Playoffs no ${drop.majorLabel}` }, all('HOLO'));
   if (stage === 'CHAMPIONS') next = grant(next, { ...drop, source: `Campeão do ${drop.majorLabel}` }, all('GOLD'));
   return next;
 }

@@ -318,6 +318,8 @@ export interface MatchStory {
   trophy: boolean;
   user: { clubId: string | null; name: string; rank: number };
   opponent: { clubId: string | null; name: string; rank: number };
+  /** Série de mais de um mapa: o placar é em mapas. */
+  bestOf?: number;
   scoreUser: number;
   scoreOpponent: number;
   /** 0..100: quanto do mundo apostou no usuário. */
@@ -357,7 +359,7 @@ export function readMatchDrama(story: MatchStory): MatchDrama {
   return {
     won, comebackFrom: won && -low >= COMEBACK_ROUNDS ? -low : 0, collapseFrom: !won && high >= COMEBACK_ROUNDS ? high : 0,
     upset: won && story.crowdPct <= UPSET_PCT ? 'AZARAO' : !won && story.crowdPct >= 100 - UPSET_PCT ? 'FAVORITO_CAIU' : null,
-    stomp: margin >= 8, close: margin <= 2,
+    stomp: story.bestOf ? margin > 1 : margin >= 8, close: story.bestOf ? margin === 1 : margin <= 2,
   };
 }
 
@@ -372,7 +374,7 @@ function mainArticle(s: MatchStory, d: MatchDrama, rng: Rng): Draft {
   const [winner, loser] = d.won ? [s.user, s.opponent] : [s.opponent, s.user];
   const map = mapDisplayName(s.mapId);
   const base = { clubIds: [s.user.clubId, s.opponent.clubId].filter((id): id is string => !!id), matchId: s.matchId };
-  const lead = `${winner.name} fez ${score} em ${loser.name} na ${map}, pelo ${s.tournamentName}.`;
+  const lead = s.bestOf ? `${winner.name} fez ${score} em ${loser.name}, pelo ${s.tournamentName}.` : `${winner.name} fez ${score} em ${loser.name} na ${map}, pelo ${s.tournamentName}.`;
   const context = [
     `${winner.name} é #${winner.rank} no VRS; ${loser.name}, #${loser.rank}.`,
     `Antes do jogo, ${s.crowdPct}% dos palpites estavam com ${s.user.name}.`,
@@ -395,6 +397,10 @@ function mainArticle(s: MatchStory, d: MatchDrama, rng: Rng): Draft {
       [`A vantagem chegou a ${d.collapseFrom} rounds.`]);
   }
   if (d.upset === 'FAVORITO_CAIU') return write('ZEBRA', 2, [`${s.user.name} cai para ${s.opponent.name} e estraga os palpites`, `Favorito no chão: ${s.opponent.name} passa por ${s.user.name}`]);
+  if (s.bestOf) {
+    return write('RESULTADO', s.major ? 2 : 1, d.close ? [`${winner.name} sobrevive a ${loser.name} no detalhe`, `Série no último mapa: ${winner.name} passa por ${loser.name}`]
+      : [`${winner.name} vence e segue no ${s.tournamentName}`, `${score}: ${winner.name} não deu chance`]);
+  }
   if (d.stomp) return write('ATROPELO', 2, [`${winner.name} atropela ${loser.name} na ${map}`, `${score}: ${winner.name} não deu chance`]);
   return write('RESULTADO', s.major ? 2 : 1, d.close
     ? [`${winner.name} sobrevive a ${loser.name} no detalhe`, `Dois rounds de distância: ${winner.name} leva a ${map}`]
@@ -628,7 +634,7 @@ export interface CoverageInput {
 }
 
 export function isInField(t: Tournament, club: Pick<RealClub, 'vrsRank' | 'region'>): boolean {
-  return (!t.regions.length || t.regions.includes(club.region)) && club.vrsRank <= (t.kind === 'MAJOR' ? 24 : t.maxVrsRank)
+  return (!t.regions.length || t.regions.includes(club.region)) && club.vrsRank <= t.maxVrsRank
     && (t.kind === 'MAJOR' || club.vrsRank >= t.minVrsRank);
 }
 
@@ -640,7 +646,7 @@ export function buildCoverage(portal: HltvPortal, input: CoverageInput): HltvCov
     const venue = VENUE_THEMES[t.venue];
     return {
       tournamentId: t.id, name: t.name, venueLabel: t.lan ? `${venue.arena}, ${venue.city}` : 'Online', tier: t.tier, prizePoolK: t.prizePoolK,
-      stageLabel: t.majorStage === 'LEGENDS' ? 'Playoffs' : t.majorStage === 'CHALLENGERS' ? 'Challengers' : t.kind === 'RMR' ? 'Vaga no Major' : 'Rodada da semana',
+      stageLabel: t.majorStage === 'LEGENDS' ? 'Playoffs' : t.majorStage === 'CHALLENGERS' ? 'Fase suíça' : t.opensAt ? 'Playoffs' : 'Evento da semana',
       isMajor: t.kind === 'MAJOR', isUserEvent,
       field: clubs.filter((c) => (c.id === userClubId ? isUserEvent : isInField(t, c))).sort((a, b) => a.vrsRank - b.vrsRank)
         .slice(0, 16).map((c) => ({ clubId: c.id, name: c.name, rank: c.vrsRank, isUser: c.id === userClubId })),
