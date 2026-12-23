@@ -90,6 +90,8 @@ export const FOCUS_SHARE: readonly [number, number] = [0.08, 0.42];
 const CORNER_SHARE = 0.21;
 /** Câmera de ombro, em metros: atrás, acima do pé, e o mínimo antes de desistir do plano. */
 const CHASE = { back: 3.9, up: 2.35, least: 2.1, fov: 62 };
+/** Braço mais curto que isto e o corpo tampa a tela: a câmera troca de lado ou sai do plano. */
+const CHASE_TIGHT_M = 1.7;
 /** O rollout abre como grua, alto e longe, e desce até a câmera de ombro. */
 const CRANE = { back: 6.4, up: 3.95 };
 /** Fora do eixo das costas, para ver a arma e o que há na frente dele. */
@@ -180,7 +182,9 @@ export class BroadcastDirector {
   private aspect = 16 / 9;
   /** Instante em que o jogador do plano caiu. */
   private fellAt: number | null = null;
-  private readonly arm = { yaw: new AngleSpring(), side: 0, length: 0, limit: Infinity, checked: -99 };
+  private readonly arm = { yaw: new AngleSpring(), side: 0, sideGoal: 0, length: 0, limit: Infinity, checked: -99, tight: 0 };
+  /** O braço não cabe em lado nenhum: o plano acabou. */
+  private cramped = false;
   private pivot: Point3 = { x: 0, y: 0, z: 0 };
   private snap: DirectorSnapshot = {
     mode: 'CINEMATIC', focusPlayerId: null, focusPlayerNick: null, focusSide: null, cameraLabel: '', reason: '', xrayActive: true, shot: 'CORNER',
@@ -351,7 +355,7 @@ export class BroadcastDirector {
   }
 
   /** Parede na lente ou foco fora do quadro por tempo demais. */
-  private get lostSight(): boolean { return this.blocked > 0.45 && this.age > 1; }
+  private get lostSight(): boolean { return (this.blocked > 0.45 && this.age > 1) || this.cramped; }
 
   /** O melhor plano para agora, sem repetir o que está no ar. */
   private next(input: DirectorInput): void {
@@ -399,6 +403,7 @@ export class BroadcastDirector {
     this.cutAt = this.now;
     this.hold = hold;
     this.blocked = 0;
+    this.cramped = false;
     this.fellAt = null;
     this.povs = kind === 'POV' ? this.povs + 1 : 0;
     this.snap = {
@@ -477,15 +482,18 @@ export class BroadcastDirector {
     const u = units[index];
     const yaw = u.yaw ?? 0;
     let best = { side: 0, length: 0, value: 0 };
+    // Plano que morre na próxima parede não vale o corte: o braço tem de caber também um segundo à frente.
+    const soon = crane ? u.at : this.ahead(u, 1);
     for (const [n, side] of CHASE_SIDES.entries()) {
       const { head, tip, full } = this.armTip(u.at, Number(crane), yaw + side);
-      const length = this.reach(head, tip, full, true);
+      const later = this.armTip(soon, Number(crane), yaw + side);
+      const length = Math.min(this.reach(head, tip, full, true), this.reach(later.head, later.tip, later.full, false));
       const value = length / full - n * 0.06;
       if (value > best.value) best = { side, length, value };
     }
     if (best.length < (crane ? 5.6 : CHASE.least)) return false;
     this.arm.yaw.snap(yaw);
-    Object.assign(this.arm, { side: best.side, length: best.length, limit: Infinity, checked: this.now });
+    Object.assign(this.arm, { side: best.side, sideGoal: best.side, length: best.length, limit: Infinity, checked: this.now, tight: 0 });
     this.pivot = { ...u.at };
     this.fov = CHASE.fov;
     this.aim = this.chaseAim(u, units, crane);
@@ -516,6 +524,8 @@ export class BroadcastDirector {
     const u = input.units[this.focus];
     const crane = this.kind === 'ROLLOUT' ? 1 - ease(clamp(this.age / (ROLLOUT_SECONDS * 0.85), 0, 1)) : 0;
     if (u.alive && u.yaw !== undefined) arm.yaw.step(u.yaw, 0.75, dt);
+    // Troca de lado em arco, como o operador que passa para o outro ombro.
+    arm.side += (arm.sideGoal - arm.side) * (1 - Math.exp(-7 * dt));
     // Segue o pé com um fio de atraso; degrau de escada não balança a câmera.
     const k = 1 - Math.exp(-14 * dt);
     pivot.x += (u.at.x - pivot.x) * k;
@@ -532,6 +542,39 @@ export class BroadcastDirector {
     // Encolhe rápido para não entrar na parede; estica devagar.
     arm.length = room < arm.length ? Math.max(room, arm.length - 16 * dt) : arm.length + (Math.min(room, full) - arm.length) * (1 - Math.exp(-2.6 * dt));
     this.poseArm(crane);
+    if (this.kind !== 'CHASE') return;
+    // Parede no ombro: o corpo encheria a tela. Primeiro o outro lado; sem lado livre, o plano acabou.
+    // Olha meio segundo à frente: a parede que vem aí já conta, antes de o braço encolher até a nuca.
+    const ahead = this.ahead(u);
+    const soon = () => { const { head: h, tip: t, full: f } = this.armTip(ahead, 0); return this.reach(h, t, f, false); };
+    arm.tight = arm.length < CHASE_TIGHT_M || soon() < CHASE_TIGHT_M ? arm.tight + dt : 0;
+    if (arm.tight > 0.35) this.cramped = true;
+    if (arm.tight === 0 || Math.abs(arm.sideGoal - arm.side) > 0.05) return;
+    const free = this.freeSide([pivot, ahead]);
+    if (free === null) this.cramped = true;
+    else arm.sideGoal = free;
+  }
+
+  /** Onde o pé estará daqui a `seconds`, no passo de agora. */
+  private ahead(u: DirectorUnit, seconds = 0.5): Point3 {
+    const step = u.alive ? (u.speed ?? 0) * seconds * this.metre : 0;
+    const yaw = u.yaw ?? this.arm.yaw.value;
+    return { x: u.at.x + Math.sin(yaw) * step, y: u.at.y, z: u.at.z + Math.cos(yaw) * step };
+  }
+
+  /** Outro lado das costas onde o braço cabe quase inteiro agora e daqui a pouco, ou null. */
+  private freeSide(feet: readonly Point3[]): number | null {
+    const { arm } = this;
+    let best: { side: number; length: number } | null = null;
+    for (const side of CHASE_SIDES) {
+      if (Math.abs(side - arm.sideGoal) < 0.05) continue;
+      const length = Math.min(...feet.map((at) => {
+        const { head, tip, full } = this.armTip(at, 0, arm.yaw.value + side);
+        return this.reach(head, tip, full, true);
+      }));
+      if (length >= CHASE.least && (!best || length > best.length + 0.3)) best = { side, length };
+    }
+    return best?.side ?? null;
   }
 
   /** O jogador em foco no quadro atual. */

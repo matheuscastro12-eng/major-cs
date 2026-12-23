@@ -229,6 +229,50 @@ describe('ritmo do diretor', () => {
   });
 });
 
+describe('câmera de ombro', () => {
+  /** TR0 corre em +z para dentro de um corredor de `width` m (de z = 0 em diante); os outros ficam longe e parados. */
+  const corridor = (width: number) => {
+    const half = width / 2;
+    const walls: SolidBox[] = [
+      { minX: -half - 2, minY: 0, minZ: 0, maxX: -half, maxY: 12, maxZ: 60 },
+      { minX: half, minY: 0, minZ: 0, maxX: half + 2, maxY: 12, maxZ: 60 },
+    ];
+    const director = open(walls);
+    const units = teams().map((u, i) => (i === 0 ? u : { ...u, at: { ...u.at, x: u.at.x + 200 } }));
+    const at = (t: number) => ({ x: 0, y: 0, z: -6 + 5 * t });
+    const make = (t: number) => input(units.map((u, i) => (i === 0 ? { ...u, at: at(t), yaw: 0, speed: 5 } : u)), { elapsedSec: 30 + t, phase: 'execute' });
+    director.update(make(0));
+    (director as unknown as { cutToChase(i: DirectorInput, n: number, r: string): boolean }).cutToChase(make(0), 0, 'teste');
+    expect(director.snapshot.shot).toBe('CHASE');
+    const frames: { t: number; shot: string; gap: number }[] = [];
+    for (let f = 1; f < Math.round(3 / DT); f++) {
+      const t = f * DT;
+      const snap = director.update(make(t));
+      const p = director.camera().position;
+      const feet = at(t);
+      frames.push({ t, shot: snap.shot, gap: Math.hypot(p.x - feet.x, p.y - feet.y - 1.6, p.z - feet.z) });
+    }
+    return frames;
+  };
+
+  it('parede no ombro: a câmera passa para o lado livre e o corpo não tampa a tela', () => {
+    const frames = corridor(2.2);
+    // Entra no corredor em t = 1,2 s; meio segundo depois o braço já se ajeitou.
+    const inside = frames.filter((f) => f.t > 1.8 && f.shot === 'CHASE');
+    expect(inside.length).toBeGreaterThan(20);
+    expect(Math.min(...inside.map((f) => f.gap))).toBeGreaterThan(1.7);
+  });
+
+  it('sem lado livre, sai do plano em vez de ficar colada nas costas', () => {
+    const frames = corridor(1.15);
+    const left = frames.find((f) => f.shot !== 'CHASE');
+    expect(left).toBeDefined();
+    expect(left!.t).toBeLessThan(1.5);
+    // A parede que vem aí já tira a câmera antes de o braço encolher até a nuca.
+    expect(frames.filter((f) => f.shot === 'CHASE' && f.gap < 1.2).length).toBeLessThan(3);
+  });
+});
+
 describe('canto da câmera', () => {
   it('nunca escolhe um lugar atrás da parede ou dentro dela', () => {
     const wall: SolidBox = { minX: 2, minY: 0, minZ: -30, maxX: 4, maxY: 12, maxZ: 30 };
