@@ -206,6 +206,23 @@ describe('ritmo do meio do round', () => {
     expect(checked).toBeGreaterThan(3);
   });
 
+  it('quem ia salvar e viu o último TR cair, com relógio de sobra, volta e desarma', () => {
+    let [free, lost] = [0, 0];
+    for (const id of ['de_nuke', 'de_mirage', 'de_inferno', 'de_ancient'] as MapId[]) {
+      const meta = metaOf(id);
+      for (const seed of [9, 11, 12, 13]) {
+        let watch = false;
+        play(id, seed * 7_919, meta, (m, before) => {
+          if (m.round !== before.round) watch = false;
+          if (m.c4State === 'planted' && alive(before, 'TR').length && !alive(m, 'TR').length && alive(m, 'CT').length && m.c4TimerSec >= 25) [watch, free] = [true, free + 1];
+          if (watch && m.c4State === 'exploded') [watch, lost] = [false, lost + 1];
+        });
+      }
+    }
+    expect(free).toBeGreaterThan(5);
+    expect(lost).toBe(0);
+  });
+
   it('CT sem chance na retomada guarda a arma em vez de entrar para morrer', () => {
     const meta = metaOf('de_mirage');
     let saves = 0;

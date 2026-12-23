@@ -746,6 +746,8 @@ function holdSite(m: LiveMatchState, site: 'A' | 'B', turn = 0): void {
 
 /** Spawn a menos que isto do bomb plantado não esconde ninguém: o TR que guarda a entrada está ali (o A da Ancient). */
 const HIDE_CLEAR_M = 40;
+/** Folga mínima no relógio, em segundos, para quem ia salvar voltar e desarmar. */
+const RESUME_SPARE_SEC = 1.5;
 /** Para onde vai o CT que guarda a arma: o spawn, ou o outro bomb se o spawn estiver colado na bomba. */
 function hideout(m: LiveMatchState): string {
   const site = m.c4Site;
@@ -769,6 +771,19 @@ function abandonRetake(m: LiveMatchState, site: string): void {
   for (const u of alive(m, 'CT')) {
     if (inContact(m, u) || metresTo(m, u, site) < REGROUP_M || (u.route.at(-1) ?? nodeOf(u)) === hideout(m)) continue;
     setRoute(u, m.mapId, [hideout(m)]);
+  }
+}
+
+/**
+ * A conta virou a favor de quem ia salvar (abateu no caminho, o TR caiu para a bomba): volta para desarmar se o
+ * relógio ainda deixa. Ir embora com a bomba de graça no chão entrega o round.
+ */
+function resumeRetake(m: LiveMatchState, site: string): void {
+  if (m.quickCall?.side === 'CT' || hopelessRetake(m)) return;
+  const hide = hideout(m);
+  for (const u of alive(m, 'CT')) {
+    const leaving = (u.route.at(-1) ?? nodeOf(u)) === hide;
+    if (leaving && !inContact(m, u) && defuseSpare(m, u, site) >= RESUME_SPARE_SEC) setRoute(u, m.mapId, [site]);
   }
 }
 
@@ -1532,6 +1547,9 @@ function handsOnBomb(m: LiveMatchState): LiveUnit | undefined {
 }
 
 const defuseTime = (u: LiveUnit) => (u.hasKit ? DEFUSE_SECONDS.kit : DEFUSE_SECONDS.bare);
+/** Segundos que sobram se ele correr agora para a bomba e desarmar sem parar. Negativo = não dá. */
+const defuseSpare = (m: LiveMatchState, u: LiveUnit, site: string) =>
+  m.c4TimerSec - metresTo(m, u, site) / RUN_SPEED - defuseTime(u) + (u.id === m.defuserId ? m.defuseProgressSec : 0);
 
 /** Quem chega primeiro na retomada espera o segundo do lado de fora, enquanto a bomba deixar. Devolve quem fica parado. */
 function regroupRetake(m: LiveMatchState): LiveUnit[] {
@@ -1564,7 +1582,7 @@ function updateDefuse(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng): v
   };
   m.defuseHoldSec = Math.max(0, (m.defuseHoldSec ?? 0) - dt);
   // Sem tempo nem para o mais adiantado: larga a bomba e salva a arma.
-  const spare = (u: LiveUnit) => m.c4TimerSec - metresTo(m, u, site) / RUN_SPEED - defuseTime(u) + (u.id === m.defuserId ? m.defuseProgressSec : 0);
+  const spare = (u: LiveUnit) => defuseSpare(m, u, site);
   if (m.retakeAtC4Sec === null && team.every((u) => spare(u) < -0.3)) {
     drop();
     const hide = hideout(m);
@@ -1636,6 +1654,7 @@ function updateObjective(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng)
   if (m.retakeAtC4Sec === null && !isSaving(m, 'CT')) {
     const site = siteLandmark(m.mapId, m.c4Site);
     abandonRetake(m, site);
+    resumeRetake(m, site);
     const onIt = alive(m, 'CT').some((u) => nodeOf(u) === site || u.route.includes(site));
     const idle = alive(m, 'CT').filter((u) => u.progress >= 1 && !u.route.length && nodeOf(u) !== hideout(m) && !inContact(m, u));
     if (!onIt) for (const u of idle) setRoute(u, m.mapId, [site]);
