@@ -92,11 +92,15 @@ export default async function handler(
             FROM events WHERE type = 'rtp_demo' AND data->>'step' = 'open'
               AND created_at > now() - interval '30 days'
           UNION ALL
-          SELECT 'criou o jogador', 2, COUNT(DISTINCT sid)
+          SELECT 'preencheu a ficha', 2, COUNT(DISTINCT sid)
+            FROM events WHERE type = 'rtp_demo' AND data->>'step' = 'form_submit'
+              AND created_at > now() - interval '30 days'
+          UNION ALL
+          SELECT 'criou o jogador', 3, COUNT(DISTINCT sid)
             FROM events WHERE type = 'rtp_demo' AND data->>'step' = 'created'
               AND created_at > now() - interval '30 days'
           UNION ALL
-          SELECT 'semana ' || (data->>'week'), 2 + (data->>'week')::int, COUNT(DISTINCT sid)
+          SELECT 'semana ' || (data->>'week'), 3 + (data->>'week')::int, COUNT(DISTINCT sid)
             FROM events WHERE type = 'rtp_demo' AND data->>'step' = 'week'
               AND created_at > now() - interval '30 days'
               AND (data->>'week') ~ '^[0-9]{1,3}$'
