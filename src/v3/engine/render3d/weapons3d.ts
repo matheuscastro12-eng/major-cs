@@ -125,7 +125,7 @@ function createMaterials(): Record<MaterialKey, THREE.MeshStandardMaterial> {
     dot: pbr(0xf4f4ec, 0, 0.5, { roughnessMap: null, emissive: 0xd8f0d0, emissiveIntensity: 0.25 }),
     // Luvas esportivas: malha técnica, palma de couro, proteção rígida nos nós e vivo na cor do lado.
     gloveTR: fabric(0x57493a, 0.86),
-    gloveCT: fabric(0x39424d, 0.86),
+    gloveCT: fabric(0x33373c, 0.86),
     padTR: pbr(0x17181a, 0.12, 0.5, { bumpMap: weave, bumpScale: 0.35 }),
     padCT: pbr(0x111418, 0.12, 0.48, { bumpMap: weave, bumpScale: 0.35 }),
     palmTR: hide(0x2f261d, 0.88),
@@ -134,9 +134,9 @@ function createMaterials(): Record<MaterialKey, THREE.MeshStandardMaterial> {
     cuffCT: fabric(0x151a20, 0.95),
     trimTR: pbr(0xb9812f, 0, 0.7),
     trimCT: pbr(0x4a7fbd, 0, 0.7),
-    // Mangas: TR jaqueta cáqui, CT azul-marinho.
-    sleeveTR: fabric(0x73674c),
-    sleeveCT: fabric(0x33445c),
+    // Mangas da mesma roupa do boneco: camisa verde-escura no TR, uniforme preto no CT.
+    sleeveTR: fabric(0x3b4a31),
+    sleeveCT: fabric(0x26282b),
   };
 }
 

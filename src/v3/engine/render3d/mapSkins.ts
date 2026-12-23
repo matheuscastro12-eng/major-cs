@@ -257,7 +257,7 @@ export function dressMesh(mapId: MapId, position: ArrayLike<number>, of: ArrayLi
       // Piso com a face virada para baixo: é por cima dele que se anda.
       patch.name = open(patch) > 0.2 ? dress.ground : dress.floor;
     } else if (ny < -0.6) {
-      patch.name = area < 2 ? dress.trim : zone?.ceiling ?? dress.ceiling;
+      patch.name = area < 4 ? dress.trim : zone?.ceiling ?? dress.ceiling;
     } else if (area < 0.9 || (height > 2 && area / height < 0.45)) {
       patch.name = dress.trim;
     } else if (height < 1.5 || (height < 2.4 && area < 8)) {
@@ -287,6 +287,20 @@ export function dressMesh(mapId: MapId, position: ArrayLike<number>, of: ArrayLi
       if (Math.abs(turn) > 0.95 && Math.abs(off) < deep) best = w;
     }
     if (best) patch.name = best.name;
+  }
+  // Degrau baixo e retalho deitado entre dois pisos vestem o piso: com pele de parede, pareciam rachadura no chão.
+  const ground = wide.filter((w) => w.n[1] > 0.8 * Math.hypot(...w.n) && walked(w));
+  for (const patch of patches.values()) {
+    const flat = lying(patch);
+    if (flat ? patch.n[1] <= 0 || patch.area > 9 * metre ** 2 : patch.max[1] - patch.min[1] > 0.55 * metre) continue;
+    const c = patch.sum.map((v) => v / (patch.area || 1));
+    let least = 0.4 * metre;
+    for (const w of ground) {
+      if ([0, 2].some((k) => c[k] < w.min[k] - 0.35 * metre || c[k] > w.max[k] + 0.35 * metre)) continue;
+      const level = w.sum[1] / w.area - ((c[0] - w.sum[0] / w.area) * w.n[0] + (c[2] - w.sum[2] / w.area) * w.n[2]) / w.n[1];
+      const off = Math.abs(level - c[1]);
+      if (off < least) [least, patch.name] = [off, w.name];
+    }
   }
   const out = new Float32Array(count * 6);
   const feet = new Map<Patch, number>();

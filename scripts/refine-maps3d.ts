@@ -31,6 +31,8 @@ const PATCH = 6;
 const CROOKED = 9;
 /** Montinho inteiro de folhas tortas, mesmo colado na parede ou no piso, até esta área. */
 const HEAP = 60;
+/** O mesmo para a folha amassada, que mistura faces tortas com faces no esquadro. */
+const CRUMPLED = 24;
 /** Buraco que um montinho deixa ao sair é fechado até esta largura, em células. */
 const SCAR = 5;
 /** Vão entre dois pisos da mesma altura, em células, que ganha uma ponte. */
@@ -285,6 +287,14 @@ function refine(mapId: MapId, last: boolean): void {
   }
   // Montinho torto inteiro: sai de uma vez, e a cicatriz é fechada junto com as fendas.
   const heaps = groups(shard).filter(({ area }) => area <= unitArea * HEAP).map(({ members }) => members);
+  // Folha amassada: pedaços pequenos no esquadro presos em pedaços tortos. O conjunto inteiro é resto, e sai junto.
+  const inHeap = new Set(heaps.flat());
+  for (const { members, area } of groups((t) => sizeOf(t) < unitArea * CROOKED)) {
+    if (area > unitArea * CRUMPLED || members.every((m) => inHeap.has(m))) continue;
+    if (members.reduce((sum, m) => sum + (crooked(m) ? areas[m] : 0), 0) < area * 0.25) continue;
+    for (let i = heaps.length - 1; i >= 0; i--) if (members.includes(heaps[i][0])) heaps.splice(i, 1);
+    heaps.push(members);
+  }
   const scar = new Set<number>();
   for (const m of heaps.flat()) {
     gone[m] = 1;
@@ -297,16 +307,39 @@ function refine(mapId: MapId, last: boolean): void {
 
   // Calombo: grupinho fechado, sem borda, colado num piso ou parede grande. Encosta no plano e some, sem abrir furo.
   const bumpy = (t: number) => sizeOf(t) < unitArea * BUMP;
-  for (const { members, area } of groups(bumpy)) {
-    if (area > unitArea * BUMP) continue;
+  /** Cópias encostadas do que não dava para mover sem arrastar o vizinho. */
+  const pressed: { spots: V3[]; like: number; region: number }[] = [];
+  const flatten = (members: number[], press = false): void => {
     const bases = new Map<number, number>();
     for (const m of members) for (let k = 0; k < 3; k++) for (const o of fans[tri[m * 3 + k]]) {
       if (!gone[o] && region[o] !== NONE && planes[region[o]].area > unitArea * 40) bases.set(region[o], (bases.get(region[o]) ?? 0) + 1);
     }
     const base = [...bases].sort((a, b) => b[1] - a[1])[0]?.[0];
-    if (base === undefined) continue;
+    if (base === undefined) return;
     const { n, d } = planes[base];
     const inGroup = new Set(members);
+    if (press) {
+      const spots = members.map((m) => [0, 1, 2].map((k) => {
+        const p = at(tri[m * 3 + k]);
+        const off = d - dot(n, p);
+        return { p: p.map((x, i) => x + n[i] * off) as V3, off: Math.abs(off) };
+      }));
+      if (spots.flat().some(({ off }) => off > cell * 2.4)) return;
+      // Preso longe do plano a outra parede: ali ele faz a quina, e encostar abriria um furo.
+      const joins = members.some((m, i) => [0, 1, 2].some((k) => Math.max(spots[i][k].off, spots[i][(k + 1) % 3].off) > cell * 0.5
+        && edges.get(edge(tri[m * 3 + k], tri[m * 3 + (k + 1) % 3]))!.some((o) => !gone[o] && !inGroup.has(o) && normals[o * 3 + 1] < 0.8)));
+      if (joins) return;
+      const flat = spots.map((c) => c.map(({ p }) => p));
+      if (n[1] > 0.6 && flat.some(buries)) return;
+      members.forEach((m, i) => {
+        gone[m] = 1;
+        const [a, b, c] = flat[i];
+        const [u, w] = [b.map((x, k) => x - a[k]), c.map((x, k) => x - a[k])];
+        const turn = n[0] * (u[1] * w[2] - u[2] * w[1]) + n[1] * (u[2] * w[0] - u[0] * w[2]) + n[2] * (u[0] * w[1] - u[1] * w[0]);
+        if (Math.abs(turn) > 1e-3) pressed.push({ spots: turn > 0 ? [a, b, c] : [a, c, b], like: idx[m * 3], region: base });
+      });
+      return;
+    }
     for (const v of new Set(members.flatMap((m) => [tri[m * 3], tri[m * 3 + 1], tri[m * 3 + 2]]))) {
       // Vértice que também segura outra coisa fica onde está.
       if (fans[v].some((t) => !gone[t] && !inGroup.has(t))) continue;
@@ -320,7 +353,8 @@ function refine(mapId: MapId, last: boolean): void {
       if (turn > 0.95) region[m] = base;
       else if (turn < -0.95 && Math.abs(dot(n, at(tri[m * 3])) - d) < cell * 0.3) gone[m] = 1;
     }
-  }
+  };
+  for (const { members, area } of groups(bumpy)) if (area <= unitArea * BUMP) flatten(members);
   // Onde o boneco pisa, a cada palmo de corredor e um pouco para os lados.
   const soles = new Map<string, V3[]>();
   for (const lane of Object.values(nav.lanes)) for (let i = 1; i < lane.length; i++) {
@@ -543,6 +577,7 @@ function refine(mapId: MapId, last: boolean): void {
     return ok > whole * 0.9;
   };
   // Montinho cuja cicatriz não fecha volta para o lugar: caco incomoda menos que furo. O que volta pode abrir a do vizinho.
+  const kept: number[][] = [];
   for (let waiting = heaps.filter((members) => !leaning(members)), again = true; again;) {
     const closed = new Set<number>();
     closeSlits(standing(), closed);
@@ -560,9 +595,12 @@ function refine(mapId: MapId, last: boolean): void {
       (open > Math.max(cell * 0.5, rim * 0.1) ? back : stay).push(members);
     }
     for (const m of back.flat()) gone[m] = 0;
+    kept.push(...back);
     again = back.length > 0;
     waiting = stay;
   }
+  // O que precisou ficar encosta na parede ou no piso em que está preso.
+  for (const members of kept) if (members.reduce((sum, m) => sum + areas[m], 0) < unitArea * BUMP) flatten(members, true);
   const keep = standing();
   const patches = closeSlits(keep, new Set());
   // Na segunda volta, com tudo no lugar.
@@ -573,13 +611,13 @@ function refine(mapId: MapId, last: boolean): void {
     for (let k = 0; k < 3; k++) stored[v * 3 + k] = pos[w * 3 + k];
   }
   const faces = [...keep.map((t) => [idx[t * 3], idx[t * 3 + 1], idx[t * 3 + 2]]), ...patches.map((p) => p.v),
-    ...bridges.flatMap((_, i) => [[0, 1, 2], [0, 2, 3]].map((c) => c.map((k) => nv + i * 4 + k)))];
-  const wears = [...keep.map((t) => region[t]), ...patches.map((p) => p.region), ...bridges.flatMap((p) => [p.region, p.region])];
+    ...bridges.flatMap((_, i) => [[0, 1, 2], [0, 2, 3]].map((c) => c.map((k) => nv + i * 4 + k))), ...pressed.map((_, i) => [0, 1, 2].map((k) => nv + bridges.length * 4 + i * 3 + k))];
+  const wears = [...keep.map((t) => region[t]), ...patches.map((p) => p.region), ...bridges.flatMap((p) => [p.region, p.region]), ...pressed.map((p) => p.region)];
   const extra = Buffer.from(buffer, 8 + nv * 12, nv * 8);
   const head = Buffer.concat([
-    Buffer.from(new Uint32Array([nv + bridges.length * 4, faces.length]).buffer), Buffer.from(buffer, 8, nv * 12),
-    Buffer.from(Float32Array.from(bridges.flatMap((p) => p.spots.flat())).buffer), extra,
-    ...bridges.flatMap(({ like }) => Array.from({ length: 4 }, () => extra.subarray(like * 8, like * 8 + 8))),
+    Buffer.from(new Uint32Array([nv + bridges.length * 4 + pressed.length * 3, faces.length]).buffer), Buffer.from(buffer, 8, nv * 12),
+    Buffer.from(Float32Array.from([...bridges, ...pressed].flatMap((p) => p.spots.flat())).buffer), extra,
+    ...[...bridges, ...pressed].flatMap(({ like, spots }) => Array.from({ length: spots.length }, () => extra.subarray(like * 8, like * 8 + 8))),
   ]);
   writeFileSync(`${DIR}${mapId}.bin`, Buffer.concat([head, Buffer.from(Uint32Array.from(faces.flat()).buffer)]));
   // Só entram na tabela os planos em uso.
@@ -590,7 +628,7 @@ function refine(mapId: MapId, last: boolean): void {
     Buffer.from(new Uint32Array([used.length, faces.length]).buffer), Buffer.from(table.buffer),
     Buffer.from(Uint16Array.from(wears, (r) => rank.get(r) ?? NONE).buffer),
   ]));
-  console.log(`${mapId}: ${used.length} planos, ${(100 * flat / all).toFixed(1)}% da área plana, ${nt - keep.length} lascas fora, ${patches.length} triângulos tapando fendas, ${bridges.length} pontes, maior ajuste ${moved.toFixed(2)}`);
+  console.log(`${mapId}: ${used.length} planos, ${(100 * flat / all).toFixed(1)}% da área plana, ${nt - keep.length} lascas fora, ${patches.length} triângulos tapando fendas, ${bridges.length} pontes, ${pressed.length} encostados, maior ajuste ${moved.toFixed(2)}`);
 }
 
 const wanted = process.argv.slice(2).filter((a) => a.startsWith('de_')) as MapId[];
