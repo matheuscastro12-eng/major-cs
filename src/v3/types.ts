@@ -306,6 +306,42 @@ export type LiveQuickCall = 'ROTACIONAR' | 'FAKE' | 'SEGURAR_BOMB' | 'SAVE';
 /** FULL compra completo ou guarda; FORCE gasta o que tiver; ECO não compra. */
 export type BuyType = 'FULL' | 'FORCE' | 'ECO';
 
+/** Forma de jogar do time inteiro. */
+export type TeamStyle = 'PADRAO' | 'AGRESSIVO' | 'LENTO' | 'ANTI_STRAT';
+export type CoachEconomy = 'AGRESSIVA' | 'EQUILIBRADA' | 'CONSERVADORA';
+export interface CoachPlan { style: TeamStyle; economy: CoachEconomy }
+export type CoachDecisionKind = 'SEQUENCIA' | 'PISTOL_PERDIDO' | 'INTERVALO' | 'POINT_CONTRA' | 'POINT_NOSSO' | 'ESTRELA';
+export type CoachChoice =
+  | 'ESFRIAR' | 'VIRAR_CHAVE' | 'COBRAR' | 'FORCAR' | 'GUARDAR' | 'DEIXAR_IGL' | 'DETALHE' | 'CONTROLE' | 'GRUPO'
+  | 'SIMPLES' | 'TUDO_OU_NADA' | 'SURPRESA' | 'FECHAR' | 'PRESSAO' | 'ACALMAR' | 'CONVERSAR' | 'PROTEGER' | 'CONFIAR';
+/** O jogo pede uma decisão ao técnico entre dois rounds. */
+export interface CoachDecision {
+  kind: CoachDecisionKind;
+  /** Round que acabou de terminar. */
+  round: number;
+  /** Jogador em questão, quando a decisão é sobre um só. */
+  unitId?: string;
+}
+/** O banco do usuário na partida contra a casa. Ausente na carreira solo, no PvP e em partida salva antes dele. */
+export interface CoachState {
+  plans: Record<Side, CoachPlan>;
+  rivalStyle: TeamStyle;
+  /** Primeiro round do rival com o estilo atual. */
+  rivalSince: number;
+  /** Ordem de compra do próximo round. null = conforme a postura. */
+  buy: BuyType | null;
+  /** Pontos percentuais por round deixados pelas decisões. */
+  boosts: { pp: number; from: number; until: number }[];
+  /** Rounds vencidos e perdidos com cada estilo. */
+  record: Partial<Record<TeamStyle, [number, number]>>;
+  log: { round: number; kind: CoachDecisionKind; choice: CoachChoice; by: 'TECNICO' | 'ASSISTENTE'; pp: number; failed: boolean }[];
+  /** Esperando resposta agora. Sem resposta até o round começar, decide o assistente. */
+  pending: CoachDecision | null;
+  /** Já escolhida, espera o fim do round sair da tela. */
+  due: CoachDecision | null;
+  lastRound: number;
+}
+
 /** Decisões tomadas antes do round. Lado sem ordem compra como a IA. */
 export interface RoundOrders {
   buy?: Partial<Record<Side, BuyType>>;
@@ -499,6 +535,7 @@ export interface LiveMatchState {
   /** Pontos percentuais a favor do usuário só no round atual (momentos-chave da carreira solo). */
   roundBonus?: number;
   lastSpeechRound: number | null;
+  coach?: CoachState;
   /** Chamada rápida em vigor neste round. */
   quickCall: { side: Side; call: LiveQuickCall } | null;
   /** Jogador sozinho contra dois ou mais. */

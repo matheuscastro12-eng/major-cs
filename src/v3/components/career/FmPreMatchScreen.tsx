@@ -1,6 +1,5 @@
 import { useI18n, td } from "../../i18n";
 import * as F from "../../engine/career/fmCareer";
-import Portrait from "../PlayerJerseyPortrait";
 import type { MatchAsk } from "./MatchDialog";
 import FmMapRates from "./FmMapRates";
 import { Icon } from "../CsIcons";
@@ -10,21 +9,29 @@ import { fmHref, stopHref } from "./fmRoutes";
 import { dayFull, stakes, stopTitle } from "./fmText";
 import { mapName } from "./fmWeek";
 import type { FmWeek } from "./fmWeek";
-import { ROLE } from "./roles";
+import { FormMark } from "./FormMark";
+import FmFaceOff from "./FmFaceOff";
+import FmGamePlan from "./FmGamePlan";
+import WatchChoice from "../WatchChoice";
+import { readScreen } from "../viewPrefs";
+import { useState } from "react";
 
 /** Preparação do confronto da semana. Só abre a partida no dia dela, e só pelo botão. */
 export default function FmPreMatchScreen({
   s,
+  set,
   w,
   fixtureKey,
   onAsk,
 }: {
   s: F.FmCareerState;
+  set: (n: F.FmCareerState) => void;
   w: FmWeek;
   fixtureKey: string;
   onAsk: (ask: MatchAsk) => void;
 }) {
   const { t } = useI18n();
+  const [screen, look] = useState(readScreen);
   const past = s.matchHistory.find(
     (m) => F.fixtureKeyOf(m.season, m.tournamentId, m.opponentId) === fixtureKey,
   );
@@ -45,7 +52,15 @@ export default function FmPreMatchScreen({
     [first] = F.getAdvanceStops(s),
     blocker = today && !ready ? first : undefined,
     competition = F.currentCompetitionId(s),
-    map = mapName(w.mapId);
+    map = mapName(w.mapId),
+    met = s.matchHistory.find((m) => m.opponentId === o.id),
+    review = s.demoReview?.opponentId === o.id ? s.demoReview : null,
+    checks = [
+      { label: t("fm.pre.check.veto"), done: s.veto.completed, href: fmHref("tatica", w.mapId, "veto") },
+      { label: t("fm.pre.check.demo"), done: !!review, href: "#carreira/sala" },
+      { label: t("fm.pre.check.antiStrat"), done: !!review?.selectedAntiStratId, href: "#carreira/sala" },
+      { label: t("fm.pre.check.rest"), done: F.orderedStarters(s).every((p) => p.fatigue <= 65), href: "#carreira/elenco" },
+    ];
   return (
     <div className="fm-prematch">
       <div className="fm-page-head">
@@ -72,6 +87,14 @@ export default function FmPreMatchScreen({
           )}
         </div>
         <FmDuel s={s} opponentId={o.id} ranks />
+        {w.chance !== null && (
+          <div className="fm-odds">
+            <b>{w.chance}%</b>
+            <span>{t("fm.match.estimate")}</span>
+            <b>{100 - w.chance}%</b>
+            <i aria-hidden="true"><em style={{ transform: `scaleX(${w.chance / 100})` }} /></i>
+          </div>
+        )}
         <p className="fm-stakes">{stakes(s)}</p>
         </div>
         <div className="fm-kickoff">
@@ -84,18 +107,22 @@ export default function FmPreMatchScreen({
             <dt>{t("fm.match.vetoFormat", { format: s.veto.format })}</dt>
             <dd>{s.veto.completed ? t("career.confirmado") : w.vetoStarted ? t("career.vetoIncompleto") : "—"}</dd>
           </div>
-          {w.chance !== null && (
-            <div>
-              <dt>{t("fm.match.estimate")}</dt>
-              <dd>{w.chance}%</dd>
-            </div>
-          )}
+          <div>
+            <dt>{t("fm.pre.last")}</dt>
+            <dd>{met ? `${met.scoreUser}–${met.scoreOpponent} · ${mapName(met.mapId)}` : t("fm.pre.first")}</dd>
+          </div>
           {w.crowd && (
             <div>
               <dt>{t("fm.match.crowd")}</dt>
               <dd>{w.crowd.userPct}%</dd>
             </div>
           )}
+          {[w.club, o].map((c) => (
+            <div key={c.id}>
+              <dt>{t("fm.pre.form", { tag: c.tag })}</dt>
+              <dd className="fm-form-run">{c.form.slice(-5).map((r, i) => <FormMark key={i} r={r} />)}</dd>
+            </div>
+          ))}
         </dl>
         {blocker && (
           <p className="fm-blocker">
@@ -106,50 +133,41 @@ export default function FmPreMatchScreen({
           </p>
         )}
         {ready && (
+          <div className="fm-kickoff-go">
+          <WatchChoice onScreen={look} />
           <div className="fm-actions">
             <button className="fm-cta" onClick={() => onAsk("PLAY")}>
-              {t("fm.match.play")} · 3D <Icon name="Avançar" size={20} />
+              {t("fm.match.play")} · {screen === "3D" ? "3D" : t("live.minimapa")} <Icon name="Avançar" size={20} />
             </button>
             <button className="fm-outline" onClick={() => onAsk("DELEGATE")}>
               {t("fm.sim.title")}
             </button>
           </div>
+          </div>
         )}
         </div>
       </section>
-      <section className="fm-prep" aria-labelledby="fm-prepare-title">
+      <div className="fm-matchday">
         <div>
-        <h2 id="fm-prepare-title">{t("fm.match.prepare")}</h2>
-        <ul className="fm-prematch-five">
-          {F.orderedStarters(s).map((p) => (
-            <li key={p.id}>
-              <Portrait nick={p.nick} playerId={p.id} displayClubId={w.club.id} clubs={s.clubs} size="sm" />
-              <a href={fmHref("elenco", p.id)}>{p.nick}<small>{td(ROLE[p.role])}</small></a>
-              <span data-high={p.fatigue > 65 || undefined}>
-                {t("roster.fadiga")} <b>{Math.round(p.fatigue)}</b>
-              </span>
-            </li>
-          ))}
-        </ul>
-        <div className="fm-actions">
-          <a className="fm-outline" href={fmHref("tatica", w.mapId, "veto")}>
-            {t(w.vetoPending ? "fm.match.finishVeto" : "fm.choice.veto")}
-          </a>
-          <a className="fm-outline" href="#carreira/sala">
-            {t("fm.overview.study", { tag: o.tag })}
-          </a>
-          <a className="fm-outline" href="#carreira/elenco">
-            {t("career.elenco")}
-          </a>
-          {competition && (
-            <a className="fm-outline" href={fmHref("torneio", competition)}>
-              {t("fm.overview.seeTournament")}
-            </a>
-          )}
+          <FmFaceOff s={s} w={w} />
+          <FmMapRates w={w} />
         </div>
+        <div>
+          <FmGamePlan s={s} set={set} w={w} />
+          <section className="fm-checks" aria-labelledby="fm-prepare-title">
+            <h2 id="fm-prepare-title">{t("fm.match.prepare")}</h2>
+            <ul>
+              {checks.map(({ label, done, href }) => (
+                <li key={label} data-done={done || undefined}>
+                  <a href={href}>{label}</a>
+                  <span>{t(done ? "fm.pre.done" : "fm.pre.todo")}</span>
+                </li>
+              ))}
+            </ul>
+            {competition && <a href={fmHref("torneio", competition)}>{t("fm.overview.seeTournament")}</a>}
+          </section>
         </div>
-        <FmMapRates w={w} />
-      </section>
+      </div>
     </div>
   );
 }

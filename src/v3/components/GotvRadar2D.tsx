@@ -44,6 +44,34 @@ function fromRoute(map: MapId, u: LiveUnit): Blip {
   };
 }
 
+/** Raio da smoke e da molotov em parte do radar inteiro. O radar da Nuke cobre mais chão no mesmo quadro. */
+const SMOKE_SHARE = 0.028;
+const NUKE_SMOKE_SHARE = 0.02;
+
+/** Smokes e fogo no chão, por baixo dos jogadores. `whole` é o lado do radar inteiro em pixels. */
+function drawUtility(
+  ctx: CanvasRenderingContext2D,
+  m: LiveMatchState,
+  now: number,
+  at: (landmark: string) => [number, number] | null,
+  whole: number,
+) {
+  const r = whole * (m.mapId === "de_nuke" ? NUKE_SMOKE_SHARE : SMOKE_SHARE),
+    spot = (name: string, fill: string, ring: string, radius: number) => {
+      const p = at(name);
+      if (!p) return;
+      ctx.fillStyle = fill;
+      ctx.strokeStyle = ring;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(p[0], p[1], radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    };
+  if (m.activeMolotov) spot(m.activeMolotov, "rgba(240,120,40,.42)", "rgba(255,170,90,.9)", r * (m.paused ? 0.85 : 0.85 + Math.sin(now / 130) * 0.04));
+  for (const name of m.activeSmokes) spot(name, "rgba(206,214,224,.62)", "rgba(240,244,250,.85)", r);
+}
+
 /** Recorte quadrado do piso útil, em 0..1 da imagem. */
 function crop(map: MapId, floor: Floor) {
   const [l, t, r, b] = (floor === "lower" && LOWER_BOUNDS[map]) || BOUNDS[map],
@@ -61,11 +89,14 @@ export function GotvRadar2D({
   pov,
   viewport,
   replaying,
+  big = false,
 }: {
   match: LiveMatchState;
   pov: string;
   viewport: RefObject<ViewportHandle | null>;
   replaying: boolean;
+  /** O radar é a tela da partida: nomes, vida, granadas e tiros entram no desenho. */
+  big?: boolean;
 }) {
   const { t } = useI18n();
   const map = match.mapId,
@@ -77,9 +108,9 @@ export function GotvRadar2D({
       pick ?? floorOf(map, focus?.targetLandmark ?? info.siteA, "upper"),
     box = crop(map, floor),
     canvas = useRef<HTMLCanvasElement>(null),
-    latest = useRef({ match, pov, floor, box, replaying });
+    latest = useRef({ match, pov, floor, box, replaying, big });
   useEffect(() => {
-    latest.current = { match, pov, floor, box, replaying };
+    latest.current = { match, pov, floor, box, replaying, big };
   });
   useEffect(() => {
     const el = canvas.current,
@@ -91,7 +122,7 @@ export function GotvRadar2D({
       id = requestAnimationFrame(draw);
       if (now - last < FRAME_MS - 2) return;
       last = now;
-      const { match: m, pov: seen, floor: f, box: b, replaying: rep } =
+      const { match: m, pov: seen, floor: f, box: b, replaying: rep, big: full } =
           latest.current,
         dpr = Math.min(2, window.devicePixelRatio || 1),
         size = el.clientWidth;
@@ -102,7 +133,7 @@ export function GotvRadar2D({
       ctx.clearRect(0, 0, size, size);
       const live = viewport.current?.radar(),
         // Radar menor, marcador menor, até um limite legível.
-        k = Math.max(0.78, Math.min(1.1, size / 196)),
+        k = Math.max(0.78, Math.min(full ? 1.9 : 1.1, size / (full ? 380 : 196))),
         px = (v: number) => ((v - b.left) / b.side) * size,
         py = (v: number) => ((v - b.top) / b.side) * size,
         blips = m.units.map(
@@ -116,6 +147,21 @@ export function GotvRadar2D({
               m.units[n].id === seen ? 2 : blips[n].alive ? 1 : 0;
             return z(i) - z(j);
           });
+      if (full) drawUtility(ctx, m, now, (n) => {
+        const at = RADAR_POINTS[m.mapId][n];
+        return at && onFloor(m.mapId, n, f) ? [px(at[0]), py(at[1])] : null;
+      }, size / b.side);
+      if (full)
+        for (const [from, to] of m.activeTracers) {
+          const [a, c] = [blips[from], blips[to]];
+          if (!a || !c) continue;
+          ctx.strokeStyle = "rgba(255,244,214,.85)";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(px(a.x), py(a.y));
+          ctx.lineTo(px(c.x), py(c.y));
+          ctx.stroke();
+        }
       const site =
         m.c4State === "planted" && !rep && m.c4Site
           ? RADAR_POINTS[m.mapId][
@@ -218,6 +264,23 @@ export function GotvRadar2D({
           ctx.stroke();
           ctx.fill();
         }
+        if (full) {
+          // Nome e vida embaixo do ponto. O contorno escuro segura o contraste em qualquer piso.
+          const name = Math.round(11 * Math.min(1.15, k));
+          ctx.font = `600 ${name}px Inter, Arial, sans-serif`;
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = "#0B0E14";
+          ctx.fillStyle = "#F8FAFF";
+          const top = y + r + name * 0.95;
+          ctx.strokeText(u.nick, x, top);
+          ctx.fillText(u.nick, x, top);
+          const w = 26 * k,
+            bar = top + name * 0.7;
+          ctx.fillStyle = "#0B0E14";
+          ctx.fillRect(x - w / 2 - 1, bar - 1, w + 2, 5);
+          ctx.fillStyle = u.hp <= 25 ? "#FF5648" : COLOR[u.side];
+          ctx.fillRect(x - w / 2, bar, w * Math.max(0, Math.min(1, u.hp / 100)), 3);
+        }
         ctx.globalAlpha = 1;
       }
     };
@@ -227,7 +290,7 @@ export function GotvRadar2D({
   const carrier = match.units.find((u) => u.alive && u.hasC4),
     pct = (v: number) => `${v * 100}%`;
   return (
-    <div className="gotv-radar">
+    <div className="gotv-radar" data-big={big || undefined}>
       <div
         className="gotv-radar-map"
         role="img"

@@ -10,7 +10,8 @@ import {
   BRAZIL_JOURNEY_MILESTONES, getActiveTournamentForWeek, getCalendarWeek, SEASON_WEEKS, VENUE_THEMES,
 } from '../../data/tournaments.ts';
 import type { MajorStage, Tournament, VenueThemeId } from '../../data/tournaments.ts';
-import type { FormResult, LiveMatchState, MapId, PlayerAttributes, VetoFormat } from '../../types.ts';
+import type { CoachPlan, FormResult, LiveMatchState, MapId, PlayerAttributes, Side, VetoFormat } from '../../types.ts';
+import { createCoach } from '../coach.ts';
 import { hashSeed, applyVeto, ATTR, clamp, currentVetoAction, formatMoneyK, mapDisplayName } from '../career.ts';
 import { computeHltvPostMatchSummary, createLiveMatchFromLineups, getOpponentScore, getUserScore } from '../liveMatch.ts';
 import { readSave, writeSave } from '../storage.ts';
@@ -34,6 +35,7 @@ import type { DayStep } from './day.ts';
 import { getAdvanceStops, getDayContext, syncDecisions } from './decisions.ts';
 import { addNote, CLOSING_DAY, createDiary, getDiary, isNewerSave, MATCH_DAY, trainedDays, withDiary } from './diary.ts';
 import { advanceScouting, settleLoans } from './market.ts';
+import { resolveFmSidePlan } from './tactics.ts';
 import {
   absWeek, ageGrowthFactor, book, changeOverall, completeMilestone, computeFmTeamRating, ensureFiveStarters,
   getUserClub, lineupStrength, mean, pushInbox, pushNews, rankClubs, rngFor, shiftBoard, shiftChemistry, staffLevel,
@@ -456,6 +458,15 @@ const selectedAntiStrat = (state: FmCareerState, opponentId: string, mapId: MapI
     ? review.options.find((o) => o.id === review.selectedAntiStratId) : undefined;
 };
 
+/** Ritmo e postura que o treinador deixou na prancheta para este mapa, por lado. */
+const coachPlans = (state: FmCareerState, mapId: MapId): Record<Side, CoachPlan> => {
+  const plan = (side: Side): CoachPlan => {
+    const { pace, economy } = resolveFmSidePlan(state, mapId, side);
+    return { style: pace, economy };
+  };
+  return { TR: plan('TR'), CT: plan('CT') };
+};
+
 /**
  * Abre a partida 3D da semana em liveMatch, do round 1. Sem mapId, usa o mapa do veto ou o selecionado.
  * Sem torneio, com a partida da semana já jogada ou outra em andamento, devolve o mesmo estado.
@@ -488,6 +499,7 @@ export function startFmCareerMatch(state: FmCareerState, mapId?: MapId): FmCaree
     ...(prep ? { antiStrat: prep } : {}),
     psychologistLevel: staffLevel(state, 'PSICOLOGO'),
     ...getMatchBonuses(state, opponent, map),
+    coach: createCoach(opponent.id, coachPlans(state, map)),
   });
   return { ...reachMatchDay(state), selectedMapId: map, liveMatch };
 }

@@ -1,5 +1,6 @@
 // Ida e volta de uma partida contra a casa: montar, simular e fechar. Todos os modos solo passam por aqui.
 import type { LiveMatchState, MapId, MapMeta } from '../../types.ts';
+import { createCoach } from '../coach.ts';
 import { createLiveMatchFromLineups, getOpponentScore, getUserScore, tickLiveMatch } from '../liveMatch.ts';
 import { averageOverall, squadProblem } from './cards.ts';
 import { evoUpgradeMessage } from './cardEvo.ts';
@@ -41,6 +42,7 @@ export function buildUtMatch({ id, mapId, stageLabel, squad, context, rival, elo
     id, mapId, stageLabel, opponent: utClubInfo(rival.id, rival.name, rival.tag, elo, rival.color), userMorale: 70, startRound: 1,
     user: utLineup(squad, 'u', { ...context, week }), rival: utLineup(rival.squad, 'r', { week }).map((u) => ({ ...u, skill: u.skill + shift })),
     ...utTeamwork(mapId, squad, rival.squad, context),
+    coach: createCoach(rival.id),
   });
 }
 

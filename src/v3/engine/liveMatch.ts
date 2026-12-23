@@ -4,16 +4,20 @@ import { findPlan, MAP_LANES, MAP_TACTICAL_PLANS, MAP_UNIT_POSITIONS } from '../
 import { LANE_METRES } from '../data/laneLengths.ts';
 import { OPPONENT_LINEUPS } from '../data/initialState.ts';
 import type {
-  BuyType, CareerState, CircuitStage, ClubInfo, CoachTimeoutSpeech, EmotionalState, HighlightKind, LiveComm, LiveMatchState,
+  BuyType, CareerState, CircuitStage, ClubInfo, CoachChoice, CoachState, CoachTimeoutSpeech, EmotionalState, HighlightKind, LiveComm, LiveMatchState,
   LiveContact, LiveQuickCall, LiveUnit, MapId, MapMeta, PlayerRole, PlayStyleId, RoundEndReason, RoundOrders, Side, TacticalPlan, TeamworkBonus, UnitMatchStats,
   UtilityId, VenueContext, WeaponId,
 } from '../types.ts';
 import {
   clamp, computeClubStrength, computeMapAdvantage, computeTeamRating, getNextOpponent, hashSeed,
 } from './career.ts';
+import {
+  cloneCoach, COACH_CHOICES, coachAfterRound, coachIntermission, coachPp, forceChance, giveOrder, resolveDecision, STYLE_TEMPO, styleOf, takeBuyOrder,
+} from './coach.ts';
+import type { CoachOrder } from './coach.ts';
 import { flashArchitectBonus, headshotBonus, isEntering, playStyleEdge } from './playStyles.ts';
 import { sightLevel } from './sight.ts';
-import { classifyDemoBuy, ctHolds, ctRotationDelay, demoHeadshotRate, demoZoneOf, executeUtility, pickCtSetup, pickTrStrat, sampleFirstContact, sampleFirstZone, trHolds } from './tactics/demoPlaybooks.ts';
+import { classifyDemoBuy, EXECUTE_CLOCK_RANGE, ctHolds, ctRotationDelay, demoHeadshotRate, demoZoneOf, executeUtility, pickCtSetup, pickTrStrat, sampleFirstContact, sampleFirstZone, trHolds } from './tactics/demoPlaybooks.ts';
 import type { DemoBuy, TrStrat, Zone } from './tactics/demoPlaybooks.ts';
 
 // ─── Regras ──────────────────────────────────────────────────────────────────
@@ -360,6 +364,21 @@ export function applyCoachSpeech(
   m.coachSpeechRounds = rounds;
   say(m, 'IGL', [`Coach: “${SPEECH_LINES[speech]}”`]);
   return m;
+}
+
+/** Ordem do banco: forma de jogar, postura econômica ou compra do próximo round. Sem técnico na partida, não muda nada. */
+export function applyCoachOrder(match: LiveMatchState, order: CoachOrder): LiveMatchState {
+  if (!match.coach || match.finished) return match;
+  const m = cloneMatch(match);
+  giveOrder(m, order);
+  return m;
+}
+
+/** Responde a decisão pendente. Escolha que não é dela, ou sem decisão aberta, devolve a mesma partida. */
+export function answerCoachDecision(match: LiveMatchState, choice: CoachChoice, by: 'TECNICO' | 'ASSISTENTE' = 'TECNICO'): LiveMatchState {
+  if (!match.coach?.pending) return match;
+  const m = cloneMatch(match);
+  return resolveDecision(m, choice, by, setTilt) ? m : match;
 }
 
 // ─── Execuções ───────────────────────────────────────────────────────────────
@@ -999,8 +1018,6 @@ function buyLoadout(u: LiveUnit, rng: Rng): void {
 
 /** Dinheiro que paga rifle e colete com capacete. */
 const FULL_BUY_MONEY = 3700;
-/** Vezes em que o time força mesmo podendo juntar. */
-const FORCE_CHANCE = 0.18;
 
 function buyByOrder(u: LiveUnit, order: BuyType, pistolRound: boolean, rng: Rng): void {
   if (order === 'ECO') return;
@@ -1034,7 +1051,7 @@ function buyAsTeam(m: LiveMatchState, side: Side, rng: Rng): void {
   const bonus = nextLossBonus(side === m.userSide ? m.userLossStreak : m.opponentLossStreak);
   const [mine, theirs] = side === 'TR' ? [m.scoreTR, m.scoreCT] : [m.scoreCT, m.scoreTR];
   const noTomorrow = m.round === HALFTIME_AFTER_ROUND || theirs === ROUNDS_TO_WIN - 1 || (mine === ROUNDS_TO_WIN - 1 && ready > 2);
-  const surprise = rng() < FORCE_CHANCE;
+  const surprise = rng() < forceChance(m, side);
   if (ready >= 4 || noTomorrow || surprise) return team.forEach((u) => buyLoadout(u, rng));
   for (const u of team) {
     if (isArmed(u)) {
@@ -1127,26 +1144,35 @@ function startRound(m: LiveMatchState, rng: Rng, orders: RoundOrders = {}): void
   m.coachSpeechRounds = Math.max(0, m.coachSpeechRounds - (m.lastSpeechRound === m.round ? 0 : 1));
   if (m.coachSpeechRounds === 0) m.coachSpeechBonus = 0;
 
+  // Ninguém respondeu a decisão a tempo: vale a do assistente.
+  if (m.coach?.pending) resolveDecision(m, COACH_CHOICES[m.coach.pending.kind].assistant, 'ASSISTENTE', setTilt);
+  const coachBuy = takeBuyOrder(m);
+  const buys: RoundOrders['buy'] = coachBuy && !isPistolRound(m.round) ? { [m.userSide]: coachBuy, ...orders.buy } : orders.buy;
+
   const slot: Record<Side, number> = { TR: 0, CT: 0 };
   for (const u of m.units) {
     if (!u.alive) stripGear(u);
     u.alive = true;
     u.hp = 100;
     u.hasC4 = false;
-    const order = orders.buy?.[u.side];
+    const order = buys?.[u.side];
     if (order) buyByOrder(u, order, isPistolRound(m.round), rng);
   }
-  for (const side of ['TR', 'CT'] as const) if (!orders.buy?.[side]) buyAsTeam(m, side, rng);
+  for (const side of ['TR', 'CT'] as const) if (!buys?.[side]) buyAsTeam(m, side, rng);
 
   // Depois da compra: setup, ritmo e forma dependem dela.
   const setup = pickCtSetup(m.mapId, demoBuyOf(m, 'CT'), tacticsRng);
   m.ctSetupLabel = setup.label;
+  const tempo = { TR: STYLE_TEMPO[styleOf(m, 'TR')], CT: STYLE_TEMPO[styleOf(m, 'CT')] };
+  m.braveAtSec.TR *= tempo.TR.brave;
+  m.braveAtSec.CT *= tempo.CT.brave;
   const fixedSite = userPlan && (getPlanSite(userPlan) ?? (rng() < 0.5 ? 'A' : 'B'));
   const strat = pickTrStrat(m.mapId, demoBuyOf(m, 'TR'), tacticsRng, fixedSite);
   const plan = userPlan ?? planForStrat(m, strat, tacticsRng);
   m.roundPlanId = plan.id;
   m.targetSite = strat.site;
-  m.executeAtClockSec = strat.executeAtClockSec;
+  m.executeAtClockSec = tempo.TR.execute
+    ? clamp(strat.executeAtClockSec + tempo.TR.execute, EXECUTE_CLOCK_RANGE.min, EXECUTE_CLOCK_RANGE.max) : strat.executeAtClockSec;
   m.utilityPending = false;
   // Com plano escolhido, quem dá nome à execução é ele.
   m.trStratLabel = userPlan ? null : strat.label;
@@ -1243,6 +1269,7 @@ function endRound(m: LiveMatchState, winnerSide: Side, reason: RoundEndReason): 
     m.finished = true;
     m.winner = getUserScore(m) >= ROUNDS_TO_WIN ? 'USER' : 'OPPONENT';
   }
+  if (coachAfterRound(m)) say(m, 'IGL', ['Eles mudaram alguma coisa. Fica de olho no ritmo deles.', 'O banco deles mexeu. Não é o mesmo time de antes.']);
 }
 
 const HIGHLIGHT_LABEL: Record<HighlightKind, string> = {
@@ -1435,7 +1462,7 @@ const siteEdge = (m: LiveMatchState): number =>
  */
 function userEdge(m: LiveMatchState): number {
   // A tela estima a chance direto do save, que pode ser anterior a estes campos.
-  const bonus = m.tacticalBonus + (m.antiStratBonus ?? 0) + (m.coachSpeechBonus ?? 0) + (m.roundBonus ?? 0);
+  const bonus = m.tacticalBonus + (m.antiStratBonus ?? 0) + (m.coachSpeechBonus ?? 0) + (m.roundBonus ?? 0) + coachPp(m);
   return ((bonus + playbookEdge(m)) / 100) * 1.6 + ((m.userMorale - 70) / 100) * 0.25;
 }
 
@@ -1755,12 +1782,14 @@ function cloneMatch(m: LiveMatchState): LiveMatchState {
     activeTracers: [...m.activeTracers],
     contacts: (m.contacts ?? []).map((c) => ({ ...c })),
     roundLog: [...m.roundLog],
+    ...(m.coach && { coach: cloneCoach(m.coach) }),
   };
 }
 
 function step(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng): void {
   if (m.roundPhase === 'ended') {
     m.intermissionSec -= dt;
+    coachIntermission(m);
     if (m.intermissionSec > 0) return;
     m.round++;
     if (m.round === HALFTIME_AFTER_ROUND + 1) swapSides(m);
@@ -1955,6 +1984,8 @@ export interface LineupMatchSetup {
   teamwork?: TeamworkBonus;
   rivalTeamwork?: TeamworkBonus;
   playbook?: LiveMatchState['playbook'];
+  /** O banco do usuário. Sem ele a partida corre sem estilo nem decisões. */
+  coach?: CoachState;
   /** Decisões do primeiro round. */
   orders?: RoundOrders;
 }
@@ -2034,6 +2065,7 @@ export function createLiveMatchFromLineups(setup: LineupMatchSetup): LiveMatchSt
     ...(setup.teamwork ? { teamwork: setup.teamwork } : {}),
     ...(setup.rivalTeamwork ? { rivalTeamwork: setup.rivalTeamwork } : {}),
     ...(setup.playbook ? { playbook: setup.playbook } : {}),
+    ...(setup.coach ? { coach: setup.coach } : {}),
     liveComms: [], antiStratBonus: antiStrat?.bonus ?? 0, antiStratLabel: antiStrat?.label ?? null,
     psychologistLevel: setup.psychologistLevel ?? 0, coachSpeechBonus: 0, coachSpeechRounds: 0, lastSpeechRound: null,
     quickCall: null, clutch: null, ecoSide: null, roundKills: [], roundElapsedSec: 0, replayBuffer: [], highlights: [],

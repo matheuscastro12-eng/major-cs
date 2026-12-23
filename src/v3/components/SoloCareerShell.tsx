@@ -1,3 +1,4 @@
+import WatchChoice from "./WatchChoice";
 import { useI18n, td, tk, formatNumber } from "../i18n";
 import * as S from "../engine/solo/soloCareer";
 import { ATTR } from "../engine/career";
@@ -181,6 +182,7 @@ function Week({ s, set }: Panel) {
         <p>
           {fixture ? played ? t("solo.partidaDaSemanaJaJogada") : t("solo.contra", { opponentName: fixture.opponentName, value: crowd ? t("solo.publicoEmVoce", { userPct: crowd.userPct }) : "" }) : t("solo.useAsDuasAcoesDaRotina")}
         </p>
+        {fixture && !played && <WatchChoice />}
         <div className="flex">
           <button
             className="action"
@@ -190,7 +192,7 @@ function Week({ s, set }: Panel) {
               location.hash = "solo/partida";
             }}
           >
-            {s.liveMatch ? t("career.retomarPartida") : t("solo.jogarPartida3d")}
+            {s.liveMatch ? t("career.retomarPartida") : t("landing.jogar")}
           </button>
           <button
             disabled={!!s.liveMatch}

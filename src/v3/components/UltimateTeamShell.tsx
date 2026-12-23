@@ -1,3 +1,4 @@
+import WatchChoice from "./WatchChoice";
 import { t, td } from "../i18n";
 import SeasonBattlesPanel from "./ut/SeasonBattlesPanel";
 import MarketCosmeticsPanel from "./ut/MarketCosmeticsPanel";
@@ -26,6 +27,9 @@ type Props = {
   muted: boolean;
   onToggleMute: () => void;
 };
+/** Abas que começam partida: a escolha de como assistir fica em cima delas. */
+const MATCH_TABS = new Set(["passe", "competitivo", "online", "totw"]);
+
 export default function UT({
   tools,
   s,
@@ -118,6 +122,7 @@ export default function UT({
         <a className="action" href="#ut/partida">{t("career.retomarPartida")}</a>
       )}
       <output>{td(msg)}</output>
+      {MATCH_TABS.has(tab) && <WatchChoice />}
       {tab === "passe" ? (
         <SeasonBattlesPanel s={s} run={run} record={record} />
       ) : tab === "mercado" ? (

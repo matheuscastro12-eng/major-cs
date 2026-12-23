@@ -306,7 +306,7 @@ function FmShell({
         ) : view === "resultado" ? (
           <FmResultScreen s={s} id={sub} />
         ) : view === "pre-jogo" ? (
-          <FmPreMatchScreen s={s} w={w} fixtureKey={sub} onAsk={onAsk} />
+          <FmPreMatchScreen s={s} set={set} w={w} fixtureKey={sub} onAsk={onAsk} />
         ) : page === "olheiros" ? (
           <ScoutingPanel s={s} set={set} />
         ) : page === "vestiario" ? (

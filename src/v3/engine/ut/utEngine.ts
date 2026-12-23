@@ -5,6 +5,7 @@ import { PLAYER_ROLES } from '../../data/realTeams.ts';
 import type { LiveMatchState, MapId, MapMeta, PlayerRole } from '../../types.ts';
 import type { ProfileMatch } from '../profile.ts';
 import { clamp, hashSeed } from '../career.ts';
+import { createCoach } from '../coach.ts';
 import { createLiveMatchFromLineups, getOpponentScore, getUserScore } from '../liveMatch.ts';
 import { readSave, writeSave } from '../storage.ts';
 import type { SaveStorage } from '../storage.ts';
@@ -382,7 +383,7 @@ export function createSquadBattleMatch(state: UtState, battleId: string, mapId?:
     id, mapId: matchMap,
     opponent: utClubInfo(battle.id, battle.clubName, battle.clubTag, state.elo, battle.primaryColor),
     stageLabel: `SQUAD BATTLES • ${battle.difficulty}`, user: utLineup(squad, 'u', { ...chemistryContext(state), week }),
-    rival: utLineup(battle.squad, 'r', { week }), userMorale: 70, startRound: 1,
+    rival: utLineup(battle.squad, 'r', { week }), userMorale: 70, startRound: 1, coach: createCoach(battle.id),
     ...utTeamwork(matchMap, squad, battle.squad, chemistryContext(state)),
   });
 }

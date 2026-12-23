@@ -71,7 +71,7 @@ export function MatchButtons({
         className="action"
         disabled={busy || !!s.liveMatch}
         onClick={live}
-      >{t("ut.jogar3d")}</button>
+      >{t("landing.jogar")}</button>
       <button disabled={busy || !!s.liveMatch} onClick={quick}>
         {busy ? t("ut.simulando") : t("ut.simularRapido")}
       </button>
