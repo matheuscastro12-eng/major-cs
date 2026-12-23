@@ -85,6 +85,14 @@ export class ActorShadowPass {
   private readonly forward = new THREE.Vector3();
   private readonly probe = new THREE.Vector3();
   private readonly shown: boolean[] = [];
+  private readonly pose: number[] = [];
+  private last: number[] = [];
+  private tick = 0;
+  private drawn = false;
+  /** Só para o bench: desliga o passo e o uso no shader, na mesma build. */
+  static enabled = true;
+  /** Quadros entre redesenhos (no máximo). */
+  static every = 2;
 
   private readonly uniforms: ShadowUniforms;
 
@@ -104,39 +112,58 @@ export class ActorShadowPass {
    * pelo recorte da câmera ou pela 1ª pessoa também); os demais ficam fora do passo. `on = false` só desliga o uso no shader.
    */
   render(renderer: THREE.WebGLRenderer, casters: THREE.Object3D, bodies: readonly THREE.Object3D[], view: THREE.Camera, groundY: number, on: boolean): void {
+    on = on && ActorShadowPass.enabled;
     this.uniforms.uActorShadowOn.value = on ? 1 : 0;
-    if (!on) return;
+    if (!on) {
+      this.drawn = false;
+      return;
+    }
+    this.tick++;
     view.getWorldDirection(this.forward);
     const frame = actorShadowFrame(this.sun, actorShadowFocus(view.position, this.forward, groundY, this.metre, this.focus), this.metre, this.size);
+    const shown = this.shown;
+    shown.length = 0;
+    const pose = this.pose;
+    pose.length = 0;
+    for (const body of bodies) {
+      shown.push(body.visible);
+      const at = this.probe.copy(body.position).applyMatrix4(frame.matrix);
+      const inside = at.x > -REACH_MARGIN && at.x < 1 + REACH_MARGIN && at.y > -REACH_MARGIN && at.y < 1 + REACH_MARGIN;
+      if (inside) pose.push(body.position.x, body.position.y, body.position.z, body.rotation.y);
+      body.visible = inside;
+    }
+    pose.push(...frame.matrix.elements);
+    // Redesenha no máximo a cada 2 quadros (30 Hz) e só se alguém no quadrado andou ou o quadrado andou um texel.
+    const moved = pose.length !== this.last.length || pose.some((v, i) => v !== this.last[i]);
+    const due = !this.drawn || (moved && this.tick % ActorShadowPass.every === 0);
+    if (due) {
+      this.last = pose.slice();
+      this.drawn = true;
+      this.draw(renderer, casters, frame);
+    }
+    bodies.forEach((body, i) => { body.visible = shown[i]; });
+  }
+
+  private draw(renderer: THREE.WebGLRenderer, casters: THREE.Object3D, frame: ActorShadowFrame): void {
     this.camera.matrixWorld.copy(frame.view).invert();
     this.camera.matrixWorldInverse.copy(frame.view);
     this.camera.projectionMatrix.copy(frame.projection);
     this.camera.projectionMatrixInverse.copy(frame.projection).invert();
     this.camera.matrixAutoUpdate = false;
     this.camera.matrixWorldAutoUpdate = false;
+    // A matriz só muda junto com a textura: no quadro em que o passo não roda, as duas continuam do anterior.
     this.uniforms.uActorShadowMatrix.value.copy(frame.matrix);
     this.uniforms.uActorShadow.value = this.target.depthTexture!;
-    const shown = this.shown;
-    shown.length = 0;
-    for (const body of bodies) {
-      shown.push(body.visible);
-      const at = this.probe.copy(body.position).applyMatrix4(frame.matrix);
-      body.visible = at.x > -REACH_MARGIN && at.x < 1 + REACH_MARGIN && at.y > -REACH_MARGIN && at.y < 1 + REACH_MARGIN;
-    }
-
     const previous = renderer.getRenderTarget();
     const parent = casters.parent;
     const index = parent ? parent.children.indexOf(casters) : -1;
     const scene = SHADOW_SCENE;
     scene.overrideMaterial = this.depthOnly;
+    // A cena do sol é a identidade, como a raiz da cena principal: as matrizes do quadro já valem aqui.
     scene.add(casters);
-    // A cena do sol é a identidade, como a raiz da cena principal: atualiza só o pose deste quadro.
-    casters.updateMatrixWorld(true);
     renderer.setRenderTarget(this.target);
     renderer.clear(false, true, false);
-    // Chamado logo depois do desenho principal: com o mesmo número de quadro o three não sobe de novo
-    // o esqueleto de cada corpo (uma textura por corpo), que custava mais que o passo inteiro.
-    renderer.info.render.frame -= 1;
+    reuseFrameNumber(renderer);
     renderer.render(scene, this.camera);
     scene.remove(casters);
     if (parent) {
@@ -145,7 +172,6 @@ export class ActorShadowPass {
       casters.parent = parent;
     }
     renderer.setRenderTarget(previous);
-    bodies.forEach((body, i) => { body.visible = shown[i]; });
   }
 
   dispose(): void {
@@ -153,6 +179,18 @@ export class ActorShadowPass {
     this.target.dispose();
     this.depthOnly.dispose();
   }
+}
+
+/**
+ * TRUQUE, depende da ordem em matchScene.ts: o passo roda LOGO DEPOIS de `renderer.render(scene, camera)`.
+ * Cada `render()` soma 1 em `info.render.frame`, e o three sobe de novo o esqueleto de cada SkinnedMesh
+ * (uma textura por corpo) quando o número muda. Voltando 1 aqui, o passo usa o mesmo número do desenho
+ * principal e reaproveita o esqueleto que ele acabou de subir. Se o passo for para antes do desenho
+ * principal, ele passa a usar o esqueleto do quadro anterior; se houver outro `render()` entre os dois,
+ * o envio duplicado volta. `playerShadow.test.ts` confere a ordem.
+ */
+export function reuseFrameNumber(renderer: { info: { render: { frame: number } } }): void {
+  renderer.info.render.frame -= 1;
 }
 
 const SHADOW_SCENE = new THREE.Scene();

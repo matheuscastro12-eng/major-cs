@@ -1,6 +1,7 @@
 import * as THREE from 'three';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { ACTOR_SHADOW_RANGE_M, actorShadowFocus, actorShadowFrame } from './playerShadow.ts';
+import { ACTOR_SHADOW_RANGE_M, actorShadowFocus, actorShadowFrame, reuseFrameNumber } from './playerShadow.ts';
 
 const SUN = new THREE.Vector3(0.6, 0.82, -0.4).normalize();
 const METRE = 40;
@@ -58,5 +59,18 @@ describe('sombra dos jogadores', () => {
     expect(flat.x / METRE).toBeCloseTo(9, 6);
     const down = actorShadowFocus(new THREE.Vector3(0, 1.7 * METRE, 0), new THREE.Vector3(0.01, -1, 0).normalize(), 0, METRE);
     expect(down.x / METRE).toBeCloseTo(2, 6);
+  });
+
+  it('o passo roda logo depois do desenho principal (reuseFrameNumber depende disso)', () => {
+    const src = readFileSync(new URL('./matchScene.ts', import.meta.url), 'utf8');
+    const main = src.indexOf('renderer.render(scene, camera);');
+    const pass = src.indexOf('renderActorShadow(', main);
+    expect(main).toBeGreaterThan(0);
+    expect(pass).toBeGreaterThan(main);
+    // Nenhum outro render() entre os dois.
+    expect(src.slice(main + 1, pass)).not.toMatch(/renderer\.render\(/);
+    const renderer = { info: { render: { frame: 41 } } };
+    reuseFrameNumber(renderer);
+    expect(renderer.info.render.frame).toBe(40);
   });
 });

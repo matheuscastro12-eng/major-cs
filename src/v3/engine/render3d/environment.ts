@@ -141,9 +141,12 @@ const LIGHT_BODY = /* glsl */ `
         + step(z, texture2D(uActorShadow, s.xy + vec2(0.6, -0.6) * texel).r)
         + step(z, texture2D(uActorShadow, s.xy + vec2(-0.6, 0.6) * texel).r)
         + step(z, texture2D(uActorShadow, s.xy + vec2(0.6, 0.6) * texel).r);
-      float keep = 1.0 - (1.0 - lit * 0.25) * reach * 0.9;
-      reflectedLight.directDiffuse *= keep;
-      reflectedLight.directSpecular *= keep;
+      float shade = (1.0 - lit * 0.25) * reach;
+      reflectedLight.directDiffuse *= 1.0 - shade * 0.9;
+      reflectedLight.directSpecular *= 1.0 - shade * 0.9;
+      // O sol direto é só parte da luz do chão (o resto é o céu pré-calculado): sem tirar um pouco do
+      // indireto, a sombra quase não aparece. Onde o mapa já está na sombra, o céu pré-calculado já é baixo.
+      reflectedLight.indirectDiffuse *= 1.0 - shade * 0.35 * smoothstep(0.3, 0.9, baked.r);
     }
   }
 }
