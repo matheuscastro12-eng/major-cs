@@ -1404,7 +1404,7 @@ function registerKill(
  * estes valores foram medidos em simulação com times iguais para o TR vencer perto de 50 − ctBias %.
  */
 const SIDE_CORRECTION: Record<MapId, number> = {
-  de_mirage: .13, de_inferno: .19, de_dust2: .05, de_ancient: .1, de_anubis: .135, de_nuke: .255, de_train: .185,
+  de_mirage: .13, de_inferno: .19, de_dust2: .19, de_ancient: .22, de_anubis: .135, de_nuke: .255, de_train: .2,
 };
 
 /**
@@ -1416,6 +1416,18 @@ const HOLDER_LOGIT: Record<MapId, number> = {
 };
 const holderEdge = (m: LiveMatchState): number =>
   (m.c4State === 'planted' ? 1 : m.roundPhase === 'execute' ? -1 : 0) * HOLDER_LOGIT[m.mapId];
+
+/**
+ * O caminho até cada bomb não pesa igual: em vários mapas uma execução plantava quase o dobro da outra.
+ * O alvo já sai da divisão de plants das demos, então as duas precisam plantar na mesma proporção.
+ * Em logit a favor do TR na execução de cada bomb, medido em simulação até as duas plantarem como as demos.
+ */
+const SITE_LOGIT: Record<MapId, Record<'A' | 'B', number>> = {
+  de_mirage: { A: 0, B: 0 }, de_inferno: { A: -.5, B: .5 }, de_dust2: { A: .9, B: -.9 }, de_ancient: { A: -.6, B: .6 },
+  de_anubis: { A: 0, B: 0 }, de_nuke: { A: 0, B: 0 }, de_train: { A: -.35, B: .35 },
+};
+const siteEdge = (m: LiveMatchState): number =>
+  m.roundPhase === 'execute' && m.c4State === 'carried' ? SITE_LOGIT[m.mapId][m.targetSite] : 0;
 
 /**
  * Vantagem do usuário em logit, por duelo. Os fatores foram medidos em simulação: um plano de +8%
@@ -1478,7 +1490,7 @@ function duel(m: LiveMatchState, tr: LiveUnit, ct: LiveUnit, d: number, throughS
     + (WEAPONS[tr.weapon].power - WEAPONS[ct.weapon].power) * 1.8
     // Quem espera parado acerta primeiro.
     + (tr.progress < 1 ? -HOLD_LOGIT : HOLD_LOGIT) - (ct.progress < 1 ? -HOLD_LOGIT : HOLD_LOGIT)
-    - SIDE_CORRECTION[m.mapId] + holderEdge(m) + (isPistolRound(m.round) ? PISTOL_LOGIT : 0)
+    - SIDE_CORRECTION[m.mapId] + holderEdge(m) + siteEdge(m) + (isPistolRound(m.round) ? PISTOL_LOGIT : 0)
     + ((tr.tilt - ct.tilt) / 100) * TILT_LOGIT
     + (m.userSide === 'TR' ? 1 : -1) * (userEdge(m) + (teamworkEdge(m, m.teamwork, mine, enemy) / 100) * 1.6 + ultimateEdge(m, mine, enemy, throughSmoke));
   // Quem está com as mãos na bomba não atira de volta.
