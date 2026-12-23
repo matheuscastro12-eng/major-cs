@@ -239,6 +239,11 @@ export const ctRotationDelay = (mapId: DemoMapId, site: Bomb): number => getDemo
 
 // ─── TR ──────────────────────────────────────────────────────────────────────
 
+/** Callouts em que o TR está aos 20 s de round em cada zona e que existem no mapa. */
+export function trHolds(mapId: MapId, zone: Zone): DemoShare[] {
+  return (getDemoPlaybook(mapId).tr.earlyPresence[zone] ?? []).filter((h) => h.k !== 'TSpawn' && h.share >= 0.02 && nodesOf(mapId).has(h.k));
+}
+
 const DEMO_ROUND_SECONDS = 115;
 /** Do começo do execute ao fim do plant na engine, em segundos: a mediana medida em simulação para cada bomb. */
 const EXECUTE_LEAD_SECONDS: Record<MapId, Record<Bomb, number>> = {
@@ -270,6 +275,17 @@ export function samplePlantTime(mapId: DemoMapId, site: Bomb, rng: Rng, tempo?: 
   const cdf = (sec: number) => interpolate(curve.map(([p, s]) => [s, p]), sec);
   const [lo, hi] = tempo ? TEMPO_RANGE[tempo].map(cdf) : [0.1, 0.9];
   return interpolate(curve, lo + (hi - lo) * rng());
+}
+
+/** Segundo do round em que sai o primeiro contato, pela distribuição real do mapa. */
+export const sampleFirstContact = (mapId: DemoMapId, rng: Rng): number =>
+  interpolate(curveOf(getDemoPlaybook(mapId).combat.firstContactSec), 0.05 + 0.9 * rng());
+
+/** Zona do mapa em que sai o primeiro contato, na proporção das demos. */
+export function sampleFirstZone(mapId: DemoMapId, rng: Rng): Zone {
+  const zones: Zone[] = ['A', 'M', 'B'];
+  const share = getDemoPlaybook(mapId).combat.firstContactZone;
+  return zones[weightedIndex(rng, zones.map((zone) => share[zone] ?? 0))];
 }
 
 /** Relógio regressivo em que o execute precisa começar para plantar naquele tempo, dentro de uma faixa jogável. */

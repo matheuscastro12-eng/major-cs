@@ -158,7 +158,9 @@ export function redactMatch(view: LiveMatchState, secrets: SeatSecrets): LiveMat
   const plan = findPlan(view.mapId, secrets.planId);
   const planted = view.c4State !== 'carried';
   return {
-    ...view, rngState: 0, replayBuffer: [], highlights: [],
+    ...view, rngState: 0,
+    // A hora e a zona em que cada lado pretende brigar são segredo dos dois.
+    braveAtSec: undefined, firstZone: undefined, shuffleInSec: undefined, trSaving: attacking ? view.trSaving : undefined, replayBuffer: [], highlights: [],
     units: view.units.map((u, i) => (i < 5 ? u : hideEnemy(u))),
     activePlanId: plan?.id ?? null, activeCalloutLabel: plan?.name ?? null, tacticalBonus: plan?.winProbBonus ?? 0,
     roundPlanId: attacking ? view.roundPlanId : '',

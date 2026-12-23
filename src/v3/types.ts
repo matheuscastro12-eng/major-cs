@@ -288,6 +288,8 @@ export interface LiveUnit {
   route: string[];
   /** Força no duelo, 0..100. */
   skill: number;
+  /** Dia bom ou ruim nesta partida, em pontos de skill. */
+  form?: number;
   /** Sem idade, a pressão da arena é neutra para o jogador. */
   age?: number;
   /** Quanto um golpe ruim pesa no humor. Sem ele, 1. */
@@ -442,6 +444,22 @@ export interface LiveMatchState {
   retakeAtC4Sec: number | null;
   plantProgressSec: number;
   defuseProgressSec: number;
+  /** Quem está com a mão na bomba. null = ninguém. */
+  defuserId?: string | null;
+  /** O CT soltou o defuse e segura o ângulo por estes segundos, esperando o TR que ouviu o clique. */
+  defuseHoldSec?: number;
+  /** Toques falsos já dados neste round. */
+  defuseTaps?: number;
+  /** O TR desistiu do round e guarda as armas. */
+  trSaving?: boolean;
+  /** A retomada parou de esperar os companheiros. */
+  retakeGo?: boolean;
+  /** Segundo do round em que cada lado para de respeitar a mira do outro e abre os ângulos. */
+  braveAtSec?: Record<Side, number>;
+  /** Zona do mapa que briga primeiro neste round: nas outras, os dois lados esperam mais. */
+  firstZone?: 'A' | 'M' | 'B';
+  /** Segundos até alguém trocar de posição enquanto o round está parado. */
+  shuffleInSec?: number;
   smokeTimerSec: number;
   molotovTimerSec: number;
   tracerTimerSec: number;

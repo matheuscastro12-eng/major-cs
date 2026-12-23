@@ -177,7 +177,8 @@ describe('granadas da execução', () => {
       thrown++;
       expect(m.activeSmokes.length).toBeGreaterThan(0);
       const site = MAP_UNIT_POSITIONS[id][m.targetSite === 'A' ? 'siteA' : 'siteB'];
-      const left = m.units.filter((u) => u.alive && u.side === 'TR').map((u) => {
+      // Conta quem estava vivo no lançamento: alguém pode cair nesse mesmo instante.
+      const left = m.units.filter((u, i) => before.units[i].alive && u.side === 'TR').map((u) => {
         const path = [u.originLandmark, u.targetLandmark, ...findPath(id, u.targetLandmark, site)];
         return path.slice(1).reduce((sum, to, k) => sum + laneMetres(id, path[k], to) * (k ? 1 : 1 - u.progress), 0);
       }).sort((a, b) => a - b);
