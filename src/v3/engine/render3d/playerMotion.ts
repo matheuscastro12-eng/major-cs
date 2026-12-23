@@ -311,7 +311,8 @@ export class ActorMotion implements ActorState {
       const y = this.standing(p);
       if (y !== null) return { ...p, ground: y };
     }
-    return { ...centre, ground: low };
+    // Bota ainda no ressalto de cima: fica na altura do corredor até passar por ele.
+    return { ...centre, ground: solidAt(centre, solids, thin) ? low : centre.y };
   }
 
   /** Aplica a abertura lateral até onde há chão: na beirada, fecha de volta para o meio do corredor. */
@@ -662,8 +663,17 @@ const PLAN_CHECKS = 24;
 const FAILED_M = 1.2;
 /** Os dois no lugar e ainda sem se ver por este tempo: o corpo não coube no ponto combinado. */
 const BLIND_SECONDS = 0.3;
+/** Raio da smoke que tapa a visão. A borda, mais rala, deixa ver a silhueta. */
+const SMOKE_BLOCK_M = 3.2;
 /** Folga da linha de visão: um passo para o lado não pode esconder o outro. */
 const OPEN_MARGIN_M = 0.4;
+
+/** Distância de um ponto ao trecho entre dois pés. */
+function segmentGap(p: Point3, q: Point3, c: Point3): number {
+  const [dx, dy, dz] = [q.x - p.x, q.y - p.y, q.z - p.z];
+  const t = clamp(((c.x - p.x) * dx + (c.y - p.y) * dy + (c.z - p.z) * dz) / (dx * dx + dy * dy + dz * dz || 1), 0, 1);
+  return Math.hypot(p.x + dx * t - c.x, p.y + dy * t - c.y, p.z + dz * t - c.z);
+}
 
 /**
  * Onde os dois se encontram: o par de posições com visão limpa que menos faz andar. Quem estava parado cede menos,
@@ -781,9 +791,11 @@ export function pointsAhead(nav: NavPaths, from: LanePosition, goal: Pick<Motion
 }
 
 /** Mira de tiro: a cabeça do alvo se dá para vê-la; senão o ponto visível mais perto dele, para a bala não sair contra a parede da cara. */
-export function engageLook(shooter: ActorMotion, target: ActorMotion, nav: NavPaths, solids: SolidIndex, metre: number): Point3 {
+export function engageLook(
+  shooter: ActorMotion, target: ActorMotion, nav: NavPaths, solids: SolidIndex, metre: number, inView = canSee(shooter.at, target.at, solids, metre),
+): Point3 {
   const head = { x: target.at.x, y: target.at.y + (HEAD_HEIGHT_M - target.crouch * CROUCH_DROP_M) * metre, z: target.at.z };
-  if (canSee(shooter.at, target.at, solids, metre) || !shooter.lane || !target.lane) return head;
+  if (inView || !shooter.lane || !target.lane) return head;
   return pathLook(shooter.at, pointsAhead(nav, shooter.lane, { lane: { ...target.lane }, route: [] }, metre), solids, metre) ?? head;
 }
 
@@ -888,9 +900,11 @@ export class SquadMotion {
   }
 
   /** Marca onde cada contato acontece, assim que ele é anunciado: a tela tem um segundo para abrir o ângulo antes do tiro. */
-  private stageContacts(m: { units: readonly LiveUnit[]; contacts?: readonly LiveContact[] }, time: number, dt: number): void {
+  private stageContacts(m: { units: readonly LiveUnit[]; contacts?: readonly LiveContact[]; activeSmokes?: readonly string[] }, time: number, dt: number): void {
     const { actors, nav, metre, solids } = this;
     const contacts = m.contacts ?? [];
+    const smokes = (m.activeSmokes ?? []).map((name) => nav.node(name));
+    const outOfSmoke = (p: Point3, q: Point3) => smokes.every((c) => segmentGap(p, q, c) > SMOKE_BLOCK_M * metre);
     // Vale enquanto o contato existe. Depois ele segura o ângulo um instante, mas um contato novo passa na frente.
     const live = (i: number) => contacts.some((c) => (c.tr === i && c.ct === actors[i].stage?.foe) || (c.ct === i && c.tr === actors[i].stage?.foe));
     for (const a of actors) if (a.stage && a.stage.until < time) a.stage = null;
@@ -902,7 +916,7 @@ export class SquadMotion {
       if (!live(c.ct)) b.stage = null;
       const key = c.tr * 16 + c.ct;
       if (a.stage?.foe === c.ct && b.stage?.foe === c.tr) {
-        const waiting = a.motion.remaining < 0.3 && b.motion.remaining < 0.3 && !this.inView(a.motion.at, b.motion.at);
+        const waiting = a.motion.remaining < 0.3 && b.motion.remaining < 0.3 && !(this.inView(a.motion.at, b.motion.at) && outOfSmoke(a.motion.at, b.motion.at));
         a.blindFor = waiting ? a.blindFor + dt : 0;
         if (a.blindFor > BLIND_SECONDS) {
           const spot = ({ from, to, t }: LanePosition): Point3 => nav.at(from, to, t);
@@ -920,14 +934,18 @@ export class SquadMotion {
         lane: actor.stage?.lane ?? { ...actor.motion.lane! }, fixed: actor.stage !== null, holding: m.units[i].progress >= 1,
       });
       const sees = (p: Point3, q: Point3) => canSee(p, q, solids, metre) && (this.clear?.(p, q) ?? true);
+      const clean = (p: Point3, q: Point3) => outOfSmoke(p, q) && sees(p, q);
       const from = [side(a, c.tr), side(b, c.ct)] as const;
       // O corpo ainda vem atrás da simulação e não acha linha: marca o encontro onde a simulação já está.
       // Sem linha agora, tenta de novo daqui a pouco: os corpos ainda andam, e a busca inteira por quadro travaria a tela.
       if ((this.retryAt.get(key) ?? 0) > time) continue;
       this.retryAt.set(key, time + PLAN_RETRY_SECONDS);
       const failed = this.failed.get(key);
-      const plan = planContact(...from, nav, metre, sees, OPEN_REACH_LIMIT_M, failed) ?? planContact(...from, nav, metre, sees, FAR_REACH_M, failed)
-        ?? planContact({ ...from[0], lane: a.stage?.lane ?? a.goal ?? from[0].lane }, { ...from[1], lane: b.stage?.lane ?? b.goal ?? from[1].lane }, nav, metre, sees, OPEN_REACH_LIMIT_M, failed);
+      const behind = [{ ...from[0], lane: a.stage?.lane ?? a.goal ?? from[0].lane }, { ...from[1], lane: b.stage?.lane ?? b.goal ?? from[1].lane }] as const;
+      const search = (view: typeof sees) => planContact(...from, nav, metre, view, OPEN_REACH_LIMIT_M, failed)
+        ?? planContact(...from, nav, metre, view, FAR_REACH_M, failed) ?? planContact(...behind, nav, metre, view, OPEN_REACH_LIMIT_M, failed);
+      // Com smoke no caminho, abre por fora dela. Sem outro jeito, a briga é através dela mesmo.
+      const plan = search(clean) ?? (smokes.length ? search(sees) : null);
       if (!plan) continue;
       a.stage ??= { lane: plan[0], foe: c.ct, until };
       b.stage ??= { lane: plan[1], foe: c.tr, until };
@@ -994,7 +1012,7 @@ export class SquadMotion {
     return openLook(at, p ? Math.atan2(p.x - at.x, p.z - at.z) : a.yaw.value, solids, metre) ?? a.look;
   }
 
-  update(m: { mapId: MapId; units: readonly LiveUnit[]; roundPhase: RoundPhase; roundElapsedSec: number; targetSite: 'A' | 'B'; c4State: string; c4Site?: 'A' | 'B'; contacts?: readonly LiveContact[] }, step: SquadStep): void {
+  update(m: { mapId: MapId; units: readonly LiveUnit[]; roundPhase: RoundPhase; roundElapsedSec: number; targetSite: 'A' | 'B'; c4State: string; c4Site?: 'A' | 'B'; contacts?: readonly LiveContact[]; activeSmokes?: readonly string[] }, step: SquadStep): void {
     const { nav, solids, metre, actors } = this;
     const { dt, time, clock, frame } = step;
     const trail = frame ? null : tradeSpacing(m.units);
@@ -1048,7 +1066,7 @@ export class SquadMotion {
       if ((this.tick + i) % LOOK_EVERY === 0) a.spot = a.knife ? -1 : this.spotted(m.units, i);
       const eyed = target >= 0 ? target : stage && m.units[stage.foe]?.alive ? stage.foe : a.spot >= 0 && m.units[a.spot]?.alive ? a.spot : -1;
       if (eyed >= 0 && actors[eyed]?.motion.lane) {
-        a.look = engageLook(a.motion, actors[eyed].motion, nav, solids, metre);
+        a.look = engageLook(a.motion, actors[eyed].motion, nav, solids, metre, eyed === stage?.foe ? facing : this.inView(at, actors[eyed].motion.at));
       } else if (first || !a.look || (this.tick + i) % LOOK_EVERY === 0) {
         // Na espera ele se desloca de lado ou de costas, sem tirar a mira do ângulo.
         const moving = !arrived || (!waiting && a.motion.remaining > 0.8);

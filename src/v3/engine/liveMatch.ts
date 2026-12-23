@@ -926,7 +926,7 @@ function registerKill(
  * estes valores foram medidos em simulação com times iguais para o TR vencer perto de 50 − ctBias %.
  */
 const SIDE_CORRECTION: Record<MapId, number> = {
-  de_mirage: 0.195, de_inferno: 0.262, de_dust2: -0.047, de_ancient: 0.297, de_anubis: 0.245, de_nuke: 0.364, de_train: 0.16,
+  de_mirage: 0.208, de_inferno: 0.222, de_dust2: -0.016, de_ancient: 0.298, de_anubis: 0.258, de_nuke: 0.377, de_train: 0.219,
 };
 
 /**
@@ -1006,6 +1006,8 @@ function duel(m: LiveMatchState, tr: LiveUnit, ct: LiveUnit, d: number, throughS
 const CONTACT_SECONDS: Record<1 | 2, number> = { 1: 1.6, 2: 0.95 };
 /** Inícios de contato por segundo com o outro à vista: ninguém fica se encarando. */
 const SEEN_RATE = 4;
+/** Smoke no meio: quase ninguém atira sem ver. */
+const SMOKE_RATE = 0.03;
 /** Quem precisa abrir o ângulo escolhe a hora: a pressa cai com a distância. */
 const peekRate = (d: number, range: number): number => Math.max(0.35, 0.6 - 0.3 * (d / range));
 
@@ -1019,7 +1021,10 @@ function fightContacts(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng): 
     if (c.in <= 0) {
       if (sightLevel(meta, tr, ct) === 0) continue;
       const [a, b] = [getUnitPosition(tr, meta), getUnitPosition(ct, meta)];
-      duel(m, tr, ct, distance(a, b), crossesSmoke(m, a, b, meta), rng);
+      const smoke = crossesSmoke(m, a, b, meta);
+      // A smoke caiu no meio da briga: os dois param de se ver e ela acaba.
+      if (smoke && !c.smoked) continue;
+      duel(m, tr, ct, distance(a, b), smoke, rng);
       c.left--;
       c.in = 0.4 + rng() * 0.45;
     }
@@ -1047,8 +1052,8 @@ function resolveCombat(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng): 
       // Entra na briga de outro só quem já está vendo.
       if (sight === 0 || (sight === 1 && (d > range * 2 || busy(i) + busy(j) > 0))) continue;
       const smoke = crossesSmoke(m, a, b, meta);
-      const rate = (sight === 2 ? SEEN_RATE : peekRate(d, range)) * (smoke ? 0.12 : 1);
-      if (rng() < 1 - Math.exp(-rate * dt)) contacts.push({ tr: i, ct: j, in: CONTACT_SECONDS[sight], left: 1 + Math.floor(rng() * 4) });
+      const rate = (sight === 2 ? SEEN_RATE : peekRate(d, range)) * (smoke ? SMOKE_RATE : 1);
+      if (rng() < 1 - Math.exp(-rate * dt)) contacts.push({ tr: i, ct: j, in: CONTACT_SECONDS[sight], left: 1 + Math.floor(rng() * 4), ...(smoke && { smoked: true }) });
     }
   }
 }

@@ -129,3 +129,32 @@ describe('contato', () => {
     });
   });
 });
+
+describe('smoke no meio da briga', () => {
+  /** Partida parada num contato prestes a atirar, com um ponto de smoke exatamente entre os dois. */
+  const facing = () => {
+    const meta = metaOf('de_mirage');
+    let m = live('de_mirage');
+    for (let i = 0; i < 5 * 300 && !(m.contacts?.length && m.roundPhase !== 'ended'); i++) m = tickLiveMatch(m, 0.2, meta);
+    const c = m.contacts![0];
+    const [a, b] = [m.units[c.tr], m.units[c.ct]].map((u) => getUnitPosition(u, meta));
+    const middle = { ...meta.landmarks.BombsiteA, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 };
+    const due = { ...m, contacts: [{ ...c, in: 0.05, left: 3 }] };
+    return { due, meta: { ...meta, landmarks: { ...meta.landmarks, Meio: middle } } as MapMeta };
+  };
+  const shotsAfter = (m: LiveMatchState, meta: MapMeta) => tickLiveMatch(m, 0.2, meta).activeTracers.filter((t) => !m.activeTracers.includes(t)).length;
+
+  it('sem smoke o tiro sai; com smoke entre os dois o contato acaba sem tiro', () => {
+    const { due, meta } = facing();
+    expect(shotsAfter(due, meta)).toBeGreaterThan(0);
+    const smoked = { ...due, activeSmokes: ['Meio'], smokeTimerSec: 10 };
+    expect(shotsAfter(smoked, meta)).toBe(0);
+    expect((tickLiveMatch(smoked, 0.2, meta).contacts ?? []).some((c) => !c.smoked)).toBe(false);
+  });
+
+  it('quem já atirava às cegas pela smoke continua', () => {
+    const { due, meta } = facing();
+    const blind = { ...due, activeSmokes: ['Meio'], smokeTimerSec: 10, contacts: due.contacts.map((c) => ({ ...c, smoked: true })) };
+    expect(shotsAfter(blind, meta)).toBeGreaterThan(0);
+  });
+});

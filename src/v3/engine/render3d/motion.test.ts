@@ -194,6 +194,25 @@ describe('câmera', () => {
 });
 
 describe('briga na tela', () => {
+  it('a mira vai para o adversário que a parede desenhada deixa ver, mesmo quando as caixas negam', () => {
+    const { nav, metre, solids } = mirage;
+    const base = live('de_mirage');
+    const place = (i: number, name: string) => ({ ...base.units[i], originLandmark: name, targetLandmark: name, progress: 1, route: [] });
+    const [tr, ct] = [base.units.findIndex((u) => u.side === 'TR'), base.units.findIndex((u) => u.side === 'CT')];
+    const units = base.units.map((u, i) => (i === tr ? place(i, 'TopofMid') : i === ct ? place(i, 'BombsiteB') : { ...u, alive: false }));
+    const squad = new SquadMotion(units.length, nav, solids, metre, () => true);
+    const m = { ...base, units, roundPhase: 'execute' as const, contacts: [{ tr, ct, in: 1, left: 1 }] };
+    expect(canSee(nav.node('TopofMid'), nav.node('BombsiteB'), solids, metre)).toBe(false);
+    for (let i = 0; i < 60 * 2; i++) {
+      if (i) for (const [a, b] of [[tr, ct], [ct, tr]]) squad.engage(a, b, 9);
+      squad.update(m, { dt: 1 / 60, time: i / 60, clock: i / 60 });
+    }
+    for (const [me, foe] of [[tr, ct], [ct, tr]].map((pair) => pair.map((i) => squad.actors[i]))) {
+      const yaw = Math.atan2(foe.motion.at.x - me.motion.at.x, foe.motion.at.z - me.motion.at.z);
+      expect(Math.abs(angleDelta(me.yaw.value, yaw))).toBeLessThan(0.1);
+    }
+  });
+
   it('encontro que não deu visão é remarcado em outro ponto', () => {
     const { nav, solids, metre } = mirage;
     const sees = (p: { x: number; y: number; z: number }, q: { x: number; y: number; z: number }) => canSee(p, q, solids, metre);

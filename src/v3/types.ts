@@ -39,6 +39,8 @@ export interface LiveContact {
   in: number;
   /** Trocas que ainda cabem neste contato. */
   left: number;
+  /** Tiro às cegas: o contato já nasceu com smoke no meio. */
+  smoked?: boolean;
 }
 
 export interface MapMeta {

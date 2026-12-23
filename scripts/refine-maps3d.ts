@@ -27,6 +27,18 @@ const PASSES = 4;
 const LASCA = 1.6;
 /** O mesmo para o grupo de folhas pequenas ligadas entre si. */
 const PATCH = 6;
+/** Folha torta (fora do prumo e do esquadro do mapa) de borda solta: até esta área é caco encostado na parede. */
+const CROOKED = 9;
+/** Montinho inteiro de folhas tortas, mesmo colado na parede ou no piso, até esta área. */
+const HEAP = 60;
+/** Buraco que um montinho deixa ao sair é fechado até esta largura, em células. */
+const SCAR = 5;
+/** Vão entre dois pisos da mesma altura, em células, que ganha uma ponte. */
+const BRIDGE = 1.6;
+/** Fenda mais estreita que isto, em células, é tapada. */
+const SLIT = 1;
+/** Fenda com mais lados que isto fica como está. */
+const SLIT_SIDES = 48;
 /** Calombo colado num plano grande que é achatado. */
 const BUMP = 11;
 /** Pedaço solto no alto que é descartado. */
@@ -41,7 +53,7 @@ const unit = (v: V3): V3 => {
 
 interface Plane { n: V3; d: number; area: number }
 
-function refine(mapId: MapId): void {
+function refine(mapId: MapId, last: boolean): void {
   const file = readFileSync(`${DIR}${mapId}.bin`);
   const buffer = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer;
   const [nv, nt] = new Uint32Array(buffer, 0, 2);
@@ -244,19 +256,39 @@ function refine(mapId: MapId): void {
   };
   const unitArea = cell * cell;
 
+  // Direções de parede que o mapa usa de verdade, em fatias de 5 graus.
+  const slices = new Float64Array(36);
+  const slice = (n: V3) => Math.round((Math.atan2(n[2], n[0]) * 36) / Math.PI + 72) % 36;
+  for (let t = 0; t < nt; t++) if (Math.abs(normals[t * 3 + 1]) < 0.15) slices[slice(normalOf(t))] += areas[t];
+  const walls = slices.reduce((x, y) => x + y, 0);
+  const crooked = (t: number): boolean => {
+    const n = region[t] === NONE ? normalOf(t) : planes[region[t]].n;
+    if (Math.abs(n[1]) > 0.93) return false;
+    if (Math.abs(n[1]) > 0.15) return true;
+    const k = slice(n);
+    return slices[(k + 35) % 36] + slices[k] + slices[(k + 1) % 36] < walls * 0.03;
+  };
   // Lasca: folha pequena com borda solta, ou grupinho isolado delas. É resto de grade, mato e cano que a redução amassou.
-  const spare = (t: number) => sizeOf(t) < unitArea * PATCH && normals[t * 3 + 1] < 0.85;
+  const shard = (t: number) => sizeOf(t) < unitArea * CROOKED && crooked(t);
+  const spare = (t: number) => shard(t) || (sizeOf(t) < unitArea * PATCH && normals[t * 3 + 1] < 0.85);
   const cluster = new Float64Array(nt);
   for (const { members, area } of groups(spare)) for (const m of members) cluster[m] = area;
   for (let peeled = true; peeled;) {
     peeled = false;
     for (let t = 0; t < nt; t++) {
-      if (gone[t] || !spare(t) || (sizeOf(t) > unitArea * LASCA && cluster[t] > unitArea * PATCH)) continue;
+      if (gone[t] || !spare(t) || (!shard(t) && sizeOf(t) > unitArea * LASCA && cluster[t] > unitArea * PATCH)) continue;
       const loose = [0, 1, 2].some((k) => edges.get(edge(tri[t * 3 + k], tri[t * 3 + (k + 1) % 3]))!.filter((o) => !gone[o]).length < 2);
       if (!loose) continue;
       gone[t] = 1;
       peeled = true;
     }
+  }
+  // Montinho torto inteiro: sai de uma vez, e a cicatriz é fechada junto com as fendas.
+  const heaps = groups(shard).filter(({ area }) => area <= unitArea * HEAP).map(({ members }) => members);
+  const scar = new Set<number>();
+  for (const m of heaps.flat()) {
+    gone[m] = 1;
+    for (let k = 0; k < 3; k++) scar.add(edge(tri[m * 3 + k], tri[m * 3 + (k + 1) % 3]));
   }
   // Pedaço sem ligação com nada: caco em qualquer altura, ou placa solta acima de quem anda.
   for (const { members, area } of groups(() => true)) {
@@ -289,26 +321,246 @@ function refine(mapId: MapId): void {
       else if (turn < -0.95 && Math.abs(dot(n, at(tri[m * 3])) - d) < cell * 0.3) gone[m] = 1;
     }
   }
-  const keep = Array.from({ length: nt }, (_, t) => t).filter((t) => !gone[t]);
+  /** Tapa as fendas: laço estreito de bordas soltas entre faces que olham para o mesmo lado. */
+  function closeSlits(alive: number[], closed: Set<number>): { v: number[]; region: number }[] {
+    const count = new Map<number, number>();
+    const owner = new Map<number, { t: number; a: number; b: number }>();
+    const way = (a: number, b: number) => a * fans.length + b;
+    for (const t of alive) for (let k = 0; k < 3; k++) {
+      const [a, b] = [tri[t * 3 + k], tri[t * 3 + (k + 1) % 3]];
+      if (a === b) continue;
+      count.set(way(a, b), (count.get(way(a, b)) ?? 0) + 1);
+      owner.set(way(a, b), { t, a: idx[t * 3 + k], b: idx[t * 3 + (k + 1) % 3] });
+    }
+    // A borda da fenda corre no sentido contrário ao da face vizinha.
+    const ways = new Map<number, number[]>();
+    for (const [key, n] of count) {
+      const [a, b] = [Math.floor(key / fans.length), key % fans.length];
+      if ((count.get(way(b, a)) ?? 0) >= n) continue;
+      const list = ways.get(b);
+      if (list) list.push(a); else ways.set(b, [a]);
+    }
+    const used = new Set<number>();
+    const out: { v: number[]; region: number }[] = [];
+    const cross = (a: V3, b: V3, c: V3): V3 => {
+      const [u, w]: V3[] = [[b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]];
+      return [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+    };
+    for (const [start, firsts] of ways) for (const first of firsts) {
+      if (used.has(way(start, first))) continue;
+      let loop = [start];
+      let next: number | undefined = first;
+      while (next !== undefined && loop.length <= SLIT_SIDES) {
+        const back = loop.indexOf(next);
+        if (back >= 0) { loop = loop.slice(back); break; }
+        const from: number = next;
+        loop.push(from);
+        next = ways.get(from)?.find((to) => !used.has(way(from, to)));
+      }
+      if (next === undefined || loop.length > SLIT_SIDES || loop.length < 3) continue;
+      const size = loop.length;
+      const sides = loop.map((v, i) => owner.get(way(loop[(i + 1) % size], v)));
+      loop.forEach((v, i) => used.add(way(v, loop[(i + 1) % size])));
+      if (sides.some((side) => !side)) continue;
+      const spot = loop.map(at);
+      // Triangulação de menor área: não depende de achar o plano da fenda.
+      const cost = Array.from({ length: size }, () => new Float64Array(size));
+      const split = Array.from({ length: size }, () => new Int32Array(size));
+      for (let span = 2; span < size; span++) for (let i = 0; i + span < size; i++) {
+        const j = i + span;
+        cost[i][j] = Infinity;
+        for (let k = i + 1; k < j; k++) {
+          const c = cost[i][k] + cost[k][j] + Math.hypot(...cross(spot[i], spot[k], spot[j])) / 2;
+          if (c < cost[i][j]) [cost[i][j], split[i][j]] = [c, k];
+        }
+      }
+      const around = spot.reduce((sum, p, i) => sum + Math.hypot(...p.map((x, k) => x - spot[(i + 1) % size][k])), 0);
+      const healed = loop.filter((v, i) => scar.has(edge(v, loop[(i + 1) % size]))).length > size / 2;
+      if ((2 * cost[0][size - 1]) / around > cell * (healed ? SCAR : SLIT)) continue;
+      const found: { v: number[]; n: V3 }[] = [];
+      const cut = (i: number, j: number): void => {
+        if (j - i < 2) return;
+        const k = split[i][j];
+        const n = cross(spot[i], spot[k], spot[j]);
+        // O vértice de cada canto vem da face vizinha, com a posição já corrigida.
+        if (Math.hypot(...n) > 1e-7) found.push({ v: [i, k, j].map((c) => sides[c]!.b), n: unit(n) });
+        cut(i, k);
+        cut(k, j);
+      };
+      cut(0, size - 1);
+      // Contorno de placa solta também é um laço, só que virado para o avesso dela.
+      const facing: V3 = [0, 0, 0];
+      for (const side of sides) for (let k = 0; k < 3; k++) facing[k] += normals[side!.t * 3 + k];
+      const whole: V3 = [0, 0, 0];
+      for (const f of found) for (let k = 0; k < 3; k++) whole[k] += f.n[k];
+      if (dot(facing, whole) <= 0) continue;
+      loop.forEach((v, i) => closed.add(edge(v, loop[(i + 1) % size])));
+      for (const { v, n } of found) {
+        const wear = sides.map((side) => region[side!.t]).filter((r) => r !== NONE).sort((x, y) => dot(planes[y].n, n) - dot(planes[x].n, n))[0];
+        out.push({ v, region: wear !== undefined && dot(planes[wear].n, n) > 0.9 ? wear : NONE });
+      }
+    }
+    return out;
+  }
+
+  /** Vão reto entre dois pisos vizinhos, que não chega a ser um laço: cada borda solta ganha uma tira até o outro lado. */
+  function bridgeFloors(alive: number[]): { spots: V3[]; like: number; region: number }[] {
+    const floors = alive.filter((t) => normals[t * 3 + 1] > 0.9);
+    const size = 1.5;
+    const grid = new Map<string, number[]>();
+    for (const t of floors) {
+      const [a, b, c] = [0, 1, 2].map((k) => at(tri[t * 3 + k]));
+      for (let x = Math.floor(Math.min(a[0], b[0], c[0]) / size); x <= Math.floor(Math.max(a[0], b[0], c[0]) / size); x++) {
+        for (let z = Math.floor(Math.min(a[2], b[2], c[2]) / size); z <= Math.floor(Math.max(a[2], b[2], c[2]) / size); z++) {
+          const list = grid.get(`${x},${z}`);
+          if (list) list.push(t); else grid.set(`${x},${z}`, [t]);
+        }
+      }
+    }
+    /** Altura do piso neste ponto, se houver um perto de `y`. */
+    const floorAt = (x: number, y: number, z: number): number | null => {
+      for (const t of grid.get(`${Math.floor(x / size)},${Math.floor(z / size)}`) ?? []) {
+        const [a, b, c] = [0, 1, 2].map((k) => at(tri[t * 3 + k]));
+        const det = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]);
+        if (Math.abs(det) < 1e-9) continue;
+        const u = ((b[2] - c[2]) * (x - c[0]) + (c[0] - b[0]) * (z - c[2])) / det;
+        const w = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / det;
+        if (u < 0 || w < 0 || u + w > 1) continue;
+        const h = u * a[1] + w * b[1] + (1 - u - w) * c[1];
+        if (Math.abs(h - y) < cell * 0.7) return h;
+      }
+      return null;
+    };
+    const out: { spots: V3[]; like: number; region: number }[] = [];
+    const holds = new Set(alive);
+    for (const t of floors) for (let k = 0; k < 3; k++) {
+      const [va, vb] = [tri[t * 3 + k], tri[t * 3 + (k + 1) % 3]];
+      // Vizinho em pé (degrau, sarjeta) conta como borda: a tira passa por cima.
+      if (va === vb || edges.get(edge(va, vb))!.some((o) => o !== t && holds.has(o) && normals[o * 3 + 1] > 0.5)) continue;
+      const [a, b] = [at(va), at(vb)];
+      const length = Math.hypot(b[0] - a[0], b[2] - a[2]);
+      if (length < cell * 0.2) continue;
+      // Para fora do triângulo, no plano do chão.
+      const out2 = [-(b[2] - a[2]) / length, (b[0] - a[0]) / length];
+      const c = at(tri[t * 3 + (k + 2) % 3]);
+      const side = Math.sign(out2[0] * (a[0] - c[0]) + out2[1] * (a[2] - c[2]));
+      const [ox, oz] = [out2[0] * side, out2[1] * side];
+      const parts = Math.max(1, Math.round(length / (cell * 1.5)));
+      const reach = (p: V3): V3 | null => {
+        if (floorAt(p[0] + ox * cell * 0.06, p[1], p[2] + oz * cell * 0.06) !== null) return null;
+        for (let d = 0.15; d <= BRIDGE; d += 0.12) {
+          const h = floorAt(p[0] + ox * cell * d, p[1], p[2] + oz * cell * d);
+          if (h !== null) return [p[0] + ox * cell * (d + 0.1), h, p[2] + oz * cell * (d + 0.1)];
+        }
+        return null;
+      };
+      for (let i = 0; i < parts; i++) {
+        const along = (f: number): V3 => [0, 1, 2].map((j) => a[j] + (b[j] - a[j]) * f) as V3;
+        const [p, q] = [along(i / parts), along((i + 1) / parts)];
+        // Um fio abaixo dos pisos: onde encosta neles, não briga pelo mesmo plano.
+        const [far1, far2] = [reach(along((i + 0.08) / parts)), reach(along((i + 0.92) / parts))];
+        if (!far1 || !far2) continue;
+        const sink = (v: V3): V3 => [v[0], v[1] - 0.012, v[2]];
+        const quad = [sink(p), sink(q), sink(far2), sink(far1)];
+        const up = (quad[1][2] - quad[0][2]) * (quad[2][0] - quad[0][0]) - (quad[1][0] - quad[0][0]) * (quad[2][2] - quad[0][2]) > 0;
+        out.push({ spots: up ? quad : [quad[0], quad[3], quad[2], quad[1]], like: idx[t * 3 + k], region: region[t] });
+      }
+    }
+    return out;
+  }
+
+  const standing = () => Array.from({ length: nt }, (_, t) => t).filter((t) => !gone[t]);
+  // Atrás do montinho há parede e piso inteiros? Então ele estava só encostado, e sair não abre furo nenhum.
+  const chunk = 1.5;
+  const near = new Map<string, number[]>();
+  const span = (points: V3[], visit: (key: string) => void) => {
+    const [lo, hi] = [Math.min, Math.max].map((pick) => [0, 1, 2].map((k) => Math.floor(pick(...points.map((p) => p[k])) / chunk)));
+    for (let x = lo[0]; x <= hi[0]; x++) for (let y = lo[1]; y <= hi[1]; y++) for (let z = lo[2]; z <= hi[2]; z++) visit(`${x},${y},${z}`);
+  };
+  const corners = (t: number) => [0, 1, 2].map((k) => at(tri[t * 3 + k]));
+  for (let t = 0; t < nt; t++) if (!gone[t]) span(corners(t), (key) => { const list = near.get(key); if (list) list.push(t); else near.set(key, [t]); });
+  /** De frente para quem olha, a até `reach` do ponto. */
+  const covered = (from: V3, dir: V3, reach: number): boolean => {
+    let hit = false;
+    span([from, from.map((x, k) => x + dir[k] * reach) as V3], (key) => {
+      for (const t of hit ? [] : near.get(key) ?? []) {
+        const n = normalOf(t);
+        const facing = dot(n, dir);
+        if (facing > -0.05) continue;
+        const [a, b, c] = corners(t);
+        const d = (dot(n, a) - dot(n, from)) / facing;
+        if (d < -cell * 0.3 || d > reach) continue;
+        const p = from.map((x, k) => x + dir[k] * d) as V3;
+        if ([[a, b], [b, c], [c, a]].every(([u, v]) => dot(n, [
+          (v[1] - u[1]) * (p[2] - u[2]) - (v[2] - u[2]) * (p[1] - u[1]), (v[2] - u[2]) * (p[0] - u[0]) - (v[0] - u[0]) * (p[2] - u[2]),
+          (v[0] - u[0]) * (p[1] - u[1]) - (v[1] - u[1]) * (p[0] - u[0]),
+        ]) > -1e-6)) { hit = true; break; }
+      }
+    });
+    return hit;
+  };
+  const leaning = (members: number[]): boolean => {
+    let [ok, whole] = [0, 0];
+    for (const m of members) {
+      const spots = corners(m);
+      const mid = [0, 1, 2].map((k) => (spots[0][k] + spots[1][k] + spots[2][k]) / 3) as V3;
+      const n = normalOf(m);
+      whole += areas[m];
+      if ([0, 0.7].every((drop) => covered(mid, unit([-n[0], -n[1] - drop, -n[2]]), cell * 7))) ok += areas[m];
+    }
+    return ok > whole * 0.9;
+  };
+  // Montinho cuja cicatriz não fecha volta para o lugar: caco incomoda menos que furo. O que volta pode abrir a do vizinho.
+  for (let waiting = heaps.filter((members) => !leaning(members)), again = true; again;) {
+    const closed = new Set<number>();
+    closeSlits(standing(), closed);
+    const [stay, back]: number[][][] = [[], []];
+    for (const members of waiting) {
+      let [open, rim] = [0, 0];
+      for (const m of members) for (let k = 0; k < 3; k++) {
+        const [a, b] = [tri[m * 3 + k], tri[m * 3 + (k + 1) % 3]];
+        const left = edges.get(edge(a, b))!.filter((t) => !gone[t]).length;
+        if (left !== 1) continue;
+        const length = Math.hypot(...at(a).map((x, i) => x - at(b)[i]));
+        rim += length;
+        if (!closed.has(edge(a, b))) open += length;
+      }
+      (open > Math.max(cell * 0.5, rim * 0.1) ? back : stay).push(members);
+    }
+    for (const m of back.flat()) gone[m] = 0;
+    again = back.length > 0;
+    waiting = stay;
+  }
+  const keep = standing();
+  const patches = closeSlits(keep, new Set());
+  // Na segunda volta, com tudo no lugar.
+  const bridges = last ? bridgeFloors(keep) : [];
   for (let v = 0; v < nv; v++) {
     const w = weld[v];
     moved = Math.max(moved, Math.hypot(pos[w * 3] - stored[v * 3], pos[w * 3 + 1] - stored[v * 3 + 1], pos[w * 3 + 2] - stored[v * 3 + 2]));
     for (let k = 0; k < 3; k++) stored[v * 3 + k] = pos[w * 3 + k];
   }
-  const head = Buffer.from(buffer.slice(0, 8 + nv * 20));
-  head.writeUInt32LE(keep.length, 4);
-  writeFileSync(`${DIR}${mapId}.bin`, Buffer.concat([head, Buffer.from(Uint32Array.from(keep.flatMap((t) => [idx[t * 3], idx[t * 3 + 1], idx[t * 3 + 2]])).buffer)]));
+  const faces = [...keep.map((t) => [idx[t * 3], idx[t * 3 + 1], idx[t * 3 + 2]]), ...patches.map((p) => p.v),
+    ...bridges.flatMap((_, i) => [[0, 1, 2], [0, 2, 3]].map((c) => c.map((k) => nv + i * 4 + k)))];
+  const wears = [...keep.map((t) => region[t]), ...patches.map((p) => p.region), ...bridges.flatMap((p) => [p.region, p.region])];
+  const extra = Buffer.from(buffer, 8 + nv * 12, nv * 8);
+  const head = Buffer.concat([
+    Buffer.from(new Uint32Array([nv + bridges.length * 4, faces.length]).buffer), Buffer.from(buffer, 8, nv * 12),
+    Buffer.from(Float32Array.from(bridges.flatMap((p) => p.spots.flat())).buffer), extra,
+    ...bridges.flatMap(({ like }) => Array.from({ length: 4 }, () => extra.subarray(like * 8, like * 8 + 8))),
+  ]);
+  writeFileSync(`${DIR}${mapId}.bin`, Buffer.concat([head, Buffer.from(Uint32Array.from(faces.flat()).buffer)]));
   // Só entram na tabela os planos em uso.
-  const used = [...new Set(keep.map((t) => region[t]))].filter((r) => r !== NONE);
+  const used = [...new Set(wears)].filter((r) => r !== NONE);
   const rank = new Map(used.map((r, i) => [r, i]));
   const table = new Float32Array(used.flatMap((r) => [...planes[r].n, planes[r].area]));
   writeFileSync(`${DIR}${mapId}_shape.bin`, Buffer.concat([
-    Buffer.from(new Uint32Array([used.length, keep.length]).buffer), Buffer.from(table.buffer),
-    Buffer.from(Uint16Array.from(keep, (t) => rank.get(region[t]) ?? NONE).buffer),
+    Buffer.from(new Uint32Array([used.length, faces.length]).buffer), Buffer.from(table.buffer),
+    Buffer.from(Uint16Array.from(wears, (r) => rank.get(r) ?? NONE).buffer),
   ]));
-  console.log(`${mapId}: ${used.length} planos, ${(100 * flat / all).toFixed(1)}% da área plana, ${nt - keep.length} lascas fora, maior ajuste ${moved.toFixed(2)}`);
+  console.log(`${mapId}: ${used.length} planos, ${(100 * flat / all).toFixed(1)}% da área plana, ${nt - keep.length} lascas fora, ${patches.length} triângulos tapando fendas, ${bridges.length} pontes, maior ajuste ${moved.toFixed(2)}`);
 }
 
 const wanted = process.argv.slice(2).filter((a) => a.startsWith('de_')) as MapId[];
 // Duas voltas: a primeira tira o lixo que ainda puxava os planos vizinhos para fora do lugar.
-for (const id of wanted.length ? wanted : MAP_IDS) for (let round = 0; round < 2; round++) refine(id);
+for (const id of wanted.length ? wanted : MAP_IDS) for (const last of [false, true]) refine(id, last);
