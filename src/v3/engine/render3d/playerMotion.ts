@@ -3,6 +3,7 @@
 // com aceleração, counter-strafe e distância de troca, e um ponto de mira na altura da cabeça.
 import { PRO_TACTICS, tradeDelay } from '../../data/proTactics.ts';
 import { AimHand, aimLead } from './aimHand.ts';
+import { GoalTrack } from './goalTrack.ts';
 import type { AimMode } from './aimHand.ts';
 import { angleDelta, AngleSpring } from './angles.ts';
 import type { LiveContact, LiveUnit, MapId, PlayerRole, RoundPhase } from '../../types.ts';
@@ -14,10 +15,34 @@ import type { Body, Point3 } from './solids.ts';
 export const KNIFE_SPEED = 6.35;
 export const RUN_SPEED = 5.72;
 export const WALK_SPEED = 2.97;
-/** Tirar o dedo da tecla freia; apertar a contrária (counter-strafe) freia bem mais rápido. */
+/**
+ * Arrancada côncava das demos (NAVI x FURIA 2026): v += (topo - v)(1 - e^(-5 dt)), metade do topo em 0,14 s.
+ * Tirar o dedo da tecla freia; apertar a contrária (counter-strafe) freia mais rápido: de 75% a 34% do topo em 0,06 s.
+ */
+const LAUNCH = 5;
+/** Empurrão de quem ficou para trás da simulação, em m/s². */
 const ACCELERATION = 17;
+/** A cauda da curva não fica pendurada: a menos disto do topo, chega nele. */
+const LAUNCH_SNAP = 0.15;
 const BRAKE = 24;
-const COUNTER_STRAFE = 58;
+const COUNTER_STRAFE = 39;
+/** Teto do passo de lado no tiro, em m/s: 0,34 do topo (83,5% dos tiros de rifle nas demos saem abaixo disto). */
+const SHOT_SIDE_SPEED = 1.94;
+/** Chance de agachar no spray pela ordem do tiro: 1º, 2º, do 3º em diante (demos: 15%, 19%, 34%). */
+const SPRAY_CROUCH = [0, 0.12, 0.35] as const;
+/** Parte do tempo de espera parado agachado. */
+const IDLE_CROUCH = 0.18;
+/** Ritmo de shift (andar em silêncio) até esta distância do inimigo, em metros. */
+const SNEAK_M = { T: 30, CT: 25 } as const;
+
+/** Sorteio visual estável em [0, 1): mesma seed, mesmo resultado. */
+export function motionHash(a: number, b: number): number {
+  let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x632be5ab, 0xc2b2ae35);
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+  h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
+  return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
+}
+const laneKey = (name: string) => [...name].reduce((h, c) => Math.imul(h, 31) + c.charCodeAt(0), 7);
 /** Altura da cabeça de quem está em pé. A mira mora aqui. */
 export const HEAD_HEIGHT_M = 1.58;
 /** Quanto a imagem pode ficar atrás da simulação para dar espaço de troca. */
@@ -28,6 +53,8 @@ const FORMATION_M = [[0, 0], [1.2, 0.5], [-1.15, 0.65], [0.7, -1.15], [-0.75, -1
 const CLOSE_FORMATION = 0.62;
 /** Dois corpos nunca ficam mais perto que isto por muito tempo, em metros. */
 const ELBOW_M = 0.95;
+/** Folga além do cotovelo em que o empurrão não some, em metros. */
+const ELBOW_SLACK_M = 0.4;
 /** Atrasado, aperta o passo até aqui: mais que isso parece câmera acelerada. Só quem ficou a mais de 15 m passa disso. */
 const HURRY = 1.5;
 /** Folga por cima da velocidade do corredor para abrir de lado, em m/s. O que passar disso é salto, não passo. */
@@ -145,7 +172,25 @@ export interface MotionGoal {
   tight?: boolean;
   /** Segundos entre dois estados da partida. No online eles chegam espaçados, e o passo se espalha entre um e outro. */
   every?: number;
+  /** Fora da tela: só aí ele pode correr além da faca para alcançar a simulação. */
+  unseen?: boolean;
+  /** Lado: o TR anda em shift de mais longe. */
+  side?: 'T' | 'CT';
 }
+
+/** Fora da tela, quem fica tanto atrás da simulação por tanto tempo reaparece no lugar. */
+const CATCH_UP_M = 20;
+const CATCH_UP_SECONDS = 2;
+/** No encontro marcado, à vista, o passo apertado tem teto. */
+const TIGHT_HURRY = 1.2;
+/** Zona morta da abertura lateral para quem está parado, em metros. */
+const STILL_M = 0.015;
+/** Parado, o pé só se mexe para ganhar ao menos isto rumo à abertura. */
+const PROGRESS_M = 0.002;
+/** Segurando o lugar com o corredor andando, o pé não fica mais longe que isto do meio. */
+const HOLD_M = 2;
+/** Frações da abertura tentadas pelo `settle`, da inteira para o meio. */
+const SETTLE_K = [1, 0.7, 0.4, 0.15];
 
 export type Segment = readonly [Point3, Point3];
 
@@ -181,6 +226,9 @@ export class ActorMotion implements ActorState {
   private foot: Point3 = { x: 0, y: 0, z: 0 };
   private peek = 0;
   private peekSpeed = 0;
+  /** Rajada atual: número dela e tiros já dados. O agachar do spray é sorteado por rajada. */
+  burst = 0;
+  shots = 0;
   /** Lado em que ele está plantado na trocação. */
   private stance = 0;
   /** Segundos desde que plantou o pé para atirar. */
@@ -216,18 +264,23 @@ export class ActorMotion implements ActorState {
   /** Abre espaço para os vizinhos: cresce enquanto houver aperto e some devagar. */
   makeRoom(others: readonly Point3[], dt: number): void {
     const { nudge, metre } = this;
-    const fade = Math.exp(-0.6 * dt);
-    nudge.x *= fade;
-    nudge.z *= fade;
+    let near = false;
     for (const o of others) {
       if (Math.abs(o.y - this.at.y) > metre) continue;
       const [dx, dz] = [(this.at.x - o.x) / metre, (this.at.z - o.z) / metre];
       const d = Math.hypot(dx, dz);
+      near ||= d < ELBOW_M + ELBOW_SLACK_M;
       if (d >= ELBOW_M) continue;
       // Um em cima do outro: cada um sai para o lado da sua formação.
       const [ux, uz] = d > 0.02 ? [dx / d, dz / d] : [Math.cos(this.seed * 2.4), Math.sin(this.seed * 2.4)];
       nudge.x += ux * (ELBOW_M - d) * 5 * dt;
       nudge.z += uz * (ELBOW_M - d) * 5 * dt;
+    }
+    // Com o vizinho logo ali, o empurrão fica: sumir e voltar a cada passo fazia os dois vibrarem no lugar.
+    if (!near) {
+      const fade = Math.exp(-0.6 * dt);
+      nudge.x *= fade;
+      nudge.z *= fade;
     }
     const size = Math.hypot(nudge.x, nudge.z);
     if (size > 1.3) {
@@ -257,8 +310,9 @@ export class ActorMotion implements ActorState {
   private appear(lane: LanePosition): void {
     this.lane = { ...lane };
     this.legs = [];
-    this.speed = this.lag = this.peek = this.peekSpeed = this.stance = this.combat = this.dance = this.crouch = this.strafeRate = this.travelled = 0;
+    this.speed = this.lag = this.peek = this.peekSpeed = this.stance = this.combat = this.dance = this.crouch = this.strafeRate = this.travelled = this.behindFor = 0;
     this.nudge.x = this.nudge.z = 0;
+    this.going = { x: 0, z: 0 };
     this.crouching = false;
     this.swept.length = 0;
     this.base = this.nav.at(lane.from, lane.to, lane.t);
@@ -270,6 +324,8 @@ export class ActorMotion implements ActorState {
 
   /** Quem vai atirar planta o pé onde está: o tiro nunca sai no meio do passo. */
   plant(): void {
+    this.burst++;
+    this.shots = 0;
     this.combat = 0;
     this.stance = this.peek;
   }
@@ -324,7 +380,9 @@ export class ActorMotion implements ActorState {
       const { floor } = this.solids;
       const { step } = this.body;
       let edge: (Point3 & { ground: number }) | null = null;
-      for (const k of [1, 0.7, 0.4, 0.15]) {
+      // Histerese: parado, tenta antes a fração que serviu no quadro anterior, senão o ponto alterna entre duas.
+      const order = this.held && this.lastK < 1 ? [this.lastK, ...SETTLE_K.filter((k) => k !== this.lastK)] : SETTLE_K;
+      for (const k of order) {
         const to = this.spot({ x: offset.x * k, z: offset.z * k });
         // Consulta barata antes da varredura: sem piso no ponto exato, tenta mais para dentro.
         if (floor && k > 0.15 && floor.heightAt(to.x, to.z, to.y - step, to.y + step) === null) continue;
@@ -332,13 +390,20 @@ export class ActorMotion implements ActorState {
         const ground = this.standing(p);
         if (ground === null) continue;
         // Com o centro do pé no piso, fica. Só a borda da bota apoiada: vale se não houver nada melhor.
-        if (!floor || floor.heightAt(p.x, p.z, ground - 0.05, ground + 0.05) !== null) return { ...p, ground };
+        if (!floor || floor.heightAt(p.x, p.z, ground - 0.05, ground + 0.05) !== null) {
+          this.lastK = k;
+          return { ...p, ground };
+        }
         edge ??= { ...p, ground };
       }
       if (edge) return edge;
     }
     return this.middle(centre);
   }
+
+  /** Fração da abertura que coube no último `settle`, e se o corredor está parado neste passo. */
+  private lastK = 1;
+  private held = false;
 
   private land({ ground, ...foot }: Point3 & { ground: number }): void {
     this.foot = foot;
@@ -361,6 +426,10 @@ export class ActorMotion implements ActorState {
 
   /** Metros andados desde que apareceu em cena. */
   private travelled = 0;
+  /** Segundos fora da tela e longe demais da simulação. */
+  private behindFor = 0;
+  /** Na tela neste passo: aí o pé tem teto de velocidade. */
+  private seen = true;
   /** 0 na formação, 1 no meio do corredor para o duelo. */
   private tight = 0;
   private facing = 0;
@@ -403,38 +472,82 @@ export class ActorMotion implements ActorState {
     const { metre } = this;
     this.legs = this.nav.route(this.lane, goal.lane);
     this.lag = this.remaining;
+    // A simulação virou o alvo para trás: ninguém dá meia-volta correndo, o pé para antes de voltar.
+    if (this.speed > 0 && this.legs.length && this.heading(this.legs[0]) < 0) this.speed = 0;
     const trail = goal.arrived ? 0 : Math.min(MAX_TRAIL_M, goal.trailSec * RUN_SPEED);
     const left = Math.max(0, this.lag - trail);
 
     const top = goal.knife ? KNIFE_SPEED : RUN_SPEED;
     // Perto do inimigo e sem pressa, anda sem fazer barulho. Muito atrás da simulação, aperta o passo.
-    const sneak = !goal.rush && !goal.knife && goal.toEnemy < 17 && left < 5;
-    const hurry = goal.tight ? 1.25 + clamp((left - 5) / 10, 0, 1) : left > 6 ? Math.min(HURRY, 1 + (left - 6) / 14) + clamp((left - 15) / 14, 0, 1.1) : 1;
-    let wanted = Math.min((sneak ? WALK_SPEED : top) * hurry, Math.sqrt(2 * BRAKE * left));
+    // Colado no inimigo sempre em shift; mais longe, metade dos trechos; a simulação anda sempre a 225 u/s, então só com pouco atraso.
+    const sneak = !goal.rush && !goal.knife && goal.toEnemy < SNEAK_M[goal.side ?? 'CT'] && left < 5
+      && (goal.toEnemy < 17 || left < 2.5 && motionHash(this.seed, laneKey(goal.lane.from + goal.lane.to)) < 0.5);
+    this.seen = !goal.unseen;
+    let hurry = goal.tight ? 1.25 + clamp((left - 5) / 10, 0, 1) : left > 6 ? Math.min(HURRY, 1 + (left - 6) / 14) + clamp((left - 15) / 14, 0, 1.1) : 1;
+    if (goal.tight && !goal.unseen) hurry = Math.min(hurry, TIGHT_HURRY);
+    // Fica muito para trás fora da tela: reaparece no lugar em vez de cruzar o mapa correndo.
+    this.behindFor = goal.unseen && left > CATCH_UP_M ? this.behindFor + dt : 0;
+    if (this.behindFor > CATCH_UP_SECONDS) {
+      this.place(goal.lane);
+      return;
+    }
+    // A curva de freio tem folga para o limite de BRAKE conseguir segui-la quadro a quadro.
+    let wanted = Math.min((sneak ? WALK_SPEED : top) * hurry, Math.sqrt(2 * 0.8 * BRAKE * left));
+    // À vista ninguém patina: o máximo é o da faca.
+    if (!goal.unseen) wanted = Math.min(wanted, KNIFE_SPEED);
     if (goal.every && goal.every > 0.25) wanted = Math.min(wanted, Math.max(0.8, (left / goal.every) * 1.3));
     const stop = goal.engaged && left < 14;
     if (stop) wanted = 0;
-    // O pé empurra devagar, ganha embalo e alivia perto do máximo. Frear tem força constante.
-    const push = 0.6 + 0.9 * Math.sin(Math.PI * clamp(this.speed / Math.max(1, wanted), 0, 1));
-    const rate = wanted > this.speed ? ACCELERATION * push * hurry : stop ? COUNTER_STRAFE : BRAKE;
-    this.speed += clamp(wanted - this.speed, -rate * dt, rate * dt);
+    // Arrancada forte no começo e suave perto do topo. Frear tem força constante.
+    if (wanted > this.speed) {
+      // Atrasado atrás da simulação, a cauda da curva não pode segurar o corpo: vale o empurrão que for maior.
+      const behind = hurry > 1 ? ACCELERATION * (0.6 + 0.9 * Math.sin(Math.PI * clamp(this.speed / Math.max(1, wanted), 0, 1))) * hurry * dt : 0;
+      const gain = Math.max((wanted - this.speed) * (1 - Math.exp(-LAUNCH * hurry * dt)), behind);
+      this.speed = wanted - this.speed < LAUNCH_SNAP ? wanted : Math.min(wanted, this.speed + gain);
+    }
+    else {
+      const rate = stop ? COUNTER_STRAFE : BRAKE;
+      this.speed += clamp(wanted - this.speed, -rate * dt, rate * dt);
+    }
+    // Entrou na tela correndo para alcançar a simulação (corte de câmera): já aparece na velocidade da faca.
+    if (!goal.unseen) this.speed = Math.min(this.speed, KNIFE_SPEED);
     // Trechos longos num passo grande (aba lenta) ainda passam por todas as curvas.
-    let distance = Math.min(left, this.speed * dt) * metre;
+    // O passo que não cabe anda o que falta, e a velocidade passa a ser essa: nada de corte seco no quadro seguinte.
+    if (this.speed * dt > left) this.speed = left / dt;
+    let distance = this.speed * dt * metre;
     const hop = 0.35 * metre;
     const hops = Math.max(1, Math.min(40, Math.ceil(distance / hop)));
     this.travelled += distance / metre;
     distance /= hops;
     const before = { x: this.at.x, z: this.at.z };
+    const baseBefore = { x: this.base.x, z: this.base.z };
     const slide = this.sidestep(goal, stop, left, time, dt) / hops;
     for (let i = 0; i < hops; i++) {
       this.walk(distance);
       this.shift(dt / hops, slide);
     }
+    const moved = Math.hypot(this.base.x - baseBefore.x, this.base.z - baseBefore.z);
+    if (moved > 1e-6) this.going = { x: (this.base.x - baseBefore.x) / moved, z: (this.base.z - baseBefore.z) / moved };
     const side = this.peekAxis();
     const across = ((this.at.x - before.x) * side.x + (this.at.z - before.z) * side.z) / metre / dt;
     this.strafeRate += (clamp(across / RUN_SPEED, -1, 1) - this.strafeRate) * (1 - Math.exp(-14 * dt));
     this.crouching = this.wantsCrouch(goal, stop, left, time);
     this.crouch += (Number(this.crouching) - this.crouch) * (1 - Math.exp(-11 * dt));
+  }
+
+  /** Pé antes do último passo, para perceber o vaivém. */
+  private last = { x: 0, z: 0 };
+
+  /** Direção do último passo pelo corredor, para perceber a meia-volta. */
+  private going = { x: 0, z: 0 };
+
+  /** Cosseno entre o trecho que começa agora e o sentido em que ele vinha andando (0 sem sentido anterior). */
+  private heading(leg: RouteLeg): number {
+    const a = this.nav.at(leg.from, leg.to, leg.t0);
+    const b = this.nav.at(leg.from, leg.to, leg.t0 + (leg.t1 - leg.t0) * Math.min(1, (0.05 * this.metre) / Math.max(leg.length, 1e-9)));
+    const [x, z] = [b.x - a.x, b.z - a.z];
+    const size = Math.hypot(x, z);
+    return size > 0 ? (x * this.going.x + z * this.going.z) / size : 0;
   }
 
   /** Passo lateral deste quadro, de -1 a 1 do peek cheio. Acelera, planta e troca de lado como quem aperta A e D. */
@@ -462,7 +575,9 @@ export class ActorMotion implements ActorState {
       else if (goal.arrived && left < 0.4) target = peekOffset(time, this.seed);
       else if (!goal.knife && goal.toEnemy < WARY_M) target = Math.sin(time * 3.4 + this.seed * 1.9) * 0.55 * clamp((WARY_M - goal.toEnemy) / 6, 0, 1);
     }
-    const wanted = clamp((target - this.peek) * 9, -4.6, 4.6);
+    // No tiro o passo de lado não passa de 0,34 do topo: ninguém acerta correndo.
+    const fast = stop ? SHOT_SIDE_SPEED / PEEK_M : 4.6;
+    const wanted = clamp((target - this.peek) * 9, -fast, fast);
     const grip = planted ? 70 : 34;
     this.peekSpeed += clamp(wanted - this.peekSpeed, -grip * dt, grip * dt);
     const slide = clamp(this.peekSpeed * dt, -Math.abs(target - this.peek), Math.abs(target - this.peek));
@@ -473,10 +588,12 @@ export class ActorMotion implements ActorState {
 
   private wantsCrouch(goal: MotionGoal, stop: boolean, left: number, time: number): boolean {
     if (goal.hands) return this.speed < 1.5;
-    if (goal.knife || this.speed > 0.6 || Math.abs(this.strafeRate) > 0.3) return false;
+    // Andar agachado vai até 1,94 m/s; acima disso o corpo levanta.
+    if (goal.knife || this.speed > SHOT_SIDE_SPEED || Math.abs(this.strafeRate) > SHOT_SIDE_SPEED / RUN_SPEED) return false;
     // No spray, o primeiro tiro sai em pé e o corpo desce em seguida. Nem todos agacham sempre.
-    if (stop) return goal.toEnemy < 27 && this.combat > 0.16 && this.combat % DANCE_SECONDS < PLANT_SECONDS && (this.seed + Math.floor(this.combat / DANCE_SECONDS)) % 3 !== 2;
-    return goal.arrived && left < 0.4 && goal.toEnemy < 34 && (Math.floor(time / 5.2) + this.seed) % 4 === 0;
+    // Desce depois que o spray começa: sorteio por rajada, mais provável a cada tiro.
+    if (stop) return motionHash(this.seed, this.burst) < SPRAY_CROUCH[Math.min(2, Math.max(0, this.shots - 1))];
+    return goal.arrived && left < 0.4 && goal.toEnemy < 34 && motionHash(this.seed + 101, Math.floor(time / 5.2)) < IDLE_CROUCH;
   }
 
   /** Morto: o corpo para onde está. */
@@ -517,6 +634,14 @@ export class ActorMotion implements ActorState {
     return null;
   }
 
+  /** O pé atual ainda serve com o corredor onde está agora: perto, à vista do meio e no mesmo piso. */
+  private holds(foot: Point3): boolean {
+    const centre = { x: this.base.x, y: this.base.y, z: this.base.z };
+    if (Math.hypot(foot.x - centre.x, foot.z - centre.z) > HOLD_M * this.metre || !pathClear(centre, foot, this.solids, this.thin)) return false;
+    const ground = this.standing(foot);
+    return ground !== null && Math.abs(ground - this.at.y) < 1e-6;
+  }
+
   /** Leva o corpo para o corredor mais a abertura lateral, por um caminho que não toca em parede, e pisa no chão. */
   private shift(dt: number, slide: number): void {
     const { solids, thin, nav, foot: from } = this;
@@ -528,7 +653,64 @@ export class ActorMotion implements ActorState {
     const k = 1 - Math.exp(-dt * 5);
     // O peek vai na hora; a abertura entre companheiros segue uma curva suave.
     const now = { x: this.offset.x + side.x * slide * PEEK_M * this.metre, z: this.offset.z + side.z * slide * PEEK_M * this.metre };
-    const spot = this.settle({ x: now.x + (open.x - now.x) * k, z: now.z + (open.z - now.z) * k });
+    // Abertura e peek não somam uma corrida de lado à corrida pelo corredor: à vista, o pé não passa da faca.
+    let [dx, dz] = [now.x + (open.x - now.x) * k - this.offset.x, now.z + (open.z - now.z) * k - this.offset.z];
+    if (this.seen) {
+      const [bx, bz] = [this.base.x - before.x, this.base.z - before.z];
+      const limit = Math.max(Math.hypot(bx, bz), KNIFE_SPEED * dt * this.metre);
+      const a = dx * dx + dz * dz;
+      if (a > 0 && Math.hypot(bx + dx, bz + dz) > limit) {
+        const half = bx * dx + bz * dz;
+        const s = Math.max(0, Math.min(1, (-half + Math.sqrt(Math.max(0, half * half - a * (bx * bx + bz * bz - limit * limit)))) / a));
+        [dx, dz] = [dx * s, dz * s];
+      }
+    }
+    this.held = this.base.x === before.x && this.base.z === before.z && this.base.y === before.y;
+    const spot = this.settle({ x: this.offset.x + dx, z: this.offset.z + dz });
+    this.held = false;
+    // Só sai do lugar se chegar mais perto de onde quer estar (corredor mais abertura, já com o peek). Contra a parede ou a
+    // beirada o ponto possível alterna entre duas respostas do `settle` e do deslize; ficar onde está, enquanto ainda é
+    // um lugar válido, é o que deixa o pé imóvel em vez de vibrar.
+    const gap = (p: Point3) => Math.hypot(this.base.x + open.x - p.x, this.base.z + open.z - p.z);
+    const still = this.base.x === before.x && this.base.z === before.z && this.base.y === before.y;
+    const near = gap(from);
+    if (near < STILL_M * this.metre && still) return;
+    // Voltar no sentido contrário ao último passo pede um ganho maior: sem isso, duas saídas da parede se alternam.
+    const back = (spot.x - from.x) * (from.x - this.last.x) + (spot.z - from.z) * (from.z - this.last.z) < 0;
+    this.last = { x: from.x, z: from.z };
+    // Segurar com o corredor andando é segurar a abertura, não o pé: o lugar de ficar anda o passo do corredor. Pé
+    // cravado aqui deixava o corpo parado num quadro e com o passo dobrado no seguinte, aos degraus de 30 Hz. Só corrida
+    // (acima de 2,5 m/s) no sentido do passo anterior: o vaivém miúdo do corredor continua segurando o pé onde está.
+    const [wx, wz] = [this.base.x - before.x, this.base.z - before.z];
+    let carried: (Point3 & { ground: number }) | null = null;
+    if (Math.hypot(wx, wz) > 2.5 * dt * this.metre && wx * this.going.x + wz * this.going.z > 0) {
+      const p = { x: from.x + wx, y: from.y + this.base.y - before.y, z: from.z + wz };
+      const ground = this.standing(p);
+      if (ground !== null && Math.abs(ground - this.at.y) <= this.body.step && pathClear(from, p, solids, thin)
+        // O pé carregado continua ao alcance do meio do corredor, como o que sai do `settle`: o desvio pela quina depende disso.
+        && pathClear(this.base, p, solids, thin)) carried = { ...p, ground };
+    }
+    if (carried && gap(carried) - gap(spot) < PROGRESS_M * this.metre) {
+      this.swept.push([from, carried]);
+      return this.land(carried);
+    }
+    if (!carried && near - gap(spot) < (back ? STILL_M : PROGRESS_M) * this.metre && (still || this.holds(from))) {
+      // O passo do peek passou do ponto: anda só até a projeção do alvo no mesmo rumo. Recusar o passo inteiro deixava
+      // o pé parado num quadro e andando no seguinte, a cada dois quadros, segurando o ângulo.
+      const [sx, sz] = [spot.x - from.x, spot.z - from.z];
+      const span = sx * sx + sz * sz;
+      const t = span > 0 ? ((this.base.x + open.x - from.x) * sx + (this.base.z + open.z - from.z) * sz) / span : 0;
+      if (still && !back && t > 0 && t < 1) {
+        const c = { x: from.x + sx * t, y: from.y, z: from.z + sz * t };
+        const ground = this.standing(c);
+        if (near - gap(c) >= PROGRESS_M * this.metre && ground !== null && Math.abs(ground - this.at.y) <= this.body.step && pathClear(from, c, solids, thin)) {
+          this.swept.push([from, c]);
+          return this.land({ ...c, ground });
+        }
+      }
+      this.offset = { x: from.x - this.base.x, z: from.z - this.base.z };
+      return;
+    }
     const move = (to: Point3 & { ground: number }, ...via: Point3[]) => {
       let a: Point3 = from;
       const short = this.stride([from, ...via, to], dt);
@@ -606,6 +788,8 @@ const PATROL_SECONDS = 6.5;
 const PATROL_M = 5.5;
 /** Com inimigo mais perto que isto ninguém passeia: fica no ângulo. */
 const PATROL_CLEAR_M = 14;
+/** Quem acabou de ver o inimigo espera isto sem vê-lo antes de voltar a passear, em segundos. */
+const PATROL_RESUME_SECONDS = 2.5;
 
 /** Subida de caixa ou de balcão é passagem: quem para no meio dela fica no ar. */
 function canStand(nav: NavPaths, { from, to, t }: LanePosition, metre: number): boolean {
@@ -822,10 +1006,16 @@ export interface SquadActor extends ActorState {
   aim: { index: number; until: number } | null;
   /** Inimigo à vista que ele acompanha com a mira, ou -1. */
   spot: number;
+  /** Último instante (relógio da cena) com inimigo à vista. */
+  spottedAt: number;
   /** Encontro marcado: onde ele abre o ângulo, contra quem e até quando. */
   stage: { lane: LanePosition; foe: number; until: number } | null;
   /** Segundos parado no ponto combinado sem ver o adversário. */
   blindFor: number;
+  /** Alvo contínuo entre os estados da partida. */
+  track: GoalTrack;
+  /** Corredor lateral escolhido para o trecho atual: só é recalculado quando o trecho ou o corredor muda. */
+  check: { window: number; from: string; to: string; point: Point3 | null };
 }
 
 export interface SquadStep {
@@ -840,9 +1030,20 @@ export interface SquadStep {
   every?: number;
   /** No replay a mira chega antes do tiro: índice do alvo de cada um, ou -1. */
   prefire?: (index: number) => number;
+  /** Quem está fora da tela neste quadro. */
+  unseen?: (index: number) => boolean;
 }
 
 const LOOK_EVERY = 4;
+/** Trechos de quem anda em que a mira confere um corredor lateral, e o tamanho de cada trecho em segundos. */
+const CHECK_SHARE = 0.6;
+const CHECK_SECONDS = 2.2;
+/** A menos disto da próxima curva, a mira volta para o caminho. Em metros. */
+const CHECK_CURVE_M = 3;
+/** Ângulo que já fica a menos disto do caminho não conta como conferir. Radianos. */
+const CHECK_MIN_TURN = 0.45;
+/** Conferir as costas andando é raro (demos: 11%): mais que isto para trás fica para quem vem atrás. */
+const CHECK_MAX_TURN = 2;
 /** Quanto ele fica no ângulo depois da última troca. */
 const STAGE_HOLD_SECONDS = 0.9;
 const PLAN_RETRY_SECONDS = 0.2;
@@ -874,7 +1075,7 @@ export class SquadMotion {
     this.actors = Array.from({ length: count }, (_, i) => {
       const hand = new AimHand(i);
       return {
-      motion: new ActorMotion(i, nav, this.solids, metre), goal: null, hand, yaw: hand.yaw, pitch: hand.pitch, sawFor: 0, look: null, knife: false, aim: null, spot: -1, stage: null, blindFor: 0,
+      motion: new ActorMotion(i, nav, this.solids, metre), goal: null, hand, yaw: hand.yaw, pitch: hand.pitch, sawFor: 0, look: null, knife: false, aim: null, spot: -1, spottedAt: -Infinity, stage: null, blindFor: 0, track: new GoalTrack(nav), check: { window: -1, from: '', to: '', point: null },
       crouching: false, crouch: 0, strafeRate: 0,
       };
     });
@@ -888,8 +1089,11 @@ export class SquadMotion {
       a.motion.lane = null;
       a.goal = a.look = a.aim = a.stage = null;
       a.spot = -1;
+      a.spottedAt = -Infinity;
       a.sawFor = a.blindFor = 0;
       a.knife = false;
+      a.track.reset();
+      a.check.window = -1;
     }
   }
 
@@ -898,6 +1102,7 @@ export class SquadMotion {
     if (!a || !b) return;
     // Quem já está no meio do spray não para o passo a cada bala.
     if (!a.aim) a.motion.plant();
+    a.motion.shots++;
     a.aim = { index: target, until };
     // Quem leva o tiro vira para quem atirou.
     b.aim ??= { index: shooter, until };
@@ -1017,7 +1222,47 @@ export class SquadMotion {
     return openLook(at, p ? Math.atan2(p.x - at.x, p.z - at.z) : a.yaw.value, solids, metre) ?? a.look;
   }
 
-  update(m: { mapId: MapId; units: readonly LiveUnit[]; roundPhase: RoundPhase; roundElapsedSec: number; targetSite: 'A' | 'B'; c4State: string; c4Site?: 'A' | 'B'; contacts?: readonly LiveContact[]; activeSmokes?: readonly string[]; defuserId?: string | null; plantProgressSec?: number }, step: SquadStep): void {
+  /**
+   * Andando, a mira não fica presa no caminho: em boa parte dos trechos ela confere o corredor lateral visível mais perto
+   * (demos: 40% olhando para onde anda, 31% de lado ou de costas). Perto da curva ela volta para o caminho. null = olha o caminho.
+   */
+  private sideCheck(a: SquadActor, i: number, goal: MotionGoal, path: Point3, time: number): Point3 | null {
+    const { nav, solids, metre } = this;
+    const lane = a.motion.lane!;
+    const window = Math.floor(time / CHECK_SECONDS + i * 0.29);
+    if (motionHash(i * 131 + 17, window) >= CHECK_SHARE) return null;
+    const { at } = a.motion;
+    const corner = nav.node(lane.to);
+    // Curva logo ali: olho no caminho.
+    if (Math.hypot(corner.x - at.x, corner.z - at.z) < CHECK_CURVE_M * metre) return null;
+    const cache = a.check;
+    if (cache.window === window && cache.from === lane.from && cache.to === lane.to) return cache.point;
+    cache.window = window;
+    cache.from = lane.from;
+    cache.to = lane.to;
+    cache.point = null;
+    const route = new Set([lane.from, lane.to, goal.lane.from, goal.lane.to, ...goal.route.slice(0, 2)]);
+    const along = Math.atan2(path.x - at.x, path.z - at.z);
+    let best: Point3 | null = null;
+    let least = Infinity;
+    for (const node of [lane.to, lane.from]) {
+      for (const next of nav.neighbours(node)) {
+        if (route.has(next)) continue;
+        const look = pathLook(at, trace(nav, [node, next], metre), solids, metre);
+        if (!look) continue;
+        const d = Math.hypot(look.x - at.x, look.z - at.z);
+        // Parede na cara não é ângulo; o que fica no próprio caminho já está sendo olhado.
+        const turn = Math.abs(angleDelta(along, Math.atan2(look.x - at.x, look.z - at.z)));
+        if (d < OPEN_ENOUGH_M * metre || d >= least || turn < CHECK_MIN_TURN || turn > CHECK_MAX_TURN) continue;
+        best = look;
+        least = d;
+      }
+    }
+    cache.point = best;
+    return best;
+  }
+
+  update(m: { mapId: MapId; round?: number; units: readonly LiveUnit[]; roundPhase: RoundPhase; roundElapsedSec: number; targetSite: 'A' | 'B'; c4State: string; c4Site?: 'A' | 'B'; contacts?: readonly LiveContact[]; activeSmokes?: readonly string[]; defuserId?: string | null; plantProgressSec?: number }, step: SquadStep): void {
     const { nav, solids, metre, actors } = this;
     const { dt, time, clock, frame } = step;
     const trail = frame ? null : tradeSpacing(m.units);
@@ -1037,6 +1282,9 @@ export class SquadMotion {
       a.goal = raw ? nav.locate(raw[0], raw[1], raw[2], a.goal) : { from: unit.originLandmark, to: unit.targetLandmark, t: unit.progress };
       const first = !a.motion.lane;
       const goal = a.goal;
+      if (first) a.track.reset();
+      // Sem replay, o corpo segue o alvo contínuo; o resto continua lendo o estado mais novo.
+      const shown = raw ? goal : a.track.follow(goal, m.roundElapsedSec, dt, m.round);
       const arrived = raw ? before !== null && before.from === goal.from && before.to === goal.to && Math.abs(before.t - goal.t) < 1e-3 : unit.progress >= 1 && !unit.route.length;
       if (first) {
         a.motion.place(goal, actors.filter((o, j) => o !== a && o.motion.lane && m.units[j]?.alive).map((o) => o.motion.at));
@@ -1053,11 +1301,14 @@ export class SquadMotion {
       // Viu o outro, planta o pé. Perdeu de vista, volta a abrir.
       const facing = stage !== null && this.inView(a.motion.at, actors[stage.foe].motion.at);
       const hands = !frame && !a.aim && (unit.id === m.defuserId || (m.c4State === 'carried' && unit.hasC4 && (m.plantProgressSec ?? 0) > 0));
-      const waiting = !hands && !frame && !stage && arrived && !a.aim && a.spot < 0 && toEnemy > PATROL_CLEAR_M && (m.roundPhase === 'setup' || (m.roundPhase === 'execute' && unit.side === 'CT'));
+      // Passear tira o inimigo da vista e perder a vista manda passear: sem a espera os dois se alternavam e o pé ia e voltava.
+      if (a.spot >= 0) a.spottedAt = time;
+      const waiting = !hands && !frame && !stage && arrived && !a.aim && a.spot < 0 && time - a.spottedAt > PATROL_RESUME_SECONDS && toEnemy > PATROL_CLEAR_M && (m.roundPhase === 'setup' || (m.roundPhase === 'execute' && unit.side === 'CT'));
       const patrol = waiting ? patrolLane(goal.to, anglesOf(m.mapId, unit, nav, m.targetSite, false), nav, metre, time, i) : null;
       const motionGoal: MotionGoal = {
-        lane: stage?.lane ?? patrol ?? goal, arrived: arrived || stage !== null, route: stage ? [] : route, trailSec: trail?.[i] ?? 0, knife: a.knife,
-        engaged: stage ? facing || (a.aim !== null && a.motion.remaining < 0.4) : a.aim !== null, toEnemy, every: step.every, tight: stage !== null, hands,
+        lane: stage?.lane ?? patrol ?? shown, arrived: arrived || stage !== null, route: stage ? [] : route, trailSec: trail?.[i] ?? 0, knife: a.knife,
+        engaged: stage ? facing || (a.aim !== null && a.motion.remaining < 0.4) : a.aim !== null, toEnemy, every: step.every, tight: stage !== null, hands, unseen: step.unseen?.(i) ?? false,
+        side: unit.side === 'CT' ? 'CT' : 'T',
         rush: Boolean(frame) || stage !== null || (m.roundPhase === 'execute' && unit.role !== 'LURKER') || m.roundPhase === 'postplant',
       };
       if (!first) a.motion.makeRoom(actors.filter((o, j) => o !== a && o.motion.lane && m.units[j]?.alive).map((o) => o.motion.at), dt);
@@ -1076,7 +1327,8 @@ export class SquadMotion {
       } else if (first || !a.look || (this.tick + i) % LOOK_EVERY === 0) {
         // Na espera ele se desloca de lado ou de costas, sem tirar a mira do ângulo.
         const moving = !arrived || (!waiting && a.motion.remaining > 0.8);
-        const ahead = moving ? pathLook(at, pointsAhead(nav, a.motion.lane!, motionGoal, metre), solids, metre) : null;
+        const path = moving ? pathLook(at, pointsAhead(nav, a.motion.lane!, motionGoal, metre), solids, metre) : null;
+        const ahead = path && !a.knife ? this.sideCheck(a, i, motionGoal, path, time) ?? path : path;
         const planted = m.c4State === 'planted';
         // Chegando: a mira já vai para o ângulo antes de o pé parar.
         const close = !ahead || Math.hypot(ahead.x - at.x, ahead.z - at.z) < 2.2 * metre;
@@ -1099,8 +1351,10 @@ export class SquadMotion {
       const wide = stage && !reacted ? HOLD_WIDE * (((i * 7 + stage.foe * 3) % 5) / 2 - 1 || 0.6) : 0;
       const yaw = Math.atan2(a.look.x - at.x, a.look.z - at.z) + wide;
       // Sem alvo, a mira fica na linha da cabeça: na escada ninguém encara o próprio pé.
-      const tilt = eyed >= 0 ? 0.55 : 0.38;
-      const pitch = clamp(Math.atan2(a.look.y - (at.y + (EYE_M - a.crouch * CROUCH_DROP_M) * metre), flat), -tilt, tilt);
+      // Andando sem alvo, a mira fica mais perto do horizonte e um pouco abaixo dele (demos: ±0,26 rad, viés -0,05).
+      const roaming = eyed < 0 && a.motion.speed > 0.6;
+      const tilt = eyed >= 0 ? 0.55 : roaming ? 0.26 : 0.38;
+      const pitch = clamp(Math.atan2(a.look.y - (at.y + (EYE_M - a.crouch * CROUCH_DROP_M) * metre), flat) - (roaming ? 0.05 : 0), -tilt, tilt);
       const mode: AimMode = eyed < 0 ? 'roam' : reacted && (target >= 0 || facing) ? 'duel' : 'spot';
       if (first) a.hand.snap(yaw, pitch);
       else a.hand.step(yaw, pitch, mode, dt);

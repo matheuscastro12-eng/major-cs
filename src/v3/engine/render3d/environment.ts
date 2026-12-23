@@ -30,7 +30,15 @@ export interface LightUniforms {
   /** Luz de dentro, onde o céu não alcança. */
   uLamp: { value: THREE.Color };
   uBounce: { value: THREE.Color };
+  /** Sombra dos jogadores (playerShadow.ts): profundidade vista do sol, matriz do mundo para ela, ligada ou não. */
+  uActorShadow: { value: THREE.Texture };
+  uActorShadowMatrix: { value: THREE.Matrix4 };
+  uActorShadowOn: { value: number };
 }
+
+/** Profundidade 1 (nada na frente do sol) enquanto o passo da sombra não roda. */
+const NO_ACTOR_SHADOW = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+NO_ACTOR_SHADOW.needsUpdate = true;
 
 export function createLightUniforms(light: MapLightData | null, theme: MapTheme): LightUniforms {
   const [x, y, z] = light?.size ?? [1, 1, 1];
@@ -50,6 +58,9 @@ export function createLightUniforms(light: MapLightData | null, theme: MapTheme)
     },
     uLamp: { value: new THREE.Color(theme.lamp.color).multiplyScalar(theme.lamp.intensity) },
     uBounce: { value: new THREE.Color(theme.sun.color).multiply(new THREE.Color(theme.wall.color)).multiplyScalar(theme.ambient.bounce * 3.2) },
+    uActorShadow: { value: NO_ACTOR_SHADOW },
+    uActorShadowMatrix: { value: new THREE.Matrix4() },
+    uActorShadowOn: { value: 0 },
   };
 }
 
@@ -103,6 +114,9 @@ uniform vec3 uLightMin;
 uniform vec3 uLightSize;
 uniform vec3 uBounce;
 uniform vec3 uLamp;
+uniform highp sampler2D uActorShadow;
+uniform mat4 uActorShadowMatrix;
+uniform float uActorShadowOn;
 `;
 const LIGHT_BODY = /* glsl */ `
 {
@@ -115,6 +129,26 @@ const LIGHT_BODY = /* glsl */ `
   float lamp = (1.0 - smoothstep(0.05, 0.75, baked.r)) * (0.62 + 0.3 * lampN.y + 0.14 * lampN.x - 0.08 * lampN.z);
   reflectedLight.indirectDiffuse = reflectedLight.indirectDiffuse * skyLight + (uBounce * baked.g + uLamp * lamp) * diffuseColor.rgb * RECIPROCAL_PI;
   reflectedLight.indirectSpecular *= skyLight;
+  // Sombra dos jogadores: só tira luz direta, então onde o mapa já está na sombra ela não dobra.
+  if (uActorShadowOn > 0.5) {
+    vec3 s = (uActorShadowMatrix * vec4(vWPos, 1.0)).xyz;
+    vec2 edge = min(s.xy, 1.0 - s.xy);
+    float reach = smoothstep(0.0, 0.08, min(edge.x, edge.y));
+    if (reach > 0.0 && s.z < 1.0) {
+      vec2 texel = 1.0 / vec2(textureSize(uActorShadow, 0));
+      float z = s.z - 0.0015;
+      float lit = step(z, texture2D(uActorShadow, s.xy + vec2(-0.6, -0.6) * texel).r)
+        + step(z, texture2D(uActorShadow, s.xy + vec2(0.6, -0.6) * texel).r)
+        + step(z, texture2D(uActorShadow, s.xy + vec2(-0.6, 0.6) * texel).r)
+        + step(z, texture2D(uActorShadow, s.xy + vec2(0.6, 0.6) * texel).r);
+      float shade = (1.0 - lit * 0.25) * reach;
+      reflectedLight.directDiffuse *= 1.0 - shade * 0.9;
+      reflectedLight.directSpecular *= 1.0 - shade * 0.9;
+      // O sol direto é só parte da luz do chão (o resto é o céu pré-calculado): sem tirar um pouco do
+      // indireto, a sombra quase não aparece. Onde o mapa já está na sombra, o céu pré-calculado já é baixo.
+      reflectedLight.indirectDiffuse *= 1.0 - shade * 0.35 * smoothstep(0.3, 0.9, baked.r);
+    }
+  }
 }
 `;
 const SURFACE_HEAD = /* glsl */ `

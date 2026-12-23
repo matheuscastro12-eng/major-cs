@@ -1,6 +1,6 @@
 import { useI18n, t, td, tk, formatNumber } from "../i18n";
 import { getClubById } from "../data/realTeams";
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useMemo } from "react";
 import type {
   LiveMatchState,
   CoachTimeoutSpeech,
@@ -36,6 +36,7 @@ import type { ViewportHandle } from "../engine/render3d/matchScene";
 import type { ViewmodelCosmetics } from "../engine/render3d/cosmeticSkins";
 import type { WeaponSticker } from "../engine/render3d/stickers";
 import Board from "./TacticsBoardModal";
+import { Frozen } from "./HudFreeze";
 /** Como a partida se liga à carreira: tinta, adesivo e aposta do público. */
 export interface LiveLife {
   grafites: CareerGraffiti[];
@@ -508,6 +509,45 @@ export default function Live({
     viewLabel = B.CAMERA_VIEWS.find((v) => v.id === view)?.label,
     clubOf = (own: boolean) =>
       own ? (getClubById(home)?.name ?? tag) : m.opponent.name;
+  // Os blocos congelados (Frozen) chamam por aqui: o clique sempre vê a partida de agora.
+  const handlers = {
+    step,
+    startReplay,
+    endReplay,
+    exit,
+    onToggleMute,
+    roundReplay: () => startReplay(B.buildRoundClip(m)),
+    clipReplay: () => startReplay(clip),
+    leave: () => {
+      if (m.finished) return exit();
+      ask(true);
+      leaving.current?.showModal();
+    },
+    tactic: () => (online ? online.client.requestTimeout() : board(true)),
+    quick: (k: (typeof QUICK_CALLS)[number][0]) =>
+      online
+        ? online.client.quickCall(k)
+        : set(E.applyLiveQuickCall(live, m.userSide, k)),
+    clip: () => void (recording ? stopClip() : startClip()),
+    spray: () => {
+      if (!paintJob || !life) return;
+      life.spray(paintJob);
+      tell(
+        t("live.dePintadoEm", { title: td(paintJob.title), playerNick: paintJob.playerNick, mapId: mapDisplayName(m.mapId) }),
+      );
+    },
+  };
+  const act = useRef(handlers);
+  useLayoutEffect(() => {
+    act.current = handlers;
+  });
+  const unitsKey = m.units
+      .map((u) =>
+        [u.id, u.nick, u.side, u.alive, u.hp, u.weapon, u.armor, u.money, u.kills, u.deaths, u.utilities.join("."), u.hasKit, u.hasC4].join(","),
+      )
+      .join("|"),
+    slotsKey = m.units.map((u) => [u.id, u.nick, u.side, u.alive].join(",")).join("|"),
+    feedKey = m.killFeed.slice(0, 5).map((k) => k.id).join("|");
   return (
     <div
       className="gotv"
@@ -585,6 +625,9 @@ export default function Live({
         replaying={replay !== null}
       />
       <div className="gotv-top">
+        <Frozen
+          deps={[t, m.userSide, m.opponent, home, tag, m.scoreTR, m.scoreCT, planted, m.c4Site, clockLabel, clock, leap.sec, leap.at, !replay]}
+          render={() => (
         <div className="gotv-score" data-planted={planted || undefined}>
           {(["TR", "CT"] as const).map((side) => {
             const c = m.userSide === side ? null : m.opponent;
@@ -606,6 +649,8 @@ export default function Live({
             {leap.sec > 0 && !replay && <span key={leap.at} className="gotv-leap" aria-hidden="true">+{leap.sec} s</span>}
           </div>
         </div>
+          )}
+        />
         {m.paused && !m.finished && (
           <p className="gotv-pause">{t("live.pressaoChanceDaNoRound", { arenaLabel: m.venueContext?.arenaLabel ?? t("landing.online"), crowd: crowd > 0 && t("live.pessoas", { crowd: formatNumber(crowd) }), pressure: td(PRESSURE[m.venueContext?.pressure ?? "BAIXA"]) ?? m.venueContext?.pressure.toLowerCase(), tag, roundWinProbability: E.estimateRoundWinProbability(m) })}</p>
         )}
@@ -627,14 +672,14 @@ export default function Live({
           {director?.reason && <small>{director.reason}</small>}
         </div>
       )}
+      <Frozen
+        deps={[t, !online, m.round]}
+        render={() => (
+          <>
       <button
         className="gotv-exit"
         aria-label={t("live.sairDaPartida")}
-        onClick={() => {
-          if (m.finished) return exit();
-          ask(true);
-          leaving.current?.showModal();
-        }}
+        onClick={() => act.current.leave()}
       >
         <span>{t("live.sair")}</span>
         <I.Icon name="Fechar" size={14} />
@@ -651,14 +696,20 @@ export default function Live({
         </p>
         <div>
           <button autoFocus onClick={() => leaving.current?.close()}>{t("live.continuarNaPartida")}</button>
-          <button className="on" onClick={exit}>{t("live.sair")}</button>
+          <button className="on" onClick={() => act.current.exit()}>{t("live.sair")}</button>
         </div>
       </dialog>
+          </>
+        )}
+      />
       {recording && (
         <span className="gotv-rec" role="status">
           REC
         </span>
       )}
+      <Frozen
+        deps={[feedKey]}
+        render={() => (
       <div className="gotv-kills">
         {m.killFeed.slice(0, 5).map((k) => (
           <div key={k.id}>
@@ -671,6 +722,12 @@ export default function Live({
           </div>
         ))}
       </div>
+        )}
+      />
+      <Frozen
+        deps={[t, teams, onAir, !replay, m.solo?.playerId, unitsKey]}
+        render={() => (
+          <>
       <button
         className="gotv-alive"
         aria-expanded={teams}
@@ -745,6 +802,9 @@ export default function Live({
           )}
         </div>
       ))}
+          </>
+        )}
+      />
       <div className="gotv-bottom">
         {chat.length > 0 && !replay && !m.finished && (
           <div className="gotv-chat" aria-hidden>
@@ -770,6 +830,9 @@ export default function Live({
           </p>
         )}
         {(view === "GOTV_FPS" || (view === "BROADCAST" && director?.mode === "POV")) && !m.finished && !replay && (
+          <Frozen
+            deps={[t, star.side, star.nick, star.hp, star.armor, star.weapon, sticker.nick, sticker.tier, clubOf(ownTeam), ammo.fired, ammo.spent]}
+            render={() => (
           <div
             className={"gotv-card " + star.side}
             role="group"
@@ -810,7 +873,12 @@ export default function Live({
               </span>
             </div>
           </div>
+            )}
+          />
         )}
+        <Frozen
+          deps={[t, !online, m.paused, reel, m.speed, view, xray, ownTeam, slotsKey, onAir, !replay, star.nick, viewLabel, m.quickCall?.side === m.userSide ? m.quickCall?.call : null, (m.replayBuffer?.length ?? 0) > 1, clip, paintJob?.id, paintJob?.title, !life, painted, recording, muted, volume, chatOn, voice, audio.isCasterVoiceAvailable()]}
+          render={() => (
         <div
           className="gotv-bar"
           role="toolbar"
@@ -897,7 +965,7 @@ export default function Live({
           </button>
           <hr />
           <div className="gotv-wide" role="group" aria-label={t("live.jogadorNaCamera")}>
-            <button aria-label={t("live.jogadorAnterior")} onClick={() => step(-1)}>
+            <button aria-label={t("live.jogadorAnterior")} onClick={() => act.current.step(-1)}>
               ‹
             </button>
             {m.units.map((u, i) =>
@@ -918,14 +986,14 @@ export default function Live({
                 </button>
               ) : null,
             )}
-            <button aria-label={t("live.proximoJogador")} onClick={() => step(1)}>
+            <button aria-label={t("live.proximoJogador")} onClick={() => act.current.step(1)}>
               ›
             </button>
           </div>
           <button
             className="gotv-slim"
             aria-label={t("live.naCameraProximoJogador", { nick: star.nick })}
-            onClick={() => step(1)}
+            onClick={() => act.current.step(1)}
           >
             <I.Icon name="Equipe" size={18} />
           </button>
@@ -937,9 +1005,7 @@ export default function Live({
             </summary>
             <div>
               <button
-                onClick={() =>
-                  online ? online.client.requestTimeout() : board(true)
-                }
+                onClick={() => act.current.tactic()}
               >{t("live.timeoutPranchetaDoIgl")}</button>
               {QUICK_CALLS.map(([k, label]) => (
                 <button
@@ -947,11 +1013,7 @@ export default function Live({
                   aria-pressed={
                     m.quickCall?.side === m.userSide && m.quickCall.call === k
                   }
-                  onClick={() =>
-                    online
-                      ? online.client.quickCall(k)
-                      : set(E.applyLiveQuickCall(live, m.userSide, k))
-                  }
+                  onClick={() => act.current.quick(k)}
                 >
                   {td(label)}
                 </button>
@@ -970,32 +1032,27 @@ export default function Live({
                 </button>
               ))}
               {!replay && (m.replayBuffer?.length ?? 0) > 1 && (
-                <button onClick={() => startReplay(B.buildRoundClip(m))}>{t("live.replayDoRound")}</button>
+                <button onClick={() => act.current.roundReplay()}>{t("live.replayDoRound")}</button>
               )}
               {!replay && clip && (
-                <button onClick={() => startReplay(clip)}>{t("live.replay2", { label: td(clip.label) })}</button>
+                <button onClick={() => act.current.clipReplay()}>{t("live.replay2", { label: td(clip.label) })}</button>
               )}
               <button
                 aria-pressed={recording}
-                onClick={() => void (recording ? stopClip() : startClip())}
+                onClick={() => act.current.clip()}
               >
                 {recording ? t("live.pararESalvarClipe") : t("live.gravarClipe")}
               </button>
               {paintJob && life && !replay && (
                 <button
                   disabled={painted}
-                  onClick={() => {
-                    life.spray(paintJob);
-                    tell(
-                      t("live.dePintadoEm", { title: td(paintJob.title), playerNick: paintJob.playerNick, mapId: mapDisplayName(m.mapId) }),
-                    );
-                  }}
+                  onClick={() => act.current.spray()}
                 >
                   {painted ? t("live.lanceGrafitado") : t("live.grafitarO", { title: td(paintJob.title) })}
                 </button>
               )}
               <h3>{t("live.somEChat")}</h3>
-              <button aria-pressed={!muted} onClick={onToggleMute}>
+              <button aria-pressed={!muted} onClick={() => act.current.onToggleMute()}>
                 {muted ? t("live.ligarSom") : t("app.silenciar")}
               </button>
               <label>{t("live.volume", { volume: Math.round(volume * 100) })}<input
@@ -1023,9 +1080,11 @@ export default function Live({
             </div>
           </details>
           {replay && (
-            <button className="gotv-play" onClick={endReplay}>{t("live.sairDoReplay")}</button>
+            <button className="gotv-play" onClick={() => act.current.endReplay()}>{t("live.sairDoReplay")}</button>
           )}
         </div>
+          )}
+        />
       </div>
       {(timeout || online?.timeout) && (
         <Board

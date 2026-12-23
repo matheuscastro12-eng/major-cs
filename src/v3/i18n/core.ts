@@ -240,13 +240,26 @@ function safe(run: () => string, fallback: () => string): string {
   }
 }
 const tag = () => localeMeta(current).bcp47;
+/** Montar um Intl.NumberFormat custa caro (o placar formata a cada quadro): um por idioma + opções. */
+const numberFormats = new Map<string, Intl.NumberFormat>();
+function numberFormat(options?: Intl.NumberFormatOptions): Intl.NumberFormat {
+  const locale = tag();
+  const key = options ? `${locale}|${JSON.stringify(options)}` : locale;
+  let format = numberFormats.get(key);
+  if (!format) {
+    format = new Intl.NumberFormat(locale, options);
+    if (numberFormats.size > 200) numberFormats.clear();
+    numberFormats.set(key, format);
+  }
+  return format;
+}
 
 export const formatNumber = (
   n: number,
   options?: Intl.NumberFormatOptions,
 ): string =>
   safe(
-    () => new Intl.NumberFormat(tag(), options).format(n),
+    () => numberFormat(options).format(n),
     () => String(n),
   );
 /** O dinheiro do jogo é em dólar: trocar o idioma não converte valores. */
@@ -257,7 +270,7 @@ export const formatCurrency = (
 ): string =>
   safe(
     () =>
-      new Intl.NumberFormat(tag(), {
+      numberFormat({
         maximumFractionDigits: 0,
         ...options,
         style: "currency",

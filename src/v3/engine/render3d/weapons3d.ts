@@ -97,15 +97,15 @@ function createMaterials(): Record<MaterialKey, THREE.MeshStandardMaterial> {
   const stipple = grainTexture('stipple');
   const pbr = (color: number, metalness: number, roughness: number, extra: THREE.MeshStandardMaterialParameters = {}) =>
     new THREE.MeshStandardMaterial({ color, metalness, roughness, roughnessMap: wear, ...extra });
-  const fabric = (color: number, roughness = 0.95) => pbr(color, 0, roughness, { map: weave, roughnessMap: weave, bumpMap: weave, bumpScale: 0.6 });
+  const fabric = (color: number, roughness = 0.95, bumpScale = 0.6) => pbr(color, 0, roughness, { map: weave, roughnessMap: weave, bumpMap: weave, bumpScale });
   const hide = (color: number, roughness: number) => pbr(color, 0.02, roughness, { map: leather, roughnessMap: leather, bumpMap: leather, bumpScale: 0.8 });
   return {
     // Aço estampado oxidado, como a caixa do AK.
-    steel: pbr(0x2f3236, 0.82, 0.46),
-    parkerized: pbr(0x24262a, 0.55, 0.62),
+    steel: pbr(0x33363a, 0.8, 0.5),
+    parkerized: pbr(0x27292d, 0.58, 0.66),
     brushed: pbr(0xa3a6ab, 0.95, 0.34),
     chrome: pbr(0xc8ccd2, 1, 0.22),
-    polymer: pbr(0x222428, 0.06, 0.72, { bumpMap: stipple, bumpScale: 0.35 }),
+    polymer: pbr(0x25272b, 0.04, 0.78, { bumpMap: stipple, bumpScale: 0.45 }),
     rubber: pbr(0x131416, 0.02, 0.9, { bumpMap: stipple, bumpScale: 0.5 }),
     wood: pbr(0xffffff, 0.02, 0.42, { map: wood }),
     // Verde oliva fosco do chassi da AWP.
@@ -124,8 +124,8 @@ function createMaterials(): Record<MaterialKey, THREE.MeshStandardMaterial> {
     mark: pbr(0xe6e2d4, 0.1, 0.6),
     dot: pbr(0xf4f4ec, 0, 0.5, { roughnessMap: null, emissive: 0xd8f0d0, emissiveIntensity: 0.25 }),
     // Luvas esportivas: malha técnica, palma de couro, proteção rígida nos nós e vivo na cor do lado.
-    gloveTR: fabric(0x57493a, 0.86),
-    gloveCT: fabric(0x33373c, 0.86),
+    gloveTR: fabric(0x57493a, 0.86, 0.9),
+    gloveCT: fabric(0x33373c, 0.86, 0.9),
     padTR: pbr(0x17181a, 0.12, 0.5, { bumpMap: weave, bumpScale: 0.35 }),
     padCT: pbr(0x111418, 0.12, 0.48, { bumpMap: weave, bumpScale: 0.35 }),
     palmTR: hide(0x2f261d, 0.88),
@@ -135,8 +135,8 @@ function createMaterials(): Record<MaterialKey, THREE.MeshStandardMaterial> {
     trimTR: pbr(0xb9812f, 0, 0.7),
     trimCT: pbr(0x4a7fbd, 0, 0.7),
     // Mangas da mesma roupa do boneco: camisa verde-escura no TR, uniforme preto no CT.
-    sleeveTR: fabric(0x3b4a31),
-    sleeveCT: fabric(0x26282b),
+    sleeveTR: fabric(0x3b4a31, 0.95, 1.1),
+    sleeveCT: fabric(0x26282b, 0.95, 1.1),
   };
 }
 
@@ -672,7 +672,7 @@ function drawFamas(k: Kit): void {
 }
 
 /**
- * `view` e `turn` são por arma: põem a boca do cano perto de (56%, 58%) da tela e o receptor em (71%, 76%), em 16:9 com 68°.
+ * `view` e `turn` são por arma: põem a boca do cano perto de (60%, 63%) da tela, como no CS2 (`viewmodelFrame.test.ts`),, em 16:9 com 68°.
  * A mira fica livre e a coronha sai pelo canto inferior direito. Pistola e submetralhadora ficam mais longe da lente: arma curta
  * perto do olho cresce e invade o centro.
  */
@@ -681,39 +681,39 @@ const RIFLE: Pick<Spec, 'cadence' | 'burst'> = { cadence: 0.1, burst: 4 };
 const PISTOL: Pick<Spec, 'right' | 'left' | 'cadence' | 'burst' | 'turn'> = {
   right: { at: [0, -3.5, 0], hold: 'grip', radius: 2, tilt: 0.28, arm: [0.42, -0.5, 0.76] },
   left: { at: [-0.4, -4.9, 0.6], hold: 'support', radius: 3, tilt: 0.28, arm: [-0.62, -0.5, 0.6] },
-  cadence: 0.17, burst: 2, turn: [0.04, 0.07, 0],
+  cadence: 0.17, burst: 2, turn: [-0.04, -0.02, 0],
 };
 
 const SPECS: Record<WeaponModelId, Spec> = {
   'AK-47': {
     draw: (k) => drawAk(k), muzzle: [3, 72], eject: [4.4, 16],
     right: { at: [0, -5.2, 3.6], hold: 'grip', radius: 2.1, tilt: 0.3 }, left: { at: [0, 1.6, 35], hold: 'fore', radius: 2.7 },
-    sticker: { y: 2.2, f: 8.6, x: -1.72, width: 6.4 }, view: [0.253, -0.204, -0.34], turn: [0.086, 0.142, 0], kick: 1, flash: 1, ...RIFLE,
+    sticker: { y: 2.2, f: 8.6, x: -1.72, width: 6.4 }, view: [0.253, -0.204, -0.34], turn: [-0.016, 0.007, 0], kick: 1, flash: 1, ...RIFLE,
   },
   'M4A1-S': {
     draw: (k) => drawM4(k, true), muzzle: [4, 75], eject: [4.4, 11],
     right: { at: [0, -5, 1.4], hold: 'grip', radius: 2, tilt: 0.3 }, left: { at: [0, 4, 33], hold: 'fore', radius: 2.9 },
-    sticker: { y: 4.1, f: 9, x: -1.68, width: 6 }, view: [0.231, -0.199, -0.34], turn: [0.063, 0.112, 0], kick: 0.75, flash: 0.35, ...RIFLE,
+    sticker: { y: 3.9, f: 10.5, x: -1.68, width: 3.6 }, view: [0.231, -0.199, -0.34], turn: [-0.043, -0.033, 0], kick: 0.75, flash: 0.35, ...RIFLE,
   },
   M4A4: {
     draw: (k) => drawM4(k, false), muzzle: [4, 65], eject: [4.4, 11],
     right: { at: [0, -5, 1.4], hold: 'grip', radius: 2, tilt: 0.3 }, left: { at: [0, 4, 32], hold: 'fore', radius: 3.1 },
-    sticker: { y: 4.1, f: 9, x: -1.68, width: 6 }, view: [0.231, -0.199, -0.34], turn: [0.063, 0.112, 0], kick: 0.85, flash: 0.95, ...RIFLE, cadence: 0.09,
+    sticker: { y: 3.9, f: 10.5, x: -1.68, width: 3.6 }, view: [0.231, -0.199, -0.34], turn: [-0.043, -0.033, 0], kick: 0.85, flash: 0.95, ...RIFLE, cadence: 0.09,
   },
   AWP: {
     draw: (k) => drawAwp(k, false), muzzle: [4.4, 96], eject: [5, 12],
     right: { at: [0, -5.6, -5], hold: 'grip', radius: 2.4, tilt: 0.22 }, left: { at: [0, -0.4, 34], hold: 'fore', radius: 3 },
-    sticker: { y: 0.4, f: 13.4, x: -2.24, width: 8.4 }, view: [0.233, -0.201, -0.34], turn: [0.037, 0.115, 0], kick: 2.6, flash: 1.5, cadence: 1.4, burst: 1, scope: true, bolt: true,
+    sticker: { y: 0.6, f: 15, x: -2.24, width: 5 }, view: [0.233, -0.201, -0.34], turn: [-0.079, -0.085, 0], kick: 2.6, flash: 1.5, cadence: 1.4, burst: 1, scope: true, bolt: true,
   },
   'SSG 08': {
     draw: (k) => drawAwp(k, true), muzzle: [4.4, 77], eject: [5, 12],
     right: { at: [0, -5.6, -2.4], hold: 'grip', radius: 2.1, tilt: 0.1 }, left: { at: [0, 0.4, 32], hold: 'fore', radius: 2.4 },
-    view: [0.233, -0.201, -0.34], turn: [0.037, 0.115, 0], kick: 1.8, flash: 1.1, cadence: 1.2, burst: 1, scope: true, bolt: true,
+    view: [0.233, -0.201, -0.34], turn: [-0.079, -0.085, 0], kick: 1.8, flash: 1.1, cadence: 1.2, burst: 1, scope: true, bolt: true,
   },
   Galil: {
     draw: (k) => drawAk(k, true), muzzle: [3, 72], eject: [4.4, 16],
     right: { at: [0, -5.2, 3.6], hold: 'grip', radius: 2.1, tilt: 0.3 }, left: { at: [0, 1.6, 35], hold: 'fore', radius: 2.7 },
-    view: [0.253, -0.204, -0.34], turn: [0.086, 0.142, 0], kick: 0.85, flash: 0.95, ...RIFLE,
+    view: [0.253, -0.204, -0.34], turn: [-0.016, 0.007, 0], kick: 0.85, flash: 0.95, ...RIFLE,
   },
   FAMAS: {
     draw: drawFamas, muzzle: [2.6, 45], eject: [3, -19],
@@ -921,7 +921,7 @@ function handGeometry(pose: HandPose, side: Side): WeaponPart[] {
   const trim: MaterialKey = side === 'TR' ? 'trimTR' : 'trimCT';
   const { center, axis, palm, spin, radius, arm } = pose;
   const front = new THREE.Vector3().crossVectors(axis, palm).multiplyScalar(spin);
-  const finger = 0.92;
+  const finger = 0.8;
   const ring = radius + finger;
   /** Ponto ao redor do eixo: ângulo a partir da palma, distância do eixo e altura ao longo dele. */
   const around = (angle: number, r: number, s: number) =>
@@ -944,7 +944,7 @@ function handGeometry(pose: HandPose, side: Side): WeaponPart[] {
       path = [around(-0.2, ring + 1.1, s), around(0.3, ring + 0.5, s), around(end * 0.42, ring + 0.05, s - 0.1), around(end * 0.72, ring - 0.05, s - 0.2), around(end, ring - 0.2, s - 0.3)];
     }
     // Engrossa nas juntas e afina na ponta, como um dedo.
-    put(sweep(path, [r * 1.1, r * 1.16, r * 0.99, r * 1.05, r * 0.93, r * 0.97, r * 0.8], { seg: 12, up: axis, steps: 16 }), glove);
+    put(sweep(path, [r * 1.08, r * 1.14, r * 0.92, r * 1.06, r * 0.86, r * 0.98, r * 0.76], { seg: 12, up: axis, steps: 16 }), glove);
     // Ponta do dedo em couro, por cima da malha.
     const tip = path[path.length - 1];
     put(sweep([tip.clone().lerp(path[path.length - 2], 0.42), tip.clone().lerp(path[path.length - 2], 0.05)], [r * 0.99, r * 0.86], { seg: 14, up: axis, steps: 6 }), palmSkin);
@@ -962,7 +962,7 @@ function handGeometry(pose: HandPose, side: Side): WeaponPart[] {
   const thick = palm.clone();
   put(sweep(
     [local(ring + 1.0, -7.2, -0.5), local(ring + 1.05, -5, -0.3), local(ring + 1.05, -2.4, 0), local(ring + 0.85, 0.2, 0.05)],
-    [2.55, 3.05, 3.75, 4.15, 4.2, 3.95], { seg: 26, flat: [0.8, 0.62, 0.45, 0.37, 0.34, 0.3], up: thick, steps: 18 },
+    [2.3, 2.75, 3.35, 3.7, 3.75, 3.5], { seg: 26, flat: [0.74, 0.56, 0.4, 0.33, 0.3, 0.27], up: thick, steps: 18 },
   ), glove);
   // Palma reforçada, com o volume da base do polegar.
   put(slab(local(ring - 0.3, -2.4, 0.05), [axis.clone(), backDir.clone().negate(), thick], [6.8, 6, 0.6], 0.28, 0.78), palmSkin);
@@ -999,22 +999,22 @@ function handGeometry(pose: HandPose, side: Side): WeaponPart[] {
   const wrist = local(ring + 1.0, -6.6, -0.5);
   const forearmUp = palm.clone().negate().addScaledVector(arm, palm.dot(arm)).normalize();
   const along = (d: number) => wrist.clone().addScaledVector(arm, d);
-  put(sweep([wrist.clone().addScaledVector(arm, -2.2), along(1.5), along(5)], [2.45, 2.5, 2.75], { seg: 22, flat: 0.8, up: forearmUp }), glove);
-  put(sweep([along(2.6), along(3.4), along(6)], [2.85, 2.98, 3.05], { seg: 22, flat: 0.82, up: forearmUp }), cuff);
+  put(sweep([wrist.clone().addScaledVector(arm, -2.2), along(1.5), along(5)], [2.2, 2.25, 2.5], { seg: 22, flat: 0.74, up: forearmUp }), glove);
+  put(sweep([along(2.6), along(3.4), along(6)], [2.6, 2.72, 2.8], { seg: 22, flat: 0.76, up: forearmUp }), cuff);
   const strap = arm.clone().cross(palm).normalize();
-  put(slab(along(4.2).addScaledVector(palm, 2.95 * 0.82), [strap, arm.clone(), palm.clone()], [3.6, 1.7, 0.45], 0.2), pad);
-  put(slab(along(4.2).addScaledVector(palm, 3.02 * 0.82).addScaledVector(strap, 1.1), [strap, arm.clone(), palm.clone()], [0.9, 1.5, 0.5], 0.2), trim);
+  put(slab(along(4.2).addScaledVector(palm, 2.72 * 0.76), [strap, arm.clone(), palm.clone()], [3.6, 1.7, 0.45], 0.2), pad);
+  put(slab(along(4.2).addScaledVector(palm, 2.8 * 0.76).addScaledVector(strap, 1.1), [strap, arm.clone(), palm.clone()], [0.9, 1.5, 0.5], 0.2), trim);
   // O cotovelo dobra para baixo e para fora: o braço não é um cano reto até a borda da tela.
   const outward = new THREE.Vector3(Math.sign(arm.x) * 0.55, -0.75, 0.2);
   const elbow = along(27).addScaledVector(outward, 1.6);
   const shoulder = along(46).addScaledVector(outward, 9);
   put(sweep(
     [along(5.8), along(12).addScaledVector(outward, -0.35), along(19).addScaledVector(outward, -0.1), elbow, shoulder],
-    [3.35, 3.7, 4.35, 4.75, 4.7, 4.45, 4.5, 5.1, 5.5, 5.7], { seg: 24, flat: [0.84, 0.88, 0.92, 0.95, 1], up: forearmUp, steps: 46, folds: 0.34 },
+    [3.05, 3.3, 3.85, 4.15, 4.05, 3.85, 3.95, 4.5, 4.9, 5.1], { seg: 24, flat: [0.74, 0.76, 0.8, 0.86, 0.95], up: forearmUp, steps: 46, folds: 0.34 },
   ), sleeve);
   // Bainha dobrada da manga e a costura.
-  put(sweep([along(5.4), along(6.1), along(7.6)], [3.45, 3.72, 3.78, 3.6], { seg: 28, flat: 0.85, up: forearmUp, steps: 10 }), sleeve);
-  put(sweep([along(7.75), along(8.05)], [3.7, 3.7], { seg: 28, flat: 0.85, up: forearmUp, steps: 3 }), cuff);
+  put(sweep([along(5.4), along(6.1), along(7.6)], [3.15, 3.4, 3.45, 3.3], { seg: 28, flat: 0.75, up: forearmUp, steps: 10 }), sleeve);
+  put(sweep([along(7.75), along(8.05)], [3.38, 3.38], { seg: 28, flat: 0.75, up: forearmUp, steps: 3 }), cuff);
   return k.build();
 }
 
