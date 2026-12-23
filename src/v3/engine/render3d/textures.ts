@@ -359,17 +359,34 @@ export function createPatternTexture(color: THREE.ColorRepresentation, width = 3
 
 /** Média de cada foto em luz linear e da rugosidade, e quantos metros reais cobre um ladrilho. */
 export const PBR_INFO: Record<PbrKind, { mean: [r: number, g: number, b: number]; rough: number; metres: number }> = {
-  beige_wall_001: { mean: [0.347, 0.267, 0.19], rough: 0.62, metres: 3 },
-  brick_4: { mean: [0.325, 0.177, 0.095], rough: 0.78, metres: 1.35 },
-  concrete_wall_001: { mean: [0.295, 0.279, 0.247], rough: 0.42, metres: 3.2 },
-  cobblestone_04: { mean: [0.126, 0.103, 0.077], rough: 0.96, metres: 1.9 },
-  wood_planks: { mean: [0.195, 0.099, 0.038], rough: 0.86, metres: 1.3 },
-  seaworn_sandstone_brick: { mean: [0.261, 0.191, 0.122], rough: 0.77, metres: 2.2 },
+  factory_brick: { mean: [0.253, 0.161, 0.102], rough: 0.82, metres: 1.5 },
+  corrugated_iron: { mean: [0.374, 0.418, 0.396], rough: 0.71, metres: 1.12 },
+  box_profile_metal_sheet: { mean: [0.124, 0.017, 0.008], rough: 0.45, metres: 2 },
+  painted_plaster_wall: { mean: [0.386, 0.347, 0.333], rough: 0.92, metres: 2 },
+  dirty_concrete: { mean: [0.193, 0.177, 0.147], rough: 0.86, metres: 3 },
+  concrete_floor_02: { mean: [0.163, 0.137, 0.094], rough: 0.52, metres: 2 },
+  asphalt_02: { mean: [0.08, 0.079, 0.071], rough: 0.77, metres: 3 },
+  gravel_floor_02: { mean: [0.293, 0.279, 0.242], rough: 0.47, metres: 2 },
+  forest_ground_04: { mean: [0.13, 0.093, 0.055], rough: 0.91, metres: 3.15 },
+  mossy_stone_wall: { mean: [0.083, 0.063, 0.036], rough: 0.91, metres: 2 },
+  mossy_sandstone: { mean: [0.147, 0.109, 0.055], rough: 0.81, metres: 1.89 },
+  gravelly_sand: { mean: [0.256, 0.142, 0.067], rough: 0.79, metres: 2.48 },
+  sandstone_blocks_08: { mean: [0.365, 0.279, 0.171], rough: 0.51, metres: 3 },
+  sandstone_blocks_05: { mean: [0.391, 0.305, 0.216], rough: 0.83, metres: 3 },
+  white_sandstone_blocks_02: { mean: [0.45, 0.374, 0.285], rough: 0.69, metres: 2 },
+  clay_roof_tiles_02: { mean: [0.253, 0.071, 0.023], rough: 0.92, metres: 2.5 },
+  cobblestone_pavement: { mean: [0.144, 0.12, 0.095], rough: 0.94, metres: 2.5 },
+  terracotta_floor_tiles: { mean: [0.072, 0.019, 0.01], rough: 0.75, metres: 2.08 },
+  interior_tiles: { mean: [0.41, 0.319, 0.237], rough: 0.7, metres: 1.9 },
+  metal_plate: { mean: [0.043, 0.03, 0.011], rough: 0.59, metres: 0.5 },
+  pavement_02: { mean: [0.214, 0.154, 0.106], rough: 0.74, metres: 2.12 },
+  brick_4: { mean: [0.319, 0.176, 0.096], rough: 0.78, metres: 1.35 },
+  wood_planks: { mean: [0.192, 0.1, 0.041], rough: 0.86, metres: 1.3 },
   rusty_metal_02: { mean: [0.413, 0.289, 0.137], rough: 0.42, metres: 1.6 },
 };
 
 /** Conjuntos que trazem oclusão própria (ao.webp). Nos outros ela sai do vão escuro da foto. */
-export const PBR_WITH_AO: readonly PbrKind[] = ['seaworn_sandstone_brick', 'rusty_metal_02'];
+export const PBR_WITH_AO: readonly PbrKind[] = ['rusty_metal_02'];
 
 export interface PbrTextures { diff: THREE.Texture; nor: THREE.Texture; rough: THREE.Texture; ao?: THREE.Texture }
 export const texturesOf = (set: PbrTextures): THREE.Texture[] => Object.values(set) as THREE.Texture[];
@@ -400,6 +417,51 @@ export async function loadPbrTextures(kind: PbrKind, anisotropy = 8): Promise<Pb
     t.anisotropy = anisotropy;
   }
   return ao ? { diff, nor, rough, ao } : { diff, nor, rough };
+}
+
+export interface PhotoAtlas { photos: THREE.DataArrayTexture; reliefs: THREE.DataArrayTexture }
+
+/**
+ * Fotos de várias superfícies em duas texturas em camadas, na ordem de `kinds`: um só amostrador para todas elas.
+ * null nas mesmas condições de loadPbrTextures.
+ */
+export async function loadPhotoAtlas(kinds: readonly PbrKind[], size: number, anisotropy = 8): Promise<PhotoAtlas | null> {
+  if (!canLoadImages() || !kinds.length) return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const brush = canvas.getContext('2d', { willReadFrequently: true });
+  if (!brush) return null;
+  const layer = size * size * 4;
+  const pack = async (file: string): Promise<Uint8Array<ArrayBuffer>> => {
+    const images = await Promise.all(kinds.map(async (kind) => {
+      const res = await fetch(`${pbrBase()}${kind}/${file}.webp`);
+      if (!res.ok) throw new Error(`${kind}/${file}: ${res.status}`);
+      return createImageBitmap(await res.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+    }));
+    const data = new Uint8Array(layer * kinds.length);
+    images.forEach((image, i) => {
+      brush.drawImage(image, 0, 0, size, size);
+      image.close();
+      data.set(brush.getImageData(0, 0, size, size).data, i * layer);
+    });
+    return data;
+  };
+  try {
+    const [photos, reliefs] = (await Promise.all([pack('diff'), pack('nra')])).map((data) => {
+      const texture = new THREE.DataArrayTexture(data, size, size, kinds.length);
+      texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+      texture.minFilter = THREE.LinearMipmapLinearFilter;
+      texture.magFilter = THREE.LinearFilter;
+      texture.generateMipmaps = true;
+      texture.anisotropy = anisotropy;
+      texture.needsUpdate = true;
+      return texture;
+    });
+    photos.colorSpace = THREE.SRGBColorSpace;
+    return { photos, reliefs };
+  } catch {
+    return null;
+  }
 }
 
 /** Céu HDR (equiretangular) para os reflexos. null nas mesmas condições das fotos. */

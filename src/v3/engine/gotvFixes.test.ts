@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { LiveMatchState } from '../types.ts';
 import { createFmCareer, startFmCareerMatch } from './career/fmCareer.ts';
 import { currentComm, isPistolRound, startNextRound } from './liveMatch.ts';
+import { MAP_DRESS } from './render3d/mapSkins.ts';
 import { MAP_THEMES } from './render3d/mapThemes.ts';
 import { createSurfaceTextures } from './render3d/textures.ts';
 
@@ -33,9 +34,10 @@ describe('tijolo da Inferno', () => {
   const hsl = (hex: number) => new THREE.Color(hex).getHSL({ h: 0, s: 0, l: 0 }, THREE.SRGBColorSpace);
 
   it('é terracota quente, com as duas cores próximas e a foto acalmada', () => {
-    const { wall, pbr } = MAP_THEMES.de_inferno;
+    const { wall } = MAP_THEMES.de_inferno;
+    const { brick } = MAP_DRESS.de_inferno.skins;
     const [base, accent] = [hsl(wall.color), hsl(wall.accent)];
-    for (const c of [base, accent]) {
+    for (const c of [base, accent, hsl(brick.color)]) {
       // Laranja-terra: nem vermelho (abaixo de 15°) nem marrom-escuro.
       expect(c.h * 360).toBeGreaterThan(15);
       expect(c.h * 360).toBeLessThan(35);
@@ -43,9 +45,9 @@ describe('tijolo da Inferno', () => {
       expect(c.l).toBeGreaterThan(0.45);
     }
     expect(Math.abs(base.l - accent.l)).toBeLessThan(0.08);
-    expect(pbr.calm).toBeGreaterThanOrEqual(0.6);
-    // Os outros mapas usam a foto como é.
-    expect(Object.entries(MAP_THEMES).filter(([id, t]) => id !== 'de_inferno' && t.pbr.calm)).toEqual([]);
+    // Da cor da própria foto (peças queimadas e vermelhas) fica no máximo 40%.
+    expect(brick.photo).toBe('brick_4');
+    expect(brick.own).toBeLessThanOrEqual(0.4);
   });
 
   it('a textura procedural não tem peça muito mais escura que a média', () => {

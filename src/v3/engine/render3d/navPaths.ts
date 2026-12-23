@@ -41,6 +41,16 @@ export function parseLightData(buffer: ArrayBuffer): MapLightData {
   };
 }
 
+/** Planos achados por scripts/refine-maps3d.ts: `table` tem normal e área de cada um, `of` diz o plano de cada triângulo. */
+export interface MapShape { table: Float32Array; of: Uint16Array }
+/** Triângulo que não entrou em plano nenhum. */
+export const LOOSE = 65535;
+
+export function parseMapShape(buffer: ArrayBuffer): MapShape {
+  const [planes, triangles] = new Uint32Array(buffer, 0, 2);
+  return { table: new Float32Array(buffer, 8, planes * 4), of: new Uint16Array(buffer, 8 + planes * 16, triangles) };
+}
+
 /** [céu, rebatido] 0..1 no ponto. Sem dados, céu aberto. */
 export function sampleLight(light: MapLightData | null, x: number, y: number, z: number): [number, number] {
   if (!light) return [0.8, 0.3];
@@ -58,9 +68,11 @@ export interface MapBake {
   light: MapLightData | null;
   /** AABBs sólidas do mapa. Sem elas não há colisão, só os corredores. */
   solids?: SolidIndex | null;
+  /** Planos da malha: parede com uma normal só e material por fachada. */
+  shape?: MapShape | null;
 }
 
-/** Os três arquivos são opcionais: sem eles, a cena usa linha reta e luz uniforme. */
+/** Os arquivos são opcionais: sem eles, a cena usa linha reta, luz uniforme e a malha triângulo a triângulo. */
 export async function loadMapBake(mapId: MapId): Promise<MapBake> {
   const base = `${import.meta.env.BASE_URL}maps3d/${mapId}`;
   const get = async <T>(url: string, read: (r: Response) => Promise<T>): Promise<T | null> => {
@@ -73,12 +85,13 @@ export async function loadMapBake(mapId: MapId): Promise<MapBake> {
       return null;
     }
   };
-  const [nav, light, solids] = await Promise.all([
+  const [nav, light, solids, shape] = await Promise.all([
     get(`${base}_nav.json`, (r) => r.json() as Promise<MapNavData>),
     get(`${base}_light.bin`, async (r) => parseLightData(await r.arrayBuffer())),
     get(`${base}_solids.bin`, async (r) => new SolidIndex(registerMapSolids(mapId, await r.arrayBuffer()))),
+    get(`${base}_shape.bin`, async (r) => parseMapShape(await r.arrayBuffer())),
   ]);
-  return { nav, light, solids };
+  return { nav, light, solids, shape };
 }
 
 export interface NavPoint {

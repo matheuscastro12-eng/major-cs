@@ -421,7 +421,16 @@ export function createMapProps(options: MapPropsOptions): MapProps {
     floorLetter.name = `site-${letter}-floor`;
     decals.push(floorLetter);
     // E pintada na parede mais próxima, na altura dos olhos.
-    const wall = hits.find((h) => h.distance < 9 * metre);
+    // Só vale parede lisa atrás da letra inteira: em quina, porta ou vão ela sairia rasgada.
+    const flat = (hit: Hit) => {
+      const across = new THREE.Vector3(-hit.normal.z, 0, hit.normal.x).normalize().multiplyScalar(0.8 * metre);
+      return [-1, 0, 1].every((sx) => [1.15, 1.9, 2.65].every((up) => {
+        const from = hit.point.clone().addScaledVector(hit.normal, 0.5 * metre).addScaledVector(across, sx).setY(site.y + up * metre);
+        const back = mesh.cast(from, hit.normal.clone().negate(), metre);
+        return back !== null && Math.abs(back.distance - 0.5 * metre) < 0.05 * metre;
+      }));
+    };
+    const wall = hits.find((h) => h.distance > 2.5 * metre && flat(h));
     if (wall) {
       const onWall = new THREE.Mesh(letterGeometry, material);
       onWall.position.copy(wall.point).addScaledVector(wall.normal, 0.03).setY(site.y + 1.9 * metre);
@@ -517,9 +526,9 @@ export function createMapProps(options: MapPropsOptions): MapProps {
       photo = set;
       const { mean, metres } = PBR_INFO.wood_planks;
       for (const t of texturesOf(set)) t.repeat.setScalar(1 / metres);
-      // Dividir pela média deixa o tom com a cor da caixa; meio a meio com a cor da própria foto.
+      // Dividir pela média deixa o tom com a cor da caixa; com um resto da cor da própria foto.
       const grey = (mean[0] + mean[1] + mean[2]) / 3;
-      plankMaterial.color.setRGB(...(mean.map((c) => 0.5 / c + 0.5 / grey) as [number, number, number]), THREE.LinearSRGBColorSpace);
+      plankMaterial.color.setRGB(...(mean.map((c) => 0.72 / c + 0.28 / grey) as [number, number, number]), THREE.LinearSRGBColorSpace);
       Object.assign(plankMaterial, { map: set.diff, normalMap: set.nor, roughnessMap: set.rough, roughness: 1 });
       plankMaterial.needsUpdate = true;
     });

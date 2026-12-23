@@ -20,7 +20,6 @@ import {
 } from './cs2Effects.ts';
 import type { MapGraffiti } from './cs2Effects.ts';
 import { createContactShadowMaterial, createMapProps, NO_PROPS } from './mapProps.ts';
-import { MeshRay } from './meshRay.ts';
 import { NavPaths, sampleLight } from './navPaths.ts';
 import type { MapBake } from './navPaths.ts';
 import { loadOpenModel } from './openModels.ts';
@@ -224,7 +223,7 @@ export function createMatchScene(
   radar.colorSpace = THREE.SRGBColorSpace;
   radar.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const env = createMapEnvironment({
-    metre, mapId, meta, geometry: parseMapMesh(buffer), bake, visual, radar, quality, venueColor: venueTheme?.accent, bannerText: venueTheme?.eventTag,
+    metre, mapId, meta, geometry: parseMapMesh(buffer, bake.shape), bake, visual, radar, quality, venueColor: venueTheme?.accent, bannerText: venueTheme?.eventTag,
   });
   scene.add(env.group);
   scene.fog = env.fog;
@@ -248,7 +247,7 @@ export function createMatchScene(
   // Paredes do mapa mais os objetos da cena: ninguém atravessa nenhum dos dois, nem a câmera.
   const solids = new SolidIndex([...(bake.solids?.boxes ?? []), ...props.solids], 2, new FloorSurface(env.mapMesh.geometry.getAttribute('position').array, props.solids));
 
-  const mapRay = new MeshRay(env.mapMesh.geometry.getAttribute('position').array);
+  const { mapRay } = env;
   /** Primeira parede entre dois pontos. */
   const wallBetween = (from: THREE.Vector3, to: THREE.Vector3): THREE.Vector3 | null => {
     const t = mapRay.hit(from, to);

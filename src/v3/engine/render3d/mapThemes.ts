@@ -4,8 +4,11 @@ import type { MapId } from '../../types.ts';
 export type SurfaceKind = 'plaster' | 'brick' | 'stone' | 'concrete' | 'metal' | 'sandstone' | 'mossStone' | 'panel';
 export type GroundKind = 'sand' | 'cobble' | 'earth' | 'concrete' | 'flagstone' | 'asphalt';
 /** Pastas de public/textures/pbr. */
-export type PbrKind = 'beige_wall_001' | 'brick_4' | 'concrete_wall_001' | 'cobblestone_04' | 'wood_planks'
-  | 'seaworn_sandstone_brick' | 'rusty_metal_02';
+export type PbrKind = 'factory_brick' | 'corrugated_iron' | 'box_profile_metal_sheet' | 'painted_plaster_wall' | 'dirty_concrete'
+  | 'concrete_floor_02' | 'asphalt_02' | 'gravel_floor_02' | 'forest_ground_04' | 'mossy_stone_wall' | 'mossy_sandstone'
+  | 'gravelly_sand' | 'sandstone_blocks_08' | 'sandstone_blocks_05' | 'white_sandstone_blocks_02' | 'clay_roof_tiles_02'
+  | 'cobblestone_pavement' | 'terracotta_floor_tiles' | 'interior_tiles' | 'metal_plate' | 'pavement_02' | 'brick_4'
+  | 'wood_planks' | 'rusty_metal_02';
 export type HorizonKind = 'desert-town' | 'hill-town' | 'jungle' | 'river-ruins' | 'industrial' | 'rail-yard';
 
 /** Céu fotografado, em public/textures. `sunYaw` é a direção (x, z) do sol dentro da foto, em radianos. */
@@ -24,20 +27,13 @@ export interface MapTheme {
   /** Distâncias da neblina em 1ª pessoa; a visão aérea usa um alcance maior. */
   fog: { color: number; near: number; far: number };
   exposure: number;
-  /**
-   * Alvenaria (`kind`, `color`, `accent`) e o reboco por cima: `plaster` 0..1 é quanto da parede ele cobre,
-   * desenhado no shader por ruído do mundo para não quebrar nas quinas da malha.
-   */
-  wall: { kind: SurfaceKind; color: number; accent: number; plaster: number; plasterColor: number };
+  /** Textura procedural das paredes, usada até as fotos chegarem, e a cor da luz que elas rebatem. */
+  wall: { kind: SurfaceKind; color: number; accent: number };
   ground: { kind: GroundKind; color: number };
-  /**
-   * Fotos por camada: alvenaria à vista, massa por cima, piso e laje dos prédios. A cor do tema tinge a foto.
-   * `paint` 0..1 mantém a faixa pintada da textura procedural (Nuke).
-   * `calm` 0..1 apaga as peças queimadas e vermelhas da foto de alvenaria (Inferno). Sem ele, a foto entra como é.
-   */
-  pbr: { wall: PbrKind; plaster: PbrKind; ground: PbrKind; roof: PbrKind; paint?: number; calm?: number };
-  terrain: { color: number; relief: number };
-  horizon: { kind: HorizonKind; color: number; accent: number };
+  /** Chão molhado de chuva, 0..1: escurece, brilha e forma poça a céu aberto. */
+  wet?: number;
+  terrain: { color: number; relief: number; photo: PbrKind };
+  horizon: { kind: HorizonKind; color: number; accent: number; photo: PbrKind };
 }
 
 /** Direção de onde vem o sol. O bake de luz usa a mesma, então mudar aqui exige rodar scripts/bake-maps3d.ts. */
@@ -60,11 +56,10 @@ export const MAP_THEMES: Record<MapId, MapTheme> = {
     lamp: { color: 0xffe2bd, intensity: 1.0 },
     fog: { color: 0xe6cfae, near: 45, far: 260 },
     exposure: 1.04,
-    wall: { kind: 'sandstone', color: 0xc29a6c, accent: 0x9a6c44, plaster: 0.62, plasterColor: 0xd9bd92 },
+    wall: { kind: 'sandstone', color: 0xc29a6c, accent: 0x9a6c44 },
     ground: { kind: 'cobble', color: 0xae946e },
-    pbr: { wall: 'seaworn_sandstone_brick', plaster: 'beige_wall_001', ground: 'cobblestone_04', roof: 'beige_wall_001' },
-    terrain: { color: 0xc9a673, relief: 9 },
-    horizon: { kind: 'desert-town', color: 0xcaa679, accent: 0x8d6a48 },
+    terrain: { color: 0xc9a673, relief: 9, photo: 'gravelly_sand' },
+    horizon: { kind: 'desert-town', color: 0xcaa679, accent: 0x8d6a48, photo: 'painted_plaster_wall' },
   },
   de_inferno: {
     mood: 'Manhã mediterrânea na Itália',
@@ -74,11 +69,10 @@ export const MAP_THEMES: Record<MapId, MapTheme> = {
     lamp: { color: 0xffe6c8, intensity: 1.0 },
     fog: { color: 0xc9dce6, near: 60, far: 320 },
     exposure: 0.9,
-    wall: { kind: 'brick', color: 0xba7b57, accent: 0xa86d4c, plaster: 0.58, plasterColor: 0xd6a96c },
+    wall: { kind: 'brick', color: 0xba7b57, accent: 0xa86d4c },
     ground: { kind: 'cobble', color: 0x8f8577 },
-    pbr: { wall: 'brick_4', plaster: 'beige_wall_001', ground: 'cobblestone_04', roof: 'beige_wall_001', calm: 0.75 },
-    terrain: { color: 0x8a934f, relief: 24 },
-    horizon: { kind: 'hill-town', color: 0xc58c62, accent: 0x4d6634 },
+    terrain: { color: 0x8a934f, relief: 24, photo: 'forest_ground_04' },
+    horizon: { kind: 'hill-town', color: 0xc58c62, accent: 0x4d6634, photo: 'painted_plaster_wall' },
   },
   de_dust2: {
     mood: 'Meio-dia no deserto',
@@ -90,11 +84,10 @@ export const MAP_THEMES: Record<MapId, MapTheme> = {
     lamp: { color: 0xe9dcc6, intensity: 1.35 },
     fog: { color: 0xeadbb8, near: 55, far: 300 },
     exposure: 0.77,
-    wall: { kind: 'sandstone', color: 0xc9a671, accent: 0x9f7a4a, plaster: 0.4, plasterColor: 0xd7bb88 },
+    wall: { kind: 'sandstone', color: 0xc9a671, accent: 0x9f7a4a },
     ground: { kind: 'sand', color: 0xc1a06c },
-    pbr: { wall: 'seaworn_sandstone_brick', plaster: 'beige_wall_001', ground: 'cobblestone_04', roof: 'beige_wall_001' },
-    terrain: { color: 0xd8b67c, relief: 14 },
-    horizon: { kind: 'desert-town', color: 0xd2b07a, accent: 0x94703f },
+    terrain: { color: 0xd8b67c, relief: 14, photo: 'gravelly_sand' },
+    horizon: { kind: 'desert-town', color: 0xd2b07a, accent: 0x94703f, photo: 'painted_plaster_wall' },
   },
   de_ancient: {
     mood: 'Selva úmida com sol filtrado',
@@ -104,11 +97,11 @@ export const MAP_THEMES: Record<MapId, MapTheme> = {
     lamp: { color: 0xdcebd2, intensity: 0.9 },
     fog: { color: 0xb5cbb0, near: 22, far: 170 },
     exposure: 0.95,
-    wall: { kind: 'mossStone', color: 0x8e9179, accent: 0x4a6a34, plaster: 0, plasterColor: 0x9a9a86 },
+    wall: { kind: 'mossStone', color: 0x8e9179, accent: 0x4a6a34 },
     ground: { kind: 'earth', color: 0x6f6a4a },
-    pbr: { wall: 'cobblestone_04', plaster: 'beige_wall_001', ground: 'cobblestone_04', roof: 'cobblestone_04' },
-    terrain: { color: 0x4d6536, relief: 18 },
-    horizon: { kind: 'jungle', color: 0x3f6131, accent: 0x6d8a45 },
+    terrain: { color: 0x4d6536, relief: 18, photo: 'forest_ground_04' },
+    horizon: { kind: 'jungle', color: 0x3f6131, accent: 0x6d8a45, photo: 'forest_ground_04' },
+    wet: 0.3,
   },
   de_anubis: {
     mood: 'Pôr do sol dourado no Nilo',
@@ -118,11 +111,10 @@ export const MAP_THEMES: Record<MapId, MapTheme> = {
     lamp: { color: 0xffdfb8, intensity: 1.0 },
     fog: { color: 0xe9bd8e, near: 40, far: 240 },
     exposure: 0.95,
-    wall: { kind: 'sandstone', color: 0xc8ab80, accent: 0xa07e56, plaster: 0.42, plasterColor: 0xd9c39a },
+    wall: { kind: 'sandstone', color: 0xc8ab80, accent: 0xa07e56 },
     ground: { kind: 'flagstone', color: 0xb0956c },
-    pbr: { wall: 'seaworn_sandstone_brick', plaster: 'beige_wall_001', ground: 'cobblestone_04', roof: 'beige_wall_001' },
-    terrain: { color: 0xc99a62, relief: 11 },
-    horizon: { kind: 'river-ruins', color: 0xc6986a, accent: 0x5b7a45 },
+    terrain: { color: 0xc99a62, relief: 11, photo: 'gravelly_sand' },
+    horizon: { kind: 'river-ruins', color: 0xc6986a, accent: 0x5b7a45, photo: 'painted_plaster_wall' },
   },
   de_nuke: {
     mood: 'Usina sob céu nublado',
@@ -132,11 +124,10 @@ export const MAP_THEMES: Record<MapId, MapTheme> = {
     lamp: { color: 0xeef0ea, intensity: 2.0 },
     fog: { color: 0xb3c0c6, near: 45, far: 240 },
     exposure: 0.84,
-    wall: { kind: 'panel', color: 0x9aa3a6, accent: 0x355f80, plaster: 0, plasterColor: 0xa9afae },
+    wall: { kind: 'panel', color: 0x9aa3a6, accent: 0x355f80 },
     ground: { kind: 'concrete', color: 0x737672 },
-    pbr: { wall: 'concrete_wall_001', plaster: 'concrete_wall_001', ground: 'concrete_wall_001', roof: 'concrete_wall_001', paint: 0.85 },
-    terrain: { color: 0x74815f, relief: 13 },
-    horizon: { kind: 'industrial', color: 0x9aa5a8, accent: 0x4c6146 },
+    terrain: { color: 0x74815f, relief: 13, photo: 'forest_ground_04' },
+    horizon: { kind: 'industrial', color: 0x9aa5a8, accent: 0x4c6146, photo: 'corrugated_iron' },
   },
   de_train: {
     mood: 'Pátio ferroviário depois da chuva',
@@ -146,10 +137,10 @@ export const MAP_THEMES: Record<MapId, MapTheme> = {
     lamp: { color: 0xf6e6cc, intensity: 1.8 },
     fog: { color: 0xb4bfc2, near: 26, far: 190 },
     exposure: 0.95,
-    wall: { kind: 'concrete', color: 0x8d8a82, accent: 0x7d5a48, plaster: 0.22, plasterColor: 0x9a978c },
+    wall: { kind: 'concrete', color: 0x8d8a82, accent: 0x7d5a48 },
     ground: { kind: 'asphalt', color: 0x67655f },
-    pbr: { wall: 'concrete_wall_001', plaster: 'concrete_wall_001', ground: 'concrete_wall_001', roof: 'concrete_wall_001' },
-    terrain: { color: 0x6c7258, relief: 9 },
-    horizon: { kind: 'rail-yard', color: 0x858b8a, accent: 0x7a4b38 },
+    terrain: { color: 0x6c7258, relief: 9, photo: 'gravel_floor_02' },
+    horizon: { kind: 'rail-yard', color: 0x858b8a, accent: 0x7a4b38, photo: 'corrugated_iron' },
+    wet: 0.75,
   },
 };

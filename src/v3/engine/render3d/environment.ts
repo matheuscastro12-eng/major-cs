@@ -6,9 +6,15 @@ import type { MapId, MapMeta } from '../../types.ts';
 import { DEFAULT_SKY, MAP_SUN_DIRECTION, MAP_THEMES } from './mapThemes.ts';
 import type { MapTheme, PbrKind } from './mapThemes.ts';
 import { prepareMapVisual } from './mapVisual.ts';
-import type { MapBake, MapLightData, MapNavData } from './navPaths.ts';
-import { createPatternTexture, createSurfaceTextures, loadPbrTextures, loadSkyPhoto, PBR_INFO, seeded, tileNoise, tryCanvas } from './textures.ts';
-import type { PbrTextures, Rand, SurfaceTextures } from './textures.ts';
+import { MeshRay } from './meshRay.ts';
+import { dressMesh, MAP_DRESS, MAX_SKINS } from './mapSkins.ts';
+import type { Skin } from './mapSkins.ts';
+import { LOOSE } from './navPaths.ts';
+import type { MapBake, MapLightData, MapNavData, MapShape } from './navPaths.ts';
+import { createPatternTexture, createSurfaceTextures, loadPhotoAtlas, loadSkyPhoto, PBR_INFO, seeded, tileNoise, tryCanvas } from './textures.ts';
+import type { PhotoAtlas, Rand, SurfaceTextures } from './textures.ts';
+import { createTrainYard } from './trainYard.ts';
+import type { PieceKind, SetPieces } from './trainYard.ts';
 
 /** AABBs sólidas do mapa, tiradas da mesma malha que esta cena desenha. */
 export { getMapSolidBoxes } from './solids.ts';
@@ -52,45 +58,42 @@ interface SurfaceUniforms {
   uWallNormal: { value: THREE.Texture };
   uGroundDetail: { value: THREE.Texture };
   uGroundNormal: { value: THREE.Texture };
-  uWallColor: { value: THREE.Color };
-  uWallAccent: { value: THREE.Color };
-  uGroundColor: { value: THREE.Color };
   uTile: { value: THREE.Vector2 };
+  uMetre: { value: number };
   uRadar: { value: THREE.Texture | null };
   uRadarMix: { value: number };
-  /** 0..1: quanto da parede é reboco por cima da alvenaria. 0 = só alvenaria. */
-  uPlaster: { value: number };
-  uPlasterColor: { value: THREE.Color };
-  /** 0 = textura procedural; 1 = fotos PBR. Muda por uniforme, sem recompilar. */
+  /** 0 = textura procedural; 1 = fotos. Muda por uniforme, sem recompilar. */
   uPbr: { value: number };
-  /** Quanto da pintura procedural (segunda cor) continua sobre a foto. */
-  uPaint: { value: number };
-  /** 0 = foto da alvenaria como é; 1 = só o relevo dela, na cor do tema. */
-  uWallCalm: { value: number };
-  uWallDiff: { value: THREE.Texture };
-  uWallRough: { value: THREE.Texture };
-  uWallAo: { value: THREE.Texture };
-  /** 1 quando a foto da alvenaria traz ao.webp; 0 usa os vãos escuros da própria foto. */
-  uWallAoMix: { value: number };
-  uPlasterDiff: { value: THREE.Texture };
-  uPlasterNormal: { value: THREE.Texture };
-  uGroundDiff: { value: THREE.Texture };
-  uGroundRough: { value: THREE.Texture };
+  /** Piso molhado, 0..1. */
+  uWet: { value: number };
+  /** Uma camada por foto: cor em um, normal e rugosidade no outro. */
+  uPhotos: { value: THREE.DataArrayTexture | null };
+  uReliefs: { value: THREE.DataArrayTexture | null };
+  /** Por pele (mapSkins.ts): cor final. */
+  uSkinColor: { value: THREE.Color[] };
   /** Cor média da foto em rgb e rugosidade média em a: dividir por ela deixa a cor com o tema do mapa. */
-  uWallMean: { value: THREE.Vector4 };
-  uPlasterMean: { value: THREE.Vector4 };
-  uGroundMean: { value: THREE.Vector4 };
-  /** Lado do ladrilho das fotos, em unidades da cena: parede, massa, piso. */
-  uPbrTile: { value: THREE.Vector3 };
+  uSkinMean: { value: THREE.Vector4[] };
+  /** Camada da foto, lado do ladrilho em unidades da cena, parte da cor da foto que fica, rugosidade final. */
+  uSkinInfo: { value: THREE.Vector4[] };
+  /** Pele de baixo, quanto descascou, altura da barra pintada, contraste. */
+  uSkinPeel: { value: THREE.Vector4[] };
+  uSkinBand: { value: THREE.Color[] };
 }
 
 const VERTEX_HEAD = /* glsl */ `
 varying vec3 vWPos;
 varying vec3 vWNorm;
+#ifdef DRESSED
+attribute vec2 aSkin;
+flat varying vec2 vSkin;
+#endif
 `;
 const VERTEX_BODY = /* glsl */ `
 vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
 vWNorm = normalize(mat3(modelMatrix) * objectNormal);
+#ifdef DRESSED
+vSkin = aSkin;
+#endif
 `;
 const LIGHT_HEAD = /* glsl */ `
 varying vec3 vWPos;
@@ -115,47 +118,30 @@ const LIGHT_BODY = /* glsl */ `
 }
 `;
 const SURFACE_HEAD = /* glsl */ `
+#ifdef DRESSED
+flat varying vec2 vSkin;
+#endif
 uniform sampler2D uWallDetail;
 uniform sampler2D uWallNormal;
 uniform sampler2D uGroundDetail;
 uniform sampler2D uGroundNormal;
-uniform vec3 uWallColor;
-uniform vec3 uWallAccent;
-uniform vec3 uGroundColor;
 uniform vec2 uTile;
+uniform float uMetre;
 uniform sampler2D uRadar;
 uniform float uRadarMix;
-uniform float uPlaster;
-uniform vec3 uPlasterColor;
 uniform float uPbr;
-uniform float uPaint;
-uniform float uWallCalm;
-uniform sampler2D uWallDiff;
-uniform sampler2D uWallRough;
-uniform sampler2D uWallAo;
-uniform float uWallAoMix;
-uniform sampler2D uPlasterDiff;
-uniform sampler2D uPlasterNormal;
-uniform sampler2D uGroundDiff;
-uniform sampler2D uGroundRough;
-uniform vec4 uWallMean;
-uniform vec4 uPlasterMean;
-uniform vec4 uGroundMean;
-uniform vec3 uPbrTile;
+uniform float uWet;
+uniform highp sampler2DArray uPhotos;
+uniform highp sampler2DArray uReliefs;
+uniform vec3 uSkinColor[${MAX_SKINS}];
+uniform vec4 uSkinMean[${MAX_SKINS}];
+uniform vec4 uSkinInfo[${MAX_SKINS}];
+uniform vec4 uSkinPeel[${MAX_SKINS}];
+uniform vec3 uSkinBand[${MAX_SKINS}];
 vec3 surfaceNormal;
 float surfaceRough;
 float surfaceAo;
 float hash31(vec3 p) { return fract(sin(dot(p, vec3(12.99, 78.23, 37.72))) * 43758.55); }
-// Foto dividida pela própria média: fica o desenho e parte da cor dela, e o tema do mapa manda no tom.
-// Gradiente explícito: a leitura acontece dentro de um desvio, onde a derivada automática não vale.
-vec3 photo(sampler2D map, vec2 uv, vec2 dx, vec2 dy, vec3 mean) {
-  // Segunda leitura em outra escala e girada: quebra a repetição em parede grande e piso aberto.
-  const mat2 turn = mat2(0.8, 0.6, -0.6, 0.8);
-  vec3 near = textureGrad(map, uv, dx, dy).rgb / mean;
-  vec3 far = textureGrad(map, turn * uv * 0.31, turn * dx * 0.31, turn * dy * 0.31).rgb / mean;
-  vec3 c = min(near * mix(vec3(1.0), far, 0.35), vec3(2.2));
-  return mix(vec3(dot(c, vec3(0.333))), c, 0.4);
-}
 // Ruído no espaço do mundo: contínuo de uma face para a outra, então o reboco não quebra nas quinas dos triângulos.
 float vnoise(vec3 p) {
   vec3 i = floor(p);
@@ -166,97 +152,114 @@ float vnoise(vec3 p) {
     mix(mix(hash31(i + vec3(0, 0, 1)), hash31(i + vec3(1, 0, 1)), f.x), mix(hash31(i + vec3(0, 1, 1)), hash31(i + vec3(1, 1, 1)), f.x), f.y),
     f.z);
 }
+// Uma pele pronta neste ponto: cor em rgb e altura do relevo em a; normal e rugosidade em relief.
+// Gradiente explícito: a leitura acontece dentro de um desvio, onde a derivada automática não vale.
+vec4 readSkin(int id, vec2 at, vec2 dx, vec2 dy, out vec3 relief) {
+  // Segunda leitura em outra escala e girada: quebra a repetição em parede grande e piso aberto.
+  const mat2 turn = mat2(0.8, 0.6, -0.6, 0.8);
+  vec4 info = uSkinInfo[id];
+  vec4 mean = uSkinMean[id];
+  vec3 uv = vec3(at / info.y, info.x);
+  dx /= info.y;
+  dy /= info.y;
+  vec3 c = textureGrad(uPhotos, uv, dx, dy).rgb / mean.rgb;
+  float far = dot(textureGrad(uPhotos, vec3(turn * uv.xy * 0.23, info.x), turn * dx * 0.23, turn * dy * 0.23).rgb / mean.rgb, vec3(0.333));
+  c = mix(vec3(1.0), c, uSkinPeel[id].w);
+  float tone = min(dot(c, vec3(0.333)), 2.4);
+  c = mix(vec3(tone), min(c, vec3(2.6)), info.z) * mix(1.0, clamp(far, 0.5, 1.6), 0.3);
+  vec3 r = textureGrad(uReliefs, uv, dx, dy).rgb;
+  relief = vec3(r.rg * 2.0 - 1.0, clamp(info.w + (r.b - mean.a) * 0.7, 0.2, 0.97));
+  return vec4(uSkinColor[id] * c, tone);
+}
 `;
 // Parede e piso usam a própria posição no mundo como UV: a malha de colisão não traz UV de textura.
 const SURFACE_BODY = /* glsl */ `
 {
   vec3 n = normalize(vWNorm) * (gl_FrontFacing ? 1.0 : -1.0);
-  float isFloor = step(0.68, n.y);
+  float isFloor = step(0.6, n.y);
+  float isCeiling = step(n.y, -0.6);
   vec3 t = normalize(vec3(n.z, 0.0, -n.x) + vec3(1e-5, 0.0, 0.0));
-  float isCeiling = step(n.y, -0.68);
-  vec2 wallUv = mix(vec2(dot(vWPos, t), vWPos.y), vWPos.xz, isCeiling) / uTile.x;
-  vec2 floorUv = vWPos.xz / uTile.y;
-  vec2 wallPhotoUv = wallUv * uTile.x / uPbrTile.x;
-  vec2 plasterPhotoUv = wallUv * uTile.x / uPbrTile.y;
-  vec2 groundPhotoUv = vWPos.xz / uPbrTile.z;
-  vec4 wall = texture2D(uWallDetail, wallUv);
-  vec4 ground = texture2D(uGroundDetail, floorUv);
-  float macro = texture2D(uGroundDetail, vWPos.xz * 0.017 + vWPos.y * 0.01).r;
-  float fine = mix(texture2D(uWallDetail, wallUv * 5.3).r, texture2D(uGroundDetail, floorUv * 4.7).r, isFloor);
+  bool flatFace = isFloor + isCeiling > 0.5;
+  // Em rampa e parede inclinada a foto acompanha a superfície, sem esticar.
+  vec3 upSlope = flatFace ? vec3(0.0, 0.0, 1.0) : cross(n, t);
+  vec3 side = flatFace ? vec3(1.0, 0.0, 0.0) : t;
+  if (upSlope.y < 0.0) upSlope = -upSlope;
+  vec2 at = vec2(dot(vWPos, side), dot(vWPos, upSlope));
+  vec2 dx = dFdx(at), dy = dFdy(at);
+  #ifdef DRESSED
+  int skin = int(vSkin.x + 0.5);
+  float above = max(0.0, vWPos.y - vSkin.y) / uMetre;
+  #else
+  int skin = isFloor > 0.5 ? 1 : 0;
+  float above = 4.0;
+  #endif
   // Cada fachada ganha um tom próprio, sem costura dentro do mesmo plano.
   float facade = hash31(floor(n * 4.0 + 0.5) + floor(dot(vWPos, n) * 0.4));
-  float accent = mix(wall.g, wall.g * uPaint, uPbr);
-  vec3 wallColor = mix(uWallColor, uWallAccent, clamp(accent + (facade - 0.6) * 0.45, 0.0, 1.0)) * (0.84 + facade * 0.3);
-  vec3 wallPhoto = vec3(1.0);
-  vec3 plasterPhoto = vec3(1.0);
-  vec3 groundPhoto = vec3(1.0);
-  vec2 wallDx = dFdx(wallPhotoUv), wallDy = dFdy(wallPhotoUv);
-  vec2 plasterDx = dFdx(plasterPhotoUv), plasterDy = dFdy(plasterPhotoUv);
-  vec2 groundDx = dFdx(groundPhotoUv), groundDy = dFdy(groundPhotoUv);
-  // Cada pixel lê só as fotos da camada que ele mostra: piso não lê parede, reboco inteiro não lê alvenaria.
-  bool onWall = isFloor < 0.5;
+  float macro = texture2D(uGroundDetail, vWPos.xz * 0.017 + vWPos.y * 0.01).r;
+  float blotch = vnoise(vWPos * 0.42 / uMetre);
+  vec3 base = uSkinColor[skin];
+  vec3 relief = vec3(0.0, 0.0, 0.9);
+  float tone = 1.0;
   if (uPbr > 0.0) {
-    if (onWall) {
-      wallPhoto = photo(uWallDiff, wallPhotoUv, wallDx, wallDy, uWallMean.rgb);
-      wallPhoto = mix(wallPhoto, vec3(mix(1.0, dot(wallPhoto, vec3(0.333)), 0.45)), uWallCalm);
-    } else groundPhoto = photo(uGroundDiff, groundPhotoUv, groundDx, groundDy, uGroundMean.rgb);
+    vec4 peel = uSkinPeel[skin];
+    vec4 top = readSkin(skin, at, dx, dy, relief);
+    // Barra pintada: a tinta cobre a cor da foto e deixa o relevo.
+    float band = peel.z > 0.0 && !flatFace ? 1.0 - smoothstep(peel.z - 0.012, peel.z + 0.012, above + (blotch - 0.5) * 0.02) : 0.0;
+    if (band > 0.0) {
+      float worn = smoothstep(0.7, 0.78, vnoise(vWPos * 1.3 / uMetre) * 0.6 + vnoise(vWPos * 5.0 / uMetre) * 0.3 + (top.a - 1.0) * 0.25 + 0.06);
+      top.rgb = mix(top.rgb, uSkinBand[skin] * mix(1.0, top.a, 0.7), band * (1.0 - 0.75 * worn));
+      relief.z = mix(relief.z, 0.55, band * (1.0 - worn));
+    }
+    // Reboco descascado: onde o ruído do mundo passa do limite, aparece a alvenaria de baixo.
+    if (peel.y > 0.0 && !flatFace) {
+      float n3 = vnoise(vWPos * 0.34 / uMetre) * 0.56 + vnoise(vWPos * 1.1 / uMetre + 7.0) * 0.3 + vnoise(vWPos * 4.0 / uMetre + 3.0) * 0.14;
+      // Perto do chão a umidade descasca mais.
+      float edge = n3 + 0.1 * (1.0 - smoothstep(0.2, 1.6, above));
+      float limit = mix(0.8, 0.5, peel.y);
+      float gone = smoothstep(limit - 0.012, limit + 0.012, edge);
+      if (gone > 0.0) {
+        vec3 deep;
+        vec4 under = readSkin(int(peel.x + 0.5), at, dx, dy, deep);
+        top = mix(top, under, gone);
+        relief = mix(relief, deep, gone);
+      }
+      // Borda da massa quebrada: sombra fina do degrau.
+      top.rgb *= 1.0 - 0.4 * smoothstep(limit - 0.012, limit - 0.004, edge) * (1.0 - smoothstep(limit, limit + 0.016, edge));
+    }
+    base = top.rgb;
+    tone = top.a;
+  } else {
+    vec4 detail = mix(texture2D(uWallDetail, at / uTile.x), texture2D(uGroundDetail, at / uTile.y), isFloor);
+    base *= detail.r * 2.0;
+    relief = vec3(mix(texture2D(uWallNormal, at / uTile.x).xy, texture2D(uGroundNormal, at / uTile.y).xy, isFloor) * 2.0 - 1.0, detail.b);
   }
-  float wallLight = mix(wall.r, 0.46, uPbr);
-  float wallHeight = mix(wall.a, 0.25 + wallPhoto.g * 0.3, uPbr);
-  // Reboco descascado: onde o ruído do mundo passa do limite, a alvenaria some sob a massa.
-  float plaster = 0.0;
-  if (uPlaster > 0.0 && onWall) {
-    float n3 = vnoise(vWPos * 0.3) * 0.56 + vnoise(vWPos * 0.95 + 7.0) * 0.3 + vnoise(vWPos * 3.1 + 3.0) * 0.14;
-    float edge = n3 + (wallHeight - 0.5) * 0.16;
-    plaster = smoothstep(1.0 - uPlaster - 0.03, 1.0 - uPlaster + 0.03, edge) * (1.0 - isFloor);
-    // Borda escura onde a massa quebra.
-    wallLight *= 1.0 - 0.18 * (smoothstep(1.0 - uPlaster - 0.05, 1.0 - uPlaster - 0.02, edge) - plaster) * (1.0 - isFloor);
+  base *= mix(0.86, 1.14, macro) * mix(0.9, 1.1, blotch) * (flatFace ? 1.0 : 0.92 + facade * 0.16);
+  if (!flatFace) {
+    // Pé de parede sujo e escorrido que desce da borda de cima.
+    float dirt = exp(-above * 3.2) * (0.55 + 0.45 * blotch);
+    float drip = smoothstep(0.62, 0.9, vnoise(vec3(at.x * 3.1 / uMetre, at.y * 0.22 / uMetre, dot(vWPos, n))));
+    base *= (1.0 - 0.42 * dirt) * (1.0 - 0.16 * drip);
   }
-  if (uPbr > 0.0 && plaster > 0.0) plasterPhoto = photo(uPlasterDiff, plasterPhotoUv, plasterDx, plasterDy, uPlasterMean.rgb);
-  wallColor = mix(wallColor, uPlasterColor * (0.86 + facade * 0.24), plaster);
-  wallLight = mix(wallLight, 0.47 + (texture2D(uWallDetail, wallUv * 2.7 + 0.31).a - 0.5) * 0.08, plaster);
-  vec3 groundColor = mix(uGroundColor, uGroundColor * vec3(0.72, 0.78, 0.7), ground.g);
-  vec4 detail = mix(vec4(wallLight, wall.g, mix(wall.b, 0.95, plaster), wall.a), ground, isFloor);
-  detail.r = mix(detail.r, mix(detail.r, 0.47, isFloor), uPbr);
-  vec3 base = mix(wallColor * mix(wallPhoto, plasterPhoto, plaster), groundColor * groundPhoto, isFloor) * detail.r * 2.0;
-  base *= mix(0.82, 1.18, macro) * mix(0.86, 1.14, fine);
+  float puddle = 0.0;
+  if (uWet > 0.0 && isFloor > 0.5) {
+    float pool = vnoise(vWPos * 0.23 / uMetre + 11.0) * 0.7 + vnoise(vWPos * 0.9 / uMetre) * 0.3;
+    float open = smoothstep(0.35, 0.75, texture(uLightTex, (vWPos + vec3(0.0, 0.7, 0.0) - uLightMin) / uLightSize).r);
+    puddle = smoothstep(0.6, 0.68, pool - (tone - 1.0) * 0.06) * uWet * open;
+    // Molhado escurece tudo; a poça ainda alisa.
+    base *= mix(1.0, 0.72, max(puddle, 0.45 * uWet * open));
+    relief = mix(relief, vec3(0.0, 0.0, 0.08), puddle);
+    relief.z = mix(relief.z, relief.z * 0.72, uWet * open);
+  }
   if (uRadarMix > 0.0) {
     vec4 radar = texture2D(uRadar, vec2(vWPos.x * 0.01 + 0.5, 0.5 - vWPos.z * 0.01));
     base = mix(base, base * 0.55 + radar.rgb * 0.5, uRadarMix * isFloor * radar.a);
   }
   diffuseColor.rgb *= base;
-  surfaceRough = detail.b;
-  vec3 wn = vec3(0.0, 0.0, 1.0);
-  vec3 gn = wn;
-  vec2 pbrRough = vec2(uWallMean.a, uGroundMean.a);
-  vec2 detailDx = mix(dFdx(wallUv), wallDx, uPbr), detailDy = mix(dFdy(wallUv), wallDy, uPbr);
-  vec2 floorDx = mix(dFdx(floorUv), groundDx, uPbr), floorDy = mix(dFdy(floorUv), groundDy, uPbr);
-  if (onWall) {
-    wn = textureGrad(uWallNormal, mix(wallUv, wallPhotoUv, uPbr), detailDx, detailDy).xyz * 2.0 - 1.0;
-    if (plaster > 0.0) {
-      vec3 pn = mix(vec3(wn.xy * 0.15, 1.0), textureGrad(uPlasterNormal, plasterPhotoUv, plasterDx, plasterDy).xyz * 2.0 - 1.0, uPbr);
-      wn = mix(wn, pn, plaster);
-    }
-    if (uPbr > 0.0 && plaster < 1.0) pbrRough.x = textureGrad(uWallRough, wallPhotoUv, wallDx, wallDy).g;
-  } else {
-    gn = textureGrad(uGroundNormal, mix(floorUv, groundPhotoUv, uPbr), floorDx, floorDy).xyz * 2.0 - 1.0;
-    if (uPbr > 0.0) pbrRough.y = textureGrad(uGroundRough, groundPhotoUv, groundDx, groundDy).g;
-  }
-  if (uPbr > 0.0) {
-    // Pedra e reboco ficam entre 0,72 e 0,94: a foto só dá a variação em volta disso.
-    float wr = 0.86 + (pbrRough.x - uWallMean.a) * 0.6;
-    float gr = 0.88 + (pbrRough.y - uGroundMean.a) * 0.6;
-    surfaceRough = mix(surfaceRough, clamp(mix(mix(wr, 0.9, plaster), gr, isFloor), 0.72, 0.95), uPbr);
-  }
-  // Vão entre as pedras: da foto de oclusão, quando existe, ou do que é escuro na foto de cor.
-  vec3 cavityPhoto = mix(mix(wallPhoto, plasterPhoto, plaster), groundPhoto, isFloor);
-  float cavity = mix(0.74, 1.0, smoothstep(0.25, 0.7, dot(cavityPhoto, vec3(0.333))));
-  float aoMix = uWallAoMix * (1.0 - plaster) * (1.0 - isFloor);
-  float wallAo = aoMix > 0.0 ? mix(cavity, textureGrad(uWallAo, wallPhotoUv, wallDx, wallDy).r, aoMix) : cavity;
-  surfaceAo = mix(1.0, wallAo, uPbr * 0.85);
-  vec3 up = mix(vec3(0.0, 1.0, 0.0), vec3(0.0, 0.0, 1.0), isCeiling);
-  vec3 side = mix(t, vec3(1.0, 0.0, 0.0), isCeiling);
-  surfaceNormal = mix(side * wn.x + up * wn.y + n * wn.z, vec3(gn.x, 0.0, gn.y) + n * gn.z, isFloor);
+  surfaceRough = relief.z;
+  // Vão entre as pedras: o que é escuro na foto de cor.
+  surfaceAo = mix(1.0, mix(0.72, 1.0, smoothstep(0.25, 0.75, tone)), uPbr * (1.0 - puddle));
+  float lift = sqrt(max(0.05, 1.0 - dot(relief.xy, relief.xy)));
+  surfaceNormal = side * relief.x + upSlope * relief.y + n * lift;
 }
 `;
 
@@ -295,14 +298,15 @@ export function patchMaterial<T extends THREE.MeshStandardMaterial>(material: T,
     }
     shader.fragmentShader = fragment;
   };
-  material.customProgramCacheKey = () => (surface ? 'rtm-surface' : 'rtm-light');
+  const dressed = surface && material.defines && 'DRESSED' in material.defines;
+  material.customProgramCacheKey = () => (surface ? (dressed ? 'rtm-dressed' : 'rtm-surface') : 'rtm-light');
   return material;
 }
 
 // ─── Mapa ────────────────────────────────────────────────────────────────────
 
 /** Triângulos soltos com normal própria: a malha vem com vértices fundidos, e a normal média borraria as quinas. */
-export function flatGeometry(position: Float32Array, index: Uint32Array): THREE.BufferGeometry {
+export function flatGeometry(position: Float32Array, index: Uint32Array, shape?: MapShape | null): THREE.BufferGeometry {
   const out = new Float32Array(index.length * 3);
   const normal = new Int8Array(index.length * 4);
   for (let i = 0; i < index.length; i += 3) {
@@ -310,7 +314,10 @@ export function flatGeometry(position: Float32Array, index: Uint32Array): THREE.
     const [ax, ay, az] = [position[a], position[a + 1], position[a + 2]];
     const [ux, uy, uz] = [position[b] - ax, position[b + 1] - ay, position[b + 2] - az];
     const [vx, vy, vz] = [position[c] - ax, position[c + 1] - ay, position[c + 2] - az];
-    const [nx, ny, nz] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+    let [nx, ny, nz] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+    // Todo o plano usa a mesma normal: parede inteira pega a mesma luz, sem o mosaico dos triângulos.
+    const plane = shape ? shape.of[i / 3] : LOOSE;
+    if (shape && plane !== LOOSE) [nx, ny, nz] = [shape.table[plane * 4], shape.table[plane * 4 + 1], shape.table[plane * 4 + 2]];
     const l = Math.hypot(nx, ny, nz) || 1;
     [a, b, c].forEach((v, k) => {
       const o = (i + k) * 3;
@@ -329,10 +336,29 @@ export function flatGeometry(position: Float32Array, index: Uint32Array): THREE.
   return geometry;
 }
 
-export function parseMapMesh(buffer: ArrayBuffer): THREE.BufferGeometry {
+export function parseMapMesh(buffer: ArrayBuffer, shape?: MapShape | null): THREE.BufferGeometry {
   const [nv, nt] = new Uint32Array(buffer, 0, 2);
-  return flatGeometry(new Float32Array(buffer, 8, nv * 3), new Uint32Array(buffer, 8 + nv * 20, nt * 3));
+  return flatGeometry(new Float32Array(buffer, 8, nv * 3), new Uint32Array(buffer, 8 + nv * 20, nt * 3), shape);
 }
+
+/** Tira da tela os triângulos com os três cantos em `inside`. Raio e colisão leem as posições, que ficam inteiras. */
+function hideTriangles(geometry: THREE.BufferGeometry, inside: (x: number, y: number, z: number) => boolean): void {
+  const p = geometry.getAttribute('position').array;
+  const index: number[] = [];
+  for (let v = 0; v < p.length / 3; v += 3) {
+    if (![0, 1, 2].every((k) => inside(p[(v + k) * 3], p[(v + k) * 3 + 1], p[(v + k) * 3 + 2]))) index.push(v, v + 1, v + 2);
+  }
+  geometry.setIndex(new THREE.BufferAttribute(Uint32Array.from(index), 1));
+}
+
+/** Peças modeladas: branco aqui, porque quem pinta é a cor por vértice. */
+const PIECE_SKINS: Record<PieceKind, Skin> = {
+  paint: { photo: 'dirty_concrete', color: 0xffffff, own: 0.2, contrast: 0.3, rough: 0.62 },
+  sheet: { photo: 'corrugated_iron', color: 0xffffff, own: 0.3, rough: 0.6 },
+  steel: { photo: 'dirty_concrete', color: 0xffffff, own: 0.2, contrast: 0.4, rough: 0.45 },
+  wood: { photo: 'wood_planks', color: 0xffffff, own: 0.2 },
+  gravel: { photo: 'gravel_floor_02', color: 0xffffff, own: 0.3 },
+};
 
 // ─── Construção de volumes simples ───────────────────────────────────────────
 
@@ -916,6 +942,8 @@ export interface MapEnvironment {
   fog: THREE.Fog;
   sky: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
   mapMesh: THREE.Mesh;
+  /** Raio contra a malha do mapa. */
+  mapRay: MeshRay;
   sun: THREE.DirectionalLight;
   hemisphere: THREE.HemisphereLight;
   arena: ArenaLights;
@@ -938,37 +966,58 @@ export function createMapEnvironment(options: EnvironmentOptions): MapEnvironmen
   const wall: SurfaceTextures = createSurfaceTextures(theme.wall.kind, size, 7);
   const ground: SurfaceTextures = createSurfaceTextures(theme.ground.kind, size, 23);
   const lightUniforms = createLightUniforms(bake.light, theme);
-  const color = (hex: number) => ({ value: new THREE.Color(hex) });
-  type Layers = Record<'wall' | 'plaster' | 'ground', PbrKind>;
-  const surfaces: { uniforms: SurfaceUniforms; layers: Layers }[] = [];
-  const mean = (kind: PbrKind) => ({ value: new THREE.Vector4(...PBR_INFO[kind].mean, PBR_INFO[kind].rough) });
-  const surface = (groundColor: number, wallColor: number, accent: number, tile = 1, plaster = 0, over: Partial<Layers> = {}): SurfaceUniforms => {
-    const layers: Layers = { wall: theme.pbr.wall, plaster: theme.pbr.plaster, ground: theme.pbr.ground, ...over };
+  // As fotos de todas as superfícies do mapa moram nas mesmas duas texturas em camadas.
+  const dress = MAP_DRESS[mapId];
+  const kinds: PbrKind[] = [];
+  const layerOf = (kind: PbrKind) => {
+    if (!kinds.includes(kind)) kinds.push(kind);
+    return kinds.indexOf(kind);
+  };
+  const surfaces: SurfaceUniforms[] = [];
+  const surface = (skins: Record<string, Skin>, tile = 1): SurfaceUniforms => {
+    const names = Object.keys(skins);
+    const of = <T>(read: (skin: Skin) => T): T[] => Array.from({ length: MAX_SKINS }, (_, i) => read(skins[names[Math.min(i, names.length - 1)]]));
     const uniforms: SurfaceUniforms = {
-    uWallDetail: { value: wall.detail }, uWallNormal: { value: wall.normal },
-    uGroundDetail: { value: ground.detail }, uGroundNormal: { value: ground.normal },
-    uWallColor: color(wallColor), uWallAccent: color(accent), uGroundColor: color(groundColor),
-    uTile: { value: new THREE.Vector2(3.2 * tile, 4.2 * tile) },
-    uRadar: { value: radar ?? ground.detail }, uRadarMix: { value: 0 },
-    uPlaster: { value: plaster }, uPlasterColor: color(theme.wall.plasterColor),
-    uPbr: { value: 0 }, uPaint: { value: theme.pbr.paint ?? 0 }, uWallCalm: { value: theme.pbr.calm ?? 0 },
-    // Até as fotos chegarem, os amostradores apontam para a textura procedural, com peso zero.
-    uWallDiff: { value: wall.detail }, uWallRough: { value: wall.detail }, uWallAo: { value: wall.detail }, uWallAoMix: { value: 0 },
-    uPlasterDiff: { value: wall.detail }, uPlasterNormal: { value: wall.normal },
-    uGroundDiff: { value: ground.detail }, uGroundRough: { value: ground.detail },
-    uWallMean: mean(layers.wall), uPlasterMean: mean(layers.plaster), uGroundMean: mean(layers.ground),
-    uPbrTile: { value: new THREE.Vector3(PBR_INFO[layers.wall].metres, PBR_INFO[layers.plaster].metres, PBR_INFO[layers.ground].metres).multiplyScalar(metre * (tile > 2 ? 2 : 1)) },
+      uWallDetail: { value: wall.detail }, uWallNormal: { value: wall.normal },
+      uGroundDetail: { value: ground.detail }, uGroundNormal: { value: ground.normal },
+      uTile: { value: new THREE.Vector2(3.2 * tile, 4.2 * tile) }, uMetre: { value: metre },
+      uRadar: { value: radar ?? ground.detail }, uRadarMix: { value: 0 },
+      uPbr: { value: 0 }, uWet: { value: 0 }, uPhotos: { value: null }, uReliefs: { value: null },
+      uSkinColor: { value: of((k) => new THREE.Color(k.color)) },
+      uSkinMean: { value: of((k) => new THREE.Vector4(...PBR_INFO[k.photo].mean, PBR_INFO[k.photo].rough)) },
+      uSkinInfo: { value: of((k) => new THREE.Vector4(layerOf(k.photo), PBR_INFO[k.photo].metres * (k.scale ?? 1) * tile * metre, k.own ?? 0.4, k.rough ?? Math.max(0.72, PBR_INFO[k.photo].rough))) },
+      uSkinPeel: { value: of((k) => new THREE.Vector4(k.under ? names.indexOf(k.under) : 0, k.under ? k.peel ?? 0 : 0, k.band?.height ?? 0, k.contrast ?? 1)) },
+      uSkinBand: { value: of((k) => new THREE.Color(k.band?.color ?? k.color)) },
     };
-    surfaces.push({ uniforms, layers });
+    surfaces.push(uniforms);
     return uniforms;
   };
+  /** Superfície sem malha vestida: uma pele para o que é de pé, outra para o que é deitado. */
+  const pair = (upright: Skin, lying: Skin, tile = 1) => surface({ upright, lying }, tile);
 
-  const mapSurface = surface(theme.ground.color, theme.wall.color, theme.wall.accent, 1, theme.wall.plaster);
-  const mapMesh = new THREE.Mesh(
-    geometry,
-    patchMaterial(new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, shadowSide: THREE.DoubleSide }), lightUniforms, mapSurface),
-  );
+  const mapSurface = surface(dress.skins);
+  mapSurface.uWet.value = theme.wet ?? 0;
+  geometry.setAttribute('aSkin', new THREE.BufferAttribute(
+    dressMesh(mapId, geometry.getAttribute('position').array, bake.shape?.of ?? null, LOOSE, bake.light, bake.nav, metre), 2,
+  ));
+  const mapMaterial = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, shadowSide: THREE.DoubleSide });
+  mapMaterial.defines = { ...mapMaterial.defines, DRESSED: '' };
+  const mapMesh = new THREE.Mesh(geometry, patchMaterial(mapMaterial, lightUniforms, mapSurface));
   mapMesh.name = 'map';
+  const mapRay = new MeshRay(geometry.getAttribute('position').array);
+  const pieces: SetPieces | null = mapId === 'de_train' && !options.visual ? createTrainYard(metre, (x, z, from) => {
+    const t = mapRay.hit({ x, y: from, z }, { x, y: from - 4, z });
+    return t === null ? null : from - 4 * t;
+  }) : null;
+  if (pieces) {
+    hideTriangles(geometry, pieces.hides);
+    for (const { kind, geometry: part } of pieces.parts) {
+      const mesh = new THREE.Mesh(part, patchMaterial(new THREE.MeshStandardMaterial({ vertexColors: true }), lightUniforms, pair(PIECE_SKINS[kind], PIECE_SKINS[kind])));
+      mesh.name = `piece-${kind}`;
+      mesh.castShadow = mesh.receiveShadow = true;
+      group.add(mesh);
+    }
+  }
   mapMesh.castShadow = mapMesh.receiveShadow = true;
   group.add(mapMesh);
   if (options.visual) {
@@ -978,14 +1027,15 @@ export function createMapEnvironment(options: EnvironmentOptions): MapEnvironmen
   }
 
   const heightAt = createTerrainHeight(meta, bake.light, theme.terrain.relief, 31);
+  const soil: Skin = { ...dress.skins[dress.ground], photo: theme.terrain.photo, own: 0.5 };
   const terrainMaterial = patchMaterial(
-    new THREE.MeshStandardMaterial(), lightUniforms, surface(theme.terrain.color, theme.terrain.color, theme.ground.color, 2.4),
+    new THREE.MeshStandardMaterial(), lightUniforms, pair({ ...soil, color: theme.terrain.color }, { ...soil, color: theme.terrain.color }, 2),
   );
   group.add(createTerrain(meta, heightAt, terrainMaterial, quality));
 
   // Cor por vértice manda; a textura de parede entra por cima.
   const cityMaterial = patchMaterial(
-    new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), lightUniforms, surface(0xffffff, 0xffffff, 0xe4d8cc, 1.6, 0, { wall: theme.pbr.roof, ground: theme.pbr.roof }),
+    new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), lightUniforms, pair({ photo: theme.horizon.photo, color: 0xffffff, own: 0.15 }, { photo: theme.horizon.photo, color: 0xffffff, own: 0.15 }, 1.6),
   );
   const city = createHorizonGeometry(mapId, meta, heightAt, quality);
   if (city) {
@@ -996,7 +1046,7 @@ export function createMapEnvironment(options: EnvironmentOptions): MapEnvironmen
   const roofs = options.visual ? null : createRoofGeometry(bake.nav);
   if (roofs) {
     const mesh = new THREE.Mesh(roofs, patchMaterial(
-      new THREE.MeshStandardMaterial({ vertexColors: true }), lightUniforms, surface(theme.wall.accent, theme.wall.color, theme.wall.accent, 1.3, 0, { ground: theme.pbr.roof }),
+      new THREE.MeshStandardMaterial({ vertexColors: true }), lightUniforms, pair(dress.skins[dress.outside[0][0]], dress.skins[dress.roof]),
     ));
     mesh.name = 'roofs';
     mesh.receiveShadow = true;
@@ -1043,33 +1093,22 @@ export function createMapEnvironment(options: EnvironmentOptions): MapEnvironmen
   if (options.bannerText) arena.setBanner(options.bannerText);
   group.add(arena.group);
 
-  // ── Fotos PBR: chegam depois do primeiro quadro e trocam todas de uma vez, para o mapa não mudar por partes ──
-  const photos: PbrTextures[] = [];
-  const kinds = [...new Set(surfaces.flatMap(({ layers }) => Object.values(layers)))];
-  const release = (sets: (PbrTextures | null)[]) => sets.forEach((set) => set && Object.values(set).forEach((t: THREE.Texture) => t.dispose()));
-  void Promise.all(kinds.map((kind) => loadPbrTextures(kind))).then((sets) => {
-    if (disposed || sets.some((set) => !set)) return release(sets);
-    const of = (kind: PbrKind) => sets[kinds.indexOf(kind)]!;
-    photos.push(...kinds.map(of));
-    for (const { uniforms: u, layers } of surfaces) {
-      const [w, p, g] = [of(layers.wall), of(layers.plaster), of(layers.ground)];
-      u.uWallDiff.value = w.diff;
-      u.uWallNormal.value = w.nor;
-      u.uWallRough.value = w.rough;
-      u.uWallAo.value = w.ao ?? w.rough;
-      u.uWallAoMix.value = w.ao ? 1 : 0;
-      u.uPlasterDiff.value = p.diff;
-      u.uPlasterNormal.value = p.nor;
-      u.uGroundDiff.value = g.diff;
-      u.uGroundNormal.value = g.nor;
-      u.uGroundRough.value = g.rough;
+  // ── Fotos: chegam depois do primeiro quadro e trocam todas de uma vez, para o mapa não mudar por partes ──
+  let atlas: PhotoAtlas | null = null;
+  void loadPhotoAtlas(kinds, quality === 'high' ? 1024 : 512).then((loaded) => {
+    if (!loaded) return;
+    if (disposed) return [loaded.photos, loaded.reliefs].forEach((t) => t.dispose());
+    atlas = loaded;
+    for (const u of surfaces) {
+      u.uPhotos.value = loaded.photos;
+      u.uReliefs.value = loaded.reliefs;
       u.uPbr.value = 1;
     }
   });
 
   const fog = new THREE.Fog(theme.fog.color, theme.fog.near, theme.fog.far);
   return {
-    group, fog, sky, mapMesh, sun, hemisphere, arena, heightAt, lightUniforms,
+    group, fog, sky, mapMesh, mapRay, sun, hemisphere, arena, heightAt, lightUniforms,
     setAerial(aerial) {
       fog.near = aerial ? theme.fog.near + 130 : theme.fog.near;
       fog.far = aerial ? theme.fog.far + 270 : theme.fog.far;
@@ -1082,7 +1121,8 @@ export function createMapEnvironment(options: EnvironmentOptions): MapEnvironmen
     dispose() {
       disposed = true;
       disposeTree(group);
-      release(photos);
+      atlas?.photos.dispose();
+      atlas?.reliefs.dispose();
       skyPhoto?.dispose();
       for (const set of [wall, ground]) {
         set.detail.dispose();
