@@ -466,6 +466,7 @@ export class SoldierBody {
   private readonly kit: THREE.SkinnedMesh | null = null;
   private readonly assets: SoldierAssets;
   private side: Side = 'TR';
+  private dressed: THREE.Material | null = null;
   private far = false;
   private xrayOn = false;
   private speed = 0;
@@ -553,8 +554,31 @@ export class SoldierBody {
 
   setSide(side: Side): void {
     this.side = side;
-    for (const mesh of this.body) mesh.material = this.assets.materials[mesh.name.slice(0, 2) as Side];
+    for (const mesh of this.body) mesh.material = this.dressed ?? this.assets.materials[mesh.name.slice(0, 2) as Side];
     this.show();
+  }
+
+  /** Malhas que estão desenhando o corpo agora: a de perto com o colete, ou a leve. */
+  get shown(): THREE.SkinnedMesh[] {
+    return [...this.body, ...(this.kit ? [this.kit] : [])].filter((m) => m.visible);
+  }
+
+  /** Troca o material do corpo inteiro. Serve para quem desenha o corpo em outro lugar e aqui só precisa do contorno. */
+  wear(material: THREE.Material): void {
+    this.dressed = material;
+    if (this.kit) this.kit.material = material;
+    this.setSide(this.side);
+  }
+
+  /** Todas as malhas que o corpo pode vestir, para quem precisa preparar cada uma antes da partida. */
+  shapes(): { name: string; mesh: THREE.SkinnedMesh }[] {
+    const { kit } = this;
+    const vests = kit && this.assets.kit ? (['TR', 'CT'] as const).map((side) => {
+      const mesh = new THREE.SkinnedMesh(this.assets.kit!.geometry[side], kit.material);
+      mesh.bind(kit.skeleton, kit.bindMatrix);
+      return { name: `kit_${side}`.toLowerCase(), mesh };
+    }) : [];
+    return [...this.body.map((mesh) => ({ name: mesh.name.toLowerCase(), mesh })), ...vests];
   }
 
   /** Longe da câmera, a malha com um terço dos triângulos. */
@@ -1012,6 +1036,10 @@ export class PlayerRig {
 
   get animated(): boolean {
     return this.soldier !== null;
+  }
+
+  get body(): SoldierBody | null {
+    return this.soldier;
   }
 
   /** Ponta do cano no mundo. */

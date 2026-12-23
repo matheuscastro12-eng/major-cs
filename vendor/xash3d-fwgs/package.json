@@ -1,0 +1,13 @@
+{
+  "name": "xash3d-fwgs",
+  "version": "1.2.2",
+  "description": "Cópia do xash3d-fwgs 1.2.2 (npm), sem o renderizador por software nem os recursos do menu",
+  "license": "MIT AND GPL-3.0-or-later",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./*.wasm": "./dist/*.wasm"
+  }
+}

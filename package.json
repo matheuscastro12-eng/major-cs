@@ -24,6 +24,7 @@
     "stripe": "^22.6.2",
     "three": "^0.188.0",
     "ws": "^8.23.4",
+    "xash3d-fwgs": "file:vendor/xash3d-fwgs",
     "zustand": "^5.1.1"
   },
   "devDependencies": {
