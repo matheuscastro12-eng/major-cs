@@ -17,6 +17,7 @@ import { WebSocketServer } from 'ws';
 import { createVetoState } from '../src/v3/data/initialState.ts';
 import { findPlan } from '../src/v3/data/maps.ts';
 import { applyVeto } from '../src/v3/engine/career.ts';
+import { matchupPp, TEAM_STYLES } from '../src/v3/engine/coach.ts';
 import {
   applyLiveQuickCall, applyTacticalTimeout, createLiveMatchFromLineups, startNextRound, tickLiveMatch,
 } from '../src/v3/engine/liveMatch.ts';
@@ -129,7 +130,7 @@ class Room {
   addSeat(client, club, delta) {
     const seat = {
       ...club, client, delta, sent: null, sentSeq: 0, delivered: false, token: randomUUID(), graceMs: this.options.reconnectGraceMs, timeoutsLeft: this.options.timeoutsPerTeam,
-      decision: null, planId: null, comms: [], calls: 0,
+      decision: null, planId: null, style: 'PADRAO', comms: [], calls: 0,
     };
     client.room = this;
     client.seat = seat;
@@ -217,7 +218,9 @@ class Room {
     const { match, nextRound: round } = this;
     const mine = seat === this.seats[0] ? match.userSide : match.userSide === 'TR' ? 'CT' : 'TR';
     const [scoreYou, scoreOpponent] = mine === 'TR' ? [match.scoreTR, match.scoreCT] : [match.scoreCT, match.scoreTR];
-    return { type: 'FREEZE_START', round, mapId: match.mapId, side: this.sideOf(seat, round), secondsLeft: seconds(this.clockMs), scoreYou, scoreOpponent };
+    return { type: 'FREEZE_START', round, mapId: match.mapId, side: this.sideOf(seat, round), secondsLeft: seconds(this.clockMs), scoreYou, scoreOpponent,
+      // O estilo do round que já acabou não é mais segredo. No primeiro, null.
+      rivalStyle: match.roundLog.length ? this.rival(seat).style : null };
   }
 
   startRound() {
@@ -225,6 +228,7 @@ class Room {
     const buy = {};
     for (const seat of this.seats) {
       seat.planId = seat.decision?.planId ?? null;
+      seat.style = seat.decision?.style ?? 'PADRAO';
       // Quem não decidiu a tempo compra o completo, sem plano.
       buy[this.sideOf(seat, round)] = seat.decision?.buyType ?? 'FULL';
     }
@@ -236,13 +240,14 @@ class Room {
     this.broadcast();
   }
 
-  /** O bônus dos dois planos entra num número só, na perspectiva do USER da engine. */
+  /** O bônus dos dois planos e o confronto de estilos entram num número só, na perspectiva do USER da engine. */
   applyPlanBonus() {
     const [home, away] = this.seats;
     const homeAttacks = this.match.userSide === 'TR';
     const [attacker, defender] = homeAttacks ? [home, away] : [away, home];
-    const bonus = comparePlans(this.match.mapId, attacker.planId, defender.planId);
-    this.match = { ...this.match, tacticalBonus: homeAttacks ? bonus : 0 - bonus, activePlanId: null, activeCalloutLabel: null };
+    const plans = comparePlans(this.match.mapId, attacker.planId, defender.planId);
+    const bonus = (homeAttacks ? plans : 0 - plans) + matchupPp(home.style, away.style);
+    this.match = { ...this.match, tacticalBonus: bonus, activePlanId: null, activeCalloutLabel: null };
   }
 
   // Ao vivo
@@ -730,14 +735,15 @@ export async function startUtMatchServer(port = Number(process.env.PORT ?? 8787)
       if (!room.veto.available.includes(mapId)) return ['NOT_ALLOWED', 'Este mapa já saiu.'];
       return room.ban(mapId);
     },
-    FREEZE_DECISION(room, seat, { round, buyType, planId = null }) {
+    FREEZE_DECISION(room, seat, { round, buyType, planId = null, style = 'PADRAO' }) {
       if (room.phase !== 'FREEZE' || round !== room.nextRound) return ['NOT_ALLOWED', 'O freeze-time deste round já acabou.'];
       if (seat.decision) return ['NOT_ALLOWED', 'Sua decisão já está trancada.'];
       if (!isBuyType(buyType) || (planId !== null && (typeof planId !== 'string' || !findPlan(room.match.mapId, planId)))) {
         return ['BAD_MESSAGE', 'Compra ou plano desconhecido.'];
       }
-      seat.decision = { buyType, planId };
-      room.send(seat, { type: 'FREEZE_ACK', round, buyType, planId });
+      if (!TEAM_STYLES.includes(style)) return ['BAD_MESSAGE', 'Forma de jogar desconhecida.'];
+      seat.decision = { buyType, planId, style };
+      room.send(seat, { type: 'FREEZE_ACK', round, buyType, planId, style });
       return room.send(room.rival(seat), { type: 'OPPONENT_READY', round });
     },
     QUICK_CALL(room, seat, { call }) {

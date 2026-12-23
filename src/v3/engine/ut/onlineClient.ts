@@ -1,6 +1,6 @@
 // Cliente do PvP para o navegador. Cuida de conexão, reconexão, sinal de vida e da queda para Arena ou Squad Battles
 // quando não há servidor ou adversário. O servidor manda só o que mudou; daqui a partida sai sempre inteira.
-import type { BuyType, LiveQuickCall, MapId } from '../../types.ts';
+import type { BuyType, LiveQuickCall, MapId, TeamStyle } from '../../types.ts';
 import { nearestCommunity } from './arena.ts';
 import type { ArenaCredentials, ArenaOpponent } from './arena.ts';
 import { createUtArenaClient } from './arenaClient.ts';
@@ -80,7 +80,7 @@ export interface UtOnlineClient {
   /** Volta a uma partida guardada antes de recarregar a página. */
   resume(session: OnlineSession): void;
   banMap(mapId: MapId): void;
-  decideFreeze(round: number, buyType: BuyType, planId: string | null): void;
+  decideFreeze(round: number, buyType: BuyType, planId: string | null, style?: TeamStyle): void;
   quickCall(call: LiveQuickCall): void;
   requestTimeout(): void;
   resumeTimeout(planId?: string | null): void;
@@ -328,7 +328,7 @@ export function createUtOnlineClient(options: OnlineClientOptions): UtOnlineClie
       connect({ type: 'REJOIN', roomCode: saved.roomCode, reconnectToken: saved.token, delta: true });
     },
     banMap: (mapId) => send({ type: 'VETO_BAN', mapId }),
-    decideFreeze: (round, buyType, planId) => send({ type: 'FREEZE_DECISION', round, buyType, planId }),
+    decideFreeze: (round, buyType, planId, style) => send({ type: 'FREEZE_DECISION', round, buyType, planId, ...(style && { style }) }),
     quickCall: (call) => send({ type: 'QUICK_CALL', call }),
     requestTimeout: () => send({ type: 'REQUEST_TIMEOUT' }),
     resumeTimeout: (planId = null) => send({ type: 'RESUME_TIMEOUT', planId }),

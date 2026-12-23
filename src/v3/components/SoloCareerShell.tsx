@@ -1,3 +1,5 @@
+import { useState } from "react";
+import type { VetoSides } from "../engine/mapVeto";
 import WatchChoice from "./WatchChoice";
 import { useI18n, td, tk, formatNumber } from "../i18n";
 import * as S from "../engine/solo/soloCareer";
@@ -7,6 +9,7 @@ import { BackstageButton } from "./BackstageOverlays";
 import HltvPortalPanel from "./HltvPortalPanel";
 import Portrait, { Logo } from "./PlayerJerseyPortrait";
 import { soloWorld } from "./portal/worlds";
+import HouseVeto from "./HouseVeto";
 import { Bar, ShellHead, Tabs } from "./ui";
 type Panel = {
   s: S.SoloCareerState;
@@ -158,6 +161,7 @@ export default function Solo({
 }
 function Week({ s, set }: Panel) {
   const { t } = useI18n();
+  const [veto, openVeto] = useState<VetoSides | null>(null);
   const p = s.player,
     c = S.getSoloClub(s),
     event = s.pendingEvent,
@@ -169,6 +173,16 @@ function Week({ s, set }: Panel) {
     interview = s.hltv.interviews.find((i) => i.status === "ABERTA");
   return (
     <>
+      {veto && (
+        <HouseVeto
+          {...veto}
+          close={() => openVeto(null)}
+          onReady={(mapId) => {
+            set({ ...s, liveMatch: S.createSoloMatch(s, mapId) });
+            location.hash = "solo/partida";
+          }}
+        />
+      )}
       <div className="banner soloArt matchDay">
         <small>
           {fixture ? (fixture.stageLabel.toLowerCase() === fixture.tournamentName.toLowerCase()
@@ -188,8 +202,8 @@ function Week({ s, set }: Panel) {
             className="action"
             disabled={played || !fixture}
             onClick={() => {
-              set({ ...s, liveMatch: s.liveMatch ?? S.createSoloMatch(s) });
-              location.hash = "solo/partida";
+              if (s.liveMatch) location.hash = "solo/partida";
+              else openVeto(S.getSoloVetoSides(s));
             }}
           >
             {s.liveMatch ? t("career.retomarPartida") : t("landing.jogar")}

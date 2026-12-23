@@ -1,6 +1,10 @@
 // Ida e volta de uma partida contra a casa: montar, simular e fechar. Todos os modos solo passam por aqui.
 import type { LiveMatchState, MapId, MapMeta } from '../../types.ts';
 import { createCoach } from '../coach.ts';
+import { mapSkillEdge } from '../mapVeto.ts';
+import type { VetoSides } from '../mapVeto.ts';
+import { MAP_IDS } from '../../data/maps.ts';
+import { strongMapsOf } from './chemistry.ts';
 import { createLiveMatchFromLineups, getOpponentScore, getUserScore, tickLiveMatch } from '../liveMatch.ts';
 import { averageOverall, squadProblem } from './cards.ts';
 import { evoUpgradeMessage } from './cardEvo.ts';
@@ -33,14 +37,27 @@ export interface UtMatchSetup {
   now: number;
 }
 
+/** Domínio de mapa de um quinteto: cada carta traz três mapas fortes. */
+const squadMapRates = (squad: UtCard[]): Record<MapId, number> => {
+  const pools = squad.map(strongMapsOf);
+  return Object.fromEntries(MAP_IDS.map((id) => [id, 40 + pools.filter((p) => p.includes(id)).length * 5])) as Record<MapId, number>;
+};
+
+/** Os dois lados da mesa de veto de uma partida contra a casa. */
+export const utVetoSides = (tag: string, squad: UtCard[], rival: { id: string; tag: string; squad: UtCard[] }): VetoSides => ({
+  us: { id: 'ut', tag, mapWinrates: squadMapRates(squad) }, them: { id: rival.id, tag: rival.tag, mapWinrates: squadMapRates(rival.squad) },
+});
+
 /** Química, PlayStyles e cartas Em Chamas dos dois lados. null com o quinteto incompleto. */
 export function buildUtMatch({ id, mapId, stageLabel, squad, context, rival, elo, now }: UtMatchSetup): LiveMatchState | null {
   if (squadProblem(squad)) return null;
   const week = weekOf(now);
+  const { us, them } = utVetoSides('', squad, rival);
+  const mapEdge = mapSkillEdge(us, them, mapId);
   const shift = rival.level === undefined ? 0 : rival.level - averageOverall(rival.squad);
   return createLiveMatchFromLineups({
     id, mapId, stageLabel, opponent: utClubInfo(rival.id, rival.name, rival.tag, elo, rival.color), userMorale: 70, startRound: 1,
-    user: utLineup(squad, 'u', { ...context, week }), rival: utLineup(rival.squad, 'r', { week }).map((u) => ({ ...u, skill: u.skill + shift })),
+    user: utLineup(squad, 'u', { ...context, week }).map((u) => ({ ...u, skill: u.skill + mapEdge })), rival: utLineup(rival.squad, 'r', { week }).map((u) => ({ ...u, skill: u.skill + shift })),
     ...utTeamwork(mapId, squad, rival.squad, context),
     coach: createCoach(rival.id),
   });

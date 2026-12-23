@@ -592,6 +592,25 @@ describe('mini-game no momento-chave da solo', () => {
     expect(S.minigameForChoice(m, moment, 'inexistente')).toBeNull();
   });
 
+  it('o que a tela desenha é o que decidiu: marca dentro da coluna, prêmio e queda iguais aos da regra', () => {
+    const s = signed('furia');
+    const seen = new Set<boolean>();
+    for (let round = 1; round <= 40; round++) {
+      const m = clutchMatch(s, round);
+      const moment = S.generateSoloKeyMoment(m, s.player)!;
+      const { successPct } = moment.choices.find((c) => c.id === 'isolar')!;
+      const kind = S.minigameForChoice(m, moment, 'isolar')!;
+      const fx = S.momentOutcomes(m, moment, 'isolar')!;
+      const r = S.resolveSoloKeyMoment(m, s, moment.id, 'isolar', result(kind, 0.8)).result!;
+      expect(r.chance).toBe(S.gestureChance(successPct, 0.8));
+      expect(r.roll! < r.chance!).toBe(r.success);
+      const real = r.success ? fx.win : fx.lose;
+      expect([r.kills, r.died, r.coachTrustDelta, r.hypeDelta]).toEqual([real.kills ?? 0, !!real.dies, real.trust, real.hype]);
+      seen.add(r.success);
+    }
+    expect(seen.size).toBe(2);
+  });
+
   it('ninja com a mão certa registra o lance', () => {
     const s = signed('furia');
     for (let round = 1; round < 40; round++) {

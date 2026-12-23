@@ -7,12 +7,13 @@ import {
 import {
   BRAZIL_JOURNEY_MILESTONES, getActiveTournamentForWeek, getEligibleTournamentsForClub, SEASON_CALENDAR, VENUE_THEMES,
 } from '../../data/tournaments.ts';
-import type { LiveMatchState, MapMeta } from '../../types.ts';
+import type { LiveMatchState, MapMeta, TeamStyle } from '../../types.ts';
+import { counterOf, matchupPp, rivalHomeStyle, TEAM_STYLES } from '../coach.ts';
 import {
-  advanceCareerWeek, answerInboxMessage, computeFmTeamRating, computeMajorStickerMoney, createFmCareer, finishFmCareerMatch,
-  generateOpponentHeatmap, getCurrentVenueTheme, getFmTactics, getUserClub, orderedStarters, resetFmSidePlan, resolveFmSidePlan,
+  advanceCareerWeek, answerInboxMessage, computeFmTeamRating, computeMajorStickerMoney, createFmCareer, estimateFmWinProbability, finishFmCareerMatch,
+  generateOpponentHeatmap, getCurrentVenueTheme, getFmTactics, getNextFmOpponent, getUserClub, orderedStarters, resetFmSidePlan, resolveFmSidePlan,
   setFmMapTag, setFmSidePlan, suggestFmMapTags, hireOrUpgradeStaff, launchScoutingMission, loanFeeK,
-  negotiateContractRenewal, promoteAcademyProspect, renewalAskK, selectAntiStrat, setPreviewVenueTheme, setWeeklyTraining,
+  negotiateContractRenewal, openDemoReview, promoteAcademyProspect, renewalAskK, selectAntiStrat, setPreviewVenueTheme, setWeeklyTraining,
   signFreeAgent, startEuropeBootcamp, startFmCareerMatch, stepFmVeto, submitTransferBid, toggleStarterStatus, transferAskK,
 } from './fmCareer.ts';
 import type { FmCareerState } from './fmCareer.ts';
@@ -424,6 +425,28 @@ describe('prancheta do treinador', () => {
     const twice = setFmMapTag(once, 'de_mirage', 'PICK');
     expect(getFmTactics(twice).tags).toMatchObject({ de_nuke: 'NEUTRO', de_mirage: 'PICK' });
     expect(getFmTactics(createFmCareer('furia'))).toEqual({ byMap: {}, tags: {} });
+  });
+});
+
+describe('forma de jogar na simulação', () => {
+  it('o estilo certo aumenta a chance e o errado diminui, mas só depois da demo', () => {
+    // Contra quem joga o padrão não há estilo certo: procura um rival com cara própria.
+    const s = REAL_CLUBS.map((c) => createFmCareer(c.id)).find((x) => rivalHomeStyle(getNextFmOpponent(x)?.id ?? '') !== 'PADRAO' && getNextFmOpponent(x))!;
+    const rival = getNextFmOpponent(s)!;
+    const map = s.selectedMapId;
+    const playing = (pace: TeamStyle, seen: boolean) => {
+      const base = seen ? openDemoReview(s) : { ...s, demoReview: null };
+      return (['TR', 'CT'] as const).reduce((x, side) => setFmSidePlan(x, map, side, { ...resolveFmSidePlan(x, map, side), pace }), base);
+    };
+    const home = rivalHomeStyle(rival.id);
+    const good = counterOf(home);
+    const bad = TEAM_STYLES.find((x) => matchupPp(x, home) < 0)!;
+    const chance = (pace: TeamStyle, seen: boolean, full = false) => estimateFmWinProbability(playing(pace, seen), map, full)!;
+    expect(chance(good, true)).toBeGreaterThan(chance('PADRAO', true));
+    expect(chance(bad, true)).toBeLessThan(chance('PADRAO', true));
+    for (const x of TEAM_STYLES) expect(chance(x, false)).toBe(chance('PADRAO', false));
+    // A simulação conta o confronto mesmo sem a demo.
+    expect(chance(good, false, true)).toBeGreaterThan(chance('PADRAO', false, true));
   });
 });
 

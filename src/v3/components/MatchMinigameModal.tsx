@@ -1,4 +1,4 @@
-import { useI18n, td, tk } from "../i18n";
+import { useI18n, td } from "../i18n";
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as Press } from "react";
 import * as audio from "../audio/soundEngine";
@@ -16,25 +16,11 @@ import type {
   SprayChallenge,
   SprayPoint,
 } from "../engine/minigames/matchMinigames";
+import type { Side } from "../types";
 import { Icon } from "./CsIcons";
-import { gradeOf } from "./minigameGrade";
+import { GAME, gradeOf } from "./minigameGrade";
 
 export type Challenge = FlickChallenge | SprayChallenge | HoldChallenge;
-const INFO: Record<Challenge["kind"], { name: string; how: string }> = {
-  FLICK: { name: tk("minigame.flick"), how: tk("minigame.toqueNaCabecaQuandoOAnel") },
-  SPRAY: {
-    name: tk("minigame.spray"),
-    how: tk("minigame.segureESigaOPontoEle"),
-  },
-  POP_FLASH: {
-    name: tk("minigame.popFlash"),
-    how: tk("minigame.segureOBotaoSolteQuandoA"),
-  },
-  DEFUSE_NINJA: {
-    name: tk("minigame.defuseNinja"),
-    how: tk("minigame.segureOKitNoRitmoDo"),
-  },
-};
 /** Folga para o dedo chegar depois do toque em Começar. */
 const LEAD_MS = 700;
 
@@ -45,8 +31,13 @@ export default function MatchMinigameModal({
   bonus,
   onSkip,
   skipLabel,
+  doneLabel,
+  backdrop,
+  foe,
 }: {
   title: string;
+  /** Lado do adversário na mira. */
+  foe: Side;
   /** Monta o desafio com o ponteiro que tocou em Começar: dedo ganha janela maior. */
   make: (pointer: PointerKind) => Challenge | null;
   onDone: (result: MinigameResult) => void;
@@ -54,6 +45,9 @@ export default function MatchMinigameModal({
   bonus: (result: MinigameResult) => string;
   onSkip: () => void;
   skipLabel: string;
+  doneLabel?: string;
+  /** Imagem do mapa atrás do mini-game quando não há cena 3D. */
+  backdrop?: string;
 }) {
   const { t } = useI18n();
   const [game, start] = useState<Challenge | null>(null),
@@ -61,7 +55,7 @@ export default function MatchMinigameModal({
     sheet = useRef<HTMLDialogElement>(null),
     // Só para o texto de abertura; o desafio que vale nasce no toque.
     [kind] = useState(() => make("mouse")?.kind ?? "FLICK"),
-    info = INFO[kind],
+    info = GAME[kind],
     grade = result && gradeOf(result.quality);
   useEffect(() => {
     sheet.current?.showModal();
@@ -76,63 +70,94 @@ export default function MatchMinigameModal({
       ref={sheet}
       className="minigame"
       aria-label={td(title)}
+      data-phase={result ? "done" : game ? "play" : "ask"}
+      style={backdrop ? ({ "--table": `url(${backdrop})` } as CSSProperties) : undefined}
       onCancel={(e) => {
         e.preventDefault();
         if (!game) onSkip();
       }}
     >
-      <small>{td(title)}</small>
-      <strong>
-        <Icon
-          name={
-            {
-              FLICK: "AWP",
-              SPRAY: "Tática",
-              POP_FLASH: "flash",
-              DEFUSE_NINJA: "kit",
-            }[kind]
-          }
-          size={32}
-        />
-        {td(info.name)}
-      </strong>
-      {!game && (
-        <>
-          <p>{td(info.how)}</p>
-          <div className="flex">
-            <button
-              className="action"
-              onClick={(e) => {
-                const native = e.nativeEvent as unknown as {
-                  pointerType?: string;
-                };
-                start(make(native.pointerType === "touch" ? "touch" : "mouse"));
-              }}
-            >{t("minigame.comecar")}</button>
-            <button onClick={onSkip}>{skipLabel}</button>
-          </div>
-        </>
-      )}
-      {game && !result && (
-        <>
-          <p>{td(info.how)}</p>
-          {game.kind === "FLICK" ? (
-            <Flick game={game} end={end} />
-          ) : game.kind === "SPRAY" ? (
-            <Spray game={game} end={end} />
-          ) : (
-            <Hold game={game} end={end} />
-          )}
-        </>
-      )}
-      {result && (
-        <div className="graded">
-          <b className={"grade " + grade}>{grade}</b>
-          <p>{bonus(result)}</p>
-          <button className="action" onClick={() => onDone(result)}>{t("minigame.voltarAoRound")}</button>
-        </div>
-      )}
+      <div className="minigame-text">
+        <p className="call-where"><b>{td(title)}</b></p>
+        <h2>{t(info.name)}</h2>
+        {result ? (
+          <>
+            <p role="status">{bonus(result)}</p>
+            <div><button className="call-go" autoFocus onClick={() => onDone(result)}>{doneLabel ?? t("minigame.voltarAoRound")}<Icon name="Avançar" size={20} /></button></div>
+          </>
+        ) : (
+          <>
+            <p>{t(info.how)}</p>
+            {!game && (
+              <div>
+                <button
+                  className="call-go"
+                  autoFocus
+                  onClick={(e) => {
+                    const native = e.nativeEvent as unknown as { pointerType?: string };
+                    start(make(native.pointerType === "touch" ? "touch" : "mouse"));
+                  }}
+                >
+                  {t("minigame.comecar")}
+                  <Icon name={info.icon} size={22} />
+                </button>
+                <button className="call-skip" onClick={onSkip}>{skipLabel}</button>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+      <div className="minigame-stage">
+        {result ? (
+          <p className="minigame-grade" data-grade={grade}>{grade}</p>
+        ) : !game ? (
+          <Demo kind={kind} foe={foe} />
+        ) : game.kind === "FLICK" ? (
+          <Flick game={game} foe={foe} end={end} />
+        ) : game.kind === "SPRAY" ? (
+          <Spray game={game} foe={foe} end={end} />
+        ) : (
+          <Hold game={game} end={end} />
+        )}
+      </div>
     </dialog>
+  );
+}
+/** Quem está do outro lado da mira. O círculo tracejado é a cabeça e o de fora é o corpo: os mesmos da conta. */
+const Foe = ({ side }: { side: Side }) => (
+  <>
+    <img alt="" draggable={false} src={`/art/foe-${side.toLowerCase()}.webp`} />
+    <span className="body" />
+    <span className="head" />
+    <span className="ring" />
+  </>
+);
+/** O gesto, em repetição, antes de valer. */
+function Demo({ kind, foe }: { kind: Challenge["kind"]; foe: Side }) {
+  if (kind === "FLICK")
+    return (
+      <div className="range" data-demo aria-hidden="true">
+        <div className="target" style={{ left: "58%", top: "44%", "--head": "13cqmin", "--body": "34cqmin" } as CSSProperties}><Foe side={foe} /></div>
+        <span className="demo-aim" />
+      </div>
+    );
+  if (kind === "SPRAY")
+    return (
+      <div className="range" data-demo aria-hidden="true">
+        <div className="target" data-still style={{ left: "50%", top: "24%", "--head": "13cqmin", "--body": "26cqmin" } as CSSProperties}><Foe side={foe} /></div>
+        <svg viewBox="0 0 100 100"><path d="M50 24C49 40 46 54 42 62S30 74 34 78s30 2 34-4" /></svg>
+        <span className="demo-trace" />
+      </div>
+    );
+  return (
+    <div className="holding" data-demo aria-hidden="true">
+      <div className="gauge">
+        <span className="zone good" style={{ left: "56%", width: "22%" }} />
+        <span className="zone perfect" style={{ left: "63%", width: "8%" }} />
+        <span className="fill" />
+      </div>
+      <span className="grip"><Icon name={GAME[kind].icon} size={52} /></span>
+    </div>
   );
 }
 /** Relógio do gesto: começa depois da folga e avisa uma vez quando o tempo acaba. */
@@ -167,9 +192,11 @@ const spot = (e: Press<HTMLElement>) => {
 };
 function Flick({
   game,
+  foe,
   end,
 }: {
   game: FlickChallenge;
+  foe: Side;
   end: (r: MinigameResult) => void;
 }) {
   const { t } = useI18n();
@@ -207,9 +234,7 @@ function Flick({
             } as CSSProperties
           }
         >
-          <span className="body" />
-          <span className="head" />
-          <span className="ring" />
+          <Foe side={foe} />
         </div>
       )}
       {ms < 0 && <b>{t("minigame.miraPronta")}</b>}
@@ -219,9 +244,11 @@ function Flick({
 }
 function Spray({
   game,
+  foe,
   end,
 }: {
   game: SprayChallenge;
+  foe: Side;
   end: (r: MinigameResult) => void;
 }) {
   const { t } = useI18n();
@@ -230,6 +257,7 @@ function Spray({
     zero = useRef(0),
     [ms, tick] = useState<number | null>(null),
     [dot, move] = useState<{ x: number; y: number } | null>(null),
+    [holes, hit] = useState<{ x: number; y: number }[]>([]),
     over = useRef(false);
   function close() {
     if (over.current) return;
@@ -237,7 +265,8 @@ function Spray({
     end(scoreSpray(game, path.current, aspect.current));
   }
   const last = useRef(close),
-    finger = useRef({ x: 0, y: 0 });
+    finger = useRef({ x: 0, y: 0 }),
+    fired = useRef(0);
   useEffect(() => {
     last.current = close;
   });
@@ -250,12 +279,20 @@ function Spray({
       tick(at);
       // Dedo parado não gera evento, mas continua na tela.
       path.current.push({ ...finger.current, atMs: at });
+      // Cada bala marca onde pegou: o desvio é o mesmo que a nota mede.
+      const from = path.current[0], aim = game.guide[0];
+      while (fired.current < game.guide.length && game.guide[fired.current].atMs <= at) {
+        const g = game.guide[fired.current++];
+        const hole = { x: aim.x + finger.current.x - from.x - (g.x - aim.x), y: aim.y + finger.current.y - from.y - (g.y - aim.y) };
+        hit((all) => [...all, hole]);
+        if (fired.current > 1) audio.playWeaponShot(game.weapon);
+      }
       if (at >= game.durationMs) last.current();
       else id = requestAnimationFrame(step);
     };
     id = requestAnimationFrame(step);
     return () => cancelAnimationFrame(id);
-  }, [running, game.durationMs]);
+  }, [running, game]);
   function add(e: Press<HTMLElement>) {
     const p = spot(e);
     aspect.current = p.aspect;
@@ -286,6 +323,14 @@ function Spray({
       onPointerUp={() => running && close()}
       onPointerCancel={() => running && close()}
     >
+      <div
+        className="target"
+        data-still
+        style={{ left: game.guide[0].x * 100 + "%", top: game.guide[0].y * 100 + "%", "--head": game.tolerance * 200 + "cqmin", "--body": game.tolerance * 400 + "cqmin" } as CSSProperties}
+      >
+        <Foe side={foe} />
+      </div>
+      {holes.map((h, i) => <span key={i} className="hole" style={{ left: h.x * 100 + "%", top: h.y * 100 + "%" }} />)}
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
         <polyline
           points={game.guide.map((g) => `${g.x * 100},${g.y * 100}`).join(" ")}

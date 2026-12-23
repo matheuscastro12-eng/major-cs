@@ -30,7 +30,7 @@ export function getSoloAttributes(player: SoloPlayer): PlayerAttributes {
 
 // ─── Escolhas ────────────────────────────────────────────────────────────────
 
-interface Outcome {
+export interface MomentOutcome {
   /** Abates do jogador, limitados a quem está vivo. */
   kills?: number;
   dies?: boolean;
@@ -54,8 +54,8 @@ interface ChoiceSpec {
   base: number;
   /** Pontos perdidos por adversário além do primeiro. */
   perEnemy?: number;
-  win: Outcome;
-  lose: Outcome;
+  win: MomentOutcome;
+  lose: MomentOutcome;
 }
 
 const { AIM, REFLEXO, POSICIONAMENTO, UTILITARIO, CLUTCH, COMUNICACAO, LIDERANCA, CONSISTENCIA, MENTAL } = ATTR;
@@ -137,7 +137,7 @@ const MOMENT_CHOICES: Record<SoloMomentKind, (m: LiveMatchState) => ChoiceSpec[]
 const signed = (v: number) => (v > 0 ? `+${v}` : `${v}`);
 
 /** O texto sai do próprio efeito: a tela nunca promete o que a engine não entrega. */
-function describe(o: Outcome, enemies: number): string {
+function describe(o: MomentOutcome, enemies: number): string {
   const kills = Math.min(o.kills ?? 0, enemies);
   return [
     o.bomb === 'DEFUSE' ? 'C4 desarmada' : o.bomb === 'EXPLODE' ? 'C4 explode' : '',
@@ -149,6 +149,16 @@ function describe(o: Outcome, enemies: number): string {
     o.hype ? `hype ${signed(o.hype)}` : '',
   ].filter(Boolean).join(' • ') || 'nada muda';
 }
+
+/** O que cada lado da escolha faz, com os abates limitados a quem está vivo. null para uma escolha que não existe. */
+export function momentOutcomes(match: LiveMatchState, moment: SoloKeyMoment, choiceId: string): { win: MomentOutcome; lose: MomentOutcome } | null {
+  const spec = MOMENT_CHOICES[moment.kind](match).find((c) => c.id === choiceId);
+  const real = (o: MomentOutcome): MomentOutcome => ({ ...o, kills: Math.min(o.kills ?? 0, moment.enemiesAlive) });
+  return spec ? { win: real(spec.win), lose: real(spec.lose) } : null;
+}
+
+/** A chance da jogada depois do mini-game: de 0 (errou tudo) a 1 (gesto perfeito). */
+export const gestureChance = (successPct: number, quality: number): number => clamp(successPct + (quality - 0.5) * GESTURE_SWING_PCT, 2, 98);
 
 function successChance(spec: ChoiceSpec, kind: SoloMomentKind, m: LiveMatchState, unit: LiveUnit, player: SoloPlayer, enemies: number): number {
   const attributes = getSoloAttributes(player);
@@ -339,8 +349,9 @@ export function resolveSoloKeyMoment(
   const rng = makeRng(hashSeed(`${momentId}-${choiceId}`));
   // Nota de outro mini-game não vale para esta escolha.
   const gesture = performance && performance.kind === minigameForChoice(match, moment, choiceId) ? performance : null;
-  const successPct = gesture ? clamp(shown.successPct + (gesture.quality - 0.5) * GESTURE_SWING_PCT, 2, 98) : shown.successPct;
-  const success = rng() * 100 < successPct;
+  const successPct = gesture ? gestureChance(shown.successPct, gesture.quality) : shown.successPct;
+  const roll = rng() * 100;
+  const success = roll < successPct;
   const outcome = success ? spec.win : spec.lose;
   const nick = soloState.player.nick;
 
@@ -371,6 +382,7 @@ export function resolveSoloKeyMoment(
     tiltDelta: Math.round(soloUnit(m, playerId)!.tilt - soloUnit(match, playerId)!.tilt),
     coachTrustDelta: outcome.trust, hypeDelta: outcome.hype,
     xp: success ? { BAIXO: 25, MEDIO: 45, ALTO: 75 }[spec.risk] : 10,
+    chance: successPct, roll,
   };
   m = { ...m, solo: { ...match.solo, pending: null, resolved: [...match.solo.resolved, result] } };
   const { careerStats } = soloState;

@@ -330,6 +330,10 @@ function setTilt(unit: LiveUnit, tilt: number): void {
   unit.emotionalState = emotionalStateOf(unit.tilt);
 }
 
+/** Moral, pontos percentuais por round e por quantos rounds. */
+export const SPEECH_EFFECT: Record<CoachTimeoutSpeech, readonly [morale: number, pp: number, rounds: number]> = {
+  ACALMAR: [3, 1, 2], COBRAR: [-3, 3, 2], MOTIVAR: [5, 1.5, 2], AJUSTE_FRIO: [0, 3, 3],
+};
 const SPEECH_LINES: Record<CoachTimeoutSpeech, string> = {
   ACALMAR: 'Respira. O round passado acabou, joga o próximo.',
   COBRAR: 'Isso não é o nosso jogo. Quero todo mundo no protocolo agora.',
@@ -356,9 +360,7 @@ export function applyCoachSpeech(
     else if (speech === 'AJUSTE_FRIO') setTilt(u, u.tilt * 0.5);
     else setTilt(u, u.tilt + ((u.age ?? 23) <= 20 ? -12 / boost : 18 * boost));
   }
-  const [morale, bonus, rounds] = ({
-    ACALMAR: [3, 1, 2], COBRAR: [-3, 3, 2], MOTIVAR: [5, 1.5, 2], AJUSTE_FRIO: [0, 3, 3],
-  } as const)[speech];
+  const [morale, bonus, rounds] = SPEECH_EFFECT[speech];
   m.userMorale = clamp(m.userMorale + morale, 0, 100);
   m.coachSpeechBonus = bonus * boost;
   m.coachSpeechRounds = rounds;

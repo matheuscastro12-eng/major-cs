@@ -11,11 +11,14 @@ import { getActiveTournamentForWeek, getCalendarWeek, SEASON_WEEKS, VENUE_THEMES
 import type { Tournament } from '../../data/tournaments.ts';
 import type { ClubInfo, FormResult, LiveMatchState, MapId, NewsItem, PlayerAttributes } from '../../types.ts';
 import { clamp, hashSeed, mapDisplayName, roleScore } from '../career.ts';
+import { createCoach } from '../coach.ts';
 import { ageGrowthFactor, lineupStrength, tierForRank, toClubInfo, vrsExpectation, winProbability } from '../career/shared.ts';
 import { pressureMoraleShift } from '../immersion/backstagePhone.ts';
 import type { PhoneFact } from '../immersion/backstagePhone.ts';
 import { computeHltvPostMatchSummary, createLiveMatchFromLineups, getOpponentScore, getUserScore } from '../liveMatch.ts';
 import type { LineupUnit } from '../liveMatch.ts';
+import { mapSkillEdge } from '../mapVeto.ts';
+import type { VetoSides } from '../mapVeto.ts';
 import { readSave, writeSave } from '../storage.ts';
 import type { SaveStorage } from '../storage.ts';
 import {
@@ -35,9 +38,9 @@ import type {
 export type * from './types.ts';
 export * from './content.ts';
 export {
-  createMomentMinigame, generateSoloKeyMoment, GESTURE_SWING_PCT, getSoloAttributes, MAX_MOMENTS_PER_MATCH, minigameForChoice, resolveSoloKeyMoment, tickSoloMatch,
+  createMomentMinigame, generateSoloKeyMoment, GESTURE_SWING_PCT, gestureChance, getSoloAttributes, MAX_MOMENTS_PER_MATCH, minigameForChoice, momentOutcomes, resolveSoloKeyMoment, tickSoloMatch,
 } from './keyMoments.ts';
-export type { ResolvedMoment } from './keyMoments.ts';
+export type { MomentOutcome, ResolvedMoment } from './keyMoments.ts';
 export { computeHltvRace, computeMajorMvpRace } from './race.ts';
 export {
   addSoloGraffiti, equipSoloSticker, getSoloClubs, getSoloCoverage, getSoloMatchPickem, getSoloStatLeaders, getSoloWorldRanking, readSoloPhone, setSoloPickem,
@@ -598,6 +601,24 @@ function buildLineups(state: SoloCareerState, fixture: SoloFixture): Lineups {
   return { user: youth(0, 'par').map((u) => (u.role === player.role ? me : { ...u, skill: u.skill + teamBonus })), rival: youth(5, 'rival'), opponent };
 }
 
+/** No mix ninguém tem histórico: cada lado domina uns mapas e foge de outros. */
+const mixRates = (state: SoloCareerState, side: string): Record<MapId, number> => {
+  const rng = rngFor(state, `mapas-${side}`);
+  return Object.fromEntries(MAP_IDS.map((id) => [id, Math.round(38 + rng() * 24)])) as Record<MapId, number>;
+};
+
+/** Quem está na mesa do veto da partida da semana. null na pausa ou com a semana já jogada. */
+export function getSoloVetoSides(state: SoloCareerState): VetoSides | null {
+  const fixture = getSoloFixture(state);
+  if (!fixture || hasPlayedSoloWeek(state)) return null;
+  const club = getSoloClub(state);
+  const rival = clubInSave(state, fixture.opponentId);
+  return {
+    us: club ? { id: club.id, tag: club.tag, mapWinrates: club.mapWinrates } : { id: 'mix', tag: state.player.nick, mapWinrates: mixRates(state, 'nossos') },
+    them: rival ? { id: rival.id, tag: rival.tag, mapWinrates: rival.mapWinrates } : { id: fixture.opponentId, tag: 'MIX', mapWinrates: mixRates(state, 'deles') },
+  };
+}
+
 /**
  * Partida 3D da semana, do round 1, com o jogador no lugar do titular da função. Guarde em state.liveMatch e avance
  * com tickSoloMatch. null na pausa, sem convite ou com a semana já jogada.
@@ -608,12 +629,16 @@ export function createSoloMatch(state: SoloCareerState, mapId?: MapId): LiveMatc
   const map = mapId ?? pick(rngFor(state, 'mapa'), MAP_IDS);
   const venue = VENUE_THEMES[fixture.venue];
   const { user, rival, opponent } = buildLineups(state, fixture);
+  const sides = getSoloVetoSides(state)!;
+  const mapEdge = mapSkillEdge(sides.us, sides.them, map);
   const id = `solo-${state.seed}-${soloAbsWeek(state)}-${fixture.opponentId}-${map}`;
   return {
     ...createLiveMatchFromLineups({
-      id, mapId: map, opponent, stageLabel: fixture.stageLabel, user, rival, startRound: 1,
+      id, mapId: map, opponent, stageLabel: fixture.stageLabel, user: user.map((u) => ({ ...u, skill: u.skill + mapEdge })), rival, startRound: 1,
       userMorale: clamp(58 + state.chemistry * 0.2 + (state.player.morale - 70) * 0.1, 40, 90),
       venueContext: { venueId: venue.id, arenaLabel: venue.arena, city: venue.city, crowdSize: fixture.crowdSize, pressure: fixture.pressure },
+      // Quem é IGL chama o jogo: estilo, compra e as decisões entre os rounds. Nas outras funções, manda o técnico do clube.
+      ...(state.player.role === 'IGL' && { coach: createCoach(fixture.opponentId) }),
     }),
     solo: { playerId: SOLO_PLAYER_ID, absWeek: soloAbsWeek(state), fixture, pending: null, resolved: [] },
   };

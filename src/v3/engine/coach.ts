@@ -165,12 +165,14 @@ export function giveOrder(m: LiveMatchState, order: CoachOrder): void {
 
 type SetTilt = (unit: LiveUnit, tilt: number) => void;
 
-function applyTilt(m: LiveMatchState, how: NonNullable<CoachEffect['tilt']>, setTilt: SetTilt): void {
-  for (const u of m.units.slice(0, 5)) {
-    if (how === 'CALMA') setTilt(u, u.tilt < 0 ? u.tilt * 0.35 : u.tilt);
-    else if (how === 'FOCO') setTilt(u, u.tilt * 0.4);
-    else setTilt(u, u.tilt + ((u.age ?? 23) <= 20 ? -14 : 20));
-  }
+/** Humor de um jogador depois do efeito. É a conta da regra e a da tela que mostra o antes e o depois. */
+export function tiltAfter(u: Pick<LiveUnit, 'id' | 'tilt' | 'age'>, effect: CoachEffect, starId?: string): number {
+  let { tilt } = u;
+  if (effect.tilt === 'CALMA') tilt = tilt < 0 ? tilt * 0.35 : tilt;
+  else if (effect.tilt === 'FOCO') tilt *= 0.4;
+  else if (effect.tilt === 'COBRANCA') tilt += (u.age ?? 23) <= 20 ? -14 : 20;
+  if (effect.star && u.id === starId) tilt *= effect.star === 'CALMA' ? 0.2 : 0.6;
+  return Math.min(100, Math.max(-100, tilt));
 }
 
 /** Aplica a escolha da decisão pendente. `by` diz se foi a pessoa ou o assistente. false = não havia o que decidir. */
@@ -184,9 +186,7 @@ export function resolveDecision(m: LiveMatchState, choice: CoachChoice, by: 'TEC
   const from = nextRoundOf(m);
   if (pp) coach.boosts.push({ pp, from, until: from + (effect.rounds ?? 1) - 1 });
   if (effect.morale) m.userMorale = Math.min(100, Math.max(0, m.userMorale + effect.morale));
-  if (effect.tilt) applyTilt(m, effect.tilt, setTilt);
-  const star = m.units.find((u) => u.id === pending.unitId);
-  if (star && effect.star) setTilt(star, effect.star === 'CALMA' ? star.tilt * 0.2 : star.tilt * 0.6);
+  if (effect.tilt || effect.star) for (const u of m.units.slice(0, 5)) setTilt(u, tiltAfter(u, effect, pending.unitId));
   if (effect.style) setPlan(m, { style: effect.style === 'RESPOSTA' ? counterOf(coach.rivalStyle) : effect.style });
   if (effect.buy) coach.buy = effect.buy;
   coach.log.push({ round: pending.round, kind: pending.kind, choice, by, pp, failed });

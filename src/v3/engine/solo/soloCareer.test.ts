@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { getClubById, REAL_CLUBS } from '../../data/realTeams.ts';
-import type { LiveMatchState, MapMeta } from '../../types.ts';
+import { MAP_IDS } from '../../data/maps.ts';
+import type { LiveMatchState, MapId, MapMeta } from '../../types.ts';
 import { computeHltvPostMatchSummary, getOpponentScore, getUserScore, tickLiveMatch } from '../liveMatch.ts';
 import { advanceReel } from '../highlightReel.ts';
 import type { SaveStorage } from '../storage.ts';
 import {
   advanceSoloWeek, answerSoloEvent, chooseSoloAction, computeHltvRace, computeMajorMvpRace, createSoloCareer, createSoloMatch,
-  finishSoloMatch, generateSoloKeyMoment, getSoloAttributes, getSoloFixture, getSoloNextGoal, getSoloSquadStatus, loadSoloCareer,
+  finishSoloMatch, generateSoloKeyMoment, getSoloAttributes, getSoloFixture, getSoloNextGoal, getSoloSquadStatus, getSoloVetoSides, loadSoloCareer,
   resolveSoloKeyMoment, respondSoloOffer, runSoloWeek, saveSoloCareer, SOLO_ARCHETYPES, SOLO_LIFE_EVENTS, SOLO_PERKS,
   SOLO_PLAYER_ID, SOLO_SAVE_KEY, tickSoloMatch, unlockSoloPerk,
 } from './soloCareer.ts';
@@ -446,6 +447,18 @@ describe('partida 3D solo', () => {
     expect(finishSoloMatch(closed, m)).toBe(closed);
     expect(createSoloMatch(closed)).toBeNull();
   }, 30_000);
+
+  it('só o IGL chama o jogo, e o domínio do mapa pesa na força do time', () => {
+    expect(live(rookie({ role: 'IGL' })).coach).toBeDefined();
+    expect(live(rookie()).coach).toBeUndefined();
+    const s = signed('furia');
+    const { us, them } = getSoloVetoSides(s)!;
+    const force = (id: MapId) => createSoloMatch(s, id)!.units[0].skill;
+    const edge = (id: MapId) => us.mapWinrates[id] - them.mapWinrates[id];
+    const [worst, best] = [...MAP_IDS].sort((a, b) => edge(a) - edge(b)).filter((_, i, all) => i === 0 || i === all.length - 1);
+    expect(force(best) - force(worst)).toBeCloseTo((edge(best) - edge(worst)) / 10, 6);
+    expect(getSoloVetoSides(s)).toEqual(getSoloVetoSides(s));
+  });
 
   it('partida em andamento trava a semana', () => {
     const s = signed('furia');

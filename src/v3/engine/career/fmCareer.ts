@@ -11,8 +11,9 @@ import {
 } from '../../data/tournaments.ts';
 import type { MajorStage, Tournament, VenueThemeId } from '../../data/tournaments.ts';
 import type { CoachPlan, FormResult, LiveMatchState, MapId, PlayerAttributes, Side, VetoFormat } from '../../types.ts';
-import { createCoach } from '../coach.ts';
-import { hashSeed, applyVeto, ATTR, clamp, currentVetoAction, formatMoneyK, mapDisplayName } from '../career.ts';
+import { createCoach, MATCHUP_PP, matchupPp, rivalHomeStyle } from '../coach.ts';
+import { adviseVeto, answerVeto } from '../mapVeto.ts';
+import { hashSeed, ATTR, clamp, formatMoneyK, mapDisplayName } from '../career.ts';
 import { computeHltvPostMatchSummary, createLiveMatchFromLineups, getOpponentScore, getUserScore } from '../liveMatch.ts';
 import { readSave, writeSave } from '../storage.ts';
 import type { SaveStorage } from '../storage.ts';
@@ -201,28 +202,17 @@ export function getNextFmOpponent(state: FmCareerState): RealClub | null {
 export function stepFmVeto(state: FmCareerState, mapId: MapId): FmCareerState {
   const opponent = getNextFmOpponent(state);
   if (!opponent || state.veto.completed || !state.veto.available.includes(mapId)) return state;
-  let veto = applyVeto(state.veto, mapId);
-  if (!veto.completed && veto.nextTurn === 'AI') {
-    const user = getUserClub(state);
-    const edge = (id: MapId) => user.mapWinrates[id] - opponent.mapWinrates[id];
-    const sorted = [...veto.available].sort((a, b) => edge(b) - edge(a));
-    veto = applyVeto(veto, currentVetoAction(veto) === 'BAN' ? sorted[0] : sorted[sorted.length - 1]);
-  }
+  const veto = answerVeto(state.veto, mapId, getUserClub(state), opponent);
   if (!veto.completed) return { ...state, veto };
   const next = { ...state, veto, selectedMapId: veto.pickedMaps[0] };
   // A demo aberta era de outro mapa: refaz para o mapa que vai ser jogado.
   return state.demoReview?.mapId === next.selectedMapId ? next : openDemoReview(next);
 }
 
-/** O mapa que o assistente banaria ou escolheria agora: fora o que mais favorece o rival, dentro o que mais nos favorece. */
+/** O mapa que o assistente banaria ou escolheria agora. */
 export function suggestVetoMap(state: FmCareerState): MapId | null {
   const opponent = getNextFmOpponent(state);
-  const action = currentVetoAction(state.veto);
-  if (!opponent || !action) return null;
-  const user = getUserClub(state);
-  const edge = (id: MapId) => user.mapWinrates[id] - opponent.mapWinrates[id];
-  const sorted = [...state.veto.available].sort((a, b) => edge(a) - edge(b));
-  return sorted[action === 'BAN' ? 0 : sorted.length - 1];
+  return opponent && adviseVeto(state.veto, getUserClub(state), opponent);
 }
 
 export function switchFmVetoFormat(state: FmCareerState, format: VetoFormat): FmCareerState {
@@ -558,15 +548,27 @@ export function finishFmCareerMatch(state: FmCareerState, match: LiveMatchState)
   return settleMatchDay(spreadFmMatch(state, played, tournament, opponent, match));
 }
 
-/** Chance de vencer a partida da semana se o assistente comandar, 0..1. null sem adversário. */
-export function estimateFmWinProbability(state: FmCareerState, mapId?: MapId): number | null {
+/** Quanto o confronto de estilos vale em força: na partida jogada, o estilo certo rende perto de 5% de vitória a mais. */
+const STYLE_GAP = 1.2;
+const styleGap = (state: FmCareerState, opponentId: string, map: MapId): number => {
+  const { TR, CT } = coachPlans(state, map);
+  const rival = rivalHomeStyle(opponentId);
+  return ((matchupPp(TR.style, rival) + matchupPp(CT.style, rival)) / 2 / MATCHUP_PP) * STYLE_GAP;
+};
+
+/**
+ * Chance de vencer a partida da semana se o assistente comandar, 0..1. null sem adversário. O confronto de estilos só
+ * entra depois que a demo mostrou como eles jogam: antes, a chance entregaria o segredo. `full` conta tudo.
+ */
+export function estimateFmWinProbability(state: FmCareerState, mapId?: MapId, full = false): number | null {
   const opponent = getNextFmOpponent(state);
   if (!opponent) return null;
   const user = getUserClub(state);
   const map = mapId ?? (state.veto.completed ? state.veto.pickedMaps[0] : state.selectedMapId);
   return winProbability(computeFmTeamRating(state) - lineupStrength(opponent) + (user.mapWinrates[map] - opponent.mapWinrates[map]) / 10
     + (selectedAntiStrat(state, opponent.id, map)?.bonusPct ?? 0) * 0.25 + livingStrengthGap(state, opponent, map)
-    + depthStrengthGap(state, opponent, map));
+    + depthStrengthGap(state, opponent, map)
+    + (full || state.demoReview?.opponentId === opponent.id ? styleGap(state, opponent.id, map) : 0));
 }
 
 /** Resultado sem partida 3D, comandado pelo assistente. */
@@ -577,7 +579,7 @@ function simulateUserMatch(state: FmCareerState): FmCareerState {
   state = reachMatchDay(state);
   const mapId = state.veto.completed ? state.veto.pickedMaps[0] : state.selectedMapId;
   const rng = rngFor(state, 'assistente');
-  const p = estimateFmWinProbability(state, mapId)!;
+  const p = estimateFmWinProbability(state, mapId, true)!;
   const won = rng() < p;
   // Quanto mais improvável o tropeço, mais apertado o placar do perdedor.
   const loser = clamp(Math.round(11 - Math.abs(p - 0.5) * (won === p > 0.5 ? 10 : 2) - rng() * 4), 2, 11);

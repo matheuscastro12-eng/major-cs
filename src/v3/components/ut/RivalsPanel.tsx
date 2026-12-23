@@ -1,14 +1,18 @@
 import { td, t as i18nT } from "../../i18n";
 import { DivisionBadge } from "./DivisionBadge";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { Dispatch, SetStateAction } from "react";
-import { MAP_TACTICAL_PLANS } from "../../data/maps";
 import type { ProfileMatch } from "../../engine/profile";
 import { createUtOnlineClient } from "../../engine/ut/onlineClient";
 import type { OnlineStatus, UtOnlineClient } from "../../engine/ut/onlineClient";
 import type { ServerMessage } from "../../engine/ut/protocol";
 import * as U from "../../engine/ut/utEngine";
-import type { LiveMatchState } from "../../types";
+import type { BuyType, LiveMatchState, TeamStyle } from "../../types";
+import type { VetoSides } from "../../engine/mapVeto";
+import HouseVeto from "../HouseVeto";
+import VetoStage from "../VetoStage";
+import FreezeScene from "./FreezeScene";
 import Portrait from "../PlayerJerseyPortrait";
 import { Bar } from "../ui";
 import {
@@ -236,9 +240,11 @@ function Room({
         Extract<ServerMessage, { type: "VETO_STATE" | "FREEZE_START" }>
       >(),
     [sec, T] = useState(0),
-    [lock, L] = useState(false),
+    [sent, bought] = useState<BuyType | null>(null),
+    [rival, meet] = useState(""),
     [timeout, board] = useState(false),
-    [plan, A] = useState("");
+    [plan, A] = useState(""),
+    [style, playAs] = useState<TeamStyle>("PADRAO");
   useEffect(() => {
     const id = setInterval(() => T((t) => Math.max(0, t - 1)), 1000);
     return () => clearInterval(id);
@@ -264,13 +270,14 @@ function Room({
           report("");
         },
         onRoomCreated: name,
+        onOpponent: (o) => meet(o.clubTag),
         onError: (_, m) => report(m),
         onVeto: (v) => {
           P({ ...v, type: "VETO_STATE" });
           T(v.secondsLeft);
         },
         onFreezeStart: (v) => {
-          L(false);
+          bought(null);
           P({ ...v, type: "FREEZE_START" });
           T(v.secondsLeft);
           A("");
@@ -280,7 +287,7 @@ function Room({
           T(v.secondsLeft);
         },
         onTimeoutEnd: () => board(false),
-        onFreezeAck: () => L(true),
+        onFreezeAck: (v) => bought(v.buyType),
         onMatchState: (v) => {
           M(v.match);
           if (v.phase === "LIVE") P(undefined);
@@ -377,54 +384,39 @@ function Room({
         </p>
       )}
       {note && <p role="status">{note}</p>}
-      <div className={phase ? "decision" : ""}>
-        {phase && (
-          <strong>
-            {phase.type === "VETO_STATE"
-              ? i18nT("ut.vetoBo1")
-              : "Freeze · R" + phase.round}{" "}
-            / {sec}{td("s")}
-          </strong>
-        )}
-        {phase?.type === "VETO_STATE" &&
-          phase.veto.available.map((id) => (
-            <button
-              disabled={!phase.yourTurn}
-              key={id}
-              onClick={() => client?.banMap(id)}
-            >
-              {i18nT("tactics.banir")} {mapName(id)}
-            </button>
-          ))}
-        {phase?.type === "FREEZE_START" && (
-          <>
-            <select
-              aria-label={td("Plano do round")}
-              disabled={lock}
-              value={plan}
-              onChange={(e) => A(e.target.value)}
-            >
-              <option value="">{i18nT("ut.automatico")}</option>
-              {MAP_TACTICAL_PLANS[phase.mapId].map((a) => (
-                <option value={a.id} key={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            </select>
-            {(["FULL", "ECO", "FORCE"] as const).map((b) => (
-              <button
-                key={b}
-                disabled={lock}
-                onClick={() =>
-                  client?.decideFreeze(phase.round, b, plan || null)
-                }
-              >
-                {b}
-              </button>
-            ))}
-          </>
-        )}
-      </div>
+      {phase?.type === "VETO_STATE" && createPortal(
+        <div className="fm-shell" style={{ display: "contents" }}>
+          <VetoStage
+            veto={phase.veto}
+            tip={null}
+            sec={sec}
+            onStep={(id) => client?.banMap(id)}
+            us={{ id: "ut", tag: s.clubTag }}
+            them={{ id: "rival", tag: rival || td("Rival") }}
+            goLabel={null}
+            onGo={() => {}}
+            close={() => {}}
+          />
+        </div>,
+        document.querySelector(".rtm") ?? document.body,
+      )}
+      {phase?.type === "FREEZE_START" && (
+        <FreezeScene
+          key={phase.round}
+          freeze={phase}
+          sec={sec}
+          match={match}
+          style={style}
+          plan={plan}
+          sent={sent}
+          onStyle={playAs}
+          onPlan={A}
+          onBuy={(buy) => {
+            bought(buy);
+            client?.decideFreeze(phase.round, buy, plan || null, style);
+          }}
+        />
+      )}
       {match && client && (
         <Suspense>
           <Live
@@ -474,8 +466,7 @@ function HouseMatch(props: Pick<Props, "s" | "run" | "record">) {
         <div>
           <strong>{f.rival.name}</strong>
           <small>
-            {U.averageOverall(f.rival.squad)} {td("OVR,")} {U.squadStyle(f.rival.squad)},{" "}
-            {mapName(f.mapId)}
+            {U.averageOverall(f.rival.squad)} {td("OVR,")} {U.squadStyle(f.rival.squad)} · {i18nT("fm.veto.tbd")}
           </small>
         </div>
       </div>
@@ -491,7 +482,8 @@ function HouseMatch(props: Pick<Props, "s" | "run" | "record">) {
       <MatchButtons
         {...props}
         map={f.mapId}
-        create={() => U.createRivalsMatch(s)}
+        rival={f.rival}
+        create={(map) => U.createRivalsMatch(s, undefined, map)}
         play={(meta) => U.playRivalsMatch(s, meta)}
       />
     </section>
@@ -564,9 +556,22 @@ export function LeagueStanding({ s, run }: Pick<Props, "s" | "run">) {
 
 function SquadBattles({ s, set, run }: Pick<Props, "s" | "set" | "run">) {
   const ready = !!U.toOnlineClub(s),
-    played = s.squadBattles.filter((b) => b.result).length;
+    played = s.squadBattles.filter((b) => b.result).length,
+    [veto, openVeto] = useState<{ id: string; sides: VetoSides } | null>(null);
   return (
     <>
+      {veto && (
+        <HouseVeto
+          {...veto.sides}
+          close={() => openVeto(null)}
+          onReady={(mapId) => {
+            const liveMatch = U.createSquadBattleMatch(s, veto.id, mapId);
+            if (!liveMatch) return;
+            set({ ...s, liveMatch });
+            location.hash = "ut/partida";
+          }}
+        />
+      )}
       <LeagueStanding s={s} run={run} />
       <div className="row utv2-toolbar">
         <div className="flex" role="group" aria-label={td("Dificuldade de todos")}>
@@ -657,10 +662,8 @@ function SquadBattles({ s, set, run }: Pick<Props, "s" | "set" | "run">) {
                 className="action"
                 disabled={!!b.result || !!s.liveMatch || !ready}
                 onClick={() => {
-                  const liveMatch = U.createSquadBattleMatch(s, b.id);
-                  if (!liveMatch) return;
-                  set({ ...s, liveMatch });
-                  location.hash = "ut/partida";
+                  const sides = U.getBattleVetoSides(s, b.id);
+                  if (sides) openVeto({ id: b.id, sides });
                 }}
               >
                 {b.result

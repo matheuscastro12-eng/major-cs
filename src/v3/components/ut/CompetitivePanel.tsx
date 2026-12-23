@@ -3,6 +3,9 @@ import { useState, useRef, useEffect } from "react";
 import * as U from "../../engine/ut/utEngine";
 import type { ProfileMatch } from "../../engine/profile";
 import { loadMapMeta, mapName, num, type Run } from "./adapters";
+import type { VetoSides } from "../../engine/mapVeto";
+import type { MapId } from "../../types";
+import HouseVeto from "../HouseVeto";
 import { Bar } from "../ui";
 import Foil from "./Foil";
 import { Countdown, RewardDetail, SquadStrip, Stats, Tag, ViewTabs } from "./UtParts";
@@ -17,15 +20,19 @@ export function MatchButtons({
   run,
   record,
   map,
+  rival,
   create,
   play,
 }: MatchProps & {
   map: Parameters<typeof loadMapMeta>[0];
-  create: () => ReturnType<typeof U.createRivalsMatch>;
+  /** Adversário da casa: abre o veto antes da partida. Sem ele, o mapa já está decidido. */
+  rival?: U.UtRival;
+  create: (vetoed?: MapId) => ReturnType<typeof U.createRivalsMatch>;
   play: (meta: Awaited<ReturnType<typeof loadMapMeta>>) => U.UtMatchResult;
 }) {
   const { t } = useI18n();
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(false),
+    [veto, openVeto] = useState<VetoSides | null>(null);
   const current = useRef<U.UtState | null>(s);
   useEffect(() => {
     current.current = s;
@@ -33,8 +40,8 @@ export function MatchButtons({
       current.current = null;
     };
   }, [s]);
-  function live() {
-    const match = create();
+  function live(vetoed?: MapId) {
+    const match = create(vetoed);
     if (!match)
       return run({
         state: s,
@@ -67,10 +74,15 @@ export function MatchButtons({
   }
   return (
     <div className="flex">
+      {veto && <HouseVeto {...veto} close={() => openVeto(null)} onReady={live} />}
       <button
         className="action"
         disabled={busy || !!s.liveMatch}
-        onClick={live}
+        onClick={() => {
+          const squad = U.getActiveSquad(s);
+          if (rival && squad.length === 5) openVeto(U.utVetoSides(s.clubTag, squad, rival));
+          else live();
+        }}
       >{t("landing.jogar")}</button>
       <button disabled={busy || !!s.liveMatch} onClick={quick}>
         {busy ? t("ut.simulando") : t("ut.simularRapido")}
@@ -152,12 +164,13 @@ function WeekendMajor(props: MatchProps) {
             <SquadStrip cards={f.rival.squad} />
             <p>
               {U.averageOverall(f.rival.squad)} {td("OVR,")} {U.squadStyle(f.rival.squad)}
-              , {mapName(f.mapId)}
+               · {i18nT("fm.veto.tbd")}
             </p>
             <MatchButtons
               {...props}
               map={f.mapId}
-              create={() => U.createWeekendMajorMatch(s)}
+              rival={f.rival}
+              create={(map) => U.createWeekendMajorMatch(s, undefined, map)}
               play={(meta) => U.playWeekendMajorMatch(s, meta)}
             />
           </>
@@ -191,7 +204,7 @@ function WeekendMajor(props: MatchProps) {
             <div className="row line" key={r.matchId}>
               <span>
                 <span className={r.won ? "V" : "D"}>{r.won ? "V" : "D"}</span>{" "}
-                {i + 1}. {r.opponentName}, {mapName(r.mapId)}
+                {i + 1}. {r.opponentName} · {i18nT("fm.veto.tbd")}
               </span>
               <b>
                 {r.scoreUser} {td("×")} {r.scoreOpponent}
@@ -392,7 +405,8 @@ function Overview({
           <MatchButtons
             {...props}
             map={r.mapId}
-            create={() => U.createRivalsMatch(s)}
+            rival={r.rival}
+            create={(map) => U.createRivalsMatch(s, undefined, map)}
             play={(meta) => U.playRivalsMatch(s, meta)}
           />
           <a href="#ut/online">{td("Abrir Rivals")}</a>

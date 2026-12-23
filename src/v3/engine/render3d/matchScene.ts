@@ -58,6 +58,8 @@ export interface SceneProps {
   cosmetics?: ViewmodelCosmetics | null;
   arenaAccentColor: string | null;
   heartbeatIntensity: number;
+  /** O mini-game tem a mira dele: a da cena sai. */
+  hideCrosshair?: boolean;
   replay: HighlightClip | null;
   onReplayEnd?: () => void;
   /** Silhueta dos jogadores através da parede. */
@@ -110,6 +112,12 @@ const VIEWMODEL_FOV = 68;
 /** Quem está mais perto que isto da câmera em 1ª pessoa some, para não tampar a lente. Em metros. */
 const LENS_CLEAR_M = 1.25;
 const ORBIT_FOV = 38;
+/** Retrato do jogador na hora da decisão: lente fechada, na altura do peito. */
+const HERO_FOV = 34;
+const HERO_AIM_M = 1.28;
+/** Distâncias e ângulos tentados, do melhor enquadramento para o que couber no canto apertado. */
+const HERO_RANGE_M = [3.1, 2.5, 1.9, 1.4];
+const HERO_TURNS = [0.55, -0.55, 0.95, -0.95, 0.15, 1.4, -1.4, 2.1, -2.1, 2.8];
 const BLEND_SECONDS = 0.7;
 /** Tempo olhando para o próprio corpo antes de a câmera passar para outro jogador. */
 const DEATH_CAM_SECONDS = 1.4;
@@ -918,6 +926,8 @@ export function createMatchScene(
   const blendFrom = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), fov: FPS_FOV };
   const orbit = { yaw: 0, pitch: 1, zoom: 1, distance: 60, center: new THREE.Vector3() };
   const free = { position: new THREE.Vector3(), yaw: 0, pitch: 0 };
+  /** Enquadramento do retrato, escolhido uma vez por jogador. null = escolher no próximo quadro. */
+  let hero: { of: number; angle: number; range: number; since: number } | null = null;
   const euler = new THREE.Euler(0, 0, 0, 'YXZ');
   const held = new Set<string>();
   let view: CameraView | null = null;
@@ -981,7 +991,9 @@ export function createMatchScene(
     blendFrom.quaternion.copy(camera.quaternion);
     blendFrom.fov = camera.fov;
     // A transmissão entra em corte seco; as outras câmeras deslizam até o lugar.
-    blend = ready && !calm && next !== 'BROADCAST' ? 0 : 1;
+    blend = ready && !calm && next !== 'BROADCAST' && next !== 'HERO' && view !== 'HERO' ? 0 : 1;
+    if (next === 'HERO' || view === 'HERO') justCut = true;
+    hero = null;
     if (next === 'BROADCAST') {
       director.reset();
       told = null;
@@ -1028,6 +1040,20 @@ export function createMatchScene(
     freshShots.length = freshUtility.length = 0;
   }
 
+  const heroReach = () => (camera.aspect > 1 ? 1 : 1.6);
+  /** De frente para o jogador, na diagonal, no primeiro ponto em que nenhuma parede entra entre ele e a lente. */
+  function heroFrame(a: (typeof actors)[number], aim: THREE.Vector3): NonNullable<typeof hero> {
+    const at = new THREE.Vector3();
+    // A distância real da lente (em pé ela recua mais), com folga para não encostar na parede.
+    const reach = heroReach() + 0.2;
+    for (const range of HERO_RANGE_M) for (const turn of HERO_TURNS) {
+      const angle = a.yaw + turn;
+      at.set(aim.x + Math.sin(angle) * range * reach * metre, aim.y, aim.z + Math.cos(angle) * range * reach * metre);
+      if (!wallBetween(aim, at)) return { of: povIndex, angle, range, since: 0 };
+    }
+    return { of: povIndex, angle: a.yaw + 0.55, range: HERO_RANGE_M[HERO_RANGE_M.length - 1], since: 0 };
+  }
+
   function updateCamera(m: LiveMatchState, dt: number): void {
     const a = actors[povIndex];
     if (firstPerson) {
@@ -1059,6 +1085,21 @@ export function createMatchScene(
       pose.position.set(shot.position.x + Math.sin(time * 0.7) * float, shot.position.y + Math.sin(time * 0.9 + 1) * float, shot.position.z + Math.cos(time * 0.6) * float);
       pose.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(pose.position, new THREE.Vector3(shot.target.x, shot.target.y, shot.target.z), UP));
       pose.fov = shot.fov;
+    } else if (view === 'HERO') {
+      const aim = new THREE.Vector3(a.at.x, a.footY + (HERO_AIM_M - a.crouch * CROUCH_DROP_M) * metre, a.at.z);
+      if (hero?.of !== povIndex) hero = heroFrame(a, aim);
+      hero.since += dt;
+      // Aproxima devagar e gira de leve: a partida está parada, a cena não.
+      const push = calm ? 0 : 1 - Math.exp(-hero.since / 5);
+      const angle = hero.angle - push * 0.1;
+      const wide = camera.aspect > 1;
+      const range = hero.range * heroReach() * (1 - push * 0.09) * metre;
+      pose.position.set(aim.x + Math.sin(angle) * range, aim.y + 0.02 * metre, aim.z + Math.cos(angle) * range);
+      pose.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(pose.position, aim, UP));
+      pose.fov = HERO_FOV;
+      // O título fica à esquerda e as escolhas embaixo: o jogador vai para a direita e para cima. Em pé, só para cima.
+      const half = Math.tan(THREE.MathUtils.degToRad(HERO_FOV / 2));
+      pose.quaternion.multiply(new THREE.Quaternion().setFromEuler(euler.set(-Math.atan(half * (wide ? 0.36 : 0.6)), wide ? Math.atan(half * camera.aspect * 0.42) : 0, 0)));
     } else if (view === 'FREE') {
       const axis = (plus: string, minus: string) => Number(held.has(plus)) - Number(held.has(minus));
       euler.set(free.pitch, free.yaw, 0);
@@ -1084,14 +1125,14 @@ export function createMatchScene(
     camera.quaternion.slerpQuaternions(blendFrom.quaternion, pose.quaternion, k);
     camera.fov = THREE.MathUtils.lerp(blendFrom.fov, pose.fov, k);
     // Perto da parede em 1ª pessoa; longe, o plano distante devolve precisão ao z-buffer.
-    camera.near = firstPerson ? 0.06 : cinematic ? 0.15 : 0.4;
+    camera.near = firstPerson ? 0.06 : cinematic || view === 'HERO' ? 0.15 : 0.4;
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
     env.sky.position.copy(camera.position);
     // O olho se adapta: num beco coberto a exposição sobe, no sol volta ao valor do mapa.
     const [sky] = sampleLight(bake.light, camera.position.x, camera.position.y, camera.position.z);
     // Pouca adaptação: mais que isso estoura a parede clara em branco puro.
-    const exposure = theme.exposure * (firstPerson || cinematic ? THREE.MathUtils.lerp(1.65, 1, THREE.MathUtils.smoothstep(sky, 0.1, 0.8)) : 1);
+    const exposure = theme.exposure * (firstPerson || cinematic || view === 'HERO' ? THREE.MathUtils.lerp(1.65, 1, THREE.MathUtils.smoothstep(sky, 0.1, 0.8)) : 1);
     renderer.toneMappingExposure = ready && !justCut ? damp(renderer.toneMappingExposure, exposure, 2.5, dt) : exposure;
     const high = view === 'TACTICAL' || camera.position.y > meta.bounds.max[1] + 4;
     if (high !== aerial) env.setAerial(aerial = high);
@@ -1426,7 +1467,7 @@ export function createMatchScene(
     lens.set({
       height, aspect: width / height, time,
       // Mira de CS2 sempre no centro; AWP e Scout sem luneta não têm mira, como no jogo.
-      crosshair: inHand && viewmodel.scope < 0.3 && !weaponFeel(m.units[povIndex].weapon).scope ? 1 : 0,
+      crosshair: inHand && !props.hideCrosshair && viewmodel.scope < 0.3 && !weaponFeel(m.units[povIndex].weapon).scope ? 1 : 0,
       spread: 4 + speed * 7 + viewmodel.punch.pitch * 260,
       scope: inHand ? THREE.MathUtils.smoothstep(viewmodel.scope, 0.6, 0.9) : 0,
       flash: firstPerson ? Math.min(1, flash * 1.6) : 0,

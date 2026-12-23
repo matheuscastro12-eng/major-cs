@@ -349,7 +349,7 @@ function Game() {
             initial={match}
             manager={mode === "carreira"}
             home={home?.id ?? ""}
-            tag={home?.tag ?? (mode === "ut" ? u?.clubTag : "MIX") ?? "UT"}
+            tag={home?.tag ?? (mode === "ut" ? u?.clubTag : s?.player.nick) ?? "MIX"}
             solo={mode === "solo" ? s : null}
             saveSolo={solo}
             finish={finish}

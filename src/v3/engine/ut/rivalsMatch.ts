@@ -34,11 +34,11 @@ export function rivalsFixture(state: UtState, now = Date.now()): RivalsFixture {
   return { matchId, mapId: pick(rng, MAP_IDS), rival: { id: 'rivals', name, tag, color, squad } };
 }
 
-/** Partida para assistir no 3D. Guarde em state.liveMatch e feche com finishUtMatch. */
-export function createRivalsMatch(state: UtState, now = Date.now()): LiveMatchState | null {
+/** Partida para assistir no 3D, no mapa do veto ou, sem ele, no do sorteio. Guarde em state.liveMatch e feche com finishUtMatch. */
+export function createRivalsMatch(state: UtState, now = Date.now(), vetoed?: MapId): LiveMatchState | null {
   const { matchId, mapId, rival } = rivalsFixture(state, now);
   return buildUtMatch({
-    id: matchId, mapId, stageLabel: `DIVISION RIVALS • ${state.division.replace('DIV_', 'DIVISÃO ')}`, squad: getActiveSquad(state),
+    id: matchId, mapId: vetoed ?? mapId, stageLabel: `DIVISION RIVALS • ${state.division.replace('DIV_', 'DIVISÃO ')}`, squad: getActiveSquad(state),
     context: chemistryContext(state), rival, elo: state.elo, now,
   });
 }

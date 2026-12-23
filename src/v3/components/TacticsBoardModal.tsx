@@ -62,11 +62,7 @@ export default function Board({
     );
   }
   return (
-    <dialog ref={dialog} onCancel={close}>
-      <h2>{t("tactics.timeoutTatico", { mapId: mapDisplayName(m.mapId) })}{" "}<button onClick={close}>{t("tactics.fechar")}</button>
-      </h2>
-      {children}
-      <div className="paper">
+    <dialog ref={dialog} className="huddle" data-side={m.userSide} aria-labelledby="huddle-title" onCancel={close}>
         <div className="radar">
           <img
             src={"/maps3d/" + m.mapId + "_radar.png"}
@@ -93,7 +89,7 @@ export default function Board({
               <>
                 {[p.routes, layers[3] ? (p.ctRotations ?? []) : []].map(
                   (routes, i) => (
-                    <g key={i} color={i ? "#2557A7" : "#C8372D"}>
+                    <g key={i} color={i ? "#5b9cf5" : "#e5a93b"}>
                       <defs>
                         <marker
                           id={"a" + i}
@@ -121,9 +117,9 @@ export default function Board({
                   ),
                 )}
                 {layers[0] &&
-                  p.smokes.map((n) => marker(n, "smoke", "#D95D1E"))}
-                {layers[1] && marker(p.flash, "flash", "#b68915")}
-                {layers[2] && marker(p.molly, "molotov", "#C8372D")}
+                  p.smokes.map((n) => marker(n, "smoke", "#5d6f86"))}
+                {layers[1] && marker(p.flash, "flash", "#c98a12")}
+                {layers[2] && marker(p.molly, "molotov", "#b4471f")}
                 {[
                   ...new Set(
                     p.routes.map((r) => r[r.length - 1]).concat(p.smokes),
@@ -160,43 +156,32 @@ export default function Board({
             ))}
           </svg>
         </div>
-        <div>
-          <small>{t("tactics.execucaoSelecionada", { name: td(p.name) })}</small>
-          <h3>{t("tactics.01Execucao")}</h3>
-          {plans.map((x) => (
-            <button
-              key={x.id}
-              className={p === x ? "on" : ""}
-              onClick={() => P(x)}
-            >
-              {td(x.name)}
-            </button>
-          ))}
-          <h3>{t("tactics.02Camadas")}</h3>
-          {[t("tactics.smokes"), t("tactics.flashes"), t("tactics.molotovs"), t("tactics.rotasCt")].map((x, i) => (
-            <label key={x}>
-              <input
-                type="checkbox"
-                checked={layers[i]}
-                onChange={() => L(layers.map((v, j) => (i === j ? !v : v)))}
-              />
-              {x}
-            </label>
-          ))}
-          <p>{t("tactics.vermelhoTrAzulCt")}</p>
-          <button onClick={() => D([])}>{t("tactics.limparCaneta")}</button>
-          <h3>{t("tactics.03NotasDoIgl")}</h3>
-          {td(p.note)}
-          <p>{t("tactics.vitoriaMoral", { roundWinProbability: estimateRoundWinProbability(next), userMorale: next.userMorale - m.userMorale })}</p>
-          <button
-            className="wide on"
-            onClick={() => {
-              apply(next);
-
-            }}
-          >{t("tactics.aplicarTaticaERetomar")}</button>
+        <div className="huddle-side">
+          <p className="call-where"><b>{mapDisplayName(m.mapId)}</b><span>{t("live.round", { round: m.round })}</span></p>
+          <h2 id="huddle-title">Timeout</h2>
+          {children}
+          <div role="group" aria-label={t("tactics.execucao")}>
+            <h3>{t("tactics.execucao")}</h3>
+            <div className="huddle-plans">
+              {plans.map((x) => <button key={x.id} aria-pressed={p === x} onClick={() => P(x)}>{td(x.name)}</button>)}
+            </div>
+            <p>{td(p.note)}</p>
+          </div>
+          <div className="huddle-layers">
+            {[t("tactics.smokes"), t("tactics.flashes"), t("tactics.molotovs"), t("tactics.rotasCt")].map((x, i) => (
+              <label key={x}>
+                <input type="checkbox" checked={layers[i]} onChange={() => L(layers.map((v, j) => (i === j ? !v : v)))} />
+                {x}
+              </label>
+            ))}
+            {ink.length > 0 && <button onClick={() => D([])}>{t("tactics.limparCaneta")}</button>}
+          </div>
+          <footer>
+            <p><b>{estimateRoundWinProbability(next)}%</b><span>{t("tactics.chanceDoRound")}, {t("coach.fx.morale", { value: `+${next.userMorale - m.userMorale}` })}</span></p>
+            <button className="call-go" onClick={() => apply(next)}>{t("tactics.aplicarTaticaERetomar")}</button>
+            <button className="call-skip" onClick={close}>{t("tactics.voltarSemMudar")}</button>
+          </footer>
         </div>
-      </div>
     </dialog>
   );
 }

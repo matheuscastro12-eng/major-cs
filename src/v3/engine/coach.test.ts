@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CoachDecisionKind, LiveMatchState, MapId, MapMeta, TeamStyle } from '../types.ts';
-import { COACH_CHOICES, coachPp, counterOf, createCoach, matchupPp, rivalRead, TEAM_STYLES } from './coach.ts';
+import { COACH_CHOICES, coachPp, counterOf, createCoach, matchupPp, rivalRead, TEAM_STYLES, tiltAfter } from './coach.ts';
 import { answerCoachDecision, applyCoachOrder, createLiveMatchFromLineups, estimateRoundWinProbability, tickLiveMatch } from './liveMatch.ts';
 
 const metaFiles = import.meta.glob<MapMeta>('/public/maps3d/*_meta.json', { eager: true, import: 'default' });
@@ -166,4 +166,17 @@ it('sem técnico (PvP, solo, partida antiga) nada muda', () => {
   expect(applyCoachOrder(m, { style: 'LENTO' })).toBe(m);
   expect(coachPp(m)).toBe(0);
   expect(run(m, () => false).coach).toBeUndefined();
+});
+
+describe('humor antes e depois', () => {
+  it('o depois que a tela mostra é o que a decisão aplica', () => {
+    for (const kind of Object.keys(COACH_CHOICES) as CoachDecisionKind[]) for (const [choice, effect] of COACH_CHOICES[kind].options) {
+      const m = match();
+      [-70, -20, 0, 35, 95].forEach((tilt, i) => { m.units[i].tilt = tilt; });
+      m.units[4].age = 19;
+      m.coach!.pending = { kind, round: m.round, unitId: 'u0' };
+      const after = answerCoachDecision(m, choice, 'TECNICO');
+      m.units.slice(0, 5).forEach((u, i) => expect(after.units[i].tilt, `${kind}/${choice}/${i}`).toBeCloseTo(tiltAfter(u, effect, 'u0'), 0));
+    }
+  });
 });

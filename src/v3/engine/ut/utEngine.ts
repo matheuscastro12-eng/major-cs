@@ -7,6 +7,8 @@ import type { ProfileMatch } from '../profile.ts';
 import { clamp, hashSeed } from '../career.ts';
 import { createCoach } from '../coach.ts';
 import { createLiveMatchFromLineups, getOpponentScore, getUserScore } from '../liveMatch.ts';
+import { mapSkillEdge } from '../mapVeto.ts';
+import type { VetoSides } from '../mapVeto.ts';
 import { readSave, writeSave } from '../storage.ts';
 import type { SaveStorage } from '../storage.ts';
 import { faceitLevel, performancesOf, playerLines, runTrainingAttack } from './arena.ts';
@@ -38,7 +40,7 @@ import { addSquadBattlePoints, featuredPoints, finishFeaturedMatch } from './fea
 import { buildMajorBracket, buildSwissField, MAJOR_PRIZES, placementOf, runDiff, upsertMajorHistory } from './majorField.ts';
 import type { MajorBracket, MajorKind, MajorPlayoff, SwissField } from './majorField.ts';
 import { describeReward, grantReward } from './rewards.ts';
-import { refuseMatch, settleUtMatch } from './matchFlow.ts';
+import { refuseMatch, settleUtMatch, utVetoSides } from './matchFlow.ts';
 import type { UtMatchResult } from './matchFlow.ts';
 import { toMatchLine } from './performance.ts';
 import { utClubInfo, utLineup, utTeamwork } from './pvp.ts';
@@ -90,7 +92,7 @@ export {
 } from './cardEvo.ts';
 export type * from './cardEvo.ts';
 export type * from './performance.ts';
-export { runUtMatch } from './matchFlow.ts';
+export { runUtMatch, utVetoSides } from './matchFlow.ts';
 export type * from './matchFlow.ts';
 export { describeReward, rewardPool, rewardStoreValue } from './rewards.ts';
 export type * from './rewards.ts';
@@ -371,6 +373,14 @@ function findBattle(state: UtState, battleId: string): UtSquadBattle | undefined
   return state.totwPaid?.includes(week) ? undefined : totwBattle(week);
 }
 
+/** Quem está na mesa do veto da batalha. null com o quinteto incompleto ou a batalha já jogada. */
+export function getBattleVetoSides(state: UtState, battleId: string): VetoSides | null {
+  const battle = findBattle(state, battleId);
+  const squad = getActiveSquad(state);
+  if (!battle || battle.result || squadProblem(squad)) return null;
+  return utVetoSides(state.clubTag, squad, { id: battle.id, tag: battle.clubTag, squad: battle.squad });
+}
+
 /** Partida 3D contra um dos quatro elencos. null com o quinteto incompleto ou a batalha já jogada. */
 export function createSquadBattleMatch(state: UtState, battleId: string, mapId?: MapId, now = Date.now()): LiveMatchState | null {
   const battle = findBattle(state, battleId);
@@ -379,10 +389,12 @@ export function createSquadBattleMatch(state: UtState, battleId: string, mapId?:
   const id = battleMatchId(state, battleId);
   const matchMap = mapId ?? pick(makeRng(hashSeed(id)), MAP_IDS);
   const week = weekOf(now);
+  const { us, them } = getBattleVetoSides(state, battleId)!;
+  const mapEdge = mapSkillEdge(us, them, matchMap);
   return createLiveMatchFromLineups({
     id, mapId: matchMap,
     opponent: utClubInfo(battle.id, battle.clubName, battle.clubTag, state.elo, battle.primaryColor),
-    stageLabel: `SQUAD BATTLES • ${battle.difficulty}`, user: utLineup(squad, 'u', { ...chemistryContext(state), week }),
+    stageLabel: `SQUAD BATTLES • ${battle.difficulty}`, user: utLineup(squad, 'u', { ...chemistryContext(state), week }).map((u) => ({ ...u, skill: u.skill + mapEdge })),
     rival: utLineup(battle.squad, 'r', { week }), userMorale: 70, startRound: 1, coach: createCoach(battle.id),
     ...utTeamwork(matchMap, squad, battle.squad, chemistryContext(state)),
   });

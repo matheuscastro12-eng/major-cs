@@ -93,11 +93,11 @@ export function weekendMajorFixture(state: UtState, now = Date.now()): WeekendMa
   return { matchId, game, mapId: pick(rng, MAP_IDS), rival: { id: `wm-${game}`, name, tag, color, squad } };
 }
 
-/** Partida para assistir no 3D. Guarde em state.liveMatch e feche com finishUtMatch. */
-export function createWeekendMajorMatch(state: UtState, now = Date.now()): LiveMatchState | null {
+/** Partida para assistir no 3D, no mapa do veto ou, sem ele, no do sorteio. Guarde em state.liveMatch e feche com finishUtMatch. */
+export function createWeekendMajorMatch(state: UtState, now = Date.now(), vetoed?: MapId): LiveMatchState | null {
   const next = weekendMajorFixture(state, now);
   return next && buildUtMatch({
-    id: next.matchId, mapId: next.mapId, stageLabel: `WEEKEND MAJOR • ${next.game}/${WEEKEND_MAJOR_MATCHES}`, squad: getActiveSquad(state),
+    id: next.matchId, mapId: vetoed ?? next.mapId, stageLabel: `WEEKEND MAJOR • ${next.game}/${WEEKEND_MAJOR_MATCHES}`, squad: getActiveSquad(state),
     context: chemistryContext(state), rival: next.rival, elo: state.elo, now,
   });
 }

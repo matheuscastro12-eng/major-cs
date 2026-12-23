@@ -1,6 +1,6 @@
 import { useI18n, t, td, tk, formatNumber } from "../i18n";
 import { getClubById } from "../data/realTeams";
-import { useState, useEffect, useLayoutEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useEffectEvent, useLayoutEffect, useRef, useMemo } from "react";
 import type {
   CoachChoice,
   LiveMatchState,
@@ -18,7 +18,9 @@ import { Logo } from "./PlayerJerseyPortrait";
 import * as I from "./CsIcons";
 import { GotvRadar2D } from "./GotvRadar2D";
 import { MatchRadarStage } from "./MatchRadarStage";
-import { CoachDecisionCard, CoachPanel, CoachRecord } from "./CoachPanel";
+import { CoachPanel, CoachRecord } from "./CoachPanel";
+import CoachDecisionScene from "./CoachDecisionScene";
+import MomentScene from "./MomentScene";
 import { COACH_CHOICES } from "../engine/coach";
 import type { CoachOrder } from "../engine/coach";
 import { skipAhead } from "../engine/fastForward";
@@ -64,6 +66,12 @@ const QUICK_CALLS = [
   ["FAKE", tk("live.fake")],
   ["SEGURAR_BOMB", tk("live.segurarBomb")],
   ["SAVE", tk("live.salvarArmas")],
+] as const;
+const SPEECHES = [
+  ["ACALMAR", tk("speech.calm")],
+  ["COBRAR", tk("speech.demand")],
+  ["MOTIVAR", tk("speech.lift")],
+  ["AJUSTE_FRIO", tk("speech.cold")],
 ] as const;
 const PRESSURE = { BAIXA: tk("live.baixa"), MÉDIA: tk("live.media"), ALTA: tk("live.alta") } as Record<
   string,
@@ -182,6 +190,8 @@ export default function Live({
     [volume, setLevel] = useState(audio.getVolume),
     [shots, count] = useState({ key: "", fired: 0, spent: 0 }),
     [choice, choose] = useState<string | null>(null),
+    // Escolha do momento-chave já resolvida: a tela mostra a sorte cair antes de a partida andar.
+    [fate, seal] = useState<{ choiceId: string; r: S.ResolvedMoment; result: S.SoloMomentResult } | null>(null),
     [chatOn, showChat] = useState(false),
     [idle, rest] = useState(false),
     [teams, showTeams] = useState(false),
@@ -266,6 +276,12 @@ export default function Live({
     decision = replay || timeout || fast ? null : (m.coach?.pending ?? null),
     offer = online || replay || timeout || fast ? null : M.clutchOffer(m),
     clutcher = offer && m.units.find((u) => u.id === offer.unitId),
+    // Na hora da decisão a câmera é de quem decide.
+    hero = moment ? m.solo!.playerId : clutcher?.id,
+    // No mini-game, a cena é o que essa pessoa está vendo.
+    gaming = !!clutcher || !!choice,
+    // Sem cena 3D, a maquete do mapa fica no lugar do jogador.
+    backdrop = flat ? `/maps/table/${m.mapId}.webp` : undefined,
     accent =
       getArenaAccentColor(
         m,
@@ -519,9 +535,15 @@ export default function Live({
     if (!moment || !solo) return;
     const r = S.resolveSoloKeyMoment(live, solo, moment.id, choiceId, performance);
     choose(null);
+    if (r.result) seal({ choiceId, r, result: r.result });
+    else set(r.match);
+  }
+  function settleMoment() {
+    if (!fate) return;
+    const { r } = fate;
+    seal(null);
     set(r.match);
     saveSolo({ ...r.state, liveMatch: r.match });
-    if (r.result) tell(r.result.callout);
     if (keepGoing.current && !r.match.finished) startSkip("END");
   }
   async function stopClip() {
@@ -548,9 +570,10 @@ export default function Live({
       tell(t("live.esteNavegadorNaoConseguiuGravar"));
     }
   }
+  const clipFull = useEffectEvent(() => void stopClip());
   useEffect(() => {
     if (!recording) return;
-    const id = setTimeout(() => void stopClip(), MAX_CLIP_MS);
+    const id = setTimeout(() => clipFull(), MAX_CLIP_MS);
     return () => clearTimeout(id);
   }, [recording]);
   useEffect(() => {
@@ -693,8 +716,8 @@ export default function Live({
       ) : (
       <MatchViewport3D
         ref={viewport}
-        view={view}
-        povPlayerId={pov}
+        view={!hero ? view : gaming ? "GOTV_FPS" : "HERO"}
+        povPlayerId={hero ?? pov}
         onPovChange={(id) => {
           watch(id);
           // Escolher um jogador pelo teclado tira a tela do diretor.
@@ -719,7 +742,8 @@ export default function Live({
         heartbeatIntensity={heartbeat}
         replay={replay}
         onReplayEnd={endReplay}
-        xray={xray}
+        xray={!hero && xray}
+        hideCrosshair={gaming}
         photoOf={(nick) => playerPhoto(nick, !life, broken)}
         onPhotoError={(url) => breakPhoto((list) => (list.includes(url) ? list : [...list, url]))}
         onDirectorChange={setDirector}
@@ -1248,15 +1272,17 @@ export default function Live({
           }}
         >
           {manager && (
-            <label>{t("live.discurso")}{" "}<select
-                value={speech}
-                onChange={(e) => speak(e.target.value as CoachTimeoutSpeech)}
-              >
-                {["ACALMAR", "COBRAR", "MOTIVAR", "AJUSTE_FRIO"].map((k) => (
-                  <option key={k}>{k}</option>
-                ))}
-              </select>
-            </label>
+            <div className="speech" role="group" aria-label={t("live.discurso")}>
+              {SPEECHES.map(([id, label]) => {
+                const [morale, pp, rounds] = E.SPEECH_EFFECT[id];
+                return (
+                  <button key={id} aria-pressed={speech === id} onClick={() => speak(id)}>
+                    <b>{t(label)}</b>
+                    <small>{t("coach.fx.pp", { pp: `+${formatNumber(pp)}`, rounds })}{morale !== 0 && `, ${t("coach.fx.morale", { value: (morale < 0 ? "−" : "+") + Math.abs(morale) })}`}</small>
+                  </button>
+                );
+              })}
+            </div>
           )}
         </Board>
       )}
@@ -1272,11 +1298,13 @@ export default function Live({
         </section>
       )}
       {decision && (
-        <CoachDecisionCard key={decision.kind + decision.round} m={m} decision={decision} answer={decideBench} />
+        <CoachDecisionScene key={decision.kind + decision.round} m={m} decision={decision} home={home} answer={decideBench} />
       )}
       {offer && clutcher && (
         <MatchMinigameModal
           key={m.round}
+          backdrop={backdrop}
+          foe={m.userSide === "TR" ? "CT" : "TR"}
           title={t("live.sozinhoContra", { nick: clutcher.nick, against: m.clutch?.against ?? 1 })}
           make={(pointer) => M.createClutchChallenge(live, offer, pointer)}
           skipLabel={t("live.deixarComOTime")}
@@ -1290,6 +1318,9 @@ export default function Live({
       {moment && solo && choice && (
         <MatchMinigameModal
           key={moment.id + choice}
+          backdrop={backdrop}
+          foe={m.userSide === "TR" ? "CT" : "TR"}
+          doneLabel={t("moment.see")}
           title={td(moment.title)}
           make={(pointer) =>
             S.createMomentMinigame(live, solo.player, moment, choice, pointer)
@@ -1304,30 +1335,16 @@ export default function Live({
         />
       )}
       {moment && solo && !choice && (
-        <section className="gotv-result">
-          <strong>
-            {solo.player.nick} / {td(moment.title)}
-          </strong>
-          {moment.situation}
-          {moment.choices.map((a) => (
-            <button
-              key={a.id}
-              onClick={() =>
-                S.minigameForChoice(m, moment, a.id)
-                  ? choose(a.id)
-                  : decide(a.id)
-              }
-            >
-              {td(a.label)} · {td(a.risk)} / {a.successPct}%
-              {S.minigameForChoice(m, moment, a.id) && (
-                <small>{t("live.abreMiniGame")}</small>
-              )}
-              <p>
-                {a.reward} / {a.penalty}
-              </p>
-            </button>
-          ))}
-        </section>
+        <MomentScene
+          key={moment.id}
+          m={live}
+          moment={moment}
+          player={solo.player}
+          backdrop={backdrop}
+          fate={fate}
+          onPick={(id) => (S.minigameForChoice(m, moment, id) ? choose(id) : decide(id))}
+          onSettled={settleMoment}
+        />
       )}
       {result && story && (
         <MatchFinale

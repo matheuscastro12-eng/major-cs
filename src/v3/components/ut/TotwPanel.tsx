@@ -1,6 +1,9 @@
 import { td, t as i18nT } from "../../i18n";
 import { useState } from "react";
+import type { MapId } from "../../types";
 import * as U from "../../engine/ut/utEngine";
+import type { VetoSides } from "../../engine/mapVeto";
+import HouseVeto from "../HouseVeto";
 import { Bar } from "../ui";
 import { cardClubs, mapName, num, pct, type Run } from "./adapters";
 import { CardPortrait } from "./Foil";
@@ -29,6 +32,7 @@ export default function TotwPanel({
   run: Run;
 }) {
   const [now] = useState(() => Date.now()),
+    [veto, openVeto] = useState<VetoSides | null>(null),
     week = U.weekOf(now),
     battle = U.totwBattle(week),
     { starters, bench } = U.totwShowcase(week),
@@ -37,14 +41,15 @@ export default function TotwPanel({
     ready = !!U.toOnlineClub(s),
     owned = new Set(s.clubCards.map((c) => c.playerId)),
     mine = starters.filter((p) => owned.has(p.playerId)).length;
-  function challenge() {
-    const liveMatch = U.createSquadBattleMatch(s, battle.id);
+  function challenge(mapId: MapId) {
+    const liveMatch = U.createSquadBattleMatch(s, battle.id, mapId);
     if (!liveMatch) return;
     set({ ...s, liveMatch });
     window.location.assign("#ut/partida");
   }
   return (
     <>
+      {veto && <HouseVeto {...veto} close={() => openVeto(null)} onReady={challenge} />}
       <div className="weekly">
         <h2>
           {i18nT("ut.selecaoDaSemana")}{" "}
@@ -59,7 +64,7 @@ export default function TotwPanel({
           <button
             className="action"
             disabled={paid || !ready || !!s.liveMatch}
-            onClick={challenge}
+            onClick={() => openVeto(U.getBattleVetoSides(s, battle.id))}
           >
             {paid
               ? td("Desafio já jogado nesta semana")
@@ -165,7 +170,7 @@ export default function TotwPanel({
           </p>
           <button
             disabled={paid || !ready || !!s.liveMatch}
-            onClick={challenge}
+            onClick={() => openVeto(U.getBattleVetoSides(s, battle.id))}
           >
             {paid ? td("Já jogado") : i18nT("ut.enfrentarASelecao")}
           </button>

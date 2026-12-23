@@ -514,6 +514,26 @@ describe.concurrent('abuso', () => {
     await until(() => a.socket.readyState === 3, 'mensagem gigante cair');
   }, 20_000);
 
+  it('a forma de jogar vale no PvP e só aparece para o rival no round seguinte', async (t) => {
+    const { wire } = await boot(t, { freezeMs: 400 });
+    const [a, b] = [await wire(), await wire()];
+    a.send({ type: 'CREATE_ROOM', club: clubOf(1) });
+    const { roomCode } = await a.next('ROOM_CREATED');
+    b.send({ type: 'JOIN_ROOM', roomCode, club: clubOf(2) });
+    const [first] = await Promise.all([a.next('FREEZE_START'), b.next('FREEZE_START')]);
+    expect(first.rivalStyle).toBeNull();
+    a.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FULL', planId: null, style: 'INVENTADO' });
+    expect((await a.next('ERROR')).code).toBe('BAD_MESSAGE');
+    a.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FULL', planId: null, style: 'AGRESSIVO' });
+    expect(await a.next('FREEZE_ACK')).toMatchObject({ style: 'AGRESSIVO' });
+    expect(await b.next('OPPONENT_READY')).toEqual({ type: 'OPPONENT_READY', round: 1 });
+    // Cliente antigo, sem estilo: joga o padrão.
+    b.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FULL', planId: null });
+    const second = (m: { round: number }) => m.round === 2;
+    expect((await b.next('FREEZE_START', second)).rivalStyle).toBe('AGRESSIVO');
+    expect((await a.next('FREEZE_START', second)).rivalStyle).toBe('PADRAO');
+  }, 20_000);
+
   it('comando fora de hora ou inventado é recusado sem mexer na partida', async (t) => {
     const { wire } = await boot(t, { vetoTurnMs: 5000, freezeMs: 5000 });
     const [a, b] = [await wire(), await wire()];

@@ -1,5 +1,5 @@
 // Mensagens do PvP. O cliente só manda intenções e ids de cartas; overall, química e resultado são do servidor.
-import type { BuyType, HighlightClip, LiveMatchState, LiveQuickCall, MapId, Side, VetoState } from '../../types.ts';
+import type { BuyType, HighlightClip, LiveMatchState, LiveQuickCall, MapId, Side, TeamStyle, VetoState } from '../../types.ts';
 import type { HltvMatchSummary } from '../liveMatch.ts';
 import type { ArenaCredentials, ArenaOpponent } from './arena.ts';
 import type { Patch } from './delta.ts';
@@ -38,7 +38,7 @@ export type ClientMessage =
   /** O delta não encaixou no que o cliente tem: pede o estado inteiro. */
   | { type: 'RESYNC' }
   | { type: 'VETO_BAN'; mapId: MapId }
-  | { type: 'FREEZE_DECISION'; round: number; buyType: BuyType; planId: string | null }
+  | { type: 'FREEZE_DECISION'; round: number; buyType: BuyType; planId: string | null; style?: TeamStyle }
   | { type: 'QUICK_CALL'; call: LiveQuickCall }
   | { type: 'REQUEST_TIMEOUT' }
   | { type: 'RESUME_TIMEOUT'; planId?: string | null }
@@ -93,8 +93,12 @@ export type ServerMessage =
   | { type: 'ROOM_CREATED'; roomCode: string; token: string; reconnectToken?: string }
   | { type: 'ROOM_JOINED'; roomCode: string; token: string; reconnectToken?: string; opponent: OnlineOpponent }
   | { type: 'VETO_STATE'; veto: VetoState; yourTurn: boolean; secondsLeft: number; autoBan: boolean }
-  | { type: 'FREEZE_START'; round: number; mapId: MapId; side: Side; secondsLeft: number; scoreYou: number; scoreOpponent: number }
-  | { type: 'FREEZE_ACK'; round: number; buyType: BuyType; planId: string | null }
+  | {
+    type: 'FREEZE_START'; round: number; mapId: MapId; side: Side; secondsLeft: number; scoreYou: number; scoreOpponent: number;
+    /** Como o rival jogou o round anterior. null no primeiro; ausente em servidor que ainda não conhece estilos. */
+    rivalStyle?: TeamStyle | null;
+  }
+  | { type: 'FREEZE_ACK'; round: number; buyType: BuyType; planId: string | null; style?: TeamStyle }
   /** Só avisa que o rival decidiu. O que ele decidiu nunca sai do servidor. */
   | { type: 'OPPONENT_READY'; round: number }
   | {

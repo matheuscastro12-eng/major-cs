@@ -220,6 +220,9 @@ export interface SoloMomentResult {
   coachTrustDelta: number;
   hypeDelta: number;
   xp: number;
+  /** Chance usada, já com a nota do mini-game, e o número sorteado, 0..100: abaixo da chance deu certo. */
+  chance?: number;
+  roll?: number;
 }
 
 /** Fica em LiveMatchState.solo e sobrevive a cada tick. */

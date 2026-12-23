@@ -59,6 +59,8 @@ export interface MatchViewport3DProps {
   onPhotoError?: (url: string) => void;
   /** A cada corte do observador automático, com `view` em BROADCAST: quem está na tela, câmera e motivo. */
   onDirectorChange?: (snapshot: DirectorSnapshot) => void;
+  /** Tira a mira da cena enquanto o mini-game está aberto. */
+  hideCrosshair?: boolean;
   /** Radar e gravação de clipe. */
   ref?: Ref<ViewportHandle>;
   className?: string;
@@ -119,7 +121,7 @@ function RadarFallback({ assets, match, onAdvance, replaying }: {
 
 export function MatchViewport3D({
   match, onAdvance, view = 'GOTV_FPS', povPlayerId, onPovChange, onShots, onImpact, onSceneChange, grafites = NO_GRAFFITI, weaponSticker = null, stickerPool, cosmetics = null, arenaAccentColor = null,
-  heartbeatIntensity = 0, replay = null, onReplayEnd, xray, photoOf, onPhotoError, onDirectorChange, ref, className, style,
+  heartbeatIntensity = 0, replay = null, onReplayEnd, xray, photoOf, onPhotoError, onDirectorChange, hideCrosshair, ref, className, style,
 }: MatchViewport3DProps) {
   const { t } = useI18n();
   const hostRef = useRef<HTMLDivElement>(null);
@@ -134,7 +136,7 @@ export function MatchViewport3D({
   };
   const props: SceneProps = {
     match, onAdvance, view, povPlayerId: povPlayerId ?? ownPov, onPovChange: changePov, onShots, onImpact, grafites, weaponSticker, stickerPool, cosmetics, arenaAccentColor,
-    heartbeatIntensity, replay, onReplayEnd, xray: xray ?? (view === 'BROADCAST' || view === 'TACTICAL'), photoOf, onPhotoError, onDirectorChange,
+    heartbeatIntensity, replay, onReplayEnd, xray: xray ?? (view === 'BROADCAST' || view === 'TACTICAL'), photoOf, onPhotoError, onDirectorChange, hideCrosshair,
   };
   const latest = useRef(props);
   useEffect(() => { latest.current = props; });

@@ -1,6 +1,6 @@
 import { tk } from "../i18n";
 import type { TranslationKey } from "../i18n";
-import type { CoachEconomy, TeamStyle } from "../types";
+import type { BuyType, CoachEconomy, TeamStyle } from "../types";
 
 /** Mesmos nomes da prancheta da carreira. */
 export const STYLE_LABEL: Record<TeamStyle, TranslationKey> = {
@@ -12,3 +12,9 @@ export const STYLE_NOTE: Record<TeamStyle, TranslationKey> = {
 export const ECONOMY_LABEL: Record<CoachEconomy, TranslationKey> = {
   CONSERVADORA: tk("tactics.conservadora"), EQUILIBRADA: tk("board.equilibrada"), AGRESSIVA: tk("tactics.agressiva"),
 };
+export const BUYS: [BuyType | null, TranslationKey][] = [
+  [null, tk("coach.buyAuto")],
+  ["FULL", tk("coach.buyFull")],
+  ["FORCE", tk("coach.buyForce")],
+  ["ECO", tk("coach.buyEco")],
+];

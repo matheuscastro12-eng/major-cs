@@ -6,7 +6,7 @@ import type { CasterCue, CasterHype } from '../../audio/soundEngine.ts';
 import type { WeaponSticker } from './stickers.ts';
 
 /** Câmera da tela. É estado da UI: o save continua com `cameraMode` tactical/broadcast. */
-export type CameraView = 'GOTV_FPS' | 'BROADCAST' | 'TACTICAL' | 'FREE';
+export type CameraView = 'GOTV_FPS' | 'BROADCAST' | 'TACTICAL' | 'FREE' | 'HERO';
 
 export const CAMERA_VIEWS: { id: CameraView; label: string }[] = [
   { id: 'GOTV_FPS', label: '1ª pessoa' },
