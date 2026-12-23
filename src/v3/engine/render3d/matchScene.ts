@@ -741,7 +741,7 @@ export function createMatchScene(
       }
       effects.shoot(from, end, { hit: lands, headshot: s.headshot, muzzle: !own, flash: muzzleFlash, heavy: bolt, normal, landed: lands ? () => { land(burst); actors[s.target].rig.flinch(); } : undefined });
       if (s.last || s.cover) keepSpraying(spent);
-      squad.actors[s.shooter].hand.fired();
+      squad.actors[s.shooter].hand.fired(weaponFeel(s.weapon).burst >= 4);
       actors[s.shooter].rig.shoot();
       if (!lands) audio.playImpact(farness(end), Math.random() < 0.18);
       // O quadro chega um pouco depois da hora do tiro, cada vez um tanto: o som desconta isso e a rajada sai no compasso.
