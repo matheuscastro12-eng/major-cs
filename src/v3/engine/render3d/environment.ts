@@ -522,7 +522,7 @@ export function createTerrainHeight(meta: MapMeta, light: MapLightData | null, r
     const v = THREE.MathUtils.clamp(((z - light.min[2]) / (light.size[2] * light.cell[2])) * n - 0.5, 0, n - 1.001);
     const [i, j] = [Math.floor(u), Math.floor(v)];
     const row = (k: number) => THREE.MathUtils.lerp(low[i + n * k], low[i + 1 + n * k], u - i);
-    return THREE.MathUtils.lerp(row(j), row(j + 1), v - j) - 0.4;
+    return THREE.MathUtils.lerp(row(j), row(j + 1), v - j) - 0.15;
   };
   return (x, z) => {
     const cx = THREE.MathUtils.clamp(x, minX, maxX);
@@ -535,7 +535,84 @@ export function createTerrainHeight(meta: MapMeta, light: MapLightData | null, r
   };
 }
 
-function createTerrain(meta: MapMeta, heightAt: HeightAt, material: THREE.Material, quality: Quality): THREE.Mesh {
+/** Distância de cada ponto ao piso mais próximo do mapa, até `reach`. Grade grossa: só decide onde o campo começa. */
+function awayFromFloor(meta: MapMeta, position: ArrayLike<number>, reach: number): HeightAt {
+  const cell = 1;
+  const pad = Math.ceil(reach / cell) + 1;
+  const [x0, z0] = [meta.bounds.min[0] - pad * cell, meta.bounds.min[2] - pad * cell];
+  const nx = Math.ceil((meta.bounds.max[0] - x0) / cell) + pad;
+  const nz = Math.ceil((meta.bounds.max[2] - z0) / cell) + pad;
+  const away = new Float32Array(nx * nz).fill(reach);
+  for (let t = 0; t < position.length; t += 9) {
+    const xs = [position[t], position[t + 3], position[t + 6]];
+    const zs = [position[t + 2], position[t + 5], position[t + 8]];
+    // Parede em pé não ocupa chão.
+    if (Math.abs((xs[1] - xs[0]) * (zs[2] - zs[0]) - (zs[1] - zs[0]) * (xs[2] - xs[0])) < 0.2) continue;
+    for (let k = Math.round((Math.min(...zs) - z0) / cell); k <= Math.round((Math.max(...zs) - z0) / cell); k++) {
+      for (let i = Math.round((Math.min(...xs) - x0) / cell); i <= Math.round((Math.max(...xs) - x0) / cell); i++) {
+        const [x, z] = [x0 + i * cell, z0 + k * cell];
+        const side = (a: number, b: number) => (xs[b] - xs[a]) * (z - zs[a]) - (zs[b] - zs[a]) * (x - xs[a]);
+        const s = [side(0, 1), side(1, 2), side(2, 0)];
+        if (i >= 0 && k >= 0 && i < nx && k < nz && (s.every((v) => v >= 0) || s.every((v) => v <= 0))) away[i + nx * k] = 0;
+      }
+    }
+  }
+  // Duas varridas: para a frente e para trás.
+  const relax = (i: number, k: number, steps: readonly (readonly [number, number])[]) => {
+    for (const [a, b] of steps) {
+      if (i + a < 0 || k + b < 0 || i + a >= nx || k + b >= nz) continue;
+      away[i + nx * k] = Math.min(away[i + nx * k], away[i + a + nx * (k + b)] + Math.hypot(a, b) * cell);
+    }
+  };
+  for (let k = 0; k < nz; k++) for (let i = 0; i < nx; i++) relax(i, k, [[-1, 0], [0, -1], [-1, -1], [1, -1]]);
+  for (let k = nz - 1; k >= 0; k--) for (let i = nx - 1; i >= 0; i--) relax(i, k, [[1, 0], [0, 1], [1, 1], [-1, 1]]);
+  return (x, z) => {
+    const [u, v] = [(x - x0) / cell, (z - z0) / cell];
+    if (u < 0 || v < 0 || u >= nx - 1 || v >= nz - 1) return reach;
+    const [i, k] = [Math.floor(u), Math.floor(v)];
+    const row = (b: number) => THREE.MathUtils.lerp(away[i + nx * b], away[i + 1 + nx * b], u - i);
+    return THREE.MathUtils.lerp(row(k), row(k + 1), v - k);
+  };
+}
+
+/** Divide a malha pela linha onde `side` troca de sinal: [negativo, positivo]. A linha corta os triângulos, sem serrilhado. */
+function splitGeometry(source: THREE.BufferGeometry, side: Float32Array): [THREE.BufferGeometry, THREE.BufferGeometry] {
+  const index = source.getIndex()!.array;
+  const p = source.getAttribute('position').array;
+  const n = source.getAttribute('normal').array;
+  const out: { position: number[]; normal: number[] }[] = [{ position: [], normal: [] }, { position: [], normal: [] }];
+  type Corner = { p: number[]; n: number[]; s: number };
+  const read = (v: number): Corner => ({ p: [p[v * 3], p[v * 3 + 1], p[v * 3 + 2]], n: [n[v * 3], n[v * 3 + 1], n[v * 3 + 2]], s: side[v] });
+  const cut = (a: Corner, b: Corner): Corner => {
+    const t = a.s / (a.s - b.s);
+    return { p: a.p.map((v, k) => v + (b.p[k] - v) * t), n: a.n.map((v, k) => v + (b.n[k] - v) * t), s: 0 };
+  };
+  for (let t = 0; t < index.length; t += 3) {
+    const corners = [read(index[t]), read(index[t + 1]), read(index[t + 2])];
+    for (const [k, sign] of [[0, -1], [1, 1]]) {
+      const ring: Corner[] = [];
+      corners.forEach((a, i) => {
+        const b = corners[(i + 1) % 3];
+        if (a.s * sign >= 0) ring.push(a);
+        if (a.s * b.s < 0) ring.push(cut(a, b));
+      });
+      for (let i = 2; i < ring.length; i++) for (const c of [ring[0], ring[i - 1], ring[i]]) {
+        out[k].position.push(...c.p);
+        out[k].normal.push(...c.n);
+      }
+    }
+  }
+  source.dispose();
+  return out.map(({ position, normal }) => {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+    geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+    return geometry;
+  }) as [THREE.BufferGeometry, THREE.BufferGeometry];
+}
+
+/** O chão em volta do mapa. Perto dele o piso é o do próprio mapa (`near`); o campo (`far`) só começa a alguns metros. */
+function createTerrain(meta: MapMeta, heightAt: HeightAt, floor: ArrayLike<number>, apron: number, near: THREE.Material, far: THREE.Material, quality: Quality): THREE.Group {
   const n = quality === 'high' ? 150 : 96;
   const reach = 430;
   const cx = (meta.bounds.min[0] + meta.bounds.max[0]) / 2;
@@ -561,10 +638,22 @@ function createTerrain(meta: MapMeta, heightAt: HeightAt, material: THREE.Materi
   geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
   geometry.setIndex(index);
   geometry.computeVertexNormals();
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.name = 'terrain';
-  mesh.receiveShadow = true;
-  return mesh;
+  const away = awayFromFloor(meta, floor, apron * 2);
+  const noise = tileNoise(57);
+  const side = new Float32Array((n + 1) ** 2);
+  for (let v = 0; v < side.length; v++) {
+    const [x, z] = [position[v * 3], position[v * 3 + 2]];
+    side[v] = away(x, z) - apron * (0.65 + 0.7 * noise(x * 0.09, z * 0.09, 53)) || 1e-4;
+  }
+  const group = new THREE.Group();
+  group.name = 'terrain';
+  splitGeometry(geometry, side).forEach((part, i) => {
+    const mesh = new THREE.Mesh(part, i ? far : near);
+    mesh.name = i ? 'terrain-field' : 'terrain-apron';
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  });
+  return group;
 }
 
 function createHorizonGeometry(mapId: MapId, meta: MapMeta, heightAt: HeightAt, quality: Quality): THREE.BufferGeometry | null {
@@ -1034,7 +1123,7 @@ export function createMapEnvironment(options: EnvironmentOptions): MapEnvironmen
   const mapSurface = surface(dress.skins);
   mapSurface.uWet.value = theme.wet ?? 0;
   geometry.setAttribute('aSkin', new THREE.BufferAttribute(
-    dressMesh(mapId, geometry.getAttribute('position').array, bake.shape?.of ?? null, LOOSE, bake.light, bake.nav, metre), 2,
+    dressMesh(mapId, geometry.getAttribute('position').array, bake.shape?.of ?? null, LOOSE, bake.light, bake.nav, metre, bake.shape?.filled), 2,
   ));
   const mapMaterial = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, shadowSide: THREE.DoubleSide });
   mapMaterial.defines = { ...mapMaterial.defines, DRESSED: '' };
@@ -1067,7 +1156,11 @@ export function createMapEnvironment(options: EnvironmentOptions): MapEnvironmen
   const terrainMaterial = patchMaterial(
     new THREE.MeshStandardMaterial(), lightUniforms, pair({ ...soil, color: theme.terrain.color }, { ...soil, color: theme.terrain.color }, 2),
   );
-  group.add(createTerrain(meta, heightAt, terrainMaterial, quality));
+  // Onde falta piso no mapa é isto que aparece: tem que ser do mesmo material, não capim.
+  const apronMaterial = patchMaterial(
+    new THREE.MeshStandardMaterial(), lightUniforms, pair(dress.skins[dress.ground], dress.skins[dress.ground]),
+  );
+  group.add(createTerrain(meta, heightAt, geometry.getAttribute('position').array, theme.terrain.apron * metre, apronMaterial, terrainMaterial, quality));
 
   // Cor por vértice manda; a textura de parede entra por cima.
   const cityMaterial = patchMaterial(

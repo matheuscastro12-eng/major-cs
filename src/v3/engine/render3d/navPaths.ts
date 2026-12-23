@@ -42,13 +42,23 @@ export function parseLightData(buffer: ArrayBuffer): MapLightData {
 }
 
 /** Planos achados por scripts/refine-maps3d.ts: `table` tem normal e área de cada um, `of` diz o plano de cada triângulo. */
-export interface MapShape { table: Float32Array; of: Uint16Array }
+export interface MapShape {
+  table: Float32Array;
+  of: Uint16Array;
+  /** Do triângulo `filled` em diante é remendo de scripts/fill-floors3d.ts: veste o plano dele sem mudar o que ele veste. */
+  filled: number;
+}
 /** Triângulo que não entrou em plano nenhum. */
 export const LOOSE = 65535;
 
 export function parseMapShape(buffer: ArrayBuffer): MapShape {
   const [planes, triangles] = new Uint32Array(buffer, 0, 2);
-  return { table: new Float32Array(buffer, 8, planes * 4), of: new Uint16Array(buffer, 8 + planes * 16, triangles) };
+  // A marca do primeiro remendo vem depois da tabela, alinhada em quatro bytes. Mapa sem remendo não tem.
+  const mark = Math.ceil((8 + planes * 16 + triangles * 2) / 4) * 4;
+  return {
+    table: new Float32Array(buffer, 8, planes * 4), of: new Uint16Array(buffer, 8 + planes * 16, triangles),
+    filled: mark + 4 <= buffer.byteLength ? new Uint32Array(buffer, mark, 1)[0] : triangles,
+  };
 }
 
 /** [céu, rebatido] 0..1 no ponto. Sem dados, céu aberto. */

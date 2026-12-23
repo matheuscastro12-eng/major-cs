@@ -32,7 +32,8 @@ export interface MapTheme {
   ground: { kind: GroundKind; color: number };
   /** Chão molhado de chuva, 0..1: escurece, brilha e forma poça a céu aberto. */
   wet?: number;
-  terrain: { color: number; relief: number; photo: PbrKind };
+  /** `apron`: até quantos metros do mapa o chão ainda é o piso dele. Depois vem o campo. */
+  terrain: { color: number; relief: number; photo: PbrKind; apron: number };
   horizon: { kind: HorizonKind; color: number; accent: number; photo: PbrKind };
 }
 
@@ -58,7 +59,7 @@ export const MAP_THEMES: Record<MapId, MapTheme> = {
     exposure: 1.04,
     wall: { kind: 'sandstone', color: 0xc29a6c, accent: 0x9a6c44 },
     ground: { kind: 'cobble', color: 0xae946e },
-    terrain: { color: 0xc9a673, relief: 9, photo: 'gravelly_sand' },
+    terrain: { color: 0xc9a673, relief: 9, photo: 'gravelly_sand', apron: 4 },
     horizon: { kind: 'desert-town', color: 0xcaa679, accent: 0x8d6a48, photo: 'painted_plaster_wall' },
   },
   de_inferno: {
@@ -71,7 +72,7 @@ export const MAP_THEMES: Record<MapId, MapTheme> = {
     exposure: 0.9,
     wall: { kind: 'brick', color: 0xba7b57, accent: 0xa86d4c },
     ground: { kind: 'cobble', color: 0x8f8577 },
-    terrain: { color: 0x8a934f, relief: 24, photo: 'forest_ground_04' },
+    terrain: { color: 0x8a934f, relief: 24, photo: 'forest_ground_04', apron: 6 },
     horizon: { kind: 'hill-town', color: 0xc58c62, accent: 0x4d6634, photo: 'painted_plaster_wall' },
   },
   de_dust2: {
@@ -86,7 +87,7 @@ export const MAP_THEMES: Record<MapId, MapTheme> = {
     exposure: 0.77,
     wall: { kind: 'sandstone', color: 0xc9a671, accent: 0x9f7a4a },
     ground: { kind: 'sand', color: 0xc1a06c },
-    terrain: { color: 0xd8b67c, relief: 14, photo: 'gravelly_sand' },
+    terrain: { color: 0xd8b67c, relief: 14, photo: 'gravelly_sand', apron: 4 },
     horizon: { kind: 'desert-town', color: 0xd2b07a, accent: 0x94703f, photo: 'painted_plaster_wall' },
   },
   de_ancient: {
@@ -99,7 +100,7 @@ export const MAP_THEMES: Record<MapId, MapTheme> = {
     exposure: 0.95,
     wall: { kind: 'mossStone', color: 0x8e9179, accent: 0x4a6a34 },
     ground: { kind: 'earth', color: 0x6f6a4a },
-    terrain: { color: 0x4d6536, relief: 18, photo: 'forest_ground_04' },
+    terrain: { color: 0x4d6536, relief: 18, photo: 'forest_ground_04', apron: 3 },
     horizon: { kind: 'jungle', color: 0x3f6131, accent: 0x6d8a45, photo: 'forest_ground_04' },
     wet: 0.3,
   },
@@ -113,7 +114,7 @@ export const MAP_THEMES: Record<MapId, MapTheme> = {
     exposure: 0.95,
     wall: { kind: 'sandstone', color: 0xc8ab80, accent: 0xa07e56 },
     ground: { kind: 'flagstone', color: 0xb0956c },
-    terrain: { color: 0xc99a62, relief: 11, photo: 'gravelly_sand' },
+    terrain: { color: 0xc99a62, relief: 11, photo: 'gravelly_sand', apron: 4 },
     horizon: { kind: 'river-ruins', color: 0xc6986a, accent: 0x5b7a45, photo: 'painted_plaster_wall' },
   },
   de_nuke: {
@@ -126,7 +127,7 @@ export const MAP_THEMES: Record<MapId, MapTheme> = {
     exposure: 0.84,
     wall: { kind: 'panel', color: 0x9aa3a6, accent: 0x355f80 },
     ground: { kind: 'concrete', color: 0x737672 },
-    terrain: { color: 0x74815f, relief: 13, photo: 'forest_ground_04' },
+    terrain: { color: 0x74815f, relief: 13, photo: 'forest_ground_04', apron: 9 },
     horizon: { kind: 'industrial', color: 0x9aa5a8, accent: 0x4c6146, photo: 'corrugated_iron' },
   },
   de_train: {
@@ -139,7 +140,7 @@ export const MAP_THEMES: Record<MapId, MapTheme> = {
     exposure: 0.95,
     wall: { kind: 'concrete', color: 0x8d8a82, accent: 0x7d5a48 },
     ground: { kind: 'asphalt', color: 0x67655f },
-    terrain: { color: 0x6c7258, relief: 9, photo: 'gravel_floor_02' },
+    terrain: { color: 0x6c7258, relief: 9, photo: 'gravel_floor_02', apron: 9 },
     horizon: { kind: 'rail-yard', color: 0x858b8a, accent: 0x7a4b38, photo: 'corrugated_iron' },
     wet: 0.75,
   },

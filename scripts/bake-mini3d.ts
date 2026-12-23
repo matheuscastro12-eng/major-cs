@@ -40,7 +40,7 @@ for (const id of ids) {
   const pos = new Float32Array(nt * 9);
   for (let i = 0; i < index.length; i++) for (let k = 0; k < 3; k++) pos[i * 3 + k] = verts[index[i] * 3 + k];
   const metre = 0.549;
-  const skin = dressMesh(id, pos, shape.of, LOOSE, parseLightData(bytes(`${id}_light.bin`)), JSON.parse(readFileSync(`${DIR}${id}_nav.json`, 'utf8')), metre);
+  const skin = dressMesh(id, pos, shape.of, LOOSE, parseLightData(bytes(`${id}_light.bin`)), JSON.parse(readFileSync(`${DIR}${id}_nav.json`, 'utf8')), metre, shape.filled);
   const N = MINI.texture;
   const step = 8;
   const G = N / step;

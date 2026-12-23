@@ -171,14 +171,16 @@ interface Patch { min: [number, number, number]; max: [number, number, number]; 
  * Pele e pé de cada triângulo, dois números por vértice: [índice em skinNames, y de onde a parede começa].
  * `of` diz a que plano o triângulo pertence; sem ele, cada triângulo responde por si.
  */
-export function dressMesh(mapId: MapId, position: ArrayLike<number>, of: ArrayLike<number> | null, loose: number, light: MapLightData | null, nav: MapNavData | null, metre: number): Float32Array {
+export function dressMesh(mapId: MapId, position: ArrayLike<number>, of: ArrayLike<number> | null, loose: number, light: MapLightData | null, nav: MapNavData | null, metre: number, filled = Infinity): Float32Array {
   const dress = MAP_DRESS[mapId];
   const names = skinNames(dress);
   const sky = (x: number, y: number, z: number) => sampleLight(light, x, y, z)[0];
   const count = position.length / 9;
+  // O remendo de piso herda o material do plano, mas não vota nele.
+  const own = Math.min(count, filled);
   const patches = new Map<number, Patch>();
   const key = (t: number) => (of && of[t] !== loose ? of[t] : loose + 1 + t);
-  for (let t = 0; t < count; t++) {
+  for (let t = 0; t < own; t++) {
     const p = (v: number, k: number) => position[t * 9 + v * 3 + k];
     const [ux, uy, uz, vx, vy, vz] = [p(1, 0) - p(0, 0), p(1, 1) - p(0, 1), p(1, 2) - p(0, 2), p(2, 0) - p(0, 0), p(2, 1) - p(0, 1), p(2, 2) - p(0, 2)];
     const cross: [number, number, number] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
@@ -199,7 +201,7 @@ export function dressMesh(mapId: MapId, position: ArrayLike<number>, of: ArrayLi
   // Pé da parede: o piso logo abaixo dela, achado numa grade. Verga de porta e andar de cima medem a partir do mesmo chão.
   const cell = 1.2 * metre;
   const floors = new Map<string, number[]>();
-  for (let t = 0; t < count; t++) {
+  for (let t = 0; t < own; t++) {
     const patch = patches.get(key(t))!;
     if (patch.n[1] / (Math.hypot(...patch.n) || 1) < 0.6 || patch.area < 4 * metre ** 2) continue;
     const xs = [position[t * 9], position[t * 9 + 3], position[t * 9 + 6]];

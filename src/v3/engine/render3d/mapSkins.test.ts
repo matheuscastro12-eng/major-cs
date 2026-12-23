@@ -59,8 +59,18 @@ describe.each(MAP_IDS)('%s: malha e peles', (id) => {
     }
   });
 
+  it('o chão remendado fica marcado e deitado, no plano de um piso que já existia', () => {
+    expect(shape.filled).toBeGreaterThan(0);
+    expect(shape.filled).toBeLessThan(shape.of.length);
+    const planes = new Set(shape.of.subarray(0, shape.filled));
+    for (const plane of new Set(shape.of.subarray(shape.filled))) {
+      expect(planes.has(plane)).toBe(true);
+      expect(Math.abs(shape.table[plane * 4 + 1])).toBeGreaterThan(0.6);
+    }
+  });
+
   it('cada parede tem uma pele só: nada de costura no meio do plano', () => {
-    const skin = dressMesh(id, position, shape.of, LOOSE, parseLightData(bytes(`${id}_light.bin`)), json<MapNavData>(`${id}_nav.json`), metreOf(id));
+    const skin = dressMesh(id, position, shape.of, LOOSE, parseLightData(bytes(`${id}_light.bin`)), json<MapNavData>(`${id}_nav.json`), metreOf(id), shape.filled);
     const total = skinNames(MAP_DRESS[id]).length;
     const first = new Map<number, number>();
     let bad = 0;
