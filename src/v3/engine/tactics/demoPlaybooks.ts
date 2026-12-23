@@ -281,6 +281,30 @@ export function samplePlantTime(mapId: DemoMapId, site: Bomb, rng: Rng, tempo?: 
 export const sampleFirstContact = (mapId: DemoMapId, rng: Rng): number =>
   interpolate(curveOf(getDemoPlaybook(mapId).combat.firstContactSec), 0.05 + 0.9 * rng());
 
+/**
+ * Zona de cada callout na régua do minerador (scripts/cs2_demo_zones.py): é com ela que as demos contam onde saiu a
+ * primeira briga, e o motor precisa medir igual para acertar a proporção. demoPlaybooks.test.ts confere as duas.
+ */
+export const DEMO_ZONES: Record<MapId, Record<Zone, string>> = {
+  de_mirage: { A: 'BombsiteA PalaceInterior PalaceAlley Scaffolding TRamp Stairs Jungle Connector CTSpawn House Balcony', M: 'Middle TopofMid Catwalk SnipersNest Ladder Underpass SideAlley TSpawn', B: 'BombsiteB Apartments Truck Shop BackAlley' },
+  de_inferno: { A: 'BombsiteA Pit Library Arch Balcony Graveyard Quad TopofMid', M: 'Middle SecondMid Bridge Deck Upstairs Apartments TSpawn LowerMid Kitchen Underpass TRamp BackAlley', B: 'BombsiteB Banana Ruins CTSpawn' },
+  de_dust2: { A: 'BombsiteA LongA LongDoors ARamp UnderA ExtendedA Pit Side OutsideLong ShortStairs', M: 'Middle TopofMid MidDoors Catwalk TSpawn CTSpawn TRamp', B: 'BombsiteB UpperTunnel LowerTunnel TunnelStairs OutsideTunnel BDoors Hole' },
+  de_ancient: { A: 'BombsiteA MainHall SideHall House Outside CTSpawn', M: 'Middle TopofMid TSpawn Water Tunnel Ruins TSideUpper', B: 'BombsiteB Ramp Alley SideEntrance TSideLower' },
+  de_anubis: { A: 'BombsiteA Main Fountain Walkway Heaven Tunnel TunnelStairs CTSpawn CTSideUpper', M: 'Middle MidDoors Bridge TSpawn Street TStairs Canal TSideUpper Water Ruins', B: 'BombsiteB OutsideLong BackofB Alley Connector PalaceInterior Bricks LowerTunnel SnipersNest' },
+  de_nuke: { A: 'BombsiteA Heaven Hell Hut HutRoof Rafters Mini LockerRoom Observation Roof Lobby Squeaky Vending Trophy Control Crane Catwalk', M: 'Outside Secret Garage Silo TSpawn Vents', B: 'BombsiteB Ramp Tunnels Decon Admin CTSpawn' },
+  de_train: { A: 'BombsiteA Ivy Tunnels ElectricalBox Dumpster Alley TMain TStairs TSpawn TSideUpper LongDog', M: 'Connector CTSpawn', B: 'BombsiteB Entrance BackofB' },
+};
+const demoZoneCache = new Map<MapId, Map<string, Zone>>();
+/** Zona do callout pela régua das demos, ou nada se o minerador não lista o callout. */
+export function demoZoneOf(mapId: MapId, callout: string): Zone | undefined {
+  let table = demoZoneCache.get(mapId);
+  if (!table) {
+    table = new Map(Object.entries(DEMO_ZONES[mapId]).flatMap(([zone, names]) => names.split(' ').map((n) => [n, zone as Zone] as const)));
+    demoZoneCache.set(mapId, table);
+  }
+  return table.get(callout);
+}
+
 /** Zona do mapa em que sai o primeiro contato, na proporção das demos. */
 export function sampleFirstZone(mapId: DemoMapId, rng: Rng): Zone {
   const zones: Zone[] = ['A', 'M', 'B'];

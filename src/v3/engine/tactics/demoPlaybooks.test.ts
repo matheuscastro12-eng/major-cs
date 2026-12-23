@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { makeRng } from '../../../engine/rng.ts';
 import { createInitialCareerState } from '../../data/initialState.ts';
@@ -6,7 +7,7 @@ import type { LiveMatchState, MapId, MapMeta } from '../../types.ts';
 import { createLiveMatch, getPlanSite, ROUND_SECONDS, startNextRound, tickLiveMatch } from '../liveMatch.ts';
 import { mirrorMatch, redactMatch } from '../ut/pvp.ts';
 import {
-  classifyDemoBuy, ctHolds, ctRotationDelay, DEMO_MAP_IDS, DEMO_SOURCES, demoHeadshotRate, entryRoutes, EXECUTE_CLOCK_RANGE,
+  classifyDemoBuy, ctHolds, ctRotationDelay, DEMO_MAP_IDS, DEMO_SOURCES, DEMO_ZONES, demoHeadshotRate, demoZoneOf, entryRoutes, EXECUTE_CLOCK_RANGE,
   executeAtClock, executeUtility, getDemoCombatTelemetry, getDemoPlaybook, parseSetup, pickCtSetup, pickTrStrat, samplePlantTime,
 } from './demoPlaybooks.ts';
 import type { DemoBuy, DemoShare, Zone } from './demoPlaybooks.ts';
@@ -255,5 +256,21 @@ describe('integração com a partida', () => {
     const secrets = { planId: null, comms: [] };
     expect(redactMatch(m, secrets)).toMatchObject({ ctSetupLabel: null, trStratLabel: m.trStratLabel });
     expect(redactMatch(mirrorMatch(m, m.opponent), secrets)).toMatchObject({ ctSetupLabel: m.ctSetupLabel, trStratLabel: null });
+  });
+});
+
+describe('régua de zonas', () => {
+  it('é a mesma do minerador, callout por callout', () => {
+    const py = readFileSync(new URL('../../../../scripts/cs2_demo_zones.py', import.meta.url), 'utf8');
+    for (const id of MAP_IDS) {
+      const line = py.split('\n').find((l) => l.includes(`'${id}':`))!;
+      const zones = Object.fromEntries([...line.matchAll(/'([AMB])':'([^']*)'/g)].map(([, z, names]) => [z, names]));
+      expect(DEMO_ZONES[id], id).toEqual(zones);
+    }
+  });
+  it('o LongDog da Train é A, como as demos contam', () => {
+    expect(demoZoneOf('de_train', 'LongDog')).toBe('A');
+    expect(demoZoneOf('de_train', 'BackofB')).toBe('B');
+    expect(demoZoneOf('de_train', 'Inexistente')).toBeUndefined();
   });
 });

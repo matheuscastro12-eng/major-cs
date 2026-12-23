@@ -42,6 +42,19 @@ const CHASM = 5;
 /** Placa rente a um piso inteiro, até esta altura em células (e no máximo SKIM_TOP), é sobra: só a lateral preta dela aparece. */
 const SKIM = 0.5;
 const SKIM_TOP = 0.17;
+/** Lasca torta até esta área, em células, encostada num plano de mais de SNAP_PLANE células, vai para ele. */
+const SNAP_SIZE = 3;
+const SNAP_PLANE = 8;
+/** Até quanto ela pode estar torta, em radianos, e afastada do plano, em células. */
+const SNAP_ANGLE = 0.7;
+const SNAP_GAP = 0.35;
+/** Meio-fio amassado (face de baixo torta, rente ao piso) desce até esta altura em células, no máximo SKIM_DEEP_TOP. */
+const SKIM_DEEP = 0.6;
+const SKIM_DEEP_TOP = 0.21;
+/** Parte da área do meio-fio virada para baixo e torta a partir da qual ele conta como amassado. */
+const CRUSHED = 0.15;
+/** Meio-fio maior que isto, em unidades da cena ao quadrado, é obra: fica. */
+const CRUSHED_AREA = 150;
 /** Fenda mais estreita que isto, em células, é tapada. */
 const SLIT = 1;
 /** Fenda com mais lados que isto fica como está. */
@@ -541,7 +554,44 @@ function refine(mapId: MapId, last: boolean): void {
     return out;
   }
 
+  /** Lasca torta colada numa parede ou num piso grande vai para o plano dele: a luz deixava ela acesa, solta da parede. */
+  function snapSlivers(): void {
+    measure();
+    const big = unitArea * SNAP_PLANE;
+    const axis = (n: V3) => Math.max(...n.map(Math.abs));
+    const moved = new Set<number>();
+    for (const t of standing()) {
+      const n = normalOf(t);
+      if (axis(n) > 0.97 || areas[t] > unitArea * SNAP_SIZE || (region[t] !== NONE && planes[region[t]].area > big)) continue;
+      let [best, fit] = [-1, Math.cos(SNAP_ANGLE)];
+      for (let k = 0; k < 3; k++) for (const o of edges.get(edge(tri[t * 3 + k], tri[t * 3 + (k + 1) % 3]))!) {
+        if (o === t || gone[o] || region[o] === NONE) continue;
+        const plane = planes[region[o]];
+        if (plane.area < big || axis(plane.n) < 0.99 || dot(plane.n, n) <= fit) continue;
+        [best, fit] = [region[o], dot(plane.n, n)];
+      }
+      if (best < 0) continue;
+      const plane = planes[best];
+      const vs = [tri[t * 3], tri[t * 3 + 1], tri[t * 3 + 2]];
+      const off = vs.map((v) => dot(plane.n, at(v)) - plane.d);
+      if (off.some((x) => Math.abs(x) > cell * SNAP_GAP)) continue;
+      // Só anda o canto que não entorta outro plano grande: cada um em volta é este mesmo ou fica de lado.
+      const free = (v: number) => fans[v].every((u) => u === t || gone[u] || region[u] === NONE || planes[region[u]].area < big || region[u] === best || Math.abs(dot(planes[region[u]].n, plane.n)) < 0.05);
+      if (!vs.every((v, i) => Math.abs(off[i]) < 1e-4 || free(v))) continue;
+      vs.forEach((v, i) => {
+        for (let k = 0; k < 3; k++) pos[v * 3 + k] -= off[i] * plane.n[k];
+        moved.add(v);
+      });
+      region[t] = best;
+    }
+    const touched = [...new Set([...moved].flatMap((v) => fans[v]))];
+    measure(touched);
+    for (const u of touched) if (region[u] !== NONE && dot(normalOf(u), planes[region[u]].n) < 0.98) region[u] = NONE;
+    console.log(`  ${mapId}: ${moved.size} cantos de lasca no plano`);
+  }
+
   function skim(): void {
+    measure();
     const floors = standing().filter((t) => normals[t * 3 + 1] > 0.98).map((t) => corners(t));
     const size = 1.5;
     const grid = new Map<string, V3[][]>();
@@ -553,8 +603,8 @@ function refine(mapId: MapId, last: boolean): void {
       }
     }
     const top = Math.min(SKIM_TOP, cell * SKIM);
-    /** Altura do piso logo abaixo, ou nada. */
-    const under = ([x, y, z]: V3): number | null => {
+    /** Altura do piso a uma distância entre `lo` e `hi` abaixo do ponto (negativa: acima), ou nada. */
+    const floorAt = ([x, y, z]: V3, lo: number, hi: number): number | null => {
       for (const [a, b, c] of grid.get(`${Math.floor(x / size)},${Math.floor(z / size)}`) ?? []) {
         const det = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2]);
         if (Math.abs(det) < 1e-9) continue;
@@ -562,18 +612,60 @@ function refine(mapId: MapId, last: boolean): void {
         const w = ((c[2] - a[2]) * (x - c[0]) + (a[0] - c[0]) * (z - c[2])) / det;
         if (u < 0 || w < 0 || u + w > 1) continue;
         const h = u * a[1] + w * b[1] + (1 - u - w) * c[1];
-        if (y - h > 0.004 && y - h < top) return h;
+        if (y - h > lo && y - h < hi) return h;
       }
       return null;
     };
+    const under = (p: V3, hi = top): number | null => floorAt(p, 0.004, hi);
     // O piso tem de continuar em volta: no degrau de escada ele acaba no espelho, e a escada fica como está.
-    const rests = ([x, y, z]: V3): boolean => [[-1, 0], [1, 0], [0, -1], [0, 1]].every(([dx, dz]) => under([x + dx * 0.05, y, z + dz * 0.05]) !== null);
+    const rests = ([x, y, z]: V3, hi = top): boolean => [[-1, 0], [1, 0], [0, -1], [0, 1]].every(([dx, dz]) => under([x + dx * 0.05, y, z + dz * 0.05], hi) !== null);
+    // Meio-fio baixo com a face de baixo torta é caixote que a redução esmagou contra o piso: some no piso, um pouco mais alto que a placa.
+    // Trilho e dormente são caixas no esquadro e ficam.
+    const deep = Math.min(SKIM_DEEP_TOP, cell * SKIM_DEEP);
+    const parent = new Map<number, number>();
+    const find = (v: number): number => {
+      let root = v;
+      while (parent.get(root) !== root) root = parent.get(root)!;
+      parent.set(v, root);
+      return root;
+    };
+    const low: number[] = [];
+    for (const t of standing()) {
+      const vs = [tri[t * 3], tri[t * 3 + 1], tri[t * 3 + 2]];
+      // Cantos puxados para dentro: o canto em cima da borda do piso não acha piso nenhum.
+      const spots = corners(t);
+      const mid = [0, 1, 2].map((k) => (spots[0][k] + spots[1][k] + spots[2][k]) / 3);
+      if (!spots.every((p) => floorAt(p.map((x, k) => x + (mid[k] - x) * 0.3) as V3, -deep, deep) !== null)) continue;
+      // O próprio piso não entra.
+      if (normals[t * 3 + 1] > 0.98 && !vs.some((v) => under(at(v), deep) !== null)) continue;
+      low.push(t);
+      for (const v of vs) if (!parent.has(v)) parent.set(v, v);
+      for (const v of vs.slice(1)) parent.set(find(v), find(vs[0]));
+    }
+    const sums = new Map<number, { all: number; bent: number }>();
+    for (const t of low) {
+      const root = find(tri[t * 3]);
+      const sum = sums.get(root) ?? { all: 0, bent: 0 };
+      sum.all += areas[t];
+      if (normals[t * 3 + 1] < -0.2 && normals[t * 3 + 1] > -0.98) sum.bent += areas[t];
+      sums.set(root, sum);
+    }
+    const crushed = new Set([...sums].filter(([, sum]) => sum.bent > sum.all * CRUSHED && sum.all < CRUSHED_AREA).map(([root]) => root));
+    const sunk: number[] = [];
+    for (const v of parent.keys()) {
+      if (!crushed.has(find(v))) continue;
+      const h = under(at(v), deep);
+      if (h !== null && rests(at(v), deep)) {
+        pos[v * 3 + 1] = h + 0.006;
+        sunk.push(v);
+      }
+    }
     // O canto da placa que passa da borda do piso não sai: desce até ele.
     const used = new Set(standing().flatMap((t) => [tri[t * 3], tri[t * 3 + 1], tri[t * 3 + 2]]));
     const lower = [...used].flatMap((v) => { const h = under(at(v)); return h !== null && rests(at(v)) ? [[v, h + 0.006]] : []; });
     for (const [v, h] of lower) pos[v * 3 + 1] = h;
     // A face que inclinou junto deixa o plano antigo e passa a ser desenhada com a normal dela.
-    const tilted = [...new Set(lower.flatMap(([v]) => fans[v]))];
+    const tilted = [...new Set([...lower.map(([v]) => v), ...sunk].flatMap((v) => fans[v]))];
     measure(tilted);
     for (const t of tilted) if (region[t] !== NONE && dot(normalOf(t), planes[region[t]].n) < 0.98) region[t] = NONE;
     const out: number[] = [];
@@ -581,7 +673,7 @@ function refine(mapId: MapId, last: boolean): void {
       const spots = corners(t);
       const probes = [[1, 1, 1], [8, 1, 1], [1, 8, 1], [1, 1, 8], [5, 5, 1], [1, 5, 5], [5, 1, 5]].map((f) => [0, 1, 2]
         .map((k) => (spots[0][k] * f[0] + spots[1][k] * f[1] + spots[2][k] * f[2]) / (f[0] + f[1] + f[2])) as V3);
-      if (probes.every(rests)) out.push(t);
+      if (probes.every((p) => rests(p))) out.push(t);
     }
     for (const t of out) gone[t] = 1;
   }
@@ -652,7 +744,10 @@ function refine(mapId: MapId, last: boolean): void {
   }
   // O que precisou ficar encosta na parede ou no piso em que está preso.
   for (const members of kept) if (members.reduce((sum, m) => sum + areas[m], 0) < unitArea * BUMP) flatten(members, true);
-  if (last) skim();
+  if (last) {
+    snapSlivers();
+    skim();
+  }
   const keep = standing();
   const patches = closeSlits(keep, new Set());
   // Na segunda volta, com tudo no lugar.

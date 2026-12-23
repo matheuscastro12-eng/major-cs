@@ -13,7 +13,7 @@ import {
 } from './career.ts';
 import { flashArchitectBonus, headshotBonus, isEntering, playStyleEdge } from './playStyles.ts';
 import { sightLevel } from './sight.ts';
-import { classifyDemoBuy, ctHolds, ctRotationDelay, demoHeadshotRate, executeUtility, pickCtSetup, pickTrStrat, sampleFirstContact, sampleFirstZone, trHolds } from './tactics/demoPlaybooks.ts';
+import { classifyDemoBuy, ctHolds, ctRotationDelay, demoHeadshotRate, demoZoneOf, executeUtility, pickCtSetup, pickTrStrat, sampleFirstContact, sampleFirstZone, trHolds } from './tactics/demoPlaybooks.ts';
 import type { DemoBuy, TrStrat, Zone } from './tactics/demoPlaybooks.ts';
 
 // ─── Regras ──────────────────────────────────────────────────────────────────
@@ -513,10 +513,10 @@ function exposed(m: LiveMatchState, side: Side, from: string, to: string, progre
 
 const zoneCache = new Map<string, Zone>();
 
-/** Zona do mapa a que o callout pertence, pelo uso que os dois lados fazem dele nas demos. */
+/** Zona do callout pela régua das demos; o que o minerador não lista vai para o lado que mais o usa nas demos. */
 function zoneOf(mapId: MapId, landmark: string): Zone {
   const key = `${mapId}|${landmark}`;
-  let zone = zoneCache.get(key);
+  let zone = zoneCache.get(key) ?? demoZoneOf(mapId, landmark);
   if (!zone) {
     const zones: Zone[] = ['A', 'M', 'B'];
     const uses = (z: Zone) => [...ctHolds(mapId, z), ...trHolds(mapId, z)].reduce((sum, h) => sum + (h.k === landmark ? h.share : 0), 0);
@@ -610,12 +610,22 @@ function seekFirstFight(m: LiveMatchState, rng: Rng): void {
   for (const side of order) {
     if (m.quickCall?.side === side || isSaving(m, side)) continue;
     const foes = alive(m, opposite(side)).filter((u) => zoneOf(m.mapId, nodeOf(u)) === zone);
-    const mates = alive(m, side).filter((u) => zoneOf(m.mapId, nodeOf(u)) === zone && !inContact(m, u));
+    const free = alive(m, side).filter((u) => !inContact(m, u));
+    let mates = free.filter((u) => zoneOf(m.mapId, nodeOf(u)) === zone);
+    // Ninguém do time ali (o TR da Train não fica no B antes da hora): vai quem estiver mais perto de lá.
+    if (!mates.length && foes.length) {
+      const near = (u: LiveUnit) => Math.min(...foes.map((foe) => metresTo(m, u, nodeOf(foe))));
+      mates = free.filter((u) => !u.hasC4).sort((a, b) => near(a) - near(b)).slice(0, 1);
+    }
     if (!foes.length || !mates.length) continue;
     const pairs = mates.flatMap((mate) => foes.map((foe) => ({ mate, foe, far: metresTo(m, mate, nodeOf(foe)) }))).sort((a, b) => a.far - b.far);
     // Quem leva a C4 não puxa a fila.
     const { mate, foe } = pairs.find((p) => !p.mate.hasC4) ?? pairs[0];
-    setRoute(mate, m.mapId, [nodeOf(foe)]);
+    // O caminho mais curto às vezes corta por outra zona, e a briga sai lá: o TR entra pela porta do bomb.
+    const door = side === 'TR' && zone !== 'M' ? doorTo(m.mapId, zone) : undefined;
+    const detour = door && door !== nodeOf(mate) && findPath(m.mapId, nodeOf(mate), nodeOf(foe))
+      .some((n) => ![zoneOf(m.mapId, nodeOf(mate)), zone].includes(zoneOf(m.mapId, n)));
+    setRoute(mate, m.mapId, detour ? [door, nodeOf(foe)] : [nodeOf(foe)]);
     m.openerId = mate.id;
     const back = mates.filter((u) => u !== mate && !u.hasC4).sort((a, b) => metresTo(m, a, nodeOf(mate)) - metresTo(m, b, nodeOf(mate)))[0];
     if (back) setRoute(back, m.mapId, [nodeOf(mate)]);
@@ -701,6 +711,14 @@ function trFormation(m: LiveMatchState, strat: TrStrat, rng: Rng): string[] {
   });
 }
 
+/** Ponto de TR mais perto do bomb, entre os que chegam nele sem passar por outra zona. */
+function doorTo(mapId: MapId, site: 'A' | 'B'): string | undefined {
+  const bomb = siteLandmark(mapId, site);
+  return (['A', 'M', 'B'] as Zone[]).flatMap((z) => trSpots(mapId, z))
+    .filter(({ k }) => findPath(mapId, k, bomb).every((n) => [zoneOf(mapId, k), site].includes(zoneOf(mapId, n))))
+    .sort((a, b) => pathMetres(mapId, a.k, bomb) - pathMetres(mapId, b.k, bomb))[0]?.k;
+}
+
 function beginExecute(m: LiveMatchState): void {
   m.roundPhase = 'execute';
   // Quem chamou save fica no spawn: a execução programada não puxa ninguém de volta.
@@ -726,6 +744,15 @@ function holdSite(m: LiveMatchState, site: 'A' | 'B', turn = 0): void {
   });
 }
 
+/** Spawn a menos que isto do bomb plantado não esconde ninguém: o TR que guarda a entrada está ali (o A da Ancient). */
+const HIDE_CLEAR_M = 40;
+/** Para onde vai o CT que guarda a arma: o spawn, ou o outro bomb se o spawn estiver colado na bomba. */
+function hideout(m: LiveMatchState): string {
+  const site = m.c4Site;
+  if (!site || pathMetres(m.mapId, siteLandmark(m.mapId, site), 'CTSpawn') >= HIDE_CLEAR_M) return 'CTSpawn';
+  return siteLandmark(m.mapId, site === 'A' ? 'B' : 'A');
+}
+
 /** Retomada que não vale: dois a menos, ou o último sem kit contra mais de um. Com arma cara na mão, ele leva para o round seguinte. */
 function hopelessRetake(m: LiveMatchState): boolean {
   const [ct, tr] = [alive(m, 'CT'), alive(m, 'TR').length];
@@ -733,11 +760,16 @@ function hopelessRetake(m: LiveMatchState): boolean {
   return ct.length === 1 && tr === 2 && !ct[0].hasKit && WEAPONS[ct[0].weapon].price >= 1700;
 }
 
-/** A conta virou no meio do caminho: quem ainda está longe do bomb e fora de briga volta e guarda a arma. */
+/**
+ * A conta virou no meio do caminho: quem ainda está longe do bomb e fora de briga volta e guarda a arma. Quem já está
+ * trocando tiro ou em cima da bomba segue sozinho, sem prender os outros na retomada.
+ */
 function abandonRetake(m: LiveMatchState, site: string): void {
-  const team = alive(m, 'CT');
-  if (m.quickCall?.side === 'CT' || !hopelessRetake(m) || team.some((u) => inContact(m, u) || metresTo(m, u, site) < REGROUP_M)) return;
-  for (const u of team) if ((u.route.at(-1) ?? nodeOf(u)) !== 'CTSpawn') setRoute(u, m.mapId, ['CTSpawn']);
+  if (m.quickCall?.side === 'CT' || !hopelessRetake(m)) return;
+  for (const u of alive(m, 'CT')) {
+    if (inContact(m, u) || metresTo(m, u, site) < REGROUP_M || (u.route.at(-1) ?? nodeOf(u)) === hideout(m)) continue;
+    setRoute(u, m.mapId, [hideout(m)]);
+  }
 }
 
 /** Com dois jogadores a menos, o CT guarda as armas em vez de retomar. */
@@ -746,7 +778,7 @@ function decideRetake(m: LiveMatchState, site: 'A' | 'B'): void {
   m.retakeGo = false;
   const defenders = alive(m, 'CT');
   const save = hopelessRetake(m);
-  for (const u of defenders) setRoute(u, m.mapId, [save ? 'CTSpawn' : siteLandmark(m.mapId, site)]);
+  for (const u of defenders) setRoute(u, m.mapId, [save ? hideout(m) : siteLandmark(m.mapId, site)]);
 }
 
 function sendCarrierToSite(m: LiveMatchState): void {
@@ -1340,7 +1372,7 @@ function registerKill(
  * estes valores foram medidos em simulação com times iguais para o TR vencer perto de 50 − ctBias %.
  */
 const SIDE_CORRECTION: Record<MapId, number> = {
-  de_mirage: .13, de_inferno: .19, de_dust2: .05, de_ancient: .1, de_anubis: .135, de_nuke: .235, de_train: .13,
+  de_mirage: .13, de_inferno: .19, de_dust2: .05, de_ancient: .1, de_anubis: .135, de_nuke: .255, de_train: .185,
 };
 
 /**
@@ -1535,7 +1567,8 @@ function updateDefuse(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng): v
   const spare = (u: LiveUnit) => m.c4TimerSec - metresTo(m, u, site) / RUN_SPEED - defuseTime(u) + (u.id === m.defuserId ? m.defuseProgressSec : 0);
   if (m.retakeAtC4Sec === null && team.every((u) => spare(u) < -0.3)) {
     drop();
-    for (const u of team) if (nodeOf(u) !== 'CTSpawn' && !u.route.includes('CTSpawn')) setRoute(u, m.mapId, ['CTSpawn']);
+    const hide = hideout(m);
+    for (const u of team) if (nodeOf(u) !== hide && !u.route.includes(hide)) setRoute(u, m.mapId, [hide]);
     return;
   }
   const close = team.filter((u) => distance(getUnitPosition(u, meta), bomb) < SITE_RADIUS);
@@ -1604,7 +1637,7 @@ function updateObjective(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng)
     const site = siteLandmark(m.mapId, m.c4Site);
     abandonRetake(m, site);
     const onIt = alive(m, 'CT').some((u) => nodeOf(u) === site || u.route.includes(site));
-    const idle = alive(m, 'CT').filter((u) => u.progress >= 1 && !u.route.length && nodeOf(u) !== 'CTSpawn' && !inContact(m, u));
+    const idle = alive(m, 'CT').filter((u) => u.progress >= 1 && !u.route.length && nodeOf(u) !== hideout(m) && !inContact(m, u));
     if (!onIt) for (const u of idle) setRoute(u, m.mapId, [site]);
   }
   updateDefuse(m, dt, meta, rng);
