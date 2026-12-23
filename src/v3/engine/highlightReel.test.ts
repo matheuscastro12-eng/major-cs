@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { LiveMatchState, MapMeta, PlayerRole } from '../types.ts';
-import { advanceReel, REEL_STEP, skippedSeconds } from './highlightReel.ts';
+import { advanceReel, nextRecording, prepareReel, REEL_STEP, skippedSeconds } from './highlightReel.ts';
 import { createLiveMatchFromLineups, tickLiveMatch } from './liveMatch.ts';
 
 const ROLES: PlayerRole[] = ['IGL', 'AWP', 'ENTRY', 'LURKER', 'ANCHOR'];
@@ -68,6 +68,33 @@ describe('melhores momentos', () => {
     expect(m.roundElapsedSec).toBeLessThan(12.5);
     expect(advanceReel(m, 5, sim, stop)).toBe(m);
   });
+
+  it('gravado aos poucos, o rolo dá a mesma partida, estado por estado', () => {
+    let [whole, sliced] = [match(31), match(31)];
+    for (let frame = 0; frame < 6000 && !whole.finished; frame++) {
+      // Um pedaço minúsculo por quadro: a gravação atravessa muitos quadros e às vezes não acaba antes da virada.
+      prepareReel(nextRecording(sliced), sim, 0.05);
+      [whole, sliced] = [advanceReel(whole, 2, sim), advanceReel(sliced, 2, sim)];
+      expect([sliced.round, sliced.roundElapsedSec, sliced.rngState]).toEqual([whole.round, whole.roundElapsedSec, whole.rngState]);
+    }
+    expect(whole.finished).toBe(true);
+    expect(sliced.units.map((u) => [u.kills, u.deaths])).toEqual(whole.units.map((u) => [u.kills, u.deaths]));
+  }, 60_000);
+
+  it('com o próximo rolo pronto, a virada de round não simula nada na hora', () => {
+    let calls = 0;
+    const counted = (m: LiveMatchState, sec: number) => { calls++; return sim(m, sec); };
+    let m = match(12);
+    const round = m.round;
+    while (m.round === round) {
+      // Termina de gravar o próximo round antes de chegar nele.
+      while (!prepareReel(nextRecording(m), counted, 1));
+      calls = 0;
+      m = advanceReel(m, 1, counted);
+      expect(calls).toBe(0);
+    }
+    expect(m.round).toBe(round + 1);
+  }, 60_000);
 
   it('pausada ou encerrada, fica onde está', () => {
     const m = { ...match(1), paused: true };
