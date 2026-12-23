@@ -278,6 +278,25 @@ export function playPackReveal(rarity: string): void {
   });
 }
 
+/** Mapa banido: pancada grave, a maquete quebrando e os pedaços caindo. */
+export function playMapBan(): void {
+  withAudio((o) => {
+    tone(o, { freq: 130, to: 34, duration: 0.5, gain: 0.55 });
+    burst(o, { duration: 0.09, gain: 0.35, filter: 'highpass', freq: 1800, attack: 0.001 });
+    burst(o, { duration: 1.1, gain: 0.3, filter: 'lowpass', freq: 620, attack: 0.01 });
+    [0.18, 0.31, 0.4, 0.57, 0.7, 0.86].forEach((at, i) => burst(o, { at, duration: 0.07, gain: 0.16 - i * 0.02, filter: 'bandpass', freq: 900 + (i % 3) * 700, q: 2 }));
+  });
+}
+
+/** O mapa da partida saiu: subida curta e um acorde aberto. */
+export function playMapDecided(): void {
+  withAudio((o) => {
+    burst(o, { duration: 0.7, gain: 0.16, filter: 'bandpass', freq: 1200, q: 0.7, attack: 0.55 });
+    tone(o, { freq: 98, to: 49, at: 0.6, duration: 1.1, gain: 0.5 });
+    [294, 440, 587].forEach((freq) => tone(o, { freq, at: 0.62, duration: 1.2, gain: 0.1, type: 'triangle' }));
+  });
+}
+
 export function playUiTick(): void {
   withAudio((o) => tone(o, { freq: 880, duration: 0.03, gain: 0.07, type: 'triangle' }));
 }

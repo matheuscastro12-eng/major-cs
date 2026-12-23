@@ -3,9 +3,12 @@ import * as F from "../../engine/career/fmCareer";
 import { Logo } from "../PlayerJerseyPortrait";
 import { clubOf } from "./fmText";
 
-/** Fotografia local do mapa, com a mesma composição na agenda, no pré-jogo e no relatório. */
+/** Mapas com fotografia grande em jpg. Os outros usam a vista aérea da maquete, em webp. */
+const PHOTO = new Set(["de_ancient", "de_anubis"]);
+
+/** Imagem local do mapa, com a mesma composição na agenda, no torneio e no relatório. */
 export function MapScene({ mapId }: { mapId: F.FmMatchRecord["mapId"] }) {
-  return <img className="fm-scene" alt="" src={`/maps/${mapId.slice(3)}.${mapId === "de_inferno" ? "webp" : "jpg"}`} />;
+  return <img className="fm-scene" alt="" src={`/maps/${mapId.slice(3)}.${PHOTO.has(mapId) ? "jpg" : "webp"}`} />;
 }
 
 /** Os dois lados do confronto. No meio, o ×, ou o placar quando o jogo acaba. */

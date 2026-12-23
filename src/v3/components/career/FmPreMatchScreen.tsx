@@ -1,12 +1,12 @@
-import { useI18n, td } from "../../i18n";
+import { useI18n } from "../../i18n";
 import * as F from "../../engine/career/fmCareer";
 import type { MatchAsk } from "./MatchDialog";
 import FmMapRates from "./FmMapRates";
 import { Icon } from "../CsIcons";
-import FmDuel, { MapScene } from "./FmDuel";
+import FmMatchHero from "./FmMatchHero";
 import FmResultScreen from "./FmResultScreen";
 import { fmHref, stopHref } from "./fmRoutes";
-import { dayFull, stakes, stopTitle } from "./fmText";
+import { dayFull, stopTitle } from "./fmText";
 import { mapName } from "./fmWeek";
 import type { FmWeek } from "./fmWeek";
 import { FormMark } from "./FormMark";
@@ -24,6 +24,7 @@ export default function FmPreMatchScreen({
   fixtureKey,
   onAsk,
   onVeto,
+  covered = false,
 }: {
   s: F.FmCareerState;
   set: (n: F.FmCareerState) => void;
@@ -32,6 +33,8 @@ export default function FmPreMatchScreen({
   onAsk: (ask: MatchAsk) => void;
   /** Abre o veto antes do dia do jogo, sem começar a partida. */
   onVeto: () => void;
+  /** O veto está aberto por cima desta tela. */
+  covered?: boolean;
 }) {
   const { t } = useI18n();
   const [screen, look] = useState(readScreen);
@@ -55,7 +58,6 @@ export default function FmPreMatchScreen({
     [first] = F.getAdvanceStops(s),
     blocker = today && !ready ? first : undefined,
     competition = F.currentCompetitionId(s),
-    map = mapName(w.mapId),
     met = s.matchHistory.find((m) => m.opponentId === o.id),
     review = s.demoReview?.opponentId === o.id ? s.demoReview : null,
     checks = [
@@ -79,33 +81,9 @@ export default function FmPreMatchScreen({
         </small>
       </div>
       <section className="fm-prematch-card">
-        <div className="fm-match-stage">
-        <MapScene mapId={w.mapId} />
-        <div className="fm-card-head">
-          <b className="fm-venue-name">{w.tournament?.name ?? fixture.tournamentName}</b>
-          {w.venue && (
-            <small>
-              {td(w.venue.arena)} · {td(w.venue.city)}
-            </small>
-          )}
-        </div>
-        <FmDuel s={s} opponentId={o.id} ranks />
-        {w.chance !== null && (
-          <div className="fm-odds">
-            <b>{w.chance}%</b>
-            <span>{t("fm.match.estimate")}</span>
-            <b>{100 - w.chance}%</b>
-            <i aria-hidden="true"><em style={{ transform: `scaleX(${w.chance / 100})` }} /></i>
-          </div>
-        )}
-        <p className="fm-stakes">{stakes(s)}</p>
-        </div>
+        <FmMatchHero s={s} w={w} rival={o} covered={covered} />
         <div className="fm-kickoff">
         <dl className="fm-facts">
-          <div>
-            <dt>{t("tactics.mapa")}</dt>
-            <dd>{w.mapConfirmed ? map : t("fm.veto.tbd")}</dd>
-          </div>
           <div>
             <dt>{t("fm.match.vetoFormat", { format: s.veto.format })}</dt>
             <dd>{s.veto.completed ? t("career.confirmado") : w.vetoStarted ? t("career.vetoIncompleto") : "—"}</dd>
