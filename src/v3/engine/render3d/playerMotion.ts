@@ -15,10 +15,34 @@ import type { Body, Point3 } from './solids.ts';
 export const KNIFE_SPEED = 6.35;
 export const RUN_SPEED = 5.72;
 export const WALK_SPEED = 2.97;
-/** Tirar o dedo da tecla freia; apertar a contrária (counter-strafe) freia bem mais rápido. */
+/**
+ * Arrancada côncava das demos (NAVI x FURIA 2026): v += (topo - v)(1 - e^(-5 dt)), metade do topo em 0,14 s.
+ * Tirar o dedo da tecla freia; apertar a contrária (counter-strafe) freia mais rápido: de 75% a 34% do topo em 0,06 s.
+ */
+const LAUNCH = 5;
+/** Empurrão de quem ficou para trás da simulação, em m/s². */
 const ACCELERATION = 17;
+/** A cauda da curva não fica pendurada: a menos disto do topo, chega nele. */
+const LAUNCH_SNAP = 0.15;
 const BRAKE = 24;
-const COUNTER_STRAFE = 58;
+const COUNTER_STRAFE = 39;
+/** Teto do passo de lado no tiro, em m/s: 0,34 do topo (83,5% dos tiros de rifle nas demos saem abaixo disto). */
+const SHOT_SIDE_SPEED = 1.94;
+/** Chance de agachar no spray pela ordem do tiro: 1º, 2º, do 3º em diante (demos: 15%, 19%, 34%). */
+const SPRAY_CROUCH = [0, 0.12, 0.3] as const;
+/** Parte do tempo de espera parado agachado. */
+const IDLE_CROUCH = 0.18;
+/** Ritmo de shift (andar em silêncio) até esta distância do inimigo, em metros. */
+const SNEAK_M = { T: 30, CT: 25 } as const;
+
+/** Sorteio visual estável em [0, 1): mesma seed, mesmo resultado. */
+export function motionHash(a: number, b: number): number {
+  let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x632be5ab, 0xc2b2ae35);
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+  h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
+  return ((h ^ (h >>> 15)) >>> 0) / 4294967296;
+}
+const laneKey = (name: string) => [...name].reduce((h, c) => Math.imul(h, 31) + c.charCodeAt(0), 7);
 /** Altura da cabeça de quem está em pé. A mira mora aqui. */
 export const HEAD_HEIGHT_M = 1.58;
 /** Quanto a imagem pode ficar atrás da simulação para dar espaço de troca. */
@@ -148,6 +172,8 @@ export interface MotionGoal {
   every?: number;
   /** Fora da tela: só aí ele pode correr além da faca para alcançar a simulação. */
   unseen?: boolean;
+  /** Lado: o TR anda em shift de mais longe. */
+  side?: 'T' | 'CT';
 }
 
 /** Fora da tela, quem fica tanto atrás da simulação por tanto tempo reaparece no lugar. */
@@ -198,6 +224,9 @@ export class ActorMotion implements ActorState {
   private foot: Point3 = { x: 0, y: 0, z: 0 };
   private peek = 0;
   private peekSpeed = 0;
+  /** Rajada atual: número dela e tiros já dados. O agachar do spray é sorteado por rajada. */
+  burst = 0;
+  shots = 0;
   /** Lado em que ele está plantado na trocação. */
   private stance = 0;
   /** Segundos desde que plantou o pé para atirar. */
@@ -288,6 +317,8 @@ export class ActorMotion implements ActorState {
 
   /** Quem vai atirar planta o pé onde está: o tiro nunca sai no meio do passo. */
   plant(): void {
+    this.burst++;
+    this.shots = 0;
     this.combat = 0;
     this.stance = this.peek;
   }
@@ -440,7 +471,9 @@ export class ActorMotion implements ActorState {
 
     const top = goal.knife ? KNIFE_SPEED : RUN_SPEED;
     // Perto do inimigo e sem pressa, anda sem fazer barulho. Muito atrás da simulação, aperta o passo.
-    const sneak = !goal.rush && !goal.knife && goal.toEnemy < 17 && left < 5;
+    // Colado no inimigo sempre em shift; mais longe, metade dos trechos; a simulação anda sempre a 225 u/s, então só com pouco atraso.
+    const sneak = !goal.rush && !goal.knife && goal.toEnemy < SNEAK_M[goal.side ?? 'CT'] && left < 5
+      && (goal.toEnemy < 17 || left < 2.5 && motionHash(this.seed, laneKey(goal.lane.from + goal.lane.to)) < 0.5);
     this.seen = !goal.unseen;
     let hurry = goal.tight ? 1.25 + clamp((left - 5) / 10, 0, 1) : left > 6 ? Math.min(HURRY, 1 + (left - 6) / 14) + clamp((left - 15) / 14, 0, 1.1) : 1;
     if (goal.tight && !goal.unseen) hurry = Math.min(hurry, TIGHT_HURRY);
@@ -457,10 +490,17 @@ export class ActorMotion implements ActorState {
     if (goal.every && goal.every > 0.25) wanted = Math.min(wanted, Math.max(0.8, (left / goal.every) * 1.3));
     const stop = goal.engaged && left < 14;
     if (stop) wanted = 0;
-    // O pé empurra devagar, ganha embalo e alivia perto do máximo. Frear tem força constante.
-    const push = 0.6 + 0.9 * Math.sin(Math.PI * clamp(this.speed / Math.max(1, wanted), 0, 1));
-    const rate = wanted > this.speed ? ACCELERATION * push * hurry : stop ? COUNTER_STRAFE : BRAKE;
-    this.speed += clamp(wanted - this.speed, -rate * dt, rate * dt);
+    // Arrancada forte no começo e suave perto do topo. Frear tem força constante.
+    if (wanted > this.speed) {
+      // Atrasado atrás da simulação, a cauda da curva não pode segurar o corpo: vale o empurrão que for maior.
+      const behind = hurry > 1 ? ACCELERATION * (0.6 + 0.9 * Math.sin(Math.PI * clamp(this.speed / Math.max(1, wanted), 0, 1))) * hurry * dt : 0;
+      const gain = Math.max((wanted - this.speed) * (1 - Math.exp(-LAUNCH * hurry * dt)), behind);
+      this.speed = wanted - this.speed < LAUNCH_SNAP ? wanted : Math.min(wanted, this.speed + gain);
+    }
+    else {
+      const rate = stop ? COUNTER_STRAFE : BRAKE;
+      this.speed += clamp(wanted - this.speed, -rate * dt, rate * dt);
+    }
     // Entrou na tela correndo para alcançar a simulação (corte de câmera): já aparece na velocidade da faca.
     if (!goal.unseen) this.speed = Math.min(this.speed, KNIFE_SPEED);
     // Trechos longos num passo grande (aba lenta) ainda passam por todas as curvas.
@@ -527,7 +567,9 @@ export class ActorMotion implements ActorState {
       else if (goal.arrived && left < 0.4) target = peekOffset(time, this.seed);
       else if (!goal.knife && goal.toEnemy < WARY_M) target = Math.sin(time * 3.4 + this.seed * 1.9) * 0.55 * clamp((WARY_M - goal.toEnemy) / 6, 0, 1);
     }
-    const wanted = clamp((target - this.peek) * 9, -4.6, 4.6);
+    // No tiro o passo de lado não passa de 0,34 do topo: ninguém acerta correndo.
+    const fast = stop ? SHOT_SIDE_SPEED / PEEK_M : 4.6;
+    const wanted = clamp((target - this.peek) * 9, -fast, fast);
     const grip = planted ? 70 : 34;
     this.peekSpeed += clamp(wanted - this.peekSpeed, -grip * dt, grip * dt);
     const slide = clamp(this.peekSpeed * dt, -Math.abs(target - this.peek), Math.abs(target - this.peek));
@@ -538,10 +580,12 @@ export class ActorMotion implements ActorState {
 
   private wantsCrouch(goal: MotionGoal, stop: boolean, left: number, time: number): boolean {
     if (goal.hands) return this.speed < 1.5;
-    if (goal.knife || this.speed > 0.6 || Math.abs(this.strafeRate) > 0.3) return false;
+    // Andar agachado vai até 1,94 m/s; acima disso o corpo levanta.
+    if (goal.knife || this.speed > SHOT_SIDE_SPEED || Math.abs(this.strafeRate) > SHOT_SIDE_SPEED / RUN_SPEED) return false;
     // No spray, o primeiro tiro sai em pé e o corpo desce em seguida. Nem todos agacham sempre.
-    if (stop) return goal.toEnemy < 27 && this.combat > 0.16 && this.combat % DANCE_SECONDS < PLANT_SECONDS && (this.seed + Math.floor(this.combat / DANCE_SECONDS)) % 3 !== 2;
-    return goal.arrived && left < 0.4 && goal.toEnemy < 34 && (Math.floor(time / 5.2) + this.seed) % 4 === 0;
+    // Desce depois que o spray começa: sorteio por rajada, mais provável a cada tiro.
+    if (stop) return goal.toEnemy < 27 && motionHash(this.seed, this.burst) < SPRAY_CROUCH[Math.min(2, Math.max(0, this.shots - 1))];
+    return goal.arrived && left < 0.4 && goal.toEnemy < 34 && motionHash(this.seed + 101, Math.floor(time / 5.2)) < IDLE_CROUCH;
   }
 
   /** Morto: o corpo para onde está. */
@@ -1004,6 +1048,7 @@ export class SquadMotion {
     if (!a || !b) return;
     // Quem já está no meio do spray não para o passo a cada bala.
     if (!a.aim) a.motion.plant();
+    a.motion.shots++;
     a.aim = { index: target, until };
     // Quem leva o tiro vira para quem atirou.
     b.aim ??= { index: shooter, until };
@@ -1167,6 +1212,7 @@ export class SquadMotion {
       const motionGoal: MotionGoal = {
         lane: stage?.lane ?? patrol ?? shown, arrived: arrived || stage !== null, route: stage ? [] : route, trailSec: trail?.[i] ?? 0, knife: a.knife,
         engaged: stage ? facing || (a.aim !== null && a.motion.remaining < 0.4) : a.aim !== null, toEnemy, every: step.every, tight: stage !== null, hands, unseen: step.unseen?.(i) ?? false,
+        side: unit.side === 'CT' ? 'CT' : 'T',
         rush: Boolean(frame) || stage !== null || (m.roundPhase === 'execute' && unit.role !== 'LURKER') || m.roundPhase === 'postplant',
       };
       if (!first) a.motion.makeRoom(actors.filter((o, j) => o !== a && o.motion.lane && m.units[j]?.alive).map((o) => o.motion.at), dt);
@@ -1208,8 +1254,10 @@ export class SquadMotion {
       const wide = stage && !reacted ? HOLD_WIDE * (((i * 7 + stage.foe * 3) % 5) / 2 - 1 || 0.6) : 0;
       const yaw = Math.atan2(a.look.x - at.x, a.look.z - at.z) + wide;
       // Sem alvo, a mira fica na linha da cabeça: na escada ninguém encara o próprio pé.
-      const tilt = eyed >= 0 ? 0.55 : 0.38;
-      const pitch = clamp(Math.atan2(a.look.y - (at.y + (EYE_M - a.crouch * CROUCH_DROP_M) * metre), flat), -tilt, tilt);
+      // Andando sem alvo, a mira fica mais perto do horizonte e um pouco abaixo dele (demos: ±0,26 rad, viés -0,05).
+      const roaming = eyed < 0 && a.motion.speed > 0.6;
+      const tilt = eyed >= 0 ? 0.55 : roaming ? 0.26 : 0.38;
+      const pitch = clamp(Math.atan2(a.look.y - (at.y + (EYE_M - a.crouch * CROUCH_DROP_M) * metre), flat) - (roaming ? 0.05 : 0), -tilt, tilt);
       const mode: AimMode = eyed < 0 ? 'roam' : reacted && (target >= 0 || facing) ? 'duel' : 'spot';
       if (first) a.hand.snap(yaw, pitch);
       else a.hand.step(yaw, pitch, mode, dt);
