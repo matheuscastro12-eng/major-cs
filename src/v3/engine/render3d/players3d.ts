@@ -103,22 +103,150 @@ const RIM: Record<Side, number> = { CT: 0x8fb4e8, TR: 0xe8c48f };
 const CLOTH: Record<Side, { tint: number; lift: number }> = { CT: { tint: 0xc9d8f2, lift: 1.75 }, TR: { tint: 0xd9d4c6, lift: 0.95 } };
 /** Silhueta por trás da parede, como no GOTV. */
 const XRAY: Record<Side, number> = { CT: 0x5b9cf5, TR: 0xf0a030 };
-/** m/s em que o pé não escorrega em cada clipe, medido no dedão durante o apoio. */
-export const CLIP_SPEED = { Walk: 1.6, Run: 4.4 } as const;
+/** m/s em que o pé não escorrega em cada clipe, medidos no tornozelo e no dedão durante o apoio (Walk dura 1,03 s; Run, 0,7 s). */
+export const CLIP_SPEED = { Walk: 1.55, Run: 4.0 } as const;
 const GAITS = ['Idle', 'Walk', 'Run'] as const;
 type Gait = (typeof GAITS)[number];
 
 /** Peso de cada clipe para uma velocidade em m/s. Soma sempre 1. */
 export function gaitWeights(speed: number): Record<Gait, number> {
   const walk = THREE.MathUtils.smoothstep(speed, 0.15, 1.2);
-  const run = THREE.MathUtils.smoothstep(speed, 2.9, 4.4);
+  // O trote entra antes da corrida cheia: de lado (3,6 m/s) já é corrida, senão a passada de andar não cobre o chão.
+  const run = THREE.MathUtils.smoothstep(speed, 2.6, 3.6);
   return { Idle: 1 - walk, Walk: walk * (1 - run), Run: walk * run };
 }
 
-/** Quanto acelerar um clipe para o pé acompanhar o chão. */
-export const clipRate = (gait: 'Walk' | 'Run', speed: number): number => THREE.MathUtils.clamp(speed / CLIP_SPEED[gait], 0.5, 1.7);
+/** Quanto acelerar um clipe sozinho para o pé acompanhar o chão. */
+export const clipRate = (gait: 'Walk' | 'Run', speed: number): number => THREE.MathUtils.clamp(speed / CLIP_SPEED[gait], 0.5, 2.2);
 
-interface SoldierAssets { gltf: GLTF; materials: Record<Side, THREE.MeshStandardMaterial>; xray: XrayMaterials }
+/**
+ * Ciclos de passada por segundo com Walk e Run tocando juntos, na mesma fase: a passada é a média das duas pelo peso,
+ * e o pé de apoio anda para trás na velocidade do corpo. Os dois clipes pisam com o pé esquerdo em ~30% do ciclo.
+ */
+export function strideRate(speed: number, walkSeconds: number, runSeconds: number): number {
+  const w = gaitWeights(speed);
+  const moving = w.Walk + w.Run;
+  if (moving < 1e-3) return 1 / walkSeconds;
+  const stride = (w.Walk * CLIP_SPEED.Walk * walkSeconds + w.Run * CLIP_SPEED.Run * runSeconds) / moving;
+  return Math.max(0.45, speed / stride);
+}
+
+interface SoldierAssets { gltf: GLTF; materials: Record<Side, THREE.MeshStandardMaterial>; xray: XrayMaterials; kit?: Kit }
+
+// ─── Equipamento ─────────────────────────────────────────────────────────────
+
+/** Colete, porta-carregadores e coldre: uma malha por lado, dividida pelos dez, pele no mesmo esqueleto do corpo. */
+export interface Kit { geometry: Record<Side, THREE.BufferGeometry>; material: THREE.MeshStandardMaterial }
+
+/** Triângulos no máximo por soldado. */
+export const KIT_TRIANGLES = 600;
+
+type KitPart = 'carrier' | 'pouch' | 'mag' | 'strap' | 'radio' | 'holster' | 'grip';
+const KIT_COLORS: Record<Side, Record<KitPart, number>> = {
+  // CT: placa e bolsas cinza-azuladas, como o colete do SAS/GSG-9 do CS2; o TR leva chest rig cáqui com carregadores de AK.
+  CT: { carrier: 0x343c48, pouch: 0x2a313b, mag: 0x121314, strap: 0x23282f, radio: 0x18191b, holster: 0x161718, grip: 0x0d0d0e },
+  TR: { carrier: 0x3e3b2b, pouch: 0x37352a, mag: 0x2b1f17, strap: 0x2c2a21, radio: 0x1d1d1a, holster: 0x232220, grip: 0x101010 },
+};
+
+type P3 = readonly [number, number, number];
+
+/**
+ * Bloco de seis faces a partir dos oito cantos, em centímetros do esqueleto em repouso (X direita, Y frente, Z cima).
+ * Ordem: base (z baixo) esquerda-trás, direita-trás, direita-frente, esquerda-frente; depois o topo, na mesma ordem.
+ */
+function hexa(c: readonly P3[]): THREE.BufferGeometry {
+  const faces = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
+  const position: number[] = [];
+  for (const [a, b, d, e] of faces) for (const i of [a, b, d, a, d, e]) position.push(...c[i]);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+/** Caixa alinhada: centro, meia largura (x), meia profundidade (y) e meia altura (z), com a frente `lean` cm mais para trás no topo. */
+function box([x, y, z]: P3, [w, d, h]: P3, lean = 0): THREE.BufferGeometry {
+  const at = (sx: number, sy: number, sz: number): P3 => [x + sx * w, y + sy * d - (sz > 0 ? lean : 0), z + sz * h];
+  return hexa([at(-1, -1, -1), at(1, -1, -1), at(1, 1, -1), at(-1, 1, -1), at(-1, -1, 1), at(1, -1, 1), at(1, 1, 1), at(-1, 1, 1)]);
+}
+
+/**
+ * Monta o equipamento de um lado. `bones` dá o índice de cada osso no esqueleto; cada vértice segue o osso da altura dele,
+ * misturando Spine1 e Spine2 no peito para o colete dobrar com o tronco.
+ */
+export function buildKit(side: Side, bones: (name: string) => number): THREE.BufferGeometry {
+  const color = KIT_COLORS[side];
+  const parts: [THREE.BufferGeometry, KitPart, 'torso' | 'thigh'][] = [];
+  const add = (g: THREE.BufferGeometry, part: KitPart, on: 'torso' | 'thigh' = 'torso') => parts.push([g, part, on]);
+  const ct = side === 'CT';
+  // Placa da frente, um palmo acima do umbigo até o peito, inclinada como o tronco.
+  add(box([0, 4.6, 123], [ct ? 13.5 : 12.5, 1.6, 13.5], 6.5), 'carrier');
+  // Só o CT leva placa nas costas; o chest rig do TR fica preso por alças.
+  if (ct) add(box([0, -34, 125], [11.5, 1.2, 10.5], -1), 'carrier');
+  // Alças por cima dos ombros, da placa da frente à de trás.
+  for (const x of [-10.5, 10.5]) {
+    add(hexa([[x - 2.6, -3, 135], [x + 2.6, -3, 135], [x + 2.6, 0, 136], [x - 2.6, 0, 136], [x - 2.6, -10, 148.5], [x + 2.6, -10, 148.5], [x + 2.6, -6, 147.5], [x - 2.6, -6, 147.5]]), 'strap');
+    add(hexa([[x - 2.6, -30, 140], [x + 2.6, -30, 140], [x + 2.6, -10, 148.5], [x - 2.6, -10, 148.5], [x - 2.6, -33, 142.5], [x + 2.6, -33, 142.5], [x + 2.6, -11, 151], [x - 2.6, -11, 151]]), 'strap');
+  }
+  // Três porta-carregadores na frente, com o carregador saindo por cima (no TR, de AK: mais alto e inclinado).
+  for (const x of [-9.4, 0, 9.4]) {
+    add(box([x * 0.92, 7.6, 116], [3.6, 1.7, 6], 0.8), 'pouch');
+    add(box([x * 0.92, ct ? 7.2 : 7.8, ct ? 123.4 : 124.4], [ct ? 2.7 : 2.9, 1, ct ? 1.6 : 2.6], ct ? 0.4 : -1.2), 'mag');
+  }
+  // Rádio na faixa esquerda, com antena subindo atrás do ombro.
+  add(box([-23.5, -12, 120], [2.4, 4, 6.5]), 'radio');
+  add(box([-22, -15, 136], [0.45, 0.45, 13]), 'grip');
+  // Coldre na coxa direita, com a coronha da pistola e a correia até o cinto.
+  add(box([18.6, -10.5, 69], [2.1, 5.2, 8.5]), 'holster', 'thigh');
+  add(box([18.4, -11.5, 80.5], [1.6, 3.4, 3.2], -1), 'grip', 'thigh');
+  add(box([17.2, -10.5, 86], [1.4, 1.8, 5.5]), 'strap', 'thigh');
+  add(hexa([[14, -19, 66], [19.2, -17, 66], [19.2, -3, 66], [14, -1, 66], [14, -19, 68.5], [19.2, -17, 68.5], [19.2, -3, 68.5], [14, -1, 68.5]]), 'strap', 'thigh');
+  const [spine1, spine2, thigh] = [bones('Spine1'), bones('Spine2'), bones('RightUpLeg')];
+  const geometry = mergeGeometries(parts.map(([g, part, on]) => {
+    const n = g.getAttribute('position').count;
+    const c = new THREE.Color(color[part]);
+    const tint = new THREE.Color();
+    const colors = new Float32Array(n * 3);
+    g.computeBoundingBox();
+    const { min, max } = g.boundingBox!;
+    const index = new Uint16Array(n * 4);
+    const weight = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) {
+      // Sombra de contato barata: a base de cada peça um pouco mais escura que o topo.
+      tint.copy(c).multiplyScalar(0.72 + 0.28 * (g.getAttribute('position').getZ(i) - min.z) / Math.max(1e-3, max.z - min.z));
+      colors.set([tint.r, tint.g, tint.b], i * 3);
+      if (on === 'torso') {
+        const k = THREE.MathUtils.clamp((g.getAttribute('position').getZ(i) - 116) / 15, 0, 1);
+        index.set([spine1, spine2, 0, 0], i * 4);
+        weight.set([1 - k, k, 0, 0], i * 4);
+      } else {
+        index.set([thigh, 0, 0, 0], i * 4);
+        weight.set([1, 0, 0, 0], i * 4);
+      }
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(index, 4));
+    g.setAttribute('skinWeight', new THREE.BufferAttribute(weight, 4));
+    return g;
+  }), false);
+  parts.forEach(([g]) => g.dispose());
+  return geometry;
+}
+
+/** O equipamento dos dois lados, no esqueleto do soldado. Sem o corpo do TR no modelo, sem equipamento. */
+function createKit(gltf: GLTF, light: LightUniforms): Kit | undefined {
+  const body = gltf.scene.getObjectByName('TR');
+  if (!(body instanceof THREE.SkinnedMesh)) return undefined;
+  const bones = (name: string) => {
+    const i = body.skeleton.bones.findIndex((b) => b.name === `mixamorig${name}`);
+    if (i < 0) throw new Error(`Soldado sem o osso ${name}.`);
+    return i;
+  };
+  const material = patchMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0.05, side: THREE.DoubleSide }), light);
+  material.customProgramCacheKey = () => 'rtm-kit-1';
+  markVisible(material);
+  return { geometry: { TR: buildKit('TR', bones), CT: buildKit('CT', bones) }, material };
+}
 
 /** Marca no estêncil: aqui já há corpo à vista, ou a silhueta dele já foi desenhada. */
 const VISIBLE = 1;
@@ -179,10 +307,11 @@ const createXrayMaterials = (): XrayMaterials => ({
  * Recebe e devolve sRGB de 0 a 1.
  */
 export function trOutfit(r: number, g: number, b: number, u: number, v: number): [number, number, number] {
-  const hands = v > 0.83 && (u < 0.106 || (u > 0.376 && u < 0.5));
+  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  // A mão direita encosta no calcanhar da bota no atlas (u 0,376 a 0,395): ali só é pele o que for claro ou rosado.
+  const hands = v > 0.83 && (u < 0.106 || (u > 0.376 && u < 0.5 && (u > 0.395 || lum > 0.55 || r - g > 0.16)));
   // Só a metade esquerda do atlas é roupa; o tecido quente é o que muda (a camiseta e a manga são verdes).
   if (hands || u >= 0.5 || r - b < 0.06 || g >= r) return [r, g, b];
-  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
   const tone = (base: readonly [number, number, number], ref: number, gain: number): [number, number, number] => {
     const k = Math.min(1.25, (lum / ref) ** gain);
     return [base[0] * k, base[1] * k, base[2] * k];
@@ -288,6 +417,8 @@ export interface BodyPose {
   move?: number;
   /** Direção do olhar no mundo: parado, o pé fica plantado enquanto o tronco gira. */
   yaw?: number;
+  /** Plantando ou desarmando: arma guardada e as duas mãos na bomba, no chão à frente. */
+  hands?: boolean;
 }
 const UPRIGHT: BodyPose = { crouch: 0, strafe: 0 };
 /** Quanto o quadril desce agachado, em centímetros do esqueleto. */
@@ -298,6 +429,8 @@ const FALLEN_HIPS_CM = 76;
 const BACKPEDAL = { on: 1.95, off: 1.45 };
 /** Quanto o tronco gira sobre o pé plantado antes de ele dar um passo, em radianos. */
 const TORSO_TWIST = 0.72;
+/** A vertical no espaço do pai do quadril (o nó do personagem, em Z para cima). */
+const UP_IN_RIG = new THREE.Vector3(0, 0, 1);
 const wrap = (v: number) => Math.atan2(Math.sin(v), Math.cos(v));
 /** Na cabeça o corpo apaga na hora. */
 const COLLAPSE_SECONDS = { body: 0.78, head: 0.6 };
@@ -329,11 +462,15 @@ export class SoldierBody {
   private readonly actions: Record<Gait, THREE.AnimationAction>;
   private readonly body: THREE.SkinnedMesh[] = [];
   private readonly ghosts: THREE.SkinnedMesh[] = [];
+  /** Colete e coldre, só de perto. */
+  private readonly kit: THREE.SkinnedMesh | null = null;
   private readonly assets: SoldierAssets;
   private side: Side = 'TR';
   private far = false;
   private xrayOn = false;
   private speed = 0;
+  /** Fase da passada, de 0 a 1, dividida por Walk e Run. */
+  private phase = 0;
   /** Giro das pernas em relação ao olhar. */
   private legYaw = 0;
   private backwards = false;
@@ -371,6 +508,19 @@ export class SoldierBody {
         mesh.parent!.add(ghost);
         this.ghosts.push(ghost);
       }
+    }
+    const full = this.body.find((m) => m.name === 'TR');
+    if (assets.kit && full) {
+      const kit = new THREE.SkinnedMesh(assets.kit.geometry.TR, assets.kit.material);
+      kit.name = 'kit';
+      kit.position.copy(full.position);
+      kit.quaternion.copy(full.quaternion);
+      kit.scale.copy(full.scale);
+      kit.bind(full.skeleton, full.bindMatrix);
+      kit.frustumCulled = false;
+      kit.renderOrder = BODY_ORDER;
+      full.parent!.add(kit);
+      this.kit = kit;
     }
     const bone = (name: string) => {
       const found = this.root.getObjectByName(`mixamorig${name}`);
@@ -423,11 +573,18 @@ export class SoldierBody {
     const name = this.side + (this.far ? '_low' : '');
     for (const mesh of this.body) mesh.visible = mesh.name === name;
     for (const mesh of this.ghosts) mesh.visible = this.xrayOn && mesh.userData.side === this.side;
+    if (this.kit && this.assets.kit) {
+      // Longe, o colete vira um borrão de poucos pixels: fica de fora junto com a malha cheia.
+      this.kit.visible = !this.far;
+      this.kit.geometry = this.assets.kit.geometry[this.side];
+    }
   }
 
   /** Começa cada um em um ponto do ciclo, senão os dez pisam juntos. */
   desync(seconds: number): void {
     this.mixer.setTime(seconds);
+    this.phase = (seconds / this.actions.Walk.getClip().duration) % 1;
+    this.syncGait();
     // O que o mixer acabou de escrever vira o repouso: com a partida pausada ele não reescreve, e o soldado ficaria em T.
     this.keepRest();
   }
@@ -441,11 +598,14 @@ export class SoldierBody {
 
   /** Clipe do quadro, sem pose por cima. */
   private animate(dt: number, alive: boolean): void {
-    const weights = gaitWeights(alive ? this.speed : 0);
+    const speed = alive ? this.speed : 0;
+    const weights = gaitWeights(speed);
     for (const gait of GAITS) this.actions[gait].setEffectiveWeight(weights[gait]);
-    const way = this.backwards ? -1 : 1;
-    this.actions.Walk.setEffectiveTimeScale(way * clipRate('Walk', this.speed));
-    this.actions.Run.setEffectiveTimeScale(way * clipRate('Run', this.speed));
+    // Walk e Run na mesma fase: tocados cada um no seu ritmo, os pés dos dois clipes se desencontram e a mistura patina.
+    const { Walk, Run } = this.actions;
+    const cycles = strideRate(speed, Walk.getClip().duration, Run.getClip().duration);
+    if (alive) this.phase = (((this.phase + (this.backwards ? -1 : 1) * cycles * dt) % 1) + 1) % 1;
+    this.syncGait();
     // O mixer só escreve no osso quando o valor muda: sem devolver o repouso, a pose se somaria a cada quadro.
     for (const { bone, q, p } of this.rest) {
       bone.quaternion.copy(q);
@@ -453,6 +613,14 @@ export class SoldierBody {
     }
     this.mixer.update(alive ? dt : 0);
     this.keepRest();
+  }
+
+  private syncGait(): void {
+    for (const gait of ['Walk', 'Run'] as const) {
+      const action = this.actions[gait];
+      action.setEffectiveTimeScale(0);
+      action.time = this.phase * action.getClip().duration;
+    }
   }
 
   /** Alcance do braço, do ombro ao pulso, em metros do mundo. Os ossos não mudam de tamanho: mede uma vez, na escala do corpo. */
@@ -514,7 +682,7 @@ export class SoldierBody {
   }
 
   /** `speed` em m/s. `kick` 0..1 é o coice do tiro. */
-  update(dt: number, speed: number, pitch: number, alive: boolean, { crouch, strafe, move = 0, yaw }: BodyPose = UPRIGHT, kick = 0): void {
+  update(dt: number, speed: number, pitch: number, alive: boolean, { crouch, strafe, move = 0, yaw, hands = false }: BodyPose = UPRIGHT, kick = 0): void {
     if (alive) this.turnLegs(dt, speed > 0.35, move, yaw);
     // Girando no lugar, o pé dá um passo curto em vez de rodar no chão.
     const pace = this.stepping ? Math.max(speed, 1.1) : speed;
@@ -524,7 +692,9 @@ export class SoldierBody {
     const run = Math.min(1, this.speed / 5.7);
     // Ossos da coluna: +X dobra para a frente, +Y gira para a esquerda, +Z tomba para a direita.
     // O quadril segue a perna e o tronco desfaz em dois lances: a mira não sai do lugar.
-    this.hips.rotateY(this.legYaw);
+    // O quadril gira em volta da vertical, não do próprio eixo: o clipe inclina a bacia para a frente, e girar nesse eixo
+    // levantaria uma perna e tiraria o pé do chão quando ele corre de lado.
+    this.hips.quaternion.premultiply(IK.q.setFromAxisAngle(UP_IN_RIG, this.legYaw));
     this.spine.rotateY(-this.legYaw * 0.55);
     this.chest.rotateY(-this.legYaw * 0.45);
     this.spine.rotateZ(strafe * 0.1);
@@ -535,7 +705,29 @@ export class SoldierBody {
     this.neck.rotateX(-pitch * 0.16 - crouch * 0.14 + kick * 0.05);
     this.head.rotateX(-pitch * 0.24 - crouch * 0.16 + kick * 0.04);
     this.head.rotateZ(-strafe * 0.1);
-    if (crouch < 0.01) return;
+    // Na bomba ele senta mais fundo nos calcanhares.
+    if (crouch >= 0.01) this.crouchLegs(hands ? crouch * 1.3 : crouch, run);
+    if (hands) this.handsOnBomb(crouch);
+  }
+
+  /** As duas mãos no chão à frente dos joelhos, cotovelos para fora, a cabeça baixa olhando a bomba. */
+  private handsOnBomb(crouch: number): void {
+    // O tronco deita sobre os joelhos: sem isso o ombro fica alto demais e a mão não chega ao chão.
+    this.spine.rotateX(0.5);
+    this.chest.rotateX(0.45);
+    this.neck.rotateX(0.1);
+    this.head.rotateX(0.15);
+    this.root.updateWorldMatrix(true, true);
+    const metre = this.root.getWorldScale(IK.axis).x;
+    const base = this.root.getWorldPosition(new THREE.Vector3());
+    for (const [arm, out] of [[this.left, 1], [this.right, -1]] as const) {
+      const goal = base.clone().addScaledVector(this.toWorld(0, 0, 1), (0.34 + 0.12 * (1 - crouch)) * metre)
+        .addScaledVector(this.toWorld(out, 0, 0), 0.09 * metre).addScaledVector(this.toWorld(0, 1, 0), 0.07 * metre);
+      reachWith(arm, goal, this.toWorld(out, -0.6, -0.2));
+    }
+  }
+
+  private crouchLegs(crouch: number, run: number): void {
     // Agachar de verdade: o quadril desce, os pés ficam e os joelhos dobram para a frente, um pé adiante do outro.
     this.holdFeet();
     this.hips.position.z -= CROUCH_HIPS_CM * crouch;
@@ -637,7 +829,7 @@ export class PlayerModels {
     if (!source.TR || !source.CT) return;
     const assets: SoldierAssets = {
       gltf, materials: { TR: uniformMaterial(source.TR, 'TR', light), CT: uniformMaterial(source.CT, 'CT', light) },
-      xray: this.xray,
+      xray: this.xray, kit: createKit(gltf, light),
     };
     for (const m of [assets.materials.TR, assets.materials.CT]) markVisible(m);
     // Antes de tocar nos bonecos: se um falhar, nenhum troca.
@@ -661,6 +853,10 @@ export class PlayerModels {
       if (m.map?.userData.recolored) m.map.dispose();
       m.dispose();
     });
+    if (this.soldier?.kit) {
+      Object.values(this.soldier.kit.geometry).forEach((g) => g.dispose());
+      this.soldier.kit.material.dispose();
+    }
     for (const s of Object.values(this.sides)) Object.values(s).forEach((g: THREE.BufferGeometry) => g.dispose());
     for (const m of Object.values(this.xray).flat()) m.dispose();
     this.material.dispose();
@@ -928,6 +1124,7 @@ export class PlayerRig {
     this.fallen = alive ? 0 : Math.min(1, before + dt / this.collapseSeconds);
     if ((before === 0) !== (this.fallen === 0)) this.showXray();
     if (this.fallen > 0) {
+      this.hand.visible = true;
       this.group.rotation.y = this.fallYaw * smooth(this.fallen);
       if (this.soldier && !(before === 1)) this.soldier.collapse(this.fallen, this.roll);
       else if (!this.soldier) this.collapseDrawn(this.fallen);
@@ -948,7 +1145,9 @@ export class PlayerRig {
       return;
     }
     this.soldier.update(dt, metres, pitch, alive, pose, this.kick + this.jolt * 1.8);
-    this.pose(this.soldier, speed, pitch, pose);
+    // Na bomba a arma vai para as costas: as mãos estão no chão.
+    this.hand.visible = !pose.hands;
+    if (!pose.hands) this.pose(this.soldier, speed, pitch, pose);
   }
 
   /** Round novo: corpo de pé e arma de volta à mão. */

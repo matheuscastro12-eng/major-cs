@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { parseOpenModel } from './openModels.ts';
-import { PlayerRig, SoldierBody, trOutfit } from './players3d.ts';
+import { buildKit, KIT_TRIANGLES, PlayerRig, SoldierBody, trOutfit } from './players3d.ts';
 import { drawWeapon, weaponGrip } from './weapons3d.ts';
 import type { WeaponModelId } from './weapons3d.ts';
 
@@ -100,9 +100,93 @@ describe('uniforme do TR', () => {
     expect(r - b).toBeLessThan(0.34 - 0.17);
     expect(lum(trOutfit(0.62, 0.48, 0.32, 0.2, 0.8))).toBeLessThan(0.12);
   });
+  it('calcanhar da bota, colado na mão no atlas, também escurece', () => {
+    // Amostras do calcanhar das duas botas (u 0,375 a 0,39, v 0,96 a 0,99), que antes passavam como pele.
+    for (const [r, g, b, u, v] of [[0.42, 0.34, 0.24, 0.382, 0.97], [0.35, 0.29, 0.21, 0.378, 0.986], [0.35, 0.29, 0.2, 0.391, 0.96], [0.53, 0.43, 0.31, 0.315, 0.98]]) {
+      expect(lum(trOutfit(r, g, b, u, v))).toBeLessThan(0.12);
+    }
+  });
   it('pele das mãos e dos olhos, manga verde e balaclava não mudam', () => {
     for (const [r, g, b, u, v] of [[0.93, 0.7, 0.58, 0.05, 0.92], [0.9, 0.68, 0.56, 0.44, 0.9], [0.85, 0.62, 0.5, 0.62, 0.06], [0.24, 0.3, 0.15, 0.07, 0.6], [0.12, 0.12, 0.12, 0.6, 0.15]]) {
       expect(trOutfit(r, g, b, u, v)).toEqual([r, g, b]);
     }
+  });
+});
+
+describe('equipamento', () => {
+  const kitOf = async () => {
+    const model = await gltf;
+    const body = model.scene.getObjectByName('TR') as THREE.SkinnedMesh;
+    const bones = (name: string) => body.skeleton.bones.findIndex((b) => b.name === `mixamorig${name}`);
+    return { geometry: { TR: buildKit('TR', bones), CT: buildKit('CT', bones) }, material: new THREE.MeshStandardMaterial() };
+  };
+  const soldier = async (kit: Awaited<ReturnType<typeof kitOf>>) => {
+    const material = new THREE.MeshStandardMaterial();
+    const pair = [material, material];
+    const body = new SoldierBody({ gltf: await gltf, materials: { TR: material, CT: material }, xray: { TR: pair, CT: pair }, kit } as never);
+    new THREE.Group().add(body.root);
+    return body;
+  };
+  const meshOf = (body: SoldierBody) => body.root.getObjectByName('kit') as THREE.SkinnedMesh;
+
+  it(`colete, carregadores e coldre cabem em ${KIT_TRIANGLES} triângulos por soldado`, async () => {
+    const kit = await kitOf();
+    for (const g of Object.values(kit.geometry)) {
+      expect(g.getAttribute('position').count / 3).toBeLessThanOrEqual(KIT_TRIANGLES);
+      expect(g.getAttribute('skinIndex')).toBeDefined();
+    }
+  });
+
+  it('a malha e o material são os mesmos nos dez, e longe o equipamento some com a malha cheia', async () => {
+    const kit = await kitOf();
+    const [a, b] = [await soldier(kit), await soldier(kit)];
+    a.setSide('CT');
+    b.setSide('CT');
+    expect(meshOf(a).geometry).toBe(meshOf(b).geometry);
+    expect(meshOf(a).material).toBe(meshOf(b).material);
+    expect(meshOf(a).geometry).toBe(kit.geometry.CT);
+    a.setSide('TR');
+    expect(meshOf(a).geometry).toBe(kit.geometry.TR);
+    a.setFar(true);
+    expect(meshOf(a).visible).toBe(false);
+    a.setFar(false);
+    expect(meshOf(a).visible).toBe(true);
+  });
+
+  it('a placa da frente segue o peito quando ele agacha e olha para baixo', async () => {
+    const body = await soldier(await kitOf());
+    const mesh = meshOf(body);
+    const chest = body.root.getObjectByName('mixamorigSpine2')!;
+    const plate = () => mesh.localToWorld(mesh.applyBoneTransform(0, new THREE.Vector3()));
+    const gap = () => { body.root.updateMatrixWorld(true); mesh.skeleton.update(); return plate().distanceTo(chest.getWorldPosition(new THREE.Vector3())); };
+    body.update(1 / 60, 0, 0, true);
+    const standing = gap();
+    for (let i = 0; i < 10; i++) body.update(1 / 60, 0, -0.5, true, { crouch: 1, strafe: 0 });
+    expect(Math.abs(gap() - standing)).toBeLessThan(0.03);
+  });
+});
+
+describe('mãos na bomba', () => {
+  it('plantando, as duas mãos descem até o chão à frente e a arma some da mão', async () => {
+    const material = new THREE.MeshStandardMaterial();
+    const pair = [material, material];
+    const body = new SoldierBody({ gltf: await gltf, materials: { TR: material, CT: material }, xray: { TR: pair, CT: pair } } as never);
+    const geometry = new THREE.BufferGeometry();
+    const side = { torso: geometry, head: geometry, leg: geometry };
+    const rig = new PlayerRig({ TR: side, CT: side } as never, material, library as never, { TR: pair, CT: pair } as never);
+    rig.setSide('TR');
+    rig.adopt(body);
+    rig.setWeapon('AK-47');
+    const scene = new THREE.Group().add(rig.group);
+    for (let i = 0; i < 20; i++) rig.update(1 / 60, 0, 0, true, 0, { crouch: 1, strafe: 0, hands: true });
+    scene.updateMatrixWorld(true);
+    for (const arm of [body.left, body.right]) {
+      const wrist = rig.group.worldToLocal(at(arm.hand));
+      expect(wrist.y).toBeLessThan(0.2);
+      expect(wrist.z).toBeGreaterThan(0.25);
+    }
+    expect(rig.muzzle(new THREE.Vector3())).toBeNull();
+    rig.update(1 / 60, 0, 0, true, 0, { crouch: 0, strafe: 0 });
+    expect((rig as unknown as { hand: THREE.Group }).hand.visible).toBe(true);
   });
 });
