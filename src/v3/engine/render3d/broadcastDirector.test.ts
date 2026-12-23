@@ -306,6 +306,13 @@ describe('fumaça', () => {
       expect(Math.hypot(p.x - smoke.x, p.y - smoke.y, p.z - smoke.z)).toBeGreaterThan(2.2);
     }
   });
+  it('uma nuvem pequena no meio de um plano longo não passa entre as amostras', () => {
+    // Nuvem de 1 m a 6 m da lente, num plano de 20 m: com cinco amostras fixas (0, 4, 8, 12, 16 m) ela não era vista.
+    const director = new BroadcastDirector({ solids: new SolidIndex([]), metre: 1, haze: (p) => (Math.hypot(p.x, p.y - 1, p.z - 6) < 1 ? 1 : 0) });
+    const hazy = (director as unknown as { hazy(a: Point3, b: Point3): boolean }).hazy.bind(director);
+    expect(hazy({ x: 0, y: 1, z: 0 }, { x: 0, y: 1, z: 20 })).toBe(true);
+    expect(hazy({ x: 3, y: 1, z: 0 }, { x: 3, y: 1, z: 20 })).toBe(false);
+  });
 });
 
 describe('canto da câmera', () => {

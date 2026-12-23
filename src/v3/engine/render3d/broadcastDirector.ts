@@ -96,6 +96,9 @@ const CHASE = { back: 3.9, up: 2.35, least: 2.1, fov: 62 };
 const CHASE_TIGHT_M = 1.7;
 /** Fumaça acima disto num ponto da linha de visão e a câmera não enxerga através. */
 const HAZE_LIMIT = 0.35;
+/** Passo da amostragem da linha de visão e teto de amostras por linha. */
+const HAZE_STEP_M = 1.2;
+const HAZE_SAMPLES = 32;
 /** Vão livre embaixo da câmera de canto, em metros. */
 const ALOFT_M = 1.6;
 /** O rollout abre como grua, alto e longe, e desce até a câmera de ombro. */
@@ -716,7 +719,10 @@ export class BroadcastDirector {
 
   /** Lente dentro da fumaça, ou uma nuvem no meio do caminho até `to`. */
   private hazy(lens: Point3, to: Point3): boolean {
-    for (const k of [0, 0.2, 0.4, 0.6, 0.8]) {
+    // Amostra a cada HAZE_STEP_M: de 5 em 5 pontos fixos, uma nuvem cortada de raspão no meio de um plano longo passava entre dois deles.
+    const steps = Math.min(HAZE_SAMPLES, Math.max(5, Math.ceil(far(lens, to) / (HAZE_STEP_M * this.metre))));
+    for (let i = 0; i < steps; i++) {
+      const k = (i / steps) * 0.95;
       if (this.haze({ x: lens.x + (to.x - lens.x) * k, y: lens.y + (to.y - lens.y) * k, z: lens.z + (to.z - lens.z) * k }) > HAZE_LIMIT) return true;
     }
     return false;
