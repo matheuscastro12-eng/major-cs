@@ -286,21 +286,25 @@ export function createMatchScene(
   scene.add(wall.group);
 
   // ── Arma na mão, em cena própria para nunca atravessar a parede ──
+  // Duas bibliotecas: a da mão e a das armas dos outros. Um material só nas duas cenas trocava de programa duas vezes por
+  // quadro (uma tem neblina e luz de estúdio, a outra não) e o three refazia os parâmetros do shader de cada um a cada troca.
   const library = new WeaponLibrary();
+  const handLibrary = new WeaponLibrary();
+  const weaponSurfaces = () => [...library.surfaces(), ...handLibrary.surfaces()];
   const pmrem = new THREE.PMREMGenerator(renderer);
   const skyScene = new THREE.Scene();
   skyScene.add(createSkyDome(mapId, 50));
   let reflection: THREE.WebGLRenderTarget = pmrem.fromScene(skyScene, 0.03, 1, 200);
   disposeTree(skyScene);
-  // Metal sem reflexo fica preto. O material é o mesmo na mão e nas armas dos outros.
-  for (const m of library.surfaces()) m.envMap = reflection.texture;
+  // Metal sem reflexo fica preto.
+  for (const m of weaponSurfaces()) m.envMap = reflection.texture;
   const viewScene = new THREE.Scene();
   viewScene.environment = reflection.texture;
   const viewCamera = new THREE.PerspectiveCamera(VIEWMODEL_FOV, 1, 0.01, 10);
   const viewSun = new THREE.DirectionalLight(theme.sun.color, theme.sun.intensity);
   viewSun.position.set(...MAP_SUN_DIRECTION[mapId]);
   const viewSky = new THREE.HemisphereLight(theme.ambient.sky, theme.ambient.ground, theme.ambient.intensity);
-  const viewmodel = new ViewmodelRig(library);
+  const viewmodel = new ViewmodelRig(handLibrary);
   // Luz de estúdio presa à câmera: o recheio abre o lado escuro e a contraluz desenha a borda, para onde quer que ele olhe.
   const viewFill = new THREE.DirectionalLight(0xfff1dc, 2.6);
   const viewRim = new THREE.DirectionalLight(0xcfe2ff, 2.2);
@@ -314,7 +318,7 @@ export function createMatchScene(
     if (!hdr) return;
     if (!disposed) {
       const next = createSkyReflection(pmrem, hdr, MAP_SUN_DIRECTION[mapId], skyPhoto.sunYaw, theme.skyPhoto ? theme.ambient.ground : null);
-      for (const m of library.surfaces()) m.envMap = next.texture;
+      for (const m of weaponSurfaces()) m.envMap = next.texture;
       scene.environment = viewScene.environment = next.texture;
       reflection.dispose();
       reflection = next;
@@ -911,7 +915,7 @@ export function createMatchScene(
     if (fresh.length < limit) stickerPool = pool;
     if (!fresh.length) return Promise.resolve();
     fresh.forEach(([key]) => stickersUp.add(key));
-    const decals = library.stickerDecals(fresh.map(([, s]) => s));
+    const decals = handLibrary.stickerDecals(fresh.map(([, s]) => s));
     for (const d of decals) if ((d.material as THREE.MeshStandardMaterial).map) renderer.initTexture((d.material as THREE.MeshStandardMaterial).map!);
     const rack = new THREE.Group();
     rack.add(...decals);
@@ -1150,7 +1154,7 @@ export function createMatchScene(
     viewRim.position.set(0.8, 0.9, -0.55).applyQuaternion(camera.quaternion);
     viewScene.environmentIntensity = (0.95 + 0.6 * sky) * gain;
     // envMap direto no material ignora environmentIntensity.
-    for (const material of library.surfaces()) material.envMapIntensity = viewScene.environmentIntensity;
+    for (const material of weaponSurfaces()) material.envMapIntensity = viewScene.environmentIntensity;
   }
 
   /** De cima, todos os nomes e os bombsites. De perto, nome e vida de quem o X-Ray mostra; sem ele, só na câmera de canto. */
@@ -1407,9 +1411,9 @@ export function createMatchScene(
           photos.forEach((t) => renderer.initTexture(t));
           // Toda superfície de arma, na mão e no chão: a granada ou a faca que ainda não apareceu ligava um shader novo no meio do round.
           const plane = new THREE.PlaneGeometry();
-          const racks = [scene, viewScene].map((root) => {
+          const racks = ([[scene, library], [viewScene, handLibrary]] as const).map(([root, shelf]) => {
             const rack = new THREE.Group();
-            for (const m of library.surfaces()) rack.add(new THREE.Mesh(plane, m));
+            for (const m of shelf.surfaces()) rack.add(new THREE.Mesh(plane, m));
             root.add(rack);
             return rack;
           });
@@ -1495,6 +1499,7 @@ export function createMatchScene(
       disposeTree(scene);
       disposeTree(viewScene);
       library.dispose();
+      handLibrary.dispose();
       for (const s of Object.values(sideMaterials)) Object.values(s).forEach((material) => material.dispose());
       reflection.dispose();
       pmrem.dispose();
