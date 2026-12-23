@@ -992,6 +992,15 @@ export interface SquadStep {
 }
 
 const LOOK_EVERY = 4;
+/** Trechos de quem anda em que a mira confere um corredor lateral, e o tamanho de cada trecho em segundos. */
+const CHECK_SHARE = 0.6;
+const CHECK_SECONDS = 2.2;
+/** A menos disto da próxima curva, a mira volta para o caminho. Em metros. */
+const CHECK_CURVE_M = 3;
+/** Ângulo que já fica a menos disto do caminho não conta como conferir. Radianos. */
+const CHECK_MIN_TURN = 0.45;
+/** Conferir as costas andando é raro (demos: 11%): mais que isto para trás fica para quem vem atrás. */
+const CHECK_MAX_TURN = 2;
 /** Quanto ele fica no ângulo depois da última troca. */
 const STAGE_HOLD_SECONDS = 0.9;
 const PLAN_RETRY_SECONDS = 0.2;
@@ -1168,6 +1177,37 @@ export class SquadMotion {
     return openLook(at, p ? Math.atan2(p.x - at.x, p.z - at.z) : a.yaw.value, solids, metre) ?? a.look;
   }
 
+  /**
+   * Andando, a mira não fica presa no caminho: em boa parte dos trechos ela confere o corredor lateral visível mais perto
+   * (demos: 40% olhando para onde anda, 31% de lado ou de costas). Perto da curva ela volta para o caminho. null = olha o caminho.
+   */
+  private sideCheck(a: SquadActor, i: number, goal: MotionGoal, path: Point3, time: number): Point3 | null {
+    const { nav, solids, metre } = this;
+    const lane = a.motion.lane!;
+    if (motionHash(i * 131 + 17, Math.floor(time / CHECK_SECONDS + i * 0.29)) >= CHECK_SHARE) return null;
+    const { at } = a.motion;
+    const corner = nav.node(lane.to);
+    // Curva logo ali: olho no caminho.
+    if (Math.hypot(corner.x - at.x, corner.z - at.z) < CHECK_CURVE_M * metre) return null;
+    const route = new Set([lane.from, lane.to, goal.lane.from, goal.lane.to, ...goal.route.slice(0, 2)]);
+    const along = Math.atan2(path.x - at.x, path.z - at.z);
+    let best: Point3 | null = null;
+    let least = Infinity;
+    for (const node of [lane.to, lane.from]) {
+      for (const next of nav.neighbours(node)) {
+        if (route.has(next)) continue;
+        const look = pathLook(at, trace(nav, [node, next], metre), solids, metre);
+        if (!look) continue;
+        const d = Math.hypot(look.x - at.x, look.z - at.z);
+        // Parede na cara não é ângulo; o que fica no próprio caminho já está sendo olhado.
+        const turn = Math.abs(angleDelta(along, Math.atan2(look.x - at.x, look.z - at.z)));
+        if (d < OPEN_ENOUGH_M * metre || d >= least || turn < CHECK_MIN_TURN || turn > CHECK_MAX_TURN) continue;
+        [best, least] = [look, d];
+      }
+    }
+    return best;
+  }
+
   update(m: { mapId: MapId; round?: number; units: readonly LiveUnit[]; roundPhase: RoundPhase; roundElapsedSec: number; targetSite: 'A' | 'B'; c4State: string; c4Site?: 'A' | 'B'; contacts?: readonly LiveContact[]; activeSmokes?: readonly string[]; defuserId?: string | null; plantProgressSec?: number }, step: SquadStep): void {
     const { nav, solids, metre, actors } = this;
     const { dt, time, clock, frame } = step;
@@ -1231,7 +1271,8 @@ export class SquadMotion {
       } else if (first || !a.look || (this.tick + i) % LOOK_EVERY === 0) {
         // Na espera ele se desloca de lado ou de costas, sem tirar a mira do ângulo.
         const moving = !arrived || (!waiting && a.motion.remaining > 0.8);
-        const ahead = moving ? pathLook(at, pointsAhead(nav, a.motion.lane!, motionGoal, metre), solids, metre) : null;
+        const path = moving ? pathLook(at, pointsAhead(nav, a.motion.lane!, motionGoal, metre), solids, metre) : null;
+        const ahead = path && !a.knife ? this.sideCheck(a, i, motionGoal, path, time) ?? path : path;
         const planted = m.c4State === 'planted';
         // Chegando: a mira já vai para o ângulo antes de o pé parar.
         const close = !ahead || Math.hypot(ahead.x - at.x, ahead.z - at.z) < 2.2 * metre;
