@@ -33,6 +33,8 @@ function world(id: MapId) {
   return { meta, solids, nav: new NavPaths(meta, json<MapNavData>(`maps3d/${id}_nav.json`)), metre: 100 / (meta.radarTransform.scale * 1024) / 0.0254 };
 }
 const mirage = world('de_mirage');
+/** p90 do atraso no tiro medido no HEAD antes do alvo contínuo (ce310ad), em metros. */
+const GUARD_P90: Record<'de_mirage' | 'de_dust2', number> = { de_mirage: 12.46, de_dust2: 8.4 };
 
 const lineup = (side: string) => (['IGL', 'AWP', 'ENTRY', 'LURKER', 'ANCHOR'] as const).map((role, i) => ({ id: `${side}${i}`, nick: `${side}${i}`, role, skill: 82 }));
 const live = (mapId: MapId): LiveMatchState => createLiveMatchFromLineups({
@@ -88,6 +90,52 @@ describe('movimento', () => {
     for (let i = 0; i < 60; i++) a.step(goalAt(0, { lane: { from: lane[0], to: lane[1], t: Math.min(1, a.lane!.t + 0.1) } }), i / 60, 1 / 60);
     expect(a.speed).toBeGreaterThan(4);
     for (let i = 0; i < 9; i++) a.step(goalAt(0, { lane: { ...a.lane! }, engaged: true }), 1 + i / 60, 1 / 60);
+    expect(a.speed).toBe(0);
+  });
+
+  /** Alvo que salta a 15 Hz na velocidade da simulação; devolve a velocidade real de cada quadro a 60 Hz. */
+  const chase = (over: Partial<MotionGoal> = {}, head = 0, seconds = 3) => {
+    const a = start();
+    const size = mirage.nav.laneLength(lane[0], lane[1]) / mirage.metre;
+    const speeds: number[] = [];
+    let sim = head;
+    for (let i = 0; i < seconds * 60; i++) {
+      if (i % 4 === 0 && i) sim += RUN_SPEED / 15;
+      const before = a.lane!.t;
+      a.step(goalAt(0, { lane: { from: lane[0], to: lane[1], t: Math.min(1, sim / size) }, ...over }), i / 60, 1 / 60);
+      speeds.push(((a.lane!.t - before) * size) * 60);
+    }
+    return { a, speeds, size };
+  };
+
+  it('atrás de alvo que salta a 15 Hz corre em ritmo constante, sem parar um quadro', () => {
+    const { speeds, size } = chase();
+    expect(size).toBeGreaterThan(RUN_SPEED * 3);
+    const steady = speeds.slice(60);
+    for (const v of steady) expect(Math.abs(v - RUN_SPEED) / RUN_SPEED).toBeLessThan(0.06);
+    steady.forEach((v, i) => {
+      if (i && i < steady.length - 1) expect(v).toBeGreaterThanOrEqual(0.5 * Math.min(steady[i - 1], steady[i + 1]));
+    });
+  });
+
+  it('com 12 m de atraso e à vista, não passa da velocidade da faca', () => {
+    const { speeds } = chase({}, 12);
+    expect(Math.max(...speeds)).toBeLessThanOrEqual(6.4);
+    // Fora da tela pode apertar o passo.
+    expect(Math.max(...chase({ unseen: true }, 12).speeds)).toBeGreaterThan(6.4);
+  });
+
+  it('chega e para sem passar do ponto', () => {
+    const a = start();
+    const size = mirage.nav.laneLength(lane[0], lane[1]) / mirage.metre;
+    const end = Math.min(1, 8 / size);
+    let most = 0;
+    for (let i = 0; i < 4 * 60; i++) {
+      a.step(goalAt(0, { lane: { from: lane[0], to: lane[1], t: end } }), i / 60, 1 / 60);
+      most = Math.max(most, a.lane!.t);
+    }
+    expect(most).toBeLessThanOrEqual(end + 1e-9);
+    expect(a.lane!.t).toBeCloseTo(end, 6);
     expect(a.speed).toBe(0);
   });
 
@@ -260,6 +308,37 @@ describe('briga na tela', () => {
     expect(shots).toBeGreaterThan(20);
     expect(clean / shots).toBeGreaterThan(0.8);
   }, 20000);
+});
+
+describe('guarda do combate', () => {
+  // Atraso do atirador atrás da simulação na hora do disparo: o alvo contínuo não pode deixar o corpo longe do tiro.
+  const remainingAtShots = (id: MapId) => {
+    const { nav, solids, metre, meta } = id === 'de_mirage' ? mirage : world(id);
+    let m = live(id);
+    let squad = new SquadMotion(10, nav, solids, metre);
+    const out: number[] = [];
+    for (let i = 0; i < 60 * 60 * 5 && m.round <= 3; i++) {
+      const before = m;
+      if (i % 4 === 0) m = tickLiveMatch(m, 1 / 15, meta);
+      if (m.round !== before.round) squad = new SquadMotion(10, nav, solids, metre);
+      squad.update(m, { dt: 1 / 60, time: i / 60, clock: i / 60 });
+      if (m === before || m.round !== before.round) continue;
+      for (const [a, b] of m.activeTracers.filter((t) => !before.activeTracers.includes(t))) {
+        // Até o estado mais novo da partida, não até o alvo que a cena entrega ao corpo.
+        const shooter = squad.actors[a];
+        out.push(shooter.goal && shooter.motion.lane ? nav.route(shooter.motion.lane, shooter.goal).reduce((s, l) => s + l.length, 0) / metre : 0);
+        squad.engage(a, b, i / 60 + 1);
+      }
+    }
+    return out.sort((x, y) => x - y);
+  };
+  it.each(['de_mirage', 'de_dust2'] as const)('%s: o p90 do atraso no tiro fica perto do que era', (id) => {
+    const shots = remainingAtShots(id);
+    const p90 = shots[Math.floor(shots.length * 0.9)];
+    console.info(`[guarda] ${id}: ${shots.length} tiros, p90 ${p90.toFixed(2)} m`);
+    expect(shots.length).toBeGreaterThan(20);
+    expect(p90).toBeLessThanOrEqual(GUARD_P90[id] + 1.5);
+  }, 60000);
 });
 
 describe('tática', () => {

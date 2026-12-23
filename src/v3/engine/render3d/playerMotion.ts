@@ -3,6 +3,7 @@
 // com aceleração, counter-strafe e distância de troca, e um ponto de mira na altura da cabeça.
 import { PRO_TACTICS, tradeDelay } from '../../data/proTactics.ts';
 import { AimHand, aimLead } from './aimHand.ts';
+import { GoalTrack } from './goalTrack.ts';
 import type { AimMode } from './aimHand.ts';
 import { angleDelta, AngleSpring } from './angles.ts';
 import type { LiveContact, LiveUnit, MapId, PlayerRole, RoundPhase } from '../../types.ts';
@@ -145,7 +146,15 @@ export interface MotionGoal {
   tight?: boolean;
   /** Segundos entre dois estados da partida. No online eles chegam espaçados, e o passo se espalha entre um e outro. */
   every?: number;
+  /** Fora da tela: só aí ele pode correr além da faca para alcançar a simulação. */
+  unseen?: boolean;
 }
+
+/** Fora da tela, quem fica tanto atrás da simulação por tanto tempo reaparece no lugar. */
+const CATCH_UP_M = 20;
+const CATCH_UP_SECONDS = 2;
+/** No encontro marcado, à vista, o passo apertado tem teto. */
+const TIGHT_HURRY = 1.2;
 
 export type Segment = readonly [Point3, Point3];
 
@@ -257,7 +266,7 @@ export class ActorMotion implements ActorState {
   private appear(lane: LanePosition): void {
     this.lane = { ...lane };
     this.legs = [];
-    this.speed = this.lag = this.peek = this.peekSpeed = this.stance = this.combat = this.dance = this.crouch = this.strafeRate = this.travelled = 0;
+    this.speed = this.lag = this.peek = this.peekSpeed = this.stance = this.combat = this.dance = this.crouch = this.strafeRate = this.travelled = this.behindFor = 0;
     this.nudge.x = this.nudge.z = 0;
     this.crouching = false;
     this.swept.length = 0;
@@ -360,6 +369,10 @@ export class ActorMotion implements ActorState {
 
   /** Metros andados desde que apareceu em cena. */
   private travelled = 0;
+  /** Segundos fora da tela e longe demais da simulação. */
+  private behindFor = 0;
+  /** Na tela neste passo: aí o pé tem teto de velocidade. */
+  private seen = true;
   /** 0 na formação, 1 no meio do corredor para o duelo. */
   private tight = 0;
   private facing = 0;
@@ -408,8 +421,19 @@ export class ActorMotion implements ActorState {
     const top = goal.knife ? KNIFE_SPEED : RUN_SPEED;
     // Perto do inimigo e sem pressa, anda sem fazer barulho. Muito atrás da simulação, aperta o passo.
     const sneak = !goal.rush && !goal.knife && goal.toEnemy < 17 && left < 5;
-    const hurry = goal.tight ? 1.25 + clamp((left - 5) / 10, 0, 1) : left > 6 ? Math.min(HURRY, 1 + (left - 6) / 14) + clamp((left - 15) / 14, 0, 1.1) : 1;
-    let wanted = Math.min((sneak ? WALK_SPEED : top) * hurry, Math.sqrt(2 * BRAKE * left));
+    this.seen = !goal.unseen;
+    let hurry = goal.tight ? 1.25 + clamp((left - 5) / 10, 0, 1) : left > 6 ? Math.min(HURRY, 1 + (left - 6) / 14) + clamp((left - 15) / 14, 0, 1.1) : 1;
+    if (goal.tight && !goal.unseen) hurry = Math.min(hurry, TIGHT_HURRY);
+    // Fica muito para trás fora da tela: reaparece no lugar em vez de cruzar o mapa correndo.
+    this.behindFor = goal.unseen && left > CATCH_UP_M ? this.behindFor + dt : 0;
+    if (this.behindFor > CATCH_UP_SECONDS) {
+      this.place(goal.lane);
+      return;
+    }
+    // A curva de freio tem folga para o limite de BRAKE conseguir segui-la quadro a quadro.
+    let wanted = Math.min((sneak ? WALK_SPEED : top) * hurry, Math.sqrt(2 * 0.8 * BRAKE * left));
+    // À vista ninguém patina: o máximo é o da faca.
+    if (!goal.unseen) wanted = Math.min(wanted, KNIFE_SPEED);
     if (goal.every && goal.every > 0.25) wanted = Math.min(wanted, Math.max(0.8, (left / goal.every) * 1.3));
     const stop = goal.engaged && left < 14;
     if (stop) wanted = 0;
@@ -417,8 +441,12 @@ export class ActorMotion implements ActorState {
     const push = 0.6 + 0.9 * Math.sin(Math.PI * clamp(this.speed / Math.max(1, wanted), 0, 1));
     const rate = wanted > this.speed ? ACCELERATION * push * hurry : stop ? COUNTER_STRAFE : BRAKE;
     this.speed += clamp(wanted - this.speed, -rate * dt, rate * dt);
+    // Entrou na tela correndo para alcançar a simulação (corte de câmera): já aparece na velocidade da faca.
+    if (!goal.unseen) this.speed = Math.min(this.speed, KNIFE_SPEED);
     // Trechos longos num passo grande (aba lenta) ainda passam por todas as curvas.
-    let distance = Math.min(left, this.speed * dt) * metre;
+    // O passo que não cabe anda o que falta, e a velocidade passa a ser essa: nada de corte seco no quadro seguinte.
+    if (this.speed * dt > left) this.speed = left / dt;
+    let distance = this.speed * dt * metre;
     const hop = 0.35 * metre;
     const hops = Math.max(1, Math.min(40, Math.ceil(distance / hop)));
     this.travelled += distance / metre;
@@ -527,7 +555,19 @@ export class ActorMotion implements ActorState {
     const k = 1 - Math.exp(-dt * 5);
     // O peek vai na hora; a abertura entre companheiros segue uma curva suave.
     const now = { x: this.offset.x + side.x * slide * PEEK_M * this.metre, z: this.offset.z + side.z * slide * PEEK_M * this.metre };
-    const spot = this.settle({ x: now.x + (open.x - now.x) * k, z: now.z + (open.z - now.z) * k });
+    // Abertura e peek não somam uma corrida de lado à corrida pelo corredor: à vista, o pé não passa da faca.
+    let [dx, dz] = [now.x + (open.x - now.x) * k - this.offset.x, now.z + (open.z - now.z) * k - this.offset.z];
+    if (this.seen) {
+      const [bx, bz] = [this.base.x - before.x, this.base.z - before.z];
+      const limit = Math.max(Math.hypot(bx, bz), KNIFE_SPEED * dt * this.metre);
+      const a = dx * dx + dz * dz;
+      if (a > 0 && Math.hypot(bx + dx, bz + dz) > limit) {
+        const half = bx * dx + bz * dz;
+        const s = Math.max(0, Math.min(1, (-half + Math.sqrt(Math.max(0, half * half - a * (bx * bx + bz * bz - limit * limit)))) / a));
+        [dx, dz] = [dx * s, dz * s];
+      }
+    }
+    const spot = this.settle({ x: this.offset.x + dx, z: this.offset.z + dz });
     const move = (to: Point3 & { ground: number }, ...via: Point3[]) => {
       let a: Point3 = from;
       const short = this.stride([from, ...via, to], dt);
@@ -825,6 +865,8 @@ export interface SquadActor extends ActorState {
   stage: { lane: LanePosition; foe: number; until: number } | null;
   /** Segundos parado no ponto combinado sem ver o adversário. */
   blindFor: number;
+  /** Alvo contínuo entre os estados da partida. */
+  track: GoalTrack;
 }
 
 export interface SquadStep {
@@ -839,6 +881,8 @@ export interface SquadStep {
   every?: number;
   /** No replay a mira chega antes do tiro: índice do alvo de cada um, ou -1. */
   prefire?: (index: number) => number;
+  /** Quem está fora da tela neste quadro. */
+  unseen?: (index: number) => boolean;
 }
 
 const LOOK_EVERY = 4;
@@ -873,7 +917,7 @@ export class SquadMotion {
     this.actors = Array.from({ length: count }, (_, i) => {
       const hand = new AimHand(i);
       return {
-      motion: new ActorMotion(i, nav, this.solids, metre), goal: null, hand, yaw: hand.yaw, pitch: hand.pitch, sawFor: 0, look: null, knife: false, aim: null, spot: -1, stage: null, blindFor: 0,
+      motion: new ActorMotion(i, nav, this.solids, metre), goal: null, hand, yaw: hand.yaw, pitch: hand.pitch, sawFor: 0, look: null, knife: false, aim: null, spot: -1, stage: null, blindFor: 0, track: new GoalTrack(nav),
       crouching: false, crouch: 0, strafeRate: 0,
       };
     });
@@ -889,6 +933,7 @@ export class SquadMotion {
       a.spot = -1;
       a.sawFor = a.blindFor = 0;
       a.knife = false;
+      a.track.reset();
     }
   }
 
@@ -1016,7 +1061,7 @@ export class SquadMotion {
     return openLook(at, p ? Math.atan2(p.x - at.x, p.z - at.z) : a.yaw.value, solids, metre) ?? a.look;
   }
 
-  update(m: { mapId: MapId; units: readonly LiveUnit[]; roundPhase: RoundPhase; roundElapsedSec: number; targetSite: 'A' | 'B'; c4State: string; c4Site?: 'A' | 'B'; contacts?: readonly LiveContact[]; activeSmokes?: readonly string[]; defuserId?: string | null; plantProgressSec?: number }, step: SquadStep): void {
+  update(m: { mapId: MapId; round?: number; units: readonly LiveUnit[]; roundPhase: RoundPhase; roundElapsedSec: number; targetSite: 'A' | 'B'; c4State: string; c4Site?: 'A' | 'B'; contacts?: readonly LiveContact[]; activeSmokes?: readonly string[]; defuserId?: string | null; plantProgressSec?: number }, step: SquadStep): void {
     const { nav, solids, metre, actors } = this;
     const { dt, time, clock, frame } = step;
     const trail = frame ? null : tradeSpacing(m.units);
@@ -1036,6 +1081,9 @@ export class SquadMotion {
       a.goal = raw ? nav.locate(raw[0], raw[1], raw[2], a.goal) : { from: unit.originLandmark, to: unit.targetLandmark, t: unit.progress };
       const first = !a.motion.lane;
       const goal = a.goal;
+      if (first) a.track.reset();
+      // Sem replay, o corpo segue o alvo contínuo; o resto continua lendo o estado mais novo.
+      const shown = raw ? goal : a.track.follow(goal, m.roundElapsedSec, dt, m.round);
       const arrived = raw ? before !== null && before.from === goal.from && before.to === goal.to && Math.abs(before.t - goal.t) < 1e-3 : unit.progress >= 1 && !unit.route.length;
       if (first) {
         a.motion.place(goal, actors.filter((o, j) => o !== a && o.motion.lane && m.units[j]?.alive).map((o) => o.motion.at));
@@ -1055,8 +1103,8 @@ export class SquadMotion {
       const waiting = !hands && !frame && !stage && arrived && !a.aim && a.spot < 0 && toEnemy > PATROL_CLEAR_M && (m.roundPhase === 'setup' || (m.roundPhase === 'execute' && unit.side === 'CT'));
       const patrol = waiting ? patrolLane(goal.to, anglesOf(m.mapId, unit, nav, m.targetSite, false), nav, metre, time, i) : null;
       const motionGoal: MotionGoal = {
-        lane: stage?.lane ?? patrol ?? goal, arrived: arrived || stage !== null, route: stage ? [] : route, trailSec: trail?.[i] ?? 0, knife: a.knife,
-        engaged: stage ? facing || (a.aim !== null && a.motion.remaining < 0.4) : a.aim !== null, toEnemy, every: step.every, tight: stage !== null, hands,
+        lane: stage?.lane ?? patrol ?? shown, arrived: arrived || stage !== null, route: stage ? [] : route, trailSec: trail?.[i] ?? 0, knife: a.knife,
+        engaged: stage ? facing || (a.aim !== null && a.motion.remaining < 0.4) : a.aim !== null, toEnemy, every: step.every, tight: stage !== null, hands, unseen: step.unseen?.(i) ?? false,
         rush: Boolean(frame) || stage !== null || (m.roundPhase === 'execute' && unit.role !== 'LURKER') || m.roundPhase === 'postplant',
       };
       if (!first) a.motion.makeRoom(actors.filter((o, j) => o !== a && o.motion.lane && m.units[j]?.alive).map((o) => o.motion.at), dt);
