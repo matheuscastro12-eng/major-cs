@@ -351,8 +351,9 @@ export class ActorMotion implements ActorState {
   private wantedOffset(peek: number): { x: number; z: number } {
     const open = 1 - (1 - CLOSE_FORMATION) * clamp((this.travelled - 6) / 8, 0, 1);
     const loose = 1 - this.tight;
-    const x = (this.slot[0] * open + this.nudge.x) * loose;
-    const z = (this.slot[1] * open + this.nudge.z) * loose;
+    // No duelo marcado a formação some, o cotovelo não: sem ele o time inteiro cabe num ponto só.
+    const x = this.slot[0] * open * loose + this.nudge.x;
+    const z = this.slot[1] * open * loose + this.nudge.z;
     const side = this.peekAxis();
     const reach = peek * PEEK_M * (1 - 0.55 * this.tight);
     return { x: (x + side.x * reach) * this.metre, z: (z + side.z * reach) * this.metre };
