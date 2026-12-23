@@ -206,6 +206,41 @@ describe('ritmo do meio do round', () => {
     expect(checked).toBeGreaterThan(3);
   });
 
+  it('quem ia salvar e viu o último TR cair, com relógio de sobra, volta e desarma', () => {
+    let [free, lost] = [0, 0];
+    for (const id of ['de_nuke', 'de_mirage', 'de_inferno', 'de_ancient'] as MapId[]) {
+      const meta = metaOf(id);
+      for (const seed of [9, 11, 12, 13]) {
+        let watch = false;
+        play(id, seed * 7_919, meta, (m, before) => {
+          if (m.round !== before.round) watch = false;
+          if (m.c4State === 'planted' && alive(before, 'TR').length && !alive(m, 'TR').length && alive(m, 'CT').length && m.c4TimerSec >= 25) [watch, free] = [true, free + 1];
+          if (watch && m.c4State === 'exploded') [watch, lost] = [false, lost + 1];
+        });
+      }
+    }
+    expect(free).toBeGreaterThan(5);
+    expect(lost).toBe(0);
+  });
+
+  it('TR que guardou a arma com três a menos é caçado: o round não morre no relógio', () => {
+    let [saves, clock] = [0, 0];
+    for (const id of ['de_mirage', 'de_nuke'] as MapId[]) {
+      const meta = metaOf(id);
+      for (const seed of [1, 2, 3, 4, 5, 6]) {
+        let saving = false;
+        play(id, seed * 7_919 + 3, meta, (m, before) => {
+          if (m.round !== before.round) saving = false;
+          if (m.trSaving && !saving && alive(m, 'CT').length >= alive(m, 'TR').length + 3 && m.roundClockSec >= 30) [saving, saves] = [true, saves + 1];
+          if (saving && m.roundPhase === 'ended' && before.roundPhase !== 'ended' && m.roundLog.at(-1)!.reason === 'TEMPO') clock++;
+        });
+      }
+    }
+    expect(saves).toBeGreaterThan(8);
+    // Antes, 8 em 10 rounds assim acabavam no tempo com o TR intacto no spawn; caçando, metade.
+    expect(clock / saves).toBeLessThan(0.65);
+  });
+
   it('CT sem chance na retomada guarda a arma em vez de entrar para morrer', () => {
     const meta = metaOf('de_mirage');
     let saves = 0;

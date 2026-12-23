@@ -157,6 +157,23 @@ describe('movimento', () => {
   });
 });
 
+describe('espaço entre os corpos', () => {
+  it('no duelo marcado o time sai da formação, mas ninguém fica dentro do outro', () => {
+    const lane = mirage.nav.path('TSpawn', 'TopofMid');
+    const spot = { from: lane[0], to: lane[1], t: 0.6 };
+    const team = [0, 1, 2, 3].map((seed) => new ActorMotion(seed, mirage.nav, mirage.solids, mirage.metre));
+    team.forEach((a, i) => a.place(spot, team.slice(0, i).map((o) => o.at)));
+    const goal: MotionGoal = { lane: spot, arrived: true, route: [], trailSec: 0, knife: false, engaged: true, toEnemy: 12, rush: false, tight: true };
+    for (let f = 1; f <= 240; f++) {
+      for (const a of team) a.makeRoom(team.filter((o) => o !== a).map((o) => o.at), 1 / 60);
+      for (const a of team) a.step(goal, f / 60, 1 / 60);
+    }
+    let least = Infinity;
+    for (const [i, a] of team.entries()) for (const b of team.slice(i + 1)) least = Math.min(least, Math.hypot(a.at.x - b.at.x, a.at.z - b.at.z) / mirage.metre);
+    expect(least).toBeGreaterThan(0.6);
+  });
+});
+
 describe('câmera', () => {
   it('a mola chega ao alvo sem passar e pelo lado curto', () => {
     const spring = new AngleSpring();

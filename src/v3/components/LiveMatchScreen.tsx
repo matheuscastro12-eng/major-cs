@@ -8,7 +8,8 @@ import type {
 } from "../types";
 import * as E from "../engine/liveMatch";
 import * as S from "../engine/solo/soloCareer";
-import { advanceReel, REEL_STEP, skippedSeconds } from "../engine/highlightReel";
+import { advanceReel, nextRecording, prepareReel, REEL_STEP, skippedSeconds } from "../engine/highlightReel";
+import type { ReelTick } from "../engine/highlightReel";
 import { playerPhoto } from "../data/playerPhotos";
 import * as audio from "../audio/soundEngine";
 import Portrait, { Logo } from "./PlayerJerseyPortrait";
@@ -89,6 +90,10 @@ const readReelMode = () => {
   }
 };
 /** A partida espera uma decisão do usuário: o rolo dos melhores momentos não passa daqui. */
+/** Milissegundos de simulação do próximo round por passo da tela, com o round atual passando. */
+const REEL_AHEAD_MS = 4;
+/** O mesmo, com a tela parada esperando o rolo. */
+const REEL_HOLD_MS = 10;
 const needsUser = (m: LiveMatchState) => !!m.solo?.pending || !!M.clutchOffer(m);
 /** Quem está com as mãos na bomba agora, e quanto falta. */
 function bombWork(m: LiveMatchState) {
@@ -186,6 +191,8 @@ export default function Live({
     caster = useRef(new audio.CasterQueue()),
     // Segundos de jogo que ainda não viraram um passo do rolo.
     owed = useRef(0),
+    // Como a partida anda, para gravar o próximo rolo no tempo livre do navegador. Chega com o primeiro passo.
+    reelTick = useRef<ReelTick | null>(null),
     root = useRef<HTMLDivElement>(null),
     leaving = useRef<HTMLDialogElement>(null);
   const clip = m.highlights[0],
@@ -196,20 +203,32 @@ export default function Live({
       (own ? getClubById(home)?.primaryColor : m.opponent.primaryColor) ??
       "#ff6a1a",
     ownTeam = m.units.indexOf(star) < 5,
-    // Na solo o adesivo é do seu jogador; no técnico, do time inteiro.
-    own = m.solo ? star.id === m.solo.playerId : ownTeam,
-    sticker = useMemo(
-      () =>
-        (own && life
-          ? getEquippedSticker(life.stickers, star.weapon)
+    stickerOf = (unit: (typeof m.units)[number]) => {
+      // Na solo o adesivo é do seu jogador; no técnico, do time inteiro.
+      const team = m.units.indexOf(unit) < 5,
+        mine = m.solo ? unit.id === m.solo.playerId : team;
+      return (
+        (mine && life
+          ? getEquippedSticker(life.stickers, unit.weapon)
           : weaponSticker) ??
         B.defaultSticker(
-          star,
-          clubColor(ownTeam),
+          unit,
+          clubColor(team),
           m.venueContext?.arenaLabel ?? "Road to Major",
-        ),
+        )
+      );
+    },
+    sticker = useMemo(
+      () => stickerOf(star),
       // eslint-disable-next-line react-hooks/exhaustive-deps -- a partida muda 15x por segundo; o sticker só muda com o jogador, a arma e o inventário
       [weaponSticker, life?.stickers, star.id, star.weapon],
+    ),
+    // Os adesivos de todos: a cena prepara cada um antes de a câmera chegar no jogador.
+    armory = m.units.map((u) => u.id + u.weapon).join(),
+    stickerPool = useMemo(
+      () => m.units.map(stickerOf),
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- mesmo motivo: só muda com quem joga, as armas e o inventário
+      [weaponSticker, life?.stickers, armory],
     ),
     comeback = B.underdogComeback(m),
     heartbeat = replay ? 0 : B.clutchIntensity(m, onAir),
@@ -258,6 +277,29 @@ export default function Live({
   useEffect(() => {
     latest.current = { checkpoint, m: live };
   }, [checkpoint, live]);
+  // O próximo round dos melhores momentos é gravado no tempo ocioso entre os quadros, que é a maior parte de cada um.
+  useEffect(() => {
+    if (!reel || online) return;
+    const idle = window.requestIdleCallback?.bind(window);
+    // Os números de setTimeout e de requestIdleCallback são contagens separadas: cada um no seu.
+    let [timer, idler] = [0, 0];
+    const work = (left: number) => {
+      const tick = reelTick.current;
+      const done = !tick || prepareReel(nextRecording(latest.current.m), tick, left, needsUser);
+      // Pronto, espera um pouco antes de olhar de novo; gravando, volta no próximo intervalo livre.
+      if (done) timer = window.setTimeout(next, 250);
+      else next();
+    };
+    const next = () => {
+      if (idle) idler = idle((d) => work(Math.max(1, d.timeRemaining() - 2)), { timeout: 250 });
+      else timer = window.setTimeout(() => work(3), 16);
+    };
+    next();
+    return () => {
+      window.clearTimeout(timer);
+      if (idler) window.cancelIdleCallback(idler);
+    };
+  }, [reel, online]);
   useEffect(() => {
     const save = () => latest.current.checkpoint(latest.current.m);
     const timer = setInterval(save, 5000);
@@ -535,6 +577,7 @@ export default function Live({
           })
         }
         weaponSticker={sticker}
+        stickerPool={stickerPool}
         cosmetics={cosmetics}
         arenaAccentColor={accent}
         heartbeatIntensity={heartbeat}
@@ -559,14 +602,19 @@ export default function Live({
                     ? S.tickSoloMatch(x, solo.player, sec, meta)
                     : E.tickLiveMatch(x, sec, meta);
                 if (!reel) return set((x) => advance(x, dt));
+                // A velocidade já está nos passos: o rolo anda em segundos de jogo.
+                const tick = (y: LiveMatchState, sec: number) => advance(y, sec / y.speed);
+                reelTick.current = tick;
+                // O próximo round é gravado aos poucos enquanto este passa na tela; de uma vez, travava o quadro.
+                const upcoming = nextRecording(local);
+                const holding = upcoming === local;
+                // Sem rolo nenhum (começo da partida, volta de uma escolha), a tela espera a gravação em vez de travar.
+                if (!prepareReel(upcoming, tick, holding ? REEL_HOLD_MS : REEL_AHEAD_MS, needsUser) && holding) return;
                 owed.current += dt * m.speed;
                 const ticks = Math.floor(owed.current / REEL_STEP + 1e-6);
                 if (!ticks) return;
                 owed.current -= ticks * REEL_STEP;
-                // A velocidade já está nos passos: o rolo anda em segundos de jogo.
-                set((x) =>
-                  advanceReel(x, ticks, (y, sec) => advance(y, sec / y.speed), needsUser),
-                );
+                set((x) => advanceReel(x, ticks, tick, needsUser));
               }
         }
       />

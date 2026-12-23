@@ -29,7 +29,7 @@ const COUNTER_STRAFE = 39;
 /** Teto do passo de lado no tiro, em m/s: 0,34 do topo (83,5% dos tiros de rifle nas demos saem abaixo disto). */
 const SHOT_SIDE_SPEED = 1.94;
 /** Chance de agachar no spray pela ordem do tiro: 1º, 2º, do 3º em diante (demos: 15%, 19%, 34%). */
-const SPRAY_CROUCH = [0, 0.12, 0.3] as const;
+const SPRAY_CROUCH = [0, 0.12, 0.35] as const;
 /** Parte do tempo de espera parado agachado. */
 const IDLE_CROUCH = 0.18;
 /** Ritmo de shift (andar em silêncio) até esta distância do inimigo, em metros. */
@@ -53,6 +53,8 @@ const FORMATION_M = [[0, 0], [1.2, 0.5], [-1.15, 0.65], [0.7, -1.15], [-0.75, -1
 const CLOSE_FORMATION = 0.62;
 /** Dois corpos nunca ficam mais perto que isto por muito tempo, em metros. */
 const ELBOW_M = 0.95;
+/** Folga além do cotovelo em que o empurrão não some, em metros. */
+const ELBOW_SLACK_M = 0.4;
 /** Atrasado, aperta o passo até aqui: mais que isso parece câmera acelerada. Só quem ficou a mais de 15 m passa disso. */
 const HURRY = 1.5;
 /** Folga por cima da velocidade do corredor para abrir de lado, em m/s. O que passar disso é salto, não passo. */
@@ -262,18 +264,23 @@ export class ActorMotion implements ActorState {
   /** Abre espaço para os vizinhos: cresce enquanto houver aperto e some devagar. */
   makeRoom(others: readonly Point3[], dt: number): void {
     const { nudge, metre } = this;
-    const fade = Math.exp(-0.6 * dt);
-    nudge.x *= fade;
-    nudge.z *= fade;
+    let near = false;
     for (const o of others) {
       if (Math.abs(o.y - this.at.y) > metre) continue;
       const [dx, dz] = [(this.at.x - o.x) / metre, (this.at.z - o.z) / metre];
       const d = Math.hypot(dx, dz);
+      near ||= d < ELBOW_M + ELBOW_SLACK_M;
       if (d >= ELBOW_M) continue;
       // Um em cima do outro: cada um sai para o lado da sua formação.
       const [ux, uz] = d > 0.02 ? [dx / d, dz / d] : [Math.cos(this.seed * 2.4), Math.sin(this.seed * 2.4)];
       nudge.x += ux * (ELBOW_M - d) * 5 * dt;
       nudge.z += uz * (ELBOW_M - d) * 5 * dt;
+    }
+    // Com o vizinho logo ali, o empurrão fica: sumir e voltar a cada passo fazia os dois vibrarem no lugar.
+    if (!near) {
+      const fade = Math.exp(-0.6 * dt);
+      nudge.x *= fade;
+      nudge.z *= fade;
     }
     const size = Math.hypot(nudge.x, nudge.z);
     if (size > 1.3) {
@@ -409,8 +416,9 @@ export class ActorMotion implements ActorState {
   private wantedOffset(peek: number): { x: number; z: number } {
     const open = 1 - (1 - CLOSE_FORMATION) * clamp((this.travelled - 6) / 8, 0, 1);
     const loose = 1 - this.tight;
-    const x = (this.slot[0] * open + this.nudge.x) * loose;
-    const z = (this.slot[1] * open + this.nudge.z) * loose;
+    // No duelo marcado a formação some, o cotovelo não: sem ele o time inteiro cabe num ponto só.
+    const x = this.slot[0] * open * loose + this.nudge.x;
+    const z = this.slot[1] * open * loose + this.nudge.z;
     const side = this.peekAxis();
     const reach = peek * PEEK_M * (1 - 0.55 * this.tight);
     return { x: (x + side.x * reach) * this.metre, z: (z + side.z * reach) * this.metre };
@@ -584,7 +592,7 @@ export class ActorMotion implements ActorState {
     if (goal.knife || this.speed > SHOT_SIDE_SPEED || Math.abs(this.strafeRate) > SHOT_SIDE_SPEED / RUN_SPEED) return false;
     // No spray, o primeiro tiro sai em pé e o corpo desce em seguida. Nem todos agacham sempre.
     // Desce depois que o spray começa: sorteio por rajada, mais provável a cada tiro.
-    if (stop) return goal.toEnemy < 27 && motionHash(this.seed, this.burst) < SPRAY_CROUCH[Math.min(2, Math.max(0, this.shots - 1))];
+    if (stop) return motionHash(this.seed, this.burst) < SPRAY_CROUCH[Math.min(2, Math.max(0, this.shots - 1))];
     return goal.arrived && left < 0.4 && goal.toEnemy < 34 && motionHash(this.seed + 101, Math.floor(time / 5.2)) < IDLE_CROUCH;
   }
 
@@ -687,6 +695,19 @@ export class ActorMotion implements ActorState {
       return this.land(carried);
     }
     if (!carried && near - gap(spot) < (back ? STILL_M : PROGRESS_M) * this.metre && (still || this.holds(from))) {
+      // O passo do peek passou do ponto: anda só até a projeção do alvo no mesmo rumo. Recusar o passo inteiro deixava
+      // o pé parado num quadro e andando no seguinte, a cada dois quadros, segurando o ângulo.
+      const [sx, sz] = [spot.x - from.x, spot.z - from.z];
+      const span = sx * sx + sz * sz;
+      const t = span > 0 ? ((this.base.x + open.x - from.x) * sx + (this.base.z + open.z - from.z) * sz) / span : 0;
+      if (still && !back && t > 0 && t < 1) {
+        const c = { x: from.x + sx * t, y: from.y, z: from.z + sz * t };
+        const ground = this.standing(c);
+        if (near - gap(c) >= PROGRESS_M * this.metre && ground !== null && Math.abs(ground - this.at.y) <= this.body.step && pathClear(from, c, solids, thin)) {
+          this.swept.push([from, c]);
+          return this.land({ ...c, ground });
+        }
+      }
       this.offset = { x: from.x - this.base.x, z: from.z - this.base.z };
       return;
     }
@@ -767,6 +788,8 @@ const PATROL_SECONDS = 6.5;
 const PATROL_M = 5.5;
 /** Com inimigo mais perto que isto ninguém passeia: fica no ângulo. */
 const PATROL_CLEAR_M = 14;
+/** Quem acabou de ver o inimigo espera isto sem vê-lo antes de voltar a passear, em segundos. */
+const PATROL_RESUME_SECONDS = 2.5;
 
 /** Subida de caixa ou de balcão é passagem: quem para no meio dela fica no ar. */
 function canStand(nav: NavPaths, { from, to, t }: LanePosition, metre: number): boolean {
@@ -983,6 +1006,8 @@ export interface SquadActor extends ActorState {
   aim: { index: number; until: number } | null;
   /** Inimigo à vista que ele acompanha com a mira, ou -1. */
   spot: number;
+  /** Último instante (relógio da cena) com inimigo à vista. */
+  spottedAt: number;
   /** Encontro marcado: onde ele abre o ângulo, contra quem e até quando. */
   stage: { lane: LanePosition; foe: number; until: number } | null;
   /** Segundos parado no ponto combinado sem ver o adversário. */
@@ -1050,7 +1075,7 @@ export class SquadMotion {
     this.actors = Array.from({ length: count }, (_, i) => {
       const hand = new AimHand(i);
       return {
-      motion: new ActorMotion(i, nav, this.solids, metre), goal: null, hand, yaw: hand.yaw, pitch: hand.pitch, sawFor: 0, look: null, knife: false, aim: null, spot: -1, stage: null, blindFor: 0, track: new GoalTrack(nav), check: { window: -1, from: '', to: '', point: null },
+      motion: new ActorMotion(i, nav, this.solids, metre), goal: null, hand, yaw: hand.yaw, pitch: hand.pitch, sawFor: 0, look: null, knife: false, aim: null, spot: -1, spottedAt: -Infinity, stage: null, blindFor: 0, track: new GoalTrack(nav), check: { window: -1, from: '', to: '', point: null },
       crouching: false, crouch: 0, strafeRate: 0,
       };
     });
@@ -1064,6 +1089,7 @@ export class SquadMotion {
       a.motion.lane = null;
       a.goal = a.look = a.aim = a.stage = null;
       a.spot = -1;
+      a.spottedAt = -Infinity;
       a.sawFor = a.blindFor = 0;
       a.knife = false;
       a.track.reset();
@@ -1275,7 +1301,9 @@ export class SquadMotion {
       // Viu o outro, planta o pé. Perdeu de vista, volta a abrir.
       const facing = stage !== null && this.inView(a.motion.at, actors[stage.foe].motion.at);
       const hands = !frame && !a.aim && (unit.id === m.defuserId || (m.c4State === 'carried' && unit.hasC4 && (m.plantProgressSec ?? 0) > 0));
-      const waiting = !hands && !frame && !stage && arrived && !a.aim && a.spot < 0 && toEnemy > PATROL_CLEAR_M && (m.roundPhase === 'setup' || (m.roundPhase === 'execute' && unit.side === 'CT'));
+      // Passear tira o inimigo da vista e perder a vista manda passear: sem a espera os dois se alternavam e o pé ia e voltava.
+      if (a.spot >= 0) a.spottedAt = time;
+      const waiting = !hands && !frame && !stage && arrived && !a.aim && a.spot < 0 && time - a.spottedAt > PATROL_RESUME_SECONDS && toEnemy > PATROL_CLEAR_M && (m.roundPhase === 'setup' || (m.roundPhase === 'execute' && unit.side === 'CT'));
       const patrol = waiting ? patrolLane(goal.to, anglesOf(m.mapId, unit, nav, m.targetSite, false), nav, metre, time, i) : null;
       const motionGoal: MotionGoal = {
         lane: stage?.lane ?? patrol ?? shown, arrived: arrived || stage !== null, route: stage ? [] : route, trailSec: trail?.[i] ?? 0, knife: a.knife,

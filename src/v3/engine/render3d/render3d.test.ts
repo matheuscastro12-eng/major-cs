@@ -125,6 +125,38 @@ describe('efeitos', () => {
     fx.dispose();
   });
 
+  it('o véu da fumaça vai até onde os tufos tapam a tela', () => {
+    const fx = new CombatEffects({ quality: 'high', metre: 1 });
+    fx.setSmokes([{ id: 'Jungle', at: v(0, 0, 0) }]);
+    for (let i = 0; i < 90; i++) fx.update(1 / 60, eye);
+    // Medido nos tufos desenhados (raio 3,6 m), olhando de lado na altura do peito: a 3,6 m do centro a vista fica 97% tapada, a 4 m, 80%; a 5 m, 4%.
+    expect(fx.veilAt(v(0, 1.2, 3.6))).toBeGreaterThan(0.35);
+    expect(fx.veilAt(v(0, 1.2, 4))).toBeGreaterThan(0.35);
+    expect(fx.veilAt(v(0, 1.2, 5))).toBeLessThan(0.35);
+    // Quem está a 3,6 m do centro não está dentro dela: o véu é para a lente, não para o jogador.
+    expect(fx.smokeAt(v(0, 1.2, 3.6))).toBeLessThan(0.1);
+    fx.dispose();
+  });
+
+  it('o molotov acende o chão em volta e não tinge a rua de laranja', () => {
+    for (const metre of [0.77, 1.3]) {
+      const fx = new CombatEffects({ quality: 'low', metre });
+      fx.setFire(v(0, 0, 0));
+      for (let i = 0; i < 60; i++) fx.update(1 / 60, eye);
+      const light = (fx as unknown as { fireLight: THREE.PointLight }).fireLight;
+      // A conta de luz pontual do three.js: intensidade / d^decay, com a janela que zera no alcance.
+      const at = (m: number) => {
+        const d = m * metre;
+        const window = light.distance > 0 ? Math.max(0, 1 - (d / light.distance) ** 4) ** 2 : 1;
+        return (light.intensity / d ** light.decay) * window;
+      };
+      // O céu na sombra é ~1,5 em todos os mapas: a 2 m o fogo ainda aparece, a 7 m já não manda na cor da parede.
+      expect(at(2)).toBeGreaterThan(2.5);
+      expect(at(7)).toBeLessThan(0.5);
+      fx.dispose();
+    }
+  });
+
   it('tiro, molotov e arremesso começam e terminam', () => {
     const fx = new CombatEffects({ quality: 'low' });
     const land = vi.fn();

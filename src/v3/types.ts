@@ -452,6 +452,8 @@ export interface LiveMatchState {
   defuseTaps?: number;
   /** O TR desistiu do round e guarda as armas. */
   trSaving?: boolean;
+  /** Dois CTs saíram para caçar o TR que guardou a arma. */
+  ctHunting?: boolean;
   /** A retomada parou de esperar os companheiros. */
   retakeGo?: boolean;
   /** Segundo do round em que cada lado para de respeitar a mira do outro e abre os ângulos. */

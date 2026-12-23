@@ -457,6 +457,28 @@ describe('equilíbrio', () => {
   });
 });
 
+describe('os dois bombs', () => {
+  // A Nuke ainda planta menos no B: o TR sangra no Outside antes da execução, e um ajuste de duelo não resolve isso.
+  it.each(MAP_IDS.filter((id) => id !== 'de_nuke'))('%s: as execuções do A e do B plantam na mesma proporção', (id) => {
+    const tries = { A: 0, B: 0 };
+    const plants = { A: 0, B: 0 };
+    for (let seed = 0; seed < 12; seed++) {
+      let m: LiveMatchState = { ...roundOne(id, seed * 613 + 5), userMorale: 70 };
+      m = { ...m, units: m.units.map((u) => ({ ...u, skill: 85 })) };
+      let site: 'A' | 'B' | null = null;
+      for (let t = 0; t < 6000 && !m.finished; t++) {
+        const before = m;
+        m = tickLiveMatch(m, 1, metaOf(id));
+        if (before.roundPhase === 'setup' && m.roundPhase === 'execute') tries[(site = m.targetSite)]++;
+        if (site && before.c4State === 'carried' && m.c4State === 'planted') plants[site]++;
+        if (m.round !== before.round) site = null;
+      }
+    }
+    // Com 12 partidas, cada bomb tem uns 130 rounds: 12 pontos cobrem o ruído. Antes do ajuste, a Dust2 plantava 42% no A e 72% no B.
+    expect(Math.abs(plants.A / tries.A - plants.B / tries.B)).toBeLessThan(0.12);
+  }, 60_000);
+});
+
 describe('timeout tático', () => {
   it('troca granadas, destinos, bônus e moral, e retoma a partida', () => {
     const before = { ...roundOne(), paused: true };

@@ -594,6 +594,22 @@ function saveLostRound(m: LiveMatchState): void {
   for (const u of team) setRoute(u, m.mapId, ['TSpawn']);
 }
 
+/** Relógio mínimo, em segundos, para o CT sair caçando quem guardou a arma. */
+const HUNT_CLOCK_SEC = 25;
+
+/**
+ * Três ou mais a mais e o TR escondido para salvar: dois CTs vão varrer até o spawn dele. Sem isso o round morria no
+ * relógio com o TR intacto, e a arma que o CT deixou de tirar volta no round seguinte.
+ */
+function huntSavers(m: LiveMatchState): void {
+  if (!m.trSaving || m.ctHunting || m.quickCall?.side === 'CT' || m.roundClockSec < HUNT_CLOCK_SEC) return;
+  const [tr, ct] = [alive(m, 'TR').length, alive(m, 'CT')];
+  if (!tr || ct.length < tr + 3) return;
+  m.ctHunting = true;
+  const hunters = ct.filter((u) => !inContact(m, u)).sort((a, b) => metresTo(m, a, 'TSpawn') - metresTo(m, b, 'TSpawn')).slice(0, 2);
+  for (const u of hunters) setRoute(u, m.mapId, ['TSpawn']);
+}
+
 /** Chance de quem busca a primeira briga ser o CT, avançando atrás de informação. */
 const CT_PUSH = 0.35;
 
@@ -746,6 +762,8 @@ function holdSite(m: LiveMatchState, site: 'A' | 'B', turn = 0): void {
 
 /** Spawn a menos que isto do bomb plantado não esconde ninguém: o TR que guarda a entrada está ali (o A da Ancient). */
 const HIDE_CLEAR_M = 40;
+/** Folga mínima no relógio, em segundos, para quem ia salvar voltar e desarmar. */
+const RESUME_SPARE_SEC = 1.5;
 /** Para onde vai o CT que guarda a arma: o spawn, ou o outro bomb se o spawn estiver colado na bomba. */
 function hideout(m: LiveMatchState): string {
   const site = m.c4Site;
@@ -769,6 +787,19 @@ function abandonRetake(m: LiveMatchState, site: string): void {
   for (const u of alive(m, 'CT')) {
     if (inContact(m, u) || metresTo(m, u, site) < REGROUP_M || (u.route.at(-1) ?? nodeOf(u)) === hideout(m)) continue;
     setRoute(u, m.mapId, [hideout(m)]);
+  }
+}
+
+/**
+ * A conta virou a favor de quem ia salvar (abateu no caminho, o TR caiu para a bomba): volta para desarmar se o
+ * relógio ainda deixa. Ir embora com a bomba de graça no chão entrega o round.
+ */
+function resumeRetake(m: LiveMatchState, site: string): void {
+  if (m.quickCall?.side === 'CT' || hopelessRetake(m)) return;
+  const hide = hideout(m);
+  for (const u of alive(m, 'CT')) {
+    const leaving = (u.route.at(-1) ?? nodeOf(u)) === hide;
+    if (leaving && !inContact(m, u) && defuseSpare(m, u, site) >= RESUME_SPARE_SEC) setRoute(u, m.mapId, [site]);
   }
 }
 
@@ -1071,6 +1102,7 @@ function startRound(m: LiveMatchState, rng: Rng, orders: RoundOrders = {}): void
   m.defuseTaps = 0;
   m.retakeGo = false;
   m.trSaving = false;
+  m.ctHunting = false;
   m.shuffleInSec = 16 + tacticsRng() * 8;
   // O CT que avança escolhe a própria hora, em geral depois.
   m.braveAtSec = { TR: sampleFirstContact(m.mapId, tacticsRng), CT: sampleFirstContact(m.mapId, tacticsRng) * 1.3 };
@@ -1372,7 +1404,7 @@ function registerKill(
  * estes valores foram medidos em simulação com times iguais para o TR vencer perto de 50 − ctBias %.
  */
 const SIDE_CORRECTION: Record<MapId, number> = {
-  de_mirage: .13, de_inferno: .19, de_dust2: .05, de_ancient: .1, de_anubis: .135, de_nuke: .255, de_train: .185,
+  de_mirage: .13, de_inferno: .19, de_dust2: .19, de_ancient: .22, de_anubis: .135, de_nuke: .255, de_train: .2,
 };
 
 /**
@@ -1384,6 +1416,18 @@ const HOLDER_LOGIT: Record<MapId, number> = {
 };
 const holderEdge = (m: LiveMatchState): number =>
   (m.c4State === 'planted' ? 1 : m.roundPhase === 'execute' ? -1 : 0) * HOLDER_LOGIT[m.mapId];
+
+/**
+ * O caminho até cada bomb não pesa igual: em vários mapas uma execução plantava quase o dobro da outra.
+ * O alvo já sai da divisão de plants das demos, então as duas precisam plantar na mesma proporção.
+ * Em logit a favor do TR na execução de cada bomb, medido em simulação até as duas plantarem como as demos.
+ */
+const SITE_LOGIT: Record<MapId, Record<'A' | 'B', number>> = {
+  de_mirage: { A: 0, B: 0 }, de_inferno: { A: -.5, B: .5 }, de_dust2: { A: .9, B: -.9 }, de_ancient: { A: -.6, B: .6 },
+  de_anubis: { A: 0, B: 0 }, de_nuke: { A: 0, B: 0 }, de_train: { A: -.35, B: .35 },
+};
+const siteEdge = (m: LiveMatchState): number =>
+  m.roundPhase === 'execute' && m.c4State === 'carried' ? SITE_LOGIT[m.mapId][m.targetSite] : 0;
 
 /**
  * Vantagem do usuário em logit, por duelo. Os fatores foram medidos em simulação: um plano de +8%
@@ -1446,7 +1490,7 @@ function duel(m: LiveMatchState, tr: LiveUnit, ct: LiveUnit, d: number, throughS
     + (WEAPONS[tr.weapon].power - WEAPONS[ct.weapon].power) * 1.8
     // Quem espera parado acerta primeiro.
     + (tr.progress < 1 ? -HOLD_LOGIT : HOLD_LOGIT) - (ct.progress < 1 ? -HOLD_LOGIT : HOLD_LOGIT)
-    - SIDE_CORRECTION[m.mapId] + holderEdge(m) + (isPistolRound(m.round) ? PISTOL_LOGIT : 0)
+    - SIDE_CORRECTION[m.mapId] + holderEdge(m) + siteEdge(m) + (isPistolRound(m.round) ? PISTOL_LOGIT : 0)
     + ((tr.tilt - ct.tilt) / 100) * TILT_LOGIT
     + (m.userSide === 'TR' ? 1 : -1) * (userEdge(m) + (teamworkEdge(m, m.teamwork, mine, enemy) / 100) * 1.6 + ultimateEdge(m, mine, enemy, throughSmoke));
   // Quem está com as mãos na bomba não atira de volta.
@@ -1532,6 +1576,9 @@ function handsOnBomb(m: LiveMatchState): LiveUnit | undefined {
 }
 
 const defuseTime = (u: LiveUnit) => (u.hasKit ? DEFUSE_SECONDS.kit : DEFUSE_SECONDS.bare);
+/** Segundos que sobram se ele correr agora para a bomba e desarmar sem parar. Negativo = não dá. */
+const defuseSpare = (m: LiveMatchState, u: LiveUnit, site: string) =>
+  m.c4TimerSec - metresTo(m, u, site) / RUN_SPEED - defuseTime(u) + (u.id === m.defuserId ? m.defuseProgressSec : 0);
 
 /** Quem chega primeiro na retomada espera o segundo do lado de fora, enquanto a bomba deixar. Devolve quem fica parado. */
 function regroupRetake(m: LiveMatchState): LiveUnit[] {
@@ -1564,7 +1611,7 @@ function updateDefuse(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng): v
   };
   m.defuseHoldSec = Math.max(0, (m.defuseHoldSec ?? 0) - dt);
   // Sem tempo nem para o mais adiantado: larga a bomba e salva a arma.
-  const spare = (u: LiveUnit) => m.c4TimerSec - metresTo(m, u, site) / RUN_SPEED - defuseTime(u) + (u.id === m.defuserId ? m.defuseProgressSec : 0);
+  const spare = (u: LiveUnit) => defuseSpare(m, u, site);
   if (m.retakeAtC4Sec === null && team.every((u) => spare(u) < -0.3)) {
     drop();
     const hide = hideout(m);
@@ -1636,6 +1683,7 @@ function updateObjective(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng)
   if (m.retakeAtC4Sec === null && !isSaving(m, 'CT')) {
     const site = siteLandmark(m.mapId, m.c4Site);
     abandonRetake(m, site);
+    resumeRetake(m, site);
     const onIt = alive(m, 'CT').some((u) => nodeOf(u) === site || u.route.includes(site));
     const idle = alive(m, 'CT').filter((u) => u.progress >= 1 && !u.route.length && nodeOf(u) !== hideout(m) && !inContact(m, u));
     if (!onIt) for (const u of idle) setRoute(u, m.mapId, [site]);
@@ -1737,7 +1785,10 @@ function step(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng): void {
     if (m.roundClockSec <= m.executeAtClockSec) beginExecute(m);
   }
   const careful = m.roundPhase === 'setup' ? respectAngles(m, meta) : [];
-  if (m.roundPhase === 'execute') saveLostRound(m);
+  if (m.roundPhase === 'execute') {
+    saveLostRound(m);
+    huntSavers(m);
+  }
   let waiting: LiveUnit[] = m.roundPhase === 'postplant' ? regroupRetake(m) : [];
   if (m.roundPhase === 'execute') {
     if (!m.ctRotated && m.roundClockSec <= m.executeAtClockSec - ctRotationDelay(m.mapId, m.targetSite)) {

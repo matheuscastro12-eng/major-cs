@@ -37,6 +37,7 @@ import { GRENADE_MODEL, ViewmodelRig, WEAPON_MODEL_IDS, weaponFeel, WeaponLibrar
 import { warmInSlices, withCap } from './warmup.ts';
 import type { WarmItem, Warmup } from './warmup.ts';
 import type { ViewmodelCosmetics, WeaponSticker } from './weapons3d.ts';
+import { stickerKey } from './stickers.ts';
 
 export interface SceneProps {
   match: LiveMatchState;
@@ -51,6 +52,8 @@ export interface SceneProps {
   onImpact?: (victimId: string | null, hp: number) => void;
   grafites: readonly MapGraffiti[];
   weaponSticker: WeaponSticker | null;
+  /** Adesivos que podem aparecer na partida. Cada um sobe para a placa antes de a câmera chegar no dono. */
+  stickerPool?: readonly WeaponSticker[];
   /** Luvas e faca do usuário. Só aparecem quando a câmera está num jogador dele. */
   cosmetics?: ViewmodelCosmetics | null;
   arenaAccentColor: string | null;
@@ -90,6 +93,10 @@ export class WebGL2Unavailable extends Error {}
 
 const COLOR = { TR: 0xe3b23c, CT: 0x4c8dff } as const;
 const ADVANCE_INTERVAL = 1 / 15;
+/** Teto da espera pelos shaders antes de tirar a tela de carregamento. */
+const PRECOMPILE_LIMIT_MS = 6000;
+/** Espera máxima por um corte de câmera antes de trocar a resolução. */
+const SCALE_DEFER_MS = 2500;
 /** Unidades do Source por metro. */
 const SOURCE_UNIT_M = 0.0254;
 /** Quem jogou a flash já virou o rosto. */
@@ -219,6 +226,8 @@ export function createMatchScene(
   const context = canvas.getContext('webgl2', { antialias: true, alpha: false, stencil: true, powerPreference: 'high-performance' });
   if (!context) throw new WebGL2Unavailable('WebGL2 indisponível');
   const renderer = new THREE.WebGLRenderer({ canvas, context, antialias: true });
+  // Em produção, ler o log do programa no primeiro uso força o quadro a esperar a compilação. O erro de shader aparece no dev.
+  renderer.debug.checkShaderErrors = import.meta.env.DEV;
   const quality = window.innerWidth < 760 || (navigator.hardwareConcurrency ?? 8) <= 4 ? 'low' : 'high';
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const governor = new ResolutionGovernor();
@@ -282,21 +291,25 @@ export function createMatchScene(
   scene.add(wall.group);
 
   // ── Arma na mão, em cena própria para nunca atravessar a parede ──
+  // Duas bibliotecas: a da mão e a das armas dos outros. Um material só nas duas cenas trocava de programa duas vezes por
+  // quadro (uma tem neblina e luz de estúdio, a outra não) e o three refazia os parâmetros do shader de cada um a cada troca.
   const library = new WeaponLibrary();
+  const handLibrary = new WeaponLibrary();
+  const weaponSurfaces = () => [...library.surfaces(), ...handLibrary.surfaces()];
   const pmrem = new THREE.PMREMGenerator(renderer);
   const skyScene = new THREE.Scene();
   skyScene.add(createSkyDome(mapId, 50));
   let reflection: THREE.WebGLRenderTarget = pmrem.fromScene(skyScene, 0.03, 1, 200);
   disposeTree(skyScene);
-  // Metal sem reflexo fica preto. O material é o mesmo na mão e nas armas dos outros.
-  for (const m of library.surfaces()) m.envMap = reflection.texture;
+  // Metal sem reflexo fica preto.
+  for (const m of weaponSurfaces()) m.envMap = reflection.texture;
   const viewScene = new THREE.Scene();
   viewScene.environment = reflection.texture;
   const viewCamera = new THREE.PerspectiveCamera(VIEWMODEL_FOV, 1, 0.01, 10);
   const viewSun = new THREE.DirectionalLight(theme.sun.color, theme.sun.intensity);
   viewSun.position.set(...MAP_SUN_DIRECTION[mapId]);
   const viewSky = new THREE.HemisphereLight(theme.ambient.sky, theme.ambient.ground, theme.ambient.intensity);
-  const viewmodel = new ViewmodelRig(library);
+  const viewmodel = new ViewmodelRig(handLibrary);
   // Luz de estúdio presa à câmera: o recheio abre o lado escuro e a contraluz desenha a borda, para onde quer que ele olhe.
   const viewFill = new THREE.DirectionalLight(0xfff1dc, 2.6);
   const viewRim = new THREE.DirectionalLight(0xcfe2ff, 2.2);
@@ -311,7 +324,7 @@ export function createMatchScene(
   /** Depois do `onReady`: o que chega tarde compila em paralelo antes de aparecer. */
   let released = false;
   const useReflection = (texture: THREE.Texture) => {
-    for (const m of library.surfaces()) m.envMap = texture;
+    for (const m of weaponSurfaces()) m.envMap = texture;
     scene.environment = viewScene.environment = texture;
   };
   loading.push(loadSkyHdr(skyPhoto.hdr).then(async (hdr) => {
@@ -409,7 +422,14 @@ export function createMatchScene(
 
   // ── Jogadores ──
   // Os jogadores não recebem a própria sombra: nessa resolução ela viraria acne no corpo.
-  const models = new PlayerModels({ ...env.lightUniforms, uActorShadowOn: { value: 0 } }, library);
+  // O soldado que baixou depois da tela pronta entra no próximo corte, com as texturas já na placa:
+  // trocar no meio do plano subia quatro 2048x1024 e ligava um shader novo no mesmo quadro.
+  // Antes do `onReady` ele troca na hora: o `prepare` compila depois e espera os programas pararem de nascer.
+  let lateSoldier: { materials: THREE.Material[]; swap: () => void; at: number } | null = null;
+  const models = new PlayerModels({ ...env.lightUniforms, uActorShadowOn: { value: 0 } }, library, (materials, swap) => {
+    if (released) lateSoldier = { materials, swap, at: 0 };
+    else swap();
+  });
   const actorShadow = new ActorShadowPass(env.sun.position.clone().sub(env.sun.target.position), metre, quality, env.lightUniforms);
   const contactDiscs: THREE.Mesh[] = [];
   const people = new THREE.Group();
@@ -449,10 +469,12 @@ export function createMatchScene(
 
   // ── Observador automático ──
   const callouts = new Map(positions.calloutLabels.map(([name, label]) => [name, label] as const));
+  const hazeAt = new THREE.Vector3();
   const director = new BroadcastDirector({
     solids, metre,
     places: Object.keys(meta.landmarks).map((name) => ({ name: callouts.get(name) ?? name.replace(/([a-z])([A-Z])/g, '$1 $2').toUpperCase(), at: nav.node(name) })),
     clear: (a, b) => mapRay.hit(a, b) === null,
+    haze: (at) => effects.veilAt(hazeAt.set(at.x, at.y, at.z)),
   });
   let told: DirectorSnapshot | null = null;
   /** Disparos e granadas deste quadro, para o diretor. */
@@ -901,6 +923,43 @@ export function createMatchScene(
   let view: CameraView | null = null;
   let blend = 1;
   let ready = false;
+  /** Sobe as texturas de uma vez. O compile só liga os shaders: sem isto cada textura subia no primeiro quadro em que aparecia. */
+  const upload = (materials: Iterable<THREE.Material>) => {
+    for (const m of materials) for (const value of Object.values(m)) if (value instanceof THREE.Texture) renderer.initTexture(value);
+  };
+  /** Compila também o que está escondido agora (o three só percorre o visível) e espera o driver, com teto para não prender a tela. */
+  const precompile = (root: THREE.Object3D, lens: THREE.Camera): Promise<unknown> => {
+    const hidden: THREE.Object3D[] = [];
+    const materials = new Set<THREE.Material>();
+    root.traverse((o) => {
+      if (!o.visible) { hidden.push(o); o.visible = true; }
+      for (const m of [(o as Partial<THREE.Mesh>).material ?? []].flat()) materials.add(m);
+    });
+    upload(materials);
+    const done = renderer.compileAsync(root, lens).catch(() => undefined);
+    for (const o of hidden) o.visible = false;
+    return Promise.race([done, new Promise((wait) => setTimeout(wait, PRECOMPILE_LIMIT_MS))]);
+  };
+  // Cada jogador tem o próprio adesivo: desenhar e subir o canvas no corte custava de 10 a 20 ms, a cada troca de câmera.
+  const stickersUp = new Set<string>();
+  let stickerPool: readonly WeaponSticker[] | undefined;
+  /** Sobe para a placa os adesivos que ainda não subiram, no máximo `limit` por vez. */
+  const warmStickers = (limit: number): Promise<unknown> => {
+    const pool = getProps().stickerPool;
+    if (pool === stickerPool) return Promise.resolve();
+    const fresh = [...new Map((pool ?? []).map((s) => [stickerKey(s), s])).entries()].filter(([key]) => !stickersUp.has(key)).slice(0, limit);
+    if (fresh.length < limit) stickerPool = pool;
+    if (!fresh.length) return Promise.resolve();
+    fresh.forEach(([key]) => stickersUp.add(key));
+    const decals = handLibrary.stickerDecals(fresh.map(([, s]) => s));
+    for (const d of decals) if ((d.material as THREE.MeshStandardMaterial).map) renderer.initTexture((d.material as THREE.MeshStandardMaterial).map!);
+    const rack = new THREE.Group();
+    rack.add(...decals);
+    viewScene.add(rack);
+    const done = renderer.compileAsync(rack, viewCamera, viewScene).catch(() => undefined);
+    viewScene.remove(rack);
+    return done;
+  };
   const eyeHeight = { value: EYE_HEIGHT_M };
   let deathDrop = 0;
   const body = new CameraBody();
@@ -1139,7 +1198,7 @@ export function createMatchScene(
     viewRim.position.set(0.8, 0.9, -0.55).applyQuaternion(camera.quaternion);
     viewScene.environmentIntensity = (0.95 + 0.6 * sky) * gain;
     // envMap direto no material ignora environmentIntensity.
-    for (const material of library.surfaces()) material.envMapIntensity = viewScene.environmentIntensity;
+    for (const material of weaponSurfaces()) material.envMapIntensity = viewScene.environmentIntensity;
   }
 
   /** De cima, todos os nomes e os bombsites. De perto, nome e vida de quem o X-Ray mostra; sem ele, só na câmera de canto. */
@@ -1232,6 +1291,8 @@ export function createMatchScene(
   };
   // Trocar o tamanho apaga o canvas: fica para o começo do próximo quadro, antes de desenhar, senão a tela pisca preto.
   let resizeDue = false;
+  /** Quando o governador pediu outra resolução; 0 sem pedido. */
+  let scaleDueAt = 0;
   const observer = new ResizeObserver(() => { resizeDue = true; });
   observer.observe(host);
   resize();
@@ -1281,7 +1342,8 @@ export function createMatchScene(
       source = shown = null;
       if (props.replay && !clip) props.onReplayEnd?.();
     }
-    const running = clip !== null || (!props.match.paused && (!props.match.finished || flying.length > 0));
+    // Atrás da tela de carregamento a partida espera: ninguém perde o começo do round.
+    const running = ready && (clip !== null || (!props.match.paused && (!props.match.finished || flying.length > 0)));
     if (running) {
       time += dt;
       clock += dt;
@@ -1332,6 +1394,17 @@ export function createMatchScene(
     updateCamera(m, dt);
     cullActors();
     syncViewmodel(m, step);
+    // O que trava um quadro fica para o corte de câmera, onde a tela já muda de uma vez. Sem corte, vai depois de um tempo.
+    if (lateSoldier && ready && (justCut || now - (lateSoldier.at ||= now) > SCALE_DEFER_MS * 3)) {
+      upload(lateSoldier.materials);
+      lateSoldier.swap();
+      lateSoldier = null;
+    }
+    // Trocar a resolução realoca o canvas.
+    if (scaleDueAt && (justCut || now - scaleDueAt > SCALE_DEFER_MS)) {
+      scaleDueAt = 0;
+      resizeDue = true;
+    }
     justCut = false;
     env.update(step, time);
     effects.update(step, camera.position);
@@ -1375,16 +1448,17 @@ export function createMatchScene(
       void prepare();
     } else if (gate) {
       gate.programs = renderer.info.programs?.length ?? 0;
-    }
-    // Trocar o tamanho no meio de uma gravação cortaria o vídeo.
-    if (!recording && governor.frame(gap, performance.now() - began)) resizeDue = true;
+    } else if (released) void warmStickers(1);
+    // Trocar o tamanho no meio de uma gravação cortaria o vídeo. Os quadros da tela de carregamento não contam.
+    if (released && !recording && governor.frame(gap, performance.now() - began)) scaleDueAt ||= now;
   }
 
   /** Enquanto a tela de carregamento espera: quantos programas já existiam no último quadro. */
   let gate: { programs: number } | null = null;
   let warm: Warmup | null = null;
   const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-  const compileAll = () => Promise.all([renderer.compileAsync(scene, camera), renderer.compileAsync(viewScene, viewCamera)]);
+  /** Compila as duas cenas (o escondido também, via `precompile`, que já sobe as texturas). */
+  const compileAll = () => Promise.all([precompile(scene, camera), precompile(viewScene, viewCamera)]);
 
   /**
    * Antes do `onReady`, com teto de READY_CAP_MS: compila em paralelo tudo que está na cena (clarão, risco de
@@ -1395,7 +1469,20 @@ export function createMatchScene(
     const start = performance.now();
     const left = () => Math.max(0, READY_CAP_MS - (performance.now() - start));
     gate = { programs: renderer.info.programs?.length ?? 0 };
-    await withCap(Promise.all([compileAll(), Promise.allSettled(loading)]), left());
+    // As fotos do mapa chegam depois do primeiro quadro; subir no meio do round travava até 200 ms.
+    loading.push(env.photos.then((photos) => { if (!disposed) photos.forEach((t) => renderer.initTexture(t)); }));
+    // Toda superfície de arma, na mão e no chão: a granada ou a faca que ainda não apareceu ligava um shader novo no meio do round.
+    const plane = new THREE.PlaneGeometry();
+    const racks = ([[scene, library], [viewScene, handLibrary]] as const).map(([root, shelf]) => {
+      const rack = new THREE.Group();
+      for (const m of shelf.surfaces()) rack.add(new THREE.Mesh(plane, m));
+      root.add(rack);
+      return rack;
+    });
+    const first = Promise.all([compileAll(), warmStickers(Infinity)]);
+    racks.forEach((rack) => rack.removeFromParent());
+    plane.dispose();
+    await withCap(Promise.all([first, Promise.allSettled(loading)]), left());
     let seen = gate.programs;
     let since = performance.now();
     while (!disposed && left() > 0 && performance.now() - since < 250) {
@@ -1425,8 +1512,8 @@ export function createMatchScene(
     for (const id of WEAPON_MODEL_IDS) {
       items.push(() => renderer.compileAsync(library.create(id).group, camera, scene));
       for (const side of ['TR', 'CT'] as const) {
-        items.push(() => renderer.compileAsync(library.create(id, { hands: side }).group, viewCamera, viewScene));
-        if (weaponSticker || cosmetics) items.push(() => renderer.compileAsync(library.create(id, { hands: side, sticker: weaponSticker, cosmetics }).group, viewCamera, viewScene));
+        items.push(() => renderer.compileAsync(handLibrary.create(id, { hands: side }).group, viewCamera, viewScene));
+        if (weaponSticker || cosmetics) items.push(() => renderer.compileAsync(handLibrary.create(id, { hands: side, sticker: weaponSticker, cosmetics }).group, viewCamera, viewScene));
       }
     }
     return items;
@@ -1502,6 +1589,7 @@ export function createMatchScene(
       disposeTree(scene);
       disposeTree(viewScene);
       library.dispose();
+      handLibrary.dispose();
       for (const s of Object.values(sideMaterials)) Object.values(s).forEach((material) => material.dispose());
       reflection.dispose();
       pmrem.dispose();

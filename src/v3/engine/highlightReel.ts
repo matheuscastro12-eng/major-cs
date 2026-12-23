@@ -63,23 +63,67 @@ export function reelWindows(states: readonly LiveMatchState[]): [number, number]
   return merged;
 }
 
-function record(from: LiveMatchState, tick: ReelTick, stop: (m: LiveMatchState) => boolean): Spot {
-  const states = [from];
-  let m = from;
-  while (states.length < MAX_TICKS && !m.finished) {
+/** Rolo em gravação: os estados já simulados e se a gravação acabou. */
+interface Draft { states: LiveMatchState[]; done: boolean }
+const drafts = new WeakMap<LiveMatchState, Draft>();
+
+/** Simula o rolo que começa em `from` até acabar ou até `deadline` (performance.now). */
+function draw(from: LiveMatchState, tick: ReelTick, stop: (m: LiveMatchState) => boolean, deadline = Infinity): Draft {
+  let draft = drafts.get(from);
+  if (!draft) {
+    draft = { states: [from], done: false };
+    drafts.set(from, draft);
+  }
+  const { states } = draft;
+  // Confere o relógio a cada poucos passos: performance.now também custa.
+  for (let step = 0; !draft.done; step++) {
+    if (step % 8 === 7 && performance.now() > deadline) return draft;
+    const m = states[states.length - 1];
+    if (states.length >= MAX_TICKS || m.finished) {
+      draft.done = true;
+      break;
+    }
     const next = tick(m, REEL_STEP);
     // Parada: a partida espera alguém. O rolo termina aqui e a tela mostra este instante.
-    if (next === m) break;
+    if (next === m) {
+      draft.done = true;
+      break;
+    }
     states.push(next);
-    if (next.round !== m.round || stop(next)) break;
-    m = next;
+    if (next.round !== m.round || stop(next)) draft.done = true;
   }
+  return draft;
+}
+
+function record(from: LiveMatchState, tick: ReelTick, stop: (m: LiveMatchState) => boolean): Spot {
+  const { states } = draw(from, tick, stop);
+  drafts.delete(from);
   const shown = states.map(() => false);
   for (const [a, b] of reelWindows(states)) shown.fill(true, a, b + 1);
   // O último estado é o começo do próximo round, o fim da partida ou uma decisão: sempre passa pela tela.
   shown[states.length - 1] = true;
   states.forEach((state, index) => spots.set(state, { states, shown, index }));
   return spots.get(from)!;
+}
+
+/** O estado a partir do qual o rolo vai precisar gravar de novo: o fim do rolo atual, ou o próprio estado fora de rolo. */
+export function nextRecording(m: LiveMatchState): LiveMatchState {
+  const spot = spots.get(m);
+  return spot ? spot.states[spot.states.length - 1] : m;
+}
+
+/**
+ * Grava aos poucos, até `budgetMs` por chamada, o rolo que vai começar em `from`. Gravar o round inteiro de uma vez
+ * parava a tela de 50 a 120 ms no começo de cada round. true quando o rolo está pronto (ou não há o que gravar).
+ * O resultado é o mesmo da gravação de uma vez: a simulação é determinística e o rolo só termina onde terminaria.
+ */
+export function prepareReel(from: LiveMatchState, tick: ReelTick, budgetMs: number, stop: (m: LiveMatchState) => boolean = () => false): boolean {
+  if (from.paused || from.finished || stop(from)) return true;
+  const spot = spots.get(from);
+  if (spot && spot.index < spot.states.length - 1) return true;
+  if (!draw(from, tick, stop, performance.now() + budgetMs).done) return false;
+  record(from, tick, stop);
+  return true;
 }
 
 /**

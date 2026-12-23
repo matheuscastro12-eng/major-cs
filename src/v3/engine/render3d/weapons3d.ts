@@ -1117,6 +1117,11 @@ export class WeaponLibrary {
     return group;
   }
 
+  /** Um decalque solto por adesivo, para a cena subir textura e shader antes do primeiro uso. */
+  stickerDecals(stickers: readonly WeaponSticker[]): THREE.Mesh[] {
+    return stickers.map((s) => new THREE.Mesh(this.stickerPlane, this.stickerMaterial(s)));
+  }
+
   private stickerMaterial(sticker: WeaponSticker): THREE.MeshStandardMaterial {
     const key = stickerKey(sticker);
     let material = this.stickers.get(key);

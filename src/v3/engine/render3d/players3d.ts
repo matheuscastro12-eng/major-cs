@@ -804,12 +804,16 @@ export class PlayerModels {
   private soldier: SoldierAssets | null = null;
   private disposed = false;
 
-  constructor(light: LightUniforms, library: WeaponLibrary) {
+  /**
+   * `swapWhen` escolhe a hora da troca pelo soldado baixado: recebe os materiais novos e a troca.
+   * Sem ele, troca assim que chega.
+   */
+  constructor(light: LightUniforms, library: WeaponLibrary, swapWhen?: (materials: THREE.Material[], swap: () => void) => void) {
     this.library = library;
     this.material = patchMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86 }), light);
     for (const m of [this.material, ...library.surfaces()]) markVisible(m);
     void loadOpenModel('soldier').then((gltf) => {
-      if (gltf && !this.disposed) this.useSoldier(gltf, light);
+      if (gltf && !this.disposed) this.useSoldier(gltf, light, swapWhen);
     });
   }
 
@@ -821,7 +825,7 @@ export class PlayerModels {
   }
 
   /** Troca o boneco desenhado pelo soldado nos dez. Modelo inesperado: fica o desenho. */
-  useSoldier(gltf: GLTF, light: LightUniforms): void {
+  useSoldier(gltf: GLTF, light: LightUniforms, swapWhen?: (materials: THREE.Material[], swap: () => void) => void): void {
     const source: Partial<Record<Side, THREE.MeshStandardMaterial>> = {};
     gltf.scene.traverse((object) => {
       if (object instanceof THREE.SkinnedMesh && (object.name === 'TR' || object.name === 'CT')) source[object.name] = object.material as THREE.MeshStandardMaterial;
@@ -839,11 +843,17 @@ export class PlayerModels {
     } catch {
       return;
     }
-    this.soldier = assets;
-    this.rigs.forEach((rig, i) => {
-      bodies[i].desync(i * 0.37);
-      rig.adopt(bodies[i]);
-    });
+    const swap = () => {
+      if (this.disposed) return;
+      this.soldier = assets;
+      this.rigs.forEach((rig, i) => {
+        const body = bodies[i] ?? new SoldierBody(assets);
+        body.desync(i * 0.37);
+        rig.adopt(body);
+      });
+    };
+    if (swapWhen) swapWhen([assets.materials.TR, assets.materials.CT], swap);
+    else swap();
   }
 
   dispose(): void {

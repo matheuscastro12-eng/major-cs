@@ -149,6 +149,9 @@ class SpriteBatch {
 
 interface Puff { dir: THREE.Vector3; reach: number; size: number; spin: number; turn: number; shade: number }
 
+/** Brilho e alcance da luz do molotov: forte no chão em volta, sem tingir a rua. */
+const FIRE_LIGHT = 16;
+const FIRE_LIGHT_M = 9;
 const SMOKE_BLOOM_SECONDS = 0.9;
 /** Tempo até o buraco da HE fechar de novo. */
 const SMOKE_HOLE_SECONDS = 3.2;
@@ -196,6 +199,15 @@ export class SmokeVolume {
   coverAt(p: THREE.Vector3): number {
     const d = Math.hypot(p.x - this.center.x, (p.y - this.center.y) * 1.1, p.z - this.center.z) / this.radius;
     return (1 - THREE.MathUtils.smoothstep(d, 0.6, 1.05)) * this.life * this.growth * (1 - this.dispersion * 0.8);
+  }
+
+  /**
+   * 0..1: quanto a tela fica branca com a linha de visão passando por `p`.
+   * Os tufos de borda passam do raio: medido no desenho, a nuvem ainda tapa 80% da vista a 1,1 raio do centro, onde `coverAt` já é zero.
+   */
+  veilAt(p: THREE.Vector3): number {
+    const d = Math.hypot(p.x - this.center.x, (p.y - this.center.y) * 1.1, p.z - this.center.z) / this.radius;
+    return (1 - THREE.MathUtils.smoothstep(d, 1, 1.4)) * this.life * this.growth * (1 - this.dispersion * 0.8);
   }
 
   private get growth(): number {
@@ -300,7 +312,8 @@ export class CombatEffects {
   private readonly ringGeometry = new THREE.RingGeometry(0.86, 1, 48).rotateX(-Math.PI / 2);
   private readonly rings: { mesh: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>; t: number; span: number; reach: number }[];
   private readonly burst = new THREE.PointLight(0xffc27a, 0, 30, 1.8);
-  private readonly fireLight = new THREE.PointLight(0xff7a1f, 0, 16, 1.7);
+  /** Poça de luz em volta do fogo. Alcance em metros, dado no construtor. */
+  private readonly fireLight = new THREE.PointLight(0xff7a1f, 0, 1, 1.7);
   private burstLife = 0;
   private burstPower = 0;
   private fire: { at: THREE.Vector3; radius: number; heat: number; on: boolean } | null = null;
@@ -324,6 +337,8 @@ export class CombatEffects {
       return { mesh, t: 1, span: 0.5, reach: 1 };
     });
     // Luzes sempre na cena, com intensidade 0: ligar e desligar recompilaria os materiais.
+    // 52 com 16 unidades de alcance pintava de laranja tudo a 7 m do molotov, mais forte que o céu na sombra.
+    this.fireLight.distance = FIRE_LIGHT_M * metre;
     this.muzzles = Array.from({ length: MUZZLE_LIGHTS }, () => ({ light: new THREE.PointLight(0xffb765, 0, 8 * metre, 1.6), life: 0, power: 0 }));
     this.group.add(this.trails.group, this.batch.mesh, this.burst, this.fireLight, ...this.muzzles.map((m) => m.light));
   }
@@ -340,6 +355,13 @@ export class CombatEffects {
     let cover = 0;
     for (const s of this.smokes.values()) cover = Math.max(cover, s.coverAt(p));
     return cover;
+  }
+
+  /** O véu que a fumaça desenha na tela com a linha de visão passando por `p`. Mais largo que `smokeAt`. */
+  veilAt(p: THREE.Vector3): number {
+    let veil = 0;
+    for (const s of this.smokes.values()) veil = Math.max(veil, s.veilAt(p));
+    return veil;
   }
 
   // ── Estado contínuo, vindo da simulação ──
@@ -593,7 +615,7 @@ export class CombatEffects {
       else this.emit({ ...at, y: at.y + 0.6 * m, vy: 1.3 * m, life: 1.7, size: 0.6 * m, grow: 0.9 * m, color: BLACK_SMOKE, alpha: 0.3, drag: 0.6 });
     }
     this.fireLight.position.set(fire.at.x, fire.at.y + 1.1 * m, fire.at.z);
-    this.fireLight.intensity = fire.heat * (52 + Math.sin(this.time * 17) * 10 + Math.sin(this.time * 29) * 7);
+    this.fireLight.intensity = fire.heat * FIRE_LIGHT * (1 + Math.sin(this.time * 17) * 0.19 + Math.sin(this.time * 29) * 0.13) * m ** 1.7;
   }
 
   dispose(): void {

@@ -78,6 +78,8 @@ export interface DirectorOptions {
   places?: readonly { name: string; at: Point3 }[];
   /** Segunda testemunha da linha de visão, contra a malha desenhada: as caixas não cobrem o que está acima dos corredores. */
   clear?: (from: Point3, to: Point3) => boolean;
+  /** 0..1: fumaça no ponto. Lente dentro dela é tela branca. */
+  haze?: (at: Point3) => number;
 }
 
 export const ROLLOUT_SECONDS = 3.5;
@@ -92,6 +94,13 @@ const CORNER_SHARE = 0.21;
 const CHASE = { back: 3.9, up: 2.35, least: 2.1, fov: 62 };
 /** Braço mais curto que isto e o corpo tampa a tela: a câmera troca de lado ou sai do plano. */
 const CHASE_TIGHT_M = 1.7;
+/** Fumaça acima disto num ponto da linha de visão e a câmera não enxerga através. */
+const HAZE_LIMIT = 0.35;
+/** Passo da amostragem da linha de visão e teto de amostras por linha. */
+const HAZE_STEP_M = 1.2;
+const HAZE_SAMPLES = 32;
+/** Vão livre embaixo da câmera de canto, em metros. */
+const ALOFT_M = 1.6;
 /** O rollout abre como grua, alto e longe, e desce até a câmera de ombro. */
 const CRANE = { back: 6.4, up: 3.95 };
 /** Fora do eixo das costas, para ver a arma e o que há na frente dele. */
@@ -153,6 +162,7 @@ export class BroadcastDirector {
   private readonly metre: number;
   private readonly places: readonly { name: string; at: Point3 }[];
   private readonly clear: (from: Point3, to: Point3) => boolean;
+  private readonly haze: (at: Point3) => number;
   private now = 0;
   private cutAt = 0;
   private hold = HOLD_SECONDS[0];
@@ -185,16 +195,19 @@ export class BroadcastDirector {
   private readonly arm = { yaw: new AngleSpring(), side: 0, sideGoal: 0, length: 0, limit: Infinity, checked: -99, tight: 0 };
   /** O braço não cabe em lado nenhum: o plano acabou. */
   private cramped = false;
+  /** Segundos com a lente na fumaça, ou com o jogador da câmera de ombro dentro dela. */
+  private fogged = 0;
   private pivot: Point3 = { x: 0, y: 0, z: 0 };
   private snap: DirectorSnapshot = {
     mode: 'CINEMATIC', focusPlayerId: null, focusPlayerNick: null, focusSide: null, cameraLabel: '', reason: '', xrayActive: true, shot: 'CORNER',
   };
 
-  constructor({ solids, metre, places = [], clear = () => true }: DirectorOptions) {
+  constructor({ solids, metre, places = [], clear = () => true, haze = () => 0 }: DirectorOptions) {
     this.solids = solids;
     this.metre = metre;
     this.places = places;
     this.clear = clear;
+    this.haze = haze;
   }
 
   /** O mesmo objeto até o próximo corte: comparar por referência basta para saber se cortou. */
@@ -355,7 +368,7 @@ export class BroadcastDirector {
   }
 
   /** Parede na lente ou foco fora do quadro por tempo demais. */
-  private get lostSight(): boolean { return (this.blocked > 0.45 && this.age > 1) || this.cramped; }
+  private get lostSight(): boolean { return (this.blocked > 0.45 && this.age > 1) || this.cramped || this.fogged > 0.15; }
 
   /** O melhor plano para agora, sem repetir o que está no ar. */
   private next(input: DirectorInput): void {
@@ -404,6 +417,7 @@ export class BroadcastDirector {
     this.hold = hold;
     this.blocked = 0;
     this.cramped = false;
+    this.fogged = 0;
     this.fellAt = null;
     this.povs = kind === 'POV' ? this.povs + 1 : 0;
     this.snap = {
@@ -488,7 +502,9 @@ export class BroadcastDirector {
       const { head, tip, full } = this.armTip(u.at, Number(crane), yaw + side);
       const later = this.armTip(soon, Number(crane), yaw + side);
       const length = Math.min(this.reach(head, tip, full, true), this.reach(later.head, later.tip, later.full, false));
-      const value = length / full - n * 0.06;
+      const k = length / full;
+      if (this.hazy({ x: head.x + (tip.x - head.x) * k, y: head.y + (tip.y - head.y) * k, z: head.z + (tip.z - head.z) * k }, head)) continue;
+      const value = k - n * 0.06;
       if (value > best.value) best = { side, length, value };
     }
     if (best.length < (crane ? 5.6 : CHASE.least)) return false;
@@ -701,6 +717,23 @@ export class BroadcastDirector {
     return solidBetween(from, to, this.solids, { radius: radius * m, step: 0, height: 0.1 * m }) === null;
   }
 
+  /** Lente dentro da fumaça, ou uma nuvem no meio do caminho até `to`. */
+  private hazy(lens: Point3, to: Point3): boolean {
+    // Amostra a cada HAZE_STEP_M: de 5 em 5 pontos fixos, uma nuvem cortada de raspão no meio de um plano longo passava entre dois deles.
+    const steps = Math.min(HAZE_SAMPLES, Math.max(5, Math.ceil(far(lens, to) / (HAZE_STEP_M * this.metre))));
+    for (let i = 0; i < steps; i++) {
+      const k = (i / steps) * 0.95;
+      if (this.haze({ x: lens.x + (to.x - lens.x) * k, y: lens.y + (to.y - lens.y) * k, z: lens.z + (to.z - lens.z) * k }) > HAZE_LIMIT) return true;
+    }
+    return false;
+  }
+
+  /** Nada logo abaixo da lente: câmera rente a um teto ou a um vagão enche a metade de baixo da tela com ele. */
+  private aloft(p: Point3): boolean {
+    const m = this.metre;
+    return solidAt({ x: p.x, y: p.y - ALOFT_M * m, z: p.z }, this.solids, { radius: 0.7 * m, step: 0, height: (ALOFT_M - 0.3) * m }) === null;
+  }
+
   private lensFree(p: Point3): boolean {
     const m = this.metre;
     return solidAt({ x: p.x, y: p.y - 0.35 * m, z: p.z }, this.solids, { radius: 0.45 * m, step: 0, height: 0.7 * m }) === null;
@@ -717,7 +750,7 @@ export class BroadcastDirector {
         for (let i = 0; i < 16; i++) {
           const a = (i / 16) * Math.PI * 2 + k * 0.2;
           const p = { x: centre.x + Math.sin(a) * radius * m, y: centre.y + height * m, z: centre.z + Math.cos(a) * radius * m };
-          if (!this.lensFree(p) || !this.sees(p, chest)) continue;
+          if (!this.lensFree(p) || !this.aloft(p) || !this.sees(p, chest) || this.hazy(p, chest)) continue;
           const framed = close.filter((u) => this.sees(p, { x: u.at.x, y: u.at.y + 1.2 * m, z: u.at.z })).length;
           // Voltar ao mesmo canto parece replay: o próximo plano vem de outro lado.
           const stale = this.kind !== null && flat(p, this.anchor) < 4 * m ? 1.5 : 0;
@@ -782,5 +815,8 @@ export class BroadcastDirector {
     const { share, inside } = this.framing(focus.at);
     const seen = inside && share >= FOCUS_SHARE[0] && this.sees(position, head) && this.clear(position, head);
     this.blocked = seen ? 0 : this.blocked + span;
+    // Fumaça não é parede para as caixas, mas a tela fica branca do mesmo jeito.
+    const fog = this.hazy(position, head) || (arm && focus.alive && Boolean(focus.smoked));
+    this.fogged = fog ? this.fogged + span : 0;
   }
 }

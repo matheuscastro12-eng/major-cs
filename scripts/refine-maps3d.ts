@@ -59,6 +59,13 @@ const CRUSHED_AREA = 150;
 const SLIT = 1;
 /** Fenda com mais lados que isto fica como está. */
 const SLIT_SIDES = 48;
+/** Cunha de batente: borda solta inclinada entre estes ângulos, em graus, com pelo menos JAMB_TALL de altura... */
+const JAMB_TILT = [4, 20];
+const JAMB_TALL = 1.2;
+/** ...presa numa borda a no máximo JAMB_PLUMB graus do prumo, com a base a até JAMB_LEVEL graus de deitada e até JAMB_BASE células. */
+const JAMB_PLUMB = 2;
+const JAMB_LEVEL = 3;
+const JAMB_BASE = 2;
 /** Calombo colado num plano grande que é achatado. */
 const BUMP = 11;
 /** Pedaço solto no alto que é descartado. */
@@ -590,6 +597,50 @@ function refine(mapId: MapId, last: boolean): void {
     console.log(`  ${mapId}: ${moved.size} cantos de lasca no plano`);
   }
 
+  /** Cunha de batente: lasca de parede que a redução deixou entrando no vão da porta, com a borda solta inclinada. Sai, e o batente fica no prumo. */
+  function squareJambs(): void {
+    measure();
+    const lean = (p: V3, q: V3) => (Math.atan2(Math.hypot(p[0] - q[0], p[2] - q[2]), Math.abs(p[1] - q[1])) * 180) / Math.PI;
+    const sub = (p: V3, q: V3): V3 => [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
+    const cross = (u: V3, w: V3): V3 => [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+    /** Ponto no mesmo plano da face e dentro dela. */
+    const over = (u: number, p: V3): boolean => {
+      const [a, b, c] = corners(u);
+      const n = normalOf(u);
+      if (Math.abs(dot(n, sub(p, a))) > cell * 0.1) return false;
+      return [[a, b], [b, c], [c, a]].every(([x, y]) => dot(n, cross(sub(y, x), sub(p, x))) > -1e-6);
+    };
+    let cut = 0;
+    for (const t of standing()) {
+      const n = normalOf(t);
+      if (Math.abs(n[1]) > 0.05) continue;
+      for (let k = 0; k < 3; k++) {
+        const [a, b, o] = [0, 1, 2].map((j) => tri[t * 3 + (k + j) % 3]);
+        if (edges.get(edge(a, b))!.some((u) => u !== t && !gone[u])) continue;
+        const [top, bottom] = pos[a * 3 + 1] > pos[b * 3 + 1] ? [a, b] : [b, a];
+        const [p, q, r] = [at(top), at(bottom), at(o)];
+        const tilt = lean(p, q);
+        if (Math.hypot(...sub(p, q)) < JAMB_TALL || tilt < JAMB_TILT[0] || tilt > JAMB_TILT[1]) continue;
+        if (lean(p, r) > JAMB_PLUMB || Math.abs(lean(r, q) - 90) > JAMB_LEVEL || Math.hypot(...sub(r, q)) > cell * JAMB_BASE) continue;
+        // A parede continua do outro lado do prumo.
+        if (!edges.get(edge(top, o))!.some((u) => u !== t && !gone[u] && dot(normalOf(u), n) > 0.95)) continue;
+        // Do lado de fora da borda inclinada não há outra face no mesmo plano: era sobra no vão, não emenda.
+        const away = unit(cross(n, sub(p, q)));
+        const out = dot(away, sub(r, q)) > 0 ? -0.05 : 0.05;
+        const probes = [0.25, 0.5, 0.75].map((f) => [0, 1, 2].map((i) => q[i] + (p[i] - q[i]) * f + away[i] * out) as V3);
+        let seam = false;
+        for (const s of probes) span([s], (key) => {
+          for (const u of near.get(key) ?? []) if (!seam && u !== t && !gone[u] && Math.abs(dot(normalOf(u), n)) > 0.95 && over(u, s)) seam = true;
+        });
+        if (seam) continue;
+        gone[t] = 1;
+        cut++;
+        break;
+      }
+    }
+    console.log(`  ${mapId}: ${cut} cunhas de batente fora`);
+  }
+
   function skim(): void {
     measure();
     const floors = standing().filter((t) => normals[t * 3 + 1] > 0.98).map((t) => corners(t));
@@ -747,6 +798,7 @@ function refine(mapId: MapId, last: boolean): void {
   if (last) {
     snapSlivers();
     skim();
+    squareJambs();
   }
   const keep = standing();
   const patches = closeSlits(keep, new Set());
