@@ -273,6 +273,41 @@ describe('câmera de ombro', () => {
   });
 });
 
+describe('fumaça', () => {
+  /** Nuvem de 3 m de raio em volta de `at`. */
+  const cloud = (at: Point3) => (p: Point3) => (Math.hypot(p.x - at.x, p.y - at.y, p.z - at.z) < 3 ? 1 : 0);
+
+  it('a câmera de ombro sai quando o jogador entra na fumaça, e não abre plano com a lente dentro dela', () => {
+    const smoke = { x: 0, y: 1.5, z: 10 };
+    const director = new BroadcastDirector({ solids: new SolidIndex([]), metre: 1, haze: cloud(smoke) });
+    const units = teams().map((u, i) => (i === 0 ? u : { ...u, at: { ...u.at, x: u.at.x + 200 } }));
+    const at = (t: number) => ({ x: 0, y: 0, z: 5 * t });
+    const make = (t: number) => input(units.map((u, i) => (i === 0 ? { ...u, at: at(t), yaw: 0, speed: 5, smoked: Math.hypot(at(t).z - smoke.z, 1.6 - smoke.y) < 3 } : u)), { elapsedSec: 30 + t, phase: 'execute' });
+    director.update(make(0));
+    const chase = (director as unknown as { cutToChase(i: DirectorInput, n: number, r: string): boolean }).cutToChase.bind(director);
+    expect(chase(make(0), 0, 'teste')).toBe(true);
+    let left = -1;
+    for (let f = 1; f < Math.round(3 / DT) && left < 0; f++) if (director.update(make(f * DT)).shot !== 'CHASE') left = f * DT;
+    // Entra na nuvem em t = 1,4 s; a tela branca não pode durar.
+    expect(left).toBeGreaterThan(1.2);
+    expect(left).toBeLessThan(1.9);
+    // Já dentro dela, não há câmera de ombro.
+    expect(chase(make(2), 0, 'teste')).toBe(false);
+  });
+
+  it('o canto nunca fica dentro da fumaça nem olha através dela', () => {
+    const centre = { x: 0, y: 0, z: 0 };
+    const smoke = { x: 4, y: 3, z: 4 };
+    const director = new BroadcastDirector({ solids: new SolidIndex([]), metre: 1, haze: cloud(smoke) });
+    const anchor = director.findAnchor(centre)!;
+    expect(anchor).not.toBeNull();
+    for (let k = 0; k <= 1; k += 0.1) {
+      const p = { x: anchor.x + (centre.x - anchor.x) * k, y: anchor.y + (1.2 - anchor.y) * k, z: anchor.z + (centre.z - anchor.z) * k };
+      expect(Math.hypot(p.x - smoke.x, p.y - smoke.y, p.z - smoke.z)).toBeGreaterThan(2.2);
+    }
+  });
+});
+
 describe('canto da câmera', () => {
   it('nunca escolhe um lugar atrás da parede ou dentro dela', () => {
     const wall: SolidBox = { minX: 2, minY: 0, minZ: -30, maxX: 4, maxY: 12, maxZ: 30 };
@@ -284,6 +319,19 @@ describe('canto da câmera', () => {
     expect(open(room).findAnchor({ x: 0, y: 0, z: 0 })).toBeNull();
     // A malha tem a última palavra.
     expect(new BroadcastDirector({ solids: new SolidIndex([]), metre: 1, clear: () => false }).findAnchor({ x: 0, y: 0, z: 0 })).toBeNull();
+  });
+
+  it('não pousa a câmera rente ao teto de um vagão', () => {
+    // Vagões de 3,4 m de altura em volta do centro, deixando só um corredor livre em -z.
+    const cars: SolidBox[] = [
+      { minX: -12, minY: 0, minZ: 3, maxX: 12, maxY: 3.4, maxZ: 12 },
+      { minX: 3, minY: 0, minZ: -12, maxX: 12, maxY: 3.4, maxZ: 3 },
+      { minX: -12, minY: 0, minZ: -12, maxX: -3, maxY: 3.4, maxZ: 3 },
+    ];
+    const anchor = open(cars).findAnchor({ x: 0, y: 0, z: 0 })!;
+    expect(anchor).not.toBeNull();
+    const below = solidAt({ x: anchor.x, y: anchor.y - 1.6, z: anchor.z }, new SolidIndex(cars), { radius: 0.7, step: 0, height: 1.3 });
+    expect(below).toBeNull();
   });
 
   it('Mirage: bombs, meio e rampa têm canto elevado, com visão limpa também na malha original', () => {

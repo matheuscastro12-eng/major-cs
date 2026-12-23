@@ -421,10 +421,12 @@ export function createMatchScene(
 
   // ── Observador automático ──
   const callouts = new Map(positions.calloutLabels.map(([name, label]) => [name, label] as const));
+  const hazeAt = new THREE.Vector3();
   const director = new BroadcastDirector({
     solids, metre,
     places: Object.keys(meta.landmarks).map((name) => ({ name: callouts.get(name) ?? name.replace(/([a-z])([A-Z])/g, '$1 $2').toUpperCase(), at: nav.node(name) })),
     clear: (a, b) => mapRay.hit(a, b) === null,
+    haze: (at) => effects.smokeAt(hazeAt.set(at.x, at.y, at.z)),
   });
   let told: DirectorSnapshot | null = null;
   /** Disparos e granadas deste quadro, para o diretor. */
