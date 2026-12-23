@@ -11,6 +11,7 @@ import { disposeTree } from '../engine/render3d/cs2Effects.ts';
 import type { MapGraffiti } from '../engine/render3d/cs2Effects.ts';
 import { loadMapVisual } from '../engine/render3d/mapVisual.ts';
 import { createMatchScene, WebGL2Unavailable } from '../engine/render3d/matchScene.ts';
+import { engineAllowed } from '../engine/gotvEngine/allowed.ts';
 import type { MatchScene, SceneProps, ViewportHandle } from '../engine/render3d/matchScene.ts';
 import { loadMapBake } from '../engine/render3d/navPaths.ts';
 import { loadOpenModel } from '../engine/render3d/openModels.ts';
@@ -70,6 +71,7 @@ export interface MatchViewport3DProps {
 const MODELS_WAIT_MS = 2500;
 /** Teste da engine do CS 1.6 no GOTV: `?gotv=engine` liga, `?gotv=atual` desliga, e a escolha fica neste navegador. */
 function engineWanted(): boolean {
+  if (!engineAllowed(window.location.hostname, import.meta.env.VITE_GOTV_ENGINE)) return false;
   try {
     const asked = new URLSearchParams(window.location.search).get('gotv');
     if (asked) localStorage.setItem('rtm-gotv', asked);

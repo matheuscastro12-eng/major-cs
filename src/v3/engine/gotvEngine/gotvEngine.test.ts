@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { engineAllowed } from './allowed.ts';
 import { paletteOf, skinMatrix } from './bodies.ts';
 import { paintSkin, tga } from './images.ts';
 import { halfFloat, MAX_TRIANGLES, splitMesh, writeMdl } from './mdl.ts';
@@ -141,5 +142,13 @@ describe('pesos do corpo', () => {
     const model = view.getInt32(view.getInt32(208, true) + 72, true);
     const weights = view.getInt32(model + 104, true);
     for (let v = 0; v < 120; v++) expect(file.slice(weights + v * 8, weights + v * 8 + 4).reduce((sum, n) => sum + n, 0)).toBe(255);
+  });
+});
+
+describe('onde a engine pode subir', () => {
+  it('fica fora do site que cobra até alguém liberar no build', () => {
+    expect(['roadtomajor.com.br', 'www.roadtomajor.com.br', 'major-cs.vercel.app', 'x-git-y.vercel.app.outro.com'].some((host) => engineAllowed(host, undefined))).toBe(false);
+    expect(engineAllowed('roadtomajor.com.br', '1')).toBe(true);
+    expect(['localhost', 'major-cs-git-feat-gotv-time.vercel.app'].every((host) => engineAllowed(host, undefined))).toBe(true);
   });
 });

@@ -29,6 +29,8 @@ manda ela desenhar. O corpo usa a mesma animação do GOTV atual, osso por osso.
 ## Licença: ler antes de publicar
 
 A engine é GPL-3.0, e os cabeçalhos dela que vêm do SDK do Half-Life trazem uma cláusula da Valve que limita o uso a fins não comerciais.
-Por isso o teste vem desligado: **só pode ser ligado para o público com o jogo gratuito.** Publicar também pede oferecer o código
+Por isso ela **só pode ir para o público com o jogo gratuito.** Hoje `?gotv=engine` só responde em `localhost` e nas prévias de branch da
+Vercel (`src/v3/engine/gotvEngine/allowed.ts`); em produção não faz nada. Quando a cobrança sair, `VITE_GOTV_ENGINE=1` no build libera.
+Os arquivos vão junto no deploy mesmo desligados, então o melhor é não levar isto para a `master` antes disso. Publicar também pede oferecer o código
 destes módulos a quem recebe o binário, como a GPL exige. Nenhum arquivo do Half-Life ou do Counter-Strike é usado além da malha dos mapas
 que o projeto já tinha (`CREDITS.md`).
