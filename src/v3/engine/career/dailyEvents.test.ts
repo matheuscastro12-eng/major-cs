@@ -72,7 +72,7 @@ describe('eventos do dia', () => {
     let extra = 0;
     let weeks = 0;
     let worst = 0;
-    for (const id of ['furia', 'vitality', 'pain', 'redcanids']) {
+    for (const id of ['furia', 'vitality', 'pain', 'galorys']) {
       let s = career(id);
       for (let w = 0; w < 26; w++) {
         const start = F.absDay(s);

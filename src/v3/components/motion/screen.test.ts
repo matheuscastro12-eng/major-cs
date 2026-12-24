@@ -74,6 +74,17 @@ describe("troca de tela", () => {
     expect(go("#carreira/hub", [0, 0]).move).toBe("cut");
   });
 
+  it("a parada seguinte entra no lugar da atual, e a volta vai direto à origem", () => {
+    const go = trail(order, "#carreira/hub");
+    expect(go("#carreira/tatica", [0, 340]).move).toBe("next");
+    expect(go("#carreira/mercado", [0, 90], true).move).toBe("next");
+    expect(go("#carreira/hub", [0, 0])).toEqual({ from: "#carreira/mercado", move: "prev", top: [0, 340] });
+    // Sem nada antes, ela não tem lugar para tomar.
+    const first = trail(order, "#carreira/hub");
+    first("#carreira/tatica", [0, 12], true);
+    expect(first("#carreira/hub", [0, 0]).top).toEqual([0, 12]);
+  });
+
   it("da partida, a tela volta aberta no alto: é lá que está o resultado", () => {
     const go = trail(order, "#carreira/hub");
     expect(go("#carreira/partida", [0, 340]).move).toBe("scene");

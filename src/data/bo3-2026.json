@@ -1213,16 +1213,16 @@
     "logoUrl": "https://files.bo3.gg/uploads/team/324/image/webp-847d6324439266b5de80bcb2e23fa38e.webp",
     "players": [
       {
-        "id": "bo3_18184",
-        "nick": "BIT",
-        "country": "br",
-        "role": "Rifler",
-        "aim": 81,
+        "id": "bo3_21431",
+        "nick": "max",
+        "name": "Maximiliano Gonzalez",
+        "country": "uy",
+        "role": "IGL",
+        "aim": 80,
         "consistency": 81,
         "clutch": 79,
-        "awp": 55,
-        "igl": 58,
-        "name": "Bruno Lima"
+        "awp": 54,
+        "igl": 84
       },
       {
         "id": "bo3_29831",
@@ -1408,7 +1408,7 @@
       },
       {
         "id": "bo3_29730",
-        "nick": "s1ren",
+        "nick": "S1ren",
         "country": "ru",
         "role": "Rifler",
         "aim": 82,
@@ -1517,7 +1517,7 @@
       },
       {
         "id": "bo3_52226",
-        "nick": "tENZY",
+        "nick": "tenzy",
         "name": "Nikita Kochenyuk",
         "country": "ru",
         "role": "Entry",
@@ -2659,7 +2659,7 @@
     "players": [
       {
         "id": "bo3_26372",
-        "nick": "lake",
+        "nick": "Lake",
         "name": "Mason Sanderson",
         "country": "us",
         "role": "AWP",
@@ -3084,8 +3084,8 @@
     "players": [
       {
         "id": "bo3_30971",
-        "nick": "Koala",
-        "name": "Fahad Khaled Alkadyan",
+        "nick": "koala",
+        "name": "João Pedro Alves Pfeffer",
         "country": "br",
         "role": "AWP",
         "aim": 82,
@@ -3132,7 +3132,7 @@
       },
       {
         "id": "bo3_28821",
-        "nick": "Gafolo",
+        "nick": "gafolo",
         "name": "Victor Andrade",
         "country": "br",
         "role": "IGL",
@@ -3302,7 +3302,7 @@
       },
       {
         "id": "bo3_39890",
-        "nick": "SYPH0",
+        "nick": "syph0",
         "name": "Daniel Ageyev",
         "country": "kz",
         "role": "AWP",
@@ -3460,7 +3460,7 @@
       },
       {
         "id": "bo3_35943",
-        "nick": "XeeDo",
+        "nick": "xeedo",
         "name": "Aleksey Mikulich",
         "country": "by",
         "role": "AWP",
@@ -4322,7 +4322,7 @@
       },
       {
         "id": "bo3_31575",
-        "nick": "Artfr0st",
+        "nick": "ArtFr0st",
         "name": "Artem Kharitonov",
         "country": "ru",
         "role": "Rifler",
@@ -5974,17 +5974,17 @@
         "id": "bo3_17728",
         "nick": "PKL",
         "country": "br",
-        "role": "Rifler",
+        "role": "IGL",
         "aim": 78,
         "consistency": 78,
         "clutch": 76,
         "awp": 52,
-        "igl": 55,
+        "igl": 79,
         "name": "Vinicios Coelho"
       },
       {
         "id": "bo3_19670",
-        "nick": "DeStiNy",
+        "nick": "destiny",
         "name": "Lucas Bullo",
         "country": "br",
         "role": "Rifler",
@@ -6023,12 +6023,12 @@
         "nick": "tomate",
         "name": "Moisés lima",
         "country": "br",
-        "role": "IGL",
+        "role": "Rifler",
         "aim": 79,
         "consistency": 79,
         "clutch": 77,
         "awp": 53,
-        "igl": 79
+        "igl": 55
       }
     ]
   },

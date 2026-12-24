@@ -53,11 +53,22 @@ repositório. Um `*_visual.glb` feito do jogo leva malhas e texturas da Valve e 
 Fora a malha, os radares e os ícones, nada do Counter-Strike é usado: nem textura, nem modelo de personagem ou de arma, nem som. Counter-Strike e CS2 são marcas da Valve Corporation,
 que não tem relação com este projeto. Publicar comercialmente com essas malhas e radares pede uma decisão jurídica antes.
 
+## Escudos dos clubes
+
+São marcas de cada organização. Treze entraram em 24/12/2026 (`betboom`, `fut`, `1win`, `nip`, `hotu`, `sinners`, `magic`, `sangal`,
+`jijiehao`, `k27`, `nrg`, `bountyhunters` e `shinden`, em `public/logos/`): vieram da arte cedida pelo CS Manager
+(`public/cards/csm/teams`, na produção) e foram ampliados. A Bounty Hunters teve a parte preta clareada para aparecer em fundo
+escuro. Clube sem escudo no acervo (100 Thieves, Eternal Fire, Luminosity, DENDELE, Envy e Galorys) usa o desenhado pelo jogo.
+
+O crédito das fotos e dos escudos aparece no pé da entrada do jogo.
+
 ## Fotos de jogadores
 
 **Não são assets abertos.** Os arquivos ficam em `public/players/`:
 
 - `webp-*.webp`: retratos do [bo3.gg](https://bo3.gg);
+- `csm-*.webp`: 13 retratos de estúdio que já estavam no jogo em produção (`public/cards/csm/players`), da arte que o autor do
+  CS Manager cedeu ao projeto. Não há registro da fonte de cada foto; as pendências estão em `docs/csmanager/arte-licenca.md`, na `master`;
 - `liq-*.webp`: fotos do [Liquipedia Commons](https://liquipedia.net/commons), reduzidas para 480 px de largura. Nas 40 listadas
   abaixo a página do arquivo diz `license=permission`: o fotógrafo ou organizador autorizou a **Liquipedia**, não este projeto. As
   demais `liq-*` entraram antes e não foram conferidas.

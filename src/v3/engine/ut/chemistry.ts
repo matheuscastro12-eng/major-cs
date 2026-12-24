@@ -1,7 +1,7 @@
 // Química de CS: idioma, função e entrosamento. É ela que entra na força do quinteto dentro da partida.
 // computeUtChemistry (cards.ts) continua valendo para os requisitos dos DMEs.
 import { MAP_IDS } from '../../data/maps.ts';
-import { PLAYER_ROLES, REAL_CLUBS } from '../../data/realTeams.ts';
+import { ALL_CLUBS, PLAYER_ROLES } from '../../data/realTeams.ts';
 import type { MapId, PlayerRole, PrepWhen, TeamStyle, TeamworkBonus } from '../../types.ts';
 import { hashSeed } from '../career.ts';
 import { isIcon } from './cards.ts';
@@ -233,7 +233,7 @@ const regionByNation = new Map(Object.entries(REGION_NATIONS).flatMap(([region, 
 export const lineupRegionOf = (card: Pick<UtCard, 'nationality'>): LineupRegion => regionByNation.get(card.nationality) ?? 'EU';
 
 const iconMaps = new Map(ICON_ROWS.map((r) => [r.id, r.maps]));
-const clubMaps = new Map(REAL_CLUBS.map((c) => [c.id, [...MAP_IDS].sort((a, b) => c.mapWinrates[b] - c.mapWinrates[a]).slice(0, 2)]));
+const clubMaps = new Map(ALL_CLUBS.map((c) => [c.id, [...MAP_IDS].sort((a, b) => c.mapWinrates[b] - c.mapWinrates[a]).slice(0, 2)]));
 const ranked = (seed: string) => [...MAP_IDS].sort((a, b) => hashSeed(`${seed}-${a}`) - hashSeed(`${seed}-${b}`));
 
 /** Os três mapas fortes: os dois melhores do clube e um só do jogador. Agente livre tem três próprios. */

@@ -254,8 +254,9 @@ describe('integração com a partida', () => {
     const m = start('de_mirage', 3);
     expect(m.ctSetupLabel && m.trStratLabel).toBeTruthy();
     const secrets = { planId: null, comms: [] };
-    expect(redactMatch(m, secrets)).toMatchObject({ ctSetupLabel: null, trStratLabel: m.trStratLabel });
-    expect(redactMatch(mirrorMatch(m, m.opponent), secrets)).toMatchObject({ ctSetupLabel: m.ctSetupLabel, trStratLabel: null });
+    const [mine, theirs] = [redactMatch(m, secrets), redactMatch(mirrorMatch(m, m.opponent), secrets)];
+    expect([mine.ctSetupLabel ?? null, mine.trStratLabel]).toEqual([null, m.trStratLabel]);
+    expect([theirs.ctSetupLabel, theirs.trStratLabel ?? null]).toEqual([m.ctSetupLabel, null]);
   });
 });
 
