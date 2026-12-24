@@ -1,5 +1,6 @@
 import { useI18n, td, tk } from "../../i18n";
 import { decimal, moneyK } from "./fmWeek";
+import BoardAdvance from "./BoardAdvance";
 import { Pressure } from "./Pressure";
 import * as F from "../../engine/career/fmCareer";
 import type { FmLedgerCategory } from "../../engine/career/types";
@@ -27,7 +28,7 @@ const HEALTH = {
 const pointsAway = (s: F.FmCareerState, rank: number) =>
   Math.max(0, (s.clubs.find((c) => c.vrsRank === rank)?.vrsPoints ?? 0) - F.getUserClub(s).vrsPoints);
 
-export default function BoardFinancePanel({ s }: { s: F.FmCareerState }) {
+export default function BoardFinancePanel({ s, set }: { s: F.FmCareerState; set: (s: F.FmCareerState) => void }) {
   const { t } = useI18n();
   const board = F.getBoardReport(s),
     money6 = F.buildFinanceReport(s),
@@ -60,21 +61,24 @@ export default function BoardFinancePanel({ s }: { s: F.FmCareerState }) {
         </section>
       )}
       <div className="split trust">
-        <section>
-          <h2>{t("board.confianca")}{" "}<small>{t("board.risco", { riskLabel: td(board.riskLabel) })}</small>
-          </h2>
-          <Bar
-            label={t("career.confiancaDaDiretoria")}
-            value={board.confidence}
-            tone={board.confidence < 40 ? "bad" : "good"}
-          />
-          <Bar
-            label={t("board.pressaoDaOrganizacao")}
-            value={board.orgPressure}
-            tone={board.orgPressure > 60 ? "bad" : undefined}
-          />
-          <p>{t("board.hojeNoVrsEsperadoParaEsta", { expectation: td(s.board.expectation), currentRank: board.currentRank, expectedRank: board.expectedRank })}</p>
-        </section>
+        <div className="fm-credit">
+          <section>
+            <h2>{t("board.confianca")}{" "}<small>{t("board.risco", { riskLabel: td(board.riskLabel) })}</small>
+            </h2>
+            <Bar
+              label={t("career.confiancaDaDiretoria")}
+              value={board.confidence}
+              tone={board.confidence < 40 ? "bad" : "good"}
+            />
+            <Bar
+              label={t("board.pressaoDaOrganizacao")}
+              value={board.orgPressure}
+              tone={board.orgPressure > 60 ? "bad" : undefined}
+            />
+            <p>{t("board.hojeNoVrsEsperadoParaEsta", { expectation: td(s.board.expectation), currentRank: board.currentRank, expectedRank: board.expectedRank })}</p>
+          </section>
+          <BoardAdvance s={s} set={set} />
+        </div>
         <section>
           <h2>{t("board.metasDosPatrocinadores")}</h2>
           {board.goals.length === 0 && (
@@ -100,7 +104,13 @@ export default function BoardFinancePanel({ s }: { s: F.FmCareerState }) {
                       : undefined
                 }
               />
-              <small>{t("board.bonus", { value: g.status === "ATIVA" ? (g.weeksLeft > 1 ? t("board.prazoSemanas", { value: g.weeksLeft }) : t("board.prazoAgora")) : g.status === "CUMPRIDA" ? t("board.cumprida") : t("board.naoCumprida"), money: money(g.rewardK) })}</small>
+              <small>
+                {g.status === "ATIVA"
+                  ? `${g.weeksLeft > 1 ? t("board.prazoSemanas", { value: g.weeksLeft }) : t("board.prazoAgora")}. ${td(g.stakes)}`
+                  : g.advance
+                    ? t(g.status === "CUMPRIDA" ? "advance.kept" : "advance.returned", { money: money(g.advance.k) })
+                    : t("board.bonus", { value: g.status === "CUMPRIDA" ? t("board.cumprida") : t("board.naoCumprida"), money: money(g.rewardK) })}
+              </small>
               {g.kind === "TOP_VRS" && g.status === "ATIVA" && g.progress > g.target && <><br /><small>{t("board.faltamPontos", { points: pointsAway(s, g.target), rank: g.target })}</small></>}
             </div>
           ))}

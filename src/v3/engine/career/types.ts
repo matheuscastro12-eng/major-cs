@@ -141,6 +141,8 @@ export interface SponsorGoal {
   arcId?: string;
   /** JOVENS: titulares de até 21 anos que a série precisa ter. */
   young?: number;
+  /** Dinheiro que o conselho adiantou em troca desta meta, e a semana do pedido. Sem a meta, ele volta. */
+  advance?: { k: number; abs: number };
 }
 
 export interface BoardroomState {

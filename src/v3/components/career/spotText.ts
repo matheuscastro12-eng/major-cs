@@ -8,10 +8,11 @@ import { moneyK } from "./fmWeek";
 
 export interface SpotLine { text: string; href: string }
 
-const when = (s: F.FmCareerState, at: { season: number; week: number }) =>
+/** "semana 10", e a temporada só quando é a que vem. */
+export const when = (s: F.FmCareerState, at: { season: number; week: number }) =>
   t(at.season > s.season ? "spot.whenSeason" : "spot.when", { week: at.week, season: at.season });
 /** O valor não se parte entre duas linhas. */
-const cash = (k: number) => moneyK(k).replaceAll(" ", "\u00a0");
+export const cash = (k: number) => moneyK(k).replaceAll(" ", "\u00a0");
 /** A página do evento, ou o calendário quando ele é da temporada que vem. */
 const eventHref = (s: F.FmCareerState, season: number, event: Tournament) =>
   season === s.season ? fmHref("torneio", F.competitionIdOf(season, event)) : fmHref("calendario");
