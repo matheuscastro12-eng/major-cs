@@ -13,7 +13,7 @@ describe("números e textos da carreira", () => {
   afterAll(() => setLocale(before));
 
   it("a diretoria mostra dinheiro como a barra lateral", () => {
-    const page = renderToStaticMarkup(<BoardFinancePanel s={rich(career(), 4683)} />);
+    const page = renderToStaticMarkup(<BoardFinancePanel s={rich(career(), 4683)} set={() => undefined} />);
     expect(page).toContain(moneyK(4683));
     expect(page).not.toMatch(/\$\s?[\d.,]+k\b/);
   });

@@ -7,6 +7,7 @@ import { hashSeed } from '../career.ts';
 import { matchupPp, readLineupStyle } from '../coach.ts';
 import type { StyleRead } from '../coach.ts';
 import { averagePp, cardLogit, MAX_BENCH_PP } from '../prep.ts';
+import { boardCards } from './boardCards.ts';
 import { openDemoReview, optionOnMap, readHeatmap, rehearsedOption, repeatedSite, selectAntiStrat } from './demo.ts';
 import { getActiveCounter, getHiddenVices, getRevealedVices, prepareCounter } from './depthMechanics.ts';
 import { getTeamworkBonus } from './depth/lockerRoom.ts';
@@ -27,7 +28,7 @@ export interface WeekCard extends PrepCard { day?: number }
 const round1 = (n: number) => Math.round(n * 10) / 10 + 0;
 
 /** Parte dos rounds de um mapa em que a ficha vale, 0..1. */
-export const cardShare = ({ when, side }: Pick<PrepCard, 'when' | 'side'>): number => averagePp({ pp: 1, when, side });
+export const cardShare = ({ when, side, share }: Pick<PrepCard, 'when' | 'side' | 'share'>): number => averagePp({ pp: 1, when, side, share });
 
 /**
  * Um preparo raro precisa valer mais na hora em que acontece. Todos partem do que rendem na média do mapa, em pontos
@@ -375,7 +376,7 @@ export const drillPrep = (state: FmCareerState, opponent: RealClub, mapId: MapId
 export function careerPrep(state: FmCareerState, opponent: RealClub, mapId: MapId, known = true): WeekCard[] {
   const answer = chosenAnswer(state, opponent, mapId);
   return [
-    ...(answer ? [answer.card] : []), ...drillPrep(state, opponent, mapId, known), theirCard(state, opponent, known), ...bookCards(state, opponent, mapId), ...duoCard(state), ...storyCards(state),
+    ...(answer ? [answer.card] : []), ...drillPrep(state, opponent, mapId, known), theirCard(state, opponent, known), ...bookCards(state, opponent, mapId), ...boardCards(state, opponent, mapId), ...duoCard(state), ...storyCards(state),
   ].filter(weighs);
 }
 /** A mesma lista com o que a tela pode contar: o que eles treinaram e o que isso pede só aparecem depois do estudo. */

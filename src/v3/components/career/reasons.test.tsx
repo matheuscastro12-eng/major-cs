@@ -166,7 +166,7 @@ describe("meta de rating guardada com ponto", () => {
       goals = s.boardroom.goals.map((g, i) => (i ? g : { ...g, kind: "RATING_MEDIO" as const, target: 1.08, label: "Manter o rating médio do time em 1.08 ou mais" })),
       old = { ...s, boardroom: { ...s.boardroom, goals } };
     const opened = F.migrateFmCareer(old);
-    const page = () => read(renderToStaticMarkup(<BoardFinancePanel s={opened} />));
+    const page = () => read(renderToStaticMarkup(<BoardFinancePanel s={opened} set={() => undefined} />));
     expect(page()).toContain("em 1,08 ou mais");
     setLocale("en");
     expect(page()).toContain("1.08");

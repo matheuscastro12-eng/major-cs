@@ -23,7 +23,7 @@ export const whenText = ({ when, side }: Pick<PrepCard, "when" | "side">): strin
 /** Rounds de um mapa, em média. */
 const MAP_ROUNDS = 20;
 /** "uns 4 rounds por mapa". Vazio quando vale em todos. */
-export function oftenText(card: Pick<PrepCard, "when" | "side">): string {
+export function oftenText(card: Pick<PrepCard, "when" | "side" | "share">): string {
   const n = Math.round(F.cardShare(card) * MAP_ROUNDS);
   return n >= MAP_ROUNDS ? "" : n <= 1 ? t("prep.roundOne") : t("prep.rounds", { n });
 }

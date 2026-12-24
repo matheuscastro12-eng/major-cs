@@ -32,7 +32,7 @@ describe('quanto a semana vale', () => {
 
   it('treinar com critério rende bem mais que repetir, e folgar a semana inteira custa', () => {
     // Um clube médio, com o jogo aberto: é onde cada ponto aparece inteiro.
-    const s = F.studyRival(quiet(F.completeFmVeto(career('mibr'))));
+    const s = F.studyRival(quiet(F.completeFmVeto(career('m80'))));
     const ask = F.TOPIC_BLOCK[F.rivalAsk(s, rivalOf(s))];
     const other: TrainingBlockKind = ask === 'RETAKE' ? 'AIM_DM' : 'RETAKE';
     const to = (...kinds: TrainingBlockKind[]) => F.weekWorth(plan(s, ...kinds))!.to * 100;

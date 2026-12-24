@@ -16,6 +16,8 @@ export const lowerFirst = (text: string) => (/^\p{Lu}(?!\p{Lu})/u.test(text) ? t
 
 export const mean = (values: number[]) => (values.length ? values.reduce((s, v) => s + v, 0) / values.length : 0);
 export const absWeek = (s: Pick<FmCareerState, 'season' | 'week'>) => (s.season - 1) * SEASON_WEEKS + s.week;
+/** Semana da temporada, a partir da contada desde o começo da carreira. */
+export const weekOfYear = (abs: number): number => ((abs - 1) % SEASON_WEEKS) + 1;
 /** Promessas que este jogador já viu quebrar: a palavra seguinte vale menos, e o contrato custa mais. */
 export const brokenPromises = (state: FmCareerState, playerId: string): number =>
   (state.depth?.promises ?? []).filter((p) => p.playerId === playerId && p.status === 'QUEBRADA').length;

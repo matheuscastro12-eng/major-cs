@@ -18,6 +18,8 @@ import { mapName, moneyK } from "./fmWeek";
 import type { FmWeek } from "./fmWeek";
 import { nextEvent } from "./nextEvent";
 import { cardName } from "./prepText";
+import SpotNote from "./SpotNote";
+import { spotLines } from "./spotText";
 import { statusText } from "./statusText";
 
 /** Na reta final do corte do Major: onde o clube está em relação à linha. */
@@ -159,7 +161,9 @@ function Ahead({ s }: { s: F.FmCareerState }) {
   if (!next) return null;
   const { event, week } = next,
     { size, stages } = F.FORMATS[event.format!],
-    invited = event.kind === "MAJOR" && s.majorInvites?.cycle === event.majorCycle;
+    invited = event.kind === "MAJOR" && s.majorInvites?.cycle === event.majorCycle,
+    // O lugar que saiu de um qualificatório vale mais que a conta do ranking.
+    held = F.heldSpots(s).find((x) => x.event.id === event.id && x.spot.season === next.season);
   return (
     <section aria-labelledby="cup-ahead" style={{ "--fm-venue": VENUE_THEMES[event.venue].accent } as CSSProperties}>
       <div className="cup-top">
@@ -194,7 +198,8 @@ function Ahead({ s }: { s: F.FmCareerState }) {
           <div data-tone="up">
             <dt>{t("cup.next.spot")}</dt>
             <dd>
-              {invited ? t("cup.next.invited")
+              {held ? t("spot.from", { from: td(held.spot.from.name), week: held.spot.from.week })
+                : invited ? t("cup.next.invited")
                 : event.maxVrsRank < s.clubs.length ? t("cup.next.byRank", { rank: F.getUserClub(s).vrsRank, last: event.maxVrsRank })
                 : t("cup.next.open")}
             </dd>
@@ -211,6 +216,7 @@ function Ahead({ s }: { s: F.FmCareerState }) {
           <a href="#carreira/calendario">{t("entry.door", { rank: door.rank, points: door.points, events: firstNames(door.events) })}</a>
         </p>
       )}
+      <SpotNote lines={spotLines(s).slice(0, 1)} />
       <CutNote s={s} />
     </section>
   );
@@ -250,6 +256,7 @@ export default function FmTournamentSummary({ s, w }: { s: F.FmCareerState; w: F
         <CupEvent key={`${v.id}-${v.focusId}-${v.status}`} s={s} v={v} start={focusStage(v, s.userClubId)}>
           <ClubGame s={s} w={w} v={v} />
         </CupEvent>
+        <SpotNote lines={spotLines(s).slice(0, 1)} />
         <CutNote s={s} />
       </div>
     );

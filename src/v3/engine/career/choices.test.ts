@@ -41,18 +41,14 @@ describe('veto', () => {
     us = F.getUserClub(s),
     them = F.getNextFmOpponent(s)!;
 
-  it('o assistente bane o Permaban, guarda Pick e Conforto e, sem marca, decide pela conta', () => {
+  it('o assistente decide pela conta, e a marca de um save antigo não manda mais nada', () => {
     const plain = adviseVeto(s.veto, us, them)!,
-      other = MAP_IDS.find((id) => id !== plain)!;
-    expect(adviseVeto(s.veto, us, them, {})).toBe(plain);
-    expect(adviseVeto(s.veto, us, them, { [other]: 'PERMABAN' })).toBe(other);
-    expect(adviseVeto(s.veto, us, them, { [plain]: 'CONFORTO' })).not.toBe(plain);
-    expect(adviseVeto(s.veto, us, them, Object.fromEntries(MAP_IDS.map((id) => [id, 'PICK'])))).toBe(plain);
-    const long = { ...s.veto, steps: [], completed: false, available: [...MAP_IDS] };
-    expect(F.suggestVetoMap(F.setFmMapTag({ ...s, veto: long }, other, 'PERMABAN'))).toBe(other);
+      marked = { ...s, tactics: { byMap: {}, tags: { [plain]: 'PICK' } } } as FmCareerState;
+    expect(F.suggestVetoMap(marked)).toBe(plain);
+    expect(F.completeFmVeto(marked).veto).toEqual(F.completeFmVeto(s).veto);
   });
 
-  it('o mapa da semana é o que o veto do assistente dá, mesmo depois do treino, e a marca muda os dois juntos', () => {
+  it('o mapa da semana é o que o veto do assistente dá, mesmo depois do treino, e um ban seu muda os dois juntos', () => {
     for (const id of ['mibr', 'furia', 'redcanids']) {
       let next = quiet(advance(career(id), 2));
       const monday = next.selectedMapId;
@@ -60,11 +56,11 @@ describe('veto', () => {
       while (F.getDiary(next).day < 5) next = pass(next);
       expect(next.selectedMapId).toBe(monday);
       expect(F.completeFmVeto(next).selectedMapId).toBe(monday);
-      const marked = F.setFmMapTag(next, monday, 'PERMABAN');
-      expect(marked.selectedMapId).not.toBe(monday);
-      expect(marked.demoReview!.mapId).toBe(marked.selectedMapId);
-      expect(F.completeFmVeto(marked).selectedMapId).toBe(marked.selectedMapId);
-      expectHealthy(marked);
+      const banned = F.stepFmVeto(next, monday);
+      expect(banned.selectedMapId).not.toBe(monday);
+      expect(banned.demoReview!.mapId).toBe(banned.selectedMapId);
+      expect(F.completeFmVeto(banned).selectedMapId).toBe(banned.selectedMapId);
+      expectHealthy(banned);
     }
   });
 

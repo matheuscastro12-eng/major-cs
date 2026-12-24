@@ -3,7 +3,7 @@
 import type { RealPlayer } from '../../../data/realTeams.ts';
 import { clamp } from '../../career.ts';
 import { shiftFans } from '../../hltv/hltvEngine.ts';
-import { addPledgedGoal, expectedRankNow, isSplitStart, splitDeadline } from '../board.ts';
+import { addPledgedGoal, expectedRankNow, isSplitStart, splitDeadline, winsGoal } from '../board.ts';
 import { bringSaleOffer, saleBlocker } from '../depth/deals.ts';
 import type { SaleBlocker } from '../depth/deals.ts';
 import { retirePlayer } from '../depthMechanics.ts';
@@ -169,7 +169,7 @@ function applyDeed(state: FmCareerState, arc: StoryArc, deed: Deed): FmCareerSta
       deadlineAbsWeek: deed.weeks ? absWeek(state) + deed.weeks - 1 : splitDeadline(state), ...(deed.young && { young: deed.young }),
     });
     case 'STRETCH': {
-      const goal = stretchable(state);
+      const goal = winsGoal(state);
       const change = (g: SponsorGoal): SponsorGoal => ({
         ...g, target: deed.to, label: `Vencer ${deed.to} séries ${g.kind === 'VITORIAS_LAN' ? 'em LAN' : 'oficiais'}`, rewardK: Math.round(g.rewardK * deed.money),
         confidenceReward: Math.round(g.confidenceReward * (deed.money > 1 ? 1.5 : 0.6)), confidencePenalty: Math.round(g.confidencePenalty * (deed.money > 1 ? 1.8 : 0.6)),
@@ -203,7 +203,6 @@ function applyDeed(state: FmCareerState, arc: StoryArc, deed: Deed): FmCareerSta
     case 'RISK': case 'FORM': return state;
   }
 }
-const stretchable = (state: FmCareerState) => state.boardroom.goals.find((g) => g.status === 'ATIVA' && !g.arcId && (g.kind === 'VITORIAS' || g.kind === 'VITORIAS_LAN'));
 const applyDeeds = (state: FmCareerState, arc: StoryArc, deeds: Deed[] = []) => deeds.reduce((s, d) => applyDeed(s, arc, d), state);
 
 /** Relação e, na hora, um pouco de moral. */
@@ -291,7 +290,7 @@ function reply(state: FmCareerState, arc: StoryArc, choiceId: string, silent: bo
     return land(patchArc(next, arc.id, base), arc.id, fell ? bad : good, step.weeks);
   }
   const refId = step.wait === 'PLEDGE' ? getDepth(next).promises.find((p) => p.arcId === arc.id && p.status === 'ATIVA')?.id
-    : (next.boardroom.goals.find((g) => g.arcId === arc.id && g.status === 'ATIVA') ?? stretchable(next))?.id;
+    : (next.boardroom.goals.find((g) => g.arcId === arc.id && g.status === 'ATIVA') ?? winsGoal(next))?.id;
   // Sem o que esperar, a conversa acabou ali.
   if (!refId) return patchArc(next, arc.id, { ...base, status: 'FIM', endedAbsWeek: now });
   return patchArc(next, arc.id, { ...base, wait: { on: step.wait, refId, kept: step.kept, broken: step.broken } });

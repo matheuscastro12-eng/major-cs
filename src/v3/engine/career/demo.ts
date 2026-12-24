@@ -17,7 +17,7 @@ const ZONES: MapZone[] = ['A', 'MID', 'B'];
 const ZONE_LABEL: Record<MapZone, string> = { A: 'bomb A', MID: 'meio', B: 'bomb B' };
 
 /** Zona pela distância em corredores, não pelo radar: na Nuke os dois bombs se sobrepõem na imagem. */
-function zoneOf(mapId: MapId, landmark: string): MapZone {
+export function zoneOf(mapId: MapId, landmark: string): MapZone {
   const p = MAP_UNIT_POSITIONS[mapId];
   const steps = (to: string) => findPath(mapId, landmark, to).length;
   const byZone: [MapZone, number][] = [['A', steps(p.siteA)], ['B', steps(p.siteB)], ['MID', steps(p.mid) + 0.5]];

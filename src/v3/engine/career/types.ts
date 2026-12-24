@@ -1,7 +1,7 @@
 // Contrato da carreira FM. Sem cartas, packs ou raridades: isso é do Ultimate Team.
 import type { AcademyProspect, RealClub, RealPlayer, RegionId } from '../../data/realTeams.ts';
 import type { BrazilMilestone, CalendarState, FormatId, MajorStage, Tournament, VenueThemeId } from '../../data/tournaments.ts';
-import type { CoachEconomy, FormResult, LiveMatchState, MapId, MatchTopic, NewsItem, PlayerRole, PrepCard, RoundEndReason, Side, TeamStyle, TopicTallies, TopicTally, VetoState, WeaponId } from '../../types.ts';
+import type { FormResult, LiveMatchState, MapId, MatchTopic, NewsItem, PlayerRole, PrepCard, RoundEndReason, Side, TeamStyle, TopicTallies, TopicTally, VetoState, WeaponId } from '../../types.ts';
 import type { HltvInterviewTopic, HltvPortal, HltvStatLine } from '../hltv/hltvEngine.ts';
 import type { ImmersionState } from '../immersion/immersion.ts';
 import type { BlockGain } from './depth/blockGains.ts';
@@ -32,7 +32,15 @@ export interface ScoutingMission {
   region: RegionId;
   weeksLeft: number;
   costK: number;
+  /** Semana em que o técnico pediu para seguirem na região: voltam com um nome a mais, os de maior teto primeiro. */
+  again?: number;
 }
+
+/** Ordem que o técnico dá respondendo uma carta da base. */
+export type ScoutOrder =
+  | { do: 'FOCUS' | 'PROMOTE'; prospectId: string }
+  | { do: 'WATCH'; region: RegionId }
+  | { do: 'KEEP' };
 
 // ─── Mercado ─────────────────────────────────────────────────────────────────
 
@@ -141,6 +149,8 @@ export interface SponsorGoal {
   arcId?: string;
   /** JOVENS: titulares de até 21 anos que a série precisa ter. */
   young?: number;
+  /** Dinheiro que o conselho adiantou em troca desta meta, e a semana do pedido. Sem a meta, ele volta. */
+  advance?: { k: number; abs: number };
 }
 
 export interface BoardroomState {
@@ -342,6 +352,8 @@ export interface InboxChoice {
   responseSummary: string;
   /** Escolher vira promessa com prazo. Só em mensagem com playerId. */
   promise?: PlayerPromiseKind;
+  /** Carta da base: o que a resposta manda fazer. */
+  scout?: ScoutOrder;
 }
 
 export interface InboxMessage {
@@ -375,19 +387,15 @@ export interface InboxMessage {
 // ─── Prancheta do treinador ──────────────────────────────────────────────────
 
 export type FmPace = TeamStyle;
-export type FmEconomy = CoachEconomy;
-export type FmMapTag = 'PERMABAN' | 'PICK' | 'CONFORTO' | 'NEUTRO';
 
 export interface FmSidePlan {
   /** ID do titular → landmark do radar. */
   assignments: Record<string, string>;
   pace: FmPace;
-  economy: FmEconomy;
 }
 
 export interface FmTactics {
   byMap: Partial<Record<MapId, Partial<Record<Side, FmSidePlan>>>>;
-  tags: Partial<Record<MapId, FmMapTag>>;
 }
 
 // ─── Partidas ────────────────────────────────────────────────────────────────
@@ -678,7 +686,7 @@ export interface FmCareerState extends CalendarState {
   comms: LeakedComms[];
   legacy: LegacyStaffState;
   immersion: ImmersionState;
-  /** Planos de prancheta e diretrizes de veto. Save antigo não tem: ler com getFmTactics. */
+  /** Planos de prancheta. Save antigo não tem. */
   tactics?: FmTactics;
   /** Olheiros, vestiário, livro de táticas, agenda, mercado e imprensa. Ler com getDepth. */
   depth?: FmDepthState;
