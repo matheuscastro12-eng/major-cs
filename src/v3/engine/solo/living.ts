@@ -14,7 +14,7 @@ import {
 import type {
   HltvCoverage, HltvExtraPlayer, HltvLeaderboard, HltvMetric, HltvRankingRow, HltvResult, HltvStatLine, MatchStory,
 } from '../hltv/hltvEngine.ts';
-import { advancePhoneWeek, answerPhoneMessage, markPhoneRead, phoneMoves, reactToMatch } from '../immersion/backstagePhone.ts';
+import { advancePhoneWeek, markPhoneRead, phoneMoves, reactToMatch, shiftPhone } from '../immersion/backstagePhone.ts';
 import type { PhoneContext, PhoneEffects, PhoneFact, PhoneOwner } from '../immersion/backstagePhone.ts';
 import { archiveCovers, recordHallMatch } from '../immersion/fragmovie.ts';
 import type { HallOfFameState } from '../immersion/fragmovie.ts';
@@ -242,23 +242,55 @@ export function advanceSoloWorld(state: SoloCareerState, endedSeason: number, fa
 
 type ApplyEffects = (state: SoloCareerState, effects: SoloEffects) => SoloCareerState;
 
-/** Torcida vira seguidor; a diretoria, na solo, é o coach. */
+/** Resposta que banca o resultado: a frase fica com o atleta, e o próximo jogo cobra. */
+const BOLD = ['responder', 'promessa', 'provocar', 'talento'];
+export const isBoldAnswer = (answerId: string): boolean => BOLD.includes(answerId);
+
+/** Torcida vira seguidor; a diretoria, na solo, é o coach. O que se diz do time chega ao vestiário. */
 export function answerInterviewWith(state: SoloCareerState, interviewId: string, optionId: string, apply: ApplyEffects): SoloCareerState {
   const { portal, effects } = answerInterview(state.hltv, state, interviewId, optionId);
   if (!effects) return state;
-  return apply({ ...state, hltv: portal }, {
-    morale: effects.morale, coachTrust: effects.board, followers: Math.round(effects.fans * (10 + state.followers * 0.002)),
+  const quote = state.hltv.interviews.find((i) => i.id === interviewId)?.options.find((o) => o.id === optionId)?.quote;
+  return apply({ ...state, hltv: portal, ...(isBoldAnswer(optionId) && { word: `“${quote}”` }) }, {
+    morale: effects.morale, chemistry: state.contract ? effects.morale : 0, coachTrust: effects.board, followers: Math.round(effects.fans * (10 + state.followers * 0.002)),
   });
 }
 
 const phoneOwner = ({ player, mediaHype }: SoloCareerState): PhoneOwner => ({ morale: player.morale, hype: mediaHype });
 
-/** O que a resposta no celular mexe se for dada agora. */
-export const previewSoloPhone = (state: SoloCareerState, effects: PhoneEffects): PhoneEffects => phoneMoves(state.immersion.phone, effects, phoneOwner(state));
+/** O celular é do próprio atleta: a pressão que ele escolhe pesa o dobro da que se divide num elenco. */
+const OWN_PRESSURE = 2;
+/** O agente fala de mercado, e o coach lê a resposta. */
+const COACH_READS: Partial<Record<string, number>> = { foco: 3, aparecer: -4 };
+
+function findReply(state: SoloCareerState, messageId: string, replyId: string) {
+  const message = state.immersion.phone.messages.find((m) => m.id === messageId);
+  const reply = message?.replies.find((r) => r.id === replyId);
+  if (!message || !reply) return null;
+  const trust = message.from === 'AGENTE' && state.contract ? COACH_READS[replyId] : undefined;
+  return { message, reply, effects: { ...reply.effects, pressure: reply.effects.pressure * OWN_PRESSURE, ...(trust && { trust }) } as PhoneEffects };
+}
+
+/** O que a resposta no celular mexe se for dada agora, já com os limites. */
+export function previewSoloPhone(state: SoloCareerState, messageId: string, replyId: string): PhoneEffects {
+  const found = findReply(state, messageId, replyId);
+  if (!found) return { morale: 0, pressure: 0, hype: 0 };
+  const { effects } = found;
+  const trust = clamp(Math.round(state.coachTrust + (effects.trust ?? 0)), 0, 100) - state.coachTrust;
+  return { ...phoneMoves(state.immersion.phone, effects, phoneOwner(state)), ...(trust && { trust }) };
+}
 
 export function answerPhoneWith(state: SoloCareerState, messageId: string, replyId: string, apply: ApplyEffects): SoloCareerState {
-  const { phone, effects } = answerPhoneMessage(state.immersion.phone, messageId, replyId, phoneOwner(state));
-  return effects ? apply(withImmersion(state, { phone }), { morale: effects.morale, hype: effects.hype }) : state;
+  const found = findReply(state, messageId, replyId);
+  if (!found || found.message.answeredId) return state;
+  const { effects, reply } = found;
+  const moved = previewSoloPhone(state, messageId, replyId);
+  const phone = shiftPhone(state.immersion.phone, effects.pressure, effects.hype);
+  const answered = { ...phone, messages: phone.messages.map((m) => (m.id === messageId ? { ...m, read: true, answeredId: replyId, moved } : m)) };
+  return apply(
+    { ...withImmersion(state, { phone: answered }), ...(isBoldAnswer(replyId) && { word: reply.label }) },
+    { morale: effects.morale, hype: effects.hype, coachTrust: effects.trust },
+  );
 }
 
 export function equipSoloSticker(state: SoloCareerState, slot: StickerSlot, stickerId: string | null): SoloCareerState {

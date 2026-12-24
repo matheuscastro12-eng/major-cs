@@ -9,7 +9,7 @@ import { adviseVeto, answerVeto, mapSkillEdge } from '../mapVeto.ts';
 import type { SaveStorage } from '../storage.ts';
 import { getLocale, setLocale, td } from '../../i18n';
 import {
-  advanceSoloWeek, answerSoloEvent, answerSoloPhone, chooseSoloAction, computeHltvRace, computeMajorMvpRace, createSoloCareer, createSoloMatch,
+  advanceSoloWeek, AIM_FORM, answerSoloEvent, answerSoloPhone, chooseSoloAction, computeHltvRace, computeMajorMvpRace, createSoloCareer, createSoloMatch,
   finishSoloMatch, generateSoloKeyMoment, getSoloAttributes, getSoloFixture, getSoloForm, getSoloNegotiation, getSoloNextGoal, getSoloSession,
   getSoloSimMap, getSoloSquadStatus, getSoloVetoSides, loadSoloCareer, mergeRows, previewSoloAction, previewSoloEvent, previewSoloPhone, previewSoloSigning,
   resolveSoloKeyMoment, respondSoloOffer, runSoloWeek, saveSoloCareer, simulateSoloMatch, SOLO_ACTIONS, SOLO_ARCHETYPES, SOLO_LIFE_EVENTS, SOLO_PERKS,
@@ -592,10 +592,11 @@ describe('recibos', () => {
       for (let week = 0; week < 8; week++) {
         for (const m of s.immersion.phone.messages.filter((x) => !x.answeredId)) {
           for (const r of m.replies) {
-            const promised = previewSoloPhone(s, r.effects);
+            const promised = previewSoloPhone(s, m.id, r.id);
             const next = answerSoloPhone(s, m.id, r.id);
             const { rows } = next.receipts![0];
-            expect({ morale: diff(rows, 'MORAL'), pressure: diff(rows, 'PRESSAO'), hype: diff(rows, 'HYPE') }).toEqual(promised);
+            const trust = diff(rows, 'COACH');
+            expect({ morale: diff(rows, 'MORAL'), pressure: diff(rows, 'PRESSAO'), hype: diff(rows, 'HYPE'), ...(trust && { trust }) }).toEqual(promised);
             expect(next.immersion.phone.messages.find((x) => x.id === m.id)!.moved).toEqual(promised);
             if (promised.pressure) pressed.add(r.id);
           }
@@ -698,9 +699,9 @@ describe('recibos', () => {
 
   it('a força mostrada é a soma das parcelas', () => {
     const s = signed('pain');
-    const form = getSoloForm({ ...s, player: { ...s.player, fatigue: 90 }, weekActions: ['ESTUDO_DEMO'] });
+    const form = getSoloForm({ ...s, player: { ...s.player, fatigue: 90 }, weekActions: ['DM_AIM'] });
     expect(form.parts.reduce((n, p) => n + p.value, 0)).toBeCloseTo(form.total);
-    expect(form.parts.find((p) => p.key === 'ESTUDO')?.value).toBe(1.5);
+    expect(form.parts.find((p) => p.key === 'MIRA')?.value).toBe(AIM_FORM);
     expect(form.parts.find((p) => p.key === 'FADIGA')!.value).toBeLessThan(0);
   });
 

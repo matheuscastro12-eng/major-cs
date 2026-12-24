@@ -301,15 +301,23 @@ function Interviews({ world, focusId = "" }: { world: PortalWorld; focusId?: str
             <h2>{td(i.question)}</h2>
             {i.status === "ABERTA" ? (
               <div className="choices">
-                {i.options.map((o) => (
-                  <button
-                    key={o.id}
-                    onClick={() => life.answerInterview(i.id, o.id)}
-                  >
-                    {td(`“${o.quote}”`)}
-                    <small>{moves(o)}</small>
-                  </button>
-                ))}
+                {i.options.map((o) => {
+                  const weight = life.answerWeight?.(i.id, o.id);
+                  return (
+                    <button
+                      key={o.id}
+                      onClick={() => life.answerInterview(i.id, o.id)}
+                    >
+                      {td(`“${o.quote}”`)}
+                      {weight ? (
+                        <span className="fm-effects">
+                          {weight.tags.map(({ text, tone }) => <span key={text} data-tone={tone}>{text}</span>)}
+                        </span>
+                      ) : <small>{moves(o)}</small>}
+                      {weight?.atStake && <small>{weight.atStake}</small>}
+                    </button>
+                  );
+                })}
               </div>
             ) : (
               <p>

@@ -12,6 +12,7 @@ import { Bar } from "../ui";
 import { PlayButton } from "./CompetitivePanel";
 import { loadMapMeta, mapName, num, signed } from "./adapters";
 import type { Run } from "./adapters";
+import MatchRead, { BenchCount } from "./MatchRead";
 import { MatchHistory } from "./RivalsPanel";
 import { Message, RewardDetail, SquadStrip, Stats, Tag, ViewTabs } from "./UtParts";
 import { useArena } from "./useArena";
@@ -59,6 +60,12 @@ export function AttackReport({ r }: { r: U.ArenaAttackResult }) {
       <p>
         {r.ranked ? t("ut.eloMoedasPontos", { elo: r.elo, signed: signed(r.eloDelta), coins: r.coins, signed2: signed(r.points) }) : t("ut.treinoNaoValeEloNemMoedas")}
       </p>
+      {r.bench && (
+        <p className="ut-bench-line">
+          <span>{t("ut.receipt.chance")} {formatPercent(r.bench.chance)}</span>
+          <BenchCount bench={r.bench} />
+        </p>
+      )}
       <PlayerLines players={r.players} />
     </section>
   );
@@ -130,7 +137,8 @@ function Tables({ s, run, record }: { s: U.UtState; run: Run; record: (m: Profil
             {rival.name} <small>{t("ut.ovrN", { n: num(rival.avgOverall) })}</small>
           </h2>
           <SquadStrip cards={rival.squad} />
-          <p>{t("ut.table.style", { style: td(U.squadStyle(rival.squad)) })}</p>
+          <MatchRead s={s} run={run} rival={rival} map={veto.mapId ?? undefined} wide />
+          <p>{t("ut.table.even", { chance: formatPercent(table.stake / table.payout) })} {t("ut.table.style")}</p>
           <h3>{t("ut.table.rules")}</h3>
           <ul>
             <li>{t("ut.table.rule1")}</li>
@@ -449,7 +457,9 @@ export default function ArenaPanel({
       </h2>
       {!club && <p>{t("ut.escaleUmJogadorPorFuncaoPara")}</p>}
       <div className="grid opponents">
-        {list.map((o) => (
+        {list.map((o) => {
+          const house = online ? null : U.houseRival(o.id);
+          return (
           <section key={o.id}>
             <small>{t("ut.nivelElo", { level: o.level, elo: o.elo, isCommunity: o.isCommunity && (" " + t("ut.clubeDaCasa")) })}</small>
             <h2>
@@ -457,6 +467,7 @@ export default function ArenaPanel({
             </h2>
             <SquadStrip cards={o.squad.map(cardFromId).filter(c => !!c)} />
             <p>{t("ut.ovrQuimica", { avgOverall: num(o.avgOverall), csChemistry: o.csChemistry })}</p>
+            {house && <MatchRead s={s} run={run} rival={house} map={map} />}
             {online ? (
               <button
                 className="action"
@@ -483,7 +494,8 @@ export default function ArenaPanel({
               </div>
             )}
           </section>
-        ))}
+          );
+        })}
       </div>
           <section>
             <h2>{t("ut.arena.last")}</h2>

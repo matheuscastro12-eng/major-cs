@@ -6,6 +6,7 @@ import type { MapId } from "../../types";
 import { Bar } from "../ui";
 import { mapName, num, pct } from "./adapters";
 import { MatchButtons, type MatchProps } from "./CompetitivePanel";
+import MatchRead from "./MatchRead";
 import { LeagueStanding } from "./RivalsPanel";
 import {
   Countdown,
@@ -313,7 +314,7 @@ function FeaturedBattles(props: MatchProps) {
                 <div>
                   <strong>{td(a.name)}</strong>
                   <small>
-                    {t("ut.featured.plays", { n: info.level, style: td(U.squadStyle(cards)) })}
+                    {t("ut.featured.plays", { n: info.level })}
                   </small>
                 </div>
               </div>
@@ -324,15 +325,18 @@ function FeaturedBattles(props: MatchProps) {
                   {t("ut.featured.result", { result: t(a.played.won ? "ut.vitoria" : "ut.derrota"), n: num(a.played.points) })}
                 </b>
               ) : (
-                <MatchButtons
-                  key={a.id + map + difficulty}
-                  {...props}
-                  map={map}
-                  create={() => U.createFeaturedMatch(s, a.id, difficulty, map)}
-                  play={(meta) =>
-                    U.playSquadBattleMatch(s, a.id, difficulty, meta)
-                  }
-                />
+                <>
+                  <MatchRead s={s} run={run} rival={U.featuredRival(a, info.level)} map={map} />
+                  <MatchButtons
+                    key={a.id + map + difficulty}
+                    {...props}
+                    map={map}
+                    create={() => U.createFeaturedMatch(s, a.id, difficulty, map)}
+                    play={(meta) =>
+                      U.playSquadBattleMatch(s, a.id, difficulty, meta)
+                    }
+                  />
+                </>
               )}
             </section>
           );
@@ -359,7 +363,7 @@ function FeaturedBattles(props: MatchProps) {
 export default function SeasonBattlesPanel(props: MatchProps) {
   const { t } = useI18n(),
     { s, run } = props,
-    [view, see] = useState<"passe" | "battles">("passe"),
+    [view, see] = useState<"passe" | "battles">(() => (location.hash.endsWith("/battles") ? "battles" : "passe")),
     [now] = useState(() => Date.now()),
     p = U.getSeasonPass(s),
     level = U.seasonPassLevel(p),

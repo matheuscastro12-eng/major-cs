@@ -6,10 +6,11 @@ import type { Locale } from '../../i18n';
 import { SEASON_WEEKS } from '../../data/tournaments.ts';
 import type { LiveMatchState, PlayerRole } from '../../types.ts';
 import {
-  createSoloCareer, createSoloMatch, generateSoloKeyMoment, getSoloFixture, resolveSoloKeyMoment, SOLO_ACTIONS, SOLO_ARCHETYPES, SOLO_LADDER,
+  createSoloCareer, createSoloMatch, generateSoloKeyMoment, getSoloFixture, resolveSoloKeyMoment, SOLO_ACTIONS, SOLO_ARCHETYPES, SOLO_BUYS, SOLO_LADDER,
   SOLO_LIFE_EVENTS, SOLO_PERKS, SOLO_PLAYER_ID, SOLO_SPONSORS, soloOfferPitch,
 } from './soloCareer.ts';
 import type { SoloCareerState, SoloMomentKind, SoloMomentResult, SoloRolePromise } from './soloCareer.ts';
+import { STUDY_NAME } from './week.ts';
 
 const player = (role: PlayerRole, rolePromise: SoloRolePromise = 'ESTRELA', clubId: string | null = 'furia'): SoloCareerState => ({
   ...createSoloCareer({ nick: 'faísca', age: 17, city: 'Recife', role, archetype: 'AGRO_ENTRY', seed: 7 }),
@@ -87,6 +88,7 @@ function tableTexts(): string[] {
   return [
     ...SOLO_LIFE_EVENTS.flatMap((e) => [e.title, e.body, ...e.choices.flatMap((c) => [c.label, c.outcome])]),
     ...[...Object.values(SOLO_ARCHETYPES), ...Object.values(SOLO_ACTIONS)].flatMap((x) => [x.label, x.description]),
+    ...Object.values(SOLO_BUYS).flatMap((x) => [x.label, x.description]), ...Object.values(STUDY_NAME), 'Seu cansaço', 'Mira treinada', 'Utilitária treinada', 'Retomada treinada',
     ...SOLO_PERKS.flatMap((p) => [p.name, p.description]), ...SOLO_LADDER.flatMap((x) => [x.label, x.hint]), ...SOLO_SPONSORS.map((x) => x.name),
     ...roles.flatMap((rolePromise) => [
       soloOfferPitch({ kind: 'RENOVACAO', clubName: 'FURIA', rolePromise, international: false }),

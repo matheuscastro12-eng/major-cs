@@ -379,6 +379,17 @@ export interface CoachDecision {
   /** Jogador em questão, quando a decisão é sobre um só. */
   unitId?: string;
 }
+/** Como a partida do Ultimate abriu: é o que o recibo conta no fim. */
+export interface CoachOpening {
+  coachId: string | null;
+  /** O estilo do rival no primeiro round. */
+  rival: TeamStyle;
+  /** Chance de ganhar o mapa antes do primeiro round, 0..1. */
+  chance: number;
+  /** Pontos desta chance que são do técnico, contra jogar sem nenhum. */
+  points: number;
+}
+
 /** O banco do usuário na partida contra a casa. Ausente na carreira solo, no PvP e em partida salva antes dele. */
 export interface CoachState {
   plans: Record<Side, CoachPlan>;
@@ -397,6 +408,8 @@ export interface CoachState {
   /** Já escolhida, espera o fim do round sair da tela. */
   due: CoachDecision | null;
   lastRound: number;
+  /** Só no Ultimate. */
+  opening?: CoachOpening;
 }
 
 /** Decisões tomadas antes do round. Lado sem ordem compra como a IA. */
