@@ -4278,6 +4278,7 @@ const catalog: Catalog = {
   "tactics.chanceDoRound": "Chance in dieser Runde (vorher {was} %)",
   "tactics.voltarSemMudar": "Ohne Änderung zurück",
   "tactics.igLivre": "Map-Standard. Ohne gespeicherten Plan wählt der IGL jede Runde die Positionen.",
+  "tactics.padraoCt": "Map-Standard. Das Team startet in {ct}% der Runden aus diesen Positionen; sonst variiert der IGL.",
   "tactics.planoValendo": "Gespeicherter Plan auf dieser Seite aktiv.",
   "pins.now": "Siegchance auf {map} gegen {tag}",
   "pins.draft": "Siegchance auf {map} gegen {tag}, wenn du speicherst",

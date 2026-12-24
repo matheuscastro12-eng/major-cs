@@ -4278,6 +4278,7 @@ const catalog: Catalog = {
   "tactics.chanceDoRound": "de hipótese nesta ronda (era {was}%)",
   "tactics.voltarSemMudar": "Voltar sem mudar",
   "tactics.igLivre": "Padrão do mapa. Sem plano guardado, o IGL escolhe as posições em cada ronda.",
+  "tactics.padraoCt": "Padrão do mapa. A equipa sai destas posições em {ct}% das rondas; no resto o IGL varia.",
   "tactics.planoValendo": "Plano guardado e a valer neste lado.",
   "pins.now": "nas hipóteses em {map} contra {tag}",
   "pins.draft": "nas hipóteses em {map} contra {tag}, se guardares",

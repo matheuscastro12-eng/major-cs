@@ -803,8 +803,8 @@ export function anglesOf(mapId: MapId, unit: Pick<LiveUnit, 'side' | 'targetLand
   const tactics = PRO_TACTICS[mapId];
   const node = unit.targetLandmark;
   if (unit.side === 'CT' && !planted) {
-    const spot = tactics.ct.find((s) => s.node === node);
-    if (spot) return spot.watch;
+    const watch = tactics.ct.find((s) => s.node === node)?.watch ?? tactics.posts[node];
+    if (watch) return watch;
   }
   if (unit.side === 'TR') {
     const list = (planted ? tactics.retake : tactics.clear)[site].filter((n) => n !== node);

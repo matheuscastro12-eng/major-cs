@@ -433,9 +433,9 @@ describe('prancheta do treinador', () => {
     const plan = resolveFmSidePlan(s, 'de_nuke', 'CT');
     const starters = orderedStarters(s);
     expect(Object.keys(plan.assignments)).toEqual(starters.map((p) => p.id));
-    expect(Object.values(plan.assignments)).toEqual(['Heaven', 'Garage', 'Hell', 'Ramp', 'BombsiteB']);
-    const moved = setFmSidePlan(s, 'de_nuke', 'CT', { ...plan, assignments: { ...plan.assignments, [starters[0].id]: 'Ramp' }, pace: 'LENTO' });
-    expect(resolveFmSidePlan(moved, 'de_nuke', 'CT')).toMatchObject({ pace: 'LENTO', assignments: { [starters[0].id]: 'Ramp' } });
+    expect(Object.values(plan.assignments)).toEqual(['Rafters', 'Garage', 'Mini', 'BombsiteA', 'Ramp']);
+    const moved = setFmSidePlan(s, 'de_nuke', 'CT', { ...plan, assignments: { ...plan.assignments, [starters[0].id]: 'Heaven' }, pace: 'LENTO' });
+    expect(resolveFmSidePlan(moved, 'de_nuke', 'CT')).toMatchObject({ pace: 'LENTO', assignments: { [starters[0].id]: 'Heaven' } });
     expect(resolveFmSidePlan(moved, 'de_nuke', 'TR').pace).toBe('PADRAO');
     const swapped = toggleStarterStatus(moved, getUserClub(moved).players.find((p) => !p.isStarter)!.id);
     expect(Object.keys(resolveFmSidePlan(swapped, 'de_nuke', 'CT').assignments)).toHaveLength(5);
