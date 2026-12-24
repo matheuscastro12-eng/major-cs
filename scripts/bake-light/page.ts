@@ -10,13 +10,15 @@ import { GI_GAMMA, meshHash, packGi } from '../../src/v3/engine/render3d/giForma
 import { createMapProps } from '../../src/v3/engine/render3d/mapProps.ts';
 import { MAP_DRESS, skinNames } from '../../src/v3/engine/render3d/mapSkins.ts';
 import { MAP_SUN_DIRECTION, MAP_THEMES } from '../../src/v3/engine/render3d/mapThemes.ts';
+import { MeshRay } from '../../src/v3/engine/render3d/meshRay.ts';
 import { LOOSE, loadMapBake, NavPaths, sampleLight } from '../../src/v3/engine/render3d/navPaths.ts';
 import type { MapId } from '../../src/v3/types.ts';
 import { atlasPoints, buildAtlas } from './charts.ts';
 import { denoise } from './denoise.ts';
 import { compose } from './compose.ts';
+import { lookAround, playedCells } from './eyes.ts';
 import { drawnRay } from './gaps.ts';
-import { levelGround } from './ground.ts';
+import { levelGround, sinkGround } from './ground.ts';
 import { STYLES } from './styles.ts';
 import { OUT, Tracer } from './tracer.ts';
 import type { Lamp } from './tracer.ts';
@@ -259,6 +261,40 @@ for (let round = 0; round < 4; round++) {
   }
   say(`chão de pisar: +${more} lados`);
 }
+// Volume da malha que uma peça modelada substitui (vagões da Train): só vale para raio e colisão, nunca aparece.
+const swapped = new Uint8Array(T).fill(env.mapMesh.geometry.getIndex() ? 1 : 0);
+for (const v of env.mapMesh.geometry.getIndex()?.array ?? []) swapped[Math.floor(v / 3)] = 0;
+
+// ── O sorteio mede quatro pontos por triângulo: o que ele perdeu se acha olhando de onde se joga ──
+const played = playedCells(world);
+const solid = new MeshRay(mapPos);
+const standing: number[] = [];
+for (let c = 0; c < world.col.length; c++) {
+  const [ix, iz] = [world.col[c] % world.gx, Math.floor(world.col[c] / world.gx)];
+  if (!played[c] || ix % every || iz % every) continue;
+  const [x, y, z] = [world.origin[0] + ix * world.cell, world.origin[1] + world.height[c] * 0.005 * metre, world.origin[2] + iz * world.cell];
+  const eye = y + (world.flags[c] ? 1.1 : 1.62) * metre;
+  // Olho dentro de parede ou de forro não conta.
+  if (solid.hit({ x, y: y + 0.2 * metre, z }, { x, y: eye + 0.06 * metre, z }) === null) standing.push(x, eye, z);
+}
+/** Pixels num olho só (160 por 90 graus) para a face aparecer, e para contar como parede à vista: ganha luz fina e enfeite. */
+const [GLIMPSE, PLAIN] = [3, 150];
+/** Abre os lados que alguém vê. `hidden` é o que saiu da malha; devolve quantos estavam fechados. */
+const openSeen = (hidden: Uint8Array, eyes: number[]): number => {
+  const pixels = lookAround(renderer, mapPos, hidden, eyes);
+  let more = 0;
+  for (let i = 0; i < T * 2; i++) {
+    if (pixels[i] >= PLAIN) seen[i] = 1;
+    if (pixels[i] < GLIMPSE || open[i]) continue;
+    open[i] = 1;
+    more++;
+  }
+  return more;
+};
+for (let t = 0; t < T; t++) if (swapped[t]) open[t * 2] = open[t * 2 + 1] = seen[t * 2] = seen[t * 2 + 1] = 0;
+// Caixa se reconhece só pelo que o sorteio viu: a lasca vista de raspão emendava no tampo e mudava a medida dela.
+const lottery = { open: open.slice(0, T * 2), seen: seen.slice() };
+say(`${standing.length / 3} olhos em pé; faces à vista que o sorteio perdeu: ${openSeen(swapped, standing)}`);
 tracer.setOpen(open);
 {
   let [one, both, none, sees] = [0, 0, 0, 0];
@@ -279,19 +315,25 @@ const dressing = dressed && shape ? (() => {
   for (let c = 0; c < world.col.length; c++) walk.set([world.origin[0] + (world.col[c] % world.gx) * world.cell, world.origin[1] + world.height[c] * 0.005 * metre, world.origin[2] + Math.floor(world.col[c] / world.gx) * world.cell], c * 3);
   const { min: low, max: high } = meta.bounds;
   const sky = (x: number, y: number, z: number) => sampleLight(bake.light, x, y, z)[0];
-  const levels = levelGround({ walk, metre, sky, ray: drawnRay({ pos: mapPos, open, hidden: new Uint8Array(T) }), bounds: [low[0], low[2], high[0], high[2]] });
+  const drawn = drawnRay({ pos: mapPos, open, hidden: new Uint8Array(T) });
+  const levels = levelGround({ walk, metre, sky, ray: drawn, bounds: [low[0], low[2], high[0], high[2]] });
   const ground = levels.grid;
   const heightAt = createTerrainHeight(meta, bake.light, theme.terrain.relief, TERRAIN_SEED, ground);
+  const plain = new THREE.MeshBasicMaterial();
+  const terrain = (quality: 'high' | 'low') => createTerrain(meta, heightAt, mapPos, theme.terrain.apron * metre, plain, plain, quality, ground).children as THREE.Mesh[];
+  const soils = (['high', 'low'] as const).map((quality) => Float32Array.from(terrain(quality).flatMap((mesh) => [...mesh.geometry.getAttribute('position').array])));
+  const sunk = sinkGround(ground, { walk, played, metre, ray: drawn, soils, heightAt });
   const done = compose({
-    pos: mapPos, planeOf: (t) => (shape.of[t] === LOOSE ? -1 : shape.of[t]), table: shape.table, open: open.subarray(0, T * 2), seen, metre, walk, cell: world.cell,
+    pos: mapPos, planeOf: (t) => (shape.of[t] === LOOSE ? -1 : shape.of[t]), table: shape.table, filled: shape.filled, lottery, skinOf: (t) => dress.skins[skinNames(dress)[skins[t * 6]]], open: open.subarray(0, T * 2), seen, metre, walk, played, cell: world.cell,
     sky, heightAt, ground: levels, sun: sunDir.toArray(), style: STYLES[id],
   });
   done.log.forEach((line) => say(line));
+  // O vagão modelado tapa a luz no lugar do borrão da malha, e o borrão não volta a aparecer.
+  for (let t = 0; t < T; t++) done.hidden[t] |= swapped[t];
   // O terreno nivelado entra na lista de objetos no lugar do provisório.
   for (const [a, b] of rough) for (let t = a; t < b; t++) for (let k = 3; k < 9; k++) allPos[(T + t) * 9 + k] = allPos[(T + t) * 9 + (k % 3)];
   const before = pos.length / 9;
-  const plain = new THREE.MeshBasicMaterial();
-  for (const mesh of createTerrain(meta, heightAt, mapPos, theme.terrain.apron * metre, plain, plain, 'high', ground).children as THREE.Mesh[]) addMesh(mesh, mesh.name === 'terrain-field' ? linear(theme.terrain.color) : soil);
+  for (const mesh of terrain('high')) addMesh(mesh, mesh.name === 'terrain-field' ? linear(theme.terrain.color) : soil);
   const more = pos.length / 9 - before;
   const [p, c, o] = [new Float32Array(allPos.length + more * 9), new Float32Array(allColor.length + more * 3), new Uint8Array(open.length + more * 2)];
   p.set(allPos);
@@ -301,8 +343,10 @@ const dressing = dressed && shape ? (() => {
   o.set(open);
   for (let t = 0; t < more; t++) o[open.length + t * 2] = 1;
   [allPos, allColor, open] = [p, c, o];
-  say(`terreno nivelado: ${more} triângulos, ${[...ground.covered].filter((c) => c !== '0').length} casas cobertas e ${ground.covered.split('2').length - 1} enterradas de ${ground.y.length}`);
-  return { mesh: done.kit.build(), hidden: done.hidden, lamps: done.kit.lamps, ground };
+  say(`terreno nivelado: ${more} triângulos, ${[...ground.covered].filter((c) => c !== '0').length} casas cobertas, ${ground.covered.split('2').length - 1} enterradas e ${sunk} rebaixadas de ${ground.y.length}`);
+  // Sem as caixas e as lascas aparece o que estava atrás delas. Um olho a cada dois basta.
+  say(`faces à vista atrás do que saiu da malha: ${openSeen(done.hidden, standing.filter((_, i) => Math.floor(i / 3) % 2 === 0))}`);
+  return { mesh: done.kit.build(), hidden: done.hidden, lamps: done.kit.lamps, lightAt: done.lightAt, ground };
 })() : null;
 if (dressing) {
   const { mesh, hidden } = dressing;
@@ -514,8 +558,9 @@ const fitted = dressing && await (async () => {
   for (let i = 0; i < n; i++) {
     const m = [0, 1, 2].map((k) => pull[i * 4 + k] / Math.max(1, pull[i * 4 + 3]));
     const move = Math.min(0.3, (0.025 * metre) / (Math.hypot(...m) || 1));
+    const at = dressing.lightAt.get(i);
     for (let k = 0; k < 3; k++) {
-      spots[i * 8 + k] = mesh.position[i * 3 + k] + m[k] * move;
+      spots[i * 8 + k] = at?.[k] ?? mesh.position[i * 3 + k] + m[k] * move;
       spots[i * 8 + 4 + k] = mesh.normal[i * 3 + k];
     }
   }

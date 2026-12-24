@@ -186,6 +186,11 @@ export class Kit {
     return this.position.length / 3;
   }
 
+  /** Onde o vértice `v` caiu no mundo. */
+  spot(v: number): Vec3 {
+    return [this.position[v * 3], this.position[v * 3 + 1], this.position[v * 3 + 2]];
+  }
+
   /** Põe a origem das próximas peças neste lugar do mundo. `scale` = unidades da cena por metro. */
   at(x: number, y: number, z: number, yaw = 0, scale = 1): this {
     this.frame = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(UP, yaw), new THREE.Vector3(scale, scale, scale));
