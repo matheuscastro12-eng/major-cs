@@ -9789,7 +9789,7 @@ a:is(.cup-pair, .cup-card):hover { background: var(--raised); }
 .fm-shell .cup-groups > section { min-width: 0; margin: 0; padding: 0; border: 0; background: none; }
 .fm-shell .cup-groups h3 { margin: 0 0 6px; font: 700 22px/26px var(--display); }
 .cup-bracket { position: relative; }
-.cup-bracket svg { position: absolute; inset: 0; pointer-events: none; }
+.cup-bracket > svg { position: absolute; inset: 0; pointer-events: none; }
 .cup-bracket path { fill: none; stroke: var(--control-edge); stroke-width: 1; }
 .cup-bracket path[data-open] { stroke-dasharray: 3 4; }
 .cup-bracket path[data-on] { stroke: var(--accent); stroke-width: 2; }

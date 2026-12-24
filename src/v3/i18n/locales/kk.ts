@@ -4239,6 +4239,7 @@ const catalog: Catalog = {
   "spot.from": "{from} арқылы {week}-аптада алынған жолдама",
   "spot.taken": "{from} жолдамасын {club} алды",
   "spot.opens": "Жеңіс {event} жарысын ашады, {when}",
+  "spot.via": "Осы аптадағы {from} титулы да жол ашады",
   "spot.mark": "Жолдама",
   "data.spot.subject": "Жолдама бекітілді: {a}",
   "data.spot.byTitle": "{a} жеңісі жолдама әкелді: {b}, {c}.",

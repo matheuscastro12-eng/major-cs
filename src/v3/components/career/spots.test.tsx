@@ -1,10 +1,17 @@
 // A vaga do qualificatório nas telas e nas cartas, em dez idiomas.
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { getActiveTournamentForWeek } from "../../data/tournaments";
+import type { Tournament } from "../../data/tournaments";
 import { advance, career, playSeries, playWeek, quiet } from "../../engine/career/depth/testKit";
 import * as F from "../../engine/career/fmCareer";
-import { getLocale, LOCALES, setLocale, td } from "../../i18n";
+import { getLocale, LOCALES, setLocale, t, td } from "../../i18n";
+import { WeekBalance } from "./Balance";
+import FmCalendarScreen from "./FmCalendarScreen";
+import FmTournamentScreen from "./FmTournamentScreen";
+import { spotLines } from "./spotText";
 
+vi.stubGlobal("innerWidth", 1280);
 const before = getLocale();
 beforeEach(() => setLocale("pt-BR"));
 afterAll(() => setLocale(before));
@@ -25,7 +32,8 @@ const closed = atQualifier("ence", "Closed Qualifier"),
   open = atQualifier("redcanids", "Open Qualifier"),
   won = playWeek(closed, true),
   second = runnerUp(open),
-  missed = advance(playWeek(closed, false)),
+  out = playWeek(closed, false),
+  missed = advance(out),
   [held] = F.heldSpots(won),
   arrived = advance(won, F.absWeek(held.spot) - F.absWeek(won)),
   late = advance(playWeek(quiet(advance(career("ence"), 25)), true));
@@ -46,6 +54,62 @@ describe("as cartas da vaga", () => {
     setLocale(code);
     expect(said.filter((phrase) => td(phrase) === phrase)).toEqual([]);
     // Nem o pedaço de dentro: "na semana 6" e o valor também mudam.
-    expect(said.map(td).filter((phrase) => /na semana|nesta semana|temporada \d|US\$ \d+ mil/.test(phrase) && code !== "es")).toEqual([]);
+    expect(said.map((phrase) => td(phrase)).filter((phrase) => /na semana|nesta semana|temporada \d|US\$ \d+ mil/.test(phrase) && code !== "es")).toEqual([]);
+  });
+});
+
+/** Só o texto que se lê: sem marcação nem espaço que não quebra. */
+const read = (page: React.ReactNode) => renderToStaticMarkup(page).replace(/<[^>]*>/g, " ").replaceAll("&#x27;", "'").replaceAll("&amp;", "&").replace(/\s+/g, " ");
+const calendar = (s: F.FmCareerState, week: number) => <FmCalendarScreen s={s} focusWeek={week} />;
+const cup = (s: F.FmCareerState, event: Tournament) => <FmTournamentScreen s={s} id={F.competitionIdOf(s.season, event)} />;
+
+describe("a vaga na tela", () => {
+  const { prize } = F.weekQualifier(closed)!,
+    { name } = prize.event;
+
+  it("antes do jogo: o evento, a semana, a cota e a taça, no calendário e nas duas páginas de torneio", () => {
+    const [line] = spotLines(closed);
+    expect(line.text).toBe(`O título vale a vaga no ${name}, semana ${prize.week}: US$\u00a0${prize.feeK}\u00a0mil de cota e a chance de uma taça de US$\u00a0${prize.titleK}\u00a0mil.`);
+    expect(line.href).toContain(encodeURIComponent(prize.event.id));
+    const said = line.text.replaceAll("\u00a0", " ");
+    expect(read(calendar(closed, closed.week))).toContain(said);
+    expect(read(cup(closed, getActiveTournamentForWeek(closed)!))).toContain(said);
+    // A página do evento que ainda não é do clube diz o que falta e o atalho.
+    const page = read(cup(closed, prize.event));
+    expect(page).toMatch(/Abre no top \d+: vocês estão a \d+ pts/);
+    expect(page).toContain("Também abre com o título do Closed Qualifier desta semana");
+  });
+
+  it("ganha: a semana fica marcada na grade, a linha do evento diz de onde veio, e o domingo conta", () => {
+    const grid = renderToStaticMarkup(calendar(won, held.spot.week));
+    expect(grid.match(/data-spot="true"[^>]*><b>(\d+)<\/b><small>Vaga<\/small>/)?.[1]).toBe(String(held.spot.week));
+    expect(read(calendar(won, held.spot.week))).toContain(`Vaga do Closed Qualifier, ganha na semana ${closed.week}`);
+    expect(read(<WeekBalance s={won} />)).toContain(`Vaga na mão: ${name}, semana ${prize.week}`);
+    expect(renderToStaticMarkup(calendar(closed, 1))).not.toContain("data-spot");
+  });
+
+  it("perdida: o domingo diz o que ficou para trás, e na segunda o calendário diz com quem", () => {
+    expect(read(<WeekBalance s={out} />)).toContain(`A vaga no ${name}, semana ${prize.week}, ficou pelo caminho: eram US$ ${prize.feeK} mil de cota.`);
+    const winner = missed.clubs.find((c) => c.id === F.lostSpot(missed, prize.event.id)!.spot.clubId)!;
+    expect(read(calendar(missed, prize.week))).toContain(`A vaga do Closed Qualifier ficou com ${winner.name}`);
+  });
+
+  it("o vice do aberto lê a vaga no fechado, sem valor inventado", () => {
+    expect(spotLines(second)[0].text).toMatch(/^Vaga na mão: Closed Qualifier, semana \d+\. O título dele abre outro evento\.$/);
+    expect(spotLines(open)[1].text).toMatch(/^O vice entra no Closed Qualifier, semana \d+\.$/);
+  });
+
+  it("dez idiomas, sem buraco nem português fora do lugar", () => {
+    for (const { code } of LOCALES) {
+      setLocale(code);
+      for (const s of [open, closed, won, second, out, arrived, late]) {
+        const lines = spotLines(s);
+        expect([code, lines.length > 0]).toEqual([code, true]);
+        for (const { text } of lines) expect([code, text, /\{\w+\}|undefined|NaN/.test(text)]).toEqual([code, text, false]);
+      }
+      const pages = [calendar(won, held.spot.week), calendar(missed, prize.week), cup(closed, prize.event), <WeekBalance key="w" s={won} />].map(read);
+      expect([code, pages.filter((page) => /\{\w+\}|undefined|NaN/.test(page))]).toEqual([code, []]);
+      expect([code, pages[0].includes(t("spot.mark"))]).toEqual([code, true]);
+    }
   });
 });

@@ -4239,6 +4239,7 @@ const catalog: Catalog = {
   "spot.from": "第{week}周通过{from}获得的名额",
   "spot.taken": "{from}的名额归{club}",
   "spot.opens": "夺冠可解锁{event}（{when}）",
+  "spot.via": "本周拿下{from}冠军也能进入",
   "spot.mark": "名额",
   "data.spot.subject": "锁定名额：{a}",
   "data.spot.byTitle": "{a}夺冠带来了名额：{b}，{c}。",

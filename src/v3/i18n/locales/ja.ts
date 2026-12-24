@@ -4239,6 +4239,7 @@ const catalog: Catalog = {
   "spot.from": "第{week}週の{from}で獲得した出場権",
   "spot.taken": "{from}の出場権は{club}が獲得",
   "spot.opens": "優勝で{event}（{when}）に出場",
+  "spot.via": "今週の{from}で優勝しても出場できる",
   "spot.mark": "出場権",
   "data.spot.subject": "出場権獲得：{a}",
   "data.spot.byTitle": "{a}の優勝で出場権を獲得：{b}、{c}。",

@@ -4239,6 +4239,7 @@ const catalog: Catalog = {
   "spot.from": "Plaza del {from}, ganada en la semana {week}",
   "spot.taken": "La plaza del {from} quedó para {club}",
   "spot.opens": "El título abre el {event}, {when}",
+  "spot.via": "También se entra con el título del {from} de esta semana",
   "spot.mark": "Plaza",
   "data.spot.subject": "Plaza asegurada: {a}",
   "data.spot.byTitle": "El título del {a} valió la plaza: {b}, {c}.",

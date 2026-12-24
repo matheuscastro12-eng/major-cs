@@ -10,6 +10,8 @@ import { mapName } from "./fmWeek";
 import type { FmWeek } from "./fmWeek";
 import { nextWindow } from "./overview";
 import { cardName } from "./prepText";
+import SpotNote from "./SpotNote";
+import { spotLines } from "./spotText";
 import { statusText } from "./statusText";
 
 /** Na reta final do corte do Major: onde o clube está em relação à linha. */
@@ -42,6 +44,7 @@ export default function FmTournamentSummary({ s, w }: { s: F.FmCareerState; w: F
         </div>
         <div className="fm-ov-empty">
           {next && <p>{t("fm.overview.window", { name: next.event.name, week: next.week })}</p>}
+          <SpotNote lines={spotLines(s).slice(0, 1)} />
           <CutNote s={s} />
           {last && (
             <a className="fm-outline" href={fmHref("resultado", last.id)}>
@@ -98,6 +101,7 @@ export default function FmTournamentSummary({ s, w }: { s: F.FmCareerState; w: F
             stakes(s)
           )}
         </p>
+        <SpotNote lines={spotLines(s).slice(0, 1)} />
         <CutNote s={s} />
         {record && paid && (
           <a className="fm-cup-paid" href={fmHref("resultado", record.id)}>{t("prep.fired.line", { name: cardName(paid), won: paid.won, total: paid.total })}</a>

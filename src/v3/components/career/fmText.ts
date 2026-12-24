@@ -11,6 +11,7 @@ import { causeText, TOPIC_NAME } from "../causeText";
 import { stakeText } from "./bracket";
 import type { RealPlayer } from "../../data/realTeams";
 import { decimal, mapName, moneyK, weekOf } from "./fmWeek";
+import { weekSpotLines } from "./spotText";
 
 const SHORT = ["staff.seg", "staff.ter", "staff.qua", "staff.qui", "staff.sex", "fm.day.sat", "fm.day.sun"] as const;
 const FULL = ["fm.day.full.mon", "fm.day.full.tue", "fm.day.full.wed", "fm.day.full.thu", "fm.day.full.fri", "fm.day.full.sat", "fm.day.full.sun"] as const;
@@ -176,7 +177,7 @@ export function stopDetail(s: F.FmCareerState, stop: Pick<FmStop, "kind" | "ref"
     case "MORALE":
       return t(ref.promiseId ? "fm.detail.broken" : "fm.detail.conflict");
     case "DRAW":
-      return stakes(s);
+      return [stakes(s), ...weekSpotLines(s).map((x) => x.text)].join(" ");
     case "TRAINING":
       return ref.cause === "FATIGUE"
         ? t("fm.detail.load")
