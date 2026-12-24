@@ -1,10 +1,10 @@
 // O recibo de cada ação da carreira solo: o que mudou, de quanto para quanto e por quê.
 import { useEffect, useState } from "react";
-import { useI18n, td, formatDecimal } from "../../i18n";
+import { useI18n, td, formatDecimal, formatPercent } from "../../i18n";
 import * as S from "../../engine/solo/soloCareer";
 import { mapName } from "../career/fmWeek";
 import NumberShift from "../motion/NumberShift";
-import { byText, causeName, digitsOf, fallsGood, gaugeName, gaugeText, noteText, receiptText, toneOf } from "./soloText";
+import { byText, causeName, digitsOf, effectTags, fallsGood, gaugeName, gaugeText, noteText, partName, receiptText, signedPoints, toneOf } from "./soloText";
 import "./solo.css";
 
 /** Recibos que já rolaram os números nesta visita: voltar à tela não repete a animação. */
@@ -15,23 +15,38 @@ function useFresh(key: string): boolean {
   return fresh;
 }
 
-/** Efeito de cada número, previsto ou acontecido: "Moral +8". */
-export function SoloEffects({ rows }: { rows: S.SoloReceiptRow[] }) {
-  useI18n();
-  return rows.length > 0 && (
-    <span className="fm-effects">
-      {rows.map((r) => (
-        <span key={r.gauge + (r.at ?? "")} data-tone={toneOf(r)}>
-          {gaugeName(r)} {byText(r)}
-        </span>
-      ))}
+/** O nome da escolha e, na ponta, quanto ela põe na chance do jogo da semana. */
+export function ChoiceHead({ label, points = 0 }: { label: string; points?: number }) {
+  const { t } = useI18n();
+  return (
+    <span className="solo-choice">
+      <span>{label}</span>
+      {points !== 0 && <b data-bad={points < 0 || undefined}>{signedPoints(points)} <small>{t("solo.pts.unit")}</small></b>}
     </span>
   );
 }
 
-function Moved({ rows, fresh }: { rows: S.SoloReceiptRow[]; fresh: boolean }) {
-  return rows.length > 0 && (
+/** Efeito de cada número, previsto ou acontecido: "Moral +8". `points` é o que entra na chance do próximo jogo. */
+export function SoloEffects({ rows, points = 0 }: { rows: S.SoloReceiptRow[]; points?: number }) {
+  useI18n();
+  const tags = effectTags(rows, points);
+  return tags.length > 0 && (
+    <span className="fm-effects">
+      {tags.map(({ text, tone }) => <span key={text} data-tone={tone}>{text}</span>)}
+    </span>
+  );
+}
+
+function Moved({ rows, fresh, points = 0 }: { rows: S.SoloReceiptRow[]; fresh: boolean; points?: number }) {
+  const { t } = useI18n();
+  return (rows.length > 0 || points !== 0) && (
     <dl className="rc-rows">
+      {points !== 0 && (
+        <div data-bad={points < 0 || undefined}>
+          <dt>{t("solo.pts.next")}</dt>
+          <dd>{signedPoints(points)} <small>{t("solo.pts.unit")}</small></dd>
+        </div>
+      )}
       {rows.map((r, i) => (
         <div key={r.gauge + (r.at ?? "")}>
           <dt>{gaugeName(r)}</dt>
@@ -72,7 +87,7 @@ function Receipt({ r, seed, lead }: { r: S.SoloReceipt; seed: number; lead: bool
         {r.kind !== "SEMANA" && <small>{t("solo.rc.when", { week: r.week })}</small>}
       </div>
       {why && <p>{why}</p>}
-      {lead ? <Moved rows={r.rows} fresh={fresh} /> : <SoloEffects rows={r.rows} />}
+      {lead ? <Moved rows={r.rows} fresh={fresh} points={r.points} /> : <SoloEffects rows={r.rows} points={r.points} />}
       <Notes list={r.notes} />
       {r.kind === "CELULAR" && !r.rows.length && !r.notes?.length && <p>{t("backstage.nadaMudou")}</p>}
     </li>
@@ -101,6 +116,30 @@ export default function SoloReceipts({ s, list, empty }: { s: S.SoloCareerState;
   );
 }
 
+/** Já estava dado antes da semana do atleta: aparece na chance, e não no que ele levou para o jogo. */
+const GIVEN: S.SoloChanceKey[] = ["TIMES", "MAPA", "DELES"];
+
+/** A chance antes do jogo e o que o atleta pôs nela. Treino que entrou em campo diz em quantos rounds deu certo. */
+function Work({ r }: { r: S.SoloReceipt }) {
+  const { t } = useI18n();
+  const mine = (r.work ?? []).filter((w) => !GIVEN.includes(w.key));
+  return r.odds !== undefined && (
+    <div className="rc-work">
+      <p>{t("solo.rc.odds", { pct: formatPercent(r.odds) })}</p>
+      {mine.length > 0 && (
+        <ul aria-label={t("solo.rc.work")}>
+          {mine.map((w) => (
+            <li key={w.key} data-bad={w.points < 0 || undefined}>
+              <b>{signedPoints(w.points)}</b> {partName(w.key)}
+              {!!w.total && <small>{t("solo.rc.rounds", { won: w.won ?? 0, total: w.total })}</small>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 /** A última partida: placar, rating, o que mexeu e de onde veio cada parcela. */
 export function SoloMatchReceipt({ s, r }: { s: S.SoloCareerState; r: S.SoloReceipt }) {
   const { t } = useI18n();
@@ -123,18 +162,23 @@ export function SoloMatchReceipt({ s, r }: { s: S.SoloCareerState; r: S.SoloRece
           {formatDecimal(m.rating, 2)} <small>{t("solo.rc.rating")}</small>
         </b>
       </div>
-      <Moved rows={r.rows} fresh={fresh} />
-      <Notes list={r.notes} />
-      {!!r.causes?.length && (
-        <ul className="rc-causes" aria-label={t("solo.rc.why")}>
-          {r.causes.map((c) => (
-            <li key={c.key}>
-              <b>{causeName(c)}</b>
-              <SoloEffects rows={c.rows} />
-            </li>
-          ))}
-        </ul>
-      )}
+      <div className="solo-match-body">
+        <div>
+          <Moved rows={r.rows} fresh={fresh} />
+          <Notes list={r.notes} />
+          <Work r={r} />
+        </div>
+        {!!r.causes?.length && (
+          <ul className="rc-causes" aria-label={t("solo.rc.why")}>
+            {r.causes.map((c) => (
+              <li key={c.key}>
+                <b>{causeName(c)}</b>
+                <SoloEffects rows={c.rows} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </section>
   );
 }

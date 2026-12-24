@@ -14,7 +14,7 @@ import { mapName } from "./career/fmWeek";
 import HouseVeto from "./HouseVeto";
 import { dropVeto, readVeto } from "./houseVetoStore";
 import SoloReceipts, { SoloAnswer, SoloEffects, SoloMatchReceipt } from "./solo/SoloReceipts";
-import { byText, formName, gaugeName, oddsText, perkEffects, roleText, salaryText, skillName } from "./solo/soloText";
+import { byText, gaugeName, oddsText, perkEffects, roleText, salaryText, skillName } from "./solo/soloText";
 import { Bar, ShellHead, Tabs } from "./ui";
 type Panel = {
   s: S.SoloCareerState;
@@ -194,7 +194,6 @@ function Week({ s, set }: Panel) {
     receipts = s.receipts ?? [],
     // O jogo fica em destaque até a próxima partida: depois de avançar, o que passou ainda conta.
     lastMatch = receipts.find((r) => r.kind === "PARTIDA" && r.matchId === s.history[0]?.id && S.soloAbsWeek(s) - S.soloAbsWeek(r) <= 1),
-    form = S.getSoloForm(s),
     trust = S.getSoloTrustGoal(s),
     // O veto vale para jogar e para simular: quem decidiu o mapa e avançou joga nele.
     vetoId = `solo-${s.seed}-${S.soloAbsWeek(s)}`,
@@ -294,17 +293,6 @@ function Week({ s, set }: Panel) {
             value={p.fatigue}
             tone={p.fatigue > 65 ? "bad" : undefined}
           />
-          <div className="solo-form">
-            <b>{formatDecimal(form.total, 1)}</b>
-            <span>{t("solo.form.title")}</span>
-            <span className="fm-effects">
-              {form.parts.filter((x) => Math.abs(x.value) >= 0.05).map(({ key, value }) => (
-                <span key={key} data-tone={key === "OVR" ? undefined : value > 0 ? "up" : "down"}>
-                  {formName(key)} {key === "OVR" ? value : (value > 0 ? "+" : "−") + formatDecimal(Math.abs(value), 1)}
-                </span>
-              ))}
-            </span>
-          </div>
           <p>{t("solo.seguidores", { followers: formatNumber(s.followers), wealth: formatCurrency(s.wealth), contract: s.contract && (" " + t("solo.contratoDeKPorMeses", { salaryK: salaryText(s.contract.salaryK), monthsLeft: s.contract.monthsLeft })) })}</p>
         </section>
         <div>
@@ -398,7 +386,6 @@ function Session({ s, action }: { s: S.SoloCareerState; action: S.SoloAction }) 
   return (
     <>
       <SoloEffects rows={rows} />
-      {action === "ESTUDO_DEMO" && <em>{t("solo.session.study", { value: formatDecimal(1.5, 1) })}</em>}
       {left > 0 && <em>{t(left === 1 ? "solo.session.now" : "solo.session.left", { name: skillName(main.at!), value: point, n: left })}</em>}
     </>
   );
@@ -430,6 +417,12 @@ function OfferOdds({ s, offer }: { s: S.SoloCareerState; offer: S.SoloOffer }) {
       <p>{t("solo.odds.why", { hype: deal.because.hype, rating: formatDecimal(deal.because.rating, 2), rivals: deal.because.rivals })}</p>
     </div>
   );
+}
+/** O que assinar faz com o Major que está na mesa. */
+function MajorMove({ s, clubId }: { s: S.SoloCareerState; clubId: string }) {
+  const { t } = useI18n();
+  const major = S.getSoloMajorMove(s, clubId);
+  return major && <p className={major.move.startsWith("PERDE") ? "solo-warn" : ""}>{t(`solo.major.${major.move}`, { name: major.name })}</p>;
 }
 function Radar({ s, set }: Panel) {
   const { t } = useI18n();
@@ -475,7 +468,7 @@ function Radar({ s, set }: Panel) {
               {t("solo.offer.onSign")} <SoloEffects rows={S.previewSoloSigning(s, o.id)} />
             </p>
           )}
-          {s.majorSpot && o.clubId !== s.contract?.clubId && <p className="solo-warn">{t("solo.offer.losesMajor")}</p>}
+          <MajorMove s={s} clubId={o.clubId} />
           {answer ? <SoloAnswer s={s} r={answer} /> : !s.liveMatch && !o.negotiated && <OfferOdds s={s} offer={o} />}
           <div className="flex">
             {(["ACEITAR", "NEGOCIAR", "RECUSAR"] as const).map((k) => (

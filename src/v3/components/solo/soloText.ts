@@ -45,9 +45,41 @@ export function byText(row: S.SoloReceiptRow): string {
   return (by > 0 ? "+" : "−") + gaugeText(row, Math.abs(by));
 }
 
-/** As parcelas da força no próximo jogo. */
-export const formName = (key: S.SoloForm["parts"][number]["key"]): string =>
-  key === "OVR" ? key : key === "MORAL" ? t("career.moral") : key === "FADIGA" ? t("roster.fadiga") : key === "ESTUDO" ? td(S.SOLO_ACTIONS.ESTUDO_DEMO.label) : t("solo.form.phone");
+/** Pontos de chance, com sinal e uma casa: "+3,3". */
+export const signedPoints = (n: number): string => (n < 0 ? "−" : "+") + formatDecimal(Math.abs(n), 1);
+/** "Chance +3,3 pts", na mesma etiqueta dos outros efeitos. */
+export const pointsText = (n: number): string => t("solo.g.chance", { value: signedPoints(n) });
+/** Efeito numa etiqueta, com o lado bom em verde. */
+export interface EffectTag { text: string; tone?: "up" | "down" }
+/** Cada medidor que mexe. Na frente, o que entra na chance do próximo jogo. */
+export const effectTags = (rows: S.SoloReceiptRow[], points = 0): EffectTag[] => [
+  ...(points ? [{ text: pointsText(points), tone: points > 0 ? "up" as const : "down" as const }] : []),
+  ...rows.map((r) => ({ text: `${gaugeName(r)} ${byText(r)}`, tone: toneOf(r) })),
+];
+/** Efeitos numa frase: "Hype +8 · XP +40". */
+export const rowsText = (rows: S.SoloReceiptRow[]): string => effectTags(rows).map((tag) => tag.text).join(" · ");
+
+/** As parcelas da chance no próximo jogo. Treino e compra levam o nome do botão. */
+export function partName(key: S.SoloChanceKey): string {
+  switch (key) {
+    case "TIMES": case "DELES": return t(`solo.f.${key}`);
+    case "MAPA": return t("chance.MAP");
+    case "QUIMICA": return t("career.quimica");
+    case "MORAL": return t("career.moral");
+    case "FADIGA": return t("roster.fadiga");
+    case "CELULAR": return t("solo.form.phone");
+    case "MIRA": return td(S.SOLO_ACTIONS.DM_AIM.label);
+    case "ESTUDO": return td(S.SOLO_ACTIONS.ESTUDO_DEMO.label);
+    case "TATICO": return td(S.SOLO_ACTIONS.TREINO_TATICO.label);
+    case "EQUIPAMENTO": return td(S.SOLO_BUYS.EQUIPAMENTO.label);
+  }
+}
+
+/** O que o próximo jogo cobra de quem banca o resultado em público. */
+export function boldText(s: S.SoloCareerState): string {
+  const { win, lose } = S.previewSoloStake(s, "PALAVRA");
+  return t("solo.stake.before", { win: rowsText(win), lose: rowsText(lose) });
+}
 
 /** Salário vem em mil dólares. Abaixo de mil, por extenso: "US$ 300". */
 export const salaryText = (k: number) => (k < 1 ? formatCurrency(Math.round(k * 1000)) : formatMoneyK(k));
@@ -79,6 +111,7 @@ export function receiptText(r: S.SoloReceipt): { title: string; why?: string | n
     case "ASSINOU": return { title: t("solo.rc.signed", params) };
     case "RENOVOU": return { title: t("solo.rc.renewed", params) };
     case "PERK": return { title: t("solo.rc.perk", params) };
+    case "COMPRA": return { title: name };
     case "PARTIDA": return { title: t("solo.rc.match", params) };
     case "SEMANA": return { title: t("solo.rc.weekClosed", params) };
   }
@@ -89,8 +122,10 @@ export function noteText({ code, name, value }: S.SoloReceiptNote): string {
   return code === "FUNCAO" ? t("solo.n.FUNCAO", { name: roleText(name as S.SoloRolePromise) }) : t(`solo.n.${code}`, params);
 }
 
-export const causeName = ({ key, value = 0, of }: S.SoloReceiptCause): string =>
-  t(`solo.c.${key}`, { value: key === "RATING" ? formatDecimal(value, 2) : key === "APRENDIZADO" ? formatDecimal(value, value < 0.095 ? 2 : 1) : value, of });
+export const causeName = ({ key, value = 0, of, name }: S.SoloReceiptCause): string =>
+  t(`solo.c.${key}`, {
+    value: key === "MOMENTOS" ? value : key === "APRENDIZADO" ? formatDecimal(value, value < 0.095 ? 2 : 1) : formatDecimal(value, 2), of, name: td(name ?? ""),
+  });
 
 /** Clutch, entrada, retake, eco, call, AWP, lurk e âncora. */
 const ALL_MOMENTS = 8;
