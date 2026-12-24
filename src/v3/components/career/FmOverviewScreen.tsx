@@ -113,6 +113,9 @@ export default function FmOverviewScreen({
     <div className="fm-overview">
       <div className="fm-ov-title">
         <h1 data-fm-focus tabIndex={-1}>{t("fm.overview.title")}</h1>
+        <section className="fm-today" data-active={view.running || undefined} aria-label={t("fm.overview.today")}>
+          <Today s={s} w={w} view={view} />
+        </section>
         {F.getDiary(s).log.length > 0 && <DayLog s={s} />}
         <span className="fm-ov-form" title={t("fm.overview.formHelp")}>
           {t("roster.forma")}
@@ -123,9 +126,6 @@ export default function FmOverviewScreen({
           </span>
         </span>
       </div>
-      <section className="fm-today" data-active={view.running || undefined} aria-label={t("fm.overview.today")}>
-        <Today s={s} w={w} view={view} />
-      </section>
       <div className="fm-ov-grid">
         <FmTournamentSummary s={s} w={w} />
         <FmPriorityInbox s={s} />
