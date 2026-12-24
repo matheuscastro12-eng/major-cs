@@ -1,19 +1,21 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { useI18n, td } from "../../i18n";
 import * as F from "../../engine/career/fmCareer";
 import type { FmCompetitionView } from "../../engine/career/fmCareer";
-import { MAJOR_FIELD } from "../../data/tournaments";
+import { getCalendarWeek, MAJOR_FIELD, VENUE_THEMES } from "../../data/tournaments";
+import { Logo } from "../PlayerJerseyPortrait";
 import { CampaignLine } from "./Balance";
 import { stageName, stageSize, stakeText } from "./bracket";
 import { CupStage, StageTabs } from "./CupBoard";
 import { boardStage, focusStage, wholeCup } from "./cupLayout";
-import { roundShort } from "./cupText";
+import { firstNames, roundShort } from "./cupText";
 import FmDuel, { MapScene } from "./FmDuel";
 import { fmHref } from "./fmRoutes";
-import { dayFull, stakes } from "./fmText";
-import { mapName } from "./fmWeek";
+import { clubOf, dayFull, placeText, stakes, tagOf } from "./fmText";
+import { mapName, moneyK } from "./fmWeek";
 import type { FmWeek } from "./fmWeek";
-import { nextWindow } from "./overview";
+import { nextEvent } from "./nextEvent";
 import { cardName } from "./prepText";
 import { statusText } from "./statusText";
 
@@ -100,67 +102,164 @@ function ClubGame({ s, w, v }: { s: F.FmCareerState; w: FmWeek; v: FmCompetition
   );
 }
 
-function Cup({ s, w, v }: { s: F.FmCareerState; w: FmWeek; v: FmCompetitionView }) {
+/** Um evento: nome, fases e a chave da fase aberta. `line` vai embaixo do nome; `children`, entre o nome e a chave. */
+function CupEvent({ s, v, start, line, children }: { s: F.FmCareerState; v: FmCompetitionView; start: number; line?: ReactNode; children?: ReactNode }) {
   const { t } = useI18n();
   const me = s.userClubId,
-    [open, go] = useState(() => focusStage(v, me)),
+    [open, go] = useState(start),
     whole = v.hasBracket ? wholeCup(v, me) : null,
     shown = !v.hasBracket ? [] : (whole ?? [boardStage(v, open, me)]),
-    st = v.stages[open];
+    tabs = v.hasBracket && !whole && v.stages.length > 1;
   return (
-    <section className="fm-ov-cup" aria-labelledby="fm-cup-title">
+    <section aria-labelledby="cup-name">
       <div className="cup-top">
         <div>
-          <h2 id="fm-cup-title">{td(v.name)}</h2>
+          <h2 id="cup-name">{td(v.name)}</h2>
           <p className="fm-cup-where">
-            {w.venue && <b className="fm-venue-name">{td(w.venue.arena)}</b>}
-            {w.venue && ` · ${td(w.venue.city)}`}
-            {v.hasBracket && !whole && <span> · {stageSize(st)}</span>}
+            {line ?? (
+              <>
+                <Venue id={v.tournament.venue} />
+                {v.hasBracket && !whole && <span> · {stageSize(v.stages[open])}</span>}
+              </>
+            )}
           </p>
         </div>
-        {v.hasBracket && !whole && v.stages.length > 1 && <StageTabs s={s} v={v} at={open} go={go} />}
+        {tabs && <StageTabs s={s} v={v} at={open} go={go} />}
         <a href={fmHref("torneio", v.id)}>{t("fm.overview.seeTournament")}</a>
       </div>
-      <ClubGame s={s} w={w} v={v} />
+      {children}
       {shown.length > 0 && (
-        <div id="cup-stage" className="cup-stage" {...(!whole && v.stages.length > 1 && { role: "tabpanel", "aria-labelledby": "cup-stage-" + open })}>
+        <div id="cup-stage" className="cup-stage" {...(tabs && { role: "tabpanel", "aria-labelledby": "cup-stage-" + open })}>
           {shown.map((x) => (
             <div key={x.stage}>
-              {whole && whole.length > 1 && x.boards.length === 1 && <h3>{stageName(v.stages[x.stage])}</h3>}
+              {shown.length > 1 && x.boards.length === 1 && <h3>{stageName(v.stages[x.stage])}</h3>}
               <CupStage s={s} v={v} stage={x} />
             </div>
           ))}
         </div>
+      )}
+    </section>
+  );
+}
+
+const Venue = ({ id }: { id: keyof typeof VENUE_THEMES }) => (
+  <>
+    <b className="fm-venue-name">{td(VENUE_THEMES[id].arena)}</b> · {td(VENUE_THEMES[id].city)}
+  </>
+);
+
+/** Semana sem jogo: o próximo evento do clube, o que garante o lugar dele, a taça e quem deve estar lá. */
+function Ahead({ s }: { s: F.FmCareerState }) {
+  const { t } = useI18n();
+  const next = useMemo(() => nextEvent(s), [s]),
+    door = F.nextDoor(s);
+  if (!next) return null;
+  const { event, week } = next,
+    { size, stages } = F.FORMATS[event.format!],
+    invited = event.kind === "MAJOR" && s.majorInvites?.cycle === event.majorCycle;
+  return (
+    <section aria-labelledby="cup-ahead" style={{ "--fm-venue": VENUE_THEMES[event.venue].accent } as CSSProperties}>
+      <div className="cup-top">
+        <div>
+          <h2 id="cup-ahead">{td(event.name)}</h2>
+          <p className="fm-cup-where">
+            <Venue id={event.venue} />
+            <span> · {t("cup.size.title", { teams: size })}</span>
+          </p>
+        </div>
+        <p className="cup-plan-line">{stages.map(stageName).join(" › ")}</p>
+        <a href={next.season === s.season ? fmHref("torneio", next.id) : fmHref("calendario")}>{t("fm.overview.seeTournament")}</a>
+      </div>
+      <div className="cup-next" data-ahead>
+        <p className="cup-next-when">
+          <b>{t("calendar.semana2", { week })}</b>
+          <span>{next.season > s.season ? `${t("fm.overview.seasonBasis")} ${next.season}` : next.ahead === 1 ? t("cup.next.soon") : t("cup.next.weeks", { weeks: next.ahead })}</span>
+          <span>{td(getCalendarWeek(week).label)}</span>
+        </p>
+        <div className="cup-field">
+          <small id="cup-field">{t("cup.next.field")}</small>
+          <ol aria-labelledby="cup-field" data-size={next.field.length}>
+            {next.field.map((id) => (
+              <li key={id} title={clubOf(s, id)?.name} data-me={id === s.userClubId || undefined}>
+                <span aria-hidden="true"><Logo id={id} clubs={s.clubs} /></span>
+                <b>{tagOf(s, id)}</b>
+              </li>
+            ))}
+          </ol>
+        </div>
+        <dl className="cup-stakes">
+          <div data-tone="up">
+            <dt>{t("cup.next.spot")}</dt>
+            <dd>
+              {invited ? t("cup.next.invited")
+                : event.maxVrsRank < s.clubs.length ? t("cup.next.byRank", { rank: F.getUserClub(s).vrsRank, last: event.maxVrsRank })
+                : t("cup.next.open")}
+            </dd>
+          </div>
+          <div>
+            <dt>{t("fm.bracket.title")}</dt>
+            <dd>{moneyK(F.clubPrizeK(event, [1, 1]))}</dd>
+          </div>
+        </dl>
+        <a className="cup-next-go" href={fmHref("calendario", String(week))}>{t("career.calendario")}</a>
+      </div>
+      {door && (
+        <p className="fm-cup-cut">
+          <a href="#carreira/calendario">{t("entry.door", { rank: door.rank, points: door.points, events: firstNames(door.events) })}</a>
+        </p>
       )}
       <CutNote s={s} />
     </section>
   );
 }
 
-/** O torneio da semana na Visão Geral: o próximo jogo, o que ele vale e a chave inteira da fase. */
+/** O evento que o clube acabou de jogar: até onde foi, o que levou e quem ficou com a taça. */
+function LastEvent({ s, v }: { s: F.FmCareerState; v: FmCompetitionView }) {
+  const { t } = useI18n();
+  const run = F.campaignOf(s, v.id, v.season),
+    champion = v.championId && v.championId !== s.userClubId ? clubOf(s, v.championId) : undefined;
+  return (
+    <CupEvent
+      s={s}
+      v={v}
+      // Evento em andamento sem o clube abre na fase que se joga agora; o encerrado, onde a campanha acabou.
+      start={v.phase === "CLOSED" ? focusStage(v, s.userClubId) : v.stage}
+      line={
+        <>
+          <b className="fm-venue-name" data-status={v.status}>{statusText(v.status)}{v.place && v.place[1] > 2 && ` · ${placeText(v.place)}`}</b>
+          {run && <> · <CampaignLine c={run} /></>}
+          {champion && ` · ${t("fm.status.champion")}: ${champion.name}`}
+        </>
+      }
+    />
+  );
+}
+
+/** O torneio na Visão Geral. Com jogo na semana: o próximo jogo e a chave da fase. Sem jogo: o próximo evento e a chave do último. */
 export default function FmTournamentSummary({ s, w }: { s: F.FmCareerState; w: FmWeek }) {
   const { t } = useI18n();
   // Depois do jogo vale o registro: a queda no ranking já pode ter trocado o evento da semana.
   const id = w.context.record?.competitionId ?? F.currentCompetitionId(s),
     v = id ? F.getCompetitionView(s, id) : null;
-  if (v && w.context.fixture) return <Cup key={`${v.id}-${v.focusId}-${v.status}`} s={s} w={w} v={v} />;
-  const next = nextWindow(s),
-    last = s.matchHistory[0];
-  return (
-    <section className="fm-ov-cup" aria-labelledby="fm-cup-title">
-      <div className="fm-ov-head">
-        <h2 id="fm-cup-title">{t(w.context.phase === "PAUSE" ? "career.pausaNoCircuito" : "fm.overview.noFixture")}</h2>
-        <a href="#carreira/calendario">{t("career.calendario")}</a>
-      </div>
-      <div className="fm-ov-empty">
-        {next && <p>{t("fm.overview.window", { name: next.event.name, week: next.week })}</p>}
+  if (v && w.context.fixture)
+    return (
+      <div className="fm-ov-cup">
+        <CupEvent key={`${v.id}-${v.focusId}-${v.status}`} s={s} v={v} start={focusStage(v, s.userClubId)}>
+          <ClubGame s={s} w={w} v={v} />
+        </CupEvent>
         <CutNote s={s} />
-        {last && (
-          <a className="fm-outline" href={fmHref("resultado", last.id)}>
-            {t("fm.overview.report")}
-          </a>
-        )}
       </div>
-    </section>
+    );
+  const last = s.matchHistory[0],
+    seen = last?.competitionId ? F.getCompetitionView(s, last.competitionId) : null;
+  return (
+    <div className="fm-ov-cup">
+      <Ahead s={s} />
+      {seen?.hasBracket ? <LastEvent key={seen.id} s={s} v={seen} /> : last && (
+        <a className="fm-outline" href={fmHref("resultado", last.id)}>
+          {t("fm.overview.report")}
+        </a>
+      )}
+    </div>
   );
 }
