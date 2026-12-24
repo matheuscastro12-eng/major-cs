@@ -175,7 +175,8 @@ export async function fetchAdminKey(): Promise<string | null> {
 }
 
 export async function signup(email: string, password: string, nick: string): Promise<Account> {
-  const d = await post({ action: 'signup', email, password, nick, origin: window.location.origin, attr: { ...sessionAttribution(), offerVariant: offerVariant() } });
+  // Refazer o cadastro que ainda não foi pago: o token guardado prova que é a mesma pessoa.
+  const d = await post({ action: 'signup', email, password, nick, token: getToken() ?? undefined, origin: window.location.origin, attr: { ...sessionAttribution(), offerVariant: offerVariant() } });
   setToken(String(d.token));
   const a = toAcct(d); setAccount(a); return a;
 }
@@ -212,7 +213,9 @@ export async function emailSignup(email: string): Promise<Account> {
 export async function setInitialPassword(password: string, nick: string): Promise<void> {
   const token = getToken(); const s = readSetup();
   if (!token || !s) throw new AccountError(ct('Use "Esqueci minha senha" com o seu e-mail.'), 403, { reset: true });
-  await post({ action: 'setPassword', token, setupKey: s.key, password, nick });
+  const d = await post({ action: 'setPassword', token, setupKey: s.key, password, nick });
+  // A sessão antiga morre quando a senha muda: a que vale agora vem na resposta.
+  if (typeof d.token === 'string' && d.token) setToken(d.token);
   try { localStorage.removeItem(SETUP_KEY); } catch { /* sem storage */ }
   await refreshAccount();
 }
