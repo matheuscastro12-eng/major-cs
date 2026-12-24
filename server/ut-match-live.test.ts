@@ -340,6 +340,52 @@ describe('tela que não fica parada sem motivo', () => {
     await arrives(() => stats().clients === 0);
   }, LIMIT);
 
+  it('a conexão morreu junto com o fim da partida: quem volta vê o fim e recebe o resultado', async (t) => {
+    const { a, b, wire, drop, stats, roomCode, token } = await duel(t, { simSpeed: 10, freezeMs: 60 });
+    await live(a, (m) => m.match.roundElapsedSec > 2);
+    b.send({ type: 'LEAVE' });
+    const { result } = await a.next('MATCH_END');
+    // O servidor mandou, e nada prova que a tela leu.
+    await drop(a);
+    const back = await wire();
+    back.send({ type: 'REJOIN', roomCode, reconnectToken: token, delta: true });
+    expect((await back.next('MATCH_END')).result).toEqual(result);
+    expect(back.log.map((m) => m.type)).toEqual(['ROOM_JOINED', 'MATCH_STATE', 'MATCH_END']);
+    expect(back.log[1]).toMatchObject({ phase: 'FINISHED', match: { finished: true, winner: 'USER', round: 1 }, tape: { round: 1 } });
+    back.send({ type: 'LEAVE' });
+    await settle();
+    expect(stats().rooms).toBe(0);
+  }, LIMIT);
+
+  it('o servidor engasgou no último round: as duas telas voltam e recebem o mesmo resultado', async (t) => {
+    const { url, stats } = await boot(t, { vetoTurnMs: 5000 });
+    let score = 0;
+    const Socket = WebSocket;
+    // O placar sai da rede: a tela mostra tudo com um pouco de atraso.
+    vi.stubGlobal('WebSocket', class extends Socket {
+      constructor(to: string) {
+        super(to);
+        this.addEventListener('message', (e) => {
+          const m = JSON.parse(String(e.data)) as ServerMessage;
+          if (m.type === 'FREEZE_START') score = Math.max(m.scoreYou, m.scoreOpponent);
+        });
+      }
+    });
+    const players = browsers(url);
+    await until(() => score === 12, 'o último round');
+    // O servidor joga até o fim de uma vez, sem ler a rede. Seis segundos depois as duas telas já largaram a conexão.
+    vi.advanceTimersByTime(8000);
+    expect(players.map((p) => p.statuses.at(-1))).toEqual(['RECONNECTING', 'RECONNECTING']);
+    await until(() => players.every((p) => p.result || p.lost.length), 'as telas saberem o que houve');
+    expect(players.map((p) => p.lost)).toEqual([[], []]);
+    const [a, b] = players.map((p) => p.result!);
+    expect([a.won, a.scoreYou, a.scoreOpponent]).toEqual([!b.won, b.scoreOpponent, b.scoreYou]);
+    expect(Math.max(a.scoreYou, a.scoreOpponent)).toBeGreaterThan(12);
+    for (const p of players) expect(p.states.at(-1)).toMatchObject({ phase: 'FINISHED', match: { finished: true, winner: p.result!.won ? 'USER' : 'OPPONENT' } });
+    await settle();
+    expect(stats().rooms).toBe(0);
+  }, LIMIT);
+
   it('servidor que desliga avisa quem está jogando', async (t) => {
     const { a, b, close } = await duel(t, { freezeMs: 60_000 });
     await close();

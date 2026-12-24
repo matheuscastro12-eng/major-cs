@@ -51,7 +51,7 @@ export type ClientMessage =
   | { type: 'QUICK_CALL'; call: LiveQuickCall; wanted?: 'A' | 'B' }
   | { type: 'REQUEST_TIMEOUT' }
   | { type: 'RESUME_TIMEOUT'; planId?: string | null }
-  /** Desiste: conta como derrota se a partida já começou. */
+  /** Desiste: conta como derrota se a partida já começou. Com ela acabada, confirma que o resultado chegou. */
   | { type: 'LEAVE' }
   | { type: 'PING' };
 
@@ -137,6 +137,7 @@ export type ServerMessage =
   /** Repete a cada segundo. excused: foi o servidor que o derrubou, e se ele não voltar a partida não conta para ninguém. */
   | { type: 'OPPONENT_DISCONNECTED'; graceSeconds: number; excused?: boolean }
   | { type: 'OPPONENT_RECONNECTED' }
+  /** Quem voltar recebe de novo, até confirmar com LEAVE. */
   | { type: 'MATCH_END'; result: OnlineMatchResult }
   /** Com a partida em andamento, ela não conta para ninguém. */
   | { type: 'ROOM_CLOSED' }

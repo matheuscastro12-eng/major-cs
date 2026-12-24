@@ -151,7 +151,7 @@ class Room {
 
   addSeat(client, club, delta) {
     const seat = {
-      ...club, client, delta, sent: null, sentSeq: 0, delivered: false, token: randomUUID(), graceMs: this.options.reconnectGraceMs, excused: false, timeoutsLeft: this.options.timeoutsPerTeam,
+      ...club, client, delta, sent: null, sentSeq: 0, delivered: false, token: randomUUID(), graceMs: this.options.reconnectGraceMs, excused: false, ending: null, timeoutsLeft: this.options.timeoutsPerTeam,
       // draft é o que está marcado na tela: vale se o tempo acabar antes de ele confirmar.
       decision: null, draft: null, planId: null, style: 'PADRAO', comms: [], tape: null, behind: false, duel: null, prep: [],
     };
@@ -433,7 +433,10 @@ class Room {
     // Quem fica precisa ver que acabou, mesmo com o round no meio.
     if (this.match && !this.match.finished) this.match = { ...this.match, finished: true, winner: winner === this.seats[0] ? 'USER' : 'OPPONENT' };
     this.broadcast();
+    const light = this.match && { ...this.match, replayBuffer: [], highlights: [] };
     for (const seat of this.seats) {
+      // Quem voltar agora vê o fim da partida, e não o round em que a conexão morreu.
+      seat.ending = light && { type: 'MATCH_STATE', seq: this.seq, ...this.viewState(seat, light), tape: seat.tape.still(this.meta.stage, light.sim?.t ?? 0) };
       seat.result = buildOnlineResult(
         this.matchId, this.match && this.viewFor(seat), seat === winner, seat.profile, this.rival(seat).profile, forfeit,
       );
@@ -453,10 +456,9 @@ class Room {
     }
   }
 
+  /** Enviar não prova que chegou: a conexão pode já ter morrido do outro lado. Quem recebe confirma com LEAVE. */
   deliver(seat) {
-    if (!seat.client) return;
-    this.send(seat, { type: 'MATCH_END', result: seat.result });
-    seat.delivered = true;
+    if (seat.client) this.send(seat, { type: 'MATCH_END', result: seat.result });
   }
 
   close() {
@@ -519,8 +521,10 @@ class Room {
     if (this.phase === 'LOBBY') return void this.send(seat, this.createdMessage(seat));
     this.send(seat, this.joinMessage(seat));
     if (!previous && this.playing) this.send(this.rival(seat), { type: 'OPPONENT_RECONNECTED' });
-    if (this.phase === 'FINISHED') this.deliver(seat);
-    else if (this.phase === 'VETO') this.send(seat, this.vetoMessage(seat, false));
+    if (this.phase === 'FINISHED') {
+      if (seat.ending) this.send(seat, seat.ending);
+      this.deliver(seat);
+    } else if (this.phase === 'VETO') this.send(seat, this.vetoMessage(seat, false));
     else {
       if (this.phase === 'FREEZE') {
         this.send(seat, this.freezeMessage(seat));

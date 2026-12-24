@@ -364,6 +364,10 @@ export function createUtOnlineClient(options: OnlineClientOptions): UtOnlineClie
         return advance(message.tape);
       // Resposta a quem jogou: chega na hora, sem esperar a tela.
       case 'QUICK_CALL_ACK': case 'ERROR': return handle(message);
+      case 'MATCH_END':
+        // O servidor guarda o resultado até saber que ele chegou.
+        send({ type: 'LEAVE' });
+        return queue(() => handle(message));
       default: return queue(() => handle(message));
     }
   }

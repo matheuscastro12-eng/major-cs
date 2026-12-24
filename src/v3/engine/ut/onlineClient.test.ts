@@ -120,6 +120,8 @@ describe('a tela do PvP', () => {
     vi.advanceTimersByTime(1000);
     expect(log.map(([w]) => w).slice(-6)).toEqual(['ouvida', 'estado', 'freeze', 'estado', 'FINISHED', 'fim']);
     expect(shown('fim')).toEqual([FIRST]);
+    // O servidor guarda o resultado até esta confirmação.
+    expect(Socket.now.sent.at(-1)).toEqual({ type: 'LEAVE' });
   });
 
   it('pedaço que não encaixa vira um pedido só, e a tela segue do estado inteiro', () => {
@@ -134,6 +136,21 @@ describe('a tela do PvP', () => {
     expect(Socket.now.sent.filter((m) => m.type === 'RESYNC')).toHaveLength(2);
     vi.advanceTimersByTime(2000);
     expect(log.filter(([w]) => w === 'estado').map(([, , s]) => (s as { seq: number }).seq)).toEqual([1, 5]);
+  });
+
+  it('voltou e a partida já tinha acabado: mostra o fim dela, e depois o resultado', () => {
+    play();
+    Socket.now.push(state(1, { tape: packet(1, 0, 4, 5) }));
+    vi.advanceTimersByTime(1000);
+    Socket.now.onclose!();
+    vi.advanceTimersByTime(100);
+    Socket.now.open();
+    Socket.now.push(JOINED);
+    Socket.now.push(state(9, { phase: 'FINISHED', tape: packet(1, 40, 1, 5) }));
+    Socket.now.push({ type: 'MATCH_END', result: { won: true } });
+    vi.advanceTimersByTime(1000);
+    expect(log.map(([w]) => w).slice(-5)).toEqual(['RECONNECTING', 'PLAYING', 'estado', 'FINISHED', 'fim']);
+    expect((log.at(-3)![2] as { phase: string }).phase).toBe('FINISHED');
   });
 
   it('round que abre sem o primeiro quadro espera por ele', () => {
