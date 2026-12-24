@@ -39,6 +39,7 @@ import { closeCompetitions, currentFixtureNode, majorInvites, prepareCompetition
 import type { FixtureNode } from './competition.ts';
 import { placeOf, winsNeeded } from './formats.ts';
 import { drawRounds } from './quickMatch.ts';
+import { withKills } from './scoreboard.ts';
 import { mapScore } from '../overtime.ts';
 import { openPostMatchStory } from './dailyEvents.ts';
 import { creditRatings, creditStoryRounds, growthPull, storyShine } from './story/effects.ts';
@@ -64,6 +65,7 @@ import type {
 
 export type * from './types.ts';
 export { HALF_ROUNDS, OVERTIME_HALF, REGULATION_ROUNDS, quickRounds, quickSides } from './quickMatch.ts';
+export { withKills } from './scoreboard.ts';
 export { generateOpponentHeatmap, openDemoReview, optionOnMap, rehearsedOption, selectAntiStrat } from './demo.ts';
 export { answerInboxMessage, markInboxRead } from './inbox.ts';
 export {
@@ -631,7 +633,10 @@ export function finishFmCareerMatch(state: FmCareerState, match: LiveMatchState)
     mapId: match.mapId, scoreUser: getUserScore(match), scoreOpponent: getOpponentScore(match), playedLive: true, rounds, reasons,
     tallies: tallyMap(state, match.mapId, { rounds, reasons }, match.id, match.roundLog),
     prep: liveReceipts(state, opponent, match, rounds),
-    lines: summary.map((p) => ({ playerId: p.id, rating: p.rating, adr: p.adr, kast: p.kast, impact: p.impact, clutches: p.clutchesWon })),
+    lines: summary.map((p) => ({
+      playerId: p.id, rating: p.rating, adr: p.adr, kast: p.kast, impact: p.impact, clutches: p.clutchesWon,
+      kills: p.kills, assists: p.assists, deaths: p.deaths, hs: p.hsPercent,
+    })),
   }, match);
 }
 
@@ -684,10 +689,12 @@ function simulateMap(input: FmCareerState, tournament: Tournament, opponent: Rea
   const rounds = drawRounds(rngFor(state, `rounds-${id}`), scoreUser, scoreOpponent);
   const numbers = rngFor(state, `numeros-${id}`);
   const shine = storyShine(state);
+  const five = startersOf(getUserClub(state));
   return recordMap(state, tournament, opponent, fixture, series, {
     mapId, scoreUser, scoreOpponent, playedLive: false, rounds, tallies: tallyMap(state, mapId, { rounds }, id),
     prep: delegatedReceipts(state, opponent, mapId, rounds, id),
-    lines: [...simulateStatLines(startersOf(getUserClub(state)).map((p) => ({ ...p, overall: p.overall + shine[p.id] })), won, numbers), ...simulateStatLines(startersOf(opponent), !won, numbers)],
+    lines: withKills([...simulateStatLines(five.map((p) => ({ ...p, overall: p.overall + shine[p.id] })), won, numbers), ...simulateStatLines(startersOf(opponent), !won, numbers)],
+      (l) => five.some((p) => p.id === l.playerId), rounds.length, numbers),
   });
 }
 

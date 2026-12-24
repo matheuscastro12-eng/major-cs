@@ -5228,5 +5228,12 @@ const catalog: Catalog = {
   "crash.hub": "前往中心",
   "crash.again": "又崩溃了？你可以不带存档打开游戏。存档会先保存到你设备上的文件里。",
   "crash.clean": "保管存档并重新开始",
+  "tab.usual": "表现",
+  "tab.board": "TAB 计分板",
+  "tab.kills": "击杀",
+  "tab.assists": "助攻",
+  "tab.deaths": "死亡",
+  "tab.diff": "击杀减死亡",
+  "tab.hs": "爆头击杀",
 };
 export default catalog;

@@ -1362,7 +1362,7 @@ export default function Live({
             event: [td(m.stageLabel), series && t("cup.map", { map: series.map, bestOf: series.bestOf })].filter(Boolean).join(" · "),
             sides: [{ id: home, tag }, { id: m.opponent.id, tag: m.opponent.tag }],
             story,
-            lines: result.players.map((l) => ({ id: l.id, nick: l.nick, mine: l.team === "USER", rating: l.rating, adr: l.adr, kast: l.kast, impact: l.impact, kd: `${l.kills}/${l.deaths}` })),
+            lines: result.players.map((l) => ({ id: l.id, nick: l.nick, mine: l.team === "USER", rating: l.rating, adr: l.adr, kast: l.kast, impact: l.impact, board: { kills: l.kills, assists: l.assists, deaths: l.deaths, hs: l.hsPercent } })),
             mvpId: result.mvp.id,
             tallies: tallyRounds(m.roundLog),
           }}

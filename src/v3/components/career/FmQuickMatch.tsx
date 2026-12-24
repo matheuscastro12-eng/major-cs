@@ -20,6 +20,8 @@ import { mapsOf } from "./bracket";
 import type { VenueContext } from "../../types";
 import { WorkVerdict } from "./FmWorkPlan";
 import PrepReceipts from "./PrepReceipts";
+import ScoreTable from "../ScoreTable";
+import { readTab, saveTab } from "../viewPrefs";
 
 type Match = { s: F.FmCareerState; m: F.FmMatchRecord };
 type Report = Match & { report: F.FmQuickMatch };
@@ -61,18 +63,42 @@ function Timeline({ rounds, tags }: { rounds: Round[]; tags: string[] }) {
 
 function Numbers({ s, m, report, final }: Report & { final: boolean }) {
   const { t } = useI18n();
+  const [tab, setTab] = useState(readTab),
+    show = (on: boolean) => {
+      saveTab(on);
+      setTab(on);
+    },
+    rounds = (report.maps ?? [report]).reduce((sum, x) => sum + x.rounds.length, 0),
+    lines = final && tab ? F.withKills(report.lines, (l) => l.mine, rounds) : report.lines;
   return (
     <div className="fm-stat-block">
-      <h3>{t(final ? "fm.sim.matchStats" : "fm.sim.career")}</h3>
+      <div>
+        <h3>{t(final ? "fm.sim.matchStats" : "fm.sim.career")}</h3>
+        {final && (
+          <div role="group" aria-label={t("fm.sim.matchStats")}>
+            <button aria-pressed={!tab} onClick={() => show(false)}>{t("tab.usual")}</button>
+            <button aria-pressed={tab} onClick={() => show(true)}>{t("tab.board")}</button>
+          </div>
+        )}
+      </div>
       <div className="fm-stat-pair">
         {[s.userClubId, m.opponentId].map((id, i) => {
-          const club = clubOf(s, id), team = report.lines.filter(p => p.mine === (i === 0));
+          const club = clubOf(s, id), team = lines.filter(p => p.mine === (i === 0)),
+            head = <><Logo id={id} clubs={s.clubs} /> {club?.tag}</>,
+            name = (p: { playerId: string; nick: string }) => (
+              <div>
+                <Portrait size="sm" playerId={p.playerId} nick={p.nick} displayClubId={id} clubs={s.clubs} />
+                <b title={p.nick}>{p.nick}</b>
+              </div>
+            );
+          if (final && tab)
+            return <ScoreTable key={id} head={head} name={name} lines={team.map((l) => ({ ...l, id: l.playerId, kills: l.kills!, assists: l.assists!, deaths: l.deaths! }))} />;
           if (final) team.sort((a, b) => b.rating - a.rating);
           return (
             <table key={id}>
               <thead>
                 <tr>
-                  <th scope="col"><Logo id={id} clubs={s.clubs} /> {club?.tag}</th>
+                  <th scope="col">{head}</th>
                   {final && <th scope="col" title={t("hltv.clutches")}>1vX</th>}
                   <th scope="col">{t("roster.adr")}</th>
                   <th scope="col">{t("roster.kast2")}</th>
@@ -85,12 +111,7 @@ function Numbers({ s, m, report, final }: Report & { final: boolean }) {
                   const stats = final ? p : club?.players.find(x => x.id === p.playerId)?.stats;
                   return (
                     <tr key={p.playerId}>
-                      <th scope="row">
-                        <div>
-                          <Portrait size="sm" playerId={p.playerId} nick={p.nick} displayClubId={id} clubs={s.clubs} />
-                          <b title={p.nick}>{p.nick}</b>
-                        </div>
-                      </th>
+                      <th scope="row">{name(p)}</th>
                       {final && <td>{p.clutches}</td>}
                       <td>{stats && decimal(stats.adr, 1)}</td>
                       <td>{stats && decimal(stats.kast, 1) + "%"}</td>

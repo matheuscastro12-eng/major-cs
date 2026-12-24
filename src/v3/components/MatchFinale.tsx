@@ -6,12 +6,14 @@ import type { RealClub } from "../data/realTeams";
 import { MAP_THEMES } from "../engine/render3d/mapThemes";
 import type { MatchStoryline, StoryRound } from "../engine/matchStory";
 import { HIGHLIGHT_WEIGHT } from "../engine/liveMatch";
+import type { KillLine } from "../engine/hltv/hltvEngine";
 import { mapDisplayName } from "../engine/simulation";
 import { formatNumber, td, useI18n } from "../i18n";
 import type { HighlightClip, MapId, RoundEndReason, TopicTallies } from "../types";
 import { Icon } from "./CsIcons";
 import Portrait, { Logo } from "./PlayerJerseyPortrait";
 import MatchCauses from "./MatchCauses";
+import ScoreTable from "./ScoreTable";
 import { useHeadline } from "./matchHeadline";
 import { drawMatchCard, saveBlob } from "./shareCard";
 
@@ -23,8 +25,8 @@ export interface FinaleLine {
   adr: number;
   kast: number;
   impact: number;
-  /** Abates e mortes. A partida simulada não conta. */
-  kd?: string;
+  /** A parte do TAB, na partida jogada. */
+  board?: KillLine;
 }
 
 export interface FinaleMatch {
@@ -44,6 +46,7 @@ const REASON = { ELIMINACAO: "finale.whyKills", BOMBA: "finale.whyBomb", DEFUSE:
 /** O placar corre todos os rounds neste tempo. */
 const RUN_MS = 2100;
 const calmMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const kdOf = ({ board }: FinaleLine) => board && `${board.kills}/${board.deaths}`;
 const num = (n: number, digits: number) => formatNumber(n, { minimumFractionDigits: digits, maximumFractionDigits: digits });
 const mapColor = (id: MapId) => `#${MAP_THEMES[id].horizon.color.toString(16).padStart(6, "0")}`;
 
@@ -117,7 +120,7 @@ export function ShareMatch({ m }: { m: FinaleMatch }) {
       tags, headline, mapColor: mapColor(m.mapId), mapImage: `/maps/table/${m.mapId}.webp`,
       crests: m.sides.map((s) => (getClubById(s.id, m.clubs) ?? getClubById(s.id))?.logoUrl) as [string | undefined, string | undefined],
       photo: playerPhoto(mvp.nick, false), word: t(m.story.won ? "ut.vitoria" : "ut.derrota"), where: `${map} · ${m.event}`,
-      mvp: mvp.nick, mvpStats: [mvp.kd, `${num(mvp.adr, 0)} ADR`, `${num(mvp.rating, 2)} rating`].filter(Boolean).join(" · "), story: m.story,
+      mvp: mvp.nick, mvpStats: [kdOf(mvp), `${num(mvp.adr, 0)} ADR`, `${num(mvp.rating, 2)} rating`].filter(Boolean).join(" · "), story: m.story,
     });
   const run = async (post: boolean) => {
     // A aba nova tem de nascer dentro do clique, senão o navegador bloqueia.
@@ -147,7 +150,7 @@ export function ShareMatch({ m }: { m: FinaleMatch }) {
 
 function Table({ lines, tag }: { lines: FinaleLine[]; tag: string }) {
   const { t } = useI18n();
-  const kd = lines.some((l) => l.kd);
+  const kd = lines.some((l) => l.board);
   return (
     <table>
       <thead>
@@ -155,7 +158,7 @@ function Table({ lines, tag }: { lines: FinaleLine[]; tag: string }) {
       </thead>
       <tbody>
         {lines.map((l) => (
-          <tr key={l.id}><th scope="row">{l.nick}</th>{kd && <td>{l.kd}</td>}<td>{num(l.adr, 1)}</td><td>{num(l.kast, 0)}%</td><td>{num(l.impact, 2)}</td><td>{num(l.rating, 2)}</td></tr>
+          <tr key={l.id}><th scope="row">{l.nick}</th>{kd && <td>{kdOf(l)}</td>}<td>{num(l.adr, 1)}</td><td>{num(l.kast, 0)}%</td><td>{num(l.impact, 2)}</td><td>{num(l.rating, 2)}</td></tr>
         ))}
       </tbody>
     </table>
@@ -179,7 +182,7 @@ export default function MatchFinale({ m, clips = [], onReplay, onDone, doneLabel
     n = story.rounds.length,
     headline = useHeadline(story),
     [at, run] = useState(() => (calmMotion() ? n : 0)),
-    [numbers, show] = useState(false),
+    [view, show] = useState<"STORY" | "NUMBERS" | "TAB">("STORY"),
     done = at >= n,
     now: Pick<StoryRound, "scoreUser" | "scoreOpponent"> = story.rounds[at - 1] ?? { scoreUser: 0, scoreOpponent: 0 },
     mvp = m.lines.find((l) => l.id === m.mvpId) ?? m.lines[0],
@@ -229,7 +232,7 @@ export default function MatchFinale({ m, clips = [], onReplay, onDone, doneLabel
           <small>{t("fm.sim.mvp")}</small>
           <b style={{ "--len": Math.max(5, [...mvp.nick].length) } as CSSProperties}>{mvp.nick}</b>
           <dl>
-            {[["Rating", num(mvp.rating, 2)], ...(mvp.kd ? [["K/D", mvp.kd]] : []), ["ADR", num(mvp.adr, 0)], ["KAST", `${num(mvp.kast, 0)}%`]].map(([k, v]) => (
+            {[["Rating", num(mvp.rating, 2)], ...(mvp.board ? [["K/D", kdOf(mvp)]] : []), ["ADR", num(mvp.adr, 0)], ["KAST", `${num(mvp.kast, 0)}%`]].map(([k, v]) => (
               <div key={k}><dt>{k}</dt><dd>{v}</dd></div>
             ))}
           </dl>
@@ -238,12 +241,18 @@ export default function MatchFinale({ m, clips = [], onReplay, onDone, doneLabel
       <div className="finale-body">
         <h2 id="finale-title">{headline}</h2>
         <div className="finale-tabs" role="group">
-          <button aria-pressed={!numbers} onClick={() => show(false)}>{t("finale.story")}</button>
-          <button aria-pressed={numbers} onClick={() => show(true)}>{t("finale.numbers")}</button>
+          {([["STORY", "finale.story"], ["NUMBERS", "finale.numbers"], ["TAB", "tab.board"]] as const)
+            .filter(([id]) => id !== "TAB" || m.lines.every((l) => l.board))
+            .map(([id, key]) => <button key={id} aria-pressed={view === id} onClick={() => show(id)}>{t(key)}</button>)}
         </div>
-        {numbers ? (
+        {view !== "STORY" ? (
           <div className="finale-tables">
-            {[true, false].map((mine) => <Table key={String(mine)} tag={sides[mine ? 0 : 1].tag} lines={m.lines.filter((l) => l.mine === mine)} />)}
+            {[true, false].map((mine) => {
+              const tag = sides[mine ? 0 : 1].tag, lines = m.lines.filter((l) => l.mine === mine);
+              return view === "TAB"
+                ? <ScoreTable key={String(mine)} head={tag} lines={lines.map((l) => ({ ...l, ...l.board! }))} name={(l) => l.nick} />
+                : <Table key={String(mine)} tag={tag} lines={lines} />;
+            })}
           </div>
         ) : (
           <>

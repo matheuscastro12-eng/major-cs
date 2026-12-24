@@ -5227,4 +5227,11 @@ export default {
   "crash.hub": "Ir para a central",
   "crash.again": "Quebrou de novo? Dá para abrir o jogo sem o seu save. Antes, ele vai para um arquivo no seu aparelho.",
   "crash.clean": "Guardar o save e abrir limpo",
+  "tab.usual": "Desempenho",
+  "tab.board": "Placar do TAB",
+  "tab.kills": "Abates",
+  "tab.assists": "Assistências",
+  "tab.deaths": "Mortes",
+  "tab.diff": "Abates menos mortes",
+  "tab.hs": "Abates com tiro na cabeça",
 } as const;

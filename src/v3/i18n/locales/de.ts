@@ -5228,5 +5228,12 @@ const catalog: Catalog = {
   "crash.hub": "Zur Zentrale",
   "crash.again": "Schon wieder abgestürzt? Du kannst das Spiel ohne deinen Spielstand öffnen. Er kommt vorher in eine Datei auf deinem Gerät.",
   "crash.clean": "Spielstand sichern und leer öffnen",
+  "tab.usual": "Leistung",
+  "tab.board": "TAB-Übersicht",
+  "tab.kills": "Kills",
+  "tab.assists": "Assists",
+  "tab.deaths": "Tode",
+  "tab.diff": "Kills minus Tode",
+  "tab.hs": "Kills durch Kopfschuss",
 };
 export default catalog;

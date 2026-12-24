@@ -5228,5 +5228,12 @@ const catalog: Catalog = {
   "crash.hub": "Ir para a central",
   "crash.again": "Falhou outra vez? Podes abrir o jogo sem o teu save. Antes, ele vai para um ficheiro no teu aparelho.",
   "crash.clean": "Guardar o save e abrir limpo",
+  "tab.usual": "Desempenho",
+  "tab.board": "Placar do TAB",
+  "tab.kills": "Eliminações",
+  "tab.assists": "Assistências",
+  "tab.deaths": "Mortes",
+  "tab.diff": "Eliminações menos mortes",
+  "tab.hs": "Eliminações com tiro na cabeça",
 };
 export default catalog;

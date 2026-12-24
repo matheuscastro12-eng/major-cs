@@ -256,7 +256,17 @@ export function rollRankingWeek(portal: HltvPortal, when: When, clubs: RealClub[
 
 export type HltvMetric = 'RATING' | 'ADR' | 'KAST' | 'IMPACT' | 'CLUTCHES';
 
-export interface HltvStatLine extends PlayerStats {
+/** O que o TAB mostra. */
+export interface KillLine {
+  kills: number;
+  assists: number;
+  deaths: number;
+  /** % de tiro na cabeça. */
+  hs: number;
+}
+
+/** Relatório de save antigo não tem a parte do TAB: quem mostra passa por withKills. */
+export interface HltvStatLine extends PlayerStats, Partial<KillLine> {
   playerId: string;
   clutches: number;
 }

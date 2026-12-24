@@ -5228,5 +5228,12 @@ const catalog: Catalog = {
   "crash.hub": "Go to the hub",
   "crash.again": "Broke again? You can open the game without your save. It goes to a file on your device first.",
   "crash.clean": "Keep the save and open clean",
+  "tab.usual": "Performance",
+  "tab.board": "TAB scoreboard",
+  "tab.kills": "Kills",
+  "tab.assists": "Assists",
+  "tab.deaths": "Deaths",
+  "tab.diff": "Kills minus deaths",
+  "tab.hs": "Headshot kills",
 };
 export default catalog;

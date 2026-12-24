@@ -5228,5 +5228,12 @@ const catalog: Catalog = {
   "crash.hub": "Ir al centro",
   "crash.again": "¿Se rompió otra vez? Puedes abrir el juego sin tu partida. Antes, pasa a un archivo en tu dispositivo.",
   "crash.clean": "Guardar la partida y abrir limpio",
+  "tab.usual": "Rendimiento",
+  "tab.board": "Marcador del TAB",
+  "tab.kills": "Bajas",
+  "tab.assists": "Asistencias",
+  "tab.deaths": "Muertes",
+  "tab.diff": "Bajas menos muertes",
+  "tab.hs": "Bajas con disparo a la cabeza",
 };
 export default catalog;

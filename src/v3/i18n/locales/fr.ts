@@ -5228,5 +5228,12 @@ const catalog: Catalog = {
   "crash.hub": "Aller au centre",
   "crash.again": "Encore planté ? Tu peux ouvrir le jeu sans ta sauvegarde. Elle part d’abord dans un fichier sur ton appareil.",
   "crash.clean": "Garder la sauvegarde et ouvrir à neuf",
+  "tab.usual": "Performance",
+  "tab.board": "Tableau du TAB",
+  "tab.kills": "Éliminations",
+  "tab.assists": "Passes décisives",
+  "tab.deaths": "Morts",
+  "tab.diff": "Éliminations moins morts",
+  "tab.hs": "Éliminations par tir à la tête",
 };
 export default catalog;

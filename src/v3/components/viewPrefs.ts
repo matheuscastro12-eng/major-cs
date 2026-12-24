@@ -9,6 +9,7 @@ export type Graphics = "AUTO" | "HIGH" | "LIGHT";
 const REEL_KEY = "rtm-v3-live-view";
 const SCREEN_KEY = "rtm-v3-live-screen";
 const GRAPHICS_KEY = "rtm-v3-live-graphics";
+const TAB_KEY = "rtm-v3-match-tab";
 const FELL_KEY = "rtm-v3-live-fell";
 /** Por este tempo depois de uma queda, o automático abre leve. */
 const CAREFUL_MS = 3 * 86_400_000;
@@ -33,6 +34,10 @@ export const readReel = () => read(REEL_KEY) !== "full";
 export const saveReel = (on: boolean) => write(REEL_KEY, on ? "moments" : "full");
 export const readScreen = (): MatchScreen => (read(SCREEN_KEY) === "radar" ? "RADAR" : "3D");
 export const saveScreen = (screen: MatchScreen) => write(SCREEN_KEY, screen === "RADAR" ? "radar" : "3d");
+
+/** true = a tabela da partida abre como o placar do TAB. */
+export const readTab = () => read(TAB_KEY) === "on";
+export const saveTab = (on: boolean) => write(TAB_KEY, on ? "on" : "off");
 
 export const readGraphics = (): Graphics => {
   const saved = read(GRAPHICS_KEY);

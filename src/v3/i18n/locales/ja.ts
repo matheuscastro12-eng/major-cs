@@ -5228,5 +5228,12 @@ const catalog: Catalog = {
   "crash.hub": "センターへ",
   "crash.again": "また壊れましたか？セーブなしでゲームを開けます。その前に、セーブはお使いの端末のファイルに保存されます。",
   "crash.clean": "セーブを保管して新しく開く",
+  "tab.usual": "パフォーマンス",
+  "tab.board": "TABスコアボード",
+  "tab.kills": "キル",
+  "tab.assists": "アシスト",
+  "tab.deaths": "デス",
+  "tab.diff": "キルとデスの差",
+  "tab.hs": "ヘッドショットキル",
 };
 export default catalog;
