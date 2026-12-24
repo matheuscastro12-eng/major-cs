@@ -69,6 +69,22 @@
     {
       "source": "/admin/:path*",
       "destination": "/index.html"
+    },
+    {
+      "source": "/termos",
+      "destination": "/termos.html"
+    },
+    {
+      "source": "/privacidade",
+      "destination": "/privacidade.html"
+    },
+    {
+      "source": "/reembolso",
+      "destination": "/reembolso.html"
+    },
+    {
+      "source": "/(jogar|diario|jogo|perfil|criar-manager|ranking|hall|ultimate|ultimateteam|ultimate-team|online|road-to-pro|carreira|editor|major-singapore|banners|design|premium)(/.*)?",
+      "destination": "/index.html"
     }
   ]
 }

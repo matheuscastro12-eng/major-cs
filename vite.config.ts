@@ -1,8 +1,12 @@
 /// <reference types="vitest/config" />
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import type { Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+import { LEGAL_KINDS, legalPage } from './src/legal/page.ts'
+import { LEGAL_PATHS } from './src/legal.ts'
+import type { LegalKind } from './src/legal.ts'
 
 const isDesktop = process.env.VITE_DESKTOP_LAUNCHER === '1'
 /** Toda preview da Vercel é alpha. Um endereço só para ela liga com RTM_ALPHA=1. A produção nunca é. */
@@ -39,8 +43,38 @@ const openFirst: Plugin = {
   },
 }
 
+/** Termos, privacidade e reembolso saem prontos do build, com a folha de estilo do jogo e sem o jogo. */
+const legalPages = (): Plugin => {
+  let sheets = ['legal/legal', 'v3/styles/cabine'].map((name) => `<link rel="stylesheet" href="/src/${name}.css">`).join('')
+  const page = (kind: LegalKind) =>
+    legalPage(kind, readFileSync(new URL(`./src/legal${LEGAL_PATHS[kind]}.html`, import.meta.url), 'utf8'), { sheets, site, alpha, cents: process.env.PIX_PRICE_CENTS })
+  return {
+    name: 'paginas-legais',
+    configureServer: ({ middlewares }) => {
+      middlewares.use((req, res, next) => {
+        const kind = LEGAL_KINDS.find((k) => LEGAL_PATHS[k] === req.url?.split('?')[0])
+        if (kind) res.setHeader('Content-Type', 'text/html; charset=utf-8').end(page(kind))
+        else next()
+      })
+    },
+    transformIndexHtml: {
+      order: 'post',
+      handler: (html, { bundle }) => {
+        if (bundle) sheets = html.match(/<link rel="stylesheet"[^>]*assets\/[^>]*>/g)?.join('') ?? ''
+      },
+    },
+    generateBundle: {
+      order: 'post',
+      handler() {
+        if (!sheets.includes('assets/')) this.error('Página jurídica sem folha de estilo: o Vite mudou como a põe no index.html.')
+        for (const kind of LEGAL_KINDS) this.emitFile({ type: 'asset', fileName: `${LEGAL_PATHS[kind].slice(1)}.html`, source: page(kind) })
+      },
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [react(), openFirst, linkCard],
+  plugins: [react(), openFirst, linkCard, legalPages()],
   define: { __RTM_BUILD__: JSON.stringify({ sha: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? 'local', alpha }) },
   ...(isDesktop ? { base: './', clearScreen: false } : {}),
   // Teste que joga centenas de rounds passa de 5 s com a máquina ocupada. O limite é para teste travado, não para teste lento.
