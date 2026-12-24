@@ -1,10 +1,10 @@
-import { td, t as i18nT } from "../../i18n";
+import { td, tk, useI18n } from "../../i18n";
 import { useState } from "react";
 import * as U from "../../engine/ut/utEngine";
 import { num, ROLES, signed, type Run } from "./adapters";
 import Foil from "./Foil";
 import { CosmeticSwatch } from "./SeasonBattlesPanel";
-import { Stats, Tag, TemplateCard, ViewTabs } from "./UtParts";
+import { Phrase, Stats, Tag, TemplateCard, ViewTabs } from "./UtParts";
 
 type Tab = "explorar" | "vendas" | "watchlist" | "listar" | "cosmeticos";
 const PAGE = 12;
@@ -16,24 +16,27 @@ const clock = (sec: number) => {
 };
 
 function History({ points }: { points: U.UtPricePoint[] }) {
-  const values = points.map((p) => p.price),
+  const { t } = useI18n(),
+    values = points.map((p) => p.price),
     trend = U.priceTrend(points),
     span = trend.high - trend.low || 1,
-    y = (v: number) => 50 - (46 * (v - trend.low)) / span;
-  if (!values.length) return <p>{td("Nenhuma venda registrada ainda.")}</p>;
+    y = (v: number) => 50 - (46 * (v - trend.low)) / span,
+    // "D-3" é referência da casa, "Dia 3" é venda que fechou neste mercado.
+    day = (label: string) =>
+      label.startsWith("D-") ? t("ut.market.daysBefore", { n: label.slice(2) }) : t("ut.market.day", { n: label.slice(4) });
+  if (!values.length) return <p>{t("ut.market.noSales")}</p>;
   return (
     <figure className="utv2-trend">
       <figcaption>
-        {td("Média")} {num(trend.average)}{" "}
+        {t("ut.market.average", { n: num(trend.average) })}{" "}
         <small>
-          {td("de")} {num(trend.low)} {td("a")} {num(trend.high)}{td(", última")} {signed(trend.changePct)}
-          %
+          {t("ut.market.range", { low: num(trend.low), high: num(trend.high), pct: signed(trend.changePct) })}
         </small>
       </figcaption>
       <svg
         viewBox="0 0 240 54"
         role="img"
-        aria-label={points.map((p) => p.label + " " + p.price).join(", ")}
+        aria-label={points.map((p) => day(p.label) + " " + p.price).join(", ")}
       >
         <line x1="2" x2="238" y1={y(trend.average)} y2={y(trend.average)} />
         <polyline
@@ -49,25 +52,27 @@ function History({ points }: { points: U.UtPricePoint[] }) {
 }
 
 function Verdict({ price, average }: { price: number; average: number }) {
-  const { verdict, pct } = U.priceVerdict(price, average);
+  const { t } = useI18n(),
+    { verdict, pct } = U.priceVerdict(price, average);
   return (
     <Tag tone={verdict === "ABAIXO" ? "good" : undefined}>
       {verdict === "NA_MEDIA"
-        ? td("Na média")
-        : `${Math.abs(pct)}% ${verdict === "ABAIXO" ? "abaixo" : "acima"} da média`}
+        ? t("ut.market.onAverage")
+        : t(verdict === "ABAIXO" ? "ut.market.below" : "ut.market.above", { n: Math.abs(pct) })}
     </Tag>
   );
 }
 
 function WatchButton({ s, run, id }: { s: U.UtState; run: Run; id: string }) {
-  const on = !!s.watchlist?.includes(id);
+  const { t } = useI18n(),
+    on = !!s.watchlist?.includes(id);
   return (
     <button
       aria-pressed={on}
       className={on ? "on" : ""}
       onClick={() => run(U.toggleWatchlist(s, id))}
     >
-      {on ? td("Na Watchlist") : td("Seguir na Watchlist")}
+      {t(on ? "ut.market.watching" : "ut.market.watch")}
     </button>
   );
 }
@@ -81,6 +86,7 @@ function Listing({
   run: Run;
   l: U.UtMarketListing;
 }) {
+  const { t } = useI18n();
   return (
     <section>
       <div className="row line">
@@ -96,16 +102,16 @@ function Listing({
       <History points={l.priceHistory} />
       <p>
         {l.currentBid
-          ? `${l.bidCount} ${l.bidCount === 1 ? "lance" : "lances"}, maior ${num(l.currentBid)}`
-          : td("Sem lances")}
-        {l.isUserHighBidder && <b className="good"> {td("Você lidera")}</b>}
+          ? t(l.bidCount === 1 ? "ut.market.bids.one" : "ut.market.bids.other", { n: l.bidCount, max: num(l.currentBid) })
+          : t("ut.market.noBids")}
+        {l.isUserHighBidder && <b className="good"> {t("ut.market.leading")}</b>}
       </p>
       <button
         className="action"
         disabled={!l.secondsLeft || l.buyNowPrice > s.utCoins + (l.isUserHighBidder ? l.currentBid : 0)}
         onClick={() => run(U.buyNowListing(s, l.id))}
       >
-        {td("Comprar por")} {num(l.buyNowPrice)}
+        {t("ut.market.buyFor", { price: num(l.buyNowPrice) })}
       </button>
       <button
         disabled={
@@ -116,7 +122,7 @@ function Listing({
         }
         onClick={() => run(U.placeMarketBid(s, l.id, l.minNextBid))}
       >
-        {td("Dar lance de")} {num(l.minNextBid)}
+        {t("ut.market.bidOf", { price: num(l.minNextBid) })}
       </button>
       <WatchButton s={s} run={run} id={l.card.templateId} />
     </section>
@@ -124,22 +130,23 @@ function Listing({
 }
 
 const SORTS: Record<U.MarketSort, string> = {
-  TERMINANDO: "Terminando antes",
-  DESCONTO: "Maior desconto",
-  PRECO_MENOR: "Menor preço",
-  PRECO_MAIOR: "Maior preço",
-  OVERALL: "Maior overall",
+  TERMINANDO: tk("ut.market.sort.ending"),
+  DESCONTO: tk("ut.market.sort.discount"),
+  PRECO_MENOR: tk("ut.market.sort.cheap"),
+  PRECO_MAIOR: tk("ut.market.sort.dear"),
+  OVERALL: tk("ut.market.sort.overall"),
 };
 const REGIONS: Record<U.LineupRegion, string> = {
-  BR: "Brasil",
-  EU: "Europa",
-  CIS: "CIS",
-  NA: "América do Norte",
-  ASIA: "Ásia",
+  BR: tk("ut.region.br"),
+  EU: tk("ut.region.eu"),
+  CIS: tk("ut.region.cis"),
+  NA: tk("ut.region.na"),
+  ASIA: tk("ut.region.asia"),
 };
 
 function Explore({ s, run }: { s: U.UtState; run: Run }) {
-  const [f, set] = useState<U.MarketFilters>({}),
+  const { t } = useI18n(),
+    [f, set] = useState<U.MarketFilters>({}),
     all = U.getMarketListings(s).filter((l) => !l.isUserListing),
     found = U.filterMarketListings(all, f),
     number = (key: "minOverall" | "maxOverall" | "maxPrice", label: string) => (
@@ -172,10 +179,10 @@ function Explore({ s, run }: { s: U.UtState; run: Run }) {
           value={f[key] ?? ""}
           onChange={(e) => set({ ...f, [key]: e.target.value || undefined })}
         >
-          <option value="">{i18nT("hltv.todas")}</option>
+          <option value="">{t("hltv.todas")}</option>
           {options.map(([id, name]) => (
             <option key={id} value={id}>
-              {name}
+              {td(name)}
             </option>
           ))}
         </select>
@@ -186,11 +193,11 @@ function Explore({ s, run }: { s: U.UtState; run: Run }) {
       <form
         className="utv2-filters"
         role="search"
-        aria-label={td("Filtros do mercado")}
+        aria-label={t("ut.market.filters")}
         onSubmit={(e) => e.preventDefault()}
       >
         <label className="utv2-search">
-          {td("Jogador ou clube")}
+          {t("ut.market.search")}
           <input
             type="search"
             value={f.query ?? ""}
@@ -199,20 +206,20 @@ function Explore({ s, run }: { s: U.UtState; run: Run }) {
         </label>
         {choice(
           "role",
-          "Função",
+          t("solo.funcao"),
           ROLES.map((r) => [r, r]),
         )}
-        {choice("region", "Região", Object.entries(REGIONS))}
+        {choice("region", t("career.regiao"), Object.entries(REGIONS))}
         {choice(
           "rarity",
-          "Raridade",
+          t("ut.raridade"),
           U.UT_RARITIES.map((r) => [r, r]),
         )}
-        {number("minOverall", "OVR mínimo")}
-        {number("maxOverall", "OVR máximo")}
-        {number("maxPrice", "Preço máximo")}
+        {number("minOverall", t("ut.market.minOvr"))}
+        {number("maxOverall", t("ut.market.maxOvr"))}
+        {number("maxPrice", t("ut.market.maxPrice"))}
         <label>
-          {td("Ordenar")}
+          {t("ut.market.sort")}
           <select
             value={f.sort ?? "TERMINANDO"}
             onChange={(e) =>
@@ -221,19 +228,19 @@ function Explore({ s, run }: { s: U.UtState; run: Run }) {
           >
             {Object.entries(SORTS).map(([id, name]) => (
               <option key={id} value={id}>
-                {name}
+                {td(name)}
               </option>
             ))}
           </select>
         </label>
         <button type="button" onClick={() => set({})}>
-          {td("Limpar filtros")}
+          {t("ut.market.clear")}
         </button>
       </form>
       <p role="status">
-        {found.length} {td("de")} {all.length} {td("anúncios abertos")}
+        {t("ut.market.found", { n: found.length, total: all.length })}
       </p>
-      {!found.length && <p>{td("Nenhum anúncio com esses filtros agora.")}</p>}
+      {!found.length && <p>{t("ut.market.noneFound")}</p>}
       <div className="grid challenges">
         {found.map((l) => (
           <Listing key={l.id} s={s} run={run} l={l} />
@@ -244,14 +251,15 @@ function Explore({ s, run }: { s: U.UtState; run: Run }) {
 }
 
 const EVENT: Record<U.UtAuctionEventKind, string> = {
-  VENDIDA: "vendida",
-  NAO_VENDIDA: "voltou sem comprador",
-  ARREMATADA: "arrematada por você",
-  LANCE_SUPERADO: "alguém cobriu seu lance",
+  VENDIDA: tk("ut.market.event.sold"),
+  NAO_VENDIDA: tk("ut.market.event.unsold"),
+  ARREMATADA: tk("ut.market.event.won"),
+  LANCE_SUPERADO: tk("ut.market.event.outbid"),
 };
 
-function Sales({ s }: { s: U.UtState }) {
-  const all = U.getMarketListings(s),
+function Sales({ s, onList }: { s: U.UtState; onList: () => void }) {
+  const { t } = useI18n(),
+    all = U.getMarketListings(s),
     mine = all.filter((l) => l.isUserListing),
     leading = all.filter((l) => l.isUserHighBidder),
     log = s.market.log ?? [];
@@ -259,22 +267,25 @@ function Sales({ s }: { s: U.UtState }) {
     <>
       <Stats
         items={[
-          ["Anúncios", `${mine.length}/${U.MAX_USER_LISTINGS}`],
-          ["Lances seus na frente", leading.length],
+          [tk("ut.market.listings"), `${mine.length}/${U.MAX_USER_LISTINGS}`],
+          [tk("ut.market.leadingBids"), leading.length],
           [
-            "Moedas em lances",
+            tk("ut.market.heldCoins"),
             num(leading.reduce((n, l) => n + l.currentBid, 0)),
           ],
         ]}
       />
       {!mine.length && (
-        <p>{td("Você não tem anúncio aberto. Liste uma reserva na aba ao lado.")}</p>
+        <div className="flex">
+          <p>{t("ut.market.noListing")}</p>
+          <button onClick={onList}>{t("ut.listarCarta")}</button>
+        </div>
       )}
       <div className="grid challenges">
         {mine.map((l) => (
           <section key={l.id}>
             <div className="row line">
-              <b>{td("Seu anúncio")}</b>
+              <b>{t("ut.market.yours")}</b>
               <span className="utv2-countdown">{clock(l.secondsLeft)}</span>
             </div>
             <Foil c={l.card} />
@@ -283,23 +294,24 @@ function Sales({ s }: { s: U.UtState }) {
               average={U.priceTrend(l.priceHistory).average}
             />
             <p>
-              {td("Compra direta")} {num(l.buyNowPrice)}. {l.bidCount} {td("lances, maior")}{" "}
-              {num(l.currentBid)}.
+              {t("ut.market.mine", {
+                price: num(l.buyNowPrice),
+                bids: t(l.bidCount === 1 ? "ut.market.bids.one" : "ut.market.bids.other", { n: l.bidCount, max: num(l.currentBid) }),
+              })}
             </p>
             <p>
-              {td("Vendendo pela compra direta, você recebe")}{" "}
-              <b>{num(Math.round(l.buyNowPrice * (1 - U.AUCTION_TAX)))}</b>.
+              <Phrase text={t("ut.market.mineNet")} parts={{ n: <b>{num(Math.round(l.buyNowPrice * (1 - U.AUCTION_TAX)))}</b> }} />
             </p>
           </section>
         ))}
       </div>
       <section>
-        <h2>{td("Últimos movimentos")}</h2>
-        {!log.length && <p>{td("Vendas, compras e lances cobertos aparecem aqui.")}</p>}
+        <h2>{t("ut.market.log")}</h2>
+        {!log.length && <p>{t("ut.market.logEmpty")}</p>}
         {log.map((e, i) => (
           <div className="row line" key={e.listingId + e.kind + i}>
             <span>
-              <b>{e.nick}</b> {EVENT[e.kind]}
+              <Phrase text={td(EVENT[e.kind])} parts={{ nick: <b>{e.nick}</b> }} />
             </span>
             {e.coins > 0 && <b className="good">+{num(e.coins)}</b>}
           </div>
@@ -310,13 +322,13 @@ function Sales({ s }: { s: U.UtState }) {
 }
 
 function Watchlist({ s, run }: { s: U.UtState; run: Run }) {
-  const rows = U.watchlistRows(s);
+  const { t } = useI18n(),
+    rows = U.watchlistRows(s);
   return (
     <>
       <p>
-        {rows.length} {td("de")} {U.MAX_WATCHLIST} {td("cartas seguidas.")}
-        {!rows.length &&
-          " Marque uma carta em Explorar para acompanhar preço e anúncios."}
+        {t("ut.market.watched", { n: rows.length, max: U.MAX_WATCHLIST })}
+        {!rows.length && ` ${t("ut.market.watchHint", { tab: t("ut.market.browse") })}`}
       </p>
       <div className="grid challenges">
         {rows.map((r) => (
@@ -334,12 +346,12 @@ function Watchlist({ s, run }: { s: U.UtState; run: Run }) {
                     disabled={l.buyNowPrice > s.utCoins || !l.secondsLeft}
                     onClick={() => run(U.buyNowListing(s, l.id))}
                   >
-                    {td("Comprar")}
+                    {t("ut.market.buy")}
                   </button>
                 </div>
               ))
             ) : (
-              <p>{td("Nenhum anúncio aberto agora.")}</p>
+              <p>{t("ut.market.noneOpen")}</p>
             )}
             <WatchButton s={s} run={run} id={r.template.templateId} />
           </section>
@@ -350,7 +362,8 @@ function Watchlist({ s, run }: { s: U.UtState; run: Run }) {
 }
 
 function SellForm({ s, run, c }: { s: U.UtState; run: Run; c: U.UtCard }) {
-  const { min, max } = U.auctionPriceRange(c),
+  const { t } = useI18n(),
+    { min, max } = U.auctionPriceRange(c),
     history = U.priceHistory(s, c),
     { average } = U.priceTrend(history),
     [buy, setBuy] = useState(
@@ -368,7 +381,7 @@ function SellForm({ s, run, c }: { s: U.UtState; run: Run; c: U.UtCard }) {
         }}
       >
         <label>
-          {i18nT("ut.lanceInicial")}
+          {t("ut.lanceInicial")}
           <input
             required
             type="number"
@@ -379,7 +392,7 @@ function SellForm({ s, run, c }: { s: U.UtState; run: Run; c: U.UtCard }) {
           />
         </label>
         <label>
-          {i18nT("ut.comprarAgora")}
+          {t("ut.comprarAgora")}
           <input
             required
             type="number"
@@ -390,17 +403,18 @@ function SellForm({ s, run, c }: { s: U.UtState; run: Run; c: U.UtCard }) {
           />
         </label>
         <p>
-          <Verdict price={buy} average={average} /> {td("Você recebe")}{" "}
-          {num(Math.round(buy * (1 - U.AUCTION_TAX)))}.
+          <Verdict price={buy} average={average} />{" "}
+          {t("ut.market.net", { n: num(Math.round(buy * (1 - U.AUCTION_TAX))) })}
         </p>
-        <button>{i18nT("ut.listarCarta")}</button>
+        <button>{t("ut.listarCarta")}</button>
       </form>
     </section>
   );
 }
 
 function Sell({ s, run }: { s: U.UtState; run: Run }) {
-  const [shown, more] = useState(PAGE),
+  const { t } = useI18n(),
+    [shown, more] = useState(PAGE),
     starters = new Set(Object.values(s.activeSquad)),
     bench = s.clubCards
       .filter(
@@ -408,11 +422,17 @@ function Sell({ s, run }: { s: U.UtState; run: Run }) {
           !c.untradeable && !starters.has(c.id) && !U.isEvolving(s, c),
       )
       .sort((a, b) => b.overall - a.overall);
+  if (!bench.length)
+    return (
+      <div className="flex">
+        <p>{t("ut.market.sellNone")}</p>
+        <a href="#ut/packs">{t("ut.openPacks")}</a>
+      </div>
+    );
   return (
     <>
       <p>
-        {bench.length} {td("reservas negociáveis. A casa fica com")}{" "}
-        {U.AUCTION_TAX * 100}{td("% da venda. O preço sugerido é a média da carta.")}
+        {t(bench.length === 1 ? "ut.market.sellIntro.one" : "ut.market.sellIntro.other", { n: bench.length, pct: U.AUCTION_TAX * 100 })}
       </p>
       <div className="grid challenges">
         {bench.slice(0, shown).map((c) => (
@@ -420,38 +440,38 @@ function Sell({ s, run }: { s: U.UtState; run: Run }) {
         ))}
       </div>
       {bench.length > shown && (
-        <button onClick={() => more(shown + PAGE)}>{i18nT("market.mostrarMais")}</button>
+        <button onClick={() => more(shown + PAGE)}>{t("market.mostrarMais")}</button>
       )}
     </>
   );
 }
 
 const KIND: Record<U.UtCosmeticKind, string> = {
-  STICKER: "Sticker holográfico",
-  GLOVE: "Luvas",
-  KNIFE: "Faca",
-  BANNER: "Banner",
+  STICKER: tk("ut.stickerHolografico"),
+  GLOVE: tk("ut.luvas"),
+  KNIFE: tk("ut.faca"),
+  BANNER: tk("ut.banner2"),
 };
 const SOURCE: Record<U.UtCosmeticSource, string> = {
-  LOJA: "Loja",
-  PASSE: "Prêmio do Passe grátis",
-  PASSE_PREMIUM: "Prêmio do Passe Premium",
-  DME: "Prêmio de DME",
-  WEEKEND_MAJOR: "Prêmio do Weekend Major",
+  LOJA: tk("ut.src.shop"),
+  PASSE: tk("ut.src.pass"),
+  PASSE_PREMIUM: tk("ut.src.premium"),
+  DME: tk("ut.src.sbc"),
+  WEEKEND_MAJOR: tk("ut.src.weekend"),
 };
 
 function Cosmetics({ s, run }: { s: U.UtState; run: Run }) {
-  const equipped = Object.values(U.getEquippedCosmetics(s));
+  const { t } = useI18n(),
+    equipped = Object.values(U.getEquippedCosmetics(s)),
+    banner = U.getProfileBanner(s);
   return (
     <>
       <h2 className="division">
-        {i18nT("ut.vitrine")} <small>{td("Só visual, sem vantagem na partida")}</small>
+        {t("ut.vitrine")} <small>{t("ut.look.note")}</small>
       </h2>
       <p>
-        {td("Banner:")} {U.getProfileBanner(s)?.name ?? "padrão"}.{" "}
-        {U.viewmodelCosmetics(s)
-          ? td("Personalização 3D ativa.")
-          : td("Visual 3D padrão.")}
+        {banner ? t("ut.look.banner", { name: td(banner.name) }) : t("ut.look.bannerNone")}{" "}
+        {t(U.viewmodelCosmetics(s) ? "ut.look.on" : "ut.look.off")}
       </p>
       <div className="grid challenges">
         {[...U.UT_COSMETICS, ...U.UT_PREMIUM_COSMETICS].map((c) => {
@@ -459,9 +479,9 @@ function Cosmetics({ s, run }: { s: U.UtState; run: Run }) {
           return (
             <section key={c.id}>
               <CosmeticSwatch item={c} />
-              <small>{KIND[c.kind]}</small>
-              <h2>{c.name}</h2>
-              <p>{c.description}</p>
+              <small>{td(KIND[c.kind])}</small>
+              <h2>{td(c.name)}</h2>
+              <p>{td(c.description)}</p>
               {U.ownsCosmetic(s, c.id) ? (
                 <button
                   className={active ? "on" : ""}
@@ -470,16 +490,16 @@ function Cosmetics({ s, run }: { s: U.UtState; run: Run }) {
                     run(U.equipUtCosmetic(s, active ? null : c.id, c.kind))
                   }
                 >
-                  {active ? td("Equipado, remover") : i18nT("ut.equipar")}
+                  {t(active ? "ut.look.unequip" : "ut.equipar")}
                 </button>
               ) : c.price === null ? (
-                <b>{SOURCE[c.source]}</b>
+                <b>{td(SOURCE[c.source])}</b>
               ) : (
                 <button
                   disabled={c.price > s.utCoins}
                   onClick={() => run(U.unlockUtCosmetic(s, c.id))}
                 >
-                  {td("Desbloquear por")} {num(c.price)}
+                  {t("ut.look.unlock", { price: num(c.price) })}
                 </button>
               )}
             </section>
@@ -497,31 +517,32 @@ export default function MarketCosmeticsPanel({
   s: U.UtState;
   run: Run;
 }) {
-  const [tab, select] = useState<Tab>("explorar");
+  const { t } = useI18n(),
+    [tab, select] = useState<Tab>("explorar");
   return (
     <>
       <ViewTabs
-        label={i18nT("career.mercado")}
+        label={t("career.mercado")}
         value={tab}
         onChange={select}
         items={[
-          { id: "explorar", label: "Explorar" },
+          { id: "explorar", label: tk("ut.market.browse") },
           {
             id: "vendas",
-            label: "Minhas vendas",
+            label: tk("ut.market.mySales"),
             count: s.market.listings.filter((l) => l.isUserListing).length,
           },
           {
             id: "watchlist",
-            label: "Watchlist",
+            label: tk("ut.market.watchlist"),
             count: s.watchlist?.length,
           },
-          { id: "listar", label: "Listar carta" },
-          { id: "cosmeticos", label: "Cosméticos 3D" },
+          { id: "listar", label: tk("ut.listarCarta") },
+          { id: "cosmeticos", label: tk("ut.cosmeticos3d") },
         ]}
       />
       {tab === "explorar" && <Explore s={s} run={run} />}
-      {tab === "vendas" && <Sales s={s} />}
+      {tab === "vendas" && <Sales s={s} onList={() => select("listar")} />}
       {tab === "watchlist" && <Watchlist s={s} run={run} />}
       {tab === "listar" && <Sell s={s} run={run} />}
       {tab === "cosmeticos" && <Cosmetics s={s} run={run} />}

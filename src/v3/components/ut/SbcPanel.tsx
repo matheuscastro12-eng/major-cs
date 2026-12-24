@@ -1,31 +1,33 @@
-import { td, t as i18nT, t } from "../../i18n";
+import { td, tk, useI18n } from "../../i18n";
 import { useRef, useState } from "react";
 import * as U from "../../engine/ut/utEngine";
 import { Bar } from "../ui";
 import type { Run } from "./adapters";
 import Foil from "./Foil";
-import { Countdown, RewardDetail, Tag, ViewTabs } from "./UtParts";
+import { Countdown, Phrase, RewardDetail, Tag, ViewTabs } from "./UtParts";
 
 const PAGE = 20;
 type Filter = "todos" | U.SbcTag | "concluidos";
 
 function Tags({ entry }: { entry: U.SbcEntry }) {
+  const { t } = useI18n();
   return (
     <span className="utv2-tags">
-      {entry.tags.includes("DESTAQUE") && <Tag tone="hot">{td("Destaque")}</Tag>}
-      {entry.tags.includes("REPETIVEL") && <Tag>{td("Repetível")}</Tag>}
+      {entry.tags.includes("DESTAQUE") && <Tag tone="hot">{t("ut.store.featured")}</Tag>}
+      {entry.tags.includes("REPETIVEL") && <Tag>{t("ut.sbc.repeatable")}</Tag>}
       {entry.expiresAt && (
         <Tag>
-          {td("Expira em")} <Countdown to={entry.expiresAt} />
+          <Phrase text={t("ut.sbc.expires")} parts={{ time: <Countdown to={entry.expiresAt} /> }} />
         </Tag>
       )}
-      {entry.completed && <Tag tone="good">{td("Concluído")}</Tag>}
+      {entry.completed && <Tag tone="good">{t("ut.sbc.done")}</Tag>}
     </span>
   );
 }
 
 export default function SbcPanel({ s, run }: { s: U.UtState; run: Run }) {
-  const entries = U.listSbcs(s),
+  const { t } = useI18n(),
+    entries = U.listSbcs(s),
     [filter, sift] = useState<Filter>("todos"),
     [challengeId, choose] = useState(entries[0].challenge.id),
     [picked, pick] = useState<(string | null)[]>([]),
@@ -72,10 +74,10 @@ export default function SbcPanel({ s, run }: { s: U.UtState; run: Run }) {
     change(r.ids);
     tell(
       r.valid
-        ? "Sugestão pronta com as reservas de menor valor. Confira antes de entregar."
+        ? tk("ut.sbc.suggest.ready")
         : r.ids.length < 5
-          ? "Suas reservas não completam cinco cartas."
-          : "Suas reservas não fecham este DME. Este é o quinteto que chega mais perto.",
+          ? tk("ut.sbc.suggest.few")
+          : tk("ut.sbc.suggest.close"),
     );
   }
   function submit() {
@@ -97,23 +99,23 @@ export default function SbcPanel({ s, run }: { s: U.UtState; run: Run }) {
   return (
     <>
       <ViewTabs
-        label={td("Filtro de DMEs")}
+        label={t("ut.sbc.filter")}
         value={filter}
         onChange={sift}
         items={[
-          { id: "todos", label: "Todos", count: entries.length },
-          { id: "DESTAQUE", label: "Destaque", count: count("DESTAQUE") },
-          { id: "REPETIVEL", label: "Repetíveis", count: count("REPETIVEL") },
-          { id: "EXPIRA", label: "Com prazo", count: count("EXPIRA") },
+          { id: "todos", label: tk("ut.sbc.all"), count: entries.length },
+          { id: "DESTAQUE", label: tk("ut.store.featured"), count: count("DESTAQUE") },
+          { id: "REPETIVEL", label: tk("ut.sbc.repeatables"), count: count("REPETIVEL") },
+          { id: "EXPIRA", label: tk("ut.sbc.timed"), count: count("EXPIRA") },
           {
             id: "concluidos",
-            label: "Concluídos",
+            label: tk("ut.sbc.completed"),
             count: entries.filter((e) => e.completed).length,
           },
         ]}
       />
-      {!list.length && <p>{td("Nenhum DME neste filtro.")}</p>}
-      <div className="grid utv2-lobbies" role="group" aria-label={td("DMEs")}>
+      {!list.length && <p>{t("ut.sbc.none")}</p>}
+      <div className="grid utv2-lobbies" role="group" aria-label={t("ut.sbcs")}>
         {list.map((e) => (
           <button
             key={e.challenge.id}
@@ -125,24 +127,23 @@ export default function SbcPanel({ s, run }: { s: U.UtState; run: Run }) {
             }}
           >
             <Tags entry={e} />
-            <b>{e.challenge.name}</b>
-            <small>{U.describeReward(e.challenge.reward)}</small>
+            <b>{td(e.challenge.name)}</b>
+            <small>{td(U.describeReward(e.challenge.reward))}</small>
             <span>
-              {e.done} {td("de")} {e.challenge.maxCompletions}{" "}
-              {e.challenge.maxCompletions > 1 ? td("entregas") : td("entrega")}
+              {t(e.challenge.maxCompletions > 1 ? "ut.sbc.deliveries.other" : "ut.sbc.deliveries.one", { n: e.done, max: e.challenge.maxCompletions })}
             </span>
           </button>
         ))}
       </div>
       <section>
         <h2>
-          {challenge.name} <Tags entry={entry} />
+          {td(challenge.name)} <Tags entry={entry} />
         </h2>
-        <p>{challenge.description}</p>
+        <p>{td(challenge.description)}</p>
         <div className="utv2-tags sbc-requirements">
           {v.checks.map((check) => (
             <Tag key={check.label} tone={check.met ? "good" : undefined}>
-              {check.label}{check.met && " ✓"}
+              {td(check.label)}{check.met && " ✓"}
             </Tag>
           ))}
         </div>
@@ -152,12 +153,12 @@ export default function SbcPanel({ s, run }: { s: U.UtState; run: Run }) {
             return card ? (
               <button
                 key={card.id}
-                aria-label={`Tirar ${card.nick}`}
+                aria-label={t("ut.sbc.removeName", { nick: card.nick })}
                 onClick={() => change(slots.with(i, null))}
               >
                 <Foil c={card} />
                 <small>
-                  {starterIds.has(card.id) ? td("Titular, tirar") : td("Tirar")}
+                  {t(starterIds.has(card.id) ? "ut.sbc.removeStarter" : "ut.sbc.remove")}
                 </small>
               </button>
             ) : (
@@ -178,8 +179,8 @@ export default function SbcPanel({ s, run }: { s: U.UtState; run: Run }) {
                   <circle cx="60" cy="56" r="17" fill="var(--accent)" stroke="var(--ice)" strokeWidth="3" />
                   <path d="M51 56h18m-9-9v18" stroke="var(--panel)" strokeWidth="4" />
                 </svg>
-                <b>{td("Vaga")} {i + 1}</b>
-                <span>{entry.completed ? td("Concluído") : bench || entry.classic ? td("Escolher reserva") : td("Escolher jogador")}</span>
+                <b>{t("ut.sbc.slot", { n: i + 1 })}</b>
+                <span>{t(entry.completed ? "ut.sbc.done" : bench || entry.classic ? "ut.sbc.chooseReserve" : "ut.sbc.choosePlayer")}</span>
               </button>
             );
           })}
@@ -190,32 +191,32 @@ export default function SbcPanel({ s, run }: { s: U.UtState; run: Run }) {
             disabled={!v.valid || entry.completed || !!s.liveMatch}
             onClick={submit}
           >
-            {entry.completed ? td("DME concluído") : td("Entregar cinco cartas")}
+            {t(entry.completed ? "ut.sbc.submitted" : "ut.sbc.submit")}
           </button>
           <button disabled={entry.completed} onClick={suggest}>
-            {td("Auto-sugerir elegíveis")}
+            {t("ut.sbc.auto")}
           </button>
           <button disabled={!ids.length} onClick={() => change([])}>
-            {i18nT("ut.limpar")}
+            {t("ut.limpar")}
           </button>
         </div>
-        <p role="status">{note}</p>
+        <p role="status">{note && td(note)}</p>
         {starters && (
-          <p className="bad">{td("Titulares que deixarão o elenco:")} {starters}.</p>
+          <p className="bad">{t("ut.sbc.leaving", { names: starters })}</p>
         )}
       </section>
       <div className="split">
         <section>
           <h2>
-            {i18nT("ut.requisitos")}{" "}
+            {t("ut.requisitos")}{" "}
             <small>
-              {v.checks.filter((c) => c.met).length} {td("de")} {v.checks.length}
+              {t("ut.nOf", { n: v.checks.filter((c) => c.met).length, max: v.checks.length })}
             </small>
           </h2>
           {v.checks.map((c) => (
             <Bar
               key={c.label}
-              label={c.label}
+              label={td(c.label)}
               value={Math.min(c.current, c.target)}
               max={c.target}
               text={`${c.current}/${c.target}${c.met ? " ✓" : ""}`}
@@ -225,19 +226,19 @@ export default function SbcPanel({ s, run }: { s: U.UtState; run: Run }) {
           {ids.length > 0 &&
             v.reasons
               .filter((r) => !v.checks.some((c) => r.startsWith(c.label)))
-              .map((r) => <p key={r}>{r}</p>)}
+              .map((r) => <p key={r}>{td(r)}</p>)}
         </section>
         <section>
-          <h2>{td("Prêmio")}</h2>
+          <h2>{t("ut.prize")}</h2>
           <RewardDetail reward={challenge.reward} />
           <p>
-            {td("As cinco cartas são consumidas em definitivo.")}
-            {entry.classic && " Este DME não aceita titulares."}
+            {t("ut.sbc.consumed")}
+            {entry.classic && ` ${t("ut.sbc.noStarters")}`}
           </p>
         </section>
       </div>
       <h2 className="division" ref={selection} tabIndex={-1}>
-        {target === null ? td("Suas cartas") : `Escolha para a vaga ${target + 1}`} <small>{usable.length} {td("podem entrar")}</small>
+        {target === null ? t("ut.sbc.yours") : t("ut.sbc.pickFor", { n: target + 1 })} <small>{t(usable.length === 1 ? "ut.sbc.usable.one" : "ut.sbc.usable.other", { n: usable.length })}</small>
       </h2>
       {!entry.classic && (
         <button
@@ -245,17 +246,18 @@ export default function SbcPanel({ s, run }: { s: U.UtState; run: Run }) {
           className={bench ? "" : "on"}
           onClick={() => onlyBench(!bench)}
         >
-          {td("Incluir titulares")}
+          {t("ut.sbc.withStarters")}
         </button>
       )}
       {!usable.length && (
         <p>
-          {td("Nenhuma reserva livre.")} <a href="#ut/packs">{td("Abrir packs")}</a>
+          {t("ut.sbc.noReserve")} <a href="#ut/packs">{t("ut.openPacks")}</a>
         </p>
       )}
       <div className="cards">
         {usable.slice(0, shown).map((c) => {
-          const on = ids.includes(c.id);
+          const on = ids.includes(c.id),
+            place = t(starterIds.has(c.id) ? "solo.titular" : "solo.reserva");
           return (
             <button
               key={c.id}
@@ -269,14 +271,13 @@ export default function SbcPanel({ s, run }: { s: U.UtState; run: Run }) {
               }
             >
               <Foil c={c} />
-              {starterIds.has(c.id) ? i18nT("solo.titular") : i18nT("solo.reserva")}
-              {on && ", no DME"}
+              {on ? t("ut.sbc.picked", { place }) : place}
             </button>
           );
         })}
       </div>
       {usable.length > shown && (
-        <button onClick={() => more(shown + PAGE)}>{i18nT("market.mostrarMais")}</button>
+        <button onClick={() => more(shown + PAGE)}>{t("market.mostrarMais")}</button>
       )}
     </>
   );

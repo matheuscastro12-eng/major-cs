@@ -1,5 +1,5 @@
 import WatchChoice from "./WatchChoice";
-import { t, td } from "../i18n";
+import { td, useI18n } from "../i18n";
 import { playPackReveal } from "../audio/soundEngine";
 import SeasonBattlesPanel from "./ut/SeasonBattlesPanel";
 import MarketCosmeticsPanel from "./ut/MarketCosmeticsPanel";
@@ -15,7 +15,7 @@ import CapsulePanel from "./ut/CapsulePanel";
 import EvolutionPanel from "./ut/EvolutionPanel";
 import { CardPortrait } from "./ut/Foil";
 import type { Run } from "./ut/adapters";
-import { RevealStage } from "./ut/UtParts";
+import { Message, RevealStage } from "./ut/UtParts";
 import PacksPanel from "./ut/PacksPanel";
 import RivalsPanel from "./ut/RivalsPanel";
 import SquadPanel from "./ut/SquadPanel";
@@ -36,7 +36,7 @@ type Props = {
 };
 const NOTHING = { title: "", cards: [] as U.UtCard[] };
 /** Abas que começam partida: a escolha de como assistir fica em cima delas. */
-const MATCH_TABS = new Set(["passe", "competitivo", "online", "totw"]);
+const MATCH_TABS = new Set(["passe", "competitivo", "online", "totw", "suico", "arena"]);
 /** Nomes que as abas já tiveram: link antigo continua abrindo. */
 const OLD_TABS: Record<string, string> = { hub: "elenco", evolucao: "evolucoes", dme: "dmes", leilao: "mercado" };
 
@@ -51,7 +51,8 @@ export default function UT({
   muted,
   onToggleMute,
 }: Props) {
-  const [msg, say] = useState(""),
+  const { t } = useI18n(),
+    [msg, say] = useState(""),
     [fresh, reveal] = useState<{ title: string; cards: U.UtCard[] }>(NOTHING);
   const tab = OLD_TABS[asked] ?? asked,
     at = useRef(tab);
@@ -86,7 +87,7 @@ export default function UT({
                   metric={c.overall}
                   role={c.role}
                 />
-                <div className="edition">{c.rarity}</div>
+                <div className="edition">{td(c.rarity)}</div>
               </div>
             ))}
           </div>
@@ -139,7 +140,7 @@ export default function UT({
       {s.liveMatch && (
         <a className="action" href="#ut/partida">{t("career.retomarPartida")}</a>
       )}
-      <output>{td(msg)}</output>
+      <output><Message text={msg} /></output>
       {done && <UtReceipt key={done.result.record?.id} {...done} close={() => onDone(null)} />}
       {MATCH_TABS.has(tab) && <WatchChoice />}
       {tab === "passe" ? (
@@ -174,7 +175,7 @@ export default function UT({
       ) : (
         <SquadPanel s={s} run={run} />
       )}
-      <RevealStage title={td(fresh.title)} cards={fresh.cards} s={s} run={run} onClose={() => reveal(NOTHING)} />
+      <RevealStage title={fresh.title} cards={fresh.cards} s={s} run={run} onClose={() => reveal(NOTHING)} />
     </UtCabin>
   );
 }

@@ -117,11 +117,17 @@ export function addPairGames(games: Record<string, number> = {}, squad: Pick<UtC
 export const pairGamesOf = (squad: Pick<UtCard, 'playerId'>[], games: Record<string, number> = {}): Record<string, number> =>
   Object.fromEntries(pairsOf(squad).map(([a, b]) => pairKey(a.playerId, b.playerId)).filter((k) => games[k]).map((k) => [k, games[k]]));
 
-/** Colega de clube já chega entrosado. Os outros precisam de 3 partidas para meio ponto e de 10 para o ponto inteiro. */
+/** Partidas juntos para meio ponto e para o ponto inteiro. */
+const GAMES_FOR_HALF = 3;
+const GAMES_FOR_ALL = 10;
+
+const clubmates = (a: UtCard, b: UtCard) => a.realClubId === b.realClubId && a.realClubId !== 'free-agent';
+
+/** Colega de clube já chega entrosado. Os outros se entrosam jogando. */
 function pairSynergy(a: UtCard, b: UtCard, games: Record<string, number>): number {
-  if (a.realClubId === b.realClubId && a.realClubId !== 'free-agent') return 1;
+  if (clubmates(a, b)) return 1;
   const played = games[pairKey(a.playerId, b.playerId)] ?? 0;
-  return played >= 10 ? 1 : played >= 3 ? 0.5 : 0;
+  return played >= GAMES_FOR_ALL ? 1 : played >= GAMES_FOR_HALF ? 0.5 : 0;
 }
 
 // ─── Cálculo ─────────────────────────────────────────────────────────────────
@@ -184,6 +190,25 @@ export function computeCsChemistry(squad: UtCard[], context: ChemistryContext = 
     total, languageScore, roleScore, synergyScore, teamLanguage, penalties, bonuses,
     boost: Math.round((total / MAX_CS_CHEMISTRY) * MAX_BOOST * 10) / 10,
   };
+}
+
+/** Caminho até o entrosamento máximo, 0..1: anda a cada partida juntos, mesmo antes de a nota subir. */
+export function bondProgress(squad: UtCard[], games: Record<string, number> = {}): number {
+  const pairs = pairsOf(squad);
+  const done = pairs.reduce((sum, [a, b]) => sum + (clubmates(a, b) ? 1 : Math.min(1, (games[pairKey(a.playerId, b.playerId)] ?? 0) / GAMES_FOR_ALL)), 0);
+  return done / Math.max(1, pairs.length);
+}
+
+/** Em quantas partidas com este quinteto o entrosamento sobe, e para quanto. null quando ele já deu tudo. */
+export function nextSynergy(squad: UtCard[], context: ChemistryContext = {}): { games: number; score: number } | null {
+  const now = computeCsChemistry(squad, context).synergyScore;
+  let { pairGames } = context;
+  for (let games = 1; games <= GAMES_FOR_ALL; games++) {
+    pairGames = addPairGames(pairGames, squad);
+    const score = computeCsChemistry(squad, { ...context, pairGames }).synergyScore;
+    if (score > now) return { games, score };
+  }
+  return null;
 }
 
 // ─── Lineup: região, funções e mapas ─────────────────────────────────────────

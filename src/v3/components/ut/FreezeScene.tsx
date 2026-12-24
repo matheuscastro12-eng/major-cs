@@ -65,8 +65,8 @@ export default function FreezeScene({ freeze, sec, match, style, plan, sent, onS
               <p>{t(STYLE_NOTE[style])}</p>
             </div>
           )}
-          <div role="group" aria-label={td("Plano do round")}>
-            <h3>{td("Plano do round")}</h3>
+          <div role="group" aria-label={t("freeze.plan")}>
+            <h3>{t("freeze.plan")}</h3>
             <div>
               <button disabled={!!sent} aria-pressed={!plan} onClick={() => onPlan("")}>{t("ut.automatico")}</button>
               {MAP_TACTICAL_PLANS[freeze.mapId].map((a) => <button key={a.id} disabled={!!sent} aria-pressed={plan === a.id} onClick={() => onPlan(a.id)}>{td(a.name)}</button>)}

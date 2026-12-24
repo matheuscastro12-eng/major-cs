@@ -139,8 +139,10 @@
   border-top: 1px solid var(--line);
   padding: 12px;
 }
-/* Mesmo arranjo da barra de ferramentas do Manager: arena numa linha, tema e som lado a lado, perfil embaixo. */
-.utcab-tools :is(.venuePicker, .tool, .pill) {
+/* Arena numa linha, perfil embaixo. No meio, tema e som só com o ícone (o nome fica no title e no aria-label): com o
+   texto, a linha estourava em quase todo idioma e o botão do idioma cobria os outros dois. */
+.utcab-tools :is(.venuePicker, .tool, .pill),
+.utcab-tools .langPicker .langTrigger {
   min-height: 40px;
   padding: 0 8px;
   margin: 0;
@@ -159,13 +161,43 @@
   text-overflow: ellipsis;
 }
 .utcab-tools .tool {
+  flex: 0 0 48px;
+  justify-content: center;
+  padding: 0;
+}
+.utcab-tools :is(.tool, .langTrigger) span {
+  display: none;
+}
+.utcab-tools .langPicker {
   flex: 1 1 0;
+  min-width: 0;
+}
+.utcab-tools .langPicker .langTrigger {
+  width: 100%;
   justify-content: center;
 }
 .utcab-tools .pill {
   flex: 1 1 100%;
 }
-.utcab-tools .pill small {
+/* Quem rola é a lista de telas: arena, tema, som, idioma e perfil ficam sempre à mão no pé da barra. */
+@media (min-height: 620px) {
+  .utcab > aside,
+  .utcab > dialog > div {
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .utcab nav {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .utcab > aside nav a {
+    min-height: 38px;
+  }
+}
+.utcab-tools .pill :is(span, small) {
   display: inline;
 }
 .utcab-top {

@@ -41,6 +41,7 @@ export default function SquadPanel({ s, run }: { s: U.UtState; run: Run }) {
     [shown, more] = useState(PAGE),
     squad = U.withFire(U.getActiveSquad(s), week),
     chem = U.getSquadChemistry(s),
+    closer = U.getNextSynergy(s),
     lineup = U.getLineupChemistry(s),
     cards = U.computeUtChemistry(squad),
     links = linksOf(squad, s.pairGames),
@@ -80,23 +81,23 @@ export default function SquadPanel({ s, run }: { s: U.UtState; run: Run }) {
           </Foil>
         ))}
       </div>
-      <div className="flex utv2-quick" role="group" aria-label={td("Ações rápidas")}>
+      <div className="flex utv2-quick" role="group" aria-label={t("ut.squad.quick")}>
         <button
           className="action"
           disabled={!!s.liveMatch}
           onClick={() => run(U.autoBuildSquad(s, "QUIMICA"))}
         >
-          {td("Montar melhor química")}
+          {t("ut.squad.bestChem")}
         </button>
         <button
           disabled={!!s.liveMatch}
           onClick={() => run(U.autoBuildSquad(s))}
         >
-          {td("Montar time mais forte")}
+          {t("ut.squad.strongest")}
         </button>
-        <a href="#ut/online">{td("Jogar Rivals")}</a>
-        <a href="#ut/packs">{td("Abrir packs")}</a>
-        <a href="#ut/mercado">{td("Procurar no mercado")}</a>
+        <a href="#ut/online">{t("ut.hist.play")}</a>
+        <a href="#ut/packs">{t("ut.openPacks")}</a>
+        <a href="#ut/mercado">{t("ut.squad.market")}</a>
       </div>
       {squad.length < 5 && (
         <p className="bad">{t("ut.faltaGenteEscaleUmJogadorPor")}</p>
@@ -160,7 +161,7 @@ export default function SquadPanel({ s, run }: { s: U.UtState; run: Run }) {
             }).map(([name, v]) => (
               <div key={name} className="row line">
                 {name}
-                <b className="good">+{formatNumber(v, { maximumFractionDigits: 2 })} {td("p.p.")}</b>
+                <b className="good">{t("ut.squad.pp", { n: formatNumber(v, { maximumFractionDigits: 2 }) })}</b>
               </div>
             ))}
           </div>
@@ -188,8 +189,11 @@ export default function SquadPanel({ s, run }: { s: U.UtState; run: Run }) {
             max={10}
             text={`${chem.synergyScore}/10`}
           />
+          {squad.length === 5 && (
+            <p>{closer ? t("ut.receipt.closer", { games: closer.games, score: closer.score }) : t("ut.receipt.close")}</p>
+          )}
           <p>
-            {chem.teamLanguage ? t("ut.oTimeSeComunicaEm", { teamLanguage: chem.teamLanguage }) : t("ut.ninguemFalaOMesmoIdioma")}
+            {chem.teamLanguage ? t("ut.oTimeSeComunicaEm", { teamLanguage: td(chem.teamLanguage) }) : t("ut.ninguemFalaOMesmoIdioma")}
           </p>
           {chem.bonuses.map((n) => (
             <p key={n.code + n.message} className="good">
@@ -208,7 +212,7 @@ export default function SquadPanel({ s, run }: { s: U.UtState; run: Run }) {
               <option value="">{t("ut.semCoach")}</option>
               {U.UT_COACHES.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.nick} ({c.languages.join(", ")})
+                  {c.nick} ({c.languages.map((l) => td(l)).join(", ")})
                 </option>
               ))}
             </select>

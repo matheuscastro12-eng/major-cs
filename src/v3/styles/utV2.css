@@ -988,11 +988,12 @@ details .utv2-evo-preview {
 .utv2-track [data-checkpoint=true]:before {content:"";position:absolute;top:-6px;left:46%;width:9px;height:9px;transform:rotate(45deg);background:var(--gold)}
 .utcab .utv2-track li[aria-current] {background:linear-gradient(145deg,#2278cf,#103668);color:white}
 .utcab .utv2-track li[aria-current] small {color:white}
-.utv2-track [aria-current]:after,.utv2-track [data-next=true]:after {display:block;content:"ATUAL";font:700 12px var(--display)}
-.utv2-track [data-next=true]:after {content:"SUBIR ↑";color:var(--accent)}
+.utv2-track li>span {display:block;font:700 13px/16px var(--display);text-align:center;color:var(--accent)}
+.utv2-track li[aria-current]>span {color:inherit}
 @media(min-width:900px){
   .utcab .utv2-track li {padding-top:calc(10px + var(--step)*3px)}
-  .utv2-track li[aria-current]:after,.utv2-track li[data-next=true]:after {position:absolute;top:100%;width:100%;padding:2px 0;background:var(--selected);color:var(--accent)}
+  .utv2-track li>span {position:absolute;inset:100% 0 auto;padding:2px 0;background:var(--selected)}
+  .utv2-track li[aria-current]>span {color:var(--accent)}
   .utcab .utv2-track {margin-bottom:32px}
 }
 .utcab .utv2-checkpoints>div {background:linear-gradient(120deg,var(--medal),var(--panel));border:0;box-shadow:inset 0 2px var(--gold)}
@@ -1055,9 +1056,12 @@ details .utv2-evo-preview {
 .utcab .utShell .weekly>h2 {font-size:clamp(32px,4vw,60px);color:var(--gold)}
 .utcab .utShell .firstFive {padding:14px;border-bottom:1px solid var(--line)}
 .utcab .utShell .weekly .firstFive {background:transparent;border-top:0}
+/* A faixa acompanha o tema; as cartas em cima dela são sempre escuras. */
+.rtm[data-color-mode="light"] .utcab .utShell .weekly {--white:inherit;--gray:inherit;--line:inherit;color:var(--white)}
+.rtm[data-color-mode="light"] .utcab .utShell .weekly .foil {--white:white;--gray:#eee1c5;--line:#665634;--accent:#83bbff;--gold:#ffd078}
 .utcab .utShell .utv2-lobbies>button:is(.on,:hover) {background:var(--ice);border-color:var(--accent);color:var(--accent);box-shadow:inset 4px 0 var(--accent)}
 .utcab .utShell .utv2-lobbies>button>b {font-size:23px}
-.utcab .utv2-evo-cards {position:relative;gap:28px}
+.utcab .utv2-evo-cards {gap:10px 28px}
 .utcab .utv2-filters {background:var(--panel);padding:14px;gap:9px;border-left:3px solid var(--accent)}
 .utcab .utv2-filters label {color:var(--gray)}
 .utcab .utv2-trend {padding:8px;background:var(--ice)}
@@ -1105,7 +1109,7 @@ details .utv2-evo-preview {
 
 /* Cenários por modo */
 .utcab .utcab-top[data-mode] {
-  background:linear-gradient(95deg,var(--panel) 16%,transparent 51%,var(--panel) 76%),var(--scene,url(/art/hero-arena.jpg)) center 44%/cover;
+  background:linear-gradient(95deg,var(--panel) 16%,transparent 51%,var(--panel) 76%),var(--scene,url(/art/hero-arena.webp)) center 44%/cover;
 }
 .utcab .utcab-top:is([data-mode=mercado],[data-mode=dmes],[data-mode=competitivo],[data-mode=suico],[data-mode=elenco],[data-mode=arena],[data-mode=capsulas],[data-mode=totw],[data-mode=evolucoes]) {
   min-height:98px;
@@ -1115,7 +1119,7 @@ details .utv2-evo-preview {
 .utcab .utcab-top[data-mode=evolucoes] {--scene:url(/maps/ancient.jpg)}
 .utcab .utcab-top[data-mode=suico] {--scene:url(/maps/inferno.webp)}
 .utcab .utShell :is(.rank-stage,.store-stage,.season-stage,.debut,.faceit,.utv2-league) {
-  background:linear-gradient(100deg,var(--panel) 4%,color-mix(in srgb,var(--panel) 74%,transparent) 60%,var(--panel)),url(/art/hero-arena.jpg) center 46%/cover;
+  background:linear-gradient(100deg,var(--panel) 4%,color-mix(in srgb,var(--panel) 74%,transparent) 60%,var(--panel)),url(/art/hero-arena.webp) center 46%/cover;
   padding:clamp(14px,2vw,36px);border-left:4px solid var(--accent);
 }
 .rank-stage {display:grid;grid-template-columns:18% 23% 1fr;align-items:center;gap:2%}
@@ -1138,10 +1142,10 @@ details .utv2-evo-preview {
 .ut-loot {display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:7px;min-height:78px;color:var(--gold)}
 .utcab .utShell :is(.ut-loot,.utv2-pass-cell) i.ut-award {font-size:42px}
 .utcab .utShell .ut-loot i.ut-coin {font-size:32px}
-.utcab .utShell .store-stage {display:flex;justify-content:space-between;align-items:center;border-color:var(--gold);background:linear-gradient(95deg,var(--panel),var(--medal) 56%,transparent),url(/art/mode-ut.jpg) center/cover;margin-bottom:18px}
+.utcab .utShell .store-stage {display:flex;justify-content:space-between;align-items:center;border-color:var(--gold);background:linear-gradient(95deg,var(--panel),var(--medal) 56%,transparent),url(/art/mode-ut.webp) center/cover;margin-bottom:18px}
 .utcab .utShell .store-stage i.ut-award {font-size:clamp(54px,6vw,108px);margin-right:10%;box-shadow:-12px 5px #805928,-23px 12px #392b21}
 .utcab .season-stage h2 small {display:block;margin-top:10px;font:600 16px var(--display)}
-.utcab .utShell .debut {padding:6%;background:linear-gradient(90deg,var(--panel) 18%,color-mix(in srgb,var(--panel) 76%,transparent) 44%,transparent),url(/art/hero-arena.jpg) center/cover}
+.utcab .utShell .debut {padding:6%;background:linear-gradient(90deg,var(--panel) 18%,color-mix(in srgb,var(--panel) 76%,transparent) 44%,transparent),url(/art/hero-arena.webp) center/cover}
 .debut p {max-width:min(45ch,60%);line-height:1.6}
 .ut-no-games,.duel {display:flex;align-items:center;gap:18px}
 .ut-no-games strong,.duel strong {font:800 italic 40px var(--display);color:var(--accent)}
@@ -1167,9 +1171,8 @@ details .utv2-evo-preview {
   clip-path:polygon(50% 0,96% 12%,100% 20%,100% 85%,50% 100%,0 85%,0 20%,4% 12%)
 }
 .utv2-slots [data-empty=true]:before {float:right;content:"»";font-size:64px}
-.utv2-evo-cards {position:relative;padding-top:36px;gap:30px}
-.utv2-evo-cards:before,.utv2-evo-cards:after {position:absolute;top:0;content:"ANTES";font:700 23px var(--display)}
-.utv2-evo-cards:after {left:52%;content:"→ DEPOIS";color:var(--accent)}
+.utv2-evo-cards>p {margin:0;align-self:end;font:700 21px/1.1 var(--display);text-wrap:balance}
+.utv2-evo-cards>p+p {color:var(--accent)}
 .utv2-evo-cards>:last-child {filter:drop-shadow(0 0 14px color-mix(in srgb,var(--accent) 34%,transparent))}
 .utcab .utShell .utv2-filters {grid-template-columns:repeat(2,minmax(0,1fr));padding:10px;gap:7px}
 .utcab .utv2-filters label {gap:3px;min-width:0}
@@ -1197,8 +1200,8 @@ details .utv2-evo-preview {
 .utcab .utShell .utv2-filters input {width:100%;max-width:none}
 @media(max-width:950px){
   .utcab section>.utv2-evo-preview {grid-template-columns:minmax(0,1fr);padding:6px}
-  .utcab .utcab-top[data-mode] {background-image:linear-gradient(100deg,var(--panel) 26%,color-mix(in srgb,var(--panel) 72%,transparent)),var(--scene,url(/art/hero-arena.jpg))}
-  .utcab .utShell .debut {background-image:linear-gradient(90deg,var(--panel),color-mix(in srgb,var(--panel) 65%,transparent)),url(/art/hero-arena.jpg)}
+  .utcab .utcab-top[data-mode] {background-image:linear-gradient(100deg,var(--panel) 26%,color-mix(in srgb,var(--panel) 72%,transparent)),var(--scene,url(/art/hero-arena.webp))}
+  .utcab .utShell .debut {background-image:linear-gradient(90deg,var(--panel),color-mix(in srgb,var(--panel) 65%,transparent)),url(/art/hero-arena.webp)}
 }
 
 /* Suíço */
@@ -1266,7 +1269,7 @@ details .utv2-evo-preview {
     gap: 14px 6px;
   }
   .utcab .rivals .utv2-track li { padding: 5px 2px; border-radius: 4px }
-  .utcab .rivals .utv2-track li::after { font-size: 15px }
+  .utcab .rivals .utv2-track li > span { font-size: 15px }
   .rivals .utv2-streak strong { display: block; margin-bottom: 6px }
   .utcab .rivals .utv2-checkpoints > div { padding: 16px; gap: 6px }
   .utcab .rivals .utv2-checkpoints b { font-size: 24px; padding-right: 96px }
@@ -1299,12 +1302,14 @@ details .utv2-evo-preview {
 /* O que a partida rendeu: uma conta por coluna, com o antes e o depois. */
 .utcab .utShell .ut-receipt { margin: 0 0 20px; padding: 18px 20px; border: 1px solid var(--line); border-top: 3px solid var(--gray); background: var(--panel); scroll-margin-top: 84px; }
 .utcab .utShell .ut-receipt[data-won] { border-top-color: var(--positive); }
-.utcab .ut-receipt > header { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 16px; align-items: start; padding: 0; border: 0; background: none; }
+.utcab .ut-receipt > header { position: static; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 16px; align-items: start; padding: 0; border: 0; background: none; }
+.utcab .ut-receipt > header::before, .utcab .utv2-stage > header::before { content: none; }
 .utcab .utShell .ut-receipt h2 { margin: 0; padding: 0; border: 0; color: var(--white); font: 800 34px/38px var(--display); text-transform: none; }
 .utcab .ut-receipt h2 span { color: var(--gray); font-variant-numeric: tabular-nums; }
 .utcab .ut-receipt[data-won] h2 span { color: var(--positive); }
 .utcab .ut-receipt > header p, .utcab .ut-receipt > p { grid-column: 1; margin: 0; color: var(--gray); font: 500 14px/20px var(--font-ui); }
 .utcab .ut-receipt > header button { grid-area: 1 / 2 / span 2; min-height: 40px; }
+.utcab .ut-receipt > header + p { margin-top: 4px; }
 .utcab .ut-receipt ul, .utcab .ut-receipt ol { margin: 14px 0 0; padding: 0; list-style: none; }
 .utcab .ut-receipt ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px 28px; }
 .utcab .ut-receipt ul > li { display: grid; align-content: start; gap: 6px; min-width: 0; padding-top: 10px; border-top: 1px solid var(--line); }

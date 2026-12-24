@@ -1,4 +1,4 @@
-import { td, t as i18nT } from "../../i18n";
+import { td, tk, useI18n } from "../../i18n";
 import { useState } from "react";
 import { MAP_IDS } from "../../data/maps";
 import * as U from "../../engine/ut/utEngine";
@@ -9,6 +9,7 @@ import { MatchButtons, type MatchProps } from "./CompetitivePanel";
 import { LeagueStanding } from "./RivalsPanel";
 import {
   Countdown,
+  Phrase,
   RewardDetail,
   SquadStrip,
   Stats,
@@ -19,19 +20,20 @@ import {
 type Missions = "DIARIA" | "SEMANAL" | "TEMPORADA";
 
 function PassTrack({ s, run }: Pick<MatchProps, "s" | "run">) {
-  const p = U.getSeasonPass(s),
+  const { t } = useI18n(),
+    p = U.getSeasonPass(s),
     level = U.seasonPassLevel(p),
     [open, show] = useState(Math.min(U.SEASON_PASS_LEVELS, level + 1)),
     tier = U.SEASON_PASS_TIERS[open - 1],
     cell = (
-      t: U.SeasonPassTier,
+      at: U.SeasonPassTier,
       reward: U.UtReward,
       claimed: boolean,
       locked: boolean,
       claim: () => void,
       track: string,
     ) => {
-      const reached = level >= t.level;
+      const reached = level >= at.level;
       const cosmetic = reward.cosmeticIds?.[0]
         ? U.getUtCosmetic(reward.cosmeticIds[0])
         : undefined;
@@ -51,19 +53,19 @@ function PassTrack({ s, run }: Pick<MatchProps, "s" | "run">) {
               reward.capsules ? "ut-can" : reward.coins && !reward.packs ? "ut-coin" : "ut-award"
             } />
           )}
-          <p>{U.describeReward(reward)}</p>
+          <p>{td(U.describeReward(reward))}</p>
           <button
-            aria-label={`${track}, nível ${t.level}: ${claimed ? "resgatado" : "resgatar"}`}
+            aria-label={t(claimed ? "ut.pass.cellClaimed" : "ut.pass.cellClaim", { track, n: at.level })}
             disabled={claimed || !reached || locked}
             onClick={claim}
           >
             {claimed
-              ? i18nT("ut.resgatado2")
+              ? t("ut.resgatado2")
               : locked
-                ? td("Premium")
+                ? t("ut.pass.premium")
                 : reached
-                  ? i18nT("ut.resgatar2")
-                  : i18nT("ut.bloqueado")}
+                  ? t("ut.resgatar2")
+                  : t("ut.bloqueado")}
           </button>
         </div>
       );
@@ -71,54 +73,54 @@ function PassTrack({ s, run }: Pick<MatchProps, "s" | "run">) {
   return (
     <section>
       <h2>
-        {td("Trilha de")} {U.SEASON_PASS_LEVELS} {td("níveis")}{" "}
-        <small>{td("Toque num nível para ver o prêmio inteiro")}</small>
+        {t("ut.pass.title", { n: U.SEASON_PASS_LEVELS })}{" "}
+        <small>{t("ut.pass.hint")}</small>
       </h2>
-      <div className="utv2-pass" tabIndex={0} role="region" aria-label={td("Trilha")}>
+      <div className="utv2-pass" tabIndex={0} role="region" aria-label={t("ut.pass.track")}>
         <div className="utv2-pass-head">
-          <span>{td("Nível")}</span>
-          <span>{td("Grátis")}</span>
-          <span>{td("Premium")}</span>
+          <span>{t("ut.pass.level")}</span>
+          <span>{t("ut.pass.free")}</span>
+          <span>{t("ut.pass.premium")}</span>
         </div>
-        {U.SEASON_PASS_TIERS.map((t) => (
+        {U.SEASON_PASS_TIERS.map((x) => (
           <div
-            key={t.level}
+            key={x.level}
             className="utv2-pass-level"
-            data-current={t.level === level}
+            data-current={x.level === level}
           >
             <button
-              className={t.level === open ? "on" : ""}
-              aria-pressed={t.level === open}
-              onClick={() => show(t.level)}
+              className={x.level === open ? "on" : ""}
+              aria-pressed={x.level === open}
+              onClick={() => show(x.level)}
             >
-              {t.level === level && "Atual · "}{t.level}
+              {x.level === level ? t("ut.pass.current", { n: x.level }) : x.level}
             </button>
             {cell(
-              t,
-              t.reward,
-              p.claimed.includes(t.level),
+              x,
+              x.reward,
+              p.claimed.includes(x.level),
               false,
-              () => run(U.claimSeasonPassTier(s, t.level)),
-              "Grátis",
+              () => run(U.claimSeasonPassTier(s, x.level)),
+              t("ut.pass.free"),
             )}
             {cell(
-              t,
-              t.premiumReward,
-              !!p.premiumClaimed?.includes(t.level),
+              x,
+              x.premiumReward,
+              !!p.premiumClaimed?.includes(x.level),
               !p.premiumUnlocked,
-              () => run(U.claimSeasonPassPremiumTier(s, t.level)),
-              "Premium",
+              () => run(U.claimSeasonPassPremiumTier(s, x.level)),
+              t("ut.pass.premium"),
             )}
           </div>
         ))}
       </div>
       <div className="utv2-compare">
         <div>
-          <h3>{td("Nível")} {open}{td(", grátis")}</h3>
+          <h3>{t("ut.pass.levelFree", { n: open })}</h3>
           <RewardDetail reward={tier.reward} />
         </div>
         <div className="utv2-compare-next">
-          <h3>{td("Nível")} {open}{td(", Premium")}</h3>
+          <h3>{t("ut.pass.levelPremium", { n: open })}</h3>
           <RewardDetail reward={tier.premiumReward} />
         </div>
       </div>
@@ -127,46 +129,46 @@ function PassTrack({ s, run }: Pick<MatchProps, "s" | "run">) {
 }
 
 function Premium({ s, run }: Pick<MatchProps, "s" | "run">) {
-  const open = U.getSeasonPass(s).premiumUnlocked,
+  const { t } = useI18n(),
+    open = U.getSeasonPass(s).premiumUnlocked,
     short = U.PREMIUM_PASS_PRICE - s.utCoins,
     count = (key: "packs" | "capsules") =>
       U.SEASON_PASS_TIERS.reduce(
-        (n, t) =>
+        (n, x) =>
           n +
-          Object.values(t.premiumReward[key] ?? {}).reduce((a, b) => a + b, 0),
+          Object.values(x.premiumReward[key] ?? {}).reduce((a, b) => a + b, 0),
         0,
       );
   return (
     <section className="utv2-premium" data-open={!!open}>
       <h2>
-        {td("Trilha Premium")} {open && <Tag tone="good">{td("Aberta")}</Tag>}
+        {t("ut.pass.premiumTitle")} {open && <Tag tone="good">{t("ut.pass.open")}</Tag>}
       </h2>
       <ul className="utv2-perks">
         <li>
-          <b>{count("packs")} {td("packs")}</b>{td(", com quatro Major Foil e um Lendas BR")}
+          <Phrase text={t("ut.pass.perk.packs")} parts={{ packs: <b>{t("ut.pass.nPacks", { n: count("packs") })}</b> }} />
         </li>
         <li>
-          <b>{td("Um Ícone")}</b> {td("no nível 20 e uma carta da Seleção no 14")}
+          <Phrase text={t("ut.pass.perk.icon")} parts={{ icon: <b>{t("ut.reward.icon")}</b> }} />
         </li>
         <li>
-          <b>{count("capsules")} {td("cápsulas")}</b> {td("de autógrafos e de ícones")}
+          <Phrase text={t("ut.pass.perk.capsules")} parts={{ capsules: <b>{t("ut.pass.nCapsules", { n: count("capsules") })}</b> }} />
         </li>
         <li>
-          <b>{pct(U.PREMIUM_XP_BONUS - 1)} {td("de XP a mais")}</b> {td("em toda partida")}
+          <Phrase text={t("ut.pass.perk.xp")} parts={{ xp: <b>{t("ut.pass.moreXp", { pct: pct(U.PREMIUM_XP_BONUS - 1) })}</b> }} />
         </li>
       </ul>
       <div className="utv2-cosmetics">
         {U.UT_PREMIUM_COSMETICS.map((c) => (
           <div key={c.id}>
             <CosmeticSwatch item={c} />
-            <b>{c.name}</b>
-            <small>{td("Só no Premium")}</small>
+            <b>{td(c.name)}</b>
+            <small>{t("ut.pass.only")}</small>
           </div>
         ))}
       </div>
       <p>
-        {td("Moedas, packs e cápsulas da trilha somam")}{" "}
-        <b>{num(U.premiumPassStoreValue())}</b> {td("a preço de loja. Vale até o fim da temporada, e os níveis que você já alcançou são liberados na hora.")}
+        <Phrase text={t("ut.pass.worth")} parts={{ n: <b>{num(U.premiumPassStoreValue())}</b> }} />
       </p>
       {!open && (
         <button
@@ -175,8 +177,8 @@ function Premium({ s, run }: Pick<MatchProps, "s" | "run">) {
           onClick={() => run(U.unlockPremiumPass(s))}
         >
           {short > 0
-            ? `Faltam ${num(short)} moedas`
-            : `Abrir por ${num(U.PREMIUM_PASS_PRICE)} moedas`}
+            ? t("ut.coinsShort", { n: num(short) })
+            : t("ut.pass.unlock", { n: num(U.PREMIUM_PASS_PRICE) })}
         </button>
       )}
     </section>
@@ -202,7 +204,8 @@ export function CosmeticSwatch({ item: c }: { item: U.UtCosmeticItem }) {
 }
 
 function MissionList({ s }: { s: U.UtState }) {
-  const [period, see] = useState<Missions>("DIARIA"),
+  const { t } = useI18n(),
+    [period, see] = useState<Missions>("DIARIA"),
     [now] = useState(() => Date.now()),
     all = U.getMissions(s),
     list =
@@ -217,38 +220,39 @@ function MissionList({ s }: { s: U.UtState }) {
   return (
     <section>
       <h2>
-        {td("Missões")}{" "}
+        {t("ut.pass.missions")}{" "}
         <small>
-          {td("Renovam em")} <Countdown to={resets} />
+          <Phrase text={t("ut.pass.renew")} parts={{ time: <Countdown to={resets} /> }} />
         </small>
       </h2>
       <ViewTabs
-        label={td("Missões")}
+        label={t("ut.pass.missions")}
         value={period}
         onChange={see}
         items={[
-          { id: "DIARIA", label: "Diárias" },
-          { id: "SEMANAL", label: "Semanais" },
-          { id: "TEMPORADA", label: "Marcos de temporada" },
+          { id: "DIARIA", label: tk("ut.pass.daily") },
+          { id: "SEMANAL", label: tk("ut.pass.weekly") },
+          { id: "TEMPORADA", label: tk("ut.pass.milestones") },
         ]}
       />
       {list.map((m) => (
         <Bar
           key={m.id}
-          label={`${m.label}, +${m.xp} XP`}
+          label={t("ut.pass.mission", { label: td(m.label), xp: m.xp })}
           value={m.current}
           max={m.target}
-          text={m.done ? "Concluída" : `${m.current}/${m.target}`}
+          text={m.done ? t("ut.pass.done") : `${m.current}/${m.target}`}
           tone={m.done ? "good" : undefined}
         />
       ))}
-      <p>{td("O XP entra sozinho quando a missão fecha.")}</p>
+      <p>{t("ut.pass.xpNote")}</p>
     </section>
   );
 }
 
 function FeaturedBattles(props: MatchProps) {
-  const { s, run } = props,
+  const { t } = useI18n(),
+    { s, run } = props,
     [difficulty, setDifficulty] =
       useState<U.FeaturedDifficulty>("PROFISSIONAL"),
     [map, setMap] = useState<MapId>("de_mirage"),
@@ -263,7 +267,7 @@ function FeaturedBattles(props: MatchProps) {
       <div className="row utv2-toolbar">
         <div className="flex">
           <select
-            aria-label={i18nT("ut.dificuldade")}
+            aria-label={t("ut.dificuldade")}
             value={difficulty}
             onChange={(e) =>
               setDifficulty(e.target.value as U.FeaturedDifficulty)
@@ -271,12 +275,12 @@ function FeaturedBattles(props: MatchProps) {
           >
             {U.FEATURED_DIFFICULTIES.map((d) => (
               <option key={d.id} value={d.id}>
-                {d.label} {td("×")}{d.multiplier}
+                {td(d.label)} ×{d.multiplier}
               </option>
             ))}
           </select>
           <select
-            aria-label={i18nT("tactics.mapa")}
+            aria-label={t("tactics.mapa")}
             value={map}
             onChange={(e) => setMap(e.target.value as MapId)}
           >
@@ -287,12 +291,14 @@ function FeaturedBattles(props: MatchProps) {
             ))}
           </select>
           <small>
-            {td("Vitória:")} {num(Math.round(1_500 * info.multiplier))} {td("moedas, cerca de")}{" "}
-            {num(U.featuredPoints(true, 13, 7, info.multiplier))} {i18nT("pickem.pontos")}
+            {t("ut.featured.win", {
+              coins: num(Math.round(1_500 * info.multiplier)),
+              points: num(U.featuredPoints(true, 13, 7, info.multiplier)),
+            })}
           </small>
         </div>
         <button onClick={() => run(U.refreshFeaturedSquads(s))}>
-          {i18nT("ut.atualizarElencos")}
+          {t("ut.atualizarElencos")}
         </button>
       </div>
       <div className="grid challenges">
@@ -305,18 +311,17 @@ function FeaturedBattles(props: MatchProps) {
                   {a.tag}
                 </b>
                 <div>
-                  <strong>{a.name}</strong>
+                  <strong>{td(a.name)}</strong>
                   <small>
-                    {td("Joga com")} {info.level} {td("OVR,")} {U.squadStyle(cards)}
+                    {t("ut.featured.plays", { n: info.level, style: td(U.squadStyle(cards)) })}
                   </small>
                 </div>
               </div>
-              <p>{a.description}</p>
+              <p>{td(a.description)}</p>
               <SquadStrip cards={cards} />
               {a.played ? (
                 <b className={a.played.won ? "good" : "bad"}>
-                  {a.played.won ? i18nT("ut.vitoria") : i18nT("ut.derrota")}, +
-                  {num(a.played.points)} {i18nT("pickem.pontos")}
+                  {t("ut.featured.result", { result: t(a.played.won ? "ut.vitoria" : "ut.derrota"), n: num(a.played.points) })}
                 </b>
               ) : (
                 <MatchButtons
@@ -334,7 +339,7 @@ function FeaturedBattles(props: MatchProps) {
         })}
       </div>
       <section>
-        <h2>{i18nT("ut.rankingSemanal")}</h2>
+        <h2>{t("ut.rankingSemanal")}</h2>
         {rows.map((x) => (
           <div
             key={x.position}
@@ -343,7 +348,7 @@ function FeaturedBattles(props: MatchProps) {
             <b>
               #{x.position} {x.clubName}
             </b>
-            {num(x.points)} {td("pts")}
+            {t("ut.pts2", { points: num(x.points) })}
           </div>
         ))}
       </section>
@@ -352,7 +357,8 @@ function FeaturedBattles(props: MatchProps) {
 }
 
 export default function SeasonBattlesPanel(props: MatchProps) {
-  const { s, run } = props,
+  const { t } = useI18n(),
+    { s, run } = props,
     [view, see] = useState<"passe" | "battles">("passe"),
     [now] = useState(() => Date.now()),
     p = U.getSeasonPass(s),
@@ -362,12 +368,12 @@ export default function SeasonBattlesPanel(props: MatchProps) {
   return (
     <>
       <ViewTabs
-        label={i18nT("ut.passeEBattles")}
+        label={t("ut.passeEBattles")}
         value={view}
         onChange={see}
         items={[
           { id: "passe", label: "Passe de Temporada", count: waiting },
-          { id: "battles", label: "Squad Battles em destaque" },
+          { id: "battles", label: tk("ut.featured.tab") },
         ]}
       />
       {view === "battles" ? (
@@ -376,25 +382,25 @@ export default function SeasonBattlesPanel(props: MatchProps) {
         <>
           <section className="broadcast season-stage">
             <h2>
-              {i18nT("app.temporada")} {p.seasonId}{" "}
+              {t("app.temporada")} {p.seasonId}{" "}
               <small>
-                {td("Acaba em")} <Countdown to={U.seasonEndsAt(now)} />
+                <Phrase text={t("ut.pass.ends")} parts={{ time: <Countdown to={U.seasonEndsAt(now)} /> }} />
               </small>
             </h2>
             <Stats
               items={[
-                ["Nível", `${level}/${U.SEASON_PASS_LEVELS}`],
-                ["XP total", num(p.xp)],
-                ["Prêmios prontos", waiting],
+                [tk("ut.pass.level"), `${level}/${U.SEASON_PASS_LEVELS}`],
+                [tk("ut.pass.totalXp"), num(p.xp)],
+                [tk("ut.pass.ready"), waiting],
               ]}
             />
             <Bar
-              label={full ? "Trilha completa" : `XP para o nível ${level + 1}`}
+              label={full ? t("ut.pass.complete") : t("ut.pass.toLevel", { n: level + 1 })}
               value={full ? 1 : p.xp - level * U.XP_PER_LEVEL}
               max={full ? 1 : U.XP_PER_LEVEL}
               text={
                 full
-                  ? "Nível 20"
+                  ? t("ut.nivel", { level: 20 })
                   : `${p.xp - level * U.XP_PER_LEVEL}/${U.XP_PER_LEVEL}`
               }
             />
@@ -403,7 +409,7 @@ export default function SeasonBattlesPanel(props: MatchProps) {
               disabled={!waiting}
               onClick={() => run(U.claimAllSeasonPass(s))}
             >
-              {waiting ? `Resgatar tudo (${waiting})` : td("Nada para resgatar")}
+              {waiting ? t("ut.pass.claimAll", { n: waiting }) : t("ut.pass.nothing")}
             </button>
           </section>
           <PassTrack s={s} run={run} />

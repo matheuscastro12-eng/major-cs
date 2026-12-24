@@ -1,4 +1,4 @@
-import { formatNumber, t, td } from "../../i18n";
+import { formatNumber, td, tk, useI18n } from "../../i18n";
 import { useState } from "react";
 import { playPackReveal, playUiTick } from "../../audio/soundEngine";
 import * as U from "../../engine/ut/utEngine";
@@ -10,9 +10,9 @@ const PAGE = 20;
 type Category = "adesivos" | "autografos" | "lendas";
 const CATEGORIES: { id: Category; label: string; capsules: U.UtCapsuleId[] }[] =
   [
-    { id: "adesivos", label: "Adesivos Major", capsules: ["MAJOR", "SUICO"] },
-    { id: "autografos", label: "Autógrafos", capsules: ["AUTOGRAFOS"] },
-    { id: "lendas", label: "Lendas", capsules: ["ICONES"] },
+    { id: "adesivos", label: tk("ut.capsule.major"), capsules: ["MAJOR", "SUICO"] },
+    { id: "autografos", label: tk("ut.capsule.autographs"), capsules: ["AUTOGRAFOS"] },
+    { id: "lendas", label: tk("ut.capsule.legends"), capsules: ["ICONES"] },
   ];
 
 /** A cápsula aberta em detalhe: chance de cada acabamento e o que de melhor pode sair. */
@@ -27,17 +27,18 @@ function CapsuleOffer({
   spinning: boolean;
   open: () => void;
 }) {
-  const free = s.unopenedCapsules?.[c.id] ?? 0,
+  const { t } = useI18n(),
+    free = s.unopenedCapsules?.[c.id] ?? 0,
     short = c.price !== null && s.utCoins < c.price,
     stars = U.capsuleHighlights(c.id, 5);
   return (
     <section><i aria-hidden="true" className="ut-can" />
       <h2>
-        {td(c.name)} {free > 0 && <Tag tone="good">{free} {td("no estoque")}</Tag>}
+        {td(c.name)} {free > 0 && <Tag tone="good">{t("ut.inStock", { n: free })}</Tag>}
       </h2>
       <p>{td(c.description)}</p>
       <table className="utv2-odds">
-        <caption>{td("Chance por giro")}</caption>
+        <caption>{t("ut.capsule.odds")}</caption>
         <tbody>
           {(Object.entries(c.odds) as [U.CapsuleTier, number][])
             .filter(([, v]) => v > 0)
@@ -52,7 +53,7 @@ function CapsuleOffer({
             ))}
         </tbody>
       </table>
-      <h3>{td("Destaques desta cápsula")}</h3>
+      <h3>{t("ut.capsule.top")}</h3>
       <SquadStrip
         cards={stars.map((d) => ({
           id: d.templateId,
@@ -63,7 +64,7 @@ function CapsuleOffer({
         }))}
       />
       <details>
-        <summary>{td("Chance exata de cada destaque")}</summary>
+        <summary>{t("ut.capsule.topOdds")}</summary>
         {stars.map((d) => (
           <div className="row line" key={d.templateId}>
             <span>{td(d.label)}</span>
@@ -79,9 +80,9 @@ function CapsuleOffer({
         onClick={open}
       >
         {free
-          ? td("Abrir do estoque")
+          ? t("ut.capsule.openStock")
           : c.price === null
-            ? td("Ganhe no Major de fim de semana")
+            ? t("ut.capsule.earn")
             : short
               ? t("ut.faltam", { price: formatNumber(c.price - s.utCoins) })
               : t("ut.abrirPor", { price: formatNumber(c.price) })}
@@ -105,7 +106,8 @@ export default function CapsulePanel({
   set: (s: U.UtState) => void;
   run: Run;
 }) {
-  const stockOf = (ids: U.UtCapsuleId[]) =>
+  const { t } = useI18n(),
+    stockOf = (ids: U.UtCapsuleId[]) =>
       ids.reduce((n, id) => n + (s.unopenedCapsules?.[id] ?? 0), 0),
     // Abre onde já existe cápsula ganha.
     [category, browse] = useState<Category>(
@@ -146,7 +148,7 @@ export default function CapsulePanel({
   return (
     <>
       <ViewTabs
-        label={td("Categorias de cápsula")}
+        label={t("ut.capsule.kinds")}
         value={category}
         onChange={browse}
         items={CATEGORIES.map((c) => ({
@@ -205,7 +207,7 @@ export default function CapsulePanel({
             {picked.length}/{U.TRADE_UP_SIZES.join(` ${t("ut.ou")} `)}
           </small>
         </h2>
-        <p>{t("ut.marqueNoAlbum5Ou10", { target: target && (" " + t("ut.premioGarantido", { target })) })}</p>
+        <p>{t("ut.marqueNoAlbum5Ou10", { target: target && (" " + t("ut.premioGarantido", { target: td(target) })) })}</p>
         <div className="flex">
           <button
             className="action"

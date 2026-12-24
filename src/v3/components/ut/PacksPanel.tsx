@@ -1,10 +1,11 @@
-import { formatNumber, t as i18nT, td } from "../../i18n";
+import { formatNumber, td, tk, useI18n } from "../../i18n";
 import { useState } from "react";
 import * as U from "../../engine/ut/utEngine";
 import { pct, photoFirst, type Run } from "./adapters";
 import {
   Countdown,
   Odds,
+  Phrase,
   SquadStrip,
   Tag,
   TemplateCard,
@@ -16,25 +17,26 @@ type Category = "destaque" | "promocao" | "padrao" | "estoque";
 const FEATURED: U.UtPackId[] = ["MAJOR_FOIL", "LENDAS_BR"];
 
 function PackOdds({ pack }: { pack: U.UtPack }) {
+  const { t } = useI18n();
   return (
     <details>
-      <summary>{td("Chances")}</summary>
+      <summary>{t("ut.store.odds")}</summary>
       <Odds
-        caption="Por overall"
+        caption={t("ut.store.byOverall")}
         rows={U.packOverallBands(pack).map((b) => ({
           label: b.id,
           values: [b.perCard, b.perPack],
         }))}
       />
       <Odds
-        caption="Por raridade"
+        caption={t("ut.store.byRarity")}
         rows={U.UT_RARITIES.map((r) => ({
           label: r,
           values: [pack.odds[r], 1 - (1 - pack.odds[r]) ** pack.cards],
         }))}
       />
       <p>
-        {td("“No pack” é a chance de sair ao menos uma. São as do sorteio: sem garantia escondida nem ajuste por sorte.")}
+        {t("ut.store.oddsNote", { column: t("ut.odds.inPack") })}
       </p>
     </details>
   );
@@ -51,26 +53,27 @@ function PackCard({
   open: () => void;
   featured?: boolean;
 }) {
-  const stock = s.unopenedPacks[pack.id] ?? 0,
+  const { t } = useI18n(),
+    stock = s.unopenedPacks[pack.id] ?? 0,
     stars = photoFirst(U.packHighlights(pack, 12)).slice(0, featured ? 10 : 3),
     top = U.packOverallBands(pack)[0];
   return (
     <section className="utv2-pack" data-pack={pack.id}>
       <i className="ut-award" aria-hidden="true" />
-      {featured && <span className="utv2-tag">{td("Destaque")}</span>}
+      {featured && <span className="utv2-tag">{t("ut.store.featured")}</span>}
       <h2>{td(pack.name)}</h2>
       <p>{td(pack.description)}</p>
       <p>
-        <b>{pack.cards} {td("cartas")}</b>, {pct(top.perPack)} {td("de sair uma 88+")}
+        <Phrase text={t("ut.store.top")} parts={{ cards: <b>{t("ut.store.cards", { n: pack.cards })}</b>, pct: pct(top.perPack) }} />
       </p>
       {featured ? (
         <div className="cards utv2-showcase" tabIndex={0}>
-          {stars.map((t) => (
-            <TemplateCard key={t.templateId} t={t} />
+          {stars.map((c) => (
+            <TemplateCard key={c.templateId} t={c} />
           ))}
         </div>
       ) : (
-        <SquadStrip cards={stars.map((t) => ({ ...t, id: t.templateId }))} />
+        <SquadStrip cards={stars.map((c) => ({ ...c, id: c.templateId }))} />
       )}
       <PackOdds pack={pack} />
       <button
@@ -79,17 +82,18 @@ function PackCard({
         onClick={open}
       >
         {stock
-          ? i18nT("ut.abrirNoEstoque", { unopenedPacks: stock })
+          ? t("ut.abrirNoEstoque", { unopenedPacks: stock })
           : s.utCoins < pack.price
-            ? i18nT("ut.faltam", { price: formatNumber(pack.price - s.utCoins) })
-            : i18nT("ut.abrirPor", { price: formatNumber(pack.price) })}
+            ? t("ut.faltam", { price: formatNumber(pack.price - s.utCoins) })
+            : t("ut.abrirPor", { price: formatNumber(pack.price) })}
       </button>
     </section>
   );
 }
 
 export default function PacksPanel({ s, run }: { s: U.UtState; run: Run }) {
-  const [view, see] = useState<Category>(() =>
+  const { t } = useI18n(),
+    [view, see] = useState<Category>(() =>
       // #ut/packs/promocao: a Seleção da Semana manda direto para o pack dela.
       location.hash.endsWith("/promocao") ? "promocao" : "destaque",
     ),
@@ -102,17 +106,17 @@ export default function PacksPanel({ s, run }: { s: U.UtState; run: Run }) {
   return (
     <>
       <ViewTabs
-        label={td("Categorias da loja")}
+        label={t("ut.store.label")}
         value={view}
         onChange={see}
         items={[
-          { id: "destaque", label: "Destaque" },
-          { id: "promocao", label: "Promoção" },
-          { id: "padrao", label: "Padrão" },
-          { id: "estoque", label: "Estoque", count: total },
+          { id: "destaque", label: tk("ut.store.featured") },
+          { id: "promocao", label: tk("ut.store.promo") },
+          { id: "padrao", label: tk("ut.store.standard") },
+          { id: "estoque", label: tk("ut.store.stock"), count: total },
         ]}
       />
-      <div className="store-stage"><div><b>{td("ULTIMATE TEAM / LOJA")}</b><h2>{view === "estoque" ? td("Meus packs") : td("Loja de packs")}</h2>{total} {td("no estoque")}</div><i className="ut-award" aria-hidden="true" /></div>
+      <div className="store-stage"><div><b>{t("ut.store.path")}</b><h2>{t(view === "estoque" ? "ut.store.mine" : "ut.store.title")}</h2>{t("ut.inStock", { n: total })}</div><i className="ut-award" aria-hidden="true" /></div>
       {view === "destaque" && (
         <div className="utv2-featured">
           {U.UT_PACK_CATALOG.filter((p) => FEATURED.includes(p.id)).map((p) => (
@@ -132,35 +136,35 @@ export default function PacksPanel({ s, run }: { s: U.UtState; run: Run }) {
             <h2>
               {td(U.TOTW_PACK.name)}{" "}
               <Tag tone="hot">
-                {td("Até")} <Countdown to={U.totwPackEndsAt(now)} />
+                <Phrase text={t("ut.store.until")} parts={{ time: <Countdown to={U.totwPackEndsAt(now)} /> }} />
               </Tag>
             </h2>
             <p>{td(U.TOTW_PACK.description)}</p>
             <div className="cards utv2-showcase">
-              {U.totwTemplates(now).map((t) => (
-                <TemplateCard key={t.templateId} t={t} />
+              {U.totwTemplates(now).map((c) => (
+                <TemplateCard key={c.templateId} t={c} />
               ))}
             </div>
             <details>
-              <summary>{td("Chances")}</summary>
+              <summary>{t("ut.store.odds")}</summary>
               <Odds
-                caption="Por overall"
+                caption={t("ut.store.byOverall")}
                 rows={promo.bands.map((b) => ({
                   label: b.id,
                   values: [b.perCard, b.perPack],
                 }))}
               />
               <Odds
-                caption="Por raridade"
+                caption={t("ut.store.byRarity")}
                 rows={[
-                  { label: "Seleção da Semana", p: promo.totw },
+                  { label: tk("ut.selecaoDaSemana"), p: promo.totw },
                   ...U.UT_RARITIES.map((r) => ({ label: r, p: promo.odds[r] })),
                 ].map(({ label, p }) => ({
                   label,
                   values: [p, 1 - (1 - p) ** U.TOTW_PACK.cards],
                 }))}
               />
-              <p>{td("As cartas da Seleção saem intransferíveis.")}</p>
+              <p>{t("ut.store.untradeable")}</p>
             </details>
             <button
               className="action"
@@ -168,26 +172,25 @@ export default function PacksPanel({ s, run }: { s: U.UtState; run: Run }) {
               onClick={() => run(U.openTotwPack(s), U.TOTW_PACK.name)}
             >
               {s.utCoins < U.TOTW_PACK.price
-                ? i18nT("ut.faltam", { price: formatNumber(U.TOTW_PACK.price - s.utCoins) })
-                : i18nT("ut.abrirPor", { price: formatNumber(U.TOTW_PACK.price) })}
+                ? t("ut.faltam", { price: formatNumber(U.TOTW_PACK.price - s.utCoins) })
+                : t("ut.abrirPor", { price: formatNumber(U.TOTW_PACK.price) })}
             </button>
           </section>
           <section className="utv2-pack" data-pack={deal.pack.id}>
             <h2>
-              {td("Oferta do dia:")} {td(deal.pack.name)}{" "}
+              {t("ut.store.deal", { pack: td(deal.pack.name) })}{" "}
               <Tag tone="hot">
-                −{U.DAILY_DEAL_DISCOUNT * 100}{td("%, até")}{" "}
-                <Countdown to={deal.endsAt} />
+                <Phrase text={t("ut.store.dealUntil")} parts={{ pct: U.DAILY_DEAL_DISCOUNT * 100, time: <Countdown to={deal.endsAt} /> }} />
               </Tag>
             </h2>
             <p>
-              {td(deal.pack.description)} {td("Uma compra por clube, sem gastar o estoque.")}
+              {td(deal.pack.description)} {t("ut.store.dealNote")}
             </p>
             <div className="cards utv2-showcase">
               {photoFirst(U.packHighlights(deal.pack, 12))
                 .slice(0, 5)
-                .map((t) => (
-                  <TemplateCard key={t.templateId} t={t} />
+                .map((c) => (
+                  <TemplateCard key={c.templateId} t={c} />
                 ))}
             </div>
             <PackOdds pack={deal.pack} />
@@ -197,11 +200,9 @@ export default function PacksPanel({ s, run }: { s: U.UtState; run: Run }) {
               onClick={() => run(U.openDailyDeal(s), deal.pack.name)}
             >
               {deal.used ? (
-                td("Oferta usada hoje")
+                t("ut.store.dealUsed")
               ) : (
-                <>
-                  <s>{formatNumber(deal.pack.price)}</s> {formatNumber(deal.price)} {td("moedas")}
-                </>
+                <Phrase text={t("ut.coins")} parts={{ n: <><s>{formatNumber(deal.pack.price)}</s> {formatNumber(deal.price)}</> }} />
               )}
             </button>
           </section>
@@ -224,9 +225,14 @@ export default function PacksPanel({ s, run }: { s: U.UtState; run: Run }) {
         ) : (
           <section className="empty">
             <p>
-              {td("Estoque vazio. Packs ganhos no")} <a href="#ut/online">{td("Rivals")}</a>{td(", no")}{" "}
-              <a href="#ut/passe">{td("passe")}</a> {td("e nos")} <a href="#ut/dmes">{td("DMEs")}</a>{" "}
-              {td("esperam aqui.")}
+              <Phrase
+                text={t("ut.store.empty")}
+                parts={{
+                  rivals: <a href="#ut/online">Rivals</a>,
+                  pass: <a href="#ut/passe">{t("ut.store.passWord")}</a>,
+                  sbcs: <a href="#ut/dmes">{t("ut.sbcs")}</a>,
+                }}
+              />
             </p>
           </section>
         ))}

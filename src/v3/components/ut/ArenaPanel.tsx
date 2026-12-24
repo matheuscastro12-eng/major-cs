@@ -1,28 +1,32 @@
-import { td, t as i18nT, useI18n, formatDecimal } from "../../i18n";
+import { td, tk, useI18n, formatDecimal, formatPercent } from "../../i18n";
 import { useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import { MAP_IDS } from "../../data/maps";
 import type { ProfileMatch } from "../../engine/profile";
+import { attackCoins } from "../../engine/ut/arena";
 import { cardFromId } from "../../engine/ut/cards";
 import * as U from "../../engine/ut/utEngine";
 
+import { go } from "../motion/screen";
 import { Bar } from "../ui";
+import { PlayButton } from "./CompetitivePanel";
 import { loadMapMeta, mapName, num, signed } from "./adapters";
 import type { Run } from "./adapters";
 import { MatchHistory } from "./RivalsPanel";
-import { RewardDetail, SquadStrip, Stats, Tag, ViewTabs } from "./UtParts";
+import { Message, RewardDetail, SquadStrip, Stats, Tag, ViewTabs } from "./UtParts";
 import { useArena } from "./useArena";
 import type { MapId } from "../../types";
 
 function PlayerLines({ players }: { players: U.ArenaPlayerLine[] }) {
+  const { t } = useI18n();
   return (
     <table>
       <thead>
         <tr>
-          <th>{i18nT("roster.jogador")}</th>
-          <th>{td("K/D")}</th>
-          <th>{i18nT("hltv.clutches")}</th>
-          <th>{i18nT("ut.rating")}</th>
+          <th>{t("roster.jogador")}</th>
+          <th>K/D</th>
+          <th>{t("hltv.clutches")}</th>
+          <th>{t("ut.rating")}</th>
         </tr>
       </thead>
       <tbody>
@@ -46,7 +50,7 @@ export function AttackReport({ r }: { r: U.ArenaAttackResult }) {
   return (
     <section className="mine" role="status">
       <h2>
-        {r.won ? t("ut.vitoria") : t("ut.derrota")} {r.scoreYou} {td("×")} {r.scoreOpponent}{" "}
+        {r.won ? t("ut.vitoria") : t("ut.derrota")} {r.scoreYou} × {r.scoreOpponent}{" "}
         <small>
           {r.opponent.clubName} / {mapName(r.mapId)}
         </small>
@@ -60,17 +64,24 @@ export function AttackReport({ r }: { r: U.ArenaAttackResult }) {
 }
 /** Aposta contra a casa: escolha a mesa, vete os mapas, confirme. */
 function Tables({ s, run, record }: { s: U.UtState; run: Run; record: (m: ProfileMatch) => void }) {
-  const [id, choose] = useState<U.ArenaTableId>("MESA"),
+  const { t } = useI18n(),
+    [id, choose] = useState<U.ArenaTableId>("MESA"),
     [bans, ban] = useState<MapId[]>([]),
     [busy, wait] = useState(false),
     [note, tell] = useState(""),
     [last, show] = useState<U.ArenaTableResult | null>(null),
-    table = U.ARENA_TABLES.find((t) => t.id === id)!,
+    table = U.ARENA_TABLES.find((x) => x.id === id)!,
     season = U.getArenaTables(s),
     rival = U.arenaTableRival(s, id),
     veto = U.arenaVeto(s, bans),
     ready = !!U.toOnlineClub(s),
+    shut = busy || !ready || !veto.mapId || !!s.liveMatch || s.utCoins < table.stake,
     games = season.wins + season.losses;
+  function sit() {
+    const r = U.openArenaTable(s, id, bans);
+    if (!r.ok) return run(r);
+    go("#ut/partida", () => run(r));
+  }
   async function bet() {
     if (!veto.mapId) return;
     wait(true);
@@ -89,61 +100,53 @@ function Tables({ s, run, record }: { s: U.UtState; run: Run; record: (m: Profil
       const profile = U.toProfileMatch(result.state, result.record!.id);
       if (profile) record(profile);
     } catch {
-      tell("O mapa não carregou. Nada foi apostado.");
+      tell(t("ut.table.mapFail"));
     } finally {
       wait(false);
     }
   }
   return (
     <>
-      <div className="grid utv2-lobbies" role="group" aria-label={td("Mesas")}>
-        {U.ARENA_TABLES.map((t) => (
+      <div className="grid utv2-lobbies" role="group" aria-label={t("ut.table.list")}>
+        {U.ARENA_TABLES.map((x) => (
           <button
-            key={t.id}
-            className={t.id === id ? "on" : ""}
-            aria-pressed={t.id === id}
+            key={x.id}
+            className={x.id === id ? "on" : ""}
+            aria-pressed={x.id === id}
             disabled={busy}
             onClick={() => {
-              choose(t.id);
+              choose(x.id);
               ban([]);
             }}
           >
-            <b>{t.name}</b>
-            <small>{t.description}</small>
-            <span>
-              {td("Aposta")} {num(t.stake)}{td(", vitória devolve")} {num(t.payout)}
-            </span>
+            <b>{td(x.name)}</b>
+            <small>{td(x.description)}</small>
+            <span>{t("ut.table.odds", { stake: num(x.stake), payout: num(x.payout) })}</span>
           </button>
         ))}
       </div>
       <div className="split">
         <section>
           <h2>
-            {rival.name} <small>{num(rival.avgOverall)} {td("OVR")}</small>
+            {rival.name} <small>{t("ut.ovrN", { n: num(rival.avgOverall) })}</small>
           </h2>
           <SquadStrip cards={rival.squad} />
-          <p>
-            {U.squadStyle(rival.squad)}{td(". Quem escolhe o adversário é a mesa, e ele só muda depois da partida.")}
-          </p>
-          <h3>{td("Regras")}</h3>
+          <p>{t("ut.table.style", { style: td(U.squadStyle(rival.squad)) })}</p>
+          <h3>{t("ut.table.rules")}</h3>
           <ul>
-            <li>{td("BO1, com o quinteto e a química atuais.")}</li>
-            <li>
-              {td("Vocês banem mapas alternados, você primeiro. Joga-se o que sobrar.")}
-            </li>
-            <li>{td("A casa bane o mapa mais treinado do seu quinteto.")}</li>
-            <li>
-              {td("Só moedas do jogo. Não conta ELO nem pontos de divisão, conta missões e EVO.")}
-            </li>
+            <li>{t("ut.table.rule1")}</li>
+            <li>{t("ut.table.rule2")}</li>
+            <li>{t("ut.table.rule3")}</li>
+            <li>{t("ut.table.rule4")}</li>
           </ul>
         </section>
         <section>
           <h2>
-            {i18nT("tactics.veto")}{" "}
+            {t("tactics.veto")}{" "}
             <small>
               {veto.mapId
-                ? `Decidido: ${mapName(veto.mapId)}`
-                : `${veto.available.length} mapas em jogo`}
+                ? t("ut.table.decided", { map: mapName(veto.mapId) })
+                : t("ut.table.mapsLeft", { n: veto.available.length })}
             </small>
           </h2>
           <div className="utv2-veto">
@@ -161,40 +164,31 @@ function Tables({ s, run, record }: { s: U.UtState; run: Run; record: (m: Profil
                   <small>
                     {banned
                       ? banned.by === "VOCE"
-                        ? td("Você baniu")
-                        : td("Casa baniu")
+                        ? t("ut.table.youBan")
+                        : t("ut.table.houseBan")
                       : veto.mapId === mapId
-                        ? i18nT("tactics.mapaDaPartida")
-                        : i18nT("tactics.banir")}
+                        ? t("tactics.mapaDaPartida")
+                        : t("tactics.banir")}
                   </small>
                 </button>
               );
             })}
           </div>
           <div className="flex">
-            <button
-              className="action"
-              disabled={
-                busy ||
-                !ready ||
-                !veto.mapId ||
-                !!s.liveMatch ||
-                s.utCoins < table.stake
-              }
-              onClick={() => void bet()}
-            >
-              {busy
-                ? i18nT("ut.jogando")
-                : !ready
-                  ? i18nT("ut.completeOQuinteto")
-                  : s.utCoins < table.stake
-                    ? `Faltam ${num(table.stake - s.utCoins)}`
-                    : veto.mapId
-                      ? `Apostar ${num(table.stake)} e jogar`
-                      : td("Termine o veto")}
+            <button className="action" disabled={shut} onClick={sit}>
+              {!ready
+                ? t("ut.completeOQuinteto")
+                : s.utCoins < table.stake
+                  ? t("ut.faltam", { price: num(table.stake - s.utCoins) })
+                  : veto.mapId
+                    ? t("ut.table.bet", { n: num(table.stake) })
+                    : t("ut.table.finishVeto")}
+            </button>
+            <button disabled={shut} onClick={() => void bet()}>
+              {busy ? t("ut.simulando") : t("ut.simularRapido")}
             </button>
             <button disabled={!bans.length || busy} onClick={() => ban([])}>
-              {td("Refazer veto")}
+              {t("ut.table.redo")}
             </button>
           </div>
           <p role="status">{note}</p>
@@ -203,31 +197,28 @@ function Tables({ s, run, record }: { s: U.UtState; run: Run; record: (m: Profil
       {last?.record && (
         <section className="mine" role="status">
           <h2>
-            {last.record.result === "V" ? i18nT("ut.vitoria") : i18nT("ut.derrota")}{" "}
-            {last.record.scoreUser} {td("×")} {last.record.scoreOpponent}{" "}
+            {last.record.result === "V" ? t("ut.vitoria") : t("ut.derrota")}{" "}
+            {last.record.scoreUser} × {last.record.scoreOpponent}{" "}
             <small>
               {last.record.opponentName}, {mapName(last.record.mapId)}
             </small>
           </h2>
           <p>
-            <b>{signed(last.record.coins)} {td("moedas")}</b>
+            <b>{t("ut.coins", { n: signed(last.record.coins) })}</b>
           </p>
           <PlayerLines players={last.players} />
         </section>
       )}
       <section>
         <h2>
-          {td("Mesas na temporada")} <small>{season.seasonId}</small>
+          {t("ut.table.season")} <small>{season.seasonId}</small>
         </h2>
         <Stats
           items={[
-            ["Campanha", `${season.wins} V · ${season.losses} D`],
-            [
-              "Aproveitamento",
-              games ? `${Math.round((season.wins / games) * 100)}%` : "—",
-            ],
-            ["Sequência", `${season.streak} (maior ${season.bestStreak})`],
-            ["Saldo", `${signed(season.net)} moedas`],
+            [tk("ut.run"), t("ut.recorde", { wins: season.wins, losses: season.losses })],
+            [tk("ut.winRate"), games ? formatPercent(season.wins / games) : "—"],
+            [tk("ut.streak"), t("ut.streakBest", { n: season.streak, best: season.bestStreak })],
+            [tk("ut.net"), t("ut.coins", { n: signed(season.net) })],
           ]}
         />
         <div className="grid">
@@ -236,7 +227,7 @@ function Tables({ s, run, record }: { s: U.UtState; run: Run; record: (m: Profil
             return (
               <div key={r.wins} className="utv2-goal">
                 <Bar
-                  label={`${r.wins} vitórias em mesa`}
+                  label={t("ut.table.wins", { n: r.wins })}
                   value={season.wins}
                   max={r.wins}
                   text={`${Math.min(season.wins, r.wins)}/${r.wins}`}
@@ -247,7 +238,7 @@ function Tables({ s, run, record }: { s: U.UtState; run: Run; record: (m: Profil
                   disabled={claimed || season.wins < r.wins}
                   onClick={() => run(U.claimArenaTableReward(s, r.wins))}
                 >
-                  {claimed ? i18nT("ut.resgatado2") : i18nT("ut.resgatar2")}
+                  {claimed ? t("ut.resgatado2") : t("ut.resgatar2")}
                 </button>
               </div>
             );
@@ -257,6 +248,9 @@ function Tables({ s, run, record }: { s: U.UtState; run: Run; record: (m: Profil
     </>
   );
 }
+
+/** O mapa do último treino: quem volta da partida continua nele. */
+let trained: MapId = MAP_IDS[0];
 
 export default function ArenaPanel({
   s,
@@ -271,11 +265,12 @@ export default function ArenaPanel({
 }) {
   const { t } = useI18n();
   const { link, setLink, reconnect, register } = useArena(s, set, record),
-    [map, pick] = useState(MAP_IDS[0]),
+    [map, pick] = useState(trained),
     [busy, wait] = useState(""),
     [note, tell] = useState(""),
     [report, show] = useState<U.ArenaAttackResult | null>(null),
-    [view, see] = useState<"arena" | "mesas" | "ranking">("arena"),
+    // #ut/arena/mesas: quem jogou numa mesa volta para ela.
+    [view, see] = useState<"arena" | "mesas" | "ranking">(() => (location.hash.endsWith("/mesas") ? "mesas" : "arena")),
     totals = U.arenaRecord(s),
     elo = s.arena?.elo ?? U.ARENA_START_ELO,
     level = U.faceitProgress(elo),
@@ -359,20 +354,20 @@ export default function ArenaPanel({
       </section>
       <Stats
         items={[
-          ["Confrontos", `${totals.wins} V · ${totals.losses} D`],
-          ["Aproveitamento", totals.games ? `${totals.winRate}%` : "—"],
-          ["Sequência", `${totals.streak} (maior ${totals.bestStreak})`],
-          ["Saldo recente", `${signed(totals.net)} moedas`],
+          [tk("ut.arena.duels"), t("ut.recorde", { wins: totals.wins, losses: totals.losses })],
+          [tk("ut.winRate"), totals.games ? formatPercent(totals.winRate / 100) : "—"],
+          [tk("ut.streak"), t("ut.streakBest", { n: totals.streak, best: totals.bestStreak })],
+          [tk("ut.arena.netRecent"), t("ut.coins", { n: signed(totals.net) })],
         ]}
       />
       <ViewTabs
-        label={i18nT("app.arena")}
+        label={t("app.arena")}
         value={view}
         onChange={see}
         items={[
-          { id: "arena", label: online ? "Atacar clubes" : "Treino grátis" },
-          { id: "mesas", label: "Mesas de aposta" },
-          { id: "ranking", label: "Ranking e defesas" },
+          { id: "arena", label: online ? tk("ut.arena.attackTab") : tk("ut.arena.freeTab") },
+          { id: "mesas", label: tk("ut.arena.tablesTab") },
+          { id: "ranking", label: tk("ut.arena.rankingTab") },
         ]}
       />
       {view === "mesas" && <Tables s={s} run={run} record={record} />}
@@ -380,13 +375,13 @@ export default function ArenaPanel({
         <>
       <p role="status">
         {link.mode === "CONECTANDO"
-          ? i18nT("ut.procurandoOServidorDaArena")
+          ? t("ut.procurandoOServidorDaArena")
           : online
-            ? i18nT("ut.arenaOnlineSeuQuintetoDefendeO")
+            ? t("ut.arenaOnlineSeuQuintetoDefendeO")
             : link.mode === "SEM_CONTA"
-              ? i18nT("ut.servidorNoArEntreParaAtacar")
-              : td("Treino local contra os clubes da casa, sem ELO nem moedas.")}{" "}
-        {note || link.note}
+              ? t("ut.servidorNoArEntreParaAtacar")
+              : t("ut.treinoEntrosa")}{" "}
+        <Message text={note || link.note} />
       </p>
       <div className="flex">
         {link.mode === "SEM_CONTA" && (
@@ -404,7 +399,7 @@ export default function ArenaPanel({
           </button>
         )}
         {link.mode === "LOCAL" && (
-          <button onClick={reconnect}>{td("Conectar à Arena online")}</button>
+          <button onClick={reconnect}>{t("ut.arena.connect")}</button>
         )}
         {link.mode === "OFFLINE" && (
           <button onClick={reconnect}>{t("ut.tentarConectarDeNovo")}</button>
@@ -428,7 +423,7 @@ export default function ArenaPanel({
         {!online && link.mode !== "CONECTANDO" && (
           <label>{t("ut.mapaDoTreino")}{" "}<select
               value={map}
-              onChange={(e) => pick(e.target.value as typeof map)}
+              onChange={(e) => pick((trained = e.target.value as MapId))}
             >
               {MAP_IDS.map((id) => (
                 <option key={id} value={id}>
@@ -441,14 +436,14 @@ export default function ArenaPanel({
       </div>
       {report && <AttackReport r={report} />}
       <h2>
-        {i18nT("ut.adversariosDoSeuNivel")}{" "}
+        {t("ut.adversariosDoSeuNivel")}{" "}
         <Tag>
           {online
-            ? td("Vitória paga 2.200 moedas e ELO")
-            : td("Grátis, sem prêmio")}
+            ? t("ut.arena.winPays", { n: num(attackCoins(true, 13)) })
+            : t("ut.arena.freeTag")}
         </Tag>
       </h2>
-      {!club && <p>{i18nT("ut.escaleUmJogadorPorFuncaoPara")}</p>}
+      {!club && <p>{t("ut.escaleUmJogadorPorFuncaoPara")}</p>}
       <div className="grid opponents">
         {list.map((o) => (
           <section key={o.id}>
@@ -457,24 +452,40 @@ export default function ArenaPanel({
               {o.clubName} <small>{o.clubTag}</small>
             </h2>
             <SquadStrip cards={o.squad.map(cardFromId).filter(c => !!c)} />
-            <p>
-              {num(o.avgOverall)} {td("OVR / química")} {o.csChemistry}
-            </p>
-            <button
-              className="action"
-              disabled={!club || !!busy}
-              onClick={() => void attack(o)}
-            >
-              {busy === o.id ? t("ut.jogando") : online ? t("ut.atacar") : t("ut.treinarContra")}
-            </button>
+            <p>{t("ut.ovrQuimica", { avgOverall: num(o.avgOverall), csChemistry: o.csChemistry })}</p>
+            {online ? (
+              <button
+                className="action"
+                disabled={!club || !!busy}
+                onClick={() => void attack(o)}
+              >
+                {busy === o.id ? t("ut.jogando") : t("ut.atacar")}
+              </button>
+            ) : (
+              <div className="flex">
+                <PlayButton
+                  s={s}
+                  run={run}
+                  disabled={!club || !!busy}
+                  label={t("ut.treinarContra")}
+                  create={() => U.createTrainingMatch(s, o.id, map)}
+                />
+                <button
+                  disabled={!club || !!busy || !!s.liveMatch}
+                  onClick={() => void attack(o)}
+                >
+                  {busy === o.id ? t("ut.simulando") : t("ut.simularRapido")}
+                </button>
+              </div>
+            )}
           </section>
         ))}
       </div>
           <section>
-            <h2>{td("Últimos confrontos")}</h2>
+            <h2>{t("ut.arena.last")}</h2>
             <MatchHistory
               records={s.history.filter((h) => h.mode === "ARENA").slice(0, 8)}
-              empty="Seus ataques, treinos e mesas aparecem aqui."
+              empty={t("ut.arena.lastEmpty")}
             />
           </section>
         </>
@@ -491,7 +502,7 @@ export default function ArenaPanel({
           {link.defenses.slice(0, 12).map((d) => (
             <div className="row line" key={d.seq}>
               <span>
-                <span className={d.held ? "V" : "D"}>{d.held ? "V" : "D"}</span>{" "}
+                <span className={d.held ? "V" : "D"}>{td(d.held ? "V" : "D")}</span>{" "}
                 {d.attackerName} ({d.attackerElo})
               </span>
               <b>{t("ut.elo2", { scoreYou: d.scoreYou, scoreOpponent: d.scoreOpponent, signed: signed(d.eloDelta), coins: d.coins })}</b>
@@ -499,22 +510,20 @@ export default function ArenaPanel({
           ))}
         </section>
         <section className="ranked">
-          <h2>{i18nT("ut.rankingDaArena")}</h2>
+          <h2>{t("ut.rankingDaArena")}</h2>
           {link.ranking && !link.ranking.rows.length && (
-            <p>{i18nT("ut.aindaSemClubesNoRankingA")}</p>
+            <p>{t("ut.aindaSemClubesNoRankingA")}</p>
           )}
           {!link.ranking && (
             <>
-              <p>
-                {td("Ranking local dos clubes da casa. O ELO só muda em ataques online.")}
-              </p>
+              <p>{t("ut.arena.local")}</p>
               <ol>
                 {U.houseArenaRanking(s).map((r) => (
                   <li key={r.id} className={r.isUser ? "mine" : ""}>
                     <b>#{r.position}</b>
                     <span className="who">
                       <b>{r.clubName}</b>
-                      <small>{td("Nível")} {r.level}</small>
+                      <small>{t("ut.nivel", { level: r.level })}</small>
                     </span>
                     <b>{r.elo}</b>
                   </li>

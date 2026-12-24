@@ -1,22 +1,23 @@
-import { td, t as i18nT, formatDecimal } from "../../i18n";
+import { td, tk, useI18n, formatDecimal } from "../../i18n";
 import { useState } from "react";
 import type { MapId } from "../../types";
 import * as U from "../../engine/ut/utEngine";
 import type { VetoSides } from "../../engine/mapVeto";
 import HouseVeto from "../HouseVeto";
+import { go } from "../motion/screen";
 import { Bar } from "../ui";
 import { cardClubs, mapName, num, pct, type Run } from "./adapters";
 import { CardPortrait } from "./Foil";
-import { Countdown, SquadStrip, Stats, Tag } from "./UtParts";
+import { Countdown, Phrase, SquadStrip, Stats, Tag } from "./UtParts";
 
 function Numbers({ p }: { p: U.TotwFeature }) {
   return (
     <Stats
       items={[
-        ["Rating", formatDecimal(p.rating, 2)],
-        ["ADR", formatDecimal(p.adr, 1)],
+        [tk("ut.rating"), formatDecimal(p.rating, 2)],
+        [tk("roster.adr"), formatDecimal(p.adr, 1)],
         ["K/D", formatDecimal(p.kd, 2)],
-        ["Impacto", formatDecimal(p.impact, 2)],
+        [tk("ut.impact"), formatDecimal(p.impact, 2)],
       ]}
     />
   );
@@ -31,7 +32,8 @@ export default function TotwPanel({
   set: (s: U.UtState) => void;
   run: Run;
 }) {
-  const [now] = useState(() => Date.now()),
+  const { t, locale } = useI18n(),
+    [now] = useState(() => Date.now()),
     [veto, openVeto] = useState<VetoSides | null>(null),
     week = U.weekOf(now),
     battle = U.totwBattle(week),
@@ -40,26 +42,24 @@ export default function TotwPanel({
     paid = !!s.totwPaid?.includes(week),
     ready = !!U.toOnlineClub(s),
     owned = new Set(s.clubCards.map((c) => c.playerId)),
-    mine = starters.filter((p) => owned.has(p.playerId)).length;
+    mine = starters.filter((p) => owned.has(p.playerId)).length,
+    style = td(U.squadStyle(battle.squad));
   function challenge(mapId: MapId) {
     const liveMatch = U.createSquadBattleMatch(s, battle.id, mapId);
     if (!liveMatch) return;
-    set({ ...s, liveMatch });
-    window.location.assign("#ut/partida");
+    go("#ut/partida", () => set({ ...s, liveMatch }));
   }
   return (
     <>
       {veto && <HouseVeto {...veto} close={() => openVeto(null)} onReady={challenge} />}
       <div className="weekly">
         <h2>
-          {i18nT("ut.selecaoDaSemana")}{" "}
+          {t("ut.selecaoDaSemana")}{" "}
           <small>
-            {week}{td(", troca em")} <Countdown to={U.nextWeekReset(now)} />
+            <Phrase text={t("ut.totw.changes")} parts={{ week, time: <Countdown to={U.nextWeekReset(now)} /> }} />
           </small>
         </h2>
-        <p>
-          {td("Quem está em chamas ganha +")}{U.FIRE_BOOST} {td("de overall em qualquer edição da carta, até a virada de segunda-feira.")}
-        </p>
+        <p>{t("ut.quemEstaEmChamasGanhaDe", { fireBoost: U.FIRE_BOOST })}</p>
         <div className="flex utv2-quick">
           <button
             className="action"
@@ -67,14 +67,14 @@ export default function TotwPanel({
             onClick={() => openVeto(U.getBattleVetoSides(s, battle.id))}
           >
             {paid
-              ? td("Desafio já jogado nesta semana")
+              ? t("ut.totw.done")
               : s.liveMatch
-                ? i18nT("ut.termineAPartidaAberta")
+                ? t("ut.termineAPartidaAberta")
                 : ready
-                  ? td("Desafiar TOTW")
-                  : i18nT("ut.completeOQuinteto")}
+                  ? t("ut.totw.challenge")
+                  : t("ut.completeOQuinteto")}
           </button>
-          <a href="#ut/packs/promocao">{td("Ir para Packs TOTW")}</a>
+          <a href="#ut/packs/promocao">{t("ut.totw.toPacks")}</a>
         </div>
         <div className="cards firstFive">
           {starters.map((p) => {
@@ -89,23 +89,23 @@ export default function TotwPanel({
                   metric={p.overall}
                   role={p.role}
                 />
-                <Tag tone="hot">{p.badge}</Tag>
+                <Tag tone="hot">{td(p.badge)}</Tag>
                 <p>
-                  <b>{p.headline}</b>
+                  <b>{td(p.headline)}</b>
                 </p>
                 <Numbers p={p} />
                 <p>
-                  {player.reason} {p.clubName}.
+                  {td(player.reason)} {p.clubName}.
                 </p>
                 <button
                   disabled={has || s.utCoins < price}
                   onClick={() => run(U.signTotwPlayer(s, p.playerId, week))}
                 >
                   {has
-                    ? i18nT("ut.noSeuClube")
+                    ? t("ut.noSeuClube")
                     : s.utCoins < price
-                      ? `Faltam ${num(price - s.utCoins)}`
-                      : `Contratar por ${num(price)}`}
+                      ? t("ut.faltam", { price: num(price - s.utCoins) })
+                      : t("ut.contratarPor", { price: num(price) })}
                 </button>
               </article>
             );
@@ -114,20 +114,20 @@ export default function TotwPanel({
       </div>
       <section>
         <h2>
-          {td("Banco da semana")} <small>{td("Um reserva por função")}</small>
+          {t("data.ut.bancoDaSemana")} <small>{t("ut.totw.benchNote")}</small>
         </h2>
         <div className="utv2-scroll">
           <table>
             <thead>
               <tr>
-                <th scope="col">{i18nT("roster.jogador")}</th>
-                <th scope="col">{i18nT("solo.funcao")}</th>
-                <th scope="col">{td("OVR")}</th>
-                <th scope="col">{i18nT("ut.rating")}</th>
-                <th scope="col">{i18nT("roster.adr")}</th>
-                <th scope="col">{td("K/D")}</th>
-                <th scope="col">{td("Impacto")}</th>
-                <th scope="col">{td("Melhor mapa")}</th>
+                <th scope="col">{t("roster.jogador")}</th>
+                <th scope="col">{t("solo.funcao")}</th>
+                <th scope="col">{t("ut.ovrLabel")}</th>
+                <th scope="col">{t("ut.rating")}</th>
+                <th scope="col">{t("roster.adr")}</th>
+                <th scope="col">K/D</th>
+                <th scope="col">{t("ut.impact")}</th>
+                <th scope="col">{t("ut.totw.bestMap")}</th>
               </tr>
             </thead>
             <tbody>
@@ -148,47 +148,40 @@ export default function TotwPanel({
             </tbody>
           </table>
         </div>
-        <p>
-          {td("Números da semana dentro do jogo, sorteados a partir do histórico de cada um. O banco não ganha o bônus de chamas.")}
-        </p>
+        <p>{t("ut.totw.numbers")}</p>
       </section>
       <div className="split">
         <section>
-          <h2>{i18nT("ut.desafioDaSemana")}</h2>
+          <h2>{t("ut.desafioDaSemana")}</h2>
           <SquadStrip cards={battle.squad} />
           <Stats
             items={[
-              ["OVR", battle.avgOverall],
-              ["Química", battle.chemistry],
-              ["Prêmio", `${num(battle.rewardCoins)} moedas`],
-              ["Divisão", `+${battle.rewardPoints} pontos`],
+              [tk("ut.ovrLabel"), battle.avgOverall],
+              [tk("career.quimica"), battle.chemistry],
+              [tk("ut.prize"), t("ut.coins", { n: num(battle.rewardCoins) })],
+              [tk("ut.divisao"), t("ut.points", { n: `+${battle.rewardPoints}` })],
             ]}
           />
-          <p>
-            {td("Os cinco juntos numa partida 3D. Estilo:")}{" "}
-            {U.squadStyle(battle.squad).toLowerCase()}{td(". Paga uma vez por semana.")}
-          </p>
+          {/* O alemão escreve substantivo com maiúscula também no meio da frase. */}
+          <p>{t("ut.totw.five", { style: locale === "de" ? style : style.toLowerCase() })}</p>
           <button
             disabled={paid || !ready || !!s.liveMatch}
             onClick={() => openVeto(U.getBattleVetoSides(s, battle.id))}
           >
-            {paid ? td("Já jogado") : i18nT("ut.enfrentarASelecao")}
+            {paid ? t("ut.totw.played") : t("ut.enfrentarASelecao")}
           </button>
         </section>
         <section>
-          <h2>{U.TOTW_PACK.name}</h2>
-          <p>
-            {U.TOTW_PACK.cards} {td("cartas por")} {num(U.TOTW_PACK.price)} {td("moedas,")}{" "}
-            {pct(1 - (1 - U.totwPackOdds().totw) ** U.TOTW_PACK.cards)} {td("de sair ao menos um titular da Seleção.")}
-          </p>
+          <h2>{td(U.TOTW_PACK.name)}</h2>
+          <p>{t("ut.totw.packOdds", { n: U.TOTW_PACK.cards, price: num(U.TOTW_PACK.price), pct: pct(1 - (1 - U.totwPackOdds().totw) ** U.TOTW_PACK.cards) })}</p>
           <Bar
-            label={td("Titulares no seu clube")}
+            label={t("ut.totw.owned")}
             value={mine}
             max={5}
             text={`${mine}/5`}
           />
           <a className="action" href="#ut/packs/promocao">
-            {td("Ver Packs TOTW")}
+            {t("ut.totw.seePacks")}
           </a>
         </section>
       </div>

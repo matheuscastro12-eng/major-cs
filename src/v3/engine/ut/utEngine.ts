@@ -11,12 +11,12 @@ import { mapSkillEdge } from '../mapVeto.ts';
 import type { VetoSides } from '../mapVeto.ts';
 import { readSave, writeSave } from '../storage.ts';
 import type { SaveStorage } from '../storage.ts';
-import { faceitLevel, performancesOf, playerLines, runTrainingAttack } from './arena.ts';
+import { communityOpponents, faceitLevel, performancesOf, playerLines, runTrainingAttack } from './arena.ts';
 import type { ArenaAttackResult, ArenaCredentials, ArenaDefense, ArenaProfile, SwissPlayResult } from './arena.ts';
 import { BOT_CLUBS, buildBotSquad } from './bots.ts';
-import { averageOverall, computeUtChemistry, squadProblem, UT_CARD_CATALOG } from './cards.ts';
+import { averageOverall, cardFromId, computeUtChemistry, squadProblem, UT_CARD_CATALOG } from './cards.ts';
 import { dropBrokenFields } from './hydrate.ts';
-import { addPairGames, computeCsChemistry, computeLineupChemistry, findCoach, UT_COACHES } from './chemistry.ts';
+import { addPairGames, bondProgress, computeCsChemistry, computeLineupChemistry, findCoach, nextSynergy, UT_COACHES } from './chemistry.ts';
 import type { ChemistryContext, CsChemistry, LineupChemistry } from './chemistry.ts';
 import { chemistryContext, divisionForPoints, getActiveSquad, recordMatch } from './club.ts';
 import { mergeEvolutions, syncEvolutions } from './evolution.ts';
@@ -29,7 +29,7 @@ export {
 } from './packs.ts';
 export type * from './packs.ts';
 export {
-  ARENA_TABLE_REWARDS, ARENA_TABLES, arenaRecord, arenaTableRival, arenaVeto, claimArenaTableReward, getArenaTables, houseArenaRanking, playArenaTable,
+  ARENA_TABLE_REWARDS, ARENA_TABLES, arenaRecord, arenaTableRival, arenaVeto, claimArenaTableReward, getArenaTables, houseArenaRanking, openArenaTable, playArenaTable,
 } from './arenaTables.ts';
 export type * from './arenaTables.ts';
 export { buildMajorBracket, buildSwissField, MAJOR_PRIZES, PLAYOFF_ROUNDS, placementOf, recordOf } from './majorField.ts';
@@ -37,17 +37,18 @@ export type * from './majorField.ts';
 import type { OnlineClub, OnlineMatchResult } from './protocol.ts';
 import { finishDraftMatch } from './draft.ts';
 import { addSquadBattlePoints, featuredPoints, finishFeaturedMatch } from './featuredBattles.ts';
-import { buildMajorBracket, buildSwissField, MAJOR_PRIZES, placementOf, runDiff, upsertMajorHistory } from './majorField.ts';
-import type { MajorBracket, MajorKind, MajorPlayoff, SwissField } from './majorField.ts';
+import { buildMajorBracket, buildSwissField, MAJOR_PRIZES, placementOf, PLAYOFF_ROUNDS, runDiff, upsertMajorHistory } from './majorField.ts';
+import type { BracketSide, MajorBracket, MajorKind, MajorPlayoff, SwissField } from './majorField.ts';
 import { describeReward, grantReward } from './rewards.ts';
-import { refuseMatch, settleUtMatch, utVetoSides } from './matchFlow.ts';
-import type { UtMatchResult } from './matchFlow.ts';
+import { finishArenaTable } from './arenaTables.ts';
+import { buildUtMatch, refuseMatch, settleTraining, settleUtMatch, utVetoSides } from './matchFlow.ts';
+import type { UtMatchResult, UtRival } from './matchFlow.ts';
 import { toMatchLine } from './performance.ts';
 import { utClubInfo, utLineup, utTeamwork } from './pvp.ts';
 import { finishRivalsMatch } from './rivalsMatch.ts';
 import { addCards } from './store.ts';
-import { createSwissRun, recordSwissRound, SWISS_FRAME, SWISS_PRIZE_COINS, swissTrophyLabel } from './swiss.ts';
-import type { SwissRun } from './swiss.ts';
+import { createSwissRun, recordSwissRound, SWISS_FRAME, SWISS_PRIZE_COINS, swissRecord, swissTrophyLabel } from './swiss.ts';
+import type { SwissRound, SwissRun } from './swiss.ts';
 import { fireBoostOf, totwBattle, weekOf } from './totw.ts';
 import { finishWeekendMajorMatch } from './weekendMajor.ts';
 import type {
@@ -74,7 +75,7 @@ export {
 export type * from './capsules.ts';
 export {
   computeCsChemistry, computeLineupChemistry, DOUBLE_AWP_PENALTY, findCoach, HOME_MAP_BONUS, languagesOf, lineupRegionOf, lineupTeamwork,
-  MAX_CS_CHEMISTRY, MAX_TEAMWORK, NO_IGL_PENALTY, pairKey, strongMapsOf, UT_COACHES, UT_SPECIAL_COACHES,
+  MAX_CS_CHEMISTRY, MAX_TEAMWORK, nextSynergy, NO_IGL_PENALTY, pairKey, strongMapsOf, UT_COACHES, UT_SPECIAL_COACHES,
 } from './chemistry.ts';
 export type * from './chemistry.ts';
 export { EVOLUTION_STAGES, evolutionChallenges, evolutionLevel, MAX_EVOLUTION_LEVEL, startEvolution, syncEvolutions } from './evolution.ts';
@@ -220,6 +221,10 @@ export function setSquadCard(state: UtState, slot: PlayerRole, cardId: string | 
 
 /** Química de CS do quinteto atual, com notas, avisos e bônus prontos para a tela. */
 export const getSquadChemistry = (state: UtState): CsChemistry => computeCsChemistry(getActiveSquad(state), chemistryContext(state));
+
+/** Quanto falta para o quinteto de hoje se entrosar mais, e o caminho andado até o máximo. */
+export const getNextSynergy = (state: UtState) => nextSynergy(getActiveSquad(state), chemistryContext(state));
+export const getBondProgress = (state: UtState): number => bondProgress(getActiveSquad(state), state.pairGames);
 
 /** Região, funções e mapas do quinteto atual, 0..100, com os bônus de troca, flash e clutch que entram na partida. */
 export const getLineupChemistry = (state: UtState, mapId?: MapId): LineupChemistry =>
@@ -406,7 +411,7 @@ export function createSquadBattleMatch(state: UtState, battleId: string, mapId?:
   return createLiveMatchFromLineups({
     id, mapId: matchMap,
     opponent: utClubInfo(battle.id, battle.clubName, battle.clubTag, state.elo, battle.primaryColor),
-    stageLabel: `SQUAD BATTLES • ${battle.difficulty}`, user: utLineup(squad, 'u', { ...chemistryContext(state), week }).map((u) => ({ ...u, skill: u.skill + mapEdge })),
+    stageLabel: `SQUAD BATTLES • ${levelOf(battle.difficulty).label.toUpperCase()}`, user: utLineup(squad, 'u', { ...chemistryContext(state), week }).map((u) => ({ ...u, skill: u.skill + mapEdge })),
     rival: utLineup(battle.squad, 'r', { week }), userMorale: 70, startRound: 1, coach: createCoach(battle.id),
     ...utTeamwork(matchMap, squad, battle.squad, chemistryContext(state)),
   });
@@ -440,7 +445,10 @@ export function finishSquadBattle(state: UtState, match: LiveMatchState, now = D
  */
 export function finishUtMatch(state: UtState, match: LiveMatchState, now = Date.now()): UtMatchResult {
   const [mode] = match.id.split('-');
-  const finish = { wm: finishWeekendMajorMatch, draft: finishDraftMatch, fsb: finishFeaturedMatch, rv: finishRivalsMatch }[mode] ?? finishSquadBattle;
+  const finish = {
+    wm: finishWeekendMajorMatch, draft: finishDraftMatch, fsb: finishFeaturedMatch, rv: finishRivalsMatch, mesa: finishArenaTable,
+    tre: finishTrainingMatch, tsw: finishPracticeSwissMatch, mpo: finishMajorPlayoffMatch,
+  }[mode] ?? finishSquadBattle;
   const result = finish(state, match, now);
   return !result.ok && match.finished && state.liveMatch?.id === match.id ? { ...result, state: { ...state, liveMatch: null } } : result;
 }
@@ -496,6 +504,26 @@ export function linkArena(state: UtState, credentials: ArenaCredentials, profile
 export function trainOffline(state: UtState, opponentId: string, meta: MapMeta, seed = randomSeed(), now = Date.now()): ArenaAttackResult | null {
   const club = toOnlineClub(state);
   return club && runTrainingAttack({ ...club, ...chemistryContext(state) }, opponentId, meta, seed, weekOf(now));
+}
+
+/** O clube da casa como adversário de uma partida na tela. */
+export function houseRival(id: string): UtRival | null {
+  const club = communityOpponents().find((c) => c.id === id);
+  const color = BOT_CLUBS.find(([, tag]) => tag === club?.clubTag)?.[2];
+  return club && color ? { id: club.id, name: club.clubName, tag: club.clubTag, color, squad: club.squad.flatMap((c) => cardFromId(c) ?? []) } : null;
+}
+
+const houseMatch = (state: UtState, id: string, stageLabel: string, rivalId: string, mapId: MapId, now: number): LiveMatchState | null => {
+  const rival = houseRival(rivalId);
+  return rival && buildUtMatch({ id, mapId, stageLabel, squad: getActiveSquad(state), context: chemistryContext(state), rival, elo: state.elo, now });
+};
+
+/** O mesmo treino, jogado na tela. Guarde em state.liveMatch e feche com finishUtMatch. */
+export const createTrainingMatch = (state: UtState, opponentId: string, mapId: MapId, seed = randomSeed(), now = Date.now()): LiveMatchState | null =>
+  houseMatch(state, `tre-${opponentId}-${seed}`, 'ARENA • TREINO', opponentId, mapId, now);
+
+function finishTrainingMatch(state: UtState, match: LiveMatchState): UtMatchResult {
+  return match.finished ? settleTraining(state, match, 'ARENA') : refuseMatch(state, 'A partida ainda não acabou.');
 }
 
 function applyAttack(state: UtState, result: ArenaAttackResult, mode: 'ARENA' | 'SUICO', now = Date.now()): UtState {
@@ -573,17 +601,53 @@ export function syncSwissRun(state: UtState, run: SwissRun): UtResult<{ trophy: 
  * troféu. Serve para quando o servidor está fora ou o fim de semana não chegou. Campanha encerrada começa outra.
  */
 export function playPracticeSwiss(state: UtState, meta: MapMeta, seed = randomSeed(), now = Date.now()): UtResult<{ result: ArenaAttackResult | null }> {
+  if (state.liveMatch) return { ...fail(state, 'Termine a partida em andamento antes.'), result: null };
   const run = currentPracticeSwiss(state);
   // Quem está na mesma campanha dentro do grupo de dezesseis.
   const rival = buildSwissField(fieldSetup(state, 'TREINO', run)).nextOpponent;
   const opponent = rival && { id: rival.id, clubName: rival.name };
   const result = opponent ? trainOffline(state, opponent.id, meta, seed, now) : null;
   if (!opponent || !result) return { ...fail(state, 'Complete o quinteto, com um jogador por função.'), result: null };
-  const next = recordSwissRound(run, {
-    matchId: result.matchId, opponentId: opponent.id, opponentName: opponent.clubName, won: result.won, scoreYou: result.scoreYou, scoreOpponent: result.scoreOpponent,
-  });
-  const line = `${result.won ? 'Vitória' : 'Derrota'} por ${result.scoreYou} a ${result.scoreOpponent} contra ${opponent.clubName}. Campanha ${next.wins}-${next.losses}.`;
-  return { state: withMajorHistory({ ...applyAttack(state, result, 'SUICO'), practiceSwiss: next }, 'TREINO', next, null, now), ok: true, message: line, result };
+  return { ...closePracticeRound(applyAttack(state, result, 'SUICO'), run, { ...result, opponentId: opponent.id, opponentName: opponent.clubName }, now), ok: true, result };
+}
+
+type PlayedRound = Omit<SwissRound, 'record'>;
+
+/** Soma a rodada à campanha de treino e ao histórico de Majors. */
+function closePracticeRound(state: UtState, run: SwissRun, { matchId, opponentId, opponentName, won, scoreYou, scoreOpponent }: PlayedRound, now: number) {
+  const next = recordSwissRound(run, { matchId, opponentId, opponentName, won, scoreYou, scoreOpponent });
+  return {
+    state: withMajorHistory({ ...state, practiceSwiss: next }, 'TREINO', next, null, now),
+    message: `${won ? 'Vitória' : 'Derrota'} por ${scoreYou} a ${scoreOpponent} contra ${opponentName}. Campanha ${next.wins}-${next.losses}.`,
+  };
+}
+
+const practiceMatchId = (state: UtState, run: SwissRun) => `tsw-${state.seed}-${run.campaign ?? 0}-${run.rounds.length}`;
+
+/** Quem espera na próxima rodada de treino. Campanha encerrada mostra a estreia da próxima. */
+export const practiceRival = (state: UtState): UtRival | null => {
+  const next = buildSwissField(fieldSetup(state, 'TREINO', currentPracticeSwiss(state))).nextOpponent;
+  return next && houseRival(next.id);
+};
+
+/** A rodada de treino jogada na tela, no mapa do veto. */
+export function createPracticeSwissMatch(state: UtState, mapId: MapId, now = Date.now()): LiveMatchState | null {
+  const run = currentPracticeSwiss(state);
+  const rival = practiceRival(state);
+  return rival && houseMatch(state, practiceMatchId(state, run), `MAJOR DE TREINO • ${swissRecord(run)}`, rival.id, mapId, now);
+}
+
+/** O que a partida da tela conta para a campanha. */
+const roundOf = (match: LiveMatchState): PlayedRound => ({
+  matchId: match.id, opponentId: match.opponent.id, opponentName: match.opponent.name, won: match.winner === 'USER',
+  scoreYou: getUserScore(match), scoreOpponent: getOpponentScore(match),
+});
+
+function finishPracticeSwissMatch(state: UtState, match: LiveMatchState, now: number): UtMatchResult {
+  const run = currentPracticeSwiss(state);
+  if (!match.finished || match.id !== practiceMatchId(state, run)) return refuseMatch(state, 'Esta partida não é da sua campanha de treino.');
+  const settled = settleTraining(state, match, 'SUICO');
+  return { ...settled, ...closePracticeRound(settled.state, run, roundOf(match), now) };
 }
 
 /** A campanha de treino aberta, ou a próxima quando a última acabou. */
@@ -632,36 +696,74 @@ export function getMajorView(state: UtState, kind: MajorKind, week = 'treino'): 
   };
 }
 
-/** Quartas, semifinal e final, uma derrota elimina. A seed é da campanha: recarregar a página não muda o resultado. */
-export function playMajorPlayoff(state: UtState, kind: MajorKind, meta: MapMeta, now = Date.now()): UtResult<{ result: ArenaAttackResult | null }> {
-  const refuse = (message: string) => ({ ...fail(state, message), result: null });
+interface PlayoffStep {
+  run: SwissRun;
+  runId: string;
+  playoff: MajorPlayoff | null;
+  opponent: BracketSide;
+  mapId: MapId;
+  round: number;
+}
+
+/** O próximo jogo da chave, ou o motivo de não haver. */
+function playoffStep(state: UtState, kind: MajorKind): PlayoffStep | string {
   const run = kind === 'ONLINE' ? state.swiss : state.practiceSwiss;
-  if (state.liveMatch) return refuse('Termine a partida em andamento antes.');
-  if (run?.status !== 'CLASSIFICADO') return refuse('Os playoffs são para quem fecha três vitórias no suíço.');
+  if (run?.status !== 'CLASSIFICADO') return 'Os playoffs são para quem fecha três vitórias no suíço.';
   const { bracket, playoff, playoffMap } = getMajorView(state, kind, run.week);
-  const opponent = bracket?.opponent;
-  if (!opponent) return refuse('Os playoffs desta campanha já acabaram.');
-  if (meta.map !== playoffMap) return refuse(`Esta partida é em ${playoffMap}.`);
-  const runId = majorRunId(kind, run);
-  const round = playoff?.rounds.length ?? 0;
-  const result = trainOffline(state, opponent.id, meta, hashSeed(`${state.seed}-playoff-${runId}-${round}`), now);
-  if (!result) return refuse('Complete o quinteto, com um jogador por função.');
-  const status = !result.won ? 'ELIMINADO' : round === 2 ? 'CAMPEAO' : 'ATIVO';
+  if (!bracket?.opponent) return 'Os playoffs desta campanha já acabaram.';
+  return { run, runId: majorRunId(kind, run), playoff, opponent: bracket.opponent, mapId: playoffMap, round: playoff?.rounds.length ?? 0 };
+}
+
+/** Avança na chave ou cai dela, com prêmio, troféu e histórico. */
+function closePlayoffGame(state: UtState, kind: MajorKind, { run, runId, playoff, round }: PlayoffStep, game: PlayedRound, now: number) {
+  const name = PLAYOFF_ROUNDS[round];
+  const { matchId, opponentId, opponentName, won, scoreYou, scoreOpponent } = game;
+  const status = !won ? 'ELIMINADO' : round === 2 ? 'CAMPEAO' : 'ATIVO';
   const next: MajorPlayoff = {
-    runId, status, rounds: [...(playoff?.rounds ?? []), {
-      matchId: result.matchId, record: ['Quartas', 'Semifinal', 'Final'][round], opponentId: opponent.id, opponentName: opponent.name, won: result.won, scoreYou: result.scoreYou, scoreOpponent: result.scoreOpponent,
-    }],
+    runId, status, rounds: [...(playoff?.rounds ?? []), { matchId, record: name, opponentId, opponentName, won, scoreYou, scoreOpponent }],
   };
-  let after = withMajorHistory({ ...applyAttack(state, result, 'SUICO', now), majorPlayoffs: { ...state.majorPlayoffs, [kind]: next } }, kind, run, next, now);
+  let after = withMajorHistory({ ...state, majorPlayoffs: { ...state.majorPlayoffs, [kind]: next } }, kind, run, next, now);
   const prize = status === 'ATIVO' || kind === 'TREINO' ? null : MAJOR_PRIZES.find((p) => p.placement === placementOf(run, next))!.reward;
   if (prize) after = grantReward(after, prize, `major-${runId}`, now).state;
   const label = `Campeão dos Playoffs • Major de Fim de Semana ${run.week}`;
   if (kind === 'ONLINE' && status === 'CAMPEAO') after = { ...after, trophies: [{ id: `major-${runId}`, label, week: run.week }, ...(after.trophies ?? [])] };
   return {
-    state: after, ok: true, result,
-    message: `${['Quartas', 'Semifinal', 'Final'][round]}: ${result.won ? 'vitória' : 'derrota'} por ${result.scoreYou} a ${result.scoreOpponent} contra ${opponent.name}.${
+    state: after,
+    message: `${name}: ${won ? 'vitória' : 'derrota'} por ${scoreYou} a ${scoreOpponent} contra ${opponentName}.${
       status === 'CAMPEAO' ? ' Você é campeão.' : ''}${prize ? ` Prêmio: ${describeReward(prize)}.` : ''}`,
   };
+}
+
+/** Quartas, semifinal e final, uma derrota elimina. A seed é da campanha: recarregar a página não muda o resultado. */
+export function playMajorPlayoff(state: UtState, kind: MajorKind, meta: MapMeta, now = Date.now()): UtResult<{ result: ArenaAttackResult | null }> {
+  const refuse = (message: string) => ({ ...fail(state, message), result: null });
+  if (state.liveMatch) return refuse('Termine a partida em andamento antes.');
+  const step = playoffStep(state, kind);
+  if (typeof step === 'string') return refuse(step);
+  if (meta.map !== step.mapId) return refuse(`Esta partida é em ${step.mapId}.`);
+  const result = trainOffline(state, step.opponent.id, meta, hashSeed(`${state.seed}-playoff-${step.runId}-${step.round}`), now);
+  if (!result) return refuse('Complete o quinteto, com um jogador por função.');
+  const game = { ...result, opponentId: step.opponent.id, opponentName: step.opponent.name };
+  return { ...closePlayoffGame(applyAttack(state, result, 'SUICO', now), kind, step, game, now), ok: true, result };
+}
+
+const playoffMatchId = (state: UtState, kind: MajorKind, step: PlayoffStep) => `mpo-${state.seed}-${kind}-${step.runId}-${step.round}`;
+
+/** O jogo da chave na tela. O mapa é o do sorteio, como no simulado. */
+export function createMajorPlayoffMatch(state: UtState, kind: MajorKind, now = Date.now()): LiveMatchState | null {
+  const step = playoffStep(state, kind);
+  if (typeof step === 'string') return null;
+  return houseMatch(state, playoffMatchId(state, kind, step), `PLAYOFFS • ${PLAYOFF_ROUNDS[step.round].toUpperCase()}`, step.opponent.id, step.mapId, now);
+}
+
+function finishMajorPlayoffMatch(state: UtState, match: LiveMatchState, now: number): UtMatchResult {
+  for (const kind of ['ONLINE', 'TREINO'] as const) {
+    const step = playoffStep(state, kind);
+    if (typeof step === 'string' || !match.finished || match.id !== playoffMatchId(state, kind, step)) continue;
+    const settled = settleTraining(state, match, 'SUICO');
+    return { ...settled, ...closePlayoffGame(settled.state, kind, step, roundOf(match), now) };
+  }
+  return refuseMatch(state, 'Esta partida não é dos seus playoffs.');
 }
 
 /**
