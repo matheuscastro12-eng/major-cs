@@ -1,4 +1,5 @@
-import { useI18n, td, tk } from "../i18n";
+import { useI18n, td, tk, formatNumber } from "../i18n";
+import type { TranslationKey } from "../i18n";
 import { useEffect, useRef, useState } from "react";
 import type { MouseEvent, ReactNode } from "react";
 import * as F from "../engine/career/fmCareer";
@@ -6,7 +7,9 @@ import type { RealPlayer } from "../data/realTeams";
 import { STICKER_SLOTS } from "../engine/immersion/stickers";
 import { RoleBadgeIcon } from "./CsIcons";
 import { FormMark } from "./career/FormMark";
-import { decimal } from "./career/fmWeek";
+import { blockText } from "./career/deal/dealText";
+import { sit } from "./career/deal/sit";
+import { decimal, moneyK } from "./career/fmWeek";
 import { ROLE } from "./career/roles";
 import Portrait from "./PlayerJerseyPortrait";
 const signed = (n: number) => (n > 0 ? "+" : "") + decimal(n, 1);
@@ -21,6 +24,7 @@ const ATTRS = [
   tk("roster.consistencia"),
   tk("roster.mental"),
 ];
+const VERDICT = { VALEU: "mesa.verdict.VALEU", NORMAL: "mesa.verdict.NORMAL", PESOU: "mesa.verdict.PESOU" } as const satisfies Record<NonNullable<F.Arrival["verdict"]>, TranslationKey>;
 type SortKey =
   | "overall"
   | "rating"
@@ -186,9 +190,9 @@ export default function RosterScreen({
             "—"
           ) : (
             <span
-              title={t("roster.usMilPorMes", { salaryK: p.salaryK, value: p.loan ? t("roster.semanasDeEmprestimo", { weeksLeft: p.loan.weeksLeft }) : t("roster.mesesRestantes", { contractMonths: p.contractMonths }) })}
+              title={t("roster.usMilPorMes", { salaryK: formatNumber(p.salaryK), value: p.loan ? t("roster.semanasDeEmprestimo", { weeksLeft: p.loan.weeksLeft }) : t("roster.mesesRestantes", { contractMonths: p.contractMonths }) })}
             >
-              <b>{t("roster.usMilMes", { salaryK: p.salaryK })}</b>
+              <b>{t("roster.usMilMes", { salaryK: formatNumber(p.salaryK) })}</b>
               <small>
                 {p.loan ? t("roster.nSemanas", { weeks: p.loan.weeksLeft }) : t("roster.meses", { value: p.contractMonths })}
               </small>
@@ -201,7 +205,7 @@ export default function RosterScreen({
               disabled={full}
               aria-label={t("roster.promoverAoElenco", { nick: p.nick })}
               onClick={() => set(F.promoteAcademyProspect(s, p.id))}
-              title={full ? t("roster.libereUmaVaga", { count: club.players.length, maxRoster: F.MAX_ROSTER }) : t("roster.contratoDe24MesesKMes", { salaryK: p.salaryK })}
+              title={full ? t("roster.libereUmaVaga", { count: club.players.length, maxRoster: F.MAX_ROSTER }) : t("roster.contratoDe24MesesKMes", { salaryK: moneyK(p.salaryK) })}
             >{t("roster.promover")}</button>
           ) : (
             <button
@@ -398,9 +402,6 @@ function PlayerSheet({
   const { t } = useI18n();
   const sheet = useRef<HTMLDialogElement>(null),
     club = F.getUserClub(s),
-    [months, term] = useState(24),
-    ask = F.renewalAskK(p, months, F.brokenPromises(s, p.id)),
-    [offer, bid] = useState<number | null>(null),
     delta = F.playerMetaDelta(p, s.meta.current),
     swap = academy ? s : F.toggleStarterStatus(s, p.id),
     swapClub = F.getUserClub(swap),
@@ -413,7 +414,7 @@ function PlayerSheet({
               x.isStarter !==
                 club.players.find((y) => y.id === x.id)?.isStarter,
           ),
-    last = s.negotiations[0],
+    arrival = F.getDepth(s).arrivals.find((a) => a.playerId === p.id),
     full = club.players.length >= F.MAX_ROSTER;
   useEffect(() => {
     sheet.current?.showModal();
@@ -490,7 +491,7 @@ function PlayerSheet({
       <dl className="fm-attributes">
         {ATTRS.map((a, i) => (
           <div key={a}>
-            <dt>{a}</dt>
+            <dt>{td(a)}</dt>
             <dd>{p.attributes[i]}</dd>
           </div>
         ))}
@@ -500,15 +501,8 @@ function PlayerSheet({
           <h3>{t("roster.encaixe")}</h3>
           <p>{t("roster.quimicaDoQuinteto100Como", { chemistry: Math.round(s.chemistry), value: p.isStarter ? t("roster.titularMin") : t("roster.reservaMin"), role: td(ROLE[p.role]), value2: partner ? (" " + t("roster.quimicaMoral4ParaQuemEntra", { value: p.isStarter ? t("roster.saiEntra", { nick: p.nick, nick2: partner.nick }) : t("roster.entraSai", { nick: p.nick, nick2: partner.nick }), chemistry: Math.round(s.chemistry), chemistry2: Math.round(swap.chemistry) })) : (" " + t("roster.semReservaParaEntrar")) })}</p>
           <h3>{t("roster.contrato")}</h3>
-          <p>{t("roster.kPorMesMesesRestantesMulta", { salaryK: p.salaryK, contractMonths: p.contractMonths, buyoutK: p.buyoutK, loan: p.loan && (" " + t("roster.emprestadoSemanasParaDevolver", { weeksLeft: p.loan.weeksLeft })) })}</p>
-          {last &&
-            (last.kind === "RENOVACAO" || last.kind === "AGENTE_LIVRE") &&
-            last.playerNick === p.nick && (
-              <p role="status">
-                {td(last.message)}
-                {last.counterK && (" " + t("roster.pedeK", { counterK: last.counterK }))}
-              </p>
-            )}
+          <p>{t("roster.kPorMesMesesRestantesMulta", { salaryK: moneyK(p.salaryK), contractMonths: p.contractMonths, buyoutK: moneyK(p.buyoutK), loan: p.loan && (" " + t("roster.emprestadoSemanasParaDevolver", { weeksLeft: p.loan.weeksLeft })) })}</p>
+          {arrival && <SinceArrival arrival={arrival} />}
         </>
       )}
       <div className="fm-sheet-actions">
@@ -520,53 +514,68 @@ function PlayerSheet({
               set(F.promoteAcademyProspect(s, p.id));
             }}
           >
-            {full ? t("roster.elencoCheio", { count: club.players.length, maxRoster: F.MAX_ROSTER }) : t("roster.promoverKMes24Meses", { salaryK: p.salaryK })}
+            {full ? t("roster.elencoCheio", { count: club.players.length, maxRoster: F.MAX_ROSTER }) : t("roster.promoverKMes24Meses", { salaryK: moneyK(p.salaryK) })}
           </button>
         ) : (
           <button disabled={!partner} onClick={() => set(swap)}>
             {p.isStarter ? partner ? t("roster.moverAoBanco") : t("roster.semReservaParaEntrar2") : t("roster.escalar")}
           </button>
         )}
-        {!academy && !p.loan && (
-          <details>
-            <summary>{t("roster.renovarContrato")}</summary>
-            <form
-              className="flex"
-              onSubmit={(e) => {
-                e.preventDefault();
-                set(F.negotiateContractRenewal(s, p.id, offer ?? ask, months));
-                bid(null);
-              }}
-            >
-              <label>{t("roster.prazo")}<select
-                  value={months}
-                  onChange={(e) => {
-                    term(Number(e.target.value));
-                    bid(null);
-                  }}
-                >
-                  {[12, 24, 36].map((m) => (
-                    <option key={m} value={m}>{t("roster.meses", { value: m })}</option>
-                  ))}
-                </select>
-              </label>
-              <label>{t("roster.salarioEmMil")}<input
-                  type="number"
-                  min="1"
-                  required
-                  value={offer ?? ask}
-                  onChange={(e) => bid(Number(e.target.value))}
-                />
-              </label>
-              <button>{t("roster.propor")}</button>
-            </form>
-            <p>{t("roster.aPedidaParaMesesEK", { months, ask })}</p>
-          </details>
-        )}
+        {!academy && !p.loan && <Deal p={p} s={s} set={set} />}
         {!academy && (
           <a href="#carreira/mercado">{t("roster.verMercadoVendaETroca")}</a>
         )}
       </div>
     </dialog>
+  );
+}
+
+/** O que o reforço rendeu até aqui, com o que custou. Menos de oito séries ainda não dá veredito. */
+function SinceArrival({ arrival }: { arrival: F.Arrival }) {
+  const { t } = useI18n();
+  const { total, won, ratingSum } = arrival.since;
+  return (
+    <>
+      <h3>{t("mesa.since")}</h3>
+      <p>
+        <b>{total ? `${t("mesa.since.record", { won, total })} · ${t("mesa.since.rating", { rating: decimal(ratingSum / total, 2) })}` : t("mesa.verdict.noDebut")}</b>
+        <br />
+        {t("mesa.since.cost", { value: moneyK(arrival.costK), salary: moneyK(arrival.salaryK) })}.{" "}
+        {arrival.verdict ? t(VERDICT[arrival.verdict]) : total > 0 && t("mesa.verdict.wait", { n: Math.max(1, F.VERDICT_SERIES - total) })}
+      </p>
+    </>
+  );
+}
+
+/** Renovar abre a mesa com ele; colocar à venda custa moral e traz propostas. */
+function Deal({ p, s, set }: { p: RealPlayer; s: F.FmCareerState; set: (s: F.FmCareerState) => void }) {
+  const { t } = useI18n();
+  const talk = F.tableFor(s, p.id),
+    blocker = talk ? null : F.tableBlocker(s, "RENOVACAO", p.id),
+    [low, high] = F.salaryRange(s, p),
+    listed = F.isListed(s, p.id),
+    clubs = F.listingClubs(s, p).length,
+    worth = F.saleValueK(s, p),
+    [cheap, fair] = F.LISTED_PRICE,
+    morale = `−${Math.abs(F.listingMorale(p))}`;
+  return (
+    <>
+      <button className="action" disabled={!!blocker} onClick={() => sit({ s, set }, p.id, "RENOVACAO")}>
+        {t(talk ? "mesa.sitAgain" : "roster.renovarContrato")}
+      </button>
+      <small className="fm-note">{blocker ? blockText(s, blocker, p.id) : !talk && t("roster.renovarFaixa", { low: moneyK(low), high: moneyK(high) })}</small>
+      {listed ? (
+        <>
+          <button onClick={() => set(F.unlistPlayer(s, p.id))}>{t("roster.vitrineSair")}</button>
+          <small className="fm-note">{t("roster.vitrineAberta")}</small>
+        </>
+      ) : F.canList(s, p) && (
+        <details>
+          <summary>{t("roster.vitrine")}</summary>
+          <p>{t(clubs ? "roster.vitrineCusto" : "roster.vitrineVazia", { value: morale, clubs, low: moneyK(Math.round(worth * cheap)), high: moneyK(Math.round(worth * fair)) })}</p>
+          <button onClick={() => set(F.listPlayer(s, p.id))}>{t("roster.vitrine")}</button>
+        </details>
+      )}
+    </>
   );
 }

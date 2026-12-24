@@ -2,39 +2,13 @@ import { useI18n, td } from "../../i18n";
 import { useEffect, useRef, useState } from "react";
 import * as F from "../../engine/career/fmCareer";
 import Portrait from "../PlayerJerseyPortrait";
-import { Effects } from "./Effects";
+import { SaleEffects } from "./deal/Effect";
+import { wishText } from "./deal/dealText";
+import { fmHref, goTo } from "./fmRoutes";
+import { clubOf, dayFull, findPlayer, outcomeText } from "./fmText";
 import { decimal, moneyK } from "./fmWeek";
-import { clubOf, dayFull, effectRows, findPlayer, outcomeText } from "./fmText";
 import type { SaleDecision } from "./overview";
 import { ROLE } from "./roles";
-
-/** O que muda se a venda sair, calculado numa cópia. */
-function SaleEffects({ s, d }: { s: F.FmCareerState; d: SaleDecision }) {
-  const { t } = useI18n();
-  const p = findPlayer(s, d.ref.playerId),
-    sold = F.resolveDecision(s, d.id, "ACCEPT").state,
-    was = new Set(F.orderedStarters(s).map((x) => x.id)),
-    enters = F.orderedStarters(sold).find((x) => !was.has(x.id)),
-    chemistry = effectRows(s, sold).filter(([k]) => k === t("career.quimica"));
-  if (!p) return null;
-  return (
-    <ul className="fm-sale-effects">
-      <li>
-        <span>{t("career.caixa")}</span>
-        <b>{moneyK(F.getUserClub(s).balanceK)} → {moneyK(F.getUserClub(sold).balanceK)}</b>
-      </li>
-      <li>{enters ? t("fm.offer.steps", { nick: enters.nick }) : t("fm.offer.same")}</li>
-      {!F.getUserClub(sold).players.some((x) => !x.isStarter && x.role === p.role) && (
-        <li className="fm-no-cover">{t("fm.offer.noCover", { role: td(ROLE[p.role]) })}</li>
-      )}
-      {chemistry.length > 0 && (
-        <li>
-          <Effects rows={chemistry} />
-        </li>
-      )}
-    </ul>
-  );
-}
 
 /** Termos da proposta e quem está na mesa. */
 export function SaleTerms({ s, d }: { s: F.FmCareerState; d: SaleDecision }) {
@@ -76,7 +50,12 @@ export function SaleTerms({ s, d }: { s: F.FmCareerState; d: SaleDecision }) {
           </div>
         </dl>
       </div>
-      {F.isPending(d) && <SaleEffects s={s} d={d} />}
+      {F.isPending(d) && (
+        <>
+          <SaleEffects s={s} player={p} cashK={ref.priceK} />
+          <p className="fm-note">{wishText(p.nick, F.saleMood(s, p, buyer))}</p>
+        </>
+      )}
     </div>
   );
 }
@@ -104,7 +83,11 @@ export default function FmSaleDecision({
       </p>
     );
   const choices = F.getDecisionChoices(s, d.id),
-    nick = findPlayer(s, d.ref.playerId)?.nick ?? "—",
+    player = findPlayer(s, d.ref.playerId),
+    nick = player?.nick ?? "—",
+    talking = F.openTables(s).find((x) => x.decisionId === d.id),
+    talk = talking ? s : F.openSaleTable(s, d.id),
+    table = talking ?? F.openTables(talk).find((x) => x.decisionId === d.id),
     due = dayFull(d.dueDay ?? d.openedDay),
     answer = (c: F.DecisionChoice) => set(F.resolveDecision(s, d.id, c).state);
   return (
@@ -113,6 +96,18 @@ export default function FmSaleDecision({
       <button className="fm-choice" data-main onClick={() => ask(true)}>
         {t("fm.offer.review")}
       </button>
+      {table && (
+        <button
+          className="fm-choice"
+          onClick={() => {
+            if (talk !== s) set(talk);
+            goTo(fmHref("mercado", table.id));
+          }}
+        >
+          <span>{t(talking ? "mesa.sitAgain" : "fm.offer.haggle")}</span>
+          <small>{t("fm.offer.haggleNote")}</small>
+        </button>
+      )}
       <button className="fm-choice" onClick={() => answer("DECLINE")}>
         {t("fm.offer.decline")}
       </button>
@@ -135,7 +130,7 @@ export default function FmSaleDecision({
               amount: moneyK(d.ref.priceK),
             })}
           </p>
-          <SaleEffects s={s} d={d} />
+          {player && <SaleEffects s={s} player={player} cashK={d.ref.priceK} />}
           <div className="fm-ask-actions">
             <button autoFocus onClick={() => sheet.current?.close()}>
               {t("depth.cancelar")}
