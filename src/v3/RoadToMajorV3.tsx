@@ -25,7 +25,7 @@ import CrashGuard from "./components/report/CrashGuard";
 import ReportDialog from "./components/report/ReportDialog";
 import { openReport } from "./components/report/trouble";
 import { go, useScreen } from "./components/motion/screen";
-import { ORDER } from "./components/motion/order";
+import { ORDER, OVER } from "./components/motion/order";
 import { fmHref } from "./components/career/fmRoutes";
 import { ManagerSave, useManagerSave } from "./components/career/managerSave";
 import type { SaveUpdate } from "./components/career/managerSave";
@@ -68,7 +68,7 @@ export default function RoadToMajorV3() {
 }
 function Game() {
   const { t } = useI18n();
-  const hash = useScreen(ORDER),
+  const hash = useScreen(ORDER, OVER),
     [p, profile] = useState(() => P.loadProfile()),
     [save] = useState(() => new ManagerSave()),
     { state: f, status: saveStatus } = useManagerSave(save),

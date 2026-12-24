@@ -1,7 +1,7 @@
 // O chão que falta: o nível do terreno em volta do mapa, que continua o piso de fora sem furá-lo, e o que fecha os lugares
 // cobertos ou enterrados onde a malha tem um vão que dá no nada (piso, parede e teto).
 import type { GroundGrid } from '../../src/v3/engine/render3d/dressing/format.ts';
-import type { MeshRay } from '../../src/v3/engine/render3d/meshRay.ts';
+import { MeshRay } from '../../src/v3/engine/render3d/meshRay.ts';
 
 export interface GroundInput {
   /** x, y, z de cada casa andável. */
@@ -85,6 +85,72 @@ export function levelGround({ walk, metre: m, sky, ray, bounds }: GroundInput): 
     return Math.round((Number.isFinite(low) ? low : v) * 200) / 200;
   });
   return { grid: { min, cell: step, size, y, covered: covered.join('') }, yard: wish };
+}
+
+/** Quanto a prova anda para os lados de cada casa: a faixa entre ela e a parede também se vê. */
+const BESIDE = 0.4;
+/** Até esta altura acima do piso o terreno atrapalha. Mais alto, quem joga está embaixo dele, e por baixo ele não aparece. */
+const OVERHEAD = 3.2;
+
+export interface SinkInput extends Pick<GroundInput, 'walk' | 'metre' | 'ray'> {
+  /** 1 nas casas a que se chega andando. */
+  played: ArrayLike<number>;
+  /** Triângulos do terreno como o jogo desenha, um vetor por qualidade; a altura de cada ponta sai de `heightAt`. */
+  soils: Float32Array[];
+  heightAt: (x: number, z: number) => number;
+}
+
+/**
+ * Monte de terra dentro do mapa: onde a sala é funda e só metade da casa tem teto, o terreno seguia no nível do pátio e
+ * atravessava o corredor. Aqui o piso em que se anda manda: os nós que passariam na altura de quem joga descem para baixo dele.
+ * Mexe em `grid` e devolve quantos nós desceram.
+ */
+export function sinkGround(grid: GroundGrid, { walk, played, metre: m, ray, soils, heightAt }: SinkInput): number {
+  const [nx, nz] = grid.size;
+  const nodeOf = (v: number, k: 0 | 1) => Math.floor((v - grid.min[k]) / grid.cell);
+  const spots: [x: number, y: number, z: number, high: number, node: number][] = [];
+  for (let c = 0; c < played.length; c++) {
+    if (!played[c]) continue;
+    const [x, y, z] = [walk[c * 3], walk[c * 3 + 1], walk[c * 3 + 2]];
+    const roof = ray.hit({ x, y: y + 0.3 * m, z }, { x, y: y + OVERHEAD * m, z });
+    const high = y + (0.3 + (OVERHEAD - 0.3) * (roof ?? 1)) * m;
+    for (const [a, b] of [[0, 0], ...SIDES]) {
+      const [p, q] = [x + a * BESIDE * m, z + b * BESIDE * m];
+      if ((a || b) && ray.hit({ x, y: y + 0.5 * m, z }, { x: p, y: y + 0.5 * m, z: q }) !== null) continue;
+      spots.push([p, y, q, high, nodeOf(p, 0) + nx * nodeOf(q, 1)]);
+    }
+  }
+  const sunk = new Set<number>();
+  let near: Uint8Array | null = null;
+  // Descer um nó muda a encosta em volta: confere de novo ali até nada sobrar.
+  for (let turn = 0; turn < 12; turn++) {
+    const touched = new Uint8Array(nx * nz);
+    let moved = 0;
+    for (const tris of soils) {
+      for (let v = 0; v < tris.length; v += 3) tris[v + 1] = heightAt(tris[v], tris[v + 2]);
+      const soil = new MeshRay(tris);
+      for (const [x, y, z, high, node] of spots) {
+        if (near && !near[node]) continue;
+        if (soil.hit({ x, y: high, z }, { x, y: y + 0.01 * m, z }) === null) continue;
+        const low = Math.round((y - UNDER * m) * 200) / 200;
+        for (let v = 0; v < 3; v++) {
+          // Cada ponta do triângulo sai de quatro nós.
+          const at = soil.last * 9 + v * 3;
+          const [u, w] = [nodeOf(tris[at], 0), nodeOf(tris[at + 2], 1)];
+          for (const i of [u, u + 1]) for (const k of [w, w + 1]) {
+            if (i < 0 || k < 0 || i >= nx || k >= nz || grid.y[i + nx * k] <= low) continue;
+            grid.y[i + nx * k] = low;
+            sunk.add(i + nx * k);
+            moved++;
+            for (let a = -4; a <= 4; a++) for (let b = -4; b <= 4; b++) if (i + a >= 0 && k + b >= 0 && i + a < nx && k + b < nz) touched[i + a + nx * (k + b)] = 1;
+          }
+        }
+      }
+    }
+    if (!moved) break;
+    near = touched;
+  }
+  return sunk.size;
 }
 
 /** Coberto neste ponto? */

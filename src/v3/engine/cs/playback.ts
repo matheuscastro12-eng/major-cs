@@ -1,9 +1,9 @@
 // Lê o registro da engine no relógio da tela: corpo contínuo entre dois quadros, cada evento na sua hora, e o que vem a seguir.
 // Puro: sem three e sem DOM. Não decide nada; quem viveu o round foi a engine.
-import { BLIND, F_FLAGS, F_HP, F_LOW, F_PITCH, F_VX, F_VZ, F_X, F_Y, F_YAW, F_Z, FRAME, HAND_SHIFT, HANDS, HAS_C4, ON_AIR, ON_BOMB, RELOADING, SCOPED } from './demo.ts';
+import { BLIND, F_FLAGS, F_HP, F_LOW, F_PITCH, F_VX, F_VZ, F_X, F_Y, F_YAW, F_Z, FRAME, HAND_SHIFT, HANDS, HAS_C4, HIDDEN, ON_AIR, ON_BOMB, RELOADING, SCOPED } from './demo.ts';
 import type { DemoEvent, DemoLog } from './demo.ts';
 import { G } from './nades.ts';
-import type { Hand, Sim } from './state.ts';
+import type { Hand } from './state.ts';
 
 /** Um jogador neste instante. Posição nas unidades da cena; velocidade em m/s. */
 export interface PlayedActor {
@@ -21,6 +21,8 @@ export interface PlayedActor {
   busy: boolean;
   hand: Hand;
   hp: number;
+  /** Contra gente: quem assiste não sabe onde ele está. O corpo não aparece, e a posição é a última conhecida. */
+  hidden: boolean;
 }
 
 export type DemoPop = Extract<DemoEvent, { k: 'pop' }>;
@@ -36,6 +38,8 @@ const LEAP = 1.2;
 const SLACK = 0.14;
 /** Metros entre dois quadros que nenhum corpo anda: apareceu em outro lugar. */
 const TELEPORT = 1.6;
+/** Contra gente, segundos de jogo em que ainda vale o lugar onde o rival foi visto. */
+const LAST_SEEN_SEC = 5;
 
 const wrap = (a: number): number => (a > Math.PI ? a - 2 * Math.PI : a < -Math.PI ? a + 2 * Math.PI : a);
 
@@ -49,14 +53,15 @@ export class EnginePlayback {
   /** Instante do round que está na tela. */
   clock = 0;
   private log: DemoLog | null = null;
-  /** Próximo evento a contar. */
+  /** Próximo evento a contar, e o quadro que está na tela. */
   private next = 0;
+  private shown = 0;
   private readonly metre: number;
 
   constructor(players: number, metre: number) {
     this.metre = metre;
     this.actors = Array.from({ length: players }, () => ({
-      x: 0, y: 0, z: 0, vx: 0, vz: 0, yaw: 0, pitch: 0, low: 0, air: false, scoped: false, reloading: false, blind: false, c4: false, busy: false, hand: 'gun', hp: 100,
+      x: 0, y: 0, z: 0, vx: 0, vz: 0, yaw: 0, pitch: 0, low: 0, air: false, scoped: false, reloading: false, blind: false, c4: false, busy: false, hand: 'gun', hp: 100, hidden: false,
     }));
   }
 
@@ -66,7 +71,7 @@ export class EnginePlayback {
    * Segue a partida ao vivo. `ahead` é o tempo da partida que ainda não virou passo dela, e `dt` o tempo de jogo deste quadro.
    * Devolve os eventos que aconteceram, ou null quando a tela apareceu em outro instante.
    */
-  follow(sim: Sim, ahead: number, dt: number): DemoEvent[] | null {
+  follow(sim: { t: number; log?: DemoLog | null }, ahead: number, dt: number): DemoEvent[] | null {
     const log = sim.log!;
     if (!log.frames) return null;
     const last = log.times[log.frames - 1];
@@ -168,6 +173,18 @@ export class EnginePlayback {
     return count;
   }
 
+  /** Quanto ainda vale o lugar de `i` para quem assiste: 1 à vista, e cai a 0 em LAST_SEEN_SEC depois que ele some. */
+  seen(i: number): number {
+    const log = this.log;
+    if (!log?.frames || !this.actors[i].hidden) return 1;
+    for (let n = this.shown; n >= 0; n--) {
+      const left = 1 - (this.clock - log.times[n]) / LAST_SEEN_SEC;
+      if (left <= 0) break;
+      if (!(log.data[(n * log.players + i) * FRAME + F_FLAGS] & HIDDEN)) return left;
+    }
+    return 0;
+  }
+
   /** Onde está agora a granada deste trecho, na cena. */
   flightAt(arc: DemoArc, out: { x: number; y: number; z: number }): void {
     const t = this.clock - arc.t;
@@ -188,7 +205,7 @@ export class EnginePlayback {
     out.x = log.data[at + F_X] * this.metre;
     out.y = log.data[at + F_Y] * this.metre;
     out.z = log.data[at + F_Z] * this.metre;
-    return log.data[at + F_HP] > 0;
+    return log.data[at + F_HP] > 0 && !(log.data[at + F_FLAGS] & HIDDEN);
   }
 
   private pose(): void {
@@ -199,6 +216,7 @@ export class EnginePlayback {
     let n = Math.max(0, Math.min(frames - 1, Math.floor((this.clock - times[0]) * 30)));
     while (n < frames - 1 && times[n + 1] <= this.clock) n++;
     while (n > 0 && times[n] > this.clock) n--;
+    this.shown = n;
     const m = Math.min(n + 1, frames - 1);
     const span = times[m] - times[n];
     const s = span > 0 ? Math.min(1, (this.clock - times[n]) / span) : 0;
@@ -239,6 +257,7 @@ export class EnginePlayback {
       o.busy = (flags & ON_BOMB) !== 0;
       o.hand = HANDS[flags >> HAND_SHIFT];
       o.hp = data[a + F_HP];
+      o.hidden = (flags & HIDDEN) !== 0;
     }
   }
 }

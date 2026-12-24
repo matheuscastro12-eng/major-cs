@@ -5,7 +5,8 @@ import type { FmTrainingFocus } from "../../engine/career/types";
 import { formatNumber, td, tk, useI18n } from "../../i18n";
 import type { MapId } from "../../types";
 import NumberShift from "../motion/NumberShift";
-import { dayShort, growthCause, nickOf } from "./fmText";
+import { fmHref, RIVAL } from "./fmRoutes";
+import { dayFull, growthCause, nickOf } from "./fmText";
 import { mapName, weekOf } from "./fmWeek";
 import { oftenText, pp, weekPoints, whenText } from "./prepText";
 import "./prep.css";
@@ -37,7 +38,7 @@ export function WeekWorth({ s, set, w }: { s: F.FmCareerState; set: SetState; w:
   if (!rival) return null;
   const { theirs, fatigue, morale } = w,
     block = theirs.ask && td(F.TRAINING_BLOCKS[F.TOPIC_BLOCK[theirs.ask]].label),
-    days = asked?.kind === "TRAIN" ? asked.days.map(dayShort).join(" + ") : "",
+    days = asked?.kind === "TRAIN" ? asked.days.map(dayFull).join(", ") : "",
     cost = Math.round(fatigue.points * 10) / 10;
   return (
     <div className="week-worth">
@@ -67,7 +68,7 @@ export function WeekWorth({ s, set, w }: { s: F.FmCareerState; set: SetState; w:
         {!block && (
           <>
             <p>{t("training.theirs.unknown")}</p>
-            <a href="#carreira/sala">{t("fm.overview.study", { tag: rival.tag })}</a>
+            <a href={fmHref("sala", RIVAL)}>{t("fm.overview.study", { tag: rival.tag })}</a>
           </>
         )}
         {block && (

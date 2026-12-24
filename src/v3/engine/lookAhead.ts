@@ -1,4 +1,6 @@
 import type { LiveMatchState } from '../types.ts';
+import { climaxOf } from './climax.ts';
+import type { Climax } from './climax.ts';
 import type { ReelTick } from './highlightReel.ts';
 
 /**
@@ -38,4 +40,14 @@ export function advanceAhead(from: LiveMatchState, ticks: number, tick: ReelTick
   const at = Math.min(index + ticks, states.length - 1);
   grow(at + AHEAD, GROW);
   return states[at];
+}
+
+const found = new WeakMap<LiveMatchState, Climax | null>();
+
+/** O lance que decide este round, assim que o futuro já jogado chega ao fim dele. Antes disso, null. */
+export function climaxSoon(m: LiveMatchState): Climax | null {
+  const ended = m.roundPhase === 'ended' ? m : lines.get(m)?.states.findLast((s) => s.round === m.round && s.roundPhase === 'ended');
+  if (!ended) return null;
+  if (!found.has(ended)) found.set(ended, climaxOf(ended));
+  return found.get(ended)!;
 }

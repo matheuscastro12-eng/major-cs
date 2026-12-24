@@ -1,5 +1,5 @@
 // A chamada em vigor no round: quem recebeu ordem, quem faz barulho e quem do outro lado acreditou.
-import type { CallRecord, LiveMatchState, LiveUnit, Side } from '../types.ts';
+import type { CallRecord, LiveMatchState, LiveQuickCall, LiveUnit, Side } from '../types.ts';
 
 /** O time precisa de tempo para cumprir uma chamada antes da próxima, em segundos de round. Salvar pode a qualquer hora. */
 export const CALL_COOLDOWN_SECONDS = 10;
@@ -9,6 +9,12 @@ export function openCall(m: LiveMatchState, side?: Side): CallRecord | undefined
   const { calls } = m;
   for (let i = (calls?.length ?? 0) - 1; i >= 0 && calls![i].round === m.round; i--) if (!side || calls![i].side === side) return calls![i];
   return undefined;
+}
+
+/** A chamada que este lado ainda cumpre. No PvP os dois chamam no mesmo round, e a de um não derruba a do outro. */
+export function callInForce(m: LiveMatchState, side: Side): LiveQuickCall | null {
+  const call = openCall(m, side);
+  return call && !call.dropped ? call.call : null;
 }
 
 /** Só o que o técnico chamou neste mapa: jogada ensaiada que o time puxa sozinho não conta. */
@@ -26,7 +32,7 @@ export const isBait = (m: LiveMatchState, unit: LiveUnit): boolean =>
 
 /** Recebeu ordem de ir para outro lugar, na chamada que ainda vale. */
 export const isSent = (m: LiveMatchState, unit: LiveUnit): boolean =>
-  m.quickCall?.side === unit.side && openCall(m, unit.side)?.orders.some((o) => o.unitId === unit.id && o.duty === 'GO') === true;
+  callInForce(m, unit.side) !== null && openCall(m, unit.side)!.orders.some((o) => o.unitId === unit.id && o.duty === 'GO');
 
 /** Caiu na isca do outro lado e corre para o lugar errado. */
 export const isFooled = (m: LiveMatchState, unit: LiveUnit): boolean =>

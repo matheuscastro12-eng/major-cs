@@ -11,8 +11,8 @@ import type { PortalWorld } from "../portal/worlds";
 import { Effects } from "./Effects";
 import { StopLine } from "./FmDecisionFocus";
 import FmSaleDecision, { SaleTerms } from "./FmSaleDecision";
-import { fmHref } from "./fmRoutes";
-import { dayShort, effectRows, nickOf, outcomeText, refTitle, signed, stopDetail } from "./fmText";
+import { fmHref, PHONE } from "./fmRoutes";
+import { dayShort, effectRows, mailSubject, nickOf, outcomeText, signed, stopDetail } from "./fmText";
 import { mapName, moneyK } from "./fmWeek";
 import { isSale, mailPending } from "./overview";
 import { orderText } from "./scoutText";
@@ -45,11 +45,6 @@ const FALLBACK: Partial<Record<InboxMessage["from"], InboxLink>> = {
   OLHEIRO: "MERCADO",
   DIRETORIA: "FINANCAS",
 };
-/** A proposta guarda só a referência: o assunto sai no idioma de agora. */
-const mailSubject = (s: F.FmCareerState, m: InboxMessage) => {
-  const d = m.decisionId ? F.findDecision(s, m.decisionId) : undefined;
-  return d && isSale(d) ? refTitle(s, d.ref) : td(m.subject);
-};
 const previewOf = (s: F.FmCareerState, m: InboxMessage) => {
   if (m.story) {
     const { reply, params } = m.story;
@@ -69,7 +64,6 @@ export default function FmInboxScreen({
   focusId,
   stops,
   halted,
-  onPhone,
 }: {
   s: F.FmCareerState;
   set: (n: F.FmCareerState) => void;
@@ -79,7 +73,6 @@ export default function FmInboxScreen({
   stops: FmStop[];
   /** O avanço parou nesta fila. */
   halted: boolean;
-  onPhone: () => void;
 }) {
   const { t } = useI18n();
   const home = useRef<HTMLDivElement>(null),
@@ -271,7 +264,7 @@ export default function FmInboxScreen({
             onBack={compact ? back : undefined}
           />
         </div>
-        <Wire s={s} world={world} onPhone={onPhone} />
+        <Wire s={s} world={world} />
       </div>
     </>
   );
@@ -293,6 +286,16 @@ function Context({ w }: { w: FmWeek }) {
       )}
     </div>
   );
+}
+
+/** Uma carta sozinha, fora da caixa. */
+export function Letter({ s, set, id, stops, halted }: { s: F.FmCareerState; set: (n: F.FmCareerState) => void; id: string; stops: FmStop[]; halted: boolean }) {
+  const m = s.inbox.find((x) => x.id === id);
+  // Ler é efeito, nunca render.
+  useEffect(() => {
+    if (m && !m.read) set(F.markInboxRead(s, m.id));
+  }, [m?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  return m && <Reader s={s} set={set} m={m} stops={stops} halted={halted} position="" />;
 }
 
 function Reader({
@@ -441,10 +444,12 @@ function Reader({
         <p className="fm-sr" aria-live="polite">
           {said}
         </p>
-        <footer className="fm-reader-foot">
-          <small>{position}</small>
-          {next}
-        </footer>
+        {position && (
+          <footer className="fm-reader-foot">
+            <small>{position}</small>
+            {next}
+          </footer>
+        )}
       </div>
     </article>
   );
@@ -463,15 +468,7 @@ function Recall({ r }: { r: F.PressRecall }) {
   );
 }
 
-function Wire({
-  s,
-  world,
-  onPhone,
-}: {
-  s: F.FmCareerState;
-  world: PortalWorld;
-  onPhone: () => void;
-}) {
+function Wire({ s, world }: { s: F.FmCareerState; world: PortalWorld }) {
   const { t } = useI18n();
   return (
     <details className="fm-wire" open>
@@ -500,7 +497,7 @@ function Wire({
         <a href="#carreira/hltv/ranking">{t("hltv.ranking")}</a>
         <a href="#carreira/hltv/pickem">{t("hltv.pickEm2")}</a>
         <a href="#carreira/hltv/hall">{t("app.hallDaFama")}</a>
-        {world.life && <button onClick={onPhone}>{t("inbox.bastidor")}</button>}
+        {world.life && <a href={PHONE}>{t("inbox.bastidor")}</a>}
       </div>
     </details>
   );

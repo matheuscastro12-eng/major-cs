@@ -3,6 +3,7 @@ import * as F from "../../engine/career/fmCareer";
 import type { FmStop } from "../../engine/career/fmCareer";
 import { MAP_IDS } from "../../data/maps";
 import { SEASON_CALENDAR } from "../../data/tournaments";
+import { go } from "../motion/screen";
 
 export const PAGE_IDS = [
   "hub", "inbox", "elenco", "tatica", "calendario", "hltv", "olheiros",
@@ -57,9 +58,13 @@ export function parseFmHash(hash: string): FmRoute {
   };
 }
 
-export const goTo = (href: string) => {
-  location.hash = href;
-};
+/** Estudo do próximo adversário: a sala de demo só com ele. */
+export const RIVAL = "rival";
+/** A agenda, no dia em que a folga prometida ainda não coube. */
+const REST = "folga";
+/** O celular de bastidor abre por cima de qualquer página. */
+export const PHONE = "#carreira/hltv/celular";
+export const goTo = (href: string) => go(href);
 export const fmHref = (...parts: string[]) =>
   "#carreira/" + parts.map(encodeURIComponent).join("/");
 
@@ -84,7 +89,7 @@ export function stopHref(s: F.FmCareerState, stop: Pick<FmStop, "kind" | "ref">)
     case "TRAINING":
       return fmHref("staff", String(ref.block));
     case "REST":
-      return fmHref("staff");
+      return fmHref("staff", REST);
     case "CONTRACT":
       return fmHref("elenco", ref.playerId);
     case "WAR":
@@ -116,11 +121,13 @@ export function sameRoute(a: string, b: string): boolean {
   return x.page === y.page && x.view === y.view && x.sub === y.sub && x.item === y.item;
 }
 
-/** A tela aberta já é a da parada? A página de elenco vale inteira para o quinteto incompleto. */
-export const atStop = (s: F.FmCareerState, stop: FmStop, hash: string) =>
-  stop.kind === "LINEUP"
-    ? parseFmHash(hash).page === "elenco"
-    : sameRoute(hash, stopHref(s, stop));
+/** A tela aberta já é a da parada? O quinteto incompleto se resolve na tabela, e a folga, na agenda inteira. */
+export function atStop(s: F.FmCareerState, stop: FmStop, hash: string): boolean {
+  const { page, sub } = parseFmHash(hash);
+  if (stop.kind === "LINEUP") return page === "elenco" && !sub;
+  if (stop.ref?.kind === "REST" && page === "staff" && !sub) return true;
+  return sameRoute(hash, stopHref(s, stop));
+}
 
 /** O endereço aponta para um item que este save não tem. Torneio, resultado e pré-jogo avisam na própria tela. */
 export function itemMissing(s: F.FmCareerState, r: FmRoute): boolean {
@@ -135,11 +142,11 @@ export function itemMissing(s: F.FmCareerState, r: FmRoute): boolean {
     case "vestiario":
       return !has(F.getUserClub(s).players);
     case "staff":
-      return !/^[0-4]$/.test(sub);
+      return sub !== REST && !/^[0-4]$/.test(sub);
     case "mercado":
       return !has(depth.tables) && !F.findPlayer(s, sub) && !has(depth.biddingWars) && !has(depth.trials);
     case "sala":
-      return !has(s.comms);
+      return sub !== RIVAL && !has(s.comms);
     case "tatica":
       return !(MAP_IDS as string[]).includes(sub);
     case "calendario":

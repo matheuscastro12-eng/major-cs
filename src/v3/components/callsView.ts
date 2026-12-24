@@ -15,7 +15,7 @@ export interface CallsView {
 }
 
 /** O que o painel mostra agora. Plano, para a tela comparar com o quadro anterior. */
-export function callsView(m: LiveMatchState, free: boolean, closed: boolean): CallsView {
+export function callsView(m: LiveMatchState, closed: boolean): CallsView {
   const side = m.userSide,
     call = openCall(m, side),
     wait = Math.ceil(callWait(m, side)),
@@ -24,7 +24,7 @@ export function callsView(m: LiveMatchState, free: boolean, closed: boolean): Ca
   return {
     shut,
     wait: shut ? 0 : wait,
-    options: callOptions(m, side, free).map((o) => {
+    options: callOptions(m, side).map((o) => {
       // Enquanto o time cumpre, o botão guarda o nome da chamada que saiu; depois volta a oferecer a próxima.
       const on = !shut && wait > 0 && call!.call === o.call && call!.planted === planted && (!o.wanted || call!.site === o.wanted);
       return { ...o, on, name: callName(on ? call! : { side, call: o.call, planted, ...callTarget(m, side, o.call, o.wanted) }), hint: shut ? null : callHint(m, o), ready: !shut && (!wait || o.call === "SAVE") };

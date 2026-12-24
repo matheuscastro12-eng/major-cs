@@ -35,6 +35,8 @@ export interface DirectorUnit {
   knife?: boolean;
   /** Com a cabeça dentro da fumaça: pelos olhos dele a tela fica toda branca. */
   smoked?: boolean;
+  /** Rival numa partida contra gente: conta como alvo de quem está na tela, mas a câmera não vai até ele. */
+  guest?: boolean;
 }
 
 export interface DirectorInput {
@@ -62,9 +64,21 @@ export interface DirectorInput {
   utility?: readonly Point3[];
   /** Chamada do banco, ou alguém que caiu nela: `id` novo pede a tela para este jogador. */
   call?: { id: string; index: number; reason: string } | null;
+  /** O lado de quem está jogando. A partida é contada pelos olhos dele; sem isto a câmera não torce para ninguém. */
+  own?: Side;
+  /** Quem vai decidir o round em instantes: a tela é dele até o lance acabar. */
+  spotlight?: Spotlight | null;
   xray?: boolean;
   /** Largura sobre altura da tela. */
   aspect?: number;
+}
+
+export interface Spotlight {
+  index: number;
+  /** O replay, visto de fora. */
+  outside?: boolean;
+  /** Onde quem faz e quem cai vão estar no instante do lance. O replay já sabe, e a câmera se põe para ele. */
+  pair?: { star: Point3; victim: number; fall: Point3 } | null;
 }
 
 export interface CinematicCamera { position: Point3; target: Point3; fov: number }
@@ -107,16 +121,25 @@ const ALOFT_M = 1.6;
 const CRANE = { back: 6.4, up: 3.95 };
 /** Fora do eixo das costas, para ver a arma e o que há na frente dele. */
 const CHASE_SIDES = [0.42, -0.42, 0.12, 0.85, -0.85];
-/** A queda do jogador filmado fica na tela antes do corte para quem o matou. */
+/** A queda do jogador filmado fica na tela antes do corte para quem o matou. Pelos olhos dele, só o bastante para entender que caiu. */
 export const DEATH_HOLD_SECONDS = 1.3;
+export const POV_FALL_SECONDS = 0.7;
+/** Quanto a tela prefere o time de quem joga. Menos que um duelo: o lance do rival ainda aparece quando nada nosso acontece. */
+const OWN_LEAN = 12;
+/** Um dos nossos a menos disto de trocar tiro já é ação. */
+const SOON_SECONDS = 1.4;
+/** Lados da câmera do replay em volta de quem está em primeiro plano, do melhor para o pior. */
+const STAGE_SIDES = [0.42, -0.42, 0.24, -0.24, 0.66, -0.66, 0.95, -0.95];
 /** Abaixo desta nota ninguém está em ação: o plano cansa mais cedo. */
 const CALM = 26;
 const BODY_M = 1.8;
 /** Além disto um plano cansa, mesmo sem nada melhor. */
 const TIRED_SECONDS = 8.5;
 /** Nem um abate corta antes disto, a não ser a morte de quem está na tela. */
-const FLASH_CUT_SECONDS = 0.7;
+const FLASH_CUT_SECONDS = 1;
 const HOT_SECONDS = 1.5;
+/** O plant leva três segundos: a câmera chega no meio dele sem atropelar o plano que estava no ar. */
+const HANDS_SECONDS = 1.6;
 const DUEL_M = 28;
 const CLOSE_M = 12;
 /** Quem está a esta distância da granada já faz parte da entrada. */
@@ -132,12 +155,17 @@ const DECISIVE = 34;
 /** Parede a menos disto na linha dos olhos enche a tela: na calmaria, quem está de cara para ela perde `WALL_COST`. */
 const WALL_M = 2.5;
 const WALL_COST = 12;
-/** O plano atual só dá lugar a um duelo que vai começar depois disto. */
-const ANTICIPATE_SECONDS = 1.1;
+/** O plano atual só dá lugar a um duelo que vai começar depois disto. Quem acabou de chegar a uma tela nova precisa de tempo para entendê-la. */
+const ANTICIPATE_SECONDS = 2.2;
+/** Com o tiro a menos de `SOON_SECONDS`, basta isto: perder o duelo é pior que um plano curto. */
+const HURRY_SECONDS = 1.1;
 
 type Kind = DirectorSnapshot['shot'];
-interface Choice { index: number; score: number; reason: string }
+/** `score` é o que está acontecendo com ele; `pull`, o que a câmera faz com isso, já com a preferência pelo nosso time. */
+interface Choice { index: number; score: number; pull: number; reason: string }
 
+/** Vivo, e a câmera pode ir até ele. */
+const open = (u: DirectorUnit | undefined): u is DirectorUnit => Boolean(u?.alive && !u.guest);
 const flat = (a: Point3, b: Point3) => Math.hypot(a.x - b.x, a.z - b.z);
 const far = (a: Point3, b: Point3) => Math.hypot(a.x - b.x, (a.y - b.y) * 2, a.z - b.z);
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -202,6 +230,10 @@ export class BroadcastDirector {
   private readonly arm = { yaw: new AngleSpring(), side: 0, sideGoal: 0, length: 0, limit: Infinity, checked: -99, tight: 0 };
   /** O braço não cabe em lado nenhum: o plano acabou. */
   private cramped = false;
+  /** O plano no ar é o do lance decisivo. */
+  private shining = false;
+  /** Câmera do replay: segue `on`, sempre virada para `yaw`, com a mira `ahead` à frente e `rise` acima dele. */
+  private staged: { on: number; ahead: number; rise: number } | null = null;
   /** Segundos com a lente na fumaça, ou com o jogador da câmera de ombro dentro dela. */
   private fogged = 0;
   private pivot: Point3 = { x: 0, y: 0, z: 0 };
@@ -259,6 +291,7 @@ export class BroadcastDirector {
 
     if (this.kind === null) {
       if (input.phase === 'setup' && input.elapsedSec < ROLLOUT_SECONDS) this.openRound(input);
+      if (this.kind === null && input.spotlight && input.units[input.spotlight.index]?.alive) this.shine(input, input.spotlight);
       if (this.kind === null) this.next(input);
     } else this.direct(input, news);
     this.track(input);
@@ -283,22 +316,27 @@ export class BroadcastDirector {
   // ── Corte ──
 
   private direct(input: DirectorInput, news: DirectorInput['kills']): void {
-    const { units } = input;
+    const { units, own, spotlight } = input;
     const hot = (i: number) => this.now - (this.lastShot[i] ?? -99) < HOT_SECONDS;
     const indexOf = (id: string) => units.findIndex((u) => u.id === id);
 
-    // 1. Abate: a tela é de quem matou, na hora.
+    // O lance que decide o round: a câmera chega antes dele, e nada a tira de lá.
+    if (spotlight && units[spotlight.index]?.alive) return this.shine(input, spotlight);
+
+    // 1. Abate: a tela é de quem matou, na hora. O do rival só interessa a quem viu o seu cair, e se nenhum dos nossos está brigando.
+    const fighting = own !== undefined && units.some((u, i) => open(u) && u.side === own && (hot(i) || input.contacts?.some((c) => c.in < SOON_SECONDS && (c.tr === i || c.ct === i))));
     for (const k of news) {
       const killer = indexOf(k.killerId);
-      if (killer >= 0 && units[killer].alive) this.pending = { index: killer, until: this.now + DEATH_HOLD_SECONDS + 0.4 };
+      if (own && units[killer]?.side !== own && (fighting || k.victimId !== units[this.focus]?.id)) continue;
+      if (open(units[killer])) this.pending = { index: killer, until: this.now + DEATH_HOLD_SECONDS + 0.4 };
     }
-    const lost = this.focus >= 0 && !units[this.focus]?.alive;
-    if (lost && this.kind !== 'POV') {
+    const lost = this.focus >= 0 && !open(units[this.focus]);
+    if (lost) {
       // A queda é o plano: fica até o corpo assentar.
       this.fellAt ??= this.now;
-      if (this.now - this.fellAt < DEATH_HOLD_SECONDS) return;
+      if (this.now - this.fellAt < (this.kind === 'POV' ? POV_FALL_SECONDS : DEATH_HOLD_SECONDS)) return;
     }
-    if (this.pending && (this.pending.until < this.now || !units[this.pending.index]?.alive)) this.pending = null;
+    if (this.pending && (this.pending.until < this.now || !open(units[this.pending.index]))) this.pending = null;
     if (this.pending) {
       const { index } = this.pending;
       const watching = this.kind === 'POV' && this.focus === index;
@@ -326,19 +364,19 @@ export class BroadcastDirector {
     // 3. Tiroteio à queima-roupa não espera o plano acabar.
     if (this.age >= 1) {
       const busy = (this.kind === 'POV' || this.kind === 'CHASE') && hot(this.focus);
-      const brawl = busy ? undefined : input.shots.find(([a, b]) => units[a]?.alive && units[b] && a !== this.focus && b !== this.focus && far(units[a].at, units[b].at) < CLOSE_M * this.metre);
+      const brawl = busy ? undefined : input.shots.find(([a, b]) => open(units[a]) && units[b] && a !== this.focus && b !== this.focus && far(units[a].at, units[b].at) < CLOSE_M * this.metre);
       if (brawl) return this.cutToPlayer(input, brawl[0], `${units[brawl[0]].nick} em duelo à queima-roupa`);
     }
 
     // A câmera chega antes do tiro: corta para quem está abrindo o ângulo.
-    if (this.age >= ANTICIPATE_SECONDS && !hot(this.focus) && !input.contacts?.some((c) => c.tr === this.focus || c.ct === this.focus)) {
+    if (this.age >= HURRY_SECONDS && !hot(this.focus) && !input.contacts?.some((c) => c.tr === this.focus || c.ct === this.focus)) {
       const peek = this.peeker(input);
-      if (peek) return this.cutToPlayer(input, peek.index, peek.reason);
+      if (peek && (this.age >= ANTICIPATE_SECONDS || peek.in < SOON_SECONDS)) return this.cutToPlayer(input, peek.index, peek.reason);
     }
 
     // A chamada do banco vira imagem: a tela vai para quem cumpre a ordem. No meio de um tiroteio, espera ele acabar.
     const { call } = input;
-    if (call && call.id !== this.callSeen && units[call.index]?.alive && !hot(this.focus)) {
+    if (call && call.id !== this.callSeen && open(units[call.index]) && !hot(this.focus)) {
       this.callSeen = call.id;
       if (this.cutToChase(input, call.index, call.reason) || this.cutToCorner(input, call.index, call.reason)) return;
       return this.cutToPlayer(input, call.index, call.reason);
@@ -346,7 +384,7 @@ export class BroadcastDirector {
 
     // Plant e defuse são o round: a câmera de fora mostra o jogador agachado na bomba, uma vez por tentativa.
     const hands = this.handsOnBomb(input);
-    if (hands !== this.handsSeen && !hot(this.focus) && this.age >= FLASH_CUT_SECONDS) {
+    if (hands !== this.handsSeen && !hot(this.focus) && this.age >= (hands >= 0 ? HANDS_SECONDS : 0)) {
       this.handsSeen = hands;
       if (hands >= 0) {
         const reason = `${units[hands].nick} ${input.planting ? 'plantando' : 'desarmando'}`;
@@ -374,12 +412,70 @@ export class BroadcastDirector {
     if (!best) return;
     if (this.kind === 'POV') {
       const current = this.score(input, this.focus);
-      const better = best.index !== this.focus && best.score > current.score + MARGIN;
+      const better = best.index !== this.focus && best.pull > current.pull + MARGIN;
       // Corredor vazio na tela cansa logo: a câmera de fora mostra quem está correndo.
       if (!better && current.score >= CALM && this.age < TIRED_SECONDS) return;
     } else if (this.kind === 'CHASE' && hot(this.focus) && this.age < TIRED_SECONDS) return;
     else if (best.score < CALM && this.age < TIRED_SECONDS * 0.6) return;
     this.next(input);
+  }
+
+  /** A tela é de quem decide: pelos olhos dele, ou de fora quando é replay. Um corte só. */
+  private shine(input: DirectorInput, { index, outside, pair }: Spotlight): void {
+    this.pending = null;
+    if (this.focus === index && (outside ? this.shining && (this.staged || !this.lostSight) : this.kind === 'POV')) return;
+    const reason = 'Lance decisivo';
+    if (outside && !(this.shining && this.focus === index && this.kind === 'POV')
+      && ((pair && this.stage(input, index, reason, pair)) || this.cutToChase(input, index, reason) || this.cutToCorner(input, index, reason))) this.shining = true;
+    else {
+      this.cutToPlayer(input, index, reason);
+      this.shining = true;
+    }
+  }
+
+  /**
+   * Põe a câmera onde os dois vão aparecer no instante do lance: por cima do ombro de quem atira ou, sem espaço ali, por
+   * cima do ombro de quem cai.
+   */
+  private stage(input: DirectorInput, index: number, reason: string, { star, victim, fall }: NonNullable<Spotlight['pair']>): boolean {
+    const m = this.metre;
+    const chest = (p: Point3) => ({ x: p.x, y: p.y + 1.2 * m, z: p.z });
+    const turn = Math.atan2(fall.x - star.x, fall.z - star.z);
+    const gap = Math.max(1e-6, flat(star, fall));
+    const ahead = clamp(gap * 0.3, 1.7 * m, 5 * m);
+    let best: { on: number; yaw: number; side: number; length: number; rise: number; value: number } | null = null;
+    for (const [k, [on, at, other, yaw]] of ([[index, star, fall, turn], [victim, fall, star, turn + Math.PI]] as const).entries()) {
+      const rise = 1.3 * m + (other.y - at.y) * Math.min(1, ahead / gap);
+      const aim = { x: at.x + Math.sin(yaw) * ahead, y: at.y + rise, z: at.z + Math.cos(yaw) * ahead };
+      for (const [n, side] of STAGE_SIDES.entries()) {
+        const { head, tip, full } = this.armTip(at, 0, yaw + side);
+        const length = this.reach(head, tip, full, false);
+        const value = length / full - n * 0.05 - k * 0.45;
+        if (length < CHASE.least || (best && value <= best.value)) continue;
+        const t = length / full;
+        const lens = { x: head.x + (tip.x - head.x) * t, y: head.y + (tip.y - head.y) * t, z: head.z + (tip.z - head.z) * t };
+        const view = { position: lens, target: aim, fov: CHASE.fov };
+        if (![star, fall].every((p) => frameOf(view, p, m, this.aspect).inside && this.sees(lens, chest(p)) && this.clear(lens, chest(p)))) continue;
+        best = { on, yaw, side, length, rise, value };
+      }
+    }
+    if (!best || !input.units[best.on]) return false;
+    const { on, yaw, side, length, rise } = best;
+    this.arm.yaw.snap(yaw);
+    Object.assign(this.arm, { side, sideGoal: side, length, limit: Infinity, checked: this.now, tight: 0 });
+    this.pivot = { ...input.units[on].at };
+    this.fov = CHASE.fov;
+    this.cut('CHASE', input, index, `3ª pessoa ${input.units[index].nick}`, reason, 4.2);
+    this.staged = { on, ahead, rise };
+    this.aim = this.stageAim(input.units[on].at);
+    this.aimSpeed = { x: 0, y: 0, z: 0 };
+    this.poseArm(0);
+    return true;
+  }
+
+  private stageAim(at: Point3): Point3 {
+    const { ahead, rise } = this.staged!;
+    return { x: at.x + Math.sin(this.arm.yaw.value) * ahead, y: at.y + rise, z: at.z + Math.cos(this.arm.yaw.value) * ahead };
   }
 
   /** Parede na lente ou foco fora do quadro por tempo demais. */
@@ -416,7 +512,7 @@ export class BroadcastDirector {
   private entryMan(units: DirectorInput['units']): number {
     let [man, least] = [-1, ENTRY_M * this.metre];
     units.forEach((u, i) => {
-      if (!this.utilityAt || !u.alive || u.side !== 'TR') return;
+      if (!this.utilityAt || !open(u) || u.side !== 'TR') return;
       const d = far(u.at, this.utilityAt);
       if (!units.some((o, j) => j !== i && o.alive && o.side === 'TR' && far(o.at, u.at) < CROWD_M * this.metre)) return;
       if (d < least) [man, least] = [i, d];
@@ -432,6 +528,8 @@ export class BroadcastDirector {
     this.hold = hold;
     this.blocked = 0;
     this.cramped = false;
+    this.shining = false;
+    this.staged = null;
     this.fogged = 0;
     this.fellAt = null;
     this.povs = kind === 'POV' ? this.povs + 1 : 0;
@@ -461,7 +559,9 @@ export class BroadcastDirector {
   }
 
   private openRound(input: DirectorInput): void {
-    const runners = input.units.map((u, i) => ({ u, i })).filter(({ u }) => u.alive && u.side === 'TR');
+    // A saída que aparece é a do time de quem joga.
+    const side = input.own ?? (input.units.some((u) => u.guest && u.side === 'TR') ? 'CT' : 'TR');
+    const runners = input.units.map((u, i) => ({ u, i })).filter(({ u }) => open(u) && u.side === side);
     if (!runners.length) return;
     const mid = this.centroid(runners.map(({ u }) => u.at));
     // O homem do meio do grupo: a câmera segue gente, não um ponto vazio.
@@ -552,9 +652,10 @@ export class BroadcastDirector {
   private trackArm(input: DirectorInput): void {
     const { dt } = input;
     const { arm, pivot } = this;
-    const u = input.units[this.focus];
+    const { staged } = this;
+    const u = input.units[staged?.on ?? this.focus];
     const crane = this.kind === 'ROLLOUT' ? 1 - ease(clamp(this.age / (ROLLOUT_SECONDS * 0.85), 0, 1)) : 0;
-    if (u.alive && u.yaw !== undefined) arm.yaw.step(u.yaw, 0.75, dt);
+    if (!staged && u.alive && u.yaw !== undefined) arm.yaw.step(u.yaw, 0.75, dt);
     // Troca de lado em arco, como o operador que passa para o outro ombro.
     arm.side += (arm.sideGoal - arm.side) * (1 - Math.exp(-7 * dt));
     // Segue o pé com um fio de atraso; degrau de escada não balança a câmera.
@@ -573,7 +674,7 @@ export class BroadcastDirector {
     // Encolhe rápido para não entrar na parede; estica devagar.
     arm.length = room < arm.length ? Math.max(room, arm.length - 16 * dt) : arm.length + (Math.min(room, full) - arm.length) * (1 - Math.exp(-2.6 * dt));
     this.poseArm(crane);
-    if (this.kind !== 'CHASE') return;
+    if (this.kind !== 'CHASE' || staged) return;
     // Parede no ombro: o corpo encheria a tela. Primeiro o outro lado; sem lado livre, o plano acabou.
     // Olha meio segundo à frente: a parede que vem aí já conta, antes de o braço encolher até a nuca.
     const ahead = this.ahead(u);
@@ -615,25 +716,26 @@ export class BroadcastDirector {
 
   /** Quem abre o primeiro contato: entrada ou AWP mais perto de um inimigo; sem eles, quem estiver mais perto. */
   private opener({ units, shots }: DirectorInput): number {
-    const shooter = shots.find(([a]) => units[a]?.alive);
+    const shooter = shots.find(([a]) => open(units[a]));
     if (shooter) return shooter[0];
     let best = -1;
     let least = Infinity;
     units.forEach((u, i) => {
-      if (!u.alive) return;
+      if (!open(u)) return;
       const d = (this.nearestEnemy(units, i).distance / (u.role === 'ENTRY' || u.role === 'AWP' ? 1.8 : 1)) * (this.walled(u) ? 2 : 1);
       if (d < least) [best, least] = [i, d];
     });
     return best;
   }
 
-  /** No contato que está para estourar, quem abre: o que se mexe. O parado só espera a cabeça aparecer. */
-  private peeker({ units, contacts = [] }: DirectorInput): { index: number; reason: string } | null {
+  /** No contato que está para estourar, o nosso: ganhando ou perdendo, é dele que a partida fala. Sem torcida, quem abre, que é o que se mexe. */
+  private peeker({ units, contacts = [], own }: DirectorInput): { index: number; in: number; reason: string } | null {
     const next = contacts.filter((c) => units[c.tr]?.alive && units[c.ct]?.alive).sort((a, b) => a.in - b.in)[0];
     if (!next) return null;
-    const lead = next.star ?? ((units[next.tr].speed ?? 1) >= (units[next.ct].speed ?? 0) ? next.tr : next.ct);
+    const star = own ? (own === 'TR' ? next.tr : next.ct) : next.star ?? ((units[next.tr].speed ?? 1) >= (units[next.ct].speed ?? 0) ? next.tr : next.ct);
+    const lead = open(units[star]) ? star : star === next.tr ? next.ct : next.tr;
     const [index, foe] = [lead, lead === next.tr ? next.ct : next.tr];
-    return { index, reason: `${units[index].nick} abre o ângulo contra ${units[foe].nick}` };
+    return { index, in: next.in, reason: `${units[index].nick} abre o ângulo contra ${units[foe].nick}` };
   }
 
   // ── Pontuação ──
@@ -652,9 +754,11 @@ export class BroadcastDirector {
   private score(input: DirectorInput, i: number): Choice {
     const { units } = input;
     const u = units[i];
-    if (!u?.alive) return { index: i, score: -1, reason: '' };
+    if (!open(u)) return { index: i, score: -1, pull: -1, reason: '' };
+    const mine = input.own === u.side, rival = input.own !== undefined && !mine;
     let score = u.role === 'ENTRY' ? 5 : u.role === 'AWP' ? 4 : 0;
-    let reason = `Acompanhando ${u.nick}`;
+    // Nada acontecendo com ele: sem motivo para dar.
+    let reason = '';
     let weight = 0;
     const add = (value: number, why: string) => {
       score += value;
@@ -668,25 +772,27 @@ export class BroadcastDirector {
       else add(near * 14, `${u.nick} perto do contato`);
     }
     const contact = input.contacts?.find((c) => c.tr === i || c.ct === i);
-    if (contact) add(contact.star === i ? 40 : 30, `${u.nick} abre o ângulo contra ${units[contact.tr === i ? contact.ct : contact.tr]?.nick}`);
+    if (contact) add(mine || (!rival && contact.star === i) ? 40 : 30, `${u.nick} abre o ângulo contra ${units[contact.tr === i ? contact.ct : contact.tr]?.nick}`);
     add(fade(this.lastShot[i], 2.4) * 46, `${u.nick} trocando tiro`);
     add(fade(this.lastHit[i], 2) * 16, `${u.nick} sob fogo`);
-    if (input.clutchId === u.id) add(34, `Clutch de ${u.nick}`);
-    if (input.planting && u.side === 'TR' && u.hasC4) add(52, `${u.nick} plantando`);
+    // O último deles é a caça dos nossos: o drama está em quem procura.
+    if (input.clutchId === u.id) add(rival ? 16 : 34, `Clutch de ${u.nick}`);
+    if (input.planting && u.side === 'TR' && u.hasC4) add(rival ? 30 : 52, `${u.nick} plantando`);
     if (input.defusing && this.handsOnBomb(input) === i) add(56, `${u.nick} desarmando`);
     if (input.phase === 'execute' && u.side === 'TR') score += clamp(1 - flat(u.at, input.bombAt) / (30 * this.metre), 0, 1) * 10;
     if (input.phase === 'postplant') score += clamp(1 - flat(u.at, input.bombAt) / (30 * this.metre), 0, 1) * 8;
     // Quem está na fumaça só ganha a tela quando não sobra mais ninguém.
-    return { index: i, score: u.smoked ? score * 0.2 : score, reason };
+    if (u.smoked) score *= 0.2;
+    return { index: i, score, pull: score + (mine ? OWN_LEAN : 0), reason };
   }
 
   /** Quem planta ou desarma agora. -1 sem ninguém. */
   private handsOnBomb({ units, planting, defusing, defuserId, bombAt }: DirectorInput): number {
-    if (planting) return units.findIndex((u) => u.alive && u.side === 'TR' && u.hasC4);
+    if (planting) return units.findIndex((u) => open(u) && u.side === 'TR' && u.hasC4);
     if (!defusing) return -1;
-    if (defuserId) return units.findIndex((u) => u.alive && u.id === defuserId);
+    if (defuserId) return units.findIndex((u) => open(u) && u.id === defuserId);
     let best = -1;
-    units.forEach((u, i) => { if (u.alive && u.side === 'CT' && (best < 0 || flat(u.at, bombAt) < flat(units[best].at, bombAt))) best = i; });
+    units.forEach((u, i) => { if (open(u) && u.side === 'CT' && (best < 0 || flat(u.at, bombAt) < flat(units[best].at, bombAt))) best = i; });
     return best;
   }
 
@@ -703,9 +809,10 @@ export class BroadcastDirector {
       if (c.score < 0 || c.score >= DECISIVE) return c;
       const tired = clamp(((this.airtime[c.index] ?? 0) - FAIR_SHARE) * 4, 0, 24);
       const wall = this.walled(input.units[c.index]) ? WALL_COST : 0;
-      return { ...c, score: clamp(c.score + clamp((input.units[c.index].speed ?? 0) / 5, 0, 1) * 9 - tired - wall, 0, DECISIVE) };
+      const score = clamp(c.score + clamp((input.units[c.index].speed ?? 0) / 5, 0, 1) * 9 - tired - wall, 0, DECISIVE);
+      return { ...c, score, pull: c.pull + score - c.score };
     };
-    return input.units.map((_, i) => rotate(this.score(input, i))).filter((c) => c.score >= 0).sort((a, b) => b.score - a.score || a.index - b.index);
+    return input.units.map((_, i) => rotate(this.score(input, i))).filter((c) => c.score >= 0).sort((a, b) => b.pull - a.pull || a.index - b.index);
   }
 
   // ── Câmera de canto ──
@@ -815,7 +922,7 @@ export class BroadcastDirector {
     let goal: Point3;
     if (arm) {
       this.trackArm(input);
-      goal = this.chaseAim(focus, input.units, this.kind === 'ROLLOUT');
+      goal = this.staged ? this.stageAim(this.pivot) : this.chaseAim(focus, input.units, this.kind === 'ROLLOUT');
     } else {
       const centre = this.actionCentre(input, this.focus);
       goal = { x: centre.x, y: centre.y + 1.1 * this.metre, z: centre.z };

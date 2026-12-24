@@ -1,13 +1,17 @@
 // Cliente do PvP para o navegador. Cuida de conexão, reconexão, sinal de vida e da queda para Arena ou Squad Battles
-// quando não há servidor ou adversário. O servidor manda só o que mudou; daqui a partida sai sempre inteira.
+// quando não há servidor ou adversário. O servidor manda só o que mudou; daqui a partida sai sempre inteira, com o round
+// gravado do lado e no compasso do servidor, chegue a rede como chegar.
 import type { BuyType, LiveQuickCall, MapId, TeamStyle } from '../../types.ts';
 import { nearestCommunity } from './arena.ts';
 import type { ArenaCredentials, ArenaOpponent } from './arena.ts';
 import { createUtArenaClient } from './arenaClient.ts';
 import type { ArenaClientOptions, UtArenaClient } from './arenaClient.ts';
 import { applyPatch } from './delta.ts';
-import { DEFAULT_UT_SERVER_PORT } from './protocol.ts';
+import { Pacer } from './pacer.ts';
+import { DEFAULT_UT_SERVER_PORT, PROTOCOL } from './protocol.ts';
 import type { ClientMessage, OnlineClub, OnlineErrorCode, OnlineMatchResult, OnlineOpponent, ServerMessage } from './protocol.ts';
+import { SAMPLE_RATE, TapeReader } from './tape.ts';
+import type { TapePacket } from './tape.ts';
 import type { UtSquadBattle } from './types.ts';
 
 export type { ArenaResponse, UtArenaClient } from './arenaClient.ts';
@@ -36,7 +40,8 @@ export interface OnlineCallbacks {
   onFreezeAck?(ack: Message<'FREEZE_ACK'>): void;
   onOpponentReady?(round: number): void;
   onMatchState?(state: Message<'MATCH_STATE'>): void;
-  onQuickCallAck?(call: LiveQuickCall, round: number): void;
+  /** O time ouviu a chamada. site é o bomb que ela mexe. Chega na hora, antes de a tela mostrar o time cumprindo. */
+  onQuickCallAck?(call: LiveQuickCall, round: number, site: 'A' | 'B' | null): void;
   onTimeoutStart?(timeout: Message<'TIMEOUT_START'>): void;
   onTimeoutEnd?(): void;
   /** graceSeconds: quanto o rival ainda tem para voltar antes de perder. */
@@ -81,7 +86,10 @@ export interface UtOnlineClient {
   resume(session: OnlineSession): void;
   banMap(mapId: MapId): void;
   decideFreeze(round: number, buyType: BuyType, planId: string | null, style?: TeamStyle): void;
-  quickCall(call: LiveQuickCall): void;
+  /** O que está marcado e ainda não foi confirmado. Vale se o tempo acabar. */
+  draftFreeze(round: number, planId: string | null, style: TeamStyle): void;
+  /** wanted: o bomb que o CT quer reforçar ou deixar de isca. Sem ele, o time escolhe. */
+  quickCall(call: LiveQuickCall, wanted?: 'A' | 'B'): void;
   requestTimeout(): void;
   resumeTimeout(planId?: string | null): void;
   /** Sai de vez. No meio da partida, conta como derrota. */
@@ -111,15 +119,23 @@ export function createUtOnlineClient(options: OnlineClientOptions): UtOnlineClie
     club, callbacks: on, fallbackBattles, connectTimeoutMs = 5000, queueTimeoutMs = 60_000, maxReconnects = 10, reconnectDelayMs = 500,
     pingMs = 10_000, silenceMs = 15_000,
   } = options;
-  const entry = { club, delta: true, ...(options.account ? { account: options.account } : {}) };
+  const entry = { protocol: PROTOCOL, club, delta: true, ...(options.account ? { account: options.account } : {}) };
   let status: OnlineStatus = 'IDLE';
   let session: OnlineSession | null = null;
   let socket: WebSocket | null = null;
   let attempts = 0;
   /** Última partida recebida, base do próximo delta. */
-  let state: Message<'MATCH_STATE'> | null = null;
-  /** O último delta não encaixou e o estado inteiro já foi pedido. */
+  let state: Omit<Message<'MATCH_STATE'>, 'tape'> | null = null;
+  /** O último pedaço não encaixou e o estado inteiro já foi pedido. */
   let resyncing = false;
+  /** O servidor manda o round gravado. Os de antes da versão 2 não mandam. */
+  let taped = false;
+  let reader = new TapeReader();
+  let pacer = new Pacer();
+  /** O que já chegou e espera a hora de aparecer, na ordem. */
+  const line: { due: number; show: () => void }[] = [];
+  let lastDue = 0;
+  let lineTimer: ReturnType<typeof setTimeout> | undefined;
   let heardAt = 0;
   /** Está na fila: uma queda agora volta para ela, em vez de desistir. */
   let searching = false;
@@ -143,6 +159,39 @@ export function createUtOnlineClient(options: OnlineClientOptions): UtOnlineClie
     if (socket?.readyState === 1) socket.send(JSON.stringify(message));
   };
 
+  // ─── A fila da tela ────────────────────────────────────────────────────────
+
+  function pump() {
+    clearTimeout(lineTimer);
+    while (line.length && line[0].due <= performance.now()) line.shift()!.show();
+    if (line.length) lineTimer = setTimeout(pump, line[0].due - performance.now());
+  }
+  /** Mostra agora tudo o que esperava. */
+  function flush() {
+    while (line.length) line.shift()!.show();
+  }
+  /** Mostra depois de tudo o que já está na fila, e não antes de `due`. */
+  function queue(show: () => void, due = 0) {
+    // A rede travou e entregou tudo junto: o que ficou para trás sai já, e a tela salta.
+    if (due && due < lastDue) {
+      flush();
+      lastDue = 0;
+    }
+    lastDue = Math.max(lastDue, due);
+    line.push({ due: lastDue, show });
+    if (line.length === 1) pump();
+  }
+  /** Conexão nova: nada do que veio pela outra serve de base. */
+  function forget() {
+    clearTimeout(lineTimer);
+    line.length = 0;
+    lastDue = 0;
+    state = null;
+    resyncing = false;
+    reader = new TapeReader();
+    pacer = new Pacer();
+  }
+
   /** Solta o socket atual: eventos atrasados dele são ignorados. */
   function drop() {
     const old = socket;
@@ -157,7 +206,7 @@ export function createUtOnlineClient(options: OnlineClientOptions): UtOnlineClie
   function stop(next: OnlineStatus) {
     clearTimers();
     searching = false;
-    state = null;
+    forget();
     drop();
     setStatus(next);
   }
@@ -173,12 +222,15 @@ export function createUtOnlineClient(options: OnlineClientOptions): UtOnlineClie
   function lost(opened: boolean) {
     clearTimeout(connectTimer);
     clearInterval(pingTimer);
+    // O fim da partida pode estar na fila: com ele na tela, não há para onde voltar.
+    flush();
+    if (status === 'FINISHED' || status === 'CLOSED') return;
     if (!session && !searching) return fallBack(opened ? 'CONNECTION_LOST' : 'SERVER_UNREACHABLE');
     // Quem só estava na fila não perde nada: melhor oferecer outra coisa logo.
     if (attempts >= (session ? maxReconnects : Math.min(QUEUE_RECONNECTS, maxReconnects))) return fallBack('CONNECTION_LOST');
     setStatus('RECONNECTING');
     const again: ClientMessage = session
-      ? { type: 'REJOIN', roomCode: session.roomCode, reconnectToken: session.token, delta: true } : { type: 'JOIN_QUEUE', ...entry };
+      ? { type: 'REJOIN', protocol: PROTOCOL, roomCode: session.roomCode, reconnectToken: session.token, delta: true } : { type: 'JOIN_QUEUE', ...entry };
     retryTimer = setTimeout(() => connect(again), Math.min(MAX_RECONNECT_DELAY_MS, reconnectDelayMs * 2 ** attempts));
     attempts++;
   }
@@ -186,8 +238,7 @@ export function createUtOnlineClient(options: OnlineClientOptions): UtOnlineClie
   function connect(first: ClientMessage) {
     clearTimers();
     drop();
-    state = null;
-    resyncing = false;
+    forget();
     let opened = false;
     let current: WebSocket;
     try {
@@ -242,6 +293,59 @@ export function createUtOnlineClient(options: OnlineClientOptions): UtOnlineClie
 
   function receive(message: ServerMessage) {
     switch (message.type) {
+      case 'MATCH_STATE': {
+        const { tape, ...rest } = message;
+        state = rest;
+        resyncing = false;
+        return advance(tape);
+      }
+      case 'DELTA':
+        if (!state || state.seq !== message.base) return resync();
+        state = { ...(message.patch ? applyPatch(state, message.patch) : state), seq: message.seq };
+        return advance(message.tape);
+      // Resposta a quem jogou: chega na hora, sem esperar a tela.
+      case 'QUICK_CALL_ACK': case 'ERROR': return handle(message);
+      default: return queue(() => handle(message));
+    }
+  }
+
+  /** Um pedido só: os envios seguintes também não vão encaixar até o estado inteiro chegar. */
+  function resync() {
+    if (!resyncing) send({ type: 'RESYNC' });
+    resyncing = true;
+  }
+
+  /** Emenda o pedaço do round que veio junto e marca a hora de mostrar a partida. */
+  function advance(tape?: TapePacket) {
+    const { match, phase } = state!;
+    let due = 0;
+    if (tape) {
+      const from = tape.from ? tape.at / SAMPLE_RATE : reader.t;
+      if (!reader.read(tape, match.units.map((u) => u.side), match.units.map((u) => u.weapon))) return resync();
+      if (tape.from) pacer = pacer.fork();
+      due = pacer.due(performance.now(), from, reader.t, match.speed);
+    }
+    // Round que abriu sem o primeiro quadro: espera por ele, em vez de mostrar dez bonecos sem lugar.
+    else if (taped && phase === 'LIVE' && reader.round !== match.round) return undefined;
+    const now = withTape(state!);
+    return queue(() => on.onMatchState?.(now), due);
+  }
+
+  /** A partida com o registro do round e o lugar de quem o jogador vê. */
+  function withTape(whole: NonNullable<typeof state>): Message<'MATCH_STATE'> {
+    const { match } = whole;
+    const { log, t, metre, round } = reader;
+    if (!log || round !== match.round) return whole;
+    const pace = pacer;
+    const units = match.units.map((u, i) => {
+      const pos = reader.place(i, t);
+      return pos ? { ...u, pos } : { ...u, unseen: true };
+    });
+    return { ...whole, match: { ...match, units, tape: { log, metre, at: (now) => pace.at(now) } } };
+  }
+
+  function handle(message: ServerMessage) {
+    switch (message.type) {
       case 'QUEUED':
         searching = true;
         setStatus('QUEUED');
@@ -260,6 +364,7 @@ export function createUtOnlineClient(options: OnlineClientOptions): UtOnlineClie
       case 'ROOM_JOINED':
         clearTimeout(queueTimer);
         searching = false;
+        taped = (message.protocol ?? 1) >= 2;
         attempts = 0;
         session = { roomCode: message.roomCode, token: message.reconnectToken ?? message.token };
         setStatus('PLAYING');
@@ -268,21 +373,7 @@ export function createUtOnlineClient(options: OnlineClientOptions): UtOnlineClie
       case 'FREEZE_START': return on.onFreezeStart?.(message);
       case 'FREEZE_ACK': return on.onFreezeAck?.(message);
       case 'OPPONENT_READY': return on.onOpponentReady?.(message.round);
-      case 'MATCH_STATE':
-        state = message;
-        resyncing = false;
-        return on.onMatchState?.(message);
-      case 'DELTA': {
-        if (!state || state.seq !== message.base) {
-          // Um pedido só: os deltas seguintes também não vão encaixar até o estado inteiro chegar.
-          if (!resyncing) send({ type: 'RESYNC' });
-          resyncing = true;
-          return undefined;
-        }
-        state = { ...applyPatch(state, message.patch), seq: message.seq };
-        return on.onMatchState?.(state);
-      }
-      case 'QUICK_CALL_ACK': return on.onQuickCallAck?.(message.call, message.round);
+      case 'QUICK_CALL_ACK': return on.onQuickCallAck?.(message.call, message.round, message.site ?? null);
       case 'TIMEOUT_START': return on.onTimeoutStart?.(message);
       case 'TIMEOUT_END': return on.onTimeoutEnd?.();
       case 'OPPONENT_DISCONNECTED': return on.onOpponentConnection?.(false, message.graceSeconds);
@@ -300,8 +391,7 @@ export function createUtOnlineClient(options: OnlineClientOptions): UtOnlineClie
         // Entrada recusada: volta ao começo para o jogador tentar outra sala.
         if (status === 'CONNECTING' || (status === 'RECONNECTING' && !session)) stop('IDLE');
         return on.onError?.(message.code, message.message);
-      case 'QUEUE_LEFT':
-      case 'PONG':
+      default:
         return undefined;
     }
   }
@@ -325,11 +415,12 @@ export function createUtOnlineClient(options: OnlineClientOptions): UtOnlineClie
       session = saved;
       attempts = 0;
       setStatus('RECONNECTING');
-      connect({ type: 'REJOIN', roomCode: saved.roomCode, reconnectToken: saved.token, delta: true });
+      connect({ type: 'REJOIN', protocol: PROTOCOL, roomCode: saved.roomCode, reconnectToken: saved.token, delta: true });
     },
     banMap: (mapId) => send({ type: 'VETO_BAN', mapId }),
     decideFreeze: (round, buyType, planId, style) => send({ type: 'FREEZE_DECISION', round, buyType, planId, ...(style && { style }) }),
-    quickCall: (call) => send({ type: 'QUICK_CALL', call }),
+    draftFreeze: (round, planId, style) => send({ type: 'FREEZE_DECISION', round, buyType: 'FULL', planId, style, draft: true }),
+    quickCall: (call, wanted) => send({ type: 'QUICK_CALL', call, ...(wanted && { wanted }) }),
     requestTimeout: () => send({ type: 'REQUEST_TIMEOUT' }),
     resumeTimeout: (planId = null) => send({ type: 'RESUME_TIMEOUT', planId }),
     leave: () => {

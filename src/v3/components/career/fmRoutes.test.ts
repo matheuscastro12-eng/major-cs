@@ -35,6 +35,7 @@ describe("endereços do Manager", () => {
       { id, playerId } = F.openTables(talk)[0];
     expect([id, playerId].map((x) => itemMissing(talk, parseFmHash(fmHref("mercado", x))))).toEqual([false, false]);
     expect(missing("staff", "9")).toBe(true);
+    expect([missing("staff", "folga"), missing("sala", "rival")]).toEqual([false, false]);
     expect(missing("hltv", "ranking")).toBe(false);
     expect(missing("hltv", "celular", "xx")).toBe(true);
     // Partida, time e jogador que o save não tem abrem a própria página, com o próprio aviso.
@@ -62,6 +63,7 @@ describe("endereços do Manager", () => {
     const stop = F.getAdvanceStops(s).find((x) => x.kind === "LINEUP")!;
     expect(stop).toBeDefined();
     expect(stopHref(s, stop)).toBe("#carreira/elenco");
-    expect(atStop(s, stop, fmHref("elenco", "qualquer"))).toBe(true);
+    // A ficha de um jogador não monta o quinteto.
+    expect(atStop(s, stop, fmHref("elenco", "qualquer"))).toBe(false);
   });
 });

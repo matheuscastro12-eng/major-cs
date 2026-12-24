@@ -206,8 +206,8 @@ export interface Report {
   shot(by: number, at: number): void;
 }
 
-/** O mundo da partida. `record` guarda os quadros de quem está assistindo. */
-export interface Stage { world: EngineWorld; ground: Ground; record?: boolean }
+/** O mundo da partida. `record` guarda os quadros de quem está assistindo; em número, quantos segundos o registro já nasce com lugar. */
+export interface Stage { world: EngineWorld; ground: Ground; record?: boolean | number }
 
 export const gunOf = (b: Bot): Gun => GUNS[b.gun];
 export const opposite = (b: Bot): Side => (b.side === 'TR' ? 'CT' : 'TR');

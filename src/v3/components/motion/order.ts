@@ -1,4 +1,5 @@
 import type { PageId } from "../career/fmRoutes";
+import type { Over } from "./over";
 import type { Order } from "./screen";
 
 const PAGES: readonly PageId[] = ["hub", "inbox", "calendario", "elenco", "tatica", "sala", "vestiario", "staff", "mercado", "olheiros", "diretoria", "hltv"];
@@ -14,4 +15,23 @@ export const ORDER: Order = {
   "solo/hltv": PORTAL,
   ut: ["elenco", "evolucoes", "totw", "online", "competitivo", "suico", "arena", "passe", "packs", "capsulas", "dmes", "mercado"],
   hltv: PORTAL,
+};
+
+/**
+ * O que abre por cima da página em que a pessoa está, em vez de tirá-la dela: ver um item, resolver e voltar.
+ * O que falta aqui é página. Regras em `over.ts`; quem desenha cada endereço da carreira é `career/CareerView.tsx`.
+ */
+export const OVER: Over = {
+  "carreira/elenco": "only",
+  "carreira/torneio": "any",
+  "carreira/resultado": "any",
+  // Jogador de fora. A mesa de negociação toma a tela, e leilão e empréstimo moram na lista do Mercado.
+  "carreira/mercado": (id) => (/^(mesa|disputa|cedido|teste)-/.test(id) ? null : "any"),
+  "carreira/inbox": "away",
+  "carreira/vestiario": "away",
+  "carreira/staff": "away",
+  "carreira/sala": "away",
+  "carreira/calendario": "away",
+  // O celular não é seção do portal: abre na mão de quem pediu.
+  "carreira/hltv": (id) => (/^celular(\/|$)/.test(id) ? "only" : null),
 };

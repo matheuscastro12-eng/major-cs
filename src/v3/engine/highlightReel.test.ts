@@ -2,7 +2,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { LiveMatchState, MapMeta, PlayerRole } from '../types.ts';
-import { advanceReel, nextRecording, prepareReel, REEL_STEP, skippedSeconds } from './highlightReel.ts';
+import { climaxOf, SPOT_BEFORE } from './climax.ts';
+import { advanceReel, climaxAhead, nextRecording, prepareReel, REEL_STEP, roundWeight, skippedSeconds } from './highlightReel.ts';
 import { createLiveMatchFromLineups, tickLiveMatch } from './liveMatch.ts';
 
 const ROLES: PlayerRole[] = ['IGL', 'AWP', 'ENTRY', 'LURKER', 'ANCHOR'];
@@ -100,4 +101,50 @@ describe('melhores momentos', () => {
     const m = { ...match(1), paused: true };
     expect(advanceReel(m, 10, sim)).toBe(m);
   });
+});
+
+describe('o que cada round merece', () => {
+  /** Os estados de cada round de uma partida, do começo ao fim. */
+  const rounds = (seed: number) => {
+    const all: LiveMatchState[][] = [[]];
+    for (let m = match(seed), n = 0; n < 60_000; n++) {
+      all[all.length - 1].push(m);
+      if (m.finished) break;
+      const next = sim(m, REEL_STEP);
+      if (next.round !== m.round) all.push([]);
+      m = next;
+    }
+    return all;
+  };
+
+  it('pistol, map point e o que decide a partida aparecem mais; round comum passa rápido', () => {
+    const all = rounds(4242);
+    expect(roundWeight(all[0])).toBe('BIG');
+    expect(roundWeight(all[all.length - 1])).toBe('BIG');
+    const plain = all.filter((r) => roundWeight(r) === 'PLAIN').length;
+    expect(plain).toBeGreaterThan(0);
+    expect(plain).toBeLessThan(all.length);
+  }, 60_000);
+
+  it('a tela sabe do lance que decide desde o começo do round, e o mostra com tempo de a câmera chegar', () => {
+    const [found, chased] = [new Map<number, number>(), new Map<number, number>()];
+    for (const seed of [4242, 77, 5]) {
+      let m = match(seed), into = 0;
+      for (let n = 0; n < 60_000 && !m.finished; n++) {
+        const next = advanceReel(m, 1, sim);
+        const climax = climaxAhead(next);
+        into = next.round === m.round ? into + 1 : 0;
+        if (climax) {
+          const id = seed * 100 + climax.round;
+          if (into === 1) found.set(id, climax.t);
+          if (Math.abs(next.roundElapsedSec - (climax.t - SPOT_BEFORE + 0.2)) < REEL_STEP) chased.set(id, climax.t);
+        }
+        if (next.roundPhase === 'ended' && m.roundPhase !== 'ended') expect(climaxOf(next)?.t).toBe(climax?.t);
+        m = next;
+      }
+    }
+    expect(found.size).toBeGreaterThan(3);
+    // Todo lance que a tela promete, ela mostra desde antes.
+    for (const [id, at] of found) if (at > SPOT_BEFORE) expect(chased.get(id), `round ${id}`).toBe(at);
+  }, 60_000);
 });
