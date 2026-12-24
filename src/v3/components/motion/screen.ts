@@ -1,0 +1,212 @@
+// Troca de tela: de onde para onde a pessoa foi, e o movimento que conta isso.
+import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
+import { calm, ms, token } from "./tokens";
+
+/** Do lado (abas vizinhas), para dentro (detalhe), para fora (voltar), entrando ou saindo da partida, ou sem movimento. */
+export type Move = "next" | "prev" | "in" | "out" | "scene" | "cut";
+const BACK: Record<Move, Move> = { next: "prev", prev: "next", in: "out", out: "in", scene: "scene", cut: "cut" };
+
+/**
+ * Ordem das telas irmãs, por endereço do pai: { carreira: ["hub", "inbox"], "carreira/hltv": [...] }. O que falta na lista é tela
+ * de dentro. Lista vazia: o que vem depois do endereço é um item da mesma tela (a carta aberta, o mapa), e nada se move.
+ */
+export type Order = Record<string, readonly string[]>;
+
+/** Do cartaz do site à central, e dela a um modo. */
+const FLOOR: Record<string, number> = { "": 0, hub: 1 };
+const floor = (mode: string) => FLOOR[mode] ?? 2;
+const steps = (hash: string) => hash.replace(/^#/, "").split("/").filter(Boolean);
+const modeOf = (hash: string) => steps(hash)[0] ?? "";
+
+/** Movimento de um endereço a outro, sem saber do histórico. */
+export function moveOf(order: Order, from: string, to: string): Move {
+  const a = steps(from), b = steps(to);
+  if (a[1] === "partida" || b[1] === "partida") return "scene";
+  if (modeOf(from) !== modeOf(to)) return floor(modeOf(to)) >= floor(modeOf(from)) ? "in" : "out";
+  for (let i = 1; i < 4; i++) {
+    const list = order[a.slice(0, i).join("/")];
+    if (list && !list.length) return "cut";
+    // "hub" e vazio são a primeira aba, com o nome que ela tiver.
+    const at = (s?: string) => (!list ? -1 : !s || (i === 1 && s === "hub") ? 0 : list.indexOf(s)),
+      [p, q] = [at(a[i]), at(b[i])];
+    if (p >= 0 && q >= 0) {
+      if (p === q) continue;
+      return q > p ? "next" : "prev";
+    }
+    if (a[i] === b[i]) continue;
+    return q >= 0 || !b[i] ? "out" : "in";
+  }
+  return "cut";
+}
+
+/** Rolagem da página e do painel. */
+type Top = [page: number, pane: number];
+/**
+ * Guarda o caminho feito. Voltar para a tela anterior, por link ou pelo navegador, faz o movimento ao contrário e
+ * devolve a rolagem de quando se saiu dela.
+ */
+export function trail(order: Order, start: string) {
+  const past: { hash: string; move: Move; top: Top }[] = [{ hash: start, move: "cut", top: [0, 0] }];
+  return (to: string, top: Top): { from: string; move: Move; top: Top | null } => {
+    const here = past[past.length - 1],
+      before = past[past.length - 2],
+      from = here.hash;
+    if (from === to) return { from, move: "cut", top: null };
+    if (before?.hash === to) {
+      past.pop();
+      return { from, move: BACK[here.move], top: before.top };
+    }
+    here.top = top;
+    const move = moveOf(order, from, to);
+    past.push({ hash: to, move, top: [0, 0] });
+    if (past.length > 60) past.shift();
+    return { from, move, top: null };
+  };
+}
+
+const FROM: Record<Exclude<Move, "scene" | "cut">, string> = {
+  next: "translateX(var(--m-side))",
+  prev: "translateX(calc(var(--m-side) * -1))",
+  in: "scale(var(--m-deep))",
+  out: "scale(calc(2 - var(--m-deep)))",
+};
+/** A tela nova chega no sentido do caminho. A velha já saiu: nada espera, e o que chegou já aceita clique. */
+export function arrive(screen: Element | null, move: Move) {
+  if (!screen || move === "scene" || move === "cut") return;
+  for (const old of screen.getAnimations()) if (old.id === "m-screen") old.cancel();
+  // Parte de 0,4: de zero, o primeiro quadro sai vazio e a troca pisca.
+  screen.animate([{ opacity: 0.4, transform: FROM[move] }, { opacity: 1, transform: "none" }], {
+    id: "m-screen", duration: ms(move === "in" || move === "out" ? "--m-move" : "--m-quick"), easing: token("--m-out"),
+  });
+}
+
+/** Quantas peças viajam de uma vez: mais que isto vira confusão. */
+const MOST = 3;
+const inView = (el: Element) => {
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
+};
+function travellers(root: Element): Map<string, HTMLElement> {
+  const found = new Map<string, HTMLElement>();
+  for (const el of root.querySelectorAll<HTMLElement>("[data-travel]")) {
+    const key = el.dataset.travel;
+    if (key && !found.has(key) && found.size < MOST && inView(el)) found.set(key, el);
+  }
+  return found;
+}
+/**
+ * Escudo, foto ou cartão que está nas duas telas vai de uma à outra: marque os dois com o mesmo `data-travel`.
+ * `from` é onde procurar na tela velha, `into` na nova. Sem par, sem suporte do navegador ou com movimento reduzido, só troca.
+ */
+export function travel(from: Element | null, into: () => Element | null, change: () => void) {
+  const old = from && "startViewTransition" in document && !calm() ? travellers(from) : null;
+  if (!old?.size) return change();
+  const keys = [...old.keys()],
+    named: HTMLElement[] = [],
+    name = (el: HTMLElement | undefined, i: number) => {
+      if (!el) return;
+      el.style.viewTransitionName = `m-${i}`;
+      named.push(el);
+    },
+    free = () => {
+      for (const el of named.splice(0)) el.style.viewTransitionName = "";
+    };
+  keys.forEach((key, i) => name(old.get(key), i));
+  const show = document.startViewTransition(() => {
+    free();
+    change();
+    const screen = into(),
+      now = screen && travellers(screen);
+    keys.forEach((key, i) => name(now?.get(key), i));
+  });
+  // Outra troca no meio do caminho encerra esta: a tela certa já está no lugar.
+  show.ready.catch(() => {});
+  void show.finished.finally(free);
+}
+
+/** Quem sai de cena com o próximo palco já montado marca isso com `data-screen-keep`: a troca é seca, porque nada mudou. */
+export const kept = () => typeof document !== "undefined" && !!document.querySelector("[data-screen-keep]");
+/** Da página para a partida e de volta: a página velha se desfaz por cima da nova, que já está viva embaixo. */
+function dissolve(page: HTMLElement | null, change: () => void) {
+  if (!page || !("startViewTransition" in document) || kept()) return change();
+  page.style.viewTransitionName = "m-page";
+  const show = document.startViewTransition(() => {
+    page.style.viewTransitionName = "";
+    change();
+  });
+  show.ready.catch(() => {});
+}
+
+/** O painel que troca de conteúdo (há um dentro do outro quando a tela tem abas próprias), e a tela inteira do modo. */
+const PANE = "[data-screen-in]", WHOLE = "[data-shell-in], [data-screen-in]";
+type Go = (to: string, also?: () => void) => void;
+/** A raiz da página, que sabe trocar de tela. */
+let turn: Go | null = null;
+/**
+ * Muda de tela e de estado no mesmo desenho: `go("#carreira/partida", () => set(next))`. Com `location.hash = …` a tela
+ * velha aparece por um quadro com o dado novo. Só em resposta a um toque ou a uma tecla, nunca dentro de um efeito.
+ */
+export const go: Go = (to, also) => {
+  if (!turn) {
+    also?.();
+    location.hash = to;
+    return;
+  }
+  if (to !== location.hash) history.pushState(null, "", to);
+  turn(to, also);
+};
+/** Endereço da página, com o movimento da troca junto. Um por página, na raiz. */
+export function useScreen(order: Order): string {
+  const [hash, route] = useState(location.hash);
+  useEffect(() => {
+    const walk = trail(order, location.hash);
+    // Quem chegou por tecla quer a tela, não o caminho até ela.
+    let hand = true,
+      touched: Element | null = null;
+    const key = () => void (hand = false),
+      down = (e: PointerEvent) => {
+        hand = true;
+        touched = e.target as Element;
+      };
+    turn = (to, also) => {
+      const pane = document.querySelector(PANE),
+        { from, move, top } = walk(to, [window.scrollY, pane?.scrollTop ?? 0]),
+        whole = modeOf(from) !== modeOf(to),
+        // Aba de dentro da mesma página: o título e as abas ficam, só o miolo troca.
+        inside = !whole && steps(from)[1] === steps(to)[1],
+        next = () => (inside ? [...document.querySelectorAll(PANE)].pop() : document.querySelector(whole ? WHOLE : PANE)) ?? null;
+      const change = () => {
+        flushSync(() => {
+          also?.();
+          route(to);
+        });
+        window.scrollTo(0, top?.[0] ?? 0);
+        if (top) {
+          document.querySelector(PANE)?.scrollTo(0, top[1]);
+          // Na volta, o foco vai ao link que levou à tela de onde se saiu.
+          if (document.activeElement === document.body)
+            document.querySelector<HTMLElement>(`${PANE} a[href=${JSON.stringify(from)}]`)?.focus({ preventScroll: true });
+        }
+        if (hand) arrive(next(), move);
+      };
+      if (move === "scene") dissolve(document.querySelector<HTMLElement>(".rtm"), change);
+      // Entrando, viaja o que está no que foi tocado; na volta, o que está no detalhe.
+      else if (hand && move === "in" && touched?.isConnected)
+        travel(touched.closest("[data-travel-from]") ?? touched.closest("a, button, tr, li, article"), next, change);
+      else if (hand && move === "out") travel(next(), next, change);
+      else change();
+    };
+    const on = () => turn?.(location.hash);
+    window.addEventListener("hashchange", on);
+    window.addEventListener("keydown", key, true);
+    window.addEventListener("pointerdown", down, true);
+    return () => {
+      turn = null;
+      window.removeEventListener("hashchange", on);
+      window.removeEventListener("keydown", key, true);
+      window.removeEventListener("pointerdown", down, true);
+    };
+  }, [order]);
+  return hash;
+}

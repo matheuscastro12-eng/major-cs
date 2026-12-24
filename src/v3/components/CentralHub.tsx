@@ -1,4 +1,4 @@
-import { useI18n, td } from "../i18n";
+import { useI18n, td, formatDecimal } from "../i18n";
 import type { ComponentProps } from "react";
 import type { UserProfile } from "../engine/profile";
 import { xpForLevel } from "../engine/profile";
@@ -25,7 +25,7 @@ export function Identity({ p, link }: { p: UserProfile; link?: boolean }) {
       <div>
         <strong>
           {t("hub.recorde", { wins: s.wins, losses: s.matchesPlayed - s.wins })}
-        </strong>{t("hub.rating21", { highestRating: s.highestRating.toFixed(2) })}</div>
+        </strong>{t("hub.rating21", { highestRating: formatDecimal(s.highestRating, 2) })}</div>
       <div>
         <strong>{t("hub.trofeus", { count: p.trophies.length })}</strong>{t("hub.melhorVrs", { bestVrsRank: s.bestVrsRank ?? "—" })}</div>
       {link && <a href="#perfil">{t("hub.verPerfilCompleto")}</a>}
@@ -38,7 +38,7 @@ export default function CentralHub({
 }: { p: UserProfile } & ComponentProps<typeof HubScreen>) {
   const { t } = useI18n();
   return (
-    <main className="hub">
+    <main className="hub" data-screen-in>
       <h1>{t("hub.centralDeJogo")}</h1>
       <Identity link p={p} />
       <HubScreen {...saves} />

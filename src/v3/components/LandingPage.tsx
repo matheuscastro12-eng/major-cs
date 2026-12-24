@@ -130,7 +130,7 @@ export default function LandingPage() {
         <b>{t("landing.clubes", { count: REAL_CLUBS.length })}{" "}<Icon name="Avançar" />
         </b>
       </a>
-      <main>
+      <main data-screen-in>
         <h2 className="division">{t("landing.escolhaSeuModo")}{" "}<small>{t("landing.03SavesIndependentes")}</small>
         </h2>
         <Modes />

@@ -17,7 +17,7 @@ export default function ProfileScreen({
 }) {
   const { t } = useI18n();
   return (
-    <main className="profile">
+    <main className="profile" data-screen-in>
       <h1>{t("profile.credencial")}</h1>
       <Identity p={p} />
       <section>

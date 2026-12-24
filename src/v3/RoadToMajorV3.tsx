@@ -1,5 +1,5 @@
 import { I18nProvider, useI18n, td } from "./i18n";
-import { useEffect, useState, lazy, Suspense } from "react";
+import { useEffect, useState, lazy } from "react";
 import type { CSSProperties } from "react";
 import { Icon } from "./components/CsIcons";
 import type { LiveMatchState } from "./types";
@@ -18,14 +18,20 @@ import Manager from "./components/CareerFmShell";
 import Solo from "./components/SoloCareerShell";
 import UT from "./components/UltimateTeamShell";
 import Portal from "./components/HltvPortalPanel";
+import MatchLoading from "./components/MatchLoading";
+import { loadLive } from "./components/matchWarmup";
+import { go, useScreen } from "./components/motion/screen";
+import { ORDER } from "./components/motion/order";
 import { fmHref } from "./components/career/fmRoutes";
 import { ManagerSave, useManagerSave } from "./components/career/managerSave";
 import type { SaveUpdate } from "./components/career/managerSave";
 import { fmWorld, previewWorld, soloWorld } from "./components/portal/worlds";
-import { cardSticker } from "./components/ut/adapters";
+import { cardSticker, utHome } from "./components/ut/adapters";
+import type { UtDone } from "./components/ut/UtReceipt";
 import type { LiveLife } from "./components/LiveMatchScreen";
 import "./styles/cabine.css";
-const Live = lazy(() => import("./components/LiveMatchScreen"));
+import "./styles/motion.css";
+const Live = lazy(loadLive);
 function earnedBy(s: S.SoloCareerState | null, u: U.UtState | null) {
   const earned = new Set<P.AchievementId>();
   if (s?.contract && s.contract.rolePromise !== "ACADEMIA")
@@ -56,23 +62,16 @@ export default function RoadToMajorV3() {
 }
 function Game() {
   const { t } = useI18n();
-  const [hash, route] = useState(location.hash),
+  const hash = useScreen(ORDER),
     [p, profile] = useState(() => P.loadProfile()),
     [save] = useState(() => new ManagerSave()),
     { state: f, status: saveStatus } = useManagerSave(save),
     [s, solo] = useState(() => S.loadSoloCareer()),
     [u, ut] = useState(() => U.loadUtState()),
+    [utLast, utDone] = useState<UtDone | null>(null),
     // Com as duas carreiras salvas, o portal do Hub mostra uma de cada vez.
     [lens, see] = useState<"carreira" | "solo">("carreira");
   const [mode, tab = "hub", sub = ""] = hash.slice(1).split("/");
-  useEffect(() => {
-    function change() {
-      route(location.hash);
-      window.scrollTo(0, 0);
-    }
-    window.addEventListener("hashchange", change);
-    return () => window.removeEventListener("hashchange", change);
-  }, []);
   useEffect(() => {
     P.saveProfile(p);
     setMuted(p.audioMuted);
@@ -205,41 +204,44 @@ function Game() {
       if (!open || open.liveMatch?.id !== m.id) return;
       const n = F.finishFmCareerMatch(open, m);
       if (n === open || n.liveMatch) return;
-      fm(n);
-      record({
-        ...result,
-        mode: "MANAGER",
-        vrsRank: F.getUserClub(n).vrsRank,
-        trophy:
-          n.matchHistory[0] !== open.matchHistory[0] && n.matchHistory[0]?.place?.[1] === 1
-            ? n.matchHistory[0].tournamentName
-            : undefined,
-      });
       // Falta mapa na série, ou o evento tem outro jogo hoje: a próxima parada é o pré-jogo dele.
       const { fixture, phase } = F.getDayContext(n);
-      if (fixture && phase !== "PLAYED") {
-        location.hash = fmHref("pre-jogo", fixture.key).slice(1);
-        return;
-      }
+      go(fixture && phase !== "PLAYED" ? fmHref("pre-jogo", fixture.key) : "#carreira/hub", () => {
+        fm(n);
+        record({
+          ...result,
+          mode: "MANAGER",
+          vrsRank: F.getUserClub(n).vrsRank,
+          trophy:
+            n.matchHistory[0] !== open.matchHistory[0] && n.matchHistory[0]?.place?.[1] === 1
+              ? n.matchHistory[0].tournamentName
+              : undefined,
+        });
+      });
     }
     if (mode === "solo" && s) {
       const n = S.finishSoloMatch(s, m);
-      solo(n);
-      record({
-        ...result,
-        mode: "SOLO",
-        trophy: n.awards.find(
-          (a) => a.kind === "TROFEU" && !s.awards.includes(a),
-        )?.label,
+      go("#solo/hub", () => {
+        solo(n);
+        record({
+          ...result,
+          mode: "SOLO",
+          trophy: n.awards.find(
+            (a) => a.kind === "TROFEU" && !s.awards.includes(a),
+          )?.label,
+        });
       });
     }
     if (mode === "ut" && u) {
-      const n = U.finishUtMatch(u, m).state;
-      ut(n);
-      record({ ...result, mode: "UT_SQUAD_BATTLE", utDivision: n.division });
+      const done = U.finishUtMatch(u, m);
+      go(utHome(m.id), () => {
+        ut(done.state);
+        utDone(done.record ? { before: u, result: done } : null);
+        record({ ...result, mode: "UT_SQUAD_BATTLE", utDivision: done.state.division });
+      });
     }
-    location.hash = mode + "/hub";
   }
+  const leaveMatch = () => go(`#${mode}/hub`);
   const world =
     mode === "hltv"
       ? f && (!s || lens === "carreira")
@@ -260,6 +262,7 @@ function Game() {
             majorName: match?.stageLabel ?? "Temporada",
           },
           spray: (g) => fm((old) => old && F.addFmGraffiti(old, g)),
+          pledge: F.callPledge(f),
         }
       : mode === "solo" && s
         ? {
@@ -275,11 +278,12 @@ function Game() {
           }
         : null;
   const home =
-    mode === "carreira" && f
-      ? F.getUserClub(f)
-      : mode === "solo" && s
-        ? S.getSoloClub(s)
-        : null;
+      mode === "carreira" && f
+        ? F.getUserClub(f)
+        : mode === "solo" && s
+          ? S.getSoloClub(s)
+          : null,
+    tag = home?.tag ?? (mode === "ut" ? u?.clubTag : s?.player.nick) ?? "MIX";
   return (
     <div
       className="rtm"
@@ -329,7 +333,14 @@ function Game() {
         </header>
       )}
       {tab === "partida" && match ? (
-        <Suspense fallback={t("app.carregandoArena")}>
+        <MatchLoading
+          key={match.id}
+          m={match}
+          home={home?.id ?? ""}
+          tag={tag}
+          clubs={mode === "carreira" ? f?.clubs : undefined}
+          exit={leaveMatch}
+        >
           <Live
             key={match.id}
             checkpoint={(liveMatch) => {
@@ -355,20 +366,18 @@ function Game() {
             initial={match}
             manager={mode === "carreira"}
             home={home?.id ?? ""}
-            tag={home?.tag ?? (mode === "ut" ? u?.clubTag : s?.player.nick) ?? "MIX"}
+            tag={tag}
             solo={mode === "solo" ? s : null}
             saveSolo={solo}
             finish={finish}
-            exit={() => {
-              location.hash = mode + "/hub";
-            }}
+            exit={leaveMatch}
             life={life}
             weaponSticker={mode === "ut" && u ? cardSticker(u) : null}
             cosmetics={mode === "ut" && u ? U.viewmodelCosmetics(u) : null}
             muted={p.audioMuted}
             onToggleMute={toggleMute}
           />
-        </Suspense>
+        </MatchLoading>
       ) : mode === "hub" ? (
         <Hub p={p} fm={f} solo={s} ut={u} />
       ) : mode === "perfil" ? (
@@ -398,13 +407,15 @@ function Game() {
           }
           s={u}
           set={ut}
+          done={utLast}
+          onDone={utDone}
           tab={tab}
           record={record}
           muted={p.audioMuted}
           onToggleMute={toggleMute}
         />
       ) : world ? (
-        <main>
+        <main data-shell-in>
           {f && s && (
             <div className="flex" role="group" aria-label={t("app.carreiraNoPortal")}>
               {(

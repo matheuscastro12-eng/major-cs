@@ -58,7 +58,7 @@ export default function HubScreen({
             <a href={fm.liveMatch ? "#carreira/partida" : "#carreira/hub"}>
               <small>{t("hub.managerSSemana", { season: fm.season, week: fm.week })}</small>
               <strong>
-                <Logo id={club.id} clubs={fm.clubs} /> {club.name}
+                <span className="hub-crest" data-travel={`escudo-${club.id}`}><Logo id={club.id} clubs={fm.clubs} /></span> {club.name}
               </strong>
               {fm.liveMatch ? t("hub.partidaAbertaRetomar") : played ? `${club.tag} ${played.scoreUser}–${played.scoreOpponent} ${played.opponentName}` : rival ? t("hub.proximo", { name: rival.name }) : t("hub.semanaSemPartida")}
             </a>
