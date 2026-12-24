@@ -183,12 +183,28 @@ function fill(mapId: MapId): void {
       edge.push(next);
     }
   };
-  const levels = new Map<number, [number, number, number]>();
+  // O nível de cada plano sai da folha inteira. Do primeiro triângulo não serve: um torto levava o remendo para o céu.
+  const sums = new Map<number, [number, number]>();
+  for (let t = 0; t < nt; t++) {
+    const plane = shape.of[t];
+    if (plane === LOOSE || Math.abs(shape.table[plane * 4 + 1]) < 0.7) continue;
+    const p = loose.subarray(t * 9, t * 9 + 9);
+    const [ux, uy, uz, vx, vy, vz] = [p[3] - p[0], p[4] - p[1], p[5] - p[2], p[6] - p[0], p[7] - p[1], p[8] - p[2]];
+    const size = Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
+    const [nxp, nyp, nzp] = shape.table.subarray(plane * 4, plane * 4 + 3);
+    const sum = sums.get(plane) ?? [0, 0];
+    sum[0] += (size * (p[1] + p[4] + p[7] + ((p[0] + p[3] + p[6]) * nxp + (p[2] + p[5] + p[8]) * nzp) / nyp)) / 3;
+    sum[1] += size;
+    sums.set(plane, sum);
+  }
+  const levels = new Map([...sums].map(([plane, [sum, size]]): [number, [number, number, number]] =>
+    [plane, [sum / size, -shape.table[plane * 4] / shape.table[plane * 4 + 1], -shape.table[plane * 4 + 2] / shape.table[plane * 4 + 1]]]));
   for (const { i, k, s } of walked.values()) {
     const plane = shape.of[s.tri];
-    if (plane === LOOSE || shape.table[plane * 4 + 3] < FLOOR_AREA * metre ** 2) continue;
-    if (!levels.has(plane)) levels.set(plane, flat.get(s.tri)!);
-    spread({ i, k, y: s.y, origin: [i, k], plane, level: flat.get(s.tri)! });
+    const level = levels.get(plane);
+    if (!level || shape.table[plane * 4 + 3] < FLOOR_AREA * metre ** 2) continue;
+    const y = level[0] + level[1] * (x0 + i * cell) + level[2] * (z0 + k * cell);
+    if (Math.abs(y - s.y) < 0.12 * metre) spread({ i, k, y, origin: [i, k], plane, level });
   }
   while (edge.length) {
     const now = edge.sort((a, b) => a.far - b.far);
