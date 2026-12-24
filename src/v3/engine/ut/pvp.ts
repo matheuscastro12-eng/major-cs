@@ -67,11 +67,14 @@ export interface LineupContext extends ChemistryContext {
   week?: string | null;
 }
 
-/** Química de CS e cartas Em Chamas entram na força. O prefixo separa as duas cópias quando os dois lados usam a mesma carta. */
+/**
+ * Química de CS e cartas Em Chamas entram na força, e os atributos da carta dizem em que situação ela rende mais. O
+ * prefixo separa as duas cópias quando os dois lados usam a mesma carta.
+ */
 export function utLineup(squad: UtCard[], prefix: string, context: LineupContext = {}): LineupUnit[] {
   const { boost } = computeCsChemistry(squad, context);
   return squad.map((c) => ({
-    id: `${prefix}-${c.id}`, nick: c.nick, role: c.role, skill: c.overall + boost + fireBoostOf(c, context.week),
+    id: `${prefix}-${c.id}`, nick: c.nick, role: c.role, skill: c.overall + boost + fireBoostOf(c, context.week), attributes: c.attributes,
     ...(c.playStyles?.length ? { playStyles: c.playStyles } : {}),
   }));
 }

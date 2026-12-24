@@ -2,6 +2,7 @@ import { useI18n, formatNumber } from "../../i18n";
 import { useMemo } from "react";
 import { Logo } from "../PlayerJerseyPortrait";
 import type { PortalWorld } from "../portal/worlds";
+import { fmHref } from "./fmRoutes";
 import { decimal } from "./fmWeek";
 
 /** O mundo do save em duas listas: clubes pelo VRS e jogadores pelo rating. */
@@ -42,7 +43,7 @@ export default function FmHltvLeaders({ world }: { world: PortalWorld }) {
                 <li key={r.clubId} data-mine={r.isUser || undefined}>
                   <span>{r.rank}</span>
                   <Logo id={r.clubId} clubs={world.clubs} />
-                  <b>{r.tag}</b>
+                  <b><a href={fmHref("hltv", "time", r.clubId)}>{r.tag}</a></b>
                   <small
                     data-trend={r.trend}
                     aria-label={
@@ -60,7 +61,7 @@ export default function FmHltvLeaders({ world }: { world: PortalWorld }) {
           </div>
           <div>
             <h3>
-              <a href="#carreira/hltv/lideres">{t("fm.overview.players")}</a>{" "}
+              <a href="#carreira/hltv/jogadores">{t("fm.overview.players")}</a>{" "}
               <small>
                 {t(board.basis === "CARREIRA" ? "fm.overview.careerBasis" : "fm.overview.seasonBasis")}
               </small>
@@ -70,7 +71,7 @@ export default function FmHltvLeaders({ world }: { world: PortalWorld }) {
                 <li key={l.playerId} data-mine={l.isUserClub || undefined}>
                   <span>{l.rank}</span>
                   {l.clubId ? <Logo id={l.clubId} clubs={world.clubs} /> : <span />}
-                  <b>{l.nick}</b>
+                  <b><a href={fmHref("hltv", "jogador", l.playerId)}>{l.nick}</a></b>
                   <span className="fm-rank-value">{decimal(l.value, 2)}</span>
                 </li>
               ))}

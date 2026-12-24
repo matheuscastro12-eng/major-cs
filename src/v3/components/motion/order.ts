@@ -3,7 +3,7 @@ import type { Over } from "./over";
 import type { Order } from "./screen";
 
 const PAGES: readonly PageId[] = ["hub", "inbox", "calendario", "elenco", "tatica", "sala", "vestiario", "staff", "mercado", "olheiros", "diretoria", "hltv"];
-const PORTAL = ["noticias", "ranking", "lideres", "entrevistas", "torneios", "pickem", "celular", "hall"];
+const PORTAL = ["noticias", "partidas", "ranking", "jogadores", "eventos", "transferencias", "pickem", "hall"];
 
 /** Telas vizinhas, na ordem em que cada menu mostra: é o que diz para que lado a troca anda. */
 export const ORDER: Order = {
@@ -32,6 +32,6 @@ export const OVER: Over = {
   "carreira/staff": "away",
   "carreira/sala": "away",
   "carreira/calendario": "away",
-  // O celular não é seção do portal: abre na mão de quem pediu.
-  "carreira/hltv": (id) => (/^celular(\/|$)/.test(id) ? "only" : null),
+  // O celular não é seção do portal: abre na mão de quem pediu. O que o portal conta abre por cima do jogo e, dentro dele, é página.
+  "carreira/hltv": (id) => (/^celular(\/|$)/.test(id) ? "only" : /^(noticia|partida|time|jogador)\/./.test(id) ? "away" : null),
 };
