@@ -1,7 +1,7 @@
 // Corrida do Top 20 da HLTV e do MVP do Major. Os rivais são os titulares reais dos clubes de elite.
 import { weightedIndex } from '../../../engine/rng.ts';
 import type { Rng } from '../../../engine/rng.ts';
-import { REAL_CLUBS } from '../../data/realTeams.ts';
+import { FORMER_CLUBS, REAL_CLUBS } from '../../data/realTeams.ts';
 import type { RealClub, RealPlayer } from '../../data/realTeams.ts';
 import { opensTwoWeeks } from '../../data/tournaments.ts';
 import type { Tournament } from '../../data/tournaments.ts';
@@ -24,9 +24,18 @@ const STARTERS: { player: RealPlayer; club: RealClub }[] = REAL_CLUBS
   .flatMap((club) => club.players.filter((p) => p.isStarter).map((player) => ({ player, club })))
   .sort((a, b) => b.player.overall - a.player.overall || a.player.id.localeCompare(b.player.id))
   .slice(0, RACE_SIZE);
-const BY_ID = new Map(STARTERS.map((s) => [s.player.id, s]));
+/** Todo mundo que um save pode citar, inclusive de clube que já saiu do circuito. */
+const BY_ID = new Map([...FORMER_CLUBS, ...REAL_CLUBS].flatMap((club) => club.players.map((player) => [player.id, { player, club }] as const)));
 
 export const createRace = (): HltvRival[] => STARTERS.map(({ player }) => ({ playerId: player.id, ...emptyTally() }));
+
+/** A corrida de um save antigo: quem não existe mais sai, e entra o próximo da fila com a conta zerada. */
+export function repairRace(race: HltvRival[]): HltvRival[] {
+  const known = race.filter((r) => BY_ID.has(r.playerId));
+  if (known.length === race.length) return race;
+  const inside = new Set(known.map((r) => r.playerId));
+  return [...known, ...createRace().filter((r) => !inside.has(r.playerId))].slice(0, Math.max(race.length, known.length));
+}
 
 /** Soma uma semana de jogo. O Major pesa mais em tudo. */
 export function tallyWeek<T extends HltvRaceTally>(
