@@ -196,7 +196,8 @@ describe('o tempo e os outros', () => {
       expect(buyer.balanceK).toBeGreaterThanOrEqual(move.priceK);
       expect(t.limitK).toBeGreaterThan(move.priceK);
       expect(t.turns.at(-1)!.data).toMatchObject({ club: buyer.name });
-      const later = advance(x);
+      // Se um dos dois clubes chegou aos playoffs, o negócio deles sai na semana seguinte.
+      const later = advance(x, 2);
       const now = F.findTable(later, t.id)!;
       if (now.status !== 'PERDIDA') continue;
       lost++;

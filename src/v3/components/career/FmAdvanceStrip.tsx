@@ -7,7 +7,7 @@ import { dayFull, dayShort, dayStamp, noteText } from "./fmText";
 import type { ManagerSave, SaveStatus } from "./managerSave";
 import "./dayBar.css";
 
-/** A semana em sete casas. A marca anda até o dia de hoje, e a casa do jogo diz contra quem. */
+/** A semana em sete casas. A marca anda até o dia de hoje; a casa do jogo diz contra quem, e a do mercado, quando ele abre. */
 export function WeekRuler({ s, match }: {
   s: F.FmCareerState;
   /** Pré-jogo, nas páginas que não falam dele: a casa do jogo vira o caminho. */
@@ -16,6 +16,7 @@ export function WeekRuler({ s, match }: {
   const { t } = useI18n(),
     { day, fixture } = F.getDayContext(s),
     rival = s.clubs.find((c) => c.id === fixture?.opponentId),
+    opening = F.openingDay(s),
     open = !!rival && !!match;
   return (
     <ol className="fm-progress" aria-hidden={!open || undefined} style={{ "--day": day } as CSSProperties}>
@@ -27,6 +28,7 @@ export function WeekRuler({ s, match }: {
             <>
               <span>{dayShort(d)}</span>
               {game && <small>{rival.tag}</small>}
+              {d === opening?.day && <small data-maybe={!opening.sure || undefined}>{t("desk.ruler")}</small>}
             </>
           );
         return (

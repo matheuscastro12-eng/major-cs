@@ -7,10 +7,13 @@ import { SaleEffects } from "./deal/Effect";
 import { wishText } from "./deal/dealText";
 import { go } from "../motion/screen";
 import { fmHref } from "./fmRoutes";
-import { clubOf, dayFull, findPlayer, outcomeText, signed } from "./fmText";
+import { clubOf, dayFull, deskLine, findPlayer, outcomeText, saleReason, signed } from "./fmText";
 import { decimal, moneyK } from "./fmWeek";
 import type { SaleDecision } from "./overview";
 import { ROLE } from "./roles";
+
+/** Um campeonato segura a proposta: ninguém responde, e o prazo volta inteiro. */
+const waitsMarket = (why: F.SaleBlocker | null) => why === "CLOSED" || why === "BUYER_PLAYING";
 
 /** Termos da proposta e quem está na mesa. */
 export function SaleTerms({ s, d }: { s: F.FmCareerState; d: SaleDecision }) {
@@ -21,11 +24,12 @@ export function SaleTerms({ s, d }: { s: F.FmCareerState; d: SaleDecision }) {
   if (!p || !buyer) return null;
   const due = d.dueDay ?? d.openedDay,
     pledge = F.releasePledge(s, p.id, ref.priceK),
-    text = { buyer: buyer.name, amount: moneyK(ref.priceK), nick: p.nick };
+    text = { buyer: buyer.name, amount: moneyK(ref.priceK), nick: p.nick },
+    held = F.isPending(d) && waitsMarket(F.saleBlocker(s, ref));
   return (
     <div className="fm-sale">
       <p className="fm-body">
-        {due === F.absDay(s)
+        {held ? t("fm.offer.bodyHeld", text) : due === F.absDay(s)
           ? t("fm.offer.bodyToday", text)
           : t("fm.offer.body", { ...text, day: dayFull(due) })}
       </p>
@@ -90,6 +94,8 @@ export default function FmSaleDecision({
         {outcomeText(s, d)}
       </p>
     );
+  const why = F.saleBlocker(s, d.ref);
+  if (why && waitsMarket(why)) return <p role="status" className="fm-note">{why === "CLOSED" ? deskLine(s) : saleReason(why)}</p>;
   const choices = F.getDecisionChoices(s, d.id),
     player = findPlayer(s, d.ref.playerId),
     nick = player?.nick ?? "—",

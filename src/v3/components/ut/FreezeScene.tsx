@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { CSSProperties } from "react";
 import { createPortal } from "react-dom";
-import { MAP_TACTICAL_PLANS } from "../../data/maps";
+import { findPlan, MAP_TACTICAL_PLANS } from "../../data/maps";
 import { TEAM_STYLES } from "../../engine/coach";
 import { MAP_THEMES } from "../../engine/render3d/mapThemes";
 import type { ServerMessage } from "../../engine/ut/protocol";
@@ -11,6 +11,8 @@ import type { BuyType, LiveMatchState, TeamStyle, WeaponId } from "../../types";
 import { mapName } from "../career/fmWeek";
 import { STYLE_LABEL, STYLE_NOTE } from "../coachText";
 import { WeaponIcon } from "../GearIcons";
+import { signed } from "./adapters";
+import "./freezeScene.css";
 
 const BUYS: [Exclude<BuyType, never>, WeaponId[], TranslationKey, TranslationKey][] = [
   ["FULL", ["AK-47", "AWP"], tk("freeze.full"), tk("freeze.fullNote")],
@@ -34,6 +36,11 @@ export default function FreezeScene({ freeze, sec, match, style, plan, sent, onS
   const { t } = useI18n();
   const scene = useRef<HTMLElement>(null);
   useEffect(() => scene.current?.focus({ preventScroll: true }), []);
+  const { duel, rivalStyle } = freeze,
+    rivalPlan = duel && findPlan(freeze.mapId, duel.plan.opponent);
+  // O que valeu no round passado, já contando os dois planos e as duas formas de jogar.
+  const last = duel ? t("freeze.duel", { style: t(STYLE_LABEL[duel.style.opponent]), plan: rivalPlan ? td(rivalPlan.name) : t("ut.automatico"), pp: signed(duel.plan.pp + duel.style.pp) })
+    : rivalStyle ? t("coach.rivalLast", { style: t(STYLE_LABEL[rivalStyle]) }) : t("freeze.ask");
   const bank = match ? match.units.slice(0, 5).reduce((sum, u) => sum + u.money, 0) : null;
   // Por cima da partida e também antes de ela carregar: o relógio do servidor não espera o 3D.
   return createPortal(
@@ -54,7 +61,7 @@ export default function FreezeScene({ freeze, sec, match, style, plan, sent, onS
         <div className="call-head">
           <p className="call-where"><b>{mapName(freeze.mapId)}</b><span>{freeze.side}</span><span>{freeze.scoreYou}–{freeze.scoreOpponent}</span></p>
           <h2 id="freeze-title">{t("live.round", { round: freeze.round })}</h2>
-          <p role="status">{sent ? t("freeze.sent") : freeze.rivalStyle ? t("coach.rivalLast", { style: t(STYLE_LABEL[freeze.rivalStyle]) }) : t("freeze.ask")}</p>
+          <p role="status">{sent ? t("freeze.sent") : last}</p>
         </div>
         <p className="call-clock" role="timer" aria-label={t("freeze.left", { n: sec })} data-low={sec <= 3 || undefined}>{sec}</p>
         <div className="call-orders">
@@ -69,7 +76,7 @@ export default function FreezeScene({ freeze, sec, match, style, plan, sent, onS
             <h3>{t("freeze.plan")}</h3>
             <div>
               <button disabled={!!sent} aria-pressed={!plan} onClick={() => onPlan("")}>{t("ut.automatico")}</button>
-              {MAP_TACTICAL_PLANS[freeze.mapId].map((a) => <button key={a.id} disabled={!!sent} aria-pressed={plan === a.id} onClick={() => onPlan(a.id)}>{td(a.name)}</button>)}
+              {MAP_TACTICAL_PLANS[freeze.mapId].map((a) => <button key={a.id} disabled={!!sent} aria-pressed={plan === a.id} onClick={() => onPlan(a.id)}>{td(a.name)}<small>{signed(a.winProbBonus)}</small></button>)}
             </div>
           </div>
         </div>

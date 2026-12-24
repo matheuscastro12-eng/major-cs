@@ -3,12 +3,12 @@
 //
 // A régua, na ordem:
 //  1. O rating em evento tier S/A manda. O resto conta menos e com desconto, maior para quem quase não joga contra a elite.
-//  2. Amostra pequena, ou feita em outro time, puxa para o nível do time no ranking mundial.
-//  3. O time anda metade da distância entre a média dele e o que a posição no ranking mundial pede.
+//  2. Amostra pequena, ou feita em outro time, puxa para o nível do time no ranking oficial da Valve.
+//  3. O time anda metade da distância entre a média dele e o que a posição nesse ranking pede.
 //  4. A curva vira overall. O capitão ganha o que o placar não mostra, e nome consagrado tem piso.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { FREE_AGENTS_BR, PLAYER_ROLES, REAL_CLUBS } from '../src/v3/data/realTeams.ts';
+import { FORMER_CLUBS, FREE_AGENTS_BR, PLAYER_ROLES, REAL_CLUBS, VRS_2026_12_07 } from '../src/v3/data/realTeams.ts';
 import type { PlayerRole } from '../src/v3/types.ts';
 
 const OUT = 'src/v3/data/playerRatings.json';
@@ -43,10 +43,10 @@ for (const [k, p] of Object.entries(stats.players)) {
 }
 const keyOf = (nick: string) => keyByBo3.get(baseOf.get(nick.toLowerCase())?.p.id ?? '') ?? keyByNick.get(nick.toLowerCase());
 
-/** Média de nota que um time nesta posição do ranking mundial costuma ter (ajuste sobre 65 times). */
-const expected = (rank: number) => 6.27 - 0.264 * Math.log(rank);
-/** Fora do bo3 não há posição: fim da fila. */
-const UNRANKED = 95;
+/** Média de nota que um time nesta posição do ranking da Valve costuma ter (ajuste sobre 111 times da lista de 07/12/2026). */
+const expected = (rank: number) => 6.786 - 0.423 * Math.log(rank + 4);
+/** Time que trocou de nome depois do arquivo de elencos: é o nome novo que está na estatística. */
+const RENAMED: Record<string, string> = { Sharks: 'DENDELE' };
 
 function adjusted(p: Real | undefined, prior: number, sameTeam: boolean): number | null {
   const s = p?.s;
@@ -117,11 +117,11 @@ const shapes: { id: string; role: PlayerRole; raw: number[] }[] = [];
 for (const club of REAL_CLUBS) {
   const starters = club.players.filter((p) => p.isStarter);
   const team = bo3.find((t) => t.players.some((p) => p.nick === starters[0].nick) && t.players.some((p) => p.nick === starters[1].nick));
-  const rank = Number(/#(\d+)/.exec(team?.honors ?? '')?.[1] ?? UNRANKED);
-  const prior = expected(rank);
+  const prior = expected(VRS_2026_12_07[club.id][0]);
   const rows = starters.map((p) => {
     const key = keyOf(p.nick), real = key ? stats.players[key] : undefined;
-    const sameTeam = !team || stats.teams[String(real?.team)]?.name === team.team;
+    const now = stats.teams[String(real?.team)]?.name;
+    const sameTeam = !team || now === team.team || now === RENAMED[team.team];
     return { p, key, real, level: adjusted(real, prior, sameTeam) };
   });
   const known = rows.flatMap((r) => (r.level == null ? [] : [r.level]));
@@ -139,6 +139,8 @@ for (const club of REAL_CLUBS) {
     if (level != null && fame && elite >= 1000 && elite / real!.s!.rounds >= 0.7) overall = Math.max(overall, 0.7 * overall + 0.3 * fame);
     // Titular de time forte não é amador: ninguém fica mais de nove pontos abaixo do que a posição do clube pede.
     overall = Math.max(overall, curve(prior) - 9);
+    // Número alto só contra time pequeno não faz craque: quem quase não enfrentou a elite passa no máximo oito pontos.
+    if (level != null && elite < 300) overall = Math.min(overall, curve(prior) + 8);
     const raw = shapeOf(key, role);
     if (raw) shapes.push({ id: p.id, role, raw });
     out[p.id] = { o: clamp(Math.round(overall), 66, 96), r: role, s: numbers(real, level), w: was };
@@ -157,6 +159,8 @@ for (const p of FREE_AGENTS_BR) {
   const was = before[p.id]?.w;
   if (was) out[p.id] = { o: p.overall, r: p.role, w: was };
 }
+// Quem jogava em clube que saiu do jogo fica com a última nota: ela ainda vale para carta e save antigos.
+for (const p of FORMER_CLUBS.flatMap((c) => c.players)) if (before[p.id]) out[p.id] = before[p.id];
 
 const lines = Object.keys(out).sort().map((id) => `  ${JSON.stringify(id)}: ${JSON.stringify(out[id])}`);
 writeFileSync(OUT, `{\n${lines.join(',\n')}\n}\n`);

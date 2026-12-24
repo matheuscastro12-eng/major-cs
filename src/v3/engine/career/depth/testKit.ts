@@ -1,9 +1,11 @@
 // Apoio dos testes dos sistemas de profundidade.
 import { expect } from 'vitest';
+import { REAL_CLUBS } from '../../../data/realTeams.ts';
+import { getActiveTournamentForWeek, SEASON_CALENDAR } from '../../../data/tournaments.ts';
 import type { LiveMatchState } from '../../../types.ts';
 import {
-  absWeek, advanceCareerWeek, createFmCareer, delegateCurrentFixture, finishFmCareerMatch, getDayContext, getDecisionChoices, getDepth, getDiary, getUserClub, hasPlayedThisWeek, resolveDecision,
-  startFmCareerMatch, stepCareerDay,
+  absWeek, advanceCareerWeek, createFmCareer, delegateCurrentFixture, deskLock, finishFmCareerMatch, getDayContext, getDecisionChoices, getDepth, getDiary, getUserClub, hasPlayedThisWeek, likelyEvent,
+  resolveDecision, startFmCareerMatch, stepCareerDay,
 } from '../fmCareer.ts';
 import type { FmCareerState, FmDepthState } from '../fmCareer.ts';
 import { tellStory } from '../story/story.ts';
@@ -14,6 +16,12 @@ export const rich = (s: FmCareerState, balanceK = 50000): FmCareerState =>
 export const career = (id = 'furia') => rich(createFmCareer(id));
 export const patch = (s: FmCareerState, change: Partial<FmDepthState>): FmCareerState => ({ ...s, depth: { ...getDepth(s), ...change } });
 export const advance = (s: FmCareerState, weeks = 1) => Array.from({ length: weeks }).reduce<FmCareerState>((n) => advanceCareerWeek(n), s);
+/** Segunda-feira com o mercado aberto: esta ou, com o clube vivo num campeonato, a próxima. */
+export function atDesk(s: FmCareerState): FmCareerState {
+  let next = s;
+  while (deskLock(next)) next = advance(next);
+  return next;
+}
 export const starters = (s: FmCareerState) => getUserClub(s).players.filter((p) => p.isStarter);
 export const setPlayers = (s: FmCareerState, change: (p: ReturnType<typeof starters>[number]) => object): FmCareerState =>
   ({ ...s, clubs: s.clubs.map((c) => (c.id === s.userClubId ? { ...c, players: c.players.map((p) => ({ ...p, ...change(p) })) } : c)) });
@@ -68,6 +76,21 @@ export function expectHealthy(s: FmCareerState) {
 export const quiet = (s: FmCareerState): FmCareerState =>
   ({ ...patch(s, { arcs: [] }), inbox: s.inbox.filter((m) => !m.story), diary: { ...getDiary(s), cooldownUntil: { sale: 1e9, story: 1e9 } } });
 
+/**
+ * Segunda-feira da primeira semana (ou da pedida) em que o clube joga este evento. O clube sai do ranking, do primeiro ao
+ * último: os dados do mundo mudam, e o teste quer quem passa por ali, não um nome.
+ */
+export function atEvent(name: string, week?: number): FmCareerState {
+  for (const { id } of [...REAL_CLUBS].sort((a, b) => a.vrsRank - b.vrsRank)) {
+    const start = quiet(career(id));
+    const due = week ?? SEASON_CALENDAR.find((w) => likelyEvent(start, w.week)?.name === name)?.week;
+    if (!due || likelyEvent(start, due)?.name !== name) continue;
+    const there = quiet(advance(start, due - 1));
+    if (getActiveTournamentForWeek(there)?.name === name) return there;
+  }
+  throw new Error(`Nenhum clube joga ${name}${week ? ` na semana ${week}` : ''}.`);
+}
+
 /** Um dia, dispensando ou aceitando o que aparecer no caminho. */
 export function pass(s: FmCareerState): FmCareerState {
   let next = s;
@@ -90,8 +113,10 @@ export function pass(s: FmCareerState): FmCareerState {
   throw new Error('dia sem saída');
 }
 
+/** Sem o que é do dia: o diário e a marca do mercado fechado. */
 export function noDiary(s: FmCareerState): FmCareerState {
-  const copy = { ...s };
+  const copy = { ...s, depth: { ...getDepth(s) } };
   delete copy.diary;
+  delete copy.depth.desk;
   return copy;
 }

@@ -24,6 +24,25 @@ export const dayStamp = (s: F.FmCareerState) =>
 export const dayWeek = (s: F.FmCareerState) =>
   t("fm.day.week", { day: dayShort(F.getDiary(s).day), week: pad(s.week) });
 
+/** "domingo", ou "domingo da semana 9" quando não é nesta. */
+export const dayWhen = (s: F.FmCareerState, abs: number): string => {
+  const week = Math.floor(abs / F.DAYS_PER_WEEK) + 1;
+  return week === F.absWeek(s) ? dayFull(abs) : t("desk.dayOf", { day: dayFull(abs), week: weekOf(week) });
+};
+/** Quando o mercado reabre: um dia só, ou o primeiro possível e o último. */
+export const opensText = (s: F.FmCareerState, { from, until }: F.DeskLock): string =>
+  from === until ? t("desk.opens", { day: dayWhen(s, from) }) : t("desk.opensIf", { day: dayWhen(s, from), last: dayWhen(s, until) });
+/** O mercado hoje, em uma frase: fechado e até quando, ou aberto e quando fecha. */
+export function deskLine(s: F.FmCareerState): string {
+  const lock = F.deskLock(s);
+  if (lock) return t("mesa.block.MESA_FECHADA", { event: td(lock.name), opens: opensText(s, lock) });
+  const { day } = F.getDiary(s),
+    next = day < F.MATCH_DAY ? F.deskLock(s, undefined, F.MATCH_DAY) : null;
+  return next ? t("desk.closes", { day: dayFull(F.MATCH_DAY), event: td(next.name) }) : t(day < F.MATCH_DAY ? "desk.openWeek" : "desk.open");
+}
+
+export const monthsText = (value: number) => t(value === 1 ? "roster.meses.one" : "roster.meses", { value });
+
 export const VERDICT = { BETTER: "work.better", SAME: "work.same", WORSE: "work.worse" } as const satisfies Record<F.FmWorkResult["verdict"], TranslationKey>;
 
 export const signed = (n: number) =>
@@ -46,6 +65,13 @@ const warNick = (s: F.FmCareerState, id: string) =>
 const trialNick = (s: F.FmCareerState, id: string) =>
   F.getDepth(s).trials.find((w) => w.id === id)?.playerNick ?? "—";
 const tableNick = (s: F.FmCareerState, id: string) => F.findTable(s, id)?.playerNick ?? "—";
+/** Os nomes da carta do mercado, do mais urgente ao que só estava marcado, sem repetir. */
+export const namesOf = ({ tables, contracts, talks }: F.DeskLetter): string[] => [...new Set([...tables, ...contracts, ...talks])];
+/** Quem a carta do mercado ainda espera. */
+const waitingFor = (s: F.FmCareerState, letterId: string): string[] => {
+  const letter = s.inbox.find((m) => m.id === letterId)?.desk;
+  return letter ? namesOf(F.deskPending(s, letter)) : [];
+};
 /** A folga prometida que a parada cobra. */
 const owedRest = (s: F.FmCareerState, id: string) => F.getDepth(s).promises.find((p) => p.id === id);
 const owedNick = (s: F.FmCareerState, id: string) => owedRest(s, id)?.playerNick ?? "—";
@@ -79,6 +105,8 @@ export function stopLabel(s: F.FmCareerState, stop: Pick<FmStop, "kind" | "ref">
       return t("fm.stop.trial", { nick: trialNick(s, ref.sourceId) });
     case "TABLE":
       return t("fm.stop.table", { nick: tableNick(s, ref.sourceId) });
+    case "MARKET":
+      return t("fm.stop.market");
     case "COMMS":
       return t("fm.stop.comms");
     case "PHONE":
@@ -136,6 +164,8 @@ export function refTitle(s: F.FmCareerState, ref: DecisionRef): string {
         ? t("fm.event.tableBack", { nick: table.playerNick })
         : t("fm.event.table", { nick: tableNick(s, ref.sourceId) });
     }
+    case "MARKET":
+      return t(s.inbox.find((m) => m.id === ref.sourceId)?.desk?.event ? "fm.event.market" : "fm.event.marketOne");
     case "COMMS":
       return td(s.comms.find((c) => c.id === ref.sourceId)?.title ?? t("fm.stop.comms"));
     case "PHONE":
@@ -199,6 +229,8 @@ export function stopDetail(s: F.FmCareerState, stop: Pick<FmStop, "kind" | "ref"
       return t("fm.detail.trial");
     case "TABLE":
       return t("fm.detail.table");
+    case "MARKET":
+      return t("fm.detail.market", { names: waitingFor(s, ref.sourceId).map((id) => nickOf(s, id)).join(", ") });
     case "COMMS":
       return t("fm.detail.comms");
     case "PHONE":
@@ -296,6 +328,7 @@ export function choiceLabel(s: F.FmCareerState, ref: DecisionRef, choice: Decisi
       if (ref.kind === "REVIEW") return t("work.leave");
       if (ref.kind === "SEASON") return t("season.start", { season: s.season });
       if (ref.kind === "WEEK" || ref.kind === "CUT") return t("fm.choice.seen");
+      if (ref.kind === "MARKET") return t("fm.choice.later");
       return t(ref.kind === "BOARD" ? "fm.choice.read" : "fm.event.skip");
   }
 }
@@ -321,6 +354,8 @@ const REASON: Record<string, string> = {
   NO_CONTRACT: tk("fm.reason.noContract"),
   FROZEN: tk("fm.reason.frozen"),
   LIVE: tk("fm.reason.live"),
+  CLOSED: tk("fm.reason.closed"),
+  BUYER_PLAYING: tk("fm.reason.buyerPlaying"),
   NO_REPLACEMENT: tk("fm.reason.noReplacement"),
   CLAUSE: tk("fm.reason.clause"),
   BUYER_GONE: tk("fm.reason.buyerGone"),
@@ -408,6 +443,8 @@ export function noteText(s: F.FmCareerState, n: FmDiaryNote): string {
       return t("fm.note.contract", { nick });
     case "WAR_ENDING":
       return t("fm.note.war", { nick });
+    case "DESK_OPEN":
+      return t("fm.note.deskOpen");
     case "MATCH_WON":
     case "MATCH_LOST": {
       const m = s.matchHistory.find((x) => x.id === n.refId);

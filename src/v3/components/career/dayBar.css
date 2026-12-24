@@ -48,7 +48,8 @@
 .fm-progress > li[data-state="past"] { border-color: var(--gray); }
 .fm-progress > li[data-fixture] { border-color: var(--fm-venue, var(--accent)); }
 .fm-progress > li[data-state="now"] { border-color: transparent; color: var(--accent); font-weight: 700; }
-.fm-shell .fm-progress small { color: inherit; font: 600 11px/13px var(--sans); }
+.fm-shell .fm-progress small { color: inherit; font: 600 11px/13px var(--sans); white-space: nowrap; }
+.fm-shell .fm-progress small[data-maybe] { font-weight: 400; }
 .fm-progress > .fm-progress-now {
   position: absolute;
   inset-block: 0;

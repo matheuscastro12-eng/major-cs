@@ -41,9 +41,10 @@ export const ANTI_ECO_PROTOCOLS: Record<AntiEcoProtocol, string> = {
 /** Mapa que o clube já joga bem começa mais familiar. */
 function defaultPlaybook(state: FmCareerState, mapId: MapId): MapPlaybook {
   const club = getUserClub(state);
-  const anchors = startersOf(club).filter((p) => p.role === 'ANCHOR' || p.role === 'LURKER');
+  // Os mesmos donos da prancheta padrão.
+  const owner = (role: PlayerRole) => startersOf(club).find((p) => p.role === role)?.id ?? null;
   return {
-    mapId, ctSetup: '2-1-2', trSetup: 'DEFAULT_CONTROL', ctAnchors: { A: anchors[0]?.id ?? null, B: anchors[1]?.id ?? null },
+    mapId, ctSetup: '2-1-2', trSetup: 'DEFAULT_CONTROL', ctAnchors: { A: owner('LURKER'), B: owner('ANCHOR') },
     pistol: { CT: 'DEFAULT_ESPACADO', TR: 'EXECUCAO_RAPIDA' }, antiEco: 'DISTANCIA',
     familiarity: Math.round(clamp(50 + (club.mapWinrates[mapId] - 55) * 0.5, 35, 65)),
   };

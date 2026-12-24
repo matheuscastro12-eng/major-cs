@@ -45,7 +45,10 @@ import { mapScore } from '../overtime.ts';
 import { openPostMatchStory } from './dailyEvents.ts';
 import { creditRatings, creditStoryRounds, storyShine } from './story/effects.ts';
 import { settleStories } from './story/story.ts';
+import { endsThisWeek, heldContract, WEEKS_PER_MONTH } from './depth/desk.ts';
 import { benchCalls, creditBenchCalls } from './depth/lockerRoom.ts';
+import { getDepth, withDepth } from './depth/state.ts';
+import { deskLock } from './depth/window.ts';
 import { rebaseDiary, stepDay } from './day.ts';
 import { fileGrowth, growPlayer, PLAYING } from './growth.ts';
 import { careerPrep, rivalHabits } from './prepCards.ts';
@@ -131,12 +134,11 @@ export const saveFmCareer = (state: FmCareerState, storage?: SaveStorage): boole
 /** Lê o save e completa o que uma versão antiga não gravava. */
 export function loadFmCareer(storage?: SaveStorage): FmCareerState | null {
   const saved = readSave<CoreFmCareer>(
-    FM_SAVE_KEY, (v) => v.clubs?.length === 40 && !!v.veto && v.clubs.some((c) => c.id === v.userClubId) && Array.isArray(v.matchHistory), storage,
+    FM_SAVE_KEY, (v) => !!v.clubs && v.clubs.length >= 40 && !!v.veto && v.clubs.some((c) => c.id === v.userClubId) && Array.isArray(v.matchHistory), storage,
   );
   return saved && migrateFmCareer(saved);
 }
 
-const WEEKS_PER_MONTH = 4;
 const pushForm = (form: FormResult[], result: FormResult) => [...form, result].slice(-5);
 
 // ─── Criação ─────────────────────────────────────────────────────────────────
@@ -867,6 +869,26 @@ function developPlayers(state: FmCareerState): FmCareerState {
   return grown.reduce((s, g) => addNote(s, { code: 'GREW', refId: g.playerId }), fileGrowth(next, grown));
 }
 
+/** Fim de contrato: o jogador vai para o mercado livre. */
+function letGo(state: FmCareerState, gone: RealPlayer[]): FmCareerState {
+  if (!gone.length) return state;
+  const next = updateClub(state, state.userClubId, (c) => ensureFiveStarters({ ...c, players: c.players.filter((p) => !gone.some((g) => g.id === p.id)) }, `m${absWeek(state)}`));
+  return gone.reduce((s, p) => pushNews(s, {
+    category: 'Mercado', title: `${p.nick} sai sem custo`, body: 'O contrato terminou e o jogador está livre no mercado.',
+  }), { ...next, freeAgents: [...next.freeAgents, ...gone.map(toFreeAgent)] });
+}
+
+/** Contrato que venceu no meio de um campeonato: a semana que ele ganhou para renovar passou, e o jogador sai. */
+function endHeldContracts(state: FmCareerState): FmCareerState {
+  const { heldContracts } = getDepth(state);
+  const ids = Object.keys(heldContracts);
+  if (!ids.length) return state;
+  const closed = !!deskLock(state, undefined, CLOSING_DAY);
+  const gone = closed ? [] : getUserClub(state).players.filter((p) => heldContract(state, p.id) && endsThisWeek(state, p));
+  const left = ids.filter((id) => heldContract(state, id) && !gone.some((p) => p.id === id));
+  return letGo(withDepth(state, { heldContracts: Object.fromEntries(left.map((id) => [id, heldContracts[id]])) }), gone);
+}
+
 /** Caixa do mês e um mês a menos em cada contrato. */
 function closeMonth(state: FmCareerState): FmCareerState {
   const { monthlyPayrollK, monthlySponsorK, monthlyStaffK } = state.finances;
@@ -875,33 +897,32 @@ function closeMonth(state: FmCareerState): FmCareerState {
   next = book(next, 'Folha do elenco', -monthlyPayrollK, 'FOLHA');
   if (monthlyStaffK) next = book(next, 'Folha da comissão', -monthlyStaffK, 'FOLHA');
   next = settleDebts(next);
-  const released: RealPlayer[] = [];
+  // Com a mesa fechada não dava para renovar: o contrato espera o fim do campeonato e ganha a semana seguinte.
+  const shut = !!deskLock(state, undefined, 0);
+  const { heldContracts } = getDepth(state);
+  const ending = getUserClub(state).players.filter((p) => !p.loan && p.contractMonths <= 1);
+  const waits = (p: RealPlayer) => shut || p.id in heldContracts;
   next = {
     ...next,
     clubs: next.clubs.map((c) => {
       const mine = c.id === state.userClubId;
-      const players = c.players.flatMap((p) => {
-        if (p.loan) return [p];
+      const players = c.players.map((p) => {
+        if (p.loan) return p;
         const contractMonths = p.contractMonths - 1;
-        if (contractMonths > 0) return [{ ...p, contractMonths }];
+        if (contractMonths > 0) return { ...p, contractMonths };
         // Os rivais renovam sozinhos; o usuário perde quem não renovou.
-        if (!mine) return [{ ...p, contractMonths: 24, salaryK: marketSalaryK(p.overall) }];
-        released.push(p);
-        return [];
+        return mine ? p : { ...p, contractMonths: 24, salaryK: marketSalaryK(p.overall) };
       });
       const rivalCash = mine ? 0 : c.monthlySponsorK - c.players.reduce((s, p) => s + p.salaryK, 0);
       return ensureFiveStarters({ ...c, balanceK: c.balanceK + rivalCash, players }, `m${absWeek(state)}`);
     }),
-    freeAgents: [...next.freeAgents, ...released.map(toFreeAgent)],
   };
-  for (const p of released) {
-    next = pushNews(next, { category: 'Mercado', title: `${p.nick} sai sem custo`, body: 'O contrato terminou e o jogador está livre no mercado.' });
-  }
+  next = letGo(withDepth(next, { heldContracts: { ...Object.fromEntries(ending.filter(waits).map((p) => [p.id, absWeek(state) + 1])), ...heldContracts } }), ending.filter((p) => !waits(p)));
   next = syncFinances(next);
   if (next.finances.balanceK < 0) {
     next = pushInbox(shiftBoard(next, -DEBT_MONTH), {
-      from: 'DIRETORIA', senderName: 'Conselho do clube', subject: 'Caixa no vermelho',
-      body: `Fechamos o mês devendo ${formatMoneyK(-next.finances.balanceK)}. Precisamos cortar folha ou premiar mais.`, choices: [],
+      from: 'DIRETORIA', senderName: 'Conselho do clube', subject: 'Caixa no vermelho', choices: [],
+      body: `Fechamos o mês devendo ${formatMoneyK(-next.finances.balanceK)}. ${shut ? 'Quando o mercado abrir, precisamos cortar folha.' : 'Precisamos cortar folha ou premiar mais.'}`,
     });
   }
   return next;
@@ -941,7 +962,7 @@ function closeSettledWeek(state: FmCareerState): FmCareerState {
   next = shiftChemistry(next, chemistryDrift(next));
   next = settleLoans(next);
   next = expireWorkPlan(closeDepthWeek(advanceScouting(next)));
-  next = checkRankMilestone(next);
+  next = endHeldContracts(checkRankMilestone(next));
 
   next = next.week >= SEASON_WEEKS ? retireVeterans(startNewSeason(next)) : { ...next, week: next.week + 1 };
   const isNewMonth = (absWeek(next) - 1) % WEEKS_PER_MONTH === 0;

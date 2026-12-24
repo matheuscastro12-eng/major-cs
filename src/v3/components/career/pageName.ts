@@ -2,6 +2,8 @@
 import type { TranslationKey } from "../../i18n";
 import { t, td, tk } from "../../i18n";
 import * as F from "../../engine/career/fmCareer";
+import { getFmDesk } from "../../engine/career/pressDesk";
+import { findMatch } from "../../engine/hltv/desk";
 import { parseFmHash, RIVAL } from "./fmRoutes";
 import type { PageId } from "./fmRoutes";
 import { mailSubject } from "./fmText";
@@ -23,7 +25,7 @@ export const PAGE_NAME: Record<PageId, TranslationKey> = {
 };
 
 export function pageName(s: F.FmCareerState, hash: string): string {
-  const { page, view, sub } = parseFmHash(hash);
+  const { page, view, sub, item } = parseFmHash(hash);
   if (view === "torneio") return td(F.getCompetitionView(s, sub)?.name ?? t("hltv.torneios"));
   if (view === "resultado") {
     const m = s.matchHistory.find((x) => x.id === sub);
@@ -39,6 +41,14 @@ export function pageName(s: F.FmCareerState, hash: string): string {
     if (mail) return mailSubject(s, mail);
   }
   if (page === "sala" && sub === RIVAL) return F.getNextFmOpponent(s)?.name ?? t(PAGE_NAME.sala);
-  if (page === "hltv" && sub === "celular") return t("backstage.celularDeBastidor");
+  if (page === "hltv") {
+    if (sub === "celular") return t("backstage.celularDeBastidor");
+    const match = sub === "partida" && findMatch(getFmDesk(s), item),
+      story = sub === "noticia" && s.hltv.articles.find((a) => a.id === item),
+      name = match
+        ? `${match.sides[0].name} ${match.score ? match.score.join("–") : `BO${match.bestOf}`} ${match.sides[1].name}`
+        : story ? td(story.headline) : sub === "jogador" ? F.findPlayer(s, item)?.player.nick : sub === "time" && s.clubs.find((c) => c.id === item)?.name;
+    if (name) return name;
+  }
   return t(PAGE_NAME[page]);
 }

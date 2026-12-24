@@ -12,7 +12,7 @@ function saturday(team = "furia") {
 const keyOf = (s: F.FmCareerState) => F.getDayContext(s).fixture!.key;
 
 describe("simulação rápida do Manager", () => {
-  it.each(["furia", "spirit", "navi", "redcanids"])("o relatório de %s conta a mesma série do registro, até o último round de cada mapa", (team) => {
+  it.each(["furia", "spirit", "navi", "galorys"])("o relatório de %s conta a mesma série do registro, até o último round de cada mapa", (team) => {
     const s = saturday(team);
     const next = F.delegateCurrentFixture(s, keyOf(s));
     const record = next.matchHistory[0], report = next.quickMatch!;

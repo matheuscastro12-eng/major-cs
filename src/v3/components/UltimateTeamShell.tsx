@@ -67,11 +67,14 @@ export default function UT({
     [msg, say] = useState(""),
     [fresh, reveal] = useState<{ title: string; cards: U.UtCard[] }>(NOTHING);
   const tab = OLD_TABS[asked] ?? asked,
-    at = useRef(tab);
+    at = useRef(tab),
+    /** O que a aba de onde a pessoa saiu deixou para ela ler na próxima. */
+    parting = useRef("");
   useEffect(() => {
     if (at.current === tab) return;
     at.current = tab;
-    say("");
+    say(parting.current);
+    parting.current = "";
     reveal(NOTHING);
     onDone(null);
   }, [tab, onDone]);
@@ -159,6 +162,9 @@ export default function UT({
           set={set}
           run={run}
           record={record}
+          onDropped={(why) => {
+            parting.current = why;
+          }}
           muted={muted}
           onToggleMute={onToggleMute}
         />

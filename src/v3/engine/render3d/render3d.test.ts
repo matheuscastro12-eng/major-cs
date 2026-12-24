@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { LiveMatchState, ReplayFrame, RoundKill } from '../../types.ts';
 import * as audio from '../../audio/soundEngine.ts';
 import type { CasterCue } from '../../audio/soundEngine.ts';
-import { clutchIntensity, killsBetween, newTracers, nextPov, povIndexFromKey, sampleReplay, stepPov } from './broadcast.ts';
+import { canWatch, clutchIntensity, killsBetween, newTracers, nextPov, povIndexFromKey, sampleReplay, stepPov } from './broadcast.ts';
 import { clipFileName, clipSupport } from './clipRecorder.ts';
 import { CombatEffects, flashExposure, GraffitiWall, LensOverlay, MAP_THEMES } from './cs2Effects.ts';
 import type { MapGraffiti } from './cs2Effects.ts';
@@ -207,6 +207,21 @@ describe('transmissão', () => {
     expect(nextPov(match({ units }), 'a')).toBe('c');
     expect(stepPov(units, 'c', 1)).toBe('e');
     expect(stepPov(units, 'b', -1)).toBe('e');
+  });
+
+  it('contra gente a câmera não entra nos olhos do rival, até o time inteiro cair', () => {
+    const five = (side: 'TR' | 'CT', alive: boolean[], extra = {}) => alive.map((up, i) => ({ ...unit(side + i, side, up, i), ...extra }));
+    const all = [true, true, true, true, true];
+    const online = (own: boolean[], rival = {}) => match({ units: [...five('TR', own), ...five('CT', all, rival)], tape: {}, roundKills: [{ killerId: 'CT2', victimId: 'TR0' }] });
+    const some = online([false, true, false, false, false]);
+    expect(some.units.map((_, i) => canWatch(some, i))).toEqual([false, true, false, false, false, false, false, false, false, false]);
+    expect(nextPov(some, 'TR0')).toBe('TR1');
+    const none = all.map(() => false);
+    // O servidor ainda não abriu a visão: melhor ficar no corpo do que nos olhos de quem não se vê.
+    expect(nextPov(online(none, { unseen: true }), 'TR0')).toBeNull();
+    expect(nextPov(online(none), 'TR0')).toBe('CT2');
+    // Fora do online nada muda.
+    expect(canWatch({ ...some, tape: undefined }, 7)).toBe(true);
   });
 
   it('o coração só bate para quem está no clutch', () => {

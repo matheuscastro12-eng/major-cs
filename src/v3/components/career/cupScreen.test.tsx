@@ -25,7 +25,7 @@ const read = (page: string) => page.replace(/<[^>]*>/g, " ").replaceAll("&#x27;"
 const whole = (page: string) => expect([/\{\w+\}|undefined|NaN/.exec(read(page))?.[0]]).toEqual([undefined]);
 
 describe("torneio da semana", () => {
-  it.each(["furia", "mibr", "redcanids"])("%s abre o jogo com a chave, o adversário e o que o jogo vale", (id) => {
+  it.each(["furia", "mibr", "galorys"])("%s abre o jogo com a chave, o adversário e o que o jogo vale", (id) => {
     const s = quiet(career(id)),
       page = html(s),
       { fixture } = F.getDayContext(s),

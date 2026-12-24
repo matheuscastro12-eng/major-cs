@@ -1,6 +1,7 @@
 // Regras do PvP que rodam no servidor. Puras e sem navegador, para o servidor e os testes usarem o mesmo código.
 import { MAP_IDS, findPlan } from '../../data/maps.ts';
-import type { BuyType, ClubInfo, LiveComm, LiveMatchState, LiveUnit, MapId, Side, TeamworkBonus, VetoState } from '../../types.ts';
+import type { BuyType, ClubInfo, LiveComm, LiveMatchState, LiveUnit, MapId, PrepCard, Side, TeamworkBonus, VetoState } from '../../types.ts';
+import { callInForce } from '../calls.ts';
 import { clamp } from '../career.ts';
 import { computeHltvPostMatchSummary, getOpponentScore, getPlanSite, getUserScore } from '../liveMatch.ts';
 import type { LineupUnit } from '../liveMatch.ts';
@@ -66,11 +67,14 @@ export interface LineupContext extends ChemistryContext {
   week?: string | null;
 }
 
-/** Química de CS e cartas Em Chamas entram na força. O prefixo separa as duas cópias quando os dois lados usam a mesma carta. */
+/**
+ * Química de CS e cartas Em Chamas entram na força, e os atributos da carta dizem em que situação ela rende mais. O
+ * prefixo separa as duas cópias quando os dois lados usam a mesma carta.
+ */
 export function utLineup(squad: UtCard[], prefix: string, context: LineupContext = {}): LineupUnit[] {
   const { boost } = computeCsChemistry(squad, context);
   return squad.map((c) => ({
-    id: `${prefix}-${c.id}`, nick: c.nick, role: c.role, skill: c.overall + boost + fireBoostOf(c, context.week),
+    id: `${prefix}-${c.id}`, nick: c.nick, role: c.role, skill: c.overall + boost + fireBoostOf(c, context.week), attributes: c.attributes,
     ...(c.playStyles?.length ? { playStyles: c.playStyles } : {}),
   }));
 }
@@ -81,6 +85,16 @@ export const utTeamwork = (
 ): { teamwork: TeamworkBonus; rivalTeamwork: TeamworkBonus } => ({
   teamwork: lineupTeamwork(user, userContext, mapId), rivalTeamwork: lineupTeamwork(rival, rivalContext, mapId),
 });
+
+/** Quanto um ponto de força em cada carta rende por round, em pontos percentuais. Medido na engine com times iguais. */
+const SKILL_PP = 1.67;
+/** Quanto a química de um quinteto rende a mais que a do outro, em pontos percentuais por round. */
+export function chemistryPp(mine: UtCard[], theirs: UtCard[], myContext: ChemistryContext = {}, theirContext: ChemistryContext = {}): number {
+  const gap = computeCsChemistry(mine, myContext).boost - computeCsChemistry(theirs, theirContext).boost;
+  return Math.round(gap * SKILL_PP * 10) / 10 + 0;
+}
+/** A química na lista do que está valendo. A força dela já está em cada carta: a ficha só mostra, e por isso não soma nada no duelo. */
+export const chemistryCard = (pp: number): PrepCard => ({ id: 'chemistry', source: 'DUO', when: 'ALWAYS', pp, label: 'Química', logit: 0 });
 
 export function utClubInfo(id: string, name: string, tag: string, elo: number, primaryColor = '#C9A24B'): ClubInfo {
   return {
@@ -140,46 +154,114 @@ export const mirrorVeto = (v: VetoState): VetoState => ({
   ...v, nextTurn: v.nextTurn === 'USER' ? 'AI' : 'USER', steps: v.steps.map((s) => (s.by === 'SYS' ? s : { ...s, by: flip(s.by) })),
 });
 
+/** O que o time de um jogador sabe do outro neste instante. */
+export interface Sight {
+  /** Vê este jogador, na ordem de quem recebe: 0 a 4 são os dele. */
+  sees(i: number): boolean;
+  /** Callout de quem ele vê. */
+  place(i: number): string;
+  /** Callouts com fumaça e com fogo que alguém do time viu ou ouviu. */
+  smokes: string[];
+  fire: string | null;
+  /** Viu ou ouviu a mão na bomba. */
+  defuse: boolean;
+}
+const BLINDFOLD: Sight = { sees: (i) => i < 5, place: () => '', smokes: [], fire: null, defuse: false };
+
 export interface SeatSecrets {
   /** Plano do próprio jogador neste round. */
   planId: string | null;
   /** Falas do IGL que só ele ouve. */
   comms: LiveComm[];
+  /** Sem ela, não vê ninguém. */
+  sight?: Sight;
+  /** O que vale a partida inteira para ele: a química. */
+  prep?: PrepCard[];
 }
 
-const hideEnemy = (u: LiveUnit): LiveUnit => ({ ...u, route: [], hasC4: false, utilities: [] });
+/** Quem recebe um campo da partida: os dois, só quem está daquele lado, ou ninguém. CUT passa por uma conta, em redactMatch. */
+type Reader = 'ALL' | Side | 'CUT' | 'NEVER';
+/**
+ * Todo campo da partida, um por um. Campo novo não compila até alguém decidir aqui quem pode lê-lo: esquecer de esconder
+ * vira erro, e não vazamento.
+ */
+const READERS = {
+  id: 'ALL', mapId: 'ALL', opponent: 'ALL', stageLabel: 'ALL', round: 'ALL', scoreTR: 'ALL', scoreCT: 'ALL', userSide: 'ALL',
+  roundClockSec: 'ALL', roundElapsedSec: 'ALL', intermissionSec: 'ALL', paused: 'ALL', speed: 'ALL', cameraMode: 'ALL', finished: 'ALL', winner: 'ALL',
+  c4State: 'ALL', c4Site: 'ALL', c4TimerSec: 'ALL', roundLog: 'ALL', roundKills: 'ALL', clutch: 'ALL', venueContext: 'ALL',
+  // O que cada um tem na mão a tela já mostra, como na TV.
+  ecoSide: 'ALL', roundBuy: 'ALL', userLossStreak: 'ALL', opponentLossStreak: 'ALL', userMorale: 'ALL', lastTimeoutRound: 'ALL',
+  teamwork: 'ALL', rivalTeamwork: 'NEVER',
+  units: 'CUT', killFeed: 'CUT', liveComms: 'CUT', activeSmokes: 'CUT', activeMolotov: 'CUT', activeTracers: 'CUT', contacts: 'CUT',
+  activePlanId: 'CUT', activeCalloutLabel: 'CUT', tacticalBonus: 'CUT', quickCall: 'CUT', calls: 'CUT',
+  roundPhase: 'CUT', targetSite: 'CUT', defuseProgressSec: 'CUT', defuserId: 'CUT', prep: 'CUT',
+  // O plano, a hora e a forma do ataque são de quem ataca; o desenho e a rotação da defesa, de quem defende.
+  roundPlanId: 'TR', trStratLabel: 'TR', trShape: 'TR', executeAtClockSec: 'TR', plantProgressSec: 'TR', trSaving: 'TR', hushed: 'TR',
+  ctSetupLabel: 'CT', ctRotated: 'CT', retakeAtC4Sec: 'CT', ctHunting: 'CT',
+  // Permitem prever o round, ou contam o que os dois lados ainda não descobriram.
+  rngState: 'NEVER', sim: 'NEVER', lagSec: 'NEVER', tape: 'NEVER', braveAtSec: 'NEVER', firstZone: 'NEVER', firstFightSought: 'NEVER', openerId: 'NEVER',
+  shuffleInSec: 'NEVER', queue: 'NEVER', utilityPending: 'NEVER', retakeGo: 'NEVER', noticedClockSec: 'NEVER',
+  defuseHoldSec: 'NEVER', defuseTaps: 'NEVER', smokeTimerSec: 'NEVER', molotovTimerSec: 'NEVER', tracerTimerSec: 'NEVER', commSeq: 'NEVER',
+  // Grandes demais, ou da carreira.
+  replayFrame: 'NEVER', replayBuffer: 'NEVER', highlights: 'NEVER', feats: 'NEVER', minigameRounds: 'NEVER', solo: 'NEVER', coach: 'NEVER',
+  playbook: 'NEVER', board: 'NEVER', prepSeen: 'NEVER', rivalHabits: 'NEVER', rivalLean: 'NEVER', pauseRound: 'NEVER', pauses: 'NEVER',
+  antiStratBonus: 'NEVER', antiStratLabel: 'NEVER', psychologistLevel: 'NEVER', coachSpeechBonus: 'NEVER', coachSpeechRounds: 'NEVER',
+  roundBonus: 'NEVER', lastSpeechRound: 'NEVER', lastSpeech: 'NEVER',
+} as const satisfies { [K in keyof Required<LiveMatchState>]: Reader };
+
+type Field = keyof typeof READERS;
+type Cut = { [K in Field]: (typeof READERS)[K] extends 'CUT' ? K : never }[Field];
+/** O que a partida exige e nem sempre pode ir. */
+type Kept = { [K in Field]: (typeof READERS)[K] extends 'ALL' | 'CUT' ? never : undefined extends LiveMatchState[K] ? never : K }[Field];
+const BLANK: Pick<LiveMatchState, Kept> = {
+  roundPlanId: '', executeAtClockSec: 0, plantProgressSec: 0, ctRotated: false, retakeAtC4Sec: null, rngState: 0, commSeq: 0,
+  smokeTimerSec: 0, molotovTimerSec: 0, tracerTimerSec: 0, replayBuffer: [], highlights: [], antiStratBonus: 0, antiStratLabel: null,
+  psychologistLevel: 0, coachSpeechBonus: 0, coachSpeechRounds: 0, lastSpeechRound: null,
+};
+const fieldsOf = (side: Side) => (Object.keys(READERS) as Field[]).filter((key) => READERS[key] === 'ALL' || READERS[key] === side);
+const SHOWN: Record<Side, Field[]> = { TR: fieldsOf('TR'), CT: fieldsOf('CT') };
+
+/** Adversário como a TV mostra: vida, arma, dinheiro e placar. Rota, C4, granadas e o que ele tem por dentro ficam no servidor; o lugar, só à vista. */
+const rivalUnit = (u: LiveUnit, place: string | null): LiveUnit => {
+  const at = place ?? (u.side === 'TR' ? 'TSpawn' : 'CTSpawn');
+  return {
+    id: u.id, nick: u.nick, side: u.side, role: u.role, hp: u.hp, alive: u.alive, weapon: u.weapon, armor: u.armor, hasKit: u.hasKit, money: u.money,
+    kills: u.kills, deaths: u.deaths, assists: u.assists, skill: u.skill, tilt: u.tilt, emotionalState: u.emotionalState, stats: u.stats,
+    ...(u.playStyles && { playStyles: u.playStyles }), hasC4: false, utilities: [], route: [], originLandmark: at, targetLandmark: at, progress: 1,
+  };
+};
+/** O lugar exato dos dele vem no registro do round (ut/tape.ts); aqui basta saber se já chegou. */
+const ownUnit = (u: LiveUnit): LiveUnit => ({ ...u, pos: undefined, progress: u.progress < 0.9 ? 0 : 1 });
 
 /** As chamadas dele neste round. Quantos esperavam e quem caiu na isca só o rival sabe, até o round acabar. */
 const ownCalls = (view: LiveMatchState) => view.calls?.filter((c) => c.round === view.round && c.side === view.userSide)
   .map((c) => (view.roundPhase === 'ended' ? c : { ...c, foesThen: 0, foesThere: null, testedAt: null, fooled: [], noticedAt: null }));
 
-/**
- * O que um jogador pode saber. Recebe a partida já na perspectiva dele e apaga plano, rota, C4, chamadas e comunicação do
- * rival, além do estado do sorteio, que permitiria prever o round.
- */
-export function redactMatch(view: LiveMatchState, secrets: SeatSecrets): LiveMatchState {
+/** O que um jogador pode saber. Recebe a partida já na perspectiva dele. */
+export function redactMatch(view: LiveMatchState, { planId, comms, sight = BLINDFOLD, prep }: SeatSecrets): LiveMatchState {
   const attacking = view.userSide === 'TR';
-  const plan = findPlan(view.mapId, secrets.planId);
-  const planted = view.c4State !== 'carried';
-  return {
-    ...view, rngState: 0,
-    // A hora e a zona em que cada lado pretende brigar são segredo dos dois.
-    braveAtSec: undefined, firstZone: undefined, firstFightSought: undefined, openerId: undefined, shuffleInSec: undefined, trSaving: attacking ? view.trSaving : undefined, ctHunting: attacking ? undefined : view.ctHunting, replayBuffer: [], highlights: [],
-    units: view.units.map((u, i) => (i < 5 ? u : hideEnemy(u))),
-    activePlanId: plan?.id ?? null, activeCalloutLabel: plan?.name ?? null, tacticalBonus: plan?.winProbBonus ?? 0,
-    roundPlanId: attacking ? view.roundPlanId : '',
-    ctSetupLabel: attacking ? null : view.ctSetupLabel ?? null, trStratLabel: attacking ? view.trStratLabel ?? null : null,
-    targetSite: attacking || planted ? view.c4Site ?? view.targetSite : 'A',
-    executeAtClockSec: attacking ? view.executeAtClockSec : 0, retakeAtC4Sec: attacking ? null : view.retakeAtC4Sec,
-    ctRotated: attacking ? false : view.ctRotated, plantProgressSec: attacking ? view.plantProgressSec : 0,
-    quickCall: view.quickCall?.side === view.userSide ? view.quickCall : null,
-    calls: ownCalls(view), hushed: attacking ? view.hushed : undefined, trShape: attacking ? view.trShape : undefined,
-    noticedClockSec: undefined, baitInSec: undefined, sim: undefined,
-    liveComms: [...secrets.comms, ...view.liveComms.filter((c) => c.speaker !== 'IGL')]
-      .sort((a, b) => b.round - a.round).slice(0, 14),
+  const over = view.roundPhase === 'ended';
+  const plan = findPlan(view.mapId, planId);
+  const known = over || !attacking || sight.defuse;
+  const order = callInForce(view, view.userSide);
+  const cut: { [K in Cut]: LiveMatchState[K] } = {
+    units: view.units.map((u, i) => (i < 5 ? ownUnit(u) : rivalUnit(u, sight.sees(i) ? sight.place(i) : null))),
     // Vai cinco vezes por segundo: a tela mostra só os últimos abates.
     killFeed: view.killFeed.slice(0, 10),
+    liveComms: [...comms, ...view.liveComms.filter((c) => c.speaker !== 'IGL')].sort((a, b) => b.round - a.round).slice(0, 14),
+    activeSmokes: sight.smokes, activeMolotov: sight.fire,
+    activeTracers: view.activeTracers.filter((pair) => pair.every(sight.sees)),
+    contacts: view.contacts?.filter((c) => sight.sees(c.tr) && sight.sees(c.ct)),
+    activePlanId: plan?.id ?? null, activeCalloutLabel: plan?.name ?? null, tacticalBonus: plan?.winProbBonus ?? 0,
+    quickCall: order && { side: view.userSide, call: order }, calls: ownCalls(view),
+    // A defesa só sabe que a execução saiu quando ela mesma já rodou.
+    roundPhase: !attacking && view.roundPhase === 'execute' && !view.ctRotated ? 'setup' : view.roundPhase,
+    targetSite: attacking || over || view.c4State !== 'carried' ? view.c4Site ?? view.targetSite : 'A',
+    defuseProgressSec: known ? view.defuseProgressSec : 0, defuserId: known ? view.defuserId : null, prep,
   };
+  const shown: Record<string, unknown> = { ...BLANK, ...cut };
+  for (const key of SHOWN[view.userSide]) shown[key] = view[key];
+  return shown as unknown as LiveMatchState;
 }
 
 // ─── Resultado ───────────────────────────────────────────────────────────────
@@ -203,6 +285,8 @@ export function buildOnlineResult(
     eloDelta: eloDelta(me.elo, opponent.elo, won),
     // Desistir não paga nada; perder jogando paga por round vencido.
     coins: won ? 3500 : forfeit ? 0 : 900 + scoreYou * 90, points: won ? 30 : -12,
-    summary: view && !forfeit ? computeHltvPostMatchSummary(view) : null, highlights: view?.highlights ?? [],
+    summary: view && !forfeit ? computeHltvPostMatchSummary(view) : null,
+    // O registro do round fica no servidor: a tela já o recebeu ao vivo.
+    highlights: (view?.highlights ?? []).map((h) => ({ ...h, demo: undefined })),
   };
 }

@@ -85,7 +85,7 @@ export function book(state: FmCareerState, label: string, amountK: number, categ
 }
 
 export type InboxDraft = Pick<InboxMessage, 'from' | 'senderName' | 'subject' | 'body' | 'choices' | 'playerId'>
-  & Partial<Pick<InboxMessage, 'kind' | 'link' | 'opponentId' | 'mapId' | 'pressId' | 'decisionId' | 'story'>>;
+  & Partial<Pick<InboxMessage, 'kind' | 'link' | 'opponentId' | 'mapId' | 'pressId' | 'decisionId' | 'story' | 'desk'>>;
 
 const INBOX_LIMIT = 50;
 
@@ -197,7 +197,7 @@ export const winProbability = (strengthGap: number) => 1 / (1 + Math.exp(-streng
 /** Expectativa pelo ranking. Um ponto de força equivale a cerca de 70 pontos de VRS. */
 export const vrsExpectation = (pointsGap: number) => 1 / (1 + Math.exp(-pointsGap / 420));
 
-export const tierForRank = (rank: number): ClubTier => (rank <= 15 ? 1 : rank <= 27 ? 2 : 3);
+export const tierForRank = (rank: number): ClubTier => (rank <= 16 ? 1 : rank <= 36 ? 2 : 3);
 
 export function rankClubs(clubs: RealClub[]): RealClub[] {
   return [...clubs]

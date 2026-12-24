@@ -96,6 +96,8 @@ export function stopHref(s: F.FmCareerState, stop: Pick<FmStop, "kind" | "ref">)
     case "TRIAL":
     case "TABLE":
       return fmHref("mercado", ref.sourceId);
+    case "MARKET":
+      return fmHref("inbox", ref.sourceId);
     case "COMMS":
       return fmHref("sala", ref.sourceId);
     case "PHONE":
@@ -157,7 +159,8 @@ export function itemMissing(s: F.FmCareerState, r: FmRoute): boolean {
         ? !has(s.hltv.interviews, item)
         : sub === "celular"
           ? !has(s.immersion.phone.messages, item)
-          : true;
+          // Estas têm o próprio aviso: o portal só guarda as últimas semanas.
+          : !["noticia", "partida", "time", "jogador", "arquivo", "partidas"].includes(sub);
     // O elenco já tem o próprio aviso de jogador ausente.
     default:
       return false;
