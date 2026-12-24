@@ -37,6 +37,7 @@ import type { CoreFmCareer, RivalPairing } from './living.ts';
 import { closeCompetitions, currentFixtureNode, majorInvites, prepareCompetition, recordCompetitionMatch, weekResults } from './competition.ts';
 import type { FixtureNode } from './competition.ts';
 import { placeOf, winsNeeded } from './formats.ts';
+import { arriveBySpot, awardSpots, takeSpot, tellSpots } from './spots.ts';
 import { drawRounds } from './quickMatch.ts';
 import { mapScore } from '../overtime.ts';
 import { openPostMatchStory } from './dailyEvents.ts';
@@ -82,6 +83,8 @@ export {
 export type { BoardReport, FinanceReport } from './board.ts';
 export { campaignOf, CLUB_PRIZE_SHARE, clubPrizeK, cutLine, entryBar, isTitle, likelyEvent, nextDoor, seasonMajors, seasonTitles, weekCampaigns, weekMoney } from './balance.ts';
 export type { CutLine, EntryBar, FmCampaign } from './balance.ts';
+export { heldSpots, lostSpot, qualifierPrize, spotFeeK, weekQualifier } from './spots.ts';
+export type { HeldSpot, QualifierPrize } from './spots.ts';
 export {
   analyzeDemo, answerLeakedComms, clubMetaEdge, correctOwnVice, demoSessionsLeft, dismissLegacyStaff, getActiveCounter, FIX_FATIGUE, fixGain, IGNORED_COMMS,
   getHiddenVices, getRevealedVices, hireLegacyStaff, LEGACY_CATALOG, legacyHireCostK, playerMetaDelta, prepareCounter, rankMetaRoles,
@@ -457,6 +460,7 @@ function applyUserResult(state: FmCareerState, tournament: Tournament, opponent:
   if (title && !isMajor) {
     next = pushNews(next, { category: 'Circuito', title: `${user.name} é campeão do ${tournament.name}`, body: `A taça rendeu ${formatMoneyK(prizeK)} ao clube.` });
   }
+  next = takeSpot(next, tournament, place);
 
   if (won) next = completeMilestone(next, 'primeira-vitoria');
   if (tournament.tier === 1) next = completeMilestone(next, 'rmr-americas');
@@ -930,7 +934,7 @@ function startNewSeason(state: FmCareerState): FmCareerState {
  */
 function closeSettledWeek(state: FmCareerState): FmCareerState {
   const { season, week } = state;
-  let next = sendMajorInvites(simulateRivalMatches(closeCompetitions({ ...state, liveMatch: null, series: null })));
+  let next = sendMajorInvites(simulateRivalMatches(awardSpots(closeCompetitions({ ...state, liveMatch: null, series: null }))));
   next = settleMaps(developPlayers(next));
   next = advanceBootcamp(next);
   next = shiftChemistry(next, chemistryDrift(next));
@@ -941,7 +945,7 @@ function closeSettledWeek(state: FmCareerState): FmCareerState {
   next = next.week >= SEASON_WEEKS ? retireVeterans(startNewSeason(next)) : { ...next, week: next.week + 1 };
   const isNewMonth = (absWeek(next) - 1) % WEEKS_PER_MONTH === 0;
   next = isNewMonth ? closeMonth(next) : syncFinances(next);
-  next = prepareWeek(advanceMarket(next));
+  next = arriveBySpot(tellSpots(prepareWeek(advanceMarket(next)), { season, week }));
   const tournament = getActiveTournamentForWeek(next);
   // A vaga já rende stickers: o dinheiro entra na semana em que o Major começa.
   if (tournament?.kind === 'MAJOR') next = reachMajorStage(next, tournament, 'CHALLENGERS');
