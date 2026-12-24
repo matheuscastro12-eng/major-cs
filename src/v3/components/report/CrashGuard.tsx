@@ -12,9 +12,22 @@ import "./report.css";
 export default class CrashGuard extends Component<{ children: ReactNode }, { error: unknown; broken: boolean; times: number }> {
   state = { error: null, broken: false, times: 0 };
   static getDerivedStateFromError = (error: unknown) => ({ error, broken: true });
+  /** O endereço em que quebrou. */
+  private at = "";
+  componentDidMount() {
+    addEventListener("hashchange", this.leave);
+  }
+  componentWillUnmount() {
+    removeEventListener("hashchange", this.leave);
+  }
   componentDidCatch() {
+    this.at = location.hash;
     this.setState(({ times }) => ({ times: times + 1 }));
   }
+  /** O Voltar do navegador também sai daqui: endereço novo, tela nova. */
+  private leave = () => {
+    if (this.state.broken && location.hash !== this.at) this.setState({ broken: false });
+  };
   private toHub = () => {
     location.hash = "#hub";
     this.setState({ broken: false });

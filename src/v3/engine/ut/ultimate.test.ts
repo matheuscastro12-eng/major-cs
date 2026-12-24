@@ -368,7 +368,7 @@ describe('DMEs temáticos', () => {
     'veteranos-de-major': ['base-mongolz-blitz', 'base-vitality-zywoo', 'base-spirit-donk', 'base-furia-kscerato', 'base-navi-b1t'],
     'lenda-fallen-prime': ['mvp-furia-fallen', 'base-furia-molodoy', 'base-furia-yekindar', 'mvp-furia-kscerato', 'mvp-furia-yuurih'],
     'prancheta-do-guerri': BRAZIL,
-    'reciclagem-destaque': ['destaque-pain-biguzera', 'destaque-pain-saffee', 'destaque-pain-snow', 'base-pain-gtw', 'base-pain-rkzinho'],
+    'reciclagem-destaque': ['destaque-pain-biguzera', 'destaque-pain-saffee', 'destaque-pain-snow', 'base-pain-gtw', 'base-bestia-drop'],
   };
 
   it('todos têm solução com cartas do catálogo', () => {

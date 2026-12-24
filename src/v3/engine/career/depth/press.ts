@@ -265,7 +265,8 @@ export function getSponsorGoalViews(state: FmCareerState): SponsorGoalView[] {
     return {
       ...g, progressPct, weeksLeft, atRisk: g.status === 'ATIVA' && weeksLeft <= 4 && progressPct < 70,
       progressLabel: g.kind === 'TOP_VRS' ? `#${g.progress} de #${g.target}` : g.kind === 'RATING_MEDIO' ? (g.samples ? `${decimalText(g.progress)} de ${decimalText(g.target)}` : 'Sem partidas ainda') : `${g.progress} de ${g.target}`,
-      stakes: `Cumprir paga ${formatMoneyK(g.rewardK)} e +${g.confidenceReward} de confiança. Falhar custa ${g.confidencePenalty}.`,
+      stakes: g.advance ? `Com elas, os ${formatMoneyK(g.advance.k)} ficam e a confiança volta ${g.confidenceReward}. Sem elas, o dinheiro volta ao conselho e a confiança cai ${g.confidencePenalty}.`
+        : `Cumprir paga ${formatMoneyK(g.rewardK)} e +${g.confidenceReward} de confiança. Falhar custa ${g.confidencePenalty}.`,
     };
   });
 }

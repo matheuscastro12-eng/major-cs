@@ -2,9 +2,10 @@ import { describe, expect, it } from "vitest";
 import type { FormatId } from "../../data/tournaments";
 import { currentStage, FORMATS, isAlive, nodesOf, pendingNode, playOut, settleNode, stageTeams, swissTable } from "../../engine/career/formats";
 import type { FmCompetitionView } from "../../engine/career/fmCareer";
-import type { FmCompetition } from "../../engine/career/types";
+import type { FmCompetition, FmNode } from "../../engine/career/types";
 import { aheadCards, boardStage, focusStage, stageRecord, wholeCup } from "./cupLayout";
-import type { Board, Box } from "./cupLayout";
+import type { Board, BoardStage, Box } from "./cupLayout";
+import { beatsOf, freshIn, MOMENT_MS } from "./cupMoment";
 
 const IDS = Object.keys(FORMATS) as FormatId[];
 const open = (formatId: FormatId): FmCompetition => ({
@@ -80,9 +81,10 @@ describe("chave da Visão Geral", () => {
         if (!mine.length) return expect(lit).toEqual([]);
         mine.slice(1).forEach((to, k) =>
           expect(lit.some((l) => Math.abs(ends(l.path).from - mine[k].x - mine[k].w) < 0.01 && l.path.endsWith(`H${+to.x.toFixed(3)}`))).toBe(true));
-        const swiss = st.kind === "SWISS",
-          title = !!board.cup && won && mine.at(-1)!.node.round === "F",
-          over = swiss && !!mine.at(-1)!.node.winnerId;
+        const { round, winnerId } = mine.at(-1)!.node,
+          title = !!board.cup && won && round === "F",
+          // Campanha fechada numa fase que acaba em lista: a linha vai até ela.
+          over = !!winnerId && (st.kind === "SWISS" || (st.kind === "DOUBLE16" && (round === "LB2" || (round === "UB2" && won) || (round === "LB1" && !won))));
         expect(lit).toHaveLength(mine.length - 1 + Number(title || over));
         // Com jogo marcado, a linha tracejada diz para onde a vitória leva: no mata-mata, até a taça.
         if (pendingNode(e, me)?.stage === i) {
@@ -128,8 +130,16 @@ describe("chave da Visão Geral", () => {
       const [through, out] = board.ends;
       expect([through.seats.length, out.seats.length]).toEqual([8, 8]);
       const table = v.stages[0].table!;
-      expect(through.seats.filter(Boolean)).toEqual(table.filter((r) => r.wins === 3).map((r) => r.clubId));
-      expect(out.seats.filter(Boolean)).toEqual(table.filter((r) => r.losses === 3).map((r) => r.clubId));
+      expect(through.seats.filter(Boolean).sort()).toEqual(table.filter((r) => r.wins === 3).map((r) => r.clubId).sort());
+      expect(out.seats.filter(Boolean).sort()).toEqual(table.filter((r) => r.losses === 3).map((r) => r.clubId).sort());
+    }
+  });
+
+  it("no suíço, quem já fechou a campanha fica onde está quando a rodada seguinte acaba", () => {
+    for (const wins of PATTERNS) {
+      const shots = campaign("SWISS_16", 0, wins).map(({ v, me }) => boardStage(v, 0, me).boards[0].ends.map((end) => end.seats.filter(Boolean)));
+      shots.slice(1).forEach((now, i) => now.forEach((seats, k) => expect(seats.slice(0, shots[i][k].length)).toEqual(shots[i][k])));
+      expect(shots.at(-1)!.map((seats) => seats.length)).toEqual([8, 8]);
     }
   });
 
@@ -151,5 +161,51 @@ describe("chave da Visão Geral", () => {
     const { v, me } = campaign("SWISS_16", 0, [true, true, false, true]).at(-1)!;
     expect(stageRecord(v.stages[0], me)).toEqual({ wins: 3, losses: 1 });
     expect(stageRecord(v.stages[0], "fora")).toBeNull();
+  });
+});
+
+describe("depois do jogo", () => {
+  /** Cada foto com a anterior e a partida do clube que as separa. */
+  const steps = (id: FormatId) =>
+    [0, FORMATS[id].size / 2, FORMATS[id].size - 1].flatMap((seed) => PATTERNS.flatMap((wins) => {
+      const shots = campaign(id, seed, wins);
+      return shots.slice(1).flatMap((now, i) => {
+        const was = shots[i],
+          last = now.e.nodes.find((n) => n.matchId && !was.e.nodes.some((x) => x.id === n.id && x.matchId));
+        return last ? [{ was, now, last }] : [];
+      });
+    }));
+
+  it.each(IDS)("%s: entra em cena exatamente o que a partida mudou", (id) => {
+    for (const { was, now, last } of steps(id)) {
+      const old = new Map(was.e.nodes.map((n) => [n.id, n])),
+        nodes = new Map(now.e.nodes.map((n) => [n.id, n]));
+      for (const n of now.e.nodes) {
+        const before = old.get(n.id),
+          changed = [n.slots[0] && !before?.slots[0] && "side0", n.slots[1] && !before?.slots[1] && "side1", n.winnerId && !before?.winnerId && "score"].filter(Boolean);
+        expect([n.id, freshIn(n, last, nodes)]).toEqual([n.id, changed]);
+      }
+    }
+  });
+
+  it.each(IDS)("%s: o placar do clube abre, a rodada dele vem antes das seguintes, as vagas novas entram e tudo cabe no tempo", (id) => {
+    const owners = (stages: BoardStage[]) => stages.flatMap((st) => st.boards.flatMap((b) => [...b.spots, ...b.ends.flatMap((end) => end.seats)].filter(Boolean).map((club) => `${st.stage} ${club}`)));
+    for (const { was, now: { v, me }, last } of steps(id)) {
+      const stages = wholeCup(v, me) ?? [boardStage(v, focusStage(v, me), me)],
+        beats = beatsOf(stages, last, me),
+        at = (step: (n: FmNode) => boolean) => beats.filter((b) => b.part !== "seat" && b.id !== last.id && step(v.stages.flatMap((st) => st.nodes).find((n) => n.id === b.id)!)).map((b) => b.at),
+        others = (n: FmNode) => !n.slots.includes(me);
+      for (const b of beats) expect(b.at + 160).toBeLessThanOrEqual(MOMENT_MS);
+      const own = beats.find((b) => b.id === last.id && b.part === "score");
+      // Trocou de fase: o jogo que acabou já não está no desenho, e a campanha dele aparece na aba.
+      if (stages.some((st) => st.stage === last.stage)) expect(own!.at).toBe(Math.min(...beats.map((b) => b.at)));
+      else expect(own).toBeUndefined();
+      const round = at((n) => others(n) && n.stage === last.stage && n.step === last.step),
+        after = at((n) => others(n) && (n.stage! > last.stage! || n.step! > last.step!));
+      if (round.length && after.length) expect(Math.max(...round)).toBeLessThanOrEqual(Math.min(...after));
+      // Vaga que já tinha dono fica parada.
+      const had = owners(stages.map((st) => boardStage(was.v, st.stage, me)));
+      expect(beats.filter((b) => b.part === "seat").map((b) => b.id).sort()).toEqual(owners(stages).filter((x) => !had.includes(x)).map((x) => x.split(" ")[1]).sort());
+    }
   });
 });

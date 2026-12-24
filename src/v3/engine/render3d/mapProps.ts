@@ -16,15 +16,15 @@ import { finishNow } from './warmup.ts';
 
 type PropKind = 'crate' | 'smallCrate' | 'barrel' | 'pallet' | 'sandbags' | 'container';
 
-/** O que cada mapa espalha pelos callouts, além das caixas dos bombsites. */
-const MAP_PROPS: Record<MapId, { kinds: PropKind[]; crate: number; barrel: number[]; container: number[]; paint: number }> = {
+/** O que cada mapa espalha pelos callouts, além das caixas dos bombsites. Sem `paint` o bomb não ganha letra pintada. */
+const MAP_PROPS: Record<MapId, { kinds: PropKind[]; crate: number; barrel: number[]; container: number[]; paint?: number }> = {
   de_mirage: { kinds: ['crate', 'smallCrate', 'sandbags', 'barrel', 'pallet'], crate: 0x8c6a40, barrel: [0x3f5d78, 0x7a4a2a], container: [0x2e5878], paint: 0xc23a2a },
   de_dust2: { kinds: ['crate', 'smallCrate', 'sandbags', 'barrel'], crate: 0x8e6b3e, barrel: [0x4f5a3a, 0x8a4f2a], container: [0x6b5a3c], paint: 0xc8402c },
   de_inferno: { kinds: ['crate', 'smallCrate', 'barrel', 'pallet'], crate: 0x7c5a36, barrel: [0x5a6b3a, 0x7d3f2a], container: [0x5a4a3a], paint: 0xb8322a },
   de_ancient: { kinds: ['crate', 'smallCrate', 'sandbags', 'pallet'], crate: 0x6e5636, barrel: [0x4c5a36], container: [0x4c5a3a], paint: 0xd4a43a },
   de_anubis: { kinds: ['crate', 'smallCrate', 'sandbags', 'barrel'], crate: 0x95744a, barrel: [0x2f6a7a, 0x8a5a2a], container: [0x6a5a3a], paint: 0x2f7fb0 },
   de_nuke: { kinds: ['container', 'barrel', 'pallet', 'crate'], crate: 0x7a6040, barrel: [0x2f5e8c, 0xd0a22a, 0x8a2f24], container: [0x2f5e8c, 0xc99a26, 0x2d6b4a], paint: 0xd8b22a },
-  de_train: { kinds: ['container', 'barrel', 'pallet', 'smallCrate'], crate: 0x76593a, barrel: [0x7a3424, 0x3a5a7a], container: [0x7a3424, 0x2f4f6e, 0x5a6a3a], paint: 0xe0c040 },
+  de_train: { kinds: ['container', 'barrel', 'pallet', 'smallCrate'], crate: 0x76593a, barrel: [0x7a3424, 0x3a5a7a], container: [0x7a3424, 0x2f4f6e, 0x5a6a3a] },
 };
 
 // ─── Raio contra a malha, só com os triângulos perto ─────────────────────────
@@ -416,6 +416,9 @@ export function* mapPropsSteps(options: MapPropsOptions): Generator<void, MapPro
       stacks++;
       placed++;
     }
+    const tilt = rand() * 0.3 - 0.15;
+    // O pátio da Train é brita, trilho e vagão: letra ali atravessava o trilho e a porta do vagão.
+    if (style.paint === undefined) continue;
     const material = patchMaterial(new THREE.MeshStandardMaterial({
       map: createSiteLetterTexture(letter, style.paint), transparent: true, depthWrite: false, roughness: 0.85,
       polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
@@ -424,7 +427,7 @@ export function* mapPropsSteps(options: MapPropsOptions): Generator<void, MapPro
     yield;
     // Letra grande no chão do bombsite.
     const floorLetter = new THREE.Mesh(letterGeometry, material);
-    floorLetter.rotation.set(-Math.PI / 2, 0, rand() * 0.3 - 0.15);
+    floorLetter.rotation.set(-Math.PI / 2, 0, tilt);
     floorLetter.position.set(site.x, site.y + 0.02, site.z);
     floorLetter.scale.setScalar(2.6 * metre);
     floorLetter.name = `site-${letter}-floor`;
@@ -543,7 +546,7 @@ export function* mapPropsSteps(options: MapPropsOptions): Generator<void, MapPro
       plankMaterial.needsUpdate = true;
     });
   }
-  group.add(...decals);
+  if (decals.length) group.add(...decals);
 
   // ── Modelos abertos (Kenney, CC0) com a foto de metal enferrujado por cima ──
   const metal = patchMaterial(new THREE.MeshStandardMaterial({ roughness: 0.6, metalness: 0.35 }), light);

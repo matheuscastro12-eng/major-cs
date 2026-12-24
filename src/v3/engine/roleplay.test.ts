@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MAP_IDS, MAP_UNIT_POSITIONS } from '../data/maps.ts';
 import type { LiveMatchState, MapId, MapMeta, PlayerAttributes, TeamBoard } from '../types.ts';
 import { BOARD_ROUNDS, createLiveMatchFromLineups, tickLiveMatch } from './liveMatch.ts';
-import { attributeEdge, castHolds, drillEdge, SITUATION_WEIGHTS } from './roleplay.ts';
+import { attributeEdge, castHolds, SITUATION_WEIGHTS } from './roleplay.ts';
 import type { Hold, Situation } from './roleplay.ts';
 
 const files = import.meta.glob<MapMeta>('/public/maps3d/*_meta.json', { eager: true, import: 'default' });
@@ -37,13 +37,6 @@ describe('atributos por situação', () => {
     expect(attributeEdge(clutcher, 'OPEN')).toBeLessThan(0);
     expect(situations.reduce((sum, s) => sum + attributeEdge(clutcher, s), 0)).toBeCloseTo(0);
     expect(attributeEdge(undefined, 'CLUTCH')).toBe(0);
-  });
-
-  it('o treino da semana só pesa na hora dele', () => {
-    const m = { ...start('de_mirage', 1), board: { drills: { retake: 90, utility: 30, antiEco: 30 } } };
-    expect(drillEdge({ ...m, userSide: 'CT', c4State: 'planted', ecoSide: null })).toBeGreaterThan(0.2);
-    expect(drillEdge({ ...m, userSide: 'TR', roundPhase: 'execute', ecoSide: null })).toBeLessThan(0);
-    expect(drillEdge({ ...m, userSide: 'CT', c4State: 'carried', ecoSide: null })).toBe(0);
   });
 });
 

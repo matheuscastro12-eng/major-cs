@@ -16,6 +16,7 @@ import { loadLive } from "../matchWarmup";
 import { go } from "../motion/screen";
 import VetoStage from "../VetoStage";
 import FreezeScene from "./FreezeScene";
+import LinkNotice from "./LinkNotice";
 import Portrait from "../PlayerJerseyPortrait";
 import { Bar } from "../ui";
 import {
@@ -28,6 +29,7 @@ import {
   type Run,
 } from "./adapters";
 import { MatchButtons } from "./CompetitivePanel";
+import MatchRead from "./MatchRead";
 import {
   Countdown,
   Message,
@@ -45,6 +47,8 @@ type Props = {
   set: Dispatch<SetStateAction<U.UtState | null>>;
   run: Run;
   record: (m: ProfileMatch) => void;
+  /** A partida saiu da tela sem resultado: o motivo, para ler na aba que abre. */
+  onDropped: (why: string) => void;
   muted: boolean;
   onToggleMute: () => void;
 };
@@ -231,6 +235,7 @@ function Room({
   s,
   set,
   record,
+  onDropped,
   muted,
   onToggleMute,
 }: Omit<Props, "run">) {
@@ -251,8 +256,12 @@ function Room({
     [sent, bought] = useState<BuyType | null>(null),
     [rival, meet] = useState(""),
     [timeout, board] = useState(false),
+    [silence, hush] = useState<number | null>(null),
+    [away, miss] = useState<{ sec: number; excused: boolean } | null>(null),
     [plan, A] = useState(""),
-    [style, playAs] = useState<TeamStyle>("PADRAO");
+    [style, playAs] = useState<TeamStyle>("PADRAO"),
+    // A forma de jogar passa de um round para o outro, e o servidor precisa saber dela antes da confirmação.
+    kept = useRef(style);
   useEffect(() => {
     const id = setInterval(() => T((left) => Math.max(0, left - 1)), 1000);
     return () => clearInterval(id);
@@ -268,6 +277,7 @@ function Room({
     M(undefined);
     P(undefined);
     name("");
+    const ranked = action === "fila" && !!s.arena?.credentials;
     const c = createUtOnlineClient({
       club,
       account: s.arena?.credentials,
@@ -278,7 +288,13 @@ function Room({
           report("");
         },
         onRoomCreated: name,
-        onOpponent: (o) => meet(o.clubTag),
+        onOpponent: (o) => {
+          meet(o.clubTag);
+          // Quem volta não sabe se o rival voltou antes: se ainda estiver fora, o servidor repete em um segundo.
+          miss(null);
+        },
+        onSilence: hush,
+        onOpponentConnection: (here, left, excused) => miss(here ? null : { sec: left, excused }),
         onError: (_, m) => report(m),
         onVeto: (v) => {
           P({ ...v, type: "VETO_STATE" });
@@ -289,6 +305,7 @@ function Room({
           P({ ...v, type: "FREEZE_START" });
           T(v.secondsLeft);
           A("");
+          if (kept.current !== "PADRAO") c.draftFreeze(v.round, null, kept.current);
         },
         onTimeoutStart: (v) => {
           board(v.by === "YOU");
@@ -302,6 +319,9 @@ function Room({
         },
         onMatchEnd: (r) => {
           P(undefined);
+          miss(null);
+          // Abandono antes do primeiro round decidido: não há partida para rever, e o aviso está na sala.
+          if (!r.scoreYou && !r.scoreOpponent) M(undefined);
           const n = U.applyOnlineResult(latest.current, r).state;
           set(n);
           record({
@@ -315,6 +335,11 @@ function Room({
           );
         },
         onFallback: ({ reason }) => {
+          if (reason === "MATCH_LOST" || reason === "MATCH_ANNULLED") {
+            // Na fila com conta da Arena, quem cai sozinho perde por W.O. no servidor.
+            onDropped(reason === "MATCH_ANNULLED" ? tk("ut.rv.matchVoid") : ranked ? tk("ut.rv.matchLostRanked") : tk("ut.rv.matchLost"));
+            return go("#ut/hub");
+          }
           // Fila vazia e servidor fora do ar são coisas diferentes para quem espera.
           lose(reason !== "QUEUE_TIMEOUT");
           report(reason === "QUEUE_TIMEOUT" ? tk("ut.ninguemDoOutroLadoAgoraJogue") : tk("ut.servidorFora"));
@@ -325,6 +350,18 @@ function Room({
     if (action === "fila") c.joinQueue();
     else if (action === "criar") c.createRoom();
     else c.joinRoom(code);
+  }
+  /** O que está marcado já vai para o servidor: vale se o tempo acabar antes da compra. */
+  function mark(nextPlan: string, nextStyle: TeamStyle) {
+    A(nextPlan);
+    playAs(nextStyle);
+    kept.current = nextStyle;
+    if (phase?.type === "FREEZE_START") client?.draftFreeze(phase.round, nextPlan || null, nextStyle);
+  }
+  /** Sair pelo botão é desistir: o rival não fica esperando a volta de quem não vem. */
+  function quit() {
+    client?.leave();
+    go("#ut/hub");
   }
   const squad = U.getActiveSquad(s),
     ready = !!U.toOnlineClub(s),
@@ -418,16 +455,17 @@ function Room({
           style={style}
           plan={plan}
           sent={sent}
-          onStyle={playAs}
-          onPlan={A}
+          onStyle={(next) => mark(plan, next)}
+          onPlan={(next) => mark(next, style)}
           onBuy={(buy) => {
             bought(buy);
             client?.decideFreeze(phase.round, buy, plan || null, style);
           }}
         />
       )}
+      <LinkNotice silence={silence} away={away} />
       {match && client && (
-        <MatchLoading key={match.id} m={match} home="" tag={s.clubTag} online exit={() => go("#ut/hub")}>
+        <MatchLoading key={match.id} m={match} home="" tag={s.clubTag} online exit={quit}>
           <Live
             key={match.id}
             initial={match}
@@ -443,7 +481,7 @@ function Room({
             manager={false}
             saveSolo={() => {}}
             checkpoint={() => {}}
-            exit={() => go("#ut/hub")}
+            exit={quit}
             finish={() => go("#ut/hub", () => M(undefined))}
           />
         </MatchLoading>
@@ -471,7 +509,7 @@ function HouseMatch(props: Pick<Props, "s" | "run" | "record">) {
         <div>
           <strong>{f.rival.name}</strong>
           <small>
-            {t("ut.ovrDetail", { ovr: num(U.averageOverall(f.rival.squad)), detail: td(U.squadStyle(f.rival.squad)) })} · {t("fm.veto.tbd")}
+            {t("ut.ovrN", { n: num(U.averageOverall(f.rival.squad)) })} · {t("fm.veto.tbd")}
           </small>
         </div>
       </div>
@@ -480,6 +518,7 @@ function HouseMatch(props: Pick<Props, "s" | "run" | "record">) {
         <strong>{td("VS")}</strong>
         <SquadStrip cards={f.rival.squad} />
       </div>
+      <MatchRead s={s} run={props.run} rival={f.rival} wide />
       <p>
         {t(bonusActive ? "ut.rv.houseWinDouble" : "ut.rv.houseWin", { win: num(1_800), n: points, loss: num(500) })}
       </p>
@@ -622,7 +661,6 @@ function SquadBattles({ s, set, run }: Pick<Props, "s" | "set" | "run">) {
                 </b>
                 <div>
                   <strong>{b.clubName}</strong>
-                  <small>{td(U.squadStyle(b.squad))}</small>
                 </div>
               </div>
               <Stats
@@ -656,6 +694,7 @@ function SquadBattles({ s, set, run }: Pick<Props, "s" | "set" | "run">) {
                   </button>
                 ))}
               </div>
+              {!b.result && <MatchRead s={s} run={run} rival={U.battleRival(b)} />}
               <p>
                 <Phrase
                   text={t("ut.sb.pays")}

@@ -4,7 +4,7 @@ import { REAL_CLUBS } from '../../data/realTeams.ts';
 import { SEASON_WEEKS } from '../../data/tournaments.ts';
 import type { Tournament } from '../../data/tournaments.ts';
 import { clamp, decimalText, formatMoneyK } from '../career.ts';
-import { absWeek, book, getUserClub, mean, pushInbox, pushNews, shiftBoard, updateClub, updateUserPlayers, syncFinances } from './shared.ts';
+import { absWeek, book, getUserClub, mean, pushInbox, pushNews, shiftBoard, updateClub, updateUserPlayers, syncFinances, weekOfYear } from './shared.ts';
 import type {
   BoardroomState, DismissalRisk, FmCareerState, FmLedgerCategory, FmMatchRecord, SponsorGoal, SponsorGoalKind,
 } from './types.ts';
@@ -83,11 +83,88 @@ const youngStarters = (state: FmCareerState) => getUserClub(state).players.filte
 const COUNTED: readonly SponsorGoalKind[] = ['VITORIAS', 'VITORIAS_LAN', 'TITULOS', 'JOVENS'];
 
 /** Meta que nasceu do que o técnico disse. Fica em goals[0]. */
-export function addPledgedGoal(state: FmCareerState, draft: Pick<SponsorGoal, 'kind' | 'target' | 'rewardK' | 'confidenceReward' | 'confidencePenalty' | 'deadlineAbsWeek' | 'arcId' | 'young'>): FmCareerState {
+export function addPledgedGoal(state: FmCareerState, draft: Pick<SponsorGoal, 'kind' | 'target' | 'rewardK' | 'confidenceReward' | 'confidencePenalty' | 'deadlineAbsWeek' | 'arcId' | 'young' | 'advance'>): FmCareerState {
   const { kind, target, young = 1 } = draft;
   const label = kind === 'TITULOS' ? 'Levantar uma taça' : kind === 'JOVENS' ? `Jogar ${target} séries com ${young} de até ${YOUNG_AGE} anos no time` : `Vencer ${target} séries oficiais`;
   const goal: SponsorGoal = { ...draft, id: `meta-${state.nextSerial}`, season: state.season, sponsor: 'Conselho do clube', label, progress: 0, samples: 0, status: 'ATIVA' };
   return { ...state, nextSerial: state.nextSerial + 1, boardroom: { ...state.boardroom, goals: [goal, ...state.boardroom.goals].slice(0, GOAL_LIMIT) } };
+}
+
+/** A meta de vitórias do patrocinador. É ela que a conversa com o conselho aperta ou alivia. */
+export const winsGoal = (state: FmCareerState) =>
+  state.boardroom.goals.find((g) => g.status === 'ATIVA' && !g.arcId && !g.advance && (g.kind === 'VITORIAS' || g.kind === 'VITORIAS_LAN'));
+
+// ─── Adiantamento ────────────────────────────────────────────────────────────
+
+/**
+ * A confiança é crédito: acima de `floor` cada ponto vale uma parte do patrocínio de um mês, e em 100 ele sai inteiro.
+ * O pedido custa `cost` na hora. Com as vitórias ela volta; sem elas o dinheiro volta e a confiança cai mais `penalty`.
+ */
+export const ADVANCE = { from: 55, floor: 40, cost: 20, penalty: 10 } as const;
+/** Vitórias por semana de quem ainda não tem história no save, por tamanho do clube. Medido em 13 clubes. */
+const USUAL_WINS = { 1: 2.6, 2: 2, 3: 1.1 };
+/** Semanas que dizem o ritmo do time, e quanto a mais o conselho pede dele. */
+const PACE_WEEKS = 8;
+const STRETCH = 1.05;
+const MIN_WINS = 3;
+
+export interface BoardAdvance {
+  amountK: number;
+  /** Quanto cada ponto de confiança acrescenta ao pedido. */
+  pointK: number;
+  /** A meta que vem junto: vitórias em séries até o prazo. */
+  wins: number;
+  /** Quantas viriam no ritmo de hoje. */
+  pace: number;
+  deadlineAbsWeek: number;
+  /** Por que o conselho não atende hoje. Um pedido por split: `opensAbsWeek` diz quando ele volta a abrir. */
+  blocked: 'ULTIMATUM' | 'SPLIT' | 'LOW' | null;
+  opensAbsWeek: number;
+}
+
+const winsPerWeek = (state: FmCareerState): number => {
+  const now = absWeek(state);
+  if (now - PACE_WEEKS < 1) return USUAL_WINS[getUserClub(state).tier];
+  return state.matchHistory.filter((m) => m.result === 'V' && absWeek(m) >= now - PACE_WEEKS && absWeek(m) < now).length / PACE_WEEKS;
+};
+
+/** O que o conselho adianta hoje, e o que pede em troca. */
+export function boardAdvance(state: FmCareerState): BoardAdvance {
+  const { confidence } = state.board;
+  const now = absWeek(state);
+  const pointK = getUserClub(state).monthlySponsorK / (100 - ADVANCE.floor);
+  const deadlineAbsWeek = splitDeadline(state);
+  const pace = (deadlineAbsWeek - now + 1) * winsPerWeek(state);
+  const last = state.boardroom.goals.find((g) => g.advance && g.deadlineAbsWeek >= now);
+  return {
+    amountK: Math.max(1, Math.round(pointK * Math.max(0, confidence - ADVANCE.floor))), pointK, deadlineAbsWeek,
+    pace: Math.round(pace), wins: Math.max(MIN_WINS, Math.ceil(pace * STRETCH)),
+    blocked: state.boardroom.ultimatum ? 'ULTIMATUM' : last ? 'SPLIT' : confidence < ADVANCE.from ? 'LOW' : null,
+    opensAbsWeek: last ? last.deadlineAbsWeek + 1 : now,
+  };
+}
+
+/** Pede o adiantamento: o dinheiro entra hoje, a confiança sai hoje e a meta fica aberta até o fim do split. */
+export function askAdvance(state: FmCareerState): FmCareerState {
+  const { amountK, wins, deadlineAbsWeek, blocked } = boardAdvance(state);
+  if (blocked) return state;
+  const pledged = addPledgedGoal(state, {
+    kind: 'VITORIAS', target: wins, rewardK: 0, confidenceReward: ADVANCE.cost, confidencePenalty: ADVANCE.penalty, deadlineAbsWeek, advance: { k: amountK, abs: absWeek(state) },
+  });
+  return pushNews(shiftBoard(book(pledged, 'Adiantamento do conselho', amountK, 'PATROCINIO'), -ADVANCE.cost), {
+    category: 'Equipe', title: `O conselho adianta ${formatMoneyK(amountK)}`, body: `Em troca, ${wins} séries vencidas até a semana ${weekOfYear(deadlineAbsWeek)}.`,
+  });
+}
+
+/** O adiantamento chegou à meta ou ao prazo: a conta quita ou o dinheiro volta. A carta lembra o pedido. */
+function closeAdvance(state: FmCareerState, goal: SponsorGoal, done: boolean): FmCareerState {
+  const { k, abs } = goal.advance!;
+  const asked = `Na semana ${weekOfYear(abs)} você pediu ${formatMoneyK(k)} adiantados e prometeu vencer ${goal.target} séries.`;
+  const settled = done ? shiftBoard(state, goal.confidenceReward) : shiftBoard(book(state, 'Devolução do adiantamento', -k, 'PATROCINIO'), -goal.confidencePenalty);
+  const [title, body] = done
+    ? ['Adiantamento quitado', `${asked} Elas vieram: o dinheiro é do clube e a confiança da diretoria sobe ${goal.confidenceReward}.`]
+    : ['O conselho cobra o adiantamento', `${asked} Foram ${goal.progress}: ${formatMoneyK(k)} saem do caixa e a confiança da diretoria cai ${goal.confidencePenalty}.`];
+  return pushInbox(pushNews(settled, { category: 'Equipe', title, body }), { from: 'DIRETORIA', senderName: goal.sponsor, subject: title, body, link: 'FINANCAS', choices: [] });
 }
 
 const ratingLabel = (target: number) => `Manter o rating médio do time em ${decimalText(target)} ou mais`;
@@ -123,7 +200,7 @@ export function createSponsorGoals(state: FmCareerState): SponsorGoal[] {
 /** O que a diretoria pede para o ano, a partir de onde o clube está. */
 const yearTarget = (state: FmCareerState): Pick<BoardroomState, 'startRank' | 'startAbsWeek' | 'expectedRank'> => {
   const { vrsRank: rank } = getUserClub(state);
-  return { startRank: rank, startAbsWeek: absWeek(state), expectedRank: rank <= 5 ? 3 : rank <= 15 ? 12 : rank <= 27 ? 18 : 27 };
+  return { startRank: rank, startAbsWeek: absWeek(state), expectedRank: rank <= 5 ? 3 : rank <= 16 ? 12 : rank <= 27 ? 18 : rank <= 36 ? 27 : 36 };
 };
 
 export const createBoardroom = (state: FmCareerState): BoardroomState => ({ goals: createSponsorGoals(state), ultimatum: null, ...yearTarget(state) });
@@ -149,6 +226,7 @@ function closeGoal(state: FmCareerState, goal: SponsorGoal, done: boolean): FmCa
     ...state,
     boardroom: { ...state.boardroom, goals: state.boardroom.goals.map((g) => (g.id === goal.id ? { ...goal, status: done ? 'CUMPRIDA' : 'FALHOU' } : g)) },
   };
+  if (goal.advance) return closeAdvance(next, goal, done);
   const paid = done ? book(shiftBoard(next, goal.confidenceReward), `Meta de patrocínio: ${goal.sponsor}`, goal.rewardK, 'META') : shiftBoard(next, -goal.confidencePenalty);
   const [title, body] = done
     ? [`${goal.sponsor} paga o bônus`, `${goal.label}: cumprida. Entram ${formatMoneyK(goal.rewardK)} e a confiança da diretoria sobe ${goal.confidenceReward}.`]
@@ -213,7 +291,7 @@ export function advanceBoardWeek(state: FmCareerState): FmCareerState {
   }
   if (isSplitStart(state.week)) {
     // Meta que atravessa o split continua valendo: só entram as que faltam.
-    const running = next.boardroom.goals.filter((g) => g.status === 'ATIVA' && !g.arcId).map((g) => g.kind);
+    const running = next.boardroom.goals.filter((g) => g.status === 'ATIVA' && !g.arcId && !g.advance).map((g) => g.kind);
     const fresh = createSponsorGoals(next).filter((g) => !running.includes(g.kind));
     const ids = new Set(fresh.map((g) => g.id));
     next = { ...next, boardroom: { ...next.boardroom, goals: [...fresh, ...next.boardroom.goals.filter((g) => !ids.has(g.id))].slice(0, GOAL_LIMIT) } };

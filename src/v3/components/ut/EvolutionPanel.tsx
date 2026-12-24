@@ -5,6 +5,7 @@ import { getUtTemplate, parseEvolved } from "../../engine/ut/cards";
 import * as U from "../../engine/ut/utEngine";
 import { Bar } from "../ui";
 import Foil from "./Foil";
+import { CardPoints } from "./MatchRead";
 import { Stats, Tag, TemplateCard, ViewTabs } from "./UtParts";
 import { useArena } from "./useArena";
 import { num, photoFirst, type Run } from "./adapters";
@@ -22,7 +23,7 @@ const ATTRIBUTES = [
 ];
 
 /** A carta de hoje, a carta no fim da trilha e a diferença atributo por atributo. */
-function BeforeAfter({ card, track }: { card: U.UtCard; track: U.EvoTrack }) {
+function BeforeAfter({ s, card, track }: { s: U.UtState; card: U.UtCard; track: U.EvoTrack }) {
   const { t } = useI18n(),
     p = U.previewCardEvolution(card, track);
   return (
@@ -38,6 +39,7 @@ function BeforeAfter({ card, track }: { card: U.UtCard; track: U.EvoTrack }) {
           {p.before.overall} → {t("ut.ovrN", { n: p.after.overall })}{" "}
           <Tag tone="good">+{p.overallGain}</Tag>
         </h3>
+        <CardPoints s={s} c={p.after} />
         <dl className="utv2-gains">
           {p.gains.map(
             (gain, i) =>
@@ -133,7 +135,7 @@ function Tracks({ s, run }: { s: U.UtState; run: Run }) {
           {td(track.name)} <small>{t("ut.evo.price", { n: num(track.cost) })}</small>
         </h2>
         <p>{td(track.description)}</p>
-        {card && <BeforeAfter card={card} track={track} />}
+        {card && <BeforeAfter s={s} card={card} track={track} />}
       </section>
       <div className="grid utv2-slots">
         {Array.from({ length: U.MAX_ACTIVE_EVOS }, (_, i) => {
@@ -150,7 +152,7 @@ function Tracks({ s, run }: { s: U.UtState; run: Run }) {
                   <Stages track={on} card={c} />
                   <details>
                     <summary>{t("ut.evo.peek", { n: U.previewCardEvolution(c, on).after.overall })}</summary>
-                    <BeforeAfter card={c} track={on} />
+                    <BeforeAfter s={s} card={c} track={on} />
                   </details>
                 </>
               ) : (
@@ -268,7 +270,7 @@ const LEGENDS = [
     how: tk("ut.legend.mvpHow"),
     links: [
       ["#ut/dmes", tk("ut.sbcs")],
-      ["#ut/competitivo", tk("ut.majorDeFimDeSemana")],
+      ["#ut/competitivo/major", tk("ut.majorDeFimDeSemana")],
     ],
   },
   {

@@ -3,7 +3,7 @@
 import type { RealPlayer } from '../../../data/realTeams.ts';
 import { ATTR, clamp } from '../../career.ts';
 import { SEASON_WEEKS } from '../../../data/tournaments.ts';
-import { goalBaseK, splitDeadline, YOUNG_AGE } from '../board.ts';
+import { goalBaseK, splitDeadline, winsGoal, YOUNG_AGE } from '../board.ts';
 import { getPlayerClauses, interestedClubs, offerDelay } from '../depth/deals.ts';
 import { getInfluence } from '../depth/lockerRoom.ts';
 import { getDepth, round1 } from '../depth/state.ts';
@@ -180,7 +180,7 @@ function caller({ state, self }: Cast) {
 }
 /** A proposta que o clube manda se o técnico liberar. */
 function call({ state, arc }: Cast): Deed {
-  const when = offerDelay(state);
+  const when = offerDelay(state, String(arc.facts.clubId));
   return { do: 'OFFER', who: 'SELF', clubId: String(arc.facts.clubId), priceK: Number(arc.facts.priceK), ...(when && { when }) };
 }
 /** Para cobrir, o clube paga acima do pedido. */
@@ -245,7 +245,6 @@ const title = (state: FmCareerState): SceneChoice => ({
   deeds: [{ do: 'FANS', by: 3 }, { do: 'GOAL', kind: 'TITULOS', target: 1, reward: 12, penalty: 12, moneyK: Math.round(goalBaseK(state) * 2.5) }],
   next: { wait: 'GOAL', kept: 'CUMPRIU', broken: 'FALHOU' },
 });
-const winsGoal = (state: FmCareerState) => state.boardroom.goals.find((g) => g.status === 'ATIVA' && !g.arcId && (g.kind === 'VITORIAS' || g.kind === 'VITORIAS_LAN'));
 const splitFacts = (state: FmCareerState): StoryParams => ({ rank: getUserClub(state).vrsRank, weeks: splitDeadline(state) - absWeek(state) + 1 });
 
 const META: ArcSpec = {

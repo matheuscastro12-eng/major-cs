@@ -18,9 +18,9 @@ const JUMP_M = 1.6;
 const BLOCK = 3;
 /** Alcance do campo em volta de um ponto e quantos ficam guardados. */
 const LOCAL_M = 24;
-const LOCAL_KEPT = 500;
-/** Campos de mapa inteiro guardados para os arremessos: uns 40 KB cada. */
-const AFAR_KEPT = 120;
+/** Campos guardados, uns 40 KB cada: os de perto, e os de mapa inteiro para os arremessos. O servidor do PvP guarda outro tanto. */
+export interface Kept { near: number; afar: number }
+const KEPT: Kept = { near: 500, afar: 120 };
 /** Folga do que não é célula: dentro da parede. */
 const WALL_ROOM = 0.16;
 
@@ -171,10 +171,12 @@ export class EngineWorld {
   private readonly fields: Map<number, Field>;
   private readonly nearby = new Map<number, Field>();
   private readonly afar = new Map<number, Field>();
+  private readonly kept: Kept;
 
   /** Com os triângulos soltos da malha, nas unidades da cena, ou com o que `buildWorld` já montou. */
-  constructor(data: WorldData, made: ArrayLike<number> | WorldParts) {
+  constructor(data: WorldData, made: ArrayLike<number> | WorldParts, kept = KEPT) {
     this.data = data;
+    this.kept = kept;
     this.metre = data.metre;
     this.count = data.col.length;
     this.anchors = new Map(data.names.map((name, i) => [name, data.anchors[i]]));
@@ -353,23 +355,22 @@ export class EngineWorld {
 
   /** O mesmo só em volta do destino, para os últimos metros até um ponto qualquer: longe dele é Infinity. */
   local(goal: number): Field {
-    const target = this.nodeOf[goal];
-    const known = this.nearby.get(target);
-    if (known) return known;
-    if (this.nearby.size >= LOCAL_KEPT) this.nearby.delete(this.nearby.keys().next().value!);
-    const field = this.solve(target, LOCAL_M);
-    this.nearby.set(target, field);
-    return field;
+    return this.recall(this.nearby, this.nodeOf[goal], this.kept.near, LOCAL_M);
   }
 
   /** Metros de qualquer lugar do mapa até uma célula que não é de callout: serve para quem sai do caminho para jogar uma granada. */
   reach(goal: number): Field {
-    const target = this.nodeOf[goal];
-    const known = this.afar.get(target);
-    if (known) return known;
-    if (this.afar.size >= AFAR_KEPT) this.afar.delete(this.afar.keys().next().value!);
-    const field = this.solve(target, Infinity);
-    this.afar.set(target, field);
+    return this.recall(this.afar, this.nodeOf[goal], this.kept.afar, Infinity);
+  }
+
+  /** O campo guardado, ou a conta. Cheio, sai o que ninguém pede há mais tempo: os cantos de sempre ficam. */
+  private recall(list: Map<number, Field>, target: number, most: number, limit: number): Field {
+    const known = list.get(target);
+    if (known && list.size < most) return known;
+    if (known) list.delete(target);
+    else if (list.size >= most) list.delete(list.keys().next().value!);
+    const field = known ?? this.solve(target, limit);
+    list.set(target, field);
     return field;
   }
 

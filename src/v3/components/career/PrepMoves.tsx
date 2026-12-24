@@ -1,6 +1,6 @@
 import * as F from "../../engine/career/fmCareer";
 import { td, useI18n } from "../../i18n";
-import { fmHref } from "./fmRoutes";
+import { fmHref, RIVAL } from "./fmRoutes";
 import { dayFull } from "./fmText";
 import type { FmWeek } from "./fmWeek";
 import { points } from "./prepText";
@@ -23,7 +23,7 @@ export default function PrepMoves({ s, set, w, onVeto }: {
         case "VETO":
           return { key: m.kind, gain: 0, name: t("prep.move.veto"), why: t("prep.move.vetoWhy"), go: t("prep.move.vetoGo"), href: onVeto ? undefined : fmHref("tatica", w.mapId, "veto"), act: onVeto };
         case "STUDY":
-          return { key: m.kind, gain: m.gain, name: t("fm.overview.study", { tag }), why: t("prep.move.studyWhy"), go: t("prep.move.studyGo"), href: "#carreira/sala" };
+          return { key: m.kind, gain: m.gain, name: t("fm.overview.study", { tag }), why: t("prep.move.studyWhy"), go: t("prep.move.studyGo"), href: fmHref("sala", RIVAL) };
         case "TRAIN": {
           const block = td(F.TRAINING_BLOCKS[m.block].label), days = m.days.map(dayFull).join(", ");
           return {

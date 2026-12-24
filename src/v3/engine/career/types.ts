@@ -1,11 +1,11 @@
 // Contrato da carreira FM. Sem cartas, packs ou raridades: isso é do Ultimate Team.
 import type { AcademyProspect, RealClub, RealPlayer, RegionId } from '../../data/realTeams.ts';
 import type { BrazilMilestone, CalendarState, FormatId, MajorStage, Tournament, VenueThemeId } from '../../data/tournaments.ts';
-import type { CoachEconomy, FormResult, LiveMatchState, MapId, MatchTopic, NewsItem, PlayerRole, PrepCard, RoundEndReason, Side, TeamStyle, TopicTallies, TopicTally, VetoState, WeaponId } from '../../types.ts';
+import type { FormResult, LiveMatchState, MapId, MatchTopic, NewsItem, PlayerRole, PrepCard, RoundEndReason, Side, TeamStyle, TopicTallies, TopicTally, VetoState, WeaponId } from '../../types.ts';
 import type { HltvInterviewTopic, HltvPortal, HltvStatLine } from '../hltv/hltvEngine.ts';
 import type { ImmersionState } from '../immersion/immersion.ts';
 import type { BlockGain } from './depth/blockGains.ts';
-import type { FmDepthState, PlayerPromiseKind, StaffAttributes, TrainingBlock, WeekBlocks } from './depth/types.ts';
+import type { DeskLetter, FmDepthState, PlayerPromiseKind, StaffAttributes, TrainingBlock, TrainingBlockKind, WeekBlocks } from './depth/types.ts';
 import type { StoryLetter } from './story/types.ts';
 
 export type { AcademyProspect, MajorStage };
@@ -32,7 +32,15 @@ export interface ScoutingMission {
   region: RegionId;
   weeksLeft: number;
   costK: number;
+  /** Semana em que o técnico pediu para seguirem na região: voltam com um nome a mais, os de maior teto primeiro. */
+  again?: number;
 }
+
+/** Ordem que o técnico dá respondendo uma carta da base. */
+export type ScoutOrder =
+  | { do: 'FOCUS' | 'PROMOTE'; prospectId: string }
+  | { do: 'WATCH'; region: RegionId }
+  | { do: 'KEEP' };
 
 // ─── Mercado ─────────────────────────────────────────────────────────────────
 
@@ -141,6 +149,8 @@ export interface SponsorGoal {
   arcId?: string;
   /** JOVENS: titulares de até 21 anos que a série precisa ter. */
   young?: number;
+  /** Dinheiro que o conselho adiantou em troca desta meta, e a semana do pedido. Sem a meta, ele volta. */
+  advance?: { k: number; abs: number };
 }
 
 export interface BoardroomState {
@@ -171,7 +181,7 @@ export interface FmSeasonReview {
 
 // ─── Preparação ──────────────────────────────────────────────────────────────
 
-export type FmTrainingFocus = 'MAPA' | 'UTILITARIO' | 'RETAKE' | 'ANTI_ECO' | 'DESCANSO';
+export type FmTrainingFocus = 'MAPA' | 'UTILITARIO' | 'RETAKE' | 'MIRA' | 'ANTI_ECO' | 'DESCANSO';
 
 export interface WeeklyPlan {
   focus: FmTrainingFocus;
@@ -342,6 +352,8 @@ export interface InboxChoice {
   responseSummary: string;
   /** Escolher vira promessa com prazo. Só em mensagem com playerId. */
   promise?: PlayerPromiseKind;
+  /** Carta da base: o que a resposta manda fazer. */
+  scout?: ScoutOrder;
 }
 
 export interface InboxMessage {
@@ -370,24 +382,22 @@ export interface InboxMessage {
   decisionId?: string;
   /** Conversa de uma história: a resposta passa por answerStory e o texto sai na tela. */
   story?: StoryLetter;
+  /** A mesa reabriu: quem esperava por ela. */
+  desk?: DeskLetter;
 }
 
 // ─── Prancheta do treinador ──────────────────────────────────────────────────
 
 export type FmPace = TeamStyle;
-export type FmEconomy = CoachEconomy;
-export type FmMapTag = 'PERMABAN' | 'PICK' | 'CONFORTO' | 'NEUTRO';
 
 export interface FmSidePlan {
   /** ID do titular → landmark do radar. */
   assignments: Record<string, string>;
   pace: FmPace;
-  economy: FmEconomy;
 }
 
 export interface FmTactics {
   byMap: Partial<Record<MapId, Partial<Record<Side, FmSidePlan>>>>;
-  tags: Partial<Record<MapId, FmMapTag>>;
 }
 
 // ─── Partidas ────────────────────────────────────────────────────────────────
@@ -488,6 +498,8 @@ export type DecisionRef =
   | { kind: 'TRAINING'; block: FmWorkday; cause: 'SCRIM' | 'FATIGUE' }
   /** REST: a folga prometida que a agenda da semana não dá. */
   | { kind: 'MAIL' | 'COMMS' | 'PHONE' | 'INTERVIEW' | 'WAR' | 'TRIAL' | 'TABLE' | 'REST'; sourceId: string }
+  /** A mesa abriu com gente esperando. A carta traz os nomes. */
+  | { kind: 'MARKET'; sourceId: string }
   /** Páginas para ler: a semana sem problema a atacar (partida), o corte do Major (edição) e o ano que acabou (temporada). */
   | { kind: 'WEEK' | 'CUT' | 'SEASON'; sourceId: string }
   | { kind: 'BOARD'; startedAbsWeek: number }
@@ -501,12 +513,16 @@ export interface FmDecision {
   openedDay: number;
   dueDay?: number;
   wakeDay?: number;
+  /** Dia em que parou de correr porque a mesa fechou. */
+  heldSince?: number;
   status: FmEventState;
   /** Código semântico: DECLINED, DISMISSED... A tela traduz. */
   outcome?: string;
 }
 
 export interface FmDiaryNote { at: number; code: string; refId?: string; delta?: number }
+/** Um jogador do clube que subiu de nível: o overall novo e o treino da semana que mais puxou. */
+export interface FmGrowth { weekAbs: number; playerId: string; overall: number; by?: TrainingBlockKind; /** Na sessão individual dele. */ solo?: true }
 
 export interface FmDiary {
   version: 1;
@@ -515,8 +531,13 @@ export interface FmDiary {
   enteredThrough: number;
   events: FmDecision[];
   cooldownUntil: Record<string, number>;
-  /** `gains`: o que cada dia feito mudou, para a agenda e o resumo dos dias mostrarem. */
-  weekTraining?: { weekAbs: number; doneMask: number; applied: TrainingBlock[]; gains?: Partial<Record<FmWorkday, BlockGain[]>> };
+  /**
+   * `gains`: o que cada dia feito mudou, para a agenda e o resumo dos dias mostrarem. `worth`: o que ele mexeu na força
+   * fora do assunto treinado (cansaço, moral, mapa, duplas).
+   */
+  weekTraining?: {
+    weekAbs: number; doneMask: number; applied: TrainingBlock[]; gains?: Partial<Record<FmWorkday, BlockGain[]>>; worth?: Partial<Record<FmWorkday, number>>;
+  };
   /** Save antigo que jogou antes de rodar a agenda: o lote roda uma vez no fechamento. */
   legacyBatchDue?: boolean;
   moraleArmed: Record<string, boolean>;
@@ -671,7 +692,7 @@ export interface FmCareerState extends CalendarState {
   comms: LeakedComms[];
   legacy: LegacyStaffState;
   immersion: ImmersionState;
-  /** Planos de prancheta e diretrizes de veto. Save antigo não tem: ler com getFmTactics. */
+  /** Planos de prancheta. Save antigo não tem. */
   tactics?: FmTactics;
   /** Olheiros, vestiário, livro de táticas, agenda, mercado e imprensa. Ler com getDepth. */
   depth?: FmDepthState;
@@ -681,6 +702,8 @@ export interface FmCareerState extends CalendarState {
   workPlan?: FmWorkPlan | null;
   /** Dia em que a pessoa decidiu cada preparo: resposta, livro de cada mapa e ritmo de cada lado. */
   prepDays?: Record<string, number>;
+  /** Mais recente primeiro. */
+  grown?: FmGrowth[];
   /** Mais recente primeiro: os campeonatos do clube e os principais do circuito. */
   competitions?: FmCompetition[];
   /** Mais recente primeiro. */

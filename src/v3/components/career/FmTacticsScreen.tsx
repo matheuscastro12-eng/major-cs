@@ -1,13 +1,9 @@
 import { useI18n, t, td, tk } from "../../i18n";
+import BoardWorth from "./BoardWorth";
 import Playbook from "./Playbook";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import * as F from "../../engine/career/fmCareer";
-import type {
-  FmEconomy,
-  FmMapTag,
-  FmPace,
-  FmSidePlan,
-} from "../../engine/career/types";
+import type { FmPace, FmSidePlan } from "../../engine/career/types";
 import { currentVetoAction } from "../../engine/career";
 import { ACTIVE_DUTY_MAPS, MAP_IDS, calloutName } from "../../data/maps";
 import { RADAR_POINTS } from "../../data/radarPoints";
@@ -19,8 +15,8 @@ import type { Floor } from "./radarFloors";
 import { TacticalRadar } from "./TacticalRadar";
 import RestWord from "./RestWord";
 import TrainingWeek from "./TrainingWeek";
+import { FocusWeeks, WeekWorth } from "./WeekWorth";
 import { mapsOf } from "./bracket";
-import { signed } from "./fmText";
 import { mapName, moneyK } from "./fmWeek";
 import type { FmWeek } from "./fmWeek";
 
@@ -30,24 +26,6 @@ const PACE: [FmPace, string, string][] = [
   ["LENTO", tk("tactics.lento"), tk("tactics.seguraAExecucaoTrOuEspera")],
   ["ANTI_STRAT", tk("tactics.antiStrat"), tk("tactics.jogaEmCimaDoRelatorioDe")],
 ];
-const ECONOMY: [FmEconomy, string, string][] = [
-  ["AGRESSIVA", tk("tactics.agressiva"), tk("tactics.forcaCompraNosRoundsDeRecurso")],
-  ["EQUILIBRADA", tk("board.equilibrada"), tk("tactics.mantemARotinaDeCompraDo")],
-  ["CONSERVADORA", tk("tactics.conservadora"), tk("tactics.poupaParaCompraCheia")],
-];
-const TAGS: [FmMapTag, string][] = [
-  ["PICK", tk("tactics.pick")],
-  ["CONFORTO", tk("tactics.conforto")],
-  ["PERMABAN", tk("tactics.permaban")],
-  ["NEUTRO", "—"],
-];
-const TRAINING = [
-  ["MAPA", tk("tactics.mapa")],
-  ["UTILITARIO", tk("roster.utilitaria")],
-  ["RETAKE", tk("tactics.retake")],
-  ["ANTI_ECO", tk("tactics.antiEco")],
-  ["DESCANSO", tk("tactics.descanso")],
-] as const;
 const ROLE_LABEL: Record<string, string> = {
   IGL: "IGL",
   AWP: "AWP",
@@ -117,7 +95,6 @@ export default function FmTacticsScreen({
         <div className="fm-tactics-side">
           <MapPool
             s={s}
-            set={set}
             w={w}
             map={map}
             view={view}
@@ -300,8 +277,9 @@ function Board({
         )}
       </div>
       <p className="fm-board-state" data-on={F.hasFmSidePlan(s, map, side) || undefined}>
-        {F.hasFmSidePlan(s, map, side) ? t("tactics.planoValendo") : t("tactics.igLivre")}
+        {F.hasFmSidePlan(s, map, side) ? t("tactics.planoValendo") : side === "CT" ? t("tactics.padraoCt", { ct: Math.round(F.BOARD_ROUNDS.CT * 100) }) : t("tactics.igLivre")}
       </p>
+      <BoardWorth s={s} map={map} side={side} plan={plan} saved={F.hasFmSidePlan(s, map, side) && !dirty} />
       <p className="fm-hint" aria-live="polite">
         {active ? t("tactics.escolhaONovoPontoDeNo", { nick: starters.find((p) => p.id === active)?.nick }) : said || t("tactics.toqueNumJogadorParaMoverA")}
       </p>
@@ -368,25 +346,11 @@ function Board({
           ))}
           <small>{td(PACE.find(([k]) => k === plan.pace)?.[2])}</small>
         </fieldset>
-        <fieldset>
-          <legend>{t("tactics.posturaEconomica")}</legend>
-          {ECONOMY.map(([k, label, d]) => (
-            <button
-              key={k}
-              aria-pressed={plan.economy === k}
-              title={td(d)}
-              onClick={() => edit({ ...plan, economy: k })}
-            >
-              {td(label)}
-            </button>
-          ))}
-          <small>{td(ECONOMY.find(([k]) => k === plan.economy)?.[2])}</small>
-        </fieldset>
         <p className="fm-note">{t("tactics.oPlanoFicaSalvoNoSave", { ct: Math.round(F.BOARD_ROUNDS.CT * 100), tr: Math.round(F.BOARD_ROUNDS.TR * 100) })}</p>
         <div className="flex">
           <button
             className="action"
-            disabled={!dirty}
+            disabled={!dirty && F.hasFmSidePlan(s, map, side)}
             onClick={() => {
               set(F.setFmSidePlan(s, map, side, plan));
               setDrafts((d) => without(d, key));
@@ -409,14 +373,12 @@ function Board({
 
 function MapPool({
   s,
-  set,
   w,
   map,
   view,
   onTrain,
 }: {
   s: F.FmCareerState;
-  set: (n: F.FmCareerState) => void;
   w: FmWeek;
   map: MapId;
   view: (m: MapId) => void;
@@ -425,10 +387,8 @@ function MapPool({
   const { t } = useI18n();
   const c = w.club,
     o = w.opponent,
-    tags = F.getFmTactics(s).tags,
-    suggested = F.suggestFmMapTags(s),
-    unsure = MAP_IDS.filter((id) => suggested[id] && !tags[id]),
-    expected = o && !s.veto.completed && !F.hasPlayedThisWeek(s) ? c.mapWinrates[s.selectedMapId] - o.mapWinrates[s.selectedMapId] : null,
+    chanceOn = (id: MapId) => Math.round((F.explainFmChance(s, id)?.chance ?? 0) * 100),
+    open = o && !s.veto.completed && !F.hasPlayedThisWeek(s),
     season = s.matchHistory.filter((m) => m.season === s.season);
   return (
     <section className="fm-map-pool" aria-label={t("tactics.mapPoolDoClube")}>
@@ -445,7 +405,7 @@ function MapPool({
               <th scope="col">
                 <abbr title={t("tactics.vitoriasEDerrotasNaTemporada")}>{t("tactics.vd")}</abbr>
               </th>
-              <th scope="col">{t("tactics.diretriz")}</th>
+              {o && <th scope="col">{t("tactics.chance")}</th>}
               <th scope="col">
                 <span className="fm-sr">{t("tactics.treino")}</span>
               </th>
@@ -456,8 +416,6 @@ function MapPool({
               const played = season.flatMap(mapsOf).filter((m) => m.mapId === id && m.scoreUser !== undefined),
                 v = played.filter((m) => m.scoreUser! > m.scoreOpponent!).length,
                 d = played.length - v,
-                tag = tags[id],
-                shown = tag ?? suggested[id] ?? "NEUTRO",
                 diff = o ? c.mapWinrates[id] - o.mapWinrates[id] : null;
               return (
                 <tr
@@ -496,23 +454,12 @@ function MapPool({
                   <td className="fm-num">
                     {v}–{d}
                   </td>
-                  <td>
-                    <select
-                      aria-label={t("tactics.diretrizPara", { id: mapName(id), value: !tag && suggested[id] ? t("tactics.sugestaoDoAssistente") : "" })}
-                      value={shown}
-                      data-tag={shown}
-                      data-suggested={(!tag && !!suggested[id]) || undefined}
-                      onChange={(e) =>
-                        set(F.setFmMapTag(s, id, e.target.value as FmMapTag))
-                      }
-                    >
-                      {TAGS.map(([k, label]) => (
-                        <option key={k} value={k}>
-                          {td(label)}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
+                  {o && (
+                    <td className="fm-num">
+                      <b>{chanceOn(id)}%</b>
+                      {open && s.selectedMapId === id && <small>{t("inbox.prevista")}</small>}
+                    </td>
+                  )}
                   <td>
                     <button
                       className="fm-textlink"
@@ -526,19 +473,17 @@ function MapPool({
           </tbody>
         </table>
       </div>
-      <small className="fm-note">{t("tactics.bordaTracejadaESugestaoDoAssistente")}</small>
-      {expected !== null && <p className="fm-note" role="status">{t("tactics.mapaPrevisto", { tag: o!.tag, map: mapName(s.selectedMapId), diff: signed(expected) })}</p>}
-      {unsure.length > 0 && (
-        <button className="fm-textlink" onClick={() => set(unsure.reduce((n, id) => F.setFmMapTag(n, id, suggested[id]!), s))}>{t("tactics.confirmarSugestoes")}</button>
-      )}
+      {o && <small className="fm-note">{t("tactics.chanceNota", { tag: o.tag })}</small>}
+      {open && <p className="fm-note" role="status">{t("tactics.mapaPrevisto", { tag: o.tag, map: mapName(s.selectedMapId), pct: chanceOn(s.selectedMapId) })}</p>}
     </section>
   );
 }
 
-/** O que ainda falta treinar nesta semana, rodado numa cópia: [rótulo, diferença, é bom?]. */
+/** O que ainda falta treinar nesta semana, rodado numa cópia: [rótulo, diferença, é bom?]. Com jogo marcado, o custo já está no topo. */
 function trainingEffects(
   s: F.FmCareerState,
   map: MapId,
+  cost: boolean,
 ): [string, number, boolean][] {
   const next = F.runWeeklySchedule(s),
     a = F.getUserClub(s),
@@ -554,8 +499,8 @@ function trainingEffects(
       [t("roster.utilitaria"), q.utility - p.utility, true],
       [t("tactics.retake"), q.retake - p.retake, true],
       [t("tactics.antiEco"), q.antiEco - p.antiEco, true],
-      [t("career.moral"), Math.round(mean(b, "morale") - mean(a, "morale")), true],
-      [t("roster.fadiga"), Math.round(mean(b, "fatigue") - mean(a, "fatigue")), false],
+      [t("career.moral"), cost ? Math.round(mean(b, "morale") - mean(a, "morale")) : 0, true],
+      [t("roster.fadiga"), cost ? Math.round(mean(b, "fatigue") - mean(a, "fatigue")) : 0, false],
     ];
   return rows
     .map(([k, v, more]): [string, number, boolean] => [k, Math.round(v * 10) / 10, more])
@@ -580,7 +525,8 @@ function Training({
     prof = s.weeklyPlan.proficiency,
     focus = F.trainingFocus(s),
     can = F.canRunSchedule(s),
-    effects = can ? trainingEffects(s, map) : [];
+    worth = useMemo(() => F.weekWorth(s), [s]),
+    effects = can ? trainingEffects(s, map, !worth) : [];
   return (
     <section
       className="fm-training"
@@ -605,20 +551,10 @@ function Training({
           </select>
         </label>
       </div>
-      <div className="fm-train-row" role="group" aria-label={t("tactics.focoDoTreino")}>
-        {TRAINING.map(([k, label]) => (
-          <button
-            key={k}
-            aria-pressed={focus === k}
-            disabled={!can}
-            onClick={() => set(F.setTrainingFocus(s, k, map))}
-          >
-            {td(label)}
-          </button>
-        ))}
-      </div>
+      {worth && <WeekWorth s={s} set={set} w={worth} />}
+      <FocusWeeks s={s} set={set} map={map} />
       <RestWord s={s} />
-      <TrainingWeek s={s} />
+      <TrainingWeek s={s} w={worth} />
       <div className="fm-train-confirm">
         {effects.length > 0 && (
           <span className="fm-effects" aria-live="polite">

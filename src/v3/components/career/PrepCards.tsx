@@ -35,7 +35,7 @@ export default function PrepCards({ s, map }: { s: F.FmCareerState; map: MapId }
   const rival = F.getNextFmOpponent(s),
     chance = F.explainFmChance(s, map);
   if (!rival || !chance) return null;
-  const cards = F.careerPrep(s, rival, map).sort((a, b) => Math.abs(averagePp(b)) - Math.abs(averagePp(a))),
+  const cards = F.seenPrep(s, rival, map).sort((a, b) => Math.abs(averagePp(b)) - Math.abs(averagePp(a))),
     rest = cards.slice(TOP);
   return (
     <section className="prep" aria-labelledby="prep-title">

@@ -6,6 +6,7 @@ import type { ProfileMatch } from "../../engine/profile";
 import * as U from "../../engine/ut/utEngine";
 import { AttackReport } from "./ArenaPanel";
 import { PlayButton } from "./CompetitivePanel";
+import MatchRead from "./MatchRead";
 import { loadMapMeta, mapName, num, signed, swissProfileMatch } from "./adapters";
 import { Countdown, Message, Phrase, RewardDetail, Stats, ViewTabs } from "./UtParts";
 import type { Run } from "./adapters";
@@ -247,6 +248,9 @@ export default function SwissPanel({
     mine = U.placementOf(view.run, view.playoff),
     finished = view.run.status !== "ATIVO" && !view.bracket?.opponent,
     practiceMap = MAP_IDS[(view.run.status === "ATIVO" ? view.run.rounds.length : 0) % MAP_IDS.length],
+    // Os dois jogos contra a casa: a chave, com o mapa já sorteado, e a rodada de treino, que passa pelo veto.
+    playoffRival = view.bracket?.opponent && U.houseRival(view.bracket.opponent.id),
+    practiceRival = kind === "TREINO" && !view.bracket?.opponent ? U.practiceRival(s) : null,
     message = note || (kind === "ONLINE" ? link.note : "");
   async function play() {
     if (!link.client || !club) return;
@@ -341,6 +345,7 @@ export default function SwissPanel({
                 map: mapName(view.playoffMap),
               })}
             </h3>
+            {playoffRival && <MatchRead s={s} run={run} rival={playoffRival} map={view.playoffMap} wide />}
             <div className="flex">
               <PlayButton
                 s={s}
@@ -398,6 +403,7 @@ export default function SwissPanel({
                 />
               </p>
             )}
+            {practiceRival && <MatchRead s={s} run={run} rival={practiceRival} wide />}
             <div className="flex">
               <PlayButton
                 s={s}
@@ -410,7 +416,7 @@ export default function SwissPanel({
                       ? t("ut.comecarOutraCampanha")
                       : t("ut.jogarRodadaDeTreino")
                 }
-                rival={U.practiceRival(s) ?? undefined}
+                rival={practiceRival ?? undefined}
                 create={(vetoed) => U.createPracticeSwissMatch(s, vetoed ?? practiceMap)}
               />
               <button

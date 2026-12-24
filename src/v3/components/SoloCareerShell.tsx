@@ -13,8 +13,10 @@ import { soloWorld } from "./portal/worlds";
 import { mapName } from "./career/fmWeek";
 import HouseVeto from "./HouseVeto";
 import { dropVeto, readVeto } from "./houseVetoStore";
-import SoloReceipts, { SoloAnswer, SoloEffects, SoloMatchReceipt } from "./solo/SoloReceipts";
-import { byText, formName, gaugeName, oddsText, perkEffects, roleText, salaryText, skillName } from "./solo/soloText";
+import SoloChance from "./solo/SoloChance";
+import SoloReceipts, { ChoiceHead, SoloAnswer, SoloEffects, SoloMatchReceipt } from "./solo/SoloReceipts";
+import SoloShop from "./solo/SoloShop";
+import { byText, gaugeName, oddsText, perkEffects, pointsText, roleText, salaryText, skillName } from "./solo/soloText";
 import { Bar, ShellHead, Tabs } from "./ui";
 type Panel = {
   s: S.SoloCareerState;
@@ -44,13 +46,15 @@ export default function Solo({
   nick,
   tab,
   sub,
+  item,
 }: {
   s: S.SoloCareerState | null;
   set: (s: S.SoloCareerState) => void;
   nick: string;
   tab: string;
-  /** Seção do portal: #solo/hltv/<sub>. */
+  /** Seção do portal e o que ela abre: #solo/hltv/<sub>/<item>. */
   sub: string;
+  item?: string;
 }) {
   const { t } = useI18n();
   if (!s)
@@ -157,7 +161,7 @@ export default function Solo({
         ) : tab === "evolucao" ? (
           <Growth s={s} set={set} />
         ) : tab === "hltv" ? (
-          <HltvPortalPanel world={world} base="#solo/hltv/" section={sub} />
+          <HltvPortalPanel world={world} base="#solo/hltv/" section={sub} itemId={item} />
         ) : (
           <Week s={s} set={set} />
         )}
@@ -189,12 +193,10 @@ function Week({ s, set }: Panel) {
     goal = S.getSoloNextGoal(s),
     played = S.hasPlayedSoloWeek(s),
     crowd = fixture && S.getSoloMatchPickem(s, fixture),
-    full = s.weekActions.length >= S.ACTIONS_PER_WEEK,
     interview = s.hltv.interviews.find((i) => i.status === "ABERTA"),
     receipts = s.receipts ?? [],
     // O jogo fica em destaque até a próxima partida: depois de avançar, o que passou ainda conta.
     lastMatch = receipts.find((r) => r.kind === "PARTIDA" && r.matchId === s.history[0]?.id && S.soloAbsWeek(s) - S.soloAbsWeek(r) <= 1),
-    form = S.getSoloForm(s),
     trust = S.getSoloTrustGoal(s),
     // O veto vale para jogar e para simular: quem decidiu o mapa e avançou joga nele.
     vetoId = `solo-${s.seed}-${S.soloAbsWeek(s)}`,
@@ -210,52 +212,65 @@ function Week({ s, set }: Panel) {
           onReady={(mapId) => go("#solo/partida", () => set({ ...s, liveMatch: S.createSoloMatch(s, mapId) }))}
         />
       )}
-      <div className="banner soloArt matchDay">
-        <small>
-          {fixture ? (fixture.stageLabel.toLowerCase() === fixture.tournamentName.toLowerCase()
-            ? [fixture.tournamentName]
-            : [fixture.tournamentName, fixture.stageLabel]
-          ).map((x) => td(x)).join(" / ") : t("hub.semanaSemPartida")}
-        </small>
-        <h1>
-          {p.nick} <em>{t("solo.ovr", { soloOverall: S.getSoloOverall(p) })}</em>
-        </h1>
-        <p>
-          {fixture ? played ? t("solo.partidaDaSemanaJaJogada") : t("solo.contra", { opponentName: td(fixture.opponentName), value: crowd ? t("solo.publicoEmVoce", { userPct: crowd.userPct }) : "" }) : t("solo.useAsDuasAcoesDaRotina")}
-        </p>
-        {fixture && !played && <WatchChoice />}
-        <div className="flex">
-          <button
-            className="action"
-            disabled={played || !fixture}
-            onClick={() => {
-              if (s.liveMatch) go("#solo/partida");
-              else openVeto(S.getSoloVetoSides(s));
-            }}
-          >
-            {s.liveMatch ? t("career.retomarPartida") : t("landing.jogar")}
-          </button>
-          <button
-            disabled={!!s.liveMatch}
-            onClick={() => {
-              set(S.advanceSoloWeek(s, kept));
-              dropVeto(vetoId);
-            }}
-          >
-            {s.liveMatch ? t("solo.termineAPartidaParaAvancar") : simMap ? t("solo.avancarSemanaSimulaAPartida", { map: mapName(simMap) }) : t("solo.avancarSemana")}
-          </button>
+      {lastMatch && <SoloMatchReceipt key={lastMatch.n} s={s} r={lastMatch} open={played} />}
+      <div className="solo-day">
+        <div className="banner soloArt matchDay">
+          <small>
+            {fixture ? (fixture.stageLabel.toLowerCase() === fixture.tournamentName.toLowerCase()
+              ? [fixture.tournamentName]
+              : [fixture.tournamentName, fixture.stageLabel]
+            ).map((x) => td(x)).join(" / ") : t("hub.semanaSemPartida")}
+          </small>
+          <h1>
+            {p.nick} <em>{t("solo.ovr", { soloOverall: S.getSoloOverall(p) })}</em>
+          </h1>
+          <p>
+            {fixture ? played ? t("solo.partidaDaSemanaJaJogada") : t("solo.contra", { opponentName: td(fixture.opponentName), value: crowd ? t("solo.publicoEmVoce", { userPct: crowd.userPct }) : "" }) : t("solo.useAsDuasAcoesDaRotina")}
+          </p>
+          {fixture && !played && <WatchChoice />}
+          <div className="flex">
+            <button
+              className="action"
+              disabled={played || !fixture}
+              onClick={() => {
+                if (s.liveMatch) go("#solo/partida");
+                else openVeto(S.getSoloVetoSides(s));
+              }}
+            >
+              {s.liveMatch ? t("career.retomarPartida") : t("landing.jogar")}
+            </button>
+            <button
+              disabled={!!s.liveMatch}
+              onClick={() => {
+                set(S.advanceSoloWeek(s, kept));
+                dropVeto(vetoId);
+              }}
+            >
+              {s.liveMatch ? t("solo.termineAPartidaParaAvancar") : simMap ? t("solo.avancarSemanaSimulaAPartida", { map: mapName(simMap) }) : t("solo.avancarSemana")}
+            </button>
+          </div>
         </div>
+        <SoloChance s={s} mapId={s.liveMatch?.mapId ?? simMap} />
       </div>
-      {lastMatch && <SoloMatchReceipt key={lastMatch.n} s={s} r={lastMatch} />}
-      {goal && (
-        <section className="mine nextGoal">
-          <small>{t("solo.proximoDegrauXp", { xp: goal.xp })}</small>
-          <h2>
-            {td(goal.label)} <a href="#solo/jornada">{t("solo.verJornada")}</a>
-          </h2>
-          <p>{td(goal.hint)}</p>
+      {event && (
+        <section className="mine solo-ask">
+          <h2>{td(event.title)}</h2>
+          <p>{td(event.body)}</p>
+          <div className="choices">
+            {event.choices.map((a) => (
+              <button
+                key={a.id}
+                onClick={() => set(S.answerSoloEvent(s, a.id))}
+              >
+                <ChoiceHead label={td(a.label)} points={S.soloPoints(s, S.answerSoloEvent(s, a.id))} />
+                <SoloEffects rows={S.previewSoloEvent(s, a.id)} />
+              </button>
+            ))}
+          </div>
         </section>
       )}
+      <Routine s={s} set={set} />
+      <SoloShop s={s} set={set} />
       <div className="split">
         <section className="athlete">
           <h2>{t("solo.anos", { role: p.role, age: p.age })}</h2>
@@ -294,59 +309,9 @@ function Week({ s, set }: Panel) {
             value={p.fatigue}
             tone={p.fatigue > 65 ? "bad" : undefined}
           />
-          <div className="solo-form">
-            <b>{formatDecimal(form.total, 1)}</b>
-            <span>{t("solo.form.title")}</span>
-            <span className="fm-effects">
-              {form.parts.filter((x) => Math.abs(x.value) >= 0.05).map(({ key, value }) => (
-                <span key={key} data-tone={key === "OVR" ? undefined : value > 0 ? "up" : "down"}>
-                  {formName(key)} {key === "OVR" ? value : (value > 0 ? "+" : "−") + formatDecimal(Math.abs(value), 1)}
-                </span>
-              ))}
-            </span>
-          </div>
           <p>{t("solo.seguidores", { followers: formatNumber(s.followers), wealth: formatCurrency(s.wealth), contract: s.contract && (" " + t("solo.contratoDeKPorMeses", { salaryK: salaryText(s.contract.salaryK), monthsLeft: s.contract.monthsLeft })) })}</p>
         </section>
         <div>
-          <section className="routine">
-            <h2>{t("solo.rotina")}{" "}<small>{t("solo.deAcoes", { count: s.weekActions.length, actionsPerWeek: S.ACTIONS_PER_WEEK })}</small>
-            </h2>
-            {p.fatigue >= S.SOLO_TIRED_AT && (
-              <p className="solo-warn">{t("solo.tired", { fatigue: formatPercent(p.fatigue / 100), pct: formatPercent(S.SOLO_TIRED_YIELD), limit: formatPercent(S.SOLO_TIRED_AT / 100) })}</p>
-            )}
-            <div className="choices">
-              {(Object.keys(S.SOLO_ACTIONS) as S.SoloAction[]).map((a) => (
-                <button
-                  key={a}
-                  className={s.weekActions.includes(a) ? "on" : ""}
-                  disabled={full || !!s.liveMatch}
-                  onClick={() => set(S.chooseSoloAction(s, a))}
-                >
-                  {td(S.SOLO_ACTIONS[a].label)}
-                  <small>{td(S.SOLO_ACTIONS[a].description)}</small>
-                  <Session s={s} action={a} />
-                </button>
-              ))}
-            </div>
-            {full && <p>{t("solo.rotinaFechadaJogueOuAvanceA")}</p>}
-          </section>
-          {event && (
-            <section className="mine">
-              <h2>{td(event.title)}</h2>
-              <p>{td(event.body)}</p>
-              <div className="choices">
-                {event.choices.map((a) => (
-                  <button
-                    key={a.id}
-                    onClick={() => set(S.answerSoloEvent(s, a.id))}
-                  >
-                    {td(a.label)}
-                    <SoloEffects rows={S.previewSoloEvent(s, a.id)} />
-                  </button>
-                ))}
-              </div>
-            </section>
-          )}
           <SoloReceipts s={s} list={receipts.filter((r) => r !== lastMatch)} empty={t("solo.rc.empty")} />
           {interview && (
             <section>
@@ -374,33 +339,76 @@ function Week({ s, set }: Panel) {
           </section>
         </div>
       </div>
+      {goal && (
+        <section className="mine nextGoal">
+          <small>{t("solo.proximoDegrauXp", { xp: goal.xp })}</small>
+          <h2>
+            {td(goal.label)} <a href="#solo/jornada">{t("solo.verJornada")}</a>
+          </h2>
+          <p>{td(goal.hint)}</p>
+        </section>
+      )}
     </>
   );
 }
-/** O que a sessão mexe agora e quantas faltam para a habilidade principal virar ponto. */
-function Session({ s, action }: { s: S.SoloCareerState; action: S.SoloAction }) {
+/** As duas ações da semana. O número de cada uma é o que ela põe na chance do jogo, na mesma conta da simulada. */
+function Routine({ s, set }: Panel) {
   const { t } = useI18n();
-  const rows = S.previewSoloAction(s, action),
-    [main] = rows,
-    done = (s.receipts ?? []).filter((r) => r.action === action && S.soloAbsWeek(r) === S.soloAbsWeek(s));
-  // Quem clicou lê a resposta no próprio botão. Duas sessões iguais entram somadas.
-  if (done.length) return (
-    <>
-      <em data-done>{t("solo.session.done")}</em>
-      <SoloEffects rows={S.mergeRows(done)} />
-      {rows.length > 0 && <em>{t("solo.session.again", { effects: rows.map((r) => `${gaugeName(r)} ${byText(r)}`).join(" · ") })}</em>}
-    </>
-  );
-  if (!rows.length) return null;
-  const by = main.gauge === "ATRIBUTO" ? main.to - main.from! : 0,
-    point = Math.floor(main.from ?? 0) + 1,
-    left = by && Math.ceil((point - main.from!) / by);
+  const { fatigue } = s.player,
+    left = S.ACTIONS_PER_WEEK - s.weekActions.length,
+    played = S.hasPlayedSoloWeek(s);
   return (
-    <>
-      <SoloEffects rows={rows} />
-      {action === "ESTUDO_DEMO" && <em>{t("solo.session.study", { value: formatDecimal(1.5, 1) })}</em>}
-      {left > 0 && <em>{t(left === 1 ? "solo.session.now" : "solo.session.left", { name: skillName(main.at!), value: point, n: left })}</em>}
-    </>
+    <section className="routine">
+      <h2>{t("solo.rotina")}{" "}<small>{t("solo.deAcoes", { count: s.weekActions.length, actionsPerWeek: S.ACTIONS_PER_WEEK })}</small>
+      </h2>
+      <p>
+        {!left ? t("solo.rotinaFechadaJogueOuAvanceA")
+          : !S.getSoloFixture(s) ? t("solo.chance.none")
+            : played ? t("solo.chance.played")
+              : !s.liveMatch && `${t(left === 1 ? "solo.chance.openOne" : "solo.chance.open", { n: left })} ${t("solo.routine.unit")}`}
+      </p>
+      {fatigue >= S.SOLO_TIRED_AT && (
+        <p className="solo-warn">{t("solo.tired", { fatigue: formatPercent(fatigue / 100), pct: formatPercent(S.SOLO_TIRED_YIELD), limit: formatPercent(S.SOLO_TIRED_AT / 100) })}</p>
+      )}
+      <div className="choices">
+        {(Object.keys(S.SOLO_ACTIONS) as S.SoloAction[]).map((a) => (
+          <Session key={a} s={s} action={a} disabled={!left || !!s.liveMatch} choose={() => set(S.chooseSoloAction(s, a))} />
+        ))}
+      </div>
+    </section>
+  );
+}
+/** A ação, quanto vale no jogo, o que mexe agora e quantas faltam para a habilidade principal virar ponto. */
+function Session({ s, action, disabled, choose }: { s: S.SoloCareerState; action: S.SoloAction; disabled: boolean; choose: () => void }) {
+  const { t } = useI18n();
+  const { label, description } = S.SOLO_ACTIONS[action],
+    rows = S.previewSoloAction(s, action),
+    [main] = rows,
+    points = disabled ? 0 : S.soloActionPoints(s, action),
+    done = (s.receipts ?? []).filter((r) => r.action === action && S.soloAbsWeek(r) === S.soloAbsWeek(s)),
+    by = main?.gauge === "ATRIBUTO" ? main.to - main.from! : 0,
+    next = Math.floor(main?.from ?? 0) + 1,
+    left = by && Math.ceil((next - main.from!) / by);
+  return (
+    <button className={done.length ? "on" : ""} disabled={disabled} onClick={choose}>
+      <ChoiceHead label={td(label)} points={done.length ? 0 : points} />
+      <small>{td(description)}</small>
+      {/* Quem clicou lê a resposta no próprio botão. Duas sessões iguais entram somadas. */}
+      {done.length > 0 ? (
+        <>
+          <em data-done>{t("solo.session.done")}</em>
+          <SoloEffects rows={S.mergeRows(done)} points={done.reduce((sum, r) => sum + (r.points ?? 0), 0)} />
+          {!disabled && rows.length > 0 && (
+            <em>{t("solo.session.again", { effects: [...(points ? [pointsText(points)] : []), ...rows.map((r) => `${gaugeName(r)} ${byText(r)}`)].join(" · ") })}</em>
+          )}
+        </>
+      ) : (
+        <>
+          <SoloEffects rows={rows} />
+          {left > 0 && <em>{t(left === 1 ? "solo.session.now" : "solo.session.left", { name: skillName(main.at!), value: next, n: left })}</em>}
+        </>
+      )}
+    </button>
   );
 }
 const HAGGLED: S.SoloReceipt["kind"][] = ["NEGOCIOU_MELHOR", "NEGOCIOU_IGUAL"],
@@ -430,6 +438,12 @@ function OfferOdds({ s, offer }: { s: S.SoloCareerState; offer: S.SoloOffer }) {
       <p>{t("solo.odds.why", { hype: deal.because.hype, rating: formatDecimal(deal.because.rating, 2), rivals: deal.because.rivals })}</p>
     </div>
   );
+}
+/** O que assinar faz com o Major que está na mesa. */
+function MajorMove({ s, clubId }: { s: S.SoloCareerState; clubId: string }) {
+  const { t } = useI18n();
+  const major = S.getSoloMajorMove(s, clubId);
+  return major && <p className={major.move.startsWith("PERDE") ? "solo-warn" : ""}>{t(`solo.major.${major.move}`, { name: major.name })}</p>;
 }
 function Radar({ s, set }: Panel) {
   const { t } = useI18n();
@@ -475,7 +489,7 @@ function Radar({ s, set }: Panel) {
               {t("solo.offer.onSign")} <SoloEffects rows={S.previewSoloSigning(s, o.id)} />
             </p>
           )}
-          {s.majorSpot && o.clubId !== s.contract?.clubId && <p className="solo-warn">{t("solo.offer.losesMajor")}</p>}
+          <MajorMove s={s} clubId={o.clubId} />
           {answer ? <SoloAnswer s={s} r={answer} /> : !s.liveMatch && !o.negotiated && <OfferOdds s={s} offer={o} />}
           <div className="flex">
             {(["ACEITAR", "NEGOCIAR", "RECUSAR"] as const).map((k) => (
@@ -531,7 +545,8 @@ function Journey({ s }: { s: S.SoloCareerState }) {
   const goal = S.getSoloNextGoal(s),
     done = (step: S.SoloLadderStep) =>
       s.milestones.includes(step.id) || step.done(s),
-    count = S.SOLO_LADDER.filter(done).length;
+    count = S.SOLO_LADDER.filter(done).length,
+    wait = S.soloDuelIn(s);
   return (
     <>
       <h1>{t("solo.doMixAoTopoDoMundo")}</h1>
@@ -562,7 +577,13 @@ function Journey({ s }: { s: S.SoloCareerState }) {
           />
           <div>
             <strong>{s.nemesis.nick}</strong>
-            <p>{t("solo.ovrContraOsSeusSobeJunto", { overall: s.nemesis.overall, soloOverall: S.getSoloOverall(s.player) })}</p>
+            <p>{t("solo.ovrContraOsSeusSobeJunto", { overall: Math.round(s.nemesis.overall), soloOverall: S.getSoloOverall(s.player) })}</p>
+            <p>
+              {s.duels ? t("solo.duel.score", { ...s.duels }) : t("solo.duel.none")}{" "}
+              {S.getSoloFixture(s)?.duel && !S.hasPlayedSoloWeek(s) ? t("solo.duel.now")
+                : wait === null ? t("solo.duel.table") : t(wait === 1 ? "solo.duel.nextOne" : "solo.duel.next", { n: wait })}{" "}
+              {t("solo.duel.rule")}
+            </p>
           </div>
         </div>
       </section>

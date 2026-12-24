@@ -1,6 +1,9 @@
 // Troca de tela: de onde para onde a pessoa foi, e o movimento que conta isso.
 import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
+import { ask, begin, flat, land, leave, paged, place, record, spot } from "./over";
+import type { Over, Spot } from "./over";
+import { titleOf } from "./title";
 import { calm, ms, token } from "./tokens";
 
 /** Do lado (abas vizinhas), para dentro (detalhe), para fora (voltar), entrando ou saindo da partida, ou sem movimento. */
@@ -48,45 +51,72 @@ type Top = [page: number, pane: number];
  */
 export function trail(order: Order, start: string) {
   const past: { hash: string; move: Move; top: Top }[] = [{ hash: start, move: "cut", top: [0, 0] }];
-  return (to: string, top: Top): { from: string; move: Move; top: Top | null } => {
+  return (to: string, top: Top, { instead, history, deeper }: {
+    /** A tela nova toma o lugar da atual no caminho, e a volta passa direto por ela. */
+    instead?: boolean;
+    /** Quem mandou foi o navegador, que pode voltar vários passos de uma vez. */
+    history?: boolean;
+    /** Um link do miolo levou a outra página: a pessoa entrou nela, ainda que as duas sejam irmãs no menu. */
+    deeper?: boolean;
+  } = {}): { from: string; move: Move; top: Top | null } => {
     const here = past[past.length - 1],
       before = past[past.length - 2],
       from = here.hash;
     if (from === to) return { from, move: "cut", top: null };
-    if (before?.hash === to) {
-      past.pop();
-      return { from, move: BACK[here.move], top: here.move === "scene" ? null : before.top };
+    let at = past.length - 2;
+    if (history) while (at > 0 && past[at].hash !== to) at--;
+    if (past[at]?.hash === to) {
+      const [next] = past.splice(at + 1);
+      return { from, move: BACK[next.move], top: here.move === "scene" ? null : past[at].top };
     }
     here.top = top;
-    const move = moveOf(order, from, to);
-    past.push({ hash: to, move, top: [0, 0] });
+    const way = (a: string) => {
+        const move = moveOf(order, a, to);
+        return deeper && (move === "next" || move === "prev" || move === "out") && steps(a)[1] !== steps(to)[1] ? "in" : move;
+      },
+      move = way(from);
+    if (instead && before) past.pop();
+    past.push({ hash: to, move: instead && before ? way(before.hash) : move, top: [0, 0] });
     if (past.length > 60) past.shift();
     return { from, move, top: null };
   };
 }
 
-const FROM: Record<Exclude<Move, "scene" | "cut">, string> = {
-  next: "translateX(var(--m-side))",
-  prev: "translateX(calc(var(--m-side) * -1))",
-  in: "scale(var(--m-deep))",
-  out: "scale(calc(2 - var(--m-deep)))",
+const inView = (el: Element) => {
+  const r = el.getBoundingClientRect();
+  // Texto só para leitor de tela ocupa um ponto.
+  return r.width > 1 && r.height > 1 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
 };
-/** A tela nova chega no sentido do caminho. A velha já saiu: nada espera, e o que chegou já aceita clique. */
+/** As partes da tela à vista, na ordem em que se lê: o título, o assunto e o resto. */
+function parts(screen: Element): Element[] {
+  const seen = (el: Element) => [...el.children].filter(inView);
+  let list = seen(screen);
+  while (list.length === 1 && seen(list[0]).length) list = seen(list[0]);
+  // Cabeçalho e um miolo só: o miolo entra por partes.
+  if (list.length === 2 && list[1].childElementCount > 1) list = [list[0], ...seen(list[1])];
+  return list.length ? list.slice(0, 12) : [screen];
+}
+/** Do lado, entre irmãs do menu; de baixo, ao entrar; de cima, ao voltar. */
+const FROM: Record<Exclude<Move, "scene" | "cut">, string> = {
+  next: "var(--m-side) 0",
+  prev: "calc(var(--m-side) * -1) 0",
+  in: "0 var(--m-near)",
+  out: "0 calc(var(--m-near) * -1)",
+};
+/** A tela nova chega no sentido do caminho e em ordem. A velha já saiu: nada espera, e o que chegou já aceita clique. */
 export function arrive(screen: Element | null, move: Move) {
   if (!screen || move === "scene" || move === "cut") return;
-  for (const old of screen.getAnimations()) if (old.id === "m-screen") old.cancel();
+  for (const old of screen.getAnimations({ subtree: true })) if (old.id === "m-screen") old.cancel();
   // Parte de 0,4: de zero, o primeiro quadro sai vazio e a troca pisca.
-  screen.animate([{ opacity: 0.4, transform: FROM[move] }, { opacity: 1, transform: "none" }], {
-    id: "m-screen", duration: ms(move === "in" || move === "out" ? "--m-move" : "--m-quick"), easing: token("--m-out"),
-  });
+  parts(screen).forEach((el, i) =>
+    el.animate([{ opacity: 0.4, translate: FROM[move] }, { opacity: 1, translate: "0 0" }], {
+      id: "m-screen", duration: ms("--m-quick"), delay: Math.min(i, 2) * ms("--m-step"), easing: token("--m-out"), fill: "backwards",
+    }),
+  );
 }
 
 /** Quantas peças viajam de uma vez: mais que isto vira confusão. */
 const MOST = 3;
-const inView = (el: Element) => {
-  const r = el.getBoundingClientRect();
-  return r.width > 0 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
-};
 function travellers(root: Element): Map<string, HTMLElement> {
   const found = new Map<string, HTMLElement>();
   for (const el of root.querySelectorAll<HTMLElement>("[data-travel]")) {
@@ -138,29 +168,72 @@ function dissolve(page: HTMLElement | null, change: () => void) {
   show.ready.catch(() => {});
 }
 
+/** De onde as peças partem: o cartão do que foi tocado ou, no comando da barra, o cartão de que ele fala (`data-travels`). */
+function cardOf(el: Element): Element | null {
+  const far = el.closest<HTMLElement>("[data-travels]")?.dataset.travels;
+  return (far && document.querySelector(`[data-travel-from=${JSON.stringify(far)}]`)) || (el.closest("[data-travel-from]") ?? el.closest("a, button, tr, li, article"));
+}
+
 /** O painel que troca de conteúdo (há um dentro do outro quando a tela tem abas próprias), e a tela inteira do modo. */
 const PANE = "[data-screen-in]", WHOLE = "[data-shell-in], [data-screen-in]";
-type Go = (to: string, also?: () => void) => void;
+type Turn = (next: Spot, also?: () => void, how?: "instead" | "history") => void;
 /** A raiz da página, que sabe trocar de tela. */
-let turn: Go | null = null;
+let turn: Turn | null = null;
+/** O que abre por cima, em vez de trocar de página. */
+let rules: Over = {};
 /**
  * Muda de tela e de estado no mesmo desenho: `go("#carreira/partida", () => set(next))`. Com `location.hash = …` a tela
  * velha aparece por um quadro com o dado novo. Só em resposta a um toque ou a uma tecla, nunca dentro de um efeito.
+ * O endereço que abre por cima da página abre por cima. `instead`: entra no lugar do que está aberto, e o Voltar pula por ele.
+ * `menu`: troca de página como o menu, sem deixar caminho de volta no alto.
  */
-export const go: Go = (to, also) => {
+export function go(to: string, also?: () => void, { instead = false, menu = false } = {}) {
   if (!turn) {
     also?.();
     location.hash = to;
     return;
   }
-  if (to !== location.hash) history.pushState(null, "", to);
-  turn(to, also);
-};
-/** Endereço da página, com o movimento da troca junto. Um por página, na raiz. */
-export function useScreen(order: Order): string {
-  const [hash, route] = useState(location.hash);
+  const here = spot(),
+    kept = instead && !!here.over;
+  if (to === (here.over || here.page)) return turn(here, also);
+  // Pediu a própria página: ela está embaixo, é só tirar o que está por cima.
+  if (to === here.page) return shut(also);
+  // Pedir a página de onde se veio é voltar a ela, como ela ficou.
+  if (here.up?.to === to && !here.over && !also && !instead) return history.go(-here.up.steps);
+  const next = ask(rules, kept ? { ...here, over: here.from, depth: here.depth - 1 } : here, to, menu),
+    swap = instead && !kept && !next.over;
+  turn(record(swap ? { ...next, up: here.up } : next, !kept && !swap), also, swap ? "instead" : undefined);
+}
+/** Fecha o que está por cima. A página volta a valer, com a rolagem e o foco de antes. */
+export function shut(also?: () => void) {
+  const { page, depth, up } = spot();
+  if (!depth) return also?.();
+  turn?.(flat(page, up), also);
+  leave(depth);
+}
+/** Volta um passo dentro do que está por cima; no primeiro, fecha. */
+export function back() {
+  if (spot().depth > 1) history.back();
+  else shut();
+}
+/** O endereço também abre como página? */
+export const hasPage = (hash: string) => paged(rules, hash);
+/** O que está por cima vira a página inteira do mesmo endereço. */
+export function expand() {
+  const { page, over, from } = spot();
+  if (over) turn?.(record(flat(over, { to: from || page, steps: 1 }), false));
+}
+
+/** O que a pessoa apertou: o próprio botão, ou o link da linha em que clicou. */
+const pressed = (el: Element | null) =>
+  el?.closest<HTMLElement>("a, button, summary") ?? el?.closest("tr, li")?.querySelector<HTMLElement>("a[href], button") ?? null;
+
+/** Endereço da página, com o movimento da troca junto. Um por jogo, na raiz. O que abre por cima dela está em `useOver`. */
+export function useScreen(order: Order, over: Over = {}): string {
+  const [page, route] = useState(() => begin(over).page);
   useEffect(() => {
-    const walk = trail(order, location.hash);
+    const walk = trail(order, spot().page);
+    rules = over;
     // Quem chegou por tecla quer a tela, não o caminho até ela.
     let hand = true,
       touched: Element | null = null;
@@ -169,44 +242,70 @@ export function useScreen(order: Order): string {
         hand = true;
         touched = e.target as Element;
       };
-    turn = (to, also) => {
+    turn = (next, also, how) => {
+      const by = { hand, opener: pressed(hand && touched?.isConnected ? touched : document.activeElement) };
+      // Só muda o que está por cima: a página fica onde está, viva.
+      if (next.page === spot().page)
+        return flushSync(() => {
+          also?.();
+          place(next, by);
+        });
       const pane = document.querySelector(PANE),
-        { from, move, top } = walk(to, [window.scrollY, pane?.scrollTop ?? 0]),
-        whole = modeOf(from) !== modeOf(to),
+        { from, move, top } = walk(next.page, [window.scrollY, pane?.scrollTop ?? 0], { instead: how === "instead", history: how === "history", deeper: !!next.up }),
+        whole = modeOf(from) !== modeOf(next.page),
         // Aba de dentro da mesma página: o título e as abas ficam, só o miolo troca.
-        inside = !whole && steps(from)[1] === steps(to)[1],
-        next = () => (inside ? [...document.querySelectorAll(PANE)].pop() : document.querySelector(whole ? WHOLE : PANE)) ?? null;
+        inside = !whole && steps(from)[1] === steps(next.page)[1],
+        into = () => (inside ? [...document.querySelectorAll(PANE)].pop() : document.querySelector(whole ? WHOLE : PANE)) ?? null;
       const change = () => {
         flushSync(() => {
           also?.();
-          route(to);
+          place(next, by);
+          route(next.page);
         });
-        window.scrollTo(0, top?.[0] ?? 0);
-        if (top) {
-          document.querySelector(PANE)?.scrollTo(0, top[1]);
-          // Na volta, o foco vai ao link que levou à tela de onde se saiu.
-          if (document.activeElement === document.body)
-            document.querySelector<HTMLElement>(`${PANE} a[href=${JSON.stringify(from)}]`)?.focus({ preventScroll: true });
+        const screen = document.querySelector<HTMLElement>(PANE);
+        // Assunto novo começa no alto. Quem volta acha a tela como deixou, e outro item da mesma tela não a tira do lugar.
+        if (top || move !== "cut") {
+          window.scrollTo(0, top?.[0] ?? 0);
+          screen?.scrollTo(0, top?.[1] ?? 0);
         }
-        if (hand) arrive(next(), move);
+        // O foco vai ao título de onde se chegou; na volta, ao link que tinha levado à tela de onde se saiu.
+        if (document.activeElement === document.body)
+          ((top && screen?.querySelector<HTMLElement>(`a[href=${JSON.stringify(from)}]`)) || titleOf(screen))?.focus({ preventScroll: true });
+        if (hand) arrive(into(), move);
       };
       if (move === "scene") dissolve(document.querySelector<HTMLElement>(".rtm"), change);
       // Entrando, viaja o que está no que foi tocado; na volta, o que está no detalhe.
-      else if (hand && move === "in" && touched?.isConnected)
-        travel(touched.closest("[data-travel-from]") ?? touched.closest("a, button, tr, li, article"), next, change);
-      else if (hand && move === "out") travel(next(), next, change);
+      else if (hand && move === "in" && touched?.isConnected) travel(cardOf(touched), into, change);
+      else if (hand && move === "out") travel(into(), into, change);
       else change();
     };
-    const on = () => turn?.(location.hash);
+    const on = () => turn?.(land(over), undefined, "history");
+    // Esc sai da página como sai da gaveta: pelo caminho de volta que está à vista.
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector("dialog[open], :popover-open, :fullscreen") || (e.target as Element).closest?.("input, select, textarea")) return;
+      document.querySelector<HTMLElement>("a[data-up]")?.click();
+    };
+    // Link do jogo responde no próprio clique. Pelo navegador, a troca só vinha depois do quadro seguinte.
+    const click = (e: MouseEvent) => {
+      const link = (e.target as Element).closest("a"),
+        to = link?.getAttribute("href");
+      if (!to?.startsWith("#") || link!.target || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      go(to, undefined, { menu: !!link!.closest("nav, [data-menu]") });
+    };
     window.addEventListener("hashchange", on);
+    window.addEventListener("keydown", escape);
+    window.addEventListener("click", click);
     window.addEventListener("keydown", key, true);
     window.addEventListener("pointerdown", down, true);
     return () => {
       turn = null;
       window.removeEventListener("hashchange", on);
+      window.removeEventListener("keydown", escape);
+      window.removeEventListener("click", click);
       window.removeEventListener("keydown", key, true);
       window.removeEventListener("pointerdown", down, true);
     };
-  }, [order]);
-  return hash;
+  }, [order, over]);
+  return page;
 }

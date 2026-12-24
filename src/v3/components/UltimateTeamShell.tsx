@@ -34,6 +34,18 @@ type Props = {
   muted: boolean;
   onToggleMute: () => void;
 };
+/** Campo com o limite à vista: o que não cabe não entra, em vez de sumir depois. */
+function Field({ name, label, max }: { name: string; label: string; max: number }) {
+  const [typed, type] = useState("");
+  return (
+    <label className="ut-field">
+      <span>
+        {label} <small id={`ut-${name}-count`} aria-hidden="true" data-full={typed.length >= max || undefined}>{typed.length}/{max}</small>
+      </span>
+      <input required name={name} maxLength={max} aria-describedby={`ut-${name}-count`} value={typed} onChange={(e) => type(e.target.value.trimStart())} />
+    </label>
+  );
+}
 const NOTHING = { title: "", cards: [] as U.UtCard[] };
 /** Abas que começam partida: a escolha de como assistir fica em cima delas. */
 const MATCH_TABS = new Set(["passe", "competitivo", "online", "totw", "suico", "arena"]);
@@ -55,11 +67,14 @@ export default function UT({
     [msg, say] = useState(""),
     [fresh, reveal] = useState<{ title: string; cards: U.UtCard[] }>(NOTHING);
   const tab = OLD_TABS[asked] ?? asked,
-    at = useRef(tab);
+    at = useRef(tab),
+    /** O que a aba de onde a pessoa saiu deixou para ela ler na próxima. */
+    parting = useRef("");
   useEffect(() => {
     if (at.current === tab) return;
     at.current = tab;
-    say("");
+    say(parting.current);
+    parting.current = "";
     reveal(NOTHING);
     onDone(null);
   }, [tab, onDone]);
@@ -107,19 +122,8 @@ export default function UT({
               );
             }}
           >
-            <input
-              required
-              name="club"
-              aria-label={t("ut.clube")}
-              placeholder={t("ut.clube")}
-            />
-            <input
-              required
-              name="tag"
-              aria-label={t("ut.sigla")}
-              placeholder={td("TAG")}
-              maxLength={5}
-            />
+            <Field name="club" label={t("ut.clube")} max={U.CLUB_NAME_MAX} />
+            <Field name="tag" label={t("ut.sigla")} max={U.CLUB_TAG_MAX} />
             <button className="action">{t("ut.criarClube")}</button>
           </form>
         </div>
@@ -158,6 +162,9 @@ export default function UT({
           set={set}
           run={run}
           record={record}
+          onDropped={(why) => {
+            parting.current = why;
+          }}
           muted={muted}
           onToggleMute={onToggleMute}
         />

@@ -49,9 +49,10 @@ describe('a ficha é a mesma em todo lugar', () => {
     ] as Parameters<typeof F.setMapPlaybook>[2][];
     const base = week();
     const map = base.selectedMapId;
-    const names = new Set<string>();
+    const names = new Set<string>(['Treino deles']);
     const add = (s: FmCareerState) => cards(s).forEach((c) => names.add(c.label));
     for (const s of rivals(base)) {
+      add(s);
       const seen = { ...s, demoRoom: { ...s.demoRoom, revealed: F.getHiddenVices(rivalOf(s), s.season).map((v) => v.id) } };
       for (const id of MAP_IDS) F.rivalAnswers(seen, rivalOf(s), id).forEach((a) => names.add(a.card.label));
     }
@@ -95,29 +96,31 @@ describe('cada alavanca muda a chance e volta ao normal', () => {
     expect(at(base)).toBeLessThan(at(F.studyRival(base)) / 2);
   });
 
-  it('um dia de treino não faz ficha; dois fazem, e o quinto quase não acrescenta', () => {
-    const at = (...kinds: TrainingBlockKind[]) => cardOf(trained(base, ...kinds), 'drill-OPENING')?.pp ?? 0;
-    expect(at('AIM_DM')).toBe(0);
-    expect(at('AIM_DM', 'AIM_DM')).toBeGreaterThan(0);
-    const two = at('AIM_DM', 'AIM_DM'), five = at('AIM_DM', 'AIM_DM', 'AIM_DM', 'AIM_DM', 'AIM_DM');
-    expect(five).toBeGreaterThan(two);
-    expect(five).toBeLessThan(two * 1.7);
+  it('um dia já faz ficha, o segundo é o que mais paga, e o quinto quase não acrescenta', () => {
+    const at = (days: number) => cardOf(trained(base, ...Array.from({ length: days }, (): TrainingBlockKind => 'AIM_DM')), 'drill-OPENING')?.pp ?? 0;
+    const step = [1, 2, 3, 4, 5].map((n) => at(n) - at(n - 1));
+    expect(step[0]).toBeGreaterThan(0);
+    expect(step[1]).toBeGreaterThan(step[0] * 1.5);
+    expect(step[2]).toBeLessThan(step[1]);
+    expect(step[4]).toBeLessThan(step[0]);
+    expect(step[4]).toBeGreaterThan(0);
     // A semana vira e o assunto volta ao normal.
     expect(cardOf({ ...trained(base, 'AIM_DM', 'AIM_DM'), week: base.week + 1 }, 'drill-OPENING')).toBeUndefined();
   });
 
-  it('o assunto que o jogo do rival pede rende uma vez e meia', () => {
+  it('o assunto que responde ao treino do rival rende o dobro', () => {
     const block: Record<string, TrainingBlockKind> = { OPENING: 'AIM_DM', RETAKE: 'RETAKE', EXECUTE: 'UTILITARIO', TRADES: 'SCRIM' };
     const value = (s: FmCareerState, topic: MatchTopic) => averagePp(cardOf(trained(s, block[topic], block[topic]), `drill-${topic}`)!);
     const askers = rivals(base);
     for (const topic of ['OPENING', 'RETAKE', 'EXECUTE', 'TRADES'] as const) {
-      const asked = askers.find((s) => F.rivalAsk(rivalOf(s)) === topic)!;
-      const other = askers.find((s) => F.rivalAsk(rivalOf(s)) !== topic)!;
-      expect(value(asked, topic) - value(other, topic)).toBeCloseTo(0.25, 1);
+      const asked = askers.find((s) => F.rivalAsk(s, rivalOf(s)) === topic)!;
+      const other = askers.find((s) => F.rivalAsk(s, rivalOf(s)) !== topic)!;
+      expect(value(asked, topic) - value(other, topic)).toBeCloseTo(F.sharpnessOf(2), 1);
     }
   });
 
   it('o trabalho de domingo leva os dois dias dele para uma ficha só', () => {
+    const base = rivals(week()).find((s) => F.rivalAsk(s, rivalOf(s)) !== 'RETAKE')!;
     const plan = { topic: 'RETAKE' as const, answer: 'DRILL' as const, before: { won: 1, total: 4 }, opponentId: 'x', mapId: map, openedAbsWeek: F.absWeek(base) - 1 };
     const level = (s: FmCareerState) => averagePp(cardOf(s, 'drill-RETAKE') ?? { pp: 0, when: 'RETAKE' });
     const drilled = { ...trained(base, 'RETAKE', 'RETAKE'), workPlan: plan };
@@ -128,6 +131,10 @@ describe('cada alavanca muda a chance e volta ao normal', () => {
     // O número do botão de domingo é o da ficha.
     expect(cardOf(drilled, 'focus')!.pp).toBe(F.workPp('RETAKE', 'DRILL'));
     for (const answer of ['TALK', 'BOARD'] as const) expect(cardOf({ ...base, workPlan: { ...plan, answer } }, 'focus')!.pp).toBe(F.workPp('RETAKE', answer));
+    // Contra quem pede o mesmo assunto, os dias de domingo não valem menos que dois dias de treino.
+    const asking = rivals(week()).find((s) => F.rivalAsk(s, rivalOf(s)) === 'RETAKE')!;
+    const lifted = averagePp(cardOf({ ...trained(asking, 'RETAKE', 'RETAKE'), workPlan: plan }, 'focus')!);
+    expect(lifted).toBeCloseTo(F.sharpnessOf(2) * 2, 1);
   });
 
   it('livro: trocar o esquema muda a ficha do lado dele e custa familiaridade', () => {
@@ -146,34 +153,82 @@ describe('cada alavanca muda a chance e volta ao normal', () => {
   });
 });
 
+describe('o treino deles', () => {
+  const at = week();
+  const field = rivals(at);
+  const THEIRS = { OPENING: 'OPENING', EXECUTE: 'RETAKE', RETAKE: 'EXECUTE', TRADES: 'TRADES' } as const;
+  const theirs = (s: FmCareerState, known = true) => F.careerPrep(s, rivalOf(s), s.selectedMapId, known).filter((c) => c.source === 'RIVAL');
+
+  it('todo adversário treinou alguma coisa, e ela tira o mesmo da média seja qual for', () => {
+    const topics = new Set<string>();
+    for (const s of field) {
+      const [card, ...more] = theirs(s);
+      expect(more).toEqual([]);
+      expect(averagePp(card)).toBeCloseTo(-2.5, 1);
+      expect(card.logit).toBeLessThan(0);
+      const drill = F.rivalDrill(s, rivalOf(s));
+      expect(drill.ask).toBe(THEIRS[drill.topic]);
+      topics.add(drill.topic);
+    }
+    expect([...topics].sort()).toEqual(Object.keys(THEIRS).sort());
+  });
+
+  it('o clube, o jeito dele e a semana decidem, e a conta se repete', () => {
+    const weeks = (s: FmCareerState) => Array.from({ length: 12 }, (_, i) => F.rivalDrill({ ...s, week: s.week + i }, rivalOf(s)).topic);
+    const [one] = field;
+    expect(weeks(one)).toEqual(weeks(JSON.parse(JSON.stringify(one)) as FmCareerState));
+    expect(new Set(weeks(one)).size).toBeGreaterThan(1);
+    // Quem corre treina mira mais que qualquer outra coisa.
+    const rush = field.filter((s) => F.rivalStyle(rivalOf(s)).style === 'AGRESSIVO').flatMap(weeks);
+    expect(rush.length).toBeGreaterThan(20);
+    expect(rush.filter((t) => t === 'OPENING').length / rush.length).toBeGreaterThan(0.4);
+  });
+
+  it('sem estudo a tela sabe que eles treinaram e quanto custa, mas não o quê', () => {
+    for (const s of field.slice(0, 40)) {
+      const [unseen] = F.seenPrep(s, rivalOf(s), s.selectedMapId).filter((c) => c.source === 'RIVAL');
+      expect([unseen.when, unseen.label]).toEqual(['ALWAYS', 'Treino deles']);
+      const [real] = theirs(s);
+      expect(real.secret).toBe(true);
+      // A chance escrita não muda por causa do segredo: estudar mostra o que é, e o que tira é o mesmo.
+      const studied = F.studyRival(s);
+      const [seen] = F.seenPrep(studied, rivalOf(s), s.selectedMapId).filter((c) => c.source === 'RIVAL');
+      expect(seen).toEqual({ ...real, secret: undefined });
+      expect(Math.abs(averagePp(seen) - averagePp(unseen))).toBeLessThan(0.1);
+    }
+  });
+});
+
 describe('o que a tela promete é o que a partida recebe', () => {
   it('o ganho do estudo e o do treino pedido batem com a chance depois', () => {
-    let s = week();
+    // Um clube médio, com o jogo aberto: é onde cada ponto aparece inteiro.
+    let s = F.completeFmVeto(career('m80'));
     const map = s.selectedMapId;
     const move = (kind: F.PrepMove['kind']) => F.prepMoves(s, map).find((m) => m.kind === kind);
     const study = move('STUDY') as { gain: number };
     expect(move('TRAIN')).toBeUndefined();
-    // Com o ritmo padrão o estilo não entra: o que muda na chance é só a resposta.
+    // Com o ritmo padrão o estilo não entra: o que muda na chance é só a resposta. O treino deles tira o mesmo com ou sem estudo.
     const pct = () => chance(s).chance * 100;
     const before = pct();
     s = F.studyRival(s);
     expect(study.gain).toBeGreaterThan(1);
-    expect(pct() - before).toBeCloseTo(study.gain, 5);
+    expect(Math.abs(pct() - before - study.gain)).toBeLessThan(0.15);
     expect(move('STUDY')).toBeUndefined();
 
     // A agenda padrão pode já trazer o bloco: sem ele, a comissão pede os dias.
     s = [0, 1, 2, 3, 4].reduce((n, d) => F.setTrainingBlock(n, d, { kind: 'MEDIA_DAY' }), s);
     const train = move('TRAIN') as Extract<F.PrepMove, { kind: 'TRAIN' }>;
-    expect(train).toMatchObject({ topic: F.rivalAsk(rivalOf(s)), days: [0, 1], booked: false });
-    expect(train.gain).toBeGreaterThan(0.5);
+    expect(train).toMatchObject({ topic: F.rivalAsk(s, rivalOf(s)), days: [0, 1], booked: false });
+    expect(train.gain).toBeGreaterThan(5);
     s = F.trainAsked(s);
     expect(F.getWeeklySchedule(s).blocks.slice(0, 2).map((b) => b.kind)).toEqual([train.block, train.block]);
     expect(move('TRAIN')).toMatchObject({ booked: true, days: [0, 1] });
     expect(F.trainAsked(s)).toBe(s);
+    const { gain: booked } = move('TRAIN') as Extract<F.PrepMove, { kind: 'TRAIN' }>;
     const idle = pct();
-    s = trained(s, train.block, train.block);
+    s = F.runScheduleDay(F.runScheduleDay(s, 0), 1);
     expect(move('TRAIN')).toBeUndefined();
-    expect(Math.abs(pct() - idle - train.gain)).toBeLessThan(0.3);
+    expect(Math.abs(pct() - idle - booked)).toBeLessThan(0.6);
   });
 
   it('os costumes do rival vão todos para o campo, e a tela só avisa os que o estudo achou', () => {

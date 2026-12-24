@@ -4,7 +4,6 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { career, patch, pass, quiet, rich, stage, starters } from "../../engine/career/depth/testKit";
 import * as F from "../../engine/career/fmCareer";
 import { getLocale, LOCALES, setLocale, t } from "../../i18n";
-import RosterScreen from "../RosterScreen";
 import BoardFinancePanel from "./BoardFinancePanel";
 import { Deals } from "./Deals";
 import DemoRoomPanel from "./DemoRoomPanel";
@@ -12,6 +11,7 @@ import FmDecisionFocus from "./FmDecisionFocus";
 import { atStop, fmHref, itemMissing, parseFmHash, stopHref } from "./fmRoutes";
 import { decimal, mapName, moneyK, weekOf } from "./fmWeek";
 import Dossier from "./market/Dossier";
+import PlayerFile from "./PlayerFile";
 import RestWord from "./RestWord";
 import StaffSchedulePanel from "./StaffSchedulePanel";
 import StoryReader from "./story/StoryReader";
@@ -30,6 +30,8 @@ describe("o botão diz o que rende", () => {
     target = s0.freeAgents[0],
     sworn = F.setTrainingBlock(F.makePlayerPromise(s0, id, "TREINO_INDIVIDUAL"), 1, { kind: "AIM_DM", playerId: id }),
     [duty] = F.sessionDuties(sworn),
+    // A chance da semana com a sessão individual e com o mesmo treino para o time todo.
+    chance = (solo: boolean) => `${decimal(F.growthOdds(sworn, starters(sworn)[0], F.weekBlocks(sworn).map(({ block }) => (solo ? block : { ...block, playerId: undefined }))).chance * 100, 0)}%`,
     trial = F.startPlayerTrial(s0, target.id),
     vices = F.analyzeDemo(s0, "PROPRIO");
 
@@ -38,7 +40,7 @@ describe("o botão diz o que rende", () => {
     for (const { code } of LOCALES) {
       setLocale(code);
       const pages: [string, React.ReactNode][] = [
-        [t("training.focusShare", { nick, focus: F.FOCUS_SHARE.focus, others: decimal(F.FOCUS_SHARE.others, 1) }), <StaffSchedulePanel s={sworn} set={noop} />],
+        [t("training.focusShare", { nick, odds: chance(true), without: chance(false), others: decimal(F.FOCUS_SHARE.others, 1) }), <StaffSchedulePanel s={sworn} set={noop} />],
         [t("training.wordSessions", { nick, have: 0, need: duty.promise.target, week: weekOf(duty.promise.deadlineAbsWeek), booked: duty.booked }), <StaffSchedulePanel s={sworn} set={noop} />],
         [t("mkt.trialOn", { week: weekOf(F.absWeek(s0) + F.TRIAL_WEEKS) }), <Dossier s={trial} set={noop} player={target} club={null} />],
         [t(vice.mapId ? "demo.fixMap" : "demo.fixAll", { gain: F.fixGain(vices, vice), map: vice.mapId ? mapName(vice.mapId) : "", fatigue: F.FIX_FATIGUE }), <DemoRoomPanel s={vices} set={noop} />],
@@ -70,7 +72,7 @@ describe("colocar à venda", () => {
     [one, two] = starters(s0),
     // Assinou livre nesta semana, e ainda não jogou.
     s = patch(s0, { ties: { [one.id]: { paidK: 0, absWeek: F.absWeek(s0), series: 0 } } });
-  const sheet = (x: F.FmCareerState, id: string) => renderToStaticMarkup(<RosterScreen s={x} set={noop} focusId={id} />);
+  const sheet = (x: F.FmCareerState, id: string) => renderToStaticMarkup(<PlayerFile s={x} set={noop} id={id} />);
   const button = () => `<button disabled="">${t("roster.vitrine")}</button>`;
 
   it("quem veio sem custo mostra o botão apagado, com a razão", () => {
@@ -136,7 +138,7 @@ describe("a folga prometida", () => {
 
   it("a parada abre na agenda e diz o que cada saída custa", () => {
     const href = stopHref(monday, stop);
-    expect([href, itemMissing(monday, parseFmHash(href)), atStop(monday, stop, href)]).toEqual([fmHref("staff"), false, true]);
+    expect([href, itemMissing(monday, parseFmHash(href)), atStop(monday, stop, href)]).toEqual([fmHref("staff", "folga"), false, true]);
     for (const { code } of LOCALES) {
       setLocale(code);
       const page = focus();
@@ -164,7 +166,7 @@ describe("meta de rating guardada com ponto", () => {
       goals = s.boardroom.goals.map((g, i) => (i ? g : { ...g, kind: "RATING_MEDIO" as const, target: 1.08, label: "Manter o rating médio do time em 1.08 ou mais" })),
       old = { ...s, boardroom: { ...s.boardroom, goals } };
     const opened = F.migrateFmCareer(old);
-    const page = () => read(renderToStaticMarkup(<BoardFinancePanel s={opened} />));
+    const page = () => read(renderToStaticMarkup(<BoardFinancePanel s={opened} set={() => undefined} />));
     expect(page()).toContain("em 1,08 ou mais");
     setLocale("en");
     expect(page()).toContain("1.08");

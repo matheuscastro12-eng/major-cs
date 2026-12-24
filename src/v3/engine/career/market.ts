@@ -4,13 +4,15 @@ import type { RealClub, RealPlayer, RegionId } from '../../data/realTeams.ts';
 import { clamp, formatMoneyK } from '../career.ts';
 import {
   benchOf, book, brokenPromises, ensureFiveStarters, getUserClub, hiredStaffLevel, MAX_ROSTER, pushInbox, pushNews, rngFor, shiftChemistry,
-  staffLevel, startersOf, syncFinances, updateClub, updateUserPlayers, absWeek, mean,
+  staffLevel, startersOf, syncFinances, updateClub, updateUserPlayers, absWeek, mean, weekOfYear,
 } from './shared.ts';
 import { askShift, shiftStarterBonds } from './story/effects.ts';
 import { getDepth, withDepth } from './depth/state.ts';
+import { deskLock, needsCover, talkLock } from './depth/window.ts';
+import { CLOSING_DAY } from './diary.ts';
 import { rereadDemo } from './demo.ts';
 import type {
-  FmCareerState, ScoutingMission, StaffAttributes, StaffMember, StaffRole, TransferNegotiation, TransferOffer,
+  FmCareerState, InboxChoice, ScoutingMission, ScoutOrder, StaffAttributes, StaffMember, StaffRole, TransferNegotiation, TransferOffer,
 } from './types.ts';
 
 export const LOAN_WEEKS = 13;
@@ -56,7 +58,7 @@ export function negotiateContractRenewal(
 ): FmCareerState {
   const club = getUserClub(state);
   const player = club.players.find((p) => p.id === playerId);
-  if (!player || player.loan || !validContract(offeredSalaryK, months)) return state;
+  if (!player || player.loan || !validContract(offeredSalaryK, months) || deskLock(state)) return state;
   const askK = Math.max(1, renewalAskFor(state, player, months) - clauseValueK);
   const answer = (status: Answer['status'], counterK: number | null, message: string): Answer =>
     ({ kind: 'RENOVACAO', status, offeredK: offeredSalaryK, counterK, message });
@@ -86,7 +88,7 @@ function addToRoster(state: FmCareerState, player: RealPlayer): FmCareerState {
 /** Contrata sem taxa de transferência. O reforço chega no banco. clauseValueK como em negotiateContractRenewal. */
 export function signFreeAgent(state: FmCareerState, freeAgentId: string, salaryK: number, months: number, clauseValueK = 0): FmCareerState {
   const player = state.freeAgents.find((p) => p.id === freeAgentId);
-  if (!player || !validContract(salaryK, months)) return state;
+  if (!player || !validContract(salaryK, months) || deskLock(state)) return state;
   const club = getUserClub(state);
   // Jogador bem acima do elenco cobra para descer de nível.
   const gap = Math.max(0, player.overall - mean(startersOf(club).map((p) => p.overall)) - 3);
@@ -144,7 +146,7 @@ export function submitTransferBid(
   const user = getUserClub(state);
   const seller = state.clubs.find((c) => c.id === targetClubId && c.id !== user.id);
   const player = seller?.players.find((p) => p.id === playerId);
-  if (!seller || !player || !Number.isFinite(offer.cashK) || offer.cashK < 0) return state;
+  if (!seller || !player || !Number.isFinite(offer.cashK) || offer.cashK < 0 || talkLock(state, offer.type === 'EMPRESTIMO' ? 'EMPRESTIMO' : 'COMPRA', seller.id)) return state;
   const swap = offer.type === 'TROCA' ? user.players.find((p) => p.id === offer.swapPlayerId) : undefined;
   if (offer.type === 'TROCA' && !swap) return state;
 
@@ -192,9 +194,10 @@ export function submitTransferBid(
   });
 }
 
-/** Devolve os emprestados cujo prazo acabou. Chamado na virada da semana. */
+/** Devolve os emprestados cujo prazo acabou. Chamado na virada da semana. No meio de um campeonato, a última semana se repete. */
 export function settleLoans(state: FmCareerState): FmCareerState {
-  let next = updateUserPlayers(state, (p) => (p.loan ? { ...p, loan: { ...p.loan, weeksLeft: p.loan.weeksLeft - 1 } } : p));
+  const held = Number(!!deskLock(state, undefined, CLOSING_DAY));
+  let next = updateUserPlayers(state, (p) => (p.loan ? { ...p, loan: { ...p.loan, weeksLeft: Math.max(held, p.loan.weeksLeft - 1) } } : p));
   for (const player of getUserClub(next).players.filter((p) => p.loan && p.loan.weeksLeft <= 0)) {
     const { loan, ...rest } = player;
     next = updateClub(next, loan!.ownerClubId, (c) => ({ ...c, players: [...c.players, { ...rest, clubId: c.id, isStarter: false }] }));
@@ -275,10 +278,10 @@ export function hireOrUpgradeStaff(state: FmCareerState, role: StaffRole): FmCar
 // ─── Base ────────────────────────────────────────────────────────────────────
 
 export const SCOUTING_COST_K = 8;
-const MAX_MISSIONS = 2;
+export const MAX_MISSIONS = 2;
 
 /** Prospectos da região que ninguém revelou nem contratou neste save. */
-function hiddenProspects(state: FmCareerState, region: RegionId) {
+export function hiddenProspects(state: FmCareerState, region: RegionId) {
   const known = new Set([...state.academy, ...state.clubs.flatMap((c) => c.players), ...state.freeAgents].map((p) => p.id));
   return ACADEMY_PROSPECTS_POOL.filter((p) => p.region === region && !known.has(p.id));
 }
@@ -308,35 +311,43 @@ export function advanceScouting(state: FmCareerState): FmCareerState {
   let next: FmCareerState = { ...state, scoutingMissions: missions.filter((m) => m.weeksLeft > 0) };
   for (const mission of missions.filter((m) => m.weeksLeft <= 0)) {
     const rng = rngFor(next, mission.id);
-    const { names: count } = missionPlan(next);
+    const count = missionPlan(next).names + (mission.again ? 1 : 0);
     const found = hiddenProspects(next, mission.region)
-      .map((p) => ({ p, order: rng() })).sort((a, b) => a.order - b.order).slice(0, count)
+      .map((p) => ({ p, order: rng() })).sort((a, b) => (mission.again ? b.p.potential - a.p.potential : 0) || a.order - b.order).slice(0, count)
       .map(({ p }) => structuredClone(p));
     if (!found.length) continue;
     const best = found.reduce((a, b) => (b.potential > a.potential ? b : a));
-    next = pushInbox({ ...next, academy: [...next.academy, ...found] }, {
+    next = { ...next, academy: [...next.academy, ...found] };
+    const answer = (id: string, label: string, scout: ScoutOrder): InboxChoice => ({ id, label, moraleDelta: 0, chemistryDelta: 0, boardDelta: 0, responseSummary: '', scout });
+    next = pushInbox(next, {
       from: 'OLHEIRO', senderName: STAFF_CATALOG.OLHEIRO_CHEFE.name, subject: `Relatório de base: ${mission.region}`,
-      body: `Encontramos ${found.map((p) => `${p.nick} (${p.role}, ${p.age})`).join(', ')}. O nome é ${best.nick}: potencial ${best.potential}.`,
+      body: `${mission.again ? `Na semana ${weekOfYear(mission.again)} você pediu para seguir observando. ` : ''}Encontramos ${found.map((p) => `${p.nick} (${p.role}, ${p.age})`).join(', ')}. O nome é ${best.nick}: potencial ${best.potential}.`,
       choices: [
-        { id: 'priorizar', label: `Priorizar ${best.nick}`, moraleDelta: 0, chemistryDelta: 0, boardDelta: 2, responseSummary: 'A diretoria gostou do plano para a base.' },
-        { id: 'observar', label: 'Seguir observando', moraleDelta: 0, chemistryDelta: 1, boardDelta: 0, responseSummary: 'O elenco entendeu que as vagas seguem com quem está aqui.' },
+        answer('priorizar', `Priorizar ${best.nick}`, { do: 'FOCUS', prospectId: best.id }),
+        ...(hiddenProspects(next, mission.region).length ? [answer('observar', 'Seguir observando', { do: 'WATCH', region: mission.region })] : []),
+        answer('guardar', 'Só guardar os nomes', { do: 'KEEP' }),
       ],
     });
   }
   return next;
 }
 
-/** Leva um prospecto revelado para o banco do time principal. Emprestado precisa voltar antes. */
+/** Leva um prospecto revelado para o banco do time principal. Emprestado precisa voltar antes. No meio de um campeonato, só se faltar gente. */
 export function promoteAcademyProspect(state: FmCareerState, prospectId: string): FmCareerState {
   const prospect = state.academy.find((p) => p.id === prospectId);
   const club = getUserClub(state);
   if (!prospect || club.players.length >= MAX_ROSTER || state.depth?.academyLoans.some((l) => l.prospectId === prospectId)) return state;
+  if (deskLock(state) && !needsCover(state)) return state;
   const next = addToRoster({ ...state, academy: state.academy.filter((p) => p.id !== prospectId) }, {
     ...prospect, contractMonths: 24, morale: 90,
     buyoutK: marketBuyoutK(prospect.overall, prospect.potential, 24, prospect.salaryK),
   });
   // Cria da base vale pelo que mostrar em campo: subir e vender no dia seguinte não rende.
-  const promoted = withDepth(next, { ties: { ...getDepth(next).ties, [prospect.id]: { paidK: SCOUTING_COST_K, absWeek: absWeek(state) } } });
+  const { ties, academyFocus } = getDepth(next);
+  const promoted = withDepth(next, {
+    ties: { ...ties, [prospect.id]: { paidK: SCOUTING_COST_K, absWeek: absWeek(state) } },
+    academyFocus: academyFocus?.prospectId === prospect.id ? undefined : academyFocus,
+  });
   return pushNews(syncFinances(promoted), {
     category: 'Equipe', title: `${prospect.nick} sobe da base`,
     body: `${prospect.role} de ${prospect.age} anos, potencial ${prospect.potential}. Contrato de 24 meses.`,

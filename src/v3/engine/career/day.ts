@@ -6,6 +6,7 @@ import { finishScheduleWeek, pendingBlock, runScheduleDay } from './depth/staff.
 import { addNote, CLOSING_DAY, firstDayOf, getDiary, MATCH_DAY, withDiary } from './diary.ts';
 import { absWeek } from './shared.ts';
 import type { FmCareerState, FmDay, FmDiary, FmDiaryNote, FmWorkday } from './types.ts';
+import { noteWorth } from './weekWorth.ts';
 
 export interface DayStep {
   state: FmCareerState;
@@ -53,7 +54,8 @@ export function stepDay(input: FmCareerState, ops: WeekOps): DayStep {
     const block = pendingBlock(state, day);
     if (block) {
       const rival = block.opponentId;
-      state = addNote(runScheduleDay(state, day as FmWorkday), { code: `BLOCK_${block.kind}`, ...(rival ? { refId: rival } : {}) });
+      const trained = noteWorth(state, runScheduleDay(state, day as FmWorkday), day as FmWorkday);
+      state = addNote(trained, { code: `BLOCK_${block.kind}`, ...(rival ? { refId: rival } : {}) });
     }
     if (day === FRIDAY) state = finishScheduleWeek(state);
     // O bloco pode ter criado um fato. Se parar aqui, ele já está feito e não se repete.

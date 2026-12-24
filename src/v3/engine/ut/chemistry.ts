@@ -1,8 +1,8 @@
 // Química de CS: idioma, função e entrosamento. É ela que entra na força do quinteto dentro da partida.
 // computeUtChemistry (cards.ts) continua valendo para os requisitos dos DMEs.
 import { MAP_IDS } from '../../data/maps.ts';
-import { PLAYER_ROLES, REAL_CLUBS } from '../../data/realTeams.ts';
-import type { MapId, PlayerRole, TeamworkBonus } from '../../types.ts';
+import { ALL_CLUBS, PLAYER_ROLES } from '../../data/realTeams.ts';
+import type { MapId, PlayerRole, PrepWhen, TeamStyle, TeamworkBonus } from '../../types.ts';
 import { hashSeed } from '../career.ts';
 import { isIcon } from './cards.ts';
 import { ICON_ROWS } from './icons.ts';
@@ -39,6 +39,10 @@ export interface UtCoach {
   id: string;
   nick: string;
   languages: string[];
+  /** Como o time dele começa a partida contra a casa. */
+  style: TeamStyle;
+  /** O momento que ele treina, e o nome da ficha em campo. */
+  work: { when: PrepWhen; label: string };
 }
 
 export interface ChemistryContext {
@@ -58,14 +62,18 @@ const INTERPRETER_BONUS = 2;
 const MAX_OUTSIDERS = 3;
 const MAX_BOOST = 5;
 
+/** Cada estilo tem dois técnicos de idiomas diferentes: quem ganha do rival nem sempre é quem o elenco entende. */
 export const UT_COACHES: UtCoach[] = [
-  { id: 'zews', nick: 'zews', languages: ['PT-BR', 'EN'] }, { id: 'sidde', nick: 'sidde', languages: ['PT-BR', 'EN'] },
-  { id: 'zonic', nick: 'zonic', languages: ['DA', 'EN'] }, { id: 'xtqzzz', nick: 'XTQZZZ', languages: ['FR', 'EN'] },
-  { id: 'hally', nick: 'hally', languages: ['RU', 'EN'] }, { id: 'b1ad3', nick: 'B1ad3', languages: ['UK', 'RU', 'EN'] },
+  { id: 'zews', nick: 'zews', languages: ['PT-BR', 'EN'], style: 'LENTO', work: { when: 'RETAKE', label: 'Retomada do zews' } },
+  { id: 'sidde', nick: 'sidde', languages: ['PT-BR', 'EN'], style: 'AGRESSIVO', work: { when: 'OPENING', label: 'Primeiro duelo do sidde' } },
+  { id: 'zonic', nick: 'zonic', languages: ['DA', 'EN'], style: 'ANTI_STRAT', work: { when: 'PISTOL', label: 'Pistol do zonic' } },
+  { id: 'xtqzzz', nick: 'XTQZZZ', languages: ['FR', 'EN'], style: 'LENTO', work: { when: 'POSTPLANT', label: 'Pós-plant do XTQZZZ' } },
+  { id: 'hally', nick: 'hally', languages: ['RU', 'EN'], style: 'AGRESSIVO', work: { when: 'TRADES', label: 'Troca do hally' } },
+  { id: 'b1ad3', nick: 'B1ad3', languages: ['UK', 'RU', 'EN'], style: 'ANTI_STRAT', work: { when: 'DEFEND', label: 'Defesa do bomb do B1ad3' } },
 ];
 /** Só entram com prêmio de DME. */
 export const UT_SPECIAL_COACHES: UtCoach[] = [
-  { id: 'guerri', nick: 'guerri', languages: ['PT-BR', 'EN', 'ES'] },
+  { id: 'guerri', nick: 'guerri', languages: ['PT-BR', 'EN', 'ES'], style: 'ANTI_STRAT', work: { when: 'TR', label: 'Lado TR do guerri' } },
 ];
 export const findCoach = (id: string | null | undefined): UtCoach | undefined => [...UT_COACHES, ...UT_SPECIAL_COACHES].find((c) => c.id === id);
 
@@ -225,7 +233,7 @@ const regionByNation = new Map(Object.entries(REGION_NATIONS).flatMap(([region, 
 export const lineupRegionOf = (card: Pick<UtCard, 'nationality'>): LineupRegion => regionByNation.get(card.nationality) ?? 'EU';
 
 const iconMaps = new Map(ICON_ROWS.map((r) => [r.id, r.maps]));
-const clubMaps = new Map(REAL_CLUBS.map((c) => [c.id, [...MAP_IDS].sort((a, b) => c.mapWinrates[b] - c.mapWinrates[a]).slice(0, 2)]));
+const clubMaps = new Map(ALL_CLUBS.map((c) => [c.id, [...MAP_IDS].sort((a, b) => c.mapWinrates[b] - c.mapWinrates[a]).slice(0, 2)]));
 const ranked = (seed: string) => [...MAP_IDS].sort((a, b) => hashSeed(`${seed}-${a}`) - hashSeed(`${seed}-${b}`));
 
 /** Os três mapas fortes: os dois melhores do clube e um só do jogador. Agente livre tem três próprios. */

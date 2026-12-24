@@ -18,6 +18,7 @@ import EventPath from "./EventPath";
 import PrepCards from "./PrepCards";
 import PrepMoves from "./PrepMoves";
 import SeriesMaps from "./SeriesMaps";
+import { weekSpotLines } from "./spotText";
 import WatchChoice from "../WatchChoice";
 import { readScreen } from "../viewPrefs";
 import { useState } from "react";
@@ -127,6 +128,7 @@ export default function FmPreMatchScreen({
             </div>
           ))}
         </dl>
+        {weekSpotLines(s).map((x) => <p key={x.text} className="fm-note">{x.text}</p>)}
         {tight && <p className="fm-note">{t("study.classicPressure")}</p>}
         {blocker && (
           <p className="fm-blocker">

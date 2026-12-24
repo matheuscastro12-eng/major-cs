@@ -2,7 +2,7 @@
 import type { PlayerAttributes, PlayerRole } from '../../types.ts';
 import { ATTR } from '../career.ts';
 import type {
-  FacialHair, HairColor, HairStyle, HeadsetStyle, SkinTone, SoloAction, SoloAppearance, SoloArchetype, SoloCareerState,
+  FacialHair, HairColor, HairStyle, HeadsetStyle, SkinTone, SoloAction, SoloAppearance, SoloArchetype, SoloBuyId, SoloCareerState,
   SoloEffects, SoloLifeEvent, SoloMomentKind, SoloPerkId, SoloSponsor,
 } from './types.ts';
 
@@ -71,6 +71,37 @@ export const SOLO_ACTIONS: Record<SoloAction, SoloActionInfo> = {
     label: 'Stream e marca pessoal', description: 'Seguidores, patrocínio e holofote. O coach não ama.',
     growth: [], effects: { fatigue: 6, hype: 4, coachTrust: -1, xp: 10 },
   },
+};
+
+// ─── Compras ─────────────────────────────────────────────────────────────────
+
+export interface SoloBuyInfo {
+  label: string;
+  description: string;
+  /** Preço de entrada, em USD. Daí para cima ele acompanha o atleta: tantas semanas do salário e dos patrocínios. */
+  floor: number;
+  weeks: number;
+  /** Semanas até dar para comprar de novo. Ausente: uma vez na carreira. */
+  every?: number;
+  effects: SoloEffects;
+}
+
+/** Pontos de OVR do equipamento novo, por uma temporada. */
+export const GEAR_FORM = 2.5;
+/** Com a família bem, a moral não desce daqui. */
+export const HOME_MORALE = 60;
+
+export const SOLO_BUYS: Record<SoloBuyId, SoloBuyInfo> = {
+  FISIO: { label: 'Sessão de fisioterapia', description: 'Braço solto para treinar e para jogar. Uma por semana.', floor: 150, weeks: 0.6, every: 1, effects: { fatigue: -26 } },
+  AULA: { label: 'Aula com um ex-pro', description: 'As duas habilidades que a sua função mais usa. Uma por mês.', floor: 400, weeks: 1.5, every: 4, effects: { fatigue: 4, xp: 40 } },
+  EQUIPAMENTO: { label: 'Monitor e mouse novos', description: 'Vale por uma temporada. Depois todo mundo já tem igual.', floor: 900, weeks: 4, every: 26, effects: {} },
+  CASA: { label: 'Casa para a família', description: 'Uma vez na vida. Com eles bem, a sua moral não cai abaixo de 60.', floor: 250_000, weeks: 0, effects: { morale: 10, xp: 300 } },
+};
+
+/** As duas habilidades que cada função mais usa: é nelas que a aula mexe. */
+export const ROLE_CORE: Record<PlayerRole, [number, number]> = {
+  IGL: [ATTR.LIDERANCA, ATTR.COMUNICACAO], AWP: [ATTR.AIM, ATTR.REFLEXO], ENTRY: [ATTR.REFLEXO, ATTR.AIM],
+  LURKER: [ATTR.POSICIONAMENTO, ATTR.CLUTCH], ANCHOR: [ATTR.POSICIONAMENTO, ATTR.CONSISTENCIA],
 };
 
 // ─── Perks ───────────────────────────────────────────────────────────────────

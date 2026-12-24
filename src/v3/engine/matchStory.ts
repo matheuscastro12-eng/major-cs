@@ -80,7 +80,8 @@ export function matchStory(log: readonly { mine: boolean; winnerSide: Side; reas
   if (sealed) turning = rounds.findLastIndex((r) => (won ? r.chance : 1 - r.chance) < SEALED_CHANCE) + 1;
   const loser = Math.min(scoreUser, scoreOpponent);
   return {
-    won, rounds, turning: rounds[Math.max(0, turning)], streak, deficit, sealed,
+    // Partida salva por uma versão antiga pode chegar ao fim sem o histórico dos primeiros rounds.
+    won, rounds, turning: rounds[Math.min(Math.max(0, turning), rounds.length - 1)], streak, deficit, sealed,
     kind: deficit >= COMEBACK_ROUNDS ? 'COMEBACK' : loser <= STOMP_MAX ? 'STOMP' : loser >= THRILLER_MIN ? 'THRILLER' : 'SOLID',
   };
 }

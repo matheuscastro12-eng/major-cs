@@ -135,6 +135,9 @@ export interface SoloClubStanding {
 
 export type SoloAction = 'DM_AIM' | 'ESTUDO_DEMO' | 'TREINO_TATICO' | 'DESCANSO_MENTAL' | 'STREAM';
 
+/** O que o dinheiro do atleta compra. */
+export type SoloBuyId = 'FISIO' | 'AULA' | 'EQUIPAMENTO' | 'CASA';
+
 export interface SoloSponsor {
   id: string;
   name: string;
@@ -190,18 +193,41 @@ export interface SoloReceiptRow {
 
 /** O que aconteceu junto e não é medidor. */
 export interface SoloReceiptNote {
-  code: 'PROPOSTA' | 'RENOVACAO' | 'VENCEU' | 'PROMOVIDO' | 'FIM_CONTRATO' | 'PATROCINIO' | 'DEGRAU' | 'PREMIO' | 'VAGA_MAJOR' | 'SALARIO' | 'PATROCINIOS' | 'FUNCAO' | 'JOGA' | 'BANCO';
+  code: 'PROPOSTA' | 'RENOVACAO' | 'VENCEU' | 'PROMOVIDO' | 'FIM_CONTRATO' | 'PATROCINIO' | 'DEGRAU' | 'PREMIO' | 'VAGA_MAJOR' | 'SALARIO' | 'PATROCINIOS' | 'FUNCAO' | 'JOGA' | 'BANCO'
+    | 'SEM_MAJOR' | 'FORA_MAJOR' | 'MAJOR_JUNTO' | 'LEU_AGRESSIVO' | 'LEU_LENTO' | 'LEU_ANTI_STRAT' | 'LEU_PADRAO' | 'EQUIPAMENTO_VENCEU' | 'PALAVRA';
   name?: string;
   value?: number;
 }
 
 /** Uma parcela da partida: o que a causou e quanto mexeu. */
 export interface SoloReceiptCause {
-  key: 'JOGO' | 'VITORIA' | 'DERROTA' | 'RATING' | 'MOMENTOS' | 'PREMIACAO' | 'TITULO' | 'APRENDIZADO';
-  /** O rating, os momentos certos ou o quanto cada habilidade andou. */
+  key: 'JOGO' | 'VITORIA' | 'DERROTA' | 'RATING' | 'MOMENTOS' | 'PREMIACAO' | 'TITULO' | 'APRENDIZADO' | 'DUELO_GANHO' | 'DUELO_PERDIDO' | 'PALAVRA_CUMPRIDA' | 'PALAVRA_COBRADA';
+  /** O rating, os momentos certos ou o quanto cada habilidade andou. No duelo, o rating do rival. */
   value?: number;
   of?: number;
+  /** O rival do duelo ou a frase dita, em pt-BR. */
+  name?: string;
   rows: SoloReceiptRow[];
+}
+
+/**
+ * De onde sai a chance do próximo jogo. TIMES: os cinco de cada lado. DELES: a semana de treino do adversário. As outras são
+ * do atleta: o que ele treinou, o corpo, a cabeça e o que comprou.
+ */
+export type SoloChanceKey = 'TIMES' | 'MAPA' | 'QUIMICA' | 'MORAL' | 'FADIGA' | 'CELULAR' | 'MIRA' | 'ESTUDO' | 'TATICO' | 'EQUIPAMENTO' | 'DELES';
+export interface SoloChance {
+  mapId: MapId;
+  /** 0..1. */
+  chance: number;
+  /** Pontos de chance de cada parcela, a partir de 50. A soma dá a chance. */
+  parts: { key: SoloChanceKey; points: number }[];
+}
+/** Uma parcela da chance depois do jogo. Treino que vira ficha conta em quantos rounds valeu e quantos foram ganhos. */
+export interface SoloWorkResult {
+  key: SoloChanceKey;
+  points: number;
+  won?: number;
+  total?: number;
 }
 
 /** Rendimento de uma sessão da rotina: exausto ou repetindo na mesma semana, rende menos. */
@@ -215,7 +241,7 @@ export interface SoloReceipt {
   n: number;
   season: number;
   week: number;
-  kind: 'ROTINA' | 'DILEMA' | 'ENTREVISTA' | 'CELULAR' | 'NEGOCIOU_MELHOR' | 'NEGOCIOU_IGUAL' | 'NEGOCIOU_PERDEU' | 'RECUSOU' | 'ASSINOU' | 'RENOVOU' | 'PERK' | 'PARTIDA' | 'SEMANA';
+  kind: 'ROTINA' | 'DILEMA' | 'ENTREVISTA' | 'CELULAR' | 'NEGOCIOU_MELHOR' | 'NEGOCIOU_IGUAL' | 'NEGOCIOU_PERDEU' | 'RECUSOU' | 'ASSINOU' | 'RENOVOU' | 'PERK' | 'COMPRA' | 'PARTIDA' | 'SEMANA';
   /** Clube, perk, dilema ou veículo, em pt-BR. */
   name?: string;
   /** Desfecho pronto do motor, em pt-BR. */
@@ -225,9 +251,14 @@ export interface SoloReceipt {
   action?: SoloAction;
   /** Quanto a sessão rendeu, de 0 a 1, e o que cortou. */
   session?: SoloSession;
-  /** Chance da negociação que deu nisso, de 0 a 1. */
+  buy?: SoloBuyId;
+  /** Chance da negociação que deu nisso, ou de vencer a partida antes de ela começar, de 0 a 1. */
   odds?: number;
+  /** Pontos que esta decisão pôs na chance do jogo da semana. */
+  points?: number;
   causes?: SoloReceiptCause[];
+  /** O que o atleta levou para a partida e quanto rendeu. */
+  work?: SoloWorkResult[];
   /** A partida, em history. */
   matchId?: string;
 }
@@ -319,6 +350,8 @@ export interface SoloFixture {
   opponentName: string;
   majorCycle?: Tournament['majorCycle'];
   majorStage?: Tournament['majorStage'];
+  /** O rival de geração está do outro lado. */
+  duel?: boolean;
 }
 
 export interface SoloMatchRecord {
@@ -341,6 +374,8 @@ export interface SoloMatchRecord {
   trophy: boolean;
   moments: SoloMomentResult[];
   playedLive: boolean;
+  /** Contra o rival de geração: vence quem fecha com o rating maior. */
+  duel?: { nick: string; rating: number; won: boolean };
 }
 
 // ─── Corrida HLTV ────────────────────────────────────────────────────────────
@@ -462,10 +497,16 @@ export interface SoloCareerState {
   xpSpent: number;
   /** Até duas por semana. */
   weekActions: SoloAction[];
+  /** Sessões inteiras de cada treino nesta semana: exausto ou repetindo, a sessão vale uma parte. */
+  weekWork?: Partial<Record<SoloAction, number>>;
+  /** Semana absoluta da última compra de cada coisa. */
+  buys?: Partial<Record<SoloBuyId, number>>;
   offers: SoloOffer[];
   pendingEvent: SoloLifeEvent | null;
   clubs: SoloClubStanding[];
   majorSpot: Tournament['majorCycle'] | null;
+  /** Clubes convidados no último corte do ranking. */
+  majorInvites?: { cycle: NonNullable<Tournament['majorCycle']>; clubIds: string[] };
   majorRun: { cycle: NonNullable<Tournament['majorCycle']>; stage: MajorStage; eliminated: boolean } | null;
   seasonStats: SoloSeasonStats;
   careerStats: SoloCareerStats;
@@ -473,6 +514,10 @@ export interface SoloCareerState {
   /** Nome do Major que está valendo na corrida de MVP. */
   majorName: string | null;
   nemesis: SoloNemesis;
+  /** Placar dos encontros com o rival de geração. */
+  duels?: { won: number; lost: number };
+  /** O que o atleta disse em público e o próximo jogo cobra, em pt-BR. */
+  word?: string | null;
   awards: SoloAward[];
   /** Degraus da escada já alcançados. */
   milestones: string[];

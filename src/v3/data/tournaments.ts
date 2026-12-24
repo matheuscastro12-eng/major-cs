@@ -88,7 +88,7 @@ const event = (
 ): Template => ({
   name, tier, kind, venue, prizePoolK, crowdSize, ...(format && { format }),
   regions: [],
-  maxVrsRank: { 1: 16, 2: 30, 3: 99 }[tier],
+  maxVrsRank: { 1: 16, 2: 36, 3: 99 }[tier],
   minVrsRank: { 1: 1, 2: 8, 3: 16 }[tier],
   vrsWeight: { 1: 1.6, 2: 1.2, 3: 0.8 }[tier],
   lan: crowdSize > 0,
@@ -217,6 +217,8 @@ export function getCalendarWeek(week: number): CalendarWeek {
 }
 
 const isOpenTo = (t: Tournament, region?: RegionId) => !t.regions.length || !region || t.regions.includes(region);
+/** Do mais importante para o menos. */
+const byWorth = (a: Tournament, b: Tournament) => a.tier - b.tier || b.prizePoolK - a.prizePoolK;
 
 /**
  * Torneios que o clube pode jogar na semana, do mais importante para o menos.
@@ -230,11 +232,24 @@ export function getEligibleTournamentsForClub(
     .filter((t) => isOpenTo(t, home) && vrsRank <= t.maxVrsRank
       // Um clube Tier 3 bem ranqueado continua podendo jogar o circuito de base.
       && (vrsRank >= t.minVrsRank || (t.tier === 3 && clubTier === 3)))
-    .sort((a, b) => a.tier - b.tier || b.prizePoolK - a.prizePoolK);
+    .sort(byWorth);
+}
+
+/** Lugar num evento, ganho pela colocação num qualificatório. */
+export interface EventSpot {
+  clubId: string;
+  /** Quando e onde ele vale. */
+  season: number;
+  week: number;
+  tournamentId: string;
+  /** O qualificatório que o deu, e a colocação nele. */
+  from: { tournamentId: string; name: string; season: number; week: number; place: 1 | 2 };
 }
 
 /** O mínimo do save que o calendário lê. FmCareerState atende. */
 export interface CalendarState {
+  /** Só quem guarda vagas de qualificatório precisa dizer a temporada. */
+  season?: number;
   week: number;
   userClubId: string;
   careerMode: 'GLOBAL' | 'BRASIL_MAJOR';
@@ -245,10 +260,26 @@ export interface CalendarState {
   majorRun: { cycle: NonNullable<Tournament['majorCycle']>; stage: MajorStage; eliminated: boolean } | null;
   /** Quem foi convidado para o próximo Major. Antes do corte, vale o ranking do dia. */
   majorInvites?: { cycle: NonNullable<Tournament['majorCycle']>; clubIds: string[] } | null;
-  /** Torneio que o clube já está disputando nesta semana: o ranking muda, a inscrição não. */
-  entry?: { week: number; tournamentId: string | null } | null;
+  /** Torneio que o clube já está disputando nesta semana: o ranking muda, a inscrição não. `rank` é a posição com que ele entrou. */
+  entry?: { week: number; tournamentId: string | null; rank?: number } | null;
   /** Evento de duas semanas em que o clube segue vivo. `undefined` = quem lê não acompanha chave. */
   aliveIn?: string | null;
+  /** Vagas de qualificatório ainda por usar, do clube e dos rivais. */
+  spots?: EventSpot[];
+}
+
+/** A vaga de qualificatório que o clube do save tem para uma semana da temporada em curso. */
+export const spotFor = (state: CalendarState, week: number): EventSpot | undefined =>
+  state.spots?.find((x) => x.clubId === state.userClubId && x.season === state.season && x.week === week);
+
+/** Tudo que o clube do save pode jogar numa semana: o que o ranking abre e o evento da vaga ganha em qualificatório. */
+export function getOpenEventsForWeek(state: CalendarState, week: number): Tournament[] {
+  const club = state.clubs.find((c) => c.id === state.userClubId);
+  if (!club) return [];
+  const byRank = getEligibleTournamentsForClub(club.tier, club.vrsRank, week, state.careerMode === 'BRASIL_MAJOR', club.region);
+  const spot = spotFor(state, week);
+  const won = spot && getCalendarWeek(week).tournaments.find((t) => t.id === spot.tournamentId);
+  return won && !byRank.includes(won) ? [...byRank, won].sort(byWorth) : byRank;
 }
 
 /** Torneio que o clube do usuário disputa na semana, ou null na pausa. */
@@ -258,9 +289,7 @@ export function getActiveTournamentForWeek(state: CalendarState): Tournament | n
   const { tournaments } = getCalendarWeek(state.week);
   if (tournaments.some((t) => t.kind === 'PAUSA')) return null;
   if (state.entry?.week === state.week) return tournaments.find((t) => t.id === state.entry!.tournamentId) ?? null;
-  const eligible = getEligibleTournamentsForClub(
-    club.tier, club.vrsRank, state.week, state.careerMode === 'BRASIL_MAJOR', club.region,
-  );
+  const eligible = getOpenEventsForWeek(state, state.week);
   const majorEvent = tournaments.find((t) => t.kind === 'MAJOR');
   if (majorEvent) {
     const invited = state.majorInvites?.cycle === majorEvent.majorCycle ? state.majorInvites!.clubIds.includes(club.id)
@@ -270,5 +299,7 @@ export function getActiveTournamentForWeek(state: CalendarState): Tournament | n
       : state.majorRun?.cycle === majorEvent.majorCycle && state.majorRun?.stage !== 'CHALLENGERS';
     if (inMajor) return majorEvent;
   }
-  return eligible.find((t) => t.kind !== 'MAJOR' && (!t.opensAt || state.aliveIn === undefined || state.aliveIn === t.opensAt)) ?? null;
+  // Quem passou da primeira semana joga a segunda, onde quer que o ranking o tenha deixado.
+  const second = tournaments.find((t) => t.opensAt && t.opensAt === state.aliveIn);
+  return second ?? eligible.find((t) => t.kind !== 'MAJOR' && (!t.opensAt || state.aliveIn === undefined || state.aliveIn === t.opensAt)) ?? null;
 }

@@ -16,6 +16,8 @@ export const lowerFirst = (text: string) => (/^\p{Lu}(?!\p{Lu})/u.test(text) ? t
 
 export const mean = (values: number[]) => (values.length ? values.reduce((s, v) => s + v, 0) / values.length : 0);
 export const absWeek = (s: Pick<FmCareerState, 'season' | 'week'>) => (s.season - 1) * SEASON_WEEKS + s.week;
+/** Semana da temporada, a partir da contada desde o começo da carreira. */
+export const weekOfYear = (abs: number): number => ((abs - 1) % SEASON_WEEKS) + 1;
 /** Promessas que este jogador já viu quebrar: a palavra seguinte vale menos, e o contrato custa mais. */
 export const brokenPromises = (state: FmCareerState, playerId: string): number =>
   (state.depth?.promises ?? []).filter((p) => p.playerId === playerId && p.status === 'QUEBRADA').length;
@@ -83,7 +85,7 @@ export function book(state: FmCareerState, label: string, amountK: number, categ
 }
 
 export type InboxDraft = Pick<InboxMessage, 'from' | 'senderName' | 'subject' | 'body' | 'choices' | 'playerId'>
-  & Partial<Pick<InboxMessage, 'kind' | 'link' | 'opponentId' | 'mapId' | 'pressId' | 'decisionId' | 'story'>>;
+  & Partial<Pick<InboxMessage, 'kind' | 'link' | 'opponentId' | 'mapId' | 'pressId' | 'decisionId' | 'story' | 'desk'>>;
 
 const INBOX_LIMIT = 50;
 
@@ -152,11 +154,11 @@ export function toFreeAgent(player: RealPlayer): RealPlayer {
   return free;
 }
 
-/** Um ponto de overall a mais ou a menos, com três atributos acompanhando. */
-export function changeOverall(player: RealPlayer, delta: 1 | -1, rng: Rng): RealPlayer {
+/** Um ponto de overall a mais ou a menos, com três atributos acompanhando: os do treino que puxou, ou sorteados. */
+export function changeOverall(player: RealPlayer, delta: 1 | -1, rng: Rng, trained?: readonly number[]): RealPlayer {
   const attributes = [...player.attributes] as PlayerAttributes;
   for (let i = 0; i < 3; i++) {
-    const at = Math.floor(rng() * attributes.length);
+    const at = trained?.[i] ?? Math.floor(rng() * attributes.length);
     attributes[at] = clamp(attributes[at] + delta, 30, 99);
   }
   const overall = clamp(player.overall + delta, 55, 97);
@@ -195,7 +197,7 @@ export const winProbability = (strengthGap: number) => 1 / (1 + Math.exp(-streng
 /** Expectativa pelo ranking. Um ponto de força equivale a cerca de 70 pontos de VRS. */
 export const vrsExpectation = (pointsGap: number) => 1 / (1 + Math.exp(-pointsGap / 420));
 
-export const tierForRank = (rank: number): ClubTier => (rank <= 15 ? 1 : rank <= 27 ? 2 : 3);
+export const tierForRank = (rank: number): ClubTier => (rank <= 16 ? 1 : rank <= 36 ? 2 : 3);
 
 export function rankClubs(clubs: RealClub[]): RealClub[] {
   return [...clubs]

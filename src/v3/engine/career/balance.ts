@@ -1,6 +1,6 @@
 // As contas que a tela mostra depois do jogo: a campanha num evento, o dinheiro da semana, a porta de cada evento, o corte do Major e o ano que acabou.
 // Só leitura: nada aqui muda o save.
-import { getCalendarWeek, getEligibleTournamentsForClub, MAJOR_FIELD, SEASON_CALENDAR } from '../../data/tournaments.ts';
+import { getCalendarWeek, getOpenEventsForWeek, MAJOR_FIELD, SEASON_CALENDAR } from '../../data/tournaments.ts';
 import type { Tournament } from '../../data/tournaments.ts';
 import { majorIdOf } from './competition.ts';
 import { prizeShare } from './formats.ts';
@@ -62,7 +62,7 @@ export function weekMoney(state: FmCareerState): { income: FmLedgerEntry[]; spen
 
 const pointsAt = (state: FmCareerState, rank: number) => state.clubs.find((c) => c.vrsRank === rank)?.vrsPoints ?? 0;
 /** Pontos que faltam para tomar a posição de quem está nela hoje. */
-const pointsTo = (state: FmCareerState, rank: number) => Math.max(1, Math.ceil(pointsAt(state, rank) - getUserClub(state).vrsPoints + 1));
+export const pointsTo = (state: FmCareerState, rank: number) => Math.max(1, Math.ceil(pointsAt(state, rank) - getUserClub(state).vrsPoints + 1));
 
 export type EntryBar =
   | { why: 'REGION' }
@@ -73,22 +73,22 @@ export type EntryBar =
   /** O corte do Major já fechou sem o clube. */
   | { why: 'CUT' };
 
-/** O que impede o clube de entrar neste evento pelo ranking de hoje. null = entra. */
+/** O que impede o clube de entrar neste evento: o ranking de hoje, a menos que ele já tenha a vaga. null = entra. */
 export function entryBar(state: FmCareerState, t: Tournament): EntryBar | null {
   const { region, vrsRank, tier } = getUserClub(state);
   if (t.kind === 'MAJOR' && state.majorInvites && state.majorInvites.cycle === t.majorCycle) return state.majorInvites.clubIds.includes(state.userClubId) ? null : { why: 'CUT' };
   if (t.regions.length && !t.regions.includes(region)) return { why: 'REGION' };
+  if (state.spots?.some((x) => x.clubId === state.userClubId && x.season === state.season && x.tournamentId === t.id)) return null;
   if (vrsRank > t.maxVrsRank) return { why: 'RANK', rank: t.maxVrsRank, points: pointsTo(state, t.maxVrsRank) };
   return vrsRank >= t.minVrsRank || (t.tier === 3 && tier === 3) ? null : { why: 'ABOVE', rank: t.minVrsRank };
 }
 
-/** O evento que o clube jogaria naquela semana com o ranking de hoje. */
+/** O evento que o clube jogaria naquela semana com o ranking de hoje e as vagas que já tem. */
 export function likelyEvent(state: FmCareerState, week: number): Tournament | null {
-  const { region, vrsRank, tier } = getUserClub(state);
   // O convite do corte vale mesmo que o ranking caia depois.
   const major = getCalendarWeek(week).tournaments.find((t) => t.kind === 'MAJOR' && t.majorStage !== 'LEGENDS');
   if (major && entryBar(state, major) === null) return major;
-  return getEligibleTournamentsForClub(tier, vrsRank, week, state.careerMode === 'BRASIL_MAJOR', region)
+  return getOpenEventsForWeek(state, week)
     .find((t) => t.kind !== 'PAUSA' && t.kind !== 'MAJOR' && !t.opensAt) ?? null;
 }
 

@@ -1,5 +1,5 @@
 // A chave desenhada: uma coluna por rodada, o caminho do clube aceso e as vagas à espera de dono.
-import { useLayoutEffect, useRef, useState } from "react";
+import { useState } from "react";
 import type { CSSProperties } from "react";
 import { useI18n } from "../../i18n";
 import * as F from "../../engine/career/fmCareer";
@@ -77,13 +77,13 @@ function Match({ s, v, c, pair, big, style }: View & { c: BoardCard; pair?: bool
     next = !record && fixture?.node?.id === n.id,
     match = n.matchId && s.matchHistory.some((m) => m.id === n.matchId) ? n.matchId : undefined,
     href = match ? fmHref("resultado", match) : next ? fmHref("pre-jogo", fixture!.key) : n.winnerId ? fmHref("torneio", v.id) : undefined,
-    props = { className: pair ? "cup-duel" : "cup-game", style, "data-mine": mine || undefined, "data-next": (mine && !n.winnerId) || undefined },
+    props = { className: pair ? "cup-duel" : "cup-game", style, "data-node": n.id, "data-mine": mine || undefined, "data-next": (mine && !n.winnerId) || undefined },
     sides = ([0, 1] as const).map((i) => {
       const id = n.slots[i],
         from = c.seats?.[i];
       return (
         <span key={i} data-won={(!!n.winnerId && id === n.winnerId) || undefined} data-lost={(!!n.winnerId && id !== n.winnerId) || undefined} data-me={id === s.userClubId || undefined}>
-          {id ? <span aria-hidden="true"><Logo id={id} clubs={s.clubs} /></span> : <i />}
+          {id ? <span aria-hidden="true" data-travel={next ? `escudo-${id}` : undefined}><Logo id={id} clubs={s.clubs} /></span> : <i />}
           {id ? <b>{big ? clubOf(s, id)?.name ?? tagOf(s, id) : tagOf(s, id)}</b> : <b data-tbd>{from ? seat(from) : <span className="fm-sr">{t("fm.bracket.tbd")}</span>}</b>}
           <em>{n.score?.[i] ?? ""}</em>
         </span>
@@ -110,7 +110,7 @@ function End({ s, end, to }: { s: F.FmCareerState; end: BoardEnd; to?: string })
       </h5>
       <ul>
         {end.seats.map((id, i) => (id ? (
-          <li key={id} data-me={id === s.userClubId || undefined}>
+          <li key={id} data-seat={id} data-me={id === s.userClubId || undefined}>
             <span aria-hidden="true"><Logo id={id} clubs={s.clubs} /></span>
             <b>{tagOf(s, id)}</b>
           </li>
@@ -121,24 +121,18 @@ function End({ s, end, to }: { s: F.FmCareerState; end: BoardEnd; to?: string })
   );
 }
 
-/** Uma chave. Na tela larga cada jogo tem o seu lugar e as linhas ligam um ao outro; na estreita, uma coluna por rodada, com encaixe. */
+/** Uma chave. Na tela larga cada jogo tem o seu lugar e as linhas ligam um ao outro; na estreita, uma coluna por rodada, da atual em diante. */
 function Grid({ s, v, b, to }: View & { b: Board; to?: string }) {
   const { t } = useI18n();
-  const rail = useRef<HTMLOListElement>(null),
-    champion = v.championId ? clubOf(s, v.championId) : undefined;
-  useLayoutEffect(() => {
-    const el = rail.current,
-      now = el?.querySelector<HTMLElement>("[data-now]");
-    if (el && now) el.scrollLeft += now.getBoundingClientRect().left - el.getBoundingClientRect().left - parseFloat(getComputedStyle(el).paddingLeft);
-  }, []);
+  const champion = v.championId ? clubOf(s, v.championId) : undefined;
   return (
     <div className="cup-grid" style={{ "--tall": b.height } as CSSProperties} data-big={b.big || undefined}>
       <svg viewBox={`0 0 100 ${b.height}`} preserveAspectRatio="none" aria-hidden="true">
         {["open", "done", "lose", "win", "mine"].flatMap((tone) =>
-          b.links.filter((l) => l.tone === tone).map((l) => <path key={l.key} d={l.path} data-tone={tone} vectorEffect="non-scaling-stroke" />),
+          b.links.filter((l) => l.tone === tone).map((l) => <path key={l.key} d={l.path} data-from={l.from} data-tone={tone} vectorEffect="non-scaling-stroke" />),
         )}
       </svg>
-      <ol ref={rail}>
+      <ol>
         {b.rounds.map((r) => (
           <li key={r.round} data-now={r.now || undefined}>
             <h4 style={at(r)}>
@@ -204,7 +198,7 @@ export function CupStage({ s, v, stage }: View & { stage: BoardStage }) {
               <span>{to}</span>
               <ol>
                 {b.spots.map((id, i) => (
-                  <li key={i} data-me={id === s.userClubId || undefined}>
+                  <li key={i} data-seat={id ?? undefined} data-me={id === s.userClubId || undefined}>
                     <small>{placeText([i + 1, i + 1])}</small>
                     {id ? <><span aria-hidden="true"><Logo id={id} clubs={s.clubs} /></span><b>{tagOf(s, id)}</b></> : <><i /><span className="fm-sr">{seat({ place: i + 1, group: b.group })}: {t("fm.bracket.tbd")}</span></>}
                   </li>

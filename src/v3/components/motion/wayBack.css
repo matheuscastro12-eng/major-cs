@@ -1,0 +1,44 @@
+/* Caminho de volta, no começo da barra do modo. */
+.rtm .way-back {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 8px;
+  max-width: 208px;
+  min-height: 36px;
+  margin-inline-start: -10px;
+  padding: 0 10px;
+  border-radius: 4px;
+  color: var(--white);
+  font: 600 14px/20px var(--sans);
+  text-decoration: none;
+}
+.rtm .way-back:hover {
+  background: var(--raised);
+}
+.way-back svg {
+  flex: none;
+  color: var(--accent);
+}
+.way-back span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.way-back + .fm-when {
+  padding-inline-start: 16px;
+  border-inline-start: 1px solid var(--line);
+}
+@media (width < 768px) {
+  .rtm .way-back {
+    flex: 1 1 0;
+    max-width: none;
+    min-height: 44px;
+    margin-inline-start: 0;
+    padding-inline: 4px 8px;
+  }
+  /* No celular a barra tem lugar para uma coisa: o caminho de volta, quando há um. */
+  .fm-topbar:has(.way-back) .fm-when {
+    display: none;
+  }
+}
