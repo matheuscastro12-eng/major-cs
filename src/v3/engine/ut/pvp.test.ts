@@ -1,6 +1,7 @@
 // O que o servidor deixa cada jogador ler. Um valor marcado em cada campo da partida, e a lista de quem pode vê-lo escrita aqui.
 import { describe, expect, it } from 'vitest';
 import type { CallRecord, LiveMatchState, LiveUnit, PlayerRole, Side } from '../../types.ts';
+import { callLines } from '../callStory.ts';
 import { createLiveMatchFromLineups } from '../liveMatch.ts';
 import { mirrorMatch, redactMatch, utClubInfo } from './pvp.ts';
 
@@ -105,5 +106,18 @@ describe('o que cada jogador pode ler da partida', () => {
     // O callout é só de quem está à vista: os outros quatro continuam na base, como na largada.
     expect(seen.units.slice(5).map((u) => u.targetLandmark)).toEqual(['CTSpawn', 'CTSpawn', 'Connector', 'CTSpawn', 'CTSpawn']);
     expect(redactMatch(m, none)).toMatchObject({ activeTracers: [], contacts: [], activeSmokes: [], activeMolotov: null });
+  });
+
+  it('a chamada conta onde o time está; o que ela causou no rival só aparece com o round decidido', () => {
+    const tape = {} as LiveMatchState['tape'];
+    const told = (phase: LiveMatchState['roundPhase'], change: Partial<CallRecord>) => {
+      const m = { ...marked(phase), roundElapsedSec: 20 };
+      const seen = { ...redactMatch({ ...m, calls: [{ ...call('TR'), foesThen: 3, foesThere: 1, fooled: ['r3'], noticedAt: 12, baitAt: 14, ...change }] }, none), tape };
+      return callLines(seen, seen.calls![0]).map((l) => l.key);
+    };
+    expect(told('execute', {})).toEqual(['live.callGoing']);
+    expect(told('execute', { baitAt: 30 })).toEqual(['live.callBaiting', 'live.callGoing']);
+    expect(told('execute', { arrivedAt: 19 })).toEqual(['live.callArrived']);
+    expect(told('ended', { arrivedAt: 19, won: true })).toEqual(['live.callBit', 'live.callNoticed', 'live.callMet', 'live.callWon']);
   });
 });

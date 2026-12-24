@@ -4307,6 +4307,8 @@ const catalog: Catalog = {
   "live.hintLine": "对手逐个进点",
   "live.callRehearsed": "本周练过",
   "live.pausesLeft": "暂停：剩 {left}/{total}",
+  "live.callGoing": "正在前往{site}",
+  "live.callArrived": "全队到达{site}",
   "live.hintPause": "他们暂停后会快攻",
   "study.none": "本周没有对手",
   "study.go": "研究对手",

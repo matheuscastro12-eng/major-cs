@@ -4306,6 +4306,8 @@ export default {
   "live.hintLine": "eles entram um por vez",
   "live.callRehearsed": "Ensaiado na semana",
   "live.pausesLeft": "Pausas: {left} de {total}",
+  "live.callGoing": "A caminho do {site}",
+  "live.callArrived": "O time chegou no {site}",
   "live.hintPause": "eles voltam da pausa correndo",
   "study.none": "Sem adversário nesta semana",
   "study.go": "Estudar o rival",

@@ -44,7 +44,10 @@ export function callName({ side, call, site, decoy, planted }: Pick<CallRecord, 
   return call === 'ROTACIONAR' ? { key: 'live.callStack', params: { site } } : call === 'FAKE' ? { key: 'live.callTrap', params: { decoy, site } } : { key: 'live.callHold' };
 }
 
-/** Os passos da chamada até agora, do mais antigo ao mais novo. */
+/**
+ * Os passos da chamada até agora, do mais antigo ao mais novo. No PvP o que o outro lado fez com ela só chega no fim do
+ * round: até lá a tela conta onde o time está, e não diz que o bomb estava vazio nem que ninguém percebeu.
+ */
 export function callLines(m: LiveMatchState, call: CallRecord): CallLine[] {
   const { side, site, decoy } = call;
   const lines: CallLine[] = [];
@@ -52,6 +55,8 @@ export function callLines(m: LiveMatchState, call: CallRecord): CallLine[] {
   const who = call.fooled.map((id) => m.units.find((u) => u.id === id)?.nick).filter(Boolean).join(', ');
   const tested = call.testedAt !== null;
   const over = call.won !== null;
+  const blind = !!m.tape && !over;
+  const trip = () => (call.arrivedAt === null ? add('going', 'wait', 'live.callGoing', { site }) : add('arrived', 'flat', 'live.callArrived', { site }));
   if (call.call === 'SAVE') {
     if (!call.saved) add('saving', 'wait', 'live.callSaving');
     else add('saved', call.saved.guns ? 'good' : 'flat', 'live.callSaved', { guns: call.saved.guns, value: `$${call.saved.value}` });
@@ -65,13 +70,15 @@ export function callLines(m: LiveMatchState, call: CallRecord): CallLine[] {
   } else if (side === 'TR') {
     if (call.call === 'FAKE') {
       if (tested) add('bait', who ? 'good' : 'bad', who ? 'live.callBit' : 'live.callNoBite', { who });
-      else if (!over) add('baiting', 'wait', 'live.callBaiting', { decoy });
+      else if (!over && !(blind && m.roundElapsedSec >= call.baitAt!)) add('baiting', 'wait', 'live.callBaiting', { decoy });
     }
-    if (call.noticedAt !== null && (call.arrivedAt === null || call.noticedAt < call.arrivedAt)) add('noticed', 'bad', 'live.callNoticed');
-    if (call.arrivedAt !== null) add('there', !call.foesThere || call.foesThere < 2 ? 'good' : call.foesThere > 2 ? 'bad' : 'flat', call.foesThere ? 'live.callMet' : 'live.callEmpty', { site, count: call.foesThere });
+    if (!blind && call.noticedAt !== null && (call.arrivedAt === null || call.noticedAt < call.arrivedAt)) add('noticed', 'bad', 'live.callNoticed');
+    if (blind) trip();
+    else if (call.arrivedAt !== null) add('there', !call.foesThere || call.foesThere < 2 ? 'good' : call.foesThere > 2 ? 'bad' : 'flat', call.foesThere ? 'live.callMet' : 'live.callEmpty', { site, count: call.foesThere });
     else if (!over && call.noticedAt === null) add('quiet', 'wait', 'live.callQuiet');
   } else if (call.call === 'ROTACIONAR') {
-    if (call.arrivedAt !== null) add('there', call.foesThere ? 'bad' : 'good', call.foesThere ? 'live.callLate' : 'live.callEarly', { site });
+    if (blind) trip();
+    else if (call.arrivedAt !== null) add('there', call.foesThere ? 'bad' : 'good', call.foesThere ? 'live.callLate' : 'live.callEarly', { site });
     else if (!over) add('moving', 'wait', 'live.callMoving', { site });
   } else if (call.call === 'FAKE') {
     if (tested) add('trap', who ? 'good' : 'flat', who ? 'live.callTrapped' : 'live.callNoTrap', { site });

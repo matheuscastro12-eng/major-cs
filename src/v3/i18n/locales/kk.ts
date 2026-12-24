@@ -4307,6 +4307,8 @@ const catalog: Catalog = {
   "live.hintLine": "олар бір-бірлеп кіреді",
   "live.callRehearsed": "Осы аптада жаттыққан",
   "live.pausesLeft": "Үзіліс: {left}/{total}",
+  "live.callGoing": "{site} жаққа бара жатыр",
+  "live.callArrived": "Команда {site} жаққа жетті",
   "live.hintPause": "үзілістен кейін жүгіреді",
   "study.none": "Бұл аптада қарсылас жоқ",
   "study.go": "Қарсыласты зерттеу",

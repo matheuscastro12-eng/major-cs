@@ -4307,6 +4307,8 @@ const catalog: Catalog = {
   "live.hintLine": "相手は一人ずつ入ってくる",
   "live.callRehearsed": "今週練習した形",
   "live.pausesLeft": "タイムアウト：残り{left}/{total}",
+  "live.callGoing": "{site}へ移動中",
+  "live.callArrived": "チームが{site}に到着",
   "live.hintPause": "タイムアウト後に速攻してくる",
   "study.none": "今週は対戦相手がいません",
   "study.go": "相手を研究する",

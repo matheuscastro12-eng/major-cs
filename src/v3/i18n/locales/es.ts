@@ -4307,6 +4307,8 @@ const catalog: Catalog = {
   "live.hintLine": "entran de uno en uno",
   "live.callRehearsed": "Ensayado esta semana",
   "live.pausesLeft": "Pausas: {left} de {total}",
+  "live.callGoing": "De camino a {site}",
+  "live.callArrived": "El equipo llegó a {site}",
   "live.hintPause": "vuelven de la pausa corriendo",
   "study.none": "Sin rival esta semana",
   "study.go": "Estudiar al rival",
