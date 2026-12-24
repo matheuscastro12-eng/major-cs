@@ -3,7 +3,7 @@ import { shove } from './body.ts';
 import { drive, think } from './brain.ts';
 import { resolve, sense, steer, trigger } from './combat.ts';
 import type { Shot } from './combat.ts';
-import { BLIND, F_FLAGS, F_HP, F_LOW, F_PITCH, F_VX, F_VZ, F_X, F_Y, F_YAW, F_Z, FRAME, HAND_SHIFT, HANDS, HAS_C4, ON_AIR, ON_BOMB, RELOADING, SCOPED } from './demo.ts';
+import { BLIND, F_FLAGS, F_HP, F_LOW, F_PITCH, F_VX, F_VZ, F_X, F_Y, F_YAW, F_Z, FRAME, HAND_SHIFT, HANDS, HAS_C4, ON_AIR, ON_BOMB, RELOADING, SCOPED, SPOTTED } from './demo.ts';
 import { flyNades } from './nades.ts';
 import { TICK } from './state.ts';
 import type { Report, Sim, Stage } from './state.ts';
@@ -50,6 +50,12 @@ function spread(st: Stage, s: Sim): void {
   }
 }
 
+/** Alguém do outro lado, vivo, o tem à vista agora. */
+function spotted(s: Sim, i: number): boolean {
+  for (const b of s.bots) if (b.alive && b.vis[i] > 0) return true;
+  return false;
+}
+
 function record(s: Sim): void {
   let log = s.log!;
   if (log.frames !== s.frames || log.events.length !== s.events) s.log = log = log.fork(s.frames, s.events);
@@ -65,7 +71,7 @@ function record(s: Sim): void {
     data[at + F_PITCH] = b.pitch;
     data[at + F_LOW] = b.low;
     data[at + F_FLAGS] = (b.hop ? ON_AIR : 0) | (b.scoped ? SCOPED : 0) | (b.reloading ? RELOADING : 0) | (s.t < b.blind ? BLIND : 0)
-      | (b.c4 ? HAS_C4 : 0) | (b.alive && b.mode === 'bomb' ? ON_BOMB : 0) | (HANDS.indexOf(b.hand) << HAND_SHIFT);
+      | (b.c4 ? HAS_C4 : 0) | (b.alive && b.mode === 'bomb' ? ON_BOMB : 0) | (spotted(s, b.i) ? SPOTTED : 0) | (HANDS.indexOf(b.hand) << HAND_SHIFT);
     data[at + F_HP] = b.hp;
     at += FRAME;
   }
