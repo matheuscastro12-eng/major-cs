@@ -5,7 +5,6 @@ import { Meter, type Props } from "./Depth";
 import { MAP_IDS } from "../../data/maps";
 import { dayFull, dayShort, gainText, keys } from "./fmText";
 import { decimal, mapName, moneyK } from "./fmWeek";
-import { TOPIC_NAME } from "../causeText";
 import FmWorkPlan from "./FmWorkPlan";
 import RestWord from "./RestWord";
 import { oftenText, pp, whenText } from "./prepText";
@@ -47,22 +46,20 @@ function WeekDrills({ s }: { s: F.FmCareerState }) {
   const drills = F.weekDrills(s);
   // Ainda há dia de treino para marcar antes do jogo?
   const open = F.canRunSchedule(s) && F.getDiary(s).day < F.MATCH_DAY;
-  // Quem ficou num dia só divide a mesma linha: o recado é igual para todos.
-  const single = drills.filter((d) => !d.pp && !d.asked);
-  const rows = [...drills.filter((d) => d.pp || d.asked).map((d) => [d]), ...(single.length ? [single] : [])];
   return (
     <div className="week-drills">
       <h3>{t("training.week.title", { name: rival.name })}</h3>
       {!drills.length && <p>{t("training.week.none")}</p>}
       {drills.length > 0 && (
         <ul className="prep-list">
-          {rows.map(([d, ...others]) => (
+          {drills.map((d) => (
             <li key={d.label}>
-              <b data-none={!d.pp || undefined}>{d.pp ? pp(d.pp) : "–"}</b>
+              <b>{pp(d.pp)}</b>
               <span>
-                <strong>{d.pp ? td(d.label) : [d, ...others].map((x) => t(TOPIC_NAME[x.when])).join(" · ")}</strong>
-                <small>{d.pp ? [!d.label.startsWith("Foco: ") && whenText(d), oftenText(d)].filter(Boolean).join(" · ") : t(open ? "training.week.need" : "training.week.short")}</small>
+                <strong>{td(d.label)}</strong>
+                <small>{[!d.label.startsWith("Foco: ") && whenText(d), oftenText(d)].filter(Boolean).join(" · ")}</small>
                 {d.asked && <em>{t("training.week.asked")}</em>}
+                {d.days < F.SHARP_FROM && <small>{t(open ? "training.week.need" : "training.week.short")}</small>}
               </span>
             </li>
           ))}

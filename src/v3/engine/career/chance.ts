@@ -25,21 +25,27 @@ export interface MatchChance {
   styleKnown: boolean;
 }
 
-/** Chance de vencer este mapa com o assistente no comando. `full` conta o ritmo mesmo sem estudo. */
-export function matchChance(state: FmCareerState, opponent: RealClub, map: MapId, full = false): MatchChance {
+/** As parcelas em pontos de força, a favor do usuário. `known`: o ritmo, o que eles treinaram e o que isso pede entram na conta. */
+export function strengthParts(state: FmCareerState, opponent: RealClub, map: MapId, known: boolean): Record<ChancePart, number> {
   const user = getUserClub(state);
   const team = teamRatingParts(state);
-  const styleKnown = full || hasStudied(state, opponent.id);
-  const gap: Record<ChancePart, number> = {
+  return {
     SQUAD: team.squad + team.roles - lineupStrength(opponent) + metaStrengthGap(state, opponent),
     MAP: (user.mapWinrates[map] - opponent.mapWinrates[map]) / 10,
     MOOD: team.chemistry + team.morale + livingMoraleShift(state) * 0.04,
     BODY: team.fatigue + conditionStrengthGap(state, opponent),
     STAFF: livingSkillBonus(state),
-    PREP: prepStrength(state, opponent, map, false),
-    STYLE: styleKnown ? styleCards(state, opponent, map).reduce((sum, c) => sum + averagePp(c), 0) * STYLE_HOLD * PP_STRENGTH : 0,
+    PREP: prepStrength(state, opponent, map, false, known),
+    STYLE: known ? styleCards(state, opponent, map).reduce((sum, c) => sum + averagePp(c), 0) * STYLE_HOLD * PP_STRENGTH : 0,
   };
-  const total = CHANCE_PARTS.reduce((sum, part) => sum + gap[part], 0);
+}
+export const sumParts = (parts: Record<ChancePart, number>): number => CHANCE_PARTS.reduce((sum, part) => sum + parts[part], 0);
+
+/** Chance de vencer este mapa com o assistente no comando. `full` conta o que só o estudo mostra, mesmo sem estudo. */
+export function matchChance(state: FmCareerState, opponent: RealClub, map: MapId, full = false): MatchChance {
+  const styleKnown = full || hasStudied(state, opponent.id);
+  const gap = strengthParts(state, opponent, map, styleKnown);
+  const total = sumParts(gap);
   const chance = winProbability(total);
   // Quanto cada ponto de força pesou nesta chance. Perto de zero a razão tende ao declive da curva em 50%.
   const each = Math.abs(total) < 1e-6 ? 100 / 24 : ((chance - 0.5) * 100) / total;

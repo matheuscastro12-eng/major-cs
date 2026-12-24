@@ -515,8 +515,13 @@ export interface FmDiary {
   enteredThrough: number;
   events: FmDecision[];
   cooldownUntil: Record<string, number>;
-  /** `gains`: o que cada dia feito mudou, para a agenda e o resumo dos dias mostrarem. */
-  weekTraining?: { weekAbs: number; doneMask: number; applied: TrainingBlock[]; gains?: Partial<Record<FmWorkday, BlockGain[]>> };
+  /**
+   * `gains`: o que cada dia feito mudou, para a agenda e o resumo dos dias mostrarem. `worth`: o que ele mexeu na força
+   * fora do assunto treinado (cansaço, moral, mapa, duplas).
+   */
+  weekTraining?: {
+    weekAbs: number; doneMask: number; applied: TrainingBlock[]; gains?: Partial<Record<FmWorkday, BlockGain[]>>; worth?: Partial<Record<FmWorkday, number>>;
+  };
   /** Save antigo que jogou antes de rodar a agenda: o lote roda uma vez no fechamento. */
   legacyBatchDue?: boolean;
   moraleArmed: Record<string, boolean>;

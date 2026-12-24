@@ -93,12 +93,14 @@ export {
 export * from './depth/index.ts';
 export { chancePoints } from './chance.ts';
 export type { ChancePart, MatchChance } from './chance.ts';
-export { BLOCK_SHARPENS, cardShare, analystEdge, careerPrep, chooseAnswer, chosenAnswer, duoAverage, rivalAnswers, rivalAsk, rivalHabits, rivalStyle, SHARP_FROM, sharpnessOf, styleCards, STYLE_HOLD, weekDrills, workPp } from './prepCards.ts';
+export { BLOCK_SHARPENS, cardShare, analystEdge, careerPrep, chooseAnswer, chosenAnswer, duoAverage, rivalAnswers, rivalAsk, rivalDrill, rivalHabits, rivalStyle, seenPrep, SHARP_FROM, sharpnessOf, styleCards, STYLE_HOLD, weekDrills, workPp } from './prepCards.ts';
 export type { RivalAnswer, WeekCard, WeekDrill } from './prepCards.ts';
 export { FEW_CASES, mergeReceipts, receiptVerdict, weekReceipts } from './receipts.ts';
 export type { ReceiptVerdict } from './receipts.ts';
 export { prepMoves, TIRED, trainAsked } from './moves.ts';
 export type { PrepMove } from './moves.ts';
+export { weekWorth } from './weekWorth.ts';
+export type { DayWorth, WeekWorth } from './weekWorth.ts';
 export type { BoardFix } from './review.ts';
 export { boardFix, drillDays, dropWorkPlan, isPlanReady, MIN_TEST, openWorkPlan, planFocus, reviewPlayerId, TALK_BOND, TOPIC_BLOCK, topicMatch, weekCauses } from './review.ts';
 export { fixtureKeyOf, getAdvanceStops, getDayContext, getDecisionChoices, getDeferredDecisions, isLineupValid, leaveSaleTable, resolveDecision, syncDecisions, trainingNeed } from './decisions.ts';

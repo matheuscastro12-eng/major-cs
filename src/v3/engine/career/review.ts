@@ -18,7 +18,7 @@ export const TOPIC_BLOCK: Record<MatchTopic, TrainingBlockKind> = {
   RETAKE: 'RETAKE', POSTPLANT: 'RETAKE', EXECUTE: 'UTILITARIO', SITE_A: 'SCRIM', SITE_B: 'SCRIM', OPENING: 'AIM_DM', TRADES: 'SCRIM', ANTI_ECO: 'DEMO_REVIEW',
 };
 /** Parte do trabalho cheio que cada resposta entrega. A prancheta também muda onde o time joga, e a conversa mexe na moral. */
-export const ANSWER_SHARE: Record<FmWorkAnswer, number> = { DRILL: 1, BOARD: 0.6, TALK: 0.5 };
+export const ANSWER_SHARE: Record<FmWorkAnswer, number> = { DRILL: 1, BOARD: 0.4, TALK: 0.3 };
 /** Terça e quinta, quando a semana inteira está livre. */
 const DRILL_DAYS = [1, 3];
 const TALK_MORALE = 6;

@@ -178,6 +178,8 @@ const SCRIM_RANK_GAP = 18;
 /** Carga de um bloco. Scrim interna rende metade da scrim contra outro time, e cansa metade. */
 const INTERNAL_LOAD = { fatigue: 2, burnout: 0.7 };
 const blockLoad = (block: TrainingBlock): { fatigue: number; burnout: number } => (block.kind === 'SCRIM' && !block.opponentId ? INTERNAL_LOAD : TRAINING_BLOCKS[block.kind]);
+/** Do terceiro dia do mesmo treino em diante o elenco enjoa: cansa mais e a moral cai. */
+export const SAME_AGAIN = { from: 3, load: 1.5, morale: -1 } as const;
 
 export const getWeeklySchedule = (state: FmCareerState) => getDepth(state).schedule;
 
@@ -350,8 +352,20 @@ function playScrim(state: FmCareerState, day: number, mapId: MapId, opponent: Re
   return raiseKnowledge(next, Object.fromEntries(startersOf(opponent).map((p) => [p.id, 6])));
 }
 
+const isWork = (kind: TrainingBlockKind): boolean => kind !== 'DESCANSO' && kind !== 'MEDIA_DAY';
+
+/** Este dia repete um treino que a semana já teve vezes demais? Conta os dias feitos e os que ainda vêm antes dele. */
+export function isSameAgain(state: FmCareerState, day: number, kind: TrainingBlockKind = getWeeklySchedule(state).blocks[day].kind): boolean {
+  if (!isWork(kind)) return false;
+  const { blocks } = getWeeklySchedule(state);
+  const done = trainedDays(state) ? getDiary(state).weekTraining!.applied.filter((b) => b.kind === kind).length : 0;
+  return done + freeDays(state).filter((d) => d < day && blocks[d].kind === kind).length + 1 >= SAME_AGAIN.from;
+}
+
 function runBlock(state: FmCareerState, block: TrainingBlock, day: number): FmCareerState {
-  const load = blockLoad(settleBlock(state, block));
+  const again = isSameAgain(state, day, block.kind);
+  const base = blockLoad(settleBlock(state, block));
+  const load = again ? { fatigue: Math.round(base.fatigue * SAME_AGAIN.load), burnout: base.burnout * SAME_AGAIN.load } : base;
   const mapId = block.mapId ?? state.selectedMapId;
   const coach = trainingOdds(state);
   let next = state;
@@ -386,7 +400,7 @@ function runBlock(state: FmCareerState, block: TrainingBlock, day: number): FmCa
     case 'DESCANSO':
   }
   if (block.playerId) next = creditIndividualTraining(next, block.playerId);
-  const morale = block.kind === 'DESCANSO' ? 1 : block.kind === 'MEDIA_DAY' ? -1 : 0;
+  const morale = block.kind === 'DESCANSO' ? 1 : block.kind === 'MEDIA_DAY' ? -1 : again ? SAME_AGAIN.morale : 0;
   next = updateUserPlayers(next, (p) => ({ ...p, fatigue: pct(p.fatigue + load.fatigue), morale: pct(p.morale + morale) }));
   return changeCondition(next, (c) => ({ burnoutRisk: c.burnoutRisk + load.burnout, jetlag: c.jetlag - (block.kind === 'DESCANSO' ? 12 : 0) }));
 }
@@ -414,12 +428,12 @@ export function runScheduleDay(state: FmCareerState, day: FmWorkday): FmCareerSt
   const block = pendingBlock(state, day);
   if (!block) return state;
   const applied = settleBlock(state, block);
-  const before: Pick<NonNullable<FmDiary['weekTraining']>, 'applied' | 'gains'> = trainedDays(state) ? getDiary(state).weekTraining! : { applied: [] };
+  const before: Pick<NonNullable<FmDiary['weekTraining']>, 'applied' | 'gains' | 'worth'> = trainedDays(state) ? getDiary(state).weekTraining! : { applied: [] };
   const after = runBlock(state, applied, day);
   return withDiary(after, {
     weekTraining: {
       weekAbs: absWeek(state), doneMask: trainedDays(state) | (1 << day), applied: [...before.applied, applied],
-      gains: { ...before.gains, [day]: blockGains(state, after) },
+      gains: { ...before.gains, [day]: blockGains(state, after) }, ...(before.worth && { worth: before.worth }),
     },
   });
 }
@@ -437,19 +451,22 @@ export function previewGains(state: FmCareerState, day: FmWorkday): BlockGain[] 
 export const scrimmedMaps = (state: FmCareerState): MapId[] =>
   [...new Set((getDiary(state).weekTraining?.weekAbs === absWeek(state) ? getDiary(state).weekTraining!.applied : []).filter((b) => b.kind === 'SCRIM').map((b) => b.mapId ?? state.selectedMapId))];
 
+/** O que a scrim deixa no aproveitamento do mapa quando a semana de treino fecha. */
+export const scrimLesson = (winrate: number): number => Math.max(0, Math.min(1, 85 - winrate));
+
 /** Fecha a semana de treino pelos blocos feitos: foco, mapas, notícia e os dois carimbos. Uma vez por semana. */
 export function finishScheduleWeek(state: FmCareerState): FmCareerState {
   const mask = trainedDays(state);
   if (!mask || getWeeklySchedule(state).lastRunAbsWeek === absWeek(state)) return state;
   const blocks = getDiary(state).weekTraining!.applied;
-  const worked = blocks.filter((b) => b.kind !== 'DESCANSO' && b.kind !== 'MEDIA_DAY');
+  const worked = blocks.filter((b) => isWork(b.kind));
   const maps = scrimmedMaps(state);
   const focus: FmTrainingFocus = !worked.length ? 'DESCANSO' : maps.length ? 'MAPA' : 'UTILITARIO';
   const next: FmCareerState = withDepth({
     ...state, weeklyPlan: { ...state.weeklyPlan, focus, targetMapId: focus === 'MAPA' ? maps[0] : null, lastTrainedAbsWeek: absWeek(state) },
   }, { schedule: { ...getWeeklySchedule(state), lastRunAbsWeek: absWeek(state) } });
   const winrates = updateClub(next, next.userClubId, (c) => ({
-    ...c, mapWinrates: { ...c.mapWinrates, ...Object.fromEntries(maps.map((id) => [id, Math.max(c.mapWinrates[id], Math.min(85, c.mapWinrates[id] + 1))])) },
+    ...c, mapWinrates: { ...c.mapWinrates, ...Object.fromEntries(maps.map((id) => [id, c.mapWinrates[id] + scrimLesson(c.mapWinrates[id])])) },
   }));
   const scrims = getDepth(next).scrims.filter((r) => r.absWeek === absWeek(state));
   return pushNews(winrates, {

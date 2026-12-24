@@ -20,7 +20,8 @@ const MOMENT: Record<PrepWhen, { share: number; force: number }> = {
   PISTOL: { share: 0.09, force: 0.9 }, FORCE: { share: 0.1, force: 1.3 }, AWP: { share: 0.45, force: 3 }, PAUSE: { share: 0.12, force: 1 },
   FAKE: { share: 0.12, force: 1.1 }, SPLIT: { share: 0.2, force: 1.6 }, DEFEND: { share: 0.4, force: 2 }, HIT_A: { share: 0.22, force: 2 }, HIT_B: { share: 0.18, force: 2.2 },
   RETAKE: { share: 0.2, force: 1.9 }, POSTPLANT: { share: 0.28, force: 3 }, EXECUTE: { share: 0.4, force: 2 },
-  SITE_A: { share: 0.2, force: 2.4 }, SITE_B: { share: 0.2, force: 2.4 }, OPENING: { share: 1, force: 4 }, TRADES: { share: 0.9, force: 3 }, ANTI_ECO: { share: 0.14, force: 2 },
+  SITE_A: { share: 0.2, force: 2.4 }, SITE_B: { share: 0.2, force: 2.4 }, OPENING: { share: 1, force: 4 }, TRADES: { share: 0.9, force: 3 }, TRADED: { share: 0.9, force: 3 },
+  ANTI_ECO: { share: 0.14, force: 2 },
 };
 
 /** Pontos percentuais por round na média da partida inteira: é o que conta para quem não assiste. */
@@ -31,6 +32,12 @@ export const cardLogit = ({ pp, when }: Pick<PrepCard, 'pp' | 'when'>): number =
 
 /** Segundos em que uma morte ainda pode ser vingada. */
 const AVENGE_SECONDS = 5;
+
+/** Alguém deste lado acabou de cair, e ainda dá tempo de vingar. */
+function justLost(m: LiveMatchState, side: Side): boolean {
+  const last = m.roundKills[m.roundKills.length - 1];
+  return !!last && m.roundElapsedSec - last.t <= AVENGE_SECONDS && m.units.some((u) => u.id === last.victimId && u.side === side);
+}
 
 /** A situação está acontecendo agora, do ponto de vista do usuário. */
 export function topicNow(m: LiveMatchState, topic: MatchTopic): boolean {
@@ -44,10 +51,7 @@ export function topicNow(m: LiveMatchState, topic: MatchTopic): boolean {
     case 'SITE_A': return !attack && pushing && m.targetSite === 'A';
     case 'SITE_B': return !attack && pushing && m.targetSite === 'B';
     case 'OPENING': return !m.roundKills.length;
-    case 'TRADES': {
-      const last = m.roundKills[m.roundKills.length - 1];
-      return !!last && m.roundElapsedSec - last.t <= AVENGE_SECONDS && m.units.some((u) => u.id === last.victimId && u.side === m.userSide);
-    }
+    case 'TRADES': return justLost(m, m.userSide);
     case 'ANTI_ECO': return !!m.ecoSide && m.ecoSide !== m.userSide;
   }
 }
@@ -70,6 +74,7 @@ export function isLive(m: LiveMatchState, { when, side }: Pick<PrepCard, 'when' 
     case 'SPLIT': return userSide === 'TR' && m.roundPhase === 'execute' && m.trShape === 'split';
     case 'DEFEND': return userSide === 'CT' && pushing;
     case 'HIT_A': case 'HIT_B': return userSide === 'TR' && pushing && m.targetSite === when[4];
+    case 'TRADED': return justLost(m, userSide === 'TR' ? 'CT' : 'TR');
     default: return topicNow(m, when);
   }
 }
@@ -142,10 +147,16 @@ export function canHappen(m: LiveMatchState, { when, side }: Pick<PrepCard, 'whe
   return !(['PISTOL', 'FORCE', 'PAUSE', 'ANTI_ECO'] as PrepWhen[]).includes(when) || m.roundPhase === 'ended' || isLive(m, { when, side });
 }
 
-/** Tudo o que pesa na partida, do maior para o menor: as fichas da semana, o estilo e o que o banco deixou valendo. */
+/**
+ * Tudo o que pesa na partida, do maior para o menor: as fichas da semana, o estilo e o que o banco deixou valendo. O que
+ * ninguém estudou entra na lista quando acontece pela primeira vez.
+ */
 export function prepViews(m: LiveMatchState): PrepView[] {
-  const views: PrepView[] = (m.prep ?? []).map(({ id, source, when, side, pp, label, rounds, won }, i) => (
-    { id, source, when, side, pp, name: { label }, live: isLive(m, m.prep![i]), counted: m.prepSeen?.includes(id) === true, total: rounds?.length ?? 0, won: won ?? 0 }));
+  const views = (m.prep ?? []).flatMap((c): PrepView[] => {
+    const { id, source, when, side, pp, label, rounds, won } = c;
+    const [live, counted, total] = [isLive(m, c), m.prepSeen?.includes(id) === true, rounds?.length ?? 0];
+    return c.secret && !live && !counted && !total ? [] : [{ id, source, when, side, pp, name: { label }, live, counted, total, won: won ?? 0 }];
+  });
   const add = (id: string, pp: number, name: PrepName, more: Partial<PrepView> = {}) => {
     if (pp) views.push({ id, source: 'BENCH', when: 'ALWAYS', pp, name, live: m.roundPhase !== 'ended', counted: true, total: 0, won: 0, ...more });
   };

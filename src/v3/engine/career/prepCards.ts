@@ -1,7 +1,9 @@
 // As fichas da semana: cada coisa que o jogador preparou para um mapa, com o momento em que vale e quanto vale nele.
 // A mesma lista alimenta a partida ao vivo, o jogo do assistente e as telas.
+import { makeRng } from '../../../engine/rng.ts';
 import type { RealClub } from '../../data/realTeams.ts';
 import type { LiveMatchState, MapId, MatchTopic, PrepCard, PrepWhen, Side, TeamStyle } from '../../types.ts';
+import { hashSeed } from '../career.ts';
 import { matchupPp, readLineupStyle } from '../coach.ts';
 import type { StyleRead } from '../coach.ts';
 import { averagePp, cardLogit, MAX_BENCH_PP } from '../prep.ts';
@@ -169,23 +171,62 @@ export const BLOCK_SHARPENS: Partial<Record<TrainingBlockKind, { when: MatchTopi
   SCRIM: [{ when: 'TRADES', share: 1 }],
   BOOTCAMP: [{ when: 'RETAKE', share: 0.5 }, { when: 'EXECUTE', share: 0.5 }, { when: 'TRADES', share: 0.5 }],
 };
-/** Um dia só não muda jogo: o assunto fica afiado no segundo dia da semana, e do quarto em diante quase não rende. */
-const SHARP_DAYS = [0, 0, 0.5, 0.65, 0.72, 0.75];
+/**
+ * O que os dias do mesmo assunto rendem, em pontos por round na média do mapa. Um dia já entra em campo, o segundo é o
+ * que mais paga, e do terceiro em diante satura.
+ */
+const SHARP_DAYS = [0, 0.5, 1.4, 1.8, 2.05, 2.2];
 export const sharpnessOf = (days: number): number => {
   const whole = Math.min(SHARP_DAYS.length - 1, Math.floor(days));
   return SHARP_DAYS[whole] + (days - whole) * ((SHARP_DAYS[whole + 1] ?? SHARP_DAYS[whole]) - SHARP_DAYS[whole]);
 };
-/** Dias de um assunto numa semana para ele virar ficha. */
+/** Dias de um assunto numa semana em que cada um rende mais que o anterior. */
 export const SHARP_FROM = 2;
-/** O assunto que o jogo pede rende mais que os outros. */
-export const ASKED = 1.5;
+/** O assunto que responde ao treino deles vale o dobro. */
+export const ASKED = 2;
 /** O que um fundamento em 100 rende na média do mapa. Em 50 não ajuda nem atrapalha. */
-const FUNDAMENTAL = 0.6;
+const FUNDAMENTAL = 1;
+/** Na sessão individual o resto do time treina o assunto pela metade. */
+const SOLO_SHARE = 0.5;
 
-/** O que cada jeito de jogar pede do outro lado: quem corre se ganha no primeiro duelo; quem espera, na retomada. */
-const STYLE_ASKS: Record<TeamStyle, MatchTopic> = { AGRESSIVO: 'OPENING', LENTO: 'RETAKE', ANTI_STRAT: 'EXECUTE', PADRAO: 'TRADES' };
-/** O assunto que este adversário pede. Treinado na semana, vale mais contra ele. */
-export const rivalAsk = (opponent: RealClub): MatchTopic => STYLE_ASKS[rivalStyle(opponent).style];
+// ─── O treino deles ──────────────────────────────────────────────────────────
+
+type RivalTopic = 'OPENING' | 'EXECUTE' | 'RETAKE' | 'TRADES';
+/** O que cada assunto deles tira de nós, em que hora, e o treino nosso que responde. */
+const RIVAL_DRILLS: Record<RivalTopic, { when: PrepWhen; ask: MatchTopic; label: string }> = {
+  OPENING: { when: 'OPENING', ask: 'OPENING', label: 'Mira deles afiada' },
+  EXECUTE: { when: 'DEFEND', ask: 'RETAKE', label: 'Entrada deles afiada' },
+  RETAKE: { when: 'POSTPLANT', ask: 'EXECUTE', label: 'Retomada deles afiada' },
+  TRADES: { when: 'TRADED', ask: 'TRADES', label: 'Trocas deles afiadas' },
+};
+const RIVAL_TOPICS = Object.keys(RIVAL_DRILLS) as RivalTopic[];
+/** Quem corre treina mira; quem espera, a entrada; quem estuda, a retomada; o resto joga scrim. */
+const STYLE_TRAINS: Record<TeamStyle, RivalTopic> = { AGRESSIVO: 'OPENING', LENTO: 'EXECUTE', ANTI_STRAT: 'RETAKE', PADRAO: 'TRADES' };
+/** Parte das semanas em que eles ficam no assunto do próprio estilo. */
+const STYLE_WEEKS = 0.55;
+/** O que o treino deles tira de nós, em pontos por round na média do mapa. É igual em todo assunto: a chance não entrega qual foi. */
+const THEIR_DRILL = 2.5;
+
+/** O que o adversário treinou nesta semana. O clube, o jeito dele de jogar e a semana decidem. */
+export function rivalDrill(state: FmCareerState, opponent: RealClub): { topic: RivalTopic; when: PrepWhen; ask: MatchTopic; label: string } {
+  const { style } = rivalStyle(opponent);
+  const rng = makeRng(hashSeed(`${opponent.id}-${style}-${absWeek(state)}-treino`));
+  const own = STYLE_TRAINS[style];
+  const others = RIVAL_TOPICS.filter((t) => t !== own);
+  const topic = rng() < STYLE_WEEKS ? own : others[Math.floor(rng() * others.length)];
+  return { topic, ...RIVAL_DRILLS[topic] };
+}
+/** O assunto que este adversário pede nesta semana: o que responde ao treino deles. */
+export const rivalAsk = (state: FmCareerState, opponent: RealClub): MatchTopic => rivalDrill(state, opponent).ask;
+
+/** A ficha contra. Sem estudo a tela só sabe que eles treinaram alguma coisa, e a conta é a mesma. */
+function theirCard(state: FmCareerState, opponent: RealClub, known: boolean): WeekCard {
+  if (!known) return card('rival', 'RIVAL', 'ALWAYS', -THEIR_DRILL, 'Treino deles');
+  const { when, label } = rivalDrill(state, opponent);
+  return trained(card('rival', 'RIVAL', when, worth(when, -THEIR_DRILL), label, hasStudied(state, opponent.id) ? {} : { secret: true }));
+}
+
+// ─── Assuntos da agenda ──────────────────────────────────────────────────────
 
 type Fundamental = 'retake' | 'utility' | 'antiEco';
 /** Os assuntos que a agenda afia. Os três primeiros têm nível de fundamento, que fica de uma semana para a outra. */
@@ -206,17 +247,16 @@ function daysOf(state: FmCareerState): (topic: MatchTopic) => { days: number; la
   const plan = state.workPlan;
   const taken = plan?.answer === 'DRILL' && isPlanReady(state, plan) ? TOPIC_BLOCK[plan.topic] : null;
   let left = SHARP_FROM;
-  const free = weekTraining.applied.map((b, i) => ({ kind: b.kind, day: monday + (dates[i] ?? 0) })).filter((b) => b.kind !== taken || left-- <= 0);
+  const free = weekTraining.applied.map((b, i) => ({ kind: b.kind, solo: !!b.playerId, day: monday + (dates[i] ?? 0) })).filter((b) => b.kind !== taken || left-- <= 0);
   return (topic) => {
-    const mine = free.flatMap((b) => (BLOCK_SHARPENS[b.kind] ?? []).filter((x) => x.when === topic).map((x) => ({ day: b.day, share: x.share })));
+    const mine = free.flatMap((b) => (BLOCK_SHARPENS[b.kind] ?? []).filter((x) => x.when === topic).map((x) => ({ day: b.day, share: x.share * (b.solo ? SOLO_SHARE : 1) })));
     return { days: mine.reduce((sum, b) => sum + b.share, 0), last: mine.at(-1)?.day };
   };
 }
 
-/** O treino da semana e o nível dos fundamentos, por situação. */
-function trainingCards(state: FmCareerState, opponent: RealClub): WeekCard[] {
+/** O treino da semana e o nível dos fundamentos, por situação. `ask` é o assunto que vale em dobro, quando se sabe. */
+function trainingCards(state: FmCareerState, ask: MatchTopic | null): WeekCard[] {
   const days = daysOf(state);
-  const ask = rivalAsk(opponent);
   return DRILLS.map(({ when, side, level, sharpened, steady, weak }) => {
     const done = days(when);
     const sharp = sharpnessOf(done.days) * (when === ask ? ASKED : 1);
@@ -247,21 +287,22 @@ export function weekDrills(state: FmCareerState): WeekDrill[] {
   }
   const full = withDiary(state, { weekTraining: { weekAbs: absWeek(state), doneMask, applied } });
   const days = daysOf(full);
-  const ask = rivalAsk(opponent);
+  // Só quem estudou sabe o que o jogo deles pede.
+  const ask = hasStudied(state, opponent.id) ? rivalAsk(state, opponent) : null;
   // O trabalho de domingo já ocupa os dias dele e vale por conta própria.
-  const work = workCard(full, state.selectedMapId).map(({ when, label, pp }): WeekDrill => ({ when: when as MatchTopic, label, days: SHARP_FROM, pp, asked: false }));
+  const work = workCard(full, state.selectedMapId, ask).map(({ when, label, pp }): WeekDrill => ({ when: when as MatchTopic, label, days: SHARP_FROM, pp, asked: false }));
   return [...work, ...DRILLS.map(({ when, side, sharpened }): WeekDrill => {
     const total = days(when).days;
     const pp = round1(worth(when, sharpnessOf(total) * (when === ask ? ASKED : 1), side));
-    // Só quem estudou sabe o que o jogo deles pede.
-    return { when, ...(side && { side }), label: sharpened, days: total, pp, asked: when === ask && hasStudied(state, opponent.id) };
+    return { when, ...(side && { side }), label: sharpened, days: total, pp, asked: when === ask };
   })].filter((d) => d.days > 0).sort((a, b) => b.pp - a.pp || b.days - a.days);
 }
 
 // ─── Trabalho de domingo, duplas e ritmo ─────────────────────────────────────
 
-/** O assunto que a comissão levou para a semana vale um treino marcado de dois dias que o jogo pediu. */
-const WORK = SHARP_DAYS[SHARP_FROM] * ASKED;
+/** O assunto que a última partida cobrou rende mais que um treino comum, e menos que o que responde ao rival. */
+const REVIEWED = 1.5;
+const WORK = SHARP_DAYS[SHARP_FROM] * REVIEWED;
 const FOCUS_NAME: Record<MatchTopic, string> = {
   RETAKE: 'Foco: retomada', POSTPLANT: 'Foco: pós-plant', EXECUTE: 'Foco: entrada no bomb', SITE_A: 'Foco: defesa do A', SITE_B: 'Foco: defesa do B',
   OPENING: 'Foco: primeiro duelo', TRADES: 'Foco: troca de abates', ANTI_ECO: 'Foco: jogo contra eco',
@@ -270,11 +311,13 @@ const FOCUS_NAME: Record<MatchTopic, string> = {
 /** O que cada resposta de domingo leva para o próximo jogo, em pontos nos rounds daquele assunto. */
 export const workPp = (topic: MatchTopic, answer: FmWorkAnswer): number => round1(worth(topic, WORK * ANSWER_SHARE[answer]));
 
-function workCard(state: FmCareerState, mapId: MapId): WeekCard[] {
+function workCard(state: FmCareerState, mapId: MapId, ask: MatchTopic | null): WeekCard[] {
   const focus = planFocus(state, mapId);
   const plan = state.workPlan;
   if (!focus || !plan) return [];
-  return [trained(card('focus', 'TRAINING', focus.topic, worth(focus.topic, WORK * focus.share), FOCUS_NAME[focus.topic], { day: firstDayOf(plan.openedAbsWeek) + 6 }))];
+  // Os dois dias marcados no domingo caem no assunto que o rival da vez também pede: valem o pedido inteiro.
+  const lift = plan.answer === 'DRILL' && focus.topic === ask ? ASKED / REVIEWED : 1;
+  return [trained(card('focus', 'TRAINING', focus.topic, worth(focus.topic, WORK * focus.share * lift), FOCUS_NAME[focus.topic], { day: firstDayOf(plan.openedAbsWeek) + 6 }))];
 }
 
 /** Parte dos rounds em que a dupla conta: metade nas trocas, metade na entrada. */
@@ -314,25 +357,38 @@ export function styleCards(state: FmCareerState, opponent: RealClub, mapId: MapI
 /** Menos que isto na média do mapa não muda round nenhum: a ficha não entra na lista nem na conta. */
 const MIN_AVERAGE = 0.1;
 
-/** Uma ficha por coisa que o jogador preparou contra este adversário neste mapa, e o que o vestiário leva para o servidor. O ritmo fica de fora: a partida soma. */
-export function careerPrep(state: FmCareerState, opponent: RealClub, mapId: MapId): WeekCard[] {
+const weighs = (c: WeekCard): boolean => Math.abs(averagePp(c)) >= MIN_AVERAGE;
+
+/** Só o que a agenda e o trabalho de domingo deixaram afiado. */
+export const drillPrep = (state: FmCareerState, opponent: RealClub, mapId: MapId, known = true): WeekCard[] => {
+  const ask = known ? rivalAsk(state, opponent) : null;
+  return [...workCard(state, mapId, ask), ...trainingCards(state, ask)].filter(weighs);
+};
+
+/**
+ * Uma ficha por coisa que o jogador preparou contra este adversário neste mapa, o que o vestiário leva para o servidor e
+ * o que eles treinaram. O ritmo fica de fora: a partida soma. `known` = falso é a conta de quem ainda não estudou.
+ */
+export function careerPrep(state: FmCareerState, opponent: RealClub, mapId: MapId, known = true): WeekCard[] {
   const answer = chosenAnswer(state, opponent, mapId);
   return [
-    ...(answer ? [answer.card] : []), ...workCard(state, mapId), ...trainingCards(state, opponent), ...bookCards(state, opponent, mapId), ...duoCard(state), ...storyCards(state),
-  ].filter((c) => Math.abs(averagePp(c)) >= MIN_AVERAGE);
+    ...(answer ? [answer.card] : []), ...drillPrep(state, opponent, mapId, known), theirCard(state, opponent, known), ...bookCards(state, opponent, mapId), ...duoCard(state), ...storyCards(state),
+  ].filter(weighs);
 }
+/** A mesma lista com o que a tela pode contar: o que eles treinaram e o que isso pede só aparecem depois do estudo. */
+export const seenPrep = (state: FmCareerState, opponent: RealClub, mapId: MapId): WeekCard[] => careerPrep(state, opponent, mapId, hasStudied(state, opponent.id));
 
 /** Um ponto por round, na média do mapa, em pontos de força. Medido na partida: 8 pontos por round dão perto de 19% de mapas a mais. */
 export const PP_STRENGTH = 0.6;
 
 const capBench = (pp: number): number => Math.min(MAX_BENCH_PP, Math.max(-MAX_BENCH_PP, pp));
 
-/** O preparo inteiro em pontos por round, na média do mapa. Sem ter estudado, o ritmo fica fora: contaria o segredo. */
-export const prepAverage = (state: FmCareerState, opponent: RealClub, mapId: MapId, withStyle: boolean): number => capBench(
-  careerPrep(state, opponent, mapId).reduce((sum, c) => sum + averagePp(c), 0)
+/** O preparo inteiro em pontos por round, na média do mapa. Sem ter estudado, o ritmo e o que o jogo deles pede ficam fora: contariam o segredo. */
+export const prepAverage = (state: FmCareerState, opponent: RealClub, mapId: MapId, withStyle: boolean, known = true): number => capBench(
+  careerPrep(state, opponent, mapId, known).reduce((sum, c) => sum + averagePp(c), 0)
   + (withStyle ? styleCards(state, opponent, mapId).reduce((sum, c) => sum + averagePp(c) * STYLE_HOLD, 0) : 0),
 );
 
 /** O mesmo, em pontos de força, para a partida que o assistente joga. */
-export const prepStrength = (state: FmCareerState, opponent: RealClub, mapId: MapId, withStyle: boolean): number =>
-  prepAverage(state, opponent, mapId, withStyle) * PP_STRENGTH;
+export const prepStrength = (state: FmCareerState, opponent: RealClub, mapId: MapId, withStyle: boolean, known = true): number =>
+  prepAverage(state, opponent, mapId, withStyle, known) * PP_STRENGTH;

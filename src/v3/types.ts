@@ -324,8 +324,6 @@ export interface TeamBoard {
   trSetup?: TrSetup;
   /** Dono de cada bomb. */
   anchors?: { A: string | null; B: string | null };
-  /** Proficiências treinadas, 0..100. */
-  drills?: { utility: number; retake: number; antiEco: number };
   /** O que o time trabalhou para esta partida, com a vantagem em logit quando a situação aparece. */
   focus?: { topic: MatchTopic; logit: number };
 }
@@ -520,14 +518,14 @@ export type MatchTopic = 'RETAKE' | 'POSTPLANT' | 'EXECUTE' | 'SITE_A' | 'SITE_B
 export interface TopicTally { won: number; total: number }
 export type TopicTallies = Partial<Record<MatchTopic, TopicTally>>;
 
-/** De onde veio um preparo: a leitura do rival, um costume dele, o livro, o treino, o estilo, o banco ou uma dupla. */
-export type PrepSource = 'STUDY' | 'HABIT' | 'BOOK' | 'TRAINING' | 'STYLE' | 'BENCH' | 'DUO' | 'PEOPLE';
+/** De onde veio um preparo: a leitura do rival, um costume dele, o livro, o treino, o estilo, o banco ou uma dupla. RIVAL: o que eles treinaram. */
+export type PrepSource = 'STUDY' | 'HABIT' | 'BOOK' | 'TRAINING' | 'STYLE' | 'BENCH' | 'DUO' | 'PEOPLE' | 'RIVAL';
 /**
  * Quando ele vale. FORCE: o rival forçou a compra. AWP: a AWP deles está viva. PAUSE: round jogado logo depois de uma
- * pausa. FAKE e SPLIT: a jogada saiu. DEFEND: de CT, eles entrando. HIT_A e HIT_B: nossa entrada naquele bomb. Os
- * assuntos de MatchTopic valem enquanto a situação acontece.
+ * pausa. FAKE e SPLIT: a jogada saiu. DEFEND: de CT, eles entrando. HIT_A e HIT_B: nossa entrada naquele bomb. TRADED:
+ * a gente acabou de abater, e eles vêm vingar. Os assuntos de MatchTopic valem enquanto a situação acontece.
  */
-export type PrepWhen = 'ALWAYS' | Side | 'PISTOL' | 'FORCE' | 'AWP' | 'PAUSE' | 'FAKE' | 'SPLIT' | 'DEFEND' | 'HIT_A' | 'HIT_B' | MatchTopic;
+export type PrepWhen = 'ALWAYS' | Side | 'PISTOL' | 'FORCE' | 'AWP' | 'PAUSE' | 'FAKE' | 'SPLIT' | 'DEFEND' | 'HIT_A' | 'HIT_B' | 'TRADED' | MatchTopic;
 /** Uma coisa que o jogador fez antes da partida, com o momento em que ela aparece em campo. */
 export interface PrepCard {
   id: string;
@@ -541,6 +539,8 @@ export interface PrepCard {
   label: string;
   /** Vantagem por duelo já medida, no lugar da conta do pp. 0 = o efeito é contado em outra parte da partida. */
   logit?: number;
+  /** Ninguém estudou: a tela só mostra depois que aconteceu em campo. */
+  secret?: true;
   /** Rounds em que valeu e quantos deles foram ganhos. A partida preenche. */
   rounds?: number[];
   won?: number;

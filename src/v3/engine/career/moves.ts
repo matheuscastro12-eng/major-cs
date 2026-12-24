@@ -5,10 +5,11 @@ import { canStudyRival, hasStudied, studyRival } from './depth/playbook.ts';
 import { getWeeklySchedule, restDuty, setTrainingBlock } from './depth/staff.ts';
 import type { TrainingBlockKind } from './depth/types.ts';
 import { getDiary, MATCH_DAY, trainedDays } from './diary.ts';
-import { ASKED, PP_STRENGTH, prepStrength, rivalAsk, SHARP_FROM, sharpnessOf } from './prepCards.ts';
+import { prepStrength, rivalAsk, SHARP_FROM } from './prepCards.ts';
 import { TOPIC_BLOCK } from './review.ts';
 import { absWeek, getUserClub, startersOf, teamRatingParts, winProbability } from './shared.ts';
 import type { FmCareerState } from './types.ts';
+import { weekWorth } from './weekWorth.ts';
 
 /** `gain`: pontos de chance no mapa, quando dá para pôr em número. */
 export type PrepMove =
@@ -33,7 +34,7 @@ function askedTraining(state: FmCareerState): { topic: MatchTopic; block: Traini
   const { day, weekTraining } = getDiary(state);
   // Só quem estudou sabe o que o jogo deles pede.
   if (!opponent || !hasStudied(state, opponent.id) || day >= MATCH_DAY || state.lastMatchAbsWeek === absWeek(state)) return null;
-  const topic = rivalAsk(opponent);
+  const topic = rivalAsk(state, opponent);
   const block = TOPIC_BLOCK[topic];
   const { blocks } = getWeeklySchedule(state);
   const taken = state.workPlan?.schedule?.days ?? [];
@@ -46,7 +47,9 @@ function askedTraining(state: FmCareerState): { topic: MatchTopic; block: Traini
   // Folga é a última a sair da agenda, e a prometida não sai.
   const duty = restDuty(state);
   const spare = duty ? Math.max(0, duty.have - duty.promise.target) : left.length;
-  const open = left.filter((d) => blocks[d].kind !== block && !blocks[d].playerId);
+  // Primeiro os assuntos de um dia só: quem já tem dois dias marcados é o que mais rende.
+  const paired = (d: number) => Number(left.filter((x) => blocks[x].kind === blocks[d].kind).length >= SHARP_FROM);
+  const open = left.filter((d) => blocks[d].kind !== block && !blocks[d].playerId).sort((a, b) => paired(a) - paired(b) || a - b);
   const free = [...open.filter((d) => blocks[d].kind !== 'DESCANSO'), ...open.filter((d) => blocks[d].kind === 'DESCANSO').slice(0, spare)];
   return free.length >= need ? { topic, block, days: free.slice(0, need).sort((a, b) => a - b), done, booked: false } : null;
 }
@@ -63,10 +66,16 @@ export function prepMoves(state: FmCareerState, mapId: MapId): PrepMove[] {
   if (!opponent || state.liveMatch || state.lastMatchAbsWeek === absWeek(state)) return [];
   const { chance } = matchChance(state, opponent, mapId);
   const moves: Exclude<PrepMove, { kind: 'VETO' }>[] = [];
+  // Só a resposta entra no ganho do estudo: se o treino já feito vale o dobro, isso é o que o estudo conta.
   if (canStudyRival(state) && !hasStudied(state, opponent.id))
-    moves.push({ kind: 'STUDY', gain: pointsFor(chance, prepStrength(studyRival(state), opponent, mapId, false) - prepStrength(state, opponent, mapId, false)) });
+    moves.push({ kind: 'STUDY', gain: pointsFor(chance, prepStrength(studyRival(state), opponent, mapId, false, false) - prepStrength(state, opponent, mapId, false, false)) });
   const ask = askedTraining(state);
-  if (ask) moves.push({ kind: 'TRAIN', topic: ask.topic, block: ask.block, days: ask.days, booked: ask.booked, gain: pointsFor(chance, (sharpnessOf(SHARP_FROM) - sharpnessOf(ask.done)) * ASKED * PP_STRENGTH) });
+  const week = ask && weekWorth(state, mapId);
+  if (ask && week) {
+    // Marcado, vale o que os dias dele somam. Por marcar, o que a semana ganha com a troca, já sem o que sai da agenda.
+    const gain = ask.booked ? week.days.reduce((sum, d) => sum + (ask.days.includes(d.day) ? d.points : 0), 0) : weekWorth(trainAsked(state), mapId)!.points - week.points;
+    moves.push({ kind: 'TRAIN', topic: ask.topic, block: ask.block, days: ask.days, booked: ask.booked, gain });
+  }
   if (startersOf(getUserClub(state)).some((p) => p.fatigue > TIRED)) moves.push({ kind: 'REST', gain: pointsFor(chance, -teamRatingParts(state).fatigue) });
   return [...(state.veto.completed ? [] : [{ kind: 'VETO' as const }]), ...moves.sort((a, b) => b.gain - a.gain)];
 }
