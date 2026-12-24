@@ -14,6 +14,8 @@ import { fmHref } from "./fmRoutes";
 import { dayShort, effectRows, nickOf, outcomeText, refTitle, stopDetail } from "./fmText";
 import { mapName, moneyK } from "./fmWeek";
 import { isSale, mailPending } from "./overview";
+import StoryReader from "./story/StoryReader";
+import { choiceText, letterText } from "./story/storyText";
 import { useCompact } from "./useCompact";
 import type { FmWeek } from "./fmWeek";
 
@@ -47,6 +49,10 @@ const mailSubject = (s: F.FmCareerState, m: InboxMessage) => {
   return d && isSale(d) ? refTitle(s, d.ref) : td(m.subject);
 };
 const previewOf = (s: F.FmCareerState, m: InboxMessage) => {
+  if (m.story) {
+    const { reply, params } = m.story;
+    return reply && !reply.silent ? `${t("story.ui.you")}: ${choiceText(m.story, reply.choice, params)}` : letterText(m.story);
+  }
   const d = m.decisionId ? F.findDecision(s, m.decisionId) : undefined;
   if (!d || !isSale(d)) return td(m.answerSummary ?? m.body);
   return F.isPending(d) ? t("fm.note.sale", { amount: moneyK(d.ref.priceK), nick: nickOf(s, d.ref.playerId) }) : outcomeText(s, d);
@@ -324,7 +330,30 @@ function Reader({
     sale = linked && isSale(linked) ? linked : undefined,
     recall = m.pressId ? F.getDepth(s).press.find((p) => p.id === m.pressId)?.recall : undefined,
     // A carta que segura o dia: pela própria proposta ou pelo prazo da resposta.
-    stop = stops.find((x) => x.ref && (x.ref.kind === "SALE" ? x.ref.messageId === m.id : x.ref.kind === "MAIL" && x.ref.sourceId === m.id));
+    stop = stops.find((x) => x.ref && (x.ref.kind === "SALE" ? x.ref.messageId === m.id : x.ref.kind === "MAIL" && x.ref.sourceId === m.id)),
+    top = (
+      <>
+        {onBack && (
+          <button className="fm-back" onClick={onBack}>
+            <Icon name="Voltar" />{" "}{t("inbox.voltarALista")}</button>
+        )}
+        {stop && <StopLine s={s} stops={stops} stop={stop} halted={halted} />}
+      </>
+    ),
+    skip = stop?.ref?.kind === "MAIL" && F.getDecisionChoices(s, stop.id).includes("SKIP") && (
+      <button className="fm-choice" onClick={() => set(F.resolveDecision(s, stop.id, "SKIP").state)}>
+        {t("fm.event.skip")}
+      </button>
+    ),
+    profile = player && (
+      <a className="fm-goto" href={"#carreira/elenco/" + encodeURIComponent(player.id)}>{t("inbox.verJogador")}</a>
+    ),
+    next = onNext && <button className="fm-textlink" onClick={onNext}>{t("inbox.proximaMensagem")}</button>;
+  if (m.story)
+    return (
+      <StoryReader s={s} set={set} m={m} letter={m.story} top={top}
+        foot={<div className="fm-choices">{skip}{profile}<span className="st-pos">{next}<small>{position}</small></span></div>} />
+    );
   return (
     <article
       className="fm-reader"
@@ -333,11 +362,7 @@ function Reader({
       data-category={m.from}
     >
       <div className="fm-reader-scroll" tabIndex={0} aria-label={t("inbox.mensagem")}>
-        {onBack && (
-          <button className="fm-back" onClick={onBack}>
-            <Icon name="Voltar" />{" "}{t("inbox.voltarALista")}</button>
-        )}
-        {stop && <StopLine s={s} stops={stops} stop={stop} halted={halted} />}
+        {top}
         <div className="fm-letterhead">
           {player && !sale ? (
             <Portrait
@@ -394,22 +419,13 @@ function Reader({
               </button>
             ))}
           {sale && F.isPending(sale) && <FmSaleDecision s={s} set={set} d={sale} />}
-          {stop?.ref?.kind === "MAIL" && F.getDecisionChoices(s, stop.id).includes("SKIP") && (
-            <button className="fm-choice" onClick={() => set(F.resolveDecision(s, stop.id, "SKIP").state)}>
-              {t("fm.event.skip")}
-            </button>
-          )}
+          {skip}
           {link && !sale && (
             <a className="fm-goto" href={LINKS[link].href}>
               {td(LINKS[link].label)}
             </a>
           )}
-          {player && link !== "ELENCO" && (
-            <a
-              className="fm-goto"
-              href={"#carreira/elenco/" + encodeURIComponent(player.id)}
-            >{t("inbox.verJogador")}</a>
-          )}
+          {link !== "ELENCO" && profile}
           {m.playerId && !player && !sale && <small>{t("inbox.oJogadorJaDeixouOClube")}</small>}
         </div>
         <p className="fm-sr" aria-live="polite">
@@ -417,9 +433,7 @@ function Reader({
         </p>
         <footer className="fm-reader-foot">
           <small>{position}</small>
-          {onNext && (
-            <button className="fm-textlink" onClick={onNext}>{t("inbox.proximaMensagem")}</button>
-          )}
+          {next}
         </footer>
       </div>
     </article>

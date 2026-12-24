@@ -2,7 +2,7 @@
 import { getActiveTournamentForWeek, getCalendarWeek, SEASON_CALENDAR } from '../../data/tournaments.ts';
 import type { Tournament } from '../../data/tournaments.ts';
 import type { RealClub } from '../../data/realTeams.ts';
-import type { LiveMatchState, MapId } from '../../types.ts';
+import type { LiveMatchState } from '../../types.ts';
 import { clamp } from '../career.ts';
 import {
   answerInterview, buildCoverage, buildWorldRanking, createHltvPortal, expireInterviews, getStatLeaders, interviewTopicFor, isInField,
@@ -27,7 +27,7 @@ import type { PickemBoard, PickemWorld } from '../immersion/pickemBoard.ts';
 import { computeHltvPostMatchSummary, getOpponentScore, getUserScore } from '../liveMatch.ts';
 import { advanceBoardWeek, createBoardroom, isSplitStart, orgMoraleShift, recordBoardMatch, reviewBoardMonth } from './board.ts';
 import {
-  clubMetaEdge, createDemoRoom, createLegacyStaff, createMeta, expireComms, getActiveCounter, leakComms, legacyCoachSkill, maybeLeakComms,
+  clubMetaEdge, createDemoRoom, createLegacyStaff, createMeta, expireComms, leakComms, legacyCoachSkill, maybeLeakComms,
   rollMetaPatch, tacticalMetaEdge, trackAlumni,
 } from './depthMechanics.ts';
 import { shiftRivalry } from './depth/press.ts';
@@ -147,26 +147,9 @@ export const livingMoraleShift = (state: FmCareerState) => pressureMoraleShift(s
 /** Força além do elenco: técnico ex-jogador e fundamento que o patch valoriza. */
 export const livingSkillBonus = (state: FmCareerState) => legacyCoachSkill(state) + tacticalMetaEdge(state);
 
-/** O mesmo, na conta de quem simula: soma o meta dos dois elencos, a contra-tática e a pressão de fora. */
-export function livingStrengthGap(state: FmCareerState, opponent: RealClub, mapId: MapId): number {
-  const { current } = state.meta;
-  return livingSkillBonus(state) + clubMetaEdge(getUserClub(state), current) - clubMetaEdge(opponent, current)
-    + (getActiveCounter(state, opponent.id, mapId)?.bonusPct ?? 0) * 0.25 + livingMoraleShift(state) * 0.04;
-}
-
-const MAX_PREP_BONUS = 14;
-
-/** Anti-strat e contra-tática na mesma prancheta. undefined quando não há nada ensaiado. */
-export function combinePrep(
-  state: FmCareerState, opponentId: string, mapId: MapId, antiStrat: { label: string; bonusPct: number } | undefined,
-): { label: string; bonus: number } | undefined {
-  const counter = getActiveCounter(state, opponentId, mapId);
-  if (!counter) return antiStrat && { label: antiStrat.label, bonus: antiStrat.bonusPct };
-  return {
-    label: [antiStrat?.label, counter.vice.counterLabel].filter(Boolean).join(' + '),
-    bonus: Math.round(Math.min(MAX_PREP_BONUS, (antiStrat?.bonusPct ?? 0) + counter.bonusPct) * 10) / 10,
-  };
-}
+/** O que o patch dá aos dois elencos, em pontos de força. */
+export const metaStrengthGap = (state: FmCareerState, opponent: RealClub): number =>
+  clubMetaEdge(getUserClub(state), state.meta.current) - clubMetaEdge(opponent, state.meta.current);
 
 /** Palpite do mundo para a partida: só o que é público, sem o que foi descoberto na demo. */
 function matchPickem(state: FmCareerState, opponent: RealClub, crowdSize: number): MatchPickem {
