@@ -3485,6 +3485,8 @@ const catalog: Catalog = {
   "data.comms.nariz": "La direction a tiqué sur la note. Pas l'effectif.",
   "app.on": "activé",
   "app.off": "coupé",
+  "app.voltarPara": "Retour : {name}",
+  "app.paginaInteira": "Ouvrir la page entière",
   "fm.day.sat": "Sam",
   "fm.day.sun": "Dim",
   "fm.day.full.mon": "lundi",

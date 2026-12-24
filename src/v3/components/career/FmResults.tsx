@@ -5,7 +5,7 @@ import FmMapRates from "./FmMapRates";
 import { FormMark } from "./FormMark";
 import { mapName } from "./fmWeek";
 import type { FmWeek } from "./fmWeek";
-import { fmHref } from "./fmRoutes";
+import { fmHref, RIVAL } from "./fmRoutes";
 import { clubOf, dayFull, dayShort, signed } from "./fmText";
 
 /** As cinco últimas do registro. Scrim e rodada resumida ficam fora. */
@@ -56,7 +56,7 @@ export default function FmResults({ s, w }: { s: F.FmCareerState; w: FmWeek }) {
               ? t("fm.overview.opener", { day: dayFull(F.MATCH_DAY), tag: w.opponent.tag })
               : t("fm.overview.noMatches")}
           </p>
-          <a className="fm-outline" href={w.opponent ? "#carreira/sala" : "#carreira/calendario"}>
+          <a className="fm-outline" href={w.opponent ? fmHref("sala", RIVAL) : "#carreira/calendario"}>
             {w.opponent ? t("fm.overview.study", { tag: w.opponent.tag }) : t("career.verAgenda")}
           </a>
         </div>

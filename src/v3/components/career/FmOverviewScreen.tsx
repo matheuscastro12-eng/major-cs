@@ -11,7 +11,7 @@ import FmLineup from "./FmLineup";
 import { FormMark } from "./FormMark";
 import FmPriorityInbox from "./FmPriorityInbox";
 import FmResults from "./FmResults";
-import { fmHref, stopHref } from "./fmRoutes";
+import { fmHref, RIVAL, stopHref } from "./fmRoutes";
 import FmTournamentSummary from "./FmTournamentSummary";
 import { dayFull, signed, stopDetail, stopTitle } from "./fmText";
 import { mapName } from "./fmWeek";
@@ -73,7 +73,7 @@ function Today({ s, w, view }: { s: F.FmCareerState; w: FmWeek; view: AdvanceVie
             : kind === "TRAIN"
               ? { title: fixtureLine, note: t("fm.overview.agenda", { map }), href: fmHref("tatica", w.mapId, "treino"), verb: t("fm.overview.prepareMap", { map }) }
               : kind === "STUDY"
-                ? { title: fixtureLine, note: t("fm.overview.ready"), href: "#carreira/sala", verb: t("fm.overview.study", { tag }) }
+                ? { title: fixtureLine, note: t("fm.overview.ready"), href: fmHref("sala", RIVAL), verb: t("fm.overview.study", { tag }) }
                 : {
                     title: t("fm.overview.noFixture"),
                     note: next ? t("fm.overview.window", { name: next.event.name, week: next.week }) : "",

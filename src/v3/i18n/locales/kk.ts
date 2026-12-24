@@ -3485,6 +3485,8 @@ const catalog: Catalog = {
   "data.comms.nariz": "Басшылық шотқа мұрнын шүйірді. Құрам олай емес.",
   "app.on": "қосулы",
   "app.off": "өшірулі",
+  "app.voltarPara": "Артқа: {name}",
+  "app.paginaInteira": "Толық бетті ашу",
   "fm.day.sat": "Сб",
   "fm.day.sun": "Жс",
   "fm.day.full.mon": "дүйсенбі",
