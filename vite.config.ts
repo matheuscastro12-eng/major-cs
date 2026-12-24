@@ -16,9 +16,19 @@ const linkCard: Plugin = {
     .replace('</title>', alpha ? '</title>\n    <meta name="robots" content="noindex" />' : '</title>'),
 }
 
-/** Folha de estilo no <head> segura o primeiro quadro até baixar. Depois da abertura, ela só segura o jogo. */
+/**
+ * Folha de estilo no <head> segura o primeiro quadro até baixar. Depois da abertura, ela só segura o jogo.
+ * A da partida chega depois, e o Vite a põe no fim do <head>: ficaria antes da geral e perderia todo empate de regra
+ * (barra de vida sem cor, minimapa menor). Por isso ela vai para o fim do <body>.
+ */
 const openFirst: Plugin = {
   name: 'abertura-antes-do-css',
+  transform(code, id) {
+    if (!id.includes('vite/preload-helper')) return
+    const late = code.replace('document.head.appendChild(', 'document.body.appendChild(')
+    if (late === code) this.error('O Vite mudou como põe as folhas na página. Confira a ordem das folhas de estilo no build.')
+    return { code: late, map: null }
+  },
   transformIndexHtml: {
     order: 'post',
     handler(html) {
