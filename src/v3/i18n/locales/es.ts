@@ -3485,6 +3485,8 @@ const catalog: Catalog = {
   "data.comms.nariz": "La directiva torció el gesto con la cuenta. La plantilla, no.",
   "app.on": "sí",
   "app.off": "no",
+  "app.voltarPara": "Volver a {name}",
+  "app.paginaInteira": "Abrir página completa",
   "fm.day.sat": "Sáb",
   "fm.day.sun": "Dom",
   "fm.day.full.mon": "lunes",

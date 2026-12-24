@@ -3,7 +3,7 @@ import { formatNumber, t, td, tk } from "../../i18n";
 import type { TranslationKey } from "../../i18n";
 import * as F from "../../engine/career/fmCareer";
 import type { DecisionChoice, FmStop } from "../../engine/career/fmCareer";
-import type { DecisionRef, FmDecision, FmDiaryNote } from "../../engine/career/types";
+import type { DecisionRef, FmDecision, FmDiaryNote, InboxMessage } from "../../engine/career/types";
 import { MAJOR_FIELD, SEASON_CALENDAR } from "../../data/tournaments";
 import { mapDisplayName } from "../../engine/simulation";
 import type { MapId, MatchTopic } from "../../types";
@@ -163,6 +163,11 @@ export function refTitle(s: F.FmCareerState, ref: DecisionRef): string {
     case "BOARD":
       return t("fm.event.board");
   }
+}
+/** A proposta guarda só a referência: o assunto da carta sai no idioma de agora. */
+export function mailSubject(s: F.FmCareerState, m: InboxMessage): string {
+  const ref = m.decisionId ? F.findDecision(s, m.decisionId)?.ref : undefined;
+  return ref?.kind === "SALE" ? refTitle(s, ref) : td(m.subject);
 }
 export const stopTitle = (s: F.FmCareerState, stop: Pick<FmStop, "kind" | "ref">) =>
   stop.ref ? refTitle(s, stop.ref) : stop.kind === "LINEUP" ? t("fm.event.lineup") : stopLabel(s, stop);

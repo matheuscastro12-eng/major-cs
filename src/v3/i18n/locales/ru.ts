@@ -3485,6 +3485,8 @@ const catalog: Catalog = {
   "data.comms.nariz": "Руководство поморщилось от счёта. Состав — нет.",
   "app.on": "вкл.",
   "app.off": "выкл.",
+  "app.voltarPara": "Назад: {name}",
+  "app.paginaInteira": "Открыть на всю страницу",
   "fm.day.sat": "Сб",
   "fm.day.sun": "Вс",
   "fm.day.full.mon": "понедельник",

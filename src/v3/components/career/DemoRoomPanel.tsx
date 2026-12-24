@@ -115,7 +115,7 @@ function Patch({ s }: { s: F.FmCareerState }) {
     </section>
   );
 }
-function Comms({ s, set, focusId = "" }: Props & { focusId?: string }) {
+export function Comms({ s, set, focusId = "" }: Props & { focusId?: string }) {
   const { t } = useI18n();
   // O caso pedido pelo endereço vem primeiro, mesmo fora do recorte.
   const list = [...s.comms].sort((a, b) => Number(b.id === focusId) - Number(a.id === focusId));

@@ -3485,6 +3485,8 @@ const catalog: Catalog = {
   "data.comms.nariz": "A direção torceu o nariz à conta. O plantel, não.",
   "app.on": "ativo",
   "app.off": "mudo",
+  "app.voltarPara": "Voltar a {name}",
+  "app.paginaInteira": "Abrir página inteira",
   "fm.day.sat": "Sáb",
   "fm.day.sun": "Dom",
   "fm.day.full.mon": "segunda",

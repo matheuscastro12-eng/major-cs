@@ -1,0 +1,44 @@
+// O nome de cada endereço da carreira, para o botão que leva de volta a ele.
+import type { TranslationKey } from "../../i18n";
+import { t, td, tk } from "../../i18n";
+import * as F from "../../engine/career/fmCareer";
+import { parseFmHash, RIVAL } from "./fmRoutes";
+import type { PageId } from "./fmRoutes";
+import { mailSubject } from "./fmText";
+
+/** O mesmo nome no menu e no caminho de volta. */
+export const PAGE_NAME: Record<PageId, TranslationKey> = {
+  hub: tk("fm.overview.title"),
+  inbox: tk("career.caixaDeEntrada"),
+  calendario: tk("career.calendario"),
+  elenco: tk("career.elenco"),
+  tatica: tk("career.taticaMapPool"),
+  sala: tk("career.salaDeDemo"),
+  vestiario: tk("career.vestiario"),
+  staff: tk("career.comissaoEAgenda"),
+  mercado: tk("career.mercado"),
+  olheiros: tk("career.olheiros"),
+  diretoria: tk("career.diretoriaFinancas"),
+  hltv: tk("career.hltvTorneios"),
+};
+
+export function pageName(s: F.FmCareerState, hash: string): string {
+  const { page, view, sub } = parseFmHash(hash);
+  if (view === "torneio") return td(F.getCompetitionView(s, sub)?.name ?? t("hltv.torneios"));
+  if (view === "resultado") {
+    const m = s.matchHistory.find((x) => x.id === sub);
+    return m ? `${F.getUserClub(s).tag} ${m.scoreUser}–${m.scoreOpponent} ${m.opponentName}` : t("fm.record.title");
+  }
+  if (view === "pre-jogo") return t("fm.match.preview");
+  if (page === "elenco" || page === "mercado") {
+    const nick = F.findPlayer(s, sub)?.player.nick ?? s.academy.find((p) => p.id === sub)?.nick;
+    if (nick) return nick;
+  }
+  if (page === "inbox") {
+    const mail = s.inbox.find((m) => m.id === sub);
+    if (mail) return mailSubject(s, mail);
+  }
+  if (page === "sala" && sub === RIVAL) return F.getNextFmOpponent(s)?.name ?? t(PAGE_NAME.sala);
+  if (page === "hltv" && sub === "celular") return t("backstage.celularDeBastidor");
+  return t(PAGE_NAME[page]);
+}

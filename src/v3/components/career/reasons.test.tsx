@@ -4,7 +4,6 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { career, patch, pass, quiet, rich, stage, starters } from "../../engine/career/depth/testKit";
 import * as F from "../../engine/career/fmCareer";
 import { getLocale, LOCALES, setLocale, t } from "../../i18n";
-import RosterScreen from "../RosterScreen";
 import BoardFinancePanel from "./BoardFinancePanel";
 import { Deals } from "./Deals";
 import DemoRoomPanel from "./DemoRoomPanel";
@@ -12,6 +11,7 @@ import FmDecisionFocus from "./FmDecisionFocus";
 import { atStop, fmHref, itemMissing, parseFmHash, stopHref } from "./fmRoutes";
 import { decimal, mapName, moneyK, weekOf } from "./fmWeek";
 import Dossier from "./market/Dossier";
+import PlayerFile from "./PlayerFile";
 import RestWord from "./RestWord";
 import StaffSchedulePanel from "./StaffSchedulePanel";
 import StoryReader from "./story/StoryReader";
@@ -72,7 +72,7 @@ describe("colocar à venda", () => {
     [one, two] = starters(s0),
     // Assinou livre nesta semana, e ainda não jogou.
     s = patch(s0, { ties: { [one.id]: { paidK: 0, absWeek: F.absWeek(s0), series: 0 } } });
-  const sheet = (x: F.FmCareerState, id: string) => renderToStaticMarkup(<RosterScreen s={x} set={noop} focusId={id} />);
+  const sheet = (x: F.FmCareerState, id: string) => renderToStaticMarkup(<PlayerFile s={x} set={noop} id={id} />);
   const button = () => `<button disabled="">${t("roster.vitrine")}</button>`;
 
   it("quem veio sem custo mostra o botão apagado, com a razão", () => {
@@ -138,7 +138,7 @@ describe("a folga prometida", () => {
 
   it("a parada abre na agenda e diz o que cada saída custa", () => {
     const href = stopHref(monday, stop);
-    expect([href, itemMissing(monday, parseFmHash(href)), atStop(monday, stop, href)]).toEqual([fmHref("staff"), false, true]);
+    expect([href, itemMissing(monday, parseFmHash(href)), atStop(monday, stop, href)]).toEqual([fmHref("staff", "folga"), false, true]);
     for (const { code } of LOCALES) {
       setLocale(code);
       const page = focus();

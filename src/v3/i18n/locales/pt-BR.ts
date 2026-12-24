@@ -3484,6 +3484,8 @@ export default {
   "data.comms.nariz": "A diretoria torceu o nariz para a conta. O elenco, não.",
   "app.on": "ativo",
   "app.off": "mudo",
+  "app.voltarPara": "Voltar para {name}",
+  "app.paginaInteira": "Abrir página inteira",
   "fm.day.sat": "Sáb",
   "fm.day.sun": "Dom",
   "fm.day.full.mon": "segunda",

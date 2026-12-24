@@ -3485,6 +3485,8 @@ const catalog: Catalog = {
   "data.comms.nariz": "The board frowned at the bill. The squad didn't.",
   "app.on": "on",
   "app.off": "off",
+  "app.voltarPara": "Back to {name}",
+  "app.paginaInteira": "Open full page",
   "fm.day.sat": "Sat",
   "fm.day.sun": "Sun",
   "fm.day.full.mon": "Monday",

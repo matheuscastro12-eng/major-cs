@@ -3485,6 +3485,8 @@ const catalog: Catalog = {
   "data.comms.nariz": "フロントは請求書に顔をしかめた。選手たちは違った。",
   "app.on": "オン",
   "app.off": "オフ",
+  "app.voltarPara": "{name}に戻る",
+  "app.paginaInteira": "ページ全体で開く",
   "fm.day.sat": "土",
   "fm.day.sun": "日",
   "fm.day.full.mon": "月曜",

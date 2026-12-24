@@ -5,7 +5,8 @@ import Portrait from "../PlayerJerseyPortrait";
 import { afterExit } from "../motion/afterExit";
 import { SaleEffects } from "./deal/Effect";
 import { wishText } from "./deal/dealText";
-import { fmHref, goTo } from "./fmRoutes";
+import { go } from "../motion/screen";
+import { fmHref } from "./fmRoutes";
 import { clubOf, dayFull, findPlayer, outcomeText, signed } from "./fmText";
 import { decimal, moneyK } from "./fmWeek";
 import type { SaleDecision } from "./overview";
@@ -106,10 +107,9 @@ export default function FmSaleDecision({
       {table && (
         <button
           className="fm-choice"
-          onClick={() => {
+          onClick={() => go(fmHref("mercado", table.id), () => {
             if (talk !== s) set(talk);
-            goTo(fmHref("mercado", table.id));
-          }}
+          })}
         >
           <span>{t(talking ? "mesa.sitAgain" : "fm.offer.haggle")}</span>
           <small>{t("fm.offer.haggleNote")}</small>

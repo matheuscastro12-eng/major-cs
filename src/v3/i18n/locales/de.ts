@@ -3485,6 +3485,8 @@ const catalog: Catalog = {
   "data.comms.nariz": "Der Vorstand rümpfte über die Rechnung die Nase. Der Kader nicht.",
   "app.on": "an",
   "app.off": "aus",
+  "app.voltarPara": "Zurück zu {name}",
+  "app.paginaInteira": "Ganze Seite öffnen",
   "fm.day.sat": "Sa",
   "fm.day.sun": "So",
   "fm.day.full.mon": "Montag",

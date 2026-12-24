@@ -3485,6 +3485,8 @@ const catalog: Catalog = {
   "data.comms.nariz": "管理层对账单皱了眉。队员们可没有。",
   "app.on": "开",
   "app.off": "关",
+  "app.voltarPara": "返回{name}",
+  "app.paginaInteira": "打开完整页面",
   "fm.day.sat": "周六",
   "fm.day.sun": "周日",
   "fm.day.full.mon": "周一",

@@ -3,10 +3,11 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { t } from "../../i18n";
 import * as F from "../../engine/career/fmCareer";
 import type { FmStop } from "../../engine/career/fmCareer";
-import { go } from "../motion/screen";
+import { front, spot, watchSpot } from "../motion/over";
+import { go, shut } from "../motion/screen";
 import { ms, token } from "../motion/tokens";
 import { AdvanceController } from "./advanceController";
-import { atStop, parseFmHash, sameRoute, stopHref } from "./fmRoutes";
+import { atStop, sameRoute, stopHref } from "./fmRoutes";
 import { mapName } from "./fmWeek";
 import { dayFull, dayWeek, stopLabel } from "./fmText";
 import type { ManagerSave, SaveStatus } from "./managerSave";
@@ -21,10 +22,10 @@ export interface FmCommand {
   stop?: FmStop;
 }
 
-/** Verbo e sublinha saem do save e da rota. A mesma conta alimenta clique e Espaço. */
+/** Verbo e sublinha saem do save e do que está aberto: a página e, se houver, o assunto por cima dela. Clique e Espaço usam a mesma conta. */
 export function commandOf(
   s: F.FmCareerState,
-  hash: string,
+  open: { page: string; over: string },
   view: Pick<AdvanceView, "running" | "halt">,
   status: SaveStatus,
 ): FmCommand {
@@ -42,7 +43,7 @@ export function commandOf(
           ? t("fm.advance.resume", { day: dayFull(F.getDiary(s).day) })
           : t("fm.advance.until"),
     };
-  const here = atStop(s, stop, hash);
+  const here = [open.over, open.page].some((hash) => !!hash && atStop(s, stop, hash));
   if (stop.kind === "LIVE")
     return {
       kind: "LIVE",
@@ -64,7 +65,8 @@ export function commandOf(
     : { kind: "RESOLVE", verb: t("fm.advance.resolve"), sub: stopLabel(s, stop), stop };
 }
 
-const dialogOpen = () => !!document.querySelector("dialog[open], :popover-open");
+/** A gaveta não conta: o comando da semana segue valendo com ela aberta. */
+const dialogOpen = () => !!document.querySelector("dialog[open]:not(.peek), :popover-open");
 const blocked = () => document.hidden || dialogOpen();
 /** Elementos que já usam Espaço. */
 const KEYED =
@@ -72,7 +74,7 @@ const KEYED =
 
 /** A decisão já estava na tela: as respostas acenam, para o clique ter efeito. O foco fica no título, e Espaço repetido não responde nada. */
 function beckon() {
-  const list = document.querySelector("[data-fm-answers]");
+  const list = front().querySelector("[data-fm-answers]");
   if (!list) return;
   list.scrollIntoView({ block: "nearest" });
   const rest = { opacity: 1, translate: "0 0" };
@@ -84,46 +86,42 @@ function beckon() {
 export function useAdvanceController(
   save: ManagerSave,
   s: F.FmCareerState,
+  /** Endereço da página. O que abre por cima dela não redesenha a tela. */
   hash: string,
   status: SaveStatus,
   /** Abre a partida desta tela, com as perguntas que ela pedir. */
   onPlay: () => void,
 ) {
-  /** Rolagem e tela de onde saiu o último salto. */
-  const origin = useRef<{ hash: string; top: number } | null>(null),
-    jumped = useRef(""),
+  /** Para onde foi o último salto. */
+  const jumped = useRef(""),
     wantFocus = useRef<"" | "TITLE" | "ANSWERS">(""),
     [tick, bump] = useState(0);
   const jump = useCallback((href: string, to: "TITLE" | "ANSWERS" = "TITLE") => {
+    const { page, over } = spot(),
+      here = over || page;
     wantFocus.current = to;
-    if (sameRoute(location.hash, href) && href !== "#carreira/partida") {
-      bump((n) => n + 1);
-      return;
-    }
-    if (jumped.current && location.hash === jumped.current) {
-      // Segundo salto da mesma fila: Voltar continua levando à tela de origem.
-      history.replaceState(null, "", href);
+    if (!sameRoute(here, href)) {
+      // Segundo salto da mesma fila entra no lugar do primeiro, e a parada entra no lugar do que estava por cima:
+      // Voltar continua levando à tela de origem.
+      const again = !!over || here === jumped.current;
       jumped.current = href;
-      window.dispatchEvent(new HashChangeEvent("hashchange"));
-      return;
+      go(href, undefined, again);
+      // Aberto por cima, o título já recebeu o foco. Página nova recebe pelo efeito abaixo.
+      if (spot().over) wantFocus.current = "";
+      if (spot().over || spot().page !== page) return;
     }
-    origin.current = {
-      hash: location.hash,
-      top: document.getElementById("fm-work")?.scrollTop ?? 0,
-    };
-    jumped.current = href;
-    location.hash = href;
+    bump((n) => n + 1);
   }, []);
   const [ctl] = useState(
       () => new AdvanceController(save, () => {}, blocked),
     ),
-    view = useSyncExternalStore(ctl.subscribe, ctl.read, ctl.read),
-    command = commandOf(s, hash, view, status);
+    view = useSyncExternalStore(ctl.subscribe, ctl.read, ctl.read);
 
   useEffect(() => ctl.connect((stop, state) => jump(stopHref(state, stop))), [ctl, jump]);
   useEffect(() => () => ctl.reset(), [ctl]);
-  // Trocou de tela por conta própria: o tempo espera.
+  // Trocou de tela ou abriu um assunto por conta própria: o tempo espera. Fechar o assunto não para nada.
   useEffect(() => ctl.pause(), [ctl, hash]);
+  useEffect(() => watchSpot(() => spot().over && ctl.pause()), [ctl]);
   // Outra carreira no mesmo navegador não herda o registro da anterior.
   useEffect(() => ctl.reset(), [ctl, s.userClubId]);
   useEffect(() => {
@@ -132,18 +130,15 @@ export function useAdvanceController(
     return () => document.removeEventListener("visibilitychange", on);
   }, [ctl]);
 
-  // A rolagem é do painel central. Depois de um salto, o foco vai ao título da decisão.
+  // Depois de um salto, o foco vai ao título da decisão.
   useEffect(() => {
-    const pane = document.getElementById("fm-work"),
-      back = origin.current?.hash === hash ? origin.current.top : 0;
-    if (!wantFocus.current) pane?.scrollTo(0, back);
     const frame = requestAnimationFrame(() => {
       const want = wantFocus.current;
       if (!want) return;
       wantFocus.current = "";
-      const title = document.querySelector<HTMLElement>("[data-fm-focus]");
+      const title = front().querySelector<HTMLElement>("[data-fm-focus]");
       if (!title) return;
-      pane?.scrollTo(0, 0);
+      title.closest(".fm-work")?.scrollTo(0, 0);
       title.focus({ preventScroll: true });
       title.scrollIntoView({ block: "nearest" });
       if (want === "ANSWERS") beckon();
@@ -151,8 +146,12 @@ export function useAdvanceController(
     return () => cancelAnimationFrame(frame);
   }, [hash, tick]);
 
+  const command = (over: string) => commandOf(s, { page: hash, over }, view, status);
   const run = (byKey = false) => {
-    switch (command.kind) {
+    const { kind, stop } = command(spot().over);
+    // A decisão se resolve por cima da página. Todo o resto acontece nela: a gaveta sai da frente.
+    if (kind !== "FOCUS" && kind !== "RESOLVE") shut();
+    switch (kind) {
       case "RETRY":
         if (status === "CONFLICT")
           document.querySelector<HTMLElement>(".fm-save-alert button")?.focus();
@@ -162,18 +161,18 @@ export function useAdvanceController(
         return ctl.pause();
       case "PLAY":
         // Tecla solta nunca abre a partida: só leva à preparação.
-        if (byKey) jump(location.hash);
+        if (byKey) jump(hash);
         else onPlay();
         return;
       case "LIVE":
         go("#carreira/partida");
         return;
       case "FOCUS":
-        return jump(stopHref(s, command.stop!), "ANSWERS");
+        return jump(stopHref(s, stop!), "ANSWERS");
       case "ADVANCE":
         return ctl.start();
       default:
-        return jump(stopHref(s, command.stop!));
+        return jump(stopHref(s, stop!));
     }
   };
   const latest = useRef(run);
@@ -207,6 +206,6 @@ export function useAdvanceController(
       window.removeEventListener("keyup", up);
     };
   }, [ctl]);
-  return { command, run, view, jump, route: parseFmHash(hash), pause: ctl.pause };
+  return { command, run, view, pause: ctl.pause };
 }
 export type Advance = ReturnType<typeof useAdvanceController>;
