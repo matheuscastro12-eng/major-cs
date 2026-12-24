@@ -52,7 +52,7 @@ function Moved({ rows, fresh, points = 0 }: { rows: S.SoloReceiptRow[]; fresh: b
           <dt>{gaugeName(r)}</dt>
           <dd>
             {fresh && r.from !== undefined ? (
-              <NumberShift value={r.to} from={r.from} digits={digitsOf(r)} format={(n) => gaugeText(r, n)} good={fallsGood(r.gauge) ? "down" : "up"} rank={r.gauge === "RANKING"} delay={i * 50} />
+              <NumberShift value={r.to} from={r.from} digits={digitsOf(r)} format={(n) => gaugeText(r, n)} good={r.gauge !== "RANKING" && fallsGood(r.gauge) ? "down" : "up"} rank={r.gauge === "RANKING"} delay={i * 50} />
             ) : (
               <>
                 {gaugeText(r, r.to)}
@@ -119,54 +119,53 @@ export default function SoloReceipts({ s, list, empty }: { s: S.SoloCareerState;
 /** Já estava dado antes da semana do atleta: aparece na chance, e não no que ele levou para o jogo. */
 const GIVEN: S.SoloChanceKey[] = ["TIMES", "MAPA", "DELES"];
 
-/** A chance antes do jogo e o que o atleta pôs nela. Treino que entrou em campo diz em quantos rounds deu certo. */
-function Work({ r }: { r: S.SoloReceipt }) {
+/** A chance antes do jogo e o que o atleta pôs nela. Treino que só vale em parte dos rounds diz em quantos deu certo. */
+function Work({ r, rounds }: { r: S.SoloReceipt; rounds: number }) {
   const { t } = useI18n();
   const mine = (r.work ?? []).filter((w) => !GIVEN.includes(w.key));
   return r.odds !== undefined && (
-    <div className="rc-work">
-      <p>{t("solo.rc.odds", { pct: formatPercent(r.odds) })}</p>
-      {mine.length > 0 && (
-        <ul aria-label={t("solo.rc.work")}>
-          {mine.map((w) => (
-            <li key={w.key} data-bad={w.points < 0 || undefined}>
-              <b>{signedPoints(w.points)}</b> {partName(w.key)}
-              {!!w.total && <small>{t("solo.rc.rounds", { won: w.won ?? 0, total: w.total })}</small>}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+    <>
+      <span>{t("solo.rc.odds", { pct: formatPercent(r.odds) })}</span>
+      {mine.map((w) => (
+        <span key={w.key} className="rc-work" data-bad={w.points < 0 || undefined}>
+          <b>{signedPoints(w.points)}</b> {partName(w.key)}
+          {!!w.total && w.total < rounds && <small>{t("solo.rc.rounds", { won: w.won ?? 0, total: w.total })}</small>}
+        </span>
+      ))}
+    </>
   );
 }
 
-/** A última partida: placar, rating, o que mexeu e de onde veio cada parcela. */
-export function SoloMatchReceipt({ s, r }: { s: S.SoloCareerState; r: S.SoloReceipt }) {
+/**
+ * A última partida. Fechada, uma linha: placar, rating e o que o atleta levou para o jogo. Aberta, o que mexeu e de
+ * onde veio cada parcela. Quem acabou de jogar já encontra aberta.
+ */
+export function SoloMatchReceipt({ s, r, open }: { s: S.SoloCareerState; r: S.SoloReceipt; open: boolean }) {
   const { t } = useI18n();
   const fresh = useFresh(`${s.seed}-${r.n}`),
     m = s.history.find((h) => h.id === r.matchId);
   if (!m) return null;
   const won = m.result === "V";
   return (
-    <section className="solo-match" data-tone={won ? "good" : "bad"}>
-      <div className="solo-match-head">
-        <div>
+    <details className="solo-match" data-tone={won ? "good" : "bad"} open={open}>
+      <summary>
+        <span>
           <small>{[td(m.fixture.tournamentName), mapName(m.mapId), ...(m.playedLive ? [] : [t("solo.rc.simulated")])].join(" · ")}</small>
-          <h2>{t(won ? "solo.rc.won" : "solo.rc.lost", { us: m.scoreUser, them: m.scoreOpponent, name: td(m.fixture.opponentName) })}</h2>
+          <strong>{t(won ? "solo.rc.won" : "solo.rc.lost", { us: m.scoreUser, them: m.scoreOpponent, name: td(m.fixture.opponentName) })}</strong>
+          <span className="solo-match-work"><Work r={r} rounds={m.scoreUser + m.scoreOpponent} /></span>
+        </span>
+        <b>
+          {formatDecimal(m.rating, 2)} <small>{t("solo.rc.rating")}</small>
+        </b>
+      </summary>
+      <div>
+        <div>
           <p>
             {t("solo.rc.line", { kills: m.kills, deaths: m.deaths, adr: formatDecimal(m.adr, 1) })}
             {m.mvp && ` · ${t("solo.rc.mvp")}`}
           </p>
-        </div>
-        <b>
-          {formatDecimal(m.rating, 2)} <small>{t("solo.rc.rating")}</small>
-        </b>
-      </div>
-      <div className="solo-match-body">
-        <div>
           <Moved rows={r.rows} fresh={fresh} />
           <Notes list={r.notes} />
-          <Work r={r} />
         </div>
         {!!r.causes?.length && (
           <ul className="rc-causes" aria-label={t("solo.rc.why")}>
@@ -179,6 +178,6 @@ export function SoloMatchReceipt({ s, r }: { s: S.SoloCareerState; r: S.SoloRece
           </ul>
         )}
       </div>
-    </section>
+    </details>
   );
 }
