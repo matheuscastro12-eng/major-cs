@@ -6,6 +6,7 @@ import type { LiveMatchState, MapMeta } from '../../types.ts';
 import {
   applyLiveQuickCall, createLiveMatchFromLineups, getOpponentScore, getPlanSite, getUserScore, startNextRound, tickLiveMatch, WEAPONS,
 } from '../liveMatch.ts';
+import { isMapOver, swapsBy } from '../overtime.ts';
 import { createProfile, recordMatchToProfile } from '../profile.ts';
 import { formSwing, tradeChance } from '../roleplay.ts';
 import type { SaveStorage } from '../storage.ts';
@@ -962,17 +963,17 @@ describe('servidor PvP', () => {
     expect(a.log.filter((m) => m.type === 'TIMEOUT_START').length).toBe(2);
     expect(ra.won).toBe(!rb.won);
     expect([ra.scoreYou, ra.scoreOpponent]).toEqual([rb.scoreOpponent, rb.scoreYou]);
-    expect(Math.max(ra.scoreYou, ra.scoreOpponent)).toBe(13);
+    // O servidor sorteia a partida, e ela pode ir para a prorrogação.
+    expect(isMapOver(ra.scoreYou, ra.scoreOpponent)).toBe(true);
     expect(ra.eloDelta + rb.eloDelta).toBe(0);
     expect(ra.summary!.players).toHaveLength(10);
     expect(ra.summary!.mvp.nick).toBe(rb.summary!.mvp.nick);
     expect(ra.forfeit).toBe(false);
     const applied = applyOnlineResult(club(1), ra).state;
     expect(applied.elo).toBe(1000 + ra.eloDelta);
-    // A troca de lado aconteceu depois do round 12.
     const sides = a.log.flatMap((m) => (m.type === 'FREEZE_START' ? [[m.round, m.side] as const] : []));
     const first = sides[0][1];
-    for (const [round, side] of sides) expect(side === first).toBe(round <= 12);
+    for (const [round, side] of sides) expect(side === first).toBe(swapsBy(round) % 2 === 0);
   }, LIMIT);
 
   it('queda pausa a partida, a chave traz o jogador de volta e a ausência longa perde', async (t) => {
