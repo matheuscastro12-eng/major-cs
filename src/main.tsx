@@ -1,6 +1,8 @@
+/* eslint-disable react-refresh/only-export-components -- ponto de entrada: mudou aqui, a página recarrega */
 import { StrictMode, lazy, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import { isDesktopLauncherMode } from './desktop/tauriBridge.ts'
+import { noteTrouble, watchTrouble } from './v3/components/report/trouble.ts'
 import { openLocale } from './v3/i18n/core.ts'
 import App from './App.tsx'
 import Opened from './Opened.tsx'
@@ -17,6 +19,11 @@ const start = () =>
       reportError(error)
       dispatchEvent(new Event('rtm:fail'))
     },
+    // Alguma tela segurou o erro e mostrou o aviso dela: o relato ainda precisa dele.
+    onCaughtError: (error) => {
+      console.error(error)
+      noteTrouble(error)
+    },
   }).render(
     <StrictMode>
       <Suspense fallback={null}>
@@ -26,4 +33,5 @@ const start = () =>
     </StrictMode>,
   )
 
+watchTrouble()
 void openLocale().then(start)

@@ -1,20 +1,19 @@
 // Ultimate Team: clube, quinteto, Squad Battles e resultado das partidas online. Ponto de entrada do módulo.
 import { makeRng, pick, randomSeed, shuffle } from '../../../engine/rng.ts';
 import { MAP_IDS } from '../../data/maps.ts';
+import { RATINGS_REV, rebaseRated } from '../../data/ratingsRebase.ts';
 import { PLAYER_ROLES } from '../../data/realTeams.ts';
 import type { LiveMatchState, MapId, MapMeta, PlayerRole } from '../../types.ts';
 import type { ProfileMatch } from '../profile.ts';
 import { clamp, decimalText, hashSeed } from '../career.ts';
-import { createCoach } from '../coach.ts';
-import { createLiveMatchFromLineups, getOpponentScore, getUserScore } from '../liveMatch.ts';
-import { mapSkillEdge } from '../mapVeto.ts';
+import { getOpponentScore, getUserScore } from '../liveMatch.ts';
 import type { VetoSides } from '../mapVeto.ts';
 import { readSave, writeSave } from '../storage.ts';
 import type { SaveStorage } from '../storage.ts';
-import { communityOpponents, faceitLevel, performancesOf, playerLines, runTrainingAttack } from './arena.ts';
-import type { ArenaAttackResult, ArenaCredentials, ArenaDefense, ArenaProfile, SwissPlayResult } from './arena.ts';
+import { buildAttackResult, communityOpponents, faceitLevel, performancesOf, playerLines } from './arena.ts';
+import type { ArenaAttackResult, ArenaCredentials, ArenaDefense, ArenaProfile, ArenaSetup, SwissPlayResult } from './arena.ts';
 import { BOT_CLUBS, buildBotSquad } from './bots.ts';
-import { averageOverall, cardFromId, computeUtChemistry, squadProblem, UT_CARD_CATALOG } from './cards.ts';
+import { averageOverall, cardFromId, computeUtChemistry, createUtCard, getUtTemplate, squadProblem, UT_CARD_CATALOG } from './cards.ts';
 import { dropBrokenFields } from './hydrate.ts';
 import { addPairGames, bondProgress, computeCsChemistry, computeLineupChemistry, findCoach, nextSynergy, UT_COACHES } from './chemistry.ts';
 import type { ChemistryContext, CsChemistry, LineupChemistry } from './chemistry.ts';
@@ -41,10 +40,10 @@ import { buildMajorBracket, buildSwissField, MAJOR_PRIZES, placementOf, PLAYOFF_
 import type { BracketSide, MajorBracket, MajorKind, MajorPlayoff, SwissField } from './majorField.ts';
 import { describeReward, grantReward } from './rewards.ts';
 import { finishArenaTable } from './arenaTables.ts';
-import { buildUtMatch, refuseMatch, settleTraining, settleUtMatch, utVetoSides } from './matchFlow.ts';
-import type { UtMatchResult, UtRival } from './matchFlow.ts';
+import { benchOf, buildUtMatch, refuseMatch, runUtMatch, settleTraining, settleUtMatch, utVetoSides } from './matchFlow.ts';
+import type { UtFixture, UtMatchResult, UtRival } from './matchFlow.ts';
 import { toMatchLine } from './performance.ts';
-import { utClubInfo, utLineup, utTeamwork } from './pvp.ts';
+import { evenPoints } from './coaching.ts';
 import { finishRivalsMatch } from './rivalsMatch.ts';
 import { addCards } from './store.ts';
 import { createSwissRun, recordSwissRound, SWISS_FRAME, SWISS_PRIZE_COINS, swissRecord, swissTrophyLabel } from './swiss.ts';
@@ -93,8 +92,11 @@ export {
 } from './cardEvo.ts';
 export type * from './cardEvo.ts';
 export type * from './performance.ts';
-export { runUtMatch, utVetoSides } from './matchFlow.ts';
+export { coachOptions, runUtMatch, styleEdge, utChance, utVetoSides } from './matchFlow.ts';
 export type * from './matchFlow.ts';
+export { chemistryContext } from './club.ts';
+export { coachesOf, coachValue, evenPoints, readSquad } from './coaching.ts';
+export type { CoachValue, SquadRead } from './coaching.ts';
 export { describeReward, rewardPool, rewardStoreValue } from './rewards.ts';
 export type * from './rewards.ts';
 export {
@@ -110,12 +112,12 @@ export {
 } from './weekendMajor.ts';
 export type * from './weekendMajor.ts';
 export {
-  claimDraftReward, createDraftMatch, DRAFT_CHOICES, DRAFT_ENTRY_COINS, DRAFT_REWARDS, DRAFT_ROUNDS, draftFixture, getDraftSquad, pickDraftSlot,
-  playDraftMatch, startUtDraft,
+  claimDraftReward, createDraftMatch, DRAFT_CHOICES, DRAFT_ENTRY_COINS, DRAFT_REWARDS, DRAFT_ROUNDS, draftFixture, draftForecast, draftRivals, getDraftSquad,
+  pickDraftSlot, playDraftMatch, startUtDraft,
 } from './draft.ts';
 export type * from './draft.ts';
 export {
-  claimSquadBattlesReward, createFeaturedMatch, FEATURED_DIFFICULTIES, FEATURED_SQUADS, featuredCards, featuredPoints, getFeaturedSquads,
+  claimSquadBattlesReward, createFeaturedMatch, FEATURED_DIFFICULTIES, FEATURED_SQUADS, featuredCards, featuredPoints, featuredRival, getFeaturedSquads,
   getSquadBattlesWeek, playSquadBattleMatch, refreshFeaturedSquads, SQUAD_BATTLES_REWARDS, squadBattlesRanking, squadBattlesStanding,
 } from './featuredBattles.ts';
 export type * from './featuredBattles.ts';
@@ -133,6 +135,9 @@ export type * from './cosmetics.ts';
 
 export const UT_SAVE_KEY = 'rtm-v3-ut';
 export const STARTING_COINS = 85_000;
+/** O servidor corta nos mesmos tamanhos. */
+export const CLUB_NAME_MAX = 24;
+export const CLUB_TAG_MAX = 5;
 const START_ELO = 1000;
 
 // ─── Save e criação ──────────────────────────────────────────────────────────
@@ -146,11 +151,30 @@ export function loadUtState(storage?: SaveStorage): UtState | null {
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
+/** Carta de antes da nota por estatística de verdade: nota, função e números vêm do catálogo novo uma vez só. A trilha EVO guarda o que ganhou. */
+function freshCard(card: UtCard): UtCard {
+  const now = getUtTemplate(card.templateId);
+  if (!now) return card;
+  const { role, overall, attributes, stats } = card.evo ? rebaseRated(card, card.playerId) : now;
+  return { ...card, role, overall, attributes, stats, quickSellCoins: createUtCard({ ...now, overall }, 1, 0, card.untradeable).quickSellCoins };
+}
+
+function freshCards(saved: UtState): UtState {
+  if ((saved.ratingsRev ?? 0) >= RATINGS_REV) return saved;
+  const clubCards = saved.clubCards.map(freshCard);
+  // Quinteto que segue com as cinco funções continua certo: quem mudou de função muda de vaga.
+  const five = PLAYER_ROLES.flatMap((r) => clubCards.find((c) => c.id === saved.activeSquad[r]) ?? []);
+  const activeSquad = new Set(five.map((c) => c.role)).size === PLAYER_ROLES.length ? (Object.fromEntries(five.map((c) => [c.role, c.id])) as UtSquad) : saved.activeSquad;
+  const listings = saved.market.listings?.map((l) => ({ ...l, card: freshCard(l.card) }));
+  return { ...saved, ratingsRev: RATINGS_REV, clubCards, activeSquad, market: listings ? { ...saved.market, listings } : saved.market };
+}
+
 /**
  * Traz um save de qualquer época para o formato atual, sem mexer em moeda, carta ou campanha. Campo que falta ganha o
  * padrão; mecânica nova com registro quebrado some, em vez de derrubar o clube inteiro. Save em dia volta igual.
  */
-export function migrateUtState(saved: UtState): UtState {
+export function migrateUtState(old: UtState): UtState {
+  const saved = freshCards(old);
   const s: UtState = {
     ...saved, unopenedPacks: saved.unopenedPacks ?? {}, completedSbcs: saved.completedSbcs ?? {}, squadBattles: saved.squadBattles ?? [],
     battleRotation: saved.battleRotation ?? 0, liveMatch: saved.liveMatch ?? null, history: saved.history ?? [], record: saved.record ?? { wins: 0, losses: 0 },
@@ -191,7 +215,7 @@ export function createUtState({ clubName, clubTag, seed = randomSeed() }: Create
     return [home[0], shuffle(rng, modest.filter((t) => t !== home[0]))[0]];
   });
   const base: UtState = {
-    version: 1, seed, clubName: clubName.trim().slice(0, 24) || 'Meu Clube', clubTag: clubTag.trim().toUpperCase().slice(0, 5) || 'UT',
+    version: 1, ratingsRev: RATINGS_REV, seed, clubName: clubName.trim().slice(0, CLUB_NAME_MAX) || 'Meu Clube', clubTag: clubTag.trim().toUpperCase().slice(0, CLUB_TAG_MAX) || 'UT',
     utCoins: STARTING_COINS, rivalsPoints: 0, division: 'DIV_10', elo: START_ELO, record: { wins: 0, losses: 0 },
     activeSquad: emptySquad(), clubCards: [], unopenedPacks: { BRONZE: 1 }, completedSbcs: {}, market: createMarket(seed ^ 0x5f3759df),
     squadBattles: [], battleRotation: 0, liveMatch: null, history: [], nextSerial: 1000,
@@ -243,6 +267,10 @@ export function squadPower(squad: UtCard[], context: ChemistryContext & { week?:
   return Math.round((squad.reduce((s, c) => s + c.overall + boost + fireBoostOf(c, context.week), 0) / Math.max(1, squad.length)) * 10) / 10;
 }
 
+/** O quinteto de hoje contra este adversário, para ler a chance antes de abrir a partida. Sem mapa, o veto ainda decide. */
+export const clubFixture = (state: UtState, rival: UtRival, mapId?: MapId, now = Date.now()): UtFixture =>
+  ({ squad: getActiveSquad(state), context: chemistryContext(state), rival, now, mapId });
+
 /** Força em jogo do quinteto de hoje: overall, entrosamento e cartas em chamas. */
 export const clubPower = (state: UtState): number => squadPower(getActiveSquad(state), chemistryContext(state));
 
@@ -253,6 +281,19 @@ export function tryCard(state: UtState, cardId: string): { out: UtCard | null; b
   const next = setSquadCard(state, card.role, cardId);
   if (!next.ok) return null;
   return { out: state.clubCards.find((c) => c.id === state.activeSquad[card.role]) ?? null, before: clubPower(state), after: clubPower(next.state) };
+}
+
+/**
+ * O que uma carta põe num jogo parelho, em pontos de chance, se entrar na função dela: a reserva no lugar do titular, ou a
+ * versão evoluída de quem já joga (`out` null). null com o quinteto incompleto ou o jogador em outra vaga.
+ */
+export function cardPoints(state: UtState, card: UtCard): { out: UtCard | null; points: number } | null {
+  const five = getActiveSquad(state);
+  const out = five.find((c) => c.id === state.activeSquad[card.role]);
+  const next = five.map((c) => (c === out ? card : c));
+  if (!out || five.length < 5 || next.some((c) => c !== card && c.playerId === card.playerId)) return null;
+  const context = chemistryContext(state);
+  return { out: out.id === card.id ? null : out, points: evenPoints(squadPower(next, context) - squadPower(five, context)) };
 }
 
 /**
@@ -370,18 +411,11 @@ const levelOf = (difficulty: UtDifficulty) => SQUAD_BATTLE_LEVELS.find((l) => l.
 /** Pontos na liga semanal por uma vitória de 13 a 7. O placar de verdade muda a conta. */
 export const squadBattleLeaguePoints = (difficulty: UtDifficulty): number => featuredPoints(true, 13, 7, levelOf(difficulty).multiplier);
 
-const STYLES: { label: string; attributes: number[] }[] = [
-  { label: 'Duelo direto', attributes: [0, 1] }, { label: 'Defesa fechada', attributes: [2, 7] }, { label: 'Controle por utilitária', attributes: [3, 5] }, { label: 'Jogo lento, decide no fim', attributes: [4, 8] },
-];
-const meanOf = (cards: { attributes: readonly number[] }[], positions: number[]) =>
-  cards.reduce((sum, c) => sum + positions.reduce((n, i) => n + c.attributes[i], 0) / positions.length, 0) / Math.max(1, cards.length);
-const styleNorm = STYLES.map((s) => meanOf(UT_CARD_CATALOG, s.attributes));
-
-/** O que o elenco faz melhor que a média do catálogo. */
-export const squadStyle = (squad: UtCard[]): string =>
-  STYLES.map((s, i) => ({ label: s.label, edge: meanOf(squad, s.attributes) - styleNorm[i] })).reduce((a, b) => (b.edge > a.edge ? b : a)).label;
-
 const battleMatchId = (state: UtState, battleId: string) => `ut-${state.seed}-${battleId}`;
+
+/** O elenco da batalha como adversário de uma partida na tela. */
+export const battleRival = (battle: UtSquadBattle): UtRival =>
+  ({ id: battle.id, name: battle.clubName, tag: battle.clubTag, color: battle.primaryColor, squad: battle.squad });
 
 /** Batalha da lista ou o desafio da Seleção da Semana, que não ocupa vaga na lista. */
 function findBattle(state: UtState, battleId: string): UtSquadBattle | undefined {
@@ -395,25 +429,17 @@ export function getBattleVetoSides(state: UtState, battleId: string): VetoSides 
   const battle = findBattle(state, battleId);
   const squad = getActiveSquad(state);
   if (!battle || battle.result || squadProblem(squad)) return null;
-  return utVetoSides(state.clubTag, squad, { id: battle.id, tag: battle.clubTag, squad: battle.squad });
+  return utVetoSides(state.clubTag, squad, battleRival(battle));
 }
 
 /** Partida 3D contra um dos quatro elencos. null com o quinteto incompleto ou a batalha já jogada. */
 export function createSquadBattleMatch(state: UtState, battleId: string, mapId?: MapId, now = Date.now()): LiveMatchState | null {
   const battle = findBattle(state, battleId);
-  const squad = getActiveSquad(state);
-  if (!battle || battle.result || squadProblem(squad)) return null;
+  if (!battle || battle.result) return null;
   const id = battleMatchId(state, battleId);
-  const matchMap = mapId ?? pick(makeRng(hashSeed(id)), MAP_IDS);
-  const week = weekOf(now);
-  const { us, them } = getBattleVetoSides(state, battleId)!;
-  const mapEdge = mapSkillEdge(us, them, matchMap);
-  return createLiveMatchFromLineups({
-    id, mapId: matchMap,
-    opponent: utClubInfo(battle.id, battle.clubName, battle.clubTag, state.elo, battle.primaryColor),
-    stageLabel: `SQUAD BATTLES • ${levelOf(battle.difficulty).label.toUpperCase()}`, user: utLineup(squad, 'u', { ...chemistryContext(state), week }).map((u) => ({ ...u, skill: u.skill + mapEdge })),
-    rival: utLineup(battle.squad, 'r', { week }), userMorale: 70, startRound: 1, coach: createCoach(battle.id),
-    ...utTeamwork(matchMap, squad, battle.squad, chemistryContext(state)),
+  return buildUtMatch({
+    id, mapId: mapId ?? pick(makeRng(hashSeed(id)), MAP_IDS), stageLabel: `SQUAD BATTLES • ${levelOf(battle.difficulty).label.toUpperCase()}`,
+    squad: getActiveSquad(state), context: chemistryContext(state), rival: battleRival(battle), elo: state.elo, now,
   });
 }
 
@@ -500,10 +526,20 @@ export function linkArena(state: UtState, credentials: ArenaCredentials, profile
   return withServerEvolutions({ ...state, arena: { credentials, elo: profile.elo, defenseSeq: same ? state.arena!.defenseSeq : 0 } }, profile.evolutions);
 }
 
-/** Treino contra um clube da casa, sem servidor. meta é o do mapa que será jogado. Aplique com applyArenaAttack. */
+/**
+ * Treino contra um clube da casa, sem servidor e sem assistir: a mesma partida da tela, com o técnico no banco. meta é o do
+ * mapa que será jogado. Aplique com applyArenaAttack.
+ */
 export function trainOffline(state: UtState, opponentId: string, meta: MapMeta, seed = randomSeed(), now = Date.now()): ArenaAttackResult | null {
-  const club = toOnlineClub(state);
-  return club && runTrainingAttack({ ...club, ...chemistryContext(state) }, opponentId, meta, seed, weekOf(now));
+  const attacker = toOnlineClub(state);
+  const opponent = communityOpponents().find((c) => c.id === opponentId);
+  const mapId = meta.map as MapId;
+  const match = createTrainingMatch(state, opponentId, mapId, seed, now);
+  if (!attacker || !opponent || !match) return null;
+  const { clubName, clubTag, elo, squad } = opponent;
+  const played = runUtMatch(match, meta);
+  const setup: ArenaSetup = { matchId: `treino-${seed}`, mapId, seed, week: weekOf(now), attacker, defender: { clubName, clubTag, elo, squad } };
+  return { ...buildAttackResult(setup, played, opponent, null), ...benchOf(played) };
 }
 
 /** O clube da casa como adversário de uma partida na tela. */
@@ -531,7 +567,7 @@ function applyAttack(state: UtState, result: ArenaAttackResult, mode: 'ARENA' | 
     id: result.matchId, mode, opponentName: result.opponent.clubName, mapId: result.mapId, scoreUser: result.scoreYou,
     scoreOpponent: result.scoreOpponent, result: result.won ? 'V' : 'D', coins: result.coins, points: result.points,
     // O ELO da Arena é da conta. O do Rivals não muda aqui.
-    eloDelta: 0, forfeit: false,
+    eloDelta: 0, forfeit: false, ...(result.bench && { bench: result.bench }),
   }, result.ranked ? { lines: result.players.map((l) => toMatchLine(l.cardId, l.clutches, l)), now } : null);
   return result.ranked ? withArenaElo(growSquad(next, performancesOf(result.players, result.won), result.evolutions), result.elo) : next;
 }

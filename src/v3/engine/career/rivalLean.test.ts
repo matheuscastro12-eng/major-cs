@@ -41,9 +41,11 @@ describe('estudo do rival e partida', () => {
 
   it('o rival defende com menos gente onde o mapa de calor mostra', () => {
     const map: MapId = 'de_mirage';
-    const club = rivals.find((c) => leanOf(c.id, map).light === 'B')!;
-    const read = readHeatmap(base, club, map, PERFECT).defenseRates;
-    const { people } = play(club.id, map, 4);
+    // Quatro clubes: quem é do topo segura mais o meio, e um só não fala pelo estudo.
+    const clubs = rivals.filter((c) => leanOf(c.id, map).light === 'B').slice(0, 4);
+    const read = readHeatmap(base, clubs[0], map, PERFECT).defenseRates;
+    const seen = clubs.map((c) => play(c.id, map, 2));
+    const people = (zone: 'A' | 'B') => seen.reduce((s, x) => s + x.people(zone), 0) / seen.length;
     expect(people('B')).toBeLessThan(averageSetup(map).B - 0.1);
     expect(Math.abs((100 * people('A')) / 5 - read.A)).toBeLessThan(8);
     expect(Math.abs((100 * people('B')) / 5 - read.B)).toBeLessThan(8);
@@ -59,7 +61,8 @@ describe('estudo do rival e partida', () => {
 
   it('força depois do pistol na frequência que o estudo dá', () => {
     const map: MapId = 'de_mirage';
-    const club = rivals[3];
+    // Do meio da tabela: quem é do topo perde pistol de menos para a conta.
+    const club = rivals[15];
     const force = (value: number) => {
       const { forced, afterPistol } = play(club.id, map, 4, (m) => ({ ...m, rivalHabits: [], rivalLean: { ...m.rivalLean!, force: value } }));
       expect(afterPistol).toBeGreaterThan(2);

@@ -6,14 +6,14 @@ import type { LiveMatchState, MapId, MapMeta } from '../../types.ts';
 import { clamp, hashSeed } from '../career.ts';
 import { computeHltvPostMatchSummary, createLiveMatchFromLineups, getOpponentScore, getUserScore, tickLiveMatch } from '../liveMatch.ts';
 import { BOT_CLUBS, buildBotSquad } from './bots.ts';
-import { averageOverall, cardFromId, squadProblem } from './cards.ts';
+import { averageOverall, cardFromId } from './cards.ts';
 import { computeCsChemistry } from './chemistry.ts';
 import type { ChemistryContext } from './chemistry.ts';
 import { advanceEvolutions } from './evolution.ts';
 import type { EvolutionPerformance, UtEvolutions } from './evolution.ts';
 import { eloDelta, utClubInfo, utLineup, utTeamwork } from './pvp.ts';
 import type { SwissRun, SwissWindow } from './swiss.ts';
-import type { UtCard } from './types.ts';
+import type { UtCard, UtMatchRecord } from './types.ts';
 
 // ─── Nível Faceit ────────────────────────────────────────────────────────────
 
@@ -136,6 +136,8 @@ export interface ArenaAttackResult {
   ranked: boolean;
   /** Do servidor, já com esta partida. */
   evolutions: UtEvolutions | null;
+  /** Só no treino, que é contra a casa. */
+  bench?: UtMatchRecord['bench'];
   replay: ArenaSetup;
 }
 
@@ -255,16 +257,6 @@ export function buildAttackResult(setup: ArenaSetup, match: LiveMatchState, oppo
     eloDelta: elo - before, elo, level: faceitLevel(elo), coins: ranked ? attackCoins(won, scoreYou) : 0, points: ranked ? attackPoints(won) : 0,
     players, ranked: !!ranked, evolutions: ranked && advanceEvolutions(ranked.evolutions, performancesOf(players, won)), replay: setup,
   };
-}
-
-/** Treino offline contra um clube da casa. null quando o elenco não vale ou o adversário não existe. */
-export function runTrainingAttack(attacker: ArenaSide, opponentId: string, meta: MapMeta, seed: number, week: string | null): ArenaAttackResult | null {
-  const opponent = communityOpponents().find((c) => c.id === opponentId);
-  const cards = attacker.squad.map(cardFromId);
-  if (!opponent || cards.some((c) => !c) || squadProblem(cards as UtCard[])) return null;
-  const { clubName, clubTag, elo, squad } = opponent;
-  const setup: ArenaSetup = { matchId: `treino-${seed}`, mapId: meta.map as MapId, seed, week, attacker, defender: { clubName, clubTag, elo, squad } };
-  return buildAttackResult(setup, runArenaMatch(setup, meta), opponent, null);
 }
 
 // ─── Comunidade ──────────────────────────────────────────────────────────────

@@ -10,7 +10,7 @@ import { createProfile, recordMatchToProfile } from '../profile.ts';
 import { formSwing, tradeChance } from '../roleplay.ts';
 import type { SaveStorage } from '../storage.ts';
 import { arenaElo } from './arena.ts';
-import { cardFromId, createUtCard, getUtTemplate, UT_CARD_CATALOG } from './cards.ts';
+import { averageOverall, cardFromId, createUtCard, getUtTemplate, UT_CARD_CATALOG } from './cards.ts';
 import { addPairGames } from './chemistry.ts';
 import { applyPatch, compact, diff } from './delta.ts';
 import { activateEvolution, advanceEvolutions, createEvolutions } from './evolution.ts';
@@ -412,7 +412,7 @@ describe('química de CS', () => {
 
   it('sem IGL e com dois AWPers, cada erro custa o publicado', () => {
     const right = cards('lenda-fallen', 'lenda-cogu', 'lenda-fer', 'lenda-coldzera', 'lenda-taco');
-    const twoAwps = [card('base-fa-naitte'), ...right.slice(1)];
+    const twoAwps = [card('base-fa-hen1'), ...right.slice(1)];
     expect(twoAwps.filter((c) => c.role === 'AWP')).toHaveLength(2);
     const chem = computeCsChemistry(twoAwps);
     expect(chem.penalties.map((p) => [p.code, p.points])).toEqual([['SEM_IGL', -NO_IGL_PENALTY], ['DOIS_AWPERS', -DOUBLE_AWP_PENALTY]]);
@@ -826,7 +826,7 @@ describe('regras do PvP', () => {
   it('confere o elenco pelo catálogo e ignora número inventado', () => {
     const valid: OnlineClub = { clubName: 'Brasa\u0007', clubTag: 'brs', elo: 1100, division: 'DIV_8', squad: away.map((c) => c.id) };
     const checked = verifyOnlineClub({ ...valid, avgOverall: 99, chemistry: 33 })!;
-    expect(checked.profile).toMatchObject({ clubName: 'Brasa', clubTag: 'BRS', avgOverall: 85.4 });
+    expect(checked.profile).toMatchObject({ clubName: 'Brasa', clubTag: 'BRS', avgOverall: averageOverall(away) });
     expect(checked.profile.chemistry).toBe(computeUtChemistry(away).total);
     const ids = valid.squad;
     for (const squad of [ids.slice(1), [...ids.slice(1), ids[1]], [...ids.slice(1), 'base-inventado~1'], [...ids.slice(0, 4), 'foil-furia-kscerato~2'], 'x', [1, 2, 3, 4, 5]]) {

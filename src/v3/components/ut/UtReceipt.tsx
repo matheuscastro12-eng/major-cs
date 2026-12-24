@@ -1,10 +1,11 @@
 import { useEffect, useRef } from "react";
 import * as U from "../../engine/ut/utEngine";
-import { formatDecimal, formatNumber, td, useI18n } from "../../i18n";
+import { formatDecimal, formatNumber, formatPercent, td, useI18n } from "../../i18n";
 import Fill from "../motion/Fill";
 import NumberShift from "../motion/NumberShift";
 import { calm } from "../motion/tokens";
 import { MODE_LABEL, mapName } from "./adapters";
+import { BenchCount } from "./MatchRead";
 import { Message } from "./UtParts";
 
 /** Uma partida fechada: o clube de antes e o que a engine devolveu. Sem `record`, ela foi recusada e só há a mensagem. */
@@ -41,6 +42,9 @@ export default function UtReceipt({ before, result, close }: UtDone & { close: (
     closer = U.getNextSynergy(after),
     missions = U.getMissions(after).filter((m) => m.done && !U.getMissions(before).some((x) => x.id === m.id && x.done));
   const rows = [
+    r.bench && (
+      <><small>{t("ut.receipt.chance")}</small><b>{formatPercent(r.bench.chance)}</b><BenchCount bench={r.bench} /></>
+    ),
     after.utCoins !== purse && (
       <><small>{t("ut.moedas2")}</small><b><NumberShift value={after.utCoins} from={purse} /></b></>
     ),

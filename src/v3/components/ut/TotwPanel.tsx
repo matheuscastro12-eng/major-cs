@@ -8,6 +8,7 @@ import { go } from "../motion/screen";
 import { Bar } from "../ui";
 import { cardClubs, mapName, num, pct, type Run } from "./adapters";
 import { CardPortrait } from "./Foil";
+import MatchRead from "./MatchRead";
 import { Countdown, Phrase, SquadStrip, Stats, Tag } from "./UtParts";
 
 function Numbers({ p }: { p: U.TotwFeature }) {
@@ -32,7 +33,7 @@ export default function TotwPanel({
   set: (s: U.UtState) => void;
   run: Run;
 }) {
-  const { t, locale } = useI18n(),
+  const { t } = useI18n(),
     [now] = useState(() => Date.now()),
     [veto, openVeto] = useState<VetoSides | null>(null),
     week = U.weekOf(now),
@@ -42,8 +43,7 @@ export default function TotwPanel({
     paid = !!s.totwPaid?.includes(week),
     ready = !!U.toOnlineClub(s),
     owned = new Set(s.clubCards.map((c) => c.playerId)),
-    mine = starters.filter((p) => owned.has(p.playerId)).length,
-    style = td(U.squadStyle(battle.squad));
+    mine = starters.filter((p) => owned.has(p.playerId)).length;
   function challenge(mapId: MapId) {
     const liveMatch = U.createSquadBattleMatch(s, battle.id, mapId);
     if (!liveMatch) return;
@@ -162,8 +162,8 @@ export default function TotwPanel({
               [tk("ut.divisao"), t("ut.points", { n: `+${battle.rewardPoints}` })],
             ]}
           />
-          {/* O alemão escreve substantivo com maiúscula também no meio da frase. */}
-          <p>{t("ut.totw.five", { style: locale === "de" ? style : style.toLowerCase() })}</p>
+          <p>{t("ut.totw.five")}</p>
+          {!paid && <MatchRead s={s} run={run} rival={U.battleRival(battle)} wide />}
           <button
             disabled={paid || !ready || !!s.liveMatch}
             onClick={() => openVeto(U.getBattleVetoSides(s, battle.id))}

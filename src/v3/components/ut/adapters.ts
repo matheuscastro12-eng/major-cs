@@ -86,8 +86,9 @@ export const photoFirst = <T extends { nick: string }>(list: T[]): T[] => {
 /** Tela em que o modo continua: quem volta da partida cai onde está a próxima. */
 export function utHome(matchId: string): string {
   const [mode] = matchId.split("-");
-  if (mode === "wm" || mode === "draft") return "#ut/competitivo";
-  if (mode === "fsb") return "#ut/passe";
+  if (mode === "wm") return "#ut/competitivo/major";
+  if (mode === "draft") return "#ut/competitivo/draft";
+  if (mode === "fsb") return "#ut/passe/battles";
   if (mode === "rv") return "#ut/online";
   if (mode === "tsw" || mode === "mpo") return "#ut/suico";
   if (mode === "tre") return "#ut/arena";

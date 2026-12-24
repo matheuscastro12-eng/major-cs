@@ -1,4 +1,5 @@
 // Recibo da carreira solo: o que cada ação mexeu, de quanto para quanto e por quê. Só compara dois estados; quem muda é o motor.
+import { MAJOR_FIELD, SEASON_CALENDAR, SEASON_WEEKS } from '../../data/tournaments.ts';
 import { roleScore } from '../career.ts';
 import { SOLO_LADDER, SOLO_SPONSORS } from './content.ts';
 import { getSoloAttributes } from './keyMoments.ts';
@@ -46,9 +47,42 @@ export function rowsBetween(before: SoloCareerState, after: SoloCareerState, cro
   return rows;
 }
 
+/** O que trocar de camisa faz com o Major que está na mesa. */
+export type SoloMajorMove = 'PERDE_VAGA' | 'PERDE_CAMPANHA' | 'VAI_JUNTO' | 'GANHA_VAGA';
+
+const majorWeek = (cycle: string, stage: 'CHALLENGERS' | 'LEGENDS') => SEASON_CALENDAR
+  .flatMap((w) => w.tournaments.map((t) => ({ week: w.week, name: t.name, t }))).find(({ t }) => t.majorCycle === cycle && t.majorStage === stage)!;
+
+/**
+ * O convite é do clube e sai no corte do ranking. Quem troca de camisa entre o corte e a estreia joga o Major se o clube
+ * novo também foi convidado; quem troca no meio da campanha sai dela. null quando não há Major em jogo.
+ */
+export function getSoloMajorMove(state: SoloCareerState, clubId: string | null): { name: string; move: SoloMajorMove } | null {
+  const { majorSpot, majorRun, majorInvites, contract, clubs, week } = state;
+  if (clubId === (contract?.clubId ?? null)) return null;
+  if (majorRun && !majorRun.eliminated && majorRun.stage !== 'CHAMPIONS') {
+    const last = majorWeek(majorRun.cycle, 'LEGENDS');
+    return week <= last.week ? { name: last.name, move: 'PERDE_CAMPANHA' } : null;
+  }
+  const cycle = majorInvites?.cycle ?? majorSpot;
+  const debut = cycle && cycle !== majorRun?.cycle ? majorWeek(cycle, 'CHALLENGERS') : null;
+  // Quem já jogou a semana da estreia por outro clube não estreia de novo.
+  const played = state.lastMatchAbsWeek === (state.season - 1) * SEASON_WEEKS + week;
+  if (!debut || week > debut.week || (week === debut.week && played)) return null;
+  // Save de antes da lista: vale o ranking de hoje, como no calendário.
+  const goes = !!clubId && (majorInvites ? majorInvites.clubIds.includes(clubId) : (clubs.find((c) => c.id === clubId)?.vrsRank ?? 99) <= MAJOR_FIELD);
+  const move = majorSpot === cycle ? (goes ? 'VAI_JUNTO' : 'PERDE_VAGA') : goes ? 'GANHA_VAGA' : null;
+  return move && { name: debut.name, move };
+}
+
+const MAJOR_NOTE: Partial<Record<SoloMajorMove, SoloReceiptNote['code']>> = { PERDE_VAGA: 'SEM_MAJOR', PERDE_CAMPANHA: 'FORA_MAJOR', VAI_JUNTO: 'MAJOR_JUNTO' };
+
 /** Proposta, patrocínio, degrau, prêmio e contrato que mudaram entre os dois estados. */
 export function notesBetween(before: SoloCareerState, after: SoloCareerState): SoloReceiptNote[] {
   const notes: SoloReceiptNote[] = [];
+  const major = before.contract?.clubId === after.contract?.clubId ? null : getSoloMajorMove(before, after.contract?.clubId ?? null);
+  const moved = major && MAJOR_NOTE[major.move];
+  if (moved) notes.push({ code: moved, name: major.name });
   const club = after.offers.filter((o) => !before.offers.some((b) => b.id === o.id));
   for (const o of club) notes.push({ code: o.kind, name: o.clubName });
   if (before.contract?.rolePromise === 'ACADEMIA' && after.contract?.rolePromise === 'RESERVA' && before.contract.clubId === after.contract.clubId) notes.push({ code: 'PROMOVIDO' });

@@ -1,0 +1,34 @@
+import * as F from "../../engine/career/fmCareer";
+import type { ScoutOrder } from "../../engine/career/types";
+import { t } from "../../i18n";
+import { moneyK } from "./fmWeek";
+
+const byLevel = (a: { overall: number }, b: { overall: number }) => a.overall - b.overall;
+
+/** O que a ordem da base faz, em número, antes do clique. Se não dá para cumprir hoje, o motivo. `short` é a versão do cartão. */
+export function orderText(s: F.FmCareerState, order: ScoutOrder, short = false): string {
+  const focus = F.getDepth(s).academyFocus,
+    cost = moneyK(F.focusCostK(s)),
+    block = F.orderBlocker(s, order);
+  if (block === "BUSY") return t("scout.block.BUSY", { nick: s.academy.find((p) => p.id === focus?.prospectId)?.nick ?? "", weeks: focus?.weeksLeft ?? 0 });
+  if (block) return t(`scout.block.${block}`, { cost });
+  switch (order.do) {
+    case "KEEP":
+      return t("scout.keep");
+    case "WATCH":
+      return t("scout.watch", F.watchPlan(s));
+    case "FOCUS": {
+      const p = s.academy.find((a) => a.id === order.prospectId)!;
+      return t(short ? "scout.short" : "scout.focusOffer", { from: p.overall, to: p.overall + F.focusGain(p), weeks: F.FOCUS_WEEKS, cost });
+    }
+    case "PROMOTE": {
+      const p = s.academy.find((a) => a.id === order.prospectId)!,
+        last = F.getUserClub(s).players.filter((x) => x.isStarter).sort(byLevel)[0];
+      return t("scout.promote", { salary: moneyK(p.salaryK), nick: last?.nick ?? "", overall: last?.overall ?? 0 });
+    }
+  }
+}
+
+/** Como anda o trabalho individual. */
+export const focusText = (focus: F.AcademyFocus): string =>
+  t("scout.focusing", { now: focus.from + F.focusDone(focus.gain, focus.weeksLeft), to: focus.from + focus.gain, weeks: focus.weeksLeft });

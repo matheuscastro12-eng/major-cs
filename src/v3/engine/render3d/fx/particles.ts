@@ -42,7 +42,6 @@ precision highp float;
 precision highp int;
 precision highp sampler2D;
 precision highp sampler3D;
-precision highp sampler2DShadow;
 #define varying out
 ${GI_HEAD}${GLARE_HEAD}
 #undef varying
@@ -62,7 +61,6 @@ uniform int uVeils;
 uniform vec3 uEye;
 uniform vec3 uSun;
 uniform vec3 uSunDir;
-uniform sampler2DShadow uShadow;
 uniform mat4 uShadowMatrix;
 uniform vec3 uHaze;
 uniform vec3 uFog;
@@ -73,6 +71,8 @@ out vec3 vSun;
 out vec4 vSide;
 out vec3 vPlace;
 flat out vec4 vLook;
+/** Onde o meio dela cai no mapa de sombra do sol. Quem lê é o ponto: no Windows, ler sombra no vértice derruba a placa. */
+flat out vec3 vShade;
 float ramp01(float v) { v = clamp(v, 0.0, 1.0); return v * v * (3.0 - 2.0 * v); }
 /** Onde a partícula está com \`t\` segundos de vida, na cena. */
 vec3 fly(float t) {
@@ -178,7 +178,7 @@ void main() {
   alpha *= exp(-1.6 * deep);
   float fog = smoothstep(uFogRange.x, uFogRange.y, far);
   vec3 tint = aTint.rgb;
-  vSun = vec3(0.0);
+  vSun = vShade = vec3(0.0);
   if (kind == 0 || kind == 4) {
     vec3 around = uHaze * 0.35;
     if (uGi > 0.5) {
@@ -189,9 +189,8 @@ void main() {
       around = giLight(front).rgb * giFacing(mat3(viewMatrix) * giWay(front).xyz, vec3(rim, 0.667));
     }
     vec4 m = uShadowMatrix * vec4(at, 1.0);
-    m.xyz /= m.w;
-    float lit = any(lessThan(m.xyz, vec3(0.0))) || any(greaterThan(m.xyz, vec3(1.0))) ? 1.0 : textureLod(uShadow, vec3(m.xy, m.z - 0.0006), 0.0);
-    vSun = tint * uSun * lit * 0.31831 * (1.0 - fog);
+    vShade = m.xyz / m.w;
+    vSun = tint * uSun * 0.31831 * (1.0 - fog);
     tint = mix(tint * around, uFog, fog);
   } else tint *= (1.0 - fog) * glare();
   vTint = vec4(tint, alpha);
@@ -206,16 +205,24 @@ precision highp float;
 precision highp int;
 precision highp sampler2D;
 precision highp sampler3D;
+precision highp sampler2DShadow;
 uniform sampler2D uDepth;
 uniform vec2 uRange;
 uniform highp sampler3D uCloud;
+uniform sampler2DShadow uShadow;
 in vec2 vUv;
 in vec4 vTint;
 in vec3 vSun;
 in vec4 vSide;
 in vec3 vPlace;
 flat in vec4 vLook;
+flat in vec3 vShade;
 layout(location = 0) out vec4 outColor;
+/** Sol que chega no meio da partícula. */
+vec3 sunlight() {
+  bool out_ = any(lessThan(vShade, vec3(0.0))) || any(greaterThan(vShade, vec3(1.0)));
+  return vSun * (out_ ? 1.0 : textureLod(uShadow, vec3(vShade.xy, vShade.z - 0.0006), 0.0));
+}
 void main() {
   float wall = texelFetch(uDepth, ivec2(gl_FragCoord.xy), 0).r;
   float near = uRange.x, far = uRange.y;
@@ -247,7 +254,7 @@ void main() {
     float body = smoothstep(0.0, 0.75, edge * 1.75 - n.r * 0.8 - fine * 0.32 + 0.12 - vLook.z * 0.4) * (1.0 - abs(vUv.x));
     float a = body * vTint.a * clamp((back - here) / (vLook.w * 0.35), 0.0, 1.0);
     if (a < 0.003) discard;
-    outColor = vec4((vTint.rgb * (1.12 - 0.45 * n.r) + vSun * (1.0 - 0.55 * n.r)) * a, a);
+    outColor = vec4((vTint.rgb * (1.12 - 0.45 * n.r) + sunlight() * (1.0 - 0.55 * n.r)) * a, a);
     return;
   }
   float r = dot(vUv, vUv);
@@ -277,7 +284,7 @@ void main() {
   }
   // Bola de pó: o lado do sol clareia, o vinco do ruído escurece.
   float turned = dot(vUv, vSide.xy) + (1.0 - r) * 0.35;
-  vec3 c = vTint.rgb * (1.12 - 0.45 * n.r) + vSun * clamp(0.5 + 0.62 * turned, 0.08, 1.15) * (1.15 - 0.55 * n.r);
+  vec3 c = vTint.rgb * (1.12 - 0.45 * n.r) + sunlight() * clamp(0.5 + 0.62 * turned, 0.08, 1.15) * (1.15 - 0.55 * n.r);
   outColor = vec4(c * a, a);
 }`;
 

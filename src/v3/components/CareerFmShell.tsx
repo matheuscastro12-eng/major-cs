@@ -306,7 +306,7 @@ function FmShell({
         ) : page === "calendario" ? (
           <FmCalendarScreen key={sub} s={s} focusWeek={Number(sub) || null} />
         ) : page === "diretoria" ? (
-          <BoardFinancePanel s={s} />
+          <BoardFinancePanel s={s} set={set} />
         ) : page === "sala" ? (
           <DemoRoomPanel s={s} set={set} focusId={sub} />
         ) : page === "mercado" ? (

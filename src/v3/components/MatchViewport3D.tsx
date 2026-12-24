@@ -4,13 +4,15 @@ import type { CSSProperties, Ref } from 'react';
 import * as THREE from 'three';
 import { loadMapAssets } from '../data/maps.ts';
 import type { MapAssets } from '../data/maps.ts';
-import { loadFailed, loadStep } from '../engine/matchLoad.ts';
+import { isReady, loadFailed, loadStep, readMatchLoad } from '../engine/matchLoad.ts';
 import { loadStagedMeta } from '../engine/cs/stage.ts';
 import { canWatch, povIndexFromKey } from '../engine/render3d/broadcast.ts';
 import type { CameraView } from '../engine/render3d/broadcast.ts';
 import type { DirectorSnapshot } from '../engine/render3d/broadcastDirector.ts';
 import { disposeTree } from '../engine/render3d/cs2Effects.ts';
 import type { MapGraffiti } from '../engine/render3d/cs2Effects.ts';
+import { deviceQuality } from '../engine/render3d/device.ts';
+import type { Quality } from '../engine/render3d/environment.ts';
 import { loadMapVisual } from '../engine/render3d/mapVisual.ts';
 import { createMatchScene, makeSceneParts, WebGL2Unavailable } from '../engine/render3d/matchScene.ts';
 import type { MatchScene, SceneProps, ViewportHandle } from '../engine/render3d/matchScene.ts';
@@ -41,6 +43,15 @@ export interface MatchViewport3DProps {
   onImpact?: (victimId: string | null, hp: number) => void;
   /** A cena 3D está desenhando a partida. No radar de reserva não há bala para esperar. */
   onSceneChange?: (on: boolean) => void;
+  /** Para trocar com a partida aberta, passe outra `key` junto. */
+  quality?: Quality;
+  /**
+   * A cena não está de pé: a placa largou, ou o navegador recusou. `opening` = a tela de carregamento ainda está na frente.
+   * Quem ouve decide o que entra no lugar; sem ninguém ouvindo, entra o radar de reserva.
+   */
+  onDown?: (why: 'FELL' | 'REFUSED', opening: boolean) => void;
+  /** Travando há segundos, com a resolução já no chão. Uma vez por cena. */
+  onDrowning?: () => void;
   grafites?: readonly MapGraffiti[];
   /** Colado na arma em 1ª pessoa. */
   weaponSticker?: WeaponSticker | null;
@@ -55,6 +66,10 @@ export interface MatchViewport3DProps {
   /** Enquanto houver um clipe, ele toca no lugar da partida, que fica parada. */
   replay?: HighlightClip | null;
   onReplayEnd?: () => void;
+  /** O lance que decide este round: a câmera chega antes e o tempo desacelera nele. */
+  climax?: SceneProps['climax'];
+  /** O lance aconteceu na tela. */
+  onClimax?: () => void;
   /** Silhueta dos jogadores através da parede. Sem valor: ligada em Broadcast e Tática, desligada na 1ª pessoa e na livre. */
   xray?: boolean;
   /** Foto do jogador no cartão ao lado do boneco. */
@@ -127,8 +142,8 @@ function RadarFallback({ assets, match, onAdvance, replaying }: {
 }
 
 export function MatchViewport3D({
-  match, onAdvance, view = 'GOTV_FPS', povPlayerId, onPovChange, onShots, onImpact, onSceneChange, grafites = NO_GRAFFITI, weaponSticker = null, stickerPool, cosmetics = null, arenaAccentColor = null,
-  heartbeatIntensity = 0, replay = null, onReplayEnd, xray, photoOf, tagOf, onPhotoError, onDirectorChange, hideCrosshair, ref, className, style,
+  match, onAdvance, view = 'GOTV_FPS', povPlayerId, onPovChange, onShots, onImpact, onSceneChange, quality, onDown, onDrowning, grafites = NO_GRAFFITI, weaponSticker = null, stickerPool, cosmetics = null, arenaAccentColor = null,
+  heartbeatIntensity = 0, replay = null, onReplayEnd, climax = null, onClimax, xray, photoOf, tagOf, onPhotoError, onDirectorChange, hideCrosshair, ref, className, style,
 }: MatchViewport3DProps) {
   const { t } = useI18n();
   const hostRef = useRef<HTMLDivElement>(null);
@@ -144,13 +159,19 @@ export function MatchViewport3D({
   };
   const props: SceneProps = {
     match, onAdvance, view, povPlayerId: povPlayerId ?? ownPov, onPovChange: changePov, onShots, onImpact, grafites, weaponSticker, stickerPool, cosmetics, arenaAccentColor,
-    heartbeatIntensity, replay, onReplayEnd, xray: xray ?? (view === 'BROADCAST' || view === 'TACTICAL'), photoOf, tagOf, onPhotoError, onDirectorChange, hideCrosshair,
+    heartbeatIntensity, replay, onReplayEnd, climax, onClimax, xray: xray ?? (view === 'BROADCAST' || view === 'TACTICAL'), photoOf, tagOf, onPhotoError, onDirectorChange, hideCrosshair, onDrowning,
   };
   const latest = useRef(props);
-  useEffect(() => { latest.current = props; });
+  const tellDown = useRef(onDown);
+  useEffect(() => {
+    latest.current = props;
+    tellDown.current = onDown;
+  });
 
   useImperativeHandle(ref, () => ({
     radar: () => sceneRef.current?.radar() ?? null,
+    clouds: () => sceneRef.current?.clouds() ?? null,
+    way: (from, to) => sceneRef.current?.way(from, to) ?? [],
     clipSupport: () => sceneRef.current?.clipSupport() ?? 'photo',
     startClip: async () => (await sceneRef.current?.startClip()) ?? null,
     stopClip: async () => sceneRef.current?.stopClip(),
@@ -180,8 +201,16 @@ export function MatchViewport3D({
       sceneRef.current?.dispose();
       sceneRef.current = null;
     };
-    const showRadar = (loaded: MapAssets) => {
+    const isOpening = () => {
+      const load = readMatchLoad();
+      return !!load.id && !isReady(load);
+    };
+    const down = (why: 'FELL' | 'REFUSED', loaded: MapAssets) => {
       close();
+      if (tellDown.current) {
+        tellDown.current(why, isOpening());
+        return;
+      }
       flags.__RTM_READY = true;
       setStatus({ mapId, kind: 'radar', assets: loaded });
     };
@@ -190,7 +219,7 @@ export function MatchViewport3D({
       const models = Promise.race([Promise.all([preloadWeaponModels(), loadOpenModel('soldier')]), new Promise((done) => { setTimeout(done, MODELS_WAIT_MS); })]);
       void models.then(() => loadStep('teams'), () => {});
       const map = Promise.all([loadMapAssets(mapId), loadMapBake(mapId)]);
-      const [[loaded], parts, meta] = await Promise.all([map, map.then(([a, b]) => makeSceneParts(mapId, a, b)), loadStagedMeta(mapId, true), models]);
+      const [[loaded], parts, meta] = await Promise.all([map, map.then(([a, b]) => makeSceneParts(mapId, a, b, quality ?? deviceQuality())), loadStagedMeta(mapId, true), models]);
       assets = { ...loaded, meta };
       const [radar, visual] = await Promise.all([new THREE.TextureLoader().loadAsync(loaded.radarUrl), loadMapVisual(mapId, loaded.meta)]);
       if (cancelled) {
@@ -202,20 +231,22 @@ export function MatchViewport3D({
       const scene = await createMatchScene(target, assets, parts, radar, mapId, () => latest.current, () => {
         flags.__RTM_READY = true;
         setStatus({ mapId, kind: 'ready' });
-      }, () => { if (!cancelled) showRadar(assets!); }, visual);
+      }, () => { if (!cancelled) down('FELL', assets!); }, visual);
       // Saiu da partida enquanto a cena montava, em fatias.
       if (cancelled) scene.dispose(); else sceneRef.current = scene;
     }
     start(host).catch((error: unknown) => {
       if (cancelled) return;
-      if (!(error instanceof WebGL2Unavailable)) console.error('MatchViewport3D:', error);
+      const refused = error instanceof WebGL2Unavailable;
+      if (!refused) console.error('MatchViewport3D:', error);
       // Com o mapa baixado, qualquer falha da cena 3D ainda deixa a partida jogável.
       if (assets) {
-        showRadar(assets);
+        down(refused ? 'REFUSED' : 'FELL', assets);
         return;
       }
       setStatus({ mapId, kind: 'error' });
-      loadFailed();
+      // Com a partida na tela, a internet que caiu agora volta daqui a pouco.
+      if (isOpening()) loadFailed(); else tellDown.current?.('REFUSED', false);
     });
 
     return () => {
@@ -223,7 +254,7 @@ export function MatchViewport3D({
       close();
       flags.__RTM_READY = false;
     };
-  }, [mapId, attempt]);
+  }, [mapId, attempt, quality]);
 
   const current = status?.mapId === mapId ? status : null;
   const kind = current?.kind ?? 'loading';

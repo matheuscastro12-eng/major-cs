@@ -5691,24 +5691,16 @@ dialog.sheet.fm-player-sheet {
 .fm-map-pool tr [data-next] .fm-linkish {
   color: var(--accent);
 }
-.fm-map-pool select {
-  max-width: 112px;
-  min-height: 36px;
-  padding: 4px 6px;
-  font-size: 12px;
-}
-.fm-map-pool select[data-suggested] {
-  border-style: dashed;
-  color: var(--gray);
-}
-.fm-train-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.fm-train-row button {
-  flex: 1 1 auto;
-  min-height: 40px;
+/* No celular as cinco colunas cabem sem partir "Treinar". */
+@media (max-width: 600px) {
+  .fm-map-pool table :is(th, td) {
+    padding-inline: 3px;
+  }
+  .fm-shell .fm-map-pool .fm-textlink {
+    min-height: 44px;
+    padding-inline: 4px;
+    white-space: nowrap;
+  }
 }
 .fm-train-confirm {
   display: flex;
@@ -8235,8 +8227,33 @@ header .venuePicker span {
 .fm-best > b {
   font: 700 18px/20px var(--sans);
 }
+.fm-stat-block > div:first-child {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 16px;
+  margin-top: 8px;
+}
+.fm-stat-block [role="group"] {
+  display: flex;
+  gap: 16px;
+}
+.fm-shell .fm-stat-block [role="group"] button {
+  min-height: 40px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--gray);
+  font: 600 14px/20px var(--sans);
+}
+.fm-shell .fm-stat-block [role="group"] button[aria-pressed="true"] {
+  color: var(--accent);
+  box-shadow: inset 0 -3px var(--accent);
+}
 .fm-shell .fm-stat-block h3 {
-  margin: 12px 0 4px;
+  margin: 4px 0;
   color: var(--gray);
   font: 600 13px/18px var(--sans);
   text-transform: none;
@@ -8271,6 +8288,17 @@ header .venuePicker span {
 .fm-shell .fm-stat-pair th:nth-last-child(3) {
   width: 16%;
 }
+/* Placar do TAB: três números curtos juntos, e o resto com folga. */
+.finale-tables .tab-score { table-layout: fixed; }
+:is(.fm-shell .fm-stat-pair, .finale-tables) .tab-score th:is(:nth-child(2), :nth-child(3), :nth-child(4)) { width: 8%; }
+:is(.fm-shell .fm-stat-pair, .finale-tables) .tab-score th:nth-child(5) { width: 9%; }
+:is(.fm-shell .fm-stat-pair, .finale-tables) .tab-score th:nth-child(6):not(:nth-last-child(2)) { width: 11%; }
+:is(.fm-shell .fm-stat-pair, .finale-tables) .tab-score th:nth-last-child(2):not(:first-child) { width: 12%; }
+:is(.fm-shell .fm-stat-pair, .finale-tables) .tab-score th:nth-last-child(1):not(:first-child) { width: 14%; }
+.fm-shell .fm-stat-pair .tab-score td:nth-child(2), .finale-tables .tab-score td:nth-child(2) { font-weight: 700; }
+.tab-score abbr { text-decoration: none; }
+.fm-shell .tab-score td[data-diff="1"], .finale-tables .tab-score td[data-diff="1"] { color: var(--positive); }
+.fm-shell .tab-score td[data-diff="-1"], .finale-tables .tab-score td[data-diff="-1"] { color: var(--negative); }
 .fm-stat-pair th > div {
   display: flex;
   align-items: center;
@@ -8391,6 +8419,9 @@ header .venuePicker span {
   }
   .fm-stat-pair .portrait.sm {
     width: 26px;
+  }
+  .fm-shell .fm-stat-pair .tab-score th:first-child {
+    width: auto;
   }
   .fm-stat-pair th > div {
     gap: 3px;
@@ -9040,6 +9071,7 @@ header .venuePicker span {
   animation: finale-in 420ms ease-out;
 }
 .finale[hidden] { display: none; }
+.finale[data-cut] { animation: none; }
 @keyframes finale-in { from { opacity: 0; } }
 .finale :is(p, h2, h3, figure, dl, dd, ul) { margin: 0; padding: 0; }
 .finale-word { position: absolute; z-index: -2; top: 11dvh; left: calc(var(--pad) - 0.05em); color: color-mix(in srgb, var(--map) 62%, #93a5bb); visibility: hidden; font: 800 min(calc(196vw / var(--word)), 62dvh)/0.84 var(--font-display); white-space: nowrap; mask-image: linear-gradient(90deg, #000 24vw, #0000001f 46vw); }
@@ -9789,7 +9821,7 @@ a:is(.cup-pair, .cup-card):hover { background: var(--raised); }
 .fm-shell .cup-groups > section { min-width: 0; margin: 0; padding: 0; border: 0; background: none; }
 .fm-shell .cup-groups h3 { margin: 0 0 6px; font: 700 22px/26px var(--display); }
 .cup-bracket { position: relative; }
-.cup-bracket svg { position: absolute; inset: 0; pointer-events: none; }
+.cup-bracket > svg { position: absolute; inset: 0; pointer-events: none; }
 .cup-bracket path { fill: none; stroke: var(--control-edge); stroke-width: 1; }
 .cup-bracket path[data-open] { stroke-dasharray: 3 4; }
 .cup-bracket path[data-on] { stroke: var(--accent); stroke-width: 2; }
@@ -9957,7 +9989,7 @@ a:is(.cup-pair, .cup-card):hover { background: var(--raised); }
 .train-week b { font: 700 16px/19px var(--display); overflow-wrap: anywhere; }
 .fm-shell .agenda > p { margin: 0 0 8px; color: var(--gray); font: 500 14px/20px var(--sans); }
 .agenda ol { margin: 0; padding: 0; list-style: none; }
-.agenda li { display: grid; grid-template-columns: 44px 190px minmax(0, 340px) minmax(0, 1fr); align-items: center; gap: 12px; min-height: 56px; padding: 6px 8px; border-top: 1px solid var(--line); }
+.agenda li { display: grid; grid-template-columns: 44px 190px minmax(0, 340px) minmax(0, 1fr) 72px; align-items: center; gap: 12px; min-height: 56px; padding: 6px 8px; border-top: 1px solid var(--line); }
 .agenda li > b { font: 700 18px/22px var(--display); }
 .agenda li > div { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
 .fm-shell .agenda select { width: 100%; min-width: 0; min-height: 44px; }
@@ -10008,7 +10040,7 @@ a:is(.cup-pair, .cup-card):hover { background: var(--raised); }
 @media (max-width: 1100px) {
   .study-body { grid-template-columns: minmax(0, 1fr); }
   .study-body figure { max-width: 560px; }
-  .agenda li { grid-template-columns: 44px 170px minmax(0, 1fr); }
+  .agenda li { grid-template-columns: 44px 170px minmax(0, 1fr) 72px; }
   .agenda li > span { grid-column: 2 / -1; }
 }
 @media (max-width: 760px) {
@@ -10028,6 +10060,6 @@ a:is(.cup-pair, .cup-card):hover { background: var(--raised); }
   .study-answers em { grid-column: 2; }
   .train-week { grid-template-columns: minmax(0, 1fr); }
   .train-week li { grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; min-height: 44px; border-top: 0; border-inline-start: 3px solid var(--line); }
-  .agenda li { grid-template-columns: 40px minmax(0, 1fr); align-items: center; padding-block: 12px; }
-  .agenda li > :is(div, span) { grid-column: 2; }
+  .agenda li { grid-template-columns: 40px minmax(0, 1fr) 60px; align-items: center; padding-block: 12px; }
+  .agenda li > :is(div, span) { grid-column: 2 / -1; }
 }

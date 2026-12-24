@@ -326,8 +326,6 @@ export interface TeamBoard {
   trSetup?: TrSetup;
   /** Dono de cada bomb. */
   anchors?: { A: string | null; B: string | null };
-  /** Proficiências treinadas, 0..100. */
-  drills?: { utility: number; retake: number; antiEco: number };
   /** O que o time trabalhou para esta partida, com a vantagem em logit quando a situação aparece. */
   focus?: { topic: MatchTopic; logit: number };
 }
@@ -386,6 +384,17 @@ export interface CoachDecision {
   /** Jogador em questão, quando a decisão é sobre um só. */
   unitId?: string;
 }
+/** Como a partida do Ultimate abriu: é o que o recibo conta no fim. */
+export interface CoachOpening {
+  coachId: string | null;
+  /** O estilo do rival no primeiro round. */
+  rival: TeamStyle;
+  /** Chance de ganhar o mapa antes do primeiro round, 0..1. */
+  chance: number;
+  /** Pontos desta chance que são do técnico, contra jogar sem nenhum. */
+  points: number;
+}
+
 /** O banco do usuário na partida contra a casa. Ausente na carreira solo, no PvP e em partida salva antes dele. */
 export interface CoachState {
   plans: Record<Side, CoachPlan>;
@@ -404,6 +413,8 @@ export interface CoachState {
   /** Já escolhida, espera o fim do round sair da tela. */
   due: CoachDecision | null;
   lastRound: number;
+  /** Só no Ultimate. */
+  opening?: CoachOpening;
 }
 
 /** Decisões tomadas antes do round. Lado sem ordem compra como a IA. */
@@ -479,6 +490,10 @@ export interface HighlightClip {
   frames: ReplayFrame[];
   /** O round como a engine o viveu, 30 quadros por segundo. Não entra no save: sem ele o replay sai de `frames`. */
   demo?: DemoLog | null;
+  /** Replay da transmissão: a câmera fica de fora, com quem fez e quem caiu no quadro. Sem isto, é pelos olhos de quem fez. */
+  outside?: true;
+  /** Segundos de jogo por segundo de tela. Sem isto, 1. */
+  rate?: number;
 }
 
 export type MatchFeatKind = 'NOSCOPE' | 'DEFUSE_NINJA';
@@ -527,14 +542,14 @@ export type MatchTopic = 'RETAKE' | 'POSTPLANT' | 'EXECUTE' | 'SITE_A' | 'SITE_B
 export interface TopicTally { won: number; total: number }
 export type TopicTallies = Partial<Record<MatchTopic, TopicTally>>;
 
-/** De onde veio um preparo: a leitura do rival, um costume dele, o livro, o treino, o estilo, o banco ou uma dupla. */
-export type PrepSource = 'STUDY' | 'HABIT' | 'BOOK' | 'TRAINING' | 'STYLE' | 'BENCH' | 'DUO' | 'PEOPLE';
+/** De onde veio um preparo: a leitura do rival, um costume dele, o livro, a prancheta, o treino, o estilo, o banco ou uma dupla. RIVAL: o que eles treinaram. */
+export type PrepSource = 'STUDY' | 'HABIT' | 'BOOK' | 'BOARD' | 'TRAINING' | 'STYLE' | 'BENCH' | 'DUO' | 'PEOPLE' | 'RIVAL';
 /**
  * Quando ele vale. FORCE: o rival forçou a compra. AWP: a AWP deles está viva. PAUSE: round jogado logo depois de uma
- * pausa. FAKE e SPLIT: a jogada saiu. DEFEND: de CT, eles entrando. HIT_A e HIT_B: nossa entrada naquele bomb. Os
- * assuntos de MatchTopic valem enquanto a situação acontece.
+ * pausa. FAKE e SPLIT: a jogada saiu. DEFEND: de CT, eles entrando. HIT_A e HIT_B: nossa entrada naquele bomb. TRADED:
+ * a gente acabou de abater, e eles vêm vingar. Os assuntos de MatchTopic valem enquanto a situação acontece.
  */
-export type PrepWhen = 'ALWAYS' | Side | 'PISTOL' | 'FORCE' | 'AWP' | 'PAUSE' | 'FAKE' | 'SPLIT' | 'DEFEND' | 'HIT_A' | 'HIT_B' | MatchTopic;
+export type PrepWhen = 'ALWAYS' | Side | 'PISTOL' | 'FORCE' | 'AWP' | 'PAUSE' | 'FAKE' | 'SPLIT' | 'DEFEND' | 'HIT_A' | 'HIT_B' | 'TRADED' | MatchTopic;
 /** Uma coisa que o jogador fez antes da partida, com o momento em que ela aparece em campo. */
 export interface PrepCard {
   id: string;
@@ -546,8 +561,12 @@ export interface PrepCard {
   pp: number;
   /** O nome do que foi feito, em pt-BR do dicionário. */
   label: string;
+  /** Parte dos rounds do mapa em que vale contra este adversário, quando se sabe melhor do que a média do momento. */
+  share?: number;
   /** Vantagem por duelo já medida, no lugar da conta do pp. 0 = o efeito é contado em outra parte da partida. */
   logit?: number;
+  /** Ninguém estudou: a tela só mostra depois que aconteceu em campo. */
+  secret?: true;
   /** Rounds em que valeu e quantos deles foram ganhos. A partida preenche. */
   rounds?: number[];
   won?: number;

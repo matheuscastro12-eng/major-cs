@@ -34,13 +34,21 @@ function shuffleRounds(rng: Rng, user: number, opponent: number): string {
   return rounds;
 }
 
-/** Números da série: média dos mapas, com os clutches somados. */
+/** Números da série: média dos mapas, com clutches, abates, assistências e mortes somados. */
 export function seriesLines(maps: Pick<FmMapResult, 'lines'>[]): HltvStatLine[] {
   const all = maps.flatMap((m) => m.lines ?? []);
   return [...new Set(all.map((l) => l.playerId))].map((playerId) => {
     const mine = all.filter((l) => l.playerId === playerId);
     const of = (key: 'rating' | 'adr' | 'kast' | 'impact') => mean(mine.map((l) => l[key]));
-    return { playerId, rating: of('rating'), adr: of('adr'), kast: of('kast'), impact: of('impact'), clutches: mine.reduce((sum, l) => sum + l.clutches, 0) };
+    const sum = (value: (l: HltvStatLine) => number) => mine.reduce((total, l) => total + value(l), 0);
+    const kills = sum((l) => l.kills ?? 0);
+    return {
+      playerId, rating: of('rating'), adr: of('adr'), kast: of('kast'), impact: of('impact'), clutches: sum((l) => l.clutches),
+      // Série começada antes do TAB: um mapa sem a conta deixaria a soma pela metade.
+      ...(mine.every((l) => l.kills !== undefined) && {
+        kills, assists: sum((l) => l.assists!), deaths: sum((l) => l.deaths!), hs: kills ? Math.round(sum((l) => l.kills! * l.hs!) / kills) : 0,
+      }),
+    };
   });
 }
 

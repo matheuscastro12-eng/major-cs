@@ -4,12 +4,13 @@
 import * as THREE from 'three';
 import { MeshRay } from '../../src/v3/engine/render3d/meshRay.ts';
 import { Kit } from '../../src/v3/engine/render3d/dressing/kit.ts';
-import type { Blow, Rand, Vec3 } from '../../src/v3/engine/render3d/dressing/kit.ts';
+import type { Blow, Finish, Rand, Vec3 } from '../../src/v3/engine/render3d/dressing/kit.ts';
 import { MODELS } from '../../src/v3/engine/render3d/dressing/models/index.ts';
+import type { PbrKind } from '../../src/v3/engine/render3d/mapThemes.ts';
 import { seeded } from '../../src/v3/engine/render3d/textures.ts';
 import { findBoxes } from './boxes.ts';
 import type { Box } from './boxes.ts';
-import { drawnRay, findFeet, findFlaps, findHoles, findRims, findScraps } from './gaps.ts';
+import { drawnRay, findCracks, findFeet, findFlaps, findHoles, findRims, findScraps, looseScraps, quilt } from './gaps.ts';
 import { closeVoids } from './ground.ts';
 import type { Levels } from './ground.ts';
 import { FACE, scanWalls } from './openings.ts';
@@ -22,12 +23,20 @@ export interface ComposeInput {
   pos: Float32Array;
   planeOf: (t: number) => number;
   table: Float32Array;
+  /** Daqui em diante os triângulos são remendos da malha (scripts/fill-floors3d.ts). */
+  filled?: number;
+  /** De que é feita a parede deste triângulo (mapSkins.ts): a tira que fecha a fresta sai igual. */
+  skinOf?: (t: number) => { photo: PbrKind; color: number };
   /** Dois por triângulo: lado no ar e lado visto do jogo. */
   open: Uint8Array;
   seen: Uint8Array;
+  /** Os mesmos lados antes de olhar de onde se joga: é por eles que se reconhece uma caixa. */
+  lottery?: { open: Uint8Array; seen: Uint8Array };
   metre: number;
   /** Onde se anda: x, y, z do piso, um por célula. */
   walk: ArrayLike<number>;
+  /** 1 nas células a que se chega andando dos callouts. */
+  played?: ArrayLike<number>;
   /** Lado de cada célula de `walk`, em unidades da cena. */
   cell: number;
   /** Quanto do céu se vê no ponto, 0..1. */
@@ -47,6 +56,8 @@ export interface Composed {
   hidden: Uint8Array;
   /** Caixas da malha que viraram peça. */
   boxes: (Pick<Box, 'at' | 'yaw' | 'w' | 'h' | 'd'> & { model: string })[];
+  /** Vértice com a ponta dentro da parede: onde medir a luz dele. */
+  lightAt: Map<number, Vec3>;
   log: string[];
 }
 
@@ -98,10 +109,20 @@ const FOOT: Record<string, { out: [number, number]; wide: number; sky?: number; 
   pottedPlant: { out: [0.27, 0.3], wide: 0.6, sky: 0.12, flat: 0.04, options: (r) => ({ style: pick(r, ['geranium', 'geranium', 'agave', 'palm']), w: span(r, 0.36, 0.46) }) },
 };
 
-export function compose({ pos, planeOf, table, open, seen, metre, walk, cell, sky, heightAt, sun, ground, style }: ComposeInput): Composed {
+/** Caixote com até este vão embaixo desce até encostar, em metros. Mais que isso, o que faltou foi outra peça. */
+const HANG = 1.3;
+
+/** Acabamento da tira que fecha uma fresta, pela foto da parede. Tijolo vira massa da mesma cor. */
+const STRIP: Partial<Record<PbrKind, Finish>> = {
+  painted_plaster_wall: 'plaster', dirty_concrete: 'concrete', sandstone_blocks_05: 'stone', wood_planks: 'wood', corrugated_iron: 'sheet', rusty_metal_02: 'rust',
+};
+
+export function compose({ pos, planeOf, table, filled = Infinity, skinOf, open, seen, lottery = { open, seen }, metre, walk, played: onFoot, cell, sky, heightAt, sun, ground, style }: ComposeInput): Composed {
   const kit = new Kit();
+  const lightAt: Composed['lightAt'] = new Map();
+  const dist = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   const hidden = new Uint8Array(pos.length / 9);
-  const scraps = findScraps(pos, metre, 0.4);
+  const scraps = looseScraps({ pos, open, metre, walk }, findScraps(pos, metre, 0.4), cell, filled);
   for (const t of scraps) hidden[t] = 1;
   const flaps = findFlaps({ pos, open, hidden, metre, walk }, cell);
   for (const t of flaps) hidden[t] = 1;
@@ -370,7 +391,7 @@ export function compose({ pos, planeOf, table, open, seen, metre, walk, cell, sk
   }
 
   // ── Caixas ──
-  const boxes = findBoxes({ pos, open, seen, metre, down }).filter((b) => b.seen);
+  const boxes = findBoxes({ pos, ...lottery, metre, down }).filter((b) => b.seen);
   const lift = (b: Box) => b.at[1] + b.h * metre;
   /** Tira da malha o que está todo dentro da caixa. */
   const erase = (b: Pick<Box, 'at' | 'yaw' | 'w' | 'h' | 'd'>, grow = 0.035): number => {
@@ -465,14 +486,43 @@ export function compose({ pos, planeOf, table, open, seen, metre, walk, cell, sk
   let lost = 0;
   let gone = 0;
   const swapped: Composed['boxes'] = [];
+  const chosen: { swap: Swap; b: Box }[] = [];
   for (const swap of [...style.swaps, ...auto]) {
     const found = swap.box ? { ...swap.box, yaw: swap.box.yaw * DEG } : near(...swap.near, swap.y);
     if (!found) { lost++; continue; }
     // Sem a peça, a caixa da malha fica: melhor tosca que um buraco.
     if (swap.model && !(swap.model in MODELS)) { missing.set(swap.model, (missing.get(swap.model) ?? 0) + 1); continue; }
     const b = swap.box ? found : fit(seat(found as Box));
-    swapped.push({ ...b, model: swap.model });
+    chosen.push({ swap, b: b as Box });
     if (!swap.keep) gone += erase(b, (swap.model === 'woodCrate' ? 0.13 : 0.06) + (swap.grow ?? 0));
+  }
+  const rest = drawnRay({ pos, open, hidden });
+  /** Quanto falta, em metros, para o pé da caixa encostar em algo: o piso, a malha ou a caixa de baixo. */
+  const hang = (b: Box): number => {
+    const [c, s] = [Math.cos(b.yaw), Math.sin(b.yaw)];
+    const from = Math.min(0.5, b.h / 2);
+    const gaps = [[0, 0], [-0.4, -0.4], [0.4, -0.4], [0.4, 0.4], [-0.4, 0.4]].map(([u, v]) => {
+      const [p, q] = [u * b.w * metre, v * b.d * metre];
+      const at = { x: b.at[0] + p * c + q * s, y: b.at[1] + from * metre, z: b.at[2] - p * s + q * c };
+      const t = rest.hit(at, { ...at, y: at.y - (from + 2) * metre });
+      return t === null ? Infinity : t * (from + 2) - from;
+    });
+    for (const { b: q } of chosen) {
+      const [dx, dz] = [b.at[0] - q.at[0], b.at[2] - q.at[2]];
+      const [e, f] = [Math.cos(q.yaw), Math.sin(q.yaw)];
+      const gap = (b.at[1] - lift(q)) / metre;
+      if (q !== b && gap > -0.1 && Math.abs(dx * e - dz * f) < (q.w / 2) * metre && Math.abs(dx * f + dz * e) < (q.d / 2) * metre) gaps.push(gap);
+    }
+    return Math.min(...gaps);
+  };
+  let sunk = 0;
+  for (const { swap, b: raw } of chosen) {
+    // A decimação come o pé do caixote e ele ficava no ar: desce até onde encosta.
+    const gap = swap.model === 'woodCrate' && !swap.box ? hang(raw) : 0;
+    const short = gap > 0.05 && gap < HANG;
+    const b = short ? { ...raw, at: [raw.at[0], raw.at[1] - gap * metre, raw.at[2]] as Box['at'], h: raw.h + gap } : raw;
+    if (short) sunk++;
+    swapped.push({ ...b, model: swap.model });
     if (!swap.model) continue;
     const turn = (swap.turn ?? 0) * DEG;
     const quarter = Math.abs(Math.sin(turn)) > 0.7;
@@ -494,7 +544,7 @@ export function compose({ pos, planeOf, table, open, seen, metre, walk, cell, sk
     }
   }
   for (const p of style.put) put(p.model, p.at, p.yaw * DEG, p.options);
-  log.push(`caixas: ${boxes.length} na malha, ${style.swaps.length + auto.length - lost} trocadas, ${lost} não achadas, ${gone} triângulos a menos`);
+  log.push(`caixas: ${boxes.length} na malha, ${style.swaps.length + auto.length - lost} trocadas, ${lost} não achadas, ${sunk} no ar assentadas, ${gone} triângulos a menos`);
 
   // ── Janelas nas fachadas cegas ──
   const wide = faces.filter((f) => f.seen && f.cols * f.rows > 40).sort((a, b) => b.cols * b.rows - a.cols * a.rows);
@@ -794,13 +844,17 @@ export function compose({ pos, planeOf, table, open, seen, metre, walk, cell, sk
   {
     let [kerbs, feet, base] = [0, 0, 0];
     // Rasgo no piso: um lençol de chão um dedo abaixo do nível, que só aparece onde falta malha.
-    const holes = findHoles({ metre, walk }, drawnRay({ pos, open, hidden }), cell);
+    const { holes, bare } = findHoles({ metre, walk, played: onFoot }, drawnRay({ pos, open, hidden }), cell);
     const sheet = new Map<string, { x: number; z: number; y: number }>();
     for (const h of holes) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
       const [x, z] = [h.x + a * cell, h.z + b * cell];
       const id = `${Math.round(x / cell)},${Math.round(z / cell)},${Math.round(h.y / metre)}`;
       const known = sheet.get(id);
       if (!known || h.y < known.y) sheet.set(id, { x, z, y: h.y });
+    }
+    for (const h of bare) {
+      const id = `${Math.round(h.x / cell)},${Math.round(h.z / cell)},${Math.round(h.y / metre)}`;
+      if (!sheet.has(id)) sheet.set(id, h);
     }
     const corners = new Map<string, { x: number; z: number; sum: number; n: number }>();
     const cornerOf = (q: { x: number; z: number; y: number }, a: number, b: number) => `${Math.round(q.x / cell) * 2 + a},${Math.round(q.z / cell) * 2 + b},${Math.round(q.y / metre / 0.6)}`;
@@ -842,12 +896,17 @@ export function compose({ pos, planeOf, table, open, seen, metre, walk, cell, sk
       kit.add(style.shell?.[0] ?? 'plaster', g, style.shell?.[1] ?? style.frame);
     }
     if (sheet.size || flat.length) {
+      const level: { x: number; z: number; y: number }[] = [];
       for (const q of sheet.values()) {
         const p = AROUND.map(([a, b]) => { const c = corners.get(cornerOf(q, a, b))!; return [c.x / metre, c.sum / c.n / metre - 0.014, c.z / metre]; });
         const highs = p.map((v) => v[1]);
-        if (Math.max(...highs) - Math.min(...highs) > 0.16) continue;
-        for (const i of [0, 1, 2, 0, 2, 3]) flat.push(...p[i]);
+        const [lo, hi] = [Math.min(...highs), Math.max(...highs)];
+        if (hi - lo > 0.16) continue;
+        if (hi - lo < 0.008) level.push({ x: q.x / metre, z: q.z / metre, y: lo });
+        else for (const i of [0, 1, 2, 0, 2, 3]) flat.push(...p[i]);
       }
+      // No plano as casas viram placas: o lençol só aparece pelo rasgo, e um vértice a cada 20 cm pesa à toa.
+      for (const [a, b, c, d, y] of quilt(level, cell / metre, 6)) flat.push(a, y, b, a, y, d, c, y, d, a, y, b, c, y, d, c, y, b);
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(flat, 3));
       g.computeVertexNormals();
@@ -855,8 +914,37 @@ export function compose({ pos, planeOf, table, open, seen, metre, walk, cell, sk
       kit.add('carved', g, style.soil);
     }
     log.push(`rasgos: ${holes.length} casas, ${(sheet.size * (cell / metre) ** 2).toFixed(0)} m² de lençol; ${patched.toFixed(0)} m² de piso e ${shut.panels.length} paredes sobre o nada`);
-    const drawn = drawnRay({ pos, open, hidden }, [...flat, ...walls].map((v) => v * metre));
-    for (const r of findRims({ pos, open, seen, hidden, metre, walk }, drawn)) {
+    let drawn = drawnRay({ pos, open, hidden }, [...flat, ...walls].map((v) => v * metre));
+    // Fresta entre paredes: uma tira do mesmo material de lado a lado.
+    const strips: number[] = [];
+    let slit = 0;
+    for (const { t, n, strip } of findCracks({ pos, open, seen, hidden, metre }, drawn)) {
+      const { photo, color } = skinOf?.(t) ?? { photo: 'painted_plaster_wall', color: 0xb0a58f };
+      const tris: number[] = [];
+      for (let i = 0; i + 1 < strip.length; i++) {
+        const [a, b, c, d] = [strip[i][0], strip[i][1], strip[i + 1][1], strip[i + 1][0]].map((p) => p.map((v) => v / metre));
+        const [u, v] = [b, d].map((p) => p.map((w, k) => w - a[k]));
+        const out = (u[1] * v[2] - u[2] * v[1]) * n[0] + (u[2] * v[0] - u[0] * v[2]) * n[1] + (u[0] * v[1] - u[1] * v[0]) * n[2];
+        tris.push(...(out > 0 ? [a, b, c, a, c, d] : [a, c, b, a, d, c]).flat());
+        slit += d[1] - a[1];
+      }
+      strips.push(...tris);
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(tris, 3));
+      g.computeVertexNormals();
+      const from = kit.vertices;
+      kit.at(0, 0, 0, 0, metre);
+      kit.add(STRIP[photo] ?? 'carved', g, color);
+      // A luz é a do meio da fresta, um dedo para fora: na ponta da tira só há o escuro de dentro da parede.
+      for (let v = from; v < kit.vertices; v++) {
+        const at = kit.spot(v);
+        const row = strip.reduce((best, ends) => (Math.min(...ends.map((e) => dist(e, at))) < Math.min(...best.map((e) => dist(e, at))) ? ends : best));
+        lightAt.set(v, [0, 1, 2].map((k) => (row[0][k] + row[1][k]) / 2 + n[k] * 0.03 * metre) as unknown as Vec3);
+      }
+    }
+    log.push(`frestas de parede: ${slit.toFixed(0)} m de altura`);
+    drawn = drawnRay({ pos, open, hidden }, [...flat, ...walls, ...strips].map((v) => v * metre));
+    for (const r of findRims({ pos, open, seen, hidden, metre, walk, played: onFoot }, drawn)) {
       if (skipped((r.a[0] + r.b[0]) / 2, (r.a[2] + r.b[2]) / 2)) continue;
       const low = Math.max(...r.drop);
       const nice = !!style.kerb && r.back >= 0.5 && r.long >= 1.5 && low < 0.34;
@@ -961,5 +1049,5 @@ export function compose({ pos, planeOf, table, open, seen, metre, walk, cell, sk
   log.push(`peças: ${[...placed].sort((a, b) => heavy.get(b[0])! - heavy.get(a[0])!).map(([k, v]) => `${v} ${k} (${(heavy.get(k)! / 1000).toFixed(1)} mil)`).join(', ')}`);
   if (missing.size) log.push(`sem modelo ainda: ${[...missing].map(([k, v]) => `${k} (${v})`).join(', ')}`);
   log.push(`${kit.triangles} triângulos, ${kit.vertices} vértices, ${kit.lamps.length} lâmpadas`);
-  return { kit, hidden, boxes: swapped, log };
+  return { kit, hidden, boxes: swapped, lightAt, log };
 }

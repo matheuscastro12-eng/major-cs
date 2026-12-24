@@ -12,6 +12,7 @@ import { fmHref } from "../fmRoutes";
 import { clubOf, dayFull } from "../fmText";
 import { decimal, moneyK } from "../fmWeek";
 import { ROLE } from "../roles";
+import { focusText, orderText } from "../scoutText";
 import { feedText, moneyRange, needText, whyText } from "./marketText";
 import "./market.css";
 
@@ -265,7 +266,10 @@ function Arrivals({ s }: { s: F.FmCareerState }) {
 function Academy({ s, set }: Props) {
   const { t } = useI18n();
   const { balanceK: cash, players } = F.getUserClub(s),
-    full = players.length >= F.MAX_ROSTER;
+    full = players.length >= F.MAX_ROSTER,
+    focus = F.getDepth(s).academyFocus,
+    /** Um trabalho por vez: com um em curso, os outros nomes não oferecem nada. */
+    canFocus = (id: string) => !focus && !F.getAcademyLoan(s, id);
   return (
     <section>
       <h2>{t("market.academiaSub19")}{" "}<small>{t("market.missaoDeOlheiroK", { scoutingCostK: moneyK(F.SCOUTING_COST_K) })}</small>
@@ -291,12 +295,23 @@ function Academy({ s, set }: Props) {
             <div>
               <strong>{a.nick}</strong>
               <small>{t("market.anosOvrPotencial", { role: a.role, age: a.age, overall: a.overall, potential: a.potential })}</small>
-              <button
-                disabled={full || !!F.getAcademyLoan(s, a.id)}
-                onClick={() => set(F.promoteAcademyProspect(s, a.id))}
-              >
-                {full ? t("market.elencoCheio") : t("roster.promover")}
-              </button>
+              {focus?.prospectId === a.id ? <small>{focusText(focus)}</small> : canFocus(a.id) && <small>{orderText(s, { do: "FOCUS", prospectId: a.id }, true)}</small>}
+              <div className="flex">
+                {canFocus(a.id) && (
+                  <button
+                    disabled={!!F.orderBlocker(s, { do: "FOCUS", prospectId: a.id })}
+                    onClick={() => set(F.giveScoutOrder(s, { do: "FOCUS", prospectId: a.id }))}
+                  >
+                    {t("scout.focus")}
+                  </button>
+                )}
+                <button
+                  disabled={full || !!F.getAcademyLoan(s, a.id)}
+                  onClick={() => set(F.promoteAcademyProspect(s, a.id))}
+                >
+                  {full ? t("market.elencoCheio") : t("roster.promover")}
+                </button>
+              </div>
             </div>
           </div>
         ))}

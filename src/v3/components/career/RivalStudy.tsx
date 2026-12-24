@@ -125,7 +125,7 @@ export default function RivalStudy({ s, set }: Props) {
                 <h3>{t("fm.pre.rivalStyle", { tag: rival.tag, style: t(STYLE_LABEL[style]) })}</h3>
                 <p>
                   {lead && t("study.lead", { nick: lead.nick, role: td(ROLE[lead.role]) })}{" "}
-                  {t("study.asks", { topic: topicInText(F.rivalAsk(rival)) })}
+                  {t("study.asks", { theirs: topicInText(F.rivalDrill(s, rival).topic), topic: topicInText(F.rivalAsk(s, rival)) })}
                 </p>
                 <ul>
                   {[...plan.strengths, ...plan.tendencies].map((x) => <li key={x}>{td(x)}</li>)}

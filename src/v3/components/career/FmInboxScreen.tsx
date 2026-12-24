@@ -15,6 +15,7 @@ import { fmHref } from "./fmRoutes";
 import { dayShort, effectRows, nickOf, outcomeText, refTitle, signed, stopDetail } from "./fmText";
 import { mapName, moneyK } from "./fmWeek";
 import { isSale, mailPending } from "./overview";
+import { orderText } from "./scoutText";
 import StoryReader from "./story/StoryReader";
 import { choiceText, letterText } from "./story/storyText";
 import { useCompact } from "./useCompact";
@@ -414,15 +415,16 @@ function Reader({
               <button
                 key={c.id}
                 className="fm-choice"
+                disabled={!!c.scout && !!F.orderBlocker(s, c.scout)}
                 onClick={() => {
                   const next = F.answerInboxMessage(s, m.id, c.id);
                   if (next === s) return;
                   set(next);
-                  say(t("inbox.respostaEnviada", { label: td(c.label), responseSummary: td(c.responseSummary) }));
+                  say(t("inbox.respostaEnviada", { label: td(c.label), responseSummary: td(next.inbox.find((x) => x.id === m.id)?.answerSummary ?? c.responseSummary) }));
                 }}
               >
                 <span>{td(c.label)}</span>
-                <Effects rows={effectRows(s, F.answerInboxMessage(s, m.id, c.id), m.playerId ?? undefined)} />
+                {c.scout ? <small>{orderText(s, c.scout)}</small> : <Effects rows={effectRows(s, F.answerInboxMessage(s, m.id, c.id), m.playerId ?? undefined)} />}
                 {frozen && c.id === "COBRAR_DESEMPENHO" && <small>{t("press.freezes", { nicks: frozen, by: signed(F.FROZEN_MORALE) })}</small>}
               </button>
             ))}

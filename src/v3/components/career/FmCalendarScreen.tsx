@@ -2,24 +2,13 @@ import { useI18n, td } from "../../i18n";
 import { useState } from "react";
 import * as F from "../../engine/career/fmCareer";
 import { getActiveTournamentForWeek, getCalendarWeek, SEASON_CALENDAR, VENUE_THEMES } from "../../data/tournaments";
-import type { Tournament } from "../../data/tournaments";
 import { fmHref } from "./fmRoutes";
 import { mapName } from "./fmWeek";
 import { placeText } from "./fmText";
+import SpotNote from "./SpotNote";
+import { entryLines, spotLines } from "./spotText";
 import EventPath from "./EventPath";
 import { Logo } from "../PlayerJerseyPortrait";
-
-/** Por que o clube entra ou não num evento que ainda vai abrir. */
-function useEntryText(s: F.FmCareerState) {
-  const { t } = useI18n();
-  return (event: Tournament, likely: boolean): string => {
-    const bar = F.entryBar(s, event);
-    if (bar) return bar.why === "REGION" ? t("entry.region") : bar.why === "CUT" ? t("entry.cut") : bar.why === "ABOVE" ? t("entry.above", { rank: bar.rank }) : t("entry.rank", { rank: bar.rank, points: bar.points });
-    if (event.kind === "MAJOR" && s.majorSpot === event.majorCycle) return t("entry.spot");
-    if (event.opensAt || event.majorStage === "LEGENDS") return t("calendar.secondWeek");
-    return t(likely ? "entry.likely" : "entry.other");
-  };
-}
 
 /** Nomes que cabem na linha: os maiores primeiro, e quantos ficam de fora. */
 const doorEvents = (names: string[]) => names.slice(0, 3).map((n) => td(n)).join(", ") + (names.length > 3 ? ` +${names.length - 3}` : "");
@@ -38,11 +27,10 @@ export default function FmCalendarScreen({
       ? focusWeek
       : s.week,
   );
-  const entryText = useEntryText(s),
-    cal = getCalendarWeek(week),
+  const cal = getCalendarWeek(week),
     pause = cal.tournaments.some((event) => event.kind === "PAUSA"),
-    likely = F.likelyEvent(s, week),
     door = F.nextDoor(s),
+    spots = new Set(F.heldSpots(s).filter(({ spot }) => spot.season === s.season).map(({ spot }) => spot.week)),
     played = s.matchHistory.filter(
       (m) => m.season === s.season && m.week === week,
     ),
@@ -62,6 +50,7 @@ export default function FmCalendarScreen({
       <h1>{t("career.calendario")}</h1>
       <p className="fm-lede">{t("calendar.temporadaSemanaDeSemanasFuturasSao", { season: s.season, week: s.week, count: SEASON_CALENDAR.length })}</p>
       {door && <p className="fm-lede">{t("entry.door", { rank: door.rank, points: door.points, events: doorEvents(door.events) })}</p>}
+      <SpotNote lines={spotLines(s)} />
       <div className="fm-weeks" role="group" aria-label={t("calendar.semanasDaTemporada")}>
         {SEASON_CALENDAR.map((w) => {
           const res = s.matchHistory.find(
@@ -69,6 +58,7 @@ export default function FmCalendarScreen({
             ),
             isPause = w.tournaments.some((event) => event.kind === "PAUSA"),
             major = w.tournaments.some((event) => event.kind === "MAJOR"),
+            spot = spots.has(w.week),
             // Evento terminado mostra a colocação; no meio dele, o último resultado.
             place = campaigns.find((h) => h.season === s.season && h.week === w.week)?.place;
           return (
@@ -76,17 +66,18 @@ export default function FmCalendarScreen({
               key={w.week}
               aria-pressed={week === w.week}
               aria-current={s.week === w.week ? "date" : undefined}
-              aria-label={t("calendar.semana", { week: w.week, label: td(w.label), value: res ? `, ${res.result === "V" ? t("calendar.vitoria") : t("calendar.derrota")}` : "" })}
+              aria-label={t("calendar.semana", { week: w.week, label: td(w.label), value: res ? `, ${res.result === "V" ? t("calendar.vitoria") : t("calendar.derrota")}` : spot ? `, ${t("spot.mark")}` : "" })}
               data-kind={
                 isPause ? "pausa" : major ? "major" : "circuito"
               }
+              data-spot={(spot && !place) || undefined}
               data-title={place?.[1] === 1 || undefined}
               data-result={place ? undefined : res?.result}
               onClick={() => pick(w.week)}
             >
               <b>{w.week}</b>
               <small>
-                {isPause ? t("calendar.pausa") : place ? placeText(place) : major ? t("calendar.major") : res ? res.result === "V" ? t("data.enum.v") : t("data.enum.d") : ""}
+                {isPause ? t("calendar.pausa") : place ? placeText(place) : spot && !res ? t("spot.mark") : major ? t("calendar.major") : res ? res.result === "V" ? t("data.enum.v") : t("data.enum.d") : ""}
               </small>
             </button>
           );
@@ -125,7 +116,7 @@ export default function FmCalendarScreen({
                   <span>
                     {mine ? <b>{t("fm.bracket.campaign")}</b>
                       : out ? t("fm.status.eliminated")
-                      : when === "futuro" ? entryText(event, likely?.id === event.id) : ""}
+                      : when === "futuro" ? entryLines(s, event, week).map((x) => <span key={x}>{x}</span>) : ""}
                   </span>
                 </li>
               );

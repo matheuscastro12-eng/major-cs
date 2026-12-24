@@ -27,6 +27,8 @@ import type {
 import type { StickerSlot } from "../../engine/immersion/stickers";
 import * as S from "../../engine/solo/soloCareer";
 import { fmHref } from "../career/fmRoutes";
+import { boldText, effectTags } from "../solo/soloText";
+import type { EffectTag } from "../solo/soloText";
 
 /** O que só existe com carreira salva: conversa, palpite, memória. */
 export interface PortalLife {
@@ -38,6 +40,8 @@ export interface PortalLife {
   phoneMoves: (id: string, reply: PhoneReply) => PhoneEffects;
   /** O que a pressão de agora faz no próximo jogo. */
   pressureNote: string;
+  /** Carreira solo: o que a resposta mexe e põe na chance do próximo jogo, em etiquetas, e o que ele cobra dela. */
+  answerWeight?: (id: string, answerId: string) => { tags: EffectTag[]; atStake: string | null };
   readPhone: (id: string) => void;
   setPickem: (boards: PickemBoard[]) => void;
   equip: (slot: StickerSlot, stickerId: string | null) => void;
@@ -145,8 +149,15 @@ export function soloWorld(
       answerInterview: (id, option) =>
         set(S.answerSoloInterview(s, id, option)),
       answerPhone: (id, reply) => set(S.answerSoloPhone(s, id, reply)),
-      phoneMoves: (_, reply) => S.previewSoloPhone(s, reply.effects),
-      pressureNote: weighs("backstage.pesaNaForca", S.getSoloForm(s).parts.find((p) => p.key === "CELULAR")!.value, 1),
+      phoneMoves: (id, reply) => S.previewSoloPhone(s, id, reply.id),
+      pressureNote: weighs("backstage.pesaNaForca", S.soloPressurePoints(s), 1),
+      answerWeight: (id, answer) => {
+        const asked = s.hltv.interviews.some((i) => i.id === id);
+        return {
+          tags: effectTags(asked ? S.previewSoloInterview(s, id, answer) : [], S.soloPoints(s, asked ? S.answerSoloInterview(s, id, answer) : S.answerSoloPhone(s, id, answer))),
+          atStake: S.isBoldAnswer(answer) ? boldText(s) : null,
+        };
+      },
       readPhone: (id) => set(S.readSoloPhone(s, id)),
       setPickem: (boards) => set(S.setSoloPickem(s, boards)),
       equip: (slot, id) => set(S.equipSoloSticker(s, slot, id)),

@@ -3,7 +3,7 @@ import * as F from "../../engine/career/fmCareer";
 import type { FmStop } from "../../engine/career/fmCareer";
 import type { FmDecision, InboxMessage } from "../../engine/career/types";
 import type { FormResult } from "../../types";
-import { SEASON_CALENDAR, getEligibleTournamentsForClub } from "../../data/tournaments";
+import { getOpenEventsForWeek, SEASON_CALENDAR } from "../../data/tournaments";
 
 export type SaleDecision = FmDecision & { ref: Extract<FmDecision["ref"], { kind: "SALE" }> };
 export const isSale = (d: FmDecision | undefined): d is SaleDecision => d?.ref.kind === "SALE";
@@ -56,13 +56,10 @@ export function suggestionFor(s: F.FmCareerState, fatigue: number): Suggestion {
   return F.canStudyRival(s) ? "STUDY" : "TRAIN";
 }
 
-/** Próxima semana em que o ranking de hoje dá vaga. Estimativa, sem adversário. */
+/** Próxima semana em que o ranking de hoje, ou uma vaga já ganha, põe o clube num evento. Estimativa, sem adversário. */
 export function nextWindow(s: F.FmCareerState) {
-  const club = F.getUserClub(s);
   for (const { week } of SEASON_CALENDAR.filter((w) => w.week > s.week)) {
-    const [event] = getEligibleTournamentsForClub(
-      club.tier, club.vrsRank, week, s.careerMode === "BRASIL_MAJOR", club.region,
-    ).filter((e) => e.kind !== "PAUSA" && e.majorStage !== "LEGENDS");
+    const [event] = getOpenEventsForWeek(s, week).filter((e) => e.kind !== "PAUSA" && e.majorStage !== "LEGENDS");
     if (event) return { week, event };
   }
   return null;

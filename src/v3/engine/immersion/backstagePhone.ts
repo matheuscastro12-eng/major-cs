@@ -13,6 +13,8 @@ export interface PhoneEffects {
   rivalry?: number;
   /** Conhecimento do jogador de quem o agente falou. Só a carreira de técnico tem. */
   scouted?: number;
+  /** Confiança do coach. Só a carreira solo tem. */
+  trust?: number;
 }
 
 export interface PhoneReply {

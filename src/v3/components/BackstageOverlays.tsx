@@ -2,6 +2,7 @@ import { useI18n, td, tk, formatNumber } from "../i18n";
 import { useEffect, useRef, useState } from "react";
 import type { PhoneEffects, PhoneSender } from "../engine/immersion/backstagePhone";
 import type { PortalLife } from "./portal/worlds";
+import type { EffectTag } from "./solo/soloText";
 import { Icon } from "./CsIcons";
 import { afterExit } from "./motion/afterExit";
 import { Bar } from "./ui";
@@ -14,7 +15,7 @@ const FROM: Record<PhoneSender, string> = {
   AMIGO: tk("backstage.amizade"),
 };
 /** Efeito de uma resposta, antes ou depois do clique. Pressão que cai é boa notícia; rivalidade não é boa nem ruim. */
-function Moves({ moves, none }: { moves: PhoneEffects; none: string }) {
+function Moves({ moves, none, first = [] }: { moves: PhoneEffects; none: string; first?: EffectTag[] }) {
   const { t } = useI18n();
   const all: [label: string, by: number, good: number][] = [
       [t("career.moral"), moves.morale, 1],
@@ -22,10 +23,12 @@ function Moves({ moves, none }: { moves: PhoneEffects; none: string }) {
       [t("solo.hype"), moves.hype, 1],
       [t("press.rivalidade"), moves.rivalry ?? 0, 0],
       [t("depth.conhecimento"), moves.scouted ?? 0, 1],
+      [t("solo.confiancaDoCoach"), moves.trust ?? 0, 1],
     ],
     rows = all.filter(([, by]) => by);
   return (
     <span className="fm-effects">
+      {first.map(({ text, tone }) => <span key={text} data-tone={tone}>{text}</span>)}
       {rows.length ? rows.map(([label, by, good]) => (
         <span key={label} data-tone={good ? (by * good > 0 ? "up" : "down") : "flat"}>
           {label} {(by > 0 ? "+" : "−") + Math.abs(by)}
@@ -93,18 +96,22 @@ export function PhonePanel({ life, focusId }: { life: PortalLife; focusId?: stri
                 </>
               ) : chat.replies.length ? (
                 <div className="choices">
-                  {chat.replies.map((r) => (
-                    <button
-                      key={r.id}
-                      onClick={() => {
-                        open(chat.id);
-                        life.answerPhone(chat.id, r.id);
-                      }}
-                    >
-                      {td(r.label)}
-                      <Moves moves={life.phoneMoves(chat.id, r)} none={t("backstage.nadaMuda")} />
-                    </button>
-                  ))}
+                  {chat.replies.map((r) => {
+                    const weight = life.answerWeight?.(chat.id, r.id);
+                    return (
+                      <button
+                        key={r.id}
+                        onClick={() => {
+                          open(chat.id);
+                          life.answerPhone(chat.id, r.id);
+                        }}
+                      >
+                        {td(r.label)}
+                        <Moves moves={life.phoneMoves(chat.id, r)} first={weight?.tags} none={t("backstage.nadaMuda")} />
+                        {weight?.atStake && <small>{weight.atStake}</small>}
+                      </button>
+                    );
+                  })}
                 </div>
               ) : (
                 <small>{t("backstage.soParaVoceSaberNaoPede")}</small>

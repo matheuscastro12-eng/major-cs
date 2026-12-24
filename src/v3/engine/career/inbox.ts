@@ -3,6 +3,7 @@ import { ACTIVE_DUTY_MAPS, MAP_UNIT_POSITIONS } from '../../data/maps.ts';
 import { getActiveTournamentForWeek, getCalendarWeek, VENUE_THEMES } from '../../data/tournaments.ts';
 import { clamp } from '../career.ts';
 import { getUserClub, lowerFirst, mean, pushInbox, shiftBoard, shiftChemistry, startersOf, updateUserPlayers } from './shared.ts';
+import { giveScoutOrder, orderAnswer, orderBlocker } from './depth/academy.ts';
 import { makePlayerPromise } from './depth/lockerRoom.ts';
 import { answerPressConference } from './depth/press.ts';
 import { answerStory, openFirstStories } from './story/story.ts';
@@ -15,14 +16,18 @@ export function answerInboxMessage(state: FmCareerState, messageId: string, choi
   if (!message || message.answered || !chosen) return state;
   if (message.story) return answerStory(state, messageId, choiceId);
   if (message.pressId && state.depth?.press.some((p) => p.id === message.pressId)) return answerPressConference(state, message.pressId, chosen.id as PressTone);
+  // Ordem que não dá para cumprir hoje não gasta a carta: ela fica à espera.
+  if (chosen.scout && orderBlocker(state, chosen.scout)) return state;
   let next = updateUserPlayers(state, (p) => (!message.playerId || message.playerId === p.id
     ? { ...p, morale: clamp(p.morale + chosen.moraleDelta, 0, 100) } : p));
   next = shiftBoard(shiftChemistry(next, chosen.chemistryDelta), chosen.boardDelta);
   // A moral da escolha já foi dada acima: a promessa entra sem somar de novo.
   if (chosen.promise && message.playerId) next = makePlayerPromise(next, message.playerId, chosen.promise, undefined, 0);
+  if (chosen.scout) next = giveScoutOrder(next, chosen.scout);
+  const answerSummary = chosen.scout ? orderAnswer(state, chosen.scout) : chosen.responseSummary;
   return {
     ...next,
-    inbox: next.inbox.map((m) => (m.id === messageId ? { ...m, read: true, answered: true, answerSummary: chosen.responseSummary } : m)),
+    inbox: next.inbox.map((m) => (m.id === messageId ? { ...m, read: true, answered: true, answerSummary } : m)),
   };
 }
 

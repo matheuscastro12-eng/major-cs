@@ -5,6 +5,7 @@ import { td, useI18n } from "../../i18n";
 import { fmHref } from "./fmRoutes";
 import { placeText, signed } from "./fmText";
 import { moneyK } from "./fmWeek";
+import { campaignSpotLines } from "./spotText";
 import "./prep.css";
 
 /** Linhas à vista: o resto fica recolhido. */
@@ -34,6 +35,7 @@ export function WeekBalance({ s }: { s: F.FmCareerState }) {
             <span>
               <strong>{td(c.name)}</strong>
               <small><CampaignLine c={c} /></small>
+              {campaignSpotLines(s, c.id).map((x) => <small key={x.text}>{x.text}</small>)}
             </span>
             <em>{t(F.isTitle(c) ? "fm.status.champion" : c.place?.[1] === 2 ? "fm.status.runnerUp" : c.place ? "fm.status.eliminated" : "fm.status.qualified")}</em>
           </li>

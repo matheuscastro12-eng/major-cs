@@ -10,6 +10,7 @@ import {
 import { absDay, closeDecision, findDecision, firstDayOf, getDiary, isPending, onCooldown, openDecision, setCooldown, addNote } from '../diary.ts';
 import type { FmCareerState, FmDecision, FmMatchRecord } from '../types.ts';
 import { marketPull } from '../story/effects.ts';
+import { advanceAcademyFocus } from './academy.ts';
 import { refuseOffer } from './lockerRoom.ts';
 import { getPersonalityTraits, raiseKnowledge, traitLabel, trueCeiling } from './scouting.ts';
 import { findPlayer, getDepth, majorKey, withDepth } from './state.ts';
@@ -438,7 +439,7 @@ export function loanDestinations(state: FmCareerState, prospectId: string): Real
 export function loanAcademyProspect(state: FmCareerState, prospectId: string, clubId: string, weeks: number): FmCareerState {
   const prospect = state.academy.find((p) => p.id === prospectId);
   const club = loanDestinations(state, prospectId).find((c) => c.id === clubId);
-  if (!prospect || !club || getAcademyLoan(state, prospectId) || !Number.isInteger(weeks) || weeks < LOAN_RANGE[0] || weeks > LOAN_RANGE[1]) return state;
+  if (!prospect || !club || getAcademyLoan(state, prospectId) || getDepth(state).academyFocus?.prospectId === prospectId || !Number.isInteger(weeks) || weeks < LOAN_RANGE[0] || weeks > LOAN_RANGE[1]) return state;
   const loan: AcademyLoan = {
     id: `cedido-${state.nextSerial}`, prospectId, prospectNick: prospect.nick, clubId, clubName: club.name, weeksTotal: weeks, weeksLeft: weeks, startOverall: prospect.overall,
   };
@@ -618,7 +619,7 @@ function advanceWars(state: FmCareerState): FmCareerState {
 
 /** Fim da semana, antes de virar o calendário. */
 export function advanceDeals(state: FmCareerState): FmCareerState {
-  const next = checkReleaseClauses(advanceWars(advanceAcademyLoans(advanceTrials(state))));
+  const next = checkReleaseClauses(advanceWars(advanceAcademyFocus(advanceAcademyLoans(advanceTrials(state)))));
   const ids = new Set(getUserClub(next).players.map((p) => p.id));
   const { clauses } = getDepth(next);
   // Contrato de quem saiu não vale mais.

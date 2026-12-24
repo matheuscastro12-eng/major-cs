@@ -8,7 +8,7 @@ import { BOT_CLUBS } from './bots.ts';
 import { createUtCard, getUtTemplate } from './cards.ts';
 import { chemistryContext, getActiveSquad } from './club.ts';
 import { buildUtMatch, playUtMatch, refuseMatch, settleUtMatch } from './matchFlow.ts';
-import type { UtMatchResult } from './matchFlow.ts';
+import type { UtMatchResult, UtRival } from './matchFlow.ts';
 import { describeReward, grantReward } from './rewards.ts';
 import type { UtReward } from './rewards.ts';
 import { nextWeekReset, weekOf } from './totw.ts';
@@ -38,9 +38,9 @@ export interface FeaturedSquad {
   templateIds: string[];
 }
 export const FEATURED_SQUADS: FeaturedSquad[] = [
-  { id: 'selecao-br', name: 'Seleção BR do Major', tag: 'BRA', color: '#1D9E63', description: 'Os cinco brasileiros que a torcida escalaria.', templateIds: ['foil-furia-fallen', 'destaque-pain-saffee', 'destaque-legacy-latto', 'foil-furia-kscerato', 'foil-furia-yuurih'] },
+  { id: 'selecao-br', name: 'Seleção BR do Major', tag: 'BRA', color: '#1D9E63', description: 'Os cinco brasileiros que a torcida escalaria.', templateIds: ['foil-furia-fallen', 'destaque-mibr-nqz', 'foil-mibr-insani', 'foil-furia-kscerato', 'foil-legacy-latto'] },
   { id: 'awp-caos', name: 'Quinteto AWP Caos', tag: 'AWP', color: '#4F5E34', description: 'Cinco AWPers e nenhuma economia.', templateIds: ['base-vitality-zywoo', 'base-falcons-m0nesy', 'base-spirit-sh1ro', 'base-mongolz-910', 'base-furia-molodoy'] },
-  { id: 'dream-team-eu', name: 'Dream Team EU', tag: 'EUR', color: '#2F5FD0', description: 'O superteam que ninguém consegue pagar.', templateIds: ['base-mouz-xertion', 'foil-vitality-zywoo', 'foil-vitality-flamez', 'foil-vitality-ropz', 'base-mouz-spinx'] },
+  { id: 'dream-team-eu', name: 'Dream Team EU', tag: 'EUR', color: '#2F5FD0', description: 'O superteam que ninguém consegue pagar.', templateIds: ['base-mouz-xertion', 'foil-vitality-zywoo', 'foil-vitality-flamez', 'foil-vitality-ropz', 'base-vitality-mezii'] },
   { id: 'lendas-2016', name: 'Lendas 2016', tag: '2016', color: '#C9A24B', description: 'A geração que parou o Brasil, com reforços da época.', templateIds: ['lenda-fallen', 'lenda-kennys', 'lenda-olofmeister', 'lenda-coldzera', 'lenda-taco'] },
   { id: 'muralha-cis', name: 'Muralha do Leste', tag: 'CIS', color: '#8FA3B8', description: 'Mira pesada e pouca conversa.', templateIds: ['base-spirit-magixx', 'foil-spirit-sh1ro', 'foil-spirit-donk', 'base-spirit-tn1r', 'base-navi-b1t'] },
   { id: 'rota-da-seda', name: 'Rota da Seda', tag: 'MNG', color: '#D9342B', description: 'A Mongólia inteira num quinteto só.', templateIds: ['base-mongolz-blitz', 'foil-mongolz-910', 'base-mongolz-cobrazera', 'base-mongolz-nin9', 'base-mongolz-techno4k'] },
@@ -76,6 +76,10 @@ export function getSquadBattlesWeek(state: UtState, now = Date.now()): SquadBatt
 
 /** As cartas de um elenco em destaque, para a tela e para a partida. */
 export const featuredCards = (squad: FeaturedSquad): UtCard[] => squad.templateIds.map((id, i) => createUtCard(getUtTemplate(id)!, 1 + i, `fs${i}`));
+
+/** O elenco em destaque como adversário, no overall da dificuldade. */
+export const featuredRival = (squad: FeaturedSquad, level: number): UtRival =>
+  ({ id: `fs-${squad.id}`, name: squad.name, tag: squad.tag, color: squad.color, squad: featuredCards(squad), level });
 
 /** Os elencos desta rotação, com o resultado de quem já foi jogado. */
 export function getFeaturedSquads(state: UtState, now = Date.now()): (FeaturedSquad & { played: SquadBattlesWeek['played'][string] | null })[] {
@@ -201,8 +205,7 @@ export function createFeaturedMatch(state: UtState, squadId: string, difficulty:
   if (!featured || featured.played || !info) return null;
   return buildUtMatch({
     id: `${matchPrefix(state, w)}${squadId}.${difficulty}`, mapId, stageLabel: `SQUAD BATTLES • ${info.label.toUpperCase()}`, squad: getActiveSquad(state),
-    context: chemistryContext(state), elo: state.elo, now,
-    rival: { id: `fs-${featured.id}`, name: featured.name, tag: featured.tag, color: featured.color, squad: featuredCards(featured), level: info.level },
+    context: chemistryContext(state), rival: featuredRival(featured, info.level), elo: state.elo, now,
   });
 }
 

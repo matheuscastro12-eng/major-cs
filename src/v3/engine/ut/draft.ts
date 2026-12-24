@@ -8,7 +8,7 @@ import { hashSeed } from '../career.ts';
 import { BOT_CLUBS, buildBotSquad } from './bots.ts';
 import { createUtCard, getUtTemplate, UT_CARD_CATALOG, UT_ICON_CATALOG, UT_MAJOR_MVP_CATALOG } from './cards.ts';
 import { UT_COACHES } from './chemistry.ts';
-import { buildUtMatch, playUtMatch, refuseMatch, settleUtMatch } from './matchFlow.ts';
+import { buildUtMatch, playUtMatch, refuseMatch, settleUtMatch, utChance } from './matchFlow.ts';
 import type { UtMatchResult, UtRival } from './matchFlow.ts';
 import { describeReward, grantReward } from './rewards.ts';
 import type { UtReward } from './rewards.ts';
@@ -113,7 +113,30 @@ export function pickDraftSlot(state: UtState, slot: DraftSlot, choiceId: string)
 export const getDraftSquad = (draft: UtDraft): UtCard[] =>
   PLAYER_ROLES.flatMap((role) => draft.offers[role].filter((c) => c.id === draft.picks[role]));
 
-const draftMatchId = (state: UtState, draft: UtDraft) => `draft-${state.seed}-${draft.number}-${draft.results.length + 1}`;
+const draftMatchId = (state: UtState, draft: UtDraft, round = draft.results.length) => `draft-${state.seed}-${draft.number}-${round + 1}`;
+
+/** Quem espera em cada rodada. A chave sai junto com a inscrição: dá para montar o quinteto contra ela. */
+export const draftRivals = (state: UtState): UtRival[] => (!state.draft ? [] : DRAFT_ROUNDS.map((_, round) => {
+  const rng = makeRng(hashSeed(draftMatchId(state, state.draft!, round)));
+  const [name, tag, color] = shuffle(rng, BOT_CLUBS)[0];
+  return { id: `draft-${round}`, name, tag, color, squad: buildBotSquad(RIVAL_LEVEL[round], rng, `dr${round}x`) };
+}));
+
+export interface DraftForecast {
+  /** Chance em cada rodada, 0..1. */
+  chances: number[];
+  /** Quantas vitórias esperar: a primeira derrota encerra. */
+  wins: number;
+}
+
+/** O que esperar destas escolhas contra a chave. Vaga aberta conta com a carta de maior overall da oferta. */
+export function draftForecast(draft: UtDraft, rivals: UtRival[], now = Date.now()): DraftForecast {
+  const squad = PLAYER_ROLES.map((role) =>
+    draft.offers[role].find((c) => c.id === draft.picks[role]) ?? draft.offers[role].reduce((a, b) => (b.overall > a.overall ? b : a)));
+  const chances = rivals.map((rival) => utChance({ squad, context: { coachId: draft.coachId }, rival, now, ...(draft.mapId && { mapId: draft.mapId }) }) ?? 0);
+  let alive = 1;
+  return { chances, wins: chances.reduce((sum, chance) => sum + (alive *= chance), 0) };
+}
 
 export interface DraftFixture {
   matchId: string;
@@ -125,11 +148,8 @@ export interface DraftFixture {
 export function draftFixture(state: UtState): DraftFixture | null {
   const { draft } = state;
   if (draft?.status !== 'JOGANDO' || !draft.mapId) return null;
-  const matchId = draftMatchId(state, draft);
-  const rng = makeRng(hashSeed(matchId));
-  const [name, tag, color] = shuffle(rng, BOT_CLUBS)[0];
   const round = draft.results.length;
-  return { matchId, round: DRAFT_ROUNDS[round], mapId: draft.mapId, rival: { id: `draft-${round}`, name, tag, color, squad: buildBotSquad(RIVAL_LEVEL[round], rng, `dr${round}x`) } };
+  return { matchId: draftMatchId(state, draft), round: DRAFT_ROUNDS[round], mapId: draft.mapId, rival: draftRivals(state)[round] };
 }
 
 /** Partida para assistir no 3D. Guarde em state.liveMatch e feche com finishUtMatch. */

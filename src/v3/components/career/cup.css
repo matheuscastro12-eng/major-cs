@@ -1,0 +1,277 @@
+/* A chave na Visão Geral. As posições vêm de cupLayout.ts; aqui ficam a tinta, o encaixe e a tela estreita. */
+
+/* ─── A tela ─── */
+@container fm-work (width >= 960px) {
+  .fm-overview .fm-ov-title { min-height: 64px; padding-block: 8px; }
+  .fm-overview .fm-ov-title h1 { margin: 0; }
+  .fm-shell .fm-overview .fm-today { flex: 1; min-width: 0; min-height: 56px; margin-inline: 8px; padding: 6px 8px 6px 16px; }
+  .fm-overview .fm-today > div { flex: 1; }
+  .fm-overview .fm-today > div > b { overflow: hidden; font: 700 21px/24px var(--display); text-overflow: ellipsis; white-space: nowrap; }
+  .fm-overview .fm-today p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fm-overview .fm-ov-grid {
+    grid-template-areas: "cup cup" "mail five" "last five" "hltv hltv";
+    grid-template-rows: auto auto 1fr auto;
+    margin-top: 4px;
+  }
+  .fm-shell .fm-overview .fm-ov-grid > .fm-ov-mail { min-height: 0; border-radius: 6px; border-top: 0; }
+}
+@container fm-work (width < 960px) {
+  .fm-overview .fm-ov-title { flex-wrap: wrap; }
+  .fm-shell .fm-overview .fm-today { order: 1; flex: 1 0 100%; }
+  .fm-shell .fm-overview .fm-ov-grid > .fm-ov-mail { border-radius: 6px; border-top: 0; }
+}
+.fm-shell .fm-overview .fm-ov-grid > .fm-ov-cup { display: block; min-height: 0; margin-bottom: 24px; padding: 0; border-radius: 0; background: none; }
+
+/* ─── Nome, fases e o jogo do clube ─── */
+.cup-top { display: flex; align-items: center; gap: 8px 24px; min-height: 56px; padding-block: 4px 8px; }
+.cup-top > div:first-child { min-width: 0; margin-inline-end: auto; }
+.fm-shell .cup-top h2 { margin: 0; font: 800 28px/30px var(--display); }
+.cup-top > a { display: inline-flex; flex: none; align-items: center; min-height: 44px; color: var(--accent); font: var(--control); }
+.cup-top > a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.cup-tabs { display: flex; flex: none; gap: 4px; }
+.fm-shell .cup-tabs button {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-height: 40px;
+  padding: 10px 12px 8px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: inset 0 -2px var(--line);
+  color: var(--muted);
+  font: 700 18px/20px var(--display);
+}
+.fm-shell .cup-tabs small { color: inherit; font: 600 13px/16px var(--sans); font-variant-numeric: tabular-nums; }
+.fm-shell .cup-tabs button:hover { color: var(--text); }
+.fm-shell .cup-tabs [aria-selected="true"] { box-shadow: inset 0 -3px var(--accent); color: var(--text); }
+
+.cup-next {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(150px, 0.8fr) minmax(360px, 1.5fr) minmax(220px, 1.1fr) auto;
+  align-items: center;
+  gap: 0 28px;
+  min-height: 96px;
+  padding: 10px 20px;
+  border-radius: 6px;
+  background: var(--panel);
+}
+.cup-next::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--panel) 12%, color-mix(in srgb, var(--panel) 76%, transparent) 34% 48%, var(--panel) 70%);
+}
+.cup-next p { margin: 0; }
+.cup-next-when { display: grid; gap: 2px; color: var(--muted); font: 500 13px/18px var(--sans); }
+.cup-next-when b { display: inline-block; color: var(--text); font: 800 26px/28px var(--display); }
+.cup-next-when b::first-letter { text-transform: uppercase; }
+.cup-next-duel { min-width: 0; }
+.cup-next .fm-duel { min-height: 48px; gap: 14px; }
+.cup-next .fm-duel-side { --badge-size: 42px; column-gap: 12px; }
+.cup-next .fm-duel-side > b { font-size: 34px; }
+.cup-next .fm-duel-score { font-size: 40px; }
+.cup-next .fm-cross { font-size: 24px; }
+.cup-next .fm-estimate { margin-top: 4px; }
+.cup-stakes { display: grid; gap: 4px 14px; margin: 0; font: 500 14px/20px var(--sans); }
+dl.cup-stakes { grid-template-columns: max-content minmax(0, 1fr); }
+.cup-stakes > div { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; }
+.cup-stakes dt { font: 700 17px/22px var(--display); }
+.cup-stakes dd { margin: 0; }
+.cup-stakes [data-tone="up"] dt { color: var(--positive); }
+.cup-stakes [data-tone="down"] dt { color: var(--negative); }
+.cup-stakes p { text-wrap: balance; }
+.cup-stakes p b { display: block; font: 700 22px/26px var(--display); }
+.cup-stakes p b[data-status="CHAMPION"] { color: var(--tr); }
+.cup-next-go { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); font: var(--control); white-space: nowrap; }
+.cup-next-go:hover { text-decoration: underline; text-underline-offset: 3px; }
+.fm-shell .fm-overview .fm-cup-cut { margin: 10px 0 0; }
+.fm-shell .fm-ov-cup > section { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; }
+.fm-shell .fm-ov-cup > section + section { margin-top: 24px; }
+.fm-ov-cup > .fm-outline { margin-top: 16px; }
+.fm-venue-name[data-status="CHAMPION"] { color: var(--tr); }
+
+/* Semana sem jogo: o próximo evento, com quem deve jogar */
+.cup-plan-line { flex: none; margin: 0; color: var(--muted); font: 600 17px/22px var(--display); }
+.cup-next[data-ahead]::before { display: none; }
+.cup-next[data-ahead] .cup-next-when b { font-size: 30px; line-height: 32px; }
+.cup-stakes dd { text-wrap: balance; }
+.cup-field > small { display: block; margin-bottom: 6px; color: var(--muted); font: 500 12px/16px var(--sans); }
+.cup-field ol { --cols: 12; display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 6px 2px; margin: 0; padding: 0; list-style: none; }
+.cup-field ol:is([data-size="8"], [data-size="16"]) { --cols: 8; }
+.cup-field ol[data-size="32"] { --cols: 16; }
+.cup-field li { --size: 24px; display: grid; justify-items: center; gap: 3px; min-width: 0; }
+.cup-field [data-size="8"] li { --size: 36px; }
+.cup-field .crest { display: block; width: var(--size); height: var(--size); padding: 2px; border-radius: 3px; background: #f4f7fc; object-fit: contain; }
+.cup-field b { overflow: hidden; max-width: 100%; color: var(--muted); font: 600 13px/16px var(--display); text-overflow: ellipsis; white-space: nowrap; }
+.cup-field [data-size="8"] b { font-size: 16px; }
+.cup-field [data-me] b { color: var(--text); font-weight: 700; }
+.cup-field [data-me] .crest { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* ─── A chave ─── */
+.cup-stage { margin-top: 16px; }
+.cup-stage > div + div { margin-top: 20px; }
+.fm-shell .cup-stage h3 { margin: 0; font: 700 20px/24px var(--display); }
+.cup-grid { position: relative; }
+.cup-grid > ol { margin: 0; padding: 0; list-style: none; }
+.fm-shell .cup-grid h4 { margin: 0; overflow: hidden; color: var(--muted); font: 700 16px/20px var(--display); text-overflow: ellipsis; white-space: nowrap; }
+.fm-shell .cup-grid h4 small { font: 500 11px/14px var(--sans); }
+.fm-shell .cup-grid [data-now] > h4 { color: var(--accent); }
+
+.cup-grid .crest, .cup-group .crest { display: block; width: 18px; height: 18px; padding: 1px; border-radius: 3px; background: #f4f7fc; object-fit: contain; }
+.cup-grid i, .cup-group i { display: block; width: 18px; height: 18px; border: 1px dashed var(--control-edge); border-radius: 3px; background: none; }
+.cup-grid em { font: 700 17px/20px var(--display); font-variant-numeric: tabular-nums; }
+
+/* O escudo que corre a chave depois do jogo. Os quadros vêm de cupMoment.ts. */
+.cup-grid .cup-mover { position: absolute; z-index: 2; top: 0; left: 0; outline: 2px solid var(--accent); pointer-events: none; }
+
+/* Campanha do suíço: quem tem 2–1 só enfrenta quem tem 2–1. */
+.fm-shell .cup-camp, .fm-shell .cup-end { margin: 0; padding: 0; overflow: hidden; border: 0; border-top: 2px solid var(--control-edge); border-radius: 0; background: var(--panel); }
+.fm-shell .cup-camp[data-tone="up"] { border-top-color: color-mix(in srgb, var(--positive) 60%, var(--panel)); }
+.fm-shell .cup-camp[data-tone="down"] { border-top-color: color-mix(in srgb, var(--negative) 60%, var(--panel)); }
+.fm-shell .cup-end[data-tone="in"] { border-top-color: var(--positive); }
+.fm-shell .cup-end[data-tone="out"] { border-top-color: var(--negative); }
+.cup-grid h5 { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; height: 24px; margin: 0; padding: 0 8px; font: 700 16px/24px var(--display); white-space: nowrap; }
+.fm-shell .cup-grid h5 small { overflow: hidden; color: var(--muted); font: 500 11px/14px var(--sans); text-overflow: ellipsis; }
+.cup-duel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 5px; height: 28px; padding: 0 7px; color: var(--text); }
+.cup-duel > span { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.cup-duel > span > span { flex: none; }
+.cup-duel > span:last-child { flex-direction: row-reverse; }
+.cup-duel b { overflow: hidden; font: 600 16px/20px var(--display); text-overflow: ellipsis; white-space: nowrap; }
+.cup-duel em { margin-inline-start: auto; }
+.cup-duel > span:last-child em { margin-inline: 0 auto; }
+.cup-duel > i:last-child { justify-self: end; }
+.fm-shell .cup-camp[data-open] { background: none; box-shadow: inset 0 0 0 1px var(--line); }
+.cup-camp[data-open] i { border-color: var(--line); }
+
+/* Jogo da chave */
+.cup-game { display: grid; grid-template-rows: 1fr 1fr; overflow: hidden; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--text); }
+.cup-game > span { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 7px; min-width: 0; padding: 0 9px; }
+.cup-game > span + span { border-top: 1px solid var(--line); }
+.cup-game b { overflow: hidden; font: 600 17px/20px var(--display); text-overflow: ellipsis; white-space: nowrap; }
+[data-big] .cup-game > span { grid-template-columns: 22px minmax(0, 1fr) auto; gap: 10px; padding: 0 12px; }
+[data-big] .cup-game .crest, [data-big] .cup-game i { width: 22px; height: 22px; }
+[data-big] .cup-game b { font-size: 20px; line-height: 24px; }
+[data-big] .cup-game em { font-size: 22px; line-height: 24px; }
+
+:is(.cup-duel, .cup-game) [data-won] :is(b, em) { font-weight: 700; }
+:is(.cup-duel, .cup-game) [data-won] em { color: var(--positive); }
+:is(.cup-duel, .cup-game) [data-lost] :is(b, em), .cup-grid b[data-tbd] { color: var(--muted); }
+.cup-grid b[data-tbd] { font: 500 13px/18px var(--sans); }
+.cup-duel[data-mine] { background: var(--selected); box-shadow: inset 3px 0 var(--accent); }
+.cup-game[data-mine] { border-color: var(--accent); }
+:is(.cup-duel, .cup-game)[data-next] { background: var(--selected); box-shadow: inset 0 0 0 1px var(--accent), inset 4px 0 var(--accent); }
+:is(.cup-duel, .cup-game) [data-me] b { color: var(--text); font-weight: 700; }
+a:is(.cup-duel, .cup-game):hover { background: var(--raised); }
+a:is(.cup-duel, .cup-game)[data-mine]:hover { background: var(--selected); text-decoration: underline; text-underline-offset: 3px; }
+
+/* Classificados e eliminados. O nome da próxima fase some quando não cabe ao lado do título. */
+.cup-end h5 { flex-wrap: wrap; overflow: hidden; }
+.cup-end ul { display: grid; grid-template-columns: 1fr 1fr; margin: 0; padding: 0; list-style: none; }
+.cup-end li { display: flex; align-items: center; gap: 6px; min-width: 0; height: 28px; padding: 0 8px; }
+.cup-end b { overflow: hidden; font: 600 16px/20px var(--display); text-overflow: ellipsis; white-space: nowrap; }
+.cup-end[data-tone="out"] b { color: var(--muted); }
+.cup-end li[data-me] { background: var(--selected); box-shadow: inset 3px 0 var(--accent); }
+.cup-end li[data-me] b { color: var(--text); font-weight: 700; }
+
+/* A taça, no fim da linha */
+.cup-crown > div { display: grid; align-content: center; justify-items: start; gap: 2px; padding-inline-start: 8px; color: var(--muted); }
+.cup-crown small { font: 600 12px/16px var(--sans); }
+.cup-crown b { color: var(--text); font: 800 20px/22px var(--display); }
+.cup-crown[data-open] b { font-weight: 600; font-size: 18px; }
+.cup-crown:not([data-open]) svg { color: var(--tr); }
+
+/* Grupos, dois a dois, com as vagas no título */
+.cup-pick { display: none; }
+.cup-pair-up { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px 32px; }
+.fm-shell .cup-pair-up > section { min-width: 0; margin: 0; padding: 0; border: 0; background: none; }
+.cup-group { display: flex; align-items: center; gap: 10px; height: 28px; margin-bottom: 6px; }
+.cup-group > span { margin-inline-start: auto; color: var(--muted); font: 500 12px/16px var(--sans); }
+.cup-group ol { display: flex; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.cup-group li { display: flex; align-items: center; gap: 5px; height: 26px; padding: 0 7px; background: var(--panel); }
+.cup-group small { color: var(--muted); font: 600 11px/14px var(--sans); }
+.cup-group b { font: 700 15px/18px var(--display); }
+.cup-group li[data-me] { background: var(--selected); box-shadow: inset 0 -2px var(--accent); }
+
+/* Cada jogo no seu lugar, e as linhas ligando um ao outro */
+@container fm-work (width >= 900px) {
+  .cup-next[data-ahead] { grid-template-columns: 150px minmax(0, 1fr) 284px auto; }
+  .cup-grid { height: calc(var(--tall) * 1px); }
+  .cup-grid > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+  .cup-grid :is(h4, .cup-camp, .cup-end, .cup-game, .cup-crown > div) {
+    position: absolute;
+    left: calc(var(--x) * 1%);
+    top: calc(var(--y) * 1px);
+    width: calc(var(--w) * 1%);
+    height: calc(var(--h) * 1px);
+  }
+}
+.cup-grid > svg path { fill: none; stroke: var(--control-edge); stroke-width: 1; }
+.cup-grid > svg path[data-tone="open"] { stroke-dasharray: 2 4; }
+.cup-grid > svg path[data-tone="lose"] { stroke-width: 1.5; stroke-dasharray: 2 4; }
+.cup-grid > svg path[data-tone="win"] { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 5 4; }
+.cup-grid > svg path[data-tone="mine"] { stroke: var(--accent); stroke-width: 2.5; }
+
+@container fm-work (900px <= width < 1120px) {
+  .cup-duel { gap: 4px; padding: 0 5px; }
+  .cup-duel > span { gap: 4px; }
+  .cup-duel b, .cup-end b { font-size: 15px; }
+  .cup-duel .crest, .cup-duel i { width: 16px; height: 16px; }
+  .cup-grid h5 { padding-inline: 6px; }
+  .cup-end li { gap: 4px; padding-inline: 6px; }
+  .cup-pair-up { column-gap: 24px; }
+  .cup-next { grid-template-columns: minmax(130px, 0.7fr) minmax(320px, 1.5fr) minmax(200px, 1fr) auto; column-gap: 20px; padding-inline: 16px; }
+  .cup-next[data-ahead] { grid-template-columns: 140px minmax(0, 1fr) 208px auto; }
+}
+
+/* Uma coluna por rodada, com encaixe e rolagem própria */
+@container fm-work (width < 900px) {
+  .cup-next { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; padding: 4px 12px 12px; }
+  .cup-next > :is(.cup-next-duel, .cup-field, .cup-stakes) { grid-column: 1 / -1; }
+  .cup-field { margin-block: 2px 6px; }
+  .cup-next-go { grid-area: 1 / 2; }
+  .cup-next::before { background: color-mix(in srgb, var(--panel) 82%, transparent); }
+  .cup-next-when { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+  dl.cup-stakes { grid-template-columns: 1fr 1fr; gap: 0 12px; }
+  .cup-stakes > div { grid-column: auto; grid-template-columns: minmax(0, 1fr); align-content: start; }
+  .cup-grid > svg { display: none; }
+  .cup-grid > ol {
+    display: flex;
+    gap: 12px;
+    margin-inline: calc(var(--cup-bleed, 0px) * -1);
+    padding: 0 var(--cup-bleed, 0px) 8px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-padding-inline: var(--cup-bleed, 0px);
+    scroll-snap-type: x mandatory;
+    position: relative;
+  }
+  .cup-grid > ol > li { display: grid; flex: 0 0 min(82%, 300px); align-content: start; gap: 8px; scroll-snap-align: start; }
+  .cup-duel { height: 44px; padding: 0 10px; }
+  .cup-grid h5 { height: 32px; padding-inline: 10px; line-height: 32px; }
+  .cup-end li { height: 36px; }
+  .cup-game { grid-template-rows: 36px 36px; }
+  .fm-shell .fm-ov-cup :is(.fm-cup-cut a, .fm-cup-paid) { display: flex; align-items: center; min-height: 44px; }
+  .cup-pick { display: flex; gap: 4px; margin-bottom: 10px; }
+  .fm-shell .cup-pick button { flex: 1; min-height: 44px; padding: 0 8px; border: 0; border-radius: 0; background: none; box-shadow: inset 0 -2px var(--line); color: var(--muted); font: 700 17px/20px var(--display); }
+  .fm-shell .cup-pick [aria-pressed="true"] { box-shadow: inset 0 -3px var(--accent); color: var(--text); }
+  .cup-pair-up { grid-template-columns: minmax(0, 1fr); }
+  .cup-pair-up > [data-shut] { display: none; }
+  .cup-group h3 { display: none; }
+  .cup-group > span { margin-inline-start: 0; }
+}
+@container fm-work (width < 720px) {
+  .fm-overview { --cup-bleed: 12px; }
+  .cup-top { flex-wrap: wrap; gap: 0 12px; padding-block: 4px; }
+  .cup-plan-line { order: 1; flex: 1 0 100%; padding-block: 2px 6px; }
+  .cup-field ol[data-size] { --cols: 8; }
+  .cup-field [data-size="8"] li { --size: 28px; }
+  .cup-top > div:first-child { flex: 1; }
+  .cup-top .fm-cup-where > span { display: none; }
+  .cup-tabs { order: 1; flex: 1 0 100%; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+  .fm-shell .cup-tabs button { flex: 1 0 auto; justify-content: center; gap: 4px; min-height: 44px; padding-inline: 4px; font-size: 17px; white-space: nowrap; }
+}

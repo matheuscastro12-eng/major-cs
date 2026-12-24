@@ -1,8 +1,19 @@
 // Como a pessoa gosta de ver a partida. Vale para todos os modos e fica no aparelho.
+import { deviceQuality } from "../engine/render3d/device";
+import type { Quality } from "../engine/render3d/environment";
+
 export type MatchScreen = "3D" | "RADAR";
+/** AUTO = o jogo escolhe pela máquina. */
+export type Graphics = "AUTO" | "HIGH" | "LIGHT";
 
 const REEL_KEY = "rtm-v3-live-view";
 const SCREEN_KEY = "rtm-v3-live-screen";
+const GRAPHICS_KEY = "rtm-v3-live-graphics";
+const TAB_KEY = "rtm-v3-match-tab";
+const ENCORE_KEY = "rtm-v3-live-replay";
+const FELL_KEY = "rtm-v3-live-fell";
+/** Por este tempo depois de uma queda, o automático abre leve. */
+const CAREFUL_MS = 3 * 86_400_000;
 
 const read = (key: string) => {
   try {
@@ -24,3 +35,25 @@ export const readReel = () => read(REEL_KEY) !== "full";
 export const saveReel = (on: boolean) => write(REEL_KEY, on ? "moments" : "full");
 export const readScreen = (): MatchScreen => (read(SCREEN_KEY) === "radar" ? "RADAR" : "3D");
 export const saveScreen = (screen: MatchScreen) => write(SCREEN_KEY, screen === "RADAR" ? "radar" : "3d");
+
+/** true = o lance que decide um round nosso passa de novo, visto de fora. */
+export const readEncore = () => read(ENCORE_KEY) !== "off";
+export const saveEncore = (on: boolean) => write(ENCORE_KEY, on ? "on" : "off");
+
+/** true = a tabela da partida abre como o placar do TAB. */
+export const readTab = () => read(TAB_KEY) === "on";
+export const saveTab = (on: boolean) => write(TAB_KEY, on ? "on" : "off");
+
+export const readGraphics = (): Graphics => {
+  const saved = read(GRAPHICS_KEY);
+  return saved === "HIGH" || saved === "LIGHT" ? saved : "AUTO";
+};
+export const saveGraphics = (graphics: Graphics) => write(GRAPHICS_KEY, graphics);
+/** A placa largou a cena no gráfico alto. */
+export const noteFall = () => write(FELL_KEY, String(Date.now()));
+/** O gráfico da próxima cena. */
+export function sceneQuality(): Quality {
+  const graphics = readGraphics();
+  if (graphics !== "AUTO") return graphics === "HIGH" ? "high" : "low";
+  return Date.now() - Number(read(FELL_KEY) ?? 0) < CAREFUL_MS ? "low" : deviceQuality();
+}

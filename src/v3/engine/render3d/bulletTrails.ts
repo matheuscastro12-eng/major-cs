@@ -47,7 +47,7 @@ class RibbonBatch {
       vertexShader: /* glsl */ `
         attribute vec4 tail; attribute vec4 head; attribute vec3 tint; attribute vec2 look;
         uniform float metre;
-        varying vec2 vUv; varying vec3 vTint; varying vec3 vLook; varying float vNear;
+        varying vec2 vUv; varying vec3 vTint; varying vec3 vLook; varying vec3 vNear;
         void main() {
           vec3 a = (modelViewMatrix * vec4(tail.xyz, 1.0)).xyz;
           vec3 b = (modelViewMatrix * vec4(head.xyz, 1.0)).xyz;
@@ -63,18 +63,18 @@ class RibbonBatch {
           float w = max(tail.w, -p.z * 0.0024);
           p.xy += vec2(-dir.y, dir.x) * position.x * w + dir * (position.y * 2.0 - 1.0) * w * 0.6;
           vUv = position.xy; vTint = tint; vLook = vec3(head.w, look);
-          // Perto da lente some: bala que passa rente não vira uma barra na tela.
-          vNear = smoothstep(0.7 * metre, 3.2 * metre, -p.z);
+          // Perto da lente some: bala que passa rente não vira uma barra na tela. A que vem na direção dela some mais cedo.
+          vNear = vec3(smoothstep(0.7 * metre, 3.2 * metre, -p.z), -p.z / metre, step(a.z, b.z));
           gl_Position = projectionMatrix * vec4(p, 1.0);
         }`,
       fragmentShader: /* glsl */ `
-        varying vec2 vUv; varying vec3 vTint; varying vec3 vLook; varying float vNear;
+        varying vec2 vUv; varying vec3 vTint; varying vec3 vLook; varying vec3 vNear;
         void main() {
           float x2 = vUv.x * vUv.x;
           float body = mix(1.0, pow(max(vUv.y, 0.0), 1.7) * (1.0 - smoothstep(0.97, 1.0, vUv.y)), vLook.z);
           float core = exp(-x2 * 26.0) * mix(1.0, smoothstep(0.35, 0.95, vUv.y), vLook.z);
           float halo = exp(-x2 * 4.5) * (1.0 - x2);
-          float a = vLook.x * vNear * body;
+          float a = vLook.x * mix(vNear.x, smoothstep(1.0, 8.0, vNear.y), vNear.z) * body;
           vec3 c = vTint * halo * 0.75 + vec3(1.0, 0.96, 0.86) * core * vLook.y;
           float cover = halo * a;
           gl_FragColor = vec4(mix(vTint * cover, c * a, vLook.y), cover * (1.0 - vLook.y));

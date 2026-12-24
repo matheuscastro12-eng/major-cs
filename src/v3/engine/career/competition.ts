@@ -9,7 +9,7 @@ import {
 import type { FixtureOutcome, StageKey, StageKind, StageStanding } from './formats.ts';
 import { makeRng } from '../../../engine/rng.ts';
 import { hashSeed } from '../career.ts';
-import { absWeek } from './shared.ts';
+import { absWeek, getUserClub } from './shared.ts';
 import type { FmBestOf, FmCareerState, FmCompetition, FmHonour, FmMatchRecord, FmNode } from './types.ts';
 
 type Cycle = NonNullable<Tournament['majorCycle']>;
@@ -71,9 +71,12 @@ function pickField(state: FmCareerState, t: Tournament, userIn: boolean): FmComp
   const user = state.clubs.find((c) => c.id === state.userClubId)!;
   const busy = new Set(weekEditions(state).flatMap(({ edition }) => edition.field.map((f) => f.clubId).filter((id) => isAlive(edition, id))));
   const invited = t.majorCycle && state.majorInvites?.cycle === t.majorCycle ? state.majorInvites.clubIds : null;
+  // Quem ganhou a vaga num qualificatório entra antes do ranking.
+  const spots = new Set((state.spots ?? []).filter((x) => x.season === state.season && x.tournamentId === t.id).map((x) => x.clubId));
   const home = t.tier === 3 ? [user.region] : t.regions;
   const cost = (c: RealClub): number => {
     if (invited) return (invited.includes(c.id) ? 0 : 1000) + c.vrsRank;
+    if (spots.has(c.id)) return -1;
     if (t.tier === 1) return c.vrsRank;
     // Fora do Tier 1: quem não está em outro evento, da região e da faixa do torneio, perto do clube no ranking.
     const outside = c.vrsRank < t.minVrsRank || c.vrsRank > t.maxVrsRank;
@@ -127,7 +130,7 @@ function aliveIn(state: FmCareerState): string | null | undefined {
 export function prepareCompetition(input: FmCareerState): FmCareerState {
   const free: FmCareerState = { ...input, entry: null, aliveIn: aliveIn(input) };
   const tournament = getActiveTournamentForWeek(free);
-  let state: FmCareerState = { ...free, entry: { week: input.week, tournamentId: tournament?.id ?? null } };
+  let state: FmCareerState = { ...free, entry: { week: input.week, tournamentId: tournament?.id ?? null, rank: getUserClub(input).vrsRank } };
   const events = getCalendarWeek(state.week).tournaments.filter((t) => t.format && t.tier === 1 && t.id !== tournament?.id);
   for (const t of tournament ? [...events, tournament] : events) state = openEvent(state, t, t.id === tournament?.id);
   return { ...state, nextOpponentId: currentFixtureNode(state)?.opponentId ?? null };

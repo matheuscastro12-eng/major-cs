@@ -11,6 +11,7 @@ import { causeText, TOPIC_NAME } from "../causeText";
 import { stakeText } from "./bracket";
 import type { RealPlayer } from "../../data/realTeams";
 import { decimal, mapName, moneyK, weekOf } from "./fmWeek";
+import { weekSpotLines } from "./spotText";
 
 const SHORT = ["staff.seg", "staff.ter", "staff.qua", "staff.qui", "staff.sex", "fm.day.sat", "fm.day.sun"] as const;
 const FULL = ["fm.day.full.mon", "fm.day.full.tue", "fm.day.full.wed", "fm.day.full.thu", "fm.day.full.fri", "fm.day.full.sat", "fm.day.full.sun"] as const;
@@ -176,7 +177,7 @@ export function stopDetail(s: F.FmCareerState, stop: Pick<FmStop, "kind" | "ref"
     case "MORALE":
       return t(ref.promiseId ? "fm.detail.broken" : "fm.detail.conflict");
     case "DRAW":
-      return stakes(s);
+      return [stakes(s), ...weekSpotLines(s).map((x) => x.text)].join(" ");
     case "TRAINING":
       return ref.cause === "FATIGUE"
         ? t("fm.detail.load")
@@ -368,6 +369,13 @@ export const gainText = ({ of, from, to, mapId }: F.BlockGain): { name: string; 
   bad: of === "FATIGUE" ? to > from : to < from,
 });
 
+/** O treino que puxou uma subida: "Aim e deathmatch" ou "sessão individual: Aim e deathmatch". Vazio quando nenhum puxou. */
+export const growthCause = ({ by, solo }: Pick<F.FmGrowth, "by" | "solo">): string => {
+  if (!by) return "";
+  const label = td(F.TRAINING_BLOCKS[by].label);
+  return solo ? t("fm.note.grewSolo", { label }) : label;
+};
+
 /** Linha do registro. */
 export function noteText(s: F.FmCareerState, n: FmDiaryNote): string {
   const nick = nickOf(s, n.refId ?? "");
@@ -384,6 +392,11 @@ export function noteText(s: F.FmCareerState, n: FmDiaryNote): string {
       return t("fm.note.morale", { nick, delta: signed(Math.round(n.delta ?? 0)) });
     case "REST_OVER":
       return t("fm.note.restOver", { nick });
+    case "GREW": {
+      const g = s.grown?.find((x) => x.playerId === n.refId && x.weekAbs === Math.floor(n.at / F.DAYS_PER_WEEK) + 1),
+        line = t("fm.note.grew", { nick, overall: g?.overall ?? F.getUserClub(s).players.find((p) => p.id === n.refId)?.overall });
+      return [line, g && growthCause(g)].filter(Boolean).join(" · ");
+    }
     case "FREE_SESSION":
       return t("fm.note.freeSession");
     case "CONTRACT_ENDING":

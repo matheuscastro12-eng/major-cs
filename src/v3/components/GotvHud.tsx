@@ -135,13 +135,16 @@ export function Seat({ u, n, photo, movedTo, onBad, on, you, tag, streak, adr, f
   );
 }
 
-/** Quem está na câmera, embaixo e no meio: rosto, vida, pente e arma. */
-export function Watched({ u, photo, movedTo, onBad, club, note, bullets, reserve, streak }: {
+/** Quem está na câmera, embaixo e no meio: rosto, vida, pente e arma, e o que a câmera foi buscar nele. */
+export function Watched({ u, photo, movedTo, onBad, rival, line, note, bullets, reserve, streak }: {
   u: LiveUnit;
   photo?: string;
   movedTo?: string;
   onBad: (url: string) => void;
-  club: string;
+  /** É do outro time. */
+  rival: boolean;
+  /** Por que a câmera está nele, ou o clube. */
+  line: string;
   note?: string;
   bullets: number;
   reserve: number;
@@ -152,8 +155,8 @@ export function Watched({ u, photo, movedTo, onBad, club, note, bullets, reserve
     <div className={"gotv-card " + u.side} role="group" aria-label={t("live.naCamera", { nick: u.nick })}>
       <Face nick={u.nick} url={photo} movedTo={movedTo} onBad={onBad} />
       <span className="gotv-who">
-        <strong>{u.nick}</strong>
-        <small title={note}>{club}</small>
+        <strong>{u.nick}{rival && <em>{t("live.rival")}</em>}</strong>
+        <small title={note}>{line}</small>
       </span>
       {streak > 0 && <span className="gotv-streak" key={streak} aria-hidden="true"><G.Mark name="kill" size={14} />{streak}</span>}
       <span className="gotv-ammo"><b>{bullets}</b><small>/ {reserve}</small></span>

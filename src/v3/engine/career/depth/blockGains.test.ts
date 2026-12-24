@@ -35,21 +35,27 @@ describe('o que um dia de agenda mudou', () => {
 });
 
 describe('o que a semana afia para o jogo', () => {
-  it('um dia não basta, dois viram ficha', () => {
-    const one = F.weekDrills(week({ kind: 'RETAKE' }, rest, rest, rest, rest));
-    expect(one).toMatchObject([{ when: 'RETAKE', days: 1, pp: 0 }]);
+  it('um dia já conta, e o segundo rende mais que o primeiro', () => {
+    const [one] = F.weekDrills(week({ kind: 'RETAKE' }, rest, rest, rest, rest));
+    expect(one).toMatchObject({ when: 'RETAKE', days: 1 });
+    expect(one.pp).toBeGreaterThan(0);
     const [two] = F.weekDrills(week({ kind: 'RETAKE' }, { kind: 'RETAKE' }, rest, rest, rest));
     expect(two).toMatchObject({ when: 'RETAKE', days: 2 });
-    expect(two.pp).toBeGreaterThan(0);
+    expect(two.pp - one.pp).toBeGreaterThan(one.pp);
     expect(F.weekDrills(week(rest, rest, rest, rest, rest))).toEqual([]);
   });
 
   it('a promessa da agenda é o que chega ao jogo', () => {
-    const s = week({ kind: 'AIM_DM' }, { kind: 'AIM_DM' }, { kind: 'AIM_DM' }, rest, rest);
+    const aim = week({ kind: 'AIM_DM' }, { kind: 'AIM_DM' }, { kind: 'AIM_DM' }, rest, rest);
+    const s = F.studyRival(aim);
     const [mira] = F.weekDrills(s);
     const state = F.runWeeklySchedule(s);
     const rival = F.getNextFmOpponent(state)!;
     const card = F.careerPrep(state, rival, state.selectedMapId).find((c) => c.id === 'drill-OPENING')!;
     expect(card).toMatchObject({ pp: mira.pp, label: mira.label });
+    // Sem estudo a agenda não sabe se o treino responde ao deles: conta o valor simples e não marca nada.
+    const [blind] = F.weekDrills(aim);
+    expect(blind.asked).toBe(false);
+    expect(blind.pp).toBeCloseTo(mira.asked ? mira.pp / 2 : mira.pp, 1);
   });
 });

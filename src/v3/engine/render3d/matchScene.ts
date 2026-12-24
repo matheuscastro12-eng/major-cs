@@ -11,12 +11,14 @@ import type { HighlightClip, LiveMatchState, MapId, MapMeta, ReplayFrame, Weapon
 import type { DemoEvent } from '../cs/demo.ts';
 import { CHEST, GUNS, HEAD } from '../cs/guns.ts';
 import { EnginePlayback } from '../cs/playback.ts';
-import { canWatch, defaultPov, killsBetween, nextPov, sampleReplay } from './broadcast.ts';
+import { canWatch, defaultPov, killsBetween, nextPov, REPLAY_TAIL_SECONDS, sampleReplay } from './broadcast.ts';
 import type { CameraView } from './broadcast.ts';
 import { holdHits, releaseHit, shotsBetween } from './heldHits.ts';
 import type { HeldHit } from './heldHits.ts';
 import { BroadcastDirector } from './broadcastDirector.ts';
-import type { DirectorSnapshot } from './broadcastDirector.ts';
+import { radarCloud } from './radarCloud.ts';
+import type { RadarCloud } from './radarCloud.ts';
+import type { DirectorSnapshot, Spotlight } from './broadcastDirector.ts';
 import { BodyHits } from './fx/bodyHit.ts';
 import { clipFileName, clipSupport, downloadBlob, startRecording } from './clipRecorder.ts';
 import type { ClipSupport, Recording } from './clipRecorder.ts';
@@ -40,8 +42,11 @@ import { CameraBody } from './cameraBody.ts';
 import { CROUCH_DROP_M, RUN_SPEED, SquadMotion, WALK_SPEED } from './playerMotion.ts';
 import { EYE_HEIGHT_M, PlayerModels } from './players3d.ts';
 import { giFits } from './gi.ts';
+import { noteFps } from './device.ts';
 import { PostPipeline } from './post.ts';
 import { loadStep } from '../matchLoad.ts';
+import { inSpotlight, rateAt, roundSeconds } from '../climax.ts';
+import type { Climax } from '../climax.ts';
 import { Rehearsal } from './rehearsal.ts';
 import type { Surroundings } from './players3d.ts';
 import { THROW_WINDUP } from './soldier/pose.ts';
@@ -79,6 +84,10 @@ export interface SceneProps {
   hideCrosshair?: boolean;
   replay: HighlightClip | null;
   onReplayEnd?: () => void;
+  /** O lance que decide este round, quando a tela vai vê-lo: a câmera chega antes e o tempo desacelera nele. */
+  climax?: Climax | null;
+  /** O lance aconteceu na tela. A partida só conta dele até três décimos depois, e em câmera lenta isso se ouve. */
+  onClimax?: () => void;
   /** Silhueta dos jogadores através da parede. */
   xray?: boolean;
   /** Foto do jogador para o cartão ao lado do boneco. Sem foto, entra a inicial. */
@@ -89,6 +98,8 @@ export interface SceneProps {
   onPhotoError?: (url: string) => void;
   /** A cada corte do observador automático, com `view` em BROADCAST. */
   onDirectorChange?: (snapshot: DirectorSnapshot) => void;
+  /** Uma vez por cena: a máquina não acompanha nem com a resolução no chão. */
+  onDrowning?: () => void;
 }
 
 /** Um jogador no radar, 0..1 da imagem do mapa. `dx`/`dy` é a direção do olhar. */
@@ -102,6 +113,10 @@ export interface RadarBlip {
 export interface ViewportHandle {
   /** Os dez jogadores como a cena os desenha neste quadro, no replay também. null antes do primeiro quadro. */
   radar: () => readonly RadarBlip[] | null;
+  /** null quando só se sabe perto de que lugar a granada caiu. */
+  clouds: () => readonly RadarCloud[] | null;
+  /** Por onde se anda de um lugar a outro. Vazio enquanto o mapa não carregou. */
+  way: (from: string, to: string) => readonly (readonly [number, number])[];
   /** O que startClip vai produzir neste navegador. */
   clipSupport: () => ClipSupport;
   /** 'video' começou a gravar; 'photo' já baixou uma foto; null = nada a gravar ainda. */
@@ -171,6 +186,10 @@ const CARD_WIDTH = 120;
 const CARD_HEIGHT = 36;
 /** Salto de relógio que nenhum passo normal dá, nem em 4x nem com a internet ruim. */
 const SKIP_SECONDS = 2.5;
+/** Quanto o campo de visão fecha no auge da câmera lenta. */
+const CLOSE_IN = 0.2;
+/** Segundos de tela que a cena ainda anda depois do fim do mapa: o último corpo termina de cair. */
+const OUTRO_SECONDS = 3;
 const LABEL_CSS = 'position:absolute;left:0;top:0;white-space:nowrap;padding:1px 6px;background:rgba(11,13,17,.86);'
   + "pointer-events:none;font:600 11px/16px 'Inter',Arial,sans-serif;font-variant-numeric:lining-nums tabular-nums;will-change:transform;";
 
@@ -263,14 +282,11 @@ function burstLength(usual: number, metres: number, headshot: boolean, hit: bool
   return metres > 24 ? 2 + (extra % 2) : metres > 13 ? usual + (extra % 3) : usual + 1 + extra;
 }
 
-const sceneQuality = (): Quality => (window.innerWidth < 760 || (navigator.hardwareConcurrency ?? 8) <= 4 ? 'low' : 'high');
-
 /** O que a cena recebe pronto. */
 export interface SceneParts { bake: MapBake; quality: Quality; made: NonNullable<EnvironmentOptions['made']> }
 
 /** A parte pesada da montagem, nos workers: mapa vestido e iluminado, terreno, texturas desenhadas e a mão. */
-export async function makeSceneParts(mapId: MapId, { meta, buffer }: MapAssets, bake: MapBake): Promise<SceneParts> {
-  const quality = sceneQuality();
+export async function makeSceneParts(mapId: MapId, { meta, buffer }: MapAssets, bake: MapBake, quality: Quality): Promise<SceneParts> {
   // Malha trocada sem assar a luz de novo: melhor a luz antiga que uma sombra no lugar errado.
   if (bake.gi && !giFits(bake.gi, buffer)) {
     console.warn(`Luz assada de ${mapId} é de outra malha: rode scripts/bake-light.mjs`);
@@ -309,6 +325,7 @@ export async function createMatchScene(
   renderer.debug.checkShaderErrors = import.meta.env.DEV;
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const governor = new ResolutionGovernor();
+  let drowned = false;
   renderer.autoClear = false;
   applyRendererSettings(renderer, mapId);
   canvas.style.cssText = 'display:block;width:100%;height:100%;touch-action:none';
@@ -1379,7 +1396,35 @@ export async function createMatchScene(
     return { id: call.id, index, reason: call.planted && call.call !== 'SAVE' ? `C4 no ${call.site}` : reason };
   }
 
-  /** Roda o diretor e decide de quem é a tela neste quadro. */
+  /** Segundo do round que a tela mostra agora. */
+  const screenClock = (m: LiveMatchState) => (clip ? clipTime : onTape ? playback.clock : roundSeconds(m));
+
+  /** Onde os dois estão no instante do lance do replay: a gravação já sabe, e a câmera se põe para ele. */
+  let staged: { clip: HighlightClip; pair: Spotlight['pair'] } | null = null;
+  function pairOf(from: HighlightClip): Spotlight['pair'] {
+    if (staged?.clip === from) return staged.pair;
+    const kill = from.kills[from.kills.length - 1];
+    let pair: Spotlight['pair'] = null;
+    if (from.demo && kill) {
+      const peek = new EnginePlayback(actors.length, metre);
+      peek.show(from.demo, kill.t);
+      const [star, victim] = [from.playerId, kill.victimId].map((id) => getProps().match.units.findIndex((u) => u.id === id));
+      const at = (i: number) => ({ x: peek.actors[i].x, y: peek.actors[i].y, z: peek.actors[i].z });
+      if (star >= 0 && victim >= 0) pair = { star: at(star), victim, fall: at(victim) };
+    }
+    staged = { clip: from, pair };
+    return pair;
+  }
+
+  /** De quem é a tela antes de o lance acontecer. */
+  function starring(m: LiveMatchState): Spotlight | null {
+    const indexOf = (id: string | null | undefined) => m.units.findIndex((u) => u.id === id);
+    if (clip) return clip.outside ? { index: indexOf(clip.playerId), outside: true, pair: pairOf(clip) } : null;
+    const { climax } = getProps();
+    return climax && climax.round === m.round && inSpotlight(climax, screenClock(m)) ? { index: indexOf(climax.unitId) } : null;
+  }
+
+  /** Roda o diretor e decide de quem é a tela neste quadro. `dt` é tempo de tela: em câmera lenta os cortes não ficam lentos. */
   function syncDirector(m: LiveMatchState, dt: number): void {
     const before = { firstPerson, cinematic };
     if (view === 'BROADCAST') {
@@ -1394,6 +1439,7 @@ export async function createMatchScene(
         defusing: onTape ? m.units[busy]?.side === 'CT' : m.defuseProgressSec > 0 && m.c4State === 'planted',
         defuserId: onTape ? m.units[busy]?.id ?? null : m.defuserId ?? null,
         clutchId: m.clutch?.unitId ?? null, utility: freshUtility, call: callShot(m), xray: getProps().xray ?? true, aspect: camera.aspect,
+        own: m.units[0]?.side, spotlight: starring(m),
       });
       firstPerson = snapshot.mode === 'POV';
       cinematic = !firstPerson;
@@ -1448,7 +1494,8 @@ export async function createMatchScene(
       pose.position.set(free.x, free.y + 0.05 * metre, free.z);
       euler.set(a.pitch + viewmodel.punch.pitch + body.pitch, a.yaw + Math.PI + viewmodel.punch.yaw + body.yaw, deathDrop * 0.5 + Math.cos(phase) * 0.0035 * gait + body.roll);
       pose.quaternion.setFromEuler(euler);
-      pose.fov = THREE.MathUtils.lerp(FPS_FOV, SCOPE_FOV, viewmodel.scope);
+      // Em câmera lenta o olho fecha um pouco no alvo.
+      pose.fov = THREE.MathUtils.lerp(FPS_FOV, SCOPE_FOV, viewmodel.scope) * (1 - (clip ? 0 : CLOSE_IN * (1 - Math.min(1, tempo * m.speed))));
     } else if (cinematic) {
       const shot = director.camera();
       // Peso de câmera no tripé: um respiro lento, nunca tremido.
@@ -1733,10 +1780,24 @@ export async function createMatchScene(
   let frameId = 0;
   let last = performance.now();
   let pending = 0;
+  let sinceAdvance = 0;
   let recording: Recording | null = null;
   let photo: ((blob: Blob | null) => void) | null = null;
   /** Marca deixada no fim de cada quadro: se no começo do seguinte a placa ainda não passou por ela, quem atrasou foi a placa. */
   let mark: WebGLSync | null = null;
+  /** Quanto do tempo normal passa por quadro: 1 fora do lance, menos em câmera lenta. */
+  let tempo = 1;
+  /** Segundos de tela desde o fim do mapa. */
+  let outro = 0;
+  /** O lance que já foi avisado. */
+  let struck = '';
+
+  /** O ritmo deste quadro. Entra na câmera lenta de uma vez e sai dela aos poucos. */
+  function tempoOf(m: LiveMatchState, dt: number): number {
+    const lit = getProps().climax;
+    const goal = clip ? clip.rate ?? 1 : lit && lit.round === m.round ? rateAt(lit, screenClock(m), m.speed) / m.speed : 1;
+    return Math.abs(goal - tempo) < 0.01 ? goal : damp(tempo, goal, goal < tempo ? 14 : 6, dt);
+  }
 
   /** Avança o clipe e devolve a partida daquele instante. */
   function stepReplay(m: LiveMatchState, active: HighlightClip, dt: number): { match: LiveMatchState; frame: ReplayFrame } {
@@ -1774,25 +1835,32 @@ export async function createMatchScene(
     if (props.replay !== clip) {
       clip = props.replay?.frames.length ? props.replay : null;
       clipTime = clip ? clip.frames[0].t : 0;
+      tempo = clip?.rate ?? 1;
       cut();
       director.reset();
       source = shown = null;
       if (props.replay && !clip) props.onReplayEnd?.();
     }
     // Atrás da tela de carregamento a partida espera: ninguém perde o começo do round.
-    const running = released && (clip !== null || (!props.match.paused && (!props.match.finished || flying.length > 0)));
+    const { finished } = props.match;
+    const running = released && (clip !== null || (!props.match.paused && (!finished || flying.length > 0 || outro < OUTRO_SECONDS)));
     if (running) {
-      time += dt;
-      clock += dt;
+      tempo = tempoOf(props.match, dt);
+      time += dt * tempo;
+      clock += dt * tempo;
+      if (!clip && finished) outro += dt;
       if (!clip) {
-        pending += dt;
-        if (pending >= ADVANCE_INTERVAL) {
+        pending += dt * tempo;
+        sinceAdvance += dt;
+        if (sinceAdvance >= ADVANCE_INTERVAL) {
           props.onAdvance?.(pending, meta);
-          pending = 0;
+          pending = sinceAdvance = 0;
         }
       }
     }
-    const step = running ? dt : 0;
+    // `beat` é tempo de tela, para câmera e cortes; `step` é o do jogo, mais curto em câmera lenta.
+    const beat = running ? dt : 0;
+    const step = beat * tempo;
 
     let m = clip ? props.match : openingOf(props.match);
     let frame: ReplayFrame | null = null;
@@ -1820,8 +1888,8 @@ export async function createMatchScene(
       syncPlayed(m, step);
       shown = m;
       if (props.view !== view) enterView(props.view);
-      syncDirector(m, step);
-      syncPov(m, step);
+      syncDirector(m, beat);
+      syncPov(m, beat);
       syncActors(m, step, view === 'TACTICAL', firstPerson);
       if (events) playEvents(events, m, step);
       syncTape();
@@ -1844,13 +1912,20 @@ export async function createMatchScene(
       syncMotion(m, frame, step, fresh);
       shown = m;
       if (props.view !== view) enterView(props.view);
-      syncDirector(m, step);
-      syncPov(m, step);
+      syncDirector(m, beat);
+      syncPov(m, beat);
       syncActors(m, step, view === 'TACTICAL', firstPerson);
       fireQueue(step);
       syncUtility(m, previous, jumped || clip !== null);
     }
     syncBomb(m);
+    const { climax } = props;
+    if (climax && !clip && climax.round === m.round && struck !== `${climax.round}:${climax.t}`) {
+      const since = screenClock(m) - climax.t;
+      if (since >= 0) struck = `${climax.round}:${climax.t}`;
+      // Quem voltou à partida depois do lance não ouve o estalo dele.
+      if (since >= 0 && since < 0.5) props.onClimax?.();
+    }
     const aerialView = view === 'TACTICAL';
 
     if (props.grafites !== graffitiList) wall.sync(graffitiList = props.grafites);
@@ -1926,13 +2001,18 @@ export async function createMatchScene(
     }
     syncLabels(aerialView && blend > 0.6, props.xray ?? false);
 
-    if (clip && clipTime > clip.frames[clip.frames.length - 1].t + 1.1) props.onReplayEnd?.();
+    if (clip && clipTime > clip.frames[clip.frames.length - 1].t + REPLAY_TAIL_SECONDS) props.onReplayEnd?.();
     if (released) void warmStickers(1);
     gl.deleteSync(mark);
     mark = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     // Trocar o tamanho no meio de uma gravação cortaria o vídeo. Os quadros da tela de carregamento não contam, nem os de antes da
     // troca pedida: por eles o governador concluía que baixar não adiantava, e desistia sem ter baixado.
     if (released && !recording && !scaleDueAt && governor.frame(gap, performance.now() - began, owing)) scaleDueAt = now;
+    noteFps(governor.fps);
+    if (!drowned && governor.drowning) {
+      drowned = true;
+      props.onDrowning?.();
+    }
   }
 
   let warm: Warmup | null = null;
@@ -2028,6 +2108,11 @@ export async function createMatchScene(
       });
       return blips;
     },
+    clouds() {
+      if (!onTape) return null;
+      return [...playback.clouds.values()].map((c) => radarCloud(c, metre, c.kind !== 'smoke'));
+    },
+    way: (from, to) => nav.line(from, to),
     clipSupport: () => clipSupport(canvas),
     async startClip() {
       if (recording) return 'video';

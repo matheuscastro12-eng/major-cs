@@ -4,10 +4,31 @@ import type { Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 
 const isDesktop = process.env.VITE_DESKTOP_LAUNCHER === '1'
+/** Toda preview da Vercel é alpha. Um endereço só para ela liga com RTM_ALPHA=1. A produção nunca é. */
+const alpha = process.env.RTM_ALPHA === '1' || process.env.VERCEL_ENV === 'preview'
+const site = process.env.VERCEL_PROJECT_PRODUCTION_URL ?? 'roadtomajor.com.br'
 
-/** Folha de estilo no <head> segura o primeiro quadro até baixar. Depois da abertura, ela só segura o jogo. */
+/** O WhatsApp só mostra o cartão do link com endereço completo. A alpha fica fora do Google. */
+const linkCard: Plugin = {
+  name: 'cartao-do-link',
+  transformIndexHtml: (html) => html
+    .replaceAll('https://roadtomajor.com.br', `https://${site}`)
+    .replace('</title>', alpha ? '</title>\n    <meta name="robots" content="noindex" />' : '</title>'),
+}
+
+/**
+ * Folha de estilo no <head> segura o primeiro quadro até baixar. Depois da abertura, ela só segura o jogo.
+ * A da partida chega depois, e o Vite a põe no fim do <head>: ficaria antes da geral e perderia todo empate de regra
+ * (barra de vida sem cor, minimapa menor). Por isso ela vai para o fim do <body>.
+ */
 const openFirst: Plugin = {
   name: 'abertura-antes-do-css',
+  transform(code, id) {
+    if (!id.includes('vite/preload-helper')) return
+    const late = code.replace('document.head.appendChild(', 'document.body.appendChild(')
+    if (late === code) this.error('O Vite mudou como põe as folhas na página. Confira a ordem das folhas de estilo no build.')
+    return { code: late, map: null }
+  },
   transformIndexHtml: {
     order: 'post',
     handler(html) {
@@ -18,7 +39,9 @@ const openFirst: Plugin = {
 }
 
 export default defineConfig({
-  plugins: [react(), openFirst],
+  plugins: [react(), openFirst, linkCard],
+  define: { __RTM_BUILD__: JSON.stringify({ sha: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? 'local', alpha }) },
   ...(isDesktop ? { base: './', clearScreen: false } : {}),
-  test: { setupFiles: ['./src/v3/i18n/everyLocale.setup.ts'] },
+  // Teste que joga centenas de rounds passa de 5 s com a máquina ocupada. O limite é para teste travado, não para teste lento.
+  test: { setupFiles: ['./src/v3/i18n/everyLocale.setup.ts'], testTimeout: 60_000 },
 })

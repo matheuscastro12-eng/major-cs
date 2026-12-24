@@ -4,6 +4,7 @@ import { useState } from "react";
 import * as F from "../../engine/career/fmCareer";
 import type { Props } from "./Depth";
 import { keys } from "./fmText";
+import { focusText } from "./scoutText";
 import { sit } from "./deal/sit";
 const labels = {
   majorBonusK: tk("deals.majorK"),
@@ -129,6 +130,7 @@ export function Deals({ s, set, focusId = "" }: Props & { focusId?: string }) {
           {s.academy.length ? <p className="fm-note">{t("deals.loanOdds")}</p> : t("deals.nenhumProspectoRevelado")}
           {s.academy.map((a) => {
             const l = F.getAcademyLoan(s, a.id),
+              busy = d.academyFocus?.prospectId === a.id,
               clubs = F.loanDestinations(s, a.id);
             return (
               <div className="drow" key={a.id}>
@@ -138,6 +140,8 @@ export function Deals({ s, set, focusId = "" }: Props & { focusId?: string }) {
                       onClick={() => set(F.recallAcademyProspect(s, a.id))}
                     >{t("deals.chamarDeVolta")}</button>
                   </>
+                ) : busy ? (
+                  <span>{focusText(d.academyFocus!)}</span>
                 ) : (
                   <form
                     className="dline"

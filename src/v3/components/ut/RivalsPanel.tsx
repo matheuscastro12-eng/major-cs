@@ -29,6 +29,7 @@ import {
   type Run,
 } from "./adapters";
 import { MatchButtons } from "./CompetitivePanel";
+import MatchRead from "./MatchRead";
 import {
   Countdown,
   Message,
@@ -508,7 +509,7 @@ function HouseMatch(props: Pick<Props, "s" | "run" | "record">) {
         <div>
           <strong>{f.rival.name}</strong>
           <small>
-            {t("ut.ovrDetail", { ovr: num(U.averageOverall(f.rival.squad)), detail: td(U.squadStyle(f.rival.squad)) })} · {t("fm.veto.tbd")}
+            {t("ut.ovrN", { n: num(U.averageOverall(f.rival.squad)) })} · {t("fm.veto.tbd")}
           </small>
         </div>
       </div>
@@ -517,6 +518,7 @@ function HouseMatch(props: Pick<Props, "s" | "run" | "record">) {
         <strong>{td("VS")}</strong>
         <SquadStrip cards={f.rival.squad} />
       </div>
+      <MatchRead s={s} run={props.run} rival={f.rival} wide />
       <p>
         {t(bonusActive ? "ut.rv.houseWinDouble" : "ut.rv.houseWin", { win: num(1_800), n: points, loss: num(500) })}
       </p>
@@ -659,7 +661,6 @@ function SquadBattles({ s, set, run }: Pick<Props, "s" | "set" | "run">) {
                 </b>
                 <div>
                   <strong>{b.clubName}</strong>
-                  <small>{td(U.squadStyle(b.squad))}</small>
                 </div>
               </div>
               <Stats
@@ -693,6 +694,7 @@ function SquadBattles({ s, set, run }: Pick<Props, "s" | "set" | "run">) {
                   </button>
                 ))}
               </div>
+              {!b.result && <MatchRead s={s} run={run} rival={U.battleRival(b)} />}
               <p>
                 <Phrase
                   text={t("ut.sb.pays")}

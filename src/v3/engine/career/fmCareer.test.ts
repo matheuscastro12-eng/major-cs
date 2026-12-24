@@ -11,8 +11,8 @@ import type { MapId, MapMeta, TeamStyle } from '../../types.ts';
 import { counterOf, matchupPp, TEAM_STYLES } from '../coach.ts';
 import {
   advanceCareerWeek, answerInboxMessage, chosenAnswer, computeFmTeamRating, computeMajorStickerMoney, createFmCareer, estimateFmWinProbability, finishFmCareerMatch,
-  generateOpponentHeatmap, getCurrentVenueTheme, getDepth, getFmTactics, getNextFmOpponent, getUserClub, orderedStarters, resetFmSidePlan, resolveFmSidePlan,
-  setFmMapTag, setFmSidePlan, studyRival, suggestFmMapTags, hireOrUpgradeStaff, launchScoutingMission, loanFeeK,
+  generateOpponentHeatmap, getCurrentVenueTheme, getDepth, getNextFmOpponent, getUserClub, orderedStarters, resetFmSidePlan, resolveFmSidePlan,
+  setFmSidePlan, studyRival, hireOrUpgradeStaff, launchScoutingMission, loanFeeK,
   negotiateContractRenewal, openDemoReview, promoteAcademyProspect, renewalAskFor, rivalStyle, selectAntiStrat, runWeeklySchedule, setPreviewVenueTheme, setTrainingFocus,
   signFreeAgent, startEuropeBootcamp, startFmCareerMatch, stepFmVeto, submitTransferBid, toggleStarterStatus, transferAskK,
 } from './fmCareer.ts';
@@ -327,7 +327,7 @@ describe('mercado', () => {
   it('troca e empréstimo movem os dois lados, e o emprestado volta', () => {
     const s = rich(createFmCareer('pain'));
     const [mine] = getUserClub(s).players;
-    const swap = submitTransferBid(s, 'mibr', 'mibr-insani', { type: 'TROCA', cashK: 1000, swapPlayerId: mine.id });
+    const swap = submitTransferBid(s, 'mibr', 'mibr-insani', { type: 'TROCA', cashK: 3000, swapPlayerId: mine.id });
     expect(swap.negotiations[0].status).toBe('ACEITA');
     expect(getClubById('mibr', swap.clubs)!.players.some((p) => p.id === mine.id)).toBe(true);
     expectHealthy(swap);
@@ -440,17 +440,6 @@ describe('prancheta do treinador', () => {
     const swapped = toggleStarterStatus(moved, getUserClub(moved).players.find((p) => !p.isStarter)!.id);
     expect(Object.keys(resolveFmSidePlan(swapped, 'de_nuke', 'CT').assignments)).toHaveLength(5);
     expect(resetFmSidePlan(moved, 'de_nuke', 'CT').tactics!.byMap.de_nuke!.CT).toBeUndefined();
-  });
-
-  it('diretriz aceita um Pick e um Permaban; sugestão segue o domínio', () => {
-    const s = createFmCareer('furia');
-    const tags = suggestFmMapTags(s);
-    expect(Object.values(tags).filter((t) => t === 'PICK')).toHaveLength(1);
-    expect(Object.values(tags).filter((t) => t === 'CONFORTO')).toHaveLength(2);
-    const once = setFmMapTag(s, 'de_nuke', 'PICK');
-    const twice = setFmMapTag(once, 'de_mirage', 'PICK');
-    expect(getFmTactics(twice).tags).toMatchObject({ de_nuke: 'NEUTRO', de_mirage: 'PICK' });
-    expect(getFmTactics(createFmCareer('furia'))).toEqual({ byMap: {}, tags: {} });
   });
 });
 
