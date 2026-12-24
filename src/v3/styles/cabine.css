@@ -9071,6 +9071,7 @@ header .venuePicker span {
   animation: finale-in 420ms ease-out;
 }
 .finale[hidden] { display: none; }
+.finale[data-cut] { animation: none; }
 @keyframes finale-in { from { opacity: 0; } }
 .finale :is(p, h2, h3, figure, dl, dd, ul) { margin: 0; padding: 0; }
 .finale-word { position: absolute; z-index: -2; top: 11dvh; left: calc(var(--pad) - 0.05em); color: color-mix(in srgb, var(--map) 62%, #93a5bb); visibility: hidden; font: 800 min(calc(196vw / var(--word)), 62dvh)/0.84 var(--font-display); white-space: nowrap; mask-image: linear-gradient(90deg, #000 24vw, #0000001f 46vw); }
