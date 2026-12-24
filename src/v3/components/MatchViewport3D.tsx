@@ -66,6 +66,10 @@ export interface MatchViewport3DProps {
   /** Enquanto houver um clipe, ele toca no lugar da partida, que fica parada. */
   replay?: HighlightClip | null;
   onReplayEnd?: () => void;
+  /** O lance que decide este round: a câmera chega antes e o tempo desacelera nele. */
+  climax?: SceneProps['climax'];
+  /** O lance aconteceu na tela. */
+  onClimax?: () => void;
   /** Silhueta dos jogadores através da parede. Sem valor: ligada em Broadcast e Tática, desligada na 1ª pessoa e na livre. */
   xray?: boolean;
   /** Foto do jogador no cartão ao lado do boneco. */
@@ -139,7 +143,7 @@ function RadarFallback({ assets, match, onAdvance, replaying }: {
 
 export function MatchViewport3D({
   match, onAdvance, view = 'GOTV_FPS', povPlayerId, onPovChange, onShots, onImpact, onSceneChange, quality, onDown, onDrowning, grafites = NO_GRAFFITI, weaponSticker = null, stickerPool, cosmetics = null, arenaAccentColor = null,
-  heartbeatIntensity = 0, replay = null, onReplayEnd, xray, photoOf, tagOf, onPhotoError, onDirectorChange, hideCrosshair, ref, className, style,
+  heartbeatIntensity = 0, replay = null, onReplayEnd, climax = null, onClimax, xray, photoOf, tagOf, onPhotoError, onDirectorChange, hideCrosshair, ref, className, style,
 }: MatchViewport3DProps) {
   const { t } = useI18n();
   const hostRef = useRef<HTMLDivElement>(null);
@@ -155,7 +159,7 @@ export function MatchViewport3D({
   };
   const props: SceneProps = {
     match, onAdvance, view, povPlayerId: povPlayerId ?? ownPov, onPovChange: changePov, onShots, onImpact, grafites, weaponSticker, stickerPool, cosmetics, arenaAccentColor,
-    heartbeatIntensity, replay, onReplayEnd, xray: xray ?? (view === 'BROADCAST' || view === 'TACTICAL'), photoOf, tagOf, onPhotoError, onDirectorChange, hideCrosshair, onDrowning,
+    heartbeatIntensity, replay, onReplayEnd, climax, onClimax, xray: xray ?? (view === 'BROADCAST' || view === 'TACTICAL'), photoOf, tagOf, onPhotoError, onDirectorChange, hideCrosshair, onDrowning,
   };
   const latest = useRef(props);
   const tellDown = useRef(onDown);
@@ -166,6 +170,8 @@ export function MatchViewport3D({
 
   useImperativeHandle(ref, () => ({
     radar: () => sceneRef.current?.radar() ?? null,
+    clouds: () => sceneRef.current?.clouds() ?? null,
+    way: (from, to) => sceneRef.current?.way(from, to) ?? [],
     clipSupport: () => sceneRef.current?.clipSupport() ?? 'photo',
     startClip: async () => (await sceneRef.current?.startClip()) ?? null,
     stopClip: async () => sceneRef.current?.stopClip(),

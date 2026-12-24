@@ -147,11 +147,15 @@ const measure = (points: NavNode[]): Lane => {
   return { points, at, length: at[at.length - 1] };
 };
 
+/** Onde a linha do radar toca o corredor entre dois lugares: basta para acompanhar a curva. */
+const LINE_STEPS = [0.25, 0.5, 0.75, 1];
+
 export class NavPaths {
   private readonly meta: MapMeta;
   private readonly nodes: Record<string, NavNode>;
   private readonly lanes = new Map<string, Lane>();
   private readonly links = new Map<string, string[]>();
+  private readonly drawn = new Map<string, readonly (readonly [number, number])[]>();
   /** Dijkstra a partir de cada nó já consultado: distância e nó anterior. */
   private readonly trees = new Map<string, Map<string, { distance: number; previous: string | null }>>();
 
@@ -233,6 +237,21 @@ export class NavPaths {
     const out = [to];
     for (let node = tree.get(to)!.previous; node !== null; node = tree.get(node)!.previous) out.unshift(node);
     return out;
+  }
+
+  /** O caminho entre dois lugares por dentro dos corredores, em 0..1 da imagem do radar. Sem o ponto de partida. */
+  line(from: string, to: string): readonly (readonly [number, number])[] {
+    const key = `${from}>${to}`;
+    let line = this.drawn.get(key);
+    if (!line) {
+      const stops = this.path(from, to);
+      line = stops.slice(1).flatMap((next, i) => LINE_STEPS.map((t) => {
+        const p = this.at(stops[i], next, t);
+        return [0.5 + p.x / 100, 0.5 + p.z / 100] as const;
+      }));
+      this.drawn.set(key, line);
+    }
+    return line;
   }
 
   /** Trechos a percorrer entre duas posições quaisquer, sempre por corredores. */

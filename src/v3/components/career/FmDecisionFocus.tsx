@@ -4,7 +4,7 @@ import * as F from "../../engine/career/fmCareer";
 import type { DecisionChoice, FmStop } from "../../engine/career/fmCareer";
 import { SeasonBalance, WeekBalance } from "./Balance";
 import { Effects } from "./Effects";
-import { goTo } from "./fmRoutes";
+import { fmHref, goTo } from "./fmRoutes";
 import PrepReceipts from "./PrepReceipts";
 import { TOPIC_NAME } from "../causeText";
 import { choiceLabel, choiceNote, dayFull, dayShort, effectRows, outcomeText, stopDetail, stopTitle } from "./fmText";
@@ -60,12 +60,12 @@ export default function FmDecisionFocus({ s, set, stops, stop, halted }: Props) 
     playerId = ref?.kind === "MORALE" ? ref.playerId : undefined,
     talked = ref?.kind === "REVIEW" ? effectRows(s, F.resolveDecision(s, stop.id, "TALK").state, ref.playerId) : [],
     due = stop.dueDay === undefined ? "" : dayFull(stop.dueDay),
-    choose = (choice: DecisionChoice, go?: string) => {
+    choose = (choice: DecisionChoice, then?: string) => {
       const next = F.resolveDecision(s, stop.id, choice).state;
       if (next === s) return;
       felt(effectRows(s, next, playerId));
       set(next);
-      if (go) goTo(go);
+      if (then) goTo(then);
     },
     filled = stop.kind === "LINEUP" ? F.completeLineup(s) : s,
     was = new Set(F.orderedStarters(s).map((p) => p.id)),
@@ -106,7 +106,7 @@ export default function FmDecisionFocus({ s, set, stops, stop, halted }: Props) 
             </button>
           ))}
         {ref?.kind === "DRAW" && (
-          <button className="fm-choice" onClick={() => choose("CONFIRM", `carreira/tatica/${s.selectedMapId}/veto`)}>
+          <button className="fm-choice" onClick={() => choose("CONFIRM", fmHref("tatica", s.selectedMapId, "veto"))}>
             {t("fm.choice.veto")}
           </button>
         )}

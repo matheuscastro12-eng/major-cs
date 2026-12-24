@@ -1,4 +1,4 @@
-import { useI18n, t, td, tk, formatDecimal, formatNumber, getLocale } from "../i18n";
+import { useI18n, t, td, tk, formatNumber, getLocale } from "../i18n";
 import { getClubById } from "../data/realTeams";
 import { useState, useEffect, useEffectEvent, useLayoutEffect, useRef, useMemo } from "react";
 import type {
@@ -17,13 +17,19 @@ import * as audio from "../audio/soundEngine";
 import { hasMoved } from "./jersey";
 import { Logo } from "./PlayerJerseyPortrait";
 import * as I from "./CsIcons";
-import * as G from "./GearIcons";
 import { KillFeed, Seat, Watched } from "./GotvHud";
 import { adrOf, justFell, roundStreaks } from "./gotvView";
 import { GotvRadar2D } from "./GotvRadar2D";
 import { MatchRadarStage } from "./MatchRadarStage";
 import { CoachPanel, CoachRecord } from "./CoachPanel";
 import { CallShout, CallsPanel, NextRound } from "./CallsPanel";
+import { RoundPanel } from "./RoundPanel";
+import { ClubWipe } from "./ClubWipe";
+import { RoundFeat } from "./RoundFeat";
+import { aloneFeat, featOf } from "./featOf";
+import { useClimax } from "./useClimax";
+import type { Leap } from "./RoundPanel";
+import { readLeap } from "../engine/roundRead";
 import { callsView } from "./callsView";
 import { SPEECHES } from "./coachText";
 import NumberShift from "./motion/NumberShift";
@@ -43,7 +49,7 @@ import { BUILD } from "../build";
 import { openReport } from "./report/trouble";
 import SceneNote from "./SceneNote";
 import { useScene3d } from "./useScene3d";
-import { readGraphics, readReel, readScreen, saveGraphics, saveReel, saveScreen, sceneQuality } from "./viewPrefs";
+import { readEncore, readGraphics, readReel, readScreen, saveEncore, saveGraphics, saveReel, saveScreen, sceneQuality } from "./viewPrefs";
 import type { Graphics, MatchScreen } from "./viewPrefs";
 import { MatchViewport3D } from "./MatchViewport3D";
 import MatchMinigameModal from "./MatchMinigameModal";
@@ -85,6 +91,8 @@ export interface LiveLife {
   pledge?: { nick: string; limit: number };
 }
 const IDLE_MS = 3000;
+/** Quem sobrou sozinho fica na tela antes de o mini-game abrir. */
+const BRACE_MS = 1700;
 const GRAPHICS = [
   ["AUTO", tk("live.graphics.auto")],
   ["HIGH", tk("live.graphics.high")],
@@ -130,17 +138,12 @@ const settleFor = (target: SkipTarget) => (m: LiveMatchState): LiveMatchState | 
     return target === "ROUND" ? null : E.answerCoachDecision(m, COACH_CHOICES[m.coach.pending.kind].assistant, "ASSISTENTE");
   return M.clutchOffer(m) ? M.closeClutchOffer(m) : m;
 };
-/** Quem está com as mãos na bomba agora, e quanto falta. */
-function bombWork(m: LiveMatchState) {
+/** Quanto do plant ou do defuse em andamento já foi, de 0 a 1. */
+function bombWork(m: LiveMatchState): number | null {
   if (m.roundPhase === "ended") return null;
-  if (m.c4State === "carried" && m.plantProgressSec > 0) {
-    const unit = m.units.find((u) => u.alive && u.hasC4);
-    return unit ? { side: "TR" as const, nick: unit.nick, done: Math.min(1, m.plantProgressSec / E.PLANT_SECONDS), left: Math.max(0, E.PLANT_SECONDS - m.plantProgressSec) } : null;
-  }
+  if (m.c4State === "carried") return m.plantProgressSec > 0 ? Math.min(1, m.plantProgressSec / E.PLANT_SECONDS) : null;
   const unit = m.c4State === "planted" && m.defuseProgressSec > 0 ? m.units.find((u) => u.id === m.defuserId) : undefined;
-  if (!unit) return null;
-  const total = unit.hasKit ? E.DEFUSE_SECONDS.kit : E.DEFUSE_SECONDS.bare;
-  return { side: "CT" as const, nick: unit.nick, done: Math.min(1, m.defuseProgressSec / total), left: Math.max(0, total - m.defuseProgressSec) };
+  return unit ? Math.min(1, m.defuseProgressSec / (unit.hasKit ? E.DEFUSE_SECONDS.kit : E.DEFUSE_SECONDS.bare)) : null;
 }
 export default function Live({
   initial,
@@ -206,6 +209,10 @@ export default function Live({
     [asking, ask] = useState(false),
     // Os melhores momentos são o padrão; a escolha de ver o mapa inteiro fica guardada.
     [reel, setReel] = useState(readReel),
+    // O lance que decide um round nosso passa de novo, de fora e devagar.
+    [encores, setEncores] = useState(readEncore),
+    // Round em que quem sobrou sozinho já foi apresentado.
+    [braced, brace] = useState(0),
     // 3D ou só o minimapa. A escolha vem do pré-jogo ou da última partida.
     [screen, setScreen] = useState<MatchScreen>(readScreen),
     [stage3d, sendScene] = useScene3d(),
@@ -222,12 +229,12 @@ export default function Live({
   const [drawing, draw] = useState(false),
     [held, hold] = useState<readonly HeldHit[]>([]),
     [stepped, track] = useState(live),
-    // Último salto do relógio nos melhores momentos: quanto pulou e em que instante caiu.
-    [leap, setLeap] = useState({ sec: 0, at: "" });
+    // Último salto do relógio nos melhores momentos: em que instante caiu e o que se passou até ali.
+    [leap, setLeap] = useState<Leap | null>(null);
   if (stepped !== live) {
     track(live);
     const skipped = skippedSeconds(stepped, live);
-    if (skipped > 2.5) setLeap({ sec: Math.round(skipped), at: `${live.round}:${live.roundElapsedSec}` });
+    if (skipped > 2.5) setLeap({ round: live.round, at: live.roundElapsedSec, read: readLeap(stepped, live) });
     // No salto dos melhores momentos nenhuma bala ficou no ar.
     // Com a engine a bala e o dano já têm a mesma hora: nada a segurar.
     if (drawing) hold(skipped > 2.5 || live.sim || live.tape ? [] : stepHeld(held, stepped, live));
@@ -294,8 +301,9 @@ export default function Live({
     clutcher = offer && m.units.find((u) => u.id === offer.unitId),
     // Na hora da decisão a câmera é de quem decide.
     hero = moment ? m.solo!.playerId : clutcher?.id,
+    bracing = !!clutcher && braced !== m.round,
     // No mini-game, a cena é o que essa pessoa está vendo.
-    gaming = !!clutcher || !!choice,
+    gaming = (!!clutcher && !bracing) || !!choice,
     // Sem cena 3D, a maquete do mapa fica no lugar do jogador.
     backdrop = flat ? `/maps/table/${m.mapId}.webp` : undefined,
     accent =
@@ -322,7 +330,6 @@ export default function Live({
     magKey = `${star.id}|${m.round}`,
     ammo = shots.key === magKey ? shots : { fired: 0, spent: 0 },
     planted = m.c4State === "planted",
-    bomb = bombWork(m),
     clock = Math.max(0, Math.ceil(planted ? m.c4TimerSec : m.roundClockSec)),
     clockLabel = m.finished
       ? t("live.fimDeJogo")
@@ -383,6 +390,14 @@ export default function Live({
     audio.setArenaStakes(stakes === "FINAL" ? 1 : stakes ? 0.5 : 0);
     return audio.stopBroadcastAudio;
   }, [venueId, arenaLabel, city, crowd, stakes]);
+  const still = entering || m.paused || asking || timeout || !!online?.timeout || !!moment || !!offer || !!decision || !!fast,
+    pulse = still ? 0 : Math.round(heartbeat * 10) / 10;
+  // O abate cujo estalo já tocou na hora exata, pela cena.
+  const rungRef = useRef<{ round: number; t: number } | null>(null);
+  const climax = useClimax({
+    m: live, reel, off: !!online || !!fast || entering, flat, watching: view === "BROADCAST" ? null : pov, still, auto: encores, replay, rungRef,
+    onReplay: (next) => startReplay(next),
+  });
   const previous = useRef(m),
     beep = useRef(0),
     scene = useRef({ view, pov });
@@ -398,9 +413,10 @@ export default function Live({
       kill = kills[kills.length - 1];
     if (m.killFeed[0] && last.killFeed[0]?.id !== m.killFeed[0].id) {
       // Em 1ª pessoa o estalo é só de quem está na câmera, como na GOTV.
+      const rang = !!kill && rungRef.current?.round === m.round && Math.abs(rungRef.current.t - kill.t) < 0.05;
       if (
-        scene.current.view !== "GOTV_FPS" ||
-        kill?.killerId === scene.current.pov
+        !rang &&
+        (scene.current.view !== "GOTV_FPS" || kill?.killerId === scene.current.pov)
       )
         audio.playKillDink(m.killFeed[0].headshot);
       const streak = kills.filter((k) => k.killerId === kill?.killerId).length;
@@ -444,8 +460,6 @@ export default function Live({
     }, 200);
     return () => clearInterval(id);
   }, []);
-  const still = entering || m.paused || asking || timeout || !!online?.timeout || !!moment || !!offer || !!decision || !!fast,
-    pulse = still ? 0 : Math.round(heartbeat * 10) / 10;
   useEffect(() => {
     if (!pulse) return;
     audio.playHeartbeat(pulse);
@@ -464,10 +478,21 @@ export default function Live({
   function startReplay(next: HighlightClip | null) {
     if (!next) return;
     if (!replay) beforeReplay.current = { view, pov };
-    look("GOTV_FPS");
+    look(next.outside ? "BROADCAST" : "GOTV_FPS");
     watch(next.playerId);
     play(next);
   }
+  function pickEncores(on: boolean) {
+    setEncores(on);
+    saveEncore(on);
+  }
+  // Quem sobrou sozinho aparece na tela antes de a pessoa decidir por ele.
+  useEffect(() => {
+    if (!bracing) return;
+    audio.playSlowIn();
+    const id = setTimeout(() => brace(m.round), BRACE_MS);
+    return () => clearTimeout(id);
+  }, [bracing, m.round]);
   function pickReel(on: boolean) {
     setReel(on);
     saveReel(on);
@@ -509,6 +534,7 @@ export default function Live({
       leapt.current = true;
       hold([]);
       set(m);
+      if (m.finished) climax.closeNow();
     }
     ahead.current = null;
     pass(null);
@@ -652,6 +678,7 @@ export default function Live({
       const tag = replay ? null : callTag(live, u);
       return tag && { tone: tag.tone, text: t(tag.key, tag.params) };
     });
+  const feat = bracing && clutcher ? aloneFeat(clutcher, m.clutch?.against ?? 1) : climax.feat && featOf(live, climax.feat);
   const badPhoto = (url: string) => breakPhoto((list) => (list.includes(url) ? list : [...list, url])),
     streaks = roundStreaks(m),
     soloNick = m.solo && m.units.find((u) => u.id === m.solo!.playerId)?.nick;
@@ -670,6 +697,12 @@ export default function Live({
       leaving.current?.showModal();
     },
     skipTo: startSkip,
+    // N: no replay da transmissão volta para a partida; fora dele, vai ao próximo round.
+    next: () => (climax.encore ? climax.leave(endReplay) : startSkip("ROUND")),
+    leaveEncore: () => {
+      if (climax.encore) climax.leave(endReplay);
+      return climax.encore;
+    },
     order: (o: CoachOrder) => set((x) => E.applyCoachOrder(x, o)),
     screenTo: pickScreen,
     graphicsTo: pickGraphics,
@@ -711,11 +744,12 @@ export default function Live({
         return;
       }
       if (letter && !document.querySelector("dialog[open]")) {
-        if (letter === "N") return act.current.skipTo("ROUND");
+        if (letter === "N") return act.current.next();
         if (act.current.call(letter)) return;
       }
       if (e.key !== "Escape" || document.querySelector("dialog[open]")) return;
       if (fast) return land.current(ahead.current);
+      if (act.current.leaveEncore()) return;
       const menu = openMenu();
       if (menu) {
         menu.open = false;
@@ -739,10 +773,10 @@ export default function Live({
   const onAdvance = online
     ? undefined
     : (dt: number, meta: MapMeta) => {
-                const advance = (x: LiveMatchState, sec: number) =>
-                  solo
-                    ? S.tickSoloMatch(x, solo.player, sec, meta)
-                    : E.tickLiveMatch(x, sec, meta);
+                const advance = (x: LiveMatchState, sec: number) => {
+                  const next = solo ? S.tickSoloMatch(x, solo.player, sec, meta) : E.tickLiveMatch(x, sec, meta);
+                  return next.finished && !x.finished ? E.playEpilogue(next, meta) : next;
+                };
                 // A velocidade já está nos passos: o rolo anda em segundos de jogo.
                 const tick = (y: LiveMatchState, sec: number) => advance(y, sec / y.speed);
                 if (!reel) {
@@ -783,6 +817,7 @@ export default function Live({
       data-idle={(idle && !still) || undefined}
       data-teams={teams || undefined}
       data-screen={flat ? "radar" : undefined}
+      data-cine={climax.cine || bracing || undefined}
     >
       {flat && <MatchRadarStage ref={viewport} match={shownMatch} onAdvance={onAdvance} onPovChange={watch} />}
       {screen === "3D" && (stage3d.phase === "ON" || stage3d.phase === "BACK") && (
@@ -821,8 +856,10 @@ export default function Live({
         arenaAccentColor={accent}
         heartbeatIntensity={heartbeat}
         replay={replay}
-        onReplayEnd={endReplay}
-        xray={!hero && xray}
+        onReplayEnd={climax.encore ? () => climax.leave(endReplay) : endReplay}
+        climax={climax.lit}
+        onClimax={climax.strike}
+        xray={!hero && xray && !climax.encore}
         hideCrosshair={gaming}
         photoOf={(nick) => playerPhoto(nick, !life, broken)}
         tagOf={(index) => tags[index] ?? undefined}
@@ -838,6 +875,7 @@ export default function Live({
         onAdvance={flat ? undefined : onAdvance}
       />
       )}
+      <div className="gotv-bars" aria-hidden="true" />
       <div className="gotv-mapbox">
         <div className="gotv-map-head">
           <b>{m.venueContext?.event ? td(m.venueContext.event) : t("landing.online")}</b>
@@ -861,13 +899,13 @@ export default function Live({
       />
       <div className="gotv-top">
         <Frozen
-          deps={[t, m.userSide, m.opponent, home, tag, m.scoreTR, m.scoreCT, planted, m.c4Site, clockLabel, clock, leap.sec, leap.at, !replay]}
+          deps={[t, m.userSide, m.opponent, home, tag, m.scoreTR, m.scoreCT, planted, m.c4Site, clockLabel, clock, leap, !replay]}
           render={() => (
         <div className="gotv-score" data-planted={planted || undefined}>
           {(["TR", "CT"] as const).map((side) => {
             const c = m.userSide === side ? null : m.opponent;
             return (
-              <div key={side} className={side}>
+              <div key={side} className={side} data-own={!c || undefined}>
                 {c && !getClubById(c.id)?.logoUrl ? (
                   <I.ClubCrest club={c} size={32} />
                 ) : c || home ? (
@@ -889,12 +927,15 @@ export default function Live({
             <strong>{minutes(clock)}</strong>
             <small>
               {planted ? t("live.c4NoSite", { c4Site: m.c4Site }) : clockLabel}
-              {leap.sec > 0 && !replay && <span key={leap.at} className="gotv-leap" aria-hidden="true">+{leap.sec} s</span>}
+              {leap && !replay && <span key={`${leap.round}:${leap.at}`} className="gotv-leap" aria-hidden="true">+{leap.read.sec} s</span>}
             </small>
           </div>
         </div>
           )}
         />
+        {(!m.finished || !climax.over) && !entering && (!replay || replay.round === m.round) && (
+          <RoundPanel m={m} leap={leap} work={bombWork(m)} photoOf={(nick) => playerPhoto(nick, !life, broken)} onBad={badPhoto} />
+        )}
         {m.paused && !m.finished && (
           <p className="gotv-pause">{t("live.pressaoChanceDaNoRound", { arenaLabel: m.venueContext?.arenaLabel ?? t("landing.online"), crowd: crowd > 0 && t("live.pessoas", { crowd: formatNumber(crowd) }), pressure: td(PRESSURE[m.venueContext?.pressure ?? "BAIXA"]) ?? m.venueContext?.pressure.toLowerCase(), tag, roundWinProbability: E.estimateRoundWinProbability(m) })}</p>
         )}
@@ -909,9 +950,6 @@ export default function Live({
             {t("live.scene.slow")}
             <button onClick={() => pickGraphics("LIGHT")}>{t("live.scene.goLight")}</button>
           </p>
-        )}
-        {!flat && view === "BROADCAST" && !replay && !still && director?.reason && (
-          <p className="gotv-cut" key={director.cameraLabel + director.reason} data-side={director.focusSide ?? undefined}>{td(director.reason)}</p>
         )}
       </div>
       <Frozen
@@ -1014,6 +1052,13 @@ export default function Live({
       )}
       {!replay && !fast && !entering && <CallShout m={live} call={openCall(live, live.userSide)} />}
       {!online && !m.finished && !replay && <NextRound m={live} busy={!!fast || entering} onNext={() => startSkip("ROUND")} />}
+      {climax.encore && (
+        <button className="gotv-next" aria-label={t("live.skipReplay")} aria-keyshortcuts="N" onClick={() => act.current.next()}>
+          <kbd aria-hidden="true">N</kbd>
+          <span>{t("live.skipReplay")}</span>
+          <SkipIcon />
+        </button>
+      )}
       <div className="gotv-bottom">
         {chat.length > 0 && !replay && !m.finished && (
           <div className="gotv-chat" aria-hidden>
@@ -1024,30 +1069,24 @@ export default function Live({
             ))}
           </div>
         )}
-        {bomb && !replay && (
-          <div className={"gotv-bomb " + bomb.side} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(bomb.done * 100)} aria-label={t(bomb.side === "TR" ? "live.plantando" : "live.desarmando", { nick: bomb.nick })}>
-            {bomb.side === "TR" ? <G.C4Icon size={18} /> : <G.DefuseKitIcon size={18} />}
-            <span>{t(bomb.side === "TR" ? "live.plantando" : "live.desarmando", { nick: bomb.nick })}</span>
-            <b>{formatDecimal(bomb.left, 1)}</b>
-            <em style={{ transform: `scaleX(${bomb.done})` }} />
-          </div>
-        )}
         {(replay || cue || comm) && !m.finished && (
           <p className="gotv-caption" data-hype={replay ? undefined : cue?.hype}>
             <b>{replay ? t("live.replay") : cue ? t("live.caster") : td(comm?.speaker)}</b>{" "}
             {replay ? /round \d/i.test(replay.label) ? replay.label.replace(/^replay /i, "") : t("live.round2", { label: td(replay.label), round: replay.round }) : (td(cue?.text) ?? td(comm?.text))}
           </p>
         )}
-        {!flat && (view === "GOTV_FPS" || (view === "BROADCAST" && !!director && (director.mode === "POV" || director.shot === "CHASE"))) && star.alive && !m.finished && !replay && (
+        {feat && <RoundFeat key={feat.nick + feat.big} feat={feat} hold={bracing} photo={playerPhoto(feat.nick, !life, broken)} onBad={badPhoto} onGone={climax.clearTitle} />}
+        {!feat && !flat && (view === "GOTV_FPS" || (view === "BROADCAST" && !!director && (director.mode === "POV" || director.shot === "CHASE"))) && star.alive && !m.finished && !replay && (
           <Frozen
-            deps={[t, star.id, star.side, star.nick, star.hp, star.armor, star.weapon, sticker.nick, sticker.tier, clubOf(ownTeam), ammo.fired, ammo.spent, streaks[star.id], broken]}
+            deps={[t, star.id, star.side, star.nick, star.hp, star.armor, star.weapon, sticker.nick, sticker.tier, clubOf(ownTeam), view === "BROADCAST" && director?.reason, ammo.fired, ammo.spent, streaks[star.id], broken]}
             render={() => (
               <Watched
                 u={star}
                 photo={playerPhoto(star.nick, !life, broken)}
                 movedTo={movedTo(star)}
                 onBad={badPhoto}
-                club={clubOf(ownTeam)}
+                rival={!ownTeam}
+                line={(view === "BROADCAST" && td(director?.reason)) || clubOf(ownTeam)}
                 note={t("live.sticker", { nick: sticker.nick, tier: td(sticker.tier) })}
                 bullets={B.bulletsLeft(star.weapon, ammo.fired)}
                 reserve={Math.max(0, B.RESERVE[star.weapon] - ammo.spent)}
@@ -1057,7 +1096,7 @@ export default function Live({
           />
         )}
         <Frozen
-          deps={[t, !online, m.paused, reel, m.speed, view, flat, screen, graphics, !!fast, m.finished, coachKey, xray, onAir, !replay, star.nick, viewLabel, (m.replayBuffer?.length ?? 0) > 1, clip, paintJob?.id, paintJob?.title, !life, painted, recording, muted, volume, chatOn, voice, audio.isCasterVoiceAvailable(), timeouts, E.timeoutsOf(m)]}
+          deps={[t, !online, m.paused, reel, encores, m.speed, view, flat, screen, graphics, !!fast, m.finished, coachKey, xray, onAir, !replay, star.nick, viewLabel, (m.replayBuffer?.length ?? 0) > 1, clip, paintJob?.id, paintJob?.title, !life, painted, recording, muted, volume, chatOn, voice, audio.isCasterVoiceAvailable(), timeouts, E.timeoutsOf(m)]}
           render={() => (
         <div
           className="gotv-bar"
@@ -1190,6 +1229,9 @@ export default function Live({
                   {on ? t("live.melhoresMomentos") : t("live.mapaInteiro")}
                 </button>
               ))}
+              {!online && screen === "3D" && (
+                <button aria-pressed={encores} onClick={() => pickEncores(!encores)}>{t("live.autoReplay")}</button>
+              )}
               {!flat && !replay && (m.replayBuffer?.length ?? 0) > 1 && (
                 <button onClick={() => act.current.roundReplay()}>{t("live.replayDoRound")}</button>
               )}
@@ -1303,7 +1345,7 @@ export default function Live({
       {decision && (
         <CoachDecisionScene key={decision.kind + decision.round} m={m} decision={decision} home={home} answer={decideBench} />
       )}
-      {offer && clutcher && (
+      {offer && clutcher && !bracing && (
         <MatchMinigameModal
           key={m.round}
           backdrop={backdrop}
@@ -1349,13 +1391,14 @@ export default function Live({
           onSettled={settleMoment}
         />
       )}
+      {climax.wipe > 0 && <ClubWipe key={climax.wipe} id={home} />}
       {entering && hasStage(live.venueContext) && (
         <MatchEntrance m={live} venue={live.venueContext} sides={[{ id: home, tag }, { id: live.opponent.id, tag: live.opponent.tag }]} onDone={() => enter(false)} />
       )}
-      {result && story && cup && (
+      {climax.over && result && story && cup && (
         <TrophyScene five={live.units.slice(0, 5)} venue={cup} side={{ id: home, tag }} mvp={result.mvp.nick} onDone={() => celebrate(true)} />
       )}
-      {result && story && !cup && (
+      {climax.over && result && story && !cup && (
         <MatchFinale
           m={{
             mapId: m.mapId,
@@ -1371,6 +1414,7 @@ export default function Live({
           onDone={() => finish(live)}
           doneLabel={t(online ? "live.voltarAoHub" : "hall.continuar")}
           hidden={!!replay}
+          cut={climax.over === "cut"}
         >
           <CoachRecord m={m} />
         </MatchFinale>

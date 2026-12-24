@@ -1,5 +1,6 @@
 // Frestas da malha decimada: calçada sem a face do meio-fio e parede que não chega ao chão. Por elas se via o vazio escuro
 // de baixo do mapa. Aqui só se acha onde estão; o compositor assenta pedra em cima.
+import * as THREE from 'three';
 import { MeshRay } from '../../src/v3/engine/render3d/meshRay.ts';
 import type { Vec3 } from '../../src/v3/engine/render3d/dressing/kit.ts';
 import { FACE } from './openings.ts';
@@ -30,7 +31,7 @@ export interface GapInput {
   walk: ArrayLike<number>;
 }
 
-/** Só o que se desenha: o resto não tapa a vista. */
+/** Só o que se desenha: o resto não tapa a vista. Casa de meia unidade, porque aqui quase todo raio é curto. */
 export function drawnRay({ pos, open, hidden }: Pick<GapInput, 'pos' | 'open' | 'hidden'>, more: ArrayLike<number> = [], sided = false): MeshRay {
   const kept: number[] = [];
   for (let t = 0; t < hidden.length; t++) if (!hidden[t] && (open[t * 2] || open[t * 2 + 1])) kept.push(t);
@@ -40,12 +41,18 @@ export function drawnRay({ pos, open, hidden }: Pick<GapInput, 'pos' | 'open' | 
   // Com `sided`, o lado que não se desenha deixa o raio passar, como deixa o olho.
   const seen = sided ? new Uint8Array(drawn.length / 9).fill(3) : null;
   if (seen) kept.forEach((t, i) => { seen[i] = (open[t * 2] ? 1 : 0) | (open[t * 2 + 1] ? 2 : 0); });
-  return new MeshRay(drawn, 1.5, seen);
+  return new MeshRay(drawn, 0.5, seen);
 }
+
+/** Beirada mais alta que ganha pedra na frente, em metros: a plataforma do bomb A da Inferno tem 0,75. */
+const TALL = 1.3;
 
 const median = (list: number[]) => list.sort((a, b) => a - b)[list.length >> 1];
 
-export function findRims({ pos, open, seen, hidden, metre, walk }: GapInput, ray: MeshRay): Rim[] {
+/** Desnível que só ganha pedra quando se joga embaixo, em metros. Mais baixo que isso é calçada e degrau. */
+const LOW = 0.75;
+
+export function findRims({ pos, open, seen, hidden, metre, walk, played: onFoot }: GapInput & { played?: ArrayLike<number> }, ray: MeshRay): Rim[] {
   const m = metre;
   const down = (x: number, y: number, z: number, reach: number): number | null => {
     const t = ray.hit({ x, y, z }, { x, y: y - reach, z });
@@ -56,6 +63,18 @@ export function findRims({ pos, open, seen, hidden, metre, walk }: GapInput, ray
   const cell = (v: number) => Math.round(v / m);
   for (let c = 0; c < walk.length; c += 3) near.add((cell(walk[c]) + 512) * 1024 + cell(walk[c + 2]) + 512);
   const played = (x: number, z: number) => near.has((cell(x) + 512) * 1024 + cell(z) + 512);
+  // Alturas em que se joga, na mesma casa de 1 m: a beirada da rua para o vão de baixo da plataforma não se vê.
+  const trod = new Map<number, Set<number>>();
+  for (let c = 0; c < walk.length; c += 3) {
+    if (onFoot && !onFoot[c / 3]) continue;
+    const at = (cell(walk[c]) + 512) * 1024 + cell(walk[c + 2]) + 512;
+    const list = trod.get(at) ?? new Set<number>();
+    trod.set(at, list.add(Math.round((walk[c + 1] / m) * 10)));
+  }
+  const walked = (x: number, y: number, z: number) => [-1, 0, 1].some((a) => [-1, 0, 1].some((b) => {
+    const list = trod.get((cell(x) + a + 512) * 1024 + cell(z) + b + 512);
+    return !!list && [-1, 0, 1].some((o) => list.has(Math.round((y / m) * 10) + o));
+  }));
 
   interface Piece { a: Vec3; b: Vec3; n: [number, number]; drop: [number, number] }
   const pieces: Piece[] = [];
@@ -84,12 +103,12 @@ export function findRims({ pos, open, seen, hidden, metre, walk }: GapInput, ray
         // Piso mais alto logo na frente: a beirada que conta é a dele, com o meio-fio virado para cá.
         if ([0.05, 0.12].some((o) => (down(q[0] + n[0] * o * m, q[1] + 0.7 * m, q[2] + n[1] * o * m, 0.68 * m) ?? -1e9) > q[1] + 0.03 * m)) continue;
         // A folga pega a fresta estreita entre os dois pisos.
-        const levels = [0.03, 0.1].map((o) => down(q[0] + n[0] * o * m, q[1] + 0.08 * m, q[2] + n[1] * o * m, 1.2 * m));
+        const levels = [0.03, 0.1].map((o) => down(q[0] + n[0] * o * m, q[1] + 0.08 * m, q[2] + n[1] * o * m, (TALL + 0.1) * m));
         const low = levels[1] ?? levels[0];
         if (levels[0] !== null && q[1] - levels[0] < 0.05 * m) continue;
         if (low === null) continue;
         const d = (q[1] - low) / m;
-        if (d > 0.055 && d < 0.75) drops.push(d);
+        if (d > 0.055 && d < TALL && (d < LOW - 0.05 || walked(q[0] + n[0] * 0.3 * m, low, q[2] + n[1] * 0.3 * m))) drops.push(d);
       }
       if (drops.length < 2) continue;
       const d = median(drops);
@@ -138,10 +157,10 @@ export function findRims({ pos, open, seen, hidden, metre, walk }: GapInput, ray
     for (let i = 0; i < spots; i++) {
       const k = (i + 0.5) / spots;
       const q: Vec3 = [r.a[0] + (r.b[0] - r.a[0]) * k, r.a[1] + (r.b[1] - r.a[1]) * k, r.a[2] + (r.b[2] - r.a[2]) * k];
-      const low = down(q[0] + r.n[0] * 0.12 * m, q[1] + 0.05 * m, q[2] + r.n[1] * 0.12 * m, 1.2 * m);
+      const low = down(q[0] + r.n[0] * 0.12 * m, q[1] + 0.05 * m, q[2] + r.n[1] * 0.12 * m, (TALL + 0.1) * m);
       if (low === null || q[1] - low < 0.04 * m) continue;
       const d = (q[1] - low) / m;
-      if (d > 0.8) continue;
+      if (d > TALL + 0.05) continue;
       drops.push([k, d]);
       count++;
       // Há face entre os dois pisos? Olha de frente em três alturas.
@@ -162,7 +181,9 @@ export function findRims({ pos, open, seen, hidden, metre, walk }: GapInput, ray
     if (!count) continue;
     const third = (from: number, to: number) => { const list = drops.filter(([k]) => k >= from && k <= to).map(([, d]) => d); return list.length ? median(list) : null; };
     const mid = median(drops.map(([, d]) => d));
-    rims.push({ a: r.a, b: r.b, n: r.n, drop: [third(0, 0.35) ?? mid, third(0.65, 1) ?? mid], bare: bare / count, back: median(backs), long });
+    const deep = Math.max(...drops.map(([, d]) => d));
+    // Frente de plataforma: a pedra desce até o ponto mais fundo, e o que sobra fica embaixo do piso.
+    rims.push({ a: r.a, b: r.b, n: r.n, drop: deep > 0.45 ? [deep, deep] : [third(0, 0.35) ?? mid, third(0.65, 1) ?? mid], bare: bare / count, back: median(backs), long });
   }
   return rims;
 }
@@ -217,11 +238,30 @@ export function findFeet(faces: WallFace[], ray: MeshRay, metre: number): Foot[]
 /** Rasgo no piso: casa sem chão entre dois pisos, ou entre o piso e uma parede. */
 export interface Hole { x: number; z: number; y: number }
 
+/** Junta casas vizinhas da mesma altura em placas de até `piece` casas de lado: x0, z0, x1, z1 e a altura. */
+export function quilt(cells: Hole[], cell: number, piece: number): [x0: number, z0: number, x1: number, z1: number, y: number][] {
+  if (!cells.length) return [];
+  const [x0, z0] = [cells[0].x, cells[0].z];
+  const left = new Map(cells.map((c) => [`${Math.round((c.x - x0) / cell)},${Math.round((c.z - z0) / cell)},${Math.round(c.y * 100)}`, c]));
+  const out: ReturnType<typeof quilt> = [];
+  for (const c of cells) {
+    const [i, k, level] = [Math.round((c.x - x0) / cell), Math.round((c.z - z0) / cell), Math.round(c.y * 100)];
+    if (!left.has(`${i},${k},${level}`)) continue;
+    let [w, h] = [1, 1];
+    while (h < piece && left.has(`${i},${k + h},${level}`)) h++;
+    while (w < piece && Array.from({ length: h }, (_, q) => left.has(`${i + w},${k + q},${level}`)).every(Boolean)) w++;
+    for (let a = 0; a < w; a++) for (let b = 0; b < h; b++) left.delete(`${i + a},${k + b},${level}`);
+    out.push([c.x - cell / 2, c.z - cell / 2, c.x + (w - 0.5) * cell, c.z + (h - 0.5) * cell, c.y]);
+  }
+  return out;
+}
+
 /**
  * Parte de cada beirada do chão andável e avança para as casas vazias vizinhas. Só fica o que tem piso ou parede dos dois
- * lados: borda de sacada e de telhado também caem no vazio, e ali não falta nada.
+ * lados: borda de sacada e de telhado também caem no vazio, e ali não falta nada. `bare` são as casas em que se pisa (`played`)
+ * sem nada desenhado embaixo do pé, mesmo que falte só um canto.
  */
-export function findHoles({ metre, walk }: Pick<GapInput, 'metre' | 'walk'>, ray: MeshRay, cell: number): Hole[] {
+export function findHoles({ metre, walk, played }: Pick<GapInput, 'metre' | 'walk'> & { played?: ArrayLike<number> }, ray: MeshRay, cell: number): { holes: Hole[]; bare: Hole[] } {
   const m = metre;
   const DEEP = 9;
   const key = (i: number, k: number) => (i + 4096) * 8192 + k + 4096;
@@ -234,6 +274,14 @@ export function findHoles({ metre, walk }: Pick<GapInput, 'metre' | 'walk'>, ray
   }
   const NEAR = Array.from({ length: 49 }, (_, i) => [(i % 7) - 3, Math.floor(i / 7) - 3]);
   const WELL = Array.from({ length: 25 }, (_, i) => [(i % 5) - 2, Math.floor(i / 5) - 2]);
+  // Onde se joga: bolsão embaixo do piso também tem chão andável, e ele não faz do rasgo um vão de escada.
+  const used = new Map<number, number[]>();
+  for (let c = 0; c < walk.length; c += 3) {
+    if (played && !played[c / 3]) continue;
+    const at = key(Math.round((walk[c] - x0) / cell), Math.round((walk[c + 2] - z0) / cell));
+    const list = used.get(at);
+    if (list) list.push(walk[c + 1]); else used.set(at, [walk[c + 1]]);
+  }
   const level = (i: number, k: number, y: number, gap: number) => floor.get(key(i, k))?.some((h) => Math.abs(h - y) < gap * m) ?? false;
   const holes = new Map<string, { i: number; k: number; y: number; step: number }>();
   const id = (i: number, k: number, y: number) => `${i},${k},${Math.round(y / m)}`;
@@ -243,7 +291,7 @@ export function findHoles({ metre, walk }: Pick<GapInput, 'metre' | 'walk'>, ray
       const [p, q] = [i + a, k + b];
       if (level(p, q, y, 0.45) || holes.has(id(p, q, y))) continue;
       // Mais embaixo se anda: é vão de escada ou beirada de sacada.
-      if (WELL.some(([c, d]) => floor.get(key(p + c, q + d))?.some((h) => h < y - 0.45 * m && h > y - 4 * m))) continue;
+      if (WELL.some(([c, d]) => used.get(key(p + c, q + d))?.some((h) => h < y - 0.45 * m && h > y - 4 * m))) continue;
       const [x, z] = [x0 + p * cell, z0 + q * cell];
       const up = y + 0.25 * m;
       if (ray.hit({ x: x0 + i * cell, y: up, z: z0 + k * cell }, { x, y: up, z }) !== null) continue;
@@ -259,6 +307,25 @@ export function findHoles({ metre, walk }: Pick<GapInput, 'metre' | 'walk'>, ray
     }
   };
   for (const [at, heights] of floor) for (const y of heights) spread(Math.floor(at / 8192) - 4096, (at % 8192) - 4096, y, 1, front);
+  const bare = new Map<string, Hole>();
+  for (let c = 0; c < walk.length / 3; c++) {
+    if (played && !played[c]) continue;
+    const [x, y, z] = [walk[c * 3], walk[c * 3 + 1], walk[c * 3 + 2]];
+    const [i, k] = [Math.round((x - x0) / cell), Math.round((z - z0) / cell)];
+    for (let n = 0; n < 9; n++) {
+      const [a, b] = [(n % 3) - 1, Math.floor(n / 3) - 1];
+      const [p, q] = [x + (a * cell) / 3, z + (b * cell) / 3];
+      // Um degrau abaixo ainda é piso: a quina dele cai no meio da casa.
+      if (ray.hit({ x: p, y: y + 0.3 * m, z: q }, { x: p, y: y - 0.55 * m, z: q }) !== null) continue;
+      // Beirada de plataforma: ali embaixo se joga, e quem tapa a fresta do pé é a pedra da frente (findRims).
+      if ((a || b) && WELL.some(([c, d]) => used.get(key(i + c, k + d))?.some((h) => h < y - 0.45 * m && h > y - (TALL + 0.1) * m))) continue;
+      // O remendo passa um pouco do rasgo, mas não da beirada: do lado só entra casa no mesmo nível.
+      for (const [e, f] of [[0, 0], [a, 0], [0, b], [a, b]]) {
+        const level = floor.get(key(i + e, k + f))?.find((h) => Math.abs(h - y) < 0.2 * m);
+        if (level !== undefined) bare.set(id(i + e, k + f, level), { x: x + e * cell, z: z + f * cell, y: level });
+      }
+    }
+  }
   while (front.length) {
     const next: typeof front = [];
     for (const h of front) if (h.step < DEEP) spread(h.i, h.k, h.y, h.step + 1, next);
@@ -282,7 +349,12 @@ export function findHoles({ metre, walk }: Pick<GapInput, 'metre' | 'walk'>, ray
     const reach = (DEEP + 1) * cell;
     const wall = ray.hit({ x, y, z }, { x: x + (a / l) * reach, y, z: z + (b / l) * reach });
     const end = wall === null ? DEEP + 1 : Math.floor(wall * (DEEP + 1));
-    for (let d = 1; d <= end; d++) if (ground(h.i + Math.round((a / l) * d), h.k + Math.round((b / l) * d), h.y)) return 'chão';
+    for (let d = 1; d <= end; d++) {
+      const [p, q] = [h.i + Math.round((a / l) * d), h.k + Math.round((b / l) * d)];
+      if (ground(p, q, h.y)) return 'chão';
+      // Plataforma: a frente dela ganha pedra (findRims).
+      if (used.get(key(p, q))?.some((v) => v > h.y && v < h.y + TALL * m)) return 'parede';
+    }
     return wall === null ? null : 'parede';
   };
   const out: Hole[] = [];
@@ -294,11 +366,19 @@ export function findHoles({ metre, walk }: Pick<GapInput, 'metre' | 'walk'>, ray
     for (let a = -4; a <= 4; a++) for (let b = -4; b <= 4; b++) for (const v of floor.get(key(h.i + a, h.k + b)) ?? []) if (v < y && h.y - v < 0.4 * m) y = v;
     out.push({ x: x0 + h.i * cell, z: z0 + h.k * cell, y });
   }
-  return out;
+  // Entre a plataforma e a rua o mesmo rasgo aparece nos dois níveis: fica o de baixo, e a plataforma ganha pedra na frente.
+  const column = (h: Hole) => `${h.x},${h.z}`;
+  const under = new Map<string, number[]>();
+  for (const h of out) {
+    const list = under.get(column(h));
+    if (list) list.push(h.y); else under.set(column(h), [h.y]);
+  }
+  const lowest = out.filter((h) => !under.get(column(h))!.some((y) => y < h.y - 0.2 * m && y > h.y - TALL * m));
+  return { holes: lowest, bare: [...bare.values()] };
 }
 
 /**
- * Aparas no meio do caminho: triângulo pequeno que passa do piso com a malha inteira logo embaixo. A decimação deixou
+ * Aparas no meio do caminho: triângulo pequeno que passa do piso com o próprio piso inteiro logo embaixo. A decimação deixou
  * assim o que era pedra e areia no chão; tirar não abre buraco nenhum.
  */
 export function findFlaps({ pos, open, hidden, metre, walk }: Omit<GapInput, 'seen'>, cell: number): number[] {
@@ -335,12 +415,32 @@ export function findFlaps({ pos, open, hidden, metre, walk }: Omit<GapInput, 'se
     }
     list.push(t);
   }
+  // Presa por uma beirada alta a algo que fica, é o tampo de um murinho ou de um banco: tirar deixaria a peça aberta.
+  const cut = new Set(list);
+  const name = (t: number, v: number) => [0, 1, 2].map((k) => Math.round(pos[t * 9 + v * 3 + k] * 400)).join();
+  const beside = new Map<string, number[]>();
+  for (let t = 0; t < hidden.length; t++) if (!hidden[t] && (open[t * 2] || open[t * 2 + 1])) for (let v = 0; v < 3; v++) {
+    const key = [name(t, v), name(t, (v + 1) % 3)].sort().join('|');
+    const known = beside.get(key);
+    if (known) known.push(t); else beside.set(key, [t]);
+  }
+  const held = (t: number) => [0, 1, 2].some((v) => {
+    const w = (v + 1) % 3;
+    if (![v, w].every((q) => (above(pos[t * 9 + q * 3], pos[t * 9 + q * 3 + 1], pos[t * 9 + q * 3 + 2]) ?? 0) > 0.03)) return false;
+    return beside.get([name(t, v), name(t, w)].sort().join('|'))!.some((o) => o !== t && !cut.has(o));
+  });
+  for (let turn = 0, more = true; more && turn < 20; turn++) {
+    more = false;
+    for (const t of [...cut]) if (held(t)) { cut.delete(t); more = true; }
+  }
   const without = hidden.slice();
-  for (const t of list) without[t] = 1;
-  const ray = drawnRay({ pos, open, hidden: without });
-  return list.filter((t) => [[0.8, 0.1, 0.1], [0.1, 0.8, 0.1], [0.1, 0.1, 0.8], [1 / 3, 1 / 3, 1 / 3]].every((w) => {
+  for (const t of cut) without[t] = 1;
+  const ray = drawnRay({ pos, open, hidden: without }, [], true);
+  return [...cut].filter((t) => [[0.8, 0.1, 0.1], [0.1, 0.8, 0.1], [0.1, 0.1, 0.8], [1 / 3, 1 / 3, 1 / 3]].every((w) => {
     const [x, y, z] = [0, 1, 2].map((k) => w[0] * pos[t * 9 + k] + w[1] * pos[t * 9 + 3 + k] + w[2] * pos[t * 9 + 6 + k]);
-    return ray.hit({ x, y: y + 0.004 * m, z }, { x, y: y - 0.75 * m, z }) !== null;
+    // O que fica embaixo tem de ser o piso: o teto do andar de baixo também está perto, e por ele a Library ficou sem chão.
+    const reach = Math.max(0, above(x, y, z) ?? 0) + 0.06;
+    return ray.hit({ x, y: y + 0.004 * m, z }, { x, y: y - reach * m, z }) !== null;
   }));
 }
 
@@ -366,4 +466,146 @@ export function findScraps(pos: Float32Array, metre: number, area: number): numb
   const out: number[] = [];
   for (let t = 0; t < n; t++) if (size[find(t)] < area) out.push(t);
   return out;
+}
+
+/**
+ * Das lascas, as que saem de cena. Ficam os remendos da malha (de `filled` em diante) e o pedaço de chão sem outro logo embaixo:
+ * sem eles a rua abre buraco.
+ */
+export function looseScraps({ pos, open, metre: m, walk }: Omit<GapInput, 'seen' | 'hidden'>, scraps: number[], cell: number, filled: number): number[] {
+  const floor = new Map<string, number[]>();
+  const key = (x: number, z: number) => `${Math.round(x / cell)},${Math.round(z / cell)}`;
+  for (let c = 0; c < walk.length; c += 3) {
+    const at = key(walk[c], walk[c + 2]);
+    const list = floor.get(at);
+    if (list) list.push(walk[c + 1]); else floor.set(at, [walk[c + 1]]);
+  }
+  const without = new Uint8Array(pos.length / 9);
+  for (const t of scraps) without[t] = 1;
+  const ray = drawnRay({ pos, open, hidden: without });
+  return scraps.filter((t) => t < filled && ![[0.8, 0.1, 0.1], [0.1, 0.8, 0.1], [0.1, 0.1, 0.8], [1 / 3, 1 / 3, 1 / 3]].some((w) => {
+    const [x, y, z] = [0, 1, 2].map((k) => w[0] * pos[t * 9 + k] + w[1] * pos[t * 9 + 3 + k] + w[2] * pos[t * 9 + 6 + k]);
+    const walked = [-1, 0, 1].some((a) => [-1, 0, 1].some((b) => floor.get(key(x + a * cell, z + b * cell))?.some((h) => Math.abs(h - y) < 0.06 * m)));
+    return walked && ray.hit({ x, y: y + 0.03 * m, z }, { x, y: y - 0.08 * m, z }) === null;
+  }));
+}
+
+/** Fresta em pé: o triângulo da parede de onde ela parte, o lado de quem olha e, de baixo para cima, as pontas da tira que a fecha. */
+export interface Crack { t: number; n: Vec3; strip: [near: Vec3, far: Vec3][] }
+
+/** Vão mais largo que isto é porta, janela ou passagem, e dos dois lados dele tem de haver este tanto de vazio, em metros. */
+const [CRACK, BEYOND] = [0.42, 0.9];
+/** Altura menor que esta, somando as tiras que se emendam, é lasca de quina e fica como está, em metros. */
+const SHORT = 0.5;
+/** Para onde se procura a parede do outro lado: seno e cosseno a partir do plano da primeira, de 15 em 15 graus. */
+const FAN = [0, 15, -15, 30, -30, 45, -45, 60, -60, 75, -75].map((d) => [Math.sin((d * Math.PI) / 180), Math.cos((d * Math.PI) / 180)]);
+
+/**
+ * Fresta entre dois pedaços de parede, por onde se via o céu e a rua do outro lado. Parte de cada quina em pé e procura o
+ * que está logo adiante: outro pedaço da mesma parede, a que cruza a frente ou a que corre um pouco mais ao fundo.
+ */
+export function findCracks({ pos, open, seen, hidden, metre: m }: Omit<GapInput, 'walk'>, ray: MeshRay): Crack[] {
+  /** Distância até o que se desenha no caminho, entre `from` e `to` metros de `p`. */
+  const hits = (p: THREE.Vector3, d: THREE.Vector3, from: number, to: number): number | null => {
+    const [a, b] = [from, to].map((s) => ({ x: p.x + d.x * s * m, y: p.y + d.y * s * m, z: p.z + d.z * s * m }));
+    const k = ray.hit(a, b);
+    return k === null ? null : from + (to - from) * k;
+  };
+  const out: Crack[] = [];
+  // Onde já há tira, de 10 em 10 cm: a outra beirada da mesma fresta acharia a mesma.
+  const taken = new Set<number>();
+  const place = (p: THREE.Vector3, a = 0, c = 0) => (Math.round(p.x / m / 0.15) + a + 4096) * 2 ** 26 + (Math.round(p.y / m / 0.1) + 1024) * 2 ** 13 + Math.round(p.z / m / 0.15) + c + 4096;
+  const mark = (a: Vec3, b: Vec3) => {
+    const cuts = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / m / 0.08));
+    for (let i = 0; i <= cuts; i++) taken.add(place(q.fromArray(a).lerp(p.fromArray(b), i / cuts)));
+  };
+  const near = [-1, 0, 1].flatMap((a) => [-1, 0, 1].map((c) => [a, c]));
+  interface Spot { k: number; near: THREE.Vector3; far: THREE.Vector3 }
+  const [A, B, C, n, up, side, p, q] = Array.from({ length: 8 }, () => new THREE.Vector3());
+  /** O ponto mais perto de `p` do outro lado da fresta, se por ela se vê o que há atrás. */
+  const across = (): THREE.Vector3 | null => {
+    let best = CRACK;
+    const far = new THREE.Vector3();
+    let found = false;
+    for (const [sin, cos] of FAN) {
+      const d = hits(p, q.copy(side).multiplyScalar(cos).addScaledVector(n, sin), 0.004, best);
+      if (d === null) continue;
+      best = d;
+      far.copy(p).addScaledVector(q, d * m);
+      found = true;
+    }
+    // Outro pedaço no mesmo plano, um dedo mais fundo ou mais raso: ali o raio de lado passa rente.
+    for (let s = 0.03; s < best; s += 0.03) {
+      const d = hits(q.copy(p).addScaledVector(side, s * m), n, 0.16, -0.16);
+      if (d === null) continue;
+      far.copy(p).addScaledVector(side, s * m).addScaledVector(n, d * m);
+      found = true;
+      break;
+    }
+    if (!found) return null;
+    const chord = far.clone().sub(p);
+    const out = chord.clone().cross(up).normalize();
+    // Sulco com fundo logo atrás é relevo da parede.
+    if (hits(q.copy(p).addScaledVector(chord, 0.5), out, 0.02, BEYOND) !== null || hits(q, out, -0.02, -BEYOND) !== null) return null;
+    return far.addScaledVector(chord.normalize(), 0.03 * m);
+  };
+  for (let t = 0; t < hidden.length; t++) {
+    const face = seen[t * 2] && open[t * 2] ? 1 : seen[t * 2 + 1] && open[t * 2 + 1] ? -1 : 0;
+    if (hidden[t] || !face) continue;
+    A.fromArray(pos, t * 9);
+    n.fromArray(pos, t * 9 + 3).sub(A).cross(p.fromArray(pos, t * 9 + 6).sub(A)).normalize().multiplyScalar(face);
+    if (Math.abs(n.y) > 0.3) continue;
+    for (let v = 0; v < 3; v++) {
+      A.fromArray(pos, t * 9 + v * 3);
+      B.fromArray(pos, t * 9 + ((v + 1) % 3) * 3);
+      C.fromArray(pos, t * 9 + ((v + 2) % 3) * 3);
+      if (A.y > B.y) A.copy(B).sub(B.fromArray(pos, t * 9 + v * 3)).add(B);
+      const long = A.distanceTo(B) / m;
+      up.copy(B).sub(A).normalize();
+      if (long < 0.25 || up.y < 0.7) continue;
+      side.copy(n).cross(up).normalize();
+      if (side.dot(C.sub(A)) > 0) side.negate();
+      const steps = Math.max(2, Math.round(long / 0.2));
+      let run: Spot[] = [];
+      const close = () => {
+        if (run.length < 2) { run = []; return; }
+        const strip: [Vec3, Vec3][] = [];
+        const put = (spot: Spot, lift: number) => {
+          const by = up.clone().multiplyScalar(lift * long * m);
+          strip.push([spot.near.clone().add(by).toArray(), spot.far.clone().add(by).toArray()]);
+        };
+        put(run[0], -0.5 / steps);
+        // Entre as pontas só fica o ponto em que a fresta muda de rumo.
+        let from = run[0];
+        for (let i = 1; i < run.length - 1; i++) {
+          const next = run[i + 1];
+          if (run[i].far.distanceTo(q.copy(from.far).lerp(next.far, (run[i].k - from.k) / (next.k - from.k))) > 0.015 * m) { put(run[i], 0); from = run[i]; }
+        }
+        put(run[run.length - 1], 0.5 / steps);
+        for (let i = 0; i + 1 < strip.length; i++) for (const end of [0, 1] as const) mark(strip[i][end], strip[i + 1][end]);
+        out.push({ t, n: n.toArray(), strip });
+        run = [];
+      };
+      for (let i = 0; i < steps; i++) {
+        const k = (i + 0.5) / steps;
+        p.copy(A).lerp(B, k);
+        const air = hits(q.copy(p).addScaledVector(side, 0.012 * m), n, 0.1, -0.1) === null;
+        // Poste de grade não é parede: a fresta entre um e outro fica.
+        const wall = air && [0.15, 0.32].every((s) => hits(q.copy(p).addScaledVector(side, -s * m), n, 0.06, -0.06) !== null);
+        const far = wall && !near.some(([a, c]) => taken.has(place(p, a, c))) ? across() : null;
+        if (!far) { close(); continue; }
+        // A ponta de cá entra um dedo atrás da parede, e a de lá atravessa a outra.
+        run.push({ k, near: p.clone().addScaledVector(side, -0.03 * m).addScaledVector(n, -0.01 * m), far });
+      }
+      close();
+    }
+  }
+  // Tiras que se emendam contam juntas.
+  const ends = out.map(({ strip }) => [strip[0], strip[strip.length - 1]].map(([a, b]) => a.map((v, k) => (v + b[k]) / 2 / m)));
+  const joined = (i: number, j: number) => {
+    const [a, b] = [ends[i], ends[j]];
+    return Math.hypot(a[0][0] - b[0][0], a[0][2] - b[0][2]) < 0.35 && a[0][1] < b[1][1] + 0.15 && b[0][1] < a[1][1] + 0.15;
+  };
+  const height = ends.map(([low, high]) => high[1] - low[1]);
+  return out.filter((_, i) => height.reduce((s, h, j) => s + (j === i || joined(i, j) ? h : 0), 0) >= SHORT);
 }

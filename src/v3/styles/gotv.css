@@ -87,6 +87,7 @@
   pointer-events: none;
 }
 .gotv-score {
+  position: relative;
   display: grid;
   grid-template-columns: 1fr 104px 1fr;
   width: 492px;
@@ -96,6 +97,8 @@
   background: var(--box);
   box-shadow: var(--edge), var(--drop);
 }
+/* O nosso lado leva a faixa: a cor do time troca no intervalo, a marca acompanha. */
+.gotv-score > [data-own] { box-shadow: inset 0 3px var(--side); }
 .gotv-score > div { display: flex; align-items: center; gap: 12px; min-width: 0; padding-inline: 14px 10px; color: var(--text); }
 .gotv-score > .CT { order: 3; flex-direction: row-reverse; padding-inline: 10px 14px; }
 .gotv-score :is(.crest, .CT > svg, .TR > svg) { flex: none; width: 40px; height: 40px; object-fit: contain; }
@@ -116,15 +119,54 @@
 /* O relógio pulou um trecho sem lance: aparece por instantes no lugar do rótulo. */
 .gotv-leap { position: absolute; inset-block: 0; left: 50%; min-width: 100%; translate: -50% 0; background: #10151d; color: #ffd27a; text-align: center; font-weight: 700; opacity: 0; animation: gotv-leap 1.6s ease-out; }
 @keyframes gotv-leap { 0%, 92% { opacity: 1; } 100% { opacity: 0; } }
-.gotv :is(.gotv-pause, .gotv-notice, .gotv-caption, .gotv-cut) { padding: 5px 12px; border-radius: 4px; background: var(--glass); font: 500 13px/18px var(--font-ui); text-align: center; }
+.gotv :is(.gotv-pause, .gotv-notice, .gotv-caption) { padding: 5px 12px; border-radius: 4px; background: var(--glass); font: 500 13px/18px var(--font-ui); text-align: center; }
 .gotv-pause { max-width: 520px; }
 .gotv-notice:has(button) { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 12px; pointer-events: auto; }
 .gotv .gotv-notice button { min-height: 32px; padding: 4px 10px; background: rgb(248 250 255 / 0.16); }
-/* O que a câmera foi buscar, por instantes a cada corte */
-.gotv .gotv-cut { padding-block: 3px; font-weight: 600; box-shadow: inset 3px 0 var(--side, transparent); animation: gotv-cut 3s ease-out forwards; }
-.gotv-cut[data-side="TR"] { --side: var(--t); }
-.gotv-cut[data-side="CT"] { --side: var(--c); }
-@keyframes gotv-cut { 0% { opacity: 0; transform: translateY(-5px); } 6%, 82% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+/* O round em uma frase, colado no placar: quantos restam de cada lado e, no meio, o que está acontecendo */
+.gotv-score:has(+ .gotv-read) { border-radius: 6px 6px 0 0; }
+.gotv-read {
+  --tone: rgb(226 234 246 / 0.26);
+  position: relative;
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr) 88px;
+  width: 492px;
+  min-height: 54px;
+  margin-top: -6px;
+  padding-bottom: 3px;
+  overflow: hidden;
+  border-radius: 0 0 6px 6px;
+  background: linear-gradient(180deg, rgb(9 12 17 / 0.97), rgb(17 21 28 / 0.95));
+  box-shadow: var(--edge), var(--drop);
+}
+.gotv-read[data-tone="good"] { --tone: var(--good); }
+.gotv-read[data-tone="bad"] { --tone: var(--bad); }
+.gotv-read[data-tone="edge"] { --tone: var(--edgy); }
+/* A linha de baixo diz se é bom ou ruim; com a mão na bomba, quanto falta. */
+.gotv .gotv-read > i { position: absolute; inset: auto 0 0; height: 3px; background: var(--tone); transform-origin: 0 50%; }
+.gotv-read > p { display: grid; align-content: center; justify-items: center; gap: 1px; min-width: 0; margin: 0; padding: 4px 8px; text-align: center; }
+.gotv-read strong { display: block; font: 700 22px/24px var(--font-display); text-wrap: balance; animation: gotv-read var(--m-move) var(--m-out); }
+.gotv .gotv-read small { display: block; color: #c6d2e1; font: 600 13px/16px var(--font-ui); text-wrap: balance; }
+.gotv-read[data-end] strong { color: var(--tone); }
+.gotv .gotv-read .gotv-recap { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 9px; }
+.gotv-recap b { color: #ffd27a; }
+.gotv-recap [data-tone="bad"] { color: var(--bad); }
+.gotv-recap [data-tone="good"] { color: var(--good); }
+@keyframes gotv-read { from { opacity: 0; transform: translateY(6px); } }
+.gotv-read-side { display: grid; align-content: center; justify-items: center; gap: 4px; min-width: 0; padding: 4px 6px; text-align: center; }
+.gotv-read-side[data-own] { background: color-mix(in srgb, var(--side) 17%, transparent); }
+.gotv-read-side > b { color: var(--side); font: 800 26px/24px var(--font-display); }
+.gotv-read-side > small + b { font: 700 17px/18px var(--font-display); }
+.gotv .gotv-read-side > small { font: 600 11px/12px var(--font-ui); }
+.gotv-pips { display: flex; gap: 3px; }
+.gotv-pips em { width: 8px; height: 5px; border-radius: 1px; background: var(--side); opacity: 0.2; transition: opacity var(--m-count) var(--m-out); }
+.gotv-pips [data-on] { opacity: 1; }
+.gotv-read-side[data-star] { grid-template-columns: auto auto; justify-content: center; align-items: center; gap: 6px; padding: 0 4px 0 0; }
+.gotv-read-side[data-star] > .gotv-face { align-self: stretch; width: 44px; min-height: 51px; }
+.gotv-read-side.CT[data-star] { padding: 0 0 0 4px; }
+.gotv-read-side.CT[data-star] > .gotv-face { order: 2; }
+.gotv-read-side[data-star] > b { font-size: 21px; }
+.gotv-read-side[data-star] > .gear { color: var(--side); }
 
 /* Radar com moldura: campeonato em cima, mapa embaixo */
 .gotv-mapbox {
@@ -147,7 +189,7 @@
 .gotv-radar { position: relative; width: var(--radar); height: var(--radar); overflow: hidden; background: rgb(6 9 14 / 0.5); }
 .gotv-radar-map,
 .gotv-radar canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.gotv-radar img { position: absolute; max-width: none; filter: grayscale(0.85) brightness(1.7) contrast(1.05); }
+.gotv-radar img { position: absolute; max-width: none; }
 .gotv-radar b {
   position: absolute;
   translate: -50% -50%;
@@ -160,15 +202,20 @@
   box-shadow: inset 0 0 0 1px rgb(248 250 255 / 0.55);
   font: 700 17px/1 var(--font-display);
 }
-.gotv-radar b[data-live="true"] { background: #b9241e; }
+/* O bomb em jogo neste round leva a cor de quem ataca. O anel chama o olho quando ele muda e para. */
+.gotv-radar b[data-stake] { background: #e5a93b; box-shadow: 0 0 0 1.5px #0b0e14; color: #0b0e14; }
+.gotv-radar b[data-stake]::after { content: ""; position: absolute; inset: 0; border: 2px solid #e5a93b; border-radius: 5px; opacity: 0; animation: gotv-stake 900ms ease-out 3; }
+@keyframes gotv-stake { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(2.3); } }
+.gotv-radar b[data-live="true"] { background: #b9241e; box-shadow: inset 0 0 0 1px rgb(248 250 255 / 0.55); color: #fff; }
+.gotv-radar b[data-live="true"]::after { content: none; }
 .gotv .gotv-radar button { position: absolute; right: 4px; top: 4px; padding: 3px 8px; background: rgb(8 14 23 / 0.9); font: 600 11px/16px var(--font-ui); }
 /* Só o minimapa: ele cresce para o meio e a moldura sai */
 .gotv[data-screen="radar"] .gotv-mapbox { display: contents; }
 .gotv[data-screen="radar"] .gotv-mapbox > :is(.gotv-map-head, .gotv-map-foot) { display: none; }
 .gotv .gotv-radar[data-big] {
-  --wide: min(100dvh - 168px, 100vw - 2 * (var(--team) + var(--in) + 40px));
+  --wide: min(100dvh - 222px, 100vw - 2 * (var(--team) + var(--in) + 40px));
   position: absolute;
-  top: calc(50% + 14px);
+  top: calc(50% + 42px);
   left: 50%;
   translate: -50% -50%;
   width: var(--wide);
@@ -403,7 +450,7 @@
 .gotv-shout {
   position: absolute;
   z-index: 5;
-  top: 124px;
+  top: 158px;
   left: 50%;
   translate: -50%;
   display: grid;
@@ -471,6 +518,7 @@
 .gotv-who > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gotv-who strong { font: 700 25px/27px var(--font-display); }
 .gotv .gotv-who small { font: 600 12px/15px var(--font-ui); }
+.gotv-who strong em { margin-left: 8px; padding: 1px 6px 2px; border-radius: 3px; background: rgb(248 250 255 / 0.14); color: #dfe7f1; font: 600 12px/15px var(--font-ui); vertical-align: 4px; }
 .gotv-card > .gotv-streak { grid-area: streak; font-size: 20px; }
 .gotv-ammo { grid-area: ammo; padding-right: 14px; white-space: nowrap; }
 .gotv-ammo b { font: 800 32px/34px var(--font-display); }
@@ -478,25 +526,61 @@
 .gotv-card > .gotv-hp { grid-area: hp; height: 26px; border-radius: 0 0 6px 6px; }
 .gotv-card .gotv-hp > span { gap: 7px; padding-inline: 14px; }
 .gotv-card .gotv-hp b { font-size: 22px; line-height: 24px; }
-.gotv-bomb {
-  --side: var(--t);
+
+/* O lance que decide o round: as laterais saem, as faixas de cinema entram e só o placar, os abates e quem faz ficam */
+.gotv { --bar: clamp(30px, 7.5dvh, 78px); }
+.gotv-bars { position: absolute; inset: 0; overflow: hidden; pointer-events: none; opacity: 0; box-shadow: inset 0 0 min(24vh, 16vw) rgb(2 4 8 / 0.62); transition: opacity 320ms ease-out; }
+.gotv-bars::before,
+.gotv-bars::after { content: ""; position: absolute; inset-inline: 0; height: var(--bar); background: #05070a; transition: transform 420ms var(--m-out); }
+.gotv-bars::before { top: 0; transform: translateY(-101%); }
+.gotv-bars::after { bottom: 0; transform: translateY(101%); }
+.gotv[data-cine] .gotv-bars { opacity: 1; }
+.gotv[data-cine] .gotv-bars::before, .gotv[data-cine] .gotv-bars::after { transform: none; }
+.gotv :is(.gotv-team, .gotv-mapbox, .gotv-prep, .gotv-orders, .gotv-exit, .gotv-next, .gotv-alive, .gotv-chat, .gotv-notice) { transition: opacity 260ms ease-out; }
+/* Quem está com o mouse ou o teclado em cima de um deles não perde o controle no meio do clique. */
+.gotv[data-cine] :is(.gotv-team, .gotv-mapbox, .gotv-prep, .gotv-orders, .gotv-exit, .gotv-next[data-ended], .gotv-alive, .gotv-chat, .gotv-notice):not(:hover, :focus-within) { opacity: 0; }
+.gotv[data-cine] .gotv-bar:not(:hover, :has([open]), :has(:focus-visible)) { opacity: 0; }
+.gotv[data-cine] .gotv-bottom:not(:has(.gotv-bar [open], .gotv-bar :focus-visible)) { translate: -50% calc(56px - var(--bar) - 14px); }
+
+/* A tarja do lance: a foto sai pela borda de cima, o feito em letras do tamanho dele */
+.gotv-feat {
   position: relative;
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: 148px auto auto;
   align-items: center;
-  gap: 10px;
-  width: min(300px, 100%);
-  padding: 8px 12px 11px;
-  overflow: hidden;
-  border-radius: 6px;
+  column-gap: 20px;
+  height: 104px;
+  max-width: calc(100vw - 16px);
+  padding-right: 26px;
+  border-radius: 8px;
   background: var(--box);
-  box-shadow: var(--edge);
-  font: 600 13px/18px var(--font-ui);
+  box-shadow: inset 0 -5px var(--side), var(--edge), var(--drop);
+  color: var(--text);
+  animation: gotv-feat-in 340ms var(--m-out), gotv-feat-out 260ms ease-in 2.7s forwards;
 }
-.gotv-bomb.CT { --side: var(--c); }
-.gotv-bomb svg { color: var(--side); }
-.gotv-bomb span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gotv-bomb em { position: absolute; inset: auto 0 0; height: 4px; background: var(--side); transform-origin: 0 50%; transition: transform 0.1s linear; }
+.gotv-feat[data-hold] { animation: gotv-feat-in 340ms var(--m-out); }
+.gotv-feat > .gotv-face { align-self: end; height: 104px; border-radius: 8px 0 0 8px; background: none; font-size: 64px; }
+.gotv-feat > .gotv-face:has(img) { height: 156px; margin-top: -52px; overflow: visible; }
+.gotv-feat > .gotv-face > img:not(.crest) { object-fit: contain; object-position: 50% 100%; transform: none; animation: gotv-feat-face 460ms var(--m-out); }
+.gotv-feat > .gotv-face[data-event] { height: 104px; margin-top: 0; overflow: hidden; }
+.gotv-feat > .gotv-face[data-event] > img { object-fit: cover; object-position: 50% 0; }
+.gotv-feat > span { min-width: 0; }
+.gotv-feat > span > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gotv-feat b { font: 800 34px/36px var(--font-display); }
+.gotv .gotv-feat small { color: #c6d2e1; font: 600 14px/19px var(--font-ui); }
+.gotv-feat > strong { color: var(--side); font: 800 92px/88px var(--font-display); white-space: nowrap; animation: gotv-feat-big 420ms cubic-bezier(0.2, 1.3, 0.4, 1) 110ms backwards; }
+@keyframes gotv-feat-in { from { opacity: 0; transform: translateY(26px); } }
+@keyframes gotv-feat-out { to { opacity: 0; transform: translateY(10px); } }
+@keyframes gotv-feat-face { from { opacity: 0; transform: translateX(-22px); } }
+@keyframes gotv-feat-big { from { opacity: 0; transform: scale(1.5); } }
+
+/* A vinheta entre a partida e o replay: a faixa do clube cruza a tela, e a cena troca por baixo dela */
+.gotv-wipe { position: absolute; z-index: 40; inset: 0; overflow: hidden; pointer-events: none; }
+.gotv .gotv-wipe > i { position: absolute; inset: -4% -30%; display: grid; place-items: center; transform: translateX(-125%) skewX(-14deg); animation: gotv-wipe 640ms cubic-bezier(0.55, 0.05, 0.35, 1) both; }
+.gotv .gotv-wipe > i:first-child { background: #0b0e14; }
+.gotv .gotv-wipe > i:last-child { border-inline: 2.4vw solid var(--wipe-edge); background: var(--wipe); animation-delay: 45ms; }
+.gotv-wipe .crest { width: min(24vh, 200px); height: min(24vh, 200px); padding: 22px; border-radius: 10px; object-fit: contain; transform: skewX(14deg); }
+@keyframes gotv-wipe { 38%, 52% { transform: translateX(0) skewX(-14deg); } to { transform: translateX(125%) skewX(-14deg); } }
 
 /* Barra: cabe entre os cartões. O que não cabe vai para "Mais". */
 .gotv-bar {
@@ -530,7 +614,7 @@
 /* Monitor grande: o HUD cresce junto, para ler da mesma distância */
 @media (min-width: 1700px) and (min-height: 900px) {
   .gotv { --radar: 288px; }
-  .gotv :is(.gotv-top, .gotv-team, .gotv-kills, .gotv-orders, .gotv-shout, .gotv-card, .gotv-exit, .gotv-next) { zoom: 1.18; }
+  .gotv :is(.gotv-top, .gotv-team, .gotv-kills, .gotv-orders, .gotv-shout, .gotv-card, .gotv-feat, .gotv-exit, .gotv-next) { zoom: 1.18; }
   .gotv-prep li { height: 31px; font-size: 14px; }
   .gotv-bar .gotv-speeds { display: flex; }
   .gotv-bar .gotv-speed { display: none; }
@@ -602,7 +686,18 @@
   .gotv .gotv-orders button { min-height: 26px; grid-template-columns: 16px 1fr; gap: 6px; padding: 2px 6px 2px 4px; font-size: 12px; line-height: 14px; }
   .gotv .gotv-orders kbd { width: 16px; height: 16px; font-size: 11px; }
   .gotv-track { padding: 4px 6px; }
-  .gotv-shout { top: 100px; }
+  .gotv-read { grid-template-columns: 62px minmax(0, 1fr) 62px; width: 348px; min-height: 42px; }
+  .gotv-read > p { padding: 2px 4px; gap: 0; }
+  .gotv-read strong { font-size: 18px; line-height: 19px; }
+  .gotv .gotv-read small { font-size: 11px; line-height: 13px; }
+  .gotv-read-side { gap: 2px; padding: 2px 4px; }
+  .gotv-read-side > b { font-size: 21px; line-height: 19px; }
+  .gotv-read-side > small + b { font-size: 14px; line-height: 15px; }
+  .gotv-pips { gap: 2px; }
+  .gotv-pips em { width: 7px; height: 4px; }
+  .gotv-read-side[data-star] > .gotv-face { width: 32px; min-height: 39px; font-size: 18px; }
+  .gotv-read-side[data-star] > b { font-size: 17px; }
+  .gotv-shout { top: 120px; }
   .gotv-shout strong { font-size: 26px; line-height: 30px; }
   .gotv-card { grid-template: "face who streak ammo" 42px "hp hp hp hp" 22px / 72px minmax(0, 1fr) auto auto; width: 348px; column-gap: 10px; }
   .gotv-card > .gotv-face { height: 42px; }
@@ -613,16 +708,24 @@
   .gotv-card > .gotv-hp { height: 22px; }
   .gotv-card .gotv-hp b { font-size: 18px; line-height: 22px; }
   .gotv-pause { max-width: 340px; }
+  .gotv-feat { grid-template-columns: 96px auto auto; column-gap: 12px; height: 72px; padding-right: 16px; }
+  .gotv-feat > .gotv-face, .gotv-feat > .gotv-face[data-event] { height: 72px; font-size: 44px; }
+  .gotv-feat > .gotv-face:has(img) { height: 104px; margin-top: -32px; }
+  .gotv-feat b { font-size: 23px; line-height: 25px; }
+  .gotv .gotv-feat small { font-size: 12px; line-height: 16px; }
+  .gotv-feat > strong { font-size: 60px; line-height: 58px; }
 }
 /* Celular em pé: os times viram gaveta, aberta pelo contador de vivos, e as chamadas uma faixa em cima da barra */
 @media (max-width: 700px) {
-  .gotv { --in: 8px; --radar: 112px; --card: 58px; }
+  .gotv { --in: 8px; --radar: 112px; --card: 58px; --read: 50px; }
+  .gotv-read { width: calc(100vw - 16px); min-height: 46px; margin-top: -2px; border-radius: 6px; }
+  .gotv-score:has(+ .gotv-read) { border-radius: 6px; }
   .gotv-top { top: max(8px, env(safe-area-inset-top)); }
   .gotv-score { grid-template-columns: 1fr 72px 1fr; width: 268px; }
   .gotv-score .crest { display: none; }
-  .gotv-mapbox { top: 66px; }
+  .gotv-mapbox { top: calc(66px + var(--read)); }
   /* Só a mais forte das que pesam agora. */
-  .gotv-prep { top: calc(84px + var(--radar)); width: min(156px, calc(100vw - 234px)); }
+  .gotv-prep { top: calc(84px + var(--read) + var(--radar)); width: min(156px, calc(100vw - 234px)); }
   .gotv-prep li { height: auto; min-height: 27px; padding-block: 3px; line-height: 14px; }
   .gotv-prep li > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
   .gotv-prep li:not([data-live]), .gotv-prep li[data-live] ~ li[data-live] { display: none; }
@@ -632,7 +735,7 @@
   .gotv-exit span { display: none; }
   .gotv .gotv-alive {
     position: absolute;
-    top: 66px;
+    top: calc(66px + var(--read));
     right: 8px;
     display: flex;
     align-items: center;
@@ -644,12 +747,12 @@
   }
   .gotv-alive b { font: 700 20px/22px var(--font-display); }
   .gotv-alive span { color: var(--side); }
-  .gotv .gotv-next { top: 116px; right: 8px; width: 44px; height: 44px; padding: 0; justify-content: center; }
+  .gotv .gotv-next { top: calc(116px + var(--read)); right: 8px; width: 44px; height: 44px; padding: 0; justify-content: center; }
   .gotv .gotv-next kbd { display: none; }
   .gotv .gotv-next[data-ended] { width: auto; padding-inline: 14px; }
   .gotv .gotv-next[data-ended] span { display: inline; }
-  .gotv-kills { top: 166px; }
-  .gotv-rec { top: 186px; right: auto; left: 8px; }
+  .gotv-kills { top: calc(166px + var(--read)); }
+  .gotv-rec { top: calc(186px + var(--read)); right: auto; left: 8px; }
   .gotv-pause { display: none; }
   .gotv-team { display: none; z-index: 3; bottom: 124px; width: calc(50% - 12px); }
   .gotv[data-teams] .gotv-team { display: grid; }
@@ -674,15 +777,15 @@
   .gotv[data-idle] .gotv-bottom:not(:has(.gotv-bar [open], .gotv-bar :focus-visible)) { translate: -50%; }
   .gotv-bottom .gotv-bar { margin-top: 84px; }
   .gotv-card { max-width: calc(100vw - 16px); }
-  .gotv-shout { top: 196px; }
+  .gotv-feat { width: calc(100vw - 16px); grid-template-columns: 84px minmax(0, 1fr) auto; }
+  .gotv-shout { top: calc(196px + var(--read)); }
   .gotv-shout strong { font-size: 24px; line-height: 28px; }
-  .gotv .gotv-cut { display: none; }
   .gotv .gotv-bar { gap: 3px; }
   .gotv .gotv-bar > :is(button, details) { flex: 1 1 40px; min-width: 40px; }
   .gotv .gotv-bar > button, .gotv .gotv-bar > details > summary { min-width: 40px; }
   .gotv .gotv-bar .gotv-xray { padding-inline: 0; font-size: 12px; letter-spacing: 0; }
-  .gotv .gotv-radar[data-big] { --wide: min(100vw - 16px, 100dvh - 320px); top: 118px; translate: -50% 0; }
-  .gotv[data-screen="radar"] .gotv-kills { top: calc(126px + min(100vw - 16px, 100dvh - 320px)); }
+  .gotv .gotv-radar[data-big] { --wide: min(100vw - 16px, 100dvh - 320px - var(--read)); top: calc(118px + var(--read)); translate: -50% 0; }
+  .gotv[data-screen="radar"] .gotv-kills { top: calc(126px + var(--read) + min(100vw - 16px, 100dvh - 320px - var(--read))); }
 }
 /* Telefone estreito: o placar abre espaço para o botão de sair. */
 @media (max-width: 380px) {
@@ -698,12 +801,18 @@
   .gotv[data-idle] .gotv-card,
   .gotv-orders .gotv-track,
   .gotv-prep li:not([data-live]),
-  .gotv .gotv-cut { display: none; }
+  .gotv-read small { display: none; }
+  .gotv-read { min-height: 28px; }
   .gotv-kills { top: 66px; right: auto; left: calc(var(--in) + var(--radar) + 10px); justify-items: start; }
   .gotv-kills li:nth-last-child(n + 4) { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .gotv :is(.gotv-streak, .gotv-tag, .gotv-shout, .gotv-cut, .gotv-kills li, .gotv-leap) { animation: none; }
-  .gotv :is(.gotv-hp *, .gotv-next > i, .gotv-bomb em, .gotv-bottom, .gotv-kills li, .gotv-orders button, .gotv-prep li) { transition: none; }
+  .gotv-feat { animation: gotv-feat-out 1ms 2.7s forwards; }
+  .gotv-feat[data-hold], .gotv-feat :is(strong, img) { animation: none; }
+  .gotv-bars, .gotv-bars::before, .gotv-bars::after { transition: none; }
+  .gotv-wipe { display: none; }
+  .gotv :is(.gotv-streak, .gotv-tag, .gotv-shout, .gotv-read strong, .gotv-kills li, .gotv-leap) { animation: none; }
+  .gotv :is(.gotv-hp *, .gotv-next > i, .gotv-pips em, .gotv-bottom, .gotv-kills li, .gotv-orders button, .gotv-prep li) { transition: none; }
   .gotv-prep li::before { transition: none; }
+  .gotv-radar b[data-stake]::after { content: none; }
 }

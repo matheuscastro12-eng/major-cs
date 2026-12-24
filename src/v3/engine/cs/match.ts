@@ -504,10 +504,13 @@ export function grip(s: Sim, i: number, on: boolean): void {
   for (const b of s.bots) b.stick = on && b.i === i;
 }
 
-/** Metros a pé até a bomba plantada, ou Infinity longe dela. */
+/** Metros a pé até a bomba no chão, de qualquer lugar do mapa. */
 export function bombMetres(s: Sim, st: Stage, i: number): number {
-  return s.bomb ? st.world.local(s.bomb.cell)[st.world.nodeOf[s.bots[i].cell]] : Infinity;
+  return s.bomb ? st.world.distance(st.world.reach(s.bomb.cell), s.bots[i].cell) : Infinity;
 }
+
+/** Já segura o ponto dele naquele callout. O corredor da tática não diz isso de quem cortou caminho. */
+export const postedAt = (s: Sim, i: number, landmark: string): boolean => s.bots[i].arrived && s.bots[i].post.split('+')[0] === landmark;
 
 /** A C4 sai da mão para o chão do bomb. */
 export function plantAt(s: Sim, i: number): void {
