@@ -6,13 +6,13 @@ import { getPlanSite } from '../src/v3/engine/liveMatch.ts';
 import { applyPatch } from '../src/v3/engine/ut/delta.ts';
 import { TapeReader } from '../src/v3/engine/ut/tape.ts';
 import { createUtOnlineClient } from '../src/v3/engine/ut/onlineClient.ts';
-import type { OnlineCallbacks } from '../src/v3/engine/ut/onlineClient.ts';
+import type { FallbackReason, OnlineCallbacks, OnlineStatus } from '../src/v3/engine/ut/onlineClient.ts';
 import { PROTOCOL } from '../src/v3/engine/ut/protocol.ts';
-import type { ServerMessage } from '../src/v3/engine/ut/protocol.ts';
+import type { OnlineMatchResult, ServerMessage } from '../src/v3/engine/ut/protocol.ts';
 import { READ_BONUS } from '../src/v3/engine/ut/pvp.ts';
 import type { MapId } from '../src/v3/types.ts';
 import type { UtServerOptions } from './ut-match-server.mjs';
-import { boot, clubOf, until, Wire } from './wire.testkit.ts';
+import { boot, clubOf, LIMIT, until, Wire } from './wire.testkit.ts';
 
 /** Todos os testes daqui jogam neste mapa: o servidor o abre uma vez só. */
 const MAP: MapId = 'de_mirage';
@@ -50,6 +50,25 @@ function replay(w: Wire, round: number): TapeReader {
   return reader;
 }
 
+/** Dois jogadores no cliente do navegador, da sala ao veto, e o que a tela de cada um recebeu. */
+function browsers(url: string) {
+  const players = [1, 2].map((seed) => {
+    const seen = { states: [] as State[], statuses: [] as OnlineStatus[], lost: [] as FallbackReason[], result: undefined as OnlineMatchResult | undefined };
+    const callbacks: OnlineCallbacks = {
+      onStatus: (s) => seen.statuses.push(s),
+      onVeto: (v) => { if (v.yourTurn) client.banMap(v.veto.available.find((id) => id !== MAP)!); },
+      onRoomCreated: (code) => players[1].client.joinRoom(code),
+      onMatchState: (s) => seen.states.push(s as State),
+      onMatchEnd: (r) => { seen.result = r; },
+      onFallback: ({ reason }) => seen.lost.push(reason),
+    };
+    const client = createUtOnlineClient({ url, club: clubOf(seed), callbacks, fallbackBattles: () => [], reconnectDelayMs: 10, connectTimeoutMs: LIMIT });
+    return Object.assign(seen, { client });
+  });
+  players[0].client.createRoom();
+  return players;
+}
+
 describe('delta', () => {
   /** Refaz a partida como o cliente faz, exigindo que toda base encaixe. */
   function rebuild(log: ServerMessage[]): State {
@@ -65,7 +84,7 @@ describe('delta', () => {
   }
 
   it('remonta exatamente o estado inteiro, com uma fração dos bytes', async (t) => {
-    const { url, wire } = await boot(t, { simSpeed: 60, freezeMs: 60 });
+    const { wire, drop } = await boot(t, { simSpeed: 60, freezeMs: 60 });
     const [a, b] = [await wire(), await wire()];
     let [bytes, deltas] = [0, 0];
     a.socket.addEventListener('message', (e) => {
@@ -98,14 +117,13 @@ describe('delta', () => {
     expect(mine.match.roundClockSec).toBeCloseTo(theirs.match.roundClockSec, 2);
 
     // Quem volta recebe uma base nova.
-    a.socket.close();
-    const back = new Wire(url);
-    await back.open();
+    await drop(a);
+    const back = await wire();
     back.send({ type: 'REJOIN', roomCode, reconnectToken: token, delta: true });
     await back.next('DELTA');
     expect(back.log.findIndex((m) => m.type === 'MATCH_STATE')).toBeLessThan(back.log.findIndex((m) => m.type === 'DELTA'));
     rebuild(back.log);
-  }, 30_000);
+  }, LIMIT);
 });
 
 describe('versão da conversa', () => {
@@ -126,7 +144,7 @@ describe('versão da conversa', () => {
     const fresh = await wire();
     fresh.send({ type: 'CREATE_ROOM', club: clubOf(3) });
     expect((await fresh.next('ROOM_CREATED')).protocol).toBe(PROTOCOL);
-  }, 30_000);
+  }, LIMIT);
 });
 
 describe('a partida ao vivo', () => {
@@ -155,7 +173,7 @@ describe('a partida ao vivo', () => {
     const told = tr.log.flatMap((m) => (m.type === 'MATCH_STATE' ? m.match.calls ?? [] : []));
     expect(told).toEqual([]);
     expect(tr.log.some((m) => m.type === 'MATCH_STATE' && m.match.liveComms.some((c) => c.speaker === 'IGL'))).toBe(false);
-  }, 30_000);
+  }, LIMIT);
 
   it('o round decidido ainda roda um pouco, e no freeze cada um lê quanto valeu o que escolheu', async (t) => {
     const { tr, ct } = await duel(t, { simSpeed: 40, freezeMs: 250 });
@@ -177,7 +195,7 @@ describe('a partida ao vivo', () => {
       expect(w.log.findIndex((m) => m.type === 'FREEZE_START' && m.round === 2)).toBeGreaterThan(ended);
     }
     expect(replay(tr, 1).t).toBe(replay(ct, 1).t);
-  }, 30_000);
+  }, LIMIT);
 
   it('nada do que chega conta o que é do rival', async (t) => {
     const { tr, ct } = await duel(t, { simSpeed: 60, freezeMs: 60 });
@@ -201,10 +219,10 @@ describe('a partida ao vivo', () => {
     }
     const blind = ct.log.slice(0, upTo).filter((m): m is State => m.type === 'MATCH_STATE' && m.match.c4State === 'carried' && m.match.roundPhase !== 'ended');
     expect(new Set(blind.map((m) => m.match.targetSite))).toEqual(new Set(['A']));
-  }, 30_000);
+  }, LIMIT);
 
   it('quem volta, ou perdeu um envio, recebe o round de onde ele está', async (t) => {
-    const { tr, ct, a, wire, roomCode, token } = await duel(t, { simSpeed: 10, freezeMs: 60 }, true);
+    const { tr, ct, a, wire, drop, roomCode, token } = await duel(t, { simSpeed: 10, freezeMs: 60 }, true);
     await until(() => tapes(a).length > 20, 'o round andar');
     expect(tapes(a).filter((p) => p.from)).toHaveLength(1);
     // Todo pacote emenda no anterior.
@@ -212,7 +230,7 @@ describe('a partida ao vivo', () => {
     chain.slice(1).forEach((p, i) => expect(p.at).toBeGreaterThan(chain[i].at));
     a.send({ type: 'RESYNC' });
     await until(() => tapes(a).filter((p) => p.from).length === 2, 'o registro recomeçar');
-    a.socket.close();
+    await drop(a);
     const other = a === tr ? ct : tr;
     await other.next('OPPONENT_DISCONNECTED');
     const back = await wire();
@@ -223,7 +241,7 @@ describe('a partida ao vivo', () => {
     expect(again.at).toBeGreaterThan(chain.at(-1)!.at - 1);
     expect(next.at).toBe(again.at + 1);
     expect(next.from).toBeUndefined();
-  }, 30_000);
+  }, LIMIT);
 
   it('quem desiste perde na hora, e quem ficou vê a partida acabar', async (t) => {
     const { tr, ct } = await duel(t, { simSpeed: 10, freezeMs: 60 });
@@ -232,23 +250,15 @@ describe('a partida ao vivo', () => {
     const { result } = await ct.next('MATCH_END');
     expect(result).toMatchObject({ won: true, forfeit: true, mapId: MAP, scoreYou: 0, scoreOpponent: 0 });
     expect(ct.log.filter((m): m is State => m.type === 'MATCH_STATE').at(-1)).toMatchObject({ phase: 'FINISHED', match: { finished: true, winner: 'USER' } });
-  }, 30_000);
+  }, LIMIT);
 
   it('o cliente do navegador entrega a partida inteira a partir dos deltas, até o fim', async (t) => {
     const { url } = await boot(t, { vetoTurnMs: 5000 });
-    const seen: State[] = [];
-    const veto = (client: () => { banMap(id: MapId): void }): OnlineCallbacks => ({ onVeto: (v) => { if (v.yourTurn) client().banMap(v.veto.available.find((id) => id !== MAP)!); } });
-    const browser = (seed: number, callbacks: OnlineCallbacks) => createUtOnlineClient({ url, club: clubOf(seed), callbacks, fallbackBattles: () => [], reconnectDelayMs: 10 });
-    const won = await new Promise<boolean>((resolve) => {
-      const guest = browser(2, veto(() => guest));
-      const host = browser(1, {
-        ...veto(() => host), onRoomCreated: (code) => guest.joinRoom(code), onMatchState: (s) => seen.push(s as State), onMatchEnd: (r) => resolve(r.won),
-      });
-      host.createRoom();
-    });
-    const last = seen.at(-1)!;
-    expect(last).toMatchObject({ phase: 'FINISHED', match: { finished: true, winner: won ? 'USER' : 'OPPONENT' } });
+    const [host] = browsers(url);
+    await until(() => !!host.result, 'a partida acabar');
+    const last = host.states.at(-1)!;
+    expect(last).toMatchObject({ phase: 'FINISHED', match: { finished: true, winner: host.result!.won ? 'USER' : 'OPPONENT' } });
     expect(last.match.units).toHaveLength(10);
-    expect(new Set(seen.map((s) => s.seq)).size).toBe(seen.length);
-  }, 30_000);
+    expect(new Set(host.states.map((s) => s.seq)).size).toBe(host.states.length);
+  }, LIMIT);
 });

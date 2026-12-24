@@ -63,6 +63,8 @@ const DEFAULTS = {
   idleClientMs: 120_000,
   heartbeatMs: 15_000,
   gcMs: 30_000,
+  /** Conexão HTTP parada fecha depois deste tempo. */
+  keepAliveMs: 5000,
   /** Mensagens por conexão: rajada aceita e tempo para voltar cada uma. */
   messageBurst: 40,
   messageRefillMs: 50,
@@ -641,7 +643,7 @@ export async function startUtMatchServer(port = Number(process.env.PORT ?? 8787)
     };
   };
 
-  const http = createServer({ requestTimeout: 10_000, headersTimeout: 10_000, keepAliveTimeout: 5_000, maxHeaderSize: 8 * 1024 },
+  const http = createServer({ requestTimeout: 10_000, headersTimeout: 10_000, keepAliveTimeout: options.keepAliveMs, maxHeaderSize: 8 * 1024 },
     createHttpHandler({ arena, health, limits, ipOf }));
   const wss = new WebSocketServer({ noServer: true, maxPayload: 4 * 1024 });
 

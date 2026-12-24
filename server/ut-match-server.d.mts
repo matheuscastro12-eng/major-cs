@@ -18,6 +18,8 @@ export interface UtServerOptions {
   idleClientMs?: number;
   heartbeatMs?: number;
   gcMs?: number;
+  /** Conexão HTTP parada fecha depois deste tempo. */
+  keepAliveMs?: number;
   messageBurst?: number;
   messageRefillMs?: number;
   requestBurst?: number;

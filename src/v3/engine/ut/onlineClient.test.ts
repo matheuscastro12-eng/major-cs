@@ -61,11 +61,15 @@ describe('a tela do PvP', () => {
   const shown = (what: string) => log.filter(([w]) => w === what).map(([, at]) => Math.round(at));
   const last = () => (log.filter(([w]) => w === 'estado').at(-1)![2] as { match: LiveMatchState }).match;
 
+  const browser = (callbacks: OnlineCallbacks = {}) => createUtOnlineClient({
+    url: 'ws://teste', club: { elo: 1000 } as OnlineClub, fallbackBattles: () => [], reconnectDelayMs: 10,
+    callbacks: {
+      onMatchState: note('estado'), onFreezeStart: note('freeze'), onMatchEnd: note('fim'), onStatus: (s) => note(s)(), onQuickCallAck: note('ouvida'),
+      onFallback: ({ reason, arena }) => note('desistiu')([reason, arena.length]), ...callbacks,
+    },
+  });
   function play(callbacks: OnlineCallbacks = {}) {
-    const client = createUtOnlineClient({
-      url: 'ws://teste', club: {} as OnlineClub, fallbackBattles: () => [], reconnectDelayMs: 10, maxReconnects: 2,
-      callbacks: { onMatchState: note('estado'), onFreezeStart: note('freeze'), onMatchEnd: note('fim'), onStatus: (s) => note(s)(), onQuickCallAck: note('ouvida'), ...callbacks },
-    });
+    const client = browser(callbacks);
     client.joinRoom('abcdef');
     Socket.now.open();
     Socket.now.push(JOINED);
@@ -151,5 +155,34 @@ describe('a tela do PvP', () => {
     vi.advanceTimersByTime(20);
     Socket.now.open();
     expect(Socket.now.sent[0]).toMatchObject({ type: 'REJOIN', protocol: PROTOCOL, roomCode: 'ABCDEF', reconnectToken: 'chave', delta: true });
+  });
+
+  it('na fila, a queda volta para a fila; sem servidor, sobram os clubes da casa', () => {
+    browser().joinQueue();
+    for (let i = 0; i < 4; i++) {
+      Socket.now.open();
+      expect(Socket.now.sent[0].type).toBe('JOIN_QUEUE');
+      Socket.now.push({ type: 'QUEUED', position: 1 });
+      Socket.now.onclose!();
+      vi.advanceTimersByTime(100);
+    }
+    expect(log.map(([w]) => w)).toEqual(['CONNECTING', 'QUEUED', 'RECONNECTING', 'QUEUED', 'RECONNECTING', 'QUEUED', 'RECONNECTING', 'QUEUED', 'FALLBACK', 'desistiu']);
+    expect(log.at(-1)![2]).toEqual(['CONNECTION_LOST', 6]);
+    expect(Socket.all).toHaveLength(4);
+  });
+
+  it('esperando o amigo, a pergunta sem resposta conta como queda', () => {
+    browser().createRoom();
+    Socket.now.open();
+    Socket.now.push({ type: 'ROOM_CREATED', roomCode: 'ABCDEF', token: 'chave' });
+    vi.advanceTimersByTime(29_000);
+    expect(Socket.all).toHaveLength(1);
+    expect(Socket.now.sent.at(-1)).toEqual({ type: 'PING' });
+    vi.advanceTimersByTime(1100);
+    Socket.now.open();
+    expect(Socket.all).toHaveLength(2);
+    expect(Socket.now.sent).toMatchObject([{ type: 'REJOIN', reconnectToken: 'chave' }]);
+    // Aqui não há partida para avisar nem para abandonar.
+    expect(log.map(([w]) => w)).toEqual(['CONNECTING', 'WAITING_FRIEND', 'RECONNECTING']);
   });
 });
