@@ -264,6 +264,17 @@ export interface AcademyLoan {
   startOverall: number;
 }
 
+/** Trabalho individual com um prospecto, um por vez. */
+export interface AcademyFocus {
+  prospectId: string;
+  /** Overall na largada e quantos pontos o trabalho rende até o fim. */
+  from: number;
+  gain: number;
+  costK: number;
+  weeksLeft: number;
+  startedAbsWeek: number;
+}
+
 export interface ContractClauses {
   /** Pago uma vez por Major disputado. */
   majorBonusK: number;
@@ -569,6 +580,7 @@ export interface FmDepthState {
 
   trials: PlayerTrial[];
   academyLoans: AcademyLoan[];
+  academyFocus?: AcademyFocus;
   clauses: Record<string, ContractClauses>;
   biddingWars: TransferBiddingWar[];
   /** Negócios entre os outros clubes, mais recente primeiro. */

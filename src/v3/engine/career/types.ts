@@ -32,7 +32,15 @@ export interface ScoutingMission {
   region: RegionId;
   weeksLeft: number;
   costK: number;
+  /** Semana em que o técnico pediu para seguirem na região: voltam com um nome a mais, os de maior teto primeiro. */
+  again?: number;
 }
+
+/** Ordem que o técnico dá respondendo uma carta da base. */
+export type ScoutOrder =
+  | { do: 'FOCUS' | 'PROMOTE'; prospectId: string }
+  | { do: 'WATCH'; region: RegionId }
+  | { do: 'KEEP' };
 
 // ─── Mercado ─────────────────────────────────────────────────────────────────
 
@@ -344,6 +352,8 @@ export interface InboxChoice {
   responseSummary: string;
   /** Escolher vira promessa com prazo. Só em mensagem com playerId. */
   promise?: PlayerPromiseKind;
+  /** Carta da base: o que a resposta manda fazer. */
+  scout?: ScoutOrder;
 }
 
 export interface InboxMessage {

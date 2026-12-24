@@ -4,7 +4,7 @@ import { REAL_CLUBS } from '../../data/realTeams.ts';
 import { SEASON_WEEKS } from '../../data/tournaments.ts';
 import type { Tournament } from '../../data/tournaments.ts';
 import { clamp, decimalText, formatMoneyK } from '../career.ts';
-import { absWeek, book, getUserClub, mean, pushInbox, pushNews, shiftBoard, updateClub, updateUserPlayers, syncFinances } from './shared.ts';
+import { absWeek, book, getUserClub, mean, pushInbox, pushNews, shiftBoard, updateClub, updateUserPlayers, syncFinances, weekOfYear } from './shared.ts';
 import type {
   BoardroomState, DismissalRisk, FmCareerState, FmLedgerCategory, FmMatchRecord, SponsorGoal, SponsorGoalKind,
 } from './types.ts';
@@ -65,8 +65,6 @@ const RANK_STEPS = [1, 3, 5, 8, 12, 15, 20, 25, 30, 35];
 /** Vitórias pedidas por split, com cada evento valendo de duas a seis séries. */
 const LAN_WINS = 8;
 const WINS = 12;
-
-const weekOfYear = (abs: number) => ((abs - 1) % SEASON_WEEKS) + 1;
 
 /** Última semana absoluta do split. Quase no fim, vale a do próximo. */
 export function splitDeadline(state: Pick<FmCareerState, 'season' | 'week'>): number {

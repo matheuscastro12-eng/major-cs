@@ -14,6 +14,8 @@ import { advanceCondition, applyTravel, conditionSkillDelta, endRest, refreshSta
 import { closeStoryWeek, openStoryWeek } from '../story/story.ts';
 
 export type { BlockGain } from './blockGains.ts';
+export { FOCUS_WEEKS, focusCostK, focusDone, focusGain, giveScoutOrder, orderBlocker, watchPlan } from './academy.ts';
+export type { OrderBlocker } from './academy.ts';
 export * from './deals.ts';
 export * from './lockerRoom.ts';
 export * from './playbook.ts';

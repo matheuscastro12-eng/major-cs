@@ -4,13 +4,13 @@ import type { RealClub, RealPlayer, RegionId } from '../../data/realTeams.ts';
 import { clamp, formatMoneyK } from '../career.ts';
 import {
   benchOf, book, brokenPromises, ensureFiveStarters, getUserClub, hiredStaffLevel, MAX_ROSTER, pushInbox, pushNews, rngFor, shiftChemistry,
-  staffLevel, startersOf, syncFinances, updateClub, updateUserPlayers, absWeek, mean,
+  staffLevel, startersOf, syncFinances, updateClub, updateUserPlayers, absWeek, mean, weekOfYear,
 } from './shared.ts';
 import { askShift, shiftStarterBonds } from './story/effects.ts';
 import { getDepth, withDepth } from './depth/state.ts';
 import { rereadDemo } from './demo.ts';
 import type {
-  FmCareerState, ScoutingMission, StaffAttributes, StaffMember, StaffRole, TransferNegotiation, TransferOffer,
+  FmCareerState, InboxChoice, ScoutingMission, ScoutOrder, StaffAttributes, StaffMember, StaffRole, TransferNegotiation, TransferOffer,
 } from './types.ts';
 
 export const LOAN_WEEKS = 13;
@@ -275,10 +275,10 @@ export function hireOrUpgradeStaff(state: FmCareerState, role: StaffRole): FmCar
 // ─── Base ────────────────────────────────────────────────────────────────────
 
 export const SCOUTING_COST_K = 8;
-const MAX_MISSIONS = 2;
+export const MAX_MISSIONS = 2;
 
 /** Prospectos da região que ninguém revelou nem contratou neste save. */
-function hiddenProspects(state: FmCareerState, region: RegionId) {
+export function hiddenProspects(state: FmCareerState, region: RegionId) {
   const known = new Set([...state.academy, ...state.clubs.flatMap((c) => c.players), ...state.freeAgents].map((p) => p.id));
   return ACADEMY_PROSPECTS_POOL.filter((p) => p.region === region && !known.has(p.id));
 }
@@ -308,18 +308,21 @@ export function advanceScouting(state: FmCareerState): FmCareerState {
   let next: FmCareerState = { ...state, scoutingMissions: missions.filter((m) => m.weeksLeft > 0) };
   for (const mission of missions.filter((m) => m.weeksLeft <= 0)) {
     const rng = rngFor(next, mission.id);
-    const { names: count } = missionPlan(next);
+    const count = missionPlan(next).names + (mission.again ? 1 : 0);
     const found = hiddenProspects(next, mission.region)
-      .map((p) => ({ p, order: rng() })).sort((a, b) => a.order - b.order).slice(0, count)
+      .map((p) => ({ p, order: rng() })).sort((a, b) => (mission.again ? b.p.potential - a.p.potential : 0) || a.order - b.order).slice(0, count)
       .map(({ p }) => structuredClone(p));
     if (!found.length) continue;
     const best = found.reduce((a, b) => (b.potential > a.potential ? b : a));
-    next = pushInbox({ ...next, academy: [...next.academy, ...found] }, {
+    next = { ...next, academy: [...next.academy, ...found] };
+    const answer = (id: string, label: string, scout: ScoutOrder): InboxChoice => ({ id, label, moraleDelta: 0, chemistryDelta: 0, boardDelta: 0, responseSummary: '', scout });
+    next = pushInbox(next, {
       from: 'OLHEIRO', senderName: STAFF_CATALOG.OLHEIRO_CHEFE.name, subject: `Relatório de base: ${mission.region}`,
-      body: `Encontramos ${found.map((p) => `${p.nick} (${p.role}, ${p.age})`).join(', ')}. O nome é ${best.nick}: potencial ${best.potential}.`,
+      body: `${mission.again ? `Na semana ${weekOfYear(mission.again)} você pediu para seguir observando. ` : ''}Encontramos ${found.map((p) => `${p.nick} (${p.role}, ${p.age})`).join(', ')}. O nome é ${best.nick}: potencial ${best.potential}.`,
       choices: [
-        { id: 'priorizar', label: `Priorizar ${best.nick}`, moraleDelta: 0, chemistryDelta: 0, boardDelta: 2, responseSummary: 'A diretoria gostou do plano para a base.' },
-        { id: 'observar', label: 'Seguir observando', moraleDelta: 0, chemistryDelta: 1, boardDelta: 0, responseSummary: 'O elenco entendeu que as vagas seguem com quem está aqui.' },
+        answer('priorizar', `Priorizar ${best.nick}`, { do: 'FOCUS', prospectId: best.id }),
+        ...(hiddenProspects(next, mission.region).length ? [answer('observar', 'Seguir observando', { do: 'WATCH', region: mission.region })] : []),
+        answer('guardar', 'Só guardar os nomes', { do: 'KEEP' }),
       ],
     });
   }
@@ -336,7 +339,11 @@ export function promoteAcademyProspect(state: FmCareerState, prospectId: string)
     buyoutK: marketBuyoutK(prospect.overall, prospect.potential, 24, prospect.salaryK),
   });
   // Cria da base vale pelo que mostrar em campo: subir e vender no dia seguinte não rende.
-  const promoted = withDepth(next, { ties: { ...getDepth(next).ties, [prospect.id]: { paidK: SCOUTING_COST_K, absWeek: absWeek(state) } } });
+  const { ties, academyFocus } = getDepth(next);
+  const promoted = withDepth(next, {
+    ties: { ...ties, [prospect.id]: { paidK: SCOUTING_COST_K, absWeek: absWeek(state) } },
+    academyFocus: academyFocus?.prospectId === prospect.id ? undefined : academyFocus,
+  });
   return pushNews(syncFinances(promoted), {
     category: 'Equipe', title: `${prospect.nick} sobe da base`,
     body: `${prospect.role} de ${prospect.age} anos, potencial ${prospect.potential}. Contrato de 24 meses.`,
