@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { MAP_IDS } from '../../../data/maps.ts';
 import { ATTR } from '../../career.ts';
 import * as F from '../fmCareer.ts';
+import { PRIMARY_ATTRIBUTE, rollStaffCandidates } from './staffPool.ts';
 import { advance, career, expectHealthy, patch, playSeries, playWeek, setPlayers, starters } from './testKit.ts';
+import type { StaffCandidate } from './types.ts';
 
 const opponentOf = (s: F.FmCareerState) => F.getNextFmOpponent(s)!;
 
@@ -98,6 +100,19 @@ describe('comissão', () => {
     expect(fired.staff).toEqual([]);
     expect(F.getUserClub(hired).balanceK - F.getUserClub(fired).balanceK).toBe(second.salaryK * 2);
     expect(F.fireStaffMember(fired, 'ANALISTA_DEMO')).toBe(fired);
+  });
+
+  it('o preço sobe com o que o cargo faz, e número sem efeito não entra na ficha', () => {
+    const all = Array.from({ length: 40 }, (_, i) => rollStaffCandidates('teste', i)).flat();
+    const own = (c: StaffCandidate) => c.attributes[PRIMARY_ATTRIBUTE[c.role]];
+    for (const a of all) {
+      expect(Object.keys(a.attributes)).toEqual(['tatica', 'analise', 'psicologia', 'scouting']);
+      for (const b of all) {
+        if (a.role !== b.role || a.level !== b.level || own(a) <= own(b)) continue;
+        expect(a.salaryK).toBeGreaterThanOrEqual(b.salaryK);
+        expect(a.signingFeeK).toBeGreaterThanOrEqual(b.signingFeeK);
+      }
+    }
   });
 
   it('o mercado de comissão renova a cada quatro semanas', () => {

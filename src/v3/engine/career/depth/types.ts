@@ -181,7 +181,14 @@ export interface AntiStratPlan {
 // ─── 4. Comissão, agenda e condição ──────────────────────────────────────────
 
 /** 0..100. */
-export interface StaffAttributes { tatica: number; analise: number; psicologia: number; scouting: number; disciplina: number }
+export interface StaffAttributes {
+  tatica: number;
+  analise: number;
+  psicologia: number;
+  scouting: number;
+  /** Só em save antigo: não muda nada, então não aparece nem entra no preço. */
+  disciplina?: number;
+}
 
 export interface StaffCandidate {
   id: string;
