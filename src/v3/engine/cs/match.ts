@@ -3,7 +3,7 @@
 import { weightedIndex } from '../../../engine/rng.ts';
 import { MAP_UNIT_POSITIONS } from '../../data/maps.ts';
 import type { LethalNade, LiveMatchState, LiveUnit, Side, UtilityId } from '../../types.ts';
-import { isBait, isFooled, isSent } from '../calls.ts';
+import { callInForce, isBait, isFooled, isSent } from '../calls.ts';
 import { throwTime } from '../tactics/demoPlaybooks.ts';
 import { BARE, exposed, share } from './brain.ts';
 import { dropC4, note } from './combat.ts';
@@ -28,7 +28,7 @@ export interface MatchHooks {
   pickup(unit: LiveUnit): void;
 }
 
-const newLog = (m: LiveMatchState) => new DemoLog(m.units.map((u) => u.side), m.units.map((u) => u.weapon));
+const newLog = (m: LiveMatchState, { record }: Stage) => new DemoLog(m.units.map((u) => u.side), m.units.map((u) => u.weapon), typeof record === 'number' ? record : undefined);
 const siteName = (m: LiveMatchState, site: 'A' | 'B') => MAP_UNIT_POSITIONS[m.mapId][site === 'A' ? 'siteA' : 'siteB'];
 const destination = (u: LiveUnit) => u.route[u.route.length - 1] ?? u.targetLandmark;
 
@@ -93,7 +93,7 @@ export function openRound(m: LiveMatchState, st: Stage, seed: number, tapper: (u
       side: u.side, skill: u.skill, tapper: tapper(u), gun: u.weapon, armor: u.armor, hp: u.hp, nades, ripe, cell,
       yaw: Math.atan2(w.cellX(ahead) - w.cellX(cell), w.cellZ(ahead) - w.cellZ(cell)),
     };
-  }), st.record ? newLog(m) : null);
+  }), st.record ? newLog(m, st) : null);
   m.units.forEach((u, i) => {
     s.bots[i].alive = u.alive;
     s.bots[i].c4 = u.hasC4;
@@ -115,7 +115,7 @@ export function openRound(m: LiveMatchState, st: Stage, seed: number, tapper: (u
 /** Leva a engine um passo da partida adiante. `waiting` são os que a partida mandou parar. */
 export function stepEngine(m: LiveMatchState, s: Sim, st: Stage, waiting: ReadonlySet<LiveUnit>, hooks: MatchHooks): void {
   s.over = m.roundPhase === 'ended';
-  if (st.record && !s.log) resumeLog(m, s);
+  if (st.record && !s.log) resumeLog(m, s, st);
   if (s.asks.length) hand(s, st);
   m.units.forEach((u, i) => {
     const b = s.bots[i];
@@ -147,8 +147,8 @@ export function stepEngine(m: LiveMatchState, s: Sim, st: Stage, waiting: Readon
 }
 
 /** Registro que nasce no meio do round (partida salva, ou pulada até aqui): começa contando o que já está no chão. */
-function resumeLog(m: LiveMatchState, s: Sim): void {
-  s.log = newLog(m);
+function resumeLog(m: LiveMatchState, s: Sim, st: Stage): void {
+  s.log = newLog(m, st);
   s.frames = s.events = 0;
   for (const [kind, list] of [['smoke', s.smokes], ['molotov', s.fires]] as const) {
     for (const c of list) note(s, { k: 'pop', t: c.born, id: c.id, kind, x: c.x, y: c.y, z: c.z, ends: c.ends });
@@ -414,7 +414,7 @@ function utility(m: LiveMatchState, s: Sim, st: Stage, u: LiveUnit, b: Bot): voi
   }
   // Na execução ninguém guarda granada; antes dela, só a que já chegou na hora.
   // Mandado segurar, o CT guarda as dele para a entrada.
-  const keep = u.side === 'CT' && m.quickCall?.side === 'CT' && m.quickCall.call === 'SEGURAR_BOMB';
+  const keep = u.side === 'CT' && callInForce(m, 'CT') === 'SEGURAR_BOMB';
   // Com os arremessos das demos no mapa, o resto fica para a execução e para quem se deixou ver.
   const ripe = b.nades.filter((_, k) => execute || (!keep && s.t >= b.ripe[k] && !st.ground.throws(u.side).length));
   if (!ripe.length) return;

@@ -23,7 +23,7 @@ import { flashArchitectBonus, headshotBonus, isEntering, playStyleEdge } from '.
 import {
   attributeEdge, castHolds, focusEdge, formSwing, OPENER_METRES, readSpeed, setupWeight, situationOf, tradeChance,
 } from './roleplay.ts';
-import { isBait, noteCall, openCall } from './calls.ts';
+import { callInForce, isBait, noteCall, openCall } from './calls.ts';
 import { HABIT_ROUNDS, habitRoll, habitSite, habitWindow, hasHabit, hitSite, rehearsed, stackSite } from './habits.ts';
 import { benchLogit, closePrep, notePrep } from './prep.ts';
 import { readRoundFacts } from './matchCauses.ts';
@@ -566,7 +566,7 @@ function outnumbers(m: LiveMatchState): boolean {
  * Uma chamada do usuário, ou o plano que ele escolheu, continua mandando.
  */
 function pressAdvantage(m: LiveMatchState, rng: Rng): void {
-  if (m.quickCall?.side === 'TR' || !outnumbers(m) || m.executeAtClockSec >= m.roundClockSec - PRESS_SECONDS) return;
+  if (callInForce(m, 'TR') || !outnumbers(m) || m.executeAtClockSec >= m.roundClockSec - PRESS_SECONDS) return;
   m.executeAtClockSec = m.roundClockSec - PRESS_SECONDS;
   const carrier = m.units.find((u) => u.alive && u.hasC4);
   if (!carrier || !m.trStratLabel) return;
@@ -618,7 +618,8 @@ const peekLead = (mapId: MapId): number => (mapId === 'de_nuke' ? 0 : 5);
 /** Este jogador já procura briga, ou ainda segura a posição? Na execução, na retomada e com ordem do usuário, sempre procura. */
 function opensAngles(m: LiveMatchState, unit: LiveUnit): boolean {
   if (m.roundPhase !== 'setup' || !m.braveAtSec || m.openerId === unit.id) return true;
-  if (m.quickCall?.side === unit.side) return m.quickCall.call !== 'SEGURAR_BOMB';
+  const order = callInForce(m, unit.side);
+  if (order) return order !== 'SEGURAR_BOMB';
   const own = ((m.units.indexOf(unit) * 7 + m.round * 3) % 10) * 0.8 - peekLead(m.mapId);
   const wait = m.firstZone && zoneOf(m.mapId, unit.targetLandmark) !== m.firstZone ? OTHER_ZONE_SECONDS : 0;
   return m.roundElapsedSec >= m.braveAtSec[unit.side] + own + wait;
@@ -720,7 +721,7 @@ function regroupAfterKill(m: LiveMatchState, meta: MapMeta, rng: Rng): void {
   const fallen = new Set(m.roundKills.slice(-1).map((k) => nodeOf(m.units.find((u) => u.id === k.victimId)!)));
   for (const u of m.units) {
     const { originLandmark: from, targetLandmark: to, progress } = u;
-    if (!u.alive || progress >= 1 || inContact(m, u) || m.quickCall?.side === u.side || [to, ...u.route].some((n) => fallen.has(n))) continue;
+    if (!u.alive || progress >= 1 || inContact(m, u) || callInForce(m, u.side) || [to, ...u.route].some((n) => fallen.has(n))) continue;
     if (m.sim) {
       if (inDanger(meta.stage!, m.sim, m.units.indexOf(u))) setRoute(u, m.mapId, [from]);
       continue;
@@ -732,7 +733,7 @@ function regroupAfterKill(m: LiveMatchState, meta: MapMeta, rng: Rng): void {
 /** Um ou dois TRs contra três a mais, sem estar em cima do bomb: guarda a arma em vez de entrar para morrer. */
 function saveLostRound(m: LiveMatchState): void {
   const team = alive(m, 'TR');
-  if (m.trSaving || m.quickCall?.side === 'TR' || !team.length || team.length + 3 > alive(m, 'CT').length) return;
+  if (m.trSaving || callInForce(m, 'TR') || !team.length || team.length + 3 > alive(m, 'CT').length) return;
   const site = siteLandmark(m.mapId, m.targetSite);
   const worth = team.some((u) => WEAPONS[u.weapon].price >= 1700);
   if (!worth || team.some((u) => metresTo(m, u, site) < UTILITY_M || inContact(m, u))) return;
@@ -748,7 +749,7 @@ const HUNT_CLOCK_SEC = 25;
  * relógio com o TR intacto, e a arma que o CT deixou de tirar volta no round seguinte.
  */
 function huntSavers(m: LiveMatchState): void {
-  if (!m.trSaving || m.ctHunting || m.quickCall?.side === 'CT' || m.roundClockSec < HUNT_CLOCK_SEC) return;
+  if (!m.trSaving || m.ctHunting || callInForce(m, 'CT') || m.roundClockSec < HUNT_CLOCK_SEC) return;
   const [tr, ct] = [alive(m, 'TR').length, alive(m, 'CT')];
   if (!tr || ct.length < tr + 3) return;
   m.ctHunting = true;
@@ -773,7 +774,7 @@ function seekFirstFight(m: LiveMatchState, rng: Rng): void {
   const push = m.board?.ctSetup === 'AGGRESSIVE_INFO' && m.userSide === 'CT' ? calm * 1.7 : calm;
   const order: Side[] = rng() < push ? ['CT', 'TR'] : ['TR', 'CT'];
   for (const side of order) {
-    if (m.quickCall?.side === side || isSaving(m, side)) continue;
+    if (callInForce(m, side) || isSaving(m, side)) continue;
     const foes = alive(m, opposite(side)).filter((u) => zoneOf(m.mapId, nodeOf(u)) === zone);
     const free = alive(m, side).filter((u) => !inContact(m, u));
     let mates = free.filter((u) => zoneOf(m.mapId, nodeOf(u)) === zone);
@@ -808,7 +809,7 @@ function shufflePositions(m: LiveMatchState, dt: number, rng: Rng): void {
   if (m.shuffleInSec > 0) return;
   m.shuffleInSec = 3 + rng() * 4;
   const side: Side = rng() < 0.6 ? 'TR' : 'CT';
-  if (isSaving(m, side) || m.quickCall?.side === side) return;
+  if (isSaving(m, side) || callInForce(m, side)) return;
   const idle = alive(m, side).filter((u) => u.progress >= 1 && !u.route.length && !inContact(m, u));
   if (!idle.length) return;
   const unit = pick(rng, idle);
@@ -967,7 +968,7 @@ function hopelessRetake(m: LiveMatchState): boolean {
  * trocando tiro ou em cima da bomba segue sozinho, sem prender os outros na retomada.
  */
 function abandonRetake(m: LiveMatchState, site: string): void {
-  if (m.quickCall?.side === 'CT' || !hopelessRetake(m)) return;
+  if (callInForce(m, 'CT') || !hopelessRetake(m)) return;
   for (const u of alive(m, 'CT')) {
     if (inContact(m, u) || metresTo(m, u, site) < REGROUP_M || (u.route.at(-1) ?? nodeOf(u)) === hideout(m)) continue;
     setRoute(u, m.mapId, [hideout(m)]);
@@ -979,7 +980,7 @@ function abandonRetake(m: LiveMatchState, site: string): void {
  * relógio ainda deixa. Ir embora com a bomba de graça no chão entrega o round.
  */
 function resumeRetake(m: LiveMatchState, site: string): void {
-  if (m.quickCall?.side === 'CT' || hopelessRetake(m)) return;
+  if (callInForce(m, 'CT') || hopelessRetake(m)) return;
   const hide = hideout(m);
   for (const u of alive(m, 'CT')) {
     const leaving = (u.route.at(-1) ?? nodeOf(u)) === hide;
@@ -1018,10 +1019,14 @@ export function applyTacticalTimeout(match: LiveMatchState, planId: string): Liv
   }
   m.paused = false;
   takePause(m);
-  // O plano da prancheta substitui a chamada rápida, e o que ela deixou em segredo ou de isca.
-  m.quickCall = null;
-  m.hushed = false;
-  m.noticedClockSec = m.baitInSec = null;
+  // O plano da prancheta substitui a chamada de quem parou, e o que ela deixou em segredo ou de isca. A do outro lado segue.
+  const called = openCall(m, m.userSide);
+  if (called && called.won === null) noteCall(m, called.id, { dropped: true });
+  if (m.quickCall?.side === m.userSide) m.quickCall = null;
+  if (m.userSide === 'TR') {
+    m.hushed = false;
+    m.noticedClockSec = null;
+  }
   m.activePlanId = plan.id;
   m.activeCalloutLabel = plan.name;
   m.tacticalBonus = plan.winProbBonus;
@@ -1143,7 +1148,6 @@ function makeCall(m: LiveMatchState, side: Side, call: LiveQuickCall, wanted?: '
   };
   m.quickCall = { side, call };
   m.calls = [...(m.calls ?? []), record];
-  m.baitInSec = null;
   const tell = (units: LiveUnit[], duty: CallDuty) => units.forEach((u) => record.orders.push({ unitId: u.id, duty, to: u.route.at(-1) ?? nodeOf(u) }));
   const send = (units: LiveUnit[], duty: CallDuty, landmark: string, quiet = false) => {
     for (const u of units) setRoute(u, m.mapId, quiet ? quietPath(m.mapId, nodeOf(u), landmark) : [landmark]);
@@ -1169,7 +1173,7 @@ function makeCall(m: LiveMatchState, side: Side, call: LiveQuickCall, wanted?: '
       m.utilityPending = false;
       m.ctRotated = false;
       m.executeAtClockSec = Math.max(LATE_ROUND_SECONDS, m.roundClockSec - HOLD_SECONDS);
-      m.baitInSec = LURE_SECONDS.min + (hashSeed(`${m.id}-${record.id}`) % 100) / 100 * LURE_SECONDS.spread;
+      record.baitAt = m.roundElapsedSec + LURE_SECONDS.min + (hashSeed(`${m.id}-${record.id}`) % 100) / 100 * LURE_SECONDS.spread;
     } else {
       const old = siteLandmark(m.mapId, m.targetSite);
       const baits = decoy ? closest(team.filter((u) => !u.hasC4), old).slice(0, team.length > 3 ? 2 : 1) : [];
@@ -1191,7 +1195,7 @@ function makeCall(m: LiveMatchState, side: Side, call: LiveQuickCall, wanted?: '
           m.activeSmokes = [old];
           m.smokeTimerSec = SMOKE_SECONDS;
         }
-        m.baitInSec = clamp(Math.min(...baits.map((u) => metresTo(m, u, door))) / RUN_SPEED, 2.5, 8);
+        record.baitAt = m.roundElapsedSec + clamp(Math.min(...baits.map((u) => metresTo(m, u, door))) / RUN_SPEED, 2.5, 8);
       }
       // As do bomb de verdade saem quando o time chegar nele.
       m.utilityPending = true;
@@ -1212,7 +1216,7 @@ function makeCall(m: LiveMatchState, side: Side, call: LiveQuickCall, wanted?: '
       const [seen] = closest(team, siteLandmark(m.mapId, decoy!));
       send([seen], 'BAIT', siteLandmark(m.mapId, decoy!));
       reinforce(m, site!, closest(team.filter((u) => u !== seen), there), (u, to) => send([u], 'GO', to));
-      m.baitInSec = 5;
+      record.baitAt = m.roundElapsedSec + 5;
     }
     m.ctRotated = false;
   }
@@ -1256,23 +1260,15 @@ function noticesMove(m: LiveMatchState): boolean {
 }
 
 /** A hora da verdade da isca: quem do outro lado acredita larga o que estava fazendo. */
-function testBait(m: LiveMatchState, dt: number, rng: Rng): void {
-  if (m.baitInSec === null || m.baitInSec === undefined) return;
-  const call = openCall(m);
-  if (!call || m.c4State !== 'carried') {
-    m.baitInSec = null;
-    return;
-  }
-  m.baitInSec -= dt;
-  if (m.baitInSec > 0) return;
-  m.baitInSec = null;
+function testBait(m: LiveMatchState, call: CallRecord | undefined, dt: number, rng: Rng): void {
+  if (call?.baitAt === undefined || call.dropped || call.testedAt !== null || m.c4State !== 'carried' || m.roundElapsedSec + dt < call.baitAt - 1e-6) return;
   const foes = alive(m, opposite(call.side)).filter((u) => !inContact(m, u));
   let fooled: LiveUnit[] = [];
   if (call.side === 'CT') {
     // O TR vê um lado cheio e o outro vazio. Quem já está na porta não volta.
     const old = siteLandmark(m.mapId, m.targetSite);
     const late = m.roundPhase === 'execute' && foes.some((u) => metresTo(m, u, old) < UTILITY_M);
-    if (m.targetSite !== call.site && !late && m.quickCall?.side !== 'TR' && rng() < TRAP_CHANCE) {
+    if (m.targetSite !== call.site && !late && !callInForce(m, 'TR') && rng() < TRAP_CHANCE) {
       m.targetSite = call.site!;
       m.trStratLabel = null;
       m.roundPhase = 'execute';
@@ -1302,8 +1298,7 @@ function testBait(m: LiveMatchState, dt: number, rng: Rng): void {
 }
 
 /** Anota quando o time chegou onde a chamada mandou, e quantos esperavam por ele. */
-function followCall(m: LiveMatchState): void {
-  const call = openCall(m);
+function followCall(m: LiveMatchState, call: CallRecord | undefined): void {
   if (!call?.site || call.arrivedAt !== null || call.planted) return;
   const site = siteLandmark(m.mapId, call.site);
   const there = (u: LiveUnit, to: string) => metresTo(m, u, site) < SITE_RADIUS * 2 || (to !== site && metresTo(m, u, to) < SITE_RADIUS);
@@ -1567,7 +1562,7 @@ function startRound(m: LiveMatchState, rng: Rng, orders: RoundOrders = {}): void
     ?? (m.userSide === 'TR' ? findPlan(m.mapId, m.activePlanId) : undefined);
   m.quickCall = null;
   m.hushed = false;
-  m.noticedClockSec = m.baitInSec = null;
+  m.noticedClockSec = null;
   m.roundBonus = 0;
   m.prepSeen = [];
   m.clutch = null;
@@ -1612,7 +1607,8 @@ function startRound(m: LiveMatchState, rng: Rng, orders: RoundOrders = {}): void
   };
   const board = { TR: boardFor('TR'), CT: boardFor('CT') };
   const rush = (side: Side) => m.pauseRound === m.round && hasHabit(m, 'PAUSA_PREVISIVEL', side);
-  const tempo = { TR: STYLE_TEMPO[rush('TR') ? 'AGRESSIVO' : styleOf(m, 'TR')], CT: STYLE_TEMPO[rush('CT') ? 'AGRESSIVO' : styleOf(m, 'CT')] };
+  const pace = (side: Side) => STYLE_TEMPO[rush(side) ? 'AGRESSIVO' : orders.styles?.[side] ?? styleOf(m, side)];
+  const tempo = { TR: pace('TR'), CT: pace('CT') };
   m.braveAtSec.TR *= tempo.TR.brave;
   m.braveAtSec.CT *= tempo.CT.brave * (ctBook === 'AGGRESSIVE_INFO' ? 0.75 : ctBook === 'RETAKE_HEAVY' ? 1.25 : 1);
   const fixedSite = userPlan && (getPlanSite(userPlan) ?? (rng() < 0.5 ? 'A' : 'B'));
@@ -2236,7 +2232,7 @@ function updateDefuse(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng): v
   const passed = (sec: number) => before < sec && m.defuseProgressSec >= sec;
   if (passed(DEFUSE_HEARD_SECONDS)) hearDefuse(m, site);
   if (passed(TAP_SECONDS) && !m.defuseTaps && alive(m, 'TR').length && !inContact(m, defuser)
-    && m.c4TimerSec - defuseTime(defuser) > TAP_SLACK_SECONDS && (rng() < TAP_CHANCE || (m.quickCall?.side === 'CT' && m.quickCall.call === 'FAKE'))) {
+    && m.c4TimerSec - defuseTime(defuser) > TAP_SLACK_SECONDS && (rng() < TAP_CHANCE || callInForce(m, 'CT') === 'FAKE')) {
     m.defuseTaps = 1;
     m.defuseHoldSec = 2 + rng() * 2;
     return drop();
@@ -2301,8 +2297,10 @@ function updateObjective(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng)
   updateDefuse(m, dt, meta, rng);
 }
 
-const isSaving = (m: LiveMatchState, side: Side) =>
-  (m.quickCall?.side === side && m.quickCall.call === 'SAVE') || (side === 'TR' && m.trSaving === true && m.quickCall?.side !== 'TR');
+const isSaving = (m: LiveMatchState, side: Side) => {
+  const order = callInForce(m, side);
+  return order === 'SAVE' || (side === 'TR' && m.trSaving === true && !order);
+};
 
 function captureFrame(m: LiveMatchState, meta: MapMeta): void {
   const round2 = (v: number) => Math.round(v * 100) / 100;
@@ -2434,7 +2432,7 @@ function step(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng): void {
     }
   }
 
-  testBait(m, dt, rng);
+  for (const side of ['TR', 'CT'] as const) testBait(m, openCall(m, side), dt, rng);
   const killsBefore = m.roundKills.length;
   if (m.sim) {
     m.roundElapsedSec += dt;
@@ -2452,7 +2450,7 @@ function step(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng): void {
     captureFrame(m, meta);
   }
   updateObjective(m, dt, meta, rng);
-  followCall(m);
+  for (const side of ['TR', 'CT'] as const) followCall(m, openCall(m, side));
   notePrep(m);
   const outcome = roundOutcome(m);
   if (!outcome) return;

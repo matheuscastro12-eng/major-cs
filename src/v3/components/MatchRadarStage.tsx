@@ -1,16 +1,15 @@
 import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { Ref } from "react";
 import { useI18n } from "../i18n";
+import { EnginePlayback } from "../engine/cs/playback";
 import { loadStagedMeta } from "../engine/cs/stage";
 import { loadFailed } from "../engine/matchLoad";
 import { NavPaths } from "../engine/render3d/navPaths";
 import type { MapNavData } from "../engine/render3d/navPaths";
-import type { ViewportHandle } from "../engine/render3d/matchScene";
-import { povIndexFromKey } from "../engine/render3d/broadcast";
+import type { RadarBlip, ViewportHandle } from "../engine/render3d/matchScene";
+import { canWatch, povIndexFromKey } from "../engine/render3d/broadcast";
 import type { LiveMatchState, MapId, MapMeta } from "../types";
 import { useLoadAttempt, useStaged } from "./useMatchLoad";
-
-type Blip = { x: number; y: number; dx: number; dy: number; alive: boolean };
 
 /** Milissegundos entre dois passos da partida. O radar desenha a 30 Hz por cima e alisa o caminho. */
 const STEP_MS = 66;
@@ -55,8 +54,9 @@ export function MatchRadarStage({
     [attempt, retry] = useState(0),
     asked = useLoadAttempt(),
     latest = useRef({ match, onAdvance, onPovChange }),
-    blips = useRef<Blip[]>([]),
+    blips = useRef<RadarBlip[]>([]),
     drawn = useRef({ at: 0, round: 0 }),
+    tape = useRef<EnginePlayback | null>(null),
     world = ready?.mapId === mapId ? ready : null,
     running = !!world && !match.paused && !match.finished;
   useEffect(() => {
@@ -92,8 +92,8 @@ export function MatchRadarStage({
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
       if (e.target instanceof HTMLElement && e.target.closest("input,select,textarea,dialog,[contenteditable]")) return;
       const index = povIndexFromKey(e.key),
-        unit = index === null ? undefined : latest.current.match.units[index];
-      if (unit?.alive) latest.current.onPovChange(unit.id);
+        m = latest.current.match;
+      if (index !== null && canWatch(m, index)) latest.current.onPovChange(m.units[index].id);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -105,9 +105,16 @@ export function MatchRadarStage({
         if (!world) return null;
         const m = latest.current.match,
           now = performance.now(),
+          since = now - drawn.current.at,
           fresh = drawn.current.round !== m.round,
-          k = 1 - Math.exp(-(now - drawn.current.at) / (SMOOTH_MS / m.speed));
+          k = 1 - Math.exp(-since / (SMOOTH_MS / m.speed));
         drawn.current = { at: now, round: m.round };
+        if (m.tape) {
+          // Contra gente o round vem gravado da rede: o ponto anda no mesmo registro e no mesmo relógio da cena 3D.
+          const play = (tape.current ??= new EnginePlayback(m.units.length, m.tape.metre));
+          play.follow({ t: m.tape.at(now), log: m.tape.log }, 0, (Math.min(since, 250) / 1000) * m.speed);
+          return play.actors.map((a, i) => ({ x: 0.5 + a.x / 100, y: 0.5 + a.z / 100, dx: Math.sin(a.yaw), dy: Math.cos(a.yaw), alive: a.hidden || a.hp > 0, seen: play.seen(i) }));
+        }
         const spots = m.units.map((u, i) => {
           if (u.pos) return { x: 0.5 + u.pos.x / 100, y: 0.5 + u.pos.z / 100 };
           const p = world.nav.at(u.originLandmark, u.targetLandmark, u.progress),
@@ -116,7 +123,7 @@ export function MatchRadarStage({
         });
         m.units.forEach((u, i) => {
           const to = spots[i],
-            b = (blips.current[i] ??= { ...to, dx: 0, dy: u.side === "TR" ? -1 : 1, alive: true });
+            b = (blips.current[i] ??= { ...to, dx: 0, dy: u.side === "TR" ? -1 : 1, alive: true, seen: 1 });
           b.alive = u.alive;
           // Quem caiu fica marcado onde caiu.
           if (!u.alive && !fresh) return;

@@ -311,6 +311,8 @@ export interface LiveUnit {
   playStyles?: PlayStyleId[];
   /** Pé do jogador nas unidades da cena, quando a engine está no comando. Sem ela, vale o corredor. */
   pos?: { x: number; y: number; z: number };
+  /** Contra gente: ninguém do time de quem assiste o tem à vista agora, e o lugar dele é desconhecido. */
+  unseen?: boolean;
 }
 
 export type CtSetup = '2-1-2' | '1-3-1' | 'AGGRESSIVE_INFO' | 'RETAKE_HEAVY';
@@ -345,7 +347,8 @@ export interface CallRecord {
   decoy: 'A' | 'B' | null;
   planted: boolean;
   orders: { unitId: string; duty: CallDuty; to: string }[];
-  /** Quando a isca foi posta à prova, e quem acreditou nela. */
+  /** Segundo do round em que a isca vai à prova, quando ela foi, e quem acreditou nela. */
+  baitAt?: number;
   testedAt: number | null;
   fooled: string[];
   /** Adversários perto do bomb na hora da chamada, e quando o time chegou. */
@@ -359,6 +362,8 @@ export interface CallRecord {
   saved: { guns: number; value: number } | null;
   /** O próprio time chamou: era o que tinha ensaiado na semana. */
   rehearsed?: boolean;
+  /** O plano da pausa entrou no lugar dela. */
+  dropped?: boolean;
 }
 /** FULL compra completo ou guarda; FORCE gasta o que tiver; ECO não compra. */
 export type BuyType = 'FULL' | 'FORCE' | 'ECO';
@@ -417,6 +422,8 @@ export interface RoundOrders {
   buy?: Partial<Record<Side, BuyType>>;
   /** Execução do TR. Sem ela, vale o plano do usuário ou um sorteio. */
   trPlanId?: string | null;
+  /** Forma de jogar de cada lado, para o ritmo do round. Sem ela, a do banco ou o padrão. */
+  styles?: Partial<Record<Side, TeamStyle>>;
 }
 
 export interface VenueContext {
@@ -567,6 +574,15 @@ export type RivalHabit =
 /** Compra do time na régua das demos. */
 export type TeamBuy = 'pistol' | 'eco' | 'force' | 'gun';
 
+/** O round que chega pela rede, no PvP. Só o cliente tem (engine/ut/onlineClient.ts). */
+export interface LiveTape {
+  log: DemoLog;
+  /** Unidades da cena por metro. */
+  metre: number;
+  /** Segundo do round que a tela mostra na hora `now`, em ms de performance.now(). */
+  at(now: number): number;
+}
+
 export interface LiveMatchState {
   replayFrame?: ReplayFrame;
   id: string;
@@ -699,7 +715,7 @@ export interface LiveMatchState {
   lastSpeechRound: number | null;
   lastSpeech?: CoachTimeoutSpeech;
   coach?: CoachState;
-  /** Chamada rápida em vigor neste round. */
+  /** A última chamada do round, de qualquer lado. O que cada time ainda cumpre está em callInForce (calls.ts). */
   quickCall: { side: Side; call: LiveQuickCall } | null;
   /** Todas as chamadas da partida, na ordem. */
   calls?: CallRecord[];
@@ -707,8 +723,6 @@ export interface LiveMatchState {
   hushed?: boolean;
   /** Relógio em que o CT percebeu a mudança. */
   noticedClockSec?: number | null;
-  /** Segundos até o outro lado cair, ou não, no que a chamada armou. */
-  baitInSec?: number | null;
   /** Jogador sozinho contra dois ou mais. */
   clutch: { unitId: string; against: number } | null;
   /** Lado em eco contra compra cheia neste round. */
@@ -729,6 +743,8 @@ export interface LiveMatchState {
   sim?: Sim | null;
   /** Tempo recebido que ainda não fechou um passo da engine. */
   lagSec?: number;
+  /** Contra gente o round roda no servidor e chega gravado. */
+  tape?: LiveTape;
 }
 
 export type CircuitStage = 'VRS' | 'RMR' | 'MAJOR';

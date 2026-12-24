@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { MAP_UNIT_POSITIONS } from "../data/maps";
 import { RADAR_POINTS } from "../data/radarPoints";
-import type { ViewportHandle } from "../engine/render3d/matchScene";
+import type { RadarBlip, ViewportHandle } from "../engine/render3d/matchScene";
 import { openCall } from "../engine/calls";
 import { habitSite, habitWindow, knowsHabit } from "../engine/habits";
 import type { LiveMatchState, LiveUnit, MapId } from "../types";
@@ -15,9 +15,6 @@ import {
   onFloor,
 } from "./career/radarFloors";
 import type { Floor } from "./career/radarFloors";
-
-/** Posição no radar inteiro, 0..1, e para onde o jogador olha (x para a direita, y para baixo). */
-type Blip = { x: number; y: number; dx: number; dy: number; alive: boolean };
 
 const COLOR = { TR: "#E5A93B", CT: "#5B9CF5" } as const;
 const FRAME_MS = 1000 / 30;
@@ -33,8 +30,9 @@ const RADAR_GAIN: Record<MapId, number> = {
 };
 
 /** Sem a cena 3D (radar de reserva, carregando) a posição sai da rota da simulação. */
-function fromRoute(map: MapId, u: LiveUnit): Blip {
-  if (u.pos) return { x: 0.5 + u.pos.x / 100, y: 0.5 + u.pos.z / 100, dx: 0, dy: u.side === "TR" ? -1 : 1, alive: u.alive };
+function fromRoute(map: MapId, u: LiveUnit): RadarBlip {
+  const seen = u.unseen ? 0 : 1;
+  if (u.pos) return { x: 0.5 + u.pos.x / 100, y: 0.5 + u.pos.z / 100, dx: 0, dy: u.side === "TR" ? -1 : 1, alive: u.alive, seen };
   const a = RADAR_POINTS[map][u.originLandmark] ?? [0.5, 0.5],
     b = RADAR_POINTS[map][u.targetLandmark] ?? a,
     d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
@@ -44,6 +42,7 @@ function fromRoute(map: MapId, u: LiveUnit): Blip {
     dx: (b[0] - a[0]) / d,
     dy: (b[1] - a[1]) / d,
     alive: u.alive,
+    seen,
   };
 }
 
@@ -115,7 +114,7 @@ function drawCall(
   ctx: CanvasRenderingContext2D,
   m: LiveMatchState,
   now: number,
-  blips: readonly Blip[],
+  blips: readonly RadarBlip[],
   at: (landmark: string) => [number, number] | null,
   px: (v: number) => number,
   py: (v: number) => number,
@@ -177,6 +176,29 @@ function drawCall(
       const lure = call.side === "TR" ? call.decoy : call.site;
       if (i >= 0) path(i, COLOR[m.units[i].side], 1, [4, 4], lure === "A" ? sites.siteA : sites.siteB);
     }
+}
+
+/** Onde o rival foi visto pela última vez. `left` vai de 1 a 0. */
+function drawLastSeen(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, k: number, color: string, left: number) {
+  ctx.globalAlpha = 0.25 + 0.65 * left;
+  ctx.setLineDash([3 * k, 2.2 * k]);
+  for (const [stroke, width] of [["#0B0E14", 3.6], [color, 1.7]] as const) {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    ctx.arc(x, y, r + 0.5, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  ctx.font = `700 ${8.5 * k}px Inter, Arial, sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.lineWidth = 2.6;
+  ctx.strokeStyle = "#0B0E14";
+  ctx.strokeText("?", x, y + 0.5);
+  ctx.fillStyle = color;
+  ctx.fillText("?", x, y + 0.5);
+  ctx.globalAlpha = 1;
 }
 
 /** Recorte quadrado do piso útil, em 0..1 da imagem. */
@@ -244,7 +266,7 @@ export function GotvRadar2D({
         px = (v: number) => ((v - b.left) / b.side) * size,
         py = (v: number) => ((v - b.top) / b.side) * size,
         blips = m.units.map(
-          (u, i): Blip => live?.[i] ?? fromRoute(m.mapId, u),
+          (u, i): RadarBlip => live?.[i] ?? fromRoute(m.mapId, u),
         ),
         order = m.units
           .map((_, i) => i)
@@ -262,7 +284,7 @@ export function GotvRadar2D({
       if (full)
         for (const [from, to] of m.activeTracers) {
           const [a, c] = [blips[from], blips[to]];
-          if (!a || !c) continue;
+          if (!a || !c || a.seen < 1 || c.seen < 1) continue;
           ctx.strokeStyle = "rgba(255,244,214,.85)";
           ctx.lineWidth = 1.5;
           ctx.beginPath();
@@ -309,6 +331,11 @@ export function GotvRadar2D({
           y = py(p.y),
           on = u.id === seen,
           r = 5 * k;
+        if (p.seen < 1) {
+          // Contra gente: saiu de vista. Fica vazado onde foi visto pela última vez, e some em poucos segundos.
+          if (p.seen > 0) drawLastSeen(ctx, x, y, r, k, COLOR[u.side], p.seen);
+          continue;
+        }
         if (!p.alive) {
           ctx.globalAlpha = 0.6;
           ctx.strokeStyle = COLOR[u.side];

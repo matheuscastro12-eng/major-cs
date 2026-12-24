@@ -6,7 +6,7 @@ import { loadMapAssets } from '../data/maps.ts';
 import type { MapAssets } from '../data/maps.ts';
 import { isReady, loadFailed, loadStep, readMatchLoad } from '../engine/matchLoad.ts';
 import { loadStagedMeta } from '../engine/cs/stage.ts';
-import { povIndexFromKey } from '../engine/render3d/broadcast.ts';
+import { canWatch, povIndexFromKey } from '../engine/render3d/broadcast.ts';
 import type { CameraView } from '../engine/render3d/broadcast.ts';
 import type { DirectorSnapshot } from '../engine/render3d/broadcastDirector.ts';
 import { disposeTree } from '../engine/render3d/cs2Effects.ts';
@@ -113,7 +113,7 @@ function RadarFallback({ assets, match, onAdvance, replaying }: {
     <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', containerType: 'size' }}>
       <div style={{ position: 'relative', width: 'min(100cqw, 100cqh)', aspectRatio: '1' }}>
         <img src={radarUrl} alt={t("live.radarDe", { displayName: meta.displayName })} style={{ width: '100%', height: '100%', display: 'block' }} />
-        {match.units.filter((u) => u.alive).map((u) => {
+        {match.units.filter((u) => u.alive && !u.unseen).map((u) => {
           const [a, b] = [meta.landmarks[u.originLandmark], meta.landmarks[u.targetLandmark]];
           // Com a engine a posição é a do mapa; sem ela, a do corredor.
           const [x, y] = u.pos ? [0.5 + u.pos.x / 100, 0.5 + u.pos.z / 100] : [a.rx + (b.rx - a.rx) * u.progress, a.ry + (b.ry - a.ry) * u.progress];
@@ -176,8 +176,8 @@ export function MatchViewport3D({
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
       if (e.target instanceof HTMLElement && e.target.closest('input,select,textarea,dialog,[contenteditable]')) return;
       const index = povIndexFromKey(e.key);
-      const unit = index === null ? undefined : latest.current.match.units[index];
-      if (unit && (unit.alive || latest.current.replay)) latest.current.onPovChange?.(unit.id);
+      const { match: m, replay: clip } = latest.current;
+      if (index !== null && m.units[index] && (clip || canWatch(m, index))) latest.current.onPovChange?.(m.units[index].id);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

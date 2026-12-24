@@ -8,6 +8,8 @@ export const FRAME = 10;
 export const F_X = 0, F_Y = 1, F_Z = 2, F_VX = 3, F_VZ = 4, F_YAW = 5, F_PITCH = 6, F_LOW = 7, F_FLAGS = 8, F_HP = 9;
 /** Bits de F_FLAGS. A mão vai nos bits de cima. */
 export const ON_AIR = 1, SCOPED = 2, RELOADING = 4, BLIND = 8, ON_BOMB = 16, HAS_C4 = 32;
+/** SPOTTED: alguém vivo do outro lado o tem à vista neste quadro. HIDDEN: quem assiste não sabe onde ele está; só no registro que chega pela rede (ut/tape.ts). */
+export const SPOTTED = 64, HIDDEN = 128;
 export const HAND_SHIFT = 8;
 export const HANDS: Hand[] = ['gun', 'knife', 'c4', 'smoke', 'flash', 'molotov', 'he'];
 

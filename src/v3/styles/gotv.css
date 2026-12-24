@@ -305,6 +305,8 @@
 /* A moldura fica por cima do que está dentro, foto e vida inclusive. */
 .gotv-unit::before { content: ""; position: absolute; z-index: 2; inset: 0; border-radius: inherit; box-shadow: var(--edge); pointer-events: none; }
 .gotv .gotv-unit:hover:enabled { background: var(--raised); color: var(--text); }
+/* O rival vivo numa partida contra gente: a câmera não vai até ele, mas a vida e a arma dele continuam legíveis. */
+.gotv .gotv-unit:disabled:not([data-dead]) { opacity: 1; }
 .gotv .gotv-unit[aria-pressed="true"]::before { box-shadow: inset 0 0 0 2px #f8faff; }
 .gotv-unit > .gotv-face { grid-area: face; }
 .gotv-unit > .gotv-hp { grid-area: hp; }
