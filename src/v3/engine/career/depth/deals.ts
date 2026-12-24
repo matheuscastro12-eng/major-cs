@@ -13,7 +13,7 @@ import { marketPull } from '../story/effects.ts';
 import { refuseOffer } from './lockerRoom.ts';
 import { getPersonalityTraits, raiseKnowledge, traitLabel, trueCeiling } from './scouting.ts';
 import { findPlayer, getDepth, majorKey, withDepth } from './state.ts';
-import type { AcademyLoan, BiddingResponse, BiddingRival, ComingOffer, ContractClauses, ContractOffer, NegotiationTable, PlayerTrial, TransferBiddingWar } from './types.ts';
+import type { AcademyLoan, BiddingResponse, BiddingRival, ComingOffer, ContractClauses, ContractOffer, NegotiationTable, PlayerTrial, TrainingBlock, TransferBiddingWar } from './types.ts';
 import { saleCapK, saleValueK } from './valuation.ts';
 
 const patchById = <T extends { id: string }>(list: T[], id: string, change: Partial<T>) => list.map((x) => (x.id === id ? { ...x, ...change } : x));
@@ -261,15 +261,19 @@ export function forgetPlayer(state: FmCareerState, playerId: string): FmCareerSt
   delete clauses[playerId];
   const strip = <T extends { assignments: Record<string, string> }>(plan: T): T =>
     ({ ...plan, assignments: Object.fromEntries(Object.entries(plan.assignments).filter(([id]) => id !== playerId)) });
+  const open = (b: TrainingBlock): TrainingBlock => {
+    if (b.playerId !== playerId) return b;
+    const rest = { ...b };
+    delete rest.playerId;
+    return rest;
+  };
   const next = withDepth(state, {
     clauses,
-    promises: depth.promises.map((p) => (p.status === 'ATIVA' && p.playerId === playerId ? { ...p, status: 'CANCELADA' as const, closedAbsWeek: absWeek(state) } : p)),
-    schedule: { ...depth.schedule, blocks: depth.schedule.blocks.map((b) => {
-      if (b.playerId !== playerId) return b;
-      const open = { ...b };
-      delete open.playerId;
-      return open;
-    }) as typeof depth.schedule.blocks },
+    promises: depth.promises.map((p) => ({
+      ...p, ...(p.swapped && { swapped: p.swapped.map(({ day, block }) => ({ day, block: open(block) })) }),
+      ...(p.status === 'ATIVA' && p.playerId === playerId && { status: 'CANCELADA' as const, closedAbsWeek: absWeek(state) }),
+    })),
+    schedule: { ...depth.schedule, blocks: depth.schedule.blocks.map(open) as typeof depth.schedule.blocks },
     playbooks: Object.fromEntries(Object.entries(depth.playbooks).map(([id, book]) => [id, {
       ...book, ctAnchors: { A: book.ctAnchors.A === playerId ? null : book.ctAnchors.A, B: book.ctAnchors.B === playerId ? null : book.ctAnchors.B },
     }])),

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { openCalendarStops } from '../decisions.ts';
+import { forgetPlayer } from './deals.ts';
+import { endRest } from './staff.ts';
 import * as F from '../fmCareer.ts';
 import type { FmCareerState, TrainingBlock } from '../fmCareer.ts';
 import { advance, career, expectHealthy, noDiary, pass, patch, playWeek, quiet, setPlayers, stage, starters } from './testKit.ts';
@@ -140,6 +142,25 @@ describe('a folga prometida na agenda', () => {
     expect(F.getDiary(kept).log.some((n) => n.code === 'REST_OVER' && n.refId === promised.playerId)).toBe(true);
     expect(word(kept)).not.toHaveProperty('swapped');
     expectHealthy(kept);
+  });
+
+  it('o treino que o jogo pede não toma a folga prometida', () => {
+    const studied = F.studyRival(answer(monday, 'REST'));
+    const rests = kinds(studied).filter((k) => k === 'DESCANSO').length;
+    const packed = [0, 1, 2, 3, 4].reduce((s, day) => (kinds(s)[day] === 'DESCANSO' ? s : F.setTrainingBlock(s, day, { kind: 'BOOTCAMP' })), studied);
+    // De segunda a sexta, a cada dia que passa: o pedido usa treino, nunca a folga.
+    for (const day of [0, 1, 2, 3, 4] as const) {
+      const asked = F.trainAsked({ ...packed, diary: { ...F.getDiary(packed), day } });
+      expect([day, kinds(asked).filter((k) => k === 'DESCANSO').length]).toEqual([day, rests]);
+    }
+  });
+
+  it('o treino guardado volta mesmo se o rival da scrim virou o próximo jogo, e sem quem saiu do elenco', () => {
+    const [scrim, solo] = [{ kind: 'SCRIM' as const, opponentId: 'faze' }, { kind: 'AIM_DM' as const, playerId: starters(monday)[1].id }];
+    const swapped = (s: FmCareerState, block: TrainingBlock) => patch(s, { promises: F.getDepth(s).promises.map((p) => (p.id === promised.id ? { ...p, status: 'CUMPRIDA' as const, swapped: [{ day: 3, block }] } : p)) });
+    const rested = F.setTrainingBlock(monday, 3, { kind: 'DESCANSO' });
+    expect(F.getWeeklySchedule(endRest({ ...swapped(rested, scrim), nextOpponentId: 'faze' })).blocks[3]).toEqual(scrim);
+    expect(F.getWeeklySchedule(endRest(forgetPlayer(swapped(rested, solo), solo.playerId))).blocks[3]).toEqual({ kind: 'AIM_DM' });
   });
 
   it('o dia que a pessoa mudou depois fica como ela deixou', () => {

@@ -82,6 +82,23 @@ describe('vício', () => {
     for (const club of s.clubs) {
       const flipped = { ...club, mapWinrates: Object.fromEntries(MAP_IDS.map((id) => [id, 110 - club.mapWinrates[id]])) as typeof club.mapWinrates };
       expect(F.getHiddenVices(flipped, 1).map((v) => v.mapId)).toEqual(F.getHiddenVices(club, 1).map((v) => v.mapId));
+      // Clube criado não está na base, e também não muda de vício.
+      expect(F.getHiddenVices({ ...flipped, id: 'minha-org' }, 1).map((v) => v.mapId)).toEqual(F.getHiddenVices({ ...club, id: 'minha-org' }, 1).map((v) => v.mapId));
+    }
+  });
+
+  it('corrigir rende o que a tela diz, para no teto e nunca derruba o mapa', () => {
+    const s = career('furia');
+    const vice = F.getHiddenVices(F.getUserClub(s), s.season).find((v) => v.mapId)!;
+    const at = (rate: number): FmCareerState => ({
+      ...s, demoRoom: { ...s.demoRoom, revealed: [vice.id] },
+      clubs: s.clubs.map((c) => (c.id === s.userClubId ? { ...c, mapWinrates: { ...c.mapWinrates, [vice.mapId!]: rate } } : c)),
+    });
+    for (const [rate, gain] of [[60, 4], [86, 2], [88, 0], [90, 0]]) {
+      const fixed = F.correctOwnVice(at(rate), vice.id);
+      expect([rate, F.fixGain(at(rate), vice), F.getUserClub(fixed).mapWinrates[vice.mapId!]]).toEqual([rate, gain, rate + gain]);
+      // Sem ganho, a sessão não é gasta.
+      expect(F.demoSessionsLeft(fixed)).toBe(F.demoSessionsLeft(at(rate)) - Number(gain > 0));
     }
   });
 });

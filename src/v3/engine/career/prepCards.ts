@@ -12,11 +12,11 @@ import { bookValues, getMapPlaybook, hasStudied } from './depth/playbook.ts';
 import { canRunSchedule, getStaffAttributes, getWeeklySchedule } from './depth/staff.ts';
 import type { AntiEcoProtocol, CtSetup, PistolProtocol, TrainingBlock, TrainingBlockKind, TrSetup } from './depth/types.ts';
 import { firstDayOf, getDiary, trainedDays, withDiary } from './diary.ts';
-import { isPlanReady, planFocus, TOPIC_BLOCK } from './review.ts';
+import { ANSWER_SHARE, isPlanReady, planFocus, TOPIC_BLOCK } from './review.ts';
 import { absWeek, startersOf } from './shared.ts';
 import { storyCards } from './story/effects.ts';
 import { resolveFmSidePlan } from './tactics.ts';
-import type { AntiStratOption, FmCareerState, HiddenVice, MapZone, ViceKind } from './types.ts';
+import type { AntiStratOption, FmCareerState, FmWorkAnswer, HiddenVice, MapZone, ViceKind } from './types.ts';
 
 /** A ficha com o dia da carreira em que a pessoa decidiu. A partida devolve a mesma lista com os rounds em que valeu. */
 export interface WeekCard extends PrepCard { day?: number }
@@ -266,6 +266,9 @@ const FOCUS_NAME: Record<MatchTopic, string> = {
   RETAKE: 'Foco: retomada', POSTPLANT: 'Foco: pós-plant', EXECUTE: 'Foco: entrada no bomb', SITE_A: 'Foco: defesa do A', SITE_B: 'Foco: defesa do B',
   OPENING: 'Foco: primeiro duelo', TRADES: 'Foco: troca de abates', ANTI_ECO: 'Foco: jogo contra eco',
 };
+
+/** O que cada resposta de domingo leva para o próximo jogo, em pontos nos rounds daquele assunto. */
+export const workPp = (topic: MatchTopic, answer: FmWorkAnswer): number => round1(worth(topic, WORK * ANSWER_SHARE[answer]));
 
 function workCard(state: FmCareerState, mapId: MapId): WeekCard[] {
   const focus = planFocus(state, mapId);

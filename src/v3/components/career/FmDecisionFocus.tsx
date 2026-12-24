@@ -87,7 +87,7 @@ export default function FmDecisionFocus({ s, set, stops, stop, halted }: Props) 
         {ref?.kind === "SEASON" && s.seasonReview && <SeasonBalance s={s} r={s.seasonReview} />}
       </div>
       {ref?.kind === "REVIEW" && s.workPlan && s.workPlan.topic !== ref.topic && <p className="fm-note">{t("work.replaces", { topic: t(TOPIC_NAME[s.workPlan.topic]) })}</p>}
-      <div className="fm-choices">
+      <div className="fm-choices" data-fm-answers>
         {stop.kind === "LINEUP" && (
           <button className="fm-choice" onClick={() => set(filled)}>
             <span>{t("fm.choice.fill")}</span>

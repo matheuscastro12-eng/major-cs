@@ -24,6 +24,8 @@ export const stageSize = (st: Pick<FmStageView, "size" | "advance">) =>
 
 export const recordOf = (g: { wins: number; losses: number }) => `${g.wins}–${g.losses}`;
 
+/** No meio da frase, "Eliminação" sozinho parece o fim da campanha. */
+const GROUP_GAME: Partial<Record<FmRound, TranslationKey>> = { WINNERS: "cup.out.winners", ELIM: "cup.out.elim", DECIDER: "cup.out.decider" };
 export function stakeText(o: FixtureOutcome): string {
   switch (o.kind) {
     case "TITLE":
@@ -32,8 +34,10 @@ export function stakeText(o: FixtureOutcome): string {
       return t("cup.out.qualified");
     case "OUT":
       return t("cup.out.out");
-    case "ROUND":
-      return roundName(o.round);
+    case "ROUND": {
+      const game = GROUP_GAME[o.round];
+      return game ? t(game) : roundName(o.round);
+    }
     case "RECORD":
       return t("cup.out.record", { record: recordOf(o) });
   }

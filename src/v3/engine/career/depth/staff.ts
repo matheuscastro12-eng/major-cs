@@ -257,6 +257,10 @@ export function grantRest(state: FmCareerState): FmCareerState {
   return duty.swap.reduce((s, day) => setTrainingBlock(s, day, { kind: 'DESCANSO' }), next);
 }
 
+/** Devolve o bloco como estava. Rival que virou o próximo adversário não impede: a parada de treino pergunta na hora. */
+const putBack = (state: FmCareerState, day: number, block: TrainingBlock): FmCareerState =>
+  withDepth(state, { schedule: { ...getWeeklySchedule(state), blocks: getWeeklySchedule(state).blocks.map((b, i) => (i === day ? { ...block } : b)) as WeekBlocks } });
+
 /** Ninguém mais espera folga: os treinos que tinham saído voltam, onde a agenda não mudou depois. */
 export function endRest(state: FmCareerState): FmCareerState {
   const over = getDepth(state).promises.filter((p) => p.swapped);
@@ -268,7 +272,7 @@ export function endRest(state: FmCareerState): FmCareerState {
       return done;
     }),
   });
-  return over.reduce((s, p) => addNote(p.swapped!.reduce((x, { day, block }) => (getWeeklySchedule(x).blocks[day].kind === 'DESCANSO' ? setTrainingBlock(x, day, block) : x), s), { code: 'REST_OVER', refId: p.playerId }), next);
+  return over.reduce((s, p) => addNote(p.swapped!.reduce((x, { day, block }) => (getWeeklySchedule(x).blocks[day].kind === 'DESCANSO' ? putBack(x, day, block) : x), s), { code: 'REST_OVER', refId: p.playerId }), next);
 }
 
 /** Marca uma scrim contra um clube real. */

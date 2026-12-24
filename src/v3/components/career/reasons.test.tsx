@@ -41,7 +41,7 @@ describe("o botão diz o que rende", () => {
         [t("training.focusShare", { nick, focus: F.FOCUS_SHARE.focus, others: decimal(F.FOCUS_SHARE.others, 1) }), <StaffSchedulePanel s={sworn} set={noop} />],
         [t("training.wordSessions", { nick, have: 0, need: duty.promise.target, week: weekOf(duty.promise.deadlineAbsWeek), booked: duty.booked }), <StaffSchedulePanel s={sworn} set={noop} />],
         [t("mkt.trialOn", { week: weekOf(F.absWeek(s0) + F.TRIAL_WEEKS) }), <Dossier s={trial} set={noop} player={target} club={null} />],
-        [t(vice.mapId ? "demo.fixMap" : "demo.fixAll", { gain: F.FIX_GAIN, map: vice.mapId ? mapName(vice.mapId) : "", fatigue: F.FIX_FATIGUE }), <DemoRoomPanel s={vices} set={noop} />],
+        [t(vice.mapId ? "demo.fixMap" : "demo.fixAll", { gain: F.fixGain(vices, vice), map: vice.mapId ? mapName(vice.mapId) : "", fatigue: F.FIX_FATIGUE }), <DemoRoomPanel s={vices} set={noop} />],
         [t("deals.loanOdds"), <Deals s={s0} set={noop} />],
       ];
       for (const [text, page] of pages) {

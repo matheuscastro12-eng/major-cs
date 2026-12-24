@@ -49,8 +49,9 @@ export function getHiddenVices(club: RealClub, season: number): HiddenVice[] {
     IGL: nickOf('IGL'), AWP: nickOf('AWP'), ENTRY: nickOf('ENTRY'), LURKER: nickOf('LURKER'), ANCHOR: nickOf('ANCHOR'),
   };
   // Vício de mapa aparece onde o time sempre jogou. O domínio muda toda semana, e o vício não pode mudar de mapa com ele.
-  const { mapWinrates } = REAL_CLUBS.find((c) => c.id === club.id) ?? club;
-  const maps = [...MAP_IDS].sort((a, b) => mapWinrates[b] - mapWinrates[a]).slice(0, 4);
+  const past = REAL_CLUBS.find((c) => c.id === club.id)?.mapWinrates;
+  // Clube criado não tem passado: o sorteio da temporada escolhe.
+  const maps = (past ? [...MAP_IDS].sort((a, b) => past[b] - past[a]) : shuffle(makeRng(hashSeed(`${club.id}-mapas-${season}`)), [...MAP_IDS])).slice(0, 4);
   const bound = shuffle(rng, VICES.filter((v) => v.mapBound)).slice(0, 2);
   const free = shuffle(rng, VICES.filter((v) => !v.mapBound)).slice(0, VICES_PER_CLUB - bound.length);
   return [...bound, ...free].map((spec): HiddenVice => {
@@ -118,18 +119,25 @@ export function getActiveCounter(state: FmCareerState, opponentId: string, mapId
 
 /** O que corrigir um vício rende, no mapa dele ou nos três fundamentos, e o que cansa. */
 export const FIX_GAIN = 4, FIX_FATIGUE = 4;
+/** Domínio de mapa que uma tarde de demo alcança. Dali para cima, só jogando. */
+const FIX_CAP = 88;
+/** O que corrigir este vício rende hoje: num mapa que já passou do teto, nada. */
+export const fixGain = (state: FmCareerState, { mapId }: Pick<HiddenVice, 'mapId'>): number =>
+  (mapId ? Math.max(0, Math.min(FIX_GAIN, FIX_CAP - getUserClub(state).mapWinrates[mapId])) : FIX_GAIN);
 /** Corrige um vício do próprio time. Custa a sessão da semana e perna; rende no mapa ou nos fundamentos. */
 export function correctOwnVice(state: FmCareerState, viceId: string): FmCareerState {
   const vice = getRevealedVices(state, 'PROPRIO').find((v) => v.id === viceId);
   if (!vice || state.demoRoom.corrected.includes(viceId) || demoSessionsLeft(state) <= 0) return state;
+  const gain = fixGain(state, vice);
+  if (!gain) return state;
   const { mapId } = vice;
   let next: FmCareerState = { ...state, demoRoom: { ...spendDemoSession(state), corrected: [viceId, ...state.demoRoom.corrected].slice(0, 40) } };
   next = updateUserPlayers(next, (p) => ({ ...p, fatigue: clamp(p.fatigue + FIX_FATIGUE, 0, 100) }));
   if (mapId) {
-    next = updateClub(next, next.userClubId, (c) => ({ ...c, mapWinrates: { ...c.mapWinrates, [mapId]: Math.min(88, c.mapWinrates[mapId] + FIX_GAIN) } }));
+    next = updateClub(next, next.userClubId, (c) => ({ ...c, mapWinrates: { ...c.mapWinrates, [mapId]: c.mapWinrates[mapId] + gain } }));
   } else {
     const p = next.weeklyPlan.proficiency;
-    const up = (v: number) => Math.min(100, v + FIX_GAIN);
+    const up = (v: number) => Math.min(100, v + gain);
     next = { ...next, weeklyPlan: { ...next.weeklyPlan, proficiency: { utility: up(p.utility), retake: up(p.retake), antiEco: up(p.antiEco) } } };
   }
   return pushNews(next, { category: 'Equipe', title: `Vício corrigido: ${vice.title}`, body: 'Uma tarde de demo, uma discussão boa e um buraco a menos.' });

@@ -50,16 +50,18 @@ function OwnVices({ s, set, left }: Props & { left: number }) {
       </button>
       <div className="grid">
         {mine.map((v) => {
-          const fixed = s.demoRoom.corrected.includes(v.id);
+          const fixed = s.demoRoom.corrected.includes(v.id),
+            gain = F.fixGain(s, v),
+            map = v.mapId ? mapName(v.mapId) : "";
           return (
             <Vice key={v.id} v={v}>
               <button
-                disabled={fixed || !left}
+                disabled={fixed || !left || !gain}
                 onClick={() => set(F.correctOwnVice(s, v.id))}
               >
                 {fixed ? t("demo.corrigido") : left ? t("demo.corrigirUsa1Sessao") : t("demo.corrigirNaProximaSemana")}
               </button>
-              {!fixed && <small>{t(v.mapId ? "demo.fixMap" : "demo.fixAll", { gain: F.FIX_GAIN, map: v.mapId ? mapName(v.mapId) : "", fatigue: F.FIX_FATIGUE })}</small>}
+              {!fixed && <small>{gain ? t(v.mapId ? "demo.fixMap" : "demo.fixAll", { gain, map, fatigue: F.FIX_FATIGUE }) : t("demo.fixFull", { map })}</small>}
             </Vice>
           );
         })}

@@ -72,7 +72,7 @@ export default function StoryReader({ s, set, m, letter, top, foot }: Props) {
         {options.length > 0 && (
           <div className="st-ask" role="group" aria-labelledby="st-ask">
             <h3 id="st-ask">{t("story.ui.answer")}</h3>
-            <ul>
+            <ul data-fm-answers>
               {options.map((o) => (
                 <Option key={o.id} s={s} option={o} quote={choiceText(letter, o.id, letter.params)}
                   groups={withBroken(deedGroups(o.choice.deeds, names, o.choice.next, o.fates), o.breaks.map((p) => p.playerNick), t)} onPick={() => choose(o.id)} />

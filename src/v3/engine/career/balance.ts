@@ -85,8 +85,11 @@ export function entryBar(state: FmCareerState, t: Tournament): EntryBar | null {
 /** O evento que o clube jogaria naquela semana com o ranking de hoje. */
 export function likelyEvent(state: FmCareerState, week: number): Tournament | null {
   const { region, vrsRank, tier } = getUserClub(state);
+  // O convite do corte vale mesmo que o ranking caia depois.
+  const major = getCalendarWeek(week).tournaments.find((t) => t.kind === 'MAJOR' && t.majorStage !== 'LEGENDS');
+  if (major && entryBar(state, major) === null) return major;
   return getEligibleTournamentsForClub(tier, vrsRank, week, state.careerMode === 'BRASIL_MAJOR', region)
-    .find((t) => t.kind !== 'PAUSA' && !t.opensAt && t.majorStage !== 'LEGENDS' && (t.kind !== 'MAJOR' || entryBar(state, t) === null)) ?? null;
+    .find((t) => t.kind !== 'PAUSA' && t.kind !== 'MAJOR' && !t.opensAt) ?? null;
 }
 
 /** A próxima posição do ranking que abre eventos novos, e quais são. null para quem já entra em todos. */

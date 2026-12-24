@@ -87,6 +87,29 @@ describe('corte do Major', () => {
   });
 });
 
+describe('convite e prêmio do Major', () => {
+  const start = SEASON_CALENDAR.find((w) => w.tournaments.some((t) => t.kind === 'MAJOR'))!,
+    major = start.tournaments.find((t) => t.kind === 'MAJOR')!;
+
+  it('quem foi convidado joga o Major mesmo que caia no ranking', () => {
+    const s = { ...atRank(career('furia'), MAJOR_FIELD + 1), majorInvites: { cycle: major.majorCycle!, clubIds: ['furia'] } };
+    expect(F.likelyEvent(s, start.week)?.id).toBe(major.id);
+    expect(getActiveTournamentForWeek({ ...s, week: start.week })?.id).toBe(major.id);
+    // Sem o convite, a mesma posição fica fora.
+    expect(F.likelyEvent({ ...s, majorInvites: { ...s.majorInvites, clubIds: [] } }, start.week)?.kind).not.toBe('MAJOR');
+  });
+
+  it('o caixa recebe o que a tabela mostra, até quando ela mostra nada', () => {
+    const cut = SEASON_CALENDAR.find((w) => w.cutFor === major.majorCycle)!.week,
+      eve = advance(career('redcanids'), cut - 1),
+      points = eve.clubs.find((c) => c.vrsRank === MAJOR_FIELD - 1)!.vrsPoints - 1,
+      inside = advance({ ...eve, clubs: eve.clubs.map((c) => (c.id === 'redcanids' ? { ...c, vrsPoints: points } : c)) }, start.week - cut),
+      [last] = playWeek(quiet(inside), false).matchHistory;
+    expect(last).toMatchObject({ tournamentName: major.name, place: [25, 32], prizeK: 0 });
+    expect(F.clubPrizeK(major, last.place!)).toBe(0);
+  });
+});
+
 describe('domingo', () => {
   /** Sábado jogado sem nada fora do normal, e domingo aberto. */
   const sunday = (won: boolean) => {

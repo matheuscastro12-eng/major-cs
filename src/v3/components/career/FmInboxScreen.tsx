@@ -408,7 +408,7 @@ function Reader({
         )}
       </div>
       <div className="fm-reader-actions">
-        <div className="fm-choices">
+        <div className="fm-choices" data-fm-answers>
           {open &&
             m.choices.map((c) => (
               <button

@@ -250,6 +250,9 @@ export function boardFixText(s: F.FmCareerState, topic: MatchTopic, mapId: MapId
   ].filter(Boolean).join(" · ");
 }
 
+/** "+6,3 contra eco": a mesma ficha que aparece no próximo jogo. */
+const workGain = (topic: MatchTopic, answer: F.FmWorkAnswer): string => `${signed(F.workPp(topic, answer))} ${t(`prep.when.${topic}` as const)}`;
+
 export function choiceLabel(s: F.FmCareerState, ref: DecisionRef, choice: DecisionChoice, day: string): string {
   if (ref.kind === "REVIEW" && choice !== "SKIP")
     return answerLabel(s, ref.topic, choice === "TALK" ? "TALK" : choice === "REBOARD" ? "BOARD" : "DRILL", F.drillDays(s), F.topicMatch(s, ref.topic)!.mapId, ref.playerId);
@@ -293,8 +296,9 @@ export function choiceLabel(s: F.FmCareerState, ref: DecisionRef, choice: Decisi
 
 /** O que a escolha custa, em letra menor. Só onde o rótulo não diz tudo. */
 export function choiceNote(s: F.FmCareerState, ref: DecisionRef, choice: DecisionChoice): string {
-  if (ref.kind === "REVIEW" && choice === "REBOARD") return boardFixText(s, ref.topic, F.topicMatch(s, ref.topic)!.mapId);
-  if (ref.kind === "REVIEW" && choice === "TALK") return t("work.talkNote", { share: Math.round(F.ANSWER_SHARE.TALK * 100), bond: signed(F.TALK_BOND) });
+  if (ref.kind === "REVIEW" && choice === "DRILL") return workGain(ref.topic, "DRILL");
+  if (ref.kind === "REVIEW" && choice === "REBOARD") return `${boardFixText(s, ref.topic, F.topicMatch(s, ref.topic)!.mapId)} · ${workGain(ref.topic, "BOARD")}`;
+  if (ref.kind === "REVIEW" && choice === "TALK") return t("work.talkNote", { gain: workGain(ref.topic, "TALK"), bond: signed(F.TALK_BOND) });
   const duty = ref.kind === "REST" ? F.restDuty(s) : null;
   if (!duty) return "";
   const { promise, swap } = duty,

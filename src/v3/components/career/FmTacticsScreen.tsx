@@ -646,7 +646,7 @@ function Training({
       </button>
       <small className="fm-note">
         {t("tactics.bootcampRende", {
-          maps: F.BOOTCAMP_GAIN.maps * F.BOOTCAMP_WEEKS, attributes: F.BOOTCAMP_GAIN.attributes * F.BOOTCAMP_WEEKS,
+          maps: F.BOOTCAMP_GAIN.maps * F.BOOTCAMP_WEEKS, cap: F.BOOTCAMP_CAP, attributes: F.BOOTCAMP_GAIN.attributes * F.BOOTCAMP_WEEKS,
           chemistry: F.BOOTCAMP_GAIN.chemistry * F.BOOTCAMP_WEEKS, fatigue: F.BOOTCAMP_GAIN.fatigue * F.BOOTCAMP_WEEKS,
         })}
       </small>

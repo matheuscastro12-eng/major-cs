@@ -83,7 +83,7 @@ export type { BoardReport, FinanceReport } from './board.ts';
 export { campaignOf, CLUB_PRIZE_SHARE, clubPrizeK, cutLine, entryBar, isTitle, likelyEvent, nextDoor, seasonMajors, seasonTitles, weekCampaigns, weekMoney } from './balance.ts';
 export type { CutLine, EntryBar, FmCampaign } from './balance.ts';
 export {
-  analyzeDemo, answerLeakedComms, clubMetaEdge, correctOwnVice, demoSessionsLeft, dismissLegacyStaff, getActiveCounter, FIX_FATIGUE, FIX_GAIN, IGNORED_COMMS,
+  analyzeDemo, answerLeakedComms, clubMetaEdge, correctOwnVice, demoSessionsLeft, dismissLegacyStaff, getActiveCounter, FIX_FATIGUE, fixGain, IGNORED_COMMS,
   getHiddenVices, getRevealedVices, hireLegacyStaff, LEGACY_CATALOG, legacyHireCostK, playerMetaDelta, prepareCounter, rankMetaRoles,
 } from './depthMechanics.ts';
 export {
@@ -93,14 +93,14 @@ export {
 export * from './depth/index.ts';
 export { chancePoints } from './chance.ts';
 export type { ChancePart, MatchChance } from './chance.ts';
-export { BLOCK_SHARPENS, cardShare, analystEdge, careerPrep, chooseAnswer, chosenAnswer, duoAverage, rivalAnswers, rivalAsk, rivalHabits, rivalStyle, SHARP_FROM, sharpnessOf, styleCards, STYLE_HOLD, weekDrills } from './prepCards.ts';
+export { BLOCK_SHARPENS, cardShare, analystEdge, careerPrep, chooseAnswer, chosenAnswer, duoAverage, rivalAnswers, rivalAsk, rivalHabits, rivalStyle, SHARP_FROM, sharpnessOf, styleCards, STYLE_HOLD, weekDrills, workPp } from './prepCards.ts';
 export type { RivalAnswer, WeekCard, WeekDrill } from './prepCards.ts';
 export { FEW_CASES, mergeReceipts, receiptVerdict, weekReceipts } from './receipts.ts';
 export type { ReceiptVerdict } from './receipts.ts';
 export { prepMoves, TIRED, trainAsked } from './moves.ts';
 export type { PrepMove } from './moves.ts';
 export type { BoardFix } from './review.ts';
-export { ANSWER_SHARE, boardFix, drillDays, dropWorkPlan, isPlanReady, MIN_TEST, openWorkPlan, planFocus, reviewPlayerId, TALK_BOND, TOPIC_BLOCK, topicMatch, weekCauses } from './review.ts';
+export { boardFix, drillDays, dropWorkPlan, isPlanReady, MIN_TEST, openWorkPlan, planFocus, reviewPlayerId, TALK_BOND, TOPIC_BLOCK, topicMatch, weekCauses } from './review.ts';
 export { fixtureKeyOf, getAdvanceStops, getDayContext, getDecisionChoices, getDeferredDecisions, isLineupValid, leaveSaleTable, resolveDecision, syncDecisions, trainingNeed } from './decisions.ts';
 export type { DecisionChoice, DecisionResult, FmDayContext, FmFixture, FmPhase, FmStop, FmStopKind } from './decisions.ts';
 export { absDay, CLOSING_DAY, DAYS_PER_WEEK, findDecision, getDiary, isPending, MATCH_DAY, trainedDays } from './diary.ts';
@@ -270,6 +270,8 @@ export function completeFmVeto(state: FmCareerState): FmCareerState {
 
 export const BOOTCAMP_COST_K = 45;
 export const BOOTCAMP_WEEKS = 2;
+/** Domínio que o bootcamp alcança. Mapa que já passou disso fica como está. */
+export const BOOTCAMP_CAP = 85;
 /** O que cada semana de bootcamp rende e cobra. */
 export const BOOTCAMP_GAIN = { maps: 2, attributes: 1, chemistry: 3, utility: 6, retake: 4, fatigue: 5 } as const;
 const BOOTCAMP_COOLDOWN_WEEKS = 8;
@@ -295,7 +297,7 @@ function advanceBootcamp(state: FmCareerState): FmCareerState {
   const { proficiency } = state.weeklyPlan;
   let next = updateClub(state, state.userClubId, (c) => ({
     ...c,
-    mapWinrates: Object.fromEntries(MAP_IDS.map((id) => [id, Math.min(85, c.mapWinrates[id] + BOOTCAMP_GAIN.maps)])) as Record<MapId, number>,
+    mapWinrates: Object.fromEntries(MAP_IDS.map((id) => [id, Math.max(c.mapWinrates[id], Math.min(BOOTCAMP_CAP, c.mapWinrates[id] + BOOTCAMP_GAIN.maps))])) as Record<MapId, number>,
     players: c.players.map((p) => ({
       ...p, fatigue: clamp(p.fatigue + BOOTCAMP_GAIN.fatigue, 0, 100),
       attributes: p.attributes.map((v, i) => (i === ATTR.UTILITARIO || i === ATTR.POSICIONAMENTO || i === ATTR.COMUNICACAO
@@ -403,7 +405,7 @@ function applyUserResult(state: FmCareerState, tournament: Tournament, opponent:
   const expected = vrsExpectation(user.vrsPoints - opponent.vrsPoints);
   const vrsDelta = Math.round(USER_VRS_K * tournament.vrsWeight * (Number(won) - expected));
   const isMajor = tournament.kind === 'MAJOR';
-  const prizeK = place ? Math.max(1, clubPrizeK(tournament, place)) : 0;
+  const prizeK = place ? clubPrizeK(tournament, place) : 0;
   const form: FormResult = won ? 'V' : 'D';
   const psychologist = staffLevel(state, 'PSICOLOGO');
   const rng = rngFor(state, `mapas-${outcome.id}`);
