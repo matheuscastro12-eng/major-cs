@@ -26,7 +26,7 @@ import { readRoundFacts } from '../src/v3/engine/matchCauses.ts';
 import { swapsBy } from '../src/v3/engine/overtime.ts';
 import { compact, diff } from '../src/v3/engine/ut/delta.ts';
 import {
-  buildOnlineResult, comparePlans, isBuyType, mirrorMatch, mirrorVeto, redactMatch, utClubInfo, utLineup, utTeamwork,
+  buildOnlineResult, chemistryCard, chemistryPp, comparePlans, isBuyType, mirrorMatch, mirrorVeto, redactMatch, utClubInfo, utLineup, utTeamwork,
 } from '../src/v3/engine/ut/pvp.ts';
 import { PROTOCOL, ROOM_CODE_PATTERN } from '../src/v3/engine/ut/protocol.ts';
 import { RoundTape, SeatTape } from '../src/v3/engine/ut/tapeWriter.ts';
@@ -141,7 +141,8 @@ class Room {
   addSeat(client, club, delta) {
     const seat = {
       ...club, client, delta, sent: null, sentSeq: 0, delivered: false, token: randomUUID(), graceMs: this.options.reconnectGraceMs, timeoutsLeft: this.options.timeoutsPerTeam,
-      decision: null, planId: null, style: 'PADRAO', comms: [], tape: null, behind: false, duel: null,
+      // draft é o que está marcado na tela: vale se o tempo acabar antes de ele confirmar.
+      decision: null, draft: null, planId: null, style: 'PADRAO', comms: [], tape: null, behind: false, duel: null, prep: [],
     };
     client.room = this;
     client.seat = seat;
@@ -187,6 +188,9 @@ class Room {
     this.meta = stagedMeta(this.veto.pickedMaps[0]);
     this.seats.forEach((seat, i) => { seat.tape = new SeatTape(i); });
     this.match = this.createMatch();
+    const [home, away] = this.seats;
+    const pp = chemistryPp(home.squad, away.squad, home, away);
+    if (pp) [home.prep, away.prep] = [[chemistryCard(pp)], [chemistryCard(0 - pp)]];
     this.beginFreeze();
   }
 
@@ -224,7 +228,7 @@ class Room {
     this.clockMs = this.options.freezeMs;
     this.afterSec = 0;
     const duels = this.seats.map((seat) => this.duelOf(seat));
-    this.seats.forEach((seat, i) => Object.assign(seat, { decision: null, planId: null, duel: duels[i] }));
+    this.seats.forEach((seat, i) => Object.assign(seat, { decision: null, draft: null, planId: null, duel: duels[i] }));
     this.sendAll((seat) => this.freezeMessage(seat));
     this.broadcast();
   }
@@ -256,10 +260,11 @@ class Room {
     const styles = {};
     for (const seat of this.seats) {
       const side = this.sideOf(seat, round);
-      seat.planId = seat.decision?.planId ?? null;
-      styles[side] = seat.style = seat.decision?.style ?? 'PADRAO';
-      // Quem não decidiu a tempo compra o completo, sem plano.
-      buy[side] = seat.decision?.buyType ?? 'FULL';
+      // Quem não confirmou a tempo joga com o que tinha marcado, e compra o completo.
+      const choice = seat.decision ?? seat.draft;
+      seat.planId = choice?.planId ?? null;
+      styles[side] = seat.style = choice?.style ?? 'PADRAO';
+      buy[side] = choice?.buyType ?? 'FULL';
     }
     const attacker = this.seats.find((s) => this.sideOf(s, round) === 'TR');
     const orders = { buy, trPlanId: attacker.planId, styles };
@@ -363,7 +368,7 @@ class Room {
 
   /** O que este jogador pode ver agora. light é a partida sem os quadros de replay, que não saem do servidor. */
   viewState(seat, light) {
-    const match = redactMatch(this.viewFor(seat, light), { planId: seat.planId, comms: seat.comms, sight: seat.tape.sight(this.meta.stage, this.match) });
+    const match = redactMatch(this.viewFor(seat, light), { planId: seat.planId, comms: seat.comms, sight: seat.tape.sight(this.meta.stage, this.match), prep: seat.prep });
     // O round que decide a partida também roda até o fim na tela: a taça só aparece depois dele.
     const over = this.phase === 'FINISHED';
     return {
@@ -795,13 +800,17 @@ export async function startUtMatchServer(port = Number(process.env.PORT ?? 8787)
       if (!room.veto.available.includes(mapId)) return ['NOT_ALLOWED', 'Este mapa já saiu.'];
       return room.ban(mapId);
     },
-    FREEZE_DECISION(room, seat, { round, buyType, planId = null, style = 'PADRAO' }) {
-      if (room.phase !== 'FREEZE' || round !== room.nextRound) return ['NOT_ALLOWED', 'O freeze-time deste round já acabou.'];
+    FREEZE_DECISION(room, seat, { round, buyType, planId = null, style = 'PADRAO', draft = false }) {
+      const late = room.phase !== 'FREEZE' || round !== room.nextRound;
+      // O rascunho sai a cada clique, sem ninguém esperar resposta: o que chega tarde não vira aviso na tela.
+      if (draft && (late || seat.decision)) return undefined;
+      if (late) return ['NOT_ALLOWED', 'O freeze-time deste round já acabou.'];
       if (seat.decision) return ['NOT_ALLOWED', 'Sua decisão já está trancada.'];
       if (!isBuyType(buyType) || (planId !== null && (typeof planId !== 'string' || !findPlan(room.match.mapId, planId)))) {
         return ['BAD_MESSAGE', 'Compra ou plano desconhecido.'];
       }
       if (!TEAM_STYLES.includes(style)) return ['BAD_MESSAGE', 'Forma de jogar desconhecida.'];
+      if (draft) return void (seat.draft = { buyType, planId, style });
       seat.decision = { buyType, planId, style };
       room.send(seat, { type: 'FREEZE_ACK', round, buyType, planId, style });
       return room.send(room.rival(seat), { type: 'OPPONENT_READY', round });

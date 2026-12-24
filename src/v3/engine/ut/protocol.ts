@@ -45,7 +45,8 @@ export type ClientMessage =
   /** O delta não encaixou no que o cliente tem: pede o estado inteiro. */
   | { type: 'RESYNC' }
   | { type: 'VETO_BAN'; mapId: MapId }
-  | { type: 'FREEZE_DECISION'; round: number; buyType: BuyType; planId: string | null; style?: TeamStyle }
+  /** draft: só o que está marcado na tela. Vale se o tempo acabar antes de o jogador confirmar, e não avisa o rival. */
+  | { type: 'FREEZE_DECISION'; round: number; buyType: BuyType; planId: string | null; style?: TeamStyle; draft?: boolean }
   /** wanted: o bomb que o CT quer reforçar ou deixar de isca. Sem ele, o time escolhe. */
   | { type: 'QUICK_CALL'; call: LiveQuickCall; wanted?: 'A' | 'B' }
   | { type: 'REQUEST_TIMEOUT' }

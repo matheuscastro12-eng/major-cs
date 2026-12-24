@@ -3,7 +3,10 @@ import { describe, expect, it } from 'vitest';
 import type { CallRecord, LiveMatchState, LiveUnit, PlayerRole, Side } from '../../types.ts';
 import { callLines } from '../callStory.ts';
 import { createLiveMatchFromLineups } from '../liveMatch.ts';
-import { mirrorMatch, redactMatch, utClubInfo } from './pvp.ts';
+import { prepViews } from '../prep.ts';
+import { addPairGames } from './chemistry.ts';
+import { chemistryCard, chemistryPp, mirrorMatch, redactMatch, utClubInfo } from './pvp.ts';
+import { createUtState, getActiveSquad } from './utEngine.ts';
 
 const ROLES: PlayerRole[] = ['IGL', 'AWP', 'ENTRY', 'LURKER', 'ANCHOR'];
 const line = (p: string) => ROLES.map((role, i) => ({ id: p + i, nick: p + i, role, skill: 85 }));
@@ -119,5 +122,25 @@ describe('o que cada jogador pode ler da partida', () => {
     expect(told('execute', { baitAt: 30 })).toEqual(['live.callBaiting', 'live.callGoing']);
     expect(told('execute', { arrivedAt: 19 })).toEqual(['live.callArrived']);
     expect(told('ended', { arrivedAt: 19, won: true })).toEqual(['live.callBit', 'live.callNoticed', 'live.callMet', 'live.callWon']);
+  });
+});
+
+describe('a química no PvP', () => {
+  const squad = (seed: number) => getActiveSquad(createUtState({ clubName: 'A', clubTag: 'A', seed }));
+
+  it('o que um lado ganha o outro perde, e jogar junto aumenta', () => {
+    const [mine, theirs] = [squad(1), squad(2)];
+    expect(chemistryPp(mine, theirs)).toBe(0 - chemistryPp(theirs, mine) + 0);
+    expect(chemistryPp(mine, mine)).toBe(0);
+    let pairGames: Record<string, number> = {};
+    for (let i = 0; i < 10; i++) pairGames = addPairGames(pairGames, mine);
+    expect(chemistryPp(mine, mine, { pairGames })).toBeGreaterThan(0);
+  });
+
+  it('aparece entre o que está valendo, só para o dono dela', () => {
+    const m = marked();
+    const seen = redactMatch(m, { ...none, prep: [chemistryCard(2.5)] });
+    expect(prepViews({ ...seen, activeCalloutLabel: null, coach: undefined }).map((v) => [v.id, v.pp, v.live])).toEqual([['chemistry', 2.5, true]]);
+    expect(redactMatch(mirrorMatch({ ...m, prep: [chemistryCard(9)] }, home), none).prep).toBeUndefined();
   });
 });

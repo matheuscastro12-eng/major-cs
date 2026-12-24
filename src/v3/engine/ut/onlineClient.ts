@@ -86,6 +86,8 @@ export interface UtOnlineClient {
   resume(session: OnlineSession): void;
   banMap(mapId: MapId): void;
   decideFreeze(round: number, buyType: BuyType, planId: string | null, style?: TeamStyle): void;
+  /** O que está marcado e ainda não foi confirmado. Vale se o tempo acabar. */
+  draftFreeze(round: number, planId: string | null, style: TeamStyle): void;
   /** wanted: o bomb que o CT quer reforçar ou deixar de isca. Sem ele, o time escolhe. */
   quickCall(call: LiveQuickCall, wanted?: 'A' | 'B'): void;
   requestTimeout(): void;
@@ -417,6 +419,7 @@ export function createUtOnlineClient(options: OnlineClientOptions): UtOnlineClie
     },
     banMap: (mapId) => send({ type: 'VETO_BAN', mapId }),
     decideFreeze: (round, buyType, planId, style) => send({ type: 'FREEZE_DECISION', round, buyType, planId, ...(style && { style }) }),
+    draftFreeze: (round, planId, style) => send({ type: 'FREEZE_DECISION', round, buyType: 'FULL', planId, style, draft: true }),
     quickCall: (call, wanted) => send({ type: 'QUICK_CALL', call, ...(wanted && { wanted }) }),
     requestTimeout: () => send({ type: 'REQUEST_TIMEOUT' }),
     resumeTimeout: (planId = null) => send({ type: 'RESUME_TIMEOUT', planId }),

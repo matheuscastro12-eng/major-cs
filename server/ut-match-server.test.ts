@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { TestContext } from 'vitest';
 import NodeSocket, { WebSocketServer } from 'ws';
+import { MAP_TACTICAL_PLANS } from '../src/v3/data/maps.ts';
 import { arenaElo, defenseCoins, faceitLevel, matchLines, runArenaMatch } from '../src/v3/engine/ut/arena.ts';
 import type { ArenaOpponent } from '../src/v3/engine/ut/arena.ts';
 import { createUtArenaClient } from '../src/v3/engine/ut/arenaClient.ts';
@@ -452,6 +453,28 @@ describe.concurrent('abuso', () => {
     const second = (m: { round: number }) => m.round === 2;
     expect((await b.next('FREEZE_START', second)).rivalStyle).toBe('AGRESSIVO');
     expect((await a.next('FREEZE_START', second)).rivalStyle).toBe('PADRAO');
+  }, 20_000);
+
+  it('o que estava marcado vale quando o tempo acaba, e o rival só sabe depois do round', async (t) => {
+    const { wire } = await boot(t, { freezeMs: 400 });
+    const [a, b] = [await wire(), await wire()];
+    a.send({ type: 'CREATE_ROOM', club: clubOf(1) });
+    const { roomCode } = await a.next('ROOM_CREATED');
+    b.send({ type: 'JOIN_ROOM', roomCode, club: clubOf(2) });
+    const [first] = await Promise.all([a.next('FREEZE_START'), b.next('FREEZE_START')]);
+    const [plan] = MAP_TACTICAL_PLANS[first.mapId];
+    a.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FULL', planId: null, style: 'AGRESSIVO', draft: true });
+    a.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FULL', planId: plan.id, style: 'LENTO', draft: true });
+    const second = (m: { round: number }) => m.round === 2;
+    const [mine, theirs] = [await a.next('FREEZE_START', second), await b.next('FREEZE_START', second)];
+    expect(mine.duel).toMatchObject({ round: 1, plan: { you: plan.id, opponent: null, pp: plan.winProbBonus }, style: { you: 'LENTO', opponent: 'PADRAO', pp: 0 } });
+    expect(theirs.duel).toMatchObject({ plan: { you: null, opponent: plan.id, pp: -plan.winProbBonus } });
+    // Rascunho atrasado não vira erro na tela, e nada disso avisou o rival antes da hora.
+    a.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'FULL', planId: plan.id, draft: true });
+    a.send({ type: 'PING' });
+    await a.next('PONG');
+    expect(a.log.some((m) => m.type === 'ERROR')).toBe(false);
+    expect(b.log.some((m) => m.type === 'OPPONENT_READY')).toBe(false);
   }, 20_000);
 
   it('comando fora de hora ou inventado é recusado sem mexer na partida', async (t) => {

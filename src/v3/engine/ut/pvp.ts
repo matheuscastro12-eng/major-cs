@@ -1,6 +1,6 @@
 // Regras do PvP que rodam no servidor. Puras e sem navegador, para o servidor e os testes usarem o mesmo código.
 import { MAP_IDS, findPlan } from '../../data/maps.ts';
-import type { BuyType, ClubInfo, LiveComm, LiveMatchState, LiveUnit, MapId, Side, TeamworkBonus, VetoState } from '../../types.ts';
+import type { BuyType, ClubInfo, LiveComm, LiveMatchState, LiveUnit, MapId, PrepCard, Side, TeamworkBonus, VetoState } from '../../types.ts';
 import { callInForce } from '../calls.ts';
 import { clamp } from '../career.ts';
 import { computeHltvPostMatchSummary, getOpponentScore, getPlanSite, getUserScore } from '../liveMatch.ts';
@@ -83,6 +83,16 @@ export const utTeamwork = (
   teamwork: lineupTeamwork(user, userContext, mapId), rivalTeamwork: lineupTeamwork(rival, rivalContext, mapId),
 });
 
+/** Quanto um ponto de força em cada carta rende por round, em pontos percentuais. Medido na engine com times iguais. */
+const SKILL_PP = 1.67;
+/** Quanto a química de um quinteto rende a mais que a do outro, em pontos percentuais por round. */
+export function chemistryPp(mine: UtCard[], theirs: UtCard[], myContext: ChemistryContext = {}, theirContext: ChemistryContext = {}): number {
+  const gap = computeCsChemistry(mine, myContext).boost - computeCsChemistry(theirs, theirContext).boost;
+  return Math.round(gap * SKILL_PP * 10) / 10 + 0;
+}
+/** A química na lista do que está valendo. A força dela já está em cada carta: a ficha só mostra, e por isso não soma nada no duelo. */
+export const chemistryCard = (pp: number): PrepCard => ({ id: 'chemistry', source: 'DUO', when: 'ALWAYS', pp, label: 'Química', logit: 0 });
+
 export function utClubInfo(id: string, name: string, tag: string, elo: number, primaryColor = '#C9A24B'): ClubInfo {
   return {
     id, name, tag, region: 'UT', vrsRank: 1, vrsPoints: elo, form: [], primaryColor, secondaryColor: '#12110D', accentColor: '#F2F0EA',
@@ -162,6 +172,8 @@ export interface SeatSecrets {
   comms: LiveComm[];
   /** Sem ela, não vê ninguém. */
   sight?: Sight;
+  /** O que vale a partida inteira para ele: a química. */
+  prep?: PrepCard[];
 }
 
 /** Quem recebe um campo da partida: os dois, só quem está daquele lado, ou ninguém. CUT passa por uma conta, em redactMatch. */
@@ -179,7 +191,7 @@ const READERS = {
   teamwork: 'ALL', rivalTeamwork: 'NEVER',
   units: 'CUT', killFeed: 'CUT', liveComms: 'CUT', activeSmokes: 'CUT', activeMolotov: 'CUT', activeTracers: 'CUT', contacts: 'CUT',
   activePlanId: 'CUT', activeCalloutLabel: 'CUT', tacticalBonus: 'CUT', quickCall: 'CUT', calls: 'CUT',
-  roundPhase: 'CUT', targetSite: 'CUT', defuseProgressSec: 'CUT', defuserId: 'CUT',
+  roundPhase: 'CUT', targetSite: 'CUT', defuseProgressSec: 'CUT', defuserId: 'CUT', prep: 'CUT',
   // O plano, a hora e a forma do ataque são de quem ataca; o desenho e a rotação da defesa, de quem defende.
   roundPlanId: 'TR', trStratLabel: 'TR', trShape: 'TR', executeAtClockSec: 'TR', plantProgressSec: 'TR', trSaving: 'TR', hushed: 'TR',
   ctSetupLabel: 'CT', ctRotated: 'CT', retakeAtC4Sec: 'CT', ctHunting: 'CT',
@@ -189,7 +201,7 @@ const READERS = {
   defuseHoldSec: 'NEVER', defuseTaps: 'NEVER', smokeTimerSec: 'NEVER', molotovTimerSec: 'NEVER', tracerTimerSec: 'NEVER', commSeq: 'NEVER',
   // Grandes demais, ou da carreira.
   replayFrame: 'NEVER', replayBuffer: 'NEVER', highlights: 'NEVER', feats: 'NEVER', minigameRounds: 'NEVER', solo: 'NEVER', coach: 'NEVER',
-  playbook: 'NEVER', board: 'NEVER', prep: 'NEVER', prepSeen: 'NEVER', rivalHabits: 'NEVER', rivalLean: 'NEVER', pauseRound: 'NEVER', pauses: 'NEVER',
+  playbook: 'NEVER', board: 'NEVER', prepSeen: 'NEVER', rivalHabits: 'NEVER', rivalLean: 'NEVER', pauseRound: 'NEVER', pauses: 'NEVER',
   antiStratBonus: 'NEVER', antiStratLabel: 'NEVER', psychologistLevel: 'NEVER', coachSpeechBonus: 'NEVER', coachSpeechRounds: 'NEVER',
   roundBonus: 'NEVER', lastSpeechRound: 'NEVER', lastSpeech: 'NEVER',
 } as const satisfies { [K in keyof Required<LiveMatchState>]: Reader };
@@ -223,7 +235,7 @@ const ownCalls = (view: LiveMatchState) => view.calls?.filter((c) => c.round ===
   .map((c) => (view.roundPhase === 'ended' ? c : { ...c, foesThen: 0, foesThere: null, testedAt: null, fooled: [], noticedAt: null }));
 
 /** O que um jogador pode saber. Recebe a partida já na perspectiva dele. */
-export function redactMatch(view: LiveMatchState, { planId, comms, sight = BLINDFOLD }: SeatSecrets): LiveMatchState {
+export function redactMatch(view: LiveMatchState, { planId, comms, sight = BLINDFOLD, prep }: SeatSecrets): LiveMatchState {
   const attacking = view.userSide === 'TR';
   const over = view.roundPhase === 'ended';
   const plan = findPlan(view.mapId, planId);
@@ -242,7 +254,7 @@ export function redactMatch(view: LiveMatchState, { planId, comms, sight = BLIND
     // A defesa só sabe que a execução saiu quando ela mesma já rodou.
     roundPhase: !attacking && view.roundPhase === 'execute' && !view.ctRotated ? 'setup' : view.roundPhase,
     targetSite: attacking || over || view.c4State !== 'carried' ? view.c4Site ?? view.targetSite : 'A',
-    defuseProgressSec: known ? view.defuseProgressSec : 0, defuserId: known ? view.defuserId : null,
+    defuseProgressSec: known ? view.defuseProgressSec : 0, defuserId: known ? view.defuserId : null, prep,
   };
   const shown: Record<string, unknown> = { ...BLANK, ...cut };
   for (const key of SHOWN[view.userSide]) shown[key] = view[key];
@@ -270,6 +282,8 @@ export function buildOnlineResult(
     eloDelta: eloDelta(me.elo, opponent.elo, won),
     // Desistir não paga nada; perder jogando paga por round vencido.
     coins: won ? 3500 : forfeit ? 0 : 900 + scoreYou * 90, points: won ? 30 : -12,
-    summary: view && !forfeit ? computeHltvPostMatchSummary(view) : null, highlights: view?.highlights ?? [],
+    summary: view && !forfeit ? computeHltvPostMatchSummary(view) : null,
+    // O registro do round fica no servidor: a tela já o recebeu ao vivo.
+    highlights: (view?.highlights ?? []).map((h) => ({ ...h, demo: undefined })),
   };
 }
