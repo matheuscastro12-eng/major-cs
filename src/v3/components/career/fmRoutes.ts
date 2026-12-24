@@ -91,6 +91,8 @@ export function stopHref(s: F.FmCareerState, stop: Pick<FmStop, "kind" | "ref">)
     case "TRIAL":
     case "TABLE":
       return fmHref("mercado", ref.sourceId);
+    case "MARKET":
+      return fmHref("inbox", ref.sourceId);
     case "COMMS":
       return fmHref("sala", ref.sourceId);
     case "PHONE":

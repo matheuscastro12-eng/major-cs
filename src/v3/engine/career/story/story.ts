@@ -4,14 +4,15 @@ import type { RealPlayer } from '../../../data/realTeams.ts';
 import { clamp } from '../../career.ts';
 import { shiftFans } from '../../hltv/hltvEngine.ts';
 import { addPledgedGoal, expectedRankNow, isSplitStart, splitDeadline, winsGoal } from '../board.ts';
-import { bringSaleOffer, saleBlocker } from '../depth/deals.ts';
+import { bringSaleOffer, isPaused, saleBlocker } from '../depth/deals.ts';
 import type { SaleBlocker } from '../depth/deals.ts';
 import { retirePlayer } from '../depthMechanics.ts';
 import { activePromises, breakWord, getInfluence, getPairChemistry, growPairs, pledge, PROMISE_TOLL } from '../depth/lockerRoom.ts';
 import { getMapPlaybook } from '../depth/playbook.ts';
 import { getDepth, hash01, pct, round1, withDepth } from '../depth/state.ts';
 import type { PlayerPromise } from '../depth/types.ts';
-import { absDay, firstDayOf, freeDays, getDiary, onCooldown, openDecision, setCooldown, trainedDays, wasShown, withDiary } from '../diary.ts';
+import { deskLock } from '../depth/window.ts';
+import { absDay, CLOSING_DAY, firstDayOf, freeDays, getDiary, onCooldown, openDecision, setCooldown, trainedDays, wasShown, withDiary } from '../diary.ts';
 import { negotiateContractRenewal } from '../market.ts';
 import { absWeek, benchOf, book, getUserClub, pushInbox, pushNews, rngFor, shiftBoard, startersOf, updateUserPlayers } from '../shared.ts';
 import { MAP_IDS } from '../../../data/maps.ts';
@@ -93,10 +94,13 @@ const brokenBy = (state: FmCareerState, arc: StoryArc, deeds: Deed[]): PlayerPro
   return down ? activePromises(state, down.id).filter((p) => p.kind === 'SEM_BANCO' || p.kind === 'TITULAR_FIXO' || p.kind === 'TITULAR_AWP') : [];
 });
 
-/** Resposta que promete uma venda só vale se a venda puder acontecer. null = pode. */
+/** Resposta que promete uma venda só vale se a venda puder acontecer, e a que renova, com a mesa aberta. null = pode. */
 const blockerOf = (state: FmCareerState, arc: StoryArc, deeds: Deed[]): SaleBlocker | null => {
+  if (deeds.some((d) => d.do === 'RENEW') && deskLock(state)) return 'CLOSED';
   const offer = deeds.find((d) => d.do === 'OFFER');
-  return offer ? saleBlocker(state, { playerId: arc.playerId, buyerId: offer.clubId, priceK: offer.priceK }) : null;
+  const blocker = offer ? saleBlocker(state, { playerId: arc.playerId, buyerId: offer.clubId, priceK: offer.priceK }) : null;
+  // Com um campeonato no meio, a proposta combinada chega depois dele.
+  return blocker !== 'LIVE' && isPaused(blocker) ? null : blocker;
 };
 
 export interface StoryOption {
@@ -411,9 +415,13 @@ const warn = (state: FmCareerState): FmCareerState => activeArcs(state).reduce((
   return patchArc(next, arc.id, { warned: true });
 }, state);
 
+/** Só se resolve com a mesa aberta: no meio de um campeonato ninguém puxa esse assunto, e a carta que já chegou espera. */
+const needsDesk = ({ kind }: Pick<StoryArc, 'kind'>) => kind === 'CONTRATO';
+
 /** Fim da semana, no calendário dela: carta sem resposta vale como resposta, e a relação esfria sem conversa. */
 export function closeStoryWeek(state: FmCareerState): FmCareerState {
-  const ignored = activeArcs(state).filter((a) => a.asked && a.scene);
+  const closed = !!deskLock(state, undefined, CLOSING_DAY);
+  const ignored = activeArcs(state).filter((a) => a.asked && a.scene && !(closed && needsDesk(a)));
   const next = ignored.reduce((s, a) => (canPlay(castOf(s, a)) ? reply(s, a, silentChoice(s, a), true) : leave(s, a)), state);
   if (absWeek(state) % 2) return next;
   const drift = Object.fromEntries(getUserClub(next).players.map((p) => [p.id, Math.sign(50 - bondOf(next, p.id))]).filter(([id]) => (id as string) in getDepth(next).bonds));
@@ -446,7 +454,7 @@ function leads(state: FmCareerState): Lead[] {
     const rival = rivalFor(starters, p);
     if (!p.loan && (p.overall >= weakest - 4 || (p.age <= 21 && p.potential >= rival.overall))) list.push({ kind: 'VAGA', playerId: p.id, otherId: rival.id, weight: personOf(p).nerve === 'BANCO' ? 3 : 2 });
   }
-  for (const p of club.players) if (!p.loan && p.contractMonths > 0 && p.contractMonths <= 6) list.push({ kind: 'CONTRATO', playerId: p.id, weight: p.contractMonths <= 3 ? 5 : 3 });
+  if (!deskLock(state)) for (const p of club.players) if (!p.loan && p.contractMonths > 0 && p.contractMonths <= 6) list.push({ kind: 'CONTRATO', playerId: p.id, weight: p.contractMonths <= 3 ? 5 : 3 });
   return [...list, ...unrest(state, starters), ...fatigue(state, starters), ...farewell(state), ...hot(state, starters)];
 }
 
@@ -549,7 +557,8 @@ export function tellStory(state: FmCareerState): FmCareerState {
   // Semana que já teve conversa nova não ganha outra, mesmo a primeira, em que o diário nasce depois das cartas.
   if (onCooldown(state, 'story') || getDepth(state).arcs.some((a) => a.openedAbsWeek === now)) return state;
   let next = state;
-  for (const arc of activeArcs(state).filter((a) => a.scene && !a.asked && a.dueAbsWeek <= now).sort((a, b) => a.dueAbsWeek - b.dueAbsWeek)) {
+  const closed = !!deskLock(state);
+  for (const arc of activeArcs(state).filter((a) => a.scene && !a.asked && a.dueAbsWeek <= now && !(closed && needsDesk(a))).sort((a, b) => a.dueAbsWeek - b.dueAbsWeek)) {
     next = askScene(next, arc);
     const asked = getDepth(next).arcs.find((a) => a.id === arc.id)?.asked;
     if (asked) return stopFor(next, asked);

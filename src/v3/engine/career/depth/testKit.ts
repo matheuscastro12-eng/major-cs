@@ -107,8 +107,10 @@ export function pass(s: FmCareerState): FmCareerState {
   throw new Error('dia sem saída');
 }
 
+/** Sem o que é do dia: o diário e a marca do mercado fechado. */
 export function noDiary(s: FmCareerState): FmCareerState {
-  const copy = { ...s };
+  const copy = { ...s, depth: { ...getDepth(s) } };
   delete copy.diary;
+  delete copy.depth.desk;
   return copy;
 }

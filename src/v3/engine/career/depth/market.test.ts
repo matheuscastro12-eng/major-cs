@@ -31,10 +31,13 @@ describe('teste de duas semanas', () => {
     const settled = rivals.flatMap((c) => c.players).find((p) => p.isStarter && p.contractMonths > 6)!;
     const reserve = rivals.flatMap((c) => c.players).find((p) => !p.isStarter && p.overall < 78)!;
     expect(F.canTrial(s, settled.id)).toBe(false);
-    const done = advance(F.startPlayerTrial(s, reserve.id), 2);
-    const [trial] = F.getDepth(done).trials;
+    const tried = advance(F.startPlayerTrial(s, reserve.id), 2);
+    const [trial] = F.getDepth(tried).trials;
     expect(trial.status).toBe('CONCLUIDO');
-    const signed = F.resolvePlayerTrial(done, trial.id, { action: 'ASSINAR', salaryK: 60, months: 24 });
+    const sign = (x: typeof s) => F.resolvePlayerTrial(x, trial.id, { action: 'ASSINAR', salaryK: 60, months: 24 });
+    // É a semana dos playoffs, e nós seguimos vivos: o contrato espera, o resultado do teste não se perde.
+    expect([F.deskLock(tried) !== null, sign(tried)]).toEqual([true, tried]);
+    const signed = sign(advance(tried));
     expect(F.getUserClub(signed).players.map((p) => p.id)).toContain(reserve.id);
     expectHealthy(signed);
   });

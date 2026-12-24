@@ -180,7 +180,7 @@ function caller({ state, self }: Cast) {
 }
 /** A proposta que o clube manda se o técnico liberar. */
 function call({ state, arc }: Cast): Deed {
-  const when = offerDelay(state);
+  const when = offerDelay(state, String(arc.facts.clubId));
   return { do: 'OFFER', who: 'SELF', clubId: String(arc.facts.clubId), priceK: Number(arc.facts.priceK), ...(when && { when }) };
 }
 /** Para cobrir, o clube paga acima do pedido. */

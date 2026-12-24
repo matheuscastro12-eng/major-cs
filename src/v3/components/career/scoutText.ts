@@ -11,6 +11,7 @@ export function orderText(s: F.FmCareerState, order: ScoutOrder, short = false):
     cost = moneyK(F.focusCostK(s)),
     block = F.orderBlocker(s, order);
   if (block === "BUSY") return t("scout.block.BUSY", { nick: s.academy.find((p) => p.id === focus?.prospectId)?.nick ?? "", weeks: focus?.weeksLeft ?? 0 });
+  if (block === "CLOSED") return t("fm.reason.closed");
   if (block) return t(`scout.block.${block}`, { cost });
   switch (order.do) {
     case "KEEP":
