@@ -6856,6 +6856,18 @@ header .venuePicker span {
   border-top: 1px solid var(--line);
   font: 500 14px/20px var(--sans);
 }
+/* A linha inteira abre o time ou o jogador. */
+.fm-ranks li:has(a) {
+  position: relative;
+}
+.fm-ranks li a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.fm-ranks li:has(a:hover) {
+  background: var(--raised);
+}
 .fm-ranks li > span:first-child {
   color: var(--gray);
 }

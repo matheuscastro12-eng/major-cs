@@ -32,6 +32,6 @@ export const OVER: Over = {
   "carreira/staff": "away",
   "carreira/sala": "away",
   "carreira/calendario": "away",
-  // O celular não é seção do portal: abre na mão de quem pediu.
-  "carreira/hltv": (id) => (/^celular(\/|$)/.test(id) ? "only" : null),
+  // O celular não é seção do portal: abre na mão de quem pediu. O que o portal conta abre por cima do jogo e, dentro dele, é página.
+  "carreira/hltv": (id) => (/^celular(\/|$)/.test(id) ? "only" : /^(noticia|partida|time|jogador)\/./.test(id) ? "away" : null),
 };

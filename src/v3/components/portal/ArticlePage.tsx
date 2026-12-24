@@ -47,7 +47,7 @@ export default function ArticlePage({ world, base, id }: { world: PortalWorld; b
         <div className="hl-field" style={fieldColor(world, clubId)}>
           <div className="hl-lead-text">
             {fact && <Fact fact={fact} clubs={world.clubs} />}
-            <h1>{td(a.headline)}</h1>
+            <h1 data-fm-focus tabIndex={-1}>{td(a.headline)}</h1>
           </div>
           <StoryArt a={a} star={star} clubId={clubId} world={world} base={base} desk={desk} eager />
         </div>

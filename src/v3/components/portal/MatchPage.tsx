@@ -62,9 +62,9 @@ function LineUps({ m, world, base }: Page & { m: PortalMatch }) {
     season = fives.flat().every(({ numbers }) => numbers.basis === "TEMPORADA");
   return (
     <Block title={t(m.status === "FIM" ? "hltv.squadsNow" : "hltv.lineups")} note={t(season ? "hltv.seasonRating" : "ut.rating")}>
-      <div className="hl-two">
+      <div className="hl-two hl-fives">
         {fives.map((five, i) => (
-          <ol className="hl-list hl-lineup" key={m.sides[i].clubId}>
+          <ol className="hl-list hl-lineup" key={m.sides[i].clubId} aria-label={m.sides[i].name}>
             {five.map(({ player: p, numbers: n }) => (
               <li key={p.id}>
                 <Go href={pageHref(base, "jogador", p.id)}>

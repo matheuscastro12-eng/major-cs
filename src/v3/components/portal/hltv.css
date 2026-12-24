@@ -148,7 +148,7 @@
 .hl .hl-fact em { font-style: normal; color: var(--muted); }
 .hl .hl-field .hl-fact em, .hl .hl-field .hl-fact [data-lost] { color: #b9c6d8; }
 .hl .hl-fact [data-lost] { color: var(--muted); }
-.hl .hl-fact svg:not(.crest) { flex: none; }
+.hl .hl-fact svg:not(.crest) { flex: none; pointer-events: none; }
 .hl .hl-fact > .hl-form { justify-content: center; width: 20px; height: 20px; border-radius: 3px; background: var(--down-bg); color: var(--negative); font: 700 11px/1 var(--sans); }
 .hl .hl-fact > .hl-form.V { background: var(--up-bg); color: var(--positive); }
 
@@ -253,10 +253,10 @@
   .hl .hl-head h1 { min-height: 44px; display: grid; align-items: center; }
   .hl .hl-extras { margin-left: auto; }
   .hl .hl-head .tabs { flex: 0 0 100%; order: 1; }
-  .hl .hl-field:has(> .hl-lead-text) { display: flex; flex-direction: column-reverse; }
+  .hl .hl-field:has(> .hl-lead-text) { display: flex; flex-direction: column-reverse; align-items: stretch; }
   .hl .hl-lead .hl-field { min-height: 0; }
   .hl .hl-field:has(> .hl-lead-text) > .hl-photo { position: static; width: 100%; height: 220px; }
-  .hl .hl-field:has(> .hl-lead-text) > .hl-photo[data-kind="event"] { height: auto; }
+  .hl .hl-field:has(> .hl-lead-text) > .hl-photo[data-kind="event"] { align-self: stretch; height: auto; }
   .hl .hl-lead-text { width: auto; padding: 16px; }
   .hl .hl-lead-text :is(h1, h2) { font-size: 30px; line-height: 32px; }
   .hl .hl-lead-text .hl-lead-line { display: none; }
@@ -266,7 +266,7 @@
   .hl .hl-medium h3 { font-size: 17px; line-height: 20px; }
   .hl .hl-medium .hl-photo[data-kind="crest"] .crest { width: 48px; height: 48px; padding: 4px; }
   .hl .hl-medium .hl-photo[data-kind="mark"] b { font-size: 46px; }
-  .hl :is(.hl-match, .hl-coming li, .hl-rank li > *, .hl-briefs li > *) { min-height: 44px; }
+  .hl :is(.hl-match, .hl-coming li, .hl-rank li > *, .hl-briefs li > *, .hl-teams li > *) { min-height: 44px; }
   .hl .hl-briefs li > * { grid-template-columns: 74px minmax(0, 1fr); }
   .hl .hl-briefs b { white-space: normal; padding-block: 8px; }
   .hl .hl-brief-clubs { display: none; }
@@ -451,6 +451,8 @@
 
 .hl .hl-lineup li > * { grid-template-columns: 42px minmax(0, 1fr) auto; min-height: 46px; }
 .hl .hl-lineup .portrait { align-self: end; width: 42px; }
+/* Cada cinco fica sempre embaixo do escudo dele, até no celular. */
+.hl .hl-two.hl-fives { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(16px, 4cqi, 40px); }
 .hl .hl-links { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; }
 .hl .hl-numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, auto)); justify-content: start; gap: 10px 26px; margin: 0; }
 .hl .hl-block > .hl-numbers { padding-top: 12px; }

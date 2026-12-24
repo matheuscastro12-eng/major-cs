@@ -1,17 +1,15 @@
 import { useI18n, td } from "../i18n";
 import type { HltvInterviewOption } from "../engine/hltv/hltvEngine";
 import { PhonePanel } from "./BackstageOverlays";
-import ArticlePage, { Archive } from "./portal/ArticlePage";
+import { Archive } from "./portal/ArticlePage";
 import EventsPage from "./portal/EventsPage";
 import Front from "./portal/Front";
 import HallOfFame from "./portal/HallOfFame";
 import MatchesPage from "./portal/MatchesPage";
-import MatchPage from "./portal/MatchPage";
 import PickemPanel from "./portal/PickemPanel";
-import PlayerPage from "./portal/PlayerPage";
 import PlayersPage from "./portal/PlayersPage";
+import PortalItem from "./portal/PortalItem";
 import RankingPage from "./portal/RankingPage";
-import TeamPage from "./portal/TeamPage";
 import TransfersPage from "./portal/TransfersPage";
 import type { PortalWorld, PressLine } from "./portal/worlds";
 import { Tabs } from "./ui";
@@ -129,22 +127,6 @@ const decoded = (raw: string) => {
 const OLD: Record<string, string> = { lideres: "jogadores", torneios: "eventos" };
 /** Têm endereço, não aba, e acendem a aba de onde vêm. Entrevista e celular moram na caixa de entrada e no menu. */
 const QUIET: Record<string, string> = { arquivo: "noticias", noticia: "noticias", partida: "partidas", time: "ranking", jogador: "jogadores", entrevistas: "", celular: "" };
-
-/** Uma matéria, uma partida, um time ou um jogador, sem o resto do portal em volta: é o que abre por cima de outra tela. */
-function PortalItem({ world, base, section, id }: { world: PortalWorld; base: string; section: string; id: string }) {
-  switch (section) {
-    case "noticia":
-      return <ArticlePage world={world} base={base} id={id} />;
-    case "partida":
-      return <MatchPage world={world} base={base} id={id} />;
-    case "time":
-      return <TeamPage world={world} base={base} id={id} />;
-    case "jogador":
-      return <PlayerPage world={world} base={base} id={id} />;
-    default:
-      return null;
-  }
-}
 
 /** Portal inteiro. base é o endereço da aba, terminado em barra: "#carreira/hltv/". */
 export default function HltvPortalPanel({
