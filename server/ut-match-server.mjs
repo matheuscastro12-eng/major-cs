@@ -3,7 +3,7 @@
 //   npm run ut-server            porta 8787, ou PORT
 //   UT_DATA_DIR=/var/lib/rtm     onde ficam as contas da Arena. Sem isto, elas somem ao reiniciar
 //   UT_TRUST_PROXY=1             atrás de nginx ou Caddy: usa o IP que o proxy informa
-//   UT_MAX_ROOMS=150             teto de partidas simultâneas
+//   UT_MAX_ROOMS=30              teto de partidas simultâneas
 //   GET /health                  salas, fila, contas e memória
 //
 // Roda a MESMA engine da partida 3D, importada em TypeScript: precisa de Node 22.18 ou mais novo, que remove os tipos
@@ -47,8 +47,11 @@ const DEFAULTS = {
   queueTimeoutMs: 45_000,
   /** Tempo total que cada jogador pode passar desconectado numa partida. */
   reconnectGraceMs: 45_000,
-  /** Folga para uma VPS de um núcleo: 60 salas usam perto de 10% de um núcleo rápido. */
-  maxRooms: 150,
+  /**
+   * Tudo roda num núcleo só. Medido na engine nova: 1,7% a 2,5% de um núcleo por sala, e 280 MB de memória com 20 salas.
+   * Trinta usam de metade a três quartos do núcleo; o resto é folga para os rounds que começam juntos.
+   */
+  maxRooms: 30,
   maxClients: 1000,
   /** Operadora de celular põe muita gente atrás do mesmo IP. */
   maxClientsPerIp: 40,
