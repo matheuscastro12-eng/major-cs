@@ -38,6 +38,7 @@ import NumberShift from "./motion/NumberShift";
 import { front, useOver, watchSpot } from "./motion/over";
 import Peek from "./motion/Peek";
 import { go } from "./motion/screen";
+import WayBack from "./motion/WayBack";
 import { Logo } from "./PlayerJerseyPortrait";
 import { fmWorld } from "./portal/worlds";
 import type { PortalWorld } from "./portal/worlds";
@@ -410,7 +411,7 @@ function SideNav({
           <span className="fm-bars" aria-hidden="true" />
           <b>RTM</b> Manager
         </summary>
-        <div className="fm-brand-menu">
+        <div className="fm-brand-menu" data-menu>
           <a href="#hub">{t("app.central")}</a>
           <a href="#perfil">{t("career.perfil")}</a>
           <a href="#hltv/noticias">{t("app.hltvVivo")}</a>
@@ -543,6 +544,7 @@ function TopBar({
       <button className="fm-menu" aria-label={t("career.abrirMenu")} onClick={onMenu}>
         <Icon name="Menu" size={22} />
       </button>
+      <WayBack name={(href) => pageName(s, href)} />
       <div className="fm-when">
         <span className="fm-compact-crest" aria-hidden="true">
           <Logo id={c.id} clubs={s.clubs} />
@@ -625,6 +627,8 @@ function MainButton({ adv }: { adv: Advance }) {
     <button
       className="fm-continue"
       data-command={command.kind}
+      // Os escudos do jogo da semana vão com a pessoa até o pré-jogo.
+      data-travels="jogo"
       // O segundo clique do mesmo gesto e a tecla presa não valem na tela de chegada.
       onClick={(e) => e.detail < 2 && adv.run()}
       onKeyDown={(e) => e.repeat && (e.key === "Enter" || e.key === " ") && e.preventDefault()}

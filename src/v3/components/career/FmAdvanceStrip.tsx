@@ -71,7 +71,7 @@ export default function FmAdvanceStrip({
   view: AdvanceView;
   save: ManagerSave;
   status: SaveStatus;
-  /** A Visão Geral já mostra o registro na faixa Hoje. */
+  /** A Visão Geral já mostra o registro na linha do título. */
   quiet: boolean;
 }) {
   const { t } = useI18n();

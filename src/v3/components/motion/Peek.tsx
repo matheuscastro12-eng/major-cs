@@ -6,6 +6,7 @@ import { Icon } from "../CsIcons";
 import { afterExit } from "./afterExit";
 import { openedBy, spot, useSpot } from "./over";
 import { arrive, back, expand, hasPage, shut } from "./screen";
+import { titleOf } from "./title";
 import "./peek.css";
 
 /** Folga acesa em volta do que foi apertado. */
@@ -25,12 +26,6 @@ function sideOf(opener: HTMLElement | null): "left" | "right" {
     // Linha que atravessa a tela é lida pelo começo.
     x = from.width > room.width / 2 ? from.left : from.left + from.width / 2;
   return x > room.left + room.width / 2 ? "left" : "right";
-}
-/** O título do assunto: dá nome ao diálogo e recebe o foco. */
-function titleOf(pane: Element) {
-  const title = pane.querySelector<HTMLElement>("[data-fm-focus]") ?? pane.querySelector<HTMLElement>("h1, h2");
-  if (title && !title.hasAttribute("tabindex")) title.tabIndex = -1;
-  return title;
 }
 
 /**
@@ -75,7 +70,7 @@ export default function Peek({ children, name, lead }: {
       const at = document.activeElement,
         page = pageNow();
       if (last.page !== now.page || (at !== document.body && !dialog.contains(at))) return;
-      (page?.querySelector<HTMLElement>(`a[href=${JSON.stringify(last.over)}]`) ?? (page && titleOf(page)))?.focus({ preventScroll: true });
+      (page?.querySelector<HTMLElement>(`a[href=${JSON.stringify(last.over)}]`) ?? titleOf(page))?.focus({ preventScroll: true });
       return;
     }
     const opening = !dialog.open;
@@ -96,7 +91,7 @@ export default function Peek({ children, name, lead }: {
   useLayoutEffect(() => {
     const dialog = box.current;
     if (!dialog?.open) return;
-    const title = titleOf(pane.current!);
+    const title = titleOf(pane.current);
     if (title) {
       title.id ||= "peek-title";
       dialog.setAttribute("aria-labelledby", title.id);

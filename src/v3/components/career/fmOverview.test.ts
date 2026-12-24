@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import * as F from "../../engine/career/fmCareer";
 import { career, pass, playSeries, quiet, setPlayers, starters } from "../../engine/career/depth/testKit";
 import { bracketLayout, CARD, pathOf, swissPools } from "./bracket";
-import { formSlots, nextWindow, priorityItems, suggestionFor } from "./overview";
+import { formSlots, priorityItems, suggestionFor } from "./overview";
 
 /** Um campeonato de cada formato que a FURIA disputa nas primeiras semanas, já encerrado. */
 let editions: { v: F.FmCompetitionView }[] | null = null;
@@ -54,11 +54,6 @@ describe("prioridades e sugestão", () => {
       fresh = suggestionFor(s, 10);
     expect(["REST", "STUDY"]).toContain(tired);
     expect(fresh).not.toBe("REST");
-  });
-  it("a próxima janela fica depois da semana atual", () => {
-    const s = career();
-    expect(nextWindow(s)!.week).toBeGreaterThan(s.week);
-    expect(nextWindow({ ...s, week: 99 })).toBeNull();
   });
 });
 

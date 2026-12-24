@@ -105,7 +105,7 @@ export function useAdvanceController(
       // Voltar continua levando à tela de origem.
       const again = !!over || here === jumped.current;
       jumped.current = href;
-      go(href, undefined, again);
+      go(href, undefined, { instead: again });
       // Aberto por cima, o título já recebeu o foco. Página nova recebe pelo efeito abaixo.
       if (spot().over) wantFocus.current = "";
       if (spot().over || spot().page !== page) return;
