@@ -1,17 +1,14 @@
 /* A gaveta: o assunto abre ao lado do que foi apertado, e a página continua embaixo, parada no mesmo ponto.
-   --peek-top e --peek-left  onde a página começa: a barra e o menu de cada modo ficam acesos do lado de fora.
-   --peek-lead               largura do comando da barra, que aparece por cima dele mesmo. */
+   --peek-top e --peek-left: onde a página começa. A barra e o menu de cada modo ficam acesos do lado de fora. */
 .rtm {
   --peek-top: 0px;
   --peek-left: 0px;
-  --peek-lead: 0px;
   --peek-shade: rgb(2 8 16 / 0.62);
 }
 .rtm[data-color-mode="light"] { --peek-shade: rgb(18 32 54 / 0.38); }
 .rtm .fm-shell {
   --peek-top: calc(var(--fm-top) + env(safe-area-inset-top, 0px));
   --peek-left: var(--fm-rail);
-  --peek-lead: 184px;
 }
 
 .rtm dialog.peek {
@@ -107,23 +104,22 @@
 .peek-body:focus { outline: none; }
 .peek-view { padding-top: 12px; }
 
-/* O comando da barra, no mesmo lugar em que ele está embaixo. */
+/* O comando da barra, no mesmo lugar e do mesmo tamanho que ele tem embaixo. */
 .peek-lead {
   position: absolute;
   top: env(safe-area-inset-top, 0px);
   right: 0;
   display: flex;
-  width: var(--peek-lead);
   height: calc(var(--peek-top) - env(safe-area-inset-top, 0px));
 }
 
 /* No celular ela é a tela inteira: sobe de baixo, e o caminho de volta fica no alto. */
 @media (width < 768px) {
-  .rtm .fm-shell { --peek-left: 0px; --peek-lead: 152px; }
+  .rtm .fm-shell { --peek-left: 0px; }
   .rtm dialog.peek { --from: 0; }
   .peek[data-side] .peek-panel { inset: 0; width: auto; padding-top: env(safe-area-inset-top, 0px); border: 0; translate: 0 48px; }
   .peek[data-side][open] .peek-panel { translate: 0 0; }
-  .peek-head { min-height: 48px; padding-inline: 0 calc(var(--peek-lead) + 8px); }
+  .peek-head { min-height: 48px; padding-inline: 0 184px; }
   .rtm .peek-head .peek-back { display: inline-flex; max-width: 100%; color: var(--white); }
   .rtm .peek-head :is(.peek-whole, .peek-close) { display: none; }
   .peek-body { padding-inline: 12px; }

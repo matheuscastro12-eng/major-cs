@@ -168,6 +168,12 @@ function dissolve(page: HTMLElement | null, change: () => void) {
   show.ready.catch(() => {});
 }
 
+/** De onde as peças partem: o cartão do que foi tocado ou, no comando da barra, o cartão de que ele fala (`data-travels`). */
+function cardOf(el: Element): Element | null {
+  const far = el.closest<HTMLElement>("[data-travels]")?.dataset.travels;
+  return (far && document.querySelector(`[data-travel-from=${JSON.stringify(far)}]`)) || (el.closest("[data-travel-from]") ?? el.closest("a, button, tr, li, article"));
+}
+
 /** O painel que troca de conteúdo (há um dentro do outro quando a tela tem abas próprias), e a tela inteira do modo. */
 const PANE = "[data-screen-in]", WHOLE = "[data-shell-in], [data-screen-in]";
 type Turn = (next: Spot, also?: () => void, how?: "instead" | "history") => void;
@@ -269,8 +275,7 @@ export function useScreen(order: Order, over: Over = {}): string {
       };
       if (move === "scene") dissolve(document.querySelector<HTMLElement>(".rtm"), change);
       // Entrando, viaja o que está no que foi tocado; na volta, o que está no detalhe.
-      else if (hand && move === "in" && touched?.isConnected)
-        travel(touched.closest("[data-travel-from]") ?? touched.closest("a, button, tr, li, article"), into, change);
+      else if (hand && move === "in" && touched?.isConnected) travel(cardOf(touched), into, change);
       else if (hand && move === "out") travel(into(), into, change);
       else change();
     };

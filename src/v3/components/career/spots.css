@@ -7,7 +7,6 @@
 .fm-shell .fm-spot a {
   color: var(--orange);
 }
-.fm-cup-foot .fm-spot,
 .fm-ov-empty .fm-spot {
   margin: 4px 0 0;
   font: 600 13px/18px var(--sans);

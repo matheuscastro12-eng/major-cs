@@ -47,10 +47,12 @@ function ClubGame({ s, w, v }: { s: F.FmCareerState; w: FmWeek; v: FmCompetition
     run = record && F.campaignOf(s, record.competitionId ?? record.tournamentId),
     // O preparo que mais ajudou no jogo, com casos bastantes para dizer alguma coisa.
     paid = record?.prep?.find((r) => r.total >= F.FEW_CASES && r.pp > 0),
+    // O comando da barra já é o pré-jogo.
+    led = F.getAdvanceStops(s)[0]?.kind === "FIXTURE",
     round = node && `${v.stages.length > 1 ? `${stageName(v.stages[node.stage ?? 0])} · ` : ""}${roundShort(node.round)}`,
     chance = record ? null : w.chance;
   return (
-    <div className="cup-next">
+    <div className="cup-next" data-travel-from="jogo">
       <MapScene mapId={w.mapId} />
       <p className="cup-next-when">
         <b>{!record && day >= F.MATCH_DAY ? t("fm.overview.today") : dayFull(record?.day ?? F.MATCH_DAY)}</b>
@@ -98,9 +100,11 @@ function ClubGame({ s, w, v }: { s: F.FmCareerState; w: FmWeek; v: FmCompetition
           )}
         </div>
       )}
-      <a className="cup-next-go" href={record ? fmHref("resultado", record.id) : fmHref("pre-jogo", fixture.key)}>
-        {t(record ? "fm.overview.report" : "fm.match.preview")}
-      </a>
+      {!led && (
+        <a className="cup-next-go" href={record ? fmHref("resultado", record.id) : fmHref("pre-jogo", fixture.key)}>
+          {t(record ? "fm.overview.report" : "fm.match.preview")}
+        </a>
+      )}
     </div>
   );
 }

@@ -627,6 +627,8 @@ function MainButton({ adv }: { adv: Advance }) {
     <button
       className="fm-continue"
       data-command={command.kind}
+      // Os escudos do jogo da semana vão com a pessoa até o pré-jogo.
+      data-travels="jogo"
       // O segundo clique do mesmo gesto e a tecla presa não valem na tela de chegada.
       onClick={(e) => e.detail < 2 && adv.run()}
       onKeyDown={(e) => e.repeat && (e.key === "Enter" || e.key === " ") && e.preventDefault()}
