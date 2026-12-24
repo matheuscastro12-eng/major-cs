@@ -72,6 +72,8 @@
     "server/ultimate-catalog.snapshot.ts",
     "server/ultimate-pack.ts",
     "api/csp-report.ts",
+    "api/desktop-license.ts",
+    "server/desktop-license.ts",
     "server/node-test.testkit.ts",
     "server/cloud-save-codec.ts",
     "server/account-pix.test.ts",
