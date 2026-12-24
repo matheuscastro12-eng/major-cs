@@ -296,13 +296,13 @@ class Room {
     const seat = this.timeoutBy;
     if (planId) {
       const first = seat === this.seats[0];
-      const { quickCall } = this.match;
+      const { quickCall, hushed, noticedClockSec, baitInSec } = this.match;
       this.runPrivately((m) => (first ? applyTacticalTimeout(m, planId)
         // A engine só aplica plano para o USER: espelha, aplica e desfaz o espelho.
         : mirrorMatch(applyTacticalTimeout(mirrorMatch(m, this.clubInfo(this.seats[0])), planId), this.clubInfo(this.seats[1]))));
       seat.planId = planId;
       // O plano novo cancela só a chamada de quem pediu a pausa.
-      if (quickCall && quickCall.side !== this.sideOf(seat, this.match.round)) this.match = { ...this.match, quickCall };
+      if (quickCall && quickCall.side !== this.sideOf(seat, this.match.round)) this.match = { ...this.match, quickCall, hushed, noticedClockSec, baitInSec };
       this.applyPlanBonus();
     }
     this.timeoutBy = null;

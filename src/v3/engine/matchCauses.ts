@@ -86,15 +86,16 @@ const PISTOL_ROUNDS = new Set([1, 13]);
 
 /**
  * Partida resolvida sem 3D: o que aconteceu em cada round, coerente com quem o venceu. `focus` é o que o time treinou
- * para este jogo: aparece mais nas situações que ele ganhou e menos nas que perdeu.
+ * para este jogo: aparece mais nas situações que ele ganhou e menos nas que perdeu. `rivalA` é a parte dos ataques que o rival leva ao A.
  */
-export function imagineFacts(rounds: readonly { mine: boolean; userSide: Side }[], rng: () => number, focus?: MatchTopic): Pick<RoundResult, 'winner' | 'facts'>[] {
+export function imagineFacts(rounds: readonly { mine: boolean; userSide: Side }[], rng: () => number, focus?: MatchTopic, rivalA?: number): Pick<RoundResult, 'winner' | 'facts'>[] {
   const lean = (topic: MatchTopic, chance: number, good: boolean) => (rng() < chance + (topic === focus ? (good ? 0.15 : -0.15) : 0));
   const favorite = rng() < 0.5 ? 'A' : 'B';
   let brokeUser = false;
   let brokeRival = false;
   return rounds.map(({ mine, userSide: side }, i) => {
-    const site = rng() < 0.6 ? favorite : favorite === 'A' ? 'B' : 'A';
+    const roll = rng();
+    const site = side === 'CT' && rivalA !== undefined ? (roll < rivalA ? 'A' : 'B') : roll < 0.6 ? favorite : favorite === 'A' ? 'B' : 'A';
     const hold = site === 'A' ? 'SITE_A' as const : 'SITE_B' as const;
     const attackWon = (side === 'TR') === mine;
     // Quem ataca e vence quase sempre plantou; quem ataca e perde plantou num terço das vezes.

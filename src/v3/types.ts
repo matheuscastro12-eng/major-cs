@@ -1,5 +1,7 @@
 // Contrato de dados da Cabine V3. A UI só depende deste arquivo, de data/ e de engine/.
 import type { ArenaPressure, VenueThemeId } from './data/tournaments.ts';
+import type { DemoLog } from './engine/cs/demo.ts';
+import type { Sim, Stage } from './engine/cs/state.ts';
 import type { SoloMatchTrack } from './engine/solo/types.ts';
 
 export type MapId =
@@ -53,6 +55,8 @@ export interface MapMeta {
   visual?: boolean;
   /** Sem a tabela, o combate olha só a distância. */
   sight?: MapSight;
+  /** O mundo da engine (engine/cs), quando está carregado: com ele a partida anda e atira no mapa de verdade. */
+  stage?: Stage;
   bounds: { min: number[]; max: number[] };
   radarTransform: {
     pos_x: number;
@@ -301,6 +305,8 @@ export interface LiveUnit {
   emotionalState: EmotionalState;
   stats: UnitMatchStats;
   playStyles?: PlayStyleId[];
+  /** Pé do jogador nas unidades da cena, quando a engine está no comando. Sem ela, vale o corredor. */
+  pos?: { x: number; y: number; z: number };
 }
 
 export type CtSetup = '2-1-2' | '1-3-1' | 'AGGRESSIVE_INFO' | 'RETAKE_HEAVY';
@@ -322,6 +328,36 @@ export interface TeamBoard {
 
 export type CoachTimeoutSpeech = 'ACALMAR' | 'COBRAR' | 'MOTIVAR' | 'AJUSTE_FRIO';
 export type LiveQuickCall = 'ROTACIONAR' | 'FAKE' | 'SEGURAR_BOMB' | 'SAVE';
+/** O que a chamada mandou cada um fazer. */
+export type CallDuty = 'GO' | 'BAIT' | 'HOLD' | 'SAVE';
+/** Uma chamada no meio do round e o que ela causou. Alimenta a tela, o desfecho do round e o resumo da partida. */
+export interface CallRecord {
+  id: string;
+  round: number;
+  /** Segundos de round em que ela saiu. */
+  at: number;
+  side: Side;
+  call: LiveQuickCall;
+  /** Bomb para onde o time vai ou que ele fecha, e o da isca, quando há. */
+  site: 'A' | 'B' | null;
+  decoy: 'A' | 'B' | null;
+  planted: boolean;
+  orders: { unitId: string; duty: CallDuty; to: string }[];
+  /** Quando a isca foi posta à prova, e quem acreditou nela. */
+  testedAt: number | null;
+  fooled: string[];
+  /** Adversários perto do bomb na hora da chamada, e quando o time chegou. */
+  foesThen: number;
+  foesThere: number | null;
+  arrivedAt: number | null;
+  /** O outro lado percebeu a mudança neste instante. */
+  noticedAt: number | null;
+  /** Desfecho do round, e as armas que voltaram para casa no save. */
+  won: boolean | null;
+  saved: { guns: number; value: number } | null;
+  /** O próprio time chamou: era o que tinha ensaiado na semana. */
+  rehearsed?: boolean;
+}
 /** FULL compra completo ou guarda; FORCE gasta o que tiver; ECO não compra. */
 export type BuyType = 'FULL' | 'FORCE' | 'ECO';
 
@@ -350,7 +386,7 @@ export interface CoachState {
   /** Ordem de compra do próximo round. null = conforme a postura. */
   buy: BuyType | null;
   /** Pontos percentuais por round deixados pelas decisões. */
-  boosts: { pp: number; from: number; until: number }[];
+  boosts: { pp: number; from: number; until: number; choice?: CoachChoice }[];
   /** Rounds vencidos e perdidos com cada estilo. */
   record: Partial<Record<TeamStyle, [number, number]>>;
   log: { round: number; kind: CoachDecisionKind; choice: CoachChoice; by: 'TECNICO' | 'ASSISTENTE'; pp: number; failed: boolean }[];
@@ -427,6 +463,8 @@ export interface HighlightClip {
   kills: RoundKill[];
   /** Em ordem de tempo, um por segundo e um em cada abate. */
   frames: ReplayFrame[];
+  /** O round como a engine o viveu, 30 quadros por segundo. Não entra no save: sem ele o replay sai de `frames`. */
+  demo?: DemoLog | null;
 }
 
 export type MatchFeatKind = 'NOSCOPE' | 'DEFUSE_NINJA';
@@ -474,6 +512,38 @@ export interface RoundFacts {
 export type MatchTopic = 'RETAKE' | 'POSTPLANT' | 'EXECUTE' | 'SITE_A' | 'SITE_B' | 'OPENING' | 'TRADES' | 'ANTI_ECO';
 export interface TopicTally { won: number; total: number }
 export type TopicTallies = Partial<Record<MatchTopic, TopicTally>>;
+
+/** De onde veio um preparo: a leitura do rival, um costume dele, o livro, o treino, o estilo, o banco ou uma dupla. */
+export type PrepSource = 'STUDY' | 'HABIT' | 'BOOK' | 'TRAINING' | 'STYLE' | 'BENCH' | 'DUO' | 'PEOPLE';
+/**
+ * Quando ele vale. FORCE: o rival forçou a compra. AWP: a AWP deles está viva. PAUSE: round jogado logo depois de uma
+ * pausa. FAKE e SPLIT: a jogada saiu. DEFEND: de CT, eles entrando. HIT_A e HIT_B: nossa entrada naquele bomb. Os
+ * assuntos de MatchTopic valem enquanto a situação acontece.
+ */
+export type PrepWhen = 'ALWAYS' | Side | 'PISTOL' | 'FORCE' | 'AWP' | 'PAUSE' | 'FAKE' | 'SPLIT' | 'DEFEND' | 'HIT_A' | 'HIT_B' | MatchTopic;
+/** Uma coisa que o jogador fez antes da partida, com o momento em que ela aparece em campo. */
+export interface PrepCard {
+  id: string;
+  source: PrepSource;
+  when: PrepWhen;
+  /** Restringe a um lado. */
+  side?: Side;
+  /** Pontos percentuais nos rounds em que vale. Negativo quando o que foi feito atrapalha. */
+  pp: number;
+  /** O nome do que foi feito, em pt-BR do dicionário. */
+  label: string;
+  /** Vantagem por duelo já medida, no lugar da conta do pp. 0 = o efeito é contado em outra parte da partida. */
+  logit?: number;
+  /** Rounds em que valeu e quantos deles foram ganhos. A partida preenche. */
+  rounds?: number[];
+  won?: number;
+}
+/** Costume de um time que aparece em campo, estudado ou não. */
+export type RivalHabit =
+  | 'ROTACIONA_CEDO' | 'FORCA_ECO' | 'AWP_REPETE' | 'EXECUCAO_REPETIDA' | 'ENTRADA_SEM_FLASH' | 'PAUSA_PREVISIVEL'
+  | 'LURK_TARDIO' | 'RETAKE_EM_FILA' | 'MEIO_ABANDONADO';
+/** Compra do time na régua das demos. */
+export type TeamBuy = 'pistol' | 'eco' | 'force' | 'gun';
 
 export interface LiveMatchState {
   replayFrame?: ReplayFrame;
@@ -579,6 +649,24 @@ export interface LiveMatchState {
   playbook?: { ct: number; tr: number; pistol: number; antiEco: number };
   /** Prancheta, livro e treino do usuário neste mapa. */
   board?: TeamBoard;
+  /** O que a semana deixou pronto, uma ficha por coisa feita. */
+  prep?: PrepCard[];
+  /** Fichas que já valeram neste round. */
+  prepSeen?: string[];
+  /** Costumes do rival neste mapa. `known`: o estudo mostrou, e a tela pode avisar. */
+  rivalHabits?: { kind: RivalHabit; known: boolean }[];
+  /**
+   * O jeito do rival neste mapa, o mesmo que o estudo mostra: a parte dos ataques no A, onde ele defende com menos gente
+   * que os outros times, com que frequência força depois de perder o pistol e corre junto na eco.
+   */
+  rivalLean?: { attackA: number; light: 'A' | 'M' | 'B'; force: number; rush: number };
+  /** O que cada lado comprou neste round. */
+  roundBuy?: Record<Side, TeamBuy>;
+  /** Forma da jogada do TR neste round, quando ela saiu das demos. */
+  trShape?: 'grouped' | 'split' | 'default' | 'late' | null;
+  /** Último round jogado logo depois de uma pausa, e quantas pausas já houve. */
+  pauseRound?: number;
+  pauses?: number;
   /** 0 = sem psicólogo. */
   psychologistLevel: number;
   /** Pontos percentuais da fala do coach enquanto coachSpeechRounds > 0. */
@@ -587,9 +675,18 @@ export interface LiveMatchState {
   /** Pontos percentuais a favor do usuário só no round atual (momentos-chave da carreira solo). */
   roundBonus?: number;
   lastSpeechRound: number | null;
+  lastSpeech?: CoachTimeoutSpeech;
   coach?: CoachState;
   /** Chamada rápida em vigor neste round. */
   quickCall: { side: Side; call: LiveQuickCall } | null;
+  /** Todas as chamadas da partida, na ordem. */
+  calls?: CallRecord[];
+  /** O CT ainda não sabe que o TR mudou de bomb: a rotação dele espera ver ou ouvir alguém. */
+  hushed?: boolean;
+  /** Relógio em que o CT percebeu a mudança. */
+  noticedClockSec?: number | null;
+  /** Segundos até o outro lado cair, ou não, no que a chamada armou. */
+  baitInSec?: number | null;
   /** Jogador sozinho contra dois ou mais. */
   clutch: { unitId: string; against: number } | null;
   /** Lado em eco contra compra cheia neste round. */
@@ -606,6 +703,10 @@ export interface LiveMatchState {
   minigameRounds?: number[];
   /** Só na carreira solo: quem é o jogador e quais momentos-chave já aconteceram. */
   solo?: SoloMatchTrack;
+  /** O round na engine (engine/cs). null até o primeiro passo dele. */
+  sim?: Sim | null;
+  /** Tempo recebido que ainda não fechou um passo da engine. */
+  lagSec?: number;
 }
 
 export type CircuitStage = 'VRS' | 'RMR' | 'MAJOR';

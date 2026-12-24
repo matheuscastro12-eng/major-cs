@@ -1,4 +1,5 @@
 import type { LiveMatchState } from '../types.ts';
+import { openCall } from './calls.ts';
 import { isPistolRound } from './liveMatch.ts';
 
 /**
@@ -8,8 +9,8 @@ import { isPistolRound } from './liveMatch.ts';
 export const REEL_STEP = 0.1;
 
 /** Segundos de tela antes e depois de cada lance. */
-const LEAD = { kill: 3.6, utility: 2, plant: 1, defuse: 1.2, end: 1 };
-const TAIL = { kill: 1.4, utility: 4, plant: 1.2, defuse: 0.8, end: 2 };
+const LEAD = { kill: 3.6, utility: 2, plant: 1, defuse: 1.2, end: 1, call: 0, turn: 1.2 };
+const TAIL = { kill: 1.4, utility: 4, plant: 1.2, defuse: 0.8, end: 2, call: 5, turn: 2.6 };
 /** Dois trechos com menos que isto entre eles viram um: cortar por tão pouco só confunde. */
 const JOIN_SECONDS = 5;
 /** O round mais longo possível, com folga: relógio, C4 e intervalo. */
@@ -46,6 +47,9 @@ function placeOfKill(states: readonly LiveMatchState[], at: number): string | un
 /** Trechos do rolo que vão para a tela, como [início, fim] em índices. */
 export function reelWindows(states: readonly LiveMatchState[]): [number, number][] {
   const found: { at: number; kind: keyof typeof LEAD }[] = [];
+  // Quem deu a chamada vê o time cumprir, e vê a hora em que ela pega ou falha.
+  const called = (m: LiveMatchState) => openCall(m, m.userSide);
+  if (states[0].roundPhase !== 'ended' && called(states[0])?.at === states[0].roundElapsedSec) found.push({ at: 0, kind: 'call' });
   for (let i = 1; i < states.length; i++) {
     const [a, b] = [states[i - 1], states[i]];
     if (a.round !== b.round) break;
@@ -54,12 +58,14 @@ export function reelWindows(states: readonly LiveMatchState[]): [number, number]
     if (a.c4State === 'carried' && b.c4State === 'planted') found.push({ at: i, kind: 'plant' });
     if (!a.defuserId && b.defuserId) found.push({ at: i, kind: 'defuse' });
     if (a.roundPhase !== 'ended' && b.roundPhase === 'ended') found.push({ at: i, kind: 'end' });
+    const [was, is] = [called(a), called(b)];
+    if (was && is && was !== is && (was.testedAt !== is.testedAt || was.noticedAt !== is.noticedAt || was.arrivedAt !== is.arrivedAt)) found.push({ at: i, kind: 'turn' });
   }
   // No round comum entram o desfecho e o que ele não conta: a abertura, se foi em outro canto do mapa, ou o plant.
   const kills = found.filter((e) => e.kind === 'kill');
   const [opening, closing] = [kills[0], kills[kills.length - 1]];
   const elsewhere = kills.length > 1 && placeOfKill(states, opening.at) !== placeOfKill(states, closing.at);
-  const ordinary = [...(elsewhere ? [opening] : found.filter((e) => e.kind === 'plant')), ...kills.slice(-1), ...found.filter((e) => e.kind === 'end')];
+  const ordinary = [...(elsewhere ? [opening] : found.filter((e) => e.kind === 'plant')), ...kills.slice(-1), ...found.filter((e) => e.kind === 'end' || e.kind === 'call' || e.kind === 'turn')];
   const wanted = isKeyRound(states) ? found : ordinary;
   const ticks = (sec: number) => Math.round(sec / REEL_STEP);
   const windows = wanted.map(({ at, kind }): [number, number] => [Math.max(0, at - ticks(LEAD[kind])), Math.min(states.length - 1, at + ticks(TAIL[kind]))])

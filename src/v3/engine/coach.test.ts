@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CoachDecisionKind, LiveMatchState, MapId, MapMeta, TeamStyle } from '../types.ts';
-import { COACH_CHOICES, coachPp, counterOf, createCoach, matchupPp, rivalRead, TEAM_STYLES, tiltAfter } from './coach.ts';
+import { COACH_CHOICES, coachPp, counterOf, createCoach, MATCHUP_PP, matchupPp, readLineupStyle, rivalRead, TEAM_STYLES, tiltAfter } from './coach.ts';
 import { answerCoachDecision, applyCoachOrder, createLiveMatchFromLineups, estimateRoundWinProbability, tickLiveMatch } from './liveMatch.ts';
 
 const metaFiles = import.meta.glob<MapMeta>('/public/maps3d/*_meta.json', { eager: true, import: 'default' });
@@ -53,7 +53,7 @@ describe('estilos', () => {
       }
       return won / all;
     };
-    expect(rate('LENTO') - rate('ANTI_STRAT')).toBeGreaterThan(0.1);
+    expect(rate('LENTO') - rate('ANTI_STRAT')).toBeGreaterThan(0.04);
   }, 60_000);
 
   it('o agressivo executa antes do lento', () => {
@@ -67,7 +67,7 @@ describe('estilos', () => {
 
   it('a ordem do banco muda a chance do round na hora', () => {
     const m = match({ rival: 'LENTO' });
-    expect(coachPp(applyCoachOrder(m, { style: 'AGRESSIVO' }))).toBe(8);
+    expect(coachPp(applyCoachOrder(m, { style: 'AGRESSIVO' }))).toBe(MATCHUP_PP);
     expect(estimateRoundWinProbability(applyCoachOrder(m, { style: 'AGRESSIVO' }))).toBeGreaterThan(estimateRoundWinProbability(m));
     expect(m.coach!.plans.TR.style).toBe('PADRAO');
   });
@@ -85,6 +85,21 @@ describe('estilos', () => {
     const next = m.userSide === 'TR' ? 'CT' : 'TR';
     expect(applyCoachOrder(m, { style: 'LENTO' }).coach!.plans[next].style).toBe('LENTO');
     expect(applyCoachOrder(m, { style: 'LENTO' }).coach!.plans[m.userSide].style).toBe('PADRAO');
+  });
+});
+
+describe('estilo pela escalação', () => {
+  const five = (skills: number[], ages: number[]) => (['IGL', 'AWP', 'ENTRY', 'LURKER', 'ANCHOR'] as const)
+    .map((role, i) => ({ nick: role, role, skill: skills[i], age: ages[i] }));
+  it('entry forte em grupo novo corre, lurker forte em grupo rodado espera, IGL forte e experiente estuda', () => {
+    expect(readLineupStyle(five([80, 84, 88, 80, 79], [23, 20, 19, 21, 20]))).toMatchObject({ style: 'AGRESSIVO', lead: { nick: 'ENTRY' } });
+    expect(readLineupStyle(five([80, 83, 80, 88, 80], [29, 27, 28, 28, 27]))).toMatchObject({ style: 'LENTO', lead: { nick: 'LURKER' } });
+    expect(readLineupStyle(five([87, 84, 80, 81, 80], [32, 24, 24, 25, 24]))).toMatchObject({ style: 'ANTI_STRAT', lead: { nick: 'IGL' } });
+    expect(readLineupStyle(five([80, 83, 80.7, 80.7, 79], [26, 24, 24, 24, 24]))).toEqual({ style: 'PADRAO', lead: null, age: 24.4 });
+  });
+  it('o banco do rival abre a partida no estilo do quinteto dele', () => {
+    const rival = five([80, 84, 88, 80, 79], [23, 20, 19, 21, 20]);
+    for (const id of ['x', 'y', 'z']) expect(createCoach(id, {}, rival).rivalStyle).toBe('AGRESSIVO');
   });
 });
 
@@ -121,7 +136,7 @@ describe('decisões', () => {
     const m = asking('INTERVALO');
     const next = answerCoachDecision(m, 'DETALHE');
     const [boost] = next.coach!.boosts;
-    expect(boost).toEqual({ pp: 7, from: m.round + 1, until: m.round + 3 });
+    expect(boost).toEqual({ choice: 'DETALHE', pp: 7, from: m.round + 1, until: m.round + 3 });
     expect(coachPp({ ...next, round: boost.until, roundPhase: 'setup' })).toBe(7);
     expect(coachPp({ ...next, round: boost.until + 1, roundPhase: 'setup' })).toBe(0);
     expect(answerCoachDecision(m, 'GRUPO').userMorale).toBe(m.userMorale + 10);

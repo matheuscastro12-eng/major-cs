@@ -1,0 +1,73 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  beginLoad, coverLoad, currentStep, endLoad, isReady, isStaged, loadBytes, loadedPart, loadFailed, loadStep, onMatchLoad, readMatchLoad, retryLoad,
+} from './matchLoad.ts';
+
+afterEach(endLoad);
+
+describe('carga da partida', () => {
+  it('soma as etapas até 1, na ordem em que a pessoa vê', () => {
+    beginLoad('m1');
+    expect([loadedPart(readMatchLoad()), currentStep(readMatchLoad())]).toEqual([0, 'map']);
+    const seen = [loadedPart(readMatchLoad())];
+    for (const step of ['map', 'teams', 'light', 'round'] as const) {
+      expect(currentStep(readMatchLoad())).toBe(step);
+      loadStep(step, 0.5);
+      loadStep(step);
+      seen.push(loadedPart(readMatchLoad()));
+    }
+    expect(seen).toEqual([...seen].sort((a, b) => a - b));
+    expect(seen[4]).toBeCloseTo(1);
+    expect(isReady(readMatchLoad())).toBe(true);
+  });
+
+  it('nunca anda para trás, venha em que ordem vier', () => {
+    beginLoad('m1');
+    loadStep('light', 0.6);
+    loadStep('light', 0.2);
+    loadStep('light', Number.NaN);
+    loadStep('light', 7);
+    expect(readMatchLoad().parts.light).toBe(1);
+    // A luz acabou antes do mapa: a etapa à vista continua sendo a que falta.
+    expect(currentStep(readMatchLoad())).toBe('map');
+  });
+
+  it('o peso do mapa empurra a etapa dele, mas quem a termina é o carregador', () => {
+    beginLoad('m1');
+    loadBytes(5.5e6);
+    expect(readMatchLoad().parts.map).toBeCloseTo(0.5);
+    loadBytes(9e6, false);
+    expect(readMatchLoad().parts.map).toBeCloseTo(0.5);
+    loadBytes(40e6);
+    expect(readMatchLoad().parts.map).toBeLessThan(1);
+    expect(readMatchLoad().bytes).toBe(54.5e6);
+  });
+
+  it('cena pronta ainda espera o round', () => {
+    beginLoad('m1');
+    for (const step of ['map', 'teams', 'light'] as const) loadStep(step);
+    expect([isStaged(readMatchLoad()), isReady(readMatchLoad())]).toEqual([true, false]);
+  });
+
+  it('falhou e tentou de novo: recomeça do zero e avisa quem carrega', () => {
+    beginLoad('m1');
+    loadStep('map');
+    loadFailed();
+    expect(readMatchLoad().failed).toBe(true);
+    retryLoad();
+    expect(readMatchLoad()).toMatchObject({ id: 'm1', failed: false, attempt: 1, bytes: 0, parts: { map: 0 } });
+  });
+
+  it('fora de uma carga, aviso atrasado não mexe em nada nem acorda ninguém', () => {
+    beginLoad('m1');
+    endLoad();
+    const tell = vi.fn(), stop = onMatchLoad(tell);
+    loadStep('map');
+    loadBytes(100);
+    loadFailed();
+    coverLoad(true);
+    expect(tell).not.toHaveBeenCalled();
+    expect(loadedPart(readMatchLoad())).toBe(0);
+    stop();
+  });
+});
