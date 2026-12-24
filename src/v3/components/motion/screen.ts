@@ -44,7 +44,7 @@ export function moveOf(order: Order, from: string, to: string): Move {
 type Top = [page: number, pane: number];
 /**
  * Guarda o caminho feito. Voltar para a tela anterior, por link ou pelo navegador, faz o movimento ao contrário e
- * devolve a rolagem de quando se saiu dela.
+ * devolve a rolagem de quando se saiu dela. Da partida, não: a tela abre no alto, onde está o resultado.
  */
 export function trail(order: Order, start: string) {
   const past: { hash: string; move: Move; top: Top }[] = [{ hash: start, move: "cut", top: [0, 0] }];
@@ -55,7 +55,7 @@ export function trail(order: Order, start: string) {
     if (from === to) return { from, move: "cut", top: null };
     if (before?.hash === to) {
       past.pop();
-      return { from, move: BACK[here.move], top: before.top };
+      return { from, move: BACK[here.move], top: here.move === "scene" ? null : before.top };
     }
     here.top = top;
     const move = moveOf(order, from, to);

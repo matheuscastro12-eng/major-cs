@@ -46,3 +46,42 @@ html body :where(a, button, summary):active { transition-duration: 0s; }
 /* Página inteira, ao entrar e sair da partida. */
 ::view-transition-old(m-page):only-child { animation: m-page var(--m-move) ease both; opacity: 1; }
 @keyframes m-page { to { opacity: 0; } }
+
+/* Diálogo: vem de dentro; gaveta e ficha, da beirada onde moram. Saem pelo mesmo caminho, mais depressa. A tela só
+   esquece o diálogo depois que ele saiu: ver afterExit(). */
+:where(dialog) { position: fixed; inset-block: 0; overflow: auto; }
+dialog:is(.sheet, .theater, .gotv-leave), .utcab > dialog {
+  --from: 0 0;
+  opacity: 0;
+  scale: var(--m-deep);
+  translate: var(--from);
+  transition: opacity var(--m-quick) ease, scale var(--m-quick) var(--m-out), translate var(--m-quick) ease-in;
+}
+dialog:is(.fm-drawer, .fm-player-sheet), .utcab > dialog { --from: -100% 0; opacity: 1; scale: 1; }
+dialog.fm-player-sheet { --from: 100% 0; }
+dialog:is(.sheet, .theater, .gotv-leave)[open], .utcab > dialog[open] {
+  animation: none;
+  opacity: 1;
+  scale: 1;
+  translate: 0 0;
+  transition-duration: var(--m-move);
+  transition-timing-function: ease, var(--m-out), var(--m-out);
+}
+dialog:is(.sheet, .theater, .gotv-leave)::backdrop, .utcab > dialog::backdrop { opacity: 0; transition: opacity var(--m-quick) ease; }
+dialog:is(.sheet, .theater, .gotv-leave)[open]::backdrop, .utcab > dialog[open]::backdrop { opacity: 1; transition-duration: var(--m-move); }
+@starting-style {
+  dialog:is(.sheet, .theater, .gotv-leave)[open] { opacity: 0; scale: var(--m-deep); translate: var(--from); }
+  dialog:is(.fm-drawer, .fm-player-sheet)[open], .utcab > dialog[open] { opacity: 1; scale: 1; translate: var(--from); }
+  dialog:is(.sheet, .theater, .gotv-leave)[open]::backdrop, .utcab > dialog[open]::backdrop { opacity: 0; }
+}
+/* Para sair, ele precisa continuar por cima da página até o fim. Onde o navegador não sabe fazer isso, some na hora. */
+@supports (overlay: auto) {
+  dialog:is(.sheet, .theater, .gotv-leave), .utcab > dialog {
+    transition: opacity var(--m-quick) ease, scale var(--m-quick) var(--m-out), translate var(--m-quick) ease-in,
+      overlay var(--m-quick) allow-discrete, display var(--m-quick) allow-discrete;
+  }
+  dialog:is(.sheet, .theater, .gotv-leave)::backdrop, .utcab > dialog::backdrop {
+    transition: opacity var(--m-quick) ease, overlay var(--m-quick) allow-discrete, display var(--m-quick) allow-discrete;
+  }
+  dialog:not([open]) { pointer-events: none; }
+}
