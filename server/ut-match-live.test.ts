@@ -211,9 +211,10 @@ describe('a partida ao vivo', () => {
       for (const { match } of states) {
         expect(match).toMatchObject({ rngState: 0, replayBuffer: [], highlights: [] });
         for (const secret of ['sim', 'lagSec', 'openerId', 'firstZone', 'braveAtSec', 'rivalTeamwork']) expect(match).not.toHaveProperty(secret);
+        expect(match.units.slice(0, 5).every((u) => u.attributes?.length === 9)).toBe(true);
         for (const u of match.units.slice(5)) {
           expect(u).toMatchObject({ hasC4: false, utilities: [], route: [] });
-          expect(u).not.toHaveProperty('pos');
+          for (const secret of ['pos', 'attributes']) expect(u).not.toHaveProperty(secret);
         }
       }
     }

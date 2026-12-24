@@ -7,6 +7,7 @@ import {
   applyLiveQuickCall, createLiveMatchFromLineups, getOpponentScore, getPlanSite, getUserScore, startNextRound, tickLiveMatch, WEAPONS,
 } from '../liveMatch.ts';
 import { createProfile, recordMatchToProfile } from '../profile.ts';
+import { formSwing, tradeChance } from '../roleplay.ts';
 import type { SaveStorage } from '../storage.ts';
 import { arenaElo } from './arena.ts';
 import { cardFromId, createUtCard, getUtTemplate, UT_CARD_CATALOG } from './cards.ts';
@@ -832,6 +833,21 @@ describe('regras do PvP', () => {
       expect(verifyOnlineClub({ ...valid, squad })).toBeNull();
     }
     for (const junk of [null, 7, 'oi', {}, { ...valid, clubName: '  ' }]) expect(verifyOnlineClub(junk)).toBeNull();
+  });
+
+  it('a carta evoluída joga online com os atributos do nível que a conta tem', () => {
+    const squad = ['cria4-fa-danoco', 'base-fa-nicks', 'base-fa-juve', 'base-fa-mlhzin', 'base-mibr-nqz'].map((id) => `${id}~1`);
+    const enter = (level: number) => {
+      const track = { level, progress: { matches: 0, wins: 0, kills: 0, clutches: 0, goodRatings: 0 } };
+      return utLineup(verifyOnlineClub({ clubName: 'Brasa', squad }, { active: null, tracks: { 'fa-danoco': track } })!.squad, 'a')[0];
+    };
+    const [grown, claimed] = [enter(4), enter(1)];
+    expect(grown.attributes).toEqual(getUtTemplate('cria4-fa-danoco')!.attributes);
+    // Nível que a conta não tem não vale: entra a carta original, nos atributos também.
+    expect(claimed.attributes).toEqual(getUtTemplate('base-fa-danoco')!.attributes);
+    // Em campo: ela varia menos de um dia para o outro e troca mais o companheiro.
+    expect(formSwing(grown.attributes)).toBeLessThan(formSwing(claimed.attributes) - 0.2);
+    expect(tradeChance(grown.attributes, 0.6)).toBeGreaterThan(tradeChance(claimed.attributes, 0.6) + 0.1);
   });
 });
 
