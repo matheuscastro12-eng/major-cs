@@ -53,6 +53,8 @@ export class ResolutionGovernor {
   private rest = 0;
   private useless = 0;
   private under = 0;
+  /** Da última medida fechada. */
+  fps: number | null = null;
 
   /** Travando há uns dez segundos, com a resolução já no chão ou sem que ela resolva. */
   get drowning(): boolean {
@@ -87,6 +89,7 @@ export class ResolutionGovernor {
     const [gap, work, span] = [median(this.gaps), median(this.work), this.span / 1000];
     // Média, porque um quadro atrasado em cada cinco se vê na tela e não mexe na mediana.
     const cost = this.owed.reduce((sum, ms) => sum + Math.min(ms, gap * HITCH), 0) / this.owed.length;
+    this.fps = 1000 / gap;
     this.gaps = [];
     this.work = [];
     this.owed = [];

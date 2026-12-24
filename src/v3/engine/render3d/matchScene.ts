@@ -40,6 +40,7 @@ import { CameraBody } from './cameraBody.ts';
 import { CROUCH_DROP_M, RUN_SPEED, SquadMotion, WALK_SPEED } from './playerMotion.ts';
 import { EYE_HEIGHT_M, PlayerModels } from './players3d.ts';
 import { giFits } from './gi.ts';
+import { noteFps } from './device.ts';
 import { PostPipeline } from './post.ts';
 import { loadStep } from '../matchLoad.ts';
 import { Rehearsal } from './rehearsal.ts';
@@ -1907,6 +1908,7 @@ export async function createMatchScene(
     // Trocar o tamanho no meio de uma gravação cortaria o vídeo. Os quadros da tela de carregamento não contam, nem os de antes da
     // troca pedida: por eles o governador concluía que baixar não adiantava, e desistia sem ter baixado.
     if (released && !recording && !scaleDueAt && governor.frame(gap, performance.now() - began, owing)) scaleDueAt = now;
+    noteFps(governor.fps);
     if (!drowned && governor.drowning) {
       drowned = true;
       props.onDrowning?.();

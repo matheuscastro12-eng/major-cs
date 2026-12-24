@@ -26,5 +26,10 @@ export function readGpu(again = false): Gpu {
   return known;
 }
 
+let fps: number | null = null;
+/** Quadros por segundo da última partida em 3D desta visita, para o relato de problema. */
+export const lastFps = (): number | null => fps;
+export const noteFps = (now: number | null): void => void (fps = now ?? fps);
+
 export const deviceQuality = (): Quality =>
   (window.innerWidth < 760 || (navigator.hardwareConcurrency ?? 8) <= 4 || WEAK.test(readGpu().name) ? 'low' : 'high');

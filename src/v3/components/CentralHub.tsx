@@ -4,6 +4,8 @@ import type { UserProfile } from "../engine/profile";
 import { xpForLevel } from "../engine/profile";
 import Portrait from "./PlayerJerseyPortrait";
 import HubScreen from "./HubScreen";
+import { BUILD } from "../build";
+import { openReport } from "./report/trouble";
 export function Identity({ p, link }: { p: UserProfile; link?: boolean }) {
   const { t } = useI18n();
   const s = p.stats;
@@ -39,6 +41,13 @@ export default function CentralHub({
   const { t } = useI18n();
   return (
     <main className="hub" data-screen-in>
+      {BUILD.alpha && (
+        <p className="alpha-note">
+          <b>{t("alpha.tag")}</b>
+          <span>{t("alpha.text")}</span>
+          <button onClick={openReport}>{t("report.open")}</button>
+        </p>
+      )}
       <h1>{t("hub.centralDeJogo")}</h1>
       <Identity link p={p} />
       <HubScreen {...saves} />

@@ -4,6 +4,17 @@ import type { Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 
 const isDesktop = process.env.VITE_DESKTOP_LAUNCHER === '1'
+/** Toda preview da Vercel é alpha. Um endereço só para ela liga com RTM_ALPHA=1. A produção nunca é. */
+const alpha = process.env.RTM_ALPHA === '1' || process.env.VERCEL_ENV === 'preview'
+const site = process.env.VERCEL_PROJECT_PRODUCTION_URL ?? 'roadtomajor.com.br'
+
+/** O WhatsApp só mostra o cartão do link com endereço completo. A alpha fica fora do Google. */
+const linkCard: Plugin = {
+  name: 'cartao-do-link',
+  transformIndexHtml: (html) => html
+    .replaceAll('https://roadtomajor.com.br', `https://${site}`)
+    .replace('</title>', alpha ? '</title>\n    <meta name="robots" content="noindex" />' : '</title>'),
+}
 
 /** Folha de estilo no <head> segura o primeiro quadro até baixar. Depois da abertura, ela só segura o jogo. */
 const openFirst: Plugin = {
@@ -18,7 +29,8 @@ const openFirst: Plugin = {
 }
 
 export default defineConfig({
-  plugins: [react(), openFirst],
+  plugins: [react(), openFirst, linkCard],
+  define: { __RTM_BUILD__: JSON.stringify({ sha: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? 'local', alpha }) },
   ...(isDesktop ? { base: './', clearScreen: false } : {}),
   // Teste que joga centenas de rounds passa de 5 s com a máquina ocupada. O limite é para teste travado, não para teste lento.
   test: { setupFiles: ['./src/v3/i18n/everyLocale.setup.ts'], testTimeout: 60_000 },

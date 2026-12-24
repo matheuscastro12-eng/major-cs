@@ -1,6 +1,7 @@
 import { I18nProvider, useI18n, td } from "./i18n";
 import { useEffect, useState, lazy } from "react";
 import type { CSSProperties } from "react";
+import { BUILD } from "./build";
 import { Icon } from "./components/CsIcons";
 import type { LiveMatchState } from "./types";
 import * as P from "./engine/profile";
@@ -20,6 +21,9 @@ import UT from "./components/UltimateTeamShell";
 import Portal from "./components/HltvPortalPanel";
 import MatchLoading from "./components/MatchLoading";
 import { loadLive } from "./components/matchWarmup";
+import CrashGuard from "./components/report/CrashGuard";
+import ReportDialog from "./components/report/ReportDialog";
+import { openReport } from "./components/report/trouble";
 import { go, useScreen } from "./components/motion/screen";
 import { ORDER } from "./components/motion/order";
 import { fmHref } from "./components/career/fmRoutes";
@@ -56,7 +60,9 @@ function earnedBy(s: S.SoloCareerState | null, u: U.UtState | null) {
 export default function RoadToMajorV3() {
   return (
     <I18nProvider>
-      <Game />
+      <CrashGuard>
+        <Game />
+      </CrashGuard>
     </I18nProvider>
   );
 }
@@ -161,6 +167,12 @@ function Game() {
         <span>{t("app.som", { value: p.audioMuted ? t("app.off") : t("app.on") })}</span>
       </button>
       <LanguageSelector />
+      {BUILD.alpha && (
+        <button className="tool" data-report title={t("report.open")} aria-label={t("report.open")} onClick={openReport}>
+          <Icon name="Relato" />
+          <span>{t("report.open")}</span>
+        </button>
+      )}
     </>
   );
   const pill = (
@@ -308,6 +320,7 @@ function Game() {
           >
             <span aria-hidden="true" />
             RTM
+            {BUILD.alpha && <small>{t("alpha.tag")}</small>}
           </a>
           <div className="mastLinks">
             <a href="#hub" aria-current={mode === "hub" ? "page" : undefined}>{t("app.central")}</a>
@@ -441,6 +454,7 @@ function Game() {
       ) : (
         <Landing />
       )}
+      <ReportDialog />
     </div>
   );
 }

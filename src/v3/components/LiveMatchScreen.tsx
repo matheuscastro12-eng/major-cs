@@ -39,6 +39,8 @@ import { skipAhead } from "../engine/fastForward";
 import type { SkipTarget } from "../engine/fastForward";
 import { loadStagedMeta } from "../engine/cs/stage";
 import { advanceAhead, AHEAD_STEP } from "../engine/lookAhead";
+import { BUILD } from "../build";
+import { openReport } from "./report/trouble";
 import SceneNote from "./SceneNote";
 import { useScene3d } from "./useScene3d";
 import { readGraphics, readReel, readScreen, saveGraphics, saveReel, saveScreen, sceneQuality } from "./viewPrefs";
@@ -682,6 +684,10 @@ export default function Live({
       return true;
     },
     clip: () => void (recording ? stopClip() : startClip()),
+    report: () => {
+      if (!online) set((x) => (x.finished ? x : { ...x, paused: true }));
+      openReport();
+    },
     spray: () => {
       if (!paintJob || !life) return;
       life.spray(paintJob);
@@ -1239,6 +1245,12 @@ export default function Live({
                   aria-pressed={voice}
                   onClick={() => setVoice(audio.setCasterVoiceEnabled(!voice))}
                 >{t("live.vozDoCaster", { value: voice ? t("live.ligada") : t("live.desligada") })}</button>
+              )}
+              {BUILD.alpha && (
+                <>
+                  <h3>{t("alpha.tag")}</h3>
+                  <button onClick={() => act.current.report()}>{t("report.open")}</button>
+                </>
               )}
             </div>
           </details>
