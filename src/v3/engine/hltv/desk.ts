@@ -58,19 +58,24 @@ const worth = (m: PortalMatch) =>
 
 export interface MatchGroup { event: PortalMatch['event']; matches: PortalMatch[] }
 
-/** Junta por campeonato: o do usuário e os maiores primeiro, e em cada um o que mais importa. */
+/** Junta por campeonato: o do usuário e os maiores primeiro. O que vem sai do maior jogo para o menor; o que acabou, na ordem em que chega. */
 export function byEvent(matches: PortalMatch[]): MatchGroup[] {
   const groups = new Map<string, MatchGroup>();
-  for (const m of [...matches].sort((a, b) => worth(b) - worth(a))) {
+  for (const m of matches) {
     const group = groups.get(m.event.name);
     if (group) group.matches.push(m);
     else groups.set(m.event.name, { event: m.event, matches: [m] });
   }
-  return [...groups.values()];
+  const best = (g: MatchGroup) => Math.max(...g.matches.map(worth));
+  return [...groups.values()].sort((a, b) => best(b) - best(a))
+    .map((g) => (g.matches[0].status === 'FIM' ? g : { ...g, matches: [...g.matches].sort((a, b) => worth(b) - worth(a)) }));
 }
 
-/** Corta a lista para caber: os jogos que mais importam, com os grupos na mesma ordem. */
-export const topMatches = (matches: PortalMatch[], limit: number): MatchGroup[] => byEvent([...matches].sort((a, b) => worth(b) - worth(a)).slice(0, limit));
+/** Corta a lista para caber: ficam os jogos que mais importam. */
+export function topMatches(matches: PortalMatch[], limit: number): MatchGroup[] {
+  const kept = new Set([...matches].sort((a, b) => worth(b) - worth(a)).slice(0, limit));
+  return byEvent(matches.filter((m) => kept.has(m)));
+}
 
 // ─── Mercado ─────────────────────────────────────────────────────────────────
 
@@ -91,6 +96,11 @@ export interface PortalDeal {
   out: { id: string; nick: string; back: boolean } | null;
   reason: MoveReason | null;
 }
+
+/** Os negócios que a capa mostra: o nosso, os fechados mais novos e o rumor da semana. */
+export const frontDeals = (deals: PortalDeal[], limit: number): PortalDeal[] =>
+  deals.filter((d) => d.status !== 'MELOU').map((d) => ({ d, v: d.absWeek * 10 + (d.mine ? 25 : 0) + (d.status === 'FECHADO' ? 6 : 0) + Math.min(8, d.priceK / 100) }))
+    .sort((a, b) => b.v - a.v).slice(0, limit).map(({ d }) => d);
 
 // ─── Campeonatos ─────────────────────────────────────────────────────────────
 
@@ -251,7 +261,9 @@ export function frontPage(articles: HltvArticle[], absWeek: number, clubId: stri
   const kinds = new Map<string, number>(lead ? [[lead.kind, 1]] : []);
   // Save antigo conta o jogo do usuário outra vez como surpresa da rodada.
   const twice = (a: HltvArticle) => a.kind === 'CIRCUITO' && !!clubId && a.clubIds.includes(clubId);
-  const fresh = (a: HltvArticle) => a !== lead && !used.has(topicOf(a)) && !twice(a);
+  // Do ranking sai uma só, a mais nova: "assume a ponta" de duas semanas seguidas se desmente na mesma página. A nossa sai sempre.
+  const old = (a: HltvArticle) => a.kind === 'RANKING' && !!kinds.get('RANKING') && !(clubId && a.clubIds[0] === clubId);
+  const fresh = (a: HltvArticle) => a !== lead && !used.has(topicOf(a)) && !twice(a) && !old(a);
   const pull = (a: HltvArticle) => a.weight * 1.5 - (absWeek - editionOf(a)) - (kinds.get(a.kind) ?? 0) * 1.2;
   const take = (a: HltvArticle) => { used.add(topicOf(a)); kinds.set(a.kind, (kinds.get(a.kind) ?? 0) + 1); return a; };
   const medium: HltvArticle[] = [];
@@ -283,6 +295,8 @@ export function factOf(a: HltvArticle, desk: PortalDesk): HltvFact | null {
   if (a.fact) return a.fact;
   const m = a.matchId ? findMatch(desk, a.matchId) : null;
   if (m?.score) return { kind: 'PLACAR', clubIds: [m.sides[0].clubId, m.sides[1].clubId], score: m.score, ranks: null };
+  const patch = a.kind === 'META' && /\d+(\.\d+)+/.exec(a.headline)?.[0];
+  if (patch) return { kind: 'PATCH', version: patch };
   if (a.kind !== 'MERCADO') return null;
   const words = wordsOf(a);
   const deal = desk.deals.find((d) => words.has(d.player.nick));
@@ -291,16 +305,16 @@ export function factOf(a: HltvArticle, desk: PortalDesk): HltvFact | null {
 
 /**
  * De quem é a foto: quem a notícia diz, o jogador citado no título ou o principal de quem venceu. `used` evita a mesma cara
- * duas vezes na página. null = vale o escudo.
+ * duas vezes na página, e `hasPhoto` passa a vez de quem não tem foto. null = vale o escudo.
  */
-export function starOf(a: HltvArticle, clubs: RealClub[], desk: PortalDesk, used: ReadonlySet<string> = new Set()): Star | null {
+export function starOf(a: HltvArticle, clubs: RealClub[], desk: PortalDesk, used: ReadonlySet<string> = new Set(), hasPhoto: (nick: string) => boolean = () => true): Star | null {
   if (a.star && !used.has(a.star.nick)) return a.star;
   const words = wordsOf(a);
   for (const club of clubs) for (const p of club.players) if (p.nick.length > 2 && words.has(p.nick)) return { nick: p.nick, clubId: club.id };
   const fact = factOf(a, desk);
   const winner = fact?.kind === 'PLACAR' ? fact.clubIds[fact.score[0] > fact.score[1] ? 0 : 1] : null;
   for (const id of [winner, ...a.clubIds]) {
-    const best = clubs.find((c) => c.id === id)?.players.filter((p) => p.isStarter && !used.has(p.nick)).sort((x, y) => y.overall - x.overall)[0];
+    const best = clubs.find((c) => c.id === id)?.players.filter((p) => p.isStarter && !used.has(p.nick) && hasPhoto(p.nick)).sort((x, y) => y.overall - x.overall)[0];
     if (best) return { nick: best.nick, clubId: id };
   }
   return null;

@@ -165,9 +165,11 @@ describe('ordem e peso das partidas', () => {
     id, absWeek: 3, status: won === null ? 'AGENDA' : 'FIM', event: { name: `T${tier}`, tier, major: false, competitionId: null }, stage: null, bestOf: 3,
     sides: [side(`${id}a`, ranks[0]), side(`${id}b`, ranks[1])], score: won === null ? null : won ? [1, 2] : [2, 1], won, mine,
   });
-  it('o nosso evento abre a lista, depois o de maior nível, e a surpresa sobe dentro dele', () => {
+  it('o nosso evento abre a lista, depois o de maior nível; o que vem sai do maior jogo para o menor, e o que acabou, na ordem em que chega', () => {
     const list = [match('x', 1, [3, 9], 0), match('y', 1, [2, 20], 1), match('z', 3, [31, 33], 0, true)];
-    expect(byEvent(list).map((g) => [g.event.name, g.matches.map((m) => m.id)])).toEqual([['T3', ['z']], ['T1', ['y', 'x']]]);
+    const ids = (matches: PortalMatch[]) => byEvent(matches).map((g) => [g.event.name, g.matches.map((m) => m.id)]);
+    expect(ids(list)).toEqual([['T3', ['z']], ['T1', ['x', 'y']]]);
+    expect(ids([match('x', 1, [9, 20], null), match('y', 1, [1, 2], null)])).toEqual([['T1', ['y', 'x']]]);
     expect(topMatches(list, 2).flatMap((g) => g.matches.map((m) => m.id))).toEqual(['z', 'y']);
     expect(upsetGap(list[1])).toBe(18);
     expect(upsetGap(list[0])).toBe(0);

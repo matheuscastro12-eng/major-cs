@@ -28,7 +28,8 @@ function matchesOf(state: FmCareerState): Pick<PortalDesk, 'agenda' | 'results'>
   for (const edition of state.competitions ?? []) {
     const parsed = edition.formatId ? parseCompetitionId(state, edition.id) : null;
     if (!parsed) continue;
-    for (const node of edition.nodes) {
+    // Da última rodada para a primeira: resultado se lê do mais novo.
+    for (const node of [...edition.nodes].reverse()) {
       const [a, b] = node.slots;
       if (!a || !b) continue;
       const spec = specOf(edition)!.stages[node.stage ?? 0];

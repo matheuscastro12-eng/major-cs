@@ -3,7 +3,7 @@
 import { makeRng, pick } from '../../../engine/rng.ts';
 import type { Rng } from '../../../engine/rng.ts';
 import type { RealClub, RealPlayer, RegionId } from '../../data/realTeams.ts';
-import type { Tournament } from '../../data/tournaments.ts';
+import type { Tournament, VenueThemeId } from '../../data/tournaments.ts';
 import { getCalendarWeek, SEASON_WEEKS, VENUE_THEMES } from '../../data/tournaments.ts';
 import type { FormResult, LiveMatchState, MapId, PlayerStats, RoundResult } from '../../types.ts';
 import { ATTR, clamp, decimalText, hashSeed, mapDisplayName } from '../career.ts';
@@ -27,7 +27,10 @@ export type HltvFact =
   | { kind: 'NEGOCIO'; playerId: string; from: string | null; to: string; priceK: number; rumor?: true }
   | { kind: 'POSICAO'; clubId: string; from: number; to: number }
   /** Do jogo mais novo ao mais antigo. */
-  | { kind: 'SEQUENCIA'; clubId: string; form: FormResult[] };
+  | { kind: 'SEQUENCIA'; clubId: string; form: FormResult[] }
+  | { kind: 'PATCH'; version: string }
+  /** O campeonato é a notícia: vale a arena dele. */
+  | { kind: 'EVENTO'; venue: VenueThemeId };
 
 export interface HltvArticle {
   id: string;
@@ -156,6 +159,10 @@ const absOf = ({ season, week }: When) => (season - 1) * SEASON_WEEKS + week;
 /** Semana em que a matéria chega ao leitor. */
 export const editionOf = (a: HltvArticle) => absOf(a) + Number(!!a.late);
 
+/** O público só comenta o que mexe com ele: o jogo do time da pessoa e a contratação grande. */
+export const hasCrowd = (a: Pick<HltvArticle, 'matchId' | 'kind' | 'weight' | 'clubIds'>, clubId: string | null): boolean =>
+  !!a.matchId || (a.kind === 'MERCADO' && a.weight >= 2) || (a.weight === 3 && !!clubId && a.clubIds.includes(clubId));
+
 /** Manchete que a lista ainda não tem: outra versão, depois "De novo", e no fim o número da semana. */
 const freshHeadline = (articles: HltvArticle[], options: string[], week: number): string =>
   [...options, ...options.map((h) => `De novo: ${h}`)].find((h) => articles.every((a) => a.headline !== h)) ?? `Semana ${week}: ${options[0]}`;
@@ -185,11 +192,11 @@ export const weekArticles = (articles: HltvArticle[], absWeek: number) => articl
 
 /**
  * Capa do portal: a maior notícia da edição da semana, então duas semanas seguidas nunca têm a mesma. A partida do usuário
- * (só ela tem matchId) ganha de notícia do mesmo tamanho. Sem edição nova (save antigo, categoria parada), vale a mais
+ * (só ela tem matchId) ganha de notícia do mesmo tamanho, e o patch perde: capa é de gente. Sem edição nova (save antigo, categoria parada), vale a mais
  * forte da lista, com um ponto a menos por semana que passou.
  */
 export function pickCover(articles: HltvArticle[], absWeek: number): HltvArticle | null {
-  const pull = (a: HltvArticle) => a.weight - (absWeek - editionOf(a)) + (a.matchId ? 1.5 : 0);
+  const pull = (a: HltvArticle) => a.weight - (absWeek - editionOf(a)) + (a.matchId ? 1.5 : a.kind === 'META' ? -1.5 : 0);
   const edition = weekArticles(articles, absWeek);
   return (edition.length ? edition : articles).reduce<HltvArticle | null>((best, a) => (!best || pull(a) > pull(best) ? a : best), null);
 }
@@ -279,7 +286,7 @@ export function rollRankingWeek(portal: HltvPortal, when: When, clubs: RealClub[
   if (leader && !weekArticles(next.articles, absOf(when)).length) {
     const { tournaments: [main] } = getCalendarWeek(when.week);
     next = publishArticle(next, when, {
-      kind: 'EDITORIAL', weight: 1, clubIds: [leader.clubId],
+      kind: 'EDITORIAL', weight: 1, clubIds: [leader.clubId], ...(main.kind !== 'PAUSA' && { fact: { kind: 'EVENTO' as const, venue: main.venue } }),
       headline: main.kind === 'PAUSA' ? `Semana ${when.week} sem campeonato: os times descansam` : `Em cartaz na semana ${when.week}: ${main.name}`,
       lead: `${leader.name} segue na ponta do ranking mundial.`, paragraphs: [],
     });

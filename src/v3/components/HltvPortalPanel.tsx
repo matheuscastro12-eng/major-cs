@@ -1,9 +1,10 @@
 import { useI18n, td, tk, formatDecimal, formatMoneyK, formatNumber } from "../i18n";
 import { useState } from "react";
-import { pickCover } from "../engine/hltv/hltvEngine";
-import type { HltvArticleKind, HltvInterviewOption, HltvMetric } from "../engine/hltv/hltvEngine";
+import type { HltvInterviewOption, HltvMetric } from "../engine/hltv/hltvEngine";
 import { PhonePanel } from "./BackstageOverlays";
 import Portrait, { Logo } from "./PlayerJerseyPortrait";
+import ArticlePage, { Archive } from "./portal/ArticlePage";
+import Front from "./portal/Front";
 import HallOfFame from "./portal/HallOfFame";
 import PickemPanel from "./portal/PickemPanel";
 import type { PortalWorld, PressLine } from "./portal/worlds";
@@ -11,24 +12,8 @@ import { Empty, Tabs } from "./ui";
 import { fmHref } from "./career/fmRoutes";
 import { competitionIdOf } from "../engine/career/fmCareer";
 import { getCalendarWeek } from "../data/tournaments";
+import "./portal/hltv.css";
 
-const KIND: Record<HltvArticleKind, string> = {
-  VIRADA: tk("hltv.partidas"),
-  COLAPSO: tk("hltv.partidas"),
-  ATROPELO: tk("hltv.partidas"),
-  RESULTADO: tk("hltv.partidas"),
-  ZEBRA: tk("hltv.partidas"),
-  CLUTCH: tk("hltv.lances"),
-  ACE: tk("hltv.lances"),
-  MVP: tk("hltv.lances"),
-  TITULO: tk("hltv.circuito"),
-  RANKING: tk("hltv.circuito"),
-  CIRCUITO: tk("hltv.circuito"),
-  META: tk("hltv.circuito"),
-  MERCADO: tk("career.mercado"),
-  ENTREVISTA: tk("hltv.entrevistas"),
-  EDITORIAL: tk("hltv.editorial"),
-};
 const METRICS: { id: HltvMetric; label: string; hint: string }[] = [
   { id: "RATING", label: tk("hltv.rating21"), hint: tk("hltv.notaGeralPorMapa") },
   { id: "ADR", label: "ADR", hint: tk("hltv.danoMedioPorRound") },
@@ -51,129 +36,6 @@ const cupHref = (season: number, week: number, id: string) => {
 };
 const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
 
-function News({ world, base }: { world: PortalWorld; base: string }) {
-  const { t } = useI18n();
-  const [filter, pick] = useState(""),
-    all = world.hltv.articles,
-    kinds = ["", ...new Set(all.map((a) => KIND[a.kind]))],
-    // Um filtro que ficou sem matéria não pode deixar a página vazia.
-    active = kinds.includes(filter) ? filter : "",
-    list = all.filter((a) => !active || KIND[a.kind] === active),
-    cover = pickCover(list, world.absWeek);
-  if (!cover) return <Empty>{t("hltv.nenhumaMateriaPublicadaAinda")}</Empty>;
-  return (
-    <>
-      <div className="flex filters" role="group" aria-label={t("hltv.categoria")}>
-        {kinds.map((k) => (
-          <button
-            key={k}
-            className={k === active ? "on" : ""}
-            aria-pressed={k === active}
-            onClick={() => pick(k)}
-          >
-            {k ? td(k) : t("hltv.todas")}
-          </button>
-        ))}
-      </div>
-      <div className="newsroom">
-        <div>
-          <article className="cover">
-            <div className="coverPhoto">
-              <small>{t("hltv.capaSSemana", { kind: td(KIND[cover.kind]), season: cover.season, week: cover.week })}</small>
-              <h2>{td(cover.headline)}</h2>
-              <div className="flex">
-                {cover.clubIds.slice(0, 4).map((id) => (
-                  <Logo key={id} id={id} clubs={world.clubs} />
-                ))}
-              </div>
-            </div>
-            <p className="lead">{td(cover.lead)}</p>
-            {cover.paragraphs.map((p) => (
-              <p key={p}>{td(p)}</p>
-            ))}
-            <small>{td(cover.byline)}</small>
-            <Comments list={cover.comments} />
-          </article>
-          <div className="bulletins">
-            {list
-              .filter((a) => a !== cover)
-              .map((a) => (
-                <article key={a.id}>
-                  <small>{t("hltv.semana", { kind: td(KIND[a.kind]), week: a.week })}</small>
-                  <strong>{td(a.headline)}</strong>
-                  <p>{td(a.lead)}</p>
-                  {a.paragraphs.map((p) => (
-                    <p key={p}>{td(p)}</p>
-                  ))}
-                  <div className="flex">
-                    {a.clubIds.slice(0, 3).map((id) => (
-                      <Logo key={id} id={id} clubs={world.clubs} />
-                    ))}
-                  </div>
-                  <Comments list={a.comments} />
-                </article>
-              ))}
-          </div>
-        </div>
-        <div className="newsRail">
-          <section className="ranked">
-            <h2>{t("hltv.top5")}{" "}<a href={base + "ranking"}>{t("hltv.rankingCompleto")}</a>
-            </h2>
-            <ol>
-              {world.ranking.slice(0, 5).map((r) => (
-                <li key={r.clubId}>
-                  <b>#{r.rank}</b>
-                  <Logo id={r.clubId} clubs={world.clubs} />
-                  <span className="who">{r.name}</span>
-                  <b>{formatNumber(r.points)}</b>
-                </li>
-              ))}
-            </ol>
-          </section>
-          <section className="ranked">
-            <h2>{t("hltv.lideres")}{" "}<a href={base + "lideres"}>{t("hltv.estatisticas")}</a>
-            </h2>
-            <ol>
-              {METRICS.map(({ id, label }) => {
-                const top = world.leaders(id).leaders[0];
-                return (
-                  top && (
-                    <li key={id}>
-                      <Portrait
-                        size="sm"
-                        nick={top.nick}
-                        displayClubId={top.clubId ?? ""}
-                      />
-                      <span className="who">
-                        <small>{td(label)}</small>
-                        <b>{top.nick}</b>
-                      </span>
-                      <b>{metricText(id, top.value)}</b>
-                    </li>
-                  )
-                );
-              })}
-            </ol>
-          </section>
-        </div>
-      </div>
-    </>
-  );
-}
-function Comments({ list }: { list: { user: string; text: string }[] }) {
-  const { t } = useI18n();
-  if (!list.length) return null;
-  return (
-    <details>
-      <summary>{t("hltv.comentarios", { count: list.length })}</summary>
-      {list.map((c) => (
-        <p key={c.user + c.text}>
-          <b>{c.user}</b> {td(c.text)}
-        </p>
-      ))}
-    </details>
-  );
-}
 function Ranking({ world }: { world: PortalWorld }) {
   const { t } = useI18n();
   return (
@@ -470,44 +332,57 @@ function NeedsCareer({ title, what }: { title: string; what: string }) {
   );
 }
 
+/** Fora da carreira o item chega como está no endereço. Texto que não decodifica fica como veio. */
+const decoded = (raw: string) => {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+};
+
 /** Portal inteiro. base é o endereço da aba, terminado em barra: "#carreira/hltv/". */
 export default function HltvPortalPanel({
   world,
   base,
   section,
-  itemId = "",
+  itemId: rawItem = "",
 }: {
   world: PortalWorld;
   base: string;
   section: string;
-  /** Entrevista ou mensagem pedida pelo endereço. */
+  /** O que a seção abre: a matéria, a entrevista, a mensagem. */
   itemId?: string;
 }) {
-  const { t } = useI18n();
-  const life = world.life,
-    open = world.press ? world.press.filter((p) => p.href).length : world.hltv.interviews.filter((i) => i.status === "ABERTA").length,
-    unread = life?.immersion.phone.messages.filter((m) => !m.read).length,
+  const { t } = useI18n(),
+    life = world.life,
+    itemId = decoded(rawItem),
     items = [
       { id: "noticias", label: t("hltv.noticias") },
       { id: "ranking", label: t("hltv.ranking") },
       { id: "lideres", label: t("hltv.lideres") },
-      { id: "entrevistas", label: t(world.press ? "press.tab" : "hltv.entrevistas"), badge: life ? open : 0 },
       { id: "torneios", label: t("hltv.torneios") },
+    ],
+    extras = [
       { id: "pickem", label: t("hltv.pickEm") },
-      { id: "celular", label: t("backstage.celular"), badge: unread },
       { id: "hall", label: t("app.hallDaFama") },
     ],
-    tab = items.some((i) => i.id === section) ? section : "noticias";
+    // Entrevista e celular moram na caixa de entrada e no menu. O endereço deles continua valendo.
+    quiet = ["entrevistas", "celular", "arquivo", "noticia"],
+    tab = [...items, ...extras].some((i) => i.id === section) || quiet.includes(section) ? section : "noticias";
   return (
-    <div className="portal">
-      <div className="row portalHead">
-        <h2>{t("hltv.hltv")}{" "}<em>{t("hltv.vivo")}</em>
-        </h2>
-        <small>{t("hltv.sSemana", { label: td(world.label), protagonist: world.protagonist, season: world.season, week: world.week })}</small>
+    <div className="hl">
+      <div className="hl-head">
+        <h1>{t("hltv.hltv")}</h1>
+        <Tabs label={t("hltv.secoesDoPortal")} base={base} value={tab === "arquivo" || tab === "noticia" ? "noticias" : tab} items={items} />
+        <div className="hl-extras">
+          {extras.map((x) => <a key={x.id} href={base + x.id} aria-current={tab === x.id ? "page" : undefined}>{x.label}</a>)}
+        </div>
       </div>
-      <Tabs label={t("hltv.secoesDoPortal")} base={base} value={tab} items={items} />
       <div data-screen-in>
-      {tab === "noticias" && <News world={world} base={base} />}
+      {tab === "noticias" && <Front world={world} base={base} />}
+      {tab === "noticia" && <ArticlePage world={world} base={base} id={itemId} />}
+      {tab === "arquivo" && <Archive world={world} base={base} topic={itemId} />}
       {tab === "ranking" && <Ranking world={world} />}
       {tab === "lideres" && <Leaders world={world} />}
       {tab === "entrevistas" && <Interviews world={world} focusId={itemId} />}

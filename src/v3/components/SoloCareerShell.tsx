@@ -46,13 +46,15 @@ export default function Solo({
   nick,
   tab,
   sub,
+  item,
 }: {
   s: S.SoloCareerState | null;
   set: (s: S.SoloCareerState) => void;
   nick: string;
   tab: string;
-  /** Seção do portal: #solo/hltv/<sub>. */
+  /** Seção do portal e o que ela abre: #solo/hltv/<sub>/<item>. */
   sub: string;
+  item?: string;
 }) {
   const { t } = useI18n();
   if (!s)
@@ -159,7 +161,7 @@ export default function Solo({
         ) : tab === "evolucao" ? (
           <Growth s={s} set={set} />
         ) : tab === "hltv" ? (
-          <HltvPortalPanel world={world} base="#solo/hltv/" section={sub} />
+          <HltvPortalPanel world={world} base="#solo/hltv/" section={sub} itemId={item} />
         ) : (
           <Week s={s} set={set} />
         )}

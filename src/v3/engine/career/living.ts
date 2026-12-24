@@ -364,7 +364,7 @@ export function advanceFmWorld(state: FmCareerState, ended: Pick<FmCareerState, 
     next = {
       ...next, meta,
       hltv: publishArticle(next.hltv, next, {
-        kind: 'META', weight: 2, clubIds: [], headline: `Patch ${meta.current.version}: ${meta.current.title}`,
+        kind: 'META', weight: 2, clubIds: [], fact: { kind: 'PATCH', version: meta.current.version }, headline: `Patch ${meta.current.version}: ${meta.current.title}`,
         lead: meta.current.notes[0], paragraphs: meta.current.notes.slice(1),
       }),
     };
