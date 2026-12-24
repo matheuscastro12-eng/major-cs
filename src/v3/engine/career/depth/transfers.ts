@@ -4,6 +4,7 @@ import type { RealClub, RealPlayer } from '../../../data/realTeams.ts';
 import type { Rng } from '../../../../engine/rng.ts';
 import { formatMoneyK } from '../../career.ts';
 import { publishArticle } from '../../hltv/hltvEngine.ts';
+import type { HltvArticle } from '../../hltv/hltvEngine.ts';
 import { transferAskK } from '../market.ts';
 import { absWeek, benchOf, book, getUserClub, lineupStrength, pushInbox, rngFor, startersOf, toFreeAgent, updateClub } from '../shared.ts';
 import type { FmCareerState } from '../types.ts';
@@ -192,9 +193,15 @@ const RUMOR_LEAD: Record<MoveReason, (m: MarketMove) => string> = {
   LIVRE: () => 'Está sem clube e pode assinar a qualquer momento.',
 };
 
+/** De onde, para onde e por quanto: o portal desenha isto em cima do título. */
+const dealFact = (m: MarketMove): Pick<HltvArticle, 'fact' | 'star'> => ({
+  star: { nick: m.playerNick, clubId: m.fromClubId === FREE_AGENT_CLUB_ID ? null : m.fromClubId },
+  fact: { kind: 'NEGOCIO', playerId: m.playerId, from: m.fromClubId === FREE_AGENT_CLUB_ID ? null : m.fromClubId, to: m.toClubId, priceK: m.priceK, ...(m.status === 'RUMOR' && { rumor: true }) },
+});
+
 function publishRumor(state: FmCareerState, move: MarketMove): FmCareerState {
   return { ...state, hltv: publishArticle(state.hltv, state, {
-    kind: 'MERCADO', weight: 1, clubIds: [move.toClubId, move.fromClubId].filter((id) => id !== FREE_AGENT_CLUB_ID),
+    kind: 'MERCADO', weight: 1, clubIds: [move.toClubId, move.fromClubId].filter((id) => id !== FREE_AGENT_CLUB_ID), ...dealFact(move),
     headline: `Rumor: ${move.playerNick} na mira de ${move.toName}`, lead: RUMOR_LEAD[move.reason](move), paragraphs: [],
   }) };
 }
@@ -202,7 +209,7 @@ function publishRumor(state: FmCareerState, move: MarketMove): FmCareerState {
 function publishClosing(state: FmCareerState, move: MarketMove): FmCareerState {
   const free = move.fromClubId === FREE_AGENT_CLUB_ID;
   return { ...state, hltv: publishArticle(state.hltv, state, {
-    kind: 'MERCADO', weight: 2, clubIds: [move.toClubId, move.fromClubId].filter((id) => id !== FREE_AGENT_CLUB_ID),
+    kind: 'MERCADO', weight: 2, clubIds: [move.toClubId, move.fromClubId].filter((id) => id !== FREE_AGENT_CLUB_ID), ...dealFact(move),
     headline: free ? `OFICIAL: ${move.playerNick} assina com ${move.toName}` : `OFICIAL: ${move.playerNick} troca ${move.fromName} por ${move.toName}`,
     lead: free ? `Chega livre. ${move.outNick} perde a vaga.` : `${formatMoneyK(move.priceK)} na mesa. ${move.outNick} ${move.back ? 'faz o caminho inverso' : 'perde a vaga'}.`,
     paragraphs: [],

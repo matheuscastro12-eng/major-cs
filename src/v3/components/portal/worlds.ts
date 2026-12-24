@@ -4,6 +4,8 @@ import { getCalendarWeek } from "../../data/tournaments";
 import { REAL_CLUBS } from "../../data/realTeams";
 import type { RealClub } from "../../data/realTeams";
 import * as F from "../../engine/career/fmCareer";
+import { getFmDesk } from "../../engine/career/pressDesk";
+import type { PortalDesk } from "../../engine/hltv/desk";
 import {
   buildCoverage,
   buildWorldRanking,
@@ -25,6 +27,7 @@ import type {
   PickemWorld,
 } from "../../engine/immersion/pickemBoard";
 import type { StickerSlot } from "../../engine/immersion/stickers";
+import { getSoloDesk, previewDesk } from "../../engine/solo/pressDesk";
 import * as S from "../../engine/solo/soloCareer";
 import { fmHref } from "../career/fmRoutes";
 import { boldText, effectTags } from "../solo/soloText";
@@ -59,6 +62,8 @@ export interface PortalWorld {
   ranking: HltvRankingRow[];
   coverage: HltvCoverage;
   leaders: (metric: HltvMetric) => HltvLeaderboard;
+  /** Partidas, negócios e campeonatos. Só é montada quando alguém pede. */
+  desk: () => PortalDesk;
   life: PortalLife | null;
   /** Coletivas do técnico. Quem não é técnico dá entrevista ao portal. */
   press?: PressLine[];
@@ -111,6 +116,7 @@ export function fmWorld(
     ranking: F.getFmWorldRanking(s),
     coverage: F.getFmCoverage(s),
     leaders: (metric) => F.getFmStatLeaders(s, metric, 10),
+    desk: () => getFmDesk(s),
     press: pressLines(s),
     life: {
       immersion: s.immersion,
@@ -143,6 +149,7 @@ export function soloWorld(
     ranking: S.getSoloWorldRanking(s),
     coverage: S.getSoloCoverage(s, S.getSoloFixture(s)),
     leaders: (metric) => S.getSoloStatLeaders(s, metric, 10),
+    desk: () => getSoloDesk(s, S.getSoloFixture(s)),
     life: {
       immersion: s.immersion,
       pickem: S.soloPickemWorld(s),
@@ -196,6 +203,7 @@ export function previewWorld(favoriteClubId: string | null): PortalWorld {
     }),
     leaders: (metric) =>
       getStatLeaders(hltv, REAL_CLUBS, metric, favoriteClubId, 10),
+    desk: () => previewDesk(REAL_CLUBS),
     life: null,
   };
 }

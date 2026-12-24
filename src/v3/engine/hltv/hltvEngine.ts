@@ -19,10 +19,22 @@ export interface HltvComment {
   text: string;
 }
 
+/** O fato da notícia em número, para a tela desenhar em cima do título. */
+export type HltvFact =
+  /** ranks: as posições no dia, quando a surpresa é a notícia. trophy: valeu taça. */
+  | { kind: 'PLACAR'; clubIds: [string, string]; score: [number, number]; ranks: [number, number] | null; trophy?: true }
+  /** from null: estava sem clube. priceK 0: sem taxa. */
+  | { kind: 'NEGOCIO'; playerId: string; from: string | null; to: string; priceK: number; rumor?: true }
+  | { kind: 'POSICAO'; clubId: string; from: number; to: number }
+  /** Do jogo mais novo ao mais antigo. */
+  | { kind: 'SEQUENCIA'; clubId: string; form: FormResult[] };
+
 export interface HltvArticle {
   id: string;
   season: number;
   week: number;
+  /** Dia da semana, contando de 0. Matéria antiga não tem. */
+  day?: number;
   kind: HltvArticleKind;
   headline: string;
   lead: string;
@@ -35,6 +47,20 @@ export interface HltvArticle {
   /** Saiu com a semana já fechada: chega ao leitor na edição seguinte. */
   late?: true;
   comments: HltvComment[];
+  fact?: HltvFact;
+  /** De quem é a foto. */
+  star?: { nick: string; clubId: string | null };
+}
+
+/** [jogador, nick, é do usuário, abates, assistências, mortes, adr, kast, rating] */
+export type HltvReportLine = [string, string, 0 | 1, number, number, number, number, number, number];
+/** A tabela de uma partida do usuário, para a página dela. */
+export interface HltvReport {
+  matchId: string;
+  mvpId: string;
+  /** Vencedor de cada round, em partida de um mapa. A série guarda os seus no histórico. */
+  rounds?: string;
+  lines: HltvReportLine[];
 }
 
 export type HltvInterviewTopic =
@@ -81,6 +107,8 @@ export interface HltvResult {
   scoreA: number;
   scoreB: number;
   eventName: string;
+  /** Jogo do usuário: já tem matéria própria. */
+  mine?: true;
 }
 
 export interface HltvPortal {
@@ -100,19 +128,22 @@ export interface HltvPortal {
   lastResults: HltvResult[];
   /** Última semana absoluta fechada: notícia com a data dela já não alcança a edição. */
   closedWeek?: number;
+  /** Mais recente primeiro. Só as últimas: cada tabela pesa perto de 1 KB no save. */
+  reports?: HltvReport[];
   nextId: number;
 }
 
 const ARTICLE_LIMIT = 60;
+const REPORT_LIMIT = 12;
 const INTERVIEW_LIMIT = 12;
 const INTERVIEW_WEEKS = 2;
 
 const BYLINES = ['Redação HLTV', 'Lia Sandoval', 'Tomás Brandt', 'Ivo Marchetti', 'Nora Kessler'];
 const OUTLETS = ['HLTV', 'Dust2 Brasil', 'Mesa-redonda do CS', 'Rádio Clutch'];
 
-type When = { season: number; week: number };
+type When = { season: number; week: number; /** Dia da semana, quando a carreira tem um. */ day?: number };
 /** others: outras manchetes para a mesma notícia, usadas quando a primeira já está na lista. */
-type Draft = Pick<HltvArticle, 'kind' | 'headline' | 'lead' | 'paragraphs' | 'weight' | 'clubIds'> & { matchId?: string; others?: string[] };
+type Draft = Pick<HltvArticle, 'kind' | 'headline' | 'lead' | 'paragraphs' | 'weight' | 'clubIds' | 'matchId' | 'fact' | 'star'> & { others?: string[] };
 
 const CROWD = ['xerife_do_mid', 'pixel_perdido', 'eco_eterna', 'smoke_torta', 'nvg_enjoyer', 'tr_de_natal', 'banana_king', 'coach_de_sofa'];
 const COMMENTS: Record<'BOM' | 'RUIM' | 'NEUTRO', string[]> = {
@@ -123,7 +154,7 @@ const COMMENTS: Record<'BOM' | 'RUIM' | 'NEUTRO', string[]> = {
 
 const absOf = ({ season, week }: When) => (season - 1) * SEASON_WEEKS + week;
 /** Semana em que a matéria chega ao leitor. */
-const editionOf = (a: HltvArticle) => absOf(a) + Number(!!a.late);
+export const editionOf = (a: HltvArticle) => absOf(a) + Number(!!a.late);
 
 /** Manchete que a lista ainda não tem: outra versão, depois "De novo", e no fim o número da semana. */
 const freshHeadline = (articles: HltvArticle[], options: string[], week: number): string =>
@@ -135,7 +166,7 @@ export function publishArticle(portal: HltvPortal, when: When, { others = [], ..
   const first = Math.floor(rng() * CROWD.length);
   const line = Math.floor(rng() * COMMENTS[mood].length);
   const article: HltvArticle = {
-    id, season: when.season, week: when.week, ...draft, ...(portal.closedWeek === absOf(when) && { late: true as const }), headline: freshHeadline(portal.articles, [draft.headline, ...others], when.week), byline: pick(rng, BYLINES),
+    id, season: when.season, week: when.week, ...(when.day !== undefined && { day: when.day }), ...draft, ...(portal.closedWeek === absOf(when) && { late: true as const }), headline: freshHeadline(portal.articles, [draft.headline, ...others], when.week), byline: pick(rng, BYLINES),
     comments: [0, 1].map((i) => ({
       user: CROWD[(first + i * 3) % CROWD.length], text: COMMENTS[mood][(line + i) % COMMENTS[mood].length],
     })),
@@ -145,6 +176,9 @@ export function publishArticle(portal: HltvPortal, when: When, { others = [], ..
   const unique = articles.filter((a, i) => articles.findIndex((b) => b.headline === a.headline) === i);
   return { ...portal, nextId: portal.nextId + 1, articles: unique.slice(0, ARTICLE_LIMIT) };
 }
+
+export const keepReport = (portal: HltvPortal, report: HltvReport): HltvPortal =>
+  ({ ...portal, reports: [report, ...(portal.reports ?? []).filter((r) => r.matchId !== report.matchId)].slice(0, REPORT_LIMIT) });
 
 /** O que saiu na edição da semana. Cada matéria pertence a uma edição só: lista feita com isto não repete a semana anterior. */
 export const weekArticles = (articles: HltvArticle[], absWeek: number) => articles.filter((a) => editionOf(a) === absWeek);
@@ -203,6 +237,7 @@ export function buildWorldRanking(portal: HltvPortal, clubs: RealClub[], userClu
 }
 
 const RANK_LINES = [1, 3, 5, 10, 15, 20, 30];
+const moved = (r: HltvRankingRow): HltvFact => ({ kind: 'POSICAO', clubId: r.clubId, from: r.previousRank, to: r.rank });
 
 /** Vira a semana do ranking e publica o que mudou de verdade. */
 export function rollRankingWeek(portal: HltvPortal, when: When, clubs: RealClub[], userClubId: string | null): HltvPortal {
@@ -212,7 +247,7 @@ export function rollRankingWeek(portal: HltvPortal, when: When, clubs: RealClub[
   if (leader && leader.move > 0) {
     const old = rows.find((r) => r.previousRank === 1 && r !== leader);
     next = publishArticle(next, when, {
-      kind: 'RANKING', weight: 3, clubIds: [leader.clubId], headline: `${leader.name} assume o topo do mundo`,
+      kind: 'RANKING', weight: 3, clubIds: [leader.clubId], fact: moved(leader), headline: `${leader.name} assume o topo do mundo`,
       others: old && [`${leader.name} passa ${old.name} e vira o número 1`],
       lead: `A equipe chega a ${pointsText(leader.points)} pontos de VRS e abre a semana ${when.week} na liderança.`,
       paragraphs: [`Era a número ${leader.previousRank} na atualização anterior.`],
@@ -222,20 +257,20 @@ export function rollRankingWeek(portal: HltvPortal, when: When, clubs: RealClub[
   const crossed = mine && RANK_LINES.find((line) => line > 1 && mine.previousRank > line && mine.rank <= line);
   if (mine && crossed) {
     next = publishArticle(next, when, {
-      kind: 'RANKING', weight: crossed <= 15 ? 3 : 2, clubIds: [mine.clubId], headline: `${mine.name} entra no top ${crossed}`,
+      kind: 'RANKING', weight: crossed <= 15 ? 3 : 2, clubIds: [mine.clubId], fact: moved(mine), headline: `${mine.name} entra no top ${crossed}`,
       lead: `Salto de ${mine.move} ${mine.move === 1 ? 'posição' : 'posições'}: do #${mine.previousRank} para o #${mine.rank}.`,
       paragraphs: [`São ${pointsText(mine.points)} pontos de VRS. O próximo degrau costuma ser o mais caro.`],
     }, 'BOM');
   } else if (mine && mine.move <= -3) {
     next = publishArticle(next, when, {
-      kind: 'RANKING', weight: 2, clubIds: [mine.clubId], headline: `${mine.name} perde ${-mine.move} posições no ranking`,
+      kind: 'RANKING', weight: 2, clubIds: [mine.clubId], fact: moved(mine), headline: `${mine.name} perde ${-mine.move} posições no ranking`,
       lead: `Queda do #${mine.previousRank} para o #${mine.rank} em uma semana.`, paragraphs: ['O convite dos próximos campeonatos sai dessa lista.'],
     }, 'RUIM');
   }
   const climber = [...rows].filter((r) => !r.isUser).sort((a, b) => b.move - a.move || a.rank - b.rank)[0];
   if (climber && climber.move >= 3 && climber !== leader) {
     next = publishArticle(next, when, {
-      kind: 'RANKING', weight: 1, clubIds: [climber.clubId], headline: `${climber.name} é quem mais sobe na semana`,
+      kind: 'RANKING', weight: 1, clubIds: [climber.clubId], fact: moved(climber), headline: `${climber.name} é quem mais sobe na semana`,
       others: [`${climber.name} sobe ${climber.move} posições e já é #${climber.rank}`],
       lead: `Do #${climber.previousRank} para o #${climber.rank}.`, paragraphs: [],
     });
@@ -384,6 +419,8 @@ export interface MatchStory {
   mvp?: { nick: string; rating: number; mine: boolean };
   clutch?: { nick: string; against: number; mine: boolean };
   ace?: { nick: string; mine: boolean };
+  /** O melhor de quem venceu: é dele a foto. */
+  star?: { nick: string; clubId: string | null };
 }
 
 export interface MatchDrama {
@@ -432,7 +469,13 @@ function mainArticle(s: MatchStory, d: MatchDrama, rng: Rng): Draft {
   const score = `${Math.max(s.scoreUser, s.scoreOpponent)}–${Math.min(s.scoreUser, s.scoreOpponent)}`;
   const [winner, loser] = d.won ? [s.user, s.opponent] : [s.opponent, s.user];
   const map = mapDisplayName(s.mapId);
-  const base = { clubIds: [s.user.clubId, s.opponent.clubId].filter((id): id is string => !!id), matchId: s.matchId };
+  const base = {
+    clubIds: [s.user.clubId, s.opponent.clubId].filter((id): id is string => !!id), matchId: s.matchId, ...(s.star && { star: s.star }),
+    ...(s.user.clubId && s.opponent.clubId && { fact: {
+      kind: 'PLACAR', clubIds: [s.user.clubId, s.opponent.clubId], score: [s.scoreUser, s.scoreOpponent], ranks: d.upset ? [s.user.rank, s.opponent.rank] : null,
+      ...(s.trophy && { trophy: true }),
+    } satisfies HltvFact }),
+  };
   const lead = `${winner.name} fez ${score} em ${loser.name}${s.bestOf ? '' : ` na ${map}`}, ${theEvent('pel', s.tournamentName)}.`;
   const context = [
     `${winner.name} é #${winner.rank} no VRS; ${loser.name}, #${loser.rank}.`,
@@ -477,19 +520,19 @@ export function publishMatch(portal: HltvPortal, story: MatchStory): HltvPortal 
   const clubIds = [story.user.clubId].filter((id): id is string => !!id);
   if (story.mvp?.mine && story.mvp.rating >= 1.35) {
     next = publishArticle(next, story, {
-      kind: 'MVP', weight: story.major ? 2 : 1, clubIds, matchId: story.matchId, headline: `${story.mvp.nick} joga em outra rotação: rating ${decimalText(story.mvp.rating)}`,
+      kind: 'MVP', weight: story.major ? 2 : 1, clubIds, matchId: story.matchId, star: { nick: story.mvp.nick, clubId: story.user.clubId }, headline: `${story.mvp.nick} joga em outra rotação: rating ${decimalText(story.mvp.rating)}`,
       lead: `O melhor em campo contra ${story.opponent.name} carregou o servidor na ${mapDisplayName(story.mapId)}.`, paragraphs: [],
     }, mood);
   }
   if (story.ace) {
     next = publishArticle(next, story, {
-      kind: 'ACE', weight: story.ace.mine && story.major ? 3 : 2, clubIds, matchId: story.matchId, headline: `ACE de ${story.ace.nick} incendeia a ${mapDisplayName(story.mapId)}`,
+      kind: 'ACE', weight: story.ace.mine && story.major ? 3 : 2, clubIds, matchId: story.matchId, star: { nick: story.ace.nick, clubId: (story.ace.mine ? story.user : story.opponent).clubId }, headline: `ACE de ${story.ace.nick} incendeia a ${mapDisplayName(story.mapId)}`,
       lead: `Cinco abates em um round, ${theEvent('pel', story.tournamentName)}.`, paragraphs: [],
     }, story.ace.mine ? 'BOM' : 'RUIM');
   }
   if (story.clutch && story.clutch.against >= 2) {
     next = publishArticle(next, story, {
-      kind: 'CLUTCH', weight: story.clutch.against >= 3 ? 2 : 1, clubIds, matchId: story.matchId, headline: `${story.clutch.nick} fecha um 1v${story.clutch.against} que ninguém fecharia`,
+      kind: 'CLUTCH', weight: story.clutch.against >= 3 ? 2 : 1, clubIds, matchId: story.matchId, star: { nick: story.clutch.nick, clubId: (story.clutch.mine ? story.user : story.opponent).clubId }, headline: `${story.clutch.nick} fecha um 1v${story.clutch.against} que ninguém fecharia`,
       lead: `O lance saiu em ${story.user.name} contra ${story.opponent.name}.`, paragraphs: [],
     }, story.clutch.mine ? 'BOM' : 'RUIM');
   }
@@ -500,7 +543,7 @@ export function publishMatch(portal: HltvPortal, story: MatchStory): HltvPortal 
 export function publishCircuitRound(portal: HltvPortal, when: When, results: HltvResult[], clubs: RealClub[]): HltvPortal {
   const next = { ...portal, lastResults: results.slice(0, 24), closedWeek: absOf(when) };
   const club = (id: string) => clubs.find((c) => c.id === id);
-  const [shock] = results.flatMap((r) => {
+  const [shock] = results.filter((r) => !r.mine).flatMap((r) => {
     const [w, l] = r.scoreA > r.scoreB ? [r.aId, r.bId] : [r.bId, r.aId];
     const [winner, loser] = [club(w), club(l)];
     // Ranking de antes da rodada: é dele que a zebra saiu.
@@ -510,7 +553,8 @@ export function publishCircuitRound(portal: HltvPortal, when: When, results: Hlt
   if (!shock) return next;
   const { r, winner, loser } = shock;
   return publishArticle(next, when, {
-    kind: 'CIRCUITO', weight: 1, clubIds: [winner.id, loser.id], headline: `${winner.name} surpreende ${loser.name}`,
+    kind: 'CIRCUITO', weight: 1, clubIds: [winner.id, loser.id],
+    fact: { kind: 'PLACAR', clubIds: [winner.id, loser.id], score: [Math.max(r.scoreA, r.scoreB), Math.min(r.scoreA, r.scoreB)], ranks: [portal.weekRanks[winner.id], portal.weekRanks[loser.id]] }, headline: `${winner.name} surpreende ${loser.name}`,
     others: [`Zebra no circuito: ${winner.name} passa por ${loser.name}`],
     lead: `${Math.max(r.scoreA, r.scoreB)}–${Math.min(r.scoreA, r.scoreB)} ${theEvent('pel', r.eventName)}.`, paragraphs: [],
   });
