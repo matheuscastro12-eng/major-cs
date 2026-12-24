@@ -166,6 +166,7 @@ export default function LandingPage() {
             </a>
           ))}
         </div>
+        <p className="credits">{t("landing.creditos")}</p>
       </main>
     </>
   );

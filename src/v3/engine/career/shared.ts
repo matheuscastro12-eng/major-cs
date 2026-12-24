@@ -197,7 +197,7 @@ export const winProbability = (strengthGap: number) => 1 / (1 + Math.exp(-streng
 /** Expectativa pelo ranking. Um ponto de força equivale a cerca de 70 pontos de VRS. */
 export const vrsExpectation = (pointsGap: number) => 1 / (1 + Math.exp(-pointsGap / 420));
 
-export const tierForRank = (rank: number): ClubTier => (rank <= 15 ? 1 : rank <= 27 ? 2 : 3);
+export const tierForRank = (rank: number): ClubTier => (rank <= 16 ? 1 : rank <= 36 ? 2 : 3);
 
 export function rankClubs(clubs: RealClub[]): RealClub[] {
   return [...clubs]

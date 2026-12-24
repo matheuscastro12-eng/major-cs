@@ -127,7 +127,7 @@ describe('todas as portas', () => {
     ['assinar o combinado', renewing, (s) => F.signTable(s, top(s).id)],
     ['pôr à venda', (s) => s, (s) => F.listPlayer(s, starters(s)[2].id)],
     ['trazer para teste', (s) => s, (s) => F.startPlayerTrial(s, s.freeAgents[1].id)],
-    ['emprestar um garoto da base', (s) => s, (s) => F.loanAcademyProspect(s, kid(s), F.loanDestinations(before, kid(s))[0].id, 8)],
+    ['emprestar um garoto da base', (s) => s, (s) => F.loanAcademyProspect(s, kid(s), F.loanDestinations(s, kid(s))[0].id, 8)],
     ['chamar o garoto de volta', (s) => F.loanAcademyProspect(s, kid(s), F.loanDestinations(s, kid(s))[0].id, 8), (s) => F.recallAcademyProspect(s, kid(s))],
     ['subir um garoto da base', (s) => s, (s) => F.promoteAcademyProspect(s, kid(s))],
     ['subir pela ordem do olheiro', (s) => s, (s) => F.giveScoutOrder(s, { do: 'PROMOTE', prospectId: kid(s) })],
@@ -150,7 +150,8 @@ describe('todas as portas', () => {
     const mine = starters(shut)[0].id;
     expect([F.tableBlocker(shut, 'RENOVACAO', mine), F.tableBlocker(shut, 'COMPRA', target.playerId), F.listBlocker(shut, starters(shut)[0])]).toEqual(['MESA_FECHADA', 'MESA_FECHADA', 'CLOSED']);
     expect(F.orderBlocker(shut, { do: 'PROMOTE', prospectId: kid(shut) })).toBe('CLOSED');
-    const small = quiet(advance(career(LAST), 2));
+    // Fora do evento grande, e bom o bastante para alguém de lá querer vir.
+    const small = quiet(advance(career(ranked(20)), 2));
     const busy = small.clubs.filter((c) => F.deskLock(small, c.id));
     expect(F.deskLock(small)).toBeNull();
     // Quem não viria nem com o mercado aberto ouve o motivo de sempre: esperar não resolve.

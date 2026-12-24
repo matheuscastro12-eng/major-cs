@@ -201,7 +201,8 @@ describe('o treino deles', () => {
 
 describe('o que a tela promete é o que a partida recebe', () => {
   it('o ganho do estudo e o do treino pedido batem com a chance depois', () => {
-    let s = week();
+    // Um clube médio, com o jogo aberto: é onde cada ponto aparece inteiro.
+    let s = F.completeFmVeto(career('m80'));
     const map = s.selectedMapId;
     const move = (kind: F.PrepMove['kind']) => F.prepMoves(s, map).find((m) => m.kind === kind);
     const study = move('STUDY') as { gain: number };

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SaveStorage } from '../../storage.ts';
 import * as F from '../fmCareer.ts';
-import { advance, career, expectHealthy, patch, playWeek, rich, setPlayers, starters } from './testKit.ts';
+import { advance, atDesk, career, expectHealthy, patch, playWeek, rich, setPlayers, starters } from './testKit.ts';
 
 const bench = (s: F.FmCareerState) => F.getUserClub(s).players.find((p) => !p.isStarter)!;
 
@@ -17,7 +17,7 @@ describe('teste de duas semanas', () => {
     const done = advance(trial, 2);
     expect(F.getPlayerKnowledge(done, target)).toBe(100);
     expect(done.inbox.some((m) => m.subject === `Fim do teste: ${target.nick}`)).toBe(true);
-    const signed = F.resolvePlayerTrial(done, id, deal);
+    const signed = F.resolvePlayerTrial(atDesk(done), id, deal);
     expect(F.getUserClub(signed).players.map((p) => p.id)).toContain(target.id);
     expect(F.getPlayerClauses(signed, target.id).prizeSharePct).toBe(5);
     expect(F.getDepth(signed).trials).toHaveLength(0);

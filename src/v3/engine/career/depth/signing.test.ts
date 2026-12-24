@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeRng } from '../../../../engine/rng.ts';
 import { marketSalaryK } from '../../../data/realTeams.ts';
+import { getActiveTournamentForWeek } from '../../../data/tournaments.ts';
 import { closeDecision } from '../diary.ts';
 import * as F from '../fmCareer.ts';
 import { PP_STRENGTH } from '../prepCards.ts';
@@ -53,7 +54,9 @@ describe('assinatura', () => {
   });
 
   it('a chance por round que a tela promete é a que o jogo usa', () => {
-    const strength = (x: FmCareerState) => { const p = F.estimateFmWinProbability(x, undefined, true)!; return 6 * Math.log(p / (1 - p)); };
+    // O palco fica fora: é traço escondido e só vale em LAN, a ficha da mesa não tem como prometer.
+    const stage = (x: FmCareerState) => (getActiveTournamentForWeek(x)?.lan ? starters(x).reduce((n, p) => n + F.rivalSkillDelta(p, true), 0) / 5 : 0);
+    const strength = (x: FmCareerState) => { const p = F.estimateFmWinProbability(x, undefined, true)!; return 6 * Math.log(p / (1 - p)) - stage(x); };
     for (const id of ['mibr', 'imperial', 'furia', 'mouz']) {
       const s = rich(F.createFmCareer(id), 60000);
       for (const target of buyable(s).filter((_, i) => i % 23 === 0)) {
@@ -418,7 +421,8 @@ describe('venda', () => {
         tried++;
         const opened = F.openSaleTable(rung, offer.id);
         const t = top(opened);
-        const laterK = Math.floor((t.limitK * 0.95) / F.SALE_WEIGHT.laterK);
+        // Sempre sobra 1 mil à vista: em oferta miúda, o arredondamento passaria do limite.
+        const laterK = Math.floor(Math.min(t.limitK * 0.95, t.limitK - 1) / F.SALE_WEIGHT.laterK);
         const deal = F.sendTerms(opened, t.id, { ...t.club, cashK: Math.max(1, Math.floor(t.limitK - laterK * F.SALE_WEIGHT.laterK)), laterK });
         expect(top(deal).status).toBe('ACORDO');
         const got = top(deal).club.cashK + top(deal).club.laterK;

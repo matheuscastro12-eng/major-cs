@@ -1175,6 +1175,11 @@ dialog.theater {
   color: var(--ct);
 }
 
+.credits {
+  margin: 28px 0 0;
+  color: var(--muted);
+  font: 500 13px/18px var(--font-ui);
+}
 .resume a,
 .shortcuts a {
   display: block;

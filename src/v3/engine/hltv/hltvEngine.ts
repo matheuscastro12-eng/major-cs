@@ -190,9 +190,9 @@ function ranksBeforeForm(clubs: (RankedClub & { form: FormResult[] })[]): Record
   return Object.fromEntries([...clubs].sort((a, b) => before(b) - before(a) || a.vrsRank - b.vrsRank).map((c, i) => [c.id, i + 1]));
 }
 
-/** Top 40 com setas em relação à semana passada. */
-export function buildWorldRanking(portal: HltvPortal, clubs: RealClub[], userClubId: string | null, limit = 40): HltvRankingRow[] {
-  return [...clubs].sort((a, b) => a.vrsRank - b.vrsRank).slice(0, limit).map((c) => {
+/** O ranking inteiro, com setas em relação à semana passada. */
+export function buildWorldRanking(portal: HltvPortal, clubs: RealClub[], userClubId: string | null): HltvRankingRow[] {
+  return [...clubs].sort((a, b) => a.vrsRank - b.vrsRank).map((c) => {
     const previousRank = portal.previousRanks[c.id] ?? c.vrsRank;
     const move = previousRank - c.vrsRank;
     return {

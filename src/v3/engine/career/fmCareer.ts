@@ -134,7 +134,7 @@ export const saveFmCareer = (state: FmCareerState, storage?: SaveStorage): boole
 /** Lê o save e completa o que uma versão antiga não gravava. */
 export function loadFmCareer(storage?: SaveStorage): FmCareerState | null {
   const saved = readSave<CoreFmCareer>(
-    FM_SAVE_KEY, (v) => v.clubs?.length === 40 && !!v.veto && v.clubs.some((c) => c.id === v.userClubId) && Array.isArray(v.matchHistory), storage,
+    FM_SAVE_KEY, (v) => !!v.clubs && v.clubs.length >= 40 && !!v.veto && v.clubs.some((c) => c.id === v.userClubId) && Array.isArray(v.matchHistory), storage,
   );
   return saved && migrateFmCareer(saved);
 }
