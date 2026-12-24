@@ -200,7 +200,7 @@ export function createSponsorGoals(state: FmCareerState): SponsorGoal[] {
 /** O que a diretoria pede para o ano, a partir de onde o clube está. */
 const yearTarget = (state: FmCareerState): Pick<BoardroomState, 'startRank' | 'startAbsWeek' | 'expectedRank'> => {
   const { vrsRank: rank } = getUserClub(state);
-  return { startRank: rank, startAbsWeek: absWeek(state), expectedRank: rank <= 5 ? 3 : rank <= 15 ? 12 : rank <= 27 ? 18 : 27 };
+  return { startRank: rank, startAbsWeek: absWeek(state), expectedRank: rank <= 5 ? 3 : rank <= 16 ? 12 : rank <= 27 ? 18 : rank <= 36 ? 27 : 36 };
 };
 
 export const createBoardroom = (state: FmCareerState): BoardroomState => ({ goals: createSponsorGoals(state), ultimatum: null, ...yearTarget(state) });

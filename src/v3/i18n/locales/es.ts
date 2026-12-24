@@ -244,6 +244,7 @@ const catalog: Catalog = {
   "landing.manchetesRankingMundialELideresEm": "Titulares, ranking mundial y líderes en cinco métricas.",
   "landing.seusMaioresLancesEmReplay3d": "Tus mejores jugadas en replay 3D, grafitis y stickers.",
   "landing.credencialClubeFavoritoTemaETrofeus": "Credencial, club favorito, tema y trofeos.",
+  "landing.creditos": "Fotos y escudos: bo3.gg, Liquipedia Commons y CS Manager (arte cedido al proyecto).",
   "live.fake": "Fake",
   "live.salvarArmas": "Salvar armas",
   "live.baixa": "baja",

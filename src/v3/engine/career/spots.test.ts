@@ -27,7 +27,7 @@ function atQualifier(id: string, name: string): FmCareerState {
 const atEvent = (s: FmCareerState, { spot }: F.HeldSpot) => advance(s, F.absWeek(spot) - F.absWeek(s));
 
 describe('o título do qualificatório', () => {
-  it.each([['liquid', 'Closed Qualifier'], ['virtuspro', 'Closed Qualifier'], ['fluxo', 'Open Qualifier'], ['redcanids', 'Open Qualifier']])('%s vence o %s: a vaga aparece antes, na carta e no calendário, e o evento chega e paga', (id, name) => {
+  it.each([['liquid', 'Closed Qualifier'], ['virtuspro', 'Closed Qualifier'], ['fluxo', 'Open Qualifier'], ['galorys', 'Open Qualifier']])('%s vence o %s: a vaga aparece antes, na carta e no calendário, e o evento chega e paga', (id, name) => {
     const s = atQualifier(id, name), from = active(s)!, offer = F.weekQualifier(s)!;
     // Antes do jogo: o evento, a semana e quanto ele paga.
     expect(offer.won).toBeNull();
@@ -96,7 +96,7 @@ describe('o título do qualificatório', () => {
 
 describe('o vice e quem cai antes', () => {
   it('o vice do Open Qualifier entra no próximo Closed Qualifier, que o ranking não abria', () => {
-    let s = atQualifier('redcanids', 'Open Qualifier');
+    let s = atQualifier('galorys', 'Open Qualifier');
     const { second } = F.weekQualifier(s)!;
     expect(rankOf(s)).toBeGreaterThan(second!.event.maxVrsRank);
     while (F.currentFixtureNode(s)!.node.round !== 'F') s = playSeries(s, true);
@@ -131,7 +131,7 @@ describe('o vice e quem cai antes', () => {
 });
 
 describe('calendário com vagas', () => {
-  it.each(['liquid', 'virtuspro', 'fluxo', 'redcanids'])('%s: doze semanas em lote, a previsão da semana é o que o clube joga e nenhuma vaga velha fica no save', (id) => {
+  it.each(['liquid', 'virtuspro', 'fluxo', 'galorys'])('%s: doze semanas em lote, a previsão da semana é o que o clube joga e nenhuma vaga velha fica no save', (id) => {
     let s = career(id);
     for (let i = 0; i < 12; i++) {
       const t = active(s), [held] = F.heldSpots(s).filter((x) => F.absWeek(x.spot) === F.absWeek(s));

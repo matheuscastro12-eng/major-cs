@@ -59,7 +59,7 @@ describe('a partida alimenta a semana', () => {
   it('prancheta muda o livro só daquele mapa, custa familiaridade e só vale nele', () => {
     // A comissão só oferece a mudança que rende: procura uma nos clubes de mesmo calendário.
     const topics: MatchTopic[] = ['SITE_B', 'EXECUTE', 'OPENING', 'ANTI_ECO', 'RETAKE'];
-    const found = ['furia', 'mibr', 'imperial', 'redcanids'].flatMap((id) => {
+    const found = ['furia', 'mibr', 'imperial', 'galorys'].flatMap((id) => {
       const probe = sunday('SITE_B', { won: 0, total: 7 }, quiet(career(id)));
       const topic = topics.find((x) => F.boardFix(probe, x, probe.matchHistory[0].mapId));
       return topic ? [{ s: sunday(topic, { won: 0, total: 7 }, quiet(career(id))), topic }] : [];

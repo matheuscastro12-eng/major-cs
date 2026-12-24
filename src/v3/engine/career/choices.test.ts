@@ -15,7 +15,7 @@ const TOPICS: MatchTopic[] = ['RETAKE', 'POSTPLANT', 'EXECUTE', 'SITE_A', 'SITE_
 describe('mudar o livro', () => {
   it('só é oferecido quando o próximo jogo naquele mapa fica melhor, com o número que a tela mostra', () => {
     let offered = 0;
-    for (const id of ['furia', 'mibr', 'redcanids', 'imperial', 'vitality']) {
+    for (const id of ['furia', 'mibr', 'galorys', 'imperial', 'vitality']) {
       const s = career(id),
         rival = s.clubs.find((c) => c.id !== id && Math.abs(c.vrsRank - F.getUserClub(s).vrsRank) <= 10)!;
       for (const mapId of MAP_IDS) for (const topic of TOPICS) {
@@ -49,7 +49,7 @@ describe('veto', () => {
   });
 
   it('o mapa da semana é o que o veto do assistente dá, mesmo depois do treino, e um ban seu muda os dois juntos', () => {
-    for (const id of ['mibr', 'furia', 'redcanids']) {
+    for (const id of ['mibr', 'furia', 'galorys']) {
       let next = quiet(advance(career(id), 2));
       const monday = next.selectedMapId;
       expect(F.completeFmVeto(next).selectedMapId).toBe(monday);

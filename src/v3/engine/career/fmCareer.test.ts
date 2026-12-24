@@ -36,7 +36,7 @@ const advance = (s: FmCareerState, weeks: number) => {
   return next;
 };
 function expectHealthy(s: FmCareerState) {
-  expect(s.clubs).toHaveLength(40);
+  expect(s.clubs).toHaveLength(REAL_CLUBS.length);
   expect(s.clubs.map((c) => c.vrsRank)).toEqual(s.clubs.map((_, i) => i + 1));
   const ids = [...s.clubs.flatMap((c) => c.players), ...s.freeAgents, ...s.academy].map((p) => p.id);
   expect(ids.filter((id, i) => ids.indexOf(id) !== i)).toEqual([]);
@@ -54,10 +54,10 @@ function expectHealthy(s: FmCareerState) {
 }
 
 describe('banco de clubes reais', () => {
-  it('tem 40 clubes, 15/12/13 por tier, em ordem de VRS', () => {
-    expect([1, 2, 3].map((t) => REAL_CLUBS.filter((c) => c.tier === t).length)).toEqual([15, 12, 13]);
+  it('tem 51 clubes, 16/20/15 por tier, em ordem de VRS', () => {
+    expect([1, 2, 3].map((t) => REAL_CLUBS.filter((c) => c.tier === t).length)).toEqual([16, 20, 15]);
     expect(REAL_CLUBS.map((c) => c.vrsRank)).toEqual(REAL_CLUBS.map((_, i) => i + 1));
-    expect(new Set(REAL_CLUBS.map((c) => c.id)).size).toBe(40);
+    expect(new Set(REAL_CLUBS.map((c) => c.id)).size).toBe(51);
     expect(getClubById('furia')?.name).toBe('FURIA');
   });
 
@@ -152,7 +152,7 @@ describe('save da carreira', () => {
   it('Jornada Brasil: clube próprio no fim do ranking, com elenco tirado dos agentes livres', () => {
     const s = journey();
     expectHealthy(s);
-    expect(getUserClub(s).vrsRank).toBe(40);
+    expect(getUserClub(s).vrsRank).toBe(REAL_CLUBS.length);
     expect(getUserClub(s).players.filter((p) => p.isStarter).every((p) => p.nationality === 'BR')).toBe(true);
     expect(s.brazilMilestones).toHaveLength(BRAZIL_JOURNEY_MILESTONES.length);
     expect(getActiveTournamentForWeek(s)?.tier).toBe(3);
@@ -163,7 +163,7 @@ describe('save da carreira', () => {
   });
 
   it('sobrevive a duas temporadas em clubes de tiers diferentes, de forma determinística', () => {
-    for (const id of ['vitality', 'pain', 'redcanids']) {
+    for (const id of ['vitality', 'pain', 'galorys']) {
       const end = advance(createFmCareer(id), 52);
       expectHealthy(end);
       expect(end).toMatchObject({ season: 3, week: 1 });
@@ -309,7 +309,7 @@ describe('mercado', () => {
   });
 
   it('compra: aceita no preço, contrapropõe, recusa e respeita o caixa', () => {
-    const s = rich(createFmCareer('pain'));
+    const s = rich(createFmCareer('legacy'));
     const seller = getClubById('mibr', s.clubs)!;
     const target = seller.players[2];
     const ask = transferAskK(seller, target);
@@ -325,7 +325,7 @@ describe('mercado', () => {
   });
 
   it('troca e empréstimo movem os dois lados, e o emprestado volta', () => {
-    const s = rich(createFmCareer('pain'));
+    const s = rich(createFmCareer('legacy'));
     const [mine] = getUserClub(s).players;
     const swap = submitTransferBid(s, 'mibr', 'mibr-insani', { type: 'TROCA', cashK: 3000, swapPlayerId: mine.id });
     expect(swap.negotiations[0].status).toBe('ACEITA');
