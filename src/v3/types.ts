@@ -406,6 +406,8 @@ export interface RoundOrders {
   buy?: Partial<Record<Side, BuyType>>;
   /** Execução do TR. Sem ela, vale o plano do usuário ou um sorteio. */
   trPlanId?: string | null;
+  /** Forma de jogar de cada lado, para o ritmo do round. Sem ela, a do banco ou o padrão. */
+  styles?: Partial<Record<Side, TeamStyle>>;
 }
 
 export interface VenueContext {

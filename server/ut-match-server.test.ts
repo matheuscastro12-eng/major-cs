@@ -10,42 +10,16 @@ import { arenaElo, defenseCoins, faceitLevel, matchLines, runArenaMatch } from '
 import type { ArenaOpponent } from '../src/v3/engine/ut/arena.ts';
 import { createUtArenaClient } from '../src/v3/engine/ut/arenaClient.ts';
 import type { ArenaResponse, UtArenaClient } from '../src/v3/engine/ut/arenaClient.ts';
-import { applyPatch } from '../src/v3/engine/ut/delta.ts';
 import { createUtOnlineClient } from '../src/v3/engine/ut/onlineClient.ts';
 import type { OnlineCallbacks, OnlineClientOptions } from '../src/v3/engine/ut/onlineClient.ts';
-import type { OnlineClub, ServerMessage } from '../src/v3/engine/ut/protocol.ts';
-import { applyArenaAttack, applyArenaDefenses, createUtState, linkArena, toOnlineClub } from '../src/v3/engine/ut/utEngine.ts';
+import type { OnlineClub } from '../src/v3/engine/ut/protocol.ts';
+import { applyArenaAttack, applyArenaDefenses, linkArena } from '../src/v3/engine/ut/utEngine.ts';
 import type { MapMeta } from '../src/v3/types.ts';
-import { startUtMatchServer } from './ut-match-server.mjs';
-import type { UtServerHealth, UtServerOptions } from './ut-match-server.mjs';
 import { clientIp, TokenBuckets } from './ut-limits.mjs';
-import { Wire } from './wire.testkit.ts';
+import { boot, clubOf, save, sleep, until, Wire } from './wire.testkit.ts';
 
 const metaOf = (mapId: string) => JSON.parse(readFileSync(new URL(`../public/maps3d/${mapId}_meta.json`, import.meta.url), 'utf8')) as MapMeta;
-const save = (seed: number, clubName = `Clube ${seed}`) => createUtState({ clubName, clubTag: 'tst', seed });
-const clubOf = (seed: number, extra: Partial<OnlineClub> = {}): OnlineClub => ({ ...toOnlineClub(save(seed))!, ...extra });
 const ASTRALIS = ['lenda-gla1ve~1', 'lenda-dev1ce~1', 'lenda-dupreeh~1', 'lenda-magisk~1', 'lenda-xyp9x~1'];
-const sleep = (ms: number) => new Promise((resolve) => { setTimeout(resolve, ms); });
-
-async function until(test: () => boolean, what: string) {
-  for (const limit = Date.now() + 15_000; !test();) {
-    if (Date.now() > limit) throw new Error(`não aconteceu: ${what}`);
-    await sleep(5);
-  }
-}
-
-/** A limpeza sai do contexto do teste: em describe.concurrent, o onTestFinished global cai em quem estiver rodando e fecha o servidor alheio. */
-async function boot(t: TestContext, options: UtServerOptions = {}) {
-  const server = await startUtMatchServer(0, { tickMs: 10, simSpeed: 4000, freezeMs: 20, vetoTurnMs: 20, ...options });
-  t.onTestFinished(() => server.close());
-  const http = server.url.replace('ws', 'http');
-  const wire = async () => {
-    const w = new Wire(server.url);
-    await w.open();
-    return w;
-  };
-  return { ...server, http, wire, health: async () => (await (await fetch(`${http}/health`)).json()) as UtServerHealth };
-}
 
 function data<T>(answer: ArenaResponse<T>): T {
   if (!answer.ok) throw new Error(`${answer.code}: ${answer.message}`);
@@ -327,65 +301,6 @@ describe.concurrent('Major de Fim de Semana', () => {
   }, 20_000);
 });
 
-describe.concurrent('delta', () => {
-  type State = Extract<ServerMessage, { type: 'MATCH_STATE' }>;
-  /** Refaz a partida como o cliente faz, exigindo que toda base encaixe. */
-  function rebuild(log: ServerMessage[]): State {
-    let state: State | null = null;
-    for (const m of log) {
-      if (m.type === 'MATCH_STATE') state = m;
-      if (m.type === 'DELTA') {
-        expect(m.base).toBe(state?.seq);
-        state = { ...applyPatch(state!, m.patch), seq: m.seq };
-      }
-    }
-    return state!;
-  }
-
-  it('remonta exatamente o estado inteiro, com uma fração dos bytes', async (t) => {
-    const { url, wire } = await boot(t, { simSpeed: 60, freezeMs: 60 });
-    const [a, b] = [await wire(), await wire()];
-    let [bytes, deltas] = [0, 0];
-    a.socket.addEventListener('message', (e) => {
-      if (!String(e.data).startsWith('{"type":"DELTA"')) return;
-      bytes += String(e.data).length;
-      deltas++;
-    });
-    a.send({ type: 'CREATE_ROOM', club: clubOf(1), delta: true });
-    const { roomCode, token, reconnectToken } = await a.next('ROOM_CREATED');
-    expect(reconnectToken).toBe(token);
-    b.send({ type: 'JOIN_ROOM', roomCode, club: clubOf(2) });
-    await until(() => deltas > 200, 'chegarem 200 deltas');
-    // O pedido de estado inteiro responde com o mesmo que os deltas já tinham montado.
-    const known = a.log.length;
-    a.send({ type: 'RESYNC' });
-    const full = await a.next('MATCH_STATE', () => true, known);
-    const upTo = a.log.indexOf(full);
-    const before = rebuild(a.log.slice(0, upTo));
-    // Entre um envio e outro só o relógio anda.
-    expect({ ...before, seq: 0, secondsLeft: 0 }).toEqual({ ...full, seq: 0, secondsLeft: 0 });
-    expect(a.log.filter((m) => m.type === 'MATCH_STATE')).toHaveLength(2);
-    expect(b.log.some((m) => m.type === 'DELTA')).toBe(false);
-    expect(bytes / deltas).toBeLessThan(JSON.stringify(full).length * 0.25);
-
-    // Os dois veem a mesma partida no mesmo instante, um por delta e outro inteira.
-    const mine = rebuild(a.log);
-    const theirs = await b.next('MATCH_STATE', (m) => m.seq === mine.seq);
-    const units = (list: State['match']['units']) => list.map((u) => [u.id, u.hp, u.alive, u.money, u.kills]);
-    expect(units(mine.match.units.slice(0, 5))).toEqual(units(theirs.match.units.slice(5)));
-    expect(mine.match.roundClockSec).toBeCloseTo(theirs.match.roundClockSec, 2);
-
-    // Quem volta recebe uma base nova.
-    a.socket.close();
-    const back = new Wire(url);
-    await back.open();
-    back.send({ type: 'REJOIN', roomCode, reconnectToken: token, delta: true });
-    await back.next('DELTA');
-    expect(back.log.findIndex((m) => m.type === 'MATCH_STATE')).toBeLessThan(back.log.findIndex((m) => m.type === 'DELTA'));
-    rebuild(back.log);
-  }, 20_000);
-});
-
 describe.concurrent('salas e fila', () => {
   it('no celular: quem cria a sala cai, o amigo entra, e a chave traz de volta', async (t) => {
     const { wire, stats } = await boot(t, { freezeMs: 5000, reconnectGraceMs: 3000 });
@@ -477,6 +392,9 @@ describe.concurrent('salas e fila', () => {
     await twin.next('QUEUE_LEFT');
     enter(wb, b);
     expect((await wb.next('ROOM_JOINED')).opponent.elo).toBe(1000);
+    // Desistir vale como jogar até o fim, e sai barato: a partida inteira fica em ut-match-live.test.ts.
+    await wa.next('FREEZE_START');
+    wa.send({ type: 'LEAVE' });
     const [ra, rb] = (await Promise.all([wa.next('MATCH_END'), wb.next('MATCH_END')])).map((m) => m.result);
     expect(ra.account).toMatchObject({ elo: 1000 + ra.eloDelta, ranked: true });
     expect(rb.account).toMatchObject({ elo: 1000 + rb.eloDelta, ranked: true });
@@ -485,6 +403,8 @@ describe.concurrent('salas e fila', () => {
     const [wa2, wb2] = [await wire(), await wire()];
     enter(wa2, a);
     enter(wb2, b);
+    await wb2.next('FREEZE_START');
+    wb2.send({ type: 'LEAVE' });
     const rematch = (await wa2.next('MATCH_END')).result;
     expect(rematch.account).toMatchObject({ elo: ra.account!.elo, ranked: false });
   }, 20_000);
@@ -566,22 +486,6 @@ describe.concurrent('cliente do navegador', () => {
   const browser = (url: string, seed: number, callbacks: OnlineCallbacks, extra: Partial<OnlineClientOptions> = {}) => createUtOnlineClient({
     url, club: clubOf(seed), callbacks, fallbackBattles: () => [], reconnectDelayMs: 10, ...extra,
   });
-
-  it('entrega a partida inteira a partir dos deltas, até o fim', async (t) => {
-    const { url } = await boot(t);
-    const seen: Extract<ServerMessage, { type: 'MATCH_STATE' }>[] = [];
-    const won = await new Promise<boolean>((resolve) => {
-      const guest = browser(url, 2, {});
-      const host = browser(url, 1, {
-        onRoomCreated: (code) => guest.joinRoom(code), onMatchState: (s) => seen.push(s as (typeof seen)[number]), onMatchEnd: (r) => resolve(r.won),
-      });
-      host.createRoom();
-    });
-    const last = seen.at(-1)!;
-    expect(last).toMatchObject({ phase: 'FINISHED', match: { finished: true, winner: won ? 'USER' : 'OPPONENT' } });
-    expect(last.match.units).toHaveLength(10);
-    expect(new Set(seen.map((s) => s.seq)).size).toBe(seen.length);
-  }, 20_000);
 
   it('na fila, a queda volta para a fila; sem servidor, sobram os clubes da casa', async (t) => {
     const { url, close } = await boot(t, { arenaOfferMs: 30 });

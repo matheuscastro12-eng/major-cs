@@ -6,7 +6,7 @@ import type { ArenaCredentials, ArenaOpponent } from './arena.ts';
 import { createUtArenaClient } from './arenaClient.ts';
 import type { ArenaClientOptions, UtArenaClient } from './arenaClient.ts';
 import { applyPatch } from './delta.ts';
-import { DEFAULT_UT_SERVER_PORT } from './protocol.ts';
+import { DEFAULT_UT_SERVER_PORT, PROTOCOL } from './protocol.ts';
 import type { ClientMessage, OnlineClub, OnlineErrorCode, OnlineMatchResult, OnlineOpponent, ServerMessage } from './protocol.ts';
 import type { UtSquadBattle } from './types.ts';
 
@@ -111,7 +111,7 @@ export function createUtOnlineClient(options: OnlineClientOptions): UtOnlineClie
     club, callbacks: on, fallbackBattles, connectTimeoutMs = 5000, queueTimeoutMs = 60_000, maxReconnects = 10, reconnectDelayMs = 500,
     pingMs = 10_000, silenceMs = 15_000,
   } = options;
-  const entry = { club, delta: true, ...(options.account ? { account: options.account } : {}) };
+  const entry = { protocol: PROTOCOL, club, delta: true, ...(options.account ? { account: options.account } : {}) };
   let status: OnlineStatus = 'IDLE';
   let session: OnlineSession | null = null;
   let socket: WebSocket | null = null;
@@ -178,7 +178,7 @@ export function createUtOnlineClient(options: OnlineClientOptions): UtOnlineClie
     if (attempts >= (session ? maxReconnects : Math.min(QUEUE_RECONNECTS, maxReconnects))) return fallBack('CONNECTION_LOST');
     setStatus('RECONNECTING');
     const again: ClientMessage = session
-      ? { type: 'REJOIN', roomCode: session.roomCode, reconnectToken: session.token, delta: true } : { type: 'JOIN_QUEUE', ...entry };
+      ? { type: 'REJOIN', protocol: PROTOCOL, roomCode: session.roomCode, reconnectToken: session.token, delta: true } : { type: 'JOIN_QUEUE', ...entry };
     retryTimer = setTimeout(() => connect(again), Math.min(MAX_RECONNECT_DELAY_MS, reconnectDelayMs * 2 ** attempts));
     attempts++;
   }
@@ -279,7 +279,7 @@ export function createUtOnlineClient(options: OnlineClientOptions): UtOnlineClie
           resyncing = true;
           return undefined;
         }
-        state = { ...applyPatch(state, message.patch), seq: message.seq };
+        state = { ...(message.patch ? applyPatch(state, message.patch) : state), seq: message.seq };
         return on.onMatchState?.(state);
       }
       case 'QUICK_CALL_ACK': return on.onQuickCallAck?.(message.call, message.round);
@@ -325,7 +325,7 @@ export function createUtOnlineClient(options: OnlineClientOptions): UtOnlineClie
       session = saved;
       attempts = 0;
       setStatus('RECONNECTING');
-      connect({ type: 'REJOIN', roomCode: saved.roomCode, reconnectToken: saved.token, delta: true });
+      connect({ type: 'REJOIN', protocol: PROTOCOL, roomCode: saved.roomCode, reconnectToken: saved.token, delta: true });
     },
     banMap: (mapId) => send({ type: 'VETO_BAN', mapId }),
     decideFreeze: (round, buyType, planId, style) => send({ type: 'FREEZE_DECISION', round, buyType, planId, ...(style && { style }) }),

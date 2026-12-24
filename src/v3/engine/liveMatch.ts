@@ -1612,7 +1612,8 @@ function startRound(m: LiveMatchState, rng: Rng, orders: RoundOrders = {}): void
   };
   const board = { TR: boardFor('TR'), CT: boardFor('CT') };
   const rush = (side: Side) => m.pauseRound === m.round && hasHabit(m, 'PAUSA_PREVISIVEL', side);
-  const tempo = { TR: STYLE_TEMPO[rush('TR') ? 'AGRESSIVO' : styleOf(m, 'TR')], CT: STYLE_TEMPO[rush('CT') ? 'AGRESSIVO' : styleOf(m, 'CT')] };
+  const pace = (side: Side) => STYLE_TEMPO[rush(side) ? 'AGRESSIVO' : orders.styles?.[side] ?? styleOf(m, side)];
+  const tempo = { TR: pace('TR'), CT: pace('CT') };
   m.braveAtSec.TR *= tempo.TR.brave;
   m.braveAtSec.CT *= tempo.CT.brave * (ctBook === 'AGGRESSIVE_INFO' ? 0.75 : ctBook === 'RETAKE_HEAVY' ? 1.25 : 1);
   const fixedSite = userPlan && (getPlanSite(userPlan) ?? (rng() < 0.5 ? 'A' : 'B'));

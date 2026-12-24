@@ -1,5 +1,34 @@
 // Só para os testes do servidor.
-import type { ClientMessage, ServerMessage } from '../src/v3/engine/ut/protocol.ts';
+import type { TestContext } from 'vitest';
+import { PROTOCOL } from '../src/v3/engine/ut/protocol.ts';
+import type { ClientMessage, OnlineClub, ServerMessage } from '../src/v3/engine/ut/protocol.ts';
+import { createUtState, toOnlineClub } from '../src/v3/engine/ut/utEngine.ts';
+import { startUtMatchServer } from './ut-match-server.mjs';
+import type { UtServerHealth, UtServerOptions } from './ut-match-server.mjs';
+
+export const save = (seed: number, clubName = `Clube ${seed}`) => createUtState({ clubName, clubTag: 'tst', seed });
+export const clubOf = (seed: number, extra: Partial<OnlineClub> = {}): OnlineClub => ({ ...toOnlineClub(save(seed))!, ...extra });
+export const sleep = (ms: number) => new Promise((resolve) => { setTimeout(resolve, ms); });
+
+export async function until(test: () => boolean, what: string) {
+  for (const limit = Date.now() + 15_000; !test();) {
+    if (Date.now() > limit) throw new Error(`não aconteceu: ${what}`);
+    await sleep(5);
+  }
+}
+
+/** A limpeza sai do contexto do teste: em describe.concurrent, o onTestFinished global cai em quem estiver rodando e fecha o servidor alheio. */
+export async function boot(t: TestContext, options: UtServerOptions = {}) {
+  const server = await startUtMatchServer(0, { tickMs: 10, simSpeed: 4000, freezeMs: 20, vetoTurnMs: 20, ...options });
+  t.onTestFinished(() => server.close());
+  const http = server.url.replace('ws', 'http');
+  const wire = async () => {
+    const w = new Wire(server.url);
+    await w.open();
+    return w;
+  };
+  return { ...server, http, wire, health: async () => (await (await fetch(`${http}/health`)).json()) as UtServerHealth };
+}
 
 /** Cliente cru do protocolo: guarda tudo o que chegou e espera por mensagens. */
 export class Wire {
@@ -24,8 +53,9 @@ export class Wire {
     });
   }
 
+  /** Fala a versão de hoje. Para fingir ser antigo, mande `protocol` na mensagem. */
   send(message: ClientMessage | Record<string, unknown>) {
-    this.socket.send(JSON.stringify(message));
+    this.socket.send(JSON.stringify({ protocol: PROTOCOL, ...message }));
   }
 
   /**

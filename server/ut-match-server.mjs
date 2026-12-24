@@ -16,21 +16,25 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { createVetoState } from '../src/v3/data/initialState.ts';
 import { findPlan } from '../src/v3/data/maps.ts';
+import { callWait, openCall } from '../src/v3/engine/calls.ts';
 import { applyVeto } from '../src/v3/engine/career.ts';
 import { matchupPp, TEAM_STYLES } from '../src/v3/engine/coach.ts';
 import {
   applyLiveQuickCall, applyTacticalTimeout, createLiveMatchFromLineups, startNextRound, tickLiveMatch,
 } from '../src/v3/engine/liveMatch.ts';
+import { readRoundFacts } from '../src/v3/engine/matchCauses.ts';
 import { swapsBy } from '../src/v3/engine/overtime.ts';
 import { compact, diff } from '../src/v3/engine/ut/delta.ts';
 import {
   buildOnlineResult, comparePlans, isBuyType, mirrorMatch, mirrorVeto, redactMatch, utClubInfo, utLineup, utTeamwork,
 } from '../src/v3/engine/ut/pvp.ts';
-import { ROOM_CODE_PATTERN } from '../src/v3/engine/ut/protocol.ts';
+import { PROTOCOL, ROOM_CODE_PATTERN } from '../src/v3/engine/ut/protocol.ts';
+import { RoundTape, SeatTape } from '../src/v3/engine/ut/tapeWriter.ts';
 import { weekOf } from '../src/v3/engine/ut/totw.ts';
-import { Arena, ARENA_DEFAULTS, MAP_METAS } from './ut-arena.mjs';
+import { Arena, ARENA_DEFAULTS } from './ut-arena.mjs';
 import { createHttpHandler } from './ut-http.mjs';
 import { clientIp, TokenBuckets } from './ut-limits.mjs';
+import { loadStages, stagedMeta } from './ut-stage.mjs';
 
 const DEFAULTS = {
   vetoTurnMs: 15_000,
@@ -72,7 +76,8 @@ const DEFAULTS = {
 const MAX_REFUSED = 100;
 /** Quanto pesa cada mensagem no limite. As que não estão aqui custam 1. */
 const MESSAGE_COST = { RESYNC: 5, JOIN_QUEUE: 5, CREATE_ROOM: 5, JOIN_ROOM: 5, REJOIN: 3 };
-const MAX_CALLS_PER_ROUND = 3;
+/** Segundos de jogo que o round ainda roda depois de decidido: a queda, o estouro e o desfecho da chamada na tela. */
+const AFTER_SEC = 2.4;
 /** Com a rede do cliente entupida, pula instantâneos em vez de acumular memória. */
 const MAX_BUFFERED_BYTES = 512 * 1024;
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -97,6 +102,11 @@ class Room {
     this.veto = null;
     this.match = null;
     this.timeoutBy = null;
+    /** O que a engine grava a cada passo, e o que o round já rodou depois de decidido. */
+    this.tape = new RoundTape();
+    this.afterSec = 0;
+    /** O que cada round teve, do lado de seats[1]. A engine só anota do lado do USER dela. */
+    this.awayFacts = [];
     /** Cartas Em Chamas da semana em que a sala abriu. */
     this.week = weekOf(options.now());
     this.seq = 0;
@@ -119,11 +129,11 @@ class Room {
   }
 
   joinMessage(seat) {
-    return { type: 'ROOM_JOINED', roomCode: this.code, token: seat.token, reconnectToken: seat.token, opponent: this.rival(seat).profile };
+    return { type: 'ROOM_JOINED', protocol: PROTOCOL, roomCode: this.code, token: seat.token, reconnectToken: seat.token, opponent: this.rival(seat).profile };
   }
 
   createdMessage(seat) {
-    return { type: 'ROOM_CREATED', roomCode: this.code, token: seat.token, reconnectToken: seat.token };
+    return { type: 'ROOM_CREATED', protocol: PROTOCOL, roomCode: this.code, token: seat.token, reconnectToken: seat.token };
   }
 
   // Entrada
@@ -131,7 +141,7 @@ class Room {
   addSeat(client, club, delta) {
     const seat = {
       ...club, client, delta, sent: null, sentSeq: 0, delivered: false, token: randomUUID(), graceMs: this.options.reconnectGraceMs, timeoutsLeft: this.options.timeoutsPerTeam,
-      decision: null, planId: null, style: 'PADRAO', comms: [], calls: 0,
+      decision: null, planId: null, style: 'PADRAO', comms: [], tape: null, behind: false, duel: null,
     };
     client.room = this;
     client.seat = seat;
@@ -174,6 +184,8 @@ class Room {
     this.sendVeto(autoBan);
     if (!this.veto.completed) return;
     this.seed = randomInt(2 ** 32);
+    this.meta = stagedMeta(this.veto.pickedMaps[0]);
+    this.seats.forEach((seat, i) => { seat.tape = new SeatTape(i); });
     this.match = this.createMatch();
     this.beginFreeze();
   }
@@ -210,9 +222,23 @@ class Room {
   beginFreeze() {
     this.phase = 'FREEZE';
     this.clockMs = this.options.freezeMs;
-    for (const seat of this.seats) Object.assign(seat, { decision: null, planId: null, calls: 0 });
+    this.afterSec = 0;
+    const duels = this.seats.map((seat) => this.duelOf(seat));
+    this.seats.forEach((seat, i) => Object.assign(seat, { decision: null, planId: null, duel: duels[i] }));
     this.sendAll((seat) => this.freezeMessage(seat));
     this.broadcast();
+  }
+
+  /** O que os dois planos e os dois estilos valeram no round que acabou. Já não é segredo: é assim que se lê o rival. */
+  duelOf(seat) {
+    const { match } = this;
+    if (match.roundPhase !== 'ended') return null;
+    const rival = this.rival(seat);
+    const plans = this.sideOf(seat, match.round) === 'TR' ? comparePlans(match.mapId, seat.planId, rival.planId) : 0 - comparePlans(match.mapId, rival.planId, seat.planId);
+    return {
+      round: match.round, won: (match.roundLog.at(-1).winner === 'USER') === (seat === this.seats[0]),
+      plan: { you: seat.planId, opponent: rival.planId, pp: plans }, style: { you: seat.style, opponent: rival.style, pp: matchupPp(seat.style, rival.style) },
+    };
   }
 
   freezeMessage(seat) {
@@ -221,20 +247,22 @@ class Room {
     const [scoreYou, scoreOpponent] = mine === 'TR' ? [match.scoreTR, match.scoreCT] : [match.scoreCT, match.scoreTR];
     return { type: 'FREEZE_START', round, mapId: match.mapId, side: this.sideOf(seat, round), secondsLeft: seconds(this.clockMs), scoreYou, scoreOpponent,
       // O estilo do round que já acabou não é mais segredo. No primeiro, null.
-      rivalStyle: match.roundLog.length ? this.rival(seat).style : null };
+      rivalStyle: match.roundLog.length ? this.rival(seat).style : null, duel: seat.duel };
   }
 
   startRound() {
     const round = this.nextRound;
     const buy = {};
+    const styles = {};
     for (const seat of this.seats) {
+      const side = this.sideOf(seat, round);
       seat.planId = seat.decision?.planId ?? null;
-      seat.style = seat.decision?.style ?? 'PADRAO';
+      styles[side] = seat.style = seat.decision?.style ?? 'PADRAO';
       // Quem não decidiu a tempo compra o completo, sem plano.
-      buy[this.sideOf(seat, round)] = seat.decision?.buyType ?? 'FULL';
+      buy[side] = seat.decision?.buyType ?? 'FULL';
     }
     const attacker = this.seats.find((s) => this.sideOf(s, round) === 'TR');
-    const orders = { buy, trPlanId: attacker.planId };
+    const orders = { buy, trPlanId: attacker.planId, styles };
     this.match = this.match.roundPhase === 'ended' ? startNextRound(this.match, orders) : this.createMatch(orders);
     this.applyPlanBonus();
     this.phase = 'LIVE';
@@ -262,14 +290,15 @@ class Room {
     return line;
   }
 
-  quickCall(seat, call) {
+  /** A mesma regra da carreira: uma chamada a cada dez segundos de round, e salvar a qualquer hora. */
+  quickCall(seat, call, wanted) {
     const { match } = this;
-    if (seat.calls >= MAX_CALLS_PER_ROUND) return 'Limite de chamadas neste round.';
-    const line = this.runPrivately((m) => applyLiveQuickCall(m, this.sideOf(seat, m.round), call));
+    const side = this.sideOf(seat, match.round);
+    if (call === 'SAVE' ? openCall(match, side)?.call === 'SAVE' : callWait(match, side) > 0) return 'O time ainda está cumprindo a última chamada.';
+    const line = this.runPrivately((m) => applyLiveQuickCall(m, side, call, wanted));
     if (!line) return 'Ninguém vivo para ouvir a chamada.';
-    seat.calls++;
     seat.comms = [line, ...seat.comms].slice(0, 12);
-    this.send(seat, { type: 'QUICK_CALL_ACK', call, round: match.round });
+    this.send(seat, { type: 'QUICK_CALL_ACK', call, round: match.round, site: openCall(this.match, side).site });
     return null;
   }
 
@@ -312,48 +341,63 @@ class Room {
   }
 
   simulate(dtMs) {
-    const meta = MAP_METAS.get(this.match.mapId);
     let left = (dtMs / 1000) * this.options.simSpeed;
-    // Para no fim do round: o próximo só começa depois do freeze-time.
-    while (left > 1e-9 && !this.match.finished && this.match.roundPhase !== 'ended') {
-      this.match = tickLiveMatch(this.match, Math.min(0.4, left), meta);
-      left -= 0.4;
+    // Decidido o round, a engine ainda roda um pouco e para: o próximo só começa depois do freeze-time.
+    while (left > 1e-9 && this.afterSec < AFTER_SEC) {
+      const step = Math.min(0.4, left);
+      this.match = tickLiveMatch(this.match, step, this.meta);
+      if (this.match.roundPhase === 'ended') this.afterSec += step;
+      left -= step;
     }
-    if (this.match.finished) this.finish(this.match.winner === 'USER' ? this.seats[0] : this.seats[1], false);
-    else if (this.match.roundPhase === 'ended') this.beginFreeze();
-    else this.broadcast();
+    const { match } = this;
+    const ended = match.roundPhase === 'ended';
+    if (ended && this.awayFacts.length < match.roundLog.length) this.awayFacts.push(readRoundFacts(mirrorMatch(match, match.opponent)));
+    this.broadcast(this.tape.take(match));
+    if (!ended || this.afterSec < AFTER_SEC) return;
+    if (match.finished) this.finish(match.winner === 'USER' ? this.seats[0] : this.seats[1], false);
+    else this.beginFreeze();
   }
 
   viewFor(seat, match = this.match) {
-    return seat === this.seats[0] ? match : mirrorMatch(match, this.clubInfo(this.seats[0]));
+    if (seat === this.seats[0]) return match;
+    const view = mirrorMatch(match, this.clubInfo(this.seats[0]));
+    return { ...view, roundLog: view.roundLog.map((r, i) => ({ ...r, facts: this.awayFacts[i] })) };
   }
 
   /** O que este jogador pode ver agora. light é a partida sem os quadros de replay, que não saem do servidor. */
   viewState(seat, light) {
-    const match = redactMatch(this.viewFor(seat, light), { planId: seat.planId, comms: seat.comms });
+    const match = redactMatch(this.viewFor(seat, light), { planId: seat.planId, comms: seat.comms, sight: seat.tape.sight(this.meta.stage, this.match) });
     return {
       phase: this.phase, secondsLeft: seconds(this.clockMs), opponentConnected: !!this.rival(seat).client, timeoutsLeft: this.timeoutsFor(seat),
       match: { ...match, paused: this.phase !== 'LIVE' || this.seats.some((s) => !s.client) },
     };
   }
 
-  broadcast() {
+  /** `slice` é o que a engine gravou desde o último envio. */
+  broadcast(slice = null) {
     if (!this.match) return;
     this.seq++;
     this.sinceBroadcastMs = 0;
     const light = { ...this.match, replayBuffer: [], highlights: [] };
-    // Rede entupida: pula. A próxima diferença parte do último estado que saiu, então nada se perde.
-    for (const seat of this.seats) if (seat.client && !seat.client.congested()) this.sendState(seat, light);
+    for (const seat of this.seats) {
+      // O time dele vê e ouve o round mesmo com a rede fora.
+      const tape = slice && seat.tape.cut(slice, this.match, this.meta.stage);
+      // Rede entupida: pula. A próxima diferença parte do último estado que saiu, e o registro recomeça do último quadro.
+      if (seat.client && !seat.client.congested()) this.sendState(seat, light, tape);
+      else if (tape) seat.behind = true;
+    }
   }
 
   /** Inteiro para quem não pediu delta ou ainda não tem base; para os outros, só o que mudou desde o último envio. */
-  sendState(seat, light) {
+  sendState(seat, light, fresh = null) {
     const state = this.viewState(seat, light);
-    if (!seat.delta) return void this.send(seat, { type: 'MATCH_STATE', seq: this.seq, ...state });
+    const tape = (seat.behind ? seat.tape.still(this.meta.stage, this.match.sim?.t ?? 0) : fresh) ?? undefined;
+    seat.behind = false;
+    if (!seat.delta) return void this.send(seat, { type: 'MATCH_STATE', seq: this.seq, ...state, tape });
     const next = compact(state, seat.sent);
     const patch = seat.sent && diff(seat.sent, next);
-    if (!seat.sent) this.send(seat, { type: 'MATCH_STATE', seq: this.seq, ...next });
-    else if (patch) this.send(seat, { type: 'DELTA', seq: this.seq, base: seat.sentSeq, patch });
+    if (!seat.sent) this.send(seat, { type: 'MATCH_STATE', seq: this.seq, ...next, tape });
+    else if (patch || tape) this.send(seat, { type: 'DELTA', seq: this.seq, base: seat.sentSeq, patch: patch ?? undefined, tape });
     else return undefined;
     seat.sent = next;
     seat.sentSeq = this.seq;
@@ -361,7 +405,7 @@ class Room {
   }
 
   resync(seat) {
-    seat.sent = null;
+    Object.assign(seat, { sent: null, behind: true });
     if (this.match) this.sendState(seat, { ...this.match, replayBuffer: [], highlights: [] });
   }
 
@@ -370,6 +414,8 @@ class Room {
   finish(winner, forfeit) {
     this.phase = 'FINISHED';
     this.clockMs = this.options.finishedTtlMs;
+    // Quem fica precisa ver que acabou, mesmo com o round no meio.
+    if (this.match && !this.match.finished) this.match = { ...this.match, finished: true, winner: winner === this.seats[0] ? 'USER' : 'OPPONENT' };
     this.broadcast();
     for (const seat of this.seats) {
       seat.result = buildOnlineResult(
@@ -413,6 +459,11 @@ class Room {
     return this.phase !== 'LOBBY' && this.phase !== 'FINISHED';
   }
 
+  /** O round está em jogo: nem parado, nem já decidido. */
+  get rolling() {
+    return this.phase === 'LIVE' && this.match.roundPhase !== 'ended';
+  }
+
   // Conexão
 
   sendGone(seat) {
@@ -446,7 +497,7 @@ class Room {
     }
     client.room = this;
     client.seat = seat;
-    Object.assign(seat, { client, delta, sent: null });
+    Object.assign(seat, { client, delta, sent: null, behind: true });
     if (this.phase === 'LOBBY') return void this.send(seat, this.createdMessage(seat));
     this.send(seat, this.joinMessage(seat));
     if (!previous && this.playing) this.send(this.rival(seat), { type: 'OPPONENT_RECONNECTED' });
@@ -683,8 +734,16 @@ export async function startUtMatchServer(port = Number(process.env.PORT ?? 8787)
 
   // ─── Mensagens ─────────────────────────────────────────────────────────────
 
+  /** Página aberta antes de uma atualização fala outra versão. Melhor um aviso do que uma partida sem ninguém na tela. */
+  function outdated(client, { protocol = 1 }) {
+    if (protocol === PROTOCOL) return false;
+    client.error('OUTDATED', protocol < PROTOCOL ? 'Esta versão do jogo é antiga. Recarregue a página para jogar online.' : 'O servidor ainda está atualizando. Tente de novo em alguns minutos.');
+    return true;
+  }
+
   function enter(client, message, use) {
     if (client.room || queued(client)) return client.error('ALREADY_IN_ROOM', 'Você já está numa sala ou na fila.');
+    if (outdated(client, message)) return undefined;
     const account = message.account == null ? null : arena.authenticate(message.account);
     if (message.account != null && !account) return client.error('BAD_ACCOUNT', 'Conta da Arena não reconhecida.');
     const club = arena.liveClub(message.club, account);
@@ -722,6 +781,7 @@ export async function startUtMatchServer(port = Number(process.env.PORT ?? 8787)
       const token = message.reconnectToken ?? message.token;
       const seat = typeof token === 'string' && room?.seats.find((s) => s.token === token);
       if (!seat || client.room) return client.error('ROOM_NOT_FOUND', 'Esta partida não existe mais.');
+      if (outdated(client, message)) return undefined;
       leaveQueue(client);
       return room.rejoin(seat, client, message.delta === true);
     },
@@ -747,14 +807,14 @@ export async function startUtMatchServer(port = Number(process.env.PORT ?? 8787)
       room.send(seat, { type: 'FREEZE_ACK', round, buyType, planId, style });
       return room.send(room.rival(seat), { type: 'OPPONENT_READY', round });
     },
-    QUICK_CALL(room, seat, { call }) {
-      if (!QUICK_CALLS.includes(call)) return ['BAD_MESSAGE', 'Chamada desconhecida.'];
-      if (room.phase !== 'LIVE') return ['NOT_ALLOWED', 'A chamada só vale com o round rolando.'];
-      const problem = room.quickCall(seat, call);
+    QUICK_CALL(room, seat, { call, wanted }) {
+      if (!QUICK_CALLS.includes(call) || (wanted !== undefined && wanted !== 'A' && wanted !== 'B')) return ['BAD_MESSAGE', 'Chamada desconhecida.'];
+      if (!room.rolling) return ['NOT_ALLOWED', 'A chamada só vale com o round rolando.'];
+      const problem = room.quickCall(seat, call, wanted);
       return problem ? ['NOT_ALLOWED', problem] : undefined;
     },
     REQUEST_TIMEOUT(room, seat) {
-      if (room.phase !== 'LIVE') return ['NOT_ALLOWED', 'O timeout só pode ser pedido com o round rolando.'];
+      if (!room.rolling) return ['NOT_ALLOWED', 'O timeout só pode ser pedido com o round rolando.'];
       if (seat.timeoutsLeft <= 0) return ['NO_TIMEOUTS', 'Seus timeouts acabaram.'];
       return room.requestTimeout(seat);
     },
@@ -864,6 +924,7 @@ export async function startUtMatchServer(port = Number(process.env.PORT ?? 8787)
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { UT_DATA_DIR, UT_TRUST_PROXY, UT_MAX_ROOMS } = process.env;
+  loadStages();
   const server = await startUtMatchServer(undefined, {
     dataDir: UT_DATA_DIR || null, trustProxy: UT_TRUST_PROXY === '1', ...(Number(UT_MAX_ROOMS) > 0 ? { maxRooms: Number(UT_MAX_ROOMS) } : {}),
   });
