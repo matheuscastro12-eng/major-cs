@@ -16,6 +16,7 @@ import { loadLive } from "../matchWarmup";
 import { go } from "../motion/screen";
 import VetoStage from "../VetoStage";
 import FreezeScene from "./FreezeScene";
+import LinkNotice from "./LinkNotice";
 import Portrait from "../PlayerJerseyPortrait";
 import { Bar } from "../ui";
 import {
@@ -45,6 +46,8 @@ type Props = {
   set: Dispatch<SetStateAction<U.UtState | null>>;
   run: Run;
   record: (m: ProfileMatch) => void;
+  /** A partida saiu da tela sem resultado: o motivo, para ler na aba que abre. */
+  onDropped: (why: string) => void;
   muted: boolean;
   onToggleMute: () => void;
 };
@@ -231,6 +234,7 @@ function Room({
   s,
   set,
   record,
+  onDropped,
   muted,
   onToggleMute,
 }: Omit<Props, "run">) {
@@ -251,6 +255,8 @@ function Room({
     [sent, bought] = useState<BuyType | null>(null),
     [rival, meet] = useState(""),
     [timeout, board] = useState(false),
+    [silence, hush] = useState<number | null>(null),
+    [away, miss] = useState<{ sec: number; excused: boolean } | null>(null),
     [plan, A] = useState(""),
     [style, playAs] = useState<TeamStyle>("PADRAO"),
     // A forma de jogar passa de um round para o outro, e o servidor precisa saber dela antes da confirmação.
@@ -270,6 +276,7 @@ function Room({
     M(undefined);
     P(undefined);
     name("");
+    const ranked = action === "fila" && !!s.arena?.credentials;
     const c = createUtOnlineClient({
       club,
       account: s.arena?.credentials,
@@ -280,7 +287,13 @@ function Room({
           report("");
         },
         onRoomCreated: name,
-        onOpponent: (o) => meet(o.clubTag),
+        onOpponent: (o) => {
+          meet(o.clubTag);
+          // Quem volta não sabe se o rival voltou antes: se ainda estiver fora, o servidor repete em um segundo.
+          miss(null);
+        },
+        onSilence: hush,
+        onOpponentConnection: (here, left, excused) => miss(here ? null : { sec: left, excused }),
         onError: (_, m) => report(m),
         onVeto: (v) => {
           P({ ...v, type: "VETO_STATE" });
@@ -305,6 +318,7 @@ function Room({
         },
         onMatchEnd: (r) => {
           P(undefined);
+          miss(null);
           // Abandono antes do primeiro round decidido: não há partida para rever, e o aviso está na sala.
           if (!r.scoreYou && !r.scoreOpponent) M(undefined);
           const n = U.applyOnlineResult(latest.current, r).state;
@@ -320,6 +334,11 @@ function Room({
           );
         },
         onFallback: ({ reason }) => {
+          if (reason === "MATCH_LOST" || reason === "MATCH_ANNULLED") {
+            // Na fila com conta da Arena, quem cai sozinho perde por W.O. no servidor.
+            onDropped(reason === "MATCH_ANNULLED" ? tk("ut.rv.matchVoid") : ranked ? tk("ut.rv.matchLostRanked") : tk("ut.rv.matchLost"));
+            return go("#ut/hub");
+          }
           // Fila vazia e servidor fora do ar são coisas diferentes para quem espera.
           lose(reason !== "QUEUE_TIMEOUT");
           report(reason === "QUEUE_TIMEOUT" ? tk("ut.ninguemDoOutroLadoAgoraJogue") : tk("ut.servidorFora"));
@@ -443,6 +462,7 @@ function Room({
           }}
         />
       )}
+      <LinkNotice silence={silence} away={away} />
       {match && client && (
         <MatchLoading key={match.id} m={match} home="" tag={s.clubTag} online exit={quit}>
           <Live

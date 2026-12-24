@@ -47,6 +47,8 @@ const DEFAULTS = {
   queueTimeoutMs: 45_000,
   /** Tempo total que cada jogador pode passar desconectado numa partida. */
   reconnectGraceMs: 45_000,
+  /** Relógio parado por mais que isto: o servidor travou. Fica abaixo dos 6 s em que o cliente larga a conexão. */
+  stallMs: 5000,
   /**
    * Tudo roda num núcleo só. Medido na engine nova: 1,7% a 2,5% de um núcleo por sala, e 280 MB de memória com 20 salas.
    * Trinta usam de metade a três quartos do núcleo; o resto é folga para os rounds que começam juntos.
@@ -83,6 +85,8 @@ const MAX_REFUSED = 100;
 const MESSAGE_COST = { RESYNC: 5, JOIN_QUEUE: 5, CREATE_ROOM: 5, JOIN_ROOM: 5, REJOIN: 3 };
 /** Segundos de jogo que o round ainda roda depois de decidido: a queda, o estouro e o desfecho da chamada na tela. */
 const AFTER_SEC = 2.4;
+/** Quem cai até este tempo depois de um travamento caiu por causa dele. */
+const EXCUSE_MS = 10_000;
 /** Com a rede do cliente entupida, pula instantâneos em vez de acumular memória. */
 const MAX_BUFFERED_BYTES = 512 * 1024;
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -116,6 +120,8 @@ class Room {
     this.week = weekOf(options.now());
     this.seq = 0;
     this.sinceBroadcastMs = 0;
+    /** O servidor travou há pouco: quanto falta para uma queda voltar a ser de quem caiu. */
+    this.excuseMs = 0;
     this.closed = false;
   }
 
@@ -145,7 +151,7 @@ class Room {
 
   addSeat(client, club, delta) {
     const seat = {
-      ...club, client, delta, sent: null, sentSeq: 0, delivered: false, token: randomUUID(), graceMs: this.options.reconnectGraceMs, timeoutsLeft: this.options.timeoutsPerTeam,
+      ...club, client, delta, sent: null, sentSeq: 0, delivered: false, token: randomUUID(), graceMs: this.options.reconnectGraceMs, excused: false, timeoutsLeft: this.options.timeoutsPerTeam,
       // draft é o que está marcado na tela: vale se o tempo acabar antes de ele confirmar.
       decision: null, draft: null, planId: null, style: 'PADRAO', comms: [], tape: null, behind: false, duel: null, prep: [],
     };
@@ -384,9 +390,10 @@ class Room {
 
   /** `slice` é o que a engine gravou desde o último envio. */
   broadcast(slice = null) {
-    if (!this.match) return;
-    this.seq++;
     this.sinceBroadcastMs = 0;
+    // No veto ainda não há partida, e quem espera a vez do outro precisa saber que a sala está viva.
+    if (!this.match) return void this.sendAll(() => ({ type: 'BEAT' }));
+    this.seq++;
     const light = { ...this.match, replayBuffer: [], highlights: [] };
     for (const seat of this.seats) {
       // O time dele vê e ouve o round mesmo com a rede fora.
@@ -476,12 +483,14 @@ class Room {
   // Conexão
 
   sendGone(seat) {
-    this.send(this.rival(seat), { type: 'OPPONENT_DISCONNECTED', graceSeconds: seconds(seat.graceMs) });
+    this.send(this.rival(seat), { type: 'OPPONENT_DISCONNECTED', graceSeconds: seconds(seat.graceMs), excused: seat.excused });
   }
 
   disconnect(seat) {
     seat.client = null;
     seat.sent = null;
+    seat.excused = this.excuseMs > 0;
+    if (seat.excused) seat.graceMs = this.options.reconnectGraceMs;
     if (this.playing) {
       this.sendGone(seat);
       this.broadcast();
@@ -506,7 +515,7 @@ class Room {
     }
     client.room = this;
     client.seat = seat;
-    Object.assign(seat, { client, delta, sent: null, behind: true });
+    Object.assign(seat, { client, delta, sent: null, behind: true, excused: false });
     if (this.phase === 'LOBBY') return void this.send(seat, this.createdMessage(seat));
     this.send(seat, this.joinMessage(seat));
     if (!previous && this.playing) this.send(this.rival(seat), { type: 'OPPONENT_RECONNECTED' });
@@ -527,20 +536,28 @@ class Room {
 
   // Relógio
 
-  update(dtMs) {
-    if (this.playing) {
-      const missing = this.seats.filter((s) => !s.client);
-      if (missing.length) {
-        // Tudo congela enquanto alguém está fora. O saldo é da partida inteira: cair de propósito não rende pausa infinita.
-        for (const seat of missing) seat.graceMs -= dtMs;
-        const [out] = missing.filter((s) => s.graceMs <= 0).sort((a, b) => a.graceMs - b.graceMs);
-        if (out) this.finish(this.rival(out), true);
-        return;
-      }
+  /** Tudo congela enquanto alguém está fora. O saldo é da partida inteira: cair de propósito não rende pausa infinita. */
+  hold(missing, dtMs) {
+    for (const seat of missing) seat.graceMs -= dtMs;
+    const out = missing.find((s) => s.graceMs <= 0);
+    if (out) {
+      // Os dois fora, ou um que o servidor derrubou: não há quem tenha perdido.
+      if (missing.length > 1 || out.excused) this.close();
+      else this.finish(this.rival(out), true);
+      return;
     }
-    if (this.phase === 'LIVE') return void this.simulate(dtMs);
-    this.clockMs -= dtMs;
+    if (this.sinceBroadcastMs < 1000) return;
+    this.sinceBroadcastMs = 0;
+    for (const seat of missing) this.sendGone(seat);
+  }
+
+  update(dtMs) {
+    this.excuseMs -= dtMs;
     this.sinceBroadcastMs += dtMs;
+    const missing = this.playing ? this.seats.filter((s) => !s.client) : [];
+    if (missing.length) return this.hold(missing, dtMs);
+    if (this.phase === 'LIVE') return this.simulate(dtMs);
+    this.clockMs -= dtMs;
     const expired = this.clockMs <= 0;
     if (this.phase === 'LOBBY') {
       const [host] = this.seats;
@@ -548,8 +565,8 @@ class Room {
       if (expired || host.graceMs <= 0) this.close();
     } else if (this.phase === 'FINISHED') {
       if (expired) this.close();
-    } else if (this.phase === 'VETO') {
-      if (expired) this.ban(this.veto.available[randomInt(this.veto.available.length)], true);
+    } else if (this.phase === 'VETO' && expired) {
+      this.ban(this.veto.available[randomInt(this.veto.available.length)], true);
     } else if (this.phase === 'FREEZE' && (expired || this.seats.every((s) => s.decision))) {
       this.startRound();
     } else if (this.phase === 'TIMEOUT' && expired) {
@@ -613,6 +630,11 @@ class Client {
 // ─── Servidor ────────────────────────────────────────────────────────────────
 
 const megabytes = (bytes) => Math.round(bytes / 104_857.6) / 10;
+/** Processador que o processo já gastou. */
+const processorMs = () => {
+  const { user, system } = process.cpuUsage();
+  return (user + system) / 1000;
+};
 
 /**
  * Sobe o servidor e resolve quando ele está ouvindo. Porta 0 escolhe uma livre. As opções existem para os testes
@@ -663,20 +685,33 @@ export async function startUtMatchServer(port = Number(process.env.PORT ?? 8787)
 
   let loop = null;
   let last = 0;
+  let lastSpent = 0;
   let sinceMatching = 0;
 
   /** O relógio só anda com sala ou fila. Servidor vazio não gasta CPU. */
   function wake() {
     if (loop) return;
     last = performance.now();
+    lastSpent = processorMs();
     loop = setInterval(tick, options.tickMs);
+  }
+
+  /** O servidor ficou sem rodar e os clientes largaram a conexão: a culpa não é deles. */
+  function excuse(now) {
+    if (!loop || now - last <= options.stallMs) return false;
+    for (const room of rooms.values()) room.excuseMs = EXCUSE_MS;
+    return true;
   }
 
   function tick() {
     const now = performance.now();
+    const spent = processorMs();
+    // Muita parede e pouco processador é a máquina sem folga; os dois parecidos é conta pesada nossa.
+    if (excuse(now)) console.warn(`[ut-server] ${Math.round(now - last)} ms sem rodar, ${Math.round(spent - lastSpent)} ms de processador`);
     // Um engasgo do processo não vira um salto no jogo.
     const dt = Math.min(now - last, options.tickMs * 5);
     last = now;
+    lastSpent = spent;
     if (++sinceMatching >= 5) matchQueue(Date.now());
     for (const room of [...rooms.values()]) {
       try {
@@ -885,15 +920,22 @@ export async function startUtMatchServer(port = Number(process.env.PORT ?? 8787)
       if (left) clientsPerIp.set(ip, left);
       else clientsPerIp.delete(ip);
       leaveQueue(client);
+      // Na volta de um travamento, as quedas chegam antes da próxima batida do relógio.
+      excuse(performance.now());
       if (client.seat) client.room.disconnect(client.seat);
     });
   }
 
   // ─── Rotinas ───────────────────────────────────────────────────────────────
 
+  let pinged = performance.now();
   const heartbeat = setInterval(() => {
+    const now = performance.now();
+    // Se quem travou foi o servidor, as respostas ainda estão por ler: pergunta de novo.
+    const late = now - pinged > options.heartbeatMs * 1.5;
+    pinged = now;
     for (const client of clients) {
-      if (!client.alive) client.socket.terminate();
+      if (!client.alive && !late) client.socket.terminate();
       else {
         client.alive = false;
         client.socket.ping();
@@ -925,6 +967,8 @@ export async function startUtMatchServer(port = Number(process.env.PORT ?? 8787)
     stats,
     close: () => (closing ??= (async () => {
       for (const timer of [loop, heartbeat, gc]) clearInterval(timer);
+      // Quem está jogando sabe na hora que a partida não conta, em vez de tentar voltar a uma sala que sumiu.
+      for (const room of [...rooms.values()]) if (room.playing) room.close();
       const stopped = new Promise((resolve) => { http.close(resolve); });
       for (const client of clients) client.socket.terminate();
       // Responde o que está no meio antes de cortar, e grava as contas por último.

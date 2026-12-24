@@ -10,6 +10,8 @@ export interface UtServerOptions {
   /** Espera na fila até oferecer adversários da Arena. */
   arenaOfferMs?: number;
   reconnectGraceMs?: number;
+  /** Relógio parado por mais que isto: o servidor travou, e quem cair por causa disso não perde. */
+  stallMs?: number;
   maxRooms?: number;
   maxClients?: number;
   maxClientsPerIp?: number;

@@ -65,7 +65,7 @@ describe('a tela do PvP', () => {
     url: 'ws://teste', club: { elo: 1000 } as OnlineClub, fallbackBattles: () => [], reconnectDelayMs: 10,
     callbacks: {
       onMatchState: note('estado'), onFreezeStart: note('freeze'), onMatchEnd: note('fim'), onStatus: (s) => note(s)(), onQuickCallAck: note('ouvida'),
-      onFallback: ({ reason, arena }) => note('desistiu')([reason, arena.length]), ...callbacks,
+      onSilence: note('calado'), onFallback: ({ reason, arena }) => note('desistiu')([reason, arena.length]), ...callbacks,
     },
   });
   function play(callbacks: OnlineCallbacks = {}) {
@@ -157,6 +157,17 @@ describe('a tela do PvP', () => {
     expect(Socket.now.sent[0]).toMatchObject({ type: 'REJOIN', protocol: PROTOCOL, roomCode: 'ABCDEF', reconnectToken: 'chave', delta: true });
   });
 
+  it('uma tela que falha num estado não segura os seguintes', () => {
+    const failure = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let times = 0;
+    play({ onMatchState: (s) => { if (!times++) throw new Error('quadro ruim'); note('estado')(s); } });
+    Socket.now.push(state(1, { tape: packet(1, 0, 4, 5) }));
+    Socket.now.push({ type: 'DELTA', seq: 2, base: 1, tape: packet(1, 4, 4) });
+    vi.advanceTimersByTime(2000);
+    expect(failure).toHaveBeenCalledTimes(1);
+    expect(shown('estado')).toEqual([FIRST + SPAN]);
+  });
+
   it('na fila, a queda volta para a fila; sem servidor, sobram os clubes da casa', () => {
     browser().joinQueue();
     for (let i = 0; i < 4; i++) {
@@ -184,5 +195,116 @@ describe('a tela do PvP', () => {
     expect(Socket.now.sent).toMatchObject([{ type: 'REJOIN', reconnectToken: 'chave' }]);
     // Aqui não há partida para avisar nem para abandonar.
     expect(log.map(([w]) => w)).toEqual(['CONNECTING', 'WAITING_FRIEND', 'RECONNECTING']);
+  });
+});
+
+describe('o servidor calou no meio da partida', () => {
+  let log: [what: string, info?: unknown][] = [];
+  const said = (what: string) => log.filter(([w]) => w === what).map(([, info]) => info);
+  function play() {
+    const client = createUtOnlineClient({
+      url: 'ws://teste', club: { elo: 1000 } as OnlineClub, fallbackBattles: () => [],
+      callbacks: {
+        onStatus: (s) => log.push(['status', s]), onSilence: (left) => log.push(['calado', left]), onMatchEnd: (r) => log.push(['fim', r]),
+        onFallback: ({ reason }) => log.push(['desistiu', reason]), onOpponentConnection: (...args) => log.push(['rival', args]),
+      },
+    });
+    client.joinRoom('abcdef');
+    Socket.now.open();
+    Socket.now.push(JOINED);
+    log = [];
+    return client;
+  }
+  beforeEach(() => {
+    log = [];
+    Socket.all = [];
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance', 'Date'] });
+    vi.stubGlobal('WebSocket', Socket);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('com 6 s avisa e abre outra conexão; com 40 s devolve a pessoa, sem resultado', () => {
+    play();
+    const [first] = Socket.all;
+    vi.advanceTimersByTime(5000);
+    expect(log).toEqual([]);
+    vi.advanceTimersByTime(1000);
+    expect(log).toEqual([['status', 'RECONNECTING'], ['calado', 34]]);
+    expect(first.readyState).toBe(3);
+    // A máquina do servidor aceita a conexão e ninguém responde: cada tentativa morre em 5 s e outra começa.
+    vi.advanceTimersByTime(33_000);
+    expect(said('calado')).toEqual(Array.from({ length: 34 }, (_, i) => 34 - i));
+    expect(Socket.all.length).toBeGreaterThan(4);
+    vi.advanceTimersByTime(1000);
+    expect(log.slice(-3)).toEqual([['calado', null], ['status', 'FALLBACK'], ['desistiu', 'MATCH_LOST']]);
+    const tried = Socket.all.length;
+    vi.advanceTimersByTime(60_000);
+    expect(Socket.all).toHaveLength(tried);
+    expect(said('fim')).toEqual([]);
+    expect(said('desistiu')).toHaveLength(1);
+  });
+
+  it('o servidor voltou: o aviso some, e o próximo silêncio conta do zero', () => {
+    play();
+    vi.advanceTimersByTime(20_000);
+    expect(said('calado').at(-1)).toBe(20);
+    Socket.now.open();
+    expect(Socket.now.sent).toMatchObject([{ type: 'REJOIN', roomCode: 'ABCDEF', reconnectToken: 'chave' }]);
+    Socket.now.push(JOINED);
+    expect(log.slice(-2)).toEqual([['calado', null], ['status', 'PLAYING']]);
+    vi.advanceTimersByTime(5000);
+    expect(log.at(-1)).toEqual(['status', 'PLAYING']);
+    vi.advanceTimersByTime(1000);
+    expect(log.at(-1)).toEqual(['calado', 34]);
+  });
+
+  it('só o andamento da partida conta como notícia, e não a resposta ao que o jogador pediu', () => {
+    const mute = play();
+    for (const message of [{ type: 'PONG' }, { type: 'QUICK_CALL_ACK', call: 'SAVE', round: 1 }, { type: 'FREEZE_ACK', round: 1 }]) {
+      vi.advanceTimersByTime(1500);
+      Socket.now.push(message);
+    }
+    vi.advanceTimersByTime(1500);
+    expect(said('calado')).toEqual([34]);
+
+    mute.disconnect();
+    play();
+    for (let i = 0; i < 20; i++) {
+      vi.advanceTimersByTime(4000);
+      Socket.now.push(i % 2 ? { type: 'BEAT' } : { type: 'OPPONENT_DISCONNECTED', graceSeconds: 40, excused: true });
+    }
+    expect(said('calado')).toEqual([]);
+    expect(said('rival').at(-1)).toEqual([false, 40, true]);
+  });
+
+  it('conexão que fechou já se sabe que caiu: o aviso vem antes', () => {
+    play();
+    Socket.now.onclose!();
+    vi.advanceTimersByTime(1000);
+    expect(said('calado')).toEqual([]);
+    vi.advanceTimersByTime(1000);
+    expect(said('calado')).toEqual([38]);
+  });
+
+  it('aba que dormiu cinco minutos não desiste ao acordar', () => {
+    play();
+    const now = performance.now.bind(performance);
+    vi.spyOn(performance, 'now').mockImplementation(() => now() + 300_000);
+    vi.advanceTimersByTime(3000);
+    expect(log).toEqual([]);
+    vi.advanceTimersByTime(2000);
+    expect(said('calado')).toEqual([34]);
+  });
+
+  it('sala fechada no meio da partida é partida anulada, e não saída do jogador', () => {
+    play();
+    Socket.now.push({ type: 'ROOM_CLOSED' });
+    expect(log).toEqual([['status', 'FALLBACK'], ['desistiu', 'MATCH_ANNULLED']]);
+    vi.advanceTimersByTime(60_000);
+    expect(log).toHaveLength(2);
   });
 });

@@ -134,9 +134,13 @@ export type ServerMessage =
   | { type: 'QUICK_CALL_ACK'; call: LiveQuickCall; round: number; site?: 'A' | 'B' | null }
   | { type: 'TIMEOUT_START'; by: OnlineSeat; secondsLeft: number; timeoutsLeft: { you: number; opponent: number } }
   | { type: 'TIMEOUT_END' }
-  | { type: 'OPPONENT_DISCONNECTED'; graceSeconds: number }
+  /** Repete a cada segundo. excused: foi o servidor que o derrubou, e se ele não voltar a partida não conta para ninguém. */
+  | { type: 'OPPONENT_DISCONNECTED'; graceSeconds: number; excused?: boolean }
   | { type: 'OPPONENT_RECONNECTED' }
   | { type: 'MATCH_END'; result: OnlineMatchResult }
+  /** Com a partida em andamento, ela não conta para ninguém. */
   | { type: 'ROOM_CLOSED' }
+  /** A sala está viva e não há nada novo para mostrar. */
+  | { type: 'BEAT' }
   | { type: 'ERROR'; code: OnlineErrorCode; message: string }
   | { type: 'PONG' };

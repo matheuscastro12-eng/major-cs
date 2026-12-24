@@ -1,5 +1,5 @@
 // A partida ao vivo contra gente: o que cada lado recebe, o que a chamada faz e o que sobra quando alguém cai.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { TestContext } from 'vitest';
 import { MAP_TACTICAL_PLANS } from '../src/v3/data/maps.ts';
 import { getPlanSite } from '../src/v3/engine/liveMatch.ts';
@@ -12,7 +12,7 @@ import type { OnlineMatchResult, ServerMessage } from '../src/v3/engine/ut/proto
 import { READ_BONUS } from '../src/v3/engine/ut/pvp.ts';
 import type { MapId } from '../src/v3/types.ts';
 import type { UtServerOptions } from './ut-match-server.mjs';
-import { boot, clubOf, LIMIT, until, Wire } from './wire.testkit.ts';
+import { arrives, boot, clubOf, freeze, LIMIT, pass, settle, until, Wire } from './wire.testkit.ts';
 
 /** Todos os testes daqui jogam neste mapa: o servidor o abre uma vez só. */
 const MAP: MapId = 'de_mirage';
@@ -260,5 +260,90 @@ describe('a partida ao vivo', () => {
     expect(last).toMatchObject({ phase: 'FINISHED', match: { finished: true, winner: host.result!.won ? 'USER' : 'OPPONENT' } });
     expect(last.match.units).toHaveLength(10);
     expect(new Set(host.states.map((s) => s.seq)).size).toBe(host.states.length);
+  }, LIMIT);
+});
+
+describe('tela que não fica parada sem motivo', () => {
+  const gone = (w: Wire) => w.log.flatMap((m) => (m.type === 'OPPONENT_DISCONNECTED' ? [[m.graceSeconds, m.excused]] : []));
+  const beats = (w: Wire) => w.log.filter((m) => m.type === 'BEAT').length;
+
+  it('no veto a sala dá sinal a cada segundo, e com o rival fora o prazo dele também', async (t) => {
+    const { wire, drop } = await boot(t, { vetoTurnMs: 15_000 });
+    const [a, b] = [await wire(), await wire()];
+    a.send({ type: 'CREATE_ROOM', club: clubOf(1) });
+    const { roomCode } = await a.next('ROOM_CREATED');
+    await pass(5000);
+    // Esperando o amigo não há partida para vigiar.
+    expect(beats(a)).toBe(0);
+    b.send({ type: 'JOIN_ROOM', roomCode, club: clubOf(2) });
+    await settle();
+    await pass(4000);
+    expect([beats(a), beats(b)]).toEqual([4, 4]);
+    await drop(b);
+    await pass(3000);
+    expect(gone(a)).toEqual([[45, false], [44, false], [43, false], [42, false]]);
+  }, LIMIT);
+
+  it('com o round rolando só os quadros falam: sala que não anda não se finge de viva', async (t) => {
+    const { tr } = await duel(t, { simSpeed: 10, freezeMs: 60 });
+    await live(tr, (m) => m.match.roundElapsedSec > 0);
+    const from = tr.log.length;
+    await pass(3000);
+    expect(tr.log.slice(from).length).toBeGreaterThan(100);
+    expect(beats(tr)).toBe(0);
+  }, LIMIT);
+
+  it('os dois caíram e ninguém voltou: a sala fecha sem vencedor', async (t) => {
+    const { a, b, wire, drop, stats, roomCode, token } = await duel(t, { freezeMs: 60_000 });
+    await drop(a);
+    await pass(20_000);
+    await drop(b);
+    await pass(30_000);
+    expect(stats().rooms).toBe(0);
+    const late = await wire();
+    late.send({ type: 'REJOIN', roomCode, reconnectToken: token });
+    expect((await late.next('ERROR')).code).toBe('ROOM_NOT_FOUND');
+  }, LIMIT);
+
+  it('o servidor travou: quem caiu por isso tem o prazo inteiro, e se não voltar ninguém perde', async (t) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { a, b, wire, drop, stats, roomCode, token } = await duel(t, { freezeMs: 60_000 });
+    // A já tinha gasto parte do prazo numa queda dele.
+    await drop(a);
+    await pass(20_000);
+    const again = await wire();
+    again.send({ type: 'REJOIN', roomCode, reconnectToken: token });
+    await again.next('ROOM_JOINED');
+    freeze(20_000);
+    await drop(again);
+    await settle();
+    expect(gone(b).at(-1)).toEqual([45, true]);
+    await pass(10);
+    expect(warn.mock.calls[0][0]).toMatch(/^\[ut-server\] 20\d{3} ms sem rodar, \d+ ms de processador$/);
+    await pass(44_000);
+    expect(stats().rooms).toBe(1);
+    await pass(1000);
+    expect(b.log.at(-1)).toEqual({ type: 'ROOM_CLOSED' });
+    expect(b.log.some((m) => m.type === 'MATCH_END')).toBe(false);
+  }, LIMIT);
+
+  it('voltando do travamento, o servidor não derruba quem respondeu enquanto ele estava parado', async (t) => {
+    const { wire, stats } = await boot(t, { heartbeatMs: 15_000 });
+    const w = await wire();
+    vi.advanceTimersByTime(15_000);
+    freeze(10_000);
+    vi.advanceTimersByTime(15_000);
+    await settle();
+    expect(w.socket.readyState).toBe(1);
+    // Sem travamento, duas perguntas sem resposta no meio são conexão morta.
+    vi.advanceTimersByTime(30_000);
+    await arrives(() => stats().clients === 0);
+  }, LIMIT);
+
+  it('servidor que desliga avisa quem está jogando', async (t) => {
+    const { a, b, close } = await duel(t, { freezeMs: 60_000 });
+    await close();
+    await arrives(() => [a, b].every((w) => w.socket.readyState === 3));
+    for (const w of [a, b]) expect(w.log.at(-1)).toEqual({ type: 'ROOM_CLOSED' });
   }, LIMIT);
 });

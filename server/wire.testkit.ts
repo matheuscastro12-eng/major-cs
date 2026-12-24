@@ -65,6 +65,12 @@ export async function pass(ms: number) {
   }
 }
 
+/** O processo fica este tempo sem rodar: o relógio salta, e nada do servidor corre no meio. */
+export function freeze(ms: number) {
+  const now = performance.now.bind(performance);
+  vi.spyOn(performance, 'now').mockImplementation(() => now() + ms);
+}
+
 /** Anda o relógio de batida em batida até acontecer. */
 export async function until(test: () => boolean, what: string | (() => string), step = 10) {
   for (const limit = performance.now() + PATIENCE_MS; ;) {
