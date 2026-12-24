@@ -4,7 +4,7 @@ import * as F from "../../engine/career/fmCareer";
 import type { DecisionChoice, FmStop } from "../../engine/career/fmCareer";
 import { SeasonBalance, WeekBalance } from "./Balance";
 import { Effects } from "./Effects";
-import { goTo } from "./fmRoutes";
+import { fmHref, goTo } from "./fmRoutes";
 import PrepReceipts from "./PrepReceipts";
 import { TOPIC_NAME } from "../causeText";
 import { choiceLabel, choiceNote, dayFull, dayShort, effectRows, outcomeText, stopDetail, stopTitle } from "./fmText";
@@ -78,6 +78,10 @@ export default function FmDecisionFocus({ s, set, stops, stop, halted }: Props) 
           {stopTitle(s, stop)}
         </h2>
         <p>{stopDetail(s, stop)}</p>
+        {/* Sem ninguém esperando, a abertura não para o dia: a notícia vem com a análise da semana. */}
+        {(ref?.kind === "REVIEW" || ref?.kind === "WEEK") && F.deskOpenedToday(s) && !stops.some((x) => x.kind === "MARKET") && (
+          <a className="fm-goto" href={fmHref("mercado")}>{t("fm.event.market")}</a>
+        )}
         {(ref?.kind === "REVIEW" || ref?.kind === "WEEK") && (
           <>
             <WeekBalance s={s} />

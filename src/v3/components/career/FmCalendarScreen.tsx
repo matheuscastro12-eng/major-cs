@@ -4,7 +4,8 @@ import * as F from "../../engine/career/fmCareer";
 import { getActiveTournamentForWeek, getCalendarWeek, SEASON_CALENDAR, VENUE_THEMES } from "../../data/tournaments";
 import { fmHref } from "./fmRoutes";
 import { mapName } from "./fmWeek";
-import { placeText } from "./fmText";
+import { DeskStrip } from "./Desk";
+import { deskLine, placeText } from "./fmText";
 import SpotNote from "./SpotNote";
 import { entryLines, spotLines } from "./spotText";
 import EventPath from "./EventPath";
@@ -12,6 +13,8 @@ import { Logo } from "../PlayerJerseyPortrait";
 
 /** Nomes que cabem na linha: os maiores primeiro, e quantos ficam de fora. */
 const doorEvents = (names: string[]) => names.slice(0, 3).map((n) => td(n)).join(", ") + (names.length > 3 ? ` +${names.length - 3}` : "");
+
+const PLAN = { ABERTA: "desk.openWeek", SABADO: "desk.plan.SABADO", PLAYOFFS: "desk.plan.PLAYOFFS", CONTINUA: "desk.plan.CONTINUA" } as const satisfies Record<F.DeskPlan, string>;
 
 /** Agenda da temporada. Consultar outra semana nunca avança o relógio. */
 export default function FmCalendarScreen({
@@ -88,6 +91,8 @@ export default function FmCalendarScreen({
             {td(cal.label)} · {t(when === "passado" ? "calendar.passado" : when === "futuro" ? "calendar.futuro" : "calendar.atual")}
           </small>
         </h2>
+        {when === "atual" ? <><p>{deskLine(s)}</p><DeskStrip s={s} /></>
+          : when === "futuro" && <p>{t(PLAN[F.deskPlan(s, week)], { week: week + 1 })}</p>}
         {events.map((v) => (
           <EventPath key={v.id} s={s} v={v} />
         ))}

@@ -7,7 +7,7 @@
   max-width: 1240px;
   font-variant-numeric: tabular-nums;
 }
-.deal:has(> .deal-foot) {
+.deal:has(.deal-foot) {
   margin-bottom: calc(var(--deal-sill) * -1);
 }
 .deal :where(p, ul, ol, dl, dd) {
@@ -90,6 +90,14 @@
   border-radius: 4px;
   background: var(--down-bg);
   color: var(--negative);
+}
+/* Um campeonato no meio: a mesa inteira fica legível e nada nela responde. */
+.fm-shell .deal-paused {
+  color: var(--text);
+  font: 600 18px/26px var(--sans);
+}
+.fm-shell .deal-hold {
+  display: contents;
 }
 
 /* Os dois lados */

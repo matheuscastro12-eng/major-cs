@@ -9,7 +9,9 @@ import { RoleBadgeIcon } from "./CsIcons";
 import { FormMark } from "./career/FormMark";
 import { blockText } from "./career/deal/dealText";
 import { sit } from "./career/deal/sit";
+import { LaterButton } from "./career/Desk";
 import { parseFmHash } from "./career/fmRoutes";
+import { deskLine, monthsText } from "./career/fmText";
 import { decimal, moneyK } from "./career/fmWeek";
 import { ROLE } from "./career/roles";
 import { afterExit } from "./motion/afterExit";
@@ -72,6 +74,8 @@ export default function RosterScreen({
     edge = F.clubMetaEdge(club, s.meta.current),
     rating = F.computeFmTeamRating(s),
     full = club.players.length >= F.MAX_ROSTER,
+    // Mercado fechado para a base também, a não ser que falte gente.
+    shut = !full && !!F.deskLock(s) && !F.needsCover(s),
     [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 } | null>(null),
     [view, setView] = useState<View>("geral"),
     id = focusId,
@@ -196,7 +200,7 @@ export default function RosterScreen({
             >
               <b>{t("roster.usMilMes", { salaryK: formatNumber(p.salaryK) })}</b>
               <small>
-                {p.loan ? t("roster.nSemanas", { weeks: p.loan.weeksLeft }) : t("roster.meses", { value: p.contractMonths })}
+                {p.loan ? t("roster.nSemanas", { weeks: p.loan.weeksLeft }) : monthsText(p.contractMonths)}
               </small>
             </span>
           )}
@@ -204,10 +208,10 @@ export default function RosterScreen({
         <td data-col="action" onClick={stop}>
           {group === "base" ? (
             <button
-              disabled={full}
+              disabled={F.promoteAcademyProspect(s, p.id) === s}
               aria-label={t("roster.promoverAoElenco", { nick: p.nick })}
               onClick={() => set(F.promoteAcademyProspect(s, p.id))}
-              title={full ? t("roster.libereUmaVaga", { count: club.players.length, maxRoster: F.MAX_ROSTER }) : t("roster.contratoDe24MesesKMes", { salaryK: moneyK(p.salaryK) })}
+              title={full ? t("roster.libereUmaVaga", { count: club.players.length, maxRoster: F.MAX_ROSTER }) : F.deskLock(s) ? deskLine(s) : t("roster.contratoDe24MesesKMes", { salaryK: moneyK(p.salaryK) })}
             >{t("roster.promover")}</button>
           ) : (
             <button
@@ -233,6 +237,7 @@ export default function RosterScreen({
       <tr>
         <th scope="rowgroup" colSpan={11}>
           {td(title)} <span className="fm-num">{list.length}</span>
+          {kind === "base" && shut && list.length > 0 && <small>{deskLine(s)}</small>}
         </th>
       </tr>
       {list.length ? (
@@ -419,7 +424,8 @@ function PlayerSheet({
                 club.players.find((y) => y.id === x.id)?.isStarter,
           ),
     arrival = F.getDepth(s).arrivals.find((a) => a.playerId === p.id),
-    full = club.players.length >= F.MAX_ROSTER;
+    full = club.players.length >= F.MAX_ROSTER,
+    promoted = academy ? F.promoteAcademyProspect(s, p.id) : s;
   useEffect(() => {
     sheet.current?.showModal();
   }, []);
@@ -511,15 +517,12 @@ function PlayerSheet({
       )}
       <div className="fm-sheet-actions">
         {academy ? (
-          <button
-            className="action"
-            disabled={full}
-            onClick={() => {
-              set(F.promoteAcademyProspect(s, p.id));
-            }}
-          >
-            {full ? t("roster.elencoCheio", { count: club.players.length, maxRoster: F.MAX_ROSTER }) : t("roster.promoverKMes24Meses", { salaryK: moneyK(p.salaryK) })}
-          </button>
+          <>
+            <button className="action" disabled={promoted === s} onClick={() => set(promoted)}>
+              {full ? t("roster.elencoCheio", { count: club.players.length, maxRoster: F.MAX_ROSTER }) : t("roster.promoverKMes24Meses", { salaryK: moneyK(p.salaryK) })}
+            </button>
+            {!full && promoted === s && F.deskLock(s) && <small className="fm-note">{deskLine(s)}</small>}
+          </>
         ) : (
           <button disabled={!partner} onClick={() => set(swap)}>
             {p.isStarter ? partner ? t("roster.moverAoBanco") : t("roster.semReservaParaEntrar2") : t("roster.escalar")}
@@ -565,9 +568,11 @@ function Deal({ p, s, set }: { p: RealPlayer; s: F.FmCareerState; set: (s: F.FmC
     morale = `−${Math.abs(F.listingMorale(p))}`;
   return (
     <>
-      <button className="action" disabled={!!blocker} onClick={() => sit({ s, set }, p.id, "RENOVACAO")}>
-        {t(talk ? "mesa.sitAgain" : "roster.renovarContrato")}
-      </button>
+      {F.opensLater(blocker) ? <LaterButton s={s} set={set} id={p.id} /> : (
+        <button className="action" disabled={!!blocker} onClick={() => sit({ s, set }, p.id, "RENOVACAO")}>
+          {t(talk ? "mesa.sitAgain" : "roster.renovarContrato")}
+        </button>
+      )}
       <small className="fm-note">{blocker ? blockText(s, blocker, p.id) : !talk && t("roster.renovarFaixa", { low: moneyK(low), high: moneyK(high) })}</small>
       {listed ? (
         <>
@@ -577,7 +582,10 @@ function Deal({ p, s, set }: { p: RealPlayer; s: F.FmCareerState; set: (s: F.FmC
       ) : closed ? (
         <>
           <button disabled>{t("roster.vitrine")}</button>
-          <small className="fm-note">{closed === "FROZEN" ? t("fm.reason.frozen") : t("roster.vitrineSemValor", { weeks: F.RESALE_LOCK })}</small>
+          {/* Mercado fechado: o motivo já está logo acima, no contrato. */}
+          {!(closed === "CLOSED" && F.opensLater(blocker)) && (
+            <small className="fm-note">{closed === "FROZEN" ? t("fm.reason.frozen") : closed === "CLOSED" ? deskLine(s) : t("roster.vitrineSemValor", { weeks: F.RESALE_LOCK })}</small>
+          )}
         </>
       ) : F.canList(s, p) && (
         <details>

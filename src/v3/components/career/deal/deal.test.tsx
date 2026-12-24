@@ -104,7 +104,8 @@ describe("a cena da mesa", () => {
 
   it("proposta recebida abre a conversa de venda e assina com o que ela custa ao time", () => {
     const player = F.orderedStarters(s0)[0],
-      buyer = s0.clubs.find((c) => c.id !== s0.userClubId && c.balanceK > 400)!,
+      // Quem está vivo num campeonato não compra.
+      buyer = s0.clubs.find((c) => c.id !== s0.userClubId && c.balanceK > 400 && !F.deskLock(s0, c.id))!,
       today = F.absDay(s0),
       ref = { kind: "SALE" as const, messageId: "m", playerId: player.id, buyerId: buyer.id, priceK: 200 },
       offered = { ...s0, diary: { ...F.getDiary(s0), events: [{ id: "venda", ref, openedDay: today, dueDay: today + 2, status: "OPEN" as const }] } },
