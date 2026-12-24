@@ -172,7 +172,9 @@ export function casterCuesBetween(prev: LiveMatchState, next: LiveMatchState, no
   const clutchWon = ended && next.highlights?.[0]?.id !== prev.highlights?.[0]?.id && next.highlights?.[0]?.kind === 'CLUTCH';
   for (const c of [...(next.liveComms ?? [])].reverse()) {
     if (c.speaker !== 'CASTER' || known.has(c.id)) continue;
-    const hype: CasterHype = clutchWon || streak >= 5 ? 'LEGENDARY' : streak === 4 || next.clutch ? 'HIGH' : next.c4State === 'planted' || streak === 3 ? 'MID' : 'LOW';
+    // Sem abate ainda e com um round para fechar: é a chamada do map point.
+    const point = !kills.length && isMapPoint(next.scoreTR, next.scoreCT);
+    const hype: CasterHype = clutchWon || streak >= 5 ? 'LEGENDARY' : streak === 4 || next.clutch || point ? 'HIGH' : next.c4State === 'planted' || streak === 3 ? 'MID' : 'LOW';
     cues.push({ id: c.id, text: c.text, hype, at: now });
   }
   const say = (id: string, hype: CasterHype, text: string) => cues.push({ id: `${next.id}-${next.round}-${id}`, text, hype, at: now });
@@ -182,11 +184,10 @@ export function casterCuesBetween(prev: LiveMatchState, next: LiveMatchState, no
     const victim = next.units.find((u) => u.id === first.victimId)?.nick;
     if (killer && victim) say('first', 'MID', `${killer} abre o round em cima de ${victim}${WEAPON_CALL[first.weapon] ? `, ${WEAPON_CALL[first.weapon]}` : ''}.`);
   }
-  if (next.c4State === 'defused' && prev.c4State !== 'defused') say('defuse', 'HIGH', 'Desarmou! Nos últimos segundos, a C4 está neutralizada!');
+  if (next.c4State === 'defused' && prev.c4State !== 'defused') say('defuse', 'HIGH', next.c4TimerSec <= 5 ? 'Desarmou! Nos últimos segundos, a C4 está neutralizada!' : 'Desarmou! A C4 está neutralizada e o round é do CT.');
   if (next.c4State === 'exploded' && prev.c4State !== 'exploded') say('boom', 'HIGH', 'Não deu tempo! A C4 explode e o round é do TR.');
   const dog = underdogComeback(next);
   if (dog && ended && !underdogComeback(prev)) say('underdog', 'LEGENDARY', 'O azarão está virando o jogo! Ninguém esperava por isso!');
   if (next.finished && !prev.finished) say('final', 'LEGENDARY', 'Acabou! Que partida, senhoras e senhores!');
-  else if (ended && isMapPoint(next.scoreTR, next.scoreCT) && !isMapPoint(prev.scoreTR, prev.scoreCT)) say('point', 'HIGH', 'Match point no placar. Um round separa o time da vitória.');
   return cues;
 }

@@ -1,5 +1,5 @@
 // O estado da engine: tudo que decide o próximo instante cabe aqui, em objetos rasos que a partida copia a cada passo.
-import type { Side, UtilityId, WeaponId } from '../../types.ts';
+import type { LethalNade, Side, UtilityId, WeaponId } from '../../types.ts';
 import type { Body } from './body.ts';
 import type { DemoLog } from './demo.ts';
 import type { Ground, LineUp, Watch } from './ground.ts';
@@ -200,7 +200,8 @@ export interface Sim {
 /** O que a engine avisa a quem conta a partida. */
 export interface Report {
   damage(by: number, to: number, amount: number): void;
-  kill(by: number, to: number, headshot: boolean, throughSmoke: boolean, assist: number, flashAssist: boolean): void;
+  /** `nade` diz qual granada matou; sem ela, foi a arma da mão. */
+  kill(by: number, to: number, headshot: boolean, throughSmoke: boolean, assist: number, flashAssist: boolean, nade?: LethalNade): void;
   /** Saiu um tiro de `by` na direção de `at`. */
   shot(by: number, at: number): void;
 }

@@ -126,7 +126,7 @@ const USUAL_AGE = 24.3, AGE_SPREAD = 1.7, USUAL_IGL_AGE = 26.4, IGL_AGE_SPREAD =
 /** Nível normal de cada função perto da média do próprio time: o AWP costuma ser a estrela, a âncora não. */
 const USUAL_GAP: Record<PlayerRole, number> = { IGL: -0.9, AWP: 2.3, ENTRY: -0.3, LURKER: 0.3, ANCHOR: -1.4 };
 /** Parte da idade na leitura, e o tanto que alguém precisa se destacar para o time ter cara própria. */
-const AGE_PART = 0.6, OWN_STYLE = 0.6;
+const AGE_PART = 0.6, OWN_STYLE = 0.3;
 
 /**
  * O estilo sai do quinteto, e dá para ler na escalação: entry forte em grupo novo corre; lurker ou âncora forte em grupo

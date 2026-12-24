@@ -149,6 +149,18 @@ describe('ritmo do diretor', () => {
     expect(Math.max(...seconds.values())).toBeLessThan(25);
   });
 
+  it('na calmaria não corta para quem está de cara para a parede', () => {
+    // A entrada (TR2) seria a primeira escolha; na frente dela há uma parede a 1 m.
+    const wall: SolidBox = { minX: -4, minY: 0, minZ: 4, maxX: 4, maxY: 6, maxZ: 5 };
+    const first = (boxes: SolidBox[]) => {
+      // Só o TR2 tem função de abrir: sem parede, o primeiro contato é dele.
+      const units = teams().map((u, i) => ({ ...u, yaw: 0, role: i === 2 ? u.role : ('ANCHOR' as const) }));
+      return run(open(boxes), ROLLOUT_SECONDS + 0.3, (t) => input(units, { elapsedSec: t })).find((c) => c.mode === 'POV')?.id;
+    };
+    expect(first([])).toBe('TR2');
+    expect(first([wall])).not.toBe('TR2');
+  });
+
   it('corta na hora quando o jogador da tela morre, para quem o matou', () => {
     const units = teams();
     const director = watching(units, 1, 6);

@@ -129,6 +129,9 @@ const EYE_M = 1.55;
 const FAIR_SHARE = 4;
 /** A partir desta nota o lance manda, e o rodízio não opina. */
 const DECISIVE = 34;
+/** Parede a menos disto na linha dos olhos enche a tela: na calmaria, quem está de cara para ela perde `WALL_COST`. */
+const WALL_M = 2.5;
+const WALL_COST = 12;
 /** O plano atual só dá lugar a um duelo que vai começar depois disto. */
 const ANTICIPATE_SECONDS = 1.1;
 
@@ -618,7 +621,7 @@ export class BroadcastDirector {
     let least = Infinity;
     units.forEach((u, i) => {
       if (!u.alive) return;
-      const d = this.nearestEnemy(units, i).distance / (u.role === 'ENTRY' || u.role === 'AWP' ? 1.8 : 1);
+      const d = (this.nearestEnemy(units, i).distance / (u.role === 'ENTRY' || u.role === 'AWP' ? 1.8 : 1)) * (this.walled(u) ? 2 : 1);
       if (d < least) [best, least] = [i, d];
     });
     return best;
@@ -661,7 +664,7 @@ export class BroadcastDirector {
     const enemy = this.nearestEnemy(units, i);
     if (enemy.distance < DUEL_M && !u.knife) {
       const near = 1 - enemy.distance / DUEL_M;
-      if (canSee(u.at, units[enemy.index].at, this.solids, this.metre)) add(18 + near * 20, `${u.nick} contra ${units[enemy.index].nick}`);
+      if (canSee(u.at, units[enemy.index].at, this.solids, this.metre)) add(18 + near * 20, `${u.nick} encara ${units[enemy.index].nick}`);
       else add(near * 14, `${u.nick} perto do contato`);
     }
     const contact = input.contacts?.find((c) => c.tr === i || c.ct === i);
@@ -687,12 +690,20 @@ export class BroadcastDirector {
     return best;
   }
 
-  /** Na calmaria a tela roda entre os dez: quem se mexe sobe, quem já apareceu bastante desce. */
+  /** De cara para a parede: os olhos dele não têm o que mostrar. */
+  private walled(u: DirectorUnit): boolean {
+    if (u.yaw === undefined) return false;
+    const eye = { x: u.at.x, y: u.at.y + EYE_M * this.metre, z: u.at.z };
+    return !this.sees(eye, { x: eye.x + Math.sin(u.yaw) * WALL_M * this.metre, y: eye.y, z: eye.z + Math.cos(u.yaw) * WALL_M * this.metre });
+  }
+
+  /** Na calmaria a tela roda entre os dez: quem se mexe sobe, quem já apareceu bastante ou olha uma parede desce. */
   private rank(input: DirectorInput): Choice[] {
     const rotate = (c: Choice): Choice => {
       if (c.score < 0 || c.score >= DECISIVE) return c;
       const tired = clamp(((this.airtime[c.index] ?? 0) - FAIR_SHARE) * 4, 0, 24);
-      return { ...c, score: clamp(c.score + clamp((input.units[c.index].speed ?? 0) / 5, 0, 1) * 9 - tired, 0, DECISIVE) };
+      const wall = this.walled(input.units[c.index]) ? WALL_COST : 0;
+      return { ...c, score: clamp(c.score + clamp((input.units[c.index].speed ?? 0) / 5, 0, 1) * 9 - tired - wall, 0, DECISIVE) };
     };
     return input.units.map((_, i) => rotate(this.score(input, i))).filter((c) => c.score >= 0).sort((a, b) => b.score - a.score || a.index - b.index);
   }

@@ -23,16 +23,8 @@ export const shirtPhoto = (clubId: string, bad: string[] = []): string | undefin
     .sort((a, b) => Number(!!b?.startsWith("/")) - Number(!!a?.startsWith("/")))
     .find((url) => url && !isEventPhoto(url));
 
-const kits = new Map<string, boolean>();
-/** A foto dele é de outro clube e há camisa do atual para vestir. */
-export function inNewKit(nick: string, clubId: string): boolean {
-  const id = `${clubId}|${key(nick)}`;
-  let yes = kits.get(id);
-  if (yes === undefined) {
-    const own = playerPhoto(nick, false),
-      from = shirtClub(nick);
-    yes = !!own && !isEventPhoto(own) && !!from && from !== clubId && !!shirtPhoto(clubId);
-    kits.set(id, yes);
-  }
-  return yes;
+/** Veio de outro clube: a foto dele é a de antes, e o escudo do atual aparece ao lado do rosto. */
+export function hasMoved(nick: string, clubId: string): boolean {
+  const from = shirtClub(nick);
+  return !!from && from !== clubId && !!getClubById(clubId)?.logoUrl;
 }

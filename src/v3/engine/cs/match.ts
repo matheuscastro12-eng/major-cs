@@ -2,7 +2,7 @@
 // ponto no chão, espera e granada para cada jogador, e o que a engine viveu volta como posição, dano e abate.
 import { weightedIndex } from '../../../engine/rng.ts';
 import { MAP_UNIT_POSITIONS } from '../../data/maps.ts';
-import type { LiveMatchState, LiveUnit, Side, UtilityId } from '../../types.ts';
+import type { LethalNade, LiveMatchState, LiveUnit, Side, UtilityId } from '../../types.ts';
 import { isBait, isFooled, isSent } from '../calls.ts';
 import { throwTime } from '../tactics/demoPlaybooks.ts';
 import { BARE, exposed, share } from './brain.ts';
@@ -21,7 +21,7 @@ const TICKS = Math.round(ENGINE_STEP / TICK);
 export interface MatchHooks {
   /** Habilidade deste instante, em pontos: carta, forma, humor, plano, entrosamento. `foe` é quem ele enfrenta. */
   sharpness(unit: LiveUnit, foe: LiveUnit | null): number;
-  kill(killer: LiveUnit, victim: LiveUnit, headshot: boolean, throughSmoke: boolean, assist: LiveUnit | null, flash: boolean): void;
+  kill(killer: LiveUnit, victim: LiveUnit, headshot: boolean, throughSmoke: boolean, assist: LiveUnit | null, flash: boolean, nade?: LethalNade): void;
   /** Já procura briga, ou ainda se guarda para a hora marcada? */
   bold(unit: LiveUnit): boolean;
   /** A C4 caída foi pega. */
@@ -133,8 +133,8 @@ export function stepEngine(m: LiveMatchState, s: Sim, st: Stage, waiting: Readon
       m.units[by].stats.damage += amount;
       m.units[to].hp = Math.max(0, m.units[to].hp - amount);
     },
-    kill: (by, to, headshot, smoke, assist, flash) => {
-      if (m.units[to].alive) hooks.kill(m.units[by], m.units[to], headshot, smoke, assist >= 0 ? m.units[assist] : null, flash);
+    kill: (by, to, headshot, smoke, assist, flash, nade) => {
+      if (m.units[to].alive) hooks.kill(m.units[by], m.units[to], headshot, smoke, assist >= 0 ? m.units[assist] : null, flash, nade);
     },
     shot: (by, at) => {
       if (at < 0) return;

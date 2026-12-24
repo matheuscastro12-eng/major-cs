@@ -105,6 +105,18 @@ describe('a partida na engine', () => {
     expect(gist(advanceAhead(m, 40, tick))).toBe(gist(plain));
   }, 60_000);
 
+  it('abate de granada aparece como granada e paga como granada, mesmo com a AWP na mão', () => {
+    const m = play(start('de_dust2', 8), (x) => x.roundElapsedSec > 3);
+    const sim = cloneSim(m.sim!);
+    const target = sim.bots[5];
+    target.hp = 1;
+    sim.fires = [{ id: 999, by: 0, x: target.x, y: target.y, z: target.z, born: sim.t - 2, ends: sim.t + 3 }];
+    const after = tickLiveMatch({ ...m, sim, units: m.units.map((u, i) => (i ? u : { ...u, weapon: 'AWP' as const })) }, 0.3, meta);
+    expect(after.killFeed[0]).toMatchObject({ victim: 'r0', weapon: 'AWP', nade: 'molotov', headshot: false, throughSmoke: false });
+    expect(after.units[0].money - m.units[0].money).toBe(300);
+    expect(after.units[0].stats.awpKills ?? 0).toBe(0);
+  }, 60_000);
+
   it('sem o mundo da engine a partida corre na simulação antiga', () => {
     const m = play(start('de_dust2', 3), (x) => x.round > 1, undefined, metaOf('de_dust2'));
     expect(m.sim ?? null).toBeNull();

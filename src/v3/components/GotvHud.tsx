@@ -4,14 +4,14 @@ import type { CSSProperties } from "react";
 import type { KillFeedEvent, LiveUnit } from "../types";
 import { isEventPhoto } from "../data/playerPhotos";
 import * as G from "./GearIcons";
-import Portrait from "./PlayerJerseyPortrait";
+import { Logo } from "./PlayerJerseyPortrait";
 
-/** Foto de quem joga, com a inicial no lugar enquanto não houver. `kit`: o clube novo de quem trocou de camisa. */
-export function Face({ nick, url, kit, onBad }: { nick: string; url?: string; kit?: string; onBad: (url: string) => void }) {
-  if (kit) return <span className="gotv-face" aria-hidden="true"><Portrait nick={nick} displayClubId={kit} size="lg" /></span>;
+/** Foto de quem joga, com a inicial no lugar enquanto não houver. `movedTo`: o clube de quem chegou de outro, em escudo. */
+export function Face({ nick, url, movedTo, onBad }: { nick: string; url?: string; movedTo?: string; onBad: (url: string) => void }) {
   return (
     <span className="gotv-face" data-event={(url && isEventPhoto(url)) || undefined} aria-hidden="true">
       {url ? <img src={url} alt="" draggable={false} onError={() => onBad(url)} /> : nick.slice(0, 1).toUpperCase()}
+      {movedTo && <Logo id={movedTo} />}
     </span>
   );
 }
@@ -53,7 +53,7 @@ function KillLine({ k, still, you, onGone }: { k: KillFeedEvent; still: boolean;
   return (
     <li data-old={old || undefined} data-you={you || undefined}>
       <b className={k.killerSide}>{k.killer}</b>
-      <G.WeaponIcon weapon={k.weapon} scale={0.46} />
+      {k.nade ? <G.UtilityIcon type={k.nade} size={18} /> : <G.WeaponIcon weapon={k.weapon} scale={0.46} />}
       {k.throughSmoke && <G.Mark name="smoke" />}
       {k.wallbang && <G.Mark name="wall" />}
       {k.headshot && <G.Mark name="head" />}
@@ -81,12 +81,12 @@ export interface SeatTag {
   text: string;
 }
 /** O cartão de cada um na lateral: foto, placar, bolso e granadas, e a vida com a arma na mão. */
-export function Seat({ u, n, photo, kit, onBad, on, you, tag, streak, adr, fell, off, onPick }: {
+export function Seat({ u, n, photo, movedTo, onBad, on, you, tag, streak, adr, fell, off, onPick }: {
   u: LiveUnit;
   /** Tecla que leva a câmera para esta pessoa. */
   n: number;
   photo?: string;
-  kit?: string;
+  movedTo?: string;
   onBad: (url: string) => void;
   on: boolean;
   you: boolean;
@@ -112,7 +112,7 @@ export function Seat({ u, n, photo, kit, onBad, on, you, tag, streak, adr, fell,
         disabled={off}
         onClick={() => onPick(u.id)}
       >
-        <Face nick={u.nick} url={photo} kit={kit} onBad={onBad} />
+        <Face nick={u.nick} url={photo} movedTo={movedTo} onBad={onBad} />
         <span className="gotv-unit-top">
           <b data-you={you || undefined}>{u.nick}</b>
           <span className="gotv-kd"><G.Mark name="kill" size={11} />{u.kills}</span>
@@ -136,10 +136,10 @@ export function Seat({ u, n, photo, kit, onBad, on, you, tag, streak, adr, fell,
 }
 
 /** Quem está na câmera, embaixo e no meio: rosto, vida, pente e arma. */
-export function Watched({ u, photo, kit, onBad, club, note, bullets, reserve, streak }: {
+export function Watched({ u, photo, movedTo, onBad, club, note, bullets, reserve, streak }: {
   u: LiveUnit;
   photo?: string;
-  kit?: string;
+  movedTo?: string;
   onBad: (url: string) => void;
   club: string;
   note?: string;
@@ -150,7 +150,7 @@ export function Watched({ u, photo, kit, onBad, club, note, bullets, reserve, st
   const { t } = useI18n();
   return (
     <div className={"gotv-card " + u.side} role="group" aria-label={t("live.naCamera", { nick: u.nick })}>
-      <Face nick={u.nick} url={photo} kit={kit} onBad={onBad} />
+      <Face nick={u.nick} url={photo} movedTo={movedTo} onBad={onBad} />
       <span className="gotv-who">
         <strong>{u.nick}</strong>
         <small title={note}>{club}</small>

@@ -3,6 +3,7 @@ import type { CSSProperties, ReactNode } from "react";
 import * as audio from "../audio/soundEngine";
 import { getClubById } from "../data/realTeams";
 import type { RealClub } from "../data/realTeams";
+import { stageArt } from "../data/tournaments";
 import { coverLoad, isStaged, loadStep, readMatchLoad } from "../engine/matchLoad";
 import { mapDisplayName } from "../engine/simulation";
 import { formatNumber, td, tk, useI18n } from "../i18n";
@@ -28,10 +29,11 @@ const best = (units: LiveUnit[]) => units.reduce((a, b) => (b.skill > a.skill ? 
 
 /** A arena da sede em imagem pronta. Só transform e opacity se mexem: não engasga com o mapa carregando atrás. */
 function Set({ venue, color, children, ...rest }: { venue: VenueContext; color?: string; children: ReactNode } & React.HTMLAttributes<HTMLElement>) {
+  const art = stageArt(venue.venueId);
   return (
     <section
       {...rest}
-      style={{ "--arena": `url(/art/arena/${venue.venueId}.webp)`, "--arena-tall": `url(/art/arena/${venue.venueId}-tall.webp)`, "--team": color ?? "#83bbff" } as CSSProperties}
+      style={{ "--arena": `url(/art/arena/${art}.webp)`, "--arena-tall": `url(/art/arena/${art}-tall.webp)`, "--team": color ?? "#83bbff" } as CSSProperties}
     >
       <div className="walkout-set" aria-hidden="true">
         {[0, 1, 2, 3].map((i) => <span key={i} className="walkout-beam" style={{ "--i": i } as CSSProperties} />)}
@@ -169,6 +171,8 @@ export function TrophyScene({ five, venue, side, clubs, mvp, onDone }: { five: S
     go = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     go.current?.focus({ preventScroll: true });
+    // Título online: sala fechada, sem coro para inventar.
+    if (!venue.crowdSize) return void audio.playMapDecided();
     // Três ondas: o ponto final, a taça subindo e o time inteiro.
     const waves = [0, 900, 2300].map((ms, i) => setTimeout(() => audio.playCrowdRoar(1 - i * 0.15), ms));
     audio.reactArena("ACE", venue.crowdSize);

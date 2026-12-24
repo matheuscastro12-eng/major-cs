@@ -1,4 +1,4 @@
-import { useI18n, t, td, tk, formatDecimal, formatNumber } from "../i18n";
+import { useI18n, t, td, tk, formatDecimal, formatNumber, getLocale } from "../i18n";
 import { getClubById } from "../data/realTeams";
 import { useState, useEffect, useEffectEvent, useLayoutEffect, useRef, useMemo } from "react";
 import type {
@@ -14,7 +14,7 @@ import { advanceReel, nextRecording, prepareReel, REEL_STEP, skippedSeconds } fr
 import type { ReelTick } from "../engine/highlightReel";
 import { playerPhoto } from "../data/playerPhotos";
 import * as audio from "../audio/soundEngine";
-import { inNewKit } from "./jersey";
+import { hasMoved } from "./jersey";
 import { Logo } from "./PlayerJerseyPortrait";
 import * as I from "./CsIcons";
 import * as G from "./GearIcons";
@@ -323,7 +323,7 @@ export default function Live({
   // Em série, a taça só sobe no mapa que fecha a conta.
   const series = m.venueContext?.series,
     lastMap = !series || series.user + 1 > series.bestOf / 2;
-  const cup = story?.won && !celebrated && m.venueContext?.stakes === "FINAL" && lastMap && hasStage(m.venueContext) ? m.venueContext : null;
+  const cup = story?.won && !celebrated && m.venueContext?.stakes === "FINAL" && lastMap ? m.venueContext : null;
   const patch = (data: Partial<LiveMatchState>) =>
     set((x) => ({ ...x, ...data }));
   const latest = useRef({ checkpoint, m: live });
@@ -426,7 +426,7 @@ export default function Live({
   useEffect(() => {
     const id = setInterval(() => {
       const next = caster.current.tick(Date.now());
-      if (next.started && next.cue) audio.playCasterCue(next.cue);
+      if (next.started && next.cue) audio.playCasterCue({ ...next.cue, text: td(next.cue.text) }, getLocale());
       air(next.cue);
     }, 200);
     return () => clearInterval(id);
@@ -612,10 +612,10 @@ export default function Live({
     nextOf = <T,>(list: readonly T[], now: T) =>
       list[(list.indexOf(now) + 1) % list.length],
     viewLabel = B.CAMERA_VIEWS.find((v) => v.id === view)?.label,
-    // Quem trocou de clube veste a camisa nova. Carta do Ultimate fica com a da foto.
-    kitOf = (u: LiveMatchState["units"][number]) => {
+    // Quem trocou de clube leva o escudo novo. Carta do Ultimate fica só com a foto.
+    movedTo = (u: LiveMatchState["units"][number]) => {
       const club = m.units.indexOf(u) < 5 ? home : m.opponent.id;
-      return life && club && inNewKit(u.nick, club) ? club : undefined;
+      return life && club && hasMoved(u.nick, club) ? club : undefined;
     },
     clubOf = (own: boolean) =>
       own ? (getClubById(home)?.name ?? tag) : m.opponent.name;
@@ -850,8 +850,10 @@ export default function Live({
           })}
           <div className="gotv-clock">
             <strong>{minutes(clock)}</strong>
-            <small>{planted ? t("live.c4NoSite", { c4Site: m.c4Site }) : clockLabel}</small>
-            {leap.sec > 0 && !replay && <span key={leap.at} className="gotv-leap" aria-hidden="true">+{leap.sec} s</span>}
+            <small>
+              {planted ? t("live.c4NoSite", { c4Site: m.c4Site }) : clockLabel}
+              {leap.sec > 0 && !replay && <span key={leap.at} className="gotv-leap" aria-hidden="true">+{leap.sec} s</span>}
+            </small>
           </div>
         </div>
           )}
@@ -865,7 +867,7 @@ export default function Live({
           </p>
         )}
         {!flat && view === "BROADCAST" && !replay && !still && director?.reason && (
-          <p className="gotv-cut" key={director.cameraLabel + director.reason} data-side={director.focusSide ?? undefined}>{director.reason}</p>
+          <p className="gotv-cut" key={director.cameraLabel + director.reason} data-side={director.focusSide ?? undefined}>{td(director.reason)}</p>
         )}
       </div>
       <Frozen
@@ -938,7 +940,7 @@ export default function Live({
                 u={u}
                 n={(i + 1) % 10}
                 photo={playerPhoto(u.nick, !life, broken)}
-                kit={kitOf(u)}
+                movedTo={movedTo(u)}
                 onBad={badPhoto}
                 on={u.id === onAir}
                 you={u.id === m.solo?.playerId}
@@ -999,7 +1001,7 @@ export default function Live({
               <Watched
                 u={star}
                 photo={playerPhoto(star.nick, !life, broken)}
-                kit={kitOf(star)}
+                movedTo={movedTo(star)}
                 onBad={badPhoto}
                 club={clubOf(ownTeam)}
                 note={t("live.sticker", { nick: sticker.nick, tier: td(sticker.tier) })}

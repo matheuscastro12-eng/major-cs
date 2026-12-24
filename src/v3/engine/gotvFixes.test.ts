@@ -1,8 +1,9 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import type { LiveMatchState } from '../types.ts';
+import type { LiveMatchState, MapMeta } from '../types.ts';
 import { createFmCareer, startFmCareerMatch } from './career/fmCareer.ts';
-import { currentComm, isPistolRound, startNextRound } from './liveMatch.ts';
+import { currentComm, isPistolRound, PLANT_SECONDS, startNextRound, tickLiveMatch } from './liveMatch.ts';
 import { MAP_DRESS } from './render3d/mapSkins.ts';
 import { MAP_THEMES } from './render3d/mapThemes.ts';
 import { createSurfaceTextures } from './render3d/textures.ts';
@@ -28,6 +29,36 @@ describe('contagem do pistol', () => {
     expect(currentComm(rounds[3])).toBeUndefined();
     expect(currentComm(rounds[12])?.text).toContain('contagem do pistol');
   });
+
+  it('a fala sai da legenda depois de alguns segundos, com ou sem C4 no chão', () => {
+    const at = (roundClockSec: number, c4TimerSec?: number) =>
+      currentComm({ ...opened, roundClockSec, ...(c4TimerSec === undefined ? {} : { c4State: 'planted' as const, c4TimerSec }) });
+    expect(at(opened.roundClockSec - 5)).toBeDefined();
+    expect(at(opened.roundClockSec - 12)).toBeUndefined();
+    expect(at(10, 38)).toBeUndefined();
+    // Dita com 20 s no relógio e plantada logo depois: conta do plant em diante.
+    const late = { ...opened, liveComms: opened.liveComms.map((c) => ({ ...c, clock: '0:20' })), c4State: 'planted' as const };
+    expect(currentComm({ ...late, c4TimerSec: 36 })).toBeDefined();
+    expect(currentComm({ ...late, c4TimerSec: 25 })).toBeUndefined();
+  });
+});
+
+it('C4 plantada no mesmo passo em que cai o último defensor: a partida segue', () => {
+  const opened = startFmCareerMatch({ ...createFmCareer('furia'), week: 12 }).liveMatch!;
+  const meta = JSON.parse(readFileSync(new URL(`../../../public/maps3d/${opened.mapId}_meta.json`, import.meta.url), 'utf8')) as MapMeta;
+  const carrier = opened.units.find((u) => u.side === 'TR')!;
+  // Bomba na mão, em cima do bomb, a um passo de completar o plant, e nenhum CT de pé.
+  const m: LiveMatchState = {
+    ...opened, userSide: 'CT', roundPhase: 'execute', targetSite: 'A', roundClockSec: 40, plantProgressSec: PLANT_SECONDS - 0.01, sim: undefined,
+    units: opened.units.map((u) => ({
+      ...u, alive: u === carrier, hasC4: u === carrier,
+      ...(u === carrier && { fromLandmark: 'BombsiteA', targetLandmark: 'BombsiteA', progress: 1, route: [] }),
+    })),
+  };
+  const next = tickLiveMatch(m, 0.1, meta);
+  expect(next.c4State).toBe('planted');
+  expect(next.roundPhase).toBe('ended');
+  expect(next.liveComms.filter((c) => c.speaker === 'IGL' && c.text.startsWith('Só você'))).toEqual([]);
 });
 
 describe('tijolo da Inferno', () => {
