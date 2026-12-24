@@ -42,6 +42,13 @@ describe('história da partida', () => {
     expect(play('OOOOOO' + 'UUUUUUUUUUUUU').sealed).toBe(false);
   });
 
+  it('com o histórico cortado, o round que decidiu continua existindo', () => {
+    for (const log of ['U', 'O', 'OOOOU', 'UUUUUUUU', 'OUOUOUO']) {
+      const { rounds, turning } = play(log);
+      expect(rounds).toContain(turning);
+    }
+  });
+
   it('atropelo e jogo controlado', () => {
     expect(play('UUUUUUUOOUUUUUU').kind).toBe('STOMP');
     expect(play('UUOUUOUOUOUOUOUOUUUU').kind).toBe('SOLID');

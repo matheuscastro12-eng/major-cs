@@ -490,6 +490,10 @@ export interface HighlightClip {
   frames: ReplayFrame[];
   /** O round como a engine o viveu, 30 quadros por segundo. Não entra no save: sem ele o replay sai de `frames`. */
   demo?: DemoLog | null;
+  /** Replay da transmissão: a câmera fica de fora, com quem fez e quem caiu no quadro. Sem isto, é pelos olhos de quem fez. */
+  outside?: true;
+  /** Segundos de jogo por segundo de tela. Sem isto, 1. */
+  rate?: number;
 }
 
 export type MatchFeatKind = 'NOSCOPE' | 'DEFUSE_NINJA';
