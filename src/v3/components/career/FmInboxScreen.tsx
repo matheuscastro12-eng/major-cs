@@ -486,7 +486,7 @@ function Wire({ s, world }: { s: F.FmCareerState; world: PortalWorld }) {
           {weekArticles(world.hltv.articles, world.absWeek).slice(0, 4).map((a) => (
             <article key={a.id}>
               <small>{t("inbox.hltvSemana", { week: a.week })}</small>
-              <b>{td(a.headline)}</b>
+              <b><a href={fmHref("hltv", "noticia", a.id)}>{td(a.headline)}</a></b>
             </article>
           ))}
         </div>

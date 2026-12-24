@@ -4,6 +4,9 @@ import { getCalendarWeek } from "../../data/tournaments";
 import { REAL_CLUBS } from "../../data/realTeams";
 import type { RealClub } from "../../data/realTeams";
 import * as F from "../../engine/career/fmCareer";
+import { getFmDesk, getFmMatch } from "../../engine/career/pressDesk";
+import type { PortalDesk } from "../../engine/hltv/desk";
+import type { FoundPlayer, MatchSheet } from "../../engine/hltv/pages";
 import {
   buildCoverage,
   buildWorldRanking,
@@ -25,6 +28,7 @@ import type {
   PickemWorld,
 } from "../../engine/immersion/pickemBoard";
 import type { StickerSlot } from "../../engine/immersion/stickers";
+import { getSoloDesk, getSoloMatch, getSoloPlayer, getSoloPressClubs, previewDesk } from "../../engine/solo/pressDesk";
 import * as S from "../../engine/solo/soloCareer";
 import { fmHref } from "../career/fmRoutes";
 import { boldText, effectTags } from "../solo/soloText";
@@ -59,6 +63,19 @@ export interface PortalWorld {
   ranking: HltvRankingRow[];
   coverage: HltvCoverage;
   leaders: (metric: HltvMetric) => HltvLeaderboard;
+  /** Partidas, negócios e campeonatos. Só é montada quando alguém pede. */
+  desk: () => PortalDesk;
+  /** A partida por inteiro. null quando o save já não a tem. */
+  match: (id: string) => MatchSheet | null;
+  player: (id: string) => FoundPlayer | null;
+  /** Página do campeonato, onde a carreira tem uma. */
+  eventHref?: (id: string) => string;
+  /** Onde a carreira cuida do jogador: o elenco ou o mercado. */
+  playerHref?: (id: string) => string;
+  /** O relatório de um jogo do clube. */
+  reportHref?: (matchId: string) => string;
+  /** Para onde vai quem tem jogo marcado ou em andamento. */
+  play?: { href: string; live: boolean };
   life: PortalLife | null;
   /** Coletivas do técnico. Quem não é técnico dá entrevista ao portal. */
   press?: PressLine[];
@@ -97,7 +114,8 @@ export function fmWorld(
   s: F.FmCareerState,
   set: (s: F.FmCareerState) => void,
 ): PortalWorld {
-  const club = F.getUserClub(s);
+  const club = F.getUserClub(s),
+    { fixture } = F.getDayContext(s);
   return {
     id: "carreira",
     label: t("app.manager"),
@@ -111,6 +129,13 @@ export function fmWorld(
     ranking: F.getFmWorldRanking(s),
     coverage: F.getFmCoverage(s),
     leaders: (metric) => F.getFmStatLeaders(s, metric, 10),
+    desk: () => getFmDesk(s),
+    match: (id) => getFmMatch(s, id),
+    player: (id) => F.findPlayer(s, id),
+    eventHref: (id) => fmHref("torneio", id),
+    playerHref: (id) => fmHref(club.players.some((p) => p.id === id) ? "elenco" : "mercado", id),
+    reportHref: (id) => fmHref("resultado", id),
+    ...(s.liveMatch ? { play: { href: fmHref("partida"), live: true } } : fixture && { play: { href: fmHref("pre-jogo", fixture.key), live: false } }),
     press: pressLines(s),
     life: {
       immersion: s.immersion,
@@ -130,6 +155,7 @@ export function soloWorld(
   s: S.SoloCareerState,
   set: (s: S.SoloCareerState) => void,
 ): PortalWorld {
+  const fixture = S.getSoloFixture(s);
   return {
     id: "solo",
     label: t("app.jogadorSolo"),
@@ -138,11 +164,14 @@ export function soloWorld(
     season: s.season,
     week: s.week,
     absWeek: S.soloAbsWeek(s),
-    clubs: S.getSoloClubs(s),
+    clubs: getSoloPressClubs(s),
     hltv: s.hltv,
     ranking: S.getSoloWorldRanking(s),
-    coverage: S.getSoloCoverage(s, S.getSoloFixture(s)),
+    coverage: S.getSoloCoverage(s, fixture),
     leaders: (metric) => S.getSoloStatLeaders(s, metric, 10),
+    desk: () => getSoloDesk(s, fixture),
+    match: (id) => getSoloMatch(s, fixture, id),
+    player: (id) => getSoloPlayer(s, fixture, id),
     life: {
       immersion: s.immersion,
       pickem: S.soloPickemWorld(s),
@@ -196,6 +225,12 @@ export function previewWorld(favoriteClubId: string | null): PortalWorld {
     }),
     leaders: (metric) =>
       getStatLeaders(hltv, REAL_CLUBS, metric, favoriteClubId, 10),
+    desk: () => previewDesk(REAL_CLUBS),
+    match: () => null,
+    player: (id) => {
+      const club = REAL_CLUBS.find((c) => c.players.some((p) => p.id === id));
+      return club ? { player: club.players.find((p) => p.id === id)!, club } : null;
+    },
     life: null,
   };
 }
