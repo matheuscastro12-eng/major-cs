@@ -5691,15 +5691,16 @@ dialog.sheet.fm-player-sheet {
 .fm-map-pool tr [data-next] .fm-linkish {
   color: var(--accent);
 }
-.fm-map-pool select {
-  max-width: 112px;
-  min-height: 36px;
-  padding: 4px 6px;
-  font-size: 12px;
-}
-.fm-map-pool select[data-suggested] {
-  border-style: dashed;
-  color: var(--gray);
+/* No celular as cinco colunas cabem sem partir "Treinar". */
+@media (max-width: 600px) {
+  .fm-map-pool table :is(th, td) {
+    padding-inline: 3px;
+  }
+  .fm-shell .fm-map-pool .fm-textlink {
+    min-height: 44px;
+    padding-inline: 4px;
+    white-space: nowrap;
+  }
 }
 .fm-train-row {
   display: flex;

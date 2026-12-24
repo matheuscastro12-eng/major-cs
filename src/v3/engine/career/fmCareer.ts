@@ -52,14 +52,14 @@ import type { DayStep } from './day.ts';
 import { getAdvanceStops, getDayContext, syncDecisions } from './decisions.ts';
 import { addNote, CLOSING_DAY, createDiary, getDiary, isNewerSave, MATCH_DAY, withDiary } from './diary.ts';
 import { advanceScouting, settleLoans } from './market.ts';
-import { getFmTactics, resolveFmSidePlan, resolveTeamBoard, setFmMapTag as saveMapTag } from './tactics.ts';
+import { resolveFmSidePlan, resolveTeamBoard } from './tactics.ts';
 import {
   absWeek, ageGrowthFactor, book, changeOverall, completeMilestone, computeFmTeamRating, ensureFiveStarters,
   getUserClub, lineupStrength, lowerFirst, mean, pushInbox, pushNews, rankClubs, rngFor, shiftBoard, shiftChemistry, staffLevel,
   startersOf, syncFinances, toClubInfo, toFreeAgent, updateClub, updateUserPlayers, vrsExpectation, winProbability,
 } from './shared.ts';
 import type {
-  CreateFmCareerOptions, FmBestOf, FmCareerState, FmMapResult, FmMapTag, FmMatchRecord, FmSeries, MajorStickerReport,
+  CreateFmCareerOptions, FmBestOf, FmCareerState, FmMapResult, FmMatchRecord, FmSeries, MajorStickerReport,
 } from './types.ts';
 
 export type * from './types.ts';
@@ -67,8 +67,7 @@ export { HALF_ROUNDS, OVERTIME_HALF, REGULATION_ROUNDS, quickRounds, quickSides 
 export { generateOpponentHeatmap, openDemoReview, optionOnMap, rehearsedOption, selectAntiStrat } from './demo.ts';
 export { answerInboxMessage, markInboxRead } from './inbox.ts';
 export {
-  getFmTactics, orderedStarters, resetFmSidePlan, resolveFmSidePlan, setFmSidePlan, suggestFmMapTags,
-  hasFmSidePlan, resolveTeamBoard,
+  hasFmSidePlan, orderedStarters, resetFmSidePlan, resolveFmSidePlan, resolveTeamBoard, setFmSidePlan,
 } from './tactics.ts';
 export { BOARD_ROUNDS } from '../liveMatch.ts';
 export {
@@ -219,9 +218,8 @@ function assistantMap(state: FmCareerState): MapId {
   const opponent = getNextFmOpponent(state);
   if (!opponent) return state.selectedMapId;
   const us = shownClub(state);
-  const { tags } = getFmTactics(state);
   let { veto } = state;
-  for (let id = adviseVeto(veto, us, opponent, tags); id; id = adviseVeto(veto, us, opponent, tags)) veto = answerVeto(veto, id, us, opponent);
+  for (let id = adviseVeto(veto, us, opponent); id; id = adviseVeto(veto, us, opponent)) veto = answerVeto(veto, id, us, opponent);
   return veto.pickedMaps[0] ?? state.selectedMapId;
 }
 
@@ -230,12 +228,6 @@ function aimAtVeto(state: FmCareerState): FmCareerState {
   if (!state.nextOpponentId || state.liveMatch || hasPlayedThisWeek(state)) return state;
   const selectedMapId = assistantMap(state);
   return selectedMapId === state.selectedMapId ? state : openDemoReview({ ...state, selectedMapId });
-}
-
-/** Marca um mapa. O assistente segue as marcas, então o mapa previsto da semana pode mudar na hora. */
-export function setFmMapTag(state: FmCareerState, mapId: MapId, tag: FmMapTag): FmCareerState {
-  const next = saveMapTag(state, mapId, tag);
-  return state.veto.completed ? next : aimAtVeto(next);
 }
 
 /** Inscrição, chave e primeiro confronto da semana corrente. */
@@ -255,7 +247,7 @@ export function stepFmVeto(state: FmCareerState, mapId: MapId): FmCareerState {
 /** O mapa que o assistente banaria ou escolheria agora. */
 export function suggestVetoMap(state: FmCareerState): MapId | null {
   const opponent = getNextFmOpponent(state);
-  return opponent && adviseVeto(state.veto, shownClub(state), opponent, getFmTactics(state).tags);
+  return opponent && adviseVeto(state.veto, shownClub(state), opponent);
 }
 
 /** O assistente termina o veto que ficou aberto. */

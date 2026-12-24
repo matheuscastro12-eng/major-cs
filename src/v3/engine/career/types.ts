@@ -376,7 +376,6 @@ export interface InboxMessage {
 
 export type FmPace = TeamStyle;
 export type FmEconomy = CoachEconomy;
-export type FmMapTag = 'PERMABAN' | 'PICK' | 'CONFORTO' | 'NEUTRO';
 
 export interface FmSidePlan {
   /** ID do titular → landmark do radar. */
@@ -387,7 +386,6 @@ export interface FmSidePlan {
 
 export interface FmTactics {
   byMap: Partial<Record<MapId, Partial<Record<Side, FmSidePlan>>>>;
-  tags: Partial<Record<MapId, FmMapTag>>;
 }
 
 // ─── Partidas ────────────────────────────────────────────────────────────────
@@ -669,7 +667,7 @@ export interface FmCareerState extends CalendarState {
   comms: LeakedComms[];
   legacy: LegacyStaffState;
   immersion: ImmersionState;
-  /** Planos de prancheta e diretrizes de veto. Save antigo não tem: ler com getFmTactics. */
+  /** Planos de prancheta. Save antigo não tem. */
   tactics?: FmTactics;
   /** Olheiros, vestiário, livro de táticas, agenda, mercado e imprensa. Ler com getDepth. */
   depth?: FmDepthState;

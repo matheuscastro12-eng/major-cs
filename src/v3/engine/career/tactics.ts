@@ -1,15 +1,15 @@
-// Prancheta do treinador: posições por mapa e lado, ritmo, economia e diretrizes de veto.
-import { MAP_IDS, MAP_UNIT_POSITIONS } from '../../data/maps.ts';
+// Prancheta do treinador: posições por mapa e lado, ritmo e economia.
+import { MAP_UNIT_POSITIONS } from '../../data/maps.ts';
 import type { MapId, Side, TeamBoard } from '../../types.ts';
 import { getMapPlaybook } from './depth/playbook.ts';
 import { stampPrep } from './diary.ts';
 import { getUserClub, startersOf } from './shared.ts';
-import type { FmCareerState, FmMapTag, FmSidePlan, FmTactics } from './types.ts';
+import type { FmCareerState, FmSidePlan, FmTactics } from './types.ts';
 
 const ROLE_ORDER = ['IGL', 'AWP', 'ENTRY', 'LURKER', 'ANCHOR'] as const;
 
 /** Save sem prancheta começa vazio. */
-export const getFmTactics = (state: FmCareerState): FmTactics => state.tactics ?? { byMap: {}, tags: {} };
+const getFmTactics = (state: FmCareerState): FmTactics => state.tactics ?? { byMap: {} };
 
 /** Titulares na ordem do motor: IGL, AWP, ENTRY, LURKER, ANCHOR; empate pelo nick. */
 export function orderedStarters(state: FmCareerState) {
@@ -65,27 +65,4 @@ export function resetFmSidePlan(state: FmCareerState, mapId: MapId, side: Side):
   const sides = { ...tactics.byMap[mapId] };
   delete sides[side];
   return { ...state, tactics: { ...tactics, byMap: { ...tactics.byMap, [mapId]: sides } } };
-}
-
-/** Diretrizes sugeridas: Pick no melhor domínio, Permaban no pior, Conforto nos dois seguintes. Empate pela ordem do pool. */
-export function suggestFmMapTags(state: FmCareerState): Partial<Record<MapId, FmMapTag>> {
-  const rates = getUserClub(state).mapWinrates;
-  if (MAP_IDS.every((id) => rates[id] === rates[MAP_IDS[0]])) return {};
-  const sorted = [...MAP_IDS].sort((a, b) => rates[b] - rates[a] || MAP_IDS.indexOf(a) - MAP_IDS.indexOf(b));
-  const worst = [...MAP_IDS].sort((a, b) => rates[a] - rates[b] || MAP_IDS.indexOf(a) - MAP_IDS.indexOf(b))[0];
-  const out: Partial<Record<MapId, FmMapTag>> = { [sorted[0]]: 'PICK', [worst]: 'PERMABAN' };
-  sorted.filter((id) => !out[id]).slice(0, 2).forEach((id) => { out[id] = 'CONFORTO'; });
-  return out;
-}
-
-/** Um Pick e um Permaban no máximo: a nova marca substitui a anterior. Conforto aceita vários. */
-export function setFmMapTag(state: FmCareerState, mapId: MapId, tag: FmMapTag): FmCareerState {
-  const tactics = getFmTactics(state);
-  const tags = { ...tactics.tags };
-  if (tag === 'PICK' || tag === 'PERMABAN') {
-    for (const id of MAP_IDS) if (tags[id] === tag) tags[id] = 'NEUTRO';
-  }
-  // NEUTRO fica gravado: é a forma de recusar a sugestão automática.
-  tags[mapId] = tag;
-  return { ...state, tactics: { ...tactics, tags } };
 }
