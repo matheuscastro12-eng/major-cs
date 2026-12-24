@@ -3,15 +3,15 @@ import type { CSSProperties, ReactNode } from "react";
 import * as audio from "../audio/soundEngine";
 import { getClubById } from "../data/realTeams";
 import type { RealClub } from "../data/realTeams";
+import { coverLoad, isStaged, loadStep, readMatchLoad } from "../engine/matchLoad";
 import { mapDisplayName } from "../engine/simulation";
 import { formatNumber, td, tk, useI18n } from "../i18n";
 import type { TranslationKey } from "../i18n";
 import type { LiveMatchState, LiveUnit, VenueContext } from "../types";
 import { Icon } from "./CsIcons";
+import { arenaImage } from "./matchWarmup";
+import { ms as timeOf } from "./motion/tokens";
 import Portrait, { Logo } from "./PlayerJerseyPortrait";
-
-/** Mesma quebra do CSS: em pé, a arena tem outro enquadramento. */
-const TALL = "(max-width: 760px), (orientation: portrait)";
 
 type Beat = "title" | "rival" | "home" | "duel";
 /** Jogo grande tem a apresentação inteira; o resto, só o cartaz. */
@@ -65,22 +65,41 @@ export function MatchEntrance({ m, venue, sides, onDone }: { m: LiveMatchState; 
     [at, go] = useState(0),
     // O tempo só corre com a arena na tela: o mapa carrega junto e a imagem pode demorar.
     [ready, open] = useState(false),
+    [away, fade] = useState<"quick" | "slow" | null>(null),
     [beat, ms] = beats[at],
-    leave = useRef(onDone),
+    leave = useRef<(quick?: boolean) => void>(() => {}),
+    // Quem pulou já decidiu: a saída é a curta.
+    left = useRef(0),
     skip = useRef<HTMLButtonElement>(null),
     clubs = sides.map((s) => getClubById(s.id)),
     color = (i: 0 | 1) => (i ? m.opponent.primaryColor : clubs[0]?.primaryColor),
     five = [m.units.slice(0, 5), m.units.slice(5)] as const,
     side = beat === "rival" ? 1 : 0;
   useEffect(() => {
-    leave.current = onDone;
+    leave.current = (quick) => {
+      if (left.current) return;
+      const staged = isStaged(readMatchLoad());
+      // Cena pronta: a entrada se desfaz por cima dela. Senão, a tela de carregamento volta pela frente.
+      if (staged) {
+        loadStep("round");
+        fade(quick ? "quick" : "slow");
+      } else coverLoad(false);
+      left.current = window.setTimeout(onDone, timeOf(staged && !quick ? "--m-count" : "--m-move"));
+    };
   });
+  useEffect(() => () => {
+    window.clearTimeout(left.current);
+    left.current = 0;
+  }, []);
   useEffect(() => {
     const image = new Image();
-    image.src = `/art/arena/${venue.venueId}${window.matchMedia(TALL).matches ? "-tall" : ""}.webp`;
-    const start = () => open(true);
+    image.src = arenaImage(venue.venueId);
+    const start = () => {
+      open(true);
+      coverLoad(true);
+    };
     image.decode().then(start, start);
-  }, [venue.venueId]);
+  }, [venue]);
   useEffect(() => {
     if (!ready) return;
     if (beat === "rival") audio.playCrowdRoar(0.45);
@@ -95,14 +114,14 @@ export function MatchEntrance({ m, venue, sides, onDone }: { m: LiveMatchState; 
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.stopImmediatePropagation();
-      leave.current();
+      leave.current(true);
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, []);
   const name = (i: 0 | 1) => (i ? m.opponent.name : (clubs[0]?.name ?? sides[0].tag));
   return (
-    <Set venue={venue} color={beat === "title" || beat === "duel" ? undefined : color(side)} className="walkout" data-beat={ready ? beat : "wait"} aria-label={t("stage.label")}>
+    <Set venue={venue} color={beat === "title" || beat === "duel" ? undefined : color(side)} className="walkout" data-beat={ready ? beat : "wait"} data-leaving={away ?? undefined} aria-label={t("stage.label")}>
       {ready && beat === "title" && (
         <div className="walkout-title" key="title">
           <p>{venue.arenaLabel}, {td(venue.city)}</p>
@@ -112,7 +131,7 @@ export function MatchEntrance({ m, venue, sides, onDone }: { m: LiveMatchState; 
       )}
       {(beat === "rival" || beat === "home") && (
         <div className="walkout-team" key={beat}>
-          <Logo id={sides[side].id} />
+          {getClubById(sides[side].id) && <Logo id={sides[side].id} />}
           <h2 style={{ "--len": Math.max(6, [...name(side)].length) } as CSSProperties}>{name(side)}</h2>
           <Five units={five[side]} clubId={sides[side].id} />
         </div>
@@ -124,7 +143,7 @@ export function MatchEntrance({ m, venue, sides, onDone }: { m: LiveMatchState; 
             return (
               <figure key={i} data-side={i ? "them" : "us"} style={{ "--team": color(i) } as CSSProperties}>
                 <Portrait nick={star.nick} playerId={star.id} displayClubId={sides[i].id} size="lg" />
-                <figcaption><Logo id={sides[i].id} /><b>{sides[i].tag}</b><small>{star.nick}</small></figcaption>
+                <figcaption>{clubs[i] && <Logo id={sides[i].id} />}<b>{sides[i].tag}</b><small>{star.nick}</small></figcaption>
               </figure>
             );
           })}
@@ -132,7 +151,7 @@ export function MatchEntrance({ m, venue, sides, onDone }: { m: LiveMatchState; 
         </div>
       )}
       <div className="walkout-crowd" aria-hidden="true" />
-      <button className="walkout-skip" ref={skip} onClick={onDone}>{t("stage.skip")} <Icon name="Avançar" size={18} /></button>
+      <button className="walkout-skip" ref={skip} onClick={() => leave.current(true)}>{t("stage.skip")} <Icon name="Avançar" size={18} /></button>
     </Set>
   );
 }

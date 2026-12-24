@@ -7,8 +7,9 @@ import type { RealClub } from "../data/realTeams";
 import { COACH_CHOICES, counterOf, rivalRead, tiltAfter } from "../engine/coach";
 import type { CoachEffect } from "../engine/coach";
 import { MAP_THEMES } from "../engine/render3d/mapThemes";
-import { BUYS, STYLE_LABEL } from "./coachText";
-import { Icon, WeaponIcon } from "./CsIcons";
+import { BUYS, CHOICE, STYLE_LABEL } from "./coachText";
+import { Icon } from "./CsIcons";
+import { WeaponIcon } from "./GearIcons";
 import Portrait from "./PlayerJerseyPortrait";
 
 const signed = (n: number) => (n < 0 ? "−" : "+") + Math.abs(n);
@@ -19,14 +20,6 @@ const ASK: Record<CoachDecisionKind, [title: TranslationKey, body: TranslationKe
   POINT_CONTRA: [tk("coach.POINT_CONTRA.title"), tk("coach.POINT_CONTRA.body")],
   POINT_NOSSO: [tk("coach.POINT_NOSSO.title"), tk("coach.POINT_NOSSO.body")],
   ESTRELA: [tk("coach.ESTRELA.title"), tk("coach.ESTRELA.body")],
-};
-const CHOICE: Record<CoachChoice, TranslationKey> = {
-  ESFRIAR: tk("coach.choice.ESFRIAR"), VIRAR_CHAVE: tk("coach.choice.VIRAR_CHAVE"), COBRAR: tk("coach.choice.COBRAR"),
-  FORCAR: tk("coach.choice.FORCAR"), GUARDAR: tk("coach.choice.GUARDAR"), DEIXAR_IGL: tk("coach.choice.DEIXAR_IGL"),
-  DETALHE: tk("coach.choice.DETALHE"), CONTROLE: tk("coach.choice.CONTROLE"), GRUPO: tk("coach.choice.GRUPO"),
-  SIMPLES: tk("coach.choice.SIMPLES"), TUDO_OU_NADA: tk("coach.choice.TUDO_OU_NADA"), SURPRESA: tk("coach.choice.SURPRESA"),
-  FECHAR: tk("coach.choice.FECHAR"), PRESSAO: tk("coach.choice.PRESSAO"), ACALMAR: tk("coach.choice.ACALMAR"),
-  CONVERSAR: tk("coach.choice.CONVERSAR"), PROTEGER: tk("coach.choice.PROTEGER"), CONFIAR: tk("coach.choice.CONFIAR"),
 };
 
 /** O que a escolha faz, em frases curtas tiradas da própria regra. */
