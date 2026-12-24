@@ -6,10 +6,11 @@ import { createFmCareer, getFmWorldRanking, getUserClub } from '../career/fmCare
 import type { FmCareerState } from '../career/fmCareer.ts';
 import { getFmDesk } from '../career/pressDesk.ts';
 import { getSoloDesk, previewDesk } from '../solo/pressDesk.ts';
-import { advanceSoloWeek, createSoloCareer, getSoloFixture, respondSoloOffer, simulateSoloMatch } from '../solo/soloCareer.ts';
+import { getSoloFixture } from '../solo/soloCareer.ts';
 import { absOf, biggestDeals, byEvent, byRound, factOf, findMatch, frontPage, lastRound, looseResults, nextOf, rankingBoard, seasonWeekOf, starOf, topMatches, upsetGap } from './desk.ts';
 import type { PortalDesk, PortalMatch } from './desk.ts';
 import { buildWorldRanking, createHltvPortal, getStatLeaders } from './hltvEngine.ts';
+import { soloAsStarter } from './testKit.ts';
 
 const pairOf = (m: PortalMatch) => m.sides.map((s) => s.clubId).sort().join('x');
 /** Toda partida tem endereço próprio, dois lados diferentes e um placar que diz quem ganhou. */
@@ -165,17 +166,16 @@ describe('a mesa do portal na carreira', () => {
 
 describe('a mesa do portal fora da carreira de técnico', () => {
   it('na solo mostra o jogo do atleta, o que ele já jogou e a rodada do circuito', () => {
-    let s = createSoloCareer({ nick: 'faísca', age: 17, city: 'Recife', role: 'ENTRY', archetype: 'AGRO_ENTRY', seed: 5 });
+    const saves = soloAsStarter(20);
     let played = 0;
-    for (let i = 0; i < 20; i++) {
+    for (const s of saves) {
       const desk = getSoloDesk(s, getSoloFixture(s));
       sane(desk, s.contract?.clubId ?? null);
       const official = s.history.filter((r) => r.fixture.kind === 'OFICIAL' && r.clubId === s.contract?.clubId);
       for (const r of official) expect(findMatch(desk, r.id)!.score).toEqual([r.scoreUser, r.scoreOpponent]);
       played = official.length;
-      if (s.offers.length) s = respondSoloOffer(s, s.offers[0].id, 'ACEITAR');
-      s = advanceSoloWeek(simulateSoloMatch(s));
     }
+    const s = saves[saves.length - 1];
     expect(played).toBeGreaterThan(0);
     expect(lastRound(getSoloDesk(s, getSoloFixture(s)))).toBeGreaterThan(1);
   });

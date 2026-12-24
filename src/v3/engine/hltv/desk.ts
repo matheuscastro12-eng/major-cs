@@ -54,7 +54,7 @@ const DEPTH: Partial<Record<FmRound, number>> = { F: 6, SF: 5, QF: 4, UBF: 4, LB
 /** O jogo do usuário na frente, depois o peso do evento, a fase e o tamanho da surpresa. */
 const worth = (m: PortalMatch) =>
   Number(m.mine) * 1000 + Number(m.event.major) * 60 + (4 - m.event.tier) * 20 + (m.stage ? DEPTH[m.stage.round] ?? 1 : 0) * 12
-  + Math.min(12, upsetGap(m)) - Math.min(...m.sides.map((s) => s.rank ?? 40)) / 10;
+  + Math.min(12, upsetGap(m)) - Math.min(...m.sides.map((s) => s.rank ?? 99)) / 10;
 
 export interface MatchGroup { event: PortalMatch['event']; matches: PortalMatch[] }
 

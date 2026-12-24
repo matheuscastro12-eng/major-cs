@@ -44,7 +44,8 @@ describe('quanto a semana vale', () => {
   });
 
   it('trocar um dia muda o número na hora, e o treino deles aparece ao lado', () => {
-    const s = plan(base, 'RETAKE', 'DESCANSO', 'DESCANSO', 'DESCANSO', 'DESCANSO');
+    // O jogo aberto de um clube médio: contra quem é muito pior, o treino deles tira menos.
+    const s = plan(quiet(F.completeFmVeto(career('m80'))), 'RETAKE', 'DESCANSO', 'DESCANSO', 'DESCANSO', 'DESCANSO');
     const two = F.setTrainingBlock(s, 1, { kind: 'RETAKE' });
     const [a, b] = [F.weekWorth(s)!, F.weekWorth(two)!];
     expect(b.points).toBeGreaterThan(a.points + 1);

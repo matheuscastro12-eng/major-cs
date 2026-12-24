@@ -5,11 +5,11 @@ import { advanceCareerWeek, createFmCareer, findPlayer } from '../career/fmCaree
 import type { FmCareerState } from '../career/fmCareer.ts';
 import { getFmDesk, getFmMatch } from '../career/pressDesk.ts';
 import { getSoloDesk, getSoloMatch, getSoloPlayer, getSoloPressClubs } from '../solo/pressDesk.ts';
-import { advanceSoloWeek, createSoloCareer, getSoloFixture, getSoloSquadStatus, respondSoloOffer, simulateSoloMatch, SOLO_PLAYER_ID } from '../solo/soloCareer.ts';
-import type { SoloCareerState } from '../solo/soloCareer.ts';
+import { getSoloFixture, getSoloSquadStatus, SOLO_PLAYER_ID } from '../solo/soloCareer.ts';
 import { playerOf, turnOf } from './desk.ts';
 import type { PortalMatch } from './desk.ts';
 import { fiveOf, halvesOf, playerSheet, teamSheet } from './pages.ts';
+import { soloAsStarter } from './testKit.ts';
 
 const sum = (list: { score: [number, number] }[]) => list.reduce(([a, b], x) => [a + x.score[0], b + x.score[1]], [0, 0]);
 const playsIn = (m: PortalMatch, clubId: string) => m.sides.some((s) => s.clubId === clubId);
@@ -119,23 +119,18 @@ describe('as páginas na carreira', () => {
 });
 
 describe('as páginas na solo', () => {
-  let s: SoloCareerState = createSoloCareer({ nick: 'faísca', age: 17, city: 'Recife', role: 'ENTRY', archetype: 'AGRO_ENTRY', seed: 5 });
-  const seen = new Set<string>();
+  const saves = soloAsStarter(24), s = saves[saves.length - 1];
 
   it('titular, o atleta joga na vaga da função dele; fora disso, os cinco do clube não mudam', () => {
-    for (let i = 0; i < 24; i++) {
-      const status = getSoloSquadStatus(s), clubs = getSoloPressClubs(s), club = clubs.find((c) => c.id === s.contract?.clubId);
-      seen.add(status);
+    for (const save of saves) {
+      const status = getSoloSquadStatus(save), clubs = getSoloPressClubs(save), club = clubs.find((c) => c.id === save.contract?.clubId);
       if (club) {
-        const five = fiveOf(clubs, club.id, s.hltv).map((x) => x.player);
+        const five = fiveOf(clubs, club.id, save.hltv).map((x) => x.player);
         expect(five).toHaveLength(5);
         expect(five.filter((p) => p.id === SOLO_PLAYER_ID)).toHaveLength(status === 'TITULAR' || status === 'ESTRELA' ? 1 : 0);
         expect(new Set(five.map((p) => p.role)).size).toBe(new Set(REAL_CLUBS.find((c) => c.id === club.id)!.players.filter((p) => p.isStarter).map((p) => p.role)).size);
       }
-      if (s.offers.length) s = respondSoloOffer(s, s.offers[0].id, 'ACEITAR');
-      s = advanceSoloWeek(simulateSoloMatch(s));
     }
-    expect(seen.has('TITULAR')).toBe(true);
   });
 
   it('a página dele traz os jogos do registro; a partida, o mapa e a linha dele', () => {

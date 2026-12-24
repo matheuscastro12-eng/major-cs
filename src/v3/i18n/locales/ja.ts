@@ -273,6 +273,7 @@ const catalog: Catalog = {
   "landing.manchetesRankingMundialELideresEm": "見出し、世界ランキング、5つの指標のリーダー。",
   "landing.seusMaioresLancesEmReplay3d": "ベストプレーを3Dリプレイ、グラフィティ、ステッカーで。",
   "landing.credencialClubeFavoritoTemaETrofeus": "クレデンシャル、推しクラブ、テーマ、トロフィー。",
+  "landing.creditos": "写真とエンブレム：bo3.gg、Liquipedia Commons、CS Manager（素材提供）",
   "live.fake": "フェイク",
   "live.salvarArmas": "武器セーブ",
   "live.baixa": "低",

@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { isEventPhoto, playerPhoto } from "../data/playerPhotos";
+import { isEventPhoto, isWholePhoto, playerPhoto } from "../data/playerPhotos";
 import AcademyPortraitSvg from "./AcademyPortraitSvg";
 import { ClubCrest } from "./CsIcons";
-import { shirtClub, shirtPhoto } from "./jersey";
+import { keepsOwnPhoto, shirtClub, shirtPhoto } from "./jersey";
 import { getClubById } from "../data/realTeams";
 import type { RealClub } from "../data/realTeams";
 /** Escudos brancos: num quadro claro eles somem, então o quadro escurece. */
-const LIGHT_LOGO = /\/(b8|bestia|fluxo)\./;
+const LIGHT_LOGO = /\/(b8|bestia|bountyhunters|fluxo|hotu)\./;
 /** clubs traz os clubes do save: é onde vive a org própria. Clube sem escudo ganha o desenhado com as cores dele. */
 export function Logo({ id, clubs }: { id: string; clubs?: RealClub[] }) {
   const c = getClubById(id, clubs) ?? getClubById(id);
@@ -70,8 +70,9 @@ export function PlayerJerseyPortrait({
   const full =
     own &&
     (ut ||
-      isEventPhoto(own) ||
+      isWholePhoto(own) ||
       !displayClubId ||
+      keepsOwnPhoto(displayClubId) ||
       (originalClubId ?? shirtClub(nick)) === displayClubId ||
       displayClubId === "free-agent");
   // Rosto próprio de outro clube só entra se houver um corpo com a camisa atual.

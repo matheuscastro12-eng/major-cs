@@ -1,4 +1,4 @@
-// Ranking: todos os clubes em duas colunas, com o movimento da semana e a forma, e o clube da pessoa marcado.
+// Ranking: todos os clubes em colunas, com o movimento da semana e a forma, e o clube da pessoa marcado.
 import { useI18n } from "../../i18n";
 import { rankingBoard } from "../../engine/hltv/desk";
 import type { HltvRankingRow } from "../../engine/hltv/hltvEngine";
@@ -26,16 +26,11 @@ const Row = ({ r, world, base }: { r: HltvRankingRow; world: PortalWorld; base: 
 export default function RankingPage({ world, base }: { world: PortalWorld; base: string }) {
   const { t } = useI18n(),
     rows = world.ranking,
-    half = Math.ceil(rows.length / 2),
     { mine, next } = rankingBoard(rows);
   return (
     <div className="hl-page">
       <Block title={t("hltv.rankingMundial")} note={mine && next ? t("hltv.gap", { points: points(next.gap), name: next.row.name }) : undefined}>
-        <div className="hl-table">
-          {[rows.slice(0, half), rows.slice(half)].map((part, i) => (
-            <ol className="hl-rank" key={i} start={i * half + 1}>{part.map((r) => <Row key={r.clubId} r={r} world={world} base={base} />)}</ol>
-          ))}
-        </div>
+        <ol className="hl-rank hl-table">{rows.map((r) => <Row key={r.clubId} r={r} world={world} base={base} />)}</ol>
       </Block>
     </div>
   );

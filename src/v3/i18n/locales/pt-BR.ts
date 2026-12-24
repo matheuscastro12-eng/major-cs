@@ -272,6 +272,7 @@ export default {
   "landing.manchetesRankingMundialELideresEm": "Manchetes, ranking mundial e líderes em cinco métricas.",
   "landing.seusMaioresLancesEmReplay3d": "Seus maiores lances em replay 3D, grafites e stickers.",
   "landing.credencialClubeFavoritoTemaETrofeus": "Credencial, clube favorito, tema e troféus.",
+  "landing.creditos": "Fotos e escudos: bo3.gg, Liquipedia Commons e CS Manager (arte cedida ao projeto).",
   "live.fake": "Fake",
   "live.salvarArmas": "Salvar armas",
   "live.baixa": "baixa",

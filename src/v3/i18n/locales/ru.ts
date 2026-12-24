@@ -273,6 +273,7 @@ const catalog: Catalog = {
   "landing.manchetesRankingMundialELideresEm": "Заголовки, мировой рейтинг и лидеры по пяти метрикам.",
   "landing.seusMaioresLancesEmReplay3d": "Твои лучшие моменты в 3D-повторе, граффити и стикеры.",
   "landing.credencialClubeFavoritoTemaETrofeus": "Аккредитация, любимый клуб, тема и трофеи.",
+  "landing.creditos": "Фотографии и эмблемы: bo3.gg, Liquipedia Commons и CS Manager (материалы предоставлены проекту).",
   "live.fake": "Фейк",
   "live.salvarArmas": "Сейв оружия",
   "live.baixa": "низкая",

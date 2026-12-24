@@ -231,7 +231,7 @@ function ranksBeforeForm(clubs: (RankedClub & { form: FormResult[] })[]): Record
   return Object.fromEntries([...clubs].sort((a, b) => before(b) - before(a) || a.vrsRank - b.vrsRank).map((c, i) => [c.id, i + 1]));
 }
 
-/** Todos os clubes do mundo, com setas em relação à semana passada. */
+/** O ranking inteiro, com setas em relação à semana passada. */
 export function buildWorldRanking(portal: HltvPortal, clubs: RealClub[], userClubId: string | null): HltvRankingRow[] {
   return [...clubs].sort((a, b) => a.vrsRank - b.vrsRank).map((c) => {
     const previousRank = portal.previousRanks[c.id] ?? c.vrsRank;
@@ -381,7 +381,7 @@ export function getStatLeaders(
     ...extra.map((p) => ({ p, clubId: p.clubId, clubName: p.clubName })),
   ];
   const mapsOf = (id: string) => portal.tallies[id]?.[0] ?? 0;
-  // O corte é a mediana do circuito: pelo máximo, o clube do usuário, que joga todo mapa, tirava os outros 39 da lista.
+  // O corte é a mediana do circuito: pelo máximo, o clube do usuário, que joga todo mapa, tirava os outros da lista.
   const played = people.map(({ p }) => mapsOf(p.id)).filter(Boolean).sort((a, b) => a - b);
   const minMaps = Math.max(3, played[Math.floor(played.length / 2)] ?? 0);
   const seasoned = people.filter(({ p }) => mapsOf(p.id) >= minMaps);

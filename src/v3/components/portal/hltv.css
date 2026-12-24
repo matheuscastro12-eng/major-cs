@@ -309,8 +309,9 @@
 .hl .hl-field-crests > span { display: block; border-radius: 6px; }
 .hl .hl-field-crests > span[data-mine] { box-shadow: 0 0 0 2px var(--orange); }
 
-.hl .hl-table { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 48px; }
-.hl .hl-table .hl-rank li > * { grid-template-columns: 26px 38px 26px minmax(0, 1fr) 52px 112px 52px; gap: 10px; min-height: 38px; }
+.hl .hl-table { columns: 2; column-gap: 48px; }
+.hl .hl-table li { break-inside: avoid; }
+.hl .hl-table li > * { grid-template-columns: 26px 38px 26px minmax(0, 1fr) 52px 112px 52px; gap: 10px; min-height: 38px; }
 .hl .hl-table .crest { width: 26px; height: 26px; }
 .hl .hl-table .hl-name { font: 600 14px/20px var(--sans); }
 .hl .hl-table .hl-points { text-align: right; }
@@ -367,6 +368,9 @@
 .hl .hl-end .crest { width: 18px; height: 18px; }
 .hl .hl-deals li[data-fell] { opacity: .75; }
 
+@container portal (min-width: 1500px) {
+  .hl .hl-table { columns: 3; column-gap: 40px; }
+}
 @container portal (max-width: 1240px) {
   .hl .hl-boards { gap: 24px 18px; }
   .hl .hl-one-text > b { font-size: 32px; line-height: 32px; }
@@ -375,13 +379,14 @@
   .hl .hl-boards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @container portal (max-width: 860px) {
-  .hl :is(.hl-table, .hl-two, .hl-week, .hl-market, .hl-market:has(> .hl-aside)) { grid-template-columns: minmax(0, 1fr); }
+  .hl .hl-table { columns: 1; }
+  .hl :is(.hl-two, .hl-week, .hl-market, .hl-market:has(> .hl-aside)) { grid-template-columns: minmax(0, 1fr); }
   .hl .hl-market > :is(.hl-aside, .hl-block) { grid-area: auto; }
   .hl .hl-boards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @container portal (max-width: 620px) {
   .hl .hl-boards { grid-template-columns: minmax(0, 1fr); }
-  .hl .hl-table .hl-rank li > * { grid-template-columns: 24px 34px 26px minmax(0, 1fr) 48px; min-height: 44px; }
+  .hl .hl-table li > * { grid-template-columns: 24px 34px 26px minmax(0, 1fr) 48px; min-height: 44px; }
   .hl .hl-table :is(.hl-region, .hl-forms) { display: none; }
   .hl .hl-list li > * { min-height: 44px; }
   .hl .hl-events li > *, .hl .hl-events[data-done] li > * { grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; padding-block: 8px; }
