@@ -1,4 +1,5 @@
 /// <reference types="vitest/config" />
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 import type { Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
@@ -43,5 +44,10 @@ export default defineConfig({
   define: { __RTM_BUILD__: JSON.stringify({ sha: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? 'local', alpha }) },
   ...(isDesktop ? { base: './', clearScreen: false } : {}),
   // Teste que joga centenas de rounds passa de 5 s com a máquina ocupada. O limite é para teste travado, não para teste lento.
-  test: { setupFiles: ['./src/v3/i18n/everyLocale.setup.ts'], testTimeout: 60_000 },
+  test: {
+    setupFiles: ['./src/v3/i18n/everyLocale.setup.ts'],
+    testTimeout: 60_000,
+    // Os testes de conta e pagamento foram escritos para o executor do Node.
+    alias: { 'node:test': fileURLToPath(new URL('./server/node-test.testkit.ts', import.meta.url)) },
+  },
 })

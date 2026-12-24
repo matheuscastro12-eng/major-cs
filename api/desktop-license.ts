@@ -4,7 +4,7 @@ import {
   type DesktopLicenseErrorCode,
   type DesktopLicenseResponse,
   type EntitlementLookupResult,
-} from '../server/desktop-license.ts';
+} from '../server/desktop-license.js';
 
 interface Res {
   status: (code: number) => { json: (body: unknown) => void; end: (s?: string) => void };
