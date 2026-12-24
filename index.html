@@ -21,8 +21,52 @@
     <meta property="og:image" content="/favicon.png" />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://roadtomajor.com.br" />
+    <!-- Abertura: a marca aparece antes do CSS e do jogo, no fundo do tema salvo. main.tsx a tira quando a primeira tela está de pé. -->
+    <style>
+      html { --boot: #0b1017; background: var(--boot); }
+      html[data-boot="light"] { --boot: #eff3f8; }
+      #boot { position: fixed; z-index: 999; inset: 0; display: grid; place-items: center; overflow: hidden; color: #f4be50; }
+      html[data-boot="light"] #boot { color: #8a5a00; }
+      /* O fundo é uma faixa inclinada como as da marca: na saída ela corre para a direita e um filete fecha a passagem. */
+      #boot::before, #boot::after { content: ""; position: absolute; inset: 0 -20vh; background: var(--boot); transform: skewX(-20deg); }
+      #boot::after { right: auto; left: calc(-20vh - 14px); width: 14px; background: currentColor; }
+      #boot div { position: relative; z-index: 1; display: flex; gap: 12px; animation: boot-in 200ms ease 160ms backwards; }
+      #boot span { position: relative; width: 15px; height: 64px; overflow: hidden; transform: skew(-20deg); }
+      #boot span::before, #boot span::after { content: ""; position: absolute; inset: 0; background: currentColor; }
+      #boot span::before { opacity: 0.2; }
+      #boot span::after { animation: boot-fill 1.5s cubic-bezier(0.23, 1, 0.32, 1) infinite backwards; }
+      #boot span:nth-child(2)::after { animation-delay: 140ms; }
+      #boot span:nth-child(3)::after { animation-delay: 280ms; }
+      #boot button { position: relative; z-index: 1; min-height: 48px; padding: 0 20px; border: 1px solid currentColor; border-radius: 4px; background: none; color: inherit; font: 600 16px/22px Inter, Arial, sans-serif; cursor: pointer; }
+      #boot[data-out] { pointer-events: none; }
+      #boot[data-out]::before, #boot[data-out]::after { transform: translateX(calc(100vw + 42vh)) skewX(-20deg); transition: transform 480ms cubic-bezier(0.77, 0, 0.175, 1); }
+      #boot[data-out] div { opacity: 0; transition: opacity 120ms ease; }
+      @keyframes boot-in { from { opacity: 0; } }
+      @keyframes boot-fill { 0% { transform: translateY(100%); } 45%, 60% { transform: none; } 100% { transform: translateY(-100%); } }
+      @keyframes boot-glow { 0%, 100% { opacity: 0.2; } 50% { opacity: 1; } }
+      @media (prefers-reduced-motion: reduce) {
+        #boot span::after { animation-name: boot-glow; }
+        #boot[data-out] { opacity: 0; transition: opacity 240ms ease; }
+        #boot[data-out]::before, #boot[data-out]::after { transform: skewX(-20deg); }
+      }
+    </style>
+    <script>
+      try { if (JSON.parse(localStorage.getItem("rtm-v3-profile")).colorMode === "light") document.documentElement.dataset.boot = "light"; } catch { /* sem perfil salvo: escuro */ }
+      // Quem chega pela capa já pede os rostos dela, junto com o jogo.
+      if (location.pathname === "/" && location.hash.length < 2)
+        for (const href of ["/players/webp-857f7ae2c7036303e23b941e2053236a.webp", "/players/webp-de37da0db71fa4ee489cb1ac0493b845.webp", "/players/webp-04112c70718f40d1e2e001aa47c326ce.webp"])
+          document.head.append(Object.assign(document.createElement("link"), { rel: "preload", as: "image", href }));
+      // O jogo não baixou: em vez de carregar para sempre, oferece tentar de novo.
+      addEventListener("error", ({ target }) => {
+        if (target.tagName !== "SCRIPT") return;
+        const again = Object.assign(document.createElement("button"), { onclick: () => location.reload() });
+        again.textContent = { pt: "O jogo não carregou. Tentar de novo", es: "El juego no cargó. Reintentar" }[navigator.language.slice(0, 2)] ?? "The game did not load. Try again";
+        document.querySelector("#boot div")?.replaceWith(again);
+      }, true);
+    </script>
   </head>
   <body>
+    <div id="boot" role="status" aria-label="Road to Major"><div><span></span><span></span><span></span></div></div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

@@ -36,7 +36,7 @@ export function Modes({ saves }: { saves?: boolean[] }) {
     <div className="modes">
       {modes.map(([url, art, name, desc, icon, type], i) => (
         <article key={url} className={art + "Mode"}>
-          <img src={"/art/mode-" + art + ".jpg"} alt="" />
+          <img src={"/art/mode-" + art + ".webp"} alt="" />
           <a href={"#" + url}>
             <span className="modeIndex">
               <Icon name={icon} size={22} /> 0{i + 1}

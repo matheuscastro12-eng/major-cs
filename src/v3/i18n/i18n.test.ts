@@ -22,16 +22,16 @@ describe("catálogos", () => {
     }
   });
   it.each(OTHERS)("%s tem exatamente as chaves do pt-BR", (code) => {
-    const own = Object.keys(CATALOGS[code]);
+    const own = Object.keys(CATALOGS[code]!);
     expect(KEYS.filter((k) => !own.includes(k))).toEqual([]);
     expect(own.filter((k) => !(k in ptBR))).toEqual([]);
   });
   it.each(CODES)("%s não tem texto vazio", (code) => {
-    expect(KEYS.filter((k) => !CATALOGS[code][k].trim())).toEqual([]);
+    expect(KEYS.filter((k) => !CATALOGS[code]![k].trim())).toEqual([]);
   });
   it.each(OTHERS)("%s usa os mesmos placeholders", (code) => {
     expect(
-      KEYS.filter((k) => holes(CATALOGS[code][k]) !== holes(ptBR[k])),
+      KEYS.filter((k) => holes(CATALOGS[code]![k]) !== holes(ptBR[k])),
     ).toEqual([]);
   });
   // Um catálogo copiado do pt-BR passaria nos testes de cima.
@@ -42,7 +42,7 @@ describe("catálogos", () => {
         (ptBR[k].replace(/\{\w+\}/g, "").match(/\p{L}{3,}/gu) ?? []).length >= 5,
     );
     expect(long.length).toBeGreaterThan(300);
-    const same = long.filter((k) => CATALOGS[code][k] === ptBR[k]);
+    const same = long.filter((k) => CATALOGS[code]![k] === ptBR[k]);
     expect(same.length / long.length).toBeLessThan(0.02);
   });
   it.each([
@@ -52,7 +52,7 @@ describe("catálogos", () => {
     ["ja", /[\p{Script=Hiragana}\p{Script=Katakana}]/u],
   ] as const)("%s usa a própria escrita", (code, script) => {
     const long = KEYS.filter((k) => ptBR[k].split(" ").length >= 5);
-    const ok = long.filter((k) => script.test(CATALOGS[code][k]));
+    const ok = long.filter((k) => script.test(CATALOGS[code]![k]));
     expect(ok.length / long.length).toBeGreaterThan(0.9);
   });
 });
@@ -100,10 +100,10 @@ describe("estado do idioma", () => {
   const boot = async (languages: string[] = []) => {
     vi.stubGlobal("navigator", { languages, language: languages[0] ?? "" });
     vi.resetModules();
-    return {
-      i18n: await import("./index"),
-      legacy: await import("../../state/i18n"),
-    };
+    const i18n = await import("./index");
+    // O módulo renasceu só com o português: põe os outros nove na memória de novo.
+    await Promise.all(OTHERS.map(i18n.loadLocale));
+    return { i18n, legacy: await import("../../state/i18n") };
   };
   beforeEach(() => {
     store = new Map();
@@ -116,6 +116,47 @@ describe("estado do idioma", () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
+  describe("cada idioma é um arquivo", () => {
+    const cold = async () => {
+      vi.stubGlobal("navigator", { languages: ["pt-BR"], language: "pt-BR" });
+      vi.resetModules();
+      return import("./core");
+    };
+    afterEach(() => vi.doUnmock("./locales/fr"));
+    it("a tela segue no atual até o arquivo chegar", async () => {
+      const core = await cold(),
+        arriving = core.setLocale("en");
+      expect(core.getLocale()).toBe("pt-BR");
+      await arriving;
+      expect(core.getLocale()).toBe("en");
+      expect(core.t("app.idioma")).toBe("Language");
+      // Já na memória: troca no mesmo instante.
+      void core.setLocale("pt-BR");
+      expect(core.getLocale()).toBe("pt-BR");
+    });
+    it("dois toques seguidos: vale o último", async () => {
+      const core = await cold();
+      await Promise.all([core.setLocale("ja"), core.setLocale("de")]);
+      expect(core.getLocale()).toBe("de");
+      const late = core.setLocale("ru");
+      await core.setLocale("pt-BR");
+      await late;
+      expect(core.getLocale()).toBe("pt-BR");
+      expect(store.get("rtm-locale-v3")).toBe("pt-BR");
+    });
+    it("sem rede nada muda, e a tentativa seguinte funciona", async () => {
+      const core = await cold();
+      vi.doMock("./locales/fr", () => {
+        throw new Error("sem rede");
+      });
+      await expect(core.setLocale("fr")).rejects.toThrow();
+      expect(core.getLocale()).toBe("pt-BR");
+      expect(store.has("rtm-locale-v3")).toBe(false);
+      vi.doUnmock("./locales/fr");
+      await core.setLocale("fr");
+      expect(core.getLocale()).toBe("fr");
+    });
+  });
   it("trocar o idioma não devolve número nem dinheiro no formato velho", async () => {
     const { i18n } = await boot(["en-US"]);
     i18n.setLocale("en");
