@@ -16,7 +16,7 @@ import {
   cloneCoach, COACH_CHOICES, coachAfterRound, coachIntermission, forceChance, giveOrder, resolveDecision, STYLE_TEMPO, styleOf, takeBuyOrder,
 } from './coach.ts';
 import type { CoachOrder } from './coach.ts';
-import { bombMetres, bombNote, ENGINE_STEP, facesDanger, grip, inDanger, onBomb, openRound, plantAt, stepEngine } from './cs/match.ts';
+import { bombMetres, bombNote, ENGINE_STEP, facesDanger, grip, inDanger, onBomb, openRound, plantAt, postedAt, stepEngine } from './cs/match.ts';
 import type { MatchHooks } from './cs/match.ts';
 import { cloneSim } from './cs/state.ts';
 import { flashArchitectBonus, headshotBonus, isEntering, playStyleEdge } from './playStyles.ts';
@@ -964,13 +964,20 @@ function hopelessRetake(m: LiveMatchState): boolean {
 }
 
 /**
+ * Metros que faltam até a C4 plantada. Na engine vale o chão, porque o corredor engana nos dois sentidos: dá zero a quem
+ * segura um posto do bomb a 30 m dela, e 170 m a quem cortou caminho e já está do lado.
+ */
+const metresToBomb = (m: LiveMatchState, u: LiveUnit, site: string, meta: MapMeta): number =>
+  (m.sim?.bomb ? bombMetres(m.sim, meta.stage!, m.units.indexOf(u)) : metresTo(m, u, site));
+
+/**
  * A conta virou no meio do caminho: quem ainda está longe do bomb e fora de briga volta e guarda a arma. Quem já está
  * trocando tiro ou em cima da bomba segue sozinho, sem prender os outros na retomada.
  */
-function abandonRetake(m: LiveMatchState, site: string): void {
+function abandonRetake(m: LiveMatchState, site: string, meta: MapMeta): void {
   if (callInForce(m, 'CT') || !hopelessRetake(m)) return;
   for (const u of alive(m, 'CT')) {
-    if (inContact(m, u) || metresTo(m, u, site) < REGROUP_M || (u.route.at(-1) ?? nodeOf(u)) === hideout(m)) continue;
+    if (inContact(m, u) || metresToBomb(m, u, site, meta) < REGROUP_M || (u.route.at(-1) ?? nodeOf(u)) === hideout(m)) continue;
     setRoute(u, m.mapId, [hideout(m)]);
   }
 }
@@ -979,12 +986,12 @@ function abandonRetake(m: LiveMatchState, site: string): void {
  * A conta virou a favor de quem ia salvar (abateu no caminho, o TR caiu para a bomba): volta para desarmar se o
  * relógio ainda deixa. Ir embora com a bomba de graça no chão entrega o round.
  */
-function resumeRetake(m: LiveMatchState, site: string): void {
+function resumeRetake(m: LiveMatchState, site: string, meta: MapMeta): void {
   if (callInForce(m, 'CT') || hopelessRetake(m)) return;
   const hide = hideout(m);
   for (const u of alive(m, 'CT')) {
     const leaving = (u.route.at(-1) ?? nodeOf(u)) === hide;
-    if (leaving && !inContact(m, u) && defuseSpare(m, u, site) >= RESUME_SPARE_SEC) setRoute(u, m.mapId, [site]);
+    if (leaving && !inContact(m, u) && defuseSpare(m, u, site, meta) >= RESUME_SPARE_SEC) setRoute(u, m.mapId, [site]);
   }
 }
 
@@ -2159,15 +2166,15 @@ function handsOnBomb(m: LiveMatchState): LiveUnit | undefined {
 
 const defuseTime = (u: LiveUnit) => (u.hasKit ? DEFUSE_SECONDS.kit : DEFUSE_SECONDS.bare);
 /** Segundos que sobram se ele correr agora para a bomba e desarmar sem parar. Negativo = não dá. */
-const defuseSpare = (m: LiveMatchState, u: LiveUnit, site: string) =>
-  m.c4TimerSec - metresTo(m, u, site) / RUN_SPEED - defuseTime(u) + (u.id === m.defuserId ? m.defuseProgressSec : 0);
+const defuseSpare = (m: LiveMatchState, u: LiveUnit, site: string, meta: MapMeta) =>
+  m.c4TimerSec - metresToBomb(m, u, site, meta) / RUN_SPEED - defuseTime(u) + (u.id === m.defuserId ? m.defuseProgressSec : 0);
 
 /** Quem chega primeiro na retomada espera o segundo do lado de fora, enquanto a bomba deixar. Devolve quem fica parado. */
-function regroupRetake(m: LiveMatchState): LiveUnit[] {
+function regroupRetake(m: LiveMatchState, meta: MapMeta): LiveUnit[] {
   if (m.retakeGo || m.retakeAtC4Sec !== null || !m.c4Site || isSaving(m, 'CT') || hasHabit(m, 'RETAKE_EM_FILA', 'CT')) return [];
   const site = siteLandmark(m.mapId, m.c4Site);
   const going = alive(m, 'CT').filter((u) => nodeOf(u) === site || u.route.includes(site));
-  const near = going.filter((u) => metresTo(m, u, site) <= REGROUP_M);
+  const near = going.filter((u) => metresToBomb(m, u, site, meta) <= REGROUP_M);
   const patience = DEFUSE_SECONDS.bare + REGROUP_M / RUN_SPEED + TAP_SLACK_SECONDS;
   if (near.length >= 2 || near.length === going.length || m.c4TimerSec < patience) {
     if (near.length) m.retakeGo = true;
@@ -2194,14 +2201,19 @@ function updateDefuse(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng): v
   };
   m.defuseHoldSec = Math.max(0, (m.defuseHoldSec ?? 0) - dt);
   // Sem tempo nem para o mais adiantado: larga a bomba e salva a arma.
-  const spare = (u: LiveUnit) => defuseSpare(m, u, site);
+  const spare = (u: LiveUnit) => defuseSpare(m, u, site, meta);
   if (m.retakeAtC4Sec === null && team.every((u) => spare(u) < -0.3)) {
     drop();
     const hide = hideout(m);
     for (const u of team) if (nodeOf(u) !== hide && !u.route.includes(hide)) setRoute(u, m.mapId, [hide]);
     return;
   }
-  const close = team.filter((u) => (sim ? bombMetres(sim, meta.stage!, m.units.indexOf(u)) < DEFUSE_REACH_M : distance(getUnitPosition(u, meta), bomb) < SITE_RADIUS));
+  const metres = (u: LiveUnit) => metresToBomb(m, u, site, meta);
+  let close = team.filter((u) => (sim ? metres(u) < DEFUSE_REACH_M : distance(getUnitPosition(u, meta), bomb) < SITE_RADIUS));
+  // Com a retomada decidida e ninguém perto da C4, vai quem já segura um posto do bomb, começando pelo menos longe.
+  if (sim && !close.length && m.retakeAtC4Sec === null && !isSaving(m, 'CT')) {
+    close = team.filter((u) => postedAt(sim, m.units.indexOf(u), site)).sort((a, b) => metres(a) - metres(b));
+  }
   const current = close.find((u) => u.id === m.defuserId);
   if (current && inContact(m, current)) {
     // No meio da briga ele só continua se faltar um triz, ou se soltar já for perder o round.
@@ -2288,8 +2300,8 @@ function updateObjective(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng)
   // O parceiro que cobria volta para a bomba quando não sobra ninguém nela.
   if (m.retakeAtC4Sec === null && !isSaving(m, 'CT')) {
     const site = siteLandmark(m.mapId, m.c4Site);
-    abandonRetake(m, site);
-    resumeRetake(m, site);
+    abandonRetake(m, site, meta);
+    resumeRetake(m, site, meta);
     const onIt = alive(m, 'CT').some((u) => nodeOf(u) === site || u.route.includes(site));
     const idle = alive(m, 'CT').filter((u) => u.progress >= 1 && !u.route.length && nodeOf(u) !== hideout(m) && !inContact(m, u));
     if (!onIt) for (const u of idle) setRoute(u, m.mapId, [site]);
@@ -2408,7 +2420,7 @@ function step(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng): void {
     saveLostRound(m);
     huntSavers(m);
   }
-  let waiting: LiveUnit[] = m.roundPhase === 'postplant' ? regroupRetake(m) : [];
+  let waiting: LiveUnit[] = m.roundPhase === 'postplant' ? regroupRetake(m, meta) : [];
   if (m.roundPhase === 'execute') {
     if (m.hushed && noticesMove(m)) {
       m.hushed = false;
