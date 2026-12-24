@@ -8,13 +8,24 @@ import type { MatchGroup, PortalMatch, PortalSide, Star } from "../../engine/hlt
 import type { HltvFact } from "../../engine/hltv/hltvEngine";
 import { roundShort } from "../career/cupText";
 import { moneyK } from "../career/fmWeek";
+import { FormMark } from "../career/FormMark";
+import AcademyPortraitSvg from "../AcademyPortraitSvg";
 import { Icon } from "../CsIcons";
 import { Logo } from "../PlayerJerseyPortrait";
-import { pageHref, stageText } from "./text";
+import { pageHref, stageText, whenText } from "./text";
+import type { PortalWorld } from "./worlds";
 
 /** Link quando há para onde ir; o mesmo bloco, sem clique, quando não há. */
 export const Go = ({ href, className, children, ...rest }: { href?: string; className?: string; children: ReactNode } & Record<`data-${string}`, string | boolean | undefined>) =>
   href ? <a href={href} className={className} {...rest}>{children}</a> : <div className={className} {...rest}>{children}</div>;
+
+/** Endereço de algo que o save já não guarda. */
+export const Gone = ({ base }: { base: string }) => (
+  <div className="hl-gone">
+    <p>{t("hltv.gone")}</p>
+    <a className="action" href={base + "noticias"}>{t("hltv.toFront")}</a>
+  </div>
+);
 
 export function Move({ by }: { by: number }) {
   const { t } = useI18n();
@@ -49,6 +60,18 @@ export function MatchRow({ m, clubs, base, label }: { m: PortalMatch; clubs: Rea
       <Side side={m.sides[0]} clubs={clubs} flip />
       <Score m={m} />
       <Side side={m.sides[1]} clubs={clubs} />
+    </Go>
+  );
+}
+
+/** O jogo na página de um dos dois: o resultado dele, contra quem, quando e onde. */
+export function RivalRow({ m, world, base, note = td(m.event.name) }: { m: PortalMatch; world: PortalWorld; base: string; note?: string }) {
+  return (
+    <Go className="hl-rival" href={m.loose ? undefined : pageHref(base, "partida", m.id)}>
+      <span className="hl-forms">{m.won !== null && <FormMark r={m.won ? "D" : "V"} />}</span>
+      <span aria-hidden="true"><Logo id={m.sides[1].clubId} clubs={world.clubs} /></span>
+      <span className="hl-deal"><b>{m.sides[1].name}</b><span>{[whenText(m.absWeek, world.absWeek, m.day), note].filter(Boolean).join(" · ")}</span></span>
+      <Score m={m} />
     </Go>
   );
 }
@@ -121,8 +144,8 @@ export function Fact({ fact, clubs }: { fact: HltvFact; clubs: RealClub[] }) {
   }
 }
 
-/** A foto inteira de quem a notícia fala, sobre a cor do clube. Sem foto, o escudo grande ou o número que é a notícia. */
-export function Photo({ star, clubId, clubs, mark, art, eager }: { star: Star | null; clubId: string | null; clubs: RealClub[]; mark?: string; art?: string; eager?: boolean }) {
+/** A foto inteira de quem a notícia fala, sobre a cor do clube. Sem foto, o escudo grande ou o número que é a notícia; drawn troca o escudo pelo rosto desenhado do jogo. */
+export function Photo({ star, clubId, clubs, mark, art, eager, drawn }: { star: Star | null; clubId: string | null; clubs: RealClub[]; mark?: string; art?: string; eager?: boolean; drawn?: boolean }) {
   const [bad, fail] = useState<string[]>([]),
     url = star ? playerPhoto(star.nick, false, bad) : undefined;
   if (url)
@@ -133,5 +156,6 @@ export function Photo({ star, clubId, clubs, mark, art, eager }: { star: Star | 
     );
   if (art) return <span className="hl-photo" data-kind="art"><img src={art} alt="" loading={eager ? "eager" : "lazy"} decoding="async" /></span>;
   if (mark) return <span className="hl-photo" data-kind="mark" aria-hidden="true"><b>{mark}</b></span>;
+  if (drawn && star) return <span className="hl-photo" data-kind="drawn"><AcademyPortraitSvg nick={star.nick} club={clubs.find((c) => c.id === clubId)} /></span>;
   return clubId ? <span className="hl-photo" data-kind="crest"><Crest id={clubId} clubs={clubs} /></span> : null;
 }

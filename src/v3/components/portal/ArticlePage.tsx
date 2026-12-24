@@ -1,11 +1,12 @@
 // A matéria: foto e fato no alto, o texto, a partida de que ela fala, quem aparece nela e o que mais saiu sobre eles.
 import { t, td, useI18n } from "../../i18n";
-import { factOf, findMatch, newestFirst, starOf } from "../../engine/hltv/desk";
+import { factOf, findMatch, newestFirst, playerOf, starOf } from "../../engine/hltv/desk";
 import { editionOf, hasCrowd } from "../../engine/hltv/hltvEngine";
 import type { HltvArticle, HltvArticleKind } from "../../engine/hltv/hltvEngine";
 import { dayShort } from "../career/fmText";
-import { Logo } from "../PlayerJerseyPortrait";
-import { Fact, Go, MatchGroups } from "./bits";
+import { ROLE } from "../career/roles";
+import Portrait, { Logo } from "../PlayerJerseyPortrait";
+import { Fact, Gone, Go, MatchGroups } from "./bits";
 import { Block, StoryArt } from "./Front";
 import { fieldColor, hasPhoto, pageHref, whenText } from "./text";
 import type { PortalWorld } from "./worlds";
@@ -28,13 +29,6 @@ export function StoryList({ list, world, base, week }: { list: HltvArticle[]; wo
   );
 }
 
-const Gone = ({ base }: { base: string }) => (
-  <div className="hl-gone">
-    <p>{t("hltv.gone")}</p>
-    <a className="action" href={base + "noticias"}>{t("hltv.toFront")}</a>
-  </div>
-);
-
 export default function ArticlePage({ world, base, id }: { world: PortalWorld; base: string; id: string }) {
   const { t } = useI18n(),
     desk = world.desk(),
@@ -43,6 +37,7 @@ export default function ArticlePage({ world, base, id }: { world: PortalWorld; b
   const fact = factOf(a, desk),
     star = starOf(a, world.clubs, desk, undefined, hasPhoto),
     clubId = star?.clubId ?? a.clubIds[0] ?? null,
+    who = star && playerOf(star, world.clubs),
     match = a.matchId ? findMatch(desk, a.matchId) : null,
     clubs = a.clubIds.flatMap((x) => world.clubs.find((c) => c.id === x) ?? []),
     related = newestFirst(world.hltv.articles.filter((x) => x !== a && ((a.matchId && x.matchId === a.matchId) || x.clubIds.some((c) => a.clubIds.includes(c))))).slice(0, 6);
@@ -75,6 +70,11 @@ export default function ArticlePage({ world, base, id }: { world: PortalWorld; b
         {clubs.length > 0 && (
           <Block title={t("hltv.inThisStory")}>
             <ol className="hl-teams">
+              {who && (
+                <li>
+                  <Go href={pageHref(base, "jogador", who.id)}><Portrait size="sm" nick={who.nick} displayClubId={clubId ?? ""} clubs={world.clubs} /><b>{who.nick}</b><span>{td(ROLE[who.role])}</span></Go>
+                </li>
+              )}
               {clubs.map((c) => (
                 <li key={c.id} data-mine={c.id === world.clubId || undefined}>
                   <Go href={pageHref(base, "time", c.id)}><span aria-hidden="true"><Logo id={c.id} clubs={world.clubs} /></span><b>{c.name}</b><span>#{c.vrsRank}</span></Go>

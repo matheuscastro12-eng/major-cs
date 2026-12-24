@@ -1,12 +1,15 @@
 // A mesa do portal na carreira de técnico: agenda e resultados das chaves, negócios dos dois lados e os campeonatos do ano.
 import { FREE_AGENT_CLUB_ID } from '../../data/realTeams.ts';
 import { getActiveTournamentForWeek, getEligibleTournamentsForClub, SEASON_CALENDAR } from '../../data/tournaments.ts';
-import { absOf, looseResults, rankAt, seasonEvents } from '../hltv/desk.ts';
+import { absOf, findMatch, looseResults, rankAt, seasonEvents } from '../hltv/desk.ts';
 import type { EventNews, PortalDeal, PortalDesk, PortalMatch, PortalSide } from '../hltv/desk.ts';
+import { halvesOf, matchSheet } from '../hltv/pages.ts';
+import type { MatchSheet } from '../hltv/pages.ts';
 import { getOpponentScore, getUserScore } from '../liveMatch.ts';
 import { competitionIdOf, parseCompetitionId } from './competition.ts';
 import { getDepth } from './depth/state.ts';
 import { championOf, finalOf, loserOf, partOfNode, placeOf, specOf } from './formats.ts';
+import { reportOf } from './living.ts';
 import { absWeek, getUserClub } from './shared.ts';
 import type { FmCareerState } from './types.ts';
 
@@ -126,4 +129,18 @@ export function getFmDesk(state: FmCareerState): PortalDesk {
   let desk = desks.get(state);
   if (!desk) desks.set(state, (desk = { absWeek: absWeek(state), ...matchesOf(state), deals: dealsOf(state), events: eventsOf(state) }));
   return desk;
+}
+
+/** Uma partida por inteiro. Da nossa o save guarda os mapas e o que ela valeu e, das últimas, a tabela. */
+export function getFmMatch(state: FmCareerState, id: string): MatchSheet | null {
+  const world = { desk: getFmDesk(state), portal: state.hltv };
+  const match = findMatch(world.desk, id);
+  const record = match?.mine && state.matchHistory.find((m) => m.id === match.id);
+  if (!match || !record) return match && matchSheet(match, world);
+  const report = state.hltv.reports?.find((r) => r.matchId === record.id) ?? (state.quickMatch?.matchId === record.id ? reportOf(state.quickMatch) : undefined);
+  const maps = record.maps ?? [{ ...record, rounds: report?.rounds ?? '' }];
+  return matchSheet(match, world, {
+    maps: maps.map((m) => ({ mapId: m.mapId, score: [m.scoreUser, m.scoreOpponent], halves: halvesOf(m.rounds ?? '') })),
+    lines: report?.lines ?? [], mvpId: report?.mvpId ?? null, prizeK: record.prizeK, vrsDelta: record.vrsDelta,
+  });
 }

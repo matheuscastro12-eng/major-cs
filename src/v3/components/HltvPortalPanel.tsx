@@ -6,9 +6,12 @@ import EventsPage from "./portal/EventsPage";
 import Front from "./portal/Front";
 import HallOfFame from "./portal/HallOfFame";
 import MatchesPage from "./portal/MatchesPage";
+import MatchPage from "./portal/MatchPage";
 import PickemPanel from "./portal/PickemPanel";
+import PlayerPage from "./portal/PlayerPage";
 import PlayersPage from "./portal/PlayersPage";
 import RankingPage from "./portal/RankingPage";
+import TeamPage from "./portal/TeamPage";
 import TransfersPage from "./portal/TransfersPage";
 import type { PortalWorld, PressLine } from "./portal/worlds";
 import { Tabs } from "./ui";
@@ -125,7 +128,23 @@ const decoded = (raw: string) => {
 /** Endereço que mudou de nome. */
 const OLD: Record<string, string> = { lideres: "jogadores", torneios: "eventos" };
 /** Têm endereço, não aba, e acendem a aba de onde vêm. Entrevista e celular moram na caixa de entrada e no menu. */
-const QUIET: Record<string, string> = { arquivo: "noticias", noticia: "noticias", entrevistas: "", celular: "" };
+const QUIET: Record<string, string> = { arquivo: "noticias", noticia: "noticias", partida: "partidas", time: "ranking", jogador: "jogadores", entrevistas: "", celular: "" };
+
+/** Uma matéria, uma partida, um time ou um jogador, sem o resto do portal em volta: é o que abre por cima de outra tela. */
+function PortalItem({ world, base, section, id }: { world: PortalWorld; base: string; section: string; id: string }) {
+  switch (section) {
+    case "noticia":
+      return <ArticlePage world={world} base={base} id={id} />;
+    case "partida":
+      return <MatchPage world={world} base={base} id={id} />;
+    case "time":
+      return <TeamPage world={world} base={base} id={id} />;
+    case "jogador":
+      return <PlayerPage world={world} base={base} id={id} />;
+    default:
+      return null;
+  }
+}
 
 /** Portal inteiro. base é o endereço da aba, terminado em barra: "#carreira/hltv/". */
 export default function HltvPortalPanel({
@@ -170,7 +189,7 @@ export default function HltvPortalPanel({
       </div>
       <div data-screen-in>
       {tab === "noticias" && <Front world={world} base={base} />}
-      {tab === "noticia" && <ArticlePage world={world} base={base} id={itemId} />}
+      <PortalItem world={world} base={base} section={tab} id={itemId} />
       {tab === "arquivo" && <Archive world={world} base={base} topic={itemId} />}
       {tab === "partidas" && <MatchesPage world={world} base={base} week={itemId} />}
       {tab === "ranking" && <RankingPage world={world} base={base} />}

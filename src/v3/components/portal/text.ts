@@ -11,10 +11,9 @@ import { dayShort } from "../career/fmText";
 import { moneyK } from "../career/fmWeek";
 import type { PortalWorld } from "./worlds";
 
-/** Páginas que têm endereço. As que não têm viram texto: nada no portal leva a lugar nenhum. */
-const PAGES = ["noticia"];
+/** Sem id não há página: o que apontaria para ela vira texto. */
 export const pageHref = (base: string, page: "noticia" | "partida" | "time" | "jogador", id: string | null | undefined): string | undefined =>
-  id && PAGES.includes(page) ? `${base}${page}/${encodeURIComponent(id)}` : undefined;
+  id ? `${base}${page}/${encodeURIComponent(id)}` : undefined;
 
 /** O dia, quando é desta semana; senão a semana, com a temporada se for outra. */
 export function whenText(abs: number, now: number, day?: number): string {
@@ -42,11 +41,14 @@ export const METRIC_HINT: Record<HltvMetric, () => string> = {
 export const metricText = (m: HltvMetric, v: number) =>
   m === "RATING" || m === "IMPACT" ? formatDecimal(v, 2) : m === "KAST" ? `${formatDecimal(v, 1)}%` : m === "ADR" ? formatDecimal(v, 1) : String(Math.round(v));
 
+/** Quem ainda não jogou não tem nota. */
+export const ratingText = ({ rating }: { rating: number }) => (rating ? formatDecimal(rating, 2) : "–");
+
 export const priceText = (d: PortalDeal) =>
   d.kind === "LIVRE" ? t("hltv.free") : d.kind === "EMPRESTIMO" ? t("hltv.loan") : d.priceK > 0 ? moneyK(d.priceK) : t("hltv.swap");
 
+export const clubColor = (world: PortalWorld, clubId: string | null) => world.clubs.find((c) => c.id === clubId)?.primaryColor ?? "#2f4a6b";
 /** A cor do clube no campo da foto. */
-export const fieldColor = (world: PortalWorld, clubId: string | null) =>
-  ({ "--club": world.clubs.find((c) => c.id === clubId)?.primaryColor ?? "#2f4a6b" }) as CSSProperties;
+export const fieldColor = (world: PortalWorld, clubId: string | null) => ({ "--club": clubColor(world, clubId) }) as CSSProperties;
 
 export const hasPhoto = (nick: string) => !!playerPhoto(nick, false);

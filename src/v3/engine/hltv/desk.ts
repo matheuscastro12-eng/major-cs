@@ -74,6 +74,9 @@ export function byEvent(matches: PortalMatch[]): MatchGroup[] {
 const STAGE_ORDER: StageKey[] = ['STAGE_1', 'STAGE_2', 'STAGE_3', 'GROUPS', 'BRACKET', 'PLAYOFFS'];
 const ROUND_ORDER: FmRound[] = ['R1', 'R2', 'R3', 'R4', 'R5', 'OPEN', 'WINNERS', 'ELIM', 'DECIDER', 'UB1', 'LB1', 'UB2', 'LB2', 'UBF', 'LBF', 'R16', 'QF', 'SF', 'F'];
 
+/** Dentro de um campeonato, quem veio antes: a fase e, nela, a rodada. */
+export const turnOf = (m: PortalMatch) => (m.stage ? STAGE_ORDER.indexOf(m.stage.key) * 100 + ROUND_ORDER.indexOf(m.stage.round) : -1);
+
 /** Um campeonato aberto em fases e cada fase em rodadas, a mais nova na frente. */
 export function byRound(matches: PortalMatch[]): PortalMatch[][][] {
   const stages = new Map<number, Map<number, PortalMatch[]>>();
@@ -319,7 +322,7 @@ export const spotlightMetric = (absWeek: number): HltvMetric => SPOTLIGHT[absWee
 
 export interface Star { nick: string; clubId: string | null }
 
-const wordsOf = (a: HltvArticle) => new Set(a.headline.split(/[\s:,.“”"!?()]+/));
+export const wordsOf = (a: HltvArticle) => new Set(a.headline.split(/[\s:,.“”"!?()]+/));
 
 /** O que a notícia desenha em cima do título. Matéria de save antigo tem o que a partida ou o negócio dela contam. */
 export function factOf(a: HltvArticle, desk: PortalDesk): HltvFact | null {
@@ -350,3 +353,7 @@ export function starOf(a: HltvArticle, clubs: RealClub[], desk: PortalDesk, used
   }
   return null;
 }
+
+/** Quem está na foto, para levar à página dele. */
+export const playerOf = (star: Star, clubs: RealClub[]) =>
+  (clubs.find((c) => c.id === star.clubId)?.players ?? clubs.flatMap((c) => c.players)).find((p) => p.nick === star.nick) ?? null;

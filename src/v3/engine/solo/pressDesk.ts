@@ -1,10 +1,13 @@
 // A mesa do portal na carreira solo. O mundo dela não guarda chave nem mercado: há os jogos do atleta, a última rodada e o calendário.
 import { getCalendarWeek, getEligibleTournamentsForClub, SEASON_CALENDAR } from '../../data/tournaments.ts';
 import type { Tournament } from '../../data/tournaments.ts';
-import type { RealClub } from '../../data/realTeams.ts';
-import { absOf, looseResults, rankAt, seasonEvents } from '../hltv/desk.ts';
+import type { RealClub, RealPlayer } from '../../data/realTeams.ts';
+import { absOf, findMatch, looseResults, rankAt, seasonEvents } from '../hltv/desk.ts';
 import type { EventNews, PortalDesk, PortalMatch, PortalSide } from '../hltv/desk.ts';
+import { matchSheet } from '../hltv/pages.ts';
+import type { FoundPlayer, MatchSheet, PlayerGame } from '../hltv/pages.ts';
 import { getSoloClubs } from './living.ts';
+import { getSoloSquadStatus } from './soloCareer.ts';
 import type { SoloCareerState, SoloFixture } from './types.ts';
 
 const TOURNAMENTS = new Map(SEASON_CALENDAR.flatMap((w) => w.tournaments.map((t) => [t.id, t] as const)));
@@ -62,6 +65,50 @@ export function getSoloDesk(state: SoloCareerState, fixture: SoloFixture | null)
   let desk = desks.get(state);
   if (!desk) desks.set(state, (desk = build(state, fixture)));
   return desk;
+}
+
+/** O atleta no formato de quem o mundo já conhece. */
+function athleteOf(state: SoloCareerState): RealPlayer {
+  const { player: p, contract, seasonStats: { maps, plainRatingSum } } = state;
+  const rating = maps ? plainRatingSum / maps : 0;
+  const status = getSoloSquadStatus(state);
+  return {
+    id: p.id, nick: p.nick, nationality: p.nationality, age: p.age, role: p.role, overall: p.overall, potential: p.potential, attributes: p.attributes,
+    stats: { rating, adr: rating * 76, kast: rating ? 50 + rating * 21 : 0, impact: rating },
+    salaryK: contract?.salaryK ?? 0, contractMonths: contract?.monthsLeft ?? 0, buyoutK: 0, morale: p.morale, fatigue: p.fatigue, form: [],
+    isStarter: status === 'TITULAR' || status === 'ESTRELA', academy: status === 'ACADEMIA', clubId: contract?.clubId ?? 'free-agent',
+  };
+}
+
+/** Os clubes com o atleta no dele. Titular, ele joga na vaga da função dele, e quem jogava nela vai para o banco. */
+export function getSoloPressClubs(state: SoloCareerState): RealClub[] {
+  const me = athleteOf(state);
+  return getSoloClubs(state).map((c) => (c.id !== state.contract?.clubId ? c
+    : { ...c, players: [...c.players.map((p) => (me.isStarter && p.isStarter && p.role === me.role ? { ...p, isStarter: false } : p)), me] }));
+}
+
+/** Um jogador do circuito ou o atleta, com os jogos que o registro dele guarda. */
+export function getSoloPlayer(state: SoloCareerState, fixture: SoloFixture | null, id: string): FoundPlayer | null {
+  const club = getSoloPressClubs(state).find((c) => c.players.some((p) => p.id === id)) ?? null;
+  if (id !== state.player.id) return club && { player: club.players.find((p) => p.id === id)!, club };
+  const { results } = getSoloDesk(state, fixture);
+  const games = state.history.flatMap((r): PlayerGame[] => {
+    const match = results.find((m) => m.id === r.id);
+    return match ? [{ match, kills: r.kills, assists: null, deaths: r.deaths, adr: r.adr, rating: r.rating }] : [];
+  });
+  return { player: athleteOf(state), club, games: games.slice(0, 12) };
+}
+
+/** Uma partida do atleta: o mapa, o placar e a linha dele. O registro da solo não guarda a dos outros nove. */
+export function getSoloMatch(state: SoloCareerState, fixture: SoloFixture | null, id: string): MatchSheet | null {
+  const world = { desk: getSoloDesk(state, fixture), portal: state.hltv };
+  const match = findMatch(world.desk, id);
+  const r = match && state.history.find((x) => x.id === match.id);
+  if (!match || !r) return match && matchSheet(match, world);
+  return matchSheet(match, world, {
+    maps: [{ mapId: r.mapId, score: [r.scoreUser, r.scoreOpponent], halves: null }], lines: [], mvpId: null,
+    athlete: { nick: state.player.nick, kills: r.kills, deaths: r.deaths, adr: r.adr, kast: r.kast, rating: r.rating, mvp: r.mvp },
+  });
 }
 
 /** Sem carreira nenhuma: o calendário da primeira semana, com os inscritos pelo ranking. */

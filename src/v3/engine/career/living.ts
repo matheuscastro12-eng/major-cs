@@ -196,7 +196,7 @@ export function keepMapMoments(state: FmCareerState, tournament: Tournament, fix
 }
 
 /** A tabela do jogo, do tamanho que cabe guardar por algumas semanas. */
-function reportOf(m: FmQuickMatch): HltvReport {
+export function reportOf(m: FmQuickMatch): HltvReport {
   const to = (v: number, digits: number) => Math.round(v * 10 ** digits) / 10 ** digits;
   const rounds = (m.maps ?? [m]).reduce((sum, x) => sum + x.rounds.length, 0);
   return {

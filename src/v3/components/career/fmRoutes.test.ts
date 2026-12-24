@@ -37,6 +37,8 @@ describe("endereços do Manager", () => {
     expect(missing("staff", "9")).toBe(true);
     expect(missing("hltv", "ranking")).toBe(false);
     expect(missing("hltv", "celular", "xx")).toBe(true);
+    // Partida, time e jogador que o save não tem abrem a própria página, com o próprio aviso.
+    for (const page of ["noticia", "partida", "time", "jogador"]) expect(missing("hltv", page, "xx")).toBe(false);
   });
   it("toda parada que surge no caminho tem uma tela que existe", () => {
     let s = quiet(career());
