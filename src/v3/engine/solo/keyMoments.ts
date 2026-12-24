@@ -17,6 +17,8 @@ import type {
 } from './types.ts';
 
 export const MAX_MOMENTS_PER_MATCH = 7;
+/** Momento que já apareceu dá a vez aos outros: só volta depois de dois diferentes ou, se nada mais acontece, de seis rounds. */
+const REPEAT_AFTER = { others: 2, rounds: 6 };
 /** Fatia de tempo entre duas checagens. Curta para o 4x não pular um clutch. */
 const CHECK_EVERY_SEC = 0.25;
 
@@ -212,7 +214,14 @@ function describeMoment(kind: SoloMomentKind, m: LiveMatchState, enemies: number
     case 'CLUTCH': return [`Clutch 1v${enemies} no Site ${site}`, 'Os outros quatro só podem assistir. O comms ficou mudo.', 12];
     case 'ENTRY': return ['Entrada Explosiva de Entry', `Smokes no ar, o time colado nas suas costas. O bomb ${site} está na sua frente.`, 10];
     case 'RETAKE': return [`Retake com ${clock}s na C4`, `Bomba no ${site} e ${enemies} ${enemies > 1 ? 'adversários esperando' : 'adversário esperando'}.`, 10];
-    case 'ECO_DEAGLE': return ['Eco Heróico de Deagle', 'Eles de rifle e colete. Vocês com setecentos dólares e uma ideia.', 12];
+    case 'ECO_DEAGLE': {
+      const before = m.solo?.resolved.filter((r) => r.kind === kind).length ?? 0;
+      const score = `${getUserScore(m)}–${getOpponentScore(m)}`;
+      if (!before) return ['Eco heroica de Deagle', 'Eles de rifle e colete. Vocês com setecentos dólares e uma ideia.', 12];
+      return before === 1
+        ? ['Outra eco, a mesma Deagle', `${score} no placar e o caixa vazio. Eles já viram a sua Deagle hoje.`, 12]
+        : ['Mais um round sem compra', `${score} no placar. Cair de Deagle custa pouco. Perder um rifle custa caro para eles.`, 12];
+    }
     case 'CALL_IGL': return [`Call do IGL no ${getUserScore(m)}-${getOpponentScore(m)}`, 'O coach não pode falar. Quatro pares de olhos viram para você.', 15];
     case 'PICK_AWP': return ['A linha da AWP está aberta', 'O primeiro abate do round pode sair da sua mira.', 10];
     case 'LURK': return ['Timing nas costas', `O time faz barulho no ${site}. Ninguém sabe onde você está.`, 10];
@@ -222,7 +231,7 @@ function describeMoment(kind: SoloMomentKind, m: LiveMatchState, enemies: number
 
 /**
  * Momento-chave da situação atual, ou null. Não muda a partida e, para o mesmo estado, devolve sempre o mesmo
- * momento. No máximo um por round e MAX_MOMENTS_PER_MATCH por partida.
+ * momento. No máximo um por round e MAX_MOMENTS_PER_MATCH por partida, sem repetir o tipo enquanto há outros.
  */
 export function generateSoloKeyMoment(match: LiveMatchState, soloPlayer: SoloPlayer): SoloKeyMoment | null {
   const track = match.solo;
@@ -237,7 +246,10 @@ export function generateSoloKeyMoment(match: LiveMatchState, soloPlayer: SoloPla
   // Clutch pode vir no mesmo round de outro momento; o resto respeita um intervalo.
   const alreadyHere = track.resolved.some((r) => r.round === match.round && (r.kind === kind || kind !== 'CLUTCH'));
   const decisive = kind === 'CLUTCH' || kind === 'CALL_IGL';
-  if (alreadyHere || (!decisive && last && match.round - last.round < 2)) return null;
+  const seen = track.resolved.findLastIndex((r) => r.kind === kind);
+  const tooSoon = !!last && match.round - last.round < 2;
+  const repeated = seen >= 0 && track.resolved.length - 1 - seen < REPEAT_AFTER.others && match.round - track.resolved[seen].round < REPEAT_AFTER.rounds;
+  if (alreadyHere || (!decisive && (tooSoon || repeated))) return null;
   const [title, situation, timeLimitSec] = describeMoment(kind, match, enemies);
   return {
     id: `${match.id}-r${match.round}-${kind}`, kind, round: match.round, title, situation, enemiesAlive: enemies, timeLimitSec,
@@ -248,6 +260,10 @@ export function generateSoloKeyMoment(match: LiveMatchState, soloPlayer: SoloPla
     })),
   };
 }
+
+/** A eco é de Deagle desde que a cena abre: a arma na mão é a do título, antes mesmo da escolha. */
+const withDeagle = (m: LiveMatchState, playerId: string): LiveMatchState =>
+  ({ ...m, units: m.units.map((u) => (u.id === playerId ? { ...u, weapon: 'Desert Eagle' } : u)) });
 
 /**
  * tickLiveMatch para a carreira solo: quando surge um momento-chave, pausa a partida e o deixa em solo.pending.
@@ -261,7 +277,7 @@ export function tickSoloMatch(match: LiveMatchState, soloPlayer: SoloPlayer, dtS
     if (next === m) return m;
     m = next;
     const pending = m.solo ? generateSoloKeyMoment(m, soloPlayer) : null;
-    if (pending) return { ...m, paused: true, solo: { ...m.solo!, pending } };
+    if (pending) return { ...(pending.kind === 'ECO_DEAGLE' ? withDeagle(m, m.solo!.playerId) : m), paused: true, solo: { ...m.solo!, pending } };
   }
   return m;
 }
@@ -360,9 +376,7 @@ export function resolveSoloKeyMoment(
   const nick = soloState.player.nick;
 
   let m: LiveMatchState = { ...match, paused: false };
-  if (moment.kind === 'ECO_DEAGLE') {
-    m = { ...m, units: m.units.map((u) => (u.id === playerId ? { ...u, weapon: 'Desert Eagle' } : u)) };
-  }
+  if (moment.kind === 'ECO_DEAGLE') m = withDeagle(m, playerId);
   if (outcome.call) m = applyLiveQuickCall(m, m.userSide, outcome.call);
   const enemies = enemiesOf(m);
   const victims = enemies.slice(0, outcome.kills ?? 0);

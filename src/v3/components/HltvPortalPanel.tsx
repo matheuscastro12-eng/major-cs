@@ -1,5 +1,6 @@
 import { useI18n, td, tk, formatDecimal, formatMoneyK, formatNumber } from "../i18n";
 import { useState } from "react";
+import { pickCover } from "../engine/hltv/hltvEngine";
 import type { HltvArticleKind, HltvInterviewOption, HltvMetric } from "../engine/hltv/hltvEngine";
 import { PhonePanel } from "./BackstageOverlays";
 import Portrait, { Logo } from "./PlayerJerseyPortrait";
@@ -48,7 +49,7 @@ const cupHref = (season: number, week: number, id: string) => {
   const event = getCalendarWeek(week).tournaments.find((x) => x.id === id);
   return event ? fmHref("torneio", competitionIdOf(season, event)) : fmHref("calendario");
 };
-const signed = (n: number) => (n > 0 ? "+" + n : String(n));
+const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
 
 function News({ world, base }: { world: PortalWorld; base: string }) {
   const { t } = useI18n();
@@ -58,10 +59,7 @@ function News({ world, base }: { world: PortalWorld; base: string }) {
     // Um filtro que ficou sem matéria não pode deixar a página vazia.
     active = kinds.includes(filter) ? filter : "",
     list = all.filter((a) => !active || KIND[a.kind] === active),
-    cover = list.reduce<(typeof list)[number] | null>(
-      (best, a) => (!best || a.weight > best.weight ? a : best),
-      null,
-    );
+    cover = pickCover(list, world.absWeek);
   if (!cover) return <Empty>{t("hltv.nenhumaMateriaPublicadaAinda")}</Empty>;
   return (
     <>
@@ -89,11 +87,11 @@ function News({ world, base }: { world: PortalWorld; base: string }) {
                 ))}
               </div>
             </div>
-            <p className="lead">{cover.lead}</p>
+            <p className="lead">{td(cover.lead)}</p>
             {cover.paragraphs.map((p) => (
-              <p key={p}>{p}</p>
+              <p key={p}>{td(p)}</p>
             ))}
-            <small>{cover.byline}</small>
+            <small>{td(cover.byline)}</small>
             <Comments list={cover.comments} />
           </article>
           <div className="bulletins">
@@ -103,9 +101,9 @@ function News({ world, base }: { world: PortalWorld; base: string }) {
                 <article key={a.id}>
                   <small>{t("hltv.semana", { kind: td(KIND[a.kind]), week: a.week })}</small>
                   <strong>{td(a.headline)}</strong>
-                  <p>{a.lead}</p>
+                  <p>{td(a.lead)}</p>
                   {a.paragraphs.map((p) => (
-                    <p key={p}>{p}</p>
+                    <p key={p}>{td(p)}</p>
                   ))}
                   <div className="flex">
                     {a.clubIds.slice(0, 3).map((id) => (
@@ -299,7 +297,7 @@ function Interviews({ world, focusId = "" }: { world: PortalWorld; focusId?: str
           left = i.expiresAbsWeek - world.absWeek;
         return (
           <section key={i.id} data-decide={i.id === focusId || undefined}>
-            <small>{t("hltv.semana2", { outlet: i.outlet, reporter: i.reporter, week: i.week, status: i.status === "ABERTA" && (left > 0 ? (" " + t("hltv.respondeEmAteSem", { left })) : (" " + t("hltv.ultimaSemana"))) })}</small>
+            <small>{t("hltv.semana2", { outlet: td(i.outlet), reporter: i.reporter, week: i.week, status: i.status === "ABERTA" && (left > 0 ? (" " + t("hltv.respondeEmAteSem", { left })) : (" " + t("hltv.ultimaSemana"))) })}</small>
             <h2>{td(i.question)}</h2>
             {i.status === "ABERTA" ? (
               <div className="choices">
@@ -308,7 +306,7 @@ function Interviews({ world, focusId = "" }: { world: PortalWorld; focusId?: str
                     key={o.id}
                     onClick={() => life.answerInterview(i.id, o.id)}
                   >
-                    “{td(o.quote)}”
+                    {td(`“${o.quote}”`)}
                     <small>{moves(o)}</small>
                   </button>
                 ))}
@@ -317,7 +315,7 @@ function Interviews({ world, focusId = "" }: { world: PortalWorld; focusId?: str
               <p>
                 {answer ? (
                   <>
-                    “{td(answer.quote)}” <b className="orange">{td(answer.headline)}</b>
+                    {td(`“${answer.quote}”`)} <b className="orange">{td(answer.headline)}</b>
                     <br />
                     <small>{moves(answer)}</small>
                   </>
@@ -414,7 +412,7 @@ function Tournaments({ world }: { world: PortalWorld }) {
               <a href={cupHref(world.season, world.week, e.tournamentId)}>{t("fm.overview.seeTournament")}</a>
             )}
             <p>
-              {td(e.stageLabel)} / {e.venueLabel}
+              {td(e.stageLabel)} / {e.venueLabel.split(", ").map((part) => td(part)).join(", ")}
             </p>
             <div className="field">
               {e.field.slice(0, 16).map((c) => (

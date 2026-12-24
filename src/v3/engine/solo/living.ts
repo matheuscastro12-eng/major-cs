@@ -14,8 +14,8 @@ import {
 import type {
   HltvCoverage, HltvExtraPlayer, HltvLeaderboard, HltvMetric, HltvRankingRow, HltvResult, HltvStatLine, MatchStory,
 } from '../hltv/hltvEngine.ts';
-import { advancePhoneWeek, answerPhoneMessage, markPhoneRead, reactToMatch } from '../immersion/backstagePhone.ts';
-import type { PhoneContext, PhoneEffects, PhoneFact } from '../immersion/backstagePhone.ts';
+import { advancePhoneWeek, answerPhoneMessage, markPhoneRead, phoneMoves, reactToMatch } from '../immersion/backstagePhone.ts';
+import type { PhoneContext, PhoneEffects, PhoneFact, PhoneOwner } from '../immersion/backstagePhone.ts';
 import { archiveCovers, recordHallMatch } from '../immersion/fragmovie.ts';
 import type { HallOfFameState } from '../immersion/fragmovie.ts';
 import { addGraffiti, clutchSizeOf, detectGraffiti } from '../immersion/graffiti.ts';
@@ -162,6 +162,7 @@ export function spreadSoloMatch(before: SoloCareerState, next: SoloCareerState, 
   } else if (record.rating >= 1.3) {
     hltv = publishArticle(hltv, when, {
       kind: 'EDITORIAL', weight: 1, clubIds: [], matchId: record.id, headline: `Anote o nome: ${player.nick}`,
+      others: [`${player.nick} pede passagem: rating ${decimalText(record.rating)}`],
       lead: `Rating ${decimalText(record.rating)} em ${fixture.tournamentName}. ${player.age} anos, ${player.city}.`, paragraphs: [],
     }, 'BOM');
   }
@@ -250,8 +251,13 @@ export function answerInterviewWith(state: SoloCareerState, interviewId: string,
   });
 }
 
+const phoneOwner = ({ player, mediaHype }: SoloCareerState): PhoneOwner => ({ morale: player.morale, hype: mediaHype });
+
+/** O que a resposta no celular mexe se for dada agora. */
+export const previewSoloPhone = (state: SoloCareerState, effects: PhoneEffects): PhoneEffects => phoneMoves(state.immersion.phone, effects, phoneOwner(state));
+
 export function answerPhoneWith(state: SoloCareerState, messageId: string, replyId: string, apply: ApplyEffects): SoloCareerState {
-  const { phone, effects }: { phone: ImmersionState['phone']; effects: PhoneEffects | null } = answerPhoneMessage(state.immersion.phone, messageId, replyId);
+  const { phone, effects } = answerPhoneMessage(state.immersion.phone, messageId, replyId, phoneOwner(state));
   return effects ? apply(withImmersion(state, { phone }), { morale: effects.morale, hype: effects.hype }) : state;
 }
 

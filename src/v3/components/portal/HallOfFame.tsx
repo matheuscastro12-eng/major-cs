@@ -1,4 +1,4 @@
-import { useI18n, td, tk, formatDecimal } from "../../i18n";
+import { useI18n, t as say, td, tk, formatDecimal } from "../../i18n";
 import { Icon } from "../CsIcons";
 import { lazy, Suspense, useState } from "react";
 import { ACTIVE_DUTY_MAPS } from "../../data/maps";
@@ -33,6 +33,8 @@ const TIER: Record<StickerTier, string> = {
 };
 const mapName = (id: string) =>
   ACTIVE_DUTY_MAPS.find((m) => m.id === id)?.displayName ?? id;
+
+const games = (n: number) => say(n === 1 ? "hall.games.one" : "hall.games.other", { n });
 
 export default function HallOfFame({
   life,
@@ -171,7 +173,7 @@ export default function HallOfFame({
               <b>{o.nick}</b>
               <span>{td(TIER[o.tier])}</span>
               <small>
-                {o.majorLabel} / {o.source}
+                {o.majorLabel} / {td(o.source)}
               </small>
             </div>
           ))}
@@ -199,7 +201,7 @@ export default function HallOfFame({
                 />{" "}
                 <Logo id={j.clubId} clubs={world.clubs} /> {j.clubName}
               </span>
-              <small>{t("hall.sMapasVitorias", { fromSeason: j.fromSeason, toSeason: j.toSeason > j.fromSeason && "–" + j.toSeason, maps: j.maps, wins: j.wins, count: j.trophies.length > 0 && " / " + j.trophies.join(", ") })}</small>
+              <small>{t("hall.sMapasVitorias", { fromSeason: j.fromSeason, toSeason: j.toSeason > j.fromSeason && "–" + j.toSeason, maps: games(j.maps), wins: t(j.wins === 1 ? "ut.wins.one" : "ut.wins.other", { n: j.wins }), count: j.trophies.length > 0 && " / " + j.trophies.join(", ") })}</small>
             </div>
           ))}
         </section>
@@ -250,7 +252,7 @@ function Chapter({
       {scene.kind === "CAMISAS" &&
         scene.jerseys.map((j) => (
           <p key={j.clubId + j.fromSeason}>
-            <Logo id={j.clubId} clubs={world.clubs} />{" "}{t("hall.mapasDeVitoriasRating", { clubName: j.clubName, maps: j.maps, winPct: Math.round(j.winPct), averageRating: formatDecimal(j.averageRating, 2) })}</p>
+            <Logo id={j.clubId} clubs={world.clubs} />{" "}{t("hall.mapasDeVitoriasRating", { clubName: j.clubName, maps: games(j.maps), winPct: Math.round(j.winPct), averageRating: formatDecimal(j.averageRating, 2) })}</p>
         ))}
       {scene.kind === "CAPAS" &&
         scene.covers.map((c) => (

@@ -111,8 +111,9 @@ function toEntry(
 
 const byScore = (a: HltvRaceEntry, b: HltvRaceEntry) => b.score - a.score || Number(b.isUser) - Number(a.isUser);
 
-/** Ao vivo: muda a cada semana com o rating, o impacto e os títulos da temporada. */
+/** Ao vivo: muda a cada semana com o rating, o impacto e os títulos da temporada. Sem jogo ainda, a lista sai dos números de carreira. */
 export function computeHltvRace(state: SoloCareerState): HltvRaceView {
+  const basis = state.race.some((r) => r.weeks) ? 'TEMPORADA' : 'CARREIRA';
   const mine = toEntry(state.seasonStats, {
     playerId: state.player.id, nick: state.player.nick, nationality: state.player.nationality,
     clubId: state.contract?.clubId ?? null, isUser: true,
@@ -120,13 +121,16 @@ export function computeHltvRace(state: SoloCareerState): HltvRaceView {
   const eligible = state.seasonStats.weeks >= Math.max(2, Math.floor(state.week * 0.3));
   const rivals = state.race.map((r) => {
     const { player, club } = BY_ID.get(r.playerId)!;
-    return toEntry(r, { playerId: player.id, nick: player.nick, nationality: player.nationality, clubId: club.id, isUser: false }, state.week);
+    const tally = basis === 'TEMPORADA' ? r : tallyWeek(r, { tier: 1, kind: 'LIGA' }, player.stats.rating, player.stats.impact);
+    return toEntry(tally, { playerId: player.id, nick: player.nick, nationality: player.nationality, clubId: club.id, isUser: false }, state.week);
   });
-  const ranked = (eligible ? [...rivals, mine] : rivals).sort(byScore).map((e, i) => ({ ...e, rank: i + 1 }));
+  // Sem temporada para contar, a ordem é a do número que a lista mostra.
+  const order = basis === 'TEMPORADA' ? byScore : (a: HltvRaceEntry, b: HltvRaceEntry) => b.rating - a.rating || byScore(a, b);
+  const ranked = (eligible ? [...rivals, mine] : rivals).sort(order).map((e, i) => ({ ...e, rank: i + 1 }));
   const user = ranked.find((e) => e.isUser)
     ?? { ...mine, rank: rivals.filter((r) => r.score > mine.score).length + 1 };
   const top20 = ranked.slice(0, 20);
-  return { top20, user, eligible, gapToTop20: eligible && user.rank <= 20 ? 0 : round2(Math.max(0, top20[19].score - user.score)) };
+  return { basis, top20, user, eligible, gapToTop20: eligible && user.rank <= 20 ? 0 : round2(Math.max(0, top20[19].score - user.score)) };
 }
 
 /** Os dez melhores do Major que está valendo. Vazia antes do primeiro Major da temporada. */

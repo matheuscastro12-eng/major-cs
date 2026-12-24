@@ -1,18 +1,21 @@
 import { describe, expect, it } from 'vitest';
+import { createVetoState } from '../../data/initialState.ts';
 import { getClubById, REAL_CLUBS } from '../../data/realTeams.ts';
 import { MAP_IDS } from '../../data/maps.ts';
-import type { LiveMatchState, MapId, MapMeta } from '../../types.ts';
+import type { LiveMatchState, MapId, MapMeta, VetoState } from '../../types.ts';
 import { computeHltvPostMatchSummary, getOpponentScore, getUserScore, tickLiveMatch } from '../liveMatch.ts';
 import { advanceReel } from '../highlightReel.ts';
+import { adviseVeto, answerVeto, mapSkillEdge } from '../mapVeto.ts';
 import type { SaveStorage } from '../storage.ts';
+import { getLocale, setLocale, td } from '../../i18n';
 import {
-  advanceSoloWeek, answerSoloEvent, chooseSoloAction, computeHltvRace, computeMajorMvpRace, createSoloCareer, createSoloMatch,
+  advanceSoloWeek, answerSoloEvent, answerSoloPhone, chooseSoloAction, computeHltvRace, computeMajorMvpRace, createSoloCareer, createSoloMatch,
   finishSoloMatch, generateSoloKeyMoment, getSoloAttributes, getSoloFixture, getSoloForm, getSoloNegotiation, getSoloNextGoal, getSoloSession,
-  getSoloSquadStatus, getSoloVetoSides, loadSoloCareer, mergeRows, previewSoloAction, previewSoloEvent, previewSoloSigning,
-  resolveSoloKeyMoment, respondSoloOffer, runSoloWeek, saveSoloCareer, SOLO_ACTIONS, SOLO_ARCHETYPES, SOLO_LIFE_EVENTS, SOLO_PERKS,
-  SOLO_PLAYER_ID, SOLO_SAVE_KEY, SOLO_TIRED_AT, SOLO_TIRED_YIELD, soloOfferPitch, soloPerkOverall, soloSkillLevels, tickSoloMatch, unlockSoloPerk,
+  getSoloSimMap, getSoloSquadStatus, getSoloVetoSides, loadSoloCareer, mergeRows, previewSoloAction, previewSoloEvent, previewSoloPhone, previewSoloSigning,
+  resolveSoloKeyMoment, respondSoloOffer, runSoloWeek, saveSoloCareer, simulateSoloMatch, SOLO_ACTIONS, SOLO_ARCHETYPES, SOLO_LIFE_EVENTS, SOLO_PERKS,
+  SOLO_NICK_MAX, SOLO_PLAYER_ID, SOLO_SAVE_KEY, SOLO_TIRED_AT, SOLO_TIRED_YIELD, soloOfferPitch, soloPerkOverall, soloSkillLevels, tickSoloMatch, unlockSoloPerk,
 } from './soloCareer.ts';
-import type { CreateSoloInput, SoloAction, SoloCareerState, SoloContract, SoloGauge, SoloReceiptRow } from './soloCareer.ts';
+import type { CreateSoloInput, SoloAction, SoloCareerState, SoloContract, SoloGauge, SoloMomentKind, SoloMomentResult, SoloReceiptRow } from './soloCareer.ts';
 
 const metaFiles = import.meta.glob<MapMeta>('/public/maps3d/*_meta.json', { eager: true, import: 'default' });
 const meta = metaFiles['/public/maps3d/de_mirage_meta.json'];
@@ -59,6 +62,7 @@ describe('criação do jogador', () => {
     expect(rookie({ age: 30 }).player.age).toBe(19);
     expect(rookie({ age: 9 }).player.age).toBe(16);
     expect(() => rookie({ nick: '  ' })).toThrow();
+    expect(rookie({ nick: 'x'.repeat(40) }).player.nick).toHaveLength(SOLO_NICK_MAX);
     const br = rookie({ startPath: 'ACADEMIA' });
     expect(getSoloSquadStatus(br)).toBe('ACADEMIA');
     expect(getClubById(br.contract!.clubId)).toMatchObject({ tier: 3, region: 'BR/SA' });
@@ -258,6 +262,20 @@ describe('corrida da HLTV', () => {
     expect(poor.gapToTop20).toBeGreaterThan(0);
   });
 
+  it('temporada sem jogo ainda mostra os números de carreira, e não zeros', () => {
+    const check = (s: SoloCareerState) => {
+      const { basis, top20 } = computeHltvRace(s);
+      expect([s.week, basis]).toEqual([1, 'CARREIRA']);
+      for (const e of top20) expect([e.nick, e.rating]).toEqual([e.nick, getClubById(e.clubId!)!.players.find((p) => p.id === e.playerId)!.stats.rating]);
+      expect(top20.every((e, i) => e.rating > 1 && (!i || e.rating <= top20[i - 1].rating))).toBe(true);
+      expect(computeHltvRace(advanceSoloWeek(s)).basis).toBe('TEMPORADA');
+    };
+    let s = rookie();
+    check(s);
+    while (s.season === 1) s = advanceSoloWeek(s);
+    check(s);
+  });
+
   it('acompanha o MVP do Major só nas semanas de Major', () => {
     let s: SoloCareerState = signed('vitality');
     while (s.week < 8) s = advanceSoloWeek(s);
@@ -322,12 +340,39 @@ describe('partida 3D solo', () => {
     const kind = (change: Partial<LiveMatchState>) => generateSoloKeyMoment({ ...m, ...change }, s.player);
     const asCt: Partial<LiveMatchState> = { userSide: 'CT', units: m.units.map((u) => ({ ...u, side: u.side === 'TR' ? 'CT' as const : 'TR' as const })) };
     expect(kind({ ...asCt, roundPhase: 'postplant', c4State: 'planted', c4Site: 'A', c4TimerSec: 14 })?.title).toBe('Retake com 14s na C4');
-    expect(kind({ ecoSide: 'TR', roundElapsedSec: 8 })?.title).toBe('Eco Heróico de Deagle');
+    expect(kind({ ecoSide: 'TR', roundElapsedSec: 8 })?.title).toBe('Eco heroica de Deagle');
     expect(kind({ round: 23, scoreTR: 11, scoreCT: 11 })?.title).toBe('Call do IGL no 11-11');
     const entries = Array.from({ length: 12 }, (_, i) => kind({ round: i + 1, roundPhase: 'execute' })?.title);
     expect(entries).toContain('Entrada Explosiva de Entry');
     expect(kind({ roundPhase: 'ended' })).toBeNull();
     expect(generateSoloKeyMoment({ ...m, solo: undefined }, s.player)).toBeNull();
+  });
+
+  it('momento repetido dá a vez aos outros e, quando volta, não conta a mesma história', async () => {
+    const s = signed('furia');
+    const m = live(s);
+    const past = (...list: [SoloMomentKind, number][]) => list.map(([kind, round]) => ({ kind, round }) as SoloMomentResult);
+    const eco = (round: number, resolved: SoloMomentResult[]) =>
+      generateSoloKeyMoment({ ...m, round, ecoSide: 'TR', roundElapsedSec: 8, scoreTR: 3, scoreCT: 5, solo: { ...m.solo!, resolved } }, s.player);
+    const [first, second, third] = [
+      eco(2, []), eco(8, past(['ECO_DEAGLE', 2])), eco(12, past(['ECO_DEAGLE', 2], ['ECO_DEAGLE', 8], ['ENTRY', 9], ['CLUTCH', 10])),
+    ].map((x) => x!);
+    // Cedo demais: um momento só no meio, e menos de seis rounds.
+    expect(eco(6, past(['ECO_DEAGLE', 2], ['ENTRY', 4]))).toBeNull();
+    expect(eco(6, past(['ECO_DEAGLE', 2], ['ENTRY', 4], ['CLUTCH', 4]))?.kind).toBe('ECO_DEAGLE');
+    expect([first, second, third].map((x) => x.kind)).toEqual(['ECO_DEAGLE', 'ECO_DEAGLE', 'ECO_DEAGLE']);
+    for (const key of ['title', 'situation'] as const) expect(new Set([first, second, third].map((x) => x[key])).size).toBe(3);
+    expect(second.situation).toContain('3–5');
+    // O clutch é da situação: vem sempre que ela vem.
+    const alone = clutch({ ...m, round: 9, solo: { ...m.solo!, resolved: past(['CLUTCH', 8]) } }, 2);
+    expect(generateSoloKeyMoment(alone, s.player)?.kind).toBe('CLUTCH');
+
+    const before = getLocale();
+    for (const code of ['en', 'fr', 'de', 'ru', 'zh-CN', 'ja', 'kk'] as const) {
+      await setLocale(code);
+      for (const x of [first, second, third]) for (const text of [x.title, x.situation]) expect([code, td(text)]).not.toEqual([code, text]);
+    }
+    await setLocale(before);
   });
 
   /** Mesma situação com rounds diferentes até sair o resultado pedido. */
@@ -405,6 +450,12 @@ describe('partida 3D solo', () => {
     throw new Error('nenhum defuse');
   });
 
+  it('a cena da eco abre com a Deagle na mão, antes da escolha', () => {
+    const s = signed('furia');
+    const m = tickSoloMatch({ ...live(s), round: 2, ecoSide: 'TR', roundElapsedSec: 5.9 }, s.player, 1, meta);
+    expect([m.solo!.pending?.kind, solo(m).weapon]).toEqual(['ECO_DEAGLE', 'Desert Eagle']);
+  });
+
   it('nos melhores momentos nenhuma decisão da carreira é pulada', () => {
     let state = signed('furia');
     let m = live(state);
@@ -467,6 +518,40 @@ describe('partida 3D solo', () => {
     expect(getSoloVetoSides(s)).toEqual(getSoloVetoSides(s));
   });
 
+  it('a semana simulada joga no mapa do veto, e o domínio dele pesa como na jogada', () => {
+    const decided = (mapId: MapId): VetoState => ({ ...createVetoState('BO1'), completed: true, pickedMaps: [mapId] });
+    const wins = { good: 0, bad: 0 };
+    const rating = { good: 0, bad: 0 };
+    for (let seed = 1; seed <= 200; seed++) {
+      const s = signed('furia', {}, rookie({ seed }));
+      const { us, them } = getSoloVetoSides(s)!;
+      const maps = [...MAP_IDS].sort((a, b) => mapSkillEdge(us, them, b) - mapSkillEdge(us, them, a));
+      for (const [side, mapId] of [['good', maps[0]], ['bad', maps[6]]] as const) {
+        const [record] = simulateSoloMatch(s, decided(mapId)).history;
+        expect(record).toMatchObject({ mapId, playedLive: false });
+        wins[side] += Number(record.result === 'V');
+        rating[side] += record.rating / 200;
+      }
+    }
+    expect(wins.good).toBeGreaterThan(wins.bad);
+    expect(rating.good).toBeGreaterThan(rating.bad);
+  });
+
+  it('veto pela metade o assistente termina, sem trazer de volta o mapa banido; sem veto, ele faz tudo', () => {
+    const s = signed('furia');
+    const { us, them } = getSoloVetoSides(s)!;
+    const start = createVetoState('BO1');
+    for (const ban of MAP_IDS) {
+      const half = answerVeto(start, ban, us, them);
+      const mapId = getSoloSimMap(s, half)!;
+      expect(half.available).toContain(mapId);
+      expect(advanceSoloWeek(s, half).history[0].mapId).toBe(mapId);
+    }
+    expect(getSoloSimMap(s)).toBe(getSoloSimMap(s, answerVeto(start, adviseVeto(start, us, them)!, us, them)));
+    expect(advanceSoloWeek(s).history[0].mapId).toBe(getSoloSimMap(s));
+    expect(getSoloSimMap(simulateSoloMatch(s))).toBeNull();
+  });
+
   it('partida em andamento trava a semana', () => {
     const s = signed('furia');
     const playing = { ...s, liveMatch: live(s) };
@@ -497,6 +582,35 @@ describe('recibos', () => {
     const market = withOffer(7);
     const [offer] = market.offers;
     expect(respondSoloOffer(market, offer.id, 'ACEITAR').receipts![0]).toMatchObject({ kind: 'ASSINOU', name: offer.clubName, rows: previewSoloSigning(market, offer.id) });
+  });
+
+  it('no celular também, e a pressão entra no recibo', () => {
+    const pressed = new Set<string>();
+    for (let seed = 1; seed <= 6; seed++) {
+      // Sem clube não há torcida rival provocando.
+      let s = seed % 2 ? rookie({ seed }) : signed('pain', {}, rookie({ seed }));
+      for (let week = 0; week < 8; week++) {
+        for (const m of s.immersion.phone.messages.filter((x) => !x.answeredId)) {
+          for (const r of m.replies) {
+            const promised = previewSoloPhone(s, r.effects);
+            const next = answerSoloPhone(s, m.id, r.id);
+            const { rows } = next.receipts![0];
+            expect({ morale: diff(rows, 'MORAL'), pressure: diff(rows, 'PRESSAO'), hype: diff(rows, 'HYPE') }).toEqual(promised);
+            expect(next.immersion.phone.messages.find((x) => x.id === m.id)!.moved).toEqual(promised);
+            if (promised.pressure) pressed.add(r.id);
+          }
+        }
+        s = advanceSoloWeek(s);
+      }
+    }
+    expect([...pressed]).toEqual(expect.arrayContaining(['foco', 'correria', 'responder', 'classe', 'silenciar']));
+  });
+
+  it('cada ponto de pressão no celular pesa na força do próximo jogo', () => {
+    const s = signed('pain');
+    const form = (pressure: number) => getSoloForm({ ...s, immersion: { ...s.immersion, phone: { ...s.immersion.phone, pressure } } });
+    for (let p = 10; p < 90; p++) expect(form(p).total).toBeGreaterThan(form(p + 1).total);
+    expect(form(35).parts.find((x) => x.key === 'CELULAR')!.value).toBe(0);
   });
 
   it('duas sessões iguais entram somadas', () => {
@@ -574,7 +688,7 @@ describe('recibos', () => {
       if (!after) continue;
       played++;
       const steps = (after.notes ?? []).filter((n) => n.code === 'DEGRAU').reduce((n, x) => n + x.value!, 0);
-      for (const gauge of ['XP', 'MORAL', 'COACH', 'QUIMICA', 'HYPE', 'SEGUIDORES', 'DINHEIRO', 'FADIGA', 'RANKING'] as const) {
+      for (const gauge of ['XP', 'MORAL', 'COACH', 'QUIMICA', 'HYPE', 'SEGUIDORES', 'DINHEIRO', 'FADIGA', 'RANKING', 'PRESSAO'] as const) {
         const parts = after.causes!.reduce((n, c) => n + diff(c.rows, gauge), gauge === 'XP' ? steps : 0);
         expect([gauge, parts]).toEqual([gauge, diff(after.rows, gauge)]);
       }
