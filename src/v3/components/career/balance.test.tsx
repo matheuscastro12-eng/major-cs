@@ -68,7 +68,7 @@ describe("balanço", () => {
 
   it("corte: quem ficou fora lê a posição e os pontos que faltaram", () => {
     const week = SEASON_CALENDAR.find((w) => w.cutFor)!.week,
-      s = until(quiet(advance(career("redcanids"), week - 1)), (x) => x.week === week + 1),
+      s = until(quiet(advance(career("oddik"), week - 1)), (x) => x.week === week + 1),
       cut = F.cutLine(s, week)!,
       { stop, text } = page(s, "CUT");
     expect(stopHref(s, stop!)).toBe(`#carreira/torneio/${cut.id}`);

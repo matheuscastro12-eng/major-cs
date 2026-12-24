@@ -1,5 +1,6 @@
 // Clubes e jogadores reais de CS2. Os elencos vêm de src/data/bo3-2026.json; o que não está lá
-// fica em CURATED_LINEUPS, com a origem indicada em rosterSource.
+// fica em CURATED_LINEUPS, com a origem indicada em rosterSource. Overall, função e números de cada
+// titular vêm da estatística de verdade: playerRatings.json, gerado por scripts/v3-ratings.mts.
 // O JSON é grande: importe este módulo de uma tela carregada com lazy().
 // O atributo de tipo deixa o servidor PvP (Node puro) importar este módulo.
 import agesJson from '../../data/bo3-ages.json' with { type: 'json' };
@@ -8,6 +9,7 @@ import { makeRng } from '../../engine/rng.ts';
 import type { Rng } from '../../engine/rng.ts';
 import type { FormResult, MapId, PlayerAttributes, PlayerRole, PlayerStats } from '../types.ts';
 import { MAP_IDS } from './maps.ts';
+import ratingsJson from './playerRatings.json' with { type: 'json' };
 
 export type RegionId = 'BR/SA' | 'EU' | 'CIS' | 'NA' | 'ASIA';
 export type ClubTier = 1 | 2 | 3;
@@ -98,8 +100,12 @@ const ROLE_DELTAS: Record<PlayerRole, PlayerAttributes> = {
   ANCHOR: [0, -1, 6, 5, 2, 3, -4, 4, 2],
 };
 
-function buildAttributes(rng: Rng, role: PlayerRole, overall: number): PlayerAttributes {
-  return ROLE_DELTAS[role].map((d) => clamp(Math.round(overall + d + rng() * 4 - 2), 35, 99)) as PlayerAttributes;
+/** Quem tem estatística usa o próprio perfil. Quem não tem, uma variação pequena e fixa. */
+function buildAttributes(rng: Rng, role: PlayerRole, overall: number, shape?: number[]): PlayerAttributes {
+  return ROLE_DELTAS[role].map((d, i) => {
+    const vary = rng() * 4 - 2;
+    return clamp(Math.round(overall + d + (shape?.[i] ?? vary)), 35, 99);
+  }) as PlayerAttributes;
 }
 
 function buildStats(rng: Rng, role: PlayerRole, overall: number): PlayerStats {
@@ -112,6 +118,9 @@ function buildStats(rng: Rng, role: PlayerRole, overall: number): PlayerStats {
     impact: Math.round((rating + (role === 'ENTRY' || role === 'AWP' ? 0.08 : -0.04) + rng() * 0.06) * 100) / 100,
   };
 }
+
+/** O sorteio roda sempre, para contrato, moral e forma do mesmo jogador não mudarem. */
+const withRealStats = (drawn: PlayerStats, real?: PlayerStats) => real ?? drawn;
 
 /** Salário de mercado, em milhares de USD por mês. */
 export function marketSalaryK(overall: number): number {
@@ -126,7 +135,8 @@ export function marketBuyoutK(overall: number, potential: number, contractMonths
 
 function potentialFor(overall: number, age: number): number {
   const room = age <= 18 ? 10 : age <= 20 ? 7 : age <= 22 ? 5 : age <= 24 ? 3 : age <= 26 ? 1 : 0;
-  return clamp(overall + room, 72, 97);
+  // Quem já decide contra a elite antes dos 23 vai mais longe.
+  return clamp(overall + room + (age <= 22 && overall >= 84 ? 1 : 0), 72, 97);
 }
 
 const FORMS = ['VVDVV', 'VDVVD', 'DVVDV', 'VDDVV', 'DVDVD', 'DDVDV', 'VVVDV'];
@@ -146,6 +156,10 @@ export interface PlayerSeed {
   /** 0 = sem contrato. */
   contractMonths?: number;
   academy?: boolean;
+  /** Números de verdade, quando a fonte tem. */
+  stats?: PlayerStats;
+  /** Perfil de verdade: quanto cada atributo foge do normal da função. */
+  shape?: number[];
 }
 
 /** Monta um jogador completo a partir do mínimo. O mesmo id sempre gera o mesmo jogador. */
@@ -164,8 +178,8 @@ export function buildPlayer(seed: PlayerSeed): RealPlayer {
     role: seed.role,
     overall,
     potential,
-    attributes: buildAttributes(rng, seed.role, overall),
-    stats: buildStats(rng, seed.role, overall),
+    attributes: buildAttributes(rng, seed.role, overall, seed.shape),
+    stats: withRealStats(buildStats(rng, seed.role, overall), seed.stats),
     salaryK,
     contractMonths,
     buyoutK: marketBuyoutK(overall, potential, contractMonths, salaryK),
@@ -180,8 +194,8 @@ export function buildPlayer(seed: PlayerSeed): RealPlayer {
 
 // ─── Fontes ──────────────────────────────────────────────────────────────────
 
-interface Bo3Player { nick: string; name?: string; country: string; role: string; aim: number; awp: number }
-interface Bo3Team { team: string; teamwork: number; coach?: { nick: string }; players: Bo3Player[] }
+interface Bo3Player { nick: string; name?: string; country: string }
+interface Bo3Team { team: string; honors?: string; coach?: { nick: string }; players: Bo3Player[] }
 
 const BO3 = new Map((bo3Json as unknown as Bo3Team[]).map((t) => [t.team, t]));
 const BO3_AGES = agesJson as Record<string, { age: number }>;
@@ -199,51 +213,35 @@ function ageOf(nick: string): number {
   return AGE_FIXES[nick] ?? BO3_AGES[nick]?.age ?? 20 + (seedOf(nick) % 7);
 }
 
-type CuratedPlayer = [nick: string, country: string, role: PlayerRole, level: number];
-
-/** Clubes fora do bo3-2026.json. O nível usa a mesma escala do campo aim de lá. */
-const CURATED_LINEUPS: Record<string, { source: RosterSource; teamwork: number; players: CuratedPlayer[] }> = {
-  ence: {
-    source: 'WEB_2026', teamwork: 77,
-    players: [['teme', 'FI', 'IGL', 76], ['Schwarz', 'FI', 'AWP', 79], ['HENU', 'FI', 'ENTRY', 78], ['joeski', 'GB', 'LURKER', 79], ['millert', 'FI', 'ANCHOR', 77]],
-  },
-  fluxo: {
-    source: 'WEB_2026', teamwork: 79,
-    players: [['exit', 'BR', 'IGL', 79], ['zevy', 'BR', 'AWP', 82], ['kye', 'BR', 'ENTRY', 80], ['dav1deuS', 'CL', 'LURKER', 82], ['Ltz', 'BR', 'ANCHOR', 78]],
-  },
-  oddik: {
-    source: 'WEB_2026', teamwork: 78,
-    players: [['righi', 'AR', 'IGL', 78], ['nardes', 'BR', 'AWP', 80], ['NEKIZ', 'BR', 'ENTRY', 76], ['Ceruttera', 'BR', 'LURKER', 78], ['diozera', 'BR', 'ANCHOR', 77]],
-  },
-  solid: {
-    source: 'HISTORICO', teamwork: 76,
-    players: [['muSh', 'BR', 'IGL', 75], ['AntoN', 'BR', 'AWP', 77], ['Flasky', 'BR', 'ENTRY', 76], ['davesoN', 'BR', 'LURKER', 77], ['misfit', 'BR', 'ANCHOR', 75]],
-  },
-  case: {
-    source: 'HISTORICO', teamwork: 76,
-    players: [['steel', 'BR', 'IGL', 74], ['RCF', 'BR', 'AWP', 77], ['yepz', 'BR', 'ENTRY', 76], ['souz4h', 'BR', 'LURKER', 76], ['ckzao', 'BR', 'ANCHOR', 74]],
-  },
-  w7m: {
-    source: 'HISTORICO', teamwork: 77,
-    players: [['stormzyn', 'BR', 'IGL', 76], ['t9rnay', 'BR', 'AWP', 78], ['fokiu', 'BR', 'ENTRY', 77], ['zede', 'BR', 'LURKER', 77], ['realziN', 'BR', 'ANCHOR', 75]],
-  },
+/** Clubes fora do bo3-2026.json. */
+const CURATED_LINEUPS: Record<string, { source: RosterSource; players: [nick: string, country: string][] }> = {
+  ence: { source: 'WEB_2026', players: [['teme', 'FI'], ['Schwarz', 'FI'], ['HENU', 'FI'], ['joeski', 'GB'], ['millert', 'FI']] },
+  fluxo: { source: 'WEB_2026', players: [['exit', 'BR'], ['zevy', 'BR'], ['kye', 'BR'], ['dav1deuS', 'CL'], ['Ltz', 'BR']] },
+  oddik: { source: 'WEB_2026', players: [['righi', 'AR'], ['nardes', 'BR'], ['NEKIZ', 'BR'], ['Ceruttera', 'BR'], ['diozera', 'BR']] },
+  solid: { source: 'HISTORICO', players: [['muSh', 'BR'], ['AntoN', 'BR'], ['Flasky', 'BR'], ['davesoN', 'BR'], ['misfit', 'BR']] },
+  case: { source: 'HISTORICO', players: [['steel', 'BR'], ['RCF', 'BR'], ['yepz', 'BR'], ['souz4h', 'BR'], ['ckzao', 'BR']] },
+  w7m: { source: 'HISTORICO', players: [['stormzyn', 'BR'], ['t9rnay', 'BR'], ['fokiu', 'BR'], ['zede', 'BR'], ['realziN', 'BR']] },
 };
 
-const BO3_ROLES: Record<string, PlayerRole> = {
-  IGL: 'IGL', AWP: 'AWP', Entry: 'ENTRY', Lurker: 'LURKER', Support: 'ANCHOR',
-};
+/**
+ * Nota, função, números e perfil de cada jogador real, pela chave do jogador. w é a nota e a função que ele tinha
+ * antes de 24/12/2026: só serve para corrigir save antigo (ratingsRebase.ts).
+ */
+export interface PlayerRating {
+  o: number;
+  r: PlayerRole;
+  s?: [rating: number, adr: number, kast: number, impact: number];
+  d?: number[];
+  w: [overall: number, role: PlayerRole];
+}
+export const PLAYER_RATINGS = ratingsJson as unknown as Record<string, PlayerRating>;
 
-/** Uma função para cada titular. Quem é Rifler, ou repete função, cobre a vaga que sobrou. */
-function assignRoles(players: Bo3Player[]): PlayerRole[] {
-  const taken = new Set<PlayerRole>();
-  const roles = players.map((p) => {
-    const role = BO3_ROLES[p.role];
-    if (!role || taken.has(role)) return null;
-    taken.add(role);
-    return role;
-  });
-  const open = PLAYER_ROLES.filter((r) => !taken.has(r));
-  return roles.map((role) => role ?? open.shift()!);
+/** O que o buildPlayer precisa saber de um jogador real. */
+export function realSeed(id: string): Pick<PlayerSeed, 'role' | 'overall' | 'stats' | 'shape'> | null {
+  const row = PLAYER_RATINGS[id];
+  if (!row) return null;
+  const [rating, adr, kast, impact] = row.s ?? [];
+  return { role: row.r, overall: row.o, ...(row.s ? { stats: { rating: rating!, adr: adr!, kast: kast!, impact: impact! } } : {}), ...(row.d ? { shape: row.d } : {}) };
 }
 
 // ─── Clubes ──────────────────────────────────────────────────────────────────
@@ -255,56 +253,51 @@ type ClubRow = [
 ];
 
 // O jovem de cada clube é fictício: não atribuímos notas a menores de idade reais.
+// A divisão segue o ranking mundial do bo3.gg de 22/12/2026: 15 no Tier 1, 12 no Tier 2 e o resto no Tier 3.
 const CLUB_ROWS: ClubRow[] = [
   ['vitality', 'Vitality', 'Vitality', 'VIT', 1, 'EU', 'FR', 'vitality.png', ['#F7D417', '#14120A', '#FFFFFF'], ['lioraz', 'FR', 'ENTRY']],
   ['spirit', 'Spirit', 'Team Spirit', 'TS', 1, 'CIS', 'RU', 'spirit.png', ['#8FA3B8', '#0E141B', '#F2F5F8'], ['vetrox', 'RU', 'LURKER']],
+  ['falcons', 'Falcons', 'Team Falcons', 'FLC', 1, 'EU', 'SA', 'falcons.png', ['#00B26A', '#06170F', '#FFFFFF'], ['saqr1', 'SA', 'ENTRY']],
   ['navi', 'Natus Vincere', 'NAVI', 'NAVI', 1, 'CIS', 'UA', 'navi.png', ['#FFEE00', '#12120C', '#FFFFFF'], ['zorian', 'UA', 'ENTRY']],
   ['mouz', 'MOUZ', 'MOUZ', 'MOUZ', 1, 'EU', 'DE', 'mouz.png', ['#E5002B', '#170609', '#FFFFFF'], ['keltos', 'DE', 'ANCHOR']],
-  ['faze', 'FaZe', 'FaZe Clan', 'FAZE', 1, 'EU', 'US', 'faze.png', ['#E43D30', '#140807', '#FFFFFF'], ['nordvik', 'NO', 'ENTRY']],
-  ['g2', 'G2', 'G2 Esports', 'G2', 1, 'EU', 'DE', 'g2.png', ['#D8DADF', '#101114', '#E4002B'], ['balkan7', 'RS', 'LURKER']],
-  ['falcons', 'Falcons', 'Team Falcons', 'FLC', 1, 'EU', 'SA', 'falcons.png', ['#00B26A', '#06170F', '#FFFFFF'], ['saqr1', 'SA', 'ENTRY']],
-  ['furia', 'FURIA', 'FURIA', 'FURIA', 1, 'BR/SA', 'BR', 'furia.png', ['#F2F2F2', '#0B0B0C', '#8C8F96'], ['trovz', 'BR', 'ENTRY']],
+  ['legacy', 'Legacy', 'Legacy', 'LGC', 1, 'BR/SA', 'BR', 'legacy.png', ['#D9A441', '#15100A', '#FFFFFF'], ['nogz', 'BR', 'LURKER']],
   ['mongolz', 'The MongolZ', 'The MongolZ', 'MGLZ', 1, 'ASIA', 'MN', 'mongolz.png', ['#C9A24B', '#17110A', '#D9342B'], ['altan9', 'MN', 'ANCHOR']],
-  ['astralis', 'Astralis', 'Astralis', 'AST', 1, 'EU', 'DK', 'astralis.png', ['#F4002D', '#17060A', '#FFFFFF'], ['fjordm', 'DK', 'LURKER']],
-  ['liquid', 'Liquid', 'Team Liquid', 'TL', 1, 'NA', 'US', 'liquid.png', ['#1F5FBF', '#0A1526', '#FFFFFF'], ['redwd', 'US', 'ENTRY']],
   ['aurora', 'Aurora', 'Aurora', 'AUR', 1, 'EU', 'TR', 'aurora.webp', ['#2BD4C4', '#071917', '#F2F0EA'], ['bozkr', 'TR', 'ENTRY']],
-  ['heroic', 'HEROIC', 'HEROIC', 'HERO', 1, 'EU', 'DK', 'heroic.png', ['#D9B26A', '#15110A', '#FFFFFF'], ['skarnn', 'DK', 'ANCHOR']],
-  ['virtuspro', 'Virtus.pro', 'Virtus.pro', 'VP', 1, 'CIS', 'RU', 'virtuspro.png', ['#FF6A13', '#190C05', '#FFFFFF'], ['medvd', 'RU', 'ANCHOR']],
+  ['gamerlegion', 'GamerLegion', 'GamerLegion', 'GL', 1, 'EU', 'DE', 'gamerlegion.webp', ['#C8A15A', '#14100A', '#FFFFFF'], ['wislaq', 'PL', 'ENTRY']],
+  ['astralis', 'Astralis', 'Astralis', 'AST', 1, 'EU', 'DK', 'astralis.png', ['#F4002D', '#17060A', '#FFFFFF'], ['fjordm', 'DK', 'LURKER']],
+  ['furia', 'FURIA', 'FURIA', 'FURIA', 1, 'BR/SA', 'BR', 'furia.png', ['#F2F2F2', '#0B0B0C', '#8C8F96'], ['trovz', 'BR', 'ENTRY']],
+  ['g2', 'G2', 'G2 Esports', 'G2', 1, 'EU', 'DE', 'g2.png', ['#D8DADF', '#101114', '#E4002B'], ['balkan7', 'RS', 'LURKER']],
   ['parivision', 'PARIVISION', 'PARIVISION', 'PRV', 1, 'CIS', 'RU', 'parivision.webp', ['#5B6CFF', '#0B0D1C', '#FFFFFF'], ['taigax', 'RU', 'ENTRY']],
+  ['9z', '9z', '9z Team', '9Z', 1, 'BR/SA', 'AR', '9z.png', ['#7A3FF2', '#100A1C', '#FFFFFF'], ['plata', 'AR', 'ENTRY']],
+  ['b8', 'B8', 'B8', 'B8', 1, 'CIS', 'UA', 'b8.webp', ['#F5C518', '#14110A', '#FFFFFF'], ['dnipr0', 'UA', 'LURKER']],
 
   ['pain', 'paiN', 'paiN Gaming', 'PAIN', 2, 'BR/SA', 'BR', 'pain.png', ['#E10600', '#120404', '#FFFFFF'], ['caiqx', 'BR', 'AWP']],
   ['mibr', 'MIBR', 'MIBR', 'MIBR', 2, 'BR/SA', 'BR', 'mibr.png', ['#1B1B1B', '#D8D8D8', '#C9A24B'], ['ventu', 'BR', 'LURKER']],
-  ['imperial', 'Imperial', 'Imperial', 'IMP', 2, 'BR/SA', 'BR', 'imperial.png', ['#1E8E5A', '#07150E', '#E8C15A'], ['dudzz', 'BR', 'ENTRY']],
-  ['3dmax', '3DMAX', '3DMAX', '3DM', 2, 'EU', 'FR', '3dmax.webp', ['#2F6BFF', '#0A1020', '#FFFFFF'], ['mistrl', 'FR', 'LURKER']],
-  ['gamerlegion', 'GamerLegion', 'GamerLegion', 'GL', 2, 'EU', 'DE', 'gamerlegion.webp', ['#C8A15A', '#14100A', '#FFFFFF'], ['wislaq', 'PL', 'ENTRY']],
-  ['big', 'BIG', 'BIG', 'BIG', 2, 'EU', 'DE', 'big.jpg', ['#E6E6E6', '#101010', '#D7263D'], ['rheinx', 'DE', 'LURKER']],
-  ['ence', null, 'ENCE', 'ENCE', 2, 'EU', 'FI', 'ence.png', ['#F2F2F2', '#111315', '#3E8EDE'], ['saimaa', 'FI', 'AWP']],
-  ['b8', 'B8', 'B8', 'B8', 2, 'CIS', 'UA', 'b8.webp', ['#F5C518', '#14110A', '#FFFFFF'], ['dnipr0', 'UA', 'LURKER']],
-  ['m80', 'M80', 'M80', 'M80', 2, 'NA', 'US', 'm80.webp', ['#7BE04A', '#0D150A', '#FFFFFF'], ['tahoex', 'US', 'LURKER']],
-  ['flyquest', 'FlyQuest', 'FlyQuest', 'FLY', 2, 'ASIA', 'AU', 'flyquest.webp', ['#1E9E5A', '#07150D', '#E8D36A'], ['uluru', 'AU', 'ENTRY']],
+  ['faze', 'FaZe', 'FaZe Clan', 'FAZE', 2, 'EU', 'US', 'faze.png', ['#E43D30', '#140807', '#FFFFFF'], ['nordvik', 'NO', 'ENTRY']],
+  ['lynnvision', 'Lynn Vision', 'Lynn Vision', 'LVG', 2, 'ASIA', 'CN', 'lynnvision.webp', ['#4A90D9', '#0A121B', '#FFFFFF'], ['lingyu', 'CN', 'LURKER']],
   ['wildcard', 'Wildcard', 'Wildcard', 'WC', 2, 'NA', 'US', 'wildcard.webp', ['#D64545', '#160A0A', '#FFFFFF'], ['joker5', 'CA', 'AWP']],
-  ['9z', '9z', '9z Team', '9Z', 2, 'BR/SA', 'AR', '9z.png', ['#7A3FF2', '#100A1C', '#FFFFFF'], ['plata', 'AR', 'ENTRY']],
+  ['3dmax', '3DMAX', '3DMAX', '3DM', 2, 'EU', 'FR', '3dmax.webp', ['#2F6BFF', '#0A1020', '#FFFFFF'], ['mistrl', 'FR', 'LURKER']],
+  ['heroic', 'HEROIC', 'HEROIC', 'HERO', 2, 'EU', 'DK', 'heroic.png', ['#D9B26A', '#15110A', '#FFFFFF'], ['skarnn', 'DK', 'ANCHOR']],
+  ['big', 'BIG', 'BIG', 'BIG', 2, 'EU', 'DE', 'big.jpg', ['#E6E6E6', '#101010', '#D7263D'], ['rheinx', 'DE', 'LURKER']],
+  ['tyloo', 'TYLOO', 'TYLOO', 'TYL', 2, 'ASIA', 'CN', 'tyloo.png', ['#D7263D', '#17080B', '#FFFFFF'], ['haoran', 'CN', 'ENTRY']],
+  ['m80', 'M80', 'M80', 'M80', 2, 'NA', 'US', 'm80.webp', ['#7BE04A', '#0D150A', '#FFFFFF'], ['tahoex', 'US', 'LURKER']],
+  ['sharks', 'Sharks', 'Sharks', 'SHK', 2, 'BR/SA', 'BR', 'sharks.png', ['#1FA2D6', '#07141B', '#FFFFFF'], ['marezia', 'BR', 'ENTRY']],
+  ['nemiga', 'Nemiga', 'Nemiga', 'NEM', 2, 'CIS', 'BY', 'nemiga.webp', ['#8E1F2F', '#15080B', '#FFFFFF'], ['minskk', 'BY', 'ANCHOR']],
 
-  ['legacy', 'Legacy', 'Legacy', 'LGC', 3, 'BR/SA', 'BR', 'legacy.png', ['#D9A441', '#15100A', '#FFFFFF'], ['nogz', 'BR', 'LURKER']],
+  ['virtuspro', 'Virtus.pro', 'Virtus.pro', 'VP', 3, 'CIS', 'RU', 'virtuspro.png', ['#FF6A13', '#190C05', '#FFFFFF'], ['medvd', 'RU', 'ANCHOR']],
+  ['liquid', 'Liquid', 'Team Liquid', 'TL', 3, 'NA', 'US', 'liquid.png', ['#1F5FBF', '#0A1526', '#FFFFFF'], ['redwd', 'US', 'ENTRY']],
+  ['bestia', 'BESTIA', 'BESTIA', 'BST', 3, 'BR/SA', 'AR', 'bestia.webp', ['#C72C41', '#16080B', '#FFFFFF'], ['tucux', 'AR', 'LURKER']],
+  ['passionua', 'Passion UA', 'Passion UA', 'PUA', 3, 'CIS', 'UA', 'passionua.webp', ['#2D7FF9', '#0A1220', '#F5D327'], ['odesaq', 'UA', 'AWP']],
   ['redcanids', 'RED Canids', 'RED Canids', 'RED', 3, 'BR/SA', 'BR', 'redcanids.png', ['#D50F25', '#15050A', '#FFFFFF'], ['lobin', 'BR', 'ENTRY']],
+  ['imperial', 'Imperial', 'Imperial', 'IMP', 3, 'BR/SA', 'BR', 'imperial.png', ['#1E8E5A', '#07150E', '#E8C15A'], ['dudzz', 'BR', 'ENTRY']],
+  ['flyquest', 'FlyQuest', 'FlyQuest', 'FLY', 3, 'ASIA', 'AU', 'flyquest.webp', ['#1E9E5A', '#07150D', '#E8D36A'], ['uluru', 'AU', 'ENTRY']],
+  ['ence', null, 'ENCE', 'ENCE', 3, 'EU', 'FI', 'ence.png', ['#F2F2F2', '#111315', '#3E8EDE'], ['saimaa', 'FI', 'AWP']],
   ['fluxo', null, 'Fluxo', 'FLX', 3, 'BR/SA', 'BR', 'fluxo.webp', ['#8A2BE2', '#12081C', '#F2F0EA'], ['ruanzk', 'BR', 'ANCHOR']],
   ['oddik', null, 'ODDIK', 'ODK', 3, 'BR/SA', 'BR', 'oddik.png', ['#F26B21', '#170C06', '#FFFFFF'], ['pepeu', 'BR', 'AWP']],
-  ['sharks', 'Sharks', 'Sharks', 'SHK', 3, 'BR/SA', 'BR', 'sharks.png', ['#1FA2D6', '#07141B', '#FFFFFF'], ['marezia', 'BR', 'ENTRY']],
-  ['bestia', 'BESTIA', 'BESTIA', 'BST', 3, 'BR/SA', 'AR', 'bestia.webp', ['#C72C41', '#16080B', '#FFFFFF'], ['tucux', 'AR', 'LURKER']],
   ['solid', null, 'Solid', 'SLD', 3, 'BR/SA', 'BR', null, ['#3E6BB5', '#0A111D', '#FFFFFF'], ['brunnx', 'BR', 'ENTRY']],
   ['case', null, 'Case', 'CASE', 3, 'BR/SA', 'BR', 'case.png', ['#F0C330', '#15120A', '#FFFFFF'], ['tiaguin', 'BR', 'ANCHOR']],
   ['w7m', null, 'W7M', 'W7M', 3, 'BR/SA', 'BR', 'w7m.png', ['#2BB673', '#08150F', '#FFFFFF'], ['zequin', 'BR', 'LURKER']],
-  ['passionua', 'Passion UA', 'Passion UA', 'PUA', 3, 'CIS', 'UA', 'passionua.webp', ['#2D7FF9', '#0A1220', '#F5D327'], ['odesaq', 'UA', 'AWP']],
-  ['nemiga', 'Nemiga', 'Nemiga', 'NEM', 3, 'CIS', 'BY', 'nemiga.webp', ['#8E1F2F', '#15080B', '#FFFFFF'], ['minskk', 'BY', 'ANCHOR']],
-  ['lynnvision', 'Lynn Vision', 'Lynn Vision', 'LVG', 3, 'ASIA', 'CN', 'lynnvision.webp', ['#4A90D9', '#0A121B', '#FFFFFF'], ['lingyu', 'CN', 'LURKER']],
-  ['tyloo', 'TYLOO', 'TYLOO', 'TYL', 3, 'ASIA', 'CN', 'tyloo.png', ['#D7263D', '#17080B', '#FFFFFF'], ['haoran', 'CN', 'ENTRY']],
 ];
-
-/**
- * As notas do bo3 são relativas ao circuito que cada time joga: um 83 do Tier 3 não é um 83 do Tier 1.
- * O desconto coloca todos na mesma escala.
- */
-const TIER_OFFSET: Record<ClubTier, number> = { 1: 0, 2: -3, 3: -6 };
 
 const TIER_FINANCES: Record<ClubTier, { balance: number; spread: number; margin: number }> = {
   1: { balance: 2600, spread: 1900, margin: 55 },
@@ -334,17 +327,13 @@ function buildClub(row: ClubRow): RealClub {
   const source = bo3Team ? BO3.get(bo3Team) : undefined;
   const curated = CURATED_LINEUPS[id];
   if (!source && !curated) throw new Error(`Clube sem elenco: ${id}`);
-  const offset = TIER_OFFSET[tier];
-  const roles = source ? assignRoles(source.players) : [];
-  const starters = source
-    ? source.players.map((p, i) => buildPlayer({
-      id: `${id}-${slug(p.nick)}`, nick: p.nick, name: p.name, nationality: p.country, age: ageOf(p.nick),
-      role: roles[i], overall: Math.max(66, p.aim + offset), clubId: id, isStarter: true,
-    }))
-    : curated.players.map(([nick, nationality, role, level]) => buildPlayer({
-      id: `${id}-${slug(nick)}`, nick, nationality, age: ageOf(nick), role,
-      overall: Math.max(66, level + offset), clubId: id, isStarter: true,
-    }));
+  const lineup: Bo3Player[] = source ? source.players : curated.players.map(([nick, country]) => ({ nick, country }));
+  const starters = lineup.map((p, i) => {
+    const pid = `${id}-${slug(p.nick)}`;
+    // Titular novo sem nota ainda: valor provisório até o script rodar. O teste não deixa passar.
+    const real = realSeed(pid) ?? { role: PLAYER_ROLES[i], overall: 72 };
+    return buildPlayer({ id: pid, nick: p.nick, name: p.name, nationality: p.country, age: ageOf(p.nick), ...real, clubId: id, isStarter: true });
+  });
   const [youthNick, youthCountry, youthRole] = youth;
   const youthSeed = seedOf(`${id}-youth`);
   const prospect = buildPlayer({
@@ -372,12 +361,15 @@ function buildClub(row: ClubRow): RealClub {
   };
 }
 
-/** Força bruta dos titulares, usada para ordenar o ranking inicial. */
+/** Força bruta dos titulares: desempata quem está fora do ranking mundial. */
 const lineupLevel = (club: RealClub) => mean(club.players.filter((p) => p.isStarter).map((p) => p.overall));
 
-/** 40 clubes em ordem de ranking VRS. Trate como somente leitura: clone antes de simular. */
+/** Posição no ranking mundial, ou o fim da fila para quem não está nele. */
+const WORLD_RANK = new Map(CLUB_ROWS.map(([id, bo3Team]) => [id, Number(/#(\d+)/.exec(BO3.get(bo3Team ?? '')?.honors ?? '')?.[1] ?? 999)]));
+
+/** 40 clubes em ordem de ranking VRS, que começa igual ao mundial. Trate como somente leitura: clone antes de simular. */
 export const REAL_CLUBS: RealClub[] = CLUB_ROWS.map(buildClub)
-  .sort((a, b) => a.tier - b.tier || lineupLevel(b) - lineupLevel(a) || a.name.localeCompare(b.name))
+  .sort((a, b) => WORLD_RANK.get(a.id)! - WORLD_RANK.get(b.id)! || lineupLevel(b) - lineupLevel(a) || a.name.localeCompare(b.name))
   .map((club, i) => ({
     ...club, vrsRank: i + 1, vrsPoints: pointsForRank(i + 1), boardExpectation: boardExpectationFor(i + 1),
   }));
@@ -391,7 +383,7 @@ type FreeAgentRow = [nick: string, name: string, age: number, role: PlayerRole, 
 // Quem aparece como titular de um clube (nqz no MIBR, ksloks na Legacy) sai daqui.
 const FREE_AGENT_ROWS: FreeAgentRow[] = [
   ['skullz', '', 24, 'LURKER', 79, 84],
-  ['lux', 'Lucas Meneghini', 24, 'ANCHOR', 77, 81],
+  ['lux', 'Lucas Meneghini', 24, 'IGL', 77, 81],
   ['Lucaozy', 'Lucas Neves', 23, 'ENTRY', 76, 81],
   ['coldzera', 'Marcelo David', 32, 'LURKER', 77],
   ['felps', 'João Vasconcellos', 30, 'ENTRY', 74],
@@ -399,11 +391,13 @@ const FREE_AGENT_ROWS: FreeAgentRow[] = [
   ['TACO', 'Epitácio de Melo', 31, 'ANCHOR', 71],
   ['WOOD7', 'Adriano Cerato', 30, 'IGL', 75],
   ['Tuurtle', 'Arthur Vieira', 26, 'LURKER', 74],
-  ['naitte', 'João Maia', 23, 'AWP', 75, 80],
+  ['naitte', 'João Maia', 23, 'ENTRY', 75, 80],
+  ['HEN1', 'Henrique Teles', 31, 'AWP', 74],
+  ['desh', '', 27, 'AWP', 73, 74],
   ['matios', 'João Guedes', 23, 'ENTRY', 74, 79],
   ['pancc', '', 23, 'ANCHOR', 73, 78],
   ['ponter', 'Gabriel Amaral', 24, 'ANCHOR', 72, 75],
-  ['hardzao', 'Wesley Lopes', 28, 'AWP', 74],
+  ['hardzao', 'Wesley Lopes', 28, 'ENTRY', 74],
   ['PKL', 'Vinicius Coelho', 31, 'IGL', 71],
   ['LUCAS1', 'Lucas Teles', 30, 'ANCHOR', 71],
   ['kNgV-', 'Vito Giuseppe', 34, 'AWP', 72],

@@ -71,7 +71,7 @@ describe('virada da temporada', () => {
 
 describe('corte do Major', () => {
   const week = SEASON_CALENDAR.find((w) => w.cutFor)!.week;
-  it.each([['furia', true], ['redcanids', false]])('%s: a segunda seguinte diz se entrou e por quantos pontos', (id, inside) => {
+  it.each([['furia', true], ['oddik', false]])('%s: a segunda seguinte diz se entrou e por quantos pontos', (id, inside) => {
     const s = until(quiet(advance(career(id), week - 1)), (x) => x.week === week + 1),
       stop = find(s, 'CUT')!,
       line = F.cutLine(s, week)!;

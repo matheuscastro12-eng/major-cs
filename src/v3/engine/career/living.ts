@@ -1,6 +1,7 @@
 // Mundo vivo da carreira de técnico: liga portal, diretoria, profundidade e imersão à partida, à semana e ao save.
 import { getActiveTournamentForWeek, getCalendarWeek, SEASON_CALENDAR } from '../../data/tournaments.ts';
 import type { Tournament } from '../../data/tournaments.ts';
+import { RATINGS_REV, rebaseRated, rebaseRoster } from '../../data/ratingsRebase.ts';
 import type { RealClub } from '../../data/realTeams.ts';
 import type { LiveMatchState } from '../../types.ts';
 import { clamp, decimalText } from '../career.ts';
@@ -96,7 +97,8 @@ function replayHistory(hall: HallOfFameState, state: FmCareerState): HallOfFameS
  * Preenche só o que falta, com conteúdo desde a primeira tela. Save completo volta na mesma referência. Não mexe em
  * caixa, moral, confiança nem numeração do que já existia.
  */
-export function migrateFmCareer(saved: CoreFmCareer): FmCareerState {
+export function migrateFmCareer(old: CoreFmCareer): FmCareerState {
+  const saved = freshRatings(old);
   const { hltv, boardroom, demoRoom, meta, comms, legacy, immersion } = saved;
   if (hltv && boardroom && demoRoom && meta && comms && legacy && immersion) return hydrateDiary(hydrateDepth(freshGoalText(saved as FmCareerState)), canRunSchedule);
   const core = saved as FmCareerState;
@@ -120,6 +122,15 @@ export function migrateFmCareer(saved: CoreFmCareer): FmCareerState {
   next = trackAlumni(next);
   // Carreira antiga já no Major, ou com vaga, recebe os stickers que teria ganhado.
   return hydrateDiary(hydrateDepth(withCovers(syncMajorStickers(freshGoalText(next)))), canRunSchedule);
+}
+
+/** Save de antes da nota por estatística de verdade: os elencos vêm para a base nova uma vez só. */
+function freshRatings(saved: CoreFmCareer): CoreFmCareer {
+  if ((saved.ratingsRev ?? 0) >= RATINGS_REV) return saved;
+  return {
+    ...saved, ratingsRev: RATINGS_REV,
+    clubs: saved.clubs.map((c) => ({ ...c, players: rebaseRoster(c.players) })), freeAgents: saved.freeAgents.map((p) => rebaseRated(p, p.id)),
+  };
 }
 
 const withCovers = (state: FmCareerState): FmCareerState => withImmersion(state, { hall: archiveCovers(state.immersion.hall, state.hltv.articles) });

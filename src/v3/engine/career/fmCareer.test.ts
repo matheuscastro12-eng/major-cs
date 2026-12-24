@@ -327,7 +327,7 @@ describe('mercado', () => {
   it('troca e empréstimo movem os dois lados, e o emprestado volta', () => {
     const s = rich(createFmCareer('pain'));
     const [mine] = getUserClub(s).players;
-    const swap = submitTransferBid(s, 'mibr', 'mibr-insani', { type: 'TROCA', cashK: 1000, swapPlayerId: mine.id });
+    const swap = submitTransferBid(s, 'mibr', 'mibr-insani', { type: 'TROCA', cashK: 3000, swapPlayerId: mine.id });
     expect(swap.negotiations[0].status).toBe('ACEITA');
     expect(getClubById('mibr', swap.clubs)!.players.some((p) => p.id === mine.id)).toBe(true);
     expectHealthy(swap);
