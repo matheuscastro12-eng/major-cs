@@ -77,7 +77,7 @@ function Match({ s, v, c, pair, big, style }: View & { c: BoardCard; pair?: bool
     next = !record && fixture?.node?.id === n.id,
     match = n.matchId && s.matchHistory.some((m) => m.id === n.matchId) ? n.matchId : undefined,
     href = match ? fmHref("resultado", match) : next ? fmHref("pre-jogo", fixture!.key) : n.winnerId ? fmHref("torneio", v.id) : undefined,
-    props = { className: pair ? "cup-duel" : "cup-game", style, "data-mine": mine || undefined, "data-next": (mine && !n.winnerId) || undefined },
+    props = { className: pair ? "cup-duel" : "cup-game", style, "data-node": n.id, "data-mine": mine || undefined, "data-next": (mine && !n.winnerId) || undefined },
     sides = ([0, 1] as const).map((i) => {
       const id = n.slots[i],
         from = c.seats?.[i];
@@ -110,7 +110,7 @@ function End({ s, end, to }: { s: F.FmCareerState; end: BoardEnd; to?: string })
       </h5>
       <ul>
         {end.seats.map((id, i) => (id ? (
-          <li key={id} data-me={id === s.userClubId || undefined}>
+          <li key={id} data-seat={id} data-me={id === s.userClubId || undefined}>
             <span aria-hidden="true"><Logo id={id} clubs={s.clubs} /></span>
             <b>{tagOf(s, id)}</b>
           </li>
@@ -135,7 +135,7 @@ function Grid({ s, v, b, to }: View & { b: Board; to?: string }) {
     <div className="cup-grid" style={{ "--tall": b.height } as CSSProperties} data-big={b.big || undefined}>
       <svg viewBox={`0 0 100 ${b.height}`} preserveAspectRatio="none" aria-hidden="true">
         {["open", "done", "lose", "win", "mine"].flatMap((tone) =>
-          b.links.filter((l) => l.tone === tone).map((l) => <path key={l.key} d={l.path} data-tone={tone} vectorEffect="non-scaling-stroke" />),
+          b.links.filter((l) => l.tone === tone).map((l) => <path key={l.key} d={l.path} data-from={l.from} data-tone={tone} vectorEffect="non-scaling-stroke" />),
         )}
       </svg>
       <ol ref={rail}>
@@ -204,7 +204,7 @@ export function CupStage({ s, v, stage }: View & { stage: BoardStage }) {
               <span>{to}</span>
               <ol>
                 {b.spots.map((id, i) => (
-                  <li key={i} data-me={id === s.userClubId || undefined}>
+                  <li key={i} data-seat={id ?? undefined} data-me={id === s.userClubId || undefined}>
                     <small>{placeText([i + 1, i + 1])}</small>
                     {id ? <><span aria-hidden="true"><Logo id={id} clubs={s.clubs} /></span><b>{tagOf(s, id)}</b></> : <><i /><span className="fm-sr">{seat({ place: i + 1, group: b.group })}: {t("fm.bracket.tbd")}</span></>}
                   </li>

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { useI18n, td } from "../../i18n";
 import * as F from "../../engine/career/fmCareer";
@@ -9,6 +9,7 @@ import { CampaignLine } from "./Balance";
 import { stageName, stageSize, stakeText } from "./bracket";
 import { CupStage, StageTabs } from "./CupBoard";
 import { boardStage, focusStage, wholeCup } from "./cupLayout";
+import { useCupMoment } from "./cupMoment";
 import { firstNames, roundShort } from "./cupText";
 import FmDuel, { MapScene } from "./FmDuel";
 import { fmHref } from "./fmRoutes";
@@ -109,9 +110,11 @@ function CupEvent({ s, v, start, line, children }: { s: F.FmCareerState; v: FmCo
     [open, go] = useState(start),
     whole = v.hasBracket ? wholeCup(v, me) : null,
     shown = !v.hasBracket ? [] : (whole ?? [boardStage(v, open, me)]),
-    tabs = v.hasBracket && !whole && v.stages.length > 1;
+    tabs = v.hasBracket && !whole && v.stages.length > 1,
+    root = useRef<HTMLElement>(null);
+  useCupMoment(root, s, v, shown);
   return (
-    <section aria-labelledby="cup-name">
+    <section ref={root} aria-labelledby="cup-name">
       <div className="cup-top">
         <div>
           <h2 id="cup-name">{td(v.name)}</h2>

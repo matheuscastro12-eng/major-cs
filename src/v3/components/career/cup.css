@@ -126,6 +126,9 @@ dl.cup-stakes { grid-template-columns: max-content minmax(0, 1fr); }
 .cup-grid i, .cup-group i { display: block; width: 18px; height: 18px; border: 1px dashed var(--control-edge); border-radius: 3px; background: none; }
 .cup-grid em { font: 700 17px/20px var(--display); font-variant-numeric: tabular-nums; }
 
+/* O escudo que corre a chave depois do jogo. Os quadros vêm de cupMoment.ts. */
+.cup-grid .cup-mover { position: absolute; z-index: 2; top: 0; left: 0; outline: 2px solid var(--accent); pointer-events: none; }
+
 /* Campanha do suíço: quem tem 2–1 só enfrenta quem tem 2–1. */
 .fm-shell .cup-camp, .fm-shell .cup-end { margin: 0; padding: 0; overflow: hidden; border: 0; border-top: 2px solid var(--control-edge); border-radius: 0; background: var(--panel); }
 .fm-shell .cup-camp[data-tone="up"] { border-top-color: color-mix(in srgb, var(--positive) 60%, var(--panel)); }
@@ -207,11 +210,11 @@ a:is(.cup-duel, .cup-game)[data-mine]:hover { background: var(--selected); text-
     height: calc(var(--h) * 1px);
   }
 }
-.cup-grid path { fill: none; stroke: var(--control-edge); stroke-width: 1; }
-.cup-grid path[data-tone="open"] { stroke-dasharray: 2 4; }
-.cup-grid path[data-tone="lose"] { stroke-width: 1.5; stroke-dasharray: 2 4; }
-.cup-grid path[data-tone="win"] { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 5 4; }
-.cup-grid path[data-tone="mine"] { stroke: var(--accent); stroke-width: 2.5; }
+.cup-grid > svg path { fill: none; stroke: var(--control-edge); stroke-width: 1; }
+.cup-grid > svg path[data-tone="open"] { stroke-dasharray: 2 4; }
+.cup-grid > svg path[data-tone="lose"] { stroke-width: 1.5; stroke-dasharray: 2 4; }
+.cup-grid > svg path[data-tone="win"] { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 5 4; }
+.cup-grid > svg path[data-tone="mine"] { stroke: var(--accent); stroke-width: 2.5; }
 
 @container fm-work (900px <= width < 1120px) {
   .cup-duel { gap: 4px; padding: 0 5px; }
