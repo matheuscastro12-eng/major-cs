@@ -9,6 +9,7 @@ import { RoleBadgeIcon } from "./CsIcons";
 import { FormMark } from "./career/FormMark";
 import { blockText } from "./career/deal/dealText";
 import { sit } from "./career/deal/sit";
+import { parseFmHash } from "./career/fmRoutes";
 import { decimal, moneyK } from "./career/fmWeek";
 import { ROLE } from "./career/roles";
 import { afterExit } from "./motion/afterExit";
@@ -369,6 +370,8 @@ export default function RosterScreen({
           notice={notice}
           academy={!club.players.some((x) => x.id === focus.id)}
           onClose={() => {
+            // Enquanto esta ficha saía, a pessoa abriu a de outro jogador: é a dele que fica.
+            if (parseFmHash(location.hash).sub !== focus.id) return;
             const back = lastFocus.current;
             location.hash = href();
             requestAnimationFrame(() =>

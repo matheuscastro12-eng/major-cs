@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import * as U from "../../engine/ut/utEngine";
 import { getLocale, LOCALES, setLocale, td } from "../../i18n";
 import type { LiveMatchState, MapId } from "../../types";
+import UT from "../UltimateTeamShell";
 import { utHome } from "./adapters";
 import UtReceipt from "./UtReceipt";
 
@@ -51,6 +52,22 @@ describe("recibo do Ultimate", () => {
     } finally {
       await setLocale(previous);
     }
+  });
+
+  it("partida recusada volta com o motivo, sem recibo", async () => {
+    const previous = getLocale();
+    await setLocale("pt-BR");
+    const { suico } = OPEN,
+      late = ended(suico.liveMatch!, true),
+      before = { ...U.finishUtMatch(suico, late, NOW).state, liveMatch: suico.liveMatch },
+      result = U.finishUtMatch(before, late, NOW);
+    expect(result.record).toBeNull();
+    const page = renderToStaticMarkup(
+      <UT s={result.state} set={() => {}} tab="suico" done={{ before, result }} onDone={() => {}} record={() => {}} muted onToggleMute={() => {}} />,
+    );
+    await setLocale(previous);
+    expect(page).toContain(`<output>${result.message}</output>`);
+    expect(page).not.toContain("ut-receipt");
   });
 
   it("a conta da mesa parte do que havia antes da aposta", async () => {

@@ -30,16 +30,19 @@ describe('contagem do pistol', () => {
     expect(currentComm(rounds[12])?.text).toContain('contagem do pistol');
   });
 
-  it('a fala sai da legenda depois de alguns segundos, com ou sem C4 no chão', () => {
-    const at = (roundClockSec: number, c4TimerSec?: number) =>
-      currentComm({ ...opened, roundClockSec, ...(c4TimerSec === undefined ? {} : { c4State: 'planted' as const, c4TimerSec }) });
-    expect(at(opened.roundClockSec - 5)).toBeDefined();
-    expect(at(opened.roundClockSec - 12)).toBeUndefined();
-    expect(at(10, 38)).toBeUndefined();
-    // Dita com 20 s no relógio e plantada logo depois: conta do plant em diante.
-    const late = { ...opened, liveComms: opened.liveComms.map((c) => ({ ...c, clock: '0:20' })), c4State: 'planted' as const };
-    expect(currentComm({ ...late, c4TimerSec: 36 })).toBeDefined();
-    expect(currentComm({ ...late, c4TimerSec: 25 })).toBeUndefined();
+  it('a fala sai da legenda depois de alguns segundos e não volta quando o relógio da tela muda', () => {
+    const said = 70, spoken = { ...opened, liveComms: opened.liveComms.map((c) => ({ ...c, at: said, clock: '0:45' })) };
+    const at = (roundElapsedSec: number, rest: Partial<LiveMatchState> = {}) => currentComm({ ...spoken, roundElapsedSec, ...rest });
+    expect(at(said + 5)).toBeDefined();
+    expect(at(said + 12)).toBeUndefined();
+    // Plantada logo depois da fala: o relógio da C4 não encurta nem estica a legenda.
+    expect(at(said + 5, { c4State: 'planted', c4TimerSec: 38 })).toBeDefined();
+    expect(at(said + 12, { c4State: 'planted', c4TimerSec: 31 })).toBeUndefined();
+    // A C4 explode ou é desarmada e a tela volta ao relógio do round, parado em 0:45: a fala velha não reaparece.
+    expect(at(said + 45, { c4State: 'exploded', roundClockSec: 45 })).toBeUndefined();
+    expect(at(said + 30, { c4State: 'defused', roundClockSec: 45 })).toBeUndefined();
+    // Fala guardada por uma versão anterior.
+    expect(currentComm({ ...opened, liveComms: opened.liveComms.map((c) => ({ ...c, at: undefined })) })).toBeUndefined();
   });
 });
 

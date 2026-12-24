@@ -73,7 +73,12 @@ export function runUtMatch(match: LiveMatchState, meta: MapMeta): LiveMatchState
   return m;
 }
 
-export type UtMatchResult = UtResult<{ record: UtMatchRecord | null; upgrades: EvoUpgrade[] }>;
+export type UtMatchResult = UtResult<{
+  record: UtMatchRecord | null;
+  upgrades: EvoUpgrade[];
+  /** Treino não conta para o nível do perfil: dá para repetir sem limite. */
+  practice?: boolean;
+}>;
 
 export const refuseMatch = (state: UtState, message: string): UtMatchResult => ({ state, ok: false, message, record: null, upgrades: [] });
 
@@ -104,7 +109,7 @@ export function settleTraining(state: UtState, match: LiveMatchState, mode: 'ARE
     result: won ? 'V' : 'D', coins: 0, points: 0, eloDelta: 0, forfeit: false,
   };
   return {
-    state: bond(recordMatch({ ...state, liveMatch: null }, record, null).state), ok: true, record, upgrades: [],
+    state: bond(recordMatch({ ...state, liveMatch: null }, record, null).state), ok: true, record, upgrades: [], practice: true,
     message: `${won ? 'Vitória' : 'Derrota'} por ${record.scoreUser} a ${record.scoreOpponent} contra ${record.opponentName}.`,
   };
 }

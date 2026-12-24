@@ -180,6 +180,11 @@ function FmShell({
     // Veto aberto, e o que vem depois dele: a partida, a simulação ou nada, se foi feito antes do dia.
     [veto, openVeto] = useState<{ next: MatchAsk | null } | null>(null),
     [announce, say] = useState("");
+  const callPhone = () => {
+    openPhone(true);
+    // Pedido enquanto ele ainda saía: volta do meio do caminho.
+    phone.current?.showModal();
+  };
   const onAsk = (kind: MatchAsk) => {
     if (kind === "REST") return askMatch(kind);
     if (!s.veto.completed && !s.liveMatch) return openVeto({ next: kind });
@@ -247,7 +252,7 @@ function FmShell({
       profile={profile}
       onPhone={() => {
         drawer.current?.close();
-        openPhone(true);
+        callPhone();
       }}
     />
   );
@@ -317,7 +322,7 @@ function FmShell({
             focusId={sub}
             stops={stops}
             halted={adv.view.halt === "STOP"}
-            onPhone={() => openPhone(true)}
+            onPhone={callPhone}
           />
         ) : (
           <FmOverviewScreen s={s} w={w} world={world} view={adv.view} />

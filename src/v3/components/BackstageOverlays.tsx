@@ -145,7 +145,13 @@ export function BackstageButton({ life }: { life: PortalLife }) {
   }, [shown]);
   return (
     <>
-      <button onClick={() => show(true)}>
+      <button
+        onClick={() => {
+          show(true);
+          // Pedido enquanto ele ainda saía: volta do meio do caminho.
+          sheet.current?.showModal();
+        }}
+      >
         <Icon name="Celular" />{" "}{t("backstage.celular")}{" "}{unread > 0 && <span className="badge">{unread}</span>}
       </button>
       {shown && (

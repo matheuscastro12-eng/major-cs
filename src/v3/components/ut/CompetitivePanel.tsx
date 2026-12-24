@@ -1,5 +1,5 @@
 import { td, tk, useI18n } from "../../i18n";
-import { useState, useRef, useEffect } from "react";
+import { useState } from "react";
 import * as U from "../../engine/ut/utEngine";
 import type { ProfileMatch } from "../../engine/profile";
 import { loadMapMeta, mapName, num, type Run } from "./adapters";
@@ -10,6 +10,7 @@ import { go } from "../motion/screen";
 import { Bar } from "../ui";
 import Foil from "./Foil";
 import { Countdown, Phrase, RewardDetail, SquadStrip, Stats, Tag, ViewTabs } from "./UtParts";
+import { useStill } from "./useStill";
 
 export type MatchProps = {
   s: U.UtState;
@@ -72,25 +73,19 @@ export function MatchButtons({
 }) {
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
-  const current = useRef<U.UtState | null>(s);
-  useEffect(() => {
-    current.current = s;
-    return () => {
-      current.current = null;
-    };
-  }, [s]);
+  const still = useStill(s);
   async function quick() {
     setBusy(true);
     try {
       const meta = await loadMapMeta(map);
-      if (current.current !== s) return;
+      if (!still()) return;
       const result = play(meta);
       run(result);
       const profile =
         result.record && U.toProfileMatch(result.state, result.record.id);
       if (profile) record(profile);
     } catch {
-      if (current.current === s)
+      if (still())
         run({
           state: s,
           ok: false,

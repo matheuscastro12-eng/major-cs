@@ -130,13 +130,10 @@ export function useArena(
       if (!club || !link.client) return t("ut.completeOQuintetoAntesDeEntrar");
       const answer = await link.client.register(club);
       if (!answer.ok) return answer.message;
-      const joined = U.linkArena(
-        latest.current.s,
-        answer.data.credentials,
-        answer.data.profile,
-      );
-      latest.current.s = joined;
-      set(joined);
+      const { credentials, profile } = answer.data;
+      latest.current.s = U.linkArena(latest.current.s, credentials, profile);
+      // A senha da conta só vem uma vez: entra no clube de agora, mesmo que a pessoa tenha saído da aba.
+      set((now) => now && U.linkArena(now, credentials, profile));
       setLink(EMPTY);
       retry((n) => n + 1);
       return t("ut.contaCriadaOSeuQuintetoJa");

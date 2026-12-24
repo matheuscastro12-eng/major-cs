@@ -89,9 +89,12 @@ const listeners = new Set<() => void>();
 
 export const getLocale = (): Locale => current;
 let asked: Locale = current;
+/** Idioma salvo que não chegou a tempo da abertura. */
+let late: Locale | null = null;
 /** Troca na hora se o idioma já está na memória. Se não, a tela segue no atual até ele chegar; sem rede, a promessa falha e nada muda. */
 export async function setLocale(l: Locale): Promise<void> {
   if (!isLocale(l)) return;
+  late = null;
   asked = l;
   if (!CATALOGS[l]) await loadLocale(l);
   // Escolheu outro no meio do caminho: vale o último.
@@ -105,6 +108,20 @@ export async function setLocale(l: Locale): Promise<void> {
   }
   applyToDocument(l);
   listeners.forEach((f) => f());
+}
+/**
+ * Abre no idioma salvo. Sem o arquivo dele em `limitMs`, o jogo abre em português: a escolha continua guardada, e a tela
+ * troca sozinha se ele chegar antes de a pessoa escolher outro.
+ */
+export async function openLocale(limitMs = 4000): Promise<void> {
+  const saved = current,
+    file = loadLocale(saved);
+  await Promise.race([file, new Promise((done) => setTimeout(done, limitMs))]).catch(() => {});
+  if (CATALOGS[saved]) return;
+  late = saved;
+  current = asked = DEFAULT_LOCALE;
+  applyToDocument(current);
+  file.then(() => (late === saved ? setLocale(saved) : undefined), () => {});
 }
 export function subscribeLocale(f: () => void): () => void {
   listeners.add(f);

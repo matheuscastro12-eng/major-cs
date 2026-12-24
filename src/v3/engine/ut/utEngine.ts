@@ -761,7 +761,7 @@ function finishMajorPlayoffMatch(state: UtState, match: LiveMatchState, now: num
     const step = playoffStep(state, kind);
     if (typeof step === 'string' || !match.finished || match.id !== playoffMatchId(state, kind, step)) continue;
     const settled = settleTraining(state, match, 'SUICO');
-    return { ...settled, ...closePlayoffGame(settled.state, kind, step, roundOf(match), now) };
+    return { ...settled, ...closePlayoffGame(settled.state, kind, step, roundOf(match), now), practice: kind === 'TREINO' };
   }
   return refuseMatch(state, 'Esta partida não é dos seus playoffs.');
 }

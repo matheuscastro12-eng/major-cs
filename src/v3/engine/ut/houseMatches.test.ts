@@ -35,7 +35,7 @@ describe('Major de treino na tela', () => {
     // Uma partida de verdade, do primeiro ao último round.
     const played = U.runUtMatch(match, metaOf('de_nuke'));
     const done = U.finishUtMatch(seat(s, match), played, NOW);
-    expect(done.ok).toBe(true);
+    expect(done).toMatchObject({ ok: true, practice: true });
     expect(done.state.liveMatch).toBeNull();
     expect(done.state.practiceSwiss!.rounds).toEqual([{
       matchId: match.id, record: '0-0', opponentId: rival.id, opponentName: rival.name, won: played.winner === 'USER',
@@ -54,7 +54,9 @@ describe('Major de treino na tela', () => {
       const { bracket, playoffMap } = U.getMajorView(s, 'TREINO');
       const match = U.createMajorPlayoffMatch(s, 'TREINO', NOW)!;
       expect(match).toMatchObject({ mapId: playoffMap, stageLabel: `PLAYOFFS • ${stage}`, opponent: { id: bracket!.opponent!.id } });
-      s = U.finishUtMatch(seat(s, match), ended(match, true), NOW).state;
+      const done = U.finishUtMatch(seat(s, match), ended(match, true), NOW);
+      expect(done.practice).toBe(true);
+      s = done.state;
     }
     expect(s.majorPlayoffs!.TREINO!.status).toBe('CAMPEAO');
     expect(s.majorHistory).toHaveLength(1);
@@ -73,6 +75,8 @@ describe('Major de treino na tela', () => {
     const out = U.finishUtMatch(seat(s, match), ended(match, false), NOW);
     expect(out.message).toMatch(/^Quartas: derrota por 7 a 13 contra .+\.$/);
     expect(out.state.majorPlayoffs!.ONLINE).toMatchObject({ status: 'ELIMINADO', runId: '2026-12-18' });
+    // Vale prêmio: conta para o perfil.
+    expect(out.practice).toBe(false);
 
     let run = s;
     for (let i = 0; i < 3; i++) {
@@ -104,7 +108,7 @@ describe('Arena na tela', () => {
     expect(match).toMatchObject({ mapId: 'de_dust2', opponent: { id: rival.id, name: rival.clubName } });
     expect(U.finishUtMatch(seat(s, match), match, NOW).ok).toBe(false);
     const done = U.finishUtMatch(seat(s, match), ended(match, true), NOW);
-    expect(done.message).toBe(`Vitória por 13 a 7 contra ${rival.clubName}.`);
+    expect(done).toMatchObject({ message: `Vitória por 13 a 7 contra ${rival.clubName}.`, practice: true });
     expect(done.state.history[0]).toMatchObject({ mode: 'ARENA', result: 'V', coins: 0, points: 0 });
     expect(purse(done.state)).toEqual(purse(s));
     expect(Object.values(done.state.pairGames!)).toEqual(Array(10).fill(1));

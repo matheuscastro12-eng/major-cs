@@ -157,6 +157,63 @@ describe("estado do idioma", () => {
       expect(core.getLocale()).toBe("fr");
     });
   });
+  describe("abertura no idioma guardado", () => {
+    /** O jogo abre com francês guardado, e o arquivo dele chega (ou não) quando `load` mandar. */
+    const open = async (load: () => Promise<unknown>, limitMs?: number) => {
+      store.set("rtm-locale-v3", "fr");
+      vi.stubGlobal("navigator", { languages: ["pt-BR"], language: "pt-BR" });
+      vi.resetModules();
+      vi.doMock("./locales/fr", load);
+      const core = await import("./core");
+      await core.openLocale(limitMs);
+      return core;
+    };
+    /** Um arquivo que só chega quando a gente deixa. */
+    const slow = async () => {
+      const file = await vi.importActual("./locales/fr");
+      let arrive = () => {};
+      const wait = new Promise<void>((ok) => (arrive = ok));
+      return { load: () => wait.then(() => file), arrive: () => arrive() };
+    };
+    afterEach(() => vi.doUnmock("./locales/fr"));
+    it("com o arquivo na mão, a primeira tela já sai nele", async () => {
+      const core = await open(() => vi.importActual("./locales/fr"));
+      expect(core.getLocale()).toBe("fr");
+      expect(html.lang).toBe("fr");
+    });
+    it("sem o arquivo, abre em português, não esquece a escolha e aceita outra", async () => {
+      const core = await open(() => Promise.reject(new Error("sem rede")));
+      expect(core.getLocale()).toBe("pt-BR");
+      expect(html.lang).toBe("pt-BR");
+      expect(core.td(ptBR["career.elenco"])).toBe(ptBR["career.elenco"]);
+      expect(store.get("rtm-locale-v3")).toBe("fr");
+      await core.setLocale("en");
+      expect(core.t("app.idioma")).toBe("Language");
+      vi.doUnmock("./locales/fr");
+      await core.setLocale("fr");
+      expect(core.td(ptBR["career.elenco"])).toBe(CATALOGS.fr!["career.elenco"]);
+    });
+    it("o arquivo que demora não segura a abertura, e a tela troca quando ele chega", async () => {
+      const { load, arrive } = await slow(),
+        core = await open(load, 20),
+        seen: Locale[] = [];
+      expect(core.getLocale()).toBe("pt-BR");
+      core.subscribeLocale(() => seen.push(core.getLocale()));
+      arrive();
+      await vi.waitFor(() => expect(core.getLocale()).toBe("fr"));
+      expect(seen).toEqual(["fr"]);
+    });
+    it.each(["pt-BR", "de"] as Locale[])("quem escolheu %s durante a espera fica com ele", async (picked) => {
+      const { load, arrive } = await slow(),
+        core = await open(load, 20);
+      await core.setLocale(picked);
+      arrive();
+      await vi.waitFor(() => expect(core.CATALOGS.fr).toBeDefined());
+      await Promise.resolve();
+      expect(core.getLocale()).toBe(picked);
+      expect(store.get("rtm-locale-v3")).toBe(picked);
+    });
+  });
   it("trocar o idioma não devolve número nem dinheiro no formato velho", async () => {
     const { i18n } = await boot(["en-US"]);
     i18n.setLocale("en");

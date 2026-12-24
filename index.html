@@ -56,12 +56,14 @@
       if (location.pathname === "/" && location.hash.length < 2)
         for (const href of ["/players/webp-857f7ae2c7036303e23b941e2053236a.webp", "/players/webp-de37da0db71fa4ee489cb1ac0493b845.webp", "/players/webp-04112c70718f40d1e2e001aa47c326ce.webp"])
           document.head.append(Object.assign(document.createElement("link"), { rel: "preload", as: "image", href }));
-      // O jogo não baixou: em vez de carregar para sempre, oferece tentar de novo.
-      addEventListener("error", ({ target }) => {
-        if (target.tagName !== "SCRIPT") return;
+      // O jogo não baixou, ou quebrou antes da primeira tela (main.tsx avisa): em vez de carregar para sempre, oferece tentar de novo.
+      addEventListener("rtm:fail", () => {
         const again = Object.assign(document.createElement("button"), { onclick: () => location.reload() });
         again.textContent = { pt: "O jogo não carregou. Tentar de novo", es: "El juego no cargó. Reintentar" }[navigator.language.slice(0, 2)] ?? "The game did not load. Try again";
         document.querySelector("#boot div")?.replaceWith(again);
+      });
+      addEventListener("error", ({ target }) => {
+        if (target.tagName === "SCRIPT") dispatchEvent(new Event("rtm:fail"));
       }, true);
     </script>
   </head>

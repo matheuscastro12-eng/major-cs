@@ -15,6 +15,7 @@ import type { Run } from "./adapters";
 import { MatchHistory } from "./RivalsPanel";
 import { Message, RewardDetail, SquadStrip, Stats, Tag, ViewTabs } from "./UtParts";
 import { useArena } from "./useArena";
+import { useStill } from "./useStill";
 import type { MapId } from "../../types";
 
 function PlayerLines({ players }: { players: U.ArenaPlayerLine[] }) {
@@ -70,6 +71,7 @@ function Tables({ s, run, record }: { s: U.UtState; run: Run; record: (m: Profil
     [busy, wait] = useState(false),
     [note, tell] = useState(""),
     [last, show] = useState<U.ArenaTableResult | null>(null),
+    still = useStill(s),
     table = U.ARENA_TABLES.find((x) => x.id === id)!,
     season = U.getArenaTables(s),
     rival = U.arenaTableRival(s, id),
@@ -87,12 +89,9 @@ function Tables({ s, run, record }: { s: U.UtState; run: Run; record: (m: Profil
     wait(true);
     tell("");
     try {
-      const result = U.playArenaTable(
-        s,
-        id,
-        bans,
-        await loadMapMeta(veto.mapId),
-      );
+      const meta = await loadMapMeta(veto.mapId);
+      if (!still()) return;
+      const result = U.playArenaTable(s, id, bans, meta);
       run(result);
       if (!result.ok) return;
       show(result);
@@ -271,6 +270,7 @@ export default function ArenaPanel({
     [report, show] = useState<U.ArenaAttackResult | null>(null),
     // #ut/arena/mesas: quem jogou numa mesa volta para ela.
     [view, see] = useState<"arena" | "mesas" | "ranking">(() => (location.hash.endsWith("/mesas") ? "mesas" : "arena")),
+    still = useStill(s),
     totals = U.arenaRecord(s),
     elo = s.arena?.elo ?? U.ARENA_START_ELO,
     level = U.faceitProgress(elo),
@@ -291,7 +291,9 @@ export default function ArenaPanel({
         if (!answer.ok) return tell(answer.message);
         const { result } = answer.data,
           applied = U.applyArenaAttack(s, result);
-        run(applied);
+        if (still()) run(applied);
+        // O servidor já contou esta partida: ela entra no clube de agora, sem apagar o que mudou durante a espera.
+        else set((now) => now && U.applyArenaAttack(now, result).state);
         show(result);
         const mine = U.toProfileMatch(applied.state, result.matchId);
         if (applied.ok && mine) record(mine);
@@ -305,7 +307,9 @@ export default function ArenaPanel({
           ranking: table.ok ? table.data : l.ranking,
         }));
       } else {
-        const result = U.trainOffline(s, o.id, await loadMapMeta(map));
+        const meta = await loadMapMeta(map);
+        if (!still()) return;
+        const result = U.trainOffline(s, o.id, meta);
         if (!result)
           return tell(t("ut.completeOQuintetoComUmJogador"));
         run(U.applyArenaAttack(s, result));

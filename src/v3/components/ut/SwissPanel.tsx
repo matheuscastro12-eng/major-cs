@@ -10,6 +10,7 @@ import { loadMapMeta, mapName, num, signed, swissProfileMatch } from "./adapters
 import { Countdown, Message, Phrase, RewardDetail, Stats, ViewTabs } from "./UtParts";
 import type { Run } from "./adapters";
 import { useArena } from "./useArena";
+import { useStill } from "./useStill";
 /** Toda campanha possível, por rodada. Três vitórias classificam, três derrotas eliminam. */
 const COLUMNS = [0, 1, 2, 3, 4, 5].map((round) =>
   [3, 2, 1, 0]
@@ -232,6 +233,7 @@ export default function SwissPanel({
     [picked, choose] = useState<U.MajorKind | null>(null),
     [table, show] = useState<"grupos" | "tabela">("grupos"),
     [report, publish] = useState<U.ArenaAttackResult | null>(null),
+    still = useStill(s),
     slot = link.swiss?.window ?? U.swissWindow(now),
     campaign =
       link.swiss?.run ?? (s.swiss?.week === slot.week ? s.swiss : null),
@@ -255,7 +257,9 @@ export default function SwissPanel({
     if (!answer.ok) return tell(answer.message);
     const { result } = answer.data,
       applied = U.applySwissPlay(s, result);
-    run(applied);
+    if (still()) run(applied);
+    // O servidor já contou esta rodada: ela entra no clube de agora, sem apagar o que mudou durante a espera.
+    else set((now) => now && U.applySwissPlay(now, result).state);
     publish(result);
     const won =
       swissProfileMatch(applied.state, result.run, applied.trophy) ??
@@ -273,7 +277,9 @@ export default function SwissPanel({
     wait(true);
     tell("");
     try {
-      const r = go(await loadMapMeta(map));
+      const meta = await loadMapMeta(map);
+      if (!still()) return;
+      const r = go(meta);
       run(r);
       publish(r.result);
     } catch {
@@ -360,7 +366,7 @@ export default function SwissPanel({
         ) : kind === "ONLINE" ? (
           <button
             className="action"
-            disabled={!ready || busy}
+            disabled={!ready || busy || !!s.liveMatch}
             onClick={() => void play()}
           >
             {busy

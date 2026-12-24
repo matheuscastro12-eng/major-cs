@@ -312,7 +312,7 @@ const matchClock = (m: LiveMatchState) => formatClock(m.c4State === 'planted' ? 
 /** Escolhe uma frase sem gastar o rng da partida: narração não muda resultado. */
 function say(m: LiveMatchState, speaker: LiveComm['speaker'], lines: string[]): void {
   const text = lines[hashSeed(`${m.id}-${m.round}-${m.commSeq}`) % lines.length];
-  m.liveComms.unshift({ id: `${m.id}-c${m.commSeq++}`, round: m.round, clock: matchClock(m), speaker, text });
+  m.liveComms.unshift({ id: `${m.id}-c${m.commSeq++}`, round: m.round, clock: matchClock(m), at: m.roundElapsedSec, speaker, text });
   m.liveComms.length = Math.min(m.liveComms.length, MAX_COMMS);
 }
 
@@ -1686,11 +1686,7 @@ const COMM_SEC = 9;
 /** Última fala do IGL ou da torcida neste round, enquanto é notícia. Fala de round passado não volta para a legenda. */
 export const currentComm = (m: LiveMatchState): LiveComm | undefined => {
   const last = m.liveComms.find((c) => c.speaker !== 'CASTER' && c.round === m.round);
-  const seconds = (clock: string) => clock.split(':').reduce((sum, part) => sum * 60 + Number(part), 0);
-  const now = seconds(matchClock(m));
-  const age = last ? seconds(last.clock) - now : 0;
-  // Idade negativa: a C4 foi plantada depois da fala e o relógio recomeçou.
-  return (age < 0 ? C4_SECONDS - now : age) > COMM_SEC ? undefined : last;
+  return last?.at !== undefined && m.roundElapsedSec - last.at <= COMM_SEC ? last : undefined;
 };
 
 function announceMapPoint(m: LiveMatchState): void {

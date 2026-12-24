@@ -7,7 +7,7 @@ import { calm } from "../motion/tokens";
 import { MODE_LABEL, mapName } from "./adapters";
 import { Message } from "./UtParts";
 
-/** Uma partida fechada: o clube de antes e o que a engine devolveu. */
+/** Uma partida fechada: o clube de antes e o que a engine devolveu. Sem `record`, ela foi recusada e só há a mensagem. */
 export type UtDone = { before: U.UtState; result: U.UtMatchResult };
 
 /** Cada linha espera a de cima: o olho lê uma conta por vez. */

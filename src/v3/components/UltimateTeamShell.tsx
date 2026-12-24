@@ -27,7 +27,7 @@ type Props = {
   s: U.UtState | null;
   set: Dispatch<SetStateAction<U.UtState | null>>;
   tab: string;
-  /** A última partida fechada, até a pessoa ler e sair. */
+  /** A última partida fechada ou recusada, até a pessoa ler e sair. */
   done: UtDone | null;
   onDone: (done: UtDone | null) => void;
   record: (m: ProfileMatch) => void;
@@ -140,8 +140,9 @@ export default function UT({
       {s.liveMatch && (
         <a className="action" href="#ut/partida">{t("career.retomarPartida")}</a>
       )}
-      <output><Message text={msg} /></output>
-      {done && <UtReceipt key={done.result.record?.id} {...done} close={() => onDone(null)} />}
+      {/* Partida que o motor recusou não tem recibo: fica o motivo. */}
+      <output><Message text={msg || (done && !done.result.record ? done.result.message : "")} /></output>
+      {done?.result.record && <UtReceipt key={done.result.record.id} {...done} close={() => onDone(null)} />}
       {MATCH_TABS.has(tab) && <WatchChoice />}
       {tab === "passe" ? (
         <SeasonBattlesPanel s={s} run={run} record={record} />
