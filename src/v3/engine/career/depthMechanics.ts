@@ -5,8 +5,9 @@ import { buildPlayer, createYouthPlayer } from '../../data/realTeams.ts';
 import type { RealClub, RealPlayer } from '../../data/realTeams.ts';
 import type { MapId, PlayerRole } from '../../types.ts';
 import { ATTR, clamp, formatMoneyK, hashSeed, mapDisplayName } from '../career.ts';
+import { stampPrep } from './diary.ts';
 import {
-  absWeek, book, getUserClub, mean, pushNews, rngFor, shiftBoard, shiftChemistry, staffLevel, startersOf, syncFinances, updateClub, updateUserPlayers,
+  absWeek, book, ensureFiveStarters, getUserClub, lowerFirst, mean, pushNews, rngFor, shiftBoard, shiftChemistry, staffLevel, startersOf, syncFinances, updateClub, updateUserPlayers,
 } from './shared.ts';
 import type {
   DemoRoomState, FmCareerState, HiddenVice, LeakedComms, LegacyRole, LegacyStaffMember, LegacyStaffState, MetaPatch, MetaState, MetaWeapon, ViceKind,
@@ -22,19 +23,20 @@ interface ViceSpec {
   tell: string;
   counter: string;
   plan: string;
+  /** Pontos por round na média do mapa. */
   bonus: number;
 }
 
 const VICES: ViceSpec[] = [
-  { kind: 'ROTACIONA_CEDO', mapBound: true, title: (m) => `Rotaciona cedo na ${m} A`, tell: 'Dois barulhos no A e o B fica com um homem só.', counter: 'Fake no A, C4 no B', plan: 'Barulho com duas utilitárias e três jogadores já no caminho do B.', bonus: 5 },
-  { kind: 'FORCA_ECO', mapBound: false, title: () => 'Força eco no round 2', tell: 'Perdeu o pistol, comprou. Quase sempre.', counter: 'Anti-force à distância', plan: 'Ninguém entrega arma de perto no segundo round.', bonus: 3.5 },
-  { kind: 'AWP_REPETE', mapBound: true, title: (m, n) => `AWP de ${n.AWP} repete janela na ${m}`, tell: 'Mesmo ângulo, mesmo tempo, três rounds seguidos.', counter: 'Flash e troca na janela', plan: 'Uma flash por cima e dois abrindo juntos no segundo 12.', bonus: 5 },
-  { kind: 'EXECUCAO_REPETIDA', mapBound: true, title: (m) => `Repete a execução na ${m}`, tell: 'As mesmas três smokes toda vez que precisa do round.', counter: 'Stack na execução marcada', plan: 'Viu as smokes, chegam quatro no bomb.', bonus: 4.5 },
-  { kind: 'ENTRADA_SEM_FLASH', mapBound: false, title: (_, n) => `${n.ENTRY} entra sem flash`, tell: 'A pressa de abrir o round chega antes da utilitária.', counter: 'Ângulo fora do padrão', plan: 'Segurar aberto e deixar o primeiro passar para o crossfire.', bonus: 3.5 },
-  { kind: 'PAUSA_PREVISIVEL', mapBound: false, title: (_, n) => `${n.IGL} volta da pausa com rush`, tell: 'Depois do timeout vem velocidade.', counter: 'Molotov pronta pós-pausa', plan: 'Toda pausa deles, atrasar os dois bombs com fogo.', bonus: 3 },
-  { kind: 'LURK_TARDIO', mapBound: false, title: (_, n) => `${n.LURKER} chega tarde no lurk`, tell: 'O time já entrou e ele ainda está do outro lado do mapa.', counter: 'Caçar o lurk', plan: 'Dupla fechando a rota longa quando a execução começa.', bonus: 3 },
-  { kind: 'RETAKE_EM_FILA', mapBound: true, title: (m) => `Retake em fila na ${m}`, tell: 'Entram um por vez, pelo mesmo corredor.', counter: 'Pós-plant no corredor', plan: 'Plantar para o corredor e jogar o tempo.', bonus: 4 },
-  { kind: 'MEIO_ABANDONADO', mapBound: true, title: (m) => `Abandona o meio na ${m}`, tell: 'Depois de vinte segundos ninguém olha mais o meio.', counter: 'Split pelo meio', plan: 'Default curto e dois pelo meio no relógio de 1:10.', bonus: 4.5 },
+  { kind: 'ROTACIONA_CEDO', mapBound: true, title: (m) => `Rotaciona cedo na ${m}`, tell: 'Um barulho num bomb e o outro fica com um homem só.', counter: 'Fake num bomb, C4 no outro', plan: 'Barulho com duas utilitárias e três jogadores já no caminho do outro bomb.', bonus: 1.1 },
+  { kind: 'FORCA_ECO', mapBound: false, title: () => 'Força eco no round 2', tell: 'Perdeu o pistol, comprou. Quase sempre.', counter: 'Anti-force à distância', plan: 'Ninguém entrega arma de perto no segundo round.', bonus: 0.9 },
+  { kind: 'AWP_REPETE', mapBound: true, title: (m, n) => `AWP de ${n.AWP} repete janela na ${m}`, tell: 'Mesmo ângulo, mesmo tempo, três rounds seguidos.', counter: 'Flash e troca na janela', plan: 'Uma flash por cima e dois abrindo juntos no segundo 12.', bonus: 1.1 },
+  { kind: 'EXECUCAO_REPETIDA', mapBound: true, title: (m) => `Repete a execução na ${m}`, tell: 'As mesmas três smokes toda vez que precisa do round.', counter: 'Stack na execução marcada', plan: 'Viu as smokes, chegam quatro no bomb.', bonus: 1.05 },
+  { kind: 'ENTRADA_SEM_FLASH', mapBound: false, title: (_, n) => `${n.ENTRY} entra sem flash`, tell: 'A pressa de abrir o round chega antes da utilitária.', counter: 'Ângulo fora do padrão', plan: 'Segurar aberto e deixar o primeiro passar para o crossfire.', bonus: 0.9 },
+  { kind: 'PAUSA_PREVISIVEL', mapBound: false, title: (_, n) => `${n.IGL} volta da pausa com rush`, tell: 'Depois de qualquer pausa, nossa ou deles, vem velocidade.', counter: 'Molotov pronta pós-pausa', plan: 'Pedir a pausa e esperar com fogo nos dois bombs: eles voltam correndo.', bonus: 0.85 },
+  { kind: 'LURK_TARDIO', mapBound: false, title: (_, n) => `${n.LURKER} chega tarde no lurk`, tell: 'O time já entrou e ele ainda está do outro lado do mapa.', counter: 'Caçar o lurk', plan: 'Dupla fechando a rota longa quando a execução começa.', bonus: 0.85 },
+  { kind: 'RETAKE_EM_FILA', mapBound: true, title: (m) => `Retake em fila na ${m}`, tell: 'Entram um por vez, pelo mesmo corredor.', counter: 'Pós-plant no corredor', plan: 'Plantar para o corredor e jogar o tempo.', bonus: 1 },
+  { kind: 'MEIO_ABANDONADO', mapBound: true, title: (m) => `Abandona o meio na ${m}`, tell: 'Depois de vinte segundos ninguém olha mais o meio.', counter: 'Split pelo meio', plan: 'Default curto e dois pelo meio no relógio de 1:10.', bonus: 1.05 },
 ];
 const VICES_PER_CLUB = 4;
 
@@ -99,20 +101,17 @@ export function analyzeDemo(state: FmCareerState, target: 'ADVERSARIO' | 'PROPRI
 export function prepareCounter(state: FmCareerState, viceId: string | null): FmCareerState {
   if (viceId === state.demoRoom.activeCounterId) return state;
   if (viceId !== null && !getRevealedVices(state, 'ADVERSARIO').some((v) => v.id === viceId)) return state;
-  return {
+  return stampPrep({
     ...state, demoRoom: { ...state.demoRoom, activeCounterId: viceId },
     ...(viceId && state.demoReview?.selectedAntiStratId ? { demoReview: { ...state.demoReview, selectedAntiStratId: null } } : {}),
-  };
+  }, 'answer');
 }
 
-export const counterBonusPct = (state: FmCareerState, vice: HiddenVice) =>
-  Math.round(clamp(vice.bonusPct + staffLevel(state, 'ANALISTA_DEMO') * 0.4, 1, 8) * 10) / 10;
-
 /** Contra-tática que vale nesta partida: contra este adversário e, se o vício é de um mapa, só nele. */
-export function getActiveCounter(state: FmCareerState, opponentId: string, mapId: MapId): { vice: HiddenVice; bonusPct: number } | null {
+export function getActiveCounter(state: FmCareerState, opponentId: string, mapId: MapId): HiddenVice | null {
   const vice = opponentId === state.nextOpponentId
     ? getRevealedVices(state, 'ADVERSARIO').find((v) => v.id === state.demoRoom.activeCounterId) : undefined;
-  return vice && (vice.mapId === null || vice.mapId === mapId) ? { vice, bonusPct: counterBonusPct(state, vice) } : null;
+  return vice && (vice.mapId === null || vice.mapId === mapId) ? vice : null;
 }
 
 /** Corrige um vício do próprio time. Custa a sessão da semana e perna; rende no mapa ou nos fundamentos. */
@@ -222,7 +221,7 @@ const COMMS: CommsSpec[] = [
   {
     tone: 'LIDERANCA', title: 'Áudio do 11–11',
     lines: [['IGL', 'Respira. Cinco segundos sem ninguém falar.'], ['YOUNG', 'Eu travei ali, foi mal.'], ['STAR', 'Relaxa. Entra atrás de mim, eu abro.'], ['IGL', 'É isso. Mesmo plano, com calma.']],
-    choices: [['publicar', 'Deixar o trecho rodar', 3, 2, 1, 'O áudio virou vídeo de torcedor. O vestiário gostou de se ouvir.'], ['guardar', 'Guardar para o grupo', 1, 5, 0, 'O trecho abriu a reunião de segunda. Ninguém piscou.'], ['capitao', 'Dar mais voz ao capitão', 2, 3, 2, 'O capitão passa a fechar as chamadas de fim de round.']],
+    choices: [['publicar', 'Deixar o trecho rodar', 3, 2, 1, 'O áudio virou vídeo de torcedor. O vestiário gostou de se ouvir.'], ['guardar', 'Guardar para o grupo', 1, 5, 0, 'O trecho abriu a reunião de segunda. Ninguém piscou.'], ['capitao', 'Dar mais voz ao capitão', 2, 3, 2, 'O capitão abriu a reunião de segunda, e o grupo escutou.']],
   },
   {
     tone: 'LIDERANCA', title: 'O novato mandou no round',
@@ -338,7 +337,7 @@ export function hireLegacyStaff(state: FmCareerState, memberId: string): FmCaree
   next = book(next, `${label}: ${member.nick}`, -legacyHireCostK(member), 'COMISSAO');
   if (member.alumni) next = updateUserPlayers(next, (p) => ({ ...p, morale: clamp(p.morale + 4, 0, 100) }));
   return pushNews(next, {
-    category: 'Equipe', title: member.alumni ? `${member.nick} volta para casa como ${label.toLowerCase()}` : `${member.nick} entra na comissão: ${label.toLowerCase()}`,
+    category: 'Equipe', title: member.alumni ? `${member.nick} volta para casa como ${lowerFirst(label)}` : `${member.nick} entra na comissão: ${lowerFirst(label)}`,
     body: `${effect} Custa ${formatMoneyK(member.salaryK)} por mês.`,
   });
 }
@@ -353,6 +352,22 @@ export function dismissLegacyStaff(state: FmCareerState, memberId: string): FmCa
 export function trackAlumni(state: FmCareerState): FmCareerState {
   const missing = getUserClub(state).players.map((p) => p.id).filter((id) => !state.legacy.alumniIds.includes(id));
   return missing.length ? { ...state, legacy: { ...state.legacy, alumniIds: [...missing, ...state.legacy.alumniIds].slice(0, 80) } } : state;
+}
+
+/**
+ * O jogador do clube que combinou parar: sai do elenco e vira ex-jogador da casa. Com `staff`, já entra na comissão se a
+ * vaga da função estiver aberta; senão, fica no mercado de comissão.
+ */
+export function retirePlayer(state: FmCareerState, playerId: string, staff: boolean): FmCareerState {
+  const club = getUserClub(state);
+  const player = club.players.find((p) => p.id === playerId);
+  if (!player) return state;
+  const member = legacyMember(`lenda-${player.id}`, player.nick, player.nationality, roleAfterRetirement(player.role), player.overall + 4, club.name, state.season, true);
+  const hired = staff && !state.legacy.hired.some((m) => m.role === member.role);
+  return syncFinances({
+    ...updateClub(state, club.id, (c) => ensureFiveStarters({ ...c, players: c.players.filter((p) => p.id !== playerId) }, `fim-${absWeek(state)}`)),
+    legacy: { ...state.legacy, hired: hired ? [...state.legacy.hired, member] : state.legacy.hired, pool: hired ? state.legacy.pool : [member, ...state.legacy.pool].slice(0, 14) },
+  });
 }
 
 const retirementChance = (age: number) => (age < 33 ? 0 : age < 35 ? 0.25 : age < 37 ? 0.5 : 0.85);
@@ -391,7 +406,7 @@ export function retireVeterans(state: FmCareerState): FmCareerState {
   let next: FmCareerState = { ...state, clubs, freeAgents, legacy: { ...state.legacy, pool: [...fresh, ...state.legacy.pool].slice(0, 14) } };
   for (const m of fresh.slice(0, 3)) {
     next = pushNews(next, {
-      category: 'Mercado', title: `${m.nick} se aposenta`, body: `Última camisa: ${m.formerClub}. Já aceita conversar para ser ${LEGACY_CATALOG[m.role].label.toLowerCase()}.`,
+      category: 'Mercado', title: `${m.nick} se aposenta`, body: `Última camisa: ${m.formerClub}. Já aceita conversar para ser ${lowerFirst(LEGACY_CATALOG[m.role].label)}.`,
     });
   }
   return next;

@@ -31,10 +31,12 @@ export function createDepth(state: FmCareerState): FmDepthState {
     staffMarket: { refreshedAbsWeek: now, candidates: rollStaffCandidates(state.userClubId, now) },
     schedule: { blocks: defaultBlocks(), active: true, lastRunAbsWeek: null },
     scrims: [], condition: {}, timezone: REGION_UTC[club.region],
-    trials: [], academyLoans: [], clauses: {}, biddingWars: [],
+    trials: [], academyLoans: [], clauses: {}, biddingWars: [], moves: [],
+    tables: [], dealMemory: {}, ties: {}, riders: {}, debts: [], soldShares: {}, arrivals: [], comingOffers: [], listed: {},
     // Bônus de Major só vale para vaga conquistada depois do contrato.
     paidMajorKey: majorKey(state),
     press: [], clubRivalries: {},
+    bonds: {}, effects: [], arcs: [], said: [], ratings: {},
   };
 }
 

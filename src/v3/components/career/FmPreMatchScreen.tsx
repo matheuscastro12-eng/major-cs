@@ -1,4 +1,5 @@
 import { useI18n } from "../../i18n";
+import { getActiveTournamentForWeek } from "../../data/tournaments";
 import * as F from "../../engine/career/fmCareer";
 import type { MatchAsk } from "./MatchDialog";
 import FmMapRates from "./FmMapRates";
@@ -12,8 +13,10 @@ import type { FmWeek } from "./fmWeek";
 import { FormMark } from "./FormMark";
 import FmFaceOff from "./FmFaceOff";
 import FmGamePlan from "./FmGamePlan";
-import FmWorkPlan from "./FmWorkPlan";
+import ChanceWhy from "./ChanceWhy";
 import EventPath from "./EventPath";
+import PrepCards from "./PrepCards";
+import PrepMoves from "./PrepMoves";
 import SeriesMaps from "./SeriesMaps";
 import WatchChoice from "../WatchChoice";
 import { readScreen } from "../viewPrefs";
@@ -67,12 +70,10 @@ export default function FmPreMatchScreen({
     series = w.series,
     label = series && series.bestOf > 1 && s.veto.completed ? t("cup.playMap", { map: series.maps.length + 1, name: mapName(w.mapId) }) : t("fm.match.play"),
     heat = F.rivalryHeat(s, o.id),
-    checks = [
-      { label: t("fm.pre.check.veto"), done: s.veto.completed, href: "" },
-      { label: t("fm.pre.check.demo"), done: F.hasStudied(s, o.id), href: "#carreira/sala" },
-      { label: t("fm.pre.check.antiStrat"), done: !!F.rehearsedOption(s, o.id, w.mapId) || !!s.demoRoom.activeCounterId, href: "#carreira/sala" },
-      { label: t("fm.pre.check.rest"), done: F.orderedStarters(s).every((p) => p.fatigue <= 65), href: "#carreira/elenco" },
-    ];
+    event = getActiveTournamentForWeek(s),
+    pressure = event && F.matchPressure(s, o.id, event.pressure),
+    // De baixa para média nada muda em campo.
+    tight = !!event && pressure !== event.pressure && pressure !== "MEDIA";
   return (
     <div className="fm-prematch">
       <div className="fm-page-head">
@@ -95,7 +96,7 @@ export default function FmPreMatchScreen({
         <dl className="fm-facts">
           <div>
             <dt>{t("fm.match.vetoFormat", { format: s.veto.format })}</dt>
-            <dd>{s.veto.completed ? t("career.confirmado") : w.vetoStarted ? t("career.vetoIncompleto") : "—"}</dd>
+            <dd>{s.veto.completed ? t("fm.match.vetoDone") : w.vetoStarted ? t("career.vetoIncompleto") : "—"}</dd>
           </div>
           <div>
             <dt>{t("fm.pre.last")}</dt>
@@ -126,6 +127,7 @@ export default function FmPreMatchScreen({
             </div>
           ))}
         </dl>
+        {tight && <p className="fm-note">{t("study.classicPressure")}</p>}
         {blocker && (
           <p className="fm-blocker">
             <span>{stopTitle(s, blocker)}</span>
@@ -136,7 +138,7 @@ export default function FmPreMatchScreen({
         )}
         {ready && (
           <div className="fm-kickoff-go">
-          <WatchChoice onScreen={look} />
+          <WatchChoice onScreen={look} map={s.liveMatch?.mapId ?? (s.veto.completed ? w.mapId : null)} venue={w.venue?.id} />
           <div className="fm-actions">
             <button className="fm-cta" onClick={() => onAsk("PLAY")}>
               {s.veto.completed ? `${label} · ${screen === "3D" ? "3D" : t("live.minimapa")}` : t("fm.veto.go")} <Icon name="Avançar" size={20} />
@@ -156,24 +158,15 @@ export default function FmPreMatchScreen({
       </section>
       <div className="fm-matchday">
         <div>
+          <ChanceWhy s={s} w={w} />
           <FmFaceOff s={s} w={w} />
           <FmMapRates w={w} />
         </div>
-        <div>
-          <FmWorkPlan s={s} set={set} />
+        <div className="fm-matchday-prep">
+          <PrepCards s={s} map={w.mapId} />
+          <PrepMoves s={s} set={set} w={w} onVeto={onVeto} />
           <FmGamePlan s={s} set={set} w={w} />
-          <section className="fm-checks" aria-labelledby="fm-prepare-title">
-            <h2 id="fm-prepare-title">{t("fm.match.prepare")}</h2>
-            <ul>
-              {checks.map(({ label, done, href }) => (
-                <li key={label} data-done={done || undefined}>
-                  {href ? <a href={href}>{label}</a> : done ? <b>{label}</b> : <button onClick={onVeto}>{label}</button>}
-                  <span>{t(done ? "fm.pre.done" : "fm.pre.todo")}</span>
-                </li>
-              ))}
-            </ul>
-            {competition && <a href={fmHref("torneio", competition)}>{t("fm.overview.seeTournament")}</a>}
-          </section>
+          {competition && <a href={fmHref("torneio", competition)}>{t("fm.overview.seeTournament")}</a>}
         </div>
       </div>
     </div>

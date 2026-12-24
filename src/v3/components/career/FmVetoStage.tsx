@@ -28,6 +28,7 @@ export default function FmVetoStage({ s, set, w, next, onReady, close }: {
       them={w.opponent!}
       clubs={s.clubs}
       goLabel={next && (next === "DELEGATE" ? t("fm.sim.title") : `${t("fm.match.play")} · ${readScreen() === "3D" ? "3D" : t("live.minimapa")}`)}
+      opens={next === "PLAY"}
       onGo={() => next && onReady(next)}
       close={close}
     />

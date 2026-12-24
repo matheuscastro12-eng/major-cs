@@ -1,23 +1,18 @@
-import { useI18n, td, formatNumber } from "../../i18n";
+import { useI18n, td } from "../../i18n";
 import { MAP_IDS } from "../../data/maps";
 import { RADAR_POINTS } from "../../data/radarPoints";
 import * as F from "../../engine/career/fmCareer";
 import type { MapId } from "../../types";
+import { topicInText } from "../causeText";
+import { STYLE_LABEL } from "../coachText";
+import NumberShift from "../motion/NumberShift";
 import Portrait, { Logo } from "../PlayerJerseyPortrait";
 import { mapName } from "./fmWeek";
+import { oftenText, points, pp, whenText } from "./prepText";
+import { ROLE } from "./roles";
 
 type Props = { s: F.FmCareerState; set: (s: F.FmCareerState) => void };
 
-interface Answer {
-  id: string;
-  source: string;
-  label: string;
-  text: string;
-  on: boolean;
-  /** Pontos por round que ela rende num mapa. */
-  at: (map: MapId) => number;
-  choose: () => F.FmCareerState;
-}
 /** O pedaço do radar em que se joga: a sobra preta em volta fica de fora. */
 function frameOf(map: MapId, points: { rx: number; ry: number }[]): string {
   const all = [...Object.values(RADAR_POINTS[map]), ...points.map((p) => [p.rx, p.ry] as const)],
@@ -30,7 +25,6 @@ function frameOf(map: MapId, points: { rx: number; ry: number }[]): string {
     [y, height] = edge(1);
   return [x, y, width, height].map((n) => n.toFixed(1)).join(" ");
 }
-const pp = (n: number) => "+" + formatNumber(n, { maximumFractionDigits: 1 });
 
 /** Tudo o que se sabe do próximo adversário e a resposta que o time vai ensaiar. É o único lugar em que ele é estudado. */
 export default function RivalStudy({ s, set }: Props) {
@@ -48,6 +42,8 @@ export default function RivalStudy({ s, set }: Props) {
     review = opened.demoReview!,
     map = review.mapId,
     plan = F.antiStratFor(s, rival.id, map),
+    { style, lead } = F.rivalStyle(rival),
+    gain = F.prepMoves(opened, map).reduce((n, m) => (m.kind === "STUDY" ? m.gain : n), 0),
     known = F.getRevealedVices(s, "ADVERSARIO"),
     total = F.getHiddenVices(rival, s.season).length,
     left = F.demoSessionsLeft(s),
@@ -55,21 +51,8 @@ export default function RivalStudy({ s, set }: Props) {
     wins = met.filter((m) => m.result === "V").length,
     heat = F.rivalryHeat(s, rival.id),
     star = [...rival.players].filter((p) => p.isStarter).sort((a, b) => b.overall - a.overall)[0],
-    answers: Answer[] = [
-      ...review.options.map((o) => ({
-        id: o.id, source: t("study.fromMap"), label: td(o.label), text: td(o.description), on: review.selectedAntiStratId === o.id,
-        at: (m: MapId) => F.optionOnMap(s, rival.id, o.id, m)?.bonusPct ?? 0,
-        choose: () => F.selectAntiStrat(opened, o.id),
-      })),
-      ...known.map((v) => {
-        const on = s.demoRoom.activeCounterId === v.id;
-        return {
-          id: v.id, source: t("study.fromHabit", { title: td(v.title) }), label: td(v.counterLabel), text: td(v.counterPlan), on,
-          at: (m: MapId) => (v.mapId === null || v.mapId === m ? F.counterBonusPct(s, v) : 0),
-          choose: () => F.prepareCounter(s, on ? null : v.id),
-        };
-      }),
-    ].sort((a, b) => b.at(map) - a.at(map)),
+    answers = F.rivalAnswers(opened, rival, map),
+    chosen = F.chosenAnswer(opened, rival, map),
     others = s.veto.completed ? series.filter((m) => m !== map) : [];
   return (
     <section className="study" aria-labelledby="study-title">
@@ -86,6 +69,7 @@ export default function RivalStudy({ s, set }: Props) {
           <button className="fm-cta" disabled={!F.canStudyRival(s)} onClick={() => set(F.studyRival(s))}>
             {F.canStudyRival(s) ? t(plan ? "study.again" : "study.go") : known.length >= total ? t("demo.demoEsgotada") : t("study.closed")}
           </button>
+          {gain >= 0.5 && <p>{t("study.gain", { n: points(gain), map: mapName(map) })}</p>}
           <small>{left ? t("demo.deAnaliseNestaSemana", { left, value: left > 1 ? t("demo.sessoes") : t("demo.sessao") }) : t("demo.asSessoesDestaSemanaAcabaramVoltam")}</small>
         </div>
       </div>
@@ -135,13 +119,13 @@ export default function RivalStudy({ s, set }: Props) {
           </div>
           <p>{t("demo.forcaCompraEmDosEcosRush", { forceBuyPct: review.forceBuyPct, ecoRushPct: review.ecoRushPct })}</p>
           <div className="study-plan" data-open={!!plan || undefined}>
-            <Portrait nick={star.nick} playerId={star.id} displayClubId={rival.id} clubs={s.clubs} size="sm" />
+            <Portrait nick={(lead ?? star).nick} playerId={(rival.players.find((p) => p.nick === lead?.nick) ?? star).id} displayClubId={rival.id} clubs={s.clubs} size="sm" />
             {plan ? (
               <div>
-                <h3>{td(plan.label)}</h3>
-                <p>{td(plan.description)}</p>
-                <p className="study-edge">
-                  <b data-side="CT">CT {pp(plan.bonusPct.CT)}</b> <b data-side="TR">T {pp(plan.bonusPct.TR)}</b> <span>{t("study.perRound")}</span>
+                <h3>{t("fm.pre.rivalStyle", { tag: rival.tag, style: t(STYLE_LABEL[style]) })}</h3>
+                <p>
+                  {lead && t("study.lead", { nick: lead.nick, role: td(ROLE[lead.role]) })}{" "}
+                  {t("study.asks", { topic: topicInText(F.rivalAsk(rival)) })}
                 </p>
                 <ul>
                   {[...plan.strengths, ...plan.tendencies].map((x) => <li key={x}>{td(x)}</li>)}
@@ -158,20 +142,27 @@ export default function RivalStudy({ s, set }: Props) {
       </div>
       <div className="study-answers" role="group" aria-labelledby="study-answers-title">
         <h3 id="study-answers-title">
-          {t("study.answers")} <small>{t("study.onlyOne", { count: known.length, total })}</small>
+          {t("study.answers")} <small>{t("study.onlyOne", { count: known.length, total })} {!plan && t("study.blind")}</small>
         </h3>
-        {answers.map((a) => {
-          const here = a.at(map);
+        {answers.map(({ id, label, text, habit, card }, i) => {
+          const on = chosen?.id === id,
+            often = oftenText(card);
           return (
-            <button key={a.id} aria-pressed={a.on} disabled={!!s.liveMatch} onClick={() => set(a.choose())}>
-              <strong data-off={!here || undefined}>{here ? pp(here) : "0"}</strong>
+            <button key={id} aria-pressed={on} disabled={!!s.liveMatch} onClick={() => set(F.chooseAnswer(opened, id, map))}>
+              <strong><NumberShift value={card.pp} digits={1} format={pp} bare /></strong>
               <span>
-                <small>{a.source}</small>
-                <b>{a.label}</b>
-                <span>{a.text}</span>
-                {others.length > 0 && <small>{others.map((m) => `${mapName(m)} ${a.at(m) ? pp(a.at(m)) : "0"}`).join(" · ")}</small>}
+                <b>{td(label)}</b>
+                <span className="study-when">{whenText(card)}{often && ` · ${often}`}</span>
+                <span>{td(text)}</span>
+                <small>
+                  {[
+                    i === 0 && t("study.top"),
+                    habit ? t("study.fromHabit", { title: td(habit.title) }) : t("study.fromMap"),
+                    others.length > 0 && (habit?.mapId ? t("study.onlyHere", { map: mapName(map) }) : t("study.seriesWide", { n: others.length + 1 })),
+                  ].filter(Boolean).join(" · ")}
+                </small>
               </span>
-              <em>{t(a.on ? "study.rehearsed" : "study.rehearse")}</em>
+              <em>{t(on ? "study.rehearsed" : "study.rehearse")}</em>
             </button>
           );
         })}

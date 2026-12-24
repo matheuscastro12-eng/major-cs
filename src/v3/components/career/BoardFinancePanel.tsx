@@ -1,13 +1,10 @@
-import { useI18n, td, tk, formatNumber } from "../../i18n";
+import { useI18n, td, tk } from "../../i18n";
+import { decimal, moneyK } from "./fmWeek";
 import { Pressure } from "./Pressure";
 import * as F from "../../engine/career/fmCareer";
 import type { FmLedgerCategory, SponsorGoal } from "../../engine/career/types";
 import { Bar } from "../ui";
-const money = (k: number) =>
-  (k < 0 ? "−" : "") +
-  "$" +
-  formatNumber(Math.abs(Math.round(k))) +
-  "k";
+const money = (k: number) => (k < 0 ? "−" : "") + moneyK(Math.abs(k));
 const CATEGORY: Record<FmLedgerCategory, string> = {
   PATROCINIO: tk("board.patrocinio"),
   PREMIACAO: tk("board.premiacao"),
@@ -95,7 +92,7 @@ export default function BoardFinancePanel({ s }: { s: F.FmCareerState }) {
                 value={goalPct(g)}
                 text={
                   g.kind === "RATING_MEDIO"
-                    ? `${g.progress.toFixed(2)}/${g.target.toFixed(2)}`
+                    ? `${decimal(g.progress, 2)}/${decimal(g.target, 2)}`
                     : g.kind === "TOP_VRS"
                       ? `#${g.progress}/#${g.target}`
                       : `${g.progress}/${g.target}`

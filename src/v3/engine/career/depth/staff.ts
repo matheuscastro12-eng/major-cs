@@ -8,11 +8,13 @@ import { ATTR, clamp, mapDisplayName } from '../../career.ts';
 import { shiftFans } from '../../hltv/hltvEngine.ts';
 import { STAFF_CATALOG } from '../market.ts';
 import {
-  absWeek, book, getUserClub, hiredStaffLevel, lineupStrength, pushInbox, pushNews, rngFor, shiftChemistry, staffLevel, startersOf, syncFinances,
+  absWeek, book, getUserClub, hiredStaffLevel, lineupStrength, lowerFirst, pushInbox, pushNews, rngFor, shiftChemistry, staffLevel, startersOf, syncFinances,
   updateClub, updateUserPlayers, winProbability,
 } from '../shared.ts';
 import { getDiary, MATCH_DAY, trainedDays, withDiary } from '../diary.ts';
-import type { FmCareerState, FmTrainingFocus, FmWorkday, StaffRole } from '../types.ts';
+import type { FmCareerState, FmDiary, FmTrainingFocus, FmWorkday, StaffRole } from '../types.ts';
+import { blockGains } from './blockGains.ts';
+import type { BlockGain } from './blockGains.ts';
 import { creditIndividualTraining, growPairs } from './lockerRoom.ts';
 import { growFamiliarity } from './playbook.ts';
 import { getPersonalityTraits, raiseKnowledge } from './scouting.ts';
@@ -62,7 +64,7 @@ export function fireStaffMember(state: FmCareerState, role: StaffRole): FmCareer
   const member = state.staff.find((m) => m.role === role);
   if (!member) return state;
   const next = book({ ...state, staff: state.staff.filter((m) => m !== member) }, `Rescisão: ${member.name}`, -staffSeveranceK(state, role), 'COMISSAO');
-  return pushNews(syncFinances(next), { category: 'Equipe', title: `${member.name} deixa a comissão`, body: `A vaga de ${STAFF_CATALOG[role].label.toLowerCase()} está aberta.` });
+  return pushNews(syncFinances(next), { category: 'Equipe', title: `${member.name} deixa a comissão`, body: `A vaga de ${lowerFirst(STAFF_CATALOG[role].label)} está aberta.` });
 }
 
 /** Nomes novos a cada quatro semanas. */
@@ -258,7 +260,7 @@ function shiftProficiency(state: FmCareerState, change: Partial<Record<'utility'
 function playScrim(state: FmCareerState, day: number, mapId: MapId, opponent: RealClub | undefined): FmCareerState {
   const starters = startersOf(getUserClub(state)).map((p) => p.id);
   const gap = opponent ? lineupStrength(opponent) - lineupStrength(getUserClub(state)) : -4;
-  let next = growPairs(growFamiliarity(state, mapId, opponent ? 5 + clamp(gap * 0.25, -1, 2) : 3), starters, opponent ? 1.6 : 1);
+  let next = growPairs(growFamiliarity(state, mapId, opponent ? 5 + clamp(gap * 0.25, -1, 2) : 3), starters, opponent ? 2.4 : 1.5);
   if (!opponent) return next;
   const rng = rngFor(state, `scrim-${day}`);
   const share = clamp(winProbability(-gap) + (rng() - 0.5) * 0.3, 0.15, 0.85);
@@ -296,7 +298,7 @@ function runBlock(state: FmCareerState, block: TrainingBlock, day: number): FmCa
       next = trainAttributes(next, `aim-${day}`, [ATTR.AIM, ATTR.REFLEXO], coach, block.playerId);
       break;
     case 'BOOTCAMP':
-      next = growPairs(shiftChemistry(shiftProficiency(growFamiliarity(next, mapId, 2), { utility: 1, retake: 2, antiEco: 1 }), 1), getUserClub(next).players.map((p) => p.id), 1.2);
+      next = growPairs(shiftChemistry(shiftProficiency(growFamiliarity(next, mapId, 2), { utility: 1, retake: 2, antiEco: 1 }), 1), getUserClub(next).players.map((p) => p.id), 2);
       break;
     case 'RETAKE':
       next = trainAttributes(shiftProficiency(next, { retake: 3 }), `retake-${day}`, [ATTR.POSICIONAMENTO, ATTR.CLUTCH], coach);
@@ -335,10 +337,23 @@ export function runScheduleDay(state: FmCareerState, day: FmWorkday): FmCareerSt
   const block = pendingBlock(state, day);
   if (!block) return state;
   const applied = settleBlock(state, block);
-  const before = trainedDays(state) ? getDiary(state).weekTraining!.applied : [];
-  return withDiary(runBlock(state, applied, day), {
-    weekTraining: { weekAbs: absWeek(state), doneMask: trainedDays(state) | (1 << day), applied: [...before, applied] },
+  const before: Pick<NonNullable<FmDiary['weekTraining']>, 'applied' | 'gains'> = trainedDays(state) ? getDiary(state).weekTraining! : { applied: [] };
+  const after = runBlock(state, applied, day);
+  return withDiary(after, {
+    weekTraining: {
+      weekAbs: absWeek(state), doneMask: trainedDays(state) | (1 << day), applied: [...before.applied, applied],
+      gains: { ...before.gains, [day]: blockGains(state, after) },
+    },
   });
+}
+
+/** O que cada dia feito nesta semana mudou. */
+export const trainingGains = (state: FmCareerState): Partial<Record<FmWorkday, BlockGain[]>> => (trainedDays(state) ? getDiary(state).weekTraining!.gains ?? {} : {});
+
+/** O que o bloco marcado para um dia mudaria se rodasse agora. Ponto de atributo é sorteio: fica fora da conta. */
+export function previewGains(state: FmCareerState, day: FmWorkday): BlockGain[] {
+  const block = settleBlock(state, getWeeklySchedule(state).blocks[day]);
+  return blockGains(state, runBlock(state, block, day)).filter((g) => g.of !== 'SKILL');
 }
 
 /** Mapas das scrims já feitas nesta semana. */

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { t } from "../../i18n";
 import * as F from "../../engine/career/fmCareer";
 import type { FmStop } from "../../engine/career/fmCareer";
+import { go } from "../motion/screen";
 import { AdvanceController } from "./advanceController";
 import { atStop, parseFmHash, sameRoute, stopHref } from "./fmRoutes";
 import { mapName } from "./fmWeek";
@@ -151,7 +152,7 @@ export function useAdvanceController(
         else onPlay();
         return;
       case "LIVE":
-        location.hash = "carreira/partida";
+        go("#carreira/partida");
         return;
       case "ADVANCE":
         return ctl.start();

@@ -1,8 +1,9 @@
 import * as F from "../../engine/career/fmCareer";
 import { useI18n } from "../../i18n";
-import { causeText, TOPIC_NAME } from "../causeText";
+import { causeText, TOPIC_NAME, topicInText } from "../causeText";
 import { TallyPips } from "../MatchCauses";
-import { answerLabel, tagOf, VERDICT } from "./fmText";
+import { answerLabel, VERDICT } from "./fmText";
+import { weekOf } from "./prepText";
 
 type Props = { s: F.FmCareerState; set?: (n: F.FmCareerState) => void };
 
@@ -11,7 +12,7 @@ export default function FmWorkPlan({ s, set }: Props) {
   const { t } = useI18n();
   const plan = s.workPlan;
   if (!plan) return null;
-  const { topic, before, answer, mapId, playerId } = plan,
+  const { topic, before, after, answer, mapId, playerId } = plan,
     ready = F.isPlanReady(s, plan);
   return (
     <section className="fm-weekjob" aria-labelledby="fm-weekjob-title">
@@ -20,10 +21,12 @@ export default function FmWorkPlan({ s, set }: Props) {
         <b>{t(TOPIC_NAME[topic])}</b>
         <TallyPips {...before} />
       </p>
-      <p>{causeText({ topic, ...before })} {t("work.against", { tag: tagOf(s, plan.opponentId) })}</p>
+      <p>{causeText({ topic, ...before })} {t("work.against", { n: weekOf(plan.openedAbsWeek) })}</p>
       <p>
         {answerLabel(s, topic, answer, plan.schedule?.days ?? [], mapId, playerId)}
-        <small data-ready={ready || undefined}>{t(ready ? "work.ready" : "work.waiting")}</small>
+        <small data-ready={ready || undefined}>
+          {after ? t("work.testing", { n: after.total, need: F.MIN_TEST }) : t(ready ? "work.ready" : "work.waiting")}
+        </small>
       </p>
       {set && !s.liveMatch && <button className="fm-textlink" onClick={() => set(F.dropWorkPlan(s))}>{t("work.drop")}</button>}
     </section>
@@ -31,13 +34,13 @@ export default function FmWorkPlan({ s, set }: Props) {
 }
 
 /** O veredito, na partida que testou o trabalho: antes e depois na mesma escala. */
-export function WorkVerdict({ s, work }: { s: F.FmCareerState; work: F.FmWorkResult }) {
+export function WorkVerdict({ work }: { work: F.FmWorkResult }) {
   const { t } = useI18n();
   return (
     <section className="fm-verdict" data-verdict={work.verdict}>
-      <h3>{t("work.tested", { topic: t(TOPIC_NAME[work.topic]).toLocaleLowerCase() })}</h3>
+      <h3>{t("work.tested", { topic: topicInText(work.topic) })}</h3>
       <dl>
-        {([[t("work.before", { tag: tagOf(s, work.opponentId) }), work.before], [t("work.now"), work.after]] as const).map(([label, tally], i) => (
+        {([[t("work.before"), work.before], [t("work.now"), work.after]] as const).map(([label, tally], i) => (
           <div key={i}>
             <dt>{label}</dt>
             <dd>{tally.won}<small>/{tally.total}</small></dd>

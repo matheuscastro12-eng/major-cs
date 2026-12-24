@@ -48,8 +48,8 @@ describe("pré-jogo e relatório", () => {
       expect(first).toContain(t("fm.sim.skip"));
       const final = renderToStaticMarkup(<FmResultScreen s={s} id={m.id} />);
       expect(final).toContain(t("cup.playNext", { tag: getClubById(F.getDayContext(s).fixture!.opponentId, s.clubs)!.tag }));
-      // Com o evento encerrado, o relatório leva à coletiva.
-      const over = F.delegateRestOfWeek(s);
+      // Com o evento encerrado, o clássico leva à coletiva.
+      const over = F.delegateRestOfWeek(s.clubs.reduce((x, c) => F.shiftRivalry(x, c.id, 60, "teste"), s));
       expect(renderToStaticMarkup(<FmResultScreen s={over} id={over.matchHistory[0].id} />)).toContain("#carreira/inbox/");
       expect(final).toContain(score);
       expect(final).toContain(t("fm.sim.mvp"));

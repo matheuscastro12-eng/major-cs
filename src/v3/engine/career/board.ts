@@ -2,7 +2,7 @@
 // A confiança mora em state.board.confidence; aqui ficam as metas e o ultimato.
 import { SEASON_WEEKS } from '../../data/tournaments.ts';
 import type { Tournament } from '../../data/tournaments.ts';
-import { clamp, formatMoneyK } from '../career.ts';
+import { clamp, decimalText, formatMoneyK } from '../career.ts';
 import { absWeek, book, getUserClub, pushInbox, pushNews, shiftBoard, updateClub, updateUserPlayers, syncFinances } from './shared.ts';
 import type {
   BoardroomState, DismissalRisk, FmCareerState, FmLedgerCategory, FmMatchRecord, SponsorGoal, SponsorGoalKind,
@@ -62,14 +62,36 @@ const RANK_STEPS = [1, 3, 5, 8, 12, 15, 20, 25, 30, 35];
 const LAN_WINS = 8;
 const WINS = 12;
 
+/** Última semana absoluta do split. Quase no fim, vale a do próximo. */
+export function splitDeadline(state: Pick<FmCareerState, 'season' | 'week'>): number {
+  const split = splitOf(state.week);
+  const end = SPLIT_ENDS[split] - state.week < 3 ? split + 1 : split;
+  return (state.season - 1) * SEASON_WEEKS + (end < SPLIT_ENDS.length ? SPLIT_ENDS[end] : SEASON_WEEKS + SPLIT_ENDS[0]);
+}
+/** Unidade do bônus de meta, na medida do patrocínio. */
+export const goalBaseK = (state: FmCareerState) => Math.max(8, Math.round(getUserClub(state).monthlySponsorK * 0.4));
+
+/** Idade até a qual um titular conta como jovem para o conselho. */
+export const YOUNG_AGE = 21;
+const youngStarters = (state: FmCareerState) => getUserClub(state).players.filter((p) => p.isStarter && p.age <= YOUNG_AGE).length;
+
+/** Metas que contam a cada série e fecham ao bater o alvo. */
+const COUNTED: readonly SponsorGoalKind[] = ['VITORIAS', 'VITORIAS_LAN', 'TITULOS', 'JOVENS'];
+
+/** Meta que nasceu do que o técnico disse. Fica em goals[0]. */
+export function addPledgedGoal(state: FmCareerState, draft: Pick<SponsorGoal, 'kind' | 'target' | 'rewardK' | 'confidenceReward' | 'confidencePenalty' | 'deadlineAbsWeek' | 'arcId' | 'young'>): FmCareerState {
+  const { kind, target, young = 1 } = draft;
+  const label = kind === 'TITULOS' ? 'Levantar uma taça' : kind === 'JOVENS' ? `Jogar ${target} séries com ${young} de até ${YOUNG_AGE} anos no time` : `Vencer ${target} séries oficiais`;
+  const goal: SponsorGoal = { ...draft, id: `meta-${state.nextSerial}`, season: state.season, sponsor: 'Conselho do clube', label, progress: 0, samples: 0, status: 'ATIVA' };
+  return { ...state, nextSerial: state.nextSerial + 1, boardroom: { ...state.boardroom, goals: [goal, ...state.boardroom.goals].slice(0, GOAL_LIMIT) } };
+}
+
 /** Três metas por split, na medida do clube. */
 export function createSponsorGoals(state: FmCareerState): SponsorGoal[] {
   const club = getUserClub(state);
   const split = splitOf(state.week);
-  // Split quase no fim: a meta vale também para o próximo.
-  const end = SPLIT_ENDS[split] - state.week < 3 ? split + 1 : split;
-  const deadlineAbsWeek = (state.season - 1) * SEASON_WEEKS + (end < SPLIT_ENDS.length ? SPLIT_ENDS[end] : SEASON_WEEKS + SPLIT_ENDS[0]);
-  const baseK = Math.max(8, Math.round(club.monthlySponsorK * 0.4));
+  const deadlineAbsWeek = splitDeadline(state);
+  const baseK = goalBaseK(state);
   // Clube de base quase não pisa em arena: a meta dele é vencer onde joga.
   const winsKind: SponsorGoalKind = club.vrsRank <= 20 ? 'VITORIAS_LAN' : 'VITORIAS';
   const rankTarget = [...RANK_STEPS].reverse().find((r) => r < club.vrsRank) ?? 1;
@@ -82,7 +104,7 @@ export function createSponsorGoals(state: FmCareerState): SponsorGoal[] {
   return [
     { ...goal(0, 'TOP_VRS', rankTarget, rankTarget === 1 ? 'Chegar ao topo do VRS' : `Atingir o top ${rankTarget} do VRS`, 1.5), progress: club.vrsRank },
     winsKind === 'VITORIAS_LAN' ? goal(1, winsKind, LAN_WINS, `Vencer ${LAN_WINS} séries em LAN`, 1.2) : goal(1, winsKind, WINS, `Vencer ${WINS} séries oficiais`, 1.2),
-    goal(2, 'RATING_MEDIO', ratingTarget, `Manter o rating médio do time em ${ratingTarget.toFixed(2)} ou mais`, 1),
+    goal(2, 'RATING_MEDIO', ratingTarget, `Manter o rating médio do time em ${decimalText(ratingTarget)} ou mais`, 1),
   ];
 }
 
@@ -135,6 +157,8 @@ export function recordBoardMatch(state: FmCareerState, record: FmMatchRecord, to
   const goals = boardroom.goals.map((g): SponsorGoal => {
     if (g.status !== 'ATIVA') return g;
     if (g.kind === 'VITORIAS' || (g.kind === 'VITORIAS_LAN' && tournament.lan)) return { ...g, progress: g.progress + Number(won), samples: g.samples + 1 };
+    if (g.kind === 'TITULOS') return { ...g, progress: g.progress + Number(record.place?.[1] === 1), samples: g.samples + 1 };
+    if (g.kind === 'JOVENS') return { ...g, progress: g.progress + Number(youngStarters(state) >= (g.young ?? 1)), samples: g.samples + 1 };
     if (g.kind !== 'RATING_MEDIO') return g;
     return { ...g, samples: g.samples + 1, progress: Math.round(((g.progress * g.samples + teamRating) / (g.samples + 1)) * 1000) / 1000 };
   });
@@ -143,7 +167,7 @@ export function recordBoardMatch(state: FmCareerState, record: FmMatchRecord, to
     ...state, boardroom: { ...boardroom, goals, ultimatum: ultimatum && { ...ultimatum, wins: ultimatum.wins + Number(won) } },
   };
   for (const g of goals) {
-    if (g.status === 'ATIVA' && (g.kind === 'VITORIAS' || g.kind === 'VITORIAS_LAN') && g.progress >= g.target) next = closeGoal(next, g, true);
+    if (g.status === 'ATIVA' && COUNTED.includes(g.kind) && g.progress >= g.target) next = closeGoal(next, g, true);
   }
   next = checkRankGoals(next);
   const saved = next.boardroom.ultimatum;
@@ -167,7 +191,7 @@ export function advanceBoardWeek(state: FmCareerState): FmCareerState {
   }
   if (isSplitStart(state.week)) {
     // Meta que atravessa o split continua valendo: só entram as que faltam.
-    const running = next.boardroom.goals.filter((g) => g.status === 'ATIVA').map((g) => g.kind);
+    const running = next.boardroom.goals.filter((g) => g.status === 'ATIVA' && !g.arcId).map((g) => g.kind);
     const fresh = createSponsorGoals(next).filter((g) => !running.includes(g.kind));
     const ids = new Set(fresh.map((g) => g.id));
     next = { ...next, boardroom: { ...next.boardroom, goals: [...fresh, ...next.boardroom.goals.filter((g) => !ids.has(g.id))].slice(0, GOAL_LIMIT) } };

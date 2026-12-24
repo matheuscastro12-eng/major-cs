@@ -3,11 +3,10 @@ import * as F from "../../engine/career/fmCareer";
 import type { RealPlayer } from "../../data/realTeams";
 import Portrait from "../PlayerJerseyPortrait";
 import { fmHref } from "./fmRoutes";
+import { decimal } from "./fmWeek";
 import type { FmWeek } from "./fmWeek";
 import { ROLE } from "./roles";
 
-/** Cansaço que já pesa na mira. */
-const TIRED = 65;
 const byRole = (list: RealPlayer[]) =>
   (["IGL", "AWP", "ENTRY", "LURKER", "ANCHOR"] as const).flatMap((role) => list.filter((p) => p.role === role));
 const average = (list: RealPlayer[]) => Math.round(list.reduce((sum, p) => sum + p.overall, 0) / Math.max(1, list.length));
@@ -31,7 +30,7 @@ export default function FmFaceOff({ s, w }: { s: F.FmCareerState; w: FmWeek }) {
               <Portrait nick={p.nick} playerId={p.id} displayClubId={w.club.id} clubs={s.clubs} size="sm" />
               <span className="fm-face-who">
                 <a href={fmHref("elenco", p.id)}>{p.nick}</a>
-                <small data-high={p.fatigue > TIRED || undefined}>{t("roster.fadiga")} {Math.round(p.fatigue)}</small>
+                <small data-high={p.fatigue > F.TIRED || undefined}>{t("roster.fadiga")} {Math.round(p.fatigue)}</small>
               </span>
               <b data-lead={(foe && p.overall > foe.overall) || undefined} aria-label={t("fm.pre.overallOf", { nick: p.nick })}>{p.overall}</b>
               <span className="fm-face-role">{td(ROLE[p.role])}</span>
@@ -40,7 +39,7 @@ export default function FmFaceOff({ s, w }: { s: F.FmCareerState; w: FmWeek }) {
                   <b data-lead={foe.overall > p.overall || undefined} aria-label={t("fm.pre.overallOf", { nick: foe.nick })}>{foe.overall}</b>
                   <span className="fm-face-who">
                     <strong>{foe.nick}</strong>
-                    <small>HLTV {foe.stats.rating.toFixed(2)}</small>
+                    <small>HLTV {decimal(foe.stats.rating, 2)}</small>
                   </span>
                   <Portrait nick={foe.nick} playerId={foe.id} displayClubId={rival.id} clubs={s.clubs} size="sm" />
                 </>

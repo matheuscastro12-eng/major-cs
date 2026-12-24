@@ -4,6 +4,7 @@ import * as F from "../../engine/career/fmCareer";
 import type { DecisionChoice, FmStop } from "../../engine/career/fmCareer";
 import { Effects } from "./Effects";
 import { goTo } from "./fmRoutes";
+import PrepReceipts from "./PrepReceipts";
 import { boardFixText, choiceLabel, dayFull, dayShort, effectRows, outcomeText, stopDetail, stopTitle } from "./fmText";
 
 type Props = {
@@ -74,6 +75,7 @@ export default function FmDecisionFocus({ s, set, stops, stop, halted }: Props) 
           {stopTitle(s, stop)}
         </h2>
         <p>{stopDetail(s, stop)}</p>
+        {ref?.kind === "REVIEW" && <PrepReceipts s={s} list={F.weekReceipts(s)} week />}
       </div>
       <div className="fm-choices">
         {stop.kind === "LINEUP" && (

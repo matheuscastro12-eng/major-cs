@@ -3,7 +3,9 @@ import type { RealPlayer } from '../../../data/realTeams.ts';
 import type { PlayerRole } from '../../../types.ts';
 import { ATTR, clamp, formatMoneyK } from '../../career.ts';
 import { absWeek, brokenPromises, getUserClub, mean, pushInbox, pushNews, shiftChemistry, startersOf, updateUserPlayers } from '../shared.ts';
+import { shiftBonds } from '../story/people.ts';
 import type { FmCareerState, InboxLink } from '../types.ts';
+import { getDiary } from '../diary.ts';
 import { getPersonalityTraits } from './scouting.ts';
 import { getDepth, hash01, majorKey, pct, round1, withDepth } from './state.ts';
 import type {
@@ -182,7 +184,14 @@ export const PROMISE_CATALOG: Record<PlayerPromiseKind, PromiseSpec> = {
   TREINO_INDIVIDUAL: { label: 'Treino individual', weeks: 4, hope: 4 },
   AUMENTO_SALARIAL: { label: 'Aumento de salário', weeks: 6, hope: 5 },
   SEM_BANCO: { label: 'Não ir para o banco', weeks: 6, hope: 6 },
+  CHAMADA_LIVRE: { label: 'Chamada com o capitão', weeks: 6, hope: 0 },
+  RENOVAR: { label: 'Renovar o contrato', weeks: 3, hope: 0 },
+  LIBERAR: { label: 'Liberar se vier proposta boa', weeks: 12, hope: 0 },
+  VOLTA: { label: 'Voltar ao time titular', weeks: 4, hope: 0 },
+  FOLGA: { label: 'Dias de folga na agenda', weeks: 3, hope: 0 },
 };
+/** As que o técnico faz por conta própria. As outras nascem numa conversa. */
+export const OPEN_PROMISES = ['TITULAR_AWP', 'TITULAR_FIXO', 'VAGA_MAJOR', 'TREINO_INDIVIDUAL', 'AUMENTO_SALARIAL', 'SEM_BANCO'] as const satisfies readonly PlayerPromiseKind[];
 const MAX_PROMISES_PER_PLAYER = 2;
 /** Parte das semanas em que o titular prometido precisa jogar. */
 const STARTER_SHARE = 0.7;
@@ -192,11 +201,86 @@ const INDIVIDUAL_SESSIONS = 3;
 /** Vagas e campanhas de Major do save, únicas entre temporadas. */
 const spotKeys = (state: FmCareerState) => [majorKey(state), state.majorSpot && `${state.season}-${state.majorSpot}`].filter((k): k is string => !!k);
 const hasNewSpot = (state: FmCareerState, baseline: string | null) => spotKeys(state).some((k) => !(baseline ?? '').split('|').includes(k));
+/** Vaga na mão, com a campanha ainda por começar. Depois da queda a vaga continua no save, mas já foi gasta. */
+export const hasMajorSpot = (state: FmCareerState) => !!state.majorSpot && state.majorRun?.cycle !== state.majorSpot;
 /** Vaga na mão ou campanha viva: prometer o Major agora não vale nada. */
-const isAtMajor = (state: FmCareerState) => (state.majorSpot !== null && state.majorRun?.cycle !== state.majorSpot) || state.majorRun?.eliminated === false;
+export const isAtMajor = (state: FmCareerState) => hasMajorSpot(state) || state.majorRun?.eliminated === false;
 
 export const activePromises = (state: FmCareerState, playerId?: string) =>
   getDepth(state).promises.filter((p) => p.status === 'ATIVA' && (!playerId || p.playerId === playerId));
+
+/** Semanas de titular que o prazo pede. */
+export const starterWeeks = (weeks: number) => Math.ceil(weeks * STARTER_SHARE);
+const targetOf = (player: RealPlayer, kind: PlayerPromiseKind, weeks: number): number => ({
+  TITULAR_AWP: starterWeeks(weeks), TITULAR_FIXO: starterWeeks(weeks), SEM_BANCO: weeks, VAGA_MAJOR: 1,
+  TREINO_INDIVIDUAL: Math.min(weeks, INDIVIDUAL_SESSIONS), AUMENTO_SALARIAL: Math.max(player.salaryK + 1, Math.ceil(player.salaryK * RAISE)),
+  CHAMADA_LIVRE: 2, RENOVAR: 1, LIBERAR: 1, VOLTA: 1, FOLGA: 2,
+}[kind]);
+
+function addPromise(state: FmCareerState, player: RealPlayer, kind: PlayerPromiseKind, weeks: number, target: number, arcId?: string): FmCareerState {
+  const now = absWeek(state);
+  const promise: PlayerPromise = {
+    id: `promessa-${state.nextSerial}`, playerId: player.id, playerNick: player.nick, kind, madeAbsWeek: now, weeks, deadlineAbsWeek: now + weeks - (kind === 'FOLGA' ? 0 : 1), target,
+    progress: kind === 'AUMENTO_SALARIAL' ? player.salaryK : 0, evaluatedWeeks: 0, baselineSpot: spotKeys(state).join('|') || null, status: 'ATIVA', closedAbsWeek: null,
+    ...(arcId && { arcId }),
+  };
+  return withDepth({ ...state, nextSerial: state.nextSerial + 1 }, { promises: [promise, ...getDepth(state).promises].slice(0, 40) });
+}
+
+const cancel = (state: FmCareerState, gone: (p: PlayerPromise) => boolean): FmCareerState => withDepth(state, {
+  promises: getDepth(state).promises.map((p) => (p.status === 'ATIVA' && gone(p) ? { ...p, status: 'CANCELADA' as const, closedAbsWeek: absWeek(state) } : p)),
+});
+
+/** Promessa dita numa conversa: fica no lugar da igual que já corria e não conta no limite de duas. O id é o da promessa em promises[0]. */
+export function pledge(state: FmCareerState, playerId: string, kind: PlayerPromiseKind, weeks: number, arcId: string, target?: number): FmCareerState {
+  const player = getUserClub(state).players.find((p) => p.id === playerId);
+  if (!player) return state;
+  const old = activePromises(state, playerId).find((p) => p.kind === kind);
+  const next = addPromise(cancel(state, (p) => p.playerId === playerId && p.kind === kind), player, kind, weeks, target ?? targetOf(player, kind, weeks), arcId);
+  const { riders, promises: [made] } = getDepth(next);
+  const rider = riders[playerId];
+  // Estava no contrato: o aumento por quebra passa a valer para a palavra nova.
+  return old && rider?.promiseId === old.id ? withDepth(next, { riders: { ...riders, [playerId]: { ...rider, promiseId: made.id } } }) : next;
+}
+
+/** O que o técnico garantiu e desfez na mesma conversa: conta como palavra quebrada, com tudo que ela custa. */
+export function breakWord(state: FmCareerState, playerId: string, kind: PlayerPromiseKind, arcId: string): FmCareerState {
+  const next = pledge(state, playerId, kind, 1, arcId);
+  return next === state ? state : closeNow(next, getDepth(next).promises[0].id, 'QUEBRADA');
+}
+
+/** Fecha uma promessa antes do prazo. */
+function closeNow(state: FmCareerState, id: string, status: 'CUMPRIDA' | 'QUEBRADA'): FmCareerState {
+  const promise = getDepth(state).promises.find((p) => p.id === id);
+  if (promise?.status !== 'ATIVA') return state;
+  const closed: PlayerPromise = { ...promise, status, closedAbsWeek: absWeek(state) };
+  return closePromise(withDepth(state, { promises: getDepth(state).promises.map((p) => (p.id === id ? closed : p)) }), closed, status);
+}
+
+export { benchCalls } from '../../calls.ts';
+/** O combinado mais apertado de chamar pouco, com quem ele foi feito. */
+export function callPledge(state: FmCareerState): { nick: string; limit: number } | undefined {
+  const [tight] = activePromises(state).filter((p) => p.kind === 'CHAMADA_LIVRE').sort((a, b) => a.target - b.target);
+  const nick = tight && getUserClub(state).players.find((p) => p.id === tight.playerId)?.nick;
+  return nick ? { nick, limit: tight.target } : undefined;
+}
+/** Chamadas que saíram do banco num mapa. Passar do combinado quebra a promessa na hora. */
+export function creditBenchCalls(state: FmCareerState, calls: number): FmCareerState {
+  const watched = activePromises(state).filter((p) => p.kind === 'CHAMADA_LIVRE');
+  if (!watched.length) return state;
+  const ids = new Set(watched.map((p) => p.id));
+  const next = withDepth(state, { promises: getDepth(state).promises.map((p) => (ids.has(p.id) ? { ...p, progress: Math.max(p.progress, calls) } : p)) });
+  return watched.filter((p) => calls > p.target).reduce((s, p) => closeNow(s, p.id, 'QUEBRADA'), next);
+}
+
+/** Parte da multa a partir da qual a proposta conta como boa para quem ouviu "se vier, eu libero". */
+const GOOD_OFFER = 0.95;
+/** Proposta boa recusada por quem tinha prometido liberar. */
+export function refuseOffer(state: FmCareerState, playerId: string, priceK: number): FmCareerState {
+  const player = getUserClub(state).players.find((p) => p.id === playerId);
+  const open = activePromises(state, playerId).find((p) => p.kind === 'LIBERAR');
+  return player && open && priceK >= player.buyoutK * GOOD_OFFER ? closeNow(state, open.id, 'QUEBRADA') : state;
+}
 
 /**
  * Promete algo a um jogador do elenco, com prazo em semanas (2..26). Uma do mesmo tipo por vez e duas por jogador.
@@ -208,16 +292,9 @@ export function makePlayerPromise(
   const player = getUserClub(state).players.find((p) => p.id === playerId);
   const open = activePromises(state, playerId);
   if (!player || !PROMISE_CATALOG[kind] || !Number.isInteger(weeks) || weeks < 2 || weeks > 26) return state;
-  if (open.length >= MAX_PROMISES_PER_PLAYER || open.some((p) => p.kind === kind)) return state;
+  if (open.filter((p) => !p.arcId).length >= MAX_PROMISES_PER_PLAYER || open.some((p) => p.kind === kind)) return state;
   if ((kind === 'TITULAR_AWP' && player.role !== 'AWP') || (kind === 'SEM_BANCO' && !player.isStarter) || (kind === 'VAGA_MAJOR' && isAtMajor(state))) return state;
-  const now = absWeek(state);
-  const target = { TITULAR_AWP: Math.ceil(weeks * STARTER_SHARE), TITULAR_FIXO: Math.ceil(weeks * STARTER_SHARE), SEM_BANCO: weeks, VAGA_MAJOR: 1,
-    TREINO_INDIVIDUAL: Math.min(weeks, INDIVIDUAL_SESSIONS), AUMENTO_SALARIAL: Math.max(player.salaryK + 1, Math.ceil(player.salaryK * RAISE)) }[kind];
-  const promise: PlayerPromise = {
-    id: `promessa-${state.nextSerial}`, playerId, playerNick: player.nick, kind, madeAbsWeek: now, weeks, deadlineAbsWeek: now + weeks - 1, target,
-    progress: kind === 'AUMENTO_SALARIAL' ? player.salaryK : 0, evaluatedWeeks: 0, baselineSpot: spotKeys(state).join('|') || null, status: 'ATIVA', closedAbsWeek: null,
-  };
-  const next = withDepth({ ...state, nextSerial: state.nextSerial + 1 }, { promises: [promise, ...getDepth(state).promises].slice(0, 40) });
+  const next = addPromise(state, player, kind, weeks, targetOf(player, kind, weeks));
   // Quem já foi enganado se anima pela metade a cada promessa quebrada.
   const trust = 2 ** -brokenPromises(state, playerId);
   return updateUserPlayers(next, (p) => (p.id === playerId ? { ...p, morale: pct(p.morale + Math.round(hope * trust)) } : p));
@@ -238,7 +315,8 @@ export function creditIndividualTraining(state: FmCareerState, playerId: string)
   });
 }
 
-const BROKEN_MORALE = -18;
+/** O que a promessa fechada faz com quem ouviu. Na relação com o técnico, quebrar pesa mais que o dobro de cumprir. */
+export const PROMISE_TOLL = { CUMPRIDA: { bond: 10, morale: 8 }, QUEBRADA: { bond: -24, morale: -18 } } as const;
 /** O que o resto do vestiário sente, por posição de quem foi enganado. */
 const RIPPLE: Record<SquadRank, { morale: number; chemistry: number }> = {
   LIDER: { morale: -7, chemistry: -8 }, VETERANO: { morale: -5, chemistry: -6 }, TITULAR: { morale: -3, chemistry: -4 }, NOVATO: { morale: -2, chemistry: -2 },
@@ -246,8 +324,9 @@ const RIPPLE: Record<SquadRank, { morale: number; chemistry: number }> = {
 
 function closePromise(state: FmCareerState, promise: PlayerPromise, status: 'CUMPRIDA' | 'QUEBRADA'): FmCareerState {
   const { label } = PROMISE_CATALOG[promise.kind];
+  const toll = PROMISE_TOLL[status];
   if (status === 'CUMPRIDA') {
-    const happy = updateUserPlayers(state, (p) => (p.id === promise.playerId ? { ...p, morale: pct(p.morale + 8) } : p));
+    const happy = shiftBonds(updateUserPlayers(state, (p) => (p.id === promise.playerId ? { ...p, morale: pct(p.morale + toll.morale) } : p)), { [promise.playerId]: toll.bond });
     return pushNews(shiftChemistry(happy, 2), {
       category: 'Equipe', title: `Promessa cumprida: ${promise.playerNick}`, body: `${label}. O vestiário viu que a palavra vale.`,
     });
@@ -256,27 +335,35 @@ function closePromise(state: FmCareerState, promise: PlayerPromise, status: 'CUM
   const friends = getSocialGroups(state).find((g) => g.memberIds.includes(promise.playerId))?.memberIds ?? [];
   const ripple = RIPPLE[rank];
   let next = updateUserPlayers(state, (p) => ({
-    ...p, morale: pct(p.morale + (p.id === promise.playerId ? BROKEN_MORALE : ripple.morale + (friends.includes(p.id) ? -3 : 0))),
+    ...p, morale: pct(p.morale + (p.id === promise.playerId ? toll.morale : ripple.morale + (friends.includes(p.id) ? -3 : 0))),
   }));
-  next = shiftChemistry(next, ripple.chemistry);
+  next = shiftBonds(shiftChemistry(next, ripple.chemistry), { [promise.playerId]: toll.bond, ...Object.fromEntries(friends.filter((id) => id !== promise.playerId).map((id) => [id, -4])) });
+  // Promessa de conversa: a carta que cobra vem da história, com a frase que foi dita.
+  if (promise.arcId) return next;
   return pushInbox(next, {
     from: 'JOGADOR', senderName: promise.playerNick, playerId: promise.playerId, subject: 'Você não cumpriu', link: 'ELENCO', choices: [],
     body: `${label}: foi isso que combinamos.${rank === 'LIDER' || rank === 'VETERANO' ? ' O grupo todo está comentando.' : ' Não esqueço.'}`,
   });
 }
 
+/** Estas se cumprem não fazendo: não há o que lembrar. */
+const NEVER_LATE = new Set<PlayerPromiseKind>(['SEM_BANCO', 'CHAMADA_LIVRE', 'LIBERAR', 'FOLGA']);
 /** Prazo no fim e nada feito? Quem prometeu presença só ouve quando já não pode faltar mais nenhuma semana. */
 function isRunningOut(promise: PlayerPromise, left: number): boolean {
-  if (promise.reminded || promise.kind === 'SEM_BANCO') return false;
+  if (promise.reminded || NEVER_LATE.has(promise.kind)) return false;
   return promise.kind === 'TITULAR_AWP' || promise.kind === 'TITULAR_FIXO' ? promise.progress + left === promise.target : left <= 2 && promise.progress < promise.target;
 }
 const REMIND_LINK: Record<PlayerPromiseKind, InboxLink> = {
   TITULAR_AWP: 'ELENCO', TITULAR_FIXO: 'ELENCO', SEM_BANCO: 'ELENCO', AUMENTO_SALARIAL: 'ELENCO', TREINO_INDIVIDUAL: 'AGENDA', VAGA_MAJOR: 'CALENDARIO',
+  CHAMADA_LIVRE: 'TATICA', RENOVAR: 'ELENCO', LIBERAR: 'MERCADO', VOLTA: 'ELENCO', FOLGA: 'AGENDA',
 };
 const remind = (state: FmCareerState, promise: PlayerPromise): FmCareerState => pushInbox(state, {
   from: 'JOGADOR', senderName: promise.playerNick, playerId: promise.playerId, subject: 'Lembra do que combinamos?', link: REMIND_LINK[promise.kind], choices: [],
   body: `${PROMISE_CATALOG[promise.kind].label}. O prazo está acabando, e eu continuo esperando.`,
 });
+
+const renewedSince = (state: FmCareerState, playerId: string, week: number) =>
+  state.negotiations.some((n) => n.kind === 'RENOVACAO' && n.status === 'ACEITA' && n.playerId === playerId && absWeek(n) >= week);
 
 /** Fecha a conta da semana: soma progresso, cobra, cumpre ou quebra. Uma vez por semana, antes de virar. */
 export function evaluatePromisesWeekly(state: FmCareerState): FmCareerState {
@@ -302,9 +389,25 @@ export function evaluatePromisesWeekly(state: FmCareerState): FmCareerState {
       progress += Number(player.isStarter);
       broken = !player.isStarter;
       done = !broken && last;
+    } else if (promise.kind === 'CHAMADA_LIVRE' || promise.kind === 'LIBERAR') {
+      // Quebram na hora, em creditBenchCalls e refuseOffer. Aqui só o prazo.
+      broken = false;
+      done = last;
+    } else if (promise.kind === 'FOLGA') {
+      // Vale da semana seguinte em diante: na da conversa, os treinos já podem ter passado.
+      const week = getDiary(state).weekTraining;
+      progress = week?.weekAbs === now ? week.applied.filter((b) => b.kind === 'DESCANSO').length : promise.target;
+      broken = now > promise.madeAbsWeek && progress < promise.target;
+      done = !broken && last;
+    } else if (promise.kind === 'VOLTA') {
+      // Na primeira semana ele precisa ter parado de verdade.
+      progress = Number(player.isStarter);
+      broken = evaluatedWeeks === 1 ? player.isStarter : last && !player.isStarter;
+      done = evaluatedWeeks > 1 && player.isStarter;
     } else {
       if (promise.kind === 'AUMENTO_SALARIAL') progress = player.salaryK;
       if (promise.kind === 'VAGA_MAJOR') progress = Number(hasNewSpot(state, promise.baselineSpot));
+      if (promise.kind === 'RENOVAR') progress = Number(renewedSince(state, player.id, promise.madeAbsWeek));
       done = progress >= promise.target;
       broken = !done && last;
     }
@@ -317,7 +420,8 @@ export function evaluatePromisesWeekly(state: FmCareerState): FmCareerState {
     }
     return updated;
   });
-  return closed.reduce((s, [promise, status]) => closePromise(s, promise, status), late.reduce(remind, withDepth(state, { promises })));
+  // Quem prometeu numa conversa é cobrado pela história dela, com a frase dita.
+  return closed.reduce((s, [promise, status]) => closePromise(s, promise, status), late.filter((p) => !p.arcId).reduce(remind, withDepth(state, { promises })));
 }
 
 /** Frase do que falta, para a tela. */
@@ -325,7 +429,7 @@ export function describePromise(promise: PlayerPromise): string {
   const { label } = PROMISE_CATALOG[promise.kind];
   switch (promise.kind) {
     case 'AUMENTO_SALARIAL': return `${label}: de ${formatMoneyK(promise.progress)} para ${formatMoneyK(promise.target)} por mês`;
-    case 'VAGA_MAJOR': return label;
+    case 'VAGA_MAJOR': case 'RENOVAR': case 'LIBERAR': case 'VOLTA': case 'CHAMADA_LIVRE': case 'FOLGA': return label;
     case 'TREINO_INDIVIDUAL': return `${label}: ${promise.progress} de ${promise.target} sessões`;
     default: return `${label}: ${promise.progress} de ${promise.target} semanas`;
   }

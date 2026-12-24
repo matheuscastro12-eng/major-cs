@@ -1,14 +1,16 @@
-import { useI18n, td, tk } from "../../i18n";
+import { useI18n, td, tk, formatNumber } from "../../i18n";
+import { keys } from "./fmText";
+import { moneyK } from "./fmWeek";
 import { useState } from "react";
 import * as F from "../../engine/career/fmCareer";
 import type { RealPlayer } from "../../data/realTeams";
 import Portrait from "../PlayerJerseyPortrait";
+import { Ledger, People } from "./story/People";
 import "./depth.css";
 export type Props = {
   s: F.FmCareerState;
   set: (next: F.FmCareerState) => void;
 };
-export const keys = <T extends object>(o: T) => Object.keys(o) as (keyof T)[];
 export function Meter({
   label,
   value,
@@ -80,7 +82,7 @@ export function Report({ s, set, p }: { p: RealPlayer } & Props) {
               F.getUserClub(s).balanceK < F.PLAYER_SCOUT_COST_K
             }
             onClick={() => set(F.assignScoutToPlayer(s, p.id))}
-          >{t("depth.observarJogadorK", { playerScoutCostK: F.PLAYER_SCOUT_COST_K })}</button>
+          >{t("depth.observarJogadorK", { playerScoutCostK: moneyK(F.PLAYER_SCOUT_COST_K) })}</button>
         )
       )}
     </div>
@@ -129,7 +131,7 @@ export function ScoutingPanel({ s, set }: Props) {
               F.getUserClub(s).balanceK < spec.costK
             }
             onClick={() => set(F.startCircuitScouting(s, c))}
-          >{t("depth.enviarSemK", { weeks: spec.weeks, costK: spec.costK })}</button>
+          >{t("depth.enviarSemK", { weeks: spec.weeks, costK: moneyK(spec.costK) })}</button>
         </div>
         {scouts.map((m) => (
           <div className="drow" key={m.id}>
@@ -170,28 +172,19 @@ export function LockerRoomPanel({ s, set, focusId = "" }: Props & { focusId?: st
     player = (id: string) => team.find((p) => p.id === id),
     nick = (id: string) => player(id)?.nick,
     [id, choose] = useState(team.some((p) => p.id === focusId) ? focusId : team[0]?.id),
-    [kind, pick] = useState<keyof typeof F.PROMISE_CATALOG>("TITULAR_FIXO"),
+    [kind, pick] = useState<(typeof F.OPEN_PROMISES)[number]>("TITULAR_FIXO"),
     active = r.promises.filter((p) => p.status === "ATIVA"),
     closed = r.promises.filter((p) => p.status === "CUMPRIDA" || p.status === "QUEBRADA").slice(0, 6),
     broken = F.brokenPromises(s, id);
   return (
     <div className="depth">
       <h1>{t("depth.vestiario", { mood: td(r.mood) })}</h1>
+      <div className="st-room">
+        <People s={s} focusId={focusId} />
+        <Ledger s={s} />
+      </div>
       <div className="dgrid">
         <section>
-          <h2>{t("depth.hierarquia", { languageLabel: td(F.LANGUAGE_LABEL[r.teamLanguage]) })}</h2>
-          {r.members.map((m) => (
-            <div className="drow" key={m.playerId} data-decide={m.playerId === focusId || undefined}>
-              <Portrait nick={m.nick} displayClubId={s.userClubId} size="sm" />
-              <div>
-                <b>{m.nick}</b> · {player(m.playerId)?.role}
-                <br />{t("depth.moral", { rank: td(m.rank), morale: m.morale })}</div>
-              <Meter
-                label={td(F.LANGUAGE_LABEL[m.nativeLanguage])}
-                value={m.languageAdaptation}
-              />
-            </div>
-          ))}
           <h2>{t("depth.gruposSociais")}</h2>
           {!r.groups.length && t("depth.semGruposFormados")}
           {r.groups.map((g) => (
@@ -199,6 +192,18 @@ export function LockerRoomPanel({ s, set, focusId = "" }: Props & { focusId?: st
               <b>{td(g.label)}</b> · {g.memberIds.map(nick).join(", ")} ·{" "}
               {g.affinity}%
             </p>
+          ))}
+          <h2>{t("depth.duplasBonusEmPP")}</h2>
+          {r.pairs.map((p) => (
+            <div className="drow" key={p.aId + p.bId}>
+              <b>
+                {nick(p.aId)} × {nick(p.bId)}
+              </b>
+              <span>
+                {td(p.label)} · {p.affinity}%
+              </span>
+              <small>{t("depth.tradeFlash", { tradeKillBonus: formatNumber(p.tradeKillBonus), flashAssistBonus: formatNumber(p.flashAssistBonus) })}</small>
+            </div>
           ))}
         </section>
         <section>
@@ -220,7 +225,7 @@ export function LockerRoomPanel({ s, set, focusId = "" }: Props & { focusId?: st
               value={kind}
               onChange={(e) => pick(e.target.value as typeof kind)}
             >
-              {keys(F.PROMISE_CATALOG).map((k) => (
+              {F.OPEN_PROMISES.map((k) => (
                 <option key={k} value={k}>
                   {td(F.PROMISE_CATALOG[k].label)}
                 </option>
@@ -232,15 +237,6 @@ export function LockerRoomPanel({ s, set, focusId = "" }: Props & { focusId?: st
             >{t("depth.prometerSem", { weeks: F.PROMISE_CATALOG[kind].weeks })}</button>
           </div>
           {broken > 0 && <p className="bad">{t("depth.lowTrust", { nick: nick(id) ?? "", count: broken })}</p>}
-          {active.map((p) => (
-            <div key={p.id}>
-              <b>{p.playerNick}</b> · {td(F.describePromise(p))}
-              <Meter
-                label={t("depth.nSem", { weeks: p.deadlineAbsWeek - F.absWeek(s) + 1 })}
-                value={F.promiseProgressPct(p)}
-              />
-            </div>
-          ))}
           {closed.length > 0 && (
             <ul className="promise-log" aria-label={t("depth.promiseLog")}>
               {closed.map((p) => (
@@ -250,18 +246,6 @@ export function LockerRoomPanel({ s, set, focusId = "" }: Props & { focusId?: st
               ))}
             </ul>
           )}
-          <h2>{t("depth.duplasBonusEmPP")}</h2>
-          {r.pairs.map((p) => (
-            <div className="drow" key={p.aId + p.bId}>
-              <b>
-                {nick(p.aId)} × {nick(p.bId)}
-              </b>
-              <span>
-                {td(p.label)} · {p.affinity}%
-              </span>
-              <small>{t("depth.tradeFlash", { tradeKillBonus: p.tradeKillBonus, flashAssistBonus: p.flashAssistBonus })}</small>
-            </div>
-          ))}
         </section>
       </div>
     </div>

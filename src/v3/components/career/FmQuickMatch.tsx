@@ -20,6 +20,7 @@ import SeriesMaps from "./SeriesMaps";
 import { mapsOf } from "./bracket";
 import type { VenueContext } from "../../types";
 import { WorkVerdict } from "./FmWorkPlan";
+import PrepReceipts from "./PrepReceipts";
 
 type Match = { s: F.FmCareerState; m: F.FmMatchRecord };
 type Report = Match & { report: F.FmQuickMatch };
@@ -173,7 +174,8 @@ export default function FmQuickMatch({ s, m, report, close }: Report & { close?:
   const maps = report.maps ?? [{ mapId: m.mapId, rounds: report.rounds, reasons: report.reasons }],
     ends = maps.map((_, i) => maps.slice(0, i + 1).reduce((sum, x) => sum + x.rounds.length, 0)),
     total = ends[ends.length - 1],
-    [count, reveal] = useState(close ? 0 : total),
+    // O que já foi jogado ao vivo não passa de novo: o relógio começa no primeiro mapa do assistente.
+    [count, reveal] = useState(close ? ends[(m.maps ?? []).findIndex((x) => !x.playedLive) - 1] ?? 0 : total),
     [speed, setSpeed] = useState(1),
     [paused, pause] = useState(false),
     [picked, pick] = useState(maps.length - 1),
@@ -256,8 +258,9 @@ export default function FmQuickMatch({ s, m, report, close }: Report & { close?:
             lines: report.lines.map((l) => ({ ...l, id: l.playerId })),
           }} />
         )}
+        {done && <PrepReceipts s={s} list={m.prep} />}
         {done && <MatchCauses tallies={m.tallies ?? null} won={m.result === "V"} />}
-        {done && m.work && <WorkVerdict s={s} work={m.work} />}
+        {done && m.work && <WorkVerdict work={m.work} />}
         <small>{t(map.reasons ? "finale.rounds" : "fm.sim.timeline")}</small>
         <Timeline rounds={rounds} tags={tags} />
         {done && <MatchEffects s={s} m={m} report={report} />}

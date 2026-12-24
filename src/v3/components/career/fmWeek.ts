@@ -1,4 +1,3 @@
-import { t, formatNumber } from "../../i18n";
 // Situação da semana do Manager: um retrato puro do save, compartilhado pela barra, início e tática.
 import * as F from "../../engine/career/fmCareer";
 import { ACTIVE_DUTY_MAPS } from "../../data/maps";
@@ -7,6 +6,7 @@ import {
   VENUE_THEMES,
 } from "../../data/tournaments";
 import type { MapId } from "../../types";
+export { formatDecimal as decimal, formatMoneyK as moneyK } from "../../i18n";
 
 export const mapName = (id: string) =>
   ACTIVE_DUTY_MAPS.find((m) => m.id === id)?.displayName ?? id;
@@ -61,16 +61,3 @@ export function fmWeek(s: F.FmCareerState) {
   };
 }
 export type FmWeek = ReturnType<typeof fmWeek>;
-
-/** Valores do save vêm em mil dólares: "US$ 4,35 mi" ou "US$ 45 mil". */
-export const moneyK = (k: number) =>
-  Math.abs(k) >= 1000
-    ? t("career.usMi", { value: formatNumber(k / 1000, { maximumFractionDigits: 2 }) })
-    : t("career.usMil2", { value: formatNumber(Math.round(k)) });
-
-/** Número com casas fixas no formato daqui: 1.18 → "1,18". */
-export const decimal = (n: number, digits: number) =>
-  formatNumber(n, {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  });

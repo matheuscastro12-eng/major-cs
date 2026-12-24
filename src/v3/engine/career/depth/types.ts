@@ -1,6 +1,7 @@
 // Contrato dos seis sistemas de profundidade da carreira. Tudo mora em FmCareerState.depth e passa por JSON.
 import type { CtSetup, TrSetup, MapId, Side } from '../../../types.ts';
 import type { MapZone, StaffRole } from '../types.ts';
+import type { SaidLine, StoryArc, StoryEffect } from '../story/types.ts';
 
 // ─── 1. Olheiros ─────────────────────────────────────────────────────────────
 
@@ -57,7 +58,9 @@ export type SquadRank = 'LIDER' | 'VETERANO' | 'TITULAR' | 'NOVATO';
 export type LanguageCode = 'pt' | 'es' | 'en' | 'ru' | 'fr' | 'de' | 'da' | 'sv' | 'pl' | 'tr' | 'zh' | 'mn' | 'ar' | 'outra';
 
 export type PlayerPromiseKind =
-  | 'TITULAR_AWP' | 'TITULAR_FIXO' | 'VAGA_MAJOR' | 'TREINO_INDIVIDUAL' | 'AUMENTO_SALARIAL' | 'SEM_BANCO';
+  | 'TITULAR_AWP' | 'TITULAR_FIXO' | 'VAGA_MAJOR' | 'TREINO_INDIVIDUAL' | 'AUMENTO_SALARIAL' | 'SEM_BANCO'
+  /** Só nascem numa conversa: teto de chamadas do banco por mapa, renovar, liberar se vier proposta boa, voltar ao time e dias de folga. */
+  | 'CHAMADA_LIVRE' | 'RENOVAR' | 'LIBERAR' | 'VOLTA' | 'FOLGA';
 export type PlayerPromiseStatus = 'ATIVA' | 'CUMPRIDA' | 'QUEBRADA' /** O jogador saiu do clube. */ | 'CANCELADA';
 
 export interface PlayerPromise {
@@ -80,6 +83,8 @@ export interface PlayerPromise {
   baselineSpot: string | null;
   status: PlayerPromiseStatus;
   closedAbsWeek: number | null;
+  /** História que cobra esta promessa: quem fecha a conta é ela. */
+  arcId?: string;
 }
 
 export interface PairChemistry {
@@ -167,14 +172,9 @@ export interface AntiStratPlan {
   strengths: string[];
   /** O que dá para explorar. */
   tendencies: string[];
-  /** Pontos percentuais por round em cada lado. */
-  bonusPct: Record<Side, number>;
   preparedAbsWeek: number;
   status: 'ATIVO' | 'CONSUMIDO' | 'EXPIRADO';
 }
-
-/** Pontos percentuais do livro em cada situação da partida. */
-export interface PlaybookMods { ct: number; tr: number; pistol: number; antiEco: number }
 
 // ─── 4. Comissão, agenda e condição ──────────────────────────────────────────
 
@@ -310,7 +310,184 @@ export type BiddingResponse =
   | { action: 'MELHORAR_CLAUSULAS'; clauses: Partial<ContractClauses> }
   | { action: 'DESISTIR' };
 
-// ─── 6. Imprensa e pressão ───────────────────────────────────────────────────
+/** Por que o negócio entre dois clubes existe. */
+export type MoveReason = 'REFORCO' | 'CRISE' | 'FIM_CONTRATO' | 'SEM_ESPACO' | 'DEGRAU' | 'LIVRE' | 'APOSTA';
+
+/** Negócio dos outros: nasce rumor e vira fato na semana marcada, se ninguém atravessar. */
+export interface MarketMove {
+  id: string;
+  playerId: string;
+  playerNick: string;
+  /** 'free-agent' para quem está livre. */
+  fromClubId: string;
+  fromName: string;
+  toClubId: string;
+  toName: string;
+  priceK: number;
+  /** Titular do comprador que perde a vaga. */
+  outId: string;
+  outNick: string;
+  /** Ele vai junto, no caminho inverso. */
+  back: boolean;
+  reason: MoveReason;
+  openedAbsWeek: number;
+  dueAbsWeek: number;
+  /** NOSSO: o jogador assinou com o clube do usuário antes. */
+  status: 'RUMOR' | 'FECHADO' | 'MELOU' | 'NOSSO';
+}
+
+// ─── 6. Mesa de negociação ───────────────────────────────────────────────────
+
+export type TableKind = 'COMPRA' | 'EMPRESTIMO' | 'LIVRE' | 'RENOVACAO' | 'VENDA';
+/** Primeiro o clube, depois o jogador com o agente. */
+export type TableStage = 'CLUBE' | 'JOGADOR';
+/** Quem está do outro lado. O do clube sai do caixa, do ranking e da casa do jogador; o do jogador é o jeito da pessoa. */
+export type DealTemper = 'DURO' | 'APRESSADO' | 'LEAL' | 'AMBICIOSO' | 'GANANCIOSO';
+/** 0 ofensa, 1 frio, 2 morno, 3 quase, 4 fechado. */
+export type TableHeat = 0 | 1 | 2 | 3 | 4;
+
+/** O que um clube paga ao outro. */
+export interface ClubTerms {
+  cashK: number;
+  /** Em três parcelas mensais. */
+  laterK: number;
+  swapId: string | null;
+  /** Só se o clube do usuário for ao próximo Major. */
+  goalBonusK: number;
+  /** Parte de uma venda futura. */
+  sellOnPct: number;
+}
+/** O que o clube oferece ao jogador. */
+export interface PlayerTerms {
+  salaryK: number;
+  /** Luvas, pagas na assinatura. */
+  signingK: number;
+  months: number;
+  /** 0 = sem multa. */
+  releaseClauseK: number;
+  promise: PlayerPromiseKind | null;
+}
+export type TableLever = keyof ClubTerms | keyof PlayerTerms;
+
+export type TableCode =
+  // Nossas jogadas.
+  | 'OFERTA' | 'ACEITE' | 'BLEFE' | 'PRESSAO' | 'SAIDA'
+  // Respostas do clube.
+  | 'ACEITOU' | 'OFENSA' | 'QUASE' | 'PRECO' | 'QUER_A_VISTA' | 'QUER_JOGADOR' | 'QUER_REVENDA' | 'SEM_REPOSICAO' | 'RIVAL_NA_MESA'
+  // Respostas do jogador.
+  | 'QUER_SALARIO' | 'QUER_VAGA' | 'QUER_LUVAS' | 'QUER_PRAZO' | 'SALARIO_BAIXO'
+  // Jogadas de risco e fim de conversa.
+  | 'BLEFE_COLOU' | 'BLEFE_PEGO' | 'PRESSAO_FALHOU' | 'SEM_PACIENCIA' | 'LIGOU_DE_VOLTA' | 'RIVAL_LEVOU' | 'ESFRIOU';
+
+export interface TableTurn {
+  by: 'NOS' | 'ELES';
+  stage: TableStage;
+  /** Dia absoluto. */
+  at: number;
+  code: TableCode;
+  club?: ClubTerms;
+  player?: PlayerTerms;
+  heat?: TableHeat;
+  /** Nomes e valores que a fala cita. */
+  data?: Record<string, string | number>;
+}
+
+export interface NegotiationTable {
+  id: string;
+  kind: TableKind;
+  stage: TableStage;
+  playerId: string;
+  playerNick: string;
+  /** O outro clube: dono, ou comprador na venda. 'free-agent' para quem está livre. */
+  clubId: string;
+  clubName: string;
+  temper: DealTemper;
+  /** Propostas que eles ainda aceitam ouvir. */
+  patience: number;
+  /** Propostas já respondidas nesta fase. */
+  round: number;
+  /** O menor pacote que aceitam; na venda, o maior que pagam. Nunca mostre na tela. */
+  limitK: number;
+  /** O que pedem agora, na mesma conta. null até a primeira resposta. */
+  askK: number | null;
+  /** O maior pacote nosso que eles já recusaram nesta fase. */
+  refusedK: number;
+  /** Última proposta nossa e a contraproposta deles, de onde sai a rodada seguinte. */
+  club: ClubTerms;
+  player: PlayerTerms;
+  counter: ClubTerms | PlayerTerms | null;
+  used: ('BLEFE' | 'PRESSAO')[];
+  turns: TableTurn[];
+  openedDay: number;
+  /** Último dia da conversa. */
+  dueDay: number;
+  /** ACORDO: falta assinar. LIGAM: saímos, mas eles voltam. */
+  status: 'ABERTA' | 'ACORDO' | 'ASSINADA' | 'ROMPIDA' | 'SAIMOS' | 'LIGAM' | 'PERDIDA' | 'ESFRIOU';
+  callbackDay?: number;
+  /** Negócio de outro clube pelo mesmo jogador. */
+  rivalMoveId?: string;
+  /** Proposta recebida que virou mesa. */
+  decisionId?: string;
+}
+
+export type MemoryCode = 'FECHOU' | 'PAGOU_PEDIDO' | 'OFENDEU' | 'BLEFOU' | 'SAIU' | 'ULTIMATO' | 'DESISTIU' | 'PROMESSA';
+/** Como o clube ou o jogador lembra da última conversa. */
+export interface DealMemory {
+  /** -100..100, esfria com as semanas. */
+  score: number;
+  code: MemoryCode;
+  absWeek: number;
+  playerNick: string;
+}
+
+/** Promessa que segurou o salário: quebrou, ele sobe para salaryK. */
+export interface ContractRider { promiseId: string; salaryK: number }
+
+/** O que ficou combinado na chegada de um jogador do elenco. Quem já estava na casa não tem. */
+export interface PlayerTie {
+  /** Tudo que custou trazer, em mil. */
+  paidK: number;
+  absWeek: number;
+  /** Séries em que entrou em campo desde então. */
+  series?: number;
+  sellOn?: { clubId: string; clubName: string; pct: number };
+  /** `after` é a campanha de Major que já corria na assinatura: essa não paga. */
+  goalBonus?: { clubId: string; amountK: number; after?: string };
+  /** Última semana de um empréstimo que já acabou. */
+  loanEndAbsWeek?: number;
+}
+
+/** Parcelas de um negócio. Negativo quando é o outro clube que paga. `lastK` é a última, que fecha a conta. */
+export interface ClubDebt { id: string; playerNick: string; clubId: string; perMonthK: number; lastK?: number; monthsLeft: number }
+
+/** Quem vai ligar por um jogador nosso, e com quanto. */
+export interface ComingOffer { playerId: string; buyerId: string; priceK: number }
+
+/** Parte que é nossa numa venda futura de quem saiu. */
+export interface SoldShare { playerNick: string; pct: number; absWeek: number }
+
+/** Séries do time com ele em campo, ou antes dele. */
+export interface ArrivalSpan { won: number; total: number }
+/** A chegada de um jogador, da estreia ao veredito. */
+export interface Arrival {
+  id: string;
+  kind: Exclude<TableKind, 'RENOVACAO' | 'VENDA'>;
+  playerId: string;
+  playerNick: string;
+  fromName: string;
+  absWeek: number;
+  /** Taxa, parcelas, luvas e troca. */
+  costK: number;
+  salaryK: number;
+  outNick: string | null;
+  /** As últimas séries antes da chegada. */
+  before: ArrivalSpan;
+  since: ArrivalSpan & { ratingSum: number };
+  debut?: { opponentName: string; won: boolean; rating: number };
+  verdict?: 'VALEU' | 'NORMAL' | 'PESOU';
+}
+
+// ─── 7. Imprensa e pressão ───────────────────────────────────────────────────
 
 export type PressTone = 'BLINDAR_ELENCO' | 'COBRAR_DESEMPENHO' | 'TRASH_TALK' | 'HUMILDE_PROFISSIONAL';
 
@@ -390,11 +567,39 @@ export interface FmDepthState {
   academyLoans: AcademyLoan[];
   clauses: Record<string, ContractClauses>;
   biddingWars: TransferBiddingWar[];
+  /** Negócios entre os outros clubes, mais recente primeiro. */
+  moves: MarketMove[];
+  /** Mais recente primeiro. */
+  tables: NegotiationTable[];
+  /** Por clube ou jogador. */
+  dealMemory: Record<string, DealMemory>;
+  /** Por jogador do elenco. */
+  ties: Record<string, PlayerTie>;
+  riders: Record<string, ContractRider>;
+  debts: ClubDebt[];
+  soldShares: Record<string, SoldShare>;
+  /** Mais recente primeiro. */
+  arrivals: Arrival[];
+  /** Propostas combinadas numa conversa, à espera de o mercado abrir. */
+  comingOffers: ComingOffer[];
+  /** Jogadores na vitrine e a semana em que entraram nela. */
+  listed: Record<string, number>;
   /** Último Major cujo bônus já foi pago. */
   paidMajorKey: string | null;
 
   /** Mais recente primeiro. */
   press: PressConference[];
   clubRivalries: Record<string, ClubRivalry>;
+
+  // Histórias do elenco (../story).
+  /** Relação de cada jogador com o técnico, 0..100. Só quem já mudou: ler com bondOf. */
+  bonds: Record<string, number>;
+  effects: StoryEffect[];
+  /** Mais recente primeiro. */
+  arcs: StoryArc[];
+  /** Mais recente primeiro. */
+  said: SaidLine[];
+  /** Rating de cada jogador do elenco nos últimos mapas, do mais novo ao mais velho. */
+  ratings: Record<string, [absWeek: number, rating: number][]>;
 }
 

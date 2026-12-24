@@ -1,10 +1,14 @@
+import { useMemo } from "react";
 import { useI18n, t, td, tk } from "../../i18n";
 import * as F from "../../engine/career/fmCareer";
-import { keys, Meter, type Props } from "./Depth";
+import { Meter, type Props } from "./Depth";
 import { MAP_IDS } from "../../data/maps";
-import { dayFull, dayShort } from "./fmText";
+import { dayFull, dayShort, gainText, keys } from "./fmText";
 import { mapName, moneyK } from "./fmWeek";
+import { TOPIC_NAME } from "../causeText";
 import FmWorkPlan from "./FmWorkPlan";
+import { oftenText, pp, whenText } from "./prepText";
+import "./prep.css";
 const roles = {
   ASSISTENTE_TATICO: tk("staff.coachAssistente"),
   ANALISTA_DEMO: tk("staff.analista"),
@@ -23,6 +27,44 @@ const stats = (a: ReturnType<typeof F.getStaffAttributes>) => (
     ))}
   </div>
 );
+/** O que um dia mudou, ou mudaria: o que rendeu na frente e a fadiga no fim. */
+const Gains = ({ list }: { list: F.BlockGain[] }) =>
+  list.length > 0 && (
+    <span className="gains">
+      {(list.length > 4 ? [...list.slice(0, 3), list[list.length - 1]] : list).map(gainText).map(({ name, value, bad }) => (
+        <span key={name} data-bad={bad || undefined}>
+          {name} <b>{value}</b>
+        </span>
+      ))}
+    </span>
+  );
+/** O que a semana leva para o jogo: um assunto por linha, com o quanto vale e em que hora. */
+function WeekDrills({ s }: { s: F.FmCareerState }) {
+  const { t } = useI18n();
+  const rival = F.getNextFmOpponent(s);
+  if (!rival || s.lastMatchAbsWeek === F.absWeek(s)) return null;
+  const drills = F.weekDrills(s);
+  return (
+    <div className="week-drills">
+      <h3>{t("training.week.title", { name: rival.name })}</h3>
+      {!drills.length && <p>{t("training.week.none")}</p>}
+      {drills.length > 0 && (
+        <ul className="prep-list">
+          {drills.map((d) => (
+            <li key={d.label}>
+              <b data-none={!d.pp || undefined}>{d.pp ? pp(d.pp) : "–"}</b>
+              <span>
+                <strong>{d.pp ? td(d.label) : t(TOPIC_NAME[d.when])}</strong>
+                <small>{d.pp ? [whenText(d), oftenText(d)].filter(Boolean).join(" · ") : t("training.week.need")}</small>
+                {d.asked && <em>{t("training.week.asked")}</em>}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
 export default function StaffSchedulePanel({ s, set, focusBlock = null }: Props & { focusBlock?: number | null }) {
   const { t } = useI18n();
   const w = F.getWeeklySchedule(s),
@@ -34,6 +76,8 @@ export default function StaffSchedulePanel({ s, set, focusBlock = null }: Props 
     // A agenda roda sozinha, um bloco por dia: aqui só se vê qual vem a seguir.
     next = F.canRunSchedule(s) ? w.blocks.findIndex((_, i) => i >= day && !ran(i)) : -1,
     scrims = F.getDepth(s).scrims.slice(0, 3),
+    gains = F.trainingGains(s),
+    preview = useMemo(() => F.getWeeklySchedule(s).blocks.map((_, i) => F.previewGains(s, i as F.FmWorkday)), [s]),
     put = (i: number, block: F.TrainingBlock) => set(F.setTrainingBlock(s, i, block));
   return (
     <div className="depth">
@@ -106,10 +150,14 @@ export default function StaffSchedulePanel({ s, set, focusBlock = null }: Props 
                   </select>
                 )}
               </div>
-              <span>{ran(i) ? t("fm.staff.done") : td(F.TRAINING_BLOCKS[b.kind].effect)}</span>
+              <span>
+                {ran(i) ? t("fm.staff.done") : td(F.TRAINING_BLOCKS[b.kind].effect)}
+                <Gains list={ran(i) ? (gains[i as F.FmWorkday] ?? []) : preview[i]} />
+              </span>
             </li>
           ))}
         </ol>
+        <WeekDrills s={s} />
         {scrims.length > 0 && (
           <p>
             {scrims.map((x) => `${x.opponentName} · ${mapName(x.mapId)} · ${x.roundsUser}–${x.roundsOpponent}`).join(" / ")}
@@ -169,10 +217,10 @@ export default function StaffSchedulePanel({ s, set, focusBlock = null }: Props 
                 <p>{td(F.STAFF_CATALOG[k].effect)}</p>
                 <div className="dline">
                   <button disabled={top || team.balanceK < cost} onClick={() => set(F.hireOrUpgradeStaff(s, k))}>
-                    {top ? t("demo.nivelMaximo") : team.balanceK < cost ? t("demo.faltamK", { cost: Math.ceil(cost - team.balanceK) }) : t("demo.porK", { value: m ? t("demo.subirDeNivel") : t("demo.contratar"), cost })}
+                    {top ? t("demo.nivelMaximo") : team.balanceK < cost ? t("demo.faltamK", { cost: moneyK(Math.ceil(cost - team.balanceK)) }) : t("demo.porK", { value: m ? t("demo.subirDeNivel") : t("demo.contratar"), cost: moneyK(cost) })}
                   </button>
                   {m && <button onClick={() => set(F.fireStaffMember(s, k))}>{t("staff.demitir")}</button>}
-                  {m && <span>{t("demo.kPorMes", { salaryK: m.salaryK })}</span>}
+                  {m && <span>{t("demo.kPorMes", { salaryK: moneyK(m.salaryK) })}</span>}
                 </div>
               </div>
             );
@@ -187,11 +235,11 @@ export default function StaffSchedulePanel({ s, set, focusBlock = null }: Props 
               <div>
                 <small>{td(roles[c.role])}</small>
                 <b>{c.name}</b>
-                <span>{t("demo.kPorMes", { salaryK: c.salaryK })}</span>
+                <span>{t("demo.kPorMes", { salaryK: moneyK(c.salaryK) })}</span>
               </div>
               {stats(c.attributes)}
               <button disabled={F.hireStaffCandidate(s, c.id) === s} onClick={() => set(F.hireStaffCandidate(s, c.id))}>
-                {s.staff.some((m) => m.role === c.role) ? t("staff.cargoOcupado") : t("demo.contratarPorK", { cost: c.signingFeeK })}
+                {s.staff.some((m) => m.role === c.role) ? t("staff.cargoOcupado") : t("demo.contratarPorK", { cost: moneyK(c.signingFeeK) })}
               </button>
             </div>
           ))}
@@ -213,13 +261,13 @@ export default function StaffSchedulePanel({ s, set, focusBlock = null }: Props 
                       <div>
                         <small>{t("demo.exNivel", { nationality: m.nationality, formerClub: m.formerClub, level: m.level, alumni: m.alumni && (" " + t("demo.prataDaCasa")) })}</small>
                         <b>{m.nick}</b>
-                        <span>{t("demo.kPorMes", { salaryK: m.salaryK })}</span>
+                        <span>{t("demo.kPorMes", { salaryK: moneyK(m.salaryK) })}</span>
                       </div>
                       {hired ? (
                         <button onClick={() => set(F.dismissLegacyStaff(s, m.id))}>{t("demo.encerrarContrato")}</button>
                       ) : (
                         <button disabled={team.balanceK < cost} onClick={() => set(F.hireLegacyStaff(s, m.id))}>
-                          {team.balanceK < cost ? t("demo.faltamK", { cost: Math.ceil(cost - team.balanceK) }) : t("demo.contratarPorK", { cost })}
+                          {team.balanceK < cost ? t("demo.faltamK", { cost: moneyK(Math.ceil(cost - team.balanceK)) }) : t("demo.contratarPorK", { cost: moneyK(cost) })}
                         </button>
                       )}
                     </div>
