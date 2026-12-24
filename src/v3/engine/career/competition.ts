@@ -1,5 +1,5 @@
 // Campeonatos da carreira: quem entra, a edição da semana, o próximo jogo do clube e a história. As regras de cada formato ficam em formats.ts.
-import { getActiveTournamentForWeek, getCalendarWeek, MAJOR_FIELD, SEASON_CALENDAR } from '../../data/tournaments.ts';
+import { getActiveTournamentForWeek, getCalendarWeek, MAJOR_FIELD, opensTwoWeeks, SEASON_CALENDAR } from '../../data/tournaments.ts';
 import type { FormatId, Tournament } from '../../data/tournaments.ts';
 import type { RealClub } from '../../data/realTeams.ts';
 import type { SwissStanding } from '../immersion/pickemBoard.ts';
@@ -43,13 +43,21 @@ function saveEdition(state: FmCareerState, edition: FmCompetition): FmCareerStat
   return { ...next, honours: [honourOf(state, edition), ...(state.honours ?? [])].slice(0, HONOUR_LIMIT) };
 }
 
-/** Edições em jogo nesta semana do calendário. */
-function weekEditions(state: FmCareerState): { edition: FmCompetition; tournament: Tournament }[] {
-  return getCalendarWeek(state.week).tournaments.flatMap((tournament) => {
-    const edition = tournament.kind === 'PAUSA' ? undefined : findEdition(state, competitionIdOf(state.season, tournament));
-    return edition?.eventIds.includes(tournament.id) ? [{ edition, tournament }] : [];
-  });
+export interface WeekEvent {
+  edition: FmCompetition;
+  tournament: Tournament;
+  /** Semana dos playoffs de um evento que começou na anterior. */
+  second: boolean;
+  /** Só acaba na semana que vem. */
+  continues: boolean;
 }
+/** Eventos com chave no calendário desta semana. O que veio da semana passada já conta, antes mesmo de os playoffs abrirem. */
+export const weekEvents = (state: FmCareerState): WeekEvent[] => getCalendarWeek(state.week).tournaments.flatMap((tournament) => {
+  const edition = tournament.kind === 'PAUSA' ? undefined : findEdition(state, competitionIdOf(state.season, tournament));
+  return edition ? [{ edition, tournament, second: partOf(tournament) === 1, continues: opensTwoWeeks(tournament) }] : [];
+});
+/** Edições em jogo nesta semana do calendário. */
+const weekEditions = (state: FmCareerState): WeekEvent[] => weekEvents(state).filter(({ edition, tournament }) => edition.eventIds.includes(tournament.id));
 
 // ─── Inscritos ───────────────────────────────────────────────────────────────
 

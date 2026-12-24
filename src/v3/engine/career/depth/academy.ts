@@ -7,6 +7,7 @@ import { absWeek, ageGrowthFactor, book, changeOverall, getUserClub, MAX_ROSTER,
 import type { FmCareerState, InboxChoice, ScoutOrder } from '../types.ts';
 import { getPersonalityTraits } from './scouting.ts';
 import { getDepth, withDepth } from './state.ts';
+import { deskLock, needsCover } from './window.ts';
 
 /** Semanas de comissão dedicada, e quanto cada uma vale. O empréstimo é de graça e rende menos da metade. */
 export const FOCUS_WEEKS = 8;
@@ -26,7 +27,7 @@ export const watchPlan = (state: FmCareerState): { weeks: number; names: number 
   return { weeks, names: names + 1 };
 };
 
-export type OrderBlocker = 'GONE' | 'AWAY' | 'BUSY' | 'CEILING' | 'CASH' | 'FULL' | 'SLOTS' | 'EMPTY';
+export type OrderBlocker = 'GONE' | 'AWAY' | 'CLOSED' | 'BUSY' | 'CEILING' | 'CASH' | 'FULL' | 'SLOTS' | 'EMPTY';
 
 /** Por que a ordem não pode ser dada hoje. */
 export function orderBlocker(state: FmCareerState, order: ScoutOrder): OrderBlocker | null {
@@ -39,7 +40,7 @@ export function orderBlocker(state: FmCareerState, order: ScoutOrder): OrderBloc
   const prospect = inAcademy(state, order.prospectId);
   if (!prospect) return 'GONE';
   if (academyLoans.some((l) => l.prospectId === order.prospectId)) return 'AWAY';
-  if (order.do === 'PROMOTE') return getUserClub(state).players.length >= MAX_ROSTER ? 'FULL' : null;
+  if (order.do === 'PROMOTE') return getUserClub(state).players.length >= MAX_ROSTER ? 'FULL' : deskLock(state) && !needsCover(state) ? 'CLOSED' : null;
   if (academyFocus) return 'BUSY';
   if (focusGain(prospect) <= 0) return 'CEILING';
   return getUserClub(state).balanceK < focusCostK(state) ? 'CASH' : null;

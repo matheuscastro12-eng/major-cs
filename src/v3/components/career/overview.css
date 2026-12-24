@@ -1,0 +1,54 @@
+/* Visão Geral: a linha do título e o lugar de cada bloco. A chave está em cup.css. */
+.fm-overview { --fm-row: 50px; }
+
+/* Título, o que está acontecendo e a forma. A altura é a mesma com o tempo parado ou andando. */
+.fm-shell .fm-ov-title { display: flex; align-items: center; gap: 8px 16px; min-height: 64px; padding-block: 8px; }
+.fm-shell .fm-ov-title h1 { margin: 0; }
+.fm-ov-title > h1 + :not(.fm-day-line) { margin-inline-start: auto; }
+.fm-day-line { display: flex; flex: 1; align-items: center; gap: 16px; min-width: 0; min-height: 44px; margin-inline-start: 8px; }
+.fm-shell .fm-day-line p { min-width: 0; margin: 0; color: var(--muted); font: 400 14px/20px var(--sans); text-wrap: pretty; }
+.fm-shell .fm-day-line .fm-outline { flex: none; }
+.fm-day-line .fm-day-notes { flex: 1; min-width: 0; }
+.fm-day-line .fm-day-notes li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fm-ov-form { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font: 500 12px/16px var(--sans); }
+.fm-overview .fm-formline { gap: 2px; }
+.fm-overview .fm-formline b { width: 16px; height: 16px; border-radius: 2px; }
+
+.fm-ov-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(436px, 42.1%, 488px);
+  grid-template-areas: "cup cup" "mail five" "last five" "hltv hltv";
+  grid-template-rows: auto auto 1fr auto;
+  gap: 0 var(--fm-gap);
+  margin-top: 4px;
+}
+.fm-shell .fm-ov-grid > section { margin: 16px 0 0; padding: 0; border: 0; border-radius: 0; background: none; }
+.fm-ov-cup { grid-area: cup; margin-bottom: 24px; }
+.fm-shell .fm-ov-grid > .fm-ov-mail { grid-area: mail; margin: 0; padding: 0 16px 8px; border-radius: 6px; background: var(--raised); }
+.fm-shell .fm-ov-grid > .fm-ov-lineup { display: flex; grid-area: five; flex-direction: column; margin: 0; padding: 4px 16px 0; border-radius: 6px; background: var(--panel); }
+.fm-shell .fm-ov-grid > .fm-ov-results { grid-area: last; }
+.fm-shell .fm-ov-grid > .fm-ov-hltv { grid-area: hltv; }
+
+@container fm-work (width < 1120px) {
+  .fm-overview { --fm-row: 44px; }
+}
+@container fm-work (width < 960px) {
+  .fm-shell .fm-ov-title { flex-wrap: wrap; min-height: 52px; }
+  .fm-shell .fm-ov-title h1 { margin-inline-end: auto; }
+  .fm-day-line { order: 1; flex: 1 0 100%; margin-inline-start: 0; }
+  .fm-ov-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "cup" "mail" "five" "last" "hltv"; grid-template-rows: none; margin-top: 12px; }
+  .fm-shell .fm-ov-grid > .fm-ov-lineup { margin-top: 16px; }
+}
+@container fm-work (width < 720px) {
+  .fm-overview { --fm-row: 46px; }
+  .fm-shell .fm-ov-title { gap: 0 6px; padding-block: 4px; }
+  /* As cinco marcas se explicam sozinhas; o nome fica para o leitor de tela. */
+  .fm-ov-form { font-size: 0; }
+  .fm-day-line { justify-content: space-between; gap: 12px; }
+  .fm-shell .fm-day-line .fm-outline { min-height: 44px; }
+  .fm-shell .fm-ov-grid > section { margin-top: 12px; }
+  .fm-shell .fm-ov-grid > .fm-ov-mail { margin: 0; padding-inline: 12px; }
+  .fm-ov-mail .fm-ov-head { flex-wrap: wrap; row-gap: 0; }
+  .fm-shell .fm-ov-mail .fm-ov-head small { order: 1; flex-basis: 100%; margin: -6px 0 4px; }
+  .fm-shell .fm-ov-grid > .fm-ov-lineup { margin-top: 12px; padding: 0 10px; }
+}

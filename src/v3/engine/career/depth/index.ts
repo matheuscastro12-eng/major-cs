@@ -17,6 +17,7 @@ export type { BlockGain } from './blockGains.ts';
 export { FOCUS_WEEKS, focusCostK, focusDone, focusGain, giveScoutOrder, orderBlocker, watchPlan } from './academy.ts';
 export type { OrderBlocker } from './academy.ts';
 export * from './deals.ts';
+export { deskOpenedToday, deskPending, hasNames, heldContract, isQueued, queueTalk, unqueueTalk, whoWaits } from './desk.ts';
 export * from './lockerRoom.ts';
 export * from './playbook.ts';
 export * from './press.ts';

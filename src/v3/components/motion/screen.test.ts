@@ -74,6 +74,36 @@ describe("troca de tela", () => {
     expect(go("#carreira/hub", [0, 0]).move).toBe("cut");
   });
 
+  it("a parada seguinte entra no lugar da atual, e a volta vai direto à origem", () => {
+    const go = trail(order, "#carreira/hub");
+    expect(go("#carreira/tatica", [0, 340]).move).toBe("next");
+    expect(go("#carreira/mercado", [0, 90], { instead: true }).move).toBe("next");
+    expect(go("#carreira/hub", [0, 0])).toEqual({ from: "#carreira/mercado", move: "prev", top: [0, 340] });
+    // Sem nada antes, ela não tem lugar para tomar.
+    const first = trail(order, "#carreira/hub");
+    first("#carreira/tatica", [0, 12], { instead: true });
+    expect(first("#carreira/hub", [0, 0]).top).toEqual([0, 12]);
+  });
+
+  it("quem entra por um link do miolo desce, mesmo entre irmãs do menu, e a volta sobe", () => {
+    const go = trail(order, "#carreira/hub");
+    expect(go("#carreira/inbox/m1", [0, 340], { deeper: true }).move).toBe("in");
+    // Outra carta da mesma tela não é outra página.
+    expect(go("#carreira/inbox/m2", [0, 0], { deeper: true }).move).toBe("cut");
+    expect(go("#carreira/hub", [0, 0], { history: true })).toEqual({ from: "#carreira/inbox/m2", move: "out", top: [0, 340] });
+  });
+
+  it("o navegador volta vários passos de uma vez; um link só volta à tela anterior", () => {
+    const walk = () => {
+      const go = trail(order, "#carreira/hub");
+      go("#carreira/elenco", [0, 340]);
+      go("#carreira/tatica", [0, 90]);
+      return go;
+    };
+    expect(walk()("#carreira/hub", [0, 0], { history: true })).toEqual({ from: "#carreira/tatica", move: "prev", top: [0, 340] });
+    expect(walk()("#carreira/hub", [0, 0]).top).toBe(null);
+  });
+
   it("da partida, a tela volta aberta no alto: é lá que está o resultado", () => {
     const go = trail(order, "#carreira/hub");
     expect(go("#carreira/partida", [0, 340]).move).toBe("scene");

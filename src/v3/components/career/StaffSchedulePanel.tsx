@@ -17,11 +17,11 @@ const roles = {
   OLHEIRO_CHEFE: tk("staff.olheiroChefe"),
 };
 const ATTR = {
-  tatica: "staff.attr.tatica", analise: "staff.attr.analise", psicologia: "staff.attr.psicologia", scouting: "staff.attr.scouting", disciplina: "staff.attr.disciplina",
+  tatica: "staff.attr.tatica", analise: "staff.attr.analise", psicologia: "staff.attr.psicologia", scouting: "staff.attr.scouting",
 } as const;
 const stats = (a: ReturnType<typeof F.getStaffAttributes>) => (
   <div className="dline">
-    {keys(a).map((k) => (
+    {keys(ATTR).map((k) => (
       <small key={k}>
         {t(ATTR[k])} <b>{a[k]}</b>
       </small>

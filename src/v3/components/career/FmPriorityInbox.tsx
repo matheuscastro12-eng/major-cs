@@ -37,11 +37,7 @@ export default function FmPriorityInbox({ s }: { s: F.FmCareerState }) {
     <section className="fm-ov-mail" aria-labelledby="fm-mail-title">
       <div className="fm-ov-head">
         <h2 id="fm-mail-title">{t("career.caixaDeEntrada")}</h2>
-        <small>
-          {items.length
-            ? t(items.length === 1 ? "fm.overview.waiting.one" : "fm.overview.waiting.other", { count: items.length })
-            : t("fm.overview.nothing")}
-        </small>
+        {items.length > 0 && <small>{t(items.length === 1 ? "fm.overview.waiting.one" : "fm.overview.waiting.other", { count: items.length })}</small>}
         <a href="#carreira/inbox">{t("fm.overview.open")}</a>
       </div>
       <ul>

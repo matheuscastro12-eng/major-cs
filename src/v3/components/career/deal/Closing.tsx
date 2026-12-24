@@ -30,7 +30,7 @@ function Paper({ s, table, player, children }: Props & { children: ReactNode }) 
   }
   if (!sale) {
     rows.push([t(LEVER.salaryK), moneyK(table.kind === "EMPRESTIMO" ? player.salaryK : deal.salaryK)]);
-    rows.push([t(LEVER.months), table.kind === "EMPRESTIMO" ? t("mesa.paper.weeks", { n: F.LOAN_WEEKS }) : t("mesa.piece.months", { value: deal.months })]);
+    rows.push([t(LEVER.months), table.kind === "EMPRESTIMO" ? t("mesa.paper.weeks", { n: F.loanWeeks(s) }) : t("mesa.piece.months", { value: deal.months })]);
     if (table.kind !== "EMPRESTIMO") {
       if (deal.signingK) rows.push([t(LEVER.signingK), moneyK(deal.signingK)]);
       if (deal.releaseClauseK) rows.push([t(LEVER.releaseClauseK), moneyK(deal.releaseClauseK)]);

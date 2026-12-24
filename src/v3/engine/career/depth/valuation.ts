@@ -80,7 +80,7 @@ export interface PlayerWill {
 export const WILL_REFUSES = 18;
 
 /** Onde o nível dele costuma jogar, para quem está sem clube. */
-const rankFor = (overall: number) => clamp(Math.round((90 - overall) * 2), 1, 40);
+const rankFor = (overall: number) => clamp(Math.round((90 - overall) * 2.5), 1, 51);
 /** Palavra do clube na praça: promessas quebradas no último ano, com qualquer jogador. */
 export const brokenLastYear = (state: FmCareerState) =>
   getDepth(state).promises.filter((p) => p.status === 'QUEBRADA' && (p.closedAbsWeek ?? 0) > absWeek(state) - 52).length;

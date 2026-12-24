@@ -51,7 +51,7 @@ describe("balanço", () => {
   });
 
   it("ano: de onde saiu, onde chegou, o que a diretoria achou e o que ela quer agora", () => {
-    const s = until(quiet(advance(career("redcanids"), 25)), (x) => x.season === 2),
+    const s = until(quiet(advance(career("galorys"), 25)), (x) => x.season === 2),
       r = s.seasonReview!,
       { stop, text } = page(s, "SEASON");
     expect(stopHref(s, stop!)).toBe("#carreira/diretoria/temporada");
@@ -68,7 +68,7 @@ describe("balanço", () => {
 
   it("corte: quem ficou fora lê a posição e os pontos que faltaram", () => {
     const week = SEASON_CALENDAR.find((w) => w.cutFor)!.week,
-      s = until(quiet(advance(career("oddik"), week - 1)), (x) => x.week === week + 1),
+      s = until(quiet(advance(career("bountyhunters"), week - 1)), (x) => x.week === week + 1),
       cut = F.cutLine(s, week)!,
       { stop, text } = page(s, "CUT");
     expect(stopHref(s, stop!)).toBe(`#carreira/torneio/${cut.id}`);
@@ -79,7 +79,7 @@ describe("balanço", () => {
 
 describe("calendário e prêmio", () => {
   it("cada evento futuro diz por que abre ou não, com os pontos que faltam", () => {
-    const s = career("redcanids"),
+    const s = career("galorys"),
       door = F.nextDoor(s)!,
       seen = SEASON_CALENDAR.slice(1).map((w) => read(renderToStaticMarkup(<FmCalendarScreen s={s} focusWeek={w.week} />))),
       all = seen.join(" ");

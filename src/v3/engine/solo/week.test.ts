@@ -203,7 +203,7 @@ describe('o dinheiro do atleta', () => {
 
 describe('a vaga no Major e a troca de camisa', () => {
   const cut = () => {
-    let s = signed('pain', rookie(3));
+    let s = signed('mibr', rookie(3));
     for (let i = 0; i < SEASON_WEEKS && !s.majorSpot; i++) s = advanceSoloWeek({ ...s, offers: [], pendingEvent: null });
     return s;
   };
@@ -215,7 +215,7 @@ describe('a vaga no Major e a troca de camisa', () => {
   it('a proposta avisa, o recibo confirma e o calendário cumpre', () => {
     const s = cut();
     expect(s.majorInvites!.clubIds).toHaveLength(32);
-    const invited = s.majorInvites!.clubIds.filter((id) => id !== 'pain').slice(0, 3);
+    const invited = s.majorInvites!.clubIds.filter((id) => id !== 'mibr').slice(0, 3);
     const out = s.clubs.filter((c) => !s.majorInvites!.clubIds.includes(c.id)).slice(0, 3).map((c) => c.id);
     for (const clubId of [...invited, ...out]) {
       const goes = invited.includes(clubId);
@@ -228,7 +228,7 @@ describe('a vaga no Major e a troca de camisa', () => {
       for (let i = 0; i < 3; i++) { if (getSoloFixture(week)?.majorCycle) break; week = advanceSoloWeek({ ...week, offers: [], pendingEvent: null }); }
       expect(!!getSoloFixture(week)?.majorCycle).toBe(goes);
     }
-    expect(getSoloMajorMove(s, 'pain')).toBeNull();
+    expect(getSoloMajorMove(s, 'mibr')).toBeNull();
   });
 });
 

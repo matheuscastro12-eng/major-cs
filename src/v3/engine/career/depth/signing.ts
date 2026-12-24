@@ -13,10 +13,11 @@ import { forgetPlayer, NO_CLAUSES, paySellOn, setClauses, TRIED_LANGUAGE } from 
 import { getLanguageAdaptation, makePlayerPromise, PROMISE_CATALOG } from './lockerRoom.ts';
 import { getScoutedPlayerView } from './scouting.ts';
 import { findPlayer, getDepth, majorKey, withDepth } from './state.ts';
-import { creditLineK, findTable, installments, leverWorth } from './table.ts';
+import { creditLineK, findTable, installments, leverWorth, tableLock } from './table.ts';
 import { setMove } from './transfers.ts';
 import type { Arrival, ArrivalSpan, NegotiationTable } from './types.ts';
 import { fieldDeltaPp, getPlayerWill, remember, saleValueK } from './valuation.ts';
+import { COVER_WEEKS, deskLock } from './window.ts';
 
 // ─── O que a chegada mexe ────────────────────────────────────────────────────
 
@@ -94,7 +95,10 @@ export function arrivalRange(state: FmCareerState, player: RealPlayer, salaryK: 
 
 // ─── Assinatura ──────────────────────────────────────────────────────────────
 
-export type SignProblem = 'SEM_ACORDO' | 'CAIXA' | 'CREDITO' | 'ELENCO_CHEIO' | 'JOGADOR_SAIU' | 'PARTIDA';
+export type SignProblem = 'SEM_ACORDO' | 'CAIXA' | 'CREDITO' | 'ELENCO_CHEIO' | 'JOGADOR_SAIU' | 'PARTIDA' | 'CAMPEONATO';
+
+/** Semanas de um empréstimo assinado hoje: o que tapa um buraco no meio do torneio é curto. */
+export const loanWeeks = (state: FmCareerState): number => (deskLock(state) ? COVER_WEEKS : LOAN_WEEKS);
 
 /** O que sai do caixa no dia da assinatura. */
 export const costNowK = (table: NegotiationTable) =>
@@ -105,6 +109,7 @@ export function signProblem(state: FmCareerState, table: NegotiationTable): Sign
   const found = findPlayer(state, table.playerId);
   if (table.status !== 'ACORDO') return 'SEM_ACORDO';
   if (state.liveMatch) return 'PARTIDA';
+  if (tableLock(state, table)) return 'CAMPEONATO';
   if (!found || found.player.loan || (found.club?.id ?? FREE_AGENT_CLUB_ID) !== table.clubId) return 'JOGADOR_SAIU';
   if (table.club.swapId && !user.players.some((p) => p.id === table.club.swapId)) return 'JOGADOR_SAIU';
   if (costNowK(table) > Math.max(0, user.balanceK)) return 'CAIXA';
@@ -183,7 +188,7 @@ export function signTable(state: FmCareerState, tableId: string, starter = false
     ...c, balanceK: c.balanceK + cashK, players: [...c.players.filter((p) => p.id !== player.id), ...(swap ? [{ ...swap, clubId: c.id, isStarter: player.isStarter }] : [])],
   }, serial)) : { ...joined, freeAgents: joined.freeAgents.filter((p) => p.id !== player.id) };
   if (swap) next = forgetPlayer(paySellOn(next, swap.id, swap.nick, swapK), swap.id);
-  if (loan) next = updateUserPlayers(next, (p) => (p.id === player.id ? { ...p, loan: { ownerClubId: seller!.id, weeksLeft: LOAN_WEEKS } } : p));
+  if (loan) next = updateUserPlayers(next, (p) => (p.id === player.id ? { ...p, loan: { ownerClubId: seller!.id, weeksLeft: loanWeeks(state) } } : p));
   if (cashK) next = book(next, `${loan ? 'Empréstimo' : swap ? 'Troca' : 'Compra'}: ${player.nick} (${table.clubName})`, -cashK, 'TRANSFERENCIA');
   if (laterK) next = withDepth(next, { debts: [...getDepth(next).debts, ...installments(table, 1)] });
   const paidK = cashK + laterK + swapK + (loan ? 0 : table.player.signingK);

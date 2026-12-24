@@ -2,6 +2,7 @@ import { Fragment } from "react";
 import { useI18n, td } from "../../i18n";
 import * as F from "../../engine/career/fmCareer";
 import { Meter, type Props } from "./Depth";
+import { fmHref, RIVAL } from "./fmRoutes";
 import { keys } from "./fmText";
 import { mapName } from "./fmWeek";
 import type { MapId, PrepCard } from "../../types";
@@ -115,7 +116,7 @@ export default function Playbook({
             {answer
               ? t("playbook.studied", { tag: op.tag, answer: cardName(answer.card), pp: pp(answer.card.pp), when: whenText(answer.card) })
               : t("playbook.notStudied", { tag: op.tag })}{" "}
-            <a href="#carreira/sala">{t("fm.overview.study", { tag: op.tag })}</a>
+            <a href={fmHref("sala", RIVAL)}>{t("fm.overview.study", { tag: op.tag })}</a>
           </p>
         )}
       </section>

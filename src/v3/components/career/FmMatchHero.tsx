@@ -80,7 +80,7 @@ export default function FmMatchHero({ s, w, rival, covered }: {
       <header>
         {sides.map(({ club, side }) => (
           <span key={side} className="fm-hero-club" data-side={side}>
-            <Logo id={club.id} clubs={s.clubs} />
+            <span data-travel={`escudo-${club.id}`}><Logo id={club.id} clubs={s.clubs} /></span>
             <small>VRS #{club.vrsRank}</small>
           </span>
         ))}

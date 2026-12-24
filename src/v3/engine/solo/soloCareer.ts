@@ -31,7 +31,7 @@ import {
   advanceSoloWorld, answerInterviewWith, answerPhoneWith, isBoldAnswer, migrateSoloCareer, soloAliveIn, spreadSoloCircuit, spreadSoloMatch,
 } from './living.ts';
 import type { CoreSoloCareer, SoloPairing } from './living.ts';
-import { advanceRivals, computeHltvRace, createRace, emptyTally, tallyWeek, trophyPointsFor } from './race.ts';
+import { advanceRivals, computeHltvRace, createRace, emptyTally, repairRace, tallyWeek, trophyPointsFor } from './race.ts';
 import { getSoloMajorMove, rowsBetween, soloSkillLevels, withReceipt } from './receipts.ts';
 import { AIM_FORM, readRival, RIVAL_WEEK, SOLO_REPEAT_YIELD, soloCards, studyAverage, tacticAverage, weekWork } from './week.ts';
 import type {
@@ -82,7 +82,7 @@ export const saveSoloCareer = (state: SoloCareerState, storage?: SaveStorage): b
 /** Lê o save e completa o que uma versão antiga não gravava. */
 export function loadSoloCareer(storage?: SaveStorage): SoloCareerState | null {
   const saved = readSave<CoreSoloCareer>(SOLO_SAVE_KEY, (s) => s.version === 1 && s.player?.id === SOLO_PLAYER_ID && Array.isArray(s.clubs), storage);
-  return saved && migrateSoloCareer(saved, radarFacts);
+  return saved && migrateSoloCareer({ ...saved, race: repairRace(saved.race) }, radarFacts);
 }
 
 // ─── Criação ─────────────────────────────────────────────────────────────────

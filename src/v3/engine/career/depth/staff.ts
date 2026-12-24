@@ -25,7 +25,7 @@ import type { PlayerCondition, PlayerPromise, ScrimResult, StaffAttributes, Stor
 
 // ─── Comissão ────────────────────────────────────────────────────────────────
 
-const NO_STAFF: StaffAttributes = { tatica: 0, analise: 0, psicologia: 0, scouting: 0, disciplina: 0 };
+const NO_STAFF: StaffAttributes = { tatica: 0, analise: 0, psicologia: 0, scouting: 0 };
 
 /** O melhor de cada área na comissão, com a ajuda dos ex-jogadores. Tudo zero sem ninguém contratado. */
 export function getStaffAttributes(state: FmCareerState): StaffAttributes {
@@ -37,7 +37,7 @@ export function getStaffAttributes(state: FmCareerState): StaffAttributes {
   });
   return sheets.reduce((best, a) => ({
     tatica: Math.max(best.tatica, a.tatica), analise: Math.max(best.analise, a.analise), psicologia: Math.max(best.psicologia, a.psicologia),
-    scouting: Math.max(best.scouting, a.scouting), disciplina: Math.max(best.disciplina, a.disciplina),
+    scouting: Math.max(best.scouting, a.scouting),
   }), NO_STAFF);
 }
 

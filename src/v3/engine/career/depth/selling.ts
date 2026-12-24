@@ -13,7 +13,7 @@ import { getDepth, hash01, withDepth } from './state.ts';
 import { findTable, installments, NO_CLUB_TERMS, openTables, saleCeilingK, TABLE_ROUNDS } from './table.ts';
 import type { NegotiationTable, DealTemper } from './types.ts';
 import { fieldDeltaPp, remember, saleCapK, saleValueK } from './valuation.ts';
-import { getMarketWindow } from './window.ts';
+import { deskLock, getMarketWindow } from './window.ts';
 
 type SaleRef = Extract<FmDecision['ref'], { kind: 'SALE' }>;
 /** A proposta recebida que ainda espera resposta. */
@@ -182,8 +182,8 @@ export const listingClubs = (state: FmCareerState, player: RealPlayer): RealClub
   interestedClubs(state, state.userClubId, player, Math.round(saleValueK(state, player) * LISTED_PRICE[0]), state.clubs.length).filter((c) => c.id !== state.nextOpponentId);
 
 /** Por que ninguém compraria hoje. Quem chegou sem custo ainda não vale nada para o circuito: na vitrine só perderia moral. */
-export const listBlocker = (state: FmCareerState, player: RealPlayer): 'FROZEN' | 'NO_VALUE' | null =>
-  state.boardroom.ultimatum ? 'FROZEN' : saleValueK(state, player) > 0 ? null : 'NO_VALUE';
+export const listBlocker = (state: FmCareerState, player: RealPlayer): 'FROZEN' | 'CLOSED' | 'NO_VALUE' | null =>
+  state.boardroom.ultimatum ? 'FROZEN' : deskLock(state) ? 'CLOSED' : saleValueK(state, player) > 0 ? null : 'NO_VALUE';
 export const canList = (state: FmCareerState, player: RealPlayer) => player.clubId === state.userClubId && !player.loan && player.contractMonths > 0
   && !isListed(state, player.id) && !listBlocker(state, player);
 
@@ -205,7 +205,7 @@ export function unlistPlayer(state: FmCareerState, playerId: string): FmCareerSt
 /** Segunda a sexta, alguém pode ligar por quem está na vitrine. Uma proposta aberta por vez. */
 export function rollListedSale(state: FmCareerState): FmCareerState {
   const { day } = getDiary(state);
-  if (day > 4 || state.boardroom.ultimatum || state.liveMatch || pendingSale(state)) return state;
+  if (day > 4 || state.boardroom.ultimatum || state.liveMatch || pendingSale(state) || deskLock(state)) return state;
   const tried = (clubId: string, playerId: string) => getDiary(state).events.some((e) => e.ref.kind === 'SALE' && e.ref.playerId === playerId && e.ref.buyerId === clubId);
   for (const player of getUserClub(state).players.filter((p) => isListed(state, p.id)).sort((a, b) => (a.id < b.id ? -1 : 1))) {
     const rng = rngFor(state, `vitrine-d${day}-${player.id}`);
