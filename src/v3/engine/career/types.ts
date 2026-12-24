@@ -171,7 +171,7 @@ export interface FmSeasonReview {
 
 // ─── Preparação ──────────────────────────────────────────────────────────────
 
-export type FmTrainingFocus = 'MAPA' | 'UTILITARIO' | 'RETAKE' | 'ANTI_ECO' | 'DESCANSO';
+export type FmTrainingFocus = 'MAPA' | 'UTILITARIO' | 'RETAKE' | 'MIRA' | 'ANTI_ECO' | 'DESCANSO';
 
 export interface WeeklyPlan {
   focus: FmTrainingFocus;

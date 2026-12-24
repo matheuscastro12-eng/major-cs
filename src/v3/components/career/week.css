@@ -1,0 +1,51 @@
+/* A semana de treino em um número: o que ela vale no próximo jogo, o que custa e o que eles treinaram.
+   Serve à agenda, larga, e à coluna de treino da tática, estreita: quem manda é a largura da própria seção. */
+:is(.agenda, .fm-training) { container: week / inline-size; }
+
+.week-worth { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 20px 32px; margin: 4px 0 18px; }
+.week-worth > div { display: grid; align-content: start; gap: 4px; min-width: 0; }
+.week-worth > div + div { padding-inline-start: 32px; border-inline-start: 1px solid var(--line); }
+.fm-shell .week-worth h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; margin: 0; color: var(--white); font: 800 28px/32px var(--display); text-transform: none; letter-spacing: 0; }
+.fm-shell .week-worth h3 strong { font: 800 76px/72px var(--display); font-variant-numeric: lining-nums tabular-nums; }
+.fm-shell .week-worth > div + div h3 { gap: 0 10px; font-size: 22px; line-height: 28px; }
+.fm-shell .week-worth > div + div h3 strong { font-size: 48px; line-height: 72px; }
+.week-worth [data-tone="good"] { color: var(--positive); }
+.week-worth [data-tone="bad"] { color: var(--negative); }
+.fm-shell .week-worth p { display: flex; flex-wrap: wrap; gap: 0 18px; margin: 0; color: var(--gray); font: 500 14px/20px var(--sans); }
+.fm-shell .week-worth h3 + p { color: var(--text); font-weight: 600; }
+.fm-shell .week-worth p.good { color: var(--positive); font-weight: 600; }
+.fm-shell .week-worth a { display: inline-flex; align-items: center; justify-self: start; min-height: 44px; color: var(--accent); font: 600 14px/20px var(--sans); }
+.fm-shell .week-worth button { justify-self: start; min-height: 44px; margin: 6px 0 0; }
+
+/* As semanas prontas: nome, quanto vale e quanto cansa. A que mais vale fica no verde. */
+.week-focus { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin: 0 0 14px; }
+.fm-shell .week-focus button { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; align-items: baseline; gap: 2px 8px; min-width: 0; min-height: 64px; margin: 0; padding: 8px 12px; text-align: start; }
+.week-focus span { overflow: hidden; font: 600 14px/20px var(--sans); text-overflow: ellipsis; }
+.week-focus b { font: 800 24px/26px var(--display); font-variant-numeric: lining-nums tabular-nums; }
+.week-focus b[data-top] { color: var(--positive); }
+.fm-shell .week-focus small { grid-column: 1 / -1; padding: 0; background: none; color: var(--gray); font: 500 13px/18px var(--sans); text-transform: none; letter-spacing: 0; }
+
+/* O que cada dia soma: a coluna de números fecha com o total lá de cima. */
+.agenda li > strong { grid-area: 1 / -2; color: var(--white); font: 800 26px/30px var(--display); font-variant-numeric: lining-nums tabular-nums; text-align: end; }
+.agenda li > strong[data-bad] { color: var(--negative); }
+.agenda li em { display: block; color: var(--accent); font: 600 13px/18px var(--sans); font-style: normal; }
+.train-week strong { color: var(--white); font: 800 20px/24px var(--display); font-variant-numeric: lining-nums tabular-nums; }
+
+.week-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 40px; }
+.week-cols .prep-list b { font-size: 28px; line-height: 32px; }
+.week-cols .prep-list li:not(:has(> :is(a, button, div))) { min-height: 58px; padding: 8px 0; }
+.fm-shell .week-drills p.good { margin: 8px 0 0; color: var(--positive); }
+
+@container week (width < 960px) {
+  .week-focus { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container week (width < 720px) {
+  .week-worth, .week-cols { grid-template-columns: minmax(0, 1fr); }
+  .week-worth > div + div { padding: 14px 0 0; border-inline-start: 0; border-top: 1px solid var(--line); }
+  .fm-shell .week-worth h3 { font-size: 24px; line-height: 28px; }
+  .fm-shell .week-worth h3 strong { font-size: 60px; line-height: 60px; }
+  .fm-shell .week-worth > div + div h3 strong { font-size: 36px; line-height: 40px; }
+}
+@container week (width < 460px) {
+  .week-focus { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

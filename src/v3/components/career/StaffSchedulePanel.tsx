@@ -1,14 +1,15 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useI18n, t, td, tk } from "../../i18n";
 import * as F from "../../engine/career/fmCareer";
 import { Meter, type Props } from "./Depth";
 import { MAP_IDS } from "../../data/maps";
-import { dayFull, dayShort, gainText, keys } from "./fmText";
+import { dayShort, gainText, keys } from "./fmText";
 import { decimal, mapName, moneyK } from "./fmWeek";
 import FmWorkPlan from "./FmWorkPlan";
+import NumberShift from "../motion/NumberShift";
 import RestWord from "./RestWord";
-import { oftenText, pp, whenText } from "./prepText";
-import "./prep.css";
+import { pp, weekPoints } from "./prepText";
+import { FocusWeeks, WeekDrills, WeekWorth, WhoGrows } from "./WeekWorth";
 const roles = {
   ASSISTENTE_TATICO: tk("staff.coachAssistente"),
   ANALISTA_DEMO: tk("staff.analista"),
@@ -38,36 +39,9 @@ const Gains = ({ list }: { list: F.BlockGain[] }) =>
       ))}
     </span>
   );
-/** O que a semana leva para o jogo: um assunto por linha, com o quanto vale e em que hora. */
-function WeekDrills({ s }: { s: F.FmCareerState }) {
-  const { t } = useI18n();
-  const rival = F.getNextFmOpponent(s);
-  if (!rival || s.lastMatchAbsWeek === F.absWeek(s)) return null;
-  const drills = F.weekDrills(s);
-  // Ainda há dia de treino para marcar antes do jogo?
-  const open = F.canRunSchedule(s) && F.getDiary(s).day < F.MATCH_DAY;
-  return (
-    <div className="week-drills">
-      <h3>{t("training.week.title", { name: rival.name })}</h3>
-      {!drills.length && <p>{t("training.week.none")}</p>}
-      {drills.length > 0 && (
-        <ul className="prep-list">
-          {drills.map((d) => (
-            <li key={d.label}>
-              <b>{pp(d.pp)}</b>
-              <span>
-                <strong>{td(d.label)}</strong>
-                <small>{[!d.label.startsWith("Foco: ") && whenText(d), oftenText(d)].filter(Boolean).join(" · ")}</small>
-                {d.asked && <em>{t("training.week.asked")}</em>}
-                {d.days < F.SHARP_FROM && <small>{t(open ? "training.week.need" : "training.week.short")}</small>}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
+const KINDS = keys(F.TRAINING_BLOCKS);
+/** Chance de subir um ponto nesta semana com estes treinos, em porcentagem inteira. */
+const odds = (s: F.FmCareerState, p: Parameters<typeof F.growthOdds>[1], blocks: F.TrainingBlock[]) => `${decimal(F.growthOdds(s, p, blocks).chance * 100, 0)}%`;
 /** O número que cada cargo move, para ver o que o próximo nível dá. */
 const METER: Record<F.StaffRole, (s: F.FmCareerState) => string> = {
   ASSISTENTE_TATICO: (s) => `${decimal(F.trainingOdds(s) * 100, 1)}%`,
@@ -104,20 +78,43 @@ export default function StaffSchedulePanel({ s, set, focusBlock = null }: Props 
     duty = F.restDuty(s),
     owed = duty && !duty.next ? duty.swap : [],
     preview = useMemo(() => F.getWeeklySchedule(s).blocks.map((_, i) => F.previewGains(s, i as F.FmWorkday)), [s]),
+    worth = F.weekWorth(s),
+    answer = worth?.theirs.ask && F.TOPIC_BLOCK[worth.theirs.ask],
+    // Os treinos da semana com este no dia i: é o que decide quem sobe.
+    weekWith = (i: number, block: F.TrainingBlock) => F.weekBlocks(s).map((d) => (d.day === i ? block : d.block)),
+    pointsOf = (i: number) => worth?.days.find((d) => d.day === i)?.points ?? 0,
+    // Na sessão individual interessa quem treina: quanto ela puxa, com e sem.
+    solo = (i: number, b: F.TrainingBlock) => {
+      const p = b.playerId && team.players.find((x) => x.id === b.playerId);
+      return p && t("training.focusShare", {
+        nick: p.nick, odds: odds(s, p, weekWith(i, b)), without: odds(s, p, weekWith(i, { ...b, playerId: undefined })), others: decimal(F.FOCUS_SHARE.others, 1),
+      });
+    },
     put = (i: number, block: F.TrainingBlock) => set(F.setTrainingBlock(s, i, block));
+  // O que a semana inteira valeria com cada treino no dia que a pessoa está olhando.
+  const [look, setLook] = useState(-1),
+    totals = useMemo(() => (look < 0 || !F.weekWorth(s) ? [] : KINDS.map((kind) => F.weekWorth(F.setTrainingBlock(s, look, { kind }))!.points)), [s, look]);
   return (
     <div className="depth">
       <h1>{t("career.comissaoEAgenda")}</h1>
       <FmWorkPlan s={s} set={set} />
       <section className="agenda">
         <h2>{t("staff.semana", { week: s.week })}{" "}<small>{t("training.repeats")}</small></h2>
-        <p>
-          {next >= 0 ? t("fm.staff.next", { day: dayFull(next), label: td(F.TRAINING_BLOCKS[w.blocks[next].kind].label) }) : t("training.done")}
-        </p>
+        {next < 0 && <p>{t("training.done")}</p>}
+        {worth && <WeekWorth s={s} set={set} w={worth} />}
+        <FocusWeeks s={s} set={set} map={s.selectedMapId} />
         <RestWord s={s} />
         <ol>
           {w.blocks.map((b, i) => (
-            <li key={i} data-done={ran(i) || undefined} data-now={i === next || undefined} data-decide={i === focusBlock || owed.includes(i) || undefined}>
+            <li
+              key={i}
+              data-done={ran(i) || undefined}
+              data-now={i === next || undefined}
+              aria-current={i === next ? "step" : undefined}
+              data-decide={i === focusBlock || owed.includes(i) || undefined}
+              onPointerEnter={() => setLook(ran(i) ? -1 : i)}
+              onFocus={() => setLook(ran(i) ? -1 : i)}
+            >
               <b>{dayShort(i)}</b>
               <select
                 aria-label={t("staff.bloco", { value: i + 1 })}
@@ -125,9 +122,10 @@ export default function StaffSchedulePanel({ s, set, focusBlock = null }: Props 
                 disabled={ran(i)}
                 onChange={(e) => put(i, { kind: e.target.value as typeof b.kind })}
               >
-                {keys(F.TRAINING_BLOCKS).map((k) => (
+                {KINDS.map((k, n) => (
                   <option key={k} value={k}>
                     {td(F.TRAINING_BLOCKS[k].label)}
+                    {look === i && k !== b.kind && totals.length > 0 && ` · ${t("training.option", { value: weekPoints(totals[n]) })}`}
                   </option>
                 ))}
               </select>
@@ -171,21 +169,29 @@ export default function StaffSchedulePanel({ s, set, focusBlock = null }: Props 
                     <option value="">{t("training.everyone")}</option>
                     {team.players.map((p) => (
                       <option key={p.id} value={p.id}>
-                        {t("training.focusOn", { nick: p.nick })}
+                        {t("training.focusOn", { nick: p.nick, odds: odds(s, p, weekWith(i, { ...b, playerId: p.id })) })}
                       </option>
                     ))}
                   </select>
                 )}
               </div>
               <span>
-                {ran(i) ? t("fm.staff.done") : td(F.TRAINING_BLOCKS[b.kind].effect)}
-                {!ran(i) && b.playerId && ` ${t("training.focusShare", { nick: team.players.find((p) => p.id === b.playerId)?.nick, focus: F.FOCUS_SHARE.focus, others: decimal(F.FOCUS_SHARE.others, 1) })}`}
+                {ran(i) ? t("fm.staff.done") : solo(i, b) || td(F.TRAINING_BLOCKS[b.kind].effect)}
+                {b.kind === answer && <em>{t("training.week.asked")}</em>}
                 <Gains list={ran(i) ? (gains[i as F.FmWorkday] ?? []) : preview[i]} />
               </span>
+              {worth && (
+                <strong data-bad={pointsOf(i) < -0.05 || undefined}>
+                  <NumberShift value={pointsOf(i)} digits={1} format={weekPoints} bare />
+                </strong>
+              )}
             </li>
           ))}
         </ol>
-        <WeekDrills s={s} />
+        <div className="week-cols">
+          <WeekDrills s={s} />
+          <WhoGrows s={s} />
+        </div>
         {scrims.length > 0 && (
           <p>
             {scrims.map((x) => `${x.opponentName} · ${mapName(x.mapId)} · ${x.roundsUser}–${x.roundsOpponent}`).join(" / ")}

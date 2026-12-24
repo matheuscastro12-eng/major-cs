@@ -30,6 +30,8 @@ describe("o botão diz o que rende", () => {
     target = s0.freeAgents[0],
     sworn = F.setTrainingBlock(F.makePlayerPromise(s0, id, "TREINO_INDIVIDUAL"), 1, { kind: "AIM_DM", playerId: id }),
     [duty] = F.sessionDuties(sworn),
+    // A chance da semana com a sessão individual e com o mesmo treino para o time todo.
+    chance = (solo: boolean) => `${decimal(F.growthOdds(sworn, starters(sworn)[0], F.weekBlocks(sworn).map(({ block }) => (solo ? block : { ...block, playerId: undefined }))).chance * 100, 0)}%`,
     trial = F.startPlayerTrial(s0, target.id),
     vices = F.analyzeDemo(s0, "PROPRIO");
 
@@ -38,7 +40,7 @@ describe("o botão diz o que rende", () => {
     for (const { code } of LOCALES) {
       setLocale(code);
       const pages: [string, React.ReactNode][] = [
-        [t("training.focusShare", { nick, focus: F.FOCUS_SHARE.focus, others: decimal(F.FOCUS_SHARE.others, 1) }), <StaffSchedulePanel s={sworn} set={noop} />],
+        [t("training.focusShare", { nick, odds: chance(true), without: chance(false), others: decimal(F.FOCUS_SHARE.others, 1) }), <StaffSchedulePanel s={sworn} set={noop} />],
         [t("training.wordSessions", { nick, have: 0, need: duty.promise.target, week: weekOf(duty.promise.deadlineAbsWeek), booked: duty.booked }), <StaffSchedulePanel s={sworn} set={noop} />],
         [t("mkt.trialOn", { week: weekOf(F.absWeek(s0) + F.TRIAL_WEEKS) }), <Dossier s={trial} set={noop} player={target} club={null} />],
         [t(vice.mapId ? "demo.fixMap" : "demo.fixAll", { gain: F.fixGain(vices, vice), map: vice.mapId ? mapName(vice.mapId) : "", fatigue: F.FIX_FATIGUE }), <DemoRoomPanel s={vices} set={noop} />],

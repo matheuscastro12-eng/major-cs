@@ -269,23 +269,26 @@ function trainingCards(state: FmCareerState, ask: MatchTopic | null): WeekCard[]
 /** Um assunto da agenda da semana: dias que ela dá a ele e quanto ele vale no jogo, na hora dele. */
 export interface WeekDrill { when: MatchTopic; side?: Side; label: string; days: number; pp: number; asked: boolean }
 
+/** Os blocos desta semana: os já feitos e os que a agenda ainda vai rodar. */
+export function weekBlocks(state: FmCareerState): { day: number; block: TrainingBlock }[] {
+  const { day: today, weekTraining } = getDiary(state);
+  const done = trainedDays(state);
+  const ran = done ? [...weekTraining!.applied] : [];
+  const { blocks } = getWeeklySchedule(state);
+  return [0, 1, 2, 3, 4].flatMap((day) => {
+    const block = done & (1 << day) ? ran.shift() : canRunSchedule(state) && day >= today ? blocks[day] : undefined;
+    return block ? [{ day, block }] : [];
+  });
+}
+
 /** O que a agenda desta semana, feita e marcada, afia para o jogo. Vazia sem adversário ou com a partida já jogada. */
 export function weekDrills(state: FmCareerState): WeekDrill[] {
   const opponent = state.clubs.find((c) => c.id === state.nextOpponentId);
   if (!opponent || state.lastMatchAbsWeek === absWeek(state)) return [];
-  const { day, weekTraining } = getDiary(state);
-  const done = trainedDays(state);
-  const ran = done ? [...weekTraining!.applied] : [];
-  const { blocks } = getWeeklySchedule(state);
-  let doneMask = 0;
-  const applied: TrainingBlock[] = [];
-  for (const d of [0, 1, 2, 3, 4]) {
-    const block = done & (1 << d) ? ran.shift() : canRunSchedule(state) && d >= day ? blocks[d] : undefined;
-    if (!block) continue;
-    applied.push(block);
-    doneMask |= 1 << d;
-  }
-  const full = withDiary(state, { weekTraining: { weekAbs: absWeek(state), doneMask, applied } });
+  const week = weekBlocks(state);
+  const full = withDiary(state, {
+    weekTraining: { weekAbs: absWeek(state), doneMask: week.reduce((mask, { day }) => mask | (1 << day), 0), applied: week.map(({ block }) => block) },
+  });
   const days = daysOf(full);
   // Só quem estudou sabe o que o jogo deles pede.
   const ask = hasStudied(state, opponent.id) ? rivalAsk(state, opponent) : null;

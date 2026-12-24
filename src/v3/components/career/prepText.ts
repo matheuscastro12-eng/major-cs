@@ -42,6 +42,8 @@ export function decidedText(s: F.FmCareerState, day: number | undefined): string
 
 /** Ponto por round, com sinal e no formato do idioma. */
 export const pp = (n: number): string => (n < 0 ? "−" : "+") + formatNumber(Math.abs(n), { maximumFractionDigits: 1 });
+/** Pontos de chance de uma semana, com uma casa: meio ponto já separa uma agenda da outra. */
+export const weekPoints = (n: number): string => (Math.round(n * 10) === 0 ? "0" : pp(n));
 /** Pontos de chance: inteiros. */
 export const points = (n: number): string => (n < 0 ? "−" : "+") + formatNumber(Math.abs(Math.round(n)));
 
