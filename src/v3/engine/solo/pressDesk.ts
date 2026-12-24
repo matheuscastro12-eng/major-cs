@@ -51,7 +51,7 @@ function build(state: SoloCareerState, fixture: SoloFixture | null): PortalDesk 
   return {
     absWeek: now, agenda, deals: [], results: results.sort((a, b) => b.absWeek - a.absWeek || Number(b.mine) - Number(a.mine)),
     events: seasonEvents({
-      week: state.week, clubs: list, news, idOf: (t) => soloEventId(state.season, t), mineNow: current ? soloEventId(state.season, current) : null,
+      week: state.week, clubs: list, clubId: me, news, idOf: (t) => soloEventId(state.season, t), mineNow: current ? soloEventId(state.season, current) : null,
       ahead: (week) => (user && getEligibleTournamentsForClub(user.tier, user.vrsRank, week, false, user.region)[0]?.id) || null,
     }),
   };
@@ -67,5 +67,5 @@ export function getSoloDesk(state: SoloCareerState, fixture: SoloFixture | null)
 /** Sem carreira nenhuma: o calendário da primeira semana, com os inscritos pelo ranking. */
 export const previewDesk = (clubs: RealClub[]): PortalDesk => ({
   absWeek: 1, agenda: [], results: [], deals: [],
-  events: seasonEvents({ week: 1, clubs, news: [], idOf: (t) => soloEventId(1, t), mineNow: null, ahead: () => null }),
+  events: seasonEvents({ week: 1, clubs, clubId: null, news: [], idOf: (t) => soloEventId(1, t), mineNow: null, ahead: () => null }),
 });

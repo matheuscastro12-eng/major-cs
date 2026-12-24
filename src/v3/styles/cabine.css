@@ -1209,10 +1209,6 @@ th {
     display: none;
   }
 
-  .podium .portrait.lg {
-    width: 150px;
-  }
-
   .sheet .portrait {
     max-width: 100px;
   }
@@ -1226,9 +1222,7 @@ th {
 /* Capa. A imagem de arena é contínua atrás dos três recortes. */
 .hero,
 .banner,
-.modes article,
-.coverPhoto,
-.podium {
+.modes article {
   position: relative;
   isolation: isolate;
   --orange: var(--lamp);
@@ -1237,8 +1231,7 @@ th {
   background: #080d14;
 }
 .hero,
-.banner,
-.coverPhoto {
+.banner {
   background-image:
     linear-gradient(90deg, #060a10f5 0%, #060a1085 43%, transparent 80%),
     linear-gradient(0deg, #060a1099, transparent 50%),
@@ -3039,15 +3032,6 @@ svg.crest {
 }
 
 /* Portal HLTV */
-.cover h2 {
-  height: auto;
-  font-size: clamp(28px, 4vw, 52px);
-  border: 0;
-}
-.cover .lead {
-  font-size: 15px;
-  font: 600 clamp(17px, 1.45vw, 21px)/1.42 var(--sans);
-}
 .ranked ol {
   list-style: none;
   margin: 0;
@@ -3084,9 +3068,6 @@ svg.crest {
 }
 [data-color-mode="light"] .move.DOWN {
   color: #a3211b;
-}
-.podium strong {
-  font-size: 44px;
 }
 .field {
   display: flex;
@@ -3147,8 +3128,7 @@ svg.crest {
   display: block;
   text-transform: none;
 }
-.backstage,
-.leaders {
+.backstage {
   align-items: start;
 }
 .threads .badge {
@@ -3214,21 +3194,6 @@ svg.crest {
   border-color: var(--tr);
 }
 /* Redação e bastidor */
-.portalHead {
-  padding: 4px 0 16px;
-  border-bottom: 3px solid var(--accent);
-}
-.portalHead h2 {
-  border: 0;
-  font-size: 34px;
-  font: italic 800 clamp(38px, 4vw, 60px)/1 var(--display);
-  margin: 0;
-  padding: 0;
-  flex-shrink: 0;
-}
-.portalHead > small {
-  text-align: right;
-}
 .filters {
   flex-wrap: nowrap;
   overflow-x: auto;
@@ -3237,81 +3202,6 @@ svg.crest {
 .filters button {
   flex: none;
   padding-inline: 18px;
-}
-.newsroom {
-  display: grid;
-  grid-template-columns: minmax(0, 2.15fr) minmax(310px, 1fr);
-  gap: 20px;
-}
-.newsRail section:first-child {
-  margin-top: 0;
-}
-.newsRail section {
-  padding: 16px;
-}
-.newsRail .ranked li {
-  padding: 6px;
-}
-.newsRail .crest {
-  width: 30px;
-  height: 30px;
-}
-.newsRail .who {
-  font: 600 14px var(--sans);
-}
-.cover,
-.bulletins article {
-  background: var(--panel);
-  padding: var(--space);
-  border: 1px solid var(--line);
-  margin: 0;
-}
-.coverPhoto {
-  display: flex;
-  flex-direction: column;
-  justify-content: end;
-  padding: clamp(18px, 2.2vw, 34px);
-  min-height: clamp(335px, 27vw, 450px);
-  margin: calc(-1 * var(--space)) calc(-1 * var(--space)) var(--space);
-  border-bottom: 4px solid var(--accent);
-  background-image:
-    linear-gradient(0deg, #06090e 2%, #06090eb3 56%, #06090e38),
-    url(/art/hero-arena.webp);
-}
-.coverPhoto small {
-  color: var(--lamp);
-  align-self: start;
-  background: #06090e;
-  padding: 6px 10px;
-}
-.coverPhoto h2 {
-  font: 800 clamp(32px, 3.6vw, 60px)/1.02 var(--display);
-  letter-spacing: -0.015em;
-  margin: 12px 0 0;
-  padding: 0;
-  text-wrap: balance;
-}
-.coverPhoto .flex {
-  margin-bottom: 0;
-}
-.coverPhoto .flex:empty {
-  display: none;
-}
-.cover details,
-.bulletins details {
-  border-top: 1px solid var(--line);
-}
-.bulletins {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  margin: 16px 0;
-}
-.bulletins article {
-  border-top: 2px solid var(--accent);
-}
-.bulletins strong {
-  font-size: 28px;
 }
 .ranked li:nth-child(even),
 tbody tr:nth-child(even),
@@ -3351,27 +3241,6 @@ td:last-child {
 }
 th {
   color: var(--gray);
-}
-.podium {
-  display: flex;
-  align-items: end;
-  min-height: 280px;
-  padding-bottom: 0;
-  gap: 10px;
-  background:
-    linear-gradient(115deg, #080c1177 12%, var(--wash) 12% 39%, #080d1499 39%),
-    linear-gradient(0deg, #080d14, #080d148c),
-    url(/art/hero-arena.webp) center/cover;
-  border-bottom: 3px solid var(--accent);
-}
-.podium > div {
-  padding-bottom: 18px;
-}
-.podium .portrait {
-  width: 51%;
-}
-.podium strong.orange {
-  font-size: clamp(64px, 7vw, 105px);
 }
 .pickem {
   border-top: 3px solid var(--accent);
@@ -3564,21 +3433,11 @@ dialog[open] {
   animation: enter 0.18s ease-out;
 }
 @media (max-width: 920px) {
-  .newsroom,
   .backstage {
     grid-template-columns: 1fr;
   }
-  .podium .portrait {
-    width: min(44%, 260px);
-  }
-  .newsRail {
-    grid-row: 2;
-  }
 }
 @media (max-width: 700px) {
-  .bulletins {
-    grid-template-columns: 1fr;
-  }
   .ranked li {
     gap: 6px;
     padding: 8px 0;
@@ -3598,12 +3457,6 @@ dialog[open] {
   .ranked li .crest {
     width: 29px;
     height: 29px;
-  }
-  .podium {
-    min-height: 180px;
-  }
-  .podium strong {
-    font-size: 30px;
   }
   .buckets {
     grid-template-columns: minmax(0, 1fr);

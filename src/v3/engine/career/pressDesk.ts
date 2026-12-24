@@ -114,7 +114,7 @@ function eventsOf(state: FmCareerState) {
     .map((h): EventNews => ({ id: h.id, champion: h.championId, runnerUp: h.runnerUpId, place: h.place ?? null, mine: !!h.place }));
   const active = getActiveTournamentForWeek(state);
   return seasonEvents({
-    week: state.week, clubs: state.clubs, news: [...open, ...past], idOf: (t) => competitionIdOf(state.season, t),
+    week: state.week, clubs: state.clubs, clubId: me, news: [...open, ...past], idOf: (t) => competitionIdOf(state.season, t),
     mineNow: active && competitionIdOf(state.season, active),
     ahead: (week) => getEligibleTournamentsForClub(user.tier, user.vrsRank, week, state.careerMode === 'BRASIL_MAJOR', user.region)[0]?.id ?? null,
   });

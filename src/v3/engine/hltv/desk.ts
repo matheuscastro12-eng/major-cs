@@ -71,6 +71,21 @@ export function byEvent(matches: PortalMatch[]): MatchGroup[] {
     .map((g) => (g.matches[0].status === 'FIM' ? g : { ...g, matches: [...g.matches].sort((a, b) => worth(b) - worth(a)) }));
 }
 
+const STAGE_ORDER: StageKey[] = ['STAGE_1', 'STAGE_2', 'STAGE_3', 'GROUPS', 'BRACKET', 'PLAYOFFS'];
+const ROUND_ORDER: FmRound[] = ['R1', 'R2', 'R3', 'R4', 'R5', 'OPEN', 'WINNERS', 'ELIM', 'DECIDER', 'UB1', 'LB1', 'UB2', 'LB2', 'UBF', 'LBF', 'R16', 'QF', 'SF', 'F'];
+
+/** Um campeonato aberto em fases e cada fase em rodadas, a mais nova na frente. */
+export function byRound(matches: PortalMatch[]): PortalMatch[][][] {
+  const stages = new Map<number, Map<number, PortalMatch[]>>();
+  for (const m of matches) {
+    const [stage, round] = m.stage ? [STAGE_ORDER.indexOf(m.stage.key), ROUND_ORDER.indexOf(m.stage.round)] : [-1, -1];
+    const rounds = stages.get(stage) ?? new Map<number, PortalMatch[]>();
+    stages.set(stage, rounds.set(round, [...(rounds.get(round) ?? []), m]));
+  }
+  const down = <T>(map: Map<number, T>) => [...map].sort(([a], [b]) => b - a).map(([, v]) => v);
+  return down(stages).map(down);
+}
+
 /** Corta a lista para caber: ficam os jogos que mais importam. */
 export function topMatches(matches: PortalMatch[], limit: number): MatchGroup[] {
   const kept = new Set([...matches].sort((a, b) => worth(b) - worth(a)).slice(0, limit));
@@ -101,6 +116,11 @@ export interface PortalDeal {
 export const frontDeals = (deals: PortalDeal[], limit: number): PortalDeal[] =>
   deals.filter((d) => d.status !== 'MELOU').map((d) => ({ d, v: d.absWeek * 10 + (d.mine ? 25 : 0) + (d.status === 'FECHADO' ? 6 : 0) + Math.min(8, d.priceK / 100) }))
     .sort((a, b) => b.v - a.v).slice(0, limit).map(({ d }) => d);
+
+/** Os fechados que mais custaram na temporada de agora. */
+export const biggestDeals = (deals: PortalDeal[], absWeek: number, limit: number): PortalDeal[] =>
+  deals.filter((d) => d.status === 'FECHADO' && d.priceK > 0 && seasonWeekOf(d.absWeek).season === seasonWeekOf(absWeek).season)
+    .sort((a, b) => b.priceK - a.priceK).slice(0, limit);
 
 // ─── Campeonatos ─────────────────────────────────────────────────────────────
 
@@ -138,6 +158,8 @@ export interface EventNews {
 /** Os campeonatos da temporada: os desta semana, os que vêm e os que acabaram com campeão conhecido. */
 export function seasonEvents(input: {
   week: number; clubs: RealClub[]; idOf: (t: Tournament) => string; news: EventNews[];
+  /** O clube do usuário joga um evento por semana: nos outros o nome dele não entra. */
+  clubId: string | null;
   /** Edição que o usuário joga agora. */
   mineNow: string | null;
   /** Evento do calendário que o ranking de hoje daria a ele numa semana. */
@@ -148,20 +170,29 @@ export function seasonEvents(input: {
   const clubBy = new Map(clubs.map((c) => [c.id, c]));
   const named = (id?: string | null) => (id ? { clubId: id, name: clubBy.get(id)?.name ?? id } : null);
   const out = new Map<string, PortalEvent>();
+  // Um clube joga um evento por semana: o da chave em que está ou, sem chave, o maior que o aceita.
+  const busy = new Set(getCalendarWeek(week).tournaments.flatMap((t) => byId.get(idOf(t))?.field ?? []));
   for (const { week: at, tournaments } of SEASON_CALENDAR) {
     const expected = at > week ? ahead(at) : null;
-    for (const t of tournaments) {
+    for (const t of at === week ? [...tournaments].sort((a, b) => a.tier - b.tier) : tournaments) {
       if (t.kind === 'PAUSA') continue;
       const id = idOf(t);
       const seen = out.get(id);
       if (seen) { seen.weeks[1] = at; continue; }
       const news = byId.get(id);
-      const field = (news?.field ? clubs.filter((c) => news.field!.includes(c.id)) : clubs.filter((c) => isInField(t, c)))
-        .sort((a, b) => a.vrsRank - b.vrsRank).slice(0, news?.field ? 32 : 16);
+      const mine = news?.mine ?? (id === mineNow || t.id === expected);
+      const own = (c: RealClub) => c.id === input.clubId;
+      const inside = clubs.filter((c) => (news?.field ? news.field.includes(c.id) : own(c) ? mine : isInField(t, c) && !(at === week && busy.has(c.id)))).sort((a, b) => a.vrsRank - b.vrsRank);
+      const limit = news?.field ? 32 : 16;
+      const field = inside.filter((c, i) => i < limit - Number(mine && inside.findIndex(own) >= limit) || own(c));
+      if (at === week) {
+        // Todo mundo do porte dele está em evento maior: nesta semana ele não acontece.
+        if (!mine && field.length < 4) continue;
+        for (const c of field) busy.add(c.id);
+      }
       out.set(id, {
         id, name: t.name, tier: t.tier, kind: t.kind, major: t.kind === 'MAJOR', venue: t.venue, lan: t.lan, prizePoolK: t.prizePoolK, weeks: [at, at], status: 'DEPOIS',
-        champion: named(news?.champion), runnerUp: named(news?.runnerUp), place: news?.place ?? null,
-        mine: news?.mine ?? (id === mineNow || t.id === expected),
+        champion: named(news?.champion), runnerUp: named(news?.runnerUp), place: news?.place ?? null, mine,
         field: field.map((c) => ({ clubId: c.id, name: c.name, rank: c.vrsRank })),
       });
     }

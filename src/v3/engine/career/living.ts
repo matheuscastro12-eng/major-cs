@@ -290,8 +290,18 @@ export function spreadCircuitRound(state: FmCareerState, pairings: RivalPairing[
   const lines = pairings.flatMap(({ aId, bId, aWon }) => [[aId, aWon], [bId, !aWon]] as const).flatMap(([id, won]) =>
     simulateStatLines(startersOf(state.clubs.find((c) => c.id === id)!), won, rng));
   const mine = state.matchHistory.filter((m) => m.season === state.season && m.week === state.week);
+  const brackets = weekResults(state).filter(({ node }) => node.origin === 'SUMMARY');
+  // Mapa de chave também entra nos números: sem ele, quem joga os maiores eventos sumia dos líderes da temporada.
+  const night = rngFor(state, 'numeros-chaves');
+  for (const { node } of brackets) {
+    const maps = (node.bestOf ?? 1) > 1 && node.score ? node.score : node.winnerId === node.slots[0] ? [1, 0] : [0, 1];
+    for (const i of [0, 1]) {
+      const five = startersOf(state.clubs.find((c) => c.id === node.slots[i])!);
+      for (let map = 0; map < maps[0] + maps[1]; map++) lines.push(...simulateStatLines(five, map < maps[i], night));
+    }
+  }
   // Dos eventos, o mata-mata: a fase de grupos inteira não cabe na lista.
-  const finals = weekResults(state).filter(({ node, edition }) => node.origin === 'SUMMARY' && specOf(edition)!.stages[node.stage ?? 0].key.match(/PLAYOFFS|BRACKET/));
+  const finals = brackets.filter(({ node, edition }) => specOf(edition)!.stages[node.stage ?? 0].key.match(/PLAYOFFS|BRACKET/));
   const results: HltvResult[] = [
     ...mine.map((m) => ({ aId: state.userClubId, bId: m.opponentId, scoreA: m.scoreUser, scoreB: m.scoreOpponent, eventName: m.tournamentName, mine: true as const })),
     ...finals.reverse().map(({ node, tournament }) => ({ aId: node.slots[0]!, bId: node.slots[1]!, scoreA: node.score![0], scoreB: node.score![1], eventName: tournament.name })),

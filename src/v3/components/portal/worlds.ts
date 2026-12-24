@@ -64,6 +64,8 @@ export interface PortalWorld {
   leaders: (metric: HltvMetric) => HltvLeaderboard;
   /** Partidas, negócios e campeonatos. Só é montada quando alguém pede. */
   desk: () => PortalDesk;
+  /** Página do campeonato, onde a carreira tem uma. */
+  eventHref?: (id: string) => string;
   life: PortalLife | null;
   /** Coletivas do técnico. Quem não é técnico dá entrevista ao portal. */
   press?: PressLine[];
@@ -117,6 +119,7 @@ export function fmWorld(
     coverage: F.getFmCoverage(s),
     leaders: (metric) => F.getFmStatLeaders(s, metric, 10),
     desk: () => getFmDesk(s),
+    eventHref: (id) => fmHref("torneio", id),
     press: pressLines(s),
     life: {
       immersion: s.immersion,

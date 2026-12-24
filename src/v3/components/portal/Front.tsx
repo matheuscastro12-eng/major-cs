@@ -10,14 +10,15 @@ import { dayShort } from "../career/fmText";
 import { moneyK } from "../career/fmWeek";
 import Portrait, { Logo } from "../PlayerJerseyPortrait";
 import { Fact, Go, MatchGroups, Move, Photo, Score } from "./bits";
-import { fieldColor, hasPhoto, METRIC_LABEL, metricText, pageHref, points, priceText, stageText, whenText } from "./text";
+import { fieldColor, hasPhoto, METRIC_LABEL, metricText, pageHref, points, priceText, stageText, weeksText, whenText } from "./text";
 import type { PortalWorld } from "./worlds";
 
 interface Page { world: PortalWorld; base: string; desk: PortalDesk }
 
-export function Block({ title, note, href, more, children }: { title: string; note?: string; href?: string; more?: string; children: ReactNode }) {
+/** wide: na página de duas colunas, ocupa as duas. */
+export function Block({ title, note, href, more, wide, children }: { title: string; note?: string; href?: string; more?: string; wide?: boolean; children: ReactNode }) {
   return (
-    <div className="hl-block">
+    <div className="hl-block" data-wide={wide || undefined}>
       <div className="hl-block-head">
         <h2>{title}</h2>
         {note && <span>{note}</span>}
@@ -53,18 +54,17 @@ function Ours({ m, world, base }: { m: PortalMatch; world: PortalWorld; base: st
 }
 
 /** Sem par marcado, o calendário responde o que vem por aí. */
-function Coming({ events, week }: { events: PortalEvent[]; week: number }) {
+function Coming({ events, week, base }: { events: PortalEvent[]; week: number; base: string }) {
   const { t } = useI18n(),
-    weeks = ({ weeks: [from, to] }: PortalEvent) => (from === to ? t("hltv.week", { week: from }) : t("hltv.weeks", { from, to })),
     list = events.filter((e) => e.status !== "FIM" && (e.tier < 3 || e.mine)).slice(0, 5);
   if (!list.length) return null;
   return (
-    <Block title={t("hltv.coming")}>
+    <Block title={t("hltv.coming")} href={base + "eventos"} more={t("hltv.eventos")}>
       <ol className="hl-coming">
         {list.map((e) => (
           <li key={e.id} data-mine={e.mine || undefined}>
             <b>{td(e.name)}</b>
-            <span>{e.weeks[0] <= week ? t("hltv.now") : weeks(e)}</span>
+            <span>{e.weeks[0] <= week ? t("hltv.now") : weeksText(e)}</span>
             <span>{moneyK(e.prizePoolK)}</span>
           </li>
         ))}
@@ -93,11 +93,11 @@ function Matches({ world, base, desk }: Page) {
         </a>
       )}
       {open.length > 0 && (
-        <Block title={today.length ? t("hltv.thisWeek") : t("hltv.upcoming")} href={base + "torneios"} more={t("hltv.allMatches")}>
+        <Block title={today.length ? t("hltv.thisWeek") : t("hltv.upcoming")} href={base + "partidas"} more={t("hltv.allMatches")}>
           <MatchGroups groups={topMatches(open, played.length ? 5 : 8)} clubs={world.clubs} base={base} />
         </Block>
       )}
-      {(!open.length || !played.length) && <Coming events={desk.events} week={world.week} />}
+      {(!open.length || !played.length) && <Coming events={desk.events} week={world.week} base={base} />}
       {!open.length && !played.length && <Stars world={world} base={base} desk={desk} />}
       {round !== null && played.length > 0 && (
         <Block title={t("hltv.results")} note={round === now ? undefined : t("hltv.week", { week: seasonWeekOf(round).week })}>
@@ -207,7 +207,7 @@ function Rank({ world, base }: Page) {
   const { t } = useI18n(),
     { top, near, next, mine } = rankingBoard(world.ranking);
   return (
-    <Block title={t("hltv.rankingMundial")} href={base + "ranking"} more={t("hltv.fullRanking")}>
+    <Block title={t("hltv.rankingMundial")} href={base + "ranking"} more={t("hltv.fullRanking", { total: world.ranking.length })}>
       <ol className="hl-rank">{top.map((r) => <RankRow key={r.clubId} r={r} world={world} base={base} />)}</ol>
       {near.length > 0 && <ol className="hl-rank" data-near>{near.map((r) => <RankRow key={r.clubId} r={r} world={world} base={base} />)}</ol>}
       {mine && next && <p className="hl-gap">{t("hltv.gap", { points: points(next.gap), name: next.row.name })}</p>}
@@ -236,7 +236,7 @@ function Market({ world, base, desk }: Page) {
     deals = frontDeals(desk.deals, 4);
   if (!deals.length) return null;
   return (
-    <Block title={t("hltv.transfers")}>
+    <Block title={t("hltv.transfers")} href={base + "transferencias"} more={t("hltv.allMatches")}>
       <ol className="hl-deals">{deals.map((d) => <DealRow key={d.id} d={d} world={world} base={base} />)}</ol>
     </Block>
   );
@@ -252,7 +252,7 @@ function Stars({ world, base, desk }: Page) {
     });
   if (!list.length) return null;
   return (
-    <Block title={t("hltv.numberOne")} href={base + "lideres"} more={t("hltv.lideres")}>
+    <Block title={t("hltv.numberOne")} href={base + "jogadores"} more={t("hltv.jogadores")}>
       <ol className="hl-stars" data-one={list.length === 1 || undefined}>
         {list.map(({ id, top, basis }) => (
           <li key={id} data-mine={top.isUserClub || undefined}>

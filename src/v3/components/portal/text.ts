@@ -1,9 +1,10 @@
 // Endereços e textos curtos do portal: quando foi, que fase, quanto custou, qual número.
 import type { CSSProperties } from "react";
 import { playerPhoto } from "../../data/playerPhotos";
-import { formatDecimal, formatNumber, t } from "../../i18n";
+import { VENUE_THEMES } from "../../data/tournaments";
+import { formatDecimal, formatNumber, t, td } from "../../i18n";
 import { seasonWeekOf } from "../../engine/hltv/desk";
-import type { PortalDeal, PortalMatch } from "../../engine/hltv/desk";
+import type { PortalDeal, PortalEvent, PortalMatch } from "../../engine/hltv/desk";
 import type { HltvMetric } from "../../engine/hltv/hltvEngine";
 import { roundName, stageName } from "../career/bracket";
 import { dayShort } from "../career/fmText";
@@ -25,10 +26,18 @@ export function whenText(abs: number, now: number, day?: number): string {
 export const stageText = (m: Pick<PortalMatch, "stage">): string =>
   m.stage ? `${stageName(m.stage)} · ${roundName(m.stage.round)}` : "";
 
+export const weeksText = ({ weeks: [from, to] }: PortalEvent) => (from === to ? t("hltv.week", { week: from }) : t("hltv.weeks", { from, to }));
+export const cityOf = (e: PortalEvent) => (e.lan ? td(VENUE_THEMES[e.venue].city) : "Online");
+/** "Semanas 25 e 26 · Budapeste · US$ 1,25 mi". */
+export const eventLine = (e: PortalEvent) => [weeksText(e), cityOf(e), moneyK(e.prizePoolK)].join(" · ");
+
 export const points = (n: number) => formatNumber(n);
 
 export const METRIC_LABEL: Record<HltvMetric, () => string> = {
   RATING: () => t("hltv.rating21"), ADR: () => "ADR", KAST: () => "KAST", IMPACT: () => t("hltv.impact"), CLUTCHES: () => t("hltv.clutches"),
+};
+export const METRIC_HINT: Record<HltvMetric, () => string> = {
+  RATING: () => t("hltv.notaGeralPorMapa"), ADR: () => t("hltv.danoMedioPorRound"), KAST: () => t("hltv.roundsEmQueFezDiferenca"), IMPACT: () => t("hltv.multikillsEAberturas"), CLUTCHES: () => t("hltv.1vxVencidos"),
 };
 export const metricText = (m: HltvMetric, v: number) =>
   m === "RATING" || m === "IMPACT" ? formatDecimal(v, 2) : m === "KAST" ? `${formatDecimal(v, 1)}%` : m === "ADR" ? formatDecimal(v, 1) : String(Math.round(v));

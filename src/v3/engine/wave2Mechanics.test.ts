@@ -75,12 +75,12 @@ describe('portal HLTV', () => {
     expect(readMatchDrama(storyOf()).comebackFrom).toBe(0);
   });
 
-  it('ranking tem os 40 clubes e a seta segue a semana anterior', () => {
+  it('ranking tem todos os clubes e a seta segue a semana anterior', () => {
     const s = fm();
     const [first, second, ...rest] = s.clubs;
     const swapped = [{ ...second, vrsRank: 1 }, { ...first, vrsRank: 2 }, ...rest];
     const rows = buildWorldRanking(rollRankingWeek({ ...s.hltv, weekRanks: Object.fromEntries(s.clubs.map((c) => [c.id, c.vrsRank])) }, { season: 1, week: 2 }, swapped, 'furia'), swapped, 'furia');
-    expect(rows).toHaveLength(40);
+    expect(rows).toHaveLength(s.clubs.length);
     expect(rows[0]).toMatchObject({ clubId: second.id, move: 1, trend: 'UP' });
     expect(rows[1]).toMatchObject({ clubId: first.id, move: -1, trend: 'DOWN' });
     expect(rows.filter((r) => r.isUser)).toHaveLength(1);

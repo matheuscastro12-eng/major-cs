@@ -7,9 +7,9 @@ import type { FmCareerState } from '../career/fmCareer.ts';
 import { getFmDesk } from '../career/pressDesk.ts';
 import { getSoloDesk, previewDesk } from '../solo/pressDesk.ts';
 import { advanceSoloWeek, createSoloCareer, getSoloFixture, respondSoloOffer, simulateSoloMatch } from '../solo/soloCareer.ts';
-import { absOf, byEvent, factOf, findMatch, frontPage, lastRound, looseResults, nextOf, rankingBoard, seasonWeekOf, starOf, topMatches, upsetGap } from './desk.ts';
+import { absOf, biggestDeals, byEvent, byRound, factOf, findMatch, frontPage, lastRound, looseResults, nextOf, rankingBoard, seasonWeekOf, starOf, topMatches, upsetGap } from './desk.ts';
 import type { PortalDesk, PortalMatch } from './desk.ts';
-import { createHltvPortal } from './hltvEngine.ts';
+import { buildWorldRanking, createHltvPortal, getStatLeaders } from './hltvEngine.ts';
 
 const pairOf = (m: PortalMatch) => m.sides.map((s) => s.clubId).sort().join('x');
 /** Toda partida tem endereço próprio, dois lados diferentes e um placar que diz quem ganhou. */
@@ -104,6 +104,30 @@ describe('a mesa do portal na carreira', () => {
     expect(starOf({ ...lead, headline: 'Sem nome', star: undefined }, s.clubs, desk, new Set([first.nick]))?.nick).not.toBe(first.nick);
   });
 
+  it('cada clube joga um evento por semana: quem está numa chave não aparece no campo de outro', () => {
+    for (const s of weeks) {
+      const now = getFmDesk(s).events.filter((e) => e.status === 'AGORA');
+      const inBracket = new Set((s.competitions ?? []).filter((c) => now.some((e) => e.id === c.id)).flatMap((c) => c.field.map((f) => f.clubId)));
+      for (const e of now.filter((x) => !(s.competitions ?? []).some((c) => c.id === x.id))) {
+        expect(e.field.filter((c) => inBracket.has(c.clubId) || (!e.mine && c.clubId === 'pain'))).toEqual([]);
+      }
+    }
+  });
+
+  it('os líderes são da temporada, contam os mapas das chaves e não ficam só com o clube da pessoa', () => {
+    const s = weeks.at(-1)!;
+    const { basis, leaders } = getStatLeaders(s.hltv, s.clubs, 'RATING', 'pain');
+    expect(basis).toBe('TEMPORADA');
+    expect(leaders.filter((l) => l.isUserClub).length).toBeLessThan(5);
+    // Quem lidera o ranking joga os maiores eventos: todo mapa de chave que a tela mostra está nos números de quem o jogou.
+    const series = getFmDesk(s).results.filter((m) => m.stage && !m.mine && m.score);
+    for (const { clubId } of getFmWorldRanking(s).slice(0, 5)) {
+      const maps = series.filter((m) => m.sides.some((x) => x.clubId === clubId)).reduce((sum, m) => sum + (m.bestOf > 1 ? m.score![0] + m.score![1] : 1), 0);
+      expect(maps).toBeGreaterThan(0);
+      expect(Math.max(...s.clubs.find((c) => c.id === clubId)!.players.map((p) => s.hltv.tallies[p.id]?.[0] ?? 0))).toBeGreaterThanOrEqual(maps);
+    }
+  });
+
   it('save de antes das chaves, dos fatos e das tabelas abre com o que tem', () => {
     const s = weeks.at(-1)!;
     const old = JSON.parse(JSON.stringify({
@@ -125,11 +149,17 @@ describe('a mesa do portal na carreira', () => {
     expect(seen(10).near).toEqual([]);
     expect(seen(11).near.map((r) => r.rank)).toEqual([11, 12, 13]);
     expect(seen(16).near.map((r) => r.rank)).toEqual([15, 16, 17]);
-    expect(seen(40).near.map((r) => r.rank)).toEqual([38, 39, 40]);
+    const last = rows.length;
+    expect(seen(last).near.map((r) => r.rank)).toEqual([last - 2, last - 1, last]);
     expect(seen(1).next).toBeNull();
     const board = rankingBoard(rows);
     expect(board.mine!.clubId).toBe(getUserClub(weeks[0]).id);
     expect(board.next!.gap).toBeGreaterThan(0);
+    // Quantos clubes o mundo tem é assunto dos dados: com mais times, o último ainda aparece e se acha.
+    const world = [...REAL_CLUBS, ...REAL_CLUBS.slice(0, 15).map((c, i) => ({ ...c, id: `novo-${i}`, vrsRank: REAL_CLUBS.length + i + 1 }))];
+    const all = buildWorldRanking(weeks[0].hltv, world, 'novo-14');
+    expect(all).toHaveLength(world.length);
+    expect(rankingBoard(all).mine).toBe(all.at(-1));
   });
 });
 
@@ -173,6 +203,19 @@ describe('ordem e peso das partidas', () => {
     expect(topMatches(list, 2).flatMap((g) => g.matches.map((m) => m.id))).toEqual(['z', 'y']);
     expect(upsetGap(list[1])).toBe(18);
     expect(upsetGap(list[0])).toBe(0);
+  });
+  it('as fases e as rodadas saem da mais nova para a mais antiga, venham como vierem', () => {
+    const at = (id: string, key: 'STAGE_2' | 'STAGE_3' | 'PLAYOFFS', round: 'R1' | 'R5' | 'QF'): PortalMatch => ({ ...match(id, 1, [1, 2], 0), stage: { key, kind: 'SWISS', round } });
+    const list = [at('a', 'STAGE_2', 'R5'), at('b', 'STAGE_3', 'R1'), at('c', 'PLAYOFFS', 'QF'), at('d', 'STAGE_2', 'R1'), at('e', 'STAGE_3', 'R5'), at('f', 'STAGE_2', 'R5')];
+    expect(byRound(list).map((stage) => stage.map((round) => round.map((m) => m.id)))).toEqual([[['c']], [['e'], ['b']], [['a', 'f'], ['d']]]);
+    expect(byRound([match('x', 1, [1, 2], 0)])).toHaveLength(1);
+  });
+  it('os maiores negócios são os fechados desta temporada, do mais caro ao mais barato', () => {
+    const deal = (id: string, absWeek: number, priceK: number, status: 'FECHADO' | 'RUMOR' = 'FECHADO') => ({
+      id, absWeek, status, kind: 'COMPRA' as const, player: { id, nick: id }, from: { clubId: 'a', name: 'A' }, to: { clubId: 'b', name: 'B' }, priceK, mine: null, out: null, reason: null,
+    });
+    const list = [deal('caro-velho', 20, 900), deal('b', 30, 100), deal('c', 31, 400), deal('rumor', 32, 999, 'RUMOR'), deal('livre', 32, 0), deal('d', 33, 250)];
+    expect(biggestDeals(list, 33, 2).map((d) => d.id)).toEqual(['c', 'd']);
   });
   it('resultado solto só entra se a chave não contou o mesmo par na semana', () => {
     const portal = {

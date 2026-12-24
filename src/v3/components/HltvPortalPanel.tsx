@@ -1,148 +1,21 @@
-import { useI18n, td, tk, formatDecimal, formatMoneyK, formatNumber } from "../i18n";
-import { useState } from "react";
-import type { HltvInterviewOption, HltvMetric } from "../engine/hltv/hltvEngine";
+import { useI18n, td } from "../i18n";
+import type { HltvInterviewOption } from "../engine/hltv/hltvEngine";
 import { PhonePanel } from "./BackstageOverlays";
-import Portrait, { Logo } from "./PlayerJerseyPortrait";
 import ArticlePage, { Archive } from "./portal/ArticlePage";
+import EventsPage from "./portal/EventsPage";
 import Front from "./portal/Front";
 import HallOfFame from "./portal/HallOfFame";
+import MatchesPage from "./portal/MatchesPage";
 import PickemPanel from "./portal/PickemPanel";
+import PlayersPage from "./portal/PlayersPage";
+import RankingPage from "./portal/RankingPage";
+import TransfersPage from "./portal/TransfersPage";
 import type { PortalWorld, PressLine } from "./portal/worlds";
-import { Empty, Tabs } from "./ui";
-import { fmHref } from "./career/fmRoutes";
-import { competitionIdOf } from "../engine/career/fmCareer";
-import { getCalendarWeek } from "../data/tournaments";
+import { Tabs } from "./ui";
 import "./portal/hltv.css";
 
-const METRICS: { id: HltvMetric; label: string; hint: string }[] = [
-  { id: "RATING", label: tk("hltv.rating21"), hint: tk("hltv.notaGeralPorMapa") },
-  { id: "ADR", label: "ADR", hint: tk("hltv.danoMedioPorRound") },
-  { id: "KAST", label: "KAST", hint: tk("hltv.roundsEmQueFezDiferenca") },
-  { id: "IMPACT", label: tk("hltv.impact"), hint: tk("hltv.multikillsEAberturas") },
-  { id: "CLUTCHES", label: tk("hltv.clutches"), hint: tk("hltv.1vxVencidos") },
-];
-const metricText = (m: HltvMetric, v: number) =>
-  m === "RATING" || m === "IMPACT"
-    ? formatDecimal(v, 2)
-    : m === "KAST"
-      ? formatDecimal(v, 1) + "%"
-      : m === "ADR"
-        ? formatDecimal(v, 1)
-        : String(Math.round(v));
-/** Página do torneio dentro da carreira. */
-const cupHref = (season: number, week: number, id: string) => {
-  const event = getCalendarWeek(week).tournaments.find((x) => x.id === id);
-  return event ? fmHref("torneio", competitionIdOf(season, event)) : fmHref("calendario");
-};
 const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
 
-function Ranking({ world }: { world: PortalWorld }) {
-  const { t } = useI18n();
-  return (
-    <section className="ranked">
-      <h2>{t("hltv.rankingMundial")}{" "}<small>{t("hltv.top40PontosVrs")}</small>
-      </h2>
-      <ol>
-        {world.ranking.map((r) => (
-          <li key={r.clubId} className={r.isUser ? "mine" : ""}>
-            <b>#{r.rank}</b>
-            <span
-              className={"move " + r.trend}
-              title={r.trend === "SAME" ? t("hltv.mesmaPosicao") : (r.move > 0 ? (t("hltv.subiu") + " ") : (t("hltv.caiu") + " ")) + Math.abs(r.move)}
-            >
-              {r.trend === "UP" ? "▲ " + r.move : r.trend === "DOWN" ? "▼ " + Math.abs(r.move) : "="}
-            </span>
-            <Logo id={r.clubId} clubs={world.clubs} />
-            <span className="who">
-              <b>{r.name}</b>
-              <small>
-                {r.region}
-                {r.isUser && (" " + t("hltv.seuClube"))}
-              </small>
-            </span>
-            <span className="form">
-              {r.form.slice(-5).map((f, i) => (
-                <span key={i} className={f}>
-                  {f}
-                </span>
-              ))}
-            </span>
-            <b>{formatNumber(r.points)}</b>
-          </li>
-        ))}
-      </ol>
-    </section>
-  );
-}
-function Leaders({ world }: { world: PortalWorld }) {
-  const { t } = useI18n();
-  const [metric, pick] = useState<HltvMetric>("RATING"),
-    board = world.leaders(metric),
-    info = METRICS.find((m) => m.id === metric)!,
-    top = board.leaders[0];
-  return (
-    <>
-      <div className="flex filters" role="group" aria-label={t("hltv.metrica")}>
-        {METRICS.map((m) => (
-          <button
-            key={m.id}
-            className={m.id === metric ? "on" : ""}
-            aria-pressed={m.id === metric}
-            onClick={() => pick(m.id)}
-          >
-            {td(m.label)}
-          </button>
-        ))}
-      </div>
-      <p>
-        {td(info.hint)}.{" "}
-        {board.basis === "TEMPORADA" ? t("hltv.numerosDestaTemporada") : t("hltv.aTemporadaAindaTemPoucosMapas")}
-      </p>
-      {top && (
-        <div className="split leaders">
-          <section className="podium">
-            <Portrait
-              size="lg"
-              nick={top.nick}
-              displayClubId={top.clubId ?? ""}
-              showOrgBadge={!!top.clubId}
-            />
-            <div>
-              <small>{t("hltv.liderEm", { label: td(info.label) })}</small>
-              <strong>{top.nick}</strong>
-              <strong className="orange">
-                {metricText(metric, top.value)}
-              </strong>
-              <p>
-                {top.clubName} / {top.nationality}
-                {top.maps > 0 && (" " + t("hltv.mapas", { maps: top.maps }))}
-              </p>
-            </div>
-          </section>
-          <section className="ranked">
-            <ol>
-              {board.leaders.slice(1).map((l) => (
-                <li key={l.playerId} className={l.isUserClub ? "mine" : ""}>
-                  <b>#{l.rank}</b>
-                  <Portrait
-                    size="sm"
-                    nick={l.nick}
-                    displayClubId={l.clubId ?? ""}
-                  />
-                  <span className="who">
-                    <b>{l.nick}</b>
-                    <small>{l.clubName}</small>
-                  </span>
-                  <b>{metricText(metric, l.value)}</b>
-                </li>
-              ))}
-            </ol>
-          </section>
-        </div>
-      )}
-    </>
-  );
-}
 function Interviews({ world, focusId = "" }: { world: PortalWorld; focusId?: string }) {
   const { t } = useI18n();
   const life = world.life;
@@ -228,98 +101,6 @@ function PressRoom({ world, lines }: { world: PortalWorld; lines: PressLine[] })
     </>
   );
 }
-function Tournaments({ world }: { world: PortalWorld }) {
-  const { t } = useI18n();
-  const { events, userMatch, results } = world.coverage,
-    home =
-      world.id === "previa"
-        ? null
-        : world.id === "solo"
-          ? "#solo"
-          : "#carreira";
-  return (
-    <>
-      {userMatch && (
-        <section>
-          <h2>
-            {td(userMatch.tournamentName)}{" "}
-            <small className={userMatch.status === "AO_VIVO" ? "orange" : ""}>
-              {{
-                  EM_BREVE: t("hltv.emBreve"),
-                  AO_VIVO: t("hltv.aoVivo"),
-                  ENCERRADA: t("hltv.encerrada"),
-                }[userMatch.status]}
-            </small>
-          </h2>
-          <strong>
-            {world.protagonist}{" "}
-            {userMatch.status === "EM_BREVE" ? "×" : `${userMatch.scoreUser} × ${userMatch.scoreOpponent}`}{" "}
-            {userMatch.opponentName}
-          </strong>
-          {userMatch.feed.slice(0, 8).map((f, i) => (
-            <p key={i}>
-              <b>{f.clock}</b> {td(f.text)}
-            </p>
-          ))}
-          {home && userMatch.status !== "ENCERRADA" && (
-            <a
-              className="action"
-              href={
-                home + (userMatch.status === "AO_VIVO" ? "/partida" : "/hub")
-              }
-            >
-              {userMatch.status === "AO_VIVO" ? t("hltv.voltarAPartida") : t("hltv.irParaOPreJogo")}
-            </a>
-          )}
-        </section>
-      )}
-      <div className="grid">
-        {events.map((e) => (
-          <section key={e.tournamentId} className={e.isUserEvent ? "mine" : ""}>
-            <small>{t("hltv.tierK", { tier: e.tier, prizePoolK: formatMoneyK(e.prizePoolK), isUserEvent: e.isUserEvent && (" " + t("hltv.voceJogaAqui")) })}</small>
-            <h2>{e.name}</h2>
-            {world.id === "carreira" && (
-              <a href={cupHref(world.season, world.week, e.tournamentId)}>{t("fm.overview.seeTournament")}</a>
-            )}
-            <p>
-              {td(e.stageLabel)} / {e.venueLabel.split(", ").map((part) => td(part)).join(", ")}
-            </p>
-            <div className="field">
-              {e.field.slice(0, 16).map((c) => (
-                <span
-                  key={c.clubId}
-                  className={c.isUser ? "mine" : ""}
-                  title={`${c.name}, #${c.rank}`}
-                >
-                  <Logo id={c.clubId} clubs={world.clubs} />
-                </span>
-              ))}
-            </div>
-          </section>
-        ))}
-      </div>
-      {!events.length && <Empty>{t("hltv.oCircuitoEstaEmPausaNesta")}</Empty>}
-      {results.length > 0 && (
-        <section>
-          <h2>{t("hltv.ultimaRodada")}</h2>
-          {results.map((r, i) => (
-            <div className="row line" key={i}>
-              <span className={r.scoreA > r.scoreB ? "orange" : ""}>
-                <Logo id={r.aId} clubs={world.clubs} /> {r.aName}
-              </span>
-              <b>
-                {r.scoreA} × {r.scoreB}
-              </b>
-              <span className={r.scoreB > r.scoreA ? "orange" : ""}>
-                {r.bName} <Logo id={r.bId} clubs={world.clubs} />
-              </span>
-            </div>
-          ))}
-        </section>
-      )}
-    </>
-  );
-}
 function NeedsCareer({ title, what }: { title: string; what: string }) {
   const { t } = useI18n();
   return (
@@ -341,6 +122,11 @@ const decoded = (raw: string) => {
   }
 };
 
+/** Endereço que mudou de nome. */
+const OLD: Record<string, string> = { lideres: "jogadores", torneios: "eventos" };
+/** Têm endereço, não aba, e acendem a aba de onde vêm. Entrevista e celular moram na caixa de entrada e no menu. */
+const QUIET: Record<string, string> = { arquivo: "noticias", noticia: "noticias", entrevistas: "", celular: "" };
+
 /** Portal inteiro. base é o endereço da aba, terminado em barra: "#carreira/hltv/". */
 export default function HltvPortalPanel({
   world,
@@ -359,22 +145,25 @@ export default function HltvPortalPanel({
     itemId = decoded(rawItem),
     items = [
       { id: "noticias", label: t("hltv.noticias") },
+      { id: "partidas", label: t("hltv.partidas") },
       { id: "ranking", label: t("hltv.ranking") },
-      { id: "lideres", label: t("hltv.lideres") },
-      { id: "torneios", label: t("hltv.torneios") },
+      { id: "jogadores", label: t("hltv.jogadores") },
+      { id: "eventos", label: t("hltv.eventos") },
+      // Só a carreira de técnico tem mercado para contar.
+      ...(world.id === "carreira" ? [{ id: "transferencias", label: t("hltv.transfers") }] : []),
     ],
     extras = [
       { id: "pickem", label: t("hltv.pickEm") },
       { id: "hall", label: t("app.hallDaFama") },
     ],
-    // Entrevista e celular moram na caixa de entrada e no menu. O endereço deles continua valendo.
-    quiet = ["entrevistas", "celular", "arquivo", "noticia"],
-    tab = [...items, ...extras].some((i) => i.id === section) || quiet.includes(section) ? section : "noticias";
+    asked = OLD[section] ?? section,
+    known = [...items, ...extras].some((i) => i.id === asked),
+    tab = known || asked in QUIET ? asked : "noticias";
   return (
     <div className="hl">
       <div className="hl-head">
         <h1>{t("hltv.hltv")}</h1>
-        <Tabs label={t("hltv.secoesDoPortal")} base={base} value={tab === "arquivo" || tab === "noticia" ? "noticias" : tab} items={items} />
+        <Tabs label={t("hltv.secoesDoPortal")} base={base} value={QUIET[tab] ?? tab} items={items} />
         <div className="hl-extras">
           {extras.map((x) => <a key={x.id} href={base + x.id} aria-current={tab === x.id ? "page" : undefined}>{x.label}</a>)}
         </div>
@@ -383,10 +172,12 @@ export default function HltvPortalPanel({
       {tab === "noticias" && <Front world={world} base={base} />}
       {tab === "noticia" && <ArticlePage world={world} base={base} id={itemId} />}
       {tab === "arquivo" && <Archive world={world} base={base} topic={itemId} />}
-      {tab === "ranking" && <Ranking world={world} />}
-      {tab === "lideres" && <Leaders world={world} />}
+      {tab === "partidas" && <MatchesPage world={world} base={base} week={itemId} />}
+      {tab === "ranking" && <RankingPage world={world} base={base} />}
+      {tab === "jogadores" && <PlayersPage world={world} base={base} />}
+      {tab === "eventos" && <EventsPage world={world} />}
+      {tab === "transferencias" && <TransfersPage world={world} base={base} />}
       {tab === "entrevistas" && <Interviews world={world} focusId={itemId} />}
-      {tab === "torneios" && <Tournaments world={world} />}
       {tab === "pickem" &&
         (life ? (
           <PickemPanel life={life} world={world} />
