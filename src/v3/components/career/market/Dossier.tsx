@@ -6,8 +6,9 @@ import Portrait, { Logo } from "../../PlayerJerseyPortrait";
 import { Effect } from "../deal/Effect";
 import { blockText, ppText, willText } from "../deal/dealText";
 import { sit } from "../deal/sit";
+import { LaterButton } from "../Desk";
 import { fmHref } from "../fmRoutes";
-import { languageText, signed } from "../fmText";
+import { languageText, monthsText, signed } from "../fmText";
 import { decimal, moneyK, weekOf } from "../fmWeek";
 import { ROLE } from "../roles";
 import { moneyRange, whyText } from "./marketText";
@@ -38,7 +39,7 @@ export default function Dossier({ s, set, player: p, club }: Props & { player: R
       ["Rating", decimal(p.stats.rating, 2), slot && decimal(slot.stats.rating, 2)],
       [t("mkt.age"), p.age, slot?.age],
       [t("mkt.col.salary"), moneyRange(salaryK), slot && moneyK(slot.salaryK)],
-      [t("roster.contrato"), p.contractMonths > 0 ? t("mesa.piece.months", { value: p.contractMonths }) : "—", slot && t("mesa.piece.months", { value: slot.contractMonths })],
+      [t("roster.contrato"), p.contractMonths > 0 ? monthsText(p.contractMonths) : "—", slot && monthsText(slot.contractMonths)],
     ];
   return (
     <div className="mkt mkt-dossier">
@@ -54,9 +55,10 @@ export default function Dossier({ s, set, player: p, club }: Props & { player: R
         <div className="mkt-act">
           <span>{t(club ? "mkt.col.fee" : "mkt.col.salary")}</span>
           <b>{club && target?.priceK ? moneyRange(target.priceK) : moneyRange(salaryK)}</b>
-          <button type="button" className="fm-choice" data-main disabled={!!blocker} onClick={() => sit({ s, set }, p.id)}>{t(talk ? "mesa.sitAgain" : "mesa.sit")}</button>
+          {F.opensLater(blocker) ? <LaterButton s={s} set={set} id={p.id} main />
+            : <button type="button" className="fm-choice" data-main disabled={!!blocker} onClick={() => sit({ s, set }, p.id)}>{t(talk ? "mesa.sitAgain" : "mesa.sit")}</button>}
           {blocker && <small role="status">{blockText(s, blocker, p.id)}</small>}
-          {!loanBlocked && <button type="button" className="fm-choice" onClick={() => sit({ s, set }, p.id, "EMPRESTIMO")}>{t("mkt.loan", { weeks: F.LOAN_WEEKS })}</button>}
+          {!loanBlocked && <button type="button" className="fm-choice" onClick={() => sit({ s, set }, p.id, "EMPRESTIMO")}>{t("mkt.loan", { weeks: F.loanWeeks(s) })}</button>}
           {trial && <small role="status">{t("mkt.trialOn", { week: weekOf(F.absWeek(s) + trial.weeksLeft) })}</small>}
           {F.canTrial(s, p.id) && <button type="button" className="fm-choice" onClick={() => set(F.startPlayerTrial(s, p.id))}>{t("mkt.trial", { value: moneyK(F.TRIAL_COST_K) })}</button>}
         </div>

@@ -7,6 +7,7 @@ import { STICKER_SLOTS } from "../engine/immersion/stickers";
 import { RoleBadgeIcon } from "./CsIcons";
 import { FormMark } from "./career/FormMark";
 import { fmHref, goTo } from "./career/fmRoutes";
+import { deskLine, monthsText } from "./career/fmText";
 import { decimal, moneyK } from "./career/fmWeek";
 import { ROLE } from "./career/roles";
 import { useOver } from "./motion/over";
@@ -44,6 +45,8 @@ export default function RosterScreen({ s, set }: { s: F.FmCareerState; set: (s: 
     edge = F.clubMetaEdge(club, s.meta.current),
     rating = F.computeFmTeamRating(s),
     full = club.players.length >= F.MAX_ROSTER,
+    // Mercado fechado para a base também, a não ser que falte gente.
+    shut = !full && !!F.deskLock(s) && !F.needsCover(s),
     [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 } | null>(null),
     [view, setView] = useState<View>("geral"),
     over = useOver();
@@ -156,7 +159,7 @@ export default function RosterScreen({ s, set }: { s: F.FmCareerState; set: (s: 
             >
               <b>{t("roster.usMilMes", { salaryK: formatNumber(p.salaryK) })}</b>
               <small>
-                {p.loan ? t("roster.nSemanas", { weeks: p.loan.weeksLeft }) : t("roster.meses", { value: p.contractMonths })}
+                {p.loan ? t("roster.nSemanas", { weeks: p.loan.weeksLeft }) : monthsText(p.contractMonths)}
               </small>
             </span>
           )}
@@ -164,10 +167,10 @@ export default function RosterScreen({ s, set }: { s: F.FmCareerState; set: (s: 
         <td data-col="action" onClick={stop}>
           {group === "base" ? (
             <button
-              disabled={full}
+              disabled={F.promoteAcademyProspect(s, p.id) === s}
               aria-label={t("roster.promoverAoElenco", { nick: p.nick })}
               onClick={() => set(F.promoteAcademyProspect(s, p.id))}
-              title={full ? t("roster.libereUmaVaga", { count: club.players.length, maxRoster: F.MAX_ROSTER }) : t("roster.contratoDe24MesesKMes", { salaryK: moneyK(p.salaryK) })}
+              title={full ? t("roster.libereUmaVaga", { count: club.players.length, maxRoster: F.MAX_ROSTER }) : F.deskLock(s) ? deskLine(s) : t("roster.contratoDe24MesesKMes", { salaryK: moneyK(p.salaryK) })}
             >{t("roster.promover")}</button>
           ) : (
             <button
@@ -193,6 +196,7 @@ export default function RosterScreen({ s, set }: { s: F.FmCareerState; set: (s: 
       <tr>
         <th scope="rowgroup" colSpan={11}>
           {td(title)} <span className="fm-num">{list.length}</span>
+          {kind === "base" && shut && list.length > 0 && <small>{deskLine(s)}</small>}
         </th>
       </tr>
       {list.length ? (

@@ -11,6 +11,7 @@ import { getDepth, hash01, majorKey, pct, round1, withDepth } from './state.ts';
 import type {
   LanguageCode, LockerRoomMember, LockerRoomSnapshot, PairChemistry, PlayerPromise, PlayerPromiseKind, SocialGroup, SquadRank,
 } from './types.ts';
+import { isShutWeek } from './window.ts';
 
 // ─── Idioma ──────────────────────────────────────────────────────────────────
 
@@ -390,14 +391,20 @@ const remind = (state: FmCareerState, promise: PlayerPromise): FmCareerState => 
 const renewedSince = (state: FmCareerState, playerId: string, week: number) =>
   state.negotiations.some((n) => n.kind === 'RENOVACAO' && n.status === 'ACEITA' && n.playerId === playerId && absWeek(n) >= week);
 
+/** O que só se cumpre com a mesa aberta. */
+const NEEDS_DESK = new Set<PlayerPromiseKind>(['RENOVAR', 'AUMENTO_SALARIAL']);
+
 /** Fecha a conta da semana: soma progresso, cobra, cumpre ou quebra. Uma vez por semana, antes de virar. */
 export function evaluatePromisesWeekly(state: FmCareerState): FmCareerState {
   const now = absWeek(state);
+  const shut = isShutWeek(state);
   const { players } = getUserClub(state);
   const closed: [PlayerPromise, 'CUMPRIDA' | 'QUEBRADA'][] = [];
   const late: PlayerPromise[] = [];
-  const promises = getDepth(state).promises.map((promise): PlayerPromise => {
-    if (promise.status !== 'ATIVA') return promise;
+  const promises = getDepth(state).promises.map((seen): PlayerPromise => {
+    if (seen.status !== 'ATIVA') return seen;
+    // A semana que o campeonato tomou inteira não conta no prazo de quem precisava dela para negociar.
+    const promise = shut && NEEDS_DESK.has(seen.kind) ? { ...seen, deadlineAbsWeek: seen.deadlineAbsWeek + 1 } : seen;
     const player = players.find((p) => p.id === promise.playerId);
     if (!player) return { ...promise, status: 'CANCELADA', closedAbsWeek: now };
     const evaluatedWeeks = promise.evaluatedWeeks + 1;

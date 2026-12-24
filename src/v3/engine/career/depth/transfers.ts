@@ -12,7 +12,7 @@ import { regionOfNation } from './scouting.ts';
 import { findPlayer, getDepth, inTalks, withDepth } from './state.ts';
 import type { MarketMove, MoveReason } from './types.ts';
 import { isInCrisis, onLosingRun, payrollOf } from './valuation.ts';
-import { getMarketWindow } from './window.ts';
+import { closedDesks, deskLock, getMarketWindow } from './window.ts';
 import type { MarketPhase } from './window.ts';
 
 /** Negócios novos por semana: um certo e a chance de mais um. O corte do ranking apressa todo mundo. */
@@ -81,12 +81,12 @@ function leadsFor(state: FmCareerState, buyer: RealClub, busy: Set<string>, rng:
   return leads.sort((a, b) => b.score - a.score || (a.target.id < b.target.id ? -1 : 1));
 }
 
-/** Abre um rumor: o clube com mais fome no sorteio vai atrás do melhor negócio que cabe no bolso. */
-function openMove(state: FmCareerState, topic: string): FmCareerState {
+/** Abre um rumor: o clube com mais fome no sorteio vai atrás do melhor negócio que cabe no bolso. Quem segue vivo num evento fica de fora. */
+function openMove(state: FmCareerState, topic: string, closed: Set<string>): FmCareerState {
   const rng = rngFor(state, topic);
   const { moves } = getDepth(state);
   const live = moves.filter((m) => m.status === 'RUMOR');
-  const busy = new Set(live.flatMap((m) => [m.fromClubId, m.toClubId]));
+  const busy = new Set([...closed, ...live.flatMap((m) => [m.fromClubId, m.toClubId])]);
   const wanted = new Set(live.map((m) => m.playerId));
   const hungry = state.clubs.filter((c) => c.id !== state.userClubId && !busy.has(c.id))
     .map((c) => ({ c, hunger: lineupStrength(c) - weakLink(c).overall + (onLosingRun(c) ? 4 : 0) + rng() * 8 })).sort((a, b) => b.hunger - a.hunger);
@@ -216,17 +216,23 @@ const topStories = (state: FmCareerState, moves: MarketMove[], floor: number) =>
 /** Abertura da semana: fecha o que venceu, deixa os clubes se procurarem e manda para a imprensa o que interessa. */
 export function advanceMarket(state: FmCareerState): FmCareerState {
   const now = absWeek(state);
-  const due = getDepth(state).moves.filter((m) => m.status === 'RUMOR' && m.dueAbsWeek <= now);
-  let next = due.reduce(closeMove, state);
-  const closed = getDepth(next).moves.filter((m) => m.status === 'FECHADO' && due.some((d) => d.id === m.id));
+  // A semana já virou, e o dia ainda é o de ontem: a pergunta é sobre a segunda.
+  const closed = closedDesks(state, 0);
+  const talking = deskLock(state, undefined, 0) ? inTalks(state) : null;
+  // O negócio espera quem está em campo. E ninguém leva o jogador com quem conversamos enquanto a nossa mesa está fechada.
+  const waits = (m: MarketMove) => closed.has(m.fromClubId) || closed.has(m.toClubId) || !!talking?.has(m.playerId);
+  const ripe = getDepth(state).moves.filter((m) => m.status === 'RUMOR' && m.dueAbsWeek <= now);
+  const due = ripe.filter((m) => !waits(m));
+  let next = due.reduce(closeMove, ripe.filter(waits).reduce((s, m) => setMove(s, m.id, { dueAbsWeek: now + 1 }), state));
+  const done = getDepth(next).moves.filter((m) => m.status === 'FECHADO' && due.some((d) => d.id === m.id));
   const [sure, extra] = RATE[getMarketWindow(next.week).phase];
   const quiet = !getDepth(next).moves.some((m) => (m.status === 'FECHADO' && m.dueAbsWeek > now - QUIET_WEEKS) || m.status === 'RUMOR');
   const count = Math.max(quiet ? 1 : 0, sure + Number(rngFor(next, 'mercado')() < extra));
   const known = new Set(getDepth(next).moves.map((m) => m.id));
-  for (let i = 0; i < count; i++) next = openMove(next, `mercado-${i}`);
+  for (let i = 0; i < count; i++) next = openMove(next, `mercado-${i}`, closed);
   const fresh = getDepth(next).moves.filter((m) => !known.has(m.id));
   for (const m of topStories(next, fresh, 2)) next = publishRumor(next, m);
-  for (const m of topStories(next, closed, 1)) next = publishClosing(next, m);
+  for (const m of topStories(next, done, 1)) next = publishClosing(next, m);
   return next;
 }
 

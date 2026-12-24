@@ -56,3 +56,10 @@ describe("a agenda diz quanto vale", () => {
     expect(agenda(idle)).not.toMatch(/undefined|NaN/);
   });
 });
+
+it("a ficha de um candidato de save antigo não mostra o número que não muda nada", () => {
+  const depth = F.getDepth(open),
+    [first, ...rest] = depth.staffMarket.candidates,
+    old: F.FmCareerState = { ...open, depth: { ...depth, staffMarket: { ...depth.staffMarket, candidates: [{ ...first, attributes: { ...first.attributes, disciplina: 87 } }, ...rest] } } };
+  expect(agenda(old)).toBe(agenda(open));
+});

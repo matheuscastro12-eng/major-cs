@@ -4,7 +4,7 @@ import { REAL_CLUBS } from '../../../data/realTeams.ts';
 import { getActiveTournamentForWeek, SEASON_CALENDAR } from '../../../data/tournaments.ts';
 import type { LiveMatchState } from '../../../types.ts';
 import {
-  absWeek, advanceCareerWeek, createFmCareer, delegateCurrentFixture, finishFmCareerMatch, getDayContext, getDecisionChoices, getDepth, getDiary, getUserClub, hasPlayedThisWeek, likelyEvent,
+  absWeek, advanceCareerWeek, createFmCareer, delegateCurrentFixture, deskLock, finishFmCareerMatch, getDayContext, getDecisionChoices, getDepth, getDiary, getUserClub, hasPlayedThisWeek, likelyEvent,
   resolveDecision, startFmCareerMatch, stepCareerDay,
 } from '../fmCareer.ts';
 import type { FmCareerState, FmDepthState } from '../fmCareer.ts';
@@ -16,6 +16,12 @@ export const rich = (s: FmCareerState, balanceK = 50000): FmCareerState =>
 export const career = (id = 'furia') => rich(createFmCareer(id));
 export const patch = (s: FmCareerState, change: Partial<FmDepthState>): FmCareerState => ({ ...s, depth: { ...getDepth(s), ...change } });
 export const advance = (s: FmCareerState, weeks = 1) => Array.from({ length: weeks }).reduce<FmCareerState>((n) => advanceCareerWeek(n), s);
+/** Segunda-feira com o mercado aberto: esta ou, com o clube vivo num campeonato, a próxima. */
+export function atDesk(s: FmCareerState): FmCareerState {
+  let next = s;
+  while (deskLock(next)) next = advance(next);
+  return next;
+}
 export const starters = (s: FmCareerState) => getUserClub(s).players.filter((p) => p.isStarter);
 export const setPlayers = (s: FmCareerState, change: (p: ReturnType<typeof starters>[number]) => object): FmCareerState =>
   ({ ...s, clubs: s.clubs.map((c) => (c.id === s.userClubId ? { ...c, players: c.players.map((p) => ({ ...p, ...change(p) })) } : c)) });
@@ -107,8 +113,10 @@ export function pass(s: FmCareerState): FmCareerState {
   throw new Error('dia sem saída');
 }
 
+/** Sem o que é do dia: o diário e a marca do mercado fechado. */
 export function noDiary(s: FmCareerState): FmCareerState {
-  const copy = { ...s };
+  const copy = { ...s, depth: { ...getDepth(s) } };
   delete copy.diary;
+  delete copy.depth.desk;
   return copy;
 }

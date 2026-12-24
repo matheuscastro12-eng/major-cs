@@ -79,7 +79,7 @@ export function Welcome({ s, table, player, fresh, receipt }: { s: F.FmCareerSta
         player={player}
         clubId={user.id}
         kicker={t(renewal ? "mesa.signed.renewal" : loan ? "mesa.signed.loan" : "mesa.signed.new", { club: user.name })}
-        meta={`${t("solo.anos", { role: td(ROLE[player.role]), age: player.age })} · ${loan ? t("mesa.paper.weeks", { n: F.LOAN_WEEKS }) : t("mesa.piece.months", { value: table.player.months })}`}
+        meta={`${t("solo.anos", { role: td(ROLE[player.role]), age: player.age })} · ${loan ? t("mesa.paper.weeks", { n: player.loan?.weeksLeft ?? F.LOAN_WEEKS }) : t("mesa.piece.months", { value: table.player.months })}`}
       >
         <span className="deal-ink" role="img" aria-label={t("mesa.signature", { nick: player.nick })}>
           <svg viewBox="0 0 190 56"><path d={scribble(player.nick)} /></svg>

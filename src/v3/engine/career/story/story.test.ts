@@ -257,9 +257,10 @@ describe('a venda combinada na conversa', () => {
     expect(offer(say(called))).toBe(who.id);
   });
 
-  it('no fim de semana ela avisa que chega na segunda, e chega', () => {
+  it('no dia do jogo ela avisa que chega depois do campeonato; no domingo, que chega na segunda. E chega', () => {
     const saturday = onDay(called, 5);
-    expect(sell(saturday).choice.deeds).toMatchObject([{ do: 'OFFER', when: 'SEGUNDA' }]);
+    expect(sell(saturday)).toMatchObject({ blocker: null, choice: { deeds: [{ do: 'OFFER', when: 'ABERTURA' }] } });
+    expect(sell(onDay(called, 6)).choice.deeds).toMatchObject([{ do: 'OFFER', when: 'SEGUNDA' }]);
     const said = say(saturday);
     expect([offer(said), F.getDepth(said).comingOffers.length]).toEqual([undefined, 1]);
     const monday = until(JSON.parse(JSON.stringify(said)), (s) => F.getDiary(s).day === 0);

@@ -8,8 +8,9 @@ import Portrait from "../../PlayerJerseyPortrait";
 import { blockText, ppText, willText } from "../deal/dealText";
 import { sit } from "../deal/sit";
 import { Deals } from "../Deals";
+import { DeskNames, DeskStrip, LaterButton } from "../Desk";
 import { fmHref } from "../fmRoutes";
-import { clubOf, dayFull } from "../fmText";
+import { clubOf, dayFull, deskLine } from "../fmText";
 import { decimal, moneyK } from "../fmWeek";
 import { ROLE } from "../roles";
 import { focusText, orderText } from "../scoutText";
@@ -32,26 +33,43 @@ const SORT = {
 } as const satisfies Record<string, { label: TranslationKey; by: (x: F.MarketTarget) => number }>;
 type SortKey = keyof typeof SORT;
 
-/** O mercado em ordem de decisão: prazo e dinheiro, o que espera resposta, o que falta no time e quem resolve. */
+/** O mercado em ordem de decisão: se está aberto e o dinheiro, o que espera resposta, o que falta no time e quem resolve. */
 export default function Market({ s, set, focusId = "" }: Props & { focusId?: string }) {
   const { t } = useI18n();
   const user = F.getUserClub(s),
     { phase, weeks } = F.getMarketWindow(s.week),
-    frozen = F.isMarketFrozen(s);
+    frozen = F.isMarketFrozen(s),
+    lock = F.deskLock(s),
+    waits = F.whoWaits(s),
+    // Aberto o mercado, o contrato segurado vira prazo e sobe para a lista de cima.
+    later = lock ? waits : { ...waits, contracts: [] };
   return (
     <div className="mkt">
       <div className="mkt-head">
         <h1>{t("career.mercado")}</h1>
-        <p data-phase={frozen ? "TRAVADA" : phase}>
-          {frozen ? <>{t("market.aDiretoriaDeuUmUltimatoContratacoes")} <a href={fmHref("diretoria")}>{t("market.verOUltimato")}</a></> : t(WINDOW[phase], { weeks })}
-        </p>
+        {frozen ? (
+          <p data-phase="TRAVADA">{t("market.aDiretoriaDeuUmUltimatoContratacoes")} <a href={fmHref("diretoria")}>{t("market.verOUltimato")}</a></p>
+        ) : (
+          <div className="mkt-desk">
+            <p>{deskLine(s)}</p>
+            <DeskStrip s={s} />
+            {lock && F.needsCover(s) && <p>{t("desk.cover", { weeks: F.COVER_WEEKS })}</p>}
+            <small data-phase={phase}>{t(WINDOW[phase], { weeks })}</small>
+          </div>
+        )}
         <dl>
           <div><dt>{t("career.caixa")}</dt><dd>{moneyK(user.balanceK)}</dd></div>
           <div><dt>{t("mesa.close.payroll")}</dt><dd>{moneyK(s.finances.monthlyPayrollK)}</dd><dd>{t("mkt.ofSponsor", { value: moneyK(user.monthlySponsorK) })}</dd></div>
           <div><dt>{t("career.elenco")}</dt><dd>{user.players.length}/{F.MAX_ROSTER}</dd></div>
         </dl>
       </div>
-      <Waiting s={s} />
+      <Waiting s={s} set={set} contracts={lock ? [] : waits.contracts} />
+      {F.hasNames(later) && (
+        <div className="mkt-block">
+          <h2>{t("desk.waiting")}</h2>
+          <DeskNames s={s} set={set} letter={later} />
+        </div>
+      )}
       <Finder s={s} set={set} />
       <div className="mkt-pair">
         <Feed s={s} set={set} />
@@ -59,6 +77,7 @@ export default function Market({ s, set, focusId = "" }: Props & { focusId?: str
       </div>
       <details className="mkt-more" open={F.getDepth(s).trials.some((x) => x.status === "CONCLUIDO" || x.id === focusId) || F.getDepth(s).biddingWars.some((x) => x.status === "ABERTA") || undefined}>
         <summary>{t("mkt.more")}</summary>
+        {lock && <p className="fm-note">{deskLine(s)}</p>}
         <Deals s={s} set={set} focusId={focusId} />
         <Academy s={s} set={set} />
       </details>
@@ -66,40 +85,43 @@ export default function Market({ s, set, focusId = "" }: Props & { focusId?: str
   );
 }
 
-/** Conversas abertas e propostas pelos nossos: o que tem prazo vem antes de procurar mais gente. */
-function Waiting({ s }: { s: F.FmCareerState }) {
+/** Conversas abertas, propostas pelos nossos e contratos no fim: o que tem prazo vem antes de procurar mais gente. O que um campeonato parou fica com quem espera. */
+function Waiting({ s, set, contracts }: Props & { contracts: string[] }) {
   const { t } = useI18n();
-  const talks = F.openTables(s),
+  const talks = F.openTables(s).filter((x) => x.heldSince === undefined),
     sale = F.pendingSale(s),
     fresh = sale && !talks.some((x) => x.decisionId === sale.id) ? sale : null,
     seller = fresh && F.getUserClub(s).players.find((p) => p.id === fresh.ref.playerId);
-  if (!talks.length && !seller) return null;
+  if (!talks.length && !seller && !contracts.length) return null;
   return (
     <div className="mkt-block">
       <h2>{t("mkt.open")}</h2>
-      <ul className="mkt-talks">
-        {talks.map((x) => (
-          <li key={x.id}>
-            <Portrait nick={x.playerNick} playerId={x.playerId} displayClubId={F.findPlayer(s, x.playerId)?.player.clubId ?? s.userClubId} clubs={s.clubs} size="sm" />
-            <span>
-              <a href={fmHref("mercado", x.id)}>{x.playerNick}</a>
-              <small>{x.status === "ACORDO" ? t("mesa.step.sign") : x.stage === "CLUBE" ? x.clubName : t("mesa.step.player")} · {t("mesa.due", { day: dayFull(x.dueDay) })}</small>
-            </span>
-            <span className="mkt-pips" role="img" aria-label={t("mesa.patience", { n: x.patience, total: F.TABLE_ROUNDS })}>
-              {Array.from({ length: F.TABLE_ROUNDS }, (_, i) => <span key={i} data-on={i < x.patience || undefined} />)}
-            </span>
-          </li>
-        ))}
-        {fresh && seller && (
-          <li>
-            <Portrait nick={seller.nick} playerId={seller.id} displayClubId={s.userClubId} clubs={s.clubs} size="sm" />
-            <span>
-              <a href={fmHref("inbox", fresh.ref.messageId)}>{t("fm.offer.subject", { buyer: clubOf(s, fresh.ref.buyerId)?.name ?? "—", nick: seller.nick })}</a>
-              <small>{moneyK(fresh.ref.priceK)} · {t("mesa.due", { day: dayFull(fresh.dueDay ?? fresh.openedDay) })}</small>
-            </span>
-          </li>
-        )}
-      </ul>
+      {(talks.length > 0 || seller) && (
+        <ul className="mkt-talks">
+          {talks.map((x) => (
+            <li key={x.id}>
+              <Portrait nick={x.playerNick} playerId={x.playerId} displayClubId={F.findPlayer(s, x.playerId)?.player.clubId ?? s.userClubId} clubs={s.clubs} size="sm" />
+              <span>
+                <a href={fmHref("mercado", x.id)}>{x.playerNick}</a>
+                <small>{x.status === "ACORDO" ? t("mesa.step.sign") : x.stage === "CLUBE" ? x.clubName : t("mesa.step.player")} · {t("mesa.due", { day: dayFull(x.dueDay) })}</small>
+              </span>
+              <span className="mkt-pips" role="img" aria-label={t("mesa.patience", { n: x.patience, total: F.TABLE_ROUNDS })}>
+                {Array.from({ length: F.TABLE_ROUNDS }, (_, i) => <span key={i} data-on={i < x.patience || undefined} />)}
+              </span>
+            </li>
+          ))}
+          {fresh && seller && (
+            <li>
+              <Portrait nick={seller.nick} playerId={seller.id} displayClubId={s.userClubId} clubs={s.clubs} size="sm" />
+              <span>
+                <a href={fmHref("inbox", fresh.ref.messageId)}>{t("fm.offer.subject", { buyer: clubOf(s, fresh.ref.buyerId)?.name ?? "—", nick: seller.nick })}</a>
+                <small>{moneyK(fresh.ref.priceK)} · {t("mesa.due", { day: dayFull(fresh.dueDay ?? fresh.openedDay) })}</small>
+              </span>
+            </li>
+          )}
+        </ul>
+      )}
+      {contracts.length > 0 && <DeskNames s={s} set={set} letter={{ event: null, talks: [], tables: [], contracts }} />}
     </div>
   );
 }
@@ -118,7 +140,7 @@ function Finder({ s, set }: Props) {
     held = targets.find((x) => HOUSE.includes(x.blocker))?.blocker,
     // Quem procura pelo nome quer achar, mesmo que não caiba no caixa ou não queira vir.
     list = targets
-      .filter((x) => (text ? `${x.player.nick} ${x.club?.name ?? t("market.agenteLivre")}`.toLowerCase().includes(text) : (!affordable || x.fits) && (!willing || !x.blocker || HOUSE.includes(x.blocker))) && (!role || x.player.role === role))
+      .filter((x) => (text ? `${x.player.nick} ${x.club?.name ?? t("market.agenteLivre")}`.toLowerCase().includes(text) : (!affordable || x.fits) && (!willing || !x.blocker || F.opensLater(x.blocker) || HOUSE.includes(x.blocker))) && (!role || x.player.role === role))
       .sort((a, b) => SORT[order].by(a) - SORT[order].by(b));
   const pick = (next: string) => {
     only(next === role ? "" : next);
@@ -202,7 +224,13 @@ function Row({ s, set, x: { player: p, club, view, priceK, salaryK, will, intere
       <td data-cell="will" data-label={t("mkt.col.will")} data-tone={will.score >= 60 ? "up" : will.score < 40 ? "down" : undefined}>{will.score}</td>
       <td data-cell="why">{interests[0] ? whyText(interests[0]) : keen ? willText(keen) : "—"}</td>
       <td data-cell="act">
-        <button type="button" className="fm-choice" disabled={!talk && !!blocker} onClick={() => sit({ s, set }, p.id)}>{t(talk ? "mesa.sitAgain" : "mesa.sit")}</button>
+        {!talk && F.opensLater(blocker) ? (
+          <>
+            <LaterButton s={s} set={set} id={p.id} short />
+            {/* Com o nosso mercado fechado, o motivo é o mesmo para todos e já está no alto. */}
+            {blocker !== "MESA_FECHADA" && <small>{td(F.deskLock(s, p.clubId)?.name ?? t("calendar.major"))}</small>}
+          </>
+        ) : <button type="button" className="fm-choice" disabled={!talk && !!blocker} onClick={() => sit({ s, set }, p.id)}>{t(talk ? "mesa.sitAgain" : "mesa.sit")}</button>}
       </td>
     </tr>
   );
@@ -220,12 +248,13 @@ function Feed({ s, set }: Props) {
         <ul className="mkt-feed">
           {feed.map((m) => {
             const found = m.status === "RUMOR" ? F.findPlayer(s, m.playerId) : null,
-              blocked = !found || (!F.tableFor(s, m.playerId) && !!F.tableBlocker(s, F.tableKindOf(s, found.player), m.playerId));
+              blocker = found && !F.tableFor(s, m.playerId) ? F.tableBlocker(s, F.tableKindOf(s, found.player), m.playerId) : null;
             return (
               <li key={m.id} data-status={m.status}>
                 <Portrait nick={m.playerNick} playerId={m.playerId} displayClubId={m.status === "RUMOR" ? m.fromClubId : m.status === "NOSSO" ? s.userClubId : m.toClubId} clubs={s.clubs} size="sm" />
                 <span>{feedText(m)}</span>
-                {found && !blocked && <button type="button" className="fm-choice" onClick={() => sit({ s, set }, m.playerId)}>{t("mkt.cross")}</button>}
+                {F.opensLater(blocker) ? <LaterButton s={s} set={set} id={m.playerId} short />
+                  : found && !blocker && <button type="button" className="fm-choice" onClick={() => sit({ s, set }, m.playerId)}>{t("mkt.cross")}</button>}
               </li>
             );
           })}
@@ -306,7 +335,7 @@ function Academy({ s, set }: Props) {
                   </button>
                 )}
                 <button
-                  disabled={full || !!F.getAcademyLoan(s, a.id)}
+                  disabled={F.promoteAcademyProspect(s, a.id) === s}
                   onClick={() => set(F.promoteAcademyProspect(s, a.id))}
                 >
                   {full ? t("market.elencoCheio") : t("roster.promover")}

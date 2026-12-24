@@ -34,6 +34,7 @@ import {
 import { rivalryHeat, shiftRivalry } from './depth/press.ts';
 import { getPlayerKnowledge, raiseKnowledge } from './depth/scouting.ts';
 import { canRunSchedule } from './depth/staff.ts';
+import { deskLock } from './depth/window.ts';
 import { quickMatchReport, seriesLines } from './quickMatch.ts';
 import { hydrateDepth } from './depth/state.ts';
 import { hasOwnBracket, pickemField, pickemStarted, standingsForBoard, weekResults } from './competition.ts';
@@ -53,12 +54,14 @@ const starOf = (club: RealClub) => [...startersOf(club)].sort((a, b) => b.overal
 function phoneFacts(state: FmCareerState): PhoneFact[] {
   const club = getUserClub(state);
   const facts: PhoneFact[] = [];
+  // As mensagens valem para a semana. Com a mesa fechada nela, ninguém cobra reforço nem contrato.
+  const closed = !!deskLock(state, undefined, 0);
   const weakest = [...startersOf(club)].sort((a, b) => a.overall - b.overall)[0];
   const target = [...state.freeAgents].filter((p) => p.role === weakest.role).sort((a, b) => b.overall - a.overall)[0]
     ?? [...state.freeAgents].sort((a, b) => b.overall - a.overall)[0];
-  if (target) facts.push({ kind: 'ALVO', nick: target.nick, clubName: 'livre no mercado' });
+  if (target && !closed) facts.push({ kind: 'ALVO', nick: target.nick, clubName: 'livre no mercado' });
   const expiring = club.players.find((p) => !p.loan && p.contractMonths <= 6);
-  if (expiring) facts.push({ kind: 'CONTRATO', nick: expiring.nick, months: expiring.contractMonths });
+  if (expiring && !closed) facts.push({ kind: 'CONTRATO', nick: expiring.nick, months: expiring.contractMonths });
   const sad = [...startersOf(club), ...benchOf(club)].find((p) => p.morale < 55);
   if (sad) facts.push({ kind: 'MORAL', nick: sad.nick });
   return facts;

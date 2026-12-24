@@ -59,7 +59,9 @@ export function Deals({ s, set, focusId = "" }: Props & { focusId?: string }) {
   const { t } = useI18n();
   const d = F.getDepth(s),
     wars = d.biddingWars.filter((w) => w.status === "ABERTA"),
-    club = F.getUserClub(s);
+    club = F.getUserClub(s),
+    // Com um campeonato no meio, disputa e empréstimo esperam. O motivo já está no alto da página.
+    shut = !!F.deskLock(s);
   return (
     <div className="depth">
       <section>
@@ -96,7 +98,7 @@ export function Deals({ s, set, focusId = "" }: Props & { focusId?: string }) {
                   .filter((r) => r.active)
                   .map((r) => r.clubName)
                   .join(", "), topRivalBidK: moneyK(F.topRivalBidK(w)), min: moneyK(min) })}<button
-                  disabled={bidK > club.balanceK}
+                  disabled={shut || bidK > club.balanceK}
                   onClick={() =>
                     set(
                       F.respondBiddingWar(s, w.id, { action: "COBRIR", bidK }),
@@ -104,12 +106,13 @@ export function Deals({ s, set, focusId = "" }: Props & { focusId?: string }) {
                   }
                 >{t("deals.cobrirK", { bidK: moneyK(bidK) })}</button>
                 <button
+                  disabled={shut}
                   onClick={() =>
                     set(F.respondBiddingWar(s, w.id, { action: "DESISTIR" }))
                   }
                 >{t("deals.desistir")}</button>
               </div>
-              <Terms
+              {!shut && <Terms
                 key={w.round}
                 initial={w.clauses}
                 action={t("deals.melhorarClausulas")}
@@ -121,7 +124,7 @@ export function Deals({ s, set, focusId = "" }: Props & { focusId?: string }) {
                   if (next !== s) set(next);
                   return next !== s;
                 }}
-              />
+              />}
             </div>
           );
         })}
@@ -137,6 +140,7 @@ export function Deals({ s, set, focusId = "" }: Props & { focusId?: string }) {
                 <b>{a.nick}</b>
                 {l ? (
                   <>{t("deals.sem", { clubName: l.clubName, weeksLeft: l.weeksLeft })}<button
+                      disabled={F.recallAcademyProspect(s, a.id) === s}
                       onClick={() => set(F.recallAcademyProspect(s, a.id))}
                     >{t("deals.chamarDeVolta")}</button>
                   </>
@@ -173,7 +177,7 @@ export function Deals({ s, set, focusId = "" }: Props & { focusId?: string }) {
                       min={4}
                       max={26}
                       defaultValue={8}
-                    />{t("deals.sem2")}<button disabled={!clubs.length}>{t("deals.emprestar")}</button>
+                    />{t("deals.sem2")}<button disabled={shut || !clubs.length}>{t("deals.emprestar")}</button>
                   </form>
                 )}
               </div>

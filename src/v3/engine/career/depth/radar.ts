@@ -8,7 +8,7 @@ import type { FmCareerState } from '../types.ts';
 import { getScoutedPlayerView } from './scouting.ts';
 import { slotFor } from './signing.ts';
 import { getDepth } from './state.ts';
-import { creditLeftK, priceRange, salaryRange, tableBlocker, tableKindOf } from './table.ts';
+import { creditLeftK, opensLater, priceRange, salaryRange, tableBlocker, tableKindOf } from './table.ts';
 import type { TableBlocker } from './table.ts';
 import { activeRumors } from './transfers.ts';
 import type { MarketMove, ScoutedPlayerView } from './types.ts';
@@ -125,7 +125,7 @@ export function marketTargets(state: FmCareerState): MarketTarget[] {
     const fits = !priceK || priceK[0] <= purseK;
     const gain = slot ? mid(view.overall ?? [player.overall, player.overall]) - slot.overall : 8;
     const score = clamp(gain * 3, -36, 30) + (need ? 16 - needs.indexOf(need) * 4 : 0) + (will.score - 50) * 0.25
-      + interests.slice(0, 2).reduce((s, x) => s + INTEREST_SCORE[x.code], 0) - (fits ? 0 : 40) - (salaryK[0] > roomK ? 14 : 0) - (blocker ? 60 : 0);
+      + interests.slice(0, 2).reduce((s, x) => s + INTEREST_SCORE[x.code], 0) - (fits ? 0 : 40) - (salaryK[0] > roomK ? 14 : 0) - (opensLater(blocker) ? (blocker === 'MESA_FECHADA' ? 0 : 10) : blocker ? 60 : 0);
     return { player, club, view, priceK, salaryK, will, interests, need, blocker, fits, score };
   };
   return [...state.clubs.filter((c) => c.id !== user.id).flatMap((c) => c.players.filter((p) => !p.loan).map((p) => read(p, c))), ...state.freeAgents.map((p) => read(p, null))]

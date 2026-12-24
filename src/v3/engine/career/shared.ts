@@ -85,7 +85,7 @@ export function book(state: FmCareerState, label: string, amountK: number, categ
 }
 
 export type InboxDraft = Pick<InboxMessage, 'from' | 'senderName' | 'subject' | 'body' | 'choices' | 'playerId'>
-  & Partial<Pick<InboxMessage, 'kind' | 'link' | 'opponentId' | 'mapId' | 'pressId' | 'decisionId' | 'story'>>;
+  & Partial<Pick<InboxMessage, 'kind' | 'link' | 'opponentId' | 'mapId' | 'pressId' | 'decisionId' | 'story' | 'desk'>>;
 
 const INBOX_LIMIT = 50;
 
