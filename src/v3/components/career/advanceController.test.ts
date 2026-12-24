@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as F from "../../engine/career/fmCareer";
 import { career, quiet } from "../../engine/career/depth/testKit";
-import { AdvanceController, DAY_MS, MAX_DAYS, NOTE_MS } from "./advanceController";
+import { AdvanceController, DAY_MS, MAX_DAYS, NOTE_MS, TURN_MS } from "./advanceController";
 import { ManagerSave } from "./managerSave";
 
 type State = F.FmCareerState;
@@ -109,6 +109,45 @@ describe("Avançar", () => {
     vi.runAllTimers();
     expect(day()).toBe(first + 1);
     expect(ctl.read().halt).toBe("PAUSED");
+  });
+  describe("o dia vira antes de a tela mudar", () => {
+    /** Anda até o dia que parou o tempo, com o salto ainda por vir. */
+    const halted = () => {
+      const all = setup();
+      all.ctl.start();
+      while (all.ctl.read().running) vi.advanceTimersToNextTimer();
+      expect(all.ctl.read().halt).toBe("STOP");
+      expect(all.go).not.toHaveBeenCalled();
+      return all;
+    };
+    it("a parada espera a régua chegar", () => {
+      const { ctl, go } = halted();
+      vi.advanceTimersByTime(TURN_MS - 1);
+      expect(go).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(go).toHaveBeenCalledTimes(1);
+      expect(ctl.read().halt).toBe("STOP");
+    });
+    it("quem trocou de tela, saiu ou mexeu no save nesse meio tempo não é levado", () => {
+      for (const act of [
+        (x: ReturnType<typeof setup>) => x.ctl.pause(),
+        (x: ReturnType<typeof setup>) => x.ctl.reset(),
+        (x: ReturnType<typeof setup>) => void (x.block.on = true),
+        (x: ReturnType<typeof setup>) => void x.save.commit((s) => ({ ...s!, managerName: "outro" }) as State),
+      ]) {
+        const all = halted();
+        act(all);
+        vi.runAllTimers();
+        expect(all.go).not.toHaveBeenCalled();
+      }
+    });
+    it("apertar de novo vai na hora, uma vez só", () => {
+      const { ctl, go } = halted();
+      ctl.start();
+      expect(go).toHaveBeenCalledTimes(1);
+      vi.runAllTimers();
+      expect(go).toHaveBeenCalledTimes(1);
+    });
   });
   it("reset mata o timer pendente", () => {
     const { ctl, day } = setup();

@@ -37,8 +37,13 @@
     margin-inline-start: 0;
     padding-inline: 4px 8px;
   }
-  /* No celular a barra tem lugar para uma coisa: o caminho de volta, quando há um. */
-  .fm-topbar:has(.way-back) .fm-when {
+  /* No celular a barra tem lugar para uma coisa: o caminho de volta, quando há um. O que o dia trouxe desce embaixo
+     dela enquanto os dias correm; parou em outra página, não cobre o título de lá. */
+  .fm-topbar:has(.way-back) .fm-when,
+  [data-running] .fm-topbar:has(.way-back) .fm-when > :not(.fm-day-news) {
     display: none;
+  }
+  [data-running] .fm-topbar:has(.way-back) .fm-when {
+    display: contents;
   }
 }

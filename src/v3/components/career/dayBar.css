@@ -1,0 +1,98 @@
+/* A barra da semana: a data, o que o último dia trouxe e a régua. É a mesma em toda página: quem troca de tela não a vê mudar. */
+.fm-when { display: grid; flex: 1 1 auto; grid-template-columns: auto minmax(0, 1fr); min-width: 0; }
+.fm-when > :is(small, b) { grid-column: 2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fm-when > small { color: var(--accent); font: 600 12px/16px var(--sans); }
+.fm-when > b { grid-row: 2; font: 600 14px/20px var(--sans); transition: opacity var(--m-quick); }
+
+/* O que o dia trouxe entra no lugar do torneio, embaixo da data, e sai depois de lido. */
+.fm-shell .fm-day-news {
+  display: flex;
+  grid-area: 2 / 2;
+  gap: 20px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: 600 14px/20px var(--sans);
+  visibility: hidden;
+}
+.fm-when[data-news] > .fm-day-news { visibility: visible; }
+.fm-day-news li { overflow: hidden; min-width: 0; text-overflow: ellipsis; white-space: nowrap; animation: fm-news var(--m-quick) var(--m-out); }
+.fm-day-news b { margin-inline-end: 8px; color: var(--muted); }
+@keyframes fm-news { from { opacity: 0; translate: 0 var(--m-near); } }
+@media (width >= 768px) {
+  .fm-when[data-news] > b { opacity: 0; transition: none; }
+}
+
+/* A régua: sete casas e uma marca, que anda até o dia de hoje. */
+.fm-shell .fm-progress {
+  position: relative;
+  display: grid;
+  flex: 0 1 420px;
+  align-self: stretch;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fm-progress > li {
+  position: relative;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  border-bottom: 3px solid var(--line);
+  color: var(--gray);
+  font: 500 12px/16px var(--sans);
+}
+.fm-progress > li[data-state="past"] { border-color: var(--gray); }
+.fm-progress > li[data-fixture] { border-color: var(--fm-venue, var(--accent)); }
+.fm-progress > li[data-state="now"] { border-color: transparent; color: var(--accent); font-weight: 700; }
+.fm-shell .fm-progress small { color: inherit; font: 600 11px/13px var(--sans); }
+.fm-progress > .fm-progress-now {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: calc((100% - 12px) / 7);
+  border-color: var(--accent);
+  background: var(--selected);
+  translate: calc(var(--day) * (100% + 2px)) 0;
+  transition: translate var(--m-move) var(--m-both);
+}
+.fm-progress > li:has(a) { align-content: stretch; justify-items: stretch; }
+.fm-shell .fm-progress a { display: grid; align-content: center; justify-items: center; color: inherit; text-decoration: none; }
+.fm-shell .fm-progress a:hover { background: var(--raised); color: var(--white); }
+
+/* Chegou mais um: o número do menu bate de leve. */
+.fm-count[data-up] { animation: fm-count-up var(--m-move) var(--m-out); }
+@keyframes fm-count-up { from { scale: 1.35; } }
+
+/* No celular a régua vira um fio embaixo da barra, e as novidades descem por cima da página, sem empurrar nada. */
+@media (width < 768px) {
+  .fm-topbar { position: relative; }
+  .fm-when { column-gap: 8px; }
+  .fm-when > b { font-size: 13px; }
+  .fm-shell .fm-progress { position: absolute; inset: 100% 0 auto; pointer-events: none; }
+  .fm-shell .fm-progress > li > * { display: none; }
+  .fm-shell .fm-day-news {
+    position: absolute;
+    inset: calc(100% + 3px) 0 auto;
+    display: block;
+    padding: 8px 12px 10px;
+    background: var(--raised);
+    box-shadow: var(--fm-shadow);
+    font: 500 14px/20px var(--sans);
+    opacity: 0;
+    transition: opacity var(--m-quick), visibility var(--m-quick);
+  }
+  .fm-when[data-news] > .fm-day-news { opacity: 1; }
+  .fm-day-news li { white-space: normal; }
+  .fm-day-news li:nth-child(n + 3) { display: none; }
+  @starting-style {
+    .fm-when[data-news] > .fm-day-news { opacity: 0; }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fm-day-news li, .fm-count[data-up] { animation: none; }
+  .fm-progress > .fm-progress-now { transition: none; }
+}
