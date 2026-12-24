@@ -8,6 +8,7 @@ import { getDepth } from './depth/state.ts';
 import { advanceTables } from './depth/table.ts';
 import { getAdvanceStops, openCalendarStops, syncDecisions } from './decisions.ts';
 import { absDay, addNote, firstDayOf, getDiary, MATCH_DAY, onCooldown, openDecision, setCooldown, wasShown, withDiary } from './diary.ts';
+import { sendFirstPress } from './firstDay.ts';
 import { absWeek, getUserClub } from './shared.ts';
 import { tellStory } from './story/story.ts';
 import type { DecisionRef, FmCareerState } from './types.ts';
@@ -34,12 +35,18 @@ function writeReminders(state: FmCareerState): FmCareerState {
   return next;
 }
 
+/** A primeira coletiva para o avanço: é nela que a decisão do primeiro dia volta. */
+function openFirstPress(state: FmCareerState): FmCareerState {
+  const next = sendFirstPress(state);
+  return next === state ? state : openStory(next, { kind: 'MAIL', sourceId: next.inbox[0].id });
+}
+
 /** Abertura do dia, uma vez: prazos, calendário e, sem trava, os sorteios. */
 export function enterDay(state: FmCareerState): FmCareerState {
   const today = absDay(state);
   if (getDiary(state).enteredThrough >= today) return state;
   // A proposta combinada numa conversa chega mesmo em dia cheio: foi o que a resposta disse.
-  let next = writeReminders(openCalendarStops(openComingOffer(advanceTables(syncDecisions(withDiary(state, { enteredThrough: today }))))));
+  let next = openFirstPress(writeReminders(openCalendarStops(openComingOffer(advanceTables(syncDecisions(withDiary(state, { enteredThrough: today })))))));
   if (getDiary(next).day < MATCH_DAY && !getAdvanceStops(next).length) {
     next = rollListedSale(next);
     if (!getAdvanceStops(next).length) next = rollIncomingSale(next);

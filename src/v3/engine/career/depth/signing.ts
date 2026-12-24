@@ -12,6 +12,8 @@ import type { FmCareerState, FmMatchRecord, TransferNegotiation } from '../types
 import { forgetPlayer, NO_CLAUSES, paySellOn, setClauses, TRIED_LANGUAGE } from './deals.ts';
 import { getLanguageAdaptation, makePlayerPromise, PROMISE_CATALOG } from './lockerRoom.ts';
 import { getScoutedPlayerView } from './scouting.ts';
+import { breakStay, stayToll } from './squadCalls.ts';
+import type { StayToll } from './squadCalls.ts';
 import { findPlayer, getDepth, majorKey, withDepth } from './state.ts';
 import { creditLineK, findTable, installments, leverWorth, tableLock } from './table.ts';
 import { setMove } from './transfers.ts';
@@ -38,6 +40,8 @@ export interface ArrivalImpact {
   jealous: { id: string; nick: string; morale: number }[];
   fans: number;
   board: number;
+  /** Quem ouviu "fica" na análise do elenco e perde a vaga ou vai na troca: o que quebrar isso custa. */
+  words: StayToll[];
 }
 
 const OUT_MORALE = -7;
@@ -54,10 +58,13 @@ export const slotFor = (state: FmCareerState, player: RealPlayer, goneId?: strin
 };
 
 /** O elenco com ele dentro e a conta de cada efeito. A tela mostra a conta; a assinatura usa o elenco. */
-function seat(state: FmCareerState, player: RealPlayer, salaryK: number, starter: boolean, nowK: number, swapId: string | null): { joined: FmCareerState; impact: ArrivalImpact } {
+function seat(before: FmCareerState, player: RealPlayer, salaryK: number, starter: boolean, nowK: number, swapId: string | null): { joined: FmCareerState; impact: ArrivalImpact } {
+  const slot = starter ? slotFor(before, player, swapId) : null;
+  const words = [swapId, slot?.id].flatMap((id) => (id && stayToll(before, id)) || []);
+  const sent = swapId ? breakStay(before, swapId, null) : before;
+  const state = slot ? breakStay(sent, slot.id, player.nick) : sent;
   const user = getUserClub(state);
   const stay = user.players.filter((p) => p.id !== swapId);
-  const slot = starter ? slotFor(state, player, swapId) : null;
   const language = Math.round(getLanguageAdaptation(state, player));
   const replaced = slot ?? user.players.find((p) => p.id === swapId && p.isStarter);
   const sameRole = !starter || !replaced || replaced.role === player.role;
@@ -68,7 +75,7 @@ function seat(state: FmCareerState, player: RealPlayer, salaryK: number, starter
   const impact: ArrivalImpact = {
     out: slot ? { id: slot.id, nick: slot.nick, morale: OUT_MORALE } : null, fieldPp: 0, chemistry, language, sameRole,
     payrollK: [state.finances.monthlyPayrollK, stay.reduce((s, p) => s + p.salaryK, salaryK)], wageRank: 1 + stay.filter((p) => p.salaryK > salaryK).length, jealous,
-    fans: player.overall >= 86 || player.overall > best ? 5 : player.overall >= best - 2 ? 2 : 0, board: nowK > Math.max(1, user.balanceK) * BOARD_SHARE ? -3 : 0,
+    fans: player.overall >= 86 || player.overall > best ? 5 : player.overall >= best - 2 ? 2 : 0, board: nowK > Math.max(1, user.balanceK) * BOARD_SHARE ? -3 : 0, words,
   };
   const mood = new Map([...jealous, ...(impact.out ? [impact.out] : [])].map((p) => [p.id, p.morale]));
   const joined = updateClub({ ...state, chemistry: clamp(state.chemistry + chemistry, 0, 100) }, user.id, (c) => ensureFiveStarters({
@@ -76,7 +83,7 @@ function seat(state: FmCareerState, player: RealPlayer, salaryK: number, starter
       ...player, clubId: c.id, isStarter: starter, salaryK, morale: clamp(66 + Math.round(getPlayerWill(state, player).score / 4), 0, 100),
     }],
   }, `s${absWeek(state)}-${player.id}`));
-  return { joined, impact: { ...impact, fieldPp: starter ? fieldDeltaPp(state, joined) : 0 } };
+  return { joined, impact: { ...impact, fieldPp: starter || words.length ? fieldDeltaPp(before, joined) : 0 } };
 }
 
 /** A conta da chegada, antes de assinar. É a mesma que a assinatura aplica. */

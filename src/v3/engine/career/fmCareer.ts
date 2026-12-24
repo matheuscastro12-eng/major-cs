@@ -21,7 +21,7 @@ import { readSave, writeSave } from '../storage.ts';
 import type { SaveStorage } from '../storage.ts';
 import { clubPrizeK, reviewSeason } from './balance.ts';
 import { DEBT_MONTH, fanRevenueK, openBoardYear } from './board.ts';
-import { matchChance } from './chance.ts';
+import { mapOfWeek, matchChance, seriesChance } from './chance.ts';
 import type { MatchChance } from './chance.ts';
 import { openDemoReview, rivalLean } from './demo.ts';
 import { createLegacyStaff, playerMetaDelta, retireVeterans } from './depthMechanics.ts';
@@ -103,6 +103,8 @@ export {
 } from './living.ts';
 
 export * from './depth/index.ts';
+export { canCallSale, CLOSE_TEAM, currentCalls, decideSquad, eventOdds, firstDayWaits, goalRank, openFirstDay, previewCalls, skipFirstDay, squadReport } from './firstDay.ts';
+export type { CallsPreview, EventOdds, Finding, RivalOdds, SquadCalls, SquadRead, SquadReport } from './firstDay.ts';
 export { chancePoints } from './chance.ts';
 export type { ChancePart, MatchChance } from './chance.ts';
 export { BLOCK_SHARPENS, cardShare, analystEdge, careerPrep, chooseAnswer, chosenAnswer, duoAverage, rivalAnswers, rivalAsk, rivalDrill, rivalHabits, rivalStyle, seenPrep, SHARP_FROM, sharpnessOf, styleCards, STYLE_HOLD, weekBlocks, weekDrills, workPp } from './prepCards.ts';
@@ -643,9 +645,6 @@ export function finishFmCareerMatch(state: FmCareerState, match: LiveMatchState)
   }, match);
 }
 
-/** Mapa do confronto da semana: o do veto fechado ou o escolhido. */
-const mapOfWeek = (state: FmCareerState): MapId => (state.veto.completed ? state.veto.pickedMaps[0] : state.selectedMapId);
-
 /** A chance da partida da semana aberta em parcelas. null sem adversário. */
 export function explainFmChance(state: FmCareerState, mapId: MapId = mapOfWeek(state)): MatchChance | null {
   const opponent = getNextFmOpponent(state);
@@ -663,19 +662,8 @@ export function estimateFmWinProbability(state: FmCareerState, mapId?: MapId, fu
 
 /** Chance de levar a série, com os mapas do veto ou, antes dele, a média dos sete. */
 export function estimateFmSeriesProbability(state: FmCareerState, full = false): number | null {
-  const open = openSeries(state);
-  if (!open || open.bestOf === 1) return estimateFmWinProbability(state, undefined, full);
-  const chance = (mapId: MapId) => estimateFmWinProbability(state, mapId, full)!;
-  const average = mean(MAP_IDS.map(chance));
-  const need = winsNeeded(open.bestOf);
-  const win = (user: number, opponent: number): number => {
-    if (user === need) return 1;
-    if (opponent === need) return 0;
-    const map = state.veto.completed ? state.veto.pickedMaps[user + opponent] : undefined;
-    const p = map ? chance(map) : average;
-    return p * win(user + 1, opponent) + (1 - p) * win(user, opponent + 1);
-  };
-  return win(open.user, open.opponent);
+  const opponent = getNextFmOpponent(state);
+  return opponent && seriesChance(state, opponent, openSeries(state) ?? { bestOf: 1, user: 0, opponent: 0 }, full);
 }
 
 /** Um mapa sem 3D, comandado pelo assistente. */

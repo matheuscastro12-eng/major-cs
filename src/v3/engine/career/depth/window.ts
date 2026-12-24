@@ -95,6 +95,13 @@ export const deskWeek = (state: FmCareerState): DeskDay[] => Array.from({ length
   return !lock ? 'ABERTA' : lock.from <= firstDayOf(absWeek(state)) + day ? 'TALVEZ' : 'FECHADA';
 });
 
+/** Último dia, de 0 a 6, em que dá para negociar antes do próximo jogo. null quando a mesa já fechou ou não fecha nesta semana. */
+export function lastOpenDay(state: FmCareerState): number | null {
+  const today = getDiary(state).day;
+  const shut = deskWeek(state).findIndex((d, day) => day >= today && d !== 'ABERTA');
+  return shut > today ? shut - 1 : null;
+}
+
 /** O dia desta semana em que ela abre, depois de ter fechado. `sure` é falso enquanto depender de o clube cair. */
 export function openingDay(state: FmCareerState): { day: number; sure: boolean } | null {
   const week = deskWeek(state);

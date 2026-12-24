@@ -1,13 +1,16 @@
 // Por que a chance é essa: cada parcela da conta, no mesmo lugar em que a conta é feita. O assistente joga com ela e as
 // telas abrem a mesma lista.
+import { MAP_IDS } from '../../data/maps.ts';
 import type { RealClub } from '../../data/realTeams.ts';
 import type { MapId } from '../../types.ts';
 import { averagePp } from '../prep.ts';
+import { currentFixtureNode } from './competition.ts';
 import { conditionStrengthGap, hasStudied } from './depth/index.ts';
+import { winsNeeded } from './formats.ts';
 import { livingMoraleShift, livingSkillBonus, metaStrengthGap } from './living.ts';
 import { PP_STRENGTH, prepStrength, STYLE_HOLD, styleCards } from './prepCards.ts';
-import { getUserClub, lineupStrength, teamRatingParts, winProbability } from './shared.ts';
-import type { FmCareerState } from './types.ts';
+import { getUserClub, lineupStrength, mean, teamRatingParts, winProbability } from './shared.ts';
+import type { FmBestOf, FmCareerState } from './types.ts';
 
 /**
  * SQUAD: os cinco de cada lado e o patch. MAP: domínio do mapa. MOOD: moral, entrosamento e pressão de fora.
@@ -59,3 +62,30 @@ export function chancePoints({ chance, parts }: MatchChance): [part: ChancePart,
   [...rows].sort((a, b) => (b.exact - b.points) - (a.exact - a.points)).slice(0, Math.max(0, left)).forEach((r) => { r.points += 1; });
   return rows.filter((r) => r.points !== 0).sort((a, b) => Math.abs(b.points) - Math.abs(a.points)).map((r) => [r.part, r.points]);
 }
+
+/** Mapa do confronto da semana: o do veto fechado ou o escolhido. */
+export const mapOfWeek = (state: FmCareerState): MapId => (state.veto.completed ? state.veto.pickedMaps[0] : state.selectedMapId);
+
+/**
+ * Chance de levar a série a partir do placar dela. Contra o próximo adversário valem o mapa da semana e os do veto;
+ * contra os outros ninguém sabe o mapa, e vale a média dos sete.
+ */
+export function seriesChance(state: FmCareerState, opponent: RealClub, from: { bestOf: FmBestOf; user: number; opponent: number }, full = false): number {
+  const next = opponent.id === state.nextOpponentId;
+  const chance = (mapId: MapId) => matchChance(state, opponent, mapId, full).chance;
+  if (next && from.bestOf === 1) return chance(mapOfWeek(state));
+  const average = mean(MAP_IDS.map(chance));
+  const need = winsNeeded(from.bestOf);
+  const win = (user: number, rival: number): number => {
+    if (user === need) return 1;
+    if (rival === need) return 0;
+    const map = next && state.veto.completed ? state.veto.pickedMaps[user + rival] : undefined;
+    const p = map ? chance(map) : average;
+    return p * win(user + 1, rival) + (1 - p) * win(user, rival + 1);
+  };
+  return win(from.user, from.opponent);
+}
+
+/** Chance contra qualquer clube, do zero e no formato do próximo jogo. */
+export const rivalChance = (state: FmCareerState, rival: RealClub): number =>
+  seriesChance(state, rival, { bestOf: currentFixtureNode(state)?.bestOf ?? 1, user: 0, opponent: 0 });

@@ -445,6 +445,10 @@ export function noteText(s: F.FmCareerState, n: FmDiaryNote): string {
       return t("fm.note.war", { nick });
     case "DESK_OPEN":
       return t("fm.note.deskOpen");
+    case "SQUAD_CALLS":
+      return t(n.refId === "FECHOU" ? "fm.note.squadKept" : "fm.note.squadHunt");
+    case "STAY_KEPT":
+      return t("fm.note.stayKept");
     case "MATCH_WON":
     case "MATCH_LOST": {
       const m = s.matchHistory.find((x) => x.id === n.refId);

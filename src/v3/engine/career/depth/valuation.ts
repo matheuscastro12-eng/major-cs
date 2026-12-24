@@ -78,6 +78,8 @@ export interface PlayerWill {
   reasons: WillReason[];
 }
 export const WILL_REFUSES = 18;
+/** Vontade que cada promessa quebrada no último ano tira de quem é de fora. */
+export const BROKEN_WILL = -9;
 
 /** Onde o nível dele costuma jogar, para quem está sem clube. */
 const rankFor = (overall: number) => clamp(Math.round((90 - overall) * 2.5), 1, 51);
@@ -114,7 +116,7 @@ export function getPlayerWill(state: FmCareerState, player: RealPlayer): PlayerW
     const language = getLanguageAdaptation(state, player);
     add(language >= 100 ? 'MESMO_IDIOMA' : 'OUTRO_IDIOMA', language >= 100 ? 8 : language < 45 ? -13 : -4);
     const broken = brokenLastYear(state);
-    add('PALAVRA', -9 * Math.min(3, broken), { count: broken });
+    add('PALAVRA', BROKEN_WILL * Math.min(3, broken), { count: broken });
     if (!club) add('SEM_CLUBE', 14);
     else {
       if (!player.isStarter) add('RESERVA', 15, { club: club.name });

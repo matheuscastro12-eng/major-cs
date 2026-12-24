@@ -203,6 +203,7 @@ export const PROMISE_CATALOG: Record<PlayerPromiseKind, PromiseSpec> = {
   LIBERAR: { label: 'Liberar se vier proposta boa', weeks: 12, hope: 0 },
   VOLTA: { label: 'Voltar ao time titular', weeks: 4, hope: 0 },
   FOLGA: { label: 'Dias de folga na agenda', weeks: 3, hope: 0 },
+  FICAR: { label: 'Ficar no time', weeks: 1, hope: 0 },
 };
 /** As que o técnico faz por conta própria. As outras nascem numa conversa. */
 export const OPEN_PROMISES = ['TITULAR_AWP', 'TITULAR_FIXO', 'VAGA_MAJOR', 'TREINO_INDIVIDUAL', 'AUMENTO_SALARIAL', 'SEM_BANCO'] as const satisfies readonly PlayerPromiseKind[];
@@ -228,7 +229,7 @@ export const starterWeeks = (weeks: number) => Math.ceil(weeks * STARTER_SHARE);
 const targetOf = (player: RealPlayer, kind: PlayerPromiseKind, weeks: number): number => ({
   TITULAR_AWP: starterWeeks(weeks), TITULAR_FIXO: starterWeeks(weeks), SEM_BANCO: weeks, VAGA_MAJOR: 1,
   TREINO_INDIVIDUAL: Math.min(weeks, INDIVIDUAL_SESSIONS), AUMENTO_SALARIAL: Math.max(player.salaryK + 1, Math.ceil(player.salaryK * RAISE)),
-  CHAMADA_LIVRE: 2, RENOVAR: 1, LIBERAR: 1, VOLTA: 1, FOLGA: 2,
+  CHAMADA_LIVRE: 2, RENOVAR: 1, LIBERAR: 1, VOLTA: 1, FOLGA: 2, FICAR: 1,
 }[kind]);
 
 function addPromise(state: FmCareerState, player: RealPlayer, kind: PlayerPromiseKind, weeks: number, target: number, arcId?: string): FmCareerState {
@@ -337,7 +338,7 @@ export function creditIndividualTraining(state: FmCareerState, playerId: string)
 /** O que a promessa fechada faz com quem ouviu. Na relação com o técnico, quebrar pesa mais que o dobro de cumprir. */
 export const PROMISE_TOLL = { CUMPRIDA: { bond: 10, morale: 8 }, QUEBRADA: { bond: -24, morale: -18 } } as const;
 /** O que o resto do vestiário sente, por posição de quem foi enganado. */
-const RIPPLE: Record<SquadRank, { morale: number; chemistry: number }> = {
+export const RIPPLE: Record<SquadRank, { morale: number; chemistry: number }> = {
   LIDER: { morale: -7, chemistry: -8 }, VETERANO: { morale: -5, chemistry: -6 }, TITULAR: { morale: -3, chemistry: -4 }, NOVATO: { morale: -2, chemistry: -2 },
 };
 
@@ -366,7 +367,7 @@ function closePromise(state: FmCareerState, promise: PlayerPromise, status: 'CUM
 }
 
 /** Estas se cumprem não fazendo: não há o que lembrar. */
-const NEVER_LATE = new Set<PlayerPromiseKind>(['SEM_BANCO', 'CHAMADA_LIVRE', 'LIBERAR', 'FOLGA']);
+const NEVER_LATE = new Set<PlayerPromiseKind>(['SEM_BANCO', 'CHAMADA_LIVRE', 'LIBERAR', 'FOLGA', 'FICAR']);
 /** Treinos individuais com um jogador na agenda ligada, que se repete toda semana. */
 export const weeklySessions = (state: FmCareerState, playerId: string): number => {
   const { active, blocks } = getDepth(state).schedule;
@@ -381,7 +382,7 @@ function isRunningOut(state: FmCareerState, promise: PlayerPromise, left: number
 }
 const REMIND_LINK: Record<PlayerPromiseKind, InboxLink> = {
   TITULAR_AWP: 'ELENCO', TITULAR_FIXO: 'ELENCO', SEM_BANCO: 'ELENCO', AUMENTO_SALARIAL: 'ELENCO', TREINO_INDIVIDUAL: 'AGENDA', VAGA_MAJOR: 'CALENDARIO',
-  CHAMADA_LIVRE: 'TATICA', RENOVAR: 'ELENCO', LIBERAR: 'MERCADO', VOLTA: 'ELENCO', FOLGA: 'AGENDA',
+  CHAMADA_LIVRE: 'TATICA', RENOVAR: 'ELENCO', LIBERAR: 'MERCADO', VOLTA: 'ELENCO', FOLGA: 'AGENDA', FICAR: 'ELENCO',
 };
 const remind = (state: FmCareerState, promise: PlayerPromise): FmCareerState => pushInbox(state, {
   from: 'JOGADOR', senderName: promise.playerNick, playerId: promise.playerId, subject: 'Lembra do que combinamos?', link: REMIND_LINK[promise.kind], choices: [],
@@ -461,7 +462,7 @@ export function describePromise(promise: PlayerPromise): string {
   const { label } = PROMISE_CATALOG[promise.kind];
   switch (promise.kind) {
     case 'AUMENTO_SALARIAL': return `${label}: de ${formatMoneyK(promise.progress)} para ${formatMoneyK(promise.target)} por mês`;
-    case 'VAGA_MAJOR': case 'RENOVAR': case 'LIBERAR': case 'VOLTA': case 'CHAMADA_LIVRE': case 'FOLGA': return label;
+    case 'VAGA_MAJOR': case 'RENOVAR': case 'LIBERAR': case 'VOLTA': case 'CHAMADA_LIVRE': case 'FOLGA': case 'FICAR': return label;
     case 'TREINO_INDIVIDUAL': return `${label}: ${promise.progress} de ${promise.target} sessões`;
     default: return `${label}: ${promise.progress} de ${promise.target} semanas`;
   }

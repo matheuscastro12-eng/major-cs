@@ -191,6 +191,10 @@ export function sendPreMatchPress(state: FmCareerState, tournament: Tournament |
   return openPress(state, { kind: 'PRE_CLASSICO', question }, 'ANTES', opponent, tournament.name, `Coletiva: antes de enfrentar ${opponent.name}`);
 }
 
+/** A primeira coletiva do técnico no clube, na véspera da estreia: a pergunta é sobre o que ele decidiu do elenco. */
+export const askFirstPress = (state: FmCareerState, question: string, opponent: RealClub): FmCareerState =>
+  openPress(state, { kind: 'PRE_CLASSICO', question }, 'ANTES', opponent, 'Mesa-redonda do CS', 'A sua primeira coletiva no clube');
+
 /** Moral que a cobrança em público tira a mais de quem trava com ela. */
 export const FROZEN_MORALE = -4;
 /** Quem do elenco trava quando é cobrado na frente das câmeras. */

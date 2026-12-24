@@ -7,6 +7,7 @@ import { benchOf, getUserClub, mean, startersOf } from '../shared.ts';
 import type { FmCareerState } from '../types.ts';
 import { getScoutedPlayerView } from './scouting.ts';
 import { slotFor } from './signing.ts';
+import { huntsOf } from './squadCalls.ts';
 import { getDepth } from './state.ts';
 import { creditLeftK, opensLater, priceRange, salaryRange, tableBlocker, tableKindOf } from './table.ts';
 import type { TableBlocker } from './table.ts';
@@ -20,7 +21,8 @@ const mid = ([low, high]: Range) => (low + high) / 2;
 
 // ─── O que falta no time ─────────────────────────────────────────────────────
 
-export type NeedCode = 'VAGA' | 'ELO_FRACO' | 'CONTRATO' | 'IDADE' | 'SEM_RESERVA';
+/** PROCURA: a análise do elenco mandou achar outro para a função. */
+export type NeedCode = 'PROCURA' | 'VAGA' | 'ELO_FRACO' | 'CONTRATO' | 'IDADE' | 'SEM_RESERVA';
 export interface SquadNeed {
   code: NeedCode;
   /** Função que resolve. null: qualquer uma serve. */
@@ -41,8 +43,9 @@ export function squadNeeds(state: FmCareerState): SquadNeed[] {
   const user = getUserClub(state);
   const lineup = startersOf(user);
   const near = state.clubs.filter((c) => c.id !== user.id && Math.abs(c.vrsRank - user.vrsRank) <= NEIGHBOURS).flatMap(startersOf);
-  const found: (SquadNeed & { weight: number })[] = [];
-  for (const role of PLAYER_ROLES) {
+  const hunts = huntsOf(state);
+  const found: (SquadNeed & { weight: number })[] = hunts.map(({ role, id, nick }) => ({ code: 'PROCURA', role, player: { id, nick }, value: 0, weight: 200 }));
+  for (const role of PLAYER_ROLES.filter((r) => !hunts.some((h) => h.role === r))) {
     const holder = lineup.filter((p) => p.role === role).sort((a, b) => a.overall - b.overall)[0];
     if (!holder) {
       found.push({ code: 'VAGA', role, player: null, value: 0, weight: 100 });

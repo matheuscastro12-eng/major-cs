@@ -9,6 +9,8 @@ import { dropGoneStories } from '../story/story.ts';
 import { acceptSaleOffer, closeSaleOffer, interestedClubs, openSaleOffer, saleBlocker } from './deals.ts';
 import type { SaleBlocker } from './deals.ts';
 import { getSocialGroups, getSquadHierarchy, tenureWeeks } from './lockerRoom.ts';
+import { breakStay, stayToll } from './squadCalls.ts';
+import type { StayToll } from './squadCalls.ts';
 import { getDepth, hash01, withDepth } from './state.ts';
 import { findTable, installments, NO_CLUB_TERMS, openTables, saleCeilingK, TABLE_ROUNDS } from './table.ts';
 import type { NegotiationTable, DealTemper } from './types.ts';
@@ -43,13 +45,18 @@ export interface SaleImpact {
   /** Parte que vai para o clube de onde ele veio. */
   sellOnK: number;
   sellOnClub: string | null;
+  /** Ele ouviu "fica" na análise do elenco: o que quebrar isso custa. */
+  word: StayToll | null;
 }
 
 /** A conta da saída, antes de aceitar. É a mesma que a venda aplica. priceK é tudo que o comprador paga, com as parcelas. */
 export function saleImpact(state: FmCareerState, playerId: string, priceK: number): SaleImpact | null {
-  const user = getUserClub(state);
+  // Quem ouviu "fica" cobra antes de sair: a conta já parte do vestiário que ouviu a promessa cair.
+  const told = breakStay(state, playerId, null);
+  const user = getUserClub(told);
   const player = user.players.find((p) => p.id === playerId);
   if (!player) return null;
+  const word = stayToll(state, playerId);
   const idol = player.isStarter && (getSquadHierarchy(state)[playerId]?.rank === 'LIDER' || tenureWeeks(state, playerId) >= IDOL_WEEKS);
   const group = idol ? getSocialGroups(state).find((g) => g.memberIds.includes(playerId)) : undefined;
   const friends = user.players.filter((p) => p.id !== playerId && group?.memberIds.includes(p.id)).map((p) => ({ id: p.id, nick: p.nick, morale: -5 }));
@@ -59,8 +66,8 @@ export function saleImpact(state: FmCareerState, playerId: string, priceK: numbe
   const sellOn = getDepth(state).ties[playerId]?.sellOn;
   return {
     idol, chemistry, fans: idol ? -8 : 0, friends, replacement: next ? { id: next.id, nick: next.nick, role: next.role } : null,
-    fieldPp: player.isStarter ? fieldDeltaPp(state, { ...state, chemistry: clamp(state.chemistry + chemistry, 0, 100), clubs: state.clubs.map((c) => (c.id === user.id ? left : c)) }) : 0,
-    salaryK: player.salaryK, sellOnK: sellOn ? Math.round((priceK * sellOn.pct) / 100) : 0, sellOnClub: sellOn?.clubName ?? null,
+    fieldPp: player.isStarter || word ? fieldDeltaPp(state, { ...told, chemistry: clamp(told.chemistry + chemistry, 0, 100), clubs: told.clubs.map((c) => (c.id === user.id ? left : c)) }) : 0,
+    salaryK: player.salaryK, sellOnK: sellOn ? Math.round((priceK * sellOn.pct) / 100) : 0, sellOnClub: sellOn?.clubName ?? null, word,
   };
 }
 
@@ -71,7 +78,7 @@ export function sellPlayer(state: FmCareerState, decisionId: string, deal?: { la
   const { playerId, buyerId, priceK } = offer.ref;
   const player = getUserClub(state).players.find((p) => p.id === playerId)!;
   const impact = saleImpact(state, playerId, priceK)!;
-  const sold = acceptSaleOffer(state, decisionId, deal);
+  const sold = acceptSaleOffer(breakStay(state, playerId, null), decisionId, deal);
   if (!impact.idol) return sold;
   const sad = new Map(impact.friends.map((f) => [f.id, f.morale]));
   const next = updateUserPlayers({ ...shiftChemistry(sold, impact.chemistry - STARTER_CHEMISTRY), hltv: shiftFans(sold.hltv, impact.fans) },
