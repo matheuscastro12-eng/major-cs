@@ -15,7 +15,7 @@ const OF_SIDE: Record<Side, string[]> = {
 };
 const OF_NOBODY = [
   'rngState', 'sim', 'lagSec', 'tape', 'braveAtSec', 'firstZone', 'firstFightSought', 'openerId', 'shuffleInSec', 'queue', 'utilityPending', 'retakeGo',
-  'noticedClockSec', 'baitInSec', 'defuseHoldSec', 'defuseTaps', 'smokeTimerSec', 'molotovTimerSec', 'tracerTimerSec', 'commSeq', 'replayFrame',
+  'noticedClockSec', 'defuseHoldSec', 'defuseTaps', 'smokeTimerSec', 'molotovTimerSec', 'tracerTimerSec', 'commSeq', 'replayFrame',
   'replayBuffer', 'highlights', 'feats', 'minigameRounds', 'solo', 'coach', 'playbook', 'board', 'prepSeen', 'rivalHabits', 'rivalLean',
   'pauseRound', 'pauses', 'antiStratBonus', 'antiStratLabel', 'psychologistLevel', 'coachSpeechBonus', 'coachSpeechRounds', 'roundBonus',
   'lastSpeechRound', 'lastSpeech',

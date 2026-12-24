@@ -787,12 +787,12 @@ describe('regras do PvP', () => {
     while (m.roundElapsedSec < 12) m = tickLiveMatch(m, 0.4, metaOf('de_mirage'));
     m = applyLiveQuickCall(m, 'TR', 'FAKE');
     const call = m.calls![0];
-    m = { ...m, baitInSec: 3, calls: [{ ...call, foesThen: 2, foesThere: 1, testedAt: 14, fooled: ['x'], noticedAt: 15 }] };
+    m = { ...m, calls: [{ ...call, foesThen: 2, foesThere: 1, testedAt: 14, fooled: ['x'], noticedAt: 15 }] };
     const [caller, rival] = m.userSide === 'TR' ? [m, mirrorMatch(m, homeClub)] : [mirrorMatch(m, homeClub), m];
     const secrets = { planId: null, comms: [] };
     const blind = redactMatch(rival, secrets);
     expect(blind).toMatchObject({ calls: [], quickCall: null });
-    for (const hidden of ['hushed', 'baitInSec', 'noticedClockSec']) expect(blind).not.toHaveProperty(hidden);
+    for (const hidden of ['hushed', 'noticedClockSec']) expect(blind).not.toHaveProperty(hidden);
     expect(redactMatch(caller, secrets).calls).toEqual([{ ...call, foesThen: 0, foesThere: null, testedAt: null, fooled: [], noticedAt: null }]);
     expect(redactMatch({ ...caller, roundPhase: 'ended' }, secrets).calls![0]).toMatchObject({ foesThen: 2, fooled: ['x'] });
   });

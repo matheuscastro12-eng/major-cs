@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { LiveMatchState, LiveQuickCall, MapMeta, PlayerRole, Side } from '../types.ts';
-import { MAP_UNIT_POSITIONS } from '../data/maps.ts';
-import { CALL_COOLDOWN_SECONDS, callWait, openCall } from './calls.ts';
+import { MAP_TACTICAL_PLANS, MAP_UNIT_POSITIONS } from '../data/maps.ts';
+import { CALL_COOLDOWN_SECONDS, callInForce, callWait, isBait, openCall } from './calls.ts';
 import { callLines, callName, callOptions, callTag } from './callStory.ts';
-import { applyLiveQuickCall, createLiveMatchFromLineups, tickLiveMatch } from './liveMatch.ts';
+import { applyLiveQuickCall, applyTacticalTimeout, createLiveMatchFromLineups, tickLiveMatch } from './liveMatch.ts';
 
 const ROLES: PlayerRole[] = ['IGL', 'AWP', 'ENTRY', 'LURKER', 'ANCHOR'];
 const meta = JSON.parse(readFileSync('public/maps3d/de_mirage_meta.json', 'utf8')) as MapMeta;
@@ -53,6 +53,35 @@ describe('a ordem', () => {
     expect(callWait(later, 'TR')).toBeCloseTo(CALL_COOLDOWN_SECONDS - 4, 0);
     expect(callWait({ ...m, round: m.round + 1 }, 'TR')).toBe(0);
     expect(openCall({ ...m, round: m.round + 1 })).toBeUndefined();
+  });
+
+  it('com os dois lados chamando no mesmo round, cada time cumpre a sua', () => {
+    let [asked, tested] = [0, 0];
+    for (let seed = 1; seed <= 16; seed++) {
+      let m = tickLiveMatch(start(seed), 22, meta);
+      if (m.roundPhase === 'ended' || m.c4State !== 'carried') continue;
+      m = tickLiveMatch(applyLiveQuickCall(m, 'TR', 'FAKE'), 1, meta);
+      if (m.roundPhase === 'ended') continue;
+      m = applyLiveQuickCall(m, 'CT', 'SEGURAR_BOMB');
+      expect([callInForce(m, 'TR'), callInForce(m, 'CT')]).toEqual(['FAKE', 'SEGURAR_BOMB']);
+      const noisy = openCall(m, 'TR')!.orders.filter((o) => o.duty === 'BAIT').map((o) => m.units.find((u) => u.id === o.unitId)!);
+      expect(noisy.every((u) => !u.alive || isBait(m, u))).toBe(true);
+      m = finish(m, (x) => openCall(x, 'TR')!.testedAt !== null);
+      asked++;
+      tested += Number(openCall(m, 'TR')!.testedAt !== null);
+    }
+    expect(asked).toBeGreaterThan(8);
+    // Só fica sem prova o round que acaba antes da hora dela.
+    expect(tested).toBeGreaterThan(asked * 0.6);
+  });
+
+  it('a pausa troca a chamada de quem parou, e só ela', () => {
+    const m = applyLiveQuickCall(applyLiveQuickCall(start(), 'TR', 'ROTACIONAR'), 'CT', 'SEGURAR_BOMB');
+    const plan = MAP_TACTICAL_PLANS.de_mirage[1].id;
+    const orders = (x: LiveMatchState) => [callInForce(x, 'TR'), callInForce(x, 'CT'), x.hushed];
+    expect(orders(m)).toEqual(['ROTACIONAR', 'SEGURAR_BOMB', true]);
+    expect(orders(applyTacticalTimeout({ ...m, userSide: 'CT' }, plan))).toEqual(['ROTACIONAR', null, true]);
+    expect(orders(applyTacticalTimeout({ ...m, userSide: 'TR' }, plan))).toEqual([null, 'SEGURAR_BOMB', false]);
   });
 });
 

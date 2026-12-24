@@ -3,7 +3,7 @@
 import { weightedIndex } from '../../../engine/rng.ts';
 import { MAP_UNIT_POSITIONS } from '../../data/maps.ts';
 import type { LethalNade, LiveMatchState, LiveUnit, Side, UtilityId } from '../../types.ts';
-import { isBait, isFooled, isSent } from '../calls.ts';
+import { callInForce, isBait, isFooled, isSent } from '../calls.ts';
 import { throwTime } from '../tactics/demoPlaybooks.ts';
 import { BARE, exposed, share } from './brain.ts';
 import { dropC4, note } from './combat.ts';
@@ -414,7 +414,7 @@ function utility(m: LiveMatchState, s: Sim, st: Stage, u: LiveUnit, b: Bot): voi
   }
   // Na execução ninguém guarda granada; antes dela, só a que já chegou na hora.
   // Mandado segurar, o CT guarda as dele para a entrada.
-  const keep = u.side === 'CT' && m.quickCall?.side === 'CT' && m.quickCall.call === 'SEGURAR_BOMB';
+  const keep = u.side === 'CT' && callInForce(m, 'CT') === 'SEGURAR_BOMB';
   // Com os arremessos das demos no mapa, o resto fica para a execução e para quem se deixou ver.
   const ripe = b.nades.filter((_, k) => execute || (!keep && s.t >= b.ripe[k] && !st.ground.throws(u.side).length));
   if (!ripe.length) return;

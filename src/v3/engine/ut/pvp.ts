@@ -1,6 +1,7 @@
 // Regras do PvP que rodam no servidor. Puras e sem navegador, para o servidor e os testes usarem o mesmo código.
 import { MAP_IDS, findPlan } from '../../data/maps.ts';
 import type { BuyType, ClubInfo, LiveComm, LiveMatchState, LiveUnit, MapId, Side, TeamworkBonus, VetoState } from '../../types.ts';
+import { callInForce } from '../calls.ts';
 import { clamp } from '../career.ts';
 import { computeHltvPostMatchSummary, getOpponentScore, getPlanSite, getUserScore } from '../liveMatch.ts';
 import type { LineupUnit } from '../liveMatch.ts';
@@ -184,7 +185,7 @@ const READERS = {
   ctSetupLabel: 'CT', ctRotated: 'CT', retakeAtC4Sec: 'CT', ctHunting: 'CT',
   // Permitem prever o round, ou contam o que os dois lados ainda não descobriram.
   rngState: 'NEVER', sim: 'NEVER', lagSec: 'NEVER', tape: 'NEVER', braveAtSec: 'NEVER', firstZone: 'NEVER', firstFightSought: 'NEVER', openerId: 'NEVER',
-  shuffleInSec: 'NEVER', queue: 'NEVER', utilityPending: 'NEVER', retakeGo: 'NEVER', noticedClockSec: 'NEVER', baitInSec: 'NEVER',
+  shuffleInSec: 'NEVER', queue: 'NEVER', utilityPending: 'NEVER', retakeGo: 'NEVER', noticedClockSec: 'NEVER',
   defuseHoldSec: 'NEVER', defuseTaps: 'NEVER', smokeTimerSec: 'NEVER', molotovTimerSec: 'NEVER', tracerTimerSec: 'NEVER', commSeq: 'NEVER',
   // Grandes demais, ou da carreira.
   replayFrame: 'NEVER', replayBuffer: 'NEVER', highlights: 'NEVER', feats: 'NEVER', minigameRounds: 'NEVER', solo: 'NEVER', coach: 'NEVER',
@@ -227,6 +228,7 @@ export function redactMatch(view: LiveMatchState, { planId, comms, sight = BLIND
   const over = view.roundPhase === 'ended';
   const plan = findPlan(view.mapId, planId);
   const known = over || !attacking || sight.defuse;
+  const order = callInForce(view, view.userSide);
   const cut: { [K in Cut]: LiveMatchState[K] } = {
     units: view.units.map((u, i) => (i < 5 ? ownUnit(u) : rivalUnit(u, sight.sees(i) ? sight.place(i) : null))),
     // Vai cinco vezes por segundo: a tela mostra só os últimos abates.
@@ -236,7 +238,7 @@ export function redactMatch(view: LiveMatchState, { planId, comms, sight = BLIND
     activeTracers: view.activeTracers.filter((pair) => pair.every(sight.sees)),
     contacts: view.contacts?.filter((c) => sight.sees(c.tr) && sight.sees(c.ct)),
     activePlanId: plan?.id ?? null, activeCalloutLabel: plan?.name ?? null, tacticalBonus: plan?.winProbBonus ?? 0,
-    quickCall: view.quickCall?.side === view.userSide ? view.quickCall : null, calls: ownCalls(view),
+    quickCall: order && { side: view.userSide, call: order }, calls: ownCalls(view),
     // A defesa só sabe que a execução saiu quando ela mesma já rodou.
     roundPhase: !attacking && view.roundPhase === 'execute' && !view.ctRotated ? 'setup' : view.roundPhase,
     targetSite: attacking || over || view.c4State !== 'carried' ? view.c4Site ?? view.targetSite : 'A',
