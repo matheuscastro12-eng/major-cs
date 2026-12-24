@@ -615,6 +615,8 @@ export interface FmSeries {
 export interface FmCareerState extends CalendarState {
   /** Entra na semente das partidas 3D. Save antigo não tem, e segue como era. */
   matchSalt?: string;
+  /** Versão das notas dos jogadores reais neste save (ratingsRebase.ts). */
+  ratingsRev?: number;
   careerMode: CareerMode;
   season: number;
   /** 1..26. */

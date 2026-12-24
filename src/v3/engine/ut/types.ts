@@ -227,6 +227,8 @@ export interface UtArenaState {
 
 export interface UtState {
   version: 1;
+  /** Versão das notas dos jogadores reais nas cartas (ratingsRebase.ts). */
+  ratingsRev?: number;
   seed: number;
   clubName: string;
   clubTag: string;

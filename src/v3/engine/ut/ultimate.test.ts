@@ -41,8 +41,8 @@ const ended = (match: LiveMatchState | null, won: boolean, score = 7): LiveMatch
 const stored = (value: unknown) => U.loadUtState({ getItem: () => JSON.stringify(value), setItem: () => {} });
 
 const FURIA = ['base-furia-fallen', 'base-furia-molodoy', 'base-furia-yekindar', 'base-furia-kscerato', 'base-furia-yuurih'];
-const BRAZIL = ['base-furia-fallen', 'base-pain-saffee', 'base-legacy-latto', 'base-furia-kscerato', 'base-furia-yuurih'];
-const STRANGERS = ['base-vitality-zywoo', 'base-mongolz-910', 'base-big-tabsen', 'base-tyloo-jee', 'base-navi-w0nderful'];
+const BRAZIL = ['base-furia-fallen', 'base-pain-saffee', 'base-mibr-insani', 'base-furia-kscerato', 'base-furia-yuurih'];
+const STRANGERS = ['base-vitality-zywoo', 'base-mongolz-910', 'base-big-gr1ks', 'base-tyloo-jee', 'base-navi-w0nderful'];
 
 describe('química de lineup', () => {
   it('soma as três notas e avisa função em falta e repetida', () => {

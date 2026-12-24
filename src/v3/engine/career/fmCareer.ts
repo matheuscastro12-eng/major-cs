@@ -6,6 +6,7 @@ import {
   ACADEMY_PROSPECTS_POOL, createCustomClub, FREE_AGENTS_BR, marketSalaryK, REAL_CLUBS,
 } from '../../data/realTeams.ts';
 import type { RealClub, RealPlayer } from '../../data/realTeams.ts';
+import { RATINGS_REV } from '../../data/ratingsRebase.ts';
 import {
   BRAZIL_JOURNEY_MILESTONES, getActiveTournamentForWeek, getCalendarWeek, SEASON_WEEKS, VENUE_THEMES,
 } from '../../data/tournaments.ts';
@@ -164,7 +165,7 @@ export function createFmCareer(clubIdOrCustom: string, options: CreateFmCareerOp
   const best = MAP_IDS.reduce((a, b) => (club.mapWinrates[b] > club.mapWinrates[a] ? b : a));
 
   const base: CoreFmCareer = {
-    ...(matchSalt && { matchSalt }),
+    ...(matchSalt && { matchSalt }), ratingsRev: RATINGS_REV,
     careerMode, season: 1, week: 1, userClubId, clubs, freeAgents,
     staff: [],
     academy: structuredClone(ACADEMY_PROSPECTS_POOL.filter((p) => p.region === club.region).slice(-2)),

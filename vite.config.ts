@@ -20,5 +20,6 @@ const openFirst: Plugin = {
 export default defineConfig({
   plugins: [react(), openFirst],
   ...(isDesktop ? { base: './', clearScreen: false } : {}),
-  test: { setupFiles: ['./src/v3/i18n/everyLocale.setup.ts'] },
+  // Teste que joga centenas de rounds passa de 5 s com a máquina ocupada. O limite é para teste travado, não para teste lento.
+  test: { setupFiles: ['./src/v3/i18n/everyLocale.setup.ts'], testTimeout: 60_000 },
 })

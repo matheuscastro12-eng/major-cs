@@ -1,5 +1,5 @@
 // Catálogo de cartas e química. Usado pelo jogo e pelo servidor PvP: nada aqui depende do navegador.
-import { FREE_AGENTS_BR, PLAYER_ROLES, REAL_CLUBS } from '../../data/realTeams.ts';
+import { FREE_AGENTS_BR, PLAYER_RATINGS, PLAYER_ROLES, REAL_CLUBS } from '../../data/realTeams.ts';
 import type { RealPlayer } from '../../data/realTeams.ts';
 import type { PlayerAttributes, PlayerRole, PlayStyleId } from '../../types.ts';
 import { clamp } from '../career.ts';
@@ -74,9 +74,11 @@ const SPECIAL_FROM: Record<Exclude<UtRarity, 'BASE' | 'LENDA'>, [world: number, 
   DESTAQUE: [79, 76], 'MVP EVENTO': [83, 79], 'MAJOR FOIL': [87, 83],
 };
 
+const SPECIALS = ['DESTAQUE', 'MVP EVENTO', 'MAJOR FOIL'] as const;
+const earns = (p: RealPlayer, rarity: (typeof SPECIALS)[number], overall: number) => overall >= SPECIAL_FROM[rarity][p.nationality === 'BR' ? 1 : 0];
+
 function editionsOf(p: RealPlayer): UtRarity[] {
-  const at = p.nationality === 'BR' ? 1 : 0;
-  return ['BASE', ...(['DESTAQUE', 'MVP EVENTO', 'MAJOR FOIL'] as const).filter((r) => p.overall >= SPECIAL_FROM[r][at])];
+  return ['BASE', ...SPECIALS.filter((r) => earns(p, r, p.overall))];
 }
 
 function edition(p: RealPlayer, rarity: Exclude<UtRarity, 'LENDA'>): UtCardTemplate {
@@ -97,6 +99,11 @@ export const UT_CARD_CATALOG: UtCardTemplate[] = [
   ...REAL_PLAYERS.flatMap((p) => editionsOf(p).map((r) => edition(p, r as Exclude<UtRarity, 'LENDA'>))), ...legends,
 ];
 const byTemplate = new Map(UT_CARD_CATALOG.map((t) => [t.templateId, t]));
+
+/** Edição que o jogador ganhou com a nota antiga: não sai mais em pack, mas quem já tem continua com ela. */
+const RETIRED = new Map(REAL_PLAYERS.flatMap((p) => SPECIALS
+  .filter((r) => !earns(p, r, p.overall) && earns(p, r, PLAYER_RATINGS[p.id]?.w[0] ?? 0))
+  .map((r) => edition(p, r))).map((t) => [t.templateId, t]));
 
 // ─── Cria da Base ────────────────────────────────────────────────────────────
 
@@ -158,7 +165,7 @@ export const UT_MAJOR_MVP_CATALOG: UtCardTemplate[] = MAJOR_MVPS.map((id) => spe
 
 /** Única porta para um modelo: jogo e servidor reconstroem por aqui também as cartas que não saem em pack. */
 export const getUtTemplate = (templateId: string) =>
-  byTemplate.get(templateId) ?? iconsById.get(templateId) ?? evolvedTemplate(templateId) ?? specialTemplate(templateId);
+  byTemplate.get(templateId) ?? iconsById.get(templateId) ?? evolvedTemplate(templateId) ?? specialTemplate(templateId) ?? RETIRED.get(templateId);
 
 // ─── Valor ───────────────────────────────────────────────────────────────────
 
