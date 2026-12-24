@@ -16,9 +16,9 @@ const IDS = [
   'asphalt_02', 'gravel_floor_02', 'forest_ground_04', 'mossy_stone_wall', 'mossy_sandstone', 'gravelly_sand', 'sandstone_blocks_08',
   'sandstone_blocks_05', 'white_sandstone_blocks_02', 'clay_roof_tiles_02', 'cobblestone_pavement', 'terracotta_floor_tiles',
   'interior_tiles', 'metal_plate', 'pavement_02',
-  'brick_4', 'wood_planks',
+  'brick_4', 'wood_planks', 'rusty_metal_02',
 ];
-const LOCAL = { brick_4: 1.35, wood_planks: 1.3 };
+const LOCAL = { brick_4: 1.35, wood_planks: 1.3, rusty_metal_02: 1.6 };
 const HEADERS = { 'User-Agent': 'Mozilla/5.0' };
 
 const get = async (url) => {
