@@ -118,6 +118,8 @@
 @keyframes gotv-leap { 0%, 92% { opacity: 1; } 100% { opacity: 0; } }
 .gotv :is(.gotv-pause, .gotv-notice, .gotv-caption, .gotv-cut) { padding: 5px 12px; border-radius: 4px; background: var(--glass); font: 500 13px/18px var(--font-ui); text-align: center; }
 .gotv-pause { max-width: 520px; }
+.gotv-notice:has(button) { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 12px; pointer-events: auto; }
+.gotv .gotv-notice button { min-height: 32px; padding: 4px 10px; background: rgb(248 250 255 / 0.16); }
 /* O que a câmera foi buscar, por instantes a cada corte */
 .gotv .gotv-cut { padding-block: 3px; font-weight: 600; box-shadow: inset 3px 0 var(--side, transparent); animation: gotv-cut 3s ease-out forwards; }
 .gotv-cut[data-side="TR"] { --side: var(--t); }

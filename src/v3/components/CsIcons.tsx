@@ -51,6 +51,7 @@ const symbols: Record<string, string> = {
   Camisa: "M8 3L2 6L4 12L7 11V21H17V11L20 12L22 6L16 3Q12 7 8 3Z",
   Menu: "M3 6H21M3 12H21M3 18H21",
   Fechar: "M5 5L19 19M19 5L5 19",
+  Relato: "M3 4H21V17H12L7 22V17H3ZM12 7V11.5M12 13.5V14.5",
 };
 export function Icon({ name, size = 17 }: { name: string; size?: number }) {
   return (

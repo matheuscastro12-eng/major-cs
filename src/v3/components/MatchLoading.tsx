@@ -15,6 +15,8 @@ import Fill from "./motion/Fill";
 import { kept } from "./motion/screen";
 import { ms } from "./motion/tokens";
 import Portrait, { Logo } from "./PlayerJerseyPortrait";
+import { BUILD } from "../build";
+import { openReport } from "./report/trouble";
 import { useMatchLoad } from "./useMatchLoad";
 import "./matchLoading.css";
 
@@ -169,6 +171,7 @@ export default function MatchLoading({ m, home, tag, clubs, online = false, exit
               {/* O pedaço que faltou só volta com a página; arquivo do mapa, dá para pedir de novo daqui. */}
               <button className="m-load-go" autoFocus onClick={broken ? () => location.reload() : retryLoad}>{t("live.tentarDeNovo")}</button>
               <button onClick={exit}>{t("live.sair")}</button>
+              {BUILD.alpha && <button onClick={openReport}>{t("report.open")}</button>}
             </div>
           ) : (
             <div className="m-load-foot">

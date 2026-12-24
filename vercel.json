@@ -25,6 +25,24 @@
       ]
     },
     {
+      "source": "/(players|fonts)/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/(models|textures|audio|art)/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600, stale-while-revalidate=604800"
+        }
+      ]
+    },
+    {
       "source": "/logos/(.*)",
       "headers": [
         {
@@ -34,7 +52,7 @@
       ]
     },
     {
-      "source": "/(favicon.png|icons.svg|og.png)",
+      "source": "/(favicon.png|icons.svg|og.jpg)",
       "headers": [
         {
           "key": "Cache-Control",
