@@ -6676,8 +6676,7 @@ header .venuePicker span {
   font: 500 12px/16px var(--sans);
 }
 .fm-title-row > a,
-.fm-ov-head > a,
-.fm-tournament .fm-page-head > a {
+.fm-ov-head > a {
   color: var(--accent);
 }
 .fm-ov-head > a {
@@ -7578,7 +7577,7 @@ header .venuePicker span {
   min-width: 44px;
   justify-content: end;
 }
-.fm-ov-head > a:hover, .fm-tournament .fm-page-head > a:hover,
+.fm-ov-head > a:hover,
 .fm-ranks h3 a:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -7839,7 +7838,7 @@ header .venuePicker span {
 .fm-decide-focus[data-kind] h2 {
   font-size: 26px;
 }
-.fm-shell .fm-filters :is(button,select), .fm-tournament .fm-page-head > a {
+.fm-shell .fm-filters :is(button,select) {
   min-height: 44px;
 }
 .fm-tournament .fm-page-head {
@@ -7847,10 +7846,6 @@ header .venuePicker span {
   padding: 12px 16px;
   background: var(--panel);
   border-inline-start: 3px solid var(--fm-venue, var(--accent));
-}
-.fm-tournament .fm-page-head > a {
-  display: inline-flex;
-  align-items: center;
 }
 .fm-tournament .fm-page-head > svg {
   color: var(--accent);
