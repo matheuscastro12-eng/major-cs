@@ -255,6 +255,7 @@ a:is(.cup-duel, .cup-game)[data-mine]:hover { background: var(--selected); text-
   .cup-grid h5 { height: 32px; padding-inline: 10px; line-height: 32px; }
   .cup-end li { height: 36px; }
   .cup-game { grid-template-rows: 36px 36px; }
+  .fm-shell .fm-ov-cup :is(.fm-cup-cut a, .fm-cup-paid) { display: flex; align-items: center; min-height: 44px; }
   .cup-pick { display: flex; gap: 4px; margin-bottom: 10px; }
   .fm-shell .cup-pick button { flex: 1; min-height: 44px; padding: 0 8px; border: 0; border-radius: 0; background: none; box-shadow: inset 0 -2px var(--line); color: var(--muted); font: 700 17px/20px var(--display); }
   .fm-shell .cup-pick [aria-pressed="true"] { box-shadow: inset 0 -3px var(--accent); color: var(--text); }
