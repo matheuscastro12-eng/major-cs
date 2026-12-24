@@ -1,7 +1,9 @@
 // Atmosfera e combate: smoke, flash, molotov, HE, tracers, grafites e a lente de tela.
 // O cenário (céu, luz, terreno, arena) fica em environment.ts e sai por aqui também.
 import * as THREE from 'three';
-import type { MapId } from '../../types.ts';
+import type { MapId, WeaponId } from '../../types.ts';
+import { SMOKE_R } from '../cs/combat.ts';
+import { FIRE_R } from '../cs/nades.ts';
 import { BulletTrails } from './bulletTrails.ts';
 import { disposeTree, patchMaterial } from './environment.ts';
 import type { LightUniforms } from './environment.ts';
@@ -155,6 +157,8 @@ const FIRE_LIGHT_M = 9;
 const SMOKE_BLOOM_SECONDS = 0.9;
 /** Tempo até o buraco da HE fechar de novo. */
 const SMOKE_HOLE_SECONDS = 3.2;
+/** A simulação mede a fumaça numa esfera com o centro nesta altura do piso, em metros. */
+const SMOKE_RISE_M = 1.4;
 
 export class SmokeVolume {
   readonly center: THREE.Vector3;
@@ -171,12 +175,12 @@ export class SmokeVolume {
     this.radius = radius;
     const rand = seeded(seed * 7907 + 13);
     this.puffs = Array.from({ length: count }, (_, i) => {
-      // Espiral de Fibonacci no hemisfério, com camadas para encher o miolo.
-      const y = (i + 0.5) / count;
+      // Espiral de Fibonacci na esfera cortada pelo piso, com camadas para encher o miolo.
+      const y = -0.34 + (1.34 * (i + 0.5)) / count;
       const r = Math.sqrt(1 - y * y);
       const layer = [1, 0.78, 0.5][i % 3];
       return {
-        dir: new THREE.Vector3(Math.cos(i * 2.39996) * r, y * 0.95 + 0.06, Math.sin(i * 2.39996) * r),
+        dir: new THREE.Vector3(Math.cos(i * 2.39996) * r, y, Math.sin(i * 2.39996) * r),
         reach: layer * (0.78 + rand() * 0.16), size: 0.95 + rand() * 0.35, spin: rand() * 6.28, turn: (rand() - 0.5) * 0.24, shade: 0.9 + rand() * 0.16,
       };
     });
@@ -260,17 +264,20 @@ interface Particle {
   spin: number;
 }
 
+interface Fire { at: THREE.Vector3; radius: number; heat: number; on: boolean; budget: number }
 interface Thrown { mesh: THREE.Mesh; from: THREE.Vector3; to: THREE.Vector3; t: number; span: number; arc: number; land: () => void }
 
 export interface ShotOptions {
+  /** Pegou em alguém: a bala para ali, e quem desenha o acerto é fx/bodyHit.ts. */
   hit?: boolean;
-  headshot?: boolean;
   /** Clarão no cano. Em 1ª pessoa quem desenha é a arma na mão. */
   muzzle?: boolean;
   light?: boolean;
   flash?: number;
   /** Fuzil de precisão. */
   heavy?: boolean;
+  /** Arma do tiro: diz de onde a cápsula sai. Só a versão em volume (fx/) usa. */
+  gun?: WeaponId;
   /** Normal da parede atingida: com ela a bala deixa furo. */
   normal?: THREE.Vector3;
   /** Chamado quando a bala chega. */
@@ -303,12 +310,15 @@ export class CombatEffects {
   private readonly trails: BulletTrails;
   private readonly dust: THREE.Color;
   private readonly thrown: Thrown[] = [];
+  /** Granadas cujo arco vem de fora (engine), pelo número de cada uma. */
+  private readonly flying = new Map<number, THREE.Mesh>();
   /** Impactos à espera da bala chegar. */
   private readonly arrivals: { wait: number; land: () => void }[] = [];
   /** Clarões de cano no mundo: iluminam a parede e o pilar ao lado de quem atira. */
   private readonly muzzles: { light: THREE.PointLight; life: number; power: number }[];
   private readonly canGeometry = new THREE.CapsuleGeometry(0.035, 0.06, 4, 8);
   private readonly canMaterial = new THREE.MeshStandardMaterial({ color: 0x4d5a48, roughness: 0.6, metalness: 0.4 });
+  private readonly bottleMaterial = new THREE.MeshStandardMaterial({ color: 0x7a3a12, roughness: 0.2, metalness: 0.1, emissive: 0xff7a1f, emissiveIntensity: 0.6 });
   private readonly ringGeometry = new THREE.RingGeometry(0.86, 1, 48).rotateX(-Math.PI / 2);
   private readonly rings: { mesh: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>; t: number; span: number; reach: number }[];
   private readonly burst = new THREE.PointLight(0xffc27a, 0, 30, 1.8);
@@ -316,8 +326,7 @@ export class CombatEffects {
   private readonly fireLight = new THREE.PointLight(0xff7a1f, 0, 1, 1.7);
   private burstLife = 0;
   private burstPower = 0;
-  private fire: { at: THREE.Vector3; radius: number; heat: number; on: boolean } | null = null;
-  private fireBudget = 0;
+  private readonly fires = new Map<string, Fire>();
   private time = 0;
   private readonly rand = seeded(99);
 
@@ -347,7 +356,7 @@ export class CombatEffects {
   get smokeCount(): number { return this.smokes.size; }
   get liveTracers(): number { return this.trails.live; }
   get spriteCount(): number { return this.batch.size; }
-  get burning(): boolean { return Boolean(this.fire?.on); }
+  get burning(): boolean { return [...this.fires.values()].some((f) => f.on); }
   smoke(id: string): SmokeVolume | undefined { return this.smokes.get(id); }
 
   /** 0..1: fumaça em volta da câmera. */
@@ -365,27 +374,59 @@ export class CombatEffects {
   }
 
   // ── Estado contínuo, vindo da simulação ──
-  setSmokes(list: { id: string; at: THREE.Vector3 }[]): void {
+  /** `age` é há quanto tempo ela abriu: quem chega no meio encontra a nuvem já formada. */
+  setSmokes(list: { id: string; at: THREE.Vector3; age?: number }[]): void {
     const wanted = new Set(list.map((s) => s.id));
     for (const [id, smoke] of this.smokes) if (!wanted.has(id)) smoke.ending = true;
-    for (const { id, at } of list) {
+    for (const { id, at, age = 0 } of list) {
       const old = this.smokes.get(id);
       if (old && !old.ending) continue;
-      // Raio de 3,6 m, como a smoke de verdade.
-      this.smokes.set(id, new SmokeVolume(at, 3.6 * this.metre, this.puffs, id.length + id.charCodeAt(0)));
+      const smoke = new SmokeVolume(at.clone().setY(at.y + SMOKE_RISE_M * this.metre), SMOKE_R * this.metre, this.puffs, id.length + id.charCodeAt(0));
+      smoke.update(age);
+      this.smokes.set(id, smoke);
     }
   }
 
   setFire(at: THREE.Vector3 | null): void {
-    if (at && !this.fire?.on) this.fire = { at: at.clone(), radius: 2.9 * this.metre, heat: 0, on: true };
-    else if (!at && this.fire) this.fire.on = false;
+    this.setFires(at ? [{ id: 'fire', at }] : []);
+  }
+
+  setFires(list: { id: string; at: THREE.Vector3; age?: number }[]): void {
+    const wanted = new Set(list.map((f) => f.id));
+    for (const [id, fire] of this.fires) if (!wanted.has(id)) fire.on = false;
+    for (const { id, at, age = 0 } of list) {
+      if (!this.fires.get(id)?.on) this.fires.set(id, { at: at.clone(), radius: FIRE_R * this.metre, heat: Math.min(1, age * 2), on: true, budget: 0 });
+    }
+  }
+
+  /** Granadas no ar, cada uma no ponto do arco em que está agora. */
+  setFlying(list: { id: number; at: THREE.Vector3; hot: boolean }[]): void {
+    for (const [id, mesh] of this.flying) {
+      if (list.some((g) => g.id === id)) continue;
+      mesh.removeFromParent();
+      this.flying.delete(id);
+    }
+    for (const { id, at, hot } of list) {
+      let mesh = this.flying.get(id);
+      if (!mesh) {
+        mesh = new THREE.Mesh(this.canGeometry, hot ? this.bottleMaterial : this.canMaterial);
+        mesh.scale.setScalar(this.metre * 1.6);
+        mesh.rotation.set(id, 0, id * 1.7);
+        this.group.add(mesh);
+        this.flying.set(id, mesh);
+      }
+      mesh.position.copy(at);
+      // O pano aceso deixa um fio de chama no ar.
+      if (hot) this.emit({ x: at.x, y: at.y + 0.08 * this.metre, z: at.z, life: 0.22, size: 0.2 * this.metre, grow: -0.5 * this.metre, color: FIRE_CORE, glow: 0.9 });
+    }
   }
 
   /** Corta tudo na virada de round ou na troca de clipe. */
   reset(): void {
     this.smokes.clear();
     this.particles.length = 0;
-    this.fire = null;
+    this.fires.clear();
+    this.setFlying([]);
     this.trails.reset();
     this.arrivals.length = 0;
     this.thrown.forEach((t) => t.mesh.removeFromParent());
@@ -450,18 +491,10 @@ export class CombatEffects {
     this.arrivals.push({ wait, land: () => { this.impact(end, direction, options); options.landed?.(); } });
   }
 
-  private impact(to: THREE.Vector3, direction: THREE.Vector3, { hit = false, heavy = false, headshot = false, normal }: ShotOptions): void {
+  private impact(to: THREE.Vector3, direction: THREE.Vector3, { hit = false, heavy = false, normal }: ShotOptions): void {
     const m = this.metre;
-    const back = direction.clone().multiplyScalar(-0.7);
-    if (hit) {
-      // Névoa fina que segue a bala, gotas que caem e a faísca do colete ou do capacete.
-      this.spray(to, headshot ? 9 : 5, 1.5 * m, () => ({ life: 0.34, size: 0.1 * m, grow: 0.7 * m, gravity: 1.2 * m, color: BLOOD, alpha: 0.55, drag: 3 }), direction);
-      this.spray(to, 8, 2.6 * m, () => ({ life: 0.45, size: 0.045 * m, gravity: 9 * m, color: BLOOD, alpha: 0.95, drag: 0.6 }), back);
-      this.emit({ x: to.x - direction.x * 0.2 * m, y: to.y, z: to.z - direction.z * 0.2 * m, life: 0.08, size: (headshot ? 0.62 : 0.36) * m, color: SPARK, glow: 1 });
-      this.spray(to, headshot ? 12 : 5, 5.6 * m, () => ({ life: 0.16 + this.rand() * 0.1, size: 0.035 * m, gravity: 9 * m, color: SPARK, glow: 1 }), back);
-      return;
-    }
-    const face = normal ?? back.clone().normalize();
+    if (hit) return;
+    const face = normal ?? direction.clone().negate();
     if (normal) this.trails.hole(to, normal, heavy ? 1.9 : 1);
     // A faísca ricocheteia; o pó sai reto da parede. Recuado dela: metade de um sprite lá dentro some no teste de profundidade.
     const bounce = direction.clone().addScaledVector(face, -2 * direction.dot(face)).multiplyScalar(0.8);
@@ -522,7 +555,7 @@ export class CombatEffects {
       if (smoke.update(dt)) smoke.draw(batch, this.smokeLight);
       else this.smokes.delete(id);
     }
-    this.updateFire(dt);
+    this.updateFires(dt, camera);
     for (let i = this.arrivals.length - 1; i >= 0; i--) {
       const a = this.arrivals[i];
       a.wait -= dt;
@@ -553,6 +586,10 @@ export class CombatEffects {
 
     this.trails.update(dt);
 
+    for (const mesh of this.flying.values()) {
+      mesh.rotation.x += dt * 13;
+      mesh.rotation.z += dt * 7;
+    }
     for (let i = this.thrown.length - 1; i >= 0; i--) {
       const g = this.thrown[i];
       g.t = Math.min(1, g.t + dt / g.span);
@@ -582,17 +619,29 @@ export class CombatEffects {
     batch.flush(camera);
   }
 
-  private updateFire(dt: number): void {
-    const { fire, metre: m } = this;
-    if (!fire) {
+  private updateFires(dt: number, camera: THREE.Vector3): void {
+    // Uma luz só para todos os fogos, no mais perto da câmera: cada luz a mais pesa em todo material da cena.
+    let lit: Fire | null = null;
+    for (const [id, fire] of this.fires) {
+      fire.heat = THREE.MathUtils.clamp(fire.heat + (fire.on ? dt / 0.5 : -dt / 0.9), 0, 1);
+      if (!fire.on && fire.heat === 0) {
+        this.fires.delete(id);
+        continue;
+      }
+      this.burn(fire, dt);
+      if (!lit || fire.at.distanceToSquared(camera) < lit.at.distanceToSquared(camera)) lit = fire;
+    }
+    if (!lit) {
       this.fireLight.intensity = 0;
       return;
     }
-    fire.heat = THREE.MathUtils.clamp(fire.heat + (fire.on ? dt / 0.5 : -dt / 0.9), 0, 1);
-    if (!fire.on && fire.heat === 0) {
-      this.fire = null;
-      return;
-    }
+    const m = this.metre;
+    this.fireLight.position.set(lit.at.x, lit.at.y + 1.1 * m, lit.at.z);
+    this.fireLight.intensity = lit.heat * FIRE_LIGHT * (1 + Math.sin(this.time * 17) * 0.19 + Math.sin(this.time * 29) * 0.13) * m ** 1.7;
+  }
+
+  private burn(fire: Fire, dt: number): void {
+    const m = this.metre;
     const spread = fire.radius * fire.heat;
     // Línguas de fogo fixas que tremem, e brasas e fumaça quente que sobem.
     for (let i = 0; i < 34; i++) {
@@ -605,17 +654,15 @@ export class CombatEffects {
       this.batch.push(x, fire.at.y + h * 0.45, z, (0.75 + beat * 0.45) * m, a + this.time * 0.8, 0.5 * fire.heat, 2.2, 0.62 + beat * 0.3, 0.08, 0.92);
       if (i % 2 === 0) this.batch.push(x, fire.at.y + h * 0.95, z, (0.36 + beat * 0.3) * m, a - this.time, 0.6 * fire.heat, 2.6, 1.5, 0.4, 1);
     }
-    this.fireBudget += dt * 22 * fire.heat;
-    while (this.fireBudget > 1) {
-      this.fireBudget--;
+    fire.budget += dt * 22 * fire.heat;
+    while (fire.budget > 1) {
+      fire.budget--;
       const a = this.rand() * 6.28;
       const r = Math.sqrt(this.rand()) * spread;
       const at = { x: fire.at.x + Math.cos(a) * r, y: fire.at.y + 0.3 * m, z: fire.at.z + Math.sin(a) * r };
       if (this.rand() < 0.45) this.emit({ ...at, vy: 1.7 * m, life: 0.9, size: 0.05 * m, gravity: -0.6, color: SPARK, glow: 1, drag: 0.5 });
       else this.emit({ ...at, y: at.y + 0.6 * m, vy: 1.3 * m, life: 1.7, size: 0.6 * m, grow: 0.9 * m, color: BLACK_SMOKE, alpha: 0.3, drag: 0.6 });
     }
-    this.fireLight.position.set(fire.at.x, fire.at.y + 1.1 * m, fire.at.z);
-    this.fireLight.intensity = fire.heat * FIRE_LIGHT * (1 + Math.sin(this.time * 17) * 0.19 + Math.sin(this.time * 29) * 0.13) * m ** 1.7;
   }
 
   dispose(): void {
@@ -624,6 +671,7 @@ export class CombatEffects {
     this.ringGeometry.dispose();
     this.canGeometry.dispose();
     this.canMaterial.dispose();
+    this.bottleMaterial.dispose();
     this.trails.dispose();
     disposeTree(this.group);
   }
@@ -638,7 +686,6 @@ const DUST = new THREE.Color(0.62, 0.54, 0.42);
 const GUN_SMOKE = new THREE.Color(0.6, 0.6, 0.6);
 const BLACK_SMOKE = new THREE.Color(0.05, 0.048, 0.046);
 const DEBRIS = new THREE.Color(0.12, 0.1, 0.08);
-const BLOOD = new THREE.Color(0.26, 0.012, 0.01);
 
 /** Quanto a flash cega: cheia olhando para ela, quase nada de costas, menor com a distância. */
 export function flashExposure(eye: THREE.Vector3, forward: THREE.Vector3, flash: THREE.Vector3, metre = 0.77): number {

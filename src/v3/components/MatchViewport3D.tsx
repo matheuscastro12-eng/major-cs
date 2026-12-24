@@ -4,19 +4,22 @@ import type { CSSProperties, Ref } from 'react';
 import * as THREE from 'three';
 import { loadMapAssets } from '../data/maps.ts';
 import type { MapAssets } from '../data/maps.ts';
+import { loadFailed, loadStep } from '../engine/matchLoad.ts';
+import { loadStagedMeta } from '../engine/cs/stage.ts';
 import { povIndexFromKey } from '../engine/render3d/broadcast.ts';
 import type { CameraView } from '../engine/render3d/broadcast.ts';
 import type { DirectorSnapshot } from '../engine/render3d/broadcastDirector.ts';
 import { disposeTree } from '../engine/render3d/cs2Effects.ts';
 import type { MapGraffiti } from '../engine/render3d/cs2Effects.ts';
 import { loadMapVisual } from '../engine/render3d/mapVisual.ts';
-import { createMatchScene, WebGL2Unavailable } from '../engine/render3d/matchScene.ts';
+import { createMatchScene, makeSceneParts, WebGL2Unavailable } from '../engine/render3d/matchScene.ts';
 import type { MatchScene, SceneProps, ViewportHandle } from '../engine/render3d/matchScene.ts';
 import { loadMapBake } from '../engine/render3d/navPaths.ts';
 import { loadOpenModel } from '../engine/render3d/openModels.ts';
 import { preloadWeaponModels } from '../engine/render3d/weapons3d.ts';
 import type { ViewmodelCosmetics, WeaponSticker } from '../engine/render3d/weapons3d.ts';
 import type { HighlightClip, LiveMatchState, MapId, MapMeta } from '../types.ts';
+import { useLoadAttempt, useStaged } from './useMatchLoad.ts';
 
 export interface MatchViewport3DProps {
   /** Fonte única da verdade. O viewport só desenha; quem avança a partida é o pai. */
@@ -56,6 +59,8 @@ export interface MatchViewport3DProps {
   xray?: boolean;
   /** Foto do jogador no cartão ao lado do boneco. */
   photoOf?: (nick: string) => string | undefined;
+  /** Ordem da última chamada, no cartão do jogador na cena. */
+  tagOf?: SceneProps['tagOf'];
   onPhotoError?: (url: string) => void;
   /** A cada corte do observador automático, com `view` em BROADCAST: quem está na tela, câmera e motivo. */
   onDirectorChange?: (snapshot: DirectorSnapshot) => void;
@@ -99,12 +104,14 @@ function RadarFallback({ assets, match, onAdvance, replaying }: {
         <img src={radarUrl} alt={t("live.radarDe", { displayName: meta.displayName })} style={{ width: '100%', height: '100%', display: 'block' }} />
         {match.units.filter((u) => u.alive).map((u) => {
           const [a, b] = [meta.landmarks[u.originLandmark], meta.landmarks[u.targetLandmark]];
+          // Com a engine a posição é a do mapa; sem ela, a do corredor.
+          const [x, y] = u.pos ? [0.5 + u.pos.x / 100, 0.5 + u.pos.z / 100] : [a.rx + (b.rx - a.rx) * u.progress, a.ry + (b.ry - a.ry) * u.progress];
           return (
             <span
               key={u.id}
               className="v3-label"
               style={{
-                position: 'absolute', left: `${(a.rx + (b.rx - a.rx) * u.progress) * 100}%`, top: `${(a.ry + (b.ry - a.ry) * u.progress) * 100}%`,
+                position: 'absolute', left: `${x * 100}%`, top: `${y * 100}%`,
                 transform: 'translate(-50%,-50%)', padding: '1px 6px', whiteSpace: 'nowrap', color: CSS_COLOR[u.side],
                 background: 'rgba(11,13,17,.86)', borderBottom: '2px solid ', font: "600 11px/16px 'Inter',Arial,sans-serif", fontVariantNumeric: 'lining-nums tabular-nums',
               }}
@@ -121,7 +128,7 @@ function RadarFallback({ assets, match, onAdvance, replaying }: {
 
 export function MatchViewport3D({
   match, onAdvance, view = 'GOTV_FPS', povPlayerId, onPovChange, onShots, onImpact, onSceneChange, grafites = NO_GRAFFITI, weaponSticker = null, stickerPool, cosmetics = null, arenaAccentColor = null,
-  heartbeatIntensity = 0, replay = null, onReplayEnd, xray, photoOf, onPhotoError, onDirectorChange, hideCrosshair, ref, className, style,
+  heartbeatIntensity = 0, replay = null, onReplayEnd, xray, photoOf, tagOf, onPhotoError, onDirectorChange, hideCrosshair, ref, className, style,
 }: MatchViewport3DProps) {
   const { t } = useI18n();
   const hostRef = useRef<HTMLDivElement>(null);
@@ -129,6 +136,7 @@ export function MatchViewport3D({
   const [status, setStatus] = useState<Status | null>(null);
   const [ownPov, setOwnPov] = useState<string | null>(null);
   const { mapId } = match;
+  const attempt = useLoadAttempt();
 
   const changePov = (id: string) => {
     setOwnPov(id);
@@ -136,7 +144,7 @@ export function MatchViewport3D({
   };
   const props: SceneProps = {
     match, onAdvance, view, povPlayerId: povPlayerId ?? ownPov, onPovChange: changePov, onShots, onImpact, grafites, weaponSticker, stickerPool, cosmetics, arenaAccentColor,
-    heartbeatIntensity, replay, onReplayEnd, xray: xray ?? (view === 'BROADCAST' || view === 'TACTICAL'), photoOf, onPhotoError, onDirectorChange, hideCrosshair,
+    heartbeatIntensity, replay, onReplayEnd, xray: xray ?? (view === 'BROADCAST' || view === 'TACTICAL'), photoOf, tagOf, onPhotoError, onDirectorChange, hideCrosshair,
   };
   const latest = useRef(props);
   useEffect(() => { latest.current = props; });
@@ -180,18 +188,23 @@ export function MatchViewport3D({
     async function start(target: HTMLDivElement) {
       // Armas e soldado baixam junto com o mapa, sem segurar a partida: atrasou, entra a geometria desenhada na hora, que é a mesma.
       const models = Promise.race([Promise.all([preloadWeaponModels(), loadOpenModel('soldier')]), new Promise((done) => { setTimeout(done, MODELS_WAIT_MS); })]);
-      const [loaded, bake] = await Promise.all([loadMapAssets(mapId), loadMapBake(mapId), models]);
-      assets = loaded;
+      void models.then(() => loadStep('teams'), () => {});
+      const map = Promise.all([loadMapAssets(mapId), loadMapBake(mapId)]);
+      const [[loaded], parts, meta] = await Promise.all([map, map.then(([a, b]) => makeSceneParts(mapId, a, b)), loadStagedMeta(mapId, true), models]);
+      assets = { ...loaded, meta };
       const [radar, visual] = await Promise.all([new THREE.TextureLoader().loadAsync(loaded.radarUrl), loadMapVisual(mapId, loaded.meta)]);
       if (cancelled) {
         radar.dispose();
         if (visual) disposeTree(visual);
         return;
       }
-      sceneRef.current = createMatchScene(target, loaded, bake, radar, mapId, () => latest.current, () => {
+      loadStep('map');
+      const scene = await createMatchScene(target, assets, parts, radar, mapId, () => latest.current, () => {
         flags.__RTM_READY = true;
         setStatus({ mapId, kind: 'ready' });
-      }, () => showRadar(loaded), visual);
+      }, () => { if (!cancelled) showRadar(assets!); }, visual);
+      // Saiu da partida enquanto a cena montava, em fatias.
+      if (cancelled) scene.dispose(); else sceneRef.current = scene;
     }
     start(host).catch((error: unknown) => {
       if (cancelled) return;
@@ -202,6 +215,7 @@ export function MatchViewport3D({
         return;
       }
       setStatus({ mapId, kind: 'error' });
+      loadFailed();
     });
 
     return () => {
@@ -209,11 +223,12 @@ export function MatchViewport3D({
       close();
       flags.__RTM_READY = false;
     };
-  }, [mapId]);
+  }, [mapId, attempt]);
 
   const current = status?.mapId === mapId ? status : null;
   const kind = current?.kind ?? 'loading';
   const drawing = kind === 'ready';
+  useStaged(drawing || kind === 'radar', match);
   const sceneChange = useRef(onSceneChange);
   useEffect(() => { sceneChange.current = onSceneChange; });
   useEffect(() => { sceneChange.current?.(drawing); }, [drawing]);
@@ -235,6 +250,7 @@ export function MatchViewport3D({
       {(kind === 'loading' || kind === 'error') && (
         <p
           role="status"
+          className="m-late"
           style={{ position: 'absolute', inset: 0, margin: 0, display: 'grid', placeItems: 'center', color: '#9AA3B2', pointerEvents: 'none' }}
         >
           {kind === 'error' ? t("live.mapa3dIndisponivelVerifiqueAConexao") : t("live.carregandoMapa3d")}

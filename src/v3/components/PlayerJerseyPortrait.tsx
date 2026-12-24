@@ -1,29 +1,17 @@
 import { useState } from "react";
 import { isEventPhoto, playerPhoto } from "../data/playerPhotos";
 import AcademyPortraitSvg from "./AcademyPortraitSvg";
-import { REAL_CLUBS, getClubById } from "../data/realTeams";
+import { ClubCrest } from "./CsIcons";
+import { shirtClub, shirtPhoto } from "./jersey";
+import { getClubById } from "../data/realTeams";
 import type { RealClub } from "../data/realTeams";
-const key = (s: string) => s.trim().toLowerCase();
-// Prefer portraits with a confirmed shirt when a starter's photo predates a move.
-const preferred: Record<string, string> = {
-  spirit: "donk",
-  furia: "fallen",
-  vitality: "zywoo",
-  navi: "aleksib",
-};
-const origin = new Map(
-  REAL_CLUBS.flatMap((c) => c.players.map((p) => [key(p.nick), c.id] as const)),
-);
 /** Escudos brancos: num quadro claro eles somem, então o quadro escurece. */
 const LIGHT_LOGO = /\/(b8|bestia|fluxo)\./;
-/** clubs traz os clubes do save: é onde vive a org própria. */
+/** clubs traz os clubes do save: é onde vive a org própria. Clube sem escudo ganha o desenhado com as cores dele. */
 export function Logo({ id, clubs }: { id: string; clubs?: RealClub[] }) {
   const c = getClubById(id, clubs) ?? getClubById(id);
-  return c?.logoUrl ? (
-    <img className="crest" data-light={LIGHT_LOGO.test(c.logoUrl) || undefined} src={c.logoUrl} alt={c.tag} />
-  ) : (
-    <b>{c?.tag || id.slice(0, 3).toUpperCase()}</b>
-  );
+  if (c?.logoUrl) return <img className="crest" data-light={LIGHT_LOGO.test(c.logoUrl) || undefined} src={c.logoUrl} alt={c.tag} />;
+  return c ? <ClubCrest club={c} /> : <b>{id.slice(0, 3).toUpperCase()}</b>;
 }
 export function PlayerJerseyPortrait({
   nick,
@@ -50,24 +38,13 @@ export function PlayerJerseyPortrait({
     [ready, load] = useState<string[]>([]);
   const club = getClubById(displayClubId, clubs) ?? getClubById(displayClubId),
     own = playerPhoto(nick, ut, bad),
-    donor = ut ? undefined : getClubById(displayClubId)
-      ?.players.filter((p) => p.isStarter)
-      .sort(
-        (a, b) =>
-          Number(key(b.nick) === preferred[displayClubId]) -
-          Number(key(a.nick) === preferred[displayClubId]),
-      )
-      .map((p) => playerPhoto(p.nick, false, bad))
-      .sort(
-        (a, b) => Number(!!b?.startsWith("/")) - Number(!!a?.startsWith("/")),
-      )
-      .find((url) => url && !isEventPhoto(url));
+    donor = ut ? undefined : shirtPhoto(displayClubId, bad);
   const full =
     own &&
     (ut ||
       isEventPhoto(own) ||
       !displayClubId ||
-      (originalClubId ?? origin.get(key(nick))) === displayClubId ||
+      (originalClubId ?? shirtClub(nick)) === displayClubId ||
       displayClubId === "free-agent");
   // Rosto próprio de outro clube só entra se houver um corpo com a camisa atual.
   const layers = !own ? [] : full ? [own] : donor ? [donor, own] : [],
@@ -133,7 +110,8 @@ export function PlayerJerseyPortrait({
               {layer(own!, "face")}
             </>
           )}
-      {showOrgBadge && (!ut || own || !club?.logoUrl) && (
+      {/* Carta de org sem escudo no acervo fica sem selo: a sigla cortada por cima da foto não dizia nada. */}
+      {showOrgBadge && (ut ? !!own && !!club?.logoUrl : !!club) && (
         <Logo id={displayClubId} />
       )}
     </span>

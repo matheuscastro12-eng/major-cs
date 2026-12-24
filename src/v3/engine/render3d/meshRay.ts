@@ -5,7 +5,8 @@ import type { Point3 } from './solids.ts';
 const EPS = 1e-9;
 
 export class MeshRay {
-  private readonly tris: ArrayLike<number>;
+  /** Triângulos soltos, nove números cada. */
+  readonly tris: ArrayLike<number>;
   private readonly cell: number;
   private readonly x0: number = 0;
   private readonly z0: number = 0;
@@ -16,13 +17,15 @@ export class MeshRay {
   private readonly items: Uint32Array;
   /** Última consulta que testou cada triângulo: os grandes ocupam várias células. */
   private readonly stamp: Uint32Array;
+  private readonly seen: Uint8Array | null;
   private tick = 0;
   private struck = -1;
 
-  /** `position` são triângulos soltos, nove números cada. */
-  constructor(position: ArrayLike<number>, cell = 1.5) {
+  /** `position` são triângulos soltos, nove números cada. `seen` diz de que lado cada um aparece (1 frente, 2 verso); sem ele, dos dois. */
+  constructor(position: ArrayLike<number>, cell = 1.5, seen: Uint8Array | null = null) {
     this.tris = position;
     this.cell = cell;
+    this.seen = seen;
     const count = Math.floor(position.length / 9);
     this.stamp = new Uint32Array(count);
     let [minX, minZ, maxX, maxZ] = [Infinity, Infinity, -Infinity, -Infinity];
@@ -101,6 +104,25 @@ export class MeshRay {
     return best <= 1 ? best : null;
   }
 
+  /** Número do triângulo da última parede achada por `hit`. */
+  get last(): number { return this.struck; }
+
+  /** Triângulos nas células que a caixa toca em planta, cada um uma vez. */
+  near(x0: number, z0: number, x1: number, z1: number, visit: (tri: number) => void): void {
+    const { cell, nx, nz } = this;
+    const tick = ++this.tick;
+    const [i0, i1] = [Math.max(0, Math.floor((x0 - this.x0) / cell)), Math.min(nx - 1, Math.floor((x1 - this.x0) / cell))];
+    const [k0, k1] = [Math.max(0, Math.floor((z0 - this.z0) / cell)), Math.min(nz - 1, Math.floor((z1 - this.z0) / cell))];
+    for (let k = k0; k <= k1; k++) for (let i = i0; i <= i1; i++) {
+      for (let n = this.start[i + k * nx]; n < this.start[i + k * nx + 1]; n++) {
+        const t = this.items[n];
+        if (this.stamp[t] === tick) continue;
+        this.stamp[t] = tick;
+        visit(t);
+      }
+    }
+  }
+
   /** Normal da face da última parede achada por `hit`, virada para `from`. */
   normalTo(from: Point3): Point3 {
     const p = this.tris;
@@ -113,7 +135,7 @@ export class MeshRay {
     return { x: n[0] * size, y: n[1] * size, z: n[2] * size };
   }
 
-  /** Möller–Trumbore, sem descartar o verso da face. */
+  /** Möller–Trumbore. O verso da face só é descartado quando `seen` diz que ele não aparece. */
   private triangle(i: number, o: Point3, dx: number, dy: number, dz: number): number {
     const p = this.tris;
     const [ax, ay, az] = [p[i], p[i + 1], p[i + 2]];
@@ -122,6 +144,7 @@ export class MeshRay {
     const hx = dy * vz - dz * vy, hy = dz * vx - dx * vz, hz = dx * vy - dy * vx;
     const det = ux * hx + uy * hy + uz * hz;
     if (Math.abs(det) < 1e-12) return Infinity;
+    if (this.seen && !(this.seen[i / 9] & (det > 0 ? 1 : 2))) return Infinity;
     const sx = o.x - ax, sy = o.y - ay, sz = o.z - az;
     const u = (sx * hx + sy * hy + sz * hz) / det;
     if (u < 0 || u > 1) return Infinity;

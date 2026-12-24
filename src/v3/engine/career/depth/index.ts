@@ -2,23 +2,36 @@
 import type { RealClub, RealPlayer } from '../../../data/realTeams.ts';
 import { getActiveTournamentForWeek } from '../../../data/tournaments.ts';
 import type { Tournament } from '../../../data/tournaments.ts';
-import type { LiveMatchState, MapId } from '../../../types.ts';
 import { ageGrowthFactor, getUserClub, mean, rngFor, startersOf, updateUserPlayers } from '../shared.ts';
 import type { FmCareerState, FmMatchRecord } from '../types.ts';
 import { advanceDeals, payMajorBonuses, payPrizeShares, settleBenchCuts } from './deals.ts';
-import { advanceLockerRoom, evaluatePromisesWeekly, getLanguageAdaptation, getTeamworkBonus, growPairs, languagePenalty } from './lockerRoom.ts';
-import { averagePlaybookPct, closeAntiStrat, getPlaybookMods, growFamiliarity } from './playbook.ts';
+import { advanceLockerRoom, evaluatePromisesWeekly, getLanguageAdaptation, growPairs, languagePenalty } from './lockerRoom.ts';
+import { closeAntiStrat, growFamiliarity } from './playbook.ts';
 import { coolRivalries, recordRivalryMatch, sendPreMatchPress } from './press.ts';
 import { advanceScouts, getPersonalityTraits } from './scouting.ts';
+import { chargeRiders, payGoalBonuses, pruneTies } from './signing.ts';
 import { advanceCondition, applyTravel, conditionSkillDelta, refreshStaffMarket } from './staff.ts';
+import { closeStoryWeek, openStoryWeek } from '../story/story.ts';
 
+export type { BlockGain } from './blockGains.ts';
 export * from './deals.ts';
 export * from './lockerRoom.ts';
 export * from './playbook.ts';
 export * from './press.ts';
+export * from './radar.ts';
 export * from './scouting.ts';
+export * from './selling.ts';
+export * from './signing.ts';
 export * from './staff.ts';
-export { getDepth, hydrateDepth } from './state.ts';
+export * from './table.ts';
+export * from './transfers.ts';
+export * from './valuation.ts';
+export * from './window.ts';
+export { findPlayer, getDepth, hydrateDepth } from './state.ts';
+export * from '../story/effects.ts';
+export * from '../story/people.ts';
+export { activeArcs, answerStory, storyGone, storyOptions, voiceOf, WARNING, whoOf } from '../story/story.ts';
+export type { StoryOption } from '../story/story.ts';
 
 // ─── Na partida ──────────────────────────────────────────────────────────────
 
@@ -32,27 +45,16 @@ export const userSkillDelta = (state: FmCareerState, player: RealPlayer, lan: bo
   conditionSkillDelta(state, player) - languagePenalty(getLanguageAdaptation(state, player)) + lanDelta(player, lan);
 export const rivalSkillDelta = lanDelta;
 
-/** O que vai para createLiveMatchFromLineups além da escalação. */
-export const getMatchBonuses = (state: FmCareerState, opponent: RealClub, mapId: MapId): Required<Pick<LiveMatchState, 'teamwork' | 'playbook'>> =>
-  ({ teamwork: getTeamworkBonus(state), playbook: getPlaybookMods(state, opponent, mapId) });
-
-/** Um ponto percentual por round vale um quarto de ponto de força, como no anti-strat. */
-const PCT_TO_STRENGTH = 0.25;
-/** Parte dos duelos que são troca ou entrada no bomb. */
-const TEAMWORK_SHARE = 0.3;
-
-/** O mesmo que a partida ao vivo aplica, em pontos de força, para quem simula. */
-export function depthStrengthGap(state: FmCareerState, opponent: RealClub, mapId: MapId): number {
+/** Condição, idioma e palco dos dois quintetos, em pontos de força. O preparo do time e o vestiário estão nas fichas. */
+export function conditionStrengthGap(state: FmCareerState, opponent: RealClub): number {
   const lan = getActiveTournamentForWeek(state)?.lan ?? false;
-  const { teamwork, playbook } = getMatchBonuses(state, opponent, mapId);
-  return mean(startersOf(getUserClub(state)).map((p) => userSkillDelta(state, p, lan))) - mean(startersOf(opponent).map((p) => rivalSkillDelta(p, lan)))
-    + ((teamwork.tradeKillBonus + teamwork.flashAssistBonus) * TEAMWORK_SHARE + averagePlaybookPct(playbook)) * PCT_TO_STRENGTH;
+  return mean(startersOf(getUserClub(state)).map((p) => userSkillDelta(state, p, lan))) - mean(startersOf(opponent).map((p) => rivalSkillDelta(p, lan)));
 }
 
 /** Depois do placar: premiação dividida, rivalidade, duplas, familiaridade e plano gasto. */
 export function recordDepthMatch(state: FmCareerState, record: FmMatchRecord, tournament: Tournament): FmCareerState {
   let next = recordRivalryMatch(payPrizeShares(state, record), record, tournament);
-  next = growPairs(next, startersOf(getUserClub(next)).map((p) => p.id), record.result === 'V' ? 1.2 : 0.6);
+  next = growPairs(next, startersOf(getUserClub(next)).map((p) => p.id), record.result === 'V' ? 0.6 : 0.3);
   for (const mapId of record.maps?.map((m) => m.mapId) ?? [record.mapId]) next = growFamiliarity(next, mapId, 1);
   return closeAntiStrat(next, 'CONSUMIDO', record.opponentId);
 }
@@ -68,11 +70,12 @@ function breakThrough(state: FmCareerState): FmCareerState {
 
 /** Fim da semana, ainda no calendário dela. */
 export const closeDepthWeek = (state: FmCareerState): FmCareerState =>
-  coolRivalries(advanceDeals(advanceScouts(breakThrough(advanceCondition(advanceLockerRoom(evaluatePromisesWeekly(state)))))));
+  coolRivalries(pruneTies(advanceDeals(advanceScouts(breakThrough(advanceCondition(advanceLockerRoom(closeStoryWeek(chargeRiders(evaluatePromisesWeekly(state))))))))));
 
 /** Começo da semana nova, com adversário definido. */
 export function openDepthWeek(state: FmCareerState, isNewMonth: boolean): FmCareerState {
-  let next = payMajorBonuses(applyTravel(refreshStaffMarket(closeAntiStrat(state, 'EXPIRADO'))));
+  let next = payGoalBonuses(payMajorBonuses(applyTravel(refreshStaffMarket(closeAntiStrat(state, 'EXPIRADO')))));
   if (isNewMonth) next = settleBenchCuts(next);
+  next = openStoryWeek(next);
   return sendPreMatchPress(next, getActiveTournamentForWeek(next), next.clubs.find((c) => c.id === next.nextOpponentId) ?? null);
 }

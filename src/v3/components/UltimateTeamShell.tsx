@@ -1,10 +1,11 @@
 import WatchChoice from "./WatchChoice";
 import { t, td } from "../i18n";
+import { playPackReveal } from "../audio/soundEngine";
 import SeasonBattlesPanel from "./ut/SeasonBattlesPanel";
 import MarketCosmeticsPanel from "./ut/MarketCosmeticsPanel";
 import SbcPanel from "./ut/SbcPanel";
 import CompetitivePanel from "./ut/CompetitivePanel";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import * as U from "../engine/ut/utEngine";
 import type { ProfileMatch } from "../engine/profile";
@@ -13,43 +14,54 @@ import ArenaPanel from "./ut/ArenaPanel";
 import CapsulePanel from "./ut/CapsulePanel";
 import EvolutionPanel from "./ut/EvolutionPanel";
 import { CardPortrait } from "./ut/Foil";
+import type { Run } from "./ut/adapters";
+import { RevealStage } from "./ut/UtParts";
 import PacksPanel from "./ut/PacksPanel";
 import RivalsPanel from "./ut/RivalsPanel";
 import SquadPanel from "./ut/SquadPanel";
 import SwissPanel from "./ut/SwissPanel";
 import TotwPanel from "./ut/TotwPanel";
+import UtReceipt, { type UtDone } from "./ut/UtReceipt";
 type Props = {
   tools?: React.ReactNode;
   s: U.UtState | null;
   set: Dispatch<SetStateAction<U.UtState | null>>;
   tab: string;
+  /** A última partida fechada, até a pessoa ler e sair. */
+  done: UtDone | null;
+  onDone: (done: UtDone | null) => void;
   record: (m: ProfileMatch) => void;
   muted: boolean;
   onToggleMute: () => void;
 };
+const NOTHING = { title: "", cards: [] as U.UtCard[] };
 /** Abas que começam partida: a escolha de como assistir fica em cima delas. */
 const MATCH_TABS = new Set(["passe", "competitivo", "online", "totw"]);
+/** Nomes que as abas já tiveram: link antigo continua abrindo. */
+const OLD_TABS: Record<string, string> = { hub: "elenco", evolucao: "evolucoes", dme: "dmes", leilao: "mercado" };
 
 export default function UT({
   tools,
   s,
   set,
-  tab,
+  tab: asked,
+  done,
+  onDone,
   record,
   muted,
   onToggleMute,
 }: Props) {
-  const [msg, say] = useState("");
-  tab =
-    (
-      {
-        hub: "elenco",
-        evolucao: "evolucoes",
-        dme: "dmes",
-        leilao: "mercado",
-      } as Record<string, string>
-    )[tab] ?? tab;
-  useEffect(() => say(""), [tab]);
+  const [msg, say] = useState(""),
+    [fresh, reveal] = useState<{ title: string; cards: U.UtCard[] }>(NOTHING);
+  const tab = OLD_TABS[asked] ?? asked,
+    at = useRef(tab);
+  useEffect(() => {
+    if (at.current === tab) return;
+    at.current = tab;
+    say("");
+    reveal(NOTHING);
+    onDone(null);
+  }, [tab, onDone]);
   useEffect(() => {
     if (tab !== "mercado") return;
     const sync = () => set((v) => (v ? U.resolveExpiredAuctions(v).state : v));
@@ -59,7 +71,7 @@ export default function UT({
   }, [tab, set]);
   if (!s)
     return (
-      <main className="enroll">
+      <main className="enroll" data-screen-in>
         <div className="banner utArt">
           <div className="samples" aria-label={t("ut.previaDoCatalogo")}>
             {U.UT_CARD_CATALOG.filter(
@@ -112,16 +124,23 @@ export default function UT({
         </div>
       </main>
     );
-  function run(r: U.UtResult) {
+  const run: Run = (r, title) => {
+    const played = "record" in r && r.record ? (r as U.UtMatchResult) : null,
+      cards = (r.ok && (r.cards ?? r.rewardCards)) || [];
     set(r.state);
-    say(r.message);
-  }
+    onDone(played && { before: s, result: played });
+    say(played || cards.length ? "" : r.message);
+    if (!cards.length) return;
+    reveal({ title: title ?? r.message, cards });
+    playPackReveal(cards.reduce((a, b) => (b.overall > a.overall ? b : a)).rarity);
+  };
   return (
     <UtCabin s={s} tab={tab} tools={tools}>
       {s.liveMatch && (
         <a className="action" href="#ut/partida">{t("career.retomarPartida")}</a>
       )}
       <output>{td(msg)}</output>
+      {done && <UtReceipt key={done.result.record?.id} {...done} close={() => onDone(null)} />}
       {MATCH_TABS.has(tab) && <WatchChoice />}
       {tab === "passe" ? (
         <SeasonBattlesPanel s={s} run={run} record={record} />
@@ -155,6 +174,7 @@ export default function UT({
       ) : (
         <SquadPanel s={s} run={run} />
       )}
+      <RevealStage title={td(fresh.title)} cards={fresh.cards} s={s} run={run} onClose={() => reveal(NOTHING)} />
     </UtCabin>
   );
 }

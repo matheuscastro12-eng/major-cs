@@ -1,0 +1,7 @@
+/* Fragmovie: a barra é o relógio do capítulo. Encheu, entra o próximo. */
+.fragmovie-card { border-top-color: var(--line); }
+.fragmovie-time { position: absolute; inset: -3px 0 auto; height: 3px; overflow: hidden; }
+.fragmovie-time > span { display: block; height: 100%; background: var(--lamp); animation: fragmovie-time linear both; }
+.fragmovie-card > .flex { align-items: center; }
+.fragmovie-card > .flex > small { margin-inline-start: auto; }
+@keyframes fragmovie-time { from { transform: translateX(-100%); } }

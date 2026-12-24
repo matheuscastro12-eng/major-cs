@@ -1,6 +1,6 @@
 import { td, t as i18nT } from "../../i18n";
 import { DivisionBadge } from "./DivisionBadge";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Dispatch, SetStateAction } from "react";
 import type { ProfileMatch } from "../../engine/profile";
@@ -11,6 +11,9 @@ import * as U from "../../engine/ut/utEngine";
 import type { BuyType, LiveMatchState, TeamStyle } from "../../types";
 import type { VetoSides } from "../../engine/mapVeto";
 import HouseVeto from "../HouseVeto";
+import MatchLoading from "../MatchLoading";
+import { loadLive } from "../matchWarmup";
+import { go } from "../motion/screen";
 import VetoStage from "../VetoStage";
 import FreezeScene from "./FreezeScene";
 import Portrait from "../PlayerJerseyPortrait";
@@ -33,7 +36,7 @@ import {
   Tag,
   ViewTabs,
 } from "./UtParts";
-const Live = lazy(() => import("../LiveMatchScreen"));
+const Live = lazy(loadLive);
 
 type Props = {
   s: U.UtState;
@@ -232,6 +235,7 @@ function Room({
     latest = useRef(s),
     [status, move] = useState<OnlineStatus>("IDLE"),
     [note, report] = useState(""),
+    [down, lose] = useState(false),
     [room, name] = useState(""),
     [code, C] = useState(""),
     [match, M] = useState<LiveMatchState>(),
@@ -306,10 +310,11 @@ function Room({
             `${r.won ? "Vitória" : "Derrota"} ${r.scoreYou} × ${r.scoreOpponent}`,
           );
         },
-        onFallback: () =>
-          report(
-            "Ninguém do outro lado agora. Jogue contra a casa ou um Squad Battle.",
-          ),
+        onFallback: ({ reason }) => {
+          // Fila vazia e servidor fora do ar são coisas diferentes para quem espera.
+          lose(reason !== "QUEUE_TIMEOUT");
+          report(i18nT(reason === "QUEUE_TIMEOUT" ? "ut.ninguemDoOutroLadoAgoraJogue" : "ut.servidorFora"));
+        },
       },
     });
     hold(c);
@@ -327,7 +332,7 @@ function Room({
       <h2>
         {td("Sala Rivals")}{" "}
         <span className="utv2-status" data-status={status} role="status">
-          {STATUS[status]}
+          {status === "FALLBACK" && down ? i18nT("ut.servidorForaCurto") : td(STATUS[status])}
         </span>
       </h2>
       <SquadStrip cards={squad} />
@@ -418,7 +423,7 @@ function Room({
         />
       )}
       {match && client && (
-        <Suspense>
+        <MatchLoading key={match.id} m={match} home="" tag={s.clubTag} online exit={() => go("#ut/hub")}>
           <Live
             key={match.id}
             initial={match}
@@ -434,15 +439,10 @@ function Room({
             manager={false}
             saveSolo={() => {}}
             checkpoint={() => {}}
-            exit={() => {
-              location.hash = "ut/hub";
-            }}
-            finish={() => {
-              M(undefined);
-              location.hash = "ut/hub";
-            }}
+            exit={() => go("#ut/hub")}
+            finish={() => go("#ut/hub", () => M(undefined))}
           />
-        </Suspense>
+        </MatchLoading>
       )}
     </section>
   );
@@ -466,7 +466,7 @@ function HouseMatch(props: Pick<Props, "s" | "run" | "record">) {
         <div>
           <strong>{f.rival.name}</strong>
           <small>
-            {U.averageOverall(f.rival.squad)} {td("OVR,")} {U.squadStyle(f.rival.squad)} · {i18nT("fm.veto.tbd")}
+            {num(U.averageOverall(f.rival.squad))} {td("OVR,")} {U.squadStyle(f.rival.squad)} · {i18nT("fm.veto.tbd")}
           </small>
         </div>
       </div>
@@ -566,9 +566,7 @@ function SquadBattles({ s, set, run }: Pick<Props, "s" | "set" | "run">) {
           close={() => openVeto(null)}
           onReady={(mapId) => {
             const liveMatch = U.createSquadBattleMatch(s, veto.id, mapId);
-            if (!liveMatch) return;
-            set({ ...s, liveMatch });
-            location.hash = "ut/partida";
+            if (liveMatch) go("#ut/partida", () => set({ ...s, liveMatch }));
           }}
         />
       )}
@@ -732,7 +730,8 @@ export function MatchHistory({
 
 export default function RivalsPanel(props: Props) {
   const { s, set, run, record } = props,
-    [view, see] = useState<"rivals" | "battles" | "historico">("rivals"),
+    // #ut/online/battles: quem jogou uma Squad Battle volta para a lista dela.
+    [view, see] = useState<"rivals" | "battles" | "historico">(() => (location.hash.endsWith("/battles") ? "battles" : "rivals")),
     waiting =
       U.rivalsLadder(s).weekly.filter((m) => m.status === "LIBERADO").length +
       U.rivalsLadder(s).steps.filter((x) => x.checkpoint?.status === "LIBERADO")

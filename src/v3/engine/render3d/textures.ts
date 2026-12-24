@@ -1,6 +1,7 @@
 // Texturas procedurais em DataTexture, que funcionam no navegador e no Vitest em node, sem canvas,
 // e as fotos PBR CC0 da Poly Haven, que entram por cima quando baixam.
 import * as THREE from 'three';
+import { offThread, publicUrl } from '../offThread.ts';
 import type { GroundKind, PbrKind, SurfaceKind } from './mapThemes.ts';
 
 export type Rand = () => number;
@@ -217,7 +218,10 @@ function finish(texture: THREE.DataTexture): THREE.DataTexture {
   return texture;
 }
 
-export function createSurfaceTextures(kind: SurfaceKind | GroundKind, size = 512, seed = 7): SurfaceTextures {
+/** Os pontos das duas texturas de uma superfície. Só conta: um worker faz (offThread.jobs.ts). */
+export interface SurfacePixels { detail: Uint8Array<ArrayBuffer>; normal: Uint8Array<ArrayBuffer> }
+
+export function surfacePixels(kind: SurfaceKind | GroundKind, size = 512, seed = 7): SurfacePixels {
   const paint = PAINTERS[kind];
   const noise = tileNoise(seed);
   const detail = new Uint8Array(size * size * 4);
@@ -266,6 +270,10 @@ export function createSurfaceTextures(kind: SurfaceKind | GroundKind, size = 512
       normal[o + 3] = 255;
     }
   }
+  return { detail, normal };
+}
+
+export function createSurfaceTextures(kind: SurfaceKind | GroundKind, size = 512, seed = 7, { detail, normal } = surfacePixels(kind, size, seed)): SurfaceTextures {
   return {
     detail: finish(new THREE.DataTexture(detail, size, size, THREE.RGBAFormat)),
     normal: finish(new THREE.DataTexture(normal, size, size, THREE.RGBAFormat)),
@@ -427,25 +435,7 @@ export interface PhotoAtlas { photos: THREE.DataArrayTexture; reliefs: THREE.Dat
  */
 export async function loadPhotoAtlas(kinds: readonly PbrKind[], size: number, anisotropy = 8): Promise<PhotoAtlas | null> {
   if (!canLoadImages() || !kinds.length) return null;
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size;
-  const brush = canvas.getContext('2d', { willReadFrequently: true });
-  if (!brush) return null;
-  const layer = size * size * 4;
-  const pack = async (file: string): Promise<Uint8Array<ArrayBuffer>> => {
-    const images = await Promise.all(kinds.map(async (kind) => {
-      const res = await fetch(`${pbrBase()}${kind}/${file}.webp`);
-      if (!res.ok) throw new Error(`${kind}/${file}: ${res.status}`);
-      return createImageBitmap(await res.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
-    }));
-    const data = new Uint8Array(layer * kinds.length);
-    images.forEach((image, i) => {
-      brush.drawImage(image, 0, 0, size, size);
-      image.close();
-      data.set(brush.getImageData(0, 0, size, size).data, i * layer);
-    });
-    return data;
-  };
+  const pack = (file: string) => offThread('photos', kinds.map((kind) => publicUrl(`textures/pbr/${kind}/${file}.webp`)), size);
   try {
     const [photos, reliefs] = (await Promise.all([pack('diff'), pack('nra')])).map((data) => {
       const texture = new THREE.DataArrayTexture(data, size, size, kinds.length);
@@ -464,12 +454,40 @@ export async function loadPhotoAtlas(kinds: readonly PbrKind[], size: number, an
   }
 }
 
+/** Baixa as fotos, põe cada uma num quadrado de `size` e empilha os pontos, na ordem dos endereços. */
+export async function packPhotos(urls: string[], size: number): Promise<Uint8Array<ArrayBuffer>> {
+  const sheet = typeof OffscreenCanvas === 'undefined' ? Object.assign(document.createElement('canvas'), { width: size, height: size }) : new OffscreenCanvas(size, size);
+  const brush = sheet.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+  if (!brush) throw new Error('Sem canvas 2D');
+  const images = await Promise.all(urls.map(async (url) => {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`${url}: ${res.status}`);
+    return createImageBitmap(await res.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+  }));
+  const layer = size * size * 4;
+  const data = new Uint8Array(layer * urls.length);
+  images.forEach((image, i) => {
+    brush.drawImage(image, 0, 0, size, size);
+    image.close();
+    data.set(brush.getImageData(0, 0, size, size).data, i * layer);
+  });
+  return data;
+}
+
 /** Céu HDR (equiretangular) para os reflexos. null nas mesmas condições das fotos. */
 export async function loadSkyHdr(file = 'pbr/sky_puresky_1k.hdr'): Promise<THREE.DataTexture | null> {
   if (!canLoadImages()) return null;
-  // RGBELoader virou apelido obsoleto de HDRLoader no three r180: mesmo leitor, sem o aviso no console.
-  const { HDRLoader } = await import('three/addons/loaders/HDRLoader.js');
-  return new HDRLoader().loadAsync(`${import.meta.env?.BASE_URL ?? '/'}textures/${file}`).catch(() => null);
+  try {
+    const { data, width, height } = await offThread('sky', publicUrl(`textures/${file}`));
+    const texture = new THREE.DataTexture(data, width, height, THREE.RGBAFormat, THREE.HalfFloatType);
+    texture.colorSpace = THREE.LinearSRGBColorSpace;
+    texture.minFilter = texture.magFilter = THREE.LinearFilter;
+    texture.flipY = true;
+    texture.needsUpdate = true;
+    return texture;
+  } catch {
+    return null;
+  }
 }
 
 /** Foto do céu visível: metade de cima de uma equiretangular. null nas mesmas condições das fotos. */

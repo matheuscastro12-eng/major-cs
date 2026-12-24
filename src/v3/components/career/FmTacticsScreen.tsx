@@ -9,7 +9,7 @@ import type {
   FmSidePlan,
 } from "../../engine/career/types";
 import { currentVetoAction } from "../../engine/career";
-import { ACTIVE_DUTY_MAPS, MAP_IDS, MAP_UNIT_POSITIONS } from "../../data/maps";
+import { ACTIVE_DUTY_MAPS, MAP_IDS, calloutName } from "../../data/maps";
 import { RADAR_POINTS } from "../../data/radarPoints";
 import type { MapId, Side } from "../../types";
 import { Icon } from "../CsIcons";
@@ -52,9 +52,6 @@ const ROLE_LABEL: Record<string, string> = {
   LURKER: tk("roster.lurker"),
   ANCHOR: tk("roster.support"),
 };
-const label = (map: MapId, id: string) =>
-  MAP_UNIT_POSITIONS[map].calloutLabels.find(([l]) => l === id)?.[1] ??
-  id.replace(/([a-z])([A-Z])/g, "$1 $2");
 
 const without = <T,>(d: Record<string, T>, key: string) =>
   Object.fromEntries(Object.entries(d).filter(([k]) => k !== key));
@@ -199,7 +196,7 @@ function Board({
   function move(playerId: string, spot: string) {
     const p = starters.find((x) => x.id === playerId);
     if (!p || plan.assignments[playerId] === spot) return;
-    const text = `${p.nick} · ${label(map, plan.assignments[playerId])} → ${label(map, spot)}`;
+    const text = `${p.nick} · ${calloutName(map, plan.assignments[playerId])} → ${calloutName(map, spot)}`;
     edit(
       { ...plan, assignments: { ...plan.assignments, [playerId]: spot } },
       text,
@@ -292,7 +289,7 @@ function Board({
             pins={pins}
             active={active}
             routes={exec}
-            labelOf={(id) => label(map, id)}
+            labelOf={(id) => calloutName(map, id)}
             onPick={choose}
             onMove={move}
             onFail={() => setBroken(true)}
@@ -345,7 +342,7 @@ function Board({
               >
                 {spots.map((id) => (
                   <option key={id} value={id}>
-                    {label(map, id)}
+                    {calloutName(map, id)}
                   </option>
                 ))}
               </select>

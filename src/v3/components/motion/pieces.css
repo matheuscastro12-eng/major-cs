@@ -1,0 +1,18 @@
+/* Barra que preenche: o miolo desliza por baixo do trilho, sem mexer no tamanho de nada. */
+.m-fill { display: block; overflow: hidden; width: 100%; height: 6px; background: var(--line); }
+/* O jogo usa <i> solto como ponto que pulsa: aqui ele é só a barra. */
+.m-fill > i { display: block; width: 100%; height: 100%; margin: 0; border-radius: 0; animation: none; background: var(--fill, var(--orange)); transition: transform var(--m-count) var(--m-out); }
+.m-fill > i[data-run] { animation: m-fill var(--m-count) var(--m-out) calc(200ms + var(--m-wait)) backwards; }
+@keyframes m-fill { from { transform: var(--m-from); } }
+
+/* Esqueleto: carga rápida termina antes de ele nascer. */
+.m-skel { display: grid; gap: 12px; padding: 4px 0; animation: m-skel var(--m-move) ease 150ms backwards; }
+.m-skel > span { height: var(--m-row); border-radius: 3px; background: var(--raised); }
+@keyframes m-skel { from { opacity: 0; } }
+/* Aviso de espera em texto: a mesma regra. */
+.m-late { animation: m-skel var(--m-move) ease 150ms backwards; }
+
+@media (prefers-reduced-motion: reduce) {
+  .m-fill > i { transition: none; }
+  .m-fill > i[data-run] { animation: none; }
+}

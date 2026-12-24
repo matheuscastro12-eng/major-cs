@@ -1,25 +1,32 @@
-import { useI18n, td } from "../i18n";
+import { formatNumber, useI18n, td } from "../i18n";
 import { useEffect, useState, useRef } from "react";
 import type { LiveMatchState, MapMeta, UtilityId } from "../types";
-import { MAP_TACTICAL_PLANS, loadMapAssets } from "../data/maps";
+import { MAP_TACTICAL_PLANS, calloutName, loadMapAssets } from "../data/maps";
 import {
   applyTacticalTimeout,
   estimateRoundWinProbability,
   mapDisplayName,
 } from "../engine/simulation";
-import { UtilityIcon } from "./CsIcons";
+import { knowsHabit } from "../engine/habits";
+import { pausesLeft, timeoutsOf } from "../engine/liveMatch";
+import { UtilityIcon } from "./GearIcons";
 export default function Board({
   m,
   apply,
   close,
+  online = false,
   children,
 }: {
   m: LiveMatchState;
   apply: (m: LiveMatchState) => void;
   close: () => void;
+  /** Contra gente quem conta as pausas é o servidor. */
+  online?: boolean;
   children?: React.ReactNode;
 }) {
   const { t } = useI18n();
+  // O que a semana deixou pronto para esta pausa: a jogada ensaiada e o costume que o estudo achou.
+  const rehearsed = m.prep?.filter((c) => c.when === "PAUSE") ?? [];
   const plans = MAP_TACTICAL_PLANS[m.mapId];
   const [p, P] = useState(
       plans.find((x) => x.id === m.activePlanId) ?? plans[0],
@@ -35,6 +42,11 @@ export default function Board({
       .catch(() => M(undefined));
   }, [m.mapId]);
   const next = applyTacticalTimeout(m, p.id);
+  // Entre rounds o plano só entra no próximo: a conta é com os dez de pé, e o que vale é quanto ele soma.
+  const between = m.roundPhase === "ended",
+    [was, will] = [m, next].map((x) =>
+      estimateRoundWinProbability(between ? { ...x, c4State: "carried", units: x.units.map((u) => ({ ...u, alive: true, hp: 100 })) } : x),
+    );
   function xy(n: string) {
     const l = meta!.landmarks[n];
     return [l.rx * 1000, l.ry * 1000];
@@ -136,9 +148,10 @@ export default function Board({
                       strokeWidth="6"
                       paintOrder="stroke"
                       textAnchor="middle"
+                      style={{ textTransform: "uppercase" }}
                       fontSize="23"
                     >
-                      {n}
+                      {td(calloutName(m.mapId, n))}
                     </text>
                   );
                 })}
@@ -159,6 +172,13 @@ export default function Board({
         <div className="huddle-side">
           <p className="call-where"><b>{mapDisplayName(m.mapId)}</b><span>{t("live.round", { round: m.round })}</span></p>
           <h2 id="huddle-title">Timeout</h2>
+          {!online && (
+            <p className="huddle-pauses">
+              <span>{t("live.pausesLeft", { left: pausesLeft(m), total: timeoutsOf(m) })}</span>
+              {knowsHabit(m, "PAUSA_PREVISIVEL") && <b data-bad>{t("live.hintPause")}</b>}
+              {rehearsed.map((c) => <b key={c.id}>{td(c.label)} +{formatNumber(c.pp, { maximumFractionDigits: 1 })}</b>)}
+            </p>
+          )}
           {children}
           <div role="group" aria-label={t("tactics.execucao")}>
             <h3>{t("tactics.execucao")}</h3>
@@ -177,7 +197,7 @@ export default function Board({
             {ink.length > 0 && <button onClick={() => D([])}>{t("tactics.limparCaneta")}</button>}
           </div>
           <footer>
-            <p><b>{estimateRoundWinProbability(next)}%</b><span>{t("tactics.chanceDoRound")}, {t("coach.fx.morale", { value: `+${next.userMorale - m.userMorale}` })}</span></p>
+            <p><b>{between ? `${will < was ? "−" : "+"}${Math.abs(will - was)}` : will}%</b><span>{between ? t("coach.nextRound") : t("tactics.chanceDoRound", { was })}, {t("coach.fx.morale", { value: `+${next.userMorale - m.userMorale}` })}</span></p>
             <button className="call-go" onClick={() => apply(next)}>{t("tactics.aplicarTaticaERetomar")}</button>
             <button className="call-skip" onClick={close}>{t("tactics.voltarSemMudar")}</button>
           </footer>

@@ -27,7 +27,30 @@ describe('o que se diz na coletiva volta', () => {
   });
 
   it('quem não provocou não é cobrado', () => {
-    expect(press(playWeek(career(), false)).recall).toBeUndefined();
+    expect(press(playWeek(career(), false))?.recall).toBeUndefined();
+  });
+
+  it('jogo sem assunto não abre coletiva, e o clássico só abre uma: antes ou depois', () => {
+    const s = patch(career(), { clubRivalries: {}, press: [] });
+    const opponent = F.getNextFmOpponent(s)!;
+    const asked = (x: FmCareerState) => F.getDepth(x).press.map((p) => p.kind);
+    expect(asked(playWeek(s, false))).toEqual([]);
+    const hot = F.shiftRivalry(s, opponent.id, 60, 'teste');
+    expect(asked(playWeek(hot, false))).toEqual(['POS_JOGO']);
+    expect(asked(playWeek(F.sendPreMatchPress(hot, getActiveTournamentForWeek(hot), opponent), false))).toEqual(['PRE_CLASSICO']);
+  });
+});
+
+describe('o clássico pesa em campo', () => {
+  it('a arena aperta um nível na partida, até o máximo, e só com quem é rival', () => {
+    const s = patch(career(), { clubRivalries: {} });
+    const opponent = F.getNextFmOpponent(s)!;
+    const hot = F.shiftRivalry(s, opponent.id, 60, 'teste');
+    const { pressure } = getActiveTournamentForWeek(s)!;
+    const arena = (x: FmCareerState) => F.startFmCareerMatch(x).liveMatch!.venueContext!.pressure;
+    expect(arena(s)).toBe(pressure);
+    expect(arena(hot)).toBe(F.matchPressure(hot, opponent.id, pressure));
+    expect((['BAIXA', 'ALTA', 'MAXIMA'] as const).map((p) => F.matchPressure(hot, opponent.id, p))).toEqual(['MEDIA', 'MAXIMA', 'MAXIMA']);
   });
 });
 

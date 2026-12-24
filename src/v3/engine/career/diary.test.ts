@@ -17,7 +17,7 @@ const load = (v: unknown) => F.loadFmCareer(memory(v))!;
 describe('diário no save', () => {
   it('carreira nova abre na segunda, sem parada obrigatória', () => {
     const s = career();
-    expect([F.getDiary(s).day, F.getAdvanceStops(s), s.inbox.length]).toEqual([0, [], 6]);
+    expect([F.getDiary(s).day, F.getAdvanceStops(s), s.inbox.length]).toEqual([0, [], 5]);
   });
 
   it('save antigo cai no dia certo', () => {

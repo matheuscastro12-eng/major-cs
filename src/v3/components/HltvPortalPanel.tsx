@@ -1,6 +1,6 @@
-import { useI18n, td, tk, formatNumber } from "../i18n";
+import { useI18n, td, tk, formatDecimal, formatMoneyK, formatNumber } from "../i18n";
 import { useState } from "react";
-import type { HltvArticleKind, HltvMetric } from "../engine/hltv/hltvEngine";
+import type { HltvArticleKind, HltvInterviewOption, HltvMetric } from "../engine/hltv/hltvEngine";
 import { PhonePanel } from "./BackstageOverlays";
 import Portrait, { Logo } from "./PlayerJerseyPortrait";
 import HallOfFame from "./portal/HallOfFame";
@@ -37,11 +37,11 @@ const METRICS: { id: HltvMetric; label: string; hint: string }[] = [
 ];
 const metricText = (m: HltvMetric, v: number) =>
   m === "RATING" || m === "IMPACT"
-    ? v.toFixed(2)
+    ? formatDecimal(v, 2)
     : m === "KAST"
-      ? v.toFixed(1) + "%"
+      ? formatDecimal(v, 1) + "%"
       : m === "ADR"
-        ? v.toFixed(1)
+        ? formatDecimal(v, 1)
         : String(Math.round(v));
 /** Página do torneio dentro da carreira. */
 const cupHref = (season: number, week: number, id: string) => {
@@ -289,7 +289,8 @@ function Interviews({ world, focusId = "" }: { world: PortalWorld; focusId?: str
   if (!life)
     return <NeedsCareer title={t("hltv.entrevistas")} what={t("hltv.responderAImprensa")} />;
   if (world.press) return <PressRoom world={world} lines={world.press} />;
-  const coach = world.id === "solo" ? t("hltv.coach") : t("hltv.diretoria");
+  const coach = world.id === "solo" ? t("hltv.coach") : t("hltv.diretoria"),
+    moves = ({ effects: e }: HltvInterviewOption) => t("hltv.moralTorcida", { signed: signed(e.morale), signed2: signed(e.fans), coach, signed3: signed(e.board) });
   return (
     <>
       <p>{t("hltv.apoioDaTorcidaCadaRespostaVira", { fanSupport: Math.round(world.hltv.fanSupport) })}</p>
@@ -307,8 +308,8 @@ function Interviews({ world, focusId = "" }: { world: PortalWorld; focusId?: str
                     key={o.id}
                     onClick={() => life.answerInterview(i.id, o.id)}
                   >
-                    “{o.quote}”
-                    <small>{t("hltv.moralTorcida", { signed: signed(o.effects.morale), signed2: signed(o.effects.fans), coach, signed3: signed(o.effects.board) })}</small>
+                    “{td(o.quote)}”
+                    <small>{moves(o)}</small>
                   </button>
                 ))}
               </div>
@@ -316,7 +317,9 @@ function Interviews({ world, focusId = "" }: { world: PortalWorld; focusId?: str
               <p>
                 {answer ? (
                   <>
-                    “{answer.quote}” <b className="orange">{td(answer.headline)}</b>
+                    “{td(answer.quote)}” <b className="orange">{td(answer.headline)}</b>
+                    <br />
+                    <small>{moves(answer)}</small>
                   </>
                 ) : (
                   t("hltv.semRespostaAPautaEsfriou")
@@ -405,7 +408,7 @@ function Tournaments({ world }: { world: PortalWorld }) {
       <div className="grid">
         {events.map((e) => (
           <section key={e.tournamentId} className={e.isUserEvent ? "mine" : ""}>
-            <small>{t("hltv.tierK", { tier: e.tier, prizePoolK: formatNumber(e.prizePoolK), isUserEvent: e.isUserEvent && (" " + t("hltv.voceJogaAqui")) })}</small>
+            <small>{t("hltv.tierK", { tier: e.tier, prizePoolK: formatMoneyK(e.prizePoolK), isUserEvent: e.isUserEvent && (" " + t("hltv.voceJogaAqui")) })}</small>
             <h2>{e.name}</h2>
             {world.id === "carreira" && (
               <a href={cupHref(world.season, world.week, e.tournamentId)}>{t("fm.overview.seeTournament")}</a>
@@ -497,6 +500,7 @@ export default function HltvPortalPanel({
         <small>{t("hltv.sSemana", { label: td(world.label), protagonist: world.protagonist, season: world.season, week: world.week })}</small>
       </div>
       <Tabs label={t("hltv.secoesDoPortal")} base={base} value={tab} items={items} />
+      <div data-screen-in>
       {tab === "noticias" && <News world={world} base={base} />}
       {tab === "ranking" && <Ranking world={world} />}
       {tab === "lideres" && <Leaders world={world} />}
@@ -520,6 +524,7 @@ export default function HltvPortalPanel({
         ) : (
           <NeedsCareer title={t("app.hallDaFama")} what={t("hltv.escreverASuaHistoria")} />
         ))}
+      </div>
     </div>
   );
 }

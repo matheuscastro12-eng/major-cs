@@ -1,8 +1,10 @@
 import { useI18n, tk, td } from "../../i18n";
+import { moneyK } from "./fmWeek";
 import { useState } from "react";
 import * as F from "../../engine/career/fmCareer";
-import type { RealPlayer, RealClub } from "../../data/realTeams";
-import { keys, type Props } from "./Depth";
+import type { Props } from "./Depth";
+import { keys } from "./fmText";
+import { sit } from "./deal/sit";
 const labels = {
   majorBonusK: tk("deals.majorK"),
   prizeSharePct: tk("deals.premios"),
@@ -14,14 +16,10 @@ function Terms({
   initial,
   submit,
   action,
-  salary,
-  bid,
 }: {
   initial: Clauses;
-  submit: (c: Clauses, salary: number, bid: number) => boolean;
+  submit: (c: Clauses) => boolean;
   action: string;
-  salary?: number;
-  bid?: number;
 }) {
   const { t } = useI18n();
   const [error, warn] = useState(false);
@@ -33,23 +31,9 @@ function Terms({
         const data = new FormData(e.currentTarget),
           c = { ...initial };
         for (const k of keys(labels)) c[k] = Number(data.get(k));
-        warn(!submit(c, Number(data.get("salary")), Number(data.get("bid"))));
+        warn(!submit(c));
       }}
     >
-      {salary !== undefined && (
-        <label>{t("deals.mensalK24Meses")}<input
-            type="number"
-            required
-            name="salary"
-            min={1}
-            defaultValue={salary}
-          />
-        </label>
-      )}
-      {bid !== undefined && (
-        <label>{t("deals.lanceK")}<input type="number" required name="bid" min={1} defaultValue={bid} />
-        </label>
-      )}
       {keys(labels).map((k) => (
         <label key={k}>
           {td(labels[k])}
@@ -70,43 +54,6 @@ function Terms({
     </form>
   );
 }
-export function Offer({
-  s,
-  set,
-  p,
-  seller,
-  trial,
-}: Props & { p: RealPlayer; seller?: RealClub; trial?: string }) {
-  const { t } = useI18n();
-  const mine = p.clubId === s.userClubId,
-    war = seller && !trial;
-  if (war && !F.isValuedPlayer(p)) return null;
-  return (
-    <details className="depth">
-      <summary>{t("deals.comClausulas", { value: war ? t("deals.abrirDisputa") : trial ? t("deals.assinar") : mine ? t("deals.renovar") : t("deals.proporContrato"), seller: seller && t("deals.pedidoK", { transferAskK: F.transferAskK(seller, p) }) })}</summary>
-      <Terms
-        initial={F.getPlayerClauses(s, p.id)}
-        salary={war ? undefined : F.renewalAskK(p, 24)}
-        bid={seller ? F.transferAskK(seller, p) : undefined}
-        action={war ? t("deals.abrirDisputa") : t("deals.enviarProposta")}
-        submit={(clauses, salaryK, bid) => {
-          const offer = { clauses, salaryK, months: 24 },
-            next = trial
-              ? F.resolvePlayerTrial(s, trial, {
-                  action: "ASSINAR",
-                  ...offer,
-                  transferK: bid,
-                })
-              : war
-                ? F.openBiddingWar(s, p.id, bid, clauses)
-                : F.submitContractOffer(s, p.id, offer);
-          if (next !== s) set(next);
-          return next !== s;
-        }}
-      />
-    </details>
-  );
-}
 export function Deals({ s, set, focusId = "" }: Props & { focusId?: string }) {
   const { t } = useI18n();
   const d = F.getDepth(s),
@@ -115,10 +62,7 @@ export function Deals({ s, set, focusId = "" }: Props & { focusId?: string }) {
   return (
     <div className="depth">
       <section>
-        <h2>{t("deals.trialsDisputas", { count: d.trials.length, count2: wars.length })}</h2>
-        {!d.trials.length && !wars.length && (
-          <small>{t("deals.convideUmAlvoParaDuasSemanas")}</small>
-        )}
+        {d.trials.length + wars.length > 0 && <h2>{t("deals.trialsDisputas", { count: d.trials.length, count2: wars.length })}</h2>}
         {d.trials.map((trial2) => {
           const seller = s.clubs.find((x) => x.id === trial2.fromClubId),
             p = (seller?.players ?? s.freeAgents).find(
@@ -134,7 +78,7 @@ export function Deals({ s, set, focusId = "" }: Props & { focusId?: string }) {
                 >{t("deals.encerrar")}</button>
               </div>
               {trial2.status === "CONCLUIDO" && p && (
-                <Offer s={s} set={set} p={p} seller={seller} trial={trial2.id} />
+                <button type="button" className="action" disabled={!F.tableFor(s, p.id) && !!F.tableBlocker(s, F.tableKindOf(s, p), p.id)} onClick={() => sit({ s, set }, p.id)}>{t(F.tableFor(s, p.id) ? "mesa.sitAgain" : "mesa.sit")}</button>
               )}
             </div>
           );
@@ -146,18 +90,18 @@ export function Deals({ s, set, focusId = "" }: Props & { focusId?: string }) {
             <div key={w.id} data-decide={w.id === focusId || undefined}>
               <div className="drow">
                 <b>
-                  {w.playerNick} · ${w.userBidK}k
+                  {w.playerNick} · {moneyK(w.userBidK)}
                 </b>{t("deals.maiorKMinimoK", { rivals: w.rivals
                   .filter((r) => r.active)
                   .map((r) => r.clubName)
-                  .join(", "), topRivalBidK: F.topRivalBidK(w), min })}<button
+                  .join(", "), topRivalBidK: moneyK(F.topRivalBidK(w)), min: moneyK(min) })}<button
                   disabled={bidK > club.balanceK}
                   onClick={() =>
                     set(
                       F.respondBiddingWar(s, w.id, { action: "COBRIR", bidK }),
                     )
                   }
-                >{t("deals.cobrirK", { bidK })}</button>
+                >{t("deals.cobrirK", { bidK: moneyK(bidK) })}</button>
                 <button
                   onClick={() =>
                     set(F.respondBiddingWar(s, w.id, { action: "DESISTIR" }))
@@ -180,14 +124,6 @@ export function Deals({ s, set, focusId = "" }: Props & { focusId?: string }) {
             </div>
           );
         })}
-        <details>
-          <summary>{t("deals.renovacoesDoElenco")}</summary>
-          {club.players.map((p) => (
-            <div className="drow" key={p.id}>
-              <b>{p.nick}</b>{t("deals.meses", { contractMonths: p.contractMonths })}<Offer s={s} set={set} p={p} />
-            </div>
-          ))}
-        </details>
         <details>
           <summary>{t("deals.emprestimosDaBaseAtivos", { count: d.academyLoans.length })}</summary>
           {!s.academy.length && t("deals.nenhumProspectoRevelado")}

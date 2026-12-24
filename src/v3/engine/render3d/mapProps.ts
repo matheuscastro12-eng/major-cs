@@ -12,6 +12,7 @@ import { bakedGeometry, loadOpenModel } from './openModels.ts';
 import type { OpenModelId } from './openModels.ts';
 import { disposeTextures, loadPbrTextures, PBR_INFO, seeded, texturesOf, tileNoise } from './textures.ts';
 import type { PbrTextures, Rand } from './textures.ts';
+import { finishNow } from './warmup.ts';
 
 type PropKind = 'crate' | 'smallCrate' | 'barrel' | 'pallet' | 'sandbags' | 'container';
 
@@ -296,6 +297,8 @@ export interface MapPropsOptions {
   sites: { A: NavPoint; B: NavPoint };
   /** Outros callouts onde vale pôr objetos. */
   spots: NavPoint[];
+  /** O mapa já vem com o cenário modelado (dressing/): aqui ficam só as letras dos bombsites. */
+  dressed?: boolean;
   /** Um modelo entrou em cena depois do primeiro quadro: a sombra precisa ser refeita. */
   onChange?: () => void;
 }
@@ -312,8 +315,12 @@ export interface MapProps {
 /** Mapa sem objetos postos pela cena. */
 export const NO_PROPS: MapProps = { group: new THREE.Group(), placed: 0, solids: [], dispose() {} };
 
-export function createMapProps(options: MapPropsOptions): MapProps {
-  const { mapId, mapPositions, nav, light, metre, sites, spots } = options;
+export const createMapProps = (options: MapPropsOptions): MapProps => finishNow(mapPropsSteps(options));
+
+/** Os objetos em etapas: cada `yield` é um ponto em que a tela pode respirar. */
+export function* mapPropsSteps(options: MapPropsOptions): Generator<void, MapProps> {
+  const { mapId, mapPositions, nav, light, metre, sites, dressed = false } = options;
+  const spots = dressed ? [] : options.spots;
   const style = MAP_PROPS[mapId];
   const rand = seeded(mapId.length * 131 + mapId.charCodeAt(3) * 17 + mapId.charCodeAt(5));
   const group = new THREE.Group();
@@ -393,9 +400,10 @@ export function createMapProps(options: MapPropsOptions): MapProps {
     const center = new THREE.Vector3(site.x, site.y, site.z);
     const mesh = new LocalMesh(mapPositions, center, 16 * metre);
     const hits = walls(mesh, site, 11 * metre, 24).sort((a, b) => a.distance - b.distance);
+    yield;
     // Pilhas de caixas: uma grande com uma pequena em cima ou ao lado, em até três paredes diferentes.
     let stacks = 0;
-    for (const hit of hits) {
+    for (const hit of dressed ? [] : hits) {
       if (stacks >= 3) break;
       const m = against(mesh, hit, 0.8, 1.75);
       if (!m) continue;
@@ -413,6 +421,7 @@ export function createMapProps(options: MapPropsOptions): MapProps {
       polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
     }), light);
     letterMaterials.push(material);
+    yield;
     // Letra grande no chão do bombsite.
     const floorLetter = new THREE.Mesh(letterGeometry, material);
     floorLetter.rotation.set(-Math.PI / 2, 0, rand() * 0.3 - 0.15);
@@ -439,6 +448,7 @@ export function createMapProps(options: MapPropsOptions): MapProps {
       onWall.name = `site-${letter}-wall`;
       decals.push(onWall);
     }
+    yield;
   }
 
   // Objetos do mapa nos outros callouts.

@@ -1,7 +1,7 @@
 // O técnico durante a partida: forma de jogar, postura econômica, compra do próximo round e as decisões que o jogo pede.
 // Regras e dados. Quem clona a partida e chama é liveMatch.ts; aqui as funções mexem no rascunho que recebem.
 import type {
-  BuyType, CoachChoice, CoachDecision, CoachDecisionKind, CoachEconomy, CoachPlan, CoachState, LiveMatchState, LiveUnit, Side, TeamStyle,
+  BuyType, CoachChoice, CoachDecision, CoachDecisionKind, CoachEconomy, CoachPlan, CoachState, LiveMatchState, LiveUnit, PlayerRole, Side, TeamStyle,
 } from '../types.ts';
 import { hashSeed } from './career.ts';
 
@@ -14,7 +14,7 @@ export const COACH_ECONOMIES: readonly CoachEconomy[] = ['CONSERVADORA', 'EQUILI
  */
 const BEATS: Record<TeamStyle, TeamStyle | null> = { PADRAO: null, AGRESSIVO: 'LENTO', LENTO: 'ANTI_STRAT', ANTI_STRAT: 'AGRESSIVO' };
 /** Pontos percentuais por round que o estilo certo vale, e que o errado custa. */
-export const MATCHUP_PP = 8;
+export const MATCHUP_PP = 4;
 
 export const matchupPp = (mine: TeamStyle, rival: TeamStyle): number =>
   (BEATS[mine] === rival ? MATCHUP_PP : BEATS[rival] === mine ? -MATCHUP_PP : 0);
@@ -26,6 +26,9 @@ export const counterOf = (style: TeamStyle): TeamStyle => TEAM_STYLES.find((s) =
 export const STYLE_TEMPO: Record<TeamStyle, { execute: number; brave: number }> = {
   PADRAO: { execute: 0, brave: 1 }, AGRESSIVO: { execute: 14, brave: 0.6 }, LENTO: { execute: -12, brave: 1.35 }, ANTI_STRAT: { execute: 0, brave: 1 },
 };
+
+/** Quantos segundos a C4 cai antes (−) ou depois (+) do padrão. Medido em 120 partidas por ritmo: a mediana sai de 80 s para 72 e 88. */
+export const PLANT_SHIFT: Record<TeamStyle, number> = { PADRAO: 0, AGRESSIVO: -8, LENTO: 8, ANTI_STRAT: 0 };
 
 const HALF = 12;
 const POINT = 12;
@@ -108,16 +111,57 @@ const DEFAULT_PLAN: CoachPlan = { style: 'PADRAO', economy: 'EQUILIBRADA' };
 /** Sorteio estável do técnico: não gasta o rng da partida e dá o mesmo valor em toda gravação do round. */
 const roll = (m: Pick<LiveMatchState, 'id'>, key: string): number => (hashSeed(`${m.id}-coach-${key}`) % 1000) / 1000;
 
-/** Estilo de casa do rival: metade joga o padrão, o resto tem cara própria. */
+/** O que a escalação mostra de cada um. */
+export interface StyleSource { nick: string; role: PlayerRole; skill: number; age?: number }
+export interface StyleRead {
+  style: TeamStyle;
+  /** Quem dá a cara do time. null quando ninguém puxa e o time joga o padrão. */
+  lead: StyleSource | null;
+  /** Idade média do quinteto. */
+  age: number;
+}
+
+/** Idade média e distância comum de um quinteto do circuito, e quanto um titular costuma ficar acima ou abaixo dos colegas. */
+const USUAL_AGE = 24.3, AGE_SPREAD = 1.7, USUAL_IGL_AGE = 26.4, IGL_AGE_SPREAD = 4, SKILL_SPREAD = 2.4;
+/** Nível normal de cada função perto da média do próprio time: o AWP costuma ser a estrela, a âncora não. */
+const USUAL_GAP: Record<PlayerRole, number> = { IGL: -0.9, AWP: 2.3, ENTRY: -0.3, LURKER: 0.3, ANCHOR: -1.4 };
+/** Parte da idade na leitura, e o tanto que alguém precisa se destacar para o time ter cara própria. */
+const AGE_PART = 0.6, OWN_STYLE = 0.6;
+
+/**
+ * O estilo sai do quinteto, e dá para ler na escalação: entry forte em grupo novo corre; lurker ou âncora forte em grupo
+ * rodado espera; IGL forte e experiente vem com o jogo estudado. Quando ninguém puxa, o time joga o padrão.
+ */
+export function readLineupStyle(five: StyleSource[]): StyleRead {
+  const mean = (list: number[]) => list.reduce((a, b) => a + b, 0) / Math.max(1, list.length);
+  const level = mean(five.map((p) => p.skill));
+  const age = mean(five.map((p) => p.age ?? USUAL_AGE));
+  const young = ((USUAL_AGE - age) / AGE_SPREAD) * AGE_PART;
+  /** O melhor daquelas funções e o quanto ele passa do normal. */
+  const best = (...roles: PlayerRole[]) => five.filter((p) => roles.includes(p.role))
+    .map((p): [StyleSource, number] => [p, (p.skill - level - USUAL_GAP[p.role]) / SKILL_SPREAD]).sort((a, b) => b[1] - a[1])[0];
+  const entry = best('ENTRY'), holder = best('LURKER', 'ANCHOR'), igl = best('IGL');
+  const reads: [TeamStyle, StyleSource, number][] = [];
+  if (entry) reads.push(['AGRESSIVO', entry[0], entry[1] + young]);
+  // Dois candidatos à vaga: o melhor dos dois quase sempre passa do normal.
+  if (holder) reads.push(['LENTO', holder[0], holder[1] - 0.45 - young]);
+  if (igl) reads.push(['ANTI_STRAT', igl[0], igl[1] + (((igl[0].age ?? USUAL_IGL_AGE) - USUAL_IGL_AGE) / IGL_AGE_SPREAD) * AGE_PART]);
+  const [top] = reads.sort((a, b) => b[2] - a[2]);
+  return top && top[2] >= OWN_STYLE ? { style: top[0], lead: top[1], age } : { style: 'PADRAO', lead: null, age };
+}
+
+/** Estilo de quem não tem escalação para ler: metade joga o padrão, o resto tem cara própria. */
 export function rivalHomeStyle(seedKey: string): TeamStyle {
   const r = (hashSeed(`${seedKey}-estilo`) % 1000) / 1000;
   return r < 0.34 ? 'PADRAO' : r < 0.58 ? 'AGRESSIVO' : r < 0.8 ? 'LENTO' : 'ANTI_STRAT';
 }
 
-export function createCoach(rivalKey: string, plans: Partial<Record<Side, CoachPlan>> = {}): CoachState {
+/** O banco de uma partida. Com o quinteto do rival, o estilo sai dele; sem, do id. */
+export function createCoach(rivalKey: string, plans: Partial<Record<Side, CoachPlan>> = {}, rival?: StyleSource[]): CoachState {
   return {
     plans: { TR: plans.TR ?? DEFAULT_PLAN, CT: plans.CT ?? DEFAULT_PLAN },
-    rivalStyle: rivalHomeStyle(rivalKey), rivalSince: 1, buy: null, boosts: [], record: {}, log: [], pending: null, due: null, lastRound: 0,
+    rivalStyle: rival?.length ? readLineupStyle(rival).style : rivalHomeStyle(rivalKey),
+    rivalSince: 1, buy: null, boosts: [], record: {}, log: [], pending: null, due: null, lastRound: 0,
   };
 }
 
@@ -139,7 +183,8 @@ export const styleOf = (m: LiveMatchState, side: Side): TeamStyle =>
 export function rivalRead(m: LiveMatchState): TeamStyle | null {
   if (!m.coach) return null;
   const known = m.round - m.coach.rivalSince >= READ_ROUNDS || (m.round - m.coach.rivalSince === READ_ROUNDS - 1 && m.roundPhase === 'ended');
-  return known || m.coach.plans[planSide(m)].style === 'ANTI_STRAT' || m.antiStratBonus > 0 ? m.coach.rivalStyle : null;
+  const studied = m.antiStratBonus > 0 || m.prep?.some((c) => c.source === 'STUDY' || c.source === 'HABIT') === true;
+  return known || studied || m.coach.plans[planSide(m)].style === 'ANTI_STRAT' ? m.coach.rivalStyle : null;
 }
 
 /** Pontos percentuais do técnico neste round: confronto de estilos mais o que as decisões deixaram valendo. */
@@ -184,7 +229,7 @@ export function resolveDecision(m: LiveMatchState, choice: CoachChoice, by: 'TEC
   const failed = !!effect.risk && roll(m, `${pending.kind}-${pending.round}-${choice}`) < effect.risk;
   const pp = failed ? effect.backfire ?? 0 : effect.pp ?? 0;
   const from = nextRoundOf(m);
-  if (pp) coach.boosts.push({ pp, from, until: from + (effect.rounds ?? 1) - 1 });
+  if (pp) coach.boosts.push({ pp, from, until: from + (effect.rounds ?? 1) - 1, choice });
   if (effect.morale) m.userMorale = Math.min(100, Math.max(0, m.userMorale + effect.morale));
   if (effect.tilt || effect.star) for (const u of m.units.slice(0, 5)) setTilt(u, tiltAfter(u, effect, pending.unitId));
   if (effect.style) setPlan(m, { style: effect.style === 'RESPOSTA' ? counterOf(coach.rivalStyle) : effect.style });
@@ -213,15 +258,17 @@ function pickDecision(m: LiveMatchState): CoachDecision | null {
 /** Rounds seguidos perdidos até o rival mexer no próprio jogo. */
 const RIVAL_PATIENCE = 3;
 
-/** O outro banco também joga: apanhando, tenta a resposta ao nosso estilo; no intervalo, muda se está atrás. */
+/** Chance de o outro banco achar a resposta ao nosso estilo quando muda. Quem não acha volta ao padrão. */
+const RIVAL_FINDS = 0.35;
+
+/** O outro banco também joga: apanhando, larga o próprio estilo e às vezes acha a resposta ao nosso; no intervalo, muda se está atrás. */
 function rivalAdapts(m: LiveMatchState): TeamStyle | null {
   const coach = m.coach!;
   const [mine, theirs] = m.userSide === 'TR' ? [m.scoreTR, m.scoreCT] : [m.scoreCT, m.scoreTR];
   const beaten = m.opponentLossStreak >= RIVAL_PATIENCE && m.round - coach.rivalSince >= RIVAL_PATIENCE - 1;
   if (!beaten && !(m.round === HALF && theirs < mine)) return null;
-  const answer = counterOf(coach.plans[m.userSide].style);
-  // Nem sempre acerta a leitura: às vezes troca por trocar.
-  const next = roll(m, `rival-${m.round}`) < 0.65 ? answer : TEAM_STYLES[Math.floor(roll(m, `rival-solto-${m.round}`) * 4)];
+  // Sem isto, escolher o estilo certo antes do jogo valia zero: três rounds depois o rival sempre tinha a resposta exata.
+  const next = roll(m, `rival-${m.round}`) < RIVAL_FINDS ? counterOf(coach.plans[planSide(m)].style) : 'PADRAO';
   return next === coach.rivalStyle ? null : next;
 }
 

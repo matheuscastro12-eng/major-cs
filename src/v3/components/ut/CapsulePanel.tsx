@@ -1,8 +1,8 @@
-import { t, td } from "../../i18n";
+import { formatNumber, t, td } from "../../i18n";
 import { useState } from "react";
 import { playPackReveal, playUiTick } from "../../audio/soundEngine";
 import * as U from "../../engine/ut/utEngine";
-import { CAPSULE_TIER, num, pct, type Run } from "./adapters";
+import { CAPSULE_TIER, pct, type Run } from "./adapters";
 import { getUtTemplate } from "../../engine/ut/cards";
 import Foil from "./Foil";
 import { SquadStrip, Tag, ViewTabs } from "./UtParts";
@@ -33,9 +33,9 @@ function CapsuleOffer({
   return (
     <section><i aria-hidden="true" className="ut-can" />
       <h2>
-        {c.name} {free > 0 && <Tag tone="good">{free} {td("no estoque")}</Tag>}
+        {td(c.name)} {free > 0 && <Tag tone="good">{free} {td("no estoque")}</Tag>}
       </h2>
-      <p>{c.description}</p>
+      <p>{td(c.description)}</p>
       <table className="utv2-odds">
         <caption>{td("Chance por giro")}</caption>
         <tbody>
@@ -45,7 +45,7 @@ function CapsuleOffer({
               <tr key={tier}>
                 <th scope="row">
                   <span className="utv2-finish" data-tier={tier} />{" "}
-                  {CAPSULE_TIER[tier]}
+                  {td(CAPSULE_TIER[tier])}
                 </th>
                 <td style={{ backgroundSize: `${100 * v}% 3px` }}>{pct(v)}</td>
               </tr>
@@ -66,12 +66,9 @@ function CapsuleOffer({
         <summary>{td("Chance exata de cada destaque")}</summary>
         {stars.map((d) => (
           <div className="row line" key={d.templateId}>
-            <span>{d.label}</span>
+            <span>{td(d.label)}</span>
             <b>
-              {(d.chance * 100).toLocaleString("pt-BR", {
-                maximumSignificantDigits: 2,
-              })}
-              %
+              {formatNumber(d.chance * 100, { maximumSignificantDigits: 2 })}%
             </b>
           </div>
         ))}
@@ -86,8 +83,8 @@ function CapsuleOffer({
           : c.price === null
             ? td("Ganhe no Major de fim de semana")
             : short
-              ? `Faltam ${num(c.price - s.utCoins)}`
-              : `Abrir por ${num(c.price)}`}
+              ? t("ut.faltam", { price: formatNumber(c.price - s.utCoins) })
+              : t("ut.abrirPor", { price: formatNumber(c.price) })}
       </button>
     </section>
   );
@@ -215,10 +212,8 @@ export default function CapsulePanel({
             disabled={!U.TRADE_UP_SIZES.includes(picked.length)}
             onClick={() => {
               const r = U.tradeUp(s, picked);
-              run(r);
-              if (!r.ok || !r.card) return;
-              playPackReveal(r.card.rarity);
-              pick([]);
+              run(r.card ? { ...r, cards: [r.card] } : r, t("ut.contratoDeTroca"));
+              if (r.ok) pick([]);
             }}
           >{t("ut.fecharContrato")}</button>
           <button disabled={!picked.length} onClick={() => pick([])}>{t("ut.limparSelecao")}</button>

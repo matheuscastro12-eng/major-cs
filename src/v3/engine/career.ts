@@ -22,7 +22,14 @@ export function hashSeed(text: string): number {
   return h >>> 0;
 }
 
-export const formatMoneyK = (k: number) => `$ ${Math.round(k * 1000).toLocaleString('pt-BR')}`;
+/** Número dentro de frase, no formato de cá: 1.18 → "1,18". */
+export const decimalText = (n: number, digits = 2) => n.toFixed(digits).replace('.', ',');
+
+/** Valores em mil dólares, como as telas mostram: "US$ 4,35 mi", "US$ 45 mil", "US$ 9,5 mil". A tradução troca o formato. */
+export const formatMoneyK = (k: number) => {
+  const [value, unit] = Math.abs(k) >= 1000 ? [k / 1000, 'mi'] : [Math.abs(k) < 20 ? Math.round(k * 10) / 10 : Math.round(k), 'mil'];
+  return `US$ ${value.toLocaleString('pt-BR', { maximumFractionDigits: 2 })} ${unit}`;
+};
 
 // ─── Notícias e caixa ────────────────────────────────────────────────────────
 

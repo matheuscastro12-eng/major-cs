@@ -1,6 +1,6 @@
 import { useI18n, td } from "../../i18n";
 import * as F from "../../engine/career/fmCareer";
-import { mapName } from "./fmWeek";
+import { decimal, mapName } from "./fmWeek";
 import RivalStudy from "./RivalStudy";
 import type { HiddenVice } from "../../engine/career/types";
 import { Bar } from "../ui";
@@ -105,7 +105,7 @@ function Patch({ s }: { s: F.FmCareerState }) {
               </b>
             </div>
           ))}
-          <p>{t("demo.oSeuQuintetoGanhaDeForca", { clubMetaEdge: F.clubMetaEdge(F.getUserClub(s), patch).toFixed(1) })}</p>
+          <p>{t("demo.oSeuQuintetoGanhaDeForca", { clubMetaEdge: decimal(F.clubMetaEdge(F.getUserClub(s), patch), 1) })}</p>
         </div>
       </div>
     </section>

@@ -1,0 +1,163 @@
+// O que a semana e o banco deixaram valendo na partida, em fichas: quanto cada uma vale, em que momento, e em quantos
+// rounds ela apareceu. A mesma conta serve para o duelo, para a tela e para o jogo que o assistente toca sozinho.
+import type { CoachChoice, CoachTimeoutSpeech, LiveMatchState, LiveUnit, MatchTopic, PrepCard, PrepWhen, Side, TeamStyle } from '../types.ts';
+import { openCall } from './calls.ts';
+import { coachPp, matchupPp, rivalRead } from './coach.ts';
+import { HALFTIME_AFTER_ROUND } from './overtime.ts';
+
+/** A soma do banco num round não passa disto: nenhuma semana joga a partida sozinha. */
+export const MAX_BENCH_PP = 15;
+/** Um ponto percentual por round em logit de duelo, para o que vale o round inteiro. Medido em simulação. */
+const PP_LOGIT = 0.016;
+
+/**
+ * Por momento: em que parte dos rounds ele aparece, e quantas vezes mais forte por duelo ele precisa ser para um ponto
+ * percentual valer um ponto percentual naqueles rounds. O que dura só um pedaço do round pega menos duelos.
+ * Medido em ENGINE/tools/moments.ts.
+ */
+const MOMENT: Record<PrepWhen, { share: number; force: number }> = {
+  ALWAYS: { share: 1, force: 1 }, TR: { share: 0.5, force: 1 }, CT: { share: 0.5, force: 1 },
+  PISTOL: { share: 0.09, force: 0.9 }, FORCE: { share: 0.1, force: 1.3 }, AWP: { share: 0.45, force: 3 }, PAUSE: { share: 0.12, force: 1 },
+  FAKE: { share: 0.12, force: 1.1 }, SPLIT: { share: 0.2, force: 1.6 }, DEFEND: { share: 0.4, force: 2 }, HIT_A: { share: 0.22, force: 2 }, HIT_B: { share: 0.18, force: 2.2 },
+  RETAKE: { share: 0.2, force: 1.9 }, POSTPLANT: { share: 0.28, force: 3 }, EXECUTE: { share: 0.4, force: 2 },
+  SITE_A: { share: 0.2, force: 2.4 }, SITE_B: { share: 0.2, force: 2.4 }, OPENING: { share: 1, force: 4 }, TRADES: { share: 0.9, force: 3 }, ANTI_ECO: { share: 0.14, force: 2 },
+};
+
+/** Pontos percentuais por round na média da partida inteira: é o que conta para quem não assiste. */
+export const averagePp = ({ pp, when, side }: Pick<PrepCard, 'pp' | 'when' | 'side'>): number => pp * MOMENT[when].share * (side ? 0.5 : 1);
+
+/** O mesmo valor em logit de duelo, para o treino, que a partida soma fora do teto do banco. */
+export const cardLogit = ({ pp, when }: Pick<PrepCard, 'pp' | 'when'>): number => pp * MOMENT[when].force * PP_LOGIT;
+
+/** Segundos em que uma morte ainda pode ser vingada. */
+const AVENGE_SECONDS = 5;
+
+/** A situação está acontecendo agora, do ponto de vista do usuário. */
+export function topicNow(m: LiveMatchState, topic: MatchTopic): boolean {
+  const planted = m.c4State === 'planted';
+  const attack = m.userSide === 'TR';
+  const pushing = !planted && m.roundPhase === 'execute';
+  switch (topic) {
+    case 'RETAKE': return !attack && planted;
+    case 'POSTPLANT': return attack && planted;
+    case 'EXECUTE': return attack && m.roundPhase === 'execute';
+    case 'SITE_A': return !attack && pushing && m.targetSite === 'A';
+    case 'SITE_B': return !attack && pushing && m.targetSite === 'B';
+    case 'OPENING': return !m.roundKills.length;
+    case 'TRADES': {
+      const last = m.roundKills[m.roundKills.length - 1];
+      return !!last && m.roundElapsedSec - last.t <= AVENGE_SECONDS && m.units.some((u) => u.id === last.victimId && u.side === m.userSide);
+    }
+    case 'ANTI_ECO': return !!m.ecoSide && m.ecoSide !== m.userSide;
+  }
+}
+
+const isAwper = (u: LiveUnit | null | undefined): boolean => u?.alive === true && u.weapon === 'AWP';
+
+/** O momento desta ficha é agora? */
+export function isLive(m: LiveMatchState, { when, side }: Pick<PrepCard, 'when' | 'side'>): boolean {
+  const { userSide } = m;
+  if (m.roundPhase === 'ended' || (side && side !== userSide)) return false;
+  const pushing = m.roundPhase === 'execute' && m.c4State === 'carried';
+  switch (when) {
+    case 'ALWAYS': return true;
+    case 'TR': case 'CT': return when === userSide;
+    case 'PISTOL': return m.round === 1 || m.round === HALFTIME_AFTER_ROUND + 1;
+    case 'FORCE': return m.roundBuy?.[userSide === 'TR' ? 'CT' : 'TR'] === 'force';
+    case 'AWP': return m.units.some((u) => u.side !== userSide && isAwper(u));
+    case 'PAUSE': return m.pauseRound === m.round;
+    case 'FAKE': return userSide === 'TR' && openCall(m, 'TR')?.call === 'FAKE';
+    case 'SPLIT': return userSide === 'TR' && m.roundPhase === 'execute' && m.trShape === 'split';
+    case 'DEFEND': return userSide === 'CT' && pushing;
+    case 'HIT_A': case 'HIT_B': return userSide === 'TR' && pushing && m.targetSite === when[4];
+    default: return topicNow(m, when);
+  }
+}
+
+/** Pontos percentuais do livro de táticas neste round: lado, pistol e eco do adversário. Modos sem fichas. */
+function playbookPp(m: LiveMatchState): number {
+  if (!m.playbook) return 0;
+  const { ct, tr, pistol, antiEco } = m.playbook;
+  return (m.userSide === 'CT' ? ct : tr) + (isLive(m, { when: 'PISTOL' }) ? pistol : 0) + (topicNow(m, 'ANTI_ECO') ? antiEco : 0);
+}
+
+/**
+ * Vantagem do usuário em logit, por duelo: fichas, técnico, plano, fala e livro, com o teto do round. `foe` é o outro do
+ * duelo: a resposta à AWP só pesa contra ela. Sem ele a conta é a da média do round.
+ * A tela estima a chance direto do save, que pode ser anterior a estes campos.
+ */
+export function benchLogit(m: LiveMatchState, foe?: LiveUnit | null): number {
+  const flat = m.tacticalBonus + (m.antiStratBonus ?? 0) + (m.coachSpeechBonus ?? 0) + (m.roundBonus ?? 0) + coachPp(m) + playbookPp(m);
+  let [pp, logit, trained] = [flat, flat, 0];
+  for (const card of m.prep ?? []) {
+    if (!isLive(m, card)) continue;
+    if (card.logit !== undefined) {
+      trained += card.logit;
+      continue;
+    }
+    pp += card.pp;
+    if (card.when !== 'AWP' || foe === undefined || isAwper(foe)) logit += card.pp * (card.when === 'AWP' && foe === undefined ? 1 : MOMENT[card.when].force);
+  }
+  const room = Math.min(1, MAX_BENCH_PP / Math.max(1, Math.abs(pp)));
+  return logit * room * PP_LOGIT + trained;
+}
+
+/** Marca as fichas que acabaram de valer neste round. */
+export function notePrep(m: LiveMatchState): void {
+  if (!m.prep) return;
+  const seen = m.prepSeen ?? [];
+  const fresh = m.prep.filter((c) => !seen.includes(c.id) && isLive(m, c)).map((c) => c.id);
+  if (fresh.length) m.prepSeen = [...seen, ...fresh];
+}
+
+/** Fecha o round na conta das fichas que apareceram nele. */
+export function closePrep(m: LiveMatchState, won: boolean): void {
+  const seen = m.prepSeen;
+  if (m.prep && seen?.length) m.prep = m.prep.map((c) => (seen.includes(c.id) ? { ...c, rounds: [...(c.rounds ?? []), m.round], won: (c.won ?? 0) + Number(won) } : c));
+}
+
+/** O nome de uma ficha na tela: o da semana já vem pronto; o do banco a tela monta. */
+export type PrepName =
+  | { label: string } | { mine: TeamStyle; rival: TeamStyle } | { choice: CoachChoice } | { speech: CoachTimeoutSpeech };
+export interface PrepView extends Pick<PrepCard, 'id' | 'source' | 'when' | 'side' | 'pp'> {
+  name: PrepName;
+  live: boolean;
+  /** Já valeu neste round. */
+  counted: boolean;
+  /** Rounds em que valeu e quantos foram ganhos. */
+  total: number;
+  won: number;
+  /** Último round em que vale, para o que o banco deu por alguns rounds. */
+  left?: number;
+}
+
+/** Momentos que só existem de um lado do mapa. */
+const SIDE_OF: Partial<Record<PrepWhen, Side>> = {
+  TR: 'TR', FAKE: 'TR', SPLIT: 'TR', HIT_A: 'TR', HIT_B: 'TR', POSTPLANT: 'TR', EXECUTE: 'TR', CT: 'CT', DEFEND: 'CT', RETAKE: 'CT', SITE_A: 'CT', SITE_B: 'CT',
+};
+
+/** Ainda pode valer neste round: o lado bate, e o que depende da compra ou da pausa já se sabe na largada. */
+export function canHappen(m: LiveMatchState, { when, side }: Pick<PrepCard, 'when' | 'side'>): boolean {
+  if ((SIDE_OF[when] ?? m.userSide) !== m.userSide || (side && side !== m.userSide)) return false;
+  return !(['PISTOL', 'FORCE', 'PAUSE', 'ANTI_ECO'] as PrepWhen[]).includes(when) || m.roundPhase === 'ended' || isLive(m, { when, side });
+}
+
+/** Tudo o que pesa na partida, do maior para o menor: as fichas da semana, o estilo e o que o banco deixou valendo. */
+export function prepViews(m: LiveMatchState): PrepView[] {
+  const views: PrepView[] = (m.prep ?? []).map(({ id, source, when, side, pp, label, rounds, won }, i) => (
+    { id, source, when, side, pp, name: { label }, live: isLive(m, m.prep![i]), counted: m.prepSeen?.includes(id) === true, total: rounds?.length ?? 0, won: won ?? 0 }));
+  const add = (id: string, pp: number, name: PrepName, more: Partial<PrepView> = {}) => {
+    if (pp) views.push({ id, source: 'BENCH', when: 'ALWAYS', pp, name, live: m.roundPhase !== 'ended', counted: true, total: 0, won: 0, ...more });
+  };
+  const { coach } = m;
+  const rival = rivalRead(m);
+  if (coach && rival) {
+    const mine = coach.plans[m.userSide].style;
+    const [won, lost] = coach.record[mine] ?? [0, 0];
+    add('style', matchupPp(mine, rival), { mine, rival }, { source: 'STYLE', total: won + lost, won });
+  }
+  for (const b of coach?.boosts ?? []) if (b.choice && b.until >= m.round) add(`boost-${b.choice}-${b.from}`, b.pp, { choice: b.choice }, { left: b.until, live: m.round >= b.from && m.roundPhase !== 'ended', counted: m.round >= b.from });
+  if (m.lastSpeech && m.coachSpeechRounds > 0) add('speech', Math.round(m.coachSpeechBonus * 10) / 10, { speech: m.lastSpeech }, { left: m.round + m.coachSpeechRounds - 1 });
+  if (m.activeCalloutLabel) add('plan', m.tacticalBonus, { label: m.activeCalloutLabel });
+  return views.sort((a, b) => Math.abs(b.pp) - Math.abs(a.pp));
+}

@@ -1,0 +1,169 @@
+// A fala da mesa. O motor guarda códigos e números; aqui eles viram frase, na voz de quem está do outro lado.
+import { t, td } from "../../../i18n";
+import type { TranslationKey } from "../../../i18n";
+import * as F from "../../../engine/career/fmCareer";
+import { marketBuyoutK } from "../../../data/realTeams";
+import type { RealPlayer } from "../../../data/realTeams";
+import { decimal, moneyK } from "../fmWeek";
+import { nickOf } from "../fmText";
+
+export type Terms = F.ClubTerms | F.PlayerTerms;
+export const isClubSide = (x: Terms): x is F.ClubTerms => "cashK" in x;
+
+export type Voice = "clube" | "jogador" | "comprador";
+export const voiceOf = (table: Pick<F.NegotiationTable, "kind">, stage: F.TableStage): Voice =>
+  table.kind === "VENDA" ? "comprador" : stage === "CLUBE" ? "clube" : "jogador";
+type LineCode = F.TableCode | "ABRE" | "EMPRESTA" | "EMPRESTOU" | "FICA" | "BALANCA" | "RIVAL_E_TROCA";
+/** O teste da mesa confere que toda fala que o motor produz tem chave. */
+export const lineKey = (voice: Voice, code: LineCode) => `mesa.${voice}.${code}` as TranslationKey;
+
+/** Como o outro lado abre a conversa. Na renovação, quem está bem quer ficar e quem não está faz esperar. */
+const opening = (table: F.NegotiationTable, will: number): LineCode =>
+  table.kind === "EMPRESTIMO" ? "EMPRESTA" : table.kind === "RENOVACAO" ? (will >= 60 ? "FICA" : "BALANCA") : "ABRE";
+
+/** O que o outro lado disse nesta rodada, ou a primeira fala dele. */
+export function theirLine(table: F.NegotiationTable, will: number, turn?: F.TableTurn): string {
+  const stage = turn?.stage ?? table.stage,
+    data = turn?.data ?? {},
+    club = turn?.club ?? table.club,
+    player = turn?.player ?? table.player,
+    code = !turn ? opening(table, will) : turn.code === "ACEITOU" && table.kind === "EMPRESTIMO" ? "EMPRESTOU" : turn.code === "RIVAL_NA_MESA" && data.nick ? "RIVAL_E_TROCA" : turn.code;
+  return t(lineKey(voiceOf(table, stage), code), {
+    nick: table.playerNick, club: data.club ?? table.clubName, swap: data.nick, price: moneyK(Number(data.priceK ?? 0)),
+    cash: moneyK(club.cashK), pct: club.sellOnPct, salary: moneyK(player.salaryK), signing: moneyK(player.signingK), months: player.months,
+  });
+}
+
+const PIECE = {
+  cashK: "mesa.piece.cashK", laterK: "mesa.piece.laterK", swapId: "mesa.piece.swapId", goalBonusK: "mesa.piece.goalBonusK", sellOnPct: "mesa.piece.sellOnPct",
+  salaryK: "mesa.piece.salaryK", signingK: "mesa.piece.signingK", months: "mesa.piece.months", releaseClauseK: "mesa.piece.releaseClauseK", promise: "mesa.piece.promise",
+} as const satisfies Record<F.TableLever, TranslationKey>;
+export const LEVER = {
+  cashK: "mesa.lever.cashK", laterK: "mesa.lever.laterK", swapId: "mesa.lever.swapId", goalBonusK: "mesa.lever.goalBonusK", sellOnPct: "mesa.lever.sellOnPct",
+  salaryK: "mesa.lever.salaryK", signingK: "mesa.lever.signingK", months: "mesa.lever.months", releaseClauseK: "mesa.lever.releaseClauseK", promise: "mesa.lever.promise",
+} as const satisfies Record<F.TableLever, TranslationKey>;
+
+export const promiseLabel = (kind: F.PlayerPromiseKind) => td(F.PROMISE_CATALOG[kind].label);
+
+/** Uma parte da proposta por extenso: "US$ 120 mil à vista". */
+export function pieceText(s: F.FmCareerState, lever: F.TableLever, value: string | number): string {
+  const said = lever === "swapId" ? nickOf(s, String(value)) : lever === "promise" ? promiseLabel(value as F.PlayerPromiseKind)
+    : lever === "sellOnPct" || lever === "months" ? value : moneyK(Number(value));
+  return t(PIECE[lever], { value: said });
+}
+/** A proposta inteira, só com o que ela tem. */
+export const offerText = (s: F.FmCareerState, terms: Terms): string =>
+  Object.entries(terms).flatMap(([k, v]) => (v ? [pieceText(s, k as F.TableLever, v as string | number)] : [])).join(" · ");
+
+const OURS = { ACEITE: "mesa.we.ACEITE", BLEFE: "mesa.we.BLEFE", PRESSAO: "mesa.we.PRESSAO", SAIDA: "mesa.we.SAIDA" } as const;
+export function turnText(s: F.FmCareerState, table: F.NegotiationTable, turn: F.TableTurn): string {
+  if (turn.by === "ELES") return theirLine(table, 0, turn);
+  return turn.code in OURS ? t(OURS[turn.code as keyof typeof OURS]) : offerText(s, (turn.club ?? turn.player)!);
+}
+
+const HEAT = ["mesa.heat.0", "mesa.heat.1", "mesa.heat.2", "mesa.heat.3", "mesa.heat.4"] as const;
+export const heatText = (heat: F.TableHeat) => t(HEAT[heat]);
+
+const CAUSE: Partial<Record<F.TableCode, TranslationKey>> = {
+  BLEFE_COLOU: "mesa.cause.BLEFE_COLOU", BLEFE_PEGO: "mesa.cause.BLEFE_PEGO", RIVAL_NA_MESA: "mesa.cause.RIVAL_NA_MESA", LIGOU_DE_VOLTA: "mesa.cause.LIGOU_DE_VOLTA",
+};
+/** Por que o interesse deles está onde está: a jogada, ou o que mudou na nossa última proposta. */
+export function heatCause(s: F.FmCareerState, table: F.NegotiationTable): string {
+  const mine = table.turns.filter((x) => x.stage === table.stage),
+    last = mine.findLast((x) => x.by === "ELES");
+  if (!last || last.code === "ACEITOU") return "";
+  if (CAUSE[last.code]) return t(CAUSE[last.code]!);
+  const offers = mine.filter((x) => x.by === "NOS" && x.code === "OFERTA").map((x) => (x.club ?? x.player)!),
+    now = offers.at(-1),
+    before = offers.at(-2);
+  if (!now) return "";
+  if (!before) return t("mesa.cause.first");
+  const [lever] = F.changedLevers(before, now),
+    value = lever && (now as unknown as Record<string, string | number | null>)[lever];
+  return lever ? (value ? pieceText(s, lever, value) : t("mesa.cause.dropped", { lever: t(LEVER[lever]) })) : "";
+}
+
+export const TEMPER = {
+  DURO: "mesa.temper.DURO", APRESSADO: "mesa.temper.APRESSADO", LEAL: "mesa.temper.LEAL", AMBICIOSO: "mesa.temper.AMBICIOSO", GANANCIOSO: "mesa.temper.GANANCIOSO",
+} as const satisfies Record<F.DealTemper, TranslationKey>;
+export const temperHint = (voice: Voice, temper: F.DealTemper) => t(`mesa.hint.${voice}.${temper}` as TranslationKey);
+
+export const PLAY = { BLEFE: "mesa.play.BLEFE", PRESSAO: "mesa.play.PRESSAO", SAIDA: "mesa.play.SAIDA" } as const;
+export const ODDS = { BLEFE: "mesa.odds.BLEFE", PRESSAO: "mesa.odds.PRESSAO", SAIDA: "mesa.odds.SAIDA" } as const;
+export type Play = keyof typeof PLAY;
+
+const PROBLEM = {
+  NUMERO: "mesa.problem.NUMERO", FORA_DO_TIPO: "mesa.problem.NUMERO", CAIXA: "mesa.problem.CAIXA", CREDITO: "mesa.problem.CREDITO", TROCA: "mesa.problem.TROCA",
+  PROMESSA: "mesa.problem.PROMESSA", UMA_COISA: "mesa.problem.UMA_COISA", SEM_MUDANCA: "mesa.problem.SEM_MUDANCA",
+} as const satisfies Record<F.TermsProblem, TranslationKey>;
+export const problemText = (s: F.FmCareerState, problem: F.TermsProblem) =>
+  t(PROBLEM[problem], { cash: moneyK(F.getUserClub(s).balanceK), credit: moneyK(F.creditLeftK(s)) });
+
+const SIGN_PROBLEM = {
+  SEM_ACORDO: "mesa.problem.SEM_MUDANCA", CAIXA: "mesa.problem.CAIXA", CREDITO: "mesa.problem.CREDITO", ELENCO_CHEIO: "mesa.block.ELENCO_CHEIO", JOGADOR_SAIU: "mesa.block.SEM_JOGADOR", PARTIDA: "mesa.block.PARTIDA",
+} as const satisfies Record<F.SignProblem, TranslationKey>;
+export const signProblemText = (s: F.FmCareerState, problem: F.SignProblem) =>
+  t(SIGN_PROBLEM[problem], { cash: moneyK(F.getUserClub(s).balanceK), credit: moneyK(F.creditLineK(s)) });
+
+const BLOCK = {
+  CONGELADO: "mesa.block.CONGELADO", PARTIDA: "mesa.block.PARTIDA", EMPRESTADO: "mesa.block.EMPRESTADO", ELENCO_CHEIO: "mesa.block.ELENCO_CHEIO", NAO_QUER: "mesa.block.NAO_QUER",
+  TRAVA: "mesa.block.TRAVA", ESFRIOU: "mesa.block.ESFRIOU", RECEM_ASSINADO: "mesa.block.RECEM_ASSINADO", TITULAR: "mesa.block.TITULAR", JA_EMPRESTADO: "mesa.block.JA_EMPRESTADO",
+  LIMITE_EMPRESTIMO: "mesa.block.LIMITE_EMPRESTIMO", MESAS_CHEIAS: "mesa.block.MESAS_CHEIAS", SEM_JOGADOR: "mesa.block.SEM_JOGADOR",
+} as const satisfies Record<F.TableBlocker, TranslationKey>;
+export const blockText = (s: F.FmCareerState, blocker: F.TableBlocker, playerId: string) => t(BLOCK[blocker], { days: F.tableCoolDays(s, playerId) });
+
+const WILL = {
+  RANKING_ACIMA: "mesa.will.RANKING_ACIMA", RANKING_ABAIXO: "mesa.will.RANKING_ABAIXO", VAGA_ABERTA: "mesa.will.VAGA_ABERTA", DISPUTA_VAGA: "mesa.will.DISPUTA_VAGA",
+  MESMO_IDIOMA: "mesa.will.MESMO_IDIOMA", OUTRO_IDIOMA: "mesa.will.OUTRO_IDIOMA", PALAVRA: "mesa.will.PALAVRA", FASE_BOA: "mesa.will.FASE_BOA", FASE_RUIM: "mesa.will.FASE_RUIM",
+  MAJOR: "mesa.will.MAJOR", RESERVA: "mesa.will.RESERVA", CRISE: "mesa.will.CRISE", FIM_CONTRATO: "mesa.will.FIM_CONTRATO", SEM_CLUBE: "mesa.will.SEM_CLUBE", APEGO: "mesa.will.APEGO",
+  BEM_TRATADO: "mesa.will.BEM_TRATADO", MAL_TRATADO: "mesa.will.MAL_TRATADO", TESTE: "mesa.will.TESTE", MORAL_ALTA: "mesa.will.MORAL_ALTA", MORAL_BAIXA: "mesa.will.MORAL_BAIXA",
+  TITULAR: "mesa.will.TITULAR", BANCO: "mesa.will.BANCO", CASA: "mesa.will.CASA", RELACAO_BOA: "mesa.will.RELACAO_BOA", RELACAO_RUIM: "mesa.will.RELACAO_RUIM",
+} as const satisfies Record<F.WillCode, TranslationKey>;
+export const willText = ({ code, data }: F.WillReason) => t(code === "VAGA_ABERTA" && !data?.nick ? "mesa.will.VAGA_LIVRE" : WILL[code], data);
+
+const MEMORY = {
+  FECHOU: "mesa.memory.FECHOU", PAGOU_PEDIDO: "mesa.memory.PAGOU_PEDIDO", OFENDEU: "mesa.memory.OFENDEU", BLEFOU: "mesa.memory.BLEFOU", SAIU: "mesa.memory.SAIU",
+  ULTIMATO: "mesa.memory.ULTIMATO", DESISTIU: "mesa.memory.DESISTIU", PROMESSA: "mesa.memory.PROMESSA",
+} as const satisfies Record<F.MemoryCode, TranslationKey>;
+export const memoryText = (memory: F.DealMemory) => t(MEMORY[memory.code], { nick: memory.playerNick });
+
+const WISH = { QUER_IR: "mesa.wish.QUER_IR", TANTO_FAZ: "mesa.wish.TANTO_FAZ", QUER_FICAR: "mesa.wish.QUER_FICAR" } as const satisfies Record<F.SaleWish, TranslationKey>;
+const WISH_WHY = {
+  RANKING: "mesa.wish.why.RANKING", BANCO: "mesa.wish.why.BANCO", MORAL: "mesa.wish.why.MORAL", VITRINE: "mesa.wish.why.VITRINE", CASA: "mesa.wish.why.CASA", NADA: "mesa.wish.why.NADA",
+} as const satisfies Record<F.SaleMood["reason"], TranslationKey>;
+export const wishText = (nick: string, mood: F.SaleMood) => `${t(WISH[mood.wish], { nick })} ${t(WISH_WHY[mood.reason])}`;
+
+/** Pontos de chance por round com sinal: "+1,6 pp". */
+export const ppText = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${decimal(Math.abs(n), 1)} pp`;
+
+export const toneOf = (n: number) => (n > 0 ? "up" : n < 0 ? "down" : undefined);
+
+/** Passo dos botões de mais e menos: anda o que faz diferença no tamanho do número. */
+export const stepOf = (k: number) => (k < 20 ? 0.5 : k < 100 ? 1 : k < 400 ? 5 : k < 1200 ? 10 : 25);
+export const snap = (k: number, step: number) => Math.round(Math.round(k / step) * step * 10) / 10;
+
+/** Valor com que cada alavanca entra na mesa quando é aberta. */
+export function leverDefault(s: F.FmCareerState, table: F.NegotiationTable, player: RealPlayer, draft: Terms, lever: F.TableLever): string | number {
+  const user = F.getUserClub(s);
+  switch (lever) {
+    case "laterK":
+      return Math.max(3, Math.min(snap(player.buyoutK * 0.25, 5), table.kind === "VENDA" ? Infinity : F.creditLeftK(s)));
+    case "goalBonusK":
+      return Math.max(10, Math.min(500, snap(player.buyoutK * 0.2, 10)));
+    case "sellOnPct":
+      return 10;
+    case "swapId":
+      return (F.swapCandidate(s, player) ?? user.players.find((p) => !p.loan && p.contractMonths > 0))?.id ?? "";
+    case "signingK":
+      return Math.max(1, Math.min(snap((draft as F.PlayerTerms).salaryK * 2, 1), Math.max(1, user.balanceK)));
+    case "releaseClauseK": {
+      // Quem está livre ainda não tem valor de mercado: vale o do contrato que está na mesa.
+      const { salaryK, months } = draft as F.PlayerTerms;
+      return Math.max(5, snap((player.buyoutK || marketBuyoutK(player.overall, player.overall, months, salaryK)) * 1.5, 5));
+    }
+    case "promise":
+      return F.promiseOptions(s, player)[0] ?? "";
+    default:
+      return 0;
+  }
+}

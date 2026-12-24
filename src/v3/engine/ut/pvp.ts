@@ -149,8 +149,12 @@ export interface SeatSecrets {
 
 const hideEnemy = (u: LiveUnit): LiveUnit => ({ ...u, route: [], hasC4: false, utilities: [] });
 
+/** As chamadas dele neste round. Quantos esperavam e quem caiu na isca só o rival sabe, até o round acabar. */
+const ownCalls = (view: LiveMatchState) => view.calls?.filter((c) => c.round === view.round && c.side === view.userSide)
+  .map((c) => (view.roundPhase === 'ended' ? c : { ...c, foesThen: 0, foesThere: null, testedAt: null, fooled: [], noticedAt: null }));
+
 /**
- * O que um jogador pode saber. Recebe a partida já na perspectiva dele e apaga plano, rota, C4 e comunicação do
+ * O que um jogador pode saber. Recebe a partida já na perspectiva dele e apaga plano, rota, C4, chamadas e comunicação do
  * rival, além do estado do sorteio, que permitiria prever o round.
  */
 export function redactMatch(view: LiveMatchState, secrets: SeatSecrets): LiveMatchState {
@@ -169,6 +173,8 @@ export function redactMatch(view: LiveMatchState, secrets: SeatSecrets): LiveMat
     executeAtClockSec: attacking ? view.executeAtClockSec : 0, retakeAtC4Sec: attacking ? null : view.retakeAtC4Sec,
     ctRotated: attacking ? false : view.ctRotated, plantProgressSec: attacking ? view.plantProgressSec : 0,
     quickCall: view.quickCall?.side === view.userSide ? view.quickCall : null,
+    calls: ownCalls(view), hushed: attacking ? view.hushed : undefined, trShape: attacking ? view.trShape : undefined,
+    noticedClockSec: undefined, baitInSec: undefined, sim: undefined,
     liveComms: [...secrets.comms, ...view.liveComms.filter((c) => c.speaker !== 'IGL')]
       .sort((a, b) => b.round - a.round).slice(0, 14),
     // Vai cinco vezes por segundo: a tela mostra só os últimos abates.

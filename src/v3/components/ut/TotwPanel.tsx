@@ -1,4 +1,4 @@
-import { td, t as i18nT } from "../../i18n";
+import { td, t as i18nT, formatDecimal } from "../../i18n";
 import { useState } from "react";
 import type { MapId } from "../../types";
 import * as U from "../../engine/ut/utEngine";
@@ -13,10 +13,10 @@ function Numbers({ p }: { p: U.TotwFeature }) {
   return (
     <Stats
       items={[
-        ["Rating", p.rating.toFixed(2)],
-        ["ADR", p.adr.toFixed(1)],
-        ["K/D", p.kd.toFixed(2)],
-        ["Impacto", p.impact.toFixed(2)],
+        ["Rating", formatDecimal(p.rating, 2)],
+        ["ADR", formatDecimal(p.adr, 1)],
+        ["K/D", formatDecimal(p.kd, 2)],
+        ["Impacto", formatDecimal(p.impact, 2)],
       ]}
     />
   );
@@ -138,10 +138,10 @@ export default function TotwPanel({
                   </th>
                   <td>{p.role}</td>
                   <td>{p.overall}</td>
-                  <td>{p.rating.toFixed(2)}</td>
-                  <td>{p.adr.toFixed(1)}</td>
-                  <td>{p.kd.toFixed(2)}</td>
-                  <td>{p.impact.toFixed(2)}</td>
+                  <td>{formatDecimal(p.rating, 2)}</td>
+                  <td>{formatDecimal(p.adr, 1)}</td>
+                  <td>{formatDecimal(p.kd, 2)}</td>
+                  <td>{formatDecimal(p.impact, 2)}</td>
                   <td>{mapName(p.bestMap)}</td>
                 </tr>
               ))}

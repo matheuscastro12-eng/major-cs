@@ -180,8 +180,17 @@ describe("estado do idioma", () => {
       `${t("data.ut.nMoedas", { a: "15,000" })}, ${td("Pack Bronze")}`,
     );
     expect(td("Texto que ninguém cadastrou.")).toBe("Texto que ninguém cadastrou.");
+    // Dinheiro, casa decimal e rótulo com a inicial minúscula dentro da frase.
+    const plan = t("data.depth.travarODeCt", { a: td("bomb A") });
+    expect(td("Vínculo de 24 meses, US$ 9,5 mil por mês.")).toBe(t("data.mercado.vinculoDe", { a: 24, b: "US$ 9.5k" }));
+    expect(td("Plano contra MOUZ: travar o bomb A de CT")).toBe(
+      t("data.study.planoContra", { a: "MOUZ", b: plan[0].toLowerCase() + plan.slice(1) }),
+    );
+    expect(td("Rating 1,10 na vitória contra MOUZ.")).toBe(t("data.mercado.ratingVitoria", { a: "1.10", b: "MOUZ" }));
+    expect(td("ESTAVEL")).toBe("Stable");
     i18n.setLocale("pt-BR");
     expect(td("15.000 moedas")).toBe("15.000 moedas");
+    expect(td("ESTAVEL")).toBe("Estável");
   });
   it("formata número, moeda, data e porcentagem por idioma", async () => {
     const { i18n } = await boot(["pt-BR"]);

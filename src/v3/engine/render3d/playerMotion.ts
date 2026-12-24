@@ -59,6 +59,8 @@ const ELBOW_SLACK_M = 0.4;
 const HURRY = 1.5;
 /** Folga por cima da velocidade do corredor para abrir de lado, em m/s. O que passar disso é salto, não passo. */
 const SIDE_SPEED = 3.6;
+/** Trocar de sentido começa por um passo curto, em m/s: a parede alterna entre duas saídas e o corpo pulava de uma para a outra. */
+const TURN_STEP = 0.5;
 /** Passo lateral cheio de um peek, em metros. */
 const PEEK_M = 0.75;
 /** Quanto o olho e a cabeça descem agachado. */
@@ -621,10 +623,11 @@ export class ActorMotion implements ActorState {
    * O que cabe num passo deste quadro ao longo do caminho, ou null se ele inteiro cabe. Só para onde há piso e de onde
    * o corredor continua ao alcance em linha reta, senão o próximo passo ficaria preso atrás de uma quina.
    */
-  private stride(path: readonly Point3[], dt: number): { path: Point3[]; to: Point3 & { ground: number } } | null {
+  private stride(path: readonly Point3[], dt: number, back: boolean): { path: Point3[]; to: Point3 & { ground: number } } | null {
     const gap = (a: Point3, b: Point3) => Math.hypot(b.x - a.x, b.z - a.z);
     const total = path.slice(1).reduce((sum, p, i) => sum + gap(path[i], p), 0);
-    const most = (this.speed * 1.1 + SIDE_SPEED) * dt * this.metre;
+    const most = (back ? TURN_STEP : this.speed * 1.1 + SIDE_SPEED) * dt * this.metre;
+    const end = path[path.length - 1];
     if (total <= most) return null;
     const centre = { x: this.base.x, y: this.base.y, z: this.base.z };
     for (const reach of [1, 1.6, 2.4]) {
@@ -641,7 +644,9 @@ export class ActorMotion implements ActorState {
         const k = length > 0 ? left / length : 1;
         const p = { x: path[i - 1].x + (path[i].x - path[i - 1].x) * k, y: path[i - 1].y + (path[i].y - path[i - 1].y) * k, z: path[i - 1].z + (path[i].z - path[i - 1].z) * k };
         const ground = this.standing(p);
-        if (ground === null || Math.abs(ground - this.at.y) > this.body.step || !pathClear(p, centre, this.solids, this.thin)) break;
+        if (ground === null || Math.abs(ground - this.at.y) > this.body.step) break;
+        // Na troca de sentido basta alcançar o destino: ele já enxerga o corredor, e o passo seguinte chega lá.
+        if (!pathClear(p, centre, this.solids, this.thin) && !(back && pathClear(p, end, this.solids, this.thin))) break;
         return { path: [...walked, p], to: { ...p, ground } };
       }
     }
@@ -741,7 +746,7 @@ export class ActorMotion implements ActorState {
     }
     const move = (to: Point3 & { ground: number }, ...via: Point3[]) => {
       let a: Point3 = from;
-      const short = this.stride([from, ...via, to], dt);
+      const short = this.stride([from, ...via, to], dt, back);
       if (short) {
         for (const p of short.path) {
           this.swept.push([a, p]);

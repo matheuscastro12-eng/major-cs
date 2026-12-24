@@ -1,4 +1,4 @@
-// Modelos .glb de licença aberta que não são armas de fogo: soldado animado, faca, C4, barril, container e maleta.
+// Modelos .glb de licença aberta: soldado animado, C4 no chão, barril, container e maleta.
 // Tudo opcional: sem rede ou fora do navegador, cada cena fica com o desenho procedural que já tinha.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -6,7 +6,6 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 
 export const OPEN_MODELS = {
   soldier: 'characters/operators.glb',
-  knife: 'weapons/knife.glb',
   c4: 'props/c4.glb',
   barrel: 'props/k-survival-barrel.glb',
   container: 'props/k-watercraft-cargo-container-a.glb',

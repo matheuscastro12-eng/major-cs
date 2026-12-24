@@ -78,7 +78,7 @@ export function buildRoundClip(m: LiveMatchState): HighlightClip | null {
   const star = m.units.find((u) => u.id === best) ?? m.units[0];
   return {
     id: `${m.id}-round-${m.round}`, round: m.round, mapId: m.mapId, kind: '3K', label: `Round ${m.round}`,
-    playerId: star.id, nick: star.nick, side: star.side, unitSides: m.units.map((u) => u.side), kills: kills.map((k) => ({ ...k })), frames,
+    playerId: star.id, nick: star.nick, side: star.side, unitSides: m.units.map((u) => u.side), kills: kills.map((k) => ({ ...k })), frames, demo: m.sim?.log,
   };
 }
 

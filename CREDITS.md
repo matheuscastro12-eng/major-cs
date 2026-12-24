@@ -1,6 +1,6 @@
 # Créditos e origem dos arquivos
 
-O que o jogo carrega de terceiros, de onde veio e sob qual licença. Atualizado em 22/12/2026.
+O que o jogo carrega de terceiros, de onde veio e sob qual licença. Atualizado em 24/12/2026.
 
 ## Assets abertos
 
@@ -9,9 +9,9 @@ O que o jogo carrega de terceiros, de onde veio e sob qual licença. Atualizado 
 | Texturas PBR (cor, normal, rugosidade, oclusão), empacotadas por `scripts/build-surface-textures.mjs` | `public/textures/pbr/*/` | [Poly Haven](https://polyhaven.com) | CC0 |
 | Céu HDR | `public/textures/pbr/sky_puresky_1k.hdr` | [Poly Haven](https://polyhaven.com) | CC0 |
 | Céu da Dust2 (reflexo e foto) | `public/textures/sky/dust2_1k.hdr`, `public/textures/sky/dust2.webp` | [Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky), Poly Haven | CC0 |
-| Operadores CT e TR | `public/models/characters/operators.glb` | [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) (Police_Male_02 e Male_Adult_05), montados por `scripts/build-operators.mjs` | MIT, © Microsoft |
-| Animações dos operadores (Idle, Walk, Run) e esqueleto de base | `public/models/characters/Soldier.glb` | Exemplos do [three.js](https://github.com/mrdoob/three.js); o personagem é o Vanguard, da Mixamo | MIT (three.js); o personagem segue os termos da Mixamo |
-| Faca em 1ª pessoa e C4 | `public/models/weapons/knife.glb`, `public/models/props/c4.glb` | [StarKnightt/counter-strike-in-browser](https://github.com/StarKnightt/counter-strike-in-browser) | MIT, © 2026 StarKnightt |
+| Operadores CT e TR | `public/models/characters/operators.glb` | [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) (Police_Male_02, Military_Male_04, Male_Adult_05 e Male_Adult_20), com roupa e equipamento montados por `scripts/build-operators.mjs` | MIT, © Microsoft |
+| Esqueleto de base dos operadores e referência das curvas da passada. Lido só na montagem do `operators.glb` | `public/models/characters/Soldier.glb` | Exemplos do [three.js](https://github.com/mrdoob/three.js); o personagem é o Vanguard, da Mixamo | MIT (three.js); o personagem segue os termos da Mixamo |
+| C4 no chão | `public/models/props/c4.glb` | [StarKnightt/counter-strike-in-browser](https://github.com/StarKnightt/counter-strike-in-browser) | MIT, © 2026 StarKnightt |
 | Tiros, passos, impactos, ricochete e explosão | `public/audio/sfx/*.ogg` | [StarKnightt/counter-strike-in-browser](https://github.com/StarKnightt/counter-strike-in-browser), com gravações do Freesound | CC0 (gravações) |
 | Barris, containers e maletas | `public/models/props/k-*.glb` | [Kenney](https://kenney.nl) e [Quaternius](https://quaternius.com), via [Touhid-HZ/shooter-asset-library](https://github.com/Touhid-HZ/shooter-asset-library) | CC0 |
 | Motor 3D | `three` (npm) | [three.js](https://github.com/mrdoob/three.js) | MIT |
@@ -22,8 +22,10 @@ catálogo da Poly Haven, mas não foram conferidos por hash. O [petroulacl/fps-a
 
 ## Feito no projeto
 
-Armas e braços (`ak47`, `awp`, `m4a1s`, `pistol`, `arms_t`, `arms_ct`) saem do desenho em `src/v3/engine/render3d/weapons3d.ts`.
-Os vagões, trilhos e o tapume da Train saem de `trainYard.ts`, na mesma pasta, e a escolha dos materiais dos mapas, de `mapSkins.ts`.
+As armas (`public/models/weapons/*.glb`) saem do desenho em `src/v3/engine/render3d/arsenal/`, exportado por `scripts/generate-weapon-glbs.mjs`.
+As mãos, as luvas e as mangas são geradas na hora, na mesma pasta. O relevo de metal, madeira, polímero e tecido
+(`public/textures/arsenal/detail.webp`) vem de `scripts/bake-arsenal-textures.ts`, sem foto nem arquivo de terceiros.
+Os vagões, trilhos e o tapume da Train saem de `trainYard.ts`, em `src/v3/engine/render3d/`, e a escolha dos materiais dos mapas, de `mapSkins.ts`.
 Efeitos, letras dos bombsites, céu, horizonte e os sons sintetizados também são código próprio.
 
 ## Dados derivados do Counter-Strike 2
@@ -34,14 +36,21 @@ Efeitos, letras dos bombsites, céu, horizonte e os sons sintetizados também s�
 - malha de colisão dos 7 mapas: `public/maps3d/*.bin`;
 - imagens de radar: `public/maps3d/*_radar.png`;
 - posições e nomes dos callouts: `public/maps3d/*_meta.json`;
-- o que é calculado a partir da malha: `*_nav.json`, `*_solids.bin`, `*_light.bin` e `*_shape.bin`.
+- o que é calculado a partir da malha: `*_nav.json`, `*_solids.bin`, `*_light.bin`, `*_shape.bin`, `*_engine.bin`, `*_gi.*`,
+  `*_wear.webp` e `*_dress.bin`.
+
+Os ícones de armas, granadas e equipamentos do placar (`src/v3/components/weaponArt.ts`, montado por `scripts/build-weapon-icons.mjs`)
+são os do CS2, da Valve.
+
+O que os jogadores fazem no mapa foi medido em demos públicas do PGL Major Singapore 2026: posições, arremessos, lugares de plant,
+compras e ritmo do round. Só entram números (`tactics/demoPlaybooks.ts` e os `*_engine.bin`), nunca o arquivo da demo.
 
 `scripts/refine-maps3d.ts` corrige as posições dessa malha (paredes retas, cacos fora) sem trazer nada novo do jogo.
 
 `scripts/optimize-source2-map.ts` sabe converter o export visual de um mapa do CS2 (`*_visual.glb`), mas nenhum arquivo desses está no
 repositório. Um `*_visual.glb` feito do jogo leva malhas e texturas da Valve e muda a frase abaixo: decidir o jurídico antes de versionar.
 
-Nenhuma textura, modelo de personagem, arma ou som do Counter-Strike é usado. Counter-Strike e CS2 são marcas da Valve Corporation,
+Fora a malha, os radares e os ícones, nada do Counter-Strike é usado: nem textura, nem modelo de personagem ou de arma, nem som. Counter-Strike e CS2 são marcas da Valve Corporation,
 que não tem relação com este projeto. Publicar comercialmente com essas malhas e radares pede uma decisão jurídica antes.
 
 ## Fotos de jogadores

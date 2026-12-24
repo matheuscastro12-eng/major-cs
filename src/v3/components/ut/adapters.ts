@@ -1,4 +1,4 @@
-import { tk } from "../../i18n";
+import { formatNumber, tk } from "../../i18n";
 import { playerPhoto } from "../../data/playerPhotos";
 import { ACTIVE_DUTY_MAPS } from "../../data/maps";
 import { getClubById } from "../../data/realTeams";
@@ -8,7 +8,8 @@ import * as U from "../../engine/ut/utEngine";
 export const cardClubs = new Map(
   U.UT_CARD_CATALOG.map((c) => [c.playerId, c.realClubId]),
 );
-export type Run = (r: U.UtResult) => void;
+/** Aplica o que a engine devolveu e mostra: cartas novas abrem o palco, partida fechada abre o recibo, o resto é uma frase. */
+export type Run = (r: U.UtResult & { cards?: U.UtCard[]; rewardCards?: U.UtCard[] }, title?: string) => void;
 export const CAPSULE_TIER: Record<U.CapsuleTier, string> = {
   PAPER: tk("hall.papel"),
   FOIL: "Foil",
@@ -59,7 +60,7 @@ export const swissProfileMatch = (
   );
 };
 
-export const num = (n: number) => n.toLocaleString("pt-BR");
+export const num = (n: number) => formatNumber(n, { maximumFractionDigits: 1 });
 export const signed = (n: number) => (n > 0 ? "+" : "") + num(n);
 export const pct = (p: number) =>
   (p * 100).toLocaleString("pt-BR", {
@@ -83,3 +84,12 @@ export const photoFirst = <T extends { nick: string }>(list: T[]): T[] => {
   for (const item of list) (playerPhoto(item.nick, true) ? photos : avatars).push(item);
   return [...photos, ...avatars];
 };
+
+/** Tela em que o modo continua: quem volta da partida cai onde está a próxima. */
+export function utHome(matchId: string): string {
+  const [mode] = matchId.split("-");
+  if (mode === "wm" || mode === "draft") return "#ut/competitivo";
+  if (mode === "fsb") return "#ut/passe";
+  if (mode === "rv") return "#ut/online";
+  return matchId.includes("-totw-") ? "#ut/totw" : "#ut/online/battles";
+}

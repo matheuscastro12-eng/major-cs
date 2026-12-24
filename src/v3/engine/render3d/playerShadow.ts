@@ -110,8 +110,9 @@ export class ActorShadowPass {
   /**
    * Desenha `casters` vistos do sol. Só entra o boneco de `bodies` cujo corpo cai no quadrado (escondido
    * pelo recorte da câmera ou pela 1ª pessoa também); os demais ficam fora do passo. `on = false` só desliga o uso no shader.
+   * `drawn` é o número do desenho do mundo neste quadro, se houve outro desenho depois dele.
    */
-  render(renderer: THREE.WebGLRenderer, casters: THREE.Object3D, bodies: readonly THREE.Object3D[], view: THREE.Camera, groundY: number, on: boolean): void {
+  render(renderer: THREE.WebGLRenderer, casters: THREE.Object3D, bodies: readonly THREE.Object3D[], view: THREE.Camera, groundY: number, on: boolean, drawn?: number): void {
     on = on && ActorShadowPass.enabled;
     this.uniforms.uActorShadowOn.value = on ? 1 : 0;
     if (!on) {
@@ -139,12 +140,12 @@ export class ActorShadowPass {
     if (due) {
       this.last = pose.slice();
       this.drawn = true;
-      this.draw(renderer, casters, frame);
+      this.draw(renderer, casters, frame, drawn);
     }
     bodies.forEach((body, i) => { body.visible = shown[i]; });
   }
 
-  private draw(renderer: THREE.WebGLRenderer, casters: THREE.Object3D, frame: ActorShadowFrame): void {
+  private draw(renderer: THREE.WebGLRenderer, casters: THREE.Object3D, frame: ActorShadowFrame, drawn?: number): void {
     this.camera.matrixWorld.copy(frame.view).invert();
     this.camera.matrixWorldInverse.copy(frame.view);
     this.camera.projectionMatrix.copy(frame.projection);
@@ -163,8 +164,10 @@ export class ActorShadowPass {
     scene.add(casters);
     renderer.setRenderTarget(this.target);
     renderer.clear(false, true, false);
-    reuseFrameNumber(renderer);
+    const { frame: now } = renderer.info.render;
+    reuseFrameNumber(renderer, drawn);
     renderer.render(scene, this.camera);
+    renderer.info.render.frame = now;
     scene.remove(casters);
     if (parent) {
       // Volta para o mesmo lugar entre os filhos: a ordem de desenho da cena principal não muda.
@@ -182,15 +185,16 @@ export class ActorShadowPass {
 }
 
 /**
- * TRUQUE, depende da ordem em matchScene.ts: o passo roda LOGO DEPOIS de `renderer.render(scene, camera)`.
+ * TRUQUE, depende da ordem em matchScene.ts: o passo roda DEPOIS de `renderer.render(scene, camera)`.
  * Cada `render()` soma 1 em `info.render.frame`, e o three sobe de novo o esqueleto de cada SkinnedMesh
- * (uma textura por corpo) quando o número muda. Voltando 1 aqui, o passo usa o mesmo número do desenho
- * principal e reaproveita o esqueleto que ele acabou de subir. Se o passo for para antes do desenho
- * principal, ele passa a usar o esqueleto do quadro anterior; se houver outro `render()` entre os dois,
- * o envio duplicado volta. `playerShadow.test.ts` confere a ordem.
+ * (uma textura por corpo) quando o número muda. Voltando ao número anterior ao do desenho principal, o passo
+ * usa o mesmo número dele e reaproveita o esqueleto que ele acabou de subir. Se o passo for para antes do
+ * desenho principal, ele passa a usar o esqueleto do quadro anterior; se houver outro `render()` entre os
+ * dois (a arma na mão), `drawn` tem que dizer qual foi o do mundo, senão o envio duplicado volta.
+ * `playerShadow.test.ts` confere a ordem.
  */
-export function reuseFrameNumber(renderer: { info: { render: { frame: number } } }): void {
-  renderer.info.render.frame -= 1;
+export function reuseFrameNumber(renderer: { info: { render: { frame: number } } }, drawn = renderer.info.render.frame): void {
+  renderer.info.render.frame = drawn - 1;
 }
 
 const SHADOW_SCENE = new THREE.Scene();

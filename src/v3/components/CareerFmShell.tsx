@@ -32,6 +32,8 @@ import MarketPanel from "./career/MarketPanel";
 import { fmWeek, mapCode, mapName, moneyK } from "./career/fmWeek";
 import type { FmWeek } from "./career/fmWeek";
 import HltvPortalPanel from "./HltvPortalPanel";
+import NumberShift from "./motion/NumberShift";
+import { go } from "./motion/screen";
 import { Logo } from "./PlayerJerseyPortrait";
 import { fmWorld } from "./portal/worlds";
 import type { PortalWorld } from "./portal/worlds";
@@ -67,7 +69,7 @@ function Selection({ s, set, tab }: Props) {
     location.hash = "carreira/hub";
   }
   return (
-    <main className="selection">
+    <main className="selection" data-screen-in>
       <div className="banner">
         <small>{t("career.manager2026")}</small>
         <h1>{t("career.escolhaSeuClube")}</h1>
@@ -129,7 +131,7 @@ function Selection({ s, set, tab }: Props) {
               : !region || region === c.region),
         ).map((c) => (
           <button className="team" key={c.id} onClick={() => start(c.id)}>
-            <small>{t("career.vrsTK", { vrsRank: c.vrsRank, tier: c.tier, region: c.region, balanceK: c.balanceK })}</small>
+            <small>{t("career.vrsTK", { vrsRank: c.vrsRank, tier: c.tier, region: c.region, balanceK: moneyK(c.balanceK) })}</small>
             <strong>
               <Logo id={c.id} />
               {c.name}
@@ -154,7 +156,7 @@ export default function Manager(props: Props) {
   return <FmShell {...props} s={s} />;
 }
 
-/** Destinos do menu, por assunto. O primeiro grupo é a semana e dispensa título. */
+/** Destinos do menu, por assunto. O primeiro grupo é a semana e dispensa título. Mudou a ordem? Mude também em `motion/order.ts`. */
 type NavItem = { id: PageId; label: string; icon: string; href?: string };
 const NAV: { title?: string; items: NavItem[] }[] = [
   {
@@ -213,9 +215,7 @@ function FmShell({
     if (!s.veto.completed && !s.liveMatch) return openVeto({ next: kind });
     if (kind === "DELEGATE") return askMatch(kind);
     const next = F.playCurrentFixture(s, w.context.fixture?.key ?? "");
-    if (!next.liveMatch) return;
-    set(next);
-    location.hash = "carreira/partida";
+    if (next.liveMatch) go("#carreira/partida", () => set(next));
   };
   const adv = useAdvanceController(save, s, hash, saveStatus, () => onAsk("PLAY")),
     { page, view, sub, item } = adv.route,
@@ -248,6 +248,14 @@ function FmShell({
       say(t("career.agoraTemporadaSemana", { season: s.season, week: s.week }));
     }
   }, [stamp, s.season, s.week, t]);
+  // A partida acabou e a mesma tela virou o resultado: ele começa pelo alto.
+  const lastMatch = s.matchHistory[0]?.id;
+  useEffect(() => {
+    work.current?.scrollTo(0, 0);
+  }, [lastMatch]);
+  // O resumo dos dias passados fica na tela em que o avanço parou. Mudou de tela, já foi lido.
+  const [stoppedAt, stopAt] = useState(hash);
+  if (adv.view.running && stoppedAt !== hash) stopAt(hash);
   // Quem respondeu perde o botão que apertou: o foco passa ao assunto da tela.
   const acted = useRef(false);
   useEffect(() => {
@@ -274,7 +282,7 @@ function FmShell({
     />
   );
   return (
-    <div className="fm-shell" data-page={view ?? page} data-running={adv.view.running || undefined} onClickCapture={() => void (acted.current = true)}>
+    <div className="fm-shell" data-shell-in data-page={view ?? page} data-running={adv.view.running || undefined} onClickCapture={() => void (acted.current = true)}>
       <a
         className="fm-skip"
         href="#fm-work"
@@ -293,11 +301,11 @@ function FmShell({
         brief={page === "hub"}
         onMenu={() => drawer.current?.showModal()}
       />
-      <main className="fm-work" id="fm-work" ref={work} tabIndex={-1}>
+      <main className="fm-work" id="fm-work" ref={work} tabIndex={-1} data-screen-in>
         <p className="fm-sr" aria-live="polite">
           {announce}
         </p>
-        <FmAdvanceStrip s={s} view={adv.view} save={save} status={saveStatus} quiet={page === "hub" && !view} />
+        <FmAdvanceStrip s={s} view={adv.view} save={save} status={saveStatus} quiet={(page === "hub" && !view) || (!adv.view.running && hash !== stoppedAt)} />
         {itemMissing(s, adv.route) && (
           <p role="status" className="fm-note">
             {t("fm.advance.unavailable")}
@@ -466,7 +474,7 @@ function SideNav({
         <span className="fm-club-mark" aria-hidden="true">
           <Logo id={c.id} clubs={s.clubs} />
         </span>
-        <span className="fm-crest">
+        <span className="fm-crest" data-travel={`escudo-${c.id}`}>
           <Logo id={c.id} clubs={s.clubs} />
         </span>
         <div>
@@ -481,13 +489,13 @@ function SideNav({
             <dd
               title={t("career.usMil", { balanceK: formatNumber(Math.round(c.balanceK)) })}
             >
-              {moneyK(c.balanceK)}
+              <NumberShift value={Math.round(c.balanceK)} format={moneyK} memory={`${c.id}:caixa`} place="above" />
             </dd>
           </div>
           <div>
             <dt title={t("career.confiancaDaDiretoria")}>{t("hltv.diretoria")}</dt>
             <dd className={board.confidence < 40 ? "bad" : ""}>
-              {Math.round(board.confidence)}
+              <NumberShift value={Math.round(board.confidence)} memory={`${c.id}:diretoria`} place="above" />
               <small>/100</small>
             </dd>
           </div>

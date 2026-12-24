@@ -30,6 +30,10 @@ describe("endereços do Manager", () => {
     expect(missing("inbox", s.inbox[0].id)).toBe(false);
     expect(missing("vestiario", F.getUserClub(s).players[0].id)).toBe(false);
     expect(missing("staff", "4")).toBe(false);
+    expect(missing("mercado", "mesa-99")).toBe(true);
+    const talk = F.openTable(s, s.freeAgents.find((p) => !F.tableBlocker(s, "LIVRE", p.id))!.id),
+      { id, playerId } = F.openTables(talk)[0];
+    expect([id, playerId].map((x) => itemMissing(talk, parseFmHash(fmHref("mercado", x))))).toEqual([false, false]);
     expect(missing("staff", "9")).toBe(true);
     expect(missing("hltv", "ranking")).toBe(false);
     expect(missing("hltv", "celular", "xx")).toBe(true);

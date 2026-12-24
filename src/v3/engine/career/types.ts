@@ -1,13 +1,16 @@
 // Contrato da carreira FM. Sem cartas, packs ou raridades: isso é do Ultimate Team.
 import type { AcademyProspect, RealClub, RealPlayer, RegionId } from '../../data/realTeams.ts';
 import type { BrazilMilestone, CalendarState, FormatId, MajorStage, Tournament, VenueThemeId } from '../../data/tournaments.ts';
-import type { CoachEconomy, FormResult, LiveMatchState, MapId, MatchTopic, NewsItem, PlayerRole, RoundEndReason, Side, TeamStyle, TopicTallies, TopicTally, VetoState, WeaponId } from '../../types.ts';
+import type { CoachEconomy, FormResult, LiveMatchState, MapId, MatchTopic, NewsItem, PlayerRole, PrepCard, RoundEndReason, Side, TeamStyle, TopicTallies, TopicTally, VetoState, WeaponId } from '../../types.ts';
 import type { HltvInterviewTopic, HltvPortal, HltvStatLine } from '../hltv/hltvEngine.ts';
 import type { ImmersionState } from '../immersion/immersion.ts';
+import type { BlockGain } from './depth/blockGains.ts';
 import type { FmDepthState, PlayerPromiseKind, StaffAttributes, TrainingBlock, WeekBlocks } from './depth/types.ts';
+import type { StoryLetter } from './story/types.ts';
 
 export type { AcademyProspect, MajorStage };
 export type * from './depth/types.ts';
+export type * from './story/types.ts';
 export type CareerMode = 'GLOBAL' | 'BRASIL_MAJOR';
 
 // ─── Comissão e base ─────────────────────────────────────────────────────────
@@ -113,7 +116,9 @@ export interface BoardStatus {
 }
 
 export type DismissalRisk = 'SEGURO' | 'ATENCAO' | 'PRESSAO' | 'ULTIMATO';
-export type SponsorGoalKind = 'TOP_VRS' | 'VITORIAS_LAN' | 'VITORIAS' | 'RATING_MEDIO';
+export type SponsorGoalKind = 'TOP_VRS' | 'VITORIAS_LAN' | 'VITORIAS' | 'RATING_MEDIO'
+  /** Só nascem do que o técnico prometeu ao conselho ou ao grupo. */
+  | 'TITULOS' | 'JOVENS';
 
 export interface SponsorGoal {
   id: string;
@@ -132,6 +137,10 @@ export interface SponsorGoal {
   confidenceReward: number;
   confidencePenalty: number;
   status: 'ATIVA' | 'CUMPRIDA' | 'FALHOU';
+  /** História que criou a meta e cobra o resultado. */
+  arcId?: string;
+  /** JOVENS: titulares de até 21 anos que a série precisa ter. */
+  young?: number;
 }
 
 export interface BoardroomState {
@@ -174,7 +183,7 @@ export interface AntiStratOption {
   label: string;
   description: string;
   zone: MapZone;
-  /** Pontos percentuais por round. */
+  /** Pontos por round, na média do mapa inteiro. No momento certo ela vale mais: é a ficha que diz quanto. */
   bonusPct: number;
 }
 
@@ -220,7 +229,7 @@ export interface HiddenVice {
   tell: string;
   counterLabel: string;
   counterPlan: string;
-  /** Pontos percentuais por round, antes do analista. */
+  /** Pontos por round na média do mapa, antes do analista. */
   bonusPct: number;
 }
 
@@ -344,6 +353,8 @@ export interface InboxMessage {
   pressId?: string;
   /** Proposta negociada em diary.events: a resposta passa por resolveDecision. */
   decisionId?: string;
+  /** Conversa de uma história: a resposta passa por answerStory e o texto sai na tela. */
+  story?: StoryLetter;
 }
 
 // ─── Prancheta do treinador ──────────────────────────────────────────────────
@@ -410,6 +421,8 @@ export interface FmMatchRecord {
   place?: [number, number];
   /** Aproveitamento em cada situação do jogo. */
   tallies?: TopicTallies;
+  /** O que cada preparo rendeu, nos jogos recentes. */
+  prep?: FmPrepReceipt[];
   /** Veredito do trabalho que foi testado nesta partida. */
   work?: FmWorkResult;
 }
@@ -425,6 +438,8 @@ export interface FmWorkPlan {
   answer: FmWorkAnswer;
   /** Aproveitamento na partida que abriu o assunto. */
   before: TopicTally;
+  /** Casos já vistos com o trabalho valendo, enquanto não dá para um veredito. */
+  after?: TopicTally;
   opponentId: string;
   /** Mapa do problema. Só a prancheta fica presa a ele. */
   mapId: MapId;
@@ -456,7 +471,7 @@ export type DecisionRef =
   | { kind: 'MORALE'; playerId: string; before: number; after: number; promiseId?: string }
   | { kind: 'DRAW'; tournamentId: string; opponentId: string }
   | { kind: 'TRAINING'; block: FmWorkday; cause: 'SCRIM' | 'FATIGUE' }
-  | { kind: 'MAIL' | 'COMMS' | 'PHONE' | 'INTERVIEW' | 'WAR' | 'TRIAL'; sourceId: string }
+  | { kind: 'MAIL' | 'COMMS' | 'PHONE' | 'INTERVIEW' | 'WAR' | 'TRIAL' | 'TABLE'; sourceId: string }
   | { kind: 'BOARD'; startedAbsWeek: number }
   | { kind: 'REVIEW'; sourceId: string; topic: MatchTopic; tally: TopicTally; playerId: string }
   | { kind: 'CONTRACT'; playerId: string };
@@ -482,7 +497,8 @@ export interface FmDiary {
   enteredThrough: number;
   events: FmDecision[];
   cooldownUntil: Record<string, number>;
-  weekTraining?: { weekAbs: number; doneMask: number; applied: TrainingBlock[] };
+  /** `gains`: o que cada dia feito mudou, para a agenda e o resumo dos dias mostrarem. */
+  weekTraining?: { weekAbs: number; doneMask: number; applied: TrainingBlock[]; gains?: Partial<Record<FmWorkday, BlockGain[]>> };
   /** Save antigo que jogou antes de rodar a agenda: o lote roda uma vez no fechamento. */
   legacyBatchDue?: boolean;
   moraleArmed: Record<string, boolean>;
@@ -557,8 +573,18 @@ export interface FmMapResult {
   rounds: string;
   reasons?: RoundEndReason[];
   tallies?: TopicTallies;
+  /** O que cada preparo rendeu neste mapa. Só na série em andamento: o registro guarda a soma. */
+  prep?: FmPrepReceipt[];
   /** Só na série em andamento e no último relatório: o histórico guarda o placar. */
   lines?: HltvStatLine[];
+}
+
+/** Uma ficha do preparo depois do jogo: rounds em que valeu e quantos o time ganhou. */
+export interface FmPrepReceipt extends Pick<PrepCard, 'id' | 'source' | 'when' | 'side' | 'pp' | 'label'> {
+  /** Dia da carreira em que a pessoa decidiu. */
+  day?: number;
+  total: number;
+  won: number;
 }
 
 /** Série em andamento: os mapas já jogados do confronto aberto. */
@@ -631,6 +657,8 @@ export interface FmCareerState extends CalendarState {
   diary?: FmDiary;
   /** Problema da última partida que o time está corrigindo. */
   workPlan?: FmWorkPlan | null;
+  /** Dia em que a pessoa decidiu cada preparo: resposta, livro de cada mapa e ritmo de cada lado. */
+  prepDays?: Record<string, number>;
   /** Mais recente primeiro: os campeonatos do clube e os principais do circuito. */
   competitions?: FmCompetition[];
   /** Mais recente primeiro. */

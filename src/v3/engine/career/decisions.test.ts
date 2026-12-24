@@ -57,8 +57,9 @@ describe('fila de decisões', () => {
   });
 
   it('resposta por outra tela libera o relógio', () => {
-    const lost = { ...career(), matchHistory: [] };
-    let s = playWeek(lost, false);
+    const fresh = { ...career(), matchHistory: [] };
+    // Perder o clássico abre coletiva.
+    let s = playWeek(F.shiftRivalry(fresh, F.getNextFmOpponent(fresh)!.id, 60, 'teste'), false);
     s = { ...s, matchHistory: [s.matchHistory[0], s.matchHistory[0], s.matchHistory[0]] };
     const press = F.getOpenPress(s)[0];
     const letter = s.inbox.find((m) => m.pressId === press.id)!;

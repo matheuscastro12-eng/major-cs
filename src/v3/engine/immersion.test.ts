@@ -89,7 +89,7 @@ describe('psicologia', () => {
 describe('chamadas rápidas', () => {
   const alive = (m: LiveMatchState) => m.units.filter((u) => u.side === 'TR' && u.alive).length;
   const lastStop = (u: LiveUnit) => u.route.at(-1) ?? u.targetLandmark;
-  const { siteA, siteB } = MAP_UNIT_POSITIONS.de_mirage;
+  const { siteB } = MAP_UNIT_POSITIONS.de_mirage;
 
   it('ROTACIONAR troca o bomb do TR; FAKE deixa dois fazendo barulho', () => {
     const m: LiveMatchState = { ...start(), targetSite: 'A' };
@@ -97,7 +97,9 @@ describe('chamadas rápidas', () => {
     expect(rotate).toMatchObject({ targetSite: 'B', roundPhase: 'execute' });
     expect(rotate.units.slice(0, 5).map(lastStop)).toEqual(Array(5).fill(siteB));
     const fake = applyLiveQuickCall(m, 'TR', 'FAKE');
-    expect(fake.units.slice(0, 5).filter((u) => lastStop(u) === siteA)).toHaveLength(2);
+    // Os dois da isca param na porta do A, sem entrar.
+    expect(fake.calls!.at(-1)!.orders.filter((o) => o.duty === 'BAIT')).toHaveLength(2);
+    expect(fake.units.slice(0, 5).filter((u) => lastStop(u) === siteB)).toHaveLength(3);
     expect(lastStop(fake.units.find((u) => u.hasC4)!)).toBe(siteB);
     expect(m.targetSite).toBe('A');
   });

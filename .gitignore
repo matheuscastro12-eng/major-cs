@@ -14,6 +14,8 @@ dist-ssr
 scripts/*.cjs
 scripts/*.mjs
 !scripts/generate-weapon-glbs.mjs
+!scripts/bake-light.mjs
+!scripts/build-weapon-icons.mjs
 .env
 .env.*
 .vercel

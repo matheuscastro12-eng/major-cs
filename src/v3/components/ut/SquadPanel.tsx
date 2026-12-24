@@ -160,7 +160,7 @@ export default function SquadPanel({ s, run }: { s: U.UtState; run: Run }) {
             }).map(([name, v]) => (
               <div key={name} className="row line">
                 {name}
-                <b className="good">+{Number(v.toFixed(2))} {td("p.p.")}</b>
+                <b className="good">+{formatNumber(v, { maximumFractionDigits: 2 })} {td("p.p.")}</b>
               </div>
             ))}
           </div>

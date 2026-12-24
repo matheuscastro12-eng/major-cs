@@ -87,6 +87,7 @@ export function stopHref(s: F.FmCareerState, stop: Pick<FmStop, "kind" | "ref">)
       return fmHref("elenco", ref.playerId);
     case "WAR":
     case "TRIAL":
+    case "TABLE":
       return fmHref("mercado", ref.sourceId);
     case "COMMS":
       return fmHref("sala", ref.sourceId);
@@ -129,7 +130,7 @@ export function itemMissing(s: F.FmCareerState, r: FmRoute): boolean {
     case "staff":
       return !/^[0-4]$/.test(sub);
     case "mercado":
-      return !has(depth.biddingWars) && !has(depth.trials);
+      return !has(depth.tables) && !F.findPlayer(s, sub) && !has(depth.biddingWars) && !has(depth.trials);
     case "sala":
       return !has(s.comms);
     case "tatica":

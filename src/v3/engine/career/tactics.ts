@@ -2,6 +2,7 @@
 import { MAP_IDS, MAP_UNIT_POSITIONS } from '../../data/maps.ts';
 import type { MapId, Side, TeamBoard } from '../../types.ts';
 import { getMapPlaybook } from './depth/playbook.ts';
+import { stampPrep } from './diary.ts';
 import { getUserClub, startersOf } from './shared.ts';
 import type { FmCareerState, FmMapTag, FmSidePlan, FmTactics } from './types.ts';
 
@@ -33,13 +34,12 @@ export function resolveFmSidePlan(state: FmCareerState, mapId: MapId, side: Side
 /** O técnico já mexeu neste lado? Sem isso o IGL varia as posições como nas demos. */
 export const hasFmSidePlan = (state: FmCareerState, mapId: MapId, side: Side): boolean => !!getFmTactics(state).byMap[mapId]?.[side];
 
-/** Prancheta, livro e treino que o time leva para a partida 3D deste mapa. */
+/** Onde cada um joga e quem é dono de cada bomb na partida 3D deste mapa. O que isso rende está nas fichas. */
 export function resolveTeamBoard(state: FmCareerState, mapId: MapId): TeamBoard {
   const { ctSetup, trSetup, ctAnchors } = getMapPlaybook(state, mapId);
-  const { utility, retake, antiEco } = state.weeklyPlan.proficiency;
   const sides = (['TR', 'CT'] as const).filter((side) => hasFmSidePlan(state, mapId, side));
   return {
-    ctSetup, trSetup, anchors: ctAnchors, drills: { utility, retake, antiEco },
+    ctSetup, trSetup, anchors: ctAnchors,
     ...(sides.length > 0 && { spots: Object.fromEntries(sides.map((side) => [side, resolveFmSidePlan(state, mapId, side).assignments])) }),
   };
 }
@@ -49,13 +49,14 @@ export function setFmSidePlan(state: FmCareerState, mapId: MapId, side: Side, pl
   const ids = new Set(orderedStarters(state).map((p) => p.id));
   const assignments = Object.fromEntries(Object.entries(plan.assignments).filter(([id]) => ids.has(id)));
   const tactics = getFmTactics(state);
-  return {
+  const next: FmCareerState = {
     ...state,
     tactics: {
       ...tactics,
       byMap: { ...tactics.byMap, [mapId]: { ...tactics.byMap[mapId], [side]: { ...plan, assignments } } },
     },
   };
+  return plan.pace === resolveFmSidePlan(state, mapId, side).pace ? next : stampPrep(next, `style-${mapId}-${side}`);
 }
 
 /** Volta o lado ao padrão do mapa. */

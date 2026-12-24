@@ -10,7 +10,7 @@ import type { ClubTier, RealClub, RegionId } from '../../data/realTeams.ts';
 import { getActiveTournamentForWeek, getCalendarWeek, MAJOR_FIELD, opensTwoWeeks, SEASON_WEEKS, VENUE_THEMES } from '../../data/tournaments.ts';
 import type { Tournament } from '../../data/tournaments.ts';
 import type { ClubInfo, FormResult, LiveMatchState, MapId, NewsItem, PlayerAttributes } from '../../types.ts';
-import { clamp, hashSeed, mapDisplayName, roleScore } from '../career.ts';
+import { clamp, decimalText, hashSeed, mapDisplayName, roleScore } from '../career.ts';
 import { createCoach } from '../coach.ts';
 import { ageGrowthFactor, lineupStrength, tierForRank, toClubInfo, vrsExpectation, winProbability } from '../career/shared.ts';
 import { pressureMoraleShift } from '../immersion/backstagePhone.ts';
@@ -30,18 +30,21 @@ import {
 } from './living.ts';
 import type { CoreSoloCareer, SoloPairing } from './living.ts';
 import { advanceRivals, computeHltvRace, createRace, emptyTally, tallyWeek, trophyPointsFor } from './race.ts';
+import { rowsBetween, soloSkillLevels, withReceipt } from './receipts.ts';
 import type {
   CreateSoloInput, ScoutRadarEntry, ScoutRequirement, SoloAction, SoloAward, SoloCareerState, SoloClubStanding, SoloContract, SoloEffects, SoloFixture,
-  SoloMatchRecord, SoloNemesis, SoloOffer, SoloPerkId, SoloPhase, SoloPlayer, SoloRolePromise, SoloSeasonStats,
+  SoloMatchRecord, SoloNemesis, SoloOffer, SoloPerkId, SoloPhase, SoloPlayer, SoloReceiptCause, SoloReceiptNote, SoloReceiptRow, SoloRolePromise, SoloSeasonStats, SoloSession,
 } from './types.ts';
 
 export type * from './types.ts';
 export * from './content.ts';
 export {
-  createMomentMinigame, generateSoloKeyMoment, GESTURE_SWING_PCT, gestureChance, getSoloAttributes, MAX_MOMENTS_PER_MATCH, minigameForChoice, momentOutcomes, resolveSoloKeyMoment, tickSoloMatch,
+  createMomentMinigame, generateSoloKeyMoment, GESTURE_SWING_PCT, gestureChance, getSoloAttributes, MAX_MOMENTS_PER_MATCH, minigameForChoice, momentOutcomes, resolveSoloKeyMoment,
+  STAGE_PRESSURE, STAGE_PUSH, tickSoloMatch,
 } from './keyMoments.ts';
 export type { MomentOutcome, ResolvedMoment } from './keyMoments.ts';
 export { computeHltvRace, computeMajorMvpRace } from './race.ts';
+export { mergeRows, soloSkillLevels } from './receipts.ts';
 export {
   addSoloGraffiti, equipSoloSticker, getSoloClubs, getSoloCoverage, getSoloMatchPickem, getSoloStatLeaders, getSoloWorldRanking, readSoloPhone, setSoloPickem,
   soloPickemWorld,
@@ -59,6 +62,9 @@ const TRANSFER_COOLDOWN_WEEKS = 14;
 
 const mean = (values: number[]) => (values.length ? values.reduce((s, v) => s + v, 0) / values.length : 0);
 const pct = (v: number) => clamp(Math.round(v), 0, 100);
+/** Rotina de Campeão: o treino rende mais e cansa menos. */
+export const ROUTINE_GROWTH = 1.25;
+export const ROUTINE_FATIGUE = 0.7;
 export const soloAbsWeek = (s: Pick<SoloCareerState, 'season' | 'week'>) => (s.season - 1) * SEASON_WEEKS + s.week;
 const rngFor = (s: Pick<SoloCareerState, 'seed' | 'season' | 'week'>, topic: string): Rng =>
   makeRng(hashSeed(`${s.seed}-${soloAbsWeek(s)}-${topic}`));
@@ -165,11 +171,17 @@ function applyEffects(state: SoloCareerState, e: SoloEffects): SoloCareerState {
 }
 
 const GROWTH_PER_ACTION = 0.34;
+/** Com esta fadiga antes de treinar, a sessão rende só SOLO_TIRED_YIELD: exausto, dois treinos por semana ainda sobem um ponto em três semanas. */
+export const SOLO_TIRED_AT = 80;
+export const SOLO_TIRED_YIELD = 0.4;
+/** A segunda sessão igual na semana. */
+export const SOLO_REPEAT_YIELD = 0.6;
 
-function grow(player: SoloPlayer, growth: [attribute: number, weight: number][], factor = 1): SoloPlayer {
-  // Exausto não aprende, e o teto freia de perto.
+/** `fatigue` é a de antes da sessão ou do jogo: a que o jogador vê na tela quando decide. */
+function grow(player: SoloPlayer, growth: [attribute: number, weight: number][], fatigue: number, factor = 1): SoloPlayer {
+  // Exausto aprende pouco, e o teto freia de perto.
   const rate = GROWTH_PER_ACTION * factor * ageGrowthFactor(player.age) * clamp((player.potential - player.overall) / 14, 0.06, 1)
-    * (player.fatigue >= 80 ? 0.25 : 1) * (player.perks.includes('ROTINA_CAMPEAO') ? 1.25 : 1);
+    * (fatigue >= SOLO_TIRED_AT ? SOLO_TIRED_YIELD : 1) * (player.perks.includes('ROTINA_CAMPEAO') ? ROUTINE_GROWTH : 1);
   const attributes = [...player.attributes] as PlayerAttributes;
   const progress = [...player.progress];
   for (const [at, weight] of growth) {
@@ -227,28 +239,50 @@ export function getSoloSquadStatus(state: Pick<SoloCareerState, 'contract' | 'co
   return rolePromise === 'ESTRELA' ? 'ESTRELA' : 'TITULAR';
 }
 
+/** Confiança que tira o jogador da base. */
+const ACADEMY_TRUST = 62;
+
+/** O que a confiança do coach decide agora: subir da base, sair do banco ou perder a vaga. null sem clube. */
+export function getSoloTrustGoal(state: Pick<SoloCareerState, 'contract' | 'coachTrust'>): { kind: 'ELENCO' | 'TITULAR' | 'BANCO'; pct: number } | null {
+  if (!state.contract) return null;
+  const { rolePromise } = state.contract;
+  if (rolePromise === 'ACADEMIA') return { kind: 'ELENCO', pct: ACADEMY_TRUST };
+  const need = TRUST_TO_START[rolePromise];
+  return { kind: state.coachTrust < need ? 'TITULAR' : 'BANCO', pct: need };
+}
+
 // ─── Rotina, perks e dilemas ─────────────────────────────────────────────────
+
+/** Quanto a próxima sessão desta ação rende agora. Stream não treina nada: rende sempre o mesmo. */
+export function getSoloSession(state: SoloCareerState, action: SoloAction): SoloSession {
+  const trains = SOLO_ACTIONS[action].growth.length > 0;
+  const tired = trains && state.player.fatigue >= SOLO_TIRED_AT;
+  const repeated = trains && state.weekActions.includes(action);
+  return { tired, repeated, yield: (tired ? SOLO_TIRED_YIELD : 1) * (repeated ? SOLO_REPEAT_YIELD : 1) };
+}
+
+/** O que a ação mexeria se fosse escolhida agora. É a própria ação, comparada com o estado atual. */
+export const previewSoloAction = (state: SoloCareerState, action: SoloAction): SoloReceiptRow[] => rowsBetween(state, chooseSoloAction(state, action));
 
 /** Uma das duas ações da semana. Com as duas usadas, ou partida em andamento, devolve o mesmo estado. */
 export function chooseSoloAction(state: SoloCareerState, action: SoloAction): SoloCareerState {
   if (state.weekActions.length >= ACTIONS_PER_WEEK || state.liveMatch) return state;
   const info = SOLO_ACTIONS[action];
-  const repeated = state.weekActions.includes(action);
+  const session = getSoloSession(state, action);
   const light = state.player.perks.includes('ROTINA_CAMPEAO');
   const fatigue = info.effects.fatigue ?? 0;
   let next = applyEffects(
     { ...state, weekActions: [...state.weekActions, action] },
-    { ...info.effects, fatigue: light && fatigue > 0 ? Math.round(fatigue * 0.7) : fatigue },
+    { ...info.effects, fatigue: light && fatigue > 0 ? Math.round(fatigue * ROUTINE_FATIGUE) : fatigue },
   );
-  // A segunda sessão igual rende menos.
-  next = { ...next, player: grow(next.player, info.growth, repeated ? 0.6 : 1) };
+  next = { ...next, player: grow(next.player, info.growth, state.player.fatigue, session.repeated ? SOLO_REPEAT_YIELD : 1) };
   if (action === 'STREAM') {
     const rng = rngFor(state, `stream-${state.weekActions.length}`);
     const gained = Math.round(audienceGain(state, 90, 0.05) * (0.7 + state.mediaHype / 45 + rng() * 0.6));
     next = applyEffects(next, { followers: gained, wealth: Math.round(20 + state.followers * 0.006) });
     next = signSponsors(next);
   }
-  return next;
+  return withReceipt(state, next, { kind: 'ROTINA', action, session });
 }
 
 /** As duas ações de uma vez. */
@@ -279,26 +313,39 @@ export function canUnlockSoloPerk(state: SoloCareerState, perkId: SoloPerkId): b
 export function unlockSoloPerk(state: SoloCareerState, perkId: SoloPerkId): SoloCareerState {
   const perk = SOLO_PERKS.find((p) => p.id === perkId);
   if (!perk || !canUnlockSoloPerk(state, perkId)) return state;
-  return pushNews(
+  return withReceipt(state, pushNews(
     { ...state, xpSpent: state.xpSpent + perk.cost, player: { ...state.player, perks: [...state.player.perks, perkId] } },
     { category: 'Equipe', title: `${state.player.nick} desbloqueia ${perk.name}`, body: perk.description },
-  );
+  ), { kind: 'PERK', name: perk.name });
 }
+
+/** Quanto o OVR deste jogador sobe com o perk. */
+export const soloPerkOverall = ({ player }: SoloCareerState, perkId: SoloPerkId): number =>
+  getSoloOverall({ ...player, perks: [...player.perks, perkId] }) - getSoloOverall(player);
 
 export function answerSoloEvent(state: SoloCareerState, choiceId: string): SoloCareerState {
-  const choice = state.pendingEvent?.choices.find((c) => c.id === choiceId);
-  if (!state.pendingEvent || !choice) return state;
-  const next = applyEffects({ ...state, pendingEvent: null }, choice.effects);
-  return pushNews(signSponsors(next), { category: 'Equipe', title: state.pendingEvent.title, body: choice.outcome });
+  const event = state.pendingEvent;
+  const choice = event?.choices.find((c) => c.id === choiceId);
+  if (!event || !choice) return state;
+  const next = pushNews(signSponsors(applyEffects({ ...state, pendingEvent: null }, choice.effects)), { category: 'Equipe', title: event.title, body: choice.outcome });
+  return withReceipt(state, next, { kind: 'DILEMA', name: event.title, note: choice.outcome });
 }
 
+/** O que cada saída do dilema mexe: a própria resposta, comparada com o estado atual. */
+export const previewSoloEvent = (state: SoloCareerState, choiceId: string): SoloReceiptRow[] => rowsBetween(state, answerSoloEvent(state, choiceId));
+
 /** Resposta na HLTV: moral, seguidores e confiança do coach. */
-export const answerSoloInterview = (state: SoloCareerState, interviewId: string, optionId: string): SoloCareerState =>
-  answerInterviewWith(state, interviewId, optionId, applyEffects);
+export function answerSoloInterview(state: SoloCareerState, interviewId: string, optionId: string): SoloCareerState {
+  const next = answerInterviewWith(state, interviewId, optionId, applyEffects);
+  const interview = state.hltv.interviews.find((i) => i.id === interviewId);
+  return next === state ? state : withReceipt(state, next, { kind: 'ENTREVISTA', name: interview?.outlet, note: interview?.options.find((o) => o.id === optionId)?.headline });
+}
 
 /** Resposta no celular: moral, pressão e hype. */
-export const answerSoloPhone = (state: SoloCareerState, messageId: string, replyId: string): SoloCareerState =>
-  answerPhoneWith(state, messageId, replyId, applyEffects);
+export function answerSoloPhone(state: SoloCareerState, messageId: string, replyId: string): SoloCareerState {
+  const next = answerPhoneWith(state, messageId, replyId, applyEffects);
+  return next === state ? state : withReceipt(state, next, { kind: 'CELULAR', name: state.immersion.phone.messages.find((m) => m.id === messageId)?.senderName });
+}
 
 // ─── Mercado ─────────────────────────────────────────────────────────────────
 
@@ -328,6 +375,17 @@ const incumbentOf = (state: SoloCareerState, clubId: string) =>
 const clubInterest = (state: SoloCareerState, club: SoloClubStanding) =>
   getSoloReputation(state) - (incumbentOf(state, club.id).overall - SCOUT_MARGIN[club.tier]);
 
+/** Texto da proposta pela função de agora: depois de negociar, o banco pode ter virado rotação. */
+export function soloOfferPitch({ kind, clubName, rolePromise, international }: Pick<SoloOffer, 'kind' | 'clubName' | 'rolePromise' | 'international'>): string {
+  const promise = {
+    ACADEMIA: 'uma vaga na academia', RESERVA: 'o banco e a chance de brigar', ROTACAO: 'minutos em rotação',
+    TITULAR: 'a vaga de titular', ESTRELA: 'um time montado em volta de você',
+  }[rolePromise];
+  return kind === 'RENOVACAO' ? `A ${clubName} quer você por mais tempo e promete ${promise}.`
+    : international ? `A ${clubName} oferece ${promise}, outro idioma e o circuito que você assistia de madrugada.`
+      : `A ${clubName} oferece ${promise}, perto de casa e com a torcida que você conhece.`;
+}
+
 function buildOffer(state: SoloCareerState, clubId: string, fit: number, kind: SoloOffer['kind']): SoloOffer {
   const club = clubInSave(state, clubId)!;
   const rolePromise: SoloRolePromise = fit < 3 ? 'RESERVA' : fit < 7 ? 'ROTACAO' : fit < 12 ? 'TITULAR' : 'ESTRELA';
@@ -335,18 +393,12 @@ function buildOffer(state: SoloCareerState, clubId: string, fit: number, kind: S
   const salaryK = Math.max(0.6, Math.round(
     marketSalaryK(getSoloOverall(state.player)) * ROLE_SALARY[rolePromise] * TIER_SALARY[club.tier] * (international ? 1.15 : 1) * 10,
   ) / 10);
-  const promise = {
-    ACADEMIA: 'uma vaga na academia', RESERVA: 'o banco e a chance de brigar', ROTACAO: 'minutos em rotação',
-    TITULAR: 'a vaga de titular', ESTRELA: 'um time montado em volta de você',
-  }[rolePromise];
   return {
     id: `so-${state.nextSerial}`, kind, clubId, clubName: club.name, clubTag: club.tag, tier: club.tier, region: club.region,
     country: club.country, prestige: prestigeOf(club.vrsRank), international, rolePromise, salaryK,
     monthsLeft: rolePromise === 'RESERVA' ? 12 : rolePromise === 'ESTRELA' ? 30 : 18,
     signingBonus: Math.round((salaryK * 1000 * (club.tier === 1 ? 1.5 : 0.8)) / 50) * 50,
-    pitch: kind === 'RENOVACAO' ? `A ${club.name} quer você por mais tempo e promete ${promise}.`
-      : international ? `A ${club.name} oferece ${promise}, outro idioma e o circuito que você assistia de madrugada.`
-        : `A ${club.name} oferece ${promise}, perto de casa e com a torcida que você conhece.`,
+    pitch: soloOfferPitch({ kind, clubName: club.name, rolePromise, international }),
     expiresAbsWeek: soloAbsWeek(state) + 3, negotiated: false,
   };
 }
@@ -446,10 +498,31 @@ function signContract(state: SoloCareerState, offer: SoloOffer): SoloCareerState
     },
     { wealth: offer.signingBonus, hype: offer.tier === 1 ? 12 : offer.tier === 2 ? 6 : 3, morale: offer.international ? -4 : 6 },
   );
-  return checkMilestones(pushNews(next, {
+  const goal = getSoloTrustGoal(next)!;
+  return withReceipt(state, checkMilestones(pushNews(next, {
     category: 'Mercado', title: renewal ? `${state.player.nick} renova com a ${offer.clubName}` : `OFICIAL: ${state.player.nick} é da ${offer.clubName}`,
     body: `Contrato de ${monthsLeft} meses, US$ ${(salaryK * 1000).toLocaleString('pt-BR')} por mês.`,
-  }));
+  })), { kind: renewal ? 'RENOVOU' : 'ASSINOU', name: offer.clubName,
+    notes: [{ code: 'FUNCAO', name: rolePromise }, goal.kind === 'BANCO' ? { code: 'JOGA' } : { code: 'BANCO', value: goal.pct }] });
+}
+
+/** O que assinar mexe hoje: luvas, salário, moral, coach e química. */
+export const previewSoloSigning = (state: SoloCareerState, offerId: string): SoloReceiptRow[] => rowsBetween(state, respondSoloOffer(state, offerId, 'ACEITAR'));
+
+/** Do que sobra da chance de melhorar, a parte em que o clube só mantém a proposta. No resto ele desiste. */
+const KEEPS_OFFER = 0.65;
+
+/** As chances que respondSoloOffer usa para NEGOCIAR, de 0 a 1, o que pesou nelas e como fica a proposta se melhorar. */
+export function getSoloNegotiation(state: SoloCareerState, offer: SoloOffer) {
+  const rating = recentRating(state);
+  const better = clamp(0.35 + state.mediaHype / 250 + (state.offers.length - 1) * 0.12 + (rating - 1) * 0.5, 0.15, 0.85);
+  const same = (1 - better) * KEEPS_OFFER;
+  return {
+    better, same, lose: 1 - better - same,
+    because: { hype: state.mediaHype, rating, rivals: state.offers.length - 1 },
+    salaryK: Math.round(offer.salaryK * 12) / 10, signingBonus: Math.round(offer.signingBonus * 1.3),
+    rolePromise: offer.rolePromise === 'RESERVA' ? 'ROTACAO' as const : offer.rolePromise,
+  };
 }
 
 /**
@@ -461,23 +534,32 @@ export function respondSoloOffer(state: SoloCareerState, offerId: string, answer
   if (!offer || state.liveMatch) return state;
   if (answer === 'ACEITAR') return signContract(state, offer);
   const without = { ...state, offers: state.offers.filter((o) => o.id !== offerId) };
+  const name = offer.clubName;
   if (answer === 'RECUSAR') {
-    return pushNews(without, { category: 'Mercado', title: `${state.player.nick} diz não à ${offer.clubName}`, body: 'A conversa acabou por aqui.' });
+    return withReceipt(state, pushNews(without, { category: 'Mercado', title: `${state.player.nick} diz não à ${name}`, body: 'A conversa acabou por aqui.' }), { kind: 'RECUSOU', name });
   }
   if (offer.negotiated) return state;
   const roll = rngFor(state, `negocia-${offerId}`)();
-  const leverage = clamp(0.35 + state.mediaHype / 250 + (state.offers.length - 1) * 0.12 + (recentRating(state) - 1) * 0.5, 0.15, 0.85);
-  if (roll > leverage + (1 - leverage) * 0.65) {
-    return pushNews(without, { category: 'Mercado', title: `${offer.clubName} encerra a conversa`, body: 'O pedido passou do que o clube queria pagar.' });
+  const chance = getSoloNegotiation(state, offer);
+  if (roll > chance.better + chance.same) {
+    return withReceipt(state, pushNews(without, { category: 'Mercado', title: `${name} encerra a conversa`, body: 'O pedido passou do que o clube queria pagar.' }), {
+      kind: 'NEGOCIOU_PERDEU', name, odds: chance.lose,
+    });
   }
-  const better = roll < leverage;
-  const upgraded: SoloOffer = better ? {
-    ...offer, negotiated: true, salaryK: Math.round(offer.salaryK * 12) / 10, signingBonus: Math.round(offer.signingBonus * 1.3),
-    rolePromise: offer.rolePromise === 'RESERVA' ? 'ROTACAO' : offer.rolePromise,
-  } : { ...offer, negotiated: true };
-  return pushNews({ ...state, offers: state.offers.map((o) => (o.id === offerId ? upgraded : o)) }, {
-    category: 'Mercado', title: better ? `${offer.clubName} melhora a proposta` : `${offer.clubName} mantém a proposta`,
+  const better = roll < chance.better;
+  const terms = { ...offer, ...(better ? { salaryK: chance.salaryK, signingBonus: chance.signingBonus, rolePromise: chance.rolePromise } : {}) };
+  const upgraded: SoloOffer = { ...terms, negotiated: true, pitch: soloOfferPitch(terms) };
+  const next = pushNews({ ...state, offers: state.offers.map((o) => (o.id === offerId ? upgraded : o)) }, {
+    category: 'Mercado', title: better ? `${name} melhora a proposta` : `${name} mantém a proposta`,
     body: better ? `Agora são US$ ${(upgraded.salaryK * 1000).toLocaleString('pt-BR')} por mês.` : 'É pegar ou largar.',
+  });
+  return withReceipt(state, next, !better ? { kind: 'NEGOCIOU_IGUAL', name, odds: chance.same } : {
+    kind: 'NEGOCIOU_MELHOR', name, odds: chance.better,
+    rows: [
+      { gauge: 'OFERTA_SALARIO', from: Math.round(offer.salaryK * 1000), to: Math.round(upgraded.salaryK * 1000) },
+      ...(upgraded.signingBonus === offer.signingBonus ? [] : [{ gauge: 'OFERTA_LUVAS' as const, from: offer.signingBonus, to: upgraded.signingBonus }]),
+    ],
+    ...(upgraded.rolePromise === offer.rolePromise ? {} : { notes: [{ code: 'FUNCAO' as const, name: upgraded.rolePromise }] }),
   });
 }
 
@@ -559,12 +641,26 @@ export function getSoloFixture(state: SoloCareerState): SoloFixture | null {
 
 export const hasPlayedSoloWeek = (state: SoloCareerState) => state.lastMatchAbsWeek === soloAbsWeek(state);
 
-/** Força em jogo: atributos com perks, humor, cansaço e o estudo de demo da semana. */
-function matchSkill(state: SoloCareerState): number {
-  const { player } = state;
-  return getSoloOverall(player) + (player.morale - 70) * 0.05 - Math.max(0, player.fatigue - 40) * 0.06
-    + (state.weekActions.includes('ESTUDO_DEMO') ? 1.5 : 0) + pressureMoraleShift(state.immersion.phone) * 0.1;
+export interface SoloForm {
+  /** Força em jogo, na escala de overall. */
+  total: number;
+  parts: { key: 'OVR' | 'MORAL' | 'FADIGA' | 'ESTUDO' | 'CELULAR'; value: number }[];
 }
+
+/** Com que força o jogador entra hoje: atributos com perks, humor, cansaço, o estudo de demo da semana e a pressão do celular. */
+export function getSoloForm(state: SoloCareerState): SoloForm {
+  const { player } = state;
+  const parts: SoloForm['parts'] = [
+    { key: 'OVR', value: getSoloOverall(player) },
+    { key: 'MORAL', value: (player.morale - 70) * 0.05 },
+    { key: 'FADIGA', value: -Math.max(0, player.fatigue - 40) * 0.06 },
+    { key: 'ESTUDO', value: state.weekActions.includes('ESTUDO_DEMO') ? 1.5 : 0 },
+    { key: 'CELULAR', value: pressureMoraleShift(state.immersion.phone) * 0.1 },
+  ];
+  return { total: parts.reduce((s, p) => s + p.value, 0), parts };
+}
+
+const matchSkill = (state: SoloCareerState): number => getSoloForm(state).total;
 
 interface Lineups {
   user: LineupUnit[];
@@ -709,17 +805,34 @@ function applySoloResult(state: SoloCareerState, fixture: SoloFixture, line: Sol
   if (fixture.kind === 'MIX') next = { ...next, elo: Math.max(800, Math.round(state.elo + (won ? 60 : -45) + clamp((line.rating - 1) * 90, -30, 55))) };
 
   const stageHype = official ? { 1: 2, 2: 1, 3: 0 }[fixture.tier] : 0;
-  next = applyEffects(next, {
-    coachTrust: performance * 0.8 + (won ? 2 : -1), chemistry: won ? 3 : -1,
-    hype: (line.rating >= 1.25 ? 2 + stageHype : line.rating < 0.8 ? -2 : 0) + (trophy ? 6 + stageHype * 3 : 0) + (won ? stageHype : 0),
-    morale: (won ? 4 : -5) + performance * 0.4, fatigue: fixture.lan ? 13 : 9,
-    followers: audienceGain(state, official ? 120 * (4 - fixture.tier) ** 2 : 12, 0.025 * (1 + stageHype)) * Math.max(0.2, line.rating),
+  // Uma parcela por causa, para o recibo dizer o que veio do placar, do rating e do campeonato.
+  const parts: [cause: Omit<SoloReceiptCause, 'rows'>, effects: SoloEffects][] = [
+    [{ key: 'JOGO' }, { fatigue: fixture.lan ? 13 : 9, xp: 60 + (official ? 40 * (4 - fixture.tier) : 0) }],
+    [{ key: won ? 'VITORIA' : 'DERROTA' }, { coachTrust: won ? 2 : -1, chemistry: won ? 3 : -1, morale: won ? 4 : -5, hype: won ? stageHype : 0, xp: won ? 50 : 0 }],
+    [{ key: 'RATING', value: line.rating }, {
+      coachTrust: performance * 0.8, morale: performance * 0.4, hype: line.rating >= 1.25 ? 2 + stageHype : line.rating < 0.8 ? -2 : 0,
+      followers: audienceGain(state, official ? 120 * (4 - fixture.tier) ** 2 : 12, 0.025 * (1 + stageHype)) * Math.max(0.2, line.rating),
+      xp: Math.round(line.rating * 80),
+    }],
     // A parte do jogador na premiação.
-    wealth: official ? fixture.prizePoolK * 1000 * (trophy ? 0.05 : won ? 0.012 : 0.003) : won ? 25 : 0,
-    xp: Math.round(60 + line.rating * 80 + (won ? 50 : 0) + (official ? 40 * (4 - fixture.tier) : 0) + (trophy ? 150 : 0)),
-  });
+    [{ key: 'PREMIACAO' }, { wealth: official ? fixture.prizePoolK * 1000 * (trophy ? 0.05 : won ? 0.012 : 0.003) : won ? 25 : 0 }],
+    ...(trophy ? [[{ key: 'TITULO' }, { hype: 6 + stageHype * 3, xp: 150 }] as [Omit<SoloReceiptCause, 'rows'>, SoloEffects]] : []),
+  ];
+  const causes: SoloReceiptCause[] = [];
+  const before = beforeMoments(state, line.moments);
+  // ELO do mix e ranking do clube já andaram junto com o placar.
+  const board = rowsBetween(state, next).filter((r) => r.gauge === 'ELO' || r.gauge === 'RANKING');
+  if (line.moments.length) causes.push({ key: 'MOMENTOS', value: line.moments.filter((m) => m.success).length, of: line.moments.length, rows: rowsBetween(before, state) });
+  for (const [cause, effects] of parts) {
+    const after = applyEffects(next, effects);
+    const rows = [...rowsBetween(next, after), ...(cause.key === 'VITORIA' || cause.key === 'DERROTA' ? board : [])];
+    if (rows.length) causes.push({ ...cause, rows });
+    next = after;
+  }
   // Jogar ensina um pouco de tudo.
-  next = { ...next, player: grow(next.player, next.player.attributes.map((_, i): [number, number] => [i, 0.2])) };
+  const learned = grow(next.player, next.player.attributes.map((_, i): [number, number] => [i, 0.2]), state.player.fatigue);
+  causes.push({ key: 'APRENDIZADO', value: Math.max(0, soloSkillLevels(learned)[0] - soloSkillLevels(next.player)[0]), rows: rowsBetween(next, { ...next, player: learned }, true) });
+  next = { ...next, player: learned };
   if (trophy) {
     const points = trophyPointsFor({ tier: fixture.tier, kind: fixture.tournamentKind, lan: fixture.lan });
     next = addAward(
@@ -731,9 +844,19 @@ function applySoloResult(state: SoloCareerState, fixture: SoloFixture, line: Sol
     category: 'Circuito',
     title: trophy ? `CAMPEÃO! ${state.player.nick} levanta o troféu: ${fixture.tournamentName}`
       : `${won ? 'Vitória' : 'Derrota'} por ${line.scoreUser}–${line.scoreOpponent} contra ${fixture.opponentName}`,
-    body: `${fixture.stageLabel}, ${mapDisplayName(line.mapId)}. ${line.kills}–${line.deaths}, rating ${line.rating.toFixed(2)}${line.mvp ? ', o melhor em campo' : ''}.`,
+    body: `${fixture.stageLabel}, ${mapDisplayName(line.mapId)}. ${line.kills}–${line.deaths}, rating ${decimalText(line.rating)}${line.mvp ? ', o melhor em campo' : ''}.`,
   });
-  return checkMilestones(signSponsors(next));
+  next = checkMilestones(signSponsors(next));
+  return withReceipt(state, next, { kind: 'PARTIDA', name: fixture.opponentName, matchId: record.id, causes, rows: rowsBetween(before, next, true) });
+}
+
+/** O save como estava antes dos momentos-chave, que já mexeram em coach, hype e XP durante o jogo. */
+function beforeMoments(state: SoloCareerState, moments: SoloMatchRecord['moments']): SoloCareerState {
+  const sum = (of: (m: SoloMatchRecord['moments'][number]) => number) => moments.reduce((s, m) => s + of(m), 0);
+  return {
+    ...state, coachTrust: pct(state.coachTrust - sum((m) => m.coachTrustDelta)), mediaHype: pct(state.mediaHype - sum((m) => m.hypeDelta)),
+    xp: state.xp - sum((m) => m.xp),
+  };
 }
 
 /**
@@ -850,7 +973,7 @@ function closeMonth(state: SoloCareerState): SoloCareerState {
 /** Academia que confia sobe o jogador para o elenco principal. */
 function promoteFromAcademy(state: SoloCareerState): SoloCareerState {
   const { contract } = state;
-  if (contract?.rolePromise !== 'ACADEMIA' || state.coachTrust < 62) return state;
+  if (contract?.rolePromise !== 'ACADEMIA' || state.coachTrust < ACADEMY_TRUST) return state;
   const club = getSoloClub(state)!;
   return checkMilestones(pushNews(
     {
@@ -897,7 +1020,7 @@ function closeSeason(state: SoloCareerState): SoloCareerState {
     next = applyEffects(next, { hype: 30 - user.rank, xp: 400 + (21 - user.rank) * 40, followers: (21 - user.rank) * 4000 });
     next = pushNews(next, {
       category: 'Circuito', title: `HLTV Top 20: ${state.player.nick} é o #${user.rank} do mundo`,
-      body: `Rating ${user.rating.toFixed(2)} na temporada ${state.season}.`,
+      body: `Rating ${decimalText(user.rating)} na temporada ${state.season}.`,
     });
   }
   const player = { ...next.player, age: next.player.age + 1 };
@@ -920,12 +1043,14 @@ export function advanceSoloWeek(state: SoloCareerState): SoloCareerState {
   if (state.liveMatch && !state.liveMatch.finished) return state;
   let next = state.liveMatch ? finishSoloMatch(state, state.liveMatch) : state;
   next = simulateSoloMatch({ ...next, liveMatch: null });
+  // A partida já tem o próprio recibo: o da semana conta o que veio depois dela.
+  const played = next;
   next = advanceRace(next);
   next = simulateCircuit(next);
   next = sendInvite(advanceNemesis(next));
-  const income = (next.contract?.salaryK ?? 0) * (1000 / WEEKS_PER_MONTH)
-    + SOLO_SPONSORS.reduce((s, sponsor) => s + (next.sponsors.includes(sponsor.id) ? sponsor.weeklyIncome : 0), 0);
-  next = applyEffects(next, { wealth: income, fatigue: -9, hype: next.mediaHype > 60 ? -3 : next.mediaHype > 20 ? -1 : 0 });
+  const salary = (next.contract?.salaryK ?? 0) * (1000 / WEEKS_PER_MONTH);
+  const sponsored = SOLO_SPONSORS.reduce((s, sponsor) => s + (next.sponsors.includes(sponsor.id) ? sponsor.weeklyIncome : 0), 0);
+  next = applyEffects(next, { wealth: salary + sponsored, fatigue: -9, hype: next.mediaHype > 60 ? -3 : next.mediaHype > 20 ? -1 : 0 });
   next = promoteFromAcademy(next);
   next = next.week >= SEASON_WEEKS ? closeSeason(next) : { ...next, week: next.week + 1 };
   next = { ...next, weekActions: [], offers: next.offers.filter((o) => o.expiresAbsWeek >= soloAbsWeek(next)) };
@@ -938,5 +1063,11 @@ export function advanceSoloWeek(state: SoloCareerState): SoloCareerState {
     next = { ...next, majorName: major.name, seasonStats: { ...next.seasonStats, ...reset }, race: next.race.map((r) => ({ ...r, ...reset })) };
   }
   next = rollLifeEvent(scoutOffers(next));
-  return checkMilestones(advanceSoloWorld(next, state.season, radarFacts(next), getSoloFixture(next)?.opponentId ?? null));
+  next = checkMilestones(advanceSoloWorld(next, state.season, radarFacts(next), getSoloFixture(next)?.opponentId ?? null));
+  const notes: SoloReceiptNote[] = [
+    ...(salary ? [{ code: 'SALARIO' as const, value: Math.round(salary) }] : []),
+    ...(sponsored ? [{ code: 'PATROCINIOS' as const, value: sponsored }] : []),
+    ...played.offers.filter((o) => !next.offers.some((n) => n.id === o.id)).map((o) => ({ code: 'VENCEU' as const, name: o.clubName })),
+  ];
+  return withReceipt(played, next, { kind: 'SEMANA', notes });
 }

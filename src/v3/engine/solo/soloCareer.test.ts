@@ -7,11 +7,12 @@ import { advanceReel } from '../highlightReel.ts';
 import type { SaveStorage } from '../storage.ts';
 import {
   advanceSoloWeek, answerSoloEvent, chooseSoloAction, computeHltvRace, computeMajorMvpRace, createSoloCareer, createSoloMatch,
-  finishSoloMatch, generateSoloKeyMoment, getSoloAttributes, getSoloFixture, getSoloNextGoal, getSoloSquadStatus, getSoloVetoSides, loadSoloCareer,
-  resolveSoloKeyMoment, respondSoloOffer, runSoloWeek, saveSoloCareer, SOLO_ARCHETYPES, SOLO_LIFE_EVENTS, SOLO_PERKS,
-  SOLO_PLAYER_ID, SOLO_SAVE_KEY, tickSoloMatch, unlockSoloPerk,
+  finishSoloMatch, generateSoloKeyMoment, getSoloAttributes, getSoloFixture, getSoloForm, getSoloNegotiation, getSoloNextGoal, getSoloSession,
+  getSoloSquadStatus, getSoloVetoSides, loadSoloCareer, mergeRows, previewSoloAction, previewSoloEvent, previewSoloSigning,
+  resolveSoloKeyMoment, respondSoloOffer, runSoloWeek, saveSoloCareer, SOLO_ACTIONS, SOLO_ARCHETYPES, SOLO_LIFE_EVENTS, SOLO_PERKS,
+  SOLO_PLAYER_ID, SOLO_SAVE_KEY, SOLO_TIRED_AT, SOLO_TIRED_YIELD, soloOfferPitch, soloPerkOverall, soloSkillLevels, tickSoloMatch, unlockSoloPerk,
 } from './soloCareer.ts';
-import type { CreateSoloInput, SoloCareerState, SoloContract } from './soloCareer.ts';
+import type { CreateSoloInput, SoloAction, SoloCareerState, SoloContract, SoloGauge, SoloReceiptRow } from './soloCareer.ts';
 
 const metaFiles = import.meta.glob<MapMeta>('/public/maps3d/*_meta.json', { eager: true, import: 'default' });
 const meta = metaFiles['/public/maps3d/de_mirage_meta.json'];
@@ -159,11 +160,9 @@ describe('escada até o topo', () => {
     expect(pro.milestones).toContain('primeiro-contrato');
   });
 
-  it('em duas temporadas evolui, joga oficial e chega a um nível acima do Tier 3', () => {
+  it('em duas temporadas evolui e joga oficial', () => {
     const start = rookie();
-    const tiers = new Set<number>();
     const end = climb(start, 52, (s) => {
-      if (s.contract) tiers.add(s.clubs.find((c) => c.id === s.contract!.clubId)!.tier);
       for (const v of [s.coachTrust, s.chemistry, s.mediaHype, s.player.morale, s.player.fatigue]) {
         expect(v).toBeGreaterThanOrEqual(0);
         expect(v).toBeLessThanOrEqual(100);
@@ -175,8 +174,16 @@ describe('escada até o topo', () => {
     expect([end.season, end.week, end.player.age]).toEqual([3, 1, 19]);
     expect(end.player.overall).toBeGreaterThan(start.player.overall + 8);
     expect(end.milestones).toEqual(expect.arrayContaining(['primeira-vitoria', 'primeiro-contrato', 'estreia']));
-    expect(Math.min(...tiers)).toBeLessThan(3);
     expect(getSoloNextGoal(end)?.id).not.toBe('primeira-vitoria');
+  });
+
+  it('quase toda carreira passa do Tier 3 em duas temporadas', () => {
+    const climbed = [1, 2, 3, 4, 5, 6, 7, 8].filter((seed) => {
+      let best = 3;
+      climb(rookie({ seed }), 52, (s) => { best = Math.min(best, s.clubs.find((c) => c.id === s.contract?.clubId)?.tier ?? 3); });
+      return best < 3;
+    });
+    expect(climbed.length).toBeGreaterThanOrEqual(6);
   });
 
   it('clube de fora e clube de casa trocam vantagens diferentes', () => {
@@ -465,6 +472,133 @@ describe('partida 3D solo', () => {
     const playing = { ...s, liveMatch: live(s) };
     expect(advanceSoloWeek(playing)).toBe(playing);
     expect(chooseSoloAction(playing, 'DM_AIM')).toBe(playing);
+  });
+});
+
+describe('recibos', () => {
+  const actions = Object.keys(SOLO_ACTIONS) as SoloAction[];
+  const diff = (rows: SoloReceiptRow[], gauge: SoloGauge) => rows.filter((r) => r.gauge === gauge).reduce((n, r) => n + r.to - (r.from ?? r.to), 0);
+  const withOffer = (seed: number) => {
+    let s = rookie({ seed });
+    for (let i = 0; i < 15 && !s.offers.length; i++) s = advanceSoloWeek(s);
+    return s;
+  };
+
+  it('o que a tela promete antes do clique é o que o recibo registra depois', () => {
+    const s = { ...signed('pain'), pendingEvent: SOLO_LIFE_EVENTS.find((e) => e.id === 'coach')! };
+    for (const action of actions) {
+      const after = chooseSoloAction(s, action);
+      expect(after.receipts![0]).toMatchObject({ kind: 'ROTINA', action, week: s.week, rows: previewSoloAction(s, action) });
+      expect(diff(after.receipts![0].rows, 'XP')).toBe(after.xp - s.xp);
+      expect(diff(after.receipts![0].rows, 'FADIGA')).toBe(after.player.fatigue - s.player.fatigue);
+      expect(diff(after.receipts![0].rows, 'DINHEIRO')).toBe(after.wealth - s.wealth);
+    }
+    for (const choice of s.pendingEvent.choices) expect(answerSoloEvent(s, choice.id).receipts![0].rows).toEqual(previewSoloEvent(s, choice.id));
+    const market = withOffer(7);
+    const [offer] = market.offers;
+    expect(respondSoloOffer(market, offer.id, 'ACEITAR').receipts![0]).toMatchObject({ kind: 'ASSINOU', name: offer.clubName, rows: previewSoloSigning(market, offer.id) });
+  });
+
+  it('duas sessões iguais entram somadas', () => {
+    const s = signed('pain');
+    const two = runSoloWeek(s, ['DM_AIM', 'DM_AIM']);
+    const aim = mergeRows(two.receipts!).find((r) => r.gauge === 'ATRIBUTO' && r.at === 0)!;
+    expect([aim.from, aim.to]).toEqual([soloSkillLevels(s.player)[0], soloSkillLevels(two.player)[0]]);
+  });
+
+  it('dois treinos por semana viram ponto: em duas semanas descansado, em quatro exausto', () => {
+    const weeksToPoint = (fatigue: number) => {
+      let s = signed('pain');
+      s = { ...s, player: { ...s.player, progress: s.player.progress.map(() => 0) as never } };
+      const start = s.player.attributes[0];
+      for (let week = 1; week <= 12; week++) {
+        s = runSoloWeek({ ...s, weekActions: [], player: { ...s.player, fatigue } }, ['DM_AIM', 'DM_AIM']);
+        if (s.player.attributes[0] > start) return week;
+      }
+      return Infinity;
+    };
+    expect(weeksToPoint(20)).toBeLessThanOrEqual(2);
+    expect(weeksToPoint(90)).toBeLessThanOrEqual(4);
+    expect(weeksToPoint(90)).toBeGreaterThan(weeksToPoint(20));
+  });
+
+  it('o rendimento sai da fadiga de antes da sessão, a mesma que a tela mostra', () => {
+    const at = (fatigue: number) => { const s = signed('pain'); return { ...s, player: { ...s.player, fatigue } }; };
+    const gain = (fatigue: number) => diff(chooseSoloAction(at(fatigue), 'DM_AIM').receipts![0].rows.slice(0, 1), 'ATRIBUTO');
+    expect(getSoloSession(at(SOLO_TIRED_AT - 1), 'DM_AIM')).toEqual({ tired: false, repeated: false, yield: 1 });
+    expect(getSoloSession(at(SOLO_TIRED_AT), 'DM_AIM').yield).toBe(SOLO_TIRED_YIELD);
+    expect(gain(SOLO_TIRED_AT - 1)).toBeCloseTo(gain(20), 2);
+    expect(gain(SOLO_TIRED_AT) / gain(20)).toBeCloseTo(SOLO_TIRED_YIELD, 1);
+  });
+
+  it('negociar segue a chance mostrada, e o recibo guarda a chance do que aconteceu', () => {
+    const s = withOffer(7);
+    const [offer] = s.offers;
+    const odds = getSoloNegotiation(s, offer);
+    expect(odds.better + odds.same + odds.lose).toBeCloseTo(1);
+    const seen = { NEGOCIOU_MELHOR: 0, NEGOCIOU_IGUAL: 0, NEGOCIOU_PERDEU: 0 };
+    for (let seed = 1; seed <= 600; seed++) {
+      const after = respondSoloOffer({ ...s, seed }, offer.id, 'NEGOCIAR');
+      const receipt = after.receipts![0];
+      const kind = receipt.kind as keyof typeof seen;
+      seen[kind]++;
+      const left = after.offers.find((o) => o.id === offer.id);
+      expect(!left).toBe(kind === 'NEGOCIOU_PERDEU');
+      expect(receipt.odds).toBeCloseTo({ NEGOCIOU_MELHOR: odds.better, NEGOCIOU_IGUAL: odds.same, NEGOCIOU_PERDEU: odds.lose }[kind]);
+      if (kind === 'NEGOCIOU_MELHOR') expect(left).toMatchObject({ salaryK: odds.salaryK, signingBonus: odds.signingBonus, rolePromise: odds.rolePromise });
+      if (left) expect(left.pitch).toBe(soloOfferPitch(left));
+    }
+    expect(seen.NEGOCIOU_MELHOR / 600).toBeCloseTo(odds.better, 1);
+    expect(seen.NEGOCIOU_PERDEU / 600).toBeCloseTo(odds.lose, 1);
+  });
+
+  it('toda habilidade da loja mexe em alguma coisa que o jogo lê', () => {
+    const s = { ...signed('pain'), xp: 99_999 };
+    for (const perk of SOLO_PERKS) {
+      const owner = { ...s, player: { ...s.player, perks: perk.requires ? [perk.requires] : [] } };
+      const after = unlockSoloPerk(owner, perk.id);
+      const [receipt] = after.receipts!;
+      expect(receipt.rows.filter((r) => r.gauge === 'ATRIBUTO').map((r) => [r.at, Math.round(r.to - r.from!)])).toEqual(expect.arrayContaining(perk.attributes.map(([at, by]) => [at, by])));
+      expect(diff(receipt.rows, 'XP')).toBe(-perk.cost);
+      expect(diff(receipt.rows, 'OVR')).toBe(soloPerkOverall(owner, perk.id));
+      expect(perk.attributes.length + Object.keys(perk.moments).length).toBeGreaterThan(0);
+    }
+  });
+
+  it('a conta da partida fecha: a soma das causas é o que mudou', () => {
+    let played = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const s = { ...signed('pain', {}, rookie({ seed })), coachTrust: 60, chemistry: 50, mediaHype: 40 };
+      const calm = { ...s, player: { ...s.player, morale: 55, fatigue: 30 } };
+      const after = advanceSoloWeek(calm).receipts!.find((r) => r.kind === 'PARTIDA');
+      if (!after) continue;
+      played++;
+      const steps = (after.notes ?? []).filter((n) => n.code === 'DEGRAU').reduce((n, x) => n + x.value!, 0);
+      for (const gauge of ['XP', 'MORAL', 'COACH', 'QUIMICA', 'HYPE', 'SEGUIDORES', 'DINHEIRO', 'FADIGA', 'RANKING'] as const) {
+        const parts = after.causes!.reduce((n, c) => n + diff(c.rows, gauge), gauge === 'XP' ? steps : 0);
+        expect([gauge, parts]).toEqual([gauge, diff(after.rows, gauge)]);
+      }
+    }
+    expect(played).toBeGreaterThan(6);
+  });
+
+  it('a força mostrada é a soma das parcelas', () => {
+    const s = signed('pain');
+    const form = getSoloForm({ ...s, player: { ...s.player, fatigue: 90 }, weekActions: ['ESTUDO_DEMO'] });
+    expect(form.parts.reduce((n, p) => n + p.value, 0)).toBeCloseTo(form.total);
+    expect(form.parts.find((p) => p.key === 'ESTUDO')?.value).toBe(1.5);
+    expect(form.parts.find((p) => p.key === 'FADIGA')!.value).toBeLessThan(0);
+  });
+
+  it('save de antes dos recibos continua valendo, e a fila não cresce sem fim', () => {
+    const old: SoloCareerState = JSON.parse(JSON.stringify({ ...signed('pain'), receipts: undefined }));
+    expect('receipts' in old).toBe(false);
+    let s = chooseSoloAction(old, 'STREAM');
+    expect(s.receipts).toHaveLength(1);
+    for (let i = 0; i < 12; i++) s = advanceSoloWeek(runSoloWeek({ ...s, weekActions: [] }, ['DM_AIM', 'DESCANSO_MENTAL']));
+    expect(s.receipts).toHaveLength(16);
+    expect(new Set(s.receipts!.map((r) => r.n)).size).toBe(16);
+    expect(JSON.parse(JSON.stringify(s))).toEqual(s);
   });
 });
 

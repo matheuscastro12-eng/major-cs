@@ -1,0 +1,38 @@
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { career } from "../../../engine/career/depth/testKit";
+import * as F from "../../../engine/career/fmCareer";
+import { getLocale, setLocale, t } from "../../../i18n";
+import { LockerRoomPanel } from "../Depth";
+import { choiceText } from "./storyText";
+
+/** O que a conversa pôs no save. */
+const NEW_LISTS = ["bonds", "effects", "arcs", "said", "ratings"];
+const show = (s: F.FmCareerState) => renderToStaticMarkup(<LockerRoomPanel s={s} set={() => {}} />);
+
+describe("vestiário", () => {
+  const before = getLocale();
+  beforeAll(() => setLocale("pt-BR"));
+  afterAll(() => setLocale(before));
+
+  it("a resposta vira conta com prazo, frase guardada e peso em campo", () => {
+    const s = career();
+    const mail = s.inbox.find((m) => m.story?.kind === "CHAMADA")!;
+    expect(show(s)).toContain(t("story.ui.owedNone"));
+    const html = show(F.answerInboxMessage(s, mail.id, "LIVRE"));
+    expect(html).not.toContain(t("story.ui.owedNone"));
+    expect(html).toContain("chamadas do banco por mapa");
+    expect(html).toContain("até a semana");
+    expect(html).toContain(choiceText(mail.story!, "LIVRE", mail.story!.params));
+    expect(html).toContain("O teto é 4%");
+  });
+
+  it("save de antes das conversas abre com o elenco e as contas vazias", () => {
+    const s = career();
+    const old = Object.fromEntries(Object.entries(F.getDepth(s)).filter(([key]) => !NEW_LISTS.includes(key)));
+    const html = show(F.hydrateDepth({ ...s, depth: old as unknown as F.FmCareerState["depth"] }));
+    expect(html).toContain("FalleN");
+    expect(html).toContain(t("story.ui.owedNone"));
+    expect(html).toContain(t("story.ui.saidNone"));
+  });
+});

@@ -3,6 +3,10 @@
 // para a câmera em 1ª pessoa não atravessar parede. Nada disto volta para a simulação.
 import type { MapId, MapMeta } from '../../types.ts';
 import { sightLevel } from '../sight.ts';
+import { loadGi } from './gi.ts';
+import type { Gi } from './gi.ts';
+import type { DressData } from './dressing/format.ts';
+import { loadDress } from './dressing/scene.ts';
 import { registerMapSolids, SolidIndex } from './solids.ts';
 
 /** [x, y do chão, z, folga até a parede]. */
@@ -80,6 +84,10 @@ export interface MapBake {
   solids?: SolidIndex | null;
   /** Planos da malha: parede com uma normal só e material por fachada. */
   shape?: MapShape | null;
+  /** Luz global assada; sem ela vale o volume de `light`. */
+  gi?: Gi | null;
+  /** Portas, caixas, cabos e o resto do cenário modelado; só com `gi`. */
+  dress?: DressData | null;
 }
 
 /** Os arquivos são opcionais: sem eles, a cena usa linha reta, luz uniforme e a malha triângulo a triângulo. */
@@ -95,13 +103,15 @@ export async function loadMapBake(mapId: MapId): Promise<MapBake> {
       return null;
     }
   };
-  const [nav, light, solids, shape] = await Promise.all([
+  const [nav, light, solids, shape, gi, dress] = await Promise.all([
     get(`${base}_nav.json`, (r) => r.json() as Promise<MapNavData>),
     get(`${base}_light.bin`, async (r) => parseLightData(await r.arrayBuffer())),
     get(`${base}_solids.bin`, async (r) => new SolidIndex(registerMapSolids(mapId, await r.arrayBuffer()))),
     get(`${base}_shape.bin`, async (r) => parseMapShape(await r.arrayBuffer())),
+    loadGi(mapId),
+    loadDress(mapId),
   ]);
-  return { nav, light, solids, shape };
+  return { nav, light, solids, shape, gi, dress };
 }
 
 export interface NavPoint {

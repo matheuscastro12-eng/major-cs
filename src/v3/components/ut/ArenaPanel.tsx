@@ -1,4 +1,4 @@
-import { td, t as i18nT, useI18n } from "../../i18n";
+import { td, t as i18nT, useI18n, formatDecimal } from "../../i18n";
 import { useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import { MAP_IDS } from "../../data/maps";
@@ -33,7 +33,7 @@ function PlayerLines({ players }: { players: U.ArenaPlayerLine[] }) {
               {p.kills}/{p.deaths}
             </td>
             <td>{p.clutches}</td>
-            <td>{p.rating.toFixed(2)}</td>
+            <td>{formatDecimal(p.rating, 2)}</td>
           </tr>
         ))}
       </tbody>
@@ -119,7 +119,7 @@ function Tables({ s, run, record }: { s: U.UtState; run: Run; record: (m: Profil
       <div className="split">
         <section>
           <h2>
-            {rival.name} <small>{rival.avgOverall} {td("OVR")}</small>
+            {rival.name} <small>{num(rival.avgOverall)} {td("OVR")}</small>
           </h2>
           <SquadStrip cards={rival.squad} />
           <p>
@@ -458,7 +458,7 @@ export default function ArenaPanel({
             </h2>
             <SquadStrip cards={o.squad.map(cardFromId).filter(c => !!c)} />
             <p>
-              {o.avgOverall} {td("OVR / química")} {o.csChemistry}
+              {num(o.avgOverall)} {td("OVR / química")} {o.csChemistry}
             </p>
             <button
               className="action"

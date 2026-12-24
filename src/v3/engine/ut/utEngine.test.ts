@@ -6,7 +6,7 @@ import { makeRng } from '../../../engine/rng.ts';
 import { findPlan, MAP_IDS, MAP_TACTICAL_PLANS } from '../../data/maps.ts';
 import type { LiveMatchState, MapMeta } from '../../types.ts';
 import {
-  createLiveMatchFromLineups, getOpponentScore, getPlanSite, getUserScore, startNextRound, tickLiveMatch, WEAPONS,
+  applyLiveQuickCall, createLiveMatchFromLineups, getOpponentScore, getPlanSite, getUserScore, startNextRound, tickLiveMatch, WEAPONS,
 } from '../liveMatch.ts';
 import { createProfile, recordMatchToProfile } from '../profile.ts';
 import type { SaveStorage } from '../storage.ts';
@@ -781,12 +781,27 @@ describe('regras do PvP', () => {
     expect(attacker.units.some((u) => u.hasC4)).toBe(true);
   });
 
+  it('a chamada de um lado não chega ao outro, e quem chamou só sabe o efeito no fim do round', () => {
+    let m = start();
+    while (m.roundElapsedSec < 12) m = tickLiveMatch(m, 0.4, metaOf('de_mirage'));
+    m = applyLiveQuickCall(m, 'TR', 'FAKE');
+    const call = m.calls![0];
+    m = { ...m, baitInSec: 3, calls: [{ ...call, foesThen: 2, foesThere: 1, testedAt: 14, fooled: ['x'], noticedAt: 15 }] };
+    const [caller, rival] = m.userSide === 'TR' ? [m, mirrorMatch(m, homeClub)] : [mirrorMatch(m, homeClub), m];
+    const secrets = { planId: null, comms: [] };
+    expect(redactMatch(rival, secrets)).toMatchObject({ calls: [], quickCall: null, hushed: undefined, baitInSec: undefined });
+    expect(redactMatch(caller, secrets).calls).toEqual([{ ...call, foesThen: 0, foesThere: null, testedAt: null, fooled: [], noticedAt: null }]);
+    expect(redactMatch({ ...caller, roundPhase: 'ended' }, secrets).calls![0]).toMatchObject({ foesThen: 2, fooled: ['x'] });
+  });
+
   it('compra: ECO guarda tudo, FORCE gasta, FULL espera o dinheiro', () => {
     const after = playRound(start());
     const poor = { ...after, units: after.units.map((u) => ({ ...u, alive: false, money: 2500 })) };
     const buy = (type: 'ECO' | 'FORCE' | 'FULL') => startNextRound(poor, { buy: { TR: type, CT: type } }).units;
     expect(buy('ECO').every((u) => u.money === 2500 && WEAPONS[u.weapon].price === 0)).toBe(true);
-    expect(buy('FULL').every((u) => u.money === 2500)).toBe(true);
+    // Quem ganhou o round anterior compra o que der; quem perdeu espera a compra cheia.
+    const winner = after.roundLog[0].winnerSide;
+    expect(buy('FULL').every((u) => (u.side === winner ? u.money < 2500 : u.money === 2500))).toBe(true);
     expect(buy('FORCE').every((u) => u.money < 2500)).toBe(true);
     const wealthy = startNextRound({ ...poor, units: poor.units.map((u) => ({ ...u, money: 9000 })) }, { buy: { TR: 'FULL', CT: 'FULL' } });
     expect(wealthy.units.every((u) => WEAPONS[u.weapon].price >= 1700 && u.armor === 'helmet')).toBe(true);

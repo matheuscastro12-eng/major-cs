@@ -12,6 +12,8 @@ export {
   detectLocale,
   formatCurrency,
   formatDate,
+  formatDecimal,
+  formatMoneyK,
   formatNumber,
   formatPercent,
   getLocale,

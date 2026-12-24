@@ -11,6 +11,9 @@ import type { BoardStatus, FmCareerState, FmLedgerCategory, InboxMessage, Legacy
 
 export const MAX_ROSTER = 8;
 
+/** Rótulo no meio da frase: só a inicial desce, e sigla fica como está ("AWP", "VRS"). */
+export const lowerFirst = (text: string) => (/^\p{Lu}(?!\p{Lu})/u.test(text) ? text[0].toLowerCase() + text.slice(1) : text);
+
 export const mean = (values: number[]) => (values.length ? values.reduce((s, v) => s + v, 0) / values.length : 0);
 export const absWeek = (s: Pick<FmCareerState, 'season' | 'week'>) => (s.season - 1) * SEASON_WEEKS + s.week;
 /** Promessas que este jogador já viu quebrar: a palavra seguinte vale menos, e o contrato custa mais. */
@@ -80,7 +83,7 @@ export function book(state: FmCareerState, label: string, amountK: number, categ
 }
 
 export type InboxDraft = Pick<InboxMessage, 'from' | 'senderName' | 'subject' | 'body' | 'choices' | 'playerId'>
-  & Partial<Pick<InboxMessage, 'kind' | 'link' | 'opponentId' | 'mapId' | 'pressId' | 'decisionId'>>;
+  & Partial<Pick<InboxMessage, 'kind' | 'link' | 'opponentId' | 'mapId' | 'pressId' | 'decisionId' | 'story'>>;
 
 const INBOX_LIMIT = 50;
 
@@ -111,7 +114,7 @@ export function completeMilestone(state: FmCareerState, id: BrazilMilestone['id'
   if (!milestone || milestone.completed) return state;
   return pushNews(
     { ...state, brazilMilestones: state.brazilMilestones.map((m) => (m.id === id ? { ...m, completed: true } : m)) },
-    { category: 'Circuito', title: `Jornada Brasil: ${milestone.label.toLowerCase()}`, body: 'Mais um passo do caminho até o Major.' },
+    { category: 'Circuito', title: `Jornada Brasil: ${lowerFirst(milestone.label)}`, body: 'Mais um passo do caminho até o Major.' },
   );
 }
 
@@ -170,21 +173,22 @@ export const ageGrowthFactor = (age: number) => (age <= 19 ? 1.5 : age <= 22 ? 1
 
 export const lineupStrength = (club: RealClub) => mean(startersOf(club).map((p) => p.overall));
 
-/**
- * Força do time do usuário na escala de overall: titulares ajustados por entrosamento, moral, fadiga,
- * funções vagas e preparação.
- */
+/** Força do time do usuário na escala de overall: titulares ajustados por entrosamento, moral, fadiga e funções vagas. */
 export function computeFmTeamRating(state: FmCareerState): number {
+  const { squad, roles, chemistry, morale, fatigue } = teamRatingParts(state);
+  return Math.round(clamp(squad + roles + chemistry + morale + fatigue, 1, 99) * 10) / 10;
+}
+
+/** As parcelas da força do time, em pontos: o quinteto, função sem dono, entrosamento, moral e cansaço. */
+export function teamRatingParts(state: FmCareerState): Record<'squad' | 'roles' | 'chemistry' | 'morale' | 'fatigue', number> {
   const starters = startersOf(getUserClub(state));
-  const missingRoles = PLAYER_ROLES.filter((r) => !starters.some((p) => p.role === r)).length;
-  const { utility, retake, antiEco } = state.weeklyPlan.proficiency;
-  const rating = mean(starters.map((p) => p.overall))
-    + (state.chemistry - 60) * 0.04
-    + (mean(starters.map((p) => p.morale)) - 70) * 0.04
-    - Math.max(0, mean(starters.map((p) => p.fatigue)) - 30) * 0.06
-    + (mean([utility, retake, antiEco]) - 50) * 0.03
-    - missingRoles * 1.5;
-  return Math.round(clamp(rating, 1, 99) * 10) / 10;
+  return {
+    squad: mean(starters.map((p) => p.overall)),
+    roles: PLAYER_ROLES.filter((r) => !starters.some((p) => p.role === r)).length * -1.5,
+    chemistry: (state.chemistry - 60) * 0.04,
+    morale: (mean(starters.map((p) => p.morale)) - 70) * 0.04,
+    fatigue: -Math.max(0, mean(starters.map((p) => p.fatigue)) - 30) * 0.06,
+  };
 }
 
 export const winProbability = (strengthGap: number) => 1 / (1 + Math.exp(-strengthGap / 6));

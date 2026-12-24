@@ -7,6 +7,7 @@ import { dayShort, signed, stakes } from "./fmText";
 import { mapName } from "./fmWeek";
 import type { FmWeek } from "./fmWeek";
 import { nextWindow } from "./overview";
+import { cardName } from "./prepText";
 import { statusText } from "./statusText";
 
 /** Onde o clube está, contra quem joga e o que muda se ganhar. */
@@ -36,7 +37,9 @@ export default function FmTournamentSummary({ s, w }: { s: F.FmCareerState; w: F
     );
   }
   const map = mapName(w.mapId),
-    status = v.status === "UPCOMING" ? "" : statusText(v.status);
+    status = v.status === "UPCOMING" ? "" : statusText(v.status),
+    // O preparo que mais mexeu no jogo, com casos bastantes para dizer alguma coisa.
+    paid = record?.prep?.find((r) => r.total >= F.FEW_CASES);
   return (
     <section className="fm-ov-cup" aria-labelledby="fm-cup-title">
       <div className="fm-match-stage">
@@ -78,6 +81,9 @@ export default function FmTournamentSummary({ s, w }: { s: F.FmCareerState; w: F
             stakes(s)
           )}
         </p>
+        {record && paid && (
+          <a className="fm-cup-paid" href={fmHref("resultado", record.id)}>{t("prep.fired.line", { name: cardName(paid), won: paid.won, total: paid.total })}</a>
+        )}
       </div>
     </section>
   );

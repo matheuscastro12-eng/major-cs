@@ -237,11 +237,36 @@ export function ctHolds(mapId: MapId, zone: Zone): DemoShare[] {
   return spread(mapId, 'CT', getDemoPlaybook(mapId).ct.holds[zone].filter((h) => h.k !== 'TSpawn' && h.share > 0 && nodesOf(mapId).has(h.k)));
 }
 
-/** Sorteia o setup pela frequência real e um callout por CT, sem repetir enquanto a zona tiver opção. */
-export function pickCtSetup(mapId: MapId, buy: DemoBuy, rng: Rng, weigh: (counts: Record<Zone, number>) => number = () => 1): CtSetup {
+type SetupWeight = (counts: Record<Zone, number>) => number;
+/** Os setups que os profissionais usam com aquela compra. */
+const setupsFor = (mapId: MapId, buy: DemoBuy): DemoShare[] => {
   const { setups, setupsByBuy } = getDemoPlaybook(mapId).ct;
   const byBuy = setupsByBuy[buy];
-  const list = byBuy?.length ? byBuy : setups;
+  return byBuy?.length ? byBuy : setups;
+};
+/** Quanto de uma partida se joga com cada compra. */
+const BUY_SHARE: Record<DemoBuy, number> = { gun: 0.63, force: 0.15, eco: 0.13, pistol: 0.09 };
+
+/** Gente em cada zona, de cinco, na média de uma partida, com o peso que o time der a cada setup das demos. */
+export function averageSetup(mapId: MapId, weigh: SetupWeight = () => 1): Record<Zone, number> {
+  const people: Record<Zone, number> = { A: 0, M: 0, B: 0 };
+  for (const [buy, part] of Object.entries(BUY_SHARE) as [DemoBuy, number][]) {
+    const list = setupsFor(mapId, buy).map(({ k, share }) => { const counts = parseSetup(k); return { counts, weight: share * weigh(counts) }; });
+    const total = list.reduce((sum, s) => sum + s.weight, 0);
+    for (const { counts, weight } of list) for (const zone of ZONES) people[zone] += (part * weight * counts[zone]) / total;
+  }
+  return people;
+}
+
+/** Time que deixa uma zona mais leve do que os outros: os setups com um a menos ali saem mais, os com um a mais quase nunca. */
+export function lightOn(mapId: MapId, zone: Zone): SetupWeight {
+  const usual = Math.round(averageSetup(mapId)[zone]);
+  return (counts) => (counts[zone] < usual ? 3 : counts[zone] === usual ? 1 : 0.2);
+}
+
+/** Sorteia o setup pela frequência real e um callout por CT, sem repetir enquanto a zona tiver opção. */
+export function pickCtSetup(mapId: MapId, buy: DemoBuy, rng: Rng, weigh: SetupWeight = () => 1): CtSetup {
+  const list = setupsFor(mapId, buy);
   const label = list[weightedIndex(rng, list.map((s) => s.share * weigh(parseSetup(s.k))))].k;
   const counts = parseSetup(label);
   const holds: CtSetup['holds'] = [];
@@ -305,6 +330,37 @@ export const sampleFirstContact = (mapId: DemoMapId, rng: Rng): number =>
   interpolate(curveOf(getDemoPlaybook(mapId).combat.firstContactSec), 0.05 + 0.9 * rng());
 
 /**
+ * Onde o TR passa o pós-plant nas demos do Major, por bomb: parte do tempo parado em cada callout. Metade da vida longe da
+ * bomba, cruzando a mira das entradas. Os mapas sem demo ficam com a conta de `holdSite`.
+ */
+const POSTPLANT: Partial<Record<MapId, Record<'A' | 'B', readonly (readonly [callout: string, share: number])[]>>> = {
+  de_ancient: {
+    A: [['BombsiteA', 0.53], ['SideHall', 0.17], ['MainHall', 0.14], ['CTSpawn', 0.13]],
+    B: [['BombsiteB', 0.28], ['Alley', 0.22], ['Ramp', 0.2], ['SideEntrance', 0.12], ['TSideUpper', 0.07]],
+  },
+  de_dust2: {
+    A: [['BombsiteA', 0.29], ['ShortStairs', 0.17], ['ExtendedA', 0.09], ['Catwalk', 0.09], ['TopofMid', 0.08], ['LongDoors', 0.06], ['ARamp', 0.04]],
+    B: [['BombsiteB', 0.55], ['Hole', 0.19], ['BDoors', 0.08], ['TRamp', 0.07]],
+  },
+  de_inferno: {
+    A: [['BombsiteA', 0.46], ['Pit', 0.24], ['Middle', 0.16], ['Balcony', 0.12]],
+    B: [['BombsiteB', 0.75], ['Banana', 0.14], ['Ruins', 0.09]],
+  },
+  de_mirage: {
+    A: [['TRamp', 0.39], ['PalaceAlley', 0.27], ['BombsiteA', 0.19], ['House', 0.08]],
+    B: [['BombsiteB', 0.57], ['Truck', 0.18], ['BackAlley', 0.06], ['Catwalk', 0.06], ['Apartments', 0.05]],
+  },
+};
+export const postplantHolds = (mapId: MapId, site: 'A' | 'B') => POSTPLANT[mapId]?.[site] ?? null;
+
+/** Segundo do round em que aquele lado gasta aquela granada, pelas demos do mapa. `u` vai de 0 a 1. */
+export function throwTime(mapId: DemoMapId, side: Side, kind: UtilityId, u: number): number {
+  const q = getDemoPlaybook(mapId).utility.throwTimeSec[`${side === 'TR' ? 't' : 'ct'}:${kind}`];
+  if (!q) return 0;
+  return interpolate([[0, q.p25 * 0.6], [0.25, q.p25], [0.5, q.p50], [0.75, q.p75], [1, q.p75 * 2 - q.p50]], u);
+}
+
+/**
  * Zona de cada callout na régua do minerador (scripts/cs2_demo_zones.py): é com ela que as demos contam onde saiu a
  * primeira briga, e o motor precisa medir igual para acertar a proporção. demoPlaybooks.test.ts confere as duas.
  */
@@ -362,11 +418,21 @@ export function executeUtility(mapId: MapId, site: Bomb): TrUtility[] {
 const TEMPO_LABEL: Record<TrTempo, string> = { fast: 'rápido', mid: 'médio', late: 'lento' };
 const SHAPE_LABEL: Record<TrShape, string> = { grouped: 'agrupado', split: 'split', default: 'default', late: 'saída tardia' };
 
-/** Sorteia bomb, ritmo e forma pelas frequências reais daquela compra. Com fixedSite, o bomb já veio do plano. */
-export function pickTrStrat(mapId: MapId, buy: DemoBuy, rng: Rng, fixedSite?: Bomb, wanted?: TrShape): TrStrat {
+/** Parte dos ataques que os profissionais levam ao A neste mapa. */
+export function demoAttackShare(mapId: MapId): number {
+  const { A, B } = getDemoPlaybook(mapId).tr.plantSite;
+  return A / (A + B);
+}
+
+/**
+ * Sorteia bomb, ritmo e forma pelas frequências reais daquela compra. Com fixedSite, o bomb já veio do plano. `rush` é a
+ * parte das ecos em que este time corre junto.
+ */
+export function pickTrStrat(mapId: MapId, buy: DemoBuy, rng: Rng, fixedSite?: Bomb, wanted?: TrShape, rush?: number): TrStrat {
   const { tr } = getDemoPlaybook(mapId);
   const site = fixedSite ?? pickKey(tr.plantSite, rng);
-  const tempo = pickKey(tr.tempoByBuy[buy] ?? tr.tempoByBuy.gun!, rng);
+  const tempos = tr.tempoByBuy[buy] ?? tr.tempoByBuy.gun!;
+  const tempo = rush === undefined || buy !== 'eco' ? pickKey(tempos, rng) : rng() < rush ? 'fast' : pickKey({ ...tempos, fast: 0 }, rng);
   const usual = pickKey(tr.earlyShapeByBuy[buy] ?? tr.earlyShape, rng);
   // A forma do livro sai em metade dos rounds; no resto o IGL varia como nas demos.
   const shape = wanted && rng() < 0.5 ? wanted : usual;

@@ -10,7 +10,7 @@ import type { TranslationKey } from "../../i18n";
 import type { BuyType, LiveMatchState, TeamStyle, WeaponId } from "../../types";
 import { mapName } from "../career/fmWeek";
 import { STYLE_LABEL, STYLE_NOTE } from "../coachText";
-import { WeaponIcon } from "../CsIcons";
+import { WeaponIcon } from "../GearIcons";
 
 const BUYS: [Exclude<BuyType, never>, WeaponId[], TranslationKey, TranslationKey][] = [
   ["FULL", ["AK-47", "AWP"], tk("freeze.full"), tk("freeze.fullNote")],

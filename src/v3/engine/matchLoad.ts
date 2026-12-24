@@ -1,0 +1,101 @@
+// Carga da partida: em que etapa está, quanto já chegou e se falhou. Quem carrega avisa com `loadStep`, de onde estiver;
+// a tela de carregamento só lê. Há uma partida na tela por vez, então o estado é um só.
+
+/** Na ordem em que a pessoa vê acontecer: o mapa baixa, os dez entram, a luz assenta, o round é simulado. */
+export const LOAD_STEPS = ['map', 'teams', 'light', 'round'] as const;
+export type LoadStep = (typeof LOAD_STEPS)[number];
+/** Parte da espera que cada etapa costuma levar. */
+export const LOAD_SHARE: Record<LoadStep, number> = { map: 0.4, teams: 0.1, light: 0.4, round: 0.1 };
+
+export interface MatchLoad {
+  /** A partida que está abrindo; vazio quando não há nenhuma. */
+  id: string;
+  /** De 0 a 1 em cada etapa. Nunca anda para trás. */
+  parts: Readonly<Record<LoadStep, number>>;
+  /** Peso do que já chegou, em bytes. */
+  bytes: number;
+  failed: boolean;
+  /** Sobe a cada nova tentativa: quem carrega recomeça quando ele muda. */
+  attempt: number;
+  /** A entrada dos times está na frente, e a carga segue por trás dela. */
+  covered: boolean;
+}
+
+const START: MatchLoad = { id: '', parts: { map: 0, teams: 0, light: 0, round: 0 }, bytes: 0, failed: false, attempt: 0, covered: false };
+/** Arquivos que contam no peso, e quanto os de um mapa somam em média. */
+const COUNTED = /\/(maps3d|models|textures)\//;
+const OF_MAP = /\/maps3d\//;
+const MAP_BYTES = 11e6;
+
+let load = START;
+let mapBytes = 0;
+let watch: PerformanceObserver | null = null;
+const listeners = new Set<() => void>();
+const publish = (change: Partial<MatchLoad>): void => {
+  load = { ...load, ...change };
+  for (const tell of listeners) tell();
+};
+
+export const readMatchLoad = (): MatchLoad => load;
+export const onMatchLoad = (tell: () => void): (() => void) => {
+  listeners.add(tell);
+  return () => void listeners.delete(tell);
+};
+
+/** A pessoa pediu para abrir esta partida. */
+export function beginLoad(id: string): void {
+  endLoad();
+  publish({ id });
+  if (typeof PerformanceObserver === 'undefined') return;
+  // O navegador conta o que baixou, sem que cada carregador precise saber desta tela.
+  watch = new PerformanceObserver((list) => {
+    for (const file of list.getEntries() as PerformanceResourceTiming[]) if (COUNTED.test(file.name)) loadBytes(file.encodedBodySize, OF_MAP.test(file.name));
+  });
+  watch.observe({ type: 'resource' });
+}
+
+/** Saiu da partida, abrindo ou aberta. */
+export function endLoad(): void {
+  watch?.disconnect();
+  watch = null;
+  mapBytes = 0;
+  load = START;
+}
+
+/** Uma etapa andou: `part` de 0 a 1, ou terminou, sem `part`. */
+export function loadStep(step: LoadStep, part = 1): void {
+  const to = Math.min(1, part);
+  if (!load.id || !(to > load.parts[step])) return;
+  publish({ parts: { ...load.parts, [step]: to } });
+  if (isReady(load)) watch?.disconnect();
+}
+
+/** Chegaram mais `bytes`. Worker que baixa por conta própria avisa por aqui: o navegador não conta os dele nesta página. */
+export function loadBytes(bytes: number, map = true): void {
+  if (!load.id || !(bytes > 0)) return;
+  publish({ bytes: load.bytes + bytes });
+  if (!map) return;
+  mapBytes += bytes;
+  // O último pedaço é de quem carrega: só ele sabe que o mapa abriu.
+  loadStep('map', Math.min(0.95, mapBytes / MAP_BYTES));
+}
+
+/** Um arquivo que faltou. Com a partida já na tela, quem carrega resolve sozinho. */
+export function loadFailed(): void {
+  if (load.id && !isReady(load)) publish({ failed: true });
+}
+export function retryLoad(): void {
+  mapBytes = 0;
+  publish({ ...START, id: load.id, attempt: load.attempt + 1 });
+}
+/** A entrada dos times cobre a tela de carregamento, ou devolve a vez a ela. */
+export function coverLoad(covered: boolean): void {
+  if (load.id && load.covered !== covered) publish({ covered });
+}
+
+/** A cena está pronta: falta só o round andar. */
+export const isStaged = ({ parts }: MatchLoad): boolean => parts.map === 1 && parts.teams === 1 && parts.light === 1;
+export const isReady = (state: MatchLoad): boolean => isStaged(state) && state.parts.round === 1;
+export const loadedPart = ({ parts }: MatchLoad): number => LOAD_STEPS.reduce((sum, step) => sum + parts[step] * LOAD_SHARE[step], 0);
+/** A primeira etapa que ainda não acabou. */
+export const currentStep = ({ parts }: MatchLoad): LoadStep => LOAD_STEPS.find((step) => parts[step] < 1) ?? 'round';

@@ -464,7 +464,7 @@ describe('os dois bombs', () => {
   it.each(MAP_IDS.filter((id) => id !== 'de_nuke'))('%s: as execuções do A e do B plantam na mesma proporção', (id) => {
     const tries = { A: 0, B: 0 };
     const plants = { A: 0, B: 0 };
-    for (let seed = 0; seed < 12; seed++) {
+    for (let seed = 0; seed < 20; seed++) {
       let m: LiveMatchState = { ...roundOne(id, seed * 613 + 5), userMorale: 70 };
       m = { ...m, units: m.units.map((u) => ({ ...u, skill: 85 })) };
       let site: 'A' | 'B' | null = null;
@@ -476,7 +476,7 @@ describe('os dois bombs', () => {
         if (m.round !== before.round) site = null;
       }
     }
-    // Com 12 partidas, cada bomb tem uns 130 rounds: 12 pontos cobrem o ruído. Antes do ajuste, a Dust2 plantava 42% no A e 72% no B.
+    // Com 20 partidas, cada bomb tem uns 210 rounds: 12 pontos são dois erros e meio. Antes do ajuste, a Dust2 plantava 42% no A e 72% no B.
     expect(Math.abs(plants.A / tries.A - plants.B / tries.B)).toBeLessThan(0.12);
   }, 60_000);
 });

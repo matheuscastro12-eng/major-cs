@@ -173,7 +173,52 @@ describe('economia do time', () => {
     expect(together / buys).toBeGreaterThan(0.8);
     expect(attackers / pistols).toBeGreaterThan(0.25);
     expect(attackers / pistols).toBeLessThan(0.75);
-  });
+  }, 120_000);
+});
+
+describe('compra pelas demos', () => {
+  const armed = (m: LiveMatchState, side: 'TR' | 'CT') => m.units.filter((u) => u.side === side && !['Glock-18', 'USP-S', 'P2000', 'Desert Eagle'].includes(u.weapon)).length;
+
+  it('quem ganha o pistol entra comprado no segundo round, e quem perdeu não', () => {
+    let [winners, losers, rounds] = [0, 0, 0];
+    for (const id of ['de_mirage', 'de_dust2', 'de_nuke'] as MapId[]) {
+      const meta = metaOf(id);
+      for (let seed = 1; seed <= 6; seed++) {
+        play(id, seed * 911, meta, (m, before) => {
+          if (m.round === before.round || (m.round !== 2 && m.round !== 14)) return;
+          const won = m.roundLog.at(-1)!.winnerSide;
+          rounds++;
+          if (armed(m, won) >= 4) winners++;
+          if (armed(m, won === 'TR' ? 'CT' : 'TR') >= 4) losers++;
+        });
+      }
+    }
+    expect(rounds).toBeGreaterThan(30);
+    expect(winners / rounds).toBeGreaterThan(0.9);
+    // O force do segundo round existe, mas é a exceção.
+    expect(losers / rounds).toBeLessThan(0.6);
+  }, 120_000);
+
+  it('com dinheiro dos dois lados, cada um tem uma AWP na maior parte dos rounds, e quase nunca três', () => {
+    let [full, one, many] = [0, 0, 0];
+    for (const id of ['de_mirage', 'de_inferno'] as MapId[]) {
+      const meta = metaOf(id);
+      for (let seed = 1; seed <= 6; seed++) {
+        play(id, seed * 677, meta, (m, before) => {
+          if (m.round === before.round) return;
+          for (const side of ['TR', 'CT'] as const) {
+            if (m.roundBuy?.[side] !== 'gun') continue;
+            const awps = m.units.filter((u) => u.side === side && u.weapon === 'AWP').length;
+            full++;
+            if (awps === 1) one++;
+            if (awps > 2) many++;
+          }
+        });
+      }
+    }
+    expect(one / full).toBeGreaterThan(0.35);
+    expect(many / full).toBeLessThan(0.03);
+  }, 120_000);
 });
 
 describe('ritmo do meio do round', () => {

@@ -1,9 +1,11 @@
 // O que para o relógio, em que ordem, e o que cada resposta faz. Os seletores não mudam estado nem sorteiam.
 import { getActiveTournamentForWeek, SEASON_CALENDAR } from '../../data/tournaments.ts';
-import { acceptSaleOffer, closeSaleOffer, saleBlocker } from './depth/deals.ts';
+import { closeSaleOffer, saleBlocker } from './depth/deals.ts';
 import { makePlayerPromise } from './depth/lockerRoom.ts';
+import { refuseSale, sellPlayer } from './depth/selling.ts';
 import { canScrimAgainst, getWeeklySchedule, pendingBlock, setTrainingBlock, TRAINING_BLOCKS } from './depth/staff.ts';
 import { getDepth } from './depth/state.ts';
+import { openTables } from './depth/table.ts';
 import {
   absDay, addNote, closeDecision, CLOSING_DAY, findDecision, firstDayOf, getDiary, isPending, MATCH_DAY, MORALE_LOW, onCooldown, openDecision, pruneDiary, setCooldown,
   updateDecision, wasShown, wasShownThisWeek, withDiary,
@@ -11,6 +13,7 @@ import {
 import { boardFix, openWorkPlan, reviewPlayerId, reviewTopic, topicMatch } from './review.ts';
 import { absWeek, getUserClub, mean, startersOf, updateUserPlayers } from './shared.ts';
 import { currentFixtureNode } from './competition.ts';
+import { dropGoneStories } from './story/story.ts';
 import type { DecisionRef, FmBestOf, FmCareerState, FmDecision, FmMatchRecord, FmNode, FmWorkday } from './types.ts';
 
 // ─── Contexto do dia ─────────────────────────────────────────────────────────
@@ -100,6 +103,7 @@ function sourceIsOpen(state: FmCareerState, ref: DecisionRef): boolean {
     case 'INTERVIEW': return state.hltv.interviews.some((i) => i.id === ref.sourceId && i.status === 'ABERTA');
     case 'WAR': return getDepth(state).biddingWars.some((w) => w.id === ref.sourceId && w.status === 'ABERTA');
     case 'TRIAL': return getDepth(state).trials.some((t) => t.id === ref.sourceId && t.status === 'CONCLUIDO');
+    case 'TABLE': return openTables(state).some((t) => t.id === ref.sourceId);
     case 'REVIEW': return state.matchHistory[0]?.id === ref.sourceId && state.lastMatchAbsWeek === absWeek(state);
     case 'BOARD': return state.boardroom.ultimatum?.startedAbsWeek === ref.startedAbsWeek;
     case 'CONTRACT': return getUserClub(state).players.some((p) => p.id === ref.playerId && !p.loan && p.contractMonths === 1);
@@ -114,7 +118,7 @@ const isMandatory = (d: FmDecision): boolean => {
   }
 };
 const PRIORITY: Record<DecisionRef['kind'], 3 | 4 | 6> = {
-  SALE: 3, MORALE: 3, DRAW: 4, TRAINING: 4, CONTRACT: 4, WAR: 4, REVIEW: 6, COMMS: 6, PHONE: 6, INTERVIEW: 6, BOARD: 6, TRIAL: 6, MAIL: 6,
+  SALE: 3, MORALE: 3, DRAW: 4, TRAINING: 4, CONTRACT: 4, WAR: 4, TABLE: 4, REVIEW: 6, COMMS: 6, PHONE: 6, INTERVIEW: 6, BOARD: 6, TRIAL: 6, MAIL: 6,
 };
 const byCode = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -214,6 +218,11 @@ export function openCalendarStops(state: FmCareerState): FmCareerState {
       if (!wasShownThisWeek(next, ref)) next = openDecision(next, ref, due);
     }
   }
+  // Último dia de uma conversa aberta: responder, assinar ou deixar esfriar.
+  for (const table of openTables(state).filter((t) => t.kind !== 'VENDA' && t.dueDay === absDay(state))) {
+    const ref: DecisionRef = { kind: 'TABLE', sourceId: table.id };
+    if (!wasShownThisWeek(next, ref)) next = openDecision(next, ref, { dueDay: table.dueDay });
+  }
   if (state.boardroom.ultimatum?.startedAbsWeek === now) {
     const ref: DecisionRef = { kind: 'BOARD', startedAbsWeek: now };
     if (!wasShown(next, ref)) next = openDecision(next, ref);
@@ -235,7 +244,7 @@ const MORALE_GAP_DAYS = 14;
 
 /** Promessa recém-quebrada e ainda sem conversa. */
 const brokenPromise = (state: FmCareerState, playerId: string) => getDepth(state).promises.find((p) =>
-  p.playerId === playerId && p.status === 'QUEBRADA' && (p.closedAbsWeek ?? 0) >= absWeek(state) - 1
+  p.playerId === playerId && p.status === 'QUEBRADA' && !p.arcId && (p.closedAbsWeek ?? 0) >= absWeek(state) - 1
   && !getDiary(state).events.some((e) => e.ref.kind === 'MORALE' && e.ref.promiseId === p.id));
 
 function watchMorale(state: FmCareerState): FmCareerState {
@@ -275,7 +284,7 @@ function watchMorale(state: FmCareerState): FmCareerState {
 export function syncDecisions(state: FmCareerState): FmCareerState {
   if (!state.diary) return state;
   const today = absDay(state);
-  let next = state;
+  let next = dropGoneStories(state);
   for (const d of state.diary.events) {
     if (!isPending(d)) continue;
     if (d.dueDay !== undefined && d.dueDay < today) {
@@ -339,9 +348,9 @@ export function resolveDecision(state: FmCareerState, id: string, choice: Decisi
   if (!getDecisionChoices(state, id).includes(choice)) return same('UNAVAILABLE');
   const done = (next: FmCareerState, resultCode: string): DecisionResult => ({ state: syncDecisions(closeDecision(next, id, resultCode)), resultCode });
   switch (choice) {
-    case 'ACCEPT': return { state: syncDecisions(acceptSaleOffer(state, id)), resultCode: 'SOLD' };
-    case 'DECLINE': return { state: closeSaleOffer(state, id, 'DECLINED'), resultCode: 'DECLINED' };
-    case 'LAPSE': return { state: closeSaleOffer(state, id, 'LAPSED'), resultCode: 'LAPSED' };
+    case 'ACCEPT': return { state: syncDecisions(sellPlayer(state, id)), resultCode: 'SOLD' };
+    case 'DECLINE': return { state: refuseSale(state, id, 'DECLINED'), resultCode: 'DECLINED' };
+    case 'LAPSE': return { state: refuseSale(state, id, 'LAPSED'), resultCode: 'LAPSED' };
     case 'DEFER': return { state: updateDecision(state, id, { status: 'DEFERRED', wakeDay: d.dueDay! }), resultCode: 'DEFERRED' };
     case 'DRILL': case 'REBOARD':
       return d.ref.kind === 'REVIEW' ? done(openWorkPlan(state, d.ref.topic, choice === 'DRILL' ? 'DRILL' : 'BOARD'), choice === 'DRILL' ? 'DRILLED' : 'REBOARDED') : same('UNAVAILABLE');

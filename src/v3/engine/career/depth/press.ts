@@ -1,12 +1,12 @@
 // Coletivas, rivalidades e o painel único de pressão externa.
 import type { RealClub } from '../../../data/realTeams.ts';
 import { VENUE_THEMES } from '../../../data/tournaments.ts';
-import type { Tournament } from '../../../data/tournaments.ts';
-import { clamp, formatMoneyK } from '../../career.ts';
+import type { ArenaPressure, Tournament } from '../../../data/tournaments.ts';
+import { clamp, decimalText, formatMoneyK } from '../../career.ts';
 import { publishArticle, shiftFans } from '../../hltv/hltvEngine.ts';
 import { getBoardReport } from '../board.ts';
 import type { BoardReport } from '../board.ts';
-import { absWeek, getUserClub, mean, pushInbox, shiftBoard, shiftChemistry, startersOf, updateUserPlayers } from '../shared.ts';
+import { absWeek, getUserClub, mean, pushInbox, shiftBoard, shiftChemistry, updateUserPlayers } from '../shared.ts';
 import type { FmCareerState, FmMatchRecord, InboxChoice, SponsorGoal } from '../types.ts';
 import { getPersonalityTraits } from './scouting.ts';
 import { getDepth, pct, withDepth } from './state.ts';
@@ -16,6 +16,11 @@ import type { ClubRivalry, PressAnswer, PressConference, PressRecall, PressTone 
 
 export const CLASSIC_HEAT = 45;
 export const rivalryHeat = (state: FmCareerState, clubId: string) => getDepth(state).clubRivalries[clubId]?.heat ?? 0;
+
+const PRESSURE: readonly ArenaPressure[] = ['BAIXA', 'MEDIA', 'ALTA', 'MAXIMA'];
+/** Clássico aperta a arena um nível acima do que o torneio já tem. */
+export const matchPressure = (state: FmCareerState, clubId: string, base: ArenaPressure): ArenaPressure =>
+  (rivalryHeat(state, clubId) >= CLASSIC_HEAT ? PRESSURE[Math.min(PRESSURE.indexOf(base) + 1, PRESSURE.length - 1)] : base);
 
 /** Esquenta ou esfria. Passar da marca de clássico vira notícia na caixa. */
 export function shiftRivalry(state: FmCareerState, clubId: string, delta: number, reason: string): FmCareerState {
@@ -144,24 +149,29 @@ const TOPIC_QUESTION: Partial<Record<NonNullable<FmMatchRecord['topic']>, (rival
   MAJOR: () => 'É Major. O que pesa mais, a arena ou a camisa?',
 };
 
-/** Coletiva depois da partida, com a pergunta que o jogo pede: primeiro o que o técnico disse antes dele. Uma por resultado. */
-export function sendPressConference(input: FmCareerState, match: FmMatchRecord, tournament: Tournament): FmCareerState {
-  const won = match.result === 'V';
+/** Coletiva depois da partida, quando há o que perguntar: primeiro o que o técnico disse, depois o clássico e o que o jogo teve. */
+export function sendPressConference(input: FmCareerState, last: FmMatchRecord, tournament: Tournament): FmCareerState {
   // O fim de semana tem várias séries: a provocação vale contra quem ela citou, na ordem em que os jogos saíram.
-  const played = input.matchHistory.filter((m) => m.season === match.season && m.week === match.week).reverse();
+  const played = input.matchHistory.filter((m) => m.season === last.season && m.week === last.week).reverse();
   const { state, recall } = played.reduce<ReturnType<typeof settleWord>>((acc, m) => {
     const next = settleWord(acc.state, m.opponentId, m.result === 'V');
     return { state: next.state, recall: next.recall ?? acc.recall };
   }, { state: input });
+  // Antes do clássico já houve coletiva: depois dele, só para cobrar a frase.
+  const spoke = getDepth(state).press.some((p) => p.kind === 'PRE_CLASSICO' && p.season === last.season && p.week === last.week);
+  const classic = recall || spoke ? undefined : played.findLast((m) => rivalryHeat(state, m.opponentId) >= CLASSIC_HEAT);
+  const match = classic ?? last;
+  const won = match.result === 'V';
   const where = tournament.lan ? `em ${VENUE_THEMES[tournament.venue].city}` : 'no servidor';
-  const morale = mean(startersOf(getUserClub(state)).map((p) => p.morale));
-  const streak = state.matchHistory.findIndex((m) => m.result !== match.result);
+  const streak = state.matchHistory.findIndex((m) => m.result !== last.result);
   const run = streak < 0 ? state.matchHistory.length : streak;
-  const hot = rivalryHeat(state, match.opponentId) >= CLASSIC_HEAT;
+  // A sequência vira assunto na semana em que chega a três.
+  const reached = run >= 3 && run - played.length < 3;
   const question = recall ? (recall.kept ? `Você disse “${recall.label}” e cumpriu. O que diz agora?` : `Você disse “${recall.label}” e o placar respondeu. Retira a frase?`)
-    : hot ? (won ? `O clássico é de vocês. Algum recado para ${match.opponentName}?` : `Perder justo para ${match.opponentName}. Como fica o vestiário?`)
-    : (match.topic && TOPIC_QUESTION[match.topic]?.(match.opponentName)) ?? (run >= 3 ? (won ? `São ${run} vitórias seguidas. Até onde vai?` : `São ${run} derrotas seguidas. O cargo está em risco?`)
-      : won ? 'O que fez a diferença hoje?' : morale < 60 ? 'O vestiário está abalado?' : 'Onde o jogo escapou?');
+    : classic ? (won ? `O clássico é de vocês. Algum recado para ${match.opponentName}?` : `Perder justo para ${match.opponentName}. Como fica o vestiário?`)
+    : (match.topic && TOPIC_QUESTION[match.topic]?.(match.opponentName)) ?? (reached && (won ? `São ${run} vitórias seguidas. Até onde vai?` : `São ${run} derrotas seguidas. O cargo está em risco?`));
+  // Jogo sem assunto não abre a sala.
+  if (!question) return state;
   return openPress(state, { kind: 'POS_JOGO', ...(recall && { recall }), question: `${match.scoreUser}–${match.scoreOpponent} ${where}. ${question}` }, won ? 'VITORIA' : 'DERROTA',
     { id: match.opponentId, name: match.opponentName }, tournament.name, won ? `Coletiva: vitória sobre ${match.opponentName}` : `Coletiva: derrota para ${match.opponentName}`);
 }
@@ -232,7 +242,7 @@ export function getSponsorGoalViews(state: FmCareerState): SponsorGoalView[] {
     const weeksLeft = g.status === 'ATIVA' ? Math.max(0, g.deadlineAbsWeek - now + 1) : 0;
     return {
       ...g, progressPct, weeksLeft, atRisk: g.status === 'ATIVA' && weeksLeft <= 4 && progressPct < 70,
-      progressLabel: g.kind === 'TOP_VRS' ? `#${g.progress} de #${g.target}` : g.kind === 'RATING_MEDIO' ? (g.samples ? `${g.progress.toFixed(2)} de ${g.target.toFixed(2)}` : 'Sem partidas ainda') : `${g.progress} de ${g.target}`,
+      progressLabel: g.kind === 'TOP_VRS' ? `#${g.progress} de #${g.target}` : g.kind === 'RATING_MEDIO' ? (g.samples ? `${decimalText(g.progress)} de ${decimalText(g.target)}` : 'Sem partidas ainda') : `${g.progress} de ${g.target}`,
       stakes: `Cumprir paga ${formatMoneyK(g.rewardK)} e +${g.confidenceReward} de confiança. Falhar custa ${g.confidencePenalty}.`,
     };
   });

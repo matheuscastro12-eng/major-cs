@@ -45,10 +45,10 @@ export interface DirectorInput {
   /** Segundos de round na simulação. */
   elapsedSec: number;
   units: readonly DirectorUnit[];
-  /** Disparos novos neste quadro: [atirador, alvo], índices de `units`. */
+  /** Disparos novos neste quadro: [atirador, alvo], índices de `units`; alvo -1 é bala na parede. */
   shots: readonly (readonly [number, number])[];
-  /** Quem está abrindo o ângulo contra quem, antes do primeiro tiro. Índices de `units`. */
-  contacts?: readonly { tr: number; ct: number; in: number }[];
+  /** Quem está abrindo o ângulo contra quem, antes do primeiro tiro. Índices de `units`; `star` é quem vai levar a melhor, quando já se sabe. */
+  contacts?: readonly { tr: number; ct: number; in: number; star?: number }[];
   /** Todos os abates do round, na ordem. O diretor separa os novos. */
   kills: readonly { killerId: string; victimId: string }[];
   /** Onde a C4 está ou vai ser plantada. */
@@ -60,6 +60,8 @@ export interface DirectorInput {
   clutchId: string | null;
   /** Granadas que abriram neste quadro. */
   utility?: readonly Point3[];
+  /** Chamada do banco, ou alguém que caiu nela: `id` novo pede a tela para este jogador. */
+  call?: { id: string; index: number; reason: string } | null;
   xray?: boolean;
   /** Largura sobre altura da tela. */
   aspect?: number;
@@ -177,6 +179,8 @@ export class BroadcastDirector {
   private lastUtility = -99;
   private handsSeen = -1;
   private entrySeen = false;
+  /** Última chamada do banco que já ganhou a tela. */
+  private callSeen = '';
   /** Onde caiu a última granada. */
   private utilityAt: Point3 | null = null;
   /** Segundos recentes de tela de cada um; esvazia devagar quando a câmera sai dele. */
@@ -241,7 +245,7 @@ export class BroadcastDirector {
     }
     for (const [a, b] of input.shots) {
       this.lastShot[a] = this.now;
-      this.lastHit[b] = this.now;
+      if (b >= 0) this.lastHit[b] = this.now;
     }
     if (input.utility?.length) [this.lastUtility, this.utilityAt] = [this.now, input.utility[input.utility.length - 1]];
     input.units.forEach((_, i) => {
@@ -327,6 +331,14 @@ export class BroadcastDirector {
     if (this.age >= ANTICIPATE_SECONDS && !hot(this.focus) && !input.contacts?.some((c) => c.tr === this.focus || c.ct === this.focus)) {
       const peek = this.peeker(input);
       if (peek) return this.cutToPlayer(input, peek.index, peek.reason);
+    }
+
+    // A chamada do banco vira imagem: a tela vai para quem cumpre a ordem. No meio de um tiroteio, espera ele acabar.
+    const { call } = input;
+    if (call && call.id !== this.callSeen && units[call.index]?.alive && !hot(this.focus)) {
+      this.callSeen = call.id;
+      if (this.cutToChase(input, call.index, call.reason) || this.cutToCorner(input, call.index, call.reason)) return;
+      return this.cutToPlayer(input, call.index, call.reason);
     }
 
     // Plant e defuse são o round: a câmera de fora mostra o jogador agachado na bomba, uma vez por tentativa.
@@ -616,7 +628,8 @@ export class BroadcastDirector {
   private peeker({ units, contacts = [] }: DirectorInput): { index: number; reason: string } | null {
     const next = contacts.filter((c) => units[c.tr]?.alive && units[c.ct]?.alive).sort((a, b) => a.in - b.in)[0];
     if (!next) return null;
-    const [index, foe] = (units[next.tr].speed ?? 1) >= (units[next.ct].speed ?? 0) ? [next.tr, next.ct] : [next.ct, next.tr];
+    const lead = next.star ?? ((units[next.tr].speed ?? 1) >= (units[next.ct].speed ?? 0) ? next.tr : next.ct);
+    const [index, foe] = [lead, lead === next.tr ? next.ct : next.tr];
     return { index, reason: `${units[index].nick} abre o ângulo contra ${units[foe].nick}` };
   }
 
@@ -652,7 +665,7 @@ export class BroadcastDirector {
       else add(near * 14, `${u.nick} perto do contato`);
     }
     const contact = input.contacts?.find((c) => c.tr === i || c.ct === i);
-    if (contact) add(30, `${u.nick} abre o ângulo contra ${units[contact.tr === i ? contact.ct : contact.tr]?.nick}`);
+    if (contact) add(contact.star === i ? 40 : 30, `${u.nick} abre o ângulo contra ${units[contact.tr === i ? contact.ct : contact.tr]?.nick}`);
     add(fade(this.lastShot[i], 2.4) * 46, `${u.nick} trocando tiro`);
     add(fade(this.lastHit[i], 2) * 16, `${u.nick} sob fogo`);
     if (input.clutchId === u.id) add(34, `Clutch de ${u.nick}`);

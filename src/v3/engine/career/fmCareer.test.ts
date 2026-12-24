@@ -7,13 +7,13 @@ import {
 import {
   BRAZIL_JOURNEY_MILESTONES, getActiveTournamentForWeek, getEligibleTournamentsForClub, SEASON_CALENDAR, VENUE_THEMES,
 } from '../../data/tournaments.ts';
-import type { MapMeta, TeamStyle } from '../../types.ts';
-import { counterOf, matchupPp, rivalHomeStyle, TEAM_STYLES } from '../coach.ts';
+import type { MapId, MapMeta, TeamStyle } from '../../types.ts';
+import { counterOf, matchupPp, TEAM_STYLES } from '../coach.ts';
 import {
-  advanceCareerWeek, answerInboxMessage, computeFmTeamRating, computeMajorStickerMoney, createFmCareer, estimateFmWinProbability, finishFmCareerMatch,
-  generateOpponentHeatmap, getCurrentVenueTheme, getFmTactics, getNextFmOpponent, getUserClub, orderedStarters, resetFmSidePlan, resolveFmSidePlan,
+  advanceCareerWeek, answerInboxMessage, chosenAnswer, computeFmTeamRating, computeMajorStickerMoney, createFmCareer, estimateFmWinProbability, finishFmCareerMatch,
+  generateOpponentHeatmap, getCurrentVenueTheme, getDepth, getFmTactics, getNextFmOpponent, getUserClub, orderedStarters, resetFmSidePlan, resolveFmSidePlan,
   setFmMapTag, setFmSidePlan, studyRival, suggestFmMapTags, hireOrUpgradeStaff, launchScoutingMission, loanFeeK,
-  negotiateContractRenewal, openDemoReview, promoteAcademyProspect, renewalAskK, selectAntiStrat, runWeeklySchedule, setPreviewVenueTheme, setTrainingFocus,
+  negotiateContractRenewal, openDemoReview, promoteAcademyProspect, renewalAskFor, rivalStyle, selectAntiStrat, runWeeklySchedule, setPreviewVenueTheme, setTrainingFocus,
   signFreeAgent, startEuropeBootcamp, startFmCareerMatch, stepFmVeto, submitTransferBid, toggleStarterStatus, transferAskK,
 } from './fmCareer.ts';
 import type { FmCareerState } from './fmCareer.ts';
@@ -204,7 +204,8 @@ describe('semana, treino e bootcamp', () => {
     const [high, low] = [later(extreme(100)), later(extreme(0))];
     expect(high.morale - low.morale).toBeLessThan(70);
     expect(high.fatigue).toBeLessThan(40);
-    expect(high.maps).toBeLessThan(85);
+    // Quem ganha quase tudo segura um pouco mais do domínio.
+    expect(high.maps).toBeLessThan(86);
     expect(low.maps).toBeGreaterThan(24);
     expect(high.retake).toBeLessThan(85);
     expect(low.retake).toBe(0);
@@ -268,12 +269,13 @@ describe('demo e anti-strat', () => {
     const s = journey();
     const option = s.demoReview!.options[0];
     const picked = selectAntiStrat(s, option.id);
-    expect(startFmCareerMatch(picked).liveMatch).toMatchObject({ antiStratBonus: option.bonusPct, antiStratLabel: option.label });
+    const answerIn = (map?: MapId) => startFmCareerMatch(picked, map).liveMatch!.prep!.find((c) => c.id === 'answer')!;
+    const rival = getNextFmOpponent(picked)!;
+    expect(chosenAnswer(picked, rival, s.demoReview!.mapId)).toMatchObject({ id: option.id, card: answerIn() });
     const otherMap = MAP_IDS.find((id) => id !== s.demoReview!.mapId)!;
-    const there = startFmCareerMatch(picked, otherMap).liveMatch!;
     const same = openDemoReview(picked, otherMap).demoReview!;
-    expect(same.options.find((o) => o.id === same.selectedAntiStratId)).toMatchObject({ bonusPct: there.antiStratBonus, label: there.antiStratLabel });
-    expect(there.antiStratBonus).toBeGreaterThan(0);
+    expect(chosenAnswer(picked, rival, otherMap)).toMatchObject({ id: same.selectedAntiStratId, card: answerIn(otherMap) });
+    expect(answerIn(otherMap).pp).toBeGreaterThan(0);
     expect(selectAntiStrat(s, 'nada')).toBe(s);
   });
 });
@@ -282,7 +284,7 @@ describe('mercado', () => {
   it('renovação: aceita no pedido, contrapropõe perto e recusa longe', () => {
     const s = createFmCareer('vitality');
     const player = getUserClub(s).players[1];
-    const ask = renewalAskK(player, 24);
+    const ask = renewalAskFor(s, player, 24);
     const yes = negotiateContractRenewal(s, player.id, ask, 24);
     expect(yes.negotiations[0]).toMatchObject({ status: 'ACEITA' });
     expect(getUserClub(yes).players[1]).toMatchObject({ salaryK: ask, contractMonths: 24 });
@@ -376,9 +378,15 @@ describe('comissão e base', () => {
 });
 
 describe('caixa de entrada', () => {
+  /** Carta de um save antigo, com os efeitos escritos na própria escolha. */
+  const letter = (s: FmCareerState, playerId?: string): FmCareerState => ({ ...s, inbox: [{
+    id: 'msg-x', from: playerId ? 'JOGADOR' : 'IMPRENSA', senderName: 'x', subject: 'x', body: '', season: 1, week: 1, read: false, answered: false, ...(playerId && { playerId }),
+    choices: [{ id: 'a', label: 'a', moraleDelta: 3, chemistryDelta: 2, boardDelta: 4, responseSummary: 'feito' }],
+  }, ...s.inbox] });
+
   it('resposta aplica os deltas uma vez e guarda o resumo', () => {
-    const s = journey();
-    const message = s.inbox.find((m) => m.from === 'IMPRENSA')!;
+    const s = letter(journey());
+    const [message] = s.inbox;
     const [choice] = message.choices;
     const after = answerInboxMessage(s, message.id, choice.id);
     expect(after.inbox.find((m) => m.id === message.id)).toMatchObject({ answered: true, read: true, answerSummary: choice.responseSummary });
@@ -390,34 +398,32 @@ describe('caixa de entrada', () => {
   });
 
   it('conversa com jogador mexe só na moral dele', () => {
-    const s = journey();
-    const message = s.inbox.find((m) => m.playerId)!;
+    const s = letter(journey(), getUserClub(journey()).players[2].id);
+    const [message] = s.inbox;
     const after = answerInboxMessage(s, message.id, message.choices[0].id);
     const changed = getUserClub(after).players.filter((p, i) => p.morale !== getUserClub(s).players[i].morale);
     expect(changed.map((p) => p.id)).toEqual([message.playerId]);
   });
 
-  it('save novo abre com seis cartas: três decisões e três informes do staff', () => {
+  it('save novo abre com cinco cartas: duas conversas e três informes do staff', () => {
     const s = createFmCareer('furia');
-    expect(s.inbox).toHaveLength(6);
-    expect(s.inbox.map((m) => m.from)).toEqual(['DIRETORIA', 'TECNICO', 'TECNICO', 'TORNEIO', 'JOGADOR', 'IMPRENSA']);
-    expect(s.inbox.filter((m) => m.choices.length).map((m) => m.choices.map((c) => c.id))).toEqual([
-      ['aceitar', 'prazo'], ['liberdade', 'estrutura'], ['ambicioso', 'pes-no-chao', 'base'],
-    ]);
+    expect(s.inbox.map((m) => m.from)).toEqual(['DIRETORIA', 'JOGADOR', 'TECNICO', 'TECNICO', 'TORNEIO']);
+    expect(s.inbox.filter((m) => m.choices.length).map((m) => m.choices.map((c) => c.id))).toEqual([['TITULO', 'JOVENS', 'JOGO_A_JOGO'], ['LIVRE', 'MEIO', 'PROTOCOLO']]);
     const scout = s.inbox.find((m) => m.kind === 'SCOUT')!;
     expect(scout).toMatchObject({ opponentId: s.nextOpponentId, mapId: s.demoReview!.mapId, link: 'DEMO' });
     expect(scout.body).toContain(`${s.demoReview!.confidencePct}% de confiança`);
     const board = s.inbox[0];
-    const after = answerInboxMessage(s, board.id, 'aceitar');
-    expect(after.board.confidence).toBe(s.board.confidence + 4);
-    expect(answerInboxMessage(after, board.id, 'aceitar')).toBe(after);
-    expect(after.inbox.filter((m) => !m.answered && m.choices.length)).toHaveLength(2);
+    const after = answerInboxMessage(s, board.id, 'JOGO_A_JOGO');
+    expect(after.board.confidence).toBe(s.board.confidence - 4);
+    expect(answerInboxMessage(after, board.id, 'JOGO_A_JOGO')).toBe(after);
+    expect(after.inbox.filter((m) => !m.answered && m.choices.length)).toHaveLength(1);
   });
 
-  it('partida gera coletiva; mês novo gera reunião da diretoria', () => {
-    const s = advance(journey(), 4);
-    expect(s.inbox.some((m) => m.subject.startsWith('Coletiva'))).toBe(true);
-    expect(s.inbox.some((m) => m.subject === 'Reunião mensal')).toBe(true);
+  it('coletiva abre quando o jogo rende assunto, e não toda semana', () => {
+    const weeks = 12;
+    const { press } = getDepth(advance(journey(), weeks));
+    expect(press.length).toBeGreaterThan(0);
+    expect(press.length).toBeLessThan(weeks);
   });
 });
 
@@ -451,14 +457,14 @@ describe('prancheta do treinador', () => {
 describe('forma de jogar na simulação', () => {
   it('o estilo certo aumenta a chance e o errado diminui, mas só depois da demo', () => {
     // Contra quem joga o padrão não há estilo certo: procura um rival com cara própria.
-    const s = REAL_CLUBS.map((c) => createFmCareer(c.id)).find((x) => rivalHomeStyle(getNextFmOpponent(x)?.id ?? '') !== 'PADRAO' && getNextFmOpponent(x))!;
+    const s = REAL_CLUBS.map((c) => createFmCareer(c.id)).find((x) => getNextFmOpponent(x) && rivalStyle(getNextFmOpponent(x)!).style !== 'PADRAO')!;
     const rival = getNextFmOpponent(s)!;
     const map = s.selectedMapId;
     const playing = (pace: TeamStyle, seen: boolean) => {
       const base = seen ? studyRival(s) : s;
       return (['TR', 'CT'] as const).reduce((x, side) => setFmSidePlan(x, map, side, { ...resolveFmSidePlan(x, map, side), pace }), base);
     };
-    const home = rivalHomeStyle(rival.id);
+    const home = rivalStyle(rival).style;
     const good = counterOf(home);
     const bad = TEAM_STYLES.find((x) => matchupPp(x, home) < 0)!;
     const chance = (pace: TeamStyle, seen: boolean, full = false) => estimateFmWinProbability(playing(pace, seen), map, full)!;

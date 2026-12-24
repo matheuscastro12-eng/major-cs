@@ -6,6 +6,8 @@ import {
   benchOf, book, brokenPromises, ensureFiveStarters, getUserClub, hiredStaffLevel, MAX_ROSTER, pushInbox, pushNews, rngFor, shiftChemistry,
   staffLevel, startersOf, syncFinances, updateClub, updateUserPlayers, absWeek, mean,
 } from './shared.ts';
+import { askShift, shiftStarterBonds } from './story/effects.ts';
+import { getDepth, withDepth } from './depth/state.ts';
 import type {
   FmCareerState, ScoutingMission, StaffAttributes, StaffMember, StaffRole, TransferNegotiation, TransferOffer,
 } from './types.ts';
@@ -23,7 +25,7 @@ const FROZEN_MESSAGE = 'O conselho congelou o mercado até o fim do ultimato.';
 type Answer = Pick<TransferNegotiation, 'kind' | 'status' | 'offeredK' | 'counterK' | 'message'>;
 
 /** Toda proposta válida vira um registro em negotiations[0], com a resposta e o motivo. */
-function record(state: FmCareerState, player: RealPlayer, club: { id: string; name: string }, answer: Answer): FmCareerState {
+export function recordNegotiation(state: FmCareerState, player: RealPlayer, club: { id: string; name: string }, answer: Answer): FmCareerState {
   const negotiation: TransferNegotiation = {
     id: `neg-${state.nextSerial}`, season: state.season, week: state.week,
     playerId: player.id, playerNick: player.nick, clubId: club.id, clubName: club.name, ...answer,
@@ -40,6 +42,10 @@ export function renewalAskK(player: RealPlayer, months: number, broken = 0): num
   return Math.ceil(askK * (1 + Math.min(broken, 3) * 0.08));
 }
 
+/** O mesmo pedido, com o que há entre ele e o técnico: relação, promessas quebradas e o que as histórias deixaram. */
+export const renewalAskFor = (state: FmCareerState, player: RealPlayer, months: number): number =>
+  Math.max(1, Math.ceil(renewalAskK(player, months, brokenPromises(state, player.id)) * (1 + askShift(state, player.id))));
+
 /**
  * Aceita no pedido, contrapropõe a partir de 80% e recusa abaixo disso, com queda de moral. clauseValueK é quanto as
  * cláusulas valem por mês para o jogador: entra na conta dele, não no salário.
@@ -50,7 +56,7 @@ export function negotiateContractRenewal(
   const club = getUserClub(state);
   const player = club.players.find((p) => p.id === playerId);
   if (!player || player.loan || !validContract(offeredSalaryK, months)) return state;
-  const askK = Math.max(1, renewalAskK(player, months, brokenPromises(state, playerId)) - clauseValueK);
+  const askK = Math.max(1, renewalAskFor(state, player, months) - clauseValueK);
   const answer = (status: Answer['status'], counterK: number | null, message: string): Answer =>
     ({ kind: 'RENOVACAO', status, offeredK: offeredSalaryK, counterK, message });
   if (offeredSalaryK >= askK) {
@@ -59,15 +65,15 @@ export function negotiateContractRenewal(
       buyoutK: marketBuyoutK(p.overall, p.potential, months, offeredSalaryK),
     } : p));
     return pushNews(
-      syncFinances(record(next, player, club, answer('ACEITA', null, `${player.nick} assinou por ${months} meses.`))),
+      syncFinances(recordNegotiation(next, player, club, answer('ACEITA', null, `${player.nick} assinou por ${months} meses.`))),
       { category: 'Equipe', title: `${player.nick} renova`, body: `Vínculo de ${months} meses, ${formatMoneyK(offeredSalaryK)} por mês.` },
     );
   }
   if (offeredSalaryK >= askK * 0.8) {
-    return record(state, player, club, answer('CONTRAPROPOSTA', askK, `${player.nick} quer ${formatMoneyK(askK)} por mês.`));
+    return recordNegotiation(state, player, club, answer('CONTRAPROPOSTA', askK, `${player.nick} quer ${formatMoneyK(askK)} por mês.`));
   }
   const upset = updateUserPlayers(state, (p) => (p.id === player.id ? { ...p, morale: clamp(p.morale - 4, 0, 100) } : p));
-  return record(upset, player, club, answer('RECUSADA', askK, `${player.nick} achou a oferta baixa e encerrou a conversa.`));
+  return recordNegotiation(upset, player, club, answer('RECUSADA', askK, `${player.nick} achou a oferta baixa e encerrou a conversa.`));
 }
 
 function addToRoster(state: FmCareerState, player: RealPlayer): FmCareerState {
@@ -87,14 +93,14 @@ export function signFreeAgent(state: FmCareerState, freeAgentId: string, salaryK
   const reply = (status: Answer['status'], counterK: number | null, message: string) =>
     ({ kind: 'AGENTE_LIVRE', status, offeredK: salaryK, counterK, message }) as const;
   const free = { id: player.clubId, name: 'Agente livre' };
-  if (state.boardroom.ultimatum) return record(state, player, free, reply('RECUSADA', null, FROZEN_MESSAGE));
+  if (state.boardroom.ultimatum) return recordNegotiation(state, player, free, reply('RECUSADA', null, FROZEN_MESSAGE));
   if (club.players.length >= MAX_ROSTER) {
-    return record(state, player, free, reply('RECUSADA', null, `Elenco cheio: o limite é de ${MAX_ROSTER} jogadores.`));
+    return recordNegotiation(state, player, free, reply('RECUSADA', null, `Elenco cheio: o limite é de ${MAX_ROSTER} jogadores.`));
   }
   if (salaryK < askK) {
     return salaryK >= askK * 0.75
-      ? record(state, player, free, reply('CONTRAPROPOSTA', askK, `${player.nick} pede ${formatMoneyK(askK)} por mês.`))
-      : record(state, player, free, reply('RECUSADA', askK, `${player.nick} não aceita conversar por esse valor.`));
+      ? recordNegotiation(state, player, free, reply('CONTRAPROPOSTA', askK, `${player.nick} pede ${formatMoneyK(askK)} por mês.`))
+      : recordNegotiation(state, player, free, reply('RECUSADA', askK, `${player.nick} não aceita conversar por esse valor.`));
   }
   const signed: RealPlayer = {
     ...player, salaryK, contractMonths: months, morale: clamp(player.morale + 5, 0, 100),
@@ -102,7 +108,7 @@ export function signFreeAgent(state: FmCareerState, freeAgentId: string, salaryK
   };
   const next = addToRoster({ ...state, freeAgents: state.freeAgents.filter((p) => p.id !== player.id) }, signed);
   return pushNews(
-    syncFinances(shiftChemistry(record(next, player, free, reply('ACEITA', null, `${player.nick} é nosso, sem taxa.`)), -2)),
+    syncFinances(shiftChemistry(recordNegotiation(next, player, free, reply('ACEITA', null, `${player.nick} é nosso, sem taxa.`)), -2)),
     { category: 'Mercado', title: `${player.nick} assina com ${club.name}`, body: `${player.role}, ${player.age} anos, chega livre por ${months} meses.` },
   );
 }
@@ -142,7 +148,7 @@ export function submitTransferBid(
   if (offer.type === 'TROCA' && !swap) return state;
 
   const reply = (status: Answer['status'], counterK: number | null, message: string) =>
-    record(state, player, seller, { kind: offer.type, status, offeredK: offer.cashK, counterK, message });
+    recordNegotiation(state, player, seller, { kind: offer.type, status, offeredK: offer.cashK, counterK, message });
   if (swap?.loan) return reply('RECUSADA', null, LOANED_MESSAGE);
   if (offer.cashK > user.balanceK) return reply('RECUSADA', null, 'A diretoria barrou: não há caixa para essa proposta.');
   const blocker = transferBlocker(state, seller, player, !swap && user.players.length >= MAX_ROSTER);
@@ -193,6 +199,8 @@ export function settleLoans(state: FmCareerState): FmCareerState {
     next = updateClub(next, loan!.ownerClubId, (c) => ({ ...c, players: [...c.players, { ...rest, clubId: c.id, isStarter: false }] }));
     next = updateClub(next, next.userClubId, (c) =>
       ensureFiveStarters({ ...c, players: c.players.filter((p) => p.id !== player.id) }, `l${absWeek(next)}`));
+    const { ties } = getDepth(next);
+    next = withDepth(next, { ties: { ...ties, [player.id]: { ...(ties[player.id] ?? { paidK: 0, absWeek: absWeek(next) }), loanEndAbsWeek: absWeek(next) } } });
     next = pushNews(next, { category: 'Mercado', title: `Fim do empréstimo de ${player.nick}`, body: 'O jogador voltou ao clube de origem.' });
   }
   return next;
@@ -220,7 +228,7 @@ export function toggleStarterStatus(state: FmCareerState, playerId: string): FmC
   const [up, down] = player.isStarter ? [partner, player] : [player, partner];
   const next = updateUserPlayers(state, (p) => (p.id === up.id ? { ...p, isStarter: true, morale: clamp(p.morale + 4, 0, 100) }
     : p.id === down.id ? { ...p, isStarter: false, morale: clamp(p.morale - 5, 0, 100) } : p));
-  return pushNews(shiftChemistry(next, -2), {
+  return pushNews(shiftStarterBonds(shiftChemistry(next, -2), up, down), {
     category: 'Equipe', title: `${up.nick} entra no time titular`, body: `${down.nick} vai para o banco.`,
   });
 }
@@ -313,7 +321,9 @@ export function promoteAcademyProspect(state: FmCareerState, prospectId: string)
     ...prospect, contractMonths: 24, morale: 90,
     buyoutK: marketBuyoutK(prospect.overall, prospect.potential, 24, prospect.salaryK),
   });
-  return pushNews(syncFinances(next), {
+  // Cria da base vale pelo que mostrar em campo: subir e vender no dia seguinte não rende.
+  const promoted = withDepth(next, { ties: { ...getDepth(next).ties, [prospect.id]: { paidK: SCOUTING_COST_K, absWeek: absWeek(state) } } });
+  return pushNews(syncFinances(promoted), {
     category: 'Equipe', title: `${prospect.nick} sobe da base`,
     body: `${prospect.role} de ${prospect.age} anos, potencial ${prospect.potential}. Contrato de 24 meses.`,
   });

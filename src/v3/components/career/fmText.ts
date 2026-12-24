@@ -9,7 +9,7 @@ import { mapDisplayName } from "../../engine/simulation";
 import type { MapId, MatchTopic } from "../../types";
 import { causeText, TOPIC_NAME } from "../causeText";
 import { stakeText } from "./bracket";
-import { moneyK } from "./fmWeek";
+import { mapName, moneyK } from "./fmWeek";
 
 const SHORT = ["staff.seg", "staff.ter", "staff.qua", "staff.qui", "staff.sex", "fm.day.sat", "fm.day.sun"] as const;
 const FULL = ["fm.day.full.mon", "fm.day.full.tue", "fm.day.full.wed", "fm.day.full.thu", "fm.day.full.fri", "fm.day.full.sat", "fm.day.full.sun"] as const;
@@ -43,6 +43,7 @@ const warNick = (s: F.FmCareerState, id: string) =>
   F.getDepth(s).biddingWars.find((w) => w.id === id)?.playerNick ?? "—";
 const trialNick = (s: F.FmCareerState, id: string) =>
   F.getDepth(s).trials.find((w) => w.id === id)?.playerNick ?? "—";
+const tableNick = (s: F.FmCareerState, id: string) => F.findTable(s, id)?.playerNick ?? "—";
 const scrimTag = (s: F.FmCareerState, block: number) =>
   tagOf(s, F.getWeeklySchedule(s).blocks[block]?.opponentId ?? "");
 
@@ -69,6 +70,8 @@ export function stopLabel(s: F.FmCareerState, stop: Pick<FmStop, "kind" | "ref">
       return t("fm.stop.war", { nick: warNick(s, ref.sourceId) });
     case "TRIAL":
       return t("fm.stop.trial", { nick: trialNick(s, ref.sourceId) });
+    case "TABLE":
+      return t("fm.stop.table", { nick: tableNick(s, ref.sourceId) });
     case "COMMS":
       return t("fm.stop.comms");
     case "PHONE":
@@ -105,6 +108,12 @@ export function refTitle(s: F.FmCareerState, ref: DecisionRef): string {
       return t("fm.event.war", { nick: warNick(s, ref.sourceId) });
     case "TRIAL":
       return t("fm.event.trial", { nick: trialNick(s, ref.sourceId) });
+    case "TABLE": {
+      const table = F.findTable(s, ref.sourceId);
+      return table?.turns.at(-1)?.code === "LIGOU_DE_VOLTA"
+        ? t("fm.event.tableBack", { nick: table.playerNick })
+        : t("fm.event.table", { nick: tableNick(s, ref.sourceId) });
+    }
     case "COMMS":
       return td(s.comms.find((c) => c.id === ref.sourceId)?.title ?? t("fm.stop.comms"));
     case "PHONE":
@@ -143,6 +152,8 @@ export function stopDetail(s: F.FmCareerState, stop: Pick<FmStop, "kind" | "ref"
       return t("fm.detail.war");
     case "TRIAL":
       return t("fm.detail.trial");
+    case "TABLE":
+      return t("fm.detail.table");
     case "COMMS":
       return t("fm.detail.comms");
     case "PHONE":
@@ -235,7 +246,10 @@ const REASON: Record<string, string> = {
   BUYER_GONE: tk("fm.reason.buyerGone"),
   BUYER_FUNDS: tk("fm.reason.buyerFunds"),
   BUYER_FULL: tk("fm.reason.buyerFull"),
+  BUYER_LEFT: tk("fm.reason.buyerLeft"),
 };
+/** O que impede uma venda. */
+export const saleReason = (code: F.SaleBlocker): string => td(REASON[code]);
 const OUTCOME: Record<string, TranslationKey> = {
   DECLINED: "fm.result.declined",
   LAPSED: "fm.result.lapsed",
@@ -265,6 +279,17 @@ export function outcomeText(s: F.FmCareerState, d: FmDecision): string {
   return t(OUTCOME[code] ?? "fm.advance.unavailable", { nick });
 }
 
+const GAIN: Record<Exclude<F.BlockGain["of"], "MAP">, TranslationKey> = {
+  UTILITY: "roster.utilitaria", RETAKE: "cause.retake", ANTI_ECO: "tactics.antiEco", PAIRS: "ut.entrosamento2", RIVAL: "training.rival",
+  SKILL: "training.skill", FANS: "press.torcida", MORALE: "career.moral", FATIGUE: "roster.fadiga",
+};
+/** O nome da medida e o quanto ela andou: "Dust2" e "71 → 74". Atributo é só o que somou. */
+export const gainText = ({ of, from, to, mapId }: F.BlockGain): { name: string; value: string; bad: boolean } => ({
+  name: of === "MAP" ? mapName(mapId!) : t(GAIN[of]),
+  value: of === "SKILL" ? signed(to - from) : `${from} → ${to}`,
+  bad: of === "FATIGUE" ? to > from : to < from,
+});
+
 /** Linha do registro. */
 export function noteText(s: F.FmCareerState, n: FmDiaryNote): string {
   const nick = nickOf(s, n.refId ?? "");
@@ -293,9 +318,13 @@ export function noteText(s: F.FmCareerState, n: FmDiaryNote): string {
         : t(n.code === "MATCH_WON" ? "ut.vitoria" : "ut.derrota");
     }
     default: {
-      if (n.refId) return t("fm.note.scrim", { tag: tagOf(s, n.refId) });
-      const kind = n.code.replace("BLOCK_", "") as keyof typeof F.TRAINING_BLOCKS;
-      return t("fm.note.block", { label: td(F.TRAINING_BLOCKS[kind]?.label ?? kind) });
+      const kind = n.code.replace("BLOCK_", "") as keyof typeof F.TRAINING_BLOCKS,
+        line = n.refId ? t("fm.note.scrim", { tag: tagOf(s, n.refId) }) : t("fm.note.block", { label: td(F.TRAINING_BLOCKS[kind]?.label ?? kind) }),
+        week = s.diary?.weekTraining,
+        [gain] = (week && Math.floor(n.at / F.DAYS_PER_WEEK) === week.weekAbs - 1 && week.gains?.[(n.at % F.DAYS_PER_WEEK) as F.FmWorkday]) || [];
+      if (!gain) return line;
+      const { name, value } = gainText(gain);
+      return `${line} · ${name} ${value}`;
     }
   }
 }
@@ -322,3 +351,5 @@ export function effectRows(before: F.FmCareerState, after: F.FmCareerState, play
     ] as [string, number][]
   ).filter(([, v]) => v !== 0);
 }
+
+export const keys = <T extends object>(o: T) => Object.keys(o) as (keyof T)[];

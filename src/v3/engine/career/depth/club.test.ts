@@ -33,8 +33,8 @@ describe('livro de táticas', () => {
     const map = played.matchHistory[0].mapId;
     expect(F.getMapPlaybook(played, map).familiarity).toBeGreaterThan(F.getMapPlaybook(s, map).familiarity);
     const known = Array.from({ length: 30 }).reduce<F.FmCareerState>((n) => F.growFamiliarity(n, s.selectedMapId, 6), s);
-    const [low, high] = [s, known].map((n) => F.startFmCareerMatch(n).liveMatch!.playbook!);
-    for (const k of ['ct', 'tr', 'pistol', 'antiEco'] as const) expect(high[k]).toBeGreaterThan(low[k]);
+    const values = (n: F.FmCareerState) => { const v = F.bookValues(n, opponentOf(n), n.selectedMapId); return [v.side.CT, v.side.TR, v.pistol.CT, v.pistol.TR, v.antiEco]; };
+    values(known).forEach((v, i) => expect(v).toBeGreaterThan(values(s)[i]));
     expect(F.estimateFmWinProbability(known)!).toBeGreaterThan(F.estimateFmWinProbability(s)!);
   });
 });
@@ -57,14 +57,13 @@ describe('anti-strat', () => {
     expect(seen(again)).toBeGreaterThan(seen(ready));
     expect(F.getActiveAntiStrat(again)!.id).toBe(plan.id);
 
-    const mods = (n: F.FmCareerState, id = map) => F.getPlaybookMods(n, opponentOf(n), id);
-    expect(mods(ready).ct).toBeGreaterThan(mods(s).ct);
-    expect(mods(ready).tr).toBeGreaterThan(mods(s).tr);
-    const other = MAP_IDS.find((id) => id !== map)!;
-    expect(mods(ready, other).ct + mods(ready, other).tr).toBeGreaterThan(mods(s, other).ct + mods(s, other).tr);
+    // Quem estudou já sai com a melhor resposta de cada mapa; contra outro time ela não existe.
+    const answer = (n: F.FmCareerState, id = map, rival = opponentOf(n)) => F.chosenAnswer(n, rival, id);
+    expect(answer(s)).toBeNull();
+    for (const id of MAP_IDS) expect(answer(ready, id)).toEqual(F.rivalAnswers(ready, opponentOf(ready), id)[0]);
     const stranger = s.clubs.find((c) => c.id !== s.userClubId && c.id !== s.nextOpponentId)!;
-    expect(F.getPlaybookMods(ready, stranger, map)).toEqual(F.getPlaybookMods(s, stranger, map));
-    expect(F.startFmCareerMatch(ready).liveMatch!.playbook).toEqual(mods(ready));
+    expect(answer(ready, map, stranger)).toBeNull();
+    expect(F.startFmCareerMatch(ready).liveMatch!.prep).toContainEqual(answer(ready)!.card);
     expect(F.estimateFmWinProbability(ready)!).toBeGreaterThan(F.estimateFmWinProbability(s)!);
 
     const after = playSeries(ready, true);

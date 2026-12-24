@@ -2,14 +2,15 @@
 import { MAP_IDS } from '../../../data/maps.ts';
 import type { RealClub } from '../../../data/realTeams.ts';
 import type { MapId, PlayerRole, Side } from '../../../types.ts';
-import { clamp, mapDisplayName } from '../../career.ts';
-import { readHeatmap } from '../demo.ts';
+import { clamp, decimalText, mapDisplayName } from '../../career.ts';
+import { lightestZone, readHeatmap, usualDefense } from '../demo.ts';
 import { analyzeDemo, demoSessionsLeft, getHiddenVices, getRevealedVices, spendDemoSession } from '../depthMechanics.ts';
-import { absWeek, getUserClub, pushNews, startersOf } from '../shared.ts';
+import { stampPrep } from '../diary.ts';
+import { absWeek, getUserClub, lowerFirst, pushNews, startersOf } from '../shared.ts';
 import type { FmCareerState, MapZone, OpponentHeatmap } from '../types.ts';
 import { getStaffAttributes } from './staff.ts';
 import { getDepth, pct, round1, withDepth } from './state.ts';
-import type { AntiEcoProtocol, AntiStratPlan, CtSetup, MapPlaybook, MapPlaybookChange, PistolProtocol, PlaybookMods, TrSetup } from './types.ts';
+import type { AntiEcoProtocol, AntiStratPlan, CtSetup, MapPlaybook, MapPlaybookChange, PistolProtocol, TrSetup } from './types.ts';
 
 // ─── Catálogo ────────────────────────────────────────────────────────────────
 
@@ -82,7 +83,7 @@ export function setMapPlaybook(state: FmCareerState, mapId: MapId, change: MapPl
   const { A, B } = next.ctAnchors;
   if ((A && !starters.includes(A)) || (B && !starters.includes(B)) || (A && A === B)) return state;
   const cost = playbookChangeCost(current, next);
-  return cost ? savePlaybook(state, { ...next, familiarity: Math.max(Math.min(FAMILIARITY_FLOOR, current.familiarity), current.familiarity - cost) }) : state;
+  return cost ? stampPrep(savePlaybook(state, { ...next, familiarity: Math.max(Math.min(FAMILIARITY_FLOOR, current.familiarity), current.familiarity - cost) }), `book-${mapId}`) : state;
 }
 
 /** Treino, scrim e partida naquele mapa. O ganho encolhe perto de 100. */
@@ -97,37 +98,31 @@ export function growFamiliarity(state: FmCareerState, mapId: MapId, amount: numb
 const ZONE: Record<MapZone, string> = { A: 'bomb A', MID: 'meio', B: 'bomb B' };
 const ranked = (rates: OpponentHeatmap['attackRates']) => (Object.entries(rates) as [MapZone, number][]).sort((a, b) => b[1] - a[1]);
 
-/** Lê as tendências do rival num mapa e escolhe o lado que mais ganha com isso. */
+/** O dossiê do rival num mapa: por onde ele ataca, onde a defesa é leve e quem decide. O valor da resposta está na ficha. */
 function readOpponent(state: FmCareerState, opponent: RealClub, mapId: MapId): Omit<AntiStratPlan, 'id' | 'preparedAbsWeek' | 'status'> {
   const map = readHeatmap(state, opponent, mapId);
-  const attack = ranked(map.attackRates);
-  const defense = ranked(map.defenseRates);
-  const [favorite, favoritePct] = attack[0];
-  const [weak, weakPct] = defense[defense.length - 1];
+  const [favorite, favoritePct] = ranked(map.attackRates)[0];
+  const weak = lightestZone(mapId, map.defenseRates);
+  const weakPct = map.defenseRates[weak];
+  const usualPct = usualDefense(mapId)[weak];
   const vices = getRevealedVices(state, 'ADVERSARIO').filter((v) => v.mapId === null || v.mapId === mapId);
-  const skill = getStaffAttributes(state).analise / 100;
-  const ct = 1.5 + Math.max(0, favoritePct - 33) * 0.08 + skill * 1.5 + vices.length * 0.4;
-  const tr = 1.5 + Math.max(0, 33 - weakPct) * 0.1 + skill * 1.5 + vices.length * 0.4;
-  const side: Side = ct >= tr ? 'CT' : 'TR';
+  const side: Side = favoritePct - 40 >= (usualPct - weakPct) * 1.5 ? 'CT' : 'TR';
   const star = [...startersOf(opponent)].sort((a, b) => b.overall - a.overall)[0];
   const bestMap = MAP_IDS.reduce((a, b) => (opponent.mapWinrates[b] > opponent.mapWinrates[a] ? b : a));
-  // O lado principal leva o plano inteiro; o outro, um terço.
-  const bonus = (value: number, main: boolean) => round1(clamp(main ? value : value / 3, 0.5, 6));
   return {
     opponentId: opponent.id, opponentName: opponent.name, mapId, side, zone: side === 'CT' ? favorite : weak,
     label: side === 'CT' ? `Travar o ${ZONE[favorite]} de CT` : `Explorar o ${ZONE[weak]} de TR`,
     description: side === 'CT'
       ? `Reforço cedo no ${ZONE[favorite]} e granada guardada para a entrada: é para lá que vão ${favoritePct}% dos ataques.`
-      : `Só ${weakPct}% da defesa fica no ${ZONE[weak]}. Mostrar presença no outro lado e entrar por ali.`,
+      : `Só ${weakPct}% da defesa fica no ${ZONE[weak]}, e o normal neste mapa é ${usualPct}%. Mostrar presença no outro lado e entrar por ali.`,
     strengths: [
-      `${star.nick} é o nome do time: ${star.role}, rating ${star.stats.rating.toFixed(2)}.`,
+      `${star.nick} é o nome do time: ${star.role}, rating ${decimalText(star.stats.rating)}.`,
       `Ataque concentrado no ${ZONE[favorite]} (${favoritePct}%).`,
       `Melhor mapa: ${mapDisplayName(bestMap)}, ${opponent.mapWinrates[bestMap]}% de vitórias.`,
     ],
     tendencies: [
       `Defesa leve no ${ZONE[weak]} (${weakPct}%).`, `Força compra em ${map.forceBuyPct}% dos rounds depois do pistol.`, ...vices.map((v) => v.title),
     ],
-    bonusPct: { CT: bonus(ct, side === 'CT'), TR: bonus(tr, side === 'TR') },
   };
 }
 
@@ -151,8 +146,8 @@ export function canStudyRival(state: FmCareerState): boolean {
 }
 
 /**
- * Uma sessão de estudo do próximo adversário: descobre um vício dele e monta o plano que vale em todos os mapas da
- * série. A segunda sessão descobre outro vício e melhora o mesmo plano. O que se descobre fica para os próximos encontros.
+ * Uma sessão de estudo do próximo adversário: descobre um vício dele, monta o dossiê e deixa ensaiada a melhor resposta
+ * que a comissão viu. A segunda sessão descobre outro vício. O que se descobre fica para os próximos encontros.
  */
 export function studyRival(state: FmCareerState): FmCareerState {
   const opponent = state.clubs.find((c) => c.id === state.nextOpponentId);
@@ -164,7 +159,7 @@ export function studyRival(state: FmCareerState): FmCareerState {
   const plan: AntiStratPlan = { ...readOpponent(read, opponent, mapId), id: `anti-${read.nextSerial}`, preparedAbsWeek: absWeek(read), status: 'ATIVO' };
   const old = getDepth(read).antiStratPlans.map((p) => (p.status === 'ATIVO' ? { ...p, status: 'EXPIRADO' as const } : p));
   const next = withDepth({ ...read, nextSerial: read.nextSerial + 1 }, { antiStratPlans: [plan, ...old].slice(0, 12) });
-  return pushNews(next, { category: 'Equipe', title: `Plano contra ${opponent.name}: ${plan.label.toLowerCase()}`, body: `${mapDisplayName(mapId)}. ${plan.description}` });
+  return pushNews(next, { category: 'Equipe', title: `Plano contra ${opponent.name}: ${lowerFirst(plan.label)}`, body: `${mapDisplayName(mapId)}. ${plan.description}` });
 }
 
 /** Fecha o plano ativo: gasto na partida contra o rival, vencido se a semana passou. */
@@ -176,42 +171,44 @@ export function closeAntiStrat(state: FmCareerState, status: 'CONSUMIDO' | 'EXPI
 
 // ─── Na partida ──────────────────────────────────────────────────────────────
 
-/** Esquema com o jogador certo na função rende um pouco mais; âncora vaga rende menos. */
+/** Cada ponto de familiaridade com o mapa, em pontos por round. Em 50 o livro não ajuda nem atrapalha. */
+const FAMILIARITY_PP = 0.05;
+
+/** Esquema com o jogador certo na função rende mais; sem ninguém na função, ou com bomb sem dono, rende menos. */
 function setupFit(state: FmCareerState, mapId: MapId): Record<Side, number> {
   const book = getMapPlaybook(state, mapId);
   const starters = startersOf(getUserClub(state));
   const team = starters.reduce((s, p) => s + p.overall, 0) / Math.max(1, starters.length);
   const fit = (role: PlayerRole) => {
     const best = Math.max(0, ...starters.filter((p) => p.role === role).map((p) => p.overall));
-    return best ? clamp((best - team) * 0.15, -0.8, 0.8) : -1;
+    return best ? clamp((best - team) * 0.25, -1.2, 1.2) : -1.5;
   };
   const empty = Number(!book.ctAnchors.A) + Number(!book.ctAnchors.B);
-  return { CT: fit(CT_SETUPS[book.ctSetup].need) - empty * 0.4, TR: fit(TR_SETUPS[book.trSetup].need) };
+  return { CT: fit(CT_SETUPS[book.ctSetup].need) - empty * 0.6, TR: fit(TR_SETUPS[book.trSetup].need) };
 }
 
-/** Quanto cada protocolo rende, por fundamento treinado. */
-function protocolEdge(state: FmCareerState, book: MapPlaybook, opponent: RealClub): { pistol: number; antiEco: number } {
-  const { utility, retake, antiEco } = state.weeklyPlan.proficiency;
-  const known = (book.familiarity - 50) * 0.06;
-  // Contra quem força muito, jogar longe rende; contra eco comportada, caçar cedo.
-  const entry = startersOf(opponent).find((p) => p.role === 'ENTRY')?.overall ?? 75;
-  const eco = { DISTANCIA: entry >= 84 ? 1.2 : 0.2, AGRESSIVO: entry >= 84 ? -0.8 : 1, UTILITARIA_PESADA: (utility - 50) * 0.05 }[book.antiEco];
-  const pistol = { EXECUCAO_RAPIDA: 0.4, DEFAULT_ESPACADO: (retake - 50) * 0.04, STACK_SURPRESA: 0 };
-  return { pistol: known + (pistol[book.pistol.CT] + pistol[book.pistol.TR]) / 2, antiEco: known * 0.6 + eco + (antiEco - 50) * 0.03 };
-}
+export interface BookValues { side: Record<Side, number>; pistol: Record<Side, number>; antiEco: number }
 
-const MAX_SIDE_PCT = 9;
-
-/** Pontos percentuais do livro e do plano anti-strat, por situação. É o que liveMatch aplica round a round. */
-export function getPlaybookMods(state: FmCareerState, opponent: RealClub, mapId: MapId): PlaybookMods {
+/** Quanto o livro rende contra este adversário neste mapa, em pontos nos rounds em que cada parte dele vale. */
+export function bookValues(state: FmCareerState, opponent: RealClub, mapId: MapId): BookValues {
   const book = getMapPlaybook(state, mapId);
-  const plan = antiStratFor(state, opponent.id, mapId);
+  const known = (book.familiarity - 50) * FAMILIARITY_PP;
   const fit = setupFit(state, mapId);
-  const known = (book.familiarity - 50) * 0.07;
-  const side = (s: Side) => round1(clamp(known + fit[s] + (plan?.bonusPct[s] ?? 0), -MAX_SIDE_PCT, MAX_SIDE_PCT));
-  const { pistol, antiEco } = protocolEdge(state, book, opponent);
-  return { ct: side('CT'), tr: side('TR'), pistol: round1(clamp(pistol, -5, 5)), antiEco: round1(clamp(antiEco, -5, 5)) };
+  const { utility, retake } = state.weeklyPlan.proficiency;
+  const starters = startersOf(getUserClub(state));
+  const entry = starters.find((p) => p.role === 'ENTRY')?.overall ?? 0;
+  const team = starters.reduce((s, p) => s + p.overall, 0) / Math.max(1, starters.length);
+  // Apostar em um lado só com a leitura deles na mão; correr em bloco com um entry que abre; espaçar com retomada treinada.
+  // São dois rounds por mapa: para a escolha pesar, ela vale o dobro das outras do livro.
+  const protocol: Record<PistolProtocol, number> = {
+    EXECUCAO_RAPIDA: clamp(2 + (entry - team) * 0.8, -2, 6), DEFAULT_ESPACADO: clamp(2 + (retake - 50) * 0.1, 0, 6), STACK_SURPRESA: hasStudied(state, opponent.id) ? 6 : -2,
+  };
+  // Contra entry forte, eco de perto é perigosa: jogar longe rende. Contra os outros, caçar cedo.
+  const strong = (startersOf(opponent).find((p) => p.role === 'ENTRY')?.overall ?? 75) >= 84;
+  const eco: Record<AntiEcoProtocol, number> = { DISTANCIA: strong ? 2.5 : 0.5, AGRESSIVO: strong ? -1.5 : 2, UTILITARIA_PESADA: clamp((utility - 50) * 0.08, 0, 3) };
+  return {
+    side: { CT: round1(known + fit.CT), TR: round1(known + fit.TR) },
+    pistol: { CT: round1(known + protocol[book.pistol.CT]), TR: round1(known + protocol[book.pistol.TR]) },
+    antiEco: round1(known + eco[book.antiEco]),
+  };
 }
-
-/** O mesmo livro em média por round, para quem simula sem jogar: 2 pistols e cerca de 3 ecos em 24 rounds. */
-export const averagePlaybookPct = (mods: PlaybookMods) => (mods.ct + mods.tr) / 2 + (mods.pistol * 2 + mods.antiEco * 3) / 24;

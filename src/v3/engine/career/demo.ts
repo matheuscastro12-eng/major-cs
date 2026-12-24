@@ -3,11 +3,15 @@ import { makeRng } from '../../../engine/rng.ts';
 import { MAP_TACTICAL_PLANS, MAP_UNIT_POSITIONS } from '../../data/maps.ts';
 import { RADAR_POINTS } from '../../data/radarPoints.ts';
 import type { RealClub } from '../../data/realTeams.ts';
-import type { MapId, Side } from '../../types.ts';
+import type { LiveMatchState, MapId, Side } from '../../types.ts';
 import { clamp, hashSeed, mapDisplayName } from '../career.ts';
+import { habitSite } from '../habits.ts';
 import { findPath } from '../liveMatch.ts';
+import { averageSetup, demoAttackShare, lightOn } from '../tactics/demoPlaybooks.ts';
+import { getHiddenVices } from './depthMechanics.ts';
+import { stampPrep } from './diary.ts';
 import { pushNews, staffLevel, startersOf } from './shared.ts';
-import type { AntiStratOption, FmCareerState, HeatmapPoint, MapZone, OpponentHeatmap } from './types.ts';
+import type { AntiStratOption, FmCareerState, HeatmapPoint, MapZone, OpponentHeatmap, ViceKind } from './types.ts';
 
 const ZONES: MapZone[] = ['A', 'MID', 'B'];
 const ZONE_LABEL: Record<MapZone, string> = { A: 'bomb A', MID: 'meio', B: 'bomb B' };
@@ -28,14 +32,43 @@ function toPercents(raw: Record<MapZone, number>): Record<MapZone, number> {
   return { A, MID, B: 100 - A - MID };
 }
 
-const extreme = (rates: Record<MapZone, number>, sign: 1 | -1) =>
-  ZONES.reduce((best, z) => (sign * rates[z] > sign * rates[best] ? z : best));
+const favoriteOf = (rates: Record<MapZone, number>) => ZONES.reduce((best, z) => (rates[z] > rates[best] ? z : best));
+const byZone = ({ A, M, B }: Record<'A' | 'M' | 'B', number>): Record<MapZone, number> => ({ A: A / 5, MID: M / 5, B: B / 5 });
+const setupZone = (zone: MapZone) => (zone === 'MID' ? 'M' : zone);
+
+/** Quanto da defesa fica em cada zona deste mapa na média dos profissionais, em porcentagem. */
+export const usualDefense = (mapId: MapId) => toPercents(byZone(averageSetup(mapId)));
+/** Acima disto a zona continua cheia, mesmo com menos gente do que o normal do mapa. */
+const LIGHT_PCT = 45;
+/** A zona em que a defesa mais fica abaixo do normal do mapa, entre as que ficam mesmo com pouca gente. */
+export function lightestZone(mapId: MapId, rates: Record<MapZone, number>): MapZone {
+  const usual = usualDefense(mapId);
+  return ZONES.filter((z) => rates[z] <= LIGHT_PCT).reduce((best, z) => (rates[z] - usual[z] < rates[best] - usual[best] ? z : best));
+}
+/** As zonas que um time pode deixar leves neste mapa: onde costuma haver alguém e a falta aparece. */
+const lightZones = (mapId: MapId) => ZONES.filter((z) => {
+  const zone = setupZone(z);
+  return averageSetup(mapId)[zone] >= 0.6 && averageSetup(mapId, lightOn(mapId, zone))[zone] <= LIGHT_PCT / 20;
+});
+
+/** O bomb que este time repete neste mapa, se tem esse costume. É a mesma conta que a partida usa. */
+export const repeatedSite = (opponentId: string, mapId: MapId): 'A' | 'B' => habitSite({ opponent: { id: opponentId }, mapId } as LiveMatchState);
+/** Parte dos ataques no bomb repetido: ele cai no costume em sete de cada dez rounds, e no resto joga como todo mundo. */
+const REPEATED_LEAN = 0.85;
+/** Quanto um time se afasta da média dos profissionais no mapa, para um lado ou para o outro. */
+const TEAM_LEAN = 0.18;
+/** O que não passa pelo meio, na soma antes de virar porcentagem. */
+const SITES = 0.88;
+/** Quem tem o costume de forçar depois do pistol quase nunca deixa de forçar. */
+const ALWAYS_FORCES = 0.93;
+/** Os costumes que mudam os números do mapa de calor: o bomb que o time repete e o force depois do pistol. */
+interface RivalWays { repeated?: 'A' | 'B' | null; forces?: boolean }
 
 /**
- * Leitura do adversário num mapa. demoAnalystLevel (0..5) traz mais pontos e menos erro nas taxas.
- * O mesmo adversário, mapa e nível dão sempre o mesmo relatório.
+ * Leitura do adversário num mapa. demoAnalystLevel (0..5) traz mais pontos e menos erro nas taxas. Os costumes do time
+ * aparecem no mapa de calor. O mesmo adversário, mapa e nível dão sempre o mesmo relatório.
  */
-export function generateOpponentHeatmap(opponent: RealClub, mapId: MapId, demoAnalystLevel: number): OpponentHeatmap {
+export function generateOpponentHeatmap(opponent: RealClub, mapId: MapId, demoAnalystLevel: number, { repeated, forces }: RivalWays = {}): OpponentHeatmap {
   const level = clamp(Math.floor(demoAnalystLevel), 0, 5);
   // Tendência real do time; o nível do analista só entra no erro da leitura.
   const truth = makeRng(hashSeed(`${opponent.id}-${mapId}-tendencia`));
@@ -44,18 +77,18 @@ export function generateOpponentHeatmap(opponent: RealClub, mapId: MapId, demoAn
   const ofRole = (role: string) => starters.find((p) => p.role === role);
   const lurkPull = clamp(((ofRole('LURKER')?.overall ?? 75) - 75) / 100, 0, 0.2);
   const awpPull = clamp(((ofRole('AWP')?.overall ?? 75) - 75) / 100, 0, 0.2);
+  const zones = lightZones(mapId);
+  const light = zones[Math.floor(truth() * zones.length)];
   const error = () => (reading() * 2 - 1) * (5 - level) * 0.02;
-  const rates = (midPull: number) => {
-    const siteLean = 0.28 + truth() * 0.32;
-    const mid = 0.16 + truth() * 0.12 + midPull;
-    return toPercents({
-      A: Math.max(0.05, siteLean + error()), B: Math.max(0.05, 0.88 - siteLean + error()), MID: Math.max(0.05, mid + error()),
-    });
-  };
-  const attackRates = rates(lurkPull);
-  const defenseRates = rates(awpPull);
+  const read = ({ A, MID, B }: Record<MapZone, number>) => toPercents({
+    A: Math.max(0.03, A + error()), B: Math.max(0.03, B + error()), MID: Math.max(0.03, MID + error()),
+  });
+  const toA = repeated ? (repeated === 'A' ? REPEATED_LEAN : 1 - REPEATED_LEAN) : clamp(demoAttackShare(mapId) + (truth() * 2 - 1) * TEAM_LEAN, 0.2, 0.8);
+  const attackRates = read({ A: SITES * toA, B: SITES * (1 - toA), MID: 0.16 + truth() * 0.12 + lurkPull });
+  const defenseRates = read(byZone(averageSetup(mapId, lightOn(mapId, setupZone(light)))));
   const aggression = clamp(((ofRole('ENTRY')?.overall ?? 75) - 70) / 100, 0, 0.25);
-  const forceBuyPct = Math.round(100 * clamp(0.3 + truth() * 0.35 + aggression + error(), 0.1, 0.95));
+  const force = 0.3 + truth() * 0.35 + aggression;
+  const forceBuyPct = Math.round(100 * clamp((forces ? ALWAYS_FORCES : force) + error(), 0.1, 0.97));
   const ecoRushPct = Math.round(100 * clamp(0.2 + truth() * 0.4 + aggression + error(), 0.05, 0.95));
 
   const positions = MAP_UNIT_POSITIONS[mapId];
@@ -82,23 +115,24 @@ export function generateOpponentHeatmap(opponent: RealClub, mapId: MapId, demoAn
     });
   });
 
-  const favorite = extreme(attackRates, 1);
-  const weakest = extreme(defenseRates, -1);
+  const favorite = favoriteOf(attackRates);
+  const weakest = lightestZone(mapId, defenseRates);
+  const usual = usualDefense(mapId)[weakest];
   const awper = ofRole('AWP');
   const option = (
     key: string, zone: MapZone, raw: number, label: string, description: string,
   ): AntiStratOption => ({
     id: `${opponent.id}-${mapId}-${key}`, zone, label, description,
-    bonusPct: Math.round(clamp(raw + level * 0.4, 1.5, 9) * 10) / 10,
+    bonusPct: Math.round(clamp(raw, 0.4, 1.1) * 100) / 100,
   });
   const options = [
-    option('stack', favorite, 2.5 + (attackRates[favorite] - 33) * 0.1, `Stack no ${ZONE_LABEL[favorite]}`,
+    option('stack', favorite, 0.5 + (attackRates[favorite] - 40) * 0.02, `Stack no ${ZONE_LABEL[favorite]}`,
       `${opponent.name} leva ${attackRates[favorite]}% dos ataques para o ${ZONE_LABEL[favorite]}. Reforce cedo e guarde utilitária para a entrada.`),
-    option('brecha', weakest, 2.5 + (33 - defenseRates[weakest]) * 0.12, `Explorar o ${ZONE_LABEL[weakest]}`,
-      `Só ${defenseRates[weakest]}% da defesa fica no ${ZONE_LABEL[weakest]}. Default lento e explosão no fim do round.`),
-    option('economia', 'MID', 1.5 + forceBuyPct * 0.035, 'Punir a compra forçada',
+    option('brecha', weakest, 0.5 + (usual - defenseRates[weakest]) * 0.03, `Explorar o ${ZONE_LABEL[weakest]}`,
+      `Só ${defenseRates[weakest]}% da defesa fica no ${ZONE_LABEL[weakest]}, e o normal neste mapa é ${usual}%. Default lento e explosão no fim do round.`),
+    option('economia', 'MID', 0.3 + forceBuyPct * 0.008, 'Punir a compra forçada',
       `Forçam em ${forceBuyPct}% dos rounds depois do pistol e fazem rush em ${ecoRushPct}% das ecos. Joguem longe e sem entregar arma.`),
-    option('awp', 'MID', 2 + awpPull * 12, awper ? `Isolar a AWP de ${awper.nick}` : 'Isolar a AWP',
+    option('awp', 'MID', 0.45 + awpPull * 2, awper ? `Isolar a AWP de ${awper.nick}` : 'Isolar a AWP',
       `Flash dupla e avanço em par nas linhas longas de ${mapDisplayName(mapId)}, antes que ${awper?.nick ?? 'o AWPer'} se posicione.`),
   ].sort((a, b) => b.bonusPct - a.bonusPct);
 
@@ -110,14 +144,26 @@ export function generateOpponentHeatmap(opponent: RealClub, mapId: MapId, demoAn
 
 /** Leituras já feitas, por escalação: a tela pede a mesma várias vezes. */
 const readings = new WeakMap<RealClub, Map<string, OpponentHeatmap>>();
-export function readHeatmap(state: FmCareerState, opponent: RealClub, mapId: MapId): OpponentHeatmap {
-  const level = staffLevel(state, 'ANALISTA_DEMO');
+const BEST_ANALYST = 5;
+export function readHeatmap(state: FmCareerState, opponent: RealClub, mapId: MapId, level = staffLevel(state, 'ANALISTA_DEMO')): OpponentHeatmap {
   const known = readings.get(opponent) ?? new Map<string, OpponentHeatmap>();
   readings.set(opponent, known);
-  const key = `${mapId}-${level}`;
-  const map = known.get(key) ?? generateOpponentHeatmap(opponent, mapId, level);
+  const key = `${mapId}-${level}-${state.season}`;
+  const has = (kind: ViceKind) => getHiddenVices(opponent, state.season).some((v) => v.kind === kind && (v.mapId === null || v.mapId === mapId));
+  const map = known.get(key) ?? generateOpponentHeatmap(opponent, mapId, level, {
+    repeated: has('EXECUCAO_REPETIDA') ? repeatedSite(opponent.id, mapId) : null, forces: has('FORCA_ECO'),
+  });
   known.set(key, map);
   return map;
+}
+
+/** O que o rival faz mesmo em campo: a leitura de um analista que não erra. O estudo mostra isto com o erro do analista do clube. */
+export function rivalLean(state: FmCareerState, opponent: RealClub, mapId: MapId): NonNullable<LiveMatchState['rivalLean']> {
+  const { attackRates: { A, B }, defenseRates, forceBuyPct, ecoRushPct } = readHeatmap(state, opponent, mapId, BEST_ANALYST);
+  return {
+    attackA: Math.round((100 * A) / (A + B)) / 100, light: setupZone(lightestZone(mapId, defenseRates)),
+    force: forceBuyPct / 100, rush: ecoRushPct / 100,
+  };
 }
 
 /** stack, brecha, economia ou awp: a mesma resposta existe em todo mapa, com valor próprio em cada um. */
@@ -148,11 +194,7 @@ export function selectAntiStrat(state: FmCareerState, antiStratId: string): FmCa
   const review = state.demoReview;
   const option = review?.options.find((o) => o.id === antiStratId);
   if (!review || !option || review.selectedAntiStratId === antiStratId) return state;
-  return pushNews({
+  return pushNews(stampPrep({
     ...state, demoReview: { ...review, selectedAntiStratId: antiStratId }, demoRoom: { ...state.demoRoom, activeCounterId: null },
-  }, {
-    category: 'Equipe',
-    title: `Anti-strat ensaiado: ${option.label}`,
-    body: `${option.description} Ganho estimado de ${option.bonusPct.toLocaleString('pt-BR')} pontos por round em ${mapDisplayName(review.mapId)}.`,
-  });
+  }, 'answer'), { category: 'Equipe', title: `Anti-strat ensaiado: ${option.label}`, body: option.description });
 }

@@ -6,6 +6,7 @@ import { loadMapMeta, mapName, num, type Run } from "./adapters";
 import type { VetoSides } from "../../engine/mapVeto";
 import type { MapId } from "../../types";
 import HouseVeto from "../HouseVeto";
+import { go } from "../motion/screen";
 import { Bar } from "../ui";
 import Foil from "./Foil";
 import { Countdown, RewardDetail, SquadStrip, Stats, Tag, ViewTabs } from "./UtParts";
@@ -48,8 +49,7 @@ export function MatchButtons({
         ok: false,
         message: t("ut.confiraAsCincoPosicoesDoElenco"),
       });
-    run({ state: { ...s, liveMatch: match }, ok: true, message: "" });
-    location.hash = "ut/partida";
+    go("#ut/partida", () => run({ state: { ...s, liveMatch: match }, ok: true, message: "" }));
   }
   async function quick() {
     setBusy(true);
@@ -163,7 +163,7 @@ function WeekendMajor(props: MatchProps) {
             </h3>
             <SquadStrip cards={f.rival.squad} />
             <p>
-              {U.averageOverall(f.rival.squad)} {td("OVR,")} {U.squadStyle(f.rival.squad)}
+              {num(U.averageOverall(f.rival.squad))} {td("OVR,")} {U.squadStyle(f.rival.squad)}
                · {i18nT("fm.veto.tbd")}
             </p>
             <MatchButtons
@@ -271,7 +271,7 @@ function Draft(props: MatchProps) {
         ) : next ? (
           <>
             <p>
-              {next.rival.name}, {U.averageOverall(next.rival.squad)} {td("OVR,")}{" "}
+              {next.rival.name}, {num(U.averageOverall(next.rival.squad))} {td("OVR,")}{" "}
               {mapName(next.mapId)}
             </p>
             <SquadStrip cards={next.rival.squad} />

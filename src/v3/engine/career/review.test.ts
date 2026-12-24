@@ -42,11 +42,13 @@ describe('a partida alimenta a semana', () => {
     expect(F.planFocus(next, 'de_nuke')).toMatchObject({ topic: 'RETAKE' });
     expect(next.weeklyPlan.proficiency.retake).toBeGreaterThan(s.weeklyPlan.proficiency.retake);
     const live = F.playCurrentFixture(next, F.getDayContext(next).fixture!.key);
-    expect(live.liveMatch!.board!.focus!.topic).toBe('RETAKE');
+    expect(live.liveMatch!.prep!.find((c) => c.id === 'focus')).toMatchObject({ source: 'TRAINING', when: 'RETAKE' });
     // Joga até a retomada aparecer: enquanto não aparece, o trabalho continua aberto.
     for (let i = 0; i < 90 && next.workPlan; i++) next = pass(next);
     const tested = next.matchHistory.find((m) => m.work);
-    expect(tested?.work).toMatchObject({ topic: 'RETAKE', before: { won: 0, total: 6 }, after: tested!.tallies!.RETAKE });
+    expect(tested?.work).toMatchObject({ topic: 'RETAKE', before: { won: 0, total: 6 } });
+    // Com menos de cinco casos o jogo soma com o seguinte.
+    expect(tested!.work!.after.total).toBeGreaterThanOrEqual(F.MIN_TEST);
     expect(F.getWeeklySchedule(next).blocks).toEqual(before.blocks);
     expect(F.getWeeklySchedule(next).active).toBe(before.active);
     expectHealthy(next);

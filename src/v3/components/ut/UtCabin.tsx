@@ -4,6 +4,7 @@ import { Icon } from "../CsIcons";
 import { useI18n, tk, td, formatNumber } from "../../i18n";
 import "../../styles/utCabin.css";
 
+/** Mudou a ordem? Mude também em `motion/order.ts`. */
 const groups = [
   [
     tk("ut.clube"),
@@ -97,7 +98,7 @@ export default function UtCabin({
     </>
   );
   return (
-    <div className="utcab">
+    <div className="utcab" data-shell-in>
       <aside>{menu}</aside>
       <dialog
         ref={drawer}
@@ -140,7 +141,7 @@ export default function UtCabin({
             </div>
           </div>
         </div>
-        <main className="utShell">{children}</main>
+        <main className="utShell" data-screen-in>{children}</main>
       </div>
     </div>
   );

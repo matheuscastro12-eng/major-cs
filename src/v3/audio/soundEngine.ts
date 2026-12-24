@@ -83,11 +83,44 @@ interface Output {
   now: number;
 }
 
-/** O contexto nasce no primeiro som, que costuma vir de um clique e por isso é liberado pelo navegador. */
+/** Teto da espera pelo serviço de som, em ms. Curto demais, com a máquina cheia, criava o contexto antes da hora e travava do mesmo jeito. */
+const WAKE_CAP_MS = 6000;
+/** Sons pedidos enquanto o serviço de som do navegador sobe; null depois que ele respondeu. */
+let waking: ((output: Output) => void)[] | null = null;
+let awake = false;
+
+/**
+ * O primeiro AudioContext para a página até o serviço de som do navegador subir: de 360 ms a mais de 1 s na abertura da partida.
+ * Perguntar pelos dispositivos sobe o mesmo serviço sem travar e sem pedir permissão. Num clique o contexto nasce na hora:
+ * alguns navegadores só liberam o som ali.
+ */
+function serviceUp(play: (output: Output) => void): boolean {
+  if (awake || (typeof UIEvent !== 'undefined' && globalThis.event instanceof UIEvent)) return true;
+  if (waking) {
+    waking.push(play);
+    return false;
+  }
+  const devices = globalThis.navigator?.mediaDevices;
+  if (typeof devices?.enumerateDevices !== 'function') return (awake = true);
+  waking = [play];
+  const up = () => {
+    if (awake) return;
+    awake = true;
+    const late = waking ?? [];
+    waking = null;
+    late.forEach(withAudio);
+  };
+  devices.enumerateDevices().then(up, up);
+  setTimeout(up, WAKE_CAP_MS);
+  return false;
+}
+
+/** O contexto nasce no primeiro som. */
 function withAudio(play: (output: Output) => void): void {
   if (muted) return;
   try {
     if (!context) {
+      if (!serviceUp(play)) return;
       const scope = globalThis as typeof globalThis & { webkitAudioContext?: typeof AudioContext };
       const Context = scope.AudioContext ?? scope.webkitAudioContext;
       if (!Context) return;
@@ -299,6 +332,23 @@ export function playMapDecided(): void {
 
 export function playUiTick(): void {
   withAudio((o) => tone(o, { freq: 880, duration: 0.03, gain: 0.07, type: 'triangle' }));
+}
+
+/** Rádio do time: abre com um estalo, dois toques por cima do chiado, e fecha. */
+export function playRadio(): void {
+  withAudio((o) => {
+    burst(o, { duration: 0.035, gain: 0.18, filter: 'bandpass', freq: 2100, q: 0.9 });
+    burst(o, { at: 0.03, duration: 0.42, gain: 0.05, filter: 'bandpass', freq: 1700, q: 0.7, attack: 0.02 });
+    tone(o, { at: 0.07, freq: 1180, duration: 0.07, gain: 0.07, type: 'square' });
+    tone(o, { at: 0.17, freq: 1580, duration: 0.09, gain: 0.07, type: 'square' });
+    burst(o, { at: 0.44, duration: 0.03, gain: 0.13, filter: 'bandpass', freq: 1500, q: 0.9 });
+  });
+}
+
+/** A chamada virou alguma coisa: dois toques que sobem quando deu certo e descem quando deu errado. */
+export function playCallTurn(turn: 'good' | 'bad' | 'flat' | 'wait'): void {
+  const notes = turn === 'good' ? [587, 880] : turn === 'bad' ? [440, 311] : [523];
+  withAudio((o) => notes.forEach((freq, i) => tone(o, { at: i * 0.09, freq, duration: 0.17, gain: 0.09, type: 'triangle' })));
 }
 
 // ─── Disparos e utilitárias ──────────────────────────────────────────────────
@@ -597,8 +647,10 @@ export function startArenaAmbience(theme: ArenaTheme | ArenaSoundId, crowdSize =
   // Até 1 a pontuação é direta: quem religa o som passa de volta o valor já normalizado.
   const crowd = crowdSize <= 1 ? clamp01(crowdSize) : clamp01(crowdSize / 15000);
   stopArenaAmbience();
-  wantedArena = { theme: chosen, crowd };
+  const wanted = wantedArena = { theme: chosen, crowd };
   withAudio(({ ctx, out, now }) => {
+    // Enquanto o som subia, a partida pode ter fechado ou trocado de sede.
+    if (wantedArena !== wanted) return;
     const bus = ctx.createGain();
     bus.gain.setValueAtTime(0.0001, now);
     bus.gain.exponentialRampToValueAtTime(1, now + 1.5);

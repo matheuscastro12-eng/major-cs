@@ -4,6 +4,8 @@ import type { RefObject } from "react";
 import { MAP_UNIT_POSITIONS } from "../data/maps";
 import { RADAR_POINTS } from "../data/radarPoints";
 import type { ViewportHandle } from "../engine/render3d/matchScene";
+import { openCall } from "../engine/calls";
+import { habitSite, habitWindow, knowsHabit } from "../engine/habits";
 import type { LiveMatchState, LiveUnit, MapId } from "../types";
 import {
   BOUNDS,
@@ -32,6 +34,7 @@ const RADAR_GAIN: Record<MapId, number> = {
 
 /** Sem a cena 3D (radar de reserva, carregando) a posição sai da rota da simulação. */
 function fromRoute(map: MapId, u: LiveUnit): Blip {
+  if (u.pos) return { x: 0.5 + u.pos.x / 100, y: 0.5 + u.pos.z / 100, dx: 0, dy: u.side === "TR" ? -1 : 1, alive: u.alive };
   const a = RADAR_POINTS[map][u.originLandmark] ?? [0.5, 0.5],
     b = RADAR_POINTS[map][u.targetLandmark] ?? a,
     d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
@@ -70,6 +73,110 @@ function drawUtility(
     };
   if (m.activeMolotov) spot(m.activeMolotov, "rgba(240,120,40,.42)", "rgba(255,170,90,.9)", r * (m.paused ? 0.85 : 0.85 + Math.sin(now / 130) * 0.04));
   for (const name of m.activeSmokes) spot(name, "rgba(206,214,224,.62)", "rgba(240,244,250,.85)", r);
+}
+
+/** O que o estudo achou no mapa: a janela em que a AWP deles sempre está e o bomb que eles sempre atacam. */
+function drawStudy(ctx: CanvasRenderingContext2D, m: LiveMatchState, at: (landmark: string) => [number, number] | null, k: number) {
+  if (m.roundPhase === "ended") return;
+  const sites = MAP_UNIT_POSITIONS[m.mapId],
+    attacked = m.userSide === "CT" && m.c4State === "carried" && knowsHabit(m, "EXECUCAO_REPETIDA") ? at(habitSite(m) === "A" ? sites.siteA : sites.siteB) : null,
+    watched = m.userSide === "TR" && knowsHabit(m, "AWP_REPETE") && m.units.some((u) => u.side === "CT" && u.alive && u.weapon === "AWP") ? at(habitWindow(m)) : null;
+  if (attacked) {
+    ctx.strokeStyle = COLOR.TR;
+    ctx.lineWidth = 2 * k;
+    ctx.setLineDash([5 * k, 4 * k]);
+    ctx.beginPath();
+    ctx.arc(attacked[0], attacked[1], 17 * k, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  if (watched) {
+    const [x, y] = watched,
+      r = 7 * k;
+    for (const [color, width] of [["#0B0E14", 4], [COLOR.CT, 1.8]] as const) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width * k;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        ctx.moveTo(x + dx * r * 0.45, y + dy * r * 0.45);
+        ctx.lineTo(x + dx * r * 1.6, y + dy * r * 1.6);
+      }
+      ctx.stroke();
+    }
+  }
+}
+
+/** Segundos de round em que a rota da chamada fica forte, e quanto ela some depois. */
+const ROUTE_SECONDS = 7;
+
+/** Para onde a última chamada mandou cada um: a rota corre do jogador ao destino, e quem caiu na isca corre para ela. */
+function drawCall(
+  ctx: CanvasRenderingContext2D,
+  m: LiveMatchState,
+  now: number,
+  blips: readonly Blip[],
+  at: (landmark: string) => [number, number] | null,
+  px: (v: number) => number,
+  py: (v: number) => number,
+  k: number,
+) {
+  const call = openCall(m, m.userSide);
+  if (!call || m.roundPhase === "ended") return;
+  const age = m.roundElapsedSec - call.at,
+    fresh = Math.max(0, Math.min(1, (ROUTE_SECONDS - age) / 2)),
+    still = window.matchMedia("(prefers-reduced-motion: reduce)").matches || m.paused,
+    sites = MAP_UNIT_POSITIONS[m.mapId],
+    path = (i: number, color: string, alpha: number, dash: number[], end?: string) => {
+      const u = m.units[i],
+        stops = end ? [end] : [u.progress < 0.9 ? u.targetLandmark : null, ...u.route];
+      const points = stops.flatMap((n) => (n && at(n) ? [at(n)!] : []));
+      if (!points.length || !blips[i].alive) return;
+      ctx.beginPath();
+      ctx.moveTo(px(blips[i].x), py(blips[i].y));
+      for (const [x, y] of points) ctx.lineTo(x, y);
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
+      ctx.setLineDash([]);
+      ctx.globalAlpha = alpha * 0.7;
+      ctx.strokeStyle = "#0B0E14";
+      ctx.lineWidth = 4.5 * k;
+      ctx.stroke();
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2.2 * k;
+      ctx.setLineDash(dash.map((v) => v * k));
+      ctx.lineDashOffset = still ? 0 : -now / 28;
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+    },
+    ring = (site: "A" | "B" | null, color: string) => {
+      const p = site && at(site === "A" ? sites.siteA : sites.siteB);
+      if (!p || !fresh) return;
+      const beat = still ? 0.4 : (now / 900) % 1;
+      ctx.globalAlpha = fresh * (1 - beat);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2.5 * k;
+      ctx.beginPath();
+      ctx.arc(p[0], p[1], (12 + beat * 16) * k, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    };
+  ring(call.site, "#F8FAFF");
+  for (const o of call.orders) {
+    const i = m.units.findIndex((u) => u.id === o.unitId);
+    if (i < 0 || o.duty === "HOLD") continue;
+    if (o.duty === "GO" && call.arrivedAt !== null) continue;
+    path(i, COLOR[call.side], 0.35 + 0.65 * fresh, o.duty === "BAIT" ? [2, 5] : [7, 5]);
+  }
+  const bitten = call.testedAt === null ? 99 : m.roundElapsedSec - call.testedAt;
+  if (call.decoy && bitten < ROUTE_SECONDS)
+    for (const id of call.fooled) {
+      const i = m.units.findIndex((u) => u.id === id);
+      const lure = call.side === "TR" ? call.decoy : call.site;
+      if (i >= 0) path(i, COLOR[m.units[i].side], 1, [4, 4], lure === "A" ? sites.siteA : sites.siteB);
+    }
 }
 
 /** Recorte quadrado do piso útil, em 0..1 da imagem. */
@@ -147,10 +254,11 @@ export function GotvRadar2D({
               m.units[n].id === seen ? 2 : blips[n].alive ? 1 : 0;
             return z(i) - z(j);
           });
-      if (full) drawUtility(ctx, m, now, (n) => {
-        const at = RADAR_POINTS[m.mapId][n];
-        return at && onFloor(m.mapId, n, f) ? [px(at[0]), py(at[1])] : null;
-      }, size / b.side);
+      const spot = (n: string): [number, number] | null => {
+        const p = RADAR_POINTS[m.mapId][n];
+        return p && onFloor(m.mapId, n, f) ? [px(p[0]), py(p[1])] : null;
+      };
+      if (full) drawUtility(ctx, m, now, spot, size / b.side);
       if (full)
         for (const [from, to] of m.activeTracers) {
           const [a, c] = [blips[from], blips[to]];
@@ -162,6 +270,10 @@ export function GotvRadar2D({
           ctx.lineTo(px(c.x), py(c.y));
           ctx.stroke();
         }
+      if (!rep) {
+        drawStudy(ctx, m, spot, k);
+        drawCall(ctx, m, now, blips, spot, px, py, k);
+      }
       const site =
         m.c4State === "planted" && !rep && m.c4Site
           ? RADAR_POINTS[m.mapId][

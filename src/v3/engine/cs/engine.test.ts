@@ -1,0 +1,188 @@
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { beforeAll, describe, expect, it } from 'vitest';
+import type { LiveMatchState, MapId, MapMeta, PlayerRole } from '../../types.ts';
+import { MAP_UNIT_POSITIONS } from '../../data/maps.ts';
+import { advanceAhead } from '../lookAhead.ts';
+import { createLiveMatchFromLineups, tickLiveMatch } from '../liveMatch.ts';
+import { leap, walk } from './body.ts';
+import { DemoLog, F_FLAGS, F_HP, F_X, F_Y, F_Z, FRAME, ON_AIR } from './demo.ts';
+import { Ground } from './ground.ts';
+import { KNIFE_TOP } from './guns.ts';
+import { flyNades, repeat } from './nades.ts';
+import { cloneSim, createSim, TICK } from './state.ts';
+import type { Report, Stage } from './state.ts';
+import { EngineWorld } from './world.ts';
+import { trianglesOf, unpackWorld } from './worldFormat.ts';
+
+const ROLES: PlayerRole[] = ['IGL', 'AWP', 'ENTRY', 'LURKER', 'ANCHOR'];
+const opponent = { id: 'x', name: 'X', tag: 'X' } as unknown as LiveMatchState['opponent'];
+const line = (p: string) => ROLES.map((role, i) => ({ id: p + i, nick: p + i, role, skill: 85 }));
+const file = (name: string) => { const f = readFileSync(`public/maps3d/${name}`); return f.buffer.slice(f.byteOffset, f.byteOffset + f.byteLength) as ArrayBuffer; };
+const deaf: Report = { damage: () => {}, kill: () => {}, shot: () => {} };
+
+function stageOf(mapId: MapId): Stage & { record: true } {
+  const world = new EngineWorld(unpackWorld(gunzipSync(new Uint8Array(file(`${mapId}_engine.bin`)))), trianglesOf(file(`${mapId}.bin`)));
+  return { world, ground: new Ground(world, mapId), record: true };
+}
+const metaOf = (mapId: MapId, stage?: Stage): MapMeta => ({ ...JSON.parse(readFileSync(`public/maps3d/${mapId}_meta.json`, 'utf8')) as MapMeta, ...(stage && { stage }) });
+const start = (mapId: MapId, seed: number) => createLiveMatchFromLineups({ id: `e${seed}`, mapId, seed, opponent, stageLabel: 't', userMorale: 70, user: line('u'), rival: line('r'), startRound: 1 });
+/** O que importa do estado, sem o registro de quadros. */
+const gist = (m: LiveMatchState) => JSON.stringify({ round: m.round, score: [m.scoreTR, m.scoreCT], log: m.roundLog, bots: m.sim?.bots.map((b) => [b.x, b.y, b.z, b.hp, b.yaw, b.mode, b.nades]), seed: m.sim?.seed });
+
+let stage: Stage & { record: true };
+let meta: MapMeta;
+beforeAll(() => {
+  stage = stageOf('de_dust2');
+  meta = metaOf('de_dust2', stage);
+}, 60_000);
+
+/** Joga até `stop`, no passo da engine. */
+function play(m: LiveMatchState, stop: (m: LiveMatchState) => boolean, see?: (m: LiveMatchState) => void, on = meta): LiveMatchState {
+  for (let k = 0; k < 20_000 && !stop(m) && !m.finished; k++) {
+    m = tickLiveMatch(m, 0.1, on);
+    see?.(m);
+  }
+  return m;
+}
+
+describe('a partida na engine', () => {
+  it('ninguém atravessa parede, voa, passa da velocidade nem se teleporta, e a vida nunca volta', () => {
+    const w = stage.world;
+    let [frames, lost, fast] = [0, 0, 0];
+    play(start('de_dust2', 11), (m) => m.round > 2, (m) => {
+      const s = m.sim;
+      if (!s?.log || m.roundPhase === 'ended') return;
+      const { data } = s.log;
+      const [now, before] = [s.frames - 1, s.frames - 4];
+      if (before < 0) return;
+      for (let i = 0; i < s.bots.length; i++) {
+        const a = (before * s.bots.length + i) * FRAME;
+        const b = (now * s.bots.length + i) * FRAME;
+        if (!data[b + F_HP]) continue;
+        expect(data[b + F_HP]).toBeLessThanOrEqual(data[a + F_HP]);
+        frames++;
+        const far = Math.hypot(data[b + F_X] - data[a + F_X], data[b + F_Z] - data[a + F_Z]);
+        // Três passos: a corrida de faca e a folga de um empurrão entre dois corpos.
+        if (far > KNIFE_TOP * TICK * 3 * 1.15) fast++;
+        if (!(data[b + F_FLAGS] & ON_AIR) && w.below(data[b + F_X], data[b + F_Z], data[b + F_Y], 0.6) < 0) lost++;
+        if (!(data[a + F_FLAGS] & ON_AIR) && !(data[b + F_FLAGS] & ON_AIR) && far > 0.05) {
+          expect(w.clear(data[a + F_X], data[a + F_Y] + 1, data[a + F_Z], data[b + F_X], data[b + F_Y] + 1, data[b + F_Z])).toBe(true);
+        }
+      }
+    });
+    expect(frames).toBeGreaterThan(5_000);
+    expect(lost).toBe(0);
+    expect(fast / frames).toBeLessThan(0.002);
+  }, 60_000);
+
+  it('a mesma semente dá a mesma partida, também passando por um save no meio do round', () => {
+    const middle = play(start('de_dust2', 5), (m) => m.round === 2 && m.roundElapsedSec > 14);
+    const saved = JSON.parse(JSON.stringify(middle)) as LiveMatchState;
+    const stop = (m: LiveMatchState) => m.round > 3;
+    const [straight, resumed] = [play(middle, stop), play(saved, stop)];
+    expect(gist(resumed)).toBe(gist(straight));
+    expect(gist(play(start('de_dust2', 5), stop))).toBe(gist(straight));
+  }, 60_000);
+
+  it('dois futuros da mesma partida não se misturam', () => {
+    const m = play(start('de_dust2', 8), (x) => x.roundElapsedSec > 20);
+    const before = gist(m);
+    const a = tickLiveMatch(m, 6, meta);
+    expect(gist(m)).toBe(before);
+    expect(gist(tickLiveMatch(m, 6, meta))).toBe(gist(a));
+    const copy = cloneSim(m.sim!);
+    copy.bots[0].nades.pop();
+    copy.book.TR = [];
+    expect(gist(m)).toBe(before);
+  }, 60_000);
+
+  it('olhar adiante não muda o que vai acontecer', () => {
+    const m = play(start('de_dust2', 9), (x) => x.roundElapsedSec > 12);
+    const tick = (x: LiveMatchState, dt: number) => tickLiveMatch(x, dt, meta);
+    let plain = m;
+    for (let k = 0; k < 40; k++) plain = tick(plain, 0.1);
+    expect(gist(advanceAhead(m, 40, tick))).toBe(gist(plain));
+  }, 60_000);
+
+  it('sem o mundo da engine a partida corre na simulação antiga', () => {
+    const m = play(start('de_dust2', 3), (x) => x.round > 1, undefined, metaOf('de_dust2'));
+    expect(m.sim ?? null).toBeNull();
+    expect(m.roundLog.length).toBeGreaterThan(0);
+  });
+});
+
+describe('o que veio das demos', () => {
+  it('os arremessos reais abrem perto de onde abriram na partida de verdade', () => {
+    const list = (['TR', 'CT'] as const).flatMap((side) => stage.ground.throws(side));
+    expect(list.length).toBeGreaterThan(500);
+    const miss: number[] = [];
+    for (let k = 0; k < list.length; k += 9) {
+      const p = list[k];
+      const s = createSim(stage.world, 1, [{ side: 'TR', skill: 85, gun: 'AK-47', armor: 'none', nades: [p.kind], cell: p.cell }], new DemoLog(['TR'], ['AK-47'], 1));
+      const popped = () => s.log!.events.find((e) => e.k === 'pop');
+      repeat(s, s.bots[0], p);
+      for (let t = 0; t < 400 && !popped(); t++) {
+        s.t += TICK;
+        flyNades(stage, s, TICK, deaf);
+      }
+      expect(s.bots[0].nades).toEqual([]);
+      const pop = popped();
+      expect(pop).toBeDefined();
+      if (pop?.k === 'pop') miss.push(Math.hypot(pop.x - p.px, pop.z - p.pz));
+    }
+    miss.sort((a, b) => a - b);
+    expect(miss[Math.floor(miss.length / 2)]).toBeLessThan(1);
+    expect(miss[Math.floor(miss.length * 0.9)]).toBeLessThan(3);
+  }, 60_000);
+
+  it('em jogo, a saída do round já tem granada, e a C4 vai para onde os profissionais plantam', () => {
+    const early: number[] = [];
+    const plants: number[] = [];
+    const { siteA, siteB } = MAP_UNIT_POSITIONS.de_dust2;
+    const real = [...stage.ground.plants(siteA), ...stage.ground.plants(siteB)];
+    let done = 0;
+    play(start('de_dust2', 21), (m) => m.round > 6, (m) => {
+      if (m.roundPhase !== 'ended' || done === m.round || !m.sim?.log) return;
+      done = m.round;
+      early.push(m.sim.log.events.filter((e) => e.k === 'throw' && e.t < 12).length);
+      const c4 = m.sim.bomb;
+      if (c4?.planted) plants.push(Math.min(...real.map((c) => Math.hypot(stage.world.cellX(c) - c4.x, stage.world.cellZ(c) - c4.z))));
+    });
+    expect(early.reduce((a, b) => a + b, 0) / early.length).toBeGreaterThan(1.5);
+    expect(Math.max(0, ...plants)).toBeLessThan(2);
+  }, 90_000);
+});
+
+describe('o corpo e o terreno', () => {
+  it('o pulo sai do chão, não ganha velocidade e volta ao piso', () => {
+    const { world, ground } = stage;
+    const s = createSim(world, 1, [{ side: 'TR', skill: 85, gun: 'AK-47', armor: 'none', cell: ground.spawns('TR')[0] }]);
+    const [b] = s.bots;
+    const floor = b.y;
+    expect(leap(world, b)).toBe(true);
+    let [top, seconds] = [0, 0];
+    for (; b.hop && seconds < 3; seconds += TICK) {
+      walk(world, b, 0, 0, false, TICK);
+      top = Math.max(top, b.y - floor);
+      expect(Math.hypot(b.vx, b.vz)).toBeLessThanOrEqual(KNIFE_TOP + 0.01);
+    }
+    expect(top).toBeGreaterThan(0.8);
+    expect(top).toBeLessThan(1.8);
+    expect(seconds).toBeLessThan(1.2);
+    expect(Math.abs(b.y - floor)).toBeLessThan(0.3);
+  });
+
+  it('no começo do round nada é exposto; com o tempo, o meio do mapa passa a ser', () => {
+    const { ground, world } = stage;
+    for (const side of ['TR', 'CT'] as const) {
+      const at = ground.exposedAt(side);
+      const spawn = world.data.visOf[world.anchor(side === 'TR' ? 'TSpawn' : 'CTSpawn')];
+      expect(at[spawn]).toBeGreaterThan(6);
+      expect(at.filter((t) => t < 20).length).toBeGreaterThan(50);
+      const seconds = ground.arrival(side);
+      expect(seconds[world.nodeOf[world.anchor(side === 'TR' ? 'TSpawn' : 'CTSpawn')]]).toBeLessThan(0.5);
+      expect(seconds[world.nodeOf[world.anchor(side === 'TR' ? 'CTSpawn' : 'TSpawn')]]).toBeGreaterThan(8);
+    }
+  });
+});

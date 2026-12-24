@@ -1,8 +1,13 @@
+import { Fragment } from "react";
 import { useI18n, td } from "../../i18n";
 import * as F from "../../engine/career/fmCareer";
-import { keys, Meter, type Props } from "./Depth";
+import { Meter, type Props } from "./Depth";
+import { keys } from "./fmText";
 import { mapName } from "./fmWeek";
-import type { MapId } from "../../types";
+import type { MapId, PrepCard } from "../../types";
+import { cardName, pp, whenText } from "./prepText";
+import "./prep.css";
+
 export default function Playbook({
   s,
   set,
@@ -12,34 +17,39 @@ export default function Playbook({
   const { t } = useI18n();
   const b = F.getMapPlaybook(s, map),
     op = F.getNextFmOpponent(s),
-    plan = op && F.antiStratFor(s, op.id, map);
+    now = op && F.bookValues(s, op, map),
+    answer = op && F.chosenAnswer(s, op, map);
+  /** Cada escolha diz o que rende contra este adversário, já com a familiaridade que ela custa. */
   function field<K extends string>(
     label: string,
     options: Record<K, string | { label: string }>,
     value: K,
     change: (k: K) => Partial<typeof b>,
+    when: Pick<PrepCard, "when" | "side">,
+    of: (v: F.BookValues) => number,
   ) {
     return (
       <label>
         {td(label)}
         <br />
-        <select
-          value={value}
-          onChange={(e) =>
-            set(F.setMapPlaybook(s, map, change(e.target.value as K)))
-          }
-        >
+        <select value={value} onChange={(e) => set(F.setMapPlaybook(s, map, change(e.target.value as K)))}>
           {keys(options).map((k) => {
             const o = options[k],
               cost = F.playbookChangeCost(b, { ...b, ...change(k) });
             return (
               <option key={k} value={k}>
                 {td(typeof o === "string" ? o : o.label)}
-                {cost ? " (−" + cost + " p.p.)" : ""}
+                {op && ` ${pp(of(F.bookValues(F.setMapPlaybook(s, map, change(k)), op, map)))}`}
+                {cost > 0 && ` (${t("playbook.cost", { n: cost })})`}
               </option>
             );
           })}
         </select>
+        {now && (
+          <small className="book-worth" data-bad={of(now) < 0 || undefined}>
+            <b>{pp(of(now))}</b> {whenText(when)}
+          </small>
+        )}
       </label>
     );
   }
@@ -66,30 +76,24 @@ export default function Playbook({
         </div>
         <Meter label={mapName(map)} value={b.familiarity} />
         <p className="fm-note">{t("playbook.emCampo")}</p>
-        <div className="dline">
-          {field(t("playbook.setupCt"), F.CT_SETUPS, b.ctSetup, (ctSetup) => ({
-            ctSetup,
-          }))}
-          {field(t("playbook.setupTr"), F.TR_SETUPS, b.trSetup, (trSetup) => ({
-            trSetup,
-          }))}
+        <div className="book-setups">
+          {field(t("playbook.setupCt"), F.CT_SETUPS, b.ctSetup, (ctSetup) => ({ ctSetup }), { when: "CT" }, (v) => v.side.CT)}
+          {field(t("playbook.setupTr"), F.TR_SETUPS, b.trSetup, (trSetup) => ({ trSetup }), { when: "TR" }, (v) => v.side.TR)}
           {(["CT", "TR"] as const).map((side) => (
-            <div key={side}>
+            <Fragment key={side}>
               {field(
-                t("playbook.pistol", { side }),
-                F.PISTOL_PROTOCOLS,
-                b.pistol[side],
-                (k) => ({ pistol: { ...b.pistol, [side]: k } }),
+                t("playbook.pistol", { side }), F.PISTOL_PROTOCOLS, b.pistol[side],
+                (k) => ({ pistol: { ...b.pistol, [side]: k } }), { when: "PISTOL", side }, (v) => v.pistol[side],
               )}
-            </div>
+            </Fragment>
           ))}
-          {field(t("tactics.antiEco"), F.ANTI_ECO_PROTOCOLS, b.antiEco, (antiEco) => ({
-            antiEco,
-          }))}
+          {field(t("tactics.antiEco"), F.ANTI_ECO_PROTOCOLS, b.antiEco, (antiEco) => ({ antiEco }), { when: "ANTI_ECO" }, (v) => v.antiEco)}
         </div>
         {op && (
           <p className="fm-note">
-            {plan ? t("playbook.studied", { tag: op.tag, map: mapName(map), ct: plan.bonusPct.CT, tr: plan.bonusPct.TR }) : t("playbook.notStudied", { tag: op.tag })}{" "}
+            {answer
+              ? t("playbook.studied", { tag: op.tag, answer: cardName(answer.card), pp: pp(answer.card.pp), when: whenText(answer.card) })
+              : t("playbook.notStudied", { tag: op.tag })}{" "}
             <a href="#carreira/sala">{t("fm.overview.study", { tag: op.tag })}</a>
           </p>
         )}

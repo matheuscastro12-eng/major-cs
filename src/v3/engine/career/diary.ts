@@ -39,9 +39,14 @@ export function trainedDays(state: FmCareerState): number {
   const week = state.diary?.weekTraining;
   return week?.weekAbs === absWeek(state) ? week.doneMask : 0;
 }
+/** Dias úteis de hoje em diante com o treino ainda por fazer. */
+export const freeDays = (state: FmCareerState): number[] => [0, 1, 2, 3, 4].filter((d) => d >= getDiary(state).day && !(trainedDays(state) & (1 << d)));
 
 export const addNote = (state: FmCareerState, note: Omit<FmDiaryNote, 'at'>): FmCareerState =>
   withDiary(state, { log: [{ at: absDay(state), ...note }, ...getDiary(state).log].slice(0, LOG_LIMIT) });
+
+/** Guarda o dia em que a pessoa decidiu um preparo: a partida e o domingo citam. */
+export const stampPrep = (state: FmCareerState, id: string): FmCareerState => ({ ...state, prepDays: { ...state.prepDays, [id]: absDay(state) } });
 
 // ─── Decisões ────────────────────────────────────────────────────────────────
 

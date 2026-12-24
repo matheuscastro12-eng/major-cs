@@ -201,7 +201,7 @@ export default function MatchFinale({ m, clips = [], onReplay, onDone, doneLabel
   }, [done, hidden]);
   const side = (i: 0 | 1) => (
     <span className="finale-club" data-lead={(done && story.won === !i) || undefined}>
-      <Logo id={sides[i].id} clubs={m.clubs} />
+      {(getClubById(sides[i].id, m.clubs) ?? getClubById(sides[i].id)) && <Logo id={sides[i].id} clubs={m.clubs} />}
       <b>{sides[i].tag}</b>
     </span>
   );
@@ -227,7 +227,7 @@ export default function MatchFinale({ m, clips = [], onReplay, onDone, doneLabel
         <Portrait nick={mvp.nick} playerId={mvp.id} displayClubId={sides[mvp.mine ? 0 : 1].id} clubs={m.clubs} size="lg" />
         <figcaption>
           <small>{t("fm.sim.mvp")}</small>
-          <b>{mvp.nick}</b>
+          <b style={{ "--len": Math.max(5, [...mvp.nick].length) } as CSSProperties}>{mvp.nick}</b>
           <dl>
             {[["Rating", num(mvp.rating, 2)], ...(mvp.kd ? [["K/D", mvp.kd]] : []), ["ADR", num(mvp.adr, 0)], ["KAST", `${num(mvp.kast, 0)}%`]].map(([k, v]) => (
               <div key={k}><dt>{k}</dt><dd>{v}</dd></div>

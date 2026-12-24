@@ -2,10 +2,12 @@
 import { expect } from 'vitest';
 import type { LiveMatchState } from '../../../types.ts';
 import {
-  advanceCareerWeek, createFmCareer, delegateCurrentFixture, finishFmCareerMatch, getDayContext, getDecisionChoices, getDepth, getDiary, getUserClub, hasPlayedThisWeek, resolveDecision,
+  absWeek, advanceCareerWeek, createFmCareer, delegateCurrentFixture, finishFmCareerMatch, getDayContext, getDecisionChoices, getDepth, getDiary, getUserClub, hasPlayedThisWeek, resolveDecision,
   startFmCareerMatch, stepCareerDay,
 } from '../fmCareer.ts';
 import type { FmCareerState, FmDepthState } from '../fmCareer.ts';
+import { tellStory } from '../story/story.ts';
+import type { ArcKind, StoryArc } from '../story/types.ts';
 
 export const rich = (s: FmCareerState, balanceK = 50000): FmCareerState =>
   ({ ...s, clubs: s.clubs.map((c) => (c.id === s.userClubId ? { ...c, balanceK } : c)) });
@@ -15,6 +17,18 @@ export const advance = (s: FmCareerState, weeks = 1) => Array.from({ length: wee
 export const starters = (s: FmCareerState) => getUserClub(s).players.filter((p) => p.isStarter);
 export const setPlayers = (s: FmCareerState, change: (p: ReturnType<typeof starters>[number]) => object): FmCareerState =>
   ({ ...s, clubs: s.clubs.map((c) => (c.id === s.userClubId ? { ...c, players: c.players.map((p) => ({ ...p, ...change(p) })) } : c)) });
+
+/** Uma história já aberta na cena pedida, na quarta-feira, com a carta na caixa. */
+export function stage(s: FmCareerState, kind: ArcKind, scene: string, playerId: string, otherId?: string, facts: StoryArc['facts'] = {}): FmCareerState {
+  const nick = (id?: string) => getUserClub(s).players.find((p) => p.id === id)?.nick;
+  const now = absWeek(s);
+  const arc: StoryArc = {
+    id: 'arco', kind, playerId, ...(otherId && { otherId }), openedAbsWeek: now - 6, scene, dueAbsWeek: now, path: [], status: 'ATIVA',
+    facts: { nick: nick(playerId) ?? '', ...(otherId && { other: nick(otherId)! }), ...facts },
+  };
+  const alone = patch(s, { arcs: [arc] });
+  return tellStory({ ...alone, diary: { ...getDiary(alone), day: 2, cooldownUntil: {}, events: [] } });
+}
 
 /** O confronto aberto até o fim, com o mesmo lado vencendo todos os mapas. */
 export function playSeries(s: FmCareerState, won: boolean): FmCareerState {
@@ -50,8 +64,9 @@ export function expectHealthy(s: FmCareerState) {
   expect(JSON.parse(JSON.stringify(s))).toEqual(s);
 }
 
-/** Sem sorteios opcionais: sobra só o calendário. */
-export const quiet = (s: FmCareerState): FmCareerState => ({ ...s, diary: { ...getDiary(s), cooldownUntil: { sale: 1e9, story: 1e9 } } });
+/** Sem sorteios opcionais nem conversa esperando: sobra só o calendário. */
+export const quiet = (s: FmCareerState): FmCareerState =>
+  ({ ...patch(s, { arcs: [] }), inbox: s.inbox.filter((m) => !m.story), diary: { ...getDiary(s), cooldownUntil: { sale: 1e9, story: 1e9 } } });
 
 /** Um dia, dispensando ou aceitando o que aparecer no caminho. */
 export function pass(s: FmCareerState): FmCareerState {

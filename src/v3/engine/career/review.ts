@@ -1,7 +1,8 @@
 // A partida alimenta a semana: o que custou rounds vira treino, prancheta ou conversa, e o jogo seguinte diz se funcionou.
-import type { LiveMatchState, MapId, MatchTopic, TeamBoard, TopicTallies, TopicTally } from '../../types.ts';
+import type { LiveMatchState, MapId, MatchTopic, TopicTallies, TopicTally } from '../../types.ts';
 import { imagineFacts, matchCauses, mergeTallies, tallyRounds } from '../matchCauses.ts';
 import type { MatchCause } from '../matchCauses.ts';
+import { rivalLean } from './demo.ts';
 import { growPairs } from './depth/lockerRoom.ts';
 import { getMapPlaybook, setMapPlaybook } from './depth/playbook.ts';
 import { withDepth } from './depth/state.ts';
@@ -16,24 +17,15 @@ import type { FmCareerState, FmMapResult, FmMatchRecord, FmWorkAnswer, FmWorkPla
 export const TOPIC_BLOCK: Record<MatchTopic, TrainingBlockKind> = {
   RETAKE: 'RETAKE', POSTPLANT: 'RETAKE', EXECUTE: 'UTILITARIO', SITE_A: 'SCRIM', SITE_B: 'SCRIM', OPENING: 'AIM_DM', TRADES: 'SCRIM', ANTI_ECO: 'DEMO_REVIEW',
 };
-/**
- * Vantagem na situação treinada, em logit por duelo. Medido no motor: com treino, a retomada vai de 24% para 36%, o
- * primeiro duelo de 51% para perto de 58%. Situação com muitos duelos por round pede menos.
- */
-const DRILL_LOGIT: Record<MatchTopic, number> = {
-  RETAKE: 0.9, POSTPLANT: 0.7, EXECUTE: 0.22, SITE_A: 0.45, SITE_B: 0.45, OPENING: 0.25, TRADES: 0.3, ANTI_ECO: 0.5,
-};
-/** Parte disso que cada resposta entrega. A prancheta também muda onde o time joga, e a conversa mexe na moral. */
+/** Parte do trabalho cheio que cada resposta entrega. A prancheta também muda onde o time joga, e a conversa mexe na moral. */
 const ANSWER_SHARE: Record<FmWorkAnswer, number> = { DRILL: 1, BOARD: 0.6, TALK: 0.5 };
-/** O mesmo trabalho em pontos de força, para a partida resolvida sem 3D. */
-const WORK_STRENGTH = 0.7;
 /** Terça e quinta, quando a semana inteira está livre. */
 const DRILL_DAYS = [1, 3];
 const TALK_MORALE = 6;
 /** Sem a situação voltar a aparecer, o plano caduca. */
 const PLAN_WEEKS = 6;
-/** Casos na partida seguinte para dar um veredito. */
-const MIN_TEST = 2;
+/** Casos com o trabalho valendo para dar um veredito. Menos que isso soma com o próximo jogo. */
+export const MIN_TEST = 5;
 /** Diferença de aproveitamento que conta como mudança. */
 const CHANGED = 0.08;
 
@@ -148,19 +140,24 @@ export function isPlanReady(state: FmCareerState, plan: FmWorkPlan): boolean {
   return absWeek(state) > plan.openedAbsWeek + 1 || (getDiary(state).weekTraining?.weekAbs === absWeek(state) && getDiary(state).weekTraining!.applied.some((b) => b.kind === kind));
 }
 
-/** Vantagem que o trabalho da semana leva para este mapa. */
-export function planFocus(state: FmCareerState, mapId: MapId): NonNullable<TeamBoard['focus']> | null {
+/** O assunto que o trabalho da semana leva para este mapa, e que parte do trabalho cheio ele entrega. */
+export function planFocus(state: FmCareerState, mapId: MapId): { topic: MatchTopic; share: number } | null {
   const plan = state.workPlan;
   if (!plan || !isPlanReady(state, plan) || (plan.answer === 'BOARD' && plan.mapId !== mapId)) return null;
-  return { topic: plan.topic, logit: DRILL_LOGIT[plan.topic] * ANSWER_SHARE[plan.answer] };
+  return { topic: plan.topic, share: ANSWER_SHARE[plan.answer] };
 }
-export const planStrength = (state: FmCareerState, mapId: MapId) => (planFocus(state, mapId) ? ANSWER_SHARE[state.workPlan!.answer] * WORK_STRENGTH : 0);
 
 const rate = ({ won, total }: TopicTally) => won / total;
 
+/** Os rounds de um mapa sem 3D, coerentes com o placar, o treino da semana e o lado para onde o rival pende. */
+export const imaginedRounds = (state: FmCareerState, mapId: MapId, map: Pick<FmMapResult, 'rounds' | 'reasons'>, id: string) => {
+  const rival = state.clubs.find((c) => c.id === state.nextOpponentId);
+  return imagineFacts(quickRounds(map), rngFor(state, `causas-${id}`), planFocus(state, mapId)?.topic, rival && rivalLean(state, rival, mapId).attackA);
+};
+
 /** As situações de um mapa: as que aconteceram no 3D ou, sem ele, as que cabem naquela sequência de rounds. */
 export const tallyMap = (state: FmCareerState, mapId: MapId, map: Pick<FmMapResult, 'rounds' | 'reasons'>, id: string, log?: LiveMatchState['roundLog']): TopicTallies | undefined =>
-  tallyRounds(log ?? imagineFacts(quickRounds(map), rngFor(state, `causas-${id}`), planFocus(state, mapId)?.topic)) ?? undefined;
+  tallyRounds(log ?? imaginedRounds(state, mapId, map, id)) ?? undefined;
 
 /**
  * Conta a série recém-gravada: guarda as situações no registro e, se havia um trabalho em teste, dá o veredito pelos
@@ -173,8 +170,10 @@ export function reviewMatch(before: FmCareerState, state: FmCareerState, maps: F
   const tallies = mergeTallies(known.map((m) => m.tallies!));
   const save = (change: Partial<FmMatchRecord>) => [{ ...record, tallies, ...change }, ...state.matchHistory.slice(1)];
   const plan = state.workPlan;
-  const after = plan && mergeTallies(known.filter((m) => planFocus(before, m.mapId)?.topic === plan.topic).map((m) => m.tallies!))[plan.topic];
-  if (!plan || !after || after.total < MIN_TEST) return { ...state, matchHistory: save({}) };
+  const tested = plan ? known.filter((m) => planFocus(before, m.mapId)?.topic === plan.topic).map((m) => m.tallies!) : [];
+  const after = plan && mergeTallies([...tested, ...(plan.after ? [{ [plan.topic]: plan.after }] : [])])[plan.topic];
+  if (!plan || !tested.length || !after) return { ...state, matchHistory: save({}) };
+  if (after.total < MIN_TEST) return { ...state, workPlan: { ...plan, after }, matchHistory: save({}) };
   const gain = rate(after) - rate(plan.before);
   const verdict: FmWorkResult['verdict'] = gain > CHANGED ? 'BETTER' : gain < -CHANGED ? 'WORSE' : 'SAME';
   const { topic, answer, opponentId } = plan;

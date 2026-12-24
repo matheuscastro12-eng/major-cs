@@ -1,12 +1,14 @@
 import { useEffect, useImperativeHandle, useRef, useState } from "react";
 import type { Ref } from "react";
 import { useI18n } from "../i18n";
-import { loadMapAssets } from "../data/maps";
+import { loadStagedMeta } from "../engine/cs/stage";
+import { loadFailed } from "../engine/matchLoad";
 import { NavPaths } from "../engine/render3d/navPaths";
 import type { MapNavData } from "../engine/render3d/navPaths";
 import type { ViewportHandle } from "../engine/render3d/matchScene";
 import { povIndexFromKey } from "../engine/render3d/broadcast";
 import type { LiveMatchState, MapId, MapMeta } from "../types";
+import { useLoadAttempt, useStaged } from "./useMatchLoad";
 
 type Blip = { x: number; y: number; dx: number; dy: number; alive: boolean };
 
@@ -23,8 +25,8 @@ type Ready = { mapId: MapId; meta: MapMeta; nav: NavPaths };
 
 async function loadNav(mapId: MapId): Promise<Ready> {
   const base = `${import.meta.env.BASE_URL}maps3d/${mapId}`;
-  const [{ meta }, nav] = await Promise.all([
-    loadMapAssets(mapId),
+  const [meta, nav] = await Promise.all([
+    loadStagedMeta(mapId, false),
     // Sem os corredores os pontos andam em linha reta: pior, mas a partida segue.
     fetch(`${base}_nav.json`).then((r) => (r.ok ? (r.json() as Promise<MapNavData>) : null)).catch(() => null),
   ]);
@@ -51,6 +53,7 @@ export function MatchRadarStage({
     [ready, setReady] = useState<Ready | null>(null),
     [failed, fail] = useState(false),
     [attempt, retry] = useState(0),
+    asked = useLoadAttempt(),
     latest = useRef({ match, onAdvance, onPovChange }),
     blips = useRef<Blip[]>([]),
     drawn = useRef({ at: 0, round: 0 }),
@@ -63,12 +66,17 @@ export function MatchRadarStage({
     let gone = false;
     loadNav(mapId).then(
       (r) => !gone && setReady(r),
-      () => !gone && fail(true),
+      () => {
+        if (gone) return;
+        fail(true);
+        loadFailed();
+      },
     );
     return () => {
       gone = true;
     };
-  }, [mapId, attempt]);
+  }, [mapId, attempt, asked]);
+  useStaged(!!world, match);
   useEffect(() => {
     if (!running || !world) return;
     let last = performance.now();
@@ -101,6 +109,7 @@ export function MatchRadarStage({
           k = 1 - Math.exp(-(now - drawn.current.at) / (SMOOTH_MS / m.speed));
         drawn.current = { at: now, round: m.round };
         const spots = m.units.map((u, i) => {
+          if (u.pos) return { x: 0.5 + u.pos.x / 100, y: 0.5 + u.pos.z / 100 };
           const p = world.nav.at(u.originLandmark, u.targetLandmark, u.progress),
             turn = (i % 5) * ((Math.PI * 2) / 5) + (i > 4 ? 0.6 : 0);
           return { x: 0.5 + p.x / 100 + Math.cos(turn) * SPREAD, y: 0.5 + p.z / 100 + Math.sin(turn) * SPREAD };

@@ -225,9 +225,9 @@ describe('mecânicas de profundidade', () => {
       const other = s.selectedMapId === vice.mapId ? 'de_train' : s.selectedMapId;
       if (other !== vice.mapId) expect(F.estimateFmWinProbability(ready, other)).toBe(F.estimateFmWinProbability(seen, other));
     }
-    const plain = F.startFmCareerMatch(seen, map).liveMatch!;
-    const match = F.startFmCareerMatch(ready, map).liveMatch!;
-    expect(match.antiStratBonus ?? 0).toBeGreaterThan(plain.antiStratBonus ?? 0);
+    const [plain, match] = [seen, ready].map((x) => F.startFmCareerMatch(x, map).liveMatch!.prep!.find((c) => c.source === 'HABIT'));
+    expect(plain).toBeUndefined();
+    expect(match!.pp).toBeGreaterThan(0);
     expect(F.advanceCareerWeek(ready).demoRoom.activeCounterId).toBeNull();
   });
 
@@ -292,7 +292,8 @@ describe('mecânicas de profundidade', () => {
     expect(F.hireLegacyStaff(withCoach, spare.id)).toBe(withCoach);
     const seen = F.analyzeDemo(s);
     const [vice] = F.getRevealedVices(seen, 'ADVERSARIO');
-    expect(F.counterBonusPct(F.hireLegacyStaff(seen, analyst.id), vice)).toBeGreaterThan(F.counterBonusPct(seen, vice));
+    const worth = (n: FmCareerState) => F.rivalAnswers(n, F.getNextFmOpponent(n)!, vice.mapId ?? n.selectedMapId).find((a) => a.habit?.id === vice.id)!.card.pp;
+    expect(worth(F.hireLegacyStaff(seen, analyst.id))).toBeGreaterThan(worth(seen));
     expect(F.hireLegacyStaff(s, scout.id).legacy.hired).toEqual([scout]);
     const gone = F.dismissLegacyStaff(withCoach, coach.id);
     expect(gone.legacy.hired).toEqual([]);

@@ -1,0 +1,111 @@
+// O elenco como gente: como cada um está com você, o que você deve, o que já disse e quanto disso entra em campo.
+import type { ReactNode } from "react";
+import { SEASON_WEEKS } from "../../../data/tournaments";
+import * as F from "../../../engine/career/fmCareer";
+import { td, useI18n } from "../../../i18n";
+import Portrait from "../../PlayerJerseyPortrait";
+import { ROLE } from "../roles";
+import { Bond, Face } from "./parts";
+import { choiceText, moodText, personaText, pledgeText, points } from "./storyText";
+
+const weekOf = (abs: number) => ((abs - 1) % SEASON_WEEKS) + 1;
+/** Quantas frases ficam à vista. As outras continuam no save e voltam citadas nas cartas. */
+const SHOWN = 6;
+/** Promessas que andam aos poucos. As outras são de uma vez só, e uma barra vazia não diria nada. */
+const COUNTED = new Set<F.PlayerPromiseKind>(["TITULAR_FIXO", "TITULAR_AWP", "TREINO_INDIVIDUAL", "AUMENTO_SALARIAL"]);
+
+/** Do mais influente ao menos: rosto, jeito, relação e moral. */
+export function People({ s, focusId }: { s: F.FmCareerState; focusId: string }) {
+  const { t } = useI18n(),
+    { members } = F.getLockerRoomSnapshot(s),
+    team = F.getUserClub(s).players;
+  return (
+    <div className="st-people" role="group" aria-labelledby="st-people">
+      <h2 id="st-people">{t("story.ui.people")}</h2>
+      <ul>
+        {members.map((m) => {
+          const p = team.find((x) => x.id === m.playerId);
+          return p && (
+            <li key={m.playerId} data-decide={m.playerId === focusId || undefined}>
+              <span aria-hidden="true">
+                <Portrait nick={m.nick} playerId={m.playerId} displayClubId={s.userClubId} clubs={s.clubs} size="sm" />
+              </span>
+              <div>
+                <b>{m.nick}</b> <span>{td(ROLE[p.role])}</span>
+                <p>{personaText(F.personOf(p)).join(" · ")}</p>
+                {m.languageAdaptation < 100 && <p>{td(F.LANGUAGE_LABEL[m.nativeLanguage])} · {m.languageAdaptation}%</p>}
+              </div>
+              <Bond value={F.bondOf(s, m.playerId)} bare />
+              <span className="st-morale">{t("career.moral")} <strong>{Math.round(m.morale)}</strong></span>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+/** A conta aberta: promessas com prazo, o peso do vestiário no próximo jogo e as últimas frases. */
+export function Ledger({ s }: { s: F.FmCareerState }) {
+  const { t } = useI18n(),
+    { promises, said, arcs } = F.getDepth(s),
+    team = F.getUserClub(s).players,
+    nick = (id?: string) => team.find((p) => p.id === id)?.nick,
+    owed = promises.filter((p) => p.status === "ATIVA"),
+    chips = F.storyChips(s),
+    // Só o que foi dito, e só enquanto a conversa ainda tem os nomes e números da época.
+    lines = said.flatMap((line) => {
+      const arc = line.choice === "SILENCIO" ? undefined : arcs.find((a) => a.id === line.arcId);
+      return arc ? [{ line, arc }] : [];
+    }).slice(0, SHOWN);
+  return (
+    <div className="st-ledger">
+      <Block id="st-owed" title={t("story.ui.owed")} none={owed.length ? undefined : t("story.ui.owedNone")}>
+        {owed.map((p) => (
+          <li key={p.id}>
+            <Face s={s} id={p.playerId} nick={p.playerNick} />
+            <small>{t("story.ui.until", { week: weekOf(p.deadlineAbsWeek) })}</small>
+            <p>{pledgeText(p.kind, p.playerNick, p.weeks, p.target)}</p>
+            {COUNTED.has(p.kind) && <progress aria-label={p.playerNick} max={100} value={F.promiseProgressPct(p)} />}
+          </li>
+        ))}
+      </Block>
+      <Block id="st-field" title={t("story.ui.field")} none={chips.length ? undefined : t("story.ui.fieldNone")}
+        foot={chips.length ? t("story.ui.fieldSum", { pp: points(F.storyPp(s)), cap: F.STORY_CAP_PP }) : undefined}>
+        {chips.map((c) => (
+          <li key={c.id}>
+            <b>{moodText(c.code, nick(c.playerId))}</b>
+            <strong data-tone={c.pp > 0 ? "up" : "down"}>{points(c.pp)}%</strong>
+            {(c.until || c.rounds) && (
+              <p>
+                {[c.until && t("story.ui.until", { week: weekOf(c.until) }), c.rounds && t("story.ui.fieldRecord", { won: c.rounds[0], total: c.rounds[0] + c.rounds[1] })]
+                  .filter(Boolean).join(" · ")}
+              </p>
+            )}
+          </li>
+        ))}
+      </Block>
+      <Block id="st-lines" title={t("story.ui.saidTitle")} none={lines.length ? undefined : t("story.ui.saidNone")}>
+        {lines.map(({ line, arc }) => (
+          <li key={line.id} data-outcome={line.outcome}>
+            <p className="st-quote">{choiceText(line, line.choice, arc.facts)}</p>
+            <small>
+              {[nick(line.playerId) ?? (line.playerId ? String(arc.facts.nick ?? "") : t("hltv.diretoria")), t("story.ui.saidIn", { week: weekOf(line.absWeek) })].filter(Boolean).join(" · ")}
+            </small>
+            {line.outcome && <em>{t(line.outcome === "CUMPRIU" ? "story.ui.kept" : "story.ui.broken")}</em>}
+          </li>
+        ))}
+      </Block>
+    </div>
+  );
+}
+
+function Block({ id, title, none, foot, children }: { id: string; title: string; none?: string; foot?: string; children: ReactNode }) {
+  return (
+    <div role="group" aria-labelledby={id}>
+      <h2 id={id}>{title}</h2>
+      {none ? <p className="st-none">{none}</p> : <ul>{children}</ul>}
+      {foot && <p className="st-none">{foot}</p>}
+    </div>
+  );
+}
