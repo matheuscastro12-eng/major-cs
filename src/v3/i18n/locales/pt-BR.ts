@@ -4274,6 +4274,7 @@ export default {
   "tactics.chanceDoRound": "de chance neste round (era {was}%)",
   "tactics.voltarSemMudar": "Voltar sem mudar",
   "tactics.igLivre": "Padrão do mapa. Sem plano salvo, o IGL escolhe as posições a cada round.",
+  "tactics.padraoCt": "Padrão do mapa. O time sai destas posições em {ct}% dos rounds; no resto o IGL varia.",
   "tactics.planoValendo": "Plano salvo e valendo neste lado.",
   "pins.now": "na chance em {map} contra {tag}",
   "pins.draft": "na chance em {map} contra {tag}, se salvar",

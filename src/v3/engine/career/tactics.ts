@@ -1,12 +1,29 @@
 // Prancheta do treinador: posições por mapa e lado, e o ritmo.
 import { MAP_UNIT_POSITIONS } from '../../data/maps.ts';
-import type { MapId, Side, TeamBoard } from '../../types.ts';
+import { RADAR_POINTS } from '../../data/radarPoints.ts';
+import type { MapId, PlayerRole, Side, TeamBoard } from '../../types.ts';
 import { getMapPlaybook, relearnSpots } from './depth/playbook.ts';
 import { stampPrep } from './diary.ts';
 import { getUserClub, startersOf } from './shared.ts';
 import type { FmCareerState, FmSidePlan, FmTactics } from './types.ts';
 
-const ROLE_ORDER = ['IGL', 'AWP', 'ENTRY', 'LURKER', 'ANCHOR'] as const;
+const ROLE_ORDER: PlayerRole[] = ['IGL', 'AWP', 'ENTRY', 'LURKER', 'ANCHOR'];
+
+/** Padrão de CT de antes, com homem parado na base, na ordem das funções. */
+const FIRST_CT: Record<MapId, string[]> = {
+  de_mirage: ['Jungle', 'SnipersNest', 'Stairs', 'CTSpawn', 'BombsiteB'],
+  de_inferno: ['Library', 'Arch', 'Pit', 'Ruins', 'BombsiteB'],
+  de_dust2: ['CTSpawn', 'MidDoors', 'ARamp', 'UnderA', 'BombsiteB'],
+  de_ancient: ['CTSpawn', 'TopofMid', 'House', 'Alley', 'BombsiteB'],
+  de_anubis: ['Heaven', 'TunnelStairs', 'Tunnel', 'PalaceInterior', 'BombsiteB'],
+  de_nuke: ['Heaven', 'Garage', 'Hell', 'Ramp', 'BombsiteB'],
+  de_train: ['CTSpawn', 'Tunnels', 'Connector', 'Entrance', 'BombsiteB'],
+};
+/** Trocar só o ritmo já gravava as posições junto: save com o padrão de antes, na mesma ordem, nunca mexeu nelas. Quem foi vendido some da lista. */
+function untouchedCt(mapId: MapId, spots: readonly string[]): boolean {
+  let from = 0;
+  return spots.every((spot) => (from = FIRST_CT[mapId].indexOf(spot, from) + 1) > 0);
+}
 
 /** Save sem prancheta começa vazio. */
 const getFmTactics = (state: FmCareerState): FmTactics => state.tactics ?? { byMap: {} };
@@ -18,29 +35,37 @@ export function orderedStarters(state: FmCareerState) {
   );
 }
 
-/** Posições padrão do mapa por índice de função, com o que o treinador salvou por cima. Só titulares atuais. */
+/** Cada titular na posição da função dele. Quem repete a função de outro cobre a que ficou sem ninguém. */
+function spotsByRole(starters: readonly { id: string; role: PlayerRole }[], spots: readonly string[]): Record<string, string> {
+  const open = new Set(ROLE_ORDER);
+  const jobs = new Map(starters.filter((p) => open.delete(p.role)).map((p) => [p.id, p.role]));
+  const uncovered = [...open];
+  return Object.fromEntries(starters.map((p) => [p.id, spots[ROLE_ORDER.indexOf(jobs.get(p.id) ?? uncovered.shift() ?? p.role)]]));
+}
+
+/** Posições padrão do mapa pela função de cada um, com o que o treinador salvou por cima. Só titulares atuais. */
 export function resolveFmSidePlan(state: FmCareerState, mapId: MapId, side: Side): FmSidePlan {
-  const base = MAP_UNIT_POSITIONS[mapId][side === 'CT' ? 'ct' : 'tr'];
   const saved = getFmTactics(state).byMap[mapId]?.[side];
-  const valid = new Set([...MAP_UNIT_POSITIONS[mapId].ct, ...MAP_UNIT_POSITIONS[mapId].tr, ...Object.keys(saved?.assignments ?? {})]);
-  const assignments: Record<string, string> = {};
-  orderedStarters(state).forEach((p, i) => {
-    const custom = saved?.assignments[p.id];
-    assignments[p.id] = custom && valid.has(custom) ? custom : base[i % base.length];
-  });
+  const moved = !saved || (side === 'CT' && untouchedCt(mapId, Object.values(saved.assignments))) ? {} : saved.assignments;
+  const assignments = spotsByRole(orderedStarters(state), MAP_UNIT_POSITIONS[mapId][side === 'CT' ? 'ct' : 'tr']);
+  // Vale qualquer ponto que o radar oferece.
+  for (const id of Object.keys(assignments)) if (RADAR_POINTS[mapId][moved[id]]) assignments[id] = moved[id];
   return { assignments, pace: saved?.pace ?? 'PADRAO' };
 }
 
-/** O técnico já mexeu neste lado? Sem isso o IGL varia as posições como nas demos. */
+/** O técnico já mexeu neste lado? Sem isso as posições são as do mapa e não pesam nas fichas. */
 export const hasFmSidePlan = (state: FmCareerState, mapId: MapId, side: Side): boolean => !!getFmTactics(state).byMap[mapId]?.[side];
 
-/** Onde cada um joga e quem é dono de cada bomb na partida 3D deste mapa. O que isso rende está nas fichas. */
+/**
+ * Onde cada um joga e quem é dono de cada bomb na partida 3D deste mapa. O que isso rende está nas fichas.
+ * O CT sai sempre do que a prancheta mostra, mexida ou não. O TR sem plano se espalha conforme a jogada do round.
+ */
 export function resolveTeamBoard(state: FmCareerState, mapId: MapId): TeamBoard {
   const { ctSetup, trSetup, ctAnchors } = getMapPlaybook(state, mapId);
-  const sides = (['TR', 'CT'] as const).filter((side) => hasFmSidePlan(state, mapId, side));
+  const sides = (['TR', 'CT'] as const).filter((side) => side === 'CT' || hasFmSidePlan(state, mapId, side));
   return {
     ctSetup, trSetup, anchors: ctAnchors,
-    ...(sides.length > 0 && { spots: Object.fromEntries(sides.map((side) => [side, resolveFmSidePlan(state, mapId, side).assignments])) }),
+    spots: Object.fromEntries(sides.map((side) => [side, resolveFmSidePlan(state, mapId, side).assignments])),
   };
 }
 

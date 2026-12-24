@@ -4275,6 +4275,7 @@ const catalog: Catalog = {
   "tactics.chanceDoRound": "本回合胜率（原为 {was}%）",
   "tactics.voltarSemMudar": "不改动返回",
   "tactics.igLivre": "地图默认站位。未保存计划时，每回合由指挥决定站位。",
+  "tactics.padraoCt": "地图默认站位。全队在{ct}%的回合从这些位置开始，其余由指挥变化。",
   "tactics.planoValendo": "此阵营的已保存计划正在生效。",
   "pins.now": "在{map}对阵{tag}的胜率",
   "pins.draft": "保存后在{map}对阵{tag}的胜率",

@@ -4275,6 +4275,7 @@ const catalog: Catalog = {
   "tactics.chanceDoRound": "このラウンドの勝率（元は{was}%）",
   "tactics.voltarSemMudar": "変更せずに戻る",
   "tactics.igLivre": "マップの標準配置。保存したプランがなければ、毎ラウンドIGLが配置を決めます。",
+  "tactics.padraoCt": "マップの標準配置。ラウンドの{ct}%はこの位置から始まり、残りはIGLが変えます。",
   "tactics.planoValendo": "このサイドで保存済みプランが有効です。",
   "pins.now": "{map}での{tag}戦の勝率",
   "pins.draft": "保存すると{map}での{tag}戦の勝率",

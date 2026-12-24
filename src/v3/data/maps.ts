@@ -24,6 +24,7 @@ export const MAP_IDS: MapId[] = ACTIVE_DUTY_MAPS.map((m) => m.id);
 export interface MapUnitPositions {
   /** Posições de meio de round na ordem IGL, AWP, ENTRY, LURKER, ANCHOR. */
   tr: string[];
+  /** Onde cada função segura no padrão, na mesma ordem: sempre um caminho de verdade, nunca a base. O LURKER é o dono do A e a ANCHOR, do B. */
   ct: string[];
   siteA: string;
   siteB: string;
@@ -37,7 +38,7 @@ export interface MapUnitPositions {
 export const MAP_UNIT_POSITIONS: Record<MapId, MapUnitPositions> = {
   de_mirage: {
     tr: ['PalaceInterior', 'TopofMid', 'Scaffolding', 'Apartments', 'TRamp'],
-    ct: ['Jungle', 'SnipersNest', 'Stairs', 'CTSpawn', 'BombsiteB'],
+    ct: ['Connector', 'SnipersNest', 'Catwalk', 'BombsiteA', 'BombsiteB'],
     siteA: 'BombsiteA', siteB: 'BombsiteB', mid: 'Middle',
     smokes: ['Stairs', 'Jungle', 'CTSpawn'], molly: 'Scaffolding',
     calloutLabels: [
@@ -48,7 +49,7 @@ export const MAP_UNIT_POSITIONS: Record<MapId, MapUnitPositions> = {
   },
   de_inferno: {
     tr: ['TopofMid', 'Middle', 'Balcony', 'Banana', 'Apartments'],
-    ct: ['Library', 'Arch', 'Pit', 'Ruins', 'BombsiteB'],
+    ct: ['Pit', 'Arch', 'Banana', 'BombsiteA', 'BombsiteB'],
     siteA: 'BombsiteA', siteB: 'BombsiteB', mid: 'Middle',
     smokes: ['Library', 'Arch', 'Pit'], molly: 'Quad',
     calloutLabels: [
@@ -59,7 +60,7 @@ export const MAP_UNIT_POSITIONS: Record<MapId, MapUnitPositions> = {
   },
   de_dust2: {
     tr: ['LongA', 'TopofMid', 'Catwalk', 'UpperTunnel', 'Side'],
-    ct: ['CTSpawn', 'MidDoors', 'ARamp', 'UnderA', 'BombsiteB'],
+    ct: ['ShortStairs', 'MidDoors', 'LongA', 'UnderA', 'BombsiteB'],
     siteA: 'BombsiteA', siteB: 'BombsiteB', mid: 'Middle',
     smokes: ['CTSpawn', 'ARamp', 'MidDoors'], molly: 'ExtendedA',
     calloutLabels: [
@@ -70,7 +71,7 @@ export const MAP_UNIT_POSITIONS: Record<MapId, MapUnitPositions> = {
   },
   de_ancient: {
     tr: ['MainHall', 'Middle', 'SideHall', 'Ramp', 'MainHall'],
-    ct: ['CTSpawn', 'TopofMid', 'House', 'Alley', 'BombsiteB'],
+    ct: ['SideHall', 'TopofMid', 'SideEntrance', 'BombsiteA', 'BombsiteB'],
     siteA: 'BombsiteA', siteB: 'BombsiteB', mid: 'Middle',
     smokes: ['CTSpawn', 'House', 'TopofMid'], molly: 'BombsiteA',
     calloutLabels: [
@@ -81,7 +82,7 @@ export const MAP_UNIT_POSITIONS: Record<MapId, MapUnitPositions> = {
   },
   de_anubis: {
     tr: ['Main', 'MidDoors', 'Walkway', 'OutsideLong', 'Canal'],
-    ct: ['Heaven', 'TunnelStairs', 'Tunnel', 'PalaceInterior', 'BombsiteB'],
+    ct: ['Walkway', 'Middle', 'Connector', 'BombsiteA', 'BombsiteB'],
     siteA: 'BombsiteA', siteB: 'BombsiteB', mid: 'Middle',
     smokes: ['Heaven', 'TunnelStairs', 'Fountain'], molly: 'BombsiteA',
     calloutLabels: [
@@ -92,7 +93,7 @@ export const MAP_UNIT_POSITIONS: Record<MapId, MapUnitPositions> = {
   },
   de_nuke: {
     tr: ['Lobby', 'Red', 'Hut', 'Silo', 'Squeaky'],
-    ct: ['Heaven', 'Garage', 'Hell', 'Ramp', 'BombsiteB'],
+    ct: ['Rafters', 'Garage', 'Mini', 'BombsiteA', 'Ramp'],
     siteA: 'BombsiteA', siteB: 'BombsiteB', mid: 'Outside',
     smokes: ['Heaven', 'Hell', 'Garage'], molly: 'Mini',
     calloutLabels: [
@@ -103,7 +104,7 @@ export const MAP_UNIT_POSITIONS: Record<MapId, MapUnitPositions> = {
   },
   de_train: {
     tr: ['Ivy', 'TMain', 'ElectricalBox', 'BackofB', 'LongDog'],
-    ct: ['CTSpawn', 'Tunnels', 'Connector', 'Entrance', 'BombsiteB'],
+    ct: ['Connector', 'Tunnels', 'ElectricalBox', 'BombsiteA', 'BombsiteB'],
     siteA: 'BombsiteA', siteB: 'BombsiteB', mid: 'Connector',
     smokes: ['Connector', 'Tunnels', 'Ivy'], molly: 'BombsiteA',
     calloutLabels: [

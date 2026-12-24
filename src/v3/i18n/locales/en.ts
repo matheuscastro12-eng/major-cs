@@ -4275,6 +4275,7 @@ const catalog: Catalog = {
   "tactics.chanceDoRound": "chance this round (was {was}%)",
   "tactics.voltarSemMudar": "Go back unchanged",
   "tactics.igLivre": "Map default. With no saved plan, your IGL picks the spots each round.",
+  "tactics.padraoCt": "Map default. The team starts from these spots in {ct}% of rounds; the IGL mixes up the rest.",
   "tactics.planoValendo": "Saved plan active on this side.",
   "pins.now": "win chance on {map} against {tag}",
   "pins.draft": "win chance on {map} against {tag}, once saved",

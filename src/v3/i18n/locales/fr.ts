@@ -4275,6 +4275,7 @@ const catalog: Catalog = {
   "tactics.chanceDoRound": "de chance sur ce round (contre {was} %)",
   "tactics.voltarSemMudar": "Revenir sans changer",
   "tactics.igLivre": "Par défaut. Sans plan enregistré, l’IGL choisit les positions à chaque round.",
+  "tactics.padraoCt": "Par défaut. L’équipe part de ces positions dans {ct}% des rounds ; le reste du temps, l’IGL varie.",
   "tactics.planoValendo": "Plan enregistré et actif de ce côté.",
   "pins.now": "de chances sur {map} contre {tag}",
   "pins.draft": "de chances sur {map} contre {tag}, si vous enregistrez",

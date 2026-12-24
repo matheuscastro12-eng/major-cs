@@ -4275,6 +4275,7 @@ const catalog: Catalog = {
   "tactics.chanceDoRound": "de probabilidad en esta ronda (era {was}%)",
   "tactics.voltarSemMudar": "Volver sin cambios",
   "tactics.igLivre": "Predeterminado del mapa. Sin plan guardado, el IGL elige las posiciones en cada ronda.",
+  "tactics.padraoCt": "Predeterminado del mapa. El equipo sale de estas posiciones en el {ct}% de las rondas; en el resto el IGL varía.",
   "tactics.planoValendo": "Plan guardado y activo en este lado.",
   "pins.now": "en la opción de ganar en {map} contra {tag}",
   "pins.draft": "en la opción de ganar en {map} contra {tag}, si guardas",
