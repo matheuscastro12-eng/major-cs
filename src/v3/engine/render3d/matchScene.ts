@@ -89,6 +89,8 @@ export interface SceneProps {
   onPhotoError?: (url: string) => void;
   /** A cada corte do observador automático, com `view` em BROADCAST. */
   onDirectorChange?: (snapshot: DirectorSnapshot) => void;
+  /** Uma vez por cena: a máquina não acompanha nem com a resolução no chão. */
+  onDrowning?: () => void;
 }
 
 /** Um jogador no radar, 0..1 da imagem do mapa. `dx`/`dy` é a direção do olhar. */
@@ -257,14 +259,11 @@ function burstLength(usual: number, metres: number, headshot: boolean, hit: bool
   return metres > 24 ? 2 + (extra % 2) : metres > 13 ? usual + (extra % 3) : usual + 1 + extra;
 }
 
-const sceneQuality = (): Quality => (window.innerWidth < 760 || (navigator.hardwareConcurrency ?? 8) <= 4 ? 'low' : 'high');
-
 /** O que a cena recebe pronto. */
 export interface SceneParts { bake: MapBake; quality: Quality; made: NonNullable<EnvironmentOptions['made']> }
 
 /** A parte pesada da montagem, nos workers: mapa vestido e iluminado, terreno, texturas desenhadas e a mão. */
-export async function makeSceneParts(mapId: MapId, { meta, buffer }: MapAssets, bake: MapBake): Promise<SceneParts> {
-  const quality = sceneQuality();
+export async function makeSceneParts(mapId: MapId, { meta, buffer }: MapAssets, bake: MapBake, quality: Quality): Promise<SceneParts> {
   // Malha trocada sem assar a luz de novo: melhor a luz antiga que uma sombra no lugar errado.
   if (bake.gi && !giFits(bake.gi, buffer)) {
     console.warn(`Luz assada de ${mapId} é de outra malha: rode scripts/bake-light.mjs`);
@@ -303,6 +302,7 @@ export async function createMatchScene(
   renderer.debug.checkShaderErrors = import.meta.env.DEV;
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const governor = new ResolutionGovernor();
+  let drowned = false;
   renderer.autoClear = false;
   applyRendererSettings(renderer, mapId);
   canvas.style.cssText = 'display:block;width:100%;height:100%;touch-action:none';
@@ -1907,6 +1907,10 @@ export async function createMatchScene(
     // Trocar o tamanho no meio de uma gravação cortaria o vídeo. Os quadros da tela de carregamento não contam, nem os de antes da
     // troca pedida: por eles o governador concluía que baixar não adiantava, e desistia sem ter baixado.
     if (released && !recording && !scaleDueAt && governor.frame(gap, performance.now() - began, owing)) scaleDueAt = now;
+    if (!drowned && governor.drowning) {
+      drowned = true;
+      props.onDrowning?.();
+    }
   }
 
   let warm: Warmup | null = null;

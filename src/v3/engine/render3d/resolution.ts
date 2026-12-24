@@ -24,6 +24,9 @@ const PATIENCE = 16;
 
 /** Perder pixels tem que encurtar o quadro pelo menos isto; senão o limite é outro (processador, bateria, monitor). */
 const WORTH = 0.92;
+/** Menos de 30 quadros por segundo em tantas medidas seguidas, já sem ter o que baixar: a máquina não aguenta esta qualidade. */
+const DROWN_MS = 33;
+const DROWN_AFTER = 8;
 /** Depois de uma queda inútil, quanto tempo sem tentar de novo. Na segunda queda inútil o governador desiste da partida. */
 const GIVE_UP_SEC = 30;
 
@@ -49,6 +52,12 @@ export class ResolutionGovernor {
   private before: number | null = null;
   private rest = 0;
   private useless = 0;
+  private under = 0;
+
+  /** Travando há uns dez segundos, com a resolução já no chão ou sem que ela resolva. */
+  get drowning(): boolean {
+    return this.under >= DROWN_AFTER;
+  }
 
   get scale(): number {
     return STEPS[this.step];
@@ -83,6 +92,7 @@ export class ResolutionGovernor {
     this.owed = [];
     this.span = 0;
     this.rest = Math.max(0, this.rest - span);
+    this.under = cost > DROWN_MS ? this.under + 1 : 0;
     if (this.before !== null) {
       const helped = cost <= SLOW_MS || cost < this.before * WORTH;
       this.before = null;

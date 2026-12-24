@@ -39,8 +39,10 @@ import { skipAhead } from "../engine/fastForward";
 import type { SkipTarget } from "../engine/fastForward";
 import { loadStagedMeta } from "../engine/cs/stage";
 import { advanceAhead, AHEAD_STEP } from "../engine/lookAhead";
-import { readReel, readScreen, saveReel, saveScreen } from "./viewPrefs";
-import type { MatchScreen } from "./viewPrefs";
+import SceneNote from "./SceneNote";
+import { useScene3d } from "./useScene3d";
+import { readGraphics, readReel, readScreen, saveGraphics, saveReel, saveScreen, sceneQuality } from "./viewPrefs";
+import type { Graphics, MatchScreen } from "./viewPrefs";
 import { MatchViewport3D } from "./MatchViewport3D";
 import MatchMinigameModal from "./MatchMinigameModal";
 import MatchFinale from "./MatchFinale";
@@ -81,6 +83,11 @@ export interface LiveLife {
   pledge?: { nick: string; limit: number };
 }
 const IDLE_MS = 3000;
+const GRAPHICS = [
+  ["AUTO", tk("live.graphics.auto")],
+  ["HIGH", tk("live.graphics.high")],
+  ["LIGHT", tk("live.graphics.light")],
+] as const;
 const PRESSURE = { BAIXA: tk("live.baixa"), MÉDIA: tk("live.media"), ALTA: tk("live.alta") } as Record<
   string,
   string
@@ -199,6 +206,9 @@ export default function Live({
     [reel, setReel] = useState(readReel),
     // 3D ou só o minimapa. A escolha vem do pré-jogo ou da última partida.
     [screen, setScreen] = useState<MatchScreen>(readScreen),
+    [stage3d, sendScene] = useScene3d(),
+    [graphics, setGraphics] = useState<Graphics>(readGraphics),
+    [drowning, drown] = useState(false),
     [fast, skip] = useState<{ target: SkipTarget; from: number } | null>(null),
     [passed, pass] = useState<{ round: number; mine: number; theirs: number } | null>(null),
     [broken, breakPhoto] = useState<string[]>([]);
@@ -237,7 +247,8 @@ export default function Live({
     leaving = useRef<HTMLDialogElement>(null);
   const clip = m.highlights[0],
     // Na transmissão quem está na tela é a escolha do diretor, não a última câmera manual.
-    flat = screen === "RADAR",
+    // Enquanto a cena 3D cai, volta ou troca de gráfico, a partida segue no minimapa.
+    flat = screen === "RADAR" || stage3d.phase !== "ON",
     onAir = (!flat && view === "BROADCAST" && !replay && director?.focusPlayerId) || pov,
     star = m.units.find((u) => u.id === onAir) ?? m.units[0],
     clubColor = (own: boolean) =>
@@ -459,19 +470,30 @@ export default function Live({
     setReel(on);
     saveReel(on);
   }
+  /** Sem a cena não há bala no ar nem replay em 1ª pessoa. */
+  function toRadar() {
+    endReplay();
+    if (recording) void stopClip();
+    watch(onAir);
+    setDirector(null);
+    draw(false);
+    hold([]);
+    drown(false);
+  }
   function pickScreen(next: MatchScreen) {
-    if (next === screen) return;
-    if (next === "RADAR") {
-      // Sem a cena não há bala no ar nem replay em 1ª pessoa.
-      endReplay();
-      if (recording) void stopClip();
-      watch(onAir);
-      setDirector(null);
-      draw(false);
-      hold([]);
-    }
+    if (next === screen && stage3d.phase !== "OFF") return;
+    if (next === "3D") sendScene({ kind: "ASK", quality: sceneQuality() });
+    else toRadar();
     setScreen(next);
     saveScreen(next);
+  }
+  function pickGraphics(next: Graphics) {
+    setGraphics(next);
+    saveGraphics(next);
+    const quality = sceneQuality();
+    if (screen === "RADAR" || quality === stage3d.quality) return;
+    toRadar();
+    sendScene({ kind: "ASK", quality });
   }
   function startSkip(target: SkipTarget) {
     if (online || fast || live.finished) return;
@@ -648,6 +670,7 @@ export default function Live({
     skipTo: startSkip,
     order: (o: CoachOrder) => set((x) => E.applyCoachOrder(x, o)),
     screenTo: pickScreen,
+    graphicsTo: pickGraphics,
     tactic: () => (online ? online.client.requestTimeout() : timeouts > 0 && board(true)),
     // Pela tecla ou pelo botão, a chamada é a que o painel mostra agora.
     call: (key: string) => {
@@ -755,11 +778,18 @@ export default function Live({
       data-teams={teams || undefined}
       data-screen={flat ? "radar" : undefined}
     >
-      {flat ? (
-        <MatchRadarStage ref={viewport} match={shownMatch} onAdvance={onAdvance} onPovChange={watch} />
-      ) : (
+      {flat && <MatchRadarStage ref={viewport} match={shownMatch} onAdvance={onAdvance} onPovChange={watch} />}
+      {screen === "3D" && (stage3d.phase === "ON" || stage3d.phase === "BACK") && (
       <MatchViewport3D
-        ref={viewport}
+        key={stage3d.build}
+        ref={flat ? undefined : viewport}
+        quality={stage3d.quality}
+        style={flat ? { position: "absolute", inset: 0, visibility: "hidden" } : undefined}
+        onDown={(why, opening) => {
+          toRadar();
+          sendScene(why === "FELL" ? { kind: why, opening } : { kind: why });
+        }}
+        onDrowning={() => drown(stage3d.quality === "high")}
         view={!hero ? view : gaming ? "GOTV_FPS" : "HERO"}
         povPlayerId={hero ?? pov}
         onPovChange={(id) => {
@@ -796,9 +826,10 @@ export default function Live({
         onImpact={(id, hp) => hold((h) => (!h.length ? h : id ? releaseHit(h, id, hp) : []))}
         onSceneChange={(on) => {
           draw(on);
-          if (!on) hold([]);
+          if (on) sendScene({ kind: "UP" });
+          else hold([]);
         }}
-        onAdvance={onAdvance}
+        onAdvance={flat ? undefined : onAdvance}
       />
       )}
       <div className="gotv-mapbox">
@@ -864,6 +895,13 @@ export default function Live({
         {notice && (
           <p className="gotv-notice" role="status">
             {notice}
+          </p>
+        )}
+        {screen === "3D" && stage3d.phase !== "ON" && <SceneNote phase={stage3d.phase} retry={() => pickScreen("3D")} />}
+        {drowning && (
+          <p className="gotv-notice" role="status">
+            {t("live.scene.slow")}
+            <button onClick={() => pickGraphics("LIGHT")}>{t("live.scene.goLight")}</button>
           </p>
         )}
         {!flat && view === "BROADCAST" && !replay && !still && director?.reason && (
@@ -1013,7 +1051,7 @@ export default function Live({
           />
         )}
         <Frozen
-          deps={[t, !online, m.paused, reel, m.speed, view, flat, !!fast, m.finished, coachKey, xray, onAir, !replay, star.nick, viewLabel, (m.replayBuffer?.length ?? 0) > 1, clip, paintJob?.id, paintJob?.title, !life, painted, recording, muted, volume, chatOn, voice, audio.isCasterVoiceAvailable(), timeouts, E.timeoutsOf(m)]}
+          deps={[t, !online, m.paused, reel, m.speed, view, flat, screen, graphics, !!fast, m.finished, coachKey, xray, onAir, !replay, star.nick, viewLabel, (m.replayBuffer?.length ?? 0) > 1, clip, paintJob?.id, paintJob?.title, !life, painted, recording, muted, volume, chatOn, voice, audio.isCasterVoiceAvailable(), timeouts, E.timeoutsOf(m)]}
           render={() => (
         <div
           className="gotv-bar"
@@ -1102,7 +1140,7 @@ export default function Live({
             </>
           )}
           {!online && !replay && (
-            <button className="gotv-screen" aria-pressed={flat} title={t("live.tela")} onClick={() => act.current.screenTo(flat ? "3D" : "RADAR")}>{t("live.minimapa")}</button>
+            <button className="gotv-screen" aria-pressed={screen === "RADAR"} title={t("live.tela")} onClick={() => act.current.screenTo(screen === "RADAR" ? "3D" : "RADAR")}>{t("live.minimapa")}</button>
           )}
           <button
             className="gotv-slim"
@@ -1167,6 +1205,14 @@ export default function Live({
                 >
                   {painted ? t("live.lanceGrafitado") : t("live.grafitarO", { title: td(paintJob.title) })}
                 </button>
+              )}
+              {screen === "3D" && !replay && (
+                <>
+                  <h3>{t("live.graphics")}</h3>
+                  {GRAPHICS.map(([k, label]) => (
+                    <button key={k} aria-pressed={graphics === k} onClick={() => act.current.graphicsTo(k)}>{t(label)}</button>
+                  ))}
+                </>
               )}
               <h3>{t("live.somEChat")}</h3>
               <button aria-pressed={!muted} onClick={() => act.current.onToggleMute()}>
