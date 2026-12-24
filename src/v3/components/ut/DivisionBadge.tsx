@@ -1,15 +1,17 @@
 import { useId } from "react";
+import { td, useI18n } from "../../i18n";
 
 const metals = ["#d79363", "#b4cee1", "#46acff", "#ffca59"];
 
 export function DivisionBadge({ division }: { division: string }) {
+  const { t } = useI18n();
   const id = useId();
   const rank = Number(division.slice(4)) || 0;
   const tier = rank > 7 ? 0 : rank > 4 ? 1 : rank ? 2 : 3;
   const metal = metals[tier];
   const fill = 'url(#' + id + ')';
   return (
-    <svg className="division-badge" viewBox="0 0 120 112" role="img" aria-label={rank ? 'Divisão ' + rank : 'Elite'}>
+    <svg className="division-badge" viewBox="0 0 120 112" role="img" aria-label={rank ? t("ut.divisaoN", { division: rank }) : td("Elite")}>
       <defs>
         <linearGradient id={id} x2=".6" y2="1">
           <stop stopColor={metal}/><stop offset=".3" stopColor="white"/>

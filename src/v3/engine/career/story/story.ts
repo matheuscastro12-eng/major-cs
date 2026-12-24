@@ -108,7 +108,15 @@ export interface StoryOption {
   breaks: PlayerPromise[];
   /** É a que vale para quem deixa a carta sem resposta. */
   silent: boolean;
+  /** Aposta: o que cada final faz, quando ele já é o fim da conversa. */
+  fates?: { good?: Deed[]; bad?: Deed[] };
 }
+
+const fatesOf = (cast: Cast, { next }: SceneChoice): StoryOption['fates'] => {
+  if (!next || !('roll' in next)) return undefined;
+  const [good, bad] = next.roll.map((id) => ARCS[cast.arc.kind].endings[id]?.(cast)?.deeds);
+  return { good, bad };
+};
 
 /** Tudo que a tela mostra antes do clique: as respostas de agora, o que cada uma faz e quem reage. É a mesma lista que o motor aplica. */
 export function storyOptions(state: FmCareerState, message: InboxMessage): StoryOption[] {
@@ -118,7 +126,7 @@ export function storyOptions(state: FmCareerState, message: InboxMessage): Story
   if (!canPlay(cast)) return [];
   const silent = silentChoice(state, arc);
   return Object.entries(ARCS[arc.kind].scenes[arc.scene].choices(cast))
-    .map(([id, choice]) => ({ id, choice, blocker: blockerOf(state, arc, choice.deeds), reactions: reactionsTo(cast, choice), breaks: brokenBy(state, arc, choice.deeds), silent: id === silent }));
+    .map(([id, choice]) => ({ id, choice, blocker: blockerOf(state, arc, choice.deeds), reactions: reactionsTo(cast, choice), breaks: brokenBy(state, arc, choice.deeds), silent: id === silent, fates: fatesOf(cast, choice) }));
 }
 
 // ─── Efeitos ─────────────────────────────────────────────────────────────────
@@ -551,11 +559,18 @@ export function tellStory(state: FmCareerState): FmCareerState {
   return fresh === next ? next : stopFor(fresh, fresh.inbox[0].id);
 }
 
+/** Semanas em que a conversa do conselho ainda cabe, quando outra carta tomou a primeira. */
+const BOARD_WAIT = 3;
+/** O conselho ainda não falou nesta parte do ano. */
+function boardWaits(state: FmCareerState): boolean {
+  const since = Array.from({ length: BOARD_WAIT }, (_, i) => state.week - i).find((w) => w > 0 && isSplitStart(w));
+  const from = since === undefined ? null : absWeek(state) - (state.week - since);
+  return from !== null && !getDepth(state).arcs.some((a) => a.kind === 'META' && (a.status === 'ATIVA' || a.openedAbsWeek >= from));
+}
+
 function newStory(state: FmCareerState, day: number): FmCareerState {
   const open = activeArcs(state);
-  if (isSplitStart(state.week) && !open.some((a) => a.kind === 'META') && !getDepth(state).arcs.some((a) => a.kind === 'META' && a.openedAbsWeek === absWeek(state))) {
-    return openArc(state, { kind: 'META', playerId: '' }, 'SPLIT');
-  }
+  if (boardWaits(state)) return openArc(state, { kind: 'META', playerId: '' }, 'SPLIT');
   if (open.filter((a) => a.playerId).length >= MAX_OPEN || rngFor(state, `historia-dia-${day}`)() >= OPEN_CHANCE) return state;
   const free = freeLeads(state);
   const total = free.reduce((s, l) => s + l.weight, 0);

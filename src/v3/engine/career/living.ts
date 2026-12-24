@@ -3,15 +3,15 @@ import { getActiveTournamentForWeek, getCalendarWeek, SEASON_CALENDAR } from '..
 import type { Tournament } from '../../data/tournaments.ts';
 import type { RealClub } from '../../data/realTeams.ts';
 import type { LiveMatchState } from '../../types.ts';
-import { clamp } from '../career.ts';
+import { clamp, decimalText } from '../career.ts';
 import {
   answerInterview, buildCoverage, buildWorldRanking, createHltvPortal, expireInterviews, getStatLeaders, interviewTopicFor, isInField,
   isNotableMatch, publishArticle, publishCircuitRound, publishMatch, readMatchDrama, resetSeasonTallies, rollRankingWeek,
   shiftFans, simulateStatLines, tallyStatLines,
 } from '../hltv/hltvEngine.ts';
 import type { HltvCoverage, HltvLeaderboard, HltvMetric, HltvRankingRow, HltvResult, MatchStory } from '../hltv/hltvEngine.ts';
-import { advancePhoneWeek, answerPhoneMessage, markPhoneRead, pressureMoraleShift, reactToMatch } from '../immersion/backstagePhone.ts';
-import type { PhoneContext, PhoneFact } from '../immersion/backstagePhone.ts';
+import { advancePhoneWeek, answerPhoneMessage, markPhoneRead, phoneMoves, pressureMoraleShift, reactToMatch } from '../immersion/backstagePhone.ts';
+import type { PhoneContext, PhoneEffects, PhoneFact, PhoneReply } from '../immersion/backstagePhone.ts';
 import { archiveCovers, recordHallMatch, savePlays } from '../immersion/fragmovie.ts';
 import type { HallOfFameState } from '../immersion/fragmovie.ts';
 import { addGraffiti, clutchSizeOf, detectGraffiti } from '../immersion/graffiti.ts';
@@ -25,12 +25,13 @@ import type { StickerSlot } from '../immersion/stickers.ts';
 import { nextMajor, settleBoards } from '../immersion/pickemBoard.ts';
 import type { PickemBoard, PickemWorld } from '../immersion/pickemBoard.ts';
 import { computeHltvPostMatchSummary, getOpponentScore, getUserScore } from '../liveMatch.ts';
-import { advanceBoardWeek, createBoardroom, isSplitStart, orgMoraleShift, recordBoardMatch, reviewBoardMonth } from './board.ts';
+import { advanceBoardWeek, createBoardroom, freshGoalText, isSplitStart, orgMoraleShift, recordBoardMatch, reviewBoardMonth } from './board.ts';
 import {
   clubMetaEdge, createDemoRoom, createLegacyStaff, createMeta, expireComms, leakComms, legacyCoachSkill, maybeLeakComms,
-  rollMetaPatch, tacticalMetaEdge, trackAlumni,
+  playerMetaDelta, rollMetaPatch, tacticalMetaEdge, trackAlumni,
 } from './depthMechanics.ts';
-import { shiftRivalry } from './depth/press.ts';
+import { rivalryHeat, shiftRivalry } from './depth/press.ts';
+import { getPlayerKnowledge, raiseKnowledge } from './depth/scouting.ts';
 import { canRunSchedule } from './depth/staff.ts';
 import { quickMatchReport, seriesLines } from './quickMatch.ts';
 import { hydrateDepth } from './depth/state.ts';
@@ -39,7 +40,7 @@ import type { FixtureNode } from './competition.ts';
 import { specOf } from './formats.ts';
 import { getDiary, hydrateDiary, MATCH_DAY } from './diary.ts';
 import {
-  absWeek, benchOf, getUserClub, lineupStrength, mean, rngFor, shiftBoard, startersOf, updateUserPlayers, vrsExpectation, winProbability,
+  absWeek, benchOf, getUserClub, lineupStrength, mean, pushInbox, rngFor, shiftBoard, startersOf, updateUserPlayers, vrsExpectation, winProbability,
 } from './shared.ts';
 import type { FmCareerState, FmMapResult, FmMatchRecord } from './types.ts';
 
@@ -97,7 +98,7 @@ function replayHistory(hall: HallOfFameState, state: FmCareerState): HallOfFameS
  */
 export function migrateFmCareer(saved: CoreFmCareer): FmCareerState {
   const { hltv, boardroom, demoRoom, meta, comms, legacy, immersion } = saved;
-  if (hltv && boardroom && demoRoom && meta && comms && legacy && immersion) return hydrateDiary(hydrateDepth(saved as FmCareerState), canRunSchedule);
+  if (hltv && boardroom && demoRoom && meta && comms && legacy && immersion) return hydrateDiary(hydrateDepth(freshGoalText(saved as FmCareerState)), canRunSchedule);
   const core = saved as FmCareerState;
   const club = getUserClub(core);
   const star = starOf(club);
@@ -118,7 +119,7 @@ export function migrateFmCareer(saved: CoreFmCareer): FmCareerState {
   if (!comms) next = leakComms(next, 'abertura', 'LIDERANCA');
   next = trackAlumni(next);
   // Carreira antiga já no Major, ou com vaga, recebe os stickers que teria ganhado.
-  return hydrateDiary(hydrateDepth(withCovers(syncMajorStickers(next))), canRunSchedule);
+  return hydrateDiary(hydrateDepth(withCovers(syncMajorStickers(freshGoalText(next)))), canRunSchedule);
 }
 
 const withCovers = (state: FmCareerState): FmCareerState => withImmersion(state, { hall: archiveCovers(state.immersion.hall, state.hltv.articles) });
@@ -306,6 +307,24 @@ function settlePickem(state: FmCareerState): ImmersionState['pickem'] {
   return boards.every((b, i) => b === before[i]) ? pickem : { ...pickem, boards };
 }
 
+/** O patch novo, com o que ele muda para o quinteto. */
+function tellPatch(state: FmCareerState): FmCareerState {
+  const { current } = state.meta;
+  const club = getUserClub(state);
+  const edge = Math.round(clubMetaEdge(club, current) * 10) / 10;
+  const deltas = startersOf(club).map((p) => ({ nick: p.nick, by: Math.round(playerMetaDelta(p, current) * 10) / 10 })).sort((a, b) => b.by - a.by);
+  const [best, worst] = [deltas[0], deltas[deltas.length - 1]];
+  return pushInbox(state, {
+    from: 'TECNICO', senderName: state.staff.find((m) => m.role === 'ASSISTENTE_TATICO')?.name ?? 'Assistente técnico',
+    subject: `Patch ${current.version}: ${current.title}`, link: 'DEMO', choices: [],
+    body: [
+      edge ? `Com o patch novo, o quinteto ${edge > 0 ? 'ganha' : 'perde'} ${decimalText(Math.abs(edge), 1)} de força.` : 'Com o patch novo, a força do quinteto fica igual.',
+      ...(best?.by > 0 ? [`Quem mais ganha é ${best.nick}: ${decimalText(best.by, 1)} a mais.`] : []),
+      ...(worst?.by < 0 ? [`Quem mais perde é ${worst.nick}: ${decimalText(-worst.by, 1)} a menos.`] : []),
+    ].join(' '),
+  });
+}
+
 /** Semana nova. state já está nela, com adversário definido; ended é a que acabou. */
 export function advanceFmWorld(state: FmCareerState, ended: Pick<FmCareerState, 'season' | 'week'>, isNewMonth: boolean): FmCareerState {
   let next = publishTransfers(state, ended);
@@ -323,6 +342,7 @@ export function advanceFmWorld(state: FmCareerState, ended: Pick<FmCareerState, 
         lead: meta.current.notes[0], paragraphs: meta.current.notes.slice(1),
       }),
     };
+    next = tellPatch(next);
   }
   next = trackAlumni(expireComms(advanceBoardWeek(next)));
   if (isNewMonth) next = reviewBoardMonth(next);
@@ -341,15 +361,42 @@ export function answerFmInterview(state: FmCareerState, interviewId: string, opt
   return effects ? shiftBoard(shiftMorale({ ...state, hltv: portal }, effects.morale), effects.board) : state;
 }
 
-/** Resposta no celular: moral do elenco, pressão e hype. */
+/** Quanto uma provocação respondida esquenta a rivalidade. */
+const TAUNT_HEAT = 8;
+/** Provocação respondida vira print, e o print chega ao outro vestiário. */
+function tauntedRival(state: FmCareerState, messageId: string, replyId: string): { club: RealClub; by: number } | null {
+  const taunt = replyId === 'responder' ? state.immersion.phone.messages.find((m) => m.id === messageId && m.from === 'RIVAL') : undefined;
+  const club = taunt && state.clubs.find((c) => taunt.senderName.endsWith(` ${c.name}`));
+  return club ? { club, by: Math.min(TAUNT_HEAT, 100 - rivalryHeat(state, club.id)) } : null;
+}
+
+/** O que o agente conta de quem ele oferece: vale duas semanas de olheiro, de graça. */
+const AGENT_WORD = 32;
+/** Alvo que você mandou sondar. Quem já assinou com outro clube não tem mais o que contar. */
+function soundedTarget(state: FmCareerState, messageId: string, replyId: string): { id: string; by: number } | null {
+  const offer = replyId === 'sondar' ? state.immersion.phone.messages.find((m) => m.id === messageId) : undefined;
+  const target = offer && state.freeAgents.find((p) => offer.body.startsWith(`${p.nick} (`));
+  return target ? { id: target.id, by: Math.min(AGENT_WORD, 100 - getPlayerKnowledge(state, target)) } : null;
+}
+
+/** O que uma resposta do celular mexe se for dada agora. */
+export function previewFmPhone(state: FmCareerState, messageId: string, reply: PhoneReply): PhoneEffects {
+  const rival = tauntedRival(state, messageId, reply.id);
+  const target = soundedTarget(state, messageId, reply.id);
+  return { ...phoneMoves(state.immersion.phone, reply.effects), ...(rival && { rivalry: rival.by }), ...(target && { scouted: target.by }) };
+}
+
+/** Resposta no celular: moral do elenco, pressão, hype e, na provocação, a rivalidade. */
 export function answerFmPhone(state: FmCareerState, messageId: string, replyId: string): FmCareerState {
   const { phone, effects } = answerPhoneMessage(state.immersion.phone, messageId, replyId);
   if (!effects) return state;
-  const next = shiftMorale(withImmersion(state, { phone }), effects.morale);
-  // Provocação respondida vira print, e o print chega ao outro vestiário.
-  const taunt = state.immersion.phone.messages.find((m) => m.id === messageId && m.from === 'RIVAL');
-  const rival = replyId === 'responder' && taunt ? state.clubs.find((c) => taunt.senderName.endsWith(` ${c.name}`)) : undefined;
-  return rival ? shiftRivalry(next, rival.id, 8, `Resposta à torcida de ${rival.name} no celular.`) : next;
+  const rival = tauntedRival(state, messageId, replyId);
+  const target = soundedTarget(state, messageId, replyId);
+  const extra = { ...(rival && { rivalry: rival.by }), ...(target && { scouted: target.by }) };
+  const messages = phone.messages.map((m) => (m.id === messageId && m.moved ? { ...m, moved: { ...m.moved, ...extra } } : m));
+  const answered = shiftMorale(withImmersion(state, { phone: { ...phone, messages } }), effects.morale);
+  const next = target ? raiseKnowledge(answered, { [target.id]: target.by }) : answered;
+  return rival ? shiftRivalry(next, rival.club.id, TAUNT_HEAT, `Resposta à torcida de ${rival.club.name} no celular.`) : next;
 }
 
 export const setFmPickem = (state: FmCareerState, boards: PickemBoard[]): FmCareerState =>

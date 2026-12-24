@@ -4,9 +4,10 @@ import * as F from "../../engine/career/fmCareer";
 import { Meter, type Props } from "./Depth";
 import { MAP_IDS } from "../../data/maps";
 import { dayFull, dayShort, gainText, keys } from "./fmText";
-import { mapName, moneyK } from "./fmWeek";
+import { decimal, mapName, moneyK } from "./fmWeek";
 import { TOPIC_NAME } from "../causeText";
 import FmWorkPlan from "./FmWorkPlan";
+import RestWord from "./RestWord";
 import { oftenText, pp, whenText } from "./prepText";
 import "./prep.css";
 const roles = {
@@ -44,18 +45,23 @@ function WeekDrills({ s }: { s: F.FmCareerState }) {
   const rival = F.getNextFmOpponent(s);
   if (!rival || s.lastMatchAbsWeek === F.absWeek(s)) return null;
   const drills = F.weekDrills(s);
+  // Ainda há dia de treino para marcar antes do jogo?
+  const open = F.canRunSchedule(s) && F.getDiary(s).day < F.MATCH_DAY;
+  // Quem ficou num dia só divide a mesma linha: o recado é igual para todos.
+  const single = drills.filter((d) => !d.pp && !d.asked);
+  const rows = [...drills.filter((d) => d.pp || d.asked).map((d) => [d]), ...(single.length ? [single] : [])];
   return (
     <div className="week-drills">
       <h3>{t("training.week.title", { name: rival.name })}</h3>
       {!drills.length && <p>{t("training.week.none")}</p>}
       {drills.length > 0 && (
         <ul className="prep-list">
-          {drills.map((d) => (
+          {rows.map(([d, ...others]) => (
             <li key={d.label}>
               <b data-none={!d.pp || undefined}>{d.pp ? pp(d.pp) : "–"}</b>
               <span>
-                <strong>{d.pp ? td(d.label) : t(TOPIC_NAME[d.when])}</strong>
-                <small>{d.pp ? [whenText(d), oftenText(d)].filter(Boolean).join(" · ") : t("training.week.need")}</small>
+                <strong>{d.pp ? td(d.label) : [d, ...others].map((x) => t(TOPIC_NAME[x.when])).join(" · ")}</strong>
+                <small>{d.pp ? [!d.label.startsWith("Foco: ") && whenText(d), oftenText(d)].filter(Boolean).join(" · ") : t(open ? "training.week.need" : "training.week.short")}</small>
                 {d.asked && <em>{t("training.week.asked")}</em>}
               </span>
             </li>
@@ -63,6 +69,27 @@ function WeekDrills({ s }: { s: F.FmCareerState }) {
         </ul>
       )}
     </div>
+  );
+}
+/** O número que cada cargo move, para ver o que o próximo nível dá. */
+const METER: Record<F.StaffRole, (s: F.FmCareerState) => string> = {
+  ASSISTENTE_TATICO: (s) => `${decimal(F.trainingOdds(s) * 100, 1)}%`,
+  ANALISTA_DEMO: (s) => pp(F.analystEdge(s)),
+  PSICOLOGO: (s) => `−${decimal(F.weeklyCare(s), 1)}`,
+  OLHEIRO_CHEFE: (s) => `+${F.weeklyScoutGain(s, "JOGADOR")}%`,
+};
+/** Mandar embora em dois passos: primeiro a conta, depois o botão. */
+function Dismiss({ s, label, salaryK, costK = 0, onGo }: { s: F.FmCareerState; label: string; salaryK: number; costK?: number; onGo: () => void }) {
+  const { t } = useI18n();
+  const left = F.getUserClub(s).balanceK - costK,
+    cost = moneyK(costK);
+  return (
+    <details>
+      <summary>{label}</summary>
+      <p>{costK ? t("staff.demitirCusto", { cost, salary: moneyK(salaryK) }) : t("staff.demitirSemCusto", { salary: moneyK(salaryK) })}</p>
+      {costK > 0 && left < 0 && <p className="bad">{t("staff.demitirVermelho", { balance: moneyK(left), value: F.DEBT_MONTH })}</p>}
+      <button onClick={onGo}>{costK ? t("staff.demitirPor", { cost }) : label}</button>
+    </details>
   );
 }
 export default function StaffSchedulePanel({ s, set, focusBlock = null }: Props & { focusBlock?: number | null }) {
@@ -77,6 +104,8 @@ export default function StaffSchedulePanel({ s, set, focusBlock = null }: Props 
     next = F.canRunSchedule(s) ? w.blocks.findIndex((_, i) => i >= day && !ran(i)) : -1,
     scrims = F.getDepth(s).scrims.slice(0, 3),
     gains = F.trainingGains(s),
+    duty = F.restDuty(s),
+    owed = duty && !duty.next ? duty.swap : [],
     preview = useMemo(() => F.getWeeklySchedule(s).blocks.map((_, i) => F.previewGains(s, i as F.FmWorkday)), [s]),
     put = (i: number, block: F.TrainingBlock) => set(F.setTrainingBlock(s, i, block));
   return (
@@ -88,9 +117,10 @@ export default function StaffSchedulePanel({ s, set, focusBlock = null }: Props 
         <p>
           {next >= 0 ? t("fm.staff.next", { day: dayFull(next), label: td(F.TRAINING_BLOCKS[w.blocks[next].kind].label) }) : t("training.done")}
         </p>
+        <RestWord s={s} />
         <ol>
           {w.blocks.map((b, i) => (
-            <li key={i} data-done={ran(i) || undefined} data-now={i === next || undefined} data-decide={i === focusBlock || undefined}>
+            <li key={i} data-done={ran(i) || undefined} data-now={i === next || undefined} data-decide={i === focusBlock || owed.includes(i) || undefined}>
               <b>{dayShort(i)}</b>
               <select
                 aria-label={t("staff.bloco", { value: i + 1 })}
@@ -152,6 +182,7 @@ export default function StaffSchedulePanel({ s, set, focusBlock = null }: Props 
               </div>
               <span>
                 {ran(i) ? t("fm.staff.done") : td(F.TRAINING_BLOCKS[b.kind].effect)}
+                {!ran(i) && b.playerId && ` ${t("training.focusShare", { nick: team.players.find((p) => p.id === b.playerId)?.nick, focus: F.FOCUS_SHARE.focus, others: decimal(F.FOCUS_SHARE.others, 1) })}`}
                 <Gains list={ran(i) ? (gains[i as F.FmWorkday] ?? []) : preview[i]} />
               </span>
             </li>
@@ -215,13 +246,14 @@ export default function StaffSchedulePanel({ s, set, focusBlock = null }: Props 
                   </span>
                 </div>
                 <p>{td(F.STAFF_CATALOG[k].effect)}</p>
+                <small className="fm-note">{t(`staff.meter.${k}`)}: {METER[k](s)}{!top && ` → ${METER[k](F.withNextLevel(s, k))}`}</small>
                 <div className="dline">
                   <button disabled={top || team.balanceK < cost} onClick={() => set(F.hireOrUpgradeStaff(s, k))}>
                     {top ? t("demo.nivelMaximo") : team.balanceK < cost ? t("demo.faltamK", { cost: moneyK(Math.ceil(cost - team.balanceK)) }) : t("demo.porK", { value: m ? t("demo.subirDeNivel") : t("demo.contratar"), cost: moneyK(cost) })}
                   </button>
-                  {m && <button onClick={() => set(F.fireStaffMember(s, k))}>{t("staff.demitir")}</button>}
                   {m && <span>{t("demo.kPorMes", { salaryK: moneyK(m.salaryK) })}</span>}
                 </div>
+                {m && <Dismiss s={s} label={t("staff.demitir")} salaryK={m.salaryK} costK={F.staffSeveranceK(s, k)} onGo={() => set(F.fireStaffMember(s, k))} />}
               </div>
             );
           })}
@@ -264,7 +296,7 @@ export default function StaffSchedulePanel({ s, set, focusBlock = null }: Props 
                         <span>{t("demo.kPorMes", { salaryK: moneyK(m.salaryK) })}</span>
                       </div>
                       {hired ? (
-                        <button onClick={() => set(F.dismissLegacyStaff(s, m.id))}>{t("demo.encerrarContrato")}</button>
+                        <Dismiss s={s} label={t("demo.encerrarContrato")} salaryK={m.salaryK} onGo={() => set(F.dismissLegacyStaff(s, m.id))} />
                       ) : (
                         <button disabled={team.balanceK < cost} onClick={() => set(F.hireLegacyStaff(s, m.id))}>
                           {team.balanceK < cost ? t("demo.faltamK", { cost: moneyK(Math.ceil(cost - team.balanceK)) }) : t("demo.contratarPorK", { cost: moneyK(cost) })}

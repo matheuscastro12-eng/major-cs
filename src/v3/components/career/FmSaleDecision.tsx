@@ -2,10 +2,11 @@ import { useI18n, td } from "../../i18n";
 import { useEffect, useRef, useState } from "react";
 import * as F from "../../engine/career/fmCareer";
 import Portrait from "../PlayerJerseyPortrait";
+import { afterExit } from "../motion/afterExit";
 import { SaleEffects } from "./deal/Effect";
 import { wishText } from "./deal/dealText";
 import { fmHref, goTo } from "./fmRoutes";
-import { clubOf, dayFull, findPlayer, outcomeText } from "./fmText";
+import { clubOf, dayFull, findPlayer, outcomeText, signed } from "./fmText";
 import { decimal, moneyK } from "./fmWeek";
 import type { SaleDecision } from "./overview";
 import { ROLE } from "./roles";
@@ -18,6 +19,7 @@ export function SaleTerms({ s, d }: { s: F.FmCareerState; d: SaleDecision }) {
     buyer = clubOf(s, ref.buyerId);
   if (!p || !buyer) return null;
   const due = d.dueDay ?? d.openedDay,
+    pledge = F.releasePledge(s, p.id, ref.priceK),
     text = { buyer: buyer.name, amount: moneyK(ref.priceK), nick: p.nick };
   return (
     <div className="fm-sale">
@@ -53,6 +55,11 @@ export function SaleTerms({ s, d }: { s: F.FmCareerState; d: SaleDecision }) {
       {F.isPending(d) && (
         <>
           <SaleEffects s={s} player={p} cashK={ref.priceK} />
+          {pledge && (
+            <p className="fm-note">
+              {t(pledge.breaks ? "fm.offer.pledgeBreaks" : "fm.offer.pledgeSafe", { nick: p.nick, min: moneyK(pledge.minK), morale: signed(F.PROMISE_TOLL.QUEBRADA.morale), bond: signed(F.PROMISE_TOLL.QUEBRADA.bond) })}
+            </p>
+          )}
           <p className="fm-note">{wishText(p.nick, F.saleMood(s, p, buyer))}</p>
         </>
       )}
@@ -122,7 +129,7 @@ export default function FmSaleDecision({
         </button>
       )}
       {asking && (
-        <dialog ref={sheet} className="sheet fm-ask" aria-labelledby="fm-sale-title" onClose={() => ask(false)}>
+        <dialog ref={sheet} className="sheet fm-ask" aria-labelledby="fm-sale-title" onClose={afterExit(() => ask(false))}>
           <h2 id="fm-sale-title">{t("fm.offer.confirmTitle", { nick })}</h2>
           <p>
             {t("fm.offer.confirmBody", {

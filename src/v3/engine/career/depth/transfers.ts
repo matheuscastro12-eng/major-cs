@@ -9,7 +9,7 @@ import { absWeek, benchOf, book, getUserClub, lineupStrength, pushInbox, rngFor,
 import type { FmCareerState } from '../types.ts';
 import { joinRival, moveToRival } from './deals.ts';
 import { regionOfNation } from './scouting.ts';
-import { findPlayer, getDepth, withDepth } from './state.ts';
+import { findPlayer, getDepth, inTalks, withDepth } from './state.ts';
 import type { MarketMove, MoveReason } from './types.ts';
 import { isInCrisis, onLosingRun, payrollOf } from './valuation.ts';
 import { getMarketWindow } from './window.ts';
@@ -125,11 +125,13 @@ export const setMove = (state: FmCareerState, id: string, change: Partial<Market
 function trimRoster(state: FmCareerState, clubId: string, keepId: string): FmCareerState {
   const club = state.clubs.find((c) => c.id === clubId)!;
   if (club.players.length <= RIVAL_ROSTER) return state;
-  const out = benchOf(club).filter((p) => p.id !== keepId && !p.loan).sort((a, b) => a.overall + a.potential - b.overall - b.potential)[0];
+  const busy = inTalks(state);
+  const out = benchOf(club).filter((p) => p.id !== keepId && !p.loan && !busy.has(p.id)).sort((a, b) => a.overall + a.potential - b.overall - b.potential)[0];
   if (!out) return state;
   const freeAgents = [...state.freeAgents, toFreeAgent(out)];
   // O circuito não segura todo mundo: passou do limite, o mais fraco e mais velho para de aparecer.
-  const gone = freeAgents.length > FREE_LIMIT ? [...freeAgents].sort((a, b) => a.overall + a.potential - a.age - (b.overall + b.potential - b.age))[0].id : null;
+  const gone = freeAgents.length > FREE_LIMIT
+    ? freeAgents.filter((p) => !busy.has(p.id)).sort((a, b) => a.overall + a.potential - a.age - (b.overall + b.potential - b.age))[0]?.id : null;
   return {
     ...updateClub(state, clubId, (c) => ({ ...c, players: c.players.filter((p) => p.id !== out.id) })), freeAgents: freeAgents.filter((p) => p.id !== gone),
   };
@@ -164,8 +166,8 @@ export function closeMove(state: FmCareerState, move: MarketMove): FmCareerState
   const { player } = found;
   const signed: RealPlayer = { ...player, salaryK: Math.max(player.salaryK, marketSalaryK(player.overall)), morale: Math.max(70, player.morale) };
   const back = move.back ? state.clubs.find((c) => c.id === move.toClubId)!.players.find((p) => p.id === move.outId) : undefined;
-  const moved = found.club ? collectShare(moveToRival(state, signed, move.toClubId, move.priceK, back), move)
-    : joinRival({ ...state, freeAgents: state.freeAgents.filter((p) => p.id !== player.id) }, signed, move.toClubId, `m${move.id}`);
+  const moved = found.club ? collectShare(moveToRival(state, signed, move.toClubId, move.priceK, back, 0, move.outId), move)
+    : joinRival({ ...state, freeAgents: state.freeAgents.filter((p) => p.id !== player.id) }, signed, move.toClubId, `m${move.id}`, move.outId);
   return setMove(trimRoster(moved, move.toClubId, player.id), move.id, { status: 'FECHADO', dueAbsWeek: absWeek(state) });
 }
 

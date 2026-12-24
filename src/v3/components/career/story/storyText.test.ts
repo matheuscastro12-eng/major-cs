@@ -55,7 +55,7 @@ describe("toda história tem texto", () => {
       const names: Partial<Record<Who, string>> = { SELF: String(letter.params.nick), OTHER: String(letter.params.other), BENCH: "reserva" };
       lines.push(letterText(letter), ...deedGroups(letter.deeds ?? [], names).flatMap((g) => [g.label, ...g.lines]));
       if (letter.recall) lines.push(choiceText(letter.recall, letter.recall.choice, letter.params));
-      for (const o of F.storyOptions(state, m)) lines.push(choiceText(letter, o.id, letter.params), ...deedGroups(o.choice.deeds, names, o.choice.next).flatMap((g) => [g.label, ...g.lines]));
+      for (const o of F.storyOptions(state, m)) lines.push(choiceText(letter, o.id, letter.params), ...deedGroups(o.choice.deeds, names, o.choice.next, o.fates).flatMap((g) => [g.label, ...g.lines]));
     };
     for (let day = 0; day < 91; day++) {
       for (const m of state.inbox) if (m.story && !seen.has(m.id)) { seen.add(m.id); read(m); }

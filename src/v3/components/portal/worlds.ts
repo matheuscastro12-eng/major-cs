@@ -1,4 +1,4 @@
-import { t } from "../../i18n";
+import { formatDecimal, t } from "../../i18n";
 // O portal lê a carreira de técnico, a solo ou uma prévia sem save pelo mesmo formato.
 import { getCalendarWeek } from "../../data/tournaments";
 import { REAL_CLUBS } from "../../data/realTeams";
@@ -17,6 +17,8 @@ import type {
   HltvPortal,
   HltvRankingRow,
 } from "../../engine/hltv/hltvEngine";
+import { pressureMoraleShift } from "../../engine/immersion/backstagePhone";
+import type { PhoneEffects, PhoneReply } from "../../engine/immersion/backstagePhone";
 import type { ImmersionState } from "../../engine/immersion/immersion";
 import type {
   PickemBoard,
@@ -32,6 +34,10 @@ export interface PortalLife {
   pickem: PickemWorld;
   answerInterview: (id: string, optionId: string) => void;
   answerPhone: (id: string, replyId: string) => void;
+  /** O que uma resposta do celular mexe se for dada agora. */
+  phoneMoves: (id: string, reply: PhoneReply) => PhoneEffects;
+  /** O que a pressão de agora faz no próximo jogo. */
+  pressureNote: string;
   readPhone: (id: string) => void;
   setPickem: (boards: PickemBoard[]) => void;
   equip: (slot: StickerSlot, stickerId: string | null) => void;
@@ -66,6 +72,9 @@ export interface PressLine {
   /** A carta, enquanto dá para responder. */
   href: string | null;
 }
+
+const weighs = (key: "backstage.pesaNaForca" | "backstage.pesaNoElenco", by: number, digits: number) =>
+  Math.abs(by) < 0.5 / 10 ** digits ? t("backstage.naoPesa") : t(key, { value: (by > 0 ? "+" : "−") + formatDecimal(Math.abs(by), digits) });
 
 function pressLines(s: F.FmCareerState): PressLine[] {
   const open = new Map(s.inbox.flatMap((m) => (m.pressId && !m.answered ? [[m.pressId, m.id] as const] : [])));
@@ -104,6 +113,8 @@ export function fmWorld(
       pickem: F.fmPickemWorld(s),
       answerInterview: (id, option) => set(F.answerFmInterview(s, id, option)),
       answerPhone: (id, reply) => set(F.answerFmPhone(s, id, reply)),
+      phoneMoves: (id, reply) => F.previewFmPhone(s, id, reply),
+      pressureNote: weighs("backstage.pesaNoElenco", pressureMoraleShift(s.immersion.phone), 0),
       readPhone: (id) => set(F.readFmPhone(s, id)),
       setPickem: (boards) => set(F.setFmPickem(s, boards)),
       equip: (slot, id) => set(F.equipFmSticker(s, slot, id)),
@@ -134,6 +145,8 @@ export function soloWorld(
       answerInterview: (id, option) =>
         set(S.answerSoloInterview(s, id, option)),
       answerPhone: (id, reply) => set(S.answerSoloPhone(s, id, reply)),
+      phoneMoves: (_, reply) => S.previewSoloPhone(s, reply.effects),
+      pressureNote: weighs("backstage.pesaNaForca", S.getSoloForm(s).parts.find((p) => p.key === "CELULAR")!.value, 1),
       readPhone: (id) => set(S.readSoloPhone(s, id)),
       setPickem: (boards) => set(S.setSoloPickem(s, boards)),
       equip: (slot, id) => set(S.equipSoloSticker(s, slot, id)),

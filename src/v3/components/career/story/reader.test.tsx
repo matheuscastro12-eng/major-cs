@@ -42,4 +42,11 @@ describe("a carta", () => {
     expect(show(s)).toContain("chega à sua mesa<");
     expect(show({ ...s, diary: { ...F.getDiary(s), day: 6 } })).toContain("chega à sua mesa na segunda");
   });
+
+  it("folga pedida no fim de semana diz que não custa treino", () => {
+    const s = stage(s0, "CORPO", "ABRE", one.id),
+      on = (day: number) => show({ ...s, diary: { ...F.getDiary(s), day: day as 6 } });
+    expect(on(6)).toContain(t("story.deed.REST_0"));
+    expect(on(2)).not.toContain(t("story.deed.REST_0"));
+  });
 });

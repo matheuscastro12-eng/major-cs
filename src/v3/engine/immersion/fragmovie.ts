@@ -13,6 +13,7 @@ export interface CareerJersey {
   secondaryColor: string;
   fromSeason: number;
   toSeason: number;
+  /** Jogos com a camisa: a série inteira conta uma vez. */
   maps: number;
   wins: number;
   /** Soma do rating: do jogador na solo, da média do time na carreira de técnico. */
@@ -198,11 +199,11 @@ const clipSeconds = (clip: HighlightClip) => Math.max(3, Math.ceil(clip.frames[c
 
 /** Monta o documentário com o que o save tem hoje. Capítulo sem história não entra. */
 export function buildFragmovie(hall: HallOfFameState, protagonist: string): Fragmovie {
-  const maps = hall.jerseys.reduce((s, j) => s + j.maps, 0);
+  const games = hall.jerseys.reduce((s, j) => s + j.maps, 0);
   const trophies = hall.jerseys.reduce((s, j) => s + j.trophies.length, 0);
   const chapters: FragmovieChapter[] = [{
     kind: 'ABERTURA', title: protagonist, durationSec: 5,
-    text: maps ? `${maps} ${maps === 1 ? 'mapa' : 'mapas'}, ${hall.jerseys.length} ${hall.jerseys.length === 1 ? 'camisa' : 'camisas'} e uma história.` : 'Toda história começa com o servidor vazio.',
+    text: games ? `${games} ${games === 1 ? 'jogo' : 'jogos'}, ${hall.jerseys.length} ${hall.jerseys.length === 1 ? 'camisa' : 'camisas'} e uma história.` : 'Toda história começa com o servidor vazio.',
   }];
   if (hall.jerseys.length) {
     chapters.push({

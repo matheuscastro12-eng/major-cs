@@ -518,6 +518,7 @@ export const ARENA_THEMES: Record<ArenaSoundId, ArenaTheme> = {
   copenhagen: { id: 'copenhagen', label: 'Copenhague, Royal Arena', reverb: 2.8, murmur: 600, rumble: 0.05, chant: [165, 165, 220, 196], bpm: 108, groove: 'claps', passion: 0.75 },
   paris: { id: 'paris', label: 'Paris, Accor Arena', reverb: 3.2, murmur: 660, rumble: 0.07, chant: [175, 220, 262, 220, 175], bpm: 116, groove: 'drums', passion: 0.95 },
   shanghai: { id: 'shanghai', label: 'Xangai, Oriental Sports Center', reverb: 3.6, murmur: 840, rumble: 0.05, chant: [220, 262, 294, 330, 294], bpm: 120, groove: 'drums', passion: 0.9 },
+  budapest: { id: 'budapest', label: 'Budapeste, MVM Dome', reverb: 3.8, murmur: 620, rumble: 0.06, chant: [165, 196, 220, 196], bpm: 112, groove: 'claps', passion: 0.9 },
   austin: { id: 'austin', label: 'Austin, Moody Center', reverb: 2.4, murmur: 560, rumble: 0.07, chant: [131, 131, 165], bpm: 100, groove: 'stomps', passion: 0.85 },
   riyadh: { id: 'riyadh', label: 'Riad, Boulevard City', reverb: 2.1, murmur: 540, rumble: 0.06, chant: [147, 156, 185, 156], bpm: 104, groove: 'claps', passion: 0.7 },
   malta: { id: 'malta', label: 'Estúdio de Malta', reverb: 0.9, murmur: 520, rumble: 0.03, chant: [], bpm: 90, groove: 'none', passion: 0.4 },
@@ -526,7 +527,7 @@ export const ARENA_THEMES: Record<ArenaSoundId, ArenaTheme> = {
 
 const ARENA_ALIASES: [RegExp, ArenaSoundId][] = [
   [/paris|accor|bercy/, 'paris'], [/rio|jeunesse|farmasi/, 'rio'], [/katowice|spodek/, 'katowice'], [/col[oô]nia|cologne|lanxess/, 'cologne'],
-  [/copen|royal arena/, 'copenhagen'], [/xangai|shanghai|oriental/, 'shanghai'], [/austin|moody/, 'austin'], [/riad|riyadh|boulevard/, 'riyadh'], [/malta/, 'malta'],
+  [/copen|royal arena/, 'copenhagen'], [/xangai|shanghai|oriental/, 'shanghai'], [/budapest|mvm/, 'budapest'], [/austin|moody/, 'austin'], [/riad|riyadh|boulevard/, 'riyadh'], [/malta/, 'malta'],
 ];
 
 /** O nome da arena ou da cidade manda, porque o mesmo tema visual pode servir a mais de uma sede. */
@@ -842,8 +843,8 @@ export function setCasterVoiceEnabled(value: boolean): boolean {
   return casterVoice;
 }
 
-/** Som de entrada da fala e, se ligada, a voz. */
-export function playCasterCue(cue: CasterCue): void {
+/** Som de entrada da fala e, se ligada, a voz no idioma do texto. */
+export function playCasterCue(cue: CasterCue, lang = 'pt-BR'): void {
   const rank = HYPE_RANK[cue.hype];
   withAudio((o) => {
     // Chiado curto de rádio e um acorde que cresce com a empolgação.
@@ -855,7 +856,7 @@ export function playCasterCue(cue: CasterCue): void {
   if (rank >= 2) synth.cancel();
   else if (synth.speaking) return;
   const line = new SpeechSynthesisUtterance(cue.text);
-  line.lang = 'pt-BR';
+  line.lang = lang;
   line.rate = 1.12 + rank * 0.09;
   line.pitch = 0.95 + rank * 0.12;
   synth.speak(line);

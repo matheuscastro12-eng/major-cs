@@ -106,6 +106,8 @@ const REACH = 15;
 const NICHE = 1;
 /** Peça de no máximo este lado: a luz assada é por vértice. */
 const PIECE = 1.5;
+/** A céu aberto a parede vira mureta: esconde o vão do chão e deixa ver a cidade por cima. */
+const PARAPET = 1.1;
 /** Alturas em que se tenta passar de uma casa para a outra: por cima de mureta e por janela. */
 const HEIGHTS = [0.35, 1, 1.7, 2.4];
 const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
@@ -135,6 +137,12 @@ export function closeVoids({ walk, metre: m, ray }: Pick<GroundInput, 'walk' | '
     else if (list.every((v) => Math.abs(v - walk[c + 1]) > 0.3 * m)) list.push(walk[c + 1]);
   }
   const walked = (at: number, y: number) => floor.get(at)?.some((v) => Math.abs(v - y) < 0.6 * m) ?? false;
+  /** O chão andável que passa por cima deste ponto, ou logo ao lado. A parede de um vão embaixo dele para ali em vez de cortar a passagem. */
+  const deck = (i: number, k: number, y: number): number => {
+    let low = Infinity;
+    for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) for (const v of floor.get(key(i + a, k + b)) ?? []) if (v > y + m) low = Math.min(low, v - 0.05 * m);
+    return low;
+  };
   const pass = (i: number, k: number, p: number, q: number, y: number) =>
     HEIGHTS.some((h) => ray.hit({ x: i * side, y: y + h * m, z: k * side }, { x: p * side, y: y + h * m, z: q * side }) === null);
   /** Piso já posto: o mais baixo de cada coluna, e todos. */
@@ -272,11 +280,11 @@ export function closeVoids({ walk, metre: m, ray }: Pick<GroundInput, 'walk' | '
         // Rampa é uma fila de faixas: a casa ao lado pode ser de outra, um pouco mais alta.
         if (filled.get(near)?.some((v) => Math.abs(v - y) < 0.9 * m) || walked(near, y) || !isVoid(p, q, y) || !pass(i, k, p, q, y)) continue;
         // Enterrada, a parede para no nível do pátio se ali fora não há telhado: a luz do dia entra por cima dela.
-        const ceiling = roof ?? (buried ? lid : y + 4 * m);
+        const ceiling = roof ?? (buried ? lid : y + PARAPET * m);
         const high = buried && !cover(p * side, q * side) ? Math.min(ceiling, top + 0.1 * m) : ceiling;
         // Cantos da casa em meias casas; de um para o outro, a sala fica sempre do mesmo lado.
         const [mx, mz] = [2 * i + a, 2 * k + b];
-        edges.push({ from: [mx + b, mz - a], to: [mx - b, mz + a], low: y - 0.05 * m, high: high + 0.04 * m });
+        edges.push({ from: [mx + b, mz - a], to: [mx - b, mz + a], low: y - 0.05 * m, high: high + 0.04 * m, deck: deck(i, k, y) });
       }
     }
     // Margem de duas casas: por baixo do piso que existe, sem fio de luz na emenda, e por trás da parede, que corta caminho.
@@ -292,7 +300,7 @@ export function closeVoids({ walk, metre: m, ray }: Pick<GroundInput, 'walk' | '
 }
 
 /** Beirada de uma casa que dá no nada. Cantos em meias casas. */
-interface Edge { from: [number, number]; to: [number, number]; low: number; high: number }
+interface Edge { from: [number, number]; to: [number, number]; low: number; high: number; deck: number }
 
 /** Beiradas em fila, cada uma começando onde a anterior acaba. */
 function chain(edges: Edge[]): Edge[][] {
@@ -351,10 +359,13 @@ function wallsAlong(line: Edge[], unit: number, m: number): Panel[] {
     if (n === 1) [x0, z0] = [x0 - tx * 0.3 * m, z0 - tz * 0.3 * m];
     if (n === stops.length - 1) [x1, z1] = [x1 + tx * 0.3 * m, z1 + tz * 0.3 * m];
     const part = line.slice(a, b);
-    const [low, high] = [Math.min(...part.map((e) => e.low)), Math.max(...part.map((e) => e.high))];
+    const low = Math.min(...part.map((e) => e.low));
     const pieces = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / (PIECE * m)));
     for (let k = 0; k < pieces; k++) {
       const [u, v] = [k / pieces, (k + 1) / pieces];
+      // Cada peça com a altura do que há em cima dela: um canto embaixo do prédio levantava a rua inteira até o telhado.
+      const here = part.slice(Math.floor(u * part.length), Math.ceil(v * part.length));
+      const high = Math.min(Math.max(...here.map((e) => e.high)), ...here.map((e) => e.deck));
       out.push({ x0: x0 + (x1 - x0) * u, z0: z0 + (z1 - z0) * u, x1: x0 + (x1 - x0) * v, z1: z0 + (z1 - z0) * v, low, high, nx: -tz, nz: tx });
     }
   }

@@ -1,12 +1,12 @@
 // A conversa: quem fala, o que dá para responder, quem vai gostar e, depois, o que mudou e com quem.
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { SEASON_WEEKS } from "../../../data/tournaments";
 import * as F from "../../../engine/career/fmCareer";
 import type { InboxMessage, Reaction, StoryLetter, Who } from "../../../engine/career/types";
 import { td, useI18n } from "../../../i18n";
 import Portrait, { Logo } from "../../PlayerJerseyPortrait";
 import { findPlayer, saleReason, signed } from "../fmText";
+import { weekOf } from "../fmWeek";
 import { ROLE } from "../roles";
 import { Bond, Deeds, Face } from "./parts";
 import { choiceText, deedGroups, goneText, letterText, openerText, personaText, reactionText, traitText } from "./storyText";
@@ -72,10 +72,10 @@ export default function StoryReader({ s, set, m, letter, top, foot }: Props) {
         {options.length > 0 && (
           <div className="st-ask" role="group" aria-labelledby="st-ask">
             <h3 id="st-ask">{t("story.ui.answer")}</h3>
-            <ul>
+            <ul data-fm-answers>
               {options.map((o) => (
                 <Option key={o.id} s={s} option={o} quote={choiceText(letter, o.id, letter.params)}
-                  groups={withBroken(deedGroups(o.choice.deeds, names, o.choice.next), o.breaks.map((p) => p.playerNick), t)} onPick={() => choose(o.id)} />
+                  groups={withBroken(deedGroups(o.choice.deeds, names, o.choice.next, o.fates), o.breaks.map((p) => p.playerNick), t)} onPick={() => choose(o.id)} />
               ))}
             </ul>
             <p className="st-silence">{t("story.ui.silence", { quote: choiceText(letter, options.find((o) => o.silent)?.id ?? options[0].id, letter.params) })}</p>
@@ -145,7 +145,7 @@ function Said({ letter }: { letter: StoryLetter }) {
   if (!recall) return null;
   return (
     <blockquote className="st-said" data-outcome={recall.outcome}>
-      <small>{t("story.ui.saidIn", { week: ((recall.absWeek - 1) % SEASON_WEEKS) + 1 })}</small>
+      <small>{t("story.ui.saidIn", { week: weekOf(recall.absWeek) })}</small>
       <p>{choiceText(recall, recall.choice, letter.params)}</p>
       {recall.outcome && <b>{t(recall.outcome === "CUMPRIU" ? "story.ui.kept" : "story.ui.broken")}</b>}
     </blockquote>

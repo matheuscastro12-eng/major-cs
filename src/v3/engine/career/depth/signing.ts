@@ -9,7 +9,7 @@ import {
 } from '../shared.ts';
 import { dropGoneStories } from '../story/story.ts';
 import type { FmCareerState, FmMatchRecord, TransferNegotiation } from '../types.ts';
-import { forgetPlayer, NO_CLAUSES, paySellOn, setClauses } from './deals.ts';
+import { forgetPlayer, NO_CLAUSES, paySellOn, setClauses, TRIED_LANGUAGE } from './deals.ts';
 import { getLanguageAdaptation, makePlayerPromise, PROMISE_CATALOG } from './lockerRoom.ts';
 import { getScoutedPlayerView } from './scouting.ts';
 import { findPlayer, getDepth, majorKey, withDepth } from './state.ts';
@@ -141,7 +141,12 @@ function settleTable(state: FmCareerState, table: NegotiationTable, player: Real
   let next = money ? remember(state, table.clubId, haggled('CLUBE') ? 'FECHOU' : 'PAGOU_PEDIDO', table.playerNick) : state;
   if (table.kind !== 'EMPRESTIMO') next = remember(next, table.playerId, haggled('JOGADOR') ? 'FECHOU' : 'PAGOU_PEDIDO', table.playerNick);
   const depth = getDepth(next);
-  next = withDepth(next, { tables: depth.tables.map((t) => (t.id === table.id ? { ...t, status: 'ASSINADA' as const } : t)), trials: depth.trials.filter((t) => t.playerId !== player.id) });
+  // Duas semanas de treino no teste já valem como adaptação.
+  const tried = depth.trials.some((t) => t.playerId === player.id && t.status === 'CONCLUIDO');
+  next = withDepth(next, {
+    tables: depth.tables.map((t) => (t.id === table.id ? { ...t, status: 'ASSINADA' as const } : t)), trials: depth.trials.filter((t) => t.playerId !== player.id),
+    ...(tried && { languageAdaptation: { ...depth.languageAdaptation, [player.id]: Math.max(TRIED_LANGUAGE, getLanguageAdaptation(next, player)) } }),
+  });
   return recordNegotiation(next, player, { id: table.clubId, name: table.clubName }, {
     kind: table.club.swapId ? 'TROCA' : RECORD_KIND[table.kind as keyof typeof RECORD_KIND], status: 'ACEITA', offeredK: money ? table.club.cashK : table.player.salaryK, counterK: null, message,
   });
@@ -251,7 +256,7 @@ export function trackArrivals(state: FmCareerState): FmCareerState {
     next = updateUserPlayers(shiftBoard({ ...next, hltv: shiftFans(next.hltv, fans) }, board), (p) => (p.id === player.id ? { ...p, morale: clamp(p.morale + morale, 0, 100) } : p));
     next = pushInbox(next, {
       from: 'DIRETORIA', senderName: 'Conselho do clube', playerId: player.id, subject: VERDICT_SUBJECT[verdict](player.nick), link: 'ELENCO', choices: [],
-      body: `Desde que chegou: ${since.won} vitórias em ${since.total}, rating ${decimalText(since.ratingSum / since.total)}.${arrival.before.total ? ` Antes, ${arrival.before.won} em ${arrival.before.total}.` : ''} Custou ${formatMoneyK(arrival.costK)}, hoje vale ${formatMoneyK(player.buyoutK)}.`,
+      body: `Desde que chegou: ${since.won} vitórias em ${since.total}, rating ${decimalText(since.ratingSum / since.total)}.${arrival.before.total ? ` Antes, ${arrival.before.won} em ${arrival.before.total}.` : ''} Custou ${formatMoneyK(arrival.costK)}, e a multa hoje é ${formatMoneyK(player.buyoutK)}.`,
     });
   }
   return next;

@@ -74,6 +74,12 @@ describe("troca de tela", () => {
     expect(go("#carreira/hub", [0, 0]).move).toBe("cut");
   });
 
+  it("da partida, a tela volta aberta no alto: é lá que está o resultado", () => {
+    const go = trail(order, "#carreira/hub");
+    expect(go("#carreira/partida", [0, 340]).move).toBe("scene");
+    expect(go("#carreira/hub", [0, 0])).toEqual({ from: "#carreira/partida", move: "scene", top: null });
+  });
+
   it("lê a duração como está no arquivo e como o empacotador a deixa", () => {
     expect([msOf("240ms"), msOf(".24s"), msOf("1s"), msOf("")]).toEqual([240, 240, 1000, 0]);
   });

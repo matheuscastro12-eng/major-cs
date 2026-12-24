@@ -2,7 +2,7 @@
 import type { MapId, MatchTopic } from '../../types.ts';
 import { matchChance } from './chance.ts';
 import { canStudyRival, hasStudied, studyRival } from './depth/playbook.ts';
-import { getWeeklySchedule, setTrainingBlock } from './depth/staff.ts';
+import { getWeeklySchedule, restDuty, setTrainingBlock } from './depth/staff.ts';
 import type { TrainingBlockKind } from './depth/types.ts';
 import { getDiary, MATCH_DAY, trainedDays } from './diary.ts';
 import { ASKED, PP_STRENGTH, prepStrength, rivalAsk, SHARP_FROM, sharpnessOf } from './prepCards.ts';
@@ -43,8 +43,11 @@ function askedTraining(state: FmCareerState): { topic: MatchTopic; block: Traini
   const marked = left.filter((d) => blocks[d].kind === block);
   const need = SHARP_FROM - done - marked.length;
   if (need <= 0) return { topic, block, days: marked, done, booked: true };
-  // Folga é a última a sair da agenda.
-  const free = left.filter((d) => blocks[d].kind !== block && !blocks[d].playerId).sort((a, b) => Number(blocks[a].kind === 'DESCANSO') - Number(blocks[b].kind === 'DESCANSO') || a - b);
+  // Folga é a última a sair da agenda, e a prometida não sai.
+  const duty = restDuty(state);
+  const spare = duty ? Math.max(0, duty.have - duty.promise.target) : left.length;
+  const open = left.filter((d) => blocks[d].kind !== block && !blocks[d].playerId);
+  const free = [...open.filter((d) => blocks[d].kind !== 'DESCANSO'), ...open.filter((d) => blocks[d].kind === 'DESCANSO').slice(0, spare)];
   return free.length >= need ? { topic, block, days: free.slice(0, need).sort((a, b) => a - b), done, booked: false } : null;
 }
 

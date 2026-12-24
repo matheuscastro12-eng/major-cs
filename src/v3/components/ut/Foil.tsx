@@ -77,11 +77,11 @@ export default function Foil({
       {c.evo && (
         <b className="utv2-evo-mark">
           {c.evo.completed
-            ? `EVO completa, era ${c.evo.baseOverall}`
-            : `EVO etapa ${c.evo.stage + 1}`}
+            ? t("ut.evo.done", { n: c.evo.baseOverall })
+            : t("ut.evo.at", { n: c.evo.stage + 1 })}
         </b>
       )}
-      {c.isOnFire && <b>{td("Em chamas +")}{c.fireBoost}</b>}
+      {c.isOnFire && <b>{t("ut.emChamas", { fireBoost: c.fireBoost })}</b>}
       {children}
     </div>
   );

@@ -95,11 +95,12 @@ function Placings({ s, v }: View) {
       <p className="cup-pool">
         <b>{moneyK(v.tournament.prizePoolK)}</b> {t("cup.pool")}
       </p>
+      <p className="fm-rule">{t(v.tournament.kind === "MAJOR" ? "cup.clubAll" : "cup.clubShare", { pct: F.CLUB_PRIZE_SHARE * 100 })}</p>
       <ol className="cup-placings">
         {v.placings.map(({ place, clubIds }) => (
           <li key={place[0]} data-mine={clubIds.includes(s.userClubId) || undefined}>
             <b>{placeText(place)}</b>
-            <span>{F.prizeShare(place) ? moneyK(v.tournament.prizePoolK * F.prizeShare(place)) : "—"}</span>
+            <span>{F.clubPrizeK(v.tournament, place) ? moneyK(F.clubPrizeK(v.tournament, place)) : "—"}</span>
             <span className="cup-crests">
               {clubIds.map((id) => (
                 <span key={id} title={clubOf(s, id)?.name}>
@@ -160,7 +161,7 @@ function Closed({ s, v, ahead }: View & { ahead: boolean }) {
       {invited.length > 0 && (
         <section>
           <h2>{t(s.majorInvites?.cycle === v.cycle ? "cup.invited" : "cup.ifToday")}</h2>
-          {out && cut && <p className="fm-rule">{t("cup.missing", { rank: me.vrsRank, points: Math.max(1, Math.ceil(cut.vrsPoints - me.vrsPoints)) })}</p>}
+          {out && cut && <p className="fm-rule">{t("cup.missing", { rank: me.vrsRank, points: Math.max(1, Math.ceil(cut.vrsPoints - me.vrsPoints + 1)) })}</p>}
           <ol className="fm-field cup-invited">
             {rank.filter((c) => invited.includes(c.id)).map((c) => (
               <li key={c.id} data-mine={c.id === me.id || undefined}>

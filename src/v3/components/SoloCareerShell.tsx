@@ -10,7 +10,9 @@ import { go } from "./motion/screen";
 import Portrait, { Logo } from "./PlayerJerseyPortrait";
 import Fill from "./motion/Fill";
 import { soloWorld } from "./portal/worlds";
+import { mapName } from "./career/fmWeek";
 import HouseVeto from "./HouseVeto";
+import { dropVeto, readVeto } from "./houseVetoStore";
 import SoloReceipts, { SoloAnswer, SoloEffects, SoloMatchReceipt } from "./solo/SoloReceipts";
 import { byText, formName, gaugeName, oddsText, perkEffects, roleText, salaryText, skillName } from "./solo/soloText";
 import { Bar, ShellHead, Tabs } from "./ui";
@@ -77,8 +79,7 @@ export default function Solo({
               );
           }}
         >
-          <label>{t("profile.nick")}{" "}<input required name="nick" defaultValue={nick} />
-          </label>
+          <NickField nick={nick} />
           <label>{t("solo.idade")}{" "}<input
               name="age"
               type="number"
@@ -164,6 +165,20 @@ export default function Solo({
     </main>
   );
 }
+/** O nick tem limite: a conta aparece ao lado enquanto a pessoa digita. Só espaços conta como campo vazio, com o mesmo aviso. */
+function NickField({ nick }: { nick: string }) {
+  const { t } = useI18n();
+  const [typed, type] = useState(nick.trimStart().slice(0, S.SOLO_NICK_MAX));
+  return (
+    <label>
+      <span className="nick-row">
+        {t("profile.nick")}{" "}
+        <small id="nick-count" aria-hidden="true" data-full={typed.length >= S.SOLO_NICK_MAX || undefined}>{typed.length}/{S.SOLO_NICK_MAX}</small>
+      </span>
+      <input required name="nick" maxLength={S.SOLO_NICK_MAX} aria-describedby="nick-count" value={typed} onChange={(e) => type(e.target.value.trimStart())} />
+    </label>
+  );
+}
 function Week({ s, set }: Panel) {
   const { t } = useI18n();
   const [veto, openVeto] = useState<VetoSides | null>(null);
@@ -180,13 +195,17 @@ function Week({ s, set }: Panel) {
     // O jogo fica em destaque até a próxima partida: depois de avançar, o que passou ainda conta.
     lastMatch = receipts.find((r) => r.kind === "PARTIDA" && r.matchId === s.history[0]?.id && S.soloAbsWeek(s) - S.soloAbsWeek(r) <= 1),
     form = S.getSoloForm(s),
-    trust = S.getSoloTrustGoal(s);
+    trust = S.getSoloTrustGoal(s),
+    // O veto vale para jogar e para simular: quem decidiu o mapa e avançou joga nele.
+    vetoId = `solo-${s.seed}-${S.soloAbsWeek(s)}`,
+    kept = readVeto(vetoId),
+    simMap = S.getSoloSimMap(s, kept);
   return (
     <>
       {veto && (
         <HouseVeto
           {...veto}
-          id={`solo-${s.seed}-${S.soloAbsWeek(s)}`}
+          id={vetoId}
           close={() => openVeto(null)}
           onReady={(mapId) => go("#solo/partida", () => set({ ...s, liveMatch: S.createSoloMatch(s, mapId) }))}
         />
@@ -202,7 +221,7 @@ function Week({ s, set }: Panel) {
           {p.nick} <em>{t("solo.ovr", { soloOverall: S.getSoloOverall(p) })}</em>
         </h1>
         <p>
-          {fixture ? played ? t("solo.partidaDaSemanaJaJogada") : t("solo.contra", { opponentName: fixture.opponentName, value: crowd ? t("solo.publicoEmVoce", { userPct: crowd.userPct }) : "" }) : t("solo.useAsDuasAcoesDaRotina")}
+          {fixture ? played ? t("solo.partidaDaSemanaJaJogada") : t("solo.contra", { opponentName: td(fixture.opponentName), value: crowd ? t("solo.publicoEmVoce", { userPct: crowd.userPct }) : "" }) : t("solo.useAsDuasAcoesDaRotina")}
         </p>
         {fixture && !played && <WatchChoice />}
         <div className="flex">
@@ -218,9 +237,12 @@ function Week({ s, set }: Panel) {
           </button>
           <button
             disabled={!!s.liveMatch}
-            onClick={() => set(S.advanceSoloWeek(s))}
+            onClick={() => {
+              set(S.advanceSoloWeek(s, kept));
+              dropVeto(vetoId);
+            }}
           >
-            {s.liveMatch ? t("solo.termineAPartidaParaAvancar") : fixture && !played ? t("solo.avancarSemanaSimulaAPartida") : t("solo.avancarSemana")}
+            {s.liveMatch ? t("solo.termineAPartidaParaAvancar") : simMap ? t("solo.avancarSemanaSimulaAPartida", { map: mapName(simMap) }) : t("solo.avancarSemana")}
           </button>
         </div>
       </div>
@@ -329,7 +351,7 @@ function Week({ s, set }: Panel) {
           {interview && (
             <section>
               <small>
-                {interview.outlet} / {interview.reporter}
+                {td(interview.outlet)} / {interview.reporter}
               </small>
               <h2>{td(interview.question)}</h2>
               <a href="#solo/hltv/entrevistas">{t("solo.responder")}</a>
@@ -342,7 +364,7 @@ function Week({ s, set }: Panel) {
               <div className="row line" key={h.id}>
                 <span>
                   <span className={h.result}>{td(h.result)}</span>{" "}
-                  {h.fixture.opponentName}
+                  {td(h.fixture.opponentName)}
                 </span>
                 <b>
                   {h.scoreUser} × {h.scoreOpponent} / {formatDecimal(h.rating, 2)}
@@ -587,6 +609,7 @@ function Growth({ s, set }: Panel) {
         {[race.top20, S.computeMajorMvpRace(s)].map((rows, i) => (
           <section key={i} className="ranked">
             <h2>{i ? t("solo.mvpDoMajor") : t("solo.hltvTop20")}</h2>
+            {!i && <p>{t(race.basis === "CARREIRA" ? "hltv.aTemporadaAindaTemPoucosMapas" : "solo.ordemDoTop20")}</p>}
             {!i && !race.eligible && (
               <p>{t("solo.voceEntraNaContaQuandoJogar")}</p>
             )}

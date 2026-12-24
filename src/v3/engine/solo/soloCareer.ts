@@ -2,6 +2,7 @@
 // Tudo puro: recebe o save, devolve outro. Sem cartas, packs ou moedas do Ultimate Team.
 import { makeRng, pick, randomSeed, shuffle, weightedIndex } from '../../../engine/rng.ts';
 import type { Rng } from '../../../engine/rng.ts';
+import { createVetoState } from '../../data/initialState.ts';
 import { MAP_IDS } from '../../data/maps.ts';
 import {
   ACADEMY_PROSPECTS_POOL, buildPlayer, getClubById, marketSalaryK, PLAYER_ROLES, REAL_CLUBS,
@@ -9,15 +10,15 @@ import {
 import type { ClubTier, RealClub, RegionId } from '../../data/realTeams.ts';
 import { getActiveTournamentForWeek, getCalendarWeek, MAJOR_FIELD, opensTwoWeeks, SEASON_WEEKS, VENUE_THEMES } from '../../data/tournaments.ts';
 import type { Tournament } from '../../data/tournaments.ts';
-import type { ClubInfo, FormResult, LiveMatchState, MapId, NewsItem, PlayerAttributes } from '../../types.ts';
+import type { ClubInfo, FormResult, LiveMatchState, MapId, NewsItem, PlayerAttributes, VetoState } from '../../types.ts';
 import { clamp, decimalText, hashSeed, mapDisplayName, roleScore } from '../career.ts';
 import { createCoach } from '../coach.ts';
 import { ageGrowthFactor, lineupStrength, tierForRank, toClubInfo, vrsExpectation, winProbability } from '../career/shared.ts';
-import { pressureMoraleShift } from '../immersion/backstagePhone.ts';
+import { pressureWeight } from '../immersion/backstagePhone.ts';
 import type { PhoneFact } from '../immersion/backstagePhone.ts';
 import { computeHltvPostMatchSummary, createLiveMatchFromLineups, getOpponentScore, getUserScore } from '../liveMatch.ts';
 import type { LineupUnit } from '../liveMatch.ts';
-import { mapSkillEdge } from '../mapVeto.ts';
+import { adviseVeto, answerVeto, mapSkillEdge } from '../mapVeto.ts';
 import type { VetoSides } from '../mapVeto.ts';
 import { readSave, writeSave } from '../storage.ts';
 import type { SaveStorage } from '../storage.ts';
@@ -46,8 +47,8 @@ export type { MomentOutcome, ResolvedMoment } from './keyMoments.ts';
 export { computeHltvRace, computeMajorMvpRace } from './race.ts';
 export { mergeRows, soloSkillLevels } from './receipts.ts';
 export {
-  addSoloGraffiti, equipSoloSticker, getSoloClubs, getSoloCoverage, getSoloMatchPickem, getSoloStatLeaders, getSoloWorldRanking, readSoloPhone, setSoloPickem,
-  soloPickemWorld,
+  addSoloGraffiti, equipSoloSticker, getSoloClubs, getSoloCoverage, getSoloMatchPickem, getSoloStatLeaders, getSoloWorldRanking, previewSoloPhone, readSoloPhone,
+  setSoloPickem, soloPickemWorld,
 } from './living.ts';
 
 export const SOLO_SAVE_KEY = 'rtm-v3-solo-career';
@@ -91,9 +92,12 @@ export const regionOfNationality = (code: string): RegionId => REGION_OF[code.to
 
 const emptySeason = (): SoloSeasonStats => ({ ...emptyTally(), maps: 0, wins: 0, kills: 0, deaths: 0, plainRatingSum: 0 });
 
+/** Letras que cabem no nick. O formulário para aqui, e o motor corta o que passar. */
+export const SOLO_NICK_MAX = 16;
+
 /** Jogador novo, sem um dólar e com 16 a 19 anos. Nick vazio lança erro. */
 export function createSoloCareer(input: CreateSoloInput): SoloCareerState {
-  const nick = input.nick.trim().slice(0, 16);
+  const nick = input.nick.trim().slice(0, SOLO_NICK_MAX);
   if (!nick) throw new Error('O jogador precisa de um nick');
   const seed = input.seed ?? randomSeed();
   const age = clamp(Math.round(input.age), 16, 19);
@@ -655,7 +659,7 @@ export function getSoloForm(state: SoloCareerState): SoloForm {
     { key: 'MORAL', value: (player.morale - 70) * 0.05 },
     { key: 'FADIGA', value: -Math.max(0, player.fatigue - 40) * 0.06 },
     { key: 'ESTUDO', value: state.weekActions.includes('ESTUDO_DEMO') ? 1.5 : 0 },
-    { key: 'CELULAR', value: pressureMoraleShift(state.immersion.phone) * 0.1 },
+    { key: 'CELULAR', value: pressureWeight(state.immersion.phone) * 0.1 },
   ];
   return { total: parts.reduce((s, p) => s + p.value, 0), parts };
 }
@@ -717,6 +721,14 @@ export function getSoloVetoSides(state: SoloCareerState): VetoSides | null {
   };
 }
 
+/** Os dois lados no mapa da partida: o domínio dele entra na força do nosso, na jogada e na simulada. */
+function lineupsOn(state: SoloCareerState, fixture: SoloFixture, mapId: MapId): Lineups {
+  const { user, ...others } = buildLineups(state, fixture);
+  const { us, them } = getSoloVetoSides(state)!;
+  const mapEdge = mapSkillEdge(us, them, mapId);
+  return { ...others, user: user.map((u) => ({ ...u, skill: u.skill + mapEdge })) };
+}
+
 /**
  * Partida 3D da semana, do round 1, com o jogador no lugar do titular da função. Guarde em state.liveMatch e avance
  * com tickSoloMatch. null na pausa, sem convite ou com a semana já jogada.
@@ -726,13 +738,11 @@ export function createSoloMatch(state: SoloCareerState, mapId?: MapId): LiveMatc
   if (!fixture || hasPlayedSoloWeek(state)) return null;
   const map = mapId ?? pick(rngFor(state, 'mapa'), MAP_IDS);
   const venue = VENUE_THEMES[fixture.venue];
-  const { user, rival, opponent } = buildLineups(state, fixture);
-  const sides = getSoloVetoSides(state)!;
-  const mapEdge = mapSkillEdge(sides.us, sides.them, map);
+  const { user, rival, opponent } = lineupsOn(state, fixture, map);
   const id = `solo-${state.seed}-${soloAbsWeek(state)}-${fixture.opponentId}-${map}`;
   return {
     ...createLiveMatchFromLineups({
-      id, mapId: map, opponent, stageLabel: fixture.stageLabel, user: user.map((u) => ({ ...u, skill: u.skill + mapEdge })), rival, startRound: 1,
+      id, mapId: map, opponent, stageLabel: fixture.stageLabel, user, rival, startRound: 1,
       userMorale: clamp(58 + state.chemistry * 0.2 + (state.player.morale - 70) * 0.1, 40, 90),
       venueContext: { venueId: venue.id, arenaLabel: venue.arena, city: venue.city, crowdSize: fixture.crowdSize, pressure: fixture.pressure,
         event: fixture.tournamentName, major: fixture.tournamentKind === 'MAJOR',
@@ -777,7 +787,7 @@ function applyClubResult(state: SoloCareerState, fixture: SoloFixture, won: bool
   return { ...next, majorRun: { cycle, stage, eliminated: !won } };
 }
 
-function applySoloResult(state: SoloCareerState, fixture: SoloFixture, line: SoloLine): SoloCareerState {
+function applySoloResult(state: SoloCareerState, fixture: SoloFixture, line: SoloLine, match?: LiveMatchState): SoloCareerState {
   const won = line.scoreUser > line.scoreOpponent;
   const official = fixture.kind === 'OFICIAL';
   const trophy = official && won && fixture.phase === 'FINAL';
@@ -847,7 +857,10 @@ function applySoloResult(state: SoloCareerState, fixture: SoloFixture, line: Sol
     body: `${fixture.stageLabel}, ${mapDisplayName(line.mapId)}. ${line.kills}–${line.deaths}, rating ${decimalText(line.rating)}${line.mvp ? ', o melhor em campo' : ''}.`,
   });
   next = checkMilestones(signSponsors(next));
-  return withReceipt(state, next, { kind: 'PARTIDA', name: fixture.opponentName, matchId: record.id, causes, rows: rowsBetween(before, next, true) });
+  const told = spreadSoloMatch(state, next, match);
+  // A rede reage ao placar: a pressão do celular entra na causa dele.
+  causes.find((c) => c.key === 'VITORIA' || c.key === 'DERROTA')?.rows.push(...rowsBetween(next, told));
+  return withReceipt(state, told, { kind: 'PARTIDA', name: fixture.opponentName, matchId: record.id, causes, rows: rowsBetween(before, told, true) });
 }
 
 /** O save como estava antes dos momentos-chave, que já mexeram em coach, hype e XP durante o jogo. */
@@ -869,32 +882,46 @@ export function finishSoloMatch(state: SoloCareerState, match: LiveMatchState): 
   const summary = computeHltvPostMatchSummary(match);
   const line = summary.players.find((p) => p.id === track.playerId);
   if (!line) return state;
-  return spreadSoloMatch(state, applySoloResult(state, track.fixture, {
+  return applySoloResult(state, track.fixture, {
     id: match.id, mapId: match.mapId, scoreUser: getUserScore(match), scoreOpponent: getOpponentScore(match),
     kills: line.kills, deaths: line.deaths, adr: line.adr, kast: line.kast, impact: line.impact, rating: line.rating,
     mvp: summary.mvp.id === track.playerId, moments: track.resolved, playedLive: true,
-  }), match);
+  }, match);
 }
 
-/** Semana virada sem abrir o 3D: a partida é decidida pela força dos dois lados. Sem momentos-chave, sem o extra deles. */
-export function simulateSoloMatch(state: SoloCareerState): SoloCareerState {
+/** O mapa da partida simulada: o que o veto já decidiu, ou o que o assistente tira dele a partir daqui. null sem partida. */
+export function getSoloSimMap(state: SoloCareerState, veto: VetoState = createVetoState('BO1')): MapId | null {
+  const sides = getSoloVetoSides(state);
+  if (!sides) return null;
+  let v = veto;
+  while (!v.completed) v = answerVeto(v, adviseVeto(v, sides.us, sides.them)!, sides.us, sides.them);
+  return v.pickedMaps[0];
+}
+
+/**
+ * Semana virada sem abrir o 3D: a partida é decidida pela força dos dois lados no mapa do veto, a mesma conta da jogada.
+ * Sem momentos-chave, sem o extra deles.
+ */
+export function simulateSoloMatch(state: SoloCareerState, veto?: VetoState): SoloCareerState {
   const fixture = getSoloFixture(state);
-  if (!fixture || hasPlayedSoloWeek(state)) return state;
+  const mapId = getSoloSimMap(state, veto);
+  if (!fixture || !mapId) return state;
   const rng = rngFor(state, 'simulada');
-  const { user, rival } = buildLineups(state, fixture);
+  const { user, rival } = lineupsOn(state, fixture, mapId);
   const rivalLevel = mean(rival.map((u) => u.skill));
   const p = winProbability(mean(user.map((u) => u.skill)) - rivalLevel);
   const won = rng() < p;
   const loser = clamp(Math.round(11 - Math.abs(p - 0.5) * (won === p > 0.5 ? 10 : 2) - rng() * 5), 2, 11);
   const round = (v: number, digits: number) => Math.round(v * 10 ** digits) / 10 ** digits;
-  const rating = round(clamp(1 + (matchSkill(state) - rivalLevel) * 0.012 + (won ? 0.07 : -0.07) + (rng() + rng() - 1) * 0.3, 0.45, 1.9), 2);
+  const mine = user.find((u) => u.id === SOLO_PLAYER_ID)!.skill;
+  const rating = round(clamp(1 + (mine - rivalLevel) * 0.012 + (won ? 0.07 : -0.07) + (rng() + rng() - 1) * 0.3, 0.45, 1.9), 2);
   const rounds = 13 + loser;
-  return spreadSoloMatch(state, applySoloResult(state, fixture, {
-    id: `solo-${state.seed}-${soloAbsWeek(state)}-sim`, mapId: pick(rng, MAP_IDS), scoreUser: won ? 13 : loser, scoreOpponent: won ? loser : 13,
+  return applySoloResult(state, fixture, {
+    id: `solo-${state.seed}-${soloAbsWeek(state)}-sim`, mapId, scoreUser: won ? 13 : loser, scoreOpponent: won ? loser : 13,
     kills: Math.round(rounds * 0.68 * rating), deaths: Math.round(rounds * clamp(1.32 - rating * 0.62, 0.35, 0.95)),
     adr: round(76 * rating, 1), kast: round(clamp(50 + rating * 21, 40, 90), 1), impact: round(rating * 1.05 - 0.03 + rng() * 0.1, 2), rating,
     mvp: rating >= 1.35 && won, moments: [], playedLive: false,
-  }));
+  });
 }
 
 // ─── Virada da semana ────────────────────────────────────────────────────────
@@ -1037,12 +1064,14 @@ function sendInvite(state: SoloCareerState): SoloCareerState {
 
 /**
  * Vira a semana: joga por simulação se a partida ficou pendente, roda o circuito e a corrida da HLTV, paga salário e
- * patrocínio, traz propostas e dilemas. Partida ao vivo em andamento trava a virada.
+ * patrocínio, traz propostas e dilemas. Partida ao vivo em andamento trava a virada. `veto` é o que já saiu da mesa.
  */
-export function advanceSoloWeek(state: SoloCareerState): SoloCareerState {
+export function advanceSoloWeek(state: SoloCareerState, veto?: VetoState): SoloCareerState {
   if (state.liveMatch && !state.liveMatch.finished) return state;
-  let next = state.liveMatch ? finishSoloMatch(state, state.liveMatch) : state;
-  next = simulateSoloMatch({ ...next, liveMatch: null });
+  // A partida simulada aqui é notícia da edição seguinte: nesta semana ninguém mais lê o portal.
+  let next: SoloCareerState = { ...state, hltv: { ...state.hltv, closedWeek: soloAbsWeek(state) } };
+  if (next.liveMatch) next = finishSoloMatch(next, next.liveMatch);
+  next = simulateSoloMatch({ ...next, liveMatch: null }, veto);
   // A partida já tem o próprio recibo: o da semana conta o que veio depois dela.
   const played = next;
   next = advanceRace(next);

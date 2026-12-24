@@ -125,6 +125,9 @@ describe('cada alavanca muda a chance e volta ao normal', () => {
     expect(level(drilled)).toBeCloseTo(level(base), 5);
     // Sem o treino feito, nada.
     expect(cardOf({ ...base, workPlan: plan }, 'focus')).toBeUndefined();
+    // O número do botão de domingo é o da ficha.
+    expect(cardOf(drilled, 'focus')!.pp).toBe(F.workPp('RETAKE', 'DRILL'));
+    for (const answer of ['TALK', 'BOARD'] as const) expect(cardOf({ ...base, workPlan: { ...plan, answer } }, 'focus')!.pp).toBe(F.workPp('RETAKE', answer));
   });
 
   it('livro: trocar o esquema muda a ficha do lado dele e custa familiaridade', () => {

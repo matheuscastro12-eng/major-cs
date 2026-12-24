@@ -1,10 +1,11 @@
 // Profundidade da carreira: vícios ocultos na sala de demo, meta vivo, comms vazadas e comissão de ex-jogadores.
 import { makeRng, pick, shuffle } from '../../../engine/rng.ts';
 import { MAP_IDS } from '../../data/maps.ts';
-import { buildPlayer, createYouthPlayer } from '../../data/realTeams.ts';
+import { buildPlayer, createYouthPlayer, REAL_CLUBS } from '../../data/realTeams.ts';
 import type { RealClub, RealPlayer } from '../../data/realTeams.ts';
 import type { MapId, PlayerRole } from '../../types.ts';
 import { ATTR, clamp, formatMoneyK, hashSeed, mapDisplayName } from '../career.ts';
+import { inTalks } from './depth/state.ts';
 import { stampPrep } from './diary.ts';
 import {
   absWeek, book, ensureFiveStarters, getUserClub, lowerFirst, mean, pushNews, rngFor, shiftBoard, shiftChemistry, staffLevel, startersOf, syncFinances, updateClub, updateUserPlayers,
@@ -47,8 +48,10 @@ export function getHiddenVices(club: RealClub, season: number): HiddenVice[] {
   const nicks: Record<PlayerRole, string> = {
     IGL: nickOf('IGL'), AWP: nickOf('AWP'), ENTRY: nickOf('ENTRY'), LURKER: nickOf('LURKER'), ANCHOR: nickOf('ANCHOR'),
   };
-  // Vício de mapa aparece onde o time mais joga.
-  const maps = [...MAP_IDS].sort((a, b) => club.mapWinrates[b] - club.mapWinrates[a]).slice(0, 4);
+  // Vício de mapa aparece onde o time sempre jogou. O domínio muda toda semana, e o vício não pode mudar de mapa com ele.
+  const past = REAL_CLUBS.find((c) => c.id === club.id)?.mapWinrates;
+  // Clube criado não tem passado: o sorteio da temporada escolhe.
+  const maps = (past ? [...MAP_IDS].sort((a, b) => past[b] - past[a]) : shuffle(makeRng(hashSeed(`${club.id}-mapas-${season}`)), [...MAP_IDS])).slice(0, 4);
   const bound = shuffle(rng, VICES.filter((v) => v.mapBound)).slice(0, 2);
   const free = shuffle(rng, VICES.filter((v) => !v.mapBound)).slice(0, VICES_PER_CLUB - bound.length);
   return [...bound, ...free].map((spec): HiddenVice => {
@@ -114,18 +117,27 @@ export function getActiveCounter(state: FmCareerState, opponentId: string, mapId
   return vice && (vice.mapId === null || vice.mapId === mapId) ? vice : null;
 }
 
+/** O que corrigir um vício rende, no mapa dele ou nos três fundamentos, e o que cansa. */
+export const FIX_GAIN = 4, FIX_FATIGUE = 4;
+/** Domínio de mapa que uma tarde de demo alcança. Dali para cima, só jogando. */
+const FIX_CAP = 88;
+/** O que corrigir este vício rende hoje: num mapa que já passou do teto, nada. */
+export const fixGain = (state: FmCareerState, { mapId }: Pick<HiddenVice, 'mapId'>): number =>
+  (mapId ? Math.max(0, Math.min(FIX_GAIN, FIX_CAP - getUserClub(state).mapWinrates[mapId])) : FIX_GAIN);
 /** Corrige um vício do próprio time. Custa a sessão da semana e perna; rende no mapa ou nos fundamentos. */
 export function correctOwnVice(state: FmCareerState, viceId: string): FmCareerState {
   const vice = getRevealedVices(state, 'PROPRIO').find((v) => v.id === viceId);
   if (!vice || state.demoRoom.corrected.includes(viceId) || demoSessionsLeft(state) <= 0) return state;
+  const gain = fixGain(state, vice);
+  if (!gain) return state;
   const { mapId } = vice;
   let next: FmCareerState = { ...state, demoRoom: { ...spendDemoSession(state), corrected: [viceId, ...state.demoRoom.corrected].slice(0, 40) } };
-  next = updateUserPlayers(next, (p) => ({ ...p, fatigue: clamp(p.fatigue + 4, 0, 100) }));
+  next = updateUserPlayers(next, (p) => ({ ...p, fatigue: clamp(p.fatigue + FIX_FATIGUE, 0, 100) }));
   if (mapId) {
-    next = updateClub(next, next.userClubId, (c) => ({ ...c, mapWinrates: { ...c.mapWinrates, [mapId]: Math.min(88, c.mapWinrates[mapId] + 4) } }));
+    next = updateClub(next, next.userClubId, (c) => ({ ...c, mapWinrates: { ...c.mapWinrates, [mapId]: c.mapWinrates[mapId] + gain } }));
   } else {
     const p = next.weeklyPlan.proficiency;
-    const up = (v: number) => Math.min(100, v + 4);
+    const up = (v: number) => Math.min(100, v + gain);
     next = { ...next, weeklyPlan: { ...next.weeklyPlan, proficiency: { utility: up(p.utility), retake: up(p.retake), antiEco: up(p.antiEco) } } };
   }
   return pushNews(next, { category: 'Equipe', title: `Vício corrigido: ${vice.title}`, body: 'Uma tarde de demo, uma discussão boa e um buraco a menos.' });
@@ -282,13 +294,15 @@ export function answerLeakedComms(state: FmCareerState, commsId: string, choiceI
   };
 }
 
+/** Entrosamento que uma briga ignorada custa. */
+export const IGNORED_COMMS = -3;
 /** Briga ignorada por duas semanas cobra no entrosamento. */
 export function expireComms(state: FmCareerState): FmCareerState {
   const stale = state.comms.filter((c) => c.status === 'ABERTA' && c.expiresAbsWeek < absWeek(state));
   if (!stale.length) return state;
   const next: FmCareerState = { ...state, comms: state.comms.map((c) => (stale.includes(c) ? { ...c, status: 'EXPIRADA' } : c)) };
   return stale.some((c) => c.tone === 'TENSAO')
-    ? pushNews(shiftChemistry(next, -3), { category: 'Equipe', title: 'Ninguém falou sobre o áudio', body: 'O assunto morreu no grupo e ficou no servidor. O entrosamento sentiu.' })
+    ? pushNews(shiftChemistry(next, IGNORED_COMMS), { category: 'Equipe', title: 'Ninguém falou sobre o áudio', body: 'O assunto morreu no grupo e ficou no servidor. O entrosamento sentiu.' })
     : next;
 }
 
@@ -379,8 +393,10 @@ const retirementChance = (age: number) => (age < 33 ? 0 : age < 35 ? 0.25 : age 
 export function retireVeterans(state: FmCareerState): FmCareerState {
   const rng = rngFor(state, 'aposentadoria');
   const retired: { player: RealPlayer; club: string }[] = [];
+  const busy = inTalks(state);
   const leaves = (p: RealPlayer, club: string) => {
-    if (p.loan || rng() >= retirementChance(p.age)) return false;
+    // Quem está na mesa ou em teste com você joga mais uma temporada.
+    if (p.loan || rng() >= retirementChance(p.age) || busy.has(p.id)) return false;
     retired.push({ player: p, club });
     return true;
   };

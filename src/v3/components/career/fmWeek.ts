@@ -3,6 +3,7 @@ import * as F from "../../engine/career/fmCareer";
 import { ACTIVE_DUTY_MAPS } from "../../data/maps";
 import {
   getCalendarWeek,
+  SEASON_WEEKS,
   VENUE_THEMES,
 } from "../../data/tournaments";
 import type { MapId } from "../../types";
@@ -12,6 +13,9 @@ export const mapName = (id: string) =>
   ACTIVE_DUTY_MAPS.find((m) => m.id === id)?.displayName ?? id;
 export const mapCode = (id: string) =>
   ACTIVE_DUTY_MAPS.find((m) => m.id === id)?.code ?? id.slice(3, 6);
+
+/** Semana da temporada, a partir da contada desde o começo da carreira. */
+export const weekOf = (abs: number) => ((abs - 1) % SEASON_WEEKS) + 1;
 
 export function fmWeek(s: F.FmCareerState) {
   const club = F.getUserClub(s),

@@ -84,6 +84,12 @@ export function findPlayer(state: FmCareerState, playerId: string): { player: Re
   return player ? { player, club: null } : null;
 }
 
+/** Com quem o clube do usuário está conversando, ou testando: ninguém some, se aposenta nem é solto no meio disso. */
+export function inTalks(state: FmCareerState): Set<string> {
+  const { tables, trials } = getDepth(state);
+  return new Set([...tables.filter((t) => t.status === 'ABERTA' || t.status === 'ACORDO' || t.status === 'LIGAM'), ...trials].map((x) => x.playerId));
+}
+
 export const isMapId = (id: unknown): id is MapId => MAP_IDS.includes(id as MapId);
 export const pct = (v: number) => clamp(v, 0, 100);
 /** O + 0 troca -0 por 0: o JSON do save não guarda o sinal. */

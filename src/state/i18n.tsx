@@ -28,11 +28,12 @@ export function getLang(): Lang {
 }
 export function setLang(l: LangCode | Locale): void {
   const locale = fromLegacy(l);
-  if (locale) setLocale(locale);
+  // Sem rede para baixar o idioma, a tela continua no atual.
+  if (locale) setLocale(locale).catch(() => {});
 }
 /** re-renderiza quem usa useLang (ex.: o dicionário en/es do ct() chegou) */
 export function refreshLang(): void {
-  setLocale(getLocale());
+  setLocale(getLocale()).catch(() => {});
 }
 
 type Dict = Record<string, string>;

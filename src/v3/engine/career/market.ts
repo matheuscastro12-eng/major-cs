@@ -8,6 +8,7 @@ import {
 } from './shared.ts';
 import { askShift, shiftStarterBonds } from './story/effects.ts';
 import { getDepth, withDepth } from './depth/state.ts';
+import { rereadDemo } from './demo.ts';
 import type {
   FmCareerState, ScoutingMission, StaffAttributes, StaffMember, StaffRole, TransferNegotiation, TransferOffer,
 } from './types.ts';
@@ -246,20 +247,27 @@ export const STAFF_CATALOG: Record<StaffRole, { label: string; name: string; eff
 
 export const staffCostK = (nextLevel: number) => 12 * nextLevel;
 
-/** Contrata no nível 1 ou sobe um nível. Sem caixa ou no nível máximo, devolve o mesmo estado. */
-export function hireOrUpgradeStaff(state: FmCareerState, role: StaffRole): FmCareerState {
+/** A comissão com um cargo um nível acima, ou com a vaga preenchida. Não cobra nada: a tela usa para mostrar o que muda. */
+export function withNextLevel(state: FmCareerState, role: StaffRole): FmCareerState {
   const level = hiredStaffLevel(state, role) + 1;
-  const costK = staffCostK(level);
-  if (level > MAX_STAFF_LEVEL || getUserClub(state).balanceK < costK) return state;
-  const { label, effect } = STAFF_CATALOG[role];
   // Quem veio do mercado de comissão continua sendo a mesma pessoa, com os atributos dela um pouco melhores.
   const current = state.staff.find((m) => m.role === role);
   const name = current?.name ?? STAFF_CATALOG[role].name;
   const attributes = current?.attributes
     && (Object.fromEntries(Object.entries(current.attributes).map(([k, v]) => [k, Math.min(99, v + 4)])) as unknown as StaffAttributes);
   const member: StaffMember = { role, name, level, salaryK: (current?.salaryK ?? 0) + 2, ...(attributes ? { attributes } : {}) };
-  const staff = [...state.staff.filter((m) => m.role !== role), member];
-  return pushNews(book({ ...state, staff }, `${label}: ${level === 1 ? 'contratação' : `nível ${level}`}`, -costK, 'COMISSAO'), {
+  return { ...state, staff: [...state.staff.filter((m) => m.role !== role), member] };
+}
+
+/** Contrata no nível 1 ou sobe um nível. Sem caixa ou no nível máximo, devolve o mesmo estado. */
+export function hireOrUpgradeStaff(state: FmCareerState, role: StaffRole): FmCareerState {
+  const level = hiredStaffLevel(state, role) + 1;
+  const costK = staffCostK(level);
+  if (level > MAX_STAFF_LEVEL || getUserClub(state).balanceK < costK) return state;
+  const { label, effect } = STAFF_CATALOG[role];
+  const next = withNextLevel(state, role);
+  const name = next.staff.find((m) => m.role === role)!.name;
+  return pushNews(book(rereadDemo(next), `${label}: ${level === 1 ? 'contratação' : `nível ${level}`}`, -costK, 'COMISSAO'), {
     category: 'Equipe', title: level === 1 ? `${name} entra na comissão` : `${label} no nível ${level}`, body: effect,
   });
 }
@@ -275,12 +283,18 @@ function hiddenProspects(state: FmCareerState, region: RegionId) {
   return ACADEMY_PROSPECTS_POOL.filter((p) => p.region === region && !known.has(p.id));
 }
 
+/** O que uma missão de base traz com o olheiro-chefe de hoje: em quantas semanas e até quantos nomes. */
+export const missionPlan = (state: FmCareerState): { weeks: number; names: number } => {
+  const level = staffLevel(state, 'OLHEIRO_CHEFE');
+  return { weeks: Math.max(1, 3 - Math.floor(level / 2)), names: 2 + Math.floor(level / 3) };
+};
+
 /** Até duas missões ao mesmo tempo, uma por região. Sem caixa ou região esgotada, não muda nada. */
 export function launchScoutingMission(state: FmCareerState, region: RegionId): FmCareerState {
   const blocked = state.scoutingMissions.length >= MAX_MISSIONS || state.scoutingMissions.some((m) => m.region === region)
     || getUserClub(state).balanceK < SCOUTING_COST_K || !hiddenProspects(state, region).length;
   if (blocked) return state;
-  const weeksLeft = Math.max(1, 3 - Math.floor(staffLevel(state, 'OLHEIRO_CHEFE') / 2));
+  const { weeks: weeksLeft } = missionPlan(state);
   const mission: ScoutingMission = { id: `scout-${state.nextSerial}`, region, weeksLeft, costK: SCOUTING_COST_K };
   return pushNews(
     book({ ...state, scoutingMissions: [...state.scoutingMissions, mission] }, `Observação de base: ${region}`, -SCOUTING_COST_K, 'OLHEIRO'),
@@ -294,7 +308,7 @@ export function advanceScouting(state: FmCareerState): FmCareerState {
   let next: FmCareerState = { ...state, scoutingMissions: missions.filter((m) => m.weeksLeft > 0) };
   for (const mission of missions.filter((m) => m.weeksLeft <= 0)) {
     const rng = rngFor(next, mission.id);
-    const count = 2 + Math.floor(staffLevel(next, 'OLHEIRO_CHEFE') / 3);
+    const { names: count } = missionPlan(next);
     const found = hiddenProspects(next, mission.region)
       .map((p) => ({ p, order: rng() })).sort((a, b) => a.order - b.order).slice(0, count)
       .map(({ p }) => structuredClone(p));

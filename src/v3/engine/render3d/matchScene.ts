@@ -1675,6 +1675,8 @@ export async function createMatchScene(
   canvas.addEventListener('pointermove', onPointerMove);
   canvas.addEventListener('lostpointercapture', onPointerEnd);
   canvas.addEventListener('wheel', onWheel, { passive: false });
+  // A placa pode ter largado a cena enquanto ela montava, antes de haver quem ouvisse: o radar assume.
+  if (gl.isContextLost()) throw new Error('A placa de vídeo largou a cena durante a montagem');
   canvas.addEventListener('webglcontextlost', onContextLost);
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
@@ -1857,7 +1859,12 @@ export async function createMatchScene(
     if (!ready) {
       // O primeiro quadro só põe todos no lugar. Quem desenha pela primeira vez é o ensaio, aos poucos.
       ready = true;
-      void prepare();
+      prepare().catch((error: unknown) => {
+        if (disposed || released) return;
+        // Sem isto a tela de carregamento ficava para sempre.
+        console.error('Ensaio da cena:', error);
+        onLost();
+      });
       return;
     }
     drawn = true;

@@ -10,14 +10,14 @@ export const skillName = (at: number) => t(SKILL[at]);
 
 const GAUGE: Record<Exclude<S.SoloGauge, "ATRIBUTO" | "OVR" | "XP" | "ELO">, TranslationKey> = {
   DINHEIRO: "solo.g.money", SALARIO: "mkt.col.salary", MORAL: "career.moral", COACH: "hltv.coach", QUIMICA: "career.quimica", HYPE: "solo.hype",
-  SEGUIDORES: "solo.g.followers", RANKING: "solo.g.rank", FADIGA: "roster.fadiga", OFERTA_SALARIO: "solo.g.offer", OFERTA_LUVAS: "mesa.lever.signingK",
+  SEGUIDORES: "solo.g.followers", RANKING: "solo.g.rank", FADIGA: "roster.fadiga", PRESSAO: "solo.form.phone", OFERTA_SALARIO: "solo.g.offer", OFERTA_LUVAS: "mesa.lever.signingK",
 };
 export const gaugeName = ({ gauge, at }: S.SoloReceiptRow): string =>
   gauge === "ATRIBUTO" ? skillName(at ?? 0) : gauge === "OVR" || gauge === "XP" || gauge === "ELO" ? gauge : t(GAUGE[gauge]);
 
 const MONEY: S.SoloGauge[] = ["DINHEIRO", "SALARIO", "OFERTA_SALARIO", "OFERTA_LUVAS"];
 /** Medidor que melhora quando desce. */
-export const fallsGood = (gauge: S.SoloGauge) => gauge === "FADIGA" || gauge === "RANKING";
+export const fallsGood = (gauge: S.SoloGauge) => gauge === "FADIGA" || gauge === "RANKING" || gauge === "PRESSAO";
 /** Ponto inteiro sai sem casa. O treino de quem está exausto anda menos de um décimo: aí a conta pede duas. */
 export function digitsOf({ gauge, from, to }: S.SoloReceiptRow): number {
   const by = Math.abs(to - (from ?? to));

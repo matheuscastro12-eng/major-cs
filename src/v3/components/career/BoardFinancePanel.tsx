@@ -2,7 +2,7 @@ import { useI18n, td, tk } from "../../i18n";
 import { decimal, moneyK } from "./fmWeek";
 import { Pressure } from "./Pressure";
 import * as F from "../../engine/career/fmCareer";
-import type { FmLedgerCategory, SponsorGoal } from "../../engine/career/types";
+import type { FmLedgerCategory } from "../../engine/career/types";
 import { Bar } from "../ui";
 const money = (k: number) => (k < 0 ? "−" : "") + moneyK(Math.abs(k));
 const CATEGORY: Record<FmLedgerCategory, string> = {
@@ -23,19 +23,14 @@ const HEALTH = {
   APERTADA: tk("board.apertada"),
   CRITICA: tk("board.critica"),
 };
-/** Em ranking, menos é melhor: a barra enche conforme o clube chega à posição pedida. */
-const goalPct = (g: SponsorGoal) =>
-  g.kind === "TOP_VRS"
-    ? g.progress
-      ? Math.min(100, (100 * g.target) / g.progress)
-      : 0
-    : Math.min(100, (100 * g.progress) / g.target);
+/** Pontos que separam o clube de quem ocupa hoje a posição pedida. */
+const pointsAway = (s: F.FmCareerState, rank: number) =>
+  Math.max(0, (s.clubs.find((c) => c.vrsRank === rank)?.vrsPoints ?? 0) - F.getUserClub(s).vrsPoints);
 
 export default function BoardFinancePanel({ s }: { s: F.FmCareerState }) {
   const { t } = useI18n();
   const board = F.getBoardReport(s),
     money6 = F.buildFinanceReport(s),
-    now = F.absWeek(s),
     balances = money6.projection.map((p) => p.balanceK),
     floor = Math.min(...balances),
     range = Math.max(1, Math.max(...balances) - floor),
@@ -85,11 +80,11 @@ export default function BoardFinancePanel({ s }: { s: F.FmCareerState }) {
           {board.goals.length === 0 && (
             <p>{t("board.asMetasChegamNoComecoDo")}</p>
           )}
-          {board.goals.slice(0, 6).map((g) => (
+          {F.getSponsorGoalViews(s).slice(0, 6).map((g) => (
             <div key={g.id}>
               <Bar
                 label={`${g.sponsor}: ${td(g.label)}`}
-                value={goalPct(g)}
+                value={g.progressPct}
                 text={
                   g.kind === "RATING_MEDIO"
                     ? `${decimal(g.progress, 2)}/${decimal(g.target, 2)}`
@@ -105,7 +100,8 @@ export default function BoardFinancePanel({ s }: { s: F.FmCareerState }) {
                       : undefined
                 }
               />
-              <small>{t("board.bonus", { value: g.status === "ATIVA" ? t("board.prazoSemanas", { value: Math.max(0, g.deadlineAbsWeek - now) }) : g.status === "CUMPRIDA" ? t("board.cumprida") : t("board.naoCumprida"), money: money(g.rewardK) })}</small>
+              <small>{t("board.bonus", { value: g.status === "ATIVA" ? (g.weeksLeft > 1 ? t("board.prazoSemanas", { value: g.weeksLeft }) : t("board.prazoAgora")) : g.status === "CUMPRIDA" ? t("board.cumprida") : t("board.naoCumprida"), money: money(g.rewardK) })}</small>
+              {g.kind === "TOP_VRS" && g.status === "ATIVA" && g.progress > g.target && <><br /><small>{t("board.faltamPontos", { points: pointsAway(s, g.target), rank: g.target })}</small></>}
             </div>
           ))}
         </section>

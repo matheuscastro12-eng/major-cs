@@ -1,14 +1,14 @@
 // O elenco como gente: como cada um está com você, o que você deve, o que já disse e quanto disso entra em campo.
 import type { ReactNode } from "react";
-import { SEASON_WEEKS } from "../../../data/tournaments";
 import * as F from "../../../engine/career/fmCareer";
 import { td, useI18n } from "../../../i18n";
 import Portrait from "../../PlayerJerseyPortrait";
+import { languageText } from "../fmText";
+import { weekOf } from "../fmWeek";
 import { ROLE } from "../roles";
 import { Bond, Face } from "./parts";
 import { choiceText, moodText, personaText, pledgeText, points } from "./storyText";
 
-const weekOf = (abs: number) => ((abs - 1) % SEASON_WEEKS) + 1;
 /** Quantas frases ficam à vista. As outras continuam no save e voltam citadas nas cartas. */
 const SHOWN = 6;
 /** Promessas que andam aos poucos. As outras são de uma vez só, e uma barra vazia não diria nada. */
@@ -33,7 +33,7 @@ export function People({ s, focusId }: { s: F.FmCareerState; focusId: string }) 
               <div>
                 <b>{m.nick}</b> <span>{td(ROLE[p.role])}</span>
                 <p>{personaText(F.personOf(p)).join(" · ")}</p>
-                {m.languageAdaptation < 100 && <p>{td(F.LANGUAGE_LABEL[m.nativeLanguage])} · {m.languageAdaptation}%</p>}
+                {m.languageAdaptation < 100 && <p>{td(F.LANGUAGE_LABEL[m.nativeLanguage])}. {languageText(s, p)}</p>}
               </div>
               <Bond value={F.bondOf(s, m.playerId)} bare />
               <span className="st-morale">{t("career.moral")} <strong>{Math.round(m.morale)}</strong></span>
@@ -53,6 +53,8 @@ export function Ledger({ s }: { s: F.FmCareerState }) {
     nick = (id?: string) => team.find((p) => p.id === id)?.nick,
     owed = promises.filter((p) => p.status === "ATIVA"),
     chips = F.storyChips(s),
+    duoPp = F.duoAverage(s),
+    duo = Math.abs(duoPp) >= 0.05 && { pp: points(duoPp) },
     // Só o que foi dito, e só enquanto a conversa ainda tem os nomes e números da época.
     lines = said.flatMap((line) => {
       const arc = line.choice === "SILENCIO" ? undefined : arcs.find((a) => a.id === line.arcId);
@@ -70,8 +72,8 @@ export function Ledger({ s }: { s: F.FmCareerState }) {
           </li>
         ))}
       </Block>
-      <Block id="st-field" title={t("story.ui.field")} none={chips.length ? undefined : t("story.ui.fieldNone")}
-        foot={chips.length ? t("story.ui.fieldSum", { pp: points(F.storyPp(s)), cap: F.STORY_CAP_PP }) : undefined}>
+      <Block id="st-field" title={t("story.ui.field")} none={chips.length ? undefined : duo ? t("story.ui.fieldDuoOnly", duo) : t("story.ui.fieldNone")}
+        foot={chips.length ? [t("story.ui.fieldSum", { pp: points(F.storyPp(s)), cap: F.STORY_CAP_PP }), duo && t("story.ui.fieldDuo", duo)].filter(Boolean).join(" ") : undefined}>
         {chips.map((c) => (
           <li key={c.id}>
             <b>{moodText(c.code, nick(c.playerId))}</b>

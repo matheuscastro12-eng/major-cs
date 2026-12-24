@@ -376,8 +376,9 @@ export function hurt(s: Sim, e: Bot, by: Bot, raw: number, part: number, dx: num
   }
   dropC4(s, e);
   note(s, { k: 'kill', t: s.t, by: by.i, to: e.i, gun: by.gun, headshot: part === HEAD, dx, dz });
-  const through = smoked(s, by.x, by.y + 1.6, by.z, e.x, e.y + 1.4, e.z);
-  report.kill(by.i, e.i, part === HEAD, through, assist, flash);
+  const nade = part >= 0 ? undefined : dx || dz ? 'he' as const : 'molotov' as const;
+  const through = !nade && smoked(s, by.x, by.y + 1.6, by.z, e.x, e.y + 1.4, e.z);
+  report.kill(by.i, e.i, part === HEAD, through, assist, flash, nade);
 }
 
 /** A bala prende o corpo: a velocidade cai na hora, e quem corria para o abrigo não chega. */

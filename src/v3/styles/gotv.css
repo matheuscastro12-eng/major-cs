@@ -31,7 +31,7 @@
   font: 800 22px/1 var(--font-display);
 }
 /* O recorte tem ar em cima e os ombros largos: aproxima até o rosto encher o quadro. */
-.gotv-face > :is(img, .portrait) {
+.gotv-face > img:not(.crest) {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -41,8 +41,9 @@
   transform: scale(1.42);
   transform-origin: 50% 10%;
 }
-.gotv-face > .portrait { background: none; }
-.gotv-face[data-event] img { transform: scale(1.12); }
+.gotv-face[data-event] > img:not(.crest) { transform: scale(1.12); }
+/* Quem chegou de outro clube: a foto ainda é a de antes, o escudo diz onde ele joga hoje. */
+.gotv-face > .crest { position: absolute; z-index: 1; right: 2px; bottom: 2px; width: 18px; height: 18px; padding: 2px; border-radius: 4px; background: #f8faff; object-fit: contain; }
 
 /* Vida: fantasma do que acabou de sair, cheio na cor do lado, e o texto nas duas tintas */
 .gotv-hp {
@@ -109,11 +110,11 @@
 .gotv-score > .CT > b { margin-inline: 0 auto; }
 .gotv-score > .gotv-clock { position: relative; order: 2; flex-direction: column; justify-content: center; gap: 1px; padding: 0; }
 .gotv-clock strong { display: block; font: 700 33px/34px var(--font-display); }
-.gotv .gotv-clock small { color: #c6d2e1; font: 600 13px/16px var(--font-ui); white-space: nowrap; }
+.gotv .gotv-clock small { position: relative; color: #c6d2e1; font: 600 13px/16px var(--font-ui); white-space: nowrap; }
 .gotv-score[data-planted] .gotv-clock { background: linear-gradient(180deg, #b3261f, #7d1612); }
 .gotv .gotv-score[data-planted] .gotv-clock small { color: #ffe3e0; }
 /* O relógio pulou um trecho sem lance: aparece por instantes no lugar do rótulo. */
-.gotv-leap { position: absolute; inset: auto 0 9px; background: #10151d; color: #ffd27a; text-align: center; font: 700 13px/18px var(--font-ui); opacity: 0; animation: gotv-leap 1.6s ease-out; }
+.gotv-leap { position: absolute; inset-block: 0; left: 50%; min-width: 100%; translate: -50% 0; background: #10151d; color: #ffd27a; text-align: center; font-weight: 700; opacity: 0; animation: gotv-leap 1.6s ease-out; }
 @keyframes gotv-leap { 0%, 92% { opacity: 1; } 100% { opacity: 0; } }
 .gotv :is(.gotv-pause, .gotv-notice, .gotv-caption, .gotv-cut) { padding: 5px 12px; border-radius: 4px; background: var(--glass); font: 500 13px/18px var(--font-ui); text-align: center; }
 .gotv-pause { max-width: 520px; }
@@ -437,7 +438,7 @@
 .gotv[data-idle] .gotv-bottom:not(:has(.gotv-bar [open], .gotv-bar :focus-visible)) { translate: -50% 52px; }
 .gotv-caption { max-width: min(520px, 100%); }
 /* O recorte da foto passa da borda de cima do quadro: a legenda sobe para não ficar atrás dele. */
-.gotv-caption:has(+ .gotv-card > .gotv-face:not([data-event]) img) { margin-bottom: 26px; }
+.gotv-caption:has(+ .gotv-card > .gotv-face:not([data-event]) > img:not(.crest)) { margin-bottom: 26px; }
 .gotv-caption b,
 .gotv-chat b { color: #9fc6ff; }
 .gotv-chat { display: grid; gap: 2px; width: min(360px, 100%); }
@@ -459,8 +460,9 @@
 .gotv-card::before { content: ""; position: absolute; z-index: 2; inset: 0; border-radius: inherit; box-shadow: var(--edge); }
 /* O recorte passa da borda de cima; foto com fundo e inicial ficam no quadro. */
 .gotv-card > .gotv-face { grid-area: face; align-self: end; height: 52px; border-radius: 6px 0 0; font-size: 34px; }
-.gotv-card > .gotv-face:has(img):not([data-event]) { height: 84px; margin-top: -32px; background: none; overflow: visible; }
-.gotv-card > .gotv-face:not([data-event]) > :is(img, .portrait) { object-fit: contain; object-position: 50% 100%; transform: none; }
+.gotv-card > .gotv-face:has(img:not(.crest)):not([data-event]) { height: 84px; margin-top: -32px; background: none; overflow: visible; }
+.gotv-card > .gotv-face > .crest { width: 26px; height: 26px; }
+.gotv-card > .gotv-face:not([data-event]) > img:not(.crest) { object-fit: contain; object-position: 50% 100%; transform: none; }
 .gotv-who { grid-area: who; min-width: 0; }
 .gotv-who > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gotv-who strong { font: 700 25px/27px var(--font-display); }
@@ -600,7 +602,7 @@
   .gotv-shout strong { font-size: 26px; line-height: 30px; }
   .gotv-card { grid-template: "face who streak ammo" 42px "hp hp hp hp" 22px / 72px minmax(0, 1fr) auto auto; width: 348px; column-gap: 10px; }
   .gotv-card > .gotv-face { height: 42px; }
-  .gotv-card > .gotv-face:has(img):not([data-event]) { height: 66px; margin-top: -24px; }
+  .gotv-card > .gotv-face:has(img:not(.crest)):not([data-event]) { height: 66px; margin-top: -24px; }
   .gotv-who strong { font-size: 20px; line-height: 22px; }
   .gotv-ammo { padding-right: 10px; }
   .gotv-ammo b { font-size: 26px; line-height: 28px; }
@@ -616,7 +618,9 @@
   .gotv-score .crest { display: none; }
   .gotv-mapbox { top: 66px; }
   /* Só a mais forte das que pesam agora. */
-  .gotv-prep { top: calc(84px + var(--radar)); width: min(180px, 50vw); }
+  .gotv-prep { top: calc(84px + var(--radar)); width: min(156px, calc(100vw - 234px)); }
+  .gotv-prep li { height: auto; min-height: 27px; padding-block: 3px; line-height: 14px; }
+  .gotv-prep li > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
   .gotv-prep li:not([data-live]), .gotv-prep li[data-live] ~ li[data-live] { display: none; }
   .gotv .gotv-orders button small { display: none; }
   .gotv .gotv-orders button[data-hint] { box-shadow: var(--edge), inset 0 3px var(--good); }
@@ -676,8 +680,12 @@
   .gotv .gotv-radar[data-big] { --wide: min(100vw - 16px, 100dvh - 320px); top: 118px; translate: -50% 0; }
   .gotv[data-screen="radar"] .gotv-kills { top: calc(126px + min(100vw - 16px, 100dvh - 320px)); }
 }
+/* Telefone estreito: o placar abre espaço para o botão de sair. */
+@media (max-width: 380px) {
+  .gotv-score { margin-right: 48px; }
+}
 @media (max-width: 350px) {
-  .gotv-score { width: 240px; margin-right: 48px; }
+  .gotv-score { width: 240px; }
   .gotv .gotv-bar { gap: 0; }
 }
 /* Telefone deitado: a cartela fica de fora até a pessoa tocar */

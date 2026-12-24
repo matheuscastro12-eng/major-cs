@@ -1,9 +1,11 @@
 import { useI18n, td, tk, formatNumber } from "../i18n";
 import { useEffect, useRef, useState } from "react";
-import type { PhoneSender } from "../engine/immersion/backstagePhone";
+import type { PhoneEffects, PhoneSender } from "../engine/immersion/backstagePhone";
 import type { PortalLife } from "./portal/worlds";
 import { Icon } from "./CsIcons";
+import { afterExit } from "./motion/afterExit";
 import { Bar } from "./ui";
+import "./portal/portal.css";
 
 const FROM: Record<PhoneSender, string> = {
   AGENTE: tk("backstage.agente"),
@@ -11,6 +13,27 @@ const FROM: Record<PhoneSender, string> = {
   RIVAL: tk("backstage.rival"),
   AMIGO: tk("backstage.amizade"),
 };
+/** Efeito de uma resposta, antes ou depois do clique. Pressão que cai é boa notícia; rivalidade não é boa nem ruim. */
+function Moves({ moves, none }: { moves: PhoneEffects; none: string }) {
+  const { t } = useI18n();
+  const all: [label: string, by: number, good: number][] = [
+      [t("career.moral"), moves.morale, 1],
+      [t("backstage.pressao"), moves.pressure, -1],
+      [t("solo.hype"), moves.hype, 1],
+      [t("press.rivalidade"), moves.rivalry ?? 0, 0],
+      [t("depth.conhecimento"), moves.scouted ?? 0, 1],
+    ],
+    rows = all.filter(([, by]) => by);
+  return (
+    <span className="fm-effects">
+      {rows.length ? rows.map(([label, by, good]) => (
+        <span key={label} data-tone={good ? (by * good > 0 ? "up" : "down") : "flat"}>
+          {label} {(by > 0 ? "+" : "−") + Math.abs(by)}
+        </span>
+      )) : none}
+    </span>
+  );
+}
 /** Celular de bastidor: conversas de um lado, a rede do outro. */
 export function PhonePanel({ life, focusId }: { life: PortalLife; focusId?: string }) {
   const { t } = useI18n();
@@ -25,11 +48,14 @@ export function PhonePanel({ life, focusId }: { life: PortalLife; focusId?: stri
     <>
       <div className="split">
         <Bar label={t("backstage.hypeNaRede")} value={phone.hype} />
-        <Bar
-          label={t("backstage.pressaoNoVestiario")}
-          value={phone.pressure}
-          tone={phone.pressure > 60 ? "bad" : undefined}
-        />
+        <div>
+          <Bar
+            label={t("backstage.pressaoNoVestiario")}
+            value={phone.pressure}
+            tone={phone.pressure > 60 ? "bad" : undefined}
+          />
+          <small className="bar-note">{life.pressureNote}</small>
+        </div>
       </div>
       <div className="split backstage">
         <section className="phone" aria-label={t("backstage.mensagens")}>
@@ -63,6 +89,7 @@ export function PhonePanel({ life, focusId }: { life: PortalLife; focusId?: stri
                 <>
                   <p className="bubble mineSide">{td(answer.label)}</p>
                   <p>{td(answer.outcome)}</p>
+                  {chat.moved && <Moves moves={chat.moved} none={t("backstage.nadaMudou")} />}
                 </>
               ) : chat.replies.length ? (
                 <div className="choices">
@@ -75,6 +102,7 @@ export function PhonePanel({ life, focusId }: { life: PortalLife; focusId?: stri
                       }}
                     >
                       {td(r.label)}
+                      <Moves moves={life.phoneMoves(chat.id, r)} none={t("backstage.nadaMuda")} />
                     </button>
                   ))}
                 </div>
@@ -117,7 +145,13 @@ export function BackstageButton({ life }: { life: PortalLife }) {
   }, [shown]);
   return (
     <>
-      <button onClick={() => show(true)}>
+      <button
+        onClick={() => {
+          show(true);
+          // Pedido enquanto ele ainda saía: volta do meio do caminho.
+          sheet.current?.showModal();
+        }}
+      >
         <Icon name="Celular" />{" "}{t("backstage.celular")}{" "}{unread > 0 && <span className="badge">{unread}</span>}
       </button>
       {shown && (
@@ -125,7 +159,7 @@ export function BackstageButton({ life }: { life: PortalLife }) {
           ref={sheet}
           className="sheet"
           aria-label={t("backstage.celularDeBastidor")}
-          onClose={() => show(false)}
+          onClose={afterExit(() => show(false))}
         >
           <div className="row">
             <h2>{t("backstage.celularDeBastidor")}</h2>

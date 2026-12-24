@@ -171,7 +171,7 @@ export function limitRange(limitK: number, knowledge: number, topic: string): [l
 // ─── Revenda ─────────────────────────────────────────────────────────────────
 
 /** Semanas em que ninguém paga mais do que o jogador custou, e as seguintes, em que o valor cheio volta aos poucos. */
-const RESALE_LOCK = 6;
+export const RESALE_LOCK = 6;
 const RESALE_RAMP = 20;
 /** Séries com ele em campo até o circuito acreditar no preço cheio. Banco não valoriza ninguém. */
 export const PROVEN_SERIES = 12;

@@ -9,6 +9,10 @@ export interface PhoneEffects {
   morale: number;
   pressure: number;
   hype: number;
+  /** Rivalidade com o clube de quem provocou. Só a carreira de técnico tem. */
+  rivalry?: number;
+  /** Conhecimento do jogador de quem o agente falou. Só a carreira de técnico tem. */
+  scouted?: number;
 }
 
 export interface PhoneReply {
@@ -29,6 +33,8 @@ export interface PhoneMessage {
   /** Vazio em mensagem só informativa. */
   replies: PhoneReply[];
   answeredId: string | null;
+  /** O que a resposta mexeu, já com os limites. Ausente em conversa respondida antes de o save guardar isto. */
+  moved?: PhoneEffects;
 }
 
 export type SocialPostKind = 'RUMOR' | 'TRETA' | 'TORCIDA' | 'IMPRENSA';
@@ -104,6 +110,9 @@ export const shiftPhone = (phone: BackstagePhone, pressure: number, hype: number
   ...phone, pressure: clamp(Math.round(phone.pressure + pressure), 0, 100), hype: clamp(Math.round(phone.hype + hype), 0, 100),
 });
 
+/** Meses de contrato: um só pede o verbo no singular. */
+const monthsLeft = (months: number, one: string, many: string) => (months === 1 ? one : many);
+
 const agentMessage = (fact: PhoneFact): Pick<PhoneMessage, 'from' | 'senderName' | 'body' | 'replies'> => {
   const senderName = 'Otávio Prado, agente';
   switch (fact.kind) {
@@ -115,7 +124,7 @@ const agentMessage = (fact: PhoneFact): Pick<PhoneMessage, 'from' | 'senderName'
       ],
     };
     case 'CONTRATO': return {
-      from: 'AGENTE', senderName, body: `Faltam ${fact.months} meses de contrato para ${fact.nick}. Tem clube me ligando. Só avisando.`,
+      from: 'AGENTE', senderName, body: `${monthsLeft(fact.months, 'Falta 1 mês', `Faltam ${fact.months} meses`)} de contrato para ${fact.nick}. Tem clube me ligando. Só avisando.`,
       replies: [
         reply('segurar', 'Ele é nosso. Conversamos esta semana', [3, 1, 0], `${fact.nick} soube da resposta antes do treino.`),
         reply('blefe', 'Se tiver proposta, manda', [-4, 3, 3], 'O agente achou graça. O jogador, não.'),
@@ -141,7 +150,7 @@ const agentMessage = (fact: PhoneFact): Pick<PhoneMessage, 'from' | 'senderName'
 const rumorText = (fact: PhoneFact, protagonist: string): string => {
   switch (fact.kind) {
     case 'ALVO': return `Me contaram que ${protagonist} perguntou por ${fact.nick} (${fact.clubName}). Guardem este post.`;
-    case 'CONTRATO': return `${fact.nick} tem ${fact.months} meses de contrato e ninguém falou em renovar. Fica a dica.`;
+    case 'CONTRATO': return `${fact.nick} tem ${monthsLeft(fact.months, '1 mês', `${fact.months} meses`)} de contrato e ninguém falou em renovar. Fica a dica.`;
     case 'MORAL': return `Clima estranho em ${protagonist}: ${fact.nick} saiu do servidor sem dar tchau.`;
     case 'INTERESSE': return `Olheiro da ${fact.clubName} foi visto assistindo ${protagonist}. Mais de uma vez.`;
   }
@@ -174,7 +183,7 @@ export function createBackstagePhone(ctx: PhoneContext): BackstagePhone {
   phone = post(phone, ctx, 'TORCIDA', `Eu só peço uma coisa a ${ctx.protagonist}: não me faz torcer para pistol.`, rng);
   phone = dm(phone, ctx, {
     from: 'AMIGO', senderName: 'Bia (lan do bairro)', body: 'Vi teu nome na HLTV e gritei no ônibus. Não esquece da gente quando chegar lá.',
-    replies: [reply('abraco', 'Vocês vão de convidados no Major', [3, -2, 1], 'Já tem gente escolhendo a camisa.'), reply('correria', 'Correria aqui, depois te ligo', [0, 0, 0], 'Ela entendeu. Mais ou menos.')],
+    replies: [reply('abraco', 'Vocês vão de convidados no Major', [3, -2, 1], 'Já tem gente escolhendo a camisa.'), reply('correria', 'Correria aqui, depois te ligo', [-1, -4, 0], 'Ela entendeu. Mais ou menos.')],
   });
   const [fact] = ctx.facts;
   if (fact) phone = dm(post(phone, ctx, 'RUMOR', rumorText(fact, ctx.protagonist), rng), ctx, agentMessage(fact));
@@ -219,15 +228,25 @@ export function reactToMatch(phone: BackstagePhone, m: PhoneMatch, seed: string)
   );
 }
 
+/** Medidores de um jogador só. O elenco não tem: cada um tem a sua moral, e o hype é o da rede. */
+export type PhoneOwner = Pick<PhoneEffects, 'morale' | 'hype'>;
+
+/** O que a resposta mexe se for dada agora: medidor em 0 ou em 100 não passa dali. */
+export function phoneMoves(phone: BackstagePhone, { morale, pressure, hype }: PhoneEffects, owner?: PhoneOwner): PhoneEffects {
+  const by = (now: number, delta: number) => clamp(Math.round(now + delta), 0, 100) - now;
+  return { morale: owner ? by(owner.morale, morale) : morale, pressure: by(phone.pressure, pressure), hype: by(owner?.hype ?? phone.hype, hype) };
+}
+
 /** Aplica pressão e hype aqui e devolve os efeitos: a moral é da carreira. effects null = nada mudou. */
-export function answerPhoneMessage(phone: BackstagePhone, messageId: string, replyId: string): { phone: BackstagePhone; effects: PhoneEffects | null } {
+export function answerPhoneMessage(phone: BackstagePhone, messageId: string, replyId: string, owner?: PhoneOwner): { phone: BackstagePhone; effects: PhoneEffects | null } {
   const message = phone.messages.find((m) => m.id === messageId);
   const chosen = message?.replies.find((r) => r.id === replyId);
   if (!message || message.answeredId || !chosen) return { phone, effects: null };
   const next = shiftPhone(phone, chosen.effects.pressure, chosen.effects.hype);
+  const moved = phoneMoves(phone, chosen.effects, owner);
   return {
     effects: chosen.effects,
-    phone: { ...next, messages: next.messages.map((m) => (m.id === messageId ? { ...m, read: true, answeredId: replyId } : m)) },
+    phone: { ...next, messages: next.messages.map((m) => (m.id === messageId ? { ...m, read: true, answeredId: replyId, moved } : m)) },
   };
 }
 
@@ -236,5 +255,7 @@ export function markPhoneRead(phone: BackstagePhone, messageId: string): Backsta
   return { ...phone, messages: phone.messages.map((m) => (m.id === messageId ? { ...m, read: true } : m)) };
 }
 
+/** Quanto a pressão pesa na partida, em pontos de moral. */
+export const pressureWeight = (phone: BackstagePhone): number => clamp((NEUTRAL_PRESSURE - phone.pressure) * 0.12, -8, 4);
 /** Pontos de moral que a pressão tira (ou dá) no começo da partida. */
-export const pressureMoraleShift = (phone: BackstagePhone): number => Math.round(clamp((NEUTRAL_PRESSURE - phone.pressure) * 0.12, -8, 4));
+export const pressureMoraleShift = (phone: BackstagePhone): number => Math.round(pressureWeight(phone));

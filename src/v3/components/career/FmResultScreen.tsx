@@ -38,7 +38,7 @@ export default function FmResultScreen({ s, id }: { s: F.FmCareerState; id: stri
           {m.day !== undefined && ` · ${dayFull(m.day)}`}
         </small>
       </div>
-      {cup?.hasBracket && <EventPath key={m.id} s={s} v={cup} />}
+      {cup?.hasBracket && <EventPath key={`chave-${m.id}`} s={s} v={cup} />}
       {s.quickMatch?.matchId === m.id ? (
         <FmQuickMatch key={m.id} s={s} m={m} report={s.quickMatch} />
       ) : (

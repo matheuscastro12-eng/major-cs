@@ -1,7 +1,9 @@
-import { useI18n } from "../../i18n";
+import { td, useI18n } from "../../i18n";
+import type { ReactNode } from "react";
 import * as F from "../../engine/career/fmCareer";
 import type { PortalWorld } from "../portal/worlds";
 import type { AdvanceView } from "./advanceController";
+import { CampaignLine } from "./Balance";
 import { StopLine } from "./FmDecisionFocus";
 import { DayLog, DayNotes } from "./FmAdvanceStrip";
 import FmHltvLeaders from "./FmHltvLeaders";
@@ -51,14 +53,16 @@ function Today({ s, w, view }: { s: F.FmCareerState; w: FmWeek; view: AdvanceVie
   const kind = suggestionFor(s, w.fatigue),
     next = kind === "PAUSE" ? nextWindow(s) : null,
     last = w.context.record,
+    run = last ? F.campaignOf(s, last.competitionId ?? last.tournamentId) : null,
     press = kind === "RESULT" ? openPressMail(s) : undefined,
     fixtureLine = t(s.matchHistory.length ? "fm.overview.nextMatch" : "fm.overview.opener", { day: dayFull(F.MATCH_DAY), tag }),
     canTrain = F.canRunSchedule(s),
-    row: { title: string; note: string; href: string; verb: string } =
+    row: { title: string; note: ReactNode; href: string; verb: string } =
       kind === "RESULT" && last
         ? {
-            title: t(last.result === "V" ? "fm.note.won" : "fm.note.lost", { score: `${last.scoreUser}–${last.scoreOpponent}`, name: last.opponentName }),
-            note: t("fm.overview.vrs", { delta: signed(last.vrsDelta) }),
+            title: run && F.isTitle(run) ? t("week.champion", { name: td(run.name) })
+              : t(last.result === "V" ? "fm.note.won" : "fm.note.lost", { score: `${last.scoreUser}–${last.scoreOpponent}`, name: last.opponentName }),
+            note: run ? <CampaignLine c={run} /> : t("fm.overview.vrs", { delta: signed(last.vrsDelta) }),
             href: press ? fmHref("inbox", press.id) : fmHref("resultado", last.id),
             verb: t(press ? "fm.overview.press" : "fm.overview.report"),
           }

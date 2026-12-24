@@ -74,6 +74,7 @@ function Receipt({ r, seed, lead }: { r: S.SoloReceipt; seed: number; lead: bool
       {why && <p>{why}</p>}
       {lead ? <Moved rows={r.rows} fresh={fresh} /> : <SoloEffects rows={r.rows} />}
       <Notes list={r.notes} />
+      {r.kind === "CELULAR" && !r.rows.length && !r.notes?.length && <p>{t("backstage.nadaMudou")}</p>}
     </li>
   );
 }
@@ -112,7 +113,7 @@ export function SoloMatchReceipt({ s, r }: { s: S.SoloCareerState; r: S.SoloRece
       <div className="solo-match-head">
         <div>
           <small>{[td(m.fixture.tournamentName), mapName(m.mapId), ...(m.playedLive ? [] : [t("solo.rc.simulated")])].join(" · ")}</small>
-          <h2>{t(won ? "solo.rc.won" : "solo.rc.lost", { us: m.scoreUser, them: m.scoreOpponent, name: m.fixture.opponentName })}</h2>
+          <h2>{t(won ? "solo.rc.won" : "solo.rc.lost", { us: m.scoreUser, them: m.scoreOpponent, name: td(m.fixture.opponentName) })}</h2>
           <p>
             {t("solo.rc.line", { kills: m.kills, deaths: m.deaths, adr: formatDecimal(m.adr, 1) })}
             {m.mvp && ` · ${t("solo.rc.mvp")}`}

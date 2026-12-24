@@ -1,11 +1,29 @@
-import { useId, useRef } from "react";
+import { useId, useRef, useState } from "react";
 import { useI18n } from "../i18n";
+import type { Locale } from "../i18n";
 
 export default function LanguageSelector() {
   const { locale, locales, setLocale, t } = useI18n();
   const current = locales.find((l) => l.code === locale) ?? locales[0];
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
+  const options = useRef<HTMLDivElement>(null);
+  /** O idioma que está chegando, ou o que não chegou. Cada um é um arquivo, baixado no primeiro uso. */
+  const [coming, setComing] = useState<{ code: Locale; failed: boolean } | null>(null);
+  const last = useRef<Locale>(locale);
+  async function pick(code: Locale) {
+    last.current = code;
+    setComing({ code, failed: false });
+    const arrived = await setLocale(code).then(
+      () => true,
+      () => false,
+    );
+    if (last.current !== code) return;
+    setComing(arrived ? null : { code, failed: true });
+    if (!arrived || !options.current?.matches(":popover-open")) return;
+    options.current.hidePopover();
+    trigger.current?.focus();
+  }
 
   return (
     <div className="langPicker">
@@ -35,6 +53,7 @@ export default function LanguageSelector() {
       </button>
       <div
         id={id}
+        ref={options}
         className="langOptions"
         popover="auto"
         role="group"
@@ -87,17 +106,14 @@ export default function LanguageSelector() {
             key={code}
             lang={code}
             aria-pressed={code === locale}
-            popoverTarget={id}
-            popoverTargetAction="hide"
-            onClick={() => {
-              setLocale(code);
-              trigger.current?.focus();
-            }}
+            aria-busy={(coming?.code === code && !coming.failed) || undefined}
+            onClick={() => void pick(code)}
           >
             {nativeName}
             <span>{shortCode}</span>
           </button>
         ))}
+        {coming?.failed && <p role="alert">{t("app.idiomaNaoBaixou")}</p>}
       </div>
     </div>
   );

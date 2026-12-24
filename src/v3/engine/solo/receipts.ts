@@ -27,6 +27,7 @@ const GAUGES: [gauge: SoloGauge, read: (s: SoloCareerState) => number | null][] 
   ['ELO', (s) => (s.contract ? null : s.elo)],
   ['RANKING', clubRank],
   ['FADIGA', (s) => s.player.fatigue],
+  ['PRESSAO', (s) => s.immersion.phone.pressure],
 ];
 
 /** Medidores que mudaram. `crossed` só mostra o atributo que virou ponto inteiro: a partida ensina um pouco de tudo. */

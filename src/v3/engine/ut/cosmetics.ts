@@ -68,12 +68,12 @@ export function unlockUtCosmetic(state: UtState, id: string): UtResult {
   const refuse = (message: string): UtResult => ({ state, ok: false, message });
   const item = getUtCosmetic(id);
   if (!item) return refuse('Cosmético desconhecido.');
-  if (ownsCosmetic(state, id)) return refuse(`${item.name} já é seu.`);
+  if (ownsCosmetic(state, id)) return refuse(`Item já desbloqueado: ${item.name}.`);
   if (item.price === null) {
     return refuse(`${item.name} não está à venda: ${{ LOJA: '', PASSE: 'suba no Passe de Temporada', PASSE_PREMIUM: 'exclusivo da trilha Premium do passe', DME: 'complete o DME', WEEKEND_MAJOR: 'conquiste no Weekend Major' }[item.source]}.`);
   }
   if (state.utCoins < item.price) return refuse(`Faltam ${(item.price - state.utCoins).toLocaleString('pt-BR')} moedas.`);
-  return { state: grantCosmetic({ ...state, utCoins: state.utCoins - item.price }, id), ok: true, message: `${item.name} é seu.` };
+  return { state: grantCosmetic({ ...state, utCoins: state.utCoins - item.price }, id), ok: true, message: `Item desbloqueado: ${item.name}.` };
 }
 
 /** Equipa no espaço do próprio tipo. Com null, kind diz qual espaço esvaziar. */
@@ -84,7 +84,7 @@ export function equipUtCosmetic(state: UtState, id: string | null, kind?: UtCosm
   if (id === null) return kind ? equip(SLOT[kind], null, 'Item guardado.') : refuse('Diga qual item guardar.');
   const item = getUtCosmetic(id);
   if (!item || !ownsCosmetic(state, id)) return refuse('Você ainda não tem este item.');
-  return equip(SLOT[item.kind], id, `${item.name} equipado.`);
+  return equip(SLOT[item.kind], id, `Item equipado: ${item.name}.`);
 }
 
 const equippedOf = <K extends UtCosmeticKind>(state: UtState, kind: K): Extract<UtCosmeticItem, { kind: K }> | null => {

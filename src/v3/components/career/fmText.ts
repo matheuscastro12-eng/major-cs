@@ -4,12 +4,13 @@ import type { TranslationKey } from "../../i18n";
 import * as F from "../../engine/career/fmCareer";
 import type { DecisionChoice, FmStop } from "../../engine/career/fmCareer";
 import type { DecisionRef, FmDecision, FmDiaryNote } from "../../engine/career/types";
-import { SEASON_CALENDAR } from "../../data/tournaments";
+import { MAJOR_FIELD, SEASON_CALENDAR } from "../../data/tournaments";
 import { mapDisplayName } from "../../engine/simulation";
 import type { MapId, MatchTopic } from "../../types";
 import { causeText, TOPIC_NAME } from "../causeText";
 import { stakeText } from "./bracket";
-import { mapName, moneyK } from "./fmWeek";
+import type { RealPlayer } from "../../data/realTeams";
+import { decimal, mapName, moneyK, weekOf } from "./fmWeek";
 
 const SHORT = ["staff.seg", "staff.ter", "staff.qua", "staff.qui", "staff.sex", "fm.day.sat", "fm.day.sun"] as const;
 const FULL = ["fm.day.full.mon", "fm.day.full.tue", "fm.day.full.wed", "fm.day.full.thu", "fm.day.full.fri", "fm.day.full.sat", "fm.day.full.sun"] as const;
@@ -44,6 +45,9 @@ const warNick = (s: F.FmCareerState, id: string) =>
 const trialNick = (s: F.FmCareerState, id: string) =>
   F.getDepth(s).trials.find((w) => w.id === id)?.playerNick ?? "—";
 const tableNick = (s: F.FmCareerState, id: string) => F.findTable(s, id)?.playerNick ?? "—";
+/** A folga prometida que a parada cobra. */
+const owedRest = (s: F.FmCareerState, id: string) => F.getDepth(s).promises.find((p) => p.id === id);
+const owedNick = (s: F.FmCareerState, id: string) => owedRest(s, id)?.playerNick ?? "—";
 const scrimTag = (s: F.FmCareerState, block: number) =>
   tagOf(s, F.getWeeklySchedule(s).blocks[block]?.opponentId ?? "");
 
@@ -64,6 +68,8 @@ export function stopLabel(s: F.FmCareerState, stop: Pick<FmStop, "kind" | "ref">
       return t("fm.stop.draw");
     case "TRAINING":
       return t("fm.stop.training", { day: dayFull(ref.block) });
+    case "REST":
+      return t("fm.stop.rest", { nick: owedNick(s, ref.sourceId) });
     case "CONTRACT":
       return t("fm.stop.contract", { nick: nickOf(s, ref.playerId) });
     case "WAR":
@@ -82,11 +88,24 @@ export function stopLabel(s: F.FmCareerState, stop: Pick<FmStop, "kind" | "ref">
       return t("fm.stop.mail", { name: td(s.inbox.find((m) => m.id === ref.sourceId)?.senderName ?? "—") });
     case "REVIEW":
       return t(TOPIC_NAME[ref.topic]);
+    case "WEEK":
+      return t("fm.stop.week");
+    case "CUT":
+      return t("fm.stop.cut");
+    case "SEASON":
+      return t("fm.stop.season");
     case "BOARD":
       return t("fm.stop.board");
   }
 }
 
+const weekSeries = (s: F.FmCareerState, c: F.FmCampaign) =>
+  s.matchHistory.filter((m) => m.season === s.season && m.week === s.week && (m.competitionId ?? m.tournamentId) === c.id);
+/** A taça da semana abre o domingo, com ou sem problema a atacar. */
+function titleOf(s: F.FmCareerState): string | null {
+  const [best] = F.weekCampaigns(s);
+  return best && F.isTitle(best) ? t("week.champion", { name: td(best.name) }) : null;
+}
 /** Título da decisão, com quem e quanto. */
 export function refTitle(s: F.FmCareerState, ref: DecisionRef): string {
   switch (ref.kind) {
@@ -102,6 +121,8 @@ export function refTitle(s: F.FmCareerState, ref: DecisionRef): string {
       return ref.cause === "SCRIM"
         ? t("fm.event.training", { tag: scrimTag(s, ref.block) })
         : t("fm.event.load", { day: dayFull(ref.block) });
+    case "REST":
+      return t("fm.event.rest", { nick: owedNick(s, ref.sourceId) });
     case "CONTRACT":
       return t("fm.event.contract", { nick: nickOf(s, ref.playerId) });
     case "WAR":
@@ -123,7 +144,21 @@ export function refTitle(s: F.FmCareerState, ref: DecisionRef): string {
     case "MAIL":
       return td(s.inbox.find((m) => m.id === ref.sourceId)?.subject ?? "—");
     case "REVIEW":
-      return causeText({ topic: ref.topic, ...ref.tally });
+      return titleOf(s) ?? causeText({ topic: ref.topic, ...ref.tally });
+    case "WEEK": {
+      const runs = F.weekCampaigns(s),
+        total = runs.reduce((n, c) => n + weekSeries(s, c).length, 0),
+        won = runs.reduce((n, c) => n + weekSeries(s, c).filter((m) => m.result === "V").length, 0);
+      return titleOf(s) ?? t("week.title", { won, total });
+    }
+    case "CUT": {
+      const cut = F.cutLine(s, s.week - 1);
+      return cut ? t(cut.inside ? "cut.in" : "cut.out", { name: td(cut.name) }) : t("fm.stop.cut");
+    }
+    case "SEASON": {
+      const r = s.seasonReview;
+      return r ? t("season.title", { season: r.season, from: r.fromRank, to: r.toRank }) : t("fm.stop.season");
+    }
     case "BOARD":
       return t("fm.event.board");
   }
@@ -146,6 +181,10 @@ export function stopDetail(s: F.FmCareerState, stop: Pick<FmStop, "kind" | "ref"
       return ref.cause === "FATIGUE"
         ? t("fm.detail.load")
         : t(F.trainingNeed(s)?.invalidOpponent ? "fm.detail.scrimInvalid" : "fm.detail.scrim");
+    case "REST": {
+      const duty = F.restDuty(s);
+      return duty ? t("fm.detail.rest", { need: duty.promise.target, week: weekOf(duty.promise.deadlineAbsWeek), have: duty.have }) : "";
+    }
     case "CONTRACT":
       return t("fm.detail.contract");
     case "WAR":
@@ -163,7 +202,19 @@ export function stopDetail(s: F.FmCareerState, stop: Pick<FmStop, "kind" | "ref"
     case "MAIL":
       return t("fm.detail.mail");
     case "REVIEW":
-      return t("fm.detail.review");
+      return [titleOf(s) && causeText({ topic: ref.topic, ...ref.tally }), t("fm.detail.review")].filter(Boolean).join(" · ");
+    case "WEEK":
+      return t("week.detail");
+    case "CUT": {
+      const cut = F.cutLine(s, s.week - 1);
+      return !cut ? "" : cut.inside
+        ? t("cut.inDetail", { rank: cut.rank, points: cut.points, week: cut.startWeek, money: moneyK(F.computeMajorStickerMoney("CHALLENGERS", cut.rank).amountK) })
+        : t("cut.outDetail", { rank: cut.rank, points: cut.points, last: MAJOR_FIELD });
+    }
+    case "SEASON": {
+      const r = s.seasonReview;
+      return r ? `${t(r.toRank <= r.askedRank ? "season.met" : "season.missed", { asked: r.askedRank, to: r.toRank })} ${t("season.next", { season: s.season, next: r.nextRank })}` : "";
+    }
     case "BOARD":
       return t("fm.detail.board");
   }
@@ -187,20 +238,26 @@ export function answerLabel(s: F.FmCareerState, topic: MatchTopic, answer: F.FmW
   return t("work.drill", { block: td(F.TRAINING_BLOCKS[F.TOPIC_BLOCK[topic]].label), days: days.map(dayFull).join(", ") });
 }
 
-/** O que muda no livro com a resposta de prancheta. */
+const BOOK_WHEN = { CT: "prep.when.CT", TR: "prep.when.TR", ANTI_ECO: "prep.when.ANTI_ECO" } as const satisfies Record<F.BoardFix["when"], TranslationKey>;
+/** "CT: Retomada · +1,2 nos rounds de CT · −11 de familiaridade": o que muda no livro, quanto rende e quanto custa. */
 export function boardFixText(s: F.FmCareerState, topic: MatchTopic, mapId: MapId): string {
   const fix = F.boardFix(s, topic, mapId);
   if (!fix) return "";
-  const anchor = fix.ctAnchors?.[topic === "SITE_B" ? "B" : "A"];
+  const { ctSetup, trSetup, antiEco } = fix.change;
   return [
-    fix.ctSetup && `CT: ${td(F.CT_SETUPS[fix.ctSetup].label)}`, fix.trSetup && `TR: ${td(F.TR_SETUPS[fix.trSetup].label)}`,
-    fix.antiEco && td(F.ANTI_ECO_PROTOCOLS[fix.antiEco]), anchor && topic.startsWith("SITE") && t("work.anchor", { nick: nickOf(s, anchor), site: topic === "SITE_B" ? "B" : "A" }),
+    ctSetup && `CT: ${td(F.CT_SETUPS[ctSetup].label)}`, trSetup && `TR: ${td(F.TR_SETUPS[trSetup].label)}`, antiEco && td(F.ANTI_ECO_PROTOCOLS[antiEco]),
+    `${signed(fix.pp)} ${t(BOOK_WHEN[fix.when])}`, t("playbook.cost", { n: fix.cost, pp: signed(-fix.cost * F.FAMILIARITY_PP) }),
   ].filter(Boolean).join(" · ");
 }
+
+/** "+6,3 contra eco": a mesma ficha que aparece no próximo jogo. */
+const workGain = (topic: MatchTopic, answer: F.FmWorkAnswer): string => `${signed(F.workPp(topic, answer))} ${t(`prep.when.${topic}` as const)}`;
 
 export function choiceLabel(s: F.FmCareerState, ref: DecisionRef, choice: DecisionChoice, day: string): string {
   if (ref.kind === "REVIEW" && choice !== "SKIP")
     return answerLabel(s, ref.topic, choice === "TALK" ? "TALK" : choice === "REBOARD" ? "BOARD" : "DRILL", F.drillDays(s), F.topicMatch(s, ref.topic)!.mapId, ref.playerId);
+  if (ref.kind === "REST")
+    return choice === "REST" ? t("fm.choice.restDays", { days: (F.restDuty(s)?.swap ?? []).map(dayFull).join(", ") }) : t("fm.choice.trainAnyway");
   switch (choice) {
     case "ACCEPT":
       return t("fm.offer.review");
@@ -231,8 +288,25 @@ export function choiceLabel(s: F.FmCareerState, ref: DecisionRef, choice: Decisi
       return "";
     case "SKIP":
       if (ref.kind === "REVIEW") return t("work.leave");
+      if (ref.kind === "SEASON") return t("season.start", { season: s.season });
+      if (ref.kind === "WEEK" || ref.kind === "CUT") return t("fm.choice.seen");
       return t(ref.kind === "BOARD" ? "fm.choice.read" : "fm.event.skip");
   }
+}
+
+/** O que a escolha custa, em letra menor. Só onde o rótulo não diz tudo. */
+export function choiceNote(s: F.FmCareerState, ref: DecisionRef, choice: DecisionChoice): string {
+  if (ref.kind === "REVIEW" && choice === "DRILL") return workGain(ref.topic, "DRILL");
+  if (ref.kind === "REVIEW" && choice === "REBOARD") return `${boardFixText(s, ref.topic, F.topicMatch(s, ref.topic)!.mapId)} · ${workGain(ref.topic, "BOARD")}`;
+  if (ref.kind === "REVIEW" && choice === "TALK") return t("work.talkNote", { gain: workGain(ref.topic, "TALK"), bond: signed(F.TALK_BOND) });
+  const duty = ref.kind === "REST" ? F.restDuty(s) : null;
+  if (!duty) return "";
+  const { promise, swap } = duty,
+    { bond, morale } = F.PROMISE_TOLL.QUEBRADA,
+    { blocks } = F.getWeeklySchedule(s);
+  return choice === "REST"
+    ? t("fm.choice.restDaysNote", { blocks: swap.map((d) => td(F.TRAINING_BLOCKS[blocks[d].kind].label)).join(", "), week: weekOf(promise.deadlineAbsWeek) })
+    : t("fm.choice.trainAnywayNote", { nick: promise.playerNick, morale: signed(morale), bond: signed(bond) });
 }
 
 const REASON: Record<string, string> = {
@@ -258,10 +332,13 @@ const OUTCOME: Record<string, TranslationKey> = {
   KEPT: "fm.result.kept",
   CONFIRMED: "fm.result.confirmed",
   RESTED: "fm.result.rested",
+  REST_GRANTED: "fm.result.restGranted",
+  WORKED: "fm.result.trainAnyway",
   INTERNAL: "fm.result.internal",
   LET_GO: "fm.result.letGo",
   HELD: "fm.result.held",
   DISMISSED: "fm.result.dismissed",
+  SEEN: "fm.result.seen",
   DRILLED: "work.drilled",
   REBOARDED: "work.reboarded",
   WORK_TALKED: "work.talked",
@@ -272,11 +349,12 @@ const OUTCOME: Record<string, TranslationKey> = {
 export function outcomeText(s: F.FmCareerState, d: FmDecision): string {
   if (d.status === "DEFERRED") return t("fm.result.deferred", { day: dayFull(d.wakeDay ?? d.openedDay) });
   const code = d.outcome ?? "ANSWERED",
-    nick = "playerId" in d.ref ? nickOf(s, d.ref.playerId) : "—";
+    rest = d.ref.kind === "REST" ? owedRest(s, d.ref.sourceId) : undefined,
+    nick = rest?.playerNick ?? ("playerId" in d.ref ? nickOf(s, d.ref.playerId ?? "") : "—");
   if (code === "SOLD" && d.ref.kind === "SALE")
     return t("fm.result.sold", { nick, amount: moneyK(d.ref.priceK) });
   if (code in REASON) return t("fm.offer.withdrawn", { reason: td(REASON[code]) });
-  return t(OUTCOME[code] ?? "fm.advance.unavailable", { nick });
+  return t(OUTCOME[code] ?? "fm.advance.unavailable", { nick, week: rest ? weekOf(rest.deadlineAbsWeek) : 0 });
 }
 
 const GAIN: Record<Exclude<F.BlockGain["of"], "MAP">, TranslationKey> = {
@@ -304,6 +382,8 @@ export function noteText(s: F.FmCareerState, n: FmDiaryNote): string {
       return t("fm.note.sold", { amount: moneyK(n.delta ?? 0), nick });
     case "MORALE_DROP":
       return t("fm.note.morale", { nick, delta: signed(Math.round(n.delta ?? 0)) });
+    case "REST_OVER":
+      return t("fm.note.restOver", { nick });
     case "FREE_SESSION":
       return t("fm.note.freeSession");
     case "CONTRACT_ENDING":
@@ -327,6 +407,14 @@ export function noteText(s: F.FmCareerState, n: FmDiaryNote): string {
       return `${line} · ${name} ${value}`;
     }
   }
+}
+
+/** Quanto da call ele entende, o que isso custa em campo e até quando. Vazio para quem fala o idioma do time. */
+export function languageText(s: F.FmCareerState, player: RealPlayer): string {
+  const pct = Math.round(F.getLanguageAdaptation(s, player));
+  const toll = F.languageToll(s, player);
+  if (pct >= 100) return "";
+  return [t("mesa.close.language", { pct }), toll && t("mesa.close.languageCost", { skill: decimal(toll.skill, 1), weeks: toll.weeks }), toll?.chemistry && t("mesa.close.languageLost")].filter(Boolean).join(" ");
 }
 
 /** Diferença visível entre dois saves: moral, química, diretoria. */

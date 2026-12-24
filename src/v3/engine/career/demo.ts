@@ -189,6 +189,9 @@ export function openDemoReview(state: FmCareerState, mapId: MapId = state.select
   return { ...state, demoReview: { ...readHeatmap(state, opponent, mapId), selectedAntiStratId: rehearsedOption(state, opponent.id, mapId)?.id ?? null } };
 }
 
+/** Analista novo lê melhor: a demo já aberta é refeita com ele. */
+export const rereadDemo = (state: FmCareerState): FmCareerState => (state.demoReview ? openDemoReview(state, state.demoReview.mapId) : state);
+
 /** Escolhe a resposta da demo aberta. Vale contra esse adversário, em todo mapa da série, e toma o lugar da contra-tática. */
 export function selectAntiStrat(state: FmCareerState, antiStratId: string): FmCareerState {
   const review = state.demoReview;

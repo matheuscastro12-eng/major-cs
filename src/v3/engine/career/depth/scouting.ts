@@ -29,6 +29,9 @@ export function getPersonalityTraits(playerId: string): PersonalityTraits {
   };
 }
 
+/** Até onde ele chega de fato: o teto oculto só conta quando passa do potencial publicado. */
+export const trueCeiling = (player: Pick<RealPlayer, 'id' | 'potential'>): number => Math.max(player.potential, getPersonalityTraits(player.id).hiddenPotential);
+
 const TRAIT_LABEL: Record<Exclude<TraitKey, 'hiddenPotential'>, [low: string, mid: string, high: string]> = {
   lanClutch: ['Choka em LAN', 'Joga igual em LAN', 'Brilha em LAN'],
   tiltResilience: ['Tilta fácil', 'Humor estável', 'Frio sob pressão'],
@@ -92,14 +95,14 @@ const SIGNATURE: Record<RealPlayer['role'], number> = {
   IGL: ATTR.LIDERANCA, AWP: ATTR.AIM, ENTRY: ATTR.AIM, LURKER: ATTR.CLUTCH, ANCHOR: ATTR.POSICIONAMENTO,
 };
 /** Conhecimento em que cada traço aparece. O teto oculto só com tudo revelado. */
-const TRAIT_AT: Record<TraitKey, number> = { workEthic: 71, tiltResilience: 80, lanClutch: 90, hiddenPotential: 100 };
+export const TRAIT_AT: Record<TraitKey, number> = { workEthic: 71, tiltResilience: 80, lanClutch: 90, hiddenPotential: 100 };
 
 /** O que a tela pode mostrar de um jogador com o que o clube sabe hoje. */
 export function getScoutedPlayerView(state: FmCareerState, player: RealPlayer): ScoutedPlayerView {
   const knowledge = getPlayerKnowledge(state, player);
   const level = knowledgeLevel(knowledge);
   const dark = level === 'DESCONHECIDO';
-  const real = getPersonalityTraits(player.id);
+  const real = { ...getPersonalityTraits(player.id), hiddenPotential: trueCeiling(player) };
   const traits = Object.fromEntries(
     (Object.keys(TRAIT_AT) as TraitKey[]).map((k) => [k, knowledge >= TRAIT_AT[k] ? real[k] : null]),
   ) as ScoutedPlayerView['traits'];
@@ -108,7 +111,7 @@ export function getScoutedPlayerView(state: FmCareerState, player: RealPlayer): 
   return {
     playerId: player.id, knowledge, level,
     overall: rangeOf(player.overall, knowledge, `${player.id}-ovr`),
-    potential: dark ? null : rangeOf(player.potential, knowledge, `${player.id}-pot`),
+    potential: dark ? null : rangeOf(real.hiddenPotential, knowledge, `${player.id}-pot`),
     attributes: player.attributes.map((v, i) => (dark && i !== SIGNATURE[player.role] ? null : rangeOf(v, knowledge, `${player.id}-a${i}`))),
     traits, traitLabels,
   };
@@ -180,6 +183,13 @@ export function weeklyScoutGain(state: FmCareerState, kind: ScoutAssignment['kin
   return Math.round(kind === 'JOGADOR' ? 16 + level * 6 + skill : 9 + level * 3 + skill);
 }
 
+/** Semanas de olheiro num jogador até o relatório completo. */
+export const weeksToKnow = (state: FmCareerState, player: RealPlayer): number =>
+  Math.ceil((100 - getPlayerKnowledge(state, player)) / weeklyScoutGain(state, 'JOGADOR'));
+
+/** Quantos jogadores uma missão de circuito vê por semana. */
+export const circuitSeen = (state: FmCareerState): number => 4 + staffLevel(state, 'OLHEIRO_CHEFE');
+
 /** Uma semana de observação. Relatório na caixa de entrada quando a missão termina. */
 export function advanceScouts(state: FmCareerState): FmCareerState {
   let next = state;
@@ -201,14 +211,14 @@ export function advanceScouts(state: FmCareerState): FmCareerState {
       }
       const t = getPersonalityTraits(scout.playerId);
       next = report(next, `Relatório completo: ${found.player.nick}`,
-        `${traitLabel('lanClutch', t.lanClutch)}. ${traitLabel('tiltResilience', t.tiltResilience)}. ${traitLabel('workEthic', t.workEthic)}. Overall ${found.player.overall}, teto estimado em ${t.hiddenPotential}.`, scout.playerId);
+        `${traitLabel('lanClutch', t.lanClutch)}. ${traitLabel('tiltResilience', t.tiltResilience)}. ${traitLabel('workEthic', t.workEthic)}. Overall ${found.player.overall}, teto estimado em ${trueCeiling(found.player)}.`, scout.playerId);
       continue;
     }
     const rng = rngFor(next, `${scout.id}-semana`);
     const seen = circuitPlayers(next, scout.circuit!)
       .map((p) => ({ p, known: getPlayerKnowledge(next, p), order: rng() })).filter((x) => x.known < 100)
       // Metade sorteio, metade quem ainda é mistério.
-      .sort((a, b) => a.known / 100 + a.order - b.known / 100 - b.order).slice(0, 4 + staffLevel(next, 'OLHEIRO_CHEFE')).map((x) => x.p.id);
+      .sort((a, b) => a.known / 100 + a.order - b.known / 100 - b.order).slice(0, circuitSeen(next)).map((x) => x.p.id);
     next = raiseKnowledge(next, Object.fromEntries(seen.map((id) => [id, gain])));
     const updated = { ...scout, weeksLeft: scout.weeksLeft! - 1, seenIds: [...new Set([...scout.seenIds, ...seen])] };
     if (updated.weeksLeft > 0) {

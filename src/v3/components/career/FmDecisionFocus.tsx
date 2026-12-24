@@ -2,10 +2,12 @@ import { useI18n } from "../../i18n";
 import { useState } from "react";
 import * as F from "../../engine/career/fmCareer";
 import type { DecisionChoice, FmStop } from "../../engine/career/fmCareer";
+import { SeasonBalance, WeekBalance } from "./Balance";
 import { Effects } from "./Effects";
 import { goTo } from "./fmRoutes";
 import PrepReceipts from "./PrepReceipts";
-import { boardFixText, choiceLabel, dayFull, dayShort, effectRows, outcomeText, stopDetail, stopTitle } from "./fmText";
+import { TOPIC_NAME } from "../causeText";
+import { choiceLabel, choiceNote, dayFull, dayShort, effectRows, outcomeText, stopDetail, stopTitle } from "./fmText";
 
 type Props = {
   s: F.FmCareerState;
@@ -56,6 +58,7 @@ export default function FmDecisionFocus({ s, set, stops, stop, halted }: Props) 
   }
   const { ref } = stop,
     playerId = ref?.kind === "MORALE" ? ref.playerId : undefined,
+    talked = ref?.kind === "REVIEW" ? effectRows(s, F.resolveDecision(s, stop.id, "TALK").state, ref.playerId) : [],
     due = stop.dueDay === undefined ? "" : dayFull(stop.dueDay),
     choose = (choice: DecisionChoice, go?: string) => {
       const next = F.resolveDecision(s, stop.id, choice).state;
@@ -75,9 +78,16 @@ export default function FmDecisionFocus({ s, set, stops, stop, halted }: Props) 
           {stopTitle(s, stop)}
         </h2>
         <p>{stopDetail(s, stop)}</p>
-        {ref?.kind === "REVIEW" && <PrepReceipts s={s} list={F.weekReceipts(s)} week />}
+        {(ref?.kind === "REVIEW" || ref?.kind === "WEEK") && (
+          <>
+            <WeekBalance s={s} />
+            <PrepReceipts s={s} list={F.weekReceipts(s)} week />
+          </>
+        )}
+        {ref?.kind === "SEASON" && s.seasonReview && <SeasonBalance s={s} r={s.seasonReview} />}
       </div>
-      <div className="fm-choices">
+      {ref?.kind === "REVIEW" && s.workPlan && s.workPlan.topic !== ref.topic && <p className="fm-note">{t("work.replaces", { topic: t(TOPIC_NAME[s.workPlan.topic]) })}</p>}
+      <div className="fm-choices" data-fm-answers>
         {stop.kind === "LINEUP" && (
           <button className="fm-choice" onClick={() => set(filled)}>
             <span>{t("fm.choice.fill")}</span>
@@ -88,8 +98,8 @@ export default function FmDecisionFocus({ s, set, stops, stop, halted }: Props) 
           F.getDecisionChoices(s, stop.id).map((c) => (
             <button key={c} className="fm-choice" onClick={() => choose(c)}>
               <span>{choiceLabel(s, ref, c, due)}</span>
-              {ref.kind === "REVIEW" && c === "REBOARD" && <small>{boardFixText(s, ref.topic, F.topicMatch(s, ref.topic)!.mapId)}</small>}
-              {ref.kind === "REVIEW" && c === "TALK" && <Effects rows={effectRows(s, F.resolveDecision(s, stop.id, c).state, ref.playerId)} />}
+              {choiceNote(s, ref, c) && <small>{choiceNote(s, ref, c)}</small>}
+              {ref.kind === "REVIEW" && c === "TALK" && talked.length > 0 && <Effects rows={talked} />}
               {playerId && (
                 <Effects rows={effectRows(s, F.resolveDecision(s, stop.id, c).state, playerId)} />
               )}

@@ -15,7 +15,6 @@ import { fmHref } from "./fmRoutes";
 import { decimal, mapName, moneyK } from "./fmWeek";
 import { openPressMail } from "./overview";
 import MatchCauses from "../MatchCauses";
-import { hasStage } from "../../data/tournaments";
 import SeriesMaps from "./SeriesMaps";
 import { mapsOf } from "./bracket";
 import type { VenueContext } from "../../types";
@@ -196,8 +195,8 @@ export default function FmQuickMatch({ s, m, report, close }: Report & { close?:
     event = SEASON_CALENDAR.flatMap((w) => w.tournaments).find((e) => e.id === m.tournamentId),
     stage: VenueContext | null = event && m.place?.[1] === 1
       ? { venueId: m.venue, arenaLabel: venue.arena, city: venue.city, crowdSize: event.crowdSize, pressure: event.pressure, event: m.tournamentName, stakes: "FINAL", major: event.kind === "MAJOR" } : null,
-    // A mesma conta do jogo ao vivo: a taça sobe em arena com palco.
-    cup = close && done && !lifted && stage && hasStage(stage) ? stage : null,
+    // Todo título tem a taça na tela, do Cash Cup ao Major.
+    cup = close && done && !lifted ? stage : null,
     heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (done || paused) return;
@@ -225,7 +224,7 @@ export default function FmQuickMatch({ s, m, report, close }: Report & { close?:
       )}
       <div className="fm-sim-head">
         <h2 ref={heading} id={close ? "fm-sim-title" : undefined} tabIndex={-1}>
-          {t(done ? "fm.sim.final" : "fm.sim.title")}
+          {done && m.place?.[1] === 1 ? t("week.champion", { name: td(m.tournamentName) }) : t(done ? "fm.sim.final" : "fm.sim.title")}
         </h2>
         <small>{td(m.tournamentName)} · {td(venue.arena)} · {td(venue.city)}</small>
         {close && <button aria-label={t("backstage.fechar")} onClick={close}><Icon name="Fechar" size={20} /></button>}

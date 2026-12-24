@@ -17,6 +17,7 @@ export {
   formatNumber,
   formatPercent,
   getLocale,
+  loadLocale,
   setLocale,
   t,
   td,
@@ -34,7 +35,7 @@ export type {
 interface I18n {
   locale: Locale;
   locales: readonly LocaleMeta[];
-  setLocale: (l: Locale) => void;
+  setLocale: (l: Locale) => Promise<void>;
   t: Translate;
   td: typeof core.td;
   formatNumber: typeof core.formatNumber;

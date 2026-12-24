@@ -1,14 +1,16 @@
-import { td, t as i18nT, useI18n } from "../../i18n";
+import { formatDate, td, tk, useI18n } from "../../i18n";
 import { useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import { MAP_IDS } from "../../data/maps";
 import type { ProfileMatch } from "../../engine/profile";
 import * as U from "../../engine/ut/utEngine";
 import { AttackReport } from "./ArenaPanel";
-import { loadMapMeta, mapName, signed, swissProfileMatch } from "./adapters";
-import { Countdown, RewardDetail, Stats, ViewTabs } from "./UtParts";
+import { PlayButton } from "./CompetitivePanel";
+import { loadMapMeta, mapName, num, signed, swissProfileMatch } from "./adapters";
+import { Countdown, Message, Phrase, RewardDetail, Stats, ViewTabs } from "./UtParts";
 import type { Run } from "./adapters";
 import { useArena } from "./useArena";
+import { useStill } from "./useStill";
 /** Toda campanha possível, por rodada. Três vitórias classificam, três derrotas eliminam. */
 const COLUMNS = [0, 1, 2, 3, 4, 5].map((round) =>
   [3, 2, 1, 0]
@@ -83,39 +85,40 @@ function Bracket({ run }: { run: U.SwissRun | null | undefined }) {
   );
 }
 const GROUPS: { record: string; label: string; tone: string }[] = [
-  { record: "3-0", label: "Classificado", tone: "good" },
-  { record: "3-1", label: "Classificado", tone: "good" },
-  { record: "3-2", label: "Classificado", tone: "good" },
-  { record: "2-0", label: "Joga pela vaga", tone: "" },
-  { record: "2-1", label: "Joga pela vaga", tone: "" },
-  { record: "2-2", label: "Decisão: vaga ou eliminação", tone: "" },
-  { record: "1-0", label: "Em disputa", tone: "" },
-  { record: "1-1", label: "Em disputa", tone: "" },
-  { record: "0-0", label: "Estreia", tone: "" },
-  { record: "0-1", label: "Em disputa", tone: "" },
-  { record: "1-2", label: "Joga contra a eliminação", tone: "" },
-  { record: "0-2", label: "Joga contra a eliminação", tone: "" },
-  { record: "2-3", label: "Eliminado", tone: "bad" },
-  { record: "1-3", label: "Eliminado", tone: "bad" },
-  { record: "0-3", label: "Eliminado", tone: "bad" },
+  { record: "3-0", label: tk("ut.sw.qualified"), tone: "good" },
+  { record: "3-1", label: tk("ut.sw.qualified"), tone: "good" },
+  { record: "3-2", label: tk("ut.sw.qualified"), tone: "good" },
+  { record: "2-0", label: tk("ut.sw.forSpot"), tone: "" },
+  { record: "2-1", label: tk("ut.sw.forSpot"), tone: "" },
+  { record: "2-2", label: tk("ut.sw.decider"), tone: "" },
+  { record: "1-0", label: tk("ut.sw.alive"), tone: "" },
+  { record: "1-1", label: tk("ut.sw.alive"), tone: "" },
+  { record: "0-0", label: tk("ut.sw.debut"), tone: "" },
+  { record: "0-1", label: tk("ut.sw.alive"), tone: "" },
+  { record: "1-2", label: tk("ut.sw.against"), tone: "" },
+  { record: "0-2", label: tk("ut.sw.against"), tone: "" },
+  { record: "2-3", label: tk("ut.sw.out"), tone: "bad" },
+  { record: "1-3", label: tk("ut.sw.out"), tone: "bad" },
+  { record: "0-3", label: tk("ut.sw.out"), tone: "bad" },
 ];
 
 function FieldGroups({ field }: { field: U.SwissField }) {
+  const { t } = useI18n();
   return (
     <div className="utv2-swiss">
       {GROUPS.map((g) => {
-        const teams = field.teams.filter((t) => U.recordOf(t) === g.record);
+        const teams = field.teams.filter((team) => U.recordOf(team) === g.record);
         return (
           teams.length > 0 && (
             <section key={g.record} data-tone={g.tone}>
               <h3>
-                {g.record} <small>{g.label}</small>
+                {g.record} <small>{td(g.label)}</small>
               </h3>
               <ul>
-                {teams.map((t) => (
-                  <li key={t.id} className={t.isUser ? "mine" : ""}>
-                    <b>{t.name}</b>
-                    <span title={td("Saldo de rounds")}>{signed(t.diff)}</span>
+                {teams.map((team) => (
+                  <li key={team.id} className={team.isUser ? "mine" : ""}>
+                    <b>{team.name}</b>
+                    <span title={t("ut.sw.diff")}>{signed(team.diff)}</span>
                   </li>
                 ))}
               </ul>
@@ -128,15 +131,16 @@ function FieldGroups({ field }: { field: U.SwissField }) {
 }
 
 function Standings({ field }: { field: U.SwissField }) {
+  const { t } = useI18n();
   return (
     <div className="utv2-scroll">
       <table>
         <thead>
           <tr>
             <th scope="col">#</th>
-            <th scope="col">{i18nT("ut.clube")}</th>
-            <th scope="col">{td("Campanha")}</th>
-            <th scope="col">{td("Saldo")}</th>
+            <th scope="col">{t("ut.clube")}</th>
+            <th scope="col">{t("ut.run")}</th>
+            <th scope="col">{t("ut.sw.diffShort")}</th>
             {[1, 2, 3, 4, 5].map((r) => (
               <th scope="col" key={r}>
                 {td("R")}{r}
@@ -145,20 +149,20 @@ function Standings({ field }: { field: U.SwissField }) {
           </tr>
         </thead>
         <tbody>
-          {field.teams.map((t, i) => (
-            <tr key={t.id} className={t.isUser ? "mine" : ""}>
+          {field.teams.map((team, i) => (
+            <tr key={team.id} className={team.isUser ? "mine" : ""}>
               <td>{i + 1}</td>
-              <th scope="row">{t.name}</th>
-              <td>{U.recordOf(t)}</td>
-              <td>{signed(t.diff)}</td>
+              <th scope="row">{team.name}</th>
+              <td>{U.recordOf(team)}</td>
+              <td>{signed(team.diff)}</td>
               {[0, 1, 2, 3, 4].map((r) => {
-                const game = t.results[r];
+                const game = team.results[r];
                 return (
                   <td key={r}>
                     {game ? (
                       <span
                         className={game.won ? "good" : "bad"}
-                        title={"contra " + game.opponentName}
+                        title={t("ut.sw.vs", { name: game.opponentName })}
                       >
                         {game.scoreFor}:{game.scoreAgainst}
                       </span>
@@ -177,13 +181,14 @@ function Standings({ field }: { field: U.SwissField }) {
 }
 
 function Playoffs({ bracket }: { bracket: U.MajorBracket | null }) {
+  const { t } = useI18n();
   const side = (
     team: U.BracketSide | null,
     score: number | null,
     won: boolean,
   ) => (
     <div className={(team?.isUser ? "mine " : "") + (won ? "won" : "")}>
-      <span>{team ? `${team.seed}. ${team.name}` : td("A definir")}</span>
+      <span>{team ? `${team.seed}. ${team.name}` : t("fm.bracket.tbd")}</span>
       <b>{score ?? ""}</b>
     </div>
   );
@@ -191,7 +196,7 @@ function Playoffs({ bracket }: { bracket: U.MajorBracket | null }) {
     <div className="utv2-bracket">
       {U.PLAYOFF_ROUNDS.map((name, r) => (
         <div key={name}>
-          <h3>{name}</h3>
+          <h3>{td(name)}</h3>
           <div>
           {(
             bracket?.rounds[r].matches ??
@@ -228,6 +233,7 @@ export default function SwissPanel({
     [picked, choose] = useState<U.MajorKind | null>(null),
     [table, show] = useState<"grupos" | "tabela">("grupos"),
     [report, publish] = useState<U.ArenaAttackResult | null>(null),
+    still = useStill(s),
     slot = link.swiss?.window ?? U.swissWindow(now),
     campaign =
       link.swiss?.run ?? (s.swiss?.week === slot.week ? s.swiss : null),
@@ -237,9 +243,11 @@ export default function SwissPanel({
     // Sem servidor ou fora do fim de semana, a tela abre no que dá para jogar.
     kind = picked ?? (campaign || ready ? "ONLINE" : "TREINO"),
     view = U.getMajorView(s, kind, slot.week),
-    me = view.field.teams.find((t) => t.isUser)!,
+    me = view.field.teams.find((team) => team.isUser)!,
     mine = U.placementOf(view.run, view.playoff),
-    finished = view.run.status !== "ATIVO" && !view.bracket?.opponent;
+    finished = view.run.status !== "ATIVO" && !view.bracket?.opponent,
+    practiceMap = MAP_IDS[(view.run.status === "ATIVO" ? view.run.rounds.length : 0) % MAP_IDS.length],
+    message = note || (kind === "ONLINE" ? link.note : "");
   async function play() {
     if (!link.client || !club) return;
     wait(true);
@@ -249,7 +257,9 @@ export default function SwissPanel({
     if (!answer.ok) return tell(answer.message);
     const { result } = answer.data,
       applied = U.applySwissPlay(s, result);
-    run(applied);
+    if (still()) run(applied);
+    // O servidor já contou esta rodada: ela entra no clube de agora, sem apagar o que mudou durante a espera.
+    else set((now) => now && U.applySwissPlay(now, result).state);
     publish(result);
     const won =
       swissProfileMatch(applied.state, result.run, applied.trophy) ??
@@ -257,7 +267,7 @@ export default function SwissPanel({
     if (applied.ok && won) record(won);
     setLink((l) => ({ ...l, swiss: { window: slot, run: result.run } }));
   }
-  /** Rodada de treino ou jogo de playoff: os dois são simulados aqui. */
+  /** Rodada de treino ou jogo de playoff sem assistir. */
   async function local(
     map: Parameters<typeof loadMapMeta>[0],
     go: (
@@ -267,7 +277,9 @@ export default function SwissPanel({
     wait(true);
     tell("");
     try {
-      const r = go(await loadMapMeta(map));
+      const meta = await loadMapMeta(map);
+      if (!still()) return;
+      const r = go(meta);
       run(r);
       publish(r.result);
     } catch {
@@ -279,144 +291,161 @@ export default function SwissPanel({
   return (
     <>
       <ViewTabs
-        label={i18nT("inbox.torneio")}
+        label={t("inbox.torneio")}
         value={kind}
         onChange={choose}
         items={[
-          { id: "ONLINE", label: "Major de fim de semana" },
-          { id: "TREINO", label: "Major de treino" },
+          { id: "ONLINE", label: tk("ut.sw.weekend") },
+          { id: "TREINO", label: tk("ut.sw.practice") },
         ]}
       />
       <section className="swiss-run">
         <h2>
-          {kind === "ONLINE" ? td("Major de fim de semana") : td("Major de treino")}{" "}
+          {t(kind === "ONLINE" ? "ut.sw.weekend" : "ut.sw.practice")}{" "}
           <small>
             {kind === "TREINO" ? (
-              "Sempre aberto, sem prêmio"
+              t("ut.sw.practiceNote")
             ) : (
-              <>
-                {slot.open ? td("Fecha em") : td("Abre em")}
-                <Countdown to={slot.open ? slot.closesAt : slot.opensAt} />
-              </>
+              <Phrase
+                text={t(slot.open ? "ut.clock.closes" : "ut.clock.opens")}
+                parts={{ time: <Countdown to={slot.open ? slot.closesAt : slot.opensAt} /> }}
+              />
             )}
           </small>
         </h2>
         <Stats
           items={[
-            ["Campanha", U.swissRecord(view.run)],
-            ["Saldo de rounds", signed(me.diff)],
-            ["Posição", `${view.field.teams.indexOf(me) + 1}º de 16`],
+            [tk("ut.run"), U.swissRecord(view.run)],
+            [tk("ut.sw.diff"), signed(me.diff)],
+            [tk("ut.sw.position"), t("ut.sw.placeOf", { n: view.field.teams.indexOf(me) + 1 })],
             [
-              "Situação",
+              tk("ut.sw.status"),
               view.run.status === "ATIVO"
-                ? "Em disputa"
+                ? t("ut.sw.alive")
                 : view.run.status === "CLASSIFICADO"
-                  ? "Classificado"
-                  : "Eliminado",
+                  ? t("ut.sw.qualified")
+                  : t("ut.sw.out"),
             ],
           ]}
         />
         <p>
-          {td("Três vitórias classificam, três derrotas eliminam, e cada rodada é contra alguém da mesma campanha. Os oito classificados jogam os playoffs.")}
+          {t("ut.sw.rules")}
         </p>
         <Bracket run={view.run} />
         {view.bracket?.opponent ? (
           <>
             <h3>
-              {U.PLAYOFF_ROUNDS[view.playoff?.rounds.length ?? 0]} {td("contra")}{" "}
-              {view.bracket.opponent.name}, {mapName(view.playoffMap)}
+              {t("ut.sw.playoffVs", {
+                round: td(U.PLAYOFF_ROUNDS[view.playoff?.rounds.length ?? 0]),
+                name: view.bracket.opponent.name,
+                map: mapName(view.playoffMap),
+              })}
             </h3>
-            <button
-              className="action"
-              disabled={busy || !club || !!s.liveMatch}
-              onClick={() =>
-                void local(view.playoffMap, (meta) =>
-                  U.playMajorPlayoff(s, kind, meta),
-                )
-              }
-            >
-              {busy ? i18nT("ut.jogando") : club ? td("Jogar playoff") : i18nT("ut.completeOQuinteto")}
-            </button>
+            <div className="flex">
+              <PlayButton
+                s={s}
+                run={run}
+                disabled={busy || !club}
+                label={club ? t("ut.sw.playPlayoff") : t("ut.completeOQuinteto")}
+                create={() => U.createMajorPlayoffMatch(s, kind)}
+              />
+              <button
+                disabled={busy || !club || !!s.liveMatch}
+                onClick={() =>
+                  void local(view.playoffMap, (meta) =>
+                    U.playMajorPlayoff(s, kind, meta),
+                  )
+                }
+              >
+                {busy ? t("ut.simulando") : t("ut.simularRapido")}
+              </button>
+            </div>
           </>
         ) : kind === "ONLINE" && link.mode === "LOCAL" ? (
-          <button className="action" onClick={reconnect}>{td("Conectar à Arena online")}</button>
+          <button className="action" onClick={reconnect}>{t("ut.arena.connect")}</button>
         ) : kind === "ONLINE" ? (
           <button
             className="action"
-            disabled={!ready || busy}
+            disabled={!ready || busy || !!s.liveMatch}
             onClick={() => void play()}
           >
             {busy
-              ? i18nT("ut.jogando")
+              ? t("ut.jogando")
               : over
                 ? campaign?.status === "CLASSIFICADO"
-                  ? td("Campanha encerrada")
-                  : i18nT("ut.eliminadoNesteFimDeSemana")
+                  ? t("ut.sw.ended")
+                  : t("ut.eliminadoNesteFimDeSemana")
                 : link.mode === "CONECTANDO"
-                  ? i18nT("ut.conectando")
+                  ? t("ut.conectando")
                   : link.mode === "OFFLINE"
-                    ? i18nT("ut.servidorForaDoAr")
+                    ? t("ut.servidorForaDoAr")
                     : link.mode === "SEM_CONTA"
-                      ? i18nT("ut.entreNaArenaPrimeiro")
+                      ? t("ut.entreNaArenaPrimeiro")
                       : !slot.open
-                        ? i18nT("ut.fechadoAteSextaFeira")
+                        ? t("ut.fechadoAteSextaFeira")
                         : !club
-                          ? i18nT("ut.completeOQuinteto")
-                          : i18nT("ut.jogarProximaRodada")}
+                          ? t("ut.completeOQuinteto")
+                          : t("ut.jogarProximaRodada")}
           </button>
         ) : (
           <>
+            <p>{t("ut.treinoEntrosa")}</p>
             {view.field.nextOpponent && (
               <p>
-                {td("Próximo adversário:")} <b>{view.field.nextOpponent.name}</b>,{" "}
-                {view.field.nextOpponent.elo} {td("de ELO.")}
+                <Phrase
+                  text={t("ut.sw.nextRival")}
+                  parts={{ name: <b>{view.field.nextOpponent.name}</b>, elo: view.field.nextOpponent.elo }}
+                />
               </p>
             )}
-            <button
-              className="action"
-              disabled={busy || !club}
-              onClick={() =>
-                void local(
-                  MAP_IDS[
-                    (view.run.status === "ATIVO" ? view.run.rounds.length : 0) %
-                      MAP_IDS.length
-                  ],
-                  (meta) => U.playPracticeSwiss(s, meta),
-                )
-              }
-            >
-              {busy
-                ? i18nT("ut.jogando")
-                : !club
-                  ? i18nT("ut.completeOQuinteto")
-                  : view.run.status !== "ATIVO"
-                    ? i18nT("ut.comecarOutraCampanha")
-                    : i18nT("ut.jogarRodadaDeTreino")}
-            </button>
+            <div className="flex">
+              <PlayButton
+                s={s}
+                run={run}
+                disabled={busy || !club}
+                label={
+                  !club
+                    ? t("ut.completeOQuinteto")
+                    : view.run.status !== "ATIVO"
+                      ? t("ut.comecarOutraCampanha")
+                      : t("ut.jogarRodadaDeTreino")
+                }
+                rival={U.practiceRival(s) ?? undefined}
+                create={(vetoed) => U.createPracticeSwissMatch(s, vetoed ?? practiceMap)}
+              />
+              <button
+                disabled={busy || !club || !!s.liveMatch}
+                onClick={() =>
+                  void local(practiceMap, (meta) => U.playPracticeSwiss(s, meta))
+                }
+              >
+                {busy ? t("ut.simulando") : t("ut.simularRapido")}
+              </button>
+            </div>
           </>
         )}
         {kind === "ONLINE" && (
           <div className="flex">
             {link.mode === "OFFLINE" && (
-              <button onClick={reconnect}>{i18nT("ut.tentarConectarDeNovo")}</button>
+              <button onClick={reconnect}>{t("ut.tentarConectarDeNovo")}</button>
             )}
-            {link.mode === "SEM_CONTA" && <a href="#ut/arena">{i18nT("ut.abrirArena")}</a>}
+            {link.mode === "SEM_CONTA" && <a href="#ut/arena">{t("ut.abrirArena")}</a>}
           </div>
         )}
-        <p role="status">{note || (kind === "ONLINE" && link.note)}</p>
+        <p role="status">{message && <Message text={message} />}</p>
       </section>
       {report && <AttackReport r={report} />}
       <section>
         <h2>
-          {td("Grupo")} <small>{td("Rodada")} {view.field.roundsPlayed} {td("de 5")}</small>
+          {t("ut.sw.group")} <small>{t("ut.sw.roundOf", { n: view.field.roundsPlayed })}</small>
         </h2>
         <ViewTabs
-          label={td("Formato do grupo")}
+          label={t("ut.sw.format")}
           value={table}
           onChange={show}
           items={[
-            { id: "grupos", label: "Por campanha" },
-            { id: "tabela", label: "Tabela e rodadas" },
+            { id: "grupos", label: tk("ut.sw.byRun") },
+            { id: "tabela", label: tk("ut.sw.table") },
           ]}
         />
         {table === "grupos" ? (
@@ -425,31 +454,30 @@ export default function SwissPanel({
           <Standings field={view.field} />
         )}
         <p>
-          {td("A sua campanha é a que você jogou. Os clubes da casa completam o grupo e são simulados pelo ELO.")}
+          {t("ut.sw.groupNote")}
         </p>
       </section>
       <section>
         <h2>
-          {td("Playoffs")}{" "}
+          {t("fm.bracket.playoffs")}{" "}
           <small>
             {view.bracket?.champion
-              ? `Campeão: ${view.bracket.champion.name}`
+              ? t("ut.sw.champion", { name: view.bracket.champion.name })
               : view.bracket
-                ? td("Uma derrota elimina")
-                : td("Definidos ao fim do suíço")}
+                ? t("ut.sw.oneLoss")
+                : t("ut.sw.after")}
           </small>
         </h2>
         <Playoffs bracket={view.bracket} />
       </section>
       <div className="swiss-summary">
         <section>
-          <h2>{i18nT("board.premiacao")}</h2>
+          <h2>{t("board.premiacao")}</h2>
           {kind === "TREINO" && (
-            <p>{td("Vale para o Major de fim de semana. O de treino não paga.")}</p>
+            <p>{t("ut.sw.prizeNote")}</p>
           )}
           <p>
-            {td("Classificação (top 8):")} {U.SWISS_PRIZE_COINS.toLocaleString("pt-BR")}{" "}
-            {td("moedas, troféu, moldura no ranking e uma Cápsula do Major de Fim de Semana.")}
+            {t("ut.sw.qualiPrize", { n: num(U.SWISS_PRIZE_COINS) })}
           </p>
           <ol className="utv2-prizes">
             {U.MAJOR_PRIZES.map((p) => (
@@ -461,16 +489,16 @@ export default function SwissPanel({
                 }
               >
                 <div className="row">
-                  <b>{p.label}</b>
-                  <small>{p.detail}</small>
+                  <b>{p.placement === "CAMPEAO" ? t("ut.place.champion") : td(p.label)}</b>
+                  <small>{td(p.detail)}</small>
                 </div>
                 {p.reward ? (
                   <RewardDetail reward={p.reward} />
                 ) : (
                   <p>
                     {p.placement === "QUARTAS"
-                      ? td("O prêmio da classificação")
-                      : td("Sem prêmio")}
+                      ? t("ut.sw.prizeQuali")
+                      : t("ut.sw.noPrize")}
                   </p>
                 )}
               </li>
@@ -479,23 +507,24 @@ export default function SwissPanel({
         </section>
         <section>
           <h2>
-            {td("Majors disputados")} <small>{s.majorHistory?.length ?? 0}</small>
+            {t("ut.sw.played")} <small>{s.majorHistory?.length ?? 0}</small>
           </h2>
           {!s.majorHistory?.length && (
-            <p>{td("Sua primeira campanha encerrada aparece aqui.")}</p>
+            <p>{t("ut.sw.firstHere")}</p>
           )}
           {s.majorHistory?.map((h, i) => (
             <div className="row line" key={h.id}>
               <span>
                 <b>
                   {i === 0 && h.kind === kind && view.bracket?.opponent
-                    ? td("Nos playoffs")
-                    : (U.MAJOR_PRIZES.find((p) => p.placement === h.placement)
-                        ?.label ?? h.placement)}
+                    ? t("ut.sw.inPlayoffs")
+                    : h.placement === "CAMPEAO"
+                      ? t("ut.place.champion")
+                      : td(U.MAJOR_PRIZES.find((p) => p.placement === h.placement)?.label ?? h.placement)}
                 </b>{" "}
                 <small>
-                  {h.kind === "ONLINE" ? td("Fim de semana") : i18nT("tactics.treino")},{" "}
-                  {h.date.split("-").reverse().join("/")}
+                  {h.kind === "ONLINE" ? t("ut.weekend") : t("tactics.treino")},{" "}
+                  {formatDate(new Date(`${h.date}T00:00:00Z`), { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" })}
                 </small>
               </span>
               <b>
@@ -503,13 +532,13 @@ export default function SwissPanel({
               </b>
             </div>
           ))}
-          <h3>{i18nT("ut.trofeusDoClube")}</h3>
+          <h3>{t("ut.trofeusDoClube")}</h3>
           {!s.trophies?.length && (
-            <p>{i18nT("ut.aPrateleiraEsperaAPrimeiraClassificacao")}</p>
+            <p>{t("ut.aPrateleiraEsperaAPrimeiraClassificacao")}</p>
           )}
-          {s.trophies?.map((t) => (
-            <p key={t.id}>
-              <b className="orange">{t.label}</b>
+          {s.trophies?.map((cup) => (
+            <p key={cup.id}>
+              <b className="orange">{td(cup.label)}</b>
             </p>
           ))}
         </section>

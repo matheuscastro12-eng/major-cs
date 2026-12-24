@@ -136,6 +136,21 @@ describe("a cena da mesa", () => {
     expect(seen).toBeGreaterThan(5);
   });
 
+  it("venda que caiu diz por quê, e quem já saiu do clube não continua com a gente", () => {
+    const player = F.getUserClub(s0).players.find((p) => !p.isStarter)!,
+      buyer = F.interestedClubs(s0, s0.userClubId, player, Math.round(player.buyoutK * 0.9), 40)[0],
+      rung = F.openSaleOffer(s0, { playerId: player.id, buyerId: buyer.id, priceK: Math.round(player.buyoutK * 0.9) }),
+      live = F.openSaleTable(rung, F.pendingSale(rung)!.id),
+      change = (id: string, to: object): F.FmCareerState => ({ ...live, clubs: live.clubs.map((c) => (c.id === id ? { ...c, ...to } : c)) }),
+      stays = t("mesa.over.sale", { nick: player.nick });
+    expect(html(F.leaveSaleTable(live, top(live).id))).toContain(`${t("fm.result.declined")} ${stays}`);
+    expect(html(F.leaveSaleTable(change(buyer.id, { balanceK: 0 }), top(live).id))).toContain(`${t("fm.offer.withdrawn", { reason: t("fm.reason.buyerFunds") })} ${stays}`);
+    const away = change(live.userClubId, { players: F.getUserClub(live).players.filter((p) => p.id !== player.id) }),
+      page = html(F.leaveSaleTable({ ...away, freeAgents: [...away.freeAgents, player] }, top(live).id));
+    expect(page).toContain(t("fm.reason.playerGone"));
+    expect(page).not.toContain(stays);
+  });
+
   it("sem crédito para as parcelas, a mesa combinada diz por quê e não assina", () => {
     const agreed = shake(buy),
       line = F.creditLineK(agreed),

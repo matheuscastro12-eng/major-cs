@@ -6,21 +6,22 @@ import type { VenueThemeId } from '../../../data/tournaments.ts';
 import type { MapId, PlayerAttributes } from '../../../types.ts';
 import { ATTR, clamp, mapDisplayName } from '../../career.ts';
 import { shiftFans } from '../../hltv/hltvEngine.ts';
+import { rereadDemo } from '../demo.ts';
 import { STAFF_CATALOG } from '../market.ts';
 import {
   absWeek, book, getUserClub, hiredStaffLevel, lineupStrength, lowerFirst, pushInbox, pushNews, rngFor, shiftChemistry, staffLevel, startersOf, syncFinances,
   updateClub, updateUserPlayers, winProbability,
 } from '../shared.ts';
-import { getDiary, MATCH_DAY, trainedDays, withDiary } from '../diary.ts';
+import { addNote, freeDays, getDiary, MATCH_DAY, trainedDays, withDiary } from '../diary.ts';
 import type { FmCareerState, FmDiary, FmTrainingFocus, FmWorkday, StaffRole } from '../types.ts';
 import { blockGains } from './blockGains.ts';
 import type { BlockGain } from './blockGains.ts';
-import { creditIndividualTraining, growPairs } from './lockerRoom.ts';
+import { activePromises, creditIndividualTraining, growPairs, weeklySessions } from './lockerRoom.ts';
 import { growFamiliarity } from './playbook.ts';
 import { getPersonalityTraits, raiseKnowledge } from './scouting.ts';
 import { attributesForLevel, rollStaffCandidates, STAFF_ROLES } from './staffPool.ts';
 import { getDepth, isMapId, pct, REGION_UTC, round1, withDepth } from './state.ts';
-import type { PlayerCondition, ScrimResult, StaffAttributes, StoredCondition, TrainingBlock, TrainingBlockKind, WeekBlocks } from './types.ts';
+import type { PlayerCondition, PlayerPromise, ScrimResult, StaffAttributes, StoredCondition, TrainingBlock, TrainingBlockKind, WeekBlocks } from './types.ts';
 
 // ─── Comissão ────────────────────────────────────────────────────────────────
 
@@ -52,14 +53,14 @@ export function hireStaffCandidate(state: FmCareerState, candidateId: string): F
   const next = withDepth({ ...state, staff: [...state.staff, { role, name, level, salaryK, attributes }] }, {
     staffMarket: { ...staffMarket, candidates: staffMarket.candidates.filter((c) => c.id !== candidateId) },
   });
-  return pushNews(book(next, `${STAFF_CATALOG[role].label}: ${name}`, -signingFeeK, 'COMISSAO'), {
+  return pushNews(book(rereadDemo(next), `${STAFF_CATALOG[role].label}: ${name}`, -signingFeeK, 'COMISSAO'), {
     category: 'Equipe', title: `${name} entra na comissão`, body: `${STAFF_CATALOG[role].label} de nível ${level}. ${STAFF_CATALOG[role].effect}`,
   });
 }
 
 export const staffSeveranceK = (state: FmCareerState, role: StaffRole) => (state.staff.find((m) => m.role === role)?.salaryK ?? 0) * 2;
 
-/** Demite e paga dois salários de rescisão. Demissão é possível mesmo sem caixa: a dívida fica. */
+/** Demite e paga dois salários de rescisão. Demissão é possível mesmo sem caixa: a dívida fica, e a tela mostra antes. */
 export function fireStaffMember(state: FmCareerState, role: StaffRole): FmCareerState {
   const member = state.staff.find((m) => m.role === role);
   if (!member) return state;
@@ -115,7 +116,7 @@ function changeCondition(state: FmCareerState, change: (c: StoredCondition, p: R
 
 /** Fuso de cada sede, em horas de UTC. O estúdio online é em casa. */
 export const VENUE_UTC: Record<Exclude<VenueThemeId, 'bootcamp'>, number> = {
-  rio: -3, katowice: 1, cologne: 1, copenhagen: 1, malta: 1, austin: -6, shanghai: 8, riyadh: 3,
+  rio: -3, katowice: 1, cologne: 1, copenhagen: 1, malta: 1, austin: -6, shanghai: 8, budapest: 1, riyadh: 3,
 };
 const JETLAG_PER_HOUR = 8;
 const hoursApart = (a: number, b: number) => Math.min(Math.abs(a - b), 24 - Math.abs(a - b));
@@ -137,10 +138,13 @@ export function applyTravel(state: FmCareerState): FmCareerState {
   return withDepth(changeCondition(state, (c) => ({ ...c, jetlag: c.jetlag + hours * JETLAG_PER_HOUR * weight })), { timezone: to });
 }
 
+/** Burnout que o psicólogo tira de cada um por semana. */
+export const weeklyCare = (state: FmCareerState): number => staffLevel(state, 'PSICOLOGO') * 0.8 + getStaffAttributes(state).psicologia / 50;
+
 /** Fim da semana: carga e fadiga viram risco, descanso e psicólogo aliviam. Quem passa do limite vira alerta na caixa. */
 export function advanceCondition(state: FmCareerState): FmCareerState {
   const played = state.lastMatchAbsWeek === absWeek(state);
-  const care = staffLevel(state, 'PSICOLOGO') * 0.8 + getStaffAttributes(state).psicologia / 50;
+  const care = weeklyCare(state);
   const before = getDepth(state).condition;
   const next = changeCondition(state, (c, p) => {
     const load = Math.max(0, p.fatigue - 45) * 0.16 + (played && p.isStarter ? 1.5 : 0) + Math.max(0, 50 - p.morale) * 0.08 + c.jetlag * 0.02;
@@ -171,6 +175,9 @@ export const TRAINING_BLOCKS: Record<TrainingBlockKind, { label: string; effect:
   MEDIA_DAY: { label: 'Dia de mídia', effect: 'Torcida e verba de patrocínio. O elenco cansa das câmeras.', fatigue: 1, burnout: 1.5 },
 };
 const SCRIM_RANK_GAP = 18;
+/** Carga de um bloco. Scrim interna rende metade da scrim contra outro time, e cansa metade. */
+const INTERNAL_LOAD = { fatigue: 2, burnout: 0.7 };
+const blockLoad = (block: TrainingBlock): { fatigue: number; burnout: number } => (block.kind === 'SCRIM' && !block.opponentId ? INTERNAL_LOAD : TRAINING_BLOCKS[block.kind]);
 
 export const getWeeklySchedule = (state: FmCareerState) => getDepth(state).schedule;
 
@@ -200,6 +207,73 @@ export const setTrainingBlock = (state: FmCareerState, day: number, block: Train
   (Number.isInteger(day) && day >= 0 && day < 5 && validBlock(state, block)
     ? withDepth(state, { schedule: { ...getWeeklySchedule(state), blocks: getWeeklySchedule(state).blocks.map((b, i) => (i === day ? { ...block } : b)) as WeekBlocks, active: true } })
     : state);
+
+/** A folga combinada numa conversa, contra a agenda que a cumpre. */
+export interface RestDuty {
+  promise: PlayerPromise;
+  /** Folgas na semana que conta: as feitas e as marcadas. */
+  have: number;
+  /** Só começa a contar na semana que vem. */
+  next: boolean;
+  /** Treinos que ainda podem virar folga para fechar a conta. Vazio quando já fecha, ou quando não cabe mais. */
+  swap: number[];
+}
+
+/** null = ninguém espera folga. */
+export function restDuty(state: FmCareerState): RestDuty | null {
+  const [promise] = activePromises(state).filter((p) => p.kind === 'FOLGA').sort((a, b) => b.target - a.target);
+  const { blocks, active, lastRunAbsWeek } = getWeeklySchedule(state);
+  const now = absWeek(state);
+  const next = promise?.madeAbsWeek === now || lastRunAbsWeek === now;
+  if (!promise || !active || (next && now >= promise.deadlineAbsWeek)) return null;
+  const open = next ? [0, 1, 2, 3, 4] : freeDays(state);
+  const done = !next && trainedDays(state) ? getDiary(state).weekTraining!.applied.filter((b) => b.kind === 'DESCANSO').length : 0;
+  const work = open.filter((d) => blocks[d].kind !== 'DESCANSO');
+  const have = done + open.length - work.length;
+  const short = Math.max(0, promise.target - have);
+  const drilled = drilledDays(state);
+  // Os dias mais perto do jogo saem primeiro. O treino que corrige um erro fica por último.
+  const swap = work.length < short ? [] : work.sort((a, b) => Number(drilled.includes(a)) - Number(drilled.includes(b)) || b - a).slice(0, short).sort();
+  return { promise, have, next, swap };
+}
+
+/** Treino individual prometido: o que a agenda ainda dá até o prazo, contando esta semana. */
+export function sessionDuties(state: FmCareerState): { promise: PlayerPromise; booked: number }[] {
+  const { blocks, active, lastRunAbsWeek } = getWeeklySchedule(state);
+  const now = absWeek(state);
+  const open = active && lastRunAbsWeek !== now ? freeDays(state) : [];
+  return activePromises(state).filter((p) => p.kind === 'TREINO_INDIVIDUAL').map((promise) => ({
+    promise, booked: open.filter((d) => blocks[d].playerId === promise.playerId).length + weeklySessions(state, promise.playerId) * Math.max(0, promise.deadlineAbsWeek - now),
+  }));
+}
+
+/** Dá a folga que falta e guarda os treinos que saíram. */
+export function grantRest(state: FmCareerState): FmCareerState {
+  const duty = restDuty(state);
+  if (!duty?.swap.length) return state;
+  const { blocks } = getWeeklySchedule(state);
+  const swapped = [...duty.swap.map((day) => ({ day, block: blocks[day] })), ...(duty.promise.swapped ?? [])];
+  const next = withDepth(state, { promises: getDepth(state).promises.map((p) => (p.id === duty.promise.id ? { ...p, swapped } : p)) });
+  return duty.swap.reduce((s, day) => setTrainingBlock(s, day, { kind: 'DESCANSO' }), next);
+}
+
+/** Devolve o bloco como estava. Rival que virou o próximo adversário não impede: a parada de treino pergunta na hora. */
+const putBack = (state: FmCareerState, day: number, block: TrainingBlock): FmCareerState =>
+  withDepth(state, { schedule: { ...getWeeklySchedule(state), blocks: getWeeklySchedule(state).blocks.map((b, i) => (i === day ? { ...block } : b)) as WeekBlocks } });
+
+/** Ninguém mais espera folga: os treinos que tinham saído voltam, onde a agenda não mudou depois. */
+export function endRest(state: FmCareerState): FmCareerState {
+  const over = getDepth(state).promises.filter((p) => p.swapped);
+  if (!over.length || activePromises(state).some((p) => p.kind === 'FOLGA')) return state;
+  const next = withDepth(state, {
+    promises: getDepth(state).promises.map((p) => {
+      const done = { ...p };
+      delete done.swapped;
+      return done;
+    }),
+  });
+  return over.reduce((s, p) => addNote(p.swapped!.reduce((x, { day, block }) => (getWeeklySchedule(x).blocks[day].kind === 'DESCANSO' ? putBack(x, day, block) : x), s), { code: 'REST_OVER', refId: p.playerId }), next);
+}
 
 /** Marca uma scrim contra um clube real. */
 export const scheduleScrim = (state: FmCareerState, day: number, opponentId: string, mapId: MapId): FmCareerState =>
@@ -239,11 +313,14 @@ export function trainingFocus(state: FmCareerState): FmTrainingFocus | null {
   return (Object.keys(FOCUS_WEEK) as FmTrainingFocus[]).find((f) => blocks.every((b, i) => b.playerId || fixed.includes(i) || b.kind === FOCUS_WEEK[f][i])) ?? null;
 }
 
+/** Chance de cada atributo treinado subir num dia, antes da dedicação de cada um. */
+export const trainingOdds = (state: FmCareerState): number => 0.05 + staffLevel(state, 'ASSISTENTE_TATICO') * 0.012;
+/** Na sessão individual o foco aprende o triplo, e os outros, a metade. */
+export const FOCUS_SHARE = { focus: 3, others: 0.5 } as const;
 function trainAttributes(state: FmCareerState, topic: string, attributes: number[], chance: number, focusId?: string): FmCareerState {
   const rng = rngFor(state, topic);
   return updateUserPlayers(state, (p) => {
-    // Na sessão individual o foco aprende o triplo, e os outros, a metade.
-    const share = !focusId ? 1 : p.id === focusId ? 3 : 0.5;
+    const share = !focusId ? 1 : p.id === focusId ? FOCUS_SHARE.focus : FOCUS_SHARE.others;
     const odds = p.fatigue >= 80 ? 0 : chance * share * (0.6 + getPersonalityTraits(p.id).workEthic / 125);
     return { ...p, attributes: p.attributes.map((v, i) => (attributes.includes(i) && rng() < odds ? Math.min(99, v + 1) : v)) as PlayerAttributes };
   });
@@ -274,9 +351,9 @@ function playScrim(state: FmCareerState, day: number, mapId: MapId, opponent: Re
 }
 
 function runBlock(state: FmCareerState, block: TrainingBlock, day: number): FmCareerState {
-  const spec = TRAINING_BLOCKS[block.kind];
+  const load = blockLoad(settleBlock(state, block));
   const mapId = block.mapId ?? state.selectedMapId;
-  const coach = 0.05 + staffLevel(state, 'ASSISTENTE_TATICO') * 0.012;
+  const coach = trainingOdds(state);
   let next = state;
   switch (block.kind) {
     case 'SCRIM': {
@@ -310,8 +387,8 @@ function runBlock(state: FmCareerState, block: TrainingBlock, day: number): FmCa
   }
   if (block.playerId) next = creditIndividualTraining(next, block.playerId);
   const morale = block.kind === 'DESCANSO' ? 1 : block.kind === 'MEDIA_DAY' ? -1 : 0;
-  next = updateUserPlayers(next, (p) => ({ ...p, fatigue: pct(p.fatigue + spec.fatigue), morale: pct(p.morale + morale) }));
-  return changeCondition(next, (c) => ({ burnoutRisk: c.burnoutRisk + spec.burnout, jetlag: c.jetlag - (block.kind === 'DESCANSO' ? 12 : 0) }));
+  next = updateUserPlayers(next, (p) => ({ ...p, fatigue: pct(p.fatigue + load.fatigue), morale: pct(p.morale + morale) }));
+  return changeCondition(next, (c) => ({ burnoutRisk: c.burnoutRisk + load.burnout, jetlag: c.jetlag - (block.kind === 'DESCANSO' ? 12 : 0) }));
 }
 
 export const canRunSchedule = (state: FmCareerState) => {

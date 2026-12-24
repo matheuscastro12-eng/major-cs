@@ -111,9 +111,7 @@ export function refuseSale(state: FmCareerState, decisionId: string, outcome: 'D
   const buyer = offer && state.clubs.find((c) => c.id === offer.ref.buyerId);
   const closed = closeSaleOffer(state, decisionId, outcome);
   const delta = player && buyer ? saleMood(state, player, buyer).refusedMorale : 0;
-  const tables = getDepth(closed).tables.map((t) => (t.decisionId === decisionId && (t.status === 'ABERTA' || t.status === 'ACORDO') ? { ...t, status: 'SAIMOS' as const, counter: null } : t));
-  const next = tables.some((t, i) => t !== getDepth(closed).tables[i]) ? withDepth(closed, { tables }) : closed;
-  return delta ? updateUserPlayers(next, (p) => (p.id === player!.id ? { ...p, morale: clamp(p.morale + delta, 0, 100) } : p)) : next;
+  return delta ? updateUserPlayers(closed, (p) => (p.id === player!.id ? { ...p, morale: clamp(p.morale + delta, 0, 100) } : p)) : closed;
 }
 
 // ─── Contraproposta ──────────────────────────────────────────────────────────
@@ -183,9 +181,11 @@ export const listingMorale = (player: RealPlayer) => (player.isStarter ? -10 : -
 export const listingClubs = (state: FmCareerState, player: RealPlayer): RealClub[] =>
   interestedClubs(state, state.userClubId, player, Math.round(saleValueK(state, player) * LISTED_PRICE[0]), state.clubs.length).filter((c) => c.id !== state.nextOpponentId);
 
-/** Quem chegou sem custo ainda não vale nada para o circuito: na vitrine só perderia moral. */
-export const canList = (state: FmCareerState, player: RealPlayer) => player.clubId === state.userClubId && !player.loan && player.contractMonths > 0 && !state.boardroom.ultimatum
-  && !isListed(state, player.id) && saleValueK(state, player) > 0;
+/** Por que ninguém compraria hoje. Quem chegou sem custo ainda não vale nada para o circuito: na vitrine só perderia moral. */
+export const listBlocker = (state: FmCareerState, player: RealPlayer): 'FROZEN' | 'NO_VALUE' | null =>
+  state.boardroom.ultimatum ? 'FROZEN' : saleValueK(state, player) > 0 ? null : 'NO_VALUE';
+export const canList = (state: FmCareerState, player: RealPlayer) => player.clubId === state.userClubId && !player.loan && player.contractMonths > 0
+  && !isListed(state, player.id) && !listBlocker(state, player);
 
 export function listPlayer(state: FmCareerState, playerId: string): FmCareerState {
   const player = getUserClub(state).players.find((p) => p.id === playerId);

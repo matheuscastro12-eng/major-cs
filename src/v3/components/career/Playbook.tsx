@@ -6,7 +6,14 @@ import { keys } from "./fmText";
 import { mapName } from "./fmWeek";
 import type { MapId, PrepCard } from "../../types";
 import { cardName, pp, whenText } from "./prepText";
+import { ROLE } from "./roles";
 import "./prep.css";
+
+/** Quem já segura o outro bomb troca de lugar com quem estava neste. */
+const ownersWith = (now: F.MapPlaybook["ctAnchors"], site: "A" | "B", id: string): F.MapPlaybook["ctAnchors"] => {
+  const other = site === "A" ? "B" : "A";
+  return { ...now, [site]: id, ...(now[other] === id && { [other]: now[site] }) };
+};
 
 export default function Playbook({
   s,
@@ -16,6 +23,7 @@ export default function Playbook({
 }: Props & { map: MapId; view: (id: MapId) => void }) {
   const { t } = useI18n();
   const b = F.getMapPlaybook(s, map),
+    five = F.orderedStarters(s),
     op = F.getNextFmOpponent(s),
     now = op && F.bookValues(s, op, map),
     answer = op && F.chosenAnswer(s, op, map);
@@ -40,7 +48,7 @@ export default function Playbook({
               <option key={k} value={k}>
                 {td(typeof o === "string" ? o : o.label)}
                 {op && ` ${pp(of(F.bookValues(F.setMapPlaybook(s, map, change(k)), op, map)))}`}
-                {cost > 0 && ` (${t("playbook.cost", { n: cost })})`}
+                {cost > 0 && ` (${t("playbook.cost", { n: cost, pp: pp(-cost * F.FAMILIARITY_PP) })})`}
               </option>
             );
           })}
@@ -79,6 +87,18 @@ export default function Playbook({
         <div className="book-setups">
           {field(t("playbook.setupCt"), F.CT_SETUPS, b.ctSetup, (ctSetup) => ({ ctSetup }), { when: "CT" }, (v) => v.side.CT)}
           {field(t("playbook.setupTr"), F.TR_SETUPS, b.trSetup, (trSetup) => ({ trSetup }), { when: "TR" }, (v) => v.side.TR)}
+          {(["A", "B"] as const).map((site) => (
+            <label key={site}>
+              {t("playbook.owner", { site })}
+              <br />
+              <select value={b.ctAnchors[site] ?? ""} onChange={(e) => set(F.setMapPlaybook(s, map, { ctAnchors: ownersWith(b.ctAnchors, site, e.target.value) }))}>
+                {five.map((p) => {
+                  const cost = F.playbookChangeCost(b, { ...b, ctAnchors: ownersWith(b.ctAnchors, site, p.id) });
+                  return <option key={p.id} value={p.id}>{p.nick} · {td(ROLE[p.role])}{cost > 0 && ` (${t("playbook.cost", { n: cost, pp: pp(-cost * F.FAMILIARITY_PP) })})`}</option>;
+                })}
+              </select>
+            </label>
+          ))}
           {(["CT", "TR"] as const).map((side) => (
             <Fragment key={side}>
               {field(
@@ -89,6 +109,7 @@ export default function Playbook({
           ))}
           {field(t("tactics.antiEco"), F.ANTI_ECO_PROTOCOLS, b.antiEco, (antiEco) => ({ antiEco }), { when: "ANTI_ECO" }, (v) => v.antiEco)}
         </div>
+        <p className="fm-note">{t("playbook.ownerNote")}</p>
         {op && (
           <p className="fm-note">
             {answer

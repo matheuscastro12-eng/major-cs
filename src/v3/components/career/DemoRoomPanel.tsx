@@ -1,4 +1,5 @@
 import { useI18n, td } from "../../i18n";
+import { SEASON_WEEKS } from "../../data/tournaments";
 import * as F from "../../engine/career/fmCareer";
 import { decimal, mapName } from "./fmWeek";
 import RivalStudy from "./RivalStudy";
@@ -49,15 +50,18 @@ function OwnVices({ s, set, left }: Props & { left: number }) {
       </button>
       <div className="grid">
         {mine.map((v) => {
-          const fixed = s.demoRoom.corrected.includes(v.id);
+          const fixed = s.demoRoom.corrected.includes(v.id),
+            gain = F.fixGain(s, v),
+            map = v.mapId ? mapName(v.mapId) : "";
           return (
             <Vice key={v.id} v={v}>
               <button
-                disabled={fixed || !left}
+                disabled={fixed || !left || !gain}
                 onClick={() => set(F.correctOwnVice(s, v.id))}
               >
                 {fixed ? t("demo.corrigido") : left ? t("demo.corrigirUsa1Sessao") : t("demo.corrigirNaProximaSemana")}
               </button>
+              {!fixed && <small>{gain ? t(v.mapId ? "demo.fixMap" : "demo.fixAll", { gain, map, fatigue: F.FIX_FATIGUE }) : t("demo.fixFull", { map })}</small>}
             </Vice>
           );
         })}
@@ -133,6 +137,9 @@ function Comms({ s, set, focusId = "" }: Props & { focusId?: string }) {
                 <b>{l.speaker}:</b> {td(l.text)}
               </p>
             ))}
+            {c.status === "ABERTA" && (
+              <small>{t(c.tone === "TENSAO" ? "demo.prazoTensao" : "demo.prazoCalmo", { week: ((c.expiresAbsWeek - 1) % SEASON_WEEKS) + 1, by: signed(F.IGNORED_COMMS) })}</small>
+            )}
             {c.status === "ABERTA" ? (
               <div className="choices">
                 {c.choices.map((a) => (

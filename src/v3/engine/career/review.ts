@@ -4,13 +4,13 @@ import { imagineFacts, matchCauses, mergeTallies, tallyRounds } from '../matchCa
 import type { MatchCause } from '../matchCauses.ts';
 import { rivalLean } from './demo.ts';
 import { growPairs } from './depth/lockerRoom.ts';
-import { getMapPlaybook, setMapPlaybook } from './depth/playbook.ts';
-import { withDepth } from './depth/state.ts';
+import { bookAverage, bookValues, getMapPlaybook, setMapPlaybook } from './depth/playbook.ts';
+import { round1, withDepth } from './depth/state.ts';
 import { getWeeklySchedule } from './depth/staff.ts';
 import type { MapPlaybookChange, TrainingBlockKind, WeekBlocks } from './depth/types.ts';
 import { addNote, getDiary, MATCH_DAY, trainedDays } from './diary.ts';
 import { quickRounds } from './quickMatch.ts';
-import { absWeek, getUserClub, rngFor, startersOf, updateUserPlayers } from './shared.ts';
+import { absWeek, getUserClub, mean, rngFor, startersOf, updateUserPlayers } from './shared.ts';
 import type { FmCareerState, FmMapResult, FmMatchRecord, FmWorkAnswer, FmWorkPlan, FmWorkResult } from './types.ts';
 
 /** Bloco da agenda que ataca cada situação. */
@@ -18,10 +18,12 @@ export const TOPIC_BLOCK: Record<MatchTopic, TrainingBlockKind> = {
   RETAKE: 'RETAKE', POSTPLANT: 'RETAKE', EXECUTE: 'UTILITARIO', SITE_A: 'SCRIM', SITE_B: 'SCRIM', OPENING: 'AIM_DM', TRADES: 'SCRIM', ANTI_ECO: 'DEMO_REVIEW',
 };
 /** Parte do trabalho cheio que cada resposta entrega. A prancheta também muda onde o time joga, e a conversa mexe na moral. */
-const ANSWER_SHARE: Record<FmWorkAnswer, number> = { DRILL: 1, BOARD: 0.6, TALK: 0.5 };
+export const ANSWER_SHARE: Record<FmWorkAnswer, number> = { DRILL: 1, BOARD: 0.6, TALK: 0.5 };
 /** Terça e quinta, quando a semana inteira está livre. */
 const DRILL_DAYS = [1, 3];
 const TALK_MORALE = 6;
+/** Relação que a conversa dá às duplas titulares. */
+export const TALK_BOND = 2;
 /** Sem a situação voltar a aparecer, o plano caduca. */
 const PLAN_WEEKS = 6;
 /** Casos com o trabalho valendo para dar um veredito. Menos que isso soma com o próximo jogo. */
@@ -55,28 +57,49 @@ export function reviewPlayerId(state: FmCareerState): string {
   return lines.length ? lines.reduce((a, b) => (b.rating < a.rating ? b : a)).playerId : starters.reduce((a, b) => (b.morale < a.morale ? b : a)).id;
 }
 
-/** O que muda no livro daquele mapa para atacar o problema. null quando o livro já está assim. */
-export function boardFix(state: FmCareerState, topic: MatchTopic, mapId: MapId): MapPlaybookChange | null {
-  const book = getMapPlaybook(state, mapId);
-  const attack = (first: typeof book.trSetup, second: typeof book.trSetup): MapPlaybookChange => ({ trSetup: book.trSetup === first ? second : first });
-  switch (topic) {
-    case 'RETAKE': return book.ctSetup === 'RETAKE_HEAVY' ? null : { ctSetup: 'RETAKE_HEAVY' };
-    case 'SITE_A': case 'SITE_B': {
-      const [site, other] = topic === 'SITE_A' ? ['A', 'B'] as const : ['B', 'A'] as const;
-      const holder = startersOf(getUserClub(state)).find((p) => p.role === 'ANCHOR')?.id;
-      // Quem segura melhor vai para o bomb que caiu. Se já está lá, falta saber antes por onde eles vêm.
-      if (holder && book.ctAnchors[site] !== holder) {
-        const left = book.ctAnchors[other] === holder ? book.ctAnchors[site] : book.ctAnchors[other];
-        return { ctAnchors: { ...book.ctAnchors, [site]: holder, [other]: left }, ...(book.ctSetup === 'RETAKE_HEAVY' && { ctSetup: '2-1-2' as const }) };
-      }
-      return book.ctSetup === 'AGGRESSIVE_INFO' ? null : { ctSetup: 'AGGRESSIVE_INFO' };
-    }
-    case 'OPENING': return book.ctSetup === '1-3-1' ? null : { ctSetup: '1-3-1' };
-    case 'TRADES': return book.trSetup === 'FAST_EXEC' ? null : { trSetup: 'FAST_EXEC' };
-    case 'EXECUTE': return attack('SPLIT_MID', 'FAST_EXEC');
-    case 'POSTPLANT': return attack('DEFAULT_CONTROL', 'LURK_PRESSURE');
-    case 'ANTI_ECO': return { antiEco: book.antiEco === 'DISTANCIA' ? 'UTILITARIA_PESADA' : 'DISTANCIA' };
-  }
+/** O que a comissão pode mexer no livro para cada problema. */
+const BOARD_OPTIONS: Record<MatchTopic, MapPlaybookChange[]> = {
+  RETAKE: [{ ctSetup: 'RETAKE_HEAVY' }],
+  SITE_A: [{ ctSetup: '2-1-2' }, { ctSetup: 'AGGRESSIVE_INFO' }],
+  SITE_B: [{ ctSetup: '2-1-2' }, { ctSetup: 'AGGRESSIVE_INFO' }],
+  OPENING: [{ ctSetup: '1-3-1' }, { ctSetup: 'AGGRESSIVE_INFO' }],
+  TRADES: [{ trSetup: 'FAST_EXEC' }, { trSetup: 'SPLIT_MID' }],
+  EXECUTE: [{ trSetup: 'SPLIT_MID' }, { trSetup: 'FAST_EXEC' }],
+  POSTPLANT: [{ trSetup: 'DEFAULT_CONTROL' }, { trSetup: 'LURK_PRESSURE' }],
+  ANTI_ECO: [{ antiEco: 'DISTANCIA' }, { antiEco: 'UTILITARIA_PESADA' }, { antiEco: 'AGRESSIVO' }],
+};
+/** Clubes perto no ranking: são eles que vêm pela frente. */
+const FIELD_RANKS = 10;
+
+export interface BoardFix {
+  change: MapPlaybookChange;
+  /** Rounds em que a mudança vale. */
+  when: 'CT' | 'TR' | 'ANTI_ECO';
+  /** Pontos a mais nesses rounds já no próximo jogo, com a familiaridade que a mudança custa. */
+  pp: number;
+  /** Familiaridade perdida no mapa. */
+  cost: number;
+}
+
+/** A mudança no livro daquele mapa que mais rende contra o problema. null quando mudar só atrapalha o próximo jogo. */
+export function boardFix(state: FmCareerState, topic: MatchTopic, mapId: MapId): BoardFix | null {
+  const { vrsRank } = getUserClub(state);
+  const [change] = BOARD_OPTIONS[topic];
+  const when = change.ctSetup ? 'CT' : change.trSetup ? 'TR' : 'ANTI_ECO';
+  // Contra eco o melhor protocolo depende de quem ataca do outro lado. O resto do livro só depende de nós.
+  const field = state.clubs.filter((c) => c.id !== state.userClubId && Math.abs(c.vrsRank - vrsRank) <= FIELD_RANKS).slice(0, when === 'ANTI_ECO' ? undefined : 1);
+  const read = (s: FmCareerState) => {
+    const values = field.map((c) => bookValues(s, c, mapId));
+    return { part: mean(values.map((v) => (when === 'ANTI_ECO' ? v.antiEco : v.side[when]))), whole: mean(values.map(bookAverage)) };
+  };
+  const now = read(state);
+  const [best] = BOARD_OPTIONS[topic].flatMap((option) => {
+    const next = setMapPlaybook(state, mapId, option);
+    if (next === state) return [];
+    const then = read(next);
+    return [{ change: option, when, pp: round1(then.part - now.part), cost: getMapPlaybook(state, mapId).familiarity - getMapPlaybook(next, mapId).familiarity, whole: then.whole - now.whole } as const];
+  }).sort((a, b) => b.whole - a.whole);
+  return best && best.pp > 0 && best.whole > 0 ? { change: best.change, when, pp: best.pp, cost: Math.round(best.cost) } : null;
 }
 
 /** Dias da agenda que o treino do assunto ocupa: os próximos dois livres, ou terça e quinta da semana que vem. */
@@ -110,13 +133,13 @@ export function openWorkPlan(input: FmCareerState, topic: MatchTopic, answer: Fm
   const plan: FmWorkPlan = { topic, answer, before, opponentId: last.opponentId, mapId: last.mapId, openedAbsWeek: absWeek(state) };
   if (answer === 'BOARD') {
     const fix = boardFix(state, topic, last.mapId);
-    const next = fix ? setMapPlaybook(state, last.mapId, fix) : state;
+    const next = fix ? setMapPlaybook(state, last.mapId, fix.change) : state;
     return next === state ? input : { ...next, workPlan: plan };
   }
   if (answer === 'TALK') {
     const playerId = reviewPlayerId(state);
     const talked = updateUserPlayers(state, (p) => (p.id === playerId ? { ...p, morale: Math.min(100, p.morale + TALK_MORALE) } : p));
-    return { ...growPairs(talked, startersOf(getUserClub(talked)).map((p) => p.id), 2), workPlan: { ...plan, playerId } };
+    return { ...growPairs(talked, startersOf(getUserClub(talked)).map((p) => p.id), TALK_BOND), workPlan: { ...plan, playerId } };
   }
   const now = getWeeklySchedule(state);
   const days = drillDays(state);

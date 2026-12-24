@@ -214,7 +214,7 @@ describe('a folga combinada', () => {
     for (const [kind, choice] of [['CRISE', 'FOLGA'], ['CORPO', 'DOSA']] as const) {
       const s = at(kind, day);
       const { deeds } = F.storyOptions(s, ask(s)).find((o) => o.id === choice)!.choice;
-      expect(deeds.filter((d) => d.do === 'REST')).toEqual(days ? [{ do: 'REST', days }] : []);
+      expect(deeds.filter((d) => d.do === 'REST')).toEqual([{ do: 'REST', days }]);
       expect(rested(F.answerInboxMessage(s, ask(s).id, choice))).toBe(days);
     }
   });

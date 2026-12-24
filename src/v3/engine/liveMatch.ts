@@ -5,7 +5,7 @@ import { findPlan, MAP_LANES, MAP_TACTICAL_PLANS, MAP_UNIT_POSITIONS } from '../
 import { LANE_METRES } from '../data/laneLengths.ts';
 import { OPPONENT_LINEUPS } from '../data/initialState.ts';
 import type {
-  BuyType, CallDuty, CallRecord, CareerState, CircuitStage, ClubInfo, CoachChoice, CoachState, CoachTimeoutSpeech, EmotionalState, HighlightKind, LiveComm, LiveMatchState,
+  BuyType, CallDuty, CallRecord, CareerState, CircuitStage, ClubInfo, CoachChoice, CoachState, CoachTimeoutSpeech, EmotionalState, HighlightKind, LethalNade, LiveComm, LiveMatchState,
   LiveContact, LiveQuickCall, LiveUnit, MapId, MapMeta, PlayerAttributes, PlayerRole, PlayStyleId, PrepCard, RoundEndReason, RoundOrders, Side, TacticalPlan, TeamBoard, TeamworkBonus,
   TrSetup, UnitMatchStats, UtilityId, VenueContext, WeaponId,
 } from '../types.ts';
@@ -312,7 +312,7 @@ const matchClock = (m: LiveMatchState) => formatClock(m.c4State === 'planted' ? 
 /** Escolhe uma frase sem gastar o rng da partida: narração não muda resultado. */
 function say(m: LiveMatchState, speaker: LiveComm['speaker'], lines: string[]): void {
   const text = lines[hashSeed(`${m.id}-${m.round}-${m.commSeq}`) % lines.length];
-  m.liveComms.unshift({ id: `${m.id}-c${m.commSeq++}`, round: m.round, clock: matchClock(m), speaker, text });
+  m.liveComms.unshift({ id: `${m.id}-c${m.commSeq++}`, round: m.round, clock: matchClock(m), at: m.roundElapsedSec, speaker, text });
   m.liveComms.length = Math.min(m.liveComms.length, MAX_COMMS);
 }
 
@@ -321,8 +321,8 @@ function crowd(m: LiveMatchState, lines: string[]): void {
   if (m.venueContext && m.venueContext.crowdSize >= 1000) say(m, 'TORCIDA', lines);
 }
 
-const callout = (mapId: MapId, landmark: string) =>
-  MAP_UNIT_POSITIONS[mapId].calloutLabels.find(([name]) => name === landmark)?.[1].toLowerCase() ?? 'bomb';
+/** O nome da posição como está escrito no radar. */
+const callout = (mapId: MapId, landmark: string) => MAP_UNIT_POSITIONS[mapId].calloutLabels.find(([name]) => name === landmark)?.[1] ?? 'BOMB';
 
 // ─── Psicologia ──────────────────────────────────────────────────────────────
 
@@ -1680,9 +1680,14 @@ function announcePistol(m: LiveMatchState): void {
   if (isPistolRound(m.round)) crowd(m, [`${m.venueContext?.crowdSize.toLocaleString('pt-BR')} pessoas fazem a contagem do pistol.`]);
 }
 
-/** Última fala do IGL ou da torcida neste round. Fala de round passado não volta para a legenda. */
-export const currentComm = (m: LiveMatchState): LiveComm | undefined =>
-  m.liveComms.find((c) => c.speaker !== 'CASTER' && c.round === m.round);
+/** Quanto tempo uma fala fica na legenda, em segundos de round. */
+const COMM_SEC = 9;
+
+/** Última fala do IGL ou da torcida neste round, enquanto é notícia. Fala de round passado não volta para a legenda. */
+export const currentComm = (m: LiveMatchState): LiveComm | undefined => {
+  const last = m.liveComms.find((c) => c.speaker !== 'CASTER' && c.round === m.round);
+  return last?.at !== undefined && m.roundElapsedSec - last.at <= COMM_SEC ? last : undefined;
+};
 
 function announceMapPoint(m: LiveMatchState): void {
   const [user, opponent] = [getUserScore(m), getOpponentScore(m)];
@@ -1851,8 +1856,9 @@ function crossesSmoke(m: LiveMatchState, a: Position, b: Position, meta: MapMeta
   });
 }
 
-/** O que a engine viu num abate: quem ajudou, e se foi com flash. */
-interface KillFacts { assist: LiveUnit | null; flash: boolean }
+/** O que a engine viu num abate: quem ajudou, se foi com flash, e a granada que matou. */
+interface KillFacts { assist: LiveUnit | null; flash: boolean; nade?: LethalNade }
+const NADE_REWARD = 300;
 
 function kill(
   m: LiveMatchState, killer: LiveUnit, victim: LiveUnit, headshot: boolean, throughSmoke: boolean, rng: Rng, facts?: KillFacts,
@@ -1862,10 +1868,11 @@ function kill(
   victim.deaths++;
   victim.route = [];
   killer.kills++;
-  pay(killer, WEAPONS[killer.weapon].killReward);
+  const nade = facts?.nade;
+  pay(killer, nade ? NADE_REWARD : WEAPONS[killer.weapon].killReward);
   const helpers = alive(m, killer.side).filter((u) => u !== killer);
   let assistId: string | null = null;
-  if (killer.weapon === 'AWP') killer.stats.awpKills = (killer.stats.awpKills ?? 0) + 1;
+  if (killer.weapon === 'AWP' && !nade) killer.stats.awpKills = (killer.stats.awpKills ?? 0) + 1;
   const assistRoll = helpers.length && !facts ? rng() : 1;
   if (facts?.assist) {
     facts.assist.assists++;
@@ -1883,7 +1890,7 @@ function kill(
     round: m.round,
     clock: matchClock(m),
     killer: killer.nick, killerSide: killer.side, victim: victim.nick, victimSide: victim.side,
-    weapon: killer.weapon, headshot, throughSmoke,
+    weapon: killer.weapon, ...(nade && { nade }), headshot, throughSmoke,
     wallbang: !facts && WEAPONS[killer.weapon].power > 0.8 && rng() < 0.05,
   });
   m.killFeed.length = Math.min(m.killFeed.length, 30);
@@ -2138,7 +2145,7 @@ function sharpness(m: LiveMatchState, unit: LiveUnit, foe: LiveUnit | null): num
 function runEngine(m: LiveMatchState, meta: MapMeta, waiting: LiveUnit[], rng: Rng): void {
   const hooks: MatchHooks = {
     sharpness: (unit, foe) => sharpness(m, unit, foe),
-    kill: (killer, victim, headshot, smoke, assist, flash) => kill(m, killer, victim, headshot, smoke, rng, { assist, flash }),
+    kill: (killer, victim, headshot, smoke, assist, flash, nade) => kill(m, killer, victim, headshot, smoke, rng, { assist, flash, nade }),
     bold: (unit) => opensAngles(m, unit),
     pickup: () => { if (m.roundPhase === 'execute' && !isSaving(m, 'TR')) sendCarrierToSite(m); },
   };
@@ -2273,9 +2280,11 @@ function updateObjective(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng)
       `${carrier.nick} planta no ${m.c4Site}. Agora é a retomada.`,
     ]);
     const spot = callout(m.mapId, nodeOf(alive(m, 'TR').find((u) => u !== carrier) ?? carrier));
-    say(m, 'IGL', isUserUnit(m, carrier)
-      ? [`Plantou! Crossfire no ${m.c4Site}, ninguém entrega o corpo.`, `Bomba no chão. Olho em: ${spot}.`]
-      : [`Bomba no ${m.c4Site}. Junta para retomar, guarda as flashes.`, 'Espera os cinco. Ninguém entra sozinho.']);
+    // Quem sobrou sozinho não tem com quem cruzar nem quem esperar. O último pode ter caído neste mesmo passo: aí ninguém fala.
+    const [last, ...rest] = alive(m, m.userSide);
+    if (last) say(m, 'IGL', isUserUnit(m, carrier)
+      ? rest.length ? [`Plantou! Crossfire no ${m.c4Site}, ninguém entrega o corpo.`, `Bomba no chão. Olho em: ${spot}.`] : ['Plantou! Fica vivo e deixa eles virem.']
+      : rest.length ? [`Bomba no ${m.c4Site}. Junta para retomar, guarda as flashes.`, 'Espera todo mundo chegar. Ninguém entra sozinho.'] : [`Só você, ${last.nick}. Escolhe a hora e confia no som.`]);
     return;
   }
   if (m.c4State !== 'planted' || !m.c4Site) return;

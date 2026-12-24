@@ -3,10 +3,12 @@ import { MAP_IDS } from '../../../data/maps.ts';
 import type { RealClub } from '../../../data/realTeams.ts';
 import type { MapId, PlayerRole, Side } from '../../../types.ts';
 import { clamp, decimalText, mapDisplayName } from '../../career.ts';
+import { averagePp } from '../../prep.ts';
 import { lightestZone, readHeatmap, usualDefense } from '../demo.ts';
 import { analyzeDemo, demoSessionsLeft, getHiddenVices, getRevealedVices, spendDemoSession } from '../depthMechanics.ts';
 import { stampPrep } from '../diary.ts';
-import { absWeek, getUserClub, lowerFirst, pushNews, startersOf } from '../shared.ts';
+import { chosenAnswer } from '../prepCards.ts';
+import { absWeek, getUserClub, pushNews, startersOf } from '../shared.ts';
 import type { FmCareerState, MapZone, OpponentHeatmap } from '../types.ts';
 import { getStaffAttributes } from './staff.ts';
 import { getDepth, pct, round1, withDepth } from './state.ts';
@@ -47,12 +49,20 @@ function defaultPlaybook(state: FmCareerState, mapId: MapId): MapPlaybook {
   };
 }
 
-/** Livro do mapa. Âncora que não é mais titular fica vaga. */
+/** Quem herda um bomb: a âncora primeiro, e quem abre o round por último. */
+const HEIRS: PlayerRole[] = ['ANCHOR', 'LURKER', 'IGL', 'AWP', 'ENTRY'];
+
+/** Livro do mapa. O bomb de quem não é mais titular fica com quem entrou: sempre há um dono, e nunca o mesmo nos dois. */
 export function getMapPlaybook(state: FmCareerState, mapId: MapId): MapPlaybook {
   const book = getDepth(state).playbooks[mapId] ?? defaultPlaybook(state, mapId);
-  const starters = new Set(startersOf(getUserClub(state)).map((p) => p.id));
-  const keep = (id: string | null) => (id && starters.has(id) ? id : null);
-  return { ...book, ctAnchors: { A: keep(book.ctAnchors.A), B: keep(book.ctAnchors.B) } };
+  const starters = startersOf(getUserClub(state));
+  const keep = (id: string | null) => (id && starters.some((p) => p.id === id) ? id : null);
+  let A = keep(book.ctAnchors.A);
+  let B = keep(book.ctAnchors.B);
+  const heir = (taken: string | null) => [...starters].filter((p) => p.id !== taken).sort((a, b) => HEIRS.indexOf(a.role) - HEIRS.indexOf(b.role))[0]?.id ?? null;
+  A ??= heir(B);
+  B ??= heir(A);
+  return { ...book, ctAnchors: { A, B } };
 }
 export const getPlaybooks = (state: FmCareerState): MapPlaybook[] => MAP_IDS.map((id) => getMapPlaybook(state, id));
 
@@ -159,7 +169,8 @@ export function studyRival(state: FmCareerState): FmCareerState {
   const plan: AntiStratPlan = { ...readOpponent(read, opponent, mapId), id: `anti-${read.nextSerial}`, preparedAbsWeek: absWeek(read), status: 'ATIVO' };
   const old = getDepth(read).antiStratPlans.map((p) => (p.status === 'ATIVO' ? { ...p, status: 'EXPIRADO' as const } : p));
   const next = withDepth({ ...read, nextSerial: read.nextSerial + 1 }, { antiStratPlans: [plan, ...old].slice(0, 12) });
-  return pushNews(next, { category: 'Equipe', title: `Plano contra ${opponent.name}: ${lowerFirst(plan.label)}`, body: `${mapDisplayName(mapId)}. ${plan.description}` });
+  const answer = chosenAnswer(next, opponent, mapId);
+  return pushNews(next, { category: 'Equipe', title: `Resposta ensaiada contra ${opponent.name}: ${answer?.label ?? plan.label}`, body: `${mapDisplayName(mapId)}. ${answer?.text ?? plan.description}` });
 }
 
 /** Fecha o plano ativo: gasto na partida contra o rival, vencido se a semana passou. */
@@ -172,7 +183,7 @@ export function closeAntiStrat(state: FmCareerState, status: 'CONSUMIDO' | 'EXPI
 // ─── Na partida ──────────────────────────────────────────────────────────────
 
 /** Cada ponto de familiaridade com o mapa, em pontos por round. Em 50 o livro não ajuda nem atrapalha. */
-const FAMILIARITY_PP = 0.05;
+export const FAMILIARITY_PP = 0.05;
 
 /** Esquema com o jogador certo na função rende mais; sem ninguém na função, ou com bomb sem dono, rende menos. */
 function setupFit(state: FmCareerState, mapId: MapId): Record<Side, number> {
@@ -188,6 +199,10 @@ function setupFit(state: FmCareerState, mapId: MapId): Record<Side, number> {
 }
 
 export interface BookValues { side: Record<Side, number>; pistol: Record<Side, number>; antiEco: number }
+
+/** O livro inteiro na média do mapa, em pontos por round: cada parte pesa pelos rounds em que vale. */
+export const bookAverage = ({ side, pistol, antiEco }: BookValues): number => averagePp({ pp: side.CT, when: 'CT' }) + averagePp({ pp: side.TR, when: 'TR' })
+  + averagePp({ pp: pistol.CT, when: 'PISTOL', side: 'CT' }) + averagePp({ pp: pistol.TR, when: 'PISTOL', side: 'TR' }) + averagePp({ pp: antiEco, when: 'ANTI_ECO' });
 
 /** Quanto o livro rende contra este adversário neste mapa, em pontos nos rounds em que cada parte dele vale. */
 export function bookValues(state: FmCareerState, opponent: RealClub, mapId: MapId): BookValues {

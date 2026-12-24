@@ -236,8 +236,9 @@ function Game() {
       const done = U.finishUtMatch(u, m);
       go(utHome(m.id), () => {
         ut(done.state);
-        utDone(done.record ? { before: u, result: done } : null);
-        record({ ...result, mode: "UT_SQUAD_BATTLE", utDivision: done.state.division });
+        utDone({ before: u, result: done });
+        if (done.record && !done.practice)
+          record({ ...result, mode: "UT_SQUAD_BATTLE", utDivision: done.state.division });
       });
     }
   }

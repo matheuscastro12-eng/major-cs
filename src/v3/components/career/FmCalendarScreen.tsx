@@ -1,18 +1,28 @@
 import { useI18n, td } from "../../i18n";
 import { useState } from "react";
 import * as F from "../../engine/career/fmCareer";
-import {
-  getActiveTournamentForWeek,
-  getCalendarWeek,
-  getEligibleTournamentsForClub,
-  SEASON_CALENDAR,
-  VENUE_THEMES,
-} from "../../data/tournaments";
+import { getActiveTournamentForWeek, getCalendarWeek, SEASON_CALENDAR, VENUE_THEMES } from "../../data/tournaments";
+import type { Tournament } from "../../data/tournaments";
 import { fmHref } from "./fmRoutes";
 import { mapName } from "./fmWeek";
 import { placeText } from "./fmText";
 import EventPath from "./EventPath";
 import { Logo } from "../PlayerJerseyPortrait";
+
+/** Por que o clube entra ou não num evento que ainda vai abrir. */
+function useEntryText(s: F.FmCareerState) {
+  const { t } = useI18n();
+  return (event: Tournament, likely: boolean): string => {
+    const bar = F.entryBar(s, event);
+    if (bar) return bar.why === "REGION" ? t("entry.region") : bar.why === "CUT" ? t("entry.cut") : bar.why === "ABOVE" ? t("entry.above", { rank: bar.rank }) : t("entry.rank", { rank: bar.rank, points: bar.points });
+    if (event.kind === "MAJOR" && s.majorSpot === event.majorCycle) return t("entry.spot");
+    if (event.opensAt || event.majorStage === "LEGENDS") return t("calendar.secondWeek");
+    return t(likely ? "entry.likely" : "entry.other");
+  };
+}
+
+/** Nomes que cabem na linha: os maiores primeiro, e quantos ficam de fora. */
+const doorEvents = (names: string[]) => names.slice(0, 3).map((n) => td(n)).join(", ") + (names.length > 3 ? ` +${names.length - 3}` : "");
 
 /** Agenda da temporada. Consultar outra semana nunca avança o relógio. */
 export default function FmCalendarScreen({
@@ -28,18 +38,11 @@ export default function FmCalendarScreen({
       ? focusWeek
       : s.week,
   );
-  const club = F.getUserClub(s),
+  const entryText = useEntryText(s),
     cal = getCalendarWeek(week),
     pause = cal.tournaments.some((event) => event.kind === "PAUSA"),
-    eligible = pause
-      ? []
-      : getEligibleTournamentsForClub(
-          club.tier,
-          club.vrsRank,
-          week,
-          s.careerMode === "BRASIL_MAJOR",
-          club.region,
-        ),
+    likely = F.likelyEvent(s, week),
+    door = F.nextDoor(s),
     played = s.matchHistory.filter(
       (m) => m.season === s.season && m.week === week,
     ),
@@ -58,6 +61,7 @@ export default function FmCalendarScreen({
     <div className="fm-calendar">
       <h1>{t("career.calendario")}</h1>
       <p className="fm-lede">{t("calendar.temporadaSemanaDeSemanasFuturasSao", { season: s.season, week: s.week, count: SEASON_CALENDAR.length })}</p>
+      {door && <p className="fm-lede">{t("entry.door", { rank: door.rank, points: door.points, events: doorEvents(door.events) })}</p>}
       <div className="fm-weeks" role="group" aria-label={t("calendar.semanasDaTemporada")}>
         {SEASON_CALENDAR.map((w) => {
           const res = s.matchHistory.find(
@@ -109,7 +113,7 @@ export default function FmCalendarScreen({
             {cal.tournaments.map((event) => {
               const second = !!event.opensAt || event.majorStage === "LEGENDS",
                 mine = played.some((m) => m.tournamentId === event.id) || (when === "atual" && active?.id === event.id),
-                ok = when === "futuro" ? eligible.some((e) => e.id === event.id) : mine,
+                ok = when === "futuro" ? F.entryBar(s, event) === null : mine,
                 id = F.competitionIdOf(s.season, event),
                 // Semana de playoffs de um evento em que o clube já caiu.
                 out = !mine && second && when !== "futuro" && F.getCompetitionView(s, id)?.status === "ELIMINATED",
@@ -121,9 +125,7 @@ export default function FmCalendarScreen({
                   <span>
                     {mine ? <b>{t("fm.bracket.campaign")}</b>
                       : out ? t("fm.status.eliminated")
-                      : when !== "futuro" ? ""
-                      : !ok ? t("calendar.foraDoAlcancePeloVrs")
-                      : t(second ? "calendar.secondWeek" : "calendar.previsaoElegivel")}
+                      : when === "futuro" ? entryText(event, likely?.id === event.id) : ""}
                   </span>
                 </li>
               );

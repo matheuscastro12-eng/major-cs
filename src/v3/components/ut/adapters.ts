@@ -63,9 +63,7 @@ export const swissProfileMatch = (
 export const num = (n: number) => formatNumber(n, { maximumFractionDigits: 1 });
 export const signed = (n: number) => (n > 0 ? "+" : "") + num(n);
 export const pct = (p: number) =>
-  (p * 100).toLocaleString("pt-BR", {
-    maximumFractionDigits: p < 0.01 ? 2 : 1,
-  }) + "%";
+  formatNumber(p * 100, { maximumFractionDigits: p < 0.01 ? 2 : 1 }) + "%";
 export const mapName = (id: string) =>
   ACTIVE_DUTY_MAPS.find((m) => m.id === id)?.displayName ?? id;
 export const ROLES = ["IGL", "AWP", "ENTRY", "LURKER", "ANCHOR"] as const;
@@ -91,5 +89,8 @@ export function utHome(matchId: string): string {
   if (mode === "wm" || mode === "draft") return "#ut/competitivo";
   if (mode === "fsb") return "#ut/passe";
   if (mode === "rv") return "#ut/online";
+  if (mode === "tsw" || mode === "mpo") return "#ut/suico";
+  if (mode === "tre") return "#ut/arena";
+  if (mode === "mesa") return "#ut/arena/mesas";
   return matchId.includes("-totw-") ? "#ut/totw" : "#ut/online/battles";
 }

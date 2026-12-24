@@ -128,7 +128,7 @@ export function TacticalRadar({
       ...p,
       half: 12 * u,
     })),
-    names = info.calloutLabels.flatMap(([id, text]) => {
+    names = info.calloutLabels.flatMap(([id, label]) => {
       if (
         id === info.siteA ||
         id === info.siteB ||
@@ -138,7 +138,8 @@ export function TacticalRadar({
         return [];
       const p = pt(map, id);
       if (!p) return [];
-      const half = (text.length * 3.6 + 4) * u,
+      const text = td(label),
+        half = (text.length * 3.6 + 4) * u,
         at = [26, -22, 40, -36]
           .map((dy) => ({ x: p.x, y: p.y + dy * u }))
           .find((q) =>
@@ -251,7 +252,7 @@ export function TacticalRadar({
           strokeWidth={3 * u}
           textAnchor="middle"
         >
-          {td(c.text)}
+          {c.text}
         </text>
       ))}
       {routes &&

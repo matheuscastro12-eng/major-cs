@@ -2,7 +2,7 @@
 // ELO. Quem escolhe o adversário é a mesa, calibrado pelo quinteto, e a casa retém uma parte do pote.
 import { makeRng, shuffle } from '../../../engine/rng.ts';
 import { MAP_IDS } from '../../data/maps.ts';
-import type { MapId, MapMeta } from '../../types.ts';
+import type { LiveMatchState, MapId, MapMeta } from '../../types.ts';
 import { clamp, hashSeed } from '../career.ts';
 import { ARENA_START_ELO, communityOpponents, faceitLevel, playerLines } from './arena.ts';
 import type { ArenaPlayerLine, ArenaRankingRow } from './arena.ts';
@@ -11,8 +11,8 @@ import { averageOverall, squadProblem } from './cards.ts';
 import { computeLineupChemistry } from './chemistry.ts';
 import { chemistryContext, getActiveSquad } from './club.ts';
 import { computeHltvPostMatchSummary } from '../liveMatch.ts';
-import { buildUtMatch, runUtMatch, settleUtMatch } from './matchFlow.ts';
-import type { UtRival } from './matchFlow.ts';
+import { buildUtMatch, refuseMatch, runUtMatch, settleUtMatch } from './matchFlow.ts';
+import type { UtMatchResult, UtRival } from './matchFlow.ts';
 import { describeReward, grantReward } from './rewards.ts';
 import type { UtReward } from './rewards.ts';
 import { seasonOf } from './seasonPass.ts';
@@ -100,31 +100,36 @@ export function arenaTableRival(state: UtState, tableId: ArenaTableId, now = Dat
 
 export type ArenaTableResult = UtResult<{ record: UtMatchRecord | null; players: ArenaPlayerLine[] }>;
 
-/** Joga até o fim e acerta a aposta. meta é o do mapa que sobrou no veto. */
-export function playArenaTable(state: UtState, tableId: ArenaTableId, userBans: MapId[], meta: MapMeta, now = Date.now()): ArenaTableResult {
-  const refuse = (message: string): ArenaTableResult => ({ state, ok: false, message, record: null, players: [] });
+const matchPrefix = (state: UtState, tableId: ArenaTableId) => `mesa-${state.seed}-${tableId}-`;
+
+/** A partida da mesa, no mapa que sobrou no veto, ou o motivo de não dar para apostar. */
+function seatedMatch(state: UtState, tableId: ArenaTableId, userBans: MapId[], now: number): { table: ArenaTable; match: LiveMatchState } | string {
   const table = ARENA_TABLES.find((t) => t.id === tableId);
-  if (!table) return refuse('Mesa desconhecida.');
-  if (state.liveMatch) return refuse('Termine a partida em andamento antes.');
+  if (!table) return 'Mesa desconhecida.';
+  if (state.liveMatch) return 'Termine a partida em andamento antes.';
   const squad = getActiveSquad(state);
-  if (squadProblem(squad)) return refuse('Complete o quinteto, com um jogador por função.');
-  if (state.utCoins < table.stake) return refuse(`Faltam ${(table.stake - state.utCoins).toLocaleString('pt-BR')} moedas para a aposta.`);
+  if (squadProblem(squad)) return 'Complete o quinteto, com um jogador por função.';
+  if (state.utCoins < table.stake) return `Faltam ${(table.stake - state.utCoins).toLocaleString('pt-BR')} moedas para a aposta.`;
   const { mapId } = arenaVeto(state, userBans);
-  if (!mapId) return refuse('Termine o veto antes de apostar.');
-  if (meta.map !== mapId) return refuse(`Esta mesa é em ${mapId}.`);
+  if (!mapId) return 'Termine o veto antes de apostar.';
   const season = getArenaTables(state, now);
-  const match = buildUtMatch({
-    id: `mesa-${state.seed}-${tableId}-${season.seasonId}-${gameNumber(season)}`, mapId, stageLabel: `ARENA • ${table.name.toUpperCase()}`, squad,
-    context: chemistryContext(state), rival: arenaTableRival(state, tableId, now), elo: state.elo, now,
-  })!;
-  const played = runUtMatch(match, meta);
+  return {
+    table, match: buildUtMatch({
+      id: `${matchPrefix(state, tableId)}${season.seasonId}-${gameNumber(season)}`, mapId, stageLabel: `ARENA • ${table.name.toUpperCase()}`, squad,
+      context: chemistryContext(state), rival: arenaTableRival(state, tableId, now), elo: state.elo, now,
+    })!,
+  };
+}
+
+function settleTable(state: UtState, table: ArenaTable, played: LiveMatchState, now: number): UtMatchResult & { record: UtMatchRecord } {
+  const season = getArenaTables(state, now);
   const won = played.winner === 'USER';
   const coins = won ? table.payout - table.stake : -table.stake;
   // A mesa vale moeda, não divisão: zero ponto de Rivals.
   const settled = settleUtMatch(state, played, 'ARENA', { coins, points: 0 }, now);
   const streak = won ? season.streak + 1 : 0;
   return {
-    ok: true, record: settled.record, players: playerLines(computeHltvPostMatchSummary(played)),
+    ...settled,
     message: `${won ? 'Vitória' : 'Derrota'} na ${table.name}, ${settled.record.scoreUser} a ${settled.record.scoreOpponent}: ${coins > 0 ? '+' : ''}${coins.toLocaleString('pt-BR')} moedas.`,
     state: {
       ...settled.state, arenaTables: {
@@ -134,13 +139,37 @@ export function playArenaTable(state: UtState, tableId: ArenaTableId, userBans: 
   };
 }
 
+/** Joga até o fim e acerta a aposta. meta é o do mapa que sobrou no veto. */
+export function playArenaTable(state: UtState, tableId: ArenaTableId, userBans: MapId[], meta: MapMeta, now = Date.now()): ArenaTableResult {
+  const refuse = (message: string): ArenaTableResult => ({ state, ok: false, message, record: null, players: [] });
+  const seat = seatedMatch(state, tableId, userBans, now);
+  if (typeof seat === 'string') return refuse(seat);
+  if (meta.map !== seat.match.mapId) return refuse(`Esta mesa é em ${seat.match.mapId}.`);
+  const played = runUtMatch(seat.match, meta);
+  return { ...settleTable(state, seat.table, played, now), players: playerLines(computeHltvPostMatchSummary(played)) };
+}
+
+/** Senta à mesa para jogar no 3D. A aposta sai do caixa agora: com a partida aberta, ela não pode ser gasta em outra coisa. */
+export function openArenaTable(state: UtState, tableId: ArenaTableId, userBans: MapId[], now = Date.now()): UtResult {
+  const seat = seatedMatch(state, tableId, userBans, now);
+  if (typeof seat === 'string') return { state, ok: false, message: seat };
+  return { state: { ...state, utCoins: state.utCoins - seat.table.stake, liveMatch: seat.match }, ok: true, message: '' };
+}
+
+export function finishArenaTable(state: UtState, match: LiveMatchState, now = Date.now()): UtMatchResult {
+  const table = ARENA_TABLES.find((t) => match.id.startsWith(matchPrefix(state, t.id)));
+  if (!table || !match.finished) return refuseMatch(state, 'Esta partida não é de uma mesa.');
+  return settleTable({ ...state, utCoins: state.utCoins + table.stake }, table, match, now);
+}
+
 export function claimArenaTableReward(state: UtState, wins: number, now = Date.now()): UtResult<{ cards: UtCard[] }> {
   const refuse = (message: string) => ({ state, ok: false, message, cards: [] });
   const season = getArenaTables(state, now);
   const tier = ARENA_TABLE_REWARDS.find((r) => r.wins === wins);
   if (!tier) return refuse('Marco desconhecido.');
   if (season.claimed.includes(wins)) return refuse('Marco já resgatado.');
-  if (season.wins < wins) return refuse(`Faltam ${wins - season.wins} vitórias em mesa.`);
+  const short = wins - season.wins;
+  if (short > 0) return refuse(short === 1 ? 'Falta 1 vitória em mesa.' : `Faltam ${short} vitórias em mesa.`);
   const granted = grantReward({ ...state, arenaTables: { ...season, claimed: [...season.claimed, wins] } }, tier.reward, `mesa-${season.seasonId}-${wins}`, now);
   return { ...granted, ok: true, message: `${wins} vitórias em mesa: ${describeReward(tier.reward)}.` };
 }

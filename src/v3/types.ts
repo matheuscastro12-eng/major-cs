@@ -103,6 +103,7 @@ export type WeaponId =
   | 'Galil'
   | 'SSG 08';
 export type UtilityId = 'smoke' | 'flash' | 'molotov' | 'he';
+export type LethalNade = Extract<UtilityId, 'molotov' | 'he'>;
 export type Side = 'TR' | 'CT';
 export type FormResult = 'V' | 'D';
 
@@ -231,7 +232,10 @@ export interface KillFeedEvent {
   killerSide: Side;
   victim: string;
   victimSide: Side;
+  /** A arma na mão de quem matou. */
   weapon: WeaponId;
+  /** Quando quem matou foi a granada, e não a arma. */
+  nade?: LethalNade;
   headshot: boolean;
   wallbang: boolean;
   throughSmoke: boolean;
@@ -422,7 +426,10 @@ export interface VenueContext {
 export interface LiveComm {
   id: string;
   round: number;
+  /** O relógio da tela quando a fala saiu. Ele recomeça no plant: para medir idade, use `at`. */
   clock: string;
+  /** Segundos desde o começo do round. Fala de save antigo não tem. */
+  at?: number;
   speaker: 'CASTER' | 'IGL' | 'TORCIDA';
   text: string;
 }

@@ -176,7 +176,7 @@ export interface SoloLifeEvent {
 
 /** Medidores que a tela mostra. ATRIBUTO usa `at`; OFERTA_* são os números da proposta, não os do jogador. */
 export type SoloGauge =
-  | 'ATRIBUTO' | 'OVR' | 'DINHEIRO' | 'SALARIO' | 'XP' | 'MORAL' | 'COACH' | 'QUIMICA' | 'HYPE' | 'SEGUIDORES' | 'ELO' | 'RANKING' | 'FADIGA'
+  | 'ATRIBUTO' | 'OVR' | 'DINHEIRO' | 'SALARIO' | 'XP' | 'MORAL' | 'COACH' | 'QUIMICA' | 'HYPE' | 'SEGUIDORES' | 'ELO' | 'RANKING' | 'FADIGA' | 'PRESSAO'
   | 'OFERTA_SALARIO' | 'OFERTA_LUVAS';
 
 export interface SoloReceiptRow {
@@ -378,6 +378,8 @@ export interface HltvRaceEntry {
 }
 
 export interface HltvRaceView {
+  /** Antes do primeiro campeonato de elite da temporada valem os números de carreira. */
+  basis: 'TEMPORADA' | 'CARREIRA';
   top20: HltvRaceEntry[];
   user: HltvRaceEntry;
   /** Precisa de presença em campeonato oficial para entrar na lista. */

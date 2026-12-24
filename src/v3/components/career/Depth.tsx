@@ -43,25 +43,31 @@ export function Report({ s, set, p }: { p: RealPlayer } & Props) {
   const { t } = useI18n();
   const v = F.getScoutedPlayerView(s, p),
     scouts = F.getDepth(s).scouts,
-    mission = scouts.find((m) => m.playerId === p.id);
+    mission = scouts.find((m) => m.playerId === p.id),
+    // Na ordem em que o olheiro descobre.
+    traits = [
+      ["workEthic", t("depth.disciplina")],
+      ["tiltResilience", t("depth.tilt")],
+      ["lanClutch", "LAN"],
+      ["hiddenPotential", t("depth.teto")],
+    ] as const,
+    next = traits.find(([k]) => v.traits[k] === null);
   return (
     <div className="depth">
       <Meter label={t("depth.conhecimento")} value={v.knowledge} />
       <div className="dline">
-        {["LAN", t("depth.tilt"), t("depth.disciplina"), t("depth.teto")].map((n, i) => (
-          <small key={n}>
-            {n}{" "}
-            <b>
-              {[
-                v.traits.lanClutch,
-                v.traits.tiltResilience,
-                v.traits.workEthic,
-                v.traits.hiddenPotential,
-              ][i] ?? "?"}
-            </b>
+        {traits.map(([k, label]) => (
+          <small key={k}>
+            {label} <b>{v.traits[k] ?? "?"}</b>
           </small>
         ))}
       </div>
+      {next && (
+        <p className="fm-note">
+          {t("depth.tudoEm", { gain: F.weeklyScoutGain(s, "JOGADOR"), weeks: F.weeksToKnow(s, p) })}{" "}
+          {t("depth.proximoTraco", { trait: next[1], at: F.TRAIT_AT[next[0]] })}
+        </p>
+      )}
       <details>
         <summary>{t("depth.atributosOvrPot", { formatScoutedRange: F.formatScoutedRange(v.overall), formatScoutedRange2: F.formatScoutedRange(v.potential) })}</summary>
         <div className="dline">
@@ -106,7 +112,12 @@ export function ScoutingPanel({ s, set }: Props) {
       .sort(
         (a, b) =>
           F.getPlayerKnowledge(observed, b) - F.getPlayerKnowledge(observed, a),
-      );
+      ),
+    missionText = (m: (typeof scouts)[number]) => {
+      const p = all.find((x) => x.id === m.playerId);
+      if (m.circuit) return `${td(F.SCOUT_CIRCUITS[m.circuit].label)} · ${t("depth.nSem", { weeks: m.weeksLeft ?? 0 })}`;
+      return p && `${p.nick} · ${F.getPlayerKnowledge(observed, p)}% · ${t("depth.tudoEm", { gain: F.weeklyScoutGain(s, "JOGADOR"), weeks: F.weeksToKnow(s, p) })}`;
+    };
   return (
     <div className="depth">
       <h1>{t("career.olheiros")}</h1>
@@ -133,10 +144,10 @@ export function ScoutingPanel({ s, set }: Props) {
             onClick={() => set(F.startCircuitScouting(s, c))}
           >{t("depth.enviarSemK", { weeks: spec.weeks, costK: moneyK(spec.costK) })}</button>
         </div>
+        <p className="fm-note">{t("depth.circuitoTraz", { names: F.circuitSeen(s), gain: F.weeklyScoutGain(s, "CIRCUITO") })}</p>
         {scouts.map((m) => (
           <div className="drow" key={m.id}>
-            {m.circuit ? td(F.SCOUT_CIRCUITS[m.circuit].label) : all.find((p) => p.id === m.playerId)?.nick}{" "}
-            · {m.weeksLeft === null ? t("depth.ate100") : t("depth.nSem", { weeks: m.weeksLeft })}
+            {missionText(m)}
             <button onClick={() => set(F.cancelScout(s, m.id))}>{t("depth.cancelar")}</button>
           </div>
         ))}

@@ -9,6 +9,7 @@ import type { MapGraffiti } from "../../engine/render3d/cs2Effects";
 import type { ViewportHandle } from "../../engine/render3d/matchScene";
 import type { WeaponSticker } from "../../engine/render3d/stickers";
 import { MatchViewport3D } from "../MatchViewport3D";
+import { afterExit } from "../motion/afterExit";
 
 /** Um lance do Hall na cena 3D. onDone vem quando a fita acaba: o fragmovie passa ao próximo. */
 export default function ReplayTheater({
@@ -64,7 +65,7 @@ export default function ReplayTheater({
     }
   }
   return (
-    <dialog ref={sheet} className="theater" aria-label={t("replay.replay3d")} onClose={onClose}>
+    <dialog ref={sheet} className="theater" aria-label={t("replay.replay3d")} onClose={afterExit(onClose)}>
       <div className="row">
         <div>
           <small>{t("replay.contra", { tournamentName: td(play.tournamentName), scoreline: play.scoreline, tag: play.opponent.tag })}</small>

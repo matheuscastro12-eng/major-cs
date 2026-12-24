@@ -1,14 +1,5 @@
 // Núcleo sem React: um único estado de idioma para a v3 e para as telas antigas (src/state/i18n.tsx).
 import ptBR from "./locales/pt-BR";
-import ptPT from "./locales/pt-PT";
-import en from "./locales/en";
-import es from "./locales/es";
-import fr from "./locales/fr";
-import de from "./locales/de";
-import ru from "./locales/ru";
-import zhCN from "./locales/zh-CN";
-import ja from "./locales/ja";
-import kk from "./locales/kk";
 import { DEFAULT_LOCALE, isLocale, localeMeta } from "./types";
 import type {
   Catalog,
@@ -17,18 +8,24 @@ import type {
   TranslationParams,
 } from "./types";
 
-export const CATALOGS: Record<Locale, Catalog> = {
-  "pt-BR": ptBR,
-  "pt-PT": ptPT,
-  en,
-  es,
-  fr,
-  de,
-  ru,
-  "zh-CN": zhCN,
-  ja,
-  kk,
+/** O português vem no pacote: td() precisa dele para reconhecer os textos do motor. Cada outro idioma é um arquivo à parte. */
+export const CATALOGS: Partial<Record<Locale, Catalog>> & { "pt-BR": Catalog } = { "pt-BR": ptBR };
+const FILES: Record<Exclude<Locale, "pt-BR">, () => Promise<{ default: Catalog }>> = {
+  "pt-PT": () => import("./locales/pt-PT"),
+  en: () => import("./locales/en"),
+  es: () => import("./locales/es"),
+  fr: () => import("./locales/fr"),
+  de: () => import("./locales/de"),
+  ru: () => import("./locales/ru"),
+  "zh-CN": () => import("./locales/zh-CN"),
+  ja: () => import("./locales/ja"),
+  kk: () => import("./locales/kk"),
 };
+/** Baixa os textos de um idioma, uma vez. Falhou: a próxima chamada tenta de novo. */
+export async function loadLocale(l: Locale): Promise<void> {
+  if (l === "pt-BR" || CATALOGS[l]) return;
+  CATALOGS[l] = (await FILES[l]()).default;
+}
 
 export const STORAGE_KEY = "rtm-locale-v3";
 export const LEGACY_STORAGE_KEY = "rtm-lang-v1";
@@ -91,8 +88,17 @@ applyToDocument(current);
 const listeners = new Set<() => void>();
 
 export const getLocale = (): Locale => current;
-export function setLocale(l: Locale): void {
+let asked: Locale = current;
+/** Idioma salvo que não chegou a tempo da abertura. */
+let late: Locale | null = null;
+/** Troca na hora se o idioma já está na memória. Se não, a tela segue no atual até ele chegar; sem rede, a promessa falha e nada muda. */
+export async function setLocale(l: Locale): Promise<void> {
   if (!isLocale(l)) return;
+  late = null;
+  asked = l;
+  if (!CATALOGS[l]) await loadLocale(l);
+  // Escolheu outro no meio do caminho: vale o último.
+  if (asked !== l) return;
   current = l;
   try {
     localStorage.setItem(STORAGE_KEY, l);
@@ -102,6 +108,20 @@ export function setLocale(l: Locale): void {
   }
   applyToDocument(l);
   listeners.forEach((f) => f());
+}
+/**
+ * Abre no idioma salvo. Sem o arquivo dele em `limitMs`, o jogo abre em português: a escolha continua guardada, e a tela
+ * troca sozinha se ele chegar antes de a pessoa escolher outro.
+ */
+export async function openLocale(limitMs = 4000): Promise<void> {
+  const saved = current,
+    file = loadLocale(saved);
+  await Promise.race([file, new Promise((done) => setTimeout(done, limitMs))]).catch(() => {});
+  if (CATALOGS[saved]) return;
+  late = saved;
+  current = asked = DEFAULT_LOCALE;
+  applyToDocument(current);
+  file.then(() => (late === saved ? setLocale(saved) : undefined), () => {});
 }
 export function subscribeLocale(f: () => void): () => void {
   listeners.add(f);
@@ -179,8 +199,8 @@ function buildIndex() {
 
 /** "15.000", "1,5" e "US$ 45 mil" chegam no formato pt-BR e saem no do idioma atual. */
 function localizePart(part: string): string {
-  if (/^\d{1,3}(\.\d{3})+$/.test(part))
-    return formatNumber(Number(part.replaceAll(".", "")));
+  const whole = /^([+-]?)(\d{1,3}(?:\.\d{3})+)$/.exec(part);
+  if (whole) return whole[1] + formatNumber(Number(whole[2].replaceAll(".", "")));
   if (/^\d+,\d+$/.test(part))
     return formatDecimal(Number(part.replace(",", ".")), part.length - part.indexOf(",") - 1);
   const money = /^US\$ (-?[\d.]+(?:,\d+)?) (mil?)$/.exec(part);

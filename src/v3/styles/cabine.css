@@ -609,7 +609,7 @@ header::before {
   display: block;
   font-size: 10px;
 }
-@media (max-width: 1100px) {
+@media (max-width: 1200px) {
   .mastLinks {
     gap: 14px;
   }
@@ -731,6 +731,18 @@ header::before {
   inset: 0;
   width: 100%;
   height: 100%;
+}
+/* A foto está a caminho. Rápida, ela chega antes do busto. */
+.portrait > .drawn[data-late] {
+  animation: portrait-wait var(--m-move) ease 350ms backwards;
+}
+.portrait img[data-soft] {
+  transition: opacity var(--m-move) ease;
+}
+@keyframes portrait-wait {
+  from {
+    opacity: 0;
+  }
 }
 .portrait.sm {
   width: 58px;
@@ -1230,7 +1242,7 @@ th {
   background-image:
     linear-gradient(90deg, #060a10f5 0%, #060a1085 43%, transparent 80%),
     linear-gradient(0deg, #060a1099, transparent 50%),
-    var(--art, url(/art/hero-arena.jpg));
+    var(--art, url(/art/hero-arena.webp));
   background-position: center;
   background-size: cover;
 }
@@ -1275,6 +1287,10 @@ th {
 }
 .hero h1 em {
   font-size: 1.15em;
+}
+/* O nome do jogo é em letra latina em todo idioma: a entrelinha de chinês e japonês abria um buraco nele. */
+.rtm .hero .heroCopy h1 {
+  line-height: 0.83;
 }
 .hero p {
   margin: 0 0 24px;
@@ -1581,7 +1597,7 @@ th {
   margin-top: 6px;
 }
 .banner {
-  --art: url(/art/mode-manager.jpg);
+  --art: url(/art/mode-manager.webp);
   padding: clamp(26px, 3.4vw, 56px);
   margin: 0 0 16px;
   background-position: center 42%;
@@ -1597,10 +1613,10 @@ th {
   border-color: #ffffff48;
 }
 .soloArt {
-  --art: url(/art/mode-solo.jpg);
+  --art: url(/art/mode-solo.webp);
 }
 .utArt {
-  --art: url(/art/mode-ut.jpg);
+  --art: url(/art/mode-ut.webp);
 }
 @keyframes enter {
   from {
@@ -1922,6 +1938,105 @@ svg.crest {
 .selection > details,
 .squadGrid details {
   border-block: 1px solid var(--line);
+}
+/* Organização própria: o cartão ao lado muda enquanto a pessoa preenche. */
+.own-org > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 315px;
+  gap: 0 28px;
+  align-items: start;
+}
+.own-org form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 120px;
+  gap: 18px 14px;
+  padding: 20px 0 24px;
+}
+.own-org form > label {
+  display: grid;
+  gap: 7px;
+}
+.own-org form input:not([type="radio"]) {
+  width: 100%;
+}
+.own-org fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.own-org legend {
+  padding: 0 0 5px;
+  color: var(--gray);
+  font: 600 13px var(--sans);
+}
+.own-org fieldset label {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  cursor: pointer;
+}
+.own-org fieldset label::before {
+  content: "";
+  grid-area: 1 / 1;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.18);
+}
+.own-org fieldset label:has(:checked)::before {
+  box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--white);
+}
+.own-org fieldset label:has(:focus-visible)::before {
+  outline: 2px solid var(--orange);
+  outline-offset: 6px;
+}
+.own-org [type="radio"] {
+  grid-area: 1 / 1;
+  width: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.own-org form input[type="color"] {
+  width: 64px;
+  margin-left: 8px;
+  padding: 5px;
+  cursor: pointer;
+}
+.own-org form > .action {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+.own-org form > p {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--gray);
+}
+.own-org .team {
+  min-height: 204px;
+  margin: 20px 0 24px;
+  border: 1px solid var(--line);
+  border-top-width: 2px;
+}
+@media (max-width: 860px) {
+  .own-org > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .own-org form {
+    padding-bottom: 0;
+  }
+  .own-org fieldset {
+    column-gap: 0;
+  }
 }
 .enroll {
   max-width: 1150px;
@@ -2704,7 +2819,7 @@ svg.crest {
   color: white;
   background:
     linear-gradient(#090a0dd9, #08090af7),
-    url(/art/hero-arena.jpg) center/cover;
+    url(/art/hero-arena.webp) center/cover;
   border-block: 2px solid #d1af66;
 }
 .weekly h2 {
@@ -2851,7 +2966,7 @@ svg.crest {
 .store h2 {
   background:
     linear-gradient(90deg, #0a0c11, transparent),
-    url(/art/mode-ut.jpg) center/cover;
+    url(/art/mode-ut.webp) center/cover;
   color: white;
   min-height: 112px;
   padding: 16px;
@@ -3161,7 +3276,7 @@ svg.crest {
   border-bottom: 4px solid var(--accent);
   background-image:
     linear-gradient(0deg, #06090e 2%, #06090eb3 56%, #06090e38),
-    url(/art/hero-arena.jpg);
+    url(/art/hero-arena.webp);
 }
 .coverPhoto small {
   color: var(--lamp);
@@ -3246,7 +3361,7 @@ th {
   background:
     linear-gradient(115deg, #080c1177 12%, var(--wash) 12% 39%, #080d1499 39%),
     linear-gradient(0deg, #080d14, #080d148c),
-    url(/art/hero-arena.jpg) center/cover;
+    url(/art/hero-arena.webp) center/cover;
   border-bottom: 3px solid var(--accent);
 }
 .podium > div {
@@ -3304,7 +3419,7 @@ th {
   height: 38px;
 }
 .hallArt {
-  --art: url(/art/hero-arena.jpg);
+  --art: url(/art/hero-arena.webp);
   min-height: 290px;
   align-content: center;
 }
@@ -3688,7 +3803,7 @@ html:has(.gotv) {
 .enroll .utArt {
   background-image:
     linear-gradient(100deg, #070b10 12%, #0b1018ad 74%),
-    url(/art/hero-arena.jpg);
+    url(/art/hero-arena.webp);
   overflow: hidden;
 }
 .enroll .utArt input {
@@ -3735,7 +3850,7 @@ input::placeholder {
   padding: 0 var(--space);
   background:
     linear-gradient(105deg, #100f0d 30%, #4a3b2185 30% 49%, #080b10de 49%),
-    url(/art/hero-arena.jpg) center 38% / cover;
+    url(/art/hero-arena.webp) center 38% / cover;
   border-left: 4px solid #ffd483;
   color: #fff;
 }
@@ -4811,6 +4926,10 @@ small.fm-note {
   border-radius: 4px;
   font-weight: 700;
   white-space: nowrap;
+}
+.fm-effects [data-tone="flat"] {
+  color: var(--text);
+  background: var(--raised);
 }
 .fm-effects [data-tone="up"] {
   color: var(--positive);
@@ -6117,6 +6236,26 @@ header .langTrigger span,
   content: "✓";
   color: var(--orange);
 }
+/* O arquivo do idioma está a caminho. Rápido, ele chega antes do aviso. */
+.langOptions button[aria-busy="true"]::before {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--orange);
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: lang-wait 0.7s linear infinite, portrait-wait var(--m-quick) ease 120ms backwards;
+}
+@keyframes lang-wait {
+  to {
+    rotate: 1turn;
+  }
+}
+.langOptions p {
+  white-space: normal;
+  margin: 6px 4px 4px;
+  color: var(--negative);
+  font: 500 13px/18px var(--sans);
+}
 .langOptions span {
   font: 700 12px var(--sans);
 }
@@ -6356,6 +6495,16 @@ header .venuePicker span {
   background: var(--selected);
   box-shadow: inset 3px 0 var(--accent);
   padding-inline: 12px;
+}
+/* Uma saída só: é o botão da página. Balanço comprido deixa o botão à altura do título. */
+.fm-decide-focus .fm-choice:only-child,
+.fm-decide-focus .fm-choice:only-child:hover:enabled {
+  border-color: var(--cta);
+  background: var(--cta);
+  color: var(--on-cta);
+}
+.fm-decide-focus:is([data-kind="WEEK"], [data-kind="CUT"], [data-kind="SEASON"], [data-kind="REVIEW"]) {
+  align-items: start;
 }
 .fm-shell .fm-choice[data-main] {
   background: var(--cta);
@@ -9814,6 +9963,7 @@ a:is(.cup-pair, .cup-card):hover { background: var(--raised); }
 .fm-shell .agenda select { width: 100%; min-width: 0; min-height: 44px; }
 .agenda li > span { color: var(--gray); font: 500 14px/19px var(--sans); }
 .agenda li[data-now] { background: var(--selected); box-shadow: inset 3px 0 var(--accent); }
+.fm-shell .agenda li[data-decide] { padding-inline: 8px; }
 .agenda li[data-done] > span { color: var(--positive); }
 .agenda .gains { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 3px; color: var(--gray); font: 500 13px/18px var(--sans); }
 .agenda .gains b { color: var(--white); font: 700 15px/18px var(--display); font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }

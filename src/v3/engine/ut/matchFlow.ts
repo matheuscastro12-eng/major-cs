@@ -4,13 +4,13 @@ import { createCoach } from '../coach.ts';
 import { mapSkillEdge } from '../mapVeto.ts';
 import type { VetoSides } from '../mapVeto.ts';
 import { MAP_IDS } from '../../data/maps.ts';
-import { strongMapsOf } from './chemistry.ts';
 import { createLiveMatchFromLineups, getOpponentScore, getUserScore, tickLiveMatch } from '../liveMatch.ts';
 import { averageOverall, squadProblem } from './cards.ts';
 import { evoUpgradeMessage } from './cardEvo.ts';
 import type { EvoUpgrade } from './cardEvo.ts';
+import { addPairGames, strongMapsOf } from './chemistry.ts';
 import type { ChemistryContext } from './chemistry.ts';
-import { recordMatch } from './club.ts';
+import { getActiveSquad, recordMatch } from './club.ts';
 import { linesOfMatch } from './performance.ts';
 import { utClubInfo, utLineup, utTeamwork } from './pvp.ts';
 import { weekOf } from './totw.ts';
@@ -73,9 +73,17 @@ export function runUtMatch(match: LiveMatchState, meta: MapMeta): LiveMatchState
   return m;
 }
 
-export type UtMatchResult = UtResult<{ record: UtMatchRecord | null; upgrades: EvoUpgrade[] }>;
+export type UtMatchResult = UtResult<{
+  record: UtMatchRecord | null;
+  upgrades: EvoUpgrade[];
+  /** Treino não conta para o nível do perfil: dá para repetir sem limite. */
+  practice?: boolean;
+}>;
 
 export const refuseMatch = (state: UtState, message: string): UtMatchResult => ({ state, ok: false, message, record: null, upgrades: [] });
+
+/** Quem jogou junto se entrosa: é o que enche a nota de entrosamento. */
+const bond = (state: UtState): UtState => ({ ...state, pairGames: addPairGames(state.pairGames, getActiveSquad(state)) });
 
 /** Lança a partida encerrada no clube e tira a partida ao vivo do save. */
 export function settleUtMatch(
@@ -86,9 +94,24 @@ export function settleUtMatch(
     id: match.id, mode, opponentName: match.opponent.name, mapId: match.mapId, scoreUser: getUserScore(match), scoreOpponent: getOpponentScore(match),
     result: won ? 'V' : 'D', coins: pay.coins, points: pay.points, eloDelta: 0, forfeit: false,
   };
-  const { state: next, upgrades } = recordMatch({ ...state, liveMatch: null }, record, { lines: linesOfMatch(match), now });
+  const { state: played, upgrades } = recordMatch({ ...state, liveMatch: null }, record, { lines: linesOfMatch(match), now });
+  // No Draft o quinteto é emprestado: não é o do clube que jogou.
+  const next = mode === 'DRAFT' ? played : bond(played);
   const line = `${won ? 'Vitória' : 'Derrota'}: ${record.coins.toLocaleString('pt-BR')} moedas e ${record.points} pontos.`;
   return { state: next, ok: true, record, upgrades, message: [line, ...upgrades.map(evoUpgradeMessage)].join(' ') };
+}
+
+/** Treino jogado na tela: sem moeda, ponto, ELO nem missão, senão viraria máquina de prêmio. O que fica é o quinteto mais entrosado. */
+export function settleTraining(state: UtState, match: LiveMatchState, mode: 'ARENA' | 'SUICO'): UtMatchResult & { record: UtMatchRecord } {
+  const won = match.winner === 'USER';
+  const record: UtMatchRecord = {
+    id: match.id, mode, opponentName: match.opponent.name, mapId: match.mapId, scoreUser: getUserScore(match), scoreOpponent: getOpponentScore(match),
+    result: won ? 'V' : 'D', coins: 0, points: 0, eloDelta: 0, forfeit: false,
+  };
+  return {
+    state: bond(recordMatch({ ...state, liveMatch: null }, record, null).state), ok: true, record, upgrades: [], practice: true,
+    message: `${won ? 'Vitória' : 'Derrota'} por ${record.scoreUser} a ${record.scoreOpponent} contra ${record.opponentName}.`,
+  };
 }
 
 /** Cria, simula e fecha de uma vez, para quem não quer assistir. */
