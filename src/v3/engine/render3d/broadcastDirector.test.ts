@@ -75,6 +75,24 @@ describe('ritmo do diretor', () => {
     expect(reasons({ x: 34, y: 0, z: 3 }, { x: 22, y: 0, z: 3 })).not.toContain('Entrada com utilitárias');
   });
 
+  it('contra gente nunca vai até o rival: nem no tiro dele, nem no abate, nem com ele na bomba', () => {
+    for (const mine of ['TR', 'CT'] as const) {
+      const units = teams().map((u) => ({ ...u, guest: u.side !== mine, speed: 4 }));
+      const [own, foe] = mine === 'TR' ? [0, 5] : [5, 0];
+      const contacts = [{ tr: 3, ct: 8, in: 0.8, star: foe + 3 }];
+      const cuts = run(open(), 60, (t) => input(units, {
+        elapsedSec: t, phase: t < 20 ? 'setup' : t < 40 ? 'execute' : 'postplant', contacts: t % 7 < 1 ? contacts : [],
+        shots: Math.round(t / DT) % 17 === 0 ? [[foe + (Math.floor(t) % 5), own + (Math.floor(t) % 4)]] : [],
+        kills: t > 30 ? [{ killerId: units[foe + 1].id, victimId: units[own + 4].id }] : [],
+        planting: t > 36 && t < 39, defusing: t > 50, defuserId: units[7].id, utility: t > 21 && t < 24 ? [units[2].at] : [],
+      }));
+      expect(cuts.length).toBeGreaterThan(8);
+      expect(cuts.filter((c) => !c.id?.startsWith(mine))).toEqual([]);
+      // A saída do spawn é a do time de quem assiste.
+      expect(cuts[0]).toMatchObject({ t: 0, mode: 'CINEMATIC' });
+    }
+  });
+
   it('não fica nos olhos de quem está dentro da fumaça', () => {
     const units = teams();
     const director = watching(units, 2, 7);

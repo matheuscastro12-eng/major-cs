@@ -117,6 +117,6 @@ describe('os botões', () => {
         expect(options.length).toBeLessThanOrEqual(5);
       }
     }
-    expect(callOptions(start(), 'CT', false).some((o) => o.wanted)).toBe(false);
+    expect(callOptions(start(), 'CT').flatMap((o) => o.wanted ?? [])).toEqual(['A', 'B']);
   });
 });

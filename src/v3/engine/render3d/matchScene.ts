@@ -11,7 +11,7 @@ import type { HighlightClip, LiveMatchState, MapId, MapMeta, ReplayFrame, Weapon
 import type { DemoEvent } from '../cs/demo.ts';
 import { CHEST, GUNS, HEAD } from '../cs/guns.ts';
 import { EnginePlayback } from '../cs/playback.ts';
-import { defaultPov, killsBetween, nextPov, sampleReplay } from './broadcast.ts';
+import { canWatch, defaultPov, killsBetween, nextPov, sampleReplay } from './broadcast.ts';
 import type { CameraView } from './broadcast.ts';
 import { holdHits, releaseHit, shotsBetween } from './heldHits.ts';
 import type { HeldHit } from './heldHits.ts';
@@ -92,7 +92,11 @@ export interface SceneProps {
 }
 
 /** Um jogador no radar, 0..1 da imagem do mapa. `dx`/`dy` é a direção do olhar. */
-export interface RadarBlip { x: number; y: number; dx: number; dy: number; alive: boolean }
+export interface RadarBlip {
+  x: number; y: number; dx: number; dy: number; alive: boolean;
+  /** 1 à vista. Contra gente, cai a 0 em poucos segundos depois que o rival some, no lugar em que ele foi visto. */
+  seen: number;
+}
 
 /** O que a tela pede à cena: radar e gravação. */
 export interface ViewportHandle {
@@ -160,6 +164,8 @@ const UP = new THREE.Vector3(0, 1, 0);
 const STONE_MAPS: ReadonlySet<MapId> = new Set<MapId>(['de_mirage', 'de_inferno', 'de_dust2', 'de_ancient', 'de_anubis']);
 /** Com esta folga a granada que vai abrir já mede paredes e piso em volta. */
 const CLOUD_LEAD = 2.5;
+/** Contra gente, nuvem que o time achou depois de aberta: passou disto, ela só aparece no lugar. */
+const LATE_POP_SEC = 0.5;
 /** Tamanho do cartão do jogador em px, igual ao do CSS (`.v3-label-unit`). */
 const CARD_WIDTH = 120;
 const CARD_HEIGHT = 36;
@@ -591,7 +597,7 @@ export async function createMatchScene(
     marker.add(ring, cone);
     markers.add(marker);
     const at = new THREE.Vector3();
-    const label = addLabel(at, 3, 'v3-label-unit', () => Boolean(shown?.units[i]?.alive));
+    const label = addLabel(at, 3, 'v3-label-unit', () => Boolean(shown?.units[i]?.alive && !shown.units[i].unseen));
     return {
       holder, rig, marker, ring, cone, at, speed: 0, pace: 0, model: 'KNIFE', aiming: false, busy: false, scoped: false, yaw: 0, pitch: 0, walked: 0, crouch: 0, strafe: 0, move: 0, footY: 0, alive: true, offscreen: false, owed: 0,
       card: playerCard(label),
@@ -786,12 +792,14 @@ export async function createMatchScene(
   await pace();
   lit(0.35);
 
-  /** A partida com a vida de cada um no instante que está na tela. */
+  /** A partida com a vida de cada um no instante que está na tela, e quem o jogador não vê nele. */
   function playedMatch(m: LiveMatchState): LiveMatchState {
     return {
       ...m, units: m.units.map((u, i) => {
-        const { hp, c4 } = playback.actors[i];
-        return u.hp === hp && u.alive === hp > 0 && u.hasC4 === c4 ? u : { ...u, hp, alive: hp > 0, hasC4: c4 };
+        const { hp, c4, hidden } = playback.actors[i];
+        // Escondido é vivo: quem cai aparece para os dois lados.
+        if (hidden) return { ...u, alive: true, hasC4: false, unseen: true };
+        return u.hp === hp && u.alive === hp > 0 && u.hasC4 === c4 && !u.unseen ? u : { ...u, hp, alive: hp > 0, hasC4: c4, unseen: false };
       }),
     };
   }
@@ -873,7 +881,9 @@ export async function createMatchScene(
 
   function playShot(e: Extract<DemoEvent, { k: 'shot' }>, delay: number, m: LiveMatchState): void {
     const own = firstPerson && e.by === povIndex;
-    const from = muzzleOf(e.by, own);
+    // Contra gente, o tiro de quem ninguém vê é só o risco que chega: o cano não aparece.
+    const unseen = e.by < 0 || playback.actors[e.by].hidden;
+    const from = unseen ? spot(e) : muzzleOf(e.by, own);
     const way = new THREE.Vector3(e.dx, e.dy, e.dz);
     let end = spot({ x: e.x + e.dx * e.d, y: e.y + e.dy * e.d, z: e.z + e.dz * e.d });
     const { flash: muzzleFlash, bolt } = weaponFeel(e.gun);
@@ -881,9 +891,11 @@ export async function createMatchScene(
     if (e.to >= 0) end = entryOf(e.to, e.part, end, way);
     // O corpo reage no instante do tiro, e não quando o risco da bala chega: é a engine que manda na hora.
     if (e.damage) wounds.strike({ at: end, way, part: e.part, damage: e.damage, plate: e.plate, fatal: !m.units[e.to].alive });
-    effects.shoot(from, end, { hit: e.to >= 0, muzzle: !own, flash: muzzleFlash, heavy: bolt, gun: e.gun, normal: e.to < 0 ? wall : undefined });
-    actors[e.by].rig.shoot();
-    freshShots.push([e.by, e.to]);
+    effects.shoot(from, end, { hit: e.to >= 0, muzzle: !own && !unseen, flash: muzzleFlash, heavy: bolt, gun: e.gun, normal: e.to < 0 ? wall : undefined });
+    if (e.by >= 0) {
+      actors[e.by].rig.shoot();
+      freshShots.push([e.by, e.to]);
+    }
     if (wall && e.to < 0) audio.playImpact(farness(end), Math.random() < 0.18);
     audio.playWeaponShot(e.gun, own ? 0 : farness(from), delay);
     if (own) viewmodel.fire();
@@ -891,6 +903,8 @@ export async function createMatchScene(
 
   function playPop(e: Extract<DemoEvent, { k: 'pop' }>): void {
     const at = spot(e);
+    // Nuvem que já estava lá quando o time a viu: nem estouro, nem notícia.
+    if (playback.clock - e.t > LATE_POP_SEC) return;
     freshUtility.push(at);
     if (e.kind === 'smoke') return audio.playSmokePop(farness(at));
     if (e.kind === 'molotov') return audio.playMolotov(farness(at));
@@ -971,6 +985,14 @@ export async function createMatchScene(
     m.units.forEach((unit, i) => {
       const a = actors[i];
       if (!a) return;
+      // Ninguém do time o vê: some inteiro, com a sombra, até aparecer de novo.
+      a.rig.group.visible = !unit.unseen;
+      if (unit.unseen) {
+        a.holder.visible = a.marker.visible = false;
+        a.alive = true;
+        a.owed = 0;
+        return;
+      }
       a.rig.setSide(unit.side);
       a.rig.setWeapon(a.model);
       a.holder.position.set(a.at.x, a.footY, a.at.z);
@@ -1366,7 +1388,7 @@ export async function createMatchScene(
       const busy = onTape ? m.units.findIndex((u, i) => u.alive && actors[i].busy) : -1;
       const snapshot = director.update({
         dt, round: m.round, phase: m.roundPhase, elapsedSec: clip ? clipTime : m.roundElapsedSec,
-        units: m.units.map((u, i) => ({ id: u.id, nick: u.nick, side: u.side, role: u.role, alive: u.alive, at: actors[i].at, yaw: actors[i].yaw, speed: actors[i].pace, hasC4: u.hasC4, knife: actors[i].model === 'KNIFE', smoked: u.alive && effects.smokeAt(eyeOf(i)) > 0.4 })),
+        units: m.units.map((u, i) => ({ id: u.id, nick: u.nick, side: u.side, role: u.role, alive: u.alive && !u.unseen, guest: !clip && u.alive && !canWatch(m, i), at: actors[i].at, yaw: actors[i].yaw, speed: actors[i].pace, hasC4: u.hasC4, knife: actors[i].model === 'KNIFE', smoked: u.alive && effects.smokeAt(eyeOf(i)) > 0.4 })),
         shots: freshShots, contacts: duels.length ? duels : m.contacts, kills: m.roundKills, bombAt: site,
         planting: onTape ? m.units[busy]?.side === 'TR' : m.plantProgressSec > 0 && m.c4State === 'carried',
         defusing: onTape ? m.units[busy]?.side === 'CT' : m.defuseProgressSec > 0 && m.c4State === 'planted',
@@ -1493,8 +1515,9 @@ export async function createMatchScene(
     // Na transmissão quem escolhe é o diretor, e a câmera do usuário fica como estava.
     const directed = view === 'BROADCAST';
     const wanted = directed ? director.snapshot.focusPlayerId : getProps().povPlayerId ?? (ownPov ??= defaultPov(m));
-    const found = m.units.findIndex((u) => u.id === wanted);
-    const index = found < 0 ? 0 : found;
+    const asked = Math.max(0, m.units.findIndex((u) => u.id === wanted));
+    // Contra gente a câmera não segue o rival: quem ficou nele volta para o próprio time.
+    const index = clip || !m.units[asked].alive || canWatch(m, asked) ? asked : m.units.findIndex((u) => u.id === defaultPov(m));
     if (index !== povIndex) {
       povIndex = index;
       justCut = true;
@@ -1775,11 +1798,14 @@ export async function createMatchScene(
     let frame: ReplayFrame | null = null;
     if (clip) ({ match: m, frame } = stepReplay(props.match, clip, step));
     const previous = shown;
-    const tape = clip ? clip.demo : m.sim?.log;
+    const tape = clip ? clip.demo : m.sim?.log ?? m.tape?.log;
     if (tape) {
       sinceSnapshot = m === source ? sinceSnapshot + step : 0;
       source = m;
-      const events = clip ? playback.show(tape, clipTime) : playback.follow(m.sim!, (m.lagSec ?? 0) + sinceSnapshot * m.speed, step * m.speed);
+      const events = clip ? playback.show(tape, clipTime)
+        // Contra gente o round vem gravado da rede, no compasso dela; aqui dentro ele é o da engine.
+        : m.tape ? playback.follow({ t: m.tape.at(now), log: tape }, 0, step * m.speed)
+          : playback.follow(m.sim!, (m.lagSec ?? 0) + sinceSnapshot * m.speed, step * m.speed);
       // Salto dos melhores momentos ou round novo: é outro instante, os corpos aparecem já no lugar.
       if (!events || !onTape) {
         if (previous) cut();
@@ -1986,7 +2012,7 @@ export async function createMatchScene(
     return clipFileName(['rtm', mapId.slice(3), clip?.label ?? `round ${m.round}`, m.units[povIndex]?.nick ?? ''], extension);
   };
 
-  const blips: RadarBlip[] = actors.map(() => ({ x: 0, y: 0, dx: 0, dy: 1, alive: false }));
+  const blips: RadarBlip[] = actors.map(() => ({ x: 0, y: 0, dx: 0, dy: 1, alive: false, seen: 1 }));
   return {
     radar() {
       if (!shown) return null;
@@ -1998,6 +2024,7 @@ export async function createMatchScene(
         b.dx = Math.sin(a.yaw);
         b.dy = Math.cos(a.yaw);
         b.alive = shown!.units[i]?.alive ?? false;
+        b.seen = onTape ? playback.seen(i) : 1;
       });
       return blips;
     },

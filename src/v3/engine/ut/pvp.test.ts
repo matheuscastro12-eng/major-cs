@@ -14,7 +14,7 @@ const OF_SIDE: Record<Side, string[]> = {
   CT: ['ctSetupLabel', 'ctRotated', 'retakeAtC4Sec', 'ctHunting'],
 };
 const OF_NOBODY = [
-  'rngState', 'sim', 'lagSec', 'braveAtSec', 'firstZone', 'firstFightSought', 'openerId', 'shuffleInSec', 'queue', 'utilityPending', 'retakeGo',
+  'rngState', 'sim', 'lagSec', 'tape', 'braveAtSec', 'firstZone', 'firstFightSought', 'openerId', 'shuffleInSec', 'queue', 'utilityPending', 'retakeGo',
   'noticedClockSec', 'baitInSec', 'defuseHoldSec', 'defuseTaps', 'smokeTimerSec', 'molotovTimerSec', 'tracerTimerSec', 'commSeq', 'replayFrame',
   'replayBuffer', 'highlights', 'feats', 'minigameRounds', 'solo', 'coach', 'playbook', 'board', 'prepSeen', 'rivalHabits', 'rivalLean',
   'pauseRound', 'pauses', 'antiStratBonus', 'antiStratLabel', 'psychologistLevel', 'coachSpeechBonus', 'coachSpeechRounds', 'roundBonus',
@@ -93,14 +93,17 @@ describe('o que cada jogador pode ler da partida', () => {
     expect(ct).toMatchObject({ roundPhase: 'setup', targetSite: 'A' });
     expect(redactMatch(mirrorMatch({ ...m, ctRotated: true }, home), none).roundPhase).toBe('execute');
     expect(redactMatch(m, none)).toMatchObject({ roundPhase: 'execute', targetSite: 'B', defuseProgressSec: 0, defuserId: null });
-    const sight = { sees: () => false, smokes: [], fire: null, defuse: true };
+    const sight = { sees: () => false, place: () => '', smokes: [], fire: null, defuse: true };
     expect(redactMatch(m, { ...none, sight }).defuserId).toBe(mark('defuser'));
   });
 
   it('o que o time vê aparece: quem está à vista, a fumaça achada, o tiro entre dois visíveis', () => {
     const m = marked('execute');
-    const sight = { sees: (i: number) => i < 5 || i === 7, smokes: ['Jungle'], fire: 'Palace', defuse: false };
-    expect(redactMatch(m, { ...none, sight })).toMatchObject({ activeTracers: [[0, 7]], contacts: [], activeSmokes: ['Jungle'], activeMolotov: 'Palace' });
+    const sight = { sees: (i: number) => i < 5 || i === 7, place: () => 'Connector', smokes: ['Jungle'], fire: 'Palace', defuse: false };
+    const seen = redactMatch(m, { ...none, sight });
+    expect(seen).toMatchObject({ activeTracers: [[0, 7]], contacts: [], activeSmokes: ['Jungle'], activeMolotov: 'Palace' });
+    // O callout é só de quem está à vista: os outros quatro continuam na base, como na largada.
+    expect(seen.units.slice(5).map((u) => u.targetLandmark)).toEqual(['CTSpawn', 'CTSpawn', 'Connector', 'CTSpawn', 'CTSpawn']);
     expect(redactMatch(m, none)).toMatchObject({ activeTracers: [], contacts: [], activeSmokes: [], activeMolotov: null });
   });
 });

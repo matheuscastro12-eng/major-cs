@@ -144,13 +144,15 @@ export const mirrorVeto = (v: VetoState): VetoState => ({
 export interface Sight {
   /** Vê este jogador, na ordem de quem recebe: 0 a 4 são os dele. */
   sees(i: number): boolean;
+  /** Callout de quem ele vê. */
+  place(i: number): string;
   /** Callouts com fumaça e com fogo que alguém do time viu ou ouviu. */
   smokes: string[];
   fire: string | null;
   /** Viu ou ouviu a mão na bomba. */
   defuse: boolean;
 }
-const BLINDFOLD: Sight = { sees: (i) => i < 5, smokes: [], fire: null, defuse: false };
+const BLINDFOLD: Sight = { sees: (i) => i < 5, place: () => '', smokes: [], fire: null, defuse: false };
 
 export interface SeatSecrets {
   /** Plano do próprio jogador neste round. */
@@ -181,7 +183,7 @@ const READERS = {
   roundPlanId: 'TR', trStratLabel: 'TR', trShape: 'TR', executeAtClockSec: 'TR', plantProgressSec: 'TR', trSaving: 'TR', hushed: 'TR',
   ctSetupLabel: 'CT', ctRotated: 'CT', retakeAtC4Sec: 'CT', ctHunting: 'CT',
   // Permitem prever o round, ou contam o que os dois lados ainda não descobriram.
-  rngState: 'NEVER', sim: 'NEVER', lagSec: 'NEVER', braveAtSec: 'NEVER', firstZone: 'NEVER', firstFightSought: 'NEVER', openerId: 'NEVER',
+  rngState: 'NEVER', sim: 'NEVER', lagSec: 'NEVER', tape: 'NEVER', braveAtSec: 'NEVER', firstZone: 'NEVER', firstFightSought: 'NEVER', openerId: 'NEVER',
   shuffleInSec: 'NEVER', queue: 'NEVER', utilityPending: 'NEVER', retakeGo: 'NEVER', noticedClockSec: 'NEVER', baitInSec: 'NEVER',
   defuseHoldSec: 'NEVER', defuseTaps: 'NEVER', smokeTimerSec: 'NEVER', molotovTimerSec: 'NEVER', tracerTimerSec: 'NEVER', commSeq: 'NEVER',
   // Grandes demais, ou da carreira.
@@ -203,13 +205,13 @@ const BLANK: Pick<LiveMatchState, Kept> = {
 const fieldsOf = (side: Side) => (Object.keys(READERS) as Field[]).filter((key) => READERS[key] === 'ALL' || READERS[key] === side);
 const SHOWN: Record<Side, Field[]> = { TR: fieldsOf('TR'), CT: fieldsOf('CT') };
 
-/** Adversário como a TV mostra: vida, arma, dinheiro e placar. Lugar, rota, C4, granadas e o que ele tem por dentro ficam no servidor. */
-const rivalUnit = (u: LiveUnit): LiveUnit => {
-  const spawn = u.side === 'TR' ? 'TSpawn' : 'CTSpawn';
+/** Adversário como a TV mostra: vida, arma, dinheiro e placar. Rota, C4, granadas e o que ele tem por dentro ficam no servidor; o lugar, só à vista. */
+const rivalUnit = (u: LiveUnit, place: string | null): LiveUnit => {
+  const at = place ?? (u.side === 'TR' ? 'TSpawn' : 'CTSpawn');
   return {
     id: u.id, nick: u.nick, side: u.side, role: u.role, hp: u.hp, alive: u.alive, weapon: u.weapon, armor: u.armor, hasKit: u.hasKit, money: u.money,
     kills: u.kills, deaths: u.deaths, assists: u.assists, skill: u.skill, tilt: u.tilt, emotionalState: u.emotionalState, stats: u.stats,
-    ...(u.playStyles && { playStyles: u.playStyles }), hasC4: false, utilities: [], route: [], originLandmark: spawn, targetLandmark: spawn, progress: 1,
+    ...(u.playStyles && { playStyles: u.playStyles }), hasC4: false, utilities: [], route: [], originLandmark: at, targetLandmark: at, progress: 1,
   };
 };
 /** O lugar exato dos dele vem no registro do round (ut/tape.ts); aqui basta saber se já chegou. */
@@ -226,7 +228,7 @@ export function redactMatch(view: LiveMatchState, { planId, comms, sight = BLIND
   const plan = findPlan(view.mapId, planId);
   const known = over || !attacking || sight.defuse;
   const cut: { [K in Cut]: LiveMatchState[K] } = {
-    units: view.units.map((u, i) => (i < 5 ? ownUnit(u) : rivalUnit(u))),
+    units: view.units.map((u, i) => (i < 5 ? ownUnit(u) : rivalUnit(u, sight.sees(i) ? sight.place(i) : null))),
     // Vai cinco vezes por segundo: a tela mostra só os últimos abates.
     killFeed: view.killFeed.slice(0, 10),
     liveComms: [...comms, ...view.liveComms.filter((c) => c.speaker !== 'IGL')].sort((a, b) => b.round - a.round).slice(0, 14),

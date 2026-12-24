@@ -218,7 +218,7 @@ export default function Live({
     if (skipped > 2.5) setLeap({ sec: Math.round(skipped), at: `${live.round}:${live.roundElapsedSec}` });
     // No salto dos melhores momentos nenhuma bala ficou no ar.
     // Com a engine a bala e o dano já têm a mesma hora: nada a segurar.
-    if (drawing) hold(skipped > 2.5 || live.sim ? [] : stepHeld(held, stepped, live));
+    if (drawing) hold(skipped > 2.5 || live.sim || live.tape ? [] : stepHeld(held, stepped, live));
   }
   const m = useMemo(() => holdHits(live, held), [live, held]);
   const [pov, watch] = useState(() => B.defaultPov(m));
@@ -606,7 +606,7 @@ export default function Live({
     };
   }, []);
   const step = (way: 1 | -1) => {
-      watch(B.stepPov(m.units, onAir, way) ?? onAir);
+      watch(B.stepPov(m.units.map(({ id }, i) => ({ id, alive: B.canWatch(m, i) })), onAir, way) ?? onAir);
       if (view === "BROADCAST") look("GOTV_FPS");
     },
     nextOf = <T,>(list: readonly T[], now: T) =>
@@ -623,7 +623,7 @@ export default function Live({
     prep = replay ? [] : prepRows(m),
     verdict = m.roundPhase === "ended" ? (m.roundLog[m.roundLog.length - 1]?.winner === "USER" ? "won" : "lost") : null;
   const called = benchCalls(live),
-    orders = callsView(live, !online, !!replay || entering || (still && !live.paused)),
+    orders = callsView(live, !!replay || entering || (still && !live.paused)),
     tags = m.units.map((u) => {
       const tag = replay ? null : callTag(live, u);
       return tag && { tone: tag.tone, text: t(tag.key, tag.params) };
@@ -654,7 +654,7 @@ export default function Live({
       const o = orders.options.find((x) => x.key === key);
       if (!o?.ready) return false;
       audio.playRadio();
-      if (online) online.client.quickCall(o.call);
+      if (online) online.client.quickCall(o.call, o.wanted);
       else set((x) => E.applyLiveQuickCall(x, x.userSide, o.call, o.wanted));
       return true;
     },
@@ -948,7 +948,7 @@ export default function Live({
                 streak={streaks[u.id] ?? 0}
                 adr={adrOf(m, u)}
                 fell={!u.alive && justFell(m, u.id)}
-                off={!u.alive && !replay && u.id !== onAir}
+                off={!B.canWatch(m, i) && !replay && u.id !== onAir}
                 onPick={(id) => {
                   watch(id);
                   look("GOTV_FPS");

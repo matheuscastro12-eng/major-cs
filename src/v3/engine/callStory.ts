@@ -14,14 +14,13 @@ export interface CallOption { key: string; call: LiveQuickCall; wanted?: 'A' | '
 const TAG_SECONDS = { GO: 26, BAIT: 14, HOLD: 9, SAVE: 99 };
 const FOOLED_SECONDS = 9;
 
-/** O que dá para chamar agora. V segura e G guarda dos dois lados. `free` é quem pode escolher o bomb (fora do online). */
-export function callOptions(m: LiveMatchState, side: Side, free = true): CallOption[] {
+/** O que dá para chamar agora. V segura e G guarda dos dois lados; o CT escolhe o bomb que quer fechar. */
+export function callOptions(m: LiveMatchState, side: Side): CallOption[] {
   const save: CallOption = { key: 'G', call: 'SAVE' };
   const hold: CallOption = { key: 'V', call: 'SEGURAR_BOMB' };
   if (m.c4State === 'planted') return side === 'TR' ? [hold, save] : [{ key: 'Z', call: 'ROTACIONAR' }, { key: 'C', call: 'SEGURAR_BOMB' }, { key: 'B', call: 'FAKE' }, save];
   if (side === 'TR') return [{ key: 'Z', call: 'ROTACIONAR' }, { key: 'C', call: 'FAKE' }, hold, save];
-  const stack: CallOption[] = free ? [{ key: 'Z', call: 'ROTACIONAR', wanted: 'A' }, { key: 'C', call: 'ROTACIONAR', wanted: 'B' }] : [{ key: 'Z', call: 'ROTACIONAR' }];
-  return [...stack, hold, { key: 'B', call: 'FAKE' }, save];
+  return [{ key: 'Z', call: 'ROTACIONAR', wanted: 'A' }, { key: 'C', call: 'ROTACIONAR', wanted: 'B' }, hold, { key: 'B', call: 'FAKE' }, save];
 }
 
 /** O que o estudo do rival diz sobre esta chamada agora. É a hora de usar o que se descobriu. */

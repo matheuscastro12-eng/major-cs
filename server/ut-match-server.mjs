@@ -265,8 +265,8 @@ class Room {
     const orders = { buy, trPlanId: attacker.planId, styles };
     this.match = this.match.roundPhase === 'ended' ? startNextRound(this.match, orders) : this.createMatch(orders);
     this.applyPlanBonus();
+    // Quem avisa que o round abriu é o primeiro passo dele, já com o lugar de cada um.
     this.phase = 'LIVE';
-    this.broadcast();
   }
 
   /** O bônus dos dois planos e o confronto de estilos entram num número só, na perspectiva do USER da engine. */
@@ -367,9 +367,11 @@ class Room {
   /** O que este jogador pode ver agora. light é a partida sem os quadros de replay, que não saem do servidor. */
   viewState(seat, light) {
     const match = redactMatch(this.viewFor(seat, light), { planId: seat.planId, comms: seat.comms, sight: seat.tape.sight(this.meta.stage, this.match) });
+    // O round que decide a partida também roda até o fim na tela: a taça só aparece depois dele.
+    const over = this.phase === 'FINISHED';
     return {
       phase: this.phase, secondsLeft: seconds(this.clockMs), opponentConnected: !!this.rival(seat).client, timeoutsLeft: this.timeoutsFor(seat),
-      match: { ...match, paused: this.phase !== 'LIVE' || this.seats.some((s) => !s.client) },
+      match: { ...match, speed: this.options.simSpeed, paused: this.phase !== 'LIVE' || this.seats.some((s) => !s.client), ...(over ? {} : { finished: false, winner: undefined }) },
     };
   }
 

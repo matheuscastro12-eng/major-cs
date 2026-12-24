@@ -311,6 +311,8 @@ export interface LiveUnit {
   playStyles?: PlayStyleId[];
   /** Pé do jogador nas unidades da cena, quando a engine está no comando. Sem ela, vale o corredor. */
   pos?: { x: number; y: number; z: number };
+  /** Contra gente: ninguém do time de quem assiste o tem à vista agora, e o lugar dele é desconhecido. */
+  unseen?: boolean;
 }
 
 export type CtSetup = '2-1-2' | '1-3-1' | 'AGGRESSIVE_INFO' | 'RETAKE_HEAVY';
@@ -554,6 +556,15 @@ export type RivalHabit =
 /** Compra do time na régua das demos. */
 export type TeamBuy = 'pistol' | 'eco' | 'force' | 'gun';
 
+/** O round que chega pela rede, no PvP. Só o cliente tem (engine/ut/onlineClient.ts). */
+export interface LiveTape {
+  log: DemoLog;
+  /** Unidades da cena por metro. */
+  metre: number;
+  /** Segundo do round que a tela mostra na hora `now`, em ms de performance.now(). */
+  at(now: number): number;
+}
+
 export interface LiveMatchState {
   replayFrame?: ReplayFrame;
   id: string;
@@ -716,6 +727,8 @@ export interface LiveMatchState {
   sim?: Sim | null;
   /** Tempo recebido que ainda não fechou um passo da engine. */
   lagSec?: number;
+  /** Contra gente o round roda no servidor e chega gravado. */
+  tape?: LiveTape;
 }
 
 export type CircuitStage = 'VRS' | 'RMR' | 'MAJOR';

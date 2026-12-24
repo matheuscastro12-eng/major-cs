@@ -35,6 +35,8 @@ export interface DirectorUnit {
   knife?: boolean;
   /** Com a cabeça dentro da fumaça: pelos olhos dele a tela fica toda branca. */
   smoked?: boolean;
+  /** Rival numa partida contra gente: conta como alvo de quem está na tela, mas a câmera não vai até ele. */
+  guest?: boolean;
 }
 
 export interface DirectorInput {
@@ -138,6 +140,8 @@ const ANTICIPATE_SECONDS = 1.1;
 type Kind = DirectorSnapshot['shot'];
 interface Choice { index: number; score: number; reason: string }
 
+/** Vivo, e a câmera pode ir até ele. */
+const open = (u: DirectorUnit | undefined): u is DirectorUnit => Boolean(u?.alive && !u.guest);
 const flat = (a: Point3, b: Point3) => Math.hypot(a.x - b.x, a.z - b.z);
 const far = (a: Point3, b: Point3) => Math.hypot(a.x - b.x, (a.y - b.y) * 2, a.z - b.z);
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -290,15 +294,15 @@ export class BroadcastDirector {
     // 1. Abate: a tela é de quem matou, na hora.
     for (const k of news) {
       const killer = indexOf(k.killerId);
-      if (killer >= 0 && units[killer].alive) this.pending = { index: killer, until: this.now + DEATH_HOLD_SECONDS + 0.4 };
+      if (open(units[killer])) this.pending = { index: killer, until: this.now + DEATH_HOLD_SECONDS + 0.4 };
     }
-    const lost = this.focus >= 0 && !units[this.focus]?.alive;
+    const lost = this.focus >= 0 && !open(units[this.focus]);
     if (lost && this.kind !== 'POV') {
       // A queda é o plano: fica até o corpo assentar.
       this.fellAt ??= this.now;
       if (this.now - this.fellAt < DEATH_HOLD_SECONDS) return;
     }
-    if (this.pending && (this.pending.until < this.now || !units[this.pending.index]?.alive)) this.pending = null;
+    if (this.pending && (this.pending.until < this.now || !open(units[this.pending.index]))) this.pending = null;
     if (this.pending) {
       const { index } = this.pending;
       const watching = this.kind === 'POV' && this.focus === index;
@@ -326,7 +330,7 @@ export class BroadcastDirector {
     // 3. Tiroteio à queima-roupa não espera o plano acabar.
     if (this.age >= 1) {
       const busy = (this.kind === 'POV' || this.kind === 'CHASE') && hot(this.focus);
-      const brawl = busy ? undefined : input.shots.find(([a, b]) => units[a]?.alive && units[b] && a !== this.focus && b !== this.focus && far(units[a].at, units[b].at) < CLOSE_M * this.metre);
+      const brawl = busy ? undefined : input.shots.find(([a, b]) => open(units[a]) && units[b] && a !== this.focus && b !== this.focus && far(units[a].at, units[b].at) < CLOSE_M * this.metre);
       if (brawl) return this.cutToPlayer(input, brawl[0], `${units[brawl[0]].nick} em duelo à queima-roupa`);
     }
 
@@ -338,7 +342,7 @@ export class BroadcastDirector {
 
     // A chamada do banco vira imagem: a tela vai para quem cumpre a ordem. No meio de um tiroteio, espera ele acabar.
     const { call } = input;
-    if (call && call.id !== this.callSeen && units[call.index]?.alive && !hot(this.focus)) {
+    if (call && call.id !== this.callSeen && open(units[call.index]) && !hot(this.focus)) {
       this.callSeen = call.id;
       if (this.cutToChase(input, call.index, call.reason) || this.cutToCorner(input, call.index, call.reason)) return;
       return this.cutToPlayer(input, call.index, call.reason);
@@ -416,7 +420,7 @@ export class BroadcastDirector {
   private entryMan(units: DirectorInput['units']): number {
     let [man, least] = [-1, ENTRY_M * this.metre];
     units.forEach((u, i) => {
-      if (!this.utilityAt || !u.alive || u.side !== 'TR') return;
+      if (!this.utilityAt || !open(u) || u.side !== 'TR') return;
       const d = far(u.at, this.utilityAt);
       if (!units.some((o, j) => j !== i && o.alive && o.side === 'TR' && far(o.at, u.at) < CROWD_M * this.metre)) return;
       if (d < least) [man, least] = [i, d];
@@ -461,7 +465,9 @@ export class BroadcastDirector {
   }
 
   private openRound(input: DirectorInput): void {
-    const runners = input.units.map((u, i) => ({ u, i })).filter(({ u }) => u.alive && u.side === 'TR');
+    // Contra gente, de CT, a saída que aparece é a do próprio time.
+    const side = input.units.some((u) => u.guest && u.side === 'TR') ? 'CT' : 'TR';
+    const runners = input.units.map((u, i) => ({ u, i })).filter(({ u }) => open(u) && u.side === side);
     if (!runners.length) return;
     const mid = this.centroid(runners.map(({ u }) => u.at));
     // O homem do meio do grupo: a câmera segue gente, não um ponto vazio.
@@ -615,12 +621,12 @@ export class BroadcastDirector {
 
   /** Quem abre o primeiro contato: entrada ou AWP mais perto de um inimigo; sem eles, quem estiver mais perto. */
   private opener({ units, shots }: DirectorInput): number {
-    const shooter = shots.find(([a]) => units[a]?.alive);
+    const shooter = shots.find(([a]) => open(units[a]));
     if (shooter) return shooter[0];
     let best = -1;
     let least = Infinity;
     units.forEach((u, i) => {
-      if (!u.alive) return;
+      if (!open(u)) return;
       const d = (this.nearestEnemy(units, i).distance / (u.role === 'ENTRY' || u.role === 'AWP' ? 1.8 : 1)) * (this.walled(u) ? 2 : 1);
       if (d < least) [best, least] = [i, d];
     });
@@ -631,7 +637,8 @@ export class BroadcastDirector {
   private peeker({ units, contacts = [] }: DirectorInput): { index: number; reason: string } | null {
     const next = contacts.filter((c) => units[c.tr]?.alive && units[c.ct]?.alive).sort((a, b) => a.in - b.in)[0];
     if (!next) return null;
-    const lead = next.star ?? ((units[next.tr].speed ?? 1) >= (units[next.ct].speed ?? 0) ? next.tr : next.ct);
+    const star = next.star ?? ((units[next.tr].speed ?? 1) >= (units[next.ct].speed ?? 0) ? next.tr : next.ct);
+    const lead = open(units[star]) ? star : star === next.tr ? next.ct : next.tr;
     const [index, foe] = [lead, lead === next.tr ? next.ct : next.tr];
     return { index, reason: `${units[index].nick} abre o ângulo contra ${units[foe].nick}` };
   }
@@ -652,7 +659,7 @@ export class BroadcastDirector {
   private score(input: DirectorInput, i: number): Choice {
     const { units } = input;
     const u = units[i];
-    if (!u?.alive) return { index: i, score: -1, reason: '' };
+    if (!open(u)) return { index: i, score: -1, reason: '' };
     let score = u.role === 'ENTRY' ? 5 : u.role === 'AWP' ? 4 : 0;
     let reason = `Acompanhando ${u.nick}`;
     let weight = 0;
@@ -682,11 +689,11 @@ export class BroadcastDirector {
 
   /** Quem planta ou desarma agora. -1 sem ninguém. */
   private handsOnBomb({ units, planting, defusing, defuserId, bombAt }: DirectorInput): number {
-    if (planting) return units.findIndex((u) => u.alive && u.side === 'TR' && u.hasC4);
+    if (planting) return units.findIndex((u) => open(u) && u.side === 'TR' && u.hasC4);
     if (!defusing) return -1;
-    if (defuserId) return units.findIndex((u) => u.alive && u.id === defuserId);
+    if (defuserId) return units.findIndex((u) => open(u) && u.id === defuserId);
     let best = -1;
-    units.forEach((u, i) => { if (u.alive && u.side === 'CT' && (best < 0 || flat(u.at, bombAt) < flat(units[best].at, bombAt))) best = i; });
+    units.forEach((u, i) => { if (open(u) && u.side === 'CT' && (best < 0 || flat(u.at, bombAt) < flat(units[best].at, bombAt))) best = i; });
     return best;
   }
 

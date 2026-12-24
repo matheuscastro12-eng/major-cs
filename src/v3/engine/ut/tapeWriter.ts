@@ -123,6 +123,8 @@ export class SeatTape {
   private secret: DemoPop[] = [];
   /** Onde ele acha que a C4 está no chão, e se está plantada. */
   private bomb: (Point & { planted: boolean }) | null = null;
+  /** Round decidido, ou o time dele inteiro no chão: não sobrou o que esconder dele. */
+  private all = false;
 
   constructor(seat: 0 | 1) {
     this.base = seat * 5;
@@ -147,8 +149,9 @@ export class SeatTape {
     }
     const events: TapeEvent[] = [];
     const side = s.bots[this.base].side;
+    this.all = slice.over || !s.bots.some((b) => b.alive && b.side === side);
     for (const e of slice.events) if (travels(e)) this.tell(e, slice, s, stage, side, events);
-    this.discover(s, stage, side, slice.over, events);
+    this.discover(s, stage, side, events);
     return {
       ...(fresh ? { from: stage.world.metre } : {}), round: slice.round, at: slice.at, data: toText(this.frames(slice)),
       ...(events.length ? { events } : {}),
@@ -181,7 +184,7 @@ export class SeatTape {
       o += HEAD_BYTES;
       for (let p = 0; p < PLAYERS; p++) {
         const i = this.seat(p);
-        if (p >= 5 && !((free >> i) & 1)) continue;
+        if (p >= 5 && !this.all && !((free >> i) & 1)) continue;
         here |= 1 << p;
         const from = (n * PLAYERS + i) * RECORD_BYTES;
         const to = p * RECORD_BYTES;
@@ -209,7 +212,7 @@ export class SeatTape {
   }
 
   private tell(e: Lance, slice: Slice, s: Sim, stage: Stage, side: Side, out: TapeEvent[]): void {
-    const free = (i: number) => slice.over || this.mine(i) || ((slice.each[Math.max(0, Math.min(slice.each.length - 1, Math.round(e.t * 30) - slice.tick))] >> i) & 1) === 1;
+    const free = (i: number) => this.all || this.mine(i) || ((slice.each[Math.max(0, Math.min(slice.each.length - 1, Math.round(e.t * 30) - slice.tick))] >> i) & 1) === 1;
     const by = 'by' in e ? this.seat(e.by) : -1;
     const push = (event: Lance) => out.push(packEvent(event));
     switch (e.k) {
@@ -226,7 +229,8 @@ export class SeatTape {
         const d = Math.min(e.d, BLIND_TRACER_M);
         return void push({ ...e, by: -1, to, x: e.x + e.dx * (e.d - d), y: e.y + e.dy * (e.d - d), z: e.z + e.dz * (e.d - d), d });
       }
-      case 'hurt': return void push({ ...e, by: free(e.by) ? by : -1, to: this.seat(e.to) });
+      // Machucou quem o time não vê: ele só fica sabendo quando o encontrar.
+      case 'hurt': return free(e.to) ? void push({ ...e, by: free(e.by) ? by : -1, to: this.seat(e.to) }) : undefined;
       case 'kill': return void push({ ...e, by, to: this.seat(e.to) });
       case 'throw':
         this.owner.set(e.id, e.by);
@@ -235,7 +239,7 @@ export class SeatTape {
         return void push({ ...e, by });
       case 'arc': return this.flying.has(e.id) ? void push(e) : undefined;
       case 'pop':
-        if (slice.over || this.mine(this.owner.get(e.id) ?? -1) || this.flying.has(e.id) || near(s, side, e, POP_HEARD_M) || inSight(stage, s, side, e, 1.2)) return this.show(e, out);
+        if (this.all || this.mine(this.owner.get(e.id) ?? -1) || this.flying.has(e.id) || near(s, side, e, POP_HEARD_M) || inSight(stage, s, side, e, 1.2)) return this.show(e, out);
         if (e.ends > s.t) this.secret.push(e);
         return undefined;
       case 'reload': return free(e.by) ? void push({ ...e, by }) : undefined;
@@ -263,15 +267,16 @@ export class SeatTape {
   }
 
   /** O que o time passou a ver desde o último envio: granada do rival no ar, nuvem que já estava lá, C4 no chão. */
-  private discover(s: Sim, stage: Stage, side: Side, over: boolean, out: TapeEvent[]): void {
+  private discover(s: Sim, stage: Stage, side: Side, out: TapeEvent[]): void {
+    const { all } = this;
     for (const n of s.nades) {
-      if (this.mine(n.by) || this.flying.has(n.id) || !(over || inSight(stage, s, side, n, 0))) continue;
+      if (this.mine(n.by) || this.flying.has(n.id) || !(all || inSight(stage, s, side, n, 0))) continue;
       this.flying.add(n.id);
       out.push(packEvent({ k: 'arc', t: s.t, id: n.id, kind: n.kind, x: n.x, y: n.y, z: n.z, vx: n.vx, vy: n.vy, vz: n.vz }));
     }
     this.secret = this.secret.filter((c) => {
       if (c.ends <= s.t) return false;
-      if (!over && !inSight(stage, s, side, c, 1.2)) return true;
+      if (!all && !inSight(stage, s, side, c, 1.2)) return true;
       this.show(c, out);
       return false;
     });
@@ -279,11 +284,11 @@ export class SeatTape {
     if (side !== 'CT' || this.bomb?.planted) return;
     const real = s.bomb && !s.bomb.planted ? s.bomb : null;
     // Pegaram de volta, ou caiu em outro canto: ele só descobre quando alguém olha o lugar.
-    if (this.bomb && (real?.x !== this.bomb.x || real.z !== this.bomb.z) && (over || inSight(stage, s, side, this.bomb, 0.3))) {
+    if (this.bomb && (real?.x !== this.bomb.x || real.z !== this.bomb.z) && (all || inSight(stage, s, side, this.bomb, 0.3))) {
       out.push(packEvent({ k: 'pickup', t: s.t, by: -1, ...this.bomb }));
       this.bomb = null;
     }
-    if (real && !this.bomb && (over || inSight(stage, s, side, real, 0.3))) {
+    if (real && !this.bomb && (all || inSight(stage, s, side, real, 0.3))) {
       this.bomb = { x: real.x, y: real.y, z: real.z, planted: false };
       out.push(packEvent({ k: 'drop', t: s.t, by: -1, x: real.x, y: real.y, z: real.z }));
     }
@@ -297,7 +302,7 @@ export class SeatTape {
       .map((c) => world.landmarkOf(Math.max(0, world.below(c.x, c.z, c.y, 1)))))];
     const defuser = m.units.findIndex((u) => u.id === m.defuserId);
     return {
-      sees, smokes: places('smoke'), fire: places('molotov').at(-1) ?? null,
+      sees, place: (i) => (s ? world.landmarkOf(s.bots[this.seat(i)].cell) : ''), smokes: places('smoke'), fire: places('molotov').at(-1) ?? null,
       defuse: defuser >= 0 && (sees(this.seat(defuser)) || (!!s?.bomb && near(s, s.bots[this.base].side, s.bomb, DEFUSE_HEARD_M))),
     };
   }

@@ -24,6 +24,10 @@ export function povIndexFromKey(key: string): number | null {
   return key === '0' ? 9 : Number(key) - 1;
 }
 
+/** Vivo, e a câmera pode ir até ele. Contra gente ela só entra nos olhos do rival depois que o time inteiro caiu: aí já não ajuda ninguém. */
+export const canWatch = ({ units, tape }: Pick<LiveMatchState, 'units' | 'tape'>, i: number): boolean =>
+  Boolean(units[i]?.alive) && (!tape || i < 5 || (!units[i].unseen && !units.slice(0, 5).some((u) => u.alive)));
+
 /** Quem a câmera mostra ao abrir: o jogador da carreira solo ou o melhor do time do usuário. */
 export function defaultPov(m: LiveMatchState): string {
   const own = m.units.filter((u) => u.side === m.userSide);
@@ -35,7 +39,7 @@ export function defaultPov(m: LiveMatchState): string {
 /** Depois da morte: companheiro vivo com mais abates, depois quem o matou, depois qualquer vivo. */
 export function nextPov(m: LiveMatchState, deadId: string): string | null {
   const dead = m.units.find((u) => u.id === deadId);
-  const alive = m.units.filter((u) => u.alive && u.id !== deadId);
+  const alive = m.units.filter((u, i) => canWatch(m, i) && u.id !== deadId);
   if (!alive.length) return null;
   const mates = alive.filter((u) => u.side === dead?.side).sort((a, b) => b.kills - a.kills);
   const killer = m.roundKills?.find((k) => k.victimId === deadId)?.killerId;

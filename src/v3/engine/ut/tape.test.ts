@@ -6,6 +6,7 @@ import { DemoLog, F_FLAGS, F_HP, F_X, F_Y, F_YAW, F_Z, FRAME, HIDDEN } from '../
 import type { DemoEvent } from '../cs/demo.ts';
 import { Ground } from '../cs/ground.ts';
 import type { Stage } from '../cs/state.ts';
+import { EnginePlayback } from '../cs/playback.ts';
 import { EngineWorld } from '../cs/world.ts';
 import { trianglesOf, unpackWorld } from '../cs/worldFormat.ts';
 import { createLiveMatchFromLineups, tickLiveMatch } from '../liveMatch.ts';
@@ -99,11 +100,17 @@ describe('o registro do round pela rede', () => {
   }, 60_000);
 
   it('rival escondido não deixa rastro: nem no quadro, nem no tiro, nem na granada', () => {
-    let [frames, shots, secret] = [0, 0, 0];
-    for (const { m, truth, slice, packets } of relay(19, 4)) {
+    let [frames, shots, secret, wiped] = [0, 0, 0, 0];
+    for (const { m, truth, slice, packets } of relay(1, 4)) {
       if (slice.over) continue;
       const real = truth.sim!;
       packets.forEach((packet, seat) => {
+        // Time inteiro no chão: quem assiste já não tem o que decidir, e vê o resto do round.
+        if (!m.units.slice(seat * 5, seat * 5 + 5).some((u) => u.alive)) {
+          expect(new DataView(toBytes(packet.data).buffer).getUint16(0, true)).toBe(0b1111111111);
+          wiped++;
+          return;
+        }
         const bytes = toBytes(packet.data);
         const view = new DataView(bytes.buffer);
         for (let o = 0, n = packet.at; o < bytes.length; n++) {
@@ -136,7 +143,38 @@ describe('o registro do round pela rede', () => {
       });
       expect(m.sim!.t).toBeCloseTo(real.t, 3);
     }
-    expect([frames > 5000, shots > 20, secret > 20]).toEqual([true, true, true]);
+    expect([frames > 5000, shots > 20, secret > 20, wiped > 0]).toEqual([true, true, true, true]);
+  }, 60_000);
+
+  it('na tela, o rival que some fica marcado onde foi visto, e a marca se apaga', () => {
+    const reader = new TapeReader();
+    const play = new EnginePlayback(PLAYERS, stage.world.metre);
+    const lost = new Map<number, { x: number; z: number; seen: number; for: number; moved: number }>();
+    let [fades, gone] = [0, 0];
+    for (const { m, slice, packets } of relay(7, 2)) {
+      expect(reader.read(packets[0], sidesOf(m), gunsOf(m))).toBe(true);
+      if (slice.at < 2) lost.clear();
+      for (let k = 1; k <= 12; k++) {
+        play.follow({ t: reader.t - 0.4 + k / 30, log: reader.log }, 0, 1 / 30);
+        for (let i = 0; i < PLAYERS; i++) {
+          const [{ x, z, hidden }, seen, before] = [play.actors[i], play.seen(i), lost.get(i)];
+          if (i < 5 || !hidden) {
+            expect(seen).toBe(1);
+            lost.delete(i);
+          } else {
+            if (before && before.seen > 0) {
+              // Passado o último passo antes da quina, a marca não anda e só perde força. No quadro em que ele volta ela vai até ele.
+              expect(seen).toBeLessThan(before.seen);
+              if (before.for > 12) expect(before.moved).toBeLessThan(1e-3);
+              fades++;
+            } else if (before) expect(seen).toBe(0);
+            if (!seen) gone++;
+            lost.set(i, { x, z, seen, for: (before?.for ?? 0) + 1, moved: before ? Math.hypot(x - before.x, z - before.z) : 0 });
+          }
+        }
+      }
+    }
+    expect([fades > 200, gone > 200]).toEqual([true, true]);
   }, 60_000);
 
   it('quem volta de uma queda recomeça do último quadro e segue junto', () => {
