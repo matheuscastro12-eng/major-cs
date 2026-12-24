@@ -13,9 +13,11 @@
 .week-worth [data-tone="bad"] { color: var(--negative); }
 .fm-shell .week-worth p { display: flex; flex-wrap: wrap; gap: 0 18px; margin: 0; color: var(--gray); font: 500 14px/20px var(--sans); }
 .fm-shell .week-worth h3 + p { color: var(--text); font-weight: 600; }
-.fm-shell .week-worth p.good { color: var(--positive); font-weight: 600; }
+/* Mesma altura do botão que ela substitui: escolher uma semana pronta não tira as outras de baixo do cursor. */
+.fm-shell .week-worth p.good { align-items: center; min-height: 50px; color: var(--positive); font-weight: 600; }
 .fm-shell .week-worth a { display: inline-flex; align-items: center; justify-self: start; min-height: 44px; color: var(--accent); font: 600 14px/20px var(--sans); }
 .fm-shell .week-worth button { justify-self: start; min-height: 44px; margin: 6px 0 0; }
+.week-worth button b { margin-inline-start: 6px; color: var(--positive); font: 800 20px/20px var(--display); }
 
 /* As semanas prontas: nome, quanto vale e quanto cansa. A que mais vale fica no verde. */
 .week-focus { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin: 0 0 14px; }
@@ -26,10 +28,15 @@
 .fm-shell .week-focus small { grid-column: 1 / -1; padding: 0; background: none; color: var(--gray); font: 500 13px/18px var(--sans); text-transform: none; letter-spacing: 0; }
 
 /* O que cada dia soma: a coluna de números fecha com o total lá de cima. */
-.agenda li > strong { grid-area: 1 / -2; color: var(--white); font: 800 26px/30px var(--display); font-variant-numeric: lining-nums tabular-nums; text-align: end; }
+.agenda li > strong { grid-area: 1 / -2; color: var(--white); font: 800 26px/30px var(--display); font-variant-numeric: lining-nums tabular-nums; justify-content: end; }
 .agenda li > strong[data-bad] { color: var(--negative); }
 .agenda li em { display: block; color: var(--accent); font: 600 13px/18px var(--sans); font-style: normal; }
 .train-week strong { color: var(--white); font: 800 20px/24px var(--display); font-variant-numeric: lining-nums tabular-nums; }
+.train-week strong span { color: inherit; font: inherit; }
+@media (max-width: 760px) {
+  .train-week li { grid-auto-columns: 52px; }
+  .train-week li > strong { grid-area: 1 / 4; justify-content: end; }
+}
 
 .week-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 40px; }
 .week-cols .prep-list b { font-size: 28px; line-height: 32px; }
