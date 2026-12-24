@@ -138,6 +138,11 @@ export const tk = (key: TranslationKey): TranslationKey => key;
 // ---- Textos que chegam prontos do motor ----
 // O motor e os saves guardam português. td() acha a chave pelo texto pt-BR, inclusive
 // quando ele tem números no meio, e devolve o original se não houver tradução.
+/** Códigos do motor cujo nome em português leva acento, espaço ou outra caixa: o texto do catálogo não é o código. */
+const CODED: Partial<Record<string, TranslationKey>> = {
+  UNIDO: "data.enum.unido", ESTAVEL: "data.enum.estavel", DIVIDIDO: "data.enum.dividido", EM_CRISE: "data.enum.emCrise", ATENCAO: "data.enum.atencao",
+  LIDER: "data.enum.lider", ICONE: "data.enum.icone", TROFEU: "data.enum.trofeu", ROTACAO: "data.enum.rotacao", MEDIO: "data.enum.medio",
+};
 let exact: Map<string, TranslationKey> | null = null;
 let patterns: { re: RegExp; names: string[]; key: TranslationKey }[] = [];
 const memo = new Map<string, string>();
@@ -172,16 +177,26 @@ function buildIndex() {
   patterns.sort((a, b) => fixed(b.key) - fixed(a.key));
 }
 
-/** "15.000" e "1,5" chegam no formato pt-BR e saem no do idioma atual. */
+/** "15.000", "1,5" e "US$ 45 mil" chegam no formato pt-BR e saem no do idioma atual. */
 function localizePart(part: string): string {
   if (/^\d{1,3}(\.\d{3})+$/.test(part))
     return formatNumber(Number(part.replaceAll(".", "")));
-  if (/^\d+,\d+$/.test(part)) return formatNumber(Number(part.replace(",", ".")));
-  return td(part);
+  if (/^\d+,\d+$/.test(part))
+    return formatDecimal(Number(part.replace(",", ".")), part.length - part.indexOf(",") - 1);
+  const money = /^US\$ (-?[\d.]+(?:,\d+)?) (mil?)$/.exec(part);
+  if (money) return formatMoneyK(Number(money[1].replaceAll(".", "").replace(",", ".")) * (money[2] === "mi" ? 1000 : 1));
+  const found = td(part);
+  if (found !== part || !/^\p{Ll}/u.test(part)) return found;
+  // Rótulo que o motor pôs no meio da frase, com a inicial minúscula. O alemão mantém a maiúscula do substantivo.
+  const name = part[0].toUpperCase() + part.slice(1),
+    known = td(name);
+  return known === name ? part : current === "de" ? known : known[0].toLowerCase() + known.slice(1);
 }
 
 function lookup(text: string, split = true): string | null {
   if (Object.hasOwn(ptBR, text)) return t(text as TranslationKey);
+  const coded = Object.hasOwn(CODED, text) && CODED[text];
+  if (coded) return t(coded);
   if (current === DEFAULT_LOCALE) return null;
   if (!exact) buildIndex();
   const key = exact!.get(text);
@@ -272,6 +287,14 @@ export const formatNumber = (
     () => numberFormat(options).format(n),
     () => String(n),
   );
+/** Número com casas fixas no formato do idioma: 1.18 → "1,18". */
+export const formatDecimal = (n: number, digits: number): string =>
+  formatNumber(n, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+/** Valores do save vêm em mil dólares: "US$ 4,35 mi" ou "US$ 45 mil". Salário anda de meio em meio mil: "US$ 9,5 mil". */
+export const formatMoneyK = (k: number): string =>
+  Math.abs(k) >= 1000
+    ? t("career.usMi", { value: formatNumber(k / 1000, { maximumFractionDigits: 2 }) })
+    : t("career.usMil2", { value: formatNumber(Math.abs(k) < 20 ? Math.round(k * 10) / 10 : Math.round(k)) });
 /** O dinheiro do jogo é em dólar: trocar o idioma não converte valores. */
 export const formatCurrency = (
   n: number,
