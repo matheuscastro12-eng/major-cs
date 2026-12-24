@@ -45,6 +45,8 @@ export interface BoardRound {
 export type LinkTone = "mine" | "win" | "lose" | "done" | "open";
 export interface BoardLink {
   key: string;
+  /** Jogo de onde a linha sai. */
+  from: string;
   path: string;
   tone: LinkTone;
 }
@@ -163,6 +165,20 @@ const SWISS: [number, number, number][][] = [
 const poolHeight = (games: number) => POOL.head + games * POOL.row;
 const columnHeight = (pools: [number, number, number][]) => pools.reduce((sum, [, , games]) => sum + poolHeight(games) + POOL.gap, -POOL.gap);
 
+/** Quem fechou a campanha no suíço, na ordem em que fechou: a vaga preenchida não troca de lugar na rodada seguinte. */
+function closing(nodes: FmNode[]): { in: string[]; out: string[] } {
+  const tally = new Map<string, { in: number; out: number }>(),
+    closed = { in: [] as string[], out: [] as string[] };
+  for (const n of nodes)
+    for (const id of n.winnerId ? n.slots : []) {
+      const row = tally.get(id!) ?? { in: 0, out: 0 },
+        side = id === n.winnerId ? "in" : "out";
+      tally.set(id!, row);
+      if (++row[side] === WINS) closed[side].push(id!);
+    }
+  return closed;
+}
+
 function swissBoard(st: FmStageView, first: { node: FmNode; seats: Seats }[], me: string, bestOf: (round: FmRound) => FmBestOf): Board {
   const drawn = st.nodes.length ? swissPools(st) : [],
     gap = 1.8,
@@ -188,8 +204,9 @@ function swissBoard(st: FmStageView, first: { node: FmNode; seats: Seats }[], me
       };
     }),
     seat = POOL.head + (st.advance / 2) * POOL.row,
+    closed = closing(st.nodes),
     end = (through: boolean): BoardEnd => {
-      const ids = (st.table ?? []).filter((r) => (through ? r.wins : r.losses) === WINS).map((r) => r.clubId),
+      const ids = closed[through ? "in" : "out"],
         size = through ? st.advance : st.size - st.advance;
       return { x: 5 * (w + gap), y: through ? TITLE : TITLE + tall - seat, w, h: seat, through, seats: Array.from({ length: size }, (_, i) => ids[i] ?? null) };
     },
@@ -199,14 +216,14 @@ function swissBoard(st: FmStageView, first: { node: FmNode; seats: Seats }[], me
     // O alto da coluna de resultado é de quem passa; o pé, de quem sai. As rodadas do meio ficam livres nessas alturas.
     lane = (through: boolean) => (through ? TITLE + POOL.head / 2 : TITLE + tall - POOL.row / 2),
     toEnd = (from: BoardCard, through: boolean, tone: LinkTone) =>
-      links.push({ key: `${from.node.id}-${through ? "in" : "out"}`, tone, path: route({ x: from.x + w, y: mid(from) }, { x: ends[0].x, y: lane(through) }, gap) });
+      links.push({ key: `${from.node.id}-${through ? "in" : "out"}`, from: from.node.id, tone, path: route({ x: from.x + w, y: mid(from) }, { x: ends[0].x, y: lane(through) }, gap) });
   mine.forEach((n, i) => {
     const step = n.step ?? 0,
       from = cards[step].find((c) => c.node.id === n.id)!,
       next = mine[i + 1],
       to = next && cards[next.step ?? 0].find((c) => c.node.id === next.id),
       { wins, losses } = rounds[step].pools.find((p) => p.cards.includes(from))!;
-    if (to) links.push({ key: n.id, tone: "mine", path: route({ x: from.x + w, y: mid(from) }, { x: to.x, y: mid(to) }, gap) });
+    if (to) links.push({ key: n.id, from: n.id, tone: "mine", path: route({ x: from.x + w, y: mid(from) }, { x: to.x, y: mid(to) }, gap) });
     else
       for (const won of n.winnerId ? [n.winnerId === me] : [true, false]) {
         const tone: LinkTone = n.winnerId ? "mine" : won ? "win" : "lose",
@@ -214,7 +231,7 @@ function swissBoard(st: FmStageView, first: { node: FmNode; seats: Seats }[], me
         if (after[won ? 0 : 1] === WINS) toEnd(from, won, tone);
         else {
           const pool = rounds[step + 1].pools.find((p) => p.wins === after[0] && p.losses === after[1])!;
-          links.push({ key: `${n.id}-${won ? "win" : "lose"}`, tone, path: route({ x: from.x + w, y: mid(from) }, { x: pool.x, y: pool.y + POOL.head / 2 }, gap) });
+          links.push({ key: `${n.id}-${won ? "win" : "lose"}`, from: n.id, tone, path: route({ x: from.x + w, y: mid(from) }, { x: pool.x, y: pool.y + POOL.head / 2 }, gap) });
         }
       }
   });
@@ -313,10 +330,17 @@ function bracketBoard(st: FmStageView, list: { node: FmNode; seats?: Seats }[], 
       const key = `${a.node.id}>${b.node.id}`;
       if (lit.has(key)) return;
       lit.add(key);
-      links.push({ key, tone, path: route({ x: a.x + w, y: sideY(a, club) }, { x: b.x, y: sideY(b, club) }, gap, between(a, b)) });
+      links.push({ key, from: a.node.id, tone, path: route({ x: a.x + w, y: sideY(a, club) }, { x: b.x, y: sideY(b, club) }, gap, between(a, b)) });
     },
-    crown = (a: BoardCard, tone: LinkTone, club = "") => links.push({ key: `${a.node.id}>cup`, tone, path: `M${a.x + w} ${sideY(a, club)}H${cup!.x}` }),
-    follow = (a: BoardCard, loser: boolean) => cards.find((c) => c.node.from?.some((id, i) => id === a.node.id && !!c.node.loserOf?.[i] === loser));
+    crown = (a: BoardCard, tone: LinkTone, club = "") => links.push({ key: `${a.node.id}>cup`, from: a.node.id, tone, path: `M${a.x + w} ${sideY(a, club)}H${cup!.x}` }),
+    follow = (a: BoardCard, loser: boolean) => cards.find((c) => c.node.from?.some((id, i) => id === a.node.id && !!c.node.loserOf?.[i] === loser)),
+    seat = POOL.head + 4 * POOL.row,
+    result = columns * (w + gap),
+    // Fase que acaba em lista: quem passa sai pelo alto, quem cai sai pelo pé.
+    toEnd = (a: BoardCard, through: boolean, tone: LinkTone, club: string) => links.push({
+      key: `${a.node.id}-${through ? "in" : "out"}`, from: a.node.id, tone,
+      path: route({ x: a.x + w, y: sideY(a, club) }, { x: result, y: through ? TITLE + POOL.head / 2 : height - POOL.row / 2 }, gap, cards.filter((c) => c.x > a.x + 0.1)),
+    });
   mine.slice(1).forEach((c, i) => join(mine[i], c, "mine", me));
   if (last && !last.node.winnerId) {
     // Daqui até a taça, se ganhar tudo. Perdendo, a segunda chance, quando ela existe.
@@ -326,8 +350,13 @@ function bracketBoard(st: FmStageView, list: { node: FmNode; seats?: Seats }[], 
       from = to;
     }
     if (cup) crown(from, "win", from === last ? me : "");
+    if (ends16) toEnd(from, true, "win", from === last ? me : "");
     const second = last.node.slots.every(Boolean) && follow(last, true);
     if (second) join(last, second, "lose", me);
+    else if (ends16) toEnd(last, false, "lose", me);
+  } else if (last && ends16) {
+    const won = last.node.winnerId === me;
+    if (!follow(last, !won)) toEnd(last, won, "mine", me);
   }
   for (const c of cards)
     c.node.from?.forEach((id, i) => {
@@ -337,9 +366,8 @@ function bracketBoard(st: FmStageView, list: { node: FmNode; seats?: Seats }[], 
   const final = cards.find((c) => c.node.round === "F");
   if (cup && final && !links.some((l) => l.key.endsWith(">cup"))) crown(final, final.node.winnerId === me ? "mine" : final.node.winnerId ? "done" : "open", final.node.winnerId);
   const out = [...nodes.filter((n) => n.round === "LB1"), ...nodes.filter((n) => n.round === "LB2")].map((n) => F.loserOf(n)),
-    seat = POOL.head + 4 * POOL.row,
     end = (through: boolean): BoardEnd => ({
-      x: columns * (w + gap), y: through ? TITLE : height - seat, w, h: seat, through,
+      x: result, y: through ? TITLE : height - seat, w, h: seat, through,
       seats: through ? spotsOf(st.kind, nodes, 8) : [...out.filter(Boolean), ...out.filter((x) => !x)],
     });
   return {

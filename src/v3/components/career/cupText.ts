@@ -1,5 +1,5 @@
-// Nomes curtos da chave: cabem em cima de uma coluna estreita.
-import { t } from "../../i18n";
+// Textos curtos da chave: cabem em cima de uma coluna estreita ou numa linha só.
+import { t, td } from "../../i18n";
 import type { TranslationKey } from "../../i18n";
 import type { FmRound } from "../../engine/career/types";
 import { roundName } from "./bracket";
@@ -9,3 +9,6 @@ export const roundShort = (round: FmRound): string => {
   const key = SHORT[round];
   return key ? t(key) : roundName(round);
 };
+
+/** Os três primeiros nomes, e quantos ficaram de fora. */
+export const firstNames = (names: string[]) => names.slice(0, 3).map((n) => td(n)).join(", ") + (names.length > 3 ? ` +${names.length - 3}` : "");
