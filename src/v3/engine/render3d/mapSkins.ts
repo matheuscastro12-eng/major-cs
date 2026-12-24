@@ -13,7 +13,7 @@ export interface Skin {
   own?: number;
   /** Ladrilho maior ou menor que o tamanho real da foto. */
   scale?: number;
-  /** Pele que aparece onde esta descascou, e quanto dela sumiu (0..1). */
+  /** Pele que aparece onde esta descascou (no piso: onde a areia não cobre), e quanto dela sumiu (0..1). */
   under?: string;
   peel?: number;
   /** Barra pintada no pé da parede: cor e altura em metros. */
@@ -38,6 +38,8 @@ export interface Dress {
   floor: string;
   /** Topo de prédio e laje aberta no alto. */
   roof: string;
+  /** Poeira do chão assentada em cima das peças, 0..1. */
+  dusty?: number;
   /** Onde a regra geral não serve. Caixa em unidades da cena: x0, z0, x1, z1. */
   zones?: { at: [number, number, number, number]; walls?: string; ground?: string; floor?: string; ceiling?: string }[];
 }
@@ -65,15 +67,15 @@ export const MAP_DRESS: Record<MapId, Dress> = {
   },
   de_inferno: {
     skins: {
-      ochre: plaster(0xd8ab6a, { under: 'brick', peel: 0.26 }),
-      rose: plaster(0xcda38c, { under: 'brick', peel: 0.2 }),
-      cream: plaster(0xe0cda4, { under: 'brick', peel: 0.12, band: { color: 0xa98c70, height: 0.9 } }),
-      brick: { photo: 'brick_4', color: 0xa88468, own: 0.4, contrast: 0.8 },
-      stone: { photo: 'sandstone_blocks_05', color: 0xb3a288, own: 0.7 },
+      ochre: plaster(0xd7bf97, { under: 'brick', peel: 0.26 }),
+      rose: plaster(0xceb1a2, { under: 'brick', peel: 0.2 }),
+      cream: plaster(0xe2d7bf, { under: 'brick', peel: 0.12, band: { color: 0xa9937f, height: 0.9 } }),
+      brick: { photo: 'brick_4', color: 0xa88a75, own: 0.4, contrast: 0.8 },
+      stone: { photo: 'sandstone_blocks_05', color: 0xb5a995, own: 0.6 },
       wood: wood(0x7a6048),
       cobble: { photo: 'cobblestone_pavement', color: 0x8f8678, own: 0.8 },
-      tile: { photo: 'terracotta_floor_tiles', color: 0x94705c, own: 0.4 },
-      roof: { photo: 'clay_roof_tiles_02', color: 0xa3705a, own: 0.6 },
+      tile: { photo: 'terracotta_floor_tiles', color: 0xa99078, own: 0.3 },
+      roof: { photo: 'clay_roof_tiles_02', color: 0xa87a63, own: 0.6 },
     },
     outside: [['ochre', 4], ['cream', 3], ['rose', 2], ['brick', 1], ['stone', 2]],
     inside: [['cream', 4], ['ochre', 2], ['brick', 1]],
@@ -81,14 +83,14 @@ export const MAP_DRESS: Record<MapId, Dress> = {
   },
   de_mirage: {
     skins: {
-      sand: plaster(0xd9b27c, { under: 'blocks', peel: 0.2 }),
-      pale: plaster(0xe6d3ab, { under: 'blocks', peel: 0.1, band: { color: 0xb89a78, height: 1.1 } }),
-      clay: plaster(0xc39a78, { under: 'blocks', peel: 0.14 }),
-      blue: plaster(0xd8cba9, { under: 'blocks', peel: 0.08, band: { color: 0x748e90, height: 1.2 } }),
-      blocks: { photo: 'sandstone_blocks_05', color: 0xc4a478, own: 0.8 },
-      wood: wood(0x8f7456),
-      paving: { photo: 'pavement_02', color: 0xb39a76, own: 0.6 },
-      tile: { photo: 'interior_tiles', color: 0xc9b08a, own: 0.6 },
+      sand: plaster(0xd8c09a, { under: 'blocks', peel: 0.2 }),
+      pale: plaster(0xe6dbc3, { under: 'blocks', peel: 0.1, band: { color: 0xb59d82, height: 1.1 } }),
+      clay: plaster(0xc9a88f, { under: 'blocks', peel: 0.14 }),
+      blue: plaster(0xdcd4c0, { under: 'blocks', peel: 0.08, band: { color: 0x6d8f98, height: 1.2 } }),
+      blocks: { photo: 'sandstone_blocks_05', color: 0xc6b18f, own: 0.7 },
+      wood: wood(0x8a7359),
+      paving: { photo: 'pavement_02', color: 0xb1a084, own: 0.5 },
+      tile: { photo: 'interior_tiles', color: 0xc8b697, own: 0.5 },
     },
     outside: [['sand', 4], ['pale', 3], ['clay', 2], ['blocks', 2], ['blue', 1]],
     inside: [['pale', 4], ['blue', 2], ['sand', 2]],
@@ -96,27 +98,30 @@ export const MAP_DRESS: Record<MapId, Dress> = {
   },
   de_dust2: {
     skins: {
-      blocks: { photo: 'white_sandstone_blocks_02', color: 0xcdb084, own: 0.8 },
-      big: { photo: 'sandstone_blocks_08', color: 0xc9a873, own: 0.8, contrast: 1.6 },
-      tan: plaster(0xd6b581, { under: 'blocks', peel: 0.26 }),
-      pale: plaster(0xe2cda0, { under: 'blocks', peel: 0.16, band: { color: 0xa98c68, height: 1 } }),
-      wood: wood(0x8a7052),
-      sand: { photo: 'gravelly_sand', color: 0xc6a573, own: 0.5 },
-      floor: { photo: 'pavement_02', color: 0xb79c73, own: 0.5 },
+      tan: plaster(0xc9b592, { under: 'blocks', peel: 0.2 }),
+      pale: plaster(0xd9ccb4, { under: 'blocks', peel: 0.14, band: { color: 0x9d8b74, height: 1 } }),
+      rose: plaster(0xc8ad98, { under: 'blocks', peel: 0.2 }),
+      ash: plaster(0xcec4b1, { under: 'blocks', peel: 0.12, band: { color: 0x71888a, height: 1.15 } }),
+      blocks: { photo: 'white_sandstone_blocks_02', color: 0xbfae91, own: 0.6 },
+      big: { photo: 'sandstone_blocks_08', color: 0xb8a686, own: 0.6, contrast: 1.2 },
+      wood: wood(0x7f6b54),
+      sand: { photo: 'gravelly_sand', color: 0xbda886, own: 0.4, under: 'floor', peel: 0.5 },
+      floor: { photo: 'pavement_02', color: 0xa39679, own: 0.45 },
+      tiles: { photo: 'pavement_02', color: 0x9c8e74, own: 0.45 },
     },
-    outside: [['tan', 4], ['blocks', 3], ['pale', 2], ['big', 3]],
-    inside: [['blocks', 3], ['big', 2], ['tan', 1]],
-    low: 'big', trim: 'big', ceiling: 'wood', ground: 'sand', floor: 'floor', roof: 'tan',
+    outside: [['tan', 4], ['pale', 3], ['rose', 2], ['ash', 2], ['blocks', 2]],
+    inside: [['pale', 3], ['blocks', 3], ['tan', 1]],
+    low: 'blocks', trim: 'blocks', ceiling: 'wood', ground: 'sand', floor: 'tiles', roof: 'tan', dusty: 0.55,
   },
   de_anubis: {
     skins: {
-      big: { photo: 'sandstone_blocks_08', color: 0xcdb088, own: 0.8, contrast: 1.6 },
-      rough: { photo: 'sandstone_blocks_05', color: 0xc3a679, own: 0.8 },
-      tan: plaster(0xdbbd8d, { under: 'rough', peel: 0.24, band: { color: 0x6b8d8f, height: 0.9 } }),
-      pale: plaster(0xe7d6b0, { under: 'rough', peel: 0.16, band: { color: 0xa27560, height: 0.8 } }),
-      wood: wood(0x76532f),
-      sand: { photo: 'gravelly_sand', color: 0xbe9b6a, own: 0.5 },
-      floor: { photo: 'pavement_02', color: 0xbda37a, own: 0.6 },
+      big: { photo: 'sandstone_blocks_08', color: 0xccb594, own: 0.7, contrast: 1.4 },
+      rough: { photo: 'sandstone_blocks_05', color: 0xc4ad89, own: 0.7 },
+      tan: plaster(0xd9c29c, { under: 'rough', peel: 0.24, band: { color: 0x648e92, height: 0.9 } }),
+      pale: plaster(0xe6dac0, { under: 'rough', peel: 0.16, band: { color: 0xa67f6c, height: 0.8 } }),
+      wood: wood(0x75583a),
+      sand: { photo: 'gravelly_sand', color: 0xbea279, own: 0.45 },
+      floor: { photo: 'pavement_02', color: 0xbba788, own: 0.5 },
     },
     outside: [['big', 2], ['rough', 3], ['tan', 4], ['pale', 3]],
     inside: [['rough', 3], ['tan', 3], ['pale', 3], ['big', 1]],

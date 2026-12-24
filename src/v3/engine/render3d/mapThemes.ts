@@ -27,6 +27,8 @@ export interface MapTheme {
   /** Distâncias da neblina em 1ª pessoa; a visão aérea usa um alcance maior. */
   fog: { color: number; near: number; far: number };
   exposure: number;
+  /** Poeira no ar, por metro: é ela que acende os feixes de sol. */
+  dust?: number;
   /** Textura procedural das paredes, usada até as fotos chegarem, e a cor da luz que elas rebatem. */
   wall: { kind: SurfaceKind; color: number; accent: number };
   ground: { kind: GroundKind; color: number };
@@ -80,7 +82,7 @@ export const MAP_THEMES: Record<MapId, MapTheme> = {
     // Sol a 48 graus na foto e a 48,7 no mapa: nuvem, sombra e reflexo contam a mesma hora.
     skyPhoto: { hdr: 'sky/dust2_1k.hdr', view: 'sky/dust2.webp', sunYaw: 0.598 },
     sky: { zenith: 0x2d74bd, middle: 0x8fc0e2, horizon: 0xf0dfb9, glow: 0xffe2a8, cloudColor: 0xfff6e2, clouds: 0.24 },
-    sun: { color: 0xfff0cd, intensity: 4.7 },
+    sun: { color: 0xfff3dd, intensity: 4.7 },
     ambient: { sky: 0xa4c8f0, ground: 0xd3a866, intensity: 1.6, bounce: 1.7 },
     lamp: { color: 0xe9dcc6, intensity: 1.35 },
     fog: { color: 0xeadbb8, near: 55, far: 300 },
@@ -92,15 +94,15 @@ export const MAP_THEMES: Record<MapId, MapTheme> = {
   },
   de_ancient: {
     mood: 'Selva úmida com sol filtrado',
-    sky: { zenith: 0x5c8f9c, middle: 0xa3c6bd, horizon: 0xdbe6c8, glow: 0xf6f3c4, cloudColor: 0xf1f7ea, clouds: 0.66 },
-    sun: { color: 0xfff2c4, intensity: 3.6 },
+    sky: { zenith: 0x3f83a8, middle: 0x93c4cc, horizon: 0xd6e6cf, glow: 0xfbf4c8, cloudColor: 0xf6faef, clouds: 0.5 },
+    sun: { color: 0xfff0cc, intensity: 5.0 },
     ambient: { sky: 0xacd0bd, ground: 0x6f7a4c, intensity: 1.75, bounce: 1.2 },
     lamp: { color: 0xdcebd2, intensity: 0.9 },
-    fog: { color: 0xb5cbb0, near: 22, far: 170 },
+    fog: { color: 0xa7c2b8, near: 60, far: 330 },
     exposure: 0.95,
     wall: { kind: 'mossStone', color: 0x8e9179, accent: 0x4a6a34 },
     ground: { kind: 'earth', color: 0x6f6a4a },
-    terrain: { color: 0x4d6536, relief: 18, photo: 'forest_ground_04', apron: 3 },
+    terrain: { color: 0x4f5634, relief: 18, photo: 'forest_ground_04', apron: 3 },
     horizon: { kind: 'jungle', color: 0x3f6131, accent: 0x6d8a45, photo: 'forest_ground_04' },
     wet: 0.3,
   },
@@ -118,12 +120,12 @@ export const MAP_THEMES: Record<MapId, MapTheme> = {
     horizon: { kind: 'river-ruins', color: 0xc6986a, accent: 0x5b7a45, photo: 'painted_plaster_wall' },
   },
   de_nuke: {
-    mood: 'Usina sob céu nublado',
-    sky: { zenith: 0x4f7898, middle: 0x9db4c4, horizon: 0xd3dcdf, glow: 0xf7ecd2, cloudColor: 0xeef1f2, clouds: 0.62 },
-    sun: { color: 0xffeacc, intensity: 3.4 },
+    mood: 'Usina em manhã clara',
+    sky: { zenith: 0x3a7ab0, middle: 0x8fbbd8, horizon: 0xd8e4e8, glow: 0xfff0d2, cloudColor: 0xf6f8f8, clouds: 0.42 },
+    sun: { color: 0xfff0d6, intensity: 4.3 },
     ambient: { sky: 0xb6c9d8, ground: 0x7a7b72, intensity: 1.45, bounce: 1.0 },
-    lamp: { color: 0xeef0ea, intensity: 2.0 },
-    fog: { color: 0xb3c0c6, near: 45, far: 240 },
+    lamp: { color: 0xeef0ea, intensity: 2.4 },
+    fog: { color: 0xbccbd2, near: 60, far: 320 },
     exposure: 0.84,
     wall: { kind: 'panel', color: 0x9aa3a6, accent: 0x355f80 },
     ground: { kind: 'concrete', color: 0x737672 },

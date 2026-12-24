@@ -90,6 +90,35 @@ describe('resolução do canvas', () => {
     expect(changes).toBeLessThanOrEqual(3);
   });
 
+  /** 20 s em que um quadro em cada cinco leva o dobro; `owing` diz se a placa ainda devia o anterior. */
+  const stutter = (owing: boolean) => {
+    const g = new ResolutionGovernor();
+    for (let i = 0; i < 1000; i++) g.frame(i % 5 || g.scale < 1 ? 16.7 : 33.3, 3, owing);
+    return g;
+  };
+
+  it('um quadro atrasado em cada cinco já conta, mesmo com a mediana em dia', () => {
+    expect(stutter(true).scale).toBeLessThan(1);
+  });
+
+  it('quadro que atrasou com a placa livre não tira pixel', () => {
+    expect(stutter(false).scale).toBe(1);
+  });
+
+  it('um engasgo sozinho não muda o tamanho', () => {
+    const g = new ResolutionGovernor();
+    for (let i = 0; i < 1000; i++) g.frame(i % 100 ? 16.7 : 240, 3);
+    expect(g.scale).toBe(1);
+  });
+
+  it('placa fraca já abre no tamanho dela; a que dá conta abre inteira', () => {
+    const [weak, fine] = [new ResolutionGovernor(), new ResolutionGovernor()];
+    weak.start(60);
+    fine.start(18);
+    expect(weak.scale).toBeLessThan(0.65);
+    expect(fine.scale).toBe(1);
+  });
+
   it('quando baixar não adianta, não fica trocando de tamanho a partida inteira', () => {
     const g = new ResolutionGovernor();
     let changes = 0;

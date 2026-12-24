@@ -84,3 +84,52 @@ export function withCap(promise: Promise<unknown>, ms: number): Promise<boolean>
     promise.then(() => { clearTimeout(timer); resolve(true); }, () => { clearTimeout(timer); resolve(true); });
   });
 }
+
+// ─── Trabalho em etapas ──────────────────────────────────────────────────────
+
+/** Roda todas as etapas de uma vez: testes e scripts, que não têm tela para travar. */
+export function finishNow<T>(steps: Generator<void, T>): T {
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
+
+/** O começo do próximo quadro, depois de o navegador pintar o anterior. Aba escondida não pinta: aí vale o relógio. */
+const nextFrame = () => new Promise<void>((resolve) => {
+  let waiting = true;
+  const go = () => {
+    if (!waiting) return;
+    waiting = false;
+    clearTimeout(timer);
+    setTimeout(resolve, 0);
+  };
+  const timer = setTimeout(go, 120);
+  requestAnimationFrame(go);
+});
+
+export interface Pace {
+  /** Espera o próximo quadro se a fatia atual já gastou a parte dela, ou sempre, com `force`. */
+  (force?: boolean): Promise<void>;
+  /** Uma etapa por vez, com respiro entre elas. */
+  run: <T>(steps: Generator<void, T>) => Promise<T>;
+}
+
+/** Divide um trabalho longo da tela em fatias de uns `budget` ms: a entrada dos times continua andando enquanto a partida monta. */
+export function createPace(budget = 7): Pace {
+  let since = performance.now();
+  const pace = async (force = false) => {
+    if (!force && performance.now() - since < budget) return;
+    await nextFrame();
+    since = performance.now();
+  };
+  return Object.assign(pace, {
+    async run<T>(steps: Generator<void, T>): Promise<T> {
+      for (;;) {
+        const step = steps.next();
+        if (step.done) return step.value;
+        await pace();
+      }
+    },
+  });
+}

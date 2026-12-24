@@ -15,9 +15,9 @@ import {
 } from './playerMotion.ts';
 import type { MotionGoal } from './playerMotion.ts';
 import { angleDelta, AngleSpring } from './angles.ts';
-import { clipRate, gaitWeights, reachWith, SoldierBody } from './players3d.ts';
+import { SoldierBody } from './players3d.ts';
 import { FloorSurface, parseSolidBoxes, SolidIndex } from './solids.ts';
-import { knifeParts } from './weaponModels.ts';
+import { modelName, parseModelGlb } from './weaponModels.ts';
 
 const PUBLIC = new URL('../../../../public/', import.meta.url);
 const bytes = (name: string): ArrayBuffer => {
@@ -416,36 +416,17 @@ describe('modelos abertos', () => {
     expect(new THREE.Box3().setFromObject(scene).isEmpty()).toBe(false);
   });
 
-  it('knife.glb vira faca e braço para cada lado', async () => {
-    const { scene } = await parseOpenModel(bytes('models/weapons/knife.glb'));
-    const { knife, arm } = knifeParts(scene, 'CT');
-    expect(knife.map((p) => p.material)).toContain('blade');
-    expect(arm.map((p) => p.material).sort()).toEqual(['gloveCT', 'palmCT', 'rubber', 'sleeveCT']);
-  });
-
-  it('a passada mistura parado, andar e correr pela velocidade real', () => {
-    expect(gaitWeights(0)).toEqual({ Idle: 1, Walk: 0, Run: 0 });
-    expect(gaitWeights(WALK_SPEED * 0.9).Walk).toBeGreaterThan(0.95);
-    expect(gaitWeights(RUN_SPEED).Run).toBe(1);
-    for (const v of [0, 0.7, 2, 3.5, 6]) expect(Object.values(gaitWeights(v)).reduce((a, b) => a + b)).toBeCloseTo(1);
-    expect(clipRate('Run', RUN_SPEED)).toBeGreaterThan(clipRate('Run', 4));
-  });
-
-  it('o braço do soldado alcança a arma sem esticar o osso', () => {
-    // Só o esqueleto: em node não há imagem para as fotos do uniforme.
-    const root = new THREE.Group();
-    const bone = (parent: THREE.Object3D, y: number) => { const b = new THREE.Bone(); b.position.y = y; parent.add(b); return b; };
-    const upper = bone(root, 1.4);
-    const lower = bone(upper, 0.23);
-    const hand = bone(lower, 0.24);
-    root.scale.setScalar(0.77);
-    root.rotation.y = 1.1;
-    root.updateMatrixWorld(true);
-    const target = root.localToWorld(new THREE.Vector3(-0.1, 1.3, 0.3));
-    reachWith({ upper, lower, hand }, target, new THREE.Vector3(0, -1, 0));
-    root.updateMatrixWorld(true);
-    expect(hand.getWorldPosition(new THREE.Vector3()).distanceTo(target)).toBeLessThan(1e-3);
-    expect(lower.getWorldPosition(new THREE.Vector3()).y).toBeLessThan(target.y + 0.05);
+  it('gear.glb traz faca, granada, C4 e alicate, de perto e de longe, com a oclusão assada', async () => {
+    const models = await parseModelGlb(bytes('models/weapons/gear.glb'));
+    const triangles = (name: string) => models.get(name)!.reduce((sum, p) => sum + p.geometry.index!.count / 3, 0);
+    for (const id of ['KNIFE', 'KARAMBIT', 'C4', 'DEFUSER', 'GRENADE_SMOKE', 'GRENADE_FLASH', 'GRENADE_HE', 'GRENADE_MOLOTOV'] as const) {
+      expect(triangles(modelName(id, false))).toBeLessThan(1000);
+      expect(triangles(modelName(id, true))).toBeGreaterThan(triangles(modelName(id, false)) * 2);
+    }
+    expect(models.get('KNIFE')!.map((p) => p.material)).toContain('blade');
+    const shade = models.get('C4')!.flatMap((p) => Array.from({ length: p.geometry.getAttribute('surf').count }, (_, i) => p.geometry.getAttribute('surf').getX(i)));
+    expect(Math.max(...shade)).toBeGreaterThan(0.5);
+    expect(Math.min(...shade)).toBeLessThan(0.05);
   });
 });
 

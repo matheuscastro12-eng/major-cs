@@ -6,13 +6,25 @@ import type { MapId, MapMeta } from '../../types.ts';
 import { DEFAULT_SKY, MAP_SUN_DIRECTION, MAP_THEMES } from './mapThemes.ts';
 import type { MapTheme, PbrKind } from './mapThemes.ts';
 import { prepareMapVisual } from './mapVisual.ts';
+import { createGiUniforms, GI_HEAD, giGeometry } from './gi.ts';
+import type { Gi, GiUniforms } from './gi.ts';
+import type { GiData } from './giFormat.ts';
+import { openGeometry, packGeometry } from './packed.ts';
+import type { PackedGeometry } from './packed.ts';
 import { MeshRay } from './meshRay.ts';
 import { dressMesh, MAP_DRESS, MAX_SKINS } from './mapSkins.ts';
 import type { Skin } from './mapSkins.ts';
+import { createFittedUniforms, Dressing, FITTED_BODY, FITTED_HEAD, FITTED_VERTEX_BODY, FITTED_VERTEX_HEAD, FITTED_VERTEX_WIND } from './dressing/scene.ts';
+import { createSprayTexture, SPRAY_CUT } from './dressing/foliage.ts';
+import type { FittedUniforms } from './dressing/scene.ts';
+import type { GroundGrid } from './dressing/format.ts';
 import { LOOSE } from './navPaths.ts';
 import type { MapBake, MapLightData, MapNavData, MapShape } from './navPaths.ts';
 import { createPatternTexture, createSurfaceTextures, loadPhotoAtlas, loadSkyPhoto, PBR_INFO, seeded, tileNoise, tryCanvas } from './textures.ts';
-import type { PhotoAtlas, Rand, SurfaceTextures } from './textures.ts';
+import type { PhotoAtlas, Rand, SurfacePixels } from './textures.ts';
+import { finishNow } from './warmup.ts';
+import { NOISE_HEAD, noiseVolume } from './noise.ts';
+import { installToneCurve } from './tone.ts';
 import { createTrainYard } from './trainYard.ts';
 import type { PieceKind, SetPieces } from './trainYard.ts';
 
@@ -23,7 +35,7 @@ export type Quality = 'low' | 'high';
 
 // ─── Luz pré-calculada ───────────────────────────────────────────────────────
 
-export interface LightUniforms {
+export interface LightUniforms extends GiUniforms {
   uLightTex: { value: THREE.Data3DTexture };
   uLightMin: { value: THREE.Vector3 };
   uLightSize: { value: THREE.Vector3 };
@@ -34,13 +46,16 @@ export interface LightUniforms {
   uActorShadow: { value: THREE.Texture };
   uActorShadowMatrix: { value: THREE.Matrix4 };
   uActorShadowOn: { value: number };
+  /** 1 quando a cena vai para o alvo em luz linear (post.ts): o alfa passa a dizer quanto da cor é luz direta. */
+  uHdr: { value: number };
+  uNoise: { value: THREE.Data3DTexture };
 }
 
 /** Profundidade 1 (nada na frente do sol) enquanto o passo da sombra não roda. */
 const NO_ACTOR_SHADOW = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
 NO_ACTOR_SHADOW.needsUpdate = true;
 
-export function createLightUniforms(light: MapLightData | null, theme: MapTheme): LightUniforms {
+export function createLightUniforms(light: MapLightData | null, theme: MapTheme, gi: Gi | null = null): LightUniforms {
   const [x, y, z] = light?.size ?? [1, 1, 1];
   const texture = new THREE.Data3DTexture(light?.voxels ?? new Uint8Array([215, 70]), x, y, z);
   texture.format = THREE.RGFormat;
@@ -49,6 +64,7 @@ export function createLightUniforms(light: MapLightData | null, theme: MapTheme)
   texture.unpackAlignment = 1;
   texture.needsUpdate = true;
   return {
+    ...createGiUniforms(gi),
     uLightTex: { value: texture },
     uLightMin: { value: new THREE.Vector3(...(light?.min ?? [-500, -500, -500])) },
     uLightSize: {
@@ -61,6 +77,8 @@ export function createLightUniforms(light: MapLightData | null, theme: MapTheme)
     uActorShadow: { value: NO_ACTOR_SHADOW },
     uActorShadowMatrix: { value: new THREE.Matrix4() },
     uActorShadowOn: { value: 0 },
+    uHdr: { value: 0 },
+    uNoise: { value: noiseVolume() },
   };
 }
 
@@ -98,14 +116,21 @@ varying vec3 vWNorm;
 attribute vec2 aSkin;
 flat varying vec2 vSkin;
 #endif
-`;
+#ifdef LIGHTMAP
+attribute vec2 aLm;
+varying vec2 vLm;
+#endif
+${FITTED_VERTEX_HEAD}`;
 const VERTEX_BODY = /* glsl */ `
 vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
 vWNorm = normalize(mat3(modelMatrix) * objectNormal);
 #ifdef DRESSED
 vSkin = aSkin;
 #endif
-`;
+#ifdef LIGHTMAP
+vLm = aLm;
+#endif
+${FITTED_VERTEX_BODY}`;
 const LIGHT_HEAD = /* glsl */ `
 varying vec3 vWPos;
 varying vec3 vWNorm;
@@ -117,18 +142,42 @@ uniform vec3 uLamp;
 uniform highp sampler2D uActorShadow;
 uniform mat4 uActorShadowMatrix;
 uniform float uActorShadowOn;
-`;
+uniform float uHdr;
+float directShare = 1.0;
+#ifdef FITTED
+varying vec4 vLit;
+uniform float uFitScale;
+#endif
+${GI_HEAD}`;
 const LIGHT_BODY = /* glsl */ `
 {
+  #ifdef SPRAY
+  vec3 lightN = normalize(vWNorm);
+  #else
   vec3 lightN = normalize(vWNorm) * (gl_FrontFacing ? 1.0 : -1.0);
+  #endif
   vec3 cell = (vWPos + lightN * 0.7 - uLightMin) / uLightSize;
   vec2 baked = any(lessThan(cell, vec3(0.0))) || any(greaterThan(cell, vec3(1.0))) ? vec2(1.0, 0.25) : texture(uLightTex, cell).rg;
+  vec3 fine = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
+  if (uGi > 0.5) {
+    // Luz assada: o atlas (ou a grade, para quem se move) dá a cor e a força; a direção dela desenha o relevo na sombra.
+    vec3 way = giWay(vWPos + lightN * 0.5).xyz;
+    #ifdef LIGHTMAP
+    vec3 incoming = pow(texture2D(uGiAtlas, vLm).rgb, vec3(2.2)) * uGiAtlasScale;
+    #elif defined(FITTED)
+    vec3 incoming = pow(max(vLit.rgb, 0.0), vec3(2.2)) * uFitScale;
+    #else
+    vec3 incoming = giLight(vWPos + lightN * 0.45).rgb * giFacing(way, lightN);
+    #endif
+    reflectedLight.indirectDiffuse = incoming * clamp(giFacing(way, fine) / giFacing(way, lightN), 0.4, 1.8) * diffuseColor.rgb;
+    reflectedLight.indirectSpecular *= clamp(dot(incoming, vec3(0.2126, 0.7152, 0.0722)) * 3.0, 0.0, 1.0);
+  } else {
   float skyLight = mix(0.09, 1.0, smoothstep(0.0, 0.95, baked.r));
   // Onde o céu não chega, a luz do lugar: vem de cima, desenha o relevo e deixa ler o jogador no fundo do corredor.
-  vec3 lampN = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
-  float lamp = (1.0 - smoothstep(0.05, 0.75, baked.r)) * (0.62 + 0.3 * lampN.y + 0.14 * lampN.x - 0.08 * lampN.z);
+  float lamp = (1.0 - smoothstep(0.05, 0.75, baked.r)) * (0.62 + 0.3 * fine.y + 0.14 * fine.x - 0.08 * fine.z);
   reflectedLight.indirectDiffuse = reflectedLight.indirectDiffuse * skyLight + (uBounce * baked.g + uLamp * lamp) * diffuseColor.rgb * RECIPROCAL_PI;
   reflectedLight.indirectSpecular *= skyLight;
+  }
   // Sombra dos jogadores: só tira luz direta, então onde o mapa já está na sombra ela não dobra.
   if (uActorShadowOn > 0.5) {
     vec3 s = (uActorShadowMatrix * vec4(vWPos, 1.0)).xyz;
@@ -176,34 +225,31 @@ vec3 surfaceNormal;
 float surfaceRough;
 float surfaceAo;
 float hash31(vec3 p) { return fract(sin(dot(p, vec3(12.99, 78.23, 37.72))) * 43758.55); }
-// Ruído no espaço do mundo: contínuo de uma face para a outra, então o reboco não quebra nas quinas dos triângulos.
-float vnoise(vec3 p) {
-  vec3 i = floor(p);
-  vec3 f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(
-    mix(mix(hash31(i), hash31(i + vec3(1, 0, 0)), f.x), mix(hash31(i + vec3(0, 1, 0)), hash31(i + vec3(1, 1, 0)), f.x), f.y),
-    mix(mix(hash31(i + vec3(0, 0, 1)), hash31(i + vec3(1, 0, 1)), f.x), mix(hash31(i + vec3(0, 1, 1)), hash31(i + vec3(1, 1, 1)), f.x), f.y),
-    f.z);
-}
+// O ruído (vnoise) é do mundo, contínuo de uma face para a outra: o reboco não quebra nas quinas dos triângulos.
+${NOISE_HEAD}
 // Uma pele pronta neste ponto: cor em rgb e altura do relevo em a; normal e rugosidade em relief.
-// Gradiente explícito: a leitura acontece dentro de um desvio, onde a derivada automática não vale.
-vec4 readSkin(int id, vec2 at, vec2 dx, vec2 dy, out vec3 relief) {
-  // Segunda leitura em outra escala e girada: quebra a repetição em parede grande e piso aberto.
-  const mat2 turn = mat2(0.8, 0.6, -0.6, 0.8);
+// O far é uma segunda leitura em outra escala e girada: quebra a repetição em parede grande e piso aberto.
+const mat2 SKIN_TURN = mat2(0.8, 0.6, -0.6, 0.8);
+vec4 blendSkin(int id, vec3 photo, vec3 far, vec3 r, out vec3 relief) {
   vec4 info = uSkinInfo[id];
   vec4 mean = uSkinMean[id];
-  vec3 uv = vec3(at / info.y, info.x);
-  dx /= info.y;
-  dy /= info.y;
-  vec3 c = textureGrad(uPhotos, uv, dx, dy).rgb / mean.rgb;
-  float far = dot(textureGrad(uPhotos, vec3(turn * uv.xy * 0.23, info.x), turn * dx * 0.23, turn * dy * 0.23).rgb / mean.rgb, vec3(0.333));
-  c = mix(vec3(1.0), c, uSkinPeel[id].w);
+  vec3 c = mix(vec3(1.0), photo / mean.rgb, uSkinPeel[id].w);
   float tone = min(dot(c, vec3(0.333)), 2.4);
-  c = mix(vec3(tone), min(c, vec3(2.6)), info.z) * mix(1.0, clamp(far, 0.5, 1.6), 0.3);
-  vec3 r = textureGrad(uReliefs, uv, dx, dy).rgb;
+  c = mix(vec3(tone), min(c, vec3(2.6)), info.z) * mix(1.0, clamp(dot(far / mean.rgb, vec3(0.333)), 0.5, 1.6), 0.3);
   relief = vec3(r.rg * 2.0 - 1.0, clamp(info.w + (r.b - mean.a) * 0.7, 0.2, 0.97));
   return vec4(uSkinColor[id] * c, tone);
+}
+vec4 readSkin(int id, vec2 at, out vec3 relief) {
+  vec3 uv = vec3(at / uSkinInfo[id].y, uSkinInfo[id].x);
+  return blendSkin(id, texture(uPhotos, uv).rgb, texture(uPhotos, vec3(SKIN_TURN * uv.xy * 0.23, uv.z)).rgb, texture(uReliefs, uv).rgb, relief);
+}
+// Dentro de um desvio que muda de um pixel para o outro, a derivada automática não vale: vai o gradiente explícito.
+vec4 readSkin(int id, vec2 at, vec2 dx, vec2 dy, out vec3 relief) {
+  vec3 uv = vec3(at / uSkinInfo[id].y, uSkinInfo[id].x);
+  dx /= uSkinInfo[id].y;
+  dy /= uSkinInfo[id].y;
+  vec3 far = textureGrad(uPhotos, vec3(SKIN_TURN * uv.xy * 0.23, uv.z), SKIN_TURN * dx * 0.23, SKIN_TURN * dy * 0.23).rgb;
+  return blendSkin(id, textureGrad(uPhotos, uv, dx, dy).rgb, far, textureGrad(uReliefs, uv, dx, dy).rgb, relief);
 }
 `;
 // Parede e piso usam a própria posição no mundo como UV: a malha de colisão não traz UV de textura.
@@ -234,9 +280,16 @@ const SURFACE_BODY = /* glsl */ `
   vec3 base = uSkinColor[skin];
   vec3 relief = vec3(0.0, 0.0, 0.9);
   float tone = 1.0;
+  // Curvatura assada: canto fechado junta sujeira e areia, quina viva gasta.
+  float corner = 0.0, edge = 0.0;
+  #ifdef LIGHTMAP
+  float bend = texture2D(uGiWear, vLm).r * 2.0 - 1.0;
+  corner = max(0.0, -bend - 0.03);
+  edge = max(0.0, bend - 0.03);
+  #endif
   if (uPbr > 0.0) {
     vec4 peel = uSkinPeel[skin];
-    vec4 top = readSkin(skin, at, dx, dy, relief);
+    vec4 top = readSkin(skin, at, relief);
     // Barra pintada: a tinta cobre a cor da foto e deixa o relevo.
     float band = peel.z > 0.0 && !flatFace ? 1.0 - smoothstep(peel.z - 0.012, peel.z + 0.012, above + (blotch - 0.5) * 0.02) : 0.0;
     if (band > 0.0) {
@@ -247,10 +300,10 @@ const SURFACE_BODY = /* glsl */ `
     // Reboco descascado: onde o ruído do mundo passa do limite, aparece a alvenaria de baixo.
     if (peel.y > 0.0 && !flatFace) {
       float n3 = vnoise(vWPos * 0.34 / uMetre) * 0.56 + vnoise(vWPos * 1.1 / uMetre + 7.0) * 0.3 + vnoise(vWPos * 4.0 / uMetre + 3.0) * 0.14;
-      // Perto do chão a umidade descasca mais.
-      float edge = n3 + 0.1 * (1.0 - smoothstep(0.2, 1.6, above));
+      // Perto do chão e na quina a massa cai mais.
+      float bare = n3 + 0.1 * (1.0 - smoothstep(0.2, 1.6, above)) + edge * 0.12;
       float limit = mix(0.8, 0.5, peel.y);
-      float gone = smoothstep(limit - 0.012, limit + 0.012, edge);
+      float gone = smoothstep(limit - 0.012, limit + 0.012, bare);
       if (gone > 0.0) {
         vec3 deep;
         vec4 under = readSkin(int(peel.x + 0.5), at, dx, dy, deep);
@@ -258,7 +311,18 @@ const SURFACE_BODY = /* glsl */ `
         relief = mix(relief, deep, gone);
       }
       // Borda da massa quebrada: sombra fina do degrau.
-      top.rgb *= 1.0 - 0.4 * smoothstep(limit - 0.012, limit - 0.004, edge) * (1.0 - smoothstep(limit, limit + 0.016, edge));
+      top.rgb *= 1.0 - 0.4 * smoothstep(limit - 0.012, limit - 0.004, bare) * (1.0 - smoothstep(limit, limit + 0.016, bare));
+    }
+    // Areia sobre o calçamento: some onde se pisa, junta no canto e na junta das pedras.
+    if (peel.y > 0.0 && isFloor > 0.5) {
+      vec3 deep;
+      vec4 under = readSkin(int(peel.x + 0.5), at, deep);
+      float drift = vnoise(vWPos * 0.21 / uMetre + 5.0) * 0.55 + vnoise(vWPos * 0.83 / uMetre) * 0.3 + vnoise(vWPos * 3.3 / uMetre) * 0.15;
+      float sand = drift + corner * 0.4 + (1.0 - min(under.a, 1.3)) * 0.3;
+      float limit = mix(0.24, 0.76, peel.y);
+      float gone = 1.0 - smoothstep(limit - 0.05, limit + 0.05, sand);
+      top = mix(top, under, gone);
+      relief = mix(relief, deep, gone);
     }
     base = top.rgb;
     tone = top.a;
@@ -268,6 +332,14 @@ const SURFACE_BODY = /* glsl */ `
     relief = vec3(mix(texture2D(uWallNormal, at / uTile.x).xy, texture2D(uGroundNormal, at / uTile.y).xy, isFloor) * 2.0 - 1.0, detail.b);
   }
   base *= mix(0.86, 1.14, macro) * mix(0.9, 1.1, blotch) * (flatFace ? 1.0 : 0.92 + facade * 0.16);
+  if (corner + edge > 0.0) {
+    float grit = vnoise(vWPos * 7.0 / uMetre) * 0.6 + vnoise(vWPos * 19.0 / uMetre) * 0.4;
+    base *= mix(vec3(1.0), vec3(0.62, 0.56, 0.49), pow(corner, 1.4) * (flatFace ? 0.35 : 0.75) * (0.6 + 0.6 * grit));
+    // Quina lascada: pedra clara por baixo, com borda irregular.
+    float chip = smoothstep(0.66, 0.74, edge * 0.62 + (grit - 0.5) * 0.9 + (tone - 1.0) * 0.12 + 0.16);
+    base = mix(base * (1.0 + 0.1 * edge), mix(vec3(dot(base, vec3(0.333))), base, 0.6) * 1.32, chip * 0.75);
+    relief.z = mix(relief.z, 0.95, chip);
+  }
   if (!flatFace) {
     // Pé de parede sujo e escorrido que desce da borda de cima.
     float dirt = exp(-above * 3.2) * (0.55 + 0.45 * blotch);
@@ -306,7 +378,7 @@ const CONTACT_BODY = /* glsl */ `
   vec3 lightN = normalize(vWNorm) * (gl_FrontFacing ? 1.0 : -1.0);
   float closeSky = texture(uLightTex, (vWPos + lightN * 0.35 - uLightMin) / uLightSize).r;
   float openSky = texture(uLightTex, (vWPos + lightN * 2.0 - uLightMin) / uLightSize).r;
-  float corner = smoothstep(0.03, 0.42, openSky - closeSky);
+  float corner = smoothstep(0.03, 0.42, openSky - closeSky) * (1.0 - 0.75 * uGi);
   float grime = corner * (0.7 + 0.3 * vnoise(vWPos * 1.7));
   reflectedLight.indirectDiffuse *= surfaceAo * (1.0 - 0.42 * grime);
   reflectedLight.directDiffuse *= mix(1.0, surfaceAo, 0.45) * (1.0 - 0.2 * grime);
@@ -314,26 +386,48 @@ const CONTACT_BODY = /* glsl */ `
 }
 `;
 
-/** Liga um MeshStandardMaterial à luz pré-calculada e, se houver `surface`, às texturas procedurais. */
-export function patchMaterial<T extends THREE.MeshStandardMaterial>(material: T, light: LightUniforms, surface?: SurfaceUniforms): T {
+/** Quanto da cor deste ponto é luz direta: a oclusão de contato (post.ts) só escurece o resto. */
+const SHARE_BODY = /* glsl */ `
+{
+  const vec3 weights = vec3(0.2126, 0.7152, 0.0722);
+  float own = dot(reflectedLight.directDiffuse + reflectedLight.directSpecular + totalEmissiveRadiance, weights);
+  directShare = own / max(1e-4, own + dot(reflectedLight.indirectDiffuse + reflectedLight.indirectSpecular, weights));
+}
+`;
+
+/** Peças modeladas (dressing/scene.ts): usam as mesmas fotos das superfícies. */
+type PieceUniforms = FittedUniforms & Pick<SurfaceUniforms, 'uMetre' | 'uPbr' | 'uPhotos' | 'uReliefs'>;
+
+/** Liga um MeshStandardMaterial à luz pré-calculada e, se houver `surface`, às texturas procedurais; com `pieces`, ao acabamento das peças. */
+export function patchMaterial<T extends THREE.MeshStandardMaterial>(material: T, light: LightUniforms, surface?: SurfaceUniforms, pieces?: PieceUniforms): T {
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, light, surface ?? {});
+    Object.assign(shader.uniforms, light, surface ?? {}, pieces ?? {});
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${VERTEX_HEAD}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n${pieces ? FITTED_VERTEX_WIND : ''}`)
       .replace('#include <project_vertex>', `#include <project_vertex>\n${VERTEX_BODY}`);
     let fragment = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${LIGHT_HEAD}${surface ? SURFACE_HEAD : ''}`)
-      .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n${LIGHT_BODY}${surface ? CONTACT_BODY : ''}`);
+      .replace('#include <common>', `#include <common>\n${LIGHT_HEAD}${surface ? SURFACE_HEAD : pieces ? FITTED_HEAD : ''}`)
+      .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n${LIGHT_BODY}${surface ? CONTACT_BODY : pieces ? 'reflectedLight.indirectDiffuse *= surfaceAo;\nreflectedLight.indirectSpecular *= surfaceAo;' : ''}${SHARE_BODY}`)
+      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n#ifdef OPAQUE\ngl_FragColor.a = mix(1.0, directShare, uHdr);\n#endif');
     if (surface) {
       fragment = fragment
         .replace('#include <map_fragment>', SURFACE_BODY)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = surfaceRough;')
         .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(surfaceNormal, 0.0)).xyz);');
+    } else if (pieces) {
+      fragment = fragment
+        .replace('#include <map_fragment>', FITTED_BODY)
+        .replace('#include <alphamap_fragment>', material.alphaMap ? SPRAY_CUT : '')
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = surfaceRough;')
+        .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = surfaceMetal;')
+        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += surfaceGlow;')
+        .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(surfaceNormal, 0.0)).xyz);');
     }
     shader.fragmentShader = fragment;
   };
-  const dressed = surface && material.defines && 'DRESSED' in material.defines;
-  material.customProgramCacheKey = () => (surface ? (dressed ? 'rtm-dressed' : 'rtm-surface') : 'rtm-light');
+  const flags = Object.keys(material.defines ?? {}).filter((d) => d === 'DRESSED' || d === 'LIGHTMAP' || d === 'SPRAY').join('-');
+  material.customProgramCacheKey = () => `${surface ? 'rtm-surface' : pieces ? 'rtm-pieces' : 'rtm-light'}${flags}`;
   return material;
 }
 
@@ -495,8 +589,9 @@ function house(b: Builder, x: number, y: number, z: number, yaw: number, w: numb
 
 /** Altura do terreno no ponto. Dentro do mapa fica sob o piso; fora, sobe em relevo. */
 export type HeightAt = (x: number, z: number) => number;
+type Bounded = Pick<MapMeta, 'bounds'>;
 
-export function createTerrainHeight(meta: MapMeta, light: MapLightData | null, relief: number, seed: number): HeightAt {
+export function createTerrainHeight(meta: Bounded, light: MapLightData | null, relief: number, seed: number, ground?: GroundGrid | null): HeightAt {
   const noise = tileNoise(seed);
   const [minX, minY, minZ] = meta.bounds.min;
   const [maxX, , maxZ] = meta.bounds.max;
@@ -524,19 +619,33 @@ export function createTerrainHeight(meta: MapMeta, light: MapLightData | null, r
     const row = (k: number) => THREE.MathUtils.lerp(low[i + n * k], low[i + 1 + n * k], u - i);
     return THREE.MathUtils.lerp(row(j), row(j + 1), v - j) - 0.15;
   };
+  const hill = (x: number, z: number, away: number) => {
+    const hills = noise(x * 0.012 + 40, z * 0.012 + 40, 97) * 0.75 + noise(x * 0.04 + 9, z * 0.04 + 9, 61) * 0.25;
+    return THREE.MathUtils.smoothstep(away, 8, 190) * relief * (hills * 2.6 - 0.5);
+  };
+  if (ground) {
+    const [nx, nz] = ground.size;
+    return (x, z) => {
+      const u = THREE.MathUtils.clamp((x - ground.min[0]) / ground.cell, 0, nx - 1.001);
+      const v = THREE.MathUtils.clamp((z - ground.min[1]) / ground.cell, 0, nz - 1.001);
+      const [i, k] = [Math.floor(u), Math.floor(v)];
+      const row = (r: number) => THREE.MathUtils.lerp(ground.y[i + nx * r], ground.y[i + 1 + nx * r], u - i);
+      const away = Math.hypot(x - THREE.MathUtils.clamp(x, minX, maxX), z - THREE.MathUtils.clamp(z, minZ, maxZ));
+      return THREE.MathUtils.lerp(row(k), row(k + 1), v - k) + hill(x, z, away);
+    };
+  }
   return (x, z) => {
     const cx = THREE.MathUtils.clamp(x, minX, maxX);
     const cz = THREE.MathUtils.clamp(z, minZ, maxZ);
     const away = Math.hypot(x - cx, z - cz);
     const base = inside(cx, cz);
     if (away === 0) return base;
-    const hills = noise(x * 0.012 + 40, z * 0.012 + 40, 97) * 0.75 + noise(x * 0.04 + 9, z * 0.04 + 9, 61) * 0.25;
-    return base + THREE.MathUtils.smoothstep(away, 8, 190) * relief * (hills * 2.6 - 0.5) + THREE.MathUtils.smoothstep(away, 0, 14) * 0.3;
+    return base + hill(x, z, away) + THREE.MathUtils.smoothstep(away, 0, 14) * 0.3;
   };
 }
 
 /** Distância de cada ponto ao piso mais próximo do mapa, até `reach`. Grade grossa: só decide onde o campo começa. */
-function awayFromFloor(meta: MapMeta, position: ArrayLike<number>, reach: number): HeightAt {
+function awayFromFloor(meta: Bounded, position: ArrayLike<number>, reach: number): HeightAt {
   const cell = 1;
   const pad = Math.ceil(reach / cell) + 1;
   const [x0, z0] = [meta.bounds.min[0] - pad * cell, meta.bounds.min[2] - pad * cell];
@@ -611,8 +720,22 @@ function splitGeometry(source: THREE.BufferGeometry, side: Float32Array): [THREE
   }) as [THREE.BufferGeometry, THREE.BufferGeometry];
 }
 
-/** O chão em volta do mapa. Perto dele o piso é o do próprio mapa (`near`); o campo (`far`) só começa a alguns metros. */
-function createTerrain(meta: MapMeta, heightAt: HeightAt, floor: ArrayLike<number>, apron: number, near: THREE.Material, far: THREE.Material, quality: Quality): THREE.Group {
+/** Embaixo de teto (o quadrado todo e em volta dele) ou dentro de um salão enterrado: ali o chão é do mapa. */
+function roofed({ min, cell, size, covered }: GroundGrid, x0: number, z0: number, x1: number, z1: number): boolean {
+  const [i0, i1, k0, k1] = [Math.round((x0 - min[0]) / cell), Math.round((x1 - min[0]) / cell), Math.round((z0 - min[1]) / cell), Math.round((z1 - min[1]) / cell)];
+  let all = true;
+  for (let k = k0 - 1; k <= k1 + 1; k++) for (let i = i0 - 1; i <= i1 + 1; i++) {
+    const kind = i < 0 || k < 0 || i >= size[0] || k >= size[1] ? '0' : covered[i + size[0] * k];
+    if (kind === '2' && i >= i0 && i <= i1 && k >= k0 && k <= k1) return true;
+    if (kind === '0') all = false;
+  }
+  return all;
+}
+
+export const TERRAIN_SEED = 31;
+
+/** O chão em volta do mapa: [perto dele, campo]. */
+function terrainGeometry(meta: Bounded, heightAt: HeightAt, floor: ArrayLike<number>, apron: number, quality: Quality, ground?: GroundGrid | null): [THREE.BufferGeometry, THREE.BufferGeometry] {
   const n = quality === 'high' ? 150 : 96;
   const reach = 430;
   const cx = (meta.bounds.min[0] + meta.bounds.max[0]) / 2;
@@ -630,6 +753,8 @@ function createTerrain(meta: MapMeta, heightAt: HeightAt, floor: ArrayLike<numbe
       position.set([x, heightAt(x, z), z], (i + j * (n + 1)) * 3);
       if (i < n && j < n) {
         const a = i + j * (n + 1);
+        // Embaixo de teto o piso é o do mapa: ali o terreno só serviria para furar o chão de uma sala mais baixa.
+        if (ground && roofed(ground, cx + axis[i], cz + axis[j], cx + axis[i + 1], cz + axis[j + 1])) continue;
         index.push(a, a + n + 1, a + 1, a + 1, a + n + 1, a + n + 2);
       }
     }
@@ -645,9 +770,18 @@ function createTerrain(meta: MapMeta, heightAt: HeightAt, floor: ArrayLike<numbe
     const [x, z] = [position[v * 3], position[v * 3 + 2]];
     side[v] = away(x, z) - apron * (0.65 + 0.7 * noise(x * 0.09, z * 0.09, 53)) || 1e-4;
   }
+  return splitGeometry(geometry, side);
+}
+
+/** Perto do mapa o piso é o do próprio mapa (`near`); o campo (`far`) só começa a alguns metros. */
+export function createTerrain(meta: Bounded, heightAt: HeightAt, floor: ArrayLike<number>, apron: number, near: THREE.Material, far: THREE.Material, quality: Quality, ground?: GroundGrid | null): THREE.Group {
+  return terrainGroup(terrainGeometry(meta, heightAt, floor, apron, quality, ground), near, far);
+}
+
+function terrainGroup(parts: THREE.BufferGeometry[], near: THREE.Material, far: THREE.Material): THREE.Group {
   const group = new THREE.Group();
   group.name = 'terrain';
-  splitGeometry(geometry, side).forEach((part, i) => {
+  parts.forEach((part, i) => {
     const mesh = new THREE.Mesh(part, i ? far : near);
     mesh.name = i ? 'terrain-field' : 'terrain-apron';
     mesh.receiveShadow = true;
@@ -793,7 +927,7 @@ export function createSkyDome(mapId: MapId, radius = 600): THREE.Mesh<THREE.Sphe
     depthWrite: false,
     fog: false,
     uniforms: {
-      photo: { value: null }, photoOn: { value: 0 }, photoTurn: { value: 0 },
+      photo: { value: null }, photoOn: { value: 0 }, photoTurn: { value: 0 }, photoGain: { value: 1.15 },
       zenith: { value: new THREE.Color(sky.zenith) },
       middle: { value: new THREE.Color(sky.middle) },
       horizon: { value: new THREE.Color(sky.horizon) },
@@ -811,7 +945,7 @@ export function createSkyDome(mapId: MapId, radius = 600): THREE.Mesh<THREE.Sphe
     fragmentShader: /* glsl */ `
       varying vec3 vDir;
       uniform vec3 zenith, middle, horizon, glow, cloudColor, sun;
-      uniform float clouds, photoOn, photoTurn;
+      uniform float clouds, photoOn, photoTurn, photoGain;
       uniform sampler2D photo;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(vec2 p) {
@@ -834,8 +968,13 @@ export function createSkyDome(mapId: MapId, radius = 600): THREE.Mesh<THREE.Sphe
           // Céu de deserto é mais claro e lavado que o da foto; a nuvem, que já é clara, quase não muda.
           float light = dot(air, vec3(0.2126, 0.7152, 0.0722));
           air = mix(air, middle, 0.45 * (1.0 - smoothstep(0.25, 0.7, light)));
-          vec3 dust = mix(horizon, air, smoothstep(0.0, 0.32, h));
-          gl_FragColor = linearToOutputTexel(vec4(dust, 1.0));
+          vec3 dust = mix(horizon, air, smoothstep(0.0, 0.32, h)) * photoGain;
+          // A foto tem o sol achatado em branco: aqui ele volta a ter brilho de sol.
+          float s = max(dot(d, sun), 0.0);
+          dust += glow * (pow(s, 8.0) * 0.12 + pow(s, 90.0) * 0.5 + pow(s, 900.0) * 2.0 + smoothstep(0.99955, 0.9998, s) * 26.0);
+          gl_FragColor = vec4(dust, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
           return;
         }
         vec3 color = mix(horizon, middle, smoothstep(0.0, 0.22, h));
@@ -897,6 +1036,7 @@ export class ArenaLights {
   private readonly bannerMaterial: THREE.MeshStandardMaterial;
   private readonly poleMaterial = new THREE.MeshStandardMaterial({ color: 0x23262c, roughness: 0.6, metalness: 0.5 });
   private readonly beams: THREE.Mesh[] = [];
+  private readonly flags: THREE.Group[] = [];
   private readonly current: THREE.Color;
   private readonly target = new THREE.Color();
   private readonly base: THREE.Color;
@@ -950,6 +1090,7 @@ export class ArenaLights {
       flag.add(new THREE.Mesh(pole, this.poleMaterial), new THREE.Mesh(cloth, this.bannerMaterial));
       flag.position.set(x, heightAt(x, z), z);
       flag.rotation.y = Math.atan2(cx - x, cz - z);
+      this.flags.push(flag);
       this.group.add(flag);
     }
   }
@@ -970,9 +1111,10 @@ export class ArenaLights {
     return this.strength;
   }
 
-  /** Os feixes são da transmissão aérea: em 1ª pessoa viravam riscos no céu. */
-  showBeams(on: boolean): void {
+  /** Os feixes são da transmissão aérea: em 1ª pessoa viravam riscos no céu. As bandeiras também, no mapa com entorno modelado. */
+  showBeams(on: boolean, flags = true): void {
     for (const beam of this.beams) beam.visible = on;
+    for (const flag of this.flags) flag.visible = flags;
   }
 
   update(dt: number, time: number): void {
@@ -1032,7 +1174,8 @@ export interface RendererSettings {
 }
 
 export function applyRendererSettings(renderer: RendererSettings, mapId: MapId): void {
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  installToneCurve();
+  renderer.toneMapping = THREE.CustomToneMapping;
   renderer.toneMappingExposure = MAP_THEMES[mapId].exposure;
   renderer.shadowMap.enabled = true;
   // PCF suave. O three r188 removeu PCFSoftShadowMap: avisa no console e troca por PCFShadowMap, que já é o filtro suave.
@@ -1058,6 +1201,52 @@ export interface EnvironmentOptions {
   metre?: number;
   /** Lado das texturas procedurais. Os testes usam um valor pequeno. */
   textureSize?: number;
+  /** Sobe as fotos para a placa aos poucos: só depois disso elas entram em uso. */
+  upload?: (photos: THREE.DataArrayTexture[]) => Promise<void>;
+  /** Contas já feitas fora da tela, com `geometry` vinda de `made.mesh`. Sem elas, saem aqui. */
+  made?: MapParts & { drawn: SurfacePixels[] };
+}
+
+/** O que `buildMapParts` precisa saber. Só dados: atravessa para o worker. */
+export interface MapAsk {
+  mapId: MapId;
+  /** <mapa>.bin como veio da rede. */
+  mesh: ArrayBuffer;
+  bounds: MapMeta['bounds'];
+  shape: MapShape | null;
+  light: MapLightData | null;
+  nav: MapNavData | null;
+  gi: Pick<GiData, 'of' | 'frame' | 'atlas'> | null;
+  /** Nível do terreno que acompanha o cenário modelado. */
+  floor: GroundGrid | null;
+  metre: number;
+  quality: Quality;
+}
+
+/** O que pesa para montar o mapa (meio segundo a um segundo de conta), em vetores soltos. */
+export interface MapParts {
+  mesh: PackedGeometry;
+  /** Pele de cada vértice da malha crua. */
+  skin: Float32Array;
+  lit: PackedGeometry | null;
+  terrain: PackedGeometry[];
+}
+
+/** As duas texturas desenhadas por conta, parede e chão: o que pedir a `surfacePixels`. */
+export const drawnSurfaces = (mapId: MapId, quality: Quality, size = quality === 'high' ? 512 : 256) =>
+  [[MAP_THEMES[mapId].wall.kind, size, 7], [MAP_THEMES[mapId].ground.kind, size, 23]] as const;
+
+/** A mesma conta que createMapEnvironment faz quando não recebe `made`. Roda num worker (offThread.jobs.ts). */
+export function buildMapParts({ mapId, mesh, bounds, shape, light, nav, gi, floor, metre, quality }: MapAsk): MapParts {
+  const theme = MAP_THEMES[mapId];
+  const geometry = parseMapMesh(mesh, shape);
+  const position = geometry.getAttribute('position').array;
+  const skin = dressMesh(mapId, position, shape?.of ?? null, LOOSE, light, nav, metre, shape?.filled);
+  const heightAt = createTerrainHeight({ bounds }, light, theme.terrain.relief, TERRAIN_SEED, floor);
+  return {
+    mesh: packGeometry(geometry), skin, lit: gi && packGeometry(giGeometry(position, skin, shape, gi)),
+    terrain: terrainGeometry({ bounds }, heightAt, position, theme.terrain.apron * metre, quality, floor).map(packGeometry),
+  };
 }
 
 export interface MapEnvironment {
@@ -1072,25 +1261,29 @@ export interface MapEnvironment {
   arena: ArenaLights;
   heightAt: HeightAt;
   lightUniforms: LightUniforms;
-  /** As fotos das superfícies, já em uso quando a promessa resolve. Vazio se não vierem. */
-  photos: Promise<THREE.Texture[]>;
+  /** Resolve com as fotos das superfícies já em uso, ou sem elas se não vierem. */
+  photos: Promise<void>;
   /** Visão aérea: neblina recua e o radar aparece no piso. */
   setAerial: (aerial: boolean) => void;
-  update: (dt: number, time: number) => void;
+  /** `eye`: de onde a câmera olha, para poupar o detalhe miúdo do que está longe. */
+  update: (dt: number, time: number, eye?: THREE.Vector3) => void;
   dispose: () => void;
 }
 
-export function createMapEnvironment(options: EnvironmentOptions): MapEnvironment {
-  const { mapId, meta, geometry, radar = null, quality = 'high', metre = 0.77 } = options;
+export const createMapEnvironment = (options: EnvironmentOptions): MapEnvironment => finishNow(mapEnvironmentSteps(options));
+
+/** O mapa em etapas: cada `yield` é um ponto em que a tela pode respirar. */
+export function* mapEnvironmentSteps(options: EnvironmentOptions): Generator<void, MapEnvironment> {
+  const { mapId, meta, geometry, made, radar = null, quality = 'high', metre = 0.77 } = options;
   const bake = options.bake ?? { nav: null, light: null };
   const theme = MAP_THEMES[mapId];
   const group = new THREE.Group();
   group.name = `environment-${mapId}`;
-  const size = options.textureSize ?? (quality === 'high' ? 512 : 256);
   let disposed = false;
-  const wall: SurfaceTextures = createSurfaceTextures(theme.wall.kind, size, 7);
-  const ground: SurfaceTextures = createSurfaceTextures(theme.ground.kind, size, 23);
-  const lightUniforms = createLightUniforms(bake.light, theme);
+  const [wall, ground] = drawnSurfaces(mapId, quality, options.textureSize).map(([kind, side, seed], i) => createSurfaceTextures(kind, side, seed, made?.drawn[i]));
+  const gi = options.visual ? null : bake.gi ?? null;
+  const lightUniforms = createLightUniforms(bake.light, theme, gi);
+  yield;
   // As fotos de todas as superfícies do mapa moram nas mesmas duas texturas em camadas.
   const dress = MAP_DRESS[mapId];
   const kinds: PbrKind[] = [];
@@ -1123,13 +1316,14 @@ export function createMapEnvironment(options: EnvironmentOptions): MapEnvironmen
   const mapSurface = surface(dress.skins);
   mapSurface.uWet.value = theme.wet ?? 0;
   geometry.setAttribute('aSkin', new THREE.BufferAttribute(
-    dressMesh(mapId, geometry.getAttribute('position').array, bake.shape?.of ?? null, LOOSE, bake.light, bake.nav, metre, bake.shape?.filled), 2,
+    made?.skin ?? dressMesh(mapId, geometry.getAttribute('position').array, bake.shape?.of ?? null, LOOSE, bake.light, bake.nav, metre, bake.shape?.filled), 2,
   ));
   const mapMaterial = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, shadowSide: THREE.DoubleSide });
   mapMaterial.defines = { ...mapMaterial.defines, DRESSED: '' };
   const mapMesh = new THREE.Mesh(geometry, patchMaterial(mapMaterial, lightUniforms, mapSurface));
   mapMesh.name = 'map';
   const mapRay = new MeshRay(geometry.getAttribute('position').array);
+  yield;
   const pieces: SetPieces | null = mapId === 'de_train' && !options.visual ? createTrainYard(metre, (x, z, from) => {
     const t = mapRay.hit({ x, y: from, z }, { x, y: from - 4, z });
     return t === null ? null : from - 4 * t;
@@ -1145,13 +1339,41 @@ export function createMapEnvironment(options: EnvironmentOptions): MapEnvironmen
   }
   mapMesh.castShadow = mapMesh.receiveShadow = true;
   group.add(mapMesh);
+  if (gi) {
+    // Só os lados que aparecem, com o atlas de luz. A malha crua continua valendo para raio, piso e colisão.
+    const litMaterial = new THREE.MeshStandardMaterial({ shadowSide: THREE.DoubleSide });
+    litMaterial.defines = { ...litMaterial.defines, DRESSED: '', LIGHTMAP: '' };
+    const position = geometry.getAttribute('position').array;
+    const lit = new THREE.Mesh(
+      made?.lit ? openGeometry(made.lit) : giGeometry(position, geometry.getAttribute('aSkin').array, bake.shape ?? null, gi.data), patchMaterial(litMaterial, lightUniforms, mapSurface),
+    );
+    lit.name = 'map-lit';
+    lit.castShadow = lit.receiveShadow = true;
+    mapMesh.visible = false;
+    group.add(lit);
+  }
+  yield;
+  let dressing: Dressing | null = null;
+  let fitted: FittedUniforms | null = null;
+  if (gi && bake.dress) {
+    fitted = createFittedUniforms(bake.dress, layerOf, new THREE.Color(dress.skins[dress.ground].color), dress.dusty ?? 0.35, new THREE.Vector3(...MAP_SUN_DIRECTION[mapId]).normalize());
+    const material = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, shadowSide: THREE.DoubleSide });
+    material.defines = { ...material.defines, FITTED: '' };
+    const leaves = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, shadowSide: THREE.DoubleSide, alphaMap: createSprayTexture(), alphaTest: 0.42 });
+    leaves.defines = { ...leaves.defines, FITTED: '', SPRAY: '' };
+    const pieces = { ...mapSurface, ...fitted };
+    dressing = new Dressing(bake.dress, patchMaterial(material, lightUniforms, undefined, pieces), patchMaterial(leaves, lightUniforms, undefined, pieces));
+    group.add(dressing.group);
+  }
   if (options.visual) {
     // A malha de colisão segue valendo para raio e piso, só não é desenhada.
     mapMesh.visible = false;
     group.add(prepareMapVisual(options.visual, lightUniforms));
   }
 
-  const heightAt = createTerrainHeight(meta, bake.light, theme.terrain.relief, 31);
+  yield;
+  const levelled = dressing ? bake.dress?.ground : null;
+  const heightAt = createTerrainHeight(meta, bake.light, theme.terrain.relief, TERRAIN_SEED, levelled);
   const soil: Skin = { ...dress.skins[dress.ground], photo: theme.terrain.photo, own: 0.5 };
   const terrainMaterial = patchMaterial(
     new THREE.MeshStandardMaterial(), lightUniforms, pair({ ...soil, color: theme.terrain.color }, { ...soil, color: theme.terrain.color }, 2),
@@ -1160,13 +1382,16 @@ export function createMapEnvironment(options: EnvironmentOptions): MapEnvironmen
   const apronMaterial = patchMaterial(
     new THREE.MeshStandardMaterial(), lightUniforms, pair(dress.skins[dress.ground], dress.skins[dress.ground]),
   );
-  group.add(createTerrain(meta, heightAt, geometry.getAttribute('position').array, theme.terrain.apron * metre, apronMaterial, terrainMaterial, quality));
+  group.add(terrainGroup(
+    made?.terrain.map(openGeometry) ?? terrainGeometry(meta, heightAt, geometry.getAttribute('position').array, theme.terrain.apron * metre, quality, levelled), apronMaterial, terrainMaterial,
+  ));
+  yield;
 
   // Cor por vértice manda; a textura de parede entra por cima.
   const cityMaterial = patchMaterial(
     new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), lightUniforms, pair({ photo: theme.horizon.photo, color: 0xffffff, own: 0.15 }, { photo: theme.horizon.photo, color: 0xffffff, own: 0.15 }, 1.6),
   );
-  const city = createHorizonGeometry(mapId, meta, heightAt, quality);
+  const city = gi && bake.dress?.vista ? null : createHorizonGeometry(mapId, meta, heightAt, quality);
   if (city) {
     const mesh = new THREE.Mesh(city, cityMaterial);
     mesh.name = 'horizon';
@@ -1182,6 +1407,7 @@ export function createMapEnvironment(options: EnvironmentOptions): MapEnvironmen
     group.add(mesh);
   }
 
+  yield;
   const sky = createSkyDome(mapId);
   group.add(sky);
   let skyPhoto: THREE.Texture | null = null;
@@ -1216,7 +1442,9 @@ export function createMapEnvironment(options: EnvironmentOptions): MapEnvironmen
   const rim = new THREE.DirectionalLight(theme.sky.middle, 0.35);
   rim.position.copy(center).add(new THREE.Vector3(-direction.x * 60, 26, -direction.z * 60));
   rim.target = sun.target;
+  if (gi) rim.intensity = 0;
   group.add(hemisphere, sun, sun.target, rim);
+  yield;
 
   const arena = new ArenaLights(meta, heightAt, options.venueColor);
   if (options.bannerText) arena.setBanner(options.bannerText);
@@ -1224,20 +1452,17 @@ export function createMapEnvironment(options: EnvironmentOptions): MapEnvironmen
 
   // ── Fotos: chegam depois do primeiro quadro e trocam todas de uma vez, para o mapa não mudar por partes ──
   let atlas: PhotoAtlas | null = null;
-  const photos = loadPhotoAtlas(kinds, quality === 'high' ? 1024 : 512).then((loaded): THREE.Texture[] => {
-    if (!loaded) return [];
-    if (disposed) {
-      [loaded.photos, loaded.reliefs].forEach((t) => t.dispose());
-      return [];
-    }
+  const photos = loadPhotoAtlas(kinds, quality === 'high' ? 1024 : 512).then(async (loaded) => {
+    if (!loaded) return;
+    await options.upload?.([loaded.photos, loaded.reliefs]);
+    if (disposed) return [loaded.photos, loaded.reliefs].forEach((t) => t.dispose());
     atlas = loaded;
     for (const u of surfaces) {
       u.uPhotos.value = loaded.photos;
       u.uReliefs.value = loaded.reliefs;
       u.uPbr.value = 1;
     }
-    return [loaded.photos, loaded.reliefs];
-  }, () => []);
+  }).catch((error: unknown) => console.warn('Sem as fotos das superfícies:', error));
 
   const fog = new THREE.Fog(theme.fog.color, theme.fog.near, theme.fog.far);
   return {
@@ -1245,11 +1470,13 @@ export function createMapEnvironment(options: EnvironmentOptions): MapEnvironmen
     setAerial(aerial) {
       fog.near = aerial ? theme.fog.near + 130 : theme.fog.near;
       fog.far = aerial ? theme.fog.far + 270 : theme.fog.far;
-      arena.showBeams(aerial);
+      arena.showBeams(aerial, aerial || !dressing);
       mapSurface.uRadarMix.value = aerial && radar ? 0.5 : 0;
     },
-    update(dt, time) {
+    update(dt, time, eye) {
       arena.update(dt, time);
+      if (fitted) fitted.uBreeze.value = time;
+      if (eye) dressing?.update(eye);
     },
     dispose() {
       disposed = true;
