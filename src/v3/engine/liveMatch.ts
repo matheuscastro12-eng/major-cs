@@ -21,7 +21,7 @@ import type { MatchHooks } from './cs/match.ts';
 import { cloneSim } from './cs/state.ts';
 import { flashArchitectBonus, headshotBonus, isEntering, playStyleEdge } from './playStyles.ts';
 import {
-  attributeEdge, castHolds, drillEdge, focusEdge, formSwing, OPENER_METRES, readSpeed, setupWeight, situationOf, tradeChance,
+  attributeEdge, castHolds, focusEdge, formSwing, OPENER_METRES, readSpeed, setupWeight, situationOf, tradeChance,
 } from './roleplay.ts';
 import { isBait, noteCall, openCall } from './calls.ts';
 import { HABIT_ROUNDS, habitRoll, habitSite, habitWindow, hasHabit, hitSite, rehearsed, stackSite } from './habits.ts';
@@ -2033,7 +2033,7 @@ function duel(m: LiveMatchState, tr: LiveUnit, ct: LiveUnit, d: number, throughS
     + (tr.progress < 1 ? -HOLD_LOGIT : HOLD_LOGIT) - (ct.progress < 1 ? -HOLD_LOGIT : HOLD_LOGIT)
     - SIDE_CORRECTION[m.mapId] + holderEdge(m) + siteEdge(m) + (isPistolRound(m.round) ? PISTOL_LOGIT : 0)
     + ((tr.tilt - ct.tilt) / 100) * TILT_LOGIT
-    + (m.userSide === 'TR' ? 1 : -1) * (userEdge(m, enemy) + drillEdge(m) + focusEdge(m) + (teamworkEdge(m, m.teamwork, mine, enemy) / 100) * 1.6 + ultimateEdge(m, mine, enemy, throughSmoke));
+    + (m.userSide === 'TR' ? 1 : -1) * (userEdge(m, enemy) + focusEdge(m) + (teamworkEdge(m, m.teamwork, mine, enemy) / 100) * 1.6 + ultimateEdge(m, mine, enemy, throughSmoke));
   // Quem está com as mãos na bomba não atira de volta.
   const hands = handsOnBomb(m);
   const first = rng() < 1 / (1 + Math.exp(-logit));
@@ -2136,7 +2136,7 @@ function sharpness(m: LiveMatchState, unit: LiveUnit, foe: LiveUnit | null): num
   const logit = (unit.skill - 85) / SKILL_PER_LOGIT + starEdge(m, unit) / STAR_PER_LOGIT + (unit.tilt / 100) * TILT_LOGIT
     + (unit.side === 'CT' ? side : -side) / 2
     + attributeEdge(unit.attributes, situationOf(m, unit, foe !== null && isAvenging(m, unit, foe)))
-    + (user ? userEdge(m, foe) + drillEdge(m) + focusEdge(m) : 0)
+    + (user ? userEdge(m, foe) + focusEdge(m) : 0)
     + ((teamworkEdge(m, user ? m.teamwork : m.rivalTeamwork, unit, foe ?? unit) + playStyleEdge(m, unit, false)) / 100) * 1.6;
   return 85 + logit * ENGINE_POINTS_PER_LOGIT;
 }

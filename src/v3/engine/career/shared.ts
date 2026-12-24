@@ -152,11 +152,11 @@ export function toFreeAgent(player: RealPlayer): RealPlayer {
   return free;
 }
 
-/** Um ponto de overall a mais ou a menos, com três atributos acompanhando. */
-export function changeOverall(player: RealPlayer, delta: 1 | -1, rng: Rng): RealPlayer {
+/** Um ponto de overall a mais ou a menos, com três atributos acompanhando: os do treino que puxou, ou sorteados. */
+export function changeOverall(player: RealPlayer, delta: 1 | -1, rng: Rng, trained?: readonly number[]): RealPlayer {
   const attributes = [...player.attributes] as PlayerAttributes;
   for (let i = 0; i < 3; i++) {
-    const at = Math.floor(rng() * attributes.length);
+    const at = trained?.[i] ?? Math.floor(rng() * attributes.length);
     attributes[at] = clamp(attributes[at] + delta, 30, 99);
   }
   const overall = clamp(player.overall + delta, 55, 97);

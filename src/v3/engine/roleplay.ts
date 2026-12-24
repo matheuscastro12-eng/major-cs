@@ -23,8 +23,6 @@ export const SITUATION_WEIGHTS: Record<Situation, Partial<Record<AttrId, number>
 const ATTR_PER_LOGIT = 45;
 /** Acima ou abaixo da própria média, ninguém passa disto. */
 const MAX_ATTR_LOGIT = 0.35;
-/** Diferença de 100 pontos entre o treino da situação e a média dos treinos, em logit. */
-const DRILL_LOGIT = 0.8;
 
 const mean = (list: number[]) => list.reduce((a, b) => a + b, 0) / list.length;
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
@@ -47,19 +45,6 @@ export function situationOf(m: LiveMatchState, unit: LiveUnit, avenging: boolean
   if (avenging) return 'TRADE';
   if (isEntering(m, unit.side)) return 'ENTER';
   return unit.progress >= 1 ? 'HOLD' : 'OPEN';
-}
-
-/** O treino da semana em campo: retomada, granada na entrada e contra eco. Soma zero entre os três. */
-export function drillEdge(m: LiveMatchState): number {
-  const drills = m.board?.drills;
-  if (!drills) return 0;
-  const usual = mean([drills.utility, drills.retake, drills.antiEco]);
-  const worth = (value: number) => ((value - usual) / 100) * DRILL_LOGIT;
-  let edge = 0;
-  if (m.userSide === 'CT' && m.c4State === 'planted') edge += worth(drills.retake);
-  if (m.userSide === 'TR' && m.roundPhase === 'execute') edge += worth(drills.utility);
-  if (m.ecoSide && m.ecoSide !== m.userSide) edge += worth(drills.antiEco);
-  return edge;
 }
 
 /** O que o time preparou para hoje, só enquanto a situação está acontecendo. Logit a favor do usuário. */

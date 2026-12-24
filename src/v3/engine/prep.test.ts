@@ -77,6 +77,30 @@ describe('fichas da semana', () => {
     for (const c of m.prep!) expect(c.won ?? 0).toBeLessThanOrEqual(c.rounds?.length ?? 0);
   });
 
+  it('a troca deles vale logo depois do nosso abate, e a nossa depois do deles', () => {
+    const m = at(start(), { userSide: 'TR', roundElapsedSec: 30 });
+    const kill = (side: 'TR' | 'CT', t: number) => {
+      const [killer, victim] = [m.units.find((u) => u.side === side)!, m.units.find((u) => u.side !== side)!];
+      return at(m, { roundKills: [{ killerId: killer.id, victimId: victim.id, t }] as LiveMatchState['roundKills'] });
+    };
+    const live = (state: LiveMatchState) => (['TRADED', 'TRADES'] as const).map((when) => isLive(state, { when }));
+    expect(live(m)).toEqual([false, false]);
+    expect(live(kill('TR', 28))).toEqual([true, false]);
+    expect(live(kill('CT', 28))).toEqual([false, true]);
+    expect(live(kill('TR', 20))).toEqual([false, false]);
+  });
+
+  it('o que ninguém estudou só entra na lista quando acontece', () => {
+    const m = at(start([card('RETAKE', -9, { source: 'RIVAL', secret: true }), card('CT', 2)]), { userSide: 'CT' });
+    const ids = (state: LiveMatchState) => prepViews(state).map((v) => v.id);
+    expect(ids(m)).toEqual(['CT-2']);
+    const now = at(m, planted);
+    expect(ids(now)).toEqual(['RETAKE--9', 'CT-2']);
+    notePrep(now);
+    closePrep(now, false);
+    expect(ids(at(now, { c4State: 'carried', roundPhase: 'setup', round: 4, prepSeen: [] }))).toEqual(['RETAKE--9', 'CT-2']);
+  });
+
   it('a média da partida desconta o que quase nunca acontece', () => {
     expect(averagePp(card('ALWAYS', 6))).toBe(6);
     expect(averagePp(card('PISTOL', 6))).toBeLessThan(1);

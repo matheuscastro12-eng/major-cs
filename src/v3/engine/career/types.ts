@@ -5,7 +5,7 @@ import type { CoachEconomy, FormResult, LiveMatchState, MapId, MatchTopic, NewsI
 import type { HltvInterviewTopic, HltvPortal, HltvStatLine } from '../hltv/hltvEngine.ts';
 import type { ImmersionState } from '../immersion/immersion.ts';
 import type { BlockGain } from './depth/blockGains.ts';
-import type { FmDepthState, PlayerPromiseKind, StaffAttributes, TrainingBlock, WeekBlocks } from './depth/types.ts';
+import type { FmDepthState, PlayerPromiseKind, StaffAttributes, TrainingBlock, TrainingBlockKind, WeekBlocks } from './depth/types.ts';
 import type { StoryLetter } from './story/types.ts';
 
 export type { AcademyProspect, MajorStage };
@@ -171,7 +171,7 @@ export interface FmSeasonReview {
 
 // ─── Preparação ──────────────────────────────────────────────────────────────
 
-export type FmTrainingFocus = 'MAPA' | 'UTILITARIO' | 'RETAKE' | 'ANTI_ECO' | 'DESCANSO';
+export type FmTrainingFocus = 'MAPA' | 'UTILITARIO' | 'RETAKE' | 'MIRA' | 'ANTI_ECO' | 'DESCANSO';
 
 export interface WeeklyPlan {
   focus: FmTrainingFocus;
@@ -507,6 +507,8 @@ export interface FmDecision {
 }
 
 export interface FmDiaryNote { at: number; code: string; refId?: string; delta?: number }
+/** Um jogador do clube que subiu de nível: o overall novo e o treino da semana que mais puxou. */
+export interface FmGrowth { weekAbs: number; playerId: string; overall: number; by?: TrainingBlockKind; /** Na sessão individual dele. */ solo?: true }
 
 export interface FmDiary {
   version: 1;
@@ -515,8 +517,13 @@ export interface FmDiary {
   enteredThrough: number;
   events: FmDecision[];
   cooldownUntil: Record<string, number>;
-  /** `gains`: o que cada dia feito mudou, para a agenda e o resumo dos dias mostrarem. */
-  weekTraining?: { weekAbs: number; doneMask: number; applied: TrainingBlock[]; gains?: Partial<Record<FmWorkday, BlockGain[]>> };
+  /**
+   * `gains`: o que cada dia feito mudou, para a agenda e o resumo dos dias mostrarem. `worth`: o que ele mexeu na força
+   * fora do assunto treinado (cansaço, moral, mapa, duplas).
+   */
+  weekTraining?: {
+    weekAbs: number; doneMask: number; applied: TrainingBlock[]; gains?: Partial<Record<FmWorkday, BlockGain[]>>; worth?: Partial<Record<FmWorkday, number>>;
+  };
   /** Save antigo que jogou antes de rodar a agenda: o lote roda uma vez no fechamento. */
   legacyBatchDue?: boolean;
   moraleArmed: Record<string, boolean>;
@@ -681,6 +688,8 @@ export interface FmCareerState extends CalendarState {
   workPlan?: FmWorkPlan | null;
   /** Dia em que a pessoa decidiu cada preparo: resposta, livro de cada mapa e ritmo de cada lado. */
   prepDays?: Record<string, number>;
+  /** Mais recente primeiro. */
+  grown?: FmGrowth[];
   /** Mais recente primeiro: os campeonatos do clube e os principais do circuito. */
   competitions?: FmCompetition[];
   /** Mais recente primeiro. */

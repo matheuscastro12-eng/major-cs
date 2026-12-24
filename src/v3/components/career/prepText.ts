@@ -10,7 +10,7 @@ const WHEN: Record<PrepWhen, TranslationKey> = {
   ALWAYS: "prep.when.ALWAYS", TR: "prep.when.TR", CT: "prep.when.CT", PISTOL: "prep.when.PISTOL", FORCE: "prep.when.FORCE", AWP: "prep.when.AWP",
   PAUSE: "prep.when.PAUSE", FAKE: "prep.when.FAKE", SPLIT: "prep.when.SPLIT", DEFEND: "prep.when.DEFEND", HIT_A: "prep.when.HIT_A", HIT_B: "prep.when.HIT_B",
   RETAKE: "prep.when.RETAKE", POSTPLANT: "prep.when.POSTPLANT", EXECUTE: "prep.when.EXECUTE", SITE_A: "prep.when.SITE_A", SITE_B: "prep.when.SITE_B",
-  OPENING: "prep.when.OPENING", TRADES: "prep.when.TRADES", ANTI_ECO: "prep.when.ANTI_ECO",
+  OPENING: "prep.when.OPENING", TRADES: "prep.when.TRADES", TRADED: "prep.when.TRADED", ANTI_ECO: "prep.when.ANTI_ECO",
 };
 /** O mesmo momento, de um lado só. */
 const SIDED: Partial<Record<string, TranslationKey>> = {
@@ -42,6 +42,8 @@ export function decidedText(s: F.FmCareerState, day: number | undefined): string
 
 /** Ponto por round, com sinal e no formato do idioma. */
 export const pp = (n: number): string => (n < 0 ? "−" : "+") + formatNumber(Math.abs(n), { maximumFractionDigits: 1 });
+/** Pontos de chance de uma semana, com uma casa: meio ponto já separa uma agenda da outra. */
+export const weekPoints = (n: number): string => (Math.round(n * 10) === 0 ? "0" : pp(n));
 /** Pontos de chance: inteiros. */
 export const points = (n: number): string => (n < 0 ? "−" : "+") + formatNumber(Math.abs(Math.round(n)));
 

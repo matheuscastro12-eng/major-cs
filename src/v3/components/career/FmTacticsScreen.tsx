@@ -1,6 +1,6 @@
 import { useI18n, t, td, tk } from "../../i18n";
 import Playbook from "./Playbook";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import * as F from "../../engine/career/fmCareer";
 import type {
   FmEconomy,
@@ -19,6 +19,7 @@ import type { Floor } from "./radarFloors";
 import { TacticalRadar } from "./TacticalRadar";
 import RestWord from "./RestWord";
 import TrainingWeek from "./TrainingWeek";
+import { FocusWeeks, WeekWorth } from "./WeekWorth";
 import { mapsOf } from "./bracket";
 import { signed } from "./fmText";
 import { mapName, moneyK } from "./fmWeek";
@@ -41,13 +42,6 @@ const TAGS: [FmMapTag, string][] = [
   ["PERMABAN", tk("tactics.permaban")],
   ["NEUTRO", "—"],
 ];
-const TRAINING = [
-  ["MAPA", tk("tactics.mapa")],
-  ["UTILITARIO", tk("roster.utilitaria")],
-  ["RETAKE", tk("tactics.retake")],
-  ["ANTI_ECO", tk("tactics.antiEco")],
-  ["DESCANSO", tk("tactics.descanso")],
-] as const;
 const ROLE_LABEL: Record<string, string> = {
   IGL: "IGL",
   AWP: "AWP",
@@ -535,10 +529,11 @@ function MapPool({
   );
 }
 
-/** O que ainda falta treinar nesta semana, rodado numa cópia: [rótulo, diferença, é bom?]. */
+/** O que ainda falta treinar nesta semana, rodado numa cópia: [rótulo, diferença, é bom?]. Com jogo marcado, o custo já está no topo. */
 function trainingEffects(
   s: F.FmCareerState,
   map: MapId,
+  cost: boolean,
 ): [string, number, boolean][] {
   const next = F.runWeeklySchedule(s),
     a = F.getUserClub(s),
@@ -554,8 +549,8 @@ function trainingEffects(
       [t("roster.utilitaria"), q.utility - p.utility, true],
       [t("tactics.retake"), q.retake - p.retake, true],
       [t("tactics.antiEco"), q.antiEco - p.antiEco, true],
-      [t("career.moral"), Math.round(mean(b, "morale") - mean(a, "morale")), true],
-      [t("roster.fadiga"), Math.round(mean(b, "fatigue") - mean(a, "fatigue")), false],
+      [t("career.moral"), cost ? Math.round(mean(b, "morale") - mean(a, "morale")) : 0, true],
+      [t("roster.fadiga"), cost ? Math.round(mean(b, "fatigue") - mean(a, "fatigue")) : 0, false],
     ];
   return rows
     .map(([k, v, more]): [string, number, boolean] => [k, Math.round(v * 10) / 10, more])
@@ -580,7 +575,8 @@ function Training({
     prof = s.weeklyPlan.proficiency,
     focus = F.trainingFocus(s),
     can = F.canRunSchedule(s),
-    effects = can ? trainingEffects(s, map) : [];
+    worth = useMemo(() => F.weekWorth(s), [s]),
+    effects = can ? trainingEffects(s, map, !worth) : [];
   return (
     <section
       className="fm-training"
@@ -605,20 +601,10 @@ function Training({
           </select>
         </label>
       </div>
-      <div className="fm-train-row" role="group" aria-label={t("tactics.focoDoTreino")}>
-        {TRAINING.map(([k, label]) => (
-          <button
-            key={k}
-            aria-pressed={focus === k}
-            disabled={!can}
-            onClick={() => set(F.setTrainingFocus(s, k, map))}
-          >
-            {td(label)}
-          </button>
-        ))}
-      </div>
+      {worth && <WeekWorth s={s} set={set} w={worth} />}
+      <FocusWeeks s={s} set={set} map={map} />
       <RestWord s={s} />
-      <TrainingWeek s={s} />
+      <TrainingWeek s={s} w={worth} />
       <div className="fm-train-confirm">
         {effects.length > 0 && (
           <span className="fm-effects" aria-live="polite">
