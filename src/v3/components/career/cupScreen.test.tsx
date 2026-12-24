@@ -76,8 +76,9 @@ describe("semana sem torneio", () => {
     for (const week of [1, 7, 9, 10, 18, 25]) {
       const s = { ...pause, week },
         next = nextEvent(s)!;
-      expect(next.week).toBe(week + next.ahead);
-      for (let w = week + 1; w < next.week; w++) expect(F.likelyEvent(s, w)).toBeNull();
+      const at = (ahead: number) => ((week + ahead - 1) % SEASON_WEEKS) + 1;
+      expect(next.week).toBe(at(next.ahead));
+      for (let ahead = 1; ahead < next.ahead; ahead++) expect(F.likelyEvent(s, at(ahead))).toBeNull();
       expect(next.event).toEqual(F.likelyEvent(s, next.week));
       expect(next.field).toContain(s.userClubId);
       expect(new Set(next.field).size).toBe(F.FORMATS[next.event.format!].size);
