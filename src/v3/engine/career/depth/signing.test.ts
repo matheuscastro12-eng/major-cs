@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeRng } from '../../../../engine/rng.ts';
 import { marketSalaryK } from '../../../data/realTeams.ts';
+import { closeDecision } from '../diary.ts';
 import * as F from '../fmCareer.ts';
 import { PP_STRENGTH } from '../prepCards.ts';
 import type { FmCareerState } from '../fmCareer.ts';
@@ -290,9 +291,38 @@ describe('venda', () => {
     const s = mibr();
     const signed = sign(agree(s, s.freeAgents.find((p) => F.openTable(s, p.id) !== s)!.id));
     const mine = club(signed).players.find((p) => !club(s).players.some((x) => x.id === p.id))!;
-    expect([F.saleValueK(signed, mine), F.canList(signed, mine), F.listPlayer(signed, mine.id) === signed]).toEqual([0, false, true]);
+    expect([F.saleValueK(signed, mine), F.listBlocker(signed, mine), F.canList(signed, mine), F.listPlayer(signed, mine.id) === signed]).toEqual([0, 'NO_VALUE', false, true]);
+    const frozen = { ...signed, boardroom: { ...signed.boardroom, ultimatum: { startedAbsWeek: 1 } } } as FmCareerState;
+    expect(club(frozen).players.map((p) => F.listBlocker(frozen, p))).toEqual(club(frozen).players.map(() => 'FROZEN'));
     const proven = patch({ ...signed, week: 20 }, { ties: { [mine.id]: { ...F.getDepth(signed).ties[mine.id], series: 12 } } });
-    expect([F.saleValueK(proven, mine) > 0, F.canList(proven, mine)]).toEqual([true, true]);
+    expect([F.saleValueK(proven, mine) > 0, F.listBlocker(proven, mine), F.canList(proven, mine)]).toEqual([true, null, true]);
+  });
+
+  it('desistir da venda age na hora, com a proposta de pé ou já retirada', () => {
+    const s = ring(mibr(), club(mibr()).players.find((p) => !p.isStarter)!.id, 0.95);
+    const opened = F.openSaleTable(s, decision(s).id);
+    const t = top(opened);
+    const agreed = F.sendTerms(opened, t.id, { ...t.club, cashK: t.limitK });
+    const offer = (x: FmCareerState) => F.findDecision(x, t.decisionId!)!;
+    const poor = (x: FmCareerState): FmCareerState => ({ ...x, clubs: x.clubs.map((c) => (c.id === t.clubId ? { ...c, balanceK: 0 } : c)) });
+    for (const live of [opened, agreed]) {
+      const left = F.leaveSaleTable(live, t.id);
+      expect([F.findTable(left, t.id)!.status, offer(left).outcome]).toEqual(['SAIMOS', 'DECLINED']);
+      // O comprador ficou sem caixa: a conversa acaba no mesmo clique, com o motivo.
+      const gone = F.leaveSaleTable(poor(live), t.id);
+      expect([F.findTable(gone, t.id)!.status, offer(gone).outcome, F.leaveSaleTable(gone, t.id) === gone]).toEqual(['ESFRIOU', 'BUYER_FUNDS', true]);
+      // Save antigo: a proposta já tinha fechado e a mesa ficou aberta.
+      const stuck = closeDecision(live, t.decisionId!, 'BUYER_FUNDS', 'VOID');
+      expect(F.findTable(F.leaveSaleTable(stuck, t.id), t.id)!.status).toBe('ESFRIOU');
+    }
+  });
+
+  it('proposta que cai leva a mesa junto, sem esperar o dia seguinte', () => {
+    const s = ring(mibr(), club(mibr()).players.find((p) => !p.isStarter)!.id, 0.95);
+    const opened = F.openSaleTable(s, decision(s).id);
+    const { id, clubId } = top(opened);
+    const poor = { ...opened, clubs: opened.clubs.map((c) => (c.id === clubId ? { ...c, balanceK: 0 } : c)) };
+    expect([F.findTable(F.syncDecisions(poor), id)!.status, F.openTables(F.syncDecisions(poor)).length]).toEqual(['ESFRIOU', 0]);
   });
 
   it('comprador que levanta da mesa leva a proposta embora', () => {

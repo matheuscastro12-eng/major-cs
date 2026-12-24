@@ -51,8 +51,21 @@ export function getLanguageAdaptation(state: FmCareerState, player: RealPlayer):
   return nativeLanguageOf(player.nationality) === team ? 100 : getDepth(state).languageAdaptation[player.id] ?? arrivalLanguage(player, team);
 }
 
+/** Quanto da call basta entender para jogar o que vale. */
+const FLUENT = 70;
+/** Abaixo disto, o titular ainda cobra entrosamento toda semana. */
+const LOST_IN_CALL = 45;
 /** Pontos de força perdidos por não entender a call. Zero a partir de 70. */
-export const languagePenalty = (adaptation: number) => Math.max(0, 70 - adaptation) * 0.04;
+export const languagePenalty = (adaptation: number) => Math.max(0, FLUENT - adaptation) * 0.04;
+/** Pontos de idioma por semana. Compatriota no elenco traduz a call, mas atrasa a aula. */
+const languagePace = (squad: RealPlayer[], p: RealPlayer) =>
+  2 + getPersonalityTraits(p.id).workEthic / 50 + (p.age <= 22 ? 1 : 0) - (squad.some((o) => o.id !== p.id && nativeLanguageOf(o.nationality) === nativeLanguageOf(p.nationality)) ? 0.5 : 0);
+/** O que o idioma tira hoje de quem joga (ou jogaria) aqui, e por quantas semanas. null para quem já entende a call. */
+export function languageToll(state: FmCareerState, player: RealPlayer): { skill: number; weeks: number; chemistry: boolean } | null {
+  const adaptation = getLanguageAdaptation(state, player);
+  const skill = round1(languagePenalty(adaptation));
+  return skill ? { skill, weeks: Math.ceil((FLUENT - adaptation) / languagePace(getUserClub(state).players, player)), chemistry: adaptation < LOST_IN_CALL } : null;
+}
 
 // ─── Hierarquia ──────────────────────────────────────────────────────────────
 
@@ -275,11 +288,16 @@ export function creditBenchCalls(state: FmCareerState, calls: number): FmCareerS
 
 /** Parte da multa a partir da qual a proposta conta como boa para quem ouviu "se vier, eu libero". */
 const GOOD_OFFER = 0.95;
-/** Proposta boa recusada por quem tinha prometido liberar. */
-export function refuseOffer(state: FmCareerState, playerId: string, priceK: number): FmCareerState {
+/** A promessa de liberar diante de uma proposta: a partir de quanto ela vale, e se recusar esta a quebra. null sem promessa. */
+export function releasePledge(state: FmCareerState, playerId: string, priceK: number): { id: string; minK: number; breaks: boolean } | null {
   const player = getUserClub(state).players.find((p) => p.id === playerId);
   const open = activePromises(state, playerId).find((p) => p.kind === 'LIBERAR');
-  return player && open && priceK >= player.buyoutK * GOOD_OFFER ? closeNow(state, open.id, 'QUEBRADA') : state;
+  return player && open ? { id: open.id, minK: Math.ceil(player.buyoutK * GOOD_OFFER), breaks: priceK >= player.buyoutK * GOOD_OFFER } : null;
+}
+/** Proposta boa recusada por quem tinha prometido liberar. */
+export function refuseOffer(state: FmCareerState, playerId: string, priceK: number): FmCareerState {
+  const pledge = releasePledge(state, playerId, priceK);
+  return pledge?.breaks ? closeNow(state, pledge.id, 'QUEBRADA') : state;
 }
 
 /**
@@ -348,9 +366,16 @@ function closePromise(state: FmCareerState, promise: PlayerPromise, status: 'CUM
 
 /** Estas se cumprem não fazendo: não há o que lembrar. */
 const NEVER_LATE = new Set<PlayerPromiseKind>(['SEM_BANCO', 'CHAMADA_LIVRE', 'LIBERAR', 'FOLGA']);
+/** Treinos individuais com um jogador na agenda ligada, que se repete toda semana. */
+export const weeklySessions = (state: FmCareerState, playerId: string): number => {
+  const { active, blocks } = getDepth(state).schedule;
+  return active ? blocks.filter((b) => b.playerId === playerId).length : 0;
+};
 /** Prazo no fim e nada feito? Quem prometeu presença só ouve quando já não pode faltar mais nenhuma semana. */
-function isRunningOut(promise: PlayerPromise, left: number): boolean {
+function isRunningOut(state: FmCareerState, promise: PlayerPromise, left: number): boolean {
   if (promise.reminded || NEVER_LATE.has(promise.kind)) return false;
+  // O que falta já está marcado: não há o que cobrar.
+  if (promise.kind === 'TREINO_INDIVIDUAL' && promise.progress + weeklySessions(state, promise.playerId) * left >= promise.target) return false;
   return promise.kind === 'TITULAR_AWP' || promise.kind === 'TITULAR_FIXO' ? promise.progress + left === promise.target : left <= 2 && promise.progress < promise.target;
 }
 const REMIND_LINK: Record<PlayerPromiseKind, InboxLink> = {
@@ -359,7 +384,7 @@ const REMIND_LINK: Record<PlayerPromiseKind, InboxLink> = {
 };
 const remind = (state: FmCareerState, promise: PlayerPromise): FmCareerState => pushInbox(state, {
   from: 'JOGADOR', senderName: promise.playerNick, playerId: promise.playerId, subject: 'Lembra do que combinamos?', link: REMIND_LINK[promise.kind], choices: [],
-  body: `${PROMISE_CATALOG[promise.kind].label}. O prazo está acabando, e eu continuo esperando.`,
+  body: `${describePromise(promise)}. O prazo está acabando, e eu continuo esperando.`,
 });
 
 const renewedSince = (state: FmCareerState, playerId: string, week: number) =>
@@ -414,7 +439,7 @@ export function evaluatePromisesWeekly(state: FmCareerState): FmCareerState {
     const status = done ? 'CUMPRIDA' : broken ? 'QUEBRADA' : 'ATIVA';
     const updated: PlayerPromise = { ...promise, progress, evaluatedWeeks, status, closedAbsWeek: status === 'ATIVA' ? null : now };
     if (status !== 'ATIVA') closed.push([updated, status]);
-    else if (isRunningOut(updated, left)) {
+    else if (isRunningOut(state, updated, left)) {
       late.push(updated);
       return { ...updated, reminded: true };
     }
@@ -448,16 +473,12 @@ export function advanceLockerRoom(state: FmCareerState): FmCareerState {
   const languageAdaptation = Object.fromEntries(players.map((p) => {
     const native = nativeLanguageOf(p.nationality);
     const value = depth.languageAdaptation[p.id] ?? arrivalLanguage(p, team);
-    if (native === team) return [p.id, value];
-    // Compatriota no elenco traduz a call, mas atrasa a aula.
-    const translator = players.some((o) => o.id !== p.id && nativeLanguageOf(o.nationality) === native);
-    const pace = 2 + getPersonalityTraits(p.id).workEthic / 50 + (p.age <= 22 ? 1 : 0) - (translator ? 0.5 : 0);
-    return [p.id, round1(pct(value + pace))];
+    return [p.id, native === team ? value : round1(pct(value + languagePace(players, p)))];
   }));
   const pairAffinity = Object.fromEntries(Object.entries(depth.pairAffinity).filter(([key]) => key.split('|').every((id) => ids.has(id))));
   const next = withDepth(state, { joinedAbsWeek, languageAdaptation, pairAffinity });
   // Titular que não entende a call segura o entrosamento do time.
-  const lost = startersOf(getUserClub(next)).filter((p) => getLanguageAdaptation(next, p) < 45).length;
+  const lost = startersOf(getUserClub(next)).filter((p) => getLanguageAdaptation(next, p) < LOST_IN_CALL).length;
   return lost ? shiftChemistry(next, -Math.min(2, lost)) : next;
 }
 

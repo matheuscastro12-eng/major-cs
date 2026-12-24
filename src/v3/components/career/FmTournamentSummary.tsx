@@ -1,14 +1,29 @@
 import { useI18n, td } from "../../i18n";
 import * as F from "../../engine/career/fmCareer";
+import { MAJOR_FIELD } from "../../data/tournaments";
+import { CampaignLine } from "./Balance";
 import FmDuel, { MapScene } from "./FmDuel";
 import EventPath from "./EventPath";
 import { fmHref } from "./fmRoutes";
-import { dayShort, signed, stakes } from "./fmText";
+import { dayShort, stakes } from "./fmText";
 import { mapName } from "./fmWeek";
 import type { FmWeek } from "./fmWeek";
 import { nextWindow } from "./overview";
 import { cardName } from "./prepText";
 import { statusText } from "./statusText";
+
+/** Na reta final do corte do Major: onde o clube está em relação à linha. */
+function CutNote({ s }: { s: F.FmCareerState }) {
+  const { t } = useI18n();
+  const cut = F.cutLine(s, s.week) ?? F.cutLine(s, s.week + 1);
+  return cut && (
+    <p className="fm-cup-cut">
+      <a href={fmHref("torneio", cut.id)}>
+        {t(cut.inside ? "cut.lineIn" : "cut.lineOut", { name: td(cut.name), week: cut.week, rank: cut.rank, points: cut.points, last: MAJOR_FIELD })}
+      </a>
+    </p>
+  );
+}
 
 /** Onde o clube está, contra quem joga e o que muda se ganhar. */
 export default function FmTournamentSummary({ s, w }: { s: F.FmCareerState; w: FmWeek }) {
@@ -27,6 +42,7 @@ export default function FmTournamentSummary({ s, w }: { s: F.FmCareerState; w: F
         </div>
         <div className="fm-ov-empty">
           {next && <p>{t("fm.overview.window", { name: next.event.name, week: next.week })}</p>}
+          <CutNote s={s} />
           {last && (
             <a className="fm-outline" href={fmHref("resultado", last.id)}>
               {t("fm.overview.report")}
@@ -38,8 +54,9 @@ export default function FmTournamentSummary({ s, w }: { s: F.FmCareerState; w: F
   }
   const map = mapName(w.mapId),
     status = v.status === "UPCOMING" ? "" : statusText(v.status),
-    // O preparo que mais mexeu no jogo, com casos bastantes para dizer alguma coisa.
-    paid = record?.prep?.find((r) => r.total >= F.FEW_CASES);
+    run = record && F.campaignOf(s, record.competitionId ?? record.tournamentId),
+    // O preparo que mais ajudou no jogo, com casos bastantes para dizer alguma coisa.
+    paid = record?.prep?.find((r) => r.total >= F.FEW_CASES && r.pp > 0);
   return (
     <section className="fm-ov-cup" aria-labelledby="fm-cup-title">
       <div className="fm-match-stage">
@@ -75,12 +92,13 @@ export default function FmTournamentSummary({ s, w }: { s: F.FmCareerState; w: F
           {record ? (
             <>
               {status && <b>{status}. </b>}
-              {t("fm.overview.vrs", { delta: signed(record.vrsDelta) })}
+              {run && <CampaignLine c={run} />}
             </>
           ) : (
             stakes(s)
           )}
         </p>
+        <CutNote s={s} />
         {record && paid && (
           <a className="fm-cup-paid" href={fmHref("resultado", record.id)}>{t("prep.fired.line", { name: cardName(paid), won: paid.won, total: paid.total })}</a>
         )}

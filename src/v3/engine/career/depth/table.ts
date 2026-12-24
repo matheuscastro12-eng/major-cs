@@ -424,6 +424,11 @@ function agree(state: FmCareerState, table: NegotiationTable, code: TableCode): 
   });
 }
 
+/** Semana, contada desde o começo da carreira, em que dá para voltar a falar de contrato com quem acabou de assinar. */
+export function renewalWeek(state: FmCareerState, playerId: string): number {
+  const signed = Math.max(0, ...getDepth(state).tables.filter((t) => t.playerId === playerId && t.status === 'ASSINADA').map((t) => t.openedDay));
+  return absWeek(state) + Math.floor((getDiary(state).day + Math.max(0, signed + SIGNED_GAP_WEEKS * 7 - absDay(state))) / 7);
+}
 /** Dias até dar para sentar com ele de novo. 0 = já dá. */
 export const tableCoolDays = (state: FmCareerState, playerId: string): number => Math.max(0, (getDiary(state).cooldownUntil[`mesa:${playerId}`] ?? 0) - absDay(state));
 const cool = (state: FmCareerState, table: NegotiationTable, days = COOL_DAYS) => setCooldown(state, `mesa:${table.playerId}`, days);
@@ -582,11 +587,12 @@ export function advanceTables(state: FmCareerState): FmCareerState {
       if (live && !(offer && isPending(offer))) next = save(next, { ...table, status: 'ESFRIOU', counter: null });
       continue;
     }
+    const found = findPlayer(next, table.playerId);
     const move = getDepth(next).moves.find((m) => m.playerId === table.playerId && m.status === 'FECHADO' && firstDayOf(m.dueAbsWeek) >= table.openedDay && m.fromClubId === table.clubId);
     if (move && table.kind !== 'RENOVACAO' && today - table.openedDay <= RECENT_DAYS) next = loseTo(next, table, move);
     else if (table.status === 'LIGAM') next = table.callbackDay! <= today ? callBack(next, table) : next;
     else if (!live) continue;
-    else if ((findPlayer(next, table.playerId)?.club?.id ?? FREE_AGENT_CLUB_ID) !== table.clubId) next = save(next, { ...table, status: 'PERDIDA', counter: null });
+    else if (!found || (found.club?.id ?? FREE_AGENT_CLUB_ID) !== table.clubId) next = save(next, { ...table, status: 'PERDIDA', counter: null });
     else if (table.dueDay < today) next = cool(save(next, say(next, { ...table, status: 'ESFRIOU', counter: null }, { by: 'ELES', code: 'ESFRIOU', heat: 1 })), table, 7);
   }
   return next;

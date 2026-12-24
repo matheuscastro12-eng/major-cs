@@ -4,7 +4,7 @@ import type { TranslationKey } from "../../../i18n";
 import * as F from "../../../engine/career/fmCareer";
 import { marketBuyoutK } from "../../../data/realTeams";
 import type { RealPlayer } from "../../../data/realTeams";
-import { decimal, moneyK } from "../fmWeek";
+import { decimal, moneyK, weekOf } from "../fmWeek";
 import { nickOf } from "../fmText";
 
 export type Terms = F.ClubTerms | F.PlayerTerms;
@@ -110,7 +110,7 @@ const BLOCK = {
   TRAVA: "mesa.block.TRAVA", ESFRIOU: "mesa.block.ESFRIOU", RECEM_ASSINADO: "mesa.block.RECEM_ASSINADO", TITULAR: "mesa.block.TITULAR", JA_EMPRESTADO: "mesa.block.JA_EMPRESTADO",
   LIMITE_EMPRESTIMO: "mesa.block.LIMITE_EMPRESTIMO", MESAS_CHEIAS: "mesa.block.MESAS_CHEIAS", SEM_JOGADOR: "mesa.block.SEM_JOGADOR",
 } as const satisfies Record<F.TableBlocker, TranslationKey>;
-export const blockText = (s: F.FmCareerState, blocker: F.TableBlocker, playerId: string) => t(BLOCK[blocker], { days: F.tableCoolDays(s, playerId) });
+export const blockText = (s: F.FmCareerState, blocker: F.TableBlocker, playerId: string) => t(BLOCK[blocker], { days: F.tableCoolDays(s, playerId), week: weekOf(F.renewalWeek(s, playerId)) });
 
 const WILL = {
   RANKING_ACIMA: "mesa.will.RANKING_ACIMA", RANKING_ABAIXO: "mesa.will.RANKING_ABAIXO", VAGA_ABERTA: "mesa.will.VAGA_ABERTA", DISPUTA_VAGA: "mesa.will.DISPUTA_VAGA",

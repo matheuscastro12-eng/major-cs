@@ -85,6 +85,8 @@ export interface PlayerPromise {
   closedAbsWeek: number | null;
   /** História que cobra esta promessa: quem fecha a conta é ela. */
   arcId?: string;
+  /** FOLGA: os treinos que viraram descanso para cumprir. Voltam à agenda no fim. */
+  swapped?: { day: number; block: TrainingBlock }[];
 }
 
 export interface PairChemistry {
@@ -513,6 +515,8 @@ export interface PressConference {
   question: string;
   answers: PressAnswer[];
   answeredTone: PressTone | null;
+  /** O que a resposta mexeu de fato, já com os limites. Save antigo não tem: vale o que a resposta prometia. */
+  moved?: Pick<PressAnswer, 'morale' | 'chemistry' | 'board' | 'fans' | 'rivalry'>;
   /** Provocação que o placar já cobrou. */
   settled?: boolean;
   /** A frase antiga que esta coletiva trouxe de volta, e o que ela custou ou rendeu. */

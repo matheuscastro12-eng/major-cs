@@ -59,6 +59,8 @@ describe('olheiros e conhecimento parcial', () => {
       let count = 0;
       for (; F.getDepth(n).scouts.length && count < 20; count++) n = F.advanceScouts({ ...n, week: n.week + 1 });
       expect(F.getPlayerKnowledge(n, far)).toBe(100);
+      // A tela promete este prazo.
+      expect(count).toBe(F.weeksToKnow(from, far));
       expect(n.inbox[0]).toMatchObject({ from: 'OLHEIRO', subject: `Relatório completo: ${far.nick}` });
       return count;
     };

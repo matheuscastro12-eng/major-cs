@@ -154,6 +154,21 @@ export interface BoardroomState {
   expectedRank: number;
 }
 
+/** O ano que acabou e o que a diretoria pede para o próximo. Taças e Major a tela lê do histórico. */
+export interface FmSeasonReview {
+  season: number;
+  fromRank: number;
+  toRank: number;
+  askedRank: number;
+  nextRank: number;
+  wins: number;
+  series: number;
+  prizeK: number;
+  stickersK: number;
+  /** Patrocínio por mês, antes e depois da renovação do ano. */
+  sponsorK: [number, number];
+}
+
 // ─── Preparação ──────────────────────────────────────────────────────────────
 
 export type FmTrainingFocus = 'MAPA' | 'UTILITARIO' | 'RETAKE' | 'ANTI_ECO' | 'DESCANSO';
@@ -471,7 +486,10 @@ export type DecisionRef =
   | { kind: 'MORALE'; playerId: string; before: number; after: number; promiseId?: string }
   | { kind: 'DRAW'; tournamentId: string; opponentId: string }
   | { kind: 'TRAINING'; block: FmWorkday; cause: 'SCRIM' | 'FATIGUE' }
-  | { kind: 'MAIL' | 'COMMS' | 'PHONE' | 'INTERVIEW' | 'WAR' | 'TRIAL' | 'TABLE'; sourceId: string }
+  /** REST: a folga prometida que a agenda da semana não dá. */
+  | { kind: 'MAIL' | 'COMMS' | 'PHONE' | 'INTERVIEW' | 'WAR' | 'TRIAL' | 'TABLE' | 'REST'; sourceId: string }
+  /** Páginas para ler: a semana sem problema a atacar (partida), o corte do Major (edição) e o ano que acabou (temporada). */
+  | { kind: 'WEEK' | 'CUT' | 'SEASON'; sourceId: string }
   | { kind: 'BOARD'; startedAbsWeek: number }
   | { kind: 'REVIEW'; sourceId: string; topic: MatchTopic; tally: TopicTally; playerId: string }
   | { kind: 'CONTRACT'; playerId: string };
@@ -628,6 +646,8 @@ export interface FmCareerState extends CalendarState {
   lastMatchAbsWeek: number | null;
   veto: VetoState;
   selectedMapId: MapId;
+  /** O que o clube mostrou em cada mapa até o confronto abrir: é com isso que os dois lados fazem o veto. Save antigo usa o de hoje. */
+  shownRates?: Record<MapId, number>;
   liveMatch: LiveMatchState | null;
   /** Mais recente primeiro. */
   news: NewsItem[];
@@ -663,6 +683,8 @@ export interface FmCareerState extends CalendarState {
   competitions?: FmCompetition[];
   /** Mais recente primeiro. */
   honours?: FmHonour[];
+  /** O último ano fechado. Save antigo ganha na próxima virada. */
+  seasonReview?: FmSeasonReview;
   /** null entre séries. */
   series?: FmSeries | null;
 }

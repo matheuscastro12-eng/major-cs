@@ -18,7 +18,8 @@ import { computeHltvPostMatchSummary, createLiveMatchFromLineups, getOpponentSco
 import { simulateStatLines } from '../hltv/hltvEngine.ts';
 import { readSave, writeSave } from '../storage.ts';
 import type { SaveStorage } from '../storage.ts';
-import { fanRevenueK } from './board.ts';
+import { clubPrizeK, reviewSeason } from './balance.ts';
+import { DEBT_MONTH, fanRevenueK, openBoardYear } from './board.ts';
 import { matchChance } from './chance.ts';
 import type { MatchChance } from './chance.ts';
 import { openDemoReview, rivalLean } from './demo.ts';
@@ -35,7 +36,7 @@ import {
 import type { CoreFmCareer, RivalPairing } from './living.ts';
 import { closeCompetitions, currentFixtureNode, majorInvites, prepareCompetition, recordCompetitionMatch, weekResults } from './competition.ts';
 import type { FixtureNode } from './competition.ts';
-import { placeOf, prizeShare, winsNeeded } from './formats.ts';
+import { placeOf, winsNeeded } from './formats.ts';
 import { drawRounds } from './quickMatch.ts';
 import { mapScore } from '../overtime.ts';
 import { openPostMatchStory } from './dailyEvents.ts';
@@ -50,14 +51,14 @@ import type { DayStep } from './day.ts';
 import { getAdvanceStops, getDayContext, syncDecisions } from './decisions.ts';
 import { addNote, CLOSING_DAY, createDiary, getDiary, isNewerSave, MATCH_DAY, withDiary } from './diary.ts';
 import { advanceScouting, settleLoans } from './market.ts';
-import { resolveFmSidePlan, resolveTeamBoard } from './tactics.ts';
+import { getFmTactics, resolveFmSidePlan, resolveTeamBoard, setFmMapTag as saveMapTag } from './tactics.ts';
 import {
   absWeek, ageGrowthFactor, book, changeOverall, completeMilestone, computeFmTeamRating, ensureFiveStarters,
   getUserClub, lineupStrength, lowerFirst, mean, pushInbox, pushNews, rankClubs, rngFor, shiftBoard, shiftChemistry, staffLevel,
   startersOf, syncFinances, toClubInfo, toFreeAgent, updateClub, updateUserPlayers, vrsExpectation, winProbability,
 } from './shared.ts';
 import type {
-  CreateFmCareerOptions, FmBestOf, FmCareerState, FmMapResult, FmMatchRecord, FmSeries, MajorStickerReport,
+  CreateFmCareerOptions, FmBestOf, FmCareerState, FmMapResult, FmMapTag, FmMatchRecord, FmSeries, MajorStickerReport,
 } from './types.ts';
 
 export type * from './types.ts';
@@ -65,39 +66,42 @@ export { HALF_ROUNDS, OVERTIME_HALF, REGULATION_ROUNDS, quickRounds, quickSides 
 export { generateOpponentHeatmap, openDemoReview, optionOnMap, rehearsedOption, selectAntiStrat } from './demo.ts';
 export { answerInboxMessage, markInboxRead } from './inbox.ts';
 export {
-  getFmTactics, orderedStarters, resetFmSidePlan, resolveFmSidePlan, setFmMapTag, setFmSidePlan, suggestFmMapTags,
+  getFmTactics, orderedStarters, resetFmSidePlan, resolveFmSidePlan, setFmSidePlan, suggestFmMapTags,
   hasFmSidePlan, resolveTeamBoard,
 } from './tactics.ts';
 export { BOARD_ROUNDS } from '../liveMatch.ts';
 export {
-  hireOrUpgradeStaff, launchScoutingMission, loanFeeK, LOAN_WEEKS, MAX_STAFF_LEVEL, negotiateContractRenewal,
+  hireOrUpgradeStaff, launchScoutingMission, loanFeeK, LOAN_WEEKS, MAX_STAFF_LEVEL, missionPlan, withNextLevel, negotiateContractRenewal,
   promoteAcademyProspect, renewalAskFor, renewalAskK, SCOUTING_COST_K, signFreeAgent, STAFF_CATALOG, staffCostK, submitTransferBid,
   completeLineup, swapValueK, toggleStarterStatus, transferAskK,
 } from './market.ts';
 export { absWeek, brokenPromises, computeFmTeamRating, getUserClub, MAX_ROSTER, staffLevel, toClubInfo } from './shared.ts';
 export {
-  buildFinanceReport, computeOrgPressure, fanRevenueK, getBoardReport, getDismissalRisk, isMarketFrozen, RISK_LABEL,
+  buildFinanceReport, computeOrgPressure, DEBT_MONTH, fanRevenueK, getBoardReport, getDismissalRisk, isMarketFrozen, RISK_LABEL,
 } from './board.ts';
 export type { BoardReport, FinanceReport } from './board.ts';
+export { campaignOf, CLUB_PRIZE_SHARE, clubPrizeK, cutLine, entryBar, isTitle, likelyEvent, nextDoor, seasonMajors, seasonTitles, weekCampaigns, weekMoney } from './balance.ts';
+export type { CutLine, EntryBar, FmCampaign } from './balance.ts';
 export {
-  analyzeDemo, answerLeakedComms, clubMetaEdge, correctOwnVice, demoSessionsLeft, dismissLegacyStaff, getActiveCounter,
+  analyzeDemo, answerLeakedComms, clubMetaEdge, correctOwnVice, demoSessionsLeft, dismissLegacyStaff, getActiveCounter, FIX_FATIGUE, FIX_GAIN, IGNORED_COMMS,
   getHiddenVices, getRevealedVices, hireLegacyStaff, LEGACY_CATALOG, legacyHireCostK, playerMetaDelta, prepareCounter, rankMetaRoles,
 } from './depthMechanics.ts';
 export {
-  addFmGraffiti, answerFmInterview, answerFmPhone, equipFmSticker, fmPickemWorld, readFmPhone, setFmPickem, getFmCoverage, getFmMatchPickem, getFmStatLeaders, getFmWorldRanking, migrateFmCareer,
+  addFmGraffiti, answerFmInterview, answerFmPhone, equipFmSticker, fmPickemWorld, previewFmPhone, readFmPhone, setFmPickem, getFmCoverage, getFmMatchPickem, getFmStatLeaders, getFmWorldRanking, migrateFmCareer,
 } from './living.ts';
 
 export * from './depth/index.ts';
 export { chancePoints } from './chance.ts';
 export type { ChancePart, MatchChance } from './chance.ts';
-export { BLOCK_SHARPENS, cardShare, careerPrep, chooseAnswer, chosenAnswer, rivalAnswers, rivalAsk, rivalHabits, rivalStyle, SHARP_FROM, sharpnessOf, styleCards, STYLE_HOLD, weekDrills } from './prepCards.ts';
+export { BLOCK_SHARPENS, cardShare, analystEdge, careerPrep, chooseAnswer, chosenAnswer, duoAverage, rivalAnswers, rivalAsk, rivalHabits, rivalStyle, SHARP_FROM, sharpnessOf, styleCards, STYLE_HOLD, weekDrills } from './prepCards.ts';
 export type { RivalAnswer, WeekCard, WeekDrill } from './prepCards.ts';
 export { FEW_CASES, mergeReceipts, receiptVerdict, weekReceipts } from './receipts.ts';
 export type { ReceiptVerdict } from './receipts.ts';
 export { prepMoves, TIRED, trainAsked } from './moves.ts';
 export type { PrepMove } from './moves.ts';
-export { boardFix, drillDays, dropWorkPlan, isPlanReady, MIN_TEST, openWorkPlan, planFocus, reviewPlayerId, TOPIC_BLOCK, topicMatch, weekCauses } from './review.ts';
-export { fixtureKeyOf, getAdvanceStops, getDayContext, getDecisionChoices, getDeferredDecisions, isLineupValid, resolveDecision, syncDecisions, trainingNeed } from './decisions.ts';
+export type { BoardFix } from './review.ts';
+export { ANSWER_SHARE, boardFix, drillDays, dropWorkPlan, isPlanReady, MIN_TEST, openWorkPlan, planFocus, reviewPlayerId, TALK_BOND, TOPIC_BLOCK, topicMatch, weekCauses } from './review.ts';
+export { fixtureKeyOf, getAdvanceStops, getDayContext, getDecisionChoices, getDeferredDecisions, isLineupValid, leaveSaleTable, resolveDecision, syncDecisions, trainingNeed } from './decisions.ts';
 export type { DecisionChoice, DecisionResult, FmDayContext, FmFixture, FmPhase, FmStop, FmStopKind } from './decisions.ts';
 export { absDay, CLOSING_DAY, DAYS_PER_WEEK, findDecision, getDiary, isPending, MATCH_DAY, trainedDays } from './diary.ts';
 export type { DayStep } from './day.ts';
@@ -198,8 +202,37 @@ export function createFmCareer(clubIdOrCustom: string, options: CreateFmCareerOp
 
 /** Veto no formato do confronto e demo do adversário. Vale para o primeiro jogo da semana e para cada um que vier depois. */
 function openFixture(state: FmCareerState): FmCareerState {
-  const next: FmCareerState = { ...state, veto: createVetoState(`BO${currentFixtureNode(state)?.bestOf ?? 1}`), demoReview: null, series: null };
-  return next.nextOpponentId ? openDemoReview(next) : next;
+  const next: FmCareerState = {
+    ...state, veto: createVetoState(`BO${currentFixtureNode(state)?.bestOf ?? 1}`), shownRates: getUserClub(state).mapWinrates, demoReview: null, series: null,
+  };
+  return next.nextOpponentId ? openDemoReview({ ...next, selectedMapId: assistantMap(next) }) : next;
+}
+
+/** O clube como os dois lados o conhecem no veto: o que ele mostrou até o confronto abrir. O treino da semana ninguém viu. */
+const shownClub = (state: FmCareerState) => ({ mapWinrates: state.shownRates ?? getUserClub(state).mapWinrates });
+
+/** O primeiro mapa que sai se o assistente terminar o veto como ele está: é o que a semana prepara. */
+function assistantMap(state: FmCareerState): MapId {
+  const opponent = getNextFmOpponent(state);
+  if (!opponent) return state.selectedMapId;
+  const us = shownClub(state);
+  const { tags } = getFmTactics(state);
+  let { veto } = state;
+  for (let id = adviseVeto(veto, us, opponent, tags); id; id = adviseVeto(veto, us, opponent, tags)) veto = answerVeto(veto, id, us, opponent);
+  return veto.pickedMaps[0] ?? state.selectedMapId;
+}
+
+/** O mapa previsto acompanha o veto aberto. A demo aberta era de outro mapa: refaz para o que vai ser jogado. */
+function aimAtVeto(state: FmCareerState): FmCareerState {
+  if (!state.nextOpponentId || state.liveMatch || hasPlayedThisWeek(state)) return state;
+  const selectedMapId = assistantMap(state);
+  return selectedMapId === state.selectedMapId ? state : openDemoReview({ ...state, selectedMapId });
+}
+
+/** Marca um mapa. O assistente segue as marcas, então o mapa previsto da semana pode mudar na hora. */
+export function setFmMapTag(state: FmCareerState, mapId: MapId, tag: FmMapTag): FmCareerState {
+  const next = saveMapTag(state, mapId, tag);
+  return state.veto.completed ? next : aimAtVeto(next);
 }
 
 /** Inscrição, chave e primeiro confronto da semana corrente. */
@@ -213,17 +246,13 @@ export function getNextFmOpponent(state: FmCareerState): RealClub | null {
 export function stepFmVeto(state: FmCareerState, mapId: MapId): FmCareerState {
   const opponent = getNextFmOpponent(state);
   if (!opponent || state.veto.completed || !state.veto.available.includes(mapId)) return state;
-  const veto = answerVeto(state.veto, mapId, getUserClub(state), opponent);
-  if (!veto.completed) return { ...state, veto };
-  const next = { ...state, veto, selectedMapId: veto.pickedMaps[0] };
-  // A demo aberta era de outro mapa: refaz para o mapa que vai ser jogado.
-  return state.demoReview?.mapId === next.selectedMapId ? next : openDemoReview(next);
+  return aimAtVeto({ ...state, veto: answerVeto(state.veto, mapId, shownClub(state), opponent) });
 }
 
 /** O mapa que o assistente banaria ou escolheria agora. */
 export function suggestVetoMap(state: FmCareerState): MapId | null {
   const opponent = getNextFmOpponent(state);
-  return opponent && adviseVeto(state.veto, getUserClub(state), opponent);
+  return opponent && adviseVeto(state.veto, shownClub(state), opponent, getFmTactics(state).tags);
 }
 
 /** O assistente termina o veto que ficou aberto. */
@@ -240,7 +269,9 @@ export function completeFmVeto(state: FmCareerState): FmCareerState {
 // ─── Treino e bootcamp ───────────────────────────────────────────────────────
 
 export const BOOTCAMP_COST_K = 45;
-const BOOTCAMP_WEEKS = 2;
+export const BOOTCAMP_WEEKS = 2;
+/** O que cada semana de bootcamp rende e cobra. */
+export const BOOTCAMP_GAIN = { maps: 2, attributes: 1, chemistry: 3, utility: 6, retake: 4, fatigue: 5 } as const;
 const BOOTCAMP_COOLDOWN_WEEKS = 8;
 
 /** Duas semanas de scrims contra times Tier 1 da Europa. Sem caixa, em andamento ou em espera, não muda nada. */
@@ -264,18 +295,18 @@ function advanceBootcamp(state: FmCareerState): FmCareerState {
   const { proficiency } = state.weeklyPlan;
   let next = updateClub(state, state.userClubId, (c) => ({
     ...c,
-    mapWinrates: Object.fromEntries(MAP_IDS.map((id) => [id, Math.min(85, c.mapWinrates[id] + 2)])) as Record<MapId, number>,
+    mapWinrates: Object.fromEntries(MAP_IDS.map((id) => [id, Math.min(85, c.mapWinrates[id] + BOOTCAMP_GAIN.maps)])) as Record<MapId, number>,
     players: c.players.map((p) => ({
-      ...p, fatigue: clamp(p.fatigue + 5, 0, 100),
+      ...p, fatigue: clamp(p.fatigue + BOOTCAMP_GAIN.fatigue, 0, 100),
       attributes: p.attributes.map((v, i) => (i === ATTR.UTILITARIO || i === ATTR.POSICIONAMENTO || i === ATTR.COMUNICACAO
-        ? Math.min(99, v + 1) : v)) as PlayerAttributes,
+        ? Math.min(99, v + BOOTCAMP_GAIN.attributes) : v)) as PlayerAttributes,
     })),
   }));
   next = {
-    ...shiftChemistry(next, 3),
+    ...shiftChemistry(next, BOOTCAMP_GAIN.chemistry),
     weeklyPlan: {
       ...next.weeklyPlan,
-      proficiency: { ...proficiency, utility: clamp(proficiency.utility + 6, 0, 100), retake: clamp(proficiency.retake + 4, 0, 100) },
+      proficiency: { ...proficiency, utility: clamp(proficiency.utility + BOOTCAMP_GAIN.utility, 0, 100), retake: clamp(proficiency.retake + BOOTCAMP_GAIN.retake, 0, 100) },
     },
   };
   const activeWeeks = camp.activeWeeks - 1;
@@ -340,8 +371,6 @@ function reachMajorStage(state: FmCareerState, tournament: Tournament, stage: Ma
 
 /** Por série. A semana tem de uma a seis delas. */
 const USER_VRS_K = 30;
-/** Do prêmio que a organização paga, o que fica no caixa do clube. O Major paga inteiro. */
-const CLUB_PRIZE_SHARE = 0.6;
 /** Aproveitamento do mapa anda mais devagar que o número de mapas da temporada. */
 const MAP_RATE_CHANCE = 0.35;
 /** Confiança da diretoria no título, por tier do evento. O Major tem a conta própria. */
@@ -374,7 +403,7 @@ function applyUserResult(state: FmCareerState, tournament: Tournament, opponent:
   const expected = vrsExpectation(user.vrsPoints - opponent.vrsPoints);
   const vrsDelta = Math.round(USER_VRS_K * tournament.vrsWeight * (Number(won) - expected));
   const isMajor = tournament.kind === 'MAJOR';
-  const prizeK = place ? Math.max(1, Math.round(tournament.prizePoolK * prizeShare(place) * (isMajor ? 1 : CLUB_PRIZE_SHARE))) : 0;
+  const prizeK = place ? Math.max(1, clubPrizeK(tournament, place)) : 0;
   const form: FormResult = won ? 'V' : 'D';
   const psychologist = staffLevel(state, 'PSICOLOGO');
   const rng = rngFor(state, `mapas-${outcome.id}`);
@@ -863,7 +892,7 @@ function closeMonth(state: FmCareerState): FmCareerState {
   }
   next = syncFinances(next);
   if (next.finances.balanceK < 0) {
-    next = pushInbox(shiftBoard(next, -8), {
+    next = pushInbox(shiftBoard(next, -DEBT_MONTH), {
       from: 'DIRETORIA', senderName: 'Conselho do clube', subject: 'Caixa no vermelho',
       body: `Fechamos o mês devendo ${formatMoneyK(-next.finances.balanceK)}. Precisamos cortar folha ou premiar mais.`, choices: [],
     });
@@ -887,7 +916,8 @@ function startNewSeason(state: FmCareerState): FmCareerState {
     freeAgents: state.freeAgents.map(birthday),
     academy: state.academy.map(birthday),
   };
-  return pushNews(shiftBoard(next, club.vrsRank <= 15 ? 5 : 0), {
+  const opened = openBoardYear(shiftBoard(next, club.vrsRank <= 15 ? 5 : 0));
+  return pushNews({ ...opened, seasonReview: reviewSeason(state, opened) }, {
     category: 'Circuito', title: `Começa a temporada ${next.season}`, body: `${club.name} abre o ano em #${club.vrsRank} no VRS.`,
   });
 }

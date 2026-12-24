@@ -148,7 +148,7 @@ export default function RivalStudy({ s, set }: Props) {
           const on = chosen?.id === id,
             often = oftenText(card);
           return (
-            <button key={id} aria-pressed={on} disabled={!!s.liveMatch} onClick={() => set(F.chooseAnswer(opened, id, map))}>
+            <button key={id} aria-pressed={on} disabled={!!s.liveMatch || F.hasPlayedThisWeek(s)} onClick={() => set(F.chooseAnswer(opened, id, map))}>
               <strong><NumberShift value={card.pp} digits={1} format={pp} bare /></strong>
               <span>
                 <b>{td(label)}</b>

@@ -1,6 +1,7 @@
 import { useI18n } from "../../i18n";
 import { useEffect, useRef, useState } from "react";
 import * as F from "../../engine/career/fmCareer";
+import { afterExit } from "../motion/afterExit";
 import FmQuickMatch from "./FmQuickMatch";
 import { confirmQuickMatch } from "./managerSave";
 import type { ManagerSave } from "./managerSave";
@@ -49,12 +50,12 @@ export default function MatchDialog({
   const m = s.matchHistory[0];
   if (matchId && m?.id === matchId && s.quickMatch?.matchId === matchId)
     return (
-      <dialog ref={sheet} className="sheet fm-watch" aria-labelledby="fm-sim-title" onClose={close}>
+      <dialog ref={sheet} className="sheet fm-watch" aria-labelledby="fm-sim-title" onClose={afterExit(close)}>
         <FmQuickMatch s={s} m={m} report={s.quickMatch} close={() => sheet.current?.close()} />
       </dialog>
     );
   return (
-    <dialog ref={sheet} className="sheet fm-ask" aria-labelledby="fm-ask-title" onClose={close}>
+    <dialog ref={sheet} className="sheet fm-ask" aria-labelledby="fm-ask-title" onClose={afterExit(close)}>
       <h2 id="fm-ask-title">{t(ask === "REST" ? "cup.simRest" : "fm.match.delegateTitle")}</h2>
       <p>{ask === "REST" ? t("cup.simRestBody") : t("fm.match.delegateConfirm", { tag: w.opponent?.tag ?? "" })}</p>
       <div className="fm-ask-actions">

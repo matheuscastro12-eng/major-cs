@@ -45,11 +45,8 @@ const swap = (up: 'SELF' | 'BENCH', down: 'SELF' | 'OTHER'): Deed => ({ do: 'SWA
 const field = (code: Extract<Deed, { do: 'FIELD' }>['code'], pp: number, weeks: number, who?: 'SELF' | 'OTHER'): Deed => ({ do: 'FIELD', code, pp, weeks, ...(who && { who }) });
 const market = (who: 'SELF' | 'OTHER', factor: number, weeks: number): Deed => ({ do: 'MARKET', who, factor, weeks });
 const ask = (pct: number, weeks: number): Deed => ({ do: 'ASK', who: 'SELF', pct, weeks });
-/** A folga que ainda cabe nesta semana. Sem dia livre, a resposta não anuncia nenhuma. */
-const rest = (state: FmCareerState, days: number): Deed[] => {
-  const left = Math.min(days, freeDays(state).length);
-  return left ? [{ do: 'REST', days: left }] : [];
-};
+/** A folga que ainda cabe nesta semana. Zero também vai para a resposta: no fim de semana ela não custa treino. */
+const rest = (state: FmCareerState, days: number): Deed => ({ do: 'REST', days: Math.min(days, freeDays(state).length) });
 
 /** Quem já conversou sobre isto antes, nesta mesma camisa. */
 const spoke = ({ state, arc }: Cast) => getDepth(state).arcs.some((a) => a.id !== arc.id && a.kind === arc.kind && a.playerId === arc.playerId);
@@ -342,7 +339,7 @@ const CRISE: ArcSpec = {
         },
         FOLGA: {
           self: 2, likes: ['CANSACO', 'GOZADOR'], hates: ['DERROTA', 'METODICO'],
-          deeds: [{ do: 'BODY', who: 'SQUAD', burnout: -10, fatigue: -12 }, ...rest(state, 2), { do: 'BOARD', by: -4 }], next: { end: 'FOLGOU' },
+          deeds: [{ do: 'BODY', who: 'SQUAD', burnout: -10, fatigue: -12 }, rest(state, 2), { do: 'BOARD', by: -4 }], next: { end: 'FOLGOU' },
         },
       }),
     },
@@ -415,7 +412,7 @@ const CORPO: ArcSpec = {
         }),
         DOSA: {
           self: 6, hates: ['METODICO'],
-          deeds: [...rest(state, 2), { do: 'BODY', who: 'SELF', burnout: -12, fatigue: -10 }, { do: 'PLEDGE', who: 'SELF', kind: 'FOLGA', weeks: 3, target: 2 }],
+          deeds: [rest(state, 2), { do: 'BODY', who: 'SELF', burnout: -12, fatigue: -10 }, { do: 'PLEDGE', who: 'SELF', kind: 'FOLGA', weeks: 3, target: 2 }],
           next: { wait: 'PLEDGE', kept: 'RECUPEROU', broken: 'ESTOUROU' },
         },
         AGUENTA: {

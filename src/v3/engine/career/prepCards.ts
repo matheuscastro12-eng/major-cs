@@ -79,7 +79,7 @@ export interface RivalAnswer {
 
 /** O que o melhor analista acrescenta a qualquer resposta, em pontos por round na média do mapa. */
 const ANALYST = 0.35;
-const analystEdge = (state: FmCareerState) => (getStaffAttributes(state).analise / 100) * ANALYST;
+export const analystEdge = (state: FmCareerState): number => (getStaffAttributes(state).analise / 100) * ANALYST;
 
 /** Sem ter estudado este time, a resposta sai só do mapa de calor: vale esta parte. */
 const BLIND = 0.4;

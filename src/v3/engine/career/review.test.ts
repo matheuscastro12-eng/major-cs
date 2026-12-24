@@ -22,7 +22,9 @@ describe('a partida alimenta a semana', () => {
     const stop = review(s)!;
     expect(stop.ref).toMatchObject({ kind: 'REVIEW', topic: 'RETAKE', tally: { won: 0, total: 6 } });
     expect(stop.mandatory).toBe(false);
-    expect(F.getDecisionChoices(s, stop.id)).toEqual(['DRILL', 'REBOARD', 'TALK', 'SKIP']);
+    // Mexer no livro só aparece quando rende: aqui a retomada não tem quem comande.
+    expect(F.boardFix(s, 'RETAKE', F.topicMatch(s, 'RETAKE')!.mapId)).toBeNull();
+    expect(F.getDecisionChoices(s, stop.id)).toEqual(['DRILL', 'TALK', 'SKIP']);
     const left = F.resolveDecision(s, stop.id, 'SKIP').state;
     expect([left.workPlan ?? null, review(left)]).toEqual([null, undefined]);
   });
@@ -55,13 +57,22 @@ describe('a partida alimenta a semana', () => {
   });
 
   it('prancheta muda o livro só daquele mapa, custa familiaridade e só vale nele', () => {
-    const s = sunday('SITE_B', { won: 0, total: 7 });
+    // A comissão só oferece a mudança que rende: procura uma nos clubes de mesmo calendário.
+    const topics: MatchTopic[] = ['SITE_B', 'EXECUTE', 'OPENING', 'ANTI_ECO', 'RETAKE'];
+    const found = ['furia', 'mibr', 'imperial', 'redcanids'].flatMap((id) => {
+      const probe = sunday('SITE_B', { won: 0, total: 7 }, quiet(career(id)));
+      const topic = topics.find((x) => F.boardFix(probe, x, probe.matchHistory[0].mapId));
+      return topic ? [{ s: sunday(topic, { won: 0, total: 7 }, quiet(career(id))), topic }] : [];
+    });
+    expect(found.length).toBeGreaterThan(0);
+    const [{ s, topic }] = found;
     const { mapId } = s.matchHistory[0];
+    expect(F.getDecisionChoices(s, review(s)!.id)).toContain('REBOARD');
     const next = F.resolveDecision(s, review(s)!.id, 'REBOARD').state;
     expect(F.getMapPlaybook(next, mapId)).not.toEqual(F.getMapPlaybook(s, mapId));
     expect(F.getMapPlaybook(next, mapId).familiarity).toBeLessThan(F.getMapPlaybook(s, mapId).familiarity);
     const other = mapId === 'de_nuke' ? 'de_mirage' : 'de_nuke';
-    expect([F.planFocus(next, mapId)?.topic, F.planFocus(next, other)]).toEqual(['SITE_B', null]);
+    expect([F.planFocus(next, mapId)?.topic, F.planFocus(next, other)]).toEqual([topic, null]);
   });
 
   it('conversa vale na hora e melhora a moral de quem ouviu', () => {

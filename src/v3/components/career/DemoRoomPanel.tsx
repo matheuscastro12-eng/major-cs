@@ -1,4 +1,5 @@
 import { useI18n, td } from "../../i18n";
+import { SEASON_WEEKS } from "../../data/tournaments";
 import * as F from "../../engine/career/fmCareer";
 import { decimal, mapName } from "./fmWeek";
 import RivalStudy from "./RivalStudy";
@@ -58,6 +59,7 @@ function OwnVices({ s, set, left }: Props & { left: number }) {
               >
                 {fixed ? t("demo.corrigido") : left ? t("demo.corrigirUsa1Sessao") : t("demo.corrigirNaProximaSemana")}
               </button>
+              {!fixed && <small>{t(v.mapId ? "demo.fixMap" : "demo.fixAll", { gain: F.FIX_GAIN, map: v.mapId ? mapName(v.mapId) : "", fatigue: F.FIX_FATIGUE })}</small>}
             </Vice>
           );
         })}
@@ -133,6 +135,9 @@ function Comms({ s, set, focusId = "" }: Props & { focusId?: string }) {
                 <b>{l.speaker}:</b> {td(l.text)}
               </p>
             ))}
+            {c.status === "ABERTA" && (
+              <small>{t(c.tone === "TENSAO" ? "demo.prazoTensao" : "demo.prazoCalmo", { week: ((c.expiresAbsWeek - 1) % SEASON_WEEKS) + 1, by: signed(F.IGNORED_COMMS) })}</small>
+            )}
             {c.status === "ABERTA" ? (
               <div className="choices">
                 {c.choices.map((a) => (

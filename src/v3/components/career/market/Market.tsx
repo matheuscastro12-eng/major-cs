@@ -5,7 +5,7 @@ import * as F from "../../../engine/career/fmCareer";
 import { PLAYER_ROLES } from "../../../data/realTeams";
 import type { RegionId } from "../../../data/realTeams";
 import Portrait from "../../PlayerJerseyPortrait";
-import { ppText, willText } from "../deal/dealText";
+import { blockText, ppText, willText } from "../deal/dealText";
 import { sit } from "../deal/sit";
 import { Deals } from "../Deals";
 import { fmHref } from "../fmRoutes";
@@ -19,6 +19,8 @@ type Props = { s: F.FmCareerState; set: (next: F.FmCareerState) => void };
 const REGIONS: RegionId[] = ["BR/SA", "EU", "CIS", "NA", "ASIA"];
 const PAGE = 12;
 const WINDOW = { ABERTA: "mkt.window.ABERTA", RETA_FINAL: "mkt.window.RETA_FINAL", TRAVADA: "mkt.window.TRAVADA" } as const satisfies Record<F.MarketPhase, TranslationKey>;
+/** Travas da casa, iguais para todo mundo: a lista fica na tela e diz o que resolver antes. */
+const HOUSE: readonly (F.TableBlocker | null)[] = ["PARTIDA", "CONGELADO", "MESAS_CHEIAS"];
 const mid = (r: readonly [number, number] | null) => (r ? (r[0] + r[1]) / 2 : 0);
 const SORT = {
   score: { label: "mkt.sort.score", by: (x) => -x.score },
@@ -112,9 +114,10 @@ function Finder({ s, set }: Props) {
     needs = useMemo(() => F.squadNeeds(s), [s]),
     targets = useMemo(() => F.marketTargets(s), [s]),
     text = query.trim().toLowerCase(),
+    held = targets.find((x) => HOUSE.includes(x.blocker))?.blocker,
     // Quem procura pelo nome quer achar, mesmo que não caiba no caixa ou não queira vir.
     list = targets
-      .filter((x) => (text ? `${x.player.nick} ${x.club?.name ?? t("market.agenteLivre")}`.toLowerCase().includes(text) : (!affordable || x.fits) && (!willing || !x.blocker)) && (!role || x.player.role === role))
+      .filter((x) => (text ? `${x.player.nick} ${x.club?.name ?? t("market.agenteLivre")}`.toLowerCase().includes(text) : (!affordable || x.fits) && (!willing || !x.blocker || HOUSE.includes(x.blocker))) && (!role || x.player.role === role))
       .sort((a, b) => SORT[order].by(a) - SORT[order].by(b));
   const pick = (next: string) => {
     only(next === role ? "" : next);
@@ -151,6 +154,7 @@ function Finder({ s, set }: Props) {
           <label><input type="checkbox" checked={affordable} onChange={(e) => afford(e.target.checked)} /> {t("mkt.fits")}</label>
           <label><input type="checkbox" checked={willing} onChange={(e) => reach(e.target.checked)} /> {t("mkt.wants")}</label>
         </div>
+        {held && <p className="fm-note" role="status">{blockText(s, held, "")}</p>}
         {list.length ? (
           <table className="mkt-table">
             <thead>
@@ -167,7 +171,7 @@ function Finder({ s, set }: Props) {
             </thead>
             <tbody>{list.slice(0, shown).map((x) => <Row key={x.player.id} s={s} set={set} x={x} />)}</tbody>
           </table>
-        ) : <p className="fm-note" role="status">{t("market.ninguemComEsseNomeTenteO")}</p>}
+        ) : <p className="fm-note" role="status">{t(text ? "market.ninguemComEsseNomeTenteO" : "mkt.none")}</p>}
         {list.length > shown && <button type="button" className="fm-choice" onClick={() => more(shown + PAGE)}>{t("market.mostrarMais")}</button>}
       </div>
     </>
@@ -266,6 +270,7 @@ function Academy({ s, set }: Props) {
     <section>
       <h2>{t("market.academiaSub19")}{" "}<small>{t("market.missaoDeOlheiroK", { scoutingCostK: moneyK(F.SCOUTING_COST_K) })}</small>
       </h2>
+      <p className="fm-note">{t("market.missaoTraz", F.missionPlan(s))}</p>
       <div className="flex">
         {REGIONS.map((r) => {
           const mission = s.scoutingMissions.find((m) => m.region === r),

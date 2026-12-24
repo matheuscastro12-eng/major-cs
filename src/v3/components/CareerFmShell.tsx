@@ -29,9 +29,11 @@ import type { MatchAsk } from "./career/MatchDialog";
 import { useAdvanceController } from "./career/useAdvanceController";
 import type { Advance } from "./career/useAdvanceController";
 import MarketPanel from "./career/MarketPanel";
+import OwnOrg, { ClubCard } from "./career/OwnOrg";
 import { fmWeek, mapCode, mapName, moneyK } from "./career/fmWeek";
 import type { FmWeek } from "./career/fmWeek";
 import HltvPortalPanel from "./HltvPortalPanel";
+import { afterExit } from "./motion/afterExit";
 import NumberShift from "./motion/NumberShift";
 import { go } from "./motion/screen";
 import { Logo } from "./PlayerJerseyPortrait";
@@ -100,28 +102,7 @@ function Selection({ s, set, tab }: Props) {
         )}
         {s && <a href="#carreira/hub">{t("career.continuarSave")}</a>}
       </div>
-      <details>
-        <summary>{t("career.criarOrgPropria")}</summary>
-        <form
-          className="flex"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const v = Object.fromEntries(new FormData(e.currentTarget));
-            start("custom", {
-              name: String(v.org),
-              tag: String(v.tag),
-              region: "BR/SA",
-              primaryColor: String(v.color),
-              secondaryColor: "#12151c",
-            });
-          }}
-        >
-          <input required name="org" placeholder={t("career.organizacaoBr")} />
-          <input required name="tag" maxLength={5} placeholder="TAG" />
-          <input type="color" name="color" />
-          <button>{t("career.criarOrg")}</button>
-        </form>
-      </details>
+      <OwnOrg brazil={br} onCreate={(club) => start("custom", club)} />
       <div className="grid">
         {REAL_CLUBS.filter(
           (c) =>
@@ -131,18 +112,7 @@ function Selection({ s, set, tab }: Props) {
               : !region || region === c.region),
         ).map((c) => (
           <button className="team" key={c.id} onClick={() => start(c.id)}>
-            <small>{t("career.vrsTK", { vrsRank: c.vrsRank, tier: c.tier, region: c.region, balanceK: moneyK(c.balanceK) })}</small>
-            <strong>
-              <Logo id={c.id} />
-              {c.name}
-            </strong>
-            {td(c.boardExpectation)}
-            <p>
-              {c.players
-                .filter((p) => p.isStarter)
-                .map((p) => p.nick)
-                .join(" · ")}
-            </p>
+            <ClubCard club={c} />
           </button>
         ))}
       </div>
@@ -390,7 +360,7 @@ function FmShell({
           ref={phone}
           className="sheet"
           aria-label={t("backstage.celularDeBastidor")}
-          onClose={() => openPhone(false)}
+          onClose={afterExit(() => openPhone(false))}
         >
           <div className="row">
             <h2>{t("backstage.celularDeBastidor")}</h2>

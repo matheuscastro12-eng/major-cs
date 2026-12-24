@@ -4,6 +4,7 @@ import type { KeyboardEvent } from "react";
 import * as F from "../../engine/career/fmCareer";
 import type { FmStop } from "../../engine/career/fmCareer";
 import type { InboxLink, InboxMessage } from "../../engine/career/types";
+import { weekArticles } from "../../engine/hltv/hltvEngine";
 import { Icon } from "../CsIcons";
 import Portrait, { Logo } from "../PlayerJerseyPortrait";
 import type { PortalWorld } from "../portal/worlds";
@@ -11,7 +12,7 @@ import { Effects } from "./Effects";
 import { StopLine } from "./FmDecisionFocus";
 import FmSaleDecision, { SaleTerms } from "./FmSaleDecision";
 import { fmHref } from "./fmRoutes";
-import { dayShort, effectRows, nickOf, outcomeText, refTitle, stopDetail } from "./fmText";
+import { dayShort, effectRows, nickOf, outcomeText, refTitle, signed, stopDetail } from "./fmText";
 import { mapName, moneyK } from "./fmWeek";
 import { isSale, mailPending } from "./overview";
 import StoryReader from "./story/StoryReader";
@@ -328,7 +329,10 @@ function Reader({
     open = mailPending(s, m),
     linked = m.decisionId ? F.findDecision(s, m.decisionId) : undefined,
     sale = linked && isSale(linked) ? linked : undefined,
-    recall = m.pressId ? F.getDepth(s).press.find((p) => p.id === m.pressId)?.recall : undefined,
+    press = m.pressId ? F.getDepth(s).press.find((p) => p.id === m.pressId) : undefined,
+    recall = press?.recall,
+    moved = press && (press.moved ?? press.answers.find((a) => a.tone === press.answeredTone)),
+    frozen = press ? F.frozenByPress(s).map((p) => p.nick).join(", ") : "",
     // A carta que segura o dia: pela própria proposta ou pelo prazo da resposta.
     stop = stops.find((x) => x.ref && (x.ref.kind === "SALE" ? x.ref.messageId === m.id : x.ref.kind === "MAIL" && x.ref.sourceId === m.id)),
     top = (
@@ -398,7 +402,10 @@ function Reader({
         {recall && <Recall r={recall} />}
         {sale && sale.status !== "OPEN" && <p className="fm-answer">{outcomeText(s, sale)}</p>}
         {stop?.ref?.kind === "MAIL" && <p>{stopDetail(s, stop)}</p>}
-        {m.answerSummary && <p className="fm-answer">{td(m.answerSummary)}</p>}
+        {m.answerSummary && !sale && <p className="fm-answer">{td(m.answerSummary)}</p>}
+        {moved && (
+          <Effects rows={([[t("inbox.moralDoElenco"), moved.morale], [t("career.quimica"), moved.chemistry], [t("hltv.diretoria"), moved.board], [t("press.torcida"), moved.fans], [t("press.rivalidade"), moved.rivalry]] as [string, number][]).filter(([, by]) => by)} />
+        )}
       </div>
       <div className="fm-reader-actions">
         <div className="fm-choices">
@@ -416,6 +423,7 @@ function Reader({
               >
                 <span>{td(c.label)}</span>
                 <Effects rows={effectRows(s, F.answerInboxMessage(s, m.id, c.id), m.playerId ?? undefined)} />
+                {frozen && c.id === "COBRAR_DESEMPENHO" && <small>{t("press.freezes", { nicks: frozen, by: signed(F.FROZEN_MORALE) })}</small>}
               </button>
             ))}
           {sale && F.isPending(sale) && <FmSaleDecision s={s} set={set} d={sale} />}
@@ -469,7 +477,7 @@ function Wire({
       </summary>
       <div className="fm-wire-body">
         <div>
-          {world.hltv.articles.slice(0, 4).map((a) => (
+          {weekArticles(world.hltv.articles, world.absWeek).slice(0, 4).map((a) => (
             <article key={a.id}>
               <small>{t("inbox.hltvSemana", { week: a.week })}</small>
               <b>{td(a.headline)}</b>

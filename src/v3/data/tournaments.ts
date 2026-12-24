@@ -3,7 +3,7 @@ import type { ClubTier, RegionId } from './realTeams.ts';
 import type { VenueContext } from '../types.ts';
 
 export type VenueThemeId =
-  | 'rio' | 'katowice' | 'cologne' | 'copenhagen' | 'austin' | 'shanghai' | 'riyadh' | 'malta' | 'bootcamp';
+  | 'rio' | 'katowice' | 'cologne' | 'copenhagen' | 'austin' | 'shanghai' | 'budapest' | 'riyadh' | 'malta' | 'bootcamp';
 
 export interface VenueTheme {
   id: VenueThemeId;
@@ -22,12 +22,17 @@ export const VENUE_THEMES: Record<VenueThemeId, VenueTheme> = {
   copenhagen: { id: 'copenhagen', city: 'Copenhague', arena: 'Royal Arena', eventTag: 'BLAST Copenhagen', accent: '#3D7FD9', accentSoft: '#CFE3F2', atmosphere: 'Azul nórdico e gelo. Público técnico, barulho na hora certa.' },
   austin: { id: 'austin', city: 'Austin', arena: 'Moody Center', eventTag: 'Major Austin', accent: '#C9713A', accentSoft: '#E8B65A', atmosphere: 'Cobre do deserto e âmbar. Major em solo texano.' },
   shanghai: { id: 'shanghai', city: 'Xangai', arena: 'Oriental Sports Center', eventTag: 'Major Shanghai', accent: '#C4242B', accentSoft: '#D9B25A', atmosphere: 'Vermelho-laca e dourado. Bastões de luz em toda a arquibancada.' },
+  budapest: { id: 'budapest', city: 'Budapeste', arena: 'MVM Dome', eventTag: 'Major Budapest', accent: '#B5483A', accentSoft: '#4F8A68', atmosphere: 'Tijolo e verde-garrafa. A cúpula nova da cidade, no fim do ano.' },
   riyadh: { id: 'riyadh', city: 'Riad', arena: 'Boulevard City', eventTag: 'EWC Riyadh', accent: '#D6B36A', accentSoft: '#2A2622', atmosphere: 'Ouro-areia e ônix. A maior premiação do ano.' },
   malta: { id: 'malta', city: 'St. Julian’s', arena: 'Estúdio ESL Malta', eventTag: 'ESL Pro League', accent: '#2C8FB8', accentSoft: '#E3D9C3', atmosphere: 'Azul-mediterrâneo e calcário. Estúdio fechado, série longa.' },
   bootcamp: { id: 'bootcamp', city: 'Online', arena: 'Estúdio Técnico', eventTag: 'Circuito Online', accent: '#8A93A0', accentSoft: '#2A2F36', atmosphere: 'Sala escura, fone fechado e cinco cadeiras. Só o servidor importa.' },
 };
 
-/** Sede com palco pronto em public/art/arena (scripts/bake-arena.ts) e gente na arquibancada: tem entrada e cerimônia. */
+/** Sede sem imagem própria em public/art/arena usa o palco mais parecido; título online sobe a taça no estúdio. */
+const STAGE_ART: Partial<Record<VenueThemeId, VenueThemeId>> = { bootcamp: 'malta' };
+export const stageArt = (venue: VenueThemeId): VenueThemeId => STAGE_ART[venue] ?? venue;
+
+/** Sede com palco pronto em public/art/arena (scripts/bake-arena.ts) e gente na arquibancada: tem entrada dos times. */
 export const hasStage = (venue?: VenueContext): venue is VenueContext =>
   !!venue && venue.crowdSize >= 1000 && venue.venueId !== 'bootcamp';
 
@@ -138,7 +143,7 @@ export const MAJOR_FIELD = 32;
 const MAJORS: Record<Cycle, [name: string, venue: VenueThemeId, crowd: number]> = {
   austin: ['Major Austin', 'austin', 15000],
   shanghai: ['Major Shanghai', 'shanghai', 18000],
-  budapest: ['Major Budapest', 'katowice', 14000],
+  budapest: ['Major Budapest', 'budapest', 14000],
 };
 
 function major(majorCycle: Cycle, majorStage: 'CHALLENGERS' | 'LEGENDS'): Template {

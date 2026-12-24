@@ -126,7 +126,7 @@ export function Deals({ s, set, focusId = "" }: Props & { focusId?: string }) {
         })}
         <details>
           <summary>{t("deals.emprestimosDaBaseAtivos", { count: d.academyLoans.length })}</summary>
-          {!s.academy.length && t("deals.nenhumProspectoRevelado")}
+          {s.academy.length ? <p className="fm-note">{t("deals.loanOdds")}</p> : t("deals.nenhumProspectoRevelado")}
           {s.academy.map((a) => {
             const l = F.getAcademyLoan(s, a.id),
               clubs = F.loanDestinations(s, a.id);
@@ -157,7 +157,7 @@ export function Deals({ s, set, focusId = "" }: Props & { focusId?: string }) {
                     <select name="club" aria-label={t("deals.destino")}>
                       {clubs.map((c) => (
                         <option key={c.id} value={c.id}>
-                          {c.name}
+                          {c.name} · {Math.round(F.loanOdds(a, c) * 100)}%
                         </option>
                       ))}
                     </select>

@@ -19,9 +19,12 @@ function Stepper({ label, value, onMove, less, more }: { label: string; value: R
   });
   useEffect(() => () => clearTimeout(timer.current), []);
   const stop = () => clearTimeout(timer.current),
-    hold = (dir: 1 | -1) => (e: PointerEvent) => {
+    hold = (dir: 1 | -1) => (e: PointerEvent<HTMLButtonElement>) => {
       if (e.button) return;
+      const button = e.currentTarget;
       const tick = () => {
+        // Botão desligado no limite não avisa que soltaram.
+        if (button.matches(":disabled")) return;
         latest.current(dir);
         timer.current = window.setTimeout(tick, 80);
       };

@@ -107,9 +107,9 @@ describe('banco de clubes reais', () => {
 });
 
 describe('calendário', () => {
-  it('tem 26 semanas, nove temas, três Majors em duas fases e pausa', () => {
+  it('tem 26 semanas, dez temas, três Majors em duas fases e pausa', () => {
     expect(SEASON_CALENDAR).toHaveLength(26);
-    expect(Object.keys(VENUE_THEMES)).toHaveLength(9);
+    expect(Object.keys(VENUE_THEMES)).toHaveLength(10);
     const events = SEASON_CALENDAR.flatMap((w) => w.tournaments);
     expect(new Set(events.map((t) => t.id)).size).toBe(events.length);
     expect(events.filter((t) => t.kind === 'MAJOR').map((t) => t.majorStage)).toEqual(

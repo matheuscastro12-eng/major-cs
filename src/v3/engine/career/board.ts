@@ -1,9 +1,10 @@
 // Diretoria: metas de patrocinador, risco de demissão, pressão da organização e finanças projetadas.
 // A confiança mora em state.board.confidence; aqui ficam as metas e o ultimato.
+import { REAL_CLUBS } from '../../data/realTeams.ts';
 import { SEASON_WEEKS } from '../../data/tournaments.ts';
 import type { Tournament } from '../../data/tournaments.ts';
 import { clamp, decimalText, formatMoneyK } from '../career.ts';
-import { absWeek, book, getUserClub, pushInbox, pushNews, shiftBoard, updateClub, updateUserPlayers, syncFinances } from './shared.ts';
+import { absWeek, book, getUserClub, mean, pushInbox, pushNews, shiftBoard, updateClub, updateUserPlayers, syncFinances } from './shared.ts';
 import type {
   BoardroomState, DismissalRisk, FmCareerState, FmLedgerCategory, FmMatchRecord, SponsorGoal, SponsorGoalKind,
 } from './types.ts';
@@ -44,6 +45,9 @@ export function getDismissalRisk(state: FmCareerState): DismissalRisk {
   if (confidence < 35 || (confidence < 55 && getUserClub(state).balanceK < 0)) return 'PRESSAO';
   return confidence < 55 ? 'ATENCAO' : 'SEGURO';
 }
+
+/** Confiança que some a cada mês fechado com o caixa negativo. */
+export const DEBT_MONTH = 8;
 
 /** Moral que a cobrança tira do time quando passa do ponto. */
 export const orgMoraleShift = (state: FmCareerState): number => -Math.round(Math.max(0, computeOrgPressure(state) - 65) * 0.15);
@@ -86,6 +90,14 @@ export function addPledgedGoal(state: FmCareerState, draft: Pick<SponsorGoal, 'k
   return { ...state, nextSerial: state.nextSerial + 1, boardroom: { ...state.boardroom, goals: [goal, ...state.boardroom.goals].slice(0, GOAL_LIMIT) } };
 }
 
+const ratingLabel = (target: number) => `Manter o rating médio do time em ${decimalText(target)} ou mais`;
+/** Save antigo escreveu o alvo com ponto. Com o texto em dia, a mesma referência. */
+export function freshGoalText(state: FmCareerState): FmCareerState {
+  const old = (g: SponsorGoal) => g.kind === 'RATING_MEDIO' && g.label !== ratingLabel(g.target);
+  const { boardroom } = state;
+  return boardroom.goals.some(old) ? { ...state, boardroom: { ...boardroom, goals: boardroom.goals.map((g) => (old(g) ? { ...g, label: ratingLabel(g.target) } : g)) } } : state;
+}
+
 /** Três metas por split, na medida do clube. */
 export function createSponsorGoals(state: FmCareerState): SponsorGoal[] {
   const club = getUserClub(state);
@@ -104,17 +116,28 @@ export function createSponsorGoals(state: FmCareerState): SponsorGoal[] {
   return [
     { ...goal(0, 'TOP_VRS', rankTarget, rankTarget === 1 ? 'Chegar ao topo do VRS' : `Atingir o top ${rankTarget} do VRS`, 1.5), progress: club.vrsRank },
     winsKind === 'VITORIAS_LAN' ? goal(1, winsKind, LAN_WINS, `Vencer ${LAN_WINS} séries em LAN`, 1.2) : goal(1, winsKind, WINS, `Vencer ${WINS} séries oficiais`, 1.2),
-    goal(2, 'RATING_MEDIO', ratingTarget, `Manter o rating médio do time em ${decimalText(ratingTarget)} ou mais`, 1),
+    goal(2, 'RATING_MEDIO', ratingTarget, ratingLabel(ratingTarget), 1),
   ];
 }
 
-export function createBoardroom(state: FmCareerState): BoardroomState {
-  const rank = getUserClub(state).vrsRank;
-  return {
-    goals: createSponsorGoals(state), ultimatum: null,
-    startRank: rank, startAbsWeek: absWeek(state),
-    expectedRank: rank <= 5 ? 3 : rank <= 15 ? 12 : rank <= 27 ? 18 : 27,
-  };
+/** O que a diretoria pede para o ano, a partir de onde o clube está. */
+const yearTarget = (state: FmCareerState): Pick<BoardroomState, 'startRank' | 'startAbsWeek' | 'expectedRank'> => {
+  const { vrsRank: rank } = getUserClub(state);
+  return { startRank: rank, startAbsWeek: absWeek(state), expectedRank: rank <= 5 ? 3 : rank <= 15 ? 12 : rank <= 27 ? 18 : 27 };
+};
+
+export const createBoardroom = (state: FmCareerState): BoardroomState => ({ goals: createSponsorGoals(state), ultimatum: null, ...yearTarget(state) });
+
+/** O que cada posição do ranking valia por mês no começo da carreira, na média dos vizinhos. */
+const RANK_SPONSOR = [...REAL_CLUBS].sort((a, b) => a.vrsRank - b.vrsRank).map((c) => c.monthlySponsorK);
+export const marketSponsorK = (rank: number): number => Math.round(mean(RANK_SPONSOR.slice(Math.max(0, rank - 3), rank + 2)));
+
+/** Ano novo: pedido novo da diretoria, e o patrocínio anda metade do caminho até o que a posição do clube vale. */
+export function openBoardYear(state: FmCareerState): FmCareerState {
+  const target = yearTarget(state);
+  return updateClub({
+    ...state, boardroom: { ...state.boardroom, ...target }, board: { ...state.board, expectation: `Atingir o top ${target.expectedRank} do VRS` },
+  }, state.userClubId, (c) => ({ ...c, monthlySponsorK: Math.round((c.monthlySponsorK + marketSponsorK(c.vrsRank)) / 2) }));
 }
 
 const GOAL_LIMIT = 18;
@@ -126,14 +149,13 @@ function closeGoal(state: FmCareerState, goal: SponsorGoal, done: boolean): FmCa
     ...state,
     boardroom: { ...state.boardroom, goals: state.boardroom.goals.map((g) => (g.id === goal.id ? { ...goal, status: done ? 'CUMPRIDA' : 'FALHOU' } : g)) },
   };
-  if (!done) {
-    return pushNews(shiftBoard(next, -goal.confidencePenalty), {
-      category: 'Equipe', title: `${goal.sponsor}: meta não cumprida`, body: `${goal.label}. O bônus de ${formatMoneyK(goal.rewardK)} ficou na mesa.`,
-    });
-  }
-  return pushNews(book(shiftBoard(next, goal.confidenceReward), `Meta de patrocínio: ${goal.sponsor}`, goal.rewardK, 'META'), {
-    category: 'Equipe', title: `${goal.sponsor} paga o bônus`, body: `${goal.label}: cumprida. Entram ${formatMoneyK(goal.rewardK)}.`,
-  });
+  const paid = done ? book(shiftBoard(next, goal.confidenceReward), `Meta de patrocínio: ${goal.sponsor}`, goal.rewardK, 'META') : shiftBoard(next, -goal.confidencePenalty);
+  const [title, body] = done
+    ? [`${goal.sponsor} paga o bônus`, `${goal.label}: cumprida. Entram ${formatMoneyK(goal.rewardK)} e a confiança da diretoria sobe ${goal.confidenceReward}.`]
+    : [`${goal.sponsor}: meta não cumprida`, `${goal.label}: não deu. O bônus de ${formatMoneyK(goal.rewardK)} ficou na mesa e a confiança da diretoria cai ${goal.confidencePenalty}.`];
+  const told = pushNews(paid, { category: 'Equipe', title, body });
+  // Meta de uma conversa com o conselho já tem a carta da história.
+  return goal.arcId ? told : pushInbox(told, { from: 'DIRETORIA', senderName: goal.sponsor, subject: title, body, link: 'FINANCAS', choices: [] });
 }
 
 /** Ranking conta na hora em que é atingido, não só no fim do prazo. */

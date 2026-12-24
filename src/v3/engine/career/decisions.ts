@@ -1,9 +1,10 @@
 // O que para o relógio, em que ordem, e o que cada resposta faz. Os seletores não mudam estado nem sorteiam.
 import { getActiveTournamentForWeek, SEASON_CALENDAR } from '../../data/tournaments.ts';
-import { closeSaleOffer, saleBlocker } from './depth/deals.ts';
+import { cutLine } from './balance.ts';
+import { closeSaleOffer, endSaleTalk, saleBlocker } from './depth/deals.ts';
 import { makePlayerPromise } from './depth/lockerRoom.ts';
 import { refuseSale, sellPlayer } from './depth/selling.ts';
-import { canScrimAgainst, getWeeklySchedule, pendingBlock, setTrainingBlock, TRAINING_BLOCKS } from './depth/staff.ts';
+import { canScrimAgainst, getWeeklySchedule, grantRest, pendingBlock, restDuty, setTrainingBlock, TRAINING_BLOCKS } from './depth/staff.ts';
 import { getDepth } from './depth/state.ts';
 import { openTables } from './depth/table.ts';
 import {
@@ -104,7 +105,11 @@ function sourceIsOpen(state: FmCareerState, ref: DecisionRef): boolean {
     case 'WAR': return getDepth(state).biddingWars.some((w) => w.id === ref.sourceId && w.status === 'ABERTA');
     case 'TRIAL': return getDepth(state).trials.some((t) => t.id === ref.sourceId && t.status === 'CONCLUIDO');
     case 'TABLE': return openTables(state).some((t) => t.id === ref.sourceId);
+    case 'REST': return missedRest(state)?.promise.id === ref.sourceId;
+    case 'WEEK':
     case 'REVIEW': return state.matchHistory[0]?.id === ref.sourceId && state.lastMatchAbsWeek === absWeek(state);
+    case 'CUT': return cutLine(state, state.week - 1)?.id === ref.sourceId;
+    case 'SEASON': return state.week === 1 && String(state.seasonReview?.season) === ref.sourceId;
     case 'BOARD': return state.boardroom.ultimatum?.startedAbsWeek === ref.startedAbsWeek;
     case 'CONTRACT': return getUserClub(state).players.some((p) => p.id === ref.playerId && !p.loan && p.contractMonths === 1);
   }
@@ -112,13 +117,13 @@ function sourceIsOpen(state: FmCareerState, ref: DecisionRef): boolean {
 
 const isMandatory = (d: FmDecision): boolean => {
   switch (d.ref.kind) {
-    case 'SALE': case 'DRAW': case 'TRAINING': case 'CONTRACT': case 'WAR': return true;
+    case 'SALE': case 'DRAW': case 'TRAINING': case 'REST': case 'CONTRACT': case 'WAR': return true;
     case 'MORALE': return !!d.ref.promiseId || d.ref.after < MORALE_CRITICAL;
     default: return false;
   }
 };
 const PRIORITY: Record<DecisionRef['kind'], 3 | 4 | 6> = {
-  SALE: 3, MORALE: 3, DRAW: 4, TRAINING: 4, CONTRACT: 4, WAR: 4, TABLE: 4, REVIEW: 6, COMMS: 6, PHONE: 6, INTERVIEW: 6, BOARD: 6, TRIAL: 6, MAIL: 6,
+  SEASON: 3, SALE: 3, MORALE: 3, CUT: 4, DRAW: 4, TRAINING: 4, REST: 4, CONTRACT: 4, WAR: 4, TABLE: 4, REVIEW: 6, WEEK: 6, COMMS: 6, PHONE: 6, INTERVIEW: 6, BOARD: 6, TRIAL: 6, MAIL: 6,
 };
 const byCode = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -184,6 +189,19 @@ function openTrainingStop(state: FmCareerState): FmCareerState {
   return need.invalidOpponent && !isPending(shown) ? reopen(state, shown.id) : state;
 }
 
+/** A folga prometida que falta nesta semana, enquanto ainda cabe nela. */
+function missedRest(state: FmCareerState) {
+  const duty = restDuty(state);
+  return duty && !duty.next && duty.swap.length ? duty : null;
+}
+
+/** Avisa antes de a palavra quebrar, uma vez por semana. */
+function openRestStop(state: FmCareerState): FmCareerState {
+  const missed = missedRest(state);
+  const ref: DecisionRef | null = missed && { kind: 'REST', sourceId: missed.promise.id };
+  return !ref || wasShownThisWeek(state, ref) ? state : openDecision(state, ref);
+}
+
 const reopen = (state: FmCareerState, id: string): FmCareerState => withDiary(state, {
   events: getDiary(state).events.map((e) => (e.id === id ? { id: e.id, ref: e.ref, openedDay: e.openedDay, status: 'OPEN' as const } : e)),
 });
@@ -193,19 +211,31 @@ export function openCalendarStops(state: FmCareerState): FmCareerState {
   const { day } = getDiary(state);
   const now = absWeek(state);
   let next = state;
+  const tell = (kind: 'WEEK' | 'CUT' | 'SEASON', sourceId: string) => {
+    const ref: DecisionRef = { kind, sourceId };
+    if (!wasShown(next, ref)) next = openDecision(next, ref);
+  };
+  if (day === 0 && state.week === 1 && state.seasonReview?.season === state.season - 1) tell('SEASON', String(state.seasonReview.season));
+  const cut = day === 0 ? cutLine(state, state.week - 1) : null;
+  if (cut && state.majorInvites) tell('CUT', cut.id);
   const tournament = getActiveTournamentForWeek(state);
   if (day < MATCH_DAY && tournament && state.nextOpponentId && tournament.kind === 'MAJOR' && state.lastMatchAbsWeek !== now) {
     const ref: DecisionRef = { kind: 'DRAW', tournamentId: tournament.id, opponentId: state.nextOpponentId };
     if (!wasShownThisWeek(next, ref)) next = openDecision(next, ref);
   }
-  if (day < MATCH_DAY) next = openTrainingStop(next);
+  if (day < MATCH_DAY) next = openTrainingStop(openRestStop(next));
+  // Briga vazada aparece na segunda, com a semana inteira para responder. Áudio bom espera na sala: ignorar não custa nada.
+  for (const audio of day === 0 ? state.comms.filter((c) => c.status === 'ABERTA' && c.tone === 'TENSAO') : []) {
+    const ref: DecisionRef = { kind: 'COMMS', sourceId: audio.id };
+    if (!wasShown(next, ref)) next = openDecision(next, ref);
+  }
   if (day === CLOSING_DAY) {
     const review = reviewTopic(state);
     if (review) {
       const { matchId, cause: { topic, won, total } } = review;
       const ref: DecisionRef = { kind: 'REVIEW', sourceId: matchId, topic, tally: { won, total }, playerId: reviewPlayerId(state) };
       if (!wasShown(next, ref)) next = openDecision(next, ref);
-    }
+    } else if (state.lastMatchAbsWeek === now && state.matchHistory[0]) tell('WEEK', state.matchHistory[0].id);
     const due = { dueDay: absDay(state) };
     if (now % WEEKS_PER_MONTH === 0) {
       for (const p of getUserClub(state).players.filter((x) => !x.loan && x.contractMonths === 1)) {
@@ -326,11 +356,21 @@ export function getDecisionChoices(state: FmCareerState, id: string): DecisionCh
       const block = getWeeklySchedule(state).blocks[d.ref.block];
       return [...(trainingNeed(state)?.invalidOpponent ? [] : ['CONFIRM' as const]), ...(block.opponentId ? ['INTERNAL' as const] : []), 'REST'];
     }
+    case 'REST': return ['REST', 'CONFIRM'];
     case 'CONTRACT': return ['LET_GO'];
     case 'WAR': return ['HOLD'];
     case 'REVIEW': return ['DRILL', ...(boardFix(state, d.ref.topic, topicMatch(state, d.ref.topic)!.mapId) ? ['REBOARD' as const] : []), 'TALK', 'SKIP'];
     default: return ['SKIP'];
   }
+}
+
+/** Desiste de uma venda que está à mesa. Se a proposta já tinha caído, só encerra a conversa. */
+export function leaveSaleTable(state: FmCareerState, tableId: string): FmCareerState {
+  const table = openTables(state).find((t) => t.id === tableId && t.kind === 'VENDA');
+  if (!table?.decisionId) return state;
+  const next = resolveDecision(state, table.decisionId, 'DECLINE').state;
+  const offer = findDecision(next, table.decisionId);
+  return offer && isPending(offer) ? next : endSaleTalk(next, table.decisionId, 'ESFRIOU');
 }
 
 /** Responde uma vez. Escolha inválida, item fechado ou repetido devolve a mesma referência. */
@@ -361,8 +401,8 @@ export function resolveDecision(state: FmCareerState, id: string, choice: Decisi
     }
     case 'PROMISE': return done(makePlayerPromise(state, d.ref.kind === 'MORALE' ? d.ref.playerId : '', 'TITULAR_FIXO'), 'PROMISED');
     case 'KEEP': return done(state, 'KEPT');
-    case 'CONFIRM': return done(state, 'CONFIRMED');
-    case 'REST': return done(d.ref.kind === 'TRAINING' ? setTrainingBlock(state, d.ref.block, { kind: 'DESCANSO' }) : state, 'RESTED');
+    case 'CONFIRM': return done(state, d.ref.kind === 'REST' ? 'WORKED' : 'CONFIRMED');
+    case 'REST': return done(d.ref.kind === 'TRAINING' ? setTrainingBlock(state, d.ref.block, { kind: 'DESCANSO' }) : grantRest(state), d.ref.kind === 'REST' ? 'REST_GRANTED' : 'RESTED');
     case 'INTERNAL': {
       if (d.ref.kind !== 'TRAINING') return same('UNAVAILABLE');
       const block = getWeeklySchedule(state).blocks[d.ref.block];
@@ -370,6 +410,6 @@ export function resolveDecision(state: FmCareerState, id: string, choice: Decisi
     }
     case 'LET_GO': return done(state, 'LET_GO');
     case 'HOLD': return done(state, 'HELD');
-    case 'SKIP': return done(state, 'DISMISSED');
+    case 'SKIP': return done(state, d.ref.kind === 'WEEK' || d.ref.kind === 'CUT' || d.ref.kind === 'SEASON' ? 'SEEN' : 'DISMISSED');
   }
 }

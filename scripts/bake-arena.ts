@@ -7,7 +7,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 
-type Roof = 'waves' | 'disc' | 'arches' | 'grid' | 'ribs' | 'trusses' | 'sky' | 'studio';
+type Roof = 'waves' | 'disc' | 'arches' | 'grid' | 'ribs' | 'trusses' | 'dome' | 'sky' | 'studio';
 type Venue = { key: number; fill: number; roof: Roof; wide: number; beams: number; sticks?: boolean; crowd?: number };
 
 const VENUES: Record<string, Venue> = {
@@ -17,6 +17,7 @@ const VENUES: Record<string, Venue> = {
   copenhagen: { key: 0x4a93ff, fill: 0xcfe3f2, roof: 'grid', wide: 1, beams: 12 },
   austin: { key: 0xf0803c, fill: 0xe8b65a, roof: 'trusses', wide: 0.95, beams: 12 },
   shanghai: { key: 0xf0333c, fill: 0xe6bb58, roof: 'ribs', wide: 1.1, beams: 14, sticks: true },
+  budapest: { key: 0x49c996, fill: 0xe07a55, roof: 'dome', wide: 1.05, beams: 16 },
   riyadh: { key: 0xf0c36c, fill: 0x7d8ec4, roof: 'sky', wide: 1.15, beams: 16 },
   malta: { key: 0x35a8d8, fill: 0xe3d9c3, roof: 'studio', wide: 0.8, beams: 8, crowd: 0.5 },
 };
@@ -166,6 +167,16 @@ export async function arena(id: string, width: number, height: number): Promise<
       bar.rotation.z = (k % 2 ? 1 : -1) * 0.75;
     }
     add(new THREE.BoxGeometry(24, 0.1, 0.1), glow(i % 2 ? fill : key, 1.8), 0, 20.2, z);
+  }
+  // Cúpula de losangos: duas famílias de costelas que giram uma contra a outra.
+  if (v.roof === 'dome') {
+    const at = (a: number, r: number) => new THREE.Vector3(Math.cos(a) * r, 25.4 - (r / 50) ** 2 * 5.5, Math.sin(a) * r + 2);
+    for (const turn of [-1, 1]) for (let i = 0; i < 28; i++) {
+      const rib = Array.from({ length: 9 }, (_, k) => at(((i + 0.5) / 28) * Math.PI * 2 + turn * k * 0.084, 8 + k * 5.2));
+      tube(rib, 0.16, beam(0.4));
+      tube(rib.map((p) => p.clone().setY(p.y - 0.35)), 0.045, glow(i % 7 === 3 ? fill : key, 1.1));
+    }
+    for (const r of [8, 7.2]) add(new THREE.TorusGeometry(r, r > 7.5 ? 0.3 : 0.08, 6, 80).rotateX(Math.PI / 2), r > 7.5 ? beam(0.4) : glow(key, 2.4), 0, 25, 2);
   }
   if (v.roof === 'sky') {
     // Praça aberta: céu da noite, torres ao longe e cordões de luz.

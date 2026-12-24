@@ -1,5 +1,5 @@
 // Coletivas, rivalidades e o painel único de pressão externa.
-import type { RealClub } from '../../../data/realTeams.ts';
+import type { RealClub, RealPlayer } from '../../../data/realTeams.ts';
 import { VENUE_THEMES } from '../../../data/tournaments.ts';
 import type { ArenaPressure, Tournament } from '../../../data/tournaments.ts';
 import { clamp, decimalText, formatMoneyK } from '../../career.ts';
@@ -7,6 +7,7 @@ import { publishArticle, shiftFans } from '../../hltv/hltvEngine.ts';
 import { getBoardReport } from '../board.ts';
 import type { BoardReport } from '../board.ts';
 import { absWeek, getUserClub, mean, pushInbox, shiftBoard, shiftChemistry, updateUserPlayers } from '../shared.ts';
+import { personOf } from '../story/people.ts';
 import type { FmCareerState, FmMatchRecord, InboxChoice, SponsorGoal } from '../types.ts';
 import { getPersonalityTraits } from './scouting.ts';
 import { getDepth, pct, withDepth } from './state.ts';
@@ -156,7 +157,7 @@ export function sendPressConference(input: FmCareerState, last: FmMatchRecord, t
   const { state, recall } = played.reduce<ReturnType<typeof settleWord>>((acc, m) => {
     const next = settleWord(acc.state, m.opponentId, m.result === 'V');
     return { state: next.state, recall: next.recall ?? acc.recall };
-  }, { state: input });
+  }, { state: closePreMatch(input) });
   // Antes do clássico já houve coletiva: depois dele, só para cobrar a frase.
   const spoke = getDepth(state).press.some((p) => p.kind === 'PRE_CLASSICO' && p.season === last.season && p.week === last.week);
   const classic = recall || spoke ? undefined : played.findLast((m) => rivalryHeat(state, m.opponentId) >= CLASSIC_HEAT);
@@ -170,9 +171,10 @@ export function sendPressConference(input: FmCareerState, last: FmMatchRecord, t
   const question = recall ? (recall.kept ? `Você disse “${recall.label}” e cumpriu. O que diz agora?` : `Você disse “${recall.label}” e o placar respondeu. Retira a frase?`)
     : classic ? (won ? `O clássico é de vocês. Algum recado para ${match.opponentName}?` : `Perder justo para ${match.opponentName}. Como fica o vestiário?`)
     : (match.topic && TOPIC_QUESTION[match.topic]?.(match.opponentName)) ?? (reached && (won ? `São ${run} vitórias seguidas. Até onde vai?` : `São ${run} derrotas seguidas. O cargo está em risco?`));
-  // Jogo sem assunto não abre a sala.
+  // Jogo sem assunto não abre a sala. Com ela aberta, a taça vem antes de qualquer outra pergunta.
   if (!question) return state;
-  return openPress(state, { kind: 'POS_JOGO', ...(recall && { recall }), question: `${match.scoreUser}–${match.scoreOpponent} ${where}. ${question}` }, won ? 'VITORIA' : 'DERROTA',
+  const title = !recall && match.place?.[1] === 1 && tournament.kind !== 'MAJOR';
+  return openPress(state, { kind: 'POS_JOGO', ...(recall && { recall }), question: `${match.scoreUser}–${match.scoreOpponent} ${where}. ${title ? `Campeões do ${tournament.name}. Onde este time pode chegar?` : question}` }, won ? 'VITORIA' : 'DERROTA',
     { id: match.opponentId, name: match.opponentName }, tournament.name, won ? `Coletiva: vitória sobre ${match.opponentName}` : `Coletiva: derrota para ${match.opponentName}`);
 }
 
@@ -189,12 +191,18 @@ export function sendPreMatchPress(state: FmCareerState, tournament: Tournament |
   return openPress(state, { kind: 'PRE_CLASSICO', question }, 'ANTES', opponent, tournament.name, `Coletiva: antes de enfrentar ${opponent.name}`);
 }
 
+/** Moral que a cobrança em público tira a mais de quem trava com ela. */
+export const FROZEN_MORALE = -4;
+/** Quem do elenco trava quando é cobrado na frente das câmeras. */
+export const frozenByPress = (state: FmCareerState): RealPlayer[] => getUserClub(state).players.filter((p) => personOf(p).nerve === 'COBRANCA');
+
 /** Responde uma vez: moral, entrosamento, diretoria, torcida, rivalidade e manchete. Marca também a carta. */
 export function answerPressConference(state: FmCareerState, pressId: string, tone: PressTone): FmCareerState {
   const press = getDepth(state).press.find((p) => p.id === pressId);
   const answer = press?.answers.find((a) => a.tone === tone);
   if (!press || press.answeredTone || !answer) return state;
-  let next = updateUserPlayers(state, (p) => ({ ...p, morale: pct(p.morale + answer.morale) }));
+  const frozen = new Set(tone === 'COBRAR_DESEMPENHO' ? frozenByPress(state).map((p) => p.id) : []);
+  let next = updateUserPlayers(state, (p) => ({ ...p, morale: pct(p.morale + answer.morale + (frozen.has(p.id) ? FROZEN_MORALE : 0)) }));
   next = shiftBoard(shiftChemistry(next, answer.chemistry), answer.board);
   next = {
     ...withDepth(next, { press: getDepth(next).press.map((p) => (p.id === pressId ? { ...p, answeredTone: tone } : p)) }),
@@ -208,7 +216,21 @@ export function answerPressConference(state: FmCareerState, pressId: string, ton
       headline: `“${answer.label}”: técnico do ${getUserClub(state).name} ${tone === 'TRASH_TALK' ? `provoca ${press.opponentName}` : 'fala na coletiva'}`, lead: answer.outcome, paragraphs: [],
     }, tone === 'COBRAR_DESEMPENHO' ? 'RUIM' : 'NEUTRO') };
   }
-  return shiftRivalry(next, press.opponentId, answer.rivalry, `“${answer.label}”, disse o técnico na coletiva.`);
+  next = shiftRivalry(next, press.opponentId, answer.rivalry, `“${answer.label}”, disse o técnico na coletiva.`);
+  const by = (read: (s: FmCareerState) => number) => Math.round(read(next) - read(state));
+  const moved = {
+    morale: by((s) => mean(getUserClub(s).players.map((p) => p.morale))), chemistry: by((s) => s.chemistry), board: by((s) => s.board.confidence),
+    fans: by((s) => s.hltv.fanSupport), rivalry: by((s) => rivalryHeat(s, press.opponentId)),
+  };
+  return withDepth(next, { press: getDepth(next).press.map((p) => (p.id === pressId ? { ...p, moved } : p)) });
+}
+
+/** Pergunta de antes do jogo vence com o jogo. */
+function closePreMatch(state: FmCareerState): FmCareerState {
+  const late = new Set(getOpenPress(state).filter((p) => p.kind === 'PRE_CLASSICO').map((p) => p.id));
+  return !late.size ? state : {
+    ...state, inbox: state.inbox.map((m) => (m.pressId && late.has(m.pressId) ? { ...m, answered: true, answerSummary: 'O jogo passou, e a pergunta ficou sem resposta.' } : m)),
+  };
 }
 
 export const getOpenPress = (state: FmCareerState): PressConference[] => {

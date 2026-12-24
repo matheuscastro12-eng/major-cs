@@ -4,7 +4,7 @@ import type { TranslationKey } from "../../../i18n";
 import * as F from "../../../engine/career/fmCareer";
 import Portrait, { Logo } from "../../PlayerJerseyPortrait";
 import { fmHref, goTo } from "../fmRoutes";
-import { clubOf, dayFull, dayShort } from "../fmText";
+import { clubOf, dayFull, dayShort, outcomeText } from "../fmText";
 import { moneyK } from "../fmWeek";
 import { ROLE } from "../roles";
 import { SaleClosing, Signing } from "./Closing";
@@ -185,7 +185,7 @@ function Bargain({ s, set, view, look, same, draft: { terms, asking }, onDraft }
   const play = (what: Play) => {
     if (what === "BLEFE") return set(F.playBluff(s, table.id));
     if (what === "PRESSAO") return set(F.playPressure(s, table.id));
-    if (sale) return set(F.resolveDecision(s, table.decisionId ?? "", "DECLINE").state);
+    if (sale) return set(F.leaveSaleTable(s, table.id));
     set(F.leaveTable(s, table.id));
     if (!table.round && !(table.kind === "COMPRA" && table.stage === "JOGADOR")) goTo(fmHref("mercado"));
   };
@@ -233,7 +233,7 @@ function Bargain({ s, set, view, look, same, draft: { terms, asking }, onDraft }
                 {asking === "SAIDA" && sale ? <Refusal s={s} view={view} />
                   : asking === "SAIDA" && walked ? t("mesa.risk.agreed", { club: table.clubName })
                     : asking === "SAIDA" && !table.round ? t("mesa.risk.early")
-                      : t(RISK[asking], { offer: offerText(s, club ? table.club : table.player) })}
+                      : t(asking === "BLEFE" && sale ? "mesa.risk.BLEFE_VENDA" : RISK[asking], { offer: offerText(s, club ? table.club : table.player) })}
                 {asking === "BLEFE" && F.hasRealAlternative(s, table) && ` ${t("mesa.risk.true")}`}
               </span>
             </p>
@@ -366,6 +366,10 @@ function Ended({ s, set, view }: Props & { view: F.TableView }) {
   const { t } = useI18n();
   const { table, player } = view,
     days = F.tableCoolDays(s, player.id),
+    // Na venda, quem fechou foi a proposta: o motivo é o dela.
+    offer = table.decisionId ? F.findDecision(s, table.decisionId) : undefined,
+    stays = F.getUserClub(s).players.some((p) => p.id === player.id),
+    sold = [offer?.outcome && outcomeText(s, offer), stays && t("mesa.over.sale", { nick: player.nick })].filter(Boolean).join(" "),
     kind = table.kind === "VENDA" ? null : table.kind === "EMPRESTIMO" ? "EMPRESTIMO" as const : F.tableKindOf(s, player),
     blocker = kind && F.tableBlocker(s, kind, player.id),
     others = table.kind === "VENDA" || table.kind === "RENOVACAO" ? []
@@ -374,7 +378,7 @@ function Ended({ s, set, view }: Props & { view: F.TableView }) {
     <div className="deal-cols deal-over">
       <div>
         <h2>{t("mesa.over")}</h2>
-        <p>{days ? t("mesa.over.days", { days }) : blocker ? blockText(s, blocker, player.id) : table.kind === "VENDA" ? t("mesa.over.sale", { nick: player.nick }) : t("mesa.over.now")}</p>
+        <p>{days ? t("mesa.over.days", { days }) : blocker ? blockText(s, blocker, player.id) : table.kind === "VENDA" ? sold : t("mesa.over.now")}</p>
         <div className="fm-choices">
           {kind && !days && !blocker && (
             <button type="button" className="fm-choice" data-main onClick={() => sit({ s, set }, player.id, kind)}>{t("mesa.sitAgain")}</button>

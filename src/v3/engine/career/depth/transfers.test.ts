@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import * as F from '../fmCareer.ts';
 import type { FmCareerState, MarketMove } from '../fmCareer.ts';
 import { SEASON_CALENDAR } from '../../../data/tournaments.ts';
-import { advance, career, expectHealthy } from './testKit.ts';
+import type { RealPlayer } from '../../../data/realTeams.ts';
+import { advance, career, expectHealthy, patch } from './testKit.ts';
 
 const owner = (s: FmCareerState, id: string) => s.clubs.find((c) => c.players.some((p) => p.id === id))?.id ?? (s.freeAgents.some((p) => p.id === id) ? 'free-agent' : null);
 
@@ -90,5 +91,56 @@ describe('mundo que se mexe', () => {
     const after = F.closeMove(gone, move);
     expect(F.getDepth(after).moves.find((m) => m.id === move.id)!.status).toBe('MELOU');
     expect(after.clubs).toBe(gone.clubs);
+  });
+});
+
+describe('quem conversa com a gente', () => {
+  const FULL = 40;
+  const weight = (p: RealPlayer) => p.overall + p.potential - p.age;
+  const base = career('mibr');
+  // Lista de livres no limite: o próximo que chegar tira o mais fraco dela.
+  const full: FmCareerState = { ...base, freeAgents: Array.from({ length: FULL }, (_, i) => ({ ...base.freeAgents[i % base.freeAgents.length], id: `livre-${i}`, nick: `livre${i}` })) };
+  const [weakest] = [...full.freeAgents].sort((a, b) => weight(a) - weight(b));
+  const rivals = full.clubs.filter((c) => c.id !== full.userClubId);
+  const buyer = rivals.find((c) => c.players.length >= 6)!;
+  const seller = rivals.find((c) => c.id !== buyer.id && c.players.length >= 6)!;
+  const target = seller.players.find((p) => p.isStarter)!;
+  const out = buyer.players.find((p) => p.isStarter)!;
+  const move: MarketMove = {
+    id: 'mov-x', playerId: target.id, playerNick: target.nick, fromClubId: seller.id, fromName: seller.name, toClubId: buyer.id, toName: buyer.name, priceK: 0, outId: out.id, outNick: out.nick,
+    back: false, reason: 'REFORCO', openedAbsWeek: 1, dueAbsWeek: 1, status: 'RUMOR',
+  };
+  /** O comprador fica com gente demais e solta alguém. */
+  const close = (s: FmCareerState) => F.closeMove(patch(s, { moves: [move] }), move);
+  const free = (s: FmCareerState, id: string) => s.freeAgents.some((p) => p.id === id);
+
+  it('o circuito cheio esquece o livre mais fraco, menos quem está à mesa ou em teste', () => {
+    expect(F.tableBlocker(full, 'LIVRE', weakest.id)).toBeNull();
+    expect([close(full).freeAgents.length, free(close(full), weakest.id)]).toEqual([FULL, false]);
+    const talking = F.openTable(full, weakest.id);
+    const [table] = F.openTables(talking);
+    const later = close(talking);
+    expect([later.freeAgents.length, free(later, weakest.id), !!F.getTableView(later, table.id)]).toEqual([FULL, true, true]);
+    const testing = close(F.startPlayerTrial(full, weakest.id));
+    expect([testing.freeAgents.length, free(testing, weakest.id), F.getDepth(testing).trials.length]).toEqual([FULL, true, 1]);
+    // Conversa encerrada: ele volta a valer como os outros.
+    expect(free(close(F.leaveTable(talking, table.id)), weakest.id)).toBe(F.findTable(F.leaveTable(talking, table.id), table.id)!.status === 'LIGAM');
+  });
+
+  it('rival não solta o reserva por quem estamos negociando', () => {
+    const released = buyer.players.find((p) => !close(full).clubs.find((c) => c.id === buyer.id)!.players.some((x) => x.id === p.id))!;
+    expect(free(close(full), released.id)).toBe(true);
+    const talking = F.openTable(full, released.id, 'COMPRA');
+    expect(F.openTables(talking)).toHaveLength(1);
+    expect(owner(close(talking), released.id)).toBe(buyer.id);
+  });
+
+  it('save antigo com a mesa de quem já sumiu: a conversa acaba no dia seguinte', () => {
+    const talking = F.openTable(full, weakest.id);
+    const [{ id }] = F.openTables(talking);
+    const old = { ...talking, freeAgents: talking.freeAgents.filter((p) => p.id !== weakest.id) };
+    expect(F.openTables(old)).toHaveLength(1);
+    const next = F.advanceTables(old);
+    expect([F.findTable(next, id)!.status, F.openTables(next).length]).toEqual(['PERDIDA', 0]);
   });
 });

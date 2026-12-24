@@ -83,6 +83,8 @@ export function stopHref(s: F.FmCareerState, stop: Pick<FmStop, "kind" | "ref">)
       return fmHref("torneio", F.currentCompetitionId(s) ?? "");
     case "TRAINING":
       return fmHref("staff", String(ref.block));
+    case "REST":
+      return fmHref("staff");
     case "CONTRACT":
       return fmHref("elenco", ref.playerId);
     case "WAR":
@@ -95,8 +97,13 @@ export function stopHref(s: F.FmCareerState, stop: Pick<FmStop, "kind" | "ref">)
       return fmHref("hltv", "celular", ref.sourceId);
     case "INTERVIEW":
       return fmHref("hltv", "entrevistas", ref.sourceId);
+    case "WEEK":
     case "REVIEW":
       return fmHref("resultado", ref.sourceId);
+    case "CUT":
+      return fmHref("torneio", ref.sourceId);
+    case "SEASON":
+      return fmHref("diretoria", "temporada");
     case "BOARD":
       return fmHref("diretoria", "ultimato");
   }

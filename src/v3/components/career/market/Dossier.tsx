@@ -7,8 +7,8 @@ import { Effect } from "../deal/Effect";
 import { blockText, ppText, willText } from "../deal/dealText";
 import { sit } from "../deal/sit";
 import { fmHref } from "../fmRoutes";
-import { signed } from "../fmText";
-import { decimal, moneyK } from "../fmWeek";
+import { languageText, signed } from "../fmText";
+import { decimal, moneyK, weekOf } from "../fmWeek";
 import { ROLE } from "../roles";
 import { moneyRange, whyText } from "./marketText";
 import "./market.css";
@@ -31,6 +31,7 @@ export default function Dossier({ s, set, player: p, club }: Props & { player: R
     blocker = talk ? null : F.tableBlocker(s, F.tableKindOf(s, p), p.id),
     loanBlocked = !club || !!talk || !!F.tableBlocker(s, "EMPRESTIMO", p.id),
     mission = F.getDepth(s).scouts.find((m) => m.playerId === p.id),
+    trial = F.getDepth(s).trials.find((x) => x.playerId === p.id && x.status === "EM_TESTE"),
     watch = F.assignScoutToPlayer(s, p.id),
     rows: [string, ReactNode, ReactNode][] = [
       [t("mkt.col.level"), F.formatScoutedRange(view.overall), slot?.overall],
@@ -56,6 +57,7 @@ export default function Dossier({ s, set, player: p, club }: Props & { player: R
           <button type="button" className="fm-choice" data-main disabled={!!blocker} onClick={() => sit({ s, set }, p.id)}>{t(talk ? "mesa.sitAgain" : "mesa.sit")}</button>
           {blocker && <small role="status">{blockText(s, blocker, p.id)}</small>}
           {!loanBlocked && <button type="button" className="fm-choice" onClick={() => sit({ s, set }, p.id, "EMPRESTIMO")}>{t("mkt.loan", { weeks: F.LOAN_WEEKS })}</button>}
+          {trial && <small role="status">{t("mkt.trialOn", { week: weekOf(F.absWeek(s) + trial.weeksLeft) })}</small>}
           {F.canTrial(s, p.id) && <button type="button" className="fm-choice" onClick={() => set(F.startPlayerTrial(s, p.id))}>{t("mkt.trial", { value: moneyK(F.TRIAL_COST_K) })}</button>}
         </div>
       </div>
@@ -77,7 +79,7 @@ export default function Dossier({ s, set, player: p, club }: Props & { player: R
               label={t("career.quimica")}
               value={signed(impact.chemistry)}
               tone={impact.chemistry < 0 ? "down" : impact.chemistry > 0 ? "up" : undefined}
-              note={impact.language < 100 && t("mesa.close.language", { pct: impact.language })}
+              note={languageText(s, p)}
             />
             <Effect label={t("mesa.close.payroll")} value={`${moneyK(impact.payrollK[0])} → ${moneyK(impact.payrollK[1])}`} note={t("mesa.close.rank", { rank: impact.wageRank })} />
           </ul>
@@ -92,7 +94,7 @@ export default function Dossier({ s, set, player: p, club }: Props & { player: R
           <div className="mkt-block">
             <h2>{t("career.olheiros")} <b>{knows}%</b></h2>
             <progress max={100} value={knows} aria-hidden="true" />
-            <p className="fm-note">{knows >= 100 ? t("mkt.scoutFull") : mission ? t("mkt.scouting", { gain: F.weeklyScoutGain(s, "JOGADOR") }) : t("mkt.scoutGain", { gain: F.weeklyScoutGain(s, "JOGADOR") })}</p>
+            <p className="fm-note">{knows >= 100 ? t("mkt.scoutFull") : mission ? `${t("mkt.scouting", { gain: F.weeklyScoutGain(s, "JOGADOR") })} ${t("mkt.scoutCancel", { value: moneyK(F.PLAYER_SCOUT_COST_K) })}` : t("mkt.scoutGain", { gain: F.weeklyScoutGain(s, "JOGADOR") })}</p>
             {mission ? <button type="button" className="fm-choice" onClick={() => set(F.cancelScout(s, mission.id))}>{t("depth.cancelarObservacao")}</button>
               : knows < 100 && <button type="button" className="fm-choice" disabled={watch === s} onClick={() => set(watch)}>{t("mkt.scout", { value: moneyK(F.PLAYER_SCOUT_COST_K) })}</button>}
           </div>

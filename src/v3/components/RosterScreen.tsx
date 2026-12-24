@@ -11,6 +11,7 @@ import { blockText } from "./career/deal/dealText";
 import { sit } from "./career/deal/sit";
 import { decimal, moneyK } from "./career/fmWeek";
 import { ROLE } from "./career/roles";
+import { afterExit } from "./motion/afterExit";
 import Portrait from "./PlayerJerseyPortrait";
 const signed = (n: number) => (n > 0 ? "+" : "") + decimal(n, 1);
 const ATTRS = [
@@ -424,7 +425,7 @@ function PlayerSheet({
       ref={sheet}
       className="sheet fm-player-sheet"
       aria-labelledby="fm-sheet-title"
-      onClose={onClose}
+      onClose={afterExit(onClose)}
       onClick={(e) => e.target === sheet.current && sheet.current?.close()}
     >
       <div className="fm-sheet-head">
@@ -554,6 +555,7 @@ function Deal({ p, s, set }: { p: RealPlayer; s: F.FmCareerState; set: (s: F.FmC
     blocker = talk ? null : F.tableBlocker(s, "RENOVACAO", p.id),
     [low, high] = F.salaryRange(s, p),
     listed = F.isListed(s, p.id),
+    closed = F.listBlocker(s, p),
     clubs = F.listingClubs(s, p).length,
     worth = F.saleValueK(s, p),
     [cheap, fair] = F.LISTED_PRICE,
@@ -568,6 +570,11 @@ function Deal({ p, s, set }: { p: RealPlayer; s: F.FmCareerState; set: (s: F.FmC
         <>
           <button onClick={() => set(F.unlistPlayer(s, p.id))}>{t("roster.vitrineSair")}</button>
           <small className="fm-note">{t("roster.vitrineAberta")}</small>
+        </>
+      ) : closed ? (
+        <>
+          <button disabled>{t("roster.vitrine")}</button>
+          <small className="fm-note">{closed === "FROZEN" ? t("fm.reason.frozen") : t("roster.vitrineSemValor", { weeks: F.RESALE_LOCK })}</small>
         </>
       ) : F.canList(s, p) && (
         <details>

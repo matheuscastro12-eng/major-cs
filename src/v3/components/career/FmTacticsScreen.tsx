@@ -17,7 +17,10 @@ import { Logo } from "../PlayerJerseyPortrait";
 import { floorOf, hasFloors, onFloor } from "./radarFloors";
 import type { Floor } from "./radarFloors";
 import { TacticalRadar } from "./TacticalRadar";
+import RestWord from "./RestWord";
 import TrainingWeek from "./TrainingWeek";
+import { mapsOf } from "./bracket";
+import { signed } from "./fmText";
 import { mapName, moneyK } from "./fmWeek";
 import type { FmWeek } from "./fmWeek";
 
@@ -196,7 +199,7 @@ function Board({
   function move(playerId: string, spot: string) {
     const p = starters.find((x) => x.id === playerId);
     if (!p || plan.assignments[playerId] === spot) return;
-    const text = `${p.nick} · ${calloutName(map, plan.assignments[playerId])} → ${calloutName(map, spot)}`;
+    const text = `${p.nick} · ${td(calloutName(map, plan.assignments[playerId]))} → ${td(calloutName(map, spot))}`;
     edit(
       { ...plan, assignments: { ...plan.assignments, [playerId]: spot } },
       text,
@@ -289,7 +292,7 @@ function Board({
             pins={pins}
             active={active}
             routes={exec}
-            labelOf={(id) => calloutName(map, id)}
+            labelOf={(id) => td(calloutName(map, id))}
             onPick={choose}
             onMove={move}
             onFail={() => setBroken(true)}
@@ -342,7 +345,7 @@ function Board({
               >
                 {spots.map((id) => (
                   <option key={id} value={id}>
-                    {calloutName(map, id)}
+                    {td(calloutName(map, id))}
                   </option>
                 ))}
               </select>
@@ -424,6 +427,8 @@ function MapPool({
     o = w.opponent,
     tags = F.getFmTactics(s).tags,
     suggested = F.suggestFmMapTags(s),
+    unsure = MAP_IDS.filter((id) => suggested[id] && !tags[id]),
+    expected = o && !s.veto.completed && !F.hasPlayedThisWeek(s) ? c.mapWinrates[s.selectedMapId] - o.mapWinrates[s.selectedMapId] : null,
     season = s.matchHistory.filter((m) => m.season === s.season);
   return (
     <section className="fm-map-pool" aria-label={t("tactics.mapPoolDoClube")}>
@@ -448,12 +453,9 @@ function MapPool({
           </thead>
           <tbody>
             {MAP_IDS.map((id) => {
-              const v = season.filter(
-                  (m) => m.mapId === id && m.result === "V",
-                ).length,
-                d = season.filter(
-                  (m) => m.mapId === id && m.result === "D",
-                ).length,
+              const played = season.flatMap(mapsOf).filter((m) => m.mapId === id && m.scoreUser !== undefined),
+                v = played.filter((m) => m.scoreUser! > m.scoreOpponent!).length,
+                d = played.length - v,
                 tag = tags[id],
                 shown = tag ?? suggested[id] ?? "NEUTRO",
                 diff = o ? c.mapWinrates[id] - o.mapWinrates[id] : null;
@@ -525,6 +527,10 @@ function MapPool({
         </table>
       </div>
       <small className="fm-note">{t("tactics.bordaTracejadaESugestaoDoAssistente")}</small>
+      {expected !== null && <p className="fm-note" role="status">{t("tactics.mapaPrevisto", { tag: o!.tag, map: mapName(s.selectedMapId), diff: signed(expected) })}</p>}
+      {unsure.length > 0 && (
+        <button className="fm-textlink" onClick={() => set(unsure.reduce((n, id) => F.setFmMapTag(n, id, suggested[id]!), s))}>{t("tactics.confirmarSugestoes")}</button>
+      )}
     </section>
   );
 }
@@ -604,12 +610,14 @@ function Training({
           <button
             key={k}
             aria-pressed={focus === k}
+            disabled={!can}
             onClick={() => set(F.setTrainingFocus(s, k, map))}
           >
             {td(label)}
           </button>
         ))}
       </div>
+      <RestWord s={s} />
       <TrainingWeek s={s} />
       <div className="fm-train-confirm">
         {effects.length > 0 && (
@@ -636,6 +644,12 @@ function Training({
       >
         {camp.activeWeeks > 0 ? t("tactics.bootcampEmAndamentoSem", { activeWeeks: camp.activeWeeks }) : camp.cooldownWeeks > 0 ? t("tactics.proximoBootcampEmSem", { cooldownWeeks: camp.cooldownWeeks }) : c.balanceK < camp.costK ? t("tactics.bootcampNaEuropaFaltam", { costK: moneyK(camp.costK - c.balanceK) }) : t("tactics.bootcampNaEuropa2SemanasSobra", { costK: moneyK(camp.costK), balanceK: moneyK(c.balanceK - camp.costK) })}
       </button>
+      <small className="fm-note">
+        {t("tactics.bootcampRende", {
+          maps: F.BOOTCAMP_GAIN.maps * F.BOOTCAMP_WEEKS, attributes: F.BOOTCAMP_GAIN.attributes * F.BOOTCAMP_WEEKS,
+          chemistry: F.BOOTCAMP_GAIN.chemistry * F.BOOTCAMP_WEEKS, fatigue: F.BOOTCAMP_GAIN.fatigue * F.BOOTCAMP_WEEKS,
+        })}
+      </small>
     </section>
   );
 }

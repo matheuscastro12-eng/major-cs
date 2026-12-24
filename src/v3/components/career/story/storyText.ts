@@ -55,8 +55,10 @@ export const points = (n: number) => (n < 0 ? "−" : "+") + factor(Math.abs(n))
 const side = (good: boolean): Tone => (good ? "gain" : "cost");
 
 /** O que uma resposta ou um final faz, na mesma lista que o motor aplica. Quem é quem vem de fora: depois da troca, o banco já mudou. */
-export function deedGroups(deeds: Deed[], names: Partial<Record<Who, string>>, next?: NextStep): DeedGroup[] {
+export function deedGroups(deeds: Deed[], names: Partial<Record<Who, string>>, next?: NextStep, fates?: F.StoryOption["fates"]): DeedGroup[] {
   const nameOf = (who: Who) => names[who] ?? "—";
+  const fate = (key: "story.deed.FALLS" | "story.deed.LANDS", list?: Deed[]): [Tone, string][] =>
+    (list?.length ? [["risk", t(key, { what: deedGroups(list, names).flatMap((g) => g.lines).join(" · ") })]] : []);
   const lines = deeds.flatMap((d): [Tone, string][] => {
     switch (d.do) {
       // A folga começa a contar na semana seguinte. A lista de promessas mostra a mesma palavra já correndo, sem isso.
@@ -75,7 +77,7 @@ export function deedGroups(deeds: Deed[], names: Partial<Record<Who, string>>, n
       case "BOND": return [[side(d.by > 0), t("story.deed.BOND", { nick: nameOf(d.who), by: signed(d.by) })]];
       case "MORALE": return [[side(d.by > 0), t("fm.note.morale", { nick: nameOf(d.who), delta: signed(d.by) })]];
       case "BOOK": return [[side(d.by > 0), t("story.deed.BOOK", { by: signed(d.by) })]];
-      case "REST": return [["cost", d.days === 1 ? t("story.deed.REST_1") : t("story.deed.REST", { days: d.days })]];
+      case "REST": return [["cost", d.days === 0 ? t("story.deed.REST_0") : d.days === 1 ? t("story.deed.REST_1") : t("story.deed.REST", { days: d.days })]];
       case "BODY": {
         const load = { fatigue: signed(d.fatigue), burnout: signed(d.burnout) };
         return [[side(d.fatigue < 0), d.who === "SQUAD" ? t("story.deed.BODY_SQUAD", load) : t("story.deed.BODY", { nick: nameOf(d.who), ...load })]];
@@ -83,7 +85,7 @@ export function deedGroups(deeds: Deed[], names: Partial<Record<Who, string>>, n
       case "BOARD": return [[side(d.by > 0), t("story.deed.BOARD", { by: signed(d.by) })]];
       case "FANS": return [[side(d.by > 0), t("story.deed.FANS", { by: signed(d.by) })]];
       case "MONEY": return [["gain", t("story.deed.MONEY", { k: moneyK(d.k) })]];
-      case "RISK": return [["risk", t("story.deed.RISK", { pct: d.pct })]];
+      case "RISK": return [["risk", t("story.deed.RISK", { pct: d.pct })], ...fate("story.deed.FALLS", fates?.bad), ...fate("story.deed.LANDS", fates?.good)];
       case "FORM": return [["stake", t("story.deed.FORM", { nick: nameOf("SELF"), rating: rating(d.rating), weeks: d.weeks })]];
       case "RETIRE": return [["change", t(d.staff ? "story.deed.RETIRE_STAFF" : "story.deed.RETIRE", { nick: nameOf(d.who) })]];
     }

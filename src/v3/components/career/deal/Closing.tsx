@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { useI18n } from "../../../i18n";
 import * as F from "../../../engine/career/fmCareer";
 import type { RealPlayer } from "../../../data/realTeams";
-import { clubOf, saleReason, signed } from "../fmText";
+import { clubOf, languageText, saleReason, signed } from "../fmText";
 import { moneyK } from "../fmWeek";
 import { LEVER, pieceText, ppText, promiseLabel, signProblemText, toneOf, wishText } from "./dealText";
 import { Effect, SaleEffects } from "./Effect";
@@ -100,7 +100,7 @@ export function Signing({ s, set, table, player, onSign }: Props & { set: (next:
                 label={t("career.quimica")}
                 value={signed(impact.chemistry)}
                 tone={toneOf(impact.chemistry)}
-                note={[impact.language < 100 && t("mesa.close.language", { pct: impact.language }), !impact.sameRole && t("mesa.close.role")].filter(Boolean).join(" ")}
+                note={[languageText(s, player), !impact.sameRole && t("mesa.close.role")].filter(Boolean).join(" ")}
               />
               <Effect
                 label={t("mesa.close.payroll")}
@@ -175,7 +175,7 @@ export function SaleClosing({ s, set, table, player }: Props & { set: (next: F.F
             <span>{t("mesa.sale.sign")}</span>
             <small>{t("mesa.cost.in", { value: moneyK(cashK) })}</small>
           </button>
-          <button type="button" className="fm-goto" {...press(() => set(F.resolveDecision(s, table.decisionId ?? "", "DECLINE").state))}>{t("mesa.giveUp")}</button>
+          <button type="button" className="fm-goto" {...press(() => set(F.leaveSaleTable(s, table.id)))}>{t("mesa.giveUp")}</button>
         </div>
       </Paper>
     </div>

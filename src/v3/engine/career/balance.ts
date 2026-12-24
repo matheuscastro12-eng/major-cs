@@ -1,0 +1,147 @@
+// As contas que a tela mostra depois do jogo: a campanha num evento, o dinheiro da semana, a porta de cada evento, o corte do Major e o ano que acabou.
+// Só leitura: nada aqui muda o save.
+import { getCalendarWeek, getEligibleTournamentsForClub, MAJOR_FIELD, SEASON_CALENDAR } from '../../data/tournaments.ts';
+import type { Tournament } from '../../data/tournaments.ts';
+import { majorIdOf } from './competition.ts';
+import { prizeShare } from './formats.ts';
+import { getUserClub } from './shared.ts';
+import type { FmCareerState, FmHonour, FmLedgerEntry, FmMatchRecord, FmSeasonReview } from './types.ts';
+
+// ─── Campanha ────────────────────────────────────────────────────────────────
+
+/** Do prêmio que a organização paga, o que fica no caixa do clube. O Major paga inteiro. */
+export const CLUB_PRIZE_SHARE = 0.6;
+/** O que entra no caixa por uma colocação. */
+export const clubPrizeK = (t: Pick<Tournament, 'kind' | 'prizePoolK'>, place: [number, number]): number => {
+  const share = prizeShare(place);
+  return share ? Math.max(1, Math.round(t.prizePoolK * share * (t.kind === 'MAJOR' ? 1 : CLUB_PRIZE_SHARE))) : 0;
+};
+
+/** O que o clube fez num evento, com todas as séries somadas. */
+export interface FmCampaign {
+  /** Edição do evento. Registro antigo tem só o torneio da semana. */
+  id: string;
+  name: string;
+  /** null enquanto o clube segue vivo. */
+  place: [number, number] | null;
+  wins: number;
+  series: number;
+  vrs: number;
+  prizeK: number;
+  /** Só no Major. */
+  stickersK: number;
+}
+
+const sum = <T>(list: T[], of: (x: T) => number) => list.reduce((s, x) => s + of(x), 0);
+const editionOf = (m: FmMatchRecord) => m.competitionId ?? m.tournamentId;
+export const isTitle = (x: { place?: [number, number] | null }) => x.place?.[1] === 1;
+
+export function campaignOf(state: FmCareerState, id: string, season = state.season): FmCampaign | null {
+  const played = state.matchHistory.filter((m) => m.season === season && editionOf(m) === id);
+  const [last] = played;
+  return last ? {
+    id, name: last.tournamentName, place: last.place ?? null, wins: played.filter((m) => m.result === 'V').length, series: played.length,
+    vrs: sum(played, (m) => m.vrsDelta), prizeK: sum(played, (m) => m.prizeK),
+    stickersK: sum(state.majorStickers.history.filter((h) => h.season === season && h.majorName === last.tournamentName), (h) => h.paidK),
+  } : null;
+}
+
+const weekRecords = (state: FmCareerState) => state.matchHistory.filter((m) => m.season === state.season && m.week === state.week);
+
+/** As campanhas em que o clube jogou nesta semana. O título vem primeiro. */
+export const weekCampaigns = (state: FmCareerState): FmCampaign[] => [...new Set(weekRecords(state).map(editionOf))].flatMap((id) => campaignOf(state, id) ?? [])
+  .sort((a, b) => Number(isTitle(b)) - Number(isTitle(a)) || b.prizeK - a.prizeK);
+
+/** O que entrou no caixa nesta semana, linha por linha, e a soma do que saiu. */
+export function weekMoney(state: FmCareerState): { income: FmLedgerEntry[]; spentK: number } {
+  const rows = state.finances.ledger.filter((l) => l.season === state.season && l.week === state.week);
+  return { income: rows.filter((l) => l.amountK > 0), spentK: sum(rows, (l) => Math.min(0, l.amountK)) };
+}
+
+// ─── Porta do evento ─────────────────────────────────────────────────────────
+
+const pointsAt = (state: FmCareerState, rank: number) => state.clubs.find((c) => c.vrsRank === rank)?.vrsPoints ?? 0;
+/** Pontos que faltam para tomar a posição de quem está nela hoje. */
+const pointsTo = (state: FmCareerState, rank: number) => Math.max(1, Math.ceil(pointsAt(state, rank) - getUserClub(state).vrsPoints + 1));
+
+export type EntryBar =
+  | { why: 'REGION' }
+  /** Falta subir: a posição que abre a porta e os pontos até ela. */
+  | { why: 'RANK'; rank: number; points: number }
+  /** O clube já passou da faixa do evento. */
+  | { why: 'ABOVE'; rank: number }
+  /** O corte do Major já fechou sem o clube. */
+  | { why: 'CUT' };
+
+/** O que impede o clube de entrar neste evento pelo ranking de hoje. null = entra. */
+export function entryBar(state: FmCareerState, t: Tournament): EntryBar | null {
+  const { region, vrsRank, tier } = getUserClub(state);
+  if (t.kind === 'MAJOR' && state.majorInvites && state.majorInvites.cycle === t.majorCycle) return state.majorInvites.clubIds.includes(state.userClubId) ? null : { why: 'CUT' };
+  if (t.regions.length && !t.regions.includes(region)) return { why: 'REGION' };
+  if (vrsRank > t.maxVrsRank) return { why: 'RANK', rank: t.maxVrsRank, points: pointsTo(state, t.maxVrsRank) };
+  return vrsRank >= t.minVrsRank || (t.tier === 3 && tier === 3) ? null : { why: 'ABOVE', rank: t.minVrsRank };
+}
+
+/** O evento que o clube jogaria naquela semana com o ranking de hoje. */
+export function likelyEvent(state: FmCareerState, week: number): Tournament | null {
+  const { region, vrsRank, tier } = getUserClub(state);
+  return getEligibleTournamentsForClub(tier, vrsRank, week, state.careerMode === 'BRASIL_MAJOR', region)
+    .find((t) => t.kind !== 'PAUSA' && !t.opensAt && t.majorStage !== 'LEGENDS' && (t.kind !== 'MAJOR' || entryBar(state, t) === null)) ?? null;
+}
+
+/** A próxima posição do ranking que abre eventos novos, e quais são. null para quem já entra em todos. */
+export function nextDoor(state: FmCareerState): { rank: number; points: number; events: string[] } | null {
+  const { region, vrsRank } = getUserClub(state);
+  const shut = SEASON_CALENDAR.flatMap((w) => w.tournaments).filter((t) => t.kind !== 'PAUSA' && t.kind !== 'MAJOR' && vrsRank > t.maxVrsRank && (!t.regions.length || t.regions.includes(region)));
+  if (!shut.length) return null;
+  const rank = Math.max(...shut.map((t) => t.maxVrsRank));
+  return { rank, points: pointsTo(state, rank), events: [...new Set(shut.filter((t) => t.maxVrsRank === rank).map((t) => t.name))] };
+}
+
+// ─── Corte do Major ──────────────────────────────────────────────────────────
+
+export interface CutLine {
+  /** Edição do Major. */
+  id: string;
+  name: string;
+  /** Semana em que o ranking fecha a lista, e a da primeira fase. */
+  week: number;
+  startWeek: number;
+  rank: number;
+  inside: boolean;
+  /** Dentro: vantagem sobre o primeiro que fica fora. Fora: o que falta para a última vaga. */
+  points: number;
+}
+
+/** A linha do corte que fecha naquela semana, pelo ranking de hoje. */
+export function cutLine(state: FmCareerState, week: number): CutLine | null {
+  const cycle = week >= 1 && week <= SEASON_CALENDAR.length ? getCalendarWeek(week).cutFor : undefined;
+  const start = cycle && SEASON_CALENDAR.find((w) => w.tournaments.some((t) => t.majorCycle === cycle));
+  if (!cycle || !start) return null;
+  const { vrsRank: rank, vrsPoints } = getUserClub(state);
+  const inside = state.majorInvites?.cycle === cycle ? state.majorInvites.clubIds.includes(state.userClubId) : rank <= MAJOR_FIELD;
+  return {
+    id: majorIdOf(state.season, cycle), name: start.tournaments.find((t) => t.majorCycle === cycle)!.name, week, startWeek: start.week, rank, inside,
+    points: inside ? Math.max(0, Math.round(vrsPoints - pointsAt(state, MAJOR_FIELD + 1))) : pointsTo(state, MAJOR_FIELD),
+  };
+}
+
+// ─── Temporada ───────────────────────────────────────────────────────────────
+
+const seasonHonours = (state: FmCareerState, season: number): FmHonour[] => (state.honours ?? []).filter((h) => h.season === season && h.place);
+/** Taças do ano, da mais recente à mais antiga. */
+export const seasonTitles = (state: FmCareerState, season: number): FmHonour[] => seasonHonours(state, season).filter(isTitle);
+/** Até onde o clube foi em cada Major do ano. */
+export const seasonMajors = (state: FmCareerState, season: number): FmHonour[] => seasonHonours(state, season).filter((h) => h.id.startsWith(`t${season}-major-`)).reverse();
+
+/** O ano que acabou, contra o que a diretoria tinha pedido. `after` já traz o pedido novo. */
+export function reviewSeason(before: FmCareerState, after: FmCareerState): FmSeasonReview {
+  const { season, boardroom } = before;
+  const played = before.matchHistory.filter((m) => m.season === season);
+  return {
+    season, fromRank: boardroom.startRank, toRank: getUserClub(before).vrsRank, askedRank: boardroom.expectedRank, nextRank: after.boardroom.expectedRank,
+    wins: played.filter((m) => m.result === 'V').length, series: played.length, prizeK: sum(played, (m) => m.prizeK),
+    stickersK: sum(before.majorStickers.history.filter((h) => h.season === season), (h) => h.paidK),
+    sponsorK: [getUserClub(before).monthlySponsorK, getUserClub(after).monthlySponsorK],
+  };
+}
