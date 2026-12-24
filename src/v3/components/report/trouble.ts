@@ -1,4 +1,5 @@
 // O que deu errado nesta visita e por onde a pessoa passou. Fica na memória da aba até ela mandar um relato.
+import { watchSpot } from "../motion/over";
 
 export interface Trouble {
   at: number;
@@ -34,14 +35,16 @@ export const troubles = (): readonly Trouble[] => seen;
 export const steps = (): readonly string[] => trail;
 
 const step = () => {
-  trail.push(location.hash || "#");
+  const here = location.hash || "#";
+  if (trail.at(-1) === here) return;
+  trail.push(here);
   if (trail.length > STEPS) trail.shift();
 };
 
 /** Uma vez, na abertura do jogo. */
 export function watchTrouble(): void {
   step();
-  addEventListener("hashchange", step);
+  watchSpot(step);
   addEventListener("error", (e) => noteTrouble(e.error ?? e.message));
   addEventListener("unhandledrejection", (e) => noteTrouble(e.reason));
 }

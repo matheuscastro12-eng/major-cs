@@ -47,7 +47,7 @@ html body :where(a, button, summary):active { transition-duration: 0s; }
 ::view-transition-old(m-page):only-child { animation: m-page var(--m-move) ease both; opacity: 1; }
 @keyframes m-page { to { opacity: 0; } }
 
-/* Diálogo: vem de dentro; gaveta e ficha, da beirada onde moram. Saem pelo mesmo caminho, mais depressa. A tela só
+/* Diálogo: vem de dentro; o menu, da beirada onde mora. Saem pelo mesmo caminho, mais depressa. A tela só
    esquece o diálogo depois que ele saiu: ver afterExit(). */
 :where(dialog) { position: fixed; inset-block: 0; overflow: auto; }
 dialog:is(.sheet, .theater, .gotv-leave), .utcab > dialog {
@@ -57,8 +57,7 @@ dialog:is(.sheet, .theater, .gotv-leave), .utcab > dialog {
   translate: var(--from);
   transition: opacity var(--m-quick) ease, scale var(--m-quick) var(--m-out), translate var(--m-quick) ease-in;
 }
-dialog:is(.fm-drawer, .fm-player-sheet), .utcab > dialog { --from: -100% 0; opacity: 1; scale: 1; }
-dialog.fm-player-sheet { --from: 100% 0; }
+dialog.fm-drawer, .utcab > dialog { --from: -100% 0; opacity: 1; scale: 1; }
 dialog:is(.sheet, .theater, .gotv-leave)[open], .utcab > dialog[open] {
   animation: none;
   opacity: 1;
@@ -71,7 +70,7 @@ dialog:is(.sheet, .theater, .gotv-leave)::backdrop, .utcab > dialog::backdrop { 
 dialog:is(.sheet, .theater, .gotv-leave)[open]::backdrop, .utcab > dialog[open]::backdrop { opacity: 1; transition-duration: var(--m-move); }
 @starting-style {
   dialog:is(.sheet, .theater, .gotv-leave)[open] { opacity: 0; scale: var(--m-deep); translate: var(--from); }
-  dialog:is(.fm-drawer, .fm-player-sheet)[open], .utcab > dialog[open] { opacity: 1; scale: 1; translate: var(--from); }
+  dialog.fm-drawer[open], .utcab > dialog[open] { opacity: 1; scale: 1; translate: var(--from); }
   dialog:is(.sheet, .theater, .gotv-leave)[open]::backdrop, .utcab > dialog[open]::backdrop { opacity: 0; }
 }
 /* Para sair, ele precisa continuar por cima da página até o fim. Onde o navegador não sabe fazer isso, some na hora. */

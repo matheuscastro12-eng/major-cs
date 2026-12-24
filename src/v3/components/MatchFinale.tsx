@@ -166,7 +166,7 @@ function Table({ lines, tag }: { lines: FinaleLine[]; tag: string }) {
 }
 
 /** Fim de jogo em tela cheia: o placar corre os rounds, o craque entra e os lances ficam a um clique. */
-export default function MatchFinale({ m, clips = [], onReplay, onDone, doneLabel, hidden, children }: {
+export default function MatchFinale({ m, clips = [], onReplay, onDone, doneLabel, hidden, cut, children }: {
   m: FinaleMatch;
   clips?: HighlightClip[];
   /** Ausente quando não há cena 3D para rever. */
@@ -175,6 +175,8 @@ export default function MatchFinale({ m, clips = [], onReplay, onDone, doneLabel
   doneLabel: string;
   /** O replay está na tela: a tela final espera como estava. */
   hidden?: boolean;
+  /** Entra atrás de uma vinheta que cobre a tela: sem esmaecer por cima da partida. */
+  cut?: boolean;
   children?: ReactNode;
 }) {
   const { t } = useI18n();
@@ -214,6 +216,7 @@ export default function MatchFinale({ m, clips = [], onReplay, onDone, doneLabel
       hidden={hidden}
       aria-labelledby="finale-title"
       data-done={done || undefined}
+      data-cut={cut || undefined}
       style={{ "--map": mapColor(m.mapId), "--word": Math.max(4, [...word].length) } as CSSProperties}
       onClick={() => run(n)}
     >

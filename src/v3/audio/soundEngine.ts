@@ -7,9 +7,14 @@ import type { WeaponId } from '../types.ts';
 const STORAGE_KEY = 'rtm-v3-muted';
 const VOLUME_KEY = 'rtm-v3-volume';
 const MASTER_GAIN = 0.5;
+const OPEN_HZ = 20000;
+const MUFFLED_HZ = 620;
 
 let context: AudioContext | null = null;
 let master: GainNode | null = null;
+/** Tudo que toca passa por aqui: aberto não muda nada, fechado abafa o jogo na câmera lenta. */
+let veil: BiquadFilterNode | null = null;
+let muffled = false;
 let noise: AudioBuffer | null = null;
 let muted = readMuted();
 let volume = readVolume();
@@ -127,7 +132,10 @@ function withAudio(play: (output: Output) => void): void {
       context = new Context();
       master = context.createGain();
       master.gain.value = MASTER_GAIN * volume;
-      master.connect(context.destination);
+      veil = context.createBiquadFilter();
+      veil.type = 'lowpass';
+      veil.frequency.value = muffled ? MUFFLED_HZ : OPEN_HZ;
+      master.connect(veil).connect(context.destination);
     }
     if (context.state === 'suspended') void context.resume().catch(() => undefined);
     play({ ctx: context, out: master!, now: context.currentTime });
@@ -241,6 +249,39 @@ const clamp01 = (v: number) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v))
 /** Intervalo entre bipes da C4: de 1 s com 40 s no relógio até 0,15 s no fim. */
 export function c4BeepIntervalSec(secondsLeft: number): number {
   return 0.15 + 0.85 * clamp01(secondsLeft / 40) ** 1.3;
+}
+
+/** Câmera lenta: o mundo fica abafado, como debaixo d'água, e abre de uma vez quando o lance acontece. */
+export function setMuffled(on: boolean): void {
+  if (on === muffled) return;
+  muffled = on;
+  // Sem som ainda não há o que abafar.
+  if (!context || !veil) return;
+  veil.frequency.cancelScheduledValues(context.currentTime);
+  veil.frequency.setTargetAtTime(on ? MUFFLED_HZ : OPEN_HZ, context.currentTime, on ? 0.12 : 0.02);
+}
+
+/** O tempo começa a desacelerar: um sopro que desce. */
+export function playSlowIn(): void {
+  withAudio((o) => {
+    tone(o, { freq: 210, to: 46, duration: 0.9, gain: 0.3 });
+    burst(o, { duration: 0.75, gain: 0.16, filter: 'lowpass', freq: 420, attack: 0.3 });
+  });
+}
+
+/** O lance que decide o round: o estalo do abate por cima de uma pancada grave que ecoa. */
+export function playClimax(headshot: boolean): void {
+  playKillDink(headshot);
+  withAudio((o) => {
+    tone(o, { freq: 96, to: 28, duration: 1.1, gain: 0.6 });
+    burst(o, { duration: 0.05, gain: 0.3, filter: 'highpass', freq: 2600, attack: 0.001 });
+    burst(o, { duration: 1.3, gain: 0.2, filter: 'lowpass', freq: 300, attack: 0.02 });
+  });
+}
+
+/** A vinheta que entra e sai do replay. */
+export function playWipe(): void {
+  withAudio((o) => burst(o, { duration: 0.42, gain: 0.2, filter: 'bandpass', freq: 1500, q: 0.7, attack: 0.18 }));
 }
 
 /** Um bipe. Mais agudo e mais alto conforme o tempo acaba. */
@@ -553,6 +594,7 @@ interface ArenaNodes {
 let arenaNodes: ArenaNodes | null = null;
 let wantedArena: { theme: ArenaTheme; crowd: number } | null = null;
 let arenaTension = 0;
+let arenaHush = 0;
 let arenaHeat = 0;
 /** Calor mínimo da torcida: em jogo de mata-mata ela não esfria entre as jogadas. */
 let arenaFloor = 0;
@@ -727,11 +769,17 @@ export function setArenaStakes(value: number): void {
   setArenaTension(arenaTension);
 }
 
+/** A arena prende a respiração nos segundos antes do lance que decide o round. */
+export function setArenaHush(on: boolean): void {
+  arenaHush = on ? 0.9 : 0;
+  setArenaTension(arenaTension);
+}
+
 /** 0 = arena normal, 1 = silêncio de clutch. */
 export function setArenaTension(value: number): void {
   arenaTension = clamp01(value);
   try {
-    if (arenaNodes && context) arenaNodes.bed.gain.setTargetAtTime((1 - arenaTension * 0.75) * (1 + arenaFloor * 0.6), context.currentTime, 0.4);
+    if (arenaNodes && context) arenaNodes.bed.gain.setTargetAtTime((1 - Math.max(arenaTension, arenaHush) * 0.75) * (1 + arenaFloor * 0.6), context.currentTime, 0.4);
   } catch {
     // Sem contexto, vale só o número.
   }

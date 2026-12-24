@@ -1,4 +1,5 @@
 // Regras da transmissão, sem three nem DOM: ponto de vista, replay, adrenalina, azarão, stickers e falas do caster.
+import type { Climax } from '../climax.ts';
 import { isMapPoint } from '../overtime.ts';
 import type {
   HighlightClip, LiveMatchState, LiveUnit, ReplayFrame, RoundKill, WeaponId,
@@ -24,6 +25,10 @@ export function povIndexFromKey(key: string): number | null {
   return key === '0' ? 9 : Number(key) - 1;
 }
 
+/** Vivo, e a câmera pode ir até ele. Contra gente ela só entra nos olhos do rival depois que o time inteiro caiu: aí já não ajuda ninguém. */
+export const canWatch = ({ units, tape }: Pick<LiveMatchState, 'units' | 'tape'>, i: number): boolean =>
+  Boolean(units[i]?.alive) && (!tape || i < 5 || (!units[i].unseen && !units.slice(0, 5).some((u) => u.alive)));
+
 /** Quem a câmera mostra ao abrir: o jogador da carreira solo ou o melhor do time do usuário. */
 export function defaultPov(m: LiveMatchState): string {
   const own = m.units.filter((u) => u.side === m.userSide);
@@ -35,7 +40,7 @@ export function defaultPov(m: LiveMatchState): string {
 /** Depois da morte: companheiro vivo com mais abates, depois quem o matou, depois qualquer vivo. */
 export function nextPov(m: LiveMatchState, deadId: string): string | null {
   const dead = m.units.find((u) => u.id === deadId);
-  const alive = m.units.filter((u) => u.alive && u.id !== deadId);
+  const alive = m.units.filter((u, i) => canWatch(m, i) && u.id !== deadId);
   if (!alive.length) return null;
   const mates = alive.filter((u) => u.side === dead?.side).sort((a, b) => b.kills - a.kills);
   const killer = m.roundKills?.find((k) => k.victimId === deadId)?.killerId;
@@ -79,6 +84,30 @@ export function buildRoundClip(m: LiveMatchState): HighlightClip | null {
   return {
     id: `${m.id}-round-${m.round}`, round: m.round, mapId: m.mapId, kind: '3K', label: `Round ${m.round}`,
     playerId: star.id, nick: star.nick, side: star.side, unitSides: m.units.map((u) => u.side), kills: kills.map((k) => ({ ...k })), frames, demo: m.sim?.log,
+  };
+}
+
+/** A cena ainda mostra isto depois do último quadro de um clipe. */
+export const REPLAY_TAIL_SECONDS = 1.1;
+/** O replay da transmissão, em segundos de jogo em volta do lance, na metade da velocidade: uns cinco segundos de tela. */
+const ENCORE = { before: 1.8, after: 0.9, rate: 0.5 };
+
+/** O lance que decidiu o round, visto de fora e devagar. null sem o registro da engine: do corredor não sai um replay desses. */
+export function buildClimaxClip(m: LiveMatchState, climax: Climax): HighlightClip | null {
+  const demo = m.sim?.log;
+  const star = m.units.find((u) => u.id === climax.unitId);
+  const taken = m.replayBuffer ?? [];
+  if (!demo?.frames || !star || !taken.length) return null;
+  const known = m.highlights.find((h) => h.round === m.round && h.playerId === star.id);
+  const from = Math.max(demo.times[0], climax.t - ENCORE.before);
+  const kills = m.roundKills.filter((k) => k.t <= climax.t + 0.01);
+  return {
+    id: `${m.id}-lance-${m.round}`, round: m.round, mapId: m.mapId, kind: known?.kind ?? '3K', label: known?.label ?? `Round ${m.round}`,
+    playerId: star.id, nick: star.nick, side: star.side, unitSides: m.units.map((u) => u.side),
+    // O último da lista é o lance: a câmera põe os dois no quadro. No defuse ninguém cai.
+    kills: climax.victimId ? kills.map((k) => ({ ...k })) : [],
+    frames: [{ ...sampleReplay(taken, from), t: from }, { ...sampleReplay(taken, climax.t), t: Math.max(from + 0.1, climax.t + ENCORE.after - REPLAY_TAIL_SECONDS) }],
+    demo, outside: true, rate: ENCORE.rate,
   };
 }
 

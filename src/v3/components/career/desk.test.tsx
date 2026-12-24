@@ -12,6 +12,7 @@ import FmSaleDecision, { SaleTerms } from "./FmSaleDecision";
 import { deskLine, stopTitle } from "./fmText";
 import MarketPanel from "./MarketPanel";
 import { isSale } from "./overview";
+import PlayerFile from "./PlayerFile";
 
 vi.stubGlobal("innerWidth", 1280);
 const locale = getLocale();
@@ -70,13 +71,12 @@ describe("o mercado fechado", () => {
 
   it("o dossiê e a ficha do elenco trocam o botão e explicam uma vez só", () => {
     const who = read(market(shut, first)),
-      [roster, dialog] = html(<RosterScreen s={shut} set={set} focusId={starters(shut)[1].id} />).split("<dialog"),
-      sheet = plain(dialog);
+      sheet = read(<PlayerFile s={shut} set={set} id={starters(shut)[1].id} />);
     for (const page of [who, sheet]) expect([count(page, "Falar depois do torneio"), count(page, "Reabre domingo.")]).toEqual([1, 1]);
     expect(who).not.toContain("Empréstimo de");
     expect(sheet).not.toContain("Renovar contrato");
     // Na tabela, a base diz por que ninguém sobe hoje.
-    expect(plain(roster)).toMatch(/Academia 2 Mercado fechado: .* Reabre domingo\./);
+    expect(read(<RosterScreen s={shut} set={set} />)).toMatch(/Academia 2 Mercado fechado: .* Reabre domingo\./);
   });
 
   it("a mesa aberta fica legível e nada nela responde", () => {

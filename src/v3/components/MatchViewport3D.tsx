@@ -6,7 +6,7 @@ import { loadMapAssets } from '../data/maps.ts';
 import type { MapAssets } from '../data/maps.ts';
 import { isReady, loadFailed, loadStep, readMatchLoad } from '../engine/matchLoad.ts';
 import { loadStagedMeta } from '../engine/cs/stage.ts';
-import { povIndexFromKey } from '../engine/render3d/broadcast.ts';
+import { canWatch, povIndexFromKey } from '../engine/render3d/broadcast.ts';
 import type { CameraView } from '../engine/render3d/broadcast.ts';
 import type { DirectorSnapshot } from '../engine/render3d/broadcastDirector.ts';
 import { disposeTree } from '../engine/render3d/cs2Effects.ts';
@@ -66,6 +66,10 @@ export interface MatchViewport3DProps {
   /** Enquanto houver um clipe, ele toca no lugar da partida, que fica parada. */
   replay?: HighlightClip | null;
   onReplayEnd?: () => void;
+  /** O lance que decide este round: a câmera chega antes e o tempo desacelera nele. */
+  climax?: SceneProps['climax'];
+  /** O lance aconteceu na tela. */
+  onClimax?: () => void;
   /** Silhueta dos jogadores através da parede. Sem valor: ligada em Broadcast e Tática, desligada na 1ª pessoa e na livre. */
   xray?: boolean;
   /** Foto do jogador no cartão ao lado do boneco. */
@@ -113,7 +117,7 @@ function RadarFallback({ assets, match, onAdvance, replaying }: {
     <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', containerType: 'size' }}>
       <div style={{ position: 'relative', width: 'min(100cqw, 100cqh)', aspectRatio: '1' }}>
         <img src={radarUrl} alt={t("live.radarDe", { displayName: meta.displayName })} style={{ width: '100%', height: '100%', display: 'block' }} />
-        {match.units.filter((u) => u.alive).map((u) => {
+        {match.units.filter((u) => u.alive && !u.unseen).map((u) => {
           const [a, b] = [meta.landmarks[u.originLandmark], meta.landmarks[u.targetLandmark]];
           // Com a engine a posição é a do mapa; sem ela, a do corredor.
           const [x, y] = u.pos ? [0.5 + u.pos.x / 100, 0.5 + u.pos.z / 100] : [a.rx + (b.rx - a.rx) * u.progress, a.ry + (b.ry - a.ry) * u.progress];
@@ -139,7 +143,7 @@ function RadarFallback({ assets, match, onAdvance, replaying }: {
 
 export function MatchViewport3D({
   match, onAdvance, view = 'GOTV_FPS', povPlayerId, onPovChange, onShots, onImpact, onSceneChange, quality, onDown, onDrowning, grafites = NO_GRAFFITI, weaponSticker = null, stickerPool, cosmetics = null, arenaAccentColor = null,
-  heartbeatIntensity = 0, replay = null, onReplayEnd, xray, photoOf, tagOf, onPhotoError, onDirectorChange, hideCrosshair, ref, className, style,
+  heartbeatIntensity = 0, replay = null, onReplayEnd, climax = null, onClimax, xray, photoOf, tagOf, onPhotoError, onDirectorChange, hideCrosshair, ref, className, style,
 }: MatchViewport3DProps) {
   const { t } = useI18n();
   const hostRef = useRef<HTMLDivElement>(null);
@@ -155,7 +159,7 @@ export function MatchViewport3D({
   };
   const props: SceneProps = {
     match, onAdvance, view, povPlayerId: povPlayerId ?? ownPov, onPovChange: changePov, onShots, onImpact, grafites, weaponSticker, stickerPool, cosmetics, arenaAccentColor,
-    heartbeatIntensity, replay, onReplayEnd, xray: xray ?? (view === 'BROADCAST' || view === 'TACTICAL'), photoOf, tagOf, onPhotoError, onDirectorChange, hideCrosshair, onDrowning,
+    heartbeatIntensity, replay, onReplayEnd, climax, onClimax, xray: xray ?? (view === 'BROADCAST' || view === 'TACTICAL'), photoOf, tagOf, onPhotoError, onDirectorChange, hideCrosshair, onDrowning,
   };
   const latest = useRef(props);
   const tellDown = useRef(onDown);
@@ -166,6 +170,8 @@ export function MatchViewport3D({
 
   useImperativeHandle(ref, () => ({
     radar: () => sceneRef.current?.radar() ?? null,
+    clouds: () => sceneRef.current?.clouds() ?? null,
+    way: (from, to) => sceneRef.current?.way(from, to) ?? [],
     clipSupport: () => sceneRef.current?.clipSupport() ?? 'photo',
     startClip: async () => (await sceneRef.current?.startClip()) ?? null,
     stopClip: async () => sceneRef.current?.stopClip(),
@@ -176,8 +182,8 @@ export function MatchViewport3D({
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
       if (e.target instanceof HTMLElement && e.target.closest('input,select,textarea,dialog,[contenteditable]')) return;
       const index = povIndexFromKey(e.key);
-      const unit = index === null ? undefined : latest.current.match.units[index];
-      if (unit && (unit.alive || latest.current.replay)) latest.current.onPovChange?.(unit.id);
+      const { match: m, replay: clip } = latest.current;
+      if (index !== null && m.units[index] && (clip || canWatch(m, index))) latest.current.onPovChange?.(m.units[index].id);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

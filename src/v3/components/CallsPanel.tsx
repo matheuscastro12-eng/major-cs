@@ -54,11 +54,11 @@ export function CallsPanel({ view, side, pledge, onCall }: {
 export function CallShout({ m, call }: { m: LiveMatchState; call: CallRecord | undefined }) {
   const { t } = useI18n();
   const steps = call ? [...(call.rehearsed ? [{ id: `${call.id}:own`, tone: undefined, key: "live.callRehearsed" as const, params: undefined }] : []), { id: call.id, tone: undefined, ...callName(call) }, ...callLines(m, call).filter((l) => l.tone !== "wait")] : [],
-    // Quantos já passaram nesta chamada. Cada um tem a sua vez, mesmo que o seguinte chegue junto.
-    [seen, pass] = useState({ call: "", count: 0 }),
-    count = seen.call === call?.id ? seen.count : 0,
-    step = steps[count],
-    last = count >= steps.length - 1;
+    // Os que já passaram. Cada um tem a sua vez, mesmo que o seguinte chegue junto; no PvP a verdade chega no fim do round.
+    [seen, pass] = useState<string[]>([]),
+    waiting = steps.filter((s) => !seen.includes(s.id)),
+    [step] = waiting,
+    last = waiting.length === 1;
   useEffect(() => {
     if (!step) return;
     // O rádio já tocou no clique, e o fim do round tem o som dele.
@@ -67,7 +67,7 @@ export function CallShout({ m, call }: { m: LiveMatchState; call: CallRecord | u
   }, [step?.id]);
   useEffect(() => {
     if (!step || !call) return;
-    const next = () => pass({ call: call.id, count: count + 1 });
+    const next = () => pass((ids) => [...ids.slice(-20), step.id]);
     const timer = window.setTimeout(next, last ? SHOUT_MS : SHOUT_LEAST_MS);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- idem

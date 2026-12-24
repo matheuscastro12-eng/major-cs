@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { MapMeta } from '../../types.ts';
-import { BroadcastDirector, HOLD_SECONDS, ROLLOUT_SECONDS } from './broadcastDirector.ts';
+import { BroadcastDirector, frameOf, HOLD_SECONDS, POV_FALL_SECONDS, ROLLOUT_SECONDS } from './broadcastDirector.ts';
 import type { DirectorInput, DirectorUnit } from './broadcastDirector.ts';
 import { parseMapMesh } from './environment.ts';
 import { NavPaths } from './navPaths.ts';
@@ -73,6 +73,24 @@ describe('ritmo do diretor', () => {
     expect(reasons({ x: 14, y: 0, z: 3 })).toContain('Entrada com utilitárias');
     // Só o lurker por perto: também não é entrada.
     expect(reasons({ x: 34, y: 0, z: 3 }, { x: 22, y: 0, z: 3 })).not.toContain('Entrada com utilitárias');
+  });
+
+  it('contra gente nunca vai até o rival: nem no tiro dele, nem no abate, nem com ele na bomba', () => {
+    for (const mine of ['TR', 'CT'] as const) {
+      const units = teams().map((u) => ({ ...u, guest: u.side !== mine, speed: 4 }));
+      const [own, foe] = mine === 'TR' ? [0, 5] : [5, 0];
+      const contacts = [{ tr: 3, ct: 8, in: 0.8, star: foe + 3 }];
+      const cuts = run(open(), 60, (t) => input(units, {
+        elapsedSec: t, phase: t < 20 ? 'setup' : t < 40 ? 'execute' : 'postplant', contacts: t % 7 < 1 ? contacts : [],
+        shots: Math.round(t / DT) % 17 === 0 ? [[foe + (Math.floor(t) % 5), own + (Math.floor(t) % 4)]] : [],
+        kills: t > 30 ? [{ killerId: units[foe + 1].id, victimId: units[own + 4].id }] : [],
+        planting: t > 36 && t < 39, defusing: t > 50, defuserId: units[7].id, utility: t > 21 && t < 24 ? [units[2].at] : [],
+      }));
+      expect(cuts.length).toBeGreaterThan(8);
+      expect(cuts.filter((c) => !c.id?.startsWith(mine))).toEqual([]);
+      // A saída do spawn é a do time de quem assiste.
+      expect(cuts[0]).toMatchObject({ t: 0, mode: 'CINEMATIC' });
+    }
   });
 
   it('não fica nos olhos de quem está dentro da fumaça', () => {
@@ -161,12 +179,15 @@ describe('ritmo do diretor', () => {
     expect(first([wall])).not.toBe('TR2');
   });
 
-  it('corta na hora quando o jogador da tela morre, para quem o matou', () => {
+  it('quando o jogador da tela morre, a queda dele aparece e só então corta para quem o matou', () => {
     const units = teams();
     const director = watching(units, 1, 6);
     units[1] = { ...units[1], alive: false };
-    director.update(input(units, { phase: 'execute', elapsedSec: 30.1, kills: [{ killerId: 'CT3', victimId: 'TR1' }] }));
-    expect(director.snapshot).toMatchObject({ mode: 'POV', focusPlayerId: 'CT3', reason: 'Abate de CT3' });
+    const cuts = run(director, POV_FALL_SECONDS + 0.2, (t) => input(units, { phase: 'execute', elapsedSec: 30.1 + t, kills: [{ killerId: 'CT3', victimId: 'TR1' }] }));
+    expect(cuts).toHaveLength(1);
+    expect(cuts[0]).toMatchObject({ mode: 'POV', id: 'CT3' });
+    expect(cuts[0].t).toBeGreaterThanOrEqual(POV_FALL_SECONDS - DT);
+    expect(director.snapshot.reason).toBe('Abate de CT3');
   });
 
   it('abate em outro ponto fura o tempo mínimo; quem está no meio do duelo fica na tela', () => {
@@ -394,5 +415,90 @@ describe('canto da câmera', () => {
       expect(solidAt(anchor!, solids, { radius: 0.4 * metre, step: 0, height: 0.1 * metre }), name).toBeNull();
       expect(clear(anchor!, { x: at.x, y: at.y + 1.2 * metre, z: at.z }), name).toBe(true);
     }
+  });
+});
+
+describe('a partida contada pelos nossos', () => {
+  /** Um dos nossos e um rival abrem o ângulo ao mesmo tempo. */
+  const contact = (own?: 'TR' | 'CT') => {
+    const units = teams();
+    const director = watching(units, 4, 9);
+    run(director, 3, (t) => input(units, { own, phase: 'execute', elapsedSec: 30 + t }));
+    director.update(input(units, { own, phase: 'execute', elapsedSec: 33, contacts: [{ tr: 2, ct: 7, in: 0.6 }] }));
+    return director.snapshot.focusPlayerId;
+  };
+
+  it('no duelo que vem aí a tela é de quem é do time de quem joga', () => {
+    expect(contact('TR')).toBe('TR2');
+    expect(contact('CT')).toBe('CT2');
+  });
+
+  it('abate do rival longe da tela não tira a câmera dos nossos', () => {
+    const at = (own?: 'TR' | 'CT') => {
+      const units = teams();
+      const director = watching(units, 1, 6);
+      run(director, 1.7, (t) => input(units, { own, phase: 'execute', elapsedSec: 30 + t }));
+      units[3] = { ...units[3], alive: false };
+      director.update(input(units, { own, phase: 'execute', elapsedSec: 31.8, kills: [{ killerId: 'CT4', victimId: 'TR3' }] }));
+      return director.snapshot.focusPlayerId;
+    };
+    expect(at()).toBe('CT4');
+    expect(at('TR')).toBe('TR1');
+  });
+
+  it('o rollout mostra o nosso time, do lado que ele estiver', () => {
+    for (const own of ['TR', 'CT'] as const) expect(open().update(input(teams(), { own })).focusSide).toBe(own);
+  });
+});
+
+describe('o lance que decide o round', () => {
+  it('a câmera chega antes, pelos olhos de quem decide, e nenhum abate ou tiro a tira de lá', () => {
+    const units = teams();
+    const director = watching(units, 1, 6);
+    const cuts = run(director, 3, (t) => input(units, {
+      own: 'TR', phase: 'execute', elapsedSec: 40 + t, spotlight: { index: 3 },
+      shots: t > 1 ? [[8, 2]] : [], kills: t > 1.5 ? [{ killerId: 'CT3', victimId: 'TR2' }] : [],
+    }));
+    expect(cuts).toHaveLength(1);
+    expect(cuts[0]).toMatchObject({ id: 'TR3', mode: 'POV' });
+    expect(cuts[0].t).toBeLessThan(0.1);
+  });
+
+  it('no replay a câmera fica de fora e pega os dois no instante do lance, num plano só', () => {
+    // Uma parede colada nas costas de quem atira: a câmera passa para trás de quem cai.
+    const back: SolidBox = { minX: 18.6, maxX: 19.2, minY: 0, maxY: 6, minZ: 0, maxZ: 40 };
+    for (const [fall, walls] of [[{ x: 30, y: 0, z: 20 }, []], [{ x: 24, y: 0, z: 24 }, []], [{ x: 34, y: 3, z: 20 }, []], [{ x: 30, y: 0, z: 20 }, [back]]] as [Point3, SolidBox[]][]) {
+      const units = teams();
+      const director = open(walls);
+      const star = { x: 20, y: 0, z: 20 };
+      // Vem de lado até o ponto do tiro, olhando para outro canto no começo.
+      const pose = (t: number) => {
+        units[3].at = { x: star.x, y: 0, z: star.z - Math.max(0, 1.5 - t) * 2 };
+        units[3].yaw = t < 1 ? 0 : Math.atan2(fall.x - star.x, fall.z - star.z);
+        units[8].at = { ...fall };
+      };
+      const cuts = run(director, 2.4, (t) => {
+        pose(t);
+        return input(units, { own: 'TR', phase: 'execute', elapsedSec: 40 + t, spotlight: { index: 3, outside: true, pair: { star, victim: 8, fall } } });
+      });
+      expect(cuts).toHaveLength(1);
+      expect(director.snapshot).toMatchObject({ mode: 'CINEMATIC', focusPlayerId: 'TR3' });
+      for (const at of [star, fall]) expect(frameOf(director.camera(), at, 1).inside).toBe(true);
+    }
+  });
+
+  it('sem saber onde vai ser, o replay fica de fora com quem fez no foco', () => {
+    const units = teams();
+    const director = open();
+    run(director, 4, (t) => input(units, { own: 'TR', phase: 'execute', elapsedSec: 40 + t, spotlight: { index: 3, outside: true } }));
+    expect(director.snapshot).toMatchObject({ mode: 'CINEMATIC', focusPlayerId: 'TR3' });
+  });
+
+  it('quem ia decidir caiu: a transmissão segue', () => {
+    const units = teams();
+    units[3] = { ...units[3], alive: false };
+    const director = watching(units, 1, 6);
+    run(director, 2, (t) => input(units, { own: 'TR', phase: 'execute', elapsedSec: 40 + t, spotlight: { index: 3 } }));
+    expect(director.snapshot.focusPlayerId).not.toBe('TR3');
   });
 });

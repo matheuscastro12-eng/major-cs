@@ -2,6 +2,7 @@ import { useI18n } from "../../i18n";
 import { useEffect, useRef, useState } from "react";
 import * as F from "../../engine/career/fmCareer";
 import { afterExit } from "../motion/afterExit";
+import { go } from "../motion/screen";
 import FmQuickMatch from "./FmQuickMatch";
 import { confirmQuickMatch } from "./managerSave";
 import type { ManagerSave } from "./managerSave";
@@ -39,8 +40,9 @@ export default function MatchDialog({
       sheet.current?.close();
       if (next === shown || save.read().state !== shown) return;
       save.commit(F.syncDecisions(next));
-      // A campanha inteira de uma vez: quem conta a história é a chave.
-      location.hash = fmHref("torneio", next.matchHistory[0].competitionId ?? "").slice(1);
+      // A campanha inteira de uma vez: quem conta a história é a chave, por cima da semana que ela mudou.
+      go(fmHref("hub"));
+      go(fmHref("torneio", next.matchHistory[0].competitionId ?? ""));
       return;
     }
     const id = confirmQuickMatch(save, shown, key);
