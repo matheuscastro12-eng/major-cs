@@ -1,5 +1,5 @@
 // Contrato do Ultimate Team. Não divide save, moeda nem elenco com as carreiras.
-import type { CardRarity, LiveMatchState, MapId, PlayerAttributes, PlayerRole, PlayerStats, PlayStyleId } from '../../types.ts';
+import type { CardRarity, CoachOpening, LiveMatchState, MapId, PlayerAttributes, PlayerRole, PlayerStats, PlayStyleId, TeamStyle } from '../../types.ts';
 import type { ArenaCredentials } from './arena.ts';
 import type { ArenaTablesState } from './arenaTables.ts';
 import type { UtCapsuleId } from './capsules.ts';
@@ -207,6 +207,8 @@ export interface UtMatchRecord {
   eloDelta: number;
   /** Vitória ou derrota por abandono. */
   forfeit: boolean;
+  /** Só contra a casa: o que o técnico valeu. `style` e `work` são rounds ganhos e jogados. */
+  bench?: CoachOpening & { mine: TeamStyle; style: [won: number, played: number]; work: [won: number, played: number] };
 }
 
 /** Título do Ultimate Team. Nunca sai do clube. */

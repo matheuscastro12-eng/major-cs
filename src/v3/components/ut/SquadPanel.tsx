@@ -4,6 +4,7 @@ import * as U from "../../engine/ut/utEngine";
 import { Bar } from "../ui";
 import { cardClubs, type Run } from "./adapters";
 import Foil from "./Foil";
+import { CardPoints, CoachList } from "./MatchRead";
 import Portrait from "../PlayerJerseyPortrait";
 const PAGE = 20;
 /** O que liga duas cartas: país, clube, idioma e tempo de casa. */
@@ -102,6 +103,7 @@ export default function SquadPanel({ s, run }: { s: U.UtState; run: Run }) {
       {squad.length < 5 && (
         <p className="bad">{t("ut.faltaGenteEscaleUmJogadorPor")}</p>
       )}
+      <CoachList s={s} run={run} />
       <section>
         <h2 className="division">{t("ut.quimicaDeLineupCs2")}{" "}<strong className="orange">{lineup.total}/100</strong>
         </h2>
@@ -205,18 +207,6 @@ export default function SquadPanel({ s, run }: { s: U.UtState; run: Run }) {
               {n.points} {td(n.message)}
             </p>
           ))}
-          <label>{t("hltv.coach")}<select
-              value={s.coachId ?? ""}
-              onChange={(e) => run(U.setCoach(s, e.target.value || null))}
-            >
-              <option value="">{t("ut.semCoach")}</option>
-              {U.UT_COACHES.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.nick} ({c.languages.map((l) => td(l)).join(", ")})
-                </option>
-              ))}
-            </select>
-          </label>
         </section>
         <section>
           <h2>{t("ut.elosDoQuinteto")}{" "}<small>{links.length}</small>
@@ -242,7 +232,10 @@ export default function SquadPanel({ s, run }: { s: U.UtState; run: Run }) {
         {bench.slice(0, shown).map((c) => (
           <div key={c.id} className="sticked">
             <Foil c={c} />
-            <button onClick={() => run(U.setSquadCard(s, c.role, c.id))}>{t("ut.escalar", { role: c.role })}</button>
+            <button onClick={() => run(U.setSquadCard(s, c.role, c.id))}>
+              {t("ut.escalar", { role: c.role })}
+              <CardPoints s={s} c={c} />
+            </button>
             {!c.untradeable && (
               <button onClick={() => run(U.quickSellCards(s, [c.id]))}>{t("ut.venderPor", { quickSellCoins: formatNumber(c.quickSellCoins) })}</button>
             )}
