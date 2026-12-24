@@ -1,9 +1,11 @@
 // Apoio dos testes dos sistemas de profundidade.
 import { expect } from 'vitest';
+import { REAL_CLUBS } from '../../../data/realTeams.ts';
+import { getActiveTournamentForWeek, SEASON_CALENDAR } from '../../../data/tournaments.ts';
 import type { LiveMatchState } from '../../../types.ts';
 import {
-  absWeek, advanceCareerWeek, createFmCareer, delegateCurrentFixture, finishFmCareerMatch, getDayContext, getDecisionChoices, getDepth, getDiary, getUserClub, hasPlayedThisWeek, resolveDecision,
-  startFmCareerMatch, stepCareerDay,
+  absWeek, advanceCareerWeek, createFmCareer, delegateCurrentFixture, finishFmCareerMatch, getDayContext, getDecisionChoices, getDepth, getDiary, getUserClub, hasPlayedThisWeek, likelyEvent,
+  resolveDecision, startFmCareerMatch, stepCareerDay,
 } from '../fmCareer.ts';
 import type { FmCareerState, FmDepthState } from '../fmCareer.ts';
 import { tellStory } from '../story/story.ts';
@@ -67,6 +69,21 @@ export function expectHealthy(s: FmCareerState) {
 /** Sem sorteios opcionais nem conversa esperando: sobra só o calendário. */
 export const quiet = (s: FmCareerState): FmCareerState =>
   ({ ...patch(s, { arcs: [] }), inbox: s.inbox.filter((m) => !m.story), diary: { ...getDiary(s), cooldownUntil: { sale: 1e9, story: 1e9 } } });
+
+/**
+ * Segunda-feira da primeira semana (ou da pedida) em que o clube joga este evento. O clube sai do ranking, do primeiro ao
+ * último: os dados do mundo mudam, e o teste quer quem passa por ali, não um nome.
+ */
+export function atEvent(name: string, week?: number): FmCareerState {
+  for (const { id } of [...REAL_CLUBS].sort((a, b) => a.vrsRank - b.vrsRank)) {
+    const start = quiet(career(id));
+    const due = week ?? SEASON_CALENDAR.find((w) => likelyEvent(start, w.week)?.name === name)?.week;
+    if (!due || likelyEvent(start, due)?.name !== name) continue;
+    const there = quiet(advance(start, due - 1));
+    if (getActiveTournamentForWeek(there)?.name === name) return there;
+  }
+  throw new Error(`Nenhum clube joga ${name}${week ? ` na semana ${week}` : ''}.`);
+}
 
 /** Um dia, dispensando ou aceitando o que aparecer no caminho. */
 export function pass(s: FmCareerState): FmCareerState {

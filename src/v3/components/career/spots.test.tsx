@@ -1,9 +1,9 @@
 // A vaga do qualificatório nas telas e nas cartas, em dez idiomas.
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { getActiveTournamentForWeek } from "../../data/tournaments";
+import { getActiveTournamentForWeek, SEASON_CALENDAR } from "../../data/tournaments";
 import type { Tournament } from "../../data/tournaments";
-import { advance, career, playSeries, playWeek, quiet } from "../../engine/career/depth/testKit";
+import { advance, atEvent, playSeries, playWeek } from "../../engine/career/depth/testKit";
 import * as F from "../../engine/career/fmCareer";
 import { getLocale, LOCALES, setLocale, t, td } from "../../i18n";
 import { WeekBalance } from "./Balance";
@@ -16,37 +16,36 @@ const before = getLocale();
 beforeEach(() => setLocale("pt-BR"));
 afterAll(() => setLocale(before));
 
-/** Segunda-feira da primeira semana em que o clube joga aquele qualificatório. */
-function atQualifier(id: string, name: string): F.FmCareerState {
-  let s = quiet(career(id));
-  for (let i = 0; i < 26 && getActiveTournamentForWeek(s)?.name !== name; i++) s = quiet(advance(s));
-  return s;
-}
 /** Vence até a final e perde lá. */
 function runnerUp(s: F.FmCareerState): F.FmCareerState {
   while (F.currentFixtureNode(s)!.node.round !== "F") s = playSeries(s, true);
   return playSeries(s, false);
 }
 
-const closed = atQualifier("ence", "Closed Qualifier"),
-  open = atQualifier("redcanids", "Open Qualifier"),
+/** Segunda-feira da semana em que a vaga vale. */
+const atSpot = (s: F.FmCareerState) => advance(s, F.absWeek(F.heldSpots(s)[0].spot) - F.absWeek(s));
+
+const closed = atEvent("Closed Qualifier"),
+  open = atEvent("Open Qualifier"),
   won = playWeek(closed, true),
   second = runnerUp(open),
   out = playWeek(closed, false),
   missed = advance(out),
   [held] = F.heldSpots(won),
-  arrived = advance(won, F.absWeek(held.spot) - F.absWeek(won)),
-  late = advance(playWeek(quiet(advance(career("ence"), 25)), true));
+  arrived = atSpot(won),
+  // Ganha na última semana, a vaga atravessa a temporada.
+  last = playWeek(atEvent("Closed Qualifier", SEASON_CALENDAR.length), true),
+  late = atSpot(last);
 
 describe("as cartas da vaga", () => {
   const letters = [
-    ...[won, second, late].flatMap((s) => s.inbox.filter((m) => m.subject.startsWith("Vaga garantida"))),
+    ...[won, second, last].flatMap((s) => s.inbox.filter((m) => m.subject.startsWith("Vaga garantida"))),
     ...missed.inbox.filter((m) => m.subject.startsWith("A vaga no")),
     ...[arrived, late].flatMap((s) => s.inbox.filter((m) => m.subject.startsWith("Chegou a semana do"))),
   ];
 
   it("cobrem o título, o vice, a derrota e a chegada", () => {
-    expect(letters.length).toBeGreaterThanOrEqual(6);
+    expect(letters.map((m) => m.subject.split(" ").slice(0, 2).join(" "))).toEqual(["Vaga garantida:", "Vaga garantida:", "Vaga garantida:", "A vaga", "Chegou a", "Chegou a"]);
   });
 
   it.each(LOCALES.filter((l) => l.code !== "pt-BR" && l.code !== "pt-PT").map((l) => l.code))("em %s, nenhuma frase fica em português", (code) => {
@@ -102,7 +101,7 @@ describe("a vaga na tela", () => {
   it("dez idiomas, sem buraco nem português fora do lugar", () => {
     for (const { code } of LOCALES) {
       setLocale(code);
-      for (const s of [open, closed, won, second, out, arrived, late]) {
+      for (const s of [open, closed, won, second, out, arrived, last, late]) {
         const lines = spotLines(s);
         expect([code, lines.length > 0]).toEqual([code, true]);
         for (const { text } of lines) expect([code, text, /\{\w+\}|undefined|NaN/.test(text)]).toEqual([code, text, false]);
