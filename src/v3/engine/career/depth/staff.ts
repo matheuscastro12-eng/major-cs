@@ -178,8 +178,8 @@ const SCRIM_RANK_GAP = 18;
 /** Carga de um bloco. Scrim interna rende metade da scrim contra outro time, e cansa metade. */
 const INTERNAL_LOAD = { fatigue: 2, burnout: 0.7 };
 const blockLoad = (block: TrainingBlock): { fatigue: number; burnout: number } => (block.kind === 'SCRIM' && !block.opponentId ? INTERNAL_LOAD : TRAINING_BLOCKS[block.kind]);
-/** Do terceiro dia do mesmo treino em diante o elenco enjoa: cansa mais e a moral cai. */
-export const SAME_AGAIN = { from: 3, load: 1.5, morale: -1 } as const;
+/** Do terceiro dia do mesmo treino em diante o elenco enjoa: cansa mais, aprende metade e a moral cai. */
+export const SAME_AGAIN = { from: 3, load: 1.5, morale: -1, learn: 0.5 } as const;
 
 export const getWeeklySchedule = (state: FmCareerState) => getDepth(state).schedule;
 

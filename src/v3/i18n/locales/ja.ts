@@ -3497,6 +3497,8 @@ const catalog: Catalog = {
   "fm.note.block": "練習完了：{label}",
   "fm.note.restOver": "{nick}と約束した休みが終了：練習が予定に戻りました",
   "fm.note.scrim": "{tag}とのスクリム終了",
+  "fm.note.grew": "{nick}が{overall}に成長",
+  "fm.note.grewSolo": "個人練習：{label}",
   "fm.offer.subject": "{buyer}が{nick}の獲得を希望",
   "fm.offer.body": "{buyer}が{nick}に{amount}を提示。{day}中に返答してください。",
   "fm.offer.bodyToday": "{buyer}が{nick}に{amount}を提示。期限は今日です。",

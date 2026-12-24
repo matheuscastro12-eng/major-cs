@@ -3497,6 +3497,8 @@ const catalog: Catalog = {
   "fm.note.block": "Жаттығу өтті: {label}",
   "fm.note.restOver": "{nick} үшін берілген демалыс бітті: жаттығулар кестеге қайтты",
   "fm.note.scrim": "{tag} қарсы скрим аяқталды",
+  "fm.note.grew": "{nick} {overall} деңгейіне көтерілді",
+  "fm.note.grewSolo": "жеке жаттығу: {label}",
   "fm.offer.subject": "{buyer} {nick} ойыншысын алғысы келеді",
   "fm.offer.body": "{buyer} {nick} үшін {amount} ұсынады. Жауап мерзімі: {day}.",
   "fm.offer.bodyToday": "{buyer} {nick} үшін {amount} ұсынады. Мерзім бүгін бітеді.",

@@ -3497,6 +3497,8 @@ const catalog: Catalog = {
   "fm.note.block": "Practice done: {label}",
   "fm.note.restOver": "{nick}'s time off is over: practice is back on the schedule",
   "fm.note.scrim": "Scrim against {tag} completed",
+  "fm.note.grew": "{nick} went up to {overall}",
+  "fm.note.grewSolo": "one-on-one session: {label}",
   "fm.offer.subject": "{buyer} wants to sign {nick}",
   "fm.offer.body": "{buyer} offers {amount} for {nick}. Answer by {day}.",
   "fm.offer.bodyToday": "{buyer} offers {amount} for {nick}. The deadline is today.",

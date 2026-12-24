@@ -3497,6 +3497,8 @@ const catalog: Catalog = {
   "fm.note.block": "训练完成：{label}",
   "fm.note.restOver": "与{nick}约定的休息结束：训练已回到日程",
   "fm.note.scrim": "对 {tag} 的训练赛已结束",
+  "fm.note.grew": "{nick} 提升到 {overall}",
+  "fm.note.grewSolo": "单独训练：{label}",
   "fm.offer.subject": "{buyer} 想签下{nick}",
   "fm.offer.body": "{buyer} 出价 {amount} 求购{nick}。请在{day}前回复（含当天）。",
   "fm.offer.bodyToday": "{buyer} 出价 {amount} 求购{nick}。今天截止。",

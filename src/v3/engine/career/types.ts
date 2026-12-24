@@ -5,7 +5,7 @@ import type { CoachEconomy, FormResult, LiveMatchState, MapId, MatchTopic, NewsI
 import type { HltvInterviewTopic, HltvPortal, HltvStatLine } from '../hltv/hltvEngine.ts';
 import type { ImmersionState } from '../immersion/immersion.ts';
 import type { BlockGain } from './depth/blockGains.ts';
-import type { FmDepthState, PlayerPromiseKind, StaffAttributes, TrainingBlock, WeekBlocks } from './depth/types.ts';
+import type { FmDepthState, PlayerPromiseKind, StaffAttributes, TrainingBlock, TrainingBlockKind, WeekBlocks } from './depth/types.ts';
 import type { StoryLetter } from './story/types.ts';
 
 export type { AcademyProspect, MajorStage };
@@ -507,6 +507,8 @@ export interface FmDecision {
 }
 
 export interface FmDiaryNote { at: number; code: string; refId?: string; delta?: number }
+/** Um jogador do clube que subiu de nível: o overall novo e o treino da semana que mais puxou. */
+export interface FmGrowth { weekAbs: number; playerId: string; overall: number; by?: TrainingBlockKind; /** Na sessão individual dele. */ solo?: true }
 
 export interface FmDiary {
   version: 1;
@@ -684,6 +686,8 @@ export interface FmCareerState extends CalendarState {
   workPlan?: FmWorkPlan | null;
   /** Dia em que a pessoa decidiu cada preparo: resposta, livro de cada mapa e ritmo de cada lado. */
   prepDays?: Record<string, number>;
+  /** Mais recente primeiro. */
+  grown?: FmGrowth[];
   /** Mais recente primeiro: os campeonatos do clube e os principais do circuito. */
   competitions?: FmCompetition[];
   /** Mais recente primeiro. */

@@ -40,10 +40,11 @@ import { placeOf, winsNeeded } from './formats.ts';
 import { drawRounds } from './quickMatch.ts';
 import { mapScore } from '../overtime.ts';
 import { openPostMatchStory } from './dailyEvents.ts';
-import { creditRatings, creditStoryRounds, growthPull, storyShine } from './story/effects.ts';
+import { creditRatings, creditStoryRounds, storyShine } from './story/effects.ts';
 import { settleStories } from './story/story.ts';
 import { benchCalls, creditBenchCalls } from './depth/lockerRoom.ts';
 import { rebaseDiary, stepDay } from './day.ts';
+import { fileGrowth, growPlayer, PLAYING } from './growth.ts';
 import { careerPrep, rivalHabits } from './prepCards.ts';
 import { delegatedReceipts, fileReceipts, liveReceipts } from './receipts.ts';
 import { expireWorkPlan, reviewMatch, tallyMap } from './review.ts';
@@ -58,7 +59,7 @@ import {
   startersOf, syncFinances, toClubInfo, toFreeAgent, updateClub, updateUserPlayers, vrsExpectation, winProbability,
 } from './shared.ts';
 import type {
-  CreateFmCareerOptions, FmBestOf, FmCareerState, FmMapResult, FmMapTag, FmMatchRecord, FmSeries, MajorStickerReport,
+  CreateFmCareerOptions, FmBestOf, FmCareerState, FmGrowth, FmMapResult, FmMapTag, FmMatchRecord, FmSeries, MajorStickerReport,
 } from './types.ts';
 
 export type * from './types.ts';
@@ -99,6 +100,8 @@ export { FEW_CASES, mergeReceipts, receiptVerdict, weekReceipts } from './receip
 export type { ReceiptVerdict } from './receipts.ts';
 export { prepMoves, TIRED, trainAsked } from './moves.ts';
 export type { PrepMove } from './moves.ts';
+export { growthOdds } from './growth.ts';
+export type { GrowthOdds } from './growth.ts';
 export { weekWorth } from './weekWorth.ts';
 export type { DayWorth, WeekWorth } from './weekWorth.ts';
 export type { BoardFix } from './review.ts';
@@ -836,32 +839,28 @@ function settleMaps(state: FmCareerState): FmCareerState {
   }));
 }
 
-/** Chance semanal de ganhar um ponto de overall. */
+/** O corpo e a cabeça voltam ao normal, o fundamento enferruja, e cada um pode ganhar um ponto de overall. */
 function developPlayers(state: FmCareerState): FmCareerState {
   const rng = rngFor(state, 'evolucao');
-  const trained = state.weeklyPlan.lastTrainedAbsWeek === absWeek(state) && state.weeklyPlan.focus !== 'DESCANSO';
-  const camp = state.europeBootcamp.activeWeeks > 0;
   const psychologist = staffLevel(state, 'PSICOLOGO');
   const { proficiency } = state.weeklyPlan;
-  return {
+  const grown: FmGrowth[] = [];
+  const settle = (p: RealPlayer): RealPlayer => ({
+    ...p, fatigue: clamp(Math.round(p.fatigue * (1 - REST.share)) - REST.base, 0, 100), morale: clamp(settleMorale(p.morale) + Math.ceil(psychologist / 2), 0, 100),
+  });
+  const mine = (p: RealPlayer): RealPlayer => {
+    const { player, growth } = growPlayer(state, p, rng);
+    if (growth) grown.push(growth);
+    return settle(player);
+  };
+  const theirs = (p: RealPlayer): RealPlayer =>
+    (p.overall < p.potential && rng() < PLAYING * ageGrowthFactor(p.age) * (p.isStarter ? 1 : 0.7) ? changeOverall(p, 1, rng) : p);
+  const next: FmCareerState = {
     ...state,
     weeklyPlan: { ...state.weeklyPlan, proficiency: { utility: rust(proficiency.utility), retake: rust(proficiency.retake), antiEco: rust(proficiency.antiEco) } },
-    clubs: state.clubs.map((c) => {
-      const mine = c.id === state.userClubId;
-      return {
-        ...c,
-        players: c.players.map((p) => {
-          const rested = mine ? {
-            ...p, fatigue: clamp(Math.round(p.fatigue * (1 - REST.share)) - REST.base, 0, 100), morale: clamp(settleMorale(p.morale) + Math.ceil(psychologist / 2), 0, 100),
-          } : p;
-          if (p.overall >= p.potential) return rested;
-          const base = mine ? 0.05 + (trained ? 0.05 : 0) + (camp ? 0.15 : 0) : 0.05;
-          const chance = base * ageGrowthFactor(p.age) * (p.isStarter ? 1 : 0.7) * (mine ? growthPull(state, p.id) : 1);
-          return rng() < chance ? changeOverall(rested, 1, rng) : rested;
-        }),
-      };
-    }),
+    clubs: state.clubs.map((c) => ({ ...c, players: c.players.map(c.id === state.userClubId ? mine : theirs) })),
   };
+  return grown.reduce((s, g) => addNote(s, { code: 'GREW', refId: g.playerId }), fileGrowth(next, grown));
 }
 
 /** Caixa do mês e um mês a menos em cada contrato. */

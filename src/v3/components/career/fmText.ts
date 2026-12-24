@@ -368,6 +368,13 @@ export const gainText = ({ of, from, to, mapId }: F.BlockGain): { name: string; 
   bad: of === "FATIGUE" ? to > from : to < from,
 });
 
+/** O treino que puxou uma subida: "Aim e deathmatch" ou "sessão individual: Aim e deathmatch". Vazio quando nenhum puxou. */
+export const growthCause = ({ by, solo }: Pick<F.FmGrowth, "by" | "solo">): string => {
+  if (!by) return "";
+  const label = td(F.TRAINING_BLOCKS[by].label);
+  return solo ? t("fm.note.grewSolo", { label }) : label;
+};
+
 /** Linha do registro. */
 export function noteText(s: F.FmCareerState, n: FmDiaryNote): string {
   const nick = nickOf(s, n.refId ?? "");
@@ -384,6 +391,11 @@ export function noteText(s: F.FmCareerState, n: FmDiaryNote): string {
       return t("fm.note.morale", { nick, delta: signed(Math.round(n.delta ?? 0)) });
     case "REST_OVER":
       return t("fm.note.restOver", { nick });
+    case "GREW": {
+      const g = s.grown?.find((x) => x.playerId === n.refId && x.weekAbs === Math.floor(n.at / F.DAYS_PER_WEEK) + 1),
+        line = t("fm.note.grew", { nick, overall: g?.overall ?? F.getUserClub(s).players.find((p) => p.id === n.refId)?.overall });
+      return [line, g && growthCause(g)].filter(Boolean).join(" · ");
+    }
     case "FREE_SESSION":
       return t("fm.note.freeSession");
     case "CONTRACT_ENDING":
