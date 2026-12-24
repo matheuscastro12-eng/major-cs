@@ -1,7 +1,7 @@
 // Contrato da carreira FM. Sem cartas, packs ou raridades: isso é do Ultimate Team.
 import type { AcademyProspect, RealClub, RealPlayer, RegionId } from '../../data/realTeams.ts';
 import type { BrazilMilestone, CalendarState, FormatId, MajorStage, Tournament, VenueThemeId } from '../../data/tournaments.ts';
-import type { CoachEconomy, FormResult, LiveMatchState, MapId, MatchTopic, NewsItem, PlayerRole, PrepCard, RoundEndReason, Side, TeamStyle, TopicTallies, TopicTally, VetoState, WeaponId } from '../../types.ts';
+import type { FormResult, LiveMatchState, MapId, MatchTopic, NewsItem, PlayerRole, PrepCard, RoundEndReason, Side, TeamStyle, TopicTallies, TopicTally, VetoState, WeaponId } from '../../types.ts';
 import type { HltvInterviewTopic, HltvPortal, HltvStatLine } from '../hltv/hltvEngine.ts';
 import type { ImmersionState } from '../immersion/immersion.ts';
 import type { BlockGain } from './depth/blockGains.ts';
@@ -387,13 +387,11 @@ export interface InboxMessage {
 // ─── Prancheta do treinador ──────────────────────────────────────────────────
 
 export type FmPace = TeamStyle;
-export type FmEconomy = CoachEconomy;
 
 export interface FmSidePlan {
   /** ID do titular → landmark do radar. */
   assignments: Record<string, string>;
   pace: FmPace;
-  economy: FmEconomy;
 }
 
 export interface FmTactics {

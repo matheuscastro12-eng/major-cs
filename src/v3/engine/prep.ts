@@ -24,7 +24,7 @@ const MOMENT: Record<PrepWhen, { share: number; force: number }> = {
 };
 
 /** Pontos percentuais por round na média da partida inteira: é o que conta para quem não assiste. */
-export const averagePp = ({ pp, when, side }: Pick<PrepCard, 'pp' | 'when' | 'side'>): number => pp * MOMENT[when].share * (side ? 0.5 : 1);
+export const averagePp = ({ pp, when, side, share }: Pick<PrepCard, 'pp' | 'when' | 'side' | 'share'>): number => pp * (share ?? MOMENT[when].share * (side ? 0.5 : 1));
 
 /** O mesmo valor em logit de duelo, para o treino, que a partida soma fora do teto do banco. */
 export const cardLogit = ({ pp, when }: Pick<PrepCard, 'pp' | 'when'>): number => pp * MOMENT[when].force * PP_LOGIT;

@@ -70,12 +70,15 @@ const savePlaybook = (state: FmCareerState, book: MapPlaybook) =>
   withDepth(state, { playbooks: { ...getDepth(state).playbooks, [book.mapId]: book } });
 
 const FAMILIARITY_FLOOR = 10;
+/** Trocar o dono de um bomb, ou a posição de um homem na prancheta: o time desaprende um pouco do mapa. */
+export const MOVE_COST = 4;
+const afterCost = (familiarity: number, cost: number): number => Math.max(Math.min(FAMILIARITY_FLOOR, familiarity), familiarity - cost);
 
 /** Quanto uma mudança tira da familiaridade. Mexer em quase tudo de uma vez custa extra. */
 export function playbookChangeCost(current: MapPlaybook, next: MapPlaybook): number {
   const changes = [
     [current.ctSetup !== next.ctSetup, 11], [current.trSetup !== next.trSetup, 11],
-    [current.ctAnchors.A !== next.ctAnchors.A, 4], [current.ctAnchors.B !== next.ctAnchors.B, 4],
+    [current.ctAnchors.A !== next.ctAnchors.A, MOVE_COST], [current.ctAnchors.B !== next.ctAnchors.B, MOVE_COST],
     [current.pistol.CT !== next.pistol.CT, 2], [current.pistol.TR !== next.pistol.TR, 2], [current.antiEco !== next.antiEco, 3],
   ] as const;
   const made = changes.filter(([changed]) => changed);
@@ -93,7 +96,13 @@ export function setMapPlaybook(state: FmCareerState, mapId: MapId, change: MapPl
   const { A, B } = next.ctAnchors;
   if ((A && !starters.includes(A)) || (B && !starters.includes(B)) || (A && A === B)) return state;
   const cost = playbookChangeCost(current, next);
-  return cost ? stampPrep(savePlaybook(state, { ...next, familiarity: Math.max(Math.min(FAMILIARITY_FLOOR, current.familiarity), current.familiarity - cost) }), `book-${mapId}`) : state;
+  return cost ? stampPrep(savePlaybook(state, { ...next, familiarity: afterCost(current.familiarity, cost) }), `book-${mapId}`) : state;
+}
+
+/** Homens que mudaram de posição na prancheta deste mapa. */
+export function relearnSpots(state: FmCareerState, mapId: MapId, men: number): FmCareerState {
+  const book = getMapPlaybook(state, mapId);
+  return men ? savePlaybook(state, { ...book, familiarity: afterCost(book.familiarity, men * MOVE_COST) }) : state;
 }
 
 /** Treino, scrim e partida naquele mapa. O ganho encolhe perto de 100. */

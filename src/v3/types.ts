@@ -521,7 +521,7 @@ export interface TopicTally { won: number; total: number }
 export type TopicTallies = Partial<Record<MatchTopic, TopicTally>>;
 
 /** De onde veio um preparo: a leitura do rival, um costume dele, o livro, o treino, o estilo, o banco ou uma dupla. */
-export type PrepSource = 'STUDY' | 'HABIT' | 'BOOK' | 'TRAINING' | 'STYLE' | 'BENCH' | 'DUO' | 'PEOPLE';
+export type PrepSource = 'STUDY' | 'HABIT' | 'BOOK' | 'BOARD' | 'TRAINING' | 'STYLE' | 'BENCH' | 'DUO' | 'PEOPLE';
 /**
  * Quando ele vale. FORCE: o rival forçou a compra. AWP: a AWP deles está viva. PAUSE: round jogado logo depois de uma
  * pausa. FAKE e SPLIT: a jogada saiu. DEFEND: de CT, eles entrando. HIT_A e HIT_B: nossa entrada naquele bomb. Os
@@ -539,6 +539,8 @@ export interface PrepCard {
   pp: number;
   /** O nome do que foi feito, em pt-BR do dicionário. */
   label: string;
+  /** Parte dos rounds do mapa em que vale contra este adversário, quando se sabe melhor do que a média do momento. */
+  share?: number;
   /** Vantagem por duelo já medida, no lugar da conta do pp. 0 = o efeito é contado em outra parte da partida. */
   logit?: number;
   /** Rounds em que valeu e quantos deles foram ganhos. A partida preenche. */

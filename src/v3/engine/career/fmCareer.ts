@@ -70,6 +70,9 @@ export {
   hasFmSidePlan, orderedStarters, resetFmSidePlan, resolveFmSidePlan, resolveTeamBoard, setFmSidePlan,
 } from './tactics.ts';
 export { BOARD_ROUNDS } from '../liveMatch.ts';
+export { aimShare, otherBomb } from './boardCards.ts';
+export { boardWorth } from './boardWorth.ts';
+export type { BoardWorth } from './boardWorth.ts';
 export {
   hireOrUpgradeStaff, launchScoutingMission, loanFeeK, LOAN_WEEKS, MAX_STAFF_LEVEL, missionPlan, withNextLevel, negotiateContractRenewal,
   promoteAcademyProspect, renewalAskFor, renewalAskK, SCOUTING_COST_K, signFreeAgent, STAFF_CATALOG, staffCostK, submitTransferBid,
@@ -472,12 +475,9 @@ function applyUserResult(state: FmCareerState, tournament: Tournament, opponent:
 const checkRankMilestone = (state: FmCareerState) =>
   (getUserClub(state).vrsRank <= 30 ? completeMilestone(state, 'top-30') : state);
 
-/** Ritmo e postura que o treinador deixou na prancheta para este mapa, por lado. */
+/** Ritmo que o treinador deixou na prancheta para este mapa, por lado. A economia é ordem de jogo: começa equilibrada e muda no banco. */
 const coachPlans = (state: FmCareerState, mapId: MapId): Record<Side, CoachPlan> => {
-  const plan = (side: Side): CoachPlan => {
-    const { pace, economy } = resolveFmSidePlan(state, mapId, side);
-    return { style: pace, economy };
-  };
+  const plan = (side: Side): CoachPlan => ({ style: resolveFmSidePlan(state, mapId, side).pace, economy: 'EQUILIBRADA' });
   return { TR: plan('TR'), CT: plan('CT') };
 };
 

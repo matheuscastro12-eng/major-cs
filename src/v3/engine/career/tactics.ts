@@ -1,7 +1,7 @@
-// Prancheta do treinador: posições por mapa e lado, ritmo e economia.
+// Prancheta do treinador: posições por mapa e lado, e o ritmo.
 import { MAP_UNIT_POSITIONS } from '../../data/maps.ts';
 import type { MapId, Side, TeamBoard } from '../../types.ts';
-import { getMapPlaybook } from './depth/playbook.ts';
+import { getMapPlaybook, relearnSpots } from './depth/playbook.ts';
 import { stampPrep } from './diary.ts';
 import { getUserClub, startersOf } from './shared.ts';
 import type { FmCareerState, FmSidePlan, FmTactics } from './types.ts';
@@ -28,7 +28,7 @@ export function resolveFmSidePlan(state: FmCareerState, mapId: MapId, side: Side
     const custom = saved?.assignments[p.id];
     assignments[p.id] = custom && valid.has(custom) ? custom : base[i % base.length];
   });
-  return { assignments, pace: saved?.pace ?? 'PADRAO', economy: saved?.economy ?? 'EQUILIBRADA' };
+  return { assignments, pace: saved?.pace ?? 'PADRAO' };
 }
 
 /** O técnico já mexeu neste lado? Sem isso o IGL varia as posições como nas demos. */
@@ -44,7 +44,13 @@ export function resolveTeamBoard(state: FmCareerState, mapId: MapId): TeamBoard 
   };
 }
 
-/** Grava o plano de um lado. IDs que não são titulares saem do plano. */
+/** Quantos titulares saem de onde estão hoje com este plano. */
+export const movedMen = (state: FmCareerState, mapId: MapId, side: Side, { assignments }: Pick<FmSidePlan, 'assignments'>): number => {
+  const now = resolveFmSidePlan(state, mapId, side).assignments;
+  return Object.keys(now).filter((id) => assignments[id] !== undefined && assignments[id] !== now[id]).length;
+};
+
+/** Grava o plano de um lado. IDs que não são titulares saem do plano. Cada homem que muda de posição custa familiaridade no mapa. */
 export function setFmSidePlan(state: FmCareerState, mapId: MapId, side: Side, plan: FmSidePlan): FmCareerState {
   const ids = new Set(orderedStarters(state).map((p) => p.id));
   const assignments = Object.fromEntries(Object.entries(plan.assignments).filter(([id]) => ids.has(id)));
@@ -56,7 +62,9 @@ export function setFmSidePlan(state: FmCareerState, mapId: MapId, side: Side, pl
       byMap: { ...tactics.byMap, [mapId]: { ...tactics.byMap[mapId], [side]: { ...plan, assignments } } },
     },
   };
-  return plan.pace === resolveFmSidePlan(state, mapId, side).pace ? next : stampPrep(next, `style-${mapId}-${side}`);
+  const men = movedMen(state, mapId, side, plan);
+  const paced = plan.pace === resolveFmSidePlan(state, mapId, side).pace ? next : stampPrep(next, `style-${mapId}-${side}`);
+  return men || !hasFmSidePlan(state, mapId, side) ? relearnSpots(stampPrep(paced, `board-${mapId}-${side}`), mapId, men) : paced;
 }
 
 /** Volta o lado ao padrão do mapa. */

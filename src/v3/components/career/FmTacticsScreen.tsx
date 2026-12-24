@@ -1,12 +1,9 @@
 import { useI18n, t, td, tk } from "../../i18n";
+import BoardWorth from "./BoardWorth";
 import Playbook from "./Playbook";
 import { useState } from "react";
 import * as F from "../../engine/career/fmCareer";
-import type {
-  FmEconomy,
-  FmPace,
-  FmSidePlan,
-} from "../../engine/career/types";
+import type { FmPace, FmSidePlan } from "../../engine/career/types";
 import { currentVetoAction } from "../../engine/career";
 import { ACTIVE_DUTY_MAPS, MAP_IDS, calloutName } from "../../data/maps";
 import { RADAR_POINTS } from "../../data/radarPoints";
@@ -27,11 +24,6 @@ const PACE: [FmPace, string, string][] = [
   ["AGRESSIVO", tk("tactics.agressivo"), tk("tactics.antecipaAEntradaTrOuA")],
   ["LENTO", tk("tactics.lento"), tk("tactics.seguraAExecucaoTrOuEspera")],
   ["ANTI_STRAT", tk("tactics.antiStrat"), tk("tactics.jogaEmCimaDoRelatorioDe")],
-];
-const ECONOMY: [FmEconomy, string, string][] = [
-  ["AGRESSIVA", tk("tactics.agressiva"), tk("tactics.forcaCompraNosRoundsDeRecurso")],
-  ["EQUILIBRADA", tk("board.equilibrada"), tk("tactics.mantemARotinaDeCompraDo")],
-  ["CONSERVADORA", tk("tactics.conservadora"), tk("tactics.poupaParaCompraCheia")],
 ];
 const TRAINING = [
   ["MAPA", tk("tactics.mapa")],
@@ -293,6 +285,7 @@ function Board({
       <p className="fm-board-state" data-on={F.hasFmSidePlan(s, map, side) || undefined}>
         {F.hasFmSidePlan(s, map, side) ? t("tactics.planoValendo") : t("tactics.igLivre")}
       </p>
+      <BoardWorth s={s} map={map} side={side} plan={plan} saved={F.hasFmSidePlan(s, map, side) && !dirty} />
       <p className="fm-hint" aria-live="polite">
         {active ? t("tactics.escolhaONovoPontoDeNo", { nick: starters.find((p) => p.id === active)?.nick }) : said || t("tactics.toqueNumJogadorParaMoverA")}
       </p>
@@ -359,25 +352,11 @@ function Board({
           ))}
           <small>{td(PACE.find(([k]) => k === plan.pace)?.[2])}</small>
         </fieldset>
-        <fieldset>
-          <legend>{t("tactics.posturaEconomica")}</legend>
-          {ECONOMY.map(([k, label, d]) => (
-            <button
-              key={k}
-              aria-pressed={plan.economy === k}
-              title={td(d)}
-              onClick={() => edit({ ...plan, economy: k })}
-            >
-              {td(label)}
-            </button>
-          ))}
-          <small>{td(ECONOMY.find(([k]) => k === plan.economy)?.[2])}</small>
-        </fieldset>
         <p className="fm-note">{t("tactics.oPlanoFicaSalvoNoSave", { ct: Math.round(F.BOARD_ROUNDS.CT * 100), tr: Math.round(F.BOARD_ROUNDS.TR * 100) })}</p>
         <div className="flex">
           <button
             className="action"
-            disabled={!dirty}
+            disabled={!dirty && F.hasFmSidePlan(s, map, side)}
             onClick={() => {
               set(F.setFmSidePlan(s, map, side, plan));
               setDrafts((d) => without(d, key));
