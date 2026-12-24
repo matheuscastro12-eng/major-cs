@@ -1,0 +1,89 @@
+/* Carreira solo: recibo, efeito previsto e progresso. As cores e as peças são as do sistema. */
+.soloShell {
+  --up-bg: color-mix(in srgb, var(--positive) 12%, var(--panel));
+  --down-bg: color-mix(in srgb, var(--negative) 12%, var(--panel));
+}
+.soloShell .fm-effects { margin-top: 6px; }
+.soloShell .fm-effects > span { max-width: 100%; white-space: normal; }
+.soloShell .fm-effects > span:not([data-tone]) { padding: 2px 6px; border-radius: 4px; background: var(--raised); color: var(--text); font-weight: 700; }
+.soloShell button .fm-effects > span:not([data-tone]) { background: var(--panel); }
+/* O cartão alinha no topo, e a habilidade trancada continua legível: é nela que se planeja. */
+.soloShell :is(.choices button, .perk) { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; }
+.soloShell .perk > small { margin-top: auto; padding-top: 8px; color: var(--gray); }
+.soloShell .perk:disabled { border-style: dashed; background: none; opacity: 1; }
+.soloShell .perk:disabled strong { color: var(--gray); }
+.soloShell .perk.on:disabled { border-style: solid; }
+.soloShell .perk.on:disabled strong { color: var(--orange); }
+.soloShell .perk:disabled .fm-effects > span:not([data-tone]) { background: var(--raised); }
+
+/* Recibo */
+.rc-list, .rc-notes, .rc-causes { margin: 0; padding: 0; list-style: none; }
+.rc-list > li { padding: 12px 0; border-top: 1px solid var(--line); }
+.rc-list > li:first-child { border-top: 0; padding-top: 0; }
+.rc-list > li:last-child { padding-bottom: 0; }
+.mine > .rc-list { margin: 0 0 14px; }
+.mine > h2 + .rc-list { margin: 14px 0 0; }
+.rc-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.rc-head strong { color: var(--white); font: 700 15px/20px var(--sans); }
+.rc-list [data-lead] strong { font: 700 22px/26px var(--display); }
+.rc-list [data-tone="bad"] strong { color: var(--negative); }
+.rc-head small { flex: none; color: var(--gray); font: 500 13px/18px var(--sans); text-transform: none; letter-spacing: 0; }
+.rc-list li > p { margin: 2px 0 0; color: var(--gray); font: 500 14px/20px var(--sans); }
+.rc-rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(176px, 100%), 1fr)); gap: 10px 16px; margin: 12px 0 0; }
+.rc-rows > div { min-width: 0; }
+.rc-rows dt { color: var(--gray); font: 500 13px/18px var(--sans); }
+.rc-rows dd { margin: 0; color: var(--white); font: 800 22px/28px var(--display); font-variant-numeric: lining-nums tabular-nums; }
+.rc-by { display: inline-block; margin-inline-start: 8px; padding: 2px 6px; border-radius: 4px; background: var(--raised); color: var(--text); font: 700 12px/16px var(--sans); vertical-align: 3px; }
+.rc-by[data-tone="up"] { background: var(--up-bg); color: var(--positive); }
+.rc-by[data-tone="down"] { background: var(--down-bg); color: var(--negative); }
+.rc-notes { margin-top: 10px; }
+.rc-notes li { padding: 3px 0; color: var(--text); font: 600 14px/20px var(--sans); }
+
+/* A partida que acabou */
+.solo-match { border-inline-start: 3px solid var(--line); }
+.solo-match[data-tone="good"] { border-inline-start-color: var(--positive); }
+.solo-match[data-tone="bad"] { border-inline-start-color: var(--negative); }
+.solo-match-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.solo-match-head h2 { margin: 2px 0; padding: 0; border: 0; min-height: 0; }
+.solo-match-head p { margin: 0; color: var(--gray); font: 500 14px/20px var(--sans); }
+.solo-match-head > b { display: grid; flex: none; justify-items: end; color: var(--white); font: 800 44px/44px var(--display); font-variant-numeric: lining-nums tabular-nums; }
+.solo-match-head > b small { color: var(--gray); font: 500 13px/18px var(--sans); text-transform: none; letter-spacing: 0; }
+.rc-causes { margin-top: 16px; }
+.rc-causes li { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr); align-items: center; gap: 4px 16px; padding: 8px 0; border-top: 1px solid var(--line); }
+.rc-causes b { color: var(--text); font: 600 14px/20px var(--sans); }
+.soloShell .rc-causes .fm-effects { margin: 0; }
+
+/* Habilidades: a linha de baixo de cada uma é o caminho até o próximo ponto. */
+.athlete .playerHead .row.skill { flex-wrap: wrap; border: 0; padding: 5px 5px 0; }
+.row.skill .m-fill { flex: 1 0 100%; height: 3px; margin-top: 3px; }
+.soloShell .bar-note { display: block; margin: 4px 0 0; color: var(--gray); font: 500 13px/18px var(--sans); text-transform: none; letter-spacing: 0; }
+.solo-form { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 2px 14px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+.solo-form > b { grid-row: span 2; color: var(--white); font: 800 34px/36px var(--display); font-variant-numeric: lining-nums tabular-nums; }
+.solo-form > span:first-of-type { font: 700 15px/20px var(--sans); }
+.soloShell .solo-form .fm-effects { margin: 0; }
+.solo-warn { margin: 0; padding: 10px 12px; border-inline-start: 3px solid var(--negative); background: var(--raised); font: 600 14px/20px var(--sans); }
+.routine .choices button > em { display: block; margin-top: 6px; color: var(--gray); font: 500 13px/18px var(--sans); font-style: normal; }
+.routine .choices button > em[data-done] { color: var(--white); font-weight: 700; }
+.routine .choices button.on:disabled { opacity: 1; }
+
+/* Negociar: as três saídas, na largura da chance de cada uma. */
+.offer-odds { margin: 14px 0; }
+.offer-odds > h3 { margin: 0 0 8px; color: var(--white); font: 700 15px/20px var(--sans); text-transform: none; letter-spacing: 0; }
+.offer-odds > div { display: flex; gap: 2px; height: 8px; }
+.offer-odds > div > i { display: block; width: auto; height: 100%; margin: 0; border-radius: 0; animation: none; background: var(--gray); }
+.offer-odds [data-odds="better"] { --odds: var(--positive); }
+.offer-odds [data-odds="same"] { --odds: var(--gray); }
+.offer-odds [data-odds="lose"] { --odds: var(--negative); }
+.offer-odds > div > i[data-odds] { background: var(--odds); }
+.offer-odds > ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 8px 0 0; padding: 0; list-style: none; }
+.offer-odds li b { display: block; color: var(--odds); font: 800 24px/28px var(--display); font-variant-numeric: lining-nums tabular-nums; }
+.offer-odds li { color: var(--text); font: 500 14px/19px var(--sans); }
+.offer-odds > p { margin: 8px 0 0; color: var(--gray); font: 500 13px/18px var(--sans); }
+
+@media (max-width: 640px) {
+  .rc-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rc-causes li { grid-template-columns: minmax(0, 1fr); }
+  .solo-match-head > b { font-size: 34px; line-height: 36px; }
+  .offer-odds > ul { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .offer-odds li { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: center; }
+}

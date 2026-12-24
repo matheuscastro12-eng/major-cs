@@ -9,7 +9,7 @@
   --selected: #e4efff;
 }
 .utcab > aside,
-.utcab dialog > div {
+.utcab > dialog > div {
   display: flex;
   flex-direction: column;
   background: var(--panel);
@@ -22,7 +22,7 @@
   height: 100dvh;
   overflow: auto;
 }
-.utcab dialog {
+.utcab > dialog {
   position: fixed;
   inset: 0 auto 0 0;
   margin: 0;
@@ -37,7 +37,7 @@
 .utcab dialog::backdrop {
   background: #020812aa;
 }
-.utcab dialog > div > button {
+.utcab > dialog > div > button {
   position: absolute;
   top: 6px;
   right: 10px;

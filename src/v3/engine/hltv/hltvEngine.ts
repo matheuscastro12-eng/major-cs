@@ -6,7 +6,7 @@ import type { RealClub, RealPlayer, RegionId } from '../../data/realTeams.ts';
 import type { Tournament } from '../../data/tournaments.ts';
 import { VENUE_THEMES } from '../../data/tournaments.ts';
 import type { FormResult, LiveMatchState, MapId, PlayerStats, RoundResult } from '../../types.ts';
-import { ATTR, clamp, hashSeed, mapDisplayName } from '../career.ts';
+import { ATTR, clamp, decimalText, hashSeed, mapDisplayName } from '../career.ts';
 
 // ─── Contrato ────────────────────────────────────────────────────────────────
 
@@ -378,7 +378,7 @@ function mainArticle(s: MatchStory, d: MatchDrama, rng: Rng): Draft {
   const context = [
     `${winner.name} é #${winner.rank} no VRS; ${loser.name}, #${loser.rank}.`,
     `Antes do jogo, ${s.crowdPct}% dos palpites estavam com ${s.user.name}.`,
-    ...(s.mvp ? [`${s.mvp.nick} foi o melhor em campo, com rating ${s.mvp.rating.toFixed(2)}.`] : []),
+    ...(s.mvp ? [`${s.mvp.nick} foi o melhor em campo, com rating ${decimalText(s.mvp.rating)}.`] : []),
   ];
   const write = (kind: HltvArticleKind, weight: Draft['weight'], headlines: string[], extra: string[] = []): Draft =>
     ({ ...base, kind, weight, headline: pick(rng, headlines), lead, paragraphs: [...extra, ...context] });
@@ -416,7 +416,7 @@ export function publishMatch(portal: HltvPortal, story: MatchStory): HltvPortal 
   const clubIds = [story.user.clubId].filter((id): id is string => !!id);
   if (story.mvp?.mine && story.mvp.rating >= 1.35) {
     next = publishArticle(next, story, {
-      kind: 'MVP', weight: story.major ? 2 : 1, clubIds, matchId: story.matchId, headline: `${story.mvp.nick} joga em outra rotação: rating ${story.mvp.rating.toFixed(2)}`,
+      kind: 'MVP', weight: story.major ? 2 : 1, clubIds, matchId: story.matchId, headline: `${story.mvp.nick} joga em outra rotação: rating ${decimalText(story.mvp.rating)}`,
       lead: `O melhor em campo contra ${story.opponent.name} carregou o servidor na ${mapDisplayName(story.mapId)}.`, paragraphs: [],
     }, mood);
   }
@@ -690,7 +690,7 @@ export function createHltvPortal(input: CreatePortalInput): HltvPortal {
   });
   portal = publishArticle(portal, input, {
     kind: 'EDITORIAL', weight: 2, clubIds: best.flatMap((b) => (b.clubId ? [b.clubId] : [])), headline: `${best[0].nick} abre a temporada como o homem a ser batido`,
-    lead: `Rating ${best[0].value.toFixed(2)} pela ${best[0].clubName}. Logo atrás: ${best[1].nick} e ${best[2].nick}.`, paragraphs: [],
+    lead: `Rating ${decimalText(best[0].value)} pela ${best[0].clubName}. Logo atrás: ${best[1].nick} e ${best[2].nick}.`, paragraphs: [],
   });
   portal = publishArticle(portal, input, {
     kind: 'EDITORIAL', weight: 3, clubIds: [first, second, third].map((r) => r.clubId), headline: `Ranking mundial: ${first.name} na frente, ${second.name} na cola`,

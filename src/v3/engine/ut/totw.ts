@@ -4,7 +4,7 @@ import { makeRng } from '../../../engine/rng.ts';
 import { ACTIVE_DUTY_MAPS, MAP_IDS } from '../../data/maps.ts';
 import type { MapId, PlayerRole } from '../../types.ts';
 import { PLAYER_ROLES } from '../../data/realTeams.ts';
-import { hashSeed } from '../career.ts';
+import { decimalText, hashSeed } from '../career.ts';
 import { averageOverall, computeUtChemistry, createUtCard, getUtTemplate, UT_CARD_CATALOG, utMarketValue } from './cards.ts';
 import { addCards } from './store.ts';
 import type { UtCard, UtResult, UtSquadBattle, UtState } from './types.ts';
@@ -65,7 +65,7 @@ export function teamOfTheWeek(week: string): OnFirePlayer[] {
     const weeklyRating = Math.round(rating * 100) / 100;
     return {
       playerId: t.playerId, nick: t.nick, role, nationality: t.nationality, clubName: t.realClubName, week, weeklyRating,
-      reason: `Formação da Semana: ${weeklyRating.toFixed(2)} de rating em ${maps} mapas, ${REASONS[role]}.`,
+      reason: `Formação da Semana: ${decimalText(weeklyRating)} de rating em ${maps} mapas, ${REASONS[role]}.`,
     };
   });
   cached = { week, team };
@@ -87,7 +87,7 @@ export interface TotwFeature {
   bestMap: MapId;
   /** Selo curto: "MVP da semana". */
   badge: string;
-  /** Uma linha: "1.34 de rating na Mirage". */
+  /** Uma linha: "1,34 de rating na Mirage". */
   headline: string;
 }
 
@@ -101,7 +101,7 @@ export function totwShowcase(week: string): { starters: TotwFeature[]; bench: To
   const feature = ({ t, rating, maps }: (typeof form)[number], starter: boolean): TotwFeature => {
     const rng = makeRng(hashSeed(`numeros-${week}-${t.playerId}`));
     const gain = rating - t.stats.rating;
-    const peak = (rating + 0.08 + rng() * 0.2).toFixed(2);
+    const peak = decimalText(rating + 0.08 + rng() * 0.2);
     const bestMap = MAP_IDS[Math.floor(rng() * MAP_IDS.length)];
     return {
       playerId: t.playerId, nick: t.nick, role: t.role, clubName: t.realClubName, overall: getUtTemplate(`${starter ? 'totw' : 'base'}-${t.playerId}`)!.overall,

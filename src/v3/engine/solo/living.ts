@@ -4,7 +4,7 @@ import type { RealClub } from '../../data/realTeams.ts';
 import { getActiveTournamentForWeek, getCalendarWeek, SEASON_CALENDAR } from '../../data/tournaments.ts';
 import type { LiveMatchState } from '../../types.ts';
 import { makeRng } from '../../../engine/rng.ts';
-import { clamp, hashSeed } from '../career.ts';
+import { clamp, decimalText, hashSeed } from '../career.ts';
 import { lineupStrength, vrsExpectation, winProbability } from '../career/shared.ts';
 import {
   answerInterview, buildCoverage, buildWorldRanking, createHltvPortal, expireInterviews, getStatLeaders, interviewTopicFor, isInField,
@@ -162,7 +162,7 @@ export function spreadSoloMatch(before: SoloCareerState, next: SoloCareerState, 
   } else if (record.rating >= 1.3) {
     hltv = publishArticle(hltv, when, {
       kind: 'EDITORIAL', weight: 1, clubIds: [], matchId: record.id, headline: `Anote o nome: ${player.nick}`,
-      lead: `Rating ${record.rating.toFixed(2)} em ${fixture.tournamentName}. ${player.age} anos, ${player.city}.`, paragraphs: [],
+      lead: `Rating ${decimalText(record.rating)} em ${fixture.tournamentName}. ${player.age} anos, ${player.city}.`, paragraphs: [],
     }, 'BOM');
   }
 

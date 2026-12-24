@@ -157,6 +157,10 @@ export function momentOutcomes(match: LiveMatchState, moment: SoloKeyMoment, cho
   return spec ? { win: real(spec.win), lose: real(spec.lose) } : null;
 }
 
+/** Pontos de chance que a arena tira. Com Pulso de Palco, metade disso vira empurrão. */
+export const STAGE_PRESSURE = { BAIXA: 0, MEDIA: 1, ALTA: 4, MAXIMA: 7 };
+export const STAGE_PUSH = 0.5;
+
 /** A chance da jogada depois do mini-game: de 0 (errou tudo) a 1 (gesto perfeito). */
 export const gestureChance = (successPct: number, quality: number): number => clamp(successPct + (quality - 0.5) * GESTURE_SWING_PCT, 2, 98);
 
@@ -164,8 +168,8 @@ function successChance(spec: ChoiceSpec, kind: SoloMomentKind, m: LiveMatchState
   const attributes = getSoloAttributes(player);
   const skill = spec.attributes.reduce((s, at) => s + attributes[at], 0) / spec.attributes.length;
   const perks = SOLO_PERKS.reduce((s, p) => s + (player.perks.includes(p.id) ? p.moments[kind] ?? 0 : 0), 0);
-  const pressure = { BAIXA: 0, MEDIA: 1, ALTA: 4, MAXIMA: 7 }[m.venueContext?.pressure ?? 'BAIXA'];
-  const stage = player.perks.includes('PULSO_PALCO') ? pressure * 0.5 : -pressure;
+  const pressure = STAGE_PRESSURE[m.venueContext?.pressure ?? 'BAIXA'];
+  const stage = player.perks.includes('PULSO_PALCO') ? pressure * STAGE_PUSH : -pressure;
   return Math.round(clamp(
     spec.base + (skill - 72) * 0.9 + perks + stage + unit.tilt * 0.06 + (player.morale - 70) * 0.06
       - Math.max(0, player.fatigue - 45) * 0.18 - (spec.perEnemy ?? 0) * Math.max(0, enemies - 1),

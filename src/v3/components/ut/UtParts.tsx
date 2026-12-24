@@ -1,10 +1,11 @@
-import { td, t as i18nT } from "../../i18n";
+import { formatDecimal, td, t as i18nT } from "../../i18n";
 import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import * as U from "../../engine/ut/utEngine";
 import { getUtTemplate } from "../../engine/ut/cards";
 import Portrait from "../PlayerJerseyPortrait";
-import { num, pct, photoFirst } from "./adapters";
+import NumberShift from "../motion/NumberShift";
+import { num, pct, photoFirst, type Run } from "./adapters";
 import Foil, { CardPortrait } from "./Foil";
 import { useNow } from "./useNow";
 import "../../styles/utV2.css";
@@ -30,7 +31,7 @@ export function ViewTabs<T extends string>({
           aria-pressed={t.id === value}
           onClick={() => onChange(t.id)}
         >
-          {t.label}
+          {td(t.label)}
           {!!t.count && <span className="badge">{t.count}</span>}
         </button>
       ))}
@@ -61,8 +62,8 @@ export function Stats({ items }: { items: [string, ReactNode][] }) {
     <dl className="utv2-stats">
       {items.map(([label, value]) => (
         <div key={label}>
-          <dt>{label}</dt>
-          <dd>{value}</dd>
+          <dt>{td(label)}</dt>
+          <dd>{typeof value === "number" ? num(value) : value}</dd>
         </div>
       ))}
     </dl>
@@ -137,13 +138,13 @@ export function Odds({
 }) {
   return (
     <table className="utv2-odds">
-      <caption>{caption}</caption>
+      <caption>{td(caption)}</caption>
       <thead>
         <tr>
           <th scope="col">{td("Faixa")}</th>
           {head.map((h) => (
             <th scope="col" key={h}>
-              {h}
+              {td(h)}
             </th>
           ))}
         </tr>
@@ -151,7 +152,7 @@ export function Odds({
       <tbody>
         {rows.map((r) => (
           <tr key={r.label}>
-            <th scope="row">{r.label}</th>
+            <th scope="row">{td(r.label)}</th>
             {r.values.map((v, i) => (
               <td key={i} style={{ backgroundSize: `${100 * v}% 3px` }}>{v ? pct(v) : "—"}</td>
             ))}
@@ -186,7 +187,7 @@ export function RewardDetail({ reward }: { reward: U.UtReward }) {
           return (
             <li key={id}><i className="ut-award" aria-hidden="true" />
               <b>
-                {n}{td("×")} {pack.name}
+                {n}{td("×")} {td(pack.name)}
               </b>{" "}
               <small>
                 {pack.cards} {td("cartas,")} {pct(U.packOverallBands(pack)[0].perPack)}{" "}
@@ -200,7 +201,7 @@ export function RewardDetail({ reward }: { reward: U.UtReward }) {
         ([id, n]) => (
           <li key={id}>
             <b>
-              {n}{td("×")} {U.getUtCapsule(id)!.name}
+              {n}{td("×")} {td(U.getUtCapsule(id)!.name)}
             </b>
           </li>
         ),
@@ -215,7 +216,7 @@ export function RewardDetail({ reward }: { reward: U.UtReward }) {
         const item = U.getUtCosmetic(id)!;
         return (
           <li key={id}>
-            <b>{item.name}</b> <small>{item.description}</small>
+            <b>{td(item.name)}</b> <small>{td(item.description)}</small>
           </li>
         );
       })}
@@ -234,7 +235,7 @@ export function RewardDetail({ reward }: { reward: U.UtReward }) {
       )}
       {reward.draw && (
         <li>
-          <b>{DRAW_LABEL[reward.draw]}</b>{" "}
+          <b>{td(DRAW_LABEL[reward.draw])}</b>{" "}
           <small>{pool.length} {td("possíveis, chances iguais")}</small>
           <SquadStrip
             cards={photoFirst(pool)
@@ -247,23 +248,47 @@ export function RewardDetail({ reward }: { reward: U.UtReward }) {
   );
 }
 
-/** Palco de abertura: a melhor carta primeiro, o resto ao lado. */
+/** O que a carta nova muda no quinteto, e o botão que faz a troca. */
+function Fit({ s, c, run }: { s: U.UtState; c: U.UtCard; run: Run }) {
+  if (Object.values(s.activeSquad).includes(c.id)) return <Tag tone="good">{td("Titular")}</Tag>;
+  const fit = U.tryCard(s, c.id);
+  if (!fit) return null;
+  const gain = Math.round((fit.after - fit.before) * 10) / 10,
+    out = fit.out ? `${fit.out.nick} (${fit.out.overall})` : "";
+  // OVR maior e força menor: quem explica é a química.
+  if (fit.out && gain <= 0)
+    return <small>{c.overall > fit.out.overall ? i18nT("ut.stage.chem", { gain: formatDecimal(gain, 1), out }) : i18nT("ut.stage.bench", { out })}</small>;
+  return (
+    <>
+      <small data-up>{fit.out ? i18nT("ut.stage.gain", { gain: formatDecimal(gain, 1), out }) : i18nT("ut.stage.fills", { role: c.role })}</small>
+      <button onClick={() => run(U.setSquadCard(s, c.role, c.id))}>{i18nT("ut.stage.play")}</button>
+    </>
+  );
+}
+
+/** Palco de abertura: a melhor carta primeiro, o resto ao lado, e quanto cada uma melhora o quinteto. */
 export function RevealStage({
   title,
   cards,
+  s,
+  run,
   onClose,
-  children,
 }: {
   title: string;
   cards: U.UtCard[];
+  s: U.UtState;
+  run: Run;
   onClose: () => void;
-  children?: ReactNode;
 }) {
   const stage = useRef<HTMLDialogElement>(null),
+    head = useRef<HTMLHeadingElement>(null),
     open = cards.length > 0;
   useEffect(() => {
-    if (open) stage.current?.showModal();
-    else stage.current?.close();
+    if (!open) return stage.current?.close();
+    stage.current?.showModal();
+    // O foco cairia no link do rodapé, e a melhor carta sairia da tela por cima.
+    head.current?.focus({ preventScroll: true });
+    stage.current?.scrollTo(0, 0);
   }, [open]);
   const [best, ...others] = [...cards].sort((a, b) => b.overall - a.overall);
   return (
@@ -275,26 +300,31 @@ export function RevealStage({
     >
       {best && (
         <>
-          <h2>{title}</h2>
-          <div className="utv2-stage-cards" key={best.id}>
+          <header>
+            <h2 ref={head} tabIndex={-1}>{title}</h2>
+            <p>{i18nT("ut.stage.power")} <b><NumberShift value={U.clubPower(s)} digits={1} place="below" /></b></p>
+          </header>
+          <div className="utv2-stage-cards" key={best.id} data-alone={!others.length || undefined}>
             <div className="utv2-stage-best">
               <Foil c={best} />
-              <p>
-                {td("Melhor carta:")} {best.nick}, {best.overall} {td("OVR")}
-                {best.untradeable && ", intransferível"}
-              </p>
+              <Fit s={s} c={best} run={run} />
             </div>
-            <div className="cards utv2-stage-rest">
-              {others.map((c) => (
-                <Foil key={c.id} c={c} />
-              ))}
-            </div>
+            {others.length > 0 && (
+              <ul className="utv2-stage-rest">
+                {others.map((c) => (
+                  <li key={c.id}>
+                    <Foil c={c} />
+                    <Fit s={s} c={c} run={run} />
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
           <div className="flex">
-            {children}
-            <button onClick={() => stage.current?.close()}>
+            <button className="action" onClick={() => stage.current?.close()}>
               {td("Guardar no clube")}
             </button>
+            <a href="#ut/elenco">{td("Ver no elenco")}</a>
           </div>
         </>
       )}

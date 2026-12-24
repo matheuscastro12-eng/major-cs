@@ -4,7 +4,7 @@ import { MAP_IDS } from '../../data/maps.ts';
 import { PLAYER_ROLES } from '../../data/realTeams.ts';
 import type { LiveMatchState, MapId, MapMeta, PlayerRole } from '../../types.ts';
 import type { ProfileMatch } from '../profile.ts';
-import { clamp, hashSeed } from '../career.ts';
+import { clamp, decimalText, hashSeed } from '../career.ts';
 import { createCoach } from '../coach.ts';
 import { createLiveMatchFromLineups, getOpponentScore, getUserScore } from '../liveMatch.ts';
 import { mapSkillEdge } from '../mapVeto.ts';
@@ -238,6 +238,18 @@ export function squadPower(squad: UtCard[], context: ChemistryContext & { week?:
   return Math.round((squad.reduce((s, c) => s + c.overall + boost + fireBoostOf(c, context.week), 0) / Math.max(1, squad.length)) * 10) / 10;
 }
 
+/** Força em jogo do quinteto de hoje: overall, entrosamento e cartas em chamas. */
+export const clubPower = (state: UtState): number => squadPower(getActiveSquad(state), chemistryContext(state));
+
+/** O que muda se a carta entrar na vaga dela: quem sai e a força antes e depois. null quando ela já joga ou não pode entrar. */
+export function tryCard(state: UtState, cardId: string): { out: UtCard | null; before: number; after: number } | null {
+  const card = state.clubCards.find((c) => c.id === cardId);
+  if (!card || Object.values(state.activeSquad).includes(cardId)) return null;
+  const next = setSquadCard(state, card.role, cardId);
+  if (!next.ok) return null;
+  return { out: state.clubCards.find((c) => c.id === state.activeSquad[card.role]) ?? null, before: clubPower(state), after: clubPower(next.state) };
+}
+
 /**
  * Melhor quinteto com uma carta por função: parte dos maiores overalls e troca enquanto a nota subir. FORCA olha a força
  * em jogo; QUIMICA olha a química de lineup e usa a força só para desempatar.
@@ -265,7 +277,7 @@ export function autoBuildSquad(state: UtState, goal: 'FORCA' | 'QUIMICA' = 'FORC
   if (squadProblem(squad)) return fail(state, squadProblem(squad)!);
   return {
     state: { ...state, activeSquad: Object.fromEntries(PLAYER_ROLES.map((r, i) => [r, squad[i].id])) as UtSquad }, ok: true,
-    message: goal === 'QUIMICA' ? `Quinteto com química ${lineup(squad)}/100.` : `Quinteto de força ${power(squad)}.`,
+    message: goal === 'QUIMICA' ? `Quinteto com química ${lineup(squad)}/100.` : `Quinteto de força ${decimalText(power(squad), 1)}.`,
   };
 }
 

@@ -172,6 +172,66 @@ export interface SoloLifeEvent {
   choices: SoloEventChoice[];
 }
 
+// ─── Recibos ─────────────────────────────────────────────────────────────────
+
+/** Medidores que a tela mostra. ATRIBUTO usa `at`; OFERTA_* são os números da proposta, não os do jogador. */
+export type SoloGauge =
+  | 'ATRIBUTO' | 'OVR' | 'DINHEIRO' | 'SALARIO' | 'XP' | 'MORAL' | 'COACH' | 'QUIMICA' | 'HYPE' | 'SEGUIDORES' | 'ELO' | 'RANKING' | 'FADIGA'
+  | 'OFERTA_SALARIO' | 'OFERTA_LUVAS';
+
+export interface SoloReceiptRow {
+  gauge: SoloGauge;
+  /** Índice de PlayerAttributes. O valor vem com a fração do próximo ponto: 75,4. */
+  at?: number;
+  /** Ausente quando não havia valor antes: coach de clube novo. */
+  from?: number;
+  to: number;
+}
+
+/** O que aconteceu junto e não é medidor. */
+export interface SoloReceiptNote {
+  code: 'PROPOSTA' | 'RENOVACAO' | 'VENCEU' | 'PROMOVIDO' | 'FIM_CONTRATO' | 'PATROCINIO' | 'DEGRAU' | 'PREMIO' | 'VAGA_MAJOR' | 'SALARIO' | 'PATROCINIOS' | 'FUNCAO' | 'JOGA' | 'BANCO';
+  name?: string;
+  value?: number;
+}
+
+/** Uma parcela da partida: o que a causou e quanto mexeu. */
+export interface SoloReceiptCause {
+  key: 'JOGO' | 'VITORIA' | 'DERROTA' | 'RATING' | 'MOMENTOS' | 'PREMIACAO' | 'TITULO' | 'APRENDIZADO';
+  /** O rating, os momentos certos ou o quanto cada habilidade andou. */
+  value?: number;
+  of?: number;
+  rows: SoloReceiptRow[];
+}
+
+/** Rendimento de uma sessão da rotina: exausto ou repetindo na mesma semana, rende menos. */
+export interface SoloSession {
+  yield: number;
+  tired: boolean;
+  repeated: boolean;
+}
+
+export interface SoloReceipt {
+  n: number;
+  season: number;
+  week: number;
+  kind: 'ROTINA' | 'DILEMA' | 'ENTREVISTA' | 'CELULAR' | 'NEGOCIOU_MELHOR' | 'NEGOCIOU_IGUAL' | 'NEGOCIOU_PERDEU' | 'RECUSOU' | 'ASSINOU' | 'RENOVOU' | 'PERK' | 'PARTIDA' | 'SEMANA';
+  /** Clube, perk, dilema ou veículo, em pt-BR. */
+  name?: string;
+  /** Desfecho pronto do motor, em pt-BR. */
+  note?: string;
+  rows: SoloReceiptRow[];
+  notes?: SoloReceiptNote[];
+  action?: SoloAction;
+  /** Quanto a sessão rendeu, de 0 a 1, e o que cortou. */
+  session?: SoloSession;
+  /** Chance da negociação que deu nisso, de 0 a 1. */
+  odds?: number;
+  causes?: SoloReceiptCause[];
+  /** A partida, em history. */
+  matchId?: string;
+}
+
 // ─── Momentos-chave ──────────────────────────────────────────────────────────
 
 export type SoloMomentKind =
@@ -420,6 +480,8 @@ export interface SoloCareerState {
   history: SoloMatchRecord[];
   /** Mais recente primeiro. */
   news: NewsItem[];
+  /** O que cada ação mexeu, da mais recente para a mais antiga. Save antigo começa sem nenhum. */
+  receipts?: SoloReceipt[];
   nextSerial: number;
 
   // Mundo vivo. Save antigo ganha estes campos em loadSoloCareer.

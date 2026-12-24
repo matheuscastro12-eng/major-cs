@@ -1,12 +1,10 @@
-import { td } from "../../i18n";
+import { formatNumber, t as i18nT, td } from "../../i18n";
 import { useState } from "react";
-import { playPackReveal } from "../../audio/soundEngine";
 import * as U from "../../engine/ut/utEngine";
-import { num, pct, photoFirst, type Run } from "./adapters";
+import { pct, photoFirst, type Run } from "./adapters";
 import {
   Countdown,
   Odds,
-  RevealStage,
   SquadStrip,
   Tag,
   TemplateCard,
@@ -14,7 +12,6 @@ import {
 } from "./UtParts";
 
 type Category = "destaque" | "promocao" | "padrao" | "estoque";
-type Opened = U.UtResult<{ cards: U.UtCard[] }>;
 /** Os que a loja põe na frente. */
 const FEATURED: U.UtPackId[] = ["MAJOR_FOIL", "LENDAS_BR"];
 
@@ -61,8 +58,8 @@ function PackCard({
     <section className="utv2-pack" data-pack={pack.id}>
       <i className="ut-award" aria-hidden="true" />
       {featured && <span className="utv2-tag">{td("Destaque")}</span>}
-      <h2>{pack.name}</h2>
-      <p>{pack.description}</p>
+      <h2>{td(pack.name)}</h2>
+      <p>{td(pack.description)}</p>
       <p>
         <b>{pack.cards} {td("cartas")}</b>, {pct(top.perPack)} {td("de sair uma 88+")}
       </p>
@@ -82,10 +79,10 @@ function PackCard({
         onClick={open}
       >
         {stock
-          ? `Abrir (${stock} no estoque)`
+          ? i18nT("ut.abrirNoEstoque", { unopenedPacks: stock })
           : s.utCoins < pack.price
-            ? `Faltam ${num(pack.price - s.utCoins)}`
-            : `Abrir por ${num(pack.price)}`}
+            ? i18nT("ut.faltam", { price: formatNumber(pack.price - s.utCoins) })
+            : i18nT("ut.abrirPor", { price: formatNumber(pack.price) })}
       </button>
     </section>
   );
@@ -97,23 +94,11 @@ export default function PacksPanel({ s, run }: { s: U.UtState; run: Run }) {
       location.hash.endsWith("/promocao") ? "promocao" : "destaque",
     ),
     [now] = useState(() => Date.now()),
-    [stage, show] = useState<{ title: string; cards: U.UtCard[] }>({
-      title: "",
-      cards: [],
-    }),
     stocked = U.UT_PACK_CATALOG.filter((p) => s.unopenedPacks[p.id]),
     total = stocked.reduce((n, p) => n + (s.unopenedPacks[p.id] ?? 0), 0),
     deal = U.dailyPackDeal(s),
     promo = U.totwPackOdds();
-  function reveal(title: string, r: Opened) {
-    run(r);
-    if (!r.ok) return;
-    show({ title, cards: r.cards });
-    playPackReveal(
-      [...r.cards].sort((a, b) => b.overall - a.overall)[0].rarity,
-    );
-  }
-  const openPack = (p: U.UtPack) => reveal(p.name, U.openStorePack(s, p.id));
+  const openPack = (p: U.UtPack) => run(U.openStorePack(s, p.id), p.name);
   return (
     <>
       <ViewTabs
@@ -145,12 +130,12 @@ export default function PacksPanel({ s, run }: { s: U.UtState; run: Run }) {
         <div className="utv2-featured">
           <section className="utv2-pack" data-pack="TOTW">
             <h2>
-              {U.TOTW_PACK.name}{" "}
+              {td(U.TOTW_PACK.name)}{" "}
               <Tag tone="hot">
                 {td("Até")} <Countdown to={U.totwPackEndsAt(now)} />
               </Tag>
             </h2>
-            <p>{U.TOTW_PACK.description}</p>
+            <p>{td(U.TOTW_PACK.description)}</p>
             <div className="cards utv2-showcase">
               {U.totwTemplates(now).map((t) => (
                 <TemplateCard key={t.templateId} t={t} />
@@ -180,23 +165,23 @@ export default function PacksPanel({ s, run }: { s: U.UtState; run: Run }) {
             <button
               className="action"
               disabled={s.utCoins < U.TOTW_PACK.price}
-              onClick={() => reveal(U.TOTW_PACK.name, U.openTotwPack(s))}
+              onClick={() => run(U.openTotwPack(s), U.TOTW_PACK.name)}
             >
               {s.utCoins < U.TOTW_PACK.price
-                ? `Faltam ${num(U.TOTW_PACK.price - s.utCoins)}`
-                : `Abrir por ${num(U.TOTW_PACK.price)}`}
+                ? i18nT("ut.faltam", { price: formatNumber(U.TOTW_PACK.price - s.utCoins) })
+                : i18nT("ut.abrirPor", { price: formatNumber(U.TOTW_PACK.price) })}
             </button>
           </section>
           <section className="utv2-pack" data-pack={deal.pack.id}>
             <h2>
-              {td("Oferta do dia:")} {deal.pack.name}{" "}
+              {td("Oferta do dia:")} {td(deal.pack.name)}{" "}
               <Tag tone="hot">
                 −{U.DAILY_DEAL_DISCOUNT * 100}{td("%, até")}{" "}
                 <Countdown to={deal.endsAt} />
               </Tag>
             </h2>
             <p>
-              {deal.pack.description} {td("Uma compra por clube, sem gastar o estoque.")}
+              {td(deal.pack.description)} {td("Uma compra por clube, sem gastar o estoque.")}
             </p>
             <div className="cards utv2-showcase">
               {photoFirst(U.packHighlights(deal.pack, 12))
@@ -209,13 +194,13 @@ export default function PacksPanel({ s, run }: { s: U.UtState; run: Run }) {
             <button
               className="action"
               disabled={deal.used || s.utCoins < deal.price}
-              onClick={() => reveal(deal.pack.name, U.openDailyDeal(s))}
+              onClick={() => run(U.openDailyDeal(s), deal.pack.name)}
             >
               {deal.used ? (
-                "Oferta usada hoje"
+                td("Oferta usada hoje")
               ) : (
                 <>
-                  <s>{num(deal.pack.price)}</s> {num(deal.price)} {td("moedas")}
+                  <s>{formatNumber(deal.pack.price)}</s> {formatNumber(deal.price)} {td("moedas")}
                 </>
               )}
             </button>
@@ -245,15 +230,6 @@ export default function PacksPanel({ s, run }: { s: U.UtState; run: Run }) {
             </p>
           </section>
         ))}
-      <RevealStage
-        title={stage.title}
-        cards={stage.cards}
-        onClose={() => show({ title: "", cards: [] })}
-      >
-        <a className="action" href="#ut/elenco">
-          {td("Ver no elenco")}
-        </a>
-      </RevealStage>
     </>
   );
 }

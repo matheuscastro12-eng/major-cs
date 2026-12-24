@@ -1,4 +1,4 @@
-import { useI18n, td, tk } from "../../i18n";
+import { useI18n, td, tk, formatDecimal } from "../../i18n";
 import { Icon } from "../CsIcons";
 import { lazy, Suspense, useState } from "react";
 import { ACTIVE_DUTY_MAPS } from "../../data/maps";
@@ -14,7 +14,9 @@ import {
 } from "../../engine/immersion/stickers";
 import type { StickerTier } from "../../engine/render3d/stickers";
 import Portrait, { Logo } from "../PlayerJerseyPortrait";
+import { calm } from "../motion/tokens";
 import type { PortalLife, PortalWorld } from "./worlds";
+import "./portal.css";
 const Theater = lazy(() => import("./ReplayTheater"));
 
 const FEAT: Record<GraffitiFeat, string> = {
@@ -43,6 +45,7 @@ export default function HallOfFame({
   const { hall, graffiti, stickers } = life.immersion,
     [play, watch] = useState<SavedPlay | null>(null),
     [chapter, turn] = useState<number | null>(null),
+    [held, hold] = useState(false),
     movie = buildFragmovie(hall, world.protagonist),
     scene = chapter === null ? null : movie.chapters[chapter],
     showing = scene?.kind === "LANCE" ? scene.play : play,
@@ -65,12 +68,22 @@ export default function HallOfFame({
         <small>{t("app.hallDaFama")}</small>
         <h1>{td(movie.title)}</h1>
         <p>{t("hall.capitulosSegundos", { count: movie.chapters.length, totalSec: Math.round(movie.totalSec) })}</p>
-        <button className="action" onClick={() => turn(0)}>{t("hall.assistirAoFragmovie")}</button>
+        <button
+          className="action"
+          onClick={() => {
+            hold(false);
+            turn(0);
+          }}
+        >{t("hall.assistirAoFragmovie")}</button>
       </div>
       {scene && scene.kind !== "LANCE" && (
         <Chapter
+          key={chapter}
           scene={scene}
+          place={`${chapter! + 1}/${movie.chapters.length}`}
           world={world}
+          held={held}
+          hold={hold}
           next={next}
           stop={() => turn(null)}
         />
@@ -204,26 +217,40 @@ export default function HallOfFame({
     </>
   );
 }
+/** Passa sozinho no tempo prometido. Quem pediu menos movimento no sistema passa no botão. */
 function Chapter({
   scene,
+  place,
   world,
+  held,
+  hold,
   next,
   stop,
 }: {
   scene: Exclude<FragmovieChapter, { kind: "LANCE" }>;
+  /** "2/6" */
+  place: string;
   world: PortalWorld;
+  held: boolean;
+  hold: (held: boolean) => void;
   next: () => void;
   stop: () => void;
 }) {
-  const { t } = useI18n();
+  const { t } = useI18n(),
+    [auto] = useState(() => !calm());
   return (
-    <div className="decision" role="dialog" aria-label={td(scene.title)}>
+    <div className="decision fragmovie-card" role="dialog" aria-label={td(scene.title)}>
+      {auto && (
+        <span className="fragmovie-time" aria-hidden="true">
+          <span style={{ animationDuration: `${scene.durationSec}s`, animationPlayState: held ? "paused" : "running" }} onAnimationEnd={next} />
+        </span>
+      )}
       <strong>{td(scene.title)}</strong>
       {"text" in scene && <p>{td(scene.text)}</p>}
       {scene.kind === "CAMISAS" &&
         scene.jerseys.map((j) => (
           <p key={j.clubId + j.fromSeason}>
-            <Logo id={j.clubId} clubs={world.clubs} />{" "}{t("hall.mapasDeVitoriasRating", { clubName: j.clubName, maps: j.maps, winPct: Math.round(j.winPct), averageRating: j.averageRating.toFixed(2) })}</p>
+            <Logo id={j.clubId} clubs={world.clubs} />{" "}{t("hall.mapasDeVitoriasRating", { clubName: j.clubName, maps: j.maps, winPct: Math.round(j.winPct), averageRating: formatDecimal(j.averageRating, 2) })}</p>
         ))}
       {scene.kind === "CAPAS" &&
         scene.covers.map((c) => (
@@ -232,8 +259,10 @@ function Chapter({
           </p>
         ))}
       <div className="flex">
-        <button className="action" onClick={next}>{t("hall.continuar")}</button>
+        <button className="action" autoFocus onClick={next}>{auto ? t("tactics.proximo") : t("hall.continuar")}</button>
+        {auto && <button onClick={() => hold(!held)}>{held ? t("live.retomar") : t("live.pausar")}</button>}
         <button onClick={stop}>{t("live.sair")}</button>
+        <small>{place}</small>
       </div>
     </div>
   );

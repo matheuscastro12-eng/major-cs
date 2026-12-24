@@ -1,6 +1,7 @@
 // Cria da Base: um jogador de 70 a 75 sobe até 90+ jogando online ou na Arena. O servidor roda estas mesmas contas e
 // guarda o nível de cada trilha: carta evoluída sem registro na conta joga como a carta original.
 import type { UtCard, UtResult, UtState } from './types.ts';
+import { decimalText } from '../career.ts';
 import { createUtCard, evolvedTemplateId, getUtTemplate, isEvolvable, parseEvolved } from './cards.ts';
 
 export interface EvolutionProgress {
@@ -98,7 +99,7 @@ export function mergeEvolutions(local: UtEvolutions | undefined, server: UtEvolu
 export function evolutionChallenges(track: EvolutionTrack): { label: string; current: number; target: number }[] {
   if (track.level >= MAX_EVOLUTION_LEVEL) return [];
   const labels: Record<keyof EvolutionProgress, string> = {
-    matches: 'Partidas online', wins: 'Vitórias', kills: 'Abates', clutches: 'Clutches', goodRatings: `Partidas com rating ${GOOD_RATING.toFixed(2)}+`,
+    matches: 'Partidas online', wins: 'Vitórias', kills: 'Abates', clutches: 'Clutches', goodRatings: `Partidas com rating ${decimalText(GOOD_RATING)}+`,
   };
   const stage = EVOLUTION_STAGES[track.level];
   return KEYS.filter((k) => stage[k]).map((k) => ({ label: labels[k], current: Math.min(track.progress[k], stage[k]), target: stage[k] }));
