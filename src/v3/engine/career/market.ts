@@ -115,7 +115,7 @@ export function signFreeAgent(state: FmCareerState, freeAgentId: string, salaryK
   const next = addToRoster({ ...state, freeAgents: state.freeAgents.filter((p) => p.id !== player.id) }, signed);
   return pushNews(
     syncFinances(shiftChemistry(recordNegotiation(next, player, free, reply('ACEITA', null, `${player.nick} é nosso, sem taxa.`)), -2)),
-    { category: 'Mercado', title: `${player.nick} assina com ${club.name}`, body: `${player.role}, ${player.age} anos, chega livre por ${months} meses.` },
+    { category: 'Mercado', title: `${player.nick} assina com ${club.name}`, body: `Chega livre. Vínculo de ${months} meses, ${formatMoneyK(salaryK)} por mês.` },
   );
 }
 
@@ -192,8 +192,8 @@ export function submitTransferBid(
   next = book(next, `${verb}: ${player.nick} (${seller.name})`, -offer.cashK, 'TRANSFERENCIA');
   return pushNews(shiftChemistry(next, -4), {
     category: 'Mercado',
-    title: `${player.nick} é do ${user.name}`,
-    body: `${verb} fechado com ${seller.name}${offer.cashK ? ` por ${formatMoneyK(offer.cashK)}` : ''}${swap ? `, com ${swap.nick} no negócio` : ''}.`,
+    title: `OFICIAL: ${player.nick} é de ${user.name}`,
+    body: `${offer.cashK ? `${formatMoneyK(offer.cashK)} à vista.` : 'Nada à vista.'}${swap ? ` ${swap.nick} foi na troca.` : ''}`,
   });
 }
 
