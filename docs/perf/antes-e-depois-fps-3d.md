@@ -10,19 +10,32 @@ Mesmas condições de `diagnostico-fps-3d.md`: Chrome headless, SwiftShader (**s
 | Inferno, leve | 10,9 s | 3,6 s | **−67%** |
 | Dust2, alto | 11,1 e 12,9 s | 9,4 s | redução que não dá para separar do ruído |
 
+## O leve contra o alto nos outros mapas (depois)
+
+| Mapa | Alto | Leve |
+|---|---:|---:|
+| Train | 18,5 s | 3,5 s |
+| Nuke | 4,6 s | 1,7 s |
+| Mirage | 10,9 s | 3,8 s |
+| Ancient | 8,6 s | 3,8 s |
+| Anubis | 10,0 s | 3,5 s |
+| Dust2 sem a luz assada | 10,1 s | 3,4 s |
+
+Uma rodada cada. Todos os shaders compilaram, conferido com `BENCH_QUERY="&check=1"`.
+
 ## Partida inteira, gráfico automático (Dust2, 1280x720, 15 s)
 
 Antes esta máquina sem vídeo abria no alto; agora abre no leve.
 
 | | Antes (4 rodadas) | Depois (3 rodadas) |
 |---|---:|---:|
-| Quadros por segundo | 0,2 a 0,9 | 1,6 a 1,7 |
-| Quadro, mediana | 1,3 a 1,9 s | 0,5 a 0,65 s |
-| Quadro, p95 | 6,0 a 11,5 s | 0,83 a 0,87 s |
-| Quadro, p99 | 6,0 a 11,5 s | 0,85 a 0,93 s |
-| Tempo até a cena | 22 a 28 s | 15 a 18 s |
+| Quadros por segundo | 0,2 a 0,9 | 1,3 a 1,6 |
+| Quadro, mediana | 1,3 a 1,9 s | 0,53 a 0,6 s |
+| Quadro, p95 | 6,0 a 11,5 s | 0,85 a 1,5 s |
+| Quadro, p99 | 6,0 a 11,5 s | 0,93 a 1,5 s |
+| Tempo até a cena | 22 a 28 s | 15 a 16 s |
 
-Com 4 a 25 quadros por rodada, p95 e p99 são quase o pior quadro. Duas das três rodadas de "depois" são de antes do último ajuste, que não mexe no leve além de 2% dos triângulos.
+Com 4 a 25 quadros por rodada, p95 e p99 são quase o pior quadro. Quando a placa se diz boa e não aguenta (nome trocado de propósito), a cena é montada duas vezes: 48 s até abrir, contra 15 s.
 
 ## JavaScript (placa anulada)
 

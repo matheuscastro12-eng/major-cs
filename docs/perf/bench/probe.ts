@@ -23,6 +23,19 @@ const wrap = (name: string, before: (args: number[]) => void, skip = false) => {
     return skip ? undefined : real.apply(this, args);
   };
 };
+// ?check=1: em produção o jogo não lê o resultado da compilação, e shader quebrado só some da tela. Aqui ele vira aviso.
+if (query.get('check')) {
+  const link = proto.linkProgram;
+  proto.linkProgram = function (this: WebGL2RenderingContext, ...args: never[]) {
+    link.apply(this, args);
+    if (!this.getProgramParameter(args[0], this.LINK_STATUS)) console.error('Shader quebrado:', this.getProgramInfoLog(args[0]), ...(this.getAttachedShaders(args[0]) ?? []).map((s) => this.getShaderInfoLog(s)));
+  };
+}
+// ?gi=off: sem a luz assada, a cena usa a malha e a luz de reserva.
+if (query.get('gi') === 'off') {
+  const real = window.fetch.bind(window);
+  window.fetch = (input, init) => (/_gi\./.test(String(input)) ? Promise.resolve(new Response(null, { status: 404 })) : real(input, init));
+}
 // ?renderer=<nome>: finge outra placa, para ver o automático escolher.
 const alias = query.get('renderer');
 if (alias) {

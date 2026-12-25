@@ -1,7 +1,7 @@
 // Mede a cena 3D no Chrome headless pelo DevTools Protocol. Uso:
 //   npx vite build -c docs/perf/bench/vite.config.ts            (BENCH_OUT=/tmp/perf3d/antes)
 //   node docs/perf/bench/run.mjs <pasta do build> <saida.json> [casos, separados por vírgula]
-// BENCH_PARTS="tudo,sem luzes apagadas" limita o caso mundo; BENCH_SHOT=<pasta> guarda a tela; BENCH_LOG=1 conta o andamento.
+// BENCH_PARTS="tudo,sem luzes apagadas" limita o caso mundo; BENCH_SHOT=<pasta> guarda a tela; BENCH_QUERY="&map=de_nuke&check=1" soma à página (map, check, gi=off); BENCH_LOG=1 conta o andamento.
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { createReadStream, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -157,7 +157,7 @@ for (const [name, c] of Object.entries(CASES)) {
     await send('Emulation.setDeviceMetricsOverride', { ...(c.size ?? SIZE), deviceScaleFactor: 1, mobile: false });
     if (c.throttle) await send('Emulation.setCPUThrottlingRate', { rate: c.throttle });
     if (c.load) { await send('Profiler.enable'); await send('Profiler.setSamplingInterval', { interval: 500 }); await send('Profiler.start'); }
-    await send('Page.navigate', { url: `http://127.0.0.1:${PORT}/?${c.q}` });
+    await send('Page.navigate', { url: `http://127.0.0.1:${PORT}/?${c.q}${process.env.BENCH_QUERY ?? ''}` });
     const began = Date.now();
     while (!(await run('window.__probe?.marks.ready ?? 0'))) {
       if (Date.now() - began > (c.wait ?? 100_000)) throw new Error('A cena não ficou pronta: ' + errors.join(' | '));
