@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fellLately, flatten, noteFall, noteHeavy, readScreen, saveScreen, sceneQuality, screenOf } from "./viewPrefs";
+import { fellLately, flatten, lighterUntold, noteFall, noteHeavy, noteTold, readScreen, saveScreen, sceneQuality, screenOf } from "./viewPrefs";
 
 const shelf = () => {
   const disk = new Map<string, string>();
@@ -49,9 +49,26 @@ describe("depois de uma queda de vídeo", () => {
     noteHeavy();
     expect([fellLately(), sceneQuality()]).toEqual([false, "low"]);
   });
+  it("a pessoa é avisada uma vez por queda, e não em cada partida dos três dias", () => {
+    day(12);
+    // Caiu já no leve: nada mudou de gráfico, não há o que contar.
+    noteFall();
+    expect(lighterUntold()).toBe(false);
+    noteHeavy();
+    expect(lighterUntold()).toBe(true);
+    noteTold();
+    expect([lighterUntold(), sceneQuality()]).toEqual([false, "low"]);
+    day(13);
+    expect(lighterUntold()).toBe(false);
+    noteHeavy();
+    expect(lighterUntold()).toBe(true);
+    // Só voltou a jogar quando o automático já abria no alto de novo.
+    day(17);
+    expect(lighterUntold()).toBe(false);
+  });
   it("sem armazenamento, o cuidado vale enquanto a página está aberta", () => {
     vi.stubGlobal("localStorage", undefined);
-    day(10);
+    day(30);
     expect(fellLately()).toBe(false);
     noteFall();
     expect(fellLately()).toBe(true);

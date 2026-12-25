@@ -48,9 +48,9 @@ import { loadStagedMeta } from "../engine/cs/stage";
 import { advanceAhead, AHEAD_STEP } from "../engine/lookAhead";
 import { BUILD } from "../build";
 import { openReport } from "./report/trouble";
-import SceneNote from "./SceneNote";
+import SceneNote, { LightNote } from "./SceneNote";
 import { useScene3d } from "./useScene3d";
-import { useFlatAsked } from "./useMatchLoad";
+import { useFlatAsked, useMatchOpen } from "./useMatchLoad";
 import { noteHeavy, readEncore, readGraphics, readReel, saveEncore, saveGraphics, saveReel, saveScreen, sceneQuality, screenOf } from "./viewPrefs";
 import type { Graphics, MatchScreen } from "./viewPrefs";
 import type { ClubBadge } from "../engine/render3d/clubKit";
@@ -235,7 +235,8 @@ export default function Live({
     [passed, pass] = useState<{ round: number; mine: number; theirs: number } | null>(null),
     [broken, breakPhoto] = useState<string[]>([]);
   // Cansou de esperar pelo 3D na tela de carregamento: esta partida segue no minimapa.
-  const flatAsked = useFlatAsked(),
+  const open = useMatchOpen(),
+    flatAsked = useFlatAsked(),
     [flattened, heed] = useState(false);
   if (flatAsked && !flattened) {
     heed(true);
@@ -982,6 +983,7 @@ export default function Live({
           </p>
         )}
         {screen === "3D" && stage3d.phase !== "ON" && <SceneNote phase={stage3d.phase} retry={() => pickScreen("3D")} />}
+        {open && !entering && !flat && drawing && stage3d.quality === "low" && graphics !== "LIGHT" && <LightNote />}
         {drowning && (
           <p className="gotv-notice" role="status">
             {t("live.scene.slow")}
@@ -1134,7 +1136,7 @@ export default function Live({
           />
         )}
         <Frozen
-          deps={[t, !online, m.paused, reel, encores, m.speed, view, flat, screen, graphics, !!fast, m.finished, coachKey, xray, onAir, !replay, star.nick, viewLabel, (m.replayBuffer?.length ?? 0) > 1, clip, paintJob?.id, paintJob?.title, !life, painted, recording, muted, volume, chatOn, voice, audio.isCasterVoiceAvailable(), timeouts, E.timeoutsOf(m)]}
+          deps={[t, !online, m.paused, reel, encores, m.speed, view, flat, screen, graphics, !!fast, m.finished, coachKey, xray, onAir, !replay, star.nick, viewLabel, (m.replayBuffer?.length ?? 0) > 1, clip, paintJob?.id, paintJob?.title, !life, painted, recording, muted, volume, chatOn, voice, audio.isCasterVoiceAvailable(), timeouts, E.timeoutsOf(m), stage3d.quality]}
           render={() => (
         <div
           className="gotv-bar"
@@ -1296,7 +1298,11 @@ export default function Live({
                 <>
                   <h3>{t("live.graphics")}</h3>
                   {GRAPHICS.map(([k, label]) => (
-                    <button key={k} aria-pressed={graphics === k} onClick={() => act.current.graphicsTo(k)}>{t(label)}</button>
+                    <button key={k} aria-pressed={graphics === k} onClick={() => act.current.graphicsTo(k)}>
+                      {t(label)}
+                      {/* O automático não diz em qual está, e quem escolheu o alto pode ter caído para o leve. */}
+                      {graphics === k && !flat && k !== "LIGHT" && (k === "AUTO" || stage3d.quality === "low") && <small>{t(stage3d.quality === "high" ? "live.graphics.nowHigh" : "live.graphics.nowLight")}</small>}
+                    </button>
                   ))}
                 </>
               )}

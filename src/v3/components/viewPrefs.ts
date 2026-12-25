@@ -13,6 +13,7 @@ const TAB_KEY = "rtm-v3-match-tab";
 const ENCORE_KEY = "rtm-v3-live-replay";
 const FELL_KEY = "rtm-v3-live-fell";
 const HEAVY_KEY = "rtm-v3-live-heavy";
+const TOLD_KEY = "rtm-v3-live-told";
 /** Fica só na aba: a partida que abre pelo minimapa a pedido, sem mudar a preferência. */
 const FLAT_KEY = "rtm-v3-live-flat";
 /** Por este tempo depois de uma queda, ou de a placa pesar, o automático abre leve. */
@@ -62,13 +63,17 @@ export const saveGraphics = (graphics: Graphics) => write(GRAPHICS_KEY, graphics
 /** As marcas desta visita: valem também sem armazenamento. */
 const marks: Record<string, number> = {};
 const mark = (key: string) => write(key, String((marks[key] = Date.now())));
-const lately = (key: string) => Date.now() - Math.max(marks[key] ?? 0, Number(read(key) ?? 0)) < CAREFUL_MS;
+const last = (key: string) => Math.max(marks[key] ?? 0, Number(read(key) ?? 0));
+const lately = (key: string) => Date.now() - last(key) < CAREFUL_MS;
 /** A placa largou a cena. */
 export const noteFall = () => mark(FELL_KEY);
 /** A placa não deu conta do gráfico alto. */
 export const noteHeavy = () => mark(HEAVY_KEY);
 /** A placa largou a cena há pouco: a próxima monta os materiais um grupo por vez. */
 export const fellLately = () => lately(FELL_KEY);
+/** A placa não deu conta do alto, e a pessoa ainda não leu que a partida abriu no leve por isso. */
+export const lighterUntold = () => lately(HEAVY_KEY) && last(HEAVY_KEY) > last(TOLD_KEY);
+export const noteTold = () => mark(TOLD_KEY);
 /** O gráfico da próxima cena. */
 export function sceneQuality(): Quality {
   const graphics = readGraphics();
