@@ -2,6 +2,8 @@
 // ao outro: em 20 partidas de cada mapa era uma morte a cada dez rounds, quase sempre entre os lugares de `between`. Pelas outras
 // linhas por fora do mapa ninguém morreu, e fechar todas pediria cinco vezes mais parede.
 //
+// `PANES` são os panos finos que só fecham fresta à vista de quem joga, sem tiro nenhum passando por ela.
+//
 // Tudo em metros da engine, e a sala fica à esquerda de quem segue os pontos. Cada parede fica na boca do rombo e vai de uma
 // vizinha à outra, para parecer do mesmo prédio, e só corta linha que sai do mapa. Quem põe na malha é close-walls3d.ts.
 import type { MapId } from '../../src/v3/types.ts';
@@ -43,4 +45,9 @@ export const PLACED: Partial<Record<MapId, Placed>> = {
     ],
     between: ['Apartments|Banana', 'Arch|Banana', 'Arch|Middle', 'BackAlley|Banana', 'Banana|Library', 'Banana|Middle', 'Banana|SecondMid', 'Banana|TopofMid'],
   },
+};
+
+export const PANES: Partial<Record<MapId, Wall[]>> = {
+  // Bomb A: entre o alto da parede solta ao lado da casa e a viga por cima dela.
+  de_ancient: [{ ...wall(12.15, 12.65, [-20.38, -35.4], [-20.38, -38.9]), thick: 0.05 }],
 };
