@@ -5,6 +5,7 @@ import { td, tk, useI18n } from "../../i18n";
 import type { TranslationKey } from "../../i18n";
 import { RoleBadgeIcon } from "../CsIcons";
 import Portrait from "../PlayerJerseyPortrait";
+import { StayWord } from "./arrival/Remembered";
 import { blockText } from "./deal/dealText";
 import { sit } from "./deal/sit";
 import { LaterButton } from "./Desk";
@@ -123,6 +124,7 @@ export default function PlayerFile({ s, set, id }: Props & { id: string }) {
           <p>{t("roster.quimicaDoQuinteto100Como", { chemistry: Math.round(s.chemistry), value: p.isStarter ? t("roster.titularMin") : t("roster.reservaMin"), role: td(ROLE[p.role]), value2: partner ? (" " + t("roster.quimicaMoral4ParaQuemEntra", { value: p.isStarter ? t("roster.saiEntra", { nick: p.nick, nick2: partner.nick }) : t("roster.entraSai", { nick: p.nick, nick2: partner.nick }), chemistry: Math.round(s.chemistry), chemistry2: Math.round(swap.chemistry) })) : (" " + t("roster.semReservaParaEntrar")) })}</p>
           <h3>{t("roster.contrato")}</h3>
           <p>{t("roster.kPorMesMesesRestantesMulta", { salaryK: moneyK(p.salaryK), contractMonths: p.contractMonths, buyoutK: moneyK(p.buyoutK), loan: p.loan && (" " + t("roster.emprestadoSemanasParaDevolver", { weeksLeft: p.loan.weeksLeft })) })}</p>
+          <StayWord s={s} id={p.id} />
           {arrival && <SinceArrival arrival={arrival} />}
         </>
       )}

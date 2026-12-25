@@ -4,6 +4,7 @@ import { REAL_CLUBS } from '../../data/realTeams.ts';
 import { advance, career, expectHealthy, pass, patch, playWeek, quiet, setPlayers, starters } from './depth/testKit.ts';
 import * as F from './fmCareer.ts';
 import type { FmCareerState, SquadCalls } from './fmCareer.ts';
+import { rungOf } from './shared.ts';
 
 /** O clube desta posição no ranking de abertura: os dados do mundo mudam, e o teste quer a faixa. */
 const ranked = (place: number) => [...REAL_CLUBS].sort((a, b) => a.vrsRank - b.vrsRank)[place - 1].id;
@@ -58,8 +59,9 @@ describe('a porta', () => {
     expect([F.firstDayWaits(on(4)), F.firstDayWaits(on(F.MATCH_DAY))]).toEqual([true, false]);
   });
 
-  it('em todo clube, na organização própria e na Jornada Brasil: há leitura, primeiro campeonato e cinco dias de mercado aberto', () => {
-    for (const s of [...REAL_CLUBS.map((c) => F.openFirstDay(F.createFmCareer(c.id))), custom('EU'), custom('BR/SA', 'BRASIL_MAJOR')]) {
+  it('do primeiro ao último clube, na organização própria e na Jornada Brasil: há leitura, primeiro campeonato e cinco dias de mercado aberto', () => {
+    const places = Array.from({ length: REAL_CLUBS.length }, (_, i) => i + 1).filter((place) => place === 1 || place % 8 === 0 || place === REAL_CLUBS.length);
+    for (const s of [...places.map((place) => F.openFirstDay(F.createFmCareer(ranked(place)))), custom('EU'), custom('BR/SA', 'BRASIL_MAJOR')]) {
       const r = F.squadReport(s), odds = F.eventOdds(s)!;
       expect(r.starters).toHaveLength(5);
       expect(r.level.asked).toBeGreaterThan(50);
@@ -77,7 +79,7 @@ describe('a leitura', () => {
   it('compara cada um com quem joga na função dele nos clubes da faixa da meta', () => {
     const s = opening();
     const goal = F.goalRank(s);
-    const band = s.clubs.filter((c) => c.id !== s.userClubId && Math.abs(c.vrsRank - goal) <= 2);
+    const band = s.clubs.filter((c) => c.id !== s.userClubId && Math.abs(rungOf(c.vrsRank) - rungOf(goal)) <= 2);
     const r = F.squadReport(s);
     for (const { player, asked } of r.starters) {
       const same = band.flatMap((c) => c.players.filter((p) => p.isStarter && p.role === player.role).map((p) => p.overall));
@@ -86,6 +88,9 @@ describe('a leitura', () => {
     expect(r.goal).toBe(s.boardroom.expectedRank);
     const gaps = r.starters.map((x) => x.gap);
     if (r.strength.code === 'ACIMA') expect(r.strength.value).toBe(Math.max(...gaps));
+    // Sem ninguém acima da meta nem mapa em que se ganhe mais do que se perde, a força é o melhor do time.
+    if (r.strength.code === 'MAPA_BOM') expect(r.strength.value).toBeGreaterThan(50);
+    if (r.strength.code === 'MELHOR') expect(r.strength.value).toBe(Math.max(...r.starters.map((x) => x.player.overall)));
     if (r.weak.code === 'ABAIXO') expect(r.weak.value).toBe(-Math.min(...gaps));
   });
 

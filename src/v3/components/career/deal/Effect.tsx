@@ -3,7 +3,7 @@ import { td, useI18n } from "../../../i18n";
 import * as F from "../../../engine/career/fmCareer";
 import type { RealPlayer } from "../../../data/realTeams";
 import { signed } from "../fmText";
-import { moneyK } from "../fmWeek";
+import { moneyK, weekOf } from "../fmWeek";
 import { ROLE } from "../roles";
 import { ppText, toneOf } from "./dealText";
 import "./deal.css";
@@ -17,6 +17,14 @@ export function Effect({ label, value, note, tone }: { label: string; value: Rea
       {note && <small>{note}</small>}
     </li>
   );
+}
+
+/** Quem ouviu "fica" perde o lugar ou o clube: o que quebrar a palavra custa. */
+export function WordEffects({ words }: { words: F.StayToll[] }) {
+  const { t } = useI18n();
+  return words.map((w) => (
+    <Effect key={w.nick} label={t("chegada.suaPalavra")} value={t("chegada.quebrada")} tone="down" note={t("chegada.quebra", { nick: w.nick, week: weekOf(w.until), morale: signed(w.morale), chemistry: signed(w.chemistry) })} />
+  ));
 }
 
 /** O que muda se a venda sair por este preço: caixa, campo, folha e quem sente. laterK é o que vem depois, em parcelas. */
@@ -45,6 +53,7 @@ export function SaleEffects({ s, player, cashK, laterK = 0 }: { s: F.FmCareerSta
         </>}
       />
       <Effect label={t("mesa.close.payroll")} value={`${moneyK(monthlyPayrollK)} → ${moneyK(monthlyPayrollK - impact.salaryK)}`} />
+      {impact.word && <WordEffects words={[impact.word]} />}
       {impact.chemistry !== 0 && (
         <Effect label={t("career.quimica")} value={signed(impact.chemistry)} tone={toneOf(impact.chemistry)} note={impact.idol && t("mesa.sale.idol", { nick: player.nick })} />
       )}

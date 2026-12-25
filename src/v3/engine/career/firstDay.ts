@@ -20,7 +20,7 @@ import type { FirstDay, SquadCall } from './depth/types.ts';
 import { saleValueK } from './depth/valuation.ts';
 import { getMarketWindow } from './depth/window.ts';
 import { absDay, addNote, getDiary, MATCH_DAY } from './diary.ts';
-import { absWeek, benchOf, getUserClub, mean, pushNews, shiftBoard, shiftChemistry, startersOf, updateUserPlayers } from './shared.ts';
+import { absWeek, benchOf, getUserClub, mean, pushNews, rungOf, shiftBoard, shiftChemistry, startersOf, updateUserPlayers } from './shared.ts';
 import type { FmCareerState } from './types.ts';
 
 // ─── Entrada ─────────────────────────────────────────────────────────────────
@@ -38,12 +38,12 @@ export const skipFirstDay = (state: FmCareerState): FmCareerState =>
 
 // ─── A leitura ───────────────────────────────────────────────────────────────
 
-/** Clubes a até duas posições da meta: são eles que dizem o nível que ela pede. */
+/** Clubes a até dois degraus da meta: são eles que dizem o nível que ela pede. */
 const BAND = 2;
 /** A posição que a diretoria pede para o ano. */
 export const goalRank = (state: FmCareerState): number => Math.max(1, state.boardroom.expectedRank);
 const goalLineup = (state: FmCareerState): RealPlayer[] =>
-  state.clubs.filter((c) => c.id !== state.userClubId && Math.abs(c.vrsRank - goalRank(state)) <= BAND).flatMap(startersOf);
+  state.clubs.filter((c) => c.id !== state.userClubId && Math.abs(rungOf(c.vrsRank) - rungOf(goalRank(state))) <= BAND).flatMap(startersOf);
 
 export interface SquadRead {
   player: RealPlayer;
@@ -65,11 +65,11 @@ export function readPlayer(state: FmCareerState, player: RealPlayer): SquadRead 
   return { player, asked, gap: player.overall - asked, growth: Math.max(0, player.potential - player.overall), best };
 }
 
-export type FindingCode = 'ACIMA' | 'MAPA_BOM' | 'ABAIXO' | 'MAPA_RUIM' | 'VAGA' | 'CONTRATO' | 'IDADE';
+export type FindingCode = 'ACIMA' | 'MAPA_BOM' | 'MELHOR' | 'ABAIXO' | 'MAPA_RUIM' | 'VAGA' | 'CONTRATO' | 'IDADE';
 export interface Finding { code: FindingCode; player: RealPlayer | null; role: PlayerRole | null; mapId: MapId | null; value: number }
 
 /** Contrato que acaba dentro da temporada, e a idade em que o nível começa a cair. */
-const SHORT_CONTRACT = 6;
+export const SHORT_CONTRACT = 6;
 const VETERAN = 31;
 
 export interface SquadReport {
@@ -93,12 +93,14 @@ export function squadReport(state: FmCareerState): SquadReport {
   const finding = (code: FindingCode, value: number, read?: SquadRead, more: Partial<Finding> = {}): Finding =>
     ({ code, value, player: read?.player ?? null, role: read?.player.role ?? null, mapId: null, ...more });
   const by = (rank: (r: SquadRead) => number) => starters.reduce((a, b) => (rank(b) < rank(a) ? b : a));
-  const top = by((r) => -r.gap), low = by((r) => r.gap), short = by((r) => (r.player.loan ? 99 : r.player.contractMonths)), old = by((r) => -r.player.age);
+  const top = by((r) => -r.gap), best = by((r) => -r.player.overall), low = by((r) => r.gap), short = by((r) => (r.player.loan ? 99 : r.player.contractMonths)), old = by((r) => -r.player.age);
   const open = PLAYER_ROLES.find((role) => !starters.some((r) => r.player.role === role));
   return {
     goal: goalRank(state), starters, bench,
     level: { ours: mean(starters.map((r) => r.player.overall)), asked: mean(goalLineup(state).map((p) => p.overall)) },
-    strength: top.gap >= 1 ? finding('ACIMA', top.gap, top) : finding('MAPA_BOM', user.mapWinrates[maps[0]], undefined, { mapId: maps[0] }),
+    // Mapa em que se perde mais do que se ganha não é força de ninguém.
+    strength: top.gap >= 1 ? finding('ACIMA', top.gap, top) : user.mapWinrates[maps[0]] > 50 ? finding('MAPA_BOM', user.mapWinrates[maps[0]], undefined, { mapId: maps[0] })
+      : finding('MELHOR', best.player.overall, best),
     weak: low.gap <= -1 ? finding('ABAIXO', -low.gap, low) : finding('MAPA_RUIM', user.mapWinrates[maps.at(-1)!], undefined, { mapId: maps.at(-1)! }),
     risk: open ? finding('VAGA', 0, undefined, { role: open }) : short.player.contractMonths > SHORT_CONTRACT && old.player.age >= VETERAN
       ? finding('IDADE', old.player.age, old) : finding('CONTRATO', short.player.contractMonths, short),

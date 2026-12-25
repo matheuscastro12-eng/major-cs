@@ -5,6 +5,7 @@ import * as F from "../engine/career/fmCareer";
 import type { RealPlayer } from "../data/realTeams";
 import { STICKER_SLOTS } from "../engine/immersion/stickers";
 import { RoleBadgeIcon } from "./CsIcons";
+import { ReviewSquad } from "./career/arrival/Remembered";
 import { FormMark } from "./career/FormMark";
 import { fmHref, goTo } from "./career/fmRoutes";
 import { deskLine, monthsText } from "./career/fmText";
@@ -227,6 +228,7 @@ export default function RosterScreen({ s, set }: { s: F.FmCareerState; set: (s: 
             {club.players.length}/{F.MAX_ROSTER}
             {full && (" " + t("roster.libereUmaVaga2"))}
           </span>
+          <ReviewSquad s={s} />
           <a href="#carreira/mercado">{t("career.mercado")}</a>
           <a href="#carreira/tatica">{t("roster.prancheta")}</a>
         </div>
