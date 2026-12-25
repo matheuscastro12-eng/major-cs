@@ -45,7 +45,7 @@ import { CROUCH_DROP_M, RUN_SPEED, SquadMotion, WALK_SPEED } from './playerMotio
 import { EYE_HEIGHT_M, PlayerModels } from './players3d.ts';
 import type { MatchClubs } from './clubKit.ts';
 import { giFits } from './gi.ts';
-import { noteFps } from './device.ts';
+import { frailGpu, noteFps, readGpu } from './device.ts';
 import { PostPipeline } from './post.ts';
 import { loadStep, photosArrived } from '../matchLoad.ts';
 import { inSpotlight, rateAt, roundSeconds } from '../climax.ts';
@@ -105,6 +105,8 @@ export interface SceneProps {
   onDirectorChange?: (snapshot: DirectorSnapshot) => void;
   /** Uma vez por cena: a máquina não acompanha nem com a resolução no chão. */
   onDrowning?: () => void;
+  /** Medido atrás da tela de carregamento: a placa não dá conta desta qualidade. Quem recebe monta outra cena; esta para aqui. */
+  onHeavy?: () => void;
 }
 
 /** Um jogador no radar, 0..1 da imagem do mapa. `dx`/`dy` é a direção do olhar. */
@@ -318,9 +320,9 @@ export async function createMatchScene(
   const lit = (part: number) => loadStep('light', part);
   const canvas = document.createElement('canvas');
   // Em qualidade alta a cena é alisada no alvo dela (post.ts): multiamostrar o canvas também só gasta banda.
-  const antialias = quality === 'low';
+  const direct = quality === 'low', antialias = direct && !frailGpu(readGpu());
   // O three r188 só roda em WebGL2: pedir o contexto antes evita uma exceção genérica lá dentro.
-  const context = canvas.getContext('webgl2', { antialias, alpha: false, stencil: antialias, powerPreference: 'high-performance' });
+  const context = canvas.getContext('webgl2', { antialias, alpha: false, stencil: direct, powerPreference: 'high-performance' });
   if (!context) throw new WebGL2Unavailable('WebGL2 indisponível');
   const gl: WebGL2RenderingContext = context;
   const renderer = new THREE.WebGLRenderer({ canvas, context, antialias });
@@ -2084,7 +2086,7 @@ export async function createMatchScene(
     await rehearsal.settled();
     if (disposed) return;
     // Três quadros inteiros ainda atrás da tela: no primeiro estreiam a sombra do mapa e o canvas, os outros dizem o que a placa aguenta.
-    let cost = Infinity;
+    let cost = Infinity, seen = !document.hidden;
     for (let n = 0; n < 3; n++) {
       await rehearsal.still();
       if (disposed) return;
@@ -2094,11 +2096,14 @@ export async function createMatchScene(
       rehearsing = true;
       const { ms } = await rehearsal.drain();
       if (n) cost = Math.min(cost, ms);
+      seen &&= !document.hidden;
       await pace(true);
       if (disposed) return;
     }
+    governor.start(cost, seen);
+    const { onHeavy } = getProps();
+    if (governor.heavy && onHeavy) return onHeavy();
     rehearsing = false;
-    governor.start(cost);
     if (governor.scale < 1) {
       resizeDue = true;
       await rehearsal.settled();

@@ -12,9 +12,10 @@ const GRAPHICS_KEY = "rtm-v3-live-graphics";
 const TAB_KEY = "rtm-v3-match-tab";
 const ENCORE_KEY = "rtm-v3-live-replay";
 const FELL_KEY = "rtm-v3-live-fell";
+const HEAVY_KEY = "rtm-v3-live-heavy";
 /** Fica só na aba: a partida que abre pelo minimapa a pedido, sem mudar a preferência. */
 const FLAT_KEY = "rtm-v3-live-flat";
-/** Por este tempo depois de uma queda, a cena abre com cuidado. */
+/** Por este tempo depois de uma queda, ou de a placa pesar, o automático abre leve. */
 const CAREFUL_MS = 3 * 86_400_000;
 
 type Shelf = "localStorage" | "sessionStorage";
@@ -58,18 +59,19 @@ export const readGraphics = (): Graphics => {
   return saved === "HIGH" || saved === "LIGHT" ? saved : "AUTO";
 };
 export const saveGraphics = (graphics: Graphics) => write(GRAPHICS_KEY, graphics);
-/** A última queda desta visita: vale também sem armazenamento. */
-let fell = 0;
+/** As marcas desta visita: valem também sem armazenamento. */
+const marks: Record<string, number> = {};
+const mark = (key: string) => write(key, String((marks[key] = Date.now())));
+const lately = (key: string) => Date.now() - Math.max(marks[key] ?? 0, Number(read(key) ?? 0)) < CAREFUL_MS;
 /** A placa largou a cena. */
-export const noteFall = () => {
-  fell = Date.now();
-  write(FELL_KEY, String(fell));
-};
-/** A placa largou a cena há pouco: a próxima abre leve e monta os materiais um grupo por vez. */
-export const fellLately = () => Date.now() - Math.max(fell, Number(read(FELL_KEY) ?? 0)) < CAREFUL_MS;
+export const noteFall = () => mark(FELL_KEY);
+/** A placa não deu conta do gráfico alto. */
+export const noteHeavy = () => mark(HEAVY_KEY);
+/** A placa largou a cena há pouco: a próxima monta os materiais um grupo por vez. */
+export const fellLately = () => lately(FELL_KEY);
 /** O gráfico da próxima cena. */
 export function sceneQuality(): Quality {
   const graphics = readGraphics();
   if (graphics !== "AUTO") return graphics === "HIGH" ? "high" : "low";
-  return fellLately() ? "low" : deviceQuality();
+  return fellLately() || lately(HEAVY_KEY) ? "low" : deviceQuality();
 }

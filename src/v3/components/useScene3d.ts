@@ -3,7 +3,7 @@ import { useEffect, useReducer } from "react";
 import { readGpu } from "../engine/render3d/device";
 import type { Quality } from "../engine/render3d/environment";
 import { noteTrouble } from "./report/trouble";
-import { noteFall, sceneQuality } from "./viewPrefs";
+import { noteFall, noteHeavy, sceneQuality } from "./viewPrefs";
 
 export type ScenePhase =
   /** Desenhando, ou abrindo atrás da tela de carregamento. */
@@ -23,6 +23,8 @@ export interface SceneState {
 export type SceneEvent =
   /** A placa largou a cena. `opening` = ainda atrás da tela de carregamento, que continua na frente. */
   | { kind: "FELL"; opening: boolean }
+  /** Medida antes de aparecer, a placa não dá conta do gráfico alto. */
+  | { kind: "HEAVY" }
   | { kind: "REFUSED" }
   | { kind: "ALLOWED" }
   | { kind: "GAVE_UP" }
@@ -39,6 +41,8 @@ export function nextScene(s: SceneState, e: SceneEvent): SceneState {
     case "FELL":
       // Caiu até no leve: insistir só repete a queda.
       return s.quality === "high" ? { phase: e.opening ? "ON" : "BACK", quality: "low", build } : { ...s, phase: "OFF" };
+    case "HEAVY":
+      return s.quality === "high" ? { ...s, quality: "low", build } : s;
     case "REFUSED":
       return { ...s, phase: s.build < MAX_BUILDS ? "WAIT" : "OFF" };
     case "ALLOWED":
@@ -78,6 +82,7 @@ export function useScene3d(): [SceneState, (e: SceneEvent) => void] {
         noteTrouble(`A cena 3D caiu no gráfico ${quality === "high" ? "alto" : "leve"}`);
         noteFall();
       }
+      if (quality === "high" && (e.kind === "FELL" || e.kind === "HEAVY")) noteHeavy();
       send(e);
     },
   ];

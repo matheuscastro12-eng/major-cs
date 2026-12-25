@@ -53,6 +53,8 @@ export interface MatchViewport3DProps {
   onDown?: (why: 'FELL' | 'REFUSED', opening: boolean) => void;
   /** Travando há segundos, com a resolução já no chão. Uma vez por cena. */
   onDrowning?: () => void;
+  /** A placa não dá conta desta qualidade, medido antes de a cena aparecer: a montagem para e espera outra `quality`. */
+  onHeavy?: () => void;
   grafites?: readonly MapGraffiti[];
   /** Colado na arma em 1ª pessoa. */
   weaponSticker?: WeaponSticker | null;
@@ -145,7 +147,7 @@ function RadarFallback({ assets, match, onAdvance, replaying }: {
 }
 
 export function MatchViewport3D({
-  match, onAdvance, view = 'GOTV_FPS', povPlayerId, onPovChange, onShots, onImpact, onSceneChange, quality, onDown, onDrowning, grafites = NO_GRAFFITI, weaponSticker = null, stickerPool, cosmetics = null, clubs = null, arenaAccentColor = null,
+  match, onAdvance, view = 'GOTV_FPS', povPlayerId, onPovChange, onShots, onImpact, onSceneChange, quality, onDown, onDrowning, onHeavy, grafites = NO_GRAFFITI, weaponSticker = null, stickerPool, cosmetics = null, clubs = null, arenaAccentColor = null,
   heartbeatIntensity = 0, replay = null, onReplayEnd, climax = null, onClimax, xray, photoOf, tagOf, onPhotoError, onDirectorChange, hideCrosshair, ref, className, style,
 }: MatchViewport3DProps) {
   const { t } = useI18n();
@@ -162,7 +164,7 @@ export function MatchViewport3D({
   };
   const props: SceneProps = {
     match, onAdvance, view, povPlayerId: povPlayerId ?? ownPov, onPovChange: changePov, onShots, onImpact, grafites, weaponSticker, stickerPool, cosmetics, clubs, arenaAccentColor,
-    heartbeatIntensity, replay, onReplayEnd, climax, onClimax, xray: xray ?? (view === 'BROADCAST' || view === 'TACTICAL'), photoOf, tagOf, onPhotoError, onDirectorChange, hideCrosshair, onDrowning,
+    heartbeatIntensity, replay, onReplayEnd, climax, onClimax, xray: xray ?? (view === 'BROADCAST' || view === 'TACTICAL'), photoOf, tagOf, onPhotoError, onDirectorChange, hideCrosshair, onDrowning, onHeavy,
   };
   const latest = useRef(props);
   const tellDown = useRef(onDown);

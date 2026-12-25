@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fellLately, flatten, noteFall, readScreen, saveScreen, sceneQuality, screenOf } from "./viewPrefs";
+import { fellLately, flatten, noteFall, noteHeavy, readScreen, saveScreen, sceneQuality, screenOf } from "./viewPrefs";
 
 const shelf = () => {
   const disk = new Map<string, string>();
@@ -43,6 +43,11 @@ describe("depois de uma queda de vídeo", () => {
     expect(fellLately()).toBe(true);
     day(4);
     expect(fellLately()).toBe(false);
+  });
+  it("a placa pesou mas não caiu: a próxima abre leve, e a montagem continua rápida", () => {
+    day(8);
+    noteHeavy();
+    expect([fellLately(), sceneQuality()]).toEqual([false, "low"]);
   });
   it("sem armazenamento, o cuidado vale enquanto a página está aberta", () => {
     vi.stubGlobal("localStorage", undefined);
