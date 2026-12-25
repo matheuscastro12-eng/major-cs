@@ -2,7 +2,7 @@
 import type { RealClub, RealPlayer } from '../../data/realTeams.ts';
 import type { MapId } from '../../types.ts';
 import { opensHalf, swapsBy } from '../overtime.ts';
-import { factOf, newestFirst, turnOf, wordsOf } from './desk.ts';
+import { factOf, isNamed, newestFirst, turnOf } from './desk.ts';
 import type { PortalDeal, PortalDesk, PortalMatch } from './desk.ts';
 import { editionOf } from './hltvEngine.ts';
 import type { HltvArticle, HltvPortal, HltvReportLine } from './hltvEngine.ts';
@@ -92,7 +92,7 @@ export function playerSheet(found: FoundPlayer | null, { clubs, desk, portal }: 
   const { player, club } = found;
   const about = (a: HltvArticle) => {
     const fact = factOf(a, desk);
-    return a.star?.nick === player.nick || (fact?.kind === 'NEGOCIO' && fact.playerId === player.id) || wordsOf(a).has(player.nick);
+    return a.star?.nick === player.nick || (fact?.kind === 'NEGOCIO' && fact.playerId === player.id) || (!!club && isNamed(a, player.nick, club.id));
   };
   const games = found.games ?? (portal.reports ?? []).flatMap((r): PlayerGame[] => {
     const line = r.lines.find(([id]) => id === player.id);

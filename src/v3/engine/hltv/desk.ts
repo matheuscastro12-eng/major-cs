@@ -322,7 +322,9 @@ export const spotlightMetric = (absWeek: number): HltvMetric => SPOTLIGHT[absWee
 
 export interface Star { nick: string; clubId: string | null }
 
-export const wordsOf = (a: HltvArticle) => new Set(a.headline.split(/[\s:,.“”"!?()]+/));
+const wordsOf = (a: HltvArticle) => new Set(a.headline.split(/[\s:,.“”"!?()]+/));
+/** O título fala dele. O clube tem de ser um dos da notícia: há apelido que é palavra comum, e "assume o topo" não é sobre o topo. */
+export const isNamed = (a: HltvArticle, nick: string, clubId: string) => a.clubIds.includes(clubId) && wordsOf(a).has(nick);
 
 /** O que a notícia desenha em cima do título. Matéria de save antigo tem o que a partida ou o negócio dela contam. */
 export function factOf(a: HltvArticle, desk: PortalDesk): HltvFact | null {
@@ -343,8 +345,7 @@ export function factOf(a: HltvArticle, desk: PortalDesk): HltvFact | null {
  */
 export function starOf(a: HltvArticle, clubs: RealClub[], desk: PortalDesk, used: ReadonlySet<string> = new Set(), hasPhoto: (nick: string) => boolean = () => true): Star | null {
   if (a.star && !used.has(a.star.nick)) return a.star;
-  const words = wordsOf(a);
-  for (const club of clubs) for (const p of club.players) if (p.nick.length > 2 && words.has(p.nick)) return { nick: p.nick, clubId: club.id };
+  for (const club of clubs) for (const p of club.players) if (p.nick.length > 2 && isNamed(a, p.nick, club.id)) return { nick: p.nick, clubId: club.id };
   const fact = factOf(a, desk);
   const winner = fact?.kind === 'PLACAR' ? fact.clubIds[fact.score[0] > fact.score[1] ? 0 : 1] : null;
   for (const id of [winner, ...a.clubIds]) {

@@ -188,6 +188,7 @@ const catalog: Catalog = {
   "hltv.archive": "Барлық жаңалық",
   "hltv.fullRanking": "{total} команда",
   "hltv.gap": "{name} командасынан озуға {points} ұпай",
+  "hltv.gapOne": "{name} командасынан озуға 1 ұпай",
   "hltv.transfers": "Трансферлер",
   "hltv.free": "Еркін",
   "hltv.loan": "Жалға",

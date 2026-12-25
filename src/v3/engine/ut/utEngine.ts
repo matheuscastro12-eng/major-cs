@@ -2,7 +2,7 @@
 import { makeRng, pick, randomSeed, shuffle } from '../../../engine/rng.ts';
 import { MAP_IDS } from '../../data/maps.ts';
 import { RATINGS_REV, rebaseRated } from '../../data/ratingsRebase.ts';
-import { PLAYER_ROLES } from '../../data/realTeams.ts';
+import { PLAYER_ROLES, STAND_INS } from '../../data/realTeams.ts';
 import type { LiveMatchState, MapId, MapMeta, PlayerRole } from '../../types.ts';
 import type { ProfileMatch } from '../profile.ts';
 import { clamp, decimalText, hashSeed } from '../career.ts';
@@ -169,12 +169,27 @@ function freshCards(saved: UtState): UtState {
   return { ...saved, ratingsRev: RATINGS_REV, clubCards, activeSquad, market: listings ? { ...saved.market, listings } : saved.market };
 }
 
+/** Carta de quem era menor de idade: nome, país e idade passam a ser os do jovem fictício. A cópia, a nota e a trilha dela ficam. */
+function standInCard(card: UtCard): UtCard {
+  const now = STAND_INS[card.playerId] ? getUtTemplate(card.templateId) : undefined;
+  return now ? { ...card, playerId: now.playerId, nick: now.nick, nationality: now.nationality, age: now.age } : card;
+}
+
+function withStandIns(saved: UtState): UtState {
+  const { listings } = saved.market;
+  if (![...saved.clubCards, ...(listings ?? []).map((l) => l.card)].some((c) => STAND_INS[c.playerId])) return saved;
+  return {
+    ...saved, clubCards: saved.clubCards.map(standInCard),
+    ...(listings && { market: { ...saved.market, listings: listings.map((l) => ({ ...l, card: standInCard(l.card) })) } }),
+  };
+}
+
 /**
  * Traz um save de qualquer época para o formato atual, sem mexer em moeda, carta ou campanha. Campo que falta ganha o
  * padrão; mecânica nova com registro quebrado some, em vez de derrubar o clube inteiro. Save em dia volta igual.
  */
 export function migrateUtState(old: UtState): UtState {
-  const saved = freshCards(old);
+  const saved = withStandIns(freshCards(old));
   const s: UtState = {
     ...saved, unopenedPacks: saved.unopenedPacks ?? {}, completedSbcs: saved.completedSbcs ?? {}, squadBattles: saved.squadBattles ?? [],
     battleRotation: saved.battleRotation ?? 0, liveMatch: saved.liveMatch ?? null, history: saved.history ?? [], record: saved.record ?? { wins: 0, losses: 0 },

@@ -117,3 +117,9 @@
     border-width: 0 0 2px;
   }
 }
+/* No celular o cabeçalho tem 8 px de margem: o alvo do toque vai só até a borda. */
+@media (max-width: 480px) {
+  .legalBack {
+    margin-right: -8px;
+  }
+}

@@ -1,0 +1,60 @@
+// O que o painel escreve no lugar dos códigos do banco.
+export const num = (n: number) => n.toLocaleString('pt-BR');
+export const count = (n: number, one: string, many: string) =>
+  num(n) + ' ' + (n === 1 ? one : many);
+const METHODS: Record<string, string> = {
+  pix: 'Pix',
+  stripe: 'Cartão (Stripe)',
+  admin: 'Cortesia',
+  legacy: 'Sem método',
+  desconhecido: 'Sem método',
+};
+export const methodName = (m: string) => METHODS[m] ?? m;
+/** Onde a pessoa estava quando viu a oferta. Os nomes sem "v3-" são do site anterior e somem 28 dias depois da troca. */
+const SOURCES: Record<string, string> = {
+  direto: 'Sem origem',
+  'v3-hub': 'Início · convite para criar conta',
+  'v3-conta': 'Tela de compra',
+  'v3-temporada-2': 'Trava · segunda temporada do clube',
+  'v3-solo-semana-4': 'Trava · quarta semana do atleta',
+  'v3-online': 'Trava · partidas online',
+  landing: 'Página inicial',
+  'landing-nav': 'Página inicial · topo',
+  'landing-hero': 'Página inicial · abertura',
+  'landing-pricing': 'Página inicial · planos',
+  'landing-final': 'Página inicial · chamada final',
+  'landing-ghost': 'Página inicial · desafio de fantasma',
+  'home-rtp': 'Início · Road to Pro',
+  'home-rtp-direto': 'Início · Road to Pro sem a demo',
+  'home-ultimate': 'Início · Ultimate',
+  'home-pill': 'Início · Vire Fundador',
+  'acct-chip': 'Menu da conta',
+  'acct-chip-guest': 'Menu da conta · convidado',
+  'rtp-demo': 'Demo do Road to Pro',
+  'rtp-demo-gate': 'Trava · demo do Road to Pro',
+  'rtp-demo-cliff': 'Demo do Road to Pro · aviso antes da trava',
+  'rtp-demo-match2': 'Trava · segunda partida da demo',
+  'major-sg-gate': 'Trava · Major de Singapura',
+  'major-pickem-gate': "Trava · pick'em do Major",
+  'upsell-card': 'Cartão de oferta',
+  'upsell-card-market': 'Cartão de oferta · depois do mercado',
+  'upsell-nudge': 'Cartão de oferta · lembrete',
+  'upsell-pix-cartao-cedo': 'Cartão de oferta · troca do Pix pelo cartão',
+  'upsell-pix-wait-longo': 'Cartão de oferta · espera do Pix',
+  'pix-cartao-cedo': 'Pix · troca pelo cartão',
+  'pix-troca-cartao': 'Pix · troca pelo cartão (antiga)',
+  'pix-wait-longo': 'Pix · espera longa',
+  'pix-check-manual': 'Pix · verificar agora',
+  'checkout-nudge': 'Pagamento · lembrete',
+  'ultimate-guest': 'Ultimate · convidado',
+  'mkt-lock': 'Trava · mercado do Ultimate',
+  'hub-wl': 'Online · Major da Semana',
+  'wl-lock': 'Trava · Major da Semana',
+  'wl-free': 'Major da Semana · conta gratuita',
+  'wl-guest': 'Major da Semana · convidado',
+  'rail-online': 'Menu · online',
+  'rail-ultimate': 'Menu · Ultimate',
+  profile: 'Perfil',
+  leaderboard: 'Ranking',
+};
+export const sourceName = (s: string) => SOURCES[s] ?? s;

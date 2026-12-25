@@ -2,7 +2,8 @@
 import { getActiveTournamentForWeek, getCalendarWeek, SEASON_CALENDAR } from '../../data/tournaments.ts';
 import type { Tournament } from '../../data/tournaments.ts';
 import { RATINGS_REV, rebaseRated, rebaseRoster } from '../../data/ratingsRebase.ts';
-import type { RealClub } from '../../data/realTeams.ts';
+import { getAllRealPlayers, STAND_INS } from '../../data/realTeams.ts';
+import type { RealClub, RealPlayer } from '../../data/realTeams.ts';
 import type { LiveMatchState } from '../../types.ts';
 import { clamp, decimalText } from '../career.ts';
 import {
@@ -104,7 +105,7 @@ function replayHistory(hall: HallOfFameState, state: FmCareerState): HallOfFameS
  * caixa, moral, confiança nem numeração do que já existia.
  */
 export function migrateFmCareer(old: CoreFmCareer): FmCareerState {
-  const saved = freshRatings(old);
+  const saved = withStandIns(freshRatings(old));
   const { hltv, boardroom, demoRoom, meta, comms, legacy, immersion } = saved;
   if (hltv && boardroom && demoRoom && meta && comms && legacy && immersion) return hydrateDiary(hydrateDepth(freshGoalText(saved as FmCareerState)), canRunSchedule);
   const core = saved as FmCareerState;
@@ -136,6 +137,22 @@ function freshRatings(saved: CoreFmCareer): CoreFmCareer {
   return {
     ...saved, ratingsRev: RATINGS_REV,
     clubs: saved.clubs.map((c) => ({ ...c, players: rebaseRoster(c.players) })), freeAgents: saved.freeAgents.map((p) => rebaseRated(p, p.id)),
+  };
+}
+
+const standInOf = new Map(getAllRealPlayers().map((p) => [p.id, p]));
+
+/** Save de antes da troca ainda tem o nome de quem era menor de idade: entra o do jovem fictício, com a mesma vaga e o mesmo contrato. */
+function withStandIns(saved: CoreFmCareer): CoreFmCareer {
+  const swap = (p: RealPlayer): RealPlayer => {
+    const now = STAND_INS[p.id] ? standInOf.get(STAND_INS[p.id]) : undefined;
+    return !now || p.nick === now.nick ? p : { ...p, nick: now.nick, name: undefined, nationality: now.nationality, age: now.age };
+  };
+  const old = (p: RealPlayer) => swap(p) !== p;
+  if (!saved.freeAgents.some(old) && !saved.clubs.some((c) => c.players.some(old))) return saved;
+  return {
+    ...saved, freeAgents: saved.freeAgents.map(swap),
+    clubs: saved.clubs.map((c) => (c.players.some(old) ? { ...c, players: c.players.map(swap) } : c)),
   };
 }
 
