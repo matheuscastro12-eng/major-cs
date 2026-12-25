@@ -4892,7 +4892,7 @@ small.fm-note {
   width: 134px;
 }
 .fm-roster-table [data-col="action"] {
-  width: 104px;
+  width: 124px;
 }
 .fm-group th[scope="rowgroup"] {
   height: 30px;
@@ -5028,9 +5028,17 @@ small.fm-note {
   justify-content: flex-end;
 }
 .fm-roster-table td[data-col="action"] button {
+  flex-direction: column;
   min-height: 36px;
   width: 100%;
   padding: 4px 8px;
+}
+.fm-roster-table td[data-col="action"] small {
+  display: block;
+  overflow: hidden;
+  color: var(--gray);
+  font: 500 12px/14px var(--sans);
+  text-overflow: ellipsis;
 }
 .fm-empty-row {
   height: 44px;
@@ -5049,74 +5057,6 @@ small.fm-note {
   margin: 0 -16px;
   padding: 0 16px;
 }
-.fm-player-file h2 {
-  min-height: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  font: 800 34px/1 var(--display);
-}
-.fm-player-file h3 {
-  margin: 18px 0 8px;
-  padding-bottom: 6px;
-  border-bottom: 1px solid var(--line);
-  font: 800 16px var(--display);
-}
-.fm-identity {
-  display: grid;
-  grid-template-columns: 168px minmax(0, 1fr);
-  gap: 16px;
-  align-items: end;
-  padding-bottom: 12px;
-}
-.fm-identity .portrait.lg {
-  width: 168px;
-}
-.fm-identity > div {
-  display: grid;
-  gap: 6px;
-  justify-items: start;
-}
-.fm-identity p {
-  margin: 0;
-}
-.fm-ovr-line b {
-  color: var(--accent);
-  font: 700 36px/36px var(--display);
-}
-.fm-stat-grid,
-.fm-attributes {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-  margin: 0;
-}
-.fm-attributes {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin-top: 12px;
-}
-.fm-stat-grid > div,
-.fm-attributes > div {
-  padding: 8px;
-  border-radius: 4px;
-  background: var(--raised);
-}
-.fm-stat-grid dt,
-.fm-attributes dt {
-  color: var(--gray);
-  font: 500 12px var(--sans);
-}
-.fm-stat-grid dd,
-.fm-attributes dd {
-  margin: 2px 0 0;
-  font: 700 22px/24px var(--display);
-}
-.fm-sheet-actions {
-  display: grid;
-  gap: 8px;
-  margin-top: 18px;
-}
-
 /* Tática & Map Pool */
 .fm-tactics {
   display: grid;
@@ -5746,15 +5686,6 @@ dialog.sheet.fm-drawer[open] {
   .fm-work h1 {
     font-size: 28px;
   }
-  .fm-identity {
-    grid-template-columns: 136px minmax(0, 1fr);
-  }
-  .fm-identity .portrait.lg {
-    width: 136px;
-  }
-  .fm-stat-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 @container fm-work (width < 980px) {
   /* Automática: as colunas escondidas não podem reservar largura pelo colspan dos grupos. */
@@ -5770,6 +5701,10 @@ dialog.sheet.fm-drawer[open] {
   .fm-roster-table [data-col="identity"] {
     width: 100%;
     max-width: 0;
+  }
+  /* Com o país e a idade a linha já está cheia. */
+  .fm-roster-table [data-col="identity"] small > span {
+    display: none;
   }
   /* Numa linha só, a frase do grupo alargaria a tabela. */
   .fm-group th[scope="rowgroup"] small {
