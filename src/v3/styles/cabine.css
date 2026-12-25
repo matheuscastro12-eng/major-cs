@@ -7999,9 +7999,10 @@ header .venuePicker span {
 .gotv .call[data-kind="coach"] .call-options > button { grid-template-rows: clamp(108px, 19dvh, 172px) 1fr; }
 .call-plot { --base: 0%; position: absolute; inset: 0; display: flex; align-items: flex-end; gap: 16px; }
 .call-plot[data-dips] { --base: 33.3%; }
-.call-sum { flex: none; align-self: flex-end; width: 124px; padding-bottom: 10px; font: 800 clamp(48px, 4.8vw, 68px)/0.9 var(--font-display); font-variant-numeric: lining-nums tabular-nums; }
-.gotv .call-sum small { color: inherit; font: 700 0.5em/1 var(--font-display); }
-.call-sum > span { display: block; margin-top: 4px; color: #d3deeb; font: 600 14px/18px var(--font-ui); }
+.call-sum { flex: none; align-self: flex-end; min-width: 124px; padding-bottom: 10px; white-space: nowrap; font: 800 clamp(48px, 4.8vw, 68px)/0.9 var(--font-display); font-variant-numeric: lining-nums tabular-nums; }
+.gotv :is(.call-sum, .huddle footer b) small { color: inherit; font: 700 0.5em/1 var(--font-display); }
+/* O número manda na largura da coluna; a frase embaixo dele quebra dentro dela. */
+.call-sum > span { display: block; width: 0; min-width: 100%; margin-top: 4px; white-space: normal; color: #d3deeb; font: 600 14px/18px var(--font-ui); }
 .call-rounds { position: relative; flex: 1; align-self: stretch; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 3px; }
 .call-plot[data-dips] .call-rounds::after, .call-moods::after { content: ""; position: absolute; inset: auto 0 var(--base); height: 1px; background: #ffffff52; }
 .call-rounds > span { position: relative; }
@@ -8213,7 +8214,7 @@ header .venuePicker span {
   .gotv .call[data-kind="coach"] .call-options > button { grid-template-columns: 116px minmax(0, 1fr); }
   .gotv .call[data-kind="coach"] .call-bar { min-height: 92px; }
   .call-plot { flex-direction: column; align-items: stretch; justify-content: flex-end; gap: 4px; }
-  .call-sum { width: auto; padding: 0; font-size: 34px; }
+  .call-sum { min-width: 0; padding: 0; font-size: 34px; }
   .call-sum > span { margin: 0; font-size: 12px; line-height: 15px; }
   .call-sum { align-self: stretch; }
   .call-where { text-shadow: 0 1px 6px #0a0f16, 0 0 2px #0a0f16; }
@@ -8284,7 +8285,7 @@ header .venuePicker span {
   .gotv .call[data-kind="coach"] .call-bar { min-height: 74px; }
   .gotv .call[data-kind="coach"] .call-skip { grid-area: 3 / 2; margin: 0; padding: 0; justify-self: start; }
   .call-plot { flex-direction: column; align-items: stretch; justify-content: flex-end; gap: 4px; }
-  .call-sum { align-self: stretch; width: auto; padding: 0; font-size: 28px; }
+  .call-sum { align-self: stretch; min-width: 0; padding: 0; font-size: 28px; }
   .call-sum > span { margin: 0; font-size: 12px; line-height: 14px; }
   .call-guns { flex-direction: row; align-items: flex-end; justify-content: flex-start; gap: 8px; padding-bottom: 6px; }
   .gotv .call-guns svg { width: 56px; height: auto; }

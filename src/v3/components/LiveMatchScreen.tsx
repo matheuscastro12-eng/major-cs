@@ -32,7 +32,7 @@ import { useClimax } from "./useClimax";
 import type { Leap } from "./RoundPanel";
 import { readLeap } from "../engine/roundRead";
 import { callsView } from "./callsView";
-import { SPEECHES } from "./coachText";
+import { roundPts, SPEECHES } from "./coachText";
 import NumberShift from "./motion/NumberShift";
 import { PrepStrip } from "./PrepStrip";
 import { prepRows } from "./prepRows";
@@ -610,7 +610,7 @@ export default function Live({
       last = next.coach?.log.at(-1);
     set(next);
     const risky = m.coach?.pending && COACH_CHOICES[m.coach.pending.kind].options.find(([id]) => id === choiceId)?.[1].risk;
-    if (last && risky) tell(t(last.failed ? "coach.failed" : "coach.worked", { pp: (last.pp < 0 ? "−" : "+") + Math.abs(last.pp) }));
+    if (last && risky) tell(t(last.failed ? "coach.failed" : "coach.worked", { pp: roundPts(last.pp) }));
   }
   function endReplay() {
     if (!replay) return;
@@ -1367,7 +1367,7 @@ export default function Live({
                 return (
                   <button key={id} aria-pressed={speech === id} onClick={() => speak(id)}>
                     <b>{t(label)}</b>
-                    <small>{t("coach.fx.pp", { pp: `+${formatNumber(pp)}`, rounds })}{morale !== 0 && `, ${t("coach.fx.morale", { value: (morale < 0 ? "−" : "+") + Math.abs(morale) })}`}</small>
+                    <small>{t("coach.fx.pp", { pp: roundPts(pp), rounds })}{morale !== 0 && `, ${t("coach.fx.morale", { value: (morale < 0 ? "−" : "+") + Math.abs(morale) })}`}</small>
                   </button>
                 );
               })}
