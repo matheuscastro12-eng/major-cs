@@ -63,7 +63,7 @@ export {
 } from './cards.ts';
 export {
   AUCTION_TAX, auctionPriceRange, buyNowAuction, buyNowListing, getMarketListings, inAuction, listCardForAuction, listCardOnAuction, MAX_USER_LISTINGS, minNextBid,
-  filterMarketListings, MAX_WATCHLIST, placeAuctionBid, placeMarketBid, priceHistory, priceTrend, priceVerdict, toggleWatchlist, watchlistRows, resolveExpiredAuctions, tickAuctionMarket,
+  filterMarketListings, MAX_WATCHLIST, placeAuctionBid, placeMarketBid, priceHistory, priceTrend, priceVerdict, SEAL_VALUE, toggleWatchlist, watchlistRows, resolveExpiredAuctions, tickAuctionMarket,
 } from './market.ts';
 export { evaluateSbc, getUtPack, isEvolving, openUtPack, packChanceOf, UT_PACK_CATALOG, UT_SBC_CATALOG } from './store.ts';
 export { divisionLabel, UT_DIVISIONS } from './divisions.ts';
@@ -94,12 +94,14 @@ export {
   eligibleEvoTracks, EVO_MAX_OVERALL, EVO_TRACKS, evoObjectives, evoProblem, getEvoTrack, MAX_ACTIVE_EVOS, previewCardEvolution, recordEvoMatchProgress, startCardEvolution,
 } from './cardEvo.ts';
 export type * from './cardEvo.ts';
+export { logNews, matesOf, SEAL_BOOST, sealsOf, UT_SEALS } from './cardLog.ts';
+export type * from './cardLog.ts';
 export type * from './performance.ts';
 export { coachOptions, runUtMatch, styleEdge, utChance, utVetoSides } from './matchFlow.ts';
 export type * from './matchFlow.ts';
 export { chemistryContext } from './club.ts';
 export { coachesOf, coachValue, evenPoints, readSquad, squadPower } from './coaching.ts';
-export { cardPoints, clubPower, powerContext } from './power.ts';
+export { cardPoints, clubPower, powerContext, sealPoints } from './power.ts';
 export type { CoachValue } from './coaching.ts';
 export { starterCores } from './starters.ts';
 export type { StarterCore } from './starters.ts';

@@ -5,6 +5,7 @@ import type { ArenaTablesState } from './arenaTables.ts';
 import type { UtCapsuleId } from './capsules.ts';
 import type { MajorHistoryEntry, MajorKind, MajorPlayoff } from './majorField.ts';
 import type { UtCardEvo } from './cardEvo.ts';
+import type { UtCardLog } from './cardLog.ts';
 import type { UtEquippedCosmetics } from './cosmetics.ts';
 import type { UtDraft } from './draft.ts';
 import type { UtEvolutions } from './evolution.ts';
@@ -62,6 +63,8 @@ export interface UtCard extends UtCardTemplate {
   fireReason?: string;
   /** Trilha EVO da carta. O ganho de overall já está em overall e attributes. */
   evo?: UtCardEvo;
+  /** O que esta cópia já fez em partida, e de onde saem os selos dela. */
+  log?: UtCardLog;
 }
 
 export type UtSquad = Record<PlayerRole, string | null>;

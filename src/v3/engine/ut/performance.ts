@@ -19,7 +19,7 @@ export interface UtMatchReport {
   matchId: string;
   mapId: MapId;
   won: boolean;
-  /** Vazio quando não há resumo: abandono, por exemplo. */
+  /** Da melhor nota para a pior. Vazio quando não há resumo: abandono, por exemplo. */
   lines: UtMatchLine[];
 }
 

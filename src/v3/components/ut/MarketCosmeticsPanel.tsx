@@ -1,8 +1,9 @@
-import { td, tk, useI18n } from "../../i18n";
+import { formatPercent, td, tk, useI18n } from "../../i18n";
 import { useState } from "react";
 import * as U from "../../engine/ut/utEngine";
 import { num, ROLES, signed, type Run } from "./adapters";
 import Foil from "./Foil";
+import OwnCard from "./OwnCard";
 import { CosmeticSwatch } from "./SeasonPassPanel";
 import { Phrase, Stats, Tag, ViewTabs } from "./UtParts";
 
@@ -93,7 +94,7 @@ function Listing({
         <b>{l.sellerName}</b>
         <span className="utv2-countdown">{clock(l.secondsLeft)}</span>
       </div>
-      <Foil c={l.card} />
+      <OwnCard c={l.card} />
       <p>{l.card.realClubName}</p>
       <Verdict
         price={l.buyNowPrice}
@@ -288,7 +289,7 @@ function Sales({ s, onList }: { s: U.UtState; onList: () => void }) {
               <b>{t("ut.market.yours")}</b>
               <span className="utv2-countdown">{clock(l.secondsLeft)}</span>
             </div>
-            <Foil c={l.card} />
+            <OwnCard c={l.card} />
             <Verdict
               price={l.buyNowPrice}
               average={U.priceTrend(l.priceHistory).average}
@@ -365,6 +366,7 @@ function SellForm({ s, run, c }: { s: U.UtState; run: Run; c: U.UtCard }) {
   const { t } = useI18n(),
     { min, max } = U.auctionPriceRange(c),
     history = U.priceHistory(s, c),
+    seals = U.sealsOf(c).length,
     { average } = U.priceTrend(history),
     [buy, setBuy] = useState(
       Math.min(max, Math.max(min + 1, average || max)),
@@ -372,7 +374,8 @@ function SellForm({ s, run, c }: { s: U.UtState; run: Run; c: U.UtCard }) {
     [start, setStart] = useState(min);
   return (
     <section>
-      <Foil c={c} />
+      <OwnCard c={c} />
+      {seals > 0 && <p>{t("ut.log.sale", { pct: formatPercent(seals * U.SEAL_VALUE) })}</p>}
       <History points={history} />
       <form
         onSubmit={(e) => {

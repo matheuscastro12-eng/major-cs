@@ -64,8 +64,8 @@ const teamworkPp = (bonus: TeamworkBonus) =>
 const strengthOf = (units: LineupUnit[]) => mean(units.map((u) => Math.min(100, u.skill)));
 
 /**
- * Quanto um quinteto vale em campo, na régua do overall: as cartas, a química, as Em Chamas da semana informada e o que os
- * bônus de duelo rendem. São as parcelas de `fieldChance`: a diferença entre dois quintetos vira pontos em `evenPoints`.
+ * Quanto um quinteto vale em campo, na régua do overall: as cartas, os selos, a química, as Em Chamas da semana informada e o
+ * que os bônus de duelo rendem. São as parcelas de `fieldChance`: a diferença entre dois quintetos vira pontos em `evenPoints`.
  */
 export const squadPower = (squad: UtCard[], context: LineupContext = {}): number =>
   strengthOf(utLineup(squad, 'u', context)) + teamworkPp(lineupTeamwork(squad, context)) * STRENGTH_PER_PP;

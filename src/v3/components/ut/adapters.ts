@@ -1,4 +1,5 @@
 import { formatNumber, tk } from "../../i18n";
+import type { TranslationKey } from "../../i18n";
 import { playerPhoto } from "../../data/playerPhotos";
 import { ACTIVE_DUTY_MAPS } from "../../data/maps";
 import { getClubById } from "../../data/realTeams";
@@ -78,6 +79,9 @@ export const MODE_LABEL: Record<U.UtMatchRecord["mode"], string> = {
   WEEKEND_MAJOR: "Weekend Major",
   DRAFT: "Draft",
 };
+export const SEAL_NAME: Record<U.UtSealId, TranslationKey> = { VETERAN: tk("ut.log.VETERAN"), CLUTCH: tk("ut.log.CLUTCH"), MVP: tk("ut.log.MVP") };
+/** O que cada selo conta. */
+export const SEAL_COUNT: Record<U.UtSeal["counts"], TranslationKey> = { games: tk("hltv.partidas"), clutches: tk("hltv.clutches"), mvps: tk("ut.log.MVP") };
 /** Nas vitrines, os retratos reais disponíveis localmente vêm primeiro. */
 export const photoFirst = <T extends { nick: string }>(list: T[]): T[] => {
   const photos: T[] = [], avatars: T[] = [];

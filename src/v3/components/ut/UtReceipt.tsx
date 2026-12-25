@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import * as U from "../../engine/ut/utEngine";
 import { formatNumber, formatPercent, td, tk, useI18n } from "../../i18n";
@@ -6,9 +6,10 @@ import type { TranslationKey } from "../../i18n";
 import Fill from "../motion/Fill";
 import NumberShift from "../motion/NumberShift";
 import { calm } from "../motion/tokens";
-import { MODE_LABEL, mapName, signed } from "./adapters";
+import { MODE_LABEL, mapName, SEAL_COUNT, SEAL_NAME, signed } from "./adapters";
 import { Lineup } from "./Casa";
 import { BenchCount } from "./MatchRead";
+import { SealIcon } from "./Seal";
 import { Message, Phrase } from "./UtParts";
 
 /** Uma partida fechada: o clube de antes e o que a engine devolveu. Sem `record`, ela foi recusada e só há a mensagem. */
@@ -25,6 +26,35 @@ const delta = (n: number) => (n > 0 ? "+" : "−") + formatNumber(Math.abs(n));
 
 /** Uma conta do clube que a partida mexeu: a diferença fica à vista, e o total, com o que falta, em "Ver as contas". */
 type Account = { label: string; gain?: string; total: ReactNode };
+
+/** O que a partida escreveu numa carta: o selo que saiu; sem ele, o recorde; sem recorde, o selo que ficou mais perto. */
+function CardNews({ before, after }: { before: U.UtState; after: U.UtState }) {
+  const { t } = useI18n(),
+    [now] = useState(() => Date.now()),
+    { seals, record, next } = U.logNews(before.clubCards, after.clubCards);
+  if (seals.length)
+    return seals.map((won) => {
+      // Carta que já entra no teto da engine não ganha nada com ele.
+      const points = U.sealPoints(after, won, now);
+      return (
+        <li key={won.seal.id} className="ut-won">
+          <SealIcon id={won.seal.id} />
+          {t("ut.log.new")} <b>{won.cards.map((c) => c.nick).join(", ")}</b> {t(SEAL_NAME[won.seal.id])}
+          {points >= 0.05 && `, ${t("ut.casa.star.adds", { points: signed(points) })}`}
+        </li>
+      );
+    });
+  if (record) return <li>{t("ut.log.record")} <b>{record.card.nick} <NumberShift value={record.kills} from={record.from} delay={STEP_MS} /></b></li>;
+  if (!next) return null;
+  const { card, seal, from, count } = next;
+  return (
+    <li>
+      <SealIcon id={seal.id} />
+      {t("ut.log.next")} <b>{card.nick}</b> {t(SEAL_COUNT[seal.counts])}{" "}
+      <b><NumberShift value={count} from={from} format={(n) => `${n}/${seal.target}`} formatDiff={formatNumber} delay={STEP_MS} /></b>
+    </li>
+  );
+}
 
 /** O que a partida rendeu: quem decidiu, o que mudou em cada conta do clube e, a um toque, os totais. */
 export default function UtReceipt({ before, result, close }: UtDone & { close: () => void }) {
@@ -129,6 +159,7 @@ export default function UtReceipt({ before, result, close }: UtDone & { close: (
         {["DRAFT", "SUICO"].includes(r.mode) && <p><Message text={result.message} /></p>}
       </div>
       <ul className="ut-gains">
+        <CardNews before={before} after={after} />
         {upgrades.map((u) => (
           <li key={u.cardId}>
             {t("ut.receipt.evolved")} <b>{u.nick} <NumberShift value={u.overall} from={u.overallBefore} delay={STEP_MS} /></b>

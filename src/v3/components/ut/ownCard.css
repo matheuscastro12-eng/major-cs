@@ -1,0 +1,170 @@
+/* A carta com verso: as duas faces dividem a mesma célula e giram juntas. */
+.ut-own {
+  position: relative;
+  display: grid;
+  cursor: pointer;
+}
+.ut-own > div {
+  grid-area: 1 / 1;
+  display: grid;
+  transform: perspective(900px) rotateY(0deg);
+  backface-visibility: hidden;
+}
+.ut-own > div[inert] {
+  transform: perspective(900px) rotateY(180deg);
+}
+.ut-own > .ut-back[inert] {
+  transform: perspective(900px) rotateY(-180deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ut-own > div {
+    transition: transform var(--m-count) var(--m-both);
+  }
+  @starting-style {
+    .ut-own > .ut-back {
+      transform: perspective(900px) rotateY(-180deg);
+    }
+  }
+}
+
+/* O canto de baixo é do botão de virar, nas duas faces. */
+.ut-own > .ut-turn.ut-turn {
+  position: absolute;
+  right: 8px;
+  bottom: 9px;
+  width: 28px;
+  height: 28px;
+  min-height: 0;
+  margin: 0;
+  padding: 4px;
+  border: 0;
+  background: none;
+  color: #b7c4d1;
+}
+.ut-own:has(.LENDA) > .ut-turn.ut-turn {
+  color: #3f4b57;
+}
+.ut-turn > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+@media (hover: hover) {
+  .ut-own:hover > .ut-turn.ut-turn {
+    color: #fff;
+  }
+  .ut-own:has(.LENDA):hover > .ut-turn.ut-turn {
+    color: #10161c;
+  }
+}
+
+.foil > .ut-foot {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: auto 0 0;
+  padding: 8px 28px 0 0;
+  color: var(--soft);
+  font-size: clamp(12px, 6.8cqw, 15px);
+  line-height: 1.2;
+}
+.foil > .cardChem + .ut-foot {
+  margin-top: 0;
+}
+.ut-foot > b {
+  color: var(--ink);
+  font: 800 1.45em/1 var(--display);
+}
+
+.ut-back > .foil {
+  --gain: #7fe0b4;
+  gap: 7px;
+  color: var(--soft);
+  font: 500 clamp(12px, 6.4cqw, 15px) / 1.3 var(--font-ui);
+  text-align: left;
+}
+.ut-back > .LENDA {
+  --gain: #12633f;
+}
+.ut-back em {
+  color: var(--gain);
+  font-weight: 700;
+}
+.ut-back b {
+  color: var(--ink);
+}
+.ut-back .foil p {
+  margin: 0;
+  font-size: clamp(12px, 6.4cqw, 15px);
+  line-height: 1.3;
+}
+.ut-back .foil > p:last-child {
+  margin-top: auto;
+  padding-right: 28px;
+}
+/* O total de abates no mesmo desenho de fundo da foto. */
+.ut-tally {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 2px 3cqw;
+  margin: 0 calc(3px - var(--pad));
+  padding: 12px calc(var(--pad) + 1px) 9px;
+  background: var(--print), linear-gradient(165deg, var(--tone), var(--base) 82%);
+  clip-path: polygon(0 12px, 12px 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
+}
+.ut-back .foil strong {
+  flex: 0 0 100%;
+  margin: 0;
+  font-size: clamp(15px, 11cqw, 28px);
+}
+.ut-tally > b {
+  font: 800 31cqw/0.8 var(--display);
+  letter-spacing: -0.03em;
+}
+.ut-tally > p {
+  flex: 1 1 36cqw;
+}
+.ut-tally em {
+  display: block;
+}
+.ut-back ul {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ut-back li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 3px 7px;
+  font-size: clamp(12px, 6.4cqw, 15px);
+  line-height: 1.2;
+}
+.ut-back .ut-seal {
+  grid-row: 1 / span 2;
+  width: max(22px, 13cqw);
+}
+.ut-back li:not([data-won]) > .ut-seal {
+  opacity: 0.45;
+}
+.ut-back li > b {
+  font: 800 1.3em/1 var(--display);
+}
+.ut-back .m-fill {
+  --fill: var(--soft);
+  grid-column: 2 / -1;
+  height: 4px;
+  background: color-mix(in srgb, var(--soft) 22%, var(--base));
+}
+/* Na carta pequena o recorde fica com o número e o mapa. */
+@container (max-width: 170px) {
+  .ut-rival {
+    display: none;
+  }
+}

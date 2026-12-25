@@ -1303,6 +1303,14 @@ details .utv2-evo-preview {
 .utcab .ut-receipt .ut-gains { grid-column: 2; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 24px; padding: 0 20px 14px; color: var(--gray); font: 500 14px/24px var(--font-ui); }
 .utcab .ut-gains b { color: var(--white); font: 800 19px/24px var(--display); font-variant-numeric: lining-nums tabular-nums; }
 .utcab .ut-gains a { color: var(--positive); font-weight: 700; }
+.utcab .ut-gains .ut-seal { display: inline-block; margin: -4px 4px 0 0; }
+/* Selo que saiu é a notícia da partida: a linha é dele, e a chapa bate na tela. */
+.utcab .ut-gains .ut-won { flex: 0 0 100%; color: var(--text); font-size: 16px; }
+.utcab .ut-gains .ut-won > .ut-seal { width: 34px; margin-right: 8px; }
+@media (prefers-reduced-motion: no-preference) {
+  .utcab .ut-gains .ut-won > .ut-seal { animation: ut-stamp var(--m-move) var(--m-out) var(--m-count) backwards; }
+}
+@keyframes ut-stamp { from { opacity: 0; transform: scale(2); } }
 .utcab .ut-receipt details { grid-column: 1 / -1; border-top: 1px solid var(--line); }
 .utcab .ut-receipt details > summary { display: flex; align-items: center; min-height: 44px; padding: 0 20px; background: none; color: var(--accent); font: 600 14px/20px var(--font-ui); }
 .utcab .ut-receipt details > ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px 28px; padding: 4px 20px 18px; }

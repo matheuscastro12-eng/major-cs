@@ -5,6 +5,7 @@ import { callInForce } from '../calls.ts';
 import { clamp } from '../career.ts';
 import { computeHltvPostMatchSummary, getOpponentScore, getPlanSite, getUserScore } from '../liveMatch.ts';
 import type { LineupUnit } from '../liveMatch.ts';
+import { sealBoostOf } from './cardLog.ts';
 import { averageOverall, cardFromId, computeUtChemistry, evolvedTemplateId, parseEvolved, squadProblem } from './cards.ts';
 import { computeCsChemistry, findCoach, lineupTeamwork } from './chemistry.ts';
 import type { ChemistryContext } from './chemistry.ts';
@@ -68,13 +69,13 @@ export interface LineupContext extends ChemistryContext {
 }
 
 /**
- * Química de CS e cartas Em Chamas entram na força, e os atributos da carta dizem em que situação ela rende mais. O
+ * Química de CS, cartas Em Chamas e selos entram na força, e os atributos da carta dizem em que situação ela rende mais. O
  * prefixo separa as duas cópias quando os dois lados usam a mesma carta.
  */
 export function utLineup(squad: UtCard[], prefix: string, context: LineupContext = {}): LineupUnit[] {
   const { boost } = computeCsChemistry(squad, context);
   return squad.map((c) => ({
-    id: `${prefix}-${c.id}`, nick: c.nick, role: c.role, skill: c.overall + boost + fireBoostOf(c, context.week), attributes: c.attributes,
+    id: `${prefix}-${c.id}`, nick: c.nick, role: c.role, skill: c.overall + boost + fireBoostOf(c, context.week) + sealBoostOf(c), attributes: c.attributes,
     ...(c.playStyles?.length ? { playStyles: c.playStyles } : {}),
   }));
 }

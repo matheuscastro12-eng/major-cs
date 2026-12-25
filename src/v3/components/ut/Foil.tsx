@@ -1,9 +1,10 @@
 import type { CSSProperties, ReactNode } from "react";
 import { useI18n, td } from "../../i18n";
-import { PLAY_STYLES } from "../../engine/ut/utEngine";
+import { PLAY_STYLES, sealsOf } from "../../engine/ut/utEngine";
 import type { UtCard, UtCardTemplate } from "../../engine/ut/types";
 import { getClubById } from "../../data/realTeams";
 import Portrait, { Logo } from "../PlayerJerseyPortrait";
+import Seals from "./Seal";
 import "./carta.css";
 
 /** O alto de toda carta: a foto até o metal, o número, a função, o clube e o nome. */
@@ -28,13 +29,21 @@ export function CardPortrait({ nick, club, metric, role }: { nick: string; club:
   );
 }
 
-/** A carta, do clube ou ainda na vitrine: sem dono ela só não tem número de série nem estado. */
+/** Partidas em que a carta de veterano para de juntar risco. */
+const WORN_OUT = 80;
+
+/** A carta, do clube ou ainda na vitrine: sem dono ela só não tem número de série, estado nem história. */
 export default function Foil({ c, children }: { c: UtCardTemplate & Partial<UtCard>; children?: ReactNode }) {
   const { t } = useI18n(),
-    evo = c.evo;
+    evo = c.evo,
+    seals = sealsOf(c),
+    veteran = seals.find((s) => s.id === "VETERAN"),
+    worn = veteran && c.log && Math.min(1, (c.log.games - veteran.target) / (WORN_OUT - veteran.target));
   return (
     <div className={"foil " + c.rarity + (c.isOnFire ? " fire" : "") + (evo ? (evo.completed ? " evolved" : " evolving") : "")}>
       <CardPortrait nick={c.nick} club={c.realClubId} metric={c.overall + (c.fireBoost ?? 0)} role={c.role} />
+      {worn !== undefined && <span className="ut-wear" style={{ "--worn": worn } as CSSProperties} />}
+      {seals.length > 0 && <Seals seals={seals} />}
       <div className="edition">
         <span>{c.nationality}</span>
         <b>{c.editionTitle ? td(c.editionTitle) : td(c.rarity)}</b>

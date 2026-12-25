@@ -3,8 +3,8 @@ import { useState } from "react";
 import * as U from "../../engine/ut/utEngine";
 import { Bar } from "../ui";
 import { cardClubs, signed, type Run } from "./adapters";
-import Foil from "./Foil";
 import { CardPoints, CoachList } from "./MatchRead";
+import OwnCard from "./OwnCard";
 import Portrait from "../PlayerJerseyPortrait";
 const PAGE = 20;
 /** O que liga duas cartas: país, clube, idioma e tempo de casa. */
@@ -70,7 +70,7 @@ export default function SquadPanel({ s, run }: { s: U.UtState; run: Run }) {
       </h2>
       <div className="cards firstFive">
         {squad.map((c) => (
-          <Foil key={c.id} c={c}>
+          <OwnCard key={c.id} c={c}>
             <div className="cardChem">
               <span>{t("ut.quimica6", { perPlayer: cards.perPlayer[c.id] ?? 0 })}</span>
               <progress
@@ -79,7 +79,7 @@ export default function SquadPanel({ s, run }: { s: U.UtState; run: Run }) {
                 max={6}
               />
             </div>
-          </Foil>
+          </OwnCard>
         ))}
       </div>
       <div className="flex utv2-quick" role="group" aria-label={t("ut.squad.quick")}>
@@ -231,7 +231,7 @@ export default function SquadPanel({ s, run }: { s: U.UtState; run: Run }) {
       <div className="cards">
         {bench.slice(0, shown).map((c) => (
           <div key={c.id} className="sticked">
-            <Foil c={c} />
+            <OwnCard c={c} />
             <button onClick={() => run(U.setSquadCard(s, c.role, c.id))}>
               {t("ut.escalar", { role: c.role })}
               <CardPoints s={s} c={c} />

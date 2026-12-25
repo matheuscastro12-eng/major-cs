@@ -1,4 +1,5 @@
 // O que o quinteto de hoje vale em campo, e o que uma carta muda nele. Fica fora de utEngine.ts para a loja saber quem entra no time.
+import type { LogNews } from './cardLog.ts';
 import { chemistryContext, getActiveSquad } from './club.ts';
 import { evenPoints, squadPower } from './coaching.ts';
 import { weekOf } from './totw.ts';
@@ -24,4 +25,12 @@ export function cardPoints(state: UtState, card: UtCard, now = Date.now()): { ou
   if (!out || five.length < 5 || next.some((c) => c !== card && c.playerId === card.playerId)) return null;
   const context = powerContext(state, now);
   return { out: out.id === card.id ? null : out, points: evenPoints(squadPower(next, context) - squadPower(five, context)) };
+}
+
+/** O que o selo que acabou de sair põe num jogo parelho: o quinteto de hoje com ele e sem ele. */
+export function sealPoints(state: UtState, { seal, cards }: LogNews['seals'][number], now = Date.now()): number {
+  const five = getActiveSquad(state);
+  const without = five.map((c) => (c.log && cards.some((x) => x.id === c.id) ? { ...c, log: { ...c.log, [seal.counts]: 0 } } : c));
+  const context = powerContext(state, now);
+  return evenPoints(squadPower(five, context) - squadPower(without, context));
 }
