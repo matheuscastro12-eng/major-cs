@@ -1,4 +1,9 @@
-import { useCallback, useState, type CSSProperties } from 'react';
+import {
+  useCallback,
+  useState,
+  type CSSProperties,
+  type PointerEvent,
+} from 'react';
 import type { AccountsList, RevenueData } from '../../state/adminAccounts';
 import { loading, money, useApi, useLoad } from './api';
 import { count, methodName, num, sourceName } from './labels';
@@ -27,89 +32,140 @@ function Stats({
     </section>
   );
 }
+/** Marcas do eixo em números redondos, do zero até cobrir o maior valor. */
+function axis(max: number, unit: number) {
+  const quarter = Math.max(max / unit, 1) / 4,
+    power = 10 ** Math.floor(Math.log10(quarter)),
+    step = Math.max(
+      1,
+      power * ([1, 2, 5].find((n) => n * power >= quarter) ?? 10),
+    );
+  return Array.from(
+    { length: Math.ceil((quarter * 4) / step) + 1 },
+    (_, i) => i * step * unit,
+  );
+}
+/** Uma linha por série. Passar o dedo ou o mouse mostra o dia na legenda, e a tabela tem todos. */
 function Chart({
   days,
   series,
+  reais,
 }: {
   days: string[];
-  /** nome, um valor por dia e quanto deu no período */
-  series: [string, number[], string][];
+  series: [name: string, values: number[]][];
+  /** valores em centavos */
+  reais?: boolean;
 }) {
-  const max = Math.max(1, ...series.flatMap((s) => s[1])),
-    colors = ['var(--t-blue)', 'var(--t-ok)', 'var(--t-danger)'];
-  const label = (d: string) => d?.slice(5, 10).split('-').reverse().join('/');
+  const [at, point] = useState<number>();
+  const show = reais ? money : num,
+    last = days.length - 1,
+    marks = axis(Math.max(...series.flatMap((s) => s[1])), reais ? 100 : 1),
+    top = marks[marks.length - 1],
+    every = last > 30 ? 14 : last > 7 ? 7 : 1,
+    label = (d: string) => d.slice(5, 10).split('-').reverse().join('/'),
+    color = (i: number) => `var(--t-serie-${i + 1})`;
+  const follow = (e: PointerEvent<SVGSVGElement>) => {
+    const box = e.currentTarget.getBoundingClientRect(),
+      i = Math.round(((e.clientX - box.left) / box.width) * last);
+    point(Math.min(last, Math.max(0, i)));
+  };
   return (
     <>
-      <div className="crm-tools">
-        {series.map(([n, , total], i) => (
-          <span
-            key={n}
-            style={{ borderLeft: '10px solid ' + colors[i], paddingLeft: 6 }}
-          >
-            {n} <b>{total}</b>
+      <div className="crm-tools crm-legend">
+        <span>
+          {at === undefined ? days.length + ' dias' : label(days[at])}
+        </span>
+        {series.map(([name, values], i) => (
+          <span key={name} style={{ '--serie': color(i) } as CSSProperties}>
+            {name} <b>{show(at === undefined ? sum(values) : values[at])}</b>
           </span>
         ))}
       </div>
-      <svg
-        viewBox="0 0 520 210"
-        width="100%"
-        role="img"
-        aria-label={series.map((s) => s[0]).join(', ')}
-      >
-        {[0, 0.25, 0.5, 0.75, 1].map((f) => (
-          <g key={f}>
-            <path
-              d={'M48 ' + (178 - f * 160) + 'h462'}
-              stroke="var(--t-line-subtle)"
+      <div className="crm-chart">
+        <div className="crm-axis" aria-hidden>
+          {marks.map((m) => (
+            <span key={m}>{reais ? 'R$ ' + num(m / 100) : num(m)}</span>
+          ))}
+        </div>
+        <svg
+          viewBox={`0 0 ${last} ${top}`}
+          preserveAspectRatio="none"
+          role="img"
+          aria-label={`${series.map((s) => s[0]).join(', ')} por dia, de ${label(days[0])} a ${label(days[last])}`}
+          onPointerDown={follow}
+          onPointerMove={follow}
+          onPointerLeave={() => point(undefined)}
+        >
+          {marks.map((m) => (
+            <path key={m} d={`M0 ${m}H${last}`} stroke="var(--t-line)" />
+          ))}
+          {at !== undefined && (
+            <path d={`M${at} 0V${top}`} stroke="var(--t-control)" />
+          )}
+          {series.map(([name, values], i) => (
+            <polyline
+              key={name}
+              stroke={color(i)}
+              strokeWidth="2"
+              points={values.map((v, j) => `${j},${top - v}`).join(' ')}
             />
-            <text x="42" textAnchor="end" y={182 - f * 160} fill="currentColor">
-              {Math.round(max * f)}
-            </text>
-          </g>
-        ))}
-        {series.map(([n, values], i) => (
-          <polyline
-            key={n}
-            fill="none"
-            stroke={colors[i]}
-            strokeWidth="2.4"
-            strokeLinejoin="round"
-            points={values
-              .map((v, j) =>
-                [
-                  48 + (j * 462) / Math.max(days.length - 1, 1),
-                  178 - (v * 160) / max,
-                ].join(','),
-              )
-              .join(' ')}
-          />
-        ))}
-        {days.map((d, i) => {
-          const x = 48 + (i * 462) / Math.max(days.length - 1, 1);
-          return (
-            <g key={d}>
-              {(i === 0 ||
-                i === days.length - 1 ||
-                i === Math.floor(days.length / 2)) && (
-                <text x={x - 9} y="202" textAnchor="middle" fill="currentColor">
+          ))}
+          {at !== undefined &&
+            series.map(([name, values], i) => (
+              <path
+                key={name}
+                d={`M${at} ${top - values[at]}h0`}
+                stroke={color(i)}
+                strokeWidth="9"
+              />
+            ))}
+        </svg>
+        <div className="crm-days" aria-hidden>
+          {days.map(
+            (d, i) =>
+              (last - i) % every === 0 && (
+                <span key={d} style={{ left: (100 * i) / last + '%' }}>
                   {label(d)}
-                </text>
-              )}
-              <rect
-                x={x - 230 / days.length}
-                width={462 / days.length}
-                height="180"
-                fill="transparent"
-              >
-                <title>
-                  {label(d)} ·{' '}
-                  {series.map(([n, vs]) => n + ' ' + vs[i]).join(' · ')}
-                </title>
-              </rect>
-            </g>
-          );
-        })}
-      </svg>
+                </span>
+              ),
+          )}
+        </div>
+      </div>
+      <details>
+        <summary>Ver dia a dia</summary>
+        <table>
+          <thead>
+            <tr>
+              <th>Dia</th>
+              {series.map(([name]) => (
+                <th key={name} className="num">
+                  {name}
+                </th>
+              ))}
+              {reais && <th className="num">Total</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {days
+              .map((d, i) => (
+                <tr key={d}>
+                  <td>{label(d)}</td>
+                  {series.map(([name, values]) => (
+                    <td key={name} className="num">
+                      {show(values[i])}
+                    </td>
+                  ))}
+                  {reais && (
+                    <td className="num">
+                      {show(sum(series.map((s) => s[1][i])))}
+                    </td>
+                  )}
+                </tr>
+              ))
+              .reverse()}
+          </tbody>
+        </table>
+      </details>
     </>
   );
 }
@@ -194,16 +250,8 @@ export function Overview({
             <Chart
               days={t.map((d) => d.day)}
               series={[
-                [
-                  'Cadastros',
-                  t.map((d) => d.signups),
-                  num(sum(t.map((d) => d.signups))),
-                ],
-                [
-                  'Vendas',
-                  t.map((d) => d.sales),
-                  num(sum(t.map((d) => d.sales))),
-                ],
+                ['Cadastros', t.map((d) => d.signups)],
+                ['Vendas', t.map((d) => d.sales)],
               ]}
             />
           ) : (
@@ -224,7 +272,11 @@ export function Overview({
                   {methodName(m)}
                   <b>{num(n)}</b>
                 </div>
-                <progress value={n} max={total || 1} />
+                <progress
+                  aria-label={methodName(m)}
+                  value={n}
+                  max={total || 1}
+                />
               </div>
             );
           })}
@@ -366,11 +418,12 @@ export function CrmRevenue() {
           </div>
         </div>
         <Chart
+          reais
           days={days.map((d) => d.day)}
           series={[
-            ['Contas', vit.map((n) => n / 100), money(sum(vit))],
-            ['Coins', coins.map((n) => n / 100), money(sum(coins))],
-            ['Passe', pass.map((n) => n / 100), money(sum(pass))],
+            ['Contas', vit],
+            ['Coins', coins],
+            ['Passe', pass],
           ]}
         />
         <small>

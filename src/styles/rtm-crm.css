@@ -78,6 +78,12 @@
   unicode-range: U+0000-00FF, U+2000-206F, U+20AC;
 }
 
+/* O CRM divide a página com a folha do jogo, que estiliza button, h2, td e label soltos. Aqui dentro tudo volta ao
+   padrão do navegador, e a classe repetida faz a regra do CRM ganhar até de `button:hover:enabled`. */
+.rtm-crm-shell.rtm-crm-shell.rtm-crm-shell :where(:not(svg, svg *)) {
+  all: revert;
+}
+
 .rtm-crm-shell {
   color-scheme: light;
   --t-surface: #eff3f8;
@@ -96,12 +102,15 @@
   --t-danger: #a12736;
   --t-warn-soft: #fff2d4;
   --t-warn: #885500;
+  --t-serie-1: #174ea6;
+  --t-serie-2: #c2570c;
+  --t-serie-3: #0f8a6d;
   --t-font-display: 'RTM Barlow Condensed', sans-serif;
   --t-font-sans: 'RTM Inter', system-ui, sans-serif;
   --t-type-caption: 500 12px/16px var(--t-font-sans);
   --t-type-dense: 450 13px/18px var(--t-font-sans);
   --t-type-body: 425 14px/20px var(--t-font-sans);
-  --t-type-label: 700 11px/16px var(--t-font-sans);
+  --t-type-label: 600 12px/16px var(--t-font-sans);
   --t-type-code: 500 12px/18px 'RTM JetBrains Mono', monospace;
   --t-type-h1: 700 28px/1.1 var(--t-font-display);
   --t-type-h2: 700 22px/1.15 var(--t-font-display);
@@ -126,8 +135,11 @@
   --t-danger: #ff9292;
   --t-warn-soft: #352b19;
   --t-warn: #f4be50;
+  --t-serie-1: #4f9bf0;
+  --t-serie-2: #d97a24;
+  --t-serie-3: #26a583;
 }
-.rtm-crm-shell {
+.rtm-crm-shell.rtm-crm-shell.rtm-crm-shell {
   font: var(--t-type-body);
   font-variant-numeric: tabular-nums;
   text-align: left;
@@ -184,6 +196,9 @@
     color: var(--t-muted);
     font: var(--t-type-caption);
   }
+  & b {
+    font-weight: 620;
+  }
   & code {
     font: var(--t-type-code);
     white-space: normal;
@@ -216,6 +231,7 @@
     white-space: nowrap;
   }
   & button svg {
+    flex: none;
     height: 17px;
     width: 17px;
     stroke-width: 1.7;
@@ -311,7 +327,7 @@
     color: var(--t-blue);
     background: var(--t-blue-soft);
     border-radius: 4px;
-    font: 600 11px/16px var(--t-font-sans);
+    font: var(--t-type-label);
   }
   & .crm-grid .issue {
     color: var(--t-danger);
@@ -321,6 +337,9 @@
     padding: 16px;
     background: var(--t-raised);
     border-left: 3px solid var(--t-blue);
+  }
+  & .crm-profile h1 {
+    text-transform: none;
   }
   & .crm-profile div {
     display: flex;
@@ -343,8 +362,6 @@
   & aside strong {
     font: var(--t-type-label);
     padding: 6px 12px 16px;
-    letter-spacing: 0.09em;
-    text-transform: uppercase;
     color: var(--t-muted);
   }
   & aside button {
@@ -380,6 +397,15 @@
   }
   & .crm-row {
     justify-content: space-between;
+  }
+  & .crm-row h2 {
+    margin: 0;
+  }
+  & section > :is(.crm-row, .crm-tools):first-child {
+    padding-top: 0;
+  }
+  & .crm-row .crm-tools {
+    padding: 0;
   }
   & .crm-row + .crm-row {
     border-top: 1px solid var(--t-line-subtle);
@@ -420,20 +446,84 @@
     gap: 16px;
   }
   & progress {
+    appearance: none;
     display: block;
     width: 100%;
     height: 6px;
     border: 0;
-    accent-color: var(--t-blue);
+    border-radius: 3px;
     margin-bottom: 10px;
+    background: var(--t-blue-soft);
+    overflow: hidden;
   }
   & progress::-webkit-progress-bar {
-    background: var(--t-raised);
-    border-radius: 4px;
+    background: none;
   }
   & progress::-webkit-progress-value {
     background: var(--t-blue);
-    border-radius: 4px;
+    border-radius: 3px;
+  }
+  & progress::-moz-progress-bar {
+    background: var(--t-blue);
+    border-radius: 3px;
+  }
+  & .crm-legend {
+    gap: 4px 18px;
+    & span:first-child {
+      min-width: 56px;
+      color: var(--t-muted);
+    }
+    & span + span::before {
+      content: '';
+      display: inline-block;
+      width: 14px;
+      height: 3px;
+      margin-right: 7px;
+      vertical-align: middle;
+      background: var(--serie);
+    }
+  }
+  & .crm-chart {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 8px 10px;
+    padding: 12px 18px 6px 0;
+    font: var(--t-type-caption);
+    color: var(--t-muted);
+    & svg {
+      width: 100%;
+      height: 220px;
+      overflow: visible;
+      touch-action: pan-y;
+      & * {
+        fill: none;
+        pointer-events: none;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        vector-effect: non-scaling-stroke;
+      }
+    }
+  }
+  /* a marca não ocupa altura: o texto fica centrado na linha dela */
+  & .crm-axis {
+    display: flex;
+    flex-direction: column-reverse;
+    justify-content: space-between;
+    text-align: right;
+    & span {
+      height: 0;
+      line-height: 0;
+    }
+  }
+  & .crm-days {
+    grid-column: 2;
+    position: relative;
+    height: 16px;
+    & span {
+      position: absolute;
+      transform: translateX(-50%);
+      white-space: nowrap;
+    }
   }
   & .notice {
     background: var(--t-warn-soft);
@@ -466,8 +556,6 @@
   & table th,
   & .crm-stats small:first-child {
     font: var(--t-type-label);
-    text-transform: uppercase;
-    letter-spacing: 0.09em;
     color: var(--t-ink);
   }
   & .crm-achievement strong {
@@ -502,6 +590,10 @@
     text-align: right;
     overflow-wrap: normal;
   }
+  & tfoot :is(td, th) {
+    font: inherit;
+    font-weight: 620;
+  }
   & dialog {
     position: fixed;
     inset: 0 0 0 auto;
@@ -517,6 +609,7 @@
     overscroll-behavior: contain;
   }
   & dialog::backdrop {
+    all: revert;
     background: rgb(15 19 22/0.36);
   }
   & dialog h2 {
@@ -527,6 +620,9 @@
     padding: 0;
     margin: 0;
     min-width: 0;
+  }
+  & fieldset > button {
+    margin-top: 10px;
   }
   & label,
   & summary {
@@ -646,24 +742,19 @@
     & table {
       font-size: 12px;
     }
-    & button {
-      min-height: 42px;
+    & :is(button, select, input, summary, label),
+    & aside button {
+      min-height: 44px;
+    }
+    /* menor que isso, o iPhone dá zoom ao tocar no campo */
+    & :is(select, input) {
+      font-size: 16px;
+    }
+    & input[type='search'] {
+      flex-basis: 100%;
     }
     & dialog {
       padding: 16px;
     }
   }
-}
-/* Os controles do jogo usam regras globais com !important. */
-.rtm-crm-shell :is(input:not([type='checkbox']), select) {
-  background: var(--t-card) !important;
-  color: var(--t-ink) !important;
-  border: 1px solid var(--t-control) !important;
-  font: var(--t-type-dense) !important;
-}
-.rtm-crm-shell :focus-visible {
-  outline: 2px solid var(--t-blue) !important;
-}
-.rtm-crm-shell .crm-grid b {
-  font-weight: 620;
 }
