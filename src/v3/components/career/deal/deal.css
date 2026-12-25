@@ -1140,7 +1140,6 @@
   }
   .fm-shell .deal-foot > .fm-choice {
     flex: 1;
-    justify-items: center;
   }
   .deal-plays {
     order: 1;
