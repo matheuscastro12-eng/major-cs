@@ -3,7 +3,7 @@ import { FREE_AGENT_CLUB_ID, marketSalaryK } from '../../../data/realTeams.ts';
 import type { RealClub, RealPlayer } from '../../../data/realTeams.ts';
 import { clamp, formatMoneyK } from '../../career.ts';
 import { transferBlocker } from '../market.ts';
-import { absWeek, getUserClub, MAX_ROSTER, mean, pushInbox, rngFor } from '../shared.ts';
+import { absWeek, clubById, getUserClub, MAX_ROSTER, mean, pushInbox, rngFor } from '../shared.ts';
 import { absDay, findDecision, firstDayOf, getDiary, isPending, onCooldown, openDecision, setCooldown } from '../diary.ts';
 import type { FmCareerState } from '../types.ts';
 import { clauseValueK, closeSaleOffer, interestedClubs, isValuedPlayer, NO_CLAUSES } from './deals.ts';
@@ -177,14 +177,14 @@ const topicOf = (state: FmCareerState, playerId: string, stage: string) => `${st
 
 /** O menor pacote que o clube dono aceita hoje. Com outro clube na mesa, ele não fecha por menos do que já ofereceram. */
 function clubSideK(state: FmCareerState, club: RealClub, player: RealPlayer, loan: boolean): number {
-  const limitK = clubLimitK(state, club, player, clubTemper(club, player), loan);
+  const limitK = clubLimitK(state, club, player, clubTemper(state, club, player), loan);
   const rumor = loan ? undefined : rumorFor(state, player.id);
   return rumor ? Math.max(limitK, Math.round(rumor.priceK * 1.03)) : limitK;
 }
 
 /** Entre quanto e quanto o clube dele deve fechar, antes de sentar. É a faixa com que a mesa abre. null: chega livre ou já é nosso. */
 export function priceRange(state: FmCareerState, player: RealPlayer, loan = false, knowledge = getPlayerKnowledge(state, player)): [low: number, high: number] | null {
-  const club = state.clubs.find((c) => c.id === player.clubId);
+  const club = clubById(state, player.clubId);
   return club && club.id !== state.userClubId ? limitRange(clubSideK(state, club, player, loan), knowledge, topicOf(state, player.id, 'clube')) : null;
 }
 
@@ -202,7 +202,7 @@ export function openTable(state: FmCareerState, playerId: string, kind?: TableKi
   const wanted = kind ?? tableKindOf(state, player);
   if (wanted === 'VENDA' || tableBlocker(state, wanted, playerId)) return state;
   const withClub = wanted === 'COMPRA' || wanted === 'EMPRESTIMO';
-  const temper = withClub ? clubTemper(club!, player) : playerTemper(player);
+  const temper = withClub ? clubTemper(state, club!, player) : playerTemper(player);
   const rumor = rumorFor(state, playerId);
   const key = withClub ? club!.id : playerId;
   const day = absDay(state);

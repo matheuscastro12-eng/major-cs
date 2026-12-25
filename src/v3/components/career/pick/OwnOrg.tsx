@@ -1,0 +1,33 @@
+import { useId } from "react";
+import type { CSSProperties } from "react";
+import { useI18n } from "../../../i18n";
+import { ORG_COLORS, tagFrom } from "./pickText";
+import type { Org } from "./pickText";
+
+/** Nome, sigla e cor da organização da pessoa. A ficha em volta mostra com o que ela começa enquanto preenche. */
+export default function OwnOrg({ org, onChange, onCreate, id }: { org: Org; onChange: (org: Org) => void; onCreate: () => void; /** O comando do rodapé envia por aqui. */ id: string }) {
+  const { t } = useI18n(),
+    note = useId();
+  return (
+    <form className="pick-org" id={id} aria-describedby={note} onSubmit={(e) => { e.preventDefault(); if (org.name.trim()) onCreate(); }}>
+      <label>
+        {t("career.org.name")}
+        <input required name="org" maxLength={24} autoComplete="off" value={org.name} onChange={(e) => onChange({ ...org, name: e.target.value })} />
+      </label>
+      <label>
+        {t("career.org.tag")}
+        <input name="tag" maxLength={5} autoComplete="off" placeholder={tagFrom(org.name)} value={org.tag} onChange={(e) => onChange({ ...org, tag: e.target.value.toUpperCase() })} />
+      </label>
+      <fieldset>
+        <legend>{t("career.org.color")}</legend>
+        {ORG_COLORS.map(([hex, label]) => (
+          <label key={hex} style={{ "--ink": hex } as CSSProperties}>
+            <input type="radio" name="swatch" aria-label={t(label)} checked={org.color === hex} onChange={() => onChange({ ...org, color: hex })} />
+          </label>
+        ))}
+        <input type="color" aria-label={t("career.org.other")} title={t("career.org.other")} value={org.color} onChange={(e) => onChange({ ...org, color: e.target.value })} />
+      </fieldset>
+      <p id={note}>{t("career.org.start")}</p>
+    </form>
+  );
+}

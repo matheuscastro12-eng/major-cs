@@ -2,9 +2,10 @@
 import { describe, expect, it } from 'vitest';
 import { REAL_CLUBS } from '../../data/realTeams.ts';
 import { advance, career, expectHealthy, pass, patch, playWeek, quiet, setPlayers, starters } from './depth/testKit.ts';
+import { rivalChance } from './chance.ts';
 import * as F from './fmCareer.ts';
 import type { FmCareerState, SquadCalls } from './fmCareer.ts';
-import { rungOf } from './shared.ts';
+import { mean, rungOf } from './shared.ts';
 
 /** O clube desta posição no ranking de abertura: os dados do mundo mudam, e o teste quer a faixa. */
 const ranked = (place: number) => [...REAL_CLUBS].sort((a, b) => a.vrsRank - b.vrsRank)[place - 1].id;
@@ -41,6 +42,24 @@ function agreed(s: FmCareerState, role: string): { state: FmCareerState; table: 
   const [table] = F.getDepth(open).tables;
   return { state: patch(open, { tables: F.getDepth(open).tables.map((t) => (t.id === table.id ? { ...t, status: 'ACORDO' as const, stage: 'JOGADOR' as const } : t)) }), table: table.id, nick: free.player.nick };
 }
+
+describe('a escolha', () => {
+  it('a dificuldade que a lista mostra é a da carreira que começa, e quanto maior, menos séries o time ganha de quem está na altura da meta', () => {
+    const offers = F.clubOffers();
+    const chances = F.DIFFICULTIES.map((step) => {
+      const list = offers.filter((x) => x.difficulty === step);
+      return mean([list[0], list[list.length >> 1], list.at(-1)!].map(({ club, goal, room }) => {
+        const s = career(club.id), { level } = F.squadReport(s);
+        expect([F.goalRank(s), F.difficultyOf(level)], club.name).toEqual([goal, step]);
+        expect(level.ours - level.asked, club.name).toBeCloseTo(room, 6);
+        return mean(s.clubs.filter((c) => c.id !== club.id && Math.abs(rungOf(c.vrsRank) - rungOf(goal)) <= 1).slice(0, 5).map((c) => rivalChance(s, c)));
+      }));
+    });
+    expect(chances).toEqual([...chances].sort((a, b) => b - a));
+    // Do primeiro ao último degrau a diferença se sente: mais de 15 pontos.
+    expect(chances[0] - chances[3]).toBeGreaterThan(0.15);
+  });
+});
 
 describe('a porta', () => {
   it('só a carreira nova espera; pular não muda nada, e save antigo não vê a tela à força', () => {

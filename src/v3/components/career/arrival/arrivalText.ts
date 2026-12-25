@@ -3,7 +3,7 @@ import type { RealPlayer } from "../../../data/realTeams";
 import { t, td } from "../../../i18n";
 import * as F from "../../../engine/career/fmCareer";
 import { clubOf, dayFull, monthsText, signed } from "../fmText";
-import { mapName, moneyK, weekOf } from "../fmWeek";
+import { decimal, mapName, moneyK, weekOf } from "../fmWeek";
 import { ROLE } from "../roles";
 
 export type Call = F.SquadCalls[string];
@@ -26,6 +26,10 @@ export function placeLine(rank: number, goal: number): string {
   const count = rank - goal;
   return count <= 0 ? t("chegada.dentro", { rank }) : count === 1 ? t("chegada.foraUma", { rank }) : t("chegada.fora", { rank, count });
 }
+
+/** O nível dos titulares contra o dos clubes na altura da meta. */
+export const levelLine = (goal: number, { ours, asked }: F.SquadReport["level"]): string =>
+  t("chegada.media", { ours: decimal(ours, 1), asked: decimal(asked, 1), goal });
 
 /** O jogo que vem: contra quem e quando. null em semana sem jogo, ou depois dele. */
 export function nextMatch(s: F.FmCareerState) {

@@ -62,7 +62,7 @@ describe('mundo que se mexe', () => {
   it('na trava ninguém vende titular, e ninguém mexe no elenco do usuário', () => {
     for (const m of seen.values()) {
       const week = ((m.openedAbsWeek - 1) % 26) + 1;
-      if (F.getMarketWindow(week).phase === 'TRAVADA') expect(['SEM_ESPACO', 'LIVRE', 'APOSTA']).toContain(m.reason);
+      if (F.getMarketWindow(week).phase === 'TRAVADA') expect(['SEM_ESPACO', 'LIVRE', 'APOSTA', 'FORA_DOS_PLANOS']).toContain(m.reason);
       expect([m.fromClubId, m.toClubId]).not.toContain(start.userClubId);
     }
   });

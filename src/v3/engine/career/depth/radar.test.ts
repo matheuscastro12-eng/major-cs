@@ -44,8 +44,10 @@ describe('a lista', () => {
   it('lê o save uma vez, e a conta é a mesma de quem pergunta por um jogador só', () => {
     expect(F.marketTargets(world)).toBe(list);
     for (const { player, view, priceK, salaryK, will, blocker } of list) {
-      expect({ nick: player.nick, view, priceK, salaryK, will, blocker }).toEqual({
-        nick: player.nick, view: F.getScoutedPlayerView(world, player), priceK: F.priceRange(world, player), salaryK: F.salaryRange(world, player),
+      // A lista só leva as faixas; a ficha completa sai com as mesmas.
+      expect(F.getScoutedPlayerView(world, player), player.nick).toMatchObject(view);
+      expect({ nick: player.nick, priceK, salaryK, will, blocker }).toEqual({
+        nick: player.nick, priceK: F.priceRange(world, player), salaryK: F.salaryRange(world, player),
         will: F.getPlayerWill(world, player), blocker: F.tableBlocker(world, F.tableKindOf(world, player), player.id),
       });
     }
@@ -68,7 +70,7 @@ describe('a lista', () => {
         seen.add(code);
         const truth: Record<F.InterestCode, boolean> = {
           RUMOR: F.activeRumors(world).some((m) => m.playerId === player.id), LIVRE: !club, FIM_CONTRATO: !!club && player.contractMonths <= 6, CRISE: !!club && F.isInCrisis(club),
-          RESERVA: !!club && !player.isStarter, INSATISFEITO: player.morale < 66, JOVEM: player.age <= 21 && view.potential !== null, EM_ALTA: player.stats.rating >= 1.12,
+          RESERVA: !!club && !player.isStarter, FORA_DOS_PLANOS: !!F.shelfOf(world, player), INSATISFEITO: player.morale < 66, JOVEM: player.age <= 21 && view.potential !== null, EM_ALTA: player.stats.rating >= 1.12,
         };
         expect([player.nick, code, truth[code]]).toEqual([player.nick, code, true]);
       }

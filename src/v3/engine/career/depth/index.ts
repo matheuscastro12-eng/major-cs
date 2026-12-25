@@ -25,6 +25,7 @@ export * from './press.ts';
 export * from './radar.ts';
 export * from './scouting.ts';
 export * from './selling.ts';
+export { shelfOf } from './shelf.ts';
 export * from './signing.ts';
 export { huntsOf, STAY, stayToll, stayUntil } from './squadCalls.ts';
 export type { Hunt, StayToll } from './squadCalls.ts';

@@ -58,6 +58,12 @@ export function parseFmHash(hash: string): FmRoute {
   };
 }
 
+/** A escolha do clube: a lista e, com o clube no endereço, a ficha dele. */
+export const OWN_CLUB = "propria";
+export const pickHref = (brazil: boolean, clubId = "") => `#carreira/${brazil ? "brasil" : "novo"}${clubId && `/${encodeURIComponent(clubId)}`}`;
+/** O clube pedido no endereço. Vazio: só a lista. */
+export const pickedClub = (hash: string) => decode(hash.split("/")[2] ?? "") ?? "";
+
 /** As etapas da análise do elenco. Ela abre a carreira nova, toma a tela inteira e não é página do menu. */
 export const ARRIVAL_STEPS = ["clube", "elenco", "decisao"] as const;
 export type ArrivalStep = (typeof ARRIVAL_STEPS)[number];

@@ -5,14 +5,15 @@ import type { PlayerRole } from '../../../types.ts';
 import { clamp } from '../../career.ts';
 import { benchOf, getUserClub, mean, rungOf, startersOf } from '../shared.ts';
 import type { FmCareerState } from '../types.ts';
-import { getPlayerKnowledge, getScoutedPlayerView } from './scouting.ts';
+import { getPlayerKnowledge, getScoutedLevels } from './scouting.ts';
+import { shelfOf } from './shelf.ts';
 import { slotFor } from './signing.ts';
 import { huntsOf } from './squadCalls.ts';
 import { getDepth } from './state.ts';
 import { blockerFor, creditLeftK, opensLater, priceRange, salaryRange, tableKindOf } from './table.ts';
 import type { TableBlocker } from './table.ts';
 import { activeRumors } from './transfers.ts';
-import type { MarketMove, ScoutedPlayerView } from './types.ts';
+import type { MarketMove, ScoutedLevels, ShelfNote } from './types.ts';
 import { getPlayerWill, isInCrisis, payrollOf } from './valuation.ts';
 import type { PlayerWill } from './valuation.ts';
 
@@ -65,7 +66,7 @@ export function squadNeeds(state: FmCareerState): SquadNeed[] {
 
 // ─── Por que olhar para ele agora ────────────────────────────────────────────
 
-export type InterestCode = 'RUMOR' | 'LIVRE' | 'FIM_CONTRATO' | 'CRISE' | 'RESERVA' | 'INSATISFEITO' | 'JOVEM' | 'EM_ALTA';
+export type InterestCode = 'RUMOR' | 'FORA_DOS_PLANOS' | 'LIVRE' | 'FIM_CONTRATO' | 'CRISE' | 'RESERVA' | 'INSATISFEITO' | 'JOVEM' | 'EM_ALTA';
 export interface Interest { code: InterestCode; data: Record<string, string | number> }
 
 const GROWTH = 6;
@@ -73,13 +74,14 @@ const HOT_RATING = 1.12;
 const UNHAPPY = 66;
 
 /** Do motivo mais urgente ao menos. Potencial só entra com o que o relatório já permite dizer. */
-function interestsOf(player: RealPlayer, club: RealClub | null, view: ScoutedPlayerView, rumor: MarketMove | undefined): Interest[] {
+function interestsOf(player: RealPlayer, club: RealClub | null, view: ScoutedLevels, rumor: MarketMove | undefined, shelf: ShelfNote | null): Interest[] {
   const all: (Interest | false | null)[] = [
     !!rumor && { code: 'RUMOR', data: { club: rumor.toName } },
+    !!shelf && { code: 'FORA_DOS_PLANOS', data: { reason: shelf.reason, since: shelf.since } },
     !club && { code: 'LIVRE', data: {} },
-    !!club && player.contractMonths <= 6 && { code: 'FIM_CONTRATO', data: { months: player.contractMonths, club: club.name } },
+    !!club && player.contractMonths <= 6 && shelf?.reason !== 'SAINDO' && { code: 'FIM_CONTRATO', data: { months: player.contractMonths, club: club.name } },
     !!club && isInCrisis(club) && { code: 'CRISE', data: { club: club.name } },
-    !!club && !player.isStarter && { code: 'RESERVA', data: { club: club.name } },
+    !!club && !player.isStarter && !shelf && { code: 'RESERVA', data: { club: club.name } },
     !!club && player.morale < UNHAPPY && { code: 'INSATISFEITO', data: { club: club.name } },
     player.age <= 21 && !!view.potential && !!view.overall && mid(view.potential) - mid(view.overall) >= GROWTH && { code: 'JOVEM', data: { age: player.age, low: view.potential[0], high: view.potential[1] } },
     player.stats.rating >= HOT_RATING && { code: 'EM_ALTA', data: { rating: player.stats.rating } },
@@ -92,7 +94,7 @@ function interestsOf(player: RealPlayer, club: RealClub | null, view: ScoutedPla
 export interface MarketTarget {
   player: RealPlayer;
   club: RealClub | null;
-  view: ScoutedPlayerView;
+  view: ScoutedLevels;
   /** Entre quanto e quanto o clube dele deve fechar: a faixa com que a mesa abre. null para quem chega livre. */
   priceK: Range | null;
   salaryK: Range;
@@ -107,7 +109,7 @@ export interface MarketTarget {
   score: number;
 }
 
-const INTEREST_SCORE: Record<InterestCode, number> = { RUMOR: 3, LIVRE: 5, FIM_CONTRATO: 7, CRISE: 6, RESERVA: 5, INSATISFEITO: 5, JOVEM: 6, EM_ALTA: 4 };
+const INTEREST_SCORE: Record<InterestCode, number> = { RUMOR: 3, FORA_DOS_PLANOS: 9, LIVRE: 5, FIM_CONTRATO: 7, CRISE: 6, RESERVA: 5, INSATISFEITO: 5, JOVEM: 6, EM_ALTA: 4 };
 
 const lists = new WeakMap<FmCareerState, MarketTarget[]>();
 /** Todo mundo que dá para contratar, com o que se sabe de cada um. Quem mais serve ao time vem primeiro. */
@@ -124,17 +126,19 @@ function readTargets(state: FmCareerState): MarketTarget[] {
   const rumors = new Map(activeRumors(state).map((m) => [m.playerId, m]));
   const purseK = user.balanceK + creditLeftK(state);
   const roomK = user.monthlySponsorK - payrollOf(user);
+  // Quem cada função tiraria do time: igual para todos os nomes dela.
+  const slots = Object.fromEntries(PLAYER_ROLES.map((role) => [role, slotFor(state, { role })])) as Record<PlayerRole, RealPlayer | null>;
   const read = (player: RealPlayer, club: RealClub | null): MarketTarget => {
     // O que as contas têm em comum sai uma vez por jogador.
     const knowledge = getPlayerKnowledge(state, player);
     const will = getPlayerWill(state, player);
-    const view = getScoutedPlayerView(state, player, knowledge);
+    const view = getScoutedLevels(state, player, knowledge);
     const priceK = priceRange(state, player, false, knowledge);
     const salaryK = salaryRange(state, player, will, knowledge);
-    const interests = interestsOf(player, club, view, rumors.get(player.id));
+    const interests = interestsOf(player, club, view, rumors.get(player.id), shelfOf(state, player));
     const need = needs.find((n) => n.role === player.role) ?? null;
     const blocker = blockerFor(state, tableKindOf(state, player), player, club, will);
-    const slot = slotFor(state, player);
+    const slot = slots[player.role];
     const fits = !priceK || priceK[0] <= purseK;
     const gain = slot ? mid(view.overall ?? [player.overall, player.overall]) - slot.overall : 8;
     const score = clamp(gain * 3, -36, 30) + (need ? 16 - needs.indexOf(need) * 4 : 0) + (will.score - 50) * 0.25

@@ -136,7 +136,7 @@ function Seats({ s, view, forecast }: { s: F.FmCareerState; view: F.TableView; f
             {agreed ? t("mesa.clubSaidYes", { club: table.clubName, nick: table.playerNick }) : speaker}
           </p>
           <p className="deal-line" key={table.turns.length} tabIndex={-1} data-fm-focus>
-            {theirLine(table, will.score, agreed ? undefined : last)}
+            {theirLine(s, table, will.score, agreed ? undefined : last)}
           </p>
         </div>
         <Interest

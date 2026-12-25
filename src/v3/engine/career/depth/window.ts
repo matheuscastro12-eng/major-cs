@@ -66,8 +66,17 @@ function lockIn(state: FmCareerState, event: WeekEvent, clubId: string, day: num
   return { eventId: edition.id, name: tournament.name, from: undecided ? sunday + Number(clubId !== state.userClubId) : until, until };
 }
 
+const locks = new WeakMap<FmCareerState, Map<string, DeskLock | null>>();
 /** Por que este clube não compra, não vende e não assina neste dia da semana. null = mesa aberta. Toda porta do mercado pergunta aqui. */
 export function deskLock(state: FmCareerState, clubId = state.userClubId, day: number = getDiary(state).day): DeskLock | null {
+  let known = locks.get(state);
+  if (!known) locks.set(state, (known = new Map()));
+  const key = `${day} ${clubId}`;
+  let lock = known.get(key);
+  if (lock === undefined) known.set(key, (lock = readLock(state, clubId, day)));
+  return lock;
+}
+function readLock(state: FmCareerState, clubId: string, day: number): DeskLock | null {
   const [lock] = weekEvents(state).flatMap((event) => lockIn(state, event, clubId, day) ?? []).sort((a, b) => b.until - a.until);
   if (lock || clubId !== state.userClubId || day !== MATCH_DAY) return lock ?? null;
   // Save de antes das chaves: só se sabe do jogo de sábado.

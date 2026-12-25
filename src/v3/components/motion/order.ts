@@ -11,6 +11,9 @@ export const ORDER: Order = {
   ...Object.fromEntries(PAGES.map((page) => [`carreira/${page}`, []])),
   carreira: PAGES,
   "carreira/hltv": PORTAL,
+  // Na escolha do clube, marcar outro troca a ficha no lugar.
+  "carreira/novo": [],
+  "carreira/brasil": [],
   "carreira/chegada": ["clube", "elenco", "decisao"] satisfies ArrivalStep[],
   solo: ["hub", "radar", "jornada", "evolucao", "hltv"],
   "solo/hltv": PORTAL,

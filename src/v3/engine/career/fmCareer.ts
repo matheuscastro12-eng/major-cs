@@ -2,6 +2,7 @@
 // Importe sempre por este caminho; ../career.ts é a engine antiga, com cartas.
 import { createVetoState } from '../../data/initialState.ts';
 import { MAP_IDS } from '../../data/maps.ts';
+import { MARKET_NOW } from '../../data/marketNow.ts';
 import {
   ACADEMY_PROSPECTS_POOL, createCustomClub, FREE_AGENTS_BR, marketSalaryK, REAL_CLUBS,
 } from '../../data/realTeams.ts';
@@ -47,7 +48,8 @@ import { creditRatings, creditStoryRounds, storyShine } from './story/effects.ts
 import { settleStories } from './story/story.ts';
 import { endsThisWeek, heldContract, WEEKS_PER_MONTH } from './depth/desk.ts';
 import { benchCalls, creditBenchCalls } from './depth/lockerRoom.ts';
-import { getDepth, withDepth } from './depth/state.ts';
+import { openShelf, shelfOf } from './depth/shelf.ts';
+import { getDepth, inTalks, withDepth } from './depth/state.ts';
 import { deskLock } from './depth/window.ts';
 import { rebaseDiary, stepDay } from './day.ts';
 import { fileGrowth, growPlayer, PLAYING } from './growth.ts';
@@ -103,8 +105,8 @@ export {
 } from './living.ts';
 
 export * from './depth/index.ts';
-export { canCallSale, CLOSE_TEAM, currentCalls, decideSquad, eventOdds, firstDayWaits, goalRank, openFirstDay, previewCalls, SHORT_CONTRACT, skipFirstDay, squadReport } from './firstDay.ts';
-export type { CallsPreview, EventOdds, Finding, RivalOdds, SquadCalls, SquadRead, SquadReport } from './firstDay.ts';
+export { canCallSale, canJourney, CLOSE_TEAM, clubOffers, currentCalls, decideSquad, DIFFICULTIES, difficultyOf, eventOdds, firstDayWaits, goalRank, openFirstDay, previewCalls, SHORT_CONTRACT, skipFirstDay, squadReport } from './firstDay.ts';
+export type { CallsPreview, ClubOffer, Difficulty, EventOdds, Finding, RivalOdds, SquadCalls, SquadRead, SquadReport } from './firstDay.ts';
 export { chancePoints } from './chance.ts';
 export type { ChancePart, MatchChance } from './chance.ts';
 export { BLOCK_SHARPENS, cardShare, analystEdge, careerPrep, chooseAnswer, chosenAnswer, duoAverage, rivalAnswers, rivalAsk, rivalDrill, rivalHabits, rivalStyle, seenPrep, SHARP_FROM, sharpnessOf, styleCards, STYLE_HOLD, weekBlocks, weekDrills, workPp } from './prepCards.ts';
@@ -159,7 +161,7 @@ function enterCustomClub(clubs: RealClub[], custom: RealClub): { clubs: RealClub
  * argumento é ignorado. BRASIL_MAJOR só existe para clube BR/SA: em outra região, a carreira vira GLOBAL.
  */
 export function createFmCareer(clubIdOrCustom: string, options: CreateFmCareerOptions = {}): FmCareerState {
-  const { customClub, careerMode: requested = 'GLOBAL', matchSalt } = options;
+  const { customClub, careerMode: requested = 'GLOBAL', matchSalt, marketNow = MARKET_NOW } = options;
   let clubs = structuredClone(REAL_CLUBS);
   let freeAgents = structuredClone(FREE_AGENTS_BR);
   let userClubId = clubIdOrCustom;
@@ -174,6 +176,8 @@ export function createFmCareer(clubIdOrCustom: string, options: CreateFmCareerOp
     freeAgents = [...freeAgents.filter((p) => !signed.has(p.id)), ...league.released];
     userClubId = custom.id;
   }
+  const shelved = openShelf(clubs, marketNow);
+  clubs = shelved.clubs;
   const club = clubs.find((c) => c.id === userClubId);
   if (!club) throw new Error(`Clube desconhecido: ${clubIdOrCustom}`);
   const careerMode = requested === 'BRASIL_MAJOR' && club.region === 'BR/SA' ? 'BRASIL_MAJOR' : 'GLOBAL';
@@ -210,7 +214,7 @@ export function createFmCareer(clubIdOrCustom: string, options: CreateFmCareerOp
       ? 'A Jornada Brasil começa no servidor. O destino é o palco do Major.'
       : `Meta da diretoria: ${lowerFirst(club.boardExpectation)}.`,
   });
-  const started = sendWelcomeInbox(opened);
+  const started = withDepth(sendWelcomeInbox(opened), { shelf: shelved.shelf });
   return { ...started, diary: createDiary(started) };
 }
 
@@ -889,21 +893,28 @@ function closeMonth(state: FmCareerState): FmCareerState {
   const { heldContracts } = getDepth(state);
   const ending = getUserClub(state).players.filter((p) => !p.loan && p.contractMonths <= 1);
   const waits = (p: RealPlayer) => shut || p.id in heldContracts;
+  // Quem o clube rival já tinha deixado de lado sai livre. No meio de uma conversa nossa, espera ela acabar.
+  const talking = inTalks(state);
+  const freed = state.clubs.flatMap((c) => c.players.filter((p) => p.contractMonths <= 1 && !p.loan && !talking.has(p.id) && shelfOf(state, p)).map((player) => ({ player, club: c })));
+  const leaving = new Set(freed.map(({ player }) => player.id));
   next = {
-    ...next,
+    ...next, freeAgents: [...next.freeAgents, ...freed.map(({ player }) => toFreeAgent(player))],
     clubs: next.clubs.map((c) => {
       const mine = c.id === state.userClubId;
-      const players = c.players.map((p) => {
+      const players = c.players.filter((p) => !leaving.has(p.id)).map((p) => {
         if (p.loan) return p;
         const contractMonths = p.contractMonths - 1;
         if (contractMonths > 0) return { ...p, contractMonths };
-        // Os rivais renovam sozinhos; o usuário perde quem não renovou.
-        return mine ? p : { ...p, contractMonths: 24, salaryK: marketSalaryK(p.overall) };
+        // Os rivais renovam sozinhos com quem ainda conta; o usuário perde quem não renovou.
+        return mine || shelfOf(state, p) ? p : { ...p, contractMonths: 24, salaryK: marketSalaryK(p.overall) };
       });
       const rivalCash = mine ? 0 : c.monthlySponsorK - c.players.reduce((s, p) => s + p.salaryK, 0);
       return ensureFiveStarters({ ...c, balanceK: c.balanceK + rivalCash, players }, `m${absWeek(state)}`);
     }),
   };
+  next = freed.reduce((s, { player, club }) => pushNews(s, {
+    category: 'Mercado', title: `${player.nick} sai sem custo`, body: `O contrato com ${club.name} terminou e o jogador está livre no mercado.`,
+  }), next);
   next = letGo(withDepth(next, { heldContracts: { ...Object.fromEntries(ending.filter(waits).map((p) => [p.id, absWeek(state) + 1])), ...heldContracts } }), ending.filter((p) => !waits(p)));
   next = syncFinances(next);
   if (next.finances.balanceK < 0) {

@@ -11,7 +11,7 @@ import { dropGoneStories } from '../story/story.ts';
 import type { FmCareerState, FmMatchRecord, TransferNegotiation } from '../types.ts';
 import { forgetPlayer, NO_CLAUSES, paySellOn, setClauses, TRIED_LANGUAGE } from './deals.ts';
 import { getLanguageAdaptation, makePlayerPromise, PROMISE_CATALOG } from './lockerRoom.ts';
-import { getScoutedPlayerView } from './scouting.ts';
+import { getScoutedLevels } from './scouting.ts';
 import { breakStay, stayToll } from './squadCalls.ts';
 import type { StayToll } from './squadCalls.ts';
 import { findPlayer, getDepth, majorKey, withDepth } from './state.ts';
@@ -52,7 +52,7 @@ const HARD_LANGUAGE = 45;
 const BOARD_SHARE = 0.6;
 
 /** O titular que sai para o recém-chegado entrar: o da mesma função ou o mais fraco. null com vaga aberta. */
-export const slotFor = (state: FmCareerState, player: RealPlayer, goneId?: string | null): RealPlayer | null => {
+export const slotFor = (state: FmCareerState, player: Pick<RealPlayer, 'role'>, goneId?: string | null): RealPlayer | null => {
   const lineup = startersOf(getUserClub(state)).filter((p) => p.id !== goneId).sort((a, b) => a.overall - b.overall);
   return lineup.length < 5 ? null : lineup.find((p) => p.role === player.role) ?? lineup[0];
 };
@@ -95,7 +95,7 @@ export const arrivalImpact = (state: FmCareerState, player: RealPlayer, salaryK:
  * da assinatura e cai sempre dentro desta faixa.
  */
 export function arrivalRange(state: FmCareerState, player: RealPlayer, salaryK: number, nowK = 0, swapId: string | null = null): [low: number, high: number] {
-  const [low, high] = getScoutedPlayerView(state, player).overall ?? [player.overall, player.overall];
+  const [low, high] = getScoutedLevels(state, player).overall ?? [player.overall, player.overall];
   const at = (overall: number) => arrivalImpact(state, { ...player, overall }, salaryK, true, nowK, swapId).fieldPp;
   return low === high ? [at(low), at(low)] : [at(low), at(high)];
 }
