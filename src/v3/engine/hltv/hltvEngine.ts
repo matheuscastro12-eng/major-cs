@@ -15,7 +15,7 @@ import type { MatchTable } from './newsroom.ts';
 import { openingNews } from './opening.ts';
 import type { OpeningWorld } from './opening.ts';
 import { talkOf } from './talk.ts';
-import { nextVersion, says } from './tale.ts';
+import { nextVersion, plainTitle, says } from './tale.ts';
 import type { HltvTale, HltvTrust } from './tale.ts';
 
 // ─── Contrato ────────────────────────────────────────────────────────────────
@@ -188,8 +188,8 @@ export const hasCrowd = (a: Pick<HltvArticle, 'matchId' | 'kind' | 'weight' | 'c
   !!a.matchId || (a.kind === 'MERCADO' && a.weight >= 2) || (a.weight === 3 && !!clubId && a.clubIds.includes(clubId));
 
 /** Manchete que a lista ainda não tem: outra versão, depois "De novo", e no fim o número da semana. */
-const freshHeadline = (articles: HltvArticle[], options: string[], week: number): string =>
-  [...options, ...options.map((h) => `De novo: ${h}`)].find((h) => articles.every((a) => a.headline !== h)) ?? `Semana ${week}: ${options[0]}`;
+const freshHeadline = (told: string[], options: string[], week: number): string =>
+  [...options, ...options.map((h) => `De novo: ${h}`)].find((h) => !told.includes(h)) ?? `Semana ${week}: ${options[0]}`;
 
 export function publishArticle(portal: HltvPortal, when: When, draft: Draft, mood: keyof typeof COMMENTS = 'NEUTRO'): HltvPortal {
   const id = `hltv-${portal.nextId}`;
@@ -200,8 +200,8 @@ export function publishArticle(portal: HltvPortal, when: When, draft: Draft, moo
   const { kind, weight, clubIds, matchId, fact, star, trust } = draft;
   const article: HltvArticle = {
     id, season: when.season, week: when.week, ...(when.date ? { date: when.date } : when.day !== undefined && { day: when.day }), kind, weight, clubIds, ...(matchId && { matchId }), ...(fact && { fact }), ...(star && { star }), ...(trust && { trust }),
-    ...('tale' in draft ? { tale: { ...draft.tale, v: draft.tale.v ?? nextVersion(portal.articles, draft.tale, Math.floor(rng() * 12)) } }
-      : { headline: freshHeadline(portal.articles, [draft.headline, ...(draft.others ?? [])], when.week) }),
+    ...('tale' in draft ? { tale: { ...draft.tale, v: nextVersion(portal.articles, draft.tale, Math.floor(rng() * 12)) } }
+      : { headline: freshHeadline(portal.articles.map(plainTitle), [draft.headline, ...(draft.others ?? [])], when.week) }),
     ...(draft.lead && { lead: draft.lead, paragraphs: draft.paragraphs }),
     ...(portal.closedWeek === absOf(when) && { late: true as const }), byline: pick(rng, BYLINES),
     // O que é de antes da carreira, e o boato que veio com ela, não tem torcida inventada.

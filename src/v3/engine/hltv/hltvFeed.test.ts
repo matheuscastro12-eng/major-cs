@@ -2,7 +2,6 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { REAL_CLUBS } from '../../data/realTeams.ts';
 import { getCalendarWeek, SEASON_WEEKS, seriesOf } from '../../data/tournaments.ts';
-import { versionsOf } from '../../components/portal/tale.ts';
 import { getLocale, setLocale, td } from '../../i18n';
 import type { Locale } from '../../i18n';
 import { answerPressConference, getOpenPress } from '../career/depth/press.ts';
@@ -12,7 +11,7 @@ import { advanceSoloWeek, answerSoloInterview, createSoloCareer, respondSoloOffe
 import { frontPage } from './desk.ts';
 import { createHltvPortal, isWeekendNews, pickCover, publishArticle, publishMatch, ranksOf, rollRankingWeek, weekArticles } from './hltvEngine.ts';
 import type { HltvArticle, HltvPortal, MatchStory, ReigningOf } from './hltvEngine.ts';
-import { MVP_TITLES } from './tale.ts';
+import { plainTitle, versionsOf } from './tale.ts';
 import { textsOf, titleOf, unsaid, untranslated } from './testKit.ts';
 
 type Reader = { season: number; week: number; hltv: HltvPortal };
@@ -123,7 +122,6 @@ describe('a manchete não se repete', () => {
   });
 
   it('o melhor em campo com os mesmos números contra o mesmo rival leva outro título', () => {
-    expect(versionsOf('news.MVP')).toBe(MVP_TITLES);
     const best = (nick: string, matchId: string): MatchStory => ({
       ...when(2), matchId, tournamentName: 'IEM Rio', mapId: 'de_mirage', lan: true, major: false, trophy: false, crowdPct: 50, scoreUser: 13, scoreOpponent: 8,
       user: { clubId: 'vitality', name: 'Vitality', rank: 3 }, opponent: { clubId: 'furia', name: 'FURIA', rank: 2 }, mvp: { nick, mine: true, kills: 21, deaths: 12, rating: 1.38, adr: 91.2 },
@@ -132,6 +130,20 @@ describe('a manchete não se repete', () => {
     const nicks = ['ZywOo', 'a', 'b', 'c', 'd', 'e', 'ZywOo', 'f', 'ZywOo'];
     const told = nicks.reduce<HltvPortal>((p, nick, i) => publishMatch(p, best(nick, `m${i}`)), { ...portal, articles: [] }).articles.filter((a) => a.tale?.code === 'MVP').map(titleOf);
     expect([told.length, new Set(told).size]).toEqual([nicks.length, nicks.length]);
+  });
+
+  it('todo título pula a versão que a lista já tem, seja de outro fato, da que pediram ou de manchete pronta', () => {
+    const streak = (v?: number): Parameters<typeof publishArticle>[2] =>
+      ({ kind: 'EDITORIAL', weight: 2, clubIds: [], tale: { code: 'SEQ_V', say: [], w: { club: 'MIBR', rival: 'FURIA', run: 8, week: 3, last: 'Legacy' }, ...(v !== undefined && { v }) } });
+    const plain = (p: HltvPortal) => p.articles.map(plainTitle);
+    const size = versionsOf('news.SEQ_V');
+    // O mesmo fato, uma vez por versão. Quem escreve pede a mesma nas duas primeiras, e a segunda cede.
+    const told = Array.from({ length: size }, (_, i) => i).reduce<HltvPortal>((p, i) => publishArticle(p, when(i + 2), streak(i < 2 ? 2 : undefined)), { ...portal, articles: [] });
+    expect(new Set(plain(told)).size).toBe(size);
+    const [newest] = plain(told);
+    expect(plain(publishArticle(told, when(20), { ...note, clubIds: [], paragraphs: [], others: [], headline: newest }))[0]).toBe(`De novo: ${newest}`);
+    // Já saíram todas: volta a que saiu há mais tempo.
+    expect(plain(publishArticle(told, when(20), streak(told.articles[0].tale!.v)))[0]).toBe(plain(told)[size - 1]);
   });
 
   it('toda semana abre com o campeonato dela, e a pausa do circuito é dita como pausa', () => {

@@ -1,7 +1,8 @@
 // O texto de uma notícia, no idioma de quem lê. A que guarda o fato é escrita aqui: cada código é uma frase inteira do catálogo, em uma ou mais versões.
-import { CATALOGS, formatDate, formatDecimal, formatMoneyK, formatNumber, getLocale, t, td } from "../../i18n/core";
+import { formatDate, formatDecimal, formatMoneyK, formatNumber, getLocale, t, td } from "../../i18n/core";
 import type { Locale, TranslationKey } from "../../i18n/types";
 import type { HltvArticle } from "../../engine/hltv/hltvEngine";
+import { versionsOf } from "../../engine/hltv/tale";
 import type { HltvTale, TaleWords } from "../../engine/hltv/tale";
 
 export interface StoryText { headline: string; lead: string; paragraphs: string[] }
@@ -11,16 +12,6 @@ export type Told = Pick<HltvArticle, "tale" | "headline"> & Partial<Pick<HltvArt
 /** Idiomas em que as frases andam coladas. */
 const TIGHT = new Set<Locale>(["ja", "zh-CN"]);
 
-const counts = new Map<string, number>();
-/** Quantas versões uma frase tem: "news.TROCA.1", "news.TROCA.2"... */
-export function versionsOf(base: string): number {
-  const known = counts.get(base);
-  if (known !== undefined) return known;
-  let n = 0;
-  while (Object.hasOwn(CATALOGS["pt-BR"], `${base}.${n + 1}`)) n++;
-  counts.set(base, n);
-  return n;
-}
 const write = (base: string, v: number, words: Record<string, string>): string => {
   const n = versionsOf(base);
   return n ? t(`${base}.${(v % n) + 1}` as TranslationKey, words) : "";
