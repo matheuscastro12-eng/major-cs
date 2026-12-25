@@ -1,4 +1,5 @@
 // O que o técnico decide e o que os campeonatos da semana entregam, contado no portal. Publica e devolve o save: nenhuma regra mora aqui.
+import { ageText } from '../../data/realTeams.ts';
 import type { RealClub, RealPlayer } from '../../data/realTeams.ts';
 import { MAJOR_FIELD, SEASON_CALENDAR } from '../../data/tournaments.ts';
 import { formatMoneyK } from '../career.ts';
@@ -40,7 +41,7 @@ interface Deal {
 /** O rating como o portal escreve. */
 export const ratingOf = ({ stats }: RealPlayer): number => Math.round(stats.rating * 100) / 100;
 /** Quem é o jogador, em números que o save tem. */
-export const aboutPlayer = (player: RealPlayer): TaleWords => ({ nick: player.nick, age: player.age, rating: ratingOf(player) });
+export const aboutPlayer = (player: RealPlayer): TaleWords => ({ nick: player.nick, age: ageText(player), rating: ratingOf(player) });
 
 /** Vagas que o ranking de hoje pode perder até lá, para o clube do usuário ou para quem ganhou a sua num qualificatório. */
 const FIELD_SLACK = 2;

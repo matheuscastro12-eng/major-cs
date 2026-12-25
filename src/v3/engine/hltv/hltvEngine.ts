@@ -889,7 +889,7 @@ export function createHltvPortal(input: CreatePortalInput): HltvPortal {
   const publish = (draft: Draft | null) => { if (draft) portal = publishArticle(portal, input, draft); };
 
   // Do assunto mais leve ao maior: a lista mostra o último primeiro.
-  const [kid, other] = clubs.flatMap((club) => club.players.filter((p) => p.isStarter).map((p) => ({ p, club })))
+  const [kid, other] = clubs.flatMap((club) => club.players.filter((p) => p.isStarter && !p.ageGuess).map((p) => ({ p, club })))
     .sort((a, b) => a.p.age - b.p.age || b.p.overall - a.p.overall || a.p.id.localeCompare(b.p.id));
   publish({
     kind: 'EDITORIAL', weight: 1, clubIds: [kid.club.id], star: { nick: kid.p.nick, clubId: kid.club.id }, headline: `${kid.p.nick}, de ${kid.p.age} anos, ${other.p.age > kid.p.age ? 'é o mais novo' : 'está entre os mais novos'} do circuito`,

@@ -32,7 +32,6 @@ export const titleLines = (champion: string, runnerUp: string, event: string) =>
 /** Pontos dentro de frase: 2064 → "2.064". A tradução troca o separador. */
 export const pointsText = (points: number) => points.toLocaleString('pt-BR');
 export const standingText = (rank: number, points: number) => `#${rank} no VRS, com ${pointsText(points)} pontos.`;
-export const playerFacts = (p: { nick: string; age: number; stats: { rating: number } }) => `${p.nick} tem ${p.age} anos e rating ${decimalText(p.stats.rating)}.`;
 /** Distância até quem está na frente. Com a diferença no fim, não há o que contar. */
 export const gapTo = (points: number, above: { name: string; rank: number } | null | undefined) =>
   (above && points >= 2 ? `Faltam ${points} pontos para passar ${above.name}, #${above.rank}.` : '');
