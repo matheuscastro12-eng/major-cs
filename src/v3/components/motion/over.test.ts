@@ -74,6 +74,19 @@ describe("o que abre por cima da página", () => {
     expect(ask(rules, flat("#hub"), "#carreira/elenco").up).toBe(null);
   });
 
+  it("o HLTV aberto da Central conta a carreira: o que ele abre nela volta até ele", () => {
+    const portal = flat("#hltv/partidas"),
+      up = { to: "#hltv/partidas", steps: 1 };
+    expect(ask(OVER, portal, "#carreira/torneio/blast")).toEqual(flat("#carreira/torneio/blast", up));
+    // A página de um jogo do HLTV não é a partida: dela também se volta.
+    expect(ask(OVER, flat("#hltv/partida/m1"), "#carreira/resultado/m1").up).toEqual({ to: "#hltv/partida/m1", steps: 1 });
+    // A ficha abre por cima do Elenco, e é o Elenco que tem a volta.
+    expect(ask(OVER, portal, "#carreira/elenco/p1")).toEqual({ page: "#carreira/elenco", over: "#carreira/elenco/p1", from: "", depth: 1, up });
+    // Pelo menu, à partida ou à Central, não há volta.
+    expect(ask(OVER, portal, "#carreira/hub", true).up).toBe(null);
+    for (const to of ["#carreira/partida", "#hub", "#perfil"]) expect(ask(OVER, portal, to).up, to).toBe(null);
+  });
+
   it("pelo navegador, cada passo volta como foi aberto", () => {
     const over = ask(rules, hub, "#carreira/torneio/blast"),
       full = flat("#carreira/torneio/blast");
@@ -96,7 +109,37 @@ describe("o que abre por cima da página", () => {
     const page = (to: string) => ask(OVER, hub, to).over === "";
     for (const to of ["#carreira/mercado/mesa-1", "#carreira/mercado/disputa-2", "#carreira/hltv/noticias", "#carreira/tatica/mirage/veto", "#carreira/pre-jogo/x", "#carreira/partida", "#carreira/diretoria/temporada"])
       expect(page(to), to).toBe(true);
-    for (const to of ["#carreira/mercado/vitality-zywoo", "#carreira/resultado/fm-1", "#carreira/staff/2", "#carreira/sala/rival", "#carreira/vestiario/p1", "#carreira/calendario/9", "#carreira/hltv/celular/x"])
+    for (const to of ["#carreira/mercado/vitality-zywoo", "#carreira/resultado/fm-1", "#carreira/staff/2", "#carreira/tatica/de_mirage/mirage-a-split", "#carreira/sala/rival", "#carreira/vestiario/p1", "#carreira/calendario/9", "#carreira/hltv/celular/x"])
       expect(page(to), to).toBe(false);
+  });
+
+  it("dentro do portal, a volta é a quem levou: a seção, a matéria ou o time; pela aba, não", () => {
+    for (const base of ["#carreira/hltv/", "#solo/hltv/", "#hltv/"]) {
+      const front = flat(base + "noticias"),
+        story = ask(OVER, front, base + "noticia/a1"),
+        team = ask(OVER, story, base + "time/furia"),
+        rival = ask(OVER, team, base + "time/navi");
+      expect(story).toEqual(flat(base + "noticia/a1", { to: base + "noticias", steps: 1 }));
+      expect(team.up).toEqual({ to: base + "noticia/a1", steps: 1 });
+      // De um time a outro também se entra: é outro assunto.
+      expect(rival.up).toEqual({ to: base + "time/furia", steps: 1 });
+      // "Ver os 40" leva a outra seção. A aba dela, no alto, é menu.
+      expect(ask(OVER, front, base + "ranking").up).toEqual({ to: base + "noticias", steps: 1 });
+      expect(ask(OVER, front, base + "ranking", true).up).toBe(null);
+      // Outra semana ou outra ordem da mesma seção não muda de onde se veio, nem pela faixa de semanas, que é um menu.
+      const matches = ask(OVER, front, base + "partidas/3");
+      for (const menu of [false, true]) {
+        expect(ask(OVER, matches, base + "partidas/4", menu).up).toEqual({ to: base + "noticias", steps: 2 });
+        expect(ask(OVER, flat(base + "partidas/3"), base + "partidas/4", menu).up).toBe(null);
+      }
+      expect(ask(OVER, story, base + "ranking", true).up).toBe(null);
+    }
+  });
+
+  it("no Solo e no Ultimate, que não têm gaveta, o assunto é página e a volta diz de onde se veio", () => {
+    for (const [from, to] of [["#solo/hub", "#solo/hltv/noticia/a1"], ["#solo/hub", "#solo/jornada"], ["#ut/elenco", "#ut/packs"], ["#ut/totw", "#ut/mercado"]]) {
+      expect(ask(OVER, flat(from), to)).toEqual(flat(to, { to: from, steps: 1 }));
+      expect(ask(OVER, flat(from), to, true)).toEqual(flat(to));
+    }
   });
 });

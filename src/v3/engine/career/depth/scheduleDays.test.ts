@@ -8,7 +8,8 @@ import { advance, career, expectHealthy, noDiary, pass, patch, playWeek, quiet, 
 
 const step = (s: FmCareerState, n = 1) => Array.from({ length: n }).reduce<FmCareerState>((x) => F.stepCareerDay(x).state, s);
 const blocks: TrainingBlock[] = [{ kind: 'UTILITARIO' }, { kind: 'SCRIM', opponentId: 'faze' }, { kind: 'DEMO_REVIEW' }, { kind: 'AIM_DM', playerId: 'furia-fallen' }, { kind: 'BOOTCAMP' }];
-const planned = () => quiet(F.setWeeklySchedule(career(), blocks));
+// Só o treino está em jogo aqui. O boato do circuito anda no dia dele, e quem prova que os dois caminhos contam o mesmo é o chapters.test.
+const planned = () => patch(quiet(F.setWeeklySchedule(career(), blocks)), { moves: [] });
 const ran = (s: FmCareerState) => s.news.filter((n) => n.title === 'Agenda da semana cumprida').length;
 
 describe('agenda dia a dia', () => {

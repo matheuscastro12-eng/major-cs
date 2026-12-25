@@ -64,7 +64,7 @@ describe('estudo do rival e partida', () => {
     // Do meio da tabela: quem é do topo perde pistol de menos para a conta.
     const club = rivals[15];
     const force = (value: number) => {
-      const { forced, afterPistol } = play(club.id, map, 4, (m) => ({ ...m, rivalHabits: [], rivalLean: { ...m.rivalLean!, force: value } }));
+      const { forced, afterPistol } = play(club.id, map, 7, (m) => ({ ...m, rivalHabits: [], rivalLean: { ...m.rivalLean!, force: value } }));
       expect(afterPistol).toBeGreaterThan(2);
       return forced / afterPistol;
     };

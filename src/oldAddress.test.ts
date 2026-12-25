@@ -33,7 +33,7 @@ describe('endereços do site antigo', () => {
     ['/major-singapore', '/'],
     ['/banners', '/'],
     ['/design', '/'],
-    ['/premium', '/'],
+    ['/premium', '/#entrar/criar'],
     ['/jogar/', '/#hub'],
   ])('%s abre a página do jogo e cai em %s', (path, to) => {
     expect(served(path)).toBe('/index.html')
@@ -51,7 +51,7 @@ describe('endereços do site antigo', () => {
     ['/#hall', '/#hltv/hall'],
     ['/#banners', '/'],
     ['/#admin', '/admin'],
-    ['/#carreira-crm', '/admin/carreira'],
+    ['/#carreira-crm', '/admin'],
     ['/#carreira-acessos', '/admin/receita'],
   ])('tela antiga por #: %s vai para %s', (from, to) => expect(at(from)).toBe(to))
 

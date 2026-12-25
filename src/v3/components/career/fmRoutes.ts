@@ -2,6 +2,7 @@
 import * as F from "../../engine/career/fmCareer";
 import type { FmStop } from "../../engine/career/fmCareer";
 import { MAP_IDS } from "../../data/maps";
+import { playById } from "../../data/plays";
 import { SEASON_CALENDAR } from "../../data/tournaments";
 import { go } from "../motion/screen";
 
@@ -56,6 +57,22 @@ export function parseFmHash(hash: string): FmRoute {
     item: item ?? "",
     broken: !page || sub === null || item === null || (!!view && !sub),
   };
+}
+
+/** A escolha do clube: a lista e, com o clube no endereço, a ficha dele. */
+export const OWN_CLUB = "propria";
+export const pickHref = (brazil: boolean, clubId = "") => `#carreira/${brazil ? "brasil" : "novo"}${clubId && `/${encodeURIComponent(clubId)}`}`;
+/** O clube pedido no endereço. Vazio: só a lista. */
+export const pickedClub = (hash: string) => decode(hash.split("/")[2] ?? "") ?? "";
+
+/** As etapas da análise do elenco. Ela abre a carreira nova, toma a tela inteira e não é página do menu. */
+export const ARRIVAL_STEPS = ["clube", "elenco", "decisao"] as const;
+export type ArrivalStep = (typeof ARRIVAL_STEPS)[number];
+export const arrivalHref = (step: ArrivalStep) => "#carreira/chegada" + (step === "clube" ? "" : "/" + step);
+/** null quando o endereço é de outra tela. */
+export function arrivalStep(hash: string): ArrivalStep | null {
+  const [, tab, step] = hash.split("/");
+  return tab === "chegada" ? (ARRIVAL_STEPS.find((x) => x === step) ?? "clube") : null;
 }
 
 /** Estudo do próximo adversário: a sala de demo só com ele. */
@@ -123,11 +140,11 @@ export function sameRoute(a: string, b: string): boolean {
   return x.page === y.page && x.view === y.view && x.sub === y.sub && x.item === y.item;
 }
 
-/** A tela aberta já é a da parada? O quinteto incompleto se resolve na tabela, e a folga, na agenda inteira. */
+/** A tela aberta já é a da parada? O quinteto incompleto se resolve na tabela, e a folga, na semana inteira. */
 export function atStop(s: F.FmCareerState, stop: FmStop, hash: string): boolean {
   const { page, sub } = parseFmHash(hash);
   if (stop.kind === "LINEUP") return page === "elenco" && !sub;
-  if (stop.ref?.kind === "REST" && page === "staff" && !sub) return true;
+  if (stop.ref?.kind === "REST" && page === "tatica") return true;
   return sameRoute(hash, stopHref(s, stop));
 }
 
@@ -150,7 +167,7 @@ export function itemMissing(s: F.FmCareerState, r: FmRoute): boolean {
     case "sala":
       return sub !== RIVAL && !has(s.comms);
     case "tatica":
-      return !(MAP_IDS as string[]).includes(sub);
+      return !(MAP_IDS as string[]).includes(sub) || (item.includes("-") && playById(item)?.mapId !== sub);
     case "calendario":
       return !(Number(sub) >= 1 && Number(sub) <= SEASON_CALENDAR.length);
     case "hltv":
@@ -160,7 +177,7 @@ export function itemMissing(s: F.FmCareerState, r: FmRoute): boolean {
         : sub === "celular"
           ? !has(s.immersion.phone.messages, item)
           // Estas têm o próprio aviso: o portal só guarda as últimas semanas.
-          : !["noticia", "partida", "time", "jogador", "arquivo", "partidas"].includes(sub);
+          : !["noticia", "partida", "time", "jogador", "arquivo", "partidas", "jogadores"].includes(sub);
     // O elenco já tem o próprio aviso de jogador ausente.
     default:
       return false;

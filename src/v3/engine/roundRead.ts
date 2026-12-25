@@ -1,10 +1,11 @@
 // O round em uma frase: o que está acontecendo agora, o que se passou no trecho pulado e por que acabou assim. Só lê.
-import type { HighlightKind, LiveMatchState, LiveUnit, Side, TeamBuy } from '../types.ts';
+import type { HighlightKind, LiveMatchState, LiveUnit, PlanMove, Side, TeamBuy } from '../types.ts';
 import type { TranslationKey, TranslationParams } from '../i18n/types';
 import { callInForce } from './calls.ts';
 import type { CallText } from './callStory.ts';
 import { DEFUSE_SECONDS, getOpponentScore, getUserScore, isPistolRound, metresTo, siteLandmark, zoneOf } from './liveMatch.ts';
 import { isMapPoint, opensHalf } from './overtime.ts';
+import { playName } from './plays.ts';
 
 export type ReadTone = 'flat' | 'good' | 'bad' | 'edge';
 export interface RoundRead {
@@ -31,12 +32,21 @@ const within = (m: LiveMatchState, side: Side, site: 'A' | 'B', metres: number) 
   return m.units.filter((u) => u.side === side && known(u) && metresTo(m, u, spot) <= metres).length;
 };
 
+/** Onde este lado se pôs, contando quem ainda está a caminho do lugar dele. */
+export function posted(m: LiveMatchState, side: Side): Record<'A' | 'M' | 'B', number> {
+  const count = { A: 0, M: 0, B: 0 };
+  for (const u of m.units) if (u.alive && u.side === side) count[zoneOf(m.mapId, u.targetLandmark)]++;
+  return count;
+}
+
 /** Onde o nosso time está: A, meio e B. */
 function spread(m: LiveMatchState): CallText {
-  const count = { A: 0, M: 0, B: 0 };
-  for (const u of m.units) if (u.alive && u.side === m.userSide) count[zoneOf(m.mapId, u.targetLandmark)]++;
-  return text('read.spread', { a: count.A, mid: count.M, b: count.B });
+  const { A, M, B } = posted(m, m.userSide);
+  return text('read.spread', { a: A, mid: M, b: B });
 }
+
+/** Quantos vivos deste lado estão no bomb ou a caminho dele, dos que a pessoa pode ver. */
+export const near = (m: LiveMatchState, side: Side, site: 'A' | 'B'): number => within(m, side, site, NEAR_M);
 
 const onSite = (m: LiveMatchState, site: 'A' | 'B', foe: Side) =>
   text('read.onSite', { ours: within(m, m.userSide, site, ON_SITE_M), theirs: within(m, foe, site, ON_SITE_M) });
@@ -106,19 +116,29 @@ export interface RoundOpening {
   stake: CallText | null;
 }
 
+const MOVES = {
+  RUSH: 'read.move.RUSH', SLOW: 'read.move.SLOW', SET: 'read.move.SET', STACK: 'read.move.STACK', PUSH: 'read.move.PUSH', HIDDEN: 'read.move.HIDDEN',
+} as const satisfies Record<PlanMove['kind'], string>;
 const PLANS = { grouped: 'read.plan.grouped', split: 'read.plan.split', default: 'read.plan.default', late: 'read.plan.late' } as const;
 
-/** O que se sabe quando o round abre: o dinheiro dos dois lados, o plano do nosso e o que está em jogo. */
+/** Quem marca o craque deles, quando o plano é esse. */
+function readMarking({ plan, units }: LiveMatchState): CallText | null {
+  const [marker, star] = [plan?.markerId, plan?.starId].map((id) => units.find((u) => u.id === id)?.nick);
+  return marker && star ? text('read.stake.marked', { marker, star }) : null;
+}
+
+/** O que se sabe quando o round abre: o dinheiro dos dois lados, o plano do nosso, pelo nome quando é jogada do livro, e o que está em jogo. */
 export function readOpening(m: LiveMatchState): RoundOpening {
   const attack = m.userSide === 'TR', foe: Side = attack ? 'CT' : 'TR';
   const setup = m.ctSetupLabel?.match(/^(\d)A-(\d)M-(\d)B$/);
-  const plan = attack
+  const move = m.plan?.move;
+  const plan = m.play && !m.play.dropped ? text(playName(m.play.id)) : move ? text(MOVES[move.kind], { site: move.site ?? '' }) : attack
     ? m.trStratLabel?.includes('rápido') ? text('read.plan.fast', { site: m.targetSite }) : m.trShape ? text(PLANS[m.trShape], { site: m.targetSite }) : text('read.toSite', { site: m.targetSite })
     : setup ? text('read.spread', { a: setup[1], mid: setup[2], b: setup[3] }) : null;
   const [ours, theirs] = [getUserScore(m), getOpponentScore(m)];
   const stake = isMapPoint(ours, theirs) ? text(ours > theirs ? 'read.stake.win' : 'read.stake.lose')
     : isPistolRound(m.round) ? text('read.stake.pistol')
-      : opensHalf(m.round + 1) ? text('read.stake.lastOfHalf') : null;
+      : opensHalf(m.round + 1) ? text('read.stake.lastOfHalf') : readMarking(m);
   return { attack, buys: m.roundBuy ? { ours: m.roundBuy[m.userSide], theirs: m.roundBuy[foe] } : null, plan, stake };
 }
 

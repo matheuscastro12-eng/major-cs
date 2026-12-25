@@ -1,9 +1,12 @@
-// Livro de táticas por mapa e plano anti-strat contra o próximo adversário.
-import { MAP_IDS } from '../../../data/maps.ts';
-import type { RealClub } from '../../../data/realTeams.ts';
+// O livro de jogadas de cada mapa e o plano anti-strat contra o próximo adversário.
+import { MAP_IDS, MAP_UNIT_POSITIONS } from '../../../data/maps.ts';
+import { PLAY_ROLES, playById, playSpots, playsOf } from '../../../data/plays.ts';
+import type { Play, PlayKind } from '../../../data/plays.ts';
+import type { RealClub, RealPlayer } from '../../../data/realTeams.ts';
 import type { MapId, PlayerRole, Side } from '../../../types.ts';
-import { clamp, decimalText, mapDisplayName } from '../../career.ts';
-import { averagePp } from '../../prep.ts';
+import { ATTR, clamp, decimalText, mapDisplayName } from '../../career.ts';
+import { findPath, laneMetres } from '../../liveMatch.ts';
+import { castPlay, OWNER_SLOT } from '../../plays.ts';
 import { lightestZone, readHeatmap, usualDefense } from '../demo.ts';
 import { analyzeDemo, demoSessionsLeft, getHiddenVices, getRevealedVices, spendDemoSession } from '../depthMechanics.ts';
 import { stampPrep } from '../diary.ts';
@@ -11,24 +14,11 @@ import { chosenAnswer } from '../prepCards.ts';
 import { absWeek, getUserClub, pushNews, startersOf } from '../shared.ts';
 import type { FmCareerState, MapZone, OpponentHeatmap } from '../types.ts';
 import { getStaffAttributes } from './staff.ts';
-import { getDepth, pct, round1, withDepth } from './state.ts';
-import type { AntiEcoProtocol, AntiStratPlan, CtSetup, MapPlaybook, MapPlaybookChange, PistolProtocol, TrSetup } from './types.ts';
+import { getDepth, hash01, pct, round1, withDepth } from './state.ts';
+import type { AntiEcoProtocol, AntiStratPlan, MapPlaybook, MapPlaybookChange, OldPlaybook, PistolProtocol, PlayMoves } from './types.ts';
 
 // ─── Catálogo ────────────────────────────────────────────────────────────────
 
-/** `need`: função que faz o esquema render. */
-export const CT_SETUPS: Record<CtSetup, { label: string; description: string; need: PlayerRole }> = {
-  '2-1-2': { label: '2-1-2', description: 'Dois em cada bomb e um no meio. Equilibrado, sem surpresa.', need: 'ANCHOR' },
-  '1-3-1': { label: '1-3-1', description: 'Meio carregado e um âncora em cada bomb.', need: 'AWP' },
-  AGGRESSIVE_INFO: { label: 'Informação agressiva', description: 'Avanço cedo para saber onde eles estão.', need: 'ENTRY' },
-  RETAKE_HEAVY: { label: 'Retomada', description: 'Cede o bomb e volta com cinco e utilitária.', need: 'IGL' },
-};
-export const TR_SETUPS: Record<TrSetup, { label: string; description: string; need: PlayerRole }> = {
-  DEFAULT_CONTROL: { label: 'Default e controle', description: 'Ocupa o mapa e decide no último minuto.', need: 'IGL' },
-  FAST_EXEC: { label: 'Execução rápida', description: 'Cinco no bomb antes da rotação.', need: 'ENTRY' },
-  SPLIT_MID: { label: 'Split pelo meio', description: 'Domina o meio e divide a defesa.', need: 'AWP' },
-  LURK_PRESSURE: { label: 'Pressão com lurk', description: 'Quatro fazem barulho, um chega por trás.', need: 'LURKER' },
-};
 export const PISTOL_PROTOCOLS: Record<PistolProtocol, string> = {
   EXECUCAO_RAPIDA: 'Velocidade em bloco', DEFAULT_ESPACADO: 'Espaçado, sem trocar de graça', STACK_SURPRESA: 'Aposta em um lado',
 };
@@ -36,81 +26,318 @@ export const ANTI_ECO_PROTOCOLS: Record<AntiEcoProtocol, string> = {
   DISTANCIA: 'Jogar longe', AGRESSIVO: 'Caçar cedo', UTILITARIA_PESADA: 'Gastar granada',
 };
 
+/** Quantas jogadas de cada lado cabem no livro, e quantas o assistente leva. */
+export const BOOK_SIZE: Record<Side, { min: number; max: number; usual: number }> = { TR: { min: 2, max: 6, usual: 4 }, CT: { min: 2, max: 5, usual: 3 } };
+const SIDES: Side[] = ['TR', 'CT'];
+const usualPlays = (mapId: MapId): Record<Side, string[]> =>
+  ({ TR: playsOf(mapId, 'TR').slice(0, BOOK_SIZE.TR.usual).map((p) => p.id), CT: playsOf(mapId, 'CT').slice(0, BOOK_SIZE.CT.usual).map((p) => p.id) });
+
 // ─── Livro ───────────────────────────────────────────────────────────────────
 
-/** Mapa que o clube já joga bem começa mais familiar. */
-function defaultPlaybook(state: FmCareerState, mapId: MapId): MapPlaybook {
-  const club = getUserClub(state);
-  // Os mesmos donos da prancheta padrão.
-  const owner = (role: PlayerRole) => startersOf(club).find((p) => p.role === role)?.id ?? null;
-  return {
-    mapId, ctSetup: '2-1-2', trSetup: 'DEFAULT_CONTROL', ctAnchors: { A: owner('LURKER'), B: owner('ANCHOR') },
-    pistol: { CT: 'DEFAULT_ESPACADO', TR: 'EXECUCAO_RAPIDA' }, antiEco: 'DISTANCIA',
-    familiarity: Math.round(clamp(50 + (club.mapWinrates[mapId] - 55) * 0.5, 35, 65)),
-  };
+/** Domínio de uma jogada que o time nunca ensaiou, e quanto o mapa em que o clube já joga bem ajuda. */
+const UNKNOWN = 20;
+/** Quanto uma jogada do livro começa acima ou abaixo da média do mapa. A soma do livro dá zero. */
+const UNEVEN = 24;
+/** Mapa que o clube já joga bem começa mais dominado. */
+const mapLevel = ({ mapWinrates }: RealClub, mapId: MapId): number => clamp(50 + (mapWinrates[mapId] - 55) * 0.5, 35, 65);
+
+/** Com que domínio o clube chega em cada jogada do mapa. `level` é a média do livro do assistente. */
+function startMastery(club: RealClub, mapId: MapId, level = mapLevel(club, mapId)): Record<string, number> {
+  const usual = usualPlays(mapId);
+  const book = [...usual.TR, ...usual.CT];
+  const roll = (id: string) => hash01(`${club.id}-${id}-dominio`);
+  const middle = book.reduce((sum, id) => sum + roll(id), 0) / book.length;
+  return Object.fromEntries(SIDES.flatMap((side) => playsOf(mapId, side)).map(({ id }) =>
+    [id, Math.round(book.includes(id) ? level + (roll(id) - middle) * UNEVEN : UNKNOWN + (roll(id) - 0.5) * 12)]));
 }
 
-/** Quem herda um bomb: a âncora primeiro, e quem abre o round por último. */
-const HEIRS: PlayerRole[] = ['ANCHOR', 'LURKER', 'IGL', 'AWP', 'ENTRY'];
+/** Os donos de sempre: quem segura cada bomb pela função, na jogada que abre o livro de CT. */
+function usualOwners(state: FmCareerState, mapId: MapId): MapPlaybook['ctAnchors'] {
+  const men = Object.entries(castPlay(playsOf(mapId, 'CT')[0], startersOf(getUserClub(state))));
+  const at = (slot: PlayerRole) => men.find(([, s]) => s === slot)?.[0] ?? null;
+  return { A: at(OWNER_SLOT.A), B: at(OWNER_SLOT.B) };
+}
+
+const defaultPlaybook = (state: FmCareerState, mapId: MapId): MapPlaybook => ({
+  mapId, plays: usualPlays(mapId), mastery: startMastery(getUserClub(state), mapId), ctAnchors: usualOwners(state, mapId),
+  pistol: { CT: 'DEFAULT_ESPACADO', TR: 'EXECUCAO_RAPIDA' }, antiEco: 'DISTANCIA', familiarity: 0,
+});
+
+/** Domínio de uma jogada do mapa. */
+export const levelOf = (book: Pick<MapPlaybook, 'mastery'>, playId: string): number => book.mastery[playId] ?? UNKNOWN;
+const averageLevel = (book: Pick<MapPlaybook, 'plays' | 'mastery'>): number => {
+  const all = [...book.plays.TR, ...book.plays.CT];
+  return round1(all.reduce((sum, id) => sum + levelOf(book, id), 0) / Math.max(1, all.length));
+};
 
 /** Livro do mapa. O bomb de quem não é mais titular fica com quem entrou: sempre há um dono, e nunca o mesmo nos dois. */
 export function getMapPlaybook(state: FmCareerState, mapId: MapId): MapPlaybook {
   const book = getDepth(state).playbooks[mapId] ?? defaultPlaybook(state, mapId);
-  const starters = startersOf(getUserClub(state));
-  const keep = (id: string | null) => (id && starters.some((p) => p.id === id) ? id : null);
-  let A = keep(book.ctAnchors.A);
-  let B = keep(book.ctAnchors.B);
-  const heir = (taken: string | null) => [...starters].filter((p) => p.id !== taken).sort((a, b) => HEIRS.indexOf(a.role) - HEIRS.indexOf(b.role))[0]?.id ?? null;
-  A ??= heir(B);
-  B ??= heir(A);
-  return { ...book, ctAnchors: { A, B } };
+  const team = startersOf(getUserClub(state)).map((p) => p.id);
+  const keep = (id: string | null) => (id && team.includes(id) ? id : null);
+  let [A, B] = [keep(book.ctAnchors.A), keep(book.ctAnchors.B)];
+  if (!A || !B) {
+    const usual = usualOwners(state, mapId);
+    const heir = (first: string | null, taken: string | null) => [first, usual.A, usual.B, ...team].find((id) => id && id !== taken) ?? null;
+    A ??= heir(usual.A, B);
+    B ??= heir(usual.B, A);
+  }
+  return { ...book, ctAnchors: { A, B }, familiarity: averageLevel(book) };
 }
 export const getPlaybooks = (state: FmCareerState): MapPlaybook[] => MAP_IDS.map((id) => getMapPlaybook(state, id));
 
-const savePlaybook = (state: FmCareerState, book: MapPlaybook) =>
-  withDepth(state, { playbooks: { ...getDepth(state).playbooks, [book.mapId]: book } });
+const savePlaybook = (state: FmCareerState, book: MapPlaybook): FmCareerState =>
+  withDepth(state, { playbooks: { ...getDepth(state).playbooks, [book.mapId]: { ...book, familiarity: averageLevel(book) } } });
+const decide = (state: FmCareerState, book: MapPlaybook): FmCareerState => stampPrep(savePlaybook(state, book), `book-${book.mapId}`);
 
-const FAMILIARITY_FLOOR = 10;
-/** Trocar o dono de um bomb, ou a posição de um homem na prancheta: o time desaprende um pouco do mapa. */
-export const MOVE_COST = 4;
-const afterCost = (familiarity: number, cost: number): number => Math.max(Math.min(FAMILIARITY_FLOOR, familiarity), familiarity - cost);
-
-/** Quanto uma mudança tira da familiaridade. Mexer em quase tudo de uma vez custa extra. */
-export function playbookChangeCost(current: MapPlaybook, next: MapPlaybook): number {
-  const changes = [
-    [current.ctSetup !== next.ctSetup, 11], [current.trSetup !== next.trSetup, 11],
-    [current.ctAnchors.A !== next.ctAnchors.A, MOVE_COST], [current.ctAnchors.B !== next.ctAnchors.B, MOVE_COST],
-    [current.pistol.CT !== next.pistol.CT, 2], [current.pistol.TR !== next.pistol.TR, 2], [current.antiEco !== next.antiEco, 3],
-  ] as const;
-  const made = changes.filter(([changed]) => changed);
-  return made.reduce((s, [, cost]) => s + cost, 0) + (made.length >= 4 ? 10 : 0);
-}
-
-/** Muda o livro de um mapa. A familiaridade cai na medida da mudança; âncoras precisam ser titulares diferentes. */
+/** Muda o dono de um bomb, o pistol ou o jogo contra eco. Âncoras precisam ser titulares diferentes. */
 export function setMapPlaybook(state: FmCareerState, mapId: MapId, change: MapPlaybookChange): FmCareerState {
   const current = getMapPlaybook(state, mapId);
-  const next: MapPlaybook = {
-    ...current, ...change, mapId, familiarity: current.familiarity,
-    ctAnchors: { ...current.ctAnchors, ...change.ctAnchors }, pistol: { ...current.pistol, ...change.pistol },
-  };
+  const next: MapPlaybook = { ...current, ...change, ctAnchors: { ...current.ctAnchors, ...change.ctAnchors }, pistol: { ...current.pistol, ...change.pistol } };
   const starters = startersOf(getUserClub(state)).map((p) => p.id);
   const { A, B } = next.ctAnchors;
   if ((A && !starters.includes(A)) || (B && !starters.includes(B)) || (A && A === B)) return state;
-  const cost = playbookChangeCost(current, next);
-  return cost ? stampPrep(savePlaybook(state, { ...next, familiarity: afterCost(current.familiarity, cost) }), `book-${mapId}`) : state;
+  const same = A === current.ctAnchors.A && B === current.ctAnchors.B && next.antiEco === current.antiEco && SIDES.every((side) => next.pistol[side] === current.pistol[side]);
+  return same ? state : decide(state, next);
 }
 
-/** Homens que mudaram de posição na prancheta deste mapa. */
-export function relearnSpots(state: FmCareerState, mapId: MapId, men: number): FmCareerState {
-  const book = getMapPlaybook(state, mapId);
-  return men ? savePlaybook(state, { ...book, familiarity: afterCost(book.familiarity, men * MOVE_COST) }) : state;
+// ─── Jogadas ─────────────────────────────────────────────────────────────────
+
+/** Põe a jogada no livro do mapa, ou tira. Livro no limite devolve o mesmo estado. */
+export function togglePlay(state: FmCareerState, playId: string): FmCareerState {
+  const play = playById(playId);
+  if (!play) return state;
+  const book = getMapPlaybook(state, play.mapId);
+  const mine = book.plays[play.side];
+  const next = mine.includes(playId) ? mine.filter((id) => id !== playId) : [...mine, playId];
+  const { min, max } = BOOK_SIZE[play.side];
+  return next.length < min || next.length > max ? state : decide(state, { ...book, plays: { ...book.plays, [play.side]: next } });
 }
 
-/** Treino, scrim e partida naquele mapa. O ganho encolhe perto de 100. */
-export function growFamiliarity(state: FmCareerState, mapId: MapId, amount: number): FmCareerState {
+/** Mexer num homem da jogada: o time desaprende um pouco dela. */
+export const MOVE_COST = 6;
+const FLOOR = 10;
+const afterCost = (level: number): number => Math.max(Math.min(FLOOR, level), level - MOVE_COST);
+
+/** Quem joga em cada posição desta jogada hoje. */
+export function playCast(state: FmCareerState, play: Play, book = getMapPlaybook(state, play.mapId)): Record<PlayerRole, string> {
+  const men = castPlay(play, startersOf(getUserClub(state)), book.moves?.[play.id]?.who, book.ctAnchors);
+  return Object.fromEntries(Object.entries(men).map(([id, slot]) => [slot, id])) as Record<PlayerRole, string>;
+}
+
+const walked = (mapId: MapId, from: string, to: string): number => {
+  let [at, metres] = [from, 0];
+  for (const next of findPath(mapId, from, to)) {
+    metres += laneMetres(mapId, at, next);
+    at = next;
+  }
+  return metres;
+};
+const halves = new Map<string, string[]>();
+/** Onde dá para pôr alguém antes de a jogada sair: a metade do mapa que é do lado dele, e onde uma jogada do lado já põe gente. O TR não espera dentro do bomb. */
+export function sideSpots(mapId: MapId, side: Side): string[] {
+  const key = `${mapId} ${side}`;
+  const known = halves.get(key);
+  if (known) return known;
+  const { siteA, siteB } = MAP_UNIT_POSITIONS[mapId];
+  const never = ['TSpawn', 'CTSpawn', ...(side === 'TR' ? [siteA, siteB] : [])];
+  const used = new Set(playsOf(mapId, side).flatMap((p) => Object.values(p.men).map(([first]) => first)));
+  const list = playSpots(mapId).filter((id) => used.has(id)
+    || (!never.includes(id) && (walked(mapId, 'TSpawn', id) < walked(mapId, 'CTSpawn', id)) === (side === 'TR')));
+  halves.set(key, list);
+  return list;
+}
+
+/** Troca quem joga numa posição, ou o lugar em que ela espera. Quem estava nela vai para a posição do outro. */
+export function movePlay(state: FmCareerState, playId: string, slot: PlayerRole, to: { who?: string; spot?: string }): FmCareerState {
+  const play = playById(playId);
+  if (!play) return state;
+  const book = getMapPlaybook(state, play.mapId);
+  const now = book.moves?.[playId] ?? {};
+  const cast = playCast(state, play, book);
+  const old = to.who === undefined ? undefined : PLAY_ROLES.find((r) => cast[r] === to.who);
+  if (to.who !== undefined && (!old || old === slot)) return state;
+  if (to.spot !== undefined && (to.spot === (now.spots?.[slot] ?? play.men[slot][0]) || !sideSpots(play.mapId, play.side).includes(to.spot))) return state;
+  const moves: PlayMoves = {
+    ...now,
+    ...(old && { who: { ...cast, [slot]: to.who, [old]: cast[slot] } }),
+    ...(to.spot !== undefined && { spots: { ...now.spots, [slot]: to.spot } }),
+  };
+  return decide(state, { ...book, moves: { ...book.moves, [playId]: moves }, mastery: { ...book.mastery, [playId]: afterCost(levelOf(book, playId)) } });
+}
+
+/** A jogada volta ao desenho da casa. */
+export function resetPlay(state: FmCareerState, playId: string): FmCareerState {
+  const play = playById(playId);
+  const book = play && getMapPlaybook(state, play.mapId);
+  if (!book?.moves?.[playId]) return state;
+  return decide(state, { ...book, moves: Object.fromEntries(Object.entries(book.moves).filter(([id]) => id !== playId)) });
+}
+
+/** O livro deste mapa é o que o assistente montaria? */
+export function isUsualBook(state: FmCareerState, mapId: MapId): boolean {
   const book = getMapPlaybook(state, mapId);
-  const gain = amount * (1 + getStaffAttributes(state).tatica / 200) * (1 - book.familiarity / 130);
-  return savePlaybook(state, { ...book, familiarity: round1(pct(book.familiarity + gain)) });
+  const base = usualBook(state, mapId);
+  return !Object.keys(book.moves ?? {}).length && SIDES.every((side) => book.plays[side].length === base.plays[side].length && base.plays[side].every((id) => book.plays[side].includes(id)) && book.pistol[side] === base.pistol[side])
+    && book.antiEco === base.antiEco && book.ctAnchors.A === base.ctAnchors.A && book.ctAnchors.B === base.ctAnchors.B;
+}
+const usualBook = (state: FmCareerState, mapId: MapId): MapPlaybook => getMapPlaybook({ ...state, depth: { ...getDepth(state), playbooks: {} } }, mapId);
+
+/** Devolve o mapa ao assistente: as jogadas, os homens, os donos e o jogo barato. O domínio de cada jogada fica. */
+export function resetBook(state: FmCareerState, mapId: MapId): FmCareerState {
+  if (isUsualBook(state, mapId)) return state;
+  const { mastery, seen, tally } = getMapPlaybook(state, mapId);
+  return decide(state, { ...usualBook(state, mapId), mastery, ...(seen && { seen }), ...(tally && { tally }) });
+}
+
+// ─── Domínio ─────────────────────────────────────────────────────────────────
+
+/** Quem ensina bem acelera. Perto do teto, cada treino acrescenta menos. */
+const learn = (state: FmCareerState, level: number, amount: number): number =>
+  round1(pct(level + amount * (1 + getStaffAttributes(state).tatica / 200) * (1 - level / 120)));
+
+/** Um treino de uma jogada só. */
+export function learnPlay(state: FmCareerState, playId: string, amount: number): FmCareerState {
+  const play = playById(playId);
+  if (!play) return state;
+  const book = getMapPlaybook(state, play.mapId);
+  return savePlaybook(state, { ...book, mastery: { ...book.mastery, [playId]: learn(state, levelOf(book, playId), amount) } });
+}
+/** O mais que uma jogada aprende numa scrim, por menor que seja o livro. */
+const SCRIM_CAP = 9;
+/** Treino do livro inteiro do mapa: o tempo se divide entre as jogadas que ele tem. */
+export function learnBook(state: FmCareerState, mapId: MapId, total: number): FmCareerState {
+  const book = getMapPlaybook(state, mapId);
+  const all = [...book.plays.TR, ...book.plays.CT];
+  const each = Math.min(SCRIM_CAP, total / all.length);
+  return savePlaybook(state, { ...book, mastery: { ...book.mastery, ...Object.fromEntries(all.map((id) => [id, learn(state, levelOf(book, id), each)])) } });
+}
+/** A jogada de TR do livro que mais precisa de treino: é o que o assistente ensaia quando ninguém escolhe. */
+export const weakestPlay = (state: FmCareerState, mapId: MapId): string => {
+  const book = getMapPlaybook(state, mapId);
+  return book.plays.TR.reduce((a, b) => (levelOf(book, b) < levelOf(book, a) ? b : a));
+};
+
+/** O livro dos sete mapas de uma vez. */
+export const shiftBooks = (state: FmCareerState, by: number): FmCareerState => withDepth(state, {
+  playbooks: Object.fromEntries(MAP_IDS.map((id) => {
+    const book = getMapPlaybook(state, id);
+    const mine = new Set([...book.plays.TR, ...book.plays.CT]);
+    const mastery = Object.fromEntries(Object.entries(book.mastery).map(([play, level]) => [play, mine.has(play) ? round1(pct(level + by)) : level]));
+    return [id, { ...book, mastery, familiarity: averageLevel({ ...book, mastery }) }];
+  })),
+});
+
+/** O que cada vez em campo ensina. */
+const LIVE_LESSON = 1.2;
+/** Depois do mapa: cada jogada que saiu ensina um pouco, entra na conta de rounds ganhos e fica na demo que os próximos vão ver. */
+export function creditPlays(state: FmCareerState, mapId: MapId, calls: readonly { id: string; total: number; won: number }[]): FmCareerState {
+  const mine = calls.filter(({ id, total }) => total > 0 && playById(id)?.mapId === mapId);
+  if (!mine.length) return state;
+  const book = getMapPlaybook(state, mapId);
+  const [mastery, seen, tally] = [{ ...book.mastery }, { ...book.seen }, { ...book.tally }];
+  for (const { id, total, won } of mine) {
+    mastery[id] = learn(state, levelOf(book, id), LIVE_LESSON * total);
+    seen[id] = round1((seen[id] ?? 0) + total);
+    tally[id] = { total: (tally[id]?.total ?? 0) + total, won: (tally[id]?.won ?? 0) + won, last: { total, won } };
+  }
+  return savePlaybook(state, { ...book, mastery, seen, tally });
+}
+
+/** Parte do que o time aprendeu além do que já sabia que se perde numa semana, e quanto da demo ainda interessa na seguinte. */
+const RUST = 0.05;
+const REMEMBERED = 0.6;
+/** Fim da semana: o que não se treina enferruja, e o que ninguém viu há tempo volta a ser novidade. */
+export function rustPlays(state: FmCareerState): FmCareerState {
+  const { playbooks } = getDepth(state);
+  const saved = MAP_IDS.filter((id) => playbooks[id]);
+  if (!saved.length) return state;
+  const club = getUserClub(state);
+  return withDepth(state, {
+    playbooks: { ...playbooks, ...Object.fromEntries(saved.map((id) => {
+      const book = playbooks[id]!;
+      const start = startMastery(club, id);
+      const mastery = Object.fromEntries(Object.entries(book.mastery).map(([play, level]) => [play, level > (start[play] ?? level) ? round1(level - (level - start[play]) * RUST) : level]));
+      const seen = Object.fromEntries(Object.entries(book.seen ?? {}).map(([play, times]) => [play, round1(times * REMEMBERED)]).filter(([, times]) => Number(times) > 0));
+      return [id, { ...book, mastery, ...(book.seen && { seen }), familiarity: averageLevel({ ...book, mastery }) }];
+    })) },
+  });
+}
+
+// ─── Save antigo ─────────────────────────────────────────────────────────────
+
+/** A jogada que faz o que o esquema antigo fazia. */
+const OLD_KIND: Record<OldPlaybook['ctSetup'] | OldPlaybook['trSetup'], PlayKind> = {
+  '2-1-2': 'HOLD', '1-3-1': 'HOLD', AGGRESSIVE_INFO: 'PUSH', RETAKE_HEAVY: 'RETAKE',
+  DEFAULT_CONTROL: 'DEFAULT', FAST_EXEC: 'EXEC', SPLIT_MID: 'SPLIT', LURK_PRESSURE: 'SPLIT',
+};
+/** O que o time já jogava ele sabe um pouco mais que o resto. */
+const OLD_HABIT = 6;
+
+/** O livro de um esquema por lado vira livro de jogadas, com a mesma familiaridade, e a prancheta salva vai para a jogada que mais se parece com ela. */
+export function upgradeBooks(state: FmCareerState): FmCareerState {
+  const saved = getDepth(state).playbooks as Partial<Record<MapId, MapPlaybook | OldPlaybook>>;
+  const boards = state.tactics?.byMap ?? {};
+  const isOld = (book: MapPlaybook | OldPlaybook | undefined): book is OldPlaybook => !!book && !('plays' in book);
+  const old = MAP_IDS.filter((id) => isOld(saved[id]) || SIDES.some((side) => boards[id]?.[side]?.assignments));
+  if (!old.length) return state;
+  const club = getUserClub(state);
+  const pairOf = ({ ctAnchors: { A, B } }: OldPlaybook) => [A, B].sort().join();
+  const pairs = old.flatMap((id) => { const had = saved[id]; return isOld(had) ? [pairOf(had)] : []; });
+  /**
+   * O padrão de antes era a mesma dupla em todo mapa, o lurker num bomb e a âncora no outro. A função de um deles pode ter mudado
+   * desde então: a dupla que se repete, sem decisão marcada neste mapa, ainda é a do padrão, e recebe os donos de hoje.
+   */
+  const ownersOf = (had: OldPlaybook) => {
+    const usual = usualOwners(state, had.mapId), pair = pairOf(had);
+    const untouched = state.prepDays?.[`book-${had.mapId}`] === undefined && pairs.filter((p) => p === pair).length > 1;
+    return untouched || pair === [usual.A, usual.B].sort().join() ? usual : had.ctAnchors;
+  };
+  const books = Object.fromEntries(old.map((id) => {
+    const had = saved[id];
+    const plays = usualPlays(id);
+    let book = isOld(had) ? { ...defaultPlaybook(state, id), ctAnchors: ownersOf(had), pistol: had.pistol, antiEco: had.antiEco } : had ?? defaultPlaybook(state, id);
+    if (isOld(had)) {
+      const mastery = startMastery(club, id, had.familiarity);
+      for (const [side, setup] of [['TR', had.trSetup], ['CT', had.ctSetup]] as const) {
+        const known = plays[side].find((play) => playById(play)!.kind === OLD_KIND[setup]);
+        if (known) mastery[known] = Math.round(pct(mastery[known] + OLD_HABIT));
+      }
+      book = { ...book, mastery };
+    }
+    for (const side of SIDES) book = withOldBoard(state, book, side, boards[id]?.[side]?.assignments);
+    return [id, { ...book, familiarity: averageLevel(book) }];
+  }));
+  const byMap = Object.fromEntries(Object.entries(boards).map(([id, sides]) => [id, Object.fromEntries(Object.entries(sides).map(([side, { pace }]) => [side, { pace }]))]));
+  return { ...withDepth(state, { playbooks: { ...getDepth(state).playbooks, ...books } }), ...(state.tactics && { tactics: { ...state.tactics, byMap } }) };
+}
+
+/** Padrão de CT de antes, com homem parado na base, na ordem das funções. */
+const FIRST_CT: Record<MapId, string[]> = {
+  de_mirage: ['Jungle', 'SnipersNest', 'Stairs', 'CTSpawn', 'BombsiteB'],
+  de_inferno: ['Library', 'Arch', 'Pit', 'Ruins', 'BombsiteB'],
+  de_dust2: ['CTSpawn', 'MidDoors', 'ARamp', 'UnderA', 'BombsiteB'],
+  de_ancient: ['CTSpawn', 'TopofMid', 'House', 'Alley', 'BombsiteB'],
+  de_anubis: ['Heaven', 'TunnelStairs', 'Tunnel', 'PalaceInterior', 'BombsiteB'],
+  de_nuke: ['Heaven', 'Garage', 'Hell', 'Ramp', 'BombsiteB'],
+  de_train: ['CTSpawn', 'Tunnels', 'Connector', 'Entrance', 'BombsiteB'],
+};
+
+/**
+ * As posições que o técnico deixou na prancheta deste lado, na jogada que abre o livro dele. Trocar só o ritmo já gravava as
+ * cinco junto, na ordem das funções: quem ficou nelas nunca mexeu, e recebe o padrão de hoje. Quem foi vendido some da lista.
+ */
+function withOldBoard(state: FmCareerState, book: MapPlaybook, side: Side, spots: Record<string, string> | undefined): MapPlaybook {
+  if (!spots) return book;
+  const play = playById(book.plays[side][0])!;
+  const team = startersOf(getUserClub(state)).filter((p) => spots[p.id]);
+  const asWas = (list: readonly string[]) => { let from = 0; return Object.values(spots).every((spot) => (from = list.indexOf(spot, from) + 1) > 0); };
+  const byRole = castPlay(play, startersOf(getUserClub(state)));
+  const { ct, tr } = MAP_UNIT_POSITIONS[book.mapId];
+  if ((side === 'TR' ? [tr] : [FIRST_CT[book.mapId], ct]).some(asWas) || team.every((p) => spots[p.id] === play.men[byRole[p.id]][0])) return book;
+  const men = castPlay(play, startersOf(getUserClub(state)), undefined, book.ctAnchors);
+  const moved = team.filter((p) => playSpots(book.mapId).includes(spots[p.id]) && spots[p.id] !== play.men[men[p.id]][0]);
+  return moved.length ? { ...book, moves: { ...book.moves, [play.id]: { spots: Object.fromEntries(moved.map((p) => [men[p.id], spots[p.id]])) } } } : book;
 }
 
 // ─── Anti-strat ──────────────────────────────────────────────────────────────
@@ -192,33 +419,15 @@ export function closeAntiStrat(state: FmCareerState, status: 'CONSUMIDO' | 'EXPI
 
 // ─── Na partida ──────────────────────────────────────────────────────────────
 
-/** Cada ponto de familiaridade com o mapa, em pontos por round. Em 50 o livro não ajuda nem atrapalha. */
-export const FAMILIARITY_PP = 0.05;
+/** Cada ponto de domínio do livro, em pontos por round, no que não é jogada: o pistol e o round contra eco. */
+const FAMILIARITY_PP = 0.05;
 
-/** Esquema com o jogador certo na função rende mais; sem ninguém na função, ou com bomb sem dono, rende menos. */
-function setupFit(state: FmCareerState, mapId: MapId): Record<Side, number> {
-  const book = getMapPlaybook(state, mapId);
-  const starters = startersOf(getUserClub(state));
-  const team = starters.reduce((s, p) => s + p.overall, 0) / Math.max(1, starters.length);
-  const fit = (role: PlayerRole) => {
-    const best = Math.max(0, ...starters.filter((p) => p.role === role).map((p) => p.overall));
-    return best ? clamp((best - team) * 0.25, -1.2, 1.2) : -1.5;
-  };
-  const empty = Number(!book.ctAnchors.A) + Number(!book.ctAnchors.B);
-  return { CT: fit(CT_SETUPS[book.ctSetup].need) - empty * 0.6, TR: fit(TR_SETUPS[book.trSetup].need) };
-}
+export interface CheapValues { pistol: Record<Side, number>; antiEco: number }
 
-export interface BookValues { side: Record<Side, number>; pistol: Record<Side, number>; antiEco: number }
-
-/** O livro inteiro na média do mapa, em pontos por round: cada parte pesa pelos rounds em que vale. */
-export const bookAverage = ({ side, pistol, antiEco }: BookValues): number => averagePp({ pp: side.CT, when: 'CT' }) + averagePp({ pp: side.TR, when: 'TR' })
-  + averagePp({ pp: pistol.CT, when: 'PISTOL', side: 'CT' }) + averagePp({ pp: pistol.TR, when: 'PISTOL', side: 'TR' }) + averagePp({ pp: antiEco, when: 'ANTI_ECO' });
-
-/** Quanto o livro rende contra este adversário neste mapa, em pontos nos rounds em que cada parte dele vale. */
-export function bookValues(state: FmCareerState, opponent: RealClub, mapId: MapId): BookValues {
+/** Quanto o jogo barato rende contra este adversário neste mapa: o pistol de cada lado e os rounds contra eco, em pontos neles. */
+export function cheapValues(state: FmCareerState, opponent: RealClub, mapId: MapId): CheapValues {
   const book = getMapPlaybook(state, mapId);
   const known = (book.familiarity - 50) * FAMILIARITY_PP;
-  const fit = setupFit(state, mapId);
   const { utility, retake } = state.weeklyPlan.proficiency;
   const starters = startersOf(getUserClub(state));
   const entry = starters.find((p) => p.role === 'ENTRY')?.overall ?? 0;
@@ -231,9 +440,22 @@ export function bookValues(state: FmCareerState, opponent: RealClub, mapId: MapI
   // Contra entry forte, eco de perto é perigosa: jogar longe rende. Contra os outros, caçar cedo.
   const strong = (startersOf(opponent).find((p) => p.role === 'ENTRY')?.overall ?? 75) >= 84;
   const eco: Record<AntiEcoProtocol, number> = { DISTANCIA: strong ? 2.5 : 0.5, AGRESSIVO: strong ? -1.5 : 2, UTILITARIA_PESADA: clamp((utility - 50) * 0.08, 0, 3) };
-  return {
-    side: { CT: round1(known + fit.CT), TR: round1(known + fit.TR) },
-    pistol: { CT: round1(known + protocol[book.pistol.CT]), TR: round1(known + protocol[book.pistol.TR]) },
-    antiEco: round1(known + eco[book.antiEco]),
+  return { pistol: { CT: round1(known + protocol[book.pistol.CT]), TR: round1(known + protocol[book.pistol.TR]) }, antiEco: round1(known + eco[book.antiEco]) };
+}
+
+/** Atributos que seguram um bomb: é a mesma conta do duelo de quem espera. */
+const holdOf = ({ attributes }: RealPlayer): number => attributes[ATTR.POSICIONAMENTO] * 0.65 + attributes[ATTR.AIM] * 0.35;
+/** Diferença de nota que vale um ponto, o máximo que um dono dá ou tira, e o que o de sempre já rende na média dos 160 clubes: ele vale zero. */
+const OWNER_SPAN = 4;
+const OWNER_MAX = 3;
+const OWNER_USUAL = { A: 0.4, B: 0.1 } as const;
+/** O que o dono de cada bomb rende nos rounds em que eles entram ali, contra pôr qualquer outro. */
+export function ownerValues(state: FmCareerState, mapId: MapId, anchors = getMapPlaybook(state, mapId).ctAnchors): Record<'A' | 'B', number> {
+  const starters = startersOf(getUserClub(state));
+  const usual = starters.reduce((sum, p) => sum + holdOf(p), 0) / Math.max(1, starters.length);
+  const of = (site: 'A' | 'B') => {
+    const owner = starters.find((p) => p.id === anchors[site]);
+    return owner ? round1(clamp((holdOf(owner) - usual) / OWNER_SPAN - OWNER_USUAL[site], -OWNER_MAX, OWNER_MAX)) : -1;
   };
+  return { A: of('A'), B: of('B') };
 }

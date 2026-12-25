@@ -52,7 +52,7 @@ export { getSoloMajorMove, mergeRows, soloSkillLevels } from './receipts.ts';
 export type { SoloMajorMove } from './receipts.ts';
 export { AIM_FORM, RIVAL_WEEK, SOLO_REPEAT_YIELD, STUDY_PP, TACTIC_PP } from './week.ts';
 export {
-  addSoloGraffiti, equipSoloSticker, getSoloClubs, getSoloCoverage, getSoloMatchPickem, isBoldAnswer, getSoloStatLeaders, getSoloWorldRanking, previewSoloPhone, readSoloPhone,
+  addSoloGraffiti, equipSoloSticker, getSoloClubs, getSoloCoverage, getSoloMatchPickem, isBoldAnswer, getSoloStatLeaders, getSoloStatTable, getSoloWorldRanking, previewSoloPhone, readSoloPhone,
   setSoloPickem, soloPickemWorld,
 } from './living.ts';
 

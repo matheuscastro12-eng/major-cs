@@ -1,5 +1,6 @@
 // Contrato dos seis sistemas de profundidade da carreira. Tudo mora em FmCareerState.depth e passa por JSON.
-import type { CtSetup, TrSetup, MapId, Side } from '../../../types.ts';
+import type { BenchReason } from '../../../data/marketNow.ts';
+import type { MapId, PlayerRole, Side } from '../../../types.ts';
 import type { MapZone, StaffRole } from '../types.ts';
 import type { SaidLine, StoryArc, StoryEffect } from '../story/types.ts';
 
@@ -35,6 +36,8 @@ export interface ScoutedPlayerView {
   /** Frase curta de cada traço de personalidade já observado. */
   traitLabels: Partial<Record<Exclude<TraitKey, 'hiddenPotential'>, string>>;
 }
+/** O que uma lista de nomes mostra; o resto só sai para quem abre a ficha. */
+export type ScoutedLevels = Pick<ScoutedPlayerView, 'knowledge' | 'level' | 'overall' | 'potential'>;
 
 export type ScoutCircuit =
   | 'FPL' | 'FACEIT' | 'REGIONAL_SA' | 'REGIONAL_EU' | 'REGIONAL_NA' | 'REGIONAL_CIS' | 'REGIONAL_ASIA';
@@ -61,7 +64,9 @@ export type LanguageCode =
 export type PlayerPromiseKind =
   | 'TITULAR_AWP' | 'TITULAR_FIXO' | 'VAGA_MAJOR' | 'TREINO_INDIVIDUAL' | 'AUMENTO_SALARIAL' | 'SEM_BANCO'
   /** Só nascem numa conversa: teto de chamadas do banco por mapa, renovar, liberar se vier proposta boa, voltar ao time e dias de folga. */
-  | 'CHAMADA_LIVRE' | 'RENOVAR' | 'LIBERAR' | 'VOLTA' | 'FOLGA';
+  | 'CHAMADA_LIVRE' | 'RENOVAR' | 'LIBERAR' | 'VOLTA' | 'FOLGA'
+  /** Dita na análise do elenco. Só entra no registro quando é quebrada: enquanto vale, mora em FirstDay.word. */
+  | 'FICAR';
 export type PlayerPromiseStatus = 'ATIVA' | 'CUMPRIDA' | 'QUEBRADA' /** O jogador saiu do clube. */ | 'CANCELADA';
 
 export interface PlayerPromise {
@@ -144,22 +149,39 @@ export interface LockerRoomSnapshot {
 
 // ─── 3. Livro de táticas ─────────────────────────────────────────────────────
 
-export type { CtSetup, TrSetup };
 export type PistolProtocol = 'EXECUCAO_RAPIDA' | 'DEFAULT_ESPACADO' | 'STACK_SURPRESA';
 export type AntiEcoProtocol = 'DISTANCIA' | 'AGRESSIVO' | 'UTILITARIA_PESADA';
 
+/** O que o técnico mexeu numa jogada: quem joga em cada posição e o lugar em que ela espera. */
+export interface PlayMoves { who?: Partial<Record<PlayerRole, string>>; spots?: Partial<Record<PlayerRole, string>> }
+/** Rounds em que a jogada saiu e quantos o time ganhou: na carreira inteira e no último jogo em que ela apareceu. */
+export interface PlayTally { total: number; won: number; last: { total: number; won: number } }
+
 export interface MapPlaybook {
   mapId: MapId;
-  ctSetup: CtSetup;
+  /** As jogadas que o time leva para o mapa, por lado. */
+  plays: Record<Side, string[]>;
+  /** Domínio de cada jogada do mapa, 0..100, no livro ou fora dele. */
+  mastery: Record<string, number>;
+  /** Só as jogadas em que o técnico mexeu. */
+  moves?: Record<string, PlayMoves>;
+  /** Vezes que os rivais viram cada jogada há pouco. Cai com as semanas. */
+  seen?: Record<string, number>;
+  tally?: Record<string, PlayTally>;
   /** Âncora de cada bomb. null = sem dono. */
   ctAnchors: { A: string | null; B: string | null };
-  trSetup: TrSetup;
   pistol: Record<Side, PistolProtocol>;
   antiEco: AntiEcoProtocol;
-  /** 0..100. 50 é neutro na partida. */
+  /** 0..100: a média do domínio das jogadas do livro. 50 é neutro na partida. */
   familiarity: number;
 }
-export type MapPlaybookChange = Partial<Omit<MapPlaybook, 'mapId' | 'familiarity'>>;
+export type MapPlaybookChange = Partial<Pick<MapPlaybook, 'ctAnchors' | 'pistol' | 'antiEco'>>;
+
+/** O livro de antes das jogadas: um esquema por lado e uma familiaridade só. */
+export interface OldPlaybook extends Pick<MapPlaybook, 'mapId' | 'ctAnchors' | 'pistol' | 'antiEco' | 'familiarity'> {
+  ctSetup: '2-1-2' | '1-3-1' | 'AGGRESSIVE_INFO' | 'RETAKE_HEAVY';
+  trSetup: 'DEFAULT_CONTROL' | 'FAST_EXEC' | 'SPLIT_MID' | 'LURK_PRESSURE';
+}
 
 export interface AntiStratPlan {
   id: string;
@@ -214,6 +236,8 @@ export interface TrainingBlock {
   opponentId?: string;
   /** AIM_DM e UTILITARIO: atenção individual para um jogador. */
   playerId?: string;
+  /** UTILITARIO: a jogada do mapa que o dia ensaia. Sem ela, a menos dominada do livro. */
+  playId?: string;
 }
 export type WeekBlocks = [TrainingBlock, TrainingBlock, TrainingBlock, TrainingBlock, TrainingBlock];
 
@@ -332,9 +356,15 @@ export type BiddingResponse =
   | { action: 'DESISTIR' };
 
 /** Por que o negócio entre dois clubes existe. */
-export type MoveReason = 'REFORCO' | 'CRISE' | 'FIM_CONTRATO' | 'SEM_ESPACO' | 'DEGRAU' | 'LIVRE' | 'APOSTA';
+export type MoveReason = 'REFORCO' | 'CRISE' | 'FIM_CONTRATO' | 'SEM_ESPACO' | 'DEGRAU' | 'LIVRE' | 'APOSTA' | 'FORA_DOS_PLANOS';
 
-/** Negócio dos outros: nasce rumor e vira fato na semana marcada, se ninguém atravessar. */
+/** O que um clube já avisou sobre alguém do elenco dele, e desde quando (AAAA-MM-DD). */
+export interface ShelfNote { clubId: string; since: string; reason: BenchReason }
+
+/** Por que um negócio dos outros parou no meio: o preço pesou no caixa, o vendedor não tem quem pôr no lugar, ele não quis descer, ou não quis quem iria na troca. */
+export type ColdCause = 'CAIXA' | 'SUBSTITUTO' | 'FICA' | 'INVERSO';
+
+/** Negócio dos outros: nasce rumor, no meio do caminho anda ou esfria, e vira fato na semana marcada se ninguém atravessar. */
 export interface MarketMove {
   id: string;
   playerId: string;
@@ -355,6 +385,12 @@ export interface MarketMove {
   dueAbsWeek: number;
   /** NOSSO: o jogador assinou com o clube do usuário antes. */
   status: 'RUMOR' | 'FECHADO' | 'MELOU' | 'NOSSO';
+  /** Os dois lados se acertaram: falta só a data. */
+  firm?: true;
+  /** Por que não saiu, quando esfriou antes da data. */
+  cold?: ColdCause;
+  /** Quantos capítulos o portal já contou. Sem isto, a imprensa não acompanha o negócio. */
+  told?: number;
 }
 
 // ─── 6. Mesa de negociação ───────────────────────────────────────────────────
@@ -397,6 +433,8 @@ export type TableCode =
   | 'ACEITOU' | 'OFENSA' | 'QUASE' | 'PRECO' | 'QUER_A_VISTA' | 'QUER_JOGADOR' | 'QUER_REVENDA' | 'SEM_REPOSICAO' | 'RIVAL_NA_MESA'
   // Respostas do jogador.
   | 'QUER_SALARIO' | 'QUER_VAGA' | 'QUER_LUVAS' | 'QUER_PRAZO' | 'SALARIO_BAIXO'
+  // A notícia chegou aos dois lados, e o preço subiu.
+  | 'VAZOU'
   // Jogadas de risco e fim de conversa.
   | 'BLEFE_COLOU' | 'BLEFE_PEGO' | 'PRESSAO_FALHOU' | 'SEM_PACIENCIA' | 'LIGOU_DE_VOLTA' | 'RIVAL_LEVOU' | 'ESFRIOU';
 
@@ -412,6 +450,9 @@ export interface TableTurn {
   /** Nomes e valores que a fala cita. */
   data?: Record<string, string | number>;
 }
+
+/** O que a conversa provoca quando sai na imprensa: outro clube entra na disputa, o pedido sobe ou o titular da vaga pergunta como fica. */
+export type LeakEffect = 'RIVAL' | 'PRECO' | 'VESTIARIO';
 
 export interface NegotiationTable {
   id: string;
@@ -447,6 +488,8 @@ export interface NegotiationTable {
   callbackDay?: number;
   /** Negócio de outro clube pelo mesmo jogador. */
   rivalMoveId?: string;
+  /** O dia em que a conversa saiu na imprensa e o que isso provocou. */
+  leak?: { day: number; effect: LeakEffect };
   /** Proposta recebida que virou mesa. */
   decisionId?: string;
   /** Dia em que a conversa parou por causa de um campeonato. O prazo volta a correr quando ela voltar. */
@@ -575,6 +618,35 @@ export interface ClubRivalry {
   lastAbsWeek: number;
 }
 
+// ─── A análise do elenco ─────────────────────────────────────────────────────
+
+/** O que a pessoa decidiu de um jogador: fica, vai para a vitrine, ou o clube procura outro para a função. */
+export type SquadCall = 'FICA' | 'VENDA' | 'OUTRO';
+
+/** A análise que abre a carreira e que o Elenco deixa refazer. */
+export interface FirstDay {
+  /** Dia absoluto da última decisão. null enquanto ninguém decidiu. */
+  day: number | null;
+  /** Pulou a análise ao assumir o clube. */
+  skipped?: true;
+  /** A resposta de cada um, na última vez. */
+  calls: Record<string, SquadCall>;
+  /** Os cinco titulares daquele dia. */
+  starters: string[];
+  /** Quem ouviu "fica", com a palavra ainda valendo. */
+  word: string[];
+  /** Última semana absoluta em que a palavra e a busca valem. */
+  until: number;
+  /** Já fechou com os cinco: isso rende uma vez por carreira. */
+  closed?: true;
+  /** Funções em que o olheiro já trabalhou por causa da análise, até o fim do prazo. */
+  scouted: PlayerRole[];
+  /** A última palavra quebrada. */
+  broke?: { nick: string; sold: boolean };
+  /** A imprensa já perguntou. */
+  asked?: true;
+}
+
 // ─── Estado ──────────────────────────────────────────────────────────────────
 
 export interface FmDepthState {
@@ -629,8 +701,12 @@ export interface FmDepthState {
   deskQueue: QueuedTalk[];
   /** Contrato que venceria com a mesa fechada e a última semana em que ele espera. */
   heldContracts: Record<string, number>;
+  /** Quem os clubes já tinham deixado de lado quando a carreira começou. */
+  shelf: Record<string, ShelfNote>;
   /** Último Major cujo bônus já foi pago. */
   paidMajorKey: string | null;
+  /** Ausente em save que ainda não passou pela análise do elenco. */
+  firstDay?: FirstDay;
 
   /** Mais recente primeiro. */
   press: PressConference[];

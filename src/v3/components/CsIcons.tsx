@@ -1,5 +1,6 @@
 import { td } from "../i18n";
 import type { PlayerRole, ClubInfo } from "../types";
+import { CREST, crestInitials } from "../data/crest";
 import { useId } from "react";
 const symbols: Record<string, string> = {
   Local:
@@ -9,6 +10,8 @@ const symbols: Record<string, string> = {
   Escuro: "M11 3a9 9 0 1 0 10 11A8 8 0 0 1 11 3Z",
   Som: "M2 9h4l6-5v16l-6-5H2ZM15 8q4 4 0 8m3-11q7 7 0 14",
   Mudo: "M2 9h4l6-5v16l-6-5H2ZM16 9l6 6m0-6-6 6",
+  Ver: "M2 12Q12 2 22 12Q12 22 2 12ZM9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0",
+  Ocultar: "M2 12Q12 2 22 12Q12 22 2 12ZM9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0M4 21L20 3",
   Avançar: "M2 12h19m-8-8 8 8-8 8",
   Voltar: "M22 12H3m8-8-8 8 8 8",
   Cartas: "M9 6h11v16H9zM6 18H3V2h12M11 13h7m-7 4h4",
@@ -52,6 +55,7 @@ const symbols: Record<string, string> = {
   Menu: "M3 6H21M3 12H21M3 18H21",
   Fechar: "M5 5L19 19M19 5L5 19",
   Relato: "M3 4H21V17H12L7 22V17H3ZM12 7V11.5M12 13.5V14.5",
+  Risco: "M12 3L22 21H2ZM12 10V15M12 17V18.5",
 };
 export function Icon({ name, size = 17 }: { name: string; size?: number }) {
   return (
@@ -89,26 +93,26 @@ export function ClubCrest({
         </linearGradient>
       </defs>
       <path
-        d="M4 13L50 3L96 13L88 72L50 104L12 72Z"
-        fill="#090b10"
+        d={CREST.frame}
+        fill={CREST.ink}
         stroke={"url(#" + id + ")"}
         strokeWidth="5"
       />
-      <path fill={c.primaryColor} d="M11 18L50 10L89 18L81 69L50 95L19 69Z" />
-      <path fill={c.secondaryColor} d="M89 18L81 69L50 95L19 69Z" />
-      <path fill="#fff" opacity=".24" d="M11 18L50 10L89 18L17 51Z" />
-      <path fill="#10131a" d="M12 28L50 35L88 28L76 56L50 81L24 56Z" />
+      <path fill={c.primaryColor} d={CREST.field} />
+      <path fill={c.secondaryColor} d={CREST.half} />
+      <path fill="#fff" opacity=".24" d={CREST.shine} />
+      <path fill={CREST.board} d={CREST.plate} />
       <text
-        x="50"
-        y="62"
+        x={CREST.text.x}
+        y={CREST.text.y}
         textAnchor="middle"
-        fontSize="36"
-        fontWeight="900"
+        fontSize={CREST.text.size}
+        fontWeight={CREST.text.weight}
         fill="white"
       >
-        {c.tag.slice(0, 2)}
+        {crestInitials(c.tag)}
       </text>
-      <path fill={c.accentColor} d="M36 19L50 16L64 19L50 28Z" />
+      <path fill={c.accentColor} d={CREST.top} />
     </svg>
   );
 }

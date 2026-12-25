@@ -97,7 +97,8 @@ describe('a mesa do portal na carreira', () => {
   it('todo resultado e todo negócio publicados sabem o placar, o preço e de quem é a foto', () => {
     const s = weeks.at(-1)!;
     const desk = getFmDesk(s);
-    for (const a of s.hltv.articles.filter((x) => x.matchId || x.kind === 'MERCADO' || x.kind === 'CIRCUITO')) {
+    // O que é de antes da carreira tem o teste dele (opening.test.ts).
+    for (const a of s.hltv.articles.filter((x) => !x.date && (x.matchId || x.kind === 'MERCADO' || x.kind === 'CIRCUITO'))) {
       expect(factOf(a, desk)).not.toBeNull();
       expect(starOf(a, s.clubs, desk)).not.toBeNull();
     }
@@ -109,7 +110,7 @@ describe('a mesa do portal na carreira', () => {
   it('apelido que é palavra comum não leva a foto nem a notícia de outro clube', () => {
     const s = weeks[0], desk = getFmDesk(s);
     const [mouz, other] = [s.clubs.find((c) => c.id === 'mouz')!, s.clubs.find((c) => c.id !== 'mouz')!];
-    const about = (headline: string): HltvArticle => ({ ...weeks.at(-1)!.hltv.articles[0], id: 'x', kind: 'RANKING', clubIds: ['mouz'], fact: undefined, star: undefined, matchId: undefined, headline });
+    const about = (headline: string): HltvArticle => ({ ...weeks.at(-1)!.hltv.articles[0], id: 'x', kind: 'RANKING', clubIds: ['mouz'], fact: undefined, star: undefined, matchId: undefined, tale: undefined, headline });
     const stranger = about(`MOUZ assume o ${other.players[0].nick} do mundo`);
     expect(starOf(stranger, s.clubs, desk)!.clubId).toBe('mouz');
     expect(isNamed(stranger, other.players[0].nick, other.id)).toBe(false);

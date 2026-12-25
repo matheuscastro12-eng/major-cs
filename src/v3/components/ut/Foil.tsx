@@ -1,87 +1,52 @@
+import type { CSSProperties, ReactNode } from "react";
 import { useI18n, td } from "../../i18n";
 import { PLAY_STYLES } from "../../engine/ut/utEngine";
-import type { ReactNode } from "react";
-import type { UtCard } from "../../engine/ut/types";
-import Portrait from "../PlayerJerseyPortrait";
+import type { UtCard, UtCardTemplate } from "../../engine/ut/types";
+import { getClubById } from "../../data/realTeams";
+import Portrait, { Logo } from "../PlayerJerseyPortrait";
+import "./carta.css";
 
-/** Cabeçalho comum às cartas do clube e às edições semanais. */
-export function CardPortrait({
-  nick,
-  club,
-  metric,
-  role,
-  weekly,
-}: {
-  nick: string;
-  club: string;
-  metric: string | number;
-  role: string;
-  weekly?: boolean;
-}) {
-  const { t } = useI18n();
+/** O alto de toda carta: a foto até o metal, o número, a função, o clube e o nome. */
+export function CardPortrait({ nick, club, metric, role }: { nick: string; club: string; metric: ReactNode; role: string }) {
+  const { t } = useI18n(),
+    // Time de lenda é "navi-2021": o escudo é o do clube, e o ano vai embaixo dele.
+    [, home, year] = /^(.+?)(?:-(\d{4}))?$/.exec(club) ?? [club, club];
   return (
     <>
       <div className="foilPhoto">
-        <Portrait
-          ut
-          nick={nick}
-          originalClubId={club}
-          displayClubId={club}
-          showOrgBadge
-        />
+        <Portrait ut nick={nick} displayClubId={home} />
         <div className="foilRating">
-          <small>{weekly ? t("ut.rating") : "OVR"}</small>
-          <b>{metric}</b>
+          <b aria-label={`${t("ut.ovrLabel")} ${metric}`}>{metric}</b>
           <span>{role}</span>
+          {getClubById(home) && <Logo id={home} />}
+          {year && <span>{year}</span>}
         </div>
       </div>
-      <strong>{nick}</strong>
+      {/* --len: o nome comprido encolhe até caber numa linha. */}
+      <strong style={{ "--len": nick.length } as CSSProperties}>{nick}</strong>
     </>
   );
 }
-export default function Foil({
-  c,
-  children,
-}: {
-  c: UtCard;
-  children?: ReactNode;
-}) {
-  const { t } = useI18n();
+
+/** A carta, do clube ou ainda na vitrine: sem dono ela só não tem número de série nem estado. */
+export default function Foil({ c, children }: { c: UtCardTemplate & Partial<UtCard>; children?: ReactNode }) {
+  const { t } = useI18n(),
+    evo = c.evo;
   return (
-    <div className={
-        "foil " +
-        c.rarity +
-        (c.isOnFire ? " fire" : "") +
-        (c.evo ? (c.evo.completed ? " utv2-evolved" : " utv2-evolving") : "")
-      }
-    >
-      <CardPortrait
-        nick={c.nick}
-        club={c.realClubId}
-        metric={c.overall + (c.fireBoost ?? 0)}
-        role={c.role}
-      />
+    <div className={"foil " + c.rarity + (c.isOnFire ? " fire" : "") + (evo ? (evo.completed ? " evolved" : " evolving") : "")}>
+      <CardPortrait nick={c.nick} club={c.realClubId} metric={c.overall + (c.fireBoost ?? 0)} role={c.role} />
       <div className="edition">
-        {c.nationality} / {td(c.rarity)} <span>{c.serial}</span>
+        <span>{c.nationality}</span>
+        <b>{c.editionTitle ? td(c.editionTitle) : td(c.rarity)}</b>
+        {c.serial && <span>{c.serial.replace("#", "")}</span>}
       </div>
-      {c.edition && (
-        <b>
-          {c.edition === "MAJOR_MVP" ? t("ut.majorMvp") : c.edition === "LEGEND" ? t("ut.iconLegend") : c.edition}
-        </b>
-      )}
       {c.playStyles?.map((id) => (
         <small key={id} title={td(PLAY_STYLES[id].description)}>
-          ◆ {td(PLAY_STYLES[id].name)}
+          {td(PLAY_STYLES[id].name)}
         </small>
       ))}
-      {c.evo && (
-        <b className="utv2-evo-mark">
-          {c.evo.completed
-            ? t("ut.evo.done", { n: c.evo.baseOverall })
-            : t("ut.evo.at", { n: c.evo.stage + 1 })}
-        </b>
-      )}
-      {c.isOnFire && <b>{t("ut.emChamas", { fireBoost: c.fireBoost })}</b>}
+      {evo && <b className="mark">{evo.completed ? t("ut.evo.done", { n: evo.baseOverall }) : t("ut.evo.at", { n: evo.stage + 1 })}</b>}
+      {c.isOnFire && <b className="mark">{t("ut.emChamas", { fireBoost: c.fireBoost })}</b>}
       {children}
     </div>
   );

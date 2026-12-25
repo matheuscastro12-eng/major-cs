@@ -6,8 +6,8 @@ const HEADLINE = {
   THRILLER: ["finale.thrillerWin", "finale.thrillerLoss"], SOLID: ["finale.solidWin", "finale.solidLoss"],
 } as const;
 
-/** A partida em uma frase curta. */
-export function useHeadline(story: MatchStoryline): string {
+/** A partida em uma frase curta. `zebra`: a chance que havia antes de uma vitória que ninguém esperava. */
+export function useHeadline(story: MatchStoryline, zebra?: number): string {
   const { t } = useI18n();
-  return t(HEADLINE[story.kind][story.won ? 0 : 1], { n: story.deficit });
+  return zebra === undefined ? t(HEADLINE[story.kind][story.won ? 0 : 1], { n: story.deficit }) : t("finale.zebra", { pct: zebra });
 }

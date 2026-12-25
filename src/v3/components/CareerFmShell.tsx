@@ -5,8 +5,6 @@ import { Icon } from "./CsIcons";
 import { useEffect, useMemo, useRef, useState, useId } from "react";
 import type { ReactNode } from "react";
 import * as F from "../engine/career/fmCareer";
-import { randomSeed } from "../../engine/rng";
-import { REAL_CLUBS } from "../data/realTeams";
 import BoardFinancePanel from "./career/BoardFinancePanel";
 import DemoRoomPanel from "./career/DemoRoomPanel";
 import FmAdvanceStrip, { DayNow, WeekRuler } from "./career/FmAdvanceStrip";
@@ -16,9 +14,9 @@ import FmInboxScreen from "./career/FmInboxScreen";
 import FmOverviewScreen from "./career/FmOverviewScreen";
 import FmPreMatchScreen from "./career/FmPreMatchScreen";
 import FmResultScreen from "./career/FmResultScreen";
-import FmTacticsScreen from "./career/FmTacticsScreen";
 import FmTournamentScreen from "./career/FmTournamentScreen";
-import { atStop, fmHref, itemMissing, parseFmHash, PHONE } from "./career/fmRoutes";
+import Arrival from "./career/arrival/Arrival";
+import { arrivalStep, atStop, fmHref, itemMissing, parseFmHash, PHONE } from "./career/fmRoutes";
 import type { PageId } from "./career/fmRoutes";
 import CareerView from "./career/CareerView";
 import { PAGE_NAME, pageName } from "./career/pageName";
@@ -29,20 +27,20 @@ import type { MatchAsk } from "./career/MatchDialog";
 import { useAdvanceController } from "./career/useAdvanceController";
 import type { Advance } from "./career/useAdvanceController";
 import MarketPanel from "./career/MarketPanel";
-import OwnOrg, { ClubCard } from "./career/OwnOrg";
+import ClubPicker from "./career/pick/ClubPicker";
 import { fmWeek, moneyK } from "./career/fmWeek";
 import type { FmWeek } from "./career/fmWeek";
+import PlaysScreen from "./career/plays/PlaysScreen";
 import HltvPortalPanel from "./HltvPortalPanel";
 import NumberShift from "./motion/NumberShift";
 import { front, useOver, watchSpot } from "./motion/over";
 import Peek from "./motion/Peek";
-import { go } from "./motion/screen";
+import { go, raise } from "./motion/screen";
 import WayBack from "./motion/WayBack";
 import { Logo } from "./PlayerJerseyPortrait";
 import { fmWorld } from "./portal/worlds";
 import type { PortalWorld } from "./portal/worlds";
 import RosterScreen from "./RosterScreen";
-const regions = ["BR/SA", "EU", "CIS", "NA", "ASIA"] as const;
 type Props = {
   s: F.FmCareerState | null;
   set: (n: F.FmCareerState) => void;
@@ -55,76 +53,17 @@ type Props = {
   controls?: ReactNode;
   /** Pílula do perfil da raiz. */
   profile?: ReactNode;
+  /** Porta da conta. */
+  account?: ReactNode;
 };
-function Selection({ s, set, tab }: Props) {
-  const { t } = useI18n();
-  const br = tab === "brasil",
-    [tier, T] = useState(""),
-    [region, R] = useState("");
-  function start(id: string, customClub?: F.CustomClubInput) {
-    if (s && !confirm(t("career.substituirACarreiraAtual"))) return;
-    set(
-      F.createFmCareer(id, {
-        customClub,
-        careerMode: br ? "BRASIL_MAJOR" : "GLOBAL",
-        matchSalt: String(randomSeed()),
-      }),
-    );
-    location.hash = "carreira/hub";
-  }
-  return (
-    <main className="selection" data-screen-in>
-      <div className="banner">
-        <small>{t("career.manager2026")}</small>
-        <h1>{t("career.escolhaSeuClube")}</h1>
-        <a className="action" href={br ? "#carreira/novo" : "#carreira/brasil"}>
-          {br ? t("career.voltarAoCircuitoGlobal") : t("career.jornadaBrasilMajor")}
-        </a>
-        <p>{t("career.gcSerieADust2BrasilCct")}</p>
-      </div>
-      <div className="flex">
-        {["", "1", "2", "3"]
-          .filter((n) => !br || n !== "1")
-          .map((n) => (
-            <button
-              key={n}
-              className={n === tier ? "on" : ""}
-              onClick={() => T(n)}
-            >
-              {n ? t("career.tier", { value: n }) : t("career.todos")}
-            </button>
-          ))}
-        {!br && (
-          <select aria-label={t("career.regiao")} onChange={(e) => R(e.target.value)}>
-            <option value="">{t("career.todasAsRegioes")}</option>
-            {regions.map((r) => (
-              <option key={r}>{r}</option>
-            ))}
-          </select>
-        )}
-        {s && <a href="#carreira/hub">{t("career.continuarSave")}</a>}
-      </div>
-      <OwnOrg brazil={br} onCreate={(club) => start("custom", club)} />
-      <div className="grid">
-        {REAL_CLUBS.filter(
-          (c) =>
-            (!tier || +tier === c.tier) &&
-            (br
-              ? c.region === "BR/SA" && c.tier > 1
-              : !region || region === c.region),
-        ).map((c) => (
-          <button className="team" key={c.id} onClick={() => start(c.id)}>
-            <ClubCard club={c} />
-          </button>
-        ))}
-      </div>
-    </main>
-  );
-}
 export default function Manager(props: Props) {
-  const { s, tab } = props;
+  const { s, set, tab, hash } = props;
   if (!s || ["novo", "brasil"].includes(tab))
-    return <Selection key={tab} {...props} />;
+    return <ClubPicker key={tab} s={s} set={set} brazil={tab === "brasil"} hash={hash} />;
+  // Carreira nova passa pela análise do elenco antes da Visão Geral. Depois, só por este endereço.
+  const { page, view } = parseFmHash(hash),
+    step = arrivalStep(hash) ?? (page === "hub" && !view && F.firstDayWaits(s) ? "clube" : null);
+  if (step) return <Arrival s={s} set={set} step={step} />;
   return <FmShell {...props} s={s} />;
 }
 
@@ -170,6 +109,7 @@ function FmShell({
   saveStatus,
   controls,
   profile,
+  account,
 }: Props & { s: F.FmCareerState }) {
   const { t } = useI18n();
   const world = fmWorld(s, set),
@@ -182,7 +122,7 @@ function FmShell({
     [announce, say] = useState("");
   const onAsk = (kind: MatchAsk) => {
     if (kind === "REST") return askMatch(kind);
-    if (!s.veto.completed && !s.liveMatch) return openVeto({ next: kind });
+    if (!s.veto.completed && !s.liveMatch) return raise(".fm-vetoshow", () => openVeto({ next: kind }));
     if (kind === "DELEGATE") return askMatch(kind);
     const next = F.playCurrentFixture(s, w.context.fixture?.key ?? "");
     if (next.liveMatch) go("#carreira/partida", () => set(next));
@@ -190,6 +130,8 @@ function FmShell({
   const adv = useAdvanceController(save, s, hash, saveStatus, () => onAsk("PLAY")),
     route = parseFmHash(hash),
     { page, view, sub, item } = route,
+    // O dia de treino tem endereço próprio, e a semana mora em Tática e treino.
+    home = page === "staff" && sub ? "tatica" : page,
     stops = F.getAdvanceStops(s),
     here = stops.find((x) => x.kind !== "FIXTURE" && x.kind !== "LIVE" && atStop(s, x, hash)),
     // Carta e proposta se resolvem no leitor da caixa; o resto ganha o quadro no alto da tela.
@@ -230,18 +172,30 @@ function FmShell({
     });
     return () => cancelAnimationFrame(frame);
   }, [s]);
+  // O Mercado lê o circuito inteiro. A conta sai numa folga do navegador, e quem abre a tela já encontra a lista pronta.
+  useEffect(() => {
+    if (adv.view.running) return;
+    const read = () => void F.marketTargets(s);
+    if (!window.requestIdleCallback) {
+      const timer = window.setTimeout(read, 400);
+      return () => window.clearTimeout(timer);
+    }
+    const idler = window.requestIdleCallback(read);
+    return () => window.cancelIdleCallback(idler);
+  }, [s, adv.view.running]);
   const nav = (
     <SideNav
       s={s}
       world={world}
-      page={page}
+      page={home}
       w={w}
       controls={controls}
       profile={profile}
+      account={account}
     />
   );
   return (
-    <div className="fm-shell" data-shell-in data-page={view ?? page} data-running={adv.view.running || undefined} onClickCapture={() => void (acted.current = true)}>
+    <div className="fm-shell" data-shell-in data-page={view ?? home} data-running={adv.view.running || undefined} onClickCapture={() => void (acted.current = true)}>
       <a
         className="fm-skip"
         href="#fm-work"
@@ -276,17 +230,17 @@ function FmShell({
         ) : view === "resultado" ? (
           <FmResultScreen s={s} id={sub} />
         ) : view === "pre-jogo" ? (
-          <FmPreMatchScreen s={s} set={set} w={w} fixtureKey={sub} onAsk={onAsk} onVeto={() => openVeto({ next: null })} covered={!!veto} />
+          <FmPreMatchScreen s={s} set={set} w={w} fixtureKey={sub} onAsk={onAsk} onVeto={() => raise(".fm-vetoshow", () => openVeto({ next: null }))} covered={!!veto} />
         ) : page === "olheiros" ? (
           <ScoutingPanel s={s} set={set} />
         ) : page === "vestiario" ? (
           <LockerRoomPanel key={sub} s={s} set={set} focusId={sub} />
-        ) : page === "staff" ? (
-          <StaffSchedulePanel s={s} set={set} focusBlock={/^\d$/.test(sub) ? Number(sub) : null} />
+        ) : page === "staff" && !sub ? (
+          <StaffSchedulePanel s={s} set={set} />
         ) : page === "elenco" ? (
           <RosterScreen s={s} set={set} />
-        ) : page === "tatica" ? (
-          <FmTacticsScreen key={sub + "/" + item} s={s} set={set} w={w} initialMap={sub} initialPane={item} />
+        ) : home === "tatica" ? (
+          <PlaysScreen key={sub + "/" + item} s={s} set={set} w={w} initialMap={sub} initialPane={page === "staff" ? sub : item} />
         ) : page === "calendario" ? (
           <FmCalendarScreen key={sub} s={s} focusWeek={Number(sub) || null} />
         ) : page === "diretoria" ? (
@@ -357,6 +311,7 @@ function SideNav({
   w,
   controls,
   profile,
+  account,
 }: {
   s: F.FmCareerState;
   world: PortalWorld;
@@ -364,6 +319,7 @@ function SideNav({
   w: FmWeek;
   controls?: ReactNode;
   profile?: ReactNode;
+  account?: ReactNode;
 }) {
   const { t } = useI18n();
   const navId = useId();
@@ -410,6 +366,7 @@ function SideNav({
         <div className="fm-brand-menu" data-menu>
           <a href="#hub">{t("app.central")}</a>
           <a href="#perfil">{t("career.perfil")}</a>
+          {account}
           <a href="#hltv/noticias">{t("app.hltvVivo")}</a>
           <a href="#hltv/hall">{t("app.hallDaFama")}</a>
           <a href="#carreira/novo">{t("career.novoSave")}</a>
@@ -530,7 +487,9 @@ function TopBar({
   onMenu: () => void;
 }) {
   const { t } = useI18n(),
-    { fixture, phase } = w.context;
+    { fixture, phase } = w.context,
+    // No dia do jogo o comando ao lado já leva ao confronto: a casa dele na régua só informa.
+    led = ["PREVIEW", "PLAY", "LIVE"].includes(adv.command("").kind);
   return (
     <div className="fm-topbar" role="banner" aria-label={t("career.barraDaSemana")}>
       <button className="fm-menu" aria-label={t("career.abrirMenu")} onClick={onMenu}>
@@ -542,7 +501,7 @@ function TopBar({
           <Logo id={w.club.id} clubs={s.clubs} />
         </span>
       </DayNow>
-      <WeekRuler s={s} match={brief || !fixture ? undefined : fmHref("pre-jogo", fixture.key)} />
+      <WeekRuler s={s} match={brief || led || !fixture ? undefined : fmHref("pre-jogo", fixture.key)} />
       <MainButton adv={adv} />
     </div>
   );

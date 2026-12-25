@@ -2,6 +2,7 @@
 import { formatNumber, t, td, tk } from "../../i18n";
 import type { TranslationKey } from "../../i18n";
 import * as F from "../../engine/career/fmCareer";
+import { playName } from "../../engine/plays";
 import type { DecisionChoice, FmStop } from "../../engine/career/fmCareer";
 import type { DecisionRef, FmDecision, FmDiaryNote, InboxMessage } from "../../engine/career/types";
 import { MAJOR_FIELD, SEASON_CALENDAR } from "../../data/tournaments";
@@ -41,7 +42,8 @@ export function deskLine(s: F.FmCareerState): string {
   return next ? t("desk.closes", { day: dayFull(F.MATCH_DAY), event: td(next.name) }) : t(day < F.MATCH_DAY ? "desk.openWeek" : "desk.open");
 }
 
-export const monthsText = (value: number) => t(value === 1 ? "roster.meses.one" : "roster.meses", { value });
+/** Prazo do contrato. Zero é de quem já foi embora e só cumpre o mês. */
+export const monthsText = (value: number) => t(value <= 0 ? "roster.meses.last" : value === 1 ? "roster.meses.one" : "roster.meses", { value });
 
 export const VERDICT = { BETTER: "work.better", SAME: "work.same", WORSE: "work.worse" } as const satisfies Record<F.FmWorkResult["verdict"], TranslationKey>;
 
@@ -94,7 +96,7 @@ export function stopLabel(s: F.FmCareerState, stop: Pick<FmStop, "kind" | "ref">
     case "DRAW":
       return t("fm.stop.draw");
     case "TRAINING":
-      return t("fm.stop.training", { day: dayFull(ref.block) });
+      return t("fm.stop.training");
     case "REST":
       return t("fm.stop.rest", { nick: owedNick(s, ref.sourceId) });
     case "CONTRACT":
@@ -276,16 +278,15 @@ export function answerLabel(s: F.FmCareerState, topic: MatchTopic, answer: F.FmW
   return t("work.drill", { block: td(F.TRAINING_BLOCKS[F.TOPIC_BLOCK[topic]].label), days: days.map(dayFull).join(", ") });
 }
 
-const BOOK_WHEN = { CT: "prep.when.CT", TR: "prep.when.TR", ANTI_ECO: "prep.when.ANTI_ECO" } as const satisfies Record<F.BoardFix["when"], TranslationKey>;
-/** "CT: Retomada · +1,2 nos rounds de CT · −11 de familiaridade": o que muda no livro, quanto rende e quanto custa. */
+/** "Retomada do A com flash dupla, no lugar de Stack no A · domínio 48 → 63 · +1,8 quando ela sai": o que a reunião muda no livro e quanto rende. */
 export function boardFixText(s: F.FmCareerState, topic: MatchTopic, mapId: MapId): string {
   const fix = F.boardFix(s, topic, mapId);
   if (!fix) return "";
-  const { ctSetup, trSetup, antiEco } = fix.change;
+  if (fix.antiEco) return `${td(F.ANTI_ECO_PROTOCOLS[fix.antiEco])} · ${signed(fix.pp)} ${t("prep.when.ANTI_ECO")}`;
+  const play = t(playName(fix.play!));
   return [
-    ctSetup && `CT: ${td(F.CT_SETUPS[ctSetup].label)}`, trSetup && `TR: ${td(F.TR_SETUPS[trSetup].label)}`, antiEco && td(F.ANTI_ECO_PROTOCOLS[antiEco]),
-    `${signed(fix.pp)} ${t(BOOK_WHEN[fix.when])}`, t("playbook.cost", { n: fix.cost, pp: signed(-fix.cost * F.FAMILIARITY_PP) }),
-  ].filter(Boolean).join(" · ");
+    fix.out ? t("playbook.swap", { play, out: t(playName(fix.out)) }) : play, t("playbook.level", { from: fix.from, to: fix.to }), `${signed(fix.pp)} ${t("prep.when.PLAY")}`,
+  ].join(" · ");
 }
 
 /** "+6,3 contra eco": a mesma ficha que aparece no próximo jogo. */
@@ -398,13 +399,13 @@ export function outcomeText(s: F.FmCareerState, d: FmDecision): string {
   return t(OUTCOME[code] ?? "fm.advance.unavailable", { nick, week: rest ? weekOf(rest.deadlineAbsWeek) : 0 });
 }
 
-const GAIN: Record<Exclude<F.BlockGain["of"], "MAP">, TranslationKey> = {
+const GAIN: Record<Exclude<F.BlockGain["of"], "MAP" | "PLAY">, TranslationKey> = {
   UTILITY: "roster.utilitaria", RETAKE: "cause.retake", ANTI_ECO: "tactics.antiEco", PAIRS: "ut.entrosamento2", RIVAL: "training.rival",
   SKILL: "training.skill", FANS: "press.torcida", MORALE: "career.moral", FATIGUE: "roster.fadiga",
 };
-/** O nome da medida e o quanto ela andou: "Dust2" e "71 → 74". Atributo é só o que somou. */
-export const gainText = ({ of, from, to, mapId }: F.BlockGain): { name: string; value: string; bad: boolean } => ({
-  name: of === "MAP" ? mapName(mapId!) : t(GAIN[of]),
+/** O nome da medida e o quanto ela andou: "Rush B" e "71 → 74". Atributo é só o que somou. */
+export const gainText = ({ of, from, to, mapId, playId }: F.BlockGain): { name: string; value: string; bad: boolean } => ({
+  name: of === "PLAY" ? t(playName(playId!)) : of === "MAP" ? mapName(mapId!) : t(GAIN[of]),
   value: of === "SKILL" ? signed(to - from) : `${from} → ${to}`,
   bad: of === "FATIGUE" ? to > from : to < from,
 });
@@ -445,6 +446,12 @@ export function noteText(s: F.FmCareerState, n: FmDiaryNote): string {
       return t("fm.note.war", { nick });
     case "DESK_OPEN":
       return t("fm.note.deskOpen");
+    case "SQUAD_CALLS":
+      return t(n.refId === "FECHOU" ? "fm.note.squadKept" : "fm.note.squadHunt");
+    case "STAY_KEPT":
+      return t("fm.note.stayKept");
+    case "TALK_LEAKED":
+      return t("fm.note.leaked", { nick });
     case "MATCH_WON":
     case "MATCH_LOST": {
       const m = s.matchHistory.find((x) => x.id === n.refId);

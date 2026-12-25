@@ -85,7 +85,7 @@ describe('o recibo', () => {
     const list = liveReceipts(s, rival, played, ROUNDS);
     expect(list.find((r) => r.id === first.id)).toMatchObject({ total: 3, won: 2, label: first.label });
     expect(list.filter((r) => r.total === 0).length).toBe(m.prep!.length - 1);
-    const slow = F.setFmSidePlan(s, m.mapId, 'TR', { ...F.resolveFmSidePlan(s, m.mapId, 'TR'), pace: 'LENTO' });
+    const slow = F.setFmSidePlan(s, m.mapId, 'TR', { pace: 'LENTO' });
     const pace = (coach: LiveMatchState['coach']) => liveReceipts(slow, rival, { ...played, coach }, ROUNDS).find((r) => r.id === 'style-tr');
     const declared = F.styleCards(slow, rival, m.mapId).some((c) => c.id === 'style-tr');
     const same = pace({ ...m.coach!, plans: { ...m.coach!.plans, TR: { ...m.coach!.plans.TR, style: 'LENTO' } } });

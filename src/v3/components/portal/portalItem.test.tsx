@@ -3,13 +3,15 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { advance, career, quiet } from "../../engine/career/depth/testKit";
 import * as F from "../../engine/career/fmCareer";
-import { setLocale, td } from "../../i18n";
+import { setLocale } from "../../i18n";
 import CareerView from "../career/CareerView";
 import FmHltvLeaders from "../career/FmHltvLeaders";
 import { fmHref, itemMissing, parseFmHash } from "../career/fmRoutes";
 import { pageName } from "../career/pageName";
 import { OVER } from "../motion/order";
 import { ask, flat, paged } from "../motion/over";
+import { portalNameAt } from "./portalName";
+import { headlineOf } from "./tale";
 import { fmWorld } from "./worlds";
 
 vi.stubGlobal("innerWidth", 1440);
@@ -29,7 +31,7 @@ describe("matéria, partida, time e jogador por cima do jogo", () => {
       { href: fmHref("hltv", "jogador", star.playerId), name: star.nick, says: [star.nick] },
       { href: fmHref("hltv", "time", club.clubId), name: club.name, says: [club.name] },
       { href: fmHref("hltv", "partida", match.id), name: `${match.sides[0].name} ${match.score!.join("–")} ${match.sides[1].name}`, says: match.sides.map((x) => x.name) },
-      { href: fmHref("hltv", "noticia", story.id), name: td(story.headline), says: [td(story.headline)] },
+      { href: fmHref("hltv", "noticia", story.id), name: headlineOf(story), says: [read(headlineOf(story))] },
     ];
 
   it("de qualquer página do jogo, a pessoa não sai de onde está; no portal, troca de página", () => {
@@ -50,7 +52,17 @@ describe("matéria, partida, time e jogador por cima do jogo", () => {
       for (const text of says) expect(read(html)).toContain(text);
       expect(pageName(s, href)).toBe(name);
     }
-    expect(pageName(s, "#carreira/hltv/ranking")).toBe(pageName(s, "#carreira/hltv/partida/nada"));
+    // Item que já saiu do save fica com o nome da seção, e cada seção tem o seu.
+    expect(pageName(s, "#carreira/hltv/partida/nada")).toBe(pageName(s, "#carreira/hltv/partidas"));
+    // Quem veio do HLTV aberto da Central lê o mesmo nome.
+    for (const { href, name } of items) expect(pageName(s, href.replace("#carreira/", "#"))).toBe(name);
+    expect(new Set(["noticias", "partidas", "ranking", "jogadores", "eventos", "transferencias", "pickem", "hall"].map((x) => pageName(s, `#carreira/hltv/${x}`))).size).toBe(8);
+  });
+
+  it("fora da carreira, o mesmo nome sai do endereço como ele vem", () => {
+    for (const { href, name } of items) expect(portalNameAt(world, href.replace("#carreira/", "#"))).toBe(name);
+    expect(portalNameAt(world, "#hltv")).toBe(portalNameAt(world, "#solo/hltv/noticias"));
+    expect(portalNameAt(world, "#hltv/time/%E0%A4%A")).toBe(portalNameAt(world, "#hltv/ranking"));
   });
 
   it("na Visão Geral, os cinco clubes e os cinco jogadores levam a páginas que existem", () => {

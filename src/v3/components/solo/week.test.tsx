@@ -42,6 +42,20 @@ describe("semana do Solo na tela", () => {
     await setLocale(previous);
   });
 
+  it("a imprensa pergunta e a resposta sai ali mesmo, com o que cada uma mexe", async () => {
+    const previous = getLocale();
+    await setLocale("pt-BR");
+    const asked = week.hltv.interviews.find((i) => i.status === "ABERTA")!,
+      html = renderToStaticMarkup(<Solo s={week} set={() => {}} nick="kaue" tab="hub" sub="" />);
+    expect(asked.options.length).toBeGreaterThan(1);
+    for (const o of asked.options) expect(text(week)).toContain(o.quote);
+    expect(html).not.toContain("entrevistas");
+    const after = S.answerSoloInterview(week, asked.id, asked.options[0].id);
+    expect(after.receipts![0]).toMatchObject({ kind: "ENTREVISTA" });
+    expect(text(after)).not.toContain(asked.options[1].quote);
+    await setLocale(previous);
+  });
+
   it.each(LOCALES.map((l) => l.code))("nenhum texto fica sem preencher em %s", async (lang) => {
     const previous = getLocale();
     try {

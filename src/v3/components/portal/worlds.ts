@@ -6,12 +6,14 @@ import type { RealClub } from "../../data/realTeams";
 import * as F from "../../engine/career/fmCareer";
 import { getFmDesk, getFmMatch } from "../../engine/career/pressDesk";
 import type { PortalDesk } from "../../engine/hltv/desk";
+import { findIn } from "../../engine/hltv/pages";
 import type { FoundPlayer, MatchSheet } from "../../engine/hltv/pages";
 import {
   buildCoverage,
   buildWorldRanking,
   createHltvPortal,
   getStatLeaders,
+  getStatTable,
 } from "../../engine/hltv/hltvEngine";
 import type {
   HltvCoverage,
@@ -19,6 +21,7 @@ import type {
   HltvMetric,
   HltvPortal,
   HltvRankingRow,
+  HltvStatTable,
 } from "../../engine/hltv/hltvEngine";
 import { pressureMoraleShift } from "../../engine/immersion/backstagePhone";
 import type { PhoneEffects, PhoneReply } from "../../engine/immersion/backstagePhone";
@@ -63,6 +66,8 @@ export interface PortalWorld {
   ranking: HltvRankingRow[];
   coverage: HltvCoverage;
   leaders: (metric: HltvMetric) => HltvLeaderboard;
+  /** Todos os titulares do circuito com os cinco números. Só é montada quando alguém pede. */
+  stats: () => HltvStatTable;
   /** Partidas, negócios e campeonatos. Só é montada quando alguém pede. */
   desk: () => PortalDesk;
   /** A partida por inteiro. null quando o save já não a tem. */
@@ -129,6 +134,7 @@ export function fmWorld(
     ranking: F.getFmWorldRanking(s),
     coverage: F.getFmCoverage(s),
     leaders: (metric) => F.getFmStatLeaders(s, metric, 10),
+    stats: () => F.getFmStatTable(s),
     desk: () => getFmDesk(s),
     match: (id) => getFmMatch(s, id),
     player: (id) => F.findPlayer(s, id),
@@ -169,6 +175,7 @@ export function soloWorld(
     ranking: S.getSoloWorldRanking(s),
     coverage: S.getSoloCoverage(s, fixture),
     leaders: (metric) => S.getSoloStatLeaders(s, metric, 10),
+    stats: () => S.getSoloStatTable(s),
     desk: () => getSoloDesk(s, fixture),
     match: (id) => getSoloMatch(s, fixture, id),
     player: (id) => getSoloPlayer(s, fixture, id),
@@ -225,12 +232,10 @@ export function previewWorld(favoriteClubId: string | null): PortalWorld {
     }),
     leaders: (metric) =>
       getStatLeaders(hltv, REAL_CLUBS, metric, favoriteClubId, 10),
+    stats: () => getStatTable(hltv, REAL_CLUBS, favoriteClubId),
     desk: () => previewDesk(REAL_CLUBS),
     match: () => null,
-    player: (id) => {
-      const club = REAL_CLUBS.find((c) => c.players.some((p) => p.id === id));
-      return club ? { player: club.players.find((p) => p.id === id)!, club } : null;
-    },
+    player: (id) => findIn(REAL_CLUBS, id),
     life: null,
   };
 }

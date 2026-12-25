@@ -6,6 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import type { Side } from '../../types.ts';
 import { SPECS } from './arsenal/specs.ts';
+import { ClubWear } from './clubKit.ts';
 import { patchMaterial } from './environment.ts';
 import type { LightUniforms } from './environment.ts';
 import { bakedGeometry, loadOpenModel } from './openModels.ts';
@@ -113,29 +114,33 @@ const XRAY: Record<Side, number> = { CT: 0x5b9cf5, TR: 0xf0a030 };
 /** A roupa de um jogador: corpo e peças do operators.glb, e a cor de cada tecido. */
 interface Look {
   body: 'CT' | 'CT2' | 'TR' | 'TR2';
-  wear: readonly ('knees' | 'pack' | 'radio' | 'beanie' | 'cap' | 'headset' | 'scarf')[];
-  top: number; pants: number; gear: number; hood: number;
+  wear: readonly ('knees' | 'visor' | 'nvg' | 'mask' | 'guards' | 'collar' | 'radio' | 'beanie' | 'pack' | 'hood' | 'cap' | 'headset' | 'satchel' | 'scarf' | 'shemagh')[];
+  top: number; pants: number; gear: number; helmet: number; hood: number;
 }
 /**
- * Cinco de cada lado, nenhum igual. De longe, o que separa os times é o contorno e a cor: o CT é sempre capacete e azul;
- * o TR nunca tem capacete, leva gorro, boné, lenço ou mochila, e fica nos tons de areia, oliva e ferrugem.
+ * Cinco de cada lado, cada um com uma marca que se lê pelo contorno. No CT, sempre de capacete e azul: viseira levantada, visão
+ * noturna, máscara de gás, ombreira com gola e rádio de antena. No TR, sem capacete e nos tons de areia, oliva e ferrugem: gorro,
+ * capuz com mochila, boné com fone, balaclava com bolsa a tiracolo e lenço na cabeça.
+ * Em cada um, a camisa é a peça clara, o colete a escura, e a calça fica em outro tom: a 15 m ainda dá para ver onde uma acaba.
  */
 export const LOOKS: Record<Side, readonly Look[]> = {
   CT: [
-    { body: 'CT', wear: ['knees'], top: 0x4a6485, pants: 0x3d4c63, gear: 0x2b3545, hood: 0x20252d },
-    { body: 'CT2', wear: [], top: 0x64768c, pants: 0x596a80, gear: 0x36435a, hood: 0x2a313c },
-    { body: 'CT', wear: ['radio'], top: 0x3c5576, pants: 0x303e54, gear: 0x3b4553, hood: 0x1c2026 },
-    { body: 'CT2', wear: ['radio'], top: 0x506784, pants: 0x4a5e78, gear: 0x2d3a4d, hood: 0x232a35 },
-    { body: 'CT', wear: ['knees', 'radio'], top: 0x597493, pants: 0x4a5a70, gear: 0x29323f, hood: 0x2b313a },
+    { body: 'CT', wear: ['knees', 'visor'], top: 0x64758a, pants: 0x3b4759, gear: 0x2b323e, helmet: 0x6a7a90, hood: 0x525d6d },
+    { body: 'CT2', wear: ['nvg'], top: 0x728195, pants: 0x546175, gear: 0x313a49, helmet: 0x728297, hood: 0x5a6575 },
+    { body: 'CT', wear: ['mask'], top: 0x4f637b, pants: 0x3b4452, gear: 0x252b36, helmet: 0x5a687b, hood: 0x434c59 },
+    { body: 'CT2', wear: ['guards', 'collar'], top: 0x64788f, pants: 0x343f51, gear: 0x3d485a, helmet: 0x62718a, hood: 0x4c5767 },
+    { body: 'CT', wear: ['radio'], top: 0x6e7c8e, pants: 0x485770, gear: 0x2b313d, helmet: 0x64799a, hood: 0x525e6f },
   ],
   TR: [
-    { body: 'TR', wear: ['beanie', 'knees'], top: 0x5f6142, pants: 0x7b6a4e, gear: 0x8f7650, hood: 0x2c2822 },
-    { body: 'TR2', wear: ['pack', 'scarf'], top: 0x917a56, pants: 0x4f4a3c, gear: 0x565034, hood: 0x3b3428 },
-    { body: 'TR', wear: ['cap', 'headset', 'pack'], top: 0x86795c, pants: 0x5a513c, gear: 0x634f38, hood: 0x8c7b5c },
-    { body: 'TR2', wear: ['beanie', 'headset'], top: 0x5e4534, pants: 0x6f6248, gear: 0x57503a, hood: 0x24211d },
-    { body: 'TR', wear: ['scarf', 'knees'], top: 0xa38d68, pants: 0x63583f, gear: 0x4c4a33, hood: 0x4a4530 },
+    { body: 'TR', wear: ['beanie', 'knees'], top: 0x938a75, pants: 0x5d5545, gear: 0x5a4b38, helmet: 0, hood: 0x2c2822 },
+    { body: 'TR2', wear: ['pack', 'hood'], top: 0x5a583f, pants: 0x857b65, gear: 0x5d4c38, helmet: 0, hood: 0x3b3428 },
+    { body: 'TR', wear: ['cap', 'headset'], top: 0x9a917d, pants: 0x685d4a, gear: 0x4f4c36, helmet: 0, hood: 0x857860 },
+    { body: 'TR2', wear: ['satchel', 'scarf'], top: 0x6b5147, pants: 0x3f3a33, gear: 0x57503a, helmet: 0, hood: 0x24211d },
+    { body: 'TR', wear: ['shemagh', 'knees'], top: 0x7f7963, pants: 0x62553f, gear: 0x433829, helmet: 0, hood: 0x4a4530 },
   ],
 };
+/** Os panos em que a faixa do clube encosta: a manga e o colete de cada um. */
+export const BANDED = Object.values(LOOKS).flat().flatMap((l) => [l.top, l.gear]);
 /** Triângulos no máximo por soldado de perto, com tudo o que ele veste. */
 export const SOLDIER_TRIANGLES = 14000;
 
@@ -242,31 +247,57 @@ const createXrayMaterials = (): XrayMaterials => ({
 /** Cinza médio do tecido na foto (CLOTH_GREY do build-operators.mjs): a cor da roupa sai dividida por ele. */
 const CLOTH_GREY = 0.32;
 
-/** Roupa da foto tingida para um jogador, com a luz do mapa e um contorno discreto que solta o corpo do fundo. */
-function uniformMaterial(source: THREE.MeshStandardMaterial, look: Look, side: Side, light: LightUniforms): THREE.MeshStandardMaterial {
+/** Roupa da foto tingida para um jogador, com a cor e o escudo do clube, a luz do mapa e um contorno discreto que solta o corpo do fundo. */
+export function uniformMaterial(source: THREE.MeshStandardMaterial, look: Look, side: Side, light: LightUniforms, club: ClubWear['sides'][Side]): THREE.MeshStandardMaterial {
   const material = patchMaterial(new THREE.MeshStandardMaterial({
     map: source.map, normalMap: source.normalMap, roughnessMap: source.roughnessMap, roughness: 1, metalness: 0,
   }), light);
-  const dye = [look.top, look.pants, look.gear, look.hood].map((color) => new THREE.Color(color).multiplyScalar(1 / CLOTH_GREY));
+  const dye = [look.top, look.pants, look.gear, look.hood, look.helmet].map((color) => new THREE.Color(color).multiplyScalar(1 / CLOTH_GREY));
   const lit = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
     lit.call(material, shader, renderer);
     shader.uniforms.uRim = { value: new THREE.Color(RIM[side]) };
     shader.uniforms.uDye = { value: dye };
+    Object.assign(shader.uniforms, club);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uRim;\nuniform vec3 uDye[4];')
-      // Vermelho é camisa, azul é calça, os dois juntos são o colete. No quadrado da cabeça, o colete é a balaclava.
+      .replace('#include <common>', '#include <common>\nuniform vec3 uRim;\nuniform vec3 uDye[5];\nuniform vec3 uClub;\nuniform sampler2D uCrest;\nconst vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);\n#define LEAST_LIGHT 0.27')
+      // Vermelho é camisa, azul é calça, os dois juntos são o colete. No quadrado da cabeça, o colete é a balaclava; no do capacete, o casco.
+      // O alfa da foto marca a faixa do clube, e o escudo tem o quadrado dele no atlas (SWATCH.crest do build-operators.mjs).
+      // A trama é desenhada aqui, e não na foto: algodão miúdo na camisa, quadriculado na calça, náilon grosso no colete.
+      // Ela some antes de ficar menor que o pixel, senão chuvisca.
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+#define CLOTH_GREY ${CLOTH_GREY}
 #if defined( USE_MAP ) && defined( USE_ROUGHNESSMAP )
   vec2 cloth = smoothstep(0.15, 0.85, texelRoughness.rb);
   float both = cloth.x * cloth.y;
-  vec3 gear = vMapUv.x > 0.5 && vMapUv.x < 0.75 && vMapUv.y < 0.268 ? uDye[3] : uDye[2];
+  vec3 gear = vMapUv.x > 0.75 && vMapUv.y < 0.5 ? uDye[4] : vMapUv.x > 0.5 && vMapUv.x < 0.75 && vMapUv.y < 0.268 ? uDye[3] : uDye[2];
   diffuseColor.rgb *= uDye[0] * (cloth.x - both) + uDye[1] * (cloth.y - both) + gear * both + (1.0 - cloth.x - cloth.y + both);
+  vec2 thread = vMapUv * vec2(2048.0, 1024.0);
+  diffuseColor.rgb *= mix(vec3(1.0), uClub / CLOTH_GREY, saturate((1.0 - diffuseColor.a) * 2.0));
+  vec2 sewn = (thread - vec2(1180.0, 398.0)) / vec2(68.0, 110.0);
+  vec2 within = step(vec2(0.0), sewn) * step(sewn, vec2(1.0));
+  diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(uCrest, sewn).rgb * diffuseColor.g / CLOTH_GREY, within.x * within.y);
+  float coarse = max(length(dFdx(thread)), length(dFdy(thread)));
+  vec2 square = smoothstep(0.34, 0.5, abs(fract(thread / 7.0) - 0.5));
+  diffuseColor.rgb *= 1.0
+    + sin(thread.x * 2.1) * sin(thread.y * 2.1) * (0.1 * (cloth.x - both) + 0.17 * both) * (1.0 - smoothstep(0.5, 1.1, coarse))
+    + (max(square.x, square.y) - 0.3) * 0.2 * (cloth.y - both) * (1.0 - smoothstep(1.2, 2.6, coarse));
 #endif`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-  totalEmissiveRadiance += uRim * pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 4.0) * 0.07;`);
+  // O contorno segue a cor do pano e a forma do corpo: pelo relevo do pano, cada costura vira um fio claro no escuro.
+  float lit = dot(diffuseColor.rgb, LUMA);
+  totalEmissiveRadiance += uRim * pow(1.0 - saturate(dot(nonPerturbedNormal, normalize(vViewPosition))), 4.0) * (0.01 + 0.067 * smoothstep(0.02, 0.13, lit));`)
+      // Debaixo de telhado o boneco ficava preto na frente da parede acesa. A luz dele tem um piso, neutro para o azul do CT não
+      // apagar na lâmpada amarela, e maior na cabeça. No sol a diferença não se vê.
+      .replace('vec3 totalDiffuse = ', `float got = dot(reflectedLight.directDiffuse + reflectedLight.indirectDiffuse, LUMA) / max(dot(diffuseColor.rgb, LUMA), 0.002);
+  float least = LEAST_LIGHT * (0.8 + 0.2 * dot(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
+  #ifdef USE_MAP
+  least *= vMapUv.x > 0.5 && vMapUv.y < (vMapUv.x > 0.75 ? 0.5 : 0.268) ? 1.5 : 1.0;
+  #endif
+  reflectedLight.indirectDiffuse += diffuseColor.rgb * (sqrt(got * got + least * least) - got);
+  vec3 totalDiffuse = `);
   };
-  material.customProgramCacheKey = () => 'rtm-operator-2';
+  material.customProgramCacheKey = () => 'rtm-operator-5';
   return material;
 }
 
@@ -562,6 +593,8 @@ export class SoldierBody {
 
 export class PlayerModels {
   readonly material: THREE.MeshStandardMaterial;
+  /** A cor e o escudo do clube em cada lado. */
+  readonly clubs = new ClubWear(BANDED);
   private readonly library: WeaponLibrary;
   private readonly sides: Record<Side, SideGeometry> = { TR: buildSide('TR'), CT: buildSide('CT') };
 
@@ -611,7 +644,7 @@ export class PlayerModels {
     let assets: SoldierAssets;
     try {
       wardrobeOf(gltf);
-      const tailor = (side: Side) => LOOKS[side].map((look) => uniformMaterial(cloth.get(look.body)!, look, side, light));
+      const tailor = (side: Side) => LOOKS[side].map((look) => uniformMaterial(cloth.get(look.body)!, look, side, light, this.clubs.sides[side]));
       materials = { TR: tailor('TR'), CT: tailor('CT') };
       assets = { gltf, materials, xray: this.xray };
       bodies = this.rigs.map((_, i) => this.dress(assets, i));
@@ -638,6 +671,7 @@ export class PlayerModels {
     this.disposed = true;
     for (const rig of this.rigs) rig.dispose();
     for (const m of this.cloth) m.dispose();
+    this.clubs.dispose();
     this.charge.geometry?.dispose();
     for (const s of Object.values(this.sides)) Object.values(s).forEach((g: THREE.BufferGeometry) => g.dispose());
     for (const m of Object.values(this.xray).flat()) m.dispose();
@@ -867,7 +901,7 @@ export class PlayerRig {
     this.held = held;
     const { right, left } = weaponGrip(id);
     this.butt = buttOf(held.group, right);
-    this.hold = { kind: holdKind(id), right, left, butt: this.butt, mag: magOf(held, right), swap: SPECS[id].reload };
+    this.hold = { kind: holdKind(id), right, left, butt: this.butt, mag: magOf(held, right), swap: SPECS[id].reload, id };
     if (held.mag) this.magRest.copy(held.mag.position);
     if (held.slide) this.slideRest.copy(held.slide.position);
     held.group.traverse((part) => { part.renderOrder = part instanceof THREE.Mesh ? BODY_ORDER : 0; });

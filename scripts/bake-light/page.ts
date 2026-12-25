@@ -577,6 +577,39 @@ const fitted = dressing && await (async () => {
     sky[i] = r[o + 7] * keep;
   }
   const bad = n - known.reduce((a, b) => a + b, 0);
+  // Placa com as três quinas enterradas ou no escuro (embaixo do piso, sob a tampa do muro): mede no meio dela, senão sairia preta inteira.
+  const least = num('fill', STYLES[id].fill);
+  const glow = (data: Float32Array, i: number) => data[i] * 0.2126 + data[i + 1] * 0.7152 + data[i + 2] * 0.0722;
+  const dim = known.map((on, i) => (on && glow(light, i * 3) > least ? 0 : 1));
+  const blind: number[] = [];
+  for (let t = 0; t < mesh.index.length; t += 3) if (dim[mesh.index[t]] && dim[mesh.index[t + 1]] && dim[mesh.index[t + 2]]) blind.push(t);
+  if (blind.length) {
+    const middle = new Float32Array(blind.length * 8);
+    blind.forEach((t, q) => {
+      for (let k = 0; k < 3; k++) for (let v = 0; v < 3; v++) {
+        middle[q * 8 + k] += mesh.position[mesh.index[t + v] * 3 + k] / 3;
+        middle[q * 8 + 4 + k] += mesh.normal[mesh.index[t + v] * 3 + k] / 3;
+      }
+    });
+    const lit = await tracer.run('light', middle, spp, num('bounces', 6), 'placas de quina escura');
+    const found = new Map<number, number[]>();
+    blind.forEach((t, q) => {
+      const o = q * OUT;
+      const keep = 1 / Math.max(1, lit[o + 3] - lit[o + 8]);
+      if (lit[o + 8] / lit[o + 3] > 0.3 || glow(lit, o) * keep < least) return;
+      for (let v = 0; v < 3; v++) {
+        const sum = found.get(mesh.index[t + v]) ?? [0, 0, 0, 0, 0];
+        [lit[o], lit[o + 1], lit[o + 2], lit[o + 7]].forEach((value, k) => { sum[k] += value * keep; });
+        sum[4]++;
+        found.set(mesh.index[t + v], sum);
+      }
+    });
+    for (const [i, [red, green, blue, up, times]] of found) {
+      light.set([red / times, green / times, blue / times], i * 3);
+      sky[i] = up / times;
+      known[i] = 1;
+    }
+  }
   // Vértice enterrado na parede ou no chão: herda dos vizinhos de triângulo.
   for (let turn = 0; turn < 12; turn++) {
     const sum = new Float32Array(n * 5);

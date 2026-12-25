@@ -91,16 +91,17 @@ function dealsOf(state: FmCareerState): PortalDeal[] {
   const nameOf = (id: string) => state.clubs.find((c) => c.id === id)?.name ?? id;
   const free = (id: string, name: string) => ({ clubId: id === FREE_AGENT_CLUB_ID ? null : id, name });
   return [
-    ...getDepth(state).moves.flatMap((m): PortalDeal[] => (m.status === 'NOSSO' ? [] : [{
+    // O que a imprensa ainda não contou não está no portal.
+    ...getDepth(state).moves.flatMap((m): PortalDeal[] => (m.status === 'NOSSO' || (m.told === 0 && m.status !== 'FECHADO') ? [] : [{
       id: m.id, absWeek: m.status === 'RUMOR' ? m.openedAbsWeek : m.dueAbsWeek, status: m.status, kind: m.back ? 'TROCA' : m.reason === 'LIVRE' ? 'LIVRE' : 'COMPRA',
       player: { id: m.playerId, nick: m.playerNick }, from: free(m.fromClubId, m.fromName), to: { clubId: m.toClubId, name: m.toName }, priceK: m.priceK, mine: null,
-      out: { id: m.outId, nick: m.outNick, back: m.back }, reason: m.reason,
+      out: { id: m.outId, nick: m.outNick, back: m.back }, reason: m.reason, ...(m.status === 'RUMOR' && { trust: m.firm ? 'APURACAO' as const : 'BOATO' as const }), ...(m.cold && { cold: m.cold }),
     }])),
     ...state.negotiations.flatMap((n): PortalDeal[] => (n.status !== 'ACEITA' || n.kind === 'RENOVACAO' ? [] : [{
       id: n.id, absWeek: absOf(n), status: 'FECHADO', kind: KIND[n.kind], player: { id: n.playerId, nick: n.playerNick }, from: free(n.clubId, n.clubName), to: me,
       priceK: n.kind === 'AGENTE_LIVRE' ? 0 : n.offeredK, mine: 'ENTROU', out: null, reason: null,
     }])),
-    ...state.hltv.articles.flatMap((a): PortalDeal[] => (a.fact?.kind !== 'NEGOCIO' || a.fact.from !== club.id || a.fact.rumor ? [] : [{
+    ...state.hltv.articles.flatMap((a): PortalDeal[] => (a.fact?.kind !== 'NEGOCIO' || a.fact.from !== club.id || a.fact.rumor || a.date ? [] : [{
       id: a.id, absWeek: absOf(a), status: 'FECHADO', kind: 'COMPRA', player: { id: a.fact.playerId, nick: a.star?.nick ?? a.fact.playerId }, from: me,
       to: { clubId: a.fact.to, name: nameOf(a.fact.to) }, priceK: a.fact.priceK, mine: 'SAIU', out: null, reason: null,
     }])),

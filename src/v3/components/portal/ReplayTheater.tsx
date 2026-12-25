@@ -2,24 +2,28 @@ import { useI18n, td } from "../../i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as audio from "../../audio/soundEngine";
 import { createReplayMatch } from "../../engine/immersion/fragmovie";
-import type { SavedPlay } from "../../engine/immersion/fragmovie";
+import type { CareerJersey, SavedPlay } from "../../engine/immersion/fragmovie";
 import { CAMERA_VIEWS } from "../../engine/render3d/broadcast";
 import type { CameraView } from "../../engine/render3d/broadcast";
 import type { MapGraffiti } from "../../engine/render3d/cs2Effects";
 import type { ViewportHandle } from "../../engine/render3d/matchScene";
 import type { WeaponSticker } from "../../engine/render3d/stickers";
+import { getClubById } from "../../data/realTeams";
 import { MatchViewport3D } from "../MatchViewport3D";
 import { afterExit } from "../motion/afterExit";
 
 /** Um lance do Hall na cena 3D. onDone vem quando a fita acaba: o fragmovie passa ao próximo. */
 export default function ReplayTheater({
   play,
+  jersey,
   grafites,
   weaponSticker,
   onDone,
   onClose,
 }: {
   play: SavedPlay;
+  /** A camisa que o time vestia naquela temporada. */
+  jersey: CareerJersey | null;
   grafites: readonly MapGraffiti[];
   weaponSticker: WeaponSticker | null;
   onDone?: () => void;
@@ -27,6 +31,13 @@ export default function ReplayTheater({
 }) {
   const { t } = useI18n();
   const match = useMemo(() => createReplayMatch(play), [play]),
+    clubs = useMemo(() => {
+      const mine = jersey && getClubById(jersey.clubId);
+      return {
+        home: jersey && { ...jersey, accentColor: mine?.accentColor ?? jersey.secondaryColor, logoUrl: mine?.logoUrl },
+        rival: { ...play.opponent, logoUrl: getClubById(play.opponent.id)?.logoUrl },
+      };
+    }, [jersey, play]),
     [view, look] = useState<CameraView>("GOTV_FPS"),
     [pov, watch] = useState(play.clip.playerId),
     [take, again] = useState(0),
@@ -90,6 +101,7 @@ export default function ReplayTheater({
           onPovChange={watch}
           grafites={grafites}
           weaponSticker={weaponSticker}
+          clubs={clubs}
         />
       </div>
       <div className="flex">

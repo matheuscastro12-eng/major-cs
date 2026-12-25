@@ -82,7 +82,7 @@ export default function TotwPanel({
               has = owned.has(p.playerId),
               price = U.totwPrice(player);
             return (
-              <article key={p.playerId} className="foil fire">
+              <article key={p.playerId} className="foil MVP fire">
                 <CardPortrait
                   nick={p.nick}
                   club={cardClubs.get(p.playerId) ?? ""}

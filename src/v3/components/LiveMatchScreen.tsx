@@ -51,12 +51,14 @@ import SceneNote from "./SceneNote";
 import { useScene3d } from "./useScene3d";
 import { readEncore, readGraphics, readReel, readScreen, saveEncore, saveGraphics, saveReel, saveScreen, sceneQuality } from "./viewPrefs";
 import type { Graphics, MatchScreen } from "./viewPrefs";
+import type { ClubBadge } from "../engine/render3d/clubKit";
 import { MatchViewport3D } from "./MatchViewport3D";
 import MatchMinigameModal from "./MatchMinigameModal";
 import MatchFinale from "./MatchFinale";
 import { MatchEntrance, TrophyScene } from "./MatchStage";
 import { hasStage } from "../data/tournaments";
 import { matchStory } from "../engine/matchStory";
+import { livePlanFacts, zebraSize } from "../engine/planRead";
 import { tallyRounds } from "../engine/matchCauses";
 import { mapDisplayName } from "../engine/simulation";
 import { sprayHighlight, canSpray } from "../engine/immersion/graffiti";
@@ -150,11 +152,13 @@ export default function Live({
   online,
   checkpoint,
   home,
+  club,
   tag,
   solo,
   saveSolo,
   manager,
   finish,
+  leadsTo,
   exit,
   life,
   weaponSticker,
@@ -169,11 +173,15 @@ export default function Live({
   };
   checkpoint: (m: LiveMatchState) => void;
   home: string;
+  /** O clube do usuário, com as cores do save. A org própria não está no banco: sem isto, o uniforme dela sairia com a cor da casa. */
+  club?: ClubBadge | null;
   tag: string;
   solo: S.SoloCareerState | null;
   saveSolo: (s: S.SoloCareerState) => void;
   manager: boolean;
   finish: (m: LiveMatchState) => void;
+  /** O nome da tela que vem depois da partida, para o botão do placar final. */
+  leadsTo?: (m: LiveMatchState) => string | undefined;
   /** Sai da transmissão sem encerrar a partida. */
   exit: () => void;
   /** null no Ultimate Team: não há mural nem apostas. */
@@ -290,6 +298,14 @@ export default function Live({
       () => m.units.map(stickerOf),
       // eslint-disable-next-line react-hooks/exhaustive-deps -- mesmo motivo: só muda com quem joga, as armas e o inventário
       [weaponSticker, life?.stickers, armory],
+    ),
+    // Cor e escudo no uniforme. O Ultimate não tem clube: joga de laranja, com a sigla dele.
+    clubs = useMemo(
+      () => ({
+        home: club ?? getClubById(home) ?? { tag, primaryColor: "#ff6a1a", secondaryColor: "#14181f", accentColor: "#ffffff" },
+        rival: { ...m.opponent, logoUrl: getClubById(m.opponent.id)?.logoUrl },
+      }),
+      [club, home, tag, m.opponent],
     ),
     comeback = B.underdogComeback(m),
     heartbeat = replay ? 0 : B.clutchIntensity(m, onAir),
@@ -853,6 +869,7 @@ export default function Live({
         weaponSticker={sticker}
         stickerPool={stickerPool}
         cosmetics={cosmetics}
+        clubs={clubs}
         arenaAccentColor={accent}
         heartbeatIntensity={heartbeat}
         replay={replay}
@@ -1026,6 +1043,7 @@ export default function Live({
                 onBad={badPhoto}
                 on={u.id === onAir}
                 you={u.id === m.solo?.playerId}
+                target={u.id === m.plan?.starId}
                 tag={tags[i]}
                 streak={streaks[u.id] ?? 0}
                 adr={adrOf(m, u)}
@@ -1408,11 +1426,16 @@ export default function Live({
             lines: result.players.map((l) => ({ id: l.id, nick: l.nick, mine: l.team === "USER", rating: l.rating, adr: l.adr, kast: l.kast, impact: l.impact, board: { kills: l.kills, assists: l.assists, deaths: l.deaths, hs: l.hsPercent } })),
             mvpId: result.mvp.id,
             tallies: tallyRounds(m.roundLog),
+            plan: livePlanFacts(m, result.players), odds: m.odds,
+            // Em série, a zebra só se fecha no último mapa: quem conta é o resultado da carreira.
+            ...(!series && zebraSize(m.odds, story.won) > 0 && { zebra: m.odds!.without }),
           }}
           clips={m.highlights}
           onReplay={flat ? undefined : startReplay}
           onDone={() => finish(live)}
           doneLabel={t(online ? "live.voltarAoHub" : "hall.continuar")}
+          doneTo={leadsTo?.(live)}
+          series={series && series.bestOf > 1 ? { user: series.user + Number(story.won), opponent: series.opponent + Number(!story.won), bestOf: series.bestOf } : undefined}
           hidden={!!replay}
           cut={climax.over === "cut"}
         >

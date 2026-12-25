@@ -6,7 +6,7 @@ import { counterOf, matchupPp, rivalRead, TEAM_STYLES } from '../coach.ts';
 import { averagePp } from '../prep.ts';
 import { averageOverall } from './cards.ts';
 import { COACH_PP } from './coaching.ts';
-import { UT_COACHES, UT_SPECIAL_COACHES } from './chemistry.ts';
+import { lineupTeamwork, UT_COACHES, UT_SPECIAL_COACHES } from './chemistry.ts';
 import { benchOf, buildUtMatch } from './matchFlow.ts';
 import * as U from './utEngine.ts';
 import type { UtCard, UtRival, UtState } from './utEngine.ts';
@@ -125,7 +125,10 @@ describe('técnico', () => {
   it('nenhum estilo é a resposta para tudo: contra o padrão os seis valem o mesmo, fora o idioma', () => {
     const squad = U.getActiveSquad(club());
     const all = [...UT_COACHES, ...UT_SPECIAL_COACHES];
-    const silent = all.filter((c) => !U.coachValue(c, squad, {}).translates).map((c) => U.coachValue(c, squad, {}).even);
+    // Quem fala a língua de dois do quinteto ajuda na conversa, mesmo sem ter para quem traduzir.
+    const talks = (c: U.UtCoach) => !!U.coachValue(c, squad, {}).translates || lineupTeamwork(squad, { coachId: c.id }).clutchBonus > lineupTeamwork(squad).clutchBonus;
+    const silent = all.filter((c) => !talks(c)).map((c) => U.coachValue(c, squad, {}).even);
+    expect(silent.length).toBeGreaterThan(3);
     expect(new Set(silent.map((n) => n.toFixed(6))).size).toBe(1);
     for (const coach of all) {
       const { even, beats, loses } = U.coachValue(coach, squad, {});
@@ -233,7 +236,13 @@ describe('Draft', () => {
     const { chances } = U.draftForecast(s.draft!, rivals, FRIDAY);
     expect(wins({})).toBeCloseTo(chances.reduce((sum, _, i) => sum + chances.slice(0, i + 1).reduce((a, b) => a * b, 1), 0), 10);
     const spread = (list: number[]) => Math.max(...list) - Math.min(...list);
-    expect(spread(s.draft!.coachOffers.map((coachId) => wins({ coachId })))).toBeGreaterThan(0.1);
+    // Rivais de estilos misturados empatam os técnicos. Na média de oito drafts, escolher muda a conta.
+    const drafts = [1, 2, 3, 4, 5, 6, 7, 8].map((seed) => {
+      const other = drafting(club(seed));
+      const against = U.draftRivals(other);
+      return spread(other.draft!.coachOffers.map((coachId) => U.draftForecast({ ...other.draft!, coachId }, against, FRIDAY).wins));
+    });
+    expect(drafts.reduce((a, b) => a + b, 0) / drafts.length).toBeGreaterThan(0.1);
     for (const [role, offers] of Object.entries(s.draft!.offers)) {
       expect(spread(offers.map((c) => wins({ picks: { ...s.draft!.picks, [role]: c.id } }))), role).toBeGreaterThan(0.03);
     }

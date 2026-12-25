@@ -2,10 +2,11 @@
 import type { CSSProperties } from "react";
 import { playerPhoto } from "../../data/playerPhotos";
 import { VENUE_THEMES } from "../../data/tournaments";
-import { formatDecimal, formatNumber, t, td } from "../../i18n";
-import { seasonWeekOf } from "../../engine/hltv/desk";
+import { formatDate, formatDecimal, formatNumber, t, td } from "../../i18n";
+import { absOf, seasonWeekOf } from "../../engine/hltv/desk";
 import type { PortalDeal, PortalEvent, PortalMatch } from "../../engine/hltv/desk";
-import type { HltvMetric } from "../../engine/hltv/hltvEngine";
+import { editionOf } from "../../engine/hltv/hltvEngine";
+import type { HltvArticle, HltvMetric } from "../../engine/hltv/hltvEngine";
 import { roundName, stageName } from "../career/bracket";
 import { dayShort } from "../career/fmText";
 import { moneyK } from "../career/fmWeek";
@@ -21,6 +22,15 @@ export function whenText(abs: number, now: number, day?: number): string {
   const at = seasonWeekOf(abs);
   return at.season === seasonWeekOf(now).season ? t("hltv.week", { week: at.week }) : t("hltv.weekOf", { season: at.season, week: at.week });
 }
+
+const calendarDay = (date: string, month: "short" | "long") => formatDate(date, { day: "numeric", month, timeZone: "UTC" });
+/** Quando a notícia saiu, em uma palavra ou duas. O que é de antes da carreira tem data de calendário. */
+export const newsWhen = (a: HltvArticle, now: number): string => (a.date ? calendarDay(a.date, "short") : whenText(editionOf(a), now, a.day));
+/** A data inteira: a semana, quando não é esta, e o dia. */
+export const newsDate = (a: HltvArticle, now: number): string => {
+  const abs = absOf(a);
+  return a.date ? calendarDay(a.date, "long") : [(abs !== now || a.day === undefined) && whenText(abs, now), a.day !== undefined && dayShort(a.day)].filter(Boolean).join(" · ");
+};
 
 export const stageText = (m: Pick<PortalMatch, "stage">): string =>
   m.stage ? `${stageName(m.stage)} · ${roundName(m.stage.round)}` : "";

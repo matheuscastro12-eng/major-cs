@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { MAP_IDS } from '../../data/maps.ts';
+import { playById } from '../../data/plays.ts';
 import { RADAR_POINTS } from '../../data/radarPoints.ts';
 import {
-  ACADEMY_PROSPECTS_POOL, createCustomClub, FREE_AGENTS_BR, getAllRealPlayers, getClubById, PLAYER_ROLES, REAL_CLUBS,
+  ACADEMY_PROSPECTS_POOL, createCustomClub, FREE_AGENTS, getAllRealPlayers, getClubById, PLAYER_ROLES, REAL_CLUBS,
 } from '../../data/realTeams.ts';
 import {
   BRAZIL_JOURNEY_MILESTONES, getActiveTournamentForWeek, getEligibleTournamentsForClub, SEASON_CALENDAR, VENUE_THEMES,
@@ -11,7 +12,7 @@ import type { MapId, MapMeta, TeamStyle } from '../../types.ts';
 import { counterOf, matchupPp, TEAM_STYLES } from '../coach.ts';
 import {
   advanceCareerWeek, answerInboxMessage, chosenAnswer, computeFmTeamRating, computeMajorStickerMoney, createFmCareer, estimateFmWinProbability, finishFmCareerMatch,
-  generateOpponentHeatmap, getCurrentVenueTheme, getDepth, getNextFmOpponent, getUserClub, orderedStarters, resetFmSidePlan, resolveFmSidePlan,
+  generateOpponentHeatmap, getCurrentVenueTheme, getDepth, getNextFmOpponent, getUserClub, getMapPlaybook, movePlay, orderedStarters, playCast, playSpotsNow, resolveFmSidePlan,
   setFmSidePlan, studyRival, hireOrUpgradeStaff, launchScoutingMission, loanFeeK,
   negotiateContractRenewal, openDemoReview, promoteAcademyProspect, renewalAskFor, rivalStyle, selectAntiStrat, runWeeklySchedule, setPreviewVenueTheme, setTrainingFocus,
   signFreeAgent, startEuropeBootcamp, startFmCareerMatch, stepFmVeto, submitTransferBid, toggleStarterStatus, transferAskK,
@@ -83,9 +84,9 @@ describe('banco de clubes reais', () => {
     }
   });
 
-  it('agentes livres são brasileiros sem multa; a base U-19 tem peso BR', () => {
-    expect(FREE_AGENTS_BR.length).toBeGreaterThanOrEqual(18);
-    for (const p of FREE_AGENTS_BR) expect(p).toMatchObject({ nationality: 'BR', buyoutK: 0, contractMonths: 0 });
+  it('agentes livres não têm multa, e a maioria é do Brasil; a base U-19 tem peso BR', () => {
+    expect(FREE_AGENTS.filter((p) => p.nationality === 'BR').length).toBeGreaterThanOrEqual(18);
+    for (const p of FREE_AGENTS) expect(p).toMatchObject({ buyoutK: 0, contractMonths: 0 });
     expect(ACADEMY_PROSPECTS_POOL.length).toBeGreaterThanOrEqual(25);
     expect(ACADEMY_PROSPECTS_POOL.filter((p) => p.nationality === 'BR').length).toBeGreaterThanOrEqual(12);
     expect(new Set(ACADEMY_PROSPECTS_POOL.map((p) => p.region)).size).toBe(5);
@@ -430,18 +431,18 @@ describe('caixa de entrada', () => {
 });
 
 describe('prancheta do treinador', () => {
-  it('posições padrão cobrem os cinco titulares e o plano salvo sobrevive à troca de titular', () => {
+  it('cada jogada tem os cinco titulares no lugar, e o que o técnico mudou sobrevive à troca de titular', () => {
     const s = createFmCareer('furia');
-    const plan = resolveFmSidePlan(s, 'de_nuke', 'CT');
-    const starters = orderedStarters(s);
-    expect(Object.keys(plan.assignments)).toEqual(starters.map((p) => p.id));
-    expect(Object.values(plan.assignments)).toEqual(['Rafters', 'Garage', 'Mini', 'BombsiteA', 'Ramp']);
-    const moved = setFmSidePlan(s, 'de_nuke', 'CT', { ...plan, assignments: { ...plan.assignments, [starters[0].id]: 'Heaven' }, pace: 'LENTO' });
-    expect(resolveFmSidePlan(moved, 'de_nuke', 'CT')).toMatchObject({ pace: 'LENTO', assignments: { [starters[0].id]: 'Heaven' } });
-    expect(resolveFmSidePlan(moved, 'de_nuke', 'TR').pace).toBe('PADRAO');
+    const id = getMapPlaybook(s, 'de_nuke').plays.CT[0];
+    const play = playById(id)!;
+    const cast = playCast(s, play);
+    expect(Object.values(cast).sort()).toEqual(orderedStarters(s).map((p) => p.id).sort());
+    const moved = movePlay(s, id, 'IGL', { spot: 'Hell' });
     const swapped = toggleStarterStatus(moved, getUserClub(moved).players.find((p) => !p.isStarter)!.id);
-    expect(Object.keys(resolveFmSidePlan(swapped, 'de_nuke', 'CT').assignments)).toHaveLength(5);
-    expect(resetFmSidePlan(moved, 'de_nuke', 'CT').tactics!.byMap.de_nuke!.CT).toBeUndefined();
+    expect(playSpotsNow(play, getMapPlaybook(swapped, 'de_nuke')).IGL).toBe('Hell');
+    expect(Object.values(playCast(swapped, play)).sort()).toEqual(orderedStarters(swapped).map((p) => p.id).sort());
+    const slow = setFmSidePlan(moved, 'de_nuke', 'CT', { pace: 'LENTO' });
+    expect([resolveFmSidePlan(slow, 'de_nuke', 'CT').pace, resolveFmSidePlan(slow, 'de_nuke', 'TR').pace]).toEqual(['LENTO', 'PADRAO']);
   });
 });
 
@@ -453,7 +454,7 @@ describe('forma de jogar na simulação', () => {
     const map = s.selectedMapId;
     const playing = (pace: TeamStyle, seen: boolean) => {
       const base = seen ? studyRival(s) : s;
-      return (['TR', 'CT'] as const).reduce((x, side) => setFmSidePlan(x, map, side, { ...resolveFmSidePlan(x, map, side), pace }), base);
+      return (['TR', 'CT'] as const).reduce((x, side) => setFmSidePlan(x, map, side, { pace }), base);
     };
     const home = rivalStyle(rival).style;
     const good = counterOf(home);

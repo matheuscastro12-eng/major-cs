@@ -64,7 +64,7 @@ function ClubGame({ s, w, v }: { s: F.FmCareerState; w: FmWeek; v: FmCompetition
       <div className="cup-next-duel">
         <FmDuel s={s} opponentId={fixture.opponentId} opponentName={record?.opponentName} ranks>
           {record && (
-            <b className="fm-duel-score" data-result={record.result}>
+            <b className="fm-duel-score" data-result={record.result} data-travel="placar">
               {record.scoreUser}–{record.scoreOpponent}
             </b>
           )}
@@ -179,7 +179,7 @@ function Ahead({ s }: { s: F.FmCareerState }) {
           </p>
         </div>
         <p className="cup-plan-line">{stages.map(stageName).join(" › ")}</p>
-        <a href={next.season === s.season ? fmHref("torneio", next.id) : fmHref("calendario")}>{t("fm.overview.seeTournament")}</a>
+        {next.season === s.season && <a href={fmHref("torneio", next.id)}>{t("fm.overview.seeTournament")}</a>}
       </div>
       <div className="cup-next" data-ahead>
         <p className="cup-next-when">
@@ -216,9 +216,7 @@ function Ahead({ s }: { s: F.FmCareerState }) {
         <a className="cup-next-go" href={fmHref("calendario", String(week))}>{t("career.calendario")}</a>
       </div>
       {door && (
-        <p className="fm-cup-cut">
-          <a href="#carreira/calendario">{t("entry.door", { rank: door.rank, points: door.points, events: firstNames(door.events) })}</a>
-        </p>
+        <p className="fm-cup-cut">{t("entry.door", { rank: door.rank, points: door.points, events: firstNames(door.events) })}</p>
       )}
       <SpotNote lines={spotLines(s).slice(0, 1)} />
       <CutNote s={s} />

@@ -70,8 +70,9 @@ export default function FmLineup({ s, w }: { s: F.FmCareerState; w: FmWeek }) {
           {Array.from({ length: Math.max(0, 5 - five.length) }, (_, i) => (
             <tr key={"vaga" + i}>
               <th scope="row" colSpan={4}>
-                <a className="fm-lineup-who" href="#carreira/elenco">
-                  {t("fm.overview.vacancy")}
+                <a className="fm-lineup-who" data-vacant href="#carreira/elenco">
+                  <span aria-hidden="true" />
+                  <b>{t("fm.overview.vacancy")}</b>
                 </a>
               </th>
             </tr>

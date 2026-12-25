@@ -26,6 +26,7 @@ export const CHOICE: Record<CoachChoice, TranslationKey> = {
   SIMPLES: tk("coach.choice.SIMPLES"), TUDO_OU_NADA: tk("coach.choice.TUDO_OU_NADA"), SURPRESA: tk("coach.choice.SURPRESA"),
   FECHAR: tk("coach.choice.FECHAR"), PRESSAO: tk("coach.choice.PRESSAO"), ACALMAR: tk("coach.choice.ACALMAR"),
   CONVERSAR: tk("coach.choice.CONVERSAR"), PROTEGER: tk("coach.choice.PROTEGER"), CONFIAR: tk("coach.choice.CONFIAR"),
+  LARGAR: tk("coach.choice.LARGAR"), INSISTIR: tk("coach.choice.INSISTIR"),
 };
 /** As falas do timeout. */
 export const SPEECHES = [

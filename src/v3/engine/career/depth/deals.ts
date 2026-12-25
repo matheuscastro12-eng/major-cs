@@ -262,20 +262,18 @@ export function rollIncomingSale(state: FmCareerState): FmCareerState {
   return state;
 }
 
-/** Quem saiu não deixa rastro na preparação: promessa, cláusula, treino individual e prancheta. O histórico fica. */
+/** Quem saiu não deixa rastro na preparação: promessa, cláusula, treino individual e dono de bomb. O histórico fica. */
 export function forgetPlayer(state: FmCareerState, playerId: string): FmCareerState {
   const depth = getDepth(state);
   const clauses = { ...depth.clauses };
   delete clauses[playerId];
-  const strip = <T extends { assignments: Record<string, string> }>(plan: T): T =>
-    ({ ...plan, assignments: Object.fromEntries(Object.entries(plan.assignments).filter(([id]) => id !== playerId)) });
   const open = (b: TrainingBlock): TrainingBlock => {
     if (b.playerId !== playerId) return b;
     const rest = { ...b };
     delete rest.playerId;
     return rest;
   };
-  const next = withDepth(state, {
+  return withDepth(state, {
     clauses,
     promises: depth.promises.map((p) => ({
       ...p, ...(p.swapped && { swapped: p.swapped.map(({ day, block }) => ({ day, block: open(block) })) }),
@@ -286,9 +284,6 @@ export function forgetPlayer(state: FmCareerState, playerId: string): FmCareerSt
       ...book, ctAnchors: { A: book.ctAnchors.A === playerId ? null : book.ctAnchors.A, B: book.ctAnchors.B === playerId ? null : book.ctAnchors.B },
     }])),
   });
-  if (!state.tactics) return next;
-  return { ...next, tactics: { ...state.tactics, byMap: Object.fromEntries(Object.entries(state.tactics.byMap).map(([map, sides]) =>
-    [map, Object.fromEntries(Object.entries(sides).map(([side, plan]) => [side, strip(plan)]))])) } };
 }
 
 const settleLetter = (state: FmCareerState, messageId: string, answerSummary: string): FmCareerState =>

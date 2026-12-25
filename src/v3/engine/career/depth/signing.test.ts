@@ -6,6 +6,7 @@ import { getActiveTournamentForWeek } from '../../../data/tournaments.ts';
 import { closeDecision } from '../diary.ts';
 import * as F from '../fmCareer.ts';
 import { PP_STRENGTH } from '../prepCards.ts';
+import { averagePp } from '../../prep.ts';
 import type { FmCareerState } from '../fmCareer.ts';
 import type { ClubTerms, NegotiationTable, PlayerTerms } from './types.ts';
 import { advance, expectHealthy, patch, playWeek, quiet, rich, setPlayers, starters } from './testKit.ts';
@@ -56,17 +57,20 @@ describe('assinatura', () => {
   it('a chance por round que a tela promete é a que o jogo usa', () => {
     // O palco fica fora: é traço escondido e só vale em LAN, a ficha da mesa não tem como prometer.
     const stage = (x: FmCareerState) => (getActiveTournamentForWeek(x)?.lan ? starters(x).reduce((n, p) => n + F.rivalSkillDelta(p, true), 0) / 5 : 0);
-    const strength = (x: FmCareerState) => { const p = F.estimateFmWinProbability(x, undefined, true)!; return 6 * Math.log(p / (1 - p)) - stage(x); };
+    // As jogadas do livro mudam de valor com quem as joga, e de mapa para mapa: a ficha da mesa não conta isso.
+    const plays = (x: FmCareerState) => F.careerPrep(x, F.getNextFmOpponent(x)!, x.selectedMapId, true).reduce((sum, c) => sum + (c.play ? averagePp(c) : 0), 0) * PP_STRENGTH;
+    const strength = (x: FmCareerState) => { const p = F.estimateFmWinProbability(x, undefined, true)!; return 6 * Math.log(p / (1 - p)) - stage(x) - plays(x); };
     for (const id of ['mibr', 'imperial', 'furia', 'mouz']) {
       const s = rich(F.createFmCareer(id), 60000);
-      for (const target of buyable(s).filter((_, i) => i % 23 === 0)) {
+      // Doze nomes por clube, espalhados pela lista: o circuito cresce, e a amostra não.
+      for (const target of buyable(s).filter((_, i, all) => i % Math.ceil(all.length / 12) === 0)) {
         if (target.clubId === s.nextOpponentId) continue;
         const agreed = agree(s, target.id);
         const t = top(agreed);
         const impact = F.arrivalImpact(agreed, F.getTableView(agreed, t.id)!.player, t.player.salaryK, true, F.costNowK(t), t.club.swapId);
         const signed = sign(agreed, true);
         const measured = (strength(signed) - strength(agreed)) / PP_STRENGTH;
-        // O livro do mapa e os papéis se ajustam ao quinteto novo; a ficha da mesa não conta isso, que muda de mapa para mapa.
+        // O preparo e os papéis se ajustam ao quinteto novo, e a ficha da mesa também não conta isso.
         expect([id, target.nick, Math.abs(measured - impact.fieldPp) < 0.55 + Math.abs(measured) * 0.2 || [measured, impact.fieldPp]]).toEqual([id, target.nick, true]);
         expect(signed.chemistry - agreed.chemistry).toBe(impact.chemistry);
         expect(starters(signed).some((p) => p.id === target.id)).toBe(true);

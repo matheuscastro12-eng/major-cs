@@ -1,6 +1,7 @@
 // A frase do round: diz o que está acontecendo, não conta segredo do rival e dá um motivo só no fim.
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { MAP_UNIT_POSITIONS } from '../data/maps.ts';
 import { setLocale, t } from '../i18n';
 import type { HighlightClip, LiveMatchState, MapMeta, PlayerRole, RoundKill, Side } from '../types.ts';
 import { createLiveMatchFromLineups, tickLiveMatch } from './liveMatch.ts';
@@ -59,6 +60,21 @@ describe('o round agora', () => {
     const quiet = readRound(m);
     expect(quiet.head.key).toBe('read.hold');
     expect(JSON.stringify([quiet.head, quiet.sub])).not.toContain('site');
+  });
+
+  it('o bomb em jogo aceso no minimapa: de TR é o alvo do time, de CT só com eles chegando, e com a C4 no chão é o dela', () => {
+    const near = (m: LiveMatchState, count: number): LiveMatchState => {
+      const spot = MAP_UNIT_POSITIONS.de_mirage.siteA;
+      let left = count;
+      return { ...m, units: m.units.map((u) => (u.side === 'TR' && left-- > 0 ? { ...u, originLandmark: spot, targetLandmark: spot, progress: 1, route: [] } : u)) };
+    };
+    const site = (m: LiveMatchState) => readRound(m).site;
+    const opening = { roundPhase: 'setup', targetSite: 'A' } as const;
+    expect(site(scene('TR', 5, 5, opening))).toBe('A');
+    expect(site(scene('TR', 5, 5, { ...opening, trSaving: true }))).toBeNull();
+    const ct = scene('CT', 5, 5, opening);
+    expect([site(near(ct, 0)), site(near(ct, 1)), site(near(ct, 2))]).toEqual([null, null, 'A']);
+    expect(site(scene('CT', 3, 3, { c4State: 'planted', c4Site: 'B', c4TimerSec: 20, targetSite: 'A' }))).toBe('B');
   });
 
   it('em uma partida inteira toda frase existe, tem os dados dela e cabe no painel', () => {

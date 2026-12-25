@@ -1,12 +1,14 @@
 // O nome de cada endereço da carreira, para o botão que leva de volta a ele.
 import type { TranslationKey } from "../../i18n";
 import { t, td, tk } from "../../i18n";
+import { playById } from "../../data/plays";
 import * as F from "../../engine/career/fmCareer";
 import { getFmDesk } from "../../engine/career/pressDesk";
-import { findMatch } from "../../engine/hltv/desk";
-import { parseFmHash, RIVAL } from "./fmRoutes";
+import { playName } from "../../engine/plays";
+import { portalName, portalNameAt } from "../portal/portalName";
+import { arrivalStep, fmHref, parseFmHash, RIVAL } from "./fmRoutes";
 import type { PageId } from "./fmRoutes";
-import { mailSubject } from "./fmText";
+import { mailSubject, tagOf } from "./fmText";
 
 /** O mesmo nome no menu e no caminho de volta. */
 export const PAGE_NAME: Record<PageId, TranslationKey> = {
@@ -14,7 +16,7 @@ export const PAGE_NAME: Record<PageId, TranslationKey> = {
   inbox: tk("career.caixaDeEntrada"),
   calendario: tk("career.calendario"),
   elenco: tk("career.elenco"),
-  tatica: tk("career.taticaMapPool"),
+  tatica: tk("career.taticaETreino"),
   sala: tk("career.salaDeDemo"),
   vestiario: tk("career.vestiario"),
   staff: tk("career.comissaoEAgenda"),
@@ -25,6 +27,10 @@ export const PAGE_NAME: Record<PageId, TranslationKey> = {
 };
 
 export function pageName(s: F.FmCareerState, hash: string): string {
+  const portal = { hltv: s.hltv, clubs: s.clubs, desk: () => getFmDesk(s), player: (id: string) => F.findPlayer(s, id) };
+  // O HLTV aberto da Central conta esta mesma carreira.
+  if (hash.startsWith("#hltv")) return portalNameAt(portal, hash);
+  if (arrivalStep(hash)) return t("chegada.titulo");
   const { page, view, sub, item } = parseFmHash(hash);
   if (view === "torneio") return td(F.getCompetitionView(s, sub)?.name ?? t("hltv.torneios"));
   if (view === "resultado") {
@@ -40,15 +46,20 @@ export function pageName(s: F.FmCareerState, hash: string): string {
     const mail = s.inbox.find((m) => m.id === sub);
     if (mail) return mailSubject(s, mail);
   }
+  if (page === "tatica" && playById(item)) return t(playName(item));
+  if (page === "staff" && sub) return t("tactics.treinoDaSemana");
   if (page === "sala" && sub === RIVAL) return F.getNextFmOpponent(s)?.name ?? t(PAGE_NAME.sala);
-  if (page === "hltv") {
-    if (sub === "celular") return t("backstage.celularDeBastidor");
-    const match = sub === "partida" && findMatch(getFmDesk(s), item),
-      story = sub === "noticia" && s.hltv.articles.find((a) => a.id === item),
-      name = match
-        ? `${match.sides[0].name} ${match.score ? match.score.join("–") : `BO${match.bestOf}`} ${match.sides[1].name}`
-        : story ? td(story.headline) : sub === "jogador" ? F.findPlayer(s, item)?.player.nick : sub === "time" && s.clubs.find((c) => c.id === item)?.name;
-    if (name) return name;
-  }
+  if (page === "hltv") return portalName(portal, sub, item);
   return t(PAGE_NAME[page]);
+}
+
+/** A tela depois da partida: o mapa que falta na série, o outro jogo de hoje ou a Visão Geral. */
+export function afterMatch(s: F.FmCareerState): { href: string; name: string } {
+  const { fixture, phase } = F.getDayContext(s),
+    series = F.openSeries(s);
+  if (!fixture || phase === "PLAYED") return { href: "#carreira/hub", name: t(PAGE_NAME.hub) };
+  return {
+    href: fmHref("pre-jogo", fixture.key),
+    name: series?.maps.length ? t("cup.map", { map: series.maps.length + 1, bestOf: series.bestOf }) : t("cup.playNext", { tag: tagOf(s, fixture.opponentId) }),
+  };
 }

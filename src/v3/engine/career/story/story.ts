@@ -8,14 +8,13 @@ import { bringSaleOffer, isPaused, saleBlocker } from '../depth/deals.ts';
 import type { SaleBlocker } from '../depth/deals.ts';
 import { retirePlayer } from '../depthMechanics.ts';
 import { activePromises, breakWord, getInfluence, getPairChemistry, growPairs, pledge, PROMISE_TOLL } from '../depth/lockerRoom.ts';
-import { getMapPlaybook } from '../depth/playbook.ts';
-import { getDepth, hash01, pct, round1, withDepth } from '../depth/state.ts';
+import { shiftBooks } from '../depth/playbook.ts';
+import { getDepth, hash01, pct, withDepth } from '../depth/state.ts';
 import type { PlayerPromise } from '../depth/types.ts';
 import { deskLock } from '../depth/window.ts';
 import { absDay, CLOSING_DAY, firstDayOf, freeDays, getDiary, onCooldown, openDecision, setCooldown, trainedDays, wasShown, withDiary } from '../diary.ts';
 import { negotiateContractRenewal } from '../market.ts';
 import { absWeek, benchOf, book, getUserClub, pushInbox, pushNews, rngFor, rungOf, shiftBoard, startersOf, updateUserPlayers } from '../shared.ts';
-import { MAP_IDS } from '../../../data/maps.ts';
 import type { FmCareerState, InboxMessage, SponsorGoal } from '../types.ts';
 import { addEffect, pruneEffects, ratingOf } from './effects.ts';
 import { bondOf, frictionOf, personOf, shiftBonds } from './people.ts';
@@ -137,14 +136,6 @@ export function storyOptions(state: FmCareerState, message: InboxMessage): Story
 
 const patchArc = (state: FmCareerState, id: string, change: Partial<StoryArc>): FmCareerState =>
   withDepth(state, { arcs: getDepth(state).arcs.map((a) => (a.id === id ? { ...a, ...change } : a)) });
-
-/** Familiaridade nos sete mapas de uma vez. */
-const shiftBooks = (state: FmCareerState, by: number): FmCareerState => withDepth(state, {
-  playbooks: Object.fromEntries(MAP_IDS.map((id) => {
-    const book = getMapPlaybook(state, id);
-    return [id, { ...book, familiarity: round1(pct(book.familiarity + by)) }];
-  })),
-});
 
 function swapPlayers(state: FmCareerState, up: RealPlayer | undefined, down: RealPlayer | undefined): FmCareerState {
   if (!up || !down || up.isStarter || !down.isStarter) return state;
@@ -533,6 +524,16 @@ function openArc(state: FmCareerState, { kind, playerId, otherId, facts }: Omit<
   const next = withDepth({ ...state, nextSerial: state.nextSerial + 1 }, { arcs: [arc, ...getDepth(state).arcs].slice(0, ARC_LIMIT) });
   return askScene(next, arc);
 }
+
+/** Dá para ele vir perguntar da vaga hoje? Quem já está numa história, ou perguntou há pouco, não abre outra. */
+export function mayAskOfNews(state: FmCareerState, playerId: string): boolean {
+  const player = mine(state, playerId);
+  const open = activeArcs(state).filter((a) => a.playerId);
+  return !!player && !player.loan && open.length < MAX_OPEN && !open.some((a) => a.playerId === playerId || (a.scene && a.otherId === playerId))
+    && !getDepth(state).arcs.some((a) => a.kind === 'SAIDA' && a.playerId === playerId && absWeek(state) - a.openedAbsWeek < PERSON_GAP);
+}
+/** Ele leu que o clube negocia com alguém que ficaria com a vaga dele. target é o apelido de quem viria. */
+export const askOfNews = (state: FmCareerState, playerId: string, target: string): FmCareerState => openArc(state, { kind: 'SAIDA', playerId, facts: { v: 'NOTICIA', target } });
 
 /** A primeira semana: o conselho quer saber o que esperar, e o capitão, quem chama o round. */
 export function openFirstStories(state: FmCareerState): FmCareerState {

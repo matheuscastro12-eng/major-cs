@@ -1,7 +1,7 @@
 import { formatNumber, useI18n, td } from "../i18n";
 import { useEffect, useState, useRef } from "react";
 import type { LiveMatchState, MapMeta, UtilityId } from "../types";
-import { MAP_TACTICAL_PLANS, calloutName, loadMapAssets } from "../data/maps";
+import { MAP_TACTICAL_PLANS, loadMapAssets } from "../data/maps";
 import {
   applyTacticalTimeout,
   estimateRoundWinProbability,
@@ -9,6 +9,7 @@ import {
 } from "../engine/simulation";
 import { knowsHabit } from "../engine/habits";
 import { pausesLeft, timeoutsOf } from "../engine/liveMatch";
+import { placeText } from "./career/plays/places";
 import { UtilityIcon } from "./GearIcons";
 export default function Board({
   m,
@@ -151,7 +152,7 @@ export default function Board({
                       style={{ textTransform: "uppercase" }}
                       fontSize="23"
                     >
-                      {td(calloutName(m.mapId, n))}
+                      {placeText(m.mapId, n)}
                     </text>
                   );
                 })}

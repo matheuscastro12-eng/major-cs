@@ -81,7 +81,7 @@ export interface SeatTag {
   text: string;
 }
 /** O cartão de cada um na lateral: foto, placar, bolso e granadas, e a vida com a arma na mão. */
-export function Seat({ u, n, photo, movedTo, onBad, on, you, tag, streak, adr, fell, off, onPick }: {
+export function Seat({ u, n, photo, movedTo, onBad, on, you, target, tag, streak, adr, fell, off, onPick }: {
   u: LiveUnit;
   /** Tecla que leva a câmera para esta pessoa. */
   n: number;
@@ -90,6 +90,8 @@ export function Seat({ u, n, photo, movedTo, onBad, on, you, tag, streak, adr, f
   onBad: (url: string) => void;
   on: boolean;
   you: boolean;
+  /** O craque deles que o plano marca. */
+  target: boolean;
   tag: SeatTag | null;
   /** Abates neste round. */
   streak: number;
@@ -115,6 +117,7 @@ export function Seat({ u, n, photo, movedTo, onBad, on, you, tag, streak, adr, f
         <Face nick={u.nick} url={photo} movedTo={movedTo} onBad={onBad} />
         <span className="gotv-unit-top">
           <b data-you={you || undefined}>{u.nick}</b>
+          {target && <span className="gotv-kd gotv-target"><G.Mark name="target" size={13} title={t("live.planTarget")} /></span>}
           <span className="gotv-kd"><G.Mark name="kill" size={11} />{u.kills}</span>
           <span className="gotv-kd"><G.Mark name="skull" size={11} />{u.deaths}</span>
         </span>

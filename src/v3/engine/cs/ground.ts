@@ -49,6 +49,7 @@ export class Ground {
   private readonly exposedTable = new Map<Side, Float32Array>();
   private readonly arrivalTable = new Map<Side, Float32Array>();
   private readonly lanes = new Map<string, string[]>();
+  private readonly hopTable = new Map<string, Map<string, string>>();
 
   constructor(world: EngineWorld, mapId: MapId) {
     this.world = world;
@@ -65,6 +66,29 @@ export class Ground {
   metres(from: string, to: string): number {
     const { world: w } = this;
     return w.distance(w.field(w.anchor(to)), w.anchor(from));
+  }
+
+  /** De callout em callout até lá, sem contar o de saída, pelo caminho mais curto a pé. */
+  way(from: string, to: string): string[] {
+    let next = this.hopTable.get(to);
+    if (!next) {
+      next = new Map();
+      const far = new Map([[to, 0]]);
+      const open = [to];
+      for (let at = open.shift(); at; at = open.shift()) {
+        for (const before of this.beside(at)) {
+          const metres = far.get(at)! + this.metres(before, at);
+          if (metres >= (far.get(before) ?? Infinity)) continue;
+          far.set(before, metres);
+          next.set(before, at);
+          open.push(before);
+        }
+      }
+      this.hopTable.set(to, next);
+    }
+    const path: string[] = [];
+    for (let at = from; at !== to && next.has(at);) path.push(at = next.get(at)!);
+    return path;
   }
 
   /** De onde o outro lado costuma vir até ali: o spawn e os callouts que ele ocupa, pelo peso das demos. Quem está na mesma zona vem primeiro. */

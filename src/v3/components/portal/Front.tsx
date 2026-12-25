@@ -4,13 +4,13 @@ import { td, useI18n } from "../../i18n";
 import { stageArt } from "../../data/tournaments";
 import { factOf, frontDeals, frontPage, lastRound, nextOf, rankingBoard, seasonWeekOf, spotlightMetric, starOf, topMatches } from "../../engine/hltv/desk";
 import type { PortalDeal, PortalDesk, PortalEvent, PortalMatch, Star } from "../../engine/hltv/desk";
-import { editionOf } from "../../engine/hltv/hltvEngine";
 import type { HltvArticle, HltvMetric, HltvRankingRow } from "../../engine/hltv/hltvEngine";
 import { dayShort } from "../career/fmText";
 import { moneyK } from "../career/fmWeek";
 import Portrait, { Logo } from "../PlayerJerseyPortrait";
-import { Fact, Go, MatchGroups, Move, Photo, Score } from "./bits";
-import { fieldColor, gapText, hasPhoto, METRIC_LABEL, metricText, pageHref, points, priceText, stageText, weeksText, whenText } from "./text";
+import { Go, Kicker, MatchGroups, Move, Photo, Score, Trust } from "./bits";
+import { fieldColor, gapText, hasPhoto, METRIC_LABEL, metricText, newsWhen, pageHref, points, priceText, stageText, weeksText } from "./text";
+import { headlineOf, storyText } from "./tale";
 import type { PortalWorld } from "./worlds";
 
 interface Page { world: PortalWorld; base: string; desk: PortalDesk }
@@ -129,16 +129,15 @@ export function StoryArt({ a, star, clubId, world, desk, eager }: Page & { a: Hl
 }
 
 function Lead({ a, star, clubId, ...page }: Page & { a: HltvArticle; star: Star | null; clubId: string | null }) {
-  const { world, base, desk } = page,
-    fact = factOf(a, desk);
+  const { world, base, desk } = page;
   return (
     <Go className="hl-lead" href={pageHref(base, "noticia", a.id)}>
       <span className="hl-field" style={fieldColor(world, clubId)}>
         <span className="hl-lead-text">
-          {fact && <Fact fact={fact} clubs={world.clubs} />}
-          <h2>{td(a.headline)}</h2>
-          <span className="hl-lead-line">{td(a.lead)}</span>
-          <span className="hl-when">{whenText(editionOf(a), desk.absWeek, a.day)}</span>
+          <Kicker fact={factOf(a, desk)} trust={a.trust} clubs={world.clubs} />
+          <h2>{headlineOf(a)}</h2>
+          <span className="hl-lead-line">{storyText(a).lead}</span>
+          <span className="hl-when">{newsWhen(a, desk.absWeek)}</span>
         </span>
         <StoryArt a={a} star={star} clubId={clubId} {...page} eager />
       </span>
@@ -154,15 +153,14 @@ function News(page: Page & { medium: HltvArticle[]; briefs: HltvArticle[]; stori
       {medium.length > 0 && (
         <ol className="hl-medium">
           {medium.map((a) => {
-            const fact = factOf(a, desk),
-              { star, clubId } = stories.get(a.id)!;
+            const { star, clubId } = stories.get(a.id)!;
             return (
               <li key={a.id}>
                 <Go href={pageHref(base, "noticia", a.id)}>
                   <span className="hl-field" style={fieldColor(world, clubId)}><StoryArt a={a} star={star} clubId={clubId} {...page} /></span>
-                  {fact && <Fact fact={fact} clubs={world.clubs} />}
-                  <h3>{td(a.headline)}</h3>
-                  <span className="hl-when">{whenText(editionOf(a), desk.absWeek, a.day)}</span>
+                  <Kicker fact={factOf(a, desk)} trust={a.trust} clubs={world.clubs} />
+                  <h3>{headlineOf(a)}</h3>
+                  <span className="hl-when">{newsWhen(a, desk.absWeek)}</span>
                 </Go>
               </li>
             );
@@ -174,8 +172,9 @@ function News(page: Page & { medium: HltvArticle[]; briefs: HltvArticle[]; stori
           {briefs.map((a) => (
             <li key={a.id}>
               <Go href={pageHref(base, "noticia", a.id)}>
-                <span className="hl-when">{whenText(editionOf(a), desk.absWeek, a.day)}</span>
-                <b>{td(a.headline)}</b>
+                <span className="hl-when">{newsWhen(a, desk.absWeek)}</span>
+                <b>{headlineOf(a)}</b>
+                <Trust is={a.trust} />
                 <span className="hl-brief-clubs" aria-hidden="true">{a.clubIds.slice(0, 2).map((id) => <Logo key={id} id={id} clubs={world.clubs} />)}</span>
               </Go>
             </li>
@@ -225,7 +224,7 @@ export function DealRow({ d, world, base }: { d: PortalDeal; world: PortalWorld;
           <b>{d.player.nick}</b>
           <span>{d.from.clubId ? d.from.name : t("solo.semClube")} → {d.to.name}</span>
         </span>
-        <span className="hl-price"><b>{priceText(d)}</b>{d.status !== "FECHADO" && <span>{t(d.status === "RUMOR" ? "hltv.rumor" : "hltv.fell")}</span>}</span>
+        <span className="hl-price"><b>{priceText(d)}</b><Trust is={d.trust} /></span>
       </Go>
     </li>
   );

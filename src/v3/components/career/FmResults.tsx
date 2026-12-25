@@ -57,7 +57,7 @@ export default function FmResults({ s, w }: { s: F.FmCareerState; w: FmWeek }) {
               : t("fm.overview.noMatches")}
           </p>
           <a className="fm-outline" href={w.opponent ? fmHref("sala", RIVAL) : "#carreira/calendario"}>
-            {w.opponent ? t("fm.overview.study", { tag: w.opponent.tag }) : t("career.verAgenda")}
+            {w.opponent ? t("fm.overview.study", { tag: w.opponent.tag }) : t("inbox.verCalendario")}
           </a>
         </div>
       )}

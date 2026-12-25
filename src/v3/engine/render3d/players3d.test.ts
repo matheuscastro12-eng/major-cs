@@ -3,7 +3,10 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { parseOpenModel } from './openModels.ts';
-import { bakeCharge, LOOKS, PlayerRig, SOLDIER_TRIANGLES, SoldierBody, wardrobeOf } from './players3d.ts';
+import { ClubWear } from './clubKit.ts';
+import { createLightUniforms } from './environment.ts';
+import { MAP_THEMES } from './mapThemes.ts';
+import { bakeCharge, LOOKS, PlayerRig, SOLDIER_TRIANGLES, SoldierBody, uniformMaterial, wardrobeOf } from './players3d.ts';
 import type { BodyPose } from './players3d.ts';
 import { drawWeapon, weaponGrip } from './weapons3d.ts';
 import type { WeaponModelId } from './weapons3d.ts';
@@ -111,8 +114,11 @@ describe('roupa dos dez', () => {
     }
   });
 
-  it('nenhum companheiro se veste igual, e só o TR anda sem capacete', () => {
-    for (const looks of Object.values(LOOKS)) expect(new Set(looks.map((l) => JSON.stringify(l))).size).toBe(5);
+  it('cada um tem uma peça que nenhum companheiro usa, e só o TR anda sem capacete', () => {
+    for (const looks of Object.values(LOOKS)) for (const l of looks) {
+      const others = looks.filter((x) => x !== l).flatMap((x) => x.wear);
+      expect(l.wear.some((piece) => !others.includes(piece)), JSON.stringify(l)).toBe(true);
+    }
     expect(LOOKS.CT.every((l) => l.body.startsWith('CT'))).toBe(true);
     expect(LOOKS.TR.every((l) => l.body.startsWith('TR'))).toBe(true);
   });
@@ -121,6 +127,27 @@ describe('roupa dos dez', () => {
     const warmth = (hex: number) => { const c = new THREE.Color(hex); return Math.log(c.r / c.b); };
     for (const l of LOOKS.TR) for (const hex of [l.top, l.pants, l.gear]) expect(warmth(hex)).toBeGreaterThan(0.35);
     for (const l of LOOKS.CT) for (const hex of [l.top, l.pants, l.gear]) expect(warmth(hex)).toBeLessThan(-0.35);
+  });
+
+  it('em cada roupa a camisa é clara e o colete escuro, e a calça não se confunde com a camisa', () => {
+    const light = (hex: number) => { const c = new THREE.Color(hex); return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; };
+    const times = (a: number, b: number) => Math.max(light(a) / light(b), light(b) / light(a));
+    for (const l of Object.values(LOOKS).flat()) {
+      expect(times(l.top, l.pants), JSON.stringify(l)).toBeGreaterThan(1.8);
+      // O moletom (TR2) não tem colete: por cima dele vai só a armação de fitas, quase preta em todos.
+      if (l.body !== 'TR2') expect(light(l.top) / light(l.gear), JSON.stringify(l)).toBeGreaterThan(2.5);
+      if (l.body.startsWith('CT')) expect(light(l.helmet) / light(l.hood), JSON.stringify(l)).toBeGreaterThan(1.6);
+    }
+  });
+
+  // O encaixe é por trecho de texto do three: numa versão nova dele, um trecho que muda de nome tira a tinta sem avisar.
+  it('a faixa, o escudo, o contorno e o piso de luz entram no shader', () => {
+    const { vertexShader, fragmentShader } = THREE.ShaderLib.physical;
+    const shader = { uniforms: {}, vertexShader, fragmentShader };
+    uniformMaterial(new THREE.MeshStandardMaterial(), LOOKS.CT[0], 'CT', createLightUniforms(null, MAP_THEMES.de_dust2), new ClubWear().sides.CT)
+      .onBeforeCompile(shader as never, null as never);
+    for (const line of ['*= uDye[0]', 'uClub / CLOTH_GREY', 'texture2D(uCrest, sewn)', 'totalEmissiveRadiance += uRim', 'reflectedLight.indirectDiffuse += diffuseColor.rgb']) expect(shader.fragmentShader).toContain(line);
+    expect(shader.uniforms).toMatchObject({ uClub: {}, uCrest: {}, uDye: {} });
   });
 
   it('é um desenho só por jogador, e longe troca pela malha leve', async () => {

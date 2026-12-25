@@ -244,22 +244,27 @@ export function compose({ pos, planeOf, table, filled = Infinity, skinOf, open, 
   // ── Muretas: onde a malha virou caco, um muro baixo de pedra ──
   {
     let [gone, long] = [0, 0];
-    for (const { a, b, w, h, side = 1 } of style.ledges) {
+    const lines = style.ledges.map(({ a, b, w, h, side = 1 }) => {
       const [dx, dz] = [b[0] - a[0], b[2] - a[2]];
       const l = Math.hypot(dx, dz);
-      const n: [number, number] = [(dz / l) * side, (-dx / l) * side];
-      for (let t = 0; t < hidden.length; t++) {
-        if (hidden[t]) continue;
-        let all = true;
-        for (let v = 0; v < 3 && all; v++) {
+      return { a, b, w, h, l, dx, dz, n: [(dz / l) * side, (-dx / l) * side] as [number, number] };
+    });
+    // O caco pode atravessar a emenda de duas muretas: cada canto dele cabe numa das duas.
+    for (let t = 0; t < hidden.length; t++) {
+      if (hidden[t]) continue;
+      let all = true;
+      for (let v = 0; v < 3 && all; v++) {
+        all = lines.some(({ a, b, w, h, l, dx, dz, n }) => {
           const [x, y, z] = [pos[t * 9 + v * 3] - a[0], pos[t * 9 + v * 3 + 1], pos[t * 9 + v * 3 + 2] - a[2]];
           const along = (x * dx + z * dz) / l;
           const out = x * n[0] + z * n[1];
           const top = a[1] + (b[1] - a[1]) * Math.min(1, Math.max(0, along / l));
-          all = along > -0.25 * metre && along < l + 0.25 * metre && out < 0.18 * metre && out > -(w + 0.03) * metre && y < top + 0.42 * metre && y > top - (h + 0.1) * metre;
-        }
-        if (all) { hidden[t] = 1; gone++; }
+          return along > -0.25 * metre && along < l + 0.25 * metre && out < 0.18 * metre && out > -(w + 0.03) * metre && y < top + 0.42 * metre && y > top - (h + 0.1) * metre;
+        });
       }
+      if (all) { hidden[t] = 1; gone++; }
+    }
+    for (const { a, b, w, h, n } of lines) {
       long += row(a, b, n, 0, [h, h], 0, w, 1.05, style.kerb ?? style.frame, 0.02);
       // Capa por cima, com aba para a frente.
       row([a[0], a[1] + 0.05 * metre, a[2]], [b[0], b[1] + 0.05 * metre, b[2]], n, 0.02, [0.05, 0.05], 0.045, w, 0.8, style.frame, 0.016);

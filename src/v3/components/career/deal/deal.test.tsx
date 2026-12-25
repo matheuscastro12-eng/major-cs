@@ -23,10 +23,13 @@ function shake(start: F.FmCareerState): F.FmCareerState {
 }
 
 const SAID: Record<Voice, readonly F.TableCode[]> = {
-  clube: ["ACEITOU", "OFENSA", "QUASE", "PRECO", "QUER_A_VISTA", "QUER_JOGADOR", "QUER_REVENDA", "SEM_REPOSICAO", "RIVAL_NA_MESA", "BLEFE_COLOU", "BLEFE_PEGO", "PRESSAO_FALHOU", "SEM_PACIENCIA", "LIGOU_DE_VOLTA", "RIVAL_LEVOU", "ESFRIOU"],
-  jogador: ["ACEITOU", "OFENSA", "QUASE", "QUER_SALARIO", "QUER_VAGA", "QUER_LUVAS", "QUER_PRAZO", "SALARIO_BAIXO", "BLEFE_COLOU", "BLEFE_PEGO", "PRESSAO_FALHOU", "SEM_PACIENCIA", "LIGOU_DE_VOLTA", "RIVAL_LEVOU", "ESFRIOU"],
+  clube: ["ACEITOU", "OFENSA", "QUASE", "PRECO", "QUER_A_VISTA", "QUER_JOGADOR", "QUER_REVENDA", "SEM_REPOSICAO", "RIVAL_NA_MESA", "VAZOU", "BLEFE_COLOU", "BLEFE_PEGO", "PRESSAO_FALHOU", "SEM_PACIENCIA", "LIGOU_DE_VOLTA", "RIVAL_LEVOU", "ESFRIOU"],
+  jogador: ["ACEITOU", "OFENSA", "QUASE", "QUER_SALARIO", "QUER_VAGA", "QUER_LUVAS", "QUER_PRAZO", "SALARIO_BAIXO", "VAZOU", "BLEFE_COLOU", "BLEFE_PEGO", "PRESSAO_FALHOU", "SEM_PACIENCIA", "LIGOU_DE_VOLTA", "RIVAL_LEVOU", "ESFRIOU"],
   comprador: ["ACEITOU", "OFENSA", "QUASE", "PRECO", "BLEFE_COLOU", "BLEFE_PEGO", "PRESSAO_FALHOU", "SEM_PACIENCIA", "ESFRIOU"],
 };
+
+/** Como o clube abre a conversa sobre quem já deixou de lado. */
+const SHELF = ["BANCO", "BANCO_JOGA", "A_VENDA", "SAINDO"] as const;
 
 describe("a cena da mesa", () => {
   it.each(LOCALES.map((l) => l.code))("toda fala tem texto em %s", (lang) => {
@@ -34,7 +37,7 @@ describe("a cena da mesa", () => {
     try {
       setLocale(lang);
       for (const voice of Object.keys(SAID) as Voice[])
-        for (const code of ["ABRE" as const, ...SAID[voice]]) {
+        for (const code of ["ABRE" as const, ...(voice === "clube" ? SHELF : []), ...SAID[voice]]) {
           const key = lineKey(voice, code);
           expect([key, t(key) === key]).toEqual([key, false]);
         }
@@ -66,7 +69,7 @@ describe("a cena da mesa", () => {
   it("mesa aberta mostra a faixa, as jogadas e o que a proposta deve causar", () => {
     const page = html(buy),
       { table, range } = F.getTableView(buy, top(buy).id)!;
-    expect(page).toContain(theirLine(table, 0));
+    expect(page).toContain(theirLine(buy, table, 0));
     for (const key of ["mesa.play.BLEFE", "mesa.play.PRESSAO", "mesa.play.SAIDA", "mesa.send"] as const) expect(page).toContain(t(key));
     expect(range[1]).toBeGreaterThan(range[0]);
     expect(page).not.toContain("NaN");

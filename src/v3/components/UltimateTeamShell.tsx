@@ -1,5 +1,5 @@
 import WatchChoice from "./WatchChoice";
-import { td, useI18n } from "../i18n";
+import { useI18n } from "../i18n";
 import { playPackReveal } from "../audio/soundEngine";
 import SeasonBattlesPanel from "./ut/SeasonBattlesPanel";
 import MarketCosmeticsPanel from "./ut/MarketCosmeticsPanel";
@@ -13,7 +13,7 @@ import UtCabin from "./ut/UtCabin";
 import ArenaPanel from "./ut/ArenaPanel";
 import CapsulePanel from "./ut/CapsulePanel";
 import EvolutionPanel from "./ut/EvolutionPanel";
-import { CardPortrait } from "./ut/Foil";
+import Foil from "./ut/Foil";
 import type { Run } from "./ut/adapters";
 import { Message, RevealStage } from "./ut/UtParts";
 import PacksPanel from "./ut/PacksPanel";
@@ -95,15 +95,7 @@ export default function UT({
                 c.rarity === "MAJOR FOIL" &&
                 ["ZywOo", "FalleN"].includes(c.nick),
             ).map((c) => (
-              <div key={c.templateId} className="foil FOIL">
-                <CardPortrait
-                  nick={c.nick}
-                  club={c.realClubId}
-                  metric={c.overall}
-                  role={c.role}
-                />
-                <div className="edition">{td(c.rarity)}</div>
-              </div>
+              <Foil key={c.templateId} c={c} />
             ))}
           </div>
           <small>{t("ut.onlinePvp")}</small>

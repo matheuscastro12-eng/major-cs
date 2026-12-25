@@ -311,19 +311,48 @@ export interface LiveUnit {
   playStyles?: PlayStyleId[];
   /** Pé do jogador nas unidades da cena, quando a engine está no comando. Sem ela, vale o corredor. */
   pos?: { x: number; y: number; z: number };
+  /** Metros a pé dele até cada bomb, contornando parede, quando a engine está no comando. Sem ela, vale o corredor. */
+  siteM?: { A: number; B: number };
   /** Contra gente: ninguém do time de quem assiste o tem à vista agora, e o lugar dele é desconhecido. */
   unseen?: boolean;
 }
 
-export type CtSetup = '2-1-2' | '1-3-1' | 'AGGRESSIVE_INFO' | 'RETAKE_HEAVY';
-export type TrSetup = 'DEFAULT_CONTROL' | 'FAST_EXEC' | 'SPLIT_MID' | 'LURK_PRESSURE';
+/** Quanto o time sabe de uma jogada: crua erra o tempo e perde granada; ensaiada sai como o combinado; afiada entra junto. */
+export type PlayMastery = 'RAW' | 'DRILLED' | 'SHARP';
+
+/** Uma jogada do livro, como o time a leva para o mapa. O que ela é está em data/plays.ts. */
+export interface BoardPlay {
+  id: string;
+  mastery: PlayMastery;
+  /** Quanto o IGL a chama a mais do que as outras do mesmo lado. Sem ele, 1. */
+  weight?: number;
+  /** Quem joga em cada posição, quando o técnico trocou. */
+  who?: Partial<Record<PlayerRole, string>>;
+  /** Onde cada posição espera, quando o técnico arrastou. */
+  spots?: Partial<Record<PlayerRole, string>>;
+}
+
+export type PlayBeat = 'EARLY' | 'DOOR' | 'OUT' | 'BACK';
+
+/** A jogada que o time chamou neste round, e a posição de cada um nela. */
+export interface PlayCall {
+  id: string;
+  side: Side;
+  mastery: PlayMastery;
+  /** Vezes que ela já tinha saído neste mapa. */
+  times: number;
+  /** Jogador → posição na jogada. */
+  men: Record<string, PlayerRole>;
+  /** O que dela já aconteceu: as granadas da largada, as da porta, quem avançou saiu e voltou. */
+  done?: Partial<Record<PlayBeat, true>>;
+  /** O banco mandou outra coisa no meio do round. */
+  dropped?: true;
+}
 
 /** O que o técnico preparou para um mapa e o time leva para dentro do servidor. */
 export interface TeamBoard {
-  /** Só os lados que o técnico mexeu: jogador → landmark. Nos outros o IGL varia como nas demos. */
-  spots?: Partial<Record<Side, Record<string, string>>>;
-  ctSetup?: CtSetup;
-  trSetup?: TrSetup;
+  /** O livro do mapa, dos dois lados. O IGL sorteia entre as jogadas dele. */
+  plays?: BoardPlay[];
   /** Dono de cada bomb. */
   anchors?: { A: string | null; B: string | null };
   /** O que o time trabalhou para esta partida, com a vantagem em logit quando a situação aparece. */
@@ -372,10 +401,11 @@ export type BuyType = 'FULL' | 'FORCE' | 'ECO';
 export type TeamStyle = 'PADRAO' | 'AGRESSIVO' | 'LENTO' | 'ANTI_STRAT';
 export type CoachEconomy = 'AGRESSIVA' | 'EQUILIBRADA' | 'CONSERVADORA';
 export interface CoachPlan { style: TeamStyle; economy: CoachEconomy }
-export type CoachDecisionKind = 'SEQUENCIA' | 'PISTOL_PERDIDO' | 'INTERVALO' | 'POINT_CONTRA' | 'POINT_NOSSO' | 'ESTRELA';
+export type CoachDecisionKind = 'SEQUENCIA' | 'PISTOL_PERDIDO' | 'INTERVALO' | 'POINT_CONTRA' | 'POINT_NOSSO' | 'ESTRELA' | 'APOSTA';
 export type CoachChoice =
   | 'ESFRIAR' | 'VIRAR_CHAVE' | 'COBRAR' | 'FORCAR' | 'GUARDAR' | 'DEIXAR_IGL' | 'DETALHE' | 'CONTROLE' | 'GRUPO'
-  | 'SIMPLES' | 'TUDO_OU_NADA' | 'SURPRESA' | 'FECHAR' | 'PRESSAO' | 'ACALMAR' | 'CONVERSAR' | 'PROTEGER' | 'CONFIAR';
+  | 'SIMPLES' | 'TUDO_OU_NADA' | 'SURPRESA' | 'FECHAR' | 'PRESSAO' | 'ACALMAR' | 'CONVERSAR' | 'PROTEGER' | 'CONFIAR'
+  | 'LARGAR' | 'INSISTIR';
 /** O jogo pede uma decisão ao técnico entre dois rounds. */
 export interface CoachDecision {
   kind: CoachDecisionKind;
@@ -533,8 +563,10 @@ export interface RoundFacts {
   /** Mortes do usuário, e quantas foram vingadas. */
   fallen: number;
   avenged: number;
-  /** Lado de pistola na mão contra compra cheia. */
+  /** Lado que entrou de arma barata contra compra cheia, na eco ou no force. */
   eco?: Side;
+  /** A jogada que o time chamou. */
+  play?: string;
 }
 
 /** Situações em que uma partida se decide. SITE_A e SITE_B: defesa daquele bomb antes do plant. */
@@ -542,14 +574,68 @@ export type MatchTopic = 'RETAKE' | 'POSTPLANT' | 'EXECUTE' | 'SITE_A' | 'SITE_B
 export interface TopicTally { won: number; total: number }
 export type TopicTallies = Partial<Record<MatchTopic, TopicTally>>;
 
-/** De onde veio um preparo: a leitura do rival, um costume dele, o livro, a prancheta, o treino, o estilo, o banco ou uma dupla. RIVAL: o que eles treinaram. */
-export type PrepSource = 'STUDY' | 'HABIT' | 'BOOK' | 'BOARD' | 'TRAINING' | 'STYLE' | 'BENCH' | 'DUO' | 'PEOPLE' | 'RIVAL';
+/**
+ * De onde veio um preparo: a leitura do rival, um costume dele, o livro, a prancheta, o treino, o estilo, o banco ou uma
+ * dupla. RIVAL: o que eles treinaram. PLAN: o plano para ganhar de quem é favorito.
+ */
+export type PrepSource = 'STUDY' | 'HABIT' | 'BOOK' | 'BOARD' | 'TRAINING' | 'STYLE' | 'BENCH' | 'DUO' | 'PEOPLE' | 'RIVAL' | 'PLAN';
 /**
  * Quando ele vale. FORCE: o rival forçou a compra. AWP: a AWP deles está viva. PAUSE: round jogado logo depois de uma
  * pausa. FAKE e SPLIT: a jogada saiu. DEFEND: de CT, eles entrando. HIT_A e HIT_B: nossa entrada naquele bomb. TRADED:
- * a gente acabou de abater, e eles vêm vingar. Os assuntos de MatchTopic valem enquanto a situação acontece.
+ * a gente acabou de abater, e eles vêm vingar. PLAY: o round em que o time chama a jogada da ficha. STAR: contra o jogador
+ * deles que o plano marca. LAST: o último round de cada metade. POINT: um dos lados a um round do mapa. MOVE: os rounds em
+ * que o time joga o que o plano combinou. Os assuntos de MatchTopic valem enquanto a situação acontece.
  */
-export type PrepWhen = 'ALWAYS' | Side | 'PISTOL' | 'FORCE' | 'AWP' | 'PAUSE' | 'FAKE' | 'SPLIT' | 'DEFEND' | 'HIT_A' | 'HIT_B' | 'TRADED' | MatchTopic;
+export type PrepWhen =
+  | 'ALWAYS' | 'PLAY' | Side | 'PISTOL' | 'FORCE' | 'AWP' | 'PAUSE' | 'FAKE' | 'SPLIT' | 'DEFEND' | 'HIT_A' | 'HIT_B' | 'TRADED' | 'STAR' | 'LAST' | 'POINT' | 'MOVE' | MatchTopic;
+
+/**
+ * Os caminhos para ganhar de quem é favorito. CHAOS: tirar o jogo do controle. STAR: marcar o craque deles. HOME: levar
+ * para o mapa ensaiado. VICE: punir um costume deles. HIDDEN: a jogada que eles nunca viram.
+ */
+export type UpsetPath = 'CHAOS' | 'STAR' | 'HOME' | 'VICE' | 'HIDDEN';
+/**
+ * O que o time combina para um round por causa do plano. SET é a jogada ensaiada no mapa: a do livro, quando ele sorteou uma.
+ * De TR: RUSH corre, SLOW entra no fim do relógio. De CT: STACK aposta num bomb, PUSH avança cedo. HIDDEN é a jogada
+ * guardada, dos dois lados.
+ */
+export interface PlanMove { kind: 'RUSH' | 'SLOW' | 'SET' | 'STACK' | 'PUSH' | 'HIDDEN'; site?: 'A' | 'B' }
+/** O plano que o técnico levou para esta partida. */
+export interface LivePlan {
+  path: UpsetPath;
+  /** STAR: quem é marcado, quem marca e o rating que ele costuma fazer. */
+  starId?: string;
+  markerId?: string;
+  usual?: number;
+  /** CHAOS: a aposta pegou neste mapa, e quanto ela vale por round quando pega. A tela só conta depois que o jogo mostra. */
+  hit?: boolean;
+  gain?: number;
+  /** Round em que o time entendeu no que o plano deu. */
+  told?: number;
+  /** Round em que o técnico trocou de ideia: dali em diante o plano não vale. */
+  dropped?: number;
+  /** O combinado deste round. null: ele é jogado como sempre. */
+  move?: PlanMove | null;
+  /** Os combinados que o IGL já anunciou. */
+  shown?: PlanMove['kind'][];
+  /** Dias de treino que ensaiaram o plano, de quantos ele pedia. */
+  rehearsed?: { done: number; of: number };
+}
+/** A chance antes do primeiro round, em %, e a que seria sem o plano. */
+export interface MatchOdds { chance: number; without: number }
+/** O que o placar fez com o favorito: SHAKEN sentiu, PAUSE parou o jogo, FIGHT brigou, CALM se achou de novo. */
+export interface NerveEvent {
+  round: number;
+  kind: 'SHAKEN' | 'PAUSE' | 'FIGHT' | 'CALM';
+  /** FIGHT: os dois que discutiram. */
+  ids?: string[];
+}
+/** A cabeça de quem entrou favorito. */
+export interface Nerves {
+  /** Pressão: 100 é o time em pedaços; negativo, o placar é deles e eles jogam soltos. */
+  level: number;
+  log: NerveEvent[];
+}
 /** Uma coisa que o jogador fez antes da partida, com o momento em que ela aparece em campo. */
 export interface PrepCard {
   id: string;
@@ -565,6 +651,12 @@ export interface PrepCard {
   share?: number;
   /** Vantagem por duelo já medida, no lugar da conta do pp. 0 = o efeito é contado em outra parte da partida. */
   logit?: number;
+  /** A jogada do livro de que a ficha fala, com `when` PLAY. */
+  play?: string;
+  /** Quanto do pp a engine já entrega em campo, com o tempo certo e as granadas. O resto entra no duelo. */
+  field?: number;
+  /** Quanto do pp é a repetição, na média das vezes em que a jogada sai. No round vale a conta daquela vez. */
+  repeat?: number;
   /** Ninguém estudou: a tela só mostra depois que aconteceu em campo. */
   secret?: true;
   /** Rounds em que valeu e quantos deles foram ganhos. A partida preenche. */
@@ -695,6 +787,12 @@ export interface LiveMatchState {
   prep?: PrepCard[];
   /** Fichas que já valeram neste round. */
   prepSeen?: string[];
+  /** O plano para ganhar do favorito, quando o técnico escolheu um. */
+  plan?: LivePlan;
+  /** Só existe quando o rival entrou favorito. */
+  nerves?: Nerves;
+  /** Neste mapa. Ausente fora da carreira. */
+  odds?: MatchOdds;
   /** Costumes do rival neste mapa. `known`: o estudo mostrou, e a tela pode avisar. */
   rivalHabits?: { kind: RivalHabit; known: boolean }[];
   /**
@@ -702,6 +800,8 @@ export interface LiveMatchState {
    * que os outros times, com que frequência força depois de perder o pistol e corre junto na eco.
    */
   rivalLean?: { attackA: number; light: 'A' | 'M' | 'B'; force: number; rush: number };
+  /** A jogada que o time do usuário chamou neste round. Nula no pistol, na eco e com plano escolhido na pausa. */
+  play?: PlayCall | null;
   /** O que cada lado comprou neste round. */
   roundBuy?: Record<Side, TeamBuy>;
   /** Forma da jogada do TR neste round, quando ela saiu das demos. */

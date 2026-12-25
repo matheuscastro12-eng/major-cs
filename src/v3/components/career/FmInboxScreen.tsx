@@ -8,12 +8,14 @@ import { weekArticles } from "../../engine/hltv/hltvEngine";
 import { Icon } from "../CsIcons";
 import { useArrivals } from "../motion/useArrivals";
 import Portrait, { Logo } from "../PlayerJerseyPortrait";
+import { headlineOf } from "../portal/tale";
+import { newsWhen } from "../portal/text";
 import type { PortalWorld } from "../portal/worlds";
 import { Effects } from "./Effects";
 import { DeskNames } from "./Desk";
 import { StopLine } from "./FmDecisionFocus";
 import FmSaleDecision, { SaleTerms } from "./FmSaleDecision";
-import { fmHref, PHONE } from "./fmRoutes";
+import { fmHref, PHONE, REST } from "./fmRoutes";
 import { choiceLabel, dayShort, deskLine, effectRows, mailSubject, namesOf, nickOf, outcomeText, signed, stopDetail } from "./fmText";
 import { mapName, moneyK } from "./fmWeek";
 import { isSale, mailPending } from "./overview";
@@ -34,11 +36,11 @@ const CATEGORY: Record<InboxMessage["from"], { label: string; icon: string }> =
   };
 const LINKS: Record<InboxLink, { href: string; label: string }> = {
   FINANCAS: { href: "#carreira/diretoria", label: tk("inbox.verFinancas") },
-  TATICA: { href: "#carreira/tatica", label: tk("inbox.prepararNaPrancheta") },
+  TATICA: { href: "#carreira/tatica", label: tk("inbox.prepararNaTatica") },
   DEMO: { href: "#carreira/sala", label: tk("inbox.abrirSalaDeDemo") },
   CALENDARIO: { href: "#carreira/calendario", label: tk("inbox.verCalendario") },
   ELENCO: { href: "#carreira/elenco", label: tk("inbox.verElenco") },
-  AGENDA: { href: "#carreira/staff", label: tk("career.comissaoEAgenda") },
+  AGENDA: { href: fmHref("staff", REST), label: tk("tactics.treinoDaSemana") },
   MERCADO: { href: "#carreira/mercado", label: tk("inbox.verMercado") },
   HLTV: { href: "#carreira/hltv/noticias", label: tk("inbox.abrirHltv") },
 };
@@ -212,8 +214,8 @@ export default function FmInboxScreen({
               </select>
             </div>
             {!s.inbox.length ? (
-              <p className="fm-empty">{t("inbox.nenhumRecadoNestaSemana")}{" "}<a href="#carreira/calendario">{t("career.verAgenda")}</a> ·{" "}
-                <a href="#carreira/tatica">{t("inbox.preparacao")}</a>
+              <p className="fm-empty">{t("inbox.nenhumRecadoNestaSemana")}{" "}<a href="#carreira/calendario">{t("inbox.verCalendario")}</a> ·{" "}
+                <a href="#carreira/tatica">{t("inbox.prepararNaTatica")}</a>
               </p>
             ) : !visible.length ? (
               <p className="fm-empty">{t("inbox.nadaNesteFiltro")}{" "}<button onClick={() => (setFilter("ALL"), setCategory(""))}>{t("inbox.verTodas")}</button>
@@ -486,10 +488,10 @@ function Wire({ s, world }: { s: F.FmCareerState; world: PortalWorld }) {
       </summary>
       <div className="fm-wire-body">
         <div>
-          {weekArticles(world.hltv.articles, world.absWeek).slice(0, 4).map((a) => (
+          {[...weekArticles(world.hltv.articles, world.absWeek)].sort((x, y) => y.weight - x.weight).slice(0, 4).map((a) => (
             <article key={a.id}>
-              <small>{t("inbox.hltvSemana", { week: a.week })}</small>
-              <b><a href={fmHref("hltv", "noticia", a.id)}>{td(a.headline)}</a></b>
+              <small>{a.date ? newsWhen(a, world.absWeek) : t("inbox.hltvSemana", { week: a.week })}</small>
+              <b><a href={fmHref("hltv", "noticia", a.id)}>{headlineOf(a)}</a></b>
             </article>
           ))}
         </div>

@@ -1,8 +1,14 @@
 {
  "rosters": {"Walczaki": 251, "Villainous": 310, "6yuBoJlbl": 167, "Butterfly": 95},
  "swaps": [
-  {"club": "Johnny Speeds", "out": "dex", "in": "Rack", "source": "https://ensigame.com/teams/cs-2/johnny-speeds-johnny-speeds"}
+  {"club": "Johnny Speeds", "out": "dex", "in": "Rack", "source": "https://ensigame.com/teams/cs-2/johnny-speeds-johnny-speeds"},
+  {"club": "GenOne", "out": "Keoz", "in": "Ex3rcice", "source": "https://www.hltv.org/news/46310/genone-overhaul-roster-with-ex3rcice-chucky-and-jackz-as-new-coach"},
+  {"club": "GenOne", "out": "SIXER", "in": "Chucky", "source": "https://www.hltv.org/news/46310/genone-overhaul-roster-with-ex3rcice-chucky-and-jackz-as-new-coach"}
  ],
+ "coaches": {
+  "GenOne": {"nick": "JACKZ", "source": "https://www.hltv.org/news/46310/genone-overhaul-roster-with-ex3rcice-chucky-and-jackz-as-new-coach"},
+  "Alliance": {"nick": null, "source": "https://www.hltv.org/news/46270/rostermania-tracker-winter-2026"}
+ },
  "minors": {"MaiL09": ["lindqv", "SE"], "bexyz": ["tulga9", "MN"], "Cliqq": ["saarto", "FI"], "n0rths": ["dibrova", "UA"], "SquEzxc": ["pinsky", "BY"]},
  "players": [
   {"club": "Acend", "nick": "AwaykeN", "country": "BG", "born": 2003, "name": "Slaven Lyubenov", "source": "https://ensigame.com/teams/cs-2/acend-acend-2"},
@@ -57,7 +63,7 @@
   {"club": "Illyrians", "nick": "Lewis", "country": "XK", "name": "Diart Zhushi", "source": "https://ensigame.com/teams/cs-2/illyrians-ilrs"},
   {"club": "Illyrians", "nick": "rosoneriii", "country": "XK", "name": "Gentrit Hetemi", "source": "https://ensigame.com/teams/cs-2/illyrians-ilrs"},
   {"club": "33", "nick": "shg", "country": "RU", "born": 2001, "name": "Artem Shaginyan", "source": "https://www.cybersport.ru/players/cs2/shg"},
-  {"club": "GenOne", "nick": "SIXER", "country": "FR", "born": 1991, "name": "Christophe Xia", "source": "https://ensigame.com/players/cs-2/christophe-sixer-xia"},
+  {"club": "GenOne", "nick": "Chucky", "country": "BE", "born": 2002, "name": "Jordan Molnar", "source": "https://www.hltv.org/news/46310/genone-overhaul-roster-with-ex3rcice-chucky-and-jackz-as-new-coach", "other": true},
   {"club": "Balkan Outlaws", "nick": "bitu", "country": "RO", "name": "Amariei Gabriel", "source": "https://www.cybersport.ru/players/cs2/bitu"},
   {"club": "Kappa Bar", "nick": "Ariant0", "country": "SE", "born": 2002, "name": "Jimmy Husseini", "source": "https://profilerr.net/persons/Ariant0/"},
   {"club": "regain", "nick": "z0mb1e", "country": "US", "born": 2004, "name": "Noah Velez", "source": "https://profilerr.net/persons/z0mb1e/"},

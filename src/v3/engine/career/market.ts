@@ -8,6 +8,7 @@ import {
 } from './shared.ts';
 import { askShift, shiftStarterBonds } from './story/effects.ts';
 import { getDepth, withDepth } from './depth/state.ts';
+import { REACH, shelfOf } from './depth/shelf.ts';
 import { deskLock, needsCover, talkLock } from './depth/window.ts';
 import { CLOSING_DAY } from './diary.ts';
 import { rereadDemo } from './demo.ts';
@@ -134,7 +135,7 @@ export function transferBlocker(state: FmCareerState, seller: RealClub, player: 
   if (state.boardroom.ultimatum) return FROZEN_MESSAGE;
   if (player.loan) return LOANED_MESSAGE;
   if (rosterFull) return `Elenco cheio: o limite é de ${MAX_ROSTER} jogadores.`;
-  if (player.overall >= 80 && rungOf(getUserClub(state).vrsRank) - rungOf(seller.vrsRank) > 20) return `${player.nick} só sai para um clube mais perto do topo do VRS.`;
+  if (player.overall >= 80 && rungOf(getUserClub(state).vrsRank) - rungOf(seller.vrsRank) > (shelfOf(state, player) ? REACH.shelf : REACH.normal)) return `${player.nick} só sai para um clube mais perto do topo do VRS.`;
   return null;
 }
 

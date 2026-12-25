@@ -2,13 +2,13 @@ import { formatNumber, td, tk, useI18n } from "../../i18n";
 import { useState } from "react";
 import * as U from "../../engine/ut/utEngine";
 import { pct, photoFirst, type Run } from "./adapters";
+import Foil from "./Foil";
 import {
   Countdown,
   Odds,
   Phrase,
   SquadStrip,
   Tag,
-  TemplateCard,
   ViewTabs,
 } from "./UtParts";
 
@@ -69,7 +69,7 @@ function PackCard({
       {featured ? (
         <div className="cards utv2-showcase" tabIndex={0}>
           {stars.map((c) => (
-            <TemplateCard key={c.templateId} t={c} />
+            <Foil key={c.templateId} c={c} />
           ))}
         </div>
       ) : (
@@ -142,7 +142,7 @@ export default function PacksPanel({ s, run }: { s: U.UtState; run: Run }) {
             <p>{td(U.TOTW_PACK.description)}</p>
             <div className="cards utv2-showcase">
               {U.totwTemplates(now).map((c) => (
-                <TemplateCard key={c.templateId} t={c} />
+                <Foil key={c.templateId} c={c} />
               ))}
             </div>
             <details>
@@ -190,7 +190,7 @@ export default function PacksPanel({ s, run }: { s: U.UtState; run: Run }) {
               {photoFirst(U.packHighlights(deal.pack, 12))
                 .slice(0, 5)
                 .map((c) => (
-                  <TemplateCard key={c.templateId} t={c} />
+                  <Foil key={c.templateId} c={c} />
                 ))}
             </div>
             <PackOdds pack={deal.pack} />
