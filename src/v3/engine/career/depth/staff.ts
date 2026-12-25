@@ -527,11 +527,10 @@ export function runHomeDay(state: FmCareerState): FmCareerState {
 export const homeCarry = (state: FmCareerState): TrainingBlock | undefined =>
   state.plans?.find((x) => x.work && absWeek(x) === absWeek(state) - 1)?.work;
 
-/** O que o sábado em casa mudaria com o time de hoje: as medidas do bloco e a química. */
-export function homeWork(state: FmCareerState): { block: TrainingBlock; gains: BlockGain[]; chemistry: number } {
+/** O sábado em casa de mentira, com o time de hoje: o bloco, e o save como ele chegaria ao jogo da semana seguinte. */
+export function homeAhead(state: FmCareerState): { block: TrainingBlock; after: FmCareerState } {
   const block = homeBlock(state);
-  const after = runBlock(state, block, MATCH_DAY);
-  return { block, gains: blockGains(state, after).filter((g) => g.of !== 'SKILL'), chemistry: after.chemistry - state.chemistry };
+  return { block, after: { ...runBlock(state, block, MATCH_DAY), plans: [{ season: state.season, week: state.week - 1, tournamentId: null, work: block }] } };
 }
 
 /** Mapas em que a agenda mexe, para a tela. */

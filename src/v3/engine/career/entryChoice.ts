@@ -149,6 +149,16 @@ export function entryResult(state: FmCareerState, week: number = state.week): En
 
 // ─── A fala da comissão ──────────────────────────────────────────────────────
 
+/** Sem chance real de taça em evento nenhum, a pergunta é para que jogar. */
+const LONG_SHOT = 0.2;
+/** Onde a semana rende mais para quem não vai levantar taça: o evento que mais soma pontos na média, ou ficar em casa quando todos tiram. null com taça ao alcance. */
+export function bestUse(reads: readonly (EventForecast | null)[]): number | null {
+  const events = reads.flatMap((read, i) => (read ? [{ i, read }] : []));
+  if (events.some(({ read }) => read.title >= LONG_SHOT)) return null;
+  const best = events.reduce((a, b) => (b.read.mean.points > a.read.mean.points ? b : a));
+  return Math.round(best.read.mean.points) > 0 ? best.i : reads.indexOf(null);
+}
+
 /** ABOVE e BELOW: evento muito acima ou muito abaixo do nosso nível. TIRED e FRESH: ficar em casa com o time gasto ou inteiro. */
 export interface EntryAdvice {
   code: 'ABOVE' | 'BELOW' | 'TIRED' | 'FRESH';
@@ -166,8 +176,14 @@ export function entryAdvice(state: FmCareerState, option: EntryOption, read: Eve
   const code = !option.event ? (mean(starters.map((p) => p.fatigue)) >= WORN ? 'TIRED' : 'FRESH')
     : read && read.early >= FAR_ABOVE && read.title < 0.05 ? 'ABOVE' : read && read.title >= FAR_BELOW ? 'BELOW' : null;
   if (!code) return null;
+  return { code, ...entryVoice(state) };
+}
+
+/** Quem opina sobre a inscrição: o assistente tático ou, com a vaga aberta, o capitão. */
+export function entryVoice(state: FmCareerState): { name: string; playerId?: string } {
   const assistant = state.staff.find((m) => m.role === 'ASSISTENTE_TATICO');
-  if (assistant) return { code, name: assistant.name };
+  if (assistant) return { name: assistant.name };
+  const starters = startersOf(getUserClub(state));
   const captain = starters.find((p) => p.role === 'IGL') ?? starters[0];
-  return { code, name: captain.nick, playerId: captain.id };
+  return { name: captain.nick, playerId: captain.id };
 }

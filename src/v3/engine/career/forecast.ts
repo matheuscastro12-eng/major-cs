@@ -1,18 +1,26 @@
 // O que um campeonato promete a quem ainda não se inscreveu: quem deve estar lá, até onde o clube vai e o que isso rende.
 // A chave é jogada muitas vezes: nos jogos do clube vale a conta da partida, nos outros a do ranking. Nada aqui muda o save.
 import type { RealClub } from '../../data/realTeams.ts';
-import { getCalendarWeek } from '../../data/tournaments.ts';
+import { getCalendarWeek, SEASON_WEEKS } from '../../data/tournaments.ts';
 import type { Tournament } from '../../data/tournaments.ts';
 import { makeRng } from '../../../engine/rng.ts';
 import { hashSeed } from '../career.ts';
-import { clubPrizeK } from './balance.ts';
+import { clubPrizeK, likelyEvent } from './balance.ts';
 import { seriesChance } from './chance.ts';
 import { competitionIdOf, draftEdition } from './competition.ts';
+import { homeAhead } from './depth/staff.ts';
+import type { TrainingBlock } from './depth/types.ts';
 import { firstExit, FORMATS, outcomeOf, pendingNode, placeOf, playOut, settleNode, winsNeeded } from './formats.ts';
 import type { StageKind } from './formats.ts';
-import { raceChance, seriesFatigue, seriesPoints } from './shared.ts';
+import { absWeek, getUserClub, mean, raceChance, seriesFatigue, seriesPoints, startersOf } from './shared.ts';
 import type { FmBestOf, FmCareerState, FmCompetition } from './types.ts';
 import { weekPlayed } from './weekWorth.ts';
+
+/** Onde termina a campanha mais curta: no jogo de estreia, nos grupos ou na suíça. */
+export type EarlyExit = 'DEBUT' | 'GROUPS' | 'SWISS';
+const EXIT: Record<StageKind, EarlyExit> = { KNOCKOUT: 'DEBUT', SIX: 'DEBUT', SWISS: 'SWISS', DOUBLE16: 'GROUPS', DOUBLE8: 'GROUPS', GSL: 'GROUPS' };
+/** O que uma série vale no ranking para quem a joga. */
+export interface SeriesStakes { win: number; loss: number }
 
 /** Um rival inscrito e a chance de ganhar um mapa dele, de 0 a 1. */
 export interface EntrantOdds { clubId: string; chance: number }
@@ -24,11 +32,14 @@ export interface EventForecast {
   /** Chance de levantar a taça e de cair na primeira fase, de 0 a 1. */
   title: number;
   early: number;
+  exit: EarlyExit;
   /** A campanha do meio: em metade das vezes o clube chega pelo menos até aqui. */
   likely: { place: [number, number]; prizeK: number };
   titlePrizeK: number;
   /** Médias da campanha inteira. O cansaço é o de cada titular. */
-  mean: { prizeK: number; points: number; fatigue: number };
+  mean: { prizeK: number; points: number; fatigue: number; wins: number };
+  /** Uma vitória e uma derrota no ranking, na média dos inscritos. */
+  series: SeriesStakes;
   /** Pontos de ranking, em média, com a taça e caindo na primeira fase. */
   titlePoints: number;
   earlyPoints: number;
@@ -47,10 +58,11 @@ function readingOf(state: FmCareerState): Reading {
   return reading;
 }
 
+const ONE_MAP = { bestOf: 1, user: 0, opponent: 0 } as const;
 /** A chance de um mapa contra um clube, sem saber qual é o mapa. */
 function mapChance({ ready, chances }: Reading, rival: RealClub): number {
   let chance = chances.get(rival.id);
-  if (chance === undefined) chances.set(rival.id, (chance = seriesChance(ready, rival, { bestOf: 1, user: 0, opponent: 0 })));
+  if (chance === undefined) chances.set(rival.id, (chance = seriesChance(ready, rival, ONE_MAP)));
   return chance;
 }
 
@@ -60,7 +72,7 @@ function seriesLoad(event: Tournament, bestOf: FmBestOf, chance: number, won = 0
   return chance * seriesLoad(event, bestOf, chance, won + 1, lost) + (1 - chance) * seriesLoad(event, bestOf, chance, won, lost + 1);
 }
 
-interface Campaign { weight: number; place: [number, number]; points: number; fatigue: number }
+interface Campaign { weight: number; place: [number, number]; points: number; fatigue: number; wins: number }
 
 /** As campanhas possíveis de uma edição ainda sem jogos, cada uma com o seu peso. */
 function campaigns(edition: FmCompetition, event: Tournament, me: string, chanceOf: (clubId: string) => number): Campaign[] {
@@ -72,7 +84,7 @@ function campaigns(edition: FmCompetition, event: Tournament, me: string, chance
     // Sementes próprias: a previsão nunca repete o sorteio que o save vai usar.
     const salt = `previsao-${run}`;
     const rng = makeRng(hashSeed(`${salt}-${edition.id}-${me}`));
-    const walk = (now: FmCompetition, weight: number, won: number, tired: number): void => {
+    const walk = (now: FmCompetition, weight: number, gainedSoFar: number, tired: number, wins: number): void => {
       const node = pendingNode(now, me)!;
       const rival = node.slots.find((id) => id !== me)!;
       const bestOf = node.bestOf ?? 1;
@@ -81,18 +93,33 @@ function campaigns(edition: FmCompetition, event: Tournament, me: string, chance
       const fatigue = tired + seriesLoad(event, bestOf, chance);
       const go = (win: boolean, share: number) => {
         const settled = settleNode(now, node.id, { winnerId: win ? me : rival, origin: 'SUMMARY' });
-        const gained = won + seriesPoints(event, points.get(me)! - points.get(rival)!, win);
+        const gained = gainedSoFar + seriesPoints(event, points.get(me)! - points.get(rival)!, win);
         const { kind } = outcomeOf(now, node, me, win);
-        if (kind === 'OUT' || kind === 'TITLE') out.push({ weight: share, place: placeOf(settled, me)!, points: gained, fatigue });
-        else walk(playOut(settled, me, 1, salt), share, gained, fatigue);
+        if (kind === 'OUT' || kind === 'TITLE') out.push({ weight: share, place: placeOf(settled, me)!, points: gained, fatigue, wins: wins + Number(win) });
+        else walk(playOut(settled, me, 1, salt), share, gained, fatigue, wins + Number(win));
       };
       if (DRAWN.has(stages[node.stage ?? 0].kind)) return go(rng() < series, weight);
       go(true, weight * series);
       go(false, weight * (1 - series));
     };
-    walk(playOut(edition, me, 1, salt), 1 / runs, 0, 0);
+    walk(playOut(edition, me, 1, salt), 1 / runs, 0, 0, 0);
   }
   return out;
+}
+
+/** A chave de um evento que ainda não abriu, com o ranking de hoje. */
+function draftOf(state: FmCareerState, event: Tournament, at: { season: number; week: number }): FmCompetition {
+  // A semana de mentira passa pelo mesmo sorteio de inscritos do motor, antes de abrir qualquer evento dela.
+  const opened = new Set(getCalendarWeek(at.week).tournaments.filter((t) => !t.opensAt).map((t) => competitionIdOf(at.season, t)));
+  return draftEdition({
+    ...state, ...at, entry: null, plans: [{ ...at, tournamentId: event.id }], competitions: state.competitions?.filter((c) => !opened.has(c.id)),
+  }, event);
+}
+function stakesIn({ field }: FmCompetition, event: Tournament, me: string): SeriesStakes {
+  const { points } = field.find((f) => f.clubId === me)!;
+  const rivals = field.filter((f) => f.clubId !== me);
+  const at = (won: boolean) => Math.round(mean(rivals.map((r) => seriesPoints(event, points - r.points, won))));
+  return { win: at(true), loss: at(false) };
 }
 
 /** A previsão de um evento numa semana, com o ranking e o time de hoje. */
@@ -102,30 +129,56 @@ export function forecastEvent(state: FmCareerState, event: Tournament, at: { sea
   const known = reading.events.get(key);
   if (known) return known;
   const me = state.userClubId;
-  // A semana de mentira passa pelo mesmo sorteio de inscritos do motor, antes de abrir qualquer evento dela.
-  const opened = new Set(getCalendarWeek(at.week).tournaments.filter((t) => !t.opensAt).map((t) => competitionIdOf(at.season, t)));
-  const there: FmCareerState = {
-    ...state, ...at, entry: null, plans: [{ ...at, tournamentId: event.id }], competitions: state.competitions?.filter((c) => !opened.has(c.id)),
-  };
-  const edition = draftEdition(there, event);
+  const edition = draftOf(state, event, at);
   const clubs = new Map(state.clubs.map((c) => [c.id, c]));
   const chanceOf = (clubId: string) => mapChance(reading, clubs.get(clubId)!);
   const list = campaigns(edition, event, me, chanceOf);
   const share = (of: Campaign[]) => of.reduce((sum, c) => sum + c.weight, 0);
   const average = (of: Campaign[], value: (c: Campaign) => number) => (of.length ? of.reduce((sum, c) => sum + c.weight * value(c), 0) / share(of) : 0);
-  const [worst] = firstExit(edition, me);
+  const { kind, place: [worst] } = firstExit(edition, me);
   const champion = list.filter((c) => c.place[1] === 1), early = list.filter((c) => c.place[0] === worst);
   const ranked = [...list].sort((a, b) => a.place[0] - b.place[0]);
   let reached = 0;
   const { place } = ranked.find((c) => (reached += c.weight) >= 0.5) ?? ranked.at(-1)!;
   const forecast: EventForecast = {
-    event, title: share(champion), early: share(early), likely: { place, prizeK: clubPrizeK(event, place) }, titlePrizeK: clubPrizeK(event, [1, 1]),
+    event, title: share(champion), early: share(early), exit: EXIT[kind], series: stakesIn(edition, event, me), likely: { place, prizeK: clubPrizeK(event, place) }, titlePrizeK: clubPrizeK(event, [1, 1]),
     rivals: edition.field.filter((f) => f.clubId !== me).map(({ clubId }) => ({ clubId, chance: chanceOf(clubId) })).sort((a, b) => a.chance - b.chance),
-    mean: { prizeK: average(list, (c) => clubPrizeK(event, c.place)), points: average(list, (c) => c.points), fatigue: average(list, (c) => c.fatigue) },
+    mean: {
+      prizeK: average(list, (c) => clubPrizeK(event, c.place)), points: average(list, (c) => c.points), fatigue: average(list, (c) => c.fatigue), wins: average(list, (c) => c.wins),
+    },
     titlePoints: average(champion, (c) => c.points), earlyPoints: average(early, (c) => c.points),
   };
   reading.events.set(key, forecast);
   return forecast;
+}
+
+/** O que ficar em casa muda com o time de hoje. */
+export interface HomeForecast {
+  block: TrainingBlock;
+  /** O que ele soma à chance de um mapa no jogo da semana seguinte, de 0 a 1, contra o rival do meio do evento trocado. */
+  lift: number;
+  chemistry: number;
+  /** Cansaço médio dos titulares. */
+  fatigue: number;
+}
+export function forecastHome(state: FmCareerState, { rivals }: Pick<EventForecast, 'rivals'>): HomeForecast {
+  const reading = readingOf(state);
+  const { block, after } = homeAhead(reading.ready);
+  const club = state.clubs.find((c) => c.id === rivals[Math.floor(rivals.length / 2)].clubId)!;
+  const tired = (s: FmCareerState) => mean(startersOf(getUserClub(s)).map((p) => p.fatigue));
+  return {
+    block, lift: seriesChance(after, club, ONE_MAP) - mapChance(reading, club), chemistry: after.chemistry - reading.ready.chemistry, fatigue: tired(after) - tired(reading.ready),
+  };
+}
+
+/** Quanto vale uma vitória hoje: a do evento desta semana ou, com ela jogada, a do próximo em que o clube entra. null sem evento à vista. */
+export function nextStakes(state: FmCareerState): SeriesStakes | null {
+  const from = state.week + Number(state.lastMatchAbsWeek === absWeek(state));
+  for (let week = from; week <= Math.min(SEASON_WEEKS, from + 4); week++) {
+    const event = likelyEvent(state, week);
+    if (event && event.kind !== 'MAJOR' && !event.opensAt) return stakesIn(draftOf(state, event, { season: state.season, week }), event, state.userClubId);
+  }
+  return null;
 }
 
 /** A inscrição de uma semana não muda a previsão de nenhum evento: o save novo herda as contas já feitas. */

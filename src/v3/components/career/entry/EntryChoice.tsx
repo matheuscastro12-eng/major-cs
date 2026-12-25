@@ -7,17 +7,21 @@ import Portrait, { Logo } from "../../PlayerJerseyPortrait";
 import { fmHref } from "../fmRoutes";
 import { clubOf, placeText, signed } from "../fmText";
 import { cash, when } from "../spotText";
-import { adviceText, signedCash } from "./entryText";
+import { adviceText, homeText, signedCash } from "./entryText";
 import "./entry.css";
 
 type Props = { s: F.FmCareerState; set: (n: F.FmCareerState) => void; entry: F.WeekEntry };
+interface Reads { events: (F.EventForecast | null)[]; usual: F.EventForecast; home: F.HomeForecast; best: number | null }
 
 export default function EntryChoice({ s, set, entry }: Props) {
   const { t } = useI18n(),
     { season, week, options, pending } = entry,
     [touched, touch] = useState(0),
-    reads = useMemo(() => options.map((o) => (o.event ? F.forecastEvent(s, o.event, { season, week }) : null)), [s, options, season, week]),
-    usual = reads[0]!;
+    reads = useMemo((): Reads => {
+      const events = options.map((o) => (o.event ? F.forecastEvent(s, o.event, { season, week }) : null)),
+        usual = events[0]!;
+      return { events, usual, home: F.forecastHome(s, usual), best: F.bestUse(events) };
+    }, [s, options, season, week]);
   function choose(event: F.EntryOption["event"]) {
     const next = F.chooseEntry(s, week, event?.id ?? null);
     if (next === s) return;
@@ -40,22 +44,28 @@ export default function EntryChoice({ s, set, entry }: Props) {
           <span>{t("entry.col.fatigue")}</span>
         </li>
         {options.map((o, i) => (
-          <Option key={o.event?.id ?? "casa"} s={s} option={o} read={reads[i]} usual={usual} week={week} fresh={touched === week} onPick={() => choose(o.event)} />
+          <Option key={o.event?.id ?? "casa"} s={s} option={o} read={reads.events[i]} reads={reads} best={reads.best === i} week={week} fresh={touched === week} onPick={() => choose(o.event)} />
         ))}
       </ul>
     </div>
   );
 }
 
-function Option({ s, option, read, usual, week, fresh, onPick }: {
-  s: F.FmCareerState; option: F.EntryOption; read: F.EventForecast | null; usual: F.EventForecast; week: number; fresh: boolean; onPick: () => void;
+function Option({ s, option, read, reads: { usual, home }, best, week, fresh, onPick }: {
+  s: F.FmCareerState; option: F.EntryOption; read: F.EventForecast | null; reads: Reads; best: boolean; week: number; fresh: boolean; onPick: () => void;
 }) {
   const { t } = useI18n(),
     { event, chosen } = option,
     id = `en-${event?.id ?? "casa"}`,
-    advice = chosen ? F.entryAdvice(s, option, read) : null,
+    swapped = chosen && !option.usual,
+    // Uma fala por quadro: para que ele serve, ou o que a troca tem de fora do comum.
+    voice = best ? { ...F.entryVoice(s), text: t(event ? "entry.use.CLIMB" : "entry.use.HOME", { points: signed(Math.round(read?.mean.points ?? 0)) }) } : null,
+    advice = !voice && swapped ? F.entryAdvice(s, option, read) : null,
+    said = voice ?? (advice && { ...advice, text: adviceText(advice, week) }),
     venue = event && VENUE_THEMES[event.venue],
-    opens = event && F.qualifierPrize(s, event);
+    opens = event && F.qualifierPrize(s, event),
+    toll = event ? null : F.homeToll(s, week),
+    seat = swapped ? F.heldSpots(s).find((x) => x.spot.season === s.season && x.spot.week === week && x.event.id !== event?.id) : undefined;
   return (
     <li className="en-option" data-chosen={chosen || undefined} data-home={!event || undefined}>
       {!event && <span className="en-or">{t("entry.or")}</span>}
@@ -78,15 +88,17 @@ function Option({ s, option, read, usual, week, fresh, onPick }: {
             <div>
               <dt>{t("entry.col.early")}</dt>
               <dd>{formatPercent(read.early)}</dd>
+              <dd className="en-more">{t(`entry.exit.${read.exit}`)}</dd>
             </div>
             <div>
               <dt>{t("entry.col.likely")}</dt>
               <dd>{placeText(read.likely.place)} <small>{cash(read.likely.prizeK)}</small></dd>
-              <dd className="en-top">{t("entry.cup", { prize: cash(read.titlePrizeK) })}</dd>
+              {read.likely.place[1] > 1 && <dd className="en-more">{t("entry.cup", { prize: cash(read.titlePrizeK) })}</dd>}
             </div>
             <div>
               <dt>{t("entry.col.points")}</dt>
               <dd>{t("entry.range", { low: signed(Math.round(read.earlyPoints)), high: signed(Math.round(read.titlePoints)) })}</dd>
+              <dd className="en-more">{t("entry.series", { win: signed(read.series.win), loss: signed(read.series.loss) })}</dd>
             </div>
             <div>
               <dt>{t("entry.col.fatigue")}</dt>
@@ -97,22 +109,27 @@ function Option({ s, option, read, usual, week, fresh, onPick }: {
         </>
       ) : (
         <p className="en-door" id={`${id}-faz`}>
-          {t("entry.homeWork")}{" "}
+          {homeText(home)}{" "}
           {t("entry.homeMiss", { event: td(usual.event.name), prize: cash(usual.mean.prizeK), points: signed(Math.round(usual.mean.points)) })}
+          {!!toll?.loss && " " + t("entry.toll", { count: toll.count, weeks: F.HOME_HABIT.weeks, loss: toll.loss })}
         </p>
       )}
-      {chosen && !option.usual && (
-        <div className="en-answer" data-fresh={fresh || undefined} role="status">
-          <dl>
-            <dt>{t("entry.instead", { event: td(usual.event.name) })}</dt>
-            <Change label={t("entry.prize")} value={(read?.mean.prizeK ?? 0) - usual.mean.prizeK} text={signedCash} />
-            <Change label={t("entry.col.points")} value={Math.round(read?.mean.points ?? 0) - Math.round(usual.mean.points)} text={signed} />
-            <Change label={t("entry.col.fatigue")} value={Math.round(read?.mean.fatigue ?? 0) - Math.round(usual.mean.fatigue)} text={signed} worse />
-          </dl>
-          {advice && (
+      {(swapped || said) && (
+        <div className="en-answer" data-fresh={(swapped && fresh) || undefined} role={swapped ? "status" : undefined}>
+          {swapped && (
+            <dl>
+              <dt>{t("entry.instead", { event: td(usual.event.name) })}</dt>
+              <Change label={t("entry.prize")} value={(read?.mean.prizeK ?? 0) - usual.mean.prizeK} text={signedCash} />
+              <Change label={t("entry.col.points")} value={Math.round(read?.mean.points ?? 0) - Math.round(usual.mean.points)} text={signed} />
+              <Change label={t("entry.col.fatigue")} value={Math.round(read?.mean.fatigue ?? home.fatigue) - Math.round(usual.mean.fatigue)} text={signed} worse />
+              {!event && <Change label={t("entry.col.lift")} value={Math.round(home.lift * 100)} text={signed} />}
+            </dl>
+          )}
+          {seat && <p>{t("entry.seatLost", { event: td(seat.event.name), fee: cash(F.spotFeeK(seat.event)) })}</p>}
+          {said && (
             <p className="en-said">
-              {advice.playerId && <Portrait nick={advice.name} playerId={advice.playerId} displayClubId={s.userClubId} clubs={s.clubs} size="sm" />}
-              <span><b>{td(advice.name)}</b> {adviceText(advice, week)}</span>
+              {said.playerId && <Portrait nick={said.name} playerId={said.playerId} displayClubId={s.userClubId} clubs={s.clubs} size="sm" />}
+              <span><b>{td(said.name)}</b> {said.text}</span>
             </p>
           )}
         </div>

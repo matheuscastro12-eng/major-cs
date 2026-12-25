@@ -58,7 +58,7 @@
 .en-option dt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .en-option dd { margin: 0; color: var(--white); font: 700 24px/28px var(--display); font-variant-numeric: tabular-nums lining-nums; }
 .fm-shell .en-option dd small { color: var(--gray); font: 600 15px/20px var(--display); }
-.fm-shell .en-option dd.en-top { color: var(--gray); font: 400 13px/18px var(--sans); }
+.fm-shell .en-option dd.en-more { color: var(--gray); font: 400 13px/18px var(--sans); }
 /* Texto que atravessa as colunas não pode alargá-las: a conta da grade ignora a largura dele. */
 .en-door, .en-answer { contain: inline-size; }
 .en-door { grid-column: 2 / -1; margin: 6px 0 0; color: var(--white); font: 500 14px/20px var(--sans); }
@@ -70,6 +70,8 @@
 
 /* A resposta nasce no próprio quadro. */
 .en-answer { grid-column: 2 / -1; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.en-answer p:not(.en-said) { margin: 8px 0 0; color: var(--white); font: 400 14px/20px var(--sans); }
+.en-answer > :first-child { margin-top: 0 !important; }
 .en-answer dl { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 20px; margin: 0; }
 .fm-shell .en-answer dt { position: static; width: auto; height: auto; clip-path: none; color: var(--gray); font: 400 14px/20px var(--sans); white-space: normal; }
 .fm-shell .en-answer dd { color: var(--gray); font: 400 14px/20px var(--sans); }

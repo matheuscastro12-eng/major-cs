@@ -99,10 +99,10 @@ export {
 export type { BoardAdvance, BoardReport, FinanceReport } from './board.ts';
 export { campaignOf, CLUB_PRIZE_SHARE, clubPrizeK, cutLine, entryBar, isTitle, likelyEvent, nextDoor, seasonMajors, seasonTitles, weekCampaigns, weekMoney } from './balance.ts';
 export type { CutLine, EntryBar, FmCampaign } from './balance.ts';
-export { chooseEntry, entryAdvice, entryResult, HOME_HABIT, homeToll, weekEntry } from './entryChoice.ts';
+export { bestUse, chooseEntry, entryAdvice, entryResult, entryVoice, HOME_HABIT, homeToll, weekEntry } from './entryChoice.ts';
 export type { EntryAdvice, EntryOption, EntryResult, WeekEntry } from './entryChoice.ts';
-export { forecastEvent, seedAmong } from './forecast.ts';
-export type { EventForecast } from './forecast.ts';
+export { forecastEvent, forecastHome, nextStakes, seedAmong } from './forecast.ts';
+export type { EarlyExit, EventForecast, HomeForecast, SeriesStakes } from './forecast.ts';
 export { heldSpots, lostSpot, qualifierPrize, spotFeeK, weekQualifier } from './spots.ts';
 export type { HeldSpot, QualifierPrize } from './spots.ts';
 export {

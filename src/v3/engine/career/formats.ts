@@ -384,12 +384,13 @@ function exitBand(spec: FormatSpec, stage: number, round: FmRound): [number, num
   return [left + 1, left + size - advance];
 }
 
-/** Colocação de quem cai na primeira fase que disputa, ou no primeiro jogo quando o evento é só mata-mata. */
-export function firstExit(edition: FmCompetition, clubId: string): [number, number] {
+/** A fase em que o clube entra no evento, e a colocação de quem cai nela, ou no primeiro jogo quando ela é de mata-mata. */
+export function firstExit(edition: FmCompetition, clubId: string): { kind: StageKind; place: [number, number] } {
   const spec = specOf(edition)!;
   const seed = edition.field.findIndex((f) => f.clubId === clubId);
   const stage = spec.stages.findIndex((s) => s.direct && seed >= s.direct[0] && seed <= s.direct[1]);
-  return exitBand(spec, stage, KNOCKOUT_ROUND[spec.stages[stage].size]);
+  const { kind, size } = spec.stages[stage];
+  return { kind, place: exitBand(spec, stage, KNOCKOUT_ROUND[size]) };
 }
 
 /** Blocos de colocação do formato, da taça à lanterna. */
