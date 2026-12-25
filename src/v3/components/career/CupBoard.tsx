@@ -136,7 +136,7 @@ function Grid({ s, v, b, to }: View & { b: Board; to?: string }) {
         {b.rounds.map((r) => (
           <li key={r.round} data-now={r.now || undefined}>
             <h4 style={at(r)}>
-              {roundShort(r.round)} {!r.pools.length && <small>BO{r.bestOf}</small>}
+              <span>{roundShort(r.round)}</span> {!r.pools.length && <small>BO{r.bestOf}</small>}
             </h4>
             {r.cards.map((c) => <Match key={c.node.id} s={s} v={v} c={c} big={b.big} style={at(c, c.h)} />)}
             {r.pools.map((p) => {

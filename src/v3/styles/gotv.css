@@ -289,6 +289,8 @@
 /* Encosta no "Sair", que muda de largura em cada idioma. */
 .gotv .gotv-next { right: calc(max(var(--in), env(safe-area-inset-right)) + 80px); right: calc(anchor(--exit left) + 8px); padding-inline: 9px 12px; overflow: hidden; }
 .gotv :is(.gotv-exit, .gotv-next):hover:enabled { background: var(--raised); }
+/* Isolado: o texto fica sobre a faixa do tempo, e nunca sobre o painel do técnico aberto por cima. */
+.gotv .gotv-next { isolation: isolate; }
 .gotv .gotv-next > :not(i) { position: relative; z-index: 1; }
 .gotv .gotv-next > i { position: absolute; inset: 0; background: #f8faff; transform-origin: 0 50%; transition: transform 120ms linear; }
 .gotv .gotv-next[data-ended] { background: #b4c0d0; color: #0b1017; }

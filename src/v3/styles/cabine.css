@@ -7367,7 +7367,9 @@ header .venuePicker span {
 .gotv-rival[data-edge="bad"] b { color: #ff9a8d; }
 .gotv-note { color: var(--gray); font: 500 12px/17px var(--font-ui); }
 .gotv-choice, .gotv-calls { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
-.gotv-choice[data-three] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* Três palavras de tamanhos bem diferentes: cada botão tem a largura da sua, e o que não couber desce inteiro. */
+.gotv-choice[data-three] { display: flex; flex-wrap: wrap; }
+.gotv-choice[data-three] > button { flex: 1 0 auto; }
 .gotv .gotv-bar :is(.gotv-choice, .gotv-calls, .gotv-menu > div[data-coach]) > button {
   display: flex;
   align-items: center;
@@ -7391,7 +7393,8 @@ header .venuePicker span {
 @media (max-width: 700px) {
   .gotv-menu { position: static; }
 
-  .gotv .gotv-menu > div[data-coach] { width: auto; left: 0; }
+  /* A barra tem 220 px, e o painel precisa da tela: fica centrado nela, com a margem do resto do celular. */
+  .gotv .gotv-menu > div[data-coach] { right: auto; left: 50%; width: min(420px, 100vw - 16px); max-height: calc(100dvh - 164px); translate: -50%; }
   
 }
 
@@ -8593,13 +8596,19 @@ a:is(.cup-pair, .cup-card):hover { background: var(--raised); }
 .cup-bracket > svg path { fill: none; stroke: var(--control-edge); stroke-width: 1; }
 .cup-bracket > svg path[data-open] { stroke-dasharray: 3 4; }
 .cup-bracket > svg path[data-on] { stroke: var(--accent); stroke-width: 2; }
-.cup-head { position: absolute; overflow: hidden; font: 700 17px/22px var(--display); text-overflow: ellipsis; white-space: nowrap; }
-.cup-head small { color: var(--muted); font: 500 11px/14px var(--sans); }
+/* O nome da rodada vem primeiro: ele entra até 20 px no vão das colunas. O BO vai até 12, e o que não couber some na linha de baixo. */
+.cup-head { position: absolute; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 4px; width: calc(var(--col) + 20px); height: 22px; overflow: hidden; font: 700 17px/22px var(--display); white-space: nowrap; }
+.cup-head > span { overflow: hidden; min-width: 0; text-overflow: ellipsis; }
+.cup-head small { margin-inline-end: 8px; color: var(--muted); font: 500 11px/14px var(--sans); }
 .cup-card { display: grid; grid-template-rows: 1fr 1fr; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--text); }
 .cup-bracket .cup-card { position: absolute; }
 .cup-card > span { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 0 10px; }
 .cup-card > span + span { border-top: 1px solid var(--line); }
 .cup-card i { width: 20px; height: 20px; border: 1px dashed var(--control-edge); border-radius: 3px; background: none; }
+/* Coluna estreita: a sigla inteira ao lado do placar, e a vaga aberta só com a palavra. */
+.cup-bracket[data-tight] .cup-card > span { gap: 5px; padding: 0 6px; }
+.cup-bracket[data-tight] .cup-card > span:has(> i) > :is(i, em) { display: none; }
+.cup-bracket[data-tight] .cup-card b[data-tbd] { grid-column: 1 / -1; }
 .cup-card b { overflow: hidden; font: 500 14px/20px var(--sans); text-overflow: ellipsis; white-space: nowrap; }
 .cup-card em { font: 700 18px/20px var(--display); }
 .cup-card[data-mine] { border-color: var(--accent); }
