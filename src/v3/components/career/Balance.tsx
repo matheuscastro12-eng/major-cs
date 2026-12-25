@@ -5,7 +5,7 @@ import { td, useI18n } from "../../i18n";
 import { fmHref } from "./fmRoutes";
 import { placeText, signed } from "./fmText";
 import { moneyK } from "./fmWeek";
-import { campaignSpotLines } from "./spotText";
+import { campaignSpotLines, cash } from "./spotText";
 import "./prep.css";
 
 /** Linhas à vista: o resto fica recolhido. */
@@ -17,7 +17,7 @@ const MONEY_ROWS = 5;
 export function CampaignLine({ c }: { c: F.FmCampaign }) {
   const { t } = useI18n();
   const paid = c.prizeK + c.stickersK;
-  return <>{[t("week.campaign", { won: c.wins, total: c.series }), t("fm.overview.vrs", { delta: signed(c.vrs) }), paid ? moneyK(paid) : ""].filter(Boolean).join(" · ")}</>;
+  return <>{[t("week.campaign", { won: c.wins, total: c.series }), t("fm.overview.vrs", { delta: signed(c.vrs) }), paid ? cash(paid) : ""].filter(Boolean).join(" · ")}</>;
 }
 
 /** A semana: os campeonatos, com o título primeiro, e o que mexeu no caixa. */

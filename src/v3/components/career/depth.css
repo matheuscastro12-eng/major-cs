@@ -110,6 +110,21 @@
 .fm-decide-focus .fm-facts {
   margin: 8px 0 4px;
 }
+/* Seguir sem responder é a saída, com cara de link. A cor do botão fica com as respostas, logo abaixo. */
+.fm-shell .fm-decide-focus .fm-choice[data-way-out],
+.fm-shell .fm-decide-focus .fm-choice[data-way-out]:hover:enabled {
+  margin-inline-start: -8px;
+  padding-inline: 8px;
+  border-color: transparent;
+  background: none;
+  color: var(--accent);
+}
+.fm-shell .fm-decide-focus .fm-choice[data-way-out]:hover:enabled {
+  text-decoration: underline;
+}
+.fm-shell [data-decide] .choices button {
+  border-color: var(--accent);
+}
 .fm-cup-cut {
   margin: 4px 0 0;
 }

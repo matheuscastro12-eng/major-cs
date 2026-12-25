@@ -10,7 +10,6 @@ export function Pressure({ s }: Pick<Props, "s">) {
   const x = F.getExternalPressure(s),
     r = F.getClubRivalries(s),
     mail = openPressMail(s),
-    risk = ["SEGURO", "ATENCAO", "PRESSAO", "ULTIMATO"].indexOf(x.board.risk),
     rival = (c: F.RivalryView) => <Meter key={c.clubId} label={c.name} value={c.heat} danger={c.classic} />;
   return (
     <div className="depth">
@@ -19,9 +18,7 @@ export function Pressure({ s }: Pick<Props, "s">) {
           <h2>{t("press.pressaoExterna100", { level: td(x.level), index: x.index })}</h2>
           <Meter label={t("hltv.diretoria")} value={x.board.confidence} />
           <Meter label={t("press.torcida")} value={x.fans.support} />
-          <div className="dline">{t("press.demissao")}{" "}<progress aria-label={t("press.nivelDeRisco")} max={3} value={risk} />
-            {td(x.board.riskLabel)}
-          </div>
+          <Meter label={t("board.pressaoDaOrganizacao")} value={x.board.orgPressure} danger={x.board.orgPressure > 60} />
           {mail && (
             <p>
               <a href={fmHref("inbox", mail.id)}>{t("fm.overview.press")}</a>

@@ -23,14 +23,18 @@ export const shirtPhoto = (clubId: string, bad: string[] = []): string | undefin
     .sort((a, b) => Number(!!b?.startsWith("/")) - Number(!!a?.startsWith("/")))
     .find((url) => url && !isWholePhoto(url));
 
-/** Clubes que entraram em 24/12/2026, com o resto do circuito. */
 const OWN_PHOTO = new Set([
+  // Entraram em 24/12/2026, com o resto do circuito.
   "betboom", "fut", "1win", "nip", "100thieves", "fnatic", "eternalfire", "hotu", "sinners", "luminosity", "magic", "sangal", "jijiehao",
   "k27", "nrg", "galorys", "shinden", "bountyhunters",
+  // O corpo que emprestariam veste a camisa de onde o titular jogava antes: MIBR sairia de HEROIC, FaZe sairia de Liquid.
+  "mibr", "heroic", "faze", "falcons", "legacy", "astralis", "liquid", "big",
+  // Trocaram de nome depois da foto: a camisa ainda é a da Sharks e a da 3DMAX.
+  "sharks", "3dmax",
 ]);
-const isNewClub = (clubId?: string): boolean => !!clubId && (OWN_PHOTO.has(clubId) || clubId in CIRCUIT);
-/** Quem chega a um clube novo, ou sai de um, aparece com a própria foto. O escudo ao lado diz onde ele joga. */
-export const keepsOwnPhoto = (nick: string, clubId: string): boolean => isNewClub(clubId) || isNewClub(shirtClub(nick));
+const wearsOwnPhoto = (clubId?: string): boolean => !!clubId && (OWN_PHOTO.has(clubId) || clubId in CIRCUIT);
+/** Quem chega a um clube destes, ou sai de um, aparece com a própria foto. O escudo ao lado diz onde ele joga. */
+export const keepsOwnPhoto = (nick: string, clubId: string): boolean => wearsOwnPhoto(clubId) || wearsOwnPhoto(shirtClub(nick));
 
 /** Veio de outro clube: a foto dele é a de antes, e o escudo do atual aparece ao lado do rosto. */
 export function hasMoved(nick: string, clubId: string): boolean {

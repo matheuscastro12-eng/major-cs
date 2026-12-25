@@ -101,7 +101,7 @@ describe('vestiário e cargo', () => {
     const low = { ...s, board: { ...s.board, confidence: 10 } };
     const told = advanceBoardWeek(low);
     const { ultimatum } = told.boardroom;
-    const weeks = ultimatum!.deadlineAbsWeek - ultimatum!.startedAbsWeek;
+    const weeks = F.getBoardReport(told).ultimatum!.weeksLeft;
     expect(only(low, told)).toMatchObject({
       weight: 3, day: 0, headline: `Diretoria de ${name} dá ${weeks} semanas ao técnico`, lead: `O conselho quer ${ultimatum!.winsNeeded} vitórias até a semana ${ultimatum!.deadlineAbsWeek}.`, fact: { kind: 'SEQUENCIA' },
     });
@@ -110,7 +110,7 @@ describe('vestiário e cargo', () => {
     const played = playSeries(quiet(career()), true);
     const tournament = getActiveTournamentForWeek(played)!;
     const almost = { ...told, boardroom: { ...told.boardroom, ultimatum: { ...ultimatum!, wins: ultimatum!.winsNeeded - 1 } } };
-    expect(only(almost, recordBoardMatch(almost, { ...played.matchHistory[0], result: 'V' }, tournament, 1)).headline).toBe(`Técnico de ${name} cumpre o prazo e segue no cargo`);
+    expect(only(almost, recordBoardMatch(almost, { ...played.matchHistory[0], result: 'V' }, tournament, 1)).headline).toBe(`Técnico de ${name} cumpre o prazo do conselho`);
   });
 
   it('a sequência sai na semana em que passa da marca, com o último resultado diferente', () => {

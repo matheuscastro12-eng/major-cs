@@ -2,6 +2,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { career, patch, pass, quiet, rich, setPlayers, stage, starters } from "../../engine/career/depth/testKit";
+import { openCalendarStops } from "../../engine/career/decisions";
+import { leakComms } from "../../engine/career/depthMechanics";
 import * as F from "../../engine/career/fmCareer";
 import { getLocale, LOCALES, setLocale, t } from "../../i18n";
 import BoardFinancePanel from "./BoardFinancePanel";
@@ -178,6 +180,21 @@ describe("contrato no fim", () => {
       const has = (html: string) => [t("fm.detail.contract"), t("fm.detail.contractLeft"), t("fm.detail.contractSub", { nick: sub }), t("ut.squad.market"), t("fm.choice.letGo")].map((x) => html.includes(x));
       expect([code, has(page(0)), has(page(1))]).toEqual([code, [false, true, true, true, true], [true, false, true, true, true]]);
     }
+  });
+});
+
+describe("áudio vazado", () => {
+  it("seguir sem responder não é o botão da página: a cor fica com as respostas, e o prazo diz o que se perde", () => {
+    const leaked = leakComms(career(), "partida", "TENSAO"),
+      s = openCalendarStops({ ...leaked, diary: { ...F.getDiary(leaked), day: 0 } }),
+      [audio] = s.comms,
+      stop = F.getAdvanceStops(s).find((x) => x.kind === "COMMS")!,
+      bar = renderToStaticMarkup(<FmDecisionFocus s={s} set={noop} stops={[stop]} stop={stop} halted />),
+      page = renderToStaticMarkup(<DemoRoomPanel s={s} set={noop} focusId={audio.id} />);
+    expect(bar.match(/<button[^>]*>/g)).toEqual([expect.stringContaining("data-way-out")]);
+    expect(page).toMatch(/data-decide="true"[\s\S]*class="choices"/);
+    for (const { label } of audio.choices) expect(page).toContain(label);
+    expect(read(page)).toContain("a química cai: −3");
   });
 });
 

@@ -10,6 +10,15 @@
 .trust > .fm-credit + section .bar {
   margin: 10px 0 2px;
 }
+/* Os blocos da página se separam também na tela larga. */
+.warning + .trust,
+.trust + .split,
+.trust ~ .depth {
+  margin-top: 16px;
+}
+.trust section:first-child .bar.bad b {
+  color: var(--red);
+}
 .fm-advance-sum {
   display: flex;
   flex-wrap: wrap;

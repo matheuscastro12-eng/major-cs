@@ -50,19 +50,20 @@ export default function BoardFinancePanel({ s, set }: { s: F.FmCareerState; set:
         <section className="warning" role="alert">
           <h2>{t("board.ultimatoDaDiretoria")}</h2>
           <Bar
-            label={t("board.vencaEmSemanas", { winsNeeded: board.ultimatum.winsNeeded, weeksLeft: board.ultimatum.weeksLeft })}
+            label={t(board.ultimatum.weeksLeft > 1 ? "board.vencaEmSemanas" : "board.vencaNestaSemana", { winsNeeded: board.ultimatum.winsNeeded, weeksLeft: board.ultimatum.weeksLeft })}
             value={board.ultimatum.wins}
             max={board.ultimatum.winsNeeded}
             text={`${board.ultimatum.wins}/${board.ultimatum.winsNeeded}`}
             tone="bad"
           />
           <p>{t("board.ateLaCompraTrocaEmprestimoE")}</p>
+          <p>{t("board.seVencer", F.ULTIMATUM_COST)}</p>
         </section>
       )}
       <div className="split trust">
         <div className="fm-credit">
           <section>
-            <h2>{t("board.confianca")}{" "}<small>{t("board.risco", { riskLabel: td(board.riskLabel) })}</small>
+            <h2>{t("board.confianca")}{" "}<small>{td(board.riskLabel)}</small>
             </h2>
             <Bar
               label={t("career.confiancaDaDiretoria")}
