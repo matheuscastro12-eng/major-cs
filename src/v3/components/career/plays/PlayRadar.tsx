@@ -293,7 +293,7 @@ export default function PlayRadar({ play, mastery, men, spots, allowed, theirs, 
         </svg>
         <div ref={crew} className="pl-crew">
           {script.throws.map(({ nade }, i) => (
-            <span key={i} className="pl-nade" data-kind={nade.kind} style={{ left: drops[i].x, top: drops[i].y }} title={`${td(nade.kind)} · ${called(nade.at)}`}>
+            <span key={i} className="pl-nade" data-kind={nade.kind} style={{ left: drops[i].x, top: drops[i].y }} title={`${t(`plays.nade.${nade.kind}`)} · ${called(nade.at)}`}>
               <span data-nade={i}><UtilityIcon type={nade.kind} size={15} /></span>
             </span>
           ))}
