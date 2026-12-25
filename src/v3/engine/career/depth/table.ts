@@ -3,16 +3,18 @@ import { FREE_AGENT_CLUB_ID, marketSalaryK } from '../../../data/realTeams.ts';
 import type { RealClub, RealPlayer } from '../../../data/realTeams.ts';
 import { clamp, formatMoneyK } from '../../career.ts';
 import { transferBlocker } from '../market.ts';
-import { absWeek, clubById, getUserClub, MAX_ROSTER, mean, pushInbox, rngFor } from '../shared.ts';
-import { absDay, findDecision, firstDayOf, getDiary, isPending, onCooldown, openDecision, setCooldown } from '../diary.ts';
+import { tellNoDeal, tellTalks } from '../news.ts';
+import { absWeek, clubById, getUserClub, MAX_ROSTER, mean, pushInbox, rngFor, startersOf } from '../shared.ts';
+import { absDay, addNote, findDecision, firstDayOf, getDiary, isPending, onCooldown, openDecision, setCooldown } from '../diary.ts';
+import { askOfNews, mayAskOfNews } from '../story/story.ts';
 import type { FmCareerState } from '../types.ts';
 import { clauseValueK, closeSaleOffer, interestedClubs, isValuedPlayer, NO_CLAUSES } from './deals.ts';
 import { isWaiting, unqueueTalk } from './desk.ts';
 import { activePromises, hasMajorSpot, isAtMajor } from './lockerRoom.ts';
 import { getPlayerKnowledge } from './scouting.ts';
-import { findPlayer, getDepth, withDepth } from './state.ts';
-import { openRivalMove, rumorFor } from './transfers.ts';
-import type { ClubDebt, ClubTerms, MarketMove, NegotiationTable, PlayerPromiseKind, PlayerTerms, TableCode, TableHeat, TableKind, TableLever, TableTurn, DealTemper } from './types.ts';
+import { findPlayer, getDepth, hash01, withDepth } from './state.ts';
+import { isStar, openRivalMove, rumorFor } from './transfers.ts';
+import type { ClubDebt, ClubTerms, LeakEffect, MarketMove, NegotiationTable, PlayerPromiseKind, PlayerTerms, TableCode, TableHeat, TableKind, TableLever, TableTurn, DealTemper } from './types.ts';
 import {
   brokenLastYear, clubLimitK, clubTemper, dealMemoryOf, getPlayerWill, knowsTemper, limitRange, playerLimitK, playerTemper, remember, saleCapK, saleValueK, swapCandidate, WILL_REFUSES,
 } from './valuation.ts';
@@ -195,6 +197,12 @@ export const salaryRange = (state: FmCareerState, player: RealPlayer, will?: Pla
   limitRange(playerLimitK(state, player, playerTemper(player), will), knowledge, topicOf(state, player.id, 'jogador'));
 
 const stageTopic = (table: Pick<NegotiationTable, 'kind' | 'stage'>) => (table.kind === 'VENDA' ? 'venda' : table.stage === 'CLUBE' ? 'clube' : 'jogador');
+
+/** O titular que sai para o recém-chegado entrar: o da mesma função ou o mais fraco. null com vaga aberta. */
+export const slotFor = (state: FmCareerState, player: Pick<RealPlayer, 'role'>, goneId?: string | null): RealPlayer | null => {
+  const lineup = startersOf(getUserClub(state)).filter((p) => p.id !== goneId).sort((a, b) => a.overall - b.overall);
+  return lineup.length < 5 ? null : lineup.find((p) => p.role === player.role) ?? lineup[0];
+};
 
 /** Senta para negociar. Mesa que já existe continua a mesma. Impedida, devolve o mesmo estado. */
 export function openTable(state: FmCareerState, playerId: string, kind?: TableKind): FmCareerState {
@@ -425,7 +433,7 @@ export function sendTerms(state: FmCareerState, tableId: string, terms: ClubTerm
   const code: TableCode = heat === 0 ? 'OFENSA' : low ? 'SALARIO_BAIXO' : counter.code;
   const next = save(felt, say(felt, { ...answered, counter: counter.terms }, { by: 'ELES', code, heat, ...withTerms(counter.terms), data: counter.data }));
   // Ofensa já é notícia ruim bastante para uma resposta só.
-  return heat === 0 ? next : callRival(next, tableId, player);
+  return heat === 0 ? next : leakTalk(next, tableId);
 }
 
 /** Fecha pelo que eles pediram. */
@@ -461,7 +469,7 @@ const cool = (state: FmCareerState, table: NegotiationTable, days = COOL_DAYS) =
 /** Eles levantam da mesa. Na venda, a proposta vai embora junto. */
 function breakTable(state: FmCareerState, table: NegotiationTable, code: TableCode): FmCareerState {
   const broken = cool(save(state, say(state, { ...table, status: 'ROMPIDA', counter: null }, { by: 'ELES', code, heat: 0 })), table);
-  return table.decisionId ? closeSaleOffer(broken, table.decisionId, 'BUYER_LEFT', 'VOID') : broken;
+  return table.decisionId ? closeSaleOffer(broken, table.decisionId, 'BUYER_LEFT', 'VOID') : endTalks(broken, table);
 }
 
 // ─── Jogadas de risco ────────────────────────────────────────────────────────
@@ -543,35 +551,87 @@ export function leaveTable(state: FmCareerState, tableId: string): FmCareerState
   const agreed = table.status === 'ACORDO' || (table.kind === 'COMPRA' && table.stage === 'JOGADOR');
   const out = say(state, { ...table, status: 'SAIMOS' }, { by: 'NOS', code: 'SAIDA' });
   // Desistir depois do aperto de mão com o clube pega mal.
-  if (agreed) return cool(remember(save(state, { ...out, counter: null }), table.stage === 'JOGADOR' && table.kind === 'COMPRA' ? table.clubId : memoryKey(table), 'DESISTIU', table.playerNick), table);
-  if (!table.round) return save(state, out);
+  if (agreed) return endTalks(cool(remember(save(state, { ...out, counter: null }), table.stage === 'JOGADOR' && table.kind === 'COMPRA' ? table.clubId : memoryKey(table), 'DESISTIU', table.playerNick), table), table);
+  if (!table.round) return endTalks(save(state, out), table);
   const odd = playOdds(state, table).SAIDA ?? 0;
   const returns = odd > 0 && roll(state, table, 'saida') < odd;
   const next = remember(save(state, returns ? { ...out, status: 'LIGAM', callbackDay: absDay(state) + 1 + Math.floor(roll(state, table, 'dia') * 3) } : { ...out, counter: null }), memoryKey(table), 'SAIU', table.playerNick);
-  return cool(next, table);
+  return returns ? cool(next, table) : endTalks(cool(next, table), table);
 }
 
-// ─── Concorrência ────────────────────────────────────────────────────────────
+// ─── A conversa vaza ─────────────────────────────────────────────────────────
 
-const RIVAL_CHANCE = 0.22;
+/** Chance de sair na imprensa a cada resposta deles e a cada noite com a conversa aberta. Nome conhecido corre mais. */
+const LEAK_CHANCE = { VALUED: 0.22, STAR: 0.35 };
+/** Quanto o limite deles sobe quando a notícia sai e ninguém entrou na disputa. */
+export const LEAK_RISE = 0.05;
 
-/** Outro clube pode sentar à mesa: o preço dele vira o piso, e o prazo dele vira o nosso. */
-function callRival(state: FmCareerState, tableId: string, player: RealPlayer): FmCareerState {
+export interface LeakRisk {
+  /** A mesma que o sorteio usa, 0..1. */
+  chance: number;
+  /** O que acontece se vazar hoje. */
+  effect: LeakEffect;
+  /** Quem entraria na disputa. A mesa avisa que há alguém, sem dizer quem. */
+  buyer?: RealClub;
+  /** O titular que viria perguntar da vaga. */
+  out?: RealPlayer;
+}
+
+/** Lance de quem entra na disputa: perto do limite do dono, às vezes acima. */
+const rivalBidK = (table: NegotiationTable) => Math.round(table.limitK * (0.92 + hash01(`${table.id}-lance`) * 0.12));
+
+/** O que está em jogo se a conversa vazar. null: já vazou, ou o nome não é notícia. */
+export function leakRisk(state: FmCareerState, table: NegotiationTable): LeakRisk | null {
+  const player = findPlayer(state, table.playerId)?.player;
+  if (!player || table.leak || table.status !== 'ABERTA' || (table.kind !== 'COMPRA' && table.kind !== 'LIVRE') || !isValuedPlayer(player)) return null;
+  const chance = isStar(player) ? LEAK_CHANCE.STAR : LEAK_CHANCE.VALUED;
+  if (table.stage === 'CLUBE') {
+    const [buyer] = table.rivalMoveId || rumorFor(state, player.id) ? [] : interestedClubs(state, table.clubId, player, rivalBidK(table), 1);
+    return buyer ? { chance, effect: 'RIVAL', buyer } : { chance, effect: 'PRECO' };
+  }
+  const out = slotFor(state, player);
+  return out && mayAskOfNews(state, out.id) ? { chance, effect: 'VESTIARIO', out } : { chance, effect: 'PRECO' };
+}
+
+/** O que a imprensa sabe da conversa: de onde ele sai e a nossa última proposta ao clube. */
+const talksOf = (state: FmCareerState, table: NegotiationTable) => {
+  const { player, club } = findPlayer(state, table.playerId)!;
+  const agreed = table.kind === 'COMPRA' && (table.stage === 'JOGADOR' || table.status === 'ACORDO');
+  return { player, from: club && { id: club.id, name: club.name }, agreed, priceK: agreed || table.turns.some((t) => t.by === 'NOS' && t.club) ? table.club.cashK : 0 };
+};
+
+/** A conversa pode sair na imprensa. Se sair, acontece o que a mesa avisou, e o portal conta. */
+function leakTalk(state: FmCareerState, tableId: string): FmCareerState {
   const table = findTable(state, tableId)!;
-  if (table.kind !== 'COMPRA' || table.stage !== 'CLUBE' || table.rivalMoveId || !isValuedPlayer(player) || roll(state, table, 'rival') >= RIVAL_CHANCE) return state;
-  const priceK = Math.round(table.limitK * (0.92 + roll(state, table, 'lance') * 0.12));
-  const [buyer] = interestedClubs(state, table.clubId, player, priceK, 1);
-  const opened = buyer ? openRivalMove(state, player, buyer, priceK) : state;
-  if (opened === state) return state;
-  const move = getDepth(opened).moves[0];
-  const limitK = Math.max(table.limitK, Math.round(priceK * 1.03));
-  const raised = { ...table, rivalMoveId: move.id, limitK, askK: Math.max(table.askK ?? 0, limitK * 1.02) };
-  const counter = counterFor(opened, { ...raised, round: 2 }, player, table.counter!, raised.askK);
-  const swap = isClubTerms(counter.terms) && getUserClub(opened).players.find((p) => p.id === (counter.terms as ClubTerms).swapId);
-  return save(opened, say(opened, { ...raised, counter: counter.terms }, {
-    by: 'ELES', code: 'RIVAL_NA_MESA', heat: 2, ...withTerms(counter.terms), data: { ...counter.data, ...(swap && { nick: swap.nick }), club: buyer!.name, priceK },
+  const risk = leakRisk(state, table);
+  if (!risk || roll(state, table, `vazou-${absDay(state)}`) >= risk.chance) return state;
+  const { effect, buyer, out } = risk;
+  const talks = talksOf(state, table);
+  const bidK = rivalBidK(table);
+  const moved = buyer ? openRivalMove(state, talks.player, buyer, bidK) : out ? askOfNews(state, out.id, table.playerNick) : state;
+  const known: NegotiationTable = { ...table, leak: { day: absDay(state), effect }, ...(buyer && { rivalMoveId: getDepth(moved).moves[0].id }) };
+  const next = effect === 'VESTIARIO' ? save(moved, known) : raise(moved, known, talks.player, buyer && { club: buyer.name, priceK: bidK });
+  return addNote(tellTalks(next, { ...talks, effect, ...(buyer && { rival: { name: buyer.name, priceK: bidK } }), ...(out && { asked: out.nick }) }), { code: 'TALK_LEAKED', refId: table.playerId });
+}
+
+/** O limite sobe: o lance do outro clube vira o piso ou, sem outro clube, eles pedem mais. O que já tinham pedido sobe junto. */
+function raise(state: FmCareerState, table: NegotiationTable, player: RealPlayer, rival?: { club: string; priceK: number }): FmCareerState {
+  const limitK = rival ? Math.max(table.limitK, Math.round(rival.priceK * 1.03)) : table.limitK * (1 + LEAK_RISE);
+  if (table.askK === null || !table.counter) return save(state, { ...table, limitK });
+  const askK = rival ? Math.max(table.askK, limitK * 1.02) : table.askK * (1 + LEAK_RISE);
+  const raised = { ...table, limitK, askK };
+  const counter = counterFor(state, { ...raised, round: 2 }, player, table.counter, askK);
+  const swap = isClubTerms(counter.terms) && getUserClub(state).players.find((p) => p.id === (counter.terms as ClubTerms).swapId);
+  const mine = table.stage === 'CLUBE' ? table.club : table.player;
+  const heat = rival ? 2 : Math.min(3, heatOf(ratioOf(table, limitK, packageK(state, player, mine, table.temper)))) as TableHeat;
+  return save(state, say(state, { ...raised, counter: counter.terms }, {
+    by: 'ELES', code: rival ? 'RIVAL_NA_MESA' : 'VAZOU', heat, ...withTerms(counter.terms), data: { ...counter.data, ...(swap && { nick: swap.nick }), ...rival },
   }));
 }
+
+/** O que tinha saído na imprensa acabou sem assinatura: o portal fecha a história. */
+const endTalks = (state: FmCareerState, table: NegotiationTable): FmCareerState =>
+  (table.leak && findPlayer(state, table.playerId) ? tellNoDeal(state, talksOf(state, table)) : state);
 
 // ─── O tempo passa ───────────────────────────────────────────────────────────
 
@@ -633,7 +693,9 @@ export function advanceTables(state: FmCareerState): FmCareerState {
     else if (table.status === 'LIGAM') next = table.callbackDay! <= today && !talkLock(next, table.kind, table.clubId, getDiary(next).day + 1) ? callBack(next, table) : next;
     else if (!live) continue;
     else if (!found || (found.club?.id ?? FREE_AGENT_CLUB_ID) !== table.clubId) next = save(next, { ...table, status: 'PERDIDA', counter: null });
-    else if (table.dueDay < today) next = cool(save(next, say(next, { ...table, status: 'ESFRIOU', counter: null }, { by: 'ELES', code: 'ESFRIOU', heat: 1 })), table, 7);
+    else if (table.dueDay < today) next = endTalks(cool(save(next, say(next, { ...table, status: 'ESFRIOU', counter: null }, { by: 'ELES', code: 'ESFRIOU', heat: 1 })), table, 7), table);
+    // Na virada da semana o mercado anda por conta própria: a noite de domingo não conta.
+    else if (getDiary(next).day > 0 && table.openedDay < today) next = leakTalk(next, table.id);
   }
   return next;
 }

@@ -6,6 +6,7 @@ import * as S from "../engine/solo/soloCareer";
 import type { UtState } from "../engine/ut/types";
 import { Modes } from "./LandingPage";
 import { Logo } from "./PlayerJerseyPortrait";
+import { headlineOf } from "./portal/tale";
 
 /** Três saves separados, e um caminho curto para o que continua de onde parou. */
 export default function HubScreen({
@@ -23,14 +24,13 @@ export default function HubScreen({
     played = fm && F.getDayContext(fm).record,
     soloClub = solo && S.getSoloClub(solo),
     goal = solo && S.getSoloNextGoal(solo),
+    story = (fm ?? solo)?.hltv.articles[0],
     // O Hall mora na carreira. Sem nenhuma, o portal explica como abrir uma.
     portal = [
       {
         href: "#hltv/noticias",
         name: t("app.hltvVivo"),
-        text:
-          (fm ?? solo)?.hltv.articles[0]?.headline ??
-          t("hub.noticiasRankingMundialELideresDo"),
+        text: story ? headlineOf(story) : t("hub.noticiasRankingMundialELideresDo"),
       },
       {
         href: "#hltv/pickem",

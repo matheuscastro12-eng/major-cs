@@ -27,7 +27,7 @@ import type { MatchChance } from './chance.ts';
 import { openDemoReview, rivalLean } from './demo.ts';
 import { createLegacyStaff, playerMetaDelta, retireVeterans } from './depthMechanics.ts';
 import {
-  advanceMarket, advanceTables, closeDepthWeek, canRunSchedule, getTeamworkBonus, hasStudied, matchPressure, openDepthWeek, recordDepthMatch, rivalSkillDelta, runWeeklySchedule, scrimmedMaps, studyRival,
+  advanceMarket, advanceRumors, advanceTables, closeDepthWeek, canRunSchedule, getTeamworkBonus, hasStudied, matchPressure, openDepthWeek, recordDepthMatch, rivalSkillDelta, runWeeklySchedule, scrimmedMaps, studyRival,
   sendPressConference, settleDebts, tiltFactorOf, trackArrivals,
   userSkillDelta,
 } from './depth/index.ts';
@@ -59,7 +59,7 @@ import { delegatedReceipts, fileReceipts, liveReceipts } from './receipts.ts';
 import { expireWorkPlan, reviewMatch, tallyMap } from './review.ts';
 import type { DayStep } from './day.ts';
 import { getAdvanceStops, getDayContext, syncDecisions } from './decisions.ts';
-import { addNote, CLOSING_DAY, createDiary, getDiary, isNewerSave, MATCH_DAY, withDiary } from './diary.ts';
+import { addNote, CLOSING_DAY, createDiary, firstDayOf, getDiary, isNewerSave, MATCH_DAY, withDiary } from './diary.ts';
 import { advanceScouting, settleLoans } from './market.ts';
 import { resolveTeamBoard } from './tactics.ts';
 import {
@@ -1024,7 +1024,10 @@ export function advanceCareerWeek(state: FmCareerState): FmCareerState {
   // A agenda da semana vem antes do jogo que ela prepara.
   const trained = runWeeklySchedule(state);
   const settled = trained.liveMatch ? finishFmCareerMatch(trained, trained.liveMatch) : trained;
-  return advanceTables(rebaseDiary(closeSettledWeek(simulateWeek(settled))));
+  // Os negócios dos outros saem no dia deles, como no relógio diário: até sábado, antes do jogo; domingo, antes de a semana fechar.
+  const monday = firstDayOf(absWeek(state));
+  const played = advanceRumors(simulateWeek(advanceRumors(settled, monday + MATCH_DAY)), monday + CLOSING_DAY);
+  return advanceRumors(advanceTables(rebaseDiary(closeSettledWeek(played))));
 }
 
 /** Troca o tema visual da cabine. null volta ao tema do torneio da semana. */

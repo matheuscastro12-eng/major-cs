@@ -6,6 +6,7 @@ import { isEventPhoto, playerPhoto } from "../../data/playerPhotos";
 import type { RealClub } from "../../data/realTeams";
 import type { MatchGroup, PortalMatch, PortalSide, Star } from "../../engine/hltv/desk";
 import type { HltvFact } from "../../engine/hltv/hltvEngine";
+import type { HltvTrust } from "../../engine/hltv/tale";
 import { roundShort } from "../career/cupText";
 import { moneyK } from "../career/fmWeek";
 import { FormMark } from "../career/FormMark";
@@ -143,6 +144,17 @@ export function Fact({ fact, clubs }: { fact: HltvFact; clubs: RealClub[] }) {
       return null;
   }
 }
+
+/** O quanto a notícia é certa: o círculo enche de boato a oficial, e a palavra diz qual é. Notícia de save antigo não tem. */
+export const Trust = ({ is }: { is?: HltvTrust }) => (is ? <span className="hl-trust" data-is={is}>{t(`hltv.trust.${is}`)}</span> : null);
+
+/** A linha de cima do título: o fato desenhado e o quanto ele é certo. */
+export const Kicker = ({ fact, trust, clubs }: { fact: HltvFact | null; trust?: HltvTrust; clubs: RealClub[] }) => (
+  <span className="hl-kicker">
+    {fact && <Fact fact={fact} clubs={clubs} />}
+    <Trust is={trust} />
+  </span>
+);
 
 /** A foto inteira de quem a notícia fala, sobre a cor do clube. Sem foto, o escudo grande ou o número que é a notícia; drawn troca o escudo pelo rosto desenhado do jogo. */
 export function Photo({ star, clubId, clubs, mark, art, eager, drawn }: { star: Star | null; clubId: string | null; clubs: RealClub[]; mark?: string; art?: string; eager?: boolean; drawn?: boolean }) {

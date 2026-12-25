@@ -15,16 +15,16 @@ import type { PortalWorld } from "./worlds";
 export const pageHref = (base: string, page: "noticia" | "partida" | "time" | "jogador", id: string | null | undefined): string | undefined =>
   id ? `${base}${page}/${encodeURIComponent(id)}` : undefined;
 
-const MONEY_GAPS = /\$ (?=\d)|(?<=\d) (?=(?:mil|mi|M|[kM]\$|Mio\.|Tsd\.|млн|тыс\.|мың)(?!\p{L}))|(?<=[kM]\$|Mio\.|Tsd\.|млн|мың) (?=US|\$)/gu;
-/** A manchete no idioma da pessoa, com o valor inteiro na mesma linha: "US$ 314 mil" não quebra depois do cifrão. */
-export const headlineOf = (a: { headline: string }) => td(a.headline).replace(MONEY_GAPS, (gap) => gap.replace(" ", "\u00a0"));
-
 /** O dia, quando é desta semana; senão a semana, com a temporada se for outra. */
 export function whenText(abs: number, now: number, day?: number): string {
   if (abs === now && day !== undefined) return dayShort(day);
   const at = seasonWeekOf(abs);
   return at.season === seasonWeekOf(now).season ? t("hltv.week", { week: at.week }) : t("hltv.weekOf", { season: at.season, week: at.week });
 }
+
+/** A data inteira: a semana, quando não é esta, e o dia. */
+export const dateText = (abs: number, now: number, day?: number): string =>
+  [(abs !== now || day === undefined) && whenText(abs, now), day !== undefined && dayShort(day)].filter(Boolean).join(" · ");
 
 export const stageText = (m: Pick<PortalMatch, "stage">): string =>
   m.stage ? `${stageName(m.stage)} · ${roundName(m.stage.round)}` : "";

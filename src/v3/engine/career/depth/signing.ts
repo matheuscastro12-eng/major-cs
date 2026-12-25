@@ -5,7 +5,7 @@ import { clamp, decimalText, formatMoneyK } from '../../career.ts';
 import { shiftFans } from '../../hltv/hltvEngine.ts';
 import { LOAN_WEEKS, recordNegotiation } from '../market.ts';
 import {
-  absWeek, book, ensureFiveStarters, getUserClub, MAX_ROSTER, pushInbox, pushNews, shiftBoard, startersOf, syncFinances, updateClub, updateUserPlayers,
+  absWeek, book, ensureFiveStarters, getUserClub, MAX_ROSTER, pushInbox, pushNews, shiftBoard, syncFinances, updateClub, updateUserPlayers,
 } from '../shared.ts';
 import { dropGoneStories } from '../story/story.ts';
 import type { FmCareerState, FmMatchRecord, TransferNegotiation } from '../types.ts';
@@ -15,7 +15,7 @@ import { getScoutedLevels } from './scouting.ts';
 import { breakStay, stayToll } from './squadCalls.ts';
 import type { StayToll } from './squadCalls.ts';
 import { findPlayer, getDepth, majorKey, withDepth } from './state.ts';
-import { creditLineK, findTable, installments, leverWorth, tableLock } from './table.ts';
+import { creditLineK, findTable, installments, leverWorth, slotFor, tableLock } from './table.ts';
 import { setMove } from './transfers.ts';
 import type { Arrival, ArrivalSpan, NegotiationTable } from './types.ts';
 import { fieldDeltaPp, getPlayerWill, remember, saleValueK } from './valuation.ts';
@@ -50,12 +50,6 @@ const JEALOUS_SHARE = 0.65;
 const HARD_LANGUAGE = 45;
 /** Gastar mais do que esta parte do caixa num nome só deixa a diretoria tensa. */
 const BOARD_SHARE = 0.6;
-
-/** O titular que sai para o recém-chegado entrar: o da mesma função ou o mais fraco. null com vaga aberta. */
-export const slotFor = (state: FmCareerState, player: Pick<RealPlayer, 'role'>, goneId?: string | null): RealPlayer | null => {
-  const lineup = startersOf(getUserClub(state)).filter((p) => p.id !== goneId).sort((a, b) => a.overall - b.overall);
-  return lineup.length < 5 ? null : lineup.find((p) => p.role === player.role) ?? lineup[0];
-};
 
 /** O elenco com ele dentro e a conta de cada efeito. A tela mostra a conta; a assinatura usa o elenco. */
 function seat(before: FmCareerState, player: RealPlayer, salaryK: number, starter: boolean, nowK: number, swapId: string | null): { joined: FmCareerState; impact: ArrivalImpact } {

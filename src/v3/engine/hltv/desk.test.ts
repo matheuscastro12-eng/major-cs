@@ -109,7 +109,7 @@ describe('a mesa do portal na carreira', () => {
   it('apelido que é palavra comum não leva a foto nem a notícia de outro clube', () => {
     const s = weeks[0], desk = getFmDesk(s);
     const [mouz, other] = [s.clubs.find((c) => c.id === 'mouz')!, s.clubs.find((c) => c.id !== 'mouz')!];
-    const about = (headline: string): HltvArticle => ({ ...weeks.at(-1)!.hltv.articles[0], id: 'x', kind: 'RANKING', clubIds: ['mouz'], fact: undefined, star: undefined, matchId: undefined, headline });
+    const about = (headline: string): HltvArticle => ({ ...weeks.at(-1)!.hltv.articles[0], id: 'x', kind: 'RANKING', clubIds: ['mouz'], fact: undefined, star: undefined, matchId: undefined, tale: undefined, headline });
     const stranger = about(`MOUZ assume o ${other.players[0].nick} do mundo`);
     expect(starOf(stranger, s.clubs, desk)!.clubId).toBe('mouz');
     expect(isNamed(stranger, other.players[0].nick, other.id)).toBe(false);

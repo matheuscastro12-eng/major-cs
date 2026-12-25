@@ -10,7 +10,7 @@ import { createFmCareer, MATCH_DAY } from '../career/fmCareer.ts';
 import { advanceSoloWeek, answerSoloInterview, createSoloCareer, respondSoloOffer, simulateSoloMatch } from '../solo/soloCareer.ts';
 import { createHltvPortal, isWeekendNews, pickCover, publishArticle, publishMatch, ranksOf, rollRankingWeek, weekArticles } from './hltvEngine.ts';
 import type { HltvArticle, HltvPortal, MatchStory } from './hltvEngine.ts';
-import { textsOf, untranslated } from './testKit.ts';
+import { textsOf, titleOf, unsaid, untranslated } from './testKit.ts';
 
 type Reader = { season: number; week: number; hltv: HltvPortal };
 const WEEKS = SEASON_WEEKS * 2;
@@ -43,18 +43,19 @@ function follow(steps: Iterable<Reader>) {
   const fresh = new Map<number, Set<string>>();
   const known = new Set<string>();
   const said = new Set<string>();
+  const tales: HltvArticle[] = [];
   const weekend = new Set<string>();
   const add = (into: Map<number, Set<string>>, week: number, text: string) => into.set(week, (into.get(week) ?? new Set()).add(text));
   for (const { season, week, hltv } of steps) {
     const now = (season - 1) * SEASON_WEEKS + week;
-    const headlines = hltv.articles.map((a) => a.headline);
+    const headlines = hltv.articles.map(titleOf);
     expect([now, headlines.filter((h, i) => headlines.indexOf(h) !== i)]).toEqual([now, []]);
-    add(covers, now, pickCover(hltv.articles, now)!.headline);
-    for (const a of weekArticles(hltv.articles, now)) add(editions, now, a.headline);
-    for (const a of hltv.articles) if (isWeekendNews(a)) weekend.add(a.headline);
-    for (const a of hltv.articles) if (!known.has(a.id)) { known.add(a.id); add(fresh, now, a.headline); for (const x of textsOf(a)) said.add(x); }
+    add(covers, now, titleOf(pickCover(hltv.articles, now)!));
+    for (const a of weekArticles(hltv.articles, now)) add(editions, now, titleOf(a));
+    for (const a of hltv.articles) if (isWeekendNews(a)) weekend.add(titleOf(a));
+    for (const a of hltv.articles) if (!known.has(a.id)) { known.add(a.id); add(fresh, now, titleOf(a)); if (a.tale) tales.push(a); for (const x of textsOf(a)) said.add(x); }
   }
-  return { covers, editions, fresh, said, weekend };
+  return { covers, editions, fresh, said, tales, weekend };
 }
 const inBoth = (weeks: Map<number, Set<string>>) => [...weeks].flatMap(([week, texts]) => [...texts].filter((x) => weeks.get(week + 1)?.has(x)).map((x) => `${week}: ${x}`));
 
@@ -68,7 +69,8 @@ describe('a manchete não se repete', () => {
   afterAll(() => setLocale(spoken));
 
   it.each(RUNS)('%s: duas temporadas sem manchete em dobro na lista nem em duas semanas seguidas, e tudo traduzido', async (_, play) => {
-    const { covers, editions, fresh, said, weekend } = follow(play());
+    await setLocale('pt-BR');
+    const { covers, editions, fresh, said, tales, weekend } = follow(play());
     expect(covers.size).toBe(WEEKS);
     // Só a grande notícia do fim de semana segue na capa na segunda-feira, e nenhuma chega à terceira semana.
     expect(inBoth(covers).filter((x) => !weekend.has(x.slice(x.indexOf(': ') + 2)))).toEqual([]);
@@ -79,7 +81,7 @@ describe('a manchete não se repete', () => {
     expect([...editions.keys()]).toEqual([...covers.keys()]);
     for (const code of ['en', 'de', 'zh-CN'] as Locale[]) {
       await setLocale(code);
-      expect([code, untranslated(said, code)]).toEqual([code, []]);
+      expect([code, untranslated(said, code), unsaid(tales, code)]).toEqual([code, [], []]);
     }
   });
 
