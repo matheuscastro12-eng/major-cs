@@ -1,6 +1,7 @@
 // No que o plano contra o favorito deu, e por quê. A partida 3D e o jogo do assistente entregam os mesmos fatos, e a tela
 // conta os dois com a mesma frase.
-import type { LiveMatchState, LivePlan, PrepCard, TopicTally, UpsetPath } from '../types.ts';
+import type { LiveMatchState, LivePlan, MatchOdds, PrepCard, TopicTally, UpsetPath } from '../types.ts';
+import { clamp } from './career.ts';
 import { roundPar } from './matchCauses.ts';
 
 type Marked = { id: string; nick: string; rating: number };
@@ -72,4 +73,22 @@ export type PlanVerdict = 'DECIDED' | 'DESPITE' | 'SHORT' | 'FAILED' | 'NEVER';
 export function planVerdict(facts: PlanFacts, won: boolean): PlanVerdict {
   const outcome = planOutcome(facts);
   return outcome === 'NEVER' ? outcome : outcome === 'WORKED' ? (won ? 'DECIDED' : 'SHORT') : won ? 'DESPITE' : 'FAILED';
+}
+
+// ─── A zebra ─────────────────────────────────────────────────────────────────
+
+/** Desta chance para baixo a vitória é zebra. O mesmo corte do portal e do bolão. */
+const ZEBRA = 35;
+/** Daqui para baixo ela já não fica maior. */
+const LONGEST = 12;
+/** O que a maior zebra rende além de uma vitória: moral dos titulares, confiança da diretoria, torcida e vontade de quem o mercado quer. */
+const SPOILS = { morale: 5, board: 6, fans: 6, will: 10 };
+export type ZebraSpoils = typeof SPOILS;
+
+/** O tamanho da zebra, 0..1, pela chance que havia sem o plano: ele ajuda a ganhar, e não muda quem era o favorito. 0 quando não é zebra. */
+export const zebraSize = (odds: MatchOdds | undefined, won: boolean): number =>
+  (!odds || !won || odds.without > ZEBRA ? 0 : 0.3 + 0.7 * clamp((ZEBRA - odds.without) / (ZEBRA - LONGEST), 0, 1));
+export function zebraSpoils(odds: MatchOdds | undefined, won: boolean): ZebraSpoils {
+  const size = zebraSize(odds, won);
+  return { morale: Math.round(SPOILS.morale * size), board: Math.round(SPOILS.board * size), fans: Math.round(SPOILS.fans * size), will: Math.round(SPOILS.will * size) };
 }

@@ -45,6 +45,8 @@ export interface FinaleMatch {
   /** No que o plano contra o favorito deu, e a chance que havia. */
   plan?: PlanFacts | null;
   odds?: MatchOdds;
+  /** Vitória de zebra: a chance que havia antes do jogo, em %. */
+  zebra?: number;
 }
 
 const REASON = { ELIMINACAO: "finale.whyKills", BOMBA: "finale.whyBomb", DEFUSE: "finale.whyDefuse", TEMPO: "finale.whyTime" } as const satisfies Record<RoundEndReason, string>;
@@ -113,7 +115,7 @@ export function StoryNotes({ story, tags, children }: { story: MatchStoryline; t
 /** Baixa o card da partida ou abre o post já escrito. */
 export function ShareMatch({ m }: { m: FinaleMatch }) {
   const { t } = useI18n();
-  const headline = useHeadline(m.story),
+  const headline = useHeadline(m.story, m.zebra),
     [state, setState] = useState<"" | "BUSY" | "SAVED" | "FAILED">("");
   const mvp = m.lines.find((l) => l.id === m.mvpId) ?? m.lines[0],
     end = m.story.rounds[m.story.rounds.length - 1],
@@ -187,7 +189,7 @@ export default function MatchFinale({ m, clips = [], onReplay, onDone, doneLabel
   const { t } = useI18n();
   const { story, sides } = m,
     n = story.rounds.length,
-    headline = useHeadline(story),
+    headline = useHeadline(story, m.zebra),
     [at, run] = useState(() => (calmMotion() ? n : 0)),
     [view, show] = useState<"STORY" | "NUMBERS" | "TAB">("STORY"),
     done = at >= n,

@@ -57,7 +57,7 @@ import MatchFinale from "./MatchFinale";
 import { MatchEntrance, TrophyScene } from "./MatchStage";
 import { hasStage } from "../data/tournaments";
 import { matchStory } from "../engine/matchStory";
-import { livePlanFacts } from "../engine/planRead";
+import { livePlanFacts, zebraSize } from "../engine/planRead";
 import { tallyRounds } from "../engine/matchCauses";
 import { mapDisplayName } from "../engine/simulation";
 import { sprayHighlight, canSpray } from "../engine/immersion/graffiti";
@@ -1411,6 +1411,8 @@ export default function Live({
             mvpId: result.mvp.id,
             tallies: tallyRounds(m.roundLog),
             plan: livePlanFacts(m, result.players), odds: m.odds,
+            // Em série, a zebra só se fecha no último mapa: quem conta é o resultado da carreira.
+            ...(!series && zebraSize(m.odds, story.won) > 0 && { zebra: m.odds!.without }),
           }}
           clips={m.highlights}
           onReplay={flat ? undefined : startReplay}

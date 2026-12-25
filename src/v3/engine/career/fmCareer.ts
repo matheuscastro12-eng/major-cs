@@ -42,6 +42,7 @@ import { arriveBySpot, awardSpots, takeSpot, tellSpots } from './spots.ts';
 import { drawRounds } from './quickMatch.ts';
 import { withKills } from './scoreboard.ts';
 import { mapScore } from '../overtime.ts';
+import { zebraSpoils } from '../planRead.ts';
 import { openPostMatchStory } from './dailyEvents.ts';
 import { creditRatings, creditStoryRounds, storyShine } from './story/effects.ts';
 import { settleStories } from './story/story.ts';
@@ -427,6 +428,7 @@ function applyUserResult(state: FmCareerState, tournament: Tournament, opponent:
   const { maps, bestOf, scoreUser, scoreOpponent, fixture, last, place, upset } = outcome;
   const user = getUserClub(state);
   const won = scoreUser > scoreOpponent;
+  const zebra = zebraSpoils(upset, won);
   const title = place?.[1] === 1;
   const expected = vrsExpectation(user.vrsPoints - opponent.vrsPoints);
   const vrsDelta = Math.round(USER_VRS_K * tournament.vrsWeight * (Number(won) - expected));
@@ -451,7 +453,7 @@ function applyUserResult(state: FmCareerState, tournament: Tournament, opponent:
           mapWinrates: Object.fromEntries(MAP_IDS.map((id) => [id, clamp(c.mapWinrates[id] + (mapShift.get(id) ?? 0), 20, 90)])) as Record<MapId, number>,
           players: c.players.map((p) => (p.isStarter ? {
             ...p, form: pushForm(p.form, form), fatigue: clamp(p.fatigue + fatigue, 0, 100),
-            morale: clamp(p.morale + (title ? 8 : won ? (expected < UPSET ? 2 : 1) : last ? -2 + Math.min(1, Math.ceil(psychologist / 2)) : -1), 0, 100),
+            morale: clamp(p.morale + zebra.morale + (title ? 8 : won ? (expected < UPSET ? 2 : 1) : last ? -2 + Math.min(1, Math.ceil(psychologist / 2)) : -1), 0, 100),
           } : p)),
         };
       }
@@ -469,8 +471,8 @@ function applyUserResult(state: FmCareerState, tournament: Tournament, opponent:
     ...(fixture && { competitionId: fixture.edition.id, nodeId: fixture.node.id }), ...(place && { place }), ...(upset && { upset }),
   };
   next = { ...next, matchHistory: [record, ...next.matchHistory].slice(0, 300) };
-  // Ganhar de quem estava acima vale mais para a diretoria. O título vale à parte.
-  next = shiftBoard(shiftChemistry(next, won ? 1 : -1), won ? 1 + (1 - expected) * 2 : -expected * 3);
+  // Ganhar de quem estava acima vale mais para a diretoria, e a zebra vale mais ainda. O título vale à parte.
+  next = shiftBoard(shiftChemistry(next, won ? 1 : -1), zebra.board + (won ? 1 + (1 - expected) * 2 : -expected * 3));
   if (title && !isMajor) next = shiftBoard(next, TITLE_BOARD[tournament.tier]);
   if (last) {
     next = pushNews(next, {

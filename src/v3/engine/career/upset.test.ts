@@ -4,6 +4,7 @@ import { makeRng } from '../../../engine/rng.ts';
 import { REAL_CLUBS } from '../../data/realTeams.ts';
 import { createVetoState } from '../../data/initialState.ts';
 import type { PrepCard, UpsetPath } from '../../types.ts';
+import { zebraSpoils } from '../planRead.ts';
 import { isLive } from '../prep.ts';
 import { drawnChance, matchChance } from './chance.ts';
 import { career, noDiary, playSeries, quiet } from './depth/testKit.ts';
@@ -287,6 +288,42 @@ describe('depois do jogo', () => {
       return Number(rounds[0] === 'U') + Number(rounds[12] === 'U');
     }));
     expect(pistols({ when: 'PISTOL', pp: 25 }) - pistols()).toBeGreaterThan(0.35);
+  });
+
+  it('quanto menor era a chance, mais a zebra rende, e a derrota não rende nada', () => {
+    const at = (without: number, won = true) => zebraSpoils({ chance: without, without }, won);
+    for (const key of ['morale', 'board', 'fans', 'will'] as const) {
+      const list = [12, 20, 28, 35].map((pct) => at(pct)[key]);
+      expect(list).toEqual([...list].sort((a, b) => b - a));
+      expect(list[3]).toBeGreaterThan(0);
+      expect([at(36)[key], at(5, false)[key], zebraSpoils(undefined, true)[key]]).toEqual([0, 0, 0]);
+    }
+    // O plano ajuda a ganhar. Quem era o favorito não muda por causa dele.
+    expect(zebraSpoils({ chance: 48, without: 20 }, true)).toEqual(at(20));
+  });
+
+  it('a zebra pesa no vestiário, na diretoria, na torcida e em quem o mercado quer, que esquece em seis semanas', () => {
+    const [eve, after] = duels(8, 60).filter(oneMap).map((s) => saturday(s)).map((s) => [s, F.delegateCurrentFixture(s, F.getDayContext(s).fixture!.key)] as const)
+      .find(([, x]) => x.matchHistory[0].result === 'V' && x.matchHistory[0].upset!.without <= 35)!;
+    const [record] = after.matchHistory;
+    const zebra = zebraSpoils(record.upset, true);
+    const { moraleDelta, spoils } = after.quickMatch!;
+    expect(moraleDelta).toBeGreaterThan(zebra.morale);
+    expect(spoils!.board).toBeGreaterThan(zebra.board);
+    expect(spoils!.fans).toBeGreaterThan(zebra.fans);
+    expect(spoils!.will).toBe(zebra.will);
+    expect(after.hltv.fanSupport).toBe(eve.hltv.fanSupport + spoils!.fans);
+    // Uma meta de patrocinador que fecha no mesmo jogo soma por fora.
+    expect(after.board.confidence).toBeGreaterThanOrEqual(eve.board.confidence + spoils!.board);
+
+    const [player] = rivalOf(eve).players;
+    const pull = (s: FmCareerState) => F.getPlayerWill(s, player).reasons.find((r) => r.code === 'ZEBRA');
+    const later = (weeks: number): FmCareerState => ({ ...after, week: after.week + weeks });
+    expect(pull(after)).toEqual({ code: 'ZEBRA', delta: zebra.will, data: { club: record.opponentName } });
+    expect(pull(later(3))!.delta).toBe(Math.round(zebra.will / 2));
+    expect(pull(later(6))).toBeUndefined();
+    // Jogo de save antigo não guardava a chance.
+    expect(pull({ ...after, matchHistory: [{ ...record, upset: undefined }] })).toBeUndefined();
   });
 });
 
