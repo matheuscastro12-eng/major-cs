@@ -1,12 +1,16 @@
-// A Casa sob o dedo: o que um toque duplo pega, quando as cinco cartas do DME saem de verdade e o que troca o palco.
+// O Ultimate sob o dedo: o que um toque duplo pega, quando as cinco cartas do DME saem de verdade e o que troca o palco da Casa.
 import { act, useState } from "react";
+import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as H from "../../engine/ut/home";
 import * as U from "../../engine/ut/utEngine";
 import { t } from "../../i18n";
 import { mount, tinyDom, type El } from "../tinyDom.testkit";
+import type { Run } from "./adapters";
 import Casa from "./Casa";
+import { Draft } from "./CompetitivePanel";
 import { lastVisit, noteVisit, readVisit } from "./lastVisit";
+import Modes from "./Modes";
 
 /** Quarta-feira, com o Weekend Major fechado. */
 const WEDNESDAY = Date.UTC(2026, 11, 23, 16);
@@ -22,20 +26,18 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** A Casa com um clube de verdade atrás dela. */
-async function open(start: U.UtState) {
+/** A tela com um clube de verdade atrás dela. */
+async function open(start: U.UtState, view: (club: { s: U.UtState; run: Run }) => ReactNode = (club) => <Casa {...club} />) {
   let s = start;
   function Club() {
     const [now, set] = useState(start);
-    return (
-      <Casa
-        s={now}
-        run={(r) => {
-          s = r.state;
-          set(s);
-        }}
-      />
-    );
+    return view({
+      s: now,
+      run: (r) => {
+        s = r.state;
+        set(s);
+      },
+    });
   }
   const page = await mount(<Club />),
     button = () => page.box.querySelector(".uth-act .action")!;
@@ -90,6 +92,27 @@ describe("toque duplo", () => {
     page.tap(page.line()[0]);
     page.tap(page.line()[0]);
     expect(page.stage()).toBe("PACK");
+  });
+});
+
+describe("o prêmio do Draft e a inscrição seguinte ficam no mesmo lugar", () => {
+  const s = { ...club(), utCoins: 50_000 },
+    { state } = U.startUtDraft(s),
+    over: U.UtState = { ...state, draft: { ...state.draft!, status: "ENCERRADO", wins: 2 } },
+    prize = U.DRAFT_REWARDS[2].coins ?? 0;
+  it.each([
+    ["Jogar", ".utm-act .action", 3, (club: { s: U.UtState; run: Run }) => <Modes {...club} />],
+    ["a página do Draft", "section .action", 0, (club: { s: U.UtState; run: Run }) => <Draft {...club} record={() => {}} />],
+  ])("em %s, um toque duplo pega um e não paga a outra", async (_, where, i, view) => {
+    const page = await open(over, view),
+      tap = () => page.tap(page.box.querySelectorAll(where)[i]);
+    page.wait(READ);
+    tap();
+    tap();
+    expect([page.state().utCoins, page.state().draft!.claimed]).toEqual([over.utCoins + prize, true]);
+    page.wait(READ);
+    tap();
+    expect(page.state().utCoins).toBe(over.utCoins + prize - U.DRAFT_ENTRY_COINS);
   });
 });
 

@@ -1,5 +1,5 @@
 // A Casa do clube: em que ordem ela manda fazer as coisas, o que entrega na mão da pessoa e o que conta como novidade.
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { makeRng } from '../../../engine/rng.ts';
 import { PLAYER_ROLES } from '../../data/realTeams.ts';
 import { createUtCard, getUtTemplate, UT_CARD_CATALOG } from './cards.ts';
@@ -26,7 +26,7 @@ const played = (s: UtState): UtState => ({
 });
 const rivalsWeek = (s: UtState, wins: number, now: number, claimed: number[] = []): UtState => ({ ...s, rivalsWeek: { ...U.getRivalsWeek(s, now), wins, claimed } });
 const campaign = (s: UtState, wins: number, losses: number): UtState => {
-  const at = H.enterWeekend(s, FRIDAY);
+  const at = U.enterWeekend(s, FRIDAY);
   const results = Array.from({ length: wins + losses }, (_, i) => ({ matchId: `c${i}`, opponentName: 'Sem Kit', mapId: 'de_mirage' as const, won: i < wins, scoreUser: 13, scoreOpponent: 7 }));
   return { ...at, weekendMajor: { ...at.weekendMajor!, wins, losses, results } };
 };
@@ -45,7 +45,7 @@ describe('o que fazer agora', () => {
     const everything: UtState = {
       ...give(s, find(s, 'AWP', 86, 95)), unopenedPacks: { BRONZE: 2, MAJOR_FOIL: 1 }, unopenedCapsules: { MAJOR: 1 },
     };
-    const dme: H.ReadyDme = { challengeId: 'x', ids: [], reward: { coins: 9_000 }, worth: 9_000, price: 100 };
+    const dme: H.ReadyDme = { challengeId: 'x', ids: [], reward: { coins: 9_000 }, gets: 9_000, gives: 100 };
     const steps = H.utSteps(everything, FRIDAY, dme);
     expect(kinds(steps)).toEqual(['DUE', 'PACK', 'CAPSULE', 'BENCH', 'WEEKEND', 'EVO', 'GOAL', 'DME']);
     // O pack mais caro primeiro, com a conta de todos.
@@ -69,7 +69,8 @@ describe('o que fazer agora', () => {
       const steps = H.utSteps(rivalsWeek(club(), wins, WEDNESDAY, [...claimed]), WEDNESDAY);
       expect(steps).toMatchObject([{ kind: 'GOAL', milestone }]);
     }
-    expect(kinds(H.utSteps(rivalsWeek(club(), 12, WEDNESDAY, [3, 7, 12]), WEDNESDAY))).toEqual(['RIVALS']);
+    // Com as três pagas, os elencos do dia pagam mais do que o Rivals.
+    expect(kinds(H.utSteps(rivalsWeek(club(), 12, WEDNESDAY, [3, 7, 12]), WEDNESDAY))).toEqual(['BATTLES']);
   });
 
   it('o Weekend Major só aparece com a janela aberta e partida por jogar', () => {
@@ -169,16 +170,55 @@ describe('DME que já fecha', () => {
   const deep = Array.from({ length: 10 }).reduce<UtState>((s, _, i) => U.openStorePack({ ...s, utCoins: 99_999 }, 'OURO_RMR', WEDNESDAY, 40 + i).state, club());
   const ready = H.openDmes(deep, WEDNESDAY).flatMap((id) => H.readyDme(deep, id, WEDNESDAY) ?? []);
 
-  it('só oferece o que fecha com quem não faz falta e paga mais do que custa', () => {
+  it('só oferece o que fecha com quem não faz falta', () => {
     expect(ready.length).toBeGreaterThan(0);
     const best = Object.values(U.autoBuildSquad(deep).state.activeSquad), five = Object.values(deep.activeSquad);
     for (const dme of ready) {
       expect(dme.ids, dme.challengeId).toHaveLength(5);
       expect(dme.ids.filter((id) => best.includes(id) || five.includes(id)), dme.challengeId).toEqual([]);
-      const { templateId, draw, coachId, cosmeticIds } = dme.reward;
-      if (!templateId && !draw && !coachId && !cosmeticIds) expect(dme.worth, dme.challengeId).toBeGreaterThan(dme.price);
     }
   });
+
+  /** Vendidas uma a uma pelo preço de referência, com a taxa já fora. */
+  const sold = (cards: (U.UtCardTemplate & { untradeable?: boolean })[]) => cards.reduce((sum, c) => sum + (c.untradeable ? 0 : U.utMarketValue(c)), 0) * (1 - U.AUCTION_TAX);
+  /** Cada pack e cada cápsula abertos e vendidos de verdade, em média. */
+  const packs = {} as Record<U.UtPackId, number>, capsules = {} as Record<U.UtCapsuleId, number>;
+  beforeAll(() => {
+    const rng = makeRng(7), mean = (n: number, open: (i: number) => number) => Array.from({ length: n }, (_, i) => open(i)).reduce((sum, coins) => sum + coins, 0) / n;
+    for (const p of U.UT_PACK_CATALOG) packs[p.id] = mean(1_500, () => sold(rollPack(p, rng)));
+    // Todo item da tira sai das mesmas chances do prêmio. A que não está à venda dá carta presa ao clube.
+    for (const c of U.UT_CAPSULE_CATALOG) capsules[c.id] = c.price === null ? 0 : mean(100, (i) => sold(U.spinCapsule(c.id, i)!.reel.map((d) => getUtTemplate(d.templateId)!)) / U.REEL_LENGTH);
+  }, 60_000);
+
+  it('a média que a tela mostra é a de abrir e vender de verdade', () => {
+    for (const [id, coins] of Object.entries(packs)) expect(Math.abs(H.rewardResale({ packs: { [id]: 1 } }) - coins), id).toBeLessThan(coins * 0.08);
+    for (const [id, coins] of Object.entries(capsules)) expect(Math.abs(H.rewardResale({ capsules: { [id]: 1 } }) - coins), id).toBeLessThanOrEqual(coins * 0.08);
+    // O que não se vende não vira moeda na conta.
+    expect(H.rewardResale({ coins: 3_000, coachId: 'guerri', draw: 'MAJOR_MVP', cosmeticIds: ['banner-veterano'], evoTickets: 1 })).toBe(3_000);
+  });
+
+  it('em 160 clubes, nenhuma sugestão deixa a pessoa com menos do que vendendo as cinco', () => {
+    const kinds = [['OURO_RMR', 4], ['OURO_RMR', 10], ['BRONZE', 12], ['MAJOR_FOIL', 5]] as const;
+    let offers = 0;
+    for (let n = 0; n < 160; n++) {
+      const [pack, count] = kinds[n % 4];
+      let s = club(n + 1);
+      for (let i = 0; i < count; i++) s = U.openStorePack({ ...s, utCoins: 999_999 }, pack, FRIDAY, n * 100 + i).state;
+      // Quem joga já pôs os melhores em campo.
+      s = U.autoBuildSquad(s).state;
+      const open = H.openDmes(s, FRIDAY);
+      // Os três que já deram prejuízo, em todo clube, e os outros em rodízio.
+      for (const id of new Set(['reciclagem-destaque', 'quinteto-br-80', 'veteranos-de-major', open[n % open.length]])) {
+        const dme = H.readyDme(s, id, FRIDAY);
+        if (!dme) continue;
+        offers++;
+        const paid = <K extends string>(won: Partial<Record<K, number>> = {}, each: Record<K, number>) => (Object.entries(won) as [K, number][]).reduce((sum, [k, count]) => sum + each[k] * count, 0);
+        const gets = (dme.reward.coins ?? 0) + paid(dme.reward.packs, packs) + paid(dme.reward.capsules, capsules);
+        expect(gets, `clube ${n}, ${id}`).toBeGreaterThan(sold(s.clubCards.filter((c) => dme.ids.includes(c.id))));
+      }
+    }
+    expect(offers).toBeGreaterThan(0);
+  }, 60_000);
 
   it('entregar gasta as cinco, paga o prêmio e tira o desafio da lista', () => {
     for (const dme of ready) {

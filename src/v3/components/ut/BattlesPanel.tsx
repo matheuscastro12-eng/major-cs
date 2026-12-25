@@ -117,8 +117,8 @@ function Featured(props: MatchProps) {
           </select>
           <small>
             {t("ut.featured.win", {
-              coins: num(Math.round(1_500 * info.multiplier)),
-              points: num(U.featuredPoints(true, 13, 7, info.multiplier)),
+              coins: num(U.featuredPay(info.multiplier).coins),
+              points: num(U.featuredPay(info.multiplier).points),
             })}
           </small>
         </div>

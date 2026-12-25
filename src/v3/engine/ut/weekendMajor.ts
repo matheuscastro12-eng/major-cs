@@ -14,6 +14,8 @@ import { swissWindow } from './swiss.ts';
 import type { UtCard, UtResult, UtState } from './types.ts';
 
 export const WEEKEND_MAJOR_MATCHES = 15;
+/** Por vitória. */
+export const WEEKEND_MAJOR_WIN = { coins: 2_000, points: 10 };
 
 export type WeekendMajorTier = 'CONTENDER' | 'CHALLENGER' | 'LEGENDS' | 'CHAMPIONS';
 
@@ -73,6 +75,11 @@ export function startWeekendMajor(state: UtState, now = Date.now()): UtResult {
   };
 }
 
+/** O clube com a campanha deste fim de semana aberta, para ler o próximo rival antes de começar. */
+export function enterWeekend(state: UtState, now = Date.now()): UtState {
+  return state.weekendMajor?.week === swissWindow(now).week ? state : startWeekendMajor(state, now).state;
+}
+
 export interface WeekendMajorFixture {
   matchId: string;
   /** 1..15. */
@@ -109,7 +116,7 @@ export function finishWeekendMajorMatch(state: UtState, match: LiveMatchState, n
     return refuseMatch(state, 'Esta partida não é da sua campanha.');
   }
   const won = match.winner === 'USER';
-  const settled = settleUtMatch(state, match, 'WEEKEND_MAJOR', { coins: won ? 2_000 : 700, points: won ? 10 : 2 }, now);
+  const settled = settleUtMatch(state, match, 'WEEKEND_MAJOR', won ? WEEKEND_MAJOR_WIN : { coins: 700, points: 2 }, now);
   const { opponentName, mapId, scoreUser, scoreOpponent } = settled.record;
   const next: WeekendMajorRun = {
     ...run, wins: run.wins + Number(won), losses: run.losses + Number(!won),

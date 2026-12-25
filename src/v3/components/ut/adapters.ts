@@ -85,15 +85,16 @@ export const photoFirst = <T extends { nick: string }>(list: T[]): T[] => {
   return [...photos, ...avatars];
 };
 
-/** A partida aberta pela Casa, que joga qualquer modo. Só vive com a página aberta: recarregou no meio, vale a tela do modo. */
-let fromCasa = "";
+/** A partida aberta pela Casa ou pelo Jogar, que jogam qualquer modo. Só vive com a página aberta: recarregou no meio, vale a tela do modo. */
+let front = { match: "", page: "" };
 export const openedAt = (matchId: string, hash: string) => {
-  const [, tab, sub] = hash.split("/");
-  fromCasa = utRoute(tab, sub)[0] === "hub" ? matchId : "";
+  const [, tab, sub] = hash.split("/"),
+    [page] = utRoute(tab, sub);
+  front = { match: page === "hub" || page === "jogar" ? matchId : "", page };
 };
-/** Tela para onde a partida devolve: a Casa, se ela começou lá, ou a do modo, onde está a próxima. */
+/** Tela para onde a partida devolve: a que a abriu, se serve a todos os modos, ou a do modo, onde está a próxima. */
 export function utHome(matchId: string): string {
-  if (matchId === fromCasa) return "#ut/hub";
+  if (matchId === front.match) return "#ut/" + front.page;
   const [mode] = matchId.split("-");
   if (mode === "wm") return "#ut/major";
   if (mode === "draft") return "#ut/draft";

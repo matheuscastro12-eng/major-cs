@@ -516,7 +516,7 @@ function HouseMatch(props: Pick<Props, "s" | "run" | "record">) {
       </div>
       <MatchRead s={s} run={props.run} rival={f.rival} wide />
       <p>
-        {t(bonusActive ? "ut.rv.houseWinDouble" : "ut.rv.houseWin", { win: num(1_800), n: points, loss: num(500) })}
+        {t(bonusActive ? "ut.rv.houseWinDouble" : "ut.rv.houseWin", { win: num(U.RIVALS_HOUSE_COINS), n: points, loss: num(500) })}
       </p>
       <MatchButtons
         {...props}

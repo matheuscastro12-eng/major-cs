@@ -11,9 +11,10 @@ import HouseVeto from "../HouseVeto";
 import { go } from "../motion/screen";
 import { Bar, Tabs } from "../ui";
 import Foil from "./Foil";
+import Fresh from "./Fresh";
 import MatchRead, { Reading, StyleEdge } from "./MatchRead";
 import SwissPanel from "./SwissPanel";
-import { Countdown, Phrase, RewardDetail, SquadStrip, Stats, Tag } from "./UtParts";
+import { Countdown, Phrase, SquadStrip, Stats } from "./UtParts";
 import { useStill } from "./useStill";
 
 export type MatchProps = {
@@ -298,13 +299,16 @@ export function Draft(props: MatchProps) {
           })}
         </ol>
         {!d || d.claimed ? (
-          <button
-            className="action"
-            disabled={s.utCoins < U.DRAFT_ENTRY_COINS || !!s.liveMatch}
-            onClick={() => run(U.startUtDraft(s))}
-          >
-            {t("ut.comp.enter", { n: num(U.DRAFT_ENTRY_COINS) })}
-          </button>
+          // Aparece no lugar do botão que entrega o prêmio.
+          <Fresh>
+            <button
+              className="action"
+              disabled={s.utCoins < U.DRAFT_ENTRY_COINS || !!s.liveMatch}
+              onClick={() => run(U.startUtDraft(s))}
+            >
+              {t("ut.comp.enter", { n: num(U.DRAFT_ENTRY_COINS) })}
+            </button>
+          </Fresh>
         ) : next ? (
           <>
             <p>{t("ut.comp.rival", { name: next.rival.name, ovr: num(U.averageOverall(next.rival.squad)), map: mapName(next.mapId) })}</p>
@@ -405,136 +409,6 @@ export function Draft(props: MatchProps) {
           </section>
         </>
       )}
-    </>
-  );
-}
-
-/** O que está em jogo agora em cada modo, com entrada direta. */
-export function Modes(props: MatchProps) {
-  const { t } = useI18n(),
-    { s } = props,
-    ladder = U.rivalsLadder(s),
-    r = U.rivalsFixture(s),
-    [slot] = useState(() => U.swissWindow(Date.now())),
-    m = s.weekendMajor,
-    d = s.draft,
-    wins = m?.wins ?? 0,
-    nextTier = U.WEEKEND_MAJOR_TIERS.find((tier) => tier.minWins > wins),
-    toPlay = ladder.weekly.find((w) => w.status !== "RESGATADO"),
-    week = U.getRivalsWeek(s);
-  return (
-    <>
-      <div className="grid utv2-modes">
-        <section data-mode="rivals">
-          <h2>{t("ut.divisionRivals")}</h2>
-          <Stats
-            items={[
-              [tk("ut.divisao"), td(U.divisionLabel(s.division))],
-              [tk("solo.semana"), t("ut.recorde", { wins: week.wins, losses: week.losses })],
-              [tk("ut.streak"), ladder.streak.current],
-            ]}
-          />
-          <Bar
-            label={ladder.next ? t("ut.comp.upTo", { division: td(U.divisionLabel(ladder.next)) }) : t("ut.topo")}
-            value={ladder.progress * 100}
-            text={ladder.next ? t("ut.faltamParaNivel", { elo: num(ladder.toNext) }) : td("Elite")}
-          />
-          {toPlay && (
-            <>
-              <h3>
-                {t("ut.comp.weeklyGoal", { n: toPlay.milestone })}{" "}
-                {toPlay.status === "LIBERADO" && <Tag tone="good">{t("ut.comp.ready")}</Tag>}
-              </h3>
-              <RewardDetail reward={toPlay.current} />
-            </>
-          )}
-          <p>{t("ut.comp.nextHouse", { name: r.rival.name })}</p>
-          <MatchRead s={s} run={props.run} rival={r.rival} />
-          <MatchButtons
-            {...props}
-            map={r.mapId}
-            rival={r.rival}
-            create={(map) => U.createRivalsMatch(s, undefined, map)}
-            play={(meta) => U.playRivalsMatch(s, meta)}
-          />
-          <a href="#ut/online">{t("ut.comp.openRivals")}</a>
-        </section>
-        <section data-mode="major">
-          <h2>
-            {t("ut.majorDeFimDeSemana")}{" "}
-            <Tag tone={slot.open ? "good" : undefined}>
-              {slot.open ? t("ut.comp.open") : t("ut.comp.closed")}
-            </Tag>
-          </h2>
-          <Stats
-            items={[
-              [tk("ut.run"), `${wins}-${m?.losses ?? 0}`],
-              [tk("ut.odds.band"), td(U.weekendMajorTier(wins).label)],
-              [tk("ut.trophies"), s.weekendMajorTrophies?.length ?? 0],
-            ]}
-          />
-          <p>
-            <Phrase
-              text={t(slot.open ? "ut.clock.closes" : "ut.clock.opens")}
-              parts={{ time: <Countdown to={slot.open ? slot.closesAt : slot.opensAt} /> }}
-            />
-          </p>
-          {nextTier && (
-            <>
-              <h3>{t("ut.comp.tierWith", { tier: td(nextTier.label), n: nextTier.minWins })}</h3>
-              <RewardDetail reward={nextTier.reward} />
-            </>
-          )}
-          <a className="action" href="#ut/major">
-            {t("ut.comp.openMajor")}
-          </a>
-        </section>
-        <section data-mode="draft">
-          <h2>{t("ut.utDraft")}</h2>
-          <Stats
-            items={[
-              [tk("ut.comp.drafts"), d?.number ?? 0],
-              [tk("ut.comp.last"), d ? t("ut.nOf", { n: d.wins, max: 4 }) : "—"],
-              [tk("ut.comp.fee"), num(U.DRAFT_ENTRY_COINS)],
-            ]}
-          />
-          <p>
-            {!d || d.claimed
-              ? t("ut.comp.draftIntro")
-              : d.status === "MONTANDO"
-                ? t("ut.comp.draftPicks")
-                : d.status === "JOGANDO"
-                  ? t("ut.comp.draftNext", { round: td(U.draftFixture(s)?.round) })
-                  : t("ut.comp.draftDone")}
-          </p>
-          <h3>{t("ut.comp.fourWins")}</h3>
-          <RewardDetail reward={U.DRAFT_REWARDS[4]} />
-          <a className="action" href="#ut/draft">
-            {d && !d.claimed ? t("ut.comp.draftGo") : t("ut.comp.draftOpen")}
-          </a>
-        </section>
-        <section data-mode="suico">
-          <h2>{t("ut.suico")}</h2>
-          <Stats
-            items={[
-              [
-                tk("ut.weekend"),
-                s.swiss?.week === slot.week ? U.swissRecord(s.swiss) : "0-0",
-              ],
-              [tk("ut.comp.majors"), s.majorHistory?.length ?? 0],
-              [
-                tk("hall.titulos"),
-                s.majorHistory?.filter((h) => h.placement === "CAMPEAO")
-                  .length ?? 0,
-              ],
-            ]}
-          />
-          <p>{t("ut.comp.swissIntro")}</p>
-          <a className="action" href="#ut/major/suico">
-            {t("ut.comp.openSwiss")}
-          </a>
-        </section>
-      </div>
     </>
   );
 }

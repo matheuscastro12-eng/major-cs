@@ -113,6 +113,10 @@ export function pickDraftSlot(state: UtState, slot: DraftSlot, choiceId: string)
 export const getDraftSquad = (draft: UtDraft): UtCard[] =>
   PLAYER_ROLES.flatMap((role) => draft.offers[role].filter((c) => c.id === draft.picks[role]));
 
+/** Cinco cartas, um coach e um mapa. */
+export const DRAFT_PICKS = PLAYER_ROLES.length + 2;
+export const draftPicksMade = (draft: UtDraft): number => getDraftSquad(draft).length + Number(!!draft.coachId) + Number(!!draft.mapId);
+
 const draftMatchId = (state: UtState, draft: UtDraft, round = draft.results.length) => `draft-${state.seed}-${draft.number}-${round + 1}`;
 
 /** Quem espera em cada rodada. A chave sai junto com a inscrição: dá para montar o quinteto contra ela. */

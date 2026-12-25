@@ -3,6 +3,7 @@ import { makeRng, pick, weightedIndex } from '../../../engine/rng.ts';
 import type { Rng } from '../../../engine/rng.ts';
 import { hashSeed } from '../career.ts';
 import { drawWeights, getUtTemplate, rarityRank, UT_CARD_CATALOG, UT_RARITIES } from './cards.ts';
+import { auctionNet } from './market.ts';
 import { addCards, isEvolving } from './store.ts';
 import type { UtCard, UtCardTemplate, UtRarity, UtResult, UtState } from './types.ts';
 
@@ -110,6 +111,15 @@ export function capsuleHighlights(capsuleId: UtCapsuleId, count = 6): (CapsuleDr
     return pool.map((t, i) => ({ ...toDrop(t), chance: (capsule.odds[tier] * weights[i]) / total }));
   }).sort((a, b) => rarityRank(b.rarity) - rarityRank(a.rarity) || b.overall - a.overall)
     .filter((d, i, all) => all.findIndex((x) => x.nick === d.nick) === i).slice(0, count);
+}
+
+/** Quanto a cápsula deixa em média, aberta e vendida no leilão. A carta da que não está à venda é intransferível. */
+export function capsuleResale(capsule: UtCapsule): number {
+  if (capsule.price === null) return 0;
+  return TIERS.filter((t) => capsule.odds[t] > 0).reduce((all, tier) => {
+    const weights = poolWeights(tier), total = weights.reduce((sum, w) => sum + w, 0);
+    return all + capsule.odds[tier] * byRarity.get(cardRarityOf(tier))!.reduce((sum, t, i) => sum + (auctionNet(t) * weights[i]) / total, 0);
+  }, 0);
 }
 
 type SpinResult = UtResult<{ reel: CapsuleDrop[]; winnerIndex: number; reward: CapsuleDrop | null; card: UtCard | null }>;

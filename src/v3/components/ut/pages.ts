@@ -21,6 +21,7 @@ export const doors: readonly Door[] = [
   {
     label: tk("landing.jogar"),
     icon: "MAJOR",
+    front: true,
     pages: [
       ["jogar", tk("ut.door.modes")],
       ["online", tk("ut.divisionRivals")],
