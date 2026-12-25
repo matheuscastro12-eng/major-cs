@@ -1,0 +1,9 @@
+/* Aviso de conexão da partida online. Acima da compra (.gotv-over), e deixa passar o clique para o que está embaixo. */
+.gotv.ut-link { z-index: 220; display: grid; place-items: start center; padding: max(24dvh, 148px) 16px 0; background: none; pointer-events: none; }
+.ut-link > div { max-width: 420px; padding: 14px 22px 16px; border-radius: 6px; background: var(--box); box-shadow: var(--edge), var(--drop); text-align: center; animation: ut-link var(--m-move) var(--m-out); }
+.ut-link strong { display: block; font: 700 24px/28px var(--font-display); }
+.gotv.ut-link p { margin: 4px 0 0; color: #d3deeb; font: 500 15px/20px var(--font-ui); }
+@keyframes ut-link { from { opacity: 0; transform: translateY(-6px); } }
+/* No celular em pé o radar e as fichas do preparo vão até perto de 310 px. */
+@media (max-width: 700px) and (orientation: portrait) { .gotv.ut-link { padding-top: max(38dvh, 320px); } }
+@media (prefers-reduced-motion: reduce) { .ut-link > div { animation: none; } }

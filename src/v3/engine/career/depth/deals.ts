@@ -7,8 +7,9 @@ import {
   absWeek, ageGrowthFactor, book, changeOverall, ensureFiveStarters, getUserClub, MAX_ROSTER, pushInbox, pushNews, rngFor, shiftChemistry, startersOf,
   syncFinances, updateClub,
 } from '../shared.ts';
-import { absDay, closeDecision, findDecision, firstDayOf, getDiary, isPending, onCooldown, openDecision, setCooldown, addNote } from '../diary.ts';
+import { absDay, closeDecision, CLOSING_DAY, findDecision, firstDayOf, getDiary, isPending, onCooldown, openDecision, setCooldown, addNote } from '../diary.ts';
 import type { FmCareerState, FmDecision, FmMatchRecord } from '../types.ts';
+import { tellDeal, tellSale } from '../news.ts';
 import { marketPull } from '../story/effects.ts';
 import { advanceAcademyFocus } from './academy.ts';
 import { refuseOffer } from './lockerRoom.ts';
@@ -16,6 +17,7 @@ import { getPersonalityTraits, raiseKnowledge, traitLabel, trueCeiling } from '.
 import { findPlayer, getDepth, majorKey, withDepth } from './state.ts';
 import type { AcademyLoan, BiddingResponse, BiddingRival, ComingOffer, ContractClauses, ContractOffer, NegotiationTable, PlayerTrial, TrainingBlock, TransferBiddingWar } from './types.ts';
 import { saleCapK, saleValueK } from './valuation.ts';
+import { closedDesks, deskLock, needsCover, talkLock } from './window.ts';
 
 const patchById = <T extends { id: string }>(list: T[], id: string, change: Partial<T>) => list.map((x) => (x.id === id ? { ...x, ...change } : x));
 
@@ -135,10 +137,11 @@ export function joinRival(state: FmCareerState, player: RealPlayer, buyerId: str
   });
 }
 
-/** Orgs reais com caixa para o jogador, as mais fortes primeiro no sorteio. */
-export function interestedClubs(state: FmCareerState, sellerId: string, player: RealPlayer, priceK: number, limit: number): RealClub[] {
+/** Orgs reais com caixa para o jogador, as mais fortes primeiro no sorteio. Quem está vivo num campeonato não compra. */
+export function interestedClubs(state: FmCareerState, sellerId: string, player: RealPlayer, priceK: number, limit: number, day?: number): RealClub[] {
   const rng = rngFor(state, `interesse-${player.id}`);
-  return state.clubs.filter((c) => c.id !== sellerId && c.id !== state.userClubId && c.balanceK >= priceK && c.players.length < MAX_ROSTER)
+  const closed = closedDesks(state, day);
+  return state.clubs.filter((c) => c.id !== sellerId && c.id !== state.userClubId && !closed.has(c.id) && c.balanceK >= priceK && c.players.length < MAX_ROSTER)
     .filter((c) => Math.min(...startersOf(c).map((p) => p.overall)) <= player.overall + 1)
     .map((c) => ({ c, order: c.vrsRank / 40 + rng() })).sort((a, b) => a.order - b.order).slice(0, limit).map((x) => x.c);
 }
@@ -154,7 +157,9 @@ const SALE_WANTED_FACTOR = 1.8;
 const SALE_STARTER_CHEMISTRY = -2;
 
 type SaleRef = Extract<FmDecision['ref'], { kind: 'SALE' }>;
-export type SaleBlocker = 'PLAYER_GONE' | 'LOANED' | 'NO_CONTRACT' | 'FROZEN' | 'LIVE' | 'NO_REPLACEMENT' | 'CLAUSE' | 'BUYER_GONE' | 'BUYER_FUNDS' | 'BUYER_FULL';
+export type SaleBlocker = 'PLAYER_GONE' | 'LOANED' | 'NO_CONTRACT' | 'FROZEN' | 'LIVE' | 'CLOSED' | 'NO_REPLACEMENT' | 'CLAUSE' | 'BUYER_GONE' | 'BUYER_PLAYING' | 'BUYER_FUNDS' | 'BUYER_FULL';
+/** O que só adia o negócio: a proposta espera, com o prazo parado. */
+export const isPaused = (blocker: SaleBlocker | null): boolean => blocker === 'LIVE' || blocker === 'CLOSED' || blocker === 'BUYER_PLAYING';
 
 /** O que impede a venda agora. null = dá para fechar. Preço combinado na mesa pode passar da multa: aí o clube já disse sim. */
 export function saleBlocker(state: FmCareerState, ref: Pick<SaleRef, 'playerId' | 'buyerId' | 'priceK'>, agreed = false): SaleBlocker | null {
@@ -166,10 +171,12 @@ export function saleBlocker(state: FmCareerState, ref: Pick<SaleRef, 'playerId' 
   if (player.contractMonths <= 0) return 'NO_CONTRACT';
   if (state.boardroom.ultimatum) return 'FROZEN';
   if (state.liveMatch) return 'LIVE';
+  if (deskLock(state)) return 'CLOSED';
   if (club.players.length - 1 < 5) return 'NO_REPLACEMENT';
   const { releaseClauseK } = getPlayerClauses(state, player.id);
   if (!agreed && releaseClauseK > 0 && ref.priceK >= releaseClauseK) return 'CLAUSE';
   if (!buyer || buyer.id === club.id) return 'BUYER_GONE';
+  if (deskLock(state, buyer.id)) return 'BUYER_PLAYING';
   if (buyer.balanceK < ref.priceK) return 'BUYER_FUNDS';
   if (buyer.players.length >= MAX_ROSTER) return 'BUYER_FULL';
   return null;
@@ -198,13 +205,13 @@ export function openSaleOffer(state: FmCareerState, terms: Pick<SaleRef, 'player
   return addNote(next, { code: 'SALE_OPENED', refId: player.id, delta: priceK });
 }
 
-/** Quando chega uma proposta combinada hoje numa conversa: já, na segunda ou depois da venda que está na mesa. */
-export const offerDelay = (state: FmCareerState): 'SEGUNDA' | 'DEPOIS' | null =>
-  getDiary(state).day > SALE_LAST_WEEKDAY ? 'SEGUNDA' : saleOnDesk(state) ? 'DEPOIS' : null;
+/** Quando chega uma proposta combinada hoje numa conversa: já, depois do torneio, na segunda ou depois da venda que está na mesa. */
+export const offerDelay = (state: FmCareerState, buyerId: string): 'ABERTURA' | 'SEGUNDA' | 'DEPOIS' | null =>
+  deskLock(state) || deskLock(state, buyerId) ? 'ABERTURA' : getDiary(state).day > SALE_LAST_WEEKDAY ? 'SEGUNDA' : saleOnDesk(state) ? 'DEPOIS' : null;
 
 /** A proposta combinada numa conversa: chega hoje ou espera o mercado abrir. */
 export const bringSaleOffer = (state: FmCareerState, offer: ComingOffer): FmCareerState =>
-  (offerDelay(state) ? withDepth(state, { comingOffers: [...getDepth(state).comingOffers, offer] }) : openSaleOffer(state, offer));
+  (offerDelay(state, offer.buyerId) ? withDepth(state, { comingOffers: [...getDepth(state).comingOffers, offer] }) : openSaleOffer(state, offer));
 
 /** O mesmo texto de fm.reason.* em pt-BR: a tela traduz pela frase. */
 const FELL_THROUGH: Partial<Record<SaleBlocker, string>> = {
@@ -214,11 +221,11 @@ const FELL_THROUGH: Partial<Record<SaleBlocker, string>> = {
 /** Dia com mercado aberto: a proposta combinada chega. Quem ligou não pode mais? Outro clube assume o preço; sem nenhum, a carta conta por quê. */
 export function openComingOffer(state: FmCareerState): FmCareerState {
   const [offer, ...comingOffers] = getDepth(state).comingOffers;
-  if (!offer || offerDelay(state)) return state;
+  if (!offer || offerDelay(state, offer.buyerId)) return state;
   const found = findPlayer(state, offer.playerId);
   // Sem clube na segunda: o contrato venceu no fim de semana, antes de a proposta chegar.
   const blocker = found && !found.club ? 'NO_CONTRACT' : saleBlocker(state, offer);
-  if (blocker === 'FROZEN' || blocker === 'LIVE') return state;
+  if (blocker === 'FROZEN' || isPaused(blocker)) return state;
   const rest = withDepth(state, { comingOffers });
   if (!found || found.player.loan || (found.club && found.club.id !== state.userClubId)) return rest;
   const { player } = found;
@@ -233,7 +240,7 @@ export function openComingOffer(state: FmCareerState): FmCareerState {
 /** Sorteio do dia: quase sempre nada. Reserva em boa fase ou titular embalado chama mais atenção. */
 export function rollIncomingSale(state: FmCareerState): FmCareerState {
   const { day } = getDiary(state);
-  if (day < 1 || day > 3 || onCooldown(state, 'sale') || state.boardroom.ultimatum || state.liveMatch || saleOnDesk(state)) return state;
+  if (day < 1 || day > 3 || onCooldown(state, 'sale') || state.boardroom.ultimatum || state.liveMatch || saleOnDesk(state) || deskLock(state)) return state;
   const club = getUserClub(state);
   const wins = (p: RealPlayer) => p.form.slice(-5).filter((r) => r === 'V').length;
   const candidates = club.players.filter((p) => !p.loan && p.contractMonths > 0 && p.buyoutK > 0 && !onCooldown(state, `sale:${p.id}`)).sort((a, b) => (a.id < b.id ? -1 : 1));
@@ -306,27 +313,29 @@ export function acceptSaleOffer(state: FmCareerState, id: string, deal?: { later
   if (!decision || decision.ref.kind !== 'SALE' || !isPending(decision)) return state;
   const { playerId, buyerId, priceK, messageId } = decision.ref;
   const blocker = saleBlocker(state, decision.ref, !!deal);
+  if (isPaused(blocker)) return state;
   if (blocker) return closeSaleOffer(state, id, blocker, 'VOID');
   const player = getUserClub(state).players.find((p) => p.id === playerId)!;
   const buyer = state.clubs.find((c) => c.id === buyerId)!;
   let next = forgetPlayer(moveToRival(state, player, buyerId, priceK, undefined, deal?.laterK), playerId);
   if (player.isStarter) next = shiftChemistry(next, SALE_STARTER_CHEMISTRY);
-  next = pushNews(next, { category: 'Mercado', title: `${player.nick} vai para ${buyer.name}`, body: `${formatMoneyK(priceK)} entram no caixa.` });
+  next = pushNews(tellSale(state, next, player, buyer, priceK, 'VENDA'), { category: 'Mercado', title: `${player.nick} vai para ${buyer.name}`, body: `${formatMoneyK(priceK)} entram no caixa.` });
   next = closeDecision(settleLetter(next, messageId, `${player.nick} foi vendido por ${formatMoneyK(priceK)}.`), id, 'SOLD');
   return addNote(next, { code: 'SOLD', refId: playerId, delta: priceK });
 }
 
 const RELEASE_CHANCE = 0.06;
 
-/** Multa fixa barata chama comprador: o rival paga e leva, sem negociação. Um por semana. */
+/** Multa fixa barata chama comprador: o rival paga e leva, sem negociação. Um por semana, no domingo, com a mesa aberta. */
 export function checkReleaseClauses(state: FmCareerState): FmCareerState {
+  if (deskLock(state, undefined, CLOSING_DAY)) return state;
   const rng = rngFor(state, 'multas');
   for (const player of getUserClub(state).players) {
     const { releaseClauseK } = getPlayerClauses(state, player.id);
     if (!releaseClauseK || player.loan || releaseClauseK > Math.min(player.buyoutK * 1.3, saleCapK(state, player)) || rng() >= RELEASE_CHANCE) continue;
-    const [buyer] = interestedClubs(state, state.userClubId, player, releaseClauseK, 1);
+    const [buyer] = interestedClubs(state, state.userClubId, player, releaseClauseK, 1, CLOSING_DAY);
     if (!buyer) continue;
-    return pushInbox(shiftChemistry(moveToRival(state, player, buyer.id, releaseClauseK), -4), {
+    return pushInbox(tellSale(state, shiftChemistry(moveToRival(state, player, buyer.id, releaseClauseK), -4), player, buyer, releaseClauseK, 'MULTA'), {
       from: 'DIRETORIA', senderName: 'Conselho do clube', subject: `${buyer.name} pagou a multa de ${player.nick}`, link: 'MERCADO', choices: [],
       body: `Entraram ${formatMoneyK(releaseClauseK)}. A cláusula estava no contrato e não havia o que fazer.`,
     });
@@ -345,7 +354,7 @@ export function canTrial(state: FmCareerState, playerId: string): boolean {
   const found = findPlayer(state, playerId);
   const { trials } = getDepth(state);
   if (!found || found.club?.id === state.userClubId || state.academy.some((p) => p.id === playerId) || found.player.loan) return false;
-  return trials.length < MAX_TRIALS && !trials.some((t) => t.playerId === playerId) && !state.boardroom.ultimatum
+  return !talkLock(state, 'COMPRA', found.player.clubId) && trials.length < MAX_TRIALS && !trials.some((t) => t.playerId === playerId) && !state.boardroom.ultimatum
     && (!found.club || !found.player.isStarter || found.player.contractMonths <= 6) && getUserClub(state).balanceK >= TRIAL_COST_K;
 }
 
@@ -399,7 +408,7 @@ export function resolvePlayerTrial(state: FmCareerState, trialId: string, decisi
   const close = (s: FmCareerState) => withDepth(s, { trials: getDepth(s).trials.filter((t) => t.id !== trialId) });
   if (decision.action === 'DISPENSAR') return close(state);
   const found = findPlayer(state, trial.playerId);
-  if (!found || trial.status !== 'CONCLUIDO') return state;
+  if (!found || trial.status !== 'CONCLUIDO' || talkLock(state, 'COMPRA', found.player.clubId)) return state;
   let next: FmCareerState;
   if (found.club) {
     if (!readClauses(decision.clauses)) return state;
@@ -426,15 +435,16 @@ export function loanDestinations(state: FmCareerState, prospectId: string): Real
   const prospect = state.academy.find((p) => p.id === prospectId);
   if (!prospect) return [];
   const { academyLoans } = getDepth(state);
-  return state.clubs.filter((c) => c.id !== state.userClubId && c.tier >= 2 && academyLoans.filter((l) => l.clubId === c.id).length < 2
+  const closed = closedDesks(state);
+  return state.clubs.filter((c) => c.id !== state.userClubId && c.tier >= 2 && !closed.has(c.id) && academyLoans.filter((l) => l.clubId === c.id).length < 2
     && Math.min(...startersOf(c).map((p) => p.overall)) - prospect.overall <= 14);
 }
 
-/** Empresta um prospecto por 4 a 26 semanas. Ele evolui mais rápido e volta sozinho no fim. */
+/** Empresta um prospecto por 4 a 26 semanas. Ele evolui mais rápido e volta sozinho no fim, com a mesa aberta. */
 export function loanAcademyProspect(state: FmCareerState, prospectId: string, clubId: string, weeks: number): FmCareerState {
   const prospect = state.academy.find((p) => p.id === prospectId);
   const club = loanDestinations(state, prospectId).find((c) => c.id === clubId);
-  if (!prospect || !club || getAcademyLoan(state, prospectId) || getDepth(state).academyFocus?.prospectId === prospectId || !Number.isInteger(weeks) || weeks < LOAN_RANGE[0] || weeks > LOAN_RANGE[1]) return state;
+  if (!prospect || !club || deskLock(state) || getAcademyLoan(state, prospectId) || getDepth(state).academyFocus?.prospectId === prospectId || !Number.isInteger(weeks) || weeks < LOAN_RANGE[0] || weeks > LOAN_RANGE[1]) return state;
   const loan: AcademyLoan = {
     id: `cedido-${state.nextSerial}`, prospectId, prospectNick: prospect.nick, clubId, clubName: club.name, weeksTotal: weeks, weeksLeft: weeks, startOverall: prospect.overall,
   };
@@ -445,7 +455,7 @@ export function loanAcademyProspect(state: FmCareerState, prospectId: string, cl
 
 /** Chama de volta antes do prazo. O que ele evoluiu fica. */
 export const recallAcademyProspect = (state: FmCareerState, prospectId: string): FmCareerState =>
-  (getAcademyLoan(state, prospectId) ? withDepth(state, { academyLoans: getDepth(state).academyLoans.filter((l) => l.prospectId !== prospectId) }) : state);
+  (getAcademyLoan(state, prospectId) && (!deskLock(state) || needsCover(state)) ? withDepth(state, { academyLoans: getDepth(state).academyLoans.filter((l) => l.prospectId !== prospectId) }) : state);
 
 const LOAN_GROWTH = 0.16;
 /** Chance de um prospecto emprestado subir 1 ponto de overall numa semana. Clube menor dá mais minutos. Dedicação vale nos dois. */
@@ -453,6 +463,7 @@ export const loanOdds = (prospect: RealPlayer, club: RealClub): number =>
   (prospect.overall >= prospect.potential ? 0 : LOAN_GROWTH * ageGrowthFactor(prospect.age) * (club.tier === 3 ? 1.2 : 1) * (0.7 + getPersonalityTraits(prospect.id).workEthic / 170));
 
 function advanceAcademyLoans(state: FmCareerState): FmCareerState {
+  const held = Number(!!deskLock(state, undefined, CLOSING_DAY));
   let next = state;
   for (const loan of getDepth(state).academyLoans) {
     const prospect = next.academy.find((p) => p.id === loan.prospectId);
@@ -465,7 +476,8 @@ function advanceAcademyLoans(state: FmCareerState): FmCareerState {
     if (prospect.overall < prospect.potential && rng() < loanOdds(prospect, club)) {
       next = { ...next, academy: next.academy.map((p) => (p.id === prospect.id ? { ...p, ...changeOverall(p, 1, rng) } : p)) };
     }
-    const weeksLeft = loan.weeksLeft - 1;
+    // A volta espera o torneio acabar; o garoto segue jogando por lá.
+    const weeksLeft = Math.max(held, loan.weeksLeft - 1);
     next = withDepth(next, {
       academyLoans: weeksLeft > 0 ? patchById(getDepth(next).academyLoans, loan.id, { weeksLeft }) : getDepth(next).academyLoans.filter((l) => l.id !== loan.id),
     });
@@ -507,7 +519,7 @@ export const isValuedPlayer = (player: RealPlayer) => player.overall >= VALUED_O
 export function openBiddingWar(state: FmCareerState, playerId: string, bidK: number, clauses?: Partial<ContractClauses>): FmCareerState {
   const found = findPlayer(state, playerId);
   const terms = readClauses(clauses);
-  if (!found?.club || found.club.id === state.userClubId || !terms || !isValuedPlayer(found.player)) return state;
+  if (!found?.club || found.club.id === state.userClubId || !terms || !isValuedPlayer(found.player) || talkLock(state, 'COMPRA', found.club.id)) return state;
   const { player, club } = found;
   const { biddingWars } = getDepth(state);
   if (!Number.isFinite(bidK) || bidK <= 0 || bidK > getUserClub(state).balanceK || transferBlocker(state, club, player)) return state;
@@ -539,15 +551,17 @@ function winWar(state: FmCareerState, war: TransferBiddingWar): FmCareerState {
 }
 
 /** A melhor org rival leva. Sem nenhuma na disputa ou com o jogador já fora, ele fica onde está. */
-function loseWar(state: FmCareerState, war: TransferBiddingWar, status: 'PERDIDA' | 'DESISTIU'): FmCareerState {
+function loseWar(state: FmCareerState, war: TransferBiddingWar, status: 'PERDIDA' | 'DESISTIU', day?: number): FmCareerState {
   const found = findPlayer(state, war.playerId);
-  const winner = [...war.rivals].filter((r) => r.active && r.bidK >= war.askK * 0.9).sort((a, b) => b.bidK - a.bidK)
+  const closed = closedDesks(state, day);
+  const winner = [...war.rivals].filter((r) => r.active && r.bidK >= war.askK * 0.9 && !closed.has(r.clubId)).sort((a, b) => b.bidK - a.bidK)
     .find((r) => (state.clubs.find((c) => c.id === r.clubId)?.balanceK ?? 0) >= r.bidK);
   if (!found || found.club?.id !== war.sellerClubId || !winner) return saveWar(state, { ...war, status, log: ['O negócio não saiu.', ...war.log] });
   const next = saveWar(moveToRival(state, found.player, winner.clubId, winner.bidK), {
     ...war, status, log: [`${winner.clubName} fechou por ${formatMoneyK(winner.bidK)}.`, ...war.log],
   });
-  return pushNews(next, { category: 'Mercado', title: `${war.playerNick} fecha com ${winner.clubName}`, body: `${formatMoneyK(winner.bidK)} pagos ao ${war.sellerName}.` });
+  const told = tellDeal(next, { player: found.player, from: { id: war.sellerClubId, name: war.sellerName }, to: { id: winner.clubId, name: winner.clubName }, priceK: winner.bidK, weight: 2 });
+  return pushNews(told, { category: 'Mercado', title: `${war.playerNick} fecha com ${winner.clubName}`, body: `${formatMoneyK(winner.bidK)} pagos ao ${war.sellerName}.` });
 }
 
 /** Os rivais respondem ao novo cenário: cobrem até o próprio teto ou saem. */
@@ -574,7 +588,7 @@ function rivalsReply(state: FmCareerState, war: TransferBiddingWar): TransferBid
  */
 export function respondBiddingWar(state: FmCareerState, warId: string, response: BiddingResponse): FmCareerState {
   const war = getDepth(state).biddingWars.find((w) => w.id === warId);
-  if (!war || war.status !== 'ABERTA') return state;
+  if (!war || war.status !== 'ABERTA' || talkLock(state, 'COMPRA', war.sellerClubId)) return state;
   if (response.action === 'DESISTIR') return loseWar(state, war, 'DESISTIU');
   let updated: TransferBiddingWar;
   if (response.action === 'COBRIR') {
@@ -594,16 +608,20 @@ export function respondBiddingWar(state: FmCareerState, warId: string, response:
 /** Prazo vencido: leva quem está na frente. Contraproposta da semana em jogador valorizado pode virar disputa. */
 function advanceWars(state: FmCareerState): FmCareerState {
   const now = absWeek(state);
+  const closed = closedDesks(state, CLOSING_DAY);
+  const waits = (war: TransferBiddingWar) => closed.has(state.userClubId) || closed.has(war.sellerClubId) || war.rivals.some((r) => r.active && closed.has(r.clubId));
   let next = state;
   for (const war of getDepth(state).biddingWars) {
     if (war.status !== 'ABERTA') continue;
     const found = findPlayer(next, war.playerId);
     if (found?.club?.id !== war.sellerClubId) next = saveWar(next, { ...war, status: 'PERDIDA', log: ['O jogador já saiu do clube.', ...war.log] });
+    // Com alguém em campo, a disputa espera mais uma semana.
+    else if (war.deadlineAbsWeek <= now && waits(war)) next = saveWar(next, { ...war, deadlineAbsWeek: now + 1 });
     else if (war.deadlineAbsWeek <= now) {
       const ahead = war.userBidK >= war.askK && war.userBidK + appealK(next, war) > topRivalBidK(war);
       const tried = ahead ? winWar(next, war) : next;
-      const closed = getDepth(tried).biddingWars.find((w) => w.id === war.id)!;
-      next = closed.status === 'VENCIDA' ? tried : loseWar(tried, closed, 'PERDIDA');
+      const after = getDepth(tried).biddingWars.find((w) => w.id === war.id)!;
+      next = after.status === 'VENCIDA' ? tried : loseWar(tried, after, 'PERDIDA', CLOSING_DAY);
     }
   }
   const offer = next.negotiations.find((n) => n.season === next.season && n.week === next.week && n.kind === 'COMPRA' && n.status === 'CONTRAPROPOSTA');

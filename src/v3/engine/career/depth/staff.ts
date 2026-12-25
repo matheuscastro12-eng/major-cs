@@ -10,7 +10,7 @@ import { shiftFans } from '../../hltv/hltvEngine.ts';
 import { rereadDemo } from '../demo.ts';
 import { STAFF_CATALOG } from '../market.ts';
 import {
-  absWeek, book, getUserClub, hiredStaffLevel, lineupStrength, lowerFirst, pushInbox, pushNews, rngFor, shiftChemistry, staffLevel, startersOf, syncFinances,
+  absWeek, book, getUserClub, hiredStaffLevel, lineupStrength, lowerFirst, pushInbox, pushNews, rngFor, rungOf, shiftChemistry, staffLevel, startersOf, syncFinances,
   updateClub, updateUserPlayers, winProbability,
 } from '../shared.ts';
 import { addNote, freeDays, getDiary, MATCH_DAY, trainedDays, withDiary } from '../diary.ts';
@@ -26,7 +26,7 @@ import type { PlayerCondition, PlayerPromise, ScrimResult, StaffAttributes, Stor
 
 // ─── Comissão ────────────────────────────────────────────────────────────────
 
-const NO_STAFF: StaffAttributes = { tatica: 0, analise: 0, psicologia: 0, scouting: 0, disciplina: 0 };
+const NO_STAFF: StaffAttributes = { tatica: 0, analise: 0, psicologia: 0, scouting: 0 };
 
 /** O melhor de cada área na comissão, com a ajuda dos ex-jogadores. Tudo zero sem ninguém contratado. */
 export function getStaffAttributes(state: FmCareerState): StaffAttributes {
@@ -38,7 +38,7 @@ export function getStaffAttributes(state: FmCareerState): StaffAttributes {
   });
   return sheets.reduce((best, a) => ({
     tatica: Math.max(best.tatica, a.tatica), analise: Math.max(best.analise, a.analise), psicologia: Math.max(best.psicologia, a.psicologia),
-    scouting: Math.max(best.scouting, a.scouting), disciplina: Math.max(best.disciplina, a.disciplina),
+    scouting: Math.max(best.scouting, a.scouting),
   }), NO_STAFF);
 }
 
@@ -175,6 +175,7 @@ export const TRAINING_BLOCKS: Record<TrainingBlockKind, { label: string; effect:
   DESCANSO: { label: 'Descanso', effect: 'Tira fadiga, burnout e jetlag. Moral sobe.', fatigue: -8, burnout: -5 },
   MEDIA_DAY: { label: 'Dia de mídia', effect: 'Torcida e verba de patrocínio. O elenco cansa das câmeras.', fatigue: 1, burnout: 1.5 },
 };
+/** Em degraus de ranking. */
 const SCRIM_RANK_GAP = 18;
 /** Carga de um bloco. Scrim interna rende metade da scrim contra outro time, e cansa metade. */
 const INTERNAL_LOAD = { fatigue: 2, burnout: 0.7 };
@@ -189,7 +190,7 @@ export function canScrimAgainst(state: FmCareerState, opponentId: string): { ok:
   const opponent = state.clubs.find((c) => c.id === opponentId);
   if (!opponent || opponentId === state.userClubId) return { ok: false, reason: 'Clube fora do circuito.' };
   if (opponentId === state.nextOpponentId) return { ok: false, reason: `${opponent.name} é o adversário da semana e não abre o jogo.` };
-  if (getUserClub(state).vrsRank - opponent.vrsRank > SCRIM_RANK_GAP) return { ok: false, reason: `${opponent.name} só treina com times mais perto do topo.` };
+  if (rungOf(getUserClub(state).vrsRank) - rungOf(opponent.vrsRank) > SCRIM_RANK_GAP) return { ok: false, reason: `${opponent.name} só treina com times mais perto do topo.` };
   return { ok: true, reason: '' };
 }
 

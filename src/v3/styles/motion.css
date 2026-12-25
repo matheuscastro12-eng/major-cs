@@ -10,7 +10,8 @@
      --m-out    chega, sai, responde. É a do dia a dia.
      --m-both   já estava na tela e vai para outro lugar.
    Quanto anda
-     --m-near   assenta no lugar. --m-side: veio do lado. --m-deep: veio de dentro.
+     --m-near   assenta no lugar. --m-side: veio do lado. --m-deep: diálogo, veio de dentro.
+     --m-step   uma parte da tela depois da outra: título, assunto, resto.
 
    Só transform e opacity. Teclado não anima. Nada segura o clique.
    Com movimento reduzido as distâncias zeram e sobra a troca de opacidade. */
@@ -25,9 +26,10 @@
   --m-near: 8px;
   --m-side: 20px;
   --m-deep: 0.975;
+  --m-step: 40ms;
 }
 @media (prefers-reduced-motion: reduce) {
-  :root { --m-near: 0px; --m-side: 0px; --m-deep: 1; }
+  :root { --m-near: 0px; --m-side: 0px; --m-deep: 1; --m-step: 0ms; }
 }
 
 /* Dedo no botão: desce na hora, volta macio. O mesmo gesto em botão, chave, aba e link; quem tem o próprio, fica com ele. */

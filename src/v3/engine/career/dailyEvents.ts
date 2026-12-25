@@ -1,6 +1,7 @@
 // O que pode acontecer num dia: proposta pelo elenco, a conversa da semana e a coletiva que vale parar. Sorteio por clube, semana, dia e assunto.
 import { getCalendarWeek } from '../../data/tournaments.ts';
 import { openComingOffer, rollIncomingSale } from './depth/deals.ts';
+import { endsThisWeek } from './depth/desk.ts';
 import { CLASSIC_HEAT, rivalryHeat } from './depth/press.ts';
 import { rollListedSale } from './depth/selling.ts';
 import { getDepth } from './depth/state.ts';
@@ -28,7 +29,7 @@ function writeReminders(state: FmCareerState): FmCareerState {
   const now = absWeek(state);
   let next = state;
   if (day !== 0) return next;
-  if (now % 4 === 0) for (const p of getUserClub(state).players.filter((x) => !x.loan && x.contractMonths === 1)) next = addNote(next, { code: 'CONTRACT_ENDING', refId: p.id });
+  for (const p of getUserClub(state).players.filter((x) => endsThisWeek(state, x))) next = addNote(next, { code: 'CONTRACT_ENDING', refId: p.id });
   for (const w of getDepth(state).biddingWars.filter((x) => x.status === 'ABERTA' && x.deadlineAbsWeek === now)) next = addNote(next, { code: 'WAR_ENDING', refId: w.playerId });
   return next;
 }

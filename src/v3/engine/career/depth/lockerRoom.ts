@@ -3,6 +3,7 @@ import type { RealPlayer } from '../../../data/realTeams.ts';
 import type { PlayerRole } from '../../../types.ts';
 import { ATTR, clamp, formatMoneyK } from '../../career.ts';
 import { absWeek, brokenPromises, getUserClub, mean, pushInbox, pushNews, shiftChemistry, startersOf, updateUserPlayers } from '../shared.ts';
+import { tellBrokenWord } from '../news.ts';
 import { shiftBonds } from '../story/people.ts';
 import type { FmCareerState, InboxLink } from '../types.ts';
 import { getDiary } from '../diary.ts';
@@ -11,17 +12,20 @@ import { getDepth, hash01, majorKey, pct, round1, withDepth } from './state.ts';
 import type {
   LanguageCode, LockerRoomMember, LockerRoomSnapshot, PairChemistry, PlayerPromise, PlayerPromiseKind, SocialGroup, SquadRank,
 } from './types.ts';
+import { isShutWeek } from './window.ts';
 
 // ─── Idioma ──────────────────────────────────────────────────────────────────
 
 const LANGUAGE_OF: Record<string, LanguageCode> = {
-  BR: 'pt', PT: 'pt', AR: 'es', UY: 'es', CL: 'es', ES: 'es', GT: 'es', US: 'en', CA: 'en', GB: 'en', AU: 'en', NZ: 'en', ZA: 'en', EU: 'en',
-  RU: 'ru', UA: 'ru', BY: 'ru', KZ: 'ru', UZ: 'ru', AM: 'ru', AZ: 'ru', FR: 'fr', BE: 'fr', LU: 'fr', DE: 'de', AT: 'de', CH: 'de',
-  DK: 'da', SE: 'sv', NO: 'sv', PL: 'pl', TR: 'tr', CN: 'zh', MN: 'mn', SA: 'ar', JO: 'ar', LB: 'ar', IQ: 'ar', PS: 'ar',
+  BR: 'pt', PT: 'pt', AR: 'es', UY: 'es', CL: 'es', ES: 'es', GT: 'es', MX: 'es', PE: 'es', CO: 'es',
+  US: 'en', CA: 'en', GB: 'en', IE: 'en', AU: 'en', NZ: 'en', ZA: 'en', PK: 'en', EU: 'en',
+  RU: 'ru', UA: 'ru', BY: 'ru', KZ: 'ru', UZ: 'ru', AM: 'ru', AZ: 'ru', KG: 'ru', FR: 'fr', BE: 'fr', LU: 'fr', DE: 'de', AT: 'de', CH: 'de',
+  DK: 'da', SE: 'sv', NO: 'sv', FI: 'fi', PL: 'pl', CZ: 'cs', SK: 'cs', HU: 'hu', RO: 'ro', BG: 'bg', TR: 'tr',
+  RS: 'sr', BA: 'sr', HR: 'sr', ME: 'sr', MK: 'sr', XK: 'sq', AL: 'sq', CN: 'zh', MY: 'zh', MN: 'mn', SA: 'ar', JO: 'ar', LB: 'ar', IQ: 'ar', PS: 'ar',
 };
 export const LANGUAGE_LABEL: Record<LanguageCode, string> = {
-  pt: 'Português', es: 'Espanhol', en: 'Inglês', ru: 'Russo', fr: 'Francês', de: 'Alemão', da: 'Dinamarquês', sv: 'Sueco', pl: 'Polonês',
-  tr: 'Turco', zh: 'Chinês', mn: 'Mongol', ar: 'Árabe', outra: 'Outro idioma',
+  pt: 'Português', es: 'Espanhol', en: 'Inglês', ru: 'Russo', fr: 'Francês', de: 'Alemão', da: 'Dinamarquês', sv: 'Sueco', fi: 'Finlandês',
+  pl: 'Polonês', cs: 'Tcheco', hu: 'Húngaro', ro: 'Romeno', bg: 'Búlgaro', sr: 'Sérvio', sq: 'Albanês', tr: 'Turco', zh: 'Chinês', mn: 'Mongol', ar: 'Árabe', outra: 'Outro idioma',
 };
 export const nativeLanguageOf = (nationality: string): LanguageCode => LANGUAGE_OF[nationality] ?? 'outra';
 
@@ -340,6 +344,9 @@ const RIPPLE: Record<SquadRank, { morale: number; chemistry: number }> = {
   LIDER: { morale: -7, chemistry: -8 }, VETERANO: { morale: -5, chemistry: -6 }, TITULAR: { morale: -3, chemistry: -4 }, NOVATO: { morale: -2, chemistry: -2 },
 };
 
+/** Rotina de treino e folga não saem do vestiário. */
+const KEPT_INSIDE = new Set<PlayerPromiseKind>(['TREINO_INDIVIDUAL', 'CHAMADA_LIVRE', 'FOLGA']);
+
 function closePromise(state: FmCareerState, promise: PlayerPromise, status: 'CUMPRIDA' | 'QUEBRADA'): FmCareerState {
   const { label } = PROMISE_CATALOG[promise.kind];
   const toll = PROMISE_TOLL[status];
@@ -356,11 +363,13 @@ function closePromise(state: FmCareerState, promise: PlayerPromise, status: 'CUM
     ...p, morale: pct(p.morale + (p.id === promise.playerId ? toll.morale : ripple.morale + (friends.includes(p.id) ? -3 : 0))),
   }));
   next = shiftBonds(shiftChemistry(next, ripple.chemistry), { [promise.playerId]: toll.bond, ...Object.fromEntries(friends.filter((id) => id !== promise.playerId).map((id) => [id, -4])) });
+  const loud = rank === 'LIDER' || rank === 'VETERANO';
+  if (!KEPT_INSIDE.has(promise.kind)) next = tellBrokenWord(next, promise, label, loud);
   // Promessa de conversa: a carta que cobra vem da história, com a frase que foi dita.
   if (promise.arcId) return next;
   return pushInbox(next, {
     from: 'JOGADOR', senderName: promise.playerNick, playerId: promise.playerId, subject: 'Você não cumpriu', link: 'ELENCO', choices: [],
-    body: `${label}: foi isso que combinamos.${rank === 'LIDER' || rank === 'VETERANO' ? ' O grupo todo está comentando.' : ' Não esqueço.'}`,
+    body: `${label}: foi isso que combinamos.${loud ? ' O grupo todo está comentando.' : ' Não esqueço.'}`,
   });
 }
 
@@ -390,14 +399,20 @@ const remind = (state: FmCareerState, promise: PlayerPromise): FmCareerState => 
 const renewedSince = (state: FmCareerState, playerId: string, week: number) =>
   state.negotiations.some((n) => n.kind === 'RENOVACAO' && n.status === 'ACEITA' && n.playerId === playerId && absWeek(n) >= week);
 
+/** O que só se cumpre com a mesa aberta. */
+const NEEDS_DESK = new Set<PlayerPromiseKind>(['RENOVAR', 'AUMENTO_SALARIAL']);
+
 /** Fecha a conta da semana: soma progresso, cobra, cumpre ou quebra. Uma vez por semana, antes de virar. */
 export function evaluatePromisesWeekly(state: FmCareerState): FmCareerState {
   const now = absWeek(state);
+  const shut = isShutWeek(state);
   const { players } = getUserClub(state);
   const closed: [PlayerPromise, 'CUMPRIDA' | 'QUEBRADA'][] = [];
   const late: PlayerPromise[] = [];
-  const promises = getDepth(state).promises.map((promise): PlayerPromise => {
-    if (promise.status !== 'ATIVA') return promise;
+  const promises = getDepth(state).promises.map((seen): PlayerPromise => {
+    if (seen.status !== 'ATIVA') return seen;
+    // A semana que o campeonato tomou inteira não conta no prazo de quem precisava dela para negociar.
+    const promise = shut && NEEDS_DESK.has(seen.kind) ? { ...seen, deadlineAbsWeek: seen.deadlineAbsWeek + 1 } : seen;
     const player = players.find((p) => p.id === promise.playerId);
     if (!player) return { ...promise, status: 'CANCELADA', closedAbsWeek: now };
     const evaluatedWeeks = promise.evaluatedWeeks + 1;

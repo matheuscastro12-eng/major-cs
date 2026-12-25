@@ -62,24 +62,34 @@
   align-content: start;
 }
 
-/* Título, janela e as três contas que mandam */
+/* Título, se o mercado está aberto e as três contas que mandam */
 .mkt-head {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
-  gap: 4px 32px;
+  align-items: start;
+  gap: 8px 32px;
   padding-top: 8px;
 }
-.mkt-head > p {
+.mkt-head > :is(p, .mkt-desk) {
   grid-column: 1;
-  color: var(--muted);
 }
-.mkt-head > p[data-phase="RETA_FINAL"] {
-  color: var(--text);
-  font-weight: 600;
-}
-.mkt-head > p[data-phase="TRAVADA"] {
+.mkt-head > p {
   color: var(--negative);
+}
+.mkt-desk {
+  display: grid;
+  gap: 10px;
+}
+.fm-shell .mkt-desk > p {
+  color: var(--text);
+  font: 600 18px/26px var(--sans);
+  text-wrap: pretty;
+}
+.fm-shell .mkt-desk > small {
+  font: 400 14px/20px var(--sans);
+}
+.mkt .mkt-desk > small[data-phase="RETA_FINAL"] {
+  color: var(--text);
 }
 .mkt-head dl {
   display: flex;
@@ -98,7 +108,7 @@
 /* O que espera resposta */
 .mkt-talks {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
   gap: 0 32px;
 }
 .mkt-talks > li,
@@ -127,6 +137,16 @@
   text-decoration: underline;
   text-decoration-color: var(--control-edge);
   text-underline-offset: 3px;
+}
+/* Mesma letra de quem espera o mercado: as duas listas ficam uma embaixo da outra. */
+.mkt .mkt-talks > li {
+  min-height: 64px;
+}
+.mkt .mkt-talks a {
+  font: 600 16px/22px var(--sans);
+}
+.mkt .mkt-talks small {
+  font: 400 14px/20px var(--sans);
 }
 .mkt-pips {
   display: flex;
@@ -268,6 +288,10 @@
 }
 .mkt-table [data-cell="act"] button {
   white-space: nowrap;
+}
+.mkt-table [data-cell="act"] small {
+  display: block;
+  margin-top: 4px;
 }
 
 /* Dossiê */

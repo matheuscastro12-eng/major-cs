@@ -1,26 +1,4 @@
-/* A chave na Visão Geral. As posições vêm de cupLayout.ts; aqui ficam a tinta, o encaixe e a tela estreita. */
-
-/* ─── A tela ─── */
-@container fm-work (width >= 960px) {
-  .fm-overview .fm-ov-title { min-height: 64px; padding-block: 8px; }
-  .fm-overview .fm-ov-title h1 { margin: 0; }
-  .fm-shell .fm-overview .fm-today { flex: 1; min-width: 0; min-height: 56px; margin-inline: 8px; padding: 6px 8px 6px 16px; }
-  .fm-overview .fm-today > div { flex: 1; }
-  .fm-overview .fm-today > div > b { overflow: hidden; font: 700 21px/24px var(--display); text-overflow: ellipsis; white-space: nowrap; }
-  .fm-overview .fm-today p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .fm-overview .fm-ov-grid {
-    grid-template-areas: "cup cup" "mail five" "last five" "hltv hltv";
-    grid-template-rows: auto auto 1fr auto;
-    margin-top: 4px;
-  }
-  .fm-shell .fm-overview .fm-ov-grid > .fm-ov-mail { min-height: 0; border-radius: 6px; border-top: 0; }
-}
-@container fm-work (width < 960px) {
-  .fm-overview .fm-ov-title { flex-wrap: wrap; }
-  .fm-shell .fm-overview .fm-today { order: 1; flex: 1 0 100%; }
-  .fm-shell .fm-overview .fm-ov-grid > .fm-ov-mail { border-radius: 6px; border-top: 0; }
-}
-.fm-shell .fm-overview .fm-ov-grid > .fm-ov-cup { display: block; min-height: 0; margin-bottom: 24px; padding: 0; border-radius: 0; background: none; }
+/* A chave na Visão Geral. As posições vêm de cupLayout.ts; aqui ficam a tinta, o encaixe e a tela estreita. A página está em overview.css. */
 
 /* ─── Nome, fases e o jogo do clube ─── */
 .cup-top { display: flex; align-items: center; gap: 8px 24px; min-height: 56px; padding-block: 4px 8px; }
@@ -228,7 +206,7 @@ a:is(.cup-duel, .cup-game)[data-mine]:hover { background: var(--selected); text-
   .cup-next[data-ahead] { grid-template-columns: 140px minmax(0, 1fr) 208px auto; }
 }
 
-/* Uma coluna por rodada, com encaixe e rolagem própria */
+/* Uma coluna por rodada, da atual em diante, com encaixe e rolagem própria. As anteriores, mais altas, estão na página do torneio. */
 @container fm-work (width < 900px) {
   .cup-next { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; padding: 4px 12px 12px; }
   .cup-next > :is(.cup-next-duel, .cup-field, .cup-stakes) { grid-column: 1 / -1; }
@@ -251,6 +229,7 @@ a:is(.cup-duel, .cup-game)[data-mine]:hover { background: var(--selected); text-
     position: relative;
   }
   .cup-grid > ol > li { display: grid; flex: 0 0 min(82%, 300px); align-content: start; gap: 8px; scroll-snap-align: start; }
+  .cup-grid > ol > li:has(~ [data-now]) { display: none; }
   .cup-duel { height: 44px; padding: 0 10px; }
   .cup-grid h5 { height: 32px; padding-inline: 10px; line-height: 32px; }
   .cup-end li { height: 36px; }
@@ -266,6 +245,8 @@ a:is(.cup-duel, .cup-game)[data-mine]:hover { background: var(--selected); text-
 }
 @container fm-work (width < 720px) {
   .fm-overview { --cup-bleed: 12px; }
+  /* Mapa e formato na linha deles: no dia do jogo o caminho ao lado sai, e o cartão não encolhe. */
+  .cup-next-when > span:last-child { flex-basis: 100%; }
   .cup-top { flex-wrap: wrap; gap: 0 12px; padding-block: 4px; }
   .cup-plan-line { order: 1; flex: 1 0 100%; padding-block: 2px 6px; }
   .cup-field ol[data-size] { --cols: 8; }

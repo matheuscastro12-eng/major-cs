@@ -233,7 +233,8 @@ describe('mercado', () => {
     expect(U.filterMarketListings(all, { query: ` ${any.card.nick.toUpperCase()} ` })).toContainEqual(any);
     expect(U.filterMarketListings(all, { query: any.card.realClubName.slice(0, 4) })).toContainEqual(any);
     const brazil = U.filterMarketListings(all, { region: 'BR' });
-    expect(brazil.every((l) => l.card.nationality === 'BR')).toBe(true);
+    expect(brazil).toHaveLength(all.filter((l) => U.lineupRegionOf(l.card) === 'BR').length);
+    expect(brazil.some((l) => l.card.nationality === 'BR')).toBe(true);
     const prices = U.filterMarketListings(all, { sort: 'PRECO_MENOR' }).map((l) => l.buyNowPrice);
     expect(prices).toEqual([...prices].sort((a, b) => a - b));
     expect(all[0]).toBe(any);

@@ -1,5 +1,5 @@
 // Campeonatos da carreira: quem entra, a edição da semana, o próximo jogo do clube e a história. As regras de cada formato ficam em formats.ts.
-import { getActiveTournamentForWeek, getCalendarWeek, MAJOR_FIELD, SEASON_CALENDAR } from '../../data/tournaments.ts';
+import { getActiveTournamentForWeek, getCalendarWeek, MAJOR_FIELD, opensTwoWeeks, SEASON_CALENDAR } from '../../data/tournaments.ts';
 import type { FormatId, Tournament } from '../../data/tournaments.ts';
 import type { RealClub } from '../../data/realTeams.ts';
 import type { SwissStanding } from '../immersion/pickemBoard.ts';
@@ -9,7 +9,7 @@ import {
 import type { FixtureOutcome, StageKey, StageKind, StageStanding } from './formats.ts';
 import { makeRng } from '../../../engine/rng.ts';
 import { hashSeed } from '../career.ts';
-import { absWeek, getUserClub } from './shared.ts';
+import { absWeek, getUserClub, rungOf } from './shared.ts';
 import type { FmBestOf, FmCareerState, FmCompetition, FmHonour, FmMatchRecord, FmNode } from './types.ts';
 
 type Cycle = NonNullable<Tournament['majorCycle']>;
@@ -43,13 +43,21 @@ function saveEdition(state: FmCareerState, edition: FmCompetition): FmCareerStat
   return { ...next, honours: [honourOf(state, edition), ...(state.honours ?? [])].slice(0, HONOUR_LIMIT) };
 }
 
-/** Edições em jogo nesta semana do calendário. */
-function weekEditions(state: FmCareerState): { edition: FmCompetition; tournament: Tournament }[] {
-  return getCalendarWeek(state.week).tournaments.flatMap((tournament) => {
-    const edition = tournament.kind === 'PAUSA' ? undefined : findEdition(state, competitionIdOf(state.season, tournament));
-    return edition?.eventIds.includes(tournament.id) ? [{ edition, tournament }] : [];
-  });
+export interface WeekEvent {
+  edition: FmCompetition;
+  tournament: Tournament;
+  /** Semana dos playoffs de um evento que começou na anterior. */
+  second: boolean;
+  /** Só acaba na semana que vem. */
+  continues: boolean;
 }
+/** Eventos com chave no calendário desta semana. O que veio da semana passada já conta, antes mesmo de os playoffs abrirem. */
+export const weekEvents = (state: FmCareerState): WeekEvent[] => getCalendarWeek(state.week).tournaments.flatMap((tournament) => {
+  const edition = tournament.kind === 'PAUSA' ? undefined : findEdition(state, competitionIdOf(state.season, tournament));
+  return edition ? [{ edition, tournament, second: partOf(tournament) === 1, continues: opensTwoWeeks(tournament) }] : [];
+});
+/** Edições em jogo nesta semana do calendário. */
+const weekEditions = (state: FmCareerState): WeekEvent[] => weekEvents(state).filter(({ edition, tournament }) => edition.eventIds.includes(tournament.id));
 
 // ─── Inscritos ───────────────────────────────────────────────────────────────
 
@@ -66,6 +74,9 @@ function drawPots(state: FmCareerState, t: Tournament, ranked: RealClub[]): Real
   return ranked.map((c, i) => ({ c, at: Math.floor(i / pot) + rng() })).sort((a, b) => a.at - b.at).map(({ c }) => c);
 }
 
+/** Degraus de folga na escolha: sem ela, os mesmos vizinhos de ranking jogariam todo evento juntos. */
+const FIELD_MIX = 8;
+
 function pickField(state: FmCareerState, t: Tournament, userIn: boolean): FmCompetition['field'] {
   const { size } = FORMATS[t.format!];
   const user = state.clubs.find((c) => c.id === state.userClubId)!;
@@ -74,13 +85,15 @@ function pickField(state: FmCareerState, t: Tournament, userIn: boolean): FmComp
   // Quem ganhou a vaga num qualificatório entra antes do ranking.
   const spots = new Set((state.spots ?? []).filter((x) => x.season === state.season && x.tournamentId === t.id).map((x) => x.clubId));
   const home = t.tier === 3 ? [user.region] : t.regions;
+  const rng = makeRng(hashSeed(`${saltOf(state)}-convites-${state.season}-${t.id}`));
   const cost = (c: RealClub): number => {
     if (invited) return (invited.includes(c.id) ? 0 : 1000) + c.vrsRank;
     if (spots.has(c.id)) return -1;
     if (t.tier === 1) return c.vrsRank;
     // Fora do Tier 1: quem não está em outro evento, da região e da faixa do torneio, perto do clube no ranking.
     const outside = c.vrsRank < t.minVrsRank || c.vrsRank > t.maxVrsRank;
-    return (busy.has(c.id) ? 4000 : 0) + (home.length && !home.includes(c.region) ? 400 : 0) + (outside ? 100 : 0) + Math.abs(c.vrsRank - user.vrsRank);
+    return (busy.has(c.id) ? 4000 : 0) + (home.length && !home.includes(c.region) ? 400 : 0) + (outside ? 100 : 0)
+      + Math.abs(rungOf(c.vrsRank) - rungOf(user.vrsRank)) + rng() * FIELD_MIX;
   };
   const rivals = state.clubs.filter((c) => c.id !== user.id).map((c) => ({ c, cost: cost(c) })).sort((a, b) => a.cost - b.cost || a.c.vrsRank - b.c.vrsRank);
   const ranked = [...(userIn ? [user] : []), ...rivals.map(({ c }) => c)].slice(0, size)

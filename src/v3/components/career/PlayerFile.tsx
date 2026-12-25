@@ -7,6 +7,8 @@ import { RoleBadgeIcon } from "../CsIcons";
 import Portrait from "../PlayerJerseyPortrait";
 import { blockText } from "./deal/dealText";
 import { sit } from "./deal/sit";
+import { LaterButton } from "./Desk";
+import { deskLine } from "./fmText";
 import { decimal, moneyK } from "./fmWeek";
 import { ROLE } from "./roles";
 
@@ -46,7 +48,8 @@ export default function PlayerFile({ s, set, id }: Props & { id: string }) {
                 club.players.find((y) => y.id === x.id)?.isStarter,
           ),
     arrival = F.getDepth(s).arrivals.find((a) => a.playerId === p.id),
-    full = club.players.length >= F.MAX_ROSTER;
+    full = club.players.length >= F.MAX_ROSTER,
+    promoted = academy ? F.promoteAcademyProspect(s, p.id) : s;
   return (
     <div className="fm-player-file">
       <div className="fm-identity">
@@ -125,15 +128,12 @@ export default function PlayerFile({ s, set, id }: Props & { id: string }) {
       )}
       <div className="fm-sheet-actions">
         {academy ? (
-          <button
-            className="action"
-            disabled={full}
-            onClick={() => {
-              set(F.promoteAcademyProspect(s, p.id));
-            }}
-          >
-            {full ? t("roster.elencoCheio", { count: club.players.length, maxRoster: F.MAX_ROSTER }) : t("roster.promoverKMes24Meses", { salaryK: moneyK(p.salaryK) })}
-          </button>
+          <>
+            <button className="action" disabled={promoted === s} onClick={() => set(promoted)}>
+              {full ? t("roster.elencoCheio", { count: club.players.length, maxRoster: F.MAX_ROSTER }) : t("roster.promoverKMes24Meses", { salaryK: moneyK(p.salaryK) })}
+            </button>
+            {!full && promoted === s && F.deskLock(s) && <small className="fm-note">{deskLine(s)}</small>}
+          </>
         ) : (
           <button disabled={!partner} onClick={() => set(swap)}>
             {p.isStarter ? partner ? t("roster.moverAoBanco") : t("roster.semReservaParaEntrar2") : t("roster.escalar")}
@@ -179,9 +179,11 @@ function Deal({ p, s, set }: Props & { p: RealPlayer }) {
     morale = `−${Math.abs(F.listingMorale(p))}`;
   return (
     <>
-      <button className="action" disabled={!!blocker} onClick={() => sit({ s, set }, p.id, "RENOVACAO")}>
-        {t(talk ? "mesa.sitAgain" : "roster.renovarContrato")}
-      </button>
+      {F.opensLater(blocker) ? <LaterButton s={s} set={set} id={p.id} /> : (
+        <button className="action" disabled={!!blocker} onClick={() => sit({ s, set }, p.id, "RENOVACAO")}>
+          {t(talk ? "mesa.sitAgain" : "roster.renovarContrato")}
+        </button>
+      )}
       <small className="fm-note">{blocker ? blockText(s, blocker, p.id) : !talk && t("roster.renovarFaixa", { low: moneyK(low), high: moneyK(high) })}</small>
       {listed ? (
         <>
@@ -191,7 +193,10 @@ function Deal({ p, s, set }: Props & { p: RealPlayer }) {
       ) : closed ? (
         <>
           <button disabled>{t("roster.vitrine")}</button>
-          <small className="fm-note">{closed === "FROZEN" ? t("fm.reason.frozen") : t("roster.vitrineSemValor", { weeks: F.RESALE_LOCK })}</small>
+          {/* Mercado fechado: o motivo já está logo acima, no contrato. */}
+          {!(closed === "CLOSED" && F.opensLater(blocker)) && (
+            <small className="fm-note">{closed === "FROZEN" ? t("fm.reason.frozen") : closed === "CLOSED" ? deskLine(s) : t("roster.vitrineSemValor", { weeks: F.RESALE_LOCK })}</small>
+          )}
         </>
       ) : F.canList(s, p) && (
         <details>

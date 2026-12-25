@@ -6,6 +6,7 @@ import type { FmCareerState } from './career/fmCareer.ts';
 import { createSponsorGoals, recordBoardMatch, advanceBoardWeek, reviewBoardMonth } from './career/board.ts';
 import { playWeek } from './career/depth/testKit.ts';
 import { clubMetaEdge, createMeta, expireComms, getHiddenVices, leakComms, legacyHireCostK, playerMetaDelta, rollMetaPatch } from './career/depthMechanics.ts';
+import { REAL_CLUBS } from '../data/realTeams.ts';
 import { getActiveTournamentForWeek } from '../data/tournaments.ts';
 import {
   answerInterview, buildWorldRanking, createHltvPortal, expireInterviews, getStatLeaders, openInterview, publishMatch, readMatchDrama, rollRankingWeek,
@@ -70,17 +71,17 @@ describe('portal HLTV', () => {
     expect(kinds({ crowdPct: 20 })).toContain('ZEBRA');
     expect(kinds({ scoreUser: 9, scoreOpponent: 13, roundLog: log('UUUUUUOOOO') })).toContain('COLAPSO');
     expect(kinds({ trophy: true, major: true })).toContain('TITULO');
-    expect(kinds({ clutch: { nick: 'yuurih', against: 3, mine: true }, mvp: { nick: 'yuurih', rating: 1.5, mine: true } })).toEqual(expect.arrayContaining(['CLUTCH', 'MVP']));
+    expect(kinds({ clutch: { nick: 'yuurih', against: 3, mine: true }, mvp: { nick: 'yuurih', rating: 1.5, mine: true, kills: 24, deaths: 13, adr: 98.4 } })).toEqual(expect.arrayContaining(['CLUTCH', 'MVP']));
     // Sem o registro dos rounds não existe virada para contar.
     expect(readMatchDrama(storyOf()).comebackFrom).toBe(0);
   });
 
-  it('ranking tem os 40 clubes e a seta segue a semana anterior', () => {
+  it('ranking tem todos os clubes e a seta segue a semana anterior', () => {
     const s = fm();
     const [first, second, ...rest] = s.clubs;
     const swapped = [{ ...second, vrsRank: 1 }, { ...first, vrsRank: 2 }, ...rest];
     const rows = buildWorldRanking(rollRankingWeek({ ...s.hltv, weekRanks: Object.fromEntries(s.clubs.map((c) => [c.id, c.vrsRank])) }, { season: 1, week: 2 }, swapped, 'furia'), swapped, 'furia');
-    expect(rows).toHaveLength(40);
+    expect(rows).toHaveLength(REAL_CLUBS.length);
     expect(rows[0]).toMatchObject({ clubId: second.id, move: 1, trend: 'UP' });
     expect(rows[1]).toMatchObject({ clubId: first.id, move: -1, trend: 'DOWN' });
     expect(rows.filter((r) => r.isUser)).toHaveLength(1);
@@ -655,7 +656,7 @@ describe('mundo vivo na solo', () => {
   it('ranking, líderes e cobertura funcionam com e sem clube', () => {
     for (const s of [rookie(), signed('furia')]) {
       const next = S.advanceSoloWeek(S.simulateSoloMatch(s));
-      expect(S.getSoloWorldRanking(next)).toHaveLength(40);
+      expect(S.getSoloWorldRanking(next)).toHaveLength(REAL_CLUBS.length);
       expect(S.getSoloStatLeaders(next, 'RATING').leaders.length).toBeGreaterThan(0);
       expect(S.getSoloCoverage(next, S.getSoloFixture(next)).events.length).toBeGreaterThan(0);
     }
@@ -721,7 +722,7 @@ describe('três temporadas seguidas', () => {
         for (const v of [s.hltv.fanSupport, s.board.confidence, s.chemistry, s.immersion.phone.hype, s.immersion.phone.pressure]) expect(v >= 0 && v <= 100).toBe(true);
       }
       expect(s.season).toBe(4);
-      expect(s.clubs).toHaveLength(40);
+      expect(s.clubs).toHaveLength(REAL_CLUBS.length);
       for (const c of s.clubs) expect(c.players.filter((p) => p.isStarter)).toHaveLength(5);
       const ids = [...s.clubs.flatMap((c) => c.players), ...s.freeAgents, ...s.academy].map((p) => p.id);
       expect(new Set(ids).size).toBe(ids.length);

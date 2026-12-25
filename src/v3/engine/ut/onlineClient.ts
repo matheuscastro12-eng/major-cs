@@ -17,7 +17,8 @@ import type { UtSquadBattle } from './types.ts';
 export type { ArenaResponse, UtArenaClient } from './arenaClient.ts';
 
 export type OnlineStatus = 'IDLE' | 'CONNECTING' | 'QUEUED' | 'WAITING_FRIEND' | 'PLAYING' | 'RECONNECTING' | 'FINISHED' | 'FALLBACK' | 'CLOSED';
-export type FallbackReason = 'SERVER_UNREACHABLE' | 'QUEUE_TIMEOUT' | 'CONNECTION_LOST';
+/** MATCH_LOST: a conexão caiu no meio da partida e não voltou. MATCH_ANNULLED: o servidor encerrou a partida, sem vencedor. */
+export type FallbackReason = 'SERVER_UNREACHABLE' | 'QUEUE_TIMEOUT' | 'CONNECTION_LOST' | 'MATCH_LOST' | 'MATCH_ANNULLED';
 
 type Message<T extends ServerMessage['type']> = Omit<Extract<ServerMessage, { type: T }>, 'type'>;
 
@@ -44,8 +45,10 @@ export interface OnlineCallbacks {
   onQuickCallAck?(call: LiveQuickCall, round: number, site: 'A' | 'B' | null): void;
   onTimeoutStart?(timeout: Message<'TIMEOUT_START'>): void;
   onTimeoutEnd?(): void;
-  /** graceSeconds: quanto o rival ainda tem para voltar antes de perder. */
-  onOpponentConnection?(connected: boolean, graceSeconds: number): void;
+  /** Repete a cada segundo com o rival fora. graceSeconds: quanto ele tem para voltar. excused: se não voltar, a partida não conta. */
+  onOpponentConnection?(connected: boolean, graceSeconds: number, excused: boolean): void;
+  /** A partida parou de receber do servidor. Repete a cada segundo com o que falta para ela sair da tela; null quando volta. */
+  onSilence?(secondsLeft: number | null): void;
   onMatchEnd?(result: OnlineMatchResult): void;
   /** Ação recusada. A conexão continua de pé. */
   onError?(code: OnlineErrorCode, message: string): void;
@@ -74,6 +77,10 @@ export interface OnlineClientOptions {
   pingMs?: number;
   /** Pergunta sem resposta por este tempo conta como queda. No celular a conexão morre sem avisar. */
   silenceMs?: number;
+  /** Na partida, tempo sem nada do servidor até avisar e abrir outra conexão. */
+  stallMs?: number;
+  /** Na partida, tempo sem nada do servidor até desistir dela. */
+  giveUpMs?: number;
 }
 
 export interface UtOnlineClient {
@@ -113,11 +120,16 @@ export const connectArena = (options: Partial<ArenaClientOptions> = {}): UtArena
 const MAX_RECONNECT_DELAY_MS = 5000;
 const FALLBACK_OPPONENTS = 6;
 const QUEUE_RECONNECTS = 3;
+const WATCH_MS = 1000;
+/** Com a conexão fechada, quanto a tela fica parada antes do aviso. */
+const CLOSED_MS = 2000;
+/** Respostas ao que o cliente pediu: provam que o servidor atende, e não que a partida anda. */
+const ANSWERS = new Set<ServerMessage['type']>(['PONG', 'ERROR', 'FREEZE_ACK', 'QUICK_CALL_ACK']);
 
 export function createUtOnlineClient(options: OnlineClientOptions): UtOnlineClient {
   const {
     club, callbacks: on, fallbackBattles, connectTimeoutMs = 5000, queueTimeoutMs = 60_000, maxReconnects = 10, reconnectDelayMs = 500,
-    pingMs = 10_000, silenceMs = 15_000,
+    pingMs = 10_000, silenceMs = 15_000, stallMs = 6000, giveUpMs = 40_000,
   } = options;
   const entry = { protocol: PROTOCOL, club, delta: true, ...(options.account ? { account: options.account } : {}) };
   let status: OnlineStatus = 'IDLE';
@@ -143,6 +155,10 @@ export function createUtOnlineClient(options: OnlineClientOptions): UtOnlineClie
   let connectTimer: ReturnType<typeof setTimeout> | undefined;
   let queueTimer: ReturnType<typeof setTimeout> | undefined;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Corre da entrada na partida até o fim dela, com ou sem conexão. */
+  let watchTimer: ReturnType<typeof setInterval> | undefined;
+  let quietMs = 0;
+  let warned = false;
 
   const setStatus = (next: OnlineStatus) => {
     if (status === next) return;
@@ -161,14 +177,22 @@ export function createUtOnlineClient(options: OnlineClientOptions): UtOnlineClie
 
   // ─── A fila da tela ────────────────────────────────────────────────────────
 
+  /** Uma tela que falha num estado não segura os que vêm atrás. */
+  function showNext() {
+    try {
+      line.shift()!.show();
+    } catch (error) {
+      console.error(error);
+    }
+  }
   function pump() {
     clearTimeout(lineTimer);
-    while (line.length && line[0].due <= performance.now()) line.shift()!.show();
+    while (line.length && line[0].due <= performance.now()) showNext();
     if (line.length) lineTimer = setTimeout(pump, line[0].due - performance.now());
   }
   /** Mostra agora tudo o que esperava. */
   function flush() {
-    while (line.length) line.shift()!.show();
+    while (line.length) showNext();
   }
   /** Mostra depois de tudo o que já está na fila, e não antes de `due`. */
   function queue(show: () => void, due = 0) {
@@ -203,8 +227,41 @@ export function createUtOnlineClient(options: OnlineClientOptions): UtOnlineClie
     }
   }
 
+  /** O servidor falou da partida. */
+  function heard() {
+    quietMs = 0;
+    if (!warned) return;
+    warned = false;
+    on.onSilence?.(null);
+  }
+
+  /** Tela parada não fica calada: avisa, abre outra conexão e, sem resposta, desiste da partida. */
+  function watch() {
+    let last = performance.now();
+    watchTimer ??= setInterval(() => {
+      const now = performance.now();
+      // Aba dormindo acorda com um salto no relógio, que não é silêncio do servidor.
+      quietMs += Math.min(now - last, 2 * WATCH_MS);
+      last = now;
+      if (quietMs >= giveUpMs) return fallBack('MATCH_LOST');
+      // Conexão que fechou já se sabe que caiu: só espera a volta rápida.
+      if (quietMs < (status === 'RECONNECTING' ? CLOSED_MS : stallMs)) return;
+      if (status === 'PLAYING') {
+        drop();
+        lost(true);
+      }
+      // O fim da partida podia estar na fila da tela.
+      if (!watchTimer) return;
+      warned = true;
+      on.onSilence?.(Math.ceil((giveUpMs - quietMs) / 1000));
+    }, WATCH_MS);
+  }
+
   function stop(next: OnlineStatus) {
     clearTimers();
+    clearInterval(watchTimer);
+    watchTimer = undefined;
+    heard();
     searching = false;
     forget();
     drop();
@@ -226,8 +283,9 @@ export function createUtOnlineClient(options: OnlineClientOptions): UtOnlineClie
     flush();
     if (status === 'FINISHED' || status === 'CLOSED') return;
     if (!session && !searching) return fallBack(opened ? 'CONNECTION_LOST' : 'SERVER_UNREACHABLE');
-    // Quem só estava na fila não perde nada: melhor oferecer outra coisa logo.
-    if (attempts >= (session ? maxReconnects : Math.min(QUEUE_RECONNECTS, maxReconnects))) return fallBack('CONNECTION_LOST');
+    // Na partida, quem decide a hora de desistir é watch(). Quem só estava na fila não perde nada: melhor oferecer outra coisa logo.
+    const most = watchTimer ? Infinity : session ? maxReconnects : Math.min(QUEUE_RECONNECTS, maxReconnects);
+    if (attempts >= most) return fallBack('CONNECTION_LOST');
     setStatus('RECONNECTING');
     const again: ClientMessage = session
       ? { type: 'REJOIN', protocol: PROTOCOL, roomCode: session.roomCode, reconnectToken: session.token, delta: true } : { type: 'JOIN_QUEUE', ...entry };
@@ -281,6 +339,7 @@ export function createUtOnlineClient(options: OnlineClientOptions): UtOnlineClie
       } catch {
         return;
       }
+      if (watchTimer && !ANSWERS.has(message.type)) heard();
       receive(message);
     };
     // onerror sempre vem seguido de onclose.
@@ -305,6 +364,10 @@ export function createUtOnlineClient(options: OnlineClientOptions): UtOnlineClie
         return advance(message.tape);
       // Resposta a quem jogou: chega na hora, sem esperar a tela.
       case 'QUICK_CALL_ACK': case 'ERROR': return handle(message);
+      case 'MATCH_END':
+        // O servidor guarda o resultado até saber que ele chegou.
+        send({ type: 'LEAVE' });
+        return queue(() => handle(message));
       default: return queue(() => handle(message));
     }
   }
@@ -368,6 +431,7 @@ export function createUtOnlineClient(options: OnlineClientOptions): UtOnlineClie
         attempts = 0;
         session = { roomCode: message.roomCode, token: message.reconnectToken ?? message.token };
         setStatus('PLAYING');
+        watch();
         return on.onOpponent?.(message.opponent, session);
       case 'VETO_STATE': return on.onVeto?.(message);
       case 'FREEZE_START': return on.onFreezeStart?.(message);
@@ -376,18 +440,19 @@ export function createUtOnlineClient(options: OnlineClientOptions): UtOnlineClie
       case 'QUICK_CALL_ACK': return on.onQuickCallAck?.(message.call, message.round, message.site ?? null);
       case 'TIMEOUT_START': return on.onTimeoutStart?.(message);
       case 'TIMEOUT_END': return on.onTimeoutEnd?.();
-      case 'OPPONENT_DISCONNECTED': return on.onOpponentConnection?.(false, message.graceSeconds);
-      case 'OPPONENT_RECONNECTED': return on.onOpponentConnection?.(true, 0);
+      case 'OPPONENT_DISCONNECTED': return on.onOpponentConnection?.(false, message.graceSeconds, message.excused === true);
+      case 'OPPONENT_RECONNECTED': return on.onOpponentConnection?.(true, 0, false);
       case 'MATCH_END':
         session = null;
         stop('FINISHED');
         return on.onMatchEnd?.(message.result);
       case 'ROOM_CLOSED':
+        if (watchTimer) return fallBack('MATCH_ANNULLED');
         session = null;
         return stop('CLOSED');
       case 'ERROR':
         // A sala sumiu enquanto a conexão estava fora: não há para onde voltar.
-        if (status === 'RECONNECTING' && message.code === 'ROOM_NOT_FOUND') return fallBack('CONNECTION_LOST');
+        if (status === 'RECONNECTING' && message.code === 'ROOM_NOT_FOUND') return fallBack(watchTimer ? 'MATCH_LOST' : 'CONNECTION_LOST');
         // Entrada recusada: volta ao começo para o jogador tentar outra sala.
         if (status === 'CONNECTING' || (status === 'RECONNECTING' && !session)) stop('IDLE');
         return on.onError?.(message.code, message.message);

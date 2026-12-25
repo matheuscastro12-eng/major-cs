@@ -1,7 +1,7 @@
 // Química de CS: idioma, função e entrosamento. É ela que entra na força do quinteto dentro da partida.
 // computeUtChemistry (cards.ts) continua valendo para os requisitos dos DMEs.
 import { MAP_IDS } from '../../data/maps.ts';
-import { PLAYER_ROLES, REAL_CLUBS } from '../../data/realTeams.ts';
+import { ALL_CLUBS, PLAYER_ROLES } from '../../data/realTeams.ts';
 import type { MapId, PlayerRole, PrepWhen, TeamStyle, TeamworkBonus } from '../../types.ts';
 import { hashSeed } from '../career.ts';
 import { isIcon } from './cards.ts';
@@ -80,12 +80,12 @@ export const findCoach = (id: string | null | undefined): UtCoach | undefined =>
 // ─── Idiomas ─────────────────────────────────────────────────────────────────
 
 const NATIVE: Record<string, string> = {
-  BR: 'PT-BR', PT: 'PT-BR', RU: 'RU', BY: 'RU', KZ: 'RU', UA: 'UK', FR: 'FR', DK: 'DA', SE: 'SV', FI: 'FI', NO: 'NO', PL: 'PL', DE: 'DE',
-  US: 'EN', CA: 'EN', GB: 'EN', AU: 'EN', NZ: 'EN', ZA: 'EN', ES: 'ES', AR: 'ES', CL: 'ES', UY: 'ES', GT: 'ES', CN: 'ZH', MN: 'MN', TR: 'TR',
-  IL: 'HE', BA: 'SR', RS: 'SR', XK: 'SQ', SK: 'CS', CZ: 'CS', HU: 'HU', EE: 'ET', LV: 'LV', LT: 'LT', RO: 'RO',
+  BR: 'PT-BR', PT: 'PT-BR', RU: 'RU', BY: 'RU', KZ: 'RU', KG: 'RU', UZ: 'RU', UA: 'UK', FR: 'FR', BE: 'FR', LU: 'FR', DK: 'DA', SE: 'SV', FI: 'FI', NO: 'NO', PL: 'PL', DE: 'DE',
+  US: 'EN', CA: 'EN', GB: 'EN', IE: 'EN', AU: 'EN', NZ: 'EN', ZA: 'EN', PK: 'EN', ES: 'ES', AR: 'ES', CL: 'ES', UY: 'ES', GT: 'ES', MX: 'ES', PE: 'ES', CO: 'ES', CN: 'ZH', MY: 'ZH', MN: 'MN', TR: 'TR',
+  IL: 'HE', BA: 'SR', RS: 'SR', HR: 'SR', ME: 'SR', MK: 'SR', XK: 'SQ', SK: 'CS', CZ: 'CS', HU: 'HU', EE: 'ET', LV: 'LV', LT: 'LT', RO: 'RO',
 };
 /** Onde o profissional de CS costuma jogar em inglês sem depender de tradução. Aproximação de jogo, não censo. */
-const ENGLISH_READY = new Set(['PT', 'DK', 'SE', 'FI', 'NO', 'PL', 'DE', 'IL', 'BA', 'RS', 'XK', 'SK', 'CZ', 'HU', 'EE', 'LV', 'LT', 'RO', 'ES', 'GT']);
+const ENGLISH_READY = new Set(['PT', 'DK', 'SE', 'FI', 'NO', 'PL', 'DE', 'IL', 'BA', 'RS', 'XK', 'SK', 'CZ', 'HU', 'EE', 'LV', 'LT', 'RO', 'BG', 'HR', 'ME', 'MK', 'NL', 'BE', 'LU', 'MY', 'ES', 'GT']);
 /** Quem aprendeu outro idioma jogando fora ou em elenco misto. */
 const EXTRA_LANGUAGES: Record<string, string[]> = {
   fallen: ['EN'], coldzera: ['EN'], fer: ['EN'], taco: ['EN'], kscerato: ['EN'], yuurih: ['EN'], boltz: ['EN'], felps: ['EN'],
@@ -233,7 +233,7 @@ const regionByNation = new Map(Object.entries(REGION_NATIONS).flatMap(([region, 
 export const lineupRegionOf = (card: Pick<UtCard, 'nationality'>): LineupRegion => regionByNation.get(card.nationality) ?? 'EU';
 
 const iconMaps = new Map(ICON_ROWS.map((r) => [r.id, r.maps]));
-const clubMaps = new Map(REAL_CLUBS.map((c) => [c.id, [...MAP_IDS].sort((a, b) => c.mapWinrates[b] - c.mapWinrates[a]).slice(0, 2)]));
+const clubMaps = new Map(ALL_CLUBS.map((c) => [c.id, [...MAP_IDS].sort((a, b) => c.mapWinrates[b] - c.mapWinrates[a]).slice(0, 2)]));
 const ranked = (seed: string) => [...MAP_IDS].sort((a, b) => hashSeed(`${seed}-${a}`) - hashSeed(`${seed}-${b}`));
 
 /** Os três mapas fortes: os dois melhores do clube e um só do jogador. Agente livre tem três próprios. */

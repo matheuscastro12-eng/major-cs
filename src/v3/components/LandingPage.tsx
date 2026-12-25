@@ -1,8 +1,10 @@
 import { useI18n, td, tk } from "../i18n";
 import { useState } from "react";
 import { REAL_CLUBS, getClubById } from "../data/realTeams";
+import { LEGAL_PATHS } from "../../legal";
 import { Icon } from "./CsIcons";
 import Portrait, { Logo } from "./PlayerJerseyPortrait";
+import "../../legal/legal.css";
 
 const modes = [
   [
@@ -165,6 +167,14 @@ export default function LandingPage() {
               {td(text)}
             </a>
           ))}
+        </div>
+        <div className="capFoot">
+          <p className="credits">{t("landing.creditos")}</p>
+          <nav aria-label={t("landing.informacoesLegais")}>
+            <a href={LEGAL_PATHS.terms} hrefLang="pt-BR">{t("landing.termos")}</a>
+            <a href={LEGAL_PATHS.privacy} hrefLang="pt-BR">{t("landing.privacidade")}</a>
+            <a href={LEGAL_PATHS.refund} hrefLang="pt-BR">{t("landing.reembolso")}</a>
+          </nav>
         </div>
       </main>
     </>

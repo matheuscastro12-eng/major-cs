@@ -1,5 +1,5 @@
 // Mundo vivo da carreira solo: portal, celular, stickers, grafite e Hall da Fama ligados à partida, à semana e ao save.
-import { REAL_CLUBS } from '../../data/realTeams.ts';
+import { ALL_CLUBS } from '../../data/realTeams.ts';
 import type { RealClub } from '../../data/realTeams.ts';
 import { getActiveTournamentForWeek, getCalendarWeek, SEASON_CALENDAR } from '../../data/tournaments.ts';
 import type { LiveMatchState } from '../../types.ts';
@@ -34,10 +34,10 @@ import type { SoloCareerState, SoloEffects, SoloFixture } from './types.ts';
 const weekOf = (s: Pick<SoloCareerState, 'season' | 'week'>) => (s.season - 1) * SEASON_CALENDAR.length + s.week;
 const rngFor = (s: SoloCareerState, topic: string) => makeRng(hashSeed(`${s.seed}-${weekOf(s)}-${topic}`));
 
-/** Clubes reais com o ranking deste save. */
+/** Clubes reais com o ranking deste save. Em save antigo, também os que já saíram do circuito. */
 export function getSoloClubs(state: Pick<SoloCareerState, 'clubs'>): RealClub[] {
   const standing = new Map(state.clubs.map((c) => [c.id, c]));
-  return REAL_CLUBS.flatMap((c) => {
+  return ALL_CLUBS.flatMap((c) => {
     const now = standing.get(c.id);
     return now ? [{ ...c, ...now }] : [];
   }).sort((a, b) => a.vrsRank - b.vrsRank);
@@ -132,6 +132,7 @@ export function spreadSoloMatch(before: SoloCareerState, next: SoloCareerState, 
   let comeback = false;
 
   if (official && club && rival) {
+    const after = getSoloClubs(next).find((c) => c.id === club.id);
     const summary = match ? computeHltvPostMatchSummary(match) : null;
     const rng = rngFor(before, 'numeros');
     const starters = (c: RealClub) => c.players.filter((p) => p.isStarter);
@@ -148,8 +149,10 @@ export function spreadSoloMatch(before: SoloCareerState, next: SoloCareerState, 
       trophy: record.trophy, scoreUser: record.scoreUser, scoreOpponent: record.scoreOpponent, crowdPct: pickem.userPct,
       user: { clubId: club.id, name: club.name, rank: club.vrsRank }, opponent: { clubId: rival.id, name: rival.name, rank: rival.vrsRank },
       ...(match ? { roundLog: match.roundLog } : {}),
-      ...(record.mvp ? { mvp: { nick: player.nick, rating: record.rating, mine: true } }
-        : summary ? { mvp: { nick: summary.mvp.nick, rating: summary.mvp.rating, mine: false } } : {}),
+      ...(record.mvp ? { mvp: { nick: player.nick, rating: record.rating, mine: true, kills: record.kills, deaths: record.deaths, adr: record.adr } }
+        : summary ? { mvp: { nick: summary.mvp.nick, rating: summary.mvp.rating, mine: false, kills: summary.mvp.kills, deaths: summary.mvp.deaths, adr: summary.mvp.adr } } : {}),
+      athlete: { nick: player.nick, rating: record.rating }, ...(before.word && { said: { by: player.nick, quote: before.word.replace(/[“”]/g, '') } }),
+      table: { ...(fixture.phase === 'FINAL' && { round: 'F' as const }), vrsDelta: (after?.vrsPoints ?? club.vrsPoints) - club.vrsPoints, rankTo: after?.vrsRank ?? club.vrsRank },
       ...(clutch ? { clutch: { nick: clutch.nick, against: clutchSizeOf(clutch), mine: clutch.playerId === player.id } } : {}),
       ...(ace ? { ace: { nick: ace.nick, mine: ace.playerId === player.id } } : {}),
     };

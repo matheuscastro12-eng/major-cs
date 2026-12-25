@@ -78,6 +78,10 @@ export default function FmDecisionFocus({ s, set, stops, stop, halted }: Props) 
           {stopTitle(s, stop)}
         </h2>
         <p>{stopDetail(s, stop)}</p>
+        {/* Sem ninguém esperando, a abertura não para o dia: a notícia vem com a análise da semana. */}
+        {(ref?.kind === "REVIEW" || ref?.kind === "WEEK") && F.deskOpenedToday(s) && !stops.some((x) => x.kind === "MARKET") && (
+          <a className="fm-goto" href={fmHref("mercado")}>{t("fm.event.market")}</a>
+        )}
         {(ref?.kind === "REVIEW" || ref?.kind === "WEEK") && (
           <>
             <WeekBalance s={s} />

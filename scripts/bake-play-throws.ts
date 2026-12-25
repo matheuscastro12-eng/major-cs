@@ -1,6 +1,6 @@
 // De onde sai cada granada das jogadas: procura, no caminho de quem joga, o lugar em que ela abre onde a jogada promete. Os
 // arremessos das demos vêm primeiro; sem um que sirva, resolve o arco no chão da engine.
-//   node scripts/bake-play-throws.ts [só estas jogadas] [smoke, flash ou molotov: o que cada um delas alcança]
+//   node scripts/bake-play-throws.ts [só estas jogadas: as outras ficam como estão no arquivo] [smoke, flash ou molotov: não grava, mostra o que cada um delas alcança]
 import { readFileSync, writeFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { MAP_IDS, MAP_UNIT_POSITIONS } from '../src/v3/data/maps.ts';
@@ -187,7 +187,7 @@ function search(st: Stage, play: Play, nade: PlayNade, aside: number): Found | n
 const only = process.argv[2] ? new RegExp(process.argv[2]) : null;
 /** Com um tipo no segundo argumento, mostra que callouts cada um da jogada alcança com ele: serve para escolher o que o catálogo promete. */
 const table = process.argv[3] as UtilityId | undefined;
-const lines: string[] = [];
+const baked: [id: string, row: string][] = [];
 let [found, pros, missing] = [0, 0, 0];
 for (const mapId of MAP_IDS as MapId[]) {
   const plays = MAP_PLAYS[mapId].filter((p) => !only || only.test(p.id));
@@ -225,10 +225,11 @@ for (const mapId of MAP_IDS as MapId[]) {
       const [rx, ry] = radar(line);
       return `[${KEPT.map((k) => line[k]).join(', ')}, ${Number(line.air)}, ${Math.round(rx * 1000)}, ${Math.round(ry * 1000)}]`;
     });
-    lines.push(`  '${play.id}': [\n${row.map((r) => `    ${r},`).join('\n')}\n  ],`);
+    baked.push([play.id, `  '${play.id}': [\n${row.map((r) => `    ${r},`).join('\n')}\n  ],`]);
   }
 }
 if (!table) console.log(`${found} com lugar (${pros} das demos), ${missing} sem`);
+if (only && !table) writeFileSync(OUT, baked.reduce((file, [id, row]) => file.replace(new RegExp(`^  '${id}': \\[\\n(?:    .*\\n)*  \\],$`, 'm'), () => row), readFileSync(OUT, 'utf8')));
 if (!only) writeFileSync(OUT, `// Gerado por scripts/bake-play-throws.ts a partir do chão da engine e dos arremessos das demos. Não edite à mão.
 
 /** Um arremesso: os pés, o rumo e a altura da mira, a mão, a velocidade da saída, os segundos no ar, se é pulando, e os pés no radar em milésimos. */
@@ -238,6 +239,6 @@ export type PlayThrow = readonly [
 
 /** De onde sai cada granada da jogada, na ordem da lista dela. */
 export const PLAY_THROWS: Record<string, readonly PlayThrow[]> = {
-${lines.join('\n')}
+${baked.map(([, row]) => row).join('\n')}
 };
 `);

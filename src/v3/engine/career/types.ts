@@ -5,7 +5,7 @@ import type { FormResult, LiveMatchState, MapId, MatchTopic, NewsItem, PlayerRol
 import type { HltvInterviewTopic, HltvPortal, HltvStatLine } from '../hltv/hltvEngine.ts';
 import type { ImmersionState } from '../immersion/immersion.ts';
 import type { BlockGain } from './depth/blockGains.ts';
-import type { FmDepthState, PlayerPromiseKind, StaffAttributes, TrainingBlock, TrainingBlockKind, WeekBlocks } from './depth/types.ts';
+import type { DeskLetter, FmDepthState, PlayerPromiseKind, StaffAttributes, TrainingBlock, TrainingBlockKind, WeekBlocks } from './depth/types.ts';
 import type { StoryLetter } from './story/types.ts';
 
 export type { AcademyProspect, MajorStage };
@@ -382,6 +382,8 @@ export interface InboxMessage {
   decisionId?: string;
   /** Conversa de uma história: a resposta passa por answerStory e o texto sai na tela. */
   story?: StoryLetter;
+  /** A mesa reabriu: quem esperava por ela. */
+  desk?: DeskLetter;
 }
 
 // ─── Prancheta do treinador ──────────────────────────────────────────────────
@@ -496,6 +498,8 @@ export type DecisionRef =
   | { kind: 'TRAINING'; block: FmWorkday; cause: 'SCRIM' | 'FATIGUE' }
   /** REST: a folga prometida que a agenda da semana não dá. */
   | { kind: 'MAIL' | 'COMMS' | 'PHONE' | 'INTERVIEW' | 'WAR' | 'TRIAL' | 'TABLE' | 'REST'; sourceId: string }
+  /** A mesa abriu com gente esperando. A carta traz os nomes. */
+  | { kind: 'MARKET'; sourceId: string }
   /** Páginas para ler: a semana sem problema a atacar (partida), o corte do Major (edição) e o ano que acabou (temporada). */
   | { kind: 'WEEK' | 'CUT' | 'SEASON'; sourceId: string }
   | { kind: 'BOARD'; startedAbsWeek: number }
@@ -509,6 +513,8 @@ export interface FmDecision {
   openedDay: number;
   dueDay?: number;
   wakeDay?: number;
+  /** Dia em que parou de correr porque a mesa fechou. */
+  heldSince?: number;
   status: FmEventState;
   /** Código semântico: DECLINED, DISMISSED... A tela traduz. */
   outcome?: string;

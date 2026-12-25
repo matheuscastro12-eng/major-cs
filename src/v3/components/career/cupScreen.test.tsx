@@ -25,7 +25,7 @@ const read = (page: string) => page.replace(/<[^>]*>/g, " ").replaceAll("&#x27;"
 const whole = (page: string) => expect([/\{\w+\}|undefined|NaN/.exec(read(page))?.[0]]).toEqual([undefined]);
 
 describe("torneio da semana", () => {
-  it.each(["furia", "mibr", "redcanids"])("%s abre o jogo com a chave, o adversário e o que o jogo vale", (id) => {
+  it.each(["furia", "mibr", "galorys"])("%s abre o jogo com a chave, o adversário e o que o jogo vale", (id) => {
     const s = quiet(career(id)),
       page = html(s),
       { fixture } = F.getDayContext(s),
@@ -35,6 +35,16 @@ describe("torneio da semana", () => {
     // A faixa do jogo e o cartão dele na chave levam ao pré-jogo.
     expect(page.split(`href="${fmHref("pre-jogo", fixture!.key)}"`).length - 1).toBe(2);
     for (const text of [tagOf(s, fixture!.opponentId), t("cup.ifWin"), stakeText(at.win), t("cup.ifLose"), stakeText(at.lose)]) expect(read(page)).toContain(text);
+  });
+
+  it("no dia do jogo o comando da barra é o pré-jogo, e a faixa não repete o caminho", () => {
+    const today = Array.from({ length: F.MATCH_DAY }).reduce<F.FmCareerState>((s) => F.stepCareerDay(s).state, quiet(career("furia"))),
+      page = html(today);
+    expect(F.getAdvanceStops(today)[0]).toMatchObject({ kind: "FIXTURE" });
+    whole(page);
+    expect(page).not.toContain("cup-next-go");
+    expect(page.split(`href="${fmHref("pre-jogo", F.getDayContext(today).fixture!.key)}"`).length - 1).toBe(1);
+    expect(read(page)).toContain(t("fm.overview.today"));
   });
 
   it("depois do último jogo, cada partida do clube na chave abre o próprio resultado", () => {
@@ -76,8 +86,9 @@ describe("semana sem torneio", () => {
     for (const week of [1, 7, 9, 10, 18, 25]) {
       const s = { ...pause, week },
         next = nextEvent(s)!;
-      expect(next.week).toBe(week + next.ahead);
-      for (let w = week + 1; w < next.week; w++) expect(F.likelyEvent(s, w)).toBeNull();
+      const at = (ahead: number) => ((week + ahead - 1) % SEASON_WEEKS) + 1;
+      expect(next.week).toBe(at(next.ahead));
+      for (let ahead = 1; ahead < next.ahead; ahead++) expect(F.likelyEvent(s, at(ahead))).toBeNull();
       expect(next.event).toEqual(F.likelyEvent(s, next.week));
       expect(next.field).toContain(s.userClubId);
       expect(new Set(next.field).size).toBe(F.FORMATS[next.event.format!].size);

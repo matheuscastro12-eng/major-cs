@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SaveStorage } from '../../storage.ts';
 import * as F from '../fmCareer.ts';
-import { advance, career, expectHealthy, patch, playWeek, rich, setPlayers, starters } from './testKit.ts';
+import { advance, atDesk, career, expectHealthy, patch, playWeek, rich, setPlayers, starters } from './testKit.ts';
 
 const bench = (s: F.FmCareerState) => F.getUserClub(s).players.find((p) => !p.isStarter)!;
 
@@ -17,7 +17,7 @@ describe('teste de duas semanas', () => {
     const done = advance(trial, 2);
     expect(F.getPlayerKnowledge(done, target)).toBe(100);
     expect(done.inbox.some((m) => m.subject === `Fim do teste: ${target.nick}`)).toBe(true);
-    const signed = F.resolvePlayerTrial(done, id, deal);
+    const signed = F.resolvePlayerTrial(atDesk(done), id, deal);
     expect(F.getUserClub(signed).players.map((p) => p.id)).toContain(target.id);
     expect(F.getPlayerClauses(signed, target.id).prizeSharePct).toBe(5);
     expect(F.getDepth(signed).trials).toHaveLength(0);
@@ -31,10 +31,13 @@ describe('teste de duas semanas', () => {
     const settled = rivals.flatMap((c) => c.players).find((p) => p.isStarter && p.contractMonths > 6)!;
     const reserve = rivals.flatMap((c) => c.players).find((p) => !p.isStarter && p.overall < 78)!;
     expect(F.canTrial(s, settled.id)).toBe(false);
-    const done = advance(F.startPlayerTrial(s, reserve.id), 2);
-    const [trial] = F.getDepth(done).trials;
+    const tried = advance(F.startPlayerTrial(s, reserve.id), 2);
+    const [trial] = F.getDepth(tried).trials;
     expect(trial.status).toBe('CONCLUIDO');
-    const signed = F.resolvePlayerTrial(done, trial.id, { action: 'ASSINAR', salaryK: 60, months: 24 });
+    const sign = (x: typeof s) => F.resolvePlayerTrial(x, trial.id, { action: 'ASSINAR', salaryK: 60, months: 24 });
+    // É a semana dos playoffs, e nós seguimos vivos: o contrato espera, o resultado do teste não se perde.
+    expect([F.deskLock(tried) !== null, sign(tried)]).toEqual([true, tried]);
+    const signed = sign(advance(tried));
     expect(F.getUserClub(signed).players.map((p) => p.id)).toContain(reserve.id);
     expectHealthy(signed);
   });

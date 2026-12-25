@@ -71,4 +71,19 @@ describe('save de antes da nota por estatística de verdade', () => {
     expect(cardFromId('foil-furia-fallen~3')).toMatchObject({ rarity: 'MAJOR FOIL' });
     expect(cardFromId('foil-mibr-tomaszin~1')).toBeNull();
   });
+
+  it('quem era menor de idade vira o jovem fictício na carreira e nas cartas, sem perder a vaga nem a cópia', () => {
+    const fresh = createFmCareer('pain'), us = getUserClub(fresh);
+    const minor = asBefore(us.players.find((p) => p.nick === 'taioba')!);
+    const old = { ...minor, id: 'pain-gtw', nick: 'gtw', age: 25, morale: 41, contractMonths: 5 };
+    const clubs = fresh.clubs.map((c) => (c.id === 'pain' ? { ...c, players: c.players.map((p) => (p.nick === 'taioba' ? old : asBefore(p))) } : c));
+    const loaded = loadFmCareer(stored({ ...fresh, ratingsRev: undefined, clubs }))!;
+    expect(getUserClub(loaded).players.map((p) => [p.nick, p.role, p.overall])).toEqual(us.players.map((p) => [p.nick, p.role, p.overall]));
+    expect(getUserClub(loaded).players.find((p) => p.id === 'pain-gtw')).toMatchObject({ nick: 'taioba', age: 18, morale: 41, contractMonths: 5 });
+
+    const club = createUtState({ clubName: 'Brasa', clubTag: 'BRS', seed: 5 });
+    const card = { ...cardFromId('base-pain-gtw~7')!, playerId: 'pain-gtw', nick: 'gtw', age: 25 };
+    const [kept] = loadUtState(stored({ ...club, clubCards: [...club.clubCards, card] }))!.clubCards.slice(-1);
+    expect(kept).toMatchObject({ id: 'base-pain-gtw~7', playerId: 'pain-taioba', nick: 'taioba', age: 18 });
+  });
 });

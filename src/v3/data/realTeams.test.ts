@@ -3,10 +3,11 @@ import { describe, expect, it } from 'vitest';
 import bo3 from '../../data/bo3-2026.json' with { type: 'json' };
 import photos from '../../data/bo3-photos.json' with { type: 'json' };
 import liquipediaLocal from './liquipediaLocal.ts';
-import { getUtTemplate } from '../engine/ut/cards.ts';
+import { getUtTemplate, UT_CARD_CATALOG } from '../engine/ut/cards.ts';
+import { tierForRank } from '../engine/career/shared.ts';
 import { FEATURED_SQUADS } from '../engine/ut/featuredBattles.ts';
 import { isEventPhoto, playerPhoto } from './playerPhotos.ts';
-import { getAllRealPlayers, getClubById, PLAYER_RATINGS, PLAYER_ROLES, REAL_CLUBS } from './realTeams.ts';
+import { FORMER_CLUBS, FORMER_PLAYERS, getAllRealPlayers, getClubById, PLAYER_RATINGS, PLAYER_ROLES, REAL_CLUBS, STAND_INS, VRS_2026_12_07 } from './realTeams.ts';
 
 const repeated = (values: string[]) => values.filter((v, i) => values.indexOf(v) !== i);
 const nickOf = (p: { nick: string }) => p.nick.toLowerCase();
@@ -25,6 +26,21 @@ describe('elencos reais', () => {
 
   it('elenco em destaque do Ultimate não cita quem saiu do clube', () => {
     expect(FEATURED_SQUADS.flatMap((s) => s.templateIds).filter((id) => !getUtTemplate(id))).toEqual([]);
+  });
+});
+
+describe('quem saiu do jogo', () => {
+  it('não joga, não está à venda e não sai em pack, mas a carta e o save antigos sabem quem é', () => {
+    const now = new Set([...REAL_CLUBS.map((c) => c.id), ...getAllRealPlayers().map((p) => p.id)]);
+    expect([...FORMER_CLUBS.map((c) => c.id), ...FORMER_PLAYERS.map((p) => p.id)].filter((id) => now.has(id))).toEqual([]);
+    expect(FORMER_CLUBS.filter((c) => getClubById(c.id) !== c)).toEqual([]);
+    for (const p of FORMER_PLAYERS) {
+      const id = `base-${p.id}`;
+      expect(UT_CARD_CATALOG.some((t) => t.templateId === id)).toBe(false);
+      expect(getUtTemplate(id)).toMatchObject({ nick: p.nick, overall: p.overall, realClubName: expect.not.stringMatching('undefined') });
+      expect(getUtTemplate(`totw-${p.id}`)).toMatchObject({ edition: 'TOTW' });
+    }
+    expect(getUtTemplate('base-redcanids-ninguem')).toBeUndefined();
   });
 });
 
@@ -51,10 +67,24 @@ describe('nota e função por estatística de verdade', () => {
     expect(best).toEqual(['ZywOo', 'donk', 'm0NESY']);
   });
 
-  it('o ranking começa igual ao mundial, e a divisão acompanha a posição', () => {
-    expect(REAL_CLUBS.slice(0, 7).map((c) => c.id)).toEqual(['vitality', 'spirit', 'falcons', 'navi', 'mouz', 'legacy', 'mongolz']);
-    expect(REAL_CLUBS.map((c) => c.tier)).toEqual([...Array(15).fill(1), ...Array(12).fill(2), ...Array(13).fill(3)]);
+  it('o ranking começa igual ao oficial da Valve, e a divisão acompanha a posição', () => {
+    expect(REAL_CLUBS.slice(0, 7).map((c) => c.id)).toEqual(['mouz', 'furia', 'vitality', 'betboom', 'spirit', 'aurora', 'navi']);
+    expect(REAL_CLUBS.map((c) => c.id)).toEqual(Object.entries(VRS_2026_12_07).sort(([, a], [, b]) => a[0] - b[0]).map(([id]) => id));
+    expect(REAL_CLUBS.map((c) => c.tier)).toEqual(REAL_CLUBS.map((c) => tierForRank(c.vrsRank)));
     expect(REAL_CLUBS.map((c) => c.vrsRank)).toEqual(REAL_CLUBS.map((_, i) => i + 1));
+    // Quem está atrás na lista começa com menos pontos, ou os mesmos quando a Valve também empata.
+    for (const [i, c] of REAL_CLUBS.entries()) if (i) expect([c.id, c.vrsPoints <= REAL_CLUBS[i - 1].vrsPoints]).toEqual([c.id, true]);
+  });
+
+  it('nenhum titular real é menor de idade, e quem é tem um jovem fictício no lugar', () => {
+    expect(starters.filter((p) => p.age < 18).map((p) => p.nick)).toEqual([]);
+    const nicks = getAllRealPlayers().map((p) => p.nick);
+    for (const nick of ['mazay', 'gtw', 'Rkzinho', 'xeedo', 'qw1nk1']) expect(nicks).not.toContain(nick);
+    // Carta de antes da troca continua valendo, já com o jovem fictício.
+    for (const [old, now] of Object.entries(STAND_INS)) {
+      const { nick, overall } = getAllRealPlayers().find((p) => p.id === now)!;
+      expect(getUtTemplate(`base-${old}`)).toMatchObject({ templateId: `base-${old}`, playerId: now, nick, overall });
+    }
   });
 
   it('o perfil de verdade muda o jeito do jogador, sem mudar a força', () => {

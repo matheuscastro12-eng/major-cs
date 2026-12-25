@@ -1,5 +1,5 @@
 // Olheiros: quanto o clube sabe de cada jogador, o que a tela pode mostrar e as missões que revelam o resto.
-import { ACADEMY_PROSPECTS_POOL, getAllRealPlayers } from '../../../data/realTeams.ts';
+import { ACADEMY_PROSPECTS_POOL, getAllRealPlayers, regionOfNation } from '../../../data/realTeams.ts';
 import type { RealPlayer, RegionId } from '../../../data/realTeams.ts';
 import { ATTR, clamp } from '../../career.ts';
 import { STAFF_CATALOG } from '../market.ts';
@@ -40,14 +40,6 @@ const TRAIT_LABEL: Record<Exclude<TraitKey, 'hiddenPotential'>, [low: string, mi
 export const traitLabel = (key: Exclude<TraitKey, 'hiddenPotential'>, value: number) => TRAIT_LABEL[key][value < 38 ? 0 : value <= 62 ? 1 : 2];
 
 // ─── Conhecimento ────────────────────────────────────────────────────────────
-
-const NATIONS: Record<Exclude<RegionId, 'EU'>, string[]> = {
-  'BR/SA': ['BR', 'AR', 'UY', 'CL', 'GT'], CIS: ['RU', 'UA', 'KZ', 'BY', 'UZ', 'AM', 'AZ'],
-  NA: ['US', 'CA'], ASIA: ['CN', 'MN', 'AU', 'NZ', 'ID', 'JO', 'LB', 'SA', 'IQ'],
-};
-/** Região de quem não tem clube, pela nacionalidade. */
-export const regionOfNation = (nationality: string): RegionId =>
-  (Object.keys(NATIONS) as (keyof typeof NATIONS)[]).find((r) => NATIONS[r].includes(nationality)) ?? 'EU';
 
 /** O que se sabe sem mandar olheiro: o próprio elenco por inteiro, a vizinhança bem, o resto pela TV. */
 function baseKnowledge(state: FmCareerState, player: RealPlayer): number {

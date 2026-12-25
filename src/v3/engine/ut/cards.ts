@@ -1,5 +1,5 @@
 // Catálogo de cartas e química. Usado pelo jogo e pelo servidor PvP: nada aqui depende do navegador.
-import { FREE_AGENTS_BR, PLAYER_RATINGS, PLAYER_ROLES, REAL_CLUBS } from '../../data/realTeams.ts';
+import { ALL_CLUBS, CIRCUIT, FORMER_PLAYERS, FREE_AGENTS_BR, PLAYER_RATINGS, PLAYER_ROLES, REAL_CLUBS, STAND_INS } from '../../data/realTeams.ts';
 import type { RealPlayer } from '../../data/realTeams.ts';
 import type { PlayerAttributes, PlayerRole, PlayStyleId } from '../../types.ts';
 import { clamp } from '../career.ts';
@@ -67,7 +67,7 @@ export const isIcon = (card: Pick<UtCardTemplate, 'edition'>): boolean => card.e
 
 // ─── Cartas dos jogadores atuais ─────────────────────────────────────────────
 
-const clubNames = new Map(REAL_CLUBS.map((c) => [c.id, c.name]));
+const clubNames = new Map(ALL_CLUBS.map((c) => [c.id, c.name]));
 
 /** Nível mínimo para ganhar cada edição especial. O brasileiro entra um pouco antes: é a casa do jogo. */
 const SPECIAL_FROM: Record<Exclude<UtRarity, 'BASE' | 'LENDA'>, [world: number, brazil: number]> = {
@@ -100,14 +100,33 @@ export const UT_CARD_CATALOG: UtCardTemplate[] = [
 ];
 const byTemplate = new Map(UT_CARD_CATALOG.map((t) => [t.templateId, t]));
 
-/** Edição que o jogador ganhou com a nota antiga: não sai mais em pack, mas quem já tem continua com ela. */
-const RETIRED = new Map(REAL_PLAYERS.flatMap((p) => SPECIALS
-  .filter((r) => !earns(p, r, p.overall) && earns(p, r, PLAYER_RATINGS[p.id]?.w[0] ?? 0))
-  .map((r) => edition(p, r))).map((t) => [t.templateId, t]));
+/** Dentro da raridade, quanto maior o overall, mais difícil. */
+const pullWeight = (t: UtCardTemplate) => 1.09 ** (80 - t.overall);
+/** O máximo que um sorteio dá de carta de clube fora dos 50 principais. Elas são dois terços das BASE: sem limite, mais clube no jogo seria pack pior. */
+const CIRCUIT_SHARE = 0.15;
+
+/** Peso de cada carta da lista. Packs, cápsulas, mercado e a chance mostrada na tela fazem esta mesma conta. */
+export function drawWeights(pool: UtCardTemplate[], weight: (t: UtCardTemplate) => number = pullWeight): number[] {
+  const weights = pool.map(weight), small = pool.map((t) => t.realClubId in CIRCUIT);
+  const total = (circuit: boolean) => weights.reduce((sum, w, i) => sum + (small[i] === circuit ? w : 0), 0);
+  const cut = Math.min(1, (total(false) * CIRCUIT_SHARE) / (1 - CIRCUIT_SHARE) / (total(true) || 1));
+  return cut ? weights.map((w, i) => (small[i] ? w * cut : w)) : weights;
+}
+
+const onceEarned = (p: RealPlayer) => SPECIALS.filter((r) => earns(p, r, Math.max(p.overall, PLAYER_RATINGS[p.id]?.w[0] ?? 0)));
+/**
+ * Fora dos packs, mas quem já tem continua com ela: a edição que o jogador ganhou com a nota antiga e tudo de quem saiu do
+ * jogo (clube que acabou, jogador que virou técnico).
+ */
+const RETIRED = new Map([
+  ...REAL_PLAYERS.flatMap((p) => onceEarned(p).filter((r) => !earns(p, r, p.overall)).map((r) => edition(p, r))),
+  ...FORMER_PLAYERS.flatMap((p) => (['BASE', ...onceEarned(p)] as const).map((r) => edition(p, r))),
+].map((t) => [t.templateId, t]));
+const baseOf = (playerId: string) => byTemplate.get(`base-${playerId}`) ?? RETIRED.get(`base-${playerId}`);
 
 // ─── Cria da Base ────────────────────────────────────────────────────────────
 
-const TIER_3_CLUBS = new Set(REAL_CLUBS.filter((c) => c.tier === 3).map((c) => c.id));
+const TIER_3_CLUBS = new Set(ALL_CLUBS.filter((c) => c.tier === 3).map((c) => c.id));
 const EVOLVED_ID = /^cria([234])-(.+)$/;
 const EVOLVED: Record<number, [overall: number, rarity: UtRarity]> = { 2: [78, 'DESTAQUE'], 3: [84, 'MVP EVENTO'], 4: [90, 'MAJOR FOIL'] };
 
@@ -126,7 +145,7 @@ export const evolvedTemplateId = (playerId: string, level: number) => (level > 1
 /** As versões evoluídas ficam fora do catálogo: não saem em pack, cápsula nem leilão. */
 function evolvedTemplate(templateId: string): UtCardTemplate | undefined {
   const evolved = parseEvolved(templateId);
-  const base = evolved && byTemplate.get(`base-${evolved.playerId}`);
+  const base = evolved && baseOf(evolved.playerId);
   if (!base || !isEvolvable(base)) return undefined;
   const [floor, rarity] = EVOLVED[evolved.level];
   const overall = floor + Math.floor((base.overall - 70) / 2);
@@ -149,7 +168,7 @@ const ROLE_STYLE: Record<PlayerRole, PlayStyleId> = {
 /** "totw-<jogador>" existe para todo jogador real; "majormvp-<jogador>", só para os seis da lista. */
 function specialTemplate(templateId: string): UtCardTemplate | undefined {
   const [, kind, playerId] = SPECIAL_ID.exec(templateId) ?? [];
-  const base = playerId ? byTemplate.get(`base-${playerId}`) : undefined;
+  const base = playerId ? baseOf(playerId) : undefined;
   const mvp = kind === 'majormvp';
   if (!base || (mvp && !MAJOR_MVPS.includes(playerId))) return undefined;
   const bonus = mvp ? 8 : 5;
@@ -163,9 +182,18 @@ function specialTemplate(templateId: string): UtCardTemplate | undefined {
 
 export const UT_MAJOR_MVP_CATALOG: UtCardTemplate[] = MAJOR_MVPS.map((id) => specialTemplate(`majormvp-${id}`)!);
 
-/** Única porta para um modelo: jogo e servidor reconstroem por aqui também as cartas que não saem em pack. */
-export const getUtTemplate = (templateId: string) =>
+const lookUp = (templateId: string) =>
   byTemplate.get(templateId) ?? iconsById.get(templateId) ?? evolvedTemplate(templateId) ?? specialTemplate(templateId) ?? RETIRED.get(templateId);
+
+/** Carta antiga de quem deu lugar a um jovem fictício: a mesma chave, com os dados dele. */
+function standInTemplate(templateId: string): UtCardTemplate | undefined {
+  const at = templateId.indexOf('-') + 1, id = STAND_INS[templateId.slice(at)];
+  const now = id ? lookUp(templateId.slice(0, at) + id) ?? lookUp(`base-${id}`) : undefined;
+  return now && { ...now, templateId };
+}
+
+/** Única porta para um modelo: jogo e servidor reconstroem por aqui também as cartas que não saem em pack. */
+export const getUtTemplate = (templateId: string) => lookUp(templateId) ?? standInTemplate(templateId);
 
 // ─── Valor ───────────────────────────────────────────────────────────────────
 

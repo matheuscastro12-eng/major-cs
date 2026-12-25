@@ -1,0 +1,180 @@
+// O que o técnico decide e o que os campeonatos entregam sai no portal: com o fato certo, a frase dele citada e tradução em todo idioma.
+import { afterAll, describe, expect, it } from 'vitest';
+import { getActiveTournamentForWeek } from '../../data/tournaments.ts';
+import { getLocale, setLocale } from '../../i18n';
+import type { Locale } from '../../i18n';
+import type { HltvArticle } from '../hltv/hltvEngine.ts';
+import { textsOf, untranslated } from '../hltv/testKit.ts';
+import { advanceBoardWeek, recordBoardMatch } from './board.ts';
+import { advance, atDesk, career, patch, playSeries, quiet, rich, setPlayers, starters } from './depth/testKit.ts';
+import * as F from './fmCareer.ts';
+import type { FmCareerState, FmMatchRecord } from './fmCareer.ts';
+import { championOf } from './formats.ts';
+import { tellRun, tellSigning } from './news.ts';
+
+const said: HltvArticle[] = [];
+/** O que o portal ganhou entre dois saves, do mais novo ao mais antigo. Fica guardado para a prova de tradução. */
+function news(before: FmCareerState, after: FmCareerState): HltvArticle[] {
+  const known = new Set(before.hltv.articles.map((a) => a.id));
+  const fresh = after.hltv.articles.filter((a) => !known.has(a.id));
+  said.push(...fresh);
+  return fresh;
+}
+const only = (before: FmCareerState, after: FmCareerState): HltvArticle => {
+  const list = news(before, after);
+  expect(list).toHaveLength(1);
+  return list[0];
+};
+const club = (s: FmCareerState, id: string) => s.clubs.find((c) => c.id === id)!;
+
+describe('mercado', () => {
+  const s = quiet(rich(atDesk(career())));
+  const us = F.getUserClub(s);
+
+  it('a venda diz por quanto, para quem e quem ficou com a vaga', () => {
+    const player = starters(s).find((p) => !p.loan)!;
+    const buyer = s.clubs.find((c) => c.id !== us.id && c.players.length < 8)!;
+    const open = F.openSaleOffer(rich({ ...s, clubs: s.clubs.map((c) => (c.id === buyer.id ? { ...c, balanceK: 9000 } : c)) }), { playerId: player.id, buyerId: buyer.id, priceK: 310 });
+    const { state } = F.resolveDecision(open, F.getDiary(open).events[0].id, 'ACCEPT');
+    const five = new Set(starters(s).map((p) => p.id));
+    const heir = starters(state).find((p) => !five.has(p.id))!;
+    const a = only(open, state);
+    expect(a).toMatchObject({
+      kind: 'MERCADO', weight: 3, headline: `${us.name} vende ${player.nick} para ${buyer.name}`, lead: `${buyer.name} pagou US$ 310 mil por ${player.nick}.`,
+      fact: { kind: 'NEGOCIO', playerId: player.id, from: us.id, to: buyer.id, priceK: 310 }, star: { nick: player.nick },
+    });
+    expect(a.paragraphs[0]).toContain(`A vaga fica com ${heir.nick}.`);
+    expect(a.comments).toHaveLength(2);
+  });
+
+  it('reforço sai no dia da assinatura, com o preço de cada tipo de negócio', () => {
+    const [free] = s.freeAgents;
+    const signed = F.signFreeAgent(s, free.id, free.salaryK * 3, 24);
+    expect(only(s, signed)).toMatchObject({ headline: `${free.nick} assina com ${us.name}`, lead: 'Estava livre no mercado.', fact: { from: null, to: us.id, priceK: 0 } });
+    const seller = s.clubs.find((c) => c.id !== us.id)!;
+    const [target] = seller.players;
+    const tell = (kind: Parameters<typeof tellSigning>[3], k: number) => only(s, tellSigning(s, target, seller, kind, k));
+    expect(tell('COMPRA', 450)).toMatchObject({ headline: `${us.name} paga US$ 450 mil por ${target.nick}`, lead: `Chega de ${seller.name}.`, fact: { from: seller.id, priceK: 450 } });
+    expect(tell('TROCA', 0).headline).toBe(`${target.nick} troca ${seller.name} por ${us.name}`);
+    expect(tell('EMPRESTIMO', 20)).toMatchObject({ headline: `${target.nick} reforça ${us.name} por empréstimo`, fact: { priceK: 20 } });
+    // Proposta recusada fica entre os dois.
+    expect(news(s, F.signFreeAgent(s, free.id, 1, 24))).toEqual([]);
+  });
+});
+
+describe('vestiário e cargo', () => {
+  const s = quiet(career());
+
+  it('promessa quebrada volta com a frase que foi dita', () => {
+    const calm = setPlayers(s, () => ({ morale: 60 }));
+    const breaks = (kind: F.PlayerPromiseKind, rank: F.SquadRank) => {
+      const { id, nick } = F.getUserClub(calm).players.find((p) => F.getSquadHierarchy(calm)[p.id].rank === rank)!;
+      let next = F.makePlayerPromise(calm, id, kind, 2);
+      for (let i = 0; i < 2; i++) next = { ...F.evaluatePromisesWeekly(next), week: next.week + 1 };
+      expect(F.getDepth(next).promises[0].status).toBe('QUEBRADA');
+      return { nick, list: news(calm, next) };
+    };
+    const { nick, list: [loud] } = breaks('AUMENTO_SALARIAL', 'LIDER');
+    expect(loud).toMatchObject({
+      kind: 'ENTREVISTA', headline: `${nick} cobra a promessa do técnico`, lead: `“Aumento de salário”: foi o combinado na semana ${s.week}, e não aconteceu.`, star: { nick }, paragraphs: ['O vestiário inteiro está comentando.'],
+    });
+    expect(breaks('AUMENTO_SALARIAL', 'NOVATO').list[0].paragraphs).toEqual([]);
+    // Treino é assunto de dentro.
+    expect(breaks('TREINO_INDIVIDUAL', 'LIDER').list).toEqual([]);
+  });
+
+  it('o prazo da diretoria é notícia quando sai, quando vence e quando é cumprido', () => {
+    const name = F.getUserClub(s).name;
+    const low = { ...s, board: { ...s.board, confidence: 10 } };
+    const told = advanceBoardWeek(low);
+    const { ultimatum } = told.boardroom;
+    const weeks = ultimatum!.deadlineAbsWeek - ultimatum!.startedAbsWeek;
+    expect(only(low, told)).toMatchObject({
+      weight: 3, day: 0, headline: `Diretoria de ${name} dá ${weeks} semanas ao técnico`, lead: `O conselho quer ${ultimatum!.winsNeeded} vitórias até a semana ${ultimatum!.deadlineAbsWeek}.`, fact: { kind: 'SEQUENCIA' },
+    });
+    const late = { ...told, week: ultimatum!.deadlineAbsWeek + 1 };
+    expect(only(late, advanceBoardWeek(late)).headline).toBe(`Prazo vence em ${name}, e o patrocínio cai 10%`);
+    const played = playSeries(quiet(career()), true);
+    const tournament = getActiveTournamentForWeek(played)!;
+    const almost = { ...told, boardroom: { ...told.boardroom, ultimatum: { ...ultimatum!, wins: ultimatum!.winsNeeded - 1 } } };
+    expect(only(almost, recordBoardMatch(almost, { ...played.matchHistory[0], result: 'V' }, tournament, 1)).headline).toBe(`Técnico de ${name} cumpre o prazo e segue no cargo`);
+  });
+
+  it('a sequência sai na semana em que passa da marca, com o último resultado diferente', () => {
+    const [sample] = playSeries(quiet(career()), true).matchHistory;
+    /** Semanas da mais nova à mais antiga, uma letra por jogo. */
+    const after = (...weeks: string[]) => {
+      const matchHistory = weeks.flatMap((games, i) => [...games].map((result, j): FmMatchRecord => ({ ...sample, id: `m${i}-${j}`, season: 1, week: 9 - i, result: result as 'V' | 'D', opponentName: `Rival ${i}` })));
+      const told = { ...s, week: 9, matchHistory };
+      return news(told, tellRun(told)).map((a) => [a.headline, a.lead, a.weight]);
+    };
+    const { name } = F.getUserClub(s);
+    expect(after('D', 'DD', 'V')).toEqual([[`${name} chega a 3 derrotas seguidas`, 'A última vitória foi na semana 7, contra Rival 2.', 2]]);
+    expect(after('DDD', 'DD', 'V')).toEqual([[`${name} chega a 5 derrotas seguidas`, 'A última vitória foi na semana 7, contra Rival 2.', 3]]);
+    expect(after('VVV', 'VV', 'VD')).toEqual([[`${name} chega a 6 vitórias seguidas`, 'A última derrota foi na semana 7, para Rival 2.', 2]]);
+    // Já era assunto na semana passada, ou ainda não é.
+    expect([after('D', 'DDD', 'V'), after('DD', 'V'), after('VVVV', 'D')]).toEqual([[], [], []]);
+    // Sem jogo do outro lado nesta temporada, vale onde o clube está.
+    expect(after('D', 'DD')[0][1]).toMatch(/^#\d+ no VRS, com [\d.]+ pontos\.$/);
+  });
+});
+
+describe('a coletiva e o placar', () => {
+  it('a provocação sai com quem ela citou, e o jogo seguinte cobra a frase', () => {
+    const s = quiet(career());
+    const rival = club(s, s.nextOpponentId!);
+    const [label, question] = [`${rival.name} sabe que vai perder`, `É clássico contra ${rival.name}. O clima esquentou de vez?`];
+    const open = patch(s, { press: [{
+      id: 'c1', kind: 'PRE_CLASSICO', season: s.season, week: s.week, opponentId: rival.id, opponentName: rival.name, question, answeredTone: null,
+      answers: [{ tone: 'TRASH_TALK', label, outcome: `A torcida foi à loucura. ${rival.name} colou a frase na parede.`, morale: 3, chemistry: 0, board: -2, fans: 5, rivalry: 20 }],
+    }] });
+    const provoked = F.answerPressConference(open, 'c1', 'TRASH_TALK');
+    const { name } = F.getUserClub(s);
+    expect(only(open, provoked)).toMatchObject({ kind: 'ENTREVISTA', headline: `“${label}”: técnico de ${name} provoca ${rival.name}`, paragraphs: [question] });
+    for (const [won, verb] of [[true, 'deu razão'], [false, 'respondeu']] as const) {
+      const played = playSeries(provoked, won);
+      const [match] = news(provoked, played).filter((a) => a.fact?.kind === 'PLACAR');
+      expect(match.paragraphs).toContain(`O placar ${verb} ao técnico, que tinha dito: “${label}”`);
+    }
+  });
+});
+
+describe('campeonatos', () => {
+  it('o campeão de cada evento grande sai na edição seguinte, e o que continua diz quem segue vivo', () => {
+    let s = quiet(career('legacy'));
+    const champions: string[] = [];
+    let running = 0;
+    for (let i = 0; i < 9; i++) {
+      const next = quiet(advance(s));
+      const fresh = news(s, next).filter((a) => a.late);
+      const editions = (next.competitions ?? []).filter((c) => c.season === s.season);
+      for (const a of fresh.filter((x) => x.fact?.kind === 'PLACAR' && x.fact.trophy)) {
+        const [won] = a.clubIds;
+        champions.push(won);
+        expect(editions.some((c) => championOf(c) === won && c.nodes.some((n) => n.round === 'F' && n.winnerId === won && n.slots.includes(a.clubIds[1])))).toBe(true);
+        expect(won).not.toBe(s.userClubId);
+        expect(a.headline).toContain(club(s, won).name);
+      }
+      for (const a of fresh.filter((x) => / chega à decisão com \d+ times$/.test(x.headline))) {
+        running++;
+        const alive = a.lead.replace(/^Seguem vivos: |\.$/g, '').split(', ');
+        expect(a.headline).toContain(`com ${alive.length} times`);
+        for (const name of alive) expect(next.clubs.map((c) => c.name)).toContain(name);
+      }
+      s = next;
+    }
+    expect(champions.length).toBeGreaterThan(4);
+    expect(running).toBeGreaterThan(1);
+  });
+});
+
+describe('em cada idioma', () => {
+  const before = getLocale();
+  afterAll(() => setLocale(before));
+
+  it.each(['en', 'es', 'fr', 'de', 'ru', 'zh-CN', 'ja', 'kk'] as Locale[])('%s: nenhuma destas notícias fica em português', async (code) => {
+    await setLocale(code);
+    expect(said.length).toBeGreaterThan(20);
+    expect(untranslated(said.flatMap(textsOf), code)).toEqual([]);
+  });
+});

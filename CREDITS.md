@@ -53,11 +53,27 @@ repositório. Um `*_visual.glb` feito do jogo leva malhas e texturas da Valve e 
 Fora a malha, os radares e os ícones, nada do Counter-Strike é usado: nem textura, nem modelo de personagem ou de arma, nem som. Counter-Strike e CS2 são marcas da Valve Corporation,
 que não tem relação com este projeto. Publicar comercialmente com essas malhas e radares pede uma decisão jurídica antes.
 
+## Escudos dos clubes
+
+São marcas de cada organização. Em 24/12/2026 entraram 34 em `public/logos/`, da arte cedida pelo CS Manager
+(`public/cards/csm/teams`, na produção), ampliados:
+
+- `betboom`, `fut`, `1win`, `nip`, `hotu`, `sinners`, `magic`, `sangal`, `jijiehao`, `k27`, `nrg`, `bountyhunters` e `shinden`;
+- `innercircle`, `nemesis`, `betclic`, `alliance`, `nucleartigeres`, `bcgame`, `metizport`, `phantom`, `voca`, `forzereload`, `state`,
+  `betm33`, `eyeballers`, `9ine`, `thehuns`, `astral`, `johnnyspeeds`, `marsborne`, `havu`, `genone` e `fireflux`.
+
+Os que eram pretos ficaram claros para aparecer em fundo escuro (`hotu`, `phantom`, `voca`, `state`, `eyeballers`, `astral` e a parte
+preta da `bountyhunters`). Clube sem escudo no acervo usa o desenhado pelo jogo, com a sigla e a cor dele.
+
+O crédito das fotos e dos escudos aparece no pé da entrada do jogo.
+
 ## Fotos de jogadores
 
 **Não são assets abertos.** Os arquivos ficam em `public/players/`:
 
-- `webp-*.webp`: retratos do [bo3.gg](https://bo3.gg);
+- `webp-*.webp` e `bo3-*.webp`: retratos do [bo3.gg](https://bo3.gg);
+- `csm-*.webp`: 92 retratos de estúdio que já estavam no jogo em produção (`public/cards/csm/players`), da arte que o autor do
+  CS Manager cedeu ao projeto. Não há registro da fonte de cada foto; as pendências estão em `docs/csmanager/arte-licenca.md`, na `master`;
 - `liq-*.webp`: fotos do [Liquipedia Commons](https://liquipedia.net/commons), reduzidas para 480 px de largura. Nas 40 listadas
   abaixo a página do arquivo diz `license=permission`: o fotógrafo ou organizador autorizou a **Liquipedia**, não este projeto. As
   demais `liq-*` entraram antes e não foram conferidas.

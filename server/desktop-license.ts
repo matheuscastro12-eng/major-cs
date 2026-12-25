@@ -140,8 +140,9 @@ export function verifyScryptPassword(password: string, storedHash: string): bool
   if (sepIdx === -1) return false;
   const salt = storedHash.slice(0, sepIdx);
   const expected = storedHash.slice(sepIdx + 1);
-  const derived = (scryptSync(password, salt, 64) as Buffer).toString('hex');
-  return derived === expected;
+  const derived = scryptSync(password, salt, 64) as Buffer;
+  const stored = Buffer.from(expected, 'hex');
+  return derived.length === stored.length && timingSafeEqual(derived, stored);
 }
 
 // ── Evaluate request (dependency-injected) ───────────────────────────────────
@@ -212,8 +213,9 @@ async function handleLogin(
   let resolvedEmail: string | undefined;
   let resolvedNick: string | null = null;
 
-  if (input.sessionToken && deps.verifySessionToken) {
-    const session = await deps.verifySessionToken(input.sessionToken);
+  if (input.sessionToken) {
+    // Sem quem confira o token, ele não vale. Antes, nesse caso, a senha deixava de ser pedida.
+    const session = await deps.verifySessionToken?.(input.sessionToken);
     if (!session) {
       return { ok: false, code: 'INVALID_CREDENTIALS', message: 'Session token is invalid or expired.' };
     }
@@ -229,19 +231,13 @@ async function handleLogin(
 
   const entitlement = await deps.lookupEntitlement(resolvedEmail);
 
-  if (!entitlement.found || !entitlement.account) {
-    return { ok: false, code: 'INVALID_CREDENTIALS', message: 'Account not found.' };
-  }
-
-  if (!input.sessionToken && input.password) {
-    if (!entitlement.passwordHash) {
-      return { ok: false, code: 'INVALID_CREDENTIALS', message: 'No password set for account.' };
-    }
-    if (!verifyScryptPassword(input.password, entitlement.passwordHash)) {
-      return { ok: false, code: 'INVALID_CREDENTIALS', message: 'Invalid password.' };
-    }
-  } else if (!input.sessionToken) {
+  if (!input.sessionToken && !input.password) {
     return { ok: false, code: 'INVALID_REQUEST', message: 'password or sessionToken is required.' };
+  }
+  // Uma resposta só para os três casos: ela não pode contar quem tem conta.
+  if (!entitlement.found || !entitlement.account
+    || (!input.sessionToken && !verifyScryptPassword(input.password ?? '', entitlement.passwordHash ?? ''))) {
+    return { ok: false, code: 'INVALID_CREDENTIALS', message: 'Invalid e-mail or password.' };
   }
 
   const account = entitlement.account;
