@@ -265,8 +265,9 @@ export function stopDetail(s: F.FmCareerState, stop: Pick<FmStop, "kind" | "ref"
 
 /** O que o jogo desta semana vale. */
 export function stakes(s: F.FmCareerState): string {
-  const at = F.fixtureStakes(s);
-  if (at) return t("cup.stakes", { win: stakeText(at.win), lose: stakeText(at.lose) });
+  const at = F.fixtureStakes(s),
+    points = F.fixturePoints(s);
+  if (at) return [t("cup.stakes", { win: stakeText(at.win), lose: stakeText(at.lose) }), points && t("cup.points", { win: signed(points.win), loss: signed(points.loss) })].filter(Boolean).join(" ");
   // Save antigo, sem chave: só o prêmio e os pontos.
   return F.currentCompetitionId(s) ? t("fm.bracket.conditionWeek") : "";
 }

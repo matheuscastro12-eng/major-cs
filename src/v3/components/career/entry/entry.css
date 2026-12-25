@@ -2,7 +2,7 @@
 .fm-shell .en > h3 { margin: 4px 0 2px; color: var(--white); font: 700 24px/28px var(--display); }
 .en > p { max-width: 72ch; margin: 0; color: var(--gray); font: 400 14px/20px var(--sans); }
 .fm-shell .en-list {
-  display: grid; grid-template-columns: 37px minmax(210px, 440px) repeat(5, minmax(max-content, 1fr)); gap: 8px 24px; margin: 14px 0 20px; padding: 0; list-style: none;
+  display: grid; grid-template-columns: 37px minmax(210px, 440px) repeat(5, minmax(min-content, 1fr)); gap: 8px 24px; margin: 14px 0 20px; padding: 0; list-style: none;
 }
 /* 37px = a marca de 20 e os 17 que o recuo e a borda do quadro tiram da primeira coluna. */
 .en-list > li { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; column-gap: inherit; }
@@ -10,6 +10,7 @@
 /* Os títulos das colunas aparecem uma vez; em cada quadro eles ficam só para o leitor de tela. */
 .en-cols { padding: 0 17px; color: var(--gray); font: 500 13px/18px var(--sans); }
 .en-cols > :first-child { grid-column: 3; }
+.en-cols > span, .en-option dd { white-space: nowrap; }
 
 .en-option {
   position: relative; align-items: center; row-gap: 2px; padding: 14px 16px; border: 1px solid var(--control-edge); border-radius: 6px; background: var(--panel);
@@ -58,7 +59,7 @@
 .en-option dt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .en-option dd { margin: 0; color: var(--white); font: 700 24px/28px var(--display); font-variant-numeric: tabular-nums lining-nums; }
 .fm-shell .en-option dd small { color: var(--gray); font: 600 15px/20px var(--display); }
-.fm-shell .en-option dd.en-more { color: var(--gray); font: 400 13px/18px var(--sans); }
+.fm-shell .en-option dd.en-more { color: var(--gray); font: 400 13px/18px var(--sans); white-space: normal; }
 /* Texto que atravessa as colunas não pode alargá-las: a conta da grade ignora a largura dele. */
 .en-door, .en-answer { contain: inline-size; }
 .en-door { grid-column: 2 / -1; margin: 6px 0 0; color: var(--white); font: 500 14px/20px var(--sans); }
@@ -85,6 +86,12 @@
   .en-answer[data-fresh] { animation: en-in .2s cubic-bezier(.2, .7, .3, 1) backwards; }
 }
 @keyframes en-in { from { opacity: 0; transform: translateY(6px); } }
+
+/* O que a escolha rendeu, embaixo da campanha dela. */
+.fm-calendar .en-outcome { max-width: 72ch; margin: 0; color: var(--white); font: 400 15px/22px var(--sans); }
+/* A semana que o técnico mudou, na grade das 26. */
+.fm-shell .fm-weeks [data-plan]:not([aria-pressed="true"]) { border-color: var(--accent); }
+.fm-shell .fm-weeks [data-plan] small { color: var(--white); }
 
 /* ── Estreito: cada quadro traz os próprios títulos ───────────────────── */
 @container fm-work (width < 900px) {

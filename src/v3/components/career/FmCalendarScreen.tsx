@@ -1,7 +1,7 @@
 import { useI18n, td } from "../../i18n";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import * as F from "../../engine/career/fmCareer";
-import { getActiveTournamentForWeek, getCalendarWeek, SEASON_CALENDAR, VENUE_THEMES } from "../../data/tournaments";
+import { getActiveTournamentForWeek, getCalendarWeek, planFor, SEASON_CALENDAR, VENUE_THEMES } from "../../data/tournaments";
 import { fmHref } from "./fmRoutes";
 import { mapName } from "./fmWeek";
 import { DeskStrip } from "./Desk";
@@ -9,6 +9,7 @@ import { deskLine, placeText } from "./fmText";
 import SpotNote from "./SpotNote";
 import { entryLines, spotLines } from "./spotText";
 import EntryChoice from "./entry/EntryChoice";
+import { resultText, winsText } from "./entry/entryText";
 import EventPath from "./EventPath";
 import { Logo } from "../PlayerJerseyPortrait";
 
@@ -35,7 +36,10 @@ export default function FmCalendarScreen({
   );
   const cal = getCalendarWeek(week),
     pause = cal.tournaments.some((event) => event.kind === "PAUSA"),
-    door = F.nextDoor(s),
+    [door, doorWins] = useMemo(() => {
+      const next = F.nextDoor(s);
+      return [next, next ? winsText(s, next.points) : ""];
+    }, [s]),
     { fixture, phase } = F.getDayContext(s),
     spots = new Set(F.heldSpots(s).filter(({ spot }) => spot.season === s.season).map(({ spot }) => spot.week)),
     played = s.matchHistory.filter(
@@ -54,12 +58,16 @@ export default function FmCalendarScreen({
     when = week < s.week ? "passado" : week === s.week ? "atual" : "futuro",
     // Os eventos em que dá para se inscrever viram quadros; os outros seguem na lista, com o motivo.
     entry = F.weekEntry(s, week),
+    // O canto diz onde o clube está naquela semana, e o nome da semana só quando ele não joga.
+    where = when === "passado" ? cal.tournaments.find((event) => event.id === played[0]?.tournamentId) : F.likelyEvent(s, week),
+    corner = where ? (where.lan ? td(VENUE_THEMES[where.venue].city) : t("landing.online")) : planFor(s, week)?.tournamentId === null ? t("entry.at.home") : td(cal.label),
+    outcome = resultText(s, week),
     listed = entry ? cal.tournaments.filter((event) => !entry.options.some((o) => o.event?.id === event.id)) : cal.tournaments;
   return (
     <div className="fm-calendar">
       <h1>{t("career.calendario")}</h1>
       <p className="fm-lede">{t("calendar.temporadaSemanaDeSemanasFuturasSao", { season: s.season, week: s.week, count: SEASON_CALENDAR.length })}</p>
-      {door && <p className="fm-lede">{t(door.points === 1 ? "entry.doorOne" : "entry.door", { rank: door.rank, points: door.points, events: doorEvents(door.events) })}</p>}
+      {door && <p className="fm-lede">{t(door.points === 1 ? "entry.doorOne" : "entry.door", { rank: door.rank, points: door.points, events: doorEvents(door.events) })} {doorWins} {t("entry.keep")}</p>}
       <SpotNote lines={spotLines(s)} />
       <div className="fm-weeks" role="group" aria-label={t("calendar.semanasDaTemporada")}>
         {SEASON_CALENDAR.map((w) => {
@@ -69,6 +77,9 @@ export default function FmCalendarScreen({
             isPause = w.tournaments.some((event) => event.kind === "PAUSA"),
             major = w.tournaments.some((event) => event.kind === "MAJOR"),
             spot = spots.has(w.week),
+            plan = planFor(s, w.week),
+            // A semana que o técnico mudou, enquanto ela não tem resultado.
+            mark = plan && (plan.tournamentId === null ? "HOME" : "SWAP"),
             // Evento terminado mostra a colocação; no meio dele, o último resultado.
             place = campaigns.find((h) => h.season === s.season && h.week === w.week)?.place;
           return (
@@ -76,18 +87,19 @@ export default function FmCalendarScreen({
               key={w.week}
               aria-pressed={week === w.week}
               aria-current={s.week === w.week ? "date" : undefined}
-              aria-label={t("calendar.semana", { week: w.week, label: td(w.label), value: res ? `, ${res.result === "V" ? t("calendar.vitoria") : t("calendar.derrota")}` : spot ? `, ${t("spot.mark")}` : "" })}
+              aria-label={t("calendar.semana", { week: w.week, label: td(w.label), value: res ? `, ${res.result === "V" ? t("calendar.vitoria") : t("calendar.derrota")}` : mark ? `, ${t(`entry.mark.${mark}`)}` : spot ? `, ${t("spot.mark")}` : "" })}
               data-kind={
                 isPause ? "pausa" : major ? "major" : "circuito"
               }
               data-spot={(spot && !place) || undefined}
+              data-plan={mark}
               data-title={place?.[1] === 1 || undefined}
               data-result={place ? undefined : res?.result}
               onClick={() => pick(w.week)}
             >
               <b>{w.week}</b>
               <small>
-                {isPause ? t("calendar.pausa") : place ? placeText(place) : spot && !res ? t("spot.mark") : major ? t("calendar.major") : res ? res.result === "V" ? t("data.enum.v") : t("data.enum.d") : ""}
+                {isPause ? t("calendar.pausa") : place ? placeText(place) : mark && !res ? t(`entry.mark.${mark}`) : spot && !res ? t("spot.mark") : major ? t("calendar.major") : res ? res.result === "V" ? t("data.enum.v") : t("data.enum.d") : ""}
               </small>
             </button>
           );
@@ -95,7 +107,7 @@ export default function FmCalendarScreen({
       </div>
       <section className="fm-week-detail" aria-live="polite">
         <h2>{t("calendar.semana2", { week })}{" "}<small>
-            {td(cal.label)} · {t(when === "passado" ? "calendar.passado" : when === "futuro" ? "calendar.futuro" : "calendar.atual")}
+            {corner} · {t(when === "passado" ? "calendar.passado" : when === "futuro" ? "calendar.futuro" : "calendar.atual")}
           </small>
         </h2>
         {when === "atual" ? <><p>{deskLine(s)}</p><DeskStrip s={s} /></>
@@ -109,6 +121,7 @@ export default function FmCalendarScreen({
               {m.result === "V" ? "W" : "L"}
             </b>{" "}{t("calendar.vs", { scoreUser: m.scoreUser, scoreOpponent: m.scoreOpponent, opponentName: m.opponentName, mapId: mapName(m.mapId), tournamentName: td(m.tournamentName), value: !m.playedLive && (" " + t("calendar.assistente")) })}{" "}<a href={fmHref("resultado", m.id)}>{t("fm.overview.report")}</a></p>
         ))}
+        {outcome && <p className="en-outcome">{outcome}</p>}
         {entry && <EntryChoice s={s} set={set} entry={entry} />}
         {pause ? (
           <p>{t("calendar.pausaNoCircuitoSemPartidaOficial")}</p>

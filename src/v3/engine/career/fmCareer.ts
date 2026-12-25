@@ -137,7 +137,7 @@ export { fixtureKeyOf, getAdvanceStops, getDayContext, getDecisionChoices, getDe
 export type { DecisionChoice, DecisionResult, FmDayContext, FmFixture, FmPhase, FmStop, FmStopKind } from './decisions.ts';
 export { absDay, CLOSING_DAY, DAYS_PER_WEEK, findDecision, getDiary, isPending, MATCH_DAY, trainedDays } from './diary.ts';
 export type { DayStep } from './day.ts';
-export { competitionIdOf, currentCompetitionId, currentFixtureNode, fixtureStakes, getCompetitionView, majorIdOf, majorInvites } from './competition.ts';
+export { competitionIdOf, currentCompetitionId, currentFixtureNode, fixturePoints, fixtureStakes, getCompetitionView, majorIdOf, majorInvites } from './competition.ts';
 export type { FixtureNode, FmCampaignStatus, FmCompetitionView, FmStageView } from './competition.ts';
 export { FORMATS, isSwissNode, loserOf, placeOf, prizeShare, SWISS_ROUNDS, swissTable, winsNeeded } from './formats.ts';
 export type { FixtureOutcome, StageKey, StageKind, StageSpec, StageStanding } from './formats.ts';

@@ -9,7 +9,7 @@ import {
 import type { FixtureOutcome, StageKey, StageKind, StageStanding } from './formats.ts';
 import { makeRng } from '../../../engine/rng.ts';
 import { hashSeed } from '../career.ts';
-import { absWeek, getUserClub, rungOf } from './shared.ts';
+import { absWeek, getUserClub, rungOf, seriesPoints } from './shared.ts';
 import type { FmBestOf, FmCareerState, FmCompetition, FmHonour, FmMatchRecord, FmNode } from './types.ts';
 
 type Cycle = NonNullable<Tournament['majorCycle']>;
@@ -191,6 +191,15 @@ export function currentFixtureNode(state: FmCareerState): FixtureNode | null {
 export function fixtureStakes(state: FmCareerState): { win: FixtureOutcome; lose: FixtureOutcome } | null {
   const open = currentFixtureNode(state);
   return open && { win: outcomeOf(open.edition, open.node, state.userClubId, true), lose: outcomeOf(open.edition, open.node, state.userClubId, false) };
+}
+
+/** O que o jogo de agora põe ou tira no ranking. null sem chave. */
+export function fixturePoints(state: FmCareerState): { win: number; loss: number } | null {
+  const open = currentFixtureNode(state);
+  const rival = open && state.clubs.find((c) => c.id === open.opponentId);
+  if (!rival) return null;
+  const gap = getUserClub(state).vrsPoints - rival.vrsPoints;
+  return { win: seriesPoints(open.tournament, gap, true), loss: seriesPoints(open.tournament, gap, false) };
 }
 
 /** Leva o resultado do clube para a chave e anda até o próximo jogo dele, o fim da semana ou a taça. */

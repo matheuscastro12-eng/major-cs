@@ -125,7 +125,7 @@ function Option({ s, option, read, reads: { usual, home }, best, week, fresh, on
               {!event && <Change label={t("entry.col.lift")} value={Math.round(home.lift * 100)} text={signed} />}
             </dl>
           )}
-          {seat && <p>{t("entry.seatLost", { event: td(seat.event.name), fee: cash(F.spotFeeK(seat.event)) })}</p>}
+          {seat && <p>{t(F.spotFeeK(seat.event) ? "entry.seatLost" : "entry.seatOnly", { event: td(seat.event.name), fee: cash(F.spotFeeK(seat.event)) })}</p>}
           {said && (
             <p className="en-said">
               {said.playerId && <Portrait nick={said.name} playerId={said.playerId} displayClubId={s.userClubId} clubs={s.clubs} size="sm" />}
