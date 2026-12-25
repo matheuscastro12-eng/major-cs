@@ -1,7 +1,8 @@
 // A fala da mesa. O motor guarda códigos e números; aqui eles viram frase, na voz de quem está do outro lado.
-import { t, td } from "../../../i18n";
+import { formatDate, t, td } from "../../../i18n";
 import type { TranslationKey } from "../../../i18n";
 import * as F from "../../../engine/career/fmCareer";
+import type { BenchReason } from "../../../data/marketNow";
 import { marketBuyoutK } from "../../../data/realTeams";
 import type { RealPlayer } from "../../../data/realTeams";
 import { decimal, moneyK, weekOf } from "../fmWeek";
@@ -13,23 +14,35 @@ export const isClubSide = (x: Terms): x is F.ClubTerms => "cashK" in x;
 export type Voice = "clube" | "jogador" | "comprador";
 export const voiceOf = (table: Pick<F.NegotiationTable, "kind">, stage: F.TableStage): Voice =>
   table.kind === "VENDA" ? "comprador" : stage === "CLUBE" ? "clube" : "jogador";
-type LineCode = F.TableCode | "ABRE" | "EMPRESTA" | "EMPRESTOU" | "FICA" | "BALANCA" | "RIVAL_E_TROCA";
+type LineCode = F.TableCode | "ABRE" | "EMPRESTA" | "EMPRESTOU" | "FICA" | "BALANCA" | "RIVAL_E_TROCA" | BenchReason | "BANCO_JOGA";
 /** O teste da mesa confere que toda fala que o motor produz tem chave. */
 export const lineKey = (voice: Voice, code: LineCode) => `mesa.${voice}.${code}` as TranslationKey;
 
-/** Como o outro lado abre a conversa. Na renovação, quem está bem quer ficar e quem não está faz esperar. */
-const opening = (table: F.NegotiationTable, will: number): LineCode =>
-  table.kind === "EMPRESTIMO" ? "EMPRESTA" : table.kind === "RENOVACAO" ? (will >= 60 ? "FICA" : "BALANCA") : "ABRE";
+/** O dia do anúncio por extenso: "9 de dezembro". */
+const sinceText = (since: string | number | undefined) => (since ? formatDate(String(since), { day: "numeric", month: "long", timeZone: "UTC" }) : "");
+const SHELF = { BANCO: "mesa.shelf.BANCO", A_VENDA: "mesa.shelf.A_VENDA", SAINDO: "mesa.shelf.SAINDO" } as const satisfies Record<BenchReason, TranslationKey>;
+/** Por que o clube dele já não conta com ele, e desde quando. */
+export const shelfText = (data: F.WillReason["data"] = {}) => t(SHELF[data.reason as BenchReason], { since: sinceText(data.since) });
+
+/** Como o outro lado abre a conversa. O clube conta o que já decidiu sobre ele; na renovação, quem está bem quer ficar e quem não está faz esperar. */
+function opening(table: F.NegotiationTable, will: number, player: RealPlayer | undefined, shelf: F.ShelfNote | null): LineCode {
+  if (table.kind === "EMPRESTIMO") return "EMPRESTA";
+  if (table.kind === "RENOVACAO") return will >= 60 ? "FICA" : "BALANCA";
+  if (!shelf || table.stage !== "CLUBE") return "ABRE";
+  return shelf.reason === "BANCO" && player?.isStarter ? "BANCO_JOGA" : shelf.reason;
+}
 
 /** O que o outro lado disse nesta rodada, ou a primeira fala dele. */
-export function theirLine(table: F.NegotiationTable, will: number, turn?: F.TableTurn): string {
-  const stage = turn?.stage ?? table.stage,
+export function theirLine(s: F.FmCareerState, table: F.NegotiationTable, will: number, turn?: F.TableTurn): string {
+  const target = turn ? undefined : F.findPlayer(s, table.playerId)?.player,
+    shelf = target ? F.shelfOf(s, target) : null,
+    stage = turn?.stage ?? table.stage,
     data = turn?.data ?? {},
     club = turn?.club ?? table.club,
     player = turn?.player ?? table.player,
-    code = !turn ? opening(table, will) : turn.code === "ACEITOU" && table.kind === "EMPRESTIMO" ? "EMPRESTOU" : turn.code === "RIVAL_NA_MESA" && data.nick ? "RIVAL_E_TROCA" : turn.code;
+    code = !turn ? opening(table, will, target, shelf) : turn.code === "ACEITOU" && table.kind === "EMPRESTIMO" ? "EMPRESTOU" : turn.code === "RIVAL_NA_MESA" && data.nick ? "RIVAL_E_TROCA" : turn.code;
   return t(lineKey(voiceOf(table, stage), code), {
-    nick: table.playerNick, club: data.club ?? table.clubName, swap: data.nick, price: moneyK(Number(data.priceK ?? 0)),
+    since: sinceText(shelf?.since), nick: table.playerNick, club: data.club ?? table.clubName, swap: data.nick, price: moneyK(Number(data.priceK ?? 0)),
     cash: moneyK(club.cashK), pct: club.sellOnPct, salary: moneyK(player.salaryK), signing: moneyK(player.signingK), months: player.months,
   });
 }
@@ -57,7 +70,7 @@ export const offerText = (s: F.FmCareerState, terms: Terms): string =>
 
 const OURS = { ACEITE: "mesa.we.ACEITE", BLEFE: "mesa.we.BLEFE", PRESSAO: "mesa.we.PRESSAO", SAIDA: "mesa.we.SAIDA" } as const;
 export function turnText(s: F.FmCareerState, table: F.NegotiationTable, turn: F.TableTurn): string {
-  if (turn.by === "ELES") return theirLine(table, 0, turn);
+  if (turn.by === "ELES") return theirLine(s, table, 0, turn);
   return turn.code in OURS ? t(OURS[turn.code as keyof typeof OURS]) : offerText(s, (turn.club ?? turn.player)!);
 }
 
@@ -126,8 +139,9 @@ const WILL = {
   MAJOR: "mesa.will.MAJOR", RESERVA: "mesa.will.RESERVA", CRISE: "mesa.will.CRISE", FIM_CONTRATO: "mesa.will.FIM_CONTRATO", SEM_CLUBE: "mesa.will.SEM_CLUBE", APEGO: "mesa.will.APEGO",
   BEM_TRATADO: "mesa.will.BEM_TRATADO", MAL_TRATADO: "mesa.will.MAL_TRATADO", TESTE: "mesa.will.TESTE", MORAL_ALTA: "mesa.will.MORAL_ALTA", MORAL_BAIXA: "mesa.will.MORAL_BAIXA",
   TITULAR: "mesa.will.TITULAR", BANCO: "mesa.will.BANCO", CASA: "mesa.will.CASA", RELACAO_BOA: "mesa.will.RELACAO_BOA", RELACAO_RUIM: "mesa.will.RELACAO_RUIM",
-} as const satisfies Record<F.WillCode, TranslationKey>;
-export const willText = ({ code, data }: F.WillReason) => t(code === "VAGA_ABERTA" && !data?.nick ? "mesa.will.VAGA_LIVRE" : code === "FIM_CONTRATO" && data?.months === 1 ? "mesa.will.contractOne" : WILL[code], data);
+} as const satisfies Record<Exclude<F.WillCode, "FORA_DOS_PLANOS">, TranslationKey>;
+export const willText = ({ code, data }: F.WillReason) => (code === "FORA_DOS_PLANOS" ? shelfText(data)
+  : t(code === "VAGA_ABERTA" && !data?.nick ? "mesa.will.VAGA_LIVRE" : code === "FIM_CONTRATO" && data?.months === 1 ? "mesa.will.contractOne" : WILL[code], data));
 
 const MEMORY = {
   FECHOU: "mesa.memory.FECHOU", PAGOU_PEDIDO: "mesa.memory.PAGOU_PEDIDO", OFENDEU: "mesa.memory.OFENDEU", BLEFOU: "mesa.memory.BLEFOU", SAIU: "mesa.memory.SAIU",

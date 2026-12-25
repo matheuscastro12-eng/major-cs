@@ -6,13 +6,14 @@ import { clamp } from '../../career.ts';
 import { benchOf, getUserClub, mean, rungOf, startersOf } from '../shared.ts';
 import type { FmCareerState } from '../types.ts';
 import { getPlayerKnowledge, getScoutedLevels } from './scouting.ts';
+import { shelfOf } from './shelf.ts';
 import { slotFor } from './signing.ts';
 import { huntsOf } from './squadCalls.ts';
 import { getDepth } from './state.ts';
 import { blockerFor, creditLeftK, opensLater, priceRange, salaryRange, tableKindOf } from './table.ts';
 import type { TableBlocker } from './table.ts';
 import { activeRumors } from './transfers.ts';
-import type { MarketMove, ScoutedLevels } from './types.ts';
+import type { MarketMove, ScoutedLevels, ShelfNote } from './types.ts';
 import { getPlayerWill, isInCrisis, payrollOf } from './valuation.ts';
 import type { PlayerWill } from './valuation.ts';
 
@@ -65,7 +66,7 @@ export function squadNeeds(state: FmCareerState): SquadNeed[] {
 
 // ─── Por que olhar para ele agora ────────────────────────────────────────────
 
-export type InterestCode = 'RUMOR' | 'LIVRE' | 'FIM_CONTRATO' | 'CRISE' | 'RESERVA' | 'INSATISFEITO' | 'JOVEM' | 'EM_ALTA';
+export type InterestCode = 'RUMOR' | 'FORA_DOS_PLANOS' | 'LIVRE' | 'FIM_CONTRATO' | 'CRISE' | 'RESERVA' | 'INSATISFEITO' | 'JOVEM' | 'EM_ALTA';
 export interface Interest { code: InterestCode; data: Record<string, string | number> }
 
 const GROWTH = 6;
@@ -73,13 +74,14 @@ const HOT_RATING = 1.12;
 const UNHAPPY = 66;
 
 /** Do motivo mais urgente ao menos. Potencial só entra com o que o relatório já permite dizer. */
-function interestsOf(player: RealPlayer, club: RealClub | null, view: ScoutedLevels, rumor: MarketMove | undefined): Interest[] {
+function interestsOf(player: RealPlayer, club: RealClub | null, view: ScoutedLevels, rumor: MarketMove | undefined, shelf: ShelfNote | null): Interest[] {
   const all: (Interest | false | null)[] = [
     !!rumor && { code: 'RUMOR', data: { club: rumor.toName } },
+    !!shelf && { code: 'FORA_DOS_PLANOS', data: { reason: shelf.reason, since: shelf.since } },
     !club && { code: 'LIVRE', data: {} },
-    !!club && player.contractMonths <= 6 && { code: 'FIM_CONTRATO', data: { months: player.contractMonths, club: club.name } },
+    !!club && player.contractMonths <= 6 && shelf?.reason !== 'SAINDO' && { code: 'FIM_CONTRATO', data: { months: player.contractMonths, club: club.name } },
     !!club && isInCrisis(club) && { code: 'CRISE', data: { club: club.name } },
-    !!club && !player.isStarter && { code: 'RESERVA', data: { club: club.name } },
+    !!club && !player.isStarter && !shelf && { code: 'RESERVA', data: { club: club.name } },
     !!club && player.morale < UNHAPPY && { code: 'INSATISFEITO', data: { club: club.name } },
     player.age <= 21 && !!view.potential && !!view.overall && mid(view.potential) - mid(view.overall) >= GROWTH && { code: 'JOVEM', data: { age: player.age, low: view.potential[0], high: view.potential[1] } },
     player.stats.rating >= HOT_RATING && { code: 'EM_ALTA', data: { rating: player.stats.rating } },
@@ -107,7 +109,7 @@ export interface MarketTarget {
   score: number;
 }
 
-const INTEREST_SCORE: Record<InterestCode, number> = { RUMOR: 3, LIVRE: 5, FIM_CONTRATO: 7, CRISE: 6, RESERVA: 5, INSATISFEITO: 5, JOVEM: 6, EM_ALTA: 4 };
+const INTEREST_SCORE: Record<InterestCode, number> = { RUMOR: 3, FORA_DOS_PLANOS: 9, LIVRE: 5, FIM_CONTRATO: 7, CRISE: 6, RESERVA: 5, INSATISFEITO: 5, JOVEM: 6, EM_ALTA: 4 };
 
 const lists = new WeakMap<FmCareerState, MarketTarget[]>();
 /** Todo mundo que dá para contratar, com o que se sabe de cada um. Quem mais serve ao time vem primeiro. */
@@ -133,7 +135,7 @@ function readTargets(state: FmCareerState): MarketTarget[] {
     const view = getScoutedLevels(state, player, knowledge);
     const priceK = priceRange(state, player, false, knowledge);
     const salaryK = salaryRange(state, player, will, knowledge);
-    const interests = interestsOf(player, club, view, rumors.get(player.id));
+    const interests = interestsOf(player, club, view, rumors.get(player.id), shelfOf(state, player));
     const need = needs.find((n) => n.role === player.role) ?? null;
     const blocker = blockerFor(state, tableKindOf(state, player), player, club, will);
     const slot = slots[player.role];

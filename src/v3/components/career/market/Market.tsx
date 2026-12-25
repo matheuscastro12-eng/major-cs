@@ -148,6 +148,7 @@ function Finder({ s, set }: Props) {
     [role, only] = useState<string>(() => F.huntsOf(s)[0]?.role ?? ""),
     [affordable, afford] = useState(true),
     [willing, reach] = useState(true),
+    [loose, release] = useState(false),
     [order, sortBy] = useState<SortKey>("score"),
     [shown, more] = useState(PAGE),
     needs = useMemo(() => F.squadNeeds(s), [s]),
@@ -156,7 +157,8 @@ function Finder({ s, set }: Props) {
     held = targets.find((x) => HOUSE.includes(x.blocker))?.blocker,
     // Quem procura pelo nome quer achar, mesmo que não caiba no caixa ou não queira vir.
     list = targets
-      .filter((x) => (text ? `${x.player.nick} ${x.club?.name ?? t("market.agenteLivre")}`.toLowerCase().includes(text) : (!affordable || x.fits) && (!willing || !x.blocker || F.opensLater(x.blocker) || HOUSE.includes(x.blocker))) && (!role || x.player.role === role))
+      .filter((x) => (text ? `${x.player.nick} ${x.club?.name ?? t("market.agenteLivre")}`.toLowerCase().includes(text)
+        : (!affordable || x.fits) && (!willing || !x.blocker || F.opensLater(x.blocker) || HOUSE.includes(x.blocker)) && (!loose || !x.club || !!F.shelfOf(s, x.player))) && (!role || x.player.role === role))
       .sort((a, b) => SORT[order].by(a) - SORT[order].by(b));
   const pick = (next: string) => {
     only(next === role ? "" : next);
@@ -192,6 +194,7 @@ function Finder({ s, set }: Props) {
           </select>
           <label><input type="checkbox" checked={affordable} onChange={(e) => afford(e.target.checked)} /> {t("mkt.fits")}</label>
           <label><input type="checkbox" checked={willing} onChange={(e) => reach(e.target.checked)} /> {t("mkt.wants")}</label>
+          <label><input type="checkbox" checked={loose} onChange={(e) => { release(e.target.checked); more(PAGE); }} /> {t("mkt.loose")}</label>
         </div>
         {held && <p className="fm-note" role="status">{blockText(s, held, "")}</p>}
         {list.length ? (

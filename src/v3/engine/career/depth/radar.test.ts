@@ -70,7 +70,7 @@ describe('a lista', () => {
         seen.add(code);
         const truth: Record<F.InterestCode, boolean> = {
           RUMOR: F.activeRumors(world).some((m) => m.playerId === player.id), LIVRE: !club, FIM_CONTRATO: !!club && player.contractMonths <= 6, CRISE: !!club && F.isInCrisis(club),
-          RESERVA: !!club && !player.isStarter, INSATISFEITO: player.morale < 66, JOVEM: player.age <= 21 && view.potential !== null, EM_ALTA: player.stats.rating >= 1.12,
+          RESERVA: !!club && !player.isStarter, FORA_DOS_PLANOS: !!F.shelfOf(world, player), INSATISFEITO: player.morale < 66, JOVEM: player.age <= 21 && view.potential !== null, EM_ALTA: player.stats.rating >= 1.12,
         };
         expect([player.nick, code, truth[code]]).toEqual([player.nick, code, true]);
       }

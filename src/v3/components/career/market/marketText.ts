@@ -3,6 +3,7 @@ import { t, td } from "../../../i18n";
 import type { TranslationKey } from "../../../i18n";
 import * as F from "../../../engine/career/fmCareer";
 import { decimal, moneyK } from "../fmWeek";
+import { shelfText } from "../deal/dealText";
 import { ROLE } from "../roles";
 
 export const moneyRange = ([low, high]: readonly [number, number]) => (low === high ? moneyK(low) : t("mesa.fromTo", { low: moneyK(low), high: moneyK(high) }));
@@ -10,9 +11,9 @@ export const moneyRange = ([low, high]: readonly [number, number]) => (low === h
 const WHY = {
   RUMOR: "mkt.why.RUMOR", LIVRE: "mkt.why.LIVRE", FIM_CONTRATO: "mesa.will.FIM_CONTRATO", CRISE: "mesa.will.CRISE", RESERVA: "mesa.will.RESERVA",
   INSATISFEITO: "mkt.why.INSATISFEITO", JOVEM: "mkt.why.JOVEM", EM_ALTA: "mkt.why.EM_ALTA",
-} as const satisfies Record<F.InterestCode, TranslationKey>;
+} as const satisfies Record<Exclude<F.InterestCode, "FORA_DOS_PLANOS">, TranslationKey>;
 export const whyText = ({ code, data }: F.Interest) =>
-  t(code === "JOVEM" && data.low === data.high ? "mkt.why.young" : code === "FIM_CONTRATO" && data.months === 1 ? "mesa.will.contractOne" : WHY[code], code === "EM_ALTA" ? { rating: decimal(Number(data.rating), 2) } : data);
+  code === "FORA_DOS_PLANOS" ? shelfText(data) : t(code === "JOVEM" && data.low === data.high ? "mkt.why.young" : code === "FIM_CONTRATO" && data.months === 1 ? "mesa.will.contractOne" : WHY[code], code === "EM_ALTA" ? { rating: decimal(Number(data.rating), 2) } : data);
 
 const NEED = {
   PROCURA: "mkt.need.PROCURA", VAGA: "mkt.need.VAGA", ELO_FRACO: "mkt.need.ELO_FRACO", CONTRATO: "mkt.need.CONTRATO", IDADE: "mkt.need.IDADE", SEM_RESERVA: "mkt.need.SEM_RESERVA",

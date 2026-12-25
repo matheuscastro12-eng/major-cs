@@ -1,4 +1,5 @@
 // Contrato dos seis sistemas de profundidade da carreira. Tudo mora em FmCareerState.depth e passa por JSON.
+import type { BenchReason } from '../../../data/marketNow.ts';
 import type { CtSetup, TrSetup, MapId, PlayerRole, Side } from '../../../types.ts';
 import type { MapZone, StaffRole } from '../types.ts';
 import type { SaidLine, StoryArc, StoryEffect } from '../story/types.ts';
@@ -336,7 +337,10 @@ export type BiddingResponse =
   | { action: 'DESISTIR' };
 
 /** Por que o negócio entre dois clubes existe. */
-export type MoveReason = 'REFORCO' | 'CRISE' | 'FIM_CONTRATO' | 'SEM_ESPACO' | 'DEGRAU' | 'LIVRE' | 'APOSTA';
+export type MoveReason = 'REFORCO' | 'CRISE' | 'FIM_CONTRATO' | 'SEM_ESPACO' | 'DEGRAU' | 'LIVRE' | 'APOSTA' | 'FORA_DOS_PLANOS';
+
+/** O que um clube já avisou sobre alguém do elenco dele, e desde quando (AAAA-MM-DD). */
+export interface ShelfNote { clubId: string; since: string; reason: BenchReason }
 
 /** Negócio dos outros: nasce rumor e vira fato na semana marcada, se ninguém atravessar. */
 export interface MarketMove {
@@ -662,6 +666,8 @@ export interface FmDepthState {
   deskQueue: QueuedTalk[];
   /** Contrato que venceria com a mesa fechada e a última semana em que ele espera. */
   heldContracts: Record<string, number>;
+  /** Quem os clubes já tinham deixado de lado quando a carreira começou. */
+  shelf: Record<string, ShelfNote>;
   /** Último Major cujo bônus já foi pago. */
   paidMajorKey: string | null;
   /** Ausente em save que ainda não passou pela análise do elenco. */

@@ -177,7 +177,7 @@ const topicOf = (state: FmCareerState, playerId: string, stage: string) => `${st
 
 /** O menor pacote que o clube dono aceita hoje. Com outro clube na mesa, ele não fecha por menos do que já ofereceram. */
 function clubSideK(state: FmCareerState, club: RealClub, player: RealPlayer, loan: boolean): number {
-  const limitK = clubLimitK(state, club, player, clubTemper(club, player), loan);
+  const limitK = clubLimitK(state, club, player, clubTemper(state, club, player), loan);
   const rumor = loan ? undefined : rumorFor(state, player.id);
   return rumor ? Math.max(limitK, Math.round(rumor.priceK * 1.03)) : limitK;
 }
@@ -202,7 +202,7 @@ export function openTable(state: FmCareerState, playerId: string, kind?: TableKi
   const wanted = kind ?? tableKindOf(state, player);
   if (wanted === 'VENDA' || tableBlocker(state, wanted, playerId)) return state;
   const withClub = wanted === 'COMPRA' || wanted === 'EMPRESTIMO';
-  const temper = withClub ? clubTemper(club!, player) : playerTemper(player);
+  const temper = withClub ? clubTemper(state, club!, player) : playerTemper(player);
   const rumor = rumorFor(state, playerId);
   const key = withClub ? club!.id : playerId;
   const day = absDay(state);

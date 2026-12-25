@@ -11,6 +11,7 @@ import { askShift } from '../story/effects.ts';
 import { bondLevel, bondOf } from '../story/people.ts';
 import { getLanguageAdaptation, isAtMajor, languagePenalty, tenureWeeks } from './lockerRoom.ts';
 import { getPlayerKnowledge } from './scouting.ts';
+import { SHELF_DROP, SHELF_PRICE, SHELF_WILL, shelfOf } from './shelf.ts';
 import { conditionSkillDelta } from './staff.ts';
 import { getDepth, hash01, withDepth } from './state.ts';
 import type { DealMemory, MemoryCode, PlayerTie, DealTemper } from './types.ts';
@@ -48,11 +49,11 @@ export function remember(state: FmCareerState, key: string, code: MemoryCode, pl
 
 // ─── Jeito ───────────────────────────────────────────────────────────────────
 
-/** O diretor do outro lado, pela situação do clube: sem caixa tem pressa, no topo é duro, com cria da casa segura. */
-export function clubTemper(club: RealClub, player: RealPlayer): DealTemper {
+/** O diretor do outro lado, pela situação do clube: sem caixa tem pressa, no topo é duro, com cria da casa segura. Ninguém segura quem já deixou de lado. */
+export function clubTemper(state: FmCareerState, club: RealClub, player: RealPlayer): DealTemper {
   if (isInCrisis(club)) return 'APRESSADO';
   const dice = hash01(`${club.id}-${player.id}-diretor`);
-  if (player.isStarter && player.contractMonths >= 18 && dice < 0.4) return 'LEAL';
+  if (player.isStarter && player.contractMonths >= 18 && dice < 0.4 && !shelfOf(state, player)) return 'LEAL';
   if (club.vrsRank <= 10) return 'DURO';
   return dice < 0.7 ? 'AMBICIOSO' : 'DURO';
 }
@@ -75,7 +76,7 @@ export const knowsTemper = (state: FmCareerState, player: RealPlayer) => getPlay
 export type WillCode =
   | 'RANKING_ACIMA' | 'RANKING_ABAIXO' | 'VAGA_ABERTA' | 'DISPUTA_VAGA' | 'MESMO_IDIOMA' | 'OUTRO_IDIOMA' | 'PALAVRA' | 'FASE_BOA' | 'FASE_RUIM' | 'MAJOR'
   | 'RESERVA' | 'CRISE' | 'FIM_CONTRATO' | 'SEM_CLUBE' | 'APEGO' | 'BEM_TRATADO' | 'MAL_TRATADO' | 'TESTE'
-  | 'MORAL_ALTA' | 'MORAL_BAIXA' | 'TITULAR' | 'BANCO' | 'CASA' | 'RELACAO_BOA' | 'RELACAO_RUIM';
+  | 'MORAL_ALTA' | 'MORAL_BAIXA' | 'TITULAR' | 'BANCO' | 'CASA' | 'RELACAO_BOA' | 'RELACAO_RUIM' | 'FORA_DOS_PLANOS';
 export interface WillReason { code: WillCode; delta: number; data?: Record<string, string | number> }
 export interface PlayerWill {
   /** 0..100. Abaixo de WILL_REFUSES nem senta. */
@@ -132,7 +133,9 @@ export function getPlayerWill(state: FmCareerState, player: RealPlayer): PlayerW
   } else {
     const rank = club?.vrsRank ?? rankFor(player.overall);
     const gap = rungOf(rank) - ground.rung;
-    add(gap > 0 ? 'RANKING_ACIMA' : 'RANKING_ABAIXO', gap > 0 ? Math.min(26, gap * 1.1) : Math.max(-46, gap * (player.overall >= 80 ? 1.6 : 1.1)), { gap: Math.abs(rank - user.vrsRank) });
+    const shelf = shelfOf(state, player);
+    const drop = Math.max(-46, gap * (player.overall >= 80 ? 1.6 : 1.1) * (shelf ? SHELF_DROP : 1));
+    add(gap > 0 ? 'RANKING_ACIMA' : 'RANKING_ABAIXO', gap > 0 ? Math.min(26, gap * 1.1) : drop, { gap: Math.abs(rank - user.vrsRank) });
     const holder = ground.holders.get(player.role);
     if (!holder || holder.overall < player.overall) add('VAGA_ABERTA', 10, { nick: holder?.nick ?? '' });
     else add('DISPUTA_VAGA', -10, { nick: holder.nick });
@@ -141,10 +144,11 @@ export function getPlayerWill(state: FmCareerState, player: RealPlayer): PlayerW
     add('PALAVRA', BROKEN_WILL * Math.min(3, ground.broken), { count: ground.broken });
     if (!club) add('SEM_CLUBE', 14);
     else {
-      if (!player.isStarter) add('RESERVA', 15, { club: club.name });
+      if (shelf) add('FORA_DOS_PLANOS', SHELF_WILL, { reason: shelf.reason, since: shelf.since });
+      else if (!player.isStarter) add('RESERVA', 15, { club: club.name });
       else if (playerTemper(player) === 'LEAL') add('APEGO', -11, { club: club.name });
       if (isInCrisis(club)) add('CRISE', 9, { club: club.name });
-      if (player.contractMonths <= 6) add('FIM_CONTRATO', 6, { months: player.contractMonths });
+      if (player.contractMonths <= 6 && shelf?.reason !== 'SAINDO') add('FIM_CONTRATO', 6, { months: player.contractMonths });
     }
     if (getDepth(state).trials.some((t) => t.playerId === player.id && t.status === 'CONCLUIDO')) add('TESTE', 10);
   }
@@ -164,13 +168,14 @@ const PLAYER_LIMIT: Record<DealTemper, number> = { DURO: 1.05, APRESSADO: 0.94, 
 const mood = (state: FmCareerState, playerId: string) => 0.96 + hash01(`${playerId}-${state.season}-pedido`) * 0.08;
 const goodwill = (state: FmCareerState, key: string) => 1 - ((dealMemoryOf(state, key)?.score ?? 0) / 100) * 0.12;
 
-/** O menor pacote que o clube dono aceita, em mil. */
+/** O menor pacote que o clube dono aceita, em mil. Por quem já está fora dos planos, aceita menos. */
 export function clubLimitK(state: FmCareerState, seller: RealClub, player: RealPlayer, temper: DealTemper, loan: boolean): number {
   const last = getMarketWindow(state.week).phase === 'RETA_FINAL' && player.isStarter;
   // Véspera da trava: quem precisa de dinheiro cede, quem não precisa cobra pela vaga que não dá tempo de repor.
   const hurry = !last ? 1 : temper === 'APRESSADO' ? 0.94 : 1.12;
   const base = loan ? loanFeeK(player) : transferAskK(seller, player);
-  return Math.max(3, Math.round(base * CLUB_LIMIT[temper] * hurry * mood(state, player.id) * goodwill(state, seller.id)));
+  const shelf = shelfOf(state, player);
+  return Math.max(3, Math.round(base * CLUB_LIMIT[temper] * hurry * (shelf ? SHELF_PRICE[shelf.reason] : 1) * mood(state, player.id) * goodwill(state, seller.id)));
 }
 
 /** O menor pacote mensal que o jogador aceita, em mil. Vontade alta barateia; falta de vontade se paga em salário. Na renovação entra a relação com o técnico. */
