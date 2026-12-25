@@ -1,13 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowDown, ArrowUp, UserPlus } from 'lucide-react';
-import type {
-  AccountFilter,
-  AccountSort,
-  AdminAccount,
-} from '../../state/adminAccounts';
+import type { AccountFilter, AccountSort } from '../../state/adminAccounts';
 import { loading, useApi, useLoad } from './api';
 import { CrmAccountDrawer } from './CrmAccountDrawer';
 import { Overview } from './CrmRevenue';
+import { count, methodName, num, status } from './labels';
 const filters = {
   todos: 'Todos',
   premium: 'Premium',
@@ -28,15 +25,6 @@ const sorts = {
   status: 'Status',
   founder_no: 'Fundador #',
 };
-export function status(a: AdminAccount) {
-  return a.kind === 'pendente'
-    ? 'Pendente'
-    : a.kind === 'pago_sem_conta'
-      ? 'Pago s/ conta'
-      : a.paid
-        ? 'Premium'
-        : 'Gratuito';
-}
 function relative(s: string | null) {
   if (!s) return 'Sem atividade';
   const m = Math.max(0, Math.floor((Date.now() - Date.parse(s)) / 60000));
@@ -160,7 +148,7 @@ export function CrmAccounts({
                   jump(1);
                 }}
               >
-                {filters[f]} <b>{data?.facets[f] ?? '…'}</b>
+                {filters[f]} <b>{data ? num(data.facets[f]) : '…'}</b>
               </button>
             ))}
           </div>
@@ -194,28 +182,21 @@ export function CrmAccounts({
                       {a.isAdmin && <span className="crm-rank">Admin</span>}
                     </small>
                   </span>
-                  <span>
-                    {a.method === 'desconhecido'
-                      ? 'Sem método'
-                      : (a.method ?? '—')}
-                  </span>
+                  <span>{methodName(a.method)}</span>
                   <span>
                     {relative(a.lastActiveAt)}
-                    <small>
-                      {a.savesCount} {a.savesCount === 1 ? 'save' : 'saves'}
-                    </small>
+                    <small>{count(a.savesCount, 'save', 'saves')}</small>
                   </span>
                   <span className={a.issues.length ? 'issue' : 'good'}>
                     {a.issues.length
-                      ? a.issues.length +
-                        (a.issues.length === 1 ? ' alerta' : ' alertas')
+                      ? count(a.issues.length, 'alerta', 'alertas')
                       : 'OK'}
                   </span>
                 </button>
               ))}
               <div className="crm-row">
-                Mostrando {p.total ? start + 1 : 0}–
-                {start + data.accounts.length} de {p.total}
+                Mostrando {p.total ? num(start + 1) : 0}–
+                {num(start + data.accounts.length)} de {num(p.total)}
                 <div className="crm-tools">
                   <button
                     disabled={p.page <= 1}
@@ -240,6 +221,7 @@ export function CrmAccounts({
       {selected && (
         <CrmAccountDrawer
           email={selected}
+          kpis={data?.kpis}
           close={() => {
             open('');
             close();

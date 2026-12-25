@@ -1,4 +1,5 @@
 // O que o painel escreve no lugar dos códigos do banco.
+import type { AdminAccount } from '../../state/adminAccounts';
 export const num = (n: number) => n.toLocaleString('pt-BR');
 export const count = (n: number, one: string, many: string) =>
   num(n) + ' ' + (n === 1 ? one : many);
@@ -9,7 +10,62 @@ const METHODS: Record<string, string> = {
   legacy: 'Sem método',
   desconhecido: 'Sem método',
 };
-export const methodName = (m: string) => METHODS[m] ?? m;
+/** null = a pessoa nunca pagou nem ganhou acesso */
+export const methodName = (m: string | null) =>
+  m ? (METHODS[m] ?? m) : 'Nunca pagou';
+export function status(a: AdminAccount) {
+  return a.kind === 'pendente'
+    ? 'Pendente'
+    : a.kind === 'pago_sem_conta'
+      ? 'Pago s/ conta'
+      : a.paid
+        ? 'Premium'
+        : 'Gratuito';
+}
+const TIERS: Record<string, string> = {
+  p10: 'Pacote Arsenal',
+  p15: 'Pacote Elite',
+  p30: 'Pacote Lendário',
+};
+export const tierName = (t: string) =>
+  TIERS[t] ?? t.replace(/^pass-s(\d+)$/, 'Passe · temporada $1');
+const ORDERS: Record<string, string> = {
+  pending: 'Não pago',
+  paid: 'Pago, falta resgatar',
+  claimed: 'Entregue',
+  duplicate: 'Pago em dobro',
+  value_mismatch: 'Valor diferente do pedido',
+};
+export const orderStatus = (s: string) => ORDERS[s] ?? s;
+const ISSUES: Record<string, string> = {
+  pago_sem_conta: 'Pagou e ainda não tem conta',
+  premium_sem_registro: 'Premium sem registro de pagamento',
+  registro_sem_premium: 'Pagamento registrado, mas a conta está grátis',
+  pendente_convertido: 'Já é Premium e ainda tem cadastro pendente',
+  fundador_sem_premium: 'Fundador em conta grátis',
+  fundador_sem_numero: 'Fundador sem número',
+  fundador_duplicado: 'Número de Fundador repetido',
+  admin_sem_premium: 'Admin em conta grátis, que não consegue entrar',
+  sem_metodo: 'Premium sem método de pagamento',
+  metodo_divergente: 'Método gravado diferente do pagamento',
+};
+export const issueName = (c: string) => ISSUES[c] ?? c;
+const SAVES: Record<string, string> = {
+  'v3-profile': 'Perfil',
+  'v3-manager': 'Manager',
+  'v3-solo': 'Jogador solo',
+  'v3-ut': 'Ultimate',
+  career: 'Carreira',
+  rtp: 'Road to Pro',
+  ultimate: 'Ultimate',
+  online: 'Online',
+};
+/** Os saves sem "v3-" são do site anterior; o jogo novo não os abre. */
+export function saveName(slot: string) {
+  if (slot.startsWith('v3-')) return SAVES[slot] ?? slot;
+  const [mode, n] = slot.split('-');
+  return (SAVES[mode] ?? mode) + (n ? ' ' + n : '') + ' · site anterior';
+}
 /** Onde a pessoa estava quando viu a oferta. Os nomes sem "v3-" são do site anterior e somem 28 dias depois da troca. */
 const SOURCES: Record<string, string> = {
   direto: 'Sem origem',
