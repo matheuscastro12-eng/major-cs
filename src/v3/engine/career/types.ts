@@ -564,7 +564,7 @@ export interface FmDiary {
    * fora do assunto treinado (cansaço, moral, mapa, duplas).
    */
   weekTraining?: {
-    weekAbs: number; doneMask: number; applied: TrainingBlock[]; gains?: Partial<Record<FmWorkday, BlockGain[]>>; worth?: Partial<Record<FmWorkday, number>>;
+    weekAbs: number; doneMask: number; applied: TrainingBlock[]; gains?: Partial<Record<FmDay, BlockGain[]>>; worth?: Partial<Record<FmWorkday, number>>;
   };
   /** Save antigo que jogou antes de rodar a agenda: o lote roda uma vez no fechamento. */
   legacyBatchDue?: boolean;

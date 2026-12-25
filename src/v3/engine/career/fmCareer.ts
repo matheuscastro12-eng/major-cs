@@ -27,7 +27,7 @@ import type { MatchChance } from './chance.ts';
 import { openDemoReview, rivalLean } from './demo.ts';
 import { createLegacyStaff, playerMetaDelta, retireVeterans } from './depthMechanics.ts';
 import {
-  advanceMarket, advanceRumors, advanceTables, closeDepthWeek, canRunSchedule, getTeamworkBonus, hasStudied, matchPressure, openDepthWeek, recordDepthMatch, rivalSkillDelta, runWeeklySchedule, scrimmedMaps, studyRival,
+  advanceMarket, advanceRumors, advanceTables, closeDepthWeek, canRunSchedule, getTeamworkBonus, hasStudied, matchPressure, openDepthWeek, recordDepthMatch, rivalSkillDelta, runHomeDay, runWeeklySchedule, scrimmedMaps, studyRival,
   sendPressConference, settleDebts, tiltFactorOf, trackArrivals,
   userSkillDelta,
 } from './depth/index.ts';
@@ -1037,7 +1037,7 @@ export function advanceCareerWeek(state: FmCareerState): FmCareerState {
   const settled = trained.liveMatch ? finishFmCareerMatch(trained, trained.liveMatch) : trained;
   // As notícias dos outros saem no dia delas, como no relógio diário: até sábado, antes do jogo; domingo, antes de a semana fechar.
   const monday = firstDayOf(absWeek(state));
-  const played = advanceRumors(simulateWeek(advanceNews(settled, absDay(settled) + 1, monday + MATCH_DAY)), monday + CLOSING_DAY);
+  const played = advanceRumors(runHomeDay(simulateWeek(advanceNews(settled, absDay(settled) + 1, monday + MATCH_DAY))), monday + CLOSING_DAY);
   return advanceRumors(advanceTables(rebaseDiary(closeSettledWeek(played))));
 }
 

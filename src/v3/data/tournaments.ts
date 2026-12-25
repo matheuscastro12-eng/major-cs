@@ -1,5 +1,6 @@
 // Calendário anual de CS2 em 26 semanas, temas de arena e a trilha "Jornada Brasil → Major".
 import type { ClubTier, RegionId } from './realTeams.ts';
+import type { TrainingBlock } from '../engine/career/depth/types.ts';
 import type { VenueContext } from '../types.ts';
 
 export type VenueThemeId =
@@ -302,6 +303,8 @@ export interface EventPlan {
   tournamentId: string | null;
   /** O que o padrão daria em média, medido na segunda-feira em que a inscrição fechou. */
   usual?: { tournamentId: string; prizeK: number; points: number };
+  /** O treino do sábado em casa: ele ainda vale no jogo da semana seguinte. */
+  work?: TrainingBlock;
 }
 
 /** O mínimo do save que o calendário lê. FmCareerState atende. */
@@ -349,6 +352,9 @@ export const getEntryEventsForWeek = (state: CalendarState, week: number): Tourn
 /** O que o técnico escolheu para uma semana da temporada em curso. undefined = vale o padrão. */
 export const planFor = (state: CalendarState, week: number): EventPlan | undefined =>
   state.plans?.find((x) => x.season === state.season && x.week === week);
+
+/** A semana em que o técnico escolheu ficar em casa. Pausa e semana sem evento aberto não contam: ali ninguém escolheu. */
+export const isHomeWeek = (state: CalendarState): boolean => planFor(state, state.week)?.tournamentId === null && !getActiveTournamentForWeek(state);
 
 /** A copa online de toda semana, o degrau de baixo do circuito. */
 export const isCashCup = (t: Tournament): boolean => seriesOf(t.id) === 'cash-cup';

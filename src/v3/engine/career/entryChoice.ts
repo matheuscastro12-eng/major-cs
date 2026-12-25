@@ -4,6 +4,7 @@ import { getActiveTournamentForWeek, getCalendarWeek, getEntryEventsForWeek, ope
 import type { EventPlan, Tournament } from '../../data/tournaments.ts';
 import { campaignOf, invitedMajor, likelyEvent } from './balance.ts';
 import { competitionIdOf, weekEvents } from './competition.ts';
+import { WORN } from './depth/staff.ts';
 import { getDiary, MATCH_DAY } from './diary.ts';
 import { carryForecasts, forecastEvent } from './forecast.ts';
 import type { EventForecast } from './forecast.ts';
@@ -158,8 +159,6 @@ export interface EntryAdvice {
 /** Chance de cair cedo que põe o evento acima de nós, e de título que o põe abaixo. */
 const FAR_ABOVE = 0.6;
 const FAR_BELOW = 0.5;
-/** Cansaço médio dos titulares em que uma folga passa a fazer falta. */
-const WORN = 45;
 
 /** O que o assistente, ou o capitão, diz de uma escolha que destoa do nosso nível. null quando não há o que dizer. */
 export function entryAdvice(state: FmCareerState, option: EntryOption, read: EventForecast | null): EntryAdvice | null {
