@@ -1,4 +1,5 @@
 // Núcleo sem React: um único estado de idioma para a v3 e para as telas antigas (src/state/i18n.tsx).
+import { agree } from "./agree";
 import ptBR from "./locales/pt-BR";
 import { DEFAULT_LOCALE, isLocale, localeMeta } from "./types";
 import type {
@@ -130,24 +131,26 @@ export function subscribeLocale(f: () => void): () => void {
   };
 }
 
+/** Valor que já termina em ponto ("$ 64 тыс.", "$ 2 Mio.") no fim da frase: um ponto só. */
 export function interpolate(text: string, params?: TranslationParams): string {
   if (!params) return text;
   return text.replace(/\{(\w+)\}(\.(?!\.))?/g, (whole, name: string, end = "") => {
     if (!(name in params)) return whole;
     const v = params[name];
     const said = v === null || v === undefined || typeof v === "boolean" ? "" : String(v);
-    // "$ 45 тыс." já fecha com o ponto da abreviação: no fim da frase os dois são um só.
     return said.endsWith(".") ? said : said + end;
   });
 }
 
+const isPortuguese = (l: Locale) => l === "pt-BR" || l === "pt-PT";
 /** Idioma pedido → pt-BR → a própria chave, para nunca deixar buraco na tela. */
 export function translate(
   locale: Locale,
   key: TranslationKey,
   params?: TranslationParams,
 ): string {
-  return interpolate(CATALOGS[locale]?.[key] || ptBR[key] || key, params);
+  const text = interpolate(CATALOGS[locale]?.[key] || ptBR[key] || key, params);
+  return params && isPortuguese(locale) ? agree(text) : text;
 }
 export const t = (key: TranslationKey, params?: TranslationParams): string =>
   translate(current, key, params);
@@ -285,7 +288,8 @@ export function td(text: string | null | undefined): string | undefined {
   }
   const hit = memo.get(text);
   if (hit !== undefined) return hit;
-  const out = lookup(text) ?? text;
+  const said = lookup(text) ?? text,
+    out = isPortuguese(current) ? agree(said) : said;
   memo.set(text, out);
   return out;
 }
@@ -313,12 +317,13 @@ function numberFormat(options?: Intl.NumberFormatOptions): Intl.NumberFormat {
   return format;
 }
 
+/** O menos é o tipográfico, igual ao dos sinais que as telas escrevem. */
 export const formatNumber = (
   n: number,
   options?: Intl.NumberFormatOptions,
 ): string =>
   safe(
-    () => numberFormat(options).format(n),
+    () => numberFormat(options).format(n).replace("-", "−"),
     () => String(n),
   );
 /** Número com casas fixas no formato do idioma: 1.18 → "1,18". */
@@ -326,7 +331,9 @@ export const formatDecimal = (n: number, digits: number): string =>
   formatNumber(n, { minimumFractionDigits: digits, maximumFractionDigits: digits });
 /** Valores do save vêm em mil dólares: "US$ 4,35 mi" ou "US$ 45 mil". Salário anda de meio em meio mil: "US$ 9,5 mil". */
 export const formatMoneyK = (k: number): string =>
-  Math.abs(k) >= 1000
+  Math.abs(k) < 0.05
+    ? t("career.usZero")
+    : Math.abs(k) >= 1000
     ? t("career.usMi", { value: formatNumber(k / 1000, { maximumFractionDigits: 2 }) })
     : t("career.usMil2", { value: formatNumber(Math.abs(k) < 20 ? Math.round(k * 10) / 10 : Math.round(k)) });
 /** O dinheiro do jogo é em dólar: trocar o idioma não converte valores. */

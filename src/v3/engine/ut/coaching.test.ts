@@ -65,18 +65,19 @@ describe('leitura do rival', () => {
   it('o estilo anunciado é o que o rival joga, em todo modo da casa', () => {
     for (const seed of [5, 9, 23]) {
       for (const [mode, rival, match] of houseModes(calling('zews', club(seed)))) {
-        const { style } = U.readSquad(rival.squad);
+        const { style, numbers } = U.readSquad(rival.squad);
         expect(match.coach!.rivalStyle, mode).toBe(style);
+        expect(match.coach!.rivalNumbers, mode).toEqual(numbers);
         expect(match.coach!.opening!.rival, mode).toBe(style);
       }
     }
   });
 
   it('a carta que puxa o time explica o estilo, e os quatro aparecem na casa', () => {
-    const lead = { AGRESSIVO: 'ENTRY', LENTO: 'LURKER', ANTI_STRAT: 'IGL', PADRAO: undefined };
     for (const { squad } of houses) {
       const read = U.readSquad(squad);
-      expect(read.lead?.role).toBe(lead[read.style]);
+      expect(!!read.lead).toBe(read.style !== 'PADRAO');
+      if (read.lead) expect(squad.map((c) => c.playerId)).toContain(read.lead.id);
       // A ordem das cartas não muda a leitura.
       expect(U.readSquad([...squad].reverse())).toEqual(read);
     }

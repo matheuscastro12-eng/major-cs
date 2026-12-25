@@ -1,8 +1,23 @@
 // A redação do portal: do fato para o título, o texto e o que muda na tabela. Só frase: não lê save nem guarda estado.
+import { isFeminineEvent } from '../../data/tournaments.ts';
 import type { FixtureOutcome } from '../career/formats.ts';
 import type { FmRound } from '../career/types.ts';
 import { decimalText, formatMoneyK, mapDisplayName } from '../career.ts';
 import type { HltvArticleKind, MatchDrama, MatchStory } from './hltvEngine.ts';
+import { again } from './tale.ts';
+import type { TaleCode, TaleWords } from './tale.ts';
+
+/** Quantas vezes, na temporada e contando este jogo, quem venceu hoje já tinha feito o mesmo. */
+export interface Rerun {
+  /** Venceu este rival. */
+  beat: number;
+  /** Tirou este rival de um campeonato. */
+  out: number;
+  /** Venceu uma final contra ele. */
+  finals: number;
+  /** Levou este campeonato. */
+  titles: number;
+}
 
 /** O que o jogo mexeu no campeonato e no ranking. Quem não tem chave própria, como a solo, não manda. */
 export interface MatchTable {
@@ -20,42 +35,35 @@ export interface MatchTable {
   vrsDelta?: number;
   /** Posição no ranking depois do jogo. */
   rankTo?: number;
+  /** Sem ele, é a primeira vez. */
+  rerun?: Rerun;
 }
 
-/** "o Major", "a Liga": circuito, campeonato e classificatório são masculinos; liga, copa e a marca do organizador, femininas. */
-const MASCULINE_EVENT = /^(Major|CCT|CBCS|Circuito|Open Qualifier|Closed Qualifier|Thunderpick)/;
-export const theEvent = (before: 'pel' | '', name: string) => `${before}${MASCULINE_EVENT.test(name) ? 'o' : 'a'} ${name}`;
+/** "o Major", "a Liga". */
+export const theEvent = (before: 'pel' | '', name: string) => `${before}${isFeminineEvent(name) ? 'a' : 'o'} ${name}`;
 
-/** O título de quem levou a taça, em duas versões. */
-export const titleLines = (champion: string, runnerUp: string, event: string) =>
-  [`${champion} conquista ${theEvent('', event)}`, `${champion} vence ${runnerUp} na final e fica com a taça`];
 /** Pontos dentro de frase: 2064 → "2.064". A tradução troca o separador. */
 export const pointsText = (points: number) => points.toLocaleString('pt-BR');
 export const standingText = (rank: number, points: number) => `#${rank} no VRS, com ${pointsText(points)} pontos.`;
 /** Distância até quem está na frente. Com a diferença no fim, não há o que contar. */
 export const gapTo = (points: number, above: { name: string; rank: number } | null | undefined) =>
   (above && points >= 2 ? `Faltam ${points} pontos para passar ${above.name}, #${above.rank}.` : '');
-export const behindBy = (points: number, name: string) => (points >= 2 ? `${name} vem logo atrás, a ${points} pontos.` : '');
 
 // ─── Partida ─────────────────────────────────────────────────────────────────
 
-const LOST_IN = { R16: 'nas oitavas', QF: 'nas quartas', SF: 'na semifinal' } as const;
-const GOES_TO = { R16: 'às quartas', QF: 'à semifinal', SF: 'à final' } as const;
-const isKnockout = (r: FmRound | undefined): r is keyof typeof LOST_IN => !!r && Object.hasOwn(LOST_IN, r);
+type Knockout = 'R16' | 'QF' | 'SF';
+const isKnockout = (r: FmRound | undefined): r is Knockout => r === 'R16' || r === 'QF' || r === 'SF';
 /** Do grupo direto para o mata-mata também é passar de fase. */
 const goesThrough = (o?: FixtureOutcome) => o?.kind === 'QUALIFIED' || (o?.kind === 'ROUND' && isKnockout(o.round));
 const inLower = (o?: FixtureOutcome) => o?.kind === 'ROUND' && o.round[0] === 'L';
 /** Perder o próximo é ir embora: placar do suíço no limite ou o jogo de baixo do grupo. */
 const onTheEdge = (o?: FixtureOutcome) => (o?.kind === 'RECORD' ? o.losses === 2 : o?.kind === 'ROUND' && (o.round === 'ELIM' || o.round === 'DECIDER'));
 
-export interface Angle {
-  kind: HltvArticleKind;
-  weight: 1 | 2 | 3;
-  /** Versões que contam o mesmo: sai uma delas. */
-  headlines: string[];
-  /** Só o placar, para quando as outras já estão na lista. */
-  plain: string;
-}
+/** Com código, quem escreve o título é a tela. Sem ele, as versões prontas e, para quando já estão na lista, só o placar. */
+export type Angle = { kind: HltvArticleKind; weight: 1 | 2 | 3 } & ({ code: TaleCode; w: TaleWords } | { headlines: string[]; plain: string });
+const FIRST_TIME: Rerun = { beat: 1, out: 1, finals: 1, titles: 1 };
+/** Diferença no ranking a partir da qual a surpresa se conta em posições. */
+export const UPSET_GAP = 3;
 
 /** Placar com o maior na frente. */
 export const scoreText = (a: number, b: number) => `${Math.max(a, b)}–${Math.min(a, b)}`;
@@ -72,7 +80,7 @@ export function angleOf(s: MatchStory, d: MatchDrama): Angle {
   const us = s.user.name;
   const them = s.opponent.name;
   const [winner, loser] = sidesOf(s).map((c) => c.name);
-  const { round, outcome, toPlayoffs } = s.table ?? {};
+  const { round, outcome, toPlayoffs, rerun: { beat, out, finals, titles } = FIRST_TIME } = s.table ?? {};
   const score = scoreText(s.scoreUser, s.scoreOpponent);
   const map = mapDisplayName(s.mapId);
   const big = s.major ? 3 : 2;
@@ -80,26 +88,34 @@ export function angleOf(s: MatchStory, d: MatchDrama): Angle {
   const plain = `${us} ${d.won ? 'vence' : 'perde para'} ${them} por ${score}`;
   const drama: HltvArticleKind = d.comebackFrom ? 'VIRADA' : d.collapseFrom ? 'COLAPSO' : d.upset ? 'ZEBRA' : 'RESULTADO';
   const tell = (kind: HltvArticleKind, weight: Angle['weight'], ...headlines: string[]): Angle => ({ kind, weight, headlines, plain });
+  const fact = (kind: HltvArticleKind, code: TaleCode, w: TaleWords = {}, weight: Angle['weight'] = big): Angle => ({ kind, weight, code, w: { club: us, rival: them, ...w } });
+  const event = s.tournamentName;
+  // Da segunda vez em diante, a notícia é a repetição.
+  const outAgain = { club: winner, rival: loser, ...again(out) };
 
-  if (s.trophy && d.won) return tell('TITULO', 3, ...titleLines(us, them, s.tournamentName));
-  if (round === 'F') return tell(drama, big, `${us} perde a final para ${them}`, `${them} vence ${us} na final e fica com a taça`);
-  if (isKnockout(round)) {
-    return d.won ? tell(drama, big, `${us} elimina ${them} ${LOST_IN[round]}`, `${us} passa por ${them} e vai ${GOES_TO[round]}`)
-      : tell(drama, big, `${them} elimina ${us} ${LOST_IN[round]}`);
-  }
-  if (outcome?.kind === 'OUT') return tell(drama, big, `${them} elimina ${us}`, `${us} perde para ${them} e se despede do campeonato`);
+  if (s.trophy && d.won) return titles > 1 ? fact('TITULO', 'CAMPEAO_BIS', { event, ...again(titles) }, 3) : fact('TITULO', 'CAMPEAO', { event }, 3);
+  if (round === 'F') return finals > 1 ? fact(drama, 'VICE_BIS', again(finals)) : fact(drama, 'VICE', { event });
+  if (isKnockout(round)) return out > 1 ? fact(drama, 'PASSA_BIS', outAgain) : fact(drama, `${d.won ? 'PASSA' : 'CAI'}_${round}`);
+  if (outcome?.kind === 'OUT') return out > 1 ? fact(drama, 'PASSA_BIS', outAgain) : fact(drama, 'FORA');
   if (d.comebackFrom) {
     return tell('VIRADA', d.comebackFrom >= 6 ? 3 : big, `${us} sai de ${d.comebackFrom} rounds atrás e vira sobre ${them}`, `De ${d.comebackFrom} rounds atrás: ${us} vira sobre ${them}`);
   }
-  if (d.upset === 'AZARAO') return tell('ZEBRA', big, `${us} derruba ${them}, #${s.opponent.rank} do mundo`);
-  if (d.won && goesThrough(outcome)) return tell('RESULTADO', big, `${us} vence ${them} e ${toPlayoffs ? 'vai aos playoffs' : 'passa de fase'}`);
+  if (d.upset === 'AZARAO') {
+    const gap = s.user.rank - s.opponent.rank;
+    return gap >= UPSET_GAP ? fact('ZEBRA', 'ZEBRA', { rank: s.user.rank, rivalRank: s.opponent.rank, gap, score, event }) : tell('ZEBRA', big, `${us} derruba ${them}, #${s.opponent.rank} do mundo`);
+  }
+  if (d.won && goesThrough(outcome) && toPlayoffs) return beat > 1 ? fact('RESULTADO', 'VAGA_BIS', again(beat)) : fact('RESULTADO', 'VAGA');
+  if (d.won && goesThrough(outcome)) return tell('RESULTADO', big, `${us} vence ${them} e passa de fase`);
   if (d.collapseFrom) return tell('COLAPSO', 2, `${us} abre ${d.collapseFrom} rounds e deixa ${them} virar`, `${them} vira um jogo que era de ${us}`);
-  if (d.upset) return tell('ZEBRA', 2, `${us} perde para ${them}, #${s.opponent.rank} do mundo`, `${us} cai para ${them} e estraga os palpites`);
+  const rematch = beat > 1 && fact(drama, d.won ? 'VENCE_BIS' : 'PERDE_BIS', again(beat), d.upset || d.stomp ? 2 : small);
+  if (d.upset) return rematch || tell('ZEBRA', 2, `${us} perde para ${them}, #${s.opponent.rank} do mundo`, `${us} cai para ${them} e estraga os palpites`);
   if (d.won && outcome?.kind === 'RECORD' && outcome.wins === 2) return tell('RESULTADO', small, `${us} vence ${them} e fica a uma vitória da vaga`);
   if (!d.won && onTheEdge(outcome)) return tell('RESULTADO', small, `${us} perde para ${them} e joga a vida na próxima`);
   if (!d.won && inLower(outcome)) return tell('RESULTADO', small, `${us} perde para ${them} e cai para a chave inferior`);
-  if (s.bestOf) return tell('RESULTADO', small, ...(d.close ? [`${winner} vence ${loser} no último mapa`] : [plain, `${winner} fecha em ${score} sem dar chance`]));
-  if (d.stomp) return tell('ATROPELO', 2, `${winner} atropela ${loser} na ${map}`, `${winner} fecha em ${score} sem dar chance`);
+  if (rematch) return rematch;
+  const easy = `${winner} fecha em ${score} sem dar chance a ${loser}`;
+  if (s.bestOf) return tell('RESULTADO', small, ...(d.close ? [`${winner} vence ${loser} no último mapa`] : [plain, easy]));
+  if (d.stomp) return tell('ATROPELO', 2, `${winner} atropela ${loser} na ${map}`, easy);
   return tell('RESULTADO', small, ...(d.close ? [`${winner} sobrevive a ${loser} na ${map}`] : [plain, `${winner} supera ${loser} na ${map}`]));
 }
 

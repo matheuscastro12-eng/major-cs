@@ -11,7 +11,7 @@ import Portrait, { Logo } from "../PlayerJerseyPortrait";
 import { Go, Kicker, MatchGroups, Move, Photo, Score, Talk, Trust } from "./bits";
 import { StoryDays } from "./StoryList";
 import { fieldColor, gapText, hasPhoto, METRIC_LABEL, metricText, newsWhen, pageHref, points, priceText, stageText, weeksText } from "./text";
-import { headlineOf, storyText } from "./tale";
+import { headlineOf, storyText, whole } from "./tale";
 import type { PortalWorld } from "./worlds";
 
 interface Page { world: PortalWorld; base: string; desk: PortalDesk }
@@ -140,7 +140,7 @@ function Lead({ a, star, clubId, ...page }: Page & { a: HltvArticle; star: Star 
         <span className="hl-lead-text">
           <Kicker fact={factOf(a, desk)} trust={a.trust} clubs={world.clubs} />
           <h2>{headlineOf(a)}</h2>
-          <span className="hl-lead-line">{storyText(a).lead}</span>
+          <span className="hl-lead-line">{whole(storyText(a).lead)}</span>
           <Stamp a={a} world={world} />
         </span>
         <StoryArt a={a} star={star} clubId={clubId} {...page} eager />

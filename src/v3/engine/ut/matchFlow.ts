@@ -94,15 +94,15 @@ export const coachOptions = (fixture: UtFixture, coaches: (UtCoach | null)[]): C
 export function buildUtMatch({ id, mapId, stageLabel, squad, context, rival, elo, now }: UtMatchSetup): LiveMatchState | null {
   const chance = utChance({ mapId, squad, context, rival, now });
   if (chance === null) return null;
-  const { style } = readSquad(rival.squad);
+  const read = readSquad(rival.squad);
   const prep = coachCards(context.coachId);
   const without = utChance({ mapId, squad, context: { ...context, coachId: null }, rival, now })!;
   return createLiveMatchFromLineups({
     id, mapId, stageLabel, opponent: utClubInfo(rival.id, rival.name, rival.tag, elo, rival.color), userMorale: 70, startRound: 1,
     ...fieldOf({ mapId, squad, context, rival, now }), ...(prep.length > 0 && { prep }),
     coach: {
-      ...createCoach(rival.id, coachPlans(context.coachId)), rivalStyle: style,
-      opening: { coachId: findCoach(context.coachId)?.id ?? null, rival: style, chance, points: (chance - without) * 100 },
+      ...createCoach(rival.id, coachPlans(context.coachId), read),
+      opening: { coachId: findCoach(context.coachId)?.id ?? null, rival: read.style, chance, points: (chance - without) * 100 },
     },
   });
 }

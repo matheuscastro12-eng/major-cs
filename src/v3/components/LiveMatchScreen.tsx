@@ -12,6 +12,7 @@ import * as E from "../engine/liveMatch";
 import * as S from "../engine/solo/soloCareer";
 import { advanceReel, nextRecording, prepareReel, REEL_STEP, skippedSeconds } from "../engine/highlightReel";
 import type { ReelTick } from "../engine/highlightReel";
+import { isWaiting } from "../engine/matchLoad";
 import { playerPhoto } from "../data/playerPhotos";
 import * as audio from "../audio/soundEngine";
 import { hasMoved } from "./jersey";
@@ -47,14 +48,16 @@ import { loadStagedMeta } from "../engine/cs/stage";
 import { advanceAhead, AHEAD_STEP } from "../engine/lookAhead";
 import { BUILD } from "../build";
 import { openReport } from "./report/trouble";
-import SceneNote from "./SceneNote";
+import SceneNote, { LightNote } from "./SceneNote";
 import { useScene3d } from "./useScene3d";
-import { readEncore, readGraphics, readReel, readScreen, saveEncore, saveGraphics, saveReel, saveScreen, sceneQuality } from "./viewPrefs";
+import { useFlatAsked, useMatchOpen } from "./useMatchLoad";
+import { noteHeavy, readEncore, readGraphics, readReel, saveEncore, saveGraphics, saveReel, saveScreen, sceneQuality, screenOf } from "./viewPrefs";
 import type { Graphics, MatchScreen } from "./viewPrefs";
 import type { ClubBadge } from "../engine/render3d/clubKit";
 import { MatchViewport3D } from "./MatchViewport3D";
 import MatchMinigameModal from "./MatchMinigameModal";
 import MatchFinale from "./MatchFinale";
+import { stageName } from "./stageName";
 import { MatchEntrance, TrophyScene } from "./MatchStage";
 import { hasStage } from "../data/tournaments";
 import { matchStory } from "../engine/matchStory";
@@ -131,6 +134,8 @@ const SKIP_BUDGET_MS = 12;
 const REEL_AHEAD_MS = 4;
 /** O mesmo, com a tela parada esperando o rolo. */
 const REEL_HOLD_MS = 10;
+/** O mesmo, com a tela de carregamento parada na frente: não há quadro para travar. */
+const REEL_COVERED_MS = 40;
 /** A partida espera uma decisão do usuário: o rolo dos melhores momentos não passa daqui. */
 const needsUser = (m: LiveMatchState) => !!m.solo?.pending || !!m.coach?.pending || !!M.clutchOffer(m);
 /** O que o banco responde sozinho enquanto a partida é pulada. null = isto é com a pessoa. */
@@ -222,13 +227,21 @@ export default function Live({
     // Round em que quem sobrou sozinho já foi apresentado.
     [braced, brace] = useState(0),
     // 3D ou só o minimapa. A escolha vem do pré-jogo ou da última partida.
-    [screen, setScreen] = useState<MatchScreen>(readScreen),
+    [screen, setScreen] = useState<MatchScreen>(() => screenOf(initial.id)),
     [stage3d, sendScene] = useScene3d(),
     [graphics, setGraphics] = useState<Graphics>(readGraphics),
     [drowning, drown] = useState(false),
     [fast, skip] = useState<{ target: SkipTarget; from: number } | null>(null),
     [passed, pass] = useState<{ round: number; mine: number; theirs: number } | null>(null),
     [broken, breakPhoto] = useState<string[]>([]);
+  // Cansou de esperar pelo 3D na tela de carregamento: esta partida segue no minimapa.
+  const open = useMatchOpen(),
+    flatAsked = useFlatAsked(),
+    [flattened, heed] = useState(false);
+  if (flatAsked && !flattened) {
+    heed(true);
+    setScreen("RADAR");
+  }
   const live = online ? initial : local;
   // Entrada dos times na arena, só no começo de uma partida com público; e a taça, quando o jogo valia título.
   const [entering, enter] = useState(() => !online && hasStage(initial.venueContext) && (initial.venueContext.series?.map ?? 1) === 1 && initial.round === 1 && !initial.roundLog.length && initial.roundElapsedSec === 0),
@@ -355,6 +368,7 @@ export default function Live({
           ? t("live.pausado")
           : t("live.round", { round: m.round }),
     result = m.finished ? E.computeHltvPostMatchSummary(m) : null,
+    phase = stageName(m.venueContext?.event, m.stageLabel),
     story = m.finished ? matchStory(m.roundLog.map((r) => ({ ...r, mine: r.winner === "USER" }))) : null;
   // Em série, a taça só sobe no mapa que fecha a conta.
   const series = m.venueContext?.series,
@@ -809,7 +823,8 @@ export default function Live({
                 const upcoming = nextRecording(local);
                 const holding = upcoming === local;
                 // Sem rolo nenhum (começo da partida, volta de uma escolha), a tela espera a gravação em vez de travar.
-                if (!prepareReel(upcoming, tick, holding ? REEL_HOLD_MS : REEL_AHEAD_MS, needsUser) && holding) return;
+                const budget = !holding ? REEL_AHEAD_MS : isWaiting() ? REEL_COVERED_MS : REEL_HOLD_MS;
+                if (!prepareReel(upcoming, tick, budget, needsUser) && holding) return;
                 // A entrada dos times é o tempo de gravar o primeiro round.
                 if (entering) return;
                 owed.current += dt * m.speed;
@@ -846,7 +861,13 @@ export default function Live({
           toRadar();
           sendScene(why === "FELL" ? { kind: why, opening } : { kind: why });
         }}
-        onDrowning={() => drown(stage3d.quality === "high")}
+        onDrowning={() => {
+          if (stage3d.quality !== "high") return;
+          drown(true);
+          // No automático, a próxima partida já abre leve.
+          noteHeavy();
+        }}
+        onHeavy={graphics === "AUTO" && stage3d.quality === "high" ? () => sendScene({ kind: "HEAVY" }) : undefined}
         view={!hero ? view : gaming ? "GOTV_FPS" : "HERO"}
         povPlayerId={hero ?? pov}
         onPovChange={(id) => {
@@ -896,7 +917,7 @@ export default function Live({
       <div className="gotv-mapbox">
         <div className="gotv-map-head">
           <b>{m.venueContext?.event ? td(m.venueContext.event) : t("landing.online")}</b>
-          {m.stageLabel !== m.venueContext?.event && <span>{td(m.stageLabel)}</span>}
+          {phase && <span>{phase}</span>}
         </div>
         <GotvRadar2D
           match={m}
@@ -962,6 +983,7 @@ export default function Live({
           </p>
         )}
         {screen === "3D" && stage3d.phase !== "ON" && <SceneNote phase={stage3d.phase} retry={() => pickScreen("3D")} />}
+        {open && !entering && !flat && drawing && stage3d.quality === "low" && graphics !== "LIGHT" && <LightNote />}
         {drowning && (
           <p className="gotv-notice" role="status">
             {t("live.scene.slow")}
@@ -1114,7 +1136,7 @@ export default function Live({
           />
         )}
         <Frozen
-          deps={[t, !online, m.paused, reel, encores, m.speed, view, flat, screen, graphics, !!fast, m.finished, coachKey, xray, onAir, !replay, star.nick, viewLabel, (m.replayBuffer?.length ?? 0) > 1, clip, paintJob?.id, paintJob?.title, !life, painted, recording, muted, volume, chatOn, voice, audio.isCasterVoiceAvailable(), timeouts, E.timeoutsOf(m)]}
+          deps={[t, !online, m.paused, reel, encores, m.speed, view, flat, screen, graphics, !!fast, m.finished, coachKey, xray, onAir, !replay, star.nick, viewLabel, (m.replayBuffer?.length ?? 0) > 1, clip, paintJob?.id, paintJob?.title, !life, painted, recording, muted, volume, chatOn, voice, audio.isCasterVoiceAvailable(), timeouts, E.timeoutsOf(m), stage3d.quality]}
           render={() => (
         <div
           className="gotv-bar"
@@ -1276,7 +1298,11 @@ export default function Live({
                 <>
                   <h3>{t("live.graphics")}</h3>
                   {GRAPHICS.map(([k, label]) => (
-                    <button key={k} aria-pressed={graphics === k} onClick={() => act.current.graphicsTo(k)}>{t(label)}</button>
+                    <button key={k} aria-pressed={graphics === k} onClick={() => act.current.graphicsTo(k)}>
+                      {t(label)}
+                      {/* O automático não diz em qual está, e quem escolheu o alto pode ter caído para o leve. */}
+                      {graphics === k && !flat && k !== "LIGHT" && (k === "AUTO" || stage3d.quality === "low") && <small>{t(stage3d.quality === "high" ? "live.graphics.nowHigh" : "live.graphics.nowLight")}</small>}
+                    </button>
                   ))}
                 </>
               )}
@@ -1420,11 +1446,13 @@ export default function Live({
         <MatchFinale
           m={{
             mapId: m.mapId,
-            event: [td(m.stageLabel), series && t("cup.map", { map: series.map, bestOf: series.bestOf })].filter(Boolean).join(" · "),
+            // Sem fase, o rótulo é só o campeonato em maiúsculas: entra o nome dele.
+            event: [td(phase ? m.stageLabel : m.venueContext?.event ?? m.stageLabel), series && t("cup.map", { map: series.map, bestOf: series.bestOf })].filter(Boolean).join(" · "),
             sides: [{ id: home, tag }, { id: m.opponent.id, tag: m.opponent.tag }],
             story,
             lines: result.players.map((l) => ({ id: l.id, nick: l.nick, mine: l.team === "USER", rating: l.rating, adr: l.adr, kast: l.kast, impact: l.impact, board: { kills: l.kills, assists: l.assists, deaths: l.deaths, hs: l.hsPercent } })),
-            mvpId: result.mvp.id,
+            mvpId: m.solo?.playerId ?? result.mvp.id,
+            ...(m.solo && solo && { you: { best: result.mvp.id === m.solo.playerId, duel: S.getSoloDuel(solo, m, result) } }),
             tallies: tallyRounds(m.roundLog),
             plan: livePlanFacts(m, result.players), odds: m.odds,
             // Em série, a zebra só se fecha no último mapa: quem conta é o resultado da carreira.

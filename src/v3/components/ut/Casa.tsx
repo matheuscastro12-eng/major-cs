@@ -1,21 +1,24 @@
 // A Casa do clube: o que fazer agora e o que se ganha com isso; embaixo, o que vem depois, a semana e o que mudou desde a
 // última visita. O que entra no palco, e em que ordem, é regra de `engine/ut/home.ts`.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, ReactNode, Ref } from "react";
 import * as H from "../../engine/ut/home";
+import { battlesMode } from "../../engine/ut/modes";
 import * as U from "../../engine/ut/utEngine";
 import { td, tk, useI18n } from "../../i18n";
 import type { TranslationKey } from "../../i18n";
 import type { PlayerRole } from "../../types";
 import Bust from "../Bust";
+import { STYLE_LABEL } from "../coachText";
 import { Icon } from "../CsIcons";
 import { arrive } from "../motion/screen";
 import Portrait from "../PlayerJerseyPortrait";
 import { mapName, num, pct, photoFirst, ROLES, signed, type Run } from "./adapters";
 import { PlayButton } from "./CompetitivePanel";
 import Foil from "./Foil";
+import Fresh, { FRESH_MS } from "./Fresh";
 import { lastVisit, noteVisit } from "./lastVisit";
-import MatchRead from "./MatchRead";
+import MatchRead, { Reading } from "./MatchRead";
 import { Countdown, Phrase } from "./UtParts";
 import { useNow } from "./useNow";
 import { useReadyDme } from "./useReadyDme";
@@ -69,7 +72,7 @@ function Sachet({ pack }: { pack: U.UtPack }) {
 }
 
 /** O prêmio como objeto: moedas, packs, cápsulas e tickets somados, e o resto por escrito. */
-function Loot({ rewards }: { rewards: U.UtReward[] }) {
+export function Loot({ rewards }: { rewards: U.UtReward[] }) {
   const { t } = useI18n(),
     { coins, packs = {}, capsules = {}, evoTickets } = H.sumRewards(rewards),
     others = rewards.flatMap(({ templateId, draw, coachId, cosmeticIds }) => (templateId || draw || coachId || cosmeticIds ? U.describeReward({ templateId, draw, coachId, cosmeticIds }) : []));
@@ -113,30 +116,47 @@ function Loot({ rewards }: { rewards: U.UtReward[] }) {
   );
 }
 
-// ─── O toque ─────────────────────────────────────────────────────────────────
-
-/** Mais que o intervalo de um toque duplo, menos que o de quem leu. */
-const FRESH_MS = 400;
-/**
- * Quem acabou de chegar ignora o toque. Os passos trocam no mesmo lugar, e o segundo toque de um toque duplo cairia no botão do
- * passo novo, que pode gastar moeda ou carta. Troque a `key` junto com o passo.
- */
-function Fresh({ className, children }: { className: string; children: ReactNode }) {
-  const since = useRef(Infinity);
-  useEffect(() => {
-    since.current = performance.now();
-  }, []);
+/** As cinco que saem do clube, e o que entra no lugar delas. */
+function Deal({ s, ids, star, children }: { s: U.UtState; ids: string[]; star?: true; children: ReactNode }) {
   return (
-    <div
-      className={className}
-      onClickCapture={(e) => {
-        if (performance.now() - since.current >= FRESH_MS) return;
-        e.preventDefault();
-        e.stopPropagation();
-      }}
-    >
+    <div className="uth-trade" data-star={star}>
+      <ul className={star ? "uth-rows" : "uth-five"}>
+        {s.clubCards.filter((c) => ids.includes(c.id)).map((c) => (
+          <li key={c.id}>
+            <Portrait ut nick={c.nick} displayClubId={c.realClubId} />
+            <b>{c.nick}</b>
+            <small>{c.overall}</small>
+          </li>
+        ))}
+      </ul>
+      <Icon name="Avançar" size={40} />
       {children}
     </div>
+  );
+}
+
+/** Quem vem no prêmio: a carta, quando é certa; no sorteio, todos os que podem vir e o que cada um soma. */
+function Prize({ star: { cards, coach } }: { star: H.StarDme }) {
+  const { t } = useI18n();
+  if (cards.length === 1) return <Foil c={cards[0].card} />;
+  return (
+    <ul className="uth-five" data-pool={coach ? undefined : true} data-one={coach && true}>
+      {coach && (
+        <li>
+          <Portrait ut nick={coach.signs.nick} displayClubId="" />
+          <b>{coach.signs.nick}</b>
+          <small>{t(STYLE_LABEL[coach.signs.style])}</small>
+        </li>
+      )}
+      {cards.map(({ card, points }) => (
+        <li key={card.templateId}>
+          <Portrait ut nick={card.nick} displayClubId={card.realClubId} />
+          <b>{card.nick}</b>
+          <small>{card.overall} {card.role}</small>
+          <small data-up>{t("ut.casa.star.adds", { points: signed(Math.round(points)) })}</small>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -193,10 +213,20 @@ function useTitle({ s, now }: Pick<Club, "s" | "now">) {
       const [{ card, out }] = step.bench.swaps;
       return step.bench.swaps.length === 1 && out ? t("ut.casa.bench.one", { nick: card.nick, out: out.nick }) : t("ut.casa.bench.many", { n: step.bench.swaps.length });
     }
+    if (step.kind === "STAR") {
+      const { cards, coach } = step.star;
+      if (coach) return t("ut.casa.star.coach", { nick: coach.signs.nick });
+      return cards.length === 1 ? t("ut.casa.star.card", { nick: cards[0].card.nick }) : t("ut.casa.star.draw");
+    }
     if (step.kind === "WEEKEND") return t("ut.casa.weekend", { n: U.WEEKEND_MAJOR_MATCHES - step.left + 1, max: U.WEEKEND_MAJOR_MATCHES });
     if (step.kind === "EVO") return t("ut.casa.evo", { nick: step.evo.card.nick, from: step.evo.card.overall, to: step.evo.after.overall });
     if (step.kind === "GOAL") return t("ut.casa.goal");
+    if (step.kind === "DRAFT") {
+      const next = U.draftFixture(s);
+      return next ? t("ut.casa.draft", { round: td(next.round), rival: next.rival.name }) : t("ut.casa.draft.picks", { n: U.draftPicksMade(s.draft!), max: U.DRAFT_PICKS });
+    }
     if (step.kind === "DME") return t("ut.casa.dme", { name: td(U.getSbcChallenge(step.dme.challengeId, now)?.name) });
+    if (step.kind === "BATTLES") return t("ut.casa.battles", { rival: td(battlesMode(s, now).squad.name) });
     return t("ut.casa.rivals", { rival: U.rivalsFixture(s, now).rival.name });
   };
 }
@@ -231,6 +261,9 @@ function matchScene({ s, run }: Club, rival: U.UtRival, create: Parameters<typeo
     thing: <Lineup label={rival.name} five={rival.squad} color={rival.color} />,
   };
 }
+
+/** Valor de leilão é estimativa: vai na centena. */
+const near = (coins: number) => num(Math.round(coins / 100) * 100);
 
 function useScene(step: H.UtStep, club: Club): Scene {
   const { t } = useI18n(),
@@ -321,6 +354,35 @@ function useScene(step: H.UtStep, club: Club): Scene {
       thing: <Lineup label={s.clubName} five={U.getActiveSquad(state)} swaps={swaps} />,
     };
   }
+  if (step.kind === "STAR") {
+    const { star } = step,
+      { cards, coach, gives } = star,
+      challenge = U.getSbcChallenge(star.challengeId, now)?.name,
+      points = num(star.points),
+      back = star.reward.coins;
+    return {
+      art: "/art/mode-ut.webp",
+      where: td(challenge),
+      children: (
+        <>
+          <p>
+            {coach
+              ? t("ut.casa.star.coach.why", { nick: coach.signs.nick, points, out: coach.best.nick })
+              : cards.length === 1
+                ? t("ut.casa.star.card.why", { nick: cards[0].card.nick, points, out: cards[0].out?.nick ?? "" })
+                : t("ut.casa.star.draw.why", { n: cards.length, points })}
+          </p>
+          <p>{back ? t("ut.casa.star.back", { gives: near(gives), coins: num(back) }) : t("ut.casa.star.gives", { gives: near(gives) })}</p>
+        </>
+      ),
+      act: <Sure label={t("ut.casa.dme.go")} sure={t("ut.casa.dme.sure")} onSure={() => run(H.deliverStar(s, star), challenge)} />,
+      thing: (
+        <Deal s={s} ids={star.ids} star>
+          <Prize star={star} />
+        </Deal>
+      ),
+    };
+  }
   if (step.kind === "EVO") {
     const { card, after, trackId, points, cost } = step.evo,
       track = U.getEvoTrack(trackId)!;
@@ -349,36 +411,51 @@ function useScene(step: H.UtStep, club: Club): Scene {
     };
   }
   if (step.kind === "DME") {
-    const { ids, reward, worth, price } = step.dme;
+    const { ids, reward, gets, gives } = step.dme;
     return {
       art: "/art/hero-arena.webp",
       where: t("ut.sbcs"),
       children: (
         <>
-          <p>{t("ut.casa.dme.why", { worth: num(worth), price: num(price) })}</p>
+          <p>{t(reward.packs || reward.capsules ? "ut.casa.dme.why" : "ut.casa.dme.coins", { gets: near(gets), gives: near(gives) })}</p>
           <p>{t("ut.sbc.consumed")}</p>
         </>
       ),
       act: <Sure label={t("ut.casa.dme.go")} sure={t("ut.casa.dme.sure")} onSure={() => run(H.deliverDme(s, step.dme))} />,
       thing: (
-        <div className="uth-trade">
-          <ul className="uth-five">
-            {s.clubCards.filter((c) => ids.includes(c.id)).map((c) => (
-              <li key={c.id}>
-                <Portrait ut nick={c.nick} displayClubId={c.realClubId} />
-                <b>{c.nick}</b>
-                <small>{c.overall}</small>
-              </li>
-            ))}
-          </ul>
-          <Icon name="Avançar" size={40} />
+        <Deal s={s} ids={ids}>
           <Loot rewards={[reward]} />
-        </div>
+        </Deal>
       ),
     };
   }
+  if (step.kind === "DRAFT") {
+    const d = s.draft!,
+      next = U.draftFixture(s);
+    // Escolher as sete é no Draft, com as quatro cartas de cada função na mesa.
+    if (!next)
+      return {
+        art: "/art/hero-arena.webp",
+        where: t("ut.utDraft"),
+        children: <p>{t("ut.comp.draftIntro")}</p>,
+        act: <a className="action" href="#ut/draft">{t("ut.comp.draftGo")}</a>,
+        thing: <Lineup label={t("ut.utDraft")} five={ROLES.map((role) => d.offers[role].find((c) => c.id === d.picks[role]) ?? role)} />,
+      };
+    return {
+      art: `/maps/${mapArt(next.mapId)}`,
+      where: t("ut.utDraft"),
+      children: (
+        <>
+          <p>{t("ut.casa.draft.why", { reward: td(U.describeReward(U.DRAFT_REWARDS[d.wins + 1])) })}</p>
+          <Reading chance={U.draftForecast(d, U.draftRivals(s), now).chances[d.results.length]} map={next.mapId} coachId={d.coachId} rival={next.rival} />
+        </>
+      ),
+      act: <PlayButton s={s} run={run} create={() => U.createDraftMatch(s)} />,
+      thing: <Lineup label={next.rival.name} five={next.rival.squad} color={next.rival.color} />,
+    };
+  }
   if (step.kind === "WEEKEND") {
-    const at = H.enterWeekend(s, now),
+    const at = U.enterWeekend(s, now),
       { rival } = U.weekendMajorFixture(at, now)!,
       next = U.WEEKEND_MAJOR_TIERS.find((x) => x.minWins > step.wins && x.minWins - step.wins <= step.left),
       { read, act, thing } = matchScene({ s: at, run, now }, rival, (map) => U.createWeekendMajorMatch(at, undefined, map));
@@ -390,8 +467,24 @@ function useScene(step: H.UtStep, club: Club): Scene {
           <p>
             {next
               ? t("ut.casa.weekend.next", { n: next.minWins, reward: td(U.describeReward(next.reward)), now: step.wins })
-              : t("ut.casa.weekend.each", { n: num(2_000) })}
+              : t("ut.casa.weekend.each", { n: num(U.WEEKEND_MAJOR_WIN.coins) })}
           </p>
+          {read}
+        </>
+      ),
+      act,
+      thing,
+    };
+  }
+  if (step.kind === "BATTLES") {
+    const { state: at, squad, difficulty, game, win } = battlesMode(s, now),
+      { read, act, thing } = matchScene({ s: at, run, now }, game!.rival, (map) => U.createFeaturedMatch(at, squad.id, difficulty.id, map!));
+    return {
+      art: "/art/arena/cologne.webp",
+      where: `${t("ut.dificuldade")}: ${td(difficulty.label)}`,
+      children: (
+        <>
+          <p>{t("ut.casa.battles.why", { coins: num(win.coins), n: num(win.points) })}</p>
           {read}
         </>
       ),
@@ -412,7 +505,7 @@ function useScene(step: H.UtStep, club: Club): Scene {
         <p>
           {step.kind === "GOAL"
             ? t("ut.casa.goal.why", { n: step.milestone, reward: td(U.describeReward(step.reward)) })
-            : t(double ? "ut.rv.houseWinDouble" : "ut.rv.houseWin", { win: num(1_800), n: points, loss: num(500) })}
+            : t(double ? "ut.rv.houseWinDouble" : "ut.rv.houseWin", { win: num(U.RIVALS_HOUSE_COINS), n: points, loss: num(500) })}
         </p>
         {read}
       </>
@@ -444,13 +537,14 @@ function Stage({ step, title, ref, ...club }: Club & { step: H.UtStep; title: st
 
 /** O passo e o assunto dele: a próxima carta a evoluir e o próximo DME são outro passo, com o mesmo botão no mesmo lugar. */
 const keyOf = (step: H.UtStep) => {
-  if (step.kind === "DUE") return `DUE-${step.due.id}-${step.due.id === "CHECKPOINT" ? step.due.division : step.due.id === "PASS" ? "" : step.due.wins}`;
+  if (step.kind === "DUE") return `DUE-${H.dueKey(step.due)}`;
   if (step.kind === "EVO") return `EVO-${step.evo.trackId}-${step.evo.card.id}`;
   if (step.kind === "DME") return `DME-${step.dme.challengeId}-${step.dme.ids}`;
+  if (step.kind === "STAR") return `STAR-${step.star.challengeId}-${step.star.ids}`;
   return step.kind === "PACK" ? `PACK-${step.packId}` : step.kind;
 };
 const STEP_ICON: Record<H.UtStep["kind"], string> = {
-  LIVE: "MAJOR", SQUAD: "Equipe", DUE: "Caixa", PACK: "Cartas", CAPSULE: "Cartas", BENCH: "Equipe", WEEKEND: "MAJOR", EVO: "Tática", GOAL: "MAJOR", DME: "Folha", RIVALS: "MAJOR",
+  LIVE: "MAJOR", SQUAD: "Equipe", DUE: "Caixa", PACK: "Cartas", CAPSULE: "Cartas", BENCH: "Equipe", STAR: "Folha", WEEKEND: "MAJOR", EVO: "Tática", GOAL: "MAJOR", DRAFT: "Cartas", DME: "Folha", RIVALS: "MAJOR", BATTLES: "MAJOR",
 };
 
 // ─── A semana e o que mudou ──────────────────────────────────────────────────
@@ -581,12 +675,18 @@ function News({ s, news }: { s: U.UtState; news: H.UtNews[] }) {
   );
 }
 
+/** A lenda abre o palco uma vez enquanto o jogo está aberto. Quem seguiu em frente a encontra como a próxima da fila. */
+let offered = "";
+
 export default function Casa({ s, run }: { s: U.UtState; run: Run }) {
   const { t } = useI18n(),
     now = useNow(60_000),
     seen = lastVisit(s.seed),
     titleOf = useTitle({ s, now }),
-    steps = H.utSteps(s, now, useReadyDme(s)),
+    star = useMemo(() => H.starDme(s), [s]),
+    offer = star && `${s.seed}-${star.challengeId}`,
+    dme = useReadyDme(s, star?.challengeId),
+    steps = H.utSteps(s, now, { dme, star, starSeen: offer === offered }),
     [on, put] = useState(() => keyOf(steps[0])),
     step = steps.find((x) => keyOf(x) === on) ?? steps[0],
     key = keyOf(step),
@@ -597,6 +697,9 @@ export default function Casa({ s, run }: { s: U.UtState; run: Run }) {
   // na fila, e não no lugar do botão que ela já ia apertar.
   if (key !== on) put(key);
   useEffect(() => noteVisit(s.seed, H.lookAround(s)), [s]);
+  useEffect(() => {
+    if (offer && step.kind === "STAR") offered = offer;
+  }, [offer, step.kind]);
   // Agir ou escolher troca o palco no lugar: a pessoa continua onde estava, lendo o passo novo.
   useEffect(() => {
     if (shown.current === key) return;

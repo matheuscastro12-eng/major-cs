@@ -1,12 +1,16 @@
-// A Casa sob o dedo: o que um toque duplo pega, quando as cinco cartas do DME saem de verdade e o que troca o palco.
+// O Ultimate sob o dedo: o que um toque duplo pega, quando as cinco cartas do DME saem de verdade e o que troca o palco da Casa.
 import { act, useState } from "react";
+import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as H from "../../engine/ut/home";
 import * as U from "../../engine/ut/utEngine";
 import { t } from "../../i18n";
 import { mount, tinyDom, type El } from "../tinyDom.testkit";
+import type { Run } from "./adapters";
 import Casa from "./Casa";
+import { Draft } from "./CompetitivePanel";
 import { lastVisit, noteVisit, readVisit } from "./lastVisit";
+import Modes from "./Modes";
 
 /** Quarta-feira, com o Weekend Major fechado. */
 const WEDNESDAY = Date.UTC(2026, 11, 23, 16);
@@ -22,20 +26,18 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** A Casa com um clube de verdade atrás dela. */
-async function open(start: U.UtState) {
+/** A tela com um clube de verdade atrás dela. */
+async function open(start: U.UtState, view: (club: { s: U.UtState; run: Run }) => ReactNode = (club) => <Casa {...club} />) {
   let s = start;
   function Club() {
     const [now, set] = useState(start);
-    return (
-      <Casa
-        s={now}
-        run={(r) => {
-          s = r.state;
-          set(s);
-        }}
-      />
-    );
+    return view({
+      s: now,
+      run: (r) => {
+        s = r.state;
+        set(s);
+      },
+    });
   }
   const page = await mount(<Club />),
     button = () => page.box.querySelector(".uth-act .action")!;
@@ -93,6 +95,27 @@ describe("toque duplo", () => {
   });
 });
 
+describe("o prêmio do Draft e a inscrição seguinte ficam no mesmo lugar", () => {
+  const s = { ...club(), utCoins: 50_000 },
+    { state } = U.startUtDraft(s),
+    over: U.UtState = { ...state, draft: { ...state.draft!, status: "ENCERRADO", wins: 2 } },
+    prize = U.DRAFT_REWARDS[2].coins ?? 0;
+  it.each([
+    ["Jogar", ".utm-act .action", 3, (club: { s: U.UtState; run: Run }) => <Modes {...club} />],
+    ["a página do Draft", "section .action", 0, (club: { s: U.UtState; run: Run }) => <Draft {...club} record={() => {}} />],
+  ])("em %s, um toque duplo pega um e não paga a outra", async (_, where, i, view) => {
+    const page = await open(over, view),
+      tap = () => page.tap(page.box.querySelectorAll(where)[i]);
+    page.wait(READ);
+    tap();
+    tap();
+    expect([page.state().utCoins, page.state().draft!.claimed]).toEqual([over.utCoins + prize, true]);
+    page.wait(READ);
+    tap();
+    expect(page.state().utCoins).toBe(over.utCoins + prize - U.DRAFT_ENTRY_COINS);
+  });
+});
+
 describe("DME na Casa", () => {
   /** Com banco: dez packs abertos. */
   const deep = () => Array.from({ length: 10 }).reduce<U.UtState>((s, _, i) => U.openStorePack({ ...s, utCoins: 99_999 }, "OURO_RMR", WEDNESDAY, 40 + i).state, club());
@@ -132,6 +155,66 @@ describe("DME na Casa", () => {
     page.wait(READ);
     page.tap();
     expect(done()).toBe(1);
+  });
+});
+
+describe("a lenda na Casa", () => {
+  /** O primeiro clube, a partir daquele número, que fecha uma que também paga moedas: dez packs abertos e os melhores em campo. */
+  const rich = (from: number): U.UtState => {
+    for (let seed = from; ; seed++) {
+      let s = club(seed);
+      for (let i = 0; i < 10; i++) s = U.openStorePack({ ...s, utCoins: 99_999 }, "OURO_RMR", WEDNESDAY, seed * 100 + i).state;
+      s = U.autoBuildSquad(s).state;
+      if (H.starDme(s)?.reward.coins) return s;
+    }
+  };
+
+  it("abre o palco uma vez; quem segue em frente a encontra como a próxima da fila", async () => {
+    const s = rich(200),
+      first = await open(s);
+    expect(first.stage()).toBe("STAR");
+    const title = first.box.querySelector("h2")!.textContent;
+    first.wait(READ);
+    first.tap(first.line()[0]);
+    expect(first.stage()).not.toBe("STAR");
+    await first.close();
+    const back = await open(s);
+    expect([back.stage() === "STAR", back.line()[0].textContent.includes(title)]).toEqual([false, true]);
+    // E continua a um toque.
+    back.wait(READ);
+    back.tap(back.line()[0]);
+    expect(back.stage()).toBe("STAR");
+  });
+
+  it("as cinco só saem no segundo toque, e quem chega é um dos que o palco mostrou", async () => {
+    const s = rich(300),
+      { challengeId, ids, cards } = H.starDme(s)!,
+      page = await open(s),
+      left = () => page.state().clubCards.filter((c) => ids.includes(c.id)).length;
+    page.wait(READ);
+    page.tap();
+    expect(left()).toBe(5);
+    page.wait(READ);
+    page.tap();
+    expect([left(), page.state().completedSbcs[challengeId]]).toEqual([0, 1]);
+    expect(page.stage()).not.toBe("STAR");
+    expect(cards.map((c) => c.card.templateId)).toContain(page.state().clubCards.at(-1)!.templateId);
+  });
+
+  it("o desafio que está no palco não volta na fila como DME de moedas", async () => {
+    const rare = rich(400),
+      { challengeId, ids } = H.starDme(rare)!,
+      others = U.listSbcs(rare).filter((e) => e.challenge.id !== challengeId),
+      // Presas ao clube, as cinco não valem nada no leilão: o mesmo desafio também sairia no lucro. E é o único em aberto.
+      s: U.UtState = {
+        ...rare, clubCards: rare.clubCards.map((c) => (ids.includes(c.id) ? { ...c, untradeable: true } : c)),
+        completedSbcs: Object.fromEntries(others.map((e) => [e.challenge.id, e.challenge.maxCompletions])),
+      };
+    expect(H.readyDme(s, challengeId)).not.toBeNull();
+    const page = await open(s),
+      waiting = page.line().length;
+    page.wait(5_000);
+    expect([page.stage(), page.line().length]).toEqual(["STAR", waiting]);
   });
 });
 

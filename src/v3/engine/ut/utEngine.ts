@@ -59,7 +59,7 @@ export {
   averageOverall, computeUtChemistry, getUtTemplate, isIcon, MAX_CHEMISTRY, UT_CARD_CATALOG, UT_ICON_CATALOG, UT_MAJOR_MVP_CATALOG, UT_RARITIES, utMarketValue,
 } from './cards.ts';
 export {
-  AUCTION_TAX, auctionPriceRange, buyNowAuction, buyNowListing, getMarketListings, listCardForAuction, listCardOnAuction, MAX_USER_LISTINGS, minNextBid,
+  AUCTION_TAX, auctionPriceRange, buyNowAuction, buyNowListing, getMarketListings, inAuction, listCardForAuction, listCardOnAuction, MAX_USER_LISTINGS, minNextBid,
   filterMarketListings, MAX_WATCHLIST, placeAuctionBid, placeMarketBid, priceHistory, priceTrend, priceVerdict, toggleWatchlist, watchlistRows, resolveExpiredAuctions, tickAuctionMarket,
 } from './market.ts';
 export { evaluateSbc, getUtPack, isEvolving, openUtPack, packChanceOf, UT_PACK_CATALOG, UT_SBC_CATALOG } from './store.ts';
@@ -96,7 +96,7 @@ export { coachOptions, runUtMatch, styleEdge, utChance, utVetoSides } from './ma
 export type * from './matchFlow.ts';
 export { chemistryContext } from './club.ts';
 export { coachesOf, coachValue, evenPoints, readSquad } from './coaching.ts';
-export type { CoachValue, SquadRead } from './coaching.ts';
+export type { CoachValue } from './coaching.ts';
 export { describeReward, rewardPool, rewardStoreValue } from './rewards.ts';
 export type * from './rewards.ts';
 export {
@@ -104,20 +104,20 @@ export {
   rivalsLadder, rivalsStreak, rivalsWeeklyReward,
 } from './rivals.ts';
 export type * from './rivals.ts';
-export { createRivalsMatch, playRivalsMatch, RIVALS_HOUSE_POINTS, rivalsFixture } from './rivalsMatch.ts';
+export { createRivalsMatch, playRivalsMatch, RIVALS_HOUSE_COINS, RIVALS_HOUSE_POINTS, rivalsFixture } from './rivalsMatch.ts';
 export type * from './rivalsMatch.ts';
 export {
-  claimWeekendMajorReward, createWeekendMajorMatch, playWeekendMajorMatch, startWeekendMajor, WEEKEND_MAJOR_MATCHES, WEEKEND_MAJOR_TIERS,
-  weekendMajorFixture, weekendMajorTier,
+  claimWeekendMajorReward, createWeekendMajorMatch, enterWeekend, playWeekendMajorMatch, startWeekendMajor, WEEKEND_MAJOR_MATCHES, WEEKEND_MAJOR_TIERS,
+  WEEKEND_MAJOR_WIN, weekendMajorFixture, weekendMajorTier,
 } from './weekendMajor.ts';
 export type * from './weekendMajor.ts';
 export {
-  claimDraftReward, createDraftMatch, DRAFT_CHOICES, DRAFT_ENTRY_COINS, DRAFT_REWARDS, DRAFT_ROUNDS, draftFixture, draftForecast, draftRivals, getDraftSquad,
-  pickDraftSlot, playDraftMatch, startUtDraft,
+  claimDraftReward, createDraftMatch, DRAFT_CHOICES, DRAFT_ENTRY_COINS, DRAFT_PICKS, DRAFT_REWARDS, DRAFT_ROUNDS, draftFixture, draftForecast, draftPicksMade,
+  draftRivals, getDraftSquad, pickDraftSlot, playDraftMatch, startUtDraft,
 } from './draft.ts';
 export type * from './draft.ts';
 export {
-  claimSquadBattlesReward, createFeaturedMatch, FEATURED_DIFFICULTIES, FEATURED_SQUADS, featuredCards, featuredPoints, featuredRival, getFeaturedSquads,
+  claimSquadBattlesReward, createFeaturedMatch, FEATURED_DIFFICULTIES, FEATURED_SQUADS, featuredCards, featuredPay, featuredPoints, featuredRival, getFeaturedSquads,
   getSquadBattlesWeek, playSquadBattleMatch, refreshFeaturedSquads, SQUAD_BATTLES_REWARDS, squadBattlesRanking, squadBattlesStanding,
 } from './featuredBattles.ts';
 export type * from './featuredBattles.ts';

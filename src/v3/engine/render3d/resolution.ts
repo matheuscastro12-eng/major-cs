@@ -3,6 +3,8 @@
 
 /** Uns 2300x1300. Acima disso o serrilhado já não muda, mas o custo do sombreador cresce junto com a área. */
 export const PIXEL_BUDGET = { high: 3.0e6, low: 1.3e6 } as const;
+/** O alto pinta num alvo do tamanho dele e só a passada final cobre a tela. O leve pinta direto na tela: num monitor 4K sairia mais caro que o alto. */
+const LOW_CEILING = 1920 * 1080;
 const STEPS = [1, 0.86, 0.74, 0.64, 0.55] as const;
 /** A medida fecha em 60 quadros ou, em placa muito lenta, neste tempo. */
 const WINDOW = 60;
@@ -24,6 +26,8 @@ const PATIENCE = 16;
 
 /** Perder pixels tem que encurtar o quadro pelo menos isto; senão o limite é outro (processador, bateria, monitor). */
 const WORTH = 0.92;
+/** Precisar abrir abaixo desta escala diz que a placa não é para esta qualidade: uns 17 quadros por segundo no tamanho inteiro. */
+const HEAVY_SCALE = 0.64;
 /** Menos de 30 quadros por segundo em tantas medidas seguidas, já sem ter o que baixar: a máquina não aguenta esta qualidade. */
 const DROWN_MS = 33;
 const DROWN_AFTER = 8;
@@ -34,8 +38,10 @@ const median = (list: readonly number[]): number => [...list].sort((a, b) => a -
 
 /** Proporção de pixels do canvas para esta tela, sem passar do orçamento. */
 export function basePixelRatio(width: number, height: number, device: number, quality: 'low' | 'high'): number {
+  const area = Math.max(1, width * height);
   const cap = Math.min(device, quality === 'high' ? 2 : 1.5);
-  return Math.min(cap, Math.max(Math.min(1, cap), Math.sqrt(PIXEL_BUDGET[quality] / Math.max(1, width * height))));
+  const floor = quality === 'high' ? 1 : Math.min(1, Math.sqrt(LOW_CEILING / area));
+  return Math.min(cap, Math.max(floor, Math.sqrt(PIXEL_BUDGET[quality] / area)));
 }
 
 export class ResolutionGovernor {
@@ -53,6 +59,7 @@ export class ResolutionGovernor {
   private rest = 0;
   private useless = 0;
   private under = 0;
+  private hopeless = false;
   /** Da última medida fechada. */
   fps: number | null = null;
 
@@ -65,13 +72,20 @@ export class ResolutionGovernor {
     return STEPS[this.step];
   }
 
+  /** Medida na abertura: nem encolhendo a imagem esta qualidade cabe na placa. */
+  get heavy(): boolean {
+    return this.hopeless;
+  }
+
   /**
    * Quanto um quadro inteiro ocupou a placa atrás da tela de carregamento, em ms. Placa fraca abre no tamanho dela, sem segundos de
    * engasgo: o custo cai junto com a área. Em jogo é um degrau por vez, porque um engasgo passageiro não justifica um salto.
+   * `seen` = a aba esteve na frente: escondida, o navegador segura o relógio em um segundo, e a espera não diz nada sobre a placa.
    */
-  start(ms: number): void {
+  start(ms: number, seen = true): void {
     const fits = STEPS.findIndex((s) => ms * s * s <= START_MS);
     this.step = fits < 0 ? STEPS.length - 1 : fits;
+    this.hopeless = seen && ms * HEAVY_SCALE ** 2 > START_MS;
   }
 
   /**

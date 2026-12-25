@@ -3,7 +3,8 @@ import type { ClubTier, RegionId } from './realTeams.ts';
 import type { VenueContext } from '../types.ts';
 
 export type VenueThemeId =
-  | 'rio' | 'katowice' | 'cologne' | 'copenhagen' | 'austin' | 'shanghai' | 'budapest' | 'riyadh' | 'malta' | 'bootcamp';
+  | 'rio' | 'katowice' | 'cologne' | 'copenhagen' | 'austin' | 'shanghai' | 'budapest' | 'riyadh' | 'malta'
+  | 'cluj' | 'astana' | 'belgrade' | 'gaia' | 'buenosAires' | 'bootcamp';
 
 export interface VenueTheme {
   id: VenueThemeId;
@@ -25,16 +26,27 @@ export const VENUE_THEMES: Record<VenueThemeId, VenueTheme> = {
   budapest: { id: 'budapest', city: 'Budapeste', arena: 'MVM Dome', eventTag: 'Major Budapest', accent: '#B5483A', accentSoft: '#4F8A68', atmosphere: 'Tijolo e verde-garrafa. A cúpula nova da cidade, no fim do ano.' },
   riyadh: { id: 'riyadh', city: 'Riad', arena: 'Boulevard City', eventTag: 'EWC Riyadh', accent: '#D6B36A', accentSoft: '#2A2622', atmosphere: 'Ouro-areia e ônix. A maior premiação do ano.' },
   malta: { id: 'malta', city: 'St. Julian’s', arena: 'Estúdio ESL Malta', eventTag: 'ESL Pro League', accent: '#2C8FB8', accentSoft: '#E3D9C3', atmosphere: 'Azul-mediterrâneo e calcário. Estúdio fechado, série longa.' },
+  cluj: { id: 'cluj', city: 'Cluj-Napoca', arena: 'BT Arena', eventTag: 'PGL Cluj-Napoca', accent: '#3E9A78', accentSoft: '#D08A5B', atmosphere: 'Verde-pinheiro e cobre. A PGL em casa, com a Transilvânia na arquibancada.' },
+  astana: { id: 'astana', city: 'Astana', arena: 'Barys Arena', eventTag: 'PGL Astana', accent: '#4F9FC2', accentSoft: '#E0BE5A', atmosphere: 'Turquesa e ouro. A arena do hóquei troca o gelo pelo palco.' },
+  belgrade: { id: 'belgrade', city: 'Belgrado', arena: 'Belgrade Arena', eventTag: 'PGL Belgrade', accent: '#C24A4A', accentSoft: '#A9B1BA', atmosphere: 'Vermelho e aço. Torcida dos Bálcãs, barulho do primeiro ao último round.' },
+  gaia: { id: 'gaia', city: 'Vila Nova de Gaia', arena: 'SAW Esports Arena', eventTag: 'CCT Global Finals', accent: '#3D86A8', accentSoft: '#B0566A', atmosphere: 'Azul de azulejo e vinho. Arena pequena, a torcida a dois passos do palco.' },
+  buenosAires: { id: 'buenosAires', city: 'Buenos Aires', arena: 'Movistar Arena', eventTag: 'FiReLEAGUE', accent: '#5E9FD0', accentSoft: '#E6C15C', atmosphere: 'Celeste e branco. A arquibancada pula antes do primeiro pistol.' },
   bootcamp: { id: 'bootcamp', city: 'Online', arena: 'Estúdio Técnico', eventTag: 'Circuito Online', accent: '#8A93A0', accentSoft: '#2A2F36', atmosphere: 'Sala escura, fone fechado e cinco cadeiras. Só o servidor importa.' },
 };
 
 /** Sede sem imagem própria em public/art/arena usa o palco mais parecido; título online sobe a taça no estúdio. */
-const STAGE_ART: Partial<Record<VenueThemeId, VenueThemeId>> = { bootcamp: 'malta' };
+const STAGE_ART: Partial<Record<VenueThemeId, VenueThemeId>> = {
+  bootcamp: 'malta', cluj: 'budapest', astana: 'katowice', belgrade: 'cologne', gaia: 'malta', buenosAires: 'copenhagen',
+};
 export const stageArt = (venue: VenueThemeId): VenueThemeId => STAGE_ART[venue] ?? venue;
 
 /** Sede com palco pronto em public/art/arena (scripts/bake-arena.ts) e gente na arquibancada: tem entrada dos times. */
 export const hasStage = (venue?: VenueContext): venue is VenueContext =>
   !!venue && venue.crowdSize >= 1000 && venue.venueId !== 'bootcamp';
+
+/** Em português, "na IEM" e "da Liga": liga, copa e a marca do organizador são femininas. Os outros não: "no Major", "do CCT". */
+export const FEMININE_EVENTS = ['BLAST', 'Cash Cup', 'ESL', 'Elisa', 'Esports World Cup', 'FiReLEAGUE', 'GC Série A', 'IEM', 'Ladder', 'Liga', 'PGL'];
+export const isFeminineEvent = (name: string): boolean => FEMININE_EVENTS.some((brand) => name.startsWith(brand));
 
 export type TournamentKind =
   | 'LIGA' | 'CUP' | 'QUALIFICATORIO' | 'LAN' | 'MAJOR' | 'PAUSA';
@@ -80,10 +92,31 @@ export interface CalendarWeek {
   cutFor?: NonNullable<Tournament['majorCycle']>;
 }
 
-type Template = Omit<Tournament, 'id' | 'opensAt'> & { secondWeek?: true };
+/** O que é só de uma edição. */
+type Edition = Pick<Tournament, 'name'> & Partial<Pick<Tournament, 'venue' | 'crowdSize' | 'pressure'>>;
+type Template = Omit<Tournament, 'id' | 'opensAt'> & {
+  secondWeek?: true;
+  /** Evento que volta no mesmo ano: o nome que a n-ésima edição mostra, contando de 1. O id continua saindo de `name`, porque mora no save. */
+  edition?: (n: number) => Edition;
+};
 
 /** Sem corte de ranking: qualquer clube da região entra. */
 const OPEN_DOOR = 999;
+
+const pressureOf = (crowdSize: number): ArenaPressure =>
+  (crowdSize >= 14000 ? 'MAXIMA' : crowdSize >= 5000 ? 'ALTA' : crowdSize > 0 ? 'MEDIA' : 'BAIXA');
+
+/** "Cash Cup 7", "CCT Europe Series 3". */
+const numbered = (name: string) => ({ edition: (n: number): Edition => ({ name: `${name} ${n}` }) });
+/** Cada edição com o nome dela, na ordem do ano. */
+const named = (...names: string[]) => ({ edition: (n: number): Edition => ({ name: names[n - 1] }) });
+/** Cada edição na cidade dela. */
+const hosted = (...stops: [name: string, venue: VenueThemeId, crowdSize: number][]) => ({
+  edition: (n: number): Edition => {
+    const [name, venue, crowdSize] = stops[n - 1];
+    return { name, venue, crowdSize, pressure: pressureOf(crowdSize) };
+  },
+});
 
 const event = (
   name: string, tier: ClubTier, kind: TournamentKind, venue: VenueThemeId, prizePoolK: number, crowdSize: number, format?: FormatId,
@@ -95,42 +128,45 @@ const event = (
   minVrsRank: { 1: 1, 2: 8, 3: 16 }[tier],
   vrsWeight: { 1: 1.6, 2: 1.2, 3: 0.8 }[tier],
   lan: crowdSize > 0,
-  pressure: crowdSize >= 14000 ? 'MAXIMA' : crowdSize >= 5000 ? 'ALTA' : crowdSize > 0 ? 'MEDIA' : 'BAIXA',
+  pressure: pressureOf(crowdSize),
   ...extra,
 });
 
 const SA: RegionId[] = ['BR/SA'];
 
 const T3 = {
-  gc: event('GC Série A', 3, 'LIGA', 'bootcamp', 40, 0, 'GSL_8', { regions: SA }),
-  dust2: event('Liga Dust2 Brasil', 3, 'LIGA', 'bootcamp', 35, 0, 'GSL_8', { regions: SA }),
-  cctSa: event('CCT South America', 3, 'LIGA', 'bootcamp', 50, 0, 'GSL_8', { regions: SA }),
-  cctEu: event('CCT Europe', 3, 'LIGA', 'bootcamp', 50, 0, 'GSL_8', { regions: ['EU', 'CIS'] }),
-  cbcs: event('CBCS', 3, 'CUP', 'bootcamp', 60, 0, 'CUP_8', { regions: SA }),
-  fire: event('FiReLEAGUE', 3, 'LAN', 'bootcamp', 70, 1500, 'GSL_8', { regions: SA }),
-  eclSa: event('ESL Challenger League SA', 3, 'LIGA', 'bootcamp', 50, 0, 'GSL_8', { regions: SA }),
-  eclEu: event('ESL Challenger League EU', 3, 'LIGA', 'bootcamp', 60, 0, 'GSL_8', { regions: ['EU', 'CIS'] }),
-  eclNa: event('ESL Challenger League NA', 3, 'LIGA', 'bootcamp', 50, 0, 'GSL_8', { regions: ['NA'] }),
-  eclAp: event('ESL Challenger League AP', 3, 'LIGA', 'bootcamp', 50, 0, 'GSL_8', { regions: ['ASIA'] }),
-  cash: event('Cash Cup', 3, 'CUP', 'bootcamp', 12, 0, 'CUP_8', { vrsWeight: 0.5 }),
-  open: event('Open Qualifier', 3, 'QUALIFICATORIO', 'bootcamp', 8, 0, 'CUP_8', { vrsWeight: 0.7 }),
+  gc: event('GC Série A', 3, 'LIGA', 'bootcamp', 40, 0, 'GSL_8', { regions: SA, ...numbered('GC Série A Etapa') }),
+  dust2: event('Liga Dust2 Brasil', 3, 'LIGA', 'bootcamp', 35, 0, 'GSL_8', { regions: SA, ...numbered('Liga Dust2 Brasil Etapa') }),
+  cctSa: event('CCT South America', 3, 'LIGA', 'bootcamp', 50, 0, 'GSL_8', { regions: SA, ...numbered('CCT South America Series') }),
+  cctEu: event('CCT Europe', 3, 'LIGA', 'bootcamp', 50, 0, 'GSL_8', { regions: ['EU', 'CIS'], ...numbered('CCT Europe Series') }),
+  cbcs: event('CBCS', 3, 'CUP', 'bootcamp', 60, 0, 'CUP_8', { regions: SA, ...named('CBCS Elite League', 'CBCS Masters', 'CBCS Invitational') }),
+  fire: event('FiReLEAGUE', 3, 'LAN', 'buenosAires', 70, 1500, 'GSL_8', { regions: SA, ...named('FiReLEAGUE Latin Power', 'FiReLEAGUE Buenos Aires') }),
+  eclSa: event('ESL Challenger League SA', 3, 'LIGA', 'bootcamp', 50, 0, 'GSL_8', { regions: SA, ...numbered('ESL Challenger League SA Cup') }),
+  eclEu: event('ESL Challenger League EU', 3, 'LIGA', 'bootcamp', 60, 0, 'GSL_8', { regions: ['EU', 'CIS'], ...numbered('ESL Challenger League EU Cup') }),
+  eclNa: event('ESL Challenger League NA', 3, 'LIGA', 'bootcamp', 50, 0, 'GSL_8', { regions: ['NA'], ...numbered('ESL Challenger League NA Cup') }),
+  eclAp: event('ESL Challenger League AP', 3, 'LIGA', 'bootcamp', 50, 0, 'GSL_8', { regions: ['ASIA'], ...numbered('ESL Challenger League AP Cup') }),
+  cash: event('Cash Cup', 3, 'CUP', 'bootcamp', 12, 0, 'CUP_8', { vrsWeight: 0.5, ...numbered('Cash Cup') }),
+  open: event('Open Qualifier', 3, 'QUALIFICATORIO', 'bootcamp', 8, 0, 'CUP_8', { vrsWeight: 0.7, ...numbered('Open Qualifier') }),
 };
 const T2 = {
-  eclMalta: event('ESL Challenger LAN Malta', 2, 'LAN', 'malta', 100, 1800, 'GSL_8'),
-  eclCph: event('ESL Challenger LAN Copenhagen', 2, 'LAN', 'copenhagen', 100, 2500, 'GSL_8'),
-  thunderpick: event('Thunderpick World Championship', 2, 'LIGA', 'bootcamp', 250, 0, 'GSL_16'),
-  elisa: event('Elisa Masters', 2, 'LAN', 'copenhagen', 200, 4000, 'GSL_16'),
-  cctFinals: event('CCT Global Finals', 2, 'LAN', 'bootcamp', 250, 0, 'GSL_16', { lan: true }),
-  closed: event('Closed Qualifier', 2, 'QUALIFICATORIO', 'bootcamp', 30, 0, 'CUP_8'),
+  eclMalta: event('ESL Challenger LAN Malta', 2, 'LAN', 'malta', 100, 1800, 'GSL_8', numbered('ESL Challenger Malta')),
+  eclCph: event('ESL Challenger LAN Copenhagen', 2, 'LAN', 'copenhagen', 100, 2500, 'GSL_8', numbered('ESL Challenger Copenhagen')),
+  thunderpick: event('Thunderpick World Championship', 2, 'LIGA', 'bootcamp', 250, 0, 'GSL_16',
+    named('Thunderpick Series 1', 'Thunderpick Series 2', 'Thunderpick Series 3', 'Thunderpick World Championship')),
+  elisa: event('Elisa Masters', 2, 'LAN', 'copenhagen', 200, 4000, 'GSL_16',
+    named('Elisa Invitational Spring', 'Elisa Invitational Summer', 'Elisa Invitational Fall', 'Elisa Masters')),
+  cctFinals: event('CCT Global Finals', 2, 'LAN', 'gaia', 250, 300, 'GSL_16', numbered('CCT Global Finals')),
+  closed: event('Closed Qualifier', 2, 'QUALIFICATORIO', 'bootcamp', 30, 0, 'CUP_8', numbered('Closed Qualifier')),
 };
 const T1 = {
   katowice: event('IEM Katowice', 1, 'LAN', 'katowice', 1000, 11500, 'MASTERS_24', { maxVrsRank: 24 }),
   cologne: event('IEM Cologne', 1, 'LAN', 'cologne', 1000, 16000, 'MASTERS_24', { maxVrsRank: 24 }),
   rio: event('IEM Rio', 1, 'LAN', 'rio', 1000, 15000, 'MASTERS_16'),
-  blast: event('BLAST Open Copenhagen', 1, 'LAN', 'copenhagen', 425, 12000, 'MASTERS_16'),
-  rivals: event('BLAST Rivals Copenhagen', 1, 'LAN', 'copenhagen', 350, 12000, 'RIVALS_8', { maxVrsRank: 8 }),
-  pgl: event('PGL Masters', 1, 'LAN', 'bootcamp', 1250, 0, 'SWISS_16', { lan: true }),
-  epl: event('ESL Pro League Malta', 1, 'LAN', 'malta', 750, 1200, 'PRO_LEAGUE', { maxVrsRank: 24 }),
+  blast: event('BLAST Open Copenhagen', 1, 'LAN', 'copenhagen', 425, 12000, 'MASTERS_16', named('BLAST Open Spring', 'BLAST Open Fall')),
+  rivals: event('BLAST Rivals Copenhagen', 1, 'LAN', 'copenhagen', 350, 12000, 'RIVALS_8', { maxVrsRank: 8, ...named('BLAST Rivals Spring', 'BLAST Rivals Fall') }),
+  pgl: event('PGL Masters', 1, 'LAN', 'cluj', 1250, 9000, 'SWISS_16',
+    hosted(['PGL Cluj-Napoca', 'cluj', 9000], ['PGL Astana', 'astana', 10000], ['PGL Belgrade', 'belgrade', 12000])),
+  epl: event('ESL Pro League Malta', 1, 'LAN', 'malta', 750, 1200, 'PRO_LEAGUE', { maxVrsRank: 24, ...numbered('ESL Pro League Stage') }),
   ewc: event('Esports World Cup Riyadh', 1, 'LAN', 'riyadh', 1250, 8000, 'WORLD_CUP'),
 };
 const BREAK = event('Player Break', 1, 'PAUSA', 'bootcamp', 0, 0, undefined, { maxVrsRank: OPEN_DOOR, vrsWeight: 0 });
@@ -187,12 +223,21 @@ const WEEKS: [label: string, tournaments: Template[], cutFor?: Cycle][] = [
 const slug = (text: string) => text.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 const eventId = (week: number, name: string) => `w${String(week).padStart(2, '0')}-${slug(name)}`;
+/** O evento de que este campeonato é uma edição: o nome muda a cada uma, e o resto do id é o mesmo em toda temporada e em todo save. */
+export const seriesOf = (id: string) => id.slice('w00-'.length);
+
+/** Edições já abertas no ano, por evento. A segunda semana é da mesma edição. */
+const held = new Map<string, number>();
 
 export const SEASON_CALENDAR: CalendarWeek[] = WEEKS.map(([label, tournaments, cutFor], i) => ({
   week: i + 1,
   label,
   ...(cutFor && { cutFor }),
-  tournaments: tournaments.map(({ secondWeek, ...t }) => ({ ...t, id: eventId(i + 1, t.name), ...(secondWeek && { opensAt: eventId(i, t.name) }) })),
+  tournaments: tournaments.map(({ secondWeek, edition, ...t }) => {
+    const n = (held.get(t.name) ?? 0) + Number(!secondWeek);
+    held.set(t.name, n);
+    return { ...t, ...edition?.(n), id: eventId(i + 1, t.name), ...(secondWeek && { opensAt: eventId(i, t.name) }) };
+  }),
 }));
 
 export const SEASON_WEEKS = SEASON_CALENDAR.length;

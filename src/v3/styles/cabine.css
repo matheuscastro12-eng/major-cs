@@ -757,6 +757,19 @@ header::before {
   object-fit: cover;
   object-position: 50% 15%;
 }
+/* Na carreira, quem não tem recorte entra como credencial: a foto em pé, com borda, da altura dos recortes ao lado.
+   A ficha do clube na escolha, a análise do elenco e o disco do radar já são a moldura: ali a foto enche o quadro. */
+.fm-shell .portrait:has(> .event) {
+  background: none;
+}
+.fm-shell :where(.portrait:is(.sm, .md, .fm-file-head > *, .mkt-hero > *, .deal-them > *, .deal-hero-photo > *):not(.pick-five *, .arr-photo > *, .pl-man > *)) > img.event {
+  width: auto;
+  aspect-ratio: 4 / 5;
+  margin: 0 auto;
+  border-radius: 4px;
+  outline: 1px solid color-mix(in srgb, var(--white) 26%, transparent);
+  outline-offset: -1px;
+}
 .portrait .crest,
 .portrait > b {
   position: absolute;
@@ -2165,26 +2178,6 @@ svg.crest {
 .nextGoal p {
   margin-bottom: 0;
 }
-.athlete {
-  align-self: start;
-}
-.athlete .playerHead {
-  background: linear-gradient(115deg, var(--wash), transparent 65%);
-  gap: 24px;
-  padding: 14px 14px 0 0;
-}
-.athlete .playerHead .row {
-  border-bottom: 1px solid var(--line);
-  padding: 5px;
-  font-size: 14px;
-}
-.athlete .playerHead b {
-  color: var(--orange);
-  font: 600 14px var(--font-ui);
-}
-.athlete .portrait {
-  width: min(42%, 220px);
-}
 .routine .choices {
   grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
 }
@@ -2225,15 +2218,23 @@ svg.crest {
   color: var(--gray);
 }
 .ladder.tall li {
-  padding: 16px;
+  display: grid;
+  grid-template-columns: 38px 1fr auto;
+  align-items: baseline;
+  gap: 4px 14px;
+  padding: 14px 16px;
   counter-increment: step;
-  font: 14px var(--sans);
+  font: 14px/1.4 var(--sans);
 }
 .ladder.tall li::before {
   content: counter(step, decimal-leading-zero);
-  float: left;
-  margin-right: 18px;
-  font: 700 36px var(--display);
+  grid-row: span 2;
+  align-self: center;
+  font: 700 36px/1 var(--display);
+}
+.ladder.tall p {
+  grid-column: 2 / -1;
+  margin: 0;
 }
 .ladder.tall li.now {
   background: var(--wash);
@@ -2360,9 +2361,6 @@ svg.crest {
   }
   .lineup b {
     font-size: 19px;
-  }
-  .athlete .playerHead {
-    gap: 6px;
   }
 }
 
@@ -4196,7 +4194,8 @@ small.fm-note {
   display: grid;
   gap: 2px;
   width: 100%;
-  height: 80px;
+  /* Assunto de duas linhas aumenta a carta: com altura fixa, a primeira e a última linha saíam cortadas. */
+  min-height: 80px;
   align-content: center;
   padding: 8px 14px 8px 16px;
   border: 0;
@@ -6304,6 +6303,12 @@ header .venuePicker span {
   flex-basis: 142px;
   font-size: 13px;
 }
+/* O remetente da coletiva é o campeonato, e o que muda de uma edição para a outra está no fim do nome. */
+@container fm-work (width >= 1120px) {
+  .fm-ov-mail li a > span {
+    flex-basis: 216px;
+  }
+}
 .fm-ov-mail li + li {
   border-top: 1px solid var(--line);
 }
@@ -6510,6 +6515,9 @@ header .venuePicker span {
   border-radius: 4px;
   max-width: none;
 }
+.fm-sale-who > .portrait > .event {
+  margin: 0;
+}
 .fm-sale-who > div > b {
   font: 800 28px/32px var(--display);
 }
@@ -6545,6 +6553,7 @@ header .venuePicker span {
   color: var(--accent);
   flex: none;
 }
+.fm-tournament .fm-page-head h1 { text-wrap: balance; }
 @container fm-work (width >= 960px) {
   .fm-shell :is(.fm-prematch-card, .fm-record-card) .fm-duel {
     min-height: 150px;
@@ -6649,8 +6658,25 @@ header .venuePicker span {
     width: 40px;
     height: 4px;
   }
-  .fm-ov-mail li a > span {
-    flex-basis: 76px;
+  /* O remetente em cima do assunto: ao lado dele, o nome do campeonato não cabe. */
+  .fm-ov-mail li a {
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr) auto 16px;
+    gap: 0 10px;
+    padding-block: 6px;
+  }
+  .fm-ov-mail li a > :is(span, b) {
+    grid-column: 2;
+  }
+  .fm-ov-mail li a > :is(svg, small) {
+    grid-row: 1 / span 2;
+  }
+  .fm-ov-mail li a > svg:last-child {
+    grid-column: 4;
+  }
+  .fm-ov-mail li a > span:first-child,
+  .fm-ov-mail li a > span:first-child + b {
+    grid-column: 1 / -1;
   }
   .fm-shell :is(.fm-ranks h3 a,.fm-textlink,.fm-outline,.fm-lineup-morale,.fm-goto,.fm-back,.fm-reader-foot button) {
     min-width: 44px;
@@ -7159,10 +7185,10 @@ header .venuePicker span {
   width: 34px;
   height: 34px;
 }
+/* A letra encolhe com o nome ("Ninjas in Pyjamas" cabe em 143 px), e só o clube criado passa de uma linha. */
 .fm-club-name {
-  -webkit-line-clamp: 1;
-  font-size: 24px;
-  line-height: 26px;
+  font-size: clamp(18px, 300px / var(--letters), 24px);
+  line-height: 1.08;
 }
 .fm-club dl {
   grid-template-columns: minmax(0, 1fr) auto;
@@ -7335,10 +7361,10 @@ header .venuePicker span {
 .gotv-coach { display: grid; gap: 6px; }
 .gotv-menu > div[data-coach] h3 { padding: 8px 0 0; font: 700 15px/20px var(--font-display); color: var(--text); }
 .gotv-coach h3:first-child { padding-top: 0; }
-.gotv-read { color: var(--gray); font: 500 12px/17px var(--font-ui); }
-.gotv-read b { color: var(--text); font-weight: 600; }
-.gotv-read[data-edge="good"] b { color: #6fd08c; }
-.gotv-read[data-edge="bad"] b { color: #ff9a8d; }
+.gotv-rival, .gotv-read { color: var(--gray); font: 500 12px/17px var(--font-ui); }
+.gotv-rival b, .gotv-read b { color: var(--text); font-weight: 600; }
+.gotv-rival[data-edge="good"] b { color: #6fd08c; }
+.gotv-rival[data-edge="bad"] b { color: #ff9a8d; }
 .gotv-note { color: var(--gray); font: 500 12px/17px var(--font-ui); }
 .gotv-choice, .gotv-calls { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 .gotv-choice[data-three] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -7642,7 +7668,8 @@ header .venuePicker span {
   transition: --map 900ms linear;
 }
 .fm-hero p, .fm-hero figure { margin: 0; }
-.fm-hero-tag { --go: -1; position: absolute; z-index: -3; top: 74px; left: 2.4cqw; color: color-mix(in srgb, var(--map) 70%, #e9f1fb); font: 800 min(calc(92cqw / var(--tag)), 300px)/0.82 var(--display); letter-spacing: 0; transform: translateX(calc(var(--lean) * -8px)); transition: transform 500ms cubic-bezier(0.2, 0.8, 0.2, 1); animation: fm-hero-slide var(--m-move) var(--m-out) backwards; }
+/* A sigla é latina em qualquer idioma: em russo e cazaque ela segue na Barlow, que é a medida dela. */
+.fm-hero-tag { --go: -1; position: absolute; z-index: -3; top: 74px; left: 2.4cqw; color: color-mix(in srgb, var(--map) 70%, #e9f1fb); font: 800 min(calc(92cqw / var(--tag)), 300px)/0.82 "Barlow Condensed", var(--display); letter-spacing: 0; transform: translateX(calc(var(--lean) * -8px)); transition: transform 500ms cubic-bezier(0.2, 0.8, 0.2, 1); animation: fm-hero-slide var(--m-move) var(--m-out) backwards; }
 .fm-hero-tag[data-side="them"] { --go: 1; right: 2.4cqw; left: auto; }
 @keyframes fm-hero-slide { from { opacity: 0; transform: translateX(calc(var(--go) * 5cqw)); } }
 .fm-hero-stage { position: absolute; inset: 92px 23% 84px; z-index: -2; pointer-events: none; transform: translateX(calc(var(--lean) * -4px)); transition: transform 500ms cubic-bezier(0.2, 0.8, 0.2, 1); animation: fm-hero-land var(--m-move) var(--m-out) backwards; }
@@ -7669,14 +7696,14 @@ header .venuePicker span {
 .fm-hero-odds[data-side="them"] { order: 3; justify-items: end; }
 .fm-hero-odds > span { color: var(--text); font: 500 14px/20px var(--sans); }
 .fm-hero-odds strong { color: var(--white); font-weight: 700; }
-.fm-hero-odds > b { color: #c4d0de; font: 800 clamp(56px, 8.4cqw, 104px)/0.86 var(--display); font-variant-numeric: lining-nums tabular-nums; }
+.fm-hero-odds > b { color: #c4d0de; font: 800 clamp(56px, 8.4cqw, 104px)/0.86 var(--display); font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
 .fm-hero-odds[data-lead] > b { color: var(--white); }
 .fm-hero-odds > b span { margin-left: 0.04em; font-size: 0.5em; }
 .fm-hero-map { order: 2; display: grid; justify-items: center; color: var(--text); font: 500 14px/20px var(--sans); text-align: center; }
 .fm-hero-map b { color: var(--white); font: 800 38px/40px var(--display); }
 .fm-shell .fm-hero-map small { margin-top: 6px; color: var(--text); font: 500 12px/16px var(--sans); }
 /* Um traço só, de ponta a ponta: o encontro das cores é a estimativa. */
-.fm-hero-bar { position: absolute; inset: auto 0 0; height: 6px; background: #c4d0de66; }
+.fm-hero-bar { position: absolute; inset: auto 0 0; height: 6px; background: linear-gradient(90deg, #83bbff80 var(--then, 0%), #c4d0de66 0); }
 .fm-hero-bar::before { content: ""; position: absolute; inset: 0; background: var(--accent); transform: scaleX(var(--at)); transform-origin: 0 50%; animation: fm-hero-bar var(--m-count) var(--m-out) var(--m-press) backwards; }
 @keyframes fm-hero-bar { from { transform: scaleX(0.5); } }
 @container fm-work (width < 720px) {
@@ -7687,6 +7714,10 @@ header .venuePicker span {
   .fm-hero-star[data-side="them"] { right: -3cqw; }
   .fm-hero header > div { inset-inline: 70px; }
   .fm-hero header > div b { font-size: 20px; line-height: 22px; }
+  /* O nome do campeonato leva a linha inteira, e os escudos ficam ao lado da arena: nem o mais comprido passa por cima deles. */
+  .fm-prematch:not([data-upset]) .fm-hero header { padding-top: 42px; }
+  .fm-prematch:not([data-upset]) .fm-hero header > div { inset: 14px 14px auto; }
+  .fm-prematch:not([data-upset]) .fm-hero header small { margin-inline: 56px; }
   .fm-shell .fm-hero-club small { display: none; }
   .fm-hero-foot { inset-inline: 14px; gap: 8px; }
   .fm-hero-odds > b { font-size: 52px; }
@@ -7773,6 +7804,7 @@ header .venuePicker span {
 .finale-star dl { display: flex; flex-wrap: wrap; gap: 4px 28px; margin-top: 10px; }
 .finale-star dt { color: var(--gray); font: 600 13px/18px var(--font-ui); }
 .finale-star dd { font: 800 30px/32px var(--font-display); font-variant-numeric: lining-nums tabular-nums; }
+.finale-star figcaption > p { margin-top: 10px; color: var(--text); font: 600 15px/20px var(--font-ui); }
 .finale-body { display: flex; flex-direction: column; gap: clamp(12px, 2.2dvh, 22px); min-height: 0; padding: 12px 0; overflow: hidden auto; scrollbar-width: thin; }
 .finale-body h2 { min-height: 0; border: 0; font: 800 clamp(34px, 4.2vw, 60px)/1 var(--font-display); text-transform: none; }
 .finale-tabs { display: flex; gap: 20px; border-bottom: 1px solid #ffffff2e; }
@@ -8560,16 +8592,17 @@ a:is(.cup-pair, .cup-card):hover { background: var(--raised); }
 .fm-shell .cup-groups h3 { margin: 0 0 6px; font: 700 22px/26px var(--display); }
 .cup-bracket { position: relative; }
 .cup-bracket > svg { position: absolute; inset: 0; pointer-events: none; }
-.cup-bracket path { fill: none; stroke: var(--control-edge); stroke-width: 1; }
-.cup-bracket path[data-open] { stroke-dasharray: 3 4; }
-.cup-bracket path[data-on] { stroke: var(--accent); stroke-width: 2; }
+/* Só as linhas da chave: o escudo desenhado dentro do cartão também é feito de path. */
+.cup-bracket > svg path { fill: none; stroke: var(--control-edge); stroke-width: 1; }
+.cup-bracket > svg path[data-open] { stroke-dasharray: 3 4; }
+.cup-bracket > svg path[data-on] { stroke: var(--accent); stroke-width: 2; }
 .cup-head { position: absolute; overflow: hidden; font: 700 17px/22px var(--display); text-overflow: ellipsis; white-space: nowrap; }
 .cup-head small { color: var(--muted); font: 500 11px/14px var(--sans); }
 .cup-card { display: grid; grid-template-rows: 1fr 1fr; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--text); }
 .cup-bracket .cup-card { position: absolute; }
 .cup-card > span { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 0 10px; }
 .cup-card > span + span { border-top: 1px solid var(--line); }
-.cup-card i { width: 20px; height: 20px; border: 1px dashed var(--control-edge); border-radius: 3px; }
+.cup-card i { width: 20px; height: 20px; border: 1px dashed var(--control-edge); border-radius: 3px; background: none; }
 .cup-card b { overflow: hidden; font: 500 14px/20px var(--sans); text-overflow: ellipsis; white-space: nowrap; }
 .cup-card em { font: 700 18px/20px var(--display); }
 .cup-card[data-mine] { border-color: var(--accent); }

@@ -19,9 +19,16 @@ export interface MatchLoad {
   attempt: number;
   /** A entrada dos times está na frente, e a carga segue por trás dela. */
   covered: boolean;
+  /** A pessoa cansou de esperar pelo 3D: esta partida abre pelo minimapa. */
+  flat: boolean;
 }
 
-const START: MatchLoad = { id: '', parts: { map: 0, teams: 0, light: 0, round: 0 }, bytes: 0, failed: false, attempt: 0, covered: false };
+/** Onde a etapa da luz muda de assunto. Quem anda com ela é `lit`, em matchScene.ts. */
+const LIGHT_MARKS = [['scene', 0.35], ['shaders', 0.9]] as const;
+/** Em quantos ms, desde Jogar ou Tentar de novo, a carga passou de cada ponto. */
+export type LoadTimes = Partial<Record<LoadStep | (typeof LIGHT_MARKS)[number][0] | 'photos' | 'flat', number>>;
+
+const START: MatchLoad = { id: '', parts: { map: 0, teams: 0, light: 0, round: 0 }, bytes: 0, failed: false, attempt: 0, covered: false, flat: false };
 /** Arquivos que contam no peso, e quanto os de um mapa somam em média. */
 const COUNTED = /\/(maps3d|models|textures)\//;
 const OF_MAP = /\/maps3d\//;
@@ -29,7 +36,11 @@ const MAP_BYTES = 11e6;
 
 let load = START;
 let mapBytes = 0;
+let began = 0;
+let times: LoadTimes = {};
 let watch: PerformanceObserver | null = null;
+let scene = new AbortController();
+let stirredUntil = 0;
 const listeners = new Set<() => void>();
 const publish = (change: Partial<MatchLoad>): void => {
   load = { ...load, ...change };
@@ -42,9 +53,16 @@ export const onMatchLoad = (tell: () => void): (() => void) => {
   return () => void listeners.delete(tell);
 };
 
+function startClock(): void {
+  began = performance.now();
+  times = {};
+}
+const clock = (mark: keyof LoadTimes): void => { times[mark] ??= performance.now() - began; };
+
 /** A pessoa pediu para abrir esta partida. */
 export function beginLoad(id: string): void {
   endLoad();
+  startClock();
   publish({ id });
   if (typeof PerformanceObserver === 'undefined') return;
   // O navegador conta o que baixou, sem que cada carregador precise saber desta tela.
@@ -66,8 +84,15 @@ export function endLoad(): void {
 export function loadStep(step: LoadStep, part = 1): void {
   const to = Math.min(1, part);
   if (!load.id || !(to > load.parts[step])) return;
+  if (step === 'light') for (const [mark, at] of LIGHT_MARKS) if (to >= at) clock(mark);
+  if (to === 1) clock(step);
   publish({ parts: { ...load.parts, [step]: to } });
   if (isReady(load)) watch?.disconnect();
+}
+
+/** Tudo que a cena baixa chegou. É no meio da montagem dos materiais, e a barra não muda por isso. */
+export function photosArrived(): void {
+  if (load.id) clock('photos');
 }
 
 /** Chegaram mais `bytes`. Worker que baixa por conta própria avisa por aqui: o navegador não conta os dele nesta página. */
@@ -86,16 +111,36 @@ export function loadFailed(): void {
 }
 export function retryLoad(): void {
   mapBytes = 0;
-  publish({ ...START, id: load.id, attempt: load.attempt + 1 });
+  startClock();
+  publish({ ...START, id: load.id, attempt: load.attempt + 1, flat: load.flat });
+}
+/** Sinal de quem baixa o que só a cena 3D usa. Pegue um a cada pedido: quando a pessoa escolhe o minimapa, ele corta o que está no caminho. */
+export const sceneSignal = (): AbortSignal => scene.signal;
+/** A mesma partida, pelo minimapa. O que já chegou continua valendo, e a rede fica para o que falta dele. */
+export function goFlat(): void {
+  if (!load.id || load.flat) return;
+  clock('flat');
+  scene.abort();
+  scene = new AbortController();
+  publish({ flat: true, failed: false });
 }
 /** A entrada dos times cobre a tela de carregamento, ou devolve a vez a ela. */
 export function coverLoad(covered: boolean): void {
   if (load.id && load.covered !== covered) publish({ covered });
 }
 
+/** A entrada dos times se mexe pelos próximos `ms`. */
+export const stir = (ms: number): void => { stirredUntil = performance.now() + ms; };
+/** A entrada dos times está no meio de um movimento: quem prende a placa de vídeo espera ele acabar. */
+export const isStirring = (): boolean => load.covered && performance.now() < stirredUntil;
+
 /** A cena está pronta: falta só o round andar. */
 export const isStaged = ({ parts }: MatchLoad): boolean => parts.map === 1 && parts.teams === 1 && parts.light === 1;
 export const isReady = (state: MatchLoad): boolean => isStaged(state) && state.parts.round === 1;
+/** A tela de carregamento está parada na frente: ninguém vê a partida nem a entrada dos times. */
+export const isWaiting = (): boolean => !!load.id && !load.covered && !isReady(load);
+/** Os tempos da última carga. Ficam depois de sair da partida: vão no relato de quem achou um problema, e só nele. */
+export const lastLoad = (): Readonly<LoadTimes> => times;
 export const loadedPart = ({ parts }: MatchLoad): number => LOAD_STEPS.reduce((sum, step) => sum + parts[step] * LOAD_SHARE[step], 0);
 /** A primeira etapa que ainda não acabou. */
 export const currentStep = ({ parts }: MatchLoad): LoadStep => LOAD_STEPS.find((step) => parts[step] < 1) ?? 'round';

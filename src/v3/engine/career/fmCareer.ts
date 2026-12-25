@@ -57,7 +57,7 @@ import { openWorldRumors } from './depth/transfers.ts';
 import { deskLock } from './depth/window.ts';
 import { rebaseDiary, stepDay } from './day.ts';
 import { fileGrowth, growPlayer, PLAYING } from './growth.ts';
-import { matchPace, rivalHabits } from './prepCards.ts';
+import { matchPace, rivalHabits, rivalStyle } from './prepCards.ts';
 import { creditCalls, delegatedReceipts, fileReceipts, liveReceipts } from './receipts.ts';
 import { expireWorkPlan, reviewMatch, tallyMap } from './review.ts';
 import type { DayStep } from './day.ts';
@@ -74,6 +74,7 @@ import type {
   CreateFmCareerOptions, FmBestOf, FmCareerState, FmGrowth, FmMapResult, FmMatchRecord, FmSeries, FmUpsetRecord, HiddenMoment, MajorStickerReport,
 } from './types.ts';
 import { closeUpsetPlan, drawPlan, dropUpsetPath, expectedVeto, homeRoute, livePlan, markedStats, matchPrep, planCard, seriesPlan, takeUpsetPath, upsetPlanFor } from './upset.ts';
+import { weekPlayed } from './weekWorth.ts';
 
 export type * from './types.ts';
 export { HALF_ROUNDS, OVERTIME_HALF, REGULATION_ROUNDS, quickRounds, quickSides } from './quickMatch.ts';
@@ -92,7 +93,7 @@ export {
 } from './market.ts';
 export { absWeek, brokenPromises, computeFmTeamRating, getUserClub, MAX_ROSTER, staffLevel, toClubInfo } from './shared.ts';
 export {
-  ADVANCE, askAdvance, boardAdvance, buildFinanceReport, computeOrgPressure, DEBT_MONTH, fanRevenueK, getBoardReport, getDismissalRisk, isMarketFrozen, RISK_LABEL,
+  ADVANCE, askAdvance, boardAdvance, buildFinanceReport, computeOrgPressure, DEBT_MONTH, fanRevenueK, getBoardReport, getDismissalRisk, isMarketFrozen, RISK_LABEL, ULTIMATUM_COST,
 } from './board.ts';
 export type { BoardAdvance, BoardReport, FinanceReport } from './board.ts';
 export { campaignOf, CLUB_PRIZE_SHARE, clubPrizeK, cutLine, entryBar, isTitle, likelyEvent, nextDoor, seasonMajors, seasonTitles, weekCampaigns, weekMoney } from './balance.ts';
@@ -486,8 +487,7 @@ function applyUserResult(state: FmCareerState, tournament: Tournament, opponent:
     next = pushNews(next, {
       category: 'Circuito',
       title: `${won ? 'Vitória' : 'Derrota'} por ${scoreUser}–${scoreOpponent} contra ${opponent.name}`,
-      body: bestOf > 1 ? `${tournament.name}. ${vrsDelta >= 0 ? '+' : ''}${vrsDelta} pontos de VRS, agora em #${getUserClub(next).vrsRank}.`
-        : `${tournament.name}, ${mapDisplayName(record.mapId)}. ${vrsDelta >= 0 ? '+' : ''}${vrsDelta} pontos de VRS, agora em #${getUserClub(next).vrsRank}.`,
+      body: `${tournament.name}${bestOf > 1 ? '' : `, ${mapDisplayName(record.mapId)}`}. ${vrsDelta < 0 ? '−' : '+'}${Math.abs(vrsDelta)} pontos de VRS, agora em #${getUserClub(next).vrsRank}.`,
     });
   }
   if (title && !isMajor) {
@@ -604,7 +604,7 @@ export function startFmCareerMatch(input: FmCareerState, mapId?: MapId): FmCaree
     rivalHabits: rivalHabits(state, opponent, map),
     rivalLean: rivalLean(state, opponent, map),
     board: resolveTeamBoard(state, map, opponent),
-    coach: createCoach(opponent.id, coachPlans(state, opponent.id, map), startersOf(opponent).map((p) => ({ nick: p.nick, role: p.role, skill: p.overall, age: p.age }))),
+    coach: createCoach(opponent.id, coachPlans(state, opponent.id, map), rivalStyle(opponent)),
   });
   return { ...reachMatchDay(state), selectedMapId: map, liveMatch };
 }
@@ -705,6 +705,12 @@ export function estimateFmWinProbability(state: FmCareerState, mapId?: MapId, fu
 export function estimateFmSeriesProbability(state: FmCareerState, full = false): number | null {
   const opponent = getNextFmOpponent(state);
   return opponent && seriesChance(state, opponent, openSeries(state) ?? { bestOf: 1, user: 0, opponent: 0 }, full);
+}
+
+/** A mesma chance no sábado, com o treino que está marcado. null quando não falta dia nenhum: a de hoje já é a do jogo. */
+export function saturdayChance(state: FmCareerState): number | null {
+  const then = weekPlayed(state);
+  return then === state ? null : estimateFmSeriesProbability(then);
 }
 
 /** Um mapa sem 3D, comandado pelo assistente. */

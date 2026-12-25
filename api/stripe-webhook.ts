@@ -1,7 +1,7 @@
 import { neon } from '@neondatabase/serverless';
 import type Stripe from 'stripe';
 import { expectedOrder, logSettleAttention, settleOrder, stripePaidCents } from '../server/order-settle.js';
-import { productOfTier, recordPurchase } from '../server/purchase-event.js';
+import { checkoutKey, productOfTier, recordPurchase } from '../server/purchase-event.js';
 import {
   accessOverridesDdl,
   accountReference,
@@ -10,6 +10,7 @@ import {
   checkoutHasExpectedPrice,
   checkoutIsPaid,
   cleanEnv,
+  erasedSalesDdl,
   normalizeEmail,
   retrieveCheckout,
   stripeClient,
@@ -93,7 +94,12 @@ async function fetchHandler(request: Request): Promise<Response> {
     sql`CREATE TABLE IF NOT EXISTS rtm_payment_sessions (session_id TEXT PRIMARY KEY, email TEXT NOT NULL, stripe_event_id TEXT, created_at TIMESTAMPTZ DEFAULT now())`,
     sql`CREATE TABLE IF NOT EXISTS rtm_pending_signups (email TEXT PRIMARY KEY, nick TEXT, pass_hash TEXT NOT NULL, created_at TIMESTAMPTZ DEFAULT now())`,
     accessOverridesDdl(sql), // assignFounderNumbers consulta
+    erasedSalesDdl(sql),
   ]);
+
+  // a pessoa excluiu a conta, e a venda já está guardada sem ela: o Stripe repetir o aviso não traz o e-mail de volta
+  const erased = await sql`SELECT 1 FROM rtm_erased_sales WHERE ck = ${checkoutKey(session.id)}`;
+  if (erased.length) return Response.json({ received: true, processed: false });
 
   let email = '';
   if (session.client_reference_id) {

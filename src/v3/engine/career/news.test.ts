@@ -1,7 +1,7 @@
 // O que o técnico decide e o que os campeonatos entregam sai no portal: com o fato certo, a frase dele citada e tradução em todo idioma.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { storyText } from '../../components/portal/tale.ts';
-import { getActiveTournamentForWeek } from '../../data/tournaments.ts';
+import { getActiveTournamentForWeek, getCalendarWeek } from '../../data/tournaments.ts';
 import { getLocale, setLocale } from '../../i18n';
 import type { Locale } from '../../i18n';
 import type { HltvArticle } from '../hltv/hltvEngine.ts';
@@ -11,7 +11,7 @@ import { advance, atDesk, career, patch, playSeries, quiet, rich, setPlayers, st
 import * as F from './fmCareer.ts';
 import type { FmCareerState, FmMatchRecord } from './fmCareer.ts';
 import { championOf } from './formats.ts';
-import { tellRun, tellSigning } from './news.ts';
+import { reigningOf, tellRun, tellSigning } from './news.ts';
 
 const spoken = getLocale();
 beforeAll(() => setLocale('pt-BR'));
@@ -101,7 +101,7 @@ describe('vestiário e cargo', () => {
     const low = { ...s, board: { ...s.board, confidence: 10 } };
     const told = advanceBoardWeek(low);
     const { ultimatum } = told.boardroom;
-    const weeks = ultimatum!.deadlineAbsWeek - ultimatum!.startedAbsWeek;
+    const weeks = F.getBoardReport(told).ultimatum!.weeksLeft;
     expect(only(low, told)).toMatchObject({
       weight: 3, day: 0, headline: `Diretoria de ${name} dá ${weeks} semanas ao técnico`, lead: `O conselho quer ${ultimatum!.winsNeeded} vitórias até a semana ${ultimatum!.deadlineAbsWeek}.`, fact: { kind: 'SEQUENCIA' },
     });
@@ -110,25 +110,34 @@ describe('vestiário e cargo', () => {
     const played = playSeries(quiet(career()), true);
     const tournament = getActiveTournamentForWeek(played)!;
     const almost = { ...told, boardroom: { ...told.boardroom, ultimatum: { ...ultimatum!, wins: ultimatum!.winsNeeded - 1 } } };
-    expect(only(almost, recordBoardMatch(almost, { ...played.matchHistory[0], result: 'V' }, tournament, 1)).headline).toBe(`Técnico de ${name} cumpre o prazo e segue no cargo`);
+    expect(only(almost, recordBoardMatch(almost, { ...played.matchHistory[0], result: 'V' }, tournament, 1)).headline).toBe(`Técnico de ${name} cumpre o prazo do conselho`);
   });
 
   it('a sequência sai na semana em que passa da marca, com o último resultado diferente', () => {
     const [sample] = playSeries(quiet(career()), true).matchHistory;
     /** Semanas da mais nova à mais antiga, uma letra por jogo. */
-    const after = (...weeks: string[]) => {
+    const playedOut = (weeks: string[]) => {
       const matchHistory = weeks.flatMap((games, i) => [...games].map((result, j): FmMatchRecord => ({ ...sample, id: `m${i}-${j}`, season: 1, week: 9 - i, result: result as 'V' | 'D', opponentName: `Rival ${i}` })));
       const told = { ...s, week: 9, matchHistory };
-      return news(told, tellRun(told)).map((a) => [a.headline, a.lead, a.weight]);
+      return news(told, tellRun(told));
     };
+    const after = (...weeks: string[]) => playedOut(weeks).map((a) => [a.tale!.code, a.tale!.w.run, a.tale!.w.week, a.tale!.w.last, a.weight]);
+    expect(after('D', 'DD', 'V')).toEqual([['SEQ_D', 3, 7, 'Rival 2', 2]]);
+    expect(after('DDD', 'DD', 'V')).toEqual([['SEQ_D', 5, 7, 'Rival 2', 3]]);
+    expect(after('VVV', 'VV', 'VD')).toEqual([['SEQ_V', 6, 7, 'Rival 2', 2]]);
+    // Cada marca tem o seu título, com a semana ou o rival de onde a sequência vem, e a linha de apoio conta o resto.
     const { name } = F.getUserClub(s);
-    expect(after('D', 'DD', 'V')).toEqual([[`${name} chega a 3 derrotas seguidas`, 'A última vitória foi na semana 7, contra Rival 2.', 2]]);
-    expect(after('DDD', 'DD', 'V')).toEqual([[`${name} chega a 5 derrotas seguidas`, 'A última vitória foi na semana 7, contra Rival 2.', 3]]);
-    expect(after('VVV', 'VV', 'VD')).toEqual([[`${name} chega a 6 vitórias seguidas`, 'A última derrota foi na semana 7, para Rival 2.', 2]]);
+    const written = (...weeks: string[]) => { const { headline, lead } = storyText(playedOut(weeks)[0]); return `${headline} | ${lead}`; };
+    expect(written('D', 'DD', 'V')).toBe(`Desde a semana 7, ${name} só perde: 3 seguidas | Rival 2 foi o último time que ${name} venceu.`);
+    expect(written('DDD', 'DD', 'V')).toBe(`${name} soma 5 derrotas desde a vitória sobre Rival 2 | Isso foi na semana 7. A derrota mais recente veio contra Rival 0.`);
+    // Começou nesta semana mesmo: "desde a semana 9" na semana 9 não diz nada.
+    expect(written('DDDV')).toBe(`${name} perde para Rival 0: 3 derrotas seguidas | A última vitória foi na semana 9, contra Rival 0.`);
     // Já era assunto na semana passada, ou ainda não é.
     expect([after('D', 'DDD', 'V'), after('DD', 'V'), after('VVVV', 'D')]).toEqual([[], [], []]);
-    // Sem jogo do outro lado nesta temporada, vale onde o clube está.
-    expect(after('D', 'DD')[0][1]).toMatch(/^#\d+ no VRS, com [\d.]+ pontos\.$/);
+    // Sem jogo do outro lado nesta temporada, a notícia é essa, e embaixo vai onde o clube está.
+    const [none] = playedOut(['D', 'DD']);
+    expect([none.tale!.code, none.tale!.w.run]).toEqual(['SEM_VENCER', 3]);
+    expect(storyText(none).lead).toMatch(/^O clube é #\d+ no VRS, com [\d.]+ pontos\.$/);
   });
 });
 
@@ -149,10 +158,30 @@ describe('a coletiva e o placar', () => {
       const [match] = news(provoked, played).filter((a) => a.fact?.kind === 'PLACAR');
       expect(match.paragraphs).toContain(`O placar ${verb} ao técnico, que tinha dito: “${label}”`);
     }
+    // Da segunda vez em diante a notícia é a insistência, contada por temporada, e a frase vai para dentro do texto.
+    const ask = (from: FmCareerState, id: string) => patch(from, { press: [{ ...F.getDepth(from).press[0], id, season: from.season, answeredTone: null }] });
+    const second = ask(provoked, 'c2');
+    const insisted = F.answerPressConference(second, 'c2', 'TRASH_TALK');
+    const repeated = only(second, insisted);
+    expect(repeated.tale).toMatchObject({ code: 'PROVOCA_BIS', w: { club: name, rival: rival.name, times: 2, nth: 2 } });
+    expect(storyText(repeated)).toMatchObject({ lead: `“${label}”, disse o técnico. A torcida foi à loucura. ${rival.name} colou a frase na parede.`, paragraphs: [question] });
+    const nextYear = ask({ ...insisted, season: insisted.season + 1 }, 'c3');
+    expect(only(nextYear, F.answerPressConference(nextYear, 'c3', 'TRASH_TALK')).headline).toContain(`técnico de ${name} provoca ${rival.name}`);
   });
 });
 
 describe('campeonatos', () => {
+  it('quem levou uma etapa chega à seguinte defendendo a taça, com o nome de hoje ou com o que o save antigo guardou', () => {
+    const [one, two, three] = [5, 7, 11].map((week) => getCalendarWeek(week).tournaments[0]);
+    const won = (event: typeof one, week: number, name = event.name) => ({ id: `t1-${event.id}`, season: 1, week, tournamentId: event.id, name, championId: 'vitality', runnerUpId: 'furia' });
+    const holds = (honours: FmCareerState['honours']) => reigningOf({ ...career(), honours });
+    expect(two.name).not.toBe(one.name);
+    expect(holds([won(one, 5, 'ESL Pro League Malta')])(two.id)).toEqual({ championId: 'vitality', runnerUpId: 'furia', times: 1 });
+    expect(holds([won(two, 7), won(one, 5)])(three.id)).toMatchObject({ championId: 'vitality', times: 2 });
+    // A taça é daquele evento, não de qualquer um.
+    expect(holds([won(one, 5)])(getCalendarWeek(6).tournaments[0].id)).toBeNull();
+  });
+
   it('o campeão de cada evento grande sai na edição seguinte, e o que continua diz quem segue vivo', () => {
     let s = quiet(career('legacy'));
     const champions: string[] = [];
@@ -166,7 +195,13 @@ describe('campeonatos', () => {
         champions.push(won);
         expect(editions.some((c) => championOf(c) === won && c.nodes.some((n) => n.round === 'F' && n.winnerId === won && n.slots.includes(a.clubIds[1])))).toBe(true);
         expect(won).not.toBe(s.userClubId);
-        expect(a.headline).toContain(club(s, won).name);
+        expect(titleOf(a)).toContain(club(s, won).name);
+        // A taça, os títulos e a campanha que a notícia conta são os do histórico.
+        const { w, code } = a.tale!;
+        const mine = (next.honours ?? []).filter((h) => h.season === s.season && h.championId === won);
+        const again = mine.filter((h) => h.name === w.event).length;
+        expect([w.titles ?? 1, code, w.times ?? 1]).toEqual([mine.length, again > 1 ? 'CAMPEAO_BIS' : 'CAMPEAO', again]);
+        expect(Number(w.won) + Number(w.lost)).toBe(w.games);
       }
       for (const a of fresh.filter((x) => / chega à decisão com \d+ times$/.test(x.headline ?? ''))) {
         running++;

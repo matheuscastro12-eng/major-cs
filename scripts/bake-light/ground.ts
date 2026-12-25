@@ -174,6 +174,8 @@ const NICHE = 1;
 const PIECE = 1.5;
 /** A céu aberto a parede vira mureta: esconde o vão do chão e deixa ver a cidade por cima. */
 const PARAPET = 1.1;
+/** Teto mais alto que isto não fecha a sala: o forro do vão ficaria no meio da altura dela. */
+const CEILING = 5;
 /** Alturas em que se tenta passar de uma casa para a outra: por cima de mureta e por janela. */
 const HEIGHTS = [0.35, 1, 1.7, 2.4];
 const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
@@ -182,7 +184,8 @@ const AROUND = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1,
 /**
  * Sai de cada beirada de chão andável e avança sobre o vazio coberto: onde nada se desenha embaixo, o olho veria o céu pelo
  * piso. Buraco no meio da sala ganha piso inteiro; vão que dá no nada vira um nicho com parede no fundo. O nível mais baixo
- * manda, então sacada sobre vão não vira laje.
+ * manda, então sacada sobre vão não vira laje. Forro só entra no vão que sai de um chão com teto perto: no meio e na escada do túnel
+ * da Dust2, a céu aberto e mais baixos que o pátio em volta, ele ficava solto no ar.
  */
 export function closeVoids({ walk, metre: m, ray }: Pick<GroundInput, 'walk' | 'metre' | 'ray'>, { grid, yard }: Levels, side: number): { slabs: Slab[]; panels: Panel[] } {
   const cover = coverOf(grid);
@@ -216,10 +219,19 @@ export function closeVoids({ walk, metre: m, ray }: Pick<GroundInput, 'walk' | '
   const filled = new Map<number, number[]>();
   const slabs: Slab[] = [];
   const panels: Panel[] = [];
-  type Step = { i: number; k: number; y: number; step: number };
+  type Step = { i: number; k: number; y: number; step: number; /** O chão de onde a busca saiu tem teto perto. */ indoor: boolean };
   const layers: { cells: Step[]; isVoid: (i: number, k: number, y: number) => boolean }[] = [];
   const starts: Step[] = [];
-  for (const [at, heights] of floor) for (const y of heights) starts.push({ i: iOf(at), k: kOf(at), y, step: 0 });
+  /** Altura do que há por cima deste ponto, ou null se dali se vê o céu. */
+  const over = (i: number, k: number, y: number): number | null => {
+    const [x, z] = [i * side, k * side];
+    const t = ray.hit({ x, y: y + 0.3 * m, z }, { x, y: y + 30 * m, z });
+    return t === null ? null : y + (0.3 + 29.7 * t) * m;
+  };
+  for (const [at, heights] of floor) for (const y of heights) {
+    const [i, k] = [iOf(at), kOf(at)];
+    starts.push({ i, k, y, step: 0, indoor: (over(i, k, y) ?? Infinity) < y + CEILING * m });
+  }
   starts.sort((a, b) => a.y - b.y);
   const limit = Math.round((REACH * m) / side);
   const niche = Math.round((NICHE * m) / side);
@@ -260,7 +272,7 @@ export function closeVoids({ walk, metre: m, ray }: Pick<GroundInput, 'walk' | '
           if (found.has(at) || solid.has(at) || floor.get(at)?.some((v) => v < s.y + 0.5 * m)) continue;
           const h = below(i, k, s.y);
           if (h === false || (h !== null && h < s.y - 0.5 * m) || !pass(s.i, s.k, i, k, s.y)) continue;
-          const c = { i, k, y: h ?? s.y, step: h === null ? s.step + 1 : 0 };
+          const c = { i, k, y: h ?? s.y, step: h === null ? s.step + 1 : 0, indoor: s.indoor };
           if (h === null) found.set(at, c); else solid.add(at);
           next.push(c);
         }
@@ -332,14 +344,13 @@ export function closeVoids({ walk, metre: m, ray }: Pick<GroundInput, 'walk' | '
     const tiles = new Map<number, number>(cells.map((c) => [key(c.i, c.k), c.y]));
     const roofs = new Map<number, number>();
     const edges: Edge[] = [];
-    for (const { i, k, y } of cells) {
+    for (const { i, k, y, indoor } of cells) {
       const [x, z] = [i * side, k * side];
-      const up = ray.hit({ x, y: y + 0.3 * m, z }, { x, y: y + 30 * m, z });
-      const roof = up === null ? null : y + (0.3 + 29.7 * up) * m;
+      const roof = over(i, k, y);
       const top = outside(x, z);
       const buried = y < top - BURIED * m;
       const lid = Math.min(top - 0.1 * m, y + 3.4 * m);
-      if (roof === null && buried) roofs.set(key(i, k), lid);
+      if (roof === null && buried && indoor) roofs.set(key(i, k), lid);
       for (const [a, b] of SIDES) {
         const [p, q] = [i + a, k + b];
         const near = key(p, q);

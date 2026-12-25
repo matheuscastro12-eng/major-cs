@@ -31,14 +31,16 @@
 .fm-shell .pl-maps li[data-out] :is(b, strong) { color: var(--gray); }
 .pl-maps li[data-out] :is(svg, .m-fill) { opacity: 0.5; }
 .fm-shell .pl-veto { position: absolute; inset: 5px 7px auto auto; min-height: 28px; margin: 0; padding: 3px 10px; background: var(--panel); font: 600 13px/18px var(--sans); }
-/* O dedo pega 44 px sem o botão crescer em cima do nome do mapa. */
-.fm-shell button.pl-veto::after { content: ""; position: absolute; inset: -8px; }
+/* O dedo pega 44 px. A sobra vai só para cima e para a quina: no meio do cartão o toque abre o mapa, e nunca bane. */
+@media (pointer: coarse) {
+  .fm-shell button.pl-veto::after { content: ""; position: absolute; inset: -18px -8px 0 0; }
+}
 .fm-shell small.pl-veto { min-height: 0; padding: 3px 4px; background: none; color: var(--gray); }
 .fm-shell small.pl-veto[data-step="PICK"] { color: var(--positive); }
 .fm-shell small.pl-veto[data-step="NEXT"] { color: var(--accent); }
 
 /* ─── A jogada ───────────────────────────────────────────────────────────── */
-.pl-stage { display: grid; grid-template-columns: minmax(0, 372px) minmax(0, 1fr) minmax(0, 432px); gap: 20px; min-height: 0; }
+.pl-stage { display: grid; grid-template-columns: minmax(0, 372px) minmax(0, 1fr) minmax(0, 480px); gap: 20px; min-height: 0; }
 .pl-list { display: grid; align-content: start; gap: 4px; min-width: 0; }
 .pl-list-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; }
 .fm-shell .pl-list-head button { min-height: 36px; margin: 0; }
@@ -66,7 +68,8 @@
 
 /* O que vale para o lado inteiro. */
 .pl-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 8px !important; }
-.fm-shell .pl-choice { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; gap: 0 8px; width: 100%; min-width: 0; min-height: 50px; margin: 0; padding: 4px 10px; border: 1px solid var(--line); background: none; color: var(--white); text-align: start; }
+.pl-choices > li { display: grid; }
+.fm-shell .pl-choice { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; gap: 0 8px; width: 100%; min-width: 0; min-height: 50px; margin: 0; padding: 5px 10px; border: 1px solid var(--line); background: none; color: var(--white); text-align: start; }
 .fm-shell .pl-choice:hover { border-color: var(--control-edge); }
 .fm-shell .pl-choice small { color: var(--gray); font: 500 13px/18px var(--sans); }
 .pl-choice > span { grid-area: 2 / 1 / auto / -1; font: 600 14px/19px var(--sans); }
@@ -124,27 +127,29 @@
 .fm-shell .pl-detail p { margin: 0; color: var(--gray); font: 500 14px/20px var(--sans); }
 .pl-title { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 4px 16px; }
 .fm-shell .pl-title h2 { display: block; margin: 0 0 2px; font: 800 26px/28px var(--display); text-wrap: balance; }
-.pl-worth { display: grid; justify-items: end; max-width: 144px; text-align: end; text-wrap: balance; }
+.pl-worth { display: grid; justify-items: end; max-width: 208px; text-align: end; text-wrap: balance; }
 .fm-shell .pl-worth strong { display: block; font: 800 42px/40px var(--display); font-variant-numeric: lining-nums tabular-nums; }
 .pl-why { display: grid; gap: 2px; color: var(--text); font: 500 14px/20px var(--sans); }
 .pl-why li { display: grid; grid-template-columns: 44px minmax(0, 1fr); }
 .pl-why b { font: 700 16px/20px var(--display); font-variant-numeric: lining-nums tabular-nums; }
-.pl-men li { display: grid; grid-template-columns: 16px 32px minmax(0, 1fr) auto; align-items: center; gap: 0 10px; min-height: 41px; border-bottom: 1px solid var(--line); }
+.pl-men li { position: relative; display: grid; grid-template-columns: 16px 32px minmax(0, 1fr) auto; align-items: center; gap: 0 10px; min-height: 37px; border-bottom: 1px solid var(--line); }
 .pl-men li:last-child { border-bottom: 0; }
 .pl-men li > b { color: var(--gray); font: 700 16px/18px var(--display); text-align: center; }
 .pl-men .portrait { width: 32px; height: 32px; }
 .pl-men div { min-width: 0; }
 .pl-men a { color: var(--white); font: 600 14px/18px var(--sans); text-decoration: none; }
 .pl-men a:hover { color: var(--accent); text-decoration: underline; }
+/* A linha inteira abre o jogador: o apelido sozinho tinha 17 px de altura para o dedo. */
+.pl-men a::after { content: ""; position: absolute; inset: 0 0 -1px; }
 .fm-shell .pl-men small { display: block; overflow: hidden; color: var(--gray); font: 500 13px/18px var(--sans); text-overflow: ellipsis; white-space: nowrap; }
-.pl-nades { display: flex; align-items: center; gap: 8px; color: var(--gray); }
+.pl-nades { position: relative; z-index: 1; display: flex; align-items: center; gap: 8px; color: var(--gray); }
 .pl-nades > span { display: grid; }
-.pl-edges { display: grid; gap: 4px; font: 500 14px/20px var(--sans); }
-.pl-edges > div { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 8px; }
+.pl-edges { display: grid; grid-template-columns: fit-content(136px) minmax(0, 1fr); gap: 4px 12px; font: 500 14px/20px var(--sans); }
+.pl-edges > div { display: contents; }
 .pl-edges dt { color: var(--gray); }
 /* Na coluna estreita o segundo botão desce: espremido, o primeiro quebrava em sete linhas. */
 .pl-actions { display: flex; flex-wrap: wrap; gap: 4px 8px; }
-.fm-shell .pl-actions > button { flex: 1 1 110px; min-height: 44px; margin: 0; }
+.fm-shell .pl-actions > button { flex: 1 1 96px; min-height: 44px; margin: 0; }
 .fm-shell .pl-actions .pl-train { display: grid; flex: 999 1 300px; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 12px; min-height: 54px; padding: 6px 14px; font: 700 18px/20px var(--display); letter-spacing: 0.01em; text-align: start; }
 .pl-train > span { display: grid; min-width: 0; }
 .pl-train > span + span { justify-items: end; max-width: 104px; text-align: end; }
@@ -152,6 +157,7 @@
 .pl-train b { font: 800 26px/26px var(--display); font-variant-numeric: lining-nums tabular-nums; }
 .fm-shell .pl-actions .fm-cta:disabled { background: var(--raised); color: var(--gray); }
 .fm-shell .pl-actions > p button { min-height: 44px; margin-block: -6px; color: var(--accent); }
+.pl-actions > p { scroll-margin-block: 12px; }
 .fm-shell .pl-actions > p { display: flex; flex: 1 0 100%; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 8px; min-height: 32px; }
 
 /* ─── Opções que abrem no lugar ──────────────────────────────────────────── */
@@ -164,6 +170,8 @@
 .fm-shell :is(.pl-pop, .pl-day) h3 { margin: 0 0 8px; font: 700 18px/22px var(--display); }
 .fm-shell .pl-pop .week-drills { margin: 0; }
 .fm-shell .pl-pop p { margin: 8px 0 0; color: var(--gray); font: 500 14px/20px var(--sans); }
+.pl-pop p > a { position: relative; }
+.pl-pop p > a::after { content: ""; position: absolute; inset: -15px -6px; }
 .fm-shell .pl-option { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 10px; width: 100%; min-height: 44px; margin: 0; padding: 5px 10px; border: 1px solid transparent; background: none; color: var(--white); text-align: start; }
 .fm-shell .pl-option:has(.pl-icon) { grid-template-columns: 20px minmax(0, 1fr) auto; }
 .fm-shell .pl-option:hover { background: var(--raised); }
@@ -182,7 +190,7 @@
 .pl-day label { display: grid; gap: 4px; color: var(--gray); font: 500 13px/18px var(--sans); }
 
 /* ─── A semana ───────────────────────────────────────────────────────────── */
-.pl-week { display: grid; grid-template-columns: 300px minmax(0, 1fr) 256px; gap: 12px 20px; }
+.pl-week { display: grid; grid-template-columns: 340px minmax(0, 1fr) 256px; gap: 12px 20px; }
 .fm-shell .pl-week { padding-top: 12px; border-top: 1px solid var(--line); }
 .pl-week-lead { display: grid; align-content: start; gap: 2px; min-width: 0; }
 .fm-shell .pl-week h2 { margin: 0; font: var(--section); }
@@ -242,14 +250,30 @@
 .pl-peek .pl-board { width: min(100cqw, 46dvh * var(--ratio)); }
 
 /* ─── Larguras ───────────────────────────────────────────────────────────── */
+/* Promessa a cumprir, plano contra o favorito e trabalho da semana entram em linhas embaixo dos dias. Os vãos apertam, e o aviso não fica fora da tela. */
+@container fm-work (width >= 1500px) {
+  .pl-page:has(.pl-week-duties > *, .pl-week > .fm-weekjob) { gap: 8px; }
+  .pl-page:has(.pl-week-duties > *, .pl-week > .fm-weekjob) .pl-detail { gap: 8px; }
+  .pl-page:has(.pl-week-duties > *, .pl-week > .fm-weekjob) .pl-week { row-gap: 6px; }
+  .fm-shell .pl-page:has(.pl-week-duties > *, .pl-week > .fm-weekjob) .pl-map-tile { height: 60px; padding-block: 4px 6px; }
+  .fm-shell .pl-page:has(.pl-week-duties > *, .pl-week > .fm-weekjob) button.pl-veto { inset-block-start: 2px; min-height: 24px; padding-block: 2px; }
+  .pl-page .pl-week-duties { gap: 0; }
+  .fm-shell .pl-page .pl-week > .fm-weekjob { padding-block: 0; }
+}
 @container fm-work (width < 1500px) {
   .pl-stage { grid-template-columns: minmax(0, 296px) minmax(0, 1fr) minmax(0, 340px); gap: 16px; }
+  .pl-worth { max-width: 144px; }
   .fm-shell .pl-map-tile { padding-inline: 10px; }
   /* A barra do cartão já é o domínio: na largura menor fica só ela, e o número continua para quem ouve a tela. */
   .pl-map-figs [data-book] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .pl-veto > span { display: none; }
   .pl-week { grid-template-columns: 188px minmax(0, 1fr); }
   .pl-week-rival { grid-column: 1 / -1; grid-auto-flow: column; justify-content: start; align-items: center; gap: 16px; }
+}
+/* Aqui o botão do veto cobria o fim do nome do mapa. O desenho sai enquanto o cartão tem botão ou etiqueta, e o nome fica inteiro nas dez línguas. */
+@container fm-work (700px <= width < 1500px) {
+  .pl-maps li:has(.pl-veto) svg { display: none; }
+  .pl-maps li:has(.pl-veto) b { grid-column: 1 / -1; }
 }
 @container fm-work (width < 1080px) {
   .pl-page { grid-template-rows: none; }
@@ -268,12 +292,15 @@
   .pl-head { justify-content: space-between; }
   .pl-head > p { order: 1; }
   .pl-total { flex: 1 1 100%; order: 1; margin-inline-start: 0; }
-  .pl-maps { display: flex; margin-inline: calc(-1 * var(--fm-gutter)); padding-inline: var(--fm-gutter); overflow-x: auto; scroll-snap-type: x proximity; }
-  .pl-maps li { flex: 0 0 188px; scroll-snap-align: center; }
+  /* O recuo de cima é o lugar da sobra do botão do veto: fora da caixa que rola, ela seria cortada. */
+  .pl-page > .pl-maps { display: flex; margin: -12px calc(-1 * var(--fm-gutter)) 0; padding: 12px var(--fm-gutter) 0; overflow-x: auto; scroll-snap-type: x proximity; }
+  .pl-maps li { flex: 0 0 auto; min-width: 188px; scroll-snap-align: center; }
   .pl-map-figs [data-book] { position: static; width: auto; height: auto; clip-path: none; }
   .fm-shell .pl-list-head button { min-height: 44px; }
   .fm-shell .pl-play small { flex-wrap: wrap; gap: 0 8px; white-space: normal; }
   .pl-stage { grid-template-columns: minmax(0, 1fr); }
+  .pl-men li { min-height: 44px; }
+  .fm-shell .pl-ruler button:not(.pl-run) { padding-inline: 2px; }
   /* O mapa fica à vista enquanto a lista e os cinco passam por baixo: tocar numa jogada mostra ela na hora. */
   .pl-page .pl-map { position: sticky; top: 0; z-index: 3; padding-top: 8px; background: var(--bg); }
   .pl-page .pl-board { width: min(100cqw, 40dvh * var(--ratio)); }

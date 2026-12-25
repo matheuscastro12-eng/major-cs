@@ -5,16 +5,15 @@ import type { MapId, TeamStyle, UpsetPath, VetoStep } from '../../types.ts';
 import { matchChance } from './chance.ts';
 import { demoSessionsLeft } from './depthMechanics.ts';
 import { hasStudied } from './depth/playbook.ts';
-import { canRunSchedule, finishScheduleWeek, runScheduleDay } from './depth/staff.ts';
 import type { TrainingBlockKind } from './depth/types.ts';
-import { freeDays, getDiary, MATCH_DAY } from './diary.ts';
 import { rivalStyle, viceAnswer } from './prepCards.ts';
 import type { RivalAnswer } from './prepCards.ts';
 import { absWeek, raceChance } from './shared.ts';
-import type { FmCareerState, FmUpsetPlan, FmWorkday, HiddenMoment } from './types.ts';
+import type { FmCareerState, FmUpsetPlan, HiddenMoment } from './types.ts';
 import {
   chaosHit, expectedVeto, homeMaps, homeRoute, markerOf, planDays, plannedDays, programOf, rehearsedDays, STAR_NADE, starOf, starStands, takeUpsetPath, UNDERDOG, UPSET_PATHS, upsetPlanFor,
 } from './upset.ts';
+import { weekPlayed } from './weekWorth.ts';
 
 /** O que cada caminho tem de próprio para contar. */
 export type UpsetDetail =
@@ -62,10 +61,6 @@ export function upsetSum({ now: today, base }: UpsetView, offer: UpsetOffer | nu
   const training = offer ? Math.round(offer.training) + 0 : total - now;
   return { now, training, plan: total - now - training, total };
 }
-
-/** A semana jogada até a véspera, como a agenda está. */
-const weekPlayed = (state: FmCareerState): FmCareerState =>
-  (canRunSchedule(state) && getDiary(state).day < MATCH_DAY ? finishScheduleWeek((freeDays(state) as FmWorkday[]).reduce(runScheduleDay, state)) : state);
 
 /** Chance de levar o confronto, com o veto como ele deve terminar e os mapas já jogados. */
 function fixtureChance(state: FmCareerState, opponent: RealClub): number {

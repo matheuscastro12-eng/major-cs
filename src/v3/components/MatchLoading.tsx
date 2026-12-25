@@ -3,7 +3,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { getClubById } from "../data/realTeams";
 import type { RealClub } from "../data/realTeams";
 import { hasStage } from "../data/tournaments";
-import { beginLoad, currentStep, endLoad, isReady, loadedPart, LOAD_SHARE, LOAD_STEPS, readMatchLoad, retryLoad } from "../engine/matchLoad";
+import { beginLoad, currentStep, endLoad, goFlat, isReady, loadedPart, LOAD_SHARE, LOAD_STEPS, readMatchLoad, retryLoad } from "../engine/matchLoad";
 import type { MatchLoad } from "../engine/matchLoad";
 import { prepViews } from "../engine/prep";
 import { MAP_THEMES } from "../engine/render3d/mapThemes";
@@ -15,13 +15,20 @@ import Fill from "./motion/Fill";
 import { kept } from "./motion/screen";
 import { ms } from "./motion/tokens";
 import Portrait, { Logo } from "./PlayerJerseyPortrait";
+import { stageName } from "./stageName";
 import { BUILD } from "../build";
 import { openReport } from "./report/trouble";
+import { dropWarmup } from "./matchWarmup";
 import { useMatchLoad } from "./useMatchLoad";
+import { flatten, screenOf } from "./viewPrefs";
 import "./matchLoading.css";
 
 /** Passou disto baixando, a conexão é lenta: entra o peso que já chegou. */
 const SLOW_MS = 1500;
+/** Passou disto desde que a carga apareceu, a pessoa pode seguir sem o 3D. */
+const PATIENCE_MS = 6000;
+/** Quem acabou de ver a entrada dos times ainda não esperou nada: o convite não pisca numa carga que já está no fim. */
+const RETURN_MS = 1500;
 
 /** O pedaço da partida que não baixou, ou que quebrou, não derruba o jogo inteiro. */
 class Guard extends Component<{ onBreak: () => void; children: ReactNode }, { broken: boolean }> {
@@ -36,6 +43,21 @@ class Guard extends Component<{ onBreak: () => void; children: ReactNode }, { br
 }
 
 const strongest = (units: LiveUnit[]) => units.reduce((a, b) => (b.skill > a.skill ? b : a));
+
+/** true quando a tela de carregamento está na frente há tempo demais. */
+function useLongWait(inFront: boolean): boolean {
+  const [since] = useState(() => performance.now()),
+    [long, tire] = useState(false);
+  useEffect(() => {
+    if (!inFront) return;
+    const id = setTimeout(() => tire(true), Math.max(RETURN_MS, PATIENCE_MS - (performance.now() - since)));
+    return () => {
+      clearTimeout(id);
+      tire(false);
+    };
+  }, [inFront, since]);
+  return long;
+}
 
 /** O que a pessoa preparou e mais pesa a favor nesta partida. */
 function usePlan(m: LiveMatchState): { pp: number; name: string } | null {
@@ -103,7 +125,9 @@ export default function MatchLoading({ m, home, tag, clubs, online = false, exit
     // Com a entrada dos times logo atrás, um texto de meio segundo só piscaria.
     [stage] = useState(() => !online && hasStage(m.venueContext) && (m.venueContext.series?.map ?? 1) === 1 && m.round === 1 && !m.roundLog.length && m.roundElapsedSec === 0),
     failed = broken || (mine && state.failed && !gone),
-    covered = mine && state.covered;
+    covered = mine && state.covered,
+    asked = mine && state.flat,
+    flat = asked || screenOf(m.id) === "RADAR";
   useLayoutEffect(() => {
     beginLoad(m.id);
     return endLoad;
@@ -113,7 +137,8 @@ export default function MatchLoading({ m, home, tag, clubs, online = false, exit
     const id = setTimeout(() => leave(true), ms("--m-count"));
     return () => clearTimeout(id);
   }, [ready]);
-  const waiting = !gone && !ready;
+  const waiting = !gone && !ready,
+    tired = useLongWait(waiting && !covered && !failed && !flat);
   useEffect(() => {
     if (!waiting || online) return;
     // A partida já ouve o teclado por trás: aqui Esc pausaria um jogo que ninguém viu começar.
@@ -124,13 +149,22 @@ export default function MatchLoading({ m, home, tag, clubs, online = false, exit
     return () => window.removeEventListener("keydown", hold, true);
   }, [waiting, online]);
 
+  const goRadar = () => {
+    flatten(m.id);
+    // O pedaço que quebrou só volta com a página, e a partida já abre no minimapa.
+    if (broken) {
+      location.reload();
+      return;
+    }
+    dropWarmup();
+    goFlat();
+  };
   const map = mapName(m.mapId),
     { venueContext: venue, opponent } = m,
     event = venue?.event && td(venue.event),
-    phase = td(m.stageLabel),
+    phase = stageName(venue?.event, m.stageLabel),
     series = venue?.series,
-    // O rótulo da fase às vezes é o próprio nome do campeonato, em maiúsculas.
-    sub = [event && phase.toLowerCase() !== event.toLowerCase() && phase, series && t("cup.map", { map: series.map, bestOf: series.bestOf })].filter(Boolean).join(" · ") || venue?.arenaLabel,
+    sub = [event && phase, series && t("cup.map", { map: series.map, bestOf: series.bestOf })].filter(Boolean).join(" · ") || venue?.arenaLabel,
     crest = (id: string) => (getClubById(id, clubs) ?? getClubById(id)) && <span data-travel={`escudo-${id}`}><Logo id={id} clubs={clubs} /></span>,
     ours = m.units.slice(0, 5),
     you = m.solo && ours.find((u) => u.id === m.solo!.playerId),
@@ -172,6 +206,7 @@ export default function MatchLoading({ m, home, tag, clubs, online = false, exit
               <p>{t("load.failedHint")}</p>
               {/* O pedaço que faltou só volta com a página; arquivo do mapa, dá para pedir de novo daqui. */}
               <button className="m-load-go" autoFocus onClick={broken ? () => location.reload() : retryLoad}>{t("live.tentarDeNovo")}</button>
+              {!flat && <button className="m-load-flat" onClick={goRadar}>{t("load.flat")}</button>}
               <button onClick={exit}>{t("live.sair")}</button>
               {BUILD.alpha && <button onClick={openReport}>{t("report.open")}</button>}
             </div>
@@ -179,7 +214,19 @@ export default function MatchLoading({ m, home, tag, clubs, online = false, exit
             <div className="m-load-foot">
               {star(you ?? strongest(ours), "us", t(you ? "load.you" : "load.yours"))}
               <div>
-                {plan && <p className="m-load-plan"><small>{t("load.prep")}</small><span><b>+{formatNumber(plan.pp, { maximumFractionDigits: 1 })}</b> {plan.name}</span></p>}
+                {/* O convite ocupa o lugar da preparação, que a essa altura já foi lida: nada em volta anda. */}
+                <div className="m-load-slot" role="status">
+                  {tired ? (
+                    <>
+                      <p>{t("load.slow")}</p>
+                      <button className="m-load-flat" onClick={goRadar}>{t("load.flat")}</button>
+                    </>
+                  ) : asked ? (
+                    <p>{t("load.flatNow")}</p>
+                  ) : plan && (
+                    <p className="m-load-plan"><small>{t("load.prep")}</small><span><b>+{formatNumber(plan.pp, { maximumFractionDigits: 1 })}</b> {plan.name}</span></p>
+                  )}
+                </div>
                 {mine && <Progress load={state} m={m} />}
                 <button onClick={exit}>{t("live.sair")}</button>
               </div>

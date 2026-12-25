@@ -1,51 +1,20 @@
 // O técnico e a leitura do rival nas partidas contra a casa. A chance que a tela mostra antes do clique sai das mesmas
 // escalações e fichas que entram em campo.
-import type { CoachPlan, PlayerRole, PrepCard, Side, TeamStyle, TeamworkBonus } from '../../types.ts';
-import { winProbability } from '../career/shared.ts';
+import type { CoachPlan, PrepCard, Side, TeamStyle, TeamworkBonus } from '../../types.ts';
+import { mean, winProbability } from '../career/shared.ts';
 import { counterOf, matchupPp, TEAM_STYLES } from '../coach.ts';
 import type { LineupUnit } from '../liveMatch.ts';
 import { averageCard, STRENGTH_PER_PP, STYLE_KEPT } from '../rivalCards.ts';
-import { UT_CARD_CATALOG } from './cards.ts';
+import { readTeam } from '../teamStyle.ts';
+import type { StyleRead } from '../teamStyle.ts';
 import { computeCsChemistry, findCoach, lineupTeamwork, UT_COACHES, UT_SPECIAL_COACHES } from './chemistry.ts';
 import type { ChemistryContext, UtCoach } from './chemistry.ts';
 import type { UtCard, UtState } from './types.ts';
 
 // ─── Leitura do rival ────────────────────────────────────────────────────────
 
-/** Quem puxa cada jeito de jogar, e os atributos em que ele aparece. O padrão é o time que ninguém puxa. */
-const PULL: { style: TeamStyle; role: PlayerRole; attributes: readonly number[] }[] = [
-  { style: 'AGRESSIVO', role: 'ENTRY', attributes: [0, 1] },
-  { style: 'LENTO', role: 'LURKER', attributes: [4, 8] },
-  { style: 'ANTI_STRAT', role: 'IGL', attributes: [5, 6] },
-];
-/** Desvios acima do normal para a carta mandar no estilo do time. Assim os quatro estilos aparecem em todo nível. */
-const OWN_STYLE = 0.4;
-
-const mean = (list: number[]) => list.reduce((a, b) => a + b, 0) / Math.max(1, list.length);
-const partOf = (card: Pick<UtCard, 'attributes'>, attributes: readonly number[]) => mean(attributes.map((i) => card.attributes[i]));
-
-/** O que uma carta daquela função costuma ter naqueles atributos, pelo overall dela. */
-const USUAL = PULL.map(({ role, attributes }) => {
-  const cards = UT_CARD_CATALOG.filter((c) => c.role === role);
-  const [level, part] = [mean(cards.map((c) => c.overall)), mean(cards.map((c) => partOf(c, attributes)))];
-  const slope = mean(cards.map((c) => (c.overall - level) * (partOf(c, attributes) - part))) / mean(cards.map((c) => (c.overall - level) ** 2));
-  const at = (overall: number) => part + slope * (overall - level);
-  return { at, spread: Math.sqrt(mean(cards.map((c) => (partOf(c, attributes) - at(c.overall)) ** 2))) };
-});
-
-export interface SquadRead {
-  style: TeamStyle;
-  /** A carta que dá a cara do time. null no padrão. */
-  lead: UtCard | null;
-}
-
-/** Como o quinteto joga: ENTRY de mira acima do próprio overall corre; LURKER frio espera; IGL que comanda estuda. */
-export function readSquad(squad: UtCard[]): SquadRead {
-  const [top] = PULL.flatMap(({ style, role, attributes }, i) =>
-    squad.filter((c) => c.role === role).map((card) => ({ style, lead: card, edge: (partOf(card, attributes) - USUAL[i].at(card.overall)) / USUAL[i].spread })))
-    .sort((a, b) => b.edge - a.edge);
-  return top && top.edge >= OWN_STYLE ? { style: top.style, lead: top.lead } : { style: 'PADRAO', lead: null };
-}
+/** Como o quinteto joga. A carta é a pessoa: vale a mesma leitura da Carreira e do Solo. */
+export const readSquad = (squad: UtCard[]): StyleRead => readTeam(squad.map(({ playerId: id, nick, role, attributes }) => ({ id, nick, role, attributes })));
 
 // ─── Técnico ─────────────────────────────────────────────────────────────────
 

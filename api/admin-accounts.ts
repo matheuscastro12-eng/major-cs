@@ -11,8 +11,8 @@ import { accountPriceCents, assignFounderNumbers, cleanEnv, findPaidCheckoutForE
 import { ATTENTION_STATUSES } from '../server/order-settle.js';
 import { authorizeAdmin } from '../server/admin-auth.js';
 import {
-  applyRepairs, buildPeople, buildTrend, computeKpis, DEFAULT_REPAIRS, ensureCrmSchema, grantPremium, isoDay, isPaymentMethod, lifetimeSales, listOrders, listPeople,
-  loadConfirmedSales, loadCrmSnapshot, loadOrders, loadOrderTotals, parseListQuery, PAYMENT_METHODS, planRepairs, publicMethod, REPAIR_OPS, revokePremium,
+  applyRepairs, buildPeople, buildTrend, computeKpis, DEFAULT_REPAIRS, ensureCrmSchema, goneSales, grantPremium, isoDay, isPaymentMethod, lifetimeSales, listOrders, listPeople,
+  loadConfirmedSales, loadCrmSnapshot, loadErasedSales, loadOrders, loadOrderTotals, parseListQuery, PAYMENT_METHODS, planRepairs, publicMethod, REPAIR_OPS, revokePremium,
   salesByMethod, setAdmin, setFounder, setPaymentMethod, spDay, toIso, type ActionResult, type Person, type RepairOp,
 } from '../server/admin-crm.js';
 import { parseJsonBody } from '../server/http.js';
@@ -76,15 +76,15 @@ async function route(req: Req, res: Res) {
   const price = accountPriceCents();
   /** as pessoas, as vendas delas e os pedidos pagos: toda aba que fala de dinheiro soma isto */
   const loadSales = async () => {
-    const [people, confirmed, orders] = await Promise.all([loadPeople(), loadConfirmedSales(sql), loadOrderTotals(sql)]);
-    const sales = lifetimeSales(people, price, confirmed);
-    return { people, sales, orders, kpis: computeKpis(people, price, sales, orders) };
+    const [people, confirmed, orders, erased] = await Promise.all([loadPeople(), loadConfirmedSales(sql), loadOrderTotals(sql), loadErasedSales(sql)]);
+    const gone = goneSales(people, erased), sales = lifetimeSales(people, price, confirmed, gone);
+    return { people, gone, sales, orders, kpis: computeKpis(people, price, sales, orders) };
   };
 
   // list: { query, filter, sort, dir, page, pageSize } → página + chips + KPIs.
   // Os campos soltos (total, paidTotal, orphanPaid…) são do painel antigo.
   if (action === 'list') {
-    const { people, kpis } = await loadSales();
+    const { people, gone, kpis } = await loadSales();
     const q = parseListQuery(body);
     const page = listPeople(people, q);
     const accounts = people.filter((p) => p.kind === 'conta');
@@ -103,7 +103,7 @@ async function route(req: Req, res: Res) {
       new7: accounts.filter((p) => since(p.createdAt, 7)).length, new30: accounts.filter((p) => since(p.createdAt, 30)).length,
       paid30: people.filter((p) => p.method !== null && p.method !== 'admin' && since(p.paidAt, 30)).length,
       orphanTotal: orphans.length,
-      trend: buildTrend(people),
+      trend: buildTrend(people, 30, Date.now(), gone),
     });
     return;
   }
@@ -313,8 +313,8 @@ async function route(req: Req, res: Res) {
   // - Visitantes: events (type='visit', sid distinto/dia) — mesma fonte do
   //   api/metrics.ts, estendida de 14 pra 60 dias, fuso America/Sao_Paulo.
   if (action === 'revenue') {
-    // vitalícias: as mesmas pessoas, o mesmo método e o mesmo valor da lista e dos KPIs
-    const { people, sales, orders, kpis } = await loadSales();
+    // vitalícias: as mesmas pessoas, o mesmo método e o mesmo valor da lista e dos KPIs, e a venda de quem excluiu a conta
+    const { people, gone, sales, orders, kpis } = await loadSales();
     const NO_SALES = { vitPix: 0, vitStripe: 0, vitOther: 0, vitAdmin: 0, vitCents: 0, vitStripeCents: 0, vitEstCents: 0 };
     const vit = new Map<string, typeof NO_SALES>();
     const on = (day: string) => {
@@ -322,7 +322,9 @@ async function route(req: Req, res: Res) {
       vit.set(day, v);
       return v;
     };
-    for (const p of people) if (p.paidAt) on(spDay(p.paidAt))[p.method === 'pix' ? 'vitPix' : p.method === 'stripe' ? 'vitStripe' : p.method === 'admin' ? 'vitAdmin' : 'vitOther'] += 1;
+    for (const { day, method } of [...people.map((p) => ({ day: p.paidAt && spDay(p.paidAt), method: p.method })), ...gone]) {
+      if (day) on(day)[method === 'pix' ? 'vitPix' : method === 'stripe' ? 'vitStripe' : method === 'admin' ? 'vitAdmin' : 'vitOther'] += 1;
+    }
     for (const s of sales) {
       if (!s.day) continue;
       const v = on(s.day);

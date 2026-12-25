@@ -43,6 +43,8 @@
     "server/admin-auth.test.ts",
     "server/admin-crm.ts",
     "server/admin-crm.test.ts",
+    "server/erase-account.ts",
+    "server/erase-account.test.ts",
     "server/nick.ts",
     "server/nick.test.ts",
     "server/hall.ts",

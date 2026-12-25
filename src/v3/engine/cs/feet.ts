@@ -154,7 +154,7 @@ const BOUNCES = 0.2;
 
 /** O pulinho de quem atravessa o mapa: não muda o caminho nem a velocidade. `seconds` é o tempo desde a última pergunta. */
 export function skip(st: Stage, s: Sim, b: Bot, seconds: number): void {
-  if (b.mode !== 'go' || b.edge >= 0 || b.peek || speedOf(b) < 4.4) return;
+  if (b.edge >= 0 || b.peek || speedOf(b) < 4.4) return;
   const rate = b.hand === 'gun' ? HOPS.gun : b.hand === 'knife' || b.hand === 'c4' ? HOPS.knife : HOPS.nade;
   if (roll(s) > rate * seconds || !leap(st.world, b)) return;
   b.bounce = roll(s) < BOUNCES;

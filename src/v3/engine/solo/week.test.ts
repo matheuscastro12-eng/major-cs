@@ -2,7 +2,6 @@
 import { describe, expect, it } from 'vitest';
 import { averagePp } from '../prep.ts';
 import { PP_STRENGTH, STYLE_HOLD } from '../career/prepCards.ts';
-import { readLineupStyle } from '../coach.ts';
 import { SEASON_WEEKS } from '../../data/tournaments.ts';
 import { STRENGTH_PER_PP, STYLE_ANSWER, STYLE_KEPT } from '../rivalCards.ts';
 import {
@@ -13,7 +12,7 @@ import {
 } from './soloCareer.ts';
 import type { SoloAction, SoloBuyId, SoloCareerState, SoloContract, SoloGauge, SoloOffer, SoloReceiptRow } from './soloCareer.ts';
 import { GEAR_FORM, HOME_MORALE, ROLE_CORE } from './content.ts';
-import { STUDY_NAME } from './week.ts';
+import { readRival, STUDY_NAME } from './week.ts';
 
 const rookie = (seed = 7, role: 'ENTRY' | 'IGL' = 'ENTRY') => createSoloCareer({ nick: 'faísca', age: 17, city: 'Recife', role, archetype: 'AGRO_ENTRY', seed });
 const signed = (clubId: string, state = rookie(), contract: Partial<SoloContract> = {}): SoloCareerState => ({
@@ -111,10 +110,12 @@ describe('o treino entra em campo', () => {
         if (!read) continue;
         styles.add(read.style);
         const next = chooseSoloAction(s, 'ESTUDO_DEMO');
-        expect(next.receipts![0].notes).toEqual([{ code: `LEU_${read.style}`, ...(read.lead && { name: read.lead.nick }) }]);
+        expect(next.receipts![0].notes).toEqual([
+          { code: `LEU_${read.style}`, ...(read.lead && { name: read.lead.nick }) }, { code: 'POR_QUE', read: { style: read.style, numbers: read.numbers } },
+        ]);
         const m = createSoloMatch(next, 'de_mirage')!;
         expect(m.prep![0]).toMatchObject({ id: 'answer', source: 'STUDY', when: STYLE_ANSWER[read.style], label: STUDY_NAME[read.style] });
-        expect(readLineupStyle(m.units.slice(5).map((u) => ({ nick: u.nick, role: u.role, skill: u.skill, age: u.age }))).style).toBe(read.style);
+        expect(readRival(m.units.slice(5))).toEqual(read);
       }
     }
     expect(styles.size).toBeGreaterThan(1);

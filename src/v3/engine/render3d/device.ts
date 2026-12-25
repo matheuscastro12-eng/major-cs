@@ -11,8 +11,10 @@ export interface Gpu {
 }
 
 const SOFTWARE = /swiftshader|llvmpipe|basic render/i;
-/** Vídeo embutido de notebook antigo. */
-const WEAK = /\bU?HD Graphics\b/i;
+/** Vídeo embutido no processador, de celular e de notebook de entrada. "Radeon Graphics" sem número é sempre o embutido. */
+const WEAK = /\bU?HD Graphics\b|\bIris\b|\bRadeon(\(TM\))? (Vega \d+ |R\d )?Graphics\b|\bAdreno\b|\bMali\b|\bPowerVR\b|\bVideoCore\b|\bGeForce (MX|GT )\d/i;
+/** Destes, os que não alisam serrilhado de graça: a multiamostragem é metade do quadro. */
+const FRAIL = /\bU?HD Graphics\b/i;
 let known: Gpu | null = null;
 
 /** `again` pergunta de novo: o navegador que recusou agora pode aceitar daqui a um minuto. */
@@ -31,5 +33,10 @@ let fps: number | null = null;
 export const lastFps = (): number | null => fps;
 export const noteFps = (now: number | null): void => void (fps = now ?? fps);
 
+/** Placa que, no automático, abre no gráfico leve. */
+export const weakGpu = ({ software, name }: Pick<Gpu, 'software' | 'name'>): boolean => software || WEAK.test(name);
+/** Placa em que nem o gráfico leve multiamostra. */
+export const frailGpu = ({ software, name }: Pick<Gpu, 'software' | 'name'>): boolean => software || FRAIL.test(name);
+
 export const deviceQuality = (): Quality =>
-  (window.innerWidth < 760 || (navigator.hardwareConcurrency ?? 8) <= 4 || WEAK.test(readGpu().name) ? 'low' : 'high');
+  (window.innerWidth < 760 || (navigator.hardwareConcurrency ?? 8) <= 4 || weakGpu(readGpu()) ? 'low' : 'high');

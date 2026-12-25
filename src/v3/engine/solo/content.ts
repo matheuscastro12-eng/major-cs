@@ -1,4 +1,5 @@
 // Conteúdo da carreira solo: arquétipos, aparência, rotina, perks, patrocínios e dilemas.
+import type { ClubTier } from '../../data/realTeams.ts';
 import type { PlayerAttributes, PlayerRole } from '../../types.ts';
 import { ATTR } from '../career.ts';
 import type {
@@ -205,6 +206,9 @@ export const SOLO_LIFE_EVENTS: SoloLifeEvent[] = [
 
 // ─── Escada ──────────────────────────────────────────────────────────────────
 
+/** Partidas que o clube quer ver antes de contratar, por nível. No Tier 3 e na própria base serve qualquer uma; dali para cima, só campeonato oficial. */
+export const SCOUTED_MAPS: Record<ClubTier, number> = { 1: 24, 2: 10, 3: 5 };
+
 export interface SoloLadderStep {
   id: string;
   label: string;
@@ -213,15 +217,16 @@ export interface SoloLadderStep {
   done: (s: SoloCareerState) => boolean;
 }
 
-const tierOf = (s: SoloCareerState) => s.clubs.find((c) => c.id === s.contract?.clubId)?.tier;
+/** Nível do clube em que ele joga. A cadeira na base não conta: o clube sobe no ranking sem ele. */
+const tierOf = ({ contract, clubs }: SoloCareerState) => (contract?.rolePromise === 'ACADEMIA' ? undefined : clubs.find((c) => c.id === contract?.clubId)?.tier);
 
 export const SOLO_LADDER: SoloLadderStep[] = [
   { id: 'primeira-vitoria', label: 'Vencer a primeira partida', hint: 'Todo Major começa num mix.', xp: 80, done: (s) => s.careerStats.wins >= 1 },
-  { id: 'primeiro-contrato', label: 'Assinar com um clube de verdade', hint: 'Suba o ELO e o rating: os olheiros acompanham a ladder.', xp: 150, done: (s) => !!s.contract && s.contract.rolePromise !== 'ACADEMIA' },
+  { id: 'primeiro-contrato', label: 'Assinar com um clube de verdade', hint: `Jogue ${SCOUTED_MAPS[3]} partidas e ganhe a confiança do coach da base.`, xp: 150, done: (s) => !!s.contract && s.contract.rolePromise !== 'ACADEMIA' },
   { id: 'estreia', label: 'Estrear em campeonato oficial', hint: 'Ganhe a confiança do coach para entrar nos cinco.', xp: 150, done: (s) => s.history.some((h) => h.fixture.kind === 'OFICIAL') },
   { id: 'primeiro-trofeu', label: 'Levantar o primeiro troféu', hint: 'Chegue a uma final e vença.', xp: 250, done: (s) => s.awards.some((a) => a.kind === 'TROFEU') },
-  { id: 'tier-2', label: 'Jogar num clube Tier 2', hint: 'Rating alto e holofote abrem a porta.', xp: 250, done: (s) => (tierOf(s) ?? 3) <= 2 },
-  { id: 'tier-1', label: 'Jogar num clube Tier 1', hint: 'A elite só contrata quem já decide jogo grande.', xp: 400, done: (s) => tierOf(s) === 1 },
+  { id: 'tier-2', label: 'Jogar num clube Tier 2', hint: `Rating alto em ${SCOUTED_MAPS[2]} partidas oficiais abre a porta.`, xp: 250, done: (s) => (tierOf(s) ?? 3) <= 2 },
+  { id: 'tier-1', label: 'Jogar num clube Tier 1', hint: `A elite quer ${SCOUTED_MAPS[1]} partidas oficiais e alguém que decida jogo grande.`, xp: 400, done: (s) => tierOf(s) === 1 },
   { id: 'major', label: 'Disputar um Major', hint: 'Esteja no top 32 no corte do ranking.', xp: 400, done: (s) => s.history.some((h) => h.fixture.tournamentKind === 'MAJOR') },
   { id: 'top20', label: 'Entrar no Top 20 da HLTV', hint: 'Rating, impacto e títulos em LAN até o fim da temporada.', xp: 600, done: (s) => s.awards.some((a) => a.kind === 'HLTV_TOP20') },
   { id: 'major-campeao', label: 'Ser campeão do Major', hint: 'Vença os playoffs.', xp: 800, done: (s) => s.awards.some((a) => a.kind === 'TROFEU' && a.label.startsWith('Major')) },

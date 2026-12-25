@@ -179,6 +179,7 @@ function Sheet({ asked, account, cards, renamed }: { asked: number; account: Acc
         )}
         <div className="acct-foot">
           <LanguageSelector />
+          {account.admin && <a className="second" href="/admin">{t("account.openCrm")}</a>}
           <a className="second" href={account.needsPassword ? "#entrar" : "#entrar/senha"}>{t(account.needsPassword ? "account.makePassword" : "account.changePassword")}</a>
           <button
             className="second"

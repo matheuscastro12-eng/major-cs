@@ -618,6 +618,8 @@ export interface ClubRivalry {
   lastAbsWeek: number;
   /** A carta "virou clássico" já saiu: esfriar e esquentar de novo não repete a novidade. */
   announced?: boolean;
+  /** Quantas vezes o técnico provocou este clube na temporada. */
+  taunts?: { season: number; times: number };
 }
 
 // ─── A análise do elenco ─────────────────────────────────────────────────────

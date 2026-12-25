@@ -201,6 +201,14 @@ export const MAP_LANES: Record<MapId, [string, string][]> = {
   ],
 };
 
+/**
+ * Corredores que só o mapa de verdade usa, com os metros a pé. O simulador de corredor não os conhece e continua dando os
+ * mesmos rounds. Train: do respawn do TR a escada sobe direto para o popdog, e de lá se cai no fundo B.
+ */
+export const STAGE_LANES: Partial<Record<MapId, Readonly<Record<string, number>>>> = {
+  de_train: { 'TStairs|TSideUpper': 36.7, 'TSideUpper|BackofB': 53 },
+};
+
 type PlanInput = Omit<TacticalPlan, 'mapId' | 'impactLabel'>;
 
 function plans(mapId: MapId, list: PlanInput[]): TacticalPlan[] {
@@ -214,7 +222,7 @@ function plans(mapId: MapId, list: PlanInput[]): TacticalPlan[] {
 export const MAP_TACTICAL_PLANS: Record<MapId, TacticalPlan[]> = {
   de_mirage: plans('de_mirage', [
     {
-      id: 'mirage-exec-a', name: 'EXEC A • PALACE + RAMP',
+      id: 'mirage-exec-a', name: 'Execução A pela Palace',
       routes: [['PalaceInterior', 'BombsiteA'], ['TRamp', 'Scaffolding', 'BombsiteA'], ['Middle', 'Connector']],
       smokes: ['Stairs', 'Jungle', 'CTSpawn'], flash: 'BombsiteA', molly: 'Scaffolding',
       note: 'Fechem escada, jungle e CT. Flash alta antes da saída do Palace.',
@@ -222,7 +230,7 @@ export const MAP_TACTICAL_PLANS: Record<MapId, TacticalPlan[]> = {
       ctRotations: [['SnipersNest', 'Jungle'], ['BombsiteB', 'Shop'], ['CTSpawn', 'BombsiteA']],
     },
     {
-      id: 'mirage-split-b', name: 'SPLIT MID → B',
+      id: 'mirage-split-b', name: 'Split B pelo meio',
       routes: [['Middle', 'Catwalk', 'BombsiteB'], ['Apartments', 'BombsiteB']],
       smokes: ['SnipersNest', 'Connector'], flash: 'Apartments', molly: 'Truck',
       note: 'Cortem a janela e o conector. Sincronizem a entrada do tapete com o avanço pelo short.',
@@ -230,7 +238,7 @@ export const MAP_TACTICAL_PLANS: Record<MapId, TacticalPlan[]> = {
       ctRotations: [['CTSpawn', 'Shop'], ['Jungle', 'SnipersNest'], ['SnipersNest', 'Shop']],
     },
     {
-      id: 'mirage-default', name: 'DEFAULT 2-1-2',
+      id: 'mirage-default', name: 'Default com pick no meio',
       routes: [['TSpawn', 'Middle'], ['TRamp', 'Scaffolding'], ['Apartments', 'Truck']],
       smokes: ['SnipersNest'], flash: 'Middle', molly: 'Connector',
       note: 'Duplas nas pontas. Ganhem espaço no meio e queimem o conector.',
@@ -238,7 +246,7 @@ export const MAP_TACTICAL_PLANS: Record<MapId, TacticalPlan[]> = {
       ctRotations: [['Jungle', 'Connector'], ['Stairs', 'BombsiteA']],
     },
     {
-      id: 'mirage-exec-b', name: 'EXEC B • TAPETE',
+      id: 'mirage-exec-b', name: 'Execução B pelo tapete',
       routes: [['Apartments', 'Truck', 'BombsiteB'], ['Apartments', 'BombsiteB'], ['Middle', 'Catwalk']],
       smokes: ['Shop', 'SnipersNest'], flash: 'BombsiteB', molly: 'Truck',
       note: 'Mercado fechado na porta e na janela, molotov na van. O par do meio segura a rotação pelo short.',
@@ -248,7 +256,7 @@ export const MAP_TACTICAL_PLANS: Record<MapId, TacticalPlan[]> = {
   ]),
   de_inferno: plans('de_inferno', [
     {
-      id: 'inferno-exec-a', name: 'EXEC A • XUXA + MEIO',
+      id: 'inferno-exec-a', name: 'Split A por apê e meio',
       routes: [['Apartments', 'Balcony', 'BombsiteA'], ['Middle', 'TopofMid', 'BombsiteA'], ['SecondMid', 'TopofMid', 'Arch']],
       smokes: ['Library', 'Arch', 'CTSpawn'], flash: 'BombsiteA', molly: 'Pit',
       note: 'Biblioteca e arco fechados. Varanda salta junto com o topo do meio.',
@@ -256,7 +264,7 @@ export const MAP_TACTICAL_PLANS: Record<MapId, TacticalPlan[]> = {
       ctRotations: [['Ruins', 'CTSpawn'], ['Arch', 'BombsiteA'], ['BombsiteB', 'Ruins']],
     },
     {
-      id: 'inferno-exec-b', name: 'EXEC B • BANANA',
+      id: 'inferno-exec-b', name: 'Execução B pela banana',
       routes: [['Banana', 'BombsiteB'], ['TRamp', 'Banana', 'BombsiteB'], ['Middle', 'TopofMid']],
       smokes: ['Ruins', 'CTSpawn'], flash: 'BombsiteB', molly: 'Ruins',
       note: 'Banana dominada antes de sair. CT e caixão com smoke, um segura o meio contra o flanco.',
@@ -264,7 +272,7 @@ export const MAP_TACTICAL_PLANS: Record<MapId, TacticalPlan[]> = {
       ctRotations: [['Arch', 'CTSpawn'], ['Library', 'CTSpawn'], ['Ruins', 'BombsiteB']],
     },
     {
-      id: 'inferno-default', name: 'DEFAULT • CONTROLE DE BANANA',
+      id: 'inferno-default', name: 'Default com controle de banana',
       routes: [['TRamp', 'Banana'], ['Kitchen', 'Deck', 'SecondMid'], ['Middle']],
       smokes: ['TopofMid'], flash: 'Banana', molly: 'Banana',
       note: 'Molotov no primeiro contato da banana. Segundo meio trava a rotação sem dar a cara.',
@@ -272,7 +280,7 @@ export const MAP_TACTICAL_PLANS: Record<MapId, TacticalPlan[]> = {
       ctRotations: [['BombsiteB', 'Banana'], ['Pit', 'BombsiteA']],
     },
     {
-      id: 'inferno-pit-a', name: 'SPLIT PIT + ARCO',
+      id: 'inferno-pit-a', name: 'Split A por pit e arco',
       routes: [['BackAlley', 'Apartments', 'Balcony', 'Pit', 'BombsiteA'], ['TopofMid', 'Arch', 'Library']],
       smokes: ['CTSpawn', 'Quad'], flash: 'Pit', molly: 'Library',
       note: 'Xuxa limpa o pit primeiro. O par do meio corta a chegada pela biblioteca.',
@@ -282,7 +290,7 @@ export const MAP_TACTICAL_PLANS: Record<MapId, TacticalPlan[]> = {
   ]),
   de_dust2: plans('de_dust2', [
     {
-      id: 'dust2-exec-long', name: 'EXEC A • FUNDO',
+      id: 'dust2-exec-long', name: 'Execução A pelo fundo',
       routes: [['OutsideLong', 'LongDoors', 'LongA', 'ARamp', 'BombsiteA'], ['LongDoors', 'Side', 'LongA', 'ARamp'], ['Catwalk', 'ShortStairs']],
       smokes: ['CTSpawn', 'UnderA'], flash: 'LongDoors', molly: 'ARamp',
       note: 'Duas flashes na porta do fundo. Cruzem só com o CT fechado.',
@@ -290,7 +298,7 @@ export const MAP_TACTICAL_PLANS: Record<MapId, TacticalPlan[]> = {
       ctRotations: [['UnderA', 'BombsiteA'], ['CTSpawn', 'UnderA'], ['MidDoors', 'CTSpawn'], ['BombsiteB', 'BDoors']],
     },
     {
-      id: 'dust2-split-a', name: 'SPLIT A • SHORT + FUNDO',
+      id: 'dust2-split-a', name: 'Split A por short e fundo',
       routes: [['TopofMid', 'Catwalk', 'ShortStairs', 'ExtendedA', 'BombsiteA'], ['LongDoors', 'LongA', 'ARamp', 'BombsiteA']],
       smokes: ['MidDoors', 'CTSpawn'], flash: 'ExtendedA', molly: 'BombsiteA',
       note: 'Xbox fechado para subir o short. Fundo espera o contato do short para cruzar.',
@@ -298,7 +306,7 @@ export const MAP_TACTICAL_PLANS: Record<MapId, TacticalPlan[]> = {
       ctRotations: [['CTSpawn', 'ExtendedA'], ['MidDoors', 'CTSpawn'], ['BombsiteB', 'BDoors']],
     },
     {
-      id: 'dust2-exec-b', name: 'EXEC B • TÚNEL + PORTA',
+      id: 'dust2-exec-b', name: 'Split B pelo meio',
       routes: [['OutsideTunnel', 'UpperTunnel', 'BombsiteB'], ['LowerTunnel', 'Middle', 'MidDoors', 'BDoors', 'BombsiteB']],
       smokes: ['BDoors', 'CTSpawn'], flash: 'BombsiteB', molly: 'Hole',
       note: 'Três no túnel, dois pelo meio. A porta abre quando a flash do túnel estourar.',
@@ -306,7 +314,7 @@ export const MAP_TACTICAL_PLANS: Record<MapId, TacticalPlan[]> = {
       ctRotations: [['MidDoors', 'BDoors'], ['CTSpawn', 'BDoors'], ['ARamp', 'CTSpawn']],
     },
     {
-      id: 'dust2-default', name: 'DEFAULT 1-3-1',
+      id: 'dust2-default', name: 'Default com pick no meio',
       routes: [['LongDoors', 'Pit'], ['TopofMid', 'Middle'], ['OutsideTunnel', 'UpperTunnel']],
       smokes: ['MidDoors'], flash: 'Middle', molly: 'ShortStairs',
       note: 'AWP no meio, pressão nas pontas. Leiam a rotação antes de escolher o bomb.',
@@ -316,7 +324,7 @@ export const MAP_TACTICAL_PLANS: Record<MapId, TacticalPlan[]> = {
   ]),
   de_ancient: plans('de_ancient', [
     {
-      id: 'ancient-exec-a', name: 'EXEC A • MAIN + DONUT',
+      id: 'ancient-exec-a', name: 'Split A por main e donut',
       routes: [['MainHall', 'BombsiteA'], ['Middle', 'SideHall', 'BombsiteA'], ['Middle', 'TopofMid']],
       smokes: ['CTSpawn', 'House'], flash: 'BombsiteA', molly: 'SideHall',
       note: 'CT e casa fechados. Donut entra um tempo depois da main.',
@@ -324,7 +332,7 @@ export const MAP_TACTICAL_PLANS: Record<MapId, TacticalPlan[]> = {
       ctRotations: [['TopofMid', 'House'], ['Alley', 'CTSpawn'], ['House', 'BombsiteA']],
     },
     {
-      id: 'ancient-exec-b', name: 'EXEC B • RAMPA + CAVERNA',
+      id: 'ancient-exec-b', name: 'Split B por rampa e caverna',
       routes: [['Ruins', 'Ramp', 'BombsiteB'], ['TSideUpper', 'SideEntrance', 'BombsiteB'], ['Middle']],
       smokes: ['Alley', 'SideEntrance'], flash: 'BombsiteB', molly: 'BombsiteB',
       note: 'Smoke longa no beco. Rampa puxa a mira e a caverna fecha o crossfire.',
@@ -332,7 +340,7 @@ export const MAP_TACTICAL_PLANS: Record<MapId, TacticalPlan[]> = {
       ctRotations: [['House', 'Alley'], ['CTSpawn', 'Alley'], ['Alley', 'BombsiteB']],
     },
     {
-      id: 'ancient-mid', name: 'DOMÍNIO DE MEIO',
+      id: 'ancient-mid', name: 'Default com controle de meio',
       routes: [['Middle', 'TopofMid', 'House'], ['TSideUpper', 'SideEntrance'], ['TSpawn', 'MainHall']],
       smokes: ['TopofMid', 'SideHall'], flash: 'TopofMid', molly: 'House',
       note: 'Ganhem o topo do meio e cortem o mapa. Bomb se decide pela rotação deles.',
@@ -342,7 +350,7 @@ export const MAP_TACTICAL_PLANS: Record<MapId, TacticalPlan[]> = {
   ]),
   de_anubis: plans('de_anubis', [
     {
-      id: 'anubis-exec-a', name: 'EXEC A • MAIN + CANAL',
+      id: 'anubis-exec-a', name: 'Split A por main e canal',
       routes: [['TSideUpper', 'Main', 'BombsiteA'], ['Canal', 'Walkway', 'BombsiteA'], ['MidDoors', 'Middle']],
       smokes: ['Heaven', 'TunnelStairs'], flash: 'BombsiteA', molly: 'Fountain',
       note: 'Heaven e escada do túnel fechados. Canal sai junto com a main.',
@@ -350,7 +358,7 @@ export const MAP_TACTICAL_PLANS: Record<MapId, TacticalPlan[]> = {
       ctRotations: [['PalaceInterior', 'TunnelStairs'], ['BombsiteB', 'Alley'], ['TunnelStairs', 'BombsiteA']],
     },
     {
-      id: 'anubis-exec-b', name: 'EXEC B • MAIN + CONECTOR',
+      id: 'anubis-exec-b', name: 'Split B por main e conector',
       routes: [['Ruins', 'OutsideLong', 'BombsiteB'], ['Bridge', 'Connector', 'BackofB', 'BombsiteB']],
       smokes: ['Alley', 'Bricks'], flash: 'BombsiteB', molly: 'BackofB',
       note: 'Fechem beco e tijolos. O conector isola o fundo do bomb antes da entrada.',
@@ -358,7 +366,7 @@ export const MAP_TACTICAL_PLANS: Record<MapId, TacticalPlan[]> = {
       ctRotations: [['PalaceInterior', 'Bricks'], ['Heaven', 'TunnelStairs'], ['TunnelStairs', 'Middle']],
     },
     {
-      id: 'anubis-mid-b', name: 'PONTE → SPLIT B',
+      id: 'anubis-mid-b', name: 'Split B pela ponte',
       routes: [['Bridge', 'MidDoors', 'Middle', 'PalaceInterior', 'Bricks'], ['OutsideLong', 'BombsiteB'], ['Connector', 'BackofB']],
       smokes: ['CTSideUpper', 'TunnelStairs'], flash: 'Middle', molly: 'Bricks',
       note: 'Dois atravessam a ponte e o palácio. A main só entra quando os tijolos caírem.',
@@ -366,7 +374,7 @@ export const MAP_TACTICAL_PLANS: Record<MapId, TacticalPlan[]> = {
       ctRotations: [['PalaceInterior', 'LowerTunnel'], ['Heaven', 'TunnelStairs']],
     },
     {
-      id: 'anubis-default', name: 'DEFAULT 2-1-2',
+      id: 'anubis-default', name: 'Default com pick no meio',
       routes: [['Ruins', 'OutsideLong'], ['Bridge', 'MidDoors'], ['TSideUpper', 'Main']],
       smokes: ['Middle'], flash: 'MidDoors', molly: 'Walkway',
       note: 'Espaço nas duas mains e um no meio. Guardem as utilitárias da execução.',
@@ -376,7 +384,7 @@ export const MAP_TACTICAL_PLANS: Record<MapId, TacticalPlan[]> = {
   ]),
   de_nuke: plans('de_nuke', [
     {
-      id: 'nuke-exec-a', name: 'EXEC A • HUT + SQUEAKY',
+      id: 'nuke-exec-a', name: 'Execução A por hut e squeaky',
       routes: [['Lobby', 'Hut', 'BombsiteA'], ['Lobby', 'Squeaky', 'BombsiteA'], ['Silo', 'Outside', 'Mini']],
       smokes: ['Heaven', 'Hell'], flash: 'BombsiteA', molly: 'Rafters',
       note: 'Heaven e hell fechados. Hut e squeaky abrem no mesmo tempo, mini corta a saída.',
@@ -384,7 +392,7 @@ export const MAP_TACTICAL_PLANS: Record<MapId, TacticalPlan[]> = {
       ctRotations: [['Garage', 'Mini'], ['Ramp', 'Hell'], ['Heaven', 'Rafters']],
     },
     {
-      id: 'nuke-secret-b', name: 'FORA → SECRET B',
+      id: 'nuke-secret-b', name: 'B pelo secret',
       routes: [['Red', 'Cross', 'Secret', 'Tunnels', 'BombsiteB'], ['Silo', 'Red', 'Cross', 'Secret'], ['Lobby', 'Trophy']],
       smokes: ['Garage', 'Mini', 'Outside'], flash: 'Garage', molly: 'Garage',
       note: 'Parede de smokes fora. Passem os três para o secret e segurem lobby com ruído.',
@@ -392,7 +400,7 @@ export const MAP_TACTICAL_PLANS: Record<MapId, TacticalPlan[]> = {
       ctRotations: [['Heaven', 'Ramp'], ['Garage', 'CTSpawn'], ['Hell', 'Ramp']],
     },
     {
-      id: 'nuke-ramp-b', name: 'RAMPA → B',
+      id: 'nuke-ramp-b', name: 'Execução B pela rampa',
       routes: [['Lobby', 'Trophy', 'Control', 'Ramp', 'BombsiteB'], ['Vending', 'Trophy', 'Control', 'Ramp'], ['Outside']],
       smokes: ['Admin', 'Ramp'], flash: 'Ramp', molly: 'Control',
       note: 'Flash alta pelo controle. Desçam em bloco antes da rotação do heaven.',
@@ -400,7 +408,7 @@ export const MAP_TACTICAL_PLANS: Record<MapId, TacticalPlan[]> = {
       ctRotations: [['Hell', 'Admin'], ['Heaven', 'Hell'], ['BombsiteB', 'Observation']],
     },
     {
-      id: 'nuke-main-a', name: 'FORA → MAIN A',
+      id: 'nuke-main-a', name: 'Split A por fora e hut',
       routes: [['Red', 'Outside', 'Mini', 'BombsiteA'], ['Silo', 'Outside', 'Main'], ['Lobby', 'Hut', 'BombsiteA']],
       smokes: ['Garage', 'Cross'], flash: 'Mini', molly: 'Rafters',
       note: 'Garagem fechada. Três ganham o pátio e entram pela main, a dupla do lobby abre pelo hut.',
@@ -408,7 +416,7 @@ export const MAP_TACTICAL_PLANS: Record<MapId, TacticalPlan[]> = {
       ctRotations: [['Garage', 'Outside'], ['Hell', 'BombsiteA'], ['Ramp', 'Hell']],
     },
     {
-      id: 'nuke-hell-a', name: 'RAMPA → HELL A',
+      id: 'nuke-hell-a', name: 'A pelo hell, subindo da rampa',
       routes: [['Lobby', 'Trophy', 'Control', 'Ramp', 'Admin', 'Hell', 'BombsiteA'], ['Trophy', 'Control', 'Ramp'], ['Lobby', 'Hut', 'BombsiteA']],
       smokes: ['Ramp', 'Heaven'], flash: 'Admin', molly: 'Hell',
       note: 'Rampa tomada, o grupo sobe pelo hell e pega o bomb pelas costas. O hut só entra no contato.',
@@ -416,7 +424,7 @@ export const MAP_TACTICAL_PLANS: Record<MapId, TacticalPlan[]> = {
       ctRotations: [['Heaven', 'Hell'], ['BombsiteA', 'Rafters'], ['Garage', 'LockerRoom']],
     },
     {
-      id: 'nuke-split-b', name: 'SPLIT B • RAMPA + SECRET',
+      id: 'nuke-split-b', name: 'Split B por rampa e secret',
       routes: [['Lobby', 'Trophy', 'Control', 'Ramp', 'BombsiteB'], ['Red', 'Cross', 'Secret', 'Tunnels', 'BombsiteB']],
       smokes: ['Admin', 'Garage'], flash: 'Ramp', molly: 'Decon',
       note: 'Dois times, uma hora só: a rampa espera o secret chegar no túnel para descer.',
@@ -424,7 +432,7 @@ export const MAP_TACTICAL_PLANS: Record<MapId, TacticalPlan[]> = {
       ctRotations: [['Hell', 'Admin'], ['Garage', 'Secret'], ['BombsiteB', 'Observation']],
     },
     {
-      id: 'nuke-default', name: 'DEFAULT • CONTROLE DE FORA',
+      id: 'nuke-default', name: 'Default com controle de fora',
       routes: [['Yard', 'Silo', 'Red'], ['Yard', 'Silo', 'Outside'], ['Lobby', 'Hut']],
       smokes: ['Garage'], flash: 'Outside', molly: 'Mini',
       note: 'Silo dá cobertura para ganhar o vermelho. Lobby segura a agressão da rampa.',
@@ -434,7 +442,7 @@ export const MAP_TACTICAL_PLANS: Record<MapId, TacticalPlan[]> = {
   ]),
   de_train: plans('de_train', [
     {
-      id: 'train-exec-a', name: 'EXEC A • IVY + MAIN',
+      id: 'train-exec-a', name: 'Execução A por ivy e main',
       routes: [['Alley', 'Ivy', 'Tunnels', 'BombsiteA'], ['TMain', 'ElectricalBox', 'BombsiteA'], ['TSideUpper', 'LongDog']],
       smokes: ['Connector', 'Tunnels'], flash: 'BombsiteA', molly: 'ElectricalBox',
       note: 'Conector e túnel fechados. Ivy sai no som da main.',
@@ -442,7 +450,7 @@ export const MAP_TACTICAL_PLANS: Record<MapId, TacticalPlan[]> = {
       ctRotations: [['BombsiteB', 'Connector'], ['Entrance', 'CTSpawn'], ['Tunnels', 'BombsiteA']],
     },
     {
-      id: 'train-exec-b', name: 'EXEC B • FUNDO + POPDOG',
+      id: 'train-exec-b', name: 'Execução B pelo fundo',
       routes: [['TSideUpper', 'LongDog', 'BackofB', 'BombsiteB'], ['LongDog', 'BackofB', 'BombsiteB'], ['TMain', 'ElectricalBox', 'Connector']],
       smokes: ['Entrance', 'Connector'], flash: 'BombsiteB', molly: 'BombsiteB',
       note: 'Fechem a entrada CT e o conector. O par do conector trava a rotação do A.',
@@ -450,7 +458,7 @@ export const MAP_TACTICAL_PLANS: Record<MapId, TacticalPlan[]> = {
       ctRotations: [['Connector', 'BombsiteB'], ['Tunnels', 'CTSpawn'], ['CTSpawn', 'Entrance']],
     },
     {
-      id: 'train-pop-a', name: 'POPDOG SPLIT A',
+      id: 'train-pop-a', name: 'Split A por popdog e main',
       routes: [['TSideUpper', 'ElectricalBox', 'BombsiteA'], ['Dumpster', 'TMain', 'ElectricalBox'], ['Alley', 'Ivy']],
       smokes: ['Tunnels', 'Ivy'], flash: 'ElectricalBox', molly: 'Connector',
       note: 'Popdog cai entre os vagões com a main avançando. Ivy só segura quem recua.',
@@ -458,7 +466,7 @@ export const MAP_TACTICAL_PLANS: Record<MapId, TacticalPlan[]> = {
       ctRotations: [['Connector', 'BombsiteA'], ['BombsiteB', 'Connector']],
     },
     {
-      id: 'train-default', name: 'DEFAULT 2-1-2',
+      id: 'train-default', name: 'Default com AWP no ivy',
       routes: [['Alley', 'Ivy'], ['TMain'], ['LongDog', 'BackofB']],
       smokes: ['Connector'], flash: 'TMain', molly: 'Tunnels',
       note: 'Informação de ivy e fundo B. Esperem a primeira smoke deles para bater.',

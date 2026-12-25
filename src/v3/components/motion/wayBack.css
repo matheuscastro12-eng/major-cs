@@ -29,6 +29,12 @@
   padding-inline-start: 16px;
   border-inline-start: 1px solid var(--line);
 }
+/* Com a barra larga, o nome do campeonato mais comprido volta inteiro. */
+@media (width >= 1440px) {
+  .rtm .way-back {
+    max-width: 280px;
+  }
+}
 @media (width < 768px) {
   .rtm .way-back {
     flex: 1 1 0;

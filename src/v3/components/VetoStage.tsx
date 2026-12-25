@@ -12,7 +12,7 @@ import { useI18n } from "../i18n";
 import type { MapId, VetoState } from "../types";
 import { Icon } from "./CsIcons";
 import { mapName } from "./career/fmWeek";
-import { warmMatch } from "./matchWarmup";
+import { buildAhead, holdWarmup, warmMatch, warmModels } from "./matchWarmup";
 import { calm as calmMotion, ms as timeOf } from "./motion/tokens";
 import { Logo } from "./PlayerJerseyPortrait";
 
@@ -88,6 +88,8 @@ export default function VetoStage({ veto: v, tip: advice, onStep, onAssist, us: 
     [solid, setSolid] = useState(false),
     // Sem a maquete em 3D, a foto dela.
     [photo, showPhoto] = useState(false),
+    // As imagens da mesa já chegaram: daqui em diante a rede é da partida.
+    [laid, lay] = useState(false),
     /** Mapa caindo agora: o nome dele racha e leva o carimbo. */
     [hit, setHit] = useState<{ id: MapId; tag: string; pick: boolean } | null>(null),
     [leaving, leave] = useState<"dive" | "close" | null>(null),
@@ -143,12 +145,17 @@ export default function VetoStage({ veto: v, tip: advice, onStep, onAssist, us: 
         it.setReel(first.current.reel);
         it.focus(first.current.focus);
         setSolid(true);
-        void it.preload(first.current.reel);
+        void it.preload(first.current.reel).then(() => !off && lay(true));
       } catch (error) {
         console.warn("Veto sem 3D:", error);
         showPhoto(true);
+        lay(true);
       }
-    }, () => !off && showPhoto(true));
+    }, () => {
+      if (off) return;
+      showPhoto(true);
+      lay(true);
+    });
     const late = setTimeout(() => showPhoto(true), PHOTO_MS);
     return () => {
       off = true;
@@ -177,10 +184,19 @@ export default function VetoStage({ veto: v, tip: advice, onStep, onAssist, us: 
   useEffect(() => {
     if (done) scene.current?.crown();
   }, [done, solid]);
-  // Mapa decidido: ele começa a baixar já, antes do toque em Jogar.
+  // Primeiro as imagens da mesa. Depois delas, ou já no mergulho, chega o que a partida vai pedir, e o mapa decidido, que o assistente entrega
+  // antes de a mesa mostrar, começa a ser montado.
+  const free = laid || leaving === "dive",
+    early = free && opens;
+  useEffect(() => (free ? undefined : holdWarmup()), [free]);
   useEffect(() => {
-    if (done && opens) warmMatch(final);
-  }, [done, opens, final]);
+    if (early) warmModels();
+  }, [early]);
+  useEffect(() => {
+    if (!early || !v.completed) return;
+    warmMatch(final);
+    return buildAhead(final);
+  }, [early, v.completed, final]);
 
   // Um passo por vez: o rival passeia pela mesa antes de escolher.
   const script = useRef({ open, tag: mineSide.tag, rival: o.tag });

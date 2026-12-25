@@ -36,6 +36,13 @@ describe("o adiantamento na diretoria", () => {
     expect(page({ ...s, boardroom: { ...s.boardroom, ultimatum: { startedAbsWeek: 4, deadlineAbsWeek: 8, winsNeeded: 2, wins: 0 } } })).toContain("Em ultimato o conselho não adianta dinheiro.");
   });
 
+  it("o ultimato conta as semanas que faltam, e a última sai por extenso", () => {
+    const due = (deadlineAbsWeek: number) => page({ ...s, boardroom: { ...s.boardroom, ultimatum: { startedAbsWeek: 4, deadlineAbsWeek, winsNeeded: 2, wins: 0 } } });
+    expect(due(F.absWeek(s) + 1)).toContain("Vença 2 em 2 semanas");
+    expect(due(F.absWeek(s))).toContain("Vença 2 ainda nesta semana");
+    expect(due(F.absWeek(s))).toContain(`o patrocínio cai ${F.ULTIMATUM_COST.sponsorPct}%, a moral do elenco cai ${F.ULTIMATUM_COST.morale} pontos e começa outro prazo`);
+  });
+
   it("a carta que cobra sai no idioma de quem lê", () => {
     const asked = F.askAdvance(s),
       due = advance({ ...asked, boardroom: { ...asked.boardroom, goals: asked.boardroom.goals.map((g) => (g.advance ? { ...g, target: 99 } : g)) } }, 7),

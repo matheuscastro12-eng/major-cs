@@ -352,16 +352,6 @@
   margin-top: auto;
   font: 500 12px/18px var(--font-ui);
 }
-.utv2-modes > section {
-  display: flex;
-  flex-direction: column;
-}
-.utv2-modes {
-  grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr));
-}
-.utv2-modes > section > :last-child {
-  margin-top: auto;
-}
 .utv2-goal {
   padding: 12px 16px;
   border: 1px solid var(--line);
@@ -802,6 +792,7 @@ details .utv2-evo-preview {
   outline: 0;
   color: inherit;
   font: 800 28px/32px var(--display);
+  white-space: normal;
 }
 .utv2-stage > header p {
   margin: 0;
@@ -944,7 +935,7 @@ details .utv2-evo-preview {
 .utcab .utShell .action {font:700 18px/1.15 var(--display);letter-spacing:.04em}
 .utcab .utShell progress {height:8px;border-radius:1px}
 .utcab .utShell .utv2-stats dd {font:700 27px/1.1 var(--display);color:var(--accent)}
-.utcab .utShell :is(.utv2-ladder,.utv2-league,.utv2-modes>section,.utv2-battles>section,.utv2-house,.utv2-evo-preview,.firstFive,.utv2-lobbies>button,.challenges>section,section:has(>.utv2-strip)) {
+.utcab .utShell :is(.utv2-ladder,.utv2-league,.utv2-battles>section,.utv2-house,.utv2-evo-preview,.firstFive,.utv2-lobbies>button,.challenges>section,section:has(>.utv2-strip)) {
   background:var(--lights);border-top:2px solid var(--accent)
 }
 .utcab .utShell .utv2-ladder>h2 {justify-content:flex-start;gap:14px;font-size:40px;border:0}
@@ -1047,8 +1038,6 @@ details .utv2-evo-preview {
 .utcab .utv2-match {background:var(--raised);border-left:3px solid var(--accent)}
 .utcab .utShell .utv2-match .won {background:var(--ice);font-weight:700}
 .utcab .utShell tbody tr:nth-child(even) {background:var(--wash)}
-.utcab .utShell .utv2-modes {counter-reset:mode}
-.utcab .utv2-modes>section:before {counter-increment:mode;content:counter(mode,decimal-leading-zero) "  /  UT";font:700 14px var(--display);letter-spacing:.12em;color:var(--accent);margin-bottom:12px}
 @media(max-width:680px){
   .utcab .utShell .utv2-ladder>h2 {font-size:30px;flex-wrap:wrap}
   .utcab .utv2-ladder>h2 small {margin-left:0}
@@ -1070,7 +1059,6 @@ details .utv2-evo-preview {
 .utcab .utv2-history span {display:inline-grid;place-items:center;min-width:26px;height:26px;background:var(--raised);font:700 18px var(--display)}
 .utcab .utShell .challenges section:has(.utv2-trend) .action {width:100%;margin-bottom:6px}
 .utcab .utv2-swiss h3 {background:var(--raised);font:700 22px var(--display)}
-.utcab .utv2-modes>section>h2 {min-height:2.15em}
 .utcab .division>strong {white-space:nowrap}
 .utcab .utShell .utv2-pack[data-pack="LENDAS_BR"] {background:var(--lights);border-color:var(--accent)}
 .utcab .utShell .utv2-pack[data-pack="LENDAS_BR"] h2 {color:var(--accent)}

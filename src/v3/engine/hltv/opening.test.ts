@@ -151,7 +151,8 @@ describe('cada notícia leva a alguém', () => {
   it('quem ela cita tem página, com ou sem clube, e a página dele traz a notícia', () => {
     const w = WORLDS[1];
     const world = { clubs: w.clubs, desk: getFmDesk(w.save!), portal: w.save!.hltv };
-    for (const a of told(w)) {
+    // O campeonato que começa não é sobre uma pessoa: a foto dele é a arena.
+    for (const a of told(w).filter((x) => x.fact?.kind !== 'EVENTO')) {
       const star = starOf(a, w.clubs, world.desk);
       expect([titleOf(a), star !== null]).toEqual([titleOf(a), true]);
       const cast = castIn(a, star, w.clubs);

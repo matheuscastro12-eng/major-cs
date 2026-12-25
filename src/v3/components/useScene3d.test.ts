@@ -28,6 +28,11 @@ describe('a cena 3D cai e volta', () => {
     for (let i = 0; i < 40 && s.phase !== 'OFF'; i++) s = nextScene(s, { kind: s.phase === 'WAIT' ? 'ALLOWED' : 'REFUSED' });
     expect(s).toEqual({ phase: 'OFF', quality: 'high', build: 5 });
   });
+  it('medida pesada antes de aparecer: remonta no leve sem mudar a tela da frente, e no leve não insiste', () => {
+    expect(after({ kind: 'HEAVY' })).toEqual({ phase: 'ON', quality: 'low', build: 1 });
+    const light = after({ kind: 'HEAVY' });
+    expect(nextScene(light, { kind: 'HEAVY' })).toBe(light);
+  });
   it('cena que já está na tela não monta de novo ao avisar que abriu', () => {
     expect(nextScene(START, { kind: 'UP' })).toBe(START);
   });

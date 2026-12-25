@@ -1,5 +1,5 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import { loadStep, onMatchLoad, readMatchLoad } from "../engine/matchLoad";
+import { isReady, loadStep, onMatchLoad, readMatchLoad } from "../engine/matchLoad";
 import type { MatchLoad } from "../engine/matchLoad";
 import type { LiveMatchState } from "../types";
 
@@ -7,6 +7,13 @@ export const useMatchLoad = (): MatchLoad => useSyncExternalStore(onMatchLoad, r
 const attempt = () => readMatchLoad().attempt;
 /** Muda quando a pessoa pede para tentar de novo: ponha nas dependências do efeito que baixa. */
 export const useLoadAttempt = (): number => useSyncExternalStore(onMatchLoad, attempt, attempt);
+const flat = () => readMatchLoad().flat;
+/** A pessoa pediu o minimapa enquanto esperava o 3D. */
+export const useFlatAsked = (): boolean => useSyncExternalStore(onMatchLoad, flat, flat);
+
+const open = () => !readMatchLoad().id || isReady(readMatchLoad());
+/** A partida está à vista: a tela de carregamento saiu da frente, ou nem houve uma. */
+export const useMatchOpen = (): boolean => useSyncExternalStore(onMatchLoad, open, open);
 
 /** Sem o primeiro passo do round neste tempo, a tela abre assim mesmo: a partida pode estar esperando o servidor. */
 const ROUND_WAIT_MS = 1500;

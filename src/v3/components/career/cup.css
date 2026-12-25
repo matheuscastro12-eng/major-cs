@@ -55,6 +55,9 @@
 .cup-next .fm-duel-score { font-size: 40px; }
 .cup-next .fm-cross { font-size: 24px; }
 .cup-next .fm-estimate { margin-top: 4px; }
+.cup-next .fm-estimate p { grid-column: 1 / -1; margin-top: 4px; }
+/* O pedaço claro depois da chance de hoje é o que o treino marcado ainda soma até sábado. */
+.cup-next .fm-estimate progress::-webkit-progress-bar { background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 45%, var(--line)) var(--then, 0%), var(--line) 0); }
 .cup-stakes { display: grid; gap: 4px 14px; margin: 0; font: 500 14px/20px var(--sans); }
 dl.cup-stakes { grid-template-columns: max-content minmax(0, 1fr); }
 .cup-stakes > div { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; }

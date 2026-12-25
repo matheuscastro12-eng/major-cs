@@ -4,7 +4,7 @@ import { RADAR_POINTS } from "../../data/radarPoints";
 import * as F from "../../engine/career/fmCareer";
 import type { MapId } from "../../types";
 import { topicInText } from "../causeText";
-import { STYLE_LABEL } from "../coachText";
+import { STYLE_LABEL, styleWhy } from "../coachText";
 import NumberShift from "../motion/NumberShift";
 import Portrait, { Logo } from "../PlayerJerseyPortrait";
 import { mapName } from "./fmWeek";
@@ -42,7 +42,8 @@ export default function RivalStudy({ s, set }: Props) {
     review = opened.demoReview!,
     map = review.mapId,
     plan = F.antiStratFor(s, rival.id, map),
-    { style, lead } = F.rivalStyle(rival),
+    read = F.rivalStyle(rival),
+    { style, lead } = read,
     gain = F.prepMoves(opened, map).reduce((n, m) => (m.kind === "STUDY" ? m.gain : n), 0),
     known = F.getRevealedVices(s, "ADVERSARIO"),
     total = F.getHiddenVices(rival, s.season).length,
@@ -119,12 +120,12 @@ export default function RivalStudy({ s, set }: Props) {
           </div>
           <p>{t("demo.forcaCompraEmDosEcosRush", { forceBuyPct: review.forceBuyPct, ecoRushPct: review.ecoRushPct })}</p>
           <div className="study-plan" data-open={!!plan || undefined}>
-            <Portrait nick={(lead ?? star).nick} playerId={(rival.players.find((p) => p.nick === lead?.nick) ?? star).id} displayClubId={rival.id} clubs={s.clubs} size="sm" />
+            <Portrait nick={(lead ?? star).nick} playerId={(lead ?? star).id} displayClubId={rival.id} clubs={s.clubs} size="sm" />
             {plan ? (
               <div>
                 <h3>{t("fm.pre.rivalStyle", { tag: rival.tag, style: t(STYLE_LABEL[style]) })}</h3>
                 <p>
-                  {lead && t("study.lead", { nick: lead.nick, role: td(ROLE[lead.role]) })}{" "}
+                  {styleWhy(read)} {lead && t("study.lead", { nick: lead.nick, role: td(ROLE[lead.role]) })}{" "}
                   {t("study.asks", { theirs: topicInText(F.rivalDrill(s, rival).topic), topic: topicInText(F.rivalAsk(s, rival)) })}
                 </p>
                 <ul>

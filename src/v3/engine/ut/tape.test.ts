@@ -49,6 +49,11 @@ function* relay(seed: number, rounds: number) {
     if (slice) yield { m, truth, slice, seats, packets: seats.map((s) => s.cut(slice, m, stage)) };
   }
 }
+/** A mesma partida com o leitor de cada lado, que começa vazio. */
+function* heard(seed: number, rounds: number) {
+  const readers = [new TapeReader(), new TapeReader()];
+  for (const step of relay(seed, rounds)) yield { ...step, readers };
+}
 /** Quem estava à vista, morto ou com o round decidido nos passos que o quadro `n` resume. */
 function mayShow(truth: LiveMatchState, n: number, i: number): boolean {
   const log = truth.sim!.log!;
@@ -61,10 +66,10 @@ function mayShow(truth: LiveMatchState, n: number, i: number): boolean {
 
 describe('o registro do round pela rede', () => {
   it('chega igual ao que a engine viveu, e só com quem o time vê', () => {
-    const readers = [new TapeReader(), new TapeReader()];
     const [errors, turns]: number[][] = [[], []];
     let [bytes, seconds, hidden, seen] = [0, 0, 0, 0];
-    for (const { m, truth, slice, packets } of relay(7, 3)) {
+    // O pior 1% de uma partida só vai de 2,6 a 3,6 cm conforme a semente: quem decide são três partidas juntas.
+    for (const seed of [7, 8, 9]) for (const { m, truth, slice, packets, readers } of heard(seed, 3)) {
       const real = truth.sim!.log!;
       packets.forEach((packet, seat) => {
         const reader = readers[seat];
@@ -126,10 +131,11 @@ describe('o registro do round pela rede', () => {
         const own = (i: number) => i >= 0 && i < 5;
         for (const { k, t, rest } of events) {
           if (k !== 'shot') continue;
-          const [by, , x, y, z] = rest as number[];
+          const [by, , x, y, z, , , , , to] = rest as number[];
           if (own(by)) continue;
           shots++;
-          const shooter = real.log!.events.find((e): e is Extract<DemoEvent, { k: 'shot' }> => e.k === 'shot' && Math.abs(e.t - t) < 0.001 && (by < 0 || e.by === (by + seat * 5) % PLAYERS));
+          // Dois podem atirar no mesmo passo: de quem ninguém vê, o tiro se acha por quem o levou.
+          const shooter = real.log!.events.find((e): e is Extract<DemoEvent, { k: 'shot' }> => e.k === 'shot' && Math.abs(e.t - t) < 0.001 && (by < 0 ? e.to === (to + seat * 5) % PLAYERS : e.by === (by + seat * 5) % PLAYERS));
           const from = Math.hypot(shooter!.x - x, shooter!.y - y, shooter!.z - z);
           // De quem ninguém vê, o risco nasce perto de quem levou, e não na arma.
           if (by < 0) {

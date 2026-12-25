@@ -2,11 +2,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as sound from '../audio/soundEngine.ts';
 import { createInitialCareerState } from '../data/initialState.ts';
 import { MAP_UNIT_POSITIONS } from '../data/maps.ts';
-import type { CoachTimeoutSpeech, LiveMatchState, LiveUnit, MapMeta, VenueContext } from '../types.ts';
+import type { CoachTimeoutSpeech, LiveMatchState, LivePlan, LiveUnit, MapMeta, VenueContext } from '../types.ts';
+import { createFmCareer, startFmCareerMatch } from './career/fmCareer.ts';
 import {
-  applyCoachSpeech, applyLiveQuickCall, applyTacticalTimeout, arenaTiltFactor, computeHltvPostMatchSummary, createLiveMatch,
-  createLiveMatchFromLineups, emotionalStateOf, estimateRoundWinProbability, tickLiveMatch,
+  applyCoachSpeech, applyLiveQuickCall, applyScriptedKills, applyTacticalTimeout, arenaTiltFactor, computeHltvPostMatchSummary,
+  createLiveMatch, createLiveMatchFromLineups, emotionalStateOf, estimateRoundWinProbability, PLANT_SECONDS, tickLiveMatch,
 } from './liveMatch.ts';
+import { createSoloCareer, createSoloMatch } from './solo/soloCareer.ts';
 
 const metaFiles = import.meta.glob<MapMeta>('/public/maps3d/*_meta.json', { eager: true, import: 'default' });
 const meta = metaFiles['/public/maps3d/de_mirage_meta.json'];
@@ -210,6 +212,64 @@ describe('narração, replay e resumo', () => {
     expect(estimateRoundWinProbability(old as unknown as LiveMatchState)).toBeGreaterThan(0);
     const m = play(old as unknown as LiveMatchState, (x) => x.roundLog.length > 1, 400);
     expect(m.units.every((u) => Number.isFinite(u.tilt) && Number.isFinite(u.hp))).toBe(true);
+  });
+});
+
+describe('o IGL no rádio', () => {
+  const said = (m: LiveMatchState) => m.liveComms.filter((c) => c.speaker === 'IGL').map((c) => c.text);
+  const ours = (m: LiveMatchState) => m.units.filter((u) => u.side === m.userSide);
+  const theirs = (m: LiveMatchState) => m.units.filter((u) => u.side !== m.userSide);
+  const matches: [string, LiveMatchState][] = [
+    ['no Solo, com o atleta de IGL', createSoloMatch(createSoloCareer({ nick: 'tuiuiu', age: 17, city: 'Santos', role: 'IGL', archetype: 'CEREBRO_IGL', seed: 7 }))!],
+    ['no Solo, com o atleta de entry', createSoloMatch(createSoloCareer({ nick: 'tuiuiu', age: 17, city: 'Santos', role: 'ENTRY', archetype: 'AGRO_ENTRY', seed: 7 }))!],
+    ['na carreira', startFmCareerMatch({ ...createFmCareer('furia'), week: 12 }).liveMatch!],
+  ];
+
+  it.each(matches)('%s, quem sobra sozinho ouve o IGL, e o IGL não fala com ele mesmo', (_, m) => {
+    expect(ours(m).some((u) => u.role === 'IGL')).toBe(true);
+    for (const last of ours(m)) {
+      const alone = applyScriptedKills(m, ours(m).filter((u) => u !== last).map((u, i) => ({ killerId: theirs(m)[i].id, victimId: u.id })));
+      expect(alone.clutch?.unitId).toBe(last.id);
+      expect(said(alone).filter((text) => text.includes(last.nick))).toEqual(last.role === 'IGL' ? [] : [`Calma, ${last.nick}. Joga com o som, é seu.`]);
+    }
+  });
+
+  it.each(matches)('%s, a bomba cai com um só de pé: o IGL sozinho não se dá ordem', (_, opened) => {
+    const at = MAP_UNIT_POSITIONS[opened.mapId].siteA;
+    const carrier = opened.units.find((u) => u.side === 'TR')!;
+    for (const userSide of ['TR', 'CT'] as const) {
+      for (const last of opened.units.filter((u) => u.side === userSide)) {
+        const planter = userSide === 'TR' ? last : carrier;
+        const m: LiveMatchState = {
+          ...opened, userSide, roundPhase: 'execute', targetSite: 'A', roundClockSec: 40, plantProgressSec: PLANT_SECONDS - 0.01, sim: undefined, liveComms: [],
+          units: opened.units.map((u) => ({
+            ...u, alive: u.id === last.id || u.side !== userSide, hasC4: u.id === planter.id,
+            ...(u.id === planter.id && { originLandmark: at, targetLandmark: at, progress: 1, route: [] }),
+          })),
+        };
+        const next = tickLiveMatch(m, 0.02, metaFiles[`/public/maps3d/${m.mapId}_meta.json`]);
+        expect(next.c4State).toBe('planted');
+        const line = userSide === 'TR' ? 'Plantou! Fica vivo e deixa eles virem.' : `Só você, ${last.nick}. Escolhe a hora e confia no som.`;
+        expect(said(next)).toEqual(last.role === 'IGL' ? [] : [line]);
+      }
+    }
+  });
+
+  it('marcando o craque deles, o IGL fala por si', () => {
+    const base = start();
+    const line = (u: LiveUnit) => ({ id: u.id, nick: u.nick, role: u.role, skill: 85 });
+    const star = theirs(base)[1];
+    for (const marker of ours(base)) {
+      const plan: LivePlan = { path: 'STAR', starId: star.id, markerId: marker.id, usual: 1.2 };
+      const m = createLiveMatchFromLineups({
+        id: 'marca', mapId: 'de_mirage', opponent: base.opponent, stageLabel: 'T', user: ours(base).map(line), rival: theirs(base).map(line),
+        userMorale: 70, startRound: 1, plan,
+      });
+      const own = marker.role === 'IGL';
+      expect(said(m)).toEqual([own ? `O ${star.nick} é meu o jogo inteiro.` : `${marker.nick}, o ${star.nick} é seu o jogo inteiro.`]);
+      const [first] = said(applyScriptedKills(m, [{ killerId: marker.id, victimId: star.id }]));
+      expect(first).toBe(own ? `Caiu o ${star.nick}! Agora eles são outro time.` : `Boa, ${marker.nick}! Sem o ${star.nick} eles são outro time.`);
+    }
   });
 });
 

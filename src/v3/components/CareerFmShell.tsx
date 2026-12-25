@@ -352,7 +352,7 @@ function SideNav({
       diretoria: board.ultimatum
         ? {
             risk: true,
-            label: t("career.ultimatoSemanas", { weeksLeft: board.ultimatum.weeksLeft }),
+            label: t(board.ultimatum.weeksLeft > 1 ? "career.ultimatoSemanas" : "career.ultimatoNestaSemana", { weeksLeft: board.ultimatum.weeksLeft }),
           }
         : undefined,
     };
@@ -372,7 +372,7 @@ function SideNav({
           <a href="#carreira/novo">{t("career.novoSave")}</a>
         </div>
       </details>
-      <div className="fm-club" style={{ ["--club" as string]: c.primaryColor }}>
+      <div className="fm-club" style={{ ["--club" as string]: c.primaryColor, ["--letters" as string]: c.name.length }}>
         <span className="fm-club-mark" aria-hidden="true">
           <Logo id={c.id} clubs={s.clubs} />
         </span>

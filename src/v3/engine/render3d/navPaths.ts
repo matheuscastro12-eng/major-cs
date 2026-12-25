@@ -2,6 +2,7 @@
 // A simulação move as unidades em linha reta entre landmarks; aqui essa posição vira um ponto do corredor real,
 // para a câmera em 1ª pessoa não atravessar parede. Nada disto volta para a simulação.
 import type { MapId, MapMeta } from '../../types.ts';
+import { sceneSignal } from '../matchLoad.ts';
 import { sightLevel } from '../sight.ts';
 import { loadGi } from './gi.ts';
 import type { Gi } from './gi.ts';
@@ -102,7 +103,7 @@ export async function loadMapBake(mapId: MapId): Promise<MapBake> {
   const base = `${import.meta.env.BASE_URL}maps3d/${mapId}`;
   const get = async <T>(url: string, read: (r: Response) => Promise<T>): Promise<T | null> => {
     try {
-      const res = await fetch(url);
+      const res = await fetch(url, { signal: sceneSignal() });
       // Servidor de SPA responde index.html com 200 para arquivo que não existe.
       if (!res.ok || res.headers.get('content-type')?.includes('text/html')) return null;
       return await read(res);

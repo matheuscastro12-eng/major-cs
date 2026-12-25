@@ -1,6 +1,6 @@
 // Assa a luz global dos mapas (atlas de luz e grade) na GPU, num Chromium sem janela.
 //   node scripts/bake-light.mjs --maps de_dust2,de_mirage [--port 5433] [--spp 256] [--q 'sky=1&density=16']
-// Precisa do vite rodando na porta e do playwright-core com o Chromium instalado.
+// Precisa do vite rodando na porta, do playwright-core e de um Chromium ou do Chrome.
 import { execSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -10,7 +10,8 @@ const o = { maps: 'de_dust2', port: 5433, spp: 256, q: '', out: new URL('../publ
 const load = (from) => { try { return createRequire(from)('playwright-core'); } catch { return null; } };
 const playwright = load(import.meta.url) ?? load(`${process.env.HOME}/node_modules/`);
 if (!playwright) throw new Error('playwright-core não encontrado');
-const exe = execSync('ls -d ~/Library/Caches/ms-playwright/chromium-*/*/*.app/Contents/MacOS/* | sort | tail -1').toString().trim();
+// O Chromium do Playwright, ou o Chrome instalado quando ele não está no cache.
+const exe = execSync('ls -d ~/Library/Caches/ms-playwright/chromium-*/*/*.app/Contents/MacOS/* 2>/dev/null | sort | tail -1').toString().trim() || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const browser = await playwright.chromium.launch({ executablePath: exe, headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-unsafe-webgpu', '--enable-features=WebGPU', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'] });
 try {
   for (const map of o.maps.split(',')) {

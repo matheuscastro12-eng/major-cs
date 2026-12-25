@@ -399,6 +399,10 @@ export type BuyType = 'FULL' | 'FORCE' | 'ECO';
 
 /** Forma de jogar do time inteiro. */
 export type TeamStyle = 'PADRAO' | 'AGRESSIVO' | 'LENTO' | 'ANTI_STRAT';
+/** O que dá a cara de um time: abrir o round, trocar kill ou machucar com granada. */
+export type StyleHabit = 'OPENING' | 'TRADE' | 'NADE';
+/** Por round, somando os cinco: primeiras kills, kills de troca e dano de granada, ao lado do normal para um quinteto assim. */
+export type StyleNumbers = Record<StyleHabit, { value: number; usual: number }>;
 export type CoachEconomy = 'AGRESSIVA' | 'EQUILIBRADA' | 'CONSERVADORA';
 export interface CoachPlan { style: TeamStyle; economy: CoachEconomy }
 export type CoachDecisionKind = 'SEQUENCIA' | 'PISTOL_PERDIDO' | 'INTERVALO' | 'POINT_CONTRA' | 'POINT_NOSSO' | 'ESTRELA' | 'APOSTA';
@@ -429,6 +433,8 @@ export interface CoachOpening {
 export interface CoachState {
   plans: Record<Side, CoachPlan>;
   rivalStyle: TeamStyle;
+  /** Os números de onde saiu o estilo do primeiro round. null quando ele veio da ficha. Ausente em partida salva antes disto. */
+  rivalNumbers?: StyleNumbers | null;
   /** Primeiro round do rival com o estilo atual. */
   rivalSince: number;
   /** Ordem de compra do próximo round. null = conforme a postura. */
@@ -653,8 +659,6 @@ export interface PrepCard {
   logit?: number;
   /** A jogada do livro de que a ficha fala, com `when` PLAY. */
   play?: string;
-  /** Quanto do pp a engine já entrega em campo, com o tempo certo e as granadas. O resto entra no duelo. */
-  field?: number;
   /** Quanto do pp é a repetição, na média das vezes em que a jogada sai. No round vale a conta daquela vez. */
   repeat?: number;
   /** Ninguém estudou: a tela só mostra depois que aconteceu em campo. */

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { CSSProperties, PointerEvent } from "react";
 import { MAP_IDS } from "../../data/maps";
 import { isEventPhoto, playerPhoto } from "../../data/playerPhotos";
@@ -9,7 +9,7 @@ import { td, useI18n } from "../../i18n";
 import type { MapId } from "../../types";
 import Portrait, { Logo } from "../PlayerJerseyPortrait";
 import { stakes } from "./fmText";
-import { mapName } from "./fmWeek";
+import { mapName, saturdayPct } from "./fmWeek";
 import type { FmWeek } from "./fmWeek";
 import { ROLE } from "./roles";
 
@@ -26,6 +26,9 @@ function star(starters: RealPlayer[]): RealPlayer | undefined {
   }) ?? best[0];
 }
 
+/** Largura de uma sigla, em partes do tamanho da letra: W e M pedem mais, I e 1 quase nada. */
+const widthOf = (tag: string): number => [...tag].reduce((sum, c) => sum + (c === "W" ? 0.72 : c === "M" ? 0.57 : "I1".includes(c) ? 0.3 : 0.5), 0);
+
 /** Cartaz do jogo: as duas siglas, o craque de cada lado e o mapa em maquete no meio. */
 export default function FmMatchHero({ s, w, rival, covered }: {
   s: F.FmCareerState;
@@ -35,6 +38,7 @@ export default function FmMatchHero({ s, w, rival, covered }: {
   covered: boolean;
 }) {
   const { t } = useI18n();
+  const saturday = useMemo(() => saturdayPct(s), [s]);
   const [turn, next] = useState(0),
     gone = s.veto.steps.filter((x) => x.action === "BAN").map((x) => x.mapId),
     left = MAP_IDS.filter((id) => !gone.includes(id)),
@@ -59,7 +63,8 @@ export default function FmMatchHero({ s, w, rival, covered }: {
       { club: w.club, who: star(F.orderedStarters(s)), chance: w.chance, side: "us" },
       { club: rival, who: star(rival.players.filter((p) => p.isStarter)), chance: w.chance === null ? null : 100 - w.chance, side: "them" },
     ],
-    tags = Math.max(w.club.tag.length, rival.tag.length, 3);
+    // As duas cabem lado a lado sem se encostar, da mais curta à mais larga.
+    tags = Math.max(w.club.tag.length, rival.tag.length, 3, widthOf(w.club.tag) + widthOf(rival.tag));
   return (
     <div
       className="fm-hero"
@@ -100,10 +105,11 @@ export default function FmMatchHero({ s, w, rival, covered }: {
         <p className="fm-hero-map">
           <span>{w.series && w.series.bestOf > 1 ? t("cup.map", { map: w.series.maps.length + 1, bestOf: w.series.bestOf }) : t("tactics.mapa")}</span>
           <b>{w.mapConfirmed ? mapName(w.mapId) : t("fm.veto.tbd")}</b>
-          {w.chance !== null && <small>{t("fm.match.estimate")}</small>}
+          {w.chance !== null && <small>{t(saturday === null ? "fm.match.estimate" : "fm.match.estimateToday")}</small>}
+          {w.chance !== null && saturday !== null && <small>{t("chance.saturday", { pct: saturday })}</small>}
         </p>
       </div>
-      {w.chance !== null && <span className="fm-hero-bar" aria-hidden="true" style={{ "--at": w.chance / 100 } as CSSProperties} />}
+      {w.chance !== null && <span className="fm-hero-bar" aria-hidden="true" style={{ "--at": w.chance / 100, "--then": `${saturday ?? 0}%` } as CSSProperties} />}
     </div>
   );
 }

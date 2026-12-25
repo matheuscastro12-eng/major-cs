@@ -4,10 +4,10 @@
  *
  * Lê <mapa>.bin e <mapa>_meta.json, e aproveita `roofs` do <mapa>_nav.json (scripts/bake-maps3d.ts).
  * Escreve <mapa>_nav.json (nodes, lanes, roofs) e <mapa>_solids.bin (render3d/solids.ts).
- * Sai com erro se algum corredor de MAP_LANES não tiver caminho livre para o corpo do jogador.
+ * Sai com erro se algum corredor de MAP_LANES ou STAGE_LANES não tiver caminho livre para o corpo do jogador.
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { MAP_IDS, MAP_LANES } from '../src/v3/data/maps.ts';
+import { MAP_IDS, MAP_LANES, STAGE_LANES } from '../src/v3/data/maps.ts';
 import { bodyOf, TIGHT_RADIUS_M, CROUCH_HEIGHT_M, parseSolidBoxes, pathClear, PLAYER_RADIUS_M, solidAt, SolidIndex, SOLIDS_MAGIC, STEP_HEIGHT_M } from '../src/v3/engine/render3d/solids.ts';
 import type { MapId, MapMeta } from '../src/v3/types.ts';
 
@@ -373,9 +373,10 @@ function bake(mapId: MapId): number {
   const round3 = (p: V3) => p.map(round) as V3;
 
   const lanes: Record<string, number[][]> = {};
+  const pairs = [...MAP_LANES[mapId], ...Object.keys(STAGE_LANES[mapId] ?? {}).map((lane) => lane.split('|'))];
   let bad = 0;
   const narrow: string[] = [];
-  for (const [a, b] of MAP_LANES[mapId]) {
+  for (const [a, b] of pairs) {
     const [start, goal] = [anchors.get(a), anchors.get(b)];
     const nodes = start !== undefined && goal !== undefined ? route(start, goal) : [];
     if (!nodes.length) { bad++; console.log(`  ${mapId}: SEM CAMINHO ${a} → ${b}`); continue; }
@@ -441,7 +442,7 @@ function bake(mapId: MapId): number {
   const nodesOut = Object.fromEntries([...anchors].map(([name, n]) => [name, [...round3(point(n)), round(edge[n] * cell)]]));
   writeFileSync(navFile, JSON.stringify({ map: mapId, nodes: nodesOut, lanes, roofs }));
   writeFileSync(`${DIR}${mapId}_solids.bin`, Buffer.from(out));
-  console.log(`${mapId}: ${count} nós, ${anchors.size}/${Object.keys(meta.landmarks).length} âncoras, ${Object.keys(lanes).length}/${MAP_LANES[mapId].length} corredores, ${total} caixas (${(out.byteLength / 1024).toFixed(0)} KB), ${bad} problemas, ${narrow.length} corredores com trecho apertado: ${narrow.join(' ')}`);
+  console.log(`${mapId}: ${count} nós, ${anchors.size}/${Object.keys(meta.landmarks).length} âncoras, ${Object.keys(lanes).length}/${pairs.length} corredores, ${total} caixas (${(out.byteLength / 1024).toFixed(0)} KB), ${bad} problemas, ${narrow.length} corredores com trecho apertado: ${narrow.join(' ')}`);
   return bad;
 }
 

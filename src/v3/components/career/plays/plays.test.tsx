@@ -187,6 +187,24 @@ describe("a semana", () => {
     }
   });
 
+  it("na segunda diz a chance de hoje e a de sábado, a troca de treino muda a de sábado, e no sábado sobra a do jogo", () => {
+    const pct = (n: number) => `${Math.round(n * 100)}%`,
+      total = (x: F.FmCareerState) => read(show(<WeekTotal s={x} />)),
+      line = (x: F.FmCareerState) => {
+        const { mapId, to } = F.weekWorth(x)!;
+        return t("training.worth.saturday", { map: mapName(mapId), now: pct(F.explainFmChance(x, mapId)!.chance), then: pct(to) });
+      },
+      idle = ([0, 1, 2, 3, 4] as const).reduce((x, d) => F.setTrainingBlock(x, d, { kind: "DESCANSO" }), s),
+      saturday = Array.from({ length: F.MATCH_DAY }).reduce<F.FmCareerState>((x) => F.stepCareerDay(x).state, s);
+    expect(line(idle)).not.toBe(line(s));
+    for (const { code } of LOCALES) {
+      setLocale(code);
+      for (const x of [s, idle]) expect(total(x), code).toContain(line(x));
+      const w = F.weekWorth(saturday)!;
+      expect(total(saturday), code).toContain(t("training.worth.chance", { map: mapName(w.mapId), from: pct(w.from), to: pct(w.to) }));
+    }
+  });
+
   it("o dia mostra as jogadas do livro, com o domínio que cada uma ganha e o que muda na semana", () => {
     const text = read(show(<DayOptions s={s} set={noop} day={1} map="de_mirage" />)),
       now = F.weekWorth(s)!;

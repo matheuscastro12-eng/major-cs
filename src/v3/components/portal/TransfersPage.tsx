@@ -21,8 +21,8 @@ const sideNote = ({ cold, out, player, from, to }: PortalDeal): string | null =>
 
 function Deal({ d, world, base }: { d: PortalDeal; world: PortalWorld; base: string }) {
   const note = sideNote(d),
-    end = (x: { clubId: string | null; name: string }) => (
-      <span className="hl-end">{x.clubId && <Logo id={x.clubId} clubs={world.clubs} />}<span className="hl-name">{x.clubId ? x.name : t("solo.semClube")}</span></span>
+    end = (x: { clubId: string | null; name: string }, to?: boolean) => (
+      <span className="hl-end">{to && "→ "}{x.clubId && <Logo id={x.clubId} clubs={world.clubs} />}<span className="hl-name">{x.clubId ? x.name : t("solo.semClube")}</span></span>
     );
   return (
     <li data-mine={d.mine ? "" : undefined} data-fell={d.status === "MELOU" || undefined}>
@@ -30,7 +30,7 @@ function Deal({ d, world, base }: { d: PortalDeal; world: PortalWorld; base: str
         <Portrait nick={d.player.nick} displayClubId={d.from.clubId ?? "free-agent"} clubs={world.clubs} />
         <span className="hl-deal">
           <b>{d.player.nick}</b>
-          <span className="hl-path">{end(d.from)} → {end(d.to)}</span>
+          <span className="hl-path">{end(d.from)} {end(d.to, true)}</span>
           {note && <span>{note}</span>}
         </span>
         <span className="hl-price"><b>{priceText(d)}</b>{d.trust ? <Trust is={d.trust} /> : <span>{whenText(d.absWeek, world.absWeek)}</span>}</span>

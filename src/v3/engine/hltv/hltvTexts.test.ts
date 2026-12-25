@@ -10,10 +10,12 @@ import { advancePhoneWeek, createBackstagePhone, reactToMatch } from '../immersi
 import type { BackstagePhone, PhoneFact } from '../immersion/backstagePhone.ts';
 import { buildFragmovie, createHallOfFame, recordHallMatch } from '../immersion/fragmovie.ts';
 import { answerInterview, createHltvPortal, openInterview, publishCircuitRound, publishMatch, ranksOf, rollRankingWeek } from './hltvEngine.ts';
-import type { HltvInterviewTopic, HltvPortal, MatchStory } from './hltvEngine.ts';
+import type { HltvArticle, HltvInterviewTopic, HltvPortal, MatchStory } from './hltvEngine.ts';
 import type { MatchTable } from './newsroom.ts';
-import { textsOf, untranslated } from './testKit.ts';
+import { textsOf, titleOf, unsaid, untranslated } from './testKit.ts';
 
+// O título que guarda o fato sai no idioma de agora: as versões são contadas em português.
+setLocale('pt-BR');
 const when = { season: 1, week: 3 };
 const SEEDS = Array.from({ length: 16 }, (_, i) => i);
 const TOPICS: HltvInterviewTopic[] = ['APRESENTACAO', 'ESTREIA', 'VIRADA', 'COLAPSO', 'CLUTCH', 'ZEBRA', 'MAJOR', 'VITORIA', 'DERROTA'];
@@ -44,25 +46,38 @@ const STORIES: Record<string, Partial<MatchStory>> = {
   UMA_DA_VAGA: at({ round: 'R3', outcome: { kind: 'RECORD', wins: 2, losses: 0 }, next: NEXT }), DOIS_A_DOIS: at({ round: 'R4', outcome: { kind: 'RECORD', wins: 2, losses: 2 } }),
   NO_LIMITE: at({ round: 'R3', outcome: { kind: 'RECORD', wins: 1, losses: 2 } }, LOST), DECISAO: at({ round: 'WINNERS', outcome: { kind: 'ROUND', round: 'DECIDER' } }, LOST),
   INFERIOR: at({ round: 'UB1', outcome: { kind: 'ROUND', round: 'LB1' } }, LOST),
+  ZEBRA: { crowdPct: 20, user: { clubId: 'furia', name: 'FURIA', rank: 14 }, opponent: { clubId: 'pain', name: 'paiN', rank: 6 } },
 };
+const twice = { rerun: { beat: 2, out: 2, finals: 2, titles: 2 } };
+/** O mesmo resultado, contra o mesmo rival, pela segunda vez na temporada. */
+const RERUNS: Partial<MatchStory>[] = [
+  at({ round: 'F', outcome: { kind: 'TITLE' }, ...twice }, { trophy: true }), at({ round: 'F', outcome: { kind: 'OUT' }, ...twice }, LOST),
+  at({ round: 'QF', outcome: { kind: 'ROUND', round: 'SF' }, ...twice }), at({ round: 'QF', outcome: { kind: 'OUT' }, ...twice }, LOST),
+  at({ round: 'R5', outcome: { kind: 'OUT' }, ...twice }, LOST), at({ round: 'R5', outcome: { kind: 'QUALIFIED' }, toPlayoffs: true, ...twice }),
+];
 const story = (id: string, extra: Partial<MatchStory>): MatchStory => ({
   ...when, matchId: id, tournamentName: 'IEM Rio', mapId: 'de_mirage', lan: true, major: false, trophy: false, crowdPct: 50, scoreUser: 13, scoreOpponent: 8,
   user: { clubId: 'furia', name: 'FURIA', rank: 6 }, opponent: { clubId: 'pain', name: 'paiN', rank: 14 }, mvp: { nick: 'yuurih', rating: 1.52, mine: true, kills: 24, deaths: 13, adr: 98.4 }, ...extra,
 });
 
-function portalTexts(): Set<string> {
+/** O que o portal escreve pronto, em português, e as notícias que guardam o fato, uma de cada versão. */
+function portalTexts(): { texts: Set<string>; tales: HltvArticle[] } {
   const texts = new Set<string>();
+  const tales = new Map<string, HltvArticle>();
   const read = (p: HltvPortal) => {
-    for (const a of p.articles) [...textsOf(a), a.byline].forEach((x) => texts.add(x));
+    for (const a of p.articles) {
+      [...textsOf(a), a.byline].forEach((x) => texts.add(x));
+      if (a.tale) tales.set(`${a.tale.code} ${a.tale.v % 60} ${a.tale.say.join('|')}`, a);
+    }
     for (const i of p.interviews) [i.outlet, i.question, ...i.options.flatMap((o) => [`“${o.quote}”`, o.headline])].forEach((x) => texts.add(x));
   };
   const empty: HltvPortal = { ...portalOf('FURIA', 'furia'), articles: [], interviews: [] };
   read(portalOf('FURIA', 'furia'));
-  /** A mesma notícia sete vezes: sai cada versão da manchete, depois o "De novo" e o número da semana. */
+  /** A mesma notícia sete vezes: sai cada versão da manchete. A que guarda o texto pronto ainda ganha o "De novo" e o número da semana. */
   const again = (publish: (p: HltvPortal) => HltvPortal): string[] => {
     const told = Array.from({ length: 7 }).reduce<HltvPortal>((p) => publish({ ...p, weekRanks: ranksOf(REAL_CLUBS) }), empty);
     read(told);
-    return told.articles.map((a) => a.headline!);
+    return [...new Set(told.articles.map(titleOf))];
   };
 
   for (const [name, extra] of Object.entries(STORIES)) {
@@ -74,6 +89,7 @@ function portalTexts(): Set<string> {
     // A frase do técnico, a do jogador da solo e o destaque de quem não foi o melhor.
     for (const said of [{ quote: 'paiN sabe que vai perder' }, { by: 'faísca', quote: 'Vim para ganhar. Podem cobrar.' }]) read(publishMatch(empty, story('frase', { ...extra, said, athlete: { nick: 'faísca', rating: 0.94 } })));
   }
+  for (const extra of RERUNS) again((p) => publishMatch(p, story('de-novo', extra)));
   for (const tournamentName of ['IEM Rio', 'Major Austin']) {
     read(publishMatch(empty, story('lances', { tournamentName, ace: { nick: 'yuurih', mine: true }, clutch: { nick: 'KSCERATO', against: 3, mine: true } })));
   }
@@ -85,7 +101,13 @@ function portalTexts(): Set<string> {
   // Quem mais subiu conta a forma quando tem mais de um jogo nela.
   again((p) => rollRankingWeek(p, when, moved(30, 24).map((c) => ({ ...c, form: ['V', 'D', 'V'] })), idAt(2)));
   // Nada mudou: a agenda de cada semana, a da pausa e a da decisão.
-  for (const { week } of SEASON_CALENDAR) read(rollRankingWeek({ ...empty, weekRanks: ranksOf(REAL_CLUBS) }, { season: 1, week }, REAL_CLUBS, idAt(20)));
+  for (const { week } of SEASON_CALENDAR) {
+    const agenda = (times: number | null) => rollRankingWeek(
+      { ...empty, weekRanks: ranksOf(REAL_CLUBS) }, { season: 1, week }, REAL_CLUBS, idAt(20), () => (times ? { championId: idAt(3), runnerUpId: idAt(5), times } : null),
+    );
+    // Sem dono da taça, com o campeão da última edição e com quem ganhou as três últimas.
+    for (const times of [null, 1, 3]) read(agenda(times));
+  }
   again((p) => rollRankingWeek({ ...p, articles: [] }, { season: 1, week: 5 }, REAL_CLUBS, idAt(20)));
 
   const [low, high] = [idAt(24), idAt(4)];
@@ -103,7 +125,7 @@ function portalTexts(): Set<string> {
     }
     expect([topic, questions.size]).toEqual([topic, 2]);
   }
-  return texts;
+  return { texts, tales: [...tales.values()] };
 }
 
 const FACTS: PhoneFact[] = [
@@ -147,27 +169,24 @@ const NAMES = ['Lia Sandoval', 'Tomás Brandt', 'Ivo Marchetti', 'Nora Kessler',
 describe('textos do portal e do celular', () => {
   const before = getLocale();
   afterAll(() => setLocale(before));
-  const texts = [...new Set([...portalTexts(), ...phoneTexts(), ...filmTexts()])].filter((x) => !NAMES.includes(x));
+  const { texts: written, tales } = portalTexts();
+  const texts = [...new Set([...written, ...phoneTexts(), ...filmTexts()])].filter((x) => !NAMES.includes(x));
 
   it.each(['en', 'es', 'fr', 'de', 'ru', 'zh-CN', 'ja', 'kk'] as Locale[])('%s: nada fica em português', async (code) => {
     await setLocale(code);
-    expect(untranslated(texts, code)).toEqual([]);
+    expect([untranslated(texts, code), unsaid(tales, code)]).toEqual([[], []]);
   });
 
   it('cada campeonato do calendário tem o artigo dele: "pela Liga", "pelo Major"', () => {
-    const o = [
-      'CBCS', 'CCT Europe', 'CCT Global Finals', 'CCT South America', 'Circuito de Academias', 'Circuito online', 'Closed Qualifier', 'Major Austin',
-      'Major Budapest', 'Major Shanghai', 'Open Qualifier', 'Thunderpick World Championship',
-    ];
-    const a = [
-      'BLAST Open Copenhagen', 'BLAST Rivals Copenhagen', 'Cash Cup', 'ESL Challenger LAN Copenhagen', 'ESL Challenger LAN Malta', 'ESL Challenger League AP', 'ESL Challenger League EU',
-      'ESL Challenger League NA', 'ESL Challenger League SA', 'ESL Pro League Malta', 'Elisa Masters', 'Esports World Cup Riyadh', 'FiReLEAGUE', 'GC Série A',
-      'IEM Cologne', 'IEM Katowice', 'IEM Rio', 'Ladder da madrugada', 'Liga Dust2 Brasil', 'PGL Masters',
-    ];
-    // Campeonato novo entra em uma das duas listas.
+    const o = ['CBCS', 'CCT', 'Circuito', 'Closed Qualifier', 'Major', 'Open Qualifier', 'Thunderpick'];
+    const a = ['BLAST', 'Cash Cup', 'ESL', 'Elisa', 'Esports World Cup', 'FiReLEAGUE', 'GC Série A', 'IEM', 'Ladder', 'Liga', 'PGL'];
+    // O organizador novo entra em uma das duas listas; as edições dele vêm junto.
     const season = SEASON_CALENDAR.flatMap((w) => w.tournaments).filter((x) => x.kind !== 'PAUSA').map((x) => x.name);
-    expect([...new Set([...season, 'Circuito de Academias', 'Circuito online', 'Ladder da madrugada'])].sort()).toEqual([...o, ...a].sort());
-    for (const [names, article] of [[o, 'pelo'], [a, 'pela']] as const) for (const tournamentName of names) {
+    const names = [...new Set([...season, 'Circuito de Academias', 'Circuito online', 'Ladder da madrugada'])];
+    const brandOf = (name: string) => [...o, ...a].find((brand) => name.startsWith(brand)) ?? name;
+    expect([...new Set(names.map(brandOf))].sort()).toEqual([...o, ...a].sort());
+    for (const tournamentName of names) {
+      const article = o.includes(brandOf(tournamentName)) ? 'pelo' : 'pela';
       expect(publishMatch(portalOf('FURIA', 'furia'), story('artigo', { tournamentName })).articles[0].lead).toBe(`FURIA fez 13–8 em paiN na Mirage, ${article} ${tournamentName}.`);
     }
   });
@@ -189,6 +208,20 @@ describe('textos do portal e do celular', () => {
     expect(lead).toMatch(/com \d\.\d{3} pontos\./);
     await setLocale('en');
     expect(td(lead)).toMatch(/\d,\d{3} points/);
+    await setLocale(before);
+  });
+
+  it('a vez que se repete sai como cada idioma escreve', async () => {
+    const [sample] = portalOf('FURIA', 'furia').articles;
+    const told = (nth: number) => titleOf({ ...sample, tale: { code: 'VENCE_BIS', v: 0, say: [], w: { club: 'FURIA', rival: 'paiN', times: nth, nth } } });
+    const said: Partial<Record<Locale, string>> = {};
+    for (const code of ['pt-BR', 'pt-PT', 'es', 'fr', 'de', 'ru'] as Locale[]) {
+      await setLocale(code);
+      said[code] = /\S*2\S*/.exec(told(2))![0];
+    }
+    expect(said).toEqual({ 'pt-BR': '2ª', 'pt-PT': '2.ª', es: '2.ª', fr: '2e', de: '2.', ru: '2-й' });
+    await setLocale('en');
+    expect([2, 3, 4, 11, 21, 22].map((n) => /\d+\S*/.exec(told(n))![0])).toEqual(['2nd', '3rd', '4th', '11th', '21st', '22nd']);
     await setLocale(before);
   });
 

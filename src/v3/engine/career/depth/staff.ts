@@ -118,6 +118,7 @@ function changeCondition(state: FmCareerState, change: (c: StoredCondition, p: R
 /** Fuso de cada sede, em horas de UTC. O estúdio online é em casa. */
 export const VENUE_UTC: Record<Exclude<VenueThemeId, 'bootcamp'>, number> = {
   rio: -3, katowice: 1, cologne: 1, copenhagen: 1, malta: 1, austin: -6, shanghai: 8, budapest: 1, riyadh: 3,
+  cluj: 2, astana: 5, belgrade: 1, gaia: 0, buenosAires: -3,
 };
 const JETLAG_PER_HOUR = 8;
 const hoursApart = (a: number, b: number) => Math.min(Math.abs(a - b), 24 - Math.abs(a - b));

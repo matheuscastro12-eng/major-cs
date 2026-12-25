@@ -1,8 +1,10 @@
 // O que a semana do atleta leva para o jogo. Cada treino vira ficha, e a mesma conta serve à partida, à simulada e ao
 // número que aparece no botão antes do clique.
+import { ACADEMY_PROSPECTS_POOL } from '../../data/realTeams.ts';
 import type { LineupUnit } from '../liveMatch.ts';
-import type { PrepCard, TeamStyle } from '../../types.ts';
-import { readLineupStyle } from '../coach.ts';
+import type { PlayerAttributes, PrepCard, TeamStyle } from '../../types.ts';
+import { readTeam, usualLean } from '../teamStyle.ts';
+import type { StyleRead } from '../teamStyle.ts';
 import { averageCard, STRENGTH_PER_PP, STYLE_ANSWER } from '../rivalCards.ts';
 import type { SoloAction, SoloCareerState } from './types.ts';
 
@@ -30,8 +32,17 @@ export const STUDY_NAME: Record<TeamStyle, string> = {
   AGRESSIVO: 'Primeiro duelo contra quem corre', LENTO: 'Retomada contra quem espera', ANTI_STRAT: 'Entrada contra quem estuda', PADRAO: 'Troca contra o padrão',
 };
 
-/** O jeito de jogar do quinteto que está do outro lado, e quem puxa. */
-export const readRival = (rival: LineupUnit[]) => readLineupStyle(rival.map(({ nick, role, skill, age }) => ({ nick, role, skill, age })));
+const PROSPECT_ROLE = new Map(ACADEMY_PROSPECTS_POOL.map((p) => [p.id, p.role]));
+const YOUTH_LEAN = usualLean(ACADEMY_PROSPECTS_POOL);
+/**
+ * O jeito de jogar do quinteto que está do outro lado, e quem puxa. No mix e na academia cada jovem joga onde sobrou vaga:
+ * a ficha dele é a da função de origem, e o normal é o dos outros jovens.
+ */
+export function readRival(rival: LineupUnit[]): StyleRead {
+  const from = rival.map((u) => PROSPECT_ROLE.get(u.id.replace(/^rival-/, '')));
+  const five = rival.map(({ id, nick, role, attributes }, i) => ({ id, nick, role: from[i] ?? role, attributes: attributes as PlayerAttributes }));
+  return readTeam(five, from.every(Boolean) ? YOUTH_LEAN : undefined);
+}
 
 /**
  * As fichas que entram em campo. Mira e cansaço já estão na força do jogador: as fichas deles só mostram quanto pesam e

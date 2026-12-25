@@ -227,9 +227,9 @@ export class VetoScene {
     void this.load(id);
   }
 
-  /** Baixa as outras depois da que está no palco. */
+  /** Baixa as outras depois da que está no palco. No mergulho para de pedir: daqui em diante a rede é da partida. */
   async preload(ids: MapId[]): Promise<void> {
-    for (const id of ids) await this.load(id);
+    for (const id of ids) if (!this.gone && !this.diving) await this.load(id);
   }
 
   setStage(stage: StageRect, width: number, height: number): void {

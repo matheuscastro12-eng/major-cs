@@ -63,7 +63,10 @@ São marcas de cada organização. Em 24/12/2026 entraram 34 em `public/logos/`,
   `betm33`, `eyeballers`, `9ine`, `thehuns`, `astral`, `johnnyspeeds`, `marsborne`, `havu`, `genone` e `fireflux`.
 
 Os que eram pretos ficaram claros para aparecer em fundo escuro (`hotu`, `phantom`, `voca`, `state`, `eyeballers`, `astral` e a parte
-preta da `bountyhunters`). Clube sem escudo no acervo usa o desenhado pelo jogo, com a sigla e a cor dele.
+preta da `bountyhunters`).
+
+Os 95 clubes sem escudo no acervo usam um desenho do próprio jogo (`src/v3/data/crest.ts`), feito a partir do nome e das
+cores do clube. Não é a marca da organização, e sai assim que o arquivo de verdade entrar em `public/logos/`.
 
 O crédito das fotos e dos escudos aparece no pé da entrada do jogo.
 

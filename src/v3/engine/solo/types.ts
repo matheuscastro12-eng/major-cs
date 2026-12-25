@@ -6,6 +6,7 @@ import type {
 } from '../../types.ts';
 import type { HltvPortal } from '../hltv/hltvEngine.ts';
 import type { ImmersionState } from '../immersion/immersion.ts';
+import type { StyleRead } from '../teamStyle.ts';
 
 // ─── Jogador ─────────────────────────────────────────────────────────────────
 
@@ -120,6 +121,12 @@ export interface ScoutRadarEntry {
   requirements: ScoutRequirement[];
   /** O primeiro requisito pendente, ou null quando só falta a proposta chegar. */
   missing: string | null;
+  /** Reputação que falta para este clube, com uma casa. */
+  gap: number;
+  /** Partidas que o nível ainda quer ver. É a mesma conta para todos os clubes dele. */
+  mapsLeft: number;
+  /** Semanas até o mercado voltar a olhar para quem acabou de assinar, iguais para todos. */
+  wait: number;
 }
 
 export interface SoloClubStanding {
@@ -194,9 +201,11 @@ export interface SoloReceiptRow {
 /** O que aconteceu junto e não é medidor. */
 export interface SoloReceiptNote {
   code: 'PROPOSTA' | 'RENOVACAO' | 'VENCEU' | 'PROMOVIDO' | 'FIM_CONTRATO' | 'PATROCINIO' | 'DEGRAU' | 'PREMIO' | 'VAGA_MAJOR' | 'SALARIO' | 'PATROCINIOS' | 'FUNCAO' | 'JOGA' | 'BANCO'
-    | 'SEM_MAJOR' | 'FORA_MAJOR' | 'MAJOR_JUNTO' | 'LEU_AGRESSIVO' | 'LEU_LENTO' | 'LEU_ANTI_STRAT' | 'LEU_PADRAO' | 'EQUIPAMENTO_VENCEU' | 'PALAVRA';
+    | 'SEM_MAJOR' | 'FORA_MAJOR' | 'MAJOR_JUNTO' | 'LEU_AGRESSIVO' | 'LEU_LENTO' | 'LEU_ANTI_STRAT' | 'LEU_PADRAO' | 'POR_QUE' | 'EQUIPAMENTO_VENCEU' | 'PALAVRA';
   name?: string;
   value?: number;
+  /** De onde saiu a leitura do adversário. */
+  read?: Pick<StyleRead, 'style' | 'numbers'>;
 }
 
 /** Uma parcela da partida: o que a causou e quanto mexeu. */

@@ -1,13 +1,14 @@
 import { useI18n, td } from "../../i18n";
 import { SEASON_WEEKS } from "../../data/tournaments";
 import * as F from "../../engine/career/fmCareer";
-import { decimal, mapName } from "./fmWeek";
+import { signed } from "./fmText";
+import { mapName } from "./fmWeek";
+import { tenths } from "./prepText";
 import RivalStudy from "./RivalStudy";
 import { ROLE } from "./roles";
 import type { HiddenVice } from "../../engine/career/types";
 import { Bar } from "../ui";
 type Props = { s: F.FmCareerState; set: (s: F.FmCareerState) => void };
-const signed = (n: number) => (n > 0 ? "+" : "") + n;
 
 export default function DemoRoomPanel({ s, set, focusId = "" }: Props & { focusId?: string }) {
   const { t } = useI18n();
@@ -110,7 +111,7 @@ function Patch({ s }: { s: F.FmCareerState }) {
               </b>
             </div>
           ))}
-          <p>{t("demo.oSeuQuintetoGanhaDeForca", { clubMetaEdge: decimal(F.clubMetaEdge(F.getUserClub(s), patch), 1) })}</p>
+          <p>{t("demo.oSeuQuintetoGanhaDeForca", { clubMetaEdge: tenths(F.clubMetaEdge(F.getUserClub(s), patch)) })}</p>
         </div>
       </div>
     </section>

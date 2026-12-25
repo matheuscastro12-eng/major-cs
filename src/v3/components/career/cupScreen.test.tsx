@@ -9,7 +9,7 @@ import { stakeText } from "./bracket";
 import FmTournamentSummary from "./FmTournamentSummary";
 import { fmHref } from "./fmRoutes";
 import { tagOf } from "./fmText";
-import { fmWeek, moneyK } from "./fmWeek";
+import { fmWeek, moneyK, saturdayPct } from "./fmWeek";
 import { nextEvent } from "./nextEvent";
 
 vi.stubGlobal("innerWidth", 1280);
@@ -35,6 +35,20 @@ describe("torneio da semana", () => {
     // A faixa do jogo e o cartão dele na chave levam ao pré-jogo.
     expect(page.split(`href="${fmHref("pre-jogo", fixture!.key)}"`).length - 1).toBe(2);
     for (const text of [tagOf(s, fixture!.opponentId), t("cup.ifWin"), stakeText(at.win), t("cup.ifLose"), stakeText(at.lose)]) expect(read(page)).toContain(text);
+  });
+
+  it("até a véspera a faixa diz a chance de hoje e a de sábado com o treino marcado; no dia do jogo, só a do jogo", () => {
+    const monday = quiet(career("furia")),
+      today = Array.from({ length: F.MATCH_DAY }).reduce<F.FmCareerState>((s) => F.stepCareerDay(s).state, monday),
+      then = saturdayPct(monday)!;
+    expect(then).toBeGreaterThan(fmWeek(monday).chance!);
+    for (const { code } of LOCALES) {
+      setLocale(code);
+      expect(read(html(monday)), code).toContain(`${fmWeek(monday).chance}% ${t("fm.match.estimateToday")} `);
+      expect(read(html(monday)), code).toContain(t("chance.saturday", { pct: then }));
+      expect(read(html(today)), code).toContain(`${fmWeek(today).chance}% ${t("fm.match.estimate")} `);
+      expect(read(html(today)), code).not.toContain(t("chance.saturday", { pct: fmWeek(today).chance! }));
+    }
   });
 
   it("no dia do jogo o comando da barra é o pré-jogo, e a faixa não repete o caminho", () => {

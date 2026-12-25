@@ -2,8 +2,7 @@ import { useI18n } from "../i18n";
 import type { CoachEconomy, LiveMatchState, TeamStyle } from "../types";
 import { COACH_ECONOMIES, matchupPp, planSide, rivalRead, TEAM_STYLES } from "../engine/coach";
 import type { CoachOrder } from "../engine/coach";
-import { BUYS, STYLE_LABEL, STYLE_NOTE, ECONOMY_LABEL } from "./coachText";
-
+import { BUYS, STYLE_LABEL, STYLE_NOTE, ECONOMY_LABEL, styleWhy } from "./coachText";
 
 /** Banco do técnico no menu Tática: forma de jogar, economia e a compra do próximo round. */
 export function CoachPanel({ m, order }: { m: LiveMatchState; order: (o: CoachOrder) => void }) {
@@ -16,9 +15,9 @@ export function CoachPanel({ m, order }: { m: LiveMatchState; order: (o: CoachOr
   return (
     <div className="gotv-coach">
       <h3 id="coach-style">{t("coach.style")}</h3>
-      <p className="gotv-read" data-edge={pp ? (pp > 0 ? "good" : "bad") : undefined}>
+      <p className="gotv-rival" data-edge={pp ? (pp > 0 ? "good" : "bad") : undefined}>
         {read === null ? (
-          t("coach.rivalUnknown")
+          t(m.solo ? "solo.call.reading" : "coach.rivalUnknown")
         ) : (
           <>
             {t("coach.rivalStyle", { style: t(STYLE_LABEL[read]) })}{" "}
@@ -26,6 +25,8 @@ export function CoachPanel({ m, order }: { m: LiveMatchState; order: (o: CoachOr
           </>
         )}
       </p>
+      {/* A estatística explica o jogo com que eles entraram. Depois que mudam, quem fala é o placar. */}
+      {read && coach.rivalNumbers !== undefined && coach.rivalSince === 1 && <p className="gotv-note">{styleWhy({ style: read, numbers: coach.rivalNumbers })}</p>}
       <div className="gotv-choice" role="group" aria-labelledby="coach-style">
         {TEAM_STYLES.map((style: TeamStyle) => {
           const [w, l] = coach.record[style] ?? [0, 0];
@@ -42,7 +43,7 @@ export function CoachPanel({ m, order }: { m: LiveMatchState; order: (o: CoachOr
       <div className="gotv-choice" role="group" aria-labelledby="coach-buy">
         {BUYS.map(([buy, label]) => (
           <button key={label} aria-pressed={coach.buy === buy} onClick={() => order({ buy })}>
-            {t(label)}
+            {t(!buy && m.solo ? "solo.call.buyAuto" : label)}
           </button>
         ))}
       </div>

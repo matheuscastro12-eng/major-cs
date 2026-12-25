@@ -24,7 +24,7 @@ import { STRENGTH_PER_PP } from '../rivalCards.ts';
 import { readSave, writeSave } from '../storage.ts';
 import type { SaveStorage } from '../storage.ts';
 import {
-  DEFAULT_APPEARANCE, GEAR_FORM, HOME_MORALE, ROLE_CORE, SOLO_ACTIONS, SOLO_ARCHETYPES, SOLO_BUYS, SOLO_LADDER, SOLO_LIFE_EVENTS, SOLO_PERKS, SOLO_SPONSORS,
+  DEFAULT_APPEARANCE, GEAR_FORM, HOME_MORALE, ROLE_CORE, SCOUTED_MAPS, SOLO_ACTIONS, SOLO_ARCHETYPES, SOLO_BUYS, SOLO_LADDER, SOLO_LIFE_EVENTS, SOLO_PERKS, SOLO_SPONSORS,
 } from './content.ts';
 import { getSoloAttributes } from './keyMoments.ts';
 import {
@@ -62,9 +62,13 @@ export const ACTIONS_PER_WEEK = 2;
 const WEEKS_PER_MONTH = 4;
 const START_ELO = 1300;
 const MAX_OPEN_OFFERS = 3;
+/** Semanas que uma proposta espera pela resposta. */
+export const OFFER_WEEKS = 3;
 const HISTORY_LIMIT = 80;
 /** Depois de assinar, outros clubes esperam: ninguém troca de camisa toda semana. */
 const TRANSFER_COOLDOWN_WEEKS = 14;
+/** Pontos de ranking numa partida, iguais para todos: o clube do jogador sobe jogando, no passo dos outros. */
+const VRS_K = 60;
 
 const mean = (values: number[]) => (values.length ? values.reduce((s, v) => s + v, 0) / values.length : 0);
 const pct = (v: number) => clamp(Math.round(v), 0, 100);
@@ -242,11 +246,21 @@ export function getSoloSquadStatus(state: Pick<SoloCareerState, 'contract' | 'co
 /** Confiança que tira o jogador da base. */
 const ACADEMY_TRUST = 62;
 
+export interface SoloTrustGoal {
+  kind: 'ELENCO' | 'TITULAR' | 'BANCO';
+  pct: number;
+  /** Só na base, enquanto faltam partidas para o coach decidir. */
+  maps?: { played: number; need: number };
+}
+
 /** O que a confiança do coach decide agora: subir da base, sair do banco ou perder a vaga. null sem clube. */
-export function getSoloTrustGoal(state: Pick<SoloCareerState, 'contract' | 'coachTrust'>): { kind: 'ELENCO' | 'TITULAR' | 'BANCO'; pct: number } | null {
+export function getSoloTrustGoal(state: Pick<SoloCareerState, 'contract' | 'coachTrust' | 'careerStats'>): SoloTrustGoal | null {
   if (!state.contract) return null;
   const { rolePromise } = state.contract;
-  if (rolePromise === 'ACADEMIA') return { kind: 'ELENCO', pct: ACADEMY_TRUST };
+  if (rolePromise === 'ACADEMIA') {
+    const played = state.careerStats.maps, need = SCOUTED_MAPS[3];
+    return { kind: 'ELENCO', pct: ACADEMY_TRUST, ...(played < need && { maps: { played, need } }) };
+  }
   const need = TRUST_TO_START[rolePromise];
   return { kind: state.coachTrust < need ? 'TITULAR' : 'BANCO', pct: need };
 }
@@ -292,6 +306,27 @@ export function chooseSoloAction(state: SoloCareerState, action: SoloAction): So
 /** As duas ações de uma vez. */
 export const runSoloWeek = (state: SoloCareerState, actions: SoloAction[]): SoloCareerState => actions.reduce(chooseSoloAction, state);
 
+/** Daqui para cima, uma semana de descanso rende mais que qualquer treino. */
+const REST_AT = 45;
+const TRAININGS: SoloAction[] = ['DM_AIM', 'ESTUDO_DEMO', 'TREINO_TATICO'];
+
+/**
+ * O que o coach pede para as ações que sobram na semana: descanso para quem está cansado, treino com o time para quem ainda
+ * busca a vaga e, no resto, o que mais põe na chance do jogo. Sem jogo, o que a função mais usa.
+ */
+export function suggestSoloRoutine(state: SoloCareerState): SoloAction[] {
+  if (state.liveMatch) return [];
+  const core = ROLE_CORE[state.player.role];
+  const teaches = (action: SoloAction) => SOLO_ACTIONS[action].growth.reduce((sum, [at, weight]) => sum + (core.includes(at) ? weight : 0), 0);
+  const best = TRAININGS.map((action) => ({ action, points: soloActionPoints(state, action) })).sort((a, b) => b.points - a.points || teaches(b.action) - teaches(a.action));
+  const wanted: SoloAction[] = [
+    ...(state.player.fatigue > REST_AT ? ['DESCANSO_MENTAL' as const] : []),
+    ...(['ACADEMIA', 'RESERVA'].includes(getSoloSquadStatus(state)) ? ['TREINO_TATICO' as const] : []),
+    ...best.map((b) => b.action),
+  ];
+  return [...new Set(wanted)].filter((action) => !state.weekActions.includes(action)).slice(0, ACTIONS_PER_WEEK - state.weekActions.length);
+}
+
 /** Público novo: proporcional a quem já segue, mas satura. Ninguém passa do tamanho do CS. */
 const audienceGain = (state: SoloCareerState, base: number, rate: number) => base + (state.followers * rate) / (1 + state.followers / 400_000);
 
@@ -330,8 +365,9 @@ export const soloPerkOverall = ({ player }: SoloCareerState, perkId: SoloPerkId)
 // ─── Compras ─────────────────────────────────────────────────────────────────
 
 const sponsorIncome = (state: SoloCareerState) => SOLO_SPONSORS.reduce((s, sponsor) => s + (state.sponsors.includes(sponsor.id) ? sponsor.weeklyIncome : 0), 0);
-/** Salário e patrocínios de uma semana, em USD. */
-const weeklyIncome = (state: SoloCareerState) => (state.contract?.salaryK ?? 0) * (1000 / WEEKS_PER_MONTH) + sponsorIncome(state);
+/** O salário de uma semana, em USD. */
+export const soloWeekSalary = (state: SoloCareerState): number => (state.contract?.salaryK ?? 0) * (1000 / WEEKS_PER_MONTH);
+const weeklyIncome = (state: SoloCareerState) => soloWeekSalary(state) + sponsorIncome(state);
 
 /** O preço sobe com o que o atleta ganha: quem recebe por mês o que o time inteiro recebia não paga a consulta da esquina. */
 export function soloBuyPrice(state: SoloCareerState, id: SoloBuyId): number {
@@ -445,15 +481,34 @@ const recentRating = (state: SoloCareerState) => {
   return last.length ? mean(last.map((h) => h.rating)) : 1;
 };
 
-/** O que os olheiros enxergam, na escala de overall. */
-export function getSoloReputation(state: SoloCareerState): number {
-  const tier = getSoloClub(state)?.tier;
-  const stage = tier ? { 1: 2, 2: 1, 3: 0 }[tier] : clamp((state.elo - 1500) / 120, -3, 4);
-  return Math.round((getSoloOverall(state.player) + clamp((recentRating(state) - 1) * 15, -5, 5) + state.mediaHype / 33 + stage) * 10) / 10;
+const isOfficial = ({ fixture }: SoloMatchRecord) => fixture.kind === 'OFICIAL';
+/** O rating de poucos mapas é meio sorte: o olheiro soma estes à conta, com rating 1. */
+const DOUBTED_MAPS = 6;
+/** O rating recente em que o olheiro acredita. Mapa da base ou da ladder vale metade de um oficial. */
+function provenRating({ history }: SoloCareerState): number {
+  const seen = history.slice(0, 8).map((h) => ({ over: h.rating - 1, weight: isOfficial(h) ? 1 : 0.5 }));
+  return 1 + seen.reduce((sum, m) => sum + m.over * m.weight, 0) / (seen.reduce((sum, m) => sum + m.weight, 0) + DOUBTED_MAPS);
 }
 
+/**
+ * O que os olheiros enxergam, na escala de overall, e de onde sai: o overall, o rating recente, o hype e o nível do clube.
+ * Sem clube, o lugar dele é do ELO. As parcelas somam o total.
+ */
+export function getSoloReputationParts(state: SoloCareerState): Record<'total' | 'overall' | 'rating' | 'hype' | 'stage', number> {
+  const tenth = (n: number) => Math.round(n * 10) / 10 + 0;
+  const tier = getSoloClub(state)?.tier;
+  const place = tier ? { 1: 2, 2: 1, 3: 0 }[tier] : clamp((state.elo - 1500) / 120, -3, 4);
+  const overall = getSoloOverall(state.player);
+  const total = tenth(overall + clamp((provenRating(state) - 1) * 15, -5, 5) + state.mediaHype / 33 + place);
+  const [hype, stage] = [tenth(state.mediaHype / 33), tenth(place)];
+  return { total, overall, hype, stage, rating: tenth(total - overall - hype - stage) };
+}
+export const getSoloReputation = (state: SoloCareerState): number => getSoloReputationParts(state).total;
+
 /** Folga que cada nível aceita entre a reputação do jogador e a do titular da função. */
-const SCOUT_MARGIN: Record<ClubTier, number> = { 1: 2, 2: 4, 3: 7 };
+const SCOUT_MARGIN: Record<ClubTier, number> = { 1: 2, 2: 4, 3: 4 };
+/** O mínimo do nível: titular fraco numa função não abre a porta do clube grande. */
+const SCOUT_FLOOR: Record<ClubTier, number> = { 1: 84, 2: 76, 3: 68 };
 const ROLE_SALARY: Record<SoloRolePromise, number> = { ACADEMIA: 0.3, RESERVA: 0.6, ROTACAO: 0.8, TITULAR: 1, ESTRELA: 1.2 };
 const TIER_SALARY: Record<ClubTier, number> = { 1: 1.25, 2: 1.05, 3: 0.9 };
 
@@ -463,9 +518,18 @@ const prestigeOf = (rank: number) => clamp(Math.round(101 - Math.min(rank, 42) *
 const incumbentOf = (state: SoloCareerState, clubId: string) =>
   getClubById(clubId)!.players.find((p) => p.isStarter && p.role === state.player.role)!;
 
-/** Quanto o jogador passa do mínimo que o clube procura. Negativo = sem interesse. */
-const clubInterest = (state: SoloCareerState, club: SoloClubStanding) =>
+/** Quanto o jogador passa do titular da função, com a folga do nível: decide a vaga que o clube promete. */
+const clubFit = (state: SoloCareerState, club: SoloClubStanding) =>
   getSoloReputation(state) - (incumbentOf(state, club.id).overall - SCOUT_MARGIN[club.tier]);
+
+/** O que falta para o clube propor: reputação e mapas vistos. Os dois em zero, a proposta pode sair. */
+function clubAsks(state: SoloCareerState, club: SoloClubStanding): { gap: number; mapsLeft: number } {
+  const seen = club.tier === 3 ? state.careerStats.maps : state.history.filter(isOfficial).length;
+  return {
+    gap: Math.max(0, -clubFit(state, club), SCOUT_FLOOR[club.tier] - getSoloReputation(state)),
+    mapsLeft: Math.max(0, SCOUTED_MAPS[club.tier] - seen),
+  };
+}
 
 /** Texto da proposta pela função de agora: depois de negociar, o banco pode ter virado rotação. */
 export function soloOfferPitch({ kind, clubName, rolePromise, international }: Pick<SoloOffer, 'kind' | 'clubName' | 'rolePromise' | 'international'>): string {
@@ -491,7 +555,7 @@ function buildOffer(state: SoloCareerState, clubId: string, fit: number, kind: S
     monthsLeft: rolePromise === 'RESERVA' ? 12 : rolePromise === 'ESTRELA' ? 30 : 18,
     signingBonus: Math.round((salaryK * 1000 * (club.tier === 1 ? 1.5 : 0.8)) / 50) * 50,
     pitch: soloOfferPitch({ kind, clubName: club.name, rolePromise, international }),
-    expiresAbsWeek: soloAbsWeek(state) + 3, negotiated: false,
+    expiresAbsWeek: soloAbsWeek(state) + OFFER_WEEKS, negotiated: false,
   };
 }
 
@@ -513,7 +577,6 @@ function scoutingClubs(state: SoloCareerState): SoloClubStanding[] {
 }
 
 const isAmateur = (state: SoloCareerState) => !state.contract || state.contract.rolePromise === 'ACADEMIA';
-const MIN_SCOUTED_MAPS = 3;
 
 /** Semanas até o mercado voltar a olhar para quem acabou de assinar. */
 const transferWaitWeeks = (state: SoloCareerState) => (isAmateur(state) || state.signedAbsWeek === null
@@ -526,17 +589,18 @@ const RADAR_SIZE = 8;
  * nenhum requisito pendente significa que a proposta pode chegar em qualquer virada de semana. Nunca vem vazio.
  */
 export function getScoutRadar(state: SoloCareerState): ScoutRadarEntry[] {
-  const mapsLeft = Math.max(0, MIN_SCOUTED_MAPS - state.careerStats.maps);
   const wait = transferWaitWeeks(state);
   // Proposta na mesa fica no radar mesmo que o ranking tenha mudado depois dela.
   const eligible = scoutingClubs(state);
   const bidding = state.clubs.filter((c) => c.id !== state.contract?.clubId && !eligible.includes(c) && state.offers.some((o) => o.clubId === c.id));
   const entries = [...bidding, ...eligible].map((standing): ScoutRadarEntry => {
     const club = getClubById(standing.id)!;
-    const fit = clubInterest(state, standing);
-    const gap = Math.max(0, -fit);
+    const { gap, mapsLeft } = clubAsks(state, standing);
     const requirements: ScoutRequirement[] = [
-      { id: 'MAPAS', done: !mapsLeft, label: mapsLeft ? `Jogar mais ${mapsLeft} ${mapsLeft === 1 ? 'partida' : 'partidas'}` : 'Partidas suficientes para avaliar' },
+      {
+        id: 'MAPAS', done: !mapsLeft,
+        label: !mapsLeft ? 'Partidas suficientes para avaliar' : standing.tier < 3 ? `Partidas oficiais que faltam: ${mapsLeft}` : `Jogar mais ${mapsLeft} ${mapsLeft === 1 ? 'partida' : 'partidas'}`,
+      },
       {
         id: 'REPUTACAO', done: !gap,
         label: gap ? `Subir ${gap.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} de reputação: overall, rating recente ${state.contract ? 'e hype' : 'e ELO'}` : 'Reputação no nível do clube',
@@ -544,16 +608,18 @@ export function getScoutRadar(state: SoloCareerState): ScoutRadarEntry[] {
       ...(wait ? [{ id: 'ESPERA' as const, done: false, label: `Contrato recente: esperar ${wait} ${wait === 1 ? 'semana' : 'semanas'}` }] : []),
     ];
     const offered = state.offers.some((o) => o.clubId === club.id);
-    const interestPct = Math.round(clamp(100 - gap * 4.5, 4, 100) * (mapsLeft ? 0.8 : 1));
+    // Quem ainda foi pouco visto não passa de metade do interesse, e cada mapa aproxima.
+    const interestPct = Math.round(clamp(100 - gap * 4.5, 4, 100) * (mapsLeft ? 0.9 - 0.4 * (mapsLeft / SCOUTED_MAPS[standing.tier]) : 1));
     const missing = offered ? null : requirements.find((r) => !r.done)?.label ?? null;
     return {
       clubId: club.id, clubName: club.name, clubTag: club.tag, tier: standing.tier, region: standing.region, vrsRank: standing.vrsRank, interestPct,
       status: offered ? 'PROPOSTA' : !missing ? 'PRONTO' : interestPct >= 60 ? 'INTERESSADO' : 'OBSERVANDO', requirements, missing,
+      gap: Math.ceil(gap * 10) / 10, mapsLeft, wait,
     };
   }).sort((a, b) => Number(b.status === 'PROPOSTA') - Number(a.status === 'PROPOSTA') || b.interestPct - a.interestPct || a.vrsRank - b.vrsRank);
-  if (!isAmateur(state)) return entries.slice(0, RADAR_SIZE);
-  // Quem começa vê a base de casa e, logo acima, o Tier 2: o próximo degrau também precisa aparecer.
-  const next = entries.filter((e) => e.tier === 2).sort((a, b) => Number(b.region === state.player.region) - Number(a.region === state.player.region) || b.interestPct - a.interestPct).slice(0, 3);
+  // O próximo degrau também precisa aparecer: o Tier 2 para quem está na base, o nível de cima para quem já joga.
+  const above = isAmateur(state) ? 2 : (getSoloClub(state)?.tier ?? 3) - 1;
+  const next = entries.filter((e) => e.tier === above).sort((a, b) => Number(b.region === state.player.region) - Number(a.region === state.player.region) || b.interestPct - a.interestPct).slice(0, 3);
   const rest = entries.filter((e) => !next.includes(e)).slice(0, RADAR_SIZE - next.length);
   return entries.filter((e) => next.includes(e) || rest.includes(e));
 }
@@ -564,16 +630,17 @@ const radarFacts = (state: SoloCareerState): PhoneFact[] => getScoutRadar(state)
 
 /** Olheiros da semana. Sem clube, a primeira proposta chega assim que houver interesse. */
 function scoutOffers(state: SoloCareerState): SoloCareerState {
-  if (state.careerStats.maps < MIN_SCOUTED_MAPS || state.offers.length >= MAX_OPEN_OFFERS) return state;
+  if (state.offers.length >= MAX_OPEN_OFFERS) return state;
   const rng = rngFor(state, 'olheiros');
   if (rng() > (isAmateur(state) ? 0.7 : 0.16 + state.mediaHype / 400)) return state;
   if (transferWaitWeeks(state)) return state;
-  const options = scoutingClubs(state).filter((c) => !state.offers.some((o) => o.clubId === c.id))
-    .map((club) => ({ club, fit: clubInterest(state, club) }))
-    .filter((o) => o.fit >= 0);
+  const options = scoutingClubs(state).filter((c) => {
+    const { gap, mapsLeft } = clubAsks(state, c);
+    return !gap && !mapsLeft && !state.offers.some((o) => o.clubId === c.id);
+  });
   if (!options.length) return state;
-  const { club, fit } = options[weightedIndex(rng, options.map((o) => 1 + prestigeOf(o.club.vrsRank) / 12))];
-  return addOffer(state, buildOffer(state, club.id, fit, 'PROPOSTA'));
+  const club = options[weightedIndex(rng, options.map((c) => 1 + prestigeOf(c.vrsRank) / 12))];
+  return addOffer(state, buildOffer(state, club.id, clubFit(state, club), 'PROPOSTA'));
 }
 
 function signContract(state: SoloCareerState, offer: SoloOffer): SoloCareerState {
@@ -922,7 +989,9 @@ export function getSoloRivalRead(state: SoloCareerState): ReturnType<typeof read
 /** O que o estudo descobriu, para o recibo. */
 function rivalNotes(state: SoloCareerState): SoloReceiptNote[] {
   const read = getSoloRivalRead(state);
-  return read ? [{ code: `LEU_${read.style}`, ...(read.lead && { name: read.lead.nick }) }] : [];
+  if (!read) return [];
+  const { style, lead, numbers } = read;
+  return [{ code: `LEU_${style}`, ...(lead && { name: lead.nick }) }, { code: 'POR_QUE', read: { style, numbers } }];
 }
 
 /** As fichas da semana em campo. */
@@ -951,7 +1020,7 @@ export function createSoloMatch(state: SoloCareerState, mapId?: MapId): LiveMatc
         event: fixture.tournamentName, major: fixture.tournamentKind === 'MAJOR',
         ...(fixture.phase !== 'GRUPOS' && { stakes: fixture.phase === 'FINAL' ? 'FINAL' as const : 'PLAYOFF' as const }) },
       // Quem é IGL chama o jogo: estilo, compra e as decisões entre os rounds. Nas outras funções, manda o técnico do clube.
-      ...(state.player.role === 'IGL' && { coach: createCoach(fixture.opponentId, {}, rival.map(({ nick, role, skill, age }) => ({ nick, role, skill, age }))) }),
+      ...(state.player.role === 'IGL' && { coach: createCoach(fixture.opponentId, {}, readRival(rival)) }),
       ...(prep.length > 0 && { prep }),
     }),
     solo: { playerId: SOLO_PLAYER_ID, absWeek: soloAbsWeek(state), fixture, pending: null, resolved: [] },
@@ -991,7 +1060,7 @@ const addAward = (state: SoloCareerState, award: Omit<SoloAward, 'season' | 'wee
 function applyClubResult(state: SoloCareerState, fixture: SoloFixture, won: boolean): SoloCareerState {
   const clubId = state.contract!.clubId;
   const points = (id: string) => state.clubs.find((c) => c.id === id)!.vrsPoints;
-  const delta = Math.round(110 * fixture.vrsWeight * (Number(won) - vrsExpectation(points(clubId) - points(fixture.opponentId))));
+  const delta = Math.round(VRS_K * fixture.vrsWeight * (Number(won) - vrsExpectation(points(clubId) - points(fixture.opponentId))));
   const next: SoloCareerState = {
     ...state,
     clubs: rankStandings(state.clubs.map((c) => (c.id === clubId
@@ -1100,6 +1169,13 @@ function beforeMoments(state: SoloCareerState, moments: SoloMatchRecord['moments
 const duelOf = ({ nemesis }: SoloCareerState, mine: number, theirs: number, won: boolean): NonNullable<SoloMatchRecord['duel']> =>
   ({ nick: nemesis.nick, rating: theirs, won: mine === theirs ? won : mine > theirs });
 
+/** O frente a frente com o rival de geração na partida 3D. undefined quando ele não estava do outro lado. */
+export function getSoloDuel(state: SoloCareerState, match: LiveMatchState, { players } = computeHltvPostMatchSummary(match)): SoloMatchRecord['duel'] {
+  const ratingOf = (id: string) => players.find((p) => p.id === id)?.rating;
+  const [mine, theirs] = [ratingOf(SOLO_PLAYER_ID), match.solo?.fixture.duel ? ratingOf(state.nemesis.playerId) : undefined];
+  return mine === undefined || theirs === undefined ? undefined : duelOf(state, mine, theirs, getUserScore(match) > getOpponentScore(match));
+}
+
 /**
  * Fecha a partida 3D: estatísticas, corrida da HLTV, XP, clube, prêmio e notícias. Só com ela encerrada, da semana
  * atual e uma vez.
@@ -1110,12 +1186,12 @@ export function finishSoloMatch(state: SoloCareerState, match: LiveMatchState): 
   const summary = computeHltvPostMatchSummary(match);
   const line = summary.players.find((p) => p.id === track.playerId);
   if (!line) return state;
-  const rival = track.fixture.duel ? summary.players.find((p) => p.id === state.nemesis.playerId) : undefined;
+  const duel = getSoloDuel(state, match, summary);
   return applySoloResult(state, track.fixture, {
     id: match.id, mapId: match.mapId, scoreUser: getUserScore(match), scoreOpponent: getOpponentScore(match),
     kills: line.kills, deaths: line.deaths, adr: line.adr, kast: line.kast, impact: line.impact, rating: line.rating,
     mvp: summary.mvp.id === track.playerId, moments: track.resolved, playedLive: true,
-    ...(rival && { duel: duelOf(state, line.rating, rival.rating, getUserScore(match) > getOpponentScore(match)) }),
+    ...(duel && { duel }),
   }, match);
 }
 
@@ -1168,7 +1244,7 @@ function simulateCircuit(state: SoloCareerState): SoloCareerState {
     const a = queue.shift()!;
     const [b] = queue.splice(Math.floor(rng() * Math.min(5, queue.length)), 1);
     const aWon = rng() < winProbability(lineupStrength(getClubById(a.id)!) - lineupStrength(getClubById(b.id)!));
-    const points = Math.round(60 * (Number(aWon) - vrsExpectation(a.vrsPoints - b.vrsPoints)));
+    const points = Math.round(VRS_K * (Number(aWon) - vrsExpectation(a.vrsPoints - b.vrsPoints)));
     change.set(a.id, { points, result: aWon ? 'V' : 'D' });
     change.set(b.id, { points: -points, result: aWon ? 'D' : 'V' });
     pairings.push({ aId: a.id, bId: b.id, aWon });
@@ -1226,13 +1302,14 @@ function closeMonth(state: SoloCareerState): SoloCareerState {
   const next = { ...state, contract: { ...contract, monthsLeft } };
   const renewing = state.offers.some((o) => o.kind === 'RENOVACAO');
   if (monthsLeft > 3 || renewing || state.coachTrust < 35) return next;
-  return addOffer(next, buildOffer(next, club.id, Math.max(clubInterest(next, club), (state.coachTrust - 35) / 5), 'RENOVACAO'));
+  return addOffer(next, buildOffer(next, club.id, Math.max(clubFit(next, club), (state.coachTrust - 35) / 5), 'RENOVACAO'));
 }
 
-/** Academia que confia sobe o jogador para o elenco principal. */
+/** Academia que viu o bastante e confia sobe o jogador para o elenco principal. */
 function promoteFromAcademy(state: SoloCareerState): SoloCareerState {
   const { contract } = state;
-  if (contract?.rolePromise !== 'ACADEMIA' || state.coachTrust < ACADEMY_TRUST) return state;
+  const goal = getSoloTrustGoal(state);
+  if (!contract || goal?.kind !== 'ELENCO' || goal.maps || state.coachTrust < goal.pct) return state;
   const club = getSoloClub(state)!;
   return checkMilestones(pushNews(
     {
@@ -1313,7 +1390,7 @@ export function advanceSoloWeek(state: SoloCareerState, veto?: VetoState): SoloC
   next = advanceRace(next);
   next = simulateCircuit(next);
   next = sendInvite(advanceNemesis(next));
-  const salary = (next.contract?.salaryK ?? 0) * (1000 / WEEKS_PER_MONTH);
+  const salary = soloWeekSalary(next);
   const sponsored = sponsorIncome(next);
   next = applyEffects(next, { wealth: salary + sponsored, fatigue: -9, hype: next.mediaHype > 60 ? -3 : next.mediaHype > 20 ? -1 : 0 });
   next = promoteFromAcademy(next);

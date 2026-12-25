@@ -5,12 +5,13 @@ import { MAP_UNIT_POSITIONS } from '../../data/maps.ts';
 import type { LethalNade, LiveMatchState, LiveUnit, Side, UtilityId } from '../../types.ts';
 import { callInForce, isBait, isFooled, isSent } from '../calls.ts';
 import { craftOf } from '../plays.ts';
-import { throwTime } from '../tactics/demoPlaybooks.ts';
+import { guardedByCt, guardedByTr, throwTime } from '../tactics/demoPlaybooks.ts';
 import { BARE, exposed, share } from './brain.ts';
 import { dropC4, note } from './combat.ts';
 import { DemoLog } from './demo.ts';
 import { EXPOSED } from './ground.ts';
 import type { LineUp } from './ground.ts';
+import { reaches } from './nades.ts';
 import { tickSim } from './sim.ts';
 import { between, createSim, DOOR_POST, KEPT, roll, TICK } from './state.ts';
 import type { Bot, Report, Sim, Stage, Toss } from './state.ts';
@@ -280,9 +281,36 @@ function chooseSpot(s: Sim, st: Stage, b: Bot, landmark: string): number {
 /** Metros de folga para trocar o centro do callout pelo caminho natural. */
 const CUT_M = 6;
 
+/** Os pontos do outro lado que o caminho a pé de um lugar a outro atravessa, fora aquele de onde ele sai. */
+function guardedOn({ world: w, ground }: Stage, side: Side, from: number, goal: number): Set<string> {
+  const field = w.field(goal);
+  const guarded = (side === 'TR' ? guardedByCt : guardedByTr)(ground.mapId);
+  const here = w.landmarkOf(from);
+  const names = new Set<string>();
+  for (let node = w.nodeOf[from], k = 0; k < 900; k++) {
+    const next = w.onward(field, node);
+    if (next === node) break;
+    node = next;
+    const name = w.landmarkOf(w.nodeCell[node]);
+    if (name !== here && guarded.has(name)) names.add(name);
+  }
+  return names;
+}
+
+/** Ir direto à última destas paradas atravessa um ponto do CT que a rota, passando por todas elas, contorna. Só o TR dá essa volta. */
+function barred(st: Stage, b: Bot, path: string[], stops: number[]): boolean {
+  if (b.side === 'CT') return false;
+  const direct = guardedOn(st, b.side, b.cell, stops[stops.length - 1]);
+  for (const name of path) direct.delete(name);
+  if (!direct.size) return false;
+  const around = stops.map((stop, i) => guardedOn(st, b.side, i ? stops[i - 1] : b.cell, stop));
+  return [...direct].some((name) => around.every((names) => !names.has(name)));
+}
+
 /**
  * Que callouts da rota ainda faltam. Na saída, corta os que o caminho direto já cumpre; depois só risca os que passou.
- * Refazer a conta no caminho faria ele hesitar entre dois corredores.
+ * Refazer a conta no caminho faria ele hesitar entre dois corredores. A volta que a rota manda dar por fora de um ponto do
+ * CT o corpo também dá: estar mais perto da parada seguinte pelo caminho proibido não é ter passado por esta.
  */
 function passBy(st: Stage, u: LiveUnit, b: Bot): void {
   const w = st.world;
@@ -295,7 +323,7 @@ function passBy(st: Stage, u: LiveUnit, b: Bot): void {
     let chain = cells.length ? far(cells[0]) : 0;
     for (let k = 1; k < cells.length; k++) {
       chain += far(cells[k], cells[k - 1]);
-      if (far(cells[k]) >= chain - CUT_M - chain * 0.06) skip = k;
+      if (far(cells[k]) >= chain - CUT_M - chain * 0.06 && !barred(st, b, path, cells.slice(0, k + 1))) skip = k;
     }
     // O último trecho vai direto para o ponto, que fica em volta do callout.
     b.via = cells.slice(skip, -1);
@@ -304,7 +332,7 @@ function passBy(st: Stage, u: LiveUnit, b: Bot): void {
   b.road = road;
   while (b.via.length) {
     const [at, next = b.mark] = b.via;
-    if (far(at) >= 4 && far(next) >= far(next, at) + 1) break;
+    if (far(at) >= 4 && (far(next) >= far(next, at) + 1 || barred(st, b, path, [at, next]))) break;
     b.via = b.via.slice(1);
   }
 }
@@ -333,6 +361,13 @@ function scoop(m: LiveMatchState, s: Sim, st: Stage): void {
 
 const toss = (s: Sim, kind: UtilityId, x: number, y: number, z: number, seconds: number): Toss =>
   ({ kind, x, y, z, by: s.t + seconds, yaw: 0, pitch: 0, speed: 0, at: s.t });
+
+/** Esta porta já tem fumaça: no chão, no ar ou na mão de alguém deste lado. */
+const isShut = (s: Sim, side: Side, x: number, z: number): boolean => {
+  const near = (px: number, pz: number) => Math.hypot(px - x, pz - z) < 5;
+  return s.smokes.some((c) => near(c.x, c.z)) || s.nades.some((n) => n.kind === 'smoke' && near(n.tx, n.tz))
+    || s.bots.some(({ alive, side: own, toss: t }) => alive && own === side && t?.kind === 'smoke' && near(t.pro?.px ?? t.x, t.pro?.pz ?? t.z));
+};
 
 /** Quanto quem entra espera a fumaça pedida abrir. */
 const SMOKE_HOLD_SEC = 3.4;
@@ -373,11 +408,14 @@ function hand(s: Sim, st: Stage): void {
       }
       if (until > s.t) return true;
     }
-    const to = w.at(w.anchor(landmark));
+    // Sem jogada, quem pede só diz o callout: a fumaça vai para a porta dele. Já fechada, fica para quem a tem escolher outra.
+    const to = kind === 'smoke' && !pro ? st.ground.door(side, landmark, (d) => isShut(s, side, d.x, d.z)) : w.at(w.anchor(landmark));
+    if (!to) return false;
     const from = pro ?? to;
     const far = (b: Bot) => Math.hypot(b.x - from.x, b.z - from.z);
     const free = s.bots.filter((b) => b.alive && b.side === side && !b.toss && b.nades.includes(kind))
-      .sort((a, b) => Number(b === owner) - Number(a === owner) || Number(a.c4) - Number(b.c4) || far(a) - far(b))[0];
+      .sort((a, b) => Number(b === owner) - Number(a === owner) || Number(a.c4) - Number(b.c4) || far(a) - far(b))
+      .find((b) => pro || kind !== 'smoke' || reaches(st, b, { kind, ...to }));
     if (!free) return until > s.t;
     const way = pro ? walk(free, pro) : Infinity;
     const placed = way <= PLACE_M;
@@ -417,13 +455,24 @@ const WINDING = 1.25;
 const SOONER = 4;
 const LATER_ON = 2;
 
+/** Aquele lugar, ou o caminho de lá ao posto dele, passa por onde o TR para, e o caminho de agora não. */
+function strays(st: Stage, b: Bot, from: number, post: number): boolean {
+  const { world: w, ground } = st;
+  const at = w.landmarkOf(from);
+  const now = guardedOn(st, b.side, b.cell, post).add(w.landmarkOf(b.cell));
+  const names = guardedOn(st, b.side, from, post);
+  if (guardedByTr(ground.mapId).has(at)) names.add(at);
+  return [...names].some((name) => !now.has(name));
+}
+
 /** Um arremesso das demos que fica no caminho, na hora certa e com a granada certa no bolso: vai lá e repete. */
 function lineUp(m: LiveMatchState, s: Sim, st: Stage, u: LiveUnit, b: Bot): boolean {
   const w = st.world;
   const planted = m.c4State === 'planted';
   const all = st.ground.throws(b.side);
   const posted = b.arrived && !b.wait;
-  const goal = w.field(w.anchor(destination(u)));
+  const post = w.anchor(destination(u));
+  const goal = w.field(post);
   let best = -1;
   let far = 0;
   let least = s.t < OPENING_BOOK_SEC ? OPENING_DETOUR_M : DETOUR_M;
@@ -437,7 +486,9 @@ function lineUp(m: LiveMatchState, s: Sim, st: Stage, u: LiveUnit, b: Bot): bool
     const extra = posted ? way * 1.6 : way + w.distance(goal, p.cell) - w.distance(goal, b.cell);
     if (extra >= least) continue;
     if (b.wait && st.ground.danger(b.side)[w.data.visOf[p.cell]] >= EXPOSED) continue;
-    if (p.kind === 'smoke' && s.smokes.some((c) => Math.hypot(c.x - p.px, c.z - p.pz) < 4)) continue;
+    if (p.kind === 'smoke' && isShut(s, b.side, p.px, p.pz)) continue;
+    // O CT a caminho do posto não vai por uma granada que o deixa com o meio do TR entre os dois.
+    if (b.side === 'CT' && m.roundPhase === 'setup' && strays(st, b, p.cell, post)) continue;
     [best, least, far] = [k, extra, way];
   }
   if (best < 0) return false;
@@ -450,6 +501,12 @@ function lineUp(m: LiveMatchState, s: Sim, st: Stage, u: LiveUnit, b: Bot): bool
   return true;
 }
 
+/** Até quantos metros a porta fechada fica do bomb que o TR vai abrir, e do ponto que o CT vigia. */
+const DOOR_SITE_M = 24;
+const DOOR_WATCH_M = 9;
+/** Quantos segundos depois da hora de costume uma porta ainda se fecha. */
+const LATE_DOOR_SEC = 12;
+
 /** Granadas, uma ideia por segundo e meio: tirar alguém do canto, e gastar na hora certa a que segura ou abre caminho. */
 function utility(m: LiveMatchState, s: Sim, st: Stage, u: LiveUnit, b: Bot): void {
   if (b.nades.length && !b.toss && b.foe < 0 && b.mode !== 'bomb' && b.mode !== 'cover' && (Math.round(s.t * 10) + b.i) % 4 === 0 && lineUp(m, s, st, u, b)) return;
@@ -459,7 +516,7 @@ function utility(m: LiveMatchState, s: Sim, st: Stage, u: LiveUnit, b: Bot): voi
   const go = (kind: UtilityId, x: number, y: number, z: number, seconds = 4): boolean => {
     const d = Math.hypot(x - b.x, z - b.z);
     if (!b.nades.includes(kind) || isKept(s, b, kind) || d < 7.5 || d > 38) return false;
-    if (kind === 'smoke' && s.smokes.some((c) => Math.hypot(c.x - x, c.z - z) < 5)) return false;
+    if (kind === 'smoke' && isShut(s, b.side, x, z)) return false;
     if (kind === 'molotov' && s.fires.some((c) => Math.hypot(c.x - x, c.z - z) < 5)) return false;
     b.toss = toss(s, kind, x, y, z, seconds);
     return true;
@@ -483,10 +540,21 @@ function utility(m: LiveMatchState, s: Sim, st: Stage, u: LiveUnit, b: Bot): voi
   // Na execução ninguém guarda granada; antes dela, só a que já chegou na hora.
   // Mandado segurar, o CT guarda as dele para a entrada.
   const keep = u.side === 'CT' && callInForce(m, 'CT') === 'SEGURAR_BOMB';
-  // Com os arremessos das demos no mapa, o resto fica para a execução e para quem se deixou ver.
-  const ripe = b.nades.filter((kind, k) => !isKept(s, b, kind) && (execute || (!keep && s.t >= b.ripe[k] && !st.ground.throws(u.side).length)));
+  // Com os arremessos das demos no mapa, o resto fica para a execução e para quem se deixou ver. A fumaça, que tem porta certa, não espera.
+  const ripe = b.nades.filter((kind, k) => !isKept(s, b, kind) && (execute || (!keep && s.t >= b.ripe[k] && (kind === 'smoke' || !st.ground.throws(u.side).length))));
   if (!ripe.length) return;
   const kind = pickFrom(s, ripe);
+  if (kind === 'smoke') {
+    // Fumaça fecha porta e janela: o TR, as do bomb em que vai entrar; o CT, as que a posição dele vigia.
+    const near = u.side === 'CT' ? b.watch : [w.at(w.anchor(destination(u)))];
+    const doors = st.ground.doors(u.side).filter((p) => s.t > p.from - SOONER && s.t < p.until + LATE_DOOR_SEC && !isShut(s, u.side, p.x, p.z) && near.some((q) => Math.hypot(p.x - q.x, p.z - q.z) < (u.side === 'CT' ? DOOR_WATCH_M : DOOR_SITE_M)));
+    // Só vale a que ele alcança de onde está.
+    while (doors.length) {
+      const [p] = doors.splice(weightedIndex(() => roll(s), doors.map((q) => q.weight)), 1);
+      if (reaches(st, b, { kind, ...p }) && go(kind, p.x, p.y, p.z, 5)) return;
+    }
+    return;
+  }
   if (u.side === 'CT') {
     // Fecha por onde eles vêm: o ponto que a posição dele vigia.
     const points = b.watch.filter((p) => { const d = Math.hypot(p.x - b.x, p.z - b.z); return d > 8 && d < 36; });
@@ -496,7 +564,7 @@ function utility(m: LiveMatchState, s: Sim, st: Stage, u: LiveUnit, b: Bot): voi
     return;
   }
   // O TR limpa o canto ou cega o ângulo que vai abrir.
-  const corners = st.ground.posts(destination(u), 'CT').filter((p) => { const d = Math.hypot(p.x - b.x, p.z - b.z); return d > 8 && d < 34 && (kind === 'smoke' || !w.maySee(b.cell, p.cell)); });
+  const corners = st.ground.posts(destination(u), 'CT').filter((p) => { const d = Math.hypot(p.x - b.x, p.z - b.z); return d > 8 && d < 34 && !w.maySee(b.cell, p.cell); });
   if (!corners.length) return;
   const p = corners[weightedIndex(() => roll(s), corners.map((q) => q.weight))];
   go(kind, p.x, p.y - 1.62 + (kind === 'flash' ? 2.2 : 0), p.z, 5);

@@ -50,7 +50,7 @@ const average = (list: readonly number[]) => mean([...list]) * 100;
 describe('quanto o plano vale', () => {
   it('quanto melhor eles são, mais a surpresa rende, e mesmo assim menos chance sobra', () => {
     const best = new Map<number, number>();
-    for (const [gap, none, to] of [[5, [27, 38], [39, 50]], [8, [17, 28], [33, 43]], [12, [8, 18], [21, 34]]] as const) {
+    for (const [gap, none, to] of [[5, [28, 39], [40, 51]], [8, [17, 28], [33, 43]], [12, [8, 18], [21, 34]]] as const) {
       const list = duels(gap);
       expect(list.length).toBeGreaterThan(0);
       const without = average(list.map((s) => onSaturday(s)));

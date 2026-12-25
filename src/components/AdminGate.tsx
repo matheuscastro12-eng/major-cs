@@ -1,6 +1,5 @@
 import '../styles/rtm-crm.css';
-import { CrmBrand } from './crm/CrmBrand';
-import { readTheme } from './crm/theme';
+import { CrmDoor } from './crm/CrmDoor';
 import { useEffect, useState, type ReactNode } from 'react';
 import { fetchAdminKey, type Account } from '../state/account';
 import { ADMIN_RENEW_MS, adminSessionAlive } from '../state/adminSession';
@@ -49,8 +48,8 @@ export function lockAdmin(): void {
 }
 
 // Acesso ao CRM é por CONTA (account.admin) — não mais por senha/rota secreta. Conta
-// admin destrava sozinha (troca o token pela chave do CRM). Não-admin vê "acesso
-// restrito". Em dev local (sem backend) libera pra poder testar a UI do CRM.
+// admin destrava sozinha (troca o token pela chave do CRM). Não-admin vai pra tela de
+// entrar do jogo (CrmDoor). Em dev local (sem backend) libera pra poder testar a UI do CRM.
 export function AdminGate({
   account,
   ready = true,
@@ -131,21 +130,6 @@ export function AdminGate({
   if (demo || state === 'ok') return <>{children}</>;
 
   return (
-    <div
-      className="rtm-crm-shell crm-screen crm-center"
-      data-theme={readTheme()}
-    >
-      <section>
-        <CrmBrand />
-        <h1>
-          {state === 'checking' ? 'Verificando acesso…' : 'Acesso restrito'}
-        </h1>
-        <p>
-          Entre com uma conta administradora do Road to Major para acessar este
-          painel.
-        </p>
-        {onExit && <button onClick={onExit}>Voltar ao jogo</button>}
-      </section>
-    </div>
+    <CrmDoor account={account} checking={state === 'checking'} leave={onExit} />
   );
 }

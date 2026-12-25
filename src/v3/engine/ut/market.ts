@@ -1,4 +1,4 @@
-// Leilão do Ultimate Team. O relógio é do save (market.clockSec): a tela chama tickAuctionMarket com o tempo que passou.
+// Leilão do Ultimate Team. O relógio é do save (market.clockSec): resolveExpiredAuctions leva o mercado até a hora real.
 import { makeRng, pick, weightedIndex } from '../../../engine/rng.ts';
 import type { Rng } from '../../../engine/rng.ts';
 import { clamp, hashSeed } from '../career.ts';
@@ -6,7 +6,7 @@ import { createUtCard, drawWeights, getUtTemplate, PRINT_RUN, UT_CARD_CATALOG, U
 import { lineupRegionOf } from './chemistry.ts';
 import type { LineupRegion } from './chemistry.ts';
 import type { PlayerRole } from '../../types.ts';
-import type { UtRarity, UtAuctionEvent, UtCardTemplate, UtListing, UtMarket, UtPricePoint, UtResult, UtState } from './types.ts';
+import type { UtRarity, UtAuctionEvent, UtCard, UtCardTemplate, UtListing, UtMarket, UtPricePoint, UtResult, UtState } from './types.ts';
 
 export const MARKET_SIZE = 14;
 export const MAX_USER_LISTINGS = 8;
@@ -21,6 +21,9 @@ const SELLERS = ['Bang do Zé', 'clutch_minister', 'Loja da Dona Lu', 'xX_ecoRus
 const STOCK_WEIGHTS = [52, 28, 13, 5.5, 1.5];
 
 const roundCoins = (v: number) => Math.round(v / 50) * 50;
+
+/** O que a carta deixa vendida pelo preço de referência, já sem a taxa. Presa ao clube não vende. */
+export const auctionNet = (card: Pick<UtCard, 'overall' | 'rarity' | 'untradeable'>): number => (card.untradeable ? 0 : utMarketValue(card) * (1 - AUCTION_TAX));
 
 /** Menor lance aceito agora: o inicial, ou 5% acima do atual. */
 export const minNextBid = (l: UtListing) => (l.currentBid ? Math.max(l.currentBid + 50, roundCoins(l.currentBid * 1.05)) : l.startBid);
@@ -160,7 +163,7 @@ export function tickAuctionMarket(state: UtState, elapsedSec: number): UtResult<
   const events: UtAuctionEvent[] = [];
   const rng = makeRng(state.market.rngState);
   const stepSec = Math.max(STEP_SEC, elapsedSec / MAX_STEPS);
-  let next: UtState = { ...state, market: { ...state.market, listings: state.market.listings.map((l) => ({ ...l })) } };
+  let next = state;
   const pay = (listing: UtListing, kind: UtAuctionEvent['kind'], coins: number) => {
     next = { ...next, utCoins: next.utCoins + coins };
     events.push({ kind, listingId: listing.id, nick: listing.card.nick, coins });
@@ -195,12 +198,11 @@ export function tickAuctionMarket(state: UtState, elapsedSec: number): UtResult<
       // Quanto mais perto do fim, mais gente olhando.
       const heat = clamp(1 - (listing.expiresAtSec - clockSec) / LISTING_SECONDS, 0, 1);
       const roll = rng();
-      const cap = botCap(listing);
       const rate = (perMinute: number) => 1 - Math.exp((-perMinute * dt) / 60);
-      if (listing.buyNowPrice <= cap && roll < rate(0.03 + heat * 0.06)) {
+      if (roll < rate(0.03 + heat * 0.06) && listing.buyNowPrice <= botCap(listing)) {
         if (listing.userIsHighBidder) pay(listing, 'LANCE_SUPERADO', listing.currentBid);
         sell(listing, listing.buyNowPrice);
-      } else if (minNextBid(listing) <= cap && minNextBid(listing) < listing.buyNowPrice && roll > 1 - rate(0.05 + heat * 0.3)) {
+      } else if (roll > 1 - rate(0.05 + heat * 0.3) && minNextBid(listing) <= botCap(listing) && minNextBid(listing) < listing.buyNowPrice) {
         if (listing.userIsHighBidder) pay(listing, 'LANCE_SUPERADO', listing.currentBid);
         const bid = minNextBid(listing);
         next = withListings(next, next.market.listings.map((l) => (l.id === listing.id ? { ...l, currentBid: bid, userIsHighBidder: false, bidCount: (l.bidCount ?? 0) + 1 } : l)));
@@ -221,9 +223,6 @@ export function tickAuctionMarket(state: UtState, elapsedSec: number): UtResult<
 
 // ─── Mercado de transferências ───────────────────────────────────────────────
 // O mesmo leilão, com hora real, contagem de lances e histórico prontos para a tela.
-
-/** Quem ficou mais que isto fora encontra o mercado como se tivesse ficado só isto. */
-const MAX_AWAY_SEC = 3 * 86_400;
 
 export interface UtMarketListing extends UtListing {
   secondsLeft: number;
@@ -247,15 +246,32 @@ export const placeMarketBid = placeAuctionBid;
 export const buyNowListing = buyNowAuction;
 export const listCardForAuction = listCardOnAuction;
 
+const isMine = (l: UtListing) => l.isUserListing || l.userIsHighBidder;
+/** O clube tem carta à venda ou lance na frente. Sem isso o mercado anda e nada muda para a pessoa. */
+export const inAuction = (state: UtState): boolean => state.market.listings.some(isMine);
+
 /**
- * Põe o mercado em dia com a hora real e fecha o que venceu enquanto o jogo estava fechado. Convive com
- * tickAuctionMarket: o tempo que a tela já passou não conta de novo. A primeira chamada só marca a hora.
+ * O mercado na hora `now`, segundo a segundo a partir do que está gravado: a mesma hora dá sempre no mesmo, com a tela aberta
+ * ou fechada, e por isso olhar não precisa gravar. Save que nunca marcou a hora só marca. Nenhum leilão dura mais de uma
+ * hora: o que era da pessoa fecha nela, e daí em diante o estoque sai pronto, com uma hora de disputa nas costas.
  */
 export function resolveExpiredAuctions(state: UtState, now = Date.now()): UtResult<{ events: UtAuctionEvent[] }> {
-  const { syncedAt } = state.market;
-  const elapsed = syncedAt === undefined ? 0 : (now - syncedAt) / 1000;
-  const ticked = elapsed >= 1 ? tickAuctionMarket(state, Math.min(elapsed, MAX_AWAY_SEC)) : { state, message: 'Mercado em dia.', events: [] };
-  return { ...ticked, ok: true, state: { ...ticked.state, market: { ...ticked.state.market, syncedAt: elapsed >= 1 || syncedAt === undefined ? now : syncedAt } } };
+  const { clockSec, rngState, syncedAt = now } = state.market, events: UtAuctionEvent[] = [];
+  const elapsed = Math.max(0, Math.floor((now - syncedAt) / 1000)), hours = Math.floor(elapsed / LISTING_SECONDS);
+  let next = state.market.syncedAt === undefined ? { ...state, market: { ...state.market, syncedAt } } : state;
+  const pass = (seconds: number) => {
+    const ticked = tickAuctionMarket(next, seconds);
+    next = ticked.state;
+    events.push(...ticked.events);
+  };
+  if (hours) {
+    for (let i = 0; i < LISTING_SECONDS && inAuction(next); i++) pass(1);
+    const before = (hours - 1) * LISTING_SECONDS;
+    next = { ...next, market: { ...next.market, listings: next.market.listings.filter(isMine), clockSec: clockSec + before, syncedAt: syncedAt + before * 1000, rngState: hashSeed(`${rngState}-${hours}`) } };
+    pass(LISTING_SECONDS);
+  }
+  for (let i = hours * LISTING_SECONDS; i < elapsed; i++) pass(1);
+  return { state: next, ok: true, message: events.length ? `${events.length} novidades no leilão.` : 'Mercado em dia.', events };
 }
 
 // ─── Busca, tendência e favoritos ────────────────────────────────────────────

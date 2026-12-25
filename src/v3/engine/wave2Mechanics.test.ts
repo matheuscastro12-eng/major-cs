@@ -190,6 +190,27 @@ describe('diretoria', () => {
     expect(late.boardroom.ultimatum!.startedAbsWeek).toBeGreaterThan(s.boardroom.ultimatum!.startedAbsWeek);
   });
 
+  it('a carta do ultimato e a do prazo novo contam as mesmas semanas da página, e todas dão para jogar', () => {
+    const s = advanceBoardWeek(at(10));
+    const { weeksLeft } = F.getBoardReport(s).ultimatum!;
+    const later = (weeks: number) => ({ ...s, week: s.week + weeks });
+    const late = advanceBoardWeek(later(weeksLeft));
+    expect(s.inbox[0].body).toContain(`2 vitórias em ${weeksLeft} semanas`);
+    expect(advanceBoardWeek(later(weeksLeft - 1)).boardroom.ultimatum).toEqual(s.boardroom.ultimatum);
+    expect(late.inbox[0].body).toContain(`2 vitórias em mais ${F.getBoardReport(late).ultimatum!.weeksLeft} semanas`);
+  });
+
+  it('o que a carta do ultimato diz que o prazo vencido tira é o que ele tira', () => {
+    const s = advanceBoardWeek(at(10));
+    const late = advanceBoardWeek({ ...s, week: s.week + F.getBoardReport(s).ultimatum!.weeksLeft });
+    const { sponsorPct, morale } = F.ULTIMATUM_COST;
+    const morales = (x: FmCareerState) => F.getUserClub(x).players.map((p) => p.morale);
+    expect(s.inbox[0].body).toContain(`o patrocínio cai ${sponsorPct}%, a moral do elenco cai ${morale} pontos e começa outro prazo`);
+    expect(late.finances.monthlySponsorK).toBe(Math.round((s.finances.monthlySponsorK * (100 - sponsorPct)) / 100));
+    expect(morales(late)).toEqual(morales(s).map((m) => Math.max(0, m - morale)));
+    expect(F.getBoardReport(late)).toMatchObject({ marketFrozen: true, ultimatum: { wins: 0 } });
+  });
+
   it('a confiança volta para o que o trabalho mostra', () => {
     expect(reviewBoardMonth(at(100)).board.confidence).toBeLessThan(100);
     expect(reviewBoardMonth(at(5)).board.confidence).toBeGreaterThan(5);
@@ -522,7 +543,7 @@ describe('radar de olheiros', () => {
     expect(radar.some((r) => r.tier === 2)).toBe(true);
     for (const r of radar) {
       expect(r.interestPct > 0 && r.interestPct <= 100).toBe(true);
-      expect(r.missing).toMatch(/3 partidas/);
+      expect(r.missing).toMatch(r.tier === 3 ? new RegExp(`${S.SCOUTED_MAPS[3]} partidas`) : /oficiais que faltam/);
       expect(r.status).not.toBe('PRONTO');
     }
     expect(radar.map((r) => r.interestPct)).toEqual(radar.map((r) => r.interestPct).sort((a, b) => b - a));

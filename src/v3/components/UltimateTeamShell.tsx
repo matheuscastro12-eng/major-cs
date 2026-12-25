@@ -6,7 +6,7 @@ import BattlesPanel from "./ut/BattlesPanel";
 import Casa from "./ut/Casa";
 import MarketPanel, { Cosmetics } from "./ut/MarketCosmeticsPanel";
 import SbcPanel from "./ut/SbcPanel";
-import { Draft, Major, Modes } from "./ut/CompetitivePanel";
+import { Draft, Major } from "./ut/CompetitivePanel";
 import { useEffect, useRef, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import * as U from "../engine/ut/utEngine";
@@ -16,6 +16,7 @@ import ArenaPanel from "./ut/ArenaPanel";
 import CapsulePanel from "./ut/CapsulePanel";
 import EvolutionPanel, { Legends } from "./ut/EvolutionPanel";
 import Foil from "./ut/Foil";
+import Modes from "./ut/Modes";
 import type { Run } from "./ut/adapters";
 import { Message, RevealStage } from "./ut/UtParts";
 import PacksPanel from "./ut/PacksPanel";
@@ -52,12 +53,12 @@ function Field({ name, label, max }: { name: string; label: string; max: number 
   );
 }
 const NOTHING = { title: "", cards: [] as U.UtCard[] };
-/** Páginas de onde se começa partida: a escolha de como assistir fica em cima delas. */
-const MATCH_PAGES = new Set(["jogar", "online", "battles", "major", "draft", "arena", "totw"]);
+/** Páginas de um modo: a escolha de como assistir fica em cima delas. */
+const MATCH_PAGES = new Set(["online", "battles", "major", "draft", "arena", "totw"]);
 
 export default function UT({
   tools,
-  s,
+  s: saved,
   set,
   tab: asked,
   sub,
@@ -82,7 +83,7 @@ export default function UT({
     reveal(NOTHING);
     onDone(null);
   }, [tab, onDone]);
-  useAuctions(tab, set);
+  const s = useAuctions(tab, saved, set);
   if (!s)
     return (
       <main className="enroll" data-screen-in>
@@ -144,7 +145,7 @@ export default function UT({
       ) : tab === "evolucoes" ? (
         <EvolutionPanel s={s} set={set} run={run} record={record} />
       ) : tab === "jogar" ? (
-        <Modes s={s} run={run} record={record} />
+        <Modes s={s} run={run} />
       ) : tab === "online" ? (
         <RivalsPanel
           s={s}

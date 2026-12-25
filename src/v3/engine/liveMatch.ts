@@ -1,7 +1,7 @@
 import { HALFTIME_AFTER_ROUND, isMapOver, isMapPoint, opensHalf, OVERTIME_HALF, OVERTIME_MONEY, REGULATION_ROUNDS, roundsToWin, swapsBy } from './overtime.ts';
 import { makeRng, pick, weightedIndex } from '../../engine/rng.ts';
 import type { Rng } from '../../engine/rng.ts';
-import { findPlan, MAP_LANES, MAP_TACTICAL_PLANS, MAP_UNIT_POSITIONS } from '../data/maps.ts';
+import { findPlan, MAP_LANES, MAP_TACTICAL_PLANS, MAP_UNIT_POSITIONS, STAGE_LANES } from '../data/maps.ts';
 import { LANE_METRES } from '../data/laneLengths.ts';
 import { OPPONENT_LINEUPS } from '../data/initialState.ts';
 import type { Play, PlayKind } from '../data/plays.ts';
@@ -20,6 +20,7 @@ import type { CoachOrder } from './coach.ts';
 import { bombMetres, bombNote, ENGINE_STEP, facesDanger, grip, inDanger, onBomb, openRound, plantAt, postedAt, stepEngine } from './cs/match.ts';
 import type { MatchHooks } from './cs/match.ts';
 import { atDoor, cloneSim } from './cs/state.ts';
+import type { Stage } from './cs/state.ts';
 import { flashArchitectBonus, headshotBonus, isEntering, playStyleEdge } from './playStyles.ts';
 import {
   attributeEdge, castHolds, focusEdge, formSwing, OPENER_METRES, readSpeed, situationOf, tradeChance,
@@ -27,12 +28,12 @@ import {
 import { callInForce, isBait, noteCall, openCall } from './calls.ts';
 import { HABIT_ROUNDS, habitRoll, habitSite, habitWindow, hasHabit, hitSite, stackSite } from './habits.ts';
 import { cutRhythm, fightTilt, freshNerves, nervesAfterRound } from './nerves.ts';
-import { beat, carriesDoor, craftOf, drawPlay, keepNades, lateBy, livePlay, OPENING_SEC, repeatedHits, repeatedStacks, slotOf, starOf, throwNades, wayOf } from './plays.ts';
-import { benchLogit, closePrep, notePrep } from './prep.ts';
+import { beat, carriesDoor, craftOf, drawPlay, fieldPp, keepNades, lateBy, livePlay, OPENING_SEC, repeatedHits, repeatedStacks, slotOf, starOf, throwNades, wayOf } from './plays.ts';
+import { benchLogit, cardLogit, closePrep, notePrep } from './prep.ts';
 import { isOffBook, MOVE_SHAPE, MOVE_TEMPO, planMove } from './underdog.ts';
 import { readRoundFacts } from './matchCauses.ts';
 import { sightLevel } from './sight.ts';
-import { classifyDemoBuy, EXECUTE_CLOCK_RANGE, ctHolds, ctRotationDelay, demoHeadshotRate, demoZoneOf, engineHeadStart, executeUtility, lightOn, pickCtSetup, pickTrStrat, postplantHolds, sampleFirstContact, sampleFirstZone, trHolds } from './tactics/demoPlaybooks.ts';
+import { classifyDemoBuy, EXECUTE_CLOCK_RANGE, ctHolds, ctRotationDelay, demoHeadshotRate, demoZoneOf, engineHeadStart, executeUtility, GUARDED_COST, guardedByCt, lightOn, pickCtSetup, pickTrStrat, postplantHolds, sampleFirstContact, sampleFirstZone, trHolds } from './tactics/demoPlaybooks.ts';
 import type { DemoBuy, TrShape, TrStrat, Zone } from './tactics/demoPlaybooks.ts';
 
 // ─── Regras ──────────────────────────────────────────────────────────────────
@@ -186,26 +187,23 @@ export function findPath(mapId: MapId, from: string, to: string): string[] {
 
 /** Metros de caminho entre dois callouts vizinhos. */
 export function laneMetres(mapId: MapId, from: string, to: string): number {
-  const lanes = LANE_METRES[mapId];
-  return lanes[`${from}|${to}`] ?? lanes[`${to}|${from}`] ?? 20;
+  const read = (lanes?: Readonly<Record<string, number>>) => lanes?.[`${from}|${to}`] ?? lanes?.[`${to}|${from}`];
+  return read(LANE_METRES[mapId]) ?? read(STAGE_LANES[mapId]) ?? 20;
 }
 
 /** Caminho do TR antes da execução: prefere a volta por dentro do próprio lado a cruzar um ponto que o CT costuma segurar. */
-function quietPath(mapId: MapId, from: string, to: string): string[] {
+export function quietPath(mapId: MapId, from: string, to: string): string[] {
   if (from === to) return [];
   const key = `${mapId}|${from}|${to}|quiet`;
   let path = pathCache.get(key);
   if (!path) {
-    const zones: Zone[] = ['A', 'M', 'B'];
-    const ours = new Set(zones.flatMap((zone) => trHolds(mapId, zone)).filter((h) => h.share >= 0.08).map((h) => h.k));
-    const held = new Set(zones.flatMap((zone) => ctHolds(mapId, zone)).filter((h) => h.share >= 0.04 && !ours.has(h.k)).map((h) => h.k));
-    path = searchPath(mapId, from, to, held);
+    path = searchPath(mapId, from, to, guardedByCt(mapId));
     pathCache.set(key, path);
   }
   return [...path];
 }
 
-function searchPath(mapId: MapId, from: string, to: string, avoid?: Set<string>): string[] {
+function searchPath(mapId: MapId, from: string, to: string, avoid?: ReadonlySet<string>): string[] {
   const graph = laneGraph(mapId);
   const walked = new Map<string, number>([[from, 0]]);
   const previous = new Map<string, string>();
@@ -219,7 +217,7 @@ function searchPath(mapId: MapId, from: string, to: string, avoid?: Set<string>)
       return path;
     }
     for (const next of graph.get(node) ?? []) {
-      const total = walked.get(node)! + laneMetres(mapId, node, next) * (avoid?.has(next) && next !== to ? 5 : 1);
+      const total = walked.get(node)! + laneMetres(mapId, node, next) * (avoid?.has(next) && next !== to ? GUARDED_COST : 1);
       if (total >= (walked.get(next) ?? Infinity)) continue;
       walked.set(next, total);
       previous.set(next, node);
@@ -320,6 +318,12 @@ function say(m: LiveMatchState, speaker: LiveComm['speaker'], lines: string[]): 
   const text = lines[hashSeed(`${m.id}-${m.round}-${m.commSeq}`) % lines.length];
   m.liveComms.unshift({ id: `${m.id}-c${m.commSeq++}`, round: m.round, clock: matchClock(m), at: m.roundElapsedSec, speaker, text });
   m.liveComms.length = Math.min(m.liveComms.length, MAX_COMMS);
+}
+
+/** O IGL chama um colega pelo nome. Quando o colega é ele mesmo, sai o que ele diria de si, ou nada: o rádio não conversa sozinho. */
+function callOut(m: LiveMatchState, mate: LiveUnit, text: string, own?: string): void {
+  const line = mate.role === 'IGL' ? own : text;
+  if (line) say(m, 'IGL', [line]);
 }
 
 /** Arena vazia não canta. */
@@ -499,11 +503,14 @@ function deployUtility(m: LiveMatchState, plan: TacticalPlan, fromDemos = !!m.tr
   m.utilityPending = false;
 }
 
+/** Quantos segundos a fumaça pedida espera alguém chegar aonde dá para jogá-la. */
+const ASK_SEC = 9;
+
 /** Com a engine, a granada precisa de alguém que a tenha e a jogue: o pedido fica na fila dela. */
 function askUtility(m: LiveMatchState, side: Side, smokes: string[], molly: string | null, flashAt: string | null): void {
   m.utilityPending = false;
   m.sim!.asks.push(
-    ...smokes.map((landmark) => ({ side, kind: 'smoke' as const, landmark })),
+    ...smokes.map((landmark) => ({ side, kind: 'smoke' as const, landmark, until: m.sim!.t + ASK_SEC })),
     ...(molly ? [{ side, kind: 'molotov' as const, landmark: molly }] : []),
     ...(flashAt ? [flashAt, smokes[0] ?? flashAt, flashAt].map((landmark) => ({ side, kind: 'flash' as const, landmark })) : []),
   );
@@ -2222,7 +2229,7 @@ function registerKill(
   if (headshot) killer.stats.headshots++;
   if (m.plan?.told === undefined && killer.id === m.plan?.markerId && victim.id === m.plan.starId) {
     m.plan = { ...m.plan, told: m.round };
-    say(m, 'IGL', [`Boa, ${killer.nick}! Sem o ${victim.nick} eles são outro time.`]);
+    callOut(m, killer, `Boa, ${killer.nick}! Sem o ${victim.nick} eles são outro time.`, `Caiu o ${victim.nick}! Agora eles são outro time.`);
   }
   const streak = m.roundKills.filter((k) => k.killerId === killer.id).length;
   shiftTilt(m, killer, 5 + (streak - 1) * 5);
@@ -2238,7 +2245,7 @@ function registerKill(
     const [last] = left;
     m.clutch = { unitId: last.id, against };
     say(m, 'CASTER', [`Sobrou só ${last.nick}: 1v${against}.`, `1v${against} para ${last.nick}. Prende a respiração.`]);
-    if (isUserUnit(m, last)) say(m, 'IGL', [`Calma, ${last.nick}. Joga com o som, é seu.`]);
+    if (isUserUnit(m, last)) callOut(m, last, `Calma, ${last.nick}. Joga com o som, é seu.`);
     crowd(m, ['Silêncio na arena.', 'A arquibancada se levanta.']);
   }
 }
@@ -2416,9 +2423,15 @@ const ENGINE_POINTS_PER_LOGIT = 43.6;
  * quem decide é só o terreno, a arma e a mão.
  */
 export const ENGINE_SIDE: Record<MapId, { hold: number; retake: number }> = {
-  de_mirage: { hold: 0.3, retake: -0.75 }, de_inferno: { hold: 0.18, retake: -0.5 }, de_dust2: { hold: 0.17, retake: -0.4 }, de_ancient: { hold: 0.17, retake: -0.75 },
-  de_anubis: { hold: 0.18, retake: -0.35 }, de_nuke: { hold: 0.26, retake: -0.55 }, de_train: { hold: 0.06, retake: 0.05 },
+  de_mirage: { hold: 0.51, retake: -1 }, de_inferno: { hold: 0.2, retake: -0.43 }, de_dust2: { hold: 0.17, retake: -0.4 }, de_ancient: { hold: 0.33, retake: -0.56 },
+  de_anubis: { hold: 0.34, retake: -0.7 }, de_nuke: { hold: 0.38, retake: -1 }, de_train: { hold: 0.3, retake: -0.45 },
 };
+
+/** O que a jogada do round já entrega em campo com os cinco no lugar certo, em logit por duelo. Não depende do treino dela. */
+function playLogit(m: LiveMatchState): number {
+  const play = livePlay(m, m.userSide);
+  return play ? cardLogit({ pp: fieldPp(play), when: 'PLAY' }) : 0;
+}
 
 /**
  * A mesma conta do duelo sorteado, virada em habilidade: carta, forma, humor, atributos na situação, plano, livro, treino,
@@ -2431,7 +2444,7 @@ function sharpness(m: LiveMatchState, unit: LiveUnit, foe: LiveUnit | null): num
   const logit = (unit.skill - 85) / SKILL_PER_LOGIT + starEdge(m, unit) / STAR_PER_LOGIT + (unit.tilt / 100) * TILT_LOGIT
     + (unit.side === 'CT' ? side : -side) / 2
     + attributeEdge(unit.attributes, situationOf(m, unit, foe !== null && isAvenging(m, unit, foe)))
-    + (user ? userEdge(m, foe) + focusEdge(m) : 0)
+    + (user ? userEdge(m, foe) + focusEdge(m) - playLogit(m) : 0)
     + ((teamworkEdge(m, user ? m.teamwork : m.rivalTeamwork, unit, foe ?? unit) + playStyleEdge(m, unit, false)) / 100) * 1.6;
   return 85 + logit * ENGINE_POINTS_PER_LOGIT;
 }
@@ -2590,9 +2603,11 @@ function updateObjective(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng)
     const spot = callout(m.mapId, nodeOf(alive(m, 'TR').find((u) => u !== carrier) ?? carrier));
     // Quem sobrou sozinho não tem com quem cruzar nem quem esperar. O último pode ter caído neste mesmo passo: aí ninguém fala.
     const [last, ...rest] = alive(m, m.userSide);
-    if (last) say(m, 'IGL', isUserUnit(m, carrier)
-      ? rest.length ? [`Plantou! Crossfire no ${m.c4Site}, ninguém entrega o corpo.`, `Bomba no chão. Olho em: ${spot}.`] : ['Plantou! Fica vivo e deixa eles virem.']
-      : rest.length ? [`Bomba no ${m.c4Site}. Junta para retomar, guarda as flashes.`, 'Espera todo mundo chegar. Ninguém entra sozinho.'] : [`Só você, ${last.nick}. Escolhe a hora e confia no som.`]);
+    const ours = isUserUnit(m, carrier);
+    if (rest.length) say(m, 'IGL', ours
+      ? [`Plantou! Crossfire no ${m.c4Site}, ninguém entrega o corpo.`, `Bomba no chão. Olho em: ${spot}.`]
+      : [`Bomba no ${m.c4Site}. Junta para retomar, guarda as flashes.`, 'Espera todo mundo chegar. Ninguém entra sozinho.']);
+    else if (last) callOut(m, last, ours ? 'Plantou! Fica vivo e deixa eles virem.' : `Só você, ${last.nick}. Escolhe a hora e confia no som.`);
     return;
   }
   if (m.c4State !== 'planted' || !m.c4Site) return;
@@ -2680,6 +2695,16 @@ function cloneMatch(m: LiveMatchState): LiveMatchState {
   };
 }
 
+/** A partida traça a largada do TR no grafo do radar. No mapa de verdade há corredor que ele não tem, e a rota passa a usar. A que o jogador mandou fica como está. */
+function takeStageLanes(m: LiveMatchState, { ground }: Stage): void {
+  if (!STAGE_LANES[m.mapId]) return;
+  for (const u of alive(m, 'TR')) {
+    const way = [u.targetLandmark, ...u.route];
+    const end = way[way.length - 1];
+    if (way.join() === quietPath(m.mapId, 'TSpawn', end).join()) [u.targetLandmark, ...u.route] = ground.way('TSpawn', end, true);
+  }
+}
+
 function step(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng): void {
   // Save aberto sem o mundo carregado: a simulação de corredor leva o round até o fim.
   if (!meta.stage) leaveEngine(m);
@@ -2697,6 +2722,7 @@ function step(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng): void {
   }
 
   if (meta.stage && !m.sim && m.roundElapsedSec === 0) {
+    takeStageLanes(m, meta.stage);
     m.sim = openRound(m, meta.stage, Math.floor(rng() * 4294967296), headshotBonus);
     keepNades(m, meta.stage);
     // A hora marcada foi contada nos corredores de linha reta. A pé o time demora mais, e sai antes para plantar na hora das demos.
@@ -2995,10 +3021,10 @@ export function createLiveMatch(
 
 /** O plano na boca do IGL, antes do primeiro round. */
 function planOpening({ plan, prep, units }: LiveMatchState): string {
-  const nick = (id?: string) => units.find((u) => u.id === id)?.nick ?? '';
+  const [marker, star] = [plan!.markerId, plan!.starId].map((id) => units.find((u) => u.id === id));
   switch (plan!.path) {
     case 'CHAOS': return 'Hoje ninguém joga certinho. Quebra o ritmo o jogo inteiro.';
-    case 'STAR': return `${nick(plan!.markerId)}, o ${nick(plan!.starId)} é seu o jogo inteiro.`;
+    case 'STAR': return marker?.role === 'IGL' ? `O ${star?.nick} é meu o jogo inteiro.` : `${marker?.nick ?? ''}, o ${star?.nick ?? ''} é seu o jogo inteiro.`;
     case 'HOME': return 'Esse mapa a gente ensaiou a semana toda. Confia.';
     case 'VICE': return `Está ensaiado: ${prep?.find((c) => c.source === 'PLAN')?.label}. Eles não sabem que a gente sabe.`;
     case 'HIDDEN': return 'Tem uma jogada guardada. Ninguém mostra antes da hora.';

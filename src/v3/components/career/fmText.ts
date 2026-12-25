@@ -337,6 +337,10 @@ export function choiceLabel(s: F.FmCareerState, ref: DecisionRef, choice: Decisi
   }
 }
 
+/** Assuntos que se respondem na própria página, e não na barra que parou o tempo: ali a única saída é seguir sem responder. */
+const ANSWERED_BELOW: DecisionRef["kind"][] = ["MAIL", "COMMS", "PHONE", "INTERVIEW", "TRIAL", "TABLE"];
+export const isWayOut = (ref: DecisionRef, choice: DecisionChoice) => choice === "SKIP" && ANSWERED_BELOW.includes(ref.kind);
+
 /** O que a escolha custa, em letra menor. Só onde o rótulo não diz tudo. */
 export function choiceNote(s: F.FmCareerState, ref: DecisionRef, choice: DecisionChoice): string {
   if (ref.kind === "REVIEW" && choice === "DRILL") return workGain(ref.topic, "DRILL");

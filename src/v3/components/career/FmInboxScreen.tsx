@@ -239,7 +239,7 @@ export default function FmInboxScreen({
                       <small>
                         <span className="fm-cat">{td(CATEGORY[m.from].label)}</span>
                         <span>{td(m.senderName)}</span>
-                        <span>S{m.week}</span>
+                        <span>{t("fm.week.short", { week: m.week })}</span>
                       </small>
                       <b>
                         <span className="fm-dot" aria-hidden="true" />

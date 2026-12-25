@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import type { ReactNode } from "react";
 import * as F from "../../../engine/career/fmCareer";
 import { playName } from "../../../engine/plays";
@@ -31,6 +31,7 @@ export default function PlayDetail({ s, set, on, men, spots, stops, light, child
   children?: ReactNode;
 }) {
   const { t } = useI18n(),
+    booked = useRef<HTMLParagraphElement>(null),
     { play, inBook } = on,
     { id } = play,
     book = F.getMapPlaybook(s, play.mapId),
@@ -50,6 +51,11 @@ export default function PlayDetail({ s, set, on, men, spots, stops, light, child
     { good, bad } = F.playEdges(play),
     tally = book.tally?.[play.id],
     toggled = F.togglePlay(s, play.id);
+  // O aviso nasce embaixo do botão, e no telefone ali já é fora da tela.
+  const train = (next: F.FmCareerState) => {
+    set(next);
+    requestAnimationFrame(() => booked.current?.scrollIntoView({ block: "nearest" }));
+  };
   return (
     <section className="pl-detail" aria-labelledby="pl-name">
       <div className="pl-title">
@@ -82,7 +88,7 @@ export default function PlayDetail({ s, set, on, men, spots, stops, light, child
             <span className="pl-nades">
               {play.side === "TR" && m.slot === "ANCHOR" && <C4Icon size={15} />}
               {play.nades.filter((n) => n.by === m.slot).map((n) => (
-                <span key={n.kind} data-kind={n.kind} title={`${td(n.kind)} · ${placeText(play.mapId, n.at)}`}><UtilityIcon type={n.kind} size={17} /></span>
+                <span key={n.kind} data-kind={n.kind} title={`${t(`plays.nade.${n.kind}`)} · ${placeText(play.mapId, n.at)}`}><UtilityIcon type={n.kind} size={17} /></span>
               ))}
             </span>
           </li>
@@ -94,7 +100,7 @@ export default function PlayDetail({ s, set, on, men, spots, stops, light, child
         {tally && <div><dt>{t("plays.tally")}</dt><dd>{t("plays.tallyOf", { won: tally.won, total: tally.total })}</dd></div>}
       </dl>
       <div className="pl-actions">
-        <button type="button" className={change !== null && change < 0 ? "pl-train" : "pl-train fm-cta"} disabled={!best} onClick={() => best && set(best.next)}>
+        <button type="button" className={change !== null && change < 0 ? "pl-train" : "pl-train fm-cta"} disabled={!best} onClick={() => best && train(best.next)}>
           <span>
             {t(last ? "plays.trainMore" : "plays.train")}
             {best && after ? (
@@ -113,7 +119,7 @@ export default function PlayDetail({ s, set, on, men, spots, stops, light, child
         </button>
         <button type="button" disabled={toggled === s} onClick={() => set(toggled)}>{t(inBook ? "plays.remove" : "plays.add")}</button>
         {last && (
-          <p role="status">
+          <p ref={booked} role="status">
             {t("plays.booked", { days: lessons.map((l) => dayFull(l.day)).join(", "), from: lessons[0].from, to: last.to })}
             {F.playDays(s, play.id).length > 0 && <button type="button" className="fm-textlink" onClick={() => set(F.unbookPlay(s, play.id))}>{t("plays.unbook")}</button>}
           </p>

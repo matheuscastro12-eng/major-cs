@@ -1,5 +1,5 @@
 // Peças do portal: a linha da partida, o fato desenhado, a foto da notícia e o movimento do ranking.
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import type { ReactNode } from "react";
 import { formatNumber, t, td, useI18n } from "../../i18n";
 import { isEventPhoto, playerPhoto } from "../../data/playerPhotos";
@@ -8,7 +8,7 @@ import { talkNow } from "../../engine/hltv/desk";
 import type { MatchGroup, PortalMatch, PortalSide, Star, Today } from "../../engine/hltv/desk";
 import type { HltvArticle, HltvFact } from "../../engine/hltv/hltvEngine";
 import type { HltvTrust } from "../../engine/hltv/tale";
-import { roundShort } from "../career/cupText";
+import { roundName } from "../career/bracket";
 import { moneyK } from "../career/fmWeek";
 import { FormMark } from "../career/FormMark";
 import AcademyPortraitSvg from "../AcademyPortraitSvg";
@@ -78,20 +78,28 @@ export function RivalRow({ m, world, base, note = td(m.event.name) }: { m: Porta
   );
 }
 
-/** Um campeonato e os jogos dele. A rodada sobe para o título quando é a mesma em todos. */
+/** Um campeonato e os jogos dele, por rodada. Quando é a mesma em todos, ela sobe para o título. */
 export function MatchGroups({ groups, clubs, base, eventHref }: { groups: MatchGroup[]; clubs: RealClub[]; base: string; eventHref?: (m: MatchGroup) => string | undefined }) {
   return groups.map((g) => {
-    const rounds = new Set(g.matches.map(stageText)),
-      one = rounds.size === 1 ? [...rounds][0] : null;
+    const rounds = [...new Set(g.matches.map(stageText))],
+      stages = new Set(g.matches.map((m) => m.stage?.key)),
+      /** O que a linha da rodada diz: a fase só entra quando há mais de uma. */
+      roundOf = (m: PortalMatch) => (m.stage && stages.size === 1 ? roundName(m.stage.round) : stageText(m));
     return (
       <div className="hl-group" key={g.event.name}>
         <Go className="hl-event" href={eventHref?.(g)}>
           <b>{td(g.event.name)}</b>
-          {one && <span>{one}</span>}
+          {rounds.length === 1 && <span>{rounds[0]}</span>}
         </Go>
-        {g.matches.map((m) => (
-          <MatchRow key={m.id} m={m} clubs={clubs} base={base} label={one === null ? (m.stage ? roundShort(m.stage.round) : "") : undefined} />
-        ))}
+        {rounds.map((round) => {
+          const list = g.matches.filter((m) => stageText(m) === round);
+          return (
+            <Fragment key={round}>
+              {rounds.length > 1 && round && <span className="hl-round">{roundOf(list[0])}</span>}
+              {list.map((m) => <MatchRow key={m.id} m={m} clubs={clubs} base={base} />)}
+            </Fragment>
+          );
+        })}
       </div>
     );
   });

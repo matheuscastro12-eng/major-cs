@@ -23,7 +23,9 @@ const MAPS: MapId[] = ['de_inferno', 'de_mirage', 'de_train', 'de_dust2', 'de_an
 /** m² de piso sem desenho embaixo que ainda se aceita. Na Dust2 sobram a picape entre o Mid e o CT, mais baixa que a colisão, e uma beirada fora do Long. */
 const BARE: Partial<Record<MapId, number>> = { de_dust2: 1.6 };
 /** m² de corredor com uma peça desenhada na frente de quem passa que ainda se aceita: ponta de porta aberta, para-choque, quina de caixote. */
-const SHUT: Partial<Record<MapId, number>> = { de_inferno: 7, de_mirage: 1.5, de_train: 3.5, de_dust2: 5.2, de_nuke: 1.8, de_anubis: 3 };
+const SHUT: Partial<Record<MapId, number>> = { de_mirage: 1.5, de_dust2: 5.2, de_nuke: 1.8 };
+/** m² de laje do cenário solta no ar, com o céu por cima e chão jogado embaixo, que ainda se aceita: os mapas que não foram assados depois da regra dela, e o arremate do topo de uma parede do meio da Inferno. */
+const LOOSE: Partial<Record<MapId, number>> = { de_inferno: 0.55, de_ancient: 0.7, de_mirage: 0.3 };
 const read = (name: string) => readFileSync(new URL(`../../public/maps3d/${name}`, import.meta.url));
 const raw = (b: Uint8Array) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
 const json = <T,>(name: string): T => JSON.parse(read(name).toString('utf8')) as T;
@@ -45,11 +47,19 @@ function shipped(id: MapId) {
   }
   // Folha não barra ninguém; o resto do que se veste, sim.
   const firm: number[] = [];
+  const slabs: { x: number; y: number; z: number; area: number }[] = [];
   for (const c of dress.chunks) for (let i = c.index; i < c.index + c.indices; i++) {
     const v = c.vertex + dress.index[i];
     const at = [0, 1, 2].map((k) => c.min[k] + (dress.position[v * 4 + k] / 65535) * c.span);
     tris.push(...at);
     if (!/leaf|spray/.test(FINISH_NAMES[dress.color[v * 4 + 3]])) firm.push(...at);
+    if ((i - c.index) % 3 < 2) continue;
+    // A face que olha reto para baixo é o forro de alguma coisa.
+    const [ax, ay, az, bx, by, bz, cx, cy, cz] = tris.slice(-9);
+    const down = (bz - az) * (cx - ax) - (bx - ax) * (cz - az);
+    const size = Math.hypot((by - ay) * (cz - az) - (bz - az) * (cy - ay), down, (bx - ax) * (cy - ay) - (by - ay) * (cx - ax));
+    const area = size / 2 / metre ** 2;
+    if (area > 0.05 && down < -0.99 * size) slabs.push({ x: (ax + bx + cx) / 3, y: (ay + by + cy) / 3, z: (az + bz + cz) / 3, area });
   }
   while (sides.length < tris.length / 9) sides.push(3);
   const world: WorldData = unpackWorld(gunzipSync(read(`${id}_engine.bin`)));
@@ -66,12 +76,12 @@ function shipped(id: MapId) {
     const t = ray.hit({ x, y: from, z }, { x, y: from - 4, z });
     return t === null ? null : from - 4 * t;
   }) : null;
-  return { id, metre, meta, pos, of, world, solid: new MeshRay(tris, 1.5, Uint8Array.from(sides)), firm: new MeshRay(firm), mesh: ray, soils, yard };
+  return { id, metre, meta, pos, of, world, solid: new MeshRay(tris, 1.5, Uint8Array.from(sides)), firm: new MeshRay(firm), slabs, mesh: ray, soils, yard };
 }
 
 describe.each(MAPS)('%s', (id) => {
   const map = shipped(id);
-  const { metre: m, world, solid, firm, mesh, soils, yard } = map;
+  const { metre: m, world, solid, firm, slabs, mesh, soils, yard } = map;
   const played = playedCells(world);
   const { col, gx, height, origin, cell } = world;
   const at = new Map<number, number[]>();
@@ -123,6 +133,16 @@ describe.each(MAPS)('%s', (id) => {
       if (cut) shut++;
     }
     expect(shut * area).toBeLessThan(SHUT[id] ?? 0.5);
+  }, 60_000);
+
+  it('nenhuma laje do cenário fica solta no ar em cima de quem joga', () => {
+    const loose = slabs.filter(({ x, y: h, z }) => {
+      const floor = Math.max(...(at.get(Math.round((z - origin[2]) / cell) * gx + Math.round((x - origin[0]) / cell)) ?? []).filter((c) => played[c]).map(y).filter((f) => f < h));
+      if (h - floor < 0.5 * m || h - floor > 5 * m) return false;
+      const [low, high] = [{ x, y: h + 0.02 * m, z }, { x, y: h + 40 * m, z }];
+      return mesh.hit(low, high) === null && solid.hit(low, high) === null;
+    });
+    expect(loose.reduce((sum, s) => sum + s.area, 0)).toBeLessThan(LOOSE[id] ?? 0.1);
   }, 60_000);
 
   it('o terreno de fora não atravessa o corredor, nas duas qualidades', () => {

@@ -108,9 +108,9 @@ describe('banco de clubes reais', () => {
 });
 
 describe('calendário', () => {
-  it('tem 26 semanas, dez temas, três Majors em duas fases e pausa', () => {
+  it('tem 26 semanas, quinze temas, três Majors em duas fases e pausa', () => {
     expect(SEASON_CALENDAR).toHaveLength(26);
-    expect(Object.keys(VENUE_THEMES)).toHaveLength(10);
+    expect(Object.keys(VENUE_THEMES)).toHaveLength(15);
     const events = SEASON_CALENDAR.flatMap((w) => w.tournaments);
     expect(new Set(events.map((t) => t.id)).size).toBe(events.length);
     expect(events.filter((t) => t.kind === 'MAJOR').map((t) => t.majorStage)).toEqual(
@@ -134,8 +134,8 @@ describe('calendário', () => {
 
   it('a Jornada Brasil começa na cena BR, não na Europa', () => {
     const names = getEligibleTournamentsForClub(3, 40, 1, true).map((t) => t.name);
-    expect(names).toContain('CCT South America');
-    expect(names).not.toContain('CCT Europe');
+    expect(names).toContain('CCT South America Series 1');
+    expect(names.filter((n) => n.startsWith('CCT Europe'))).toEqual([]);
   });
 });
 

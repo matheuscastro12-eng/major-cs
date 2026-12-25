@@ -6,6 +6,7 @@ import type { Tournament } from "../../data/tournaments";
 import { advance, atEvent, playSeries, playWeek } from "../../engine/career/depth/testKit";
 import * as F from "../../engine/career/fmCareer";
 import { getLocale, LOCALES, setLocale, t, td } from "../../i18n";
+import { agree } from "../../i18n/agree";
 import { WeekBalance } from "./Balance";
 import FmCalendarScreen from "./FmCalendarScreen";
 import FmTournamentScreen from "./FmTournamentScreen";
@@ -61,12 +62,14 @@ const calendar = (s: F.FmCareerState, week: number) => <FmCalendarScreen s={s} f
 const cup = (s: F.FmCareerState, event: Tournament) => <FmTournamentScreen s={s} id={F.competitionIdOf(s.season, event)} />;
 
 describe("a vaga na tela", () => {
+  // Na tela, a preposição acompanha o nome do evento: "a vaga na ESL Pro League", "no Closed Qualifier".
   const { prize } = F.weekQualifier(closed)!,
-    { name } = prize.event;
+    { name } = prize.event,
+    from = getActiveTournamentForWeek(closed)!.name;
 
   it("antes do jogo: o evento, a semana, a cota e a taça, no calendário e nas duas páginas de torneio", () => {
     const [line] = spotLines(closed);
-    expect(line.text).toBe(`O título vale a vaga no ${name}, semana ${prize.week}: US$\u00a0${prize.feeK}\u00a0mil de cota e a chance de uma taça de US$\u00a0${prize.titleK}\u00a0mil.`);
+    expect(line.text).toBe(agree(`O título vale a vaga no ${name}, semana ${prize.week}: US$\u00a0${prize.feeK}\u00a0mil de cota e a chance de uma taça de US$\u00a0${prize.titleK}\u00a0mil.`));
     expect(line.href).toContain(encodeURIComponent(prize.event.id));
     const said = line.text.replaceAll("\u00a0", " ");
     expect(read(calendar(closed, closed.week))).toContain(said);
@@ -74,29 +77,29 @@ describe("a vaga na tela", () => {
     // A página do evento que ainda não é do clube diz o que falta e o atalho.
     const page = read(cup(closed, prize.event));
     expect(page).toMatch(/Abre no top \d+: vocês estão a \d+ pts/);
-    expect(page).toContain("Também abre com o título do Closed Qualifier desta semana");
+    expect(page).toContain(`Também abre com o título do ${from} desta semana`);
   });
 
   it("ganha: a semana fica marcada na grade, a linha do evento diz de onde veio, e o domingo conta", () => {
     const grid = renderToStaticMarkup(calendar(won, held.spot.week));
     expect(grid.match(/data-spot="true"[^>]*><b>(\d+)<\/b><small>Vaga<\/small>/)?.[1]).toBe(String(held.spot.week));
-    expect(read(calendar(won, held.spot.week))).toContain(`Vaga do Closed Qualifier, ganha na semana ${closed.week}`);
+    expect(read(calendar(won, held.spot.week))).toContain(`Vaga do ${from}, ganha na semana ${closed.week}`);
     expect(read(<WeekBalance s={won} />)).toContain(`Vaga na mão: ${name}, semana ${prize.week}`);
     expect(renderToStaticMarkup(calendar(closed, 1))).not.toContain("data-spot");
   });
 
   it("perdida: o domingo diz o que ficou para trás, e na segunda o calendário diz com quem", () => {
-    expect(read(<WeekBalance s={out} />)).toContain(`A vaga no ${name}, semana ${prize.week}, ficou pelo caminho: eram US$ ${prize.feeK} mil de cota.`);
+    expect(read(<WeekBalance s={out} />)).toContain(agree(`A vaga no ${name}, semana ${prize.week}, ficou pelo caminho: eram US$ ${prize.feeK} mil de cota.`));
     // Quem ainda entra pelo ranking lê isso na mesma linha; quem não entra, não.
     const at = (vrsRank: number) => spotLines({ ...out, clubs: out.clubs.map((c) => (c.id === out.userClubId ? { ...c, vrsRank } : c)) })[0].text.includes(t("data.spot.still"));
     expect([at(prize.event.maxVrsRank), at(prize.event.maxVrsRank + 1)]).toEqual([true, false]);
     const winner = missed.clubs.find((c) => c.id === F.lostSpot(missed, prize.event.id)!.spot.clubId)!;
-    expect(read(calendar(missed, prize.week))).toContain(`A vaga do Closed Qualifier ficou com ${winner.name}`);
+    expect(read(calendar(missed, prize.week))).toContain(`A vaga do ${from} ficou com ${winner.name}`);
   });
 
   it("o vice do aberto lê a vaga no fechado, sem valor inventado", () => {
-    expect(spotLines(second)[0].text).toMatch(/^Vaga na mão: Closed Qualifier, semana \d+\. O título dele abre outro evento\.$/);
-    expect(spotLines(open)[1].text).toMatch(/^O vice entra no Closed Qualifier, semana \d+\.$/);
+    expect(spotLines(second)[0].text).toMatch(/^Vaga na mão: Closed Qualifier \d, semana \d+\. O título dele abre outro evento\.$/);
+    expect(spotLines(open)[1].text).toMatch(/^O vice entra no Closed Qualifier \d, semana \d+\.$/);
   });
 
   it("dez idiomas, sem buraco nem português fora do lugar", () => {

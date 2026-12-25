@@ -10,12 +10,12 @@ import type { SaveStorage } from '../storage.ts';
 import { getLocale, setLocale, td } from '../../i18n';
 import {
   advanceSoloWeek, AIM_FORM, answerSoloEvent, answerSoloPhone, chooseSoloAction, computeHltvRace, computeMajorMvpRace, createSoloCareer, createSoloMatch,
-  finishSoloMatch, generateSoloKeyMoment, getSoloAttributes, getSoloClub, getSoloClubs, getSoloFixture, getSoloForm, getSoloNegotiation, getSoloNextGoal, getSoloSession,
-  getSoloSimMap, getSoloSquadStatus, getSoloVetoSides, loadSoloCareer, mergeRows, previewSoloAction, previewSoloEvent, previewSoloPhone, previewSoloSigning,
-  resolveSoloKeyMoment, respondSoloOffer, runSoloWeek, saveSoloCareer, simulateSoloMatch, SOLO_ACTIONS, SOLO_ARCHETYPES, SOLO_LIFE_EVENTS, SOLO_PERKS,
-  SOLO_NICK_MAX, SOLO_PLAYER_ID, SOLO_SAVE_KEY, SOLO_TIRED_AT, SOLO_TIRED_YIELD, soloOfferPitch, soloPerkOverall, soloSkillLevels, tickSoloMatch, unlockSoloPerk,
+  finishSoloMatch, generateSoloKeyMoment, getScoutRadar, getSoloAttributes, getSoloClub, getSoloClubs, getSoloDuel, getSoloFixture, getSoloForm, getSoloNegotiation, getSoloNextGoal, getSoloReputation, getSoloSession,
+  getSoloSimMap, getSoloSquadStatus, getSoloTrustGoal, getSoloVetoSides, loadSoloCareer, mergeRows, previewSoloAction, previewSoloEvent, previewSoloPhone, previewSoloSigning,
+  resolveSoloKeyMoment, respondSoloOffer, runSoloWeek, saveSoloCareer, SCOUTED_MAPS, simulateSoloMatch, SOLO_ACTIONS, SOLO_ARCHETYPES, SOLO_LIFE_EVENTS, SOLO_PERKS,
+  SOLO_LADDER, SOLO_NICK_MAX, SOLO_PLAYER_ID, SOLO_SAVE_KEY, SOLO_TIRED_AT, SOLO_TIRED_YIELD, soloAbsWeek, soloOfferPitch, soloPerkOverall, soloSkillLevels, tickSoloMatch, unlockSoloPerk,
 } from './soloCareer.ts';
-import type { CreateSoloInput, SoloAction, SoloCareerState, SoloContract, SoloGauge, SoloMomentKind, SoloMomentResult, SoloReceiptRow } from './soloCareer.ts';
+import type { CreateSoloInput, SoloAction, SoloCareerState, SoloContract, SoloFixture, SoloGauge, SoloMomentKind, SoloMomentResult, SoloReceiptRow } from './soloCareer.ts';
 
 const metaFiles = import.meta.glob<MapMeta>('/public/maps3d/*_meta.json', { eager: true, import: 'default' });
 const meta = metaFiles['/public/maps3d/de_mirage_meta.json'];
@@ -31,6 +31,17 @@ const live = (state: SoloCareerState): LiveMatchState => {
   return match!;
 };
 const solo = (m: LiveMatchState) => m.units.find((u) => u.id === SOLO_PLAYER_ID)!;
+/** A mesma carreira com estes mapas já jogados: é o que o olheiro lê. */
+const seenIn = (kind: SoloFixture['kind'], maps: number, rating: number, state = rookie()): SoloCareerState => {
+  const [game] = simulateSoloMatch(state).history;
+  return { ...state, careerStats: { ...state.careerStats, maps }, history: Array.from({ length: maps }, (_, i) => ({ ...game, id: `visto-${i}`, rating, fixture: { ...game.fixture, kind } })) };
+};
+/** Treina e vira semanas até a primeira proposta chegar. */
+const untilOffer = (state: SoloCareerState): SoloCareerState => {
+  let s = state;
+  for (let i = 0; i < 20 && !s.offers.length; i++) s = advanceSoloWeek(runSoloWeek(s, i % 3 === 2 ? ['DESCANSO_MENTAL', 'DM_AIM'] : ['DM_AIM', 'ESTUDO_DEMO']));
+  return s;
+};
 /** Deixa vivos só o jogador e os n primeiros rivais. */
 const clutch = (m: LiveMatchState, enemies: number): LiveMatchState => ({
   ...m, roundPhase: 'execute', clutch: { unitId: SOLO_PLAYER_ID, against: enemies },
@@ -149,6 +160,13 @@ describe('escada até o topo', () => {
     return s;
   };
 
+  /** A primeira semana em que isto vale. */
+  const climbTo = (when: (s: SoloCareerState) => boolean, start = rookie()): SoloCareerState => {
+    let found: SoloCareerState | undefined;
+    climb(start, 60, (s) => { if (!found && when(s)) found = s; });
+    return found!;
+  };
+
   it('do mix sai a primeira proposta, de um clube real', () => {
     let first: SoloCareerState | null = null;
     climb(rookie(), 15, (s) => { if (!first && s.offers.length) first = s; });
@@ -190,10 +208,66 @@ describe('escada até o topo', () => {
     expect(climbed.length).toBeGreaterThanOrEqual(6);
   });
 
+  it('um jogo bom na base mexe pouco, e só campeonato oficial abre a porta dos clubes maiores', () => {
+    const start = rookie({ startPath: 'ACADEMIA' }), rep = (kind: SoloFixture['kind'], maps: number, rating: number) => getSoloReputation(seenIn(kind, maps, rating, start));
+    expect(rep('ACADEMIA', 1, 1.83) - rep('ACADEMIA', 0, 1)).toBeLessThan(1.5);
+    expect(rep('ACADEMIA', 8, 1.3)).toBeGreaterThan(rep('ACADEMIA', 1, 1.3) + 1);
+    expect(rep('OFICIAL', 8, 1.3)).toBeGreaterThan(rep('ACADEMIA', 8, 1.3) + 0.5);
+
+    const above = (s: SoloCareerState) => getScoutRadar(s).filter((r) => r.tier < 3), asksMaps = (s: SoloCareerState) => above(s).filter((r) => !r.requirements[0].done);
+    const [first, many] = [seenIn('ACADEMIA', 1, 1.83, start), seenIn('ACADEMIA', 40, 1.83, start)];
+    expect(above(first).length).toBeGreaterThan(0);
+    for (const r of above(first)) expect([r.status, r.interestPct <= 55, r.missing]).toEqual(['OBSERVANDO', true, expect.stringMatching(/oficiais que faltam/)]);
+    // Quarenta mapas de base não viram campeonato.
+    expect(asksMaps(many)).toEqual(above(many));
+    expect(asksMaps(seenIn('OFICIAL', SCOUTED_MAPS[2], 1.83, start)).some((r) => r.tier === 2)).toBe(false);
+  });
+
+  it('ninguém sobe da base sem as partidas que o coach quer ver, e a tela conta quantas já foram', () => {
+    const need = SCOUTED_MAPS[3];
+    let s = rookie({ startPath: 'ACADEMIA' });
+    for (let played = 0; played < need; played++) {
+      expect(getSoloSquadStatus(s)).toBe('ACADEMIA');
+      expect(getSoloTrustGoal(s)).toMatchObject({ kind: 'ELENCO', maps: { played, need } });
+      // Confiança de sobra, e nenhum outro clube por perto.
+      s = advanceSoloWeek({ ...s, coachTrust: 90, offers: [] });
+    }
+    expect([s.week, s.contract?.rolePromise]).toEqual([need + 1, 'RESERVA']);
+    expect(getSoloTrustGoal(s)).toMatchObject({ kind: 'TITULAR' });
+    expect(getSoloTrustGoal(s)?.maps).toBeUndefined();
+  });
+
+  it('titular fraco numa função não abre a porta de um clube grande', () => {
+    for (const role of ['IGL', 'AWP', 'ENTRY', 'LURKER', 'ANCHOR'] as const) {
+      // Já viram tudo dele: só a reputação decide.
+      const s = seenIn('OFICIAL', 40, 1, { ...rookie({ role }), mediaHype: 0 }), rep = getSoloReputation(s);
+      expect(rep).toBeLessThan(75);
+      expect(getScoutRadar(s).filter((r) => r.tier < 3 && r.status === 'PRONTO')).toEqual([]);
+    }
+  });
+
+  it('a proposta que já está na mesa continua de pé com a regra nova', () => {
+    const known = climbTo((x) => x.offers.some((o) => o.tier < 3)), [offer] = known.offers.filter((o) => o.tier < 3);
+    // O save de antes: o clube grande propôs a quem só tinha jogado na base.
+    const old: SoloCareerState = { ...seenIn('ACADEMIA', 2, 1.1, known), offers: [{ ...offer, expiresAbsWeek: soloAbsWeek(known) + 2 }] };
+    expect(getScoutRadar(old).find((r) => r.clubId === offer.clubId)).toMatchObject({ status: 'PROPOSTA', missing: null });
+    expect(advanceSoloWeek(old).offers.map((o) => o.id)).toContain(offer.id);
+    expect(respondSoloOffer(old, offer.id, 'ACEITAR').contract).toMatchObject({ clubId: offer.clubId });
+  });
+
+  it('a cadeira na base não cumpre o degrau do clube grande', () => {
+    const big = REAL_CLUBS.find((c) => c.tier === 2)!, kid = signed(big.id, { rolePromise: 'ACADEMIA' }, { ...rookie(), clubs: rookie().clubs });
+    const tier = kid.clubs.find((c) => c.id === big.id)!.tier;
+    expect(tier).toBe(2);
+    const step = SOLO_LADDER.find((x) => x.id === 'tier-2')!;
+    expect(step.done({ ...kid, coachTrust: 40 })).toBe(false);
+    expect(step.done(signed(big.id, { rolePromise: 'RESERVA' }))).toBe(true);
+  });
+
   it('clube de fora e clube de casa trocam vantagens diferentes', () => {
     const star = { ...rookie(), player: { ...rookie().player, attributes: rookie().player.attributes.map(() => 90) as never, overall: 90 }, mediaHype: 60 };
     const seen = { home: false, abroad: false };
-    let s: SoloCareerState = { ...star, careerStats: { ...star.careerStats, maps: 5 } };
+    let s: SoloCareerState = seenIn('OFICIAL', 20, 1.2, star);
     for (let i = 0; i < 30 && !(seen.home && seen.abroad); i++) {
       s = advanceSoloWeek({ ...s, offers: [] });
       for (const o of s.offers) {
@@ -207,9 +281,7 @@ describe('escada até o topo', () => {
   });
 
   it('negocia uma vez só, e recusar tira a proposta da mesa', () => {
-    let s = rookie();
-    for (let i = 0; i < 15 && !s.offers.length; i++) s = advanceSoloWeek(s);
-    const [offer] = s.offers;
+    const s = untilOffer(rookie()), [offer] = s.offers;
     const talked = respondSoloOffer(s, offer.id, 'NEGOCIAR');
     const after = talked.offers.find((o) => o.id === offer.id);
     if (after) {
@@ -341,9 +413,9 @@ describe('partida 3D solo', () => {
     const asCt: Partial<LiveMatchState> = { userSide: 'CT', units: m.units.map((u) => ({ ...u, side: u.side === 'TR' ? 'CT' as const : 'TR' as const })) };
     expect(kind({ ...asCt, roundPhase: 'postplant', c4State: 'planted', c4Site: 'A', c4TimerSec: 14 })?.title).toBe('Retake com 14s na C4');
     expect(kind({ ecoSide: 'TR', roundElapsedSec: 8 })?.title).toBe('Eco heroica de Deagle');
-    expect(kind({ round: 23, scoreTR: 11, scoreCT: 11 })?.title).toBe('Call do IGL no 11-11');
+    expect(kind({ round: 23, scoreTR: 11, scoreCT: 11 })?.title).toBe('Sua call no 11–11');
     const entries = Array.from({ length: 12 }, (_, i) => kind({ round: i + 1, roundPhase: 'execute' })?.title);
-    expect(entries).toContain('Entrada Explosiva de Entry');
+    expect(entries).toContain('A entrada é sua');
     expect(kind({ roundPhase: 'ended' })).toBeNull();
     expect(generateSoloKeyMoment({ ...m, solo: undefined }, s.player)).toBeNull();
   });
@@ -506,6 +578,16 @@ describe('partida 3D solo', () => {
     expect(createSoloMatch(closed)).toBeNull();
   }, 30_000);
 
+  it('o frente a frente com o rival de geração sai da partida, e é o mesmo que o recibo guarda', () => {
+    const start = rookie({ startPath: 'ACADEMIA' }), s = [0, 1, 2, 3].map((n) => ({ ...start, week: 1 + n })).find((x) => getSoloFixture(x)?.duel)!;
+    const m = forced(live(s), true), duel = getSoloDuel(s, m)!, [mine, his] = [SOLO_PLAYER_ID, s.nemesis.playerId].map((id) => computeHltvPostMatchSummary(m).players.find((p) => p.id === id)!.rating);
+    expect(duel).toEqual({ nick: s.nemesis.nick, rating: his, won: mine >= his });
+    expect(finishSoloMatch(s, m).history[0].duel).toEqual(duel);
+    // Sem o rival do outro lado não há duelo.
+    const alone = [0, 1, 2, 3].map((n) => ({ ...start, week: 1 + n })).find((x) => getSoloFixture(x) && !getSoloFixture(x)!.duel)!;
+    expect(getSoloDuel(alone, forced(live(alone), true))).toBeUndefined();
+  });
+
   it('só o IGL chama o jogo, e o domínio do mapa pesa na força do time', () => {
     expect(live(rookie({ role: 'IGL' })).coach).toBeDefined();
     expect(live(rookie()).coach).toBeUndefined();
@@ -563,11 +645,6 @@ describe('partida 3D solo', () => {
 describe('recibos', () => {
   const actions = Object.keys(SOLO_ACTIONS) as SoloAction[];
   const diff = (rows: SoloReceiptRow[], gauge: SoloGauge) => rows.filter((r) => r.gauge === gauge).reduce((n, r) => n + r.to - (r.from ?? r.to), 0);
-  const withOffer = (seed: number) => {
-    let s = rookie({ seed });
-    for (let i = 0; i < 15 && !s.offers.length; i++) s = advanceSoloWeek(s);
-    return s;
-  };
 
   it('o que a tela promete antes do clique é o que o recibo registra depois', () => {
     const s = { ...signed('pain'), pendingEvent: SOLO_LIFE_EVENTS.find((e) => e.id === 'coach')! };
@@ -579,7 +656,7 @@ describe('recibos', () => {
       expect(diff(after.receipts![0].rows, 'DINHEIRO')).toBe(after.wealth - s.wealth);
     }
     for (const choice of s.pendingEvent.choices) expect(answerSoloEvent(s, choice.id).receipts![0].rows).toEqual(previewSoloEvent(s, choice.id));
-    const market = withOffer(7);
+    const market = untilOffer(rookie());
     const [offer] = market.offers;
     expect(respondSoloOffer(market, offer.id, 'ACEITAR').receipts![0]).toMatchObject({ kind: 'ASSINOU', name: offer.clubName, rows: previewSoloSigning(market, offer.id) });
   });
@@ -647,7 +724,7 @@ describe('recibos', () => {
   });
 
   it('negociar segue a chance mostrada, e o recibo guarda a chance do que aconteceu', () => {
-    const s = withOffer(7);
+    const s = untilOffer(rookie());
     const [offer] = s.offers;
     const odds = getSoloNegotiation(s, offer);
     expect(odds.better + odds.same + odds.lose).toBeCloseTo(1);

@@ -41,6 +41,6 @@ export const untranslated = (texts: Iterable<string>, code: Locale): string[] =>
   const said = td(x);
   return (said === x && !SAME[code]?.includes(x)) || (code !== 'es' && code !== 'fr' && LEFTOVER.test(said));
 });
-/** Das notícias que guardam o fato: frase que faltou, nome que ficou entre chaves ou palavra em português. */
+/** Das notícias que guardam o fato: frase que faltou, nome que ficou entre chaves, ponto dobrado ou palavra em português. */
 export const unsaid = (articles: Iterable<HltvArticle>, code: Locale): string[] => [...articles].filter((a) => a.tale).flatMap(linesOf)
-  .filter((x) => !x.trim() || /[{}]|^ | $| {2}/.test(x) || (!['pt-BR', 'pt-PT', 'es', 'fr'].includes(code) && LEFTOVER.test(x)));
+  .filter((x) => !x.trim() || /[{}]|^ | $| {2}|(?<!\.)\.\.(?!\.)/.test(x) || (!['pt-BR', 'pt-PT', 'es', 'fr'].includes(code) && LEFTOVER.test(x)));

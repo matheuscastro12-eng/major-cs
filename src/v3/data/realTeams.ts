@@ -270,6 +270,8 @@ export interface PlayerRating {
   o: number;
   r: PlayerRole;
   s?: [rating: number, adr: number, kast: number, impact: number];
+  /** A cada mil rounds: primeiras kills, kills de troca e dano de granada. Só quem tem 300 rounds ou mais no ano. */
+  h?: [opening: number, trade: number, nade: number];
   d?: number[];
   w: [overall: number, role: PlayerRole];
 }

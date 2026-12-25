@@ -87,11 +87,11 @@ describe("recibo do Ultimate", () => {
     });
   });
 
-  it("partida aberta pela Casa volta para a Casa, e só ela", () => {
+  it("partida aberta pela Casa ou pelo Jogar volta para lá, e só ela", () => {
     const [mine, other] = [OPEN.rivals.liveMatch!.id, OPEN.mesa.liveMatch!.id];
-    for (const hash of ["#ut", "#ut/hub"]) {
+    for (const [hash, back] of [["#ut", "#ut/hub"], ["#ut/hub", "#ut/hub"], ["#ut/jogar", "#ut/jogar"], ["#ut/competitivo", "#ut/jogar"]]) {
       openedAt(mine, hash);
-      expect([utHome(mine), utHome(other)], hash).toEqual(["#ut/hub", "#ut/arena/mesas"]);
+      expect([utHome(mine), utHome(other)], hash).toEqual([back, "#ut/arena/mesas"]);
     }
     openedAt(mine, "#ut/online");
     expect(utHome(mine)).toBe("#ut/online");
