@@ -1,5 +1,6 @@
 import { td } from "../i18n";
 import type { PlayerRole, ClubInfo } from "../types";
+import { CREST, crestInitials } from "../data/crest";
 import { useId } from "react";
 const symbols: Record<string, string> = {
   Local:
@@ -89,26 +90,26 @@ export function ClubCrest({
         </linearGradient>
       </defs>
       <path
-        d="M4 13L50 3L96 13L88 72L50 104L12 72Z"
-        fill="#090b10"
+        d={CREST.frame}
+        fill={CREST.ink}
         stroke={"url(#" + id + ")"}
         strokeWidth="5"
       />
-      <path fill={c.primaryColor} d="M11 18L50 10L89 18L81 69L50 95L19 69Z" />
-      <path fill={c.secondaryColor} d="M89 18L81 69L50 95L19 69Z" />
-      <path fill="#fff" opacity=".24" d="M11 18L50 10L89 18L17 51Z" />
-      <path fill="#10131a" d="M12 28L50 35L88 28L76 56L50 81L24 56Z" />
+      <path fill={c.primaryColor} d={CREST.field} />
+      <path fill={c.secondaryColor} d={CREST.half} />
+      <path fill="#fff" opacity=".24" d={CREST.shine} />
+      <path fill={CREST.board} d={CREST.plate} />
       <text
-        x="50"
-        y="62"
+        x={CREST.text.x}
+        y={CREST.text.y}
         textAnchor="middle"
-        fontSize="36"
-        fontWeight="900"
+        fontSize={CREST.text.size}
+        fontWeight={CREST.text.weight}
         fill="white"
       >
-        {c.tag.slice(0, 2)}
+        {crestInitials(c.tag)}
       </text>
-      <path fill={c.accentColor} d="M36 19L50 16L64 19L50 28Z" />
+      <path fill={c.accentColor} d={CREST.top} />
     </svg>
   );
 }

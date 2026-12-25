@@ -51,6 +51,7 @@ import SceneNote from "./SceneNote";
 import { useScene3d } from "./useScene3d";
 import { readEncore, readGraphics, readReel, readScreen, saveEncore, saveGraphics, saveReel, saveScreen, sceneQuality } from "./viewPrefs";
 import type { Graphics, MatchScreen } from "./viewPrefs";
+import type { ClubBadge } from "../engine/render3d/clubKit";
 import { MatchViewport3D } from "./MatchViewport3D";
 import MatchMinigameModal from "./MatchMinigameModal";
 import MatchFinale from "./MatchFinale";
@@ -150,6 +151,7 @@ export default function Live({
   online,
   checkpoint,
   home,
+  club,
   tag,
   solo,
   saveSolo,
@@ -169,6 +171,8 @@ export default function Live({
   };
   checkpoint: (m: LiveMatchState) => void;
   home: string;
+  /** O clube do usuário, com as cores do save. A org própria não está no banco: sem isto, o uniforme dela sairia com a cor da casa. */
+  club?: ClubBadge | null;
   tag: string;
   solo: S.SoloCareerState | null;
   saveSolo: (s: S.SoloCareerState) => void;
@@ -290,6 +294,14 @@ export default function Live({
       () => m.units.map(stickerOf),
       // eslint-disable-next-line react-hooks/exhaustive-deps -- mesmo motivo: só muda com quem joga, as armas e o inventário
       [weaponSticker, life?.stickers, armory],
+    ),
+    // Cor e escudo no uniforme. O Ultimate não tem clube: joga de laranja, com a sigla dele.
+    clubs = useMemo(
+      () => ({
+        home: club ?? getClubById(home) ?? { tag, primaryColor: "#ff6a1a", secondaryColor: "#14181f", accentColor: "#ffffff" },
+        rival: { ...m.opponent, logoUrl: getClubById(m.opponent.id)?.logoUrl },
+      }),
+      [club, home, tag, m.opponent],
     ),
     comeback = B.underdogComeback(m),
     heartbeat = replay ? 0 : B.clutchIntensity(m, onAir),
@@ -853,6 +865,7 @@ export default function Live({
         weaponSticker={sticker}
         stickerPool={stickerPool}
         cosmetics={cosmetics}
+        clubs={clubs}
         arenaAccentColor={accent}
         heartbeatIntensity={heartbeat}
         replay={replay}

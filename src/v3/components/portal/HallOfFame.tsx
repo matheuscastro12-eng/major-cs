@@ -95,6 +95,7 @@ export default function HallOfFame({
           <Theater
             key={showing.id}
             play={showing}
+            jersey={hall.jerseys.find((j) => j.fromSeason <= showing.season && showing.season <= j.toSeason) ?? null}
             grafites={graffiti}
             weaponSticker={getEquippedSticker(stickers, "AK-47")}
             onDone={scene ? next : undefined}

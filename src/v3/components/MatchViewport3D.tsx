@@ -59,6 +59,8 @@ export interface MatchViewport3DProps {
   stickerPool?: readonly WeaponSticker[];
   /** Luvas e faca equipadas. Só visual. */
   cosmetics?: ViewmodelCosmetics | null;
+  /** Os dois clubes em campo: a cor das faixas e o escudo no uniforme. */
+  clubs?: SceneProps['clubs'];
   /** Acende a arena nesta cor (azarão virando o jogo). */
   arenaAccentColor?: string | null;
   /** 0..1: vinheta pulsante do clutch. */
@@ -142,7 +144,7 @@ function RadarFallback({ assets, match, onAdvance, replaying }: {
 }
 
 export function MatchViewport3D({
-  match, onAdvance, view = 'GOTV_FPS', povPlayerId, onPovChange, onShots, onImpact, onSceneChange, quality, onDown, onDrowning, grafites = NO_GRAFFITI, weaponSticker = null, stickerPool, cosmetics = null, arenaAccentColor = null,
+  match, onAdvance, view = 'GOTV_FPS', povPlayerId, onPovChange, onShots, onImpact, onSceneChange, quality, onDown, onDrowning, grafites = NO_GRAFFITI, weaponSticker = null, stickerPool, cosmetics = null, clubs = null, arenaAccentColor = null,
   heartbeatIntensity = 0, replay = null, onReplayEnd, climax = null, onClimax, xray, photoOf, tagOf, onPhotoError, onDirectorChange, hideCrosshair, ref, className, style,
 }: MatchViewport3DProps) {
   const { t } = useI18n();
@@ -158,7 +160,7 @@ export function MatchViewport3D({
     onPovChange?.(id);
   };
   const props: SceneProps = {
-    match, onAdvance, view, povPlayerId: povPlayerId ?? ownPov, onPovChange: changePov, onShots, onImpact, grafites, weaponSticker, stickerPool, cosmetics, arenaAccentColor,
+    match, onAdvance, view, povPlayerId: povPlayerId ?? ownPov, onPovChange: changePov, onShots, onImpact, grafites, weaponSticker, stickerPool, cosmetics, clubs, arenaAccentColor,
     heartbeatIntensity, replay, onReplayEnd, climax, onClimax, xray: xray ?? (view === 'BROADCAST' || view === 'TACTICAL'), photoOf, tagOf, onPhotoError, onDirectorChange, hideCrosshair, onDrowning,
   };
   const latest = useRef(props);
