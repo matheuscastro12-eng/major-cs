@@ -43,7 +43,8 @@ import { finishArenaTable } from './arenaTables.ts';
 import { benchOf, buildUtMatch, refuseMatch, runUtMatch, settleTraining, settleUtMatch, utVetoSides } from './matchFlow.ts';
 import type { UtFixture, UtMatchResult, UtRival } from './matchFlow.ts';
 import { toMatchLine } from './performance.ts';
-import { clubPower, squadPower } from './power.ts';
+import { evenPoints, squadPower } from './coaching.ts';
+import { powerContext } from './power.ts';
 import { finishRivalsMatch } from './rivalsMatch.ts';
 import { starterCards, starterCores } from './starters.ts';
 import type { StarterCore } from './starters.ts';
@@ -84,7 +85,7 @@ export { cardFromId, evolvedTemplateId, isEvolvable } from './cards.ts';
 export type * from './evolution.ts';
 export { SWISS_FRAME, SWISS_PRIZE_COINS, SWISS_TARGET, swissRecord, swissWindow } from './swiss.ts';
 export type * from './swiss.ts';
-export { FIRE_BOOST, nextDayReset, nextWeekReset, signTotwPlayer, totwShowcase, teamOfTheWeek, totwBattle, totwPrice, weekOf, withFire } from './totw.ts';
+export { FIRE_BOOST, nextDayReset, nextWeekReset, signTotwPlayer, totwShowcase, teamOfTheWeek, totwBattle, totwPrice, weekOf, weekOverall, withFire } from './totw.ts';
 export type * from './totw.ts';
 export { DIVISION_THRESHOLDS, divisionForPoints, getActiveSquad } from './club.ts';
 export { PLAY_STYLE_IDS, PLAY_STYLES } from '../playStyles.ts';
@@ -97,8 +98,8 @@ export type * from './performance.ts';
 export { coachOptions, runUtMatch, styleEdge, utChance, utVetoSides } from './matchFlow.ts';
 export type * from './matchFlow.ts';
 export { chemistryContext } from './club.ts';
-export { coachesOf, coachValue, evenPoints, readSquad } from './coaching.ts';
-export { cardPoints, clubPower, squadPower } from './power.ts';
+export { coachesOf, coachValue, evenPoints, readSquad, squadPower } from './coaching.ts';
+export { cardPoints, clubPower, powerContext } from './power.ts';
 export type { CoachValue } from './coaching.ts';
 export { starterCores } from './starters.ts';
 export type { StarterCore } from './starters.ts';
@@ -238,7 +239,8 @@ export function createUtState({ clubName, clubTag, seed = randomSeed(), core = s
     squadBattles: [], battleRotation: 0, liveMatch: null, history: [], nextSerial: 1000, coachId: core.coach.id,
   };
   const { state } = addCards(base, starterCards(core, rng), rng, true);
-  return refreshSquadBattles(autoBuildSquad(state).state);
+  // O trio que a pessoa escolheu entra em campo mesmo na semana em que uma reserva está Em Chamas.
+  return refreshSquadBattles(autoBuildSquad(state, 'FORCA', null).state);
 }
 
 // ─── Elenco ──────────────────────────────────────────────────────────────────
@@ -282,24 +284,16 @@ export function setCoach(state: UtState, coachId: string | null): UtResult {
 export const clubFixture = (state: UtState, rival: UtRival, mapId?: MapId, now = Date.now()): UtFixture =>
   ({ squad: getActiveSquad(state), context: chemistryContext(state), rival, now, mapId });
 
-/** O que muda se a carta entrar na vaga dela: quem sai e a força antes e depois. null quando ela já joga ou não pode entrar. */
-export function tryCard(state: UtState, cardId: string): { out: UtCard | null; before: number; after: number } | null {
-  const card = state.clubCards.find((c) => c.id === cardId);
-  if (!card || Object.values(state.activeSquad).includes(cardId)) return null;
-  const next = setSquadCard(state, card.role, cardId);
-  if (!next.ok) return null;
-  return { out: state.clubCards.find((c) => c.id === state.activeSquad[card.role]) ?? null, before: clubPower(state), after: clubPower(next.state) };
-}
-
 /**
  * Melhor quinteto com uma carta por função: parte dos maiores overalls e troca enquanto a nota subir. FORCA olha a força
- * em jogo; QUIMICA olha a química de lineup e usa a força só para desempatar.
+ * em jogo; QUIMICA olha a química de lineup e usa a força só para desempatar. Sem data (`now` null), as Em Chamas da semana
+ * ficam fora da conta.
  */
-export function autoBuildSquad(state: UtState, goal: 'FORCA' | 'QUIMICA' = 'FORCA'): UtResult {
+export function autoBuildSquad(state: UtState, goal: 'FORCA' | 'QUIMICA' = 'FORCA', now: number | null = Date.now()): UtResult {
   if (state.liveMatch) return fail(state, 'Termine a partida antes de mexer no quinteto.');
   const options = PLAYER_ROLES.map((role) => state.clubCards.filter((c) => c.role === role).sort((a, b) => b.overall - a.overall).slice(0, 25));
   if (options.some((o) => !o.length)) return fail(state, 'Falta carta para alguma função.');
-  const context = chemistryContext(state);
+  const context = now === null ? chemistryContext(state) : powerContext(state, now);
   const lineup = (cards: UtCard[]) => computeLineupChemistry(cards, context).total;
   const power = (cards: UtCard[]) => squadPower(cards, context) + (goal === 'QUIMICA' ? lineup(cards) * 1000 : 0);
   let squad = options.map((o) => o[0]);
@@ -316,9 +310,13 @@ export function autoBuildSquad(state: UtState, goal: 'FORCA' | 'QUIMICA' = 'FORC
     }
   }
   if (squadProblem(squad)) return fail(state, squadProblem(squad)!);
+  const today = getActiveSquad(state);
+  const gain = squadProblem(today) ? null : evenPoints(squadPower(squad, context) - squadPower(today, context));
   return {
     state: { ...state, activeSquad: Object.fromEntries(PLAYER_ROLES.map((r, i) => [r, squad[i].id])) as UtSquad }, ok: true,
-    message: goal === 'QUIMICA' ? `Quinteto com química ${lineup(squad)}/100.` : `Quinteto de força ${decimalText(power(squad), 1)}.`,
+    message: goal === 'QUIMICA' ? `Quinteto com química ${lineup(squad)}/100.`
+      : gain === null ? 'Quinteto completo.'
+        : gain > 0 ? `Quinteto novo: +${decimalText(gain, 1)} pts de chance num jogo parelho.` : 'Este já é o quinteto mais forte do clube.',
   };
 }
 

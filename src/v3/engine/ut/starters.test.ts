@@ -1,5 +1,5 @@
 // Com quem o clube começa: três trios que são escolha de gente e de estilo, nunca de força, e o primeiro jogo que a entrada promete.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { PLAYER_ROLES } from '../../data/realTeams.ts';
 import { HABIT_OF, HABITS } from '../coach.ts';
 import * as H from './home.ts';
@@ -51,10 +51,29 @@ describe('o clube que nasce deles', () => {
         expect(PLAYER_ROLES.map((role) => s.clubCards.filter((c) => c.role === role).length)).toEqual([2, 2, 2, 2, 2]);
         expect(s.coachId).toBe(core.coach.id);
         for (const c of s.clubCards) expect(U.eligibleEvoTracks(c), c.nick).not.toEqual([]);
-        return U.clubPower(s);
+        return U.squadPower(five, U.chemistryContext(s));
       });
       expect(Math.max(...made) - Math.min(...made), `semente ${seed}`).toBeLessThan(1);
     }
+  });
+
+  it('o trio entra em campo mesmo na semana em que uma reserva dele está Em Chamas', () => {
+    /** Quem esteve na seleção de alguma semana, e uma delas. */
+    const hot = new Map(Array.from({ length: 160 }, (_, i) => WEDNESDAY + i * 7 * 86_400_000)
+      .flatMap((now) => U.teamOfTheWeek(U.weekOf(now)).map((p) => [p.playerId, now] as const)));
+    /** O primeiro clube em que a força da semana tiraria um titular. */
+    const pushed = () => {
+      for (let seed = 1; seed < 400; seed++) for (const core of U.starterCores(seed)) {
+        const s = club(seed, core), spare = s.clubCards.find((c) => s.activeSquad[c.role] !== c.id && hot.has(c.playerId));
+        const week = spare && hot.get(spare.playerId);
+        if (week && U.autoBuildSquad(s, 'FORCA', week).state.activeSquad[spare.role] === spare.id) return { seed, core, week, five: s.activeSquad };
+      }
+      throw new Error('nenhum clube novo com reserva Em Chamas');
+    };
+    const { seed, core, week, five } = pushed();
+    vi.useFakeTimers({ toFake: ['Date'], now: week });
+    expect(club(seed, core).activeSquad).toEqual(five);
+    vi.useRealTimers();
   });
 
   it('abre o pack e vai ao jogo que a entrada prometeu, com mais chance de ganhar do que de perder, também na sexta', () => {

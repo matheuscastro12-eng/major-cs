@@ -1,12 +1,12 @@
 import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import * as U from "../../engine/ut/utEngine";
-import { formatDecimal, formatNumber, formatPercent, td, tk, useI18n } from "../../i18n";
+import { formatNumber, formatPercent, td, tk, useI18n } from "../../i18n";
 import type { TranslationKey } from "../../i18n";
 import Fill from "../motion/Fill";
 import NumberShift from "../motion/NumberShift";
 import { calm } from "../motion/tokens";
-import { MODE_LABEL, mapName } from "./adapters";
+import { MODE_LABEL, mapName, signed } from "./adapters";
 import { Lineup } from "./Casa";
 import { BenchCount } from "./MatchRead";
 import { Message, Phrase } from "./UtParts";
@@ -54,6 +54,7 @@ export default function UtReceipt({ before, result, close }: UtDone & { close: (
     chem = U.getSquadChemistry(after),
     chemWas = U.getSquadChemistry(before),
     closer = U.getNextSynergy(after),
+    weekend = r.mode === "WEEKEND_MAJOR" && after.weekendMajor,
     missions = U.getMissions(after).filter((m) => m.done && !U.getMissions(before).some((x) => x.id === m.id && x.done));
   const accounts: (Account | false | undefined)[] = [
     after.utCoins !== purse && {
@@ -97,7 +98,7 @@ export default function UtReceipt({ before, result, close }: UtDone & { close: (
       ),
     },
     after.pairGames !== before.pairGames && {
-      label: t("ut.entrosamento2"), gain: chem.boost > chemWas.boost ? t("ut.ovrParaCadaUm", { boost: formatDecimal(chem.boost - chemWas.boost, 1) }) : undefined,
+      label: t("ut.entrosamento2"), gain: chem.boost > chemWas.boost ? t("ut.casa.star.adds", { points: signed(U.evenPoints(chem.boost) - U.evenPoints(chemWas.boost)) }) : undefined,
       total: (
         <>
           <b><NumberShift value={chem.synergyScore} from={chemWas.synergyScore} format={(n) => `${n}/10`} formatDiff={formatNumber} delay={4 * STEP_MS} /></b>
@@ -115,7 +116,7 @@ export default function UtReceipt({ before, result, close }: UtDone & { close: (
       <div>
         <header>
           <h2>{t(won ? "ut.vitoria" : "ut.derrota")} <span>{r.scoreUser} × {r.scoreOpponent}</span></h2>
-          <p>{r.opponentName} · {mapName(r.mapId)} · {td(MODE_LABEL[r.mode])}</p>
+          <p>{[r.opponentName, mapName(r.mapId), td(MODE_LABEL[r.mode]), weekend && t("ut.campanha", { now: `${weekend.wins}–${weekend.losses}` })].filter(Boolean).join(" · ")}</p>
           <button type="button" onClick={close}>{t("backstage.fechar")}</button>
         </header>
         {moment && (
@@ -124,8 +125,8 @@ export default function UtReceipt({ before, result, close }: UtDone & { close: (
             <Phrase text={t("ut.receipt.turn")} parts={{ won: <span>{moment.score.join("–")}</span>, lost: <span>{`${moment.score[0] - 1}–${moment.score[1] + 1}`}</span> }} />
           </p>
         )}
-        {/* A campanha tem conta própria, que só a frase da engine conta. */}
-        {["WEEKEND_MAJOR", "DRAFT", "SUICO", "ARENA"].includes(r.mode) && <p><Message text={result.message} /></p>}
+        {/* A fase do mata-mata e o fim da campanha, só a frase da engine conta. */}
+        {["DRAFT", "SUICO"].includes(r.mode) && <p><Message text={result.message} /></p>}
       </div>
       <ul className="ut-gains">
         {upgrades.map((u) => (

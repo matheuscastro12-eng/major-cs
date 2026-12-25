@@ -8,7 +8,9 @@ import { averageCard, STRENGTH_PER_PP, STYLE_KEPT } from '../rivalCards.ts';
 import { readTeam } from '../teamStyle.ts';
 import type { StyleRead } from '../teamStyle.ts';
 import { computeCsChemistry, findCoach, lineupTeamwork, UT_COACHES, UT_SPECIAL_COACHES } from './chemistry.ts';
-import type { ChemistryContext, UtCoach } from './chemistry.ts';
+import type { UtCoach } from './chemistry.ts';
+import { utLineup } from './pvp.ts';
+import type { LineupContext } from './pvp.ts';
 import type { UtCard, UtState } from './types.ts';
 
 // ─── Leitura do rival ────────────────────────────────────────────────────────
@@ -61,6 +63,13 @@ const teamworkPp = (bonus: TeamworkBonus) =>
 /** Força média como entra em campo: a engine não passa de 100. */
 const strengthOf = (units: LineupUnit[]) => mean(units.map((u) => Math.min(100, u.skill)));
 
+/**
+ * Quanto um quinteto vale em campo, na régua do overall: as cartas, a química, as Em Chamas da semana informada e o que os
+ * bônus de duelo rendem. São as parcelas de `fieldChance`: a diferença entre dois quintetos vira pontos em `evenPoints`.
+ */
+export const squadPower = (squad: UtCard[], context: LineupContext = {}): number =>
+  strengthOf(utLineup(squad, 'u', context)) + teamworkPp(lineupTeamwork(squad, context)) * STRENGTH_PER_PP;
+
 /** Os dois lados de uma partida contra a casa, prontos para a engine. */
 export interface UtField {
   user: LineupUnit[];
@@ -93,15 +102,12 @@ export interface CoachValue {
   translates: string | null;
 }
 
-export function coachValue(coach: UtCoach, squad: UtCard[], context: ChemistryContext): CoachValue {
-  const [mine, none] = [coach.id, null].map((coachId) => {
-    const at = { ...context, coachId };
-    return { ...computeCsChemistry(squad, at), pp: teamworkPp(lineupTeamwork(squad, at)) };
-  });
-  const against = (style: TeamStyle) =>
-    ({ style, points: evenPoints(mine.boost - none.boost + (mine.pp - none.pp + benchPp(coach, matchupPp(coach.style, style))) * STRENGTH_PER_PP) });
+export function coachValue(coach: UtCoach, squad: UtCard[], context: LineupContext): CoachValue {
+  const mine = { ...context, coachId: coach.id };
+  const calls = squadPower(squad, mine) - squadPower(squad, { ...context, coachId: null });
+  const against = (style: TeamStyle) => ({ style, points: evenPoints(calls + benchPp(coach, matchupPp(coach.style, style)) * STRENGTH_PER_PP) });
   return {
     even: against('PADRAO').points, beats: against(TEAM_STYLES.find((s) => counterOf(s) === coach.style)!), loses: against(counterOf(coach.style)),
-    translates: mine.bonuses.find((b) => b.code === 'COACH_BILINGUE')?.message ?? null,
+    translates: computeCsChemistry(squad, mine).bonuses.find((b) => b.code === 'COACH_BILINGUE')?.message ?? null,
   };
 }

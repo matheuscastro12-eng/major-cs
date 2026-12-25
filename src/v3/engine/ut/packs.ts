@@ -79,22 +79,22 @@ export function packHighlights(pack: UtPack, count = 5): UtCardTemplate[] {
 
 /** Os modelos que o pack de boas-vindas promete, ao menos um. null quando não há promessa. */
 export type Promised = Set<UtCardTemplate> | null;
-const promises = new WeakMap<UtState, Promised>();
+const promises = new WeakMap<UtState, { week: string; sure: Promised }>();
 
 /**
  * O primeiro pack do clube traz alguém para o quinteto de hoje: uma carta que se sente na partida, ou que fecha a vaga
  * aberta. A tela diz isso no lugar da chance, e a chance do resto é a dos packs que cumprem.
  */
-export function promisedCards(state: UtState, packId: UtPackId): Promised {
+export function promisedCards(state: UtState, packId: UtPackId, now = Date.now()): Promised {
   if (packId !== 'BRONZE' || !state.firstPack || !state.unopenedPacks.BRONZE) return null;
-  const known = promises.get(state);
-  if (known !== undefined) return known;
+  const known = promises.get(state), week = weekOf(now);
+  if (known?.week === week) return known.sure;
   const five = getActiveSquad(state), open = PLAYER_ROLES.filter((r) => !five.some((c) => c.id === state.activeSquad[r]));
   const enters = (t: UtCardTemplate) => (open.length
     ? open.includes(t.role) && !five.some((c) => c.playerId === t.playerId)
-    : (cardPoints(state, createUtCard(t, 1, 0))?.points ?? 0) >= TEAM_WORTH);
+    : (cardPoints(state, createUtCard(t, 1, 0), now)?.points ?? 0) >= TEAM_WORTH);
   const cards = pullChances(getUtPack(packId)!).map(([t]) => t).filter(enters), sure = cards.length ? new Set(cards) : null;
-  promises.set(state, sure);
+  promises.set(state, { week, sure });
   return sure;
 }
 
@@ -198,7 +198,7 @@ export function openDailyDeal(state: UtState, now = Date.now(), seed?: number): 
 
 /** openUtPack com o progresso da temporada e a promessa do pack de boas-vindas. É o que a loja usa. */
 export function openStorePack(state: UtState, packId: UtPackId, now = Date.now(), seed?: number): Opened {
-  const sure = promisedCards(state, packId);
+  const sure = promisedCards(state, packId, now);
   const opened = counted(openUtPack(state, packId, seed, sure ? (pack, rng) => rollPromised(pack, sure, rng) : undefined), now);
   return opened.ok && state.firstPack && packId === 'BRONZE' ? { ...opened, state: { ...opened.state, firstPack: undefined } } : opened;
 }

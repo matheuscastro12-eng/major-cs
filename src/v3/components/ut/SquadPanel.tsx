@@ -2,7 +2,7 @@ import { useI18n, t, td, formatNumber } from "../../i18n";
 import { useState } from "react";
 import * as U from "../../engine/ut/utEngine";
 import { Bar } from "../ui";
-import { cardClubs, type Run } from "./adapters";
+import { cardClubs, signed, type Run } from "./adapters";
 import Foil from "./Foil";
 import { CardPoints, CoachList } from "./MatchRead";
 import Portrait from "../PlayerJerseyPortrait";
@@ -47,7 +47,7 @@ export default function SquadPanel({ s, run }: { s: U.UtState; run: Run }) {
     cards = U.computeUtChemistry(squad),
     links = linksOf(squad, s.pairGames),
     ids = new Set(squad.map((c) => c.id)),
-    bench = s.clubCards.filter((c) => !ids.has(c.id));
+    bench = U.withFire(s.clubCards.filter((c) => !ids.has(c.id)), week);
   return (
     <>
       <a className="weeklyLink" href="#ut/totw">
@@ -171,7 +171,7 @@ export default function SquadPanel({ s, run }: { s: U.UtState; run: Run }) {
       </section>
       <div className="split">
         <section>
-          <h2>{t("ut.entrosamento", { total: chem.total, maxCsChemistry: U.MAX_CS_CHEMISTRY })}{" "}<small className="orange">{t("ut.ovrParaCadaUm", { boost: chem.boost })}</small>
+          <h2>{t("ut.entrosamento", { total: chem.total, maxCsChemistry: U.MAX_CS_CHEMISTRY })}{" "}<small className="orange">{t("ut.card.grown", { points: signed(U.evenPoints(chem.boost)) })}</small>
           </h2>
           <Bar
             label={t("ut.idiomaDasCalls")}
