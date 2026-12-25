@@ -115,6 +115,8 @@ export function arrive(screen: Element | null, move: Move) {
       id: "m-screen", duration: ms("--m-quick"), delay: Math.min(i, 2) * ms("--m-step"), easing: token("--m-out"), fill: "backwards",
     }),
   );
+  // O navegador segura a rolagem pela peça à vista. Com ela ainda andando, ele descontava o caminho e a volta parava uns pontos fora.
+  screen.animate({ overflowAnchor: ["none", "none"] }, { id: "m-screen", duration: ms("--m-quick") + 2 * ms("--m-step") });
 }
 
 /** Quantas peças viajam de uma vez: mais que isto vira confusão. */
