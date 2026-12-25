@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { td, useI18n } from "../../../i18n";
 import * as F from "../../../engine/career/fmCareer";
 import Portrait, { Logo } from "../../PlayerJerseyPortrait";
-import { glued, levelLine, nextMatch } from "../arrival/arrivalText";
+import { glued, leftMark, levelLine, nextMatch } from "../arrival/arrivalText";
 import { moneyK } from "../fmWeek";
 import { ROLE } from "../roles";
 import { awayLine, DIFFICULTY, REGION } from "./pickText";
@@ -36,13 +36,17 @@ export default function ClubSheet({ s, children }: { s: F.FmCareerState; childre
       </div>
       {children}
       <ul className="pick-five">
-        {starters.map(({ player: p }) => (
-          <li key={p.id}>
-            <Portrait nick={p.nick} playerId={p.id} displayClubId={p.clubId} clubs={s.clubs} />
-            <b>{p.nick}</b>
-            <span>{td(ROLE[p.role])} {p.overall}</span>
-          </li>
-        ))}
+        {starters.map(({ player: p }) => {
+          const note = F.inheritedNote(s, p);
+          return (
+            <li key={p.id}>
+              <Portrait nick={p.nick} playerId={p.id} displayClubId={p.clubId} clubs={s.clubs} />
+              <b>{p.nick}</b>
+              <span>{td(ROLE[p.role])} {p.overall}</span>
+              {note && <span data-gone={F.hasLeft(p) || undefined}>{leftMark(note.reason)}</span>}
+            </li>
+          );
+        })}
       </ul>
       <dl className="pick-facts">
         <Fact label={t("ut.dificuldade")} value={t(DIFFICULTY[F.difficultyOf(level)])} note={levelLine(goal, level)} />

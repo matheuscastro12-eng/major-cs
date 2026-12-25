@@ -6,6 +6,7 @@ import { getLocale, LOCALES, setLocale, t, td } from "../../../i18n";
 import { nextMatch } from "../arrival/arrivalText";
 import { OWN_CLUB, pickedClub, pickHref } from "../fmRoutes";
 import { moneyK } from "../fmWeek";
+import { ROLE } from "../roles";
 import ClubPicker from "./ClubPicker";
 import ClubSheet from "./ClubSheet";
 import { blankOrg, DIFFICULTY, findClubs, fold, orgInput, REGION, REGIONS, startsOf } from "./pickText";
@@ -104,6 +105,12 @@ describe("a ficha", () => {
         expect(text, part).toContain(part);
       }
     }
+  });
+
+  it("quem já foi embora do clube aparece marcado antes de começar", () => {
+    const [player] = middle.players,
+      sheet = (reason?: "SAINDO") => plain(html(<ClubSheet s={F.createFmCareer(middle.id, { marketNow: reason ? [{ playerId: player.id, since: "2026-12-09", reason }] : [] })} />));
+    expect([sheet().includes(t("chegada.jaSaiu")), sheet("SAINDO").includes(`${player.nick} ${td(ROLE[player.role])} ${player.overall} ${t("chegada.jaSaiu")}`)]).toEqual([false, true]);
   });
 
   it("a organização da pessoa começa com o que ela preencheu, e a sigla sai do nome", () => {

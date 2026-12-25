@@ -181,7 +181,7 @@ export function createFmCareer(clubIdOrCustom: string, options: CreateFmCareerOp
     freeAgents = [...freeAgents.filter((p) => !signed.has(p.id)), ...league.released];
     userClubId = custom.id;
   }
-  const shelved = openShelf(clubs, marketNow);
+  const shelved = openShelf(clubs, marketNow, userClubId);
   clubs = shelved.clubs;
   const club = clubs.find((c) => c.id === userClubId);
   if (!club) throw new Error(`Clube desconhecido: ${clubIdOrCustom}`);

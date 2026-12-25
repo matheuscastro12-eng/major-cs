@@ -7,6 +7,7 @@ import { marketBuyoutK } from "../../../data/realTeams";
 import type { RealPlayer } from "../../../data/realTeams";
 import { decimal, moneyK, weekOf } from "../fmWeek";
 import { nickOf, opensText } from "../fmText";
+import { ROLE } from "../roles";
 
 export type Terms = F.ClubTerms | F.PlayerTerms;
 export const isClubSide = (x: Terms): x is F.ClubTerms => "cashK" in x;
@@ -23,6 +24,8 @@ const sinceText = (since: string | number | undefined) => (since ? formatDate(St
 const SHELF = { BANCO: "mesa.shelf.BANCO", A_VENDA: "mesa.shelf.A_VENDA", SAINDO: "mesa.shelf.SAINDO" } as const satisfies Record<BenchReason, TranslationKey>;
 /** Por que o clube dele já não conta com ele, e desde quando. */
 export const shelfText = (data: F.WillReason["data"] = {}) => t(SHELF[data.reason as BenchReason], { since: sinceText(data.since) });
+/** Já foi embora do nosso time: até quando joga e o que ele deixa. */
+export const goneText = (s: F.FmCareerState, p: RealPlayer) => t("chegada.saiuNota", { week: weekOf(F.monthEnd(s)), role: td(ROLE[p.role]) });
 
 /** Como o outro lado abre a conversa. O clube conta o que já decidiu sobre ele; na renovação, quem está bem quer ficar e quem não está faz esperar. */
 function opening(table: F.NegotiationTable, will: number, player: RealPlayer | undefined, shelf: F.ShelfNote | null): LineCode {
@@ -126,8 +129,9 @@ const BLOCK = {
   LIMITE_EMPRESTIMO: "mesa.block.LIMITE_EMPRESTIMO", MESAS_CHEIAS: "mesa.block.MESAS_CHEIAS", SEM_JOGADOR: "mesa.block.SEM_JOGADOR",
 } as const satisfies Record<F.TableBlocker, TranslationKey>;
 export function blockText(s: F.FmCareerState, blocker: F.TableBlocker, playerId: string): string {
-  const club = F.findPlayer(s, playerId)?.club,
+  const { player, club } = F.findPlayer(s, playerId) ?? {},
     lock = blocker === "MESA_FECHADA" ? F.deskLock(s) : blocker === "CLUBE_EM_CAMPO" ? F.deskLock(s, club?.id) : null;
+  if (blocker === "NAO_QUER" && player && club?.id === s.userClubId) return goneText(s, player);
   return t(BLOCK[blocker], {
     days: F.tableCoolDays(s, playerId), week: weekOf(F.renewalWeek(s, playerId)), club: club?.name ?? "", event: td(lock?.name ?? ""), opens: lock ? opensText(s, lock) : "",
   });

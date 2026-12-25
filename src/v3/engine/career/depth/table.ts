@@ -126,6 +126,8 @@ const speaking = (state: FmCareerState, tableId: string) => {
 /** O que vale com ou sem campeonato: esperar o mercado abrir não muda a resposta. */
 function standingBlocker(state: FmCareerState, kind: TableKind, player: RealPlayer, club: RealClub | null, will?: PlayerWill): TableBlocker | null {
   const user = getUserClub(state);
+  // Quem já foi embora não renova.
+  if (kind === 'RENOVACAO' && player.contractMonths <= 0) return 'NAO_QUER';
   if (kind === 'RENOVACAO') return getDepth(state).tables.some((t) => t.playerId === player.id && t.status === 'ASSINADA' && absDay(state) - t.openedDay < SIGNED_GAP_WEEKS * 7) ? 'RECEM_ASSINADO' : null;
   if (kind === 'VENDA') return null;
   if (kind === 'EMPRESTIMO') {

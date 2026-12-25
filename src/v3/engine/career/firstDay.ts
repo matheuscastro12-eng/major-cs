@@ -8,11 +8,13 @@ import { attributeEdge, SITUATION_WEIGHTS } from '../roleplay.ts';
 import type { Situation } from '../roleplay.ts';
 import { rivalChance } from './chance.ts';
 import { weekEvents } from './competition.ts';
+import { monthEnd } from './depth/desk.ts';
 import { askFirstPress } from './depth/press.ts';
 import { marketTargets } from './depth/radar.ts';
 import type { MarketTarget } from './depth/radar.ts';
 import { raiseKnowledge } from './depth/scouting.ts';
 import { canList, isListed, LISTED_PRICE, listingClubs, listingMorale, listPlayer, unlistPlayer } from './depth/selling.ts';
+import { closeInherited, hasLeft, inheritedNote } from './depth/shelf.ts';
 import { huntsOf, STAY, stayUntil } from './depth/squadCalls.ts';
 import { getDepth, withDepth } from './depth/state.ts';
 import { opensLater } from './depth/table.ts';
@@ -98,7 +100,7 @@ export function readPlayer(state: FmCareerState, player: RealPlayer): SquadRead 
   return { player, asked, gap: player.overall - asked, growth: Math.max(0, player.potential - player.overall), best };
 }
 
-export type FindingCode = 'ACIMA' | 'MAPA_BOM' | 'MELHOR' | 'ABAIXO' | 'MAPA_RUIM' | 'VAGA' | 'CONTRATO' | 'IDADE';
+export type FindingCode = 'ACIMA' | 'MAPA_BOM' | 'MELHOR' | 'ABAIXO' | 'MAPA_RUIM' | 'SAIDA' | 'VAGA' | 'CONTRATO' | 'IDADE';
 export interface Finding { code: FindingCode; player: RealPlayer | null; role: PlayerRole | null; mapId: MapId | null; value: number }
 
 /** Contrato que acaba dentro da temporada, e a idade em que o nível começa a cair. */
@@ -108,7 +110,7 @@ const VETERAN = 31;
 export interface SquadReport {
   goal: number;
   level: { ours: number; asked: number };
-  /** Titulares na ordem das funções, depois o banco. */
+  /** Titulares na ordem das funções, com quem já foi embora na frente; depois o banco. */
   starters: SquadRead[];
   bench: SquadRead[];
   strength: Finding;
@@ -119,13 +121,15 @@ export interface SquadReport {
 /** O que o analista leu: o time inteiro, cada um, a força, o ponto fraco e o risco. */
 export function squadReport(state: FmCareerState): SquadReport {
   const user = getUserClub(state);
-  const order = (p: RealPlayer) => PLAYER_ROLES.indexOf(p.role);
+  const order = (p: RealPlayer) => (hasLeft(p) ? -1 : PLAYER_ROLES.indexOf(p.role));
   const starters = startersOf(user).sort((a, b) => order(a) - order(b)).map((p) => readPlayer(state, p));
   const bench = benchOf(user).map((p) => readPlayer(state, p));
   const maps = [...MAP_IDS].sort((a, b) => user.mapWinrates[b] - user.mapWinrates[a]);
   const finding = (code: FindingCode, value: number, read?: SquadRead, more: Partial<Finding> = {}): Finding =>
     ({ code, value, player: read?.player ?? null, role: read?.player.role ?? null, mapId: null, ...more });
-  const by = (rank: (r: SquadRead) => number) => starters.reduce((a, b) => (rank(b) < rank(a) ? b : a));
+  // Quem já foi embora não é força nem fraqueza de ninguém: é a primeira vaga a resolver.
+  const gone = starters.find((r) => hasLeft(r.player)), staying = starters.filter((r) => !hasLeft(r.player));
+  const by = (rank: (r: SquadRead) => number) => (staying.length ? staying : starters).reduce((a, b) => (rank(b) < rank(a) ? b : a));
   const top = by((r) => -r.gap), best = by((r) => -r.player.overall), low = by((r) => r.gap), short = by((r) => (r.player.loan ? 99 : r.player.contractMonths)), old = by((r) => -r.player.age);
   const open = PLAYER_ROLES.find((role) => !starters.some((r) => r.player.role === role));
   return {
@@ -135,7 +139,7 @@ export function squadReport(state: FmCareerState): SquadReport {
     strength: top.gap >= 1 ? finding('ACIMA', top.gap, top) : user.mapWinrates[maps[0]] > 50 ? finding('MAPA_BOM', user.mapWinrates[maps[0]], undefined, { mapId: maps[0] })
       : finding('MELHOR', best.player.overall, best),
     weak: low.gap <= -1 ? finding('ABAIXO', -low.gap, low) : finding('MAPA_RUIM', user.mapWinrates[maps.at(-1)!], undefined, { mapId: maps.at(-1)! }),
-    risk: open ? finding('VAGA', 0, undefined, { role: open }) : short.player.contractMonths > SHORT_CONTRACT && old.player.age >= VETERAN
+    risk: gone ? finding('SAIDA', monthEnd(state), gone) : open ? finding('VAGA', 0, undefined, { role: open }) : short.player.contractMonths > SHORT_CONTRACT && old.player.age >= VETERAN
       ? finding('IDADE', old.player.age, old) : finding('CONTRATO', short.player.contractMonths, short),
   };
 }
@@ -175,13 +179,19 @@ const HUNT_NAMES = 3;
 const HUNT_KNOWLEDGE = 20;
 
 export type SquadCalls = Record<string, SquadCall>;
-/** Uma decisão por jogador, já respondida: o que foi dito antes, a vitrine ou "fica". */
-export function currentCalls(state: FmCareerState): SquadCalls {
-  const hunted = new Set(huntsOf(state).map((h) => h.id));
-  return Object.fromEntries(getUserClub(state).players.map((p) => [p.id, isListed(state, p.id) ? 'VENDA' : hunted.has(p.id) ? 'OUTRO' : 'FICA']));
-}
 /** Dá para pôr à venda hoje? Quem já está na vitrine continua nela. */
 export const canCallSale = (state: FmCareerState, player: RealPlayer): boolean => isListed(state, player.id) || canList(state, player);
+/** Uma decisão por jogador, já respondida: o que foi dito antes, a vitrine, o que o clube já tinha decidido ou "fica". */
+export function currentCalls(state: FmCareerState): SquadCalls {
+  const hunted = new Set(huntsOf(state).map((h) => h.id));
+  const callOf = (p: RealPlayer): SquadCall => {
+    if (isListed(state, p.id)) return 'VENDA';
+    const note = inheritedNote(state, p);
+    if (note?.reason === 'A_VENDA' && canCallSale(state, p)) return 'VENDA';
+    return p.isStarter && (note || hasLeft(p) || hunted.has(p.id)) ? 'OUTRO' : 'FICA';
+  };
+  return Object.fromEntries(getUserClub(state).players.map((p) => [p.id, callOf(p)]));
+}
 
 /** Quem o Mercado mostra quando o time procura esta função: cabe no caixa e aceita conversar, hoje ou quando o evento dele acabar. */
 export const huntable = (targets: MarketTarget[], role: PlayerRole): MarketTarget[] =>
@@ -204,11 +214,11 @@ const running = (state: FmCareerState): FirstDay | null => {
   const first = getDepth(state).firstDay;
   return first && first.day !== null && absWeek(state) <= first.until ? first : null;
 };
-/** Todo mundo com resposta. Sem ninguém para comprar, ou com o mercado fechado, "à venda" não existe: ele fica. */
+/** Todo mundo com resposta. Sem ninguém para comprar, ou com o mercado fechado, "à venda" não existe: ele fica. A vaga de quem já foi embora só tem uma: procurar outro. */
 const settled = (state: FmCareerState, calls: SquadCalls): SquadCalls =>
-  Object.fromEntries(getUserClub(state).players.map((p) => [p.id, calls[p.id] === 'VENDA' && !canCallSale(state, p) ? 'FICA' : calls[p.id] ?? 'FICA']));
-/** Ouve "fica" quem é nosso e ainda não ouviu nesta janela. */
-const hears = (state: FmCareerState, p: RealPlayer, calls: SquadCalls) => calls[p.id] === 'FICA' && !p.loan && stayUntil(state, p.id) === null;
+  Object.fromEntries(getUserClub(state).players.map((p) => [p.id, hasLeft(p) && p.isStarter ? 'OUTRO' : calls[p.id] === 'VENDA' && !canCallSale(state, p) ? 'FICA' : calls[p.id] ?? 'FICA']));
+/** Ouve "fica" quem é nosso, ainda está no clube e não ouviu nesta janela. */
+const hears = (state: FmCareerState, p: RealPlayer, calls: SquadCalls) => calls[p.id] === 'FICA' && !p.loan && !hasLeft(p) && stayUntil(state, p.id) === null;
 const closes = (state: FmCareerState, calls: SquadCalls) => {
   const starters = startersOf(getUserClub(state));
   return !getDepth(state).firstDay?.closed && starters.length === 5 && starters.every((p) => calls[p.id] === 'FICA');
@@ -257,7 +267,7 @@ export function decideSquad(state: FmCareerState, chosen: SquadCalls): FmCareerS
     scouted: [...(live?.scouted ?? []), ...fresh], ...(close && { closed: true as const }),
   };
   delete first.skipped;
-  let next = withDepth(state, { firstDay: first });
+  let next = closeInherited(withDepth(state, { firstDay: first }));
   for (const p of players) next = calls[p.id] === 'VENDA' ? listPlayer(next, p.id) : unlistPlayer(next, p.id);
   if (heard.length) next = updateUserPlayers(next, (p) => (heard.includes(p.id) ? { ...p, morale: Math.min(100, p.morale + STAY.morale) } : p));
   if (close) next = shiftBoard(shiftChemistry(next, CLOSE_TEAM.chemistry), CLOSE_TEAM.board);
@@ -280,10 +290,12 @@ export function sendFirstPress(state: FmCareerState): FmCareerState {
   if (!first || first.day === null || first.asked || state.matchHistory.length || getDiary(state).day !== MATCH_DAY - 1 || !rival) return state;
   const { players } = getUserClub(state);
   const newcomer = players.find((p) => p.isStarter && !(p.id in first.calls));
+  const gone = players.find((p) => p.isStarter && hasLeft(p));
   const listed = players.find((p) => p.isStarter && isListed(state, p.id));
   const [hunt] = huntsOf(state);
   const question = first.broke ? (first.broke.sold ? `Você garantiu que ${first.broke.nick} ficava e vendeu antes da estreia. O que o grupo ouve agora?` : `Você garantiu a vaga de ${first.broke.nick} e já deu para outro. O que o grupo ouve agora?`)
     : newcomer ? `${newcomer.nick} chegou esta semana e estreia contra ${rival.name}. Deu tempo de encaixar?`
+    : gone ? `${gone.nick} já foi embora e ainda joga amanhã. Quem fica com a vaga depois?`
     : listed ? `${listed.nick} está à venda e joga amanhã. Com que cabeça entra em campo?`
     : hunt ? `Você procurou outro para o lugar de ${hunt.nick} e não fechou com ninguém. Como fica o clima para amanhã?`
     : 'Você podia ir ao mercado e fechou com os cinco que encontrou. Este time chega pronto à estreia?';
