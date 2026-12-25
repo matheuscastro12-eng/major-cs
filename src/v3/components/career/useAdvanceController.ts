@@ -65,9 +65,11 @@ const blocked = () => document.hidden || dialogOpen();
 const KEYED =
   'a, button, input, select, textarea, summary, [contenteditable], [role="button"], [role="tab"], [tabindex="0"]';
 
+/** As respostas do assunto. Quando a barra só tem a saída sem resposta, elas estão logo abaixo, na página. */
+const ANSWERS = "[data-fm-answers]:not(:has(> [data-way-out])), [data-decide] .choices, .chat .choices";
 /** A decisão já estava na tela: as respostas acenam, para o clique ter efeito. O foco fica no título, e Espaço repetido não responde nada. */
 function beckon() {
-  const list = front().querySelector("[data-fm-answers]");
+  const list = front().querySelector(ANSWERS) ?? front().querySelector("[data-fm-answers]");
   if (!list) return;
   list.scrollIntoView({ block: "nearest" });
   const rest = { opacity: 1, translate: "0 0" };

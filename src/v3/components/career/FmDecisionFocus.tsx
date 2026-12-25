@@ -7,7 +7,7 @@ import { Effects } from "./Effects";
 import { fmHref } from "./fmRoutes";
 import PrepReceipts from "./PrepReceipts";
 import { TOPIC_NAME } from "../causeText";
-import { choiceLabel, choiceNote, dayFull, dayShort, effectRows, outcomeText, stopDetail, stopTitle } from "./fmText";
+import { choiceLabel, choiceNote, dayFull, dayShort, effectRows, isWayOut, outcomeText, stopDetail, stopTitle } from "./fmText";
 
 type Props = {
   s: F.FmCareerState;
@@ -117,7 +117,7 @@ export default function FmDecisionFocus({ s, set, stops, stop, halted }: Props) 
         )}
         {ref &&
           F.getDecisionChoices(s, stop.id).map((c) => (
-            <button key={c} className="fm-choice" onClick={() => choose(c)}>
+            <button key={c} className="fm-choice" data-way-out={isWayOut(ref, c) || undefined} onClick={() => choose(c)}>
               <span>{choiceLabel(s, ref, c, due)}</span>
               {choiceNote(s, ref, c) && <small>{choiceNote(s, ref, c)}</small>}
               {ref.kind === "REVIEW" && c === "TALK" && talked.length > 0 && <Effects rows={talked} />}
