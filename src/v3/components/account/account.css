@@ -1,7 +1,7 @@
 /* A conta: a porta no cabeçalho, a tela de entrar e de comprar, o painel, a escolha entre dois saves e os avisos. */
 
 /* Selo: a mesma barra inclinada da marca. */
-.seal { display: inline-flex; align-items: baseline; gap: 7px; padding: 4px 17px; background: var(--lamp); color: #080b10; clip-path: polygon(11px 0, 100% 0, calc(100% - 11px) 100%, 0 100%); font: 700 15px/24px var(--display); white-space: nowrap; }
+.seal { display: inline-flex; align-items: baseline; gap: 7px; padding: 4px 17px; background: var(--lamp); color: var(--fm-on-lamp, #080b10); clip-path: polygon(11px 0, 100% 0, calc(100% - 11px) 100%, 0 100%); font: 700 15px/24px var(--display); white-space: nowrap; }
 .seal b { font: 800 italic 20px/24px var(--display); }
 .seal[data-big] { padding: 8px 34px 8px 30px; clip-path: polygon(20px 0, 100% 0, calc(100% - 20px) 100%, 0 100%); font: 700 22px/40px var(--display); }
 .seal[data-big] b { font: 800 italic 44px/40px var(--display); }
