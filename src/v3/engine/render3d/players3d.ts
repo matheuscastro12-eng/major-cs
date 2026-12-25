@@ -611,6 +611,7 @@ export class PlayerModels {
    */
   constructor(light: LightUniforms, library: WeaponLibrary, swapWhen?: (materials: THREE.Material[], swap: () => void) => void) {
     this.library = library;
+    library.darken();
     this.material = patchMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86 }), light);
     for (const m of [this.material, ...library.surfaces()]) markVisible(m);
     this.charge = { geometry: null, material: this.material };

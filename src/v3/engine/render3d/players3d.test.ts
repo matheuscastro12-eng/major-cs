@@ -6,9 +6,9 @@ import { parseOpenModel } from './openModels.ts';
 import { ClubWear } from './clubKit.ts';
 import { createLightUniforms } from './environment.ts';
 import { MAP_THEMES } from './mapThemes.ts';
-import { bakeCharge, LOOKS, PlayerRig, SOLDIER_TRIANGLES, SoldierBody, uniformMaterial, wardrobeOf } from './players3d.ts';
+import { bakeCharge, LOOKS, PlayerModels, PlayerRig, SOLDIER_TRIANGLES, SoldierBody, uniformMaterial, wardrobeOf } from './players3d.ts';
 import type { BodyPose } from './players3d.ts';
-import { drawWeapon, weaponGrip } from './weapons3d.ts';
+import { drawWeapon, weaponGrip, WeaponLibrary } from './weapons3d.ts';
 import type { WeaponModelId } from './weapons3d.ts';
 
 const PUBLIC = new URL('../../../../public/', import.meta.url);
@@ -129,6 +129,22 @@ describe('pistola e submetralhadora na mão', () => {
       expect(at(hand).distanceTo(still)).toBeLessThan(0.01);
     });
   }
+});
+
+describe('armas da cena', () => {
+  const light = createLightUniforms(null, MAP_THEMES.de_dust2);
+
+  it('o metal é mais escuro na mão dos outros do que na primeira pessoa', () => {
+    const [theirs, mine] = [new WeaponLibrary(), new WeaponLibrary()];
+    expect(new PlayerModels(light, theirs)).toBeDefined();
+    const shine = ({ materials }: WeaponLibrary) => {
+      const { vertexShader, fragmentShader } = THREE.ShaderLib.physical;
+      const shader = { uniforms: {} as Record<string, { value: number }>, vertexShader, fragmentShader };
+      materials.gun.onBeforeCompile(shader as never, null as never);
+      return shader.uniforms.uMetal.value;
+    };
+    expect(shine(theirs)).toBeLessThan(shine(mine) * 0.6);
+  });
 });
 
 describe('roupa dos dez', () => {

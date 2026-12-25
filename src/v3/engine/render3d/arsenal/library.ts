@@ -166,6 +166,11 @@ export class WeaponLibrary {
     return this.materials[key];
   }
 
+  /** Na mão dos outros a arma é silhueta: com o metal claro da primeira pessoa ela some na frente do concreto. */
+  darken(): void {
+    (this.materials.gun as ArsenalMaterial).metal.value = 0.45;
+  }
+
   /** Um decalque solto por adesivo, para a cena subir textura e shader antes do primeiro uso. */
   stickerDecals(stickers: readonly WeaponSticker[]): THREE.Mesh[] {
     return stickers.map((s) => new THREE.Mesh(this.stickerPlane, this.stickerMaterial(s)));

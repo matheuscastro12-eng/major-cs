@@ -126,7 +126,7 @@ vec3 grounded(vec3 c, float y, float spread) {
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
   vec3 earth = mix(l * vec3(1.12, 0.98, 0.78), c, 0.25) * 0.62;
   vec3 wall = mix(l * vec3(1.07, 0.99, 0.87), c, 0.22);
-  vec3 above = mix(wall, mix(vec3(l), c, 0.34), smoothstep(0.1 - 0.3 * spread, 0.65 + 0.35 * spread, y));
+  vec3 above = mix(wall, mix(vec3(l), c, 0.16), smoothstep(0.1 - 0.3 * spread, 0.65 + 0.35 * spread, y));
   return mix(earth, above, smoothstep(-0.08 - 0.5 * spread, 0.08 + 0.5 * spread, y));
 }
 ${THREE.ShaderChunk.envmap_physical_pars_fragment
@@ -135,7 +135,7 @@ ${THREE.ShaderChunk.envmap_physical_pars_fragment
 /** O mesmo para a luz do céu que chega sem reflexo. */
 export const AMBIENT = /* glsl */ `
 #if defined( RE_IndirectDiffuse )
-  irradiance = mix(dot(irradiance, vec3(0.2126, 0.7152, 0.0722)) * vec3(1.05, 0.99, 0.9), irradiance, 0.4);
+  irradiance = mix(dot(irradiance, vec3(0.2126, 0.7152, 0.0722)) * vec3(1.05, 0.99, 0.9), irradiance, 0.25);
 #endif
 #include <lights_fragment_maps>
 `;
@@ -155,14 +155,14 @@ float arsenalOcclusion = vSurf.x;
 // A quina começa a gastar onde a máscara deixa: nunca vira um contorno por igual.
 float scratch = smoothstep(0.3, 0.75, length(grunge.xyz)) * step(0.02, detailRow.w);
 float edge = vSurf.y * smoothstep(1.2, 5.0, bend());
-float wear = smoothstep(0.34, 0.7, edge * detailRow.w + (grunge.w - 0.5) * 0.8 * step(0.02, edge));
+float wear = smoothstep(0.28, 0.6, edge * detailRow.w + (grunge.w - 0.5) * 0.8 * step(0.02, edge));
 wear = max(wear * (1.0 - arsenalOcclusion * 0.7), scratch * smoothstep(0.52, 0.8, grunge.w) * 0.1 * detailRow.w);
 float smudge = grunge.w - 0.5;
 vec3 paint = mix(darkRow.rgb, lightRow.rgb, fine.w) * (0.84 + 0.32 * vSurf.w) * (1.0 + smudge * 0.12);
 // Pó e óleo juntam no canto.
 float grime = smoothstep(0.25, 0.95, arsenalOcclusion);
 paint *= 1.0 - 0.4 * grime;
-diffuseColor.rgb *= mix(paint, wornRow.rgb * (0.8 + 0.4 * fine.w), wear);
+diffuseColor.rgb *= mix(paint, wornRow.rgb * (0.8 + 0.4 * fine.w), wear) * mix(1.0, uMetal, lightRow.w);
 `;
 
 const GUN_ROUGHNESS = /* glsl */ `
@@ -205,6 +205,8 @@ interface Solo { layer: DetailLayer; relief: number; tile: number; wear: number 
 /** Paleta inteira quando `solo` é null; senão, uma peça de cor própria. */
 export class ArsenalMaterial extends THREE.MeshStandardMaterial {
   solo: Solo | null = null;
+  /** Quanto do brilho do metal fica na paleta. */
+  readonly metal = { value: 1 };
   private readonly soloRow = { value: new THREE.Vector4() };
 
   constructor(parameters: THREE.MeshStandardMaterialParameters = {}, solo: Solo | null = null) {
@@ -231,10 +233,10 @@ export class ArsenalMaterial extends THREE.MeshStandardMaterial {
     const { solo } = this;
     shader.uniforms.uDetail = DETAIL;
     if (solo) shader.uniforms.uSolo = this.soloRow;
-    else shader.uniforms.uFinish = TABLE;
+    else Object.assign(shader.uniforms, { uFinish: TABLE, uMetal: this.metal });
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${VERTEX_PARS}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERTEX_MAIN}`);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${FRAGMENT_PARS}\n${solo ? 'uniform vec4 uSolo;' : 'uniform highp sampler2D uFinish;'}`)
+      .replace('#include <common>', `#include <common>\n${FRAGMENT_PARS}\n${solo ? 'uniform vec4 uSolo;' : 'uniform highp sampler2D uFinish;\nuniform float uMetal;'}`)
       .replace('#include <envmap_physical_pars_fragment>', SKYLIGHT)
       .replace('#include <lights_fragment_maps>', AMBIENT)
       .replace('#include <color_fragment>', solo ? SOLO_COLOR : GUN_COLOR)
