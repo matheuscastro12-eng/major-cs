@@ -2,7 +2,7 @@
    a partida 3D e o resultado da carreira. */
 .plan-verdict { --tone: var(--gray); display: grid; grid-template-columns: minmax(96px, max-content) minmax(0, 1fr); align-items: start; gap: 6px clamp(16px, 2.4vw, 32px); }
 .plan-verdict[data-outcome="WORKED"] { --tone: var(--positive); }
-.plan-verdict[data-outcome="FAILED"] { --tone: var(--negative); }
+.plan-verdict:is([data-outcome="FAILED"], [data-outcome="LOWERED"]) { --tone: var(--negative); }
 .rtm .plan-verdict { margin: 0; padding: 14px 0 0; border: 0; border-top: 3px solid var(--tone); border-radius: 0; background: none; }
 .rtm .plan-verdict :is(p, dl, dd, h3) { margin: 0; }
 .plan-proof b { display: block; color: var(--tone); font: 800 56px/50px var(--font-display); font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
