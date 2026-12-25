@@ -4,7 +4,7 @@ import { createVetoState } from '../../data/initialState.ts';
 import { MAP_IDS } from '../../data/maps.ts';
 import { MARKET_NOW } from '../../data/marketNow.ts';
 import {
-  ACADEMY_PROSPECTS_POOL, createCustomClub, FREE_AGENTS_BR, marketSalaryK, REAL_CLUBS,
+  ACADEMY_PROSPECTS_POOL, createCustomClub, FREE_AGENTS, marketSalaryK, REAL_CLUBS,
 } from '../../data/realTeams.ts';
 import type { RealClub, RealPlayer } from '../../data/realTeams.ts';
 import { RATINGS_REV } from '../../data/ratingsRebase.ts';
@@ -12,7 +12,7 @@ import {
   BRAZIL_JOURNEY_MILESTONES, getActiveTournamentForWeek, getCalendarWeek, SEASON_WEEKS, VENUE_THEMES,
 } from '../../data/tournaments.ts';
 import type { MajorStage, Tournament, VenueThemeId } from '../../data/tournaments.ts';
-import type { CoachPlan, FormResult, LiveMatchState, MapId, PlayerAttributes, Side } from '../../types.ts';
+import type { CoachPlan, FormResult, LiveMatchState, MapId, PlayerAttributes, Side, UpsetPath } from '../../types.ts';
 import { createCoach } from '../coach.ts';
 import { adviseVeto, answerVeto } from '../mapVeto.ts';
 import { hashSeed, ATTR, clamp, formatMoneyK, mapDisplayName } from '../career.ts';
@@ -22,12 +22,12 @@ import { readSave, writeSave } from '../storage.ts';
 import type { SaveStorage } from '../storage.ts';
 import { clubPrizeK, reviewSeason } from './balance.ts';
 import { DEBT_MONTH, fanRevenueK, openBoardYear } from './board.ts';
-import { mapOfWeek, matchChance, seriesChance } from './chance.ts';
+import { drawnChance, isUnderdog, mapOfWeek, matchChance, oddsOf, seriesChance } from './chance.ts';
 import type { MatchChance } from './chance.ts';
 import { openDemoReview, rivalLean } from './demo.ts';
 import { createLegacyStaff, playerMetaDelta, retireVeterans } from './depthMechanics.ts';
 import {
-  advanceMarket, advanceTables, closeDepthWeek, canRunSchedule, getTeamworkBonus, matchPressure, openDepthWeek, recordDepthMatch, rivalSkillDelta, runWeeklySchedule, scrimmedMaps,
+  advanceMarket, advanceTables, closeDepthWeek, canRunSchedule, getTeamworkBonus, hasStudied, matchPressure, openDepthWeek, recordDepthMatch, rivalSkillDelta, runWeeklySchedule, scrimmedMaps, studyRival,
   sendPressConference, settleDebts, tiltFactorOf, trackArrivals,
   userSkillDelta,
 } from './depth/index.ts';
@@ -43,6 +43,7 @@ import { arriveBySpot, awardSpots, takeSpot, tellSpots } from './spots.ts';
 import { drawRounds } from './quickMatch.ts';
 import { withKills } from './scoreboard.ts';
 import { mapScore } from '../overtime.ts';
+import { zebraSpoils } from '../planRead.ts';
 import { openPostMatchStory } from './dailyEvents.ts';
 import { creditRatings, creditStoryRounds, storyShine } from './story/effects.ts';
 import { settleStories } from './story/story.ts';
@@ -53,22 +54,23 @@ import { getDepth, inTalks, withDepth } from './depth/state.ts';
 import { deskLock } from './depth/window.ts';
 import { rebaseDiary, stepDay } from './day.ts';
 import { fileGrowth, growPlayer, PLAYING } from './growth.ts';
-import { careerPrep, rivalHabits } from './prepCards.ts';
+import { matchPace, rivalHabits } from './prepCards.ts';
 import { delegatedReceipts, fileReceipts, liveReceipts } from './receipts.ts';
 import { expireWorkPlan, reviewMatch, tallyMap } from './review.ts';
 import type { DayStep } from './day.ts';
 import { getAdvanceStops, getDayContext, syncDecisions } from './decisions.ts';
 import { addNote, CLOSING_DAY, createDiary, getDiary, isNewerSave, MATCH_DAY, withDiary } from './diary.ts';
 import { advanceScouting, settleLoans } from './market.ts';
-import { resolveFmSidePlan, resolveTeamBoard } from './tactics.ts';
+import { resolveTeamBoard } from './tactics.ts';
 import {
   absWeek, ageGrowthFactor, book, changeOverall, completeMilestone, computeFmTeamRating, ensureFiveStarters,
   getUserClub, lineupStrength, lowerFirst, mean, pushInbox, pushNews, rankClubs, rngFor, shiftBoard, shiftChemistry, staffLevel,
-  startersOf, syncFinances, toClubInfo, toFreeAgent, updateClub, updateUserPlayers, vrsExpectation, winProbability,
+  raceChance, startersOf, syncFinances, toClubInfo, toFreeAgent, updateClub, updateUserPlayers, vrsExpectation, winProbability,
 } from './shared.ts';
 import type {
-  CreateFmCareerOptions, FmBestOf, FmCareerState, FmGrowth, FmMapResult, FmMatchRecord, FmSeries, MajorStickerReport,
+  CreateFmCareerOptions, FmBestOf, FmCareerState, FmGrowth, FmMapResult, FmMatchRecord, FmSeries, FmUpsetRecord, HiddenMoment, MajorStickerReport,
 } from './types.ts';
+import { closeUpsetPlan, drawPlan, dropUpsetPath, expectedVeto, homeRoute, livePlan, markedStats, matchPrep, planCard, seriesPlan, takeUpsetPath, upsetPlanFor } from './upset.ts';
 
 export type * from './types.ts';
 export { HALF_ROUNDS, OVERTIME_HALF, REGULATION_ROUNDS, quickRounds, quickSides } from './quickMatch.ts';
@@ -101,7 +103,7 @@ export {
   getHiddenVices, getRevealedVices, hireLegacyStaff, LEGACY_CATALOG, legacyHireCostK, playerMetaDelta, prepareCounter, rankMetaRoles,
 } from './depthMechanics.ts';
 export {
-  addFmGraffiti, answerFmInterview, answerFmPhone, equipFmSticker, fmPickemWorld, previewFmPhone, readFmPhone, setFmPickem, getFmCoverage, getFmMatchPickem, getFmStatLeaders, getFmWorldRanking, migrateFmCareer,
+  addFmGraffiti, answerFmInterview, answerFmPhone, equipFmSticker, fmPickemWorld, previewFmPhone, readFmPhone, setFmPickem, getFmCoverage, getFmMatchPickem, getFmStatLeaders, getFmStatTable, getFmWorldRanking, migrateFmCareer,
 } from './living.ts';
 
 export * from './depth/index.ts';
@@ -111,12 +113,15 @@ export { chancePoints } from './chance.ts';
 export type { ChancePart, MatchChance } from './chance.ts';
 export { BLOCK_SHARPENS, cardShare, analystEdge, careerPrep, chooseAnswer, chosenAnswer, duoAverage, rivalAnswers, rivalAsk, rivalDrill, rivalHabits, rivalStyle, seenPrep, SHARP_FROM, sharpnessOf, styleCards, STYLE_HOLD, weekBlocks, weekDrills, workPp } from './prepCards.ts';
 export type { RivalAnswer, WeekCard, WeekDrill } from './prepCards.ts';
-export { FEW_CASES, mergeReceipts, receiptVerdict, weekReceipts } from './receipts.ts';
+export { FEW_CASES, listedReceipts, mergeReceipts, receiptVerdict, weekReceipts } from './receipts.ts';
 export type { ReceiptVerdict } from './receipts.ts';
 export { prepMoves, TIRED, trainAsked } from './moves.ts';
 export type { PrepMove } from './moves.ts';
 export { growthOdds } from './growth.ts';
 export type { GrowthOdds } from './growth.ts';
+export { UPSET_PATHS } from './upset.ts';
+export { upsetSum, upsetView, withoutUpset } from './upsetView.ts';
+export type { UpsetDay, UpsetDetail, UpsetOffer, UpsetSum, UpsetView } from './upsetView.ts';
 export { weekWorth } from './weekWorth.ts';
 export type { DayWorth, WeekWorth } from './weekWorth.ts';
 export type { BoardFix } from './review.ts';
@@ -163,7 +168,7 @@ function enterCustomClub(clubs: RealClub[], custom: RealClub): { clubs: RealClub
 export function createFmCareer(clubIdOrCustom: string, options: CreateFmCareerOptions = {}): FmCareerState {
   const { customClub, careerMode: requested = 'GLOBAL', matchSalt, marketNow = MARKET_NOW } = options;
   let clubs = structuredClone(REAL_CLUBS);
-  let freeAgents = structuredClone(FREE_AGENTS_BR);
+  let freeAgents = structuredClone(FREE_AGENTS);
   let userClubId = clubIdOrCustom;
   if (customClub) {
     const custom = createCustomClub(
@@ -220,8 +225,9 @@ export function createFmCareer(clubIdOrCustom: string, options: CreateFmCareerOp
 
 // ─── Adversário e veto ───────────────────────────────────────────────────────
 
-/** Veto no formato do confronto e demo do adversário. Vale para o primeiro jogo da semana e para cada um que vier depois. */
-function openFixture(state: FmCareerState): FmCareerState {
+/** Veto no formato do confronto e demo do adversário. Vale para o primeiro jogo da semana e para cada um que vier depois. O plano era do rival anterior. */
+function openFixture(input: FmCareerState): FmCareerState {
+  const state = closeUpsetPlan(input);
   const next: FmCareerState = {
     ...state, veto: createVetoState(`BO${currentFixtureNode(state)?.bestOf ?? 1}`), shownRates: getUserClub(state).mapWinrates, demoReview: null, series: null,
   };
@@ -234,11 +240,7 @@ const shownClub = (state: FmCareerState) => ({ mapWinrates: state.shownRates ?? 
 /** O primeiro mapa que sai se o assistente terminar o veto como ele está: é o que a semana prepara. */
 function assistantMap(state: FmCareerState): MapId {
   const opponent = getNextFmOpponent(state);
-  if (!opponent) return state.selectedMapId;
-  const us = shownClub(state);
-  let { veto } = state;
-  for (let id = adviseVeto(veto, us, opponent); id; id = adviseVeto(veto, us, opponent)) veto = answerVeto(veto, id, us, opponent);
-  return veto.pickedMaps[0] ?? state.selectedMapId;
+  return (opponent && expectedVeto(state, opponent).pickedMaps[0]) || state.selectedMapId;
 }
 
 /** O mapa previsto acompanha o veto aberto. A demo aberta era de outro mapa: refaz para o que vai ser jogado. */
@@ -262,10 +264,11 @@ export function stepFmVeto(state: FmCareerState, mapId: MapId): FmCareerState {
   return aimAtVeto({ ...state, veto: answerVeto(state.veto, mapId, shownClub(state), opponent) });
 }
 
-/** O mapa que o assistente banaria ou escolheria agora. */
+/** O mapa que o assistente banaria ou escolheria agora. Com o plano de levar para a nossa casa, o que leva a ela. */
 export function suggestVetoMap(state: FmCareerState): MapId | null {
   const opponent = getNextFmOpponent(state);
-  return opponent && adviseVeto(state.veto, shownClub(state), opponent);
+  if (!opponent) return null;
+  return upsetPlanFor(state, opponent.id)?.path === 'HOME' ? homeRoute(state, opponent).next : adviseVeto(state.veto, shownClub(state), opponent);
 }
 
 /** O assistente termina o veto que ficou aberto. */
@@ -278,6 +281,21 @@ export function completeFmVeto(state: FmCareerState): FmCareerState {
   }
   return next;
 }
+
+// ─── O plano contra o favorito ───────────────────────────────────────────────
+
+/**
+ * Escolhe por onde ganhar do favorito desta semana, e a agenda e o veto passam a seguir o caminho. Punir um costume sem
+ * ter estudado o time gasta uma sessão de estudo. Entre dois mapas da série ainda dá para trocar.
+ */
+export function chooseUpset(state: FmCareerState, path: UpsetPath, moment?: HiddenMoment): FmCareerState {
+  const opponent = getNextFmOpponent(state);
+  if (!opponent || state.liveMatch || hasPlayedThisWeek(state)) return state;
+  const ready = path === 'VICE' && !hasStudied(state, opponent.id) ? studyRival(state) : state;
+  return aimAtVeto(takeUpsetPath(ready, opponent, path, moment));
+}
+/** Desiste do plano: a agenda dos dias que faltam volta ao que era. */
+export const dropUpset = (state: FmCareerState): FmCareerState => (state.upsetPlan && !state.liveMatch ? aimAtVeto(dropUpsetPath(state)) : state);
 
 // ─── Treino e bootcamp ───────────────────────────────────────────────────────
 
@@ -404,6 +422,8 @@ interface SeriesOutcome {
   last: boolean;
   /** Colocação final, quando a campanha acabou aqui. */
   place: [number, number] | null;
+  /** Só quando o rival entrou favorito ou o time levou um plano. */
+  upset?: FmUpsetRecord;
 }
 
 /** Abaixo desta chance pelo ranking, a vitória é zebra: o vestiário sente em dobro. */
@@ -411,9 +431,10 @@ const UPSET = 0.4;
 
 /** Efeitos de uma série do usuário, jogada ao vivo ou comandada pelo assistente. */
 function applyUserResult(state: FmCareerState, tournament: Tournament, opponent: RealClub, outcome: SeriesOutcome): FmCareerState {
-  const { maps, bestOf, scoreUser, scoreOpponent, fixture, last, place } = outcome;
+  const { maps, bestOf, scoreUser, scoreOpponent, fixture, last, place, upset } = outcome;
   const user = getUserClub(state);
   const won = scoreUser > scoreOpponent;
+  const zebra = zebraSpoils(upset, won);
   const title = place?.[1] === 1;
   const expected = vrsExpectation(user.vrsPoints - opponent.vrsPoints);
   const vrsDelta = Math.round(USER_VRS_K * tournament.vrsWeight * (Number(won) - expected));
@@ -427,7 +448,7 @@ function applyUserResult(state: FmCareerState, tournament: Tournament, opponent:
   // Um clube de topo joga perto de 200 mapas por temporada: a carga por mapa é pequena, a do calendário cheio não.
   const fatigue = Math.round(maps.length * (tournament.lan ? 1.2 : 0.9));
 
-  let next: FmCareerState = { ...state, liveMatch: null, series: null, ...(last && { lastMatchAbsWeek: absWeek(state) }) };
+  let next: FmCareerState = { ...closeUpsetPlan(state), liveMatch: null, series: null, ...(last && { lastMatchAbsWeek: absWeek(state) }) };
   if (prizeK) next = book(next, `Premiação: ${tournament.name}`, prizeK, 'PREMIACAO');
   next = {
     ...next,
@@ -438,7 +459,7 @@ function applyUserResult(state: FmCareerState, tournament: Tournament, opponent:
           mapWinrates: Object.fromEntries(MAP_IDS.map((id) => [id, clamp(c.mapWinrates[id] + (mapShift.get(id) ?? 0), 20, 90)])) as Record<MapId, number>,
           players: c.players.map((p) => (p.isStarter ? {
             ...p, form: pushForm(p.form, form), fatigue: clamp(p.fatigue + fatigue, 0, 100),
-            morale: clamp(p.morale + (title ? 8 : won ? (expected < UPSET ? 2 : 1) : last ? -2 + Math.min(1, Math.ceil(psychologist / 2)) : -1), 0, 100),
+            morale: clamp(p.morale + zebra.morale + (title ? 8 : won ? (expected < UPSET ? 2 : 1) : last ? -2 + Math.min(1, Math.ceil(psychologist / 2)) : -1), 0, 100),
           } : p)),
         };
       }
@@ -453,11 +474,11 @@ function applyUserResult(state: FmCareerState, tournament: Tournament, opponent:
     scoreUser, scoreOpponent, result: form, prizeK, vrsDelta, playedLive: maps.some((m) => m.playedLive),
     day: getDiary(state).day === CLOSING_DAY ? CLOSING_DAY : MATCH_DAY,
     ...(bestOf > 1 && { bestOf, maps: maps.map(({ mapId, scoreUser: us, scoreOpponent: them, playedLive, rounds }) => ({ mapId, scoreUser: us, scoreOpponent: them, playedLive, rounds })) }),
-    ...(fixture && { competitionId: fixture.edition.id, nodeId: fixture.node.id }), ...(place && { place }),
+    ...(fixture && { competitionId: fixture.edition.id, nodeId: fixture.node.id }), ...(place && { place }), ...(upset && { upset }),
   };
   next = { ...next, matchHistory: [record, ...next.matchHistory].slice(0, 300) };
-  // Ganhar de quem estava acima vale mais para a diretoria. O título vale à parte.
-  next = shiftBoard(shiftChemistry(next, won ? 1 : -1), won ? 1 + (1 - expected) * 2 : -expected * 3);
+  // Ganhar de quem estava acima vale mais para a diretoria, e a zebra vale mais ainda. O título vale à parte.
+  next = shiftBoard(shiftChemistry(next, won ? 1 : -1), zebra.board + (won ? 1 + (1 - expected) * 2 : -expected * 3));
   if (title && !isMajor) next = shiftBoard(next, TITLE_BOARD[tournament.tier]);
   if (last) {
     next = pushNews(next, {
@@ -490,9 +511,13 @@ function applyUserResult(state: FmCareerState, tournament: Tournament, opponent:
 const checkRankMilestone = (state: FmCareerState) =>
   (getUserClub(state).vrsRank <= 30 ? completeMilestone(state, 'top-30') : state);
 
-/** Ritmo que o treinador deixou na prancheta para este mapa, por lado. A economia é ordem de jogo: começa equilibrada e muda no banco. */
-const coachPlans = (state: FmCareerState, mapId: MapId): Record<Side, CoachPlan> => {
-  const plan = (side: Side): CoachPlan => ({ style: resolveFmSidePlan(state, mapId, side).pace, economy: 'EQUILIBRADA' });
+/**
+ * Ritmo que o treinador deixou na prancheta para este mapa, por lado. A economia é ordem de jogo: começa equilibrada e
+ * muda no banco, e no jogo sem controle já sai forçando.
+ */
+const coachPlans = (state: FmCareerState, opponentId: string, mapId: MapId): Record<Side, CoachPlan> => {
+  const economy = upsetPlanFor(state, opponentId)?.path === 'CHAOS' ? 'AGRESSIVA' : 'EQUILIBRADA';
+  const plan = (side: Side): CoachPlan => ({ style: matchPace(state, opponentId, mapId, side), economy });
   return { TR: plan('TR'), CT: plan('CT') };
 };
 
@@ -511,8 +536,12 @@ function nextMap(state: FmCareerState): { state: FmCareerState; mapId: MapId; se
   const bestOf = fixture?.bestOf ?? 1;
   const ready = bestOf > 1 ? completeFmVeto(state) : state;
   const id = seriesIdOf(state, state.nextOpponentId!, fixture);
-  const series = seriesOf(ready, id, bestOf);
-  return { state: ready, mapId: (ready.veto.completed && ready.veto.pickedMaps[series.maps.length]) || ready.selectedMapId, series, fixture, id };
+  const open = seriesOf(ready, id, bestOf);
+  const mapId = (ready.veto.completed && ready.veto.pickedMaps[open.maps.length]) || ready.selectedMapId;
+  const maps = bestOf > 1 ? ready.veto.pickedMaps : [mapId];
+  const opponent = getNextFmOpponent(state)!;
+  const series = open.maps.length ? open : { ...open, odds: oddsOf(ready, (s) => raceChance(maps.map((map) => matchChance(s, opponent, map).chance), winsNeeded(bestOf))) };
+  return { state: ready, mapId, series, fixture, id };
 }
 
 /** Mapas já jogados do confronto aberto. */
@@ -544,6 +573,8 @@ export function startFmCareerMatch(input: FmCareerState, mapId?: MapId): FmCaree
   const patch = state.meta.current;
   const mapEdge = (user.mapWinrates[map] - opponent.mapWinrates[map]) / 10;
   const id = `${seriesId}-${map}`;
+  const hit = drawPlan(state, opponent, id);
+  const odds = oddsOf(state, (s) => matchChance(s, opponent, map).chance);
   const won = series.maps.filter((m) => m.scoreUser > m.scoreOpponent).length;
   const shine = storyShine(state);
   const liveMatch = createLiveMatchFromLineups({
@@ -564,11 +595,14 @@ export function startFmCareerMatch(input: FmCareerState, mapId?: MapId): FmCaree
     },
     psychologistLevel: staffLevel(state, 'PSICOLOGO'),
     teamwork: getTeamworkBonus(state),
-    prep: careerPrep(state, opponent, map),
+    prep: matchPrep(state, opponent, map, hit),
+    plan: livePlan(state, opponent, map, hit),
+    odds,
+    underdog: isUnderdog(odds),
     rivalHabits: rivalHabits(state, opponent, map),
     rivalLean: rivalLean(state, opponent, map),
     board: resolveTeamBoard(state, map),
-    coach: createCoach(opponent.id, coachPlans(state, map), startersOf(opponent).map((p) => ({ nick: p.nick, role: p.role, skill: p.overall, age: p.age }))),
+    coach: createCoach(opponent.id, coachPlans(state, opponent.id, map), startersOf(opponent).map((p) => ({ nick: p.nick, role: p.role, skill: p.overall, age: p.age }))),
   });
   return { ...reachMatchDay(state), selectedMapId: map, liveMatch };
 }
@@ -602,8 +636,10 @@ function recordMap(input: FmCareerState, tournament: Tournament, opponent: RealC
   const charted = fixture ? recordCompetitionMatch(state, fixture, { matchId: id, won: user >= need, scoreUser, scoreOpponent }) : state;
   const following = fixture && currentFixtureNode(charted);
   const edition = fixture && charted.competitions!.find((c) => c.id === fixture.edition.id)!;
+  const plan = seriesPlan(state, opponent, maps);
   let next = applyUserResult(charted, tournament, opponent, {
     id, bestOf, maps, scoreUser, scoreOpponent, fixture, last: !following, place: edition ? placeOf(edition, state.userClubId) : null,
+    ...(series.odds && (plan || isUnderdog(series.odds)) && { upset: { ...series.odds, ...(plan && { plan }) } }),
   });
   next = trackArrivals(fileReceipts(reviewMatch(state, spreadFmMatch(state, next, tournament, opponent, maps, { ...(bestOf === 1 && match && { match }), last: !following }), maps), maps));
   next = syncDecisions(addNote(next, { code: next.matchHistory[0].result === 'V' ? 'MATCH_WON' : 'MATCH_LOST', refId: id }));
@@ -640,7 +676,7 @@ export function finishFmCareerMatch(state: FmCareerState, match: LiveMatchState)
   return recordMap(charged, tournament, opponent, fixture, series, {
     mapId: match.mapId, scoreUser: getUserScore(match), scoreOpponent: getOpponentScore(match), playedLive: true, rounds, reasons,
     tallies: tallyMap(state, match.mapId, { rounds, reasons }, match.id, match.roundLog),
-    prep: liveReceipts(state, opponent, match, rounds),
+    prep: liveReceipts(state, opponent, match, rounds), ...(match.plan?.hit !== undefined && { hit: match.plan.hit }),
     lines: summary.map((p) => ({
       playerId: p.id, rating: p.rating, adr: p.adr, kast: p.kast, impact: p.impact, clutches: p.clutchesWon,
       kills: p.kills, assists: p.assists, deaths: p.deaths, hs: p.hsPercent,
@@ -663,7 +699,7 @@ export function estimateFmWinProbability(state: FmCareerState, mapId?: MapId, fu
   return opponent && matchChance(state, opponent, mapId ?? mapOfWeek(state), full).chance;
 }
 
-/** Chance de levar a série, com os mapas do veto ou, antes dele, a média dos sete. */
+/** Chance de levar a série, com os mapas do veto. Com ele aberto, os que saem se o assistente terminar. */
 export function estimateFmSeriesProbability(state: FmCareerState, full = false): number | null {
   const opponent = getNextFmOpponent(state);
   return opponent && seriesChance(state, opponent, openSeries(state) ?? { bestOf: 1, user: 0, opponent: 0 }, full);
@@ -674,20 +710,24 @@ function simulateMap(input: FmCareerState, tournament: Tournament, opponent: Rea
   const { state, mapId, series, fixture, id: seriesId } = nextMap(input);
   const id = `${seriesId}-${mapId}`;
   const rng = rngFor(state, `assistente-${id}`);
-  const p = estimateFmWinProbability(state, mapId, true)!;
+  const hit = drawPlan(state, opponent, id);
+  const p = hit === undefined ? matchChance(state, opponent, mapId, true).chance : drawnChance(state, opponent, mapId, hit);
   const won = rng() < p;
   // Quanto mais improvável o tropeço, mais apertado o placar do perdedor.
   const loser = clamp(Math.round(11 - Math.abs(p - 0.5) * (won === p > 0.5 ? 10 : 2) - rng() * 4), 2, 11);
   const [high, low] = mapScore(rng, loser);
   const [scoreUser, scoreOpponent] = won ? [high, low] : [low, high];
-  const rounds = drawRounds(rngFor(state, `rounds-${id}`), scoreUser, scoreOpponent);
+  const card = planCard(state, opponent, mapId, hit);
+  const rounds = drawRounds(rngFor(state, `rounds-${id}`), scoreUser, scoreOpponent, card);
   const numbers = rngFor(state, `numeros-${id}`);
   const shine = storyShine(state);
   const five = startersOf(getUserClub(state));
+  const star = card && livePlan(state, opponent, mapId)?.starId;
+  const foes = startersOf(opponent).map((p) => (p.id === star ? { ...p, stats: markedStats(p.stats, card!.pp) } : p));
   return recordMap(state, tournament, opponent, fixture, series, {
     mapId, scoreUser, scoreOpponent, playedLive: false, rounds, tallies: tallyMap(state, mapId, { rounds }, id),
-    prep: delegatedReceipts(state, opponent, mapId, rounds, id),
-    lines: withKills([...simulateStatLines(five.map((p) => ({ ...p, overall: p.overall + shine[p.id] })), won, numbers), ...simulateStatLines(startersOf(opponent), !won, numbers)],
+    prep: delegatedReceipts(state, opponent, mapId, rounds, id, hit), ...(hit !== undefined && { hit }),
+    lines: withKills([...simulateStatLines(five.map((p) => ({ ...p, overall: p.overall + shine[p.id] })), won, numbers), ...simulateStatLines(foes, !won, numbers)],
       (l) => five.some((p) => p.id === l.playerId), rounds.length, numbers),
   });
 }

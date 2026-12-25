@@ -15,6 +15,10 @@ import type { PortalWorld } from "./worlds";
 export const pageHref = (base: string, page: "noticia" | "partida" | "time" | "jogador", id: string | null | undefined): string | undefined =>
   id ? `${base}${page}/${encodeURIComponent(id)}` : undefined;
 
+const MONEY_GAPS = /\$ (?=\d)|(?<=\d) (?=(?:mil|mi|M|[kM]\$|Mio\.|Tsd\.|млн|тыс\.|мың)(?!\p{L}))|(?<=[kM]\$|Mio\.|Tsd\.|млн|мың) (?=US|\$)/gu;
+/** A manchete no idioma da pessoa, com o valor inteiro na mesma linha: "US$ 314 mil" não quebra depois do cifrão. */
+export const headlineOf = (a: { headline: string }) => td(a.headline).replace(MONEY_GAPS, (gap) => gap.replace(" ", "\u00a0"));
+
 /** O dia, quando é desta semana; senão a semana, com a temporada se for outra. */
 export function whenText(abs: number, now: number, day?: number): string {
   if (abs === now && day !== undefined) return dayShort(day);

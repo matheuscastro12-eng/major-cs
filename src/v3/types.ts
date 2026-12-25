@@ -372,10 +372,11 @@ export type BuyType = 'FULL' | 'FORCE' | 'ECO';
 export type TeamStyle = 'PADRAO' | 'AGRESSIVO' | 'LENTO' | 'ANTI_STRAT';
 export type CoachEconomy = 'AGRESSIVA' | 'EQUILIBRADA' | 'CONSERVADORA';
 export interface CoachPlan { style: TeamStyle; economy: CoachEconomy }
-export type CoachDecisionKind = 'SEQUENCIA' | 'PISTOL_PERDIDO' | 'INTERVALO' | 'POINT_CONTRA' | 'POINT_NOSSO' | 'ESTRELA';
+export type CoachDecisionKind = 'SEQUENCIA' | 'PISTOL_PERDIDO' | 'INTERVALO' | 'POINT_CONTRA' | 'POINT_NOSSO' | 'ESTRELA' | 'APOSTA';
 export type CoachChoice =
   | 'ESFRIAR' | 'VIRAR_CHAVE' | 'COBRAR' | 'FORCAR' | 'GUARDAR' | 'DEIXAR_IGL' | 'DETALHE' | 'CONTROLE' | 'GRUPO'
-  | 'SIMPLES' | 'TUDO_OU_NADA' | 'SURPRESA' | 'FECHAR' | 'PRESSAO' | 'ACALMAR' | 'CONVERSAR' | 'PROTEGER' | 'CONFIAR';
+  | 'SIMPLES' | 'TUDO_OU_NADA' | 'SURPRESA' | 'FECHAR' | 'PRESSAO' | 'ACALMAR' | 'CONVERSAR' | 'PROTEGER' | 'CONFIAR'
+  | 'LARGAR' | 'INSISTIR';
 /** O jogo pede uma decisão ao técnico entre dois rounds. */
 export interface CoachDecision {
   kind: CoachDecisionKind;
@@ -542,14 +543,67 @@ export type MatchTopic = 'RETAKE' | 'POSTPLANT' | 'EXECUTE' | 'SITE_A' | 'SITE_B
 export interface TopicTally { won: number; total: number }
 export type TopicTallies = Partial<Record<MatchTopic, TopicTally>>;
 
-/** De onde veio um preparo: a leitura do rival, um costume dele, o livro, a prancheta, o treino, o estilo, o banco ou uma dupla. RIVAL: o que eles treinaram. */
-export type PrepSource = 'STUDY' | 'HABIT' | 'BOOK' | 'BOARD' | 'TRAINING' | 'STYLE' | 'BENCH' | 'DUO' | 'PEOPLE' | 'RIVAL';
+/**
+ * De onde veio um preparo: a leitura do rival, um costume dele, o livro, a prancheta, o treino, o estilo, o banco ou uma
+ * dupla. RIVAL: o que eles treinaram. PLAN: o plano para ganhar de quem é favorito.
+ */
+export type PrepSource = 'STUDY' | 'HABIT' | 'BOOK' | 'BOARD' | 'TRAINING' | 'STYLE' | 'BENCH' | 'DUO' | 'PEOPLE' | 'RIVAL' | 'PLAN';
 /**
  * Quando ele vale. FORCE: o rival forçou a compra. AWP: a AWP deles está viva. PAUSE: round jogado logo depois de uma
  * pausa. FAKE e SPLIT: a jogada saiu. DEFEND: de CT, eles entrando. HIT_A e HIT_B: nossa entrada naquele bomb. TRADED:
- * a gente acabou de abater, e eles vêm vingar. Os assuntos de MatchTopic valem enquanto a situação acontece.
+ * a gente acabou de abater, e eles vêm vingar. STAR: contra o jogador deles que o plano marca. LAST: o último round de
+ * cada metade. POINT: um dos lados a um round do mapa. MOVE: os rounds em que o time joga o que o plano combinou. Os
+ * assuntos de MatchTopic valem enquanto a situação acontece.
  */
-export type PrepWhen = 'ALWAYS' | Side | 'PISTOL' | 'FORCE' | 'AWP' | 'PAUSE' | 'FAKE' | 'SPLIT' | 'DEFEND' | 'HIT_A' | 'HIT_B' | 'TRADED' | MatchTopic;
+export type PrepWhen =
+  | 'ALWAYS' | Side | 'PISTOL' | 'FORCE' | 'AWP' | 'PAUSE' | 'FAKE' | 'SPLIT' | 'DEFEND' | 'HIT_A' | 'HIT_B' | 'TRADED' | 'STAR' | 'LAST' | 'POINT' | 'MOVE' | MatchTopic;
+
+/**
+ * Os caminhos para ganhar de quem é favorito. CHAOS: tirar o jogo do controle. STAR: marcar o craque deles. HOME: levar
+ * para o mapa ensaiado. VICE: punir um costume deles. HIDDEN: a jogada que eles nunca viram.
+ */
+export type UpsetPath = 'CHAOS' | 'STAR' | 'HOME' | 'VICE' | 'HIDDEN';
+/**
+ * O que o time combina para um round por causa do plano. De TR: RUSH corre, SLOW entra no fim do relógio, SET é a jogada
+ * ensaiada no mapa. De CT: STACK aposta num bomb, PUSH avança cedo. HIDDEN é a jogada guardada, dos dois lados.
+ */
+export interface PlanMove { kind: 'RUSH' | 'SLOW' | 'SET' | 'STACK' | 'PUSH' | 'HIDDEN'; site?: 'A' | 'B' }
+/** O plano que o técnico levou para esta partida. */
+export interface LivePlan {
+  path: UpsetPath;
+  /** STAR: quem é marcado, quem marca e o rating que ele costuma fazer. */
+  starId?: string;
+  markerId?: string;
+  usual?: number;
+  /** CHAOS: a aposta pegou neste mapa, e quanto ela vale por round quando pega. A tela só conta depois que o jogo mostra. */
+  hit?: boolean;
+  gain?: number;
+  /** Round em que o time entendeu no que o plano deu. */
+  told?: number;
+  /** Round em que o técnico trocou de ideia: dali em diante o plano não vale. */
+  dropped?: number;
+  /** O combinado deste round. null: ele é jogado como sempre. */
+  move?: PlanMove | null;
+  /** Os combinados que o IGL já anunciou. */
+  shown?: PlanMove['kind'][];
+  /** Dias de treino que ensaiaram o plano, de quantos ele pedia. */
+  rehearsed?: { done: number; of: number };
+}
+/** A chance antes do primeiro round, em %, e a que seria sem o plano. */
+export interface MatchOdds { chance: number; without: number }
+/** O que o placar fez com o favorito: SHAKEN sentiu, PAUSE parou o jogo, FIGHT brigou, CALM se achou de novo. */
+export interface NerveEvent {
+  round: number;
+  kind: 'SHAKEN' | 'PAUSE' | 'FIGHT' | 'CALM';
+  /** FIGHT: os dois que discutiram. */
+  ids?: string[];
+}
+/** A cabeça de quem entrou favorito. */
+export interface Nerves {
+  /** Pressão: 100 é o time em pedaços; negativo, o placar é deles e eles jogam soltos. */
+  level: number;
+  log: NerveEvent[];
+}
 /** Uma coisa que o jogador fez antes da partida, com o momento em que ela aparece em campo. */
 export interface PrepCard {
   id: string;
@@ -695,6 +749,12 @@ export interface LiveMatchState {
   prep?: PrepCard[];
   /** Fichas que já valeram neste round. */
   prepSeen?: string[];
+  /** O plano para ganhar do favorito, quando o técnico escolheu um. */
+  plan?: LivePlan;
+  /** Só existe quando o rival entrou favorito. */
+  nerves?: Nerves;
+  /** Neste mapa. Ausente fora da carreira. */
+  odds?: MatchOdds;
   /** Costumes do rival neste mapa. `known`: o estudo mostrou, e a tela pode avisar. */
   rivalHabits?: { kind: RivalHabit; known: boolean }[];
   /**

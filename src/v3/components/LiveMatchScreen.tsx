@@ -57,6 +57,7 @@ import MatchFinale from "./MatchFinale";
 import { MatchEntrance, TrophyScene } from "./MatchStage";
 import { hasStage } from "../data/tournaments";
 import { matchStory } from "../engine/matchStory";
+import { livePlanFacts, zebraSize } from "../engine/planRead";
 import { tallyRounds } from "../engine/matchCauses";
 import { mapDisplayName } from "../engine/simulation";
 import { sprayHighlight, canSpray } from "../engine/immersion/graffiti";
@@ -155,6 +156,7 @@ export default function Live({
   saveSolo,
   manager,
   finish,
+  leadsTo,
   exit,
   life,
   weaponSticker,
@@ -174,6 +176,8 @@ export default function Live({
   saveSolo: (s: S.SoloCareerState) => void;
   manager: boolean;
   finish: (m: LiveMatchState) => void;
+  /** O nome da tela que vem depois da partida, para o botão do placar final. */
+  leadsTo?: (m: LiveMatchState) => string | undefined;
   /** Sai da transmissão sem encerrar a partida. */
   exit: () => void;
   /** null no Ultimate Team: não há mural nem apostas. */
@@ -1026,6 +1030,7 @@ export default function Live({
                 onBad={badPhoto}
                 on={u.id === onAir}
                 you={u.id === m.solo?.playerId}
+                target={u.id === m.plan?.starId}
                 tag={tags[i]}
                 streak={streaks[u.id] ?? 0}
                 adr={adrOf(m, u)}
@@ -1408,11 +1413,16 @@ export default function Live({
             lines: result.players.map((l) => ({ id: l.id, nick: l.nick, mine: l.team === "USER", rating: l.rating, adr: l.adr, kast: l.kast, impact: l.impact, board: { kills: l.kills, assists: l.assists, deaths: l.deaths, hs: l.hsPercent } })),
             mvpId: result.mvp.id,
             tallies: tallyRounds(m.roundLog),
+            plan: livePlanFacts(m, result.players), odds: m.odds,
+            // Em série, a zebra só se fecha no último mapa: quem conta é o resultado da carreira.
+            ...(!series && zebraSize(m.odds, story.won) > 0 && { zebra: m.odds!.without }),
           }}
           clips={m.highlights}
           onReplay={flat ? undefined : startReplay}
           onDone={() => finish(live)}
           doneLabel={t(online ? "live.voltarAoHub" : "hall.continuar")}
+          doneTo={leadsTo?.(live)}
+          series={series && series.bestOf > 1 ? { user: series.user + Number(story.won), opponent: series.opponent + Number(!story.won), bestOf: series.bestOf } : undefined}
           hidden={!!replay}
           cut={climax.over === "cut"}
         >

@@ -8,6 +8,7 @@ import HallOfFame from "./portal/HallOfFame";
 import MatchesPage from "./portal/MatchesPage";
 import PickemPanel from "./portal/PickemPanel";
 import PlayersPage from "./portal/PlayersPage";
+import { decoded } from "./portal/portalName";
 import PortalItem from "./portal/PortalItem";
 import RankingPage from "./portal/RankingPage";
 import TransfersPage from "./portal/TransfersPage";
@@ -114,15 +115,6 @@ function NeedsCareer({ title, what }: { title: string; what: string }) {
   );
 }
 
-/** Fora da carreira o item chega como está no endereço. Texto que não decodifica fica como veio. */
-const decoded = (raw: string) => {
-  try {
-    return decodeURIComponent(raw);
-  } catch {
-    return raw;
-  }
-};
-
 /** Endereço que mudou de nome. */
 const OLD: Record<string, string> = { lideres: "jogadores", torneios: "eventos" };
 /** Têm endereço, não aba, e acendem a aba de onde vêm. Entrevista e celular moram na caixa de entrada e no menu. */
@@ -165,7 +157,7 @@ export default function HltvPortalPanel({
       <div className="hl-head">
         <h1>{t("hltv.hltv")}</h1>
         <Tabs label={t("hltv.secoesDoPortal")} base={base} value={QUIET[tab] ?? tab} items={items} />
-        <div className="hl-extras">
+        <div className="hl-extras" data-menu>
           {extras.map((x) => <a key={x.id} href={base + x.id} aria-current={tab === x.id ? "page" : undefined}>{x.label}</a>)}
         </div>
       </div>
@@ -175,7 +167,7 @@ export default function HltvPortalPanel({
       {tab === "arquivo" && <Archive world={world} base={base} topic={itemId} />}
       {tab === "partidas" && <MatchesPage world={world} base={base} week={itemId} />}
       {tab === "ranking" && <RankingPage world={world} base={base} />}
-      {tab === "jogadores" && <PlayersPage world={world} base={base} />}
+      {tab === "jogadores" && <PlayersPage world={world} base={base} metric={itemId} />}
       {tab === "eventos" && <EventsPage world={world} />}
       {tab === "transferencias" && <TransfersPage world={world} base={base} />}
       {tab === "entrevistas" && <Interviews world={world} focusId={itemId} />}

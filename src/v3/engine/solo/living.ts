@@ -7,12 +7,12 @@ import { makeRng } from '../../../engine/rng.ts';
 import { clamp, decimalText, hashSeed } from '../career.ts';
 import { lineupStrength, vrsExpectation, winProbability } from '../career/shared.ts';
 import {
-  answerInterview, buildCoverage, buildWorldRanking, createHltvPortal, expireInterviews, getStatLeaders, interviewTopicFor, isInField,
+  answerInterview, buildCoverage, buildWorldRanking, createHltvPortal, expireInterviews, getStatLeaders, getStatTable, interviewTopicFor, isInField,
   openInterview, publishArticle, publishCircuitRound, publishMatch, readMatchDrama, resetSeasonTallies, rollRankingWeek, shiftFans,
   simulateStatLines, tallyStatLines,
 } from '../hltv/hltvEngine.ts';
 import type {
-  HltvCoverage, HltvExtraPlayer, HltvLeaderboard, HltvMetric, HltvRankingRow, HltvResult, HltvStatLine, MatchStory,
+  HltvCoverage, HltvExtraPlayer, HltvLeaderboard, HltvMetric, HltvRankingRow, HltvResult, HltvStatLine, HltvStatTable, MatchStory,
 } from '../hltv/hltvEngine.ts';
 import { advancePhoneWeek, markPhoneRead, phoneMoves, reactToMatch, shiftPhone } from '../immersion/backstagePhone.ts';
 import type { PhoneContext, PhoneEffects, PhoneFact, PhoneOwner } from '../immersion/backstagePhone.ts';
@@ -304,17 +304,21 @@ export function equipSoloSticker(state: SoloCareerState, slot: StickerSlot, stic
 export const getSoloWorldRanking = (state: SoloCareerState): HltvRankingRow[] =>
   buildWorldRanking(state.hltv, getSoloClubs(state), state.contract?.clubId ?? null);
 
-export function getSoloStatLeaders(state: SoloCareerState, metric: HltvMetric, limit = 10): HltvLeaderboard {
+/** O atleta como linha das listas. Só entra com mapas oficiais; sem eles a linha fica zerada e não aparece. */
+function selfLine(state: SoloCareerState): HltvExtraPlayer[] {
   const { player, seasonStats: s } = state;
+  if (!state.hltv.tallies[player.id]) return [];
   const club = homeOf(state);
   const rating = s.maps ? s.plainRatingSum / s.maps : 0;
-  // O jogador só entra na lista com mapas oficiais; sem eles a linha fica zerada e não aparece.
-  const me: HltvExtraPlayer = {
+  return [{
     id: player.id, nick: player.nick, nationality: player.nationality, clubId: club?.id ?? null, clubName: club?.name ?? 'Sem clube',
     attributes: player.attributes, stats: { rating, adr: rating * 76, kast: rating ? 50 + rating * 21 : 0, impact: rating },
-  };
-  return getStatLeaders(state.hltv, getSoloClubs(state), metric, club?.id ?? null, limit, state.hltv.tallies[player.id] ? [me] : []);
+  }];
 }
+export const getSoloStatLeaders = (state: SoloCareerState, metric: HltvMetric, limit = 10): HltvLeaderboard =>
+  getStatLeaders(state.hltv, getSoloClubs(state), metric, homeOf(state)?.id ?? null, limit, selfLine(state));
+/** Todos os titulares do circuito com os cinco números, e o atleta quando já jogou. */
+export const getSoloStatTable = (state: SoloCareerState): HltvStatTable => getStatTable(state.hltv, getSoloClubs(state), homeOf(state)?.id ?? null, selfLine(state));
 
 /** Evento de duas semanas: segue nele quem venceu a primeira. undefined fora da segunda semana. */
 export function soloAliveIn(state: SoloCareerState): string | null | undefined {

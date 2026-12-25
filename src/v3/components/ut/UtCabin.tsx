@@ -1,39 +1,10 @@
 import { useRef, useEffect, type ReactNode } from "react";
 import type { UtState } from "../../engine/ut/types";
 import { Icon } from "../CsIcons";
-import { useI18n, tk, td, formatNumber } from "../../i18n";
+import WayBack from "../motion/WayBack";
+import { useI18n, td, formatNumber } from "../../i18n";
+import { groups, pageOf, utPageName } from "./pages";
 import "../../styles/utCabin.css";
-
-/** Mudou a ordem? Mude também em `motion/order.ts`. */
-const groups = [
-  [
-    tk("ut.clube"),
-    [
-      ["elenco", tk("ut.elencoEQuimica"), "Equipe"],
-      ["evolucoes", tk("ut.evoELendas"), "Tática"],
-      ["totw", tk("ut.selecaoDaSemana"), "Calendário"],
-    ],
-  ],
-  [
-    tk("ut.competicao"),
-    [
-      ["online", tk("ut.rivalsAoVivo"), "Rede"],
-      ["competitivo", tk("ut.competitivo"), "MAJOR"],
-      ["suico", tk("ut.suico"), "RMR"],
-      ["arena", tk("ut.arenaPvp"), "AWP"],
-      ["passe", tk("ut.passeEBattles"), "VRS"],
-    ],
-  ],
-  [
-    tk("ut.mercadoEItens"),
-    [
-      ["packs", tk("ut.packs"), "Cartas"],
-      ["capsulas", tk("ut.capsulas"), "Caixa"],
-      ["dmes", "DME", "Folha"],
-      ["mercado", tk("career.mercado"), "Mercado"],
-    ],
-  ],
-] as const;
 
 export default function UtCabin({
   s,
@@ -58,9 +29,7 @@ export default function UtCabin({
       0,
     ),
   };
-  const current =
-    groups.flatMap(([, items]) => [...items]).find(([id]) => id === tab) ??
-    groups[0][1][0];
+  const current = pageOf(tab);
   const menu = (
     <>
       <a className="utcab-home" href="#hub">
@@ -125,7 +94,8 @@ export default function UtCabin({
           >
             <Icon name="Menu" />
           </button>
-          <h1>{current[1] === "DME" ? "DME" : t(current[1])}</h1>
+          <WayBack name={utPageName} />
+          <h1>{utPageName(`#ut/${tab}`)}</h1>
           <div className="utcab-stats">
             <div>
               <small>{t("ut.moedas2")}</small>

@@ -867,7 +867,7 @@ export class PlayerRig {
     this.held = held;
     const { right, left } = weaponGrip(id);
     this.butt = buttOf(held.group, right);
-    this.hold = { kind: holdKind(id), right, left, butt: this.butt, mag: magOf(held, right), swap: SPECS[id].reload };
+    this.hold = { kind: holdKind(id), right, left, butt: this.butt, mag: magOf(held, right), swap: SPECS[id].reload, id };
     if (held.mag) this.magRest.copy(held.mag.position);
     if (held.slide) this.slideRest.copy(held.slide.position);
     held.group.traverse((part) => { part.renderOrder = part instanceof THREE.Mesh ? BODY_ORDER : 0; });
