@@ -123,7 +123,20 @@ describe.each(MAPS)('%s', (id) => {
 });
 
 describe('Train', () => {
-  const { metre, meta, pos, of, yard } = shipped('de_train');
+  const { metre, meta, pos, of, yard, world } = shipped('de_train');
+
+  it('a laje do pátio e do túnel está inteira: ninguém pisa numa vala com ela dos dois lados', () => {
+    const { col, gx, height, cell, names, zone } = world;
+    const at = new Map<number, number[]>();
+    col.forEach((v, c) => { const list = at.get(v); if (list) list.push(c); else at.set(v, [c]); });
+    const slab = new Set(['TMain', 'BombsiteA', 'ElectricalBox', 'Connector', 'Tunnels']);
+    // Um degrau de 12 a 26 cm, a até 1 m, na mesma linha dos dois lados.
+    const step = (c: number, way: number) => Array.from({ length: Math.round(metre / cell) }, (_, k) => at.get(col[c] + way * (k + 1)) ?? [])
+      .some((list) => list.some((o) => { const up = (height[o] - height[c]) * 0.005; return up > 0.12 && up < 0.26; }));
+    const ditch = Array.from(col.keys()).filter((c) => slab.has(names[zone[c]]) && [1, gx].some((way) => step(c, way) && step(c, -way)));
+    // Antes, 10,8 m²: furos em estrela que a redução da malha abriu.
+    expect(ditch.length * (cell / metre) ** 2).toBeLessThan(2);
+  });
 
   it('o borrão da malha não aparece por cima do vagão modelado', () => {
     // A mesma conta do jogo: sai o triângulo com os três cantos dentro do vagão.
