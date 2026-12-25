@@ -136,3 +136,19 @@
   .offer-odds > ul { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .offer-odds li { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: center; }
 }
+
+/* A semana vira: cobre a tela, os sete dias passam e o que mudou entra. */
+.solo-turn { position: fixed; inset: 0; z-index: 210; display: flex; flex-direction: column; justify-content: center; gap: 20px; padding: 24px max(20px, 50vw - 480px); overflow: hidden; outline: 0; background: var(--bg); color: var(--white); cursor: pointer; animation: solo-turn-in var(--m-quick) backwards, solo-turn-out var(--m-move) var(--turn) forwards; }
+.solo-turn > p { margin: 0; color: var(--gray); font: 600 16px/22px var(--sans); }
+.solo-turn > h2 { display: flex; align-items: baseline; justify-content: flex-start; gap: 0.2em; min-height: 0; margin: 0; border: 0; color: inherit; font: 800 clamp(72px, 13vw, 148px)/0.9 var(--display); }
+.solo-turn :is(ol, ul) { margin: 0; padding: 0; list-style: none; }
+.solo-turn > ol { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.solo-turn > ol > li { position: relative; padding-top: 12px; color: var(--gray); font: 600 14px/20px var(--sans); }
+.solo-turn > ol > li::before, .solo-turn > ol > li::after { content: ""; position: absolute; inset: 0 0 auto; height: 4px; background: var(--line); }
+.solo-turn > ol > li::after { background: var(--accent); transform-origin: left; animation: solo-turn-day 110ms linear calc(var(--m-quick) + var(--n) * 110ms) backwards; }
+.solo-turn > ul { display: grid; align-content: start; gap: 8px; min-height: 160px; }
+.solo-turn > ul > li { font: 600 18px/26px var(--sans); animation: solo-turn-line var(--m-move) var(--m-out) calc(600ms + var(--n) * 90ms) backwards; }
+@keyframes solo-turn-in { from { opacity: 0; } }
+@keyframes solo-turn-out { to { opacity: 0; } }
+@keyframes solo-turn-day { from { transform: scaleX(0); } }
+@keyframes solo-turn-line { from { opacity: 0; transform: translateX(var(--m-side)); } }

@@ -7,7 +7,7 @@ import type { RealClub } from "../data/realTeams";
 import { COACH_CHOICES, counterOf, rivalRead, tiltAfter } from "../engine/coach";
 import type { CoachEffect } from "../engine/coach";
 import { MAP_THEMES } from "../engine/render3d/mapThemes";
-import { BUYS, CHOICE, STYLE_LABEL } from "./coachText";
+import { BUYS, CHOICE, MY_CALL, MY_HEAD, STYLE_LABEL } from "./coachText";
 import { Icon } from "./CsIcons";
 import { WeaponIcon } from "./GearIcons";
 import Portrait from "./PlayerJerseyPortrait";
@@ -27,7 +27,7 @@ const ASK: Record<CoachDecisionKind, [title: TranslationKey, body: TranslationKe
 function useEffects() {
   const { t } = useI18n();
   const buyLabel = (buy: BuyType) => t(BUYS.find(([b]) => b === buy)![1]);
-  return (e: CoachEffect, m: LiveMatchState, nick: string): string[] => {
+  return (e: CoachEffect, m: LiveMatchState, nick: string, self: boolean): string[] => {
     const out: string[] = [];
     if (e.pp) out.push(e.rounds === 1 ? t("coach.fx.ppOne", { pp: signed(e.pp) }) : t("coach.fx.pp", { pp: signed(e.pp), rounds: e.rounds ?? 1 }));
     if (e.plan) out.push(e.plan === "LARGA" ? t("coach.fx.planDrop") : t("coach.fx.planAgain", { chance: Math.round((1 - (e.risk ?? 0)) * 100) }));
@@ -39,7 +39,7 @@ function useEffects() {
     }
     if (e.buy) out.push(t("coach.fx.buy", { buy: buyLabel(e.buy) }));
     if (e.tilt) out.push(t(e.tilt === "CALMA" ? "coach.fx.calm" : e.tilt === "FOCO" ? "coach.fx.focus" : "coach.fx.push"));
-    if (e.star) out.push(t(e.star === "CALMA" ? "coach.fx.starCalm" : "coach.fx.starEase", { nick }));
+    if (e.star) out.push(self ? t(e.star === "CALMA" ? "solo.call.me.calm" : "solo.call.me.ease") : t(e.star === "CALMA" ? "coach.fx.starCalm" : "coach.fx.starEase", { nick }));
     if (e.morale) out.push(t("coach.fx.morale", { value: signed(e.morale) }));
     return out.length ? out : [t("coach.fx.none")];
   };
@@ -52,7 +52,7 @@ const PP_SPAN = 18;
 const vars = (o: Record<string, number>) => o as CSSProperties;
 
 /** O que a escolha vale, desenhado: os próximos rounds, o humor dos cinco antes e depois, ou a compra. */
-function Effect({ e, team, starId, dips }: { e: CoachEffect; team: LiveUnit[]; starId?: string; dips: boolean }) {
+function Effect({ e, team, starId, dips, solo }: { e: CoachEffect; team: LiveUnit[]; starId?: string; dips: boolean; solo: boolean }) {
   const { t } = useI18n();
   if (e.pp) {
     const n = e.rounds ?? 1;
@@ -68,7 +68,7 @@ function Effect({ e, team, starId, dips }: { e: CoachEffect; team: LiveUnit[]; s
     );
   }
   if (e.buy) return <span className="call-plot call-guns">{GUNS[e.buy].map((w) => <WeaponIcon key={w} weapon={w} />)}</span>;
-  if (!e.tilt && !e.star && !e.morale) return <span className="call-plot call-guns"><Icon name="IGL" size={64} /></span>;
+  if (!e.tilt && !e.star && !e.morale) return <span className="call-plot call-guns"><Icon name={solo ? "Equipe" : "IGL"} size={64} /></span>;
   return (
     <span className="call-plot" data-dips>
       {!!e.morale && <span className="call-sum">{signed(e.morale)}<span>{t("coach.moraleWord")}</span></span>}
@@ -97,7 +97,11 @@ export default function CoachDecisionScene({ m, decision, home, clubs, answer }:
 }) {
   const { t } = useI18n();
   const effects = useEffects(),
-    [title, body] = ASK[decision.kind],
+    // Na carreira solo não há técnico na tela: o IGL é quem joga, e às vezes a cabeça quente é a dele.
+    me = m.solo?.playerId,
+    self = !!me && decision.unitId === me,
+    [title, body] = self ? [tk("solo.call.me.title"), tk("solo.call.me.body")] : ASK[decision.kind],
+    label = (id: CoachChoice) => t((self && MY_HEAD[id]) || (me && MY_CALL[id]) || CHOICE[id]),
     { options, assistant } = COACH_CHOICES[decision.kind],
     team = m.units.slice(0, 5),
     nick = team.find((u) => u.id === decision.unitId)?.nick ?? "",
@@ -132,24 +136,24 @@ export default function CoachDecisionScene({ m, decision, home, clubs, answer }:
         ))}
       </div>
       <div className="call-head">
-        <p className="call-where"><b>{t("coach.decision")}</b><span>{t("live.round", { round: decision.round })}</span><span>{mine}–{theirs}</span></p>
+        <p className="call-where"><b>{t(me ? "solo.call.where" : "coach.decision")}</b><span>{t("live.round", { round: decision.round })}</span><span>{mine}–{theirs}</span></p>
         <h2 id="coach-ask">{t(title, { nick })}</h2>
         <p id="coach-why">{t(body, { nick })}</p>
       </div>
       <div className="call-options">
         {options.map(([id, e], i) => (
           <button key={id} style={{ "--i": i } as CSSProperties} onClick={() => answer(id, false)}>
-            <span className="call-bar" aria-hidden="true"><Effect e={e} team={team} starId={decision.unitId} dips={dips} /></span>
+            <span className="call-bar" aria-hidden="true"><Effect e={e} team={team} starId={decision.unitId} dips={dips} solo={!!me} /></span>
             <span className="call-text">
-              <b>{t(CHOICE[id])}</b>
+              <b>{label(id)}</b>
               {/* O número grande da coluna já diz esta linha; ela fica para o leitor de tela. */}
-              {effects(e, m, nick).map((line, j, all) => <span key={line} className={(e.pp ? j === 0 : e.morale && j === all.length - 1) ? "fm-sr" : "call-note"}>{line}</span>)}
-              {id === assistant && <span className="call-foot"><span>{t("coach.assistantPick")}</span></span>}
+              {effects(e, m, nick, self).map((line, j, all) => <span key={line} className={(e.pp ? j === 0 : e.morale && j === all.length - 1) ? "fm-sr" : "call-note"}>{line}</span>)}
+              {id === assistant && <span className="call-foot"><span>{t(self ? "solo.call.me.pick" : me ? "solo.call.pick" : "coach.assistantPick")}</span></span>}
             </span>
           </button>
         ))}
       </div>
-      <button className="call-skip" onClick={() => answer(assistant, true)}>{t("coach.leave")}</button>
+      <button className="call-skip" onClick={() => answer(assistant, true)}>{t(self ? "solo.call.me.leave" : me ? "solo.call.leave" : "coach.leave")}</button>
     </section>
   );
 }

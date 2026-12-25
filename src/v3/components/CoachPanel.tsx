@@ -17,7 +17,7 @@ export function CoachPanel({ m, order }: { m: LiveMatchState; order: (o: CoachOr
       <h3 id="coach-style">{t("coach.style")}</h3>
       <p className="gotv-rival" data-edge={pp ? (pp > 0 ? "good" : "bad") : undefined}>
         {read === null ? (
-          t("coach.rivalUnknown")
+          t(m.solo ? "solo.call.reading" : "coach.rivalUnknown")
         ) : (
           <>
             {t("coach.rivalStyle", { style: t(STYLE_LABEL[read]) })}{" "}
@@ -43,7 +43,7 @@ export function CoachPanel({ m, order }: { m: LiveMatchState; order: (o: CoachOr
       <div className="gotv-choice" role="group" aria-labelledby="coach-buy">
         {BUYS.map(([buy, label]) => (
           <button key={label} aria-pressed={coach.buy === buy} onClick={() => order({ buy })}>
-            {t(label)}
+            {t(!buy && m.solo ? "solo.call.buyAuto" : label)}
           </button>
         ))}
       </div>

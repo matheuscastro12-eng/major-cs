@@ -15,6 +15,7 @@ import Fill from "./motion/Fill";
 import { kept } from "./motion/screen";
 import { ms } from "./motion/tokens";
 import Portrait, { Logo } from "./PlayerJerseyPortrait";
+import { stageName } from "./stageName";
 import { BUILD } from "../build";
 import { openReport } from "./report/trouble";
 import { useMatchLoad } from "./useMatchLoad";
@@ -127,10 +128,9 @@ export default function MatchLoading({ m, home, tag, clubs, online = false, exit
   const map = mapName(m.mapId),
     { venueContext: venue, opponent } = m,
     event = venue?.event && td(venue.event),
-    phase = td(m.stageLabel),
+    phase = stageName(venue?.event, m.stageLabel),
     series = venue?.series,
-    // O rótulo da fase às vezes é o próprio nome do campeonato, em maiúsculas.
-    sub = [event && phase.toLowerCase() !== event.toLowerCase() && phase, series && t("cup.map", { map: series.map, bestOf: series.bestOf })].filter(Boolean).join(" · ") || venue?.arenaLabel,
+    sub = [event && phase, series && t("cup.map", { map: series.map, bestOf: series.bestOf })].filter(Boolean).join(" · ") || venue?.arenaLabel,
     crest = (id: string) => (getClubById(id, clubs) ?? getClubById(id)) && <span data-travel={`escudo-${id}`}><Logo id={id} clubs={clubs} /></span>,
     ours = m.units.slice(0, 5),
     you = m.solo && ours.find((u) => u.id === m.solo!.playerId),

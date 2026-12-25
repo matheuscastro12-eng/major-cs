@@ -42,6 +42,22 @@ export const CHOICE: Record<CoachChoice, TranslationKey> = {
   CONVERSAR: tk("coach.choice.CONVERSAR"), PROTEGER: tk("coach.choice.PROTEGER"), CONFIAR: tk("coach.choice.CONFIAR"),
   LARGAR: tk("coach.choice.LARGAR"), INSISTIR: tk("coach.choice.INSISTIR"),
 };
+/**
+ * Na carreira solo quem chama é o próprio atleta, o IGL: as mesmas saídas, na boca dele. Largar ou insistir na aposta contra o
+ * favorito é só do técnico.
+ */
+export const MY_CALL: Partial<Record<CoachChoice, TranslationKey>> = {
+  ESFRIAR: tk("solo.call.ESFRIAR"), VIRAR_CHAVE: tk("solo.call.VIRAR_CHAVE"), COBRAR: tk("solo.call.COBRAR"),
+  FORCAR: tk("solo.call.FORCAR"), GUARDAR: tk("solo.call.GUARDAR"), DEIXAR_IGL: tk("solo.call.DEIXAR_IGL"),
+  DETALHE: tk("solo.call.DETALHE"), CONTROLE: tk("solo.call.CONTROLE"), GRUPO: tk("solo.call.GRUPO"),
+  SIMPLES: tk("solo.call.SIMPLES"), TUDO_OU_NADA: tk("solo.call.TUDO_OU_NADA"), SURPRESA: tk("solo.call.SURPRESA"),
+  FECHAR: tk("solo.call.FECHAR"), PRESSAO: tk("solo.call.PRESSAO"), ACALMAR: tk("solo.call.ACALMAR"),
+  CONVERSAR: tk("solo.call.CONVERSAR"), PROTEGER: tk("solo.call.PROTEGER"), CONFIAR: tk("solo.call.CONFIAR"),
+};
+/** Quem perdeu a cabeça foi ele mesmo: a conversa é com o espelho. */
+export const MY_HEAD: Partial<Record<CoachChoice, TranslationKey>> = {
+  CONVERSAR: tk("solo.call.me.CONVERSAR"), PROTEGER: tk("solo.call.me.PROTEGER"), CONFIAR: tk("solo.call.me.CONFIAR"),
+};
 /** As falas do timeout. */
 export const SPEECHES = [
   ["ACALMAR", tk("speech.calm")],

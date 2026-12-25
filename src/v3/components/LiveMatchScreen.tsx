@@ -55,6 +55,7 @@ import type { ClubBadge } from "../engine/render3d/clubKit";
 import { MatchViewport3D } from "./MatchViewport3D";
 import MatchMinigameModal from "./MatchMinigameModal";
 import MatchFinale from "./MatchFinale";
+import { stageName } from "./stageName";
 import { MatchEntrance, TrophyScene } from "./MatchStage";
 import { hasStage } from "../data/tournaments";
 import { matchStory } from "../engine/matchStory";
@@ -355,6 +356,7 @@ export default function Live({
           ? t("live.pausado")
           : t("live.round", { round: m.round }),
     result = m.finished ? E.computeHltvPostMatchSummary(m) : null,
+    phase = stageName(m.venueContext?.event, m.stageLabel),
     story = m.finished ? matchStory(m.roundLog.map((r) => ({ ...r, mine: r.winner === "USER" }))) : null;
   // Em série, a taça só sobe no mapa que fecha a conta.
   const series = m.venueContext?.series,
@@ -896,7 +898,7 @@ export default function Live({
       <div className="gotv-mapbox">
         <div className="gotv-map-head">
           <b>{m.venueContext?.event ? td(m.venueContext.event) : t("landing.online")}</b>
-          {m.stageLabel !== m.venueContext?.event && <span>{td(m.stageLabel)}</span>}
+          {phase && <span>{phase}</span>}
         </div>
         <GotvRadar2D
           match={m}
@@ -1420,11 +1422,13 @@ export default function Live({
         <MatchFinale
           m={{
             mapId: m.mapId,
-            event: [td(m.stageLabel), series && t("cup.map", { map: series.map, bestOf: series.bestOf })].filter(Boolean).join(" · "),
+            // Sem fase, o rótulo é só o campeonato em maiúsculas: entra o nome dele.
+            event: [td(phase ? m.stageLabel : m.venueContext?.event ?? m.stageLabel), series && t("cup.map", { map: series.map, bestOf: series.bestOf })].filter(Boolean).join(" · "),
             sides: [{ id: home, tag }, { id: m.opponent.id, tag: m.opponent.tag }],
             story,
             lines: result.players.map((l) => ({ id: l.id, nick: l.nick, mine: l.team === "USER", rating: l.rating, adr: l.adr, kast: l.kast, impact: l.impact, board: { kills: l.kills, assists: l.assists, deaths: l.deaths, hs: l.hsPercent } })),
-            mvpId: result.mvp.id,
+            mvpId: m.solo?.playerId ?? result.mvp.id,
+            ...(m.solo && solo && { you: { best: result.mvp.id === m.solo.playerId, duel: S.getSoloDuel(solo, m, result) } }),
             tallies: tallyRounds(m.roundLog),
             plan: livePlanFacts(m, result.players), odds: m.odds,
             // Em série, a zebra só se fecha no último mapa: quem conta é o resultado da carreira.

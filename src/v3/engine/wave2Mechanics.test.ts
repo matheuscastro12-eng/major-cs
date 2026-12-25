@@ -543,7 +543,7 @@ describe('radar de olheiros', () => {
     expect(radar.some((r) => r.tier === 2)).toBe(true);
     for (const r of radar) {
       expect(r.interestPct > 0 && r.interestPct <= 100).toBe(true);
-      expect(r.missing).toMatch(/3 partidas/);
+      expect(r.missing).toMatch(r.tier === 3 ? new RegExp(`${S.SCOUTED_MAPS[3]} partidas`) : /oficiais que faltam/);
       expect(r.status).not.toBe('PRONTO');
     }
     expect(radar.map((r) => r.interestPct)).toEqual(radar.map((r) => r.interestPct).sort((a, b) => b - a));
