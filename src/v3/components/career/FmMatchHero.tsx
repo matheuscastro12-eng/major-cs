@@ -26,6 +26,9 @@ function star(starters: RealPlayer[]): RealPlayer | undefined {
   }) ?? best[0];
 }
 
+/** Largura de uma sigla, em partes do tamanho da letra: W e M pedem mais, I e 1 quase nada. */
+const widthOf = (tag: string): number => [...tag].reduce((sum, c) => sum + (c === "W" ? 0.72 : c === "M" ? 0.57 : "I1".includes(c) ? 0.3 : 0.5), 0);
+
 /** Cartaz do jogo: as duas siglas, o craque de cada lado e o mapa em maquete no meio. */
 export default function FmMatchHero({ s, w, rival, covered }: {
   s: F.FmCareerState;
@@ -60,7 +63,8 @@ export default function FmMatchHero({ s, w, rival, covered }: {
       { club: w.club, who: star(F.orderedStarters(s)), chance: w.chance, side: "us" },
       { club: rival, who: star(rival.players.filter((p) => p.isStarter)), chance: w.chance === null ? null : 100 - w.chance, side: "them" },
     ],
-    tags = Math.max(w.club.tag.length, rival.tag.length, 3);
+    // As duas cabem lado a lado sem se encostar, da mais curta à mais larga.
+    tags = Math.max(w.club.tag.length, rival.tag.length, 3, widthOf(w.club.tag) + widthOf(rival.tag));
   return (
     <div
       className="fm-hero"
