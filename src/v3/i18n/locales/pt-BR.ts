@@ -916,7 +916,7 @@ export default {
   "depth.promessasEmCurso": "Promessas · {count} em curso",
   "depth.compromisso": "Compromisso",
   "depth.prometerSem": "Prometer · {weeks} sem",
-  "depth.duplasBonusEmPP": "Duplas · bônus em p.p.",
+  "depth.duplasBonusEmPP": "Duplas · bônus em pontos",
   "depth.tradeFlash": "Trade {tradeKillBonus} / Flash {flashAssistBonus}",
   "calendar.atual": "atual",
   "calendar.temporadaSemanaDeSemanasFuturasSao": "Temporada {season} · semana {week} de {count}. Semanas futuras são previsão: o convite depende do VRS na época.",

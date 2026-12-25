@@ -917,7 +917,7 @@ const catalog: Catalog = {
   "depth.promessasEmCurso": "承诺 · {count}项进行中",
   "depth.compromisso": "承诺",
   "depth.prometerSem": "承诺 · {weeks}周",
-  "depth.duplasBonusEmPP": "搭档 · 加成（百分点）",
+  "depth.duplasBonusEmPP": "搭档 · 加成（点）",
   "depth.tradeFlash": "补枪{tradeKillBonus} / 闪光{flashAssistBonus}",
   "calendar.atual": "当前",
   "calendar.temporadaSemanaDeSemanasFuturasSao": "第{season}赛季 · 第{week}/{count}周。未来周次为预测：邀请取决于届时的VRS。",

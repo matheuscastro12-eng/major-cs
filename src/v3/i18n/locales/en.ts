@@ -917,7 +917,7 @@ const catalog: Catalog = {
   "depth.promessasEmCurso": "Promises · {count} active",
   "depth.compromisso": "Commitment",
   "depth.prometerSem": "Promise · {weeks} wk",
-  "depth.duplasBonusEmPP": "Duos · bonus in pp",
+  "depth.duplasBonusEmPP": "Duos · bonus in points",
   "depth.tradeFlash": "Trade {tradeKillBonus} / Flash {flashAssistBonus}",
   "calendar.atual": "current",
   "calendar.temporadaSemanaDeSemanasFuturasSao": "Season {season} · week {week} of {count}. Future weeks are a forecast: invites depend on VRS at the time.",

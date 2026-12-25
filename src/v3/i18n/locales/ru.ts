@@ -917,7 +917,7 @@ const catalog: Catalog = {
   "depth.promessasEmCurso": "Обещания · активных: {count}",
   "depth.compromisso": "Обязательство",
   "depth.prometerSem": "Пообещать · {weeks} нед.",
-  "depth.duplasBonusEmPP": "Связки · бонус в п.п.",
+  "depth.duplasBonusEmPP": "Связки · бонус в пунктах",
   "depth.tradeFlash": "Трейд {tradeKillBonus} / Флешка {flashAssistBonus}",
   "calendar.atual": "сейчас",
   "calendar.temporadaSemanaDeSemanasFuturasSao": "Сезон {season} · неделя {week} из {count}. Будущие недели — прогноз: приглашение зависит от VRS на тот момент.",

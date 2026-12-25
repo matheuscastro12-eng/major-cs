@@ -5,7 +5,7 @@ import * as F from "../../../engine/career/fmCareer";
 import { ageText, PLAYER_ROLES } from "../../../data/realTeams";
 import type { RegionId } from "../../../data/realTeams";
 import Portrait from "../../PlayerJerseyPortrait";
-import { blockText, ppText, willText } from "../deal/dealText";
+import { blockText, ppRange, willText } from "../deal/dealText";
 import { sit } from "../deal/sit";
 import { Deals } from "../Deals";
 import { DeskNames, DeskStrip, LaterButton } from "../Desk";
@@ -237,7 +237,7 @@ function Row({ s, set, x: { player: p, club, view, priceK, salaryK, will, intere
         </div>
       </th>
       <td data-cell="level" data-label={t("mkt.col.level")}>{F.formatScoutedRange(view.overall)}</td>
-      <td data-cell="field" data-label={t("mesa.close.field")} data-tone={low > 0 ? "up" : high < 0 ? "down" : undefined}>{low === high ? ppText(low) : t("mesa.fromTo", { low: ppText(low), high: ppText(high) })}</td>
+      <td data-cell="field" data-label={t("mesa.close.field")} data-tone={low > 0 ? "up" : high < 0 ? "down" : undefined}>{ppRange(low, high)}</td>
       <td data-cell="fee" data-label={t("mkt.col.fee")}>{priceK ? moneyRange(priceK) : t("mesa.noFee")}</td>
       <td data-cell="salary" data-label={t("mkt.col.salary")}>{moneyRange(salaryK)}</td>
       <td data-cell="will" data-label={t("mkt.col.will")} data-tone={will.score >= 60 ? "up" : will.score < 40 ? "down" : undefined}>{will.score}</td>

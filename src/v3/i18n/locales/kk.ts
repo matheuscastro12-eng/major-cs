@@ -917,7 +917,7 @@ const catalog: Catalog = {
   "depth.promessasEmCurso": "Уәделер · орындалуда: {count}",
   "depth.compromisso": "Міндеттеме",
   "depth.prometerSem": "Уәде беру · {weeks} апта",
-  "depth.duplasBonusEmPP": "Жұптар · бонус п.п.",
+  "depth.duplasBonusEmPP": "Жұптар · бонус (ұпай)",
   "depth.tradeFlash": "Trade {tradeKillBonus} / Flash {flashAssistBonus}",
   "calendar.atual": "ағымдағы",
   "calendar.temporadaSemanaDeSemanasFuturasSao": "Маусым {season} · апта {week}/{count}. Болашақ апталар — болжам: шақыру сол кездегі VRS-ке байланысты.",

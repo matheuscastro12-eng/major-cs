@@ -5,7 +5,7 @@ import { getLocale, LOCALES, setLocale, t } from "../../../i18n";
 import * as F from "../../../engine/career/fmCareer";
 import { advance, patch, rich } from "../../../engine/career/depth/testKit";
 import { cash } from "../spotText";
-import { isClubSide, leverDefault, lineKey, signProblemText, theirLine, turnText } from "./dealText";
+import { isClubSide, leverDefault, lineKey, ppRange, ppText, signProblemText, theirLine, turnText } from "./dealText";
 import type { Voice } from "./dealText";
 import { isDeliberate, SETTLE_MS } from "./press";
 import TableScene from "./TableScene";
@@ -33,6 +33,19 @@ const SAID: Record<Voice, readonly F.TableCode[]> = {
 const SHELF = ["BANCO", "BANCO_JOGA", "A_VENDA", "SAINDO"] as const;
 
 describe("a cena da mesa", () => {
+  it("a chance por round sai em pontos, com a unidade do idioma e uma vez só na faixa", () => {
+    const previous = getLocale();
+    try {
+      for (const { code } of LOCALES) {
+        setLocale(code);
+        const unit = t("solo.pts.unit"), range = ppRange(-0.4, 1.2);
+        expect([code, ppText(1.6).endsWith(`\u00a0${unit}`), range.split(unit).length, /\bpp\b|p\.p\./.test(range)]).toEqual([code, true, 2, false]);
+      }
+    } finally {
+      setLocale(previous);
+    }
+  });
+
   it.each(LOCALES.map((l) => l.code))("toda fala tem texto em %s", (lang) => {
     const previous = getLocale();
     try {

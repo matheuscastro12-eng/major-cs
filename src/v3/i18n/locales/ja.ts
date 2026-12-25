@@ -917,7 +917,7 @@ const catalog: Catalog = {
   "depth.promessasEmCurso": "約束 · 進行中{count}件",
   "depth.compromisso": "約束内容",
   "depth.prometerSem": "約束する · {weeks}週",
-  "depth.duplasBonusEmPP": "コンビ · ボーナス（pt）",
+  "depth.duplasBonusEmPP": "コンビ · ボーナス（ポイント）",
   "depth.tradeFlash": "トレード {tradeKillBonus} / フラッシュ {flashAssistBonus}",
   "calendar.atual": "現在",
   "calendar.temporadaSemanaDeSemanasFuturasSao": "シーズン{season} · 第{week}/{count}週。未来の週は予想です。招待はその時点のVRSで決まります。",
