@@ -58,4 +58,6 @@ BENCH_OUT=/tmp/antes npx vite build -c docs/perf/bench/vite.config.ts
 node docs/perf/bench/run.mjs /tmp/antes /tmp/antes.json quadro,quadro-baixo,tela-cpu
 ```
 
+Os números depois da correção estão em `antes-e-depois-fps-3d.md`.
+
 `BENCH_SRC=<outra árvore>` mede outro commit com o mesmo benchmark.
