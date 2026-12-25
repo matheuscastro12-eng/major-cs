@@ -507,7 +507,6 @@ const catalog: Catalog = {
   "solo.rotina": "Routine",
   "solo.deAcoes": "{count} of {actionsPerWeek} actions",
   "solo.rotinaFechadaJogueOuAvanceA": "Routine done. Play or advance the week.",
-  "solo.responder": "Reply",
   "solo.ultimasPartidas": "Recent matches",
   "solo.nenhumaAinda": "None yet.",
   "solo.reputacao": "Reputation {soloReputation}",

@@ -507,7 +507,6 @@ const catalog: Catalog = {
   "solo.rotina": "日常",
   "solo.deAcoes": "行动{count}/{actionsPerWeek}",
   "solo.rotinaFechadaJogueOuAvanceA": "日常已完成。比赛或推进一周。",
-  "solo.responder": "回复",
   "solo.ultimasPartidas": "近期比赛",
   "solo.nenhumaAinda": "暂无。",
   "solo.reputacao": "声望{soloReputation}",

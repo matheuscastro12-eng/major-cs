@@ -507,7 +507,6 @@ const catalog: Catalog = {
   "solo.rotina": "ルーティン",
   "solo.deAcoes": "アクション {count}/{actionsPerWeek}",
   "solo.rotinaFechadaJogueOuAvanceA": "ルーティン完了。試合をするか週を進めてください。",
-  "solo.responder": "回答",
   "solo.ultimasPartidas": "最近の試合",
   "solo.nenhumaAinda": "まだありません。",
   "solo.reputacao": "評判 {soloReputation}",

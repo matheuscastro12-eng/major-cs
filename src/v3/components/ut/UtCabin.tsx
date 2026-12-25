@@ -1,6 +1,7 @@
 import { useRef, useEffect, type ReactNode } from "react";
 import type { UtState } from "../../engine/ut/types";
 import { Icon } from "../CsIcons";
+import WayBack from "../motion/WayBack";
 import { useI18n, tk, td, formatNumber } from "../../i18n";
 import "../../styles/utCabin.css";
 
@@ -58,9 +59,9 @@ export default function UtCabin({
       0,
     ),
   };
-  const current =
-    groups.flatMap(([, items]) => [...items]).find(([id]) => id === tab) ??
-    groups[0][1][0];
+  const pageOf = (id: string) => groups.flatMap(([, items]) => [...items]).find((x) => x[0] === id) ?? groups[0][1][0],
+    text = (label: ReturnType<typeof pageOf>[1]) => (label === "DME" ? label : t(label)),
+    current = pageOf(tab);
   const menu = (
     <>
       <a className="utcab-home" href="#hub">
@@ -87,7 +88,7 @@ export default function UtCabin({
                 <span aria-hidden="true">
                   <Icon name={icon} size={18} />
                 </span>
-                {label === "DME" ? label : t(label)}
+                {text(label)}
                 {counts[id] > 0 && <b>{counts[id]}</b>}
               </a>
             ))}
@@ -125,7 +126,8 @@ export default function UtCabin({
           >
             <Icon name="Menu" />
           </button>
-          <h1>{current[1] === "DME" ? "DME" : t(current[1])}</h1>
+          <WayBack name={(href) => text(pageOf(href.split("/")[1])[1])} />
+          <h1>{text(current[1])}</h1>
           <div className="utcab-stats">
             <div>
               <small>{t("ut.moedas2")}</small>

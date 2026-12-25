@@ -507,7 +507,6 @@ const catalog: Catalog = {
   "solo.rotina": "Рутина",
   "solo.deAcoes": "Действия: {count} из {actionsPerWeek}",
   "solo.rotinaFechadaJogueOuAvanceA": "Рутина закрыта. Играй или переходи к следующей неделе.",
-  "solo.responder": "Ответить",
   "solo.ultimasPartidas": "Последние матчи",
   "solo.nenhumaAinda": "Пока нет.",
   "solo.reputacao": "Репутация {soloReputation}",

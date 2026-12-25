@@ -506,7 +506,6 @@ export default {
   "solo.rotina": "Rotina",
   "solo.deAcoes": "{count} de {actionsPerWeek} ações",
   "solo.rotinaFechadaJogueOuAvanceA": "Rotina fechada. Jogue ou avance a semana.",
-  "solo.responder": "Responder",
   "solo.ultimasPartidas": "Últimas partidas",
   "solo.nenhumaAinda": "Nenhuma ainda.",
   "solo.reputacao": "Reputação {soloReputation}",

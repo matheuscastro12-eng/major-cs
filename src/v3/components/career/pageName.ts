@@ -3,7 +3,7 @@ import type { TranslationKey } from "../../i18n";
 import { t, td, tk } from "../../i18n";
 import * as F from "../../engine/career/fmCareer";
 import { getFmDesk } from "../../engine/career/pressDesk";
-import { findMatch } from "../../engine/hltv/desk";
+import { portalName } from "../portal/portalName";
 import { parseFmHash, RIVAL } from "./fmRoutes";
 import type { PageId } from "./fmRoutes";
 import { mailSubject } from "./fmText";
@@ -41,14 +41,6 @@ export function pageName(s: F.FmCareerState, hash: string): string {
     if (mail) return mailSubject(s, mail);
   }
   if (page === "sala" && sub === RIVAL) return F.getNextFmOpponent(s)?.name ?? t(PAGE_NAME.sala);
-  if (page === "hltv") {
-    if (sub === "celular") return t("backstage.celularDeBastidor");
-    const match = sub === "partida" && findMatch(getFmDesk(s), item),
-      story = sub === "noticia" && s.hltv.articles.find((a) => a.id === item),
-      name = match
-        ? `${match.sides[0].name} ${match.score ? match.score.join("–") : `BO${match.bestOf}`} ${match.sides[1].name}`
-        : story ? td(story.headline) : sub === "jogador" ? F.findPlayer(s, item)?.player.nick : sub === "time" && s.clubs.find((c) => c.id === item)?.name;
-    if (name) return name;
-  }
+  if (page === "hltv") return portalName({ hltv: s.hltv, clubs: s.clubs, desk: () => getFmDesk(s), player: (id) => F.findPlayer(s, id) }, sub, item);
   return t(PAGE_NAME[page]);
 }

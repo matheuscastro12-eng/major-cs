@@ -25,10 +25,12 @@ import CrashGuard from "./components/report/CrashGuard";
 import ReportDialog from "./components/report/ReportDialog";
 import { openReport } from "./components/report/trouble";
 import { go, useScreen } from "./components/motion/screen";
+import WayBack from "./components/motion/WayBack";
 import { ORDER, OVER } from "./components/motion/order";
 import { fmHref } from "./components/career/fmRoutes";
 import { ManagerSave, useManagerSave } from "./components/career/managerSave";
 import type { SaveUpdate } from "./components/career/managerSave";
+import { portalNameAt } from "./components/portal/portalName";
 import { fmWorld, previewWorld, soloWorld } from "./components/portal/worlds";
 import { cardSticker, utHome } from "./components/ut/adapters";
 import type { UtDone } from "./components/ut/UtReceipt";
@@ -322,7 +324,7 @@ function Game() {
             RTM
             {BUILD.alpha && <small>{t("alpha.tag")}</small>}
           </a>
-          <div className="mastLinks">
+          <div className="mastLinks" data-menu>
             <a href="#hub" aria-current={mode === "hub" ? "page" : undefined}>{t("app.central")}</a>
             <a
               href="#hltv/noticias"
@@ -430,6 +432,7 @@ function Game() {
         />
       ) : world ? (
         <main data-shell-in>
+          <WayBack name={(href) => portalNameAt(world, href)} />
           {f && s && (
             <div className="flex" role="group" aria-label={t("app.carreiraNoPortal")}>
               {(

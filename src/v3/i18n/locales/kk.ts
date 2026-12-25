@@ -507,7 +507,6 @@ const catalog: Catalog = {
   "solo.rotina": "Күн тәртібі",
   "solo.deAcoes": "Әрекеттер: {count}/{actionsPerWeek}",
   "solo.rotinaFechadaJogueOuAvanceA": "Күн тәртібі бітті. Ойна немесе аптаны өткіз.",
-  "solo.responder": "Жауап беру",
   "solo.ultimasPartidas": "Соңғы матчтар",
   "solo.nenhumaAinda": "Әзірге жоқ.",
   "solo.reputacao": "Бедел {soloReputation}",

@@ -6,11 +6,15 @@ import { useSyncExternalStore } from "react";
  *   "any"   por cima, de qualquer lugar. Quem chega por link abre a página inteira.
  *   "only"  só existe por cima. Quem chega por link encontra a lista embaixo.
  *   "away"  por cima, menos da própria lista, que já mostra o item nela mesma.
+ *   "inner" página de dentro da lista. A volta leva a quem a pediu, ainda que seja a própria lista.
  *   null    página, sempre.
  */
-export type Reach = "any" | "only" | "away" | null;
-/** Por endereço da lista: { "carreira/torneio": "any" } vale para `#carreira/torneio/<id>`. */
-export type Over = Record<string, Reach | ((id: string) => Reach)>;
+export type Reach = "any" | "only" | "away" | "inner" | null;
+/**
+ * Por endereço da lista: { "carreira/torneio": "any" } vale para `#carreira/torneio/<id>`. `from` é o que a página mostra
+ * dessa lista ("" na lista inteira), e null quando o pedido vem de outro lugar.
+ */
+export type Over = Record<string, Reach | ((id: string, from: string | null) => Reach)>;
 
 /** O que a pessoa vê: a página e o que está aberto por cima. */
 export interface Spot {
@@ -34,14 +38,15 @@ const pageOf = (hash: string) => pathOf(hash).split("/")[1] || "hub";
 /** Por onde só se passa: a partida e a escolha de clube não são lugar para onde voltar. */
 const PASSING = new Set(["partida", "novo", "brasil"]);
 
-/** A lista a que o endereço pertence e onde o item dela abre. A mais comprida vence. */
-function listOf(rules: Over, hash: string): { list: string; reach: Reach } | null {
+/** A lista a que o endereço pertence, onde o item dela abre e se ela já está na tela. A mais comprida vence. */
+function listOf(rules: Over, hash: string, page = ""): { list: string; reach: Reach; home: boolean } | null {
   const steps = pathOf(hash).split("/");
   for (let i = steps.length - 1; i > 0; i--) {
     const list = steps.slice(0, i).join("/"),
       rule = rules[list],
-      id = steps.slice(i).join("/");
-    if (rule && id) return { list, reach: typeof rule === "function" ? rule(id) : rule };
+      id = steps.slice(i).join("/"),
+      home = `${pathOf(page)}/`.startsWith(`${list}/`);
+    if (rule && id) return { list, reach: typeof rule === "function" ? rule(id, home ? pathOf(page).slice(list.length + 1) : null) : rule, home };
   }
   return null;
 }
@@ -58,12 +63,13 @@ function upFrom(now: Spot, to: string): Spot["up"] {
 
 /** Aonde leva um pedido novo, feito de onde a pessoa está. `menu`: veio do menu, que troca de página sem deixar volta. */
 export function ask(rules: Over, now: Spot, to: string, menu = false): Spot {
-  const found = listOf(rules, to),
+  const found = listOf(rules, to, now.page),
     near = !!now.page && modeOf(now.page) === modeOf(to),
-    // A própria lista está na página: o item se mostra nela.
-    home = !!found && `${pathOf(now.page)}/`.startsWith(`${found.list}/`);
-  if (found?.reach && near && (found.reach !== "away" || !home)) return { page: now.page, over: to, from: now.over, depth: now.depth + 1, up: now.up };
-  return found?.reach === "only" ? { page: `#${found.list}`, over: to, from: "", depth: 1, up: null } : flat(to, menu || !near ? null : upFrom(now, to));
+    page = !found?.reach || found.reach === "inner" || (found.reach === "away" && found.home);
+  if (!page && near) return { page: now.page, over: to, from: now.over, depth: now.depth + 1, up: now.up };
+  if (found?.reach === "only") return { page: `#${found.list}`, over: to, from: "", depth: 1, up: null };
+  if (menu || !near) return flat(to);
+  return flat(to, found?.reach === "inner" ? { to: now.over || now.page, steps: 1 } : upFrom(now, to));
 }
 
 /** Número de cada passo do histórico, para saber se ainda se está nele. Recarregar não repete número. */
