@@ -35,6 +35,9 @@ export function loadStage(mapId: MapId): Promise<Stage | null> {
   return stage;
 }
 
+/** O mundo foi adiantado e a partida não veio: devolve a memória dele. */
+export const dropStage = (mapId: MapId): void => void stages.delete(mapId);
+
 /** Meta do mapa com o mundo dentro. `record` guarda os quadros para quem vai desenhar a partida. */
 export async function loadStagedMeta(mapId: MapId, record: boolean): Promise<MapMeta> {
   const [{ meta }, stage] = await Promise.all([loadMapAssets(mapId), loadStage(mapId)]);

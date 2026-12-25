@@ -1,7 +1,8 @@
 // Cenário modelado na tela: carrega <mapa>_dress.bin e monta um bloco por malha, com a luz que já veio assada.
 import * as THREE from 'three';
 import type { MapId } from '../../../types.ts';
-import { offThread, publicUrl } from '../../offThread.ts';
+import { sceneSignal } from '../../matchLoad.ts';
+import { offThread } from '../../offThread.ts';
 import { NOISE_HEAD } from '../noise.ts';
 import { PBR_INFO } from '../textures.ts';
 import type { PbrKind } from '../mapThemes.ts';
@@ -13,10 +14,14 @@ import { SPRAY_TONE } from './foliage.ts';
 
 /** null sem o arquivo ou com versão velha: o mapa aparece sem as peças. */
 export async function loadDress(mapId: MapId): Promise<DressData | null> {
+  const signal = sceneSignal();
   try {
-    return await offThread('dress', publicUrl(`maps3d/${mapId}_dress.bin`));
+    const res = await fetch(`${import.meta.env.BASE_URL}maps3d/${mapId}_dress.bin`, { signal });
+    // Servidor de SPA responde index.html com 200 para arquivo que não existe.
+    if (!res.ok || res.headers.get('content-type')?.includes('text/html')) return null;
+    return await offThread('dress', await res.blob());
   } catch (error) {
-    console.warn(`Sem o cenário modelado de ${mapId} (versão ${DRESS_VERSION}):`, error);
+    if (!signal.aborted) console.warn(`Sem o cenário modelado de ${mapId} (versão ${DRESS_VERSION}):`, error);
     return null;
   }
 }
@@ -121,7 +126,7 @@ vec4 sprayTexel = texture2D(alphaMap, vAlphaMapUv);
   #endif
   vec3 tint = pow(max(vTint, 0.0), vec3(2.2));
   vec3 base = tint;
-  vec2 lean = vec2(0.0);
+  vec2 tilt = vec2(0.0);
   float tone = 1.0;
   surfaceRough = look.x;
   surfaceMetal = look.y;
@@ -130,22 +135,26 @@ vec4 sprayTexel = texture2D(alphaMap, vAlphaMapUv);
     vec3 c = mix(vec3(1.0), texture(uPhotos, uv).rgb / mean.rgb, info.w);
     tone = min(dot(c, vec3(0.333)), 2.2);
     base *= mix(vec3(tone), min(c, vec3(2.4)), info.z);
-    vec3 r = texture(uReliefs, uv).rgb;
-    lean = (r.rg * 2.0 - 1.0) * look.z;
-    surfaceRough = clamp(look.x + (r.b - mean.a) * 0.6 * look.z, 0.05, 1.0);
+    if (!lean) {
+      vec3 r = texture(uReliefs, uv).rgb;
+      tilt = (r.rg * 2.0 - 1.0) * look.z;
+      surfaceRough = clamp(look.x + (r.b - mean.a) * 0.6 * look.z, 0.05, 1.0);
+    }
   }
   #ifdef SPRAY
   tone = sprayTexel.r / ${SPRAY_TONE.toFixed(3)};
   // Folha escura puxa para o verde fundo e a clara para o amarelo.
   base = tint * tone * mix(vec3(0.82, 1.0, 0.86), vec3(1.1, 1.02, 0.8), smoothstep(0.55, 1.45, tone));
-  lean = vec2(0.0);
+  tilt = vec2(0.0);
   #else
   // Poeira assentada no que é virado para cima, em manchas.
-  float settle = smoothstep(0.35, 0.9, n.y) * uSettle.a * (0.35 + 0.65 * vnoise(vWPos * 2.3 / uMetre));
+  float settle = smoothstep(0.35, 0.9, n.y) * uSettle.a * (lean ? 0.675 : 0.35 + 0.65 * vnoise(vWPos * 2.3 / uMetre));
   base = mix(base, uSettle.rgb * mix(1.0, tone, 0.4), settle);
   surfaceRough = mix(surfaceRough, 0.95, settle);
   surfaceMetal *= 1.0 - settle;
   #endif
+  // Sem o reflexo do céu, metal puro fica preto: na versão leve ele mostra a cor dele.
+  if (lean) surfaceMetal = 0.0;
   surfaceGlow = tint * look.w * 5.0;
   diffuseColor.rgb = base * (1.0 - look.w);
   surfaceAo = mix(1.0, mix(0.72, 1.0, smoothstep(0.25, 0.75, tone)), look.z);
@@ -155,7 +164,7 @@ vec4 sprayTexel = texture2D(alphaMap, vAlphaMapUv);
   vec3 a = cross(py, n), b = cross(n, px);
   vec3 T = a * ux.x + b * uy.x, B = a * ux.y + b * uy.y;
   float k = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-12));
-  surfaceNormal = normalize(n + (T * lean.x + B * lean.y) * k);
+  surfaceNormal = lean ? n : normalize(n + (T * tilt.x + B * tilt.y) * k);
   #ifdef SPRAY
   surfaceNormal = normalize(n + uSunWay * 0.5);
   #endif

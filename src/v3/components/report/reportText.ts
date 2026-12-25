@@ -1,5 +1,6 @@
 // O relato que a pessoa manda. Quem lê é quem conserta o jogo: sai sempre em português, qualquer que seja o idioma da tela.
 import { FM_SAVE_KEY } from "../../engine/career/fmCareer";
+import type { LoadTimes } from "../../engine/matchLoad";
 import { PROFILE_SAVE_KEY } from "../../engine/profile";
 import { SOLO_SAVE_KEY } from "../../engine/solo/soloCareer";
 import { UT_SAVE_KEY } from "../../engine/ut/utEngine";
@@ -63,8 +64,20 @@ export interface Scene {
   graphics: string;
   /** A última medida numa partida em 3D. */
   fps: number | null;
+  /** Em quantos ms a última partida passou de cada ponto da carga. */
+  load: Readonly<LoadTimes>;
   size: string;
   locale: string;
+}
+
+/** Nome de cada ponto da carga para quem lê o relato, que é quem conserta o jogo. */
+const LOAD_TEXT: Record<keyof LoadTimes, string> = {
+  map: "mapa", teams: "times", scene: "montagem", photos: "fotos", shaders: "materiais", light: "luz", round: "round", flat: "pediu o minimapa",
+};
+/** "Carga: times 0,7 s, mapa 1,6 s, montagem 2,3 s", na ordem em que aconteceu e contando desde Jogar. */
+function loadLine(load: Readonly<LoadTimes>): string {
+  const marks = (Object.entries(load) as [keyof LoadTimes, number][]).sort(([, a], [, b]) => a - b);
+  return marks.length ? `Carga: ${marks.map(([mark, at]) => `${LOAD_TEXT[mark]} ${(at / 1000).toFixed(1).replace(".", ",")} s`).join(", ")}` : "";
 }
 
 /** O que importa mais vem antes: o link do WhatsApp corta do fim para o começo. */
@@ -82,6 +95,7 @@ export function reportText(kind: ReportKind, words: string, at: Scene): string {
     m && `Partida: ${m.mapId}, round ${m.round}, ${mine} a ${theirs}, de ${m.userSide}`,
     ...at.troubles.map((x) => `Erro às ${new Date(x.at).toLocaleTimeString("pt-BR")}${x.times > 1 ? ` (${x.times} vezes)` : ""}: ${x.text}`),
     `Vídeo: ${at.gpu || "sem 3D"}, gráfico ${at.graphics}${at.fps ? `, ${Math.round(at.fps)} fps` : ""}`,
+    loadLine(at.load),
     `Aparelho: ${browserName(at.agent)}, ${at.size}, ${at.locale}`,
     `Caminho: ${at.steps.join(" ")}`,
   ].filter(Boolean).join("\n");
