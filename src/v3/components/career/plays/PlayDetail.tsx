@@ -88,7 +88,7 @@ export default function PlayDetail({ s, set, on, men, spots, stops, light, child
             <span className="pl-nades">
               {play.side === "TR" && m.slot === "ANCHOR" && <C4Icon size={15} />}
               {play.nades.filter((n) => n.by === m.slot).map((n) => (
-                <span key={n.kind} data-kind={n.kind} title={`${td(n.kind)} · ${placeText(play.mapId, n.at)}`}><UtilityIcon type={n.kind} size={17} /></span>
+                <span key={n.kind} data-kind={n.kind} title={`${t(`plays.nade.${n.kind}`)} · ${placeText(play.mapId, n.at)}`}><UtilityIcon type={n.kind} size={17} /></span>
               ))}
             </span>
           </li>
