@@ -200,7 +200,7 @@ export function publishArticle(portal: HltvPortal, when: When, draft: Draft, moo
   const { kind, weight, clubIds, matchId, fact, star, trust } = draft;
   const article: HltvArticle = {
     id, season: when.season, week: when.week, ...(when.date ? { date: when.date } : when.day !== undefined && { day: when.day }), kind, weight, clubIds, ...(matchId && { matchId }), ...(fact && { fact }), ...(star && { star }), ...(trust && { trust }),
-    ...('tale' in draft ? { tale: { ...draft.tale, v: draft.tale.v ?? nextVersion(portal.articles, draft.tale.code, Math.floor(rng() * 12)) } }
+    ...('tale' in draft ? { tale: { ...draft.tale, v: draft.tale.v ?? nextVersion(portal.articles, draft.tale, Math.floor(rng() * 12)) } }
       : { headline: freshHeadline(portal.articles, [draft.headline, ...(draft.others ?? [])], when.week) }),
     ...(draft.lead && { lead: draft.lead, paragraphs: draft.paragraphs }),
     ...(portal.closedWeek === absOf(when) && { late: true as const }), byline: pick(rng, BYLINES),

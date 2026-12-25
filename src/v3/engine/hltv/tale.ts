@@ -54,8 +54,18 @@ export interface HltvTale {
 export const says = (...paragraphs: (string | false | null | undefined)[][]): string[] =>
   paragraphs.map((sentences) => sentences.filter(Boolean).join(' ')).filter(Boolean);
 
-/** A versão seguinte à última que saiu. Sem nenhuma antes, cada save começa de um ponto. */
-export const nextVersion = (told: { tale?: HltvTale }[], code: TaleCode, seed: number): number => {
-  const last = told.find((a) => a.tale?.code === code)?.tale;
-  return last ? last.v + 1 : seed;
+/** Quantos títulos existem para o melhor em campo. O teste confere com o catálogo. */
+export const MVP_TITLES = 6;
+/** Os números que esses títulos citam. */
+const QUOTED = ['kills', 'rating', 'adr'];
+/**
+ * A versão seguinte à última que saiu. Sem nenhuma antes, cada save começa de um ponto. Quando o melhor em campo repete um número
+ * contra o mesmo rival, pula o título que já saiu com ele.
+ */
+export const nextVersion = (told: { tale?: HltvTale }[], { code, w }: Pick<HltvTale, 'code' | 'w'>, seed: number): number => {
+  const same = told.flatMap(({ tale }) => (tale?.code === code ? [tale] : []));
+  const next = same.length ? same[0].v + 1 : seed;
+  if (code !== 'MVP') return next;
+  const twins = same.filter((x) => x.w.nick === w.nick && x.w.rival === w.rival && QUOTED.some((k) => x.w[k] === w[k]));
+  return Array.from({ length: MVP_TITLES }, (_, k) => next + k).find((v) => twins.every((x) => (x.v - v) % MVP_TITLES !== 0)) ?? next;
 };

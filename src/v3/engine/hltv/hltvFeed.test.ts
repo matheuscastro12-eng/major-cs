@@ -12,6 +12,7 @@ import { advanceSoloWeek, answerSoloInterview, createSoloCareer, respondSoloOffe
 import { frontPage } from './desk.ts';
 import { createHltvPortal, isWeekendNews, pickCover, publishArticle, publishMatch, ranksOf, rollRankingWeek, weekArticles } from './hltvEngine.ts';
 import type { HltvArticle, HltvPortal, MatchStory, ReigningOf } from './hltvEngine.ts';
+import { MVP_TITLES } from './tale.ts';
 import { textsOf, titleOf, unsaid, untranslated } from './testKit.ts';
 
 type Reader = { season: number; week: number; hltv: HltvPortal };
@@ -119,6 +120,18 @@ describe('a manchete não se repete', () => {
     expect(publishArticle(old, when(8), draft).articles.map((a) => [a.id, a.headline])).toEqual([
       [`hltv-${told.nextId}`, 'BIG surpreende ENCE'], [twin.id, 'Semana 7: BIG surpreende ENCE'],
     ]);
+  });
+
+  it('o melhor em campo com os mesmos números contra o mesmo rival leva outro título', () => {
+    expect(versionsOf('news.MVP')).toBe(MVP_TITLES);
+    const best = (nick: string, matchId: string): MatchStory => ({
+      ...when(2), matchId, tournamentName: 'IEM Rio', mapId: 'de_mirage', lan: true, major: false, trophy: false, crowdPct: 50, scoreUser: 13, scoreOpponent: 8,
+      user: { clubId: 'vitality', name: 'Vitality', rank: 3 }, opponent: { clubId: 'furia', name: 'FURIA', rank: 2 }, mvp: { nick, mine: true, kills: 21, deaths: 12, rating: 1.38, adr: 91.2 },
+    });
+    // Com cinco nomes no meio, a roda dos títulos volta ao começo justo na segunda partida igual.
+    const nicks = ['ZywOo', 'a', 'b', 'c', 'd', 'e', 'ZywOo', 'f', 'ZywOo'];
+    const told = nicks.reduce<HltvPortal>((p, nick, i) => publishMatch(p, best(nick, `m${i}`)), { ...portal, articles: [] }).articles.filter((a) => a.tale?.code === 'MVP').map(titleOf);
+    expect([told.length, new Set(told).size]).toEqual([nicks.length, nicks.length]);
   });
 
   it('toda semana abre com o campeonato dela, e a pausa do circuito é dita como pausa', () => {
