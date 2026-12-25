@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import type { RepairOp, RepairStep } from '../../state/adminAccounts';
-import { loading, useApi, useLoad } from './api';
+import { date, loading, useApi, useLoad } from './api';
+import { count, num } from './labels';
 const descriptions = {
   registrar_pagos:
     'Registrar e-mails de contas Premium sem registro de pagamento',
@@ -75,7 +76,7 @@ export function Repairs({
           {plan.map((s) => (
             <details key={s.op} open={!!email}>
               <summary>
-                {s.count} · {descriptions[s.op]}
+                {num(s.count)} · {descriptions[s.op]}
               </summary>
               {s.emails.map((e) => (
                 <code key={e}>{e}</code>
@@ -108,13 +109,16 @@ export function CrmIntegrity() {
         {rank ? (
           <>
             <p>
-              {rank.matches.total} partidas · {rank.matches.conflicts} conflitos
-              ({rank.matches.conflicts7} em 7 dias) · {rank.stalePending}{' '}
-              pendências antigas
+              {count(rank.matches.total, 'partida', 'partidas')} ·{' '}
+              {count(rank.matches.conflicts, 'conflito', 'conflitos')} (
+              {num(rank.matches.conflicts7)} em 7 dias) ·{' '}
+              {count(rank.stalePending, 'pendência antiga', 'pendências antigas')}
             </p>
             {rank.conflicts.map((c) => (
               <details key={c.code}>
-                <summary>{c.code}</summary>
+                <summary>
+                  {c.code} · {date(c.at)}
+                </summary>
                 {c.reports.map((r) => (
                   <code key={r.email}>
                     {r.nick} · {r.email} · {r.won ? 'Vitória' : 'Derrota'}
@@ -124,7 +128,7 @@ export function CrmIntegrity() {
             ))}
             {rank.offenders.map((o) => (
               <p key={o.email}>
-                {o.nick} · {o.conflicts} conflitos
+                {o.nick} · {count(o.conflicts, 'conflito', 'conflitos')}
               </p>
             ))}
           </>

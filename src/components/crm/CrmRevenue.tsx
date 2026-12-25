@@ -5,8 +5,15 @@ import {
   type PointerEvent,
 } from 'react';
 import type { AccountsList, RevenueData } from '../../state/adminAccounts';
-import { loading, money, useApi, useLoad } from './api';
-import { count, methodName, num, sourceName } from './labels';
+import { date, loading, money, useApi, useLoad } from './api';
+import {
+  count,
+  methodName,
+  num,
+  orderStatus,
+  sourceName,
+  tierName,
+} from './labels';
 const sum = (ns: number[]) => ns.reduce((a, b) => a + b, 0);
 /** Uma faixa de números. `main` é o que a faixa quer dizer. */
 function Stats({
@@ -287,8 +294,12 @@ export function Overview({
           <span>
             <b>Revisão necessária</b>
             <br />
-            {k.inconsistentes} inconsistências · {k.pagosSemConta} pagamentos
-            sem conta
+            {count(k.inconsistentes, 'inconsistência', 'inconsistências')} ·{' '}
+            {count(
+              k.pagosSemConta,
+              'pagamento sem conta',
+              'pagamentos sem conta',
+            )}
           </span>
           <button onClick={diagnose}>Abrir Diagnóstico</button>
         </section>
@@ -438,9 +449,16 @@ export function CrmRevenue() {
             <section className="notice">
               <h2>Verificar crédito ou reembolso</h2>
               {f.coins.attention.map((o, i) => (
-                <code key={i}>
-                  {o.email} · {o.tier} · {money(o.cents)} · {o.status}
-                </code>
+                <div className="crm-row" key={i}>
+                  <span>
+                    {o.email}
+                    <small>
+                      {tierName(o.tier)} · {orderStatus(o.status)} ·{' '}
+                      {date(o.at)}
+                    </small>
+                  </span>
+                  <b>{money(o.cents)}</b>
+                </div>
               ))}
             </section>
           )}
