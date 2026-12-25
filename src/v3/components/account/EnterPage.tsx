@@ -18,7 +18,7 @@ import Refusal from "./Refusal";
 import Seal from "./Seal";
 import type { Cards } from "./slots";
 import Stage from "./Stage";
-import { clock, useNow } from "./time";
+import { clock, day, useNow } from "./time";
 import Title from "./Title";
 import { EMAIL, PASSWORD_MIN, SUPPORT } from "./trouble";
 import { openAccount, say } from "./ui";
@@ -231,7 +231,7 @@ function MakePassword({ form, write, leave, account, receipt }: Step & { account
 }
 
 function Receipt({ by, account }: { by: Method; account: Account }) {
-  const { t, formatCurrency, formatDate } = useI18n(),
+  const { t, formatCurrency } = useI18n(),
     [at] = useState(() => Date.now());
   return (
     <div className="receipt">
@@ -239,7 +239,7 @@ function Receipt({ by, account }: { by: Method; account: Account }) {
       <p>
         {t(by === "pix" ? "account.paidPix" : "account.paidCard", {
           price: formatCurrency(priceCents() / 100, "BRL", { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
-          date: formatDate(at, { dateStyle: "medium" }),
+          date: day(at, "medium"),
         })}
       </p>
       <p>{account.email}</p>
