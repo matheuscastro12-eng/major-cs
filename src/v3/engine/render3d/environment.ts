@@ -24,6 +24,7 @@ import { createPatternTexture, createSurfaceTextures, loadPhotoAtlas, loadSkyPho
 import type { PhotoAtlas, Rand, SurfacePixels } from './textures.ts';
 import { finishNow } from './warmup.ts';
 import { NOISE_HEAD, noiseVolume } from './noise.ts';
+import { skipDarkLights } from './darkLights.ts';
 import { installToneCurve } from './tone.ts';
 import { createTrainYard } from './trainYard.ts';
 import type { PieceKind, SetPieces } from './trainYard.ts';
@@ -1175,6 +1176,7 @@ export interface RendererSettings {
 
 export function applyRendererSettings(renderer: RendererSettings, mapId: MapId): void {
   installToneCurve();
+  skipDarkLights();
   renderer.toneMapping = THREE.CustomToneMapping;
   renderer.toneMappingExposure = MAP_THEMES[mapId].exposure;
   renderer.shadowMap.enabled = true;
