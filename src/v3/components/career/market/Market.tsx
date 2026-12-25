@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { td, useI18n } from "../../../i18n";
 import type { TranslationKey } from "../../../i18n";
 import * as F from "../../../engine/career/fmCareer";
-import { PLAYER_ROLES } from "../../../data/realTeams";
+import { ageText, PLAYER_ROLES } from "../../../data/realTeams";
 import type { RegionId } from "../../../data/realTeams";
 import Portrait from "../../PlayerJerseyPortrait";
 import { blockText, ppText, willText } from "../deal/dealText";
@@ -232,7 +232,7 @@ function Row({ s, set, x: { player: p, club, view, priceK, salaryK, will, intere
           <Portrait nick={p.nick} playerId={p.id} displayClubId={p.clubId} clubs={s.clubs} size="sm" />
           <span>
             <a href={fmHref("mercado", p.id)}>{p.nick}</a>
-            <small>{t("solo.anos", { role: td(ROLE[p.role]), age: p.age })} · {club?.name ?? t("market.agenteLivre")}</small>
+            <small>{t("solo.anos", { role: td(ROLE[p.role]), age: ageText(p) })} · {club?.name ?? t("market.agenteLivre")}</small>
           </span>
         </div>
       </th>

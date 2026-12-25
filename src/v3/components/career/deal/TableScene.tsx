@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { td, useI18n } from "../../../i18n";
 import type { TranslationKey } from "../../../i18n";
+import { ageText } from "../../../data/realTeams";
 import * as F from "../../../engine/career/fmCareer";
 import Portrait, { Logo } from "../../PlayerJerseyPortrait";
 import { LaterButton } from "../Desk";
@@ -153,7 +154,7 @@ function Seats({ s, view, forecast }: { s: F.FmCareerState; view: F.TableView; f
           {voice !== "jogador" && other && <span className="fm-crest"><Logo id={other.id} clubs={s.clubs} /></span>}
           <b>{speaker}</b>
           <span>
-            {voice === "jogador" ? t("solo.anos", { role: td(ROLE[player.role]), age: player.age }) : other ? `VRS #${other.vrsRank} · ${player.nick}` : player.nick}
+            {voice === "jogador" ? t("solo.anos", { role: td(ROLE[player.role]), age: ageText(player) }) : other ? `VRS #${other.vrsRank} · ${player.nick}` : player.nick}
           </span>
         </div>
       </div>
