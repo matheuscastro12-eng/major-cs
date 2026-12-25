@@ -3,7 +3,6 @@ import type { MapId } from "../../types";
 import type { SeriesMap } from "./bracket";
 import { mapName } from "./fmWeek";
 
-
 /** Os mapas da série na ordem do veto: os jogados com placar, o de agora aceso, os outros à espera. */
 export default function SeriesMaps({ bestOf, maps, order = [], at, pick }: {
   bestOf: number;
@@ -27,7 +26,7 @@ export default function SeriesMaps({ bestOf, maps, order = [], at, pick }: {
               <img alt="" src={`/maps/table/${m.mapId}.webp`} />
               <small>{t("cup.map", { map: i + 1, bestOf })}</small>
               <b>{mapName(m.mapId)}</b>
-              {played && <strong>{m.scoreUser}–{m.scoreOpponent}</strong>}
+              {played && <strong data-travel={i === maps.length - 1 ? "placar" : undefined}>{m.scoreUser}–{m.scoreOpponent}</strong>}
             </>
           );
         return (

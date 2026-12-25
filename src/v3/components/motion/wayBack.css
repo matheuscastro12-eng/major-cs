@@ -47,3 +47,25 @@
     display: contents;
   }
 }
+
+/* Fora da carreira não há barra: o caminho de volta abre a página, acima do título. */
+.rtm main > .way-back {
+  width: fit-content;
+  max-width: 100%;
+  margin-block: 12px -4px;
+}
+/* No Ultimate ele divide a barra com o nome da página; no celular, ganha a linha de cima. */
+.utcab-top .way-back + h1 {
+  padding-inline-start: 16px;
+  border-inline-start: 1px solid var(--line);
+}
+@media (width <= 680px) {
+  .rtm .utcab-top .way-back {
+    order: -1;
+    flex: 1 0 100%;
+  }
+  .utcab-top .way-back + h1 {
+    padding: 0;
+    border: 0;
+  }
+}

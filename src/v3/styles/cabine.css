@@ -419,12 +419,6 @@ i {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  animation: pulse 1.5s infinite;
-}
-@keyframes pulse {
-  50% {
-    opacity: 0.5;
-  }
 }
 .flex {
   display: flex;
@@ -3748,6 +3742,10 @@ input::placeholder {
 .profile form.flex select {
   flex: 1 1 164px;
 }
+/* "Salvar" e "Salvo" cabem na mesma largura: os campos não andam quando o botão responde. */
+.profile form.flex .action {
+  min-width: 168px;
+}
 .trophies section {
   border-top: 2px solid var(--line);
   color: var(--gray);
@@ -4894,7 +4892,7 @@ small.fm-note {
   width: 134px;
 }
 .fm-roster-table [data-col="action"] {
-  width: 104px;
+  width: 124px;
 }
 .fm-group th[scope="rowgroup"] {
   height: 30px;
@@ -5030,9 +5028,17 @@ small.fm-note {
   justify-content: flex-end;
 }
 .fm-roster-table td[data-col="action"] button {
+  flex-direction: column;
   min-height: 36px;
   width: 100%;
   padding: 4px 8px;
+}
+.fm-roster-table td[data-col="action"] small {
+  display: block;
+  overflow: hidden;
+  color: var(--gray);
+  font: 500 12px/14px var(--sans);
+  text-overflow: ellipsis;
 }
 .fm-empty-row {
   height: 44px;
@@ -5051,74 +5057,6 @@ small.fm-note {
   margin: 0 -16px;
   padding: 0 16px;
 }
-.fm-player-file h2 {
-  min-height: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  font: 800 34px/1 var(--display);
-}
-.fm-player-file h3 {
-  margin: 18px 0 8px;
-  padding-bottom: 6px;
-  border-bottom: 1px solid var(--line);
-  font: 800 16px var(--display);
-}
-.fm-identity {
-  display: grid;
-  grid-template-columns: 168px minmax(0, 1fr);
-  gap: 16px;
-  align-items: end;
-  padding-bottom: 12px;
-}
-.fm-identity .portrait.lg {
-  width: 168px;
-}
-.fm-identity > div {
-  display: grid;
-  gap: 6px;
-  justify-items: start;
-}
-.fm-identity p {
-  margin: 0;
-}
-.fm-ovr-line b {
-  color: var(--accent);
-  font: 700 36px/36px var(--display);
-}
-.fm-stat-grid,
-.fm-attributes {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-  margin: 0;
-}
-.fm-attributes {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin-top: 12px;
-}
-.fm-stat-grid > div,
-.fm-attributes > div {
-  padding: 8px;
-  border-radius: 4px;
-  background: var(--raised);
-}
-.fm-stat-grid dt,
-.fm-attributes dt {
-  color: var(--gray);
-  font: 500 12px var(--sans);
-}
-.fm-stat-grid dd,
-.fm-attributes dd {
-  margin: 2px 0 0;
-  font: 700 22px/24px var(--display);
-}
-.fm-sheet-actions {
-  display: grid;
-  gap: 8px;
-  margin-top: 18px;
-}
-
 /* Tática & Map Pool */
 .fm-tactics {
   display: grid;
@@ -5748,15 +5686,6 @@ dialog.sheet.fm-drawer[open] {
   .fm-work h1 {
     font-size: 28px;
   }
-  .fm-identity {
-    grid-template-columns: 136px minmax(0, 1fr);
-  }
-  .fm-identity .portrait.lg {
-    width: 136px;
-  }
-  .fm-stat-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 @container fm-work (width < 980px) {
   /* Automática: as colunas escondidas não podem reservar largura pelo colspan dos grupos. */
@@ -5772,6 +5701,10 @@ dialog.sheet.fm-drawer[open] {
   .fm-roster-table [data-col="identity"] {
     width: 100%;
     max-width: 0;
+  }
+  /* Com o país e a idade a linha já está cheia. */
+  .fm-roster-table [data-col="identity"] small > span {
+    display: none;
   }
   /* Numa linha só, a frase do grupo alargaria a tabela. */
   .fm-group th[scope="rowgroup"] small {
@@ -6191,6 +6124,20 @@ header .venuePicker span {
 }
 .fm-decide-focus[data-done] p {
   margin: 0;
+}
+.fm-decide-focus .fm-decide-said {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.fm-decide-focus > .fm-decide-more {
+  flex: 1 1 100%;
+}
+.fm-decide-focus[data-done] > .fm-decide-more {
+  margin-top: 12px;
+}
+/* O texto do link começa onde começa o da frase. */
+.fm-decide-focus .fm-goto {
+  margin-inline-start: -8px;
 }
 .fm-shell [data-decide] {
   background: var(--selected);
@@ -8185,7 +8132,8 @@ header .venuePicker span {
 .fm-shell .fm-odds i { grid-column: 1 / -1; display: block; width: 100%; min-width: 0; height: 6px; overflow: hidden; border-radius: 3px; background: var(--gray); }
 .fm-odds em { display: block; height: 100%; background: var(--accent); transform-origin: 0 50%; }
 .fm-shell .fm-form-run { display: flex; gap: 3px; padding-top: 3px; }
-.fm-kickoff-go { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 24px; flex: 1 1 100%; padding-top: 16px; border-top: 1px solid var(--line); }
+.fm-kickoff-go { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 24px; flex: 1 1 100%; }
+.fm-shell .fm-kickoff-go ~ .fm-facts { flex: 1 1 100%; padding-top: 16px; border-top: 1px solid var(--line); }
 .watch-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 .watch-choice > span { flex-basis: 100%; color: var(--gray); font: 500 12px/16px var(--sans); }
 .watch-choice > div { display: flex; gap: 4px; }
@@ -8250,15 +8198,17 @@ header .venuePicker span {
   background: radial-gradient(90% 70% at 50% 34%, color-mix(in srgb, var(--map) 46%, #0b1119), #0a0f16 80%);
   transition: --map 600ms linear;
 }
-.fm-vetoshow[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto auto; isolation: isolate; animation: fm-veto-lights 700ms ease-out; }
+.fm-vetoshow[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto auto; isolation: isolate; animation: fm-veto-lights var(--m-press) ease; }
 @keyframes fm-veto-lights { from { opacity: 0; } }
+/* A luz baixa primeiro e só depois entra o que é do veto: os dois cartazes não aparecem um por cima do outro. */
+.fm-vetoshow > :is(.fm-vetoshow-name, .fm-vetoshow-call, footer), .fm-vetoshow > header > div, .fm-vetoshow-club > b { animation: fm-veto-lights var(--m-quick) ease var(--m-press) backwards; }
 .fm-vetoshow :is(header, footer, h2, p, ol, button) { margin: 0; }
 .fm-vetoshow::before, .fm-vetoshow header::before { content: none; }
 .fm-vetoshow::backdrop { background: none; backdrop-filter: none; }
 
 /* O nome fica atrás da maquete, que passa na frente das letras. */
 .fm-vetoshow-name { position: absolute; inset: clamp(76px, 11dvh, 116px) 0 auto; z-index: -2; height: 1em; font: 800 clamp(120px, min(29vw, 50dvh), 520px)/1 var(--display); letter-spacing: 0.02em; text-align: center; color: color-mix(in srgb, var(--map) 74%, #e9f1fb); pointer-events: none; }
-.fm-vetoshow-name span { position: absolute; inset: 0; animation: fm-veto-name 520ms cubic-bezier(0.16, 0.8, 0.24, 1) backwards; }
+.fm-vetoshow-name span { position: absolute; inset: 0; animation: fm-veto-name var(--m-move) var(--m-out) backwards; }
 /* Duas metades iguais: quando o mapa cai, o nome racha no meio. */
 .fm-vetoshow-name span:first-child { clip-path: inset(-20% -10% 45.6% -10%); }
 .fm-vetoshow-name span:last-child { clip-path: inset(53.6% -10% -30% -10%); }
@@ -8282,13 +8232,15 @@ header .venuePicker span {
 .fm-vetoshow-pips i[data-by] { background: var(--white); }
 .fm-vetoshow-pips i[data-now] { background: var(--accent); animation: fm-veto-now 1.1s ease-in-out infinite alternate; }
 @keyframes fm-veto-now { from { opacity: 0.35; } }
-.fm-vetoshow-club { display: flex; align-items: center; gap: 16px; font: 800 34px/36px var(--display); transition: opacity 300ms, transform 400ms cubic-bezier(0.2, 0.8, 0.2, 1); animation: fm-veto-club 640ms cubic-bezier(0.16, 0.8, 0.24, 1) 120ms backwards; }
-.fm-vetoshow-club[data-side="CT"] { --from: 60px; justify-content: flex-end; transform-origin: 100% 50%; }
-.fm-vetoshow-club[data-side="TR"] { --from: -60px; transform-origin: 0 50%; }
-@keyframes fm-veto-club { from { opacity: 0; transform: translateX(var(--from)); } }
-.fm-vetoshow-club > :is(img, .crest, span) { width: 60px; height: 60px; }
-/* De quem é a vez cresce; o outro recua. */
-.fm-vetoshow[data-turn="TR"] [data-side="CT"], .fm-vetoshow[data-turn="CT"] [data-side="TR"] { opacity: 0.45; transform: scale(0.86); }
+.fm-vetoshow-club { display: flex; align-items: center; gap: 16px; font: 800 34px/36px var(--display); transition: transform 400ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.fm-vetoshow-club > * { transition: opacity 300ms; }
+.fm-vetoshow-club[data-side="CT"] { justify-content: flex-end; transform-origin: 100% 50%; }
+.fm-vetoshow-club[data-side="TR"] { transform-origin: 0 50%; }
+.fm-vetoshow-club > span { display: grid; }
+.fm-vetoshow-club .crest { width: 60px; height: 60px; }
+/* De quem é a vez cresce; o outro recua. A opacidade é do escudo e da sigla, que é como eles chegam voando do cartaz. */
+.fm-vetoshow[data-turn="TR"] [data-side="CT"], .fm-vetoshow[data-turn="CT"] [data-side="TR"] { transform: scale(0.86); }
+.fm-vetoshow[data-turn="TR"] [data-side="CT"] > *, .fm-vetoshow[data-turn="CT"] [data-side="TR"] > * { opacity: 0.45; }
 
 .fm-vetoshow-stage { position: relative; display: grid; place-items: center; min-height: 240px; pointer-events: none; }
 .fm-vetoshow-stage > img { position: absolute; inset: -14%; width: 128%; height: 128%; object-fit: contain; }
@@ -8316,8 +8268,8 @@ header .venuePicker span {
 
 /* A fila: as maquetes apoiadas numa linha só, sem caixa. */
 .fm-vetoshow ol { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); padding: 0; border-top: 1px solid #ffffff2e; list-style: none; }
-.fm-vetoshow li { min-width: 0; animation: fm-veto-slot 480ms cubic-bezier(0.16, 0.8, 0.24, 1) calc(260ms + var(--i) * 55ms) backwards; }
-@keyframes fm-veto-slot { from { opacity: 0; transform: translateY(40px); } }
+.fm-vetoshow li { min-width: 0; animation: fm-veto-slot var(--m-quick) var(--m-out) calc(var(--m-press) + var(--i) * 10ms) backwards; }
+@keyframes fm-veto-slot { from { opacity: 0; transform: translateY(var(--m-side)); } }
 .fm-shell .fm-vetoshow li button { position: relative; display: grid; justify-items: center; gap: 0; width: 100%; min-height: 0; padding: 10px 4px 8px; border: 0; border-radius: 0; background: none; color: var(--white); text-align: center; opacity: 1; }
 .fm-vetoshow li button::before { content: ""; position: absolute; inset: -2px 12% auto; height: 3px; border-radius: 2px; background: var(--accent); transform: scaleX(0); transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 .fm-vetoshow li[data-on] button::before { transform: none; }
@@ -8351,7 +8303,7 @@ header .venuePicker span {
   .fm-shell .fm-vetoshow { padding: 14px 14px 10px; }
   .fm-shell .fm-vetoshow header { grid-template-columns: 48px 1fr 48px; align-items: start; gap: 8px; }
   .fm-vetoshow-club b { display: none; }
-  .fm-vetoshow-club > :is(img, .crest, span) { width: 48px; height: 48px; }
+  .fm-vetoshow-club .crest { width: 48px; height: 48px; }
   .fm-shell .fm-vetoshow h2 { font-size: 22px; line-height: 26px; }
   .fm-vetoshow-pips i { width: 18px; }
   .fm-vetoshow-name { top: 104px; font-size: min(33vw, 170px); }
@@ -8381,6 +8333,7 @@ header .venuePicker span {
 /* Pré-jogo: cartaz do confronto. Palco escuro nos dois temas, como o veto. */
 .fm-hero, .fm-shell .fm-vetoshow { --white: #f4f7fc; --text: #d5dfeb; --accent: #83bbff; --cta: #83bbff; --on-cta: #08182a; }
 .fm-shell .fm-prematch-card:has(> .fm-hero) { padding-top: 0; }
+.fm-prematch > .cup-path { margin: 24px 0 0; }
 .fm-hero {
   --lean: 0;
   container-type: inline-size;
@@ -8395,18 +8348,18 @@ header .venuePicker span {
   transition: --map 900ms linear;
 }
 .fm-hero p, .fm-hero figure { margin: 0; }
-.fm-hero-tag { --go: -1; position: absolute; z-index: -3; top: 74px; left: 2.4cqw; color: color-mix(in srgb, var(--map) 70%, #e9f1fb); font: 800 min(calc(92cqw / var(--tag)), 300px)/0.82 var(--display); letter-spacing: 0; transform: translateX(calc(var(--lean) * -8px)); transition: transform 500ms cubic-bezier(0.2, 0.8, 0.2, 1); animation: fm-hero-slide 760ms cubic-bezier(0.16, 0.8, 0.24, 1) backwards; }
+.fm-hero-tag { --go: -1; position: absolute; z-index: -3; top: 74px; left: 2.4cqw; color: color-mix(in srgb, var(--map) 70%, #e9f1fb); font: 800 min(calc(92cqw / var(--tag)), 300px)/0.82 var(--display); letter-spacing: 0; transform: translateX(calc(var(--lean) * -8px)); transition: transform 500ms cubic-bezier(0.2, 0.8, 0.2, 1); animation: fm-hero-slide var(--m-move) var(--m-out) backwards; }
 .fm-hero-tag[data-side="them"] { --go: 1; right: 2.4cqw; left: auto; }
-@keyframes fm-hero-slide { from { opacity: 0; transform: translateX(calc(var(--go) * 22cqw)); } }
-.fm-hero-stage { position: absolute; inset: 92px 23% 84px; z-index: -2; pointer-events: none; transform: translateX(calc(var(--lean) * -4px)); transition: transform 500ms cubic-bezier(0.2, 0.8, 0.2, 1); animation: fm-hero-land 900ms cubic-bezier(0.16, 0.8, 0.24, 1) 80ms backwards; }
+@keyframes fm-hero-slide { from { opacity: 0; transform: translateX(calc(var(--go) * 5cqw)); } }
+.fm-hero-stage { position: absolute; inset: 92px 23% 84px; z-index: -2; pointer-events: none; transform: translateX(calc(var(--lean) * -4px)); transition: transform 500ms cubic-bezier(0.2, 0.8, 0.2, 1); animation: fm-hero-land var(--m-move) var(--m-out) backwards; }
 /* A imagem traz o prato em volta: passa do palco na mesma medida em que foi gerada. */
 .fm-hero-stage img { position: absolute; inset: -14%; width: 128%; height: 128%; object-fit: contain; opacity: 0; transform: scale(0.94); transition: opacity 700ms, transform 900ms cubic-bezier(0.2, 0.8, 0.2, 1); }
 .fm-hero-stage img[data-on] { opacity: 1; transform: none; }
-@keyframes fm-hero-land { from { opacity: 0; transform: translateY(-36px) scale(1.08); } }
+@keyframes fm-hero-land { from { opacity: 0; transform: translateY(calc(var(--m-side) * -1)) scale(1.04); } }
 /* O craque entra de baixo e some no rodapé, onde ficam os números. */
-.fm-hero-star { --go: -1; position: absolute; z-index: -1; bottom: 0; left: 6.5cqw; width: 31cqw; max-width: 400px; pointer-events: none; mask-image: linear-gradient(#000 56%, transparent 92%); transform: translateX(calc(var(--lean) * 10px)); transition: transform 500ms cubic-bezier(0.2, 0.8, 0.2, 1); animation: fm-hero-rise 820ms cubic-bezier(0.16, 0.8, 0.24, 1) 160ms backwards; }
+.fm-hero-star { --go: -1; position: absolute; z-index: -1; bottom: 0; left: 6.5cqw; width: 31cqw; max-width: 400px; pointer-events: none; mask-image: linear-gradient(#000 56%, transparent 92%); transform: translateX(calc(var(--lean) * 10px)); transition: transform 500ms cubic-bezier(0.2, 0.8, 0.2, 1); animation: fm-hero-rise var(--m-move) var(--m-out) var(--m-step) backwards; }
 .fm-hero-star[data-side="them"] { --go: 1; right: 6.5cqw; left: auto; }
-@keyframes fm-hero-rise { from { opacity: 0; transform: translate(calc(var(--go) * 40px), 60px); } }
+@keyframes fm-hero-rise { from { opacity: 0; transform: translate(calc(var(--go) * var(--m-side)), 32px); } }
 .fm-shell .fm-hero-star .portrait { display: block; width: 100%; background: none; filter: drop-shadow(0 0 26px #05080cb0); }
 .fm-shell .fm-hero header { position: absolute; inset: 0 0 auto; display: flex; align-items: start; justify-content: space-between; height: auto; padding: 18px 20px 0; border: 0; background: none; pointer-events: none; }
 .fm-shell .fm-hero header::before { content: none; }
@@ -8430,7 +8383,7 @@ header .venuePicker span {
 .fm-shell .fm-hero-map small { margin-top: 6px; color: var(--text); font: 500 12px/16px var(--sans); }
 /* Um traço só, de ponta a ponta: o encontro das cores é a estimativa. */
 .fm-hero-bar { position: absolute; inset: auto 0 0; height: 6px; background: #c4d0de66; }
-.fm-hero-bar::before { content: ""; position: absolute; inset: 0; background: var(--accent); transform: scaleX(var(--at)); transform-origin: 0 50%; animation: fm-hero-bar 900ms cubic-bezier(0.2, 0.8, 0.2, 1) 500ms backwards; }
+.fm-hero-bar::before { content: ""; position: absolute; inset: 0; background: var(--accent); transform: scaleX(var(--at)); transform-origin: 0 50%; animation: fm-hero-bar var(--m-count) var(--m-out) var(--m-press) backwards; }
 @keyframes fm-hero-bar { from { transform: scaleX(0.5); } }
 @container fm-work (width < 720px) {
   .fm-hero { height: 540px; }
@@ -8507,6 +8460,7 @@ header .venuePicker span {
 .finale-club { display: flex; align-items: center; gap: 14px; transition: opacity 400ms; }
 .finale-club:first-child { justify-content: flex-end; flex-direction: row; }
 .finale-club:first-child b { order: -1; }
+.finale-club > span { display: grid; }
 .finale-club b { font: 800 clamp(30px, 4vw, 56px)/1 var(--font-display); }
 .finale-club .crest { width: clamp(44px, 5vw, 68px); height: clamp(44px, 5vw, 68px); }
 .finale[data-done] .finale-club:not([data-lead]) { opacity: 0.55; }
@@ -8551,8 +8505,17 @@ header .venuePicker span {
 .finale-share button { min-height: 48px; padding: 0 18px; border: 1px solid var(--control-edge, #7e90a8); border-radius: 4px; background: none; color: inherit; font: 700 15px/20px var(--font-ui); }
 .finale-share button:hover { border-color: var(--accent); color: var(--accent); }
 .finale-share span { color: var(--text); font: 500 14px/20px var(--font-ui); }
-.finale .finale-go { display: flex; align-items: center; justify-content: space-between; gap: 32px; min-height: 52px; padding: 0 20px; border: 0; border-radius: 4px; background: #83bbff; color: #08182a; font: 800 22px/26px var(--font-display); }
+.finale .finale-series { display: grid; justify-items: end; margin-inline-start: auto; }
+.finale .finale-series small { color: var(--gray); font: 600 13px/18px var(--font-ui); }
+.finale .finale-series b { color: var(--white); font: 800 22px/26px var(--font-display); font-variant-numeric: lining-nums tabular-nums; }
+.finale-series span { display: inline-block; }
+.finale .finale-go { display: flex; align-items: center; justify-content: space-between; gap: 32px; min-height: 56px; padding: 0 20px; border: 0; border-radius: 4px; background: #83bbff; color: #08182a; font: 800 22px/26px var(--font-display); }
 .finale .finale-go:hover { background: #a5cdff; }
+.finale-go > span { display: grid; justify-items: start; text-align: start; transition: transform var(--m-quick) var(--m-out); }
+.finale .finale-go small { color: inherit; font: 600 13px/18px var(--font-ui); }
+/* Enquanto o placar corre, a série e a tela seguinte contariam o resultado. O lugar delas já fica guardado. */
+.finale:not([data-done]) :is(.finale-series, .finale-go small) { visibility: hidden; }
+.finale:not([data-done]) .finale-go > span:has(small) { transform: translateY(9px); }
 @media (max-width: 860px) {
   .finale { display: flex; flex-direction: column; gap: 12px; padding: 14px 14px 0; overflow-y: auto; }
   .finale-word { top: 112px; left: 0; right: 0; text-align: center; mask-image: none; }
@@ -8569,6 +8532,7 @@ header .venuePicker span {
   .finale footer { position: sticky; bottom: 0; margin: 0 -14px; padding: 10px 14px; background: #0a0f16; }
   .finale-share { flex: 1 1 100%; }
   .finale-share button { flex: 1; padding: 0 8px; }
+  .finale .finale-series { display: flex; flex: 1 1 100%; align-items: baseline; justify-content: space-between; }
   .finale .finale-go { width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -9145,7 +9109,9 @@ header .venuePicker span {
 .cup-path [data-state="lost"] strong { color: var(--negative); }
 .cup-path [data-state="next"] { background: var(--selected); box-shadow: inset 0 3px var(--accent); }
 .cup-path [data-state="next"] em { color: var(--accent); }
-.cup-path [data-state="ahead"] { background: none; }
+/* No resultado, o destaque é da partida que se está lendo; o jogo de agora fica só com o traço no alto. */
+.cup-path:has(a[aria-current="page"]) > [data-state="next"], .cup-path [data-state="ahead"] { background: none; }
+.cup-path > li:has(> a[aria-current="page"]) { background: var(--selected); }
 .cup-path [data-state="ahead"] b { color: var(--muted); font: 500 14px/20px var(--sans); }
 .cup-path > .cup-path-end {
   display: grid;
@@ -9327,6 +9293,7 @@ a:is(.cup-pair, .cup-card):hover { background: var(--raised); }
 /* Escudo branco em quadro claro some: o quadro dele é escuro */
 .crest.crest[data-light] { background: #1c2733; }
 .series-maps + .fm-kickoff { padding-top: 0; }
+.fm-shell .fm-hero + .series-maps { margin-top: 16px; }
 @media (max-width: 760px) {
   .fm-shell .series-maps { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
   .series-maps li > :is(div, button) { grid-template-columns: minmax(0, 1fr); padding: 8px; }

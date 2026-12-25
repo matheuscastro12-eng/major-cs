@@ -4,7 +4,6 @@ import type { VenueThemeId } from "../data/tournaments";
 import type { MapId } from "../types";
 import { warmMatch } from "./matchWarmup";
 import { readReel, readScreen, saveReel, saveScreen } from "./viewPrefs";
-import type { MatchScreen } from "./viewPrefs";
 
 /** A tela assenta primeiro; abrir o código da partida ocupa o processador. */
 const WARM_MS = 800;
@@ -13,7 +12,7 @@ const WARM_MS = 800;
  * Antes de a bola rolar: 3D ou minimapa, melhores momentos ou o mapa inteiro. Dá para trocar durante a partida.
  * Quem está aqui vai jogar: o que a tela escolhida pede já começa a baixar. Passe `map` quando ele já é o do jogo.
  */
-export default function WatchChoice({ onScreen, map, venue }: { onScreen?: (screen: MatchScreen) => void; map?: MapId | null; venue?: VenueThemeId }) {
+export default function WatchChoice({ map, venue }: { map?: MapId | null; venue?: VenueThemeId }) {
   const { t } = useI18n();
   const [screen, setScreen] = useState(readScreen),
     [reel, setReel] = useState(readReel);
@@ -33,7 +32,6 @@ export default function WatchChoice({ onScreen, map, venue }: { onScreen?: (scre
             onClick={() => {
               setScreen(k);
               saveScreen(k);
-              onScreen?.(k);
             }}
           >
             {k === "3D" ? "3D" : t("live.minimapa")}

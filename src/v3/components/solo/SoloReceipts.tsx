@@ -107,7 +107,7 @@ export default function SoloReceipts({ s, list, empty }: { s: S.SoloCareerState;
   if (!list.length && !empty) return null;
   return (
     <section className="solo-receipts">
-      <h2>{t("solo.rc.title")}</h2>
+      <h2 tabIndex={-1}>{t("solo.rc.title")}</h2>
       {!list.length && <p>{empty}</p>}
       <ul className="rc-list" aria-live="polite">
         {list.slice(0, 4).map((r, i) => <Receipt key={r.n} r={r} seed={s.seed} lead={!i} />)}

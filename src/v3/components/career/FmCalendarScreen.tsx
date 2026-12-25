@@ -33,6 +33,7 @@ export default function FmCalendarScreen({
   const cal = getCalendarWeek(week),
     pause = cal.tournaments.some((event) => event.kind === "PAUSA"),
     door = F.nextDoor(s),
+    { fixture, phase } = F.getDayContext(s),
     spots = new Set(F.heldSpots(s).filter(({ spot }) => spot.season === s.season).map(({ spot }) => spot.week)),
     played = s.matchHistory.filter(
       (m) => m.season === s.season && m.week === week,
@@ -94,7 +95,7 @@ export default function FmCalendarScreen({
         {when === "atual" ? <><p>{deskLine(s)}</p><DeskStrip s={s} /></>
           : when === "futuro" && <p>{t(PLAN[F.deskPlan(s, week)], { week: week + 1 })}</p>}
         {events.map((v) => (
-          <EventPath key={v.id} s={s} v={v} />
+          <EventPath key={v.id} s={s} v={v} next={fixture && phase !== "PLAYED" && v.id === current ? fmHref("pre-jogo", fixture.key) : undefined} />
         ))}
         {loose.map((m) => (
           <p key={m.id}>
@@ -127,9 +128,6 @@ export default function FmCalendarScreen({
               );
             })}
           </ul>
-        )}
-        {week === s.week && s.nextOpponentId && (
-          <a href="#carreira/tatica">{t("calendar.prepararOConfrontoDaSemana")}</a>
         )}
       </section>
       <section>
