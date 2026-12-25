@@ -1,6 +1,8 @@
+import { useRef } from "react";
 import { useI18n, td } from "../../i18n";
 import * as F from "../../engine/career/fmCareer";
 import { Icon } from "../CsIcons";
+import { useArrivals } from "../motion/useArrivals";
 import { fmHref, stopHref } from "./fmRoutes";
 import { dayFull, refTitle, stopTitle } from "./fmText";
 import { priorityItems } from "./overview";
@@ -8,7 +10,9 @@ import type { PriorityItem } from "./overview";
 
 /** Entrada curta das decisões, na ordem em que elas travam o tempo. */
 export default function FmPriorityInbox({ s }: { s: F.FmCareerState }) {
-  const { t } = useI18n();
+  const { t } = useI18n(),
+    list = useRef<HTMLUListElement>(null);
+  useArrivals(list);
   const items = priorityItems(s),
     row = (x: PriorityItem) => {
       const due = x.kind === "STOP" ? x.stop.dueDay : x.kind === "LATER" ? x.decision.dueDay : undefined;
@@ -40,11 +44,11 @@ export default function FmPriorityInbox({ s }: { s: F.FmCareerState }) {
         {items.length > 0 && <small>{t(items.length === 1 ? "fm.overview.waiting.one" : "fm.overview.waiting.other", { count: items.length })}</small>}
         <a href="#carreira/inbox">{t("fm.overview.open")}</a>
       </div>
-      <ul>
+      <ul ref={list}>
         {items.slice(0, 2).map((x) => {
           const r = row(x);
           return (
-            <li key={x.key} data-stop={x.kind === "STOP" || undefined}>
+            <li key={x.key} data-row={x.key} data-stop={x.kind === "STOP" || undefined}>
               <a href={r.href}>
                 <Icon name={x.kind === "MAIL" ? "Envelope" : "Calendário"} size={16} />
                 {r.from && <span>{r.from}</span>}
@@ -56,7 +60,7 @@ export default function FmPriorityInbox({ s }: { s: F.FmCareerState }) {
           );
         })}
         {!items.length && latest && (
-          <li>
+          <li key={latest.id} data-row={latest.id}>
             <a href={fmHref("inbox", latest.id)}>
               <span>{td(latest.senderName)}</span>
               <b>{td(latest.subject)}</b>

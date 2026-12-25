@@ -1,8 +1,8 @@
+import { useState } from "react";
 import { t, useI18n } from "../../i18n";
 import * as F from "../../engine/career/fmCareer";
 import type { PortalWorld } from "../portal/worlds";
-import type { AdvanceView } from "./advanceController";
-import { DayLog, DayNotes } from "./FmAdvanceStrip";
+import { DayLog } from "./FmAdvanceStrip";
 import FmHltvLeaders from "./FmHltvLeaders";
 import FmLineup from "./FmLineup";
 import { FormMark } from "./FormMark";
@@ -35,18 +35,16 @@ function tipFor(s: F.FmCareerState, w: FmWeek): { note: string; href: string; ve
   }
 }
 
-/** Ao lado do título: os dias que estão passando ou a sugestão. */
-function DayLine({ s, w, view }: { s: F.FmCareerState; w: FmWeek; view: AdvanceView }) {
-  const { t } = useI18n(),
-    halted = view.halt === "PAUSED" || view.halt === "LIMIT";
-  if (view.running || (halted && view.days > 0))
-    return (
-      <div className="fm-day-line">
-        <DayNotes s={s} view={view} limit={2} />
-        {!view.running && !view.notes.length && <p>{t("fm.advance.noNews")}</p>}
-      </div>
-    );
-  const tip = tipFor(s, w);
+/**
+ * Ao lado do título, a sugestão. Com os dias correndo ela fica: o que cada um trouxe sai na barra, embaixo da data. O tempo parou
+ * num assunto com a página aberta: a linha espera a tela mudar, e nada pula embaixo do dedo.
+ */
+function Tip({ s, w }: { s: F.FmCareerState; w: FmWeek }) {
+  const now = tipFor(s, w),
+    held = F.getAdvanceStops(s).length > 0,
+    [last, keep] = useState(now);
+  if (!held && last?.note !== now?.note) keep(now);
+  const tip = held ? last : now;
   return tip && (
     <div className="fm-day-line">
       <p>{tip.note}</p>
@@ -60,19 +58,17 @@ export default function FmOverviewScreen({
   s,
   w,
   world,
-  view,
 }: {
   s: F.FmCareerState;
   w: FmWeek;
   world: PortalWorld;
-  view: AdvanceView;
 }) {
   const { t } = useI18n();
   return (
     <div className="fm-overview">
       <div className="fm-ov-title">
         <h1 data-fm-focus tabIndex={-1}>{t("fm.overview.title")}</h1>
-        <DayLine s={s} w={w} view={view} />
+        <Tip s={s} w={w} />
         {F.getDiary(s).log.length > 0 && <DayLog s={s} />}
         <span className="fm-ov-form" title={t("fm.overview.formHelp")}>
           {t("roster.forma")}
