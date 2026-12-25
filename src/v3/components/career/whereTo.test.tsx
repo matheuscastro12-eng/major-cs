@@ -34,8 +34,8 @@ describe("quem muda de página diz para onde", () => {
     for (const { code } of LOCALES) {
       setLocale(code);
       const html = renderToStaticMarkup(<FmDecisionFocus s={drawn} set={() => undefined} stops={stops} stop={stop} halted />),
-        // O nome que o menu dá à página, até o "e" do Map Pool.
-        name = t("career.taticaMapPool").match(/^[\p{L}]+?(?=\s|と|与)/u)![0],
+        // O nome que o menu dá à página, até o "e" do treino.
+        name = t("career.taticaETreino").match(/^[\p{L}]+?(?=\s|と|与)/u)![0],
         [veto] = links(html);
       expect([code, html.match(/<button/g)?.length]).toEqual([code, F.getDecisionChoices(drawn, stop.id).length]);
       expect(veto.href).toBe(`#carreira/tatica/${s.selectedMapId}/veto`);

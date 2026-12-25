@@ -1,11 +1,13 @@
 // A fala da mesa. O motor guarda códigos e números; aqui eles viram frase, na voz de quem está do outro lado.
-import { t, td } from "../../../i18n";
+import { formatDate, t, td } from "../../../i18n";
 import type { TranslationKey } from "../../../i18n";
 import * as F from "../../../engine/career/fmCareer";
+import type { BenchReason } from "../../../data/marketNow";
 import { marketBuyoutK } from "../../../data/realTeams";
 import type { RealPlayer } from "../../../data/realTeams";
 import { decimal, moneyK, weekOf } from "../fmWeek";
 import { nickOf, opensText } from "../fmText";
+import { ROLE } from "../roles";
 
 export type Terms = F.ClubTerms | F.PlayerTerms;
 export const isClubSide = (x: Terms): x is F.ClubTerms => "cashK" in x;
@@ -13,23 +15,37 @@ export const isClubSide = (x: Terms): x is F.ClubTerms => "cashK" in x;
 export type Voice = "clube" | "jogador" | "comprador";
 export const voiceOf = (table: Pick<F.NegotiationTable, "kind">, stage: F.TableStage): Voice =>
   table.kind === "VENDA" ? "comprador" : stage === "CLUBE" ? "clube" : "jogador";
-type LineCode = F.TableCode | "ABRE" | "EMPRESTA" | "EMPRESTOU" | "FICA" | "BALANCA" | "RIVAL_E_TROCA";
+type LineCode = F.TableCode | "ABRE" | "EMPRESTA" | "EMPRESTOU" | "FICA" | "BALANCA" | "RIVAL_E_TROCA" | BenchReason | "BANCO_JOGA";
 /** O teste da mesa confere que toda fala que o motor produz tem chave. */
 export const lineKey = (voice: Voice, code: LineCode) => `mesa.${voice}.${code}` as TranslationKey;
 
-/** Como o outro lado abre a conversa. Na renovação, quem está bem quer ficar e quem não está faz esperar. */
-const opening = (table: F.NegotiationTable, will: number): LineCode =>
-  table.kind === "EMPRESTIMO" ? "EMPRESTA" : table.kind === "RENOVACAO" ? (will >= 60 ? "FICA" : "BALANCA") : "ABRE";
+/** O dia do anúncio por extenso: "9 de dezembro". */
+const sinceText = (since: string | number | undefined) => (since ? formatDate(String(since), { day: "numeric", month: "long", timeZone: "UTC" }) : "");
+const SHELF = { BANCO: "mesa.shelf.BANCO", A_VENDA: "mesa.shelf.A_VENDA", SAINDO: "mesa.shelf.SAINDO" } as const satisfies Record<BenchReason, TranslationKey>;
+/** Por que o clube dele já não conta com ele, e desde quando. */
+export const shelfText = (data: F.WillReason["data"] = {}) => t(SHELF[data.reason as BenchReason], { since: sinceText(data.since) });
+/** Já foi embora do nosso time: até quando joga e o que ele deixa. */
+export const goneText = (s: F.FmCareerState, p: RealPlayer) => t("chegada.saiuNota", { week: weekOf(F.monthEnd(s)), role: td(ROLE[p.role]) });
+
+/** Como o outro lado abre a conversa. O clube conta o que já decidiu sobre ele; na renovação, quem está bem quer ficar e quem não está faz esperar. */
+function opening(table: F.NegotiationTable, will: number, player: RealPlayer | undefined, shelf: F.ShelfNote | null): LineCode {
+  if (table.kind === "EMPRESTIMO") return "EMPRESTA";
+  if (table.kind === "RENOVACAO") return will >= 60 ? "FICA" : "BALANCA";
+  if (!shelf || table.stage !== "CLUBE") return "ABRE";
+  return shelf.reason === "BANCO" && player?.isStarter ? "BANCO_JOGA" : shelf.reason;
+}
 
 /** O que o outro lado disse nesta rodada, ou a primeira fala dele. */
-export function theirLine(table: F.NegotiationTable, will: number, turn?: F.TableTurn): string {
-  const stage = turn?.stage ?? table.stage,
+export function theirLine(s: F.FmCareerState, table: F.NegotiationTable, will: number, turn?: F.TableTurn): string {
+  const target = turn ? undefined : F.findPlayer(s, table.playerId)?.player,
+    shelf = target ? F.shelfOf(s, target) : null,
+    stage = turn?.stage ?? table.stage,
     data = turn?.data ?? {},
     club = turn?.club ?? table.club,
     player = turn?.player ?? table.player,
-    code = !turn ? opening(table, will) : turn.code === "ACEITOU" && table.kind === "EMPRESTIMO" ? "EMPRESTOU" : turn.code === "RIVAL_NA_MESA" && data.nick ? "RIVAL_E_TROCA" : turn.code;
+    code = !turn ? opening(table, will, target, shelf) : turn.code === "ACEITOU" && table.kind === "EMPRESTIMO" ? "EMPRESTOU" : turn.code === "RIVAL_NA_MESA" && data.nick ? "RIVAL_E_TROCA" : turn.code;
   return t(lineKey(voiceOf(table, stage), code), {
-    nick: table.playerNick, club: data.club ?? table.clubName, swap: data.nick, price: moneyK(Number(data.priceK ?? 0)),
+    since: sinceText(shelf?.since), nick: table.playerNick, club: data.club ?? table.clubName, swap: data.nick, price: moneyK(Number(data.priceK ?? 0)),
     cash: moneyK(club.cashK), pct: club.sellOnPct, salary: moneyK(player.salaryK), signing: moneyK(player.signingK), months: player.months,
   });
 }
@@ -57,7 +73,7 @@ export const offerText = (s: F.FmCareerState, terms: Terms): string =>
 
 const OURS = { ACEITE: "mesa.we.ACEITE", BLEFE: "mesa.we.BLEFE", PRESSAO: "mesa.we.PRESSAO", SAIDA: "mesa.we.SAIDA" } as const;
 export function turnText(s: F.FmCareerState, table: F.NegotiationTable, turn: F.TableTurn): string {
-  if (turn.by === "ELES") return theirLine(table, 0, turn);
+  if (turn.by === "ELES") return theirLine(s, table, 0, turn);
   return turn.code in OURS ? t(OURS[turn.code as keyof typeof OURS]) : offerText(s, (turn.club ?? turn.player)!);
 }
 
@@ -66,6 +82,7 @@ export const heatText = (heat: F.TableHeat) => t(HEAT[heat]);
 
 const CAUSE: Partial<Record<F.TableCode, TranslationKey>> = {
   BLEFE_COLOU: "mesa.cause.BLEFE_COLOU", BLEFE_PEGO: "mesa.cause.BLEFE_PEGO", RIVAL_NA_MESA: "mesa.cause.RIVAL_NA_MESA", LIGOU_DE_VOLTA: "mesa.cause.LIGOU_DE_VOLTA",
+  VAZOU: "mesa.cause.VAZOU",
 };
 /** Por que o interesse deles está onde está: a jogada, ou o que mudou na nossa última proposta. */
 export function heatCause(s: F.FmCareerState, table: F.NegotiationTable): string {
@@ -81,6 +98,19 @@ export function heatCause(s: F.FmCareerState, table: F.NegotiationTable): string
   const [lever] = F.changedLevers(before, now),
     value = lever && (now as unknown as Record<string, string | number | null>)[lever];
   return lever ? (value ? pieceText(s, lever, value) : t("mesa.cause.dropped", { lever: t(LEVER[lever]) })) : "";
+}
+
+/** Sair na imprensa: antes, a chance e o que acontece; depois, o que aconteceu e a matéria. null quando não é notícia. */
+export function leakText(s: F.FmCareerState, table: F.NegotiationTable): { title: string; text: string; articleId?: string } | null {
+  // Quem pede mais é o dono dele ou, com o clube já de acordo, o agente.
+  const said = (effect: F.LeakEffect) => (effect === "PRECO" && voiceOf(table, table.stage) === "jogador" ? "AGENTE" : effect),
+    who = { club: table.clubName, nick: table.playerNick, rise: Math.round(F.LEAK_RISE * 100) };
+  if (table.leak) {
+    const story = s.hltv.articles.find((a) => a.fact?.kind === "NEGOCIO" && a.fact.playerId === table.playerId && a.fact.to === s.userClubId);
+    return { title: t("mesa.leaked"), text: t(`mesa.leaked.${said(table.leak.effect)}`, who), articleId: story?.id };
+  }
+  const risk = F.leakRisk(s, table);
+  return risk && { title: t("mesa.leak.risk", { pct: Math.round(risk.chance * 100) }), text: t(`mesa.leak.${said(risk.effect)}`, { ...who, out: risk.out?.nick }) };
 }
 
 export const TEMPER = {
@@ -113,8 +143,9 @@ const BLOCK = {
   LIMITE_EMPRESTIMO: "mesa.block.LIMITE_EMPRESTIMO", MESAS_CHEIAS: "mesa.block.MESAS_CHEIAS", SEM_JOGADOR: "mesa.block.SEM_JOGADOR",
 } as const satisfies Record<F.TableBlocker, TranslationKey>;
 export function blockText(s: F.FmCareerState, blocker: F.TableBlocker, playerId: string): string {
-  const club = F.findPlayer(s, playerId)?.club,
+  const { player, club } = F.findPlayer(s, playerId) ?? {},
     lock = blocker === "MESA_FECHADA" ? F.deskLock(s) : blocker === "CLUBE_EM_CAMPO" ? F.deskLock(s, club?.id) : null;
+  if (blocker === "NAO_QUER" && player && club?.id === s.userClubId) return goneText(s, player);
   return t(BLOCK[blocker], {
     days: F.tableCoolDays(s, playerId), week: weekOf(F.renewalWeek(s, playerId)), club: club?.name ?? "", event: td(lock?.name ?? ""), opens: lock ? opensText(s, lock) : "",
   });
@@ -127,8 +158,9 @@ const WILL = {
   BEM_TRATADO: "mesa.will.BEM_TRATADO", MAL_TRATADO: "mesa.will.MAL_TRATADO", TESTE: "mesa.will.TESTE", MORAL_ALTA: "mesa.will.MORAL_ALTA", MORAL_BAIXA: "mesa.will.MORAL_BAIXA",
   TITULAR: "mesa.will.TITULAR", BANCO: "mesa.will.BANCO", CASA: "mesa.will.CASA", RELACAO_BOA: "mesa.will.RELACAO_BOA", RELACAO_RUIM: "mesa.will.RELACAO_RUIM",
   ZEBRA: "mesa.will.ZEBRA",
-} as const satisfies Record<F.WillCode, TranslationKey>;
-export const willText = ({ code, data }: F.WillReason) => t(code === "VAGA_ABERTA" && !data?.nick ? "mesa.will.VAGA_LIVRE" : code === "FIM_CONTRATO" && data?.months === 1 ? "mesa.will.contractOne" : WILL[code], data);
+} as const satisfies Record<Exclude<F.WillCode, "FORA_DOS_PLANOS">, TranslationKey>;
+export const willText = ({ code, data }: F.WillReason) => (code === "FORA_DOS_PLANOS" ? shelfText(data)
+  : t(code === "VAGA_ABERTA" && !data?.nick ? "mesa.will.VAGA_LIVRE" : code === "FIM_CONTRATO" && data?.months === 1 ? "mesa.will.contractOne" : WILL[code], data));
 
 const MEMORY = {
   FECHOU: "mesa.memory.FECHOU", PAGOU_PEDIDO: "mesa.memory.PAGOU_PEDIDO", OFENDEU: "mesa.memory.OFENDEU", BLEFOU: "mesa.memory.BLEFOU", SAIU: "mesa.memory.SAIU",

@@ -3,11 +3,11 @@ import { ACADEMY_PROSPECTS_POOL, getAllRealPlayers, regionOfNation } from '../..
 import type { RealPlayer, RegionId } from '../../../data/realTeams.ts';
 import { ATTR, clamp } from '../../career.ts';
 import { STAFF_CATALOG } from '../market.ts';
-import { absWeek, book, getUserClub, pushInbox, rngFor, staffLevel } from '../shared.ts';
+import { absWeek, book, clubById, getUserClub, pushInbox, rngFor, staffLevel } from '../shared.ts';
 import type { FmCareerState } from '../types.ts';
 import { getStaffAttributes } from './staff.ts';
 import { findPlayer, getDepth, hash01, pct, withDepth } from './state.ts';
-import type { KnowledgeLevel, PersonalityTraits, ScoutAssignment, ScoutCircuit, ScoutedPlayerView, ScoutedRange, TraitKey } from './types.ts';
+import type { KnowledgeLevel, PersonalityTraits, ScoutAssignment, ScoutCircuit, ScoutedLevels, ScoutedPlayerView, ScoutedRange, TraitKey } from './types.ts';
 
 // ─── Personalidade ───────────────────────────────────────────────────────────
 
@@ -21,12 +21,15 @@ const originalPotential = (id: string) => {
 /** Média de dois sorteios: a maioria fica no meio, os extremos são raros. */
 const bell = (id: string, topic: string) => Math.round(100 * ((hash01(`${id}-${topic}-1`) + hash01(`${id}-${topic}-2`)) / 2));
 
-/** Os traços saem só do id: o mesmo jogador é a mesma pessoa em qualquer save. */
+const people = new Map<string, PersonalityTraits>();
+/** Os traços saem só do id: o mesmo jogador é a mesma pessoa em qualquer save, e a conta é feita uma vez. */
 export function getPersonalityTraits(playerId: string): PersonalityTraits {
-  return {
+  let traits = people.get(playerId);
+  if (!traits) people.set(playerId, (traits = {
     lanClutch: bell(playerId, 'lan'), tiltResilience: bell(playerId, 'tilt'), workEthic: bell(playerId, 'treino'),
     hiddenPotential: clamp(originalPotential(playerId) + Math.round(hash01(`${playerId}-oculto`) * 12) - 5, 0, 99),
-  };
+  }));
+  return traits;
 }
 
 /** Até onde ele chega de fato: o teto oculto só conta quando passa do potencial publicado. */
@@ -45,7 +48,7 @@ export const traitLabel = (key: Exclude<TraitKey, 'hiddenPotential'>, value: num
 function baseKnowledge(state: FmCareerState, player: RealPlayer): number {
   const user = getUserClub(state);
   if (player.clubId === user.id || state.academy.some((p) => p.id === player.id)) return 100;
-  const club = state.clubs.find((c) => c.id === player.clubId);
+  const club = clubById(state, player.clubId);
   const near = (club?.region ?? regionOfNation(player.nationality)) === user.region;
   const sameTier = club ? club.tier === user.tier : user.tier === 3;
   const base = near && sameTier ? 78 : near ? 52 : sameTier ? 38 : 20;
@@ -89,11 +92,21 @@ const SIGNATURE: Record<RealPlayer['role'], number> = {
 /** Conhecimento em que cada traço aparece. O teto oculto só com tudo revelado. */
 export const TRAIT_AT: Record<TraitKey, number> = { workEthic: 71, tiltResilience: 80, lanClutch: 90, hiddenPotential: 100 };
 
+/** O nível e o potencial em faixa: tudo o que uma lista de mil nomes mostra de cada um. */
+export function getScoutedLevels(state: FmCareerState, player: RealPlayer, knowledge = getPlayerKnowledge(state, player)): ScoutedLevels {
+  const level = knowledgeLevel(knowledge);
+  return {
+    knowledge, level,
+    overall: rangeOf(player.overall, knowledge, `${player.id}-ovr`),
+    potential: level === 'DESCONHECIDO' ? null : rangeOf(trueCeiling(player), knowledge, `${player.id}-pot`),
+  };
+}
+
 /** O que a tela pode mostrar de um jogador com o que o clube sabe hoje. */
 export function getScoutedPlayerView(state: FmCareerState, player: RealPlayer): ScoutedPlayerView {
-  const knowledge = getPlayerKnowledge(state, player);
-  const level = knowledgeLevel(knowledge);
-  const dark = level === 'DESCONHECIDO';
+  const levels = getScoutedLevels(state, player);
+  const { knowledge } = levels;
+  const dark = levels.level === 'DESCONHECIDO';
   const real = { ...getPersonalityTraits(player.id), hiddenPotential: trueCeiling(player) };
   const traits = Object.fromEntries(
     (Object.keys(TRAIT_AT) as TraitKey[]).map((k) => [k, knowledge >= TRAIT_AT[k] ? real[k] : null]),
@@ -101,9 +114,7 @@ export function getScoutedPlayerView(state: FmCareerState, player: RealPlayer): 
   const traitLabels: ScoutedPlayerView['traitLabels'] = {};
   for (const k of ['lanClutch', 'tiltResilience', 'workEthic'] as const) if (traits[k] !== null) traitLabels[k] = traitLabel(k, real[k]);
   return {
-    playerId: player.id, knowledge, level,
-    overall: rangeOf(player.overall, knowledge, `${player.id}-ovr`),
-    potential: dark ? null : rangeOf(real.hiddenPotential, knowledge, `${player.id}-pot`),
+    playerId: player.id, ...levels,
     attributes: player.attributes.map((v, i) => (dark && i !== SIGNATURE[player.role] ? null : rangeOf(v, knowledge, `${player.id}-a${i}`))),
     traits, traitLabels,
   };

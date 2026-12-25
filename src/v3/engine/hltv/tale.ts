@@ -1,0 +1,34 @@
+// A notícia guardada como fato: um código, os nomes e os números. Quem escreve a frase é a tela, no idioma da pessoa (components/portal/tale.ts).
+
+/** O quanto dá para confiar: comentário de corredor, apurado com quem está no negócio ou confirmado pelo clube. */
+export type HltvTrust = 'BOATO' | 'APURACAO' | 'OFICIAL';
+
+export type TaleCode =
+  // O boato que nasce, o que cresce, o que espera um campeonato e o que esfria.
+  | 'BOATO' | 'BOATO_LIVRE' | 'ACERTO' | 'ACERTO_LIVRE' | 'ESPERA' | 'SEM_CAIXA' | 'SEM_SUBSTITUTO' | 'FICA' | 'SEM_TROCA'
+  // O que os clubes confirmam.
+  | 'TROCA' | 'TROCA_SECA' | 'LIVRE' | 'EMPRESTIMO' | 'VENDA' | 'MULTA'
+  // A nossa conversa quando sai na imprensa, e o fim dela.
+  | 'MESA_CLUBE' | 'MESA_JOGADOR' | 'MESA_LIVRE' | 'SEM_ACORDO';
+
+/** Nomes e números que as frases citam. Terminou em K, é dinheiro em milhares. */
+export type TaleWords = Record<string, string | number>;
+
+export interface HltvTale {
+  code: TaleCode;
+  /** Qual versão do título sai. A próxima notícia do mesmo tipo leva a seguinte. */
+  v: number;
+  /** Um parágrafo por item, com as frases separadas por espaço. O primeiro é a linha de apoio. */
+  say: string[];
+  w: TaleWords;
+}
+
+/** Parágrafos com as frases que existem hoje. */
+export const says = (...paragraphs: (string | false | null | undefined)[][]): string[] =>
+  paragraphs.map((sentences) => sentences.filter(Boolean).join(' ')).filter(Boolean);
+
+/** A versão seguinte à última que saiu. Sem nenhuma antes, cada save começa de um ponto. */
+export const nextVersion = (told: { tale?: HltvTale }[], code: TaleCode, seed: number): number => {
+  const last = told.find((a) => a.tale?.code === code)?.tale;
+  return last ? last.v + 1 : seed;
+};

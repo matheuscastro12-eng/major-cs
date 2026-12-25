@@ -55,14 +55,20 @@ describe('mundo que se mexe', () => {
       const move = closed.find((m) => m.playerId === fact.playerId && m.dueAbsWeek === F.absWeek(s))!;
       expect([fact.from ?? 'free-agent', fact.to, fact.priceK]).toEqual([move.fromClubId, move.toClubId, move.priceK]);
       const starts = s.clubs.find((c) => c.id === fact.to)!.players.find((p) => p.id === fact.playerId)!.isStarter;
-      expect([a.headline, a.lead.includes(move.outNick)]).toEqual([a.headline, starts]);
+      expect([move.playerNick, a.trust, a.tale!.w.out]).toEqual([move.playerNick, 'OFICIAL', starts ? move.outNick : undefined]);
     }
+  });
+
+  it('quem acabou de chegar tem tempo de casa: em oito semanas não é vendido nem vira moeda de troca', () => {
+    const rushed = closed.flatMap((came) => [...seen.values()].filter((m) => m.openedAbsWeek >= came.dueAbsWeek && m.openedAbsWeek < came.dueAbsWeek + 8
+      && (m.playerId === came.playerId || (m.outId === came.playerId && m.toClubId === came.toClubId))));
+    expect(rushed.map((m) => `${m.playerNick}: ${m.fromName} → ${m.toName}, no lugar de ${m.outNick}`)).toEqual([]);
   });
 
   it('na trava ninguém vende titular, e ninguém mexe no elenco do usuário', () => {
     for (const m of seen.values()) {
       const week = ((m.openedAbsWeek - 1) % 26) + 1;
-      if (F.getMarketWindow(week).phase === 'TRAVADA') expect(['SEM_ESPACO', 'LIVRE', 'APOSTA']).toContain(m.reason);
+      if (F.getMarketWindow(week).phase === 'TRAVADA') expect(['SEM_ESPACO', 'LIVRE', 'APOSTA', 'FORA_DOS_PLANOS']).toContain(m.reason);
       expect([m.fromClubId, m.toClubId]).not.toContain(start.userClubId);
     }
   });

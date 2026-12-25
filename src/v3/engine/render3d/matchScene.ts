@@ -41,6 +41,7 @@ import { angleDelta } from './angles.ts';
 import { CameraBody } from './cameraBody.ts';
 import { CROUCH_DROP_M, RUN_SPEED, SquadMotion, WALK_SPEED } from './playerMotion.ts';
 import { EYE_HEIGHT_M, PlayerModels } from './players3d.ts';
+import type { MatchClubs } from './clubKit.ts';
 import { giFits } from './gi.ts';
 import { noteFps } from './device.ts';
 import { PostPipeline } from './post.ts';
@@ -78,6 +79,8 @@ export interface SceneProps {
   stickerPool?: readonly WeaponSticker[];
   /** Luvas e faca do usuário. Só aparecem quando a câmera está num jogador dele. */
   cosmetics?: ViewmodelCosmetics | null;
+  /** Os dois clubes, para a cor e o escudo no uniforme. */
+  clubs?: MatchClubs | null;
   arenaAccentColor: string | null;
   heartbeatIntensity: number;
   /** O mini-game tem a mira dele: a da cena sai. */
@@ -997,6 +1000,7 @@ export async function createMatchScene(
     // Em 2x ou 4x a passada acelera junto: o tempo do corpo é o do registro.
     const lived = onTape ? THREE.MathUtils.clamp(playback.clock - posedAt, 0, 0.3) : dt;
     posedAt = playback.clock;
+    models.clubs.dress(getProps().clubs ?? null, m.units[0].side);
     // O braço começa o arremesso antes de a granada sair.
     if (onTape) for (const e of playback.upcoming(THROW_WINDUP)) if (e.k === 'throw') actors[e.by].rig.throwIn(e.t - playback.clock);
     m.units.forEach((unit, i) => {

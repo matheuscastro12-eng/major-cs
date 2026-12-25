@@ -595,6 +595,10 @@
 .deal-facts span {
   color: var(--muted);
 }
+.deal-facts .fm-goto {
+  justify-self: start;
+  padding-left: 0;
+}
 .deal-facts [data-tone="down"] > b {
   color: var(--negative);
 }
@@ -1136,7 +1140,6 @@
   }
   .fm-shell .deal-foot > .fm-choice {
     flex: 1;
-    justify-items: center;
   }
   .deal-plays {
     order: 1;

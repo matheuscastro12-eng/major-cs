@@ -89,9 +89,10 @@ describe('o título do qualificatório', () => {
     // Quem chega à última semana no Closed muda com a temporada: vale o primeiro da lista que estiver lá.
     const eve = ['fnatic', 'liquid', 'imperial'].map((id) => quiet(advance(career(id), SEASON_CALENDAR.length - 1))).find((s) => active(s)?.name === 'Closed Qualifier');
     const s = playWeek(eve ?? expect.fail('ninguém da lista joga o Closed na última semana'), true), [held] = F.heldSpots(s);
-    expect(held.spot).toMatchObject({ season: 2, week: 1 });
-    const next = advance(atRank(s, 38));
-    expect([next.season, next.week, active(next)?.id]).toEqual([2, 1, held.event.id]);
+    expect(held.spot.season).toBe(2);
+    // A semana do evento depende de quem ganhou: quem já entra na primeira pelo ranking leva a de um maior, mais adiante.
+    const next = atEvent(atRank(s, 38), held);
+    expect([next.season, next.week, active(next)?.id]).toEqual([2, held.spot.week, held.event.id]);
   });
 });
 

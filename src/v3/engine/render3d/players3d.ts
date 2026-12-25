@@ -6,6 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import type { Side } from '../../types.ts';
 import { SPECS } from './arsenal/specs.ts';
+import { ClubWear } from './clubKit.ts';
 import { patchMaterial } from './environment.ts';
 import type { LightUniforms } from './environment.ts';
 import { bakedGeometry, loadOpenModel } from './openModels.ts';
@@ -243,8 +244,8 @@ const createXrayMaterials = (): XrayMaterials => ({
 /** Cinza médio do tecido na foto (CLOTH_GREY do build-operators.mjs): a cor da roupa sai dividida por ele. */
 const CLOTH_GREY = 0.32;
 
-/** Roupa da foto tingida para um jogador, com a luz do mapa e um contorno discreto que solta o corpo do fundo. */
-function uniformMaterial(source: THREE.MeshStandardMaterial, look: Look, side: Side, light: LightUniforms): THREE.MeshStandardMaterial {
+/** Roupa da foto tingida para um jogador, com a cor e o escudo do clube, a luz do mapa e um contorno discreto que solta o corpo do fundo. */
+function uniformMaterial(source: THREE.MeshStandardMaterial, look: Look, side: Side, light: LightUniforms, club: ClubWear['sides'][Side]): THREE.MeshStandardMaterial {
   const material = patchMaterial(new THREE.MeshStandardMaterial({
     map: source.map, normalMap: source.normalMap, roughnessMap: source.roughnessMap, roughness: 1, metalness: 0,
   }), light);
@@ -254,18 +255,25 @@ function uniformMaterial(source: THREE.MeshStandardMaterial, look: Look, side: S
     lit.call(material, shader, renderer);
     shader.uniforms.uRim = { value: new THREE.Color(RIM[side]) };
     shader.uniforms.uDye = { value: dye };
+    Object.assign(shader.uniforms, club);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uRim;\nuniform vec3 uDye[5];')
+      .replace('#include <common>', '#include <common>\nuniform vec3 uRim;\nuniform vec3 uDye[5];\nuniform vec3 uClub;\nuniform sampler2D uCrest;')
       // Vermelho é camisa, azul é calça, os dois juntos são o colete. No quadrado da cabeça, o colete é a balaclava; no do capacete, o casco.
+      // O alfa da foto marca a faixa do clube, e o escudo tem o quadrado dele no atlas (SWATCH.crest do build-operators.mjs).
       // A trama é desenhada aqui, e não na foto: algodão miúdo na camisa, quadriculado na calça, náilon grosso no colete.
       // Ela some antes de ficar menor que o pixel, senão chuvisca.
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+#define CLOTH_GREY ${CLOTH_GREY}
 #if defined( USE_MAP ) && defined( USE_ROUGHNESSMAP )
   vec2 cloth = smoothstep(0.15, 0.85, texelRoughness.rb);
   float both = cloth.x * cloth.y;
   vec3 gear = vMapUv.x > 0.75 && vMapUv.y < 0.5 ? uDye[4] : vMapUv.x > 0.5 && vMapUv.x < 0.75 && vMapUv.y < 0.268 ? uDye[3] : uDye[2];
   diffuseColor.rgb *= uDye[0] * (cloth.x - both) + uDye[1] * (cloth.y - both) + gear * both + (1.0 - cloth.x - cloth.y + both);
   vec2 thread = vMapUv * vec2(2048.0, 1024.0);
+  diffuseColor.rgb *= mix(vec3(1.0), uClub / CLOTH_GREY, saturate((1.0 - diffuseColor.a) * 2.0));
+  vec2 sewn = (thread - vec2(1180.0, 398.0)) / vec2(144.0, 110.0);
+  vec2 within = step(vec2(0.0), sewn) * step(sewn, vec2(1.0));
+  diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(uCrest, sewn).rgb * diffuseColor.g / CLOTH_GREY, within.x * within.y);
   float coarse = max(length(dFdx(thread)), length(dFdy(thread)));
   vec2 square = smoothstep(0.34, 0.5, abs(fract(thread / 7.0) - 0.5));
   diffuseColor.rgb *= 1.0
@@ -277,7 +285,7 @@ function uniformMaterial(source: THREE.MeshStandardMaterial, look: Look, side: S
   float lit = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
   totalEmissiveRadiance += uRim * pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 4.0) * (0.022 + 0.055 * smoothstep(0.02, 0.13, lit));`);
   };
-  material.customProgramCacheKey = () => 'rtm-operator-3';
+  material.customProgramCacheKey = () => 'rtm-operator-4';
   return material;
 }
 
@@ -573,6 +581,8 @@ export class SoldierBody {
 
 export class PlayerModels {
   readonly material: THREE.MeshStandardMaterial;
+  /** A cor e o escudo do clube em cada lado. */
+  readonly clubs = new ClubWear();
   private readonly library: WeaponLibrary;
   private readonly sides: Record<Side, SideGeometry> = { TR: buildSide('TR'), CT: buildSide('CT') };
 
@@ -622,7 +632,7 @@ export class PlayerModels {
     let assets: SoldierAssets;
     try {
       wardrobeOf(gltf);
-      const tailor = (side: Side) => LOOKS[side].map((look) => uniformMaterial(cloth.get(look.body)!, look, side, light));
+      const tailor = (side: Side) => LOOKS[side].map((look) => uniformMaterial(cloth.get(look.body)!, look, side, light, this.clubs.sides[side]));
       materials = { TR: tailor('TR'), CT: tailor('CT') };
       assets = { gltf, materials, xray: this.xray };
       bodies = this.rigs.map((_, i) => this.dress(assets, i));
@@ -649,6 +659,7 @@ export class PlayerModels {
     this.disposed = true;
     for (const rig of this.rigs) rig.dispose();
     for (const m of this.cloth) m.dispose();
+    this.clubs.dispose();
     this.charge.geometry?.dispose();
     for (const s of Object.values(this.sides)) Object.values(s).forEach((g: THREE.BufferGeometry) => g.dispose());
     for (const m of Object.values(this.xray).flat()) m.dispose();

@@ -1,11 +1,17 @@
 // O que o técnico decide e o que os campeonatos da semana entregam, contado no portal. Publica e devolve o save: nenhuma regra mora aqui.
+import { ageText } from '../../data/realTeams.ts';
 import type { RealClub, RealPlayer } from '../../data/realTeams.ts';
+import { MAJOR_FIELD, SEASON_CALENDAR } from '../../data/tournaments.ts';
 import { formatMoneyK } from '../career.ts';
 import { publishArticle, streakFact } from '../hltv/hltvEngine.ts';
-import { playerFacts, scoreText, standingText, titleLines } from '../hltv/newsroom.ts';
+import { scoreText, standingText, titleLines } from '../hltv/newsroom.ts';
+import { says } from '../hltv/tale.ts';
+import type { TaleCode, TaleWords } from '../hltv/tale.ts';
+import { likelyEvent } from './balance.ts';
 import { weekEvents } from './competition.ts';
-import { CLOSING_DAY, getDiary } from './diary.ts';
-import { championOf, finalOf, isAlive, loserOf, prizeShare } from './formats.ts';
+import type { LeakEffect } from './depth/types.ts';
+import { CLOSING_DAY, getDiary, MATCH_DAY } from './diary.ts';
+import { championOf, finalOf, FORMATS, isAlive, loserOf, prizeShare } from './formats.ts';
 import { getUserClub, startersOf, weekOfYear } from './shared.ts';
 import type { FmCareerState, FmMatchRecord, TransferNegotiation } from './types.ts';
 
@@ -32,15 +38,37 @@ interface Deal {
   day?: number;
 }
 
+/** O rating como o portal escreve. */
+export const ratingOf = ({ stats }: RealPlayer): number => Math.round(stats.rating * 100) / 100;
+/** Quem é o jogador, em números que o save tem. */
+export const aboutPlayer = (player: RealPlayer): TaleWords => ({ nick: player.nick, age: ageText(player), rating: ratingOf(player) });
+
+/** Vagas que o ranking de hoje pode perder até lá, para o clube do usuário ou para quem ganhou a sua num qualificatório. */
+const FIELD_SLACK = 2;
+/** O próximo campeonato em que o clube entra com o ranking de hoje, contado do dia da notícia. null quando nada garante a vaga. */
+function debutOf(state: FmCareerState, clubId: string, day: number): TaleWords | null {
+  const rank = state.clubs.find((c) => c.id === clubId)?.vrsRank ?? Infinity;
+  const { majorInvites } = state;
+  for (const { week, tournaments } of SEASON_CALENDAR) {
+    if (week < state.week + Number(day >= MATCH_DAY)) continue;
+    const event = clubId === state.userClubId ? likelyEvent(state, week) : tournaments.find((t) => t.tier === 1 && !!t.format && !t.opensAt && t.majorStage !== 'LEGENDS'
+      && (t.kind !== 'MAJOR' ? rank <= FORMATS[t.format].size - FIELD_SLACK : majorInvites?.cycle === t.majorCycle ? majorInvites!.clubIds.includes(clubId) : rank <= MAJOR_FIELD - FIELD_SLACK));
+    if (event) return { event: event.name, debut: week };
+  }
+  return null;
+}
+
 /** Negócio fechado, nosso ou dos outros. */
-export function tellDeal(state: FmCareerState, { player, from, to, priceK, weight, loan, out, day }: Deal): FmCareerState {
-  const move = !from ? `${player.nick} assina com ${to.name}` : loan ? `${player.nick} reforça ${to.name} por empréstimo` : `${player.nick} troca ${from.name} por ${to.name}`;
+export function tellDeal(state: FmCareerState, { player, from, to, priceK, weight, loan, out, day = getDiary(state).day }: Deal): FmCareerState {
+  const code: TaleCode = !from ? 'LIVRE' : loan ? 'EMPRESTIMO' : priceK ? 'TROCA' : 'TROCA_SECA';
+  const debut = player.isStarter || out ? debutOf(state, to.id, day) : null;
   return tell(state, {
-    kind: 'MERCADO', weight, clubIds: from ? [to.id, from.id] : [to.id], star: { nick: player.nick, clubId: to.id },
+    kind: 'MERCADO', weight, trust: 'OFICIAL', clubIds: from ? [to.id, from.id] : [to.id], star: { nick: player.nick, clubId: to.id },
     fact: { kind: 'NEGOCIO', playerId: player.id, from: from?.id ?? null, to: to.id, priceK },
-    headline: priceK && !loan ? `${to.name} paga ${formatMoneyK(priceK)} por ${player.nick}` : move, others: [move],
-    lead: from ? `Chega de ${from.name}${out ? ` e entra na vaga de ${out.nick}` : ''}.` : out ? `Chega livre. ${out.nick} perde a vaga.` : 'Estava livre no mercado.',
-    paragraphs: [`${playerFacts(player)}${out?.back ? ` ${out.nick} faz o caminho inverso.` : ''}`],
+    tale: {
+      code, say: says([from ? (out ? 'chegaNaVaga' : 'chega') : out ? 'livreNaVaga' : 'livre'], ['quem', priceK > 0 && 'custou', out?.back && 'inverso'], [debut && 'estreia']),
+      w: { ...aboutPlayer(player), to: to.name, ...(from && { from: from.name }), ...(priceK > 0 && { priceK }), ...(out && { out: out.nick }), ...debut },
+    },
   }, 'NEUTRO', day);
 }
 
@@ -59,13 +87,63 @@ export function tellSale(before: FmCareerState, sold: FmCareerState, player: Rea
   const five = new Set(startersOf(getUserClub(before)).map((p) => p.id));
   const heir = startersOf(us).find((p) => !five.has(p.id));
   return tell(sold, {
-    kind: 'MERCADO', weight: player.isStarter ? 3 : 2, clubIds: [us.id, buyer.id], star: { nick: player.nick, clubId: buyer.id },
+    kind: 'MERCADO', weight: player.isStarter ? 3 : 2, trust: 'OFICIAL', clubIds: [us.id, buyer.id], star: { nick: player.nick, clubId: buyer.id },
     fact: { kind: 'NEGOCIO', playerId: player.id, from: us.id, to: buyer.id, priceK },
-    headline: how === 'VENDA' ? `${us.name} vende ${player.nick} para ${buyer.name}` : `${buyer.name} paga a multa e leva ${player.nick}`,
-    others: [`${player.nick} troca ${us.name} por ${buyer.name}`],
-    lead: `${buyer.name} pagou ${formatMoneyK(priceK)} por ${player.nick}.`,
-    paragraphs: [`${playerFacts(player)}${heir ? ` A vaga fica com ${heir.nick}.` : ''}`],
+    tale: {
+      code: how, say: says([heir ? 'herda' : 'quem'], [heir && 'quem', how === 'VENDA' ? 'custou' : 'multa']),
+      w: { ...aboutPlayer(player), from: us.name, to: buyer.name, priceK, ...(heir && { heir: heir.nick }) },
+    },
   });
+}
+
+interface Talks {
+  player: RealPlayer;
+  /** null: está sem clube. */
+  from: Side | null;
+  /** O clube já disse sim: falta o contrato dele. */
+  agreed: boolean;
+  /** O que oferecemos ao clube por último ou, com ele de acordo, o que ficou combinado. 0 = nada em dinheiro. */
+  priceK: number;
+}
+interface Leak {
+  /** O que a notícia provocou. */
+  effect: LeakEffect;
+  rival?: { name: string; priceK: number };
+  /** O titular que perguntou da vaga. */
+  asked?: string;
+}
+const LEAK_LINE = { RIVAL: 'rivalEntrou', PRECO: 'clubeEndurece', VESTIARIO: 'titularPergunta' } as const satisfies Record<LeakEffect, string>;
+
+/** Conversa nossa contada pelo portal: quem é, de onde sai e quanto já se falou. */
+const aboutTalks = (state: FmCareerState, { player, from, priceK }: Talks) => {
+  const us = getUserClub(state);
+  return {
+    kind: 'MERCADO', clubIds: from ? [us.id, from.id] : [us.id], star: { nick: player.nick, clubId: from?.id ?? null },
+    fact: { kind: 'NEGOCIO', playerId: player.id, from: from?.id ?? null, to: us.id, priceK, rumor: true },
+    words: { ...aboutPlayer(player), to: us.name, ...(from && { from: from.name }), ...(priceK > 0 && { priceK }) } as TaleWords,
+  } as const;
+};
+
+/** A nossa conversa saiu na imprensa: com quem, por quanto, e o que isso já mexeu. */
+export function tellTalks(state: FmCareerState, { effect, rival, asked, ...talks }: Talks & Leak): FmCareerState {
+  const { from, agreed, priceK } = talks;
+  const { words, ...about } = aboutTalks(state, talks);
+  const lead = !from ? 'motivoLIVRE' : agreed ? (priceK ? 'clubeAceitou' : 'clubeDisseSim') : priceK ? 'ultimaProposta' : 'semValor';
+  return tell(state, {
+    ...about, weight: 3, trust: 'APURACAO',
+    tale: {
+      code: !from ? 'MESA_LIVRE' : agreed ? 'MESA_JOGADOR' : 'MESA_CLUBE', say: says([lead], [effect === 'PRECO' && (!from || agreed) ? 'agenteEndurece' : LEAK_LINE[effect]], ['quem']),
+      w: { ...words, ...(rival && { rival: rival.name, rivalK: rival.priceK }), ...(asked && { out: asked }) },
+    },
+  });
+}
+
+/** A conversa que tinha saído na imprensa acabou sem assinatura. */
+export function tellNoDeal(state: FmCareerState, talks: Talks): FmCareerState {
+  const { from, agreed, priceK } = talks;
+  const { words, ...about } = aboutTalks(state, talks);
+  const lead = !from ? 'segueLivre' : priceK ? (agreed ? 'tinhaAceitado' : 'ultimaProposta') : 'segueEm';
+  return tell(state, { ...about, weight: 2, trust: 'OFICIAL', tale: { code: 'SEM_ACORDO', say: says([lead], ['quem']), w: words } });
 }
 
 // ─── Vestiário e cargo ───────────────────────────────────────────────────────

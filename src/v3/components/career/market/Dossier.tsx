@@ -4,7 +4,7 @@ import * as F from "../../../engine/career/fmCareer";
 import { ageText } from "../../../data/realTeams";
 import type { RealClub, RealPlayer } from "../../../data/realTeams";
 import Portrait, { Logo } from "../../PlayerJerseyPortrait";
-import { Effect } from "../deal/Effect";
+import { Effect, WordEffects } from "../deal/Effect";
 import { blockText, ppText, willText } from "../deal/dealText";
 import { sit } from "../deal/sit";
 import { LaterButton } from "../Desk";
@@ -78,6 +78,7 @@ export default function Dossier({ s, set, player: p, club }: Props & { player: R
               tone={low > 0 ? "up" : high < 0 ? "down" : undefined}
               note={t("mesa.close.fieldNote")}
             />
+            <WordEffects words={impact.words} />
             <Effect
               label={t("career.quimica")}
               value={signed(impact.chemistry)}

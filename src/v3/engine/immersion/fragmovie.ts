@@ -3,6 +3,7 @@
 import type { ClubInfo, HighlightClip, LiveMatchState, PlayerRole } from '../../types.ts';
 import { createLiveMatchFromLineups } from '../liveMatch.ts';
 import type { HltvArticle, HltvArticleKind } from '../hltv/hltvEngine.ts';
+import type { HltvTale } from '../hltv/tale.ts';
 import { clutchSizeOf } from './graffiti.ts';
 
 export interface CareerJersey {
@@ -49,8 +50,8 @@ export interface HltvCover {
   season: number;
   week: number;
   kind: HltvArticleKind;
-  headline: string;
-  lead: string;
+  tale?: HltvTale;
+  headline?: string;
 }
 
 export interface HallOfFameState {
@@ -149,8 +150,7 @@ export function savePlays(hall: HallOfFameState, m: Omit<HallMatch, 'rating' | '
 /** Guarda as capas novas do portal: a lista de matérias gira, a história fica. */
 export function archiveCovers(hall: HallOfFameState, articles: HltvArticle[]): HallOfFameState {
   const known = new Set(hall.covers.map((c) => c.id));
-  const fresh = articles.filter((a) => a.weight === 3 && !known.has(a.id)).map(({ id, season, week, kind, headline, lead }): HltvCover =>
-    ({ id, season, week, kind, headline, lead }));
+  const fresh = articles.filter((a) => a.weight === 3 && !known.has(a.id)).map(({ id, season, week, kind, tale, headline }): HltvCover => ({ id, season, week, kind, ...(tale ? { tale } : { headline }) }));
   return fresh.length ? { ...hall, covers: [...fresh, ...hall.covers].slice(0, COVER_LIMIT) } : hall;
 }
 

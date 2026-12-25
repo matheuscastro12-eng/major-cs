@@ -46,7 +46,7 @@ const ISSUES: Record<string, string> = {
   fundador_sem_numero: 'Fundador sem número',
   fundador_duplicado: 'Número de Fundador repetido',
   admin_sem_premium: 'Admin em conta grátis, que não consegue entrar',
-  sem_metodo: 'Premium sem método de pagamento',
+  sem_metodo: 'Método de pagamento não gravado na conta',
   metodo_divergente: 'Método gravado diferente do pagamento',
 };
 export const issueName = (c: string) => ISSUES[c] ?? c;

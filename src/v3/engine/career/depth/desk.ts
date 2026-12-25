@@ -33,6 +33,8 @@ const isTalking = (t: NegotiationTable) => t.status === 'ABERTA' || t.status ===
 export const isWaiting = (t: NegotiationTable): boolean => isTalking(t) || t.status === 'LIGAM';
 
 export const WEEKS_PER_MONTH = 4;
+/** Última semana absoluta deste mês: é no fim dela que os contratos correm. */
+export const monthEnd = (state: FmCareerState): number => Math.ceil(absWeek(state) / WEEKS_PER_MONTH) * WEEKS_PER_MONTH;
 /** O contrato que esperou o fim do torneio e ainda não foi renovado. */
 export const heldContract = (state: FmCareerState, playerId: string): boolean =>
   playerId in getDepth(state).heldContracts && getUserClub(state).players.some((p) => p.id === playerId && !p.loan && p.contractMonths === 1);

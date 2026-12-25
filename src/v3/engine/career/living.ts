@@ -66,7 +66,7 @@ function phoneFacts(state: FmCareerState): PhoneFact[] {
   const target = [...state.freeAgents].filter((p) => p.role === weakest.role).sort((a, b) => b.overall - a.overall)[0]
     ?? [...state.freeAgents].sort((a, b) => b.overall - a.overall)[0];
   if (target && !closed) facts.push({ kind: 'ALVO', nick: target.nick, clubName: 'livre no mercado' });
-  const expiring = club.players.find((p) => !p.loan && p.contractMonths <= 6);
+  const expiring = club.players.find((p) => !p.loan && p.contractMonths > 0 && p.contractMonths <= 6);
   if (expiring && !closed) facts.push({ kind: 'CONTRATO', nick: expiring.nick, months: expiring.contractMonths });
   const sad = [...startersOf(club), ...benchOf(club)].find((p) => p.morale < 55);
   if (sad) facts.push({ kind: 'MORAL', nick: sad.nick });

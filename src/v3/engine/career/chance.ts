@@ -1,14 +1,17 @@
 // Por que a chance é essa: cada parcela da conta, no mesmo lugar em que a conta é feita. O assistente joga com ela e as
 // telas abrem a mesma lista.
+import { MAP_IDS } from '../../data/maps.ts';
 import type { RealClub } from '../../data/realTeams.ts';
 import type { MapId, MatchOdds } from '../../types.ts';
 import { averagePp } from '../prep.ts';
+import { currentFixtureNode } from './competition.ts';
 import { conditionStrengthGap, hasStudied } from './depth/index.ts';
+import { winsNeeded } from './formats.ts';
 import { livingMoraleShift, livingSkillBonus } from './living.ts';
 import { PP_STRENGTH, prepStrength, STYLE_HOLD, styleCards } from './prepCards.ts';
-import { teamRatingParts, winProbability } from './shared.ts';
-import type { FmCareerState } from './types.ts';
-import { drawnStrength, paperParts, planStrength, UNDERDOG } from './upset.ts';
+import { mean, raceChance, teamRatingParts, winProbability } from './shared.ts';
+import type { FmBestOf, FmCareerState } from './types.ts';
+import { drawnStrength, expectedVeto, paperParts, planStrength, UNDERDOG } from './upset.ts';
 
 /**
  * SQUAD: os cinco de cada lado e o patch. MAP: domínio do mapa. MOOD: moral, entrosamento e pressão de fora.
@@ -74,3 +77,26 @@ export function chancePoints({ chance, parts }: MatchChance): [part: ChancePart,
   [...rows].sort((a, b) => (b.exact - b.points) - (a.exact - a.points)).slice(0, Math.max(0, left)).forEach((r) => { r.points += 1; });
   return rows.filter((r) => r.points !== 0).sort((a, b) => Math.abs(b.points) - Math.abs(a.points)).map((r) => [r.part, r.points]);
 }
+
+/** Mapa do confronto da semana: o do veto fechado ou o escolhido. */
+export const mapOfWeek = (state: FmCareerState): MapId => (state.veto.completed ? state.veto.pickedMaps[0] : state.selectedMapId);
+
+/**
+ * Chance de levar a série a partir do placar dela. Contra o próximo adversário valem os mapas do veto e, com ele aberto,
+ * os que saem se o assistente terminar. Contra os outros ninguém sabe o mapa, e vale a média dos sete.
+ */
+export function seriesChance(state: FmCareerState, opponent: RealClub, from: { bestOf: FmBestOf; user: number; opponent: number }, full = false): number {
+  const next = opponent.id === state.nextOpponentId;
+  const chance = (mapId: MapId) => matchChance(state, opponent, mapId, full).chance;
+  if (next && from.bestOf === 1) return chance(mapOfWeek(state));
+  const maps = Array<number>(from.bestOf);
+  if (next) {
+    const { pickedMaps } = expectedVeto(state, opponent);
+    for (let i = 0; i < maps.length; i++) maps[i] = chance(pickedMaps[i] ?? state.selectedMapId);
+  } else maps.fill(mean(MAP_IDS.map(chance)));
+  return raceChance(maps, winsNeeded(from.bestOf), from.user, from.opponent);
+}
+
+/** Chance contra qualquer clube, do zero e no formato do próximo jogo. */
+export const rivalChance = (state: FmCareerState, rival: RealClub): number =>
+  seriesChance(state, rival, { bestOf: currentFixtureNode(state)?.bestOf ?? 1, user: 0, opponent: 0 });

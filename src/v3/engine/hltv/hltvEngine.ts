@@ -11,6 +11,8 @@ import { MATCH_DAY } from '../career/diary.ts';
 import { FORMATS } from '../career/formats.ts';
 import { angleOf, behindBy, bodyOf, gapTo, leadOf, pointsText, scoreText, standingText, theEvent } from './newsroom.ts';
 import type { MatchTable } from './newsroom.ts';
+import { nextVersion } from './tale.ts';
+import type { HltvTale, HltvTrust } from './tale.ts';
 
 // ─── Contrato ────────────────────────────────────────────────────────────────
 
@@ -43,9 +45,14 @@ export interface HltvArticle {
   /** Dia da semana, contando de 0. Matéria antiga não tem. */
   day?: number;
   kind: HltvArticleKind;
-  headline: string;
-  lead: string;
-  paragraphs: string[];
+  /** O fato, os nomes e os números: a tela monta o texto com eles. Quem lê passa por storyText. */
+  tale?: HltvTale;
+  /** Texto pronto, em matéria que não guarda o fato. */
+  headline?: string;
+  lead?: string;
+  paragraphs?: string[];
+  /** Só no que pode mudar de ideia. Sem ela, é coisa que já aconteceu. */
+  trust?: HltvTrust;
   byline: string;
   /** 3 = capa, 1 = nota. */
   weight: 1 | 2 | 3;
@@ -149,8 +156,8 @@ const BYLINES = ['Redação HLTV', 'Lia Sandoval', 'Tomás Brandt', 'Ivo Marchet
 const OUTLETS = ['HLTV', 'Dust2 Brasil', 'Mesa-redonda do CS', 'Rádio Clutch'];
 
 type When = { season: number; week: number; /** Dia da semana, quando a carreira tem um. */ day?: number };
-/** others: outras manchetes para a mesma notícia, usadas quando a primeira já está na lista. */
-type Draft = Pick<HltvArticle, 'kind' | 'headline' | 'lead' | 'paragraphs' | 'weight' | 'clubIds' | 'matchId' | 'fact' | 'star'> & { others?: string[] };
+type Written = { headline: string; lead: string; paragraphs: string[]; /** Outras manchetes para a mesma notícia, usadas quando a primeira já está na lista. */ others?: string[] };
+type Draft = Pick<HltvArticle, 'kind' | 'weight' | 'clubIds' | 'matchId' | 'fact' | 'star' | 'trust'> & (Written | { tale: Omit<HltvTale, 'v'> });
 
 const CROWD = ['xerife_do_mid', 'pixel_perdido', 'eco_eterna', 'smoke_torta', 'nvg_enjoyer', 'tr_de_natal', 'banana_king', 'coach_de_sofa'];
 const COMMENTS: Record<'BOM' | 'RUIM' | 'NEUTRO' | 'MERCADO', string[]> = {
@@ -172,20 +179,24 @@ export const hasCrowd = (a: Pick<HltvArticle, 'matchId' | 'kind' | 'weight' | 'c
 const freshHeadline = (articles: HltvArticle[], options: string[], week: number): string =>
   [...options, ...options.map((h) => `De novo: ${h}`)].find((h) => articles.every((a) => a.headline !== h)) ?? `Semana ${week}: ${options[0]}`;
 
-export function publishArticle(portal: HltvPortal, when: When, { others = [], ...draft }: Draft, mood: keyof typeof COMMENTS = 'NEUTRO'): HltvPortal {
+export function publishArticle(portal: HltvPortal, when: When, draft: Draft, mood: keyof typeof COMMENTS = 'NEUTRO'): HltvPortal {
   const id = `hltv-${portal.nextId}`;
-  const rng = makeRng(hashSeed(`${id}-${draft.headline}`));
+  const rng = makeRng(hashSeed(`${id}-${'tale' in draft ? draft.tale.code : draft.headline}`));
   const first = Math.floor(rng() * CROWD.length);
   const lines = COMMENTS[draft.kind === 'MERCADO' ? 'MERCADO' : mood];
   const line = Math.floor(rng() * lines.length);
+  const { kind, weight, clubIds, matchId, fact, star, trust } = draft;
   const article: HltvArticle = {
-    id, season: when.season, week: when.week, ...(when.day !== undefined && { day: when.day }), ...draft, ...(portal.closedWeek === absOf(when) && { late: true as const }), headline: freshHeadline(portal.articles, [draft.headline, ...others], when.week), byline: pick(rng, BYLINES),
-    comments: draft.weight === 3 || hasCrowd(draft, null)
+    id, season: when.season, week: when.week, ...(when.day !== undefined && { day: when.day }), kind, weight, clubIds, ...(matchId && { matchId }), ...(fact && { fact }), ...(star && { star }), ...(trust && { trust }),
+    ...('tale' in draft ? { tale: { ...draft.tale, v: nextVersion(portal.articles, draft.tale.code, Math.floor(rng() * 12)) } }
+      : { headline: freshHeadline(portal.articles, [draft.headline, ...(draft.others ?? [])], when.week), lead: draft.lead, paragraphs: draft.paragraphs }),
+    ...(portal.closedWeek === absOf(when) && { late: true as const }), byline: pick(rng, BYLINES),
+    comments: weight === 3 || hasCrowd(draft, null)
       ? [0, 1].map((i) => ({ user: CROWD[(first + i * 3) % CROWD.length], text: lines[(line + i) % lines.length] })) : [],
   };
   const articles = [article, ...portal.articles];
   // Save antigo pode trazer manchete repetida: fica a mais nova.
-  const unique = articles.filter((a, i) => articles.findIndex((b) => b.headline === a.headline) === i);
+  const unique = articles.filter((a, i) => a.headline === undefined || articles.findIndex((b) => b.headline === a.headline) === i);
   return { ...portal, nextId: portal.nextId + 1, articles: unique.slice(0, ARTICLE_LIMIT) };
 }
 
@@ -878,7 +889,7 @@ export function createHltvPortal(input: CreatePortalInput): HltvPortal {
   const publish = (draft: Draft | null) => { if (draft) portal = publishArticle(portal, input, draft); };
 
   // Do assunto mais leve ao maior: a lista mostra o último primeiro.
-  const [kid, other] = clubs.flatMap((club) => club.players.filter((p) => p.isStarter).map((p) => ({ p, club })))
+  const [kid, other] = clubs.flatMap((club) => club.players.filter((p) => p.isStarter && !p.ageGuess).map((p) => ({ p, club })))
     .sort((a, b) => a.p.age - b.p.age || b.p.overall - a.p.overall || a.p.id.localeCompare(b.p.id));
   publish({
     kind: 'EDITORIAL', weight: 1, clubIds: [kid.club.id], star: { nick: kid.p.nick, clubId: kid.club.id }, headline: `${kid.p.nick}, de ${kid.p.age} anos, ${other.p.age > kid.p.age ? 'é o mais novo' : 'está entre os mais novos'} do circuito`,
