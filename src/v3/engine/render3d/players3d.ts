@@ -124,11 +124,11 @@ interface Look {
  */
 export const LOOKS: Record<Side, readonly Look[]> = {
   CT: [
-    { body: 'CT', wear: ['knees'], top: 0x64758a, pants: 0x3b4759, gear: 0x2b323e, helmet: 0x465365, hood: 0x1b1f26 },
-    { body: 'CT2', wear: [], top: 0x728195, pants: 0x546175, gear: 0x313a49, helmet: 0x5a687c, hood: 0x262c37 },
-    { body: 'CT', wear: ['radio'], top: 0x4f637b, pants: 0x3b4452, gear: 0x252b36, helmet: 0x303947, hood: 0x14171c },
-    { body: 'CT2', wear: ['radio'], top: 0x64788f, pants: 0x343f51, gear: 0x3d485a, helmet: 0x3b475a, hood: 0x20262f },
-    { body: 'CT', wear: ['knees', 'radio'], top: 0x6e7c8e, pants: 0x485770, gear: 0x2b313d, helmet: 0x3a4b63, hood: 0x242a33 },
+    { body: 'CT', wear: ['knees'], top: 0x64758a, pants: 0x3b4759, gear: 0x2b323e, helmet: 0x6a7a90, hood: 0x525d6d },
+    { body: 'CT2', wear: [], top: 0x728195, pants: 0x546175, gear: 0x313a49, helmet: 0x728297, hood: 0x5a6575 },
+    { body: 'CT', wear: ['radio'], top: 0x4f637b, pants: 0x3b4452, gear: 0x252b36, helmet: 0x5a687b, hood: 0x434c59 },
+    { body: 'CT2', wear: ['radio'], top: 0x64788f, pants: 0x343f51, gear: 0x3d485a, helmet: 0x62718a, hood: 0x4c5767 },
+    { body: 'CT', wear: ['knees', 'radio'], top: 0x6e7c8e, pants: 0x485770, gear: 0x2b313d, helmet: 0x64799a, hood: 0x525e6f },
   ],
   TR: [
     { body: 'TR', wear: ['beanie', 'knees'], top: 0x938a75, pants: 0x5d5545, gear: 0x5a4b38, helmet: 0, hood: 0x2c2822 },
@@ -247,7 +247,7 @@ const createXrayMaterials = (): XrayMaterials => ({
 const CLOTH_GREY = 0.32;
 
 /** Roupa da foto tingida para um jogador, com a cor e o escudo do clube, a luz do mapa e um contorno discreto que solta o corpo do fundo. */
-function uniformMaterial(source: THREE.MeshStandardMaterial, look: Look, side: Side, light: LightUniforms, club: ClubWear['sides'][Side]): THREE.MeshStandardMaterial {
+export function uniformMaterial(source: THREE.MeshStandardMaterial, look: Look, side: Side, light: LightUniforms, club: ClubWear['sides'][Side]): THREE.MeshStandardMaterial {
   const material = patchMaterial(new THREE.MeshStandardMaterial({
     map: source.map, normalMap: source.normalMap, roughnessMap: source.roughnessMap, roughness: 1, metalness: 0,
   }), light);
@@ -259,7 +259,7 @@ function uniformMaterial(source: THREE.MeshStandardMaterial, look: Look, side: S
     shader.uniforms.uDye = { value: dye };
     Object.assign(shader.uniforms, club);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uRim;\nuniform vec3 uDye[5];\nuniform vec3 uClub;\nuniform sampler2D uCrest;')
+      .replace('#include <common>', '#include <common>\nuniform vec3 uRim;\nuniform vec3 uDye[5];\nuniform vec3 uClub;\nuniform sampler2D uCrest;\nconst vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);\n#define LEAST_LIGHT 0.27')
       // Vermelho é camisa, azul é calça, os dois juntos são o colete. No quadrado da cabeça, o colete é a balaclava; no do capacete, o casco.
       // O alfa da foto marca a faixa do clube, e o escudo tem o quadrado dele no atlas (SWATCH.crest do build-operators.mjs).
       // A trama é desenhada aqui, e não na foto: algodão miúdo na camisa, quadriculado na calça, náilon grosso no colete.
@@ -283,11 +283,20 @@ function uniformMaterial(source: THREE.MeshStandardMaterial, look: Look, side: S
     + (max(square.x, square.y) - 0.3) * 0.2 * (cloth.y - both) * (1.0 - smoothstep(1.2, 2.6, coarse));
 #endif`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-  // O contorno segue a cor do pano: por igual, ele vira um fio claro na borda de cada fita preta.
-  float lit = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
-  totalEmissiveRadiance += uRim * pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 4.0) * (0.022 + 0.055 * smoothstep(0.02, 0.13, lit));`);
+  // O contorno segue a cor do pano e a forma do corpo: pelo relevo do pano, cada costura vira um fio claro no escuro.
+  float lit = dot(diffuseColor.rgb, LUMA);
+  totalEmissiveRadiance += uRim * pow(1.0 - saturate(dot(nonPerturbedNormal, normalize(vViewPosition))), 4.0) * (0.01 + 0.067 * smoothstep(0.02, 0.13, lit));`)
+      // Debaixo de telhado o boneco ficava preto na frente da parede acesa. A luz dele tem um piso, neutro para o azul do CT não
+      // apagar na lâmpada amarela, e maior na cabeça. No sol a diferença não se vê.
+      .replace('vec3 totalDiffuse = ', `float got = dot(reflectedLight.directDiffuse + reflectedLight.indirectDiffuse, LUMA) / max(dot(diffuseColor.rgb, LUMA), 0.002);
+  float least = LEAST_LIGHT * (0.8 + 0.2 * dot(normal, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz));
+  #ifdef USE_MAP
+  least *= vMapUv.x > 0.5 && vMapUv.y < (vMapUv.x > 0.75 ? 0.5 : 0.268) ? 1.5 : 1.0;
+  #endif
+  reflectedLight.indirectDiffuse += diffuseColor.rgb * (sqrt(got * got + least * least) - got);
+  vec3 totalDiffuse = `);
   };
-  material.customProgramCacheKey = () => 'rtm-operator-4';
+  material.customProgramCacheKey = () => 'rtm-operator-5';
   return material;
 }
 

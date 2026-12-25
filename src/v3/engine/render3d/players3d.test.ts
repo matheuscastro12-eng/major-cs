@@ -3,7 +3,10 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { parseOpenModel } from './openModels.ts';
-import { bakeCharge, LOOKS, PlayerRig, SOLDIER_TRIANGLES, SoldierBody, wardrobeOf } from './players3d.ts';
+import { ClubWear } from './clubKit.ts';
+import { createLightUniforms } from './environment.ts';
+import { MAP_THEMES } from './mapThemes.ts';
+import { bakeCharge, LOOKS, PlayerRig, SOLDIER_TRIANGLES, SoldierBody, uniformMaterial, wardrobeOf } from './players3d.ts';
 import type { BodyPose } from './players3d.ts';
 import { drawWeapon, weaponGrip } from './weapons3d.ts';
 import type { WeaponModelId } from './weapons3d.ts';
@@ -132,6 +135,16 @@ describe('roupa dos dez', () => {
       if (l.body !== 'TR2') expect(light(l.top) / light(l.gear), JSON.stringify(l)).toBeGreaterThan(2.5);
       if (l.body.startsWith('CT')) expect(light(l.helmet) / light(l.hood), JSON.stringify(l)).toBeGreaterThan(1.6);
     }
+  });
+
+  // O encaixe é por trecho de texto do three: numa versão nova dele, um trecho que muda de nome tira a tinta sem avisar.
+  it('a faixa, o escudo, o contorno e o piso de luz entram no shader', () => {
+    const { vertexShader, fragmentShader } = THREE.ShaderLib.physical;
+    const shader = { uniforms: {}, vertexShader, fragmentShader };
+    uniformMaterial(new THREE.MeshStandardMaterial(), LOOKS.CT[0], 'CT', createLightUniforms(null, MAP_THEMES.de_dust2), new ClubWear().sides.CT)
+      .onBeforeCompile(shader as never, null as never);
+    for (const line of ['*= uDye[0]', 'uClub / CLOTH_GREY', 'texture2D(uCrest, sewn)', 'totalEmissiveRadiance += uRim', 'reflectedLight.indirectDiffuse += diffuseColor.rgb']) expect(shader.fragmentShader).toContain(line);
+    expect(shader.uniforms).toMatchObject({ uClub: {}, uCrest: {}, uDye: {} });
   });
 
   it('é um desenho só por jogador, e longe troca pela malha leve', async () => {
