@@ -21,7 +21,7 @@ import { saysOf } from "./saveSays";
 import Seal from "./Seal";
 import { cardOf } from "./slots";
 import type { Cards } from "./slots";
-import { stamp, useNow } from "./time";
+import { day, stamp, useNow } from "./time";
 import { closeAccount, say, useUi } from "./ui";
 import type { ModeSlot } from "./ui";
 import { useAsk } from "./useAsk";
@@ -117,8 +117,8 @@ function Saves({ cards }: { cards: Cards }) {
   );
 }
 
-function Sheet({ account, cards, renamed }: { account: Account; cards: Cards; renamed: (nick: string) => void }) {
-  const { t, formatCurrency, formatDate } = useI18n(),
+function Sheet({ asked, account, cards, renamed }: { asked: number; account: Account; cards: Cards; renamed: (nick: string) => void }) {
+  const { t, formatCurrency } = useI18n(),
     sheet = useRef<HTMLDialogElement>(null),
     box = useRef<HTMLFormElement>(null),
     { busy, trouble, ask } = useAsk(box),
@@ -127,8 +127,11 @@ function Sheet({ account, cards, renamed }: { account: Account; cards: Cards; re
     [old] = useState(oldSavesHere),
     [erasing, erase] = useState(false),
     [password, write] = useState("");
+  // Pediram de novo enquanto ele ainda saía da tela: volta.
   useEffect(() => {
     if (!sheet.current!.open) sheet.current!.showModal();
+  }, [asked]);
+  useEffect(() => {
     void accountSummary().then(learn);
     // Um link daqui de dentro leva a outra tela: o painel sai da frente.
     return watchSpot(() => sheet.current?.close());
@@ -149,7 +152,7 @@ function Sheet({ account, cards, renamed }: { account: Account; cards: Cards; re
           <Seal of={account} big />
           <Nick account={account} renamed={renamed} />
           <p>{account.email}</p>
-          <p>{facts?.createdAt ? t("account.since", { date: formatDate(facts.createdAt, { dateStyle: "long" }) }) : t("account.forLife")}</p>
+          <p>{facts?.createdAt ? t("account.since", { date: day(facts.createdAt, "long") }) : t("account.forLife")}</p>
         </div>
         <Saves cards={cards} />
         {(old || facts?.saves.some((x) => isOldSlot(x.slot))) && (
@@ -167,7 +170,7 @@ function Sheet({ account, cards, renamed }: { account: Account; cards: Cards; re
               {facts?.payments.map((p) => (
                 <li key={p.reference}>
                   <span>{t(PAID[p.method], { item: t(ITEM[p.item]) })}</span>
-                  <span>{formatDate(p.at, { dateStyle: "medium" })}</span>
+                  <span>{day(p.at, "medium")}</span>
                   <b>{p.cents !== null && formatCurrency(p.cents / 100, "BRL", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b>
                 </li>
               ))}
@@ -222,12 +225,12 @@ export default function AccountDialog({ cards, renamed }: {
   /** A conta ganhou outro nome: o jogo passa a usar o mesmo. */
   renamed: (nick: string) => void;
 }) {
-  const open = useUi((u) => u.panel),
+  const asked = useUi((u) => u.panel),
     { account } = useAccount(),
     paid = !!account?.paid;
   useEffect(() => {
     // Saiu da conta com o painel aberto: ele não reaparece na próxima entrada.
-    if (open && !paid) closeAccount();
-  }, [open, paid]);
-  return open && paid ? <Sheet account={account!} cards={cards} renamed={renamed} /> : null;
+    if (asked && !paid) closeAccount();
+  }, [asked, paid]);
+  return asked && paid ? <Sheet asked={asked} account={account!} cards={cards} renamed={renamed} /> : null;
 }

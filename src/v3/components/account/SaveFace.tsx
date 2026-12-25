@@ -9,8 +9,8 @@ import type { SaveCard } from "./slots";
 import type { ModeSlot } from "./ui";
 
 const ICON: Record<ModeSlot, string> = { manager: "Tática", solo: "AWP", ut: "Cartas" };
-/** O número não se separa da palavra dele na quebra de linha: "temporada 2" anda junto. */
-const bound = (text: string) => text.replace(/(\p{L}) (\d)/gu, "$1\u00a0$2");
+/** O número não se separa da palavra dele na quebra de linha: "temporada 2" e "4-дивизион" andam juntos. */
+const bound = (text: string) => text.replace(/(\p{L}) (\d)/gu, "$1\u00a0$2").replace(/(\d-)(?=\p{L})/gu, "$1\u2060");
 
 export default function SaveFace({ slot, card }: { slot: ModeSlot; card: SaveCard | null }) {
   const { t } = useI18n(),
