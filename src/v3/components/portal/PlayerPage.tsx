@@ -6,9 +6,9 @@ import { playerSheet } from "../../engine/hltv/pages";
 import { decimal } from "../career/fmWeek";
 import { ROLE } from "../career/roles";
 import Portrait, { Logo } from "../PlayerJerseyPortrait";
-import { StoryList } from "./ArticlePage";
 import { Gone, Go, Photo, RivalRow } from "./bits";
 import { Block, DealRow } from "./Front";
+import { StoryList } from "./StoryList";
 import { fieldColor, METRIC_HINT, METRIC_LABEL, metricText, pageHref, ratingText } from "./text";
 import type { PortalWorld } from "./worlds";
 

@@ -270,7 +270,7 @@ const LEGENDS = [
     how: tk("ut.legend.mvpHow"),
     links: [
       ["#ut/dmes", tk("ut.sbcs")],
-      ["#ut/competitivo/major", tk("ut.majorDeFimDeSemana")],
+      ["#ut/major", tk("ut.majorDeFimDeSemana")],
     ],
   },
   {
@@ -284,7 +284,7 @@ const LEGENDS = [
   },
 ];
 
-function Legends({ s }: { s: U.UtState }) {
+export function Legends({ s }: { s: U.UtState }) {
   const { t } = useI18n(),
     [now] = useState(() => Date.now()),
     [id, choose] = useState(LEGENDS[0].id),
@@ -352,7 +352,7 @@ export default function EvolutionPanel({
   record: (m: ProfileMatch) => void;
 }) {
   const { t } = useI18n(),
-    [view, see] = useState<"evo" | "lendas" | "base">("evo");
+    [view, see] = useState<"evo" | "base">("evo");
   const { link } = useArena(s, set, record),
     evo = s.evolutions,
     tracked = Object.entries(evo?.tracks ?? {}).flatMap(([playerId, track]) => {
@@ -380,12 +380,10 @@ export default function EvolutionPanel({
         onChange={see}
         items={[
           { id: "evo", label: tk("ut.evolucoes") },
-          { id: "lendas", label: tk("ut.legend.tab") },
           { id: "base", label: tk("ut.criaDaBase") },
         ]}
       />
       {view === "evo" && <Tracks s={s} run={run} />}
-      {view === "lendas" && <Legends s={s} />}
       {view === "base" && (
         <>
       <h2 className="division">

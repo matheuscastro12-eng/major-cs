@@ -3,10 +3,10 @@ import { useState } from "react";
 import * as U from "../../engine/ut/utEngine";
 import { num, ROLES, signed, type Run } from "./adapters";
 import Foil from "./Foil";
-import { CosmeticSwatch } from "./SeasonBattlesPanel";
+import { CosmeticSwatch } from "./SeasonPassPanel";
 import { Phrase, Stats, Tag, ViewTabs } from "./UtParts";
 
-type Tab = "explorar" | "vendas" | "watchlist" | "listar" | "cosmeticos";
+type Tab = "explorar" | "vendas" | "watchlist" | "listar";
 const PAGE = 12;
 const clock = (sec: number) => {
   const two = (n: number) => String(Math.floor(n)).padStart(2, "0");
@@ -460,7 +460,7 @@ const SOURCE: Record<U.UtCosmeticSource, string> = {
   WEEKEND_MAJOR: tk("ut.src.weekend"),
 };
 
-function Cosmetics({ s, run }: { s: U.UtState; run: Run }) {
+export function Cosmetics({ s, run }: { s: U.UtState; run: Run }) {
   const { t } = useI18n(),
     equipped = Object.values(U.getEquippedCosmetics(s)),
     banner = U.getProfileBanner(s);
@@ -510,7 +510,7 @@ function Cosmetics({ s, run }: { s: U.UtState; run: Run }) {
   );
 }
 
-export default function MarketCosmeticsPanel({
+export default function MarketPanel({
   s,
   run,
 }: {
@@ -538,14 +538,12 @@ export default function MarketCosmeticsPanel({
             count: s.watchlist?.length,
           },
           { id: "listar", label: tk("ut.listarCarta") },
-          { id: "cosmeticos", label: tk("ut.cosmeticos3d") },
         ]}
       />
       {tab === "explorar" && <Explore s={s} run={run} />}
       {tab === "vendas" && <Sales s={s} onList={() => select("listar")} />}
       {tab === "watchlist" && <Watchlist s={s} run={run} />}
       {tab === "listar" && <Sell s={s} run={run} />}
-      {tab === "cosmeticos" && <Cosmetics s={s} run={run} />}
     </>
   );
 }

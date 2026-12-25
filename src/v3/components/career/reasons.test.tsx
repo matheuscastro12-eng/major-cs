@@ -1,7 +1,7 @@
 // O porquê na tela: botão que não funciona hoje diz a razão, e o que custa caro mostra a conta antes do clique.
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { career, patch, pass, quiet, rich, stage, starters } from "../../engine/career/depth/testKit";
+import { career, patch, pass, quiet, rich, setPlayers, stage, starters } from "../../engine/career/depth/testKit";
 import * as F from "../../engine/career/fmCareer";
 import { getLocale, LOCALES, setLocale, t } from "../../i18n";
 import BoardFinancePanel from "./BoardFinancePanel";
@@ -159,6 +159,25 @@ describe("a folga prometida", () => {
       letter = (x: F.FmCareerState) => x.inbox.find((m) => m.story?.arcId === "arco")!;
     expect(F.storyOptions(sunday, letter(sunday)).find((o) => o.id === "FOLGA")!.choice.deeds).toContainEqual({ do: "REST", days: 0 });
     expect(F.getWeeklySchedule(F.answerInboxMessage(sunday, letter(sunday).id, "FOLGA"))).toEqual(F.getWeeklySchedule(sunday));
+  });
+});
+
+describe("contrato no fim", () => {
+  it("quem já foi embora não se renova: a parada diz isso, quem entra e onde procurar outro", () => {
+    const s0 = career(),
+      [who] = starters(s0),
+      sunday: F.FmCareerState = { ...s0, week: 4, diary: { ...F.getDiary(s0), day: 6, events: [{ id: "c", ref: { kind: "CONTRACT", playerId: who.id }, openedDay: 27, dueDay: 27, status: "OPEN" }] } },
+      sub = F.saleImpact(s0, who.id, 0)!.replacement!.nick,
+      page = (contractMonths: number) => {
+        const s = setPlayers(sunday, (p) => (p.id === who.id ? { contractMonths } : {})),
+          stops = F.getAdvanceStops(s);
+        return read(renderToStaticMarkup(<FmDecisionFocus s={s} set={noop} stops={stops} stop={stops[0]} halted />));
+      };
+    for (const { code } of LOCALES) {
+      setLocale(code);
+      const has = (html: string) => [t("fm.detail.contract"), t("fm.detail.contractLeft"), t("fm.detail.contractSub", { nick: sub }), t("ut.squad.market"), t("fm.choice.letGo")].map((x) => html.includes(x));
+      expect([code, has(page(0)), has(page(1))]).toEqual([code, [false, true, true, true, true], [true, false, true, true, true]]);
+    }
   });
 });
 

@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { createVetoState } from "../data/initialState";
-import { adviseVeto, answerVeto } from "../engine/mapVeto";
+import { adviseVeto, answerVeto, finishVeto } from "../engine/mapVeto";
 import type { VetoSides } from "../engine/mapVeto";
 import { useI18n } from "../i18n";
 import type { MapId } from "../types";
@@ -19,7 +19,6 @@ export default function HouseVeto({ id, us, them, onReady, close }: VetoSides & 
   const { t } = useI18n();
   const key = id ?? `${them.id}:${Object.values(them.mapWinrates).join()}`;
   const [veto, step] = useState(() => readVeto(key) ?? createVetoState("BO1"));
-  const answer = useCallback((map: MapId) => step((v) => answerVeto(v, map, us, them)), [us, them]);
   useEffect(() => {
     if (veto.steps.length) keepVeto(key, veto);
   }, [key, veto]);
@@ -30,7 +29,8 @@ export default function HouseVeto({ id, us, them, onReady, close }: VetoSides & 
       <VetoStage
         veto={veto}
         tip={adviseVeto(veto, us, them)}
-        onStep={answer}
+        onStep={(map) => step((v) => answerVeto(v, map, us, them))}
+        onAssist={() => step((v) => finishVeto(v, us, them))}
         us={us}
         them={them}
         goLabel={`${t("fm.match.play")} · ${readScreen() === "3D" ? "3D" : t("live.minimapa")}`}

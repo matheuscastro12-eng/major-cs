@@ -2,8 +2,8 @@ import { useEffect, useRef } from "react";
 import type { PointerEvent, ReactNode } from "react";
 import { td, useI18n } from "../../../i18n";
 import * as F from "../../../engine/career/fmCareer";
-import { moneyK } from "../fmWeek";
 import { ROLE } from "../roles";
+import { cash as moneyK } from "../spotText";
 import { isClubSide, LEVER, leverDefault, promiseLabel, snap, stepOf } from "./dealText";
 import type { Terms } from "./dealText";
 

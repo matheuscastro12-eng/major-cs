@@ -2,30 +2,29 @@
 import * as THREE from 'three';
 import { round } from './kit.ts';
 import type { Kit, P2 } from './kit.ts';
-import type { FinishName } from './finishes.ts';
 
 const BORE = 4.4;
 
 /** Luneta: ocular com borracha, anel de zoom, tubo, torres com escala, sino e lentes recuadas. */
-function scope(k: Kit, y: number, f0: number, length: number, finish: FinishName): void {
+function scope(k: Kit, y: number, f0: number, length: number): void {
   const end = f0 + length;
   const bell = end - 9.5;
-  k.lathe([[f0 + 0.6, 1.72], [f0, 1.95], [f0, 2.25], [f0 + 0.3, 2.42], [f0 + 1.7, 2.42], [f0 + 1.9, 2.3], [f0 + 4.4, 2.25], [f0 + 4.7, 2.38], [f0 + 6.6, 2.38], [f0 + 6.9, 2.2], [f0 + 8.6, 1.55], [bell, 1.55], [bell + 4.4, 2.75], [end - 3.6, 2.9], [end - 0.3, 2.9], [end, 2.78], [end, 2.52], [end - 1.6, 2.44]], y, finish, { seg: 40 });
+  k.lathe([[f0 + 0.6, 1.72], [f0, 1.95], [f0, 2.25], [f0 + 0.3, 2.42], [f0 + 1.7, 2.42], [f0 + 1.9, 2.3], [f0 + 4.4, 2.25], [f0 + 4.7, 2.38], [f0 + 6.6, 2.38], [f0 + 6.9, 2.2], [f0 + 8.6, 1.55], [bell, 1.55], [bell + 4.4, 2.75], [end - 3.6, 2.9], [end - 0.3, 2.9], [end, 2.78], [end, 2.52], [end - 1.6, 2.44]], y, 'optic', { seg: 40 });
   k.tube(f0 + 0.05, f0 + 1.7, y, 2.46, 'rubber', { seg: 40, chamfer: 0.2 }).lathe([[f0 + 0.04, 2.3], [f0, 2.2], [f0 + 0.1, 1.95], [f0 + 1, 1.8]], y, 'rubber', { seg: 40 });
   k.lathe([[end - 1.7, 2.45], [end - 1.35, 1.4], [end - 1.25, 0]], y, 'void', { seg: 30 }, 'scopeGlass').lathe([[f0 + 0.75, 0], [f0 + 0.85, 1], [f0 + 1, 1.8]], y, 'void', { seg: 30 }, 'scopeGlass');
   k.detail(() => {
     for (let a = 0; a < 20; a++) k.put(new THREE.BoxGeometry(0.34, 0.16, 1.7).translate(0, 2.38, 0).rotateZ((a / 20) * Math.PI * 2).translate(0, y, -(f0 + 5.65)), 'rubber');
     for (let i = 0; i < 5; i++) k.put(new THREE.BoxGeometry(0.05, 0.02, 0.45).translate(0, 2.3, 0).rotateZ(0.7 - i * 0.22).translate(0, y, -(f0 + 3.9)), 'white');
-    k.lathe([[end - 2.6, 2.91], [end - 2.5, 2.96], [end - 2.1, 2.96], [end - 2, 2.91]], y, finish, { seg: 40 });
+    k.lathe([[end - 2.6, 2.91], [end - 2.5, 2.96], [end - 2.1, 2.96], [end - 2, 2.91]], y, 'optic', { seg: 40 });
   });
   const f = f0 + length * 0.44;
   // Bloco das torres: elevação em cima, vento à direita e paralaxe à esquerda.
-  k.tube(f - 1.7, f + 1.7, y, 1.85, finish, { seg: 32, chamfer: 0.3 });
+  k.tube(f - 1.7, f + 1.7, y, 1.85, 'optic', { seg: 32, chamfer: 0.3 });
   const turret = (turn: number, r: number, reach: number, cap: number): void => {
     const place = (g: THREE.BufferGeometry) => g.rotateZ(turn).translate(0, y, -f);
     const spin = (profile: P2[], seg = 26) => place(new THREE.LatheGeometry(profile.map(([h, q]) => new THREE.Vector2(q, h)), k.fine ? seg : 8));
-    k.put(spin([[1.2, r * 1.12], [reach, r * 1.12], [reach + 0.12, r * 1.02]]), finish);
-    k.put(spin([[reach + 0.12, r * 0.95], [reach + 0.2, r], [reach + cap - 0.14, r], [reach + cap, r - 0.14], [reach + cap, 0]]), finish);
+    k.put(spin([[1.2, r * 1.12], [reach, r * 1.12], [reach + 0.12, r * 1.02]]), 'optic');
+    k.put(spin([[reach + 0.12, r * 0.95], [reach + 0.2, r], [reach + cap - 0.14, r], [reach + cap, r - 0.14], [reach + cap, 0]]), 'optic');
     k.detail(() => {
       for (let a = 0; a < 18; a++) k.put(place(new THREE.BoxGeometry(0.16, cap * 0.5, 0.1).translate(0, reach + cap * 0.62, r).rotateY((a / 18) * Math.PI * 2)), 'void');
       for (let a = 0; a < 14; a++) k.put(place(new THREE.BoxGeometry(0.045, a % 5 ? 0.16 : 0.3, 0.02).translate(0, reach + 0.36, r + 0.005).rotateY((a / 14) * Math.PI * 2)), 'white');
@@ -97,7 +96,7 @@ export function drawAwp(k: Kit): void {
   k.slot = 'body';
   mount(k, 2.2, 9.8, 6.3);
   mount(k, 15.4, 9.8, 6.3);
-  scope(k, 9.8, -8, 41, 'parkerized');
+  scope(k, 9.8, -8, 41);
   // Olhal da bandoleira na frente e atrás.
   k.pin(-2.7, -2.2, 41, 0.4, 0.42, 'satin', 14).ring(-2.75, -0.35, 41, 0.75, 0.13, 'satin', [0, Math.PI / 2]);
   bolt(k);
@@ -135,7 +134,7 @@ export function drawSsg(k: Kit): void {
   k.slot = 'body';
   mount(k, 2.2, 9.2, 6.1, 2);
   mount(k, 14.4, 9.2, 6.1, 2);
-  scope(k, 9.2, -7, 36, 'parkerized');
+  scope(k, 9.2, -7, 36);
   bolt(k);
   k.slot = 'mag';
   k.side(round([[10.4, -0.8], [18.4, -0.8], [18.6, -5], [10.8, -5.4]], 0.5), 2.5, 'polymer', { bevel: 0.36 });

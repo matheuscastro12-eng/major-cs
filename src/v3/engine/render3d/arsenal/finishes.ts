@@ -27,21 +27,21 @@ const steel = { worn: 0x9a9da1, wornMetal: 1, wornRough: 0.36 };
 export const FINISHES = {
   // ── Metais ──
   /** Oxidação negra acetinada da AK: brilho quente, quinas na chapa. */
-  blued: { light: 0x4c4e52, dark: 0x34363a, metal: 0.92, rough: 0.4, layer: 'stamped', relief: 0.55, tile: 9, ...steel, wear: 0.85 },
+  blued: { light: 0x6e6d6c, dark: 0x4c4b4b, metal: 1, rough: 0.38, layer: 'stamped', relief: 0.55, tile: 9, ...steel, wear: 0.95 },
   /** Fosfato fosco: cano, bloco de gás e peças forjadas. */
-  parkerized: { light: 0x484a4e, dark: 0x303236, metal: 0.82, rough: 0.54, layer: 'parkerized', relief: 0.8, tile: 5, ...steel, wear: 0.6 },
+  parkerized: { light: 0x565452, dark: 0x3d3c3a, metal: 0.92, rough: 0.55, layer: 'parkerized', relief: 0.8, tile: 5, ...steel, wear: 0.75 },
   /** Alumínio anodizado do M4. */
-  anodized: { light: 0x46494d, dark: 0x33363a, metal: 0.6, rough: 0.5, layer: 'parkerized', relief: 0.6, tile: 4, worn: 0x9ea1a5, wornMetal: 1, wornRough: 0.4, wear: 0.55 },
+  anodized: { light: 0x686b6f, dark: 0x515459, metal: 0.8, rough: 0.46, layer: 'parkerized', relief: 0.6, tile: 4, worn: 0x9ea1a5, wornMetal: 1, wornRough: 0.4, wear: 0.7 },
   /** Aço nu: ferrolho, transportador, câmara. */
   bare: { light: 0x9c9ea1, dark: 0x85888c, metal: 1, rough: 0.34, layer: 'brushed', relief: 0.35, tile: 3, worn: 0xd6d8da, wornMetal: 1, wornRough: 0.2, wear: 0.4 },
   satin: { light: 0x85888b, dark: 0x74777b, metal: 1, rough: 0.36, layer: 'brushed', relief: 0.35, tile: 3, worn: 0xd2d4d6, wornMetal: 1, wornRough: 0.22, wear: 0.6 },
   chrome: { light: 0xd4d6d9, dark: 0xb9bcc0, metal: 1, rough: 0.16, layer: 'brushed', relief: 0.2, tile: 8 },
   /** Ferrolho da pistola: nitretado, cinza azulado. */
-  nitride: { light: 0x474a50, dark: 0x33363c, metal: 0.86, rough: 0.42, layer: 'parkerized', relief: 0.45, tile: 4, ...steel, wear: 0.7 },
+  nitride: { light: 0x646567, dark: 0x4a4b4d, metal: 0.95, rough: 0.4, layer: 'parkerized', relief: 0.45, tile: 4, ...steel, wear: 0.8 },
   brass: { light: 0xd8ab52, dark: 0xa87a30, metal: 1, rough: 0.3, layer: 'brushed', relief: 0.35, tile: 4 },
   copper: { light: 0xb87448, dark: 0x8a4f2c, metal: 1, rough: 0.34, layer: 'brushed', relief: 0.35, tile: 4 },
   // ── Plásticos, borracha e pintura ──
-  polymer: { light: 0x303236, dark: 0x202225, metal: 0, rough: 0.62, layer: 'polymer', relief: 0.7, tile: 3.2, worn: 0x55585c, wornMetal: 0, wornRough: 0.42, wear: 0.4 },
+  polymer: { light: 0x2c2d2f, dark: 0x1c1d1f, metal: 0, rough: 0.66, layer: 'polymer', relief: 0.7, tile: 3.2, worn: 0x55585c, wornMetal: 0, wornRough: 0.42, wear: 0.4 },
   /** Punho com textura de aderência. */
   grip: { light: 0x292b2e, dark: 0x141517, metal: 0, rough: 0.72, layer: 'stipple', relief: 1.5, tile: 2.6, worn: 0x4a4c50, wornMetal: 0, wornRough: 0.5, wear: 0.4 },
   rubber: { light: 0x1c1d1f, dark: 0x111213, metal: 0, rough: 0.84, layer: 'stipple', relief: 0.8, tile: 3.4 },
@@ -50,9 +50,9 @@ export const FINISHES = {
   tan: { light: 0xa48b62, dark: 0x7c6745, metal: 0, rough: 0.62, layer: 'polymer', relief: 0.7, tile: 4, worn: 0xc9b68f, wornMetal: 0, wornRough: 0.5, wear: 0.4 },
   grey: { light: 0x6f7377, dark: 0x54585c, metal: 0.1, rough: 0.6, layer: 'polymer', relief: 0.6, tile: 4, worn: 0x9b9ea2, wornMetal: 0.6, wornRough: 0.45, wear: 0.5 },
   /** Alumínio do carregador da M4, com a tinta gasta. */
-  magazine: { light: 0x4a4d51, dark: 0x33363a, metal: 0.7, rough: 0.5, layer: 'stamped', relief: 0.5, tile: 7, worn: 0xa4a7ab, wornMetal: 1, wornRough: 0.38, wear: 0.75 },
+  magazine: { light: 0x5e5f61, dark: 0x444547, metal: 0.85, rough: 0.46, layer: 'stamped', relief: 0.5, tile: 7, worn: 0xa4a7ab, wornMetal: 1, wornRough: 0.38, wear: 0.75 },
   /** Laminado envernizado da AK. */
-  wood: { light: 0x864e2b, dark: 0x391b0d, metal: 0, rough: 0.36, layer: 'wood', relief: 0.28, tile: 16, worn: 0xc98f5c, wornMetal: 0, wornRough: 0.6, wear: 0.4 },
+  wood: { light: 0x8c5d36, dark: 0x40240f, metal: 0, rough: 0.4, layer: 'wood', relief: 0.28, tile: 16, worn: 0xc98f5c, wornMetal: 0, wornRough: 0.6, wear: 0.4 },
   /** Fundo de furo, boca de cano e vão: preto que não reflete. */
   void: { light: 0x070707, dark: 0x040404, metal: 0, rough: 1, layer: 'polymer', relief: 0, tile: 4 },
   // ── Tinta e marcação ──
@@ -73,6 +73,9 @@ export const FINISHES = {
   plastique: { light: 0x8f7b57, dark: 0x6d5d40, metal: 0, rough: 0.72, layer: 'leather', relief: 0.5, tile: 7 },
   board: { light: 0x2c5a3a, dark: 0x1d4128, metal: 0.1, rough: 0.45, layer: 'enamel', relief: 0.3, tile: 5 },
   tape: { light: 0x24262a, dark: 0x17181b, metal: 0, rough: 0.5, layer: 'leather', relief: 0.5, tile: 5 },
+  // Acabamento novo entra no fim: os .glb guardam o número da linha.
+  /** Preto acetinado da luneta: liso, para o brilho correr pelo tubo inteiro. */
+  optic: { light: 0x303133, dark: 0x242527, metal: 0.45, rough: 0.4, layer: 'parkerized', relief: 0.22, tile: 5, ...steel, wear: 0.45 },
 } satisfies Record<string, Finish>;
 
 export type FinishName = keyof typeof FINISHES;

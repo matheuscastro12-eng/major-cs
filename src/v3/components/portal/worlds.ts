@@ -61,6 +61,8 @@ export interface PortalWorld {
   season: number;
   week: number;
   absWeek: number;
+  /** O dia da semana, contando de 0. Só a carreira de técnico anda por dia. */
+  day?: number;
   clubs: RealClub[];
   hltv: HltvPortal;
   ranking: HltvRankingRow[];
@@ -129,6 +131,7 @@ export function fmWorld(
     season: s.season,
     week: s.week,
     absWeek: F.absWeek(s),
+    day: F.getDiary(s).day,
     clubs: s.clubs,
     hltv: s.hltv,
     ranking: F.getFmWorldRanking(s),

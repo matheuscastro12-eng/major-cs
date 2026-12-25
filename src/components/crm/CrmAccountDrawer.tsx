@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { useCallback, useState } from 'react';
 import { date, loading, money, useApi, useLoad } from './api';
 import type {
   AccountsKpis,
@@ -11,11 +10,13 @@ import {
   issueName,
   methodName,
   num,
+  orderMethod,
   orderStatus,
   saveName,
   status,
   tierName,
 } from './labels';
+import { Drawer } from './parts';
 const METHODS: PaymentMethod[] = ['pix', 'stripe', 'admin', 'legacy'];
 const chosen = (m: PaymentMethod) =>
   m === 'legacy' ? 'Legado, sem prova' : methodName(m);
@@ -31,13 +32,9 @@ export function CrmAccountDrawer({
   changed: () => void;
 }) {
   const api = useApi(),
-    ref = useRef<HTMLDialogElement>(null),
     [v, reload] = useState(0),
     [busy, lock] = useState(false),
     [msg, say] = useState('');
-  useEffect(() => {
-    ref.current?.showModal();
-  }, []);
   const d = useLoad(
       useCallback(() => {
         void v;
@@ -81,13 +78,7 @@ export function CrmAccountDrawer({
     // sem conta nem cadastro, quem perde o acesso some da lista: a gaveta fecha junto
     leaves = a?.kind === 'pago_sem_conta' && !a.pendingAt;
   return (
-    <dialog aria-label="Detalhes da conta" ref={ref} onCancel={close}>
-      <div className="crm-row">
-        <h2>Detalhes da conta</h2>
-        <button aria-label="Fechar" onClick={close}>
-          <X />
-        </button>
-      </div>
+    <Drawer title="Detalhes da conta" close={close}>
       {!a && <code>{email}</code>}
       <p role="status">{msg}</p>
       {!a || !d ? (
@@ -215,7 +206,7 @@ export function CrmAccountDrawer({
               {[
                 tierName(o.tier),
                 money(o.cents),
-                methodName(o.method),
+                orderMethod(o),
                 orderStatus(o.status),
                 date(o.at),
               ].join(' · ')}
@@ -289,6 +280,6 @@ export function CrmAccountDrawer({
           )}
         </fieldset>
       )}
-    </dialog>
+    </Drawer>
   );
 }

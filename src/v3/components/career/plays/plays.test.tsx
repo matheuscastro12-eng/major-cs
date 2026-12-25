@@ -17,6 +17,7 @@ import PlaysScreen from "./PlaysScreen";
 import { planName } from "./playText";
 import SideChoices from "./SideChoices";
 import WeekStrip from "./WeekStrip";
+import WeekTotal from "./WeekTotal";
 
 const noop = () => {};
 /** Só o texto que se lê: sem marcação nem escapes. */
@@ -72,6 +73,38 @@ describe("tática e treino", () => {
       expect(why).toContain(t("chance.title", { pct, map: mapName(map) }));
       expect(strip).toContain(`${mapName(map)} ${t("tactics.chance")} ${pct}%`);
     }
+  });
+
+  it("o número do botão de treinar é o total da semana depois menos o de antes, os três como a tela escreve", () => {
+    const figure = (text: string) => Number(/[+−]\d+,\d/.exec(text)![0].replace("+", "").replace("−", "-").replace(",", ".")),
+      total = (x: F.FmCareerState) => figure(read(show(<WeekTotal s={x} />))),
+      button = (html: string) => {
+        const [, look, face] = /<button type="button" class="(pl-train[^"]*)">(.*?)<\/button>/.exec(html)!;
+        return { main: look.includes("fm-cta"), text: read(face) };
+      };
+    for (const club of ["legacy", "furia", "m80", "mibr"]) {
+      const free = F.studyRival(quiet(F.completeFmVeto(career(club)))),
+        kind = F.TOPIC_BLOCK[F.rivalAsk(free, F.getNextFmOpponent(free)!)],
+        // Só sobram os dias do assunto que o jogo pede: tirar um deles custa.
+        full = F.setWeeklySchedule(free, [{ kind }, { kind }, ...starters(free).slice(0, 3).map((p) => ({ kind: "AIM_DM" as const, playerId: p.id }))]);
+      for (const x of [free, full]) {
+        const html = screen(x),
+          id = F.getMapPlaybook(x, x.selectedMapId).plays.TR.find((p) => html.includes(`<h2 id="pl-name">${t(playName(p))}`))!,
+          { day, next, change } = F.bestDay(x, id)!,
+          lesson = F.playLessons(x).find((l) => l.day === day),
+          { main, text } = button(html);
+        expect([club, figure(text)]).toEqual([club, Math.round((total(next) - total(x)) * 10) / 10]);
+        // O domínio prometido é o que a agenda mostra depois do toque.
+        const learned = F.playLessons(next).filter((l) => l.playId === id);
+        if (learned.length === 1) expect(text).toContain(`${learned[0].from} → ${learned[0].to}`);
+        expect(text).toContain(t("plays.leaves", { block: lesson ? t(playName(lesson.playId)) : td(F.TRAINING_BLOCKS[F.getWeeklySchedule(x).blocks[day].kind].label) }));
+        // A troca que custa perde o destaque, e o botão segue valendo.
+        expect([club, main]).toEqual([club, change! >= 0]);
+      }
+    }
+    // Num mapa que não é o do jogo, o número diz em qual a conta foi feita.
+    const away = MAP_IDS.find((m) => m !== s.selectedMapId)!;
+    expect(button(screen(s, away)).text).toContain(t("plays.inWeekOn", { map: mapName(s.selectedMapId) }));
   });
 
   it("uma jogada aberta por cima de outra tela mostra o desenho, os cinco e o treino dela", () => {
@@ -133,11 +166,11 @@ describe("a semana", () => {
 
   it("o dia mostra as jogadas do livro, com o domínio que cada uma ganha e o que muda na semana", () => {
     const text = read(show(<DayOptions s={s} set={noop} day={1} map="de_mirage" />)),
-      now = F.weekWorth(s)!.points;
+      now = F.weekWorth(s)!;
     for (const playId of [...F.getMapPlaybook(s, "de_mirage").plays.TR, ...F.getMapPlaybook(s, "de_mirage").plays.CT]) {
       const next = F.setTrainingBlock(s, 1, { kind: "UTILITARIO", mapId: "de_mirage", playId }),
         lesson = F.playLessons(next).find((l) => l.day === 1)!;
-      expect(text).toContain(`${t(playName(playId))} ${t("playbook.level", { from: lesson.from, to: lesson.to })} ${tenths(F.weekWorth(next)!.points - now)}`);
+      expect(text).toContain(`${t(playName(playId))} ${t("playbook.level", { from: lesson.from, to: lesson.to })} ${tenths(F.weekChange(now, F.weekWorth(next)!))}`);
     }
     expect(text).toContain(td(F.TRAINING_BLOCKS.RETAKE.label));
   });

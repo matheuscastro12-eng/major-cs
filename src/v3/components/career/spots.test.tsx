@@ -87,6 +87,9 @@ describe("a vaga na tela", () => {
 
   it("perdida: o domingo diz o que ficou para trás, e na segunda o calendário diz com quem", () => {
     expect(read(<WeekBalance s={out} />)).toContain(`A vaga no ${name}, semana ${prize.week}, ficou pelo caminho: eram US$ ${prize.feeK} mil de cota.`);
+    // Quem ainda entra pelo ranking lê isso na mesma linha; quem não entra, não.
+    const at = (vrsRank: number) => spotLines({ ...out, clubs: out.clubs.map((c) => (c.id === out.userClubId ? { ...c, vrsRank } : c)) })[0].text.includes(t("data.spot.still"));
+    expect([at(prize.event.maxVrsRank), at(prize.event.maxVrsRank + 1)]).toEqual([true, false]);
     const winner = missed.clubs.find((c) => c.id === F.lostSpot(missed, prize.event.id)!.spot.clubId)!;
     expect(read(calendar(missed, prize.week))).toContain(`A vaga do Closed Qualifier ficou com ${winner.name}`);
   });

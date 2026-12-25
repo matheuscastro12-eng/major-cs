@@ -5,7 +5,7 @@ import * as U from "../../engine/ut/utEngine";
 import { getLocale, LOCALES, setLocale, td } from "../../i18n";
 import type { LiveMatchState, MapId } from "../../types";
 import UT from "../UltimateTeamShell";
-import { utHome } from "./adapters";
+import { openedAt, utHome } from "./adapters";
 import UtReceipt from "./UtReceipt";
 
 const NOW = Date.UTC(2026, 11, 22, 15);
@@ -63,7 +63,7 @@ describe("recibo do Ultimate", () => {
       result = U.finishUtMatch(before, late, NOW);
     expect(result.record).toBeNull();
     const page = renderToStaticMarkup(
-      <UT s={result.state} set={() => {}} tab="suico" done={{ before, result }} onDone={() => {}} record={() => {}} muted onToggleMute={() => {}} />,
+      <UT s={result.state} set={() => {}} tab="major" sub="treino" done={{ before, result }} onDone={() => {}} record={() => {}} muted onToggleMute={() => {}} />,
     );
     await setLocale(previous);
     expect(page).toContain(`<output>${result.message}</output>`);
@@ -83,7 +83,17 @@ describe("recibo do Ultimate", () => {
 
   it("cada partida devolve à tela do modo dela", () => {
     expect(Object.fromEntries(Object.entries(OPEN).map(([mode, s]) => [mode, utHome(s.liveMatch!.id)]))).toEqual({
-      suico: "#ut/suico", playoff: "#ut/suico", treino: "#ut/arena", mesa: "#ut/arena/mesas", "high stakes": "#ut/arena/mesas", rivals: "#ut/online",
+      suico: "#ut/major/treino", playoff: "#ut/major/treino", treino: "#ut/arena", mesa: "#ut/arena/mesas", "high stakes": "#ut/arena/mesas", rivals: "#ut/online",
     });
+  });
+
+  it("partida aberta pela Casa volta para a Casa, e só ela", () => {
+    const [mine, other] = [OPEN.rivals.liveMatch!.id, OPEN.mesa.liveMatch!.id];
+    for (const hash of ["#ut", "#ut/hub"]) {
+      openedAt(mine, hash);
+      expect([utHome(mine), utHome(other)], hash).toEqual(["#ut/hub", "#ut/arena/mesas"]);
+    }
+    openedAt(mine, "#ut/online");
+    expect(utHome(mine)).toBe("#ut/online");
   });
 });

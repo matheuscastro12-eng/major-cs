@@ -1,40 +1,56 @@
-// As páginas do Ultimate, na ordem do menu, e o nome de cada uma.
+// As portas do Ultimate, na ordem do menu, e as páginas de cada uma. A primeira página é a que o menu abre.
 import { t, tk } from "../../i18n";
+import type { TranslationKey } from "../../i18n";
 
+export interface Door {
+  label: TranslationKey;
+  icon: string;
+  pages: readonly (readonly [id: string, label: TranslationKey])[];
+  /** A primeira página já leva às outras: em cima dela não há abas. */
+  front?: true;
+}
 /** Mudou a ordem? Mude também em `motion/order.ts`. */
-export const groups = [
-  [
-    tk("ut.clube"),
-    [
-      ["elenco", tk("ut.elencoEQuimica"), "Equipe"],
-      ["evolucoes", tk("ut.evoELendas"), "Tática"],
-      ["totw", tk("ut.selecaoDaSemana"), "Calendário"],
+export const doors: readonly Door[] = [
+  {
+    label: tk("ut.door.home"),
+    icon: "Início",
+    front: true,
+    pages: [["hub", tk("ut.door.home")], ["totw", tk("ut.selecaoDaSemana")], ["passe", tk("ut.door.pass")]],
+  },
+  { label: tk("career.elenco"), icon: "Equipe", pages: [["elenco", tk("ut.elencoEQuimica")], ["evolucoes", tk("ut.evolucoes")]] },
+  {
+    label: tk("landing.jogar"),
+    icon: "MAJOR",
+    pages: [
+      ["jogar", tk("ut.door.modes")],
+      ["online", tk("ut.divisionRivals")],
+      ["battles", tk("ut.squadBattles")],
+      ["major", tk("ut.majorDeFimDeSemana")],
+      ["draft", tk("ut.utDraft")],
+      ["arena", tk("ut.arenaPvp")],
+      ["historico", tk("ut.hist.tab")],
     ],
-  ],
-  [
-    tk("ut.competicao"),
-    [
-      ["online", tk("ut.rivalsAoVivo"), "Rede"],
-      ["competitivo", tk("ut.competitivo"), "MAJOR"],
-      ["suico", tk("ut.suico"), "RMR"],
-      ["arena", tk("ut.arenaPvp"), "AWP"],
-      ["passe", tk("ut.passeEBattles"), "VRS"],
-    ],
-  ],
-  [
-    tk("ut.mercadoEItens"),
-    [
-      ["packs", tk("ut.packs"), "Cartas"],
-      ["capsulas", tk("ut.capsulas"), "Caixa"],
-      ["dmes", "DME", "Folha"],
-      ["mercado", tk("career.mercado"), "Mercado"],
-    ],
-  ],
-] as const;
-const pages = groups.flatMap(([, items]) => [...items]);
-export const pageOf = (tab: string) => pages.find(([id]) => id === tab) ?? pages[0];
-/** O nome de um endereço do Ultimate: no título, no caminho de volta e no botão do fim da partida. */
+  },
+  { label: tk("ut.legend.collection"), icon: "Folha", pages: [["lendas", tk("ut.legend.tab")], ["dmes", tk("ut.sbcs")]] },
+  { label: tk("ut.src.shop"), icon: "Cartas", pages: [["packs", tk("ut.packs")], ["capsulas", tk("ut.capsulas")], ["cosmeticos", tk("ut.cosmeticos3d")]] },
+  { label: tk("career.mercado"), icon: "Mercado", pages: [["mercado", tk("career.mercado")]] },
+];
+const has = (door: Door, page: string) => door.pages.some(([id]) => id === page);
+export const doorOf = (page: string): Door => doors.find((d) => has(d, page)) ?? doors[0];
+
+/** Endereços que já existiram: link antigo abre a tela de hoje. */
+const OLD: Record<string, string> = {
+  competitivo: "jogar", "competitivo/major": "major", "competitivo/draft": "draft", suico: "major/suico",
+  "online/battles": "battles/nivel", "passe/battles": "battles", evolucao: "evolucoes", dme: "dmes", leilao: "mercado",
+};
+/** A página e a vista de dentro dela que um endereço abre: `#ut/<tab>/<sub>`. */
+export function utRoute(tab: string, sub = ""): [page: string, view: string] {
+  const [page, view = ""] = (OLD[`${tab}/${sub}`] ?? OLD[tab] ?? `${tab}/${sub}`).split("/");
+  return doors.some((d) => has(d, page)) ? [page, view] : ["hub", ""];
+}
+/** O nome de um endereço do Ultimate: no caminho de volta e no botão do fim da partida. */
 export function utPageName(hash: string): string {
-  const [, label] = pageOf(hash.split("/")[1]);
-  return label === "DME" ? label : t(label);
+  const [, tab, sub] = hash.split("/"),
+    [page] = utRoute(tab, sub);
+  return t(doorOf(page).pages.find(([id]) => id === page)![1]);
 }

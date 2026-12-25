@@ -220,18 +220,19 @@ export default function SwissPanel({
   set,
   run,
   record,
+  kind,
 }: {
   s: U.UtState;
   set: Dispatch<SetStateAction<U.UtState | null>>;
   run: Run;
   record: (m: ProfileMatch) => void;
+  kind: U.MajorKind;
 }) {
   const { t } = useI18n();
   const { link, setLink, reconnect } = useArena(s, set, record),
     [now] = useState(() => Date.now()),
     [busy, wait] = useState(false),
     [note, tell] = useState(""),
-    [picked, choose] = useState<U.MajorKind | null>(null),
     [table, show] = useState<"grupos" | "tabela">("grupos"),
     [report, publish] = useState<U.ArenaAttackResult | null>(null),
     still = useStill(s),
@@ -241,8 +242,6 @@ export default function SwissPanel({
     club = U.toOnlineClub(s),
     over = !!campaign && campaign.status !== "ATIVO",
     ready = link.mode === "ONLINE" && slot.open && !!club && !over,
-    // Sem servidor ou fora do fim de semana, a tela abre no que dá para jogar.
-    kind = picked ?? (campaign || ready ? "ONLINE" : "TREINO"),
     view = U.getMajorView(s, kind, slot.week),
     me = view.field.teams.find((team) => team.isUser)!,
     mine = U.placementOf(view.run, view.playoff),
@@ -294,15 +293,6 @@ export default function SwissPanel({
   }
   return (
     <>
-      <ViewTabs
-        label={t("inbox.torneio")}
-        value={kind}
-        onChange={choose}
-        items={[
-          { id: "ONLINE", label: tk("ut.sw.weekend") },
-          { id: "TREINO", label: tk("ut.sw.practice") },
-        ]}
-      />
       <section className="swiss-run">
         <h2>
           {t(kind === "ONLINE" ? "ut.sw.weekend" : "ut.sw.practice")}{" "}

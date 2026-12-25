@@ -19,6 +19,8 @@ import { Logo } from "./PlayerJerseyPortrait";
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 /** Passadas da roleta do rival, em ms: corre e vai freando até parar no mapa. */
 const HOPS = [130, 130, 145, 170, 215, 290];
+/** O veto do assistente em revista, em ms: cada mapa chega e cai em 0,7 s, e o que decide fica mais. */
+const REVIEW = { come: 200, fall: 500, last: 900 };
 /** A maquete costuma chegar antes disto. Passou, entra a foto dela. */
 const PHOTO_MS = 1200;
 
@@ -50,7 +52,7 @@ function Count({ value }: { value: number }) {
 type TableSide = Omit<VetoSide, "mapWinrates"> & Partial<Pick<VetoSide, "mapWinrates">>;
 
 /** Veto da partida: as maquetes dos sete mapas na mesa. O mapa banido desmorona; o que sobra é jogado. */
-export default function VetoStage({ veto: v, tip: advice, onStep, us: mineSide, them: o, sec, clubs, goLabel, opens = true, onGo, close }: {
+export default function VetoStage({ veto: v, tip: advice, onStep, onAssist, us: mineSide, them: o, sec, clubs, goLabel, opens = true, onGo, close }: {
   /** Sem o aproveitamento por mapa (partida online), a tela não inventa vantagem. */
   us: TableSide;
   them: TableSide;
@@ -60,6 +62,8 @@ export default function VetoStage({ veto: v, tip: advice, onStep, us: mineSide, 
   /** O que o assistente faria agora. */
   tip: MapId | null;
   onStep: (id: MapId) => void;
+  /** O assistente termina o veto de uma vez, e a tela só mostra o que ele fez. */
+  onAssist?: () => void;
   /** Clubes do save, para o escudo da org própria. */
   clubs?: RealClub[];
   /** Texto do botão com o mapa decidido, ou null se o veto foi adiantado e a partida ainda não chegou. */
@@ -77,8 +81,10 @@ export default function VetoStage({ veto: v, tip: advice, onStep, us: mineSide, 
     siteB = useRef<HTMLSpanElement>(null),
     scene = useRef<VetoScene | null>(null),
     // O motor responde na hora; a tela mostra um passo de cada vez.
-    [shown, reveal] = useState(v.steps.length),
-    [assisted, assist] = useState(false),
+    [seen, reveal] = useState(v.steps.length),
+    /** Com o assistente, a tela passa os mapas em revista ou vai direto ao fim. */
+    [assisted, assist] = useState<"review" | "end" | null>(null),
+    shown = assisted === "end" ? v.steps.length : seen,
     [solid, setSolid] = useState(false),
     // Sem a maquete em 3D, a foto dela.
     [photo, showPhoto] = useState(false),
@@ -100,7 +106,7 @@ export default function VetoStage({ veto: v, tip: advice, onStep, us: mineSide, 
     open = left.filter((id) => !steps.some((x) => x.mapId === id)),
     [looking, look] = useState<MapId>(() => (done ? final : tip) ?? MAP_IDS[0]),
     // O mapa em cena pode ter acabado de sair da mesa. Na minha vez, o já escolhido também não vale.
-    focus = done ? final : (mine ? open : left).includes(looking) ? looking : (tip ?? open[0] ?? left[0]),
+    focus = done ? final : assisted && waiting ? waiting.mapId : (mine ? open : left).includes(looking) ? looking : (tip ?? open[0] ?? left[0]),
     reel = left.join(),
     lastBan = steps.findLast((x) => x.by === "CT" && x.action === "BAN");
 
@@ -164,7 +170,10 @@ export default function VetoStage({ veto: v, tip: advice, onStep, us: mineSide, 
     return () => eye.disconnect();
   }, [solid]);
   useEffect(() => scene.current?.setReel(reel.split(",") as MapId[]), [reel, solid]);
-  useEffect(() => scene.current?.focus(focus, waiting?.by === "CT" ? 14 : 5.5), [focus, solid, waiting]);
+  useEffect(() => scene.current?.focus(focus, assisted ? 16 : waiting?.by === "CT" ? 14 : 5.5), [focus, solid, waiting, assisted]);
+  useEffect(() => {
+    if (assisted) scene.current?.hurry();
+  }, [assisted, solid]);
   useEffect(() => {
     if (done) scene.current?.crown();
   }, [done, solid]);
@@ -174,22 +183,25 @@ export default function VetoStage({ veto: v, tip: advice, onStep, us: mineSide, 
   }, [done, opens, final]);
 
   // Um passo por vez: o rival passeia pela mesa antes de escolher.
-  const script = useRef({ open, assisted, tag: mineSide.tag, rival: o.tag });
+  const script = useRef({ open, tag: mineSide.tag, rival: o.tag });
   useEffect(() => {
-    script.current = { open, assisted, tag: mineSide.tag, rival: o.tag };
+    script.current = { open, tag: mineSide.tag, rival: o.tag };
   });
   useEffect(() => {
     if (!waiting) return;
     let off = false;
     const { mapId, by, action: what } = waiting,
       calm = calmMotion(),
-      { open: table_, assisted: quick, tag, rival } = script.current;
+      quick = !!assisted,
+      { open: table_, tag, rival } = script.current;
     void (async () => {
-      if (by === "CT") {
+      if (quick) {
+        if (by !== "SYS") await wait(REVIEW.come);
+      } else if (by === "CT") {
         const others = table_.filter((id) => id !== mapId);
         if (!calm && others.length > 1) {
-          await wait(quick ? 150 : 450);
-          for (const [i, ms] of (quick ? HOPS.slice(3) : HOPS).entries()) {
+          await wait(450);
+          for (const [i, ms] of HOPS.entries()) {
             if (off) return;
             look(others[(i * 2 + shown) % others.length]);
             playUiTick();
@@ -199,22 +211,25 @@ export default function VetoStage({ veto: v, tip: advice, onStep, us: mineSide, 
         if (off) return;
         look(mapId);
         playWhiteboardClick();
-        await wait(calm ? 700 : quick ? 380 : 650);
+        await wait(calm ? 700 : 650);
       }
       if (off) return;
       if (by === "SYS") {
         look(mapId);
         playMapDecided();
-        await wait(calm ? 300 : 620);
+        await wait(quick ? REVIEW.last : calm ? 300 : 620);
+        if (off) return;
         playCrowdRoar(0.55);
       } else {
         setHit({ id: mapId, tag: by === "TR" ? tag : rival, pick: what === "PICK" });
         if (what === "BAN") {
           playMapBan();
-          await Promise.all([scene.current?.shatter(mapId), wait(calm ? 500 : 1150)]);
+          const fall = scene.current?.shatter(mapId, quick ? REVIEW.fall / 1000 : undefined);
+          // Na revista quem manda é o relógio: aparelho lento não estica os cinco segundos.
+          await (quick ? wait(REVIEW.fall) : Promise.all([fall, wait(calm ? 500 : 1150)]));
         } else {
           playMapDecided();
-          await wait(900);
+          await wait(quick ? REVIEW.fall : 900);
         }
       }
       if (off) return;
@@ -224,16 +239,20 @@ export default function VetoStage({ veto: v, tip: advice, onStep, us: mineSide, 
     return () => {
       off = true;
     };
-  }, [waiting, shown]);
+  }, [waiting, shown, assisted]);
 
-  useEffect(() => {
-    if (!assisted || !tip) return;
-    const id = setTimeout(() => {
-      look(tip);
-      onStep(tip);
-    }, 520);
-    return () => clearTimeout(id);
-  }, [assisted, tip, onStep]);
+  const ended = useRef(0);
+  const toEnd = () => {
+    ended.current = performance.now();
+    setHit(null);
+    assist("end");
+    playMapDecided();
+  };
+  const delegate = () => {
+    if (calmMotion()) toEnd();
+    else assist("review");
+    onAssist?.();
+  };
 
   const choose = useCallback((id: MapId) => {
     playUiTick();
@@ -245,6 +264,8 @@ export default function VetoStage({ veto: v, tip: advice, onStep, us: mineSide, 
     onStep(id);
   };
   const arrows = (e: KeyboardEvent) => {
+    // Enter segurado não atravessa o veto e abre a partida.
+    if (e.key === "Enter" && e.repeat) e.preventDefault();
     const way = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
     if (!way || !mine || assisted) return;
     e.preventDefault();
@@ -255,6 +276,8 @@ export default function VetoStage({ veto: v, tip: advice, onStep, us: mineSide, 
     setTimeout(then, timeOf("--m-quick"));
   };
   const go = async () => {
+    // Toque duplo para ver o resultado não abre a partida junto.
+    if (performance.now() - ended.current < 400) return;
     if (!opens) return shut(onGo);
     leave("dive");
     await Promise.race([scene.current?.plunge() ?? wait(timeOf("--m-move")), wait(1700)]);
@@ -265,13 +288,15 @@ export default function VetoStage({ veto: v, tip: advice, onStep, us: mineSide, 
     edge = us - them,
     status = done
       ? t("fm.veto.result")
-      : theirs
-        ? t("fm.veto.theirs", { tag: o.tag })
-        : waiting?.by === "SYS"
-          ? t("fm.veto.left")
-          : t((waiting?.action ?? action) === "PICK" ? "fm.veto.yourPick" : "fm.veto.yourBan"),
+      : assisted
+        ? t("fm.veto.assisted")
+        : theirs
+          ? t("fm.veto.theirs", { tag: o.tag })
+          : waiting?.by === "SYS"
+            ? t("fm.veto.left")
+            : t((waiting?.action ?? action) === "PICK" ? "fm.veto.yourPick" : "fm.veto.yourBan"),
     turn = done ? "none" : (waiting?.by ?? (theirs ? "CT" : "TR")),
-    note = !rated || done || waiting?.by === "SYS"
+    note = !rated || done || assisted || waiting?.by === "SYS"
       ? null
       : waiting || !lastBan
         ? tip && `${t("fm.veto.tip")}: ${mapName(tip)}`
@@ -294,7 +319,7 @@ export default function VetoStage({ veto: v, tip: advice, onStep, us: mineSide, 
     return (
       <li key={id} style={{ "--i": i } as CSSProperties} data-step={step?.action} data-on={focus === id || undefined}>
         <button
-          disabled={!mine || assisted || !!step}
+          disabled={!mine || !!assisted || !!step}
           aria-pressed={focus === id}
           aria-label={`${what ? `${what} ${club?.tag ?? ""} ` : ""}${mapName(id)}${rated ? `. ${t("fm.veto.rates", { mine: mineSide.tag, a: mineSide.mapWinrates![id], theirs: o.tag, b: o.mapWinrates![id] })}` : ""}`}
           onClick={() => choose(id)}
@@ -319,6 +344,7 @@ export default function VetoStage({ veto: v, tip: advice, onStep, us: mineSide, 
       data-turn={turn}
       data-done={done || undefined}
       data-hit={hit && !hit.pick ? "" : undefined}
+      data-review={(assisted && !done) || undefined}
       data-leaving={leaving ?? undefined}
       data-screen-keep={leaving === "dive" || undefined}
       style={{ "--map": `#${MAP_THEMES[focus].horizon.color.toString(16).padStart(6, "0")}` } as CSSProperties}
@@ -360,13 +386,17 @@ export default function VetoStage({ veto: v, tip: advice, onStep, us: mineSide, 
           <p>{sec !== undefined ? !done && t("freeze.left", { n: sec }) : edge ? t(Math.abs(edge) === 1 ? "fm.veto.edgeOne" : "fm.veto.edge", { tag: edge > 0 ? mineSide.tag : o.tag, n: Math.abs(edge) }) : t("fm.veto.even")}</p>
           {done ? (
             goLabel && (
-              <button className="fm-cta" autoFocus disabled={!!leaving} onClick={() => void go()}>
+              <button key="go" className="fm-cta" autoFocus disabled={!!leaving} onClick={() => void go()}>
                 {goLabel}
                 <Icon name="Avançar" size={20} />
               </button>
             )
+          ) : assisted ? (
+            <button key="end" className="fm-outline fm-vetoshow-end" autoFocus onClick={toEnd}>
+              {t(window.matchMedia("(pointer: coarse)").matches ? "fm.veto.endTap" : "fm.veto.endClick")}
+            </button>
           ) : (
-            <button className="fm-cta" disabled={!mine || assisted} onClick={() => confirm(focus)}>
+            <button className="fm-cta" disabled={!mine} onClick={() => confirm(focus)}>
               {t(action === "PICK" ? "fm.veto.pickMap" : "fm.veto.banMap", { map: mapName(focus) })}
             </button>
           )}
@@ -379,7 +409,7 @@ export default function VetoStage({ veto: v, tip: advice, onStep, us: mineSide, 
       <footer>
         {rated && <button onClick={() => shut(() => sheet.current?.close())}>{t(done ? "backstage.fechar" : "depth.cancelar")}</button>}
         <p>{note}</p>
-        {rated && !done && <button disabled={assisted} onClick={() => assist(true)}>{t("coach.leave")}</button>}
+        {onAssist && !done && <button disabled={!!assisted} onClick={delegate}>{t("coach.leave")}</button>}
       </footer>
     </dialog>
   );

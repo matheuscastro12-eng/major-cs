@@ -45,7 +45,7 @@ import { drawRounds } from './quickMatch.ts';
 import { withKills } from './scoreboard.ts';
 import { mapScore } from '../overtime.ts';
 import { zebraSpoils } from '../planRead.ts';
-import { openPostMatchStory } from './dailyEvents.ts';
+import { advanceNews, openPostMatchStory } from './dailyEvents.ts';
 import { creditRatings, creditStoryRounds, storyShine } from './story/effects.ts';
 import { settleStories } from './story/story.ts';
 import { endsThisWeek, heldContract, WEEKS_PER_MONTH } from './depth/desk.ts';
@@ -62,8 +62,8 @@ import { creditCalls, delegatedReceipts, fileReceipts, liveReceipts } from './re
 import { expireWorkPlan, reviewMatch, tallyMap } from './review.ts';
 import type { DayStep } from './day.ts';
 import { getAdvanceStops, getDayContext, syncDecisions } from './decisions.ts';
-import { addNote, CLOSING_DAY, createDiary, firstDayOf, getDiary, isNewerSave, MATCH_DAY, withDiary } from './diary.ts';
-import { advanceScouting, settleLoans } from './market.ts';
+import { absDay, addNote, CLOSING_DAY, createDiary, firstDayOf, getDiary, isNewerSave, MATCH_DAY, withDiary } from './diary.ts';
+import { advanceScouting, settleLoans, tellLeft } from './market.ts';
 import { resolveTeamBoard } from './tactics.ts';
 import {
   absWeek, ageGrowthFactor, book, changeOverall, completeMilestone, computeFmTeamRating, ensureFiveStarters,
@@ -83,8 +83,8 @@ export { answerInboxMessage, markInboxRead } from './inbox.ts';
 export { orderedStarters, resolveFmSidePlan, resolveTeamBoard, setFmSidePlan } from './tactics.ts';
 export { jobRating, playEdges, playSpotsNow } from './playCards.ts';
 export type { PlayEdge, PlayOn, PlayReason, PlayReasonId } from './playCards.ts';
-export { bookPlay, dayFor, isWeekClosed, isWithAssistant, levelGain, openDays, playDays, playLessons, setTrainingFocus, trainingFocus, unbookPlay, withAssistant } from './playWeek.ts';
-export type { PlayLesson } from './playWeek.ts';
+export { bestDay, bookPlay, dayFor, isWeekClosed, isWithAssistant, openDays, playDays, playLessons, setTrainingFocus, trainingFocus, unbookPlay, withAssistant } from './playWeek.ts';
+export type { PlayDay, PlayLesson } from './playWeek.ts';
 export {
   hireOrUpgradeStaff, launchScoutingMission, loanFeeK, LOAN_WEEKS, MAX_STAFF_LEVEL, missionPlan, withNextLevel, negotiateContractRenewal,
   promoteAcademyProspect, renewalAskFor, renewalAskK, SCOUTING_COST_K, signFreeAgent, STAFF_CATALOG, staffCostK, submitTransferBid,
@@ -123,7 +123,7 @@ export type { GrowthOdds } from './growth.ts';
 export { UPSET_PATHS } from './upset.ts';
 export { planWeek, upsetSum, upsetView, withoutUpset } from './upsetView.ts';
 export type { PlanWeek, UpsetDay, UpsetDetail, UpsetOffer, UpsetSum, UpsetView } from './upsetView.ts';
-export { weekWorth } from './weekWorth.ts';
+export { weekChange, weekWorth } from './weekWorth.ts';
 export type { DayWorth, WeekWorth } from './weekWorth.ts';
 export type { BoardFix } from './review.ts';
 export { boardFix, drillDays, dropWorkPlan, isPlanReady, MIN_TEST, openWorkPlan, planFocus, reviewPlayerId, TALK_BOND, TOPIC_BLOCK, topicMatch, weekCauses } from './review.ts';
@@ -902,13 +902,14 @@ function developPlayers(state: FmCareerState): FmCareerState {
   return grown.reduce((s, g) => addNote(s, { code: 'GREW', refId: g.playerId }), fileGrowth(next, grown));
 }
 
+const CONTRACT_OVER = 'O contrato terminou e o jogador está livre no mercado.';
 /** Fim de contrato: o jogador vai para o mercado livre. */
 function letGo(state: FmCareerState, gone: RealPlayer[]): FmCareerState {
   if (!gone.length) return state;
   const next = updateClub(state, state.userClubId, (c) => ensureFiveStarters({ ...c, players: c.players.filter((p) => !gone.some((g) => g.id === p.id)) }, `m${absWeek(state)}`));
-  return gone.reduce((s, p) => pushNews(s, {
-    category: 'Mercado', title: `${p.nick} sai sem custo`, body: 'O contrato terminou e o jogador está livre no mercado.',
-  }), { ...next, freeAgents: [...next.freeAgents, ...gone.map(toFreeAgent)] });
+  const told = gone.reduce((s, p) => pushNews(s, { category: 'Mercado', title: `${p.nick} sai sem custo`, body: CONTRACT_OVER }),
+    { ...next, freeAgents: [...next.freeAgents, ...gone.map(toFreeAgent)] });
+  return tellLeft(state, told, gone, (nick) => `${nick} foi embora`, CONTRACT_OVER);
 }
 
 /** Contrato que venceu no meio de um campeonato: a semana que ele ganhou para renovar passou, e o jogador sai. */
@@ -1026,9 +1027,9 @@ export function advanceCareerWeek(state: FmCareerState): FmCareerState {
   // A agenda da semana vem antes do jogo que ela prepara.
   const trained = runWeeklySchedule(state);
   const settled = trained.liveMatch ? finishFmCareerMatch(trained, trained.liveMatch) : trained;
-  // Os negócios dos outros saem no dia deles, como no relógio diário: até sábado, antes do jogo; domingo, antes de a semana fechar.
+  // As notícias dos outros saem no dia delas, como no relógio diário: até sábado, antes do jogo; domingo, antes de a semana fechar.
   const monday = firstDayOf(absWeek(state));
-  const played = advanceRumors(simulateWeek(advanceRumors(settled, monday + MATCH_DAY)), monday + CLOSING_DAY);
+  const played = advanceRumors(simulateWeek(advanceNews(settled, absDay(settled) + 1, monday + MATCH_DAY)), monday + CLOSING_DAY);
   return advanceRumors(advanceTables(rebaseDiary(closeSettledWeek(played))));
 }
 

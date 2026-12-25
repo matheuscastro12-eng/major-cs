@@ -128,7 +128,7 @@ function stillStands(state: FmCareerState, ref: DecisionRef): boolean {
     case 'CUT': return cutLine(state, state.week - 1)?.id === ref.sourceId;
     case 'SEASON': return state.week === 1 && String(state.seasonReview?.season) === ref.sourceId;
     case 'BOARD': return state.boardroom.ultimatum?.startedAbsWeek === ref.startedAbsWeek;
-    case 'CONTRACT': return getUserClub(state).players.some((p) => p.id === ref.playerId && !p.loan && p.contractMonths === 1);
+    case 'CONTRACT': return getUserClub(state).players.some((p) => p.id === ref.playerId && !p.loan && p.contractMonths <= 1);
   }
 }
 

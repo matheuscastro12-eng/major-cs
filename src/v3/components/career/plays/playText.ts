@@ -2,6 +2,7 @@
 import type { Play } from "../../../data/plays";
 import { currentVetoAction } from "../../../engine/career";
 import * as F from "../../../engine/career/fmCareer";
+import { playName } from "../../../engine/plays";
 import { t, td, tk } from "../../../i18n";
 import type { TranslationKey } from "../../../i18n";
 import type { PlayMastery } from "../../../types";
@@ -23,6 +24,9 @@ export const PACES = [
 /** O que cabe ao técnico no veto do próximo jogo. null = fechado, já jogado, ou sem adversário. */
 export const vetoTurn = ({ veto, liveMatch }: F.FmCareerState, { opponent, played }: FmWeek) =>
   (opponent && !veto.completed && !liveMatch && !played ? currentVetoAction(veto) : null);
+
+/** O treino de um dia como a agenda o escreve: a jogada pelo nome, o resto pelo tipo. */
+export const trainingName = ({ kind }: F.TrainingBlock, lesson?: F.PlayLesson): string => (lesson ? t(playName(lesson.playId)) : td(F.TRAINING_BLOCKS[kind].label));
 
 /** O nome do plano contra o favorito, como a página do jogo o chama. */
 export const planName = ({ path, star, mapId }: F.PlanWeek): string =>

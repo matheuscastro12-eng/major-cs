@@ -9,6 +9,7 @@
 // As escritas são transações SQL com a condição repetida no WHERE: mesmo que o
 // dado mude entre a leitura e a gravação, nada é aplicado fora da regra.
 import type { NeonQueryFunction } from '@neondatabase/serverless';
+import { ATTENTION_STATUSES } from './order-settle.js';
 import { accessOverridesDdl, accountReference, paidMethodEvidence } from './payments.js';
 import { checkoutKey } from './purchase-event.js';
 import { rtmEmailFromCorrelation } from './woovi.js';
@@ -264,8 +265,14 @@ export function parseListQuery(body: Row): ListQuery {
   };
 }
 
-export interface PeoplePage {
-  rows: Person[]; total: number; page: number; pageSize: number; pages: number;
+export interface Page<T> { rows: T[]; total: number; page: number; pageSize: number; pages: number }
+function pageOf<T>(rows: T[], q: Pick<ListQuery, 'page' | 'pageSize'>): Page<T> {
+  const pages = Math.max(1, Math.ceil(rows.length / q.pageSize));
+  const page = Math.min(q.page, pages); // página que deixou de existir → a última
+  return { rows: rows.slice((page - 1) * q.pageSize, page * q.pageSize), total: rows.length, page, pageSize: q.pageSize, pages };
+}
+
+export interface PeoplePage extends Page<Person> {
   /** quantos a busca atual acha em CADA filtro (os números dos chips) */
   facets: Record<CrmFilter, number>;
 }
@@ -273,10 +280,39 @@ export interface PeoplePage {
 export function listPeople(people: Person[], q: ListQuery): PeoplePage {
   const found = people.filter((p) => matchesSearch(p, q.query));
   const facets = Object.fromEntries(CRM_FILTERS.map((f) => [f, found.filter(FILTER_TESTS[f]).length])) as Record<CrmFilter, number>;
-  const rows = sortPeople(found.filter(FILTER_TESTS[q.filter]), q.sort, q.dir);
-  const pages = Math.max(1, Math.ceil(rows.length / q.pageSize));
-  const page = Math.min(q.page, pages); // página que deixou de existir → a última
-  return { rows: rows.slice((page - 1) * q.pageSize, page * q.pageSize), total: rows.length, page, pageSize: q.pageSize, pages, facets };
+  return { ...pageOf(sortPeople(found.filter(FILTER_TESTS[q.filter]), q.sort, q.dir), q), facets };
+}
+
+// ------------------------------------------------------------------ pedidos
+
+/** pedido de coins ou de passe (rtm_coin_orders), em qualquer situação */
+export interface Order {
+  id: string;                         // a referência que a Woovi e o Stripe também guardam
+  email: string; nick: string | null;
+  known: boolean;                     // a pessoa ainda está no CRM: tem gaveta pra abrir
+  tier: string; coins: number; cents: number; method: string; status: string;
+  createdAt: string | null; paidAt: string | null; claimedAt: string | null;
+}
+
+export const ORDER_FILTERS = ['todos', 'resolver', 'resgatar', 'entregue', 'nao_pago'] as const;
+export type OrderFilter = (typeof ORDER_FILTERS)[number];
+const ORDER_TESTS: Record<OrderFilter, (o: Order) => boolean> = {
+  todos: () => true,
+  resolver: (o) => (ATTENTION_STATUSES as readonly string[]).includes(o.status), // entrou dinheiro e nada foi liberado
+  resgatar: (o) => o.status === 'paid',
+  entregue: (o) => o.status === 'claimed',
+  nao_pago: (o) => o.status === 'pending',
+};
+
+/** do mais novo pro mais antigo, com a busca por e-mail, nick ou referência */
+export function listOrders(orders: Order[], body: Row): Page<Order> & { facets: Record<OrderFilter, number> } {
+  const q = parseListQuery(body), wanted = fold(q.query.trim());
+  const found = orders.filter((o) => [o.email, o.nick ?? '', o.id].some((v) => fold(v).includes(wanted)));
+  const facets = Object.fromEntries(ORDER_FILTERS.map((f) => [f, found.filter(ORDER_TESTS[f]).length])) as Record<OrderFilter, number>;
+  const at = (o: Order) => o.paidAt ?? o.createdAt ?? '';
+  const rows = found.filter(ORDER_TESTS[ORDER_FILTERS.find((f) => f === body.filter) ?? 'todos'])
+    .sort((a, b) => at(b).localeCompare(at(a)) || a.id.localeCompare(b.id));
+  return { ...pageOf(rows, q), facets };
 }
 
 // ------------------------------------------------------------------ receita
@@ -466,6 +502,19 @@ export async function loadOrderTotals(sql: CrmSql): Promise<OrderTotal[]> {
       count(*)::int AS orders, COALESCE(sum(cents), 0)::bigint AS cents
     FROM rtm_coin_orders WHERE status IN ('paid','claimed') AND cents > 0 GROUP BY 1, 2`;
   return r.map((o) => ({ method: String(o.method), product: o.product === 'passe' ? 'passe' : 'coins', orders: Number(o.orders), cents: Number(o.cents) }));
+}
+
+export async function loadOrders(sql: CrmSql): Promise<Order[]> {
+  const r = await sql`SELECT o.correlation_id, o.email, COALESCE(a.nick, w.nick) AS nick,
+      a.email IS NOT NULL OR w.email IS NOT NULL OR p.email IS NOT NULL AS known,
+      o.tier, o.coins, o.cents, COALESCE(o.method, 'pix') AS method, o.status, o.created_at, o.paid_at, o.claimed_at
+    FROM rtm_coin_orders o LEFT JOIN rtm_accounts a ON a.email = o.email
+      LEFT JOIN rtm_pending_signups w ON w.email = o.email LEFT JOIN rtm_paid_emails p ON p.email = o.email`;
+  return r.map((o) => ({
+    id: String(o.correlation_id), email: String(o.email), nick: text(o.nick), known: Boolean(o.known),
+    tier: String(o.tier), coins: Number(o.coins), cents: Number(o.cents), method: String(o.method), status: String(o.status),
+    createdAt: toIso(o.created_at), paidAt: toIso(o.paid_at), claimedAt: toIso(o.claimed_at),
+  }));
 }
 
 // ------------------------------------------------------------------ ações

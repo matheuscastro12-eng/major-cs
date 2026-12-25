@@ -3,7 +3,7 @@ import type { BenchReason } from '../../data/marketNow.ts';
 import type { RealClub, RealPlayer } from '../../data/realTeams.ts';
 import { MAJOR_FIELD, SEASON_CALENDAR } from '../../data/tournaments.ts';
 import { formatMoneyK } from '../career.ts';
-import { publishArticle, streakFact } from '../hltv/hltvEngine.ts';
+import { publishArticle, publishWeekday, streakFact } from '../hltv/hltvEngine.ts';
 import { scoreText, standingText, titleLines } from '../hltv/newsroom.ts';
 import { aboutPlayer, isStar, ratingOf, says, whoLine } from '../hltv/tale.ts';
 import type { TaleCode, TaleWords } from '../hltv/tale.ts';
@@ -19,6 +19,12 @@ type Publish = Parameters<typeof publishArticle>;
 
 const tell = (state: FmCareerState, draft: Publish[2], mood: Publish[3] = 'NEUTRO', day: number = getDiary(state).day): FmCareerState =>
   ({ ...state, hltv: publishArticle(state.hltv, { season: state.season, week: state.week, day }, draft, mood) });
+
+/** A pauta fixa do dia da semana. */
+export function tellWeekday(state: FmCareerState, day: number): FmCareerState {
+  const hltv = publishWeekday(state.hltv, { season: state.season, week: state.week, day }, state.clubs, state.userClubId);
+  return hltv === state.hltv ? state : { ...state, hltv };
+}
 
 const standing = (club: RealClub) => standingText(club.vrsRank, club.vrsPoints);
 

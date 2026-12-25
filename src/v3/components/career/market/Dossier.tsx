@@ -5,7 +5,7 @@ import { ageText } from "../../../data/realTeams";
 import type { RealClub, RealPlayer } from "../../../data/realTeams";
 import Portrait, { Logo } from "../../PlayerJerseyPortrait";
 import { Effect, WordEffects } from "../deal/Effect";
-import { blockText, ppText, willText } from "../deal/dealText";
+import { blockText, ppRange, willText } from "../deal/dealText";
 import { sit } from "../deal/sit";
 import { LaterButton } from "../Desk";
 import { fmHref } from "../fmRoutes";
@@ -74,7 +74,7 @@ export default function Dossier({ s, set, player: p, club }: Props & { player: R
           <ul className="deal-effects">
             <Effect
               label={t("mesa.close.field")}
-              value={low === high ? ppText(low) : t("mesa.fromTo", { low: ppText(low), high: ppText(high) })}
+              value={ppRange(low, high)}
               tone={low > 0 ? "up" : high < 0 ? "down" : undefined}
               note={t("mesa.close.fieldNote")}
             />

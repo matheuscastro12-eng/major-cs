@@ -23,17 +23,30 @@ export interface OverallBand {
 
 const bandOf = (overall: number): OverallBandId => BANDS.find((b) => overall >= b.min)!.id;
 
-/** Soma, raridade por raridade, o peso real de cada carta do catálogo. É a mesma conta do sorteio, sem simulação. */
-export function packOverallBands(pack: UtPack): OverallBand[] {
-  const chance: Record<OverallBandId, number> = { '88+': 0, '84-87': 0, '80-83': 0, '<80': 0 };
+/** Cada carta que o pack pode dar e a chance dela por carta aberta. É a mesma conta do sorteio, sem simulação. */
+function pullChances(pack: UtPack): [UtCardTemplate, number][] {
   // Raridade sem carta no recorte é sorteada de novo: a chance dela se divide entre as outras.
   const pools = UT_RARITIES.map((r) => ({ odds: pack.odds[r], pool: packPool(pack, r) })).filter((p) => p.odds > 0 && p.pool.length);
   const totalOdds = pools.reduce((sum, p) => sum + p.odds, 0);
-  for (const { odds, pool } of pools) {
+  return pools.flatMap(({ odds, pool }) => {
     const weights = drawWeights(pool), total = weights.reduce((sum, w) => sum + w, 0);
-    for (const [i, t] of pool.entries()) chance[bandOf(t.overall)] += (odds / totalOdds) * (weights[i] / total);
-  }
-  return BANDS.map(({ id }) => ({ id, perCard: chance[id], perPack: 1 - (1 - chance[id]) ** pack.cards }));
+    return pool.map((t, i): [UtCardTemplate, number] => [t, (odds / totalOdds) * (weights[i] / total)]);
+  });
+}
+const atLeastOne = (perCard: number, pack: UtPack) => 1 - (1 - perCard) ** pack.cards;
+
+/** A chance de cada faixa de overall, somada carta a carta. */
+export function packOverallBands(pack: UtPack): OverallBand[] {
+  const chance: Record<OverallBandId, number> = { '88+': 0, '84-87': 0, '80-83': 0, '<80': 0 };
+  for (const [t, p] of pullChances(pack)) chance[bandOf(t.overall)] += p;
+  return BANDS.map(({ id }) => ({ id, perCard: chance[id], perPack: atLeastOne(chance[id], pack) }));
+}
+
+/** Chance de vir ao menos uma carta de overall maior que o do titular da função dela. */
+export function packUpgrade(state: UtState, pack: UtPack): number {
+  const five = state.clubCards.filter((c) => state.activeSquad[c.role] === c.id);
+  const better = ([t]: [UtCardTemplate, number]) => !five.some((c) => (c.role === t.role ? c.overall >= t.overall : c.playerId === t.playerId));
+  return atLeastOne(pullChances(pack).filter(better).reduce((sum, [, p]) => sum + p, 0), pack);
 }
 
 /** As melhores cartas que podem sair, um jogador por vez. */

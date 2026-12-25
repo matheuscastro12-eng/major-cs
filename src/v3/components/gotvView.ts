@@ -14,3 +14,10 @@ export const justFell = (m: LiveMatchState, id: string) => (m.roundKills ?? []).
 /** Dano por round até aqui, com o round em andamento na conta. */
 export const adrOf = (m: LiveMatchState, u: LiveUnit) =>
   Math.round(u.stats.damage / Math.max(1, m.roundLog.length + (m.roundPhase === "ended" || m.finished ? 0 : 1)));
+
+/** O cartão já traz o nome em cima: a frase embaixo começa pelo que ele faz. `nicks` são os dez em campo, para não mudar a grafia do nome que vier em seguida. */
+export function bareLine(line: string, nick: string, nicks: readonly string[] = []): string {
+  if (!line.startsWith(nick)) return line;
+  const rest = line.slice(nick.length).replace(/^\s*[がは]?[\s:、,–-]*/u, "");
+  return !rest || nicks.some((n) => rest.startsWith(n)) ? rest || line : rest[0].toLocaleUpperCase() + rest.slice(1);
+}

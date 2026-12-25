@@ -140,6 +140,8 @@ interface Mini {
   yaw: number;
   rise: number;
   fall: number;
+  /** Quanto dura a queda, em segundos. */
+  fallS: number;
   falling: (() => void) | null;
 }
 
@@ -237,8 +239,14 @@ export class VetoScene {
     this.renderer.setSize(width, height, false);
   }
 
+  /** Os mapas passam depressa: cada um chega montado, e o que está no palco termina de subir. */
+  hurry(): void {
+    this.hurried = true;
+    for (const mini of this.minis.values()) if (!mini.group.visible) mini.rise = 1;
+  }
+
   /** O mapa desmorona. Resolve quando o último pedaço sumiu. */
-  async shatter(id: MapId): Promise<void> {
+  async shatter(id: MapId, seconds = FALL_S): Promise<void> {
     const mini = this.minis.get(id);
     if (!mini || this.options.calm) {
       if (mini) { mini.fall = 1; mini.group.visible = false; }
@@ -248,6 +256,7 @@ export class VetoScene {
     const { material } = this.dust;
     this.dust.position.set(this.x(mini), 0, 0);
     material.uniforms.uAge.value = 0;
+    mini.fallS = seconds;
     await new Promise<void>((done) => { mini.falling = done; });
   }
 
@@ -278,7 +287,7 @@ export class VetoScene {
     ]).then(([index, buffer, image]) => {
       if (this.gone) return null;
       const mini = createMini(id, buffer, image, index[id].tall, this.accent);
-      if (this.options.calm) mini.rise = 1;
+      if (this.options.calm || this.hurried) mini.rise = 1;
       mini.slot = Math.max(0, this.reel.indexOf(id));
       this.table.add(mini.group);
       this.minis.set(id, mini);
@@ -293,6 +302,7 @@ export class VetoScene {
   }
 
   private gone = false;
+  private hurried = false;
 
   private readonly onDown = (e: PointerEvent) => { this.drag = { x: e.clientX, at: e.pointerId }; };
   private readonly onMove = (e: PointerEvent) => {
@@ -319,17 +329,17 @@ export class VetoScene {
     for (const mini of this.minis.values()) {
       // Antes do corte de visibilidade: quem cai fora do quadro também tem de terminar.
       if (mini.falling) {
-        mini.fall += dt / FALL_S;
+        mini.fall += dt / mini.fallS;
         if (mini.fall >= 1) { mini.falling(); mini.falling = null; }
       }
       const at = this.reel.indexOf(mini.id);
-      if (at >= 0) mini.slot = calm ? at : ease(mini.slot, at, 5, dt);
+      if (at >= 0) mini.slot = calm ? at : ease(mini.slot, at, this.hurried ? this.rate : 5, dt);
       const x = this.x(mini);
       const away = Math.min(1.6, Math.abs(x) / SPACING);
       mini.group.visible = away < 1.6 && mini.fall < 1 && (at >= 0 || mini.falling !== null);
       if (!mini.group.visible) continue;
       const near = 1 - THREE.MathUtils.smoothstep(away, 0, 1);
-      if (mini.rise < 1 && !this.reelIsRunning()) mini.rise = Math.min(1, mini.rise + dt / 1.15);
+      if (mini.rise < 1 && (this.hurried || !this.reelIsRunning())) mini.rise = Math.min(1, mini.rise + dt / (this.hurried ? 0.25 : 1.15));
       mini.yaw += (calm ? 0 : 0.1 * near) * dt + this.spin * near * dt * 0.35;
       mini.group.position.set(x, -0.05, -away * 0.75);
       mini.group.rotation.y = mini.yaw;
@@ -465,7 +475,7 @@ function createMini(id: MapId, buffer: ArrayBuffer, image: ImageBitmap, tall: nu
   mesh.frustumCulled = false;
   const group = new THREE.Group();
   group.add(mesh);
-  return { id, group, material, slot: 0, yaw: -0.5, rise: 0, fall: 0, falling: null };
+  return { id, group, material, slot: 0, yaw: -0.5, rise: 0, fall: 0, fallS: FALL_S, falling: null };
 }
 
 /** Prato da mesa: um círculo de medida com marcas, e a luz que cai nele. */

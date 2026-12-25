@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import type { ReactNode } from "react";
 import * as F from "../../../engine/career/fmCareer";
 import { playName } from "../../../engine/plays";
@@ -8,11 +9,12 @@ import NumberShift from "../../motion/NumberShift";
 import Portrait from "../../PlayerJerseyPortrait";
 import { fmHref } from "../fmRoutes";
 import { dayFull } from "../fmText";
+import { mapName } from "../fmWeek";
 import { tenths } from "../prepText";
 import { ROLE } from "../roles";
 import type { Man } from "./PlayRadar";
 import { placeText } from "./places";
-import { edgesText, pathText, reasonText, TEMPO } from "./playText";
+import { edgesText, pathText, reasonText, TEMPO, trainingName } from "./playText";
 
 /** A jogada escolhida por extenso: quanto vale e por quê, quem faz o quê, contra quem serve, e o treino dela a um toque. */
 export default function PlayDetail({ s, set, on, men, spots, stops, light, children }: {
@@ -30,15 +32,21 @@ export default function PlayDetail({ s, set, on, men, spots, stops, light, child
 }) {
   const { t } = useI18n(),
     { play, inBook } = on,
+    { id } = play,
     book = F.getMapPlaybook(s, play.mapId),
     club = F.getUserClub(s),
-    /** Os dias que já ensinam esta jogada, marcados ou dados pelo assistente, e o próximo em que ela cabe. */
-    lessons = F.playLessons(s).filter((l) => l.playId === play.id),
+    /** Os dias que já ensinam esta jogada, e o que mais soma na semana se ela entrar: o que aprende nele e o treino que sai dali. */
+    { lessons, best, after, out } = useMemo(() => {
+      const all = F.playLessons(s),
+        best = F.bestDay(s, id);
+      return {
+        lessons: all.filter((l) => l.playId === id), best,
+        after: best && F.playLessons(best.next).filter((l) => l.playId === id).pop(),
+        out: all.find((l) => l.day === best?.day),
+      };
+    }, [s, id]),
     last = lessons[lessons.length - 1],
-    day = F.dayFor(s, play.id),
-    next = F.bookPlay(s, play.id, day),
-    after = F.playLessons(next).filter((l) => l.playId === play.id).pop(),
-    from = last?.to ?? Math.round(on.level),
+    change = best?.change ?? null,
     { good, bad } = F.playEdges(play),
     tally = book.tally?.[play.id],
     toggled = F.togglePlay(s, play.id);
@@ -86,9 +94,22 @@ export default function PlayDetail({ s, set, on, men, spots, stops, light, child
         {tally && <div><dt>{t("plays.tally")}</dt><dd>{t("plays.tallyOf", { won: tally.won, total: tally.total })}</dd></div>}
       </dl>
       <div className="pl-actions">
-        <button type="button" className="fm-cta" disabled={next === s} onClick={() => set(next)}>
-          {t(last ? "plays.trainMore" : "plays.train")}
-          <small>{day === null || !after ? t("plays.weekFull") : t("plays.lesson", { day: dayFull(day), from, to: after.to, gain: tenths(F.levelGain(from, after.to)) })}</small>
+        <button type="button" className={change !== null && change < 0 ? "pl-train" : "pl-train fm-cta"} disabled={!best} onClick={() => best && set(best.next)}>
+          <span>
+            {t(last ? "plays.trainMore" : "plays.train")}
+            {best && after ? (
+              <>
+                <small>{t("plays.lesson", { day: dayFull(best.day), from: last?.to ?? after.from, to: after.to })}</small>
+                <small>{t("plays.leaves", { block: trainingName(F.getWeeklySchedule(s).blocks[best.day], out) })}</small>
+              </>
+            ) : <small>{t("plays.weekFull")}</small>}
+          </span>
+          {change !== null && (
+            <span>
+              <b data-bad={change < 0 || undefined}>{tenths(change)}</b>
+              <small>{play.mapId === s.selectedMapId ? t("plays.inWeek") : t("plays.inWeekOn", { map: mapName(s.selectedMapId) })}</small>
+            </span>
+          )}
         </button>
         <button type="button" disabled={toggled === s} onClick={() => set(toggled)}>{t(inBook ? "plays.remove" : "plays.add")}</button>
         {last && (

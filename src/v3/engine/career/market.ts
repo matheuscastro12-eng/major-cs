@@ -115,7 +115,7 @@ export function signFreeAgent(state: FmCareerState, freeAgentId: string, salaryK
   const next = addToRoster({ ...state, freeAgents: state.freeAgents.filter((p) => p.id !== player.id) }, signed);
   return pushNews(
     syncFinances(shiftChemistry(recordNegotiation(next, player, free, reply('ACEITA', null, `${player.nick} é nosso, sem taxa.`)), -2)),
-    { category: 'Mercado', title: `${player.nick} assina com ${club.name}`, body: `${player.role}, ${player.age} anos, chega livre por ${months} meses.` },
+    { category: 'Mercado', title: `${player.nick} assina com ${club.name}`, body: `Chega livre. Vínculo de ${months} meses, ${formatMoneyK(salaryK)} por mês.` },
   );
 }
 
@@ -192,23 +192,38 @@ export function submitTransferBid(
   next = book(next, `${verb}: ${player.nick} (${seller.name})`, -offer.cashK, 'TRANSFERENCIA');
   return pushNews(shiftChemistry(next, -4), {
     category: 'Mercado',
-    title: `${player.nick} é do ${user.name}`,
-    body: `${verb} fechado com ${seller.name}${offer.cashK ? ` por ${formatMoneyK(offer.cashK)}` : ''}${swap ? `, com ${swap.nick} no negócio` : ''}.`,
+    title: `OFICIAL: ${player.nick} é de ${user.name}`,
+    body: `${offer.cashK ? `${formatMoneyK(offer.cashK)} à vista.` : 'Nada à vista.'}${swap ? ` ${swap.nick} foi na troca.` : ''}`,
   });
 }
 
+/** Quem saiu sem ninguém vender: a carta diz por quê e quem entra no lugar. `before` é o clube de antes da saída. */
+export function tellLeft(before: FmCareerState, after: FmCareerState, gone: readonly RealPlayer[], subject: (nick: string) => string, body: string): FmCareerState {
+  const were = new Set(startersOf(getUserClub(before)).map((p) => p.id));
+  const subs = startersOf(getUserClub(after)).filter((p) => !were.has(p.id));
+  return gone.reduce((s, p) => {
+    const sub = p.isStarter ? subs.shift() : undefined;
+    return pushInbox(s, {
+      from: 'DIRETORIA', senderName: 'Conselho do clube', subject: subject(p.nick), body: sub ? `${body} ${sub.nick} entra no time titular.` : body, link: 'MERCADO', choices: [],
+    });
+  }, after);
+}
+
+const LOAN_OVER = 'O jogador voltou ao clube de origem.';
 /** Devolve os emprestados cujo prazo acabou. Chamado na virada da semana. No meio de um campeonato, a última semana se repete. */
 export function settleLoans(state: FmCareerState): FmCareerState {
   const held = Number(!!deskLock(state, undefined, CLOSING_DAY));
   let next = updateUserPlayers(state, (p) => (p.loan ? { ...p, loan: { ...p.loan, weeksLeft: Math.max(held, p.loan.weeksLeft - 1) } } : p));
   for (const player of getUserClub(next).players.filter((p) => p.loan && p.loan.weeksLeft <= 0)) {
     const { loan, ...rest } = player;
+    const before = next;
     next = updateClub(next, loan!.ownerClubId, (c) => ({ ...c, players: [...c.players, { ...rest, clubId: c.id, isStarter: false }] }));
     next = updateClub(next, next.userClubId, (c) =>
       ensureFiveStarters({ ...c, players: c.players.filter((p) => p.id !== player.id) }, `l${absWeek(next)}`));
     const { ties } = getDepth(next);
     next = withDepth(next, { ties: { ...ties, [player.id]: { ...(ties[player.id] ?? { paidK: 0, absWeek: absWeek(next) }), loanEndAbsWeek: absWeek(next) } } });
-    next = pushNews(next, { category: 'Mercado', title: `Fim do empréstimo de ${player.nick}`, body: 'O jogador voltou ao clube de origem.' });
+    next = pushNews(next, { category: 'Mercado', title: `Fim do empréstimo de ${player.nick}`, body: LOAN_OVER });
+    next = tellLeft(before, next, [player], (nick) => `Fim do empréstimo de ${nick}`, LOAN_OVER);
   }
   return next;
 }

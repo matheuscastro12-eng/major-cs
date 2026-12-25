@@ -96,6 +96,7 @@ export interface CoinTierRow { tier: string; orders: number; coins: number; cent
 export interface CoinOrderRow { email: string; tier: string; coins: number; cents: number; method: string; status: string; at: string; }
 export interface CoinTrendPoint { day: string; orders: number; cents: number; }
 export interface FinanceData {
+  kpis: AccountsKpis;
   lifetime: { paid: number; founders: number; total: number; revenueCents: number; byMethod: MethodCount[]; };
   coins: {
     paidOrders: number; coinsSold: number; revenueCents: number; pendingOrders: number; buyers: number;
@@ -107,14 +108,27 @@ export async function getFinance(password: string): Promise<FinanceData | null> 
   try { return (await post({ action: 'finance', password })) as unknown as FinanceData; } catch { return null; }
 }
 
+// ── pedidos de coins e passe, em qualquer situação ──
+export type OrderFilter = 'todos' | 'resolver' | 'resgatar' | 'entregue' | 'nao_pago';
+export interface Order {
+  /** referência da cobrança, a mesma na Woovi e no Stripe · a pessoa ainda está no CRM */
+  id: string; email: string; nick: string | null; known: boolean;
+  tier: string; coins: number; cents: number; method: string; status: string;
+  createdAt: string | null; paidAt: string | null; claimedAt: string | null;
+}
+export interface OrdersList { orders: Order[]; page: AccountsList['page']; facets: Record<OrderFilter, number>; }
+export async function listOrders(password: string, q: { query?: string; filter?: OrderFilter; page?: number; pageSize?: number } = {}): Promise<OrdersList | null> {
+  try { return (await post({ action: 'orders', password, page: 1, ...q })) as unknown as OrdersList; } catch { return null; }
+}
+
 // ── CRM de receita unificado (/admin/receita): série diária crua de 60 dias ──
 // A API devolve contagens/centavos por dia; janelas (7d/30d), splits e a
 // previsão são derivadas no cliente (ver RevenueCRM.tsx).
 export interface RevenueDay {
   day: string;
   vitPix: number; vitStripe: number; vitOther: number; vitAdmin: number;
-  /** o que as vitalícias do dia valeram · quanto disso é estimado pelo preço de hoje */
-  vitCents: number; vitEstCents: number;
+  /** o que as vitalícias do dia valeram · quanto disso foi no cartão · quanto é estimado pelo preço de hoje */
+  vitCents: number; vitStripeCents: number; vitEstCents: number;
   orders: number; ordPixCents: number; ordStripeCents: number;
   coinsCents: number; passeCents: number;
   visitors: number;
@@ -122,13 +136,15 @@ export interface RevenueDay {
 export interface RevenueAllTimeOrder { method: string; product: string; orders: number; cents: number; }
 // funil de conversão (iter39): sids distintos por dia × tipo × origem, 28d
 export interface FunnelEventDay { day: string; type: string; src: string; n: number; }
+/** teste A/B dos cartões de oferta (state/offerAb.ts): visitas distintas por passo × origem × versão, 28d */
+export interface OfferEvent { type: string; src: string; variant: string; n: number; }
 export interface RevenueData {
   vitPriceCents: number;
   visitorsAvailable: boolean;
   days: RevenueDay[];
   allTime: { totalCents: number; vitByMethod: (MethodCount & { cents: number })[]; orders: RevenueAllTimeOrder[] };
   /** opcional: servidor antigo (sem o funil deployado) não devolve o campo */
-  funnel?: { available: boolean; days: FunnelEventDay[]; ab?: { type: string; src: string; variant: string; n: number }[] };
+  funnel?: { available: boolean; days: FunnelEventDay[]; ab?: OfferEvent[] };
 }
 export async function getRevenue(password: string): Promise<RevenueData | null> {
   try { return (await post({ action: 'revenue', password })) as unknown as RevenueData; } catch { return null; }
