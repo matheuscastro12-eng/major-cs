@@ -2,9 +2,10 @@
 .fm-shell .en > h3 { margin: 4px 0 2px; color: var(--white); font: 700 24px/28px var(--display); }
 .en > p { max-width: 72ch; margin: 0; color: var(--gray); font: 400 14px/20px var(--sans); }
 .fm-shell .en-list {
-  display: grid; grid-template-columns: 20px minmax(280px, 1fr) repeat(5, max-content); gap: 8px 0; margin: 14px 0 20px; padding: 0; list-style: none;
+  display: grid; grid-template-columns: 37px minmax(210px, 440px) repeat(5, minmax(max-content, 1fr)); gap: 8px 24px; margin: 14px 0 20px; padding: 0; list-style: none;
 }
-.en-list > li { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; column-gap: 24px; }
+/* 37px = a marca de 20 e os 17 que o recuo e a borda do quadro tiram da primeira coluna. */
+.en-list > li { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; column-gap: inherit; }
 
 /* Os títulos das colunas aparecem uma vez; em cada quadro eles ficam só para o leitor de tela. */
 .en-cols { padding: 0 17px; color: var(--gray); font: 500 13px/18px var(--sans); }
@@ -16,7 +17,7 @@
 }
 /* O botão é o nome do evento; o quadro inteiro responde ao clique. */
 .fm-shell .en-option > button {
-  grid-column: 2; min-height: 0; padding: 0; border: 0; background: none; color: var(--white); font: 700 22px/26px var(--display); text-align: start; text-transform: none; letter-spacing: 0;
+  grid-area: 1 / 2; min-height: 0; padding: 0; border: 0; background: none; color: var(--white); font: 700 22px/26px var(--display); text-align: start; text-transform: none; letter-spacing: 0;
 }
 .en-option > button::after { content: ""; position: absolute; z-index: 1; inset: -2px 0 0; border-radius: 6px; }
 .fm-shell .en-option > button:active { translate: none; }
@@ -32,13 +33,13 @@
 .en-option[data-chosen] { border-color: var(--accent); background: var(--selected); }
 .en-option[data-chosen]::before { border-color: var(--orange); box-shadow: inset 0 0 0 3px var(--panel), inset 0 0 0 10px var(--orange); }
 
-.fm-shell .en-option > small { grid-column: 2; color: var(--gray); font: 400 13px/18px var(--sans); }
+.fm-shell .en-option > small { grid-area: 2 / 2; color: var(--gray); font: 400 13px/18px var(--sans); }
 .en-option > small a { position: relative; z-index: 2; color: var(--orange); }
 .en-option > small b { color: var(--white); font-weight: 600; }
 .en-option > small b:not(:first-child)::before { content: " · "; color: var(--gray); font-weight: 400; }
 
 /* A fila: do mais forte ao mais fraco, com o nosso escudo no lugar dele. */
-.en-field { grid-column: 2; margin-top: 6px; }
+.en-field { grid-area: 3 / 2; margin-top: 6px; }
 .en-field ol { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .en-field .crest { display: block; width: 28px; height: 28px; padding: 2px; border-radius: 3px; background: #f4f7fc; object-fit: contain; }
 .en-field ol[data-size="many"] .crest { width: 22px; height: 22px; }
@@ -47,11 +48,19 @@
 .en-field p { margin: 4px 0 0; color: var(--gray); font: 400 13px/18px var(--sans); }
 
 .en-option > dl { display: contents; }
+/* Linha e coluna ditas: só com a linha, a grade põe os números antes do nome. */
 .en-option > dl > div { grid-row: 1 / span 3; align-self: center; }
+.en-option > dl > :nth-child(1) { grid-column: 3; }
+.en-option > dl > :nth-child(2) { grid-column: 4; }
+.en-option > dl > :nth-child(3) { grid-column: 5; }
+.en-option > dl > :nth-child(4) { grid-column: 6; }
+.en-option > dl > :nth-child(5) { grid-column: 7; }
 .en-option dt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .en-option dd { margin: 0; color: var(--white); font: 700 24px/28px var(--display); font-variant-numeric: tabular-nums lining-nums; }
 .fm-shell .en-option dd small { color: var(--gray); font: 600 15px/20px var(--display); }
 .fm-shell .en-option dd.en-top { color: var(--gray); font: 400 13px/18px var(--sans); }
+/* Texto que atravessa as colunas não pode alargá-las: a conta da grade ignora a largura dele. */
+.en-door, .en-answer { contain: inline-size; }
 .en-door { grid-column: 2 / -1; margin: 6px 0 0; color: var(--white); font: 500 14px/20px var(--sans); }
 
 /* Ficar em casa é outra natureza de escolha: vem depois do "ou". */
@@ -77,12 +86,13 @@
 
 /* ── Estreito: cada quadro traz os próprios títulos ───────────────────── */
 @container fm-work (width < 900px) {
-  .fm-shell .en-list { grid-template-columns: 20px minmax(0, 1fr); }
-  .en-list > li { column-gap: 12px; }
+  .fm-shell .en-list { grid-template-columns: 33px minmax(0, 1fr); column-gap: 12px; }
   .en-cols { display: none !important; }
   .en-option { padding: 14px 12px; }
-  .en-option > dl { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 10px 16px; margin-top: 12px; }
-  .en-option > dl > div { grid-row: auto; align-self: start; }
+  /* Os três números curtos numa linha; a campanha e os pontos na outra. */
+  .en-option > dl { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px 12px; margin-top: 12px; }
+  .en-option > dl > div:nth-child(n) { grid-area: auto / span 2; align-self: start; }
+  .en-option > dl > div:nth-child(3), .en-option > dl > div:nth-child(4) { grid-column: span 3; order: 1; }
   .en-option dt { position: static; width: auto; height: auto; clip-path: none; color: var(--gray); font: 400 13px/18px var(--sans); white-space: normal; }
   .en-door, .en-answer { grid-column: 1 / -1; }
 }

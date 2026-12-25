@@ -26,7 +26,7 @@ export default function EntryChoice({ s, set, entry }: Props) {
   }
   return (
     <div className="en" role="group" aria-labelledby="en-ask">
-      <h3 id="en-ask">{t("entry.ask", { week })}</h3>
+      <h3 id="en-ask">{t("entry.ask")}</h3>
       <p>
         {t("entry.until", { week: week - 1 })}
         {pending && " " + t("entry.pending", { event: td(pending.name), week })}
@@ -60,15 +60,13 @@ function Option({ s, option, read, usual, week, fresh, onPick }: {
     <li className="en-option" data-chosen={chosen || undefined} data-home={!event || undefined}>
       {!event && <span className="en-or">{t("entry.or")}</span>}
       <button aria-pressed={chosen} aria-describedby={`${id}-faz`} onClick={onPick}>{event ? td(event.name) : t("entry.home")}</button>
-      <small>
-        {event && venue && (
-          <>
-            {event.lan ? `${td(venue.arena)}, ${td(venue.city)}` : t("landing.online")} · Tier {event.tier}
-            {" · "}<a href={fmHref("torneio", F.competitionIdOf(s.season, event))}>{t("fm.overview.seeTournament")}</a>
-          </>
-        )}
-        {option.usual && <b>{t("entry.usual")}</b>}
-      </small>
+      {event && venue && (
+        <small>
+          {event.lan ? `${td(venue.arena)}, ${td(venue.city)}` : t("landing.online")} · Tier {event.tier}
+          {" · "}<a href={fmHref("torneio", F.competitionIdOf(s.season, event))}>{t("fm.overview.seeTournament")}</a>
+          {option.usual && <b>{t("entry.usual")}</b>}
+        </small>
+      )}
       {read ? (
         <>
           <Field s={s} read={read} />

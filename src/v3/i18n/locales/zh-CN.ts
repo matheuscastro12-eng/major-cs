@@ -5251,7 +5251,7 @@ const catalog: Catalog = {
   "entry.door": "距前{rank}还差{points}分，可解锁：{events}。",
   "entry.rankOne": "前{rank}可参加：还差1分",
   "entry.doorOne": "距前{rank}还差1分，可解锁：{events}。",
-  "entry.ask": "第 {week} 周打哪项赛事？",
+  "entry.ask": "打哪项赛事？",
   "entry.until": "第 {week} 周周日前都可以更改。",
   "entry.pending": "如果你们在 {event} 晋级，第 {week} 周仍属于该赛事，这个选择作废。",
   "entry.usual": "日程默认",

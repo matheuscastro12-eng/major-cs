@@ -5251,7 +5251,7 @@ const catalog: Catalog = {
   "entry.door": "До топ-{rank} {points} очк. Он открывает {events}.",
   "entry.rankOne": "Открыт для топ-{rank}: вам не хватает 1 очка",
   "entry.doorOne": "До топ-{rank} 1 очко. Он открывает {events}.",
-  "entry.ask": "Где играем на неделе {week}?",
+  "entry.ask": "Где играем?",
   "entry.until": "Поменять можно до воскресенья недели {week}.",
   "entry.pending": "Если пройдёте дальше на {event}, неделя {week} останется за ним и этот выбор не сработает.",
   "entry.usual": "По календарю",

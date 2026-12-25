@@ -5251,7 +5251,7 @@ const catalog: Catalog = {
   "entry.door": "トップ{rank}まで{points}pt。出場できる大会：{events}。",
   "entry.rankOne": "トップ{rank}から出場可：あと1pt",
   "entry.doorOne": "トップ{rank}まで1pt。出場できる大会：{events}。",
-  "entry.ask": "第{week}週はどの大会に出る？",
+  "entry.ask": "どの大会に出る？",
   "entry.until": "第{week}週の日曜日まで変更できます。",
   "entry.pending": "{event}で勝ち進んだ場合、第{week}週はその大会が続き、この選択は無効になります。",
   "entry.usual": "カレンダーの標準",
