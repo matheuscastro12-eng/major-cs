@@ -5716,7 +5716,7 @@ const catalog: Catalog = {
   "plays.full": "Le livre contient {max} stratégies au plus de ce côté",
   "plays.often": "{n}× par carte",
   "plays.worth": "de chances dans le round où elle sort",
-  "plays.wouldBe": "de chances dans le round, si elle entre dans le livre maintenant",
+  "plays.wouldBe": "de chances dans le round si elle entre dans le livre",
   "plays.site": "Site {site}",
   "plays.good": "Bonne contre",
   "plays.bad": "Souffre contre",

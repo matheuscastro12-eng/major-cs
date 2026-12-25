@@ -4438,7 +4438,7 @@ const catalog: Catalog = {
   "fm.sim.paused": "Симуляция приостановлена",
   "fm.sim.final": "Матч завершён",
   "fm.sim.career": "Средние за карьеру",
-  "fm.sim.mapRates": "Процент побед по картам",
+  "fm.sim.mapRates": "Победы по картам",
   "fm.sim.matchStats": "Статистика матча",
   "fm.match.finishVeto": "Закончить вето в разделе «Тактика»",
   "fm.match.early": "День матча: {day}. До него этот экран служит для подготовки.",

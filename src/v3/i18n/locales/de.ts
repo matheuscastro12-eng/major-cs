@@ -5716,7 +5716,7 @@ const catalog: Catalog = {
   "plays.full": "Das Playbook fasst auf dieser Seite höchstens {max}",
   "plays.often": "{n}× pro Map",
   "plays.worth": "Siegchance in der Runde, in der er kommt",
-  "plays.wouldBe": "Siegchance in der Runde, wenn er jetzt ins Playbook kommt",
+  "plays.wouldBe": "Siegchance in der Runde, wenn er ins Playbook kommt",
   "plays.site": "Spot {site}",
   "plays.good": "Gut gegen",
   "plays.bad": "Schwach gegen",
