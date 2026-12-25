@@ -122,6 +122,18 @@ export function noteText({ code, name, value }: S.SoloReceiptNote): string {
   return code === "FUNCAO" ? t("solo.n.FUNCAO", { name: roleText(name as S.SoloRolePromise) }) : t(`solo.n.${code}`, params);
 }
 
+/** Salário e patrocínio caem toda semana: ficam por último. */
+const usual = ({ code }: S.SoloReceiptNote) => Number(code === "SALARIO" || code === "PATROCINIOS");
+/** O que a virada trouxe, em até quatro linhas: a partida que ela simulou e depois as novidades. A jogada, a pessoa já viu acabar. */
+export function turnLines(from: S.SoloCareerState, s: S.SoloCareerState): string[] {
+  const game = S.hasPlayedSoloWeek(from) ? undefined : s.history.find((h) => h.season === from.season && h.week === from.week),
+    notes = s.receipts?.find((r) => r.kind === "SEMANA")?.notes ?? [];
+  return [
+    ...(game ? [`${t(game.result === "V" ? "solo.rc.won" : "solo.rc.lost", { us: game.scoreUser, them: game.scoreOpponent, name: td(game.fixture.opponentName) })} · ${t("solo.rc.rating")} ${formatDecimal(game.rating, 2)}`] : []),
+    ...[...notes].sort((a, b) => usual(a) - usual(b)).map(noteText),
+  ].slice(0, 4);
+}
+
 export const causeName = ({ key, value = 0, of, name }: S.SoloReceiptCause): string =>
   t(`solo.c.${key}`, {
     value: key === "MOMENTOS" ? value : key === "APRENDIZADO" ? formatDecimal(value, value < 0.095 ? 2 : 1) : formatDecimal(value, 2), of, name: td(name ?? ""),
@@ -131,13 +143,13 @@ export const causeName = ({ key, value = 0, of, name }: S.SoloReceiptCause): str
 const ALL_MOMENTS = 8;
 /** O que a habilidade faz, em etiquetas: pontos no atributo, pontos na chance de cada momento e as regras próprias. */
 export function perkEffects(perk: S.SoloPerk): string[] {
-  const pp = (v: number) => t("solo.pp", { value: `${v > 0 ? "+" : "−"}${formatNumber(Math.abs(v))}` }),
+  const pts = (v: number) => `${v > 0 ? "+" : "−"}${formatNumber(Math.abs(v))}\u00a0${t("solo.pts.unit")}`,
     moments = Object.entries(perk.moments) as [S.SoloMomentKind, number][],
     everywhere = moments.length === ALL_MOMENTS && moments.every(([, v]) => v === moments[0][1]);
   return [
     ...perk.attributes.map(([at, bonus]) => `${skillName(at)} +${bonus}`),
-    ...(everywhere ? [t("solo.perk.everyMoment", { value: pp(moments[0][1]) })] : moments.map(([kind, v]) => t("solo.perk.moment", { name: t(`solo.m.${kind}`), value: pp(v) }))),
-    ...(perk.id === "PULSO_PALCO" ? [t("solo.perk.stage", { from: pp(-S.STAGE_PRESSURE.MAXIMA), to: pp(S.STAGE_PRESSURE.MAXIMA * S.STAGE_PUSH) })] : []),
+    ...(everywhere ? [t("solo.perk.everyMoment", { value: pts(moments[0][1]) })] : moments.map(([kind, v]) => t("solo.perk.moment", { name: t(`solo.m.${kind}`), value: pts(v) }))),
+    ...(perk.id === "PULSO_PALCO" ? [t("solo.perk.stage", { from: pts(-S.STAGE_PRESSURE.MAXIMA), to: pts(S.STAGE_PRESSURE.MAXIMA * S.STAGE_PUSH) })] : []),
     ...(perk.id === "ROTINA_CAMPEAO"
       ? [t("solo.perk.growth", { pct: formatPercent(S.ROUTINE_GROWTH - 1) }), t("solo.perk.fatigue", { pct: formatPercent(1 - S.ROUTINE_FATIGUE) })] : []),
   ];

@@ -212,7 +212,7 @@ function describeMoment(kind: SoloMomentKind, m: LiveMatchState, enemies: number
   const clock = Math.ceil(m.c4TimerSec);
   switch (kind) {
     case 'CLUTCH': return [`Clutch 1v${enemies} no Site ${site}`, 'Os outros quatro só podem assistir. O comms ficou mudo.', 12];
-    case 'ENTRY': return ['Entrada Explosiva de Entry', `Smokes no ar, o time colado nas suas costas. O bomb ${site} está na sua frente.`, 10];
+    case 'ENTRY': return ['A entrada é sua', `Smokes no ar, o time colado nas suas costas. O bomb ${site} está na sua frente.`, 10];
     case 'RETAKE': return [`Retake com ${clock}s na C4`, `Bomba no ${site} e ${enemies} ${enemies > 1 ? 'adversários esperando' : 'adversário esperando'}.`, 10];
     case 'ECO_DEAGLE': {
       const before = m.solo?.resolved.filter((r) => r.kind === kind).length ?? 0;
@@ -222,7 +222,7 @@ function describeMoment(kind: SoloMomentKind, m: LiveMatchState, enemies: number
         ? ['Outra eco, a mesma Deagle', `${score} no placar e o caixa vazio. Eles já viram a sua Deagle hoje.`, 12]
         : ['Mais um round sem compra', `${score} no placar. Cair de Deagle custa pouco. Perder um rifle custa caro para eles.`, 12];
     }
-    case 'CALL_IGL': return [`Call do IGL no ${getUserScore(m)}-${getOpponentScore(m)}`, 'O coach não pode falar. Quatro pares de olhos viram para você.', 15];
+    case 'CALL_IGL': return [`Sua call no ${getUserScore(m)}–${getOpponentScore(m)}`, 'O coach não pode falar. Quatro pares de olhos viram para você.', 15];
     case 'PICK_AWP': return ['A linha da AWP está aberta', 'O primeiro abate do round pode sair da sua mira.', 10];
     case 'LURK': return ['Timing nas costas', `O time faz barulho no ${site}. Ninguém sabe onde você está.`, 10];
     case 'ANCORA': return [`Âncora sob ataque no ${site}`, 'Smokes fechando, passos em cima. A rotação ainda demora.', 10];

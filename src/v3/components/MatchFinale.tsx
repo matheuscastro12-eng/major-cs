@@ -39,7 +39,10 @@ export interface FinaleMatch {
   clubs?: RealClub[];
   story: MatchStoryline;
   lines: FinaleLine[];
+  /** Quem ocupa o rosto grande e o card. */
   mvpId: string;
+  /** Na carreira solo o rosto é o do atleta: se foi o melhor em campo, e o frente a frente com o rival de geração. */
+  you?: { best: boolean; duel?: { nick: string; rating: number; won: boolean } };
   /** O que aconteceu em cada situação. Ausente em partida de save antigo. */
   tallies?: TopicTallies | null;
   /** No que o plano contra o favorito deu, e a chance que havia. */
@@ -246,13 +249,16 @@ export default function MatchFinale({ m, clips = [], onReplay, onDone, doneLabel
       <figure className="finale-star">
         <Portrait nick={mvp.nick} playerId={mvp.id} displayClubId={sides[mvp.mine ? 0 : 1].id} clubs={m.clubs} size="lg" />
         <figcaption>
-          <small>{t("fm.sim.mvp")}</small>
+          <small>{t(m.you && !m.you.best ? "finale.you" : "fm.sim.mvp")}</small>
           <b style={{ "--len": Math.max(5, [...mvp.nick].length) } as CSSProperties}>{mvp.nick}</b>
           <dl>
             {[["Rating", num(mvp.rating, 2)], ...(mvp.board ? [["K/D", kdOf(mvp)]] : []), ["ADR", num(mvp.adr, 0)], ["KAST", `${num(mvp.kast, 0)}%`]].map(([k, v]) => (
               <div key={k}><dt>{k}</dt><dd>{v}</dd></div>
             ))}
           </dl>
+          {m.you?.duel && (
+            <p data-won={m.you.duel.won || undefined}>{t(m.you.duel.won ? "solo.c.DUELO_GANHO" : "solo.c.DUELO_PERDIDO", { name: m.you.duel.nick, value: num(m.you.duel.rating, 2) })}</p>
+          )}
         </figcaption>
       </figure>
       <div className="finale-body">

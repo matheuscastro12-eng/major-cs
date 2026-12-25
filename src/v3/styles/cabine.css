@@ -7773,6 +7773,7 @@ header .venuePicker span {
 .finale-star dl { display: flex; flex-wrap: wrap; gap: 4px 28px; margin-top: 10px; }
 .finale-star dt { color: var(--gray); font: 600 13px/18px var(--font-ui); }
 .finale-star dd { font: 800 30px/32px var(--font-display); font-variant-numeric: lining-nums tabular-nums; }
+.finale-star figcaption > p { margin-top: 10px; color: var(--text); font: 600 15px/20px var(--font-ui); }
 .finale-body { display: flex; flex-direction: column; gap: clamp(12px, 2.2dvh, 22px); min-height: 0; padding: 12px 0; overflow: hidden auto; scrollbar-width: thin; }
 .finale-body h2 { min-height: 0; border: 0; font: 800 clamp(34px, 4.2vw, 60px)/1 var(--font-display); text-transform: none; }
 .finale-tabs { display: flex; gap: 20px; border-bottom: 1px solid #ffffff2e; }

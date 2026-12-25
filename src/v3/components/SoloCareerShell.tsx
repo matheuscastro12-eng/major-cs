@@ -1,23 +1,27 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { VetoSides } from "../engine/mapVeto";
 import WatchChoice from "./WatchChoice";
+import { stageName } from "./stageName";
 import { useI18n, td, tk, formatCurrency, formatDecimal, formatNumber, formatPercent } from "../i18n";
 import * as S from "../engine/solo/soloCareer";
 import { PLAYER_ROLES } from "../data/realTeams";
 import { BackstageButton } from "./BackstageOverlays";
 import HltvPortalPanel from "./HltvPortalPanel";
 import { go } from "./motion/screen";
+import { calm } from "./motion/tokens";
 import WayBack from "./motion/WayBack";
 import Portrait, { Logo } from "./PlayerJerseyPortrait";
 import Fill from "./motion/Fill";
 import { portalNameAt } from "./portal/portalName";
 import { soloWorld } from "./portal/worlds";
 import { mapName } from "./career/fmWeek";
+import { ROLE } from "./career/roles";
 import HouseVeto from "./HouseVeto";
 import { dropVeto, readVeto } from "./houseVetoStore";
 import SoloChance from "./solo/SoloChance";
 import SoloReceipts, { ChoiceHead, SoloAnswer, SoloEffects, SoloMatchReceipt } from "./solo/SoloReceipts";
 import SoloShop from "./solo/SoloShop";
+import SoloTurn from "./solo/SoloTurn";
 import { byText, gaugeName, oddsText, perkEffects, pointsText, roleText, salaryText, skillName } from "./solo/soloText";
 import { Bar, ShellHead, Tabs } from "./ui";
 type Panel = {
@@ -106,7 +110,7 @@ export default function Solo({
           </label>
           <label>{t("solo.funcao")}{" "}<select name="role">
               {PLAYER_ROLES.map((r) => (
-                <option key={r}>{r}</option>
+                <option key={r} value={r}>{td(ROLE[r])}</option>
               ))}
             </select>
           </label>
@@ -183,7 +187,10 @@ function NickField({ nick }: { nick: string }) {
 }
 function Week({ s, set }: Panel) {
   const { t } = useI18n();
-  const [veto, openVeto] = useState<VetoSides | null>(null);
+  const [veto, openVeto] = useState<VetoSides | null>(null),
+    /** O save de antes da virada, enquanto a semana nova entra em cena. */
+    [past, turn] = useState<S.SoloCareerState | null>(null),
+    title = useRef<HTMLHeadingElement>(null);
   const p = s.player,
     c = S.getSoloClub(s),
     event = s.pendingEvent,
@@ -208,8 +215,21 @@ function Week({ s, set }: Panel) {
     spoke.current = false;
     told.current?.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
   }, [interview]);
+  // A semana nova começa do alto, e não no meio da rolagem da que passou.
+  const arrive = () => {
+      turn(null);
+      title.current?.focus({ preventScroll: true });
+    },
+    advance = () => {
+      set(S.advanceSoloWeek(s, kept));
+      dropVeto(vetoId);
+      window.scrollTo(0, 0);
+      if (calm()) arrive();
+      else turn(s);
+    };
   return (
     <>
+      {past && <SoloTurn s={s} from={past} onDone={arrive} />}
       {veto && (
         <HouseVeto
           {...veto}
@@ -222,12 +242,9 @@ function Week({ s, set }: Panel) {
       <div className="solo-day">
         <div className="banner soloArt matchDay">
           <small>
-            {fixture ? (fixture.stageLabel.toLowerCase() === fixture.tournamentName.toLowerCase()
-              ? [fixture.tournamentName]
-              : [fixture.tournamentName, fixture.stageLabel]
-            ).map((x) => td(x)).join(" / ") : t("hub.semanaSemPartida")}
+            {fixture ? [td(fixture.tournamentName), stageName(fixture.tournamentName, fixture.stageLabel)].filter(Boolean).join(" / ") : t("hub.semanaSemPartida")}
           </small>
-          <h1>
+          <h1 ref={title} tabIndex={-1}>
             {p.nick} <em>{t("solo.ovr", { soloOverall: S.getSoloOverall(p) })}</em>
           </h1>
           <p>
@@ -247,10 +264,7 @@ function Week({ s, set }: Panel) {
             </button>
             <button
               disabled={!!s.liveMatch}
-              onClick={() => {
-                set(S.advanceSoloWeek(s, kept));
-                dropVeto(vetoId);
-              }}
+              onClick={advance}
             >
               {s.liveMatch ? t("solo.termineAPartidaParaAvancar") : simMap ? t("solo.avancarSemanaSimulaAPartida", { map: mapName(simMap) }) : t("solo.avancarSemana")}
             </button>
@@ -279,7 +293,7 @@ function Week({ s, set }: Panel) {
       <SoloShop s={s} set={set} />
       <div className="split">
         <section className="athlete">
-          <h2>{t("solo.anos", { role: p.role, age: p.age })}</h2>
+          <h2>{t("solo.anos", { role: td(ROLE[p.role]), age: p.age })}</h2>
           <div className="flex playerHead">
             <Portrait
               size="lg"
@@ -302,7 +316,7 @@ function Week({ s, set }: Panel) {
             value={s.coachTrust}
             tone={s.coachTrust < 35 ? "bad" : undefined}
           />
-          {trust && <small className="bar-note">{t(`solo.trust.${trust.kind}`, { pct: formatPercent(trust.pct / 100) })}</small>}
+          {trust && <small className="bar-note">{t(trust.maps ? "solo.trust.BASE" : `solo.trust.${trust.kind}`, { pct: formatPercent(trust.pct / 100), ...trust.maps })}</small>}
           <Bar label={t("career.quimica")} value={s.chemistry} />
           <Bar label={t("solo.hype")} value={s.mediaHype} />
           <Bar
