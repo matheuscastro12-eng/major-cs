@@ -4,6 +4,7 @@ import type { CoachChoice, CoachTimeoutSpeech, LiveMatchState, LiveUnit, MatchTo
 import { openCall } from './calls.ts';
 import { coachPp, matchupPp, rivalRead } from './coach.ts';
 import { HALFTIME_AFTER_ROUND } from './overtime.ts';
+import { repeatPp } from './plays.ts';
 
 /** A soma do banco num round não passa disto: nenhuma semana joga a partida sozinha. */
 export const MAX_BENCH_PP = 15;
@@ -16,7 +17,7 @@ const PP_LOGIT = 0.016;
  * Medido em ENGINE/tools/moments.ts.
  */
 const MOMENT: Record<PrepWhen, { share: number; force: number }> = {
-  ALWAYS: { share: 1, force: 1 }, TR: { share: 0.5, force: 1 }, CT: { share: 0.5, force: 1 },
+  ALWAYS: { share: 1, force: 1 }, PLAY: { share: 0.12, force: 1 }, TR: { share: 0.5, force: 1 }, CT: { share: 0.5, force: 1 },
   PISTOL: { share: 0.09, force: 0.9 }, FORCE: { share: 0.1, force: 1.3 }, AWP: { share: 0.45, force: 3 }, PAUSE: { share: 0.12, force: 1 },
   FAKE: { share: 0.12, force: 1.1 }, SPLIT: { share: 0.2, force: 1.6 }, DEFEND: { share: 0.4, force: 2 }, HIT_A: { share: 0.22, force: 2 }, HIT_B: { share: 0.18, force: 2.2 },
   RETAKE: { share: 0.2, force: 1.9 }, POSTPLANT: { share: 0.28, force: 3 }, EXECUTE: { share: 0.4, force: 2 },
@@ -59,12 +60,13 @@ export function topicNow(m: LiveMatchState, topic: MatchTopic): boolean {
 const isAwper = (u: LiveUnit | null | undefined): boolean => u?.alive === true && u.weapon === 'AWP';
 
 /** O momento desta ficha é agora? */
-export function isLive(m: LiveMatchState, { when, side }: Pick<PrepCard, 'when' | 'side'>): boolean {
+export function isLive(m: LiveMatchState, { when, side, play }: Pick<PrepCard, 'when' | 'side' | 'play'>): boolean {
   const { userSide } = m;
   if (m.roundPhase === 'ended' || (side && side !== userSide)) return false;
   const pushing = m.roundPhase === 'execute' && m.c4State === 'carried';
   switch (when) {
     case 'ALWAYS': return true;
+    case 'PLAY': return !!m.play && m.play.id === play && !m.play.dropped;
     case 'TR': case 'CT': return when === userSide;
     case 'PISTOL': return m.round === 1 || m.round === HALFTIME_AFTER_ROUND + 1;
     case 'FORCE': return m.roundBuy?.[userSide === 'TR' ? 'CT' : 'TR'] === 'force';
@@ -86,6 +88,10 @@ function playbookPp(m: LiveMatchState): number {
   return (m.userSide === 'CT' ? ct : tr) + (isLive(m, { when: 'PISTOL' }) ? pistol : 0) + (topicNow(m, 'ANTI_ECO') ? antiEco : 0);
 }
 
+/** O valor da ficha neste round. O da jogada muda com as vezes que ela já saiu no mapa. */
+const ppNow = (m: LiveMatchState, { pp, repeat, play }: Pick<PrepCard, 'pp' | 'repeat' | 'play'>): number =>
+  (repeat !== undefined && m.play && m.play.id === play ? Math.round((pp - repeat + repeatPp(m.play.times)) * 10) / 10 : pp);
+
 /**
  * Vantagem do usuário em logit, por duelo: fichas, técnico, plano, fala e livro, com o teto do round. `foe` é o outro do
  * duelo: a resposta à AWP só pesa contra ela. Sem ele a conta é a da média do round.
@@ -100,8 +106,10 @@ export function benchLogit(m: LiveMatchState, foe?: LiveUnit | null): number {
       trained += card.logit;
       continue;
     }
-    pp += card.pp;
-    if (card.when !== 'AWP' || foe === undefined || isAwper(foe)) logit += card.pp * (card.when === 'AWP' && foe === undefined ? 1 : MOMENT[card.when].force);
+    // O que a engine já entrega em campo não entra duas vezes.
+    const left = ppNow(m, card) - (m.sim ? card.field ?? 0 : 0);
+    pp += left;
+    if (card.when !== 'AWP' || foe === undefined || isAwper(foe)) logit += left * (card.when === 'AWP' && foe === undefined ? 1 : MOMENT[card.when].force);
   }
   const room = Math.min(1, MAX_BENCH_PP / Math.max(1, Math.abs(pp)));
   return logit * room * PP_LOGIT + trained;
@@ -124,7 +132,7 @@ export function closePrep(m: LiveMatchState, won: boolean): void {
 /** O nome de uma ficha na tela: o da semana já vem pronto; o do banco a tela monta. */
 export type PrepName =
   | { label: string } | { mine: TeamStyle; rival: TeamStyle } | { choice: CoachChoice } | { speech: CoachTimeoutSpeech };
-export interface PrepView extends Pick<PrepCard, 'id' | 'source' | 'when' | 'side' | 'pp'> {
+export interface PrepView extends Pick<PrepCard, 'id' | 'source' | 'when' | 'side' | 'pp' | 'play'> {
   name: PrepName;
   live: boolean;
   /** Já valeu neste round. */
@@ -141,10 +149,10 @@ const SIDE_OF: Partial<Record<PrepWhen, Side>> = {
   TR: 'TR', FAKE: 'TR', SPLIT: 'TR', HIT_A: 'TR', HIT_B: 'TR', POSTPLANT: 'TR', EXECUTE: 'TR', CT: 'CT', DEFEND: 'CT', RETAKE: 'CT', SITE_A: 'CT', SITE_B: 'CT',
 };
 
-/** Ainda pode valer neste round: o lado bate, e o que depende da compra ou da pausa já se sabe na largada. */
-export function canHappen(m: LiveMatchState, { when, side }: Pick<PrepCard, 'when' | 'side'>): boolean {
+/** Ainda pode valer neste round: o lado bate, e o que depende da jogada, da compra ou da pausa já se sabe na largada. */
+export function canHappen(m: LiveMatchState, { when, side, play }: Pick<PrepCard, 'when' | 'side' | 'play'>): boolean {
   if ((SIDE_OF[when] ?? m.userSide) !== m.userSide || (side && side !== m.userSide)) return false;
-  return !(['PISTOL', 'FORCE', 'PAUSE', 'ANTI_ECO'] as PrepWhen[]).includes(when) || m.roundPhase === 'ended' || isLive(m, { when, side });
+  return !(['PISTOL', 'FORCE', 'PAUSE', 'ANTI_ECO', 'PLAY'] as PrepWhen[]).includes(when) || m.roundPhase === 'ended' || isLive(m, { when, side, play });
 }
 
 /**
@@ -153,9 +161,10 @@ export function canHappen(m: LiveMatchState, { when, side }: Pick<PrepCard, 'whe
  */
 export function prepViews(m: LiveMatchState): PrepView[] {
   const views = (m.prep ?? []).flatMap((c): PrepView[] => {
-    const { id, source, when, side, pp, label, rounds, won } = c;
+    const { id, source, when, side, play, label, rounds, won } = c;
+    const pp = ppNow(m, c);
     const [live, counted, total] = [isLive(m, c), m.prepSeen?.includes(id) === true, rounds?.length ?? 0];
-    return c.secret && !live && !counted && !total ? [] : [{ id, source, when, side, pp, name: { label }, live, counted, total, won: won ?? 0 }];
+    return c.secret && !live && !counted && !total ? [] : [{ id, source, when, side, pp, ...(play && { play }), name: { label }, live, counted, total, won: won ?? 0 }];
   });
   const add = (id: string, pp: number, name: PrepName, more: Partial<PrepView> = {}) => {
     if (pp) views.push({ id, source: 'BENCH', when: 'ALWAYS', pp, name, live: m.roundPhase !== 'ended', counted: true, total: 0, won: 0, ...more });

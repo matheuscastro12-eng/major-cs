@@ -49,7 +49,7 @@ import { benchCalls, creditBenchCalls } from './depth/lockerRoom.ts';
 import { rebaseDiary, stepDay } from './day.ts';
 import { fileGrowth, growPlayer, PLAYING } from './growth.ts';
 import { careerPrep, rivalHabits } from './prepCards.ts';
-import { delegatedReceipts, fileReceipts, liveReceipts } from './receipts.ts';
+import { creditCalls, delegatedReceipts, fileReceipts, liveReceipts } from './receipts.ts';
 import { expireWorkPlan, reviewMatch, tallyMap } from './review.ts';
 import type { DayStep } from './day.ts';
 import { getAdvanceStops, getDayContext, syncDecisions } from './decisions.ts';
@@ -70,13 +70,9 @@ export { HALF_ROUNDS, OVERTIME_HALF, REGULATION_ROUNDS, quickRounds, quickSides 
 export { withKills } from './scoreboard.ts';
 export { generateOpponentHeatmap, openDemoReview, optionOnMap, rehearsedOption, selectAntiStrat } from './demo.ts';
 export { answerInboxMessage, markInboxRead } from './inbox.ts';
-export {
-  hasFmSidePlan, orderedStarters, resetFmSidePlan, resolveFmSidePlan, resolveTeamBoard, setFmSidePlan,
-} from './tactics.ts';
-export { BOARD_ROUNDS } from '../liveMatch.ts';
-export { aimShare, otherBomb } from './boardCards.ts';
-export { boardWorth } from './boardWorth.ts';
-export type { BoardWorth } from './boardWorth.ts';
+export { orderedStarters, resolveFmSidePlan, resolveTeamBoard, setFmSidePlan } from './tactics.ts';
+export { jobRating, playSpotsNow } from './playCards.ts';
+export type { PlayOn, PlayReason, PlayReasonId } from './playCards.ts';
 export {
   hireOrUpgradeStaff, launchScoutingMission, loanFeeK, LOAN_WEEKS, MAX_STAFF_LEVEL, missionPlan, withNextLevel, negotiateContractRenewal,
   promoteAcademyProspect, renewalAskFor, renewalAskK, SCOUTING_COST_K, signFreeAgent, STAFF_CATALOG, staffCostK, submitTransferBid,
@@ -102,7 +98,7 @@ export {
 export * from './depth/index.ts';
 export { chancePoints } from './chance.ts';
 export type { ChancePart, MatchChance } from './chance.ts';
-export { BLOCK_SHARPENS, cardShare, analystEdge, careerPrep, chooseAnswer, chosenAnswer, duoAverage, rivalAnswers, rivalAsk, rivalDrill, rivalHabits, rivalStyle, seenPrep, SHARP_FROM, sharpnessOf, styleCards, STYLE_HOLD, weekBlocks, weekDrills, workPp } from './prepCards.ts';
+export { BLOCK_SHARPENS, cardShare, analystEdge, careerPrep, chooseAnswer, chosenAnswer, duoAverage, playsAgainst, rivalAnswers, rivalAsk, rivalDrill, rivalHabits, rivalStyle, seenPrep, SHARP_FROM, sharpnessOf, styleCards, STYLE_HOLD, weekBlocks, weekDrills, workPp } from './prepCards.ts';
 export type { RivalAnswer, WeekCard, WeekDrill } from './prepCards.ts';
 export { FEW_CASES, mergeReceipts, receiptVerdict, weekReceipts } from './receipts.ts';
 export type { ReceiptVerdict } from './receipts.ts';
@@ -560,7 +556,7 @@ export function startFmCareerMatch(input: FmCareerState, mapId?: MapId): FmCaree
     prep: careerPrep(state, opponent, map),
     rivalHabits: rivalHabits(state, opponent, map),
     rivalLean: rivalLean(state, opponent, map),
-    board: resolveTeamBoard(state, map),
+    board: resolveTeamBoard(state, map, opponent),
     coach: createCoach(opponent.id, coachPlans(state, map), startersOf(opponent).map((p) => ({ nick: p.nick, role: p.role, skill: p.overall, age: p.age }))),
   });
   return { ...reachMatchDay(state), selectedMapId: map, liveMatch };
@@ -598,7 +594,7 @@ function recordMap(input: FmCareerState, tournament: Tournament, opponent: RealC
   let next = applyUserResult(charted, tournament, opponent, {
     id, bestOf, maps, scoreUser, scoreOpponent, fixture, last: !following, place: edition ? placeOf(edition, state.userClubId) : null,
   });
-  next = trackArrivals(fileReceipts(reviewMatch(state, spreadFmMatch(state, next, tournament, opponent, maps, { ...(bestOf === 1 && match && { match }), last: !following }), maps), maps));
+  next = trackArrivals(creditCalls(fileReceipts(reviewMatch(state, spreadFmMatch(state, next, tournament, opponent, maps, { ...(bestOf === 1 && match && { match }), last: !following }), maps), maps), maps));
   next = syncDecisions(addNote(next, { code: next.matchHistory[0].result === 'V' ? 'MATCH_WON' : 'MATCH_LOST', refId: id }));
   return following ? openFixture({ ...next, nextOpponentId: following.opponentId }) : openPostMatchStory(next);
 }

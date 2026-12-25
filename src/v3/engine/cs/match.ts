@@ -4,13 +4,15 @@ import { weightedIndex } from '../../../engine/rng.ts';
 import { MAP_UNIT_POSITIONS } from '../../data/maps.ts';
 import type { LethalNade, LiveMatchState, LiveUnit, Side, UtilityId } from '../../types.ts';
 import { callInForce, isBait, isFooled, isSent } from '../calls.ts';
+import { craftOf } from '../plays.ts';
 import { throwTime } from '../tactics/demoPlaybooks.ts';
 import { BARE, exposed, share } from './brain.ts';
 import { dropC4, note } from './combat.ts';
 import { DemoLog } from './demo.ts';
 import { EXPOSED } from './ground.ts';
+import type { LineUp } from './ground.ts';
 import { tickSim } from './sim.ts';
-import { between, createSim, roll, TICK } from './state.ts';
+import { between, createSim, DOOR_POST, KEPT, roll, TICK } from './state.ts';
 import type { Bot, Report, Sim, Stage, Toss } from './state.ts';
 
 /** Passo da partida com a engine: três passos dela. */
@@ -62,7 +64,6 @@ function pouch(u: LiveUnit, seed: number, i: number): UtilityId[] {
 
 /** Parte das fumaças do TR sai no começo; o resto fica para a execução. */
 const EARLY_SMOKE = 0.4;
-const LATER = 999;
 
 /** Põe os dez no mapa. No começo do round, cada um no seu lugar do spawn; no meio dele, onde a partida os deixou. */
 export function openRound(m: LiveMatchState, st: Stage, seed: number, tapper: (u: LiveUnit) => number): Sim {
@@ -87,7 +88,7 @@ export function openRound(m: LiveMatchState, st: Stage, seed: number, tapper: (u
     const ripe = nades.map((kind, k) => {
       const r = fate(seed, 200 + i * 8 + k);
       if (kind !== 'smoke' || u.side === 'CT') return throwTime(m.mapId, u.side, kind, r);
-      return r < EARLY_SMOKE ? throwTime(m.mapId, u.side, kind, r) : LATER;
+      return r < EARLY_SMOKE ? throwTime(m.mapId, u.side, kind, r) : KEPT;
     });
     return {
       side: u.side, skill: u.skill, tapper: tapper(u), gun: u.weapon, armor: u.armor, hp: u.hp, nades, ripe, cell,
@@ -189,19 +190,33 @@ function order(m: LiveMatchState, s: Sim, st: Stage, u: LiveUnit, b: Bot, wait: 
   const end = destination(u);
   const site = siteName(m, m.targetSite);
   const planting = u.hasC4 && execute && end === site;
-  const want = `${end}${planting ? '+C4' : planted ? '+bomba' : execute ? '+exec' : ''}`;
-  if (b.post !== want) {
-    if (b.task === 'hold' && !planting && b.post.split('+')[0] === end) b.post = want;
-    else {
-      b.task = planting ? 'plant' : 'hold';
-      const goal = planting ? pickFrom(s, ground.plants(end)) : chooseSpot(s, st, b, end);
-      send(s, b, want, w.anchor(end), goal);
-      b.watch = share(s, b, ground.spots(end, b.side).find((p) => p.cell === goal)?.watch ?? []);
+  const door = s.asks.length ? doorSpot(m, s, st, b) : -1;
+  if (door >= 0) {
+    if (b.post !== DOOR_POST || b.goal !== door) {
+      const near = w.landmarkOf(door);
+      b.task = 'hold';
+      send(s, b, DOOR_POST, w.anchor(near), door);
+      const spots = ground.spots(near, b.side);
+      b.watch = share(s, b, spots.length ? spots.reduce((a, p) => (w.gap(p.cell, door) < w.gap(a.cell, door) ? p : a)).watch : []);
     }
+    b.via = [];
+    b.road = '';
+    b.toss = null;
+  } else {
+    const want = `${end}${planting ? '+C4' : planted ? '+bomba' : execute ? '+exec' : ''}`;
+    if (b.post !== want) {
+      if (b.task === 'hold' && !planting && b.post.split('+')[0] === end) b.post = want;
+      else {
+        b.task = planting ? 'plant' : 'hold';
+        const goal = planting ? pickFrom(s, ground.plants(end)) : chooseSpot(s, st, b, end);
+        send(s, b, want, w.anchor(end), goal);
+        b.watch = share(s, b, ground.spots(end, b.side).find((p) => p.cell === goal)?.watch ?? []);
+      }
+    }
+    passBy(st, u, b);
   }
-  passBy(st, u, b);
   const held = b.wait;
-  b.wait = wait;
+  b.wait = door >= 0 ? b.arrived : wait;
   // Execução, retomada e troca são correndo; o resto do round respeita o barulho.
   // Troca de bomb por chamada é no shift até o CT perceber; quem faz barulho corre, e quem acreditou nele também.
   const quiet = m.hushed === true && u.side === 'TR' && !isBait(m, u);
@@ -209,12 +224,12 @@ function order(m: LiveMatchState, s: Sim, st: Stage, u: LiveUnit, b: Bot, wait: 
   if (u.side === 'CT' && execute && !planted && alone(m, s, st, b)) b.wait = true;
   if (u.side === 'TR' && execute && s.t < s.pack.TR && !b.toss && b.foe < 0 && w.distance(w.field(w.anchor(site)), b.cell) < 30) b.wait = true;
   // Solta a espera, e cada um arranca no seu tempo.
-  if (held && !b.wait && b.mode === 'hold') b.until = Math.max(b.until, s.t + between(s, 0, 0.7));
+  if (held && !b.wait && b.mode === 'hold') b.until = Math.max(b.until, s.t + between(s, 0, craftOf(m, u.side).start));
   // Na saída todo mundo corre, para passar antes de o outro lado ter tempo de olhar.
   const late = planted ? m.c4TimerSec < LATE_SEC : execute ? m.roundClockSec < LATE_SEC : s.t < OPENING_SEC;
   b.shy = quiet ? 1 : late ? 0 : u.side === 'CT' && !planted && b.rush ? 0.1 : SHY[planted ? 'postplant' : execute ? 'execute' : 'setup'][u.side];
   if (quiet && !b.sneak) b.gaitUntil = s.t;
-  utility(m, s, st, u, b);
+  if (door < 0) utility(m, s, st, u, b);
 }
 
 /** Parte do caminho que os profissionais fazem no shift em cada momento do round, com a arma na mão, nas demos do Major. */
@@ -319,22 +334,75 @@ function scoop(m: LiveMatchState, s: Sim, st: Stage): void {
 const toss = (s: Sim, kind: UtilityId, x: number, y: number, z: number, seconds: number): Toss =>
   ({ kind, x, y, z, by: s.t + seconds, yaw: 0, pitch: 0, speed: 0, at: s.t });
 
-/** Cada granada pedida vai para quem a tem e está mais perto. Quem não joga espera as primeiras fumaças abrirem. */
+/** Quanto quem entra espera a fumaça pedida abrir. */
+const SMOKE_HOLD_SEC = 3.4;
+/** Quanto um arremesso ensaiado pode demorar para sair depois que quem joga chegou ao lugar. */
+const PLACED_SEC = 5;
+
+/** Folga, em segundos, de quem sai para o lugar de uma granada com hora marcada. */
+const AHEAD_SEC = 2;
+
+/** Até quantos metros a pé alguém vai ao lugar ensaiado de uma granada, em vez de jogar de onde está. */
+const PLACE_M = 18;
+
+/**
+ * Cada granada pedida vai para o dono dela ou, sem ele, para quem a tem e está mais perto. A ensaiada sai do lugar dela, e o
+ * dono já espera nele quando a hora chega. Quem não joga espera as primeiras fumaças abrirem.
+ */
 function hand(s: Sim, st: Stage): void {
   const w = st.world;
-  const given: Record<Side, number> = { TR: 0, CT: 0 };
-  for (const { side, kind, landmark } of s.asks) {
-    const p = w.at(w.anchor(landmark));
-    const far = (b: Bot) => Math.hypot(b.x - p.x, b.z - p.z);
+  const walk = (b: Bot, pro: LineUp) => w.reach(pro.cell)[w.nodeOf[b.cell]];
+  s.asks = s.asks.filter((ask) => {
+    const { side, kind, landmark, by = -1, at = 0, until = 0, hold = kind === 'smoke' ? SMOKE_HOLD_SEC : 0, pro } = ask;
+    const owner = s.bots[by];
+    const has = owner?.alive && owner.nades.includes(kind);
+    if (at > s.t) {
+      // Com hora marcada, ele sai a tempo de estar lá com ela na mão.
+      if (pro && at < KEPT && has && !owner.toss && owner.foe < 0 && s.t >= at - walk(owner, pro) / RUN_THERE - AHEAD_SEC) {
+        owner.toss = { ...toss(s, kind, pro.px, pro.py, pro.pz, KEPT), pro: { ...pro, from: KEPT } };
+      }
+      return true;
+    }
+    if (has && owner.toss) {
+      // Já no lugar dela, é só soltar. No meio de outro arremesso, o pedido espera por ele, e não por outro.
+      if (pro && owner.toss.kind === kind && owner.toss.pro?.from === KEPT) {
+        const way = walk(owner, pro) / RUN_THERE;
+        owner.toss = { ...owner.toss, by: s.t + way + PLACED_SEC, pro };
+        if (hold) s.pack[side] = s.t + way + hold;
+        return false;
+      }
+      if (until > s.t) return true;
+    }
+    const to = w.at(w.anchor(landmark));
+    const from = pro ?? to;
+    const far = (b: Bot) => Math.hypot(b.x - from.x, b.z - from.z);
     const free = s.bots.filter((b) => b.alive && b.side === side && !b.toss && b.nades.includes(kind))
-      .sort((a, b) => Number(a.c4) - Number(b.c4) || far(a) - far(b))[0];
-    if (!free) continue;
-    free.toss = toss(s, kind, p.x, p.y + (kind === 'flash' ? 1.8 : 0), p.z, kind === 'flash' ? 11 : 9);
-    if (kind === 'smoke') given[side]++;
-  }
-  for (const side of ['TR', 'CT'] as const) if (given[side]) s.pack[side] = s.t + 3.4;
-  s.asks = [];
+      .sort((a, b) => Number(b === owner) - Number(a === owner) || Number(a.c4) - Number(b.c4) || far(a) - far(b))[0];
+    if (!free) return until > s.t;
+    const way = pro ? walk(free, pro) : Infinity;
+    const placed = way <= PLACE_M;
+    free.toss = pro && placed
+      ? { ...toss(s, kind, pro.px, pro.py, pro.pz, way / RUN_THERE + PLACED_SEC), pro }
+      : toss(s, kind, to.x, to.y + (kind === 'flash' ? 1.8 : 0), to.z, kind === 'flash' ? 11 : 9);
+    if (hold) s.pack[side] = s.t + hold + (placed ? way / RUN_THERE : 0);
+    return false;
+  });
 }
+
+/**
+ * O lugar da granada que este guarda para a porta, quando a execução (ou a retomada) já corre e ele está perto: é ali, com a arma
+ * na mão, que ele espera a hora.
+ */
+function doorSpot(m: LiveMatchState, s: Sim, st: Stage, b: Bot): number {
+  if (b.mode === 'toss') return -1;
+  const pro = s.asks.find((o) => o.by === b.i && o.at === KEPT && m.roundPhase === (o.pro?.after ? 'postplant' : 'execute') && b.nades.includes(o.kind))?.pro;
+  if (!pro) return -1;
+  return (b.post === DOOR_POST && b.goal === pro.cell) || st.world.reach(pro.cell)[st.world.nodeOf[b.cell]] <= PLACE_M ? pro.cell : -1;
+}
+
+/** Esta granada é de um pedido que ainda não saiu: ele não a gasta antes. */
+const isKept = (s: Sim, b: Bot, kind: UtilityId): boolean =>
+  s.asks.some((ask) => ask.by === b.i && ask.kind === kind) && b.nades.filter((k) => k === kind).length < 2;
 
 /** Quanto se sorteia a mais, porque nem sempre há alguém por perto com a granada certa. */
 const BOOK_BOOST = 1.35;
@@ -361,7 +429,7 @@ function lineUp(m: LiveMatchState, s: Sim, st: Stage, u: LiveUnit, b: Bot): bool
   let least = s.t < OPENING_BOOK_SEC ? OPENING_DETOUR_M : DETOUR_M;
   for (const k of s.book[b.side]) {
     const p = all[k];
-    if (p.after !== planted || !b.nades.includes(p.kind)) continue;
+    if (p.after !== planted || !b.nades.includes(p.kind) || isKept(s, b, p.kind)) continue;
     const way = Math.hypot(p.x - b.x, p.z - b.z) * WINDING;
     const at = s.t + way / RUN_THERE;
     const slack = p.from * 0.06;
@@ -390,7 +458,7 @@ function utility(m: LiveMatchState, s: Sim, st: Stage, u: LiveUnit, b: Bot): voi
   const execute = m.roundPhase === 'execute';
   const go = (kind: UtilityId, x: number, y: number, z: number, seconds = 4): boolean => {
     const d = Math.hypot(x - b.x, z - b.z);
-    if (!b.nades.includes(kind) || d < 7.5 || d > 38) return false;
+    if (!b.nades.includes(kind) || isKept(s, b, kind) || d < 7.5 || d > 38) return false;
     if (kind === 'smoke' && s.smokes.some((c) => Math.hypot(c.x - x, c.z - z) < 5)) return false;
     if (kind === 'molotov' && s.fires.some((c) => Math.hypot(c.x - x, c.z - z) < 5)) return false;
     b.toss = toss(s, kind, x, y, z, seconds);
@@ -416,7 +484,7 @@ function utility(m: LiveMatchState, s: Sim, st: Stage, u: LiveUnit, b: Bot): voi
   // Mandado segurar, o CT guarda as dele para a entrada.
   const keep = u.side === 'CT' && callInForce(m, 'CT') === 'SEGURAR_BOMB';
   // Com os arremessos das demos no mapa, o resto fica para a execução e para quem se deixou ver.
-  const ripe = b.nades.filter((_, k) => execute || (!keep && s.t >= b.ripe[k] && !st.ground.throws(u.side).length));
+  const ripe = b.nades.filter((kind, k) => !isKept(s, b, kind) && (execute || (!keep && s.t >= b.ripe[k] && !st.ground.throws(u.side).length)));
   if (!ripe.length) return;
   const kind = pickFrom(s, ripe);
   if (u.side === 'CT') {

@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { MAP_IDS } from '../../../data/maps.ts';
+import { MAP_IDS, MAP_UNIT_POSITIONS } from '../../../data/maps.ts';
+import { PLAY_ROLES, playById, playSpots, playsOf } from '../../../data/plays.ts';
+import { REAL_CLUBS } from '../../../data/realTeams.ts';
+import type { MapId, PlayerRole } from '../../../types.ts';
 import { ATTR } from '../../career.ts';
 import * as F from '../fmCareer.ts';
-import { advance, career, expectHealthy, patch, playSeries, playWeek, setPlayers, starters } from './testKit.ts';
+import { advance, career, expectHealthy, patch, playSeries, playWeek, quiet, setPlayers, starters } from './testKit.ts';
 
 const opponentOf = (s: F.FmCareerState) => F.getNextFmOpponent(s)!;
 
@@ -15,25 +18,167 @@ describe('livro de táticas', () => {
     expect(ctAnchors.A).not.toBe(ctAnchors.B);
   });
 
-  it('mudar custa familiaridade, e mudar tudo custa mais que a soma', () => {
+  it('cada jogada tem o seu domínio, e o do mapa é a média do livro', () => {
     const s = career();
-    const before = F.getMapPlaybook(s, 'de_mirage').familiarity;
-    const small = F.setMapPlaybook(s, 'de_mirage', { ctSetup: '1-3-1' });
-    expect(F.getMapPlaybook(small, 'de_mirage')).toMatchObject({ ctSetup: '1-3-1', familiarity: before - 11 });
-    const all = F.setMapPlaybook(s, 'de_mirage', { ctSetup: 'RETAKE_HEAVY', trSetup: 'FAST_EXEC', antiEco: 'AGRESSIVO', pistol: { CT: 'STACK_SURPRESA', TR: 'STACK_SURPRESA' } });
-    expect(F.getMapPlaybook(all, 'de_mirage').familiarity).toBeLessThan(before - 11 - 11 - 3 - 4);
-    expect(F.getMapPlaybook(all, 'de_nuke')).toEqual(F.getMapPlaybook(s, 'de_nuke'));
-    expect(F.setMapPlaybook(s, 'de_mirage', { ctSetup: '2-1-2' })).toBe(s);
+    const book = F.getMapPlaybook(s, 'de_mirage');
+    expect([book.plays.TR.length, book.plays.CT.length]).toEqual([F.BOOK_SIZE.TR.usual, F.BOOK_SIZE.CT.usual]);
+    const all = [...book.plays.TR, ...book.plays.CT];
+    expect(book.familiarity).toBeCloseTo(all.reduce((n, id) => n + F.levelOf(book, id), 0) / all.length, 1);
+    // Fora do livro ninguém ensaiou nada.
+    const outside = playsOf('de_mirage', 'TR').filter((p) => !all.includes(p.id));
+    for (const p of outside) expect(F.levelOf(book, p.id)).toBeLessThan(Math.min(...all.map((id) => F.levelOf(book, id))));
+    const more = F.togglePlay(s, outside[0].id);
+    expect(F.getMapPlaybook(more, 'de_mirage').plays.TR).toContain(outside[0].id);
+    expect(F.getMapPlaybook(more, 'de_mirage').familiarity).toBeLessThan(book.familiarity);
+    expect(F.getMapPlaybook(more, 'de_nuke')).toEqual(F.getMapPlaybook(s, 'de_nuke'));
+    // O livro não fica vazio nem leva o catálogo inteiro.
+    const thin = book.plays.TR.reduce((n, id) => F.togglePlay(n, id), s);
+    expect(F.getMapPlaybook(thin, 'de_mirage').plays.TR).toHaveLength(F.BOOK_SIZE.TR.min);
+    const fat = playsOf('de_mirage', 'TR').reduce((n, p) => (F.getMapPlaybook(n, 'de_mirage').plays.TR.includes(p.id) ? n : F.togglePlay(n, p.id)), s);
+    expect(F.getMapPlaybook(fat, 'de_mirage').plays.TR).toHaveLength(F.BOOK_SIZE.TR.max);
     expect(F.setMapPlaybook(s, 'de_mirage', { ctAnchors: { A: 'ninguem', B: null } })).toBe(s);
   });
 
-  it('partida e scrim sobem a familiaridade, e ela pesa na partida', () => {
-    const s = F.completeFmVeto(career());
-    const played = playWeek(s, true);
-    const map = played.matchHistory[0].mapId;
-    expect(F.getMapPlaybook(played, map).familiarity).toBeGreaterThan(F.getMapPlaybook(s, map).familiarity);
-    const known = Array.from({ length: 30 }).reduce<F.FmCareerState>((n) => F.growFamiliarity(n, s.selectedMapId, 6), s);
-    const values = (n: F.FmCareerState) => { const v = F.bookValues(n, opponentOf(n), n.selectedMapId); return [v.side.CT, v.side.TR, v.pistol.CT, v.pistol.TR, v.antiEco]; };
+  it('trocar homem ou lugar custa domínio só naquela jogada, e o assistente devolve o desenho sem apagar o que o time aprendeu', () => {
+    const s = career();
+    const [id] = F.getMapPlaybook(s, 'de_mirage').plays.TR;
+    const play = playById(id)!;
+    const [igl, entry] = [F.playCast(s, play).IGL, F.playCast(s, play).ENTRY];
+    const swapped = F.movePlay(s, id, 'IGL', { who: entry });
+    expect(F.playCast(swapped, play)).toMatchObject({ IGL: entry, ENTRY: igl });
+    const level = (n: F.FmCareerState, of = id) => F.levelOf(F.getMapPlaybook(n, 'de_mirage'), of);
+    expect(level(swapped)).toBe(level(s) - F.MOVE_COST);
+    expect(level(swapped, F.getMapPlaybook(s, 'de_mirage').plays.TR[1])).toBe(level(s, F.getMapPlaybook(s, 'de_mirage').plays.TR[1]));
+    const moved = F.movePlay(swapped, id, 'AWP', { spot: 'Underpass' });
+    expect(F.playSpotsNow(play, F.getMapPlaybook(moved, 'de_mirage')).AWP).toBe('Underpass');
+    expect(F.movePlay(moved, id, 'AWP', { spot: 'Underpass' })).toBe(moved);
+    expect(F.movePlay(moved, id, 'AWP', { spot: 'lugar nenhum' })).toBe(moved);
+    expect([F.isUsualBook(s, 'de_mirage'), F.isUsualBook(moved, 'de_mirage')]).toEqual([true, false]);
+    const back = F.resetBook(moved, 'de_mirage');
+    expect([F.isUsualBook(back, 'de_mirage'), level(back)]).toEqual([true, level(moved)]);
+  });
+
+  it('treinar uma jogada ensina muito dela, a scrim ensina um pouco de todas, e livro grande dilui', () => {
+    const s = career();
+    const { TR } = F.getMapPlaybook(s, 'de_nuke').plays;
+    const level = (n: F.FmCareerState, id: string) => F.levelOf(F.getMapPlaybook(n, 'de_nuke'), id);
+    const day = (n: F.FmCareerState, block: F.TrainingBlock) => F.runScheduleDay(F.setTrainingBlock(n, 0, block), 0);
+    const drilled = day(s, { kind: 'UTILITARIO', playId: TR[1] });
+    expect(level(drilled, TR[1]) - level(s, TR[1])).toBeGreaterThan(8);
+    expect(level(drilled, TR[2])).toBe(level(s, TR[2]));
+    const scrim = day(s, { kind: 'SCRIM', mapId: 'de_nuke' });
+    const each = level(scrim, TR[1]) - level(s, TR[1]);
+    expect(each).toBeGreaterThan(0);
+    expect(each).toBeLessThan((level(drilled, TR[1]) - level(s, TR[1])) / 2);
+    const big = playsOf('de_nuke', 'TR').reduce((n, p) => (F.getMapPlaybook(n, 'de_nuke').plays.TR.includes(p.id) ? n : F.togglePlay(n, p.id)), s);
+    expect(level(day(big, { kind: 'SCRIM', mapId: 'de_nuke' }), TR[1]) - level(big, TR[1])).toBeLessThan(each);
+  });
+
+  it('a partida ensina o que saiu, conta os rounds dela e a semana parada enferruja', () => {
+    const s = Array.from({ length: F.MATCH_DAY }).reduce<F.FmCareerState>((n) => F.stepCareerDay(n).state, quiet(career()));
+    const played = F.delegateCurrentFixture(s, F.getDayContext(s).fixture!.key);
+    const [record] = played.matchHistory;
+    const map = record.maps?.[0].mapId ?? record.mapId;
+    const book = F.getMapPlaybook(played, map);
+    const seen = Object.entries(book.tally ?? {});
+    expect(seen.length).toBeGreaterThan(2);
+    for (const [id, { total, won, last }] of seen) {
+      expect([playById(id)!.mapId, won <= total, last.total <= total]).toEqual([map, true, true]);
+      expect(F.levelOf(book, id)).toBeGreaterThan(F.levelOf(F.getMapPlaybook(s, map), id));
+    }
+    const top = F.learnPlay(s, seen[0][0], 60);
+    const level = (n: F.FmCareerState) => F.levelOf(F.getMapPlaybook(n, map), seen[0][0]);
+    const idle = F.rustPlays(top);
+    expect(level(idle)).toBeLessThan(level(top));
+    expect(level(idle)).toBeGreaterThan(level(s));
+  });
+
+  it('save com um esquema por lado abre com jogadas, a mesma familiaridade e as posições que o técnico tinha mudado', () => {
+    const s = career();
+    const book = F.getMapPlaybook(s, 'de_nuke');
+    const five = F.orderedStarters(s);
+    const usual = MAP_UNIT_POSITIONS.de_nuke.tr;
+    const old = {
+      ...s,
+      depth: { ...F.getDepth(s), playbooks: { de_nuke: { mapId: 'de_nuke', ctSetup: 'RETAKE_HEAVY', trSetup: 'SPLIT_MID', ctAnchors: book.ctAnchors, pistol: { CT: 'STACK_SURPRESA', TR: 'DEFAULT_ESPACADO' }, antiEco: 'AGRESSIVO', familiarity: 71 } } },
+      tactics: { byMap: { de_nuke: { TR: { pace: 'AGRESSIVO', assignments: Object.fromEntries(five.map((p, i) => [p.id, i === 1 ? 'Secret' : usual[i]])) } } } },
+    } as unknown as F.FmCareerState;
+    const now = F.migrateFmCareer(JSON.parse(JSON.stringify(old)) as F.FmCareerState);
+    const next = F.getMapPlaybook(now, 'de_nuke');
+    expect([next.plays.TR.length, next.plays.CT.length]).toEqual([F.BOOK_SIZE.TR.usual, F.BOOK_SIZE.CT.usual]);
+    // O que o time já jogava ele sabe um pouco mais, e o resto fica na média de antes.
+    expect(next.familiarity).toBeGreaterThanOrEqual(71);
+    expect(next.familiarity).toBeLessThan(74);
+    expect(next).toMatchObject({ ctAnchors: book.ctAnchors, pistol: { CT: 'STACK_SURPRESA', TR: 'DEFAULT_ESPACADO' }, antiEco: 'AGRESSIVO' });
+    // Os donos de sempre com os bombs trocados voltam para os seus; o que o técnico escolheu fica.
+    const owned = (ctAnchors: F.MapPlaybook['ctAnchors']) => {
+      const depth = { ...old.depth, playbooks: { de_nuke: { ...old.depth!.playbooks.de_nuke, ctAnchors } } } as F.FmCareerState['depth'];
+      return F.getMapPlaybook(F.migrateFmCareer(JSON.parse(JSON.stringify({ ...old, depth })) as F.FmCareerState), 'de_nuke').ctAnchors;
+    };
+    expect(owned({ A: book.ctAnchors.B, B: book.ctAnchors.A })).toEqual(book.ctAnchors);
+    const mine = { A: five[0].id, B: five[1].id };
+    expect(owned(mine)).toEqual(mine);
+    expect(F.resolveFmSidePlan(now, 'de_nuke', 'TR')).toEqual({ pace: 'AGRESSIVO' });
+    const first = playById(next.plays.TR[0])!;
+    const slot = Object.entries(F.playCast(now, first)).find(([, id]) => id === five[1].id)![0] as keyof typeof first.men;
+    expect(F.playSpotsNow(first, next)[slot]).toBe('Secret');
+    // Abrir de novo não mexe em mais nada, e a semana continua.
+    expect(F.migrateFmCareer(now)).toBe(now);
+    expectHealthy(playWeek(now, true));
+  });
+
+  /** A posição de cada titular na jogada, na ordem das funções. */
+  const spotsOf = (s: F.FmCareerState, mapId: MapId, playId = F.getMapPlaybook(s, mapId).plays.CT[0]) => {
+    const play = playById(playId)!, men = F.playCast(s, play), at = F.playSpotsNow(play, F.getMapPlaybook(s, mapId));
+    return F.orderedStarters(s).map((p) => at[PLAY_ROLES.find((role) => men[role] === p.id)!]);
+  };
+
+  it('quem nunca mexeu na prancheta de CT recebe a de hoje, mesmo tendo trocado o ritmo ou vendido alguém; quem mexeu num homem fica com os cinco', () => {
+    const s = career(), five = F.orderedStarters(s);
+    const before: Record<MapId, string[]> = {
+      de_mirage: ['Jungle', 'SnipersNest', 'Stairs', 'CTSpawn', 'BombsiteB'], de_inferno: ['Library', 'Arch', 'Pit', 'Ruins', 'BombsiteB'],
+      de_dust2: ['CTSpawn', 'MidDoors', 'ARamp', 'UnderA', 'BombsiteB'], de_ancient: ['CTSpawn', 'TopofMid', 'House', 'Alley', 'BombsiteB'],
+      de_anubis: ['Heaven', 'TunnelStairs', 'Tunnel', 'PalaceInterior', 'BombsiteB'], de_nuke: ['Heaven', 'Garage', 'Hell', 'Ramp', 'BombsiteB'],
+      de_train: ['CTSpawn', 'Tunnels', 'Connector', 'Entrance', 'BombsiteB'],
+    };
+    for (const mapId of MAP_IDS) {
+      const now = MAP_UNIT_POSITIONS[mapId].ct;
+      const open = (spots: (string | null)[]) => F.migrateFmCareer({ ...s, tactics: { byMap: { [mapId]: { CT: {
+        pace: 'LENTO', assignments: Object.fromEntries(five.map((p, i) => [p.id, spots[i]]).filter(([, spot]) => spot)),
+      } } } } } as unknown as F.FmCareerState);
+      for (const usual of [before[mapId], now]) {
+        expect(spotsOf(open(usual), mapId)).toEqual(now);
+        expect(F.resolveFmSidePlan(open(usual), mapId, 'CT')).toEqual({ pace: 'LENTO' });
+        expect(spotsOf(open(usual.map((spot, i) => (i === 3 ? null : spot))), mapId)).toEqual(now);
+        const mine = usual.map((spot, i) => (i === 3 ? 'BombsiteB' : spot));
+        expect(spotsOf(open(mine), mapId)).toEqual(mine);
+      }
+    }
+  });
+
+  it('é a função que decide o lugar, em qualquer clube; quem entra assume o dela, e função repetida cobre a que ficou sem ninguém', () => {
+    for (const { id } of REAL_CLUBS) for (const mapId of MAP_IDS) expect(spotsOf(career(id), mapId), `${id} ${mapId}`).toEqual(MAP_UNIT_POSITIONS[mapId].ct);
+    const s = career(), lurker = starters(s).find((p) => p.role === 'LURKER')!, bench = F.getUserClub(s).players.find((p) => !p.isStarter)!;
+    const swap = (role: PlayerRole) => setPlayers(s, (p) => (p.id === lurker.id ? { isStarter: false } : p.id === bench.id ? { isStarter: true, role } : {}));
+    const hold = playById(F.getMapPlaybook(s, 'de_train').plays.CT[0])!;
+    expect(F.playCast(swap('LURKER'), hold)).toEqual({ ...F.playCast(s, hold), LURKER: bench.id });
+    const twoAwps = F.playCast(swap('AWP'), hold), was = F.playCast(s, hold);
+    expect(new Set(Object.values(twoAwps))).toEqual(new Set(starters(swap('AWP')).map((p) => p.id)));
+    expect([twoAwps.IGL, twoAwps.ENTRY, twoAwps.ANCHOR]).toEqual([was.IGL, was.ENTRY, was.ANCHOR]);
+  });
+
+  it('qualquer ponto do radar fica onde o técnico pôs', () => {
+    const s = career();
+    for (const mapId of MAP_IDS) for (const side of ['TR', 'CT'] as const) {
+      const [id] = F.getMapPlaybook(s, mapId).plays[side], play = playById(id)!;
+      for (const spot of playSpots(mapId)) if (spot !== play.men.LURKER[0]) expect(F.playSpotsNow(play, F.getMapPlaybook(F.movePlay(s, id, 'LURKER', { spot }), mapId)).LURKER).toBe(spot);
+    }
+  });
+
+  it('livro mais dominado rende mais em campo, no pistol e contra eco', () => {
+    const s = career();
+    const known = F.learnBook(F.learnBook(F.learnBook(s, s.selectedMapId, 60), s.selectedMapId, 60), s.selectedMapId, 60);
+    const values = (n: F.FmCareerState) => { const v = F.cheapValues(n, opponentOf(n), n.selectedMapId); return [v.pistol.CT, v.pistol.TR, v.antiEco]; };
     values(known).forEach((v, i) => expect(v).toBeGreaterThan(values(s)[i]));
     expect(F.estimateFmWinProbability(known)!).toBeGreaterThan(F.estimateFmWinProbability(s)!);
   });

@@ -1,20 +1,22 @@
 // As fichas da semana: cada coisa que o jogador preparou para um mapa, com o momento em que vale e quanto vale nele.
 // A mesma lista alimenta a partida ao vivo, o jogo do assistente e as telas.
 import { makeRng } from '../../../engine/rng.ts';
+import { playById } from '../../data/plays.ts';
 import type { RealClub } from '../../data/realTeams.ts';
 import type { LiveMatchState, MapId, MatchTopic, PrepCard, PrepWhen, Side, TeamStyle } from '../../types.ts';
 import { hashSeed } from '../career.ts';
 import { matchupPp, readLineupStyle } from '../coach.ts';
 import type { StyleRead } from '../coach.ts';
 import { averagePp, cardLogit, MAX_BENCH_PP } from '../prep.ts';
-import { boardCards } from './boardCards.ts';
 import { openDemoReview, optionOnMap, readHeatmap, rehearsedOption, repeatedSite, selectAntiStrat } from './demo.ts';
 import { getActiveCounter, getHiddenVices, getRevealedVices, prepareCounter } from './depthMechanics.ts';
 import { getTeamworkBonus } from './depth/lockerRoom.ts';
-import { bookValues, getMapPlaybook, hasStudied } from './depth/playbook.ts';
+import { cheapValues, getMapPlaybook, hasStudied, ownerValues } from './depth/playbook.ts';
 import { canRunSchedule, getStaffAttributes, getWeeklySchedule } from './depth/staff.ts';
-import type { AntiEcoProtocol, CtSetup, PistolProtocol, TrainingBlock, TrainingBlockKind, TrSetup } from './depth/types.ts';
+import type { AntiEcoProtocol, PistolProtocol, TrainingBlock, TrainingBlockKind } from './depth/types.ts';
 import { firstDayOf, getDiary, trainedDays, withDiary } from './diary.ts';
+import { mapPlays, playCards } from './playCards.ts';
+import type { PlayOn, RehearsedCall } from './playCards.ts';
 import { ANSWER_SHARE, isPlanReady, planFocus, TOPIC_BLOCK } from './review.ts';
 import { absWeek, startersOf } from './shared.ts';
 import { storyCards } from './story/effects.ts';
@@ -72,6 +74,7 @@ const HABIT_CARD: Record<ViceKind, { when: PrepWhen; side?: Side; label: string 
 
 export interface RivalAnswer {
   id: string;
+  mapId: MapId;
   /** Da leitura do mapa ou de um hábito descoberto na demo. */
   from: 'MAP' | 'HABIT';
   label: string;
@@ -87,11 +90,11 @@ export const analystEdge = (state: FmCareerState): number => (getStaffAttributes
 /** Sem ter estudado este time, a resposta sai só do mapa de calor: vale esta parte. */
 const BLIND = 0.4;
 
-const mapAnswer = (state: FmCareerState, opponent: RealClub, option: AntiStratOption): RivalAnswer => {
+const mapAnswer = (state: FmCareerState, opponent: RealClub, mapId: MapId, option: AntiStratOption): RivalAnswer => {
   const { when, label } = optionCard(option);
   const value = hasStudied(state, opponent.id) ? option.bonusPct + analystEdge(state) : option.bonusPct * BLIND;
   return {
-    id: option.id, from: 'MAP', label: option.label, text: option.description,
+    id: option.id, mapId, from: 'MAP', label: option.label, text: option.description,
     card: card('answer', 'STUDY', when, worth(when, value), label, decidedOn(state, 'answer')),
   };
 };
@@ -99,7 +102,7 @@ const habitAnswer = (state: FmCareerState, opponent: RealClub, mapId: MapId, vic
   const { when, side, label } = HABIT_CARD[vice.kind];
   const name = typeof label === 'string' ? label : label[repeatedSite(opponent.id, mapId)];
   return {
-    id: vice.id, from: 'HABIT', label: vice.counterLabel, text: vice.counterPlan, habit: vice,
+    id: vice.id, mapId, from: 'HABIT', label: vice.counterLabel, text: vice.counterPlan, habit: vice,
     card: card('answer', 'HABIT', when, worth(when, vice.bonusPct + analystEdge(state), side), name, { ...(side && { side }), ...decidedOn(state, 'answer') }),
   };
 };
@@ -111,7 +114,7 @@ const byWorth = (a: RivalAnswer, b: RivalAnswer) => averagePp(b.card) - averageP
 export function rivalAnswers(state: FmCareerState, opponent: RealClub, mapId: MapId): RivalAnswer[] {
   const habits = opponent.id === state.nextOpponentId ? getRevealedVices(state, 'ADVERSARIO') : [];
   return [
-    ...readHeatmap(state, opponent, mapId).options.map((o) => mapAnswer(state, opponent, o)),
+    ...readHeatmap(state, opponent, mapId).options.map((o) => mapAnswer(state, opponent, mapId, o)),
     ...habits.filter(onMap(mapId)).map((v) => habitAnswer(state, opponent, mapId, v)),
   ].sort(byWorth);
 }
@@ -124,7 +127,7 @@ export function chosenAnswer(state: FmCareerState, opponent: RealClub, mapId: Ma
   const counter = getActiveCounter(state, opponent.id, mapId);
   if (counter) return habitAnswer(state, opponent, mapId, counter);
   const option = rehearsedOption(state, opponent.id, mapId);
-  if (option) return mapAnswer(state, opponent, option);
+  if (option) return mapAnswer(state, opponent, mapId, option);
   return hasStudied(state, opponent.id) ? rivalAnswers(state, opponent, mapId)[0] : null;
 }
 
@@ -143,21 +146,34 @@ export function rivalHabits(state: FmCareerState, opponent: RealClub, mapId: Map
 
 // ─── Livro ───────────────────────────────────────────────────────────────────
 
-const CT_NAME: Record<CtSetup, string> = { '2-1-2': 'Defesa 2-1-2', '1-3-1': 'Defesa 1-3-1', AGGRESSIVE_INFO: 'Informação agressiva', RETAKE_HEAVY: 'Defesa de retomada' };
-const TR_NAME: Record<TrSetup, string> = { DEFAULT_CONTROL: 'Default e controle', FAST_EXEC: 'Execução rápida', SPLIT_MID: 'Split pelo meio', LURK_PRESSURE: 'Pressão com lurk' };
 const PISTOL_NAME: Record<PistolProtocol, string> = { EXECUCAO_RAPIDA: 'Pistol em bloco', DEFAULT_ESPACADO: 'Pistol espaçado', STACK_SURPRESA: 'Pistol em um lado só' };
 const ECO_NAME: Record<AntiEcoProtocol, string> = { DISTANCIA: 'Eco deles: jogar longe', AGRESSIVO: 'Eco deles: caçar cedo', UTILITARIA_PESADA: 'Eco deles: granada' };
+const OWNER_NAME: Record<'A' | 'B', string> = { A: 'Dono do bomb A', B: 'Dono do bomb B' };
+
+/** A jogada que põe em campo a resposta ensaiada: entrar no bomb marcado, encher o deles, a finta ou o split. */
+function rehearsedCall(answer: RivalAnswer | null): RehearsedCall | undefined {
+  if (!answer) return undefined;
+  const { when } = answer.card;
+  if (when === 'FAKE' || when === 'SPLIT') return ({ kind }) => kind === when;
+  if (when === 'HIT_A' || when === 'HIT_B') return ({ side, site }) => side === 'TR' && site === when[4];
+  if (when === 'SITE_A' || when === 'SITE_B') return ({ kind, site }) => kind === 'STACK' && site === when[5];
+  return answer.habit?.kind === 'EXECUCAO_REPETIDA' ? ({ kind, site }) => kind === 'STACK' && site === repeatedSite(answer.habit!.clubId, answer.mapId) : undefined;
+}
+
+/** As jogadas do mapa contra este adversário, já com o que a resposta ensaiada muda no livro. */
+export const playsAgainst = (state: FmCareerState, opponent: RealClub | null, mapId: MapId): PlayOn[] =>
+  mapPlays(state, opponent, mapId, rehearsedCall(opponent && chosenAnswer(state, opponent, mapId)));
 
 function bookCards(state: FmCareerState, opponent: RealClub, mapId: MapId): WeekCard[] {
   const book = getMapPlaybook(state, mapId);
-  const { side, pistol, antiEco } = bookValues(state, opponent, mapId);
+  const { pistol, antiEco } = cheapValues(state, opponent, mapId);
+  const owners = ownerValues(state, mapId);
   const on = decidedOn(state, `book-${mapId}`);
   return [
-    card('book-tr', 'BOOK', 'TR', side.TR, TR_NAME[book.trSetup], on),
-    card('book-ct', 'BOOK', 'CT', side.CT, CT_NAME[book.ctSetup], on),
     card('pistol-tr', 'BOOK', 'PISTOL', pistol.TR, PISTOL_NAME[book.pistol.TR], { side: 'TR', ...on }),
     card('pistol-ct', 'BOOK', 'PISTOL', pistol.CT, PISTOL_NAME[book.pistol.CT], { side: 'CT', ...on }),
     card('anti-eco', 'BOOK', 'ANTI_ECO', antiEco, ECO_NAME[book.antiEco], on),
+    ...(['A', 'B'] as const).map((site) => card(`owner-${site}`, 'BOOK', `SITE_${site}`, owners[site], OWNER_NAME[site], on)),
   ];
 }
 
@@ -172,6 +188,11 @@ export const BLOCK_SHARPENS: Partial<Record<TrainingBlockKind, { when: MatchTopi
   SCRIM: [{ when: 'TRADES', share: 1 }],
   BOOTCAMP: [{ when: 'RETAKE', share: 0.5 }, { when: 'EXECUTE', share: 0.5 }, { when: 'TRADES', share: 0.5 }],
 };
+/** O mesmo para um bloco marcado. O dia de jogada afia o que ela faz: a entrada de TR, a retomada ou o primeiro duelo de CT. */
+export function sharpensOf({ kind, playId }: TrainingBlock): { when: MatchTopic; share: number }[] {
+  const play = kind === 'UTILITARIO' ? playById(playId) : undefined;
+  return play?.side === 'CT' ? [{ when: play.kind === 'RETAKE' ? 'RETAKE' : 'OPENING', share: 1 }] : BLOCK_SHARPENS[kind] ?? [];
+}
 /**
  * O que os dias do mesmo assunto rendem, em pontos por round na média do mapa. Um dia já entra em campo, o segundo é o
  * que mais paga, e do terceiro em diante satura.
@@ -248,9 +269,9 @@ function daysOf(state: FmCareerState): (topic: MatchTopic) => { days: number; la
   const plan = state.workPlan;
   const taken = plan?.answer === 'DRILL' && isPlanReady(state, plan) ? TOPIC_BLOCK[plan.topic] : null;
   let left = SHARP_FROM;
-  const free = weekTraining.applied.map((b, i) => ({ kind: b.kind, solo: !!b.playerId, day: monday + (dates[i] ?? 0) })).filter((b) => b.kind !== taken || left-- <= 0);
+  const free = weekTraining.applied.map((b, i) => ({ kind: b.kind, solo: !!b.playerId, sharpens: sharpensOf(b), day: monday + (dates[i] ?? 0) })).filter((b) => b.kind !== taken || left-- <= 0);
   return (topic) => {
-    const mine = free.flatMap((b) => (BLOCK_SHARPENS[b.kind] ?? []).filter((x) => x.when === topic).map((x) => ({ day: b.day, share: x.share * (b.solo ? SOLO_SHARE : 1) })));
+    const mine = free.flatMap((b) => b.sharpens.filter((x) => x.when === topic).map((x) => ({ day: b.day, share: x.share * (b.solo ? SOLO_SHARE : 1) })));
     return { days: mine.reduce((sum, b) => sum + b.share, 0), last: mine.at(-1)?.day };
   };
 }
@@ -376,8 +397,12 @@ export const drillPrep = (state: FmCareerState, opponent: RealClub, mapId: MapId
 export function careerPrep(state: FmCareerState, opponent: RealClub, mapId: MapId, known = true): WeekCard[] {
   const answer = chosenAnswer(state, opponent, mapId);
   return [
-    ...(answer ? [answer.card] : []), ...drillPrep(state, opponent, mapId, known), theirCard(state, opponent, known), ...bookCards(state, opponent, mapId), ...boardCards(state, opponent, mapId), ...duoCard(state), ...storyCards(state),
-  ].filter(weighs);
+    ...[
+      ...(answer ? [answer.card] : []), ...drillPrep(state, opponent, mapId, known), theirCard(state, opponent, known), ...bookCards(state, opponent, mapId), ...duoCard(state), ...storyCards(state),
+    ].filter(weighs),
+    // Cada jogada sai em poucos rounds: sozinha ela pesa pouco, e é o livro inteiro que conta.
+    ...playCards(state, mapPlays(state, opponent, mapId, rehearsedCall(answer)), mapId),
+  ];
 }
 /** A mesma lista com o que a tela pode contar: o que eles treinaram e o que isso pede só aparecem depois do estudo. */
 export const seenPrep = (state: FmCareerState, opponent: RealClub, mapId: MapId): WeekCard[] => careerPrep(state, opponent, mapId, hasStudied(state, opponent.id));

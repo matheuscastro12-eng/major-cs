@@ -17,7 +17,7 @@ export type Task = 'hold' | 'plant' | 'defuse' | 'fetch' | 'hide';
 
 /**
  * Granada pedida pelo time ou pela situação. `by` é até quando ela ainda interessa. `run` solta sem parar de andar, `jump`
- * solta no pulo. `pro` é um arremesso das demos: ele vai até o lugar certo e repete.
+ * solta no pulo. `pro` é um arremesso das demos ou da jogada: ele vai até o lugar certo e repete.
  */
 export interface Toss { kind: UtilityId; x: number; y: number; z: number; by: number; yaw: number; pitch: number; speed: number; at: number; run?: boolean; jump?: boolean; pro?: LineUp }
 
@@ -153,8 +153,29 @@ export interface Bot extends Body {
   refuge: number;
 }
 
+/** Segundo que nunca chega: a granada fica guardada com o dono até a hora dela. */
+export const KEPT = 999;
+
+/** Destino de quem espera a hora da porta no lugar de onde a granada dele sai. */
+export const DOOR_POST = 'porta';
+export const atDoor = (b: Bot): boolean => b.post === DOOR_POST && b.arrived;
+
 /** O time quer esta granada naquele callout. */
-export interface Ask { side: Side; kind: UtilityId; landmark: string }
+export interface Ask {
+  side: Side;
+  kind: UtilityId;
+  landmark: string;
+  /** Quem joga. Sem ele, ou com ele fora do round, vai o mais perto que a tiver. */
+  by?: number;
+  /** Segundo do round em que ela sai. Até lá quem joga guarda a granada. */
+  at?: number;
+  /** Até quando o pedido espera alguém livre que a tenha. */
+  until?: number;
+  /** Segundos que quem entra espera por ela. Sem ele, o tempo de a fumaça abrir. */
+  hold?: number;
+  /** O arremesso ensaiado. Com a execução em andamento, o dono espera a hora no lugar de onde ele sai. */
+  pro?: LineUp;
+}
 
 export interface Nade { id: number; kind: UtilityId; by: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; pop: number }
 /** Fumaça ou fogo no chão. */

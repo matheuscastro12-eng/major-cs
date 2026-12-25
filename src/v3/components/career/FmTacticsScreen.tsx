@@ -1,11 +1,12 @@
 import { useI18n, t, td, tk } from "../../i18n";
-import BoardWorth from "./BoardWorth";
 import Playbook from "./Playbook";
 import { useMemo, useState } from "react";
 import * as F from "../../engine/career/fmCareer";
-import type { FmPace, FmSidePlan } from "../../engine/career/types";
+import type { FmPace } from "../../engine/career/types";
 import { currentVetoAction } from "../../engine/career";
+import { playName } from "../../engine/plays";
 import { ACTIVE_DUTY_MAPS, MAP_IDS, calloutName } from "../../data/maps";
+import { PLAY_ROLES, playById } from "../../data/plays";
 import { RADAR_POINTS } from "../../data/radarPoints";
 import type { MapId, Side } from "../../types";
 import { Icon } from "../CsIcons";
@@ -33,9 +34,6 @@ const ROLE_LABEL: Record<string, string> = {
   LURKER: tk("roster.lurker"),
   ANCHOR: tk("roster.support"),
 };
-
-const without = <T,>(d: Record<string, T>, key: string) =>
-  Object.fromEntries(Object.entries(d).filter(([k]) => k !== key));
 
 type Pane = "board" | "pool" | "train";
 
@@ -129,59 +127,35 @@ function Board({
 }) {
   const { t } = useI18n();
   const [side, setSide] = useState<Side>("CT"),
-    [drafts, setDrafts] = useState<Record<string, FmSidePlan>>({}),
-    [undo, setUndo] = useState<{
-      key: string;
-      plan: FmSidePlan;
-      text: string;
-    } | null>(null),
+    [picked, setPicked] = useState(""),
     [active, pick] = useState<string | null>(null),
     [floor, setFloor] = useState<Floor>("upper"),
     [exec, setExec] = useState(false),
     [broken, setBroken] = useState(false),
     [said, say] = useState("");
-  const key = `${map}:${side}`,
-    saved = F.resolveFmSidePlan(s, map, side),
-    plan = drafts[key] ?? saved,
-    dirty =
-      !!drafts[key] && JSON.stringify(drafts[key]) !== JSON.stringify(saved),
+  const pace = F.resolveFmSidePlan(s, map, side).pace,
+    book = F.getMapPlaybook(s, map),
+    mine = book.plays[side],
+    play = playById(mine.includes(picked) ? picked : mine[0])!,
+    cast = F.playCast(s, play, book),
+    where = F.playSpotsNow(play, book),
     starters = F.orderedStarters(s),
     info = ACTIVE_DUTY_MAPS.find((m) => m.id === map)!,
     spots = Object.keys(RADAR_POINTS[map]),
-    pins = starters.flatMap((p, i) => {
-      const spot = plan.assignments[p.id];
-      return spot
-        ? [
-            {
-              id: p.id,
-              n: i + 1,
-              nick: p.nick,
-              role: td(ROLE_LABEL[p.role]),
-              spot,
-            },
-          ]
-        : [];
-    }),
+    slotOf = (id: string) => PLAY_ROLES.find((slot) => cast[slot] === id)!,
+    pins = starters.map((p, i) => ({ id: p.id, n: i + 1, nick: p.nick, role: td(ROLE_LABEL[slotOf(p.id)]), spot: where[slotOf(p.id)] })),
     elsewhere = pins.filter((p) => !onFloor(map, p.spot, floor)).length;
   /** Escolher na legenda leva ao piso do jogador. */
   function choose(id: string | null) {
     pick(id);
-    const spot = id && plan.assignments[id];
-    if (spot) setFloor(floorOf(map, spot, floor));
-  }
-  function edit(next: FmSidePlan, text = "") {
-    if (text) setUndo({ key, plan, text });
-    setDrafts((d) => ({ ...d, [key]: next }));
+    if (id) setFloor(floorOf(map, where[slotOf(id)], floor));
   }
   function move(playerId: string, spot: string) {
-    const p = starters.find((x) => x.id === playerId);
-    if (!p || plan.assignments[playerId] === spot) return;
-    const text = `${p.nick} · ${td(calloutName(map, plan.assignments[playerId]))} → ${td(calloutName(map, spot))}`;
-    edit(
-      { ...plan, assignments: { ...plan.assignments, [playerId]: spot } },
-      text,
-    );
-    say(text);
+    const p = starters.find((x) => x.id === playerId),
+      next = p && F.movePlay(s, play.id, slotOf(p.id), { spot });
+    if (!p || !next || next === s) return;
+    say(`${p.nick} · ${td(calloutName(map, where[slotOf(p.id)]))} → ${td(calloutName(map, spot))}`);
+    set(next);
     setFloor(floorOf(map, spot, floor));
     pick(null);
   }
@@ -227,7 +201,11 @@ function Board({
           ))}
         </div>
       </div>
-      <p className="fm-note">{t("tactics.tendenciaPP", { description: td(info.description), value: info.ctBias >= 0 ? t("tactics.ct", { ctBias: info.ctBias }) : t("tactics.tr", { value: -info.ctBias }) })}</p>
+      <div className="dline" role="group" aria-label={t("tactics.pranchetaTatica")}>
+        {mine.map((id) => (
+          <button key={id} aria-pressed={id === play.id} onClick={() => (setPicked(id), pick(null))}>{t(playName(id))}</button>
+        ))}
+      </div>
       {hasFloors(map) && (
         <div className="fm-floors">
           <div className="fm-side" role="group" aria-label={t("tactics.pisoDoRadar")}>
@@ -276,10 +254,6 @@ function Board({
           />
         )}
       </div>
-      <p className="fm-board-state" data-on={F.hasFmSidePlan(s, map, side) || undefined}>
-        {F.hasFmSidePlan(s, map, side) ? t("tactics.planoValendo") : side === "CT" ? t("tactics.padraoCt", { ct: Math.round(F.BOARD_ROUNDS.CT * 100) }) : t("tactics.igLivre")}
-      </p>
-      <BoardWorth s={s} map={map} side={side} plan={plan} saved={F.hasFmSidePlan(s, map, side) && !dirty} />
       <p className="fm-hint" aria-live="polite">
         {active ? t("tactics.escolhaONovoPontoDeNo", { nick: starters.find((p) => p.id === active)?.nick }) : said || t("tactics.toqueNumJogadorParaMoverA")}
       </p>
@@ -287,15 +261,7 @@ function Board({
         <button aria-pressed={exec} onClick={() => setExec(!exec)}>
           {side === "TR" ? t("tactics.verExecucao") : t("tactics.verRotacoes")}
         </button>
-        {undo && undo.key === key && (
-          <button
-            onClick={() => {
-              setDrafts((d) => ({ ...d, [key]: undo.plan }));
-              setUndo(null);
-              say(t("tactics.alteracaoDesfeita"));
-            }}
-          >{t("tactics.desfazer")}</button>
-        )}
+        {book.moves?.[play.id] && <button onClick={() => set(F.resetPlay(s, play.id))}>{t("tactics.restaurarPadrao")}</button>}
       </div>
       <details className="fm-positions" open>
         <summary>{t("tactics.posicoes")}</summary>
@@ -313,12 +279,12 @@ function Board({
                 </span>
                 <b>{p.nick}</b>
               </button>
-              <span className="fm-role" data-role={p.role}>
-                {td(ROLE_LABEL[p.role])}
+              <span className="fm-role" data-role={slotOf(p.id)}>
+                {td(ROLE_LABEL[slotOf(p.id)])}
               </span>
               <select
                 aria-label={t("tactics.posicaoDe", { nick: p.nick })}
-                value={plan.assignments[p.id]}
+                value={where[slotOf(p.id)]}
                 onChange={(e) => move(p.id, e.target.value)}
               >
                 {spots.map((id) => (
@@ -337,35 +303,15 @@ function Board({
           {PACE.map(([k, label, d]) => (
             <button
               key={k}
-              aria-pressed={plan.pace === k}
+              aria-pressed={pace === k}
               title={td(d)}
-              onClick={() => edit({ ...plan, pace: k })}
+              onClick={() => set(F.setFmSidePlan(s, map, side, { pace: k }))}
             >
               {td(label)}
             </button>
           ))}
-          <small>{td(PACE.find(([k]) => k === plan.pace)?.[2])}</small>
+          <small>{td(PACE.find(([k]) => k === pace)?.[2])}</small>
         </fieldset>
-        <p className="fm-note">{t("tactics.oPlanoFicaSalvoNoSave", { ct: Math.round(F.BOARD_ROUNDS.CT * 100), tr: Math.round(F.BOARD_ROUNDS.TR * 100) })}</p>
-        <div className="flex">
-          <button
-            className="action"
-            disabled={!dirty && F.hasFmSidePlan(s, map, side)}
-            onClick={() => {
-              set(F.setFmSidePlan(s, map, side, plan));
-              setDrafts((d) => without(d, key));
-              say(t("tactics.planoDaSalvo", { displayName: info.displayName, side }));
-            }}
-          >{t("tactics.salvarPlano")}</button>
-          <button
-            onClick={() => {
-              set(F.resetFmSidePlan(s, map, side));
-              setDrafts((d) => without(d, key));
-              say(t("tactics.voltouAoPadrao", { displayName: info.displayName, side }));
-            }}
-          >{t("tactics.restaurarPadrao")}</button>
-          {dirty && <small>{t("tactics.alteracoesNaoSalvas")}</small>}
-        </div>
       </div>
     </section>
   );

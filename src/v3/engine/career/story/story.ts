@@ -8,13 +8,12 @@ import { bringSaleOffer, saleBlocker } from '../depth/deals.ts';
 import type { SaleBlocker } from '../depth/deals.ts';
 import { retirePlayer } from '../depthMechanics.ts';
 import { activePromises, breakWord, getInfluence, getPairChemistry, growPairs, pledge, PROMISE_TOLL } from '../depth/lockerRoom.ts';
-import { getMapPlaybook } from '../depth/playbook.ts';
-import { getDepth, hash01, pct, round1, withDepth } from '../depth/state.ts';
+import { shiftBooks } from '../depth/playbook.ts';
+import { getDepth, hash01, pct, withDepth } from '../depth/state.ts';
 import type { PlayerPromise } from '../depth/types.ts';
 import { absDay, firstDayOf, freeDays, getDiary, onCooldown, openDecision, setCooldown, trainedDays, wasShown, withDiary } from '../diary.ts';
 import { negotiateContractRenewal } from '../market.ts';
 import { absWeek, benchOf, book, getUserClub, pushInbox, pushNews, rngFor, shiftBoard, startersOf, updateUserPlayers } from '../shared.ts';
-import { MAP_IDS } from '../../../data/maps.ts';
 import type { FmCareerState, InboxMessage, SponsorGoal } from '../types.ts';
 import { addEffect, pruneEffects, ratingOf } from './effects.ts';
 import { bondOf, frictionOf, personOf, shiftBonds } from './people.ts';
@@ -133,14 +132,6 @@ export function storyOptions(state: FmCareerState, message: InboxMessage): Story
 
 const patchArc = (state: FmCareerState, id: string, change: Partial<StoryArc>): FmCareerState =>
   withDepth(state, { arcs: getDepth(state).arcs.map((a) => (a.id === id ? { ...a, ...change } : a)) });
-
-/** Familiaridade nos sete mapas de uma vez. */
-const shiftBooks = (state: FmCareerState, by: number): FmCareerState => withDepth(state, {
-  playbooks: Object.fromEntries(MAP_IDS.map((id) => {
-    const book = getMapPlaybook(state, id);
-    return [id, { ...book, familiarity: round1(pct(book.familiarity + by)) }];
-  })),
-});
 
 function swapPlayers(state: FmCareerState, up: RealPlayer | undefined, down: RealPlayer | undefined): FmCareerState {
   if (!up || !down || up.isStarter || !down.isStarter) return state;

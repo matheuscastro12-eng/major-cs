@@ -201,7 +201,7 @@ const READERS = {
   defuseHoldSec: 'NEVER', defuseTaps: 'NEVER', smokeTimerSec: 'NEVER', molotovTimerSec: 'NEVER', tracerTimerSec: 'NEVER', commSeq: 'NEVER',
   // Grandes demais, ou da carreira.
   replayFrame: 'NEVER', replayBuffer: 'NEVER', highlights: 'NEVER', feats: 'NEVER', minigameRounds: 'NEVER', solo: 'NEVER', coach: 'NEVER',
-  playbook: 'NEVER', board: 'NEVER', prepSeen: 'NEVER', rivalHabits: 'NEVER', rivalLean: 'NEVER', pauseRound: 'NEVER', pauses: 'NEVER',
+  playbook: 'NEVER', board: 'NEVER', play: 'NEVER', prepSeen: 'NEVER', rivalHabits: 'NEVER', rivalLean: 'NEVER', pauseRound: 'NEVER', pauses: 'NEVER',
   antiStratBonus: 'NEVER', antiStratLabel: 'NEVER', psychologistLevel: 'NEVER', coachSpeechBonus: 'NEVER', coachSpeechRounds: 'NEVER',
   roundBonus: 'NEVER', lastSpeechRound: 'NEVER', lastSpeech: 'NEVER',
 } as const satisfies { [K in keyof Required<LiveMatchState>]: Reader };

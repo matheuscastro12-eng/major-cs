@@ -1,14 +1,21 @@
 // A partida alimenta a semana: o que custou rounds vira treino, prancheta ou conversa, e o jogo seguinte diz se funcionou.
-import type { LiveMatchState, MapId, MatchTopic, TopicTallies, TopicTally } from '../../types.ts';
+import { weightedIndex } from '../../../engine/rng.ts';
+import { playById } from '../../data/plays.ts';
+import type { PlayKind } from '../../data/plays.ts';
+import type { LiveMatchState, MapId, MatchTopic, Side, TopicTallies, TopicTally } from '../../types.ts';
 import { imagineFacts, matchCauses, mergeTallies, tallyRounds } from '../matchCauses.ts';
 import type { MatchCause } from '../matchCauses.ts';
 import { rivalLean } from './demo.ts';
 import { growPairs } from './depth/lockerRoom.ts';
-import { bookAverage, bookValues, getMapPlaybook, setMapPlaybook } from './depth/playbook.ts';
+import { AGAIN } from '../plays.ts';
+import { ANTI_ECO_PROTOCOLS, BOOK_SIZE, cheapValues, getMapPlaybook, learnPlay, levelOf, setMapPlaybook, togglePlay } from './depth/playbook.ts';
 import { round1, withDepth } from './depth/state.ts';
 import { getWeeklySchedule } from './depth/staff.ts';
-import type { MapPlaybookChange, TrainingBlockKind, WeekBlocks } from './depth/types.ts';
-import { addNote, getDiary, MATCH_DAY, trainedDays } from './diary.ts';
+import type { AntiEcoProtocol, TrainingBlockKind, WeekBlocks } from './depth/types.ts';
+import { addNote, getDiary, MATCH_DAY, stampPrep, trainedDays } from './diary.ts';
+import { LEVEL_PP } from './playCards.ts';
+import type { PlayOn } from './playCards.ts';
+import { playsAgainst } from './prepCards.ts';
 import { quickRounds } from './quickMatch.ts';
 import { absWeek, getUserClub, mean, rngFor, startersOf, updateUserPlayers } from './shared.ts';
 import type { FmCareerState, FmMapResult, FmMatchRecord, FmWorkAnswer, FmWorkPlan, FmWorkResult } from './types.ts';
@@ -57,49 +64,60 @@ export function reviewPlayerId(state: FmCareerState): string {
   return lines.length ? lines.reduce((a, b) => (b.rating < a.rating ? b : a)).playerId : starters.reduce((a, b) => (b.morale < a.morale ? b : a)).id;
 }
 
-/** O que a comissão pode mexer no livro para cada problema. */
-const BOARD_OPTIONS: Record<MatchTopic, MapPlaybookChange[]> = {
-  RETAKE: [{ ctSetup: 'RETAKE_HEAVY' }],
-  SITE_A: [{ ctSetup: '2-1-2' }, { ctSetup: 'AGGRESSIVE_INFO' }],
-  SITE_B: [{ ctSetup: '2-1-2' }, { ctSetup: 'AGGRESSIVE_INFO' }],
-  OPENING: [{ ctSetup: '1-3-1' }, { ctSetup: 'AGGRESSIVE_INFO' }],
-  TRADES: [{ trSetup: 'FAST_EXEC' }, { trSetup: 'SPLIT_MID' }],
-  EXECUTE: [{ trSetup: 'SPLIT_MID' }, { trSetup: 'FAST_EXEC' }],
-  POSTPLANT: [{ trSetup: 'DEFAULT_CONTROL' }, { trSetup: 'LURK_PRESSURE' }],
-  ANTI_ECO: [{ antiEco: 'DISTANCIA' }, { antiEco: 'UTILITARIA_PESADA' }, { antiEco: 'AGRESSIVO' }],
+/** As jogadas que atacam cada problema, da que mais resolve à que menos resolve. */
+const TOPIC_PLAYS: Record<Exclude<MatchTopic, 'ANTI_ECO'>, { side: Side; kinds: PlayKind[]; site?: 'A' | 'B' }> = {
+  RETAKE: { side: 'CT', kinds: ['RETAKE'] }, SITE_A: { side: 'CT', kinds: ['STACK'], site: 'A' }, SITE_B: { side: 'CT', kinds: ['STACK'], site: 'B' },
+  OPENING: { side: 'CT', kinds: ['HOLD', 'PUSH'] }, TRADES: { side: 'TR', kinds: ['EXEC', 'RUSH'] }, EXECUTE: { side: 'TR', kinds: ['SPLIT', 'EXEC'] }, POSTPLANT: { side: 'TR', kinds: ['DEFAULT', 'FAKE'] },
 };
+/** Quanto a reunião de domingo ensina da jogada que ela escolhe. */
+const REVIEW_LESSON = 18;
 /** Clubes perto no ranking: são eles que vêm pela frente. */
 const FIELD_RANKS = 10;
 
 export interface BoardFix {
-  change: MapPlaybookChange;
-  /** Rounds em que a mudança vale. */
-  when: 'CT' | 'TR' | 'ANTI_ECO';
-  /** Pontos a mais nesses rounds já no próximo jogo, com a familiaridade que a mudança custa. */
+  /** A jogada que o time ensaia no domingo, e a que sai do livro para ela entrar. */
+  play?: string;
+  out?: string;
+  /** Contra eco, o protocolo que rende mais contra os times que vêm pela frente. */
+  antiEco?: AntiEcoProtocol;
+  /** Pontos a mais no round em que ela sai, ou nos rounds contra eco. */
   pp: number;
-  /** Familiaridade perdida no mapa. */
-  cost: number;
+  /** Domínio da jogada antes e depois. */
+  from: number;
+  to: number;
 }
 
-/** A mudança no livro daquele mapa que mais rende contra o problema. null quando mudar só atrapalha o próximo jogo. */
+/** O livro com a jogada ensaiada no domingo. A que menos rende daquele lado dá o lugar quando ele já está cheio. */
+function rehearse(state: FmCareerState, playId: string): { state: FmCareerState; out?: string } {
+  const play = playById(playId)!;
+  const learned = learnPlay(state, playId, REVIEW_LESSON);
+  const book = getMapPlaybook(learned, play.mapId).plays[play.side];
+  if (book.includes(playId)) return { state: learned };
+  if (book.length < BOOK_SIZE[play.side].usual) return { state: togglePlay(learned, playId) };
+  const out = playsAgainst(learned, null, play.mapId).filter((p) => book.includes(p.play.id)).reduce((x, y) => (y.pp < x.pp ? y : x)).play.id;
+  return { state: togglePlay(togglePlay(learned, playId), out), out };
+}
+
+/** O que mexer no livro daquele mapa contra o problema. null quando o time já domina a jogada que o resolve. */
 export function boardFix(state: FmCareerState, topic: MatchTopic, mapId: MapId): BoardFix | null {
-  const { vrsRank } = getUserClub(state);
-  const [change] = BOARD_OPTIONS[topic];
-  const when = change.ctSetup ? 'CT' : change.trSetup ? 'TR' : 'ANTI_ECO';
-  // Contra eco o melhor protocolo depende de quem ataca do outro lado. O resto do livro só depende de nós.
-  const field = state.clubs.filter((c) => c.id !== state.userClubId && Math.abs(c.vrsRank - vrsRank) <= FIELD_RANKS).slice(0, when === 'ANTI_ECO' ? undefined : 1);
-  const read = (s: FmCareerState) => {
-    const values = field.map((c) => bookValues(s, c, mapId));
-    return { part: mean(values.map((v) => (when === 'ANTI_ECO' ? v.antiEco : v.side[when]))), whole: mean(values.map(bookAverage)) };
-  };
-  const now = read(state);
-  const [best] = BOARD_OPTIONS[topic].flatMap((option) => {
-    const next = setMapPlaybook(state, mapId, option);
-    if (next === state) return [];
-    const then = read(next);
-    return [{ change: option, when, pp: round1(then.part - now.part), cost: getMapPlaybook(state, mapId).familiarity - getMapPlaybook(next, mapId).familiarity, whole: then.whole - now.whole } as const];
-  }).sort((a, b) => b.whole - a.whole);
-  return best && best.pp > 0 && best.whole > 0 ? { change: best.change, when, pp: best.pp, cost: Math.round(best.cost) } : null;
+  if (topic === 'ANTI_ECO') {
+    const { vrsRank } = getUserClub(state);
+    // O melhor protocolo depende de quem ataca do outro lado.
+    const field = state.clubs.filter((c) => c.id !== state.userClubId && Math.abs(c.vrsRank - vrsRank) <= FIELD_RANKS);
+    const read = (s: FmCareerState) => mean(field.map((c) => cheapValues(s, c, mapId).antiEco));
+    const [best] = (Object.keys(ANTI_ECO_PROTOCOLS) as AntiEcoProtocol[]).map((antiEco) => ({ antiEco, pp: round1(read(setMapPlaybook(state, mapId, { antiEco })) - read(state)) })).sort((a, b) => b.pp - a.pp);
+    return best.pp > 0 ? { ...best, from: 0, to: 0 } : null;
+  }
+  const { side, kinds, site } = TOPIC_PLAYS[topic];
+  const now = playsAgainst(state, null, mapId);
+  const [best] = now.filter(({ play, mastery }) => play.side === side && kinds.includes(play.kind) && (!site || play.site === site) && mastery !== 'SHARP').map((p) => {
+    const next = rehearse(state, p.play.id);
+    const level = levelOf(getMapPlaybook(next.state, mapId), p.play.id);
+    return { play: p.play.id, ...(next.out && { out: next.out }), pp: round1((level - p.level) * LEVEL_PP), from: Math.round(p.level), to: Math.round(level), rank: kinds.indexOf(p.play.kind) * 10 - level / 10 };
+  }).sort((a, b) => a.rank - b.rank);
+  if (!best || best.pp <= 0) return null;
+  const { play, out, pp, from, to } = best;
+  return { play, ...(out && { out }), pp, from, to };
 }
 
 /** Dias da agenda que o treino do assunto ocupa: os próximos dois livres, ou terça e quinta da semana que vem. */
@@ -133,7 +151,7 @@ export function openWorkPlan(input: FmCareerState, topic: MatchTopic, answer: Fm
   const plan: FmWorkPlan = { topic, answer, before, opponentId: last.opponentId, mapId: last.mapId, openedAbsWeek: absWeek(state) };
   if (answer === 'BOARD') {
     const fix = boardFix(state, topic, last.mapId);
-    const next = fix ? setMapPlaybook(state, last.mapId, fix.change) : state;
+    const next = fix?.play ? stampPrep(rehearse(state, fix.play).state, `book-${last.mapId}`) : fix?.antiEco ? setMapPlaybook(state, last.mapId, { antiEco: fix.antiEco }) : state;
     return next === state ? input : { ...next, workPlan: plan };
   }
   if (answer === 'TALK') {
@@ -175,8 +193,26 @@ const rate = ({ won, total }: TopicTally) => won / total;
 /** Os rounds de um mapa sem 3D, coerentes com o placar, o treino da semana e o lado para onde o rival pende. */
 export const imaginedRounds = (state: FmCareerState, mapId: MapId, map: Pick<FmMapResult, 'rounds' | 'reasons'>, id: string) => {
   const rival = state.clubs.find((c) => c.id === state.nextOpponentId);
-  return imagineFacts(quickRounds(map), rngFor(state, `causas-${id}`), planFocus(state, mapId)?.topic, rival && rivalLean(state, rival, mapId).attackA);
+  const rounds = quickRounds(map);
+  const log = imagineFacts(rounds, rngFor(state, `causas-${id}`), planFocus(state, mapId)?.topic, rival && rivalLean(state, rival, mapId).attackA);
+  return rival ? callPlays(log, rounds, playsAgainst(state, rival, mapId), rngFor(state, `jogadas-${id}`)) : log;
 };
+
+/** Quanto a jogada que rende mais pende para os rounds ganhos: a mesma vantagem que já entrou na chance da partida. */
+const LEAN_PP = 50;
+/** Põe em cada round com compra a jogada que o time teria chamado, variando como no 3D. */
+function callPlays(log: ReturnType<typeof imagineFacts>, rounds: ReturnType<typeof quickRounds>, plays: readonly PlayOn[], rng: () => number): ReturnType<typeof imagineFacts> {
+  const times = new Map<string, number>();
+  return log.map((r, i) => {
+    const facts = r.facts!;
+    const book = plays.filter((p) => p.inBook && p.play.side === facts.side);
+    if (rounds[i].pistol || facts.eco === facts.side || !book.length) return r;
+    const odds = book.map((p) => p.weight * AGAIN ** (times.get(p.play.id) ?? 0) * (1 + (rounds[i].mine ? p.pp : -p.pp) / LEAN_PP));
+    const { play } = book[weightedIndex(rng, odds)];
+    times.set(play.id, (times.get(play.id) ?? 0) + 1);
+    return { ...r, facts: { ...facts, play: play.id, ...(play.side === 'TR' && play.site && { site: play.site }) } };
+  });
+}
 
 /** As situações de um mapa: as que aconteceram no 3D ou, sem ele, as que cabem naquela sequência de rounds. */
 export const tallyMap = (state: FmCareerState, mapId: MapId, map: Pick<FmMapResult, 'rounds' | 'reasons'>, id: string, log?: LiveMatchState['roundLog']): TopicTallies | undefined =>

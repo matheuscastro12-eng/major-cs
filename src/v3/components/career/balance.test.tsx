@@ -103,7 +103,7 @@ describe("calendário e prêmio", () => {
 });
 
 describe("dono do bomb", () => {
-  it("os dois donos aparecem para escolher, com o custo de trocar", () => {
+  it("os dois donos aparecem para escolher, com o que cada titular rende ali", () => {
     const s = career(),
       html = renderToStaticMarkup(<Playbook s={s} set={noop} map="de_nuke" view={noop} />),
       { ctAnchors } = F.getMapPlaybook(s, "de_nuke");
@@ -112,6 +112,5 @@ describe("dono do bomb", () => {
       expect(box).toContain(`<option value="${ctAnchors[site]}" selected=""`);
       for (const p of starters(s)) expect(box.slice(0, box.indexOf("</select>"))).toContain(p.nick);
     }
-    expect(read(html)).toContain(t("playbook.ownerNote"));
   });
 });

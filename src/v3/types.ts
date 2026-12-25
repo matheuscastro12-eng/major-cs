@@ -315,15 +315,42 @@ export interface LiveUnit {
   unseen?: boolean;
 }
 
-export type CtSetup = '2-1-2' | '1-3-1' | 'AGGRESSIVE_INFO' | 'RETAKE_HEAVY';
-export type TrSetup = 'DEFAULT_CONTROL' | 'FAST_EXEC' | 'SPLIT_MID' | 'LURK_PRESSURE';
+/** Quanto o time sabe de uma jogada: crua erra o tempo e perde granada; ensaiada sai como o combinado; afiada entra junto. */
+export type PlayMastery = 'RAW' | 'DRILLED' | 'SHARP';
+
+/** Uma jogada do livro, como o time a leva para o mapa. O que ela é está em data/plays.ts. */
+export interface BoardPlay {
+  id: string;
+  mastery: PlayMastery;
+  /** Quanto o IGL a chama a mais do que as outras do mesmo lado. Sem ele, 1. */
+  weight?: number;
+  /** Quem joga em cada posição, quando o técnico trocou. */
+  who?: Partial<Record<PlayerRole, string>>;
+  /** Onde cada posição espera, quando o técnico arrastou. */
+  spots?: Partial<Record<PlayerRole, string>>;
+}
+
+export type PlayBeat = 'EARLY' | 'DOOR' | 'OUT' | 'BACK';
+
+/** A jogada que o time chamou neste round, e a posição de cada um nela. */
+export interface PlayCall {
+  id: string;
+  side: Side;
+  mastery: PlayMastery;
+  /** Vezes que ela já tinha saído neste mapa. */
+  times: number;
+  /** Jogador → posição na jogada. */
+  men: Record<string, PlayerRole>;
+  /** O que dela já aconteceu: as granadas da largada, as da porta, quem avançou saiu e voltou. */
+  done?: Partial<Record<PlayBeat, true>>;
+  /** O banco mandou outra coisa no meio do round. */
+  dropped?: true;
+}
 
 /** O que o técnico preparou para um mapa e o time leva para dentro do servidor. */
 export interface TeamBoard {
-  /** Só os lados que o técnico mexeu: jogador → landmark. Nos outros o IGL varia como nas demos. */
-  spots?: Partial<Record<Side, Record<string, string>>>;
-  ctSetup?: CtSetup;
-  trSetup?: TrSetup;
+  /** O livro do mapa, dos dois lados. O IGL sorteia entre as jogadas dele. */
+  plays?: BoardPlay[];
   /** Dono de cada bomb. */
   anchors?: { A: string | null; B: string | null };
   /** O que o time trabalhou para esta partida, com a vantagem em logit quando a situação aparece. */
@@ -535,6 +562,8 @@ export interface RoundFacts {
   avenged: number;
   /** Lado de pistola na mão contra compra cheia. */
   eco?: Side;
+  /** A jogada que o time chamou. */
+  play?: string;
 }
 
 /** Situações em que uma partida se decide. SITE_A e SITE_B: defesa daquele bomb antes do plant. */
@@ -547,9 +576,10 @@ export type PrepSource = 'STUDY' | 'HABIT' | 'BOOK' | 'BOARD' | 'TRAINING' | 'ST
 /**
  * Quando ele vale. FORCE: o rival forçou a compra. AWP: a AWP deles está viva. PAUSE: round jogado logo depois de uma
  * pausa. FAKE e SPLIT: a jogada saiu. DEFEND: de CT, eles entrando. HIT_A e HIT_B: nossa entrada naquele bomb. TRADED:
- * a gente acabou de abater, e eles vêm vingar. Os assuntos de MatchTopic valem enquanto a situação acontece.
+ * a gente acabou de abater, e eles vêm vingar. PLAY: o round em que o time chama a jogada da ficha. Os assuntos de
+ * MatchTopic valem enquanto a situação acontece.
  */
-export type PrepWhen = 'ALWAYS' | Side | 'PISTOL' | 'FORCE' | 'AWP' | 'PAUSE' | 'FAKE' | 'SPLIT' | 'DEFEND' | 'HIT_A' | 'HIT_B' | 'TRADED' | MatchTopic;
+export type PrepWhen = 'ALWAYS' | 'PLAY' | Side | 'PISTOL' | 'FORCE' | 'AWP' | 'PAUSE' | 'FAKE' | 'SPLIT' | 'DEFEND' | 'HIT_A' | 'HIT_B' | 'TRADED' | MatchTopic;
 /** Uma coisa que o jogador fez antes da partida, com o momento em que ela aparece em campo. */
 export interface PrepCard {
   id: string;
@@ -565,6 +595,12 @@ export interface PrepCard {
   share?: number;
   /** Vantagem por duelo já medida, no lugar da conta do pp. 0 = o efeito é contado em outra parte da partida. */
   logit?: number;
+  /** A jogada do livro de que a ficha fala, com `when` PLAY. */
+  play?: string;
+  /** Quanto do pp a engine já entrega em campo, com o tempo certo e as granadas. O resto entra no duelo. */
+  field?: number;
+  /** Quanto do pp é a repetição, na média das vezes em que a jogada sai. No round vale a conta daquela vez. */
+  repeat?: number;
   /** Ninguém estudou: a tela só mostra depois que aconteceu em campo. */
   secret?: true;
   /** Rounds em que valeu e quantos deles foram ganhos. A partida preenche. */
@@ -702,6 +738,8 @@ export interface LiveMatchState {
    * que os outros times, com que frequência força depois de perder o pistol e corre junto na eco.
    */
   rivalLean?: { attackA: number; light: 'A' | 'M' | 'B'; force: number; rush: number };
+  /** A jogada que o time do usuário chamou neste round. Nula no pistol, na eco e com plano escolhido na pausa. */
+  play?: PlayCall | null;
   /** O que cada lado comprou neste round. */
   roundBuy?: Record<Side, TeamBuy>;
   /** Forma da jogada do TR neste round, quando ela saiu das demos. */

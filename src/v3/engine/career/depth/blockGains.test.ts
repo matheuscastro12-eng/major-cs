@@ -22,6 +22,14 @@ describe('o que um dia de agenda mudou', () => {
     expect(map.to).toBeGreaterThan(map.from);
   });
 
+  it('o dia de jogada mostra a jogada que aprendeu, e não o mapa', () => {
+    const [, playId] = F.getMapPlaybook(start, 'de_nuke').plays.TR;
+    const [gain, ...more] = F.previewGains(week({ kind: 'UTILITARIO', playId }, rest, rest, rest, rest), 0);
+    expect(gain).toMatchObject({ of: 'PLAY', playId, mapId: 'de_nuke' });
+    expect(gain.to).toBeGreaterThan(gain.from);
+    expect(more.some((g) => g.of === 'MAP' || g.of === 'PLAY')).toBe(false);
+  });
+
   it('guarda dia a dia e sobrevive ao save', () => {
     const s = week({ kind: 'UTILITARIO', mapId: 'de_nuke' as MapId }, { kind: 'RETAKE' }, rest, rest, rest);
     const two = JSON.parse(JSON.stringify(F.runScheduleDay(F.runScheduleDay(s, 0), 1))) as FmCareerState;

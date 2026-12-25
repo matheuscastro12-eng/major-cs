@@ -35,6 +35,7 @@ import { rivalryHeat, shiftRivalry } from './depth/press.ts';
 import { getPlayerKnowledge, raiseKnowledge } from './depth/scouting.ts';
 import { canRunSchedule } from './depth/staff.ts';
 import { quickMatchReport, seriesLines } from './quickMatch.ts';
+import { upgradeBooks } from './depth/playbook.ts';
 import { hydrateDepth } from './depth/state.ts';
 import { hasOwnBracket, pickemField, pickemStarted, standingsForBoard, weekResults } from './competition.ts';
 import type { FixtureNode } from './competition.ts';
@@ -100,7 +101,7 @@ function replayHistory(hall: HallOfFameState, state: FmCareerState): HallOfFameS
 export function migrateFmCareer(old: CoreFmCareer): FmCareerState {
   const saved = freshRatings(old);
   const { hltv, boardroom, demoRoom, meta, comms, legacy, immersion } = saved;
-  if (hltv && boardroom && demoRoom && meta && comms && legacy && immersion) return hydrateDiary(hydrateDepth(freshGoalText(saved as FmCareerState)), canRunSchedule);
+  if (hltv && boardroom && demoRoom && meta && comms && legacy && immersion) return hydrateDiary(upgradeBooks(hydrateDepth(freshGoalText(saved as FmCareerState))), canRunSchedule);
   const core = saved as FmCareerState;
   const club = getUserClub(core);
   const star = starOf(club);
@@ -121,7 +122,7 @@ export function migrateFmCareer(old: CoreFmCareer): FmCareerState {
   if (!comms) next = leakComms(next, 'abertura', 'LIDERANCA');
   next = trackAlumni(next);
   // Carreira antiga já no Major, ou com vaga, recebe os stickers que teria ganhado.
-  return hydrateDiary(hydrateDepth(withCovers(syncMajorStickers(freshGoalText(next)))), canRunSchedule);
+  return hydrateDiary(upgradeBooks(hydrateDepth(withCovers(syncMajorStickers(freshGoalText(next))))), canRunSchedule);
 }
 
 /** Save de antes da nota por estatística de verdade: os elencos vêm para a base nova uma vez só. */
