@@ -5878,6 +5878,7 @@ const catalog: Catalog = {
   "ut.casa.dme": "{name}：カード5枚はもうそろっています",
   "ut.casa.dme.why": "報酬はショップ価格で{worth}コイン、控え5枚はオークションで{price}コイン。",
   "ut.casa.dme.go": "5枚を提出",
+  "ut.casa.dme.sure": "提出を確定",
   "ut.casa.near": "{nick}は達成で{n}に：{goals}",
   "ut.casa.week.done": "今週の目標3つはすべて達成済み。",
   "ut.casa.news": "前回から",

@@ -23,6 +23,7 @@ import { utRoute } from "./ut/pages";
 import RivalsPanel, { History } from "./ut/RivalsPanel";
 import SquadPanel from "./ut/SquadPanel";
 import TotwPanel from "./ut/TotwPanel";
+import { useAuctions } from "./ut/useAuctions";
 import UtReceipt, { type UtDone } from "./ut/UtReceipt";
 type Props = {
   tools?: React.ReactNode;
@@ -81,13 +82,7 @@ export default function UT({
     reveal(NOTHING);
     onDone(null);
   }, [tab, onDone]);
-  useEffect(() => {
-    if (tab !== "mercado") return;
-    const sync = () => set((v) => (v ? U.resolveExpiredAuctions(v).state : v));
-    sync();
-    const timer = setInterval(sync, 1000);
-    return () => clearInterval(timer);
-  }, [tab, set]);
+  useAuctions(tab, set);
   if (!s)
     return (
       <main className="enroll" data-screen-in>
@@ -189,7 +184,7 @@ export default function UT({
       ) : tab === "mercado" ? (
         <MarketPanel s={s} run={run} />
       ) : (
-        <Casa s={s} set={set} run={run} />
+        <Casa s={s} run={run} />
       )}
       <RevealStage title={fresh.title} cards={fresh.cards} s={s} run={run} onClose={() => reveal(NOTHING)} />
     </UtCabin>

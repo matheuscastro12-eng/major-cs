@@ -217,7 +217,7 @@ describe('chance de o pack melhorar o time', () => {
 
 describe('desde a última vez', () => {
   const s = club();
-  const news = (state: UtState, seen: U.UtSeen, now: number) => H.newsSince(state, seen, now).map((n) => n.kind);
+  const news = (state: UtState, seen: H.UtSeen, now: number) => H.newsSince(state, seen, now).map((n) => n.kind);
 
   it('quem acabou de olhar não tem novidade', () => {
     for (const now of [WEDNESDAY, FRIDAY]) expect(H.newsSince(s, H.lookAround(s, now), now)).toEqual([]);
@@ -251,18 +251,6 @@ describe('desde a última vez', () => {
 });
 
 describe('save', () => {
-  const stored = (value: unknown) => U.loadUtState({ getItem: () => JSON.stringify(value), setItem: () => {} });
-
-  it('a visita gravada volta igual, e um registro torto sai sem levar o clube', () => {
-    const s = club(), seen = H.lookAround(s, FRIDAY);
-    expect(stored({ ...s, seen })?.seen).toEqual(seen);
-    for (const broken of [7, 'ontem', { at: 'x' }, { at: 1, week: '2026-W52', fire: 'todos' }, { ...seen, auction: 3 }]) {
-      const back = stored({ ...s, seen: broken })!;
-      expect(back.seen, JSON.stringify(broken)).toBeUndefined();
-      expect(back.clubCards).toHaveLength(s.clubCards.length);
-    }
-  });
-
   it('pack que saiu do catálogo não vira passo nem derruba a tela', () => {
     const s = { ...club(), unopenedPacks: { ANTIGO: 3 } as UtState['unopenedPacks'], unopenedCapsules: { SUMIU: 1 } as UtState['unopenedCapsules'] };
     expect(kinds(H.utSteps(s, WEDNESDAY))).toEqual(['RIVALS']);

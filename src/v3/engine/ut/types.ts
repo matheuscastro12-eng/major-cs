@@ -227,16 +227,6 @@ export interface UtArenaState {
   defenseSeq: number;
 }
 
-/** O que o clube já viu, gravado a cada visita à Casa: é contra isto que ela conta o que mudou. */
-export interface UtSeen {
-  at: number;
-  week: string;
-  /** Meus jogadores em chamas naquele dia. */
-  fire: string[];
-  /** O aviso de leilão mais novo já lido. */
-  auction?: string;
-}
-
 export interface UtState {
   version: 1;
   /** Versão das notas dos jogadores reais nas cartas (ratingsRebase.ts). */
@@ -308,8 +298,6 @@ export interface UtState {
   majorPlayoffs?: Partial<Record<MajorKind, MajorPlayoff>>;
   /** Campanhas encerradas, da mais nova para a mais antiga. */
   majorHistory?: MajorHistoryEntry[];
-  /** A última visita à Casa. */
-  seen?: UtSeen;
 }
 
 /** Toda ação do UT responde assim. Com ok = false, state é a mesma referência recebida. */

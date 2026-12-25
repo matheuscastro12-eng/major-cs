@@ -1,7 +1,7 @@
 // A Casa do clube: o que fazer agora e o que se ganha com isso; embaixo, o que vem depois, a semana e o que mudou desde a
 // última visita. O que entra no palco, e em que ordem, é regra de `engine/ut/home.ts`.
 import { useEffect, useRef, useState } from "react";
-import type { CSSProperties, Dispatch, ReactNode, Ref, SetStateAction } from "react";
+import type { CSSProperties, ReactNode, Ref } from "react";
 import * as H from "../../engine/ut/home";
 import * as U from "../../engine/ut/utEngine";
 import { td, tk, useI18n } from "../../i18n";
@@ -14,6 +14,7 @@ import Portrait from "../PlayerJerseyPortrait";
 import { mapName, num, pct, photoFirst, ROLES, signed, type Run } from "./adapters";
 import { PlayButton } from "./CompetitivePanel";
 import Foil from "./Foil";
+import { lastVisit, noteVisit } from "./lastVisit";
 import MatchRead from "./MatchRead";
 import { Countdown, Phrase } from "./UtParts";
 import { useNow } from "./useNow";
@@ -109,6 +110,60 @@ function Loot({ rewards }: { rewards: U.UtReward[] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+// ─── O toque ─────────────────────────────────────────────────────────────────
+
+/** Mais que o intervalo de um toque duplo, menos que o de quem leu. */
+const FRESH_MS = 400;
+/**
+ * Quem acabou de chegar ignora o toque. Os passos trocam no mesmo lugar, e o segundo toque de um toque duplo cairia no botão do
+ * passo novo, que pode gastar moeda ou carta. Troque a `key` junto com o passo.
+ */
+function Fresh({ className, children }: { className: string; children: ReactNode }) {
+  const since = useRef(Infinity);
+  useEffect(() => {
+    since.current = performance.now();
+  }, []);
+  return (
+    <div
+      className={className}
+      onClickCapture={(e) => {
+        if (performance.now() - since.current >= FRESH_MS) return;
+        e.preventDefault();
+        e.stopPropagation();
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** Quanto o botão espera pelo segundo toque. */
+const ASKED_MS = 6_000;
+/** O que não volta pede dois toques no mesmo botão: o primeiro só muda o texto. Sair dele, ou esperar, desfaz. */
+function Sure({ label, sure, onSure }: { label: string; sure: string; onSure: () => void }) {
+  const [asked, ask] = useState<number | null>(null);
+  useEffect(() => {
+    if (asked === null) return;
+    const id = setTimeout(() => ask(null), ASKED_MS);
+    return () => clearTimeout(id);
+  }, [asked]);
+  return (
+    <button
+      className="action"
+      onClick={() => {
+        const now = performance.now();
+        if (asked === null) ask(now);
+        else if (now - asked >= FRESH_MS) onSure();
+      }}
+      onBlur={() => ask(null)}
+      // No toque, o dedo "sai" do botão a cada vez que levanta.
+      onPointerLeave={(e) => e.pointerType === "mouse" && ask(null)}
+    >
+      {asked === null ? label : sure}
+    </button>
   );
 }
 
@@ -304,7 +359,7 @@ function useScene(step: H.UtStep, club: Club): Scene {
           <p>{t("ut.sbc.consumed")}</p>
         </>
       ),
-      act: <button className="action" onClick={() => run(H.deliverDme(s, step.dme))}>{t("ut.casa.dme.go")}</button>,
+      act: <Sure label={t("ut.casa.dme.go")} sure={t("ut.casa.dme.sure")} onSure={() => run(H.deliverDme(s, step.dme))} />,
       thing: (
         <div className="uth-trade">
           <ul className="uth-five">
@@ -380,15 +435,18 @@ function Stage({ step, title, ref, ...club }: Club & { step: H.UtStep; title: st
         <p className="uth-where">{where}</p>
         <h2 tabIndex={-1}>{title}</h2>
         {children}
-        <div className="uth-act">{act}</div>
+        <Fresh key={keyOf(step)} className="uth-act">{act}</Fresh>
       </div>
       <div className="uth-thing">{thing}</div>
     </section>
   );
 }
 
+/** O passo e o assunto dele: a próxima carta a evoluir e o próximo DME são outro passo, com o mesmo botão no mesmo lugar. */
 const keyOf = (step: H.UtStep) => {
   if (step.kind === "DUE") return `DUE-${step.due.id}-${step.due.id === "CHECKPOINT" ? step.due.division : step.due.id === "PASS" ? "" : step.due.wins}`;
+  if (step.kind === "EVO") return `EVO-${step.evo.trackId}-${step.evo.card.id}`;
+  if (step.kind === "DME") return `DME-${step.dme.challengeId}-${step.dme.ids}`;
   return step.kind === "PACK" ? `PACK-${step.packId}` : step.kind;
 };
 const STEP_ICON: Record<H.UtStep["kind"], string> = {
@@ -481,23 +539,6 @@ function useNewsLine() {
   };
 }
 
-/** O que havia na visita anterior, por clube. Dura enquanto o jogo está aberto: sair da Casa e voltar não apaga as novidades. */
-const visits = new Map<number, U.UtSeen | undefined>();
-function useLastVisit(s: U.UtState, set: Dispatch<SetStateAction<U.UtState | null>>) {
-  const [seen] = useState(() => {
-    if (!visits.has(s.seed)) visits.set(s.seed, s.seen);
-    return visits.get(s.seed);
-  });
-  useEffect(() => {
-    set((v) => {
-      if (!v) return v;
-      const { state } = U.resolveExpiredAuctions(v);
-      return { ...state, seen: H.lookAround(state) };
-    });
-  }, [set]);
-  return seen;
-}
-
 function News({ s, news }: { s: U.UtState; news: H.UtNews[] }) {
   const { t } = useI18n(),
     line = useNewsLine();
@@ -540,18 +581,22 @@ function News({ s, news }: { s: U.UtState; news: H.UtNews[] }) {
   );
 }
 
-export default function Casa({ s, set, run }: { s: U.UtState; set: Dispatch<SetStateAction<U.UtState | null>>; run: Run }) {
+export default function Casa({ s, run }: { s: U.UtState; run: Run }) {
   const { t } = useI18n(),
     now = useNow(60_000),
-    seen = useLastVisit(s, set),
+    seen = lastVisit(s.seed),
     titleOf = useTitle({ s, now }),
-    [picked, pick] = useState(""),
     steps = H.utSteps(s, now, useReadyDme(s)),
-    step = steps.find((x) => keyOf(x) === picked) ?? steps[0],
+    [on, put] = useState(() => keyOf(steps[0])),
+    step = steps.find((x) => keyOf(x) === on) ?? steps[0],
     key = keyOf(step),
     others = steps.filter((x) => x !== step).slice(0, 3),
     stage = useRef<HTMLElement>(null),
     shown = useRef(key);
+  // O palco fica no passo em que está até ele se cumprir ou a pessoa escolher outro. O que se descobre depois, como o DME, entra
+  // na fila, e não no lugar do botão que ela já ia apertar.
+  if (key !== on) put(key);
+  useEffect(() => noteVisit(s.seed, H.lookAround(s)), [s]);
   // Agir ou escolher troca o palco no lugar: a pessoa continua onde estava, lendo o passo novo.
   useEffect(() => {
     if (shown.current === key) return;
@@ -565,15 +610,15 @@ export default function Casa({ s, set, run }: { s: U.UtState; set: Dispatch<SetS
     <div className="uth">
       <Stage ref={stage} step={step} title={titleOf(step)} s={s} run={run} now={now} />
       {others.length > 0 && (
-        <div className="uth-next">
+        <Fresh key={key} className="uth-next">
           <h3>{t("story.ui.then")}</h3>
           {others.map((x) => (
-            <button key={keyOf(x)} onClick={() => pick(keyOf(x))}>
+            <button key={keyOf(x)} onClick={() => put(keyOf(x))}>
               <Icon name={STEP_ICON[x.kind]} size={20} />
               {titleOf(x)}
             </button>
           ))}
-        </div>
+        </Fresh>
       )}
       <div className="uth-below">
         <Week s={s} now={now} />

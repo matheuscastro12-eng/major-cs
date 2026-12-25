@@ -21,7 +21,7 @@ import { claimAllSeasonPass, getSeasonPass, SEASON_PASS_TIERS, seasonPassLevel }
 import { UT_PACK_CATALOG } from './store.ts';
 import { swissWindow } from './swiss.ts';
 import { teamOfTheWeek, weekOf } from './totw.ts';
-import type { UtAuctionEvent, UtCard, UtDivision, UtPackId, UtResult, UtSeen, UtSquad, UtState } from './types.ts';
+import type { UtAuctionEvent, UtCard, UtDivision, UtPackId, UtResult, UtSquad, UtState } from './types.ts';
 import { autoBuildSquad, cardPoints, clubPower, evenPoints, utMarketValue } from './utEngine.ts';
 import { claimWeekendMajorReward, startWeekendMajor, WEEKEND_MAJOR_MATCHES, weekendMajorFixture, weekendMajorTier } from './weekendMajor.ts';
 
@@ -262,6 +262,16 @@ export function utSteps(state: UtState, now = Date.now(), dme: ReadyDme | null =
 // ─── Desde a última vez ──────────────────────────────────────────────────────
 
 const DAY = 86_400_000;
+
+/** O que o clube já viu, anotado a cada visita à Casa. */
+export interface UtSeen {
+  at: number;
+  week: string;
+  /** Meus jogadores em chamas naquele dia. */
+  fire: string[];
+  /** O aviso de leilão mais novo já lido. */
+  auction?: string;
+}
 
 const auctionKey = (e: UtAuctionEvent | undefined) => e && `${e.kind}:${e.listingId}`;
 const mineOnFire = (state: UtState, now: number) => {

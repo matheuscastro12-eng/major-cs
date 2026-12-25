@@ -5878,6 +5878,7 @@ const catalog: Catalog = {
   "ut.casa.dme": "{name} : tu as déjà les cinq cartes",
   "ut.casa.dme.why": "La récompense vaut {worth} pièces en boutique ; les cinq remplaçants, {price} aux enchères.",
   "ut.casa.dme.go": "Donner les cinq",
+  "ut.casa.dme.sure": "Oui, donner les cinq",
   "ut.casa.near": "{nick} passe à {n} avec : {goals}",
   "ut.casa.week.done": "Les trois objectifs de la semaine sont payés.",
   "ut.casa.news": "Depuis la dernière fois",

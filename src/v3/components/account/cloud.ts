@@ -116,6 +116,17 @@ export const cloud = new CloudSync(
 
 export const useCloud = create<CloudState>(() => ({ views: cloud.read(), stuck: [], ended: false, last: "" }));
 
+/**
+ * O que a conta disse deste save desde que o jogo abriu. "asking": ainda não respondeu. "silent": tem conta, e ela não respondeu.
+ * "clear": respondeu, ou não há conta. A fase sozinha não basta: ao abrir ela ainda é "off", mesmo para quem tem conta.
+ */
+export function useAnswer(slot: SlotId): "asking" | "silent" | "clear" {
+  const status = useAccountStore((a) => a.status),
+    phase = useCloud((c) => c.views[slot].phase);
+  if (status === "checking" || phase === "checking") return "asking";
+  return status === "offline" || phase === "offline" ? "silent" : "clear";
+}
+
 function unstick(slot: SlotId) {
   if (loose.delete(slot)) useCloud.setState({ stuck: [...loose.keys()] });
 }
