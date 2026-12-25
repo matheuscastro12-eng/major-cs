@@ -121,6 +121,12 @@ export interface ScoutRadarEntry {
   requirements: ScoutRequirement[];
   /** O primeiro requisito pendente, ou null quando só falta a proposta chegar. */
   missing: string | null;
+  /** Reputação que falta para este clube, com uma casa. */
+  gap: number;
+  /** Partidas que o nível ainda quer ver. É a mesma conta para todos os clubes dele. */
+  mapsLeft: number;
+  /** Semanas até o mercado voltar a olhar para quem acabou de assinar, iguais para todos. */
+  wait: number;
 }
 
 export interface SoloClubStanding {

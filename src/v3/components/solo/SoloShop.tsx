@@ -15,7 +15,7 @@ export default function SoloShop({ s, set }: { s: S.SoloCareerState; set: (s: S.
   };
   return (
     <section className="routine solo-shop">
-      <h2>{t("solo.buy.title")}{" "}<small>{formatCurrency(s.wealth)}</small></h2>
+      <h2>{t("solo.buy.title")}{" "}<b>{formatCurrency(s.wealth)}</b></h2>
       <div className="choices">
         {(Object.keys(S.SOLO_BUYS) as S.SoloBuyId[]).map((id) => {
           const bought = S.soloBuyWait(s, id) !== 0,

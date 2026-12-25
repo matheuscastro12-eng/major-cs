@@ -320,6 +320,12 @@ function say(m: LiveMatchState, speaker: LiveComm['speaker'], lines: string[]): 
   m.liveComms.length = Math.min(m.liveComms.length, MAX_COMMS);
 }
 
+/** O IGL chama um colega pelo nome. Quando o colega é ele mesmo, sai o que ele diria de si, ou nada: o rádio não conversa sozinho. */
+function callOut(m: LiveMatchState, mate: LiveUnit, text: string, own?: string): void {
+  const line = mate.role === 'IGL' ? own : text;
+  if (line) say(m, 'IGL', [line]);
+}
+
 /** Arena vazia não canta. */
 function crowd(m: LiveMatchState, lines: string[]): void {
   if (m.venueContext && m.venueContext.crowdSize >= 1000) say(m, 'TORCIDA', lines);
@@ -2220,7 +2226,7 @@ function registerKill(
   if (headshot) killer.stats.headshots++;
   if (m.plan?.told === undefined && killer.id === m.plan?.markerId && victim.id === m.plan.starId) {
     m.plan = { ...m.plan, told: m.round };
-    say(m, 'IGL', [`Boa, ${killer.nick}! Sem o ${victim.nick} eles são outro time.`]);
+    callOut(m, killer, `Boa, ${killer.nick}! Sem o ${victim.nick} eles são outro time.`, `Caiu o ${victim.nick}! Agora eles são outro time.`);
   }
   const streak = m.roundKills.filter((k) => k.killerId === killer.id).length;
   shiftTilt(m, killer, 5 + (streak - 1) * 5);
@@ -2236,7 +2242,7 @@ function registerKill(
     const [last] = left;
     m.clutch = { unitId: last.id, against };
     say(m, 'CASTER', [`Sobrou só ${last.nick}: 1v${against}.`, `1v${against} para ${last.nick}. Prende a respiração.`]);
-    if (isUserUnit(m, last)) say(m, 'IGL', [`Calma, ${last.nick}. Joga com o som, é seu.`]);
+    if (isUserUnit(m, last)) callOut(m, last, `Calma, ${last.nick}. Joga com o som, é seu.`);
     crowd(m, ['Silêncio na arena.', 'A arquibancada se levanta.']);
   }
 }
@@ -2588,9 +2594,11 @@ function updateObjective(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng)
     const spot = callout(m.mapId, nodeOf(alive(m, 'TR').find((u) => u !== carrier) ?? carrier));
     // Quem sobrou sozinho não tem com quem cruzar nem quem esperar. O último pode ter caído neste mesmo passo: aí ninguém fala.
     const [last, ...rest] = alive(m, m.userSide);
-    if (last) say(m, 'IGL', isUserUnit(m, carrier)
-      ? rest.length ? [`Plantou! Crossfire no ${m.c4Site}, ninguém entrega o corpo.`, `Bomba no chão. Olho em: ${spot}.`] : ['Plantou! Fica vivo e deixa eles virem.']
-      : rest.length ? [`Bomba no ${m.c4Site}. Junta para retomar, guarda as flashes.`, 'Espera todo mundo chegar. Ninguém entra sozinho.'] : [`Só você, ${last.nick}. Escolhe a hora e confia no som.`]);
+    const ours = isUserUnit(m, carrier);
+    if (rest.length) say(m, 'IGL', ours
+      ? [`Plantou! Crossfire no ${m.c4Site}, ninguém entrega o corpo.`, `Bomba no chão. Olho em: ${spot}.`]
+      : [`Bomba no ${m.c4Site}. Junta para retomar, guarda as flashes.`, 'Espera todo mundo chegar. Ninguém entra sozinho.']);
+    else if (last) callOut(m, last, ours ? 'Plantou! Fica vivo e deixa eles virem.' : `Só você, ${last.nick}. Escolhe a hora e confia no som.`);
     return;
   }
   if (m.c4State !== 'planted' || !m.c4Site) return;
@@ -3004,10 +3012,10 @@ export function createLiveMatch(
 
 /** O plano na boca do IGL, antes do primeiro round. */
 function planOpening({ plan, prep, units }: LiveMatchState): string {
-  const nick = (id?: string) => units.find((u) => u.id === id)?.nick ?? '';
+  const [marker, star] = [plan!.markerId, plan!.starId].map((id) => units.find((u) => u.id === id));
   switch (plan!.path) {
     case 'CHAOS': return 'Hoje ninguém joga certinho. Quebra o ritmo o jogo inteiro.';
-    case 'STAR': return `${nick(plan!.markerId)}, o ${nick(plan!.starId)} é seu o jogo inteiro.`;
+    case 'STAR': return marker?.role === 'IGL' ? `O ${star?.nick} é meu o jogo inteiro.` : `${marker?.nick ?? ''}, o ${star?.nick ?? ''} é seu o jogo inteiro.`;
     case 'HOME': return 'Esse mapa a gente ensaiou a semana toda. Confia.';
     case 'VICE': return `Está ensaiado: ${prep?.find((c) => c.source === 'PLAN')?.label}. Eles não sabem que a gente sabe.`;
     case 'HIDDEN': return 'Tem uma jogada guardada. Ninguém mostra antes da hora.';

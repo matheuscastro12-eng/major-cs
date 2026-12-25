@@ -2165,26 +2165,6 @@ svg.crest {
 .nextGoal p {
   margin-bottom: 0;
 }
-.athlete {
-  align-self: start;
-}
-.athlete .playerHead {
-  background: linear-gradient(115deg, var(--wash), transparent 65%);
-  gap: 24px;
-  padding: 14px 14px 0 0;
-}
-.athlete .playerHead .row {
-  border-bottom: 1px solid var(--line);
-  padding: 5px;
-  font-size: 14px;
-}
-.athlete .playerHead b {
-  color: var(--orange);
-  font: 600 14px var(--font-ui);
-}
-.athlete .portrait {
-  width: min(42%, 220px);
-}
 .routine .choices {
   grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
 }
@@ -2225,15 +2205,23 @@ svg.crest {
   color: var(--gray);
 }
 .ladder.tall li {
-  padding: 16px;
+  display: grid;
+  grid-template-columns: 38px 1fr auto;
+  align-items: baseline;
+  gap: 4px 14px;
+  padding: 14px 16px;
   counter-increment: step;
-  font: 14px var(--sans);
+  font: 14px/1.4 var(--sans);
 }
 .ladder.tall li::before {
   content: counter(step, decimal-leading-zero);
-  float: left;
-  margin-right: 18px;
-  font: 700 36px var(--display);
+  grid-row: span 2;
+  align-self: center;
+  font: 700 36px/1 var(--display);
+}
+.ladder.tall p {
+  grid-column: 2 / -1;
+  margin: 0;
 }
 .ladder.tall li.now {
   background: var(--wash);
@@ -2360,9 +2348,6 @@ svg.crest {
   }
   .lineup b {
     font-size: 19px;
-  }
-  .athlete .playerHead {
-    gap: 6px;
   }
 }
 
