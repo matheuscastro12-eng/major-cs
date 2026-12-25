@@ -39,11 +39,11 @@ export const monthEnd = (state: FmCareerState): number => Math.ceil(absWeek(stat
 /** O contrato que esperou o fim do torneio e ainda não foi renovado. */
 export const heldContract = (state: FmCareerState, playerId: string): boolean =>
   playerId in getDepth(state).heldContracts && getUserClub(state).players.some((p) => p.id === playerId && !p.loan && p.contractMonths === 1);
-/** O contrato acaba no fim desta semana: a do fechamento do mês, ou a que ele ganhou por ter vencido com a mesa fechada. */
+/** O contrato acaba no fim desta semana: a do fechamento do mês, ou a que ele ganhou por ter vencido com a mesa fechada. Quem já foi embora sai no mesmo fechamento. */
 export function endsThisWeek(state: FmCareerState, player: RealPlayer): boolean {
   const now = absWeek(state);
   const { heldContracts } = getDepth(state);
-  return !player.loan && player.contractMonths === 1 && (player.id in heldContracts ? heldContracts[player.id] <= now : now % WEEKS_PER_MONTH === 0);
+  return !player.loan && player.contractMonths <= 1 && (player.id in heldContracts ? heldContracts[player.id] <= now : now % WEEKS_PER_MONTH === 0);
 }
 
 /** O que da carta ainda não se resolveu. */
