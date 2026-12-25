@@ -19,7 +19,7 @@ afterEach(() => vi.unstubAllGlobals());
 const scene = (extra: Partial<Scene> = {}): Scene => ({
   hash: "#carreira/partida", steps: ["#hub", "#carreira/hub", "#carreira/partida"], troubles: [], sha: "b2c6ced",
   agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36",
-  gpu: "NVIDIA GeForce RTX 3060", graphics: "alto (automático)", fps: 58.4, size: "1920×945", locale: "pt-BR", ...extra,
+  gpu: "NVIDIA GeForce RTX 3060", graphics: "alto (automático)", fps: 58.4, load: {}, size: "1920×945", locale: "pt-BR", ...extra,
 });
 const live = { mapId: "de_inferno", round: 7, scoreTR: 4, scoreCT: 2, userSide: "TR" };
 
@@ -33,6 +33,12 @@ describe("relato", () => {
     expect(text).toContain("Vídeo: NVIDIA GeForce RTX 3060, gráfico alto (automático), 58 fps");
     disk.set(FM_SAVE_KEY, JSON.stringify({ liveMatch: { ...live, userSide: "CT" } }));
     expect(reportText("ODD", "", scene())).toContain("2 a 4, de CT");
+  });
+  it("diz quando a carga da última partida passou de cada ponto, na ordem em que aconteceu", () => {
+    expect(reportText("ODD", "", scene({ load: { map: 1640, teams: 712, shaders: 21_049 } }))).toContain(
+      "\nCarga: times 0,7 s, mapa 1,6 s, materiais 21,0 s\nAparelho",
+    );
+    expect(reportText("ODD", "", scene())).not.toContain("Carga");
   });
   it("sai mesmo sem save, com save estragado ou na tela de entrada", () => {
     expect(reportText("ODD", "", scene({ hash: "" }))).toContain("Não fez sentido\nTela: #\n");
