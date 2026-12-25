@@ -330,6 +330,18 @@ export const demoApi: typeof live = {
             { type: 'checkout_open', n: Number(opens) },
           ].map((e) => ({ day: ago(1), src: String(src), ...e })),
         ),
+        ab: (
+          [
+            ['landing-pricing', 'A', 604, 3, 21],
+            ['landing-pricing', 'B', 588, 14, 26],
+            ['home-rtp', 'A', 551, 0, 4],
+            ['home-rtp', 'B', 562, 6, 7],
+          ] as const
+        ).flatMap(([src, variant, views, opens, signups]) => [
+          { type: 'paywall_view', src, variant, n: views },
+          { type: 'checkout_open', src, variant, n: opens },
+          { type: 'signup_done', src, variant, n: signups },
+        ]),
       },
     };
   },

@@ -617,6 +617,13 @@
         background: var(--t-card);
       }
     }
+    /* duas versões lado a lado: um traço separa as colunas de cada uma */
+    & colgroup + colgroup {
+      border-left: 1px solid var(--t-line-subtle);
+    }
+    & colgroup ~ * :is(td, th):not(:last-child) {
+      padding-right: 16px;
+    }
     & + small {
       margin-top: 12px;
     }

@@ -1,8 +1,12 @@
-import { useCallback, useState } from 'react';
-import type { AccountsList, RevenueData } from '../../state/adminAccounts';
+import { Fragment, useCallback, useState } from 'react';
+import type {
+  AccountsList,
+  OfferEvent,
+  RevenueData,
+} from '../../state/adminAccounts';
 import { loading, money, useApi, useLoad } from './api';
 import { Unsettled } from './CrmOrders';
-import { count, methodName, num, share, sourceName, sum } from './labels';
+import { count, methodName, num, percent, share, sourceName, sum } from './labels';
 import { Bars, Chart, Stats } from './parts';
 export function Overview({
   data,
@@ -123,6 +127,82 @@ export function Overview({
     </>
   );
 }
+const TESTED = ['landing-pricing', 'home-rtp', 'acct-chip-guest', 'upsell-card'];
+const VERSIONS = [
+  ['A', 'A · cartão atual'],
+  ['B', 'B · Pix direto no cartão'],
+];
+/** O teste A/B dos cartões de oferta do site anterior. O jogo novo não tem esses cartões, mas ainda marca a versão nos eventos dele: as origens "v3-" ficam fora. */
+function OfferTest({ rows }: { rows: OfferEvent[] }) {
+  const seen = rows.filter((r) => !r.src.startsWith('v3-')),
+    of = (type: string, variant: string, src?: string) =>
+      sum(
+        seen
+          .filter(
+            (r) =>
+              r.type === type && r.variant === variant && (!src || r.src === src),
+          )
+          .map((r) => r.n),
+      );
+  if (!seen.length) return null;
+  const line = (name: string, src?: string) => (
+    <tr key={name}>
+      <th scope="row">{name}</th>
+      {VERSIONS.map(([v]) => {
+        const views = of('paywall_view', v, src),
+          opens = of('checkout_open', v, src);
+        return (
+          <Fragment key={v}>
+            <td className="num">{num(views)}</td>
+            <td className="num">{num(opens)}</td>
+            <td className="num">{views ? percent(opens / views) : '—'}</td>
+          </Fragment>
+        );
+      })}
+    </tr>
+  );
+  return (
+    <section>
+      <h2>Teste A/B dos cartões de oferta · 28 dias</h2>
+      <div className="crm-wide" tabIndex={0}>
+        <table>
+          <colgroup />
+          {VERSIONS.map(([v]) => (
+            <colgroup key={v} span={3} />
+          ))}
+          <thead>
+            <tr>
+              <td />
+              {VERSIONS.map(([v, name]) => (
+                <th key={v} scope="colgroup" colSpan={3}>
+                  {name}
+                </th>
+              ))}
+            </tr>
+            <tr>
+              <th>Origem</th>
+              {VERSIONS.map(([v]) => (
+                <Fragment key={v}>
+                  <th className="num">Viram a oferta</th>
+                  <th className="num">Abriram o pagamento</th>
+                  <th className="num">Abriram, de quem viu</th>
+                </Fragment>
+              ))}
+            </tr>
+          </thead>
+          <tbody>{TESTED.map((src) => line(sourceName(src), src))}</tbody>
+          <tfoot>{line('Todas as origens')}</tfoot>
+        </table>
+      </div>
+      <small>
+        Só o site anterior tem esses cartões. Cada visita vê uma versão, metade
+        para cada lado; a última linha soma também os lugares em que as duas são
+        iguais. Cadastros: A {num(of('signup_done', 'A'))} · B{' '}
+        {num(of('signup_done', 'B'))}.
+      </small>
+    </section>
+  );
+}
 /** Do site à compra, e de onde veio quem viu a oferta. Uma pessoa conta uma vez por dia em cada passo. */
 function Funnel({ data: { days, visitorsAvailable, funnel } }: { data: RevenueData }) {
   if (!funnel?.available || !visitorsAvailable)
@@ -192,6 +272,7 @@ function Funnel({ data: { days, visitorsAvailable, funnel } }: { data: RevenueDa
           'Ninguém viu a oferta nesses dias.'
         )}
       </section>
+      <OfferTest rows={funnel.ab ?? []} />
     </>
   );
 }
