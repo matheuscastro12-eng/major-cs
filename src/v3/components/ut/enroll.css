@@ -1,0 +1,57 @@
+/* Com quem você começa: três trios em pé, de ponta a ponta. O escolhido acende, os outros esperam. As linhas casam de um para o outro. */
+.rtm .ute { max-width: none; padding: 0; }
+.ute form { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: calc(100dvh - var(--mast)); }
+.ute-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 32px; padding: 24px var(--pad) 20px; }
+.ute h1 { margin: 0; font-size: clamp(32px, 3.4vw, 54px); line-height: 1; letter-spacing: 0; text-transform: none; text-wrap: balance; }
+.ute p { margin: 0; font: 500 16px/24px var(--font-ui); }
+.ute .crest { width: 24px; height: 24px; }
+
+.ute-cores { display: grid; grid-template: minmax(220px, 1fr) repeat(4, auto) / repeat(3, minmax(0, 1fr)); max-height: 640px; padding: 0 var(--pad) 24px; }
+.ute-core { --n: 3; position: relative; display: grid; grid-row: span 5; grid-template-rows: subgrid; }
+.ute-core > :not(ul) { padding-right: 28px; }
+.ute .uth-five { margin: 0; padding: 0; border-bottom: 5px solid transparent; list-style: none; }
+.ute-core:has(:checked) .uth-five { border-color: var(--lamp); }
+.ute .uth-five .portrait { transition: opacity var(--m-move) var(--m-out); }
+.ute-core:not(:has(:checked)) .portrait { opacity: 0.45; }
+.ute-core:not(:has(:checked)):hover .portrait { opacity: 0.8; }
+.ute .ute-club { display: flex; align-items: center; gap: 8px; padding-top: 14px; color: var(--gray); font-size: 15px; }
+.ute-core label { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin: 6px 0; font: 500 15px/20px var(--font-ui); cursor: pointer; }
+.ute-core label::after { content: ""; position: absolute; inset: 0; }
+.ute-core label b { color: var(--white); font: 800 30px/32px var(--display); }
+.ute-core:has(:focus-visible) { outline: 2px solid var(--orange); outline-offset: -2px; }
+.ute-core input { width: 22px; height: 22px; min-height: 0; margin: 0; padding: 0; accent-color: var(--orange); outline: none; }
+.ute .ute-chance { display: flex; align-items: center; gap: 12px; padding-top: 10px; color: var(--gray); font: 500 14px/18px var(--font-ui); }
+.ute-chance b { color: var(--white); font: 800 52px/48px var(--display); white-space: nowrap; }
+.ute-chance small { display: block; color: inherit; font: 600 14px/18px var(--font-ui); letter-spacing: 0; text-transform: none; }
+.ute-chance [data-tone="up"] { color: var(--positive); }
+.ute-chance [data-tone="down"] { color: var(--negative); }
+
+/* O nome já vem escrito: a barra fica à mão, e o botão nunca sai da tela. */
+.ute-go { position: sticky; bottom: 0; z-index: 2; display: grid; grid-template-columns: minmax(0, 320px) 112px 260px; align-items: end; gap: 12px; padding: 14px var(--pad) 18px; border-top: 1px solid var(--line); background: var(--panel); }
+.ute-go .action { min-height: 48px; }
+.ute-go .ut-field small { letter-spacing: 0; }
+
+/* No celular cada trio deita: a gente à esquerda, como ela joga à direita e a chance embaixo, de ponta a ponta. */
+@media (max-width: 860px) {
+  .ute-head { padding: 12px var(--gutter) 10px; }
+  .ute-head p { font-size: 15px; line-height: 21px; }
+  .ute-cores { grid-template: none; align-content: start; max-height: none; padding: 0; }
+  .ute-core { grid-row: auto; grid-template: auto auto 1fr auto / minmax(0, 11fr) minmax(0, 10fr); padding-right: var(--gutter); border-top: 1px solid var(--line); }
+  .ute-core:has(:checked) { background: var(--panel); box-shadow: inset 5px 0 var(--lamp); }
+  .ute-core > :not(ul) { grid-column: 2; padding: 0 0 0 12px; }
+  .ute .uth-five { grid-area: 1 / 1 / 4 / 2; min-height: 122px; border: 0; }
+  .ute .uth-five li { margin-inline: -3px; padding: 0 8px 6px 2px; }
+  .ute .uth-five b { font-size: 13px; }
+  .ute .ute-club { padding-top: 8px; font-size: 14px; line-height: 20px; }
+  .ute .crest { width: 18px; height: 18px; }
+  .ute-core label { flex-wrap: nowrap; margin: 2px 0; }
+  .ute-core label span { display: none; }
+  .ute-core label b { font-size: 24px; line-height: 26px; }
+  .ute-core label b:lang(ja) { font-size: 18px; }
+  .ute-core > p { font-size: 14px; line-height: 19px; }
+  .ute .ute-chance { grid-column: 1 / -1; padding: 3px 0 7px var(--gutter); line-height: 17px; }
+  .ute-chance b { font-size: 34px; line-height: 34px; }
+  .ute-chance small { line-height: 17px; }
+  .ute-go { grid-template-columns: minmax(0, 1fr) 96px; gap: 8px; padding: 8px var(--gutter) 12px; }
+  .ute-go .action { grid-column: 1 / -1; }
+}

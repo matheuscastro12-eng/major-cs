@@ -14,8 +14,8 @@ import type { ProfileMatch } from "../engine/profile";
 import UtCabin from "./ut/UtCabin";
 import ArenaPanel from "./ut/ArenaPanel";
 import CapsulePanel from "./ut/CapsulePanel";
+import Enroll from "./ut/Enroll";
 import EvolutionPanel, { Legends } from "./ut/EvolutionPanel";
-import Foil from "./ut/Foil";
 import Modes from "./ut/Modes";
 import type { Run } from "./ut/adapters";
 import { Message, RevealStage } from "./ut/UtParts";
@@ -40,18 +40,6 @@ type Props = {
   muted: boolean;
   onToggleMute: () => void;
 };
-/** Campo com o limite à vista: o que não cabe não entra, em vez de sumir depois. */
-function Field({ name, label, max }: { name: string; label: string; max: number }) {
-  const [typed, type] = useState("");
-  return (
-    <label className="ut-field">
-      <span>
-        {label} <small id={`ut-${name}-count`} aria-hidden="true" data-full={typed.length >= max || undefined}>{typed.length}/{max}</small>
-      </span>
-      <input required name={name} maxLength={max} aria-describedby={`ut-${name}-count`} value={typed} onChange={(e) => type(e.target.value.trimStart())} />
-    </label>
-  );
-}
 const NOTHING = { title: "", cards: [] as U.UtCard[] };
 /** Páginas de um modo: a escolha de como assistir fica em cima delas. */
 const MATCH_PAGES = new Set(["online", "battles", "major", "draft", "arena", "totw"]);
@@ -84,42 +72,7 @@ export default function UT({
     onDone(null);
   }, [tab, onDone]);
   const s = useAuctions(tab, saved, set);
-  if (!s)
-    return (
-      <main className="enroll" data-screen-in>
-        <div className="banner utArt">
-          <div className="samples" aria-label={t("ut.previaDoCatalogo")}>
-            {U.UT_CARD_CATALOG.filter(
-              (c) =>
-                c.rarity === "MAJOR FOIL" &&
-                ["ZywOo", "FalleN"].includes(c.nick),
-            ).map((c) => (
-              <Foil key={c.templateId} c={c} />
-            ))}
-          </div>
-          <small>{t("ut.onlinePvp")}</small>
-          <h1>{t("app.ultimateTeam")}</h1>
-          <p>{t("ut.escolhaONomeEASigla")}</p>
-          <form
-            className="flex"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const v = new FormData(e.currentTarget);
-              set(
-                U.createUtState({
-                  clubName: String(v.get("club")),
-                  clubTag: String(v.get("tag")),
-                }),
-              );
-            }}
-          >
-            <Field name="club" label={t("ut.clube")} max={U.CLUB_NAME_MAX} />
-            <Field name="tag" label={t("ut.sigla")} max={U.CLUB_TAG_MAX} />
-            <button className="action">{t("ut.criarClube")}</button>
-          </form>
-        </div>
-      </main>
-    );
+  if (!s) return <Enroll create={set} />;
   const run: Run = (r, title) => {
     const played = "record" in r && r.record ? (r as U.UtMatchResult) : null,
       cards = (r.ok && (r.cards ?? r.rewardCards)) || [];

@@ -30,10 +30,10 @@ const drafted = (s = drafting()): UtState => {
   const picks = [...Object.entries(offers).map(([role, cards]) => [role, cards[0].id]), ['COACH', coachOffers[0]], ['MAPA', mapOffers[0]]];
   return picks.reduce((state, [slot, id]) => U.pickDraftSlot(state, slot as U.DraftSlot, id).state, s);
 };
-/** Os rivais da casa: os da Arena e as Squad Battles de quatro clubes. Só os da Arena são poucos para ter todo estilo. */
+/** Os rivais da casa: os da Arena e as Squad Battles de doze clubes. Com menos, falta um jogo parelho em algum estilo. */
 const houses: UtRival[] = [
   ...U.communityOpponents().map((o) => U.houseRival(o.id)!),
-  ...[1, 2, 3, 4].flatMap((seed) => club(seed).squadBattles.map(U.battleRival)),
+  ...Array.from({ length: 12 }, (_, i) => club(i + 1)).flatMap((s) => s.squadBattles.map(U.battleRival)),
 ];
 /** O rival da casa daquele estilo mais parelho com o clube: longe disso, a mesma vantagem rende menos chance. */
 const evenRival = (s: UtState, style: TeamStyle): UtRival => {

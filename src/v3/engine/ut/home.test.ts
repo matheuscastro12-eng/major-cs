@@ -25,6 +25,8 @@ const find = (s: UtState, role: UtCard['role'], min: number, max: number) =>
 const played = (s: UtState): UtState => ({
   ...s, history: [{ id: 'm1', mode: 'RIVALS', result: 'D', opponentName: 'Sem Kit', scoreUser: 9, scoreOpponent: 13, mapId: 'de_mirage', eloDelta: -8, points: -6, coins: 500, forfeit: false }],
 });
+/** Clube que já jogou, sem moeda para pôr ninguém numa trilha. */
+const veteran = (seed = 5): UtState => ({ ...played(club(seed)), utCoins: 0 });
 const rivalsWeek = (s: UtState, wins: number, now: number, claimed: number[] = []): UtState => ({ ...s, rivalsWeek: { ...U.getRivalsWeek(s, now), wins, claimed } });
 const campaign = (s: UtState, wins: number, losses: number): UtState => {
   const at = U.enterWeekend(s, FRIDAY);
@@ -39,6 +41,11 @@ describe('o que fazer agora', () => {
       const steps = H.utSteps(U.createUtState({ clubName: 'Brasa', clubTag: 'BRS', seed }), WEDNESDAY);
       expect(kinds(steps), `clube ${seed}`).toEqual(['PACK', 'RIVALS']);
     }
+  });
+
+  it('o primeiro jogo é o que a entrada marcou, mesmo com o Weekend Major aberto; do segundo em diante, vale a pressa', () => {
+    expect(kinds(H.utSteps(club(), FRIDAY))).toEqual(['RIVALS', 'WEEKEND']);
+    expect(kinds(H.utSteps(veteran(), FRIDAY))).toEqual(['WEEKEND', 'RIVALS']);
   });
 
   it('prêmio, pack e escalação vêm antes de jogar, e o que tem hora para acabar vem antes do que espera', () => {
@@ -67,15 +74,15 @@ describe('o que fazer agora', () => {
 
   it('a uma vitória da meta, a meta toma o lugar do Rivals comum', () => {
     for (const [wins, claimed, milestone] of [[2, [], 3], [6, [3], 7], [11, [3, 7], 12]] as const) {
-      const steps = H.utSteps(rivalsWeek(club(), wins, WEDNESDAY, [...claimed]), WEDNESDAY);
+      const steps = H.utSteps(rivalsWeek(veteran(), wins, WEDNESDAY, [...claimed]), WEDNESDAY);
       expect(steps).toMatchObject([{ kind: 'GOAL', milestone }]);
     }
     // Com as três pagas, os elencos do dia pagam mais do que o Rivals.
-    expect(kinds(H.utSteps(rivalsWeek(club(), 12, WEDNESDAY, [3, 7, 12]), WEDNESDAY))).toEqual(['BATTLES']);
+    expect(kinds(H.utSteps(rivalsWeek(veteran(), 12, WEDNESDAY, [3, 7, 12]), WEDNESDAY))).toEqual(['BATTLES']);
   });
 
   it('o Weekend Major só aparece com a janela aberta e partida por jogar', () => {
-    const s = club();
+    const s = veteran();
     expect(H.utSteps(s, FRIDAY)[0]).toMatchObject({ kind: 'WEEKEND', left: U.WEEKEND_MAJOR_MATCHES, wins: 0, started: false });
     expect(H.utSteps(campaign(s, 4, 2), FRIDAY)[0]).toMatchObject({ kind: 'WEEKEND', left: U.WEEKEND_MAJOR_MATCHES - 6, wins: 4, started: true });
     expect(kinds(H.utSteps(s, WEDNESDAY))).not.toContain('WEEKEND');
@@ -321,7 +328,7 @@ describe('DME que paga em quem joga', () => {
   });
 
   it('vem depois da escalação e antes de jogar, e quem já passou por ela a encontra como a próxima', () => {
-    const { s, star } = offers[0], ready = { ...s, unopenedPacks: { BRONZE: 1 } };
+    const [{ star }] = offers, s = played(offers[0].s), ready = { ...s, unopenedPacks: { BRONZE: 1 } };
     expect(kinds(H.utSteps(ready, FRIDAY, { star })).slice(0, 3)).toEqual(['PACK', 'STAR', 'WEEKEND']);
     expect(kinds(H.utSteps(s, FRIDAY, { star, starSeen: true })).slice(0, 2)).toEqual(['WEEKEND', 'STAR']);
     // Com gente melhor no banco, escalar vem antes de gastar carta.

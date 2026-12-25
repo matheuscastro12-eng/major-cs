@@ -29,8 +29,8 @@ type Club = { s: U.UtState; run: Run; now: number };
 // ─── Objetos do palco ────────────────────────────────────────────────────────
 
 type Face = Pick<U.UtCard, "nick" | "realClubId" | "overall" | "role">;
-/** Um quinteto em pé, lado a lado. Quem falta fica em silhueta, com o nome da vaga; `swaps` marca quem acaba de entrar. */
-function Lineup({ label, five, color, swaps }: { label: string; five: (Face | PlayerRole)[]; color?: string; swaps?: H.BenchPick["swaps"] }) {
+/** Gente em pé, lado a lado. Quem falta fica em silhueta, com o nome da vaga; `swaps` marca quem acaba de entrar. */
+export function Lineup({ label, five, color, swaps }: { label: string; five: (Face | PlayerRole)[]; color?: string; swaps?: H.BenchPick["swaps"] }) {
   const { t } = useI18n();
   return (
     <ul className="uth-five" aria-label={label} style={color ? ({ "--club": color } as CSSProperties) : undefined}>

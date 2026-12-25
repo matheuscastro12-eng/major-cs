@@ -54,6 +54,25 @@ describe("recibo do Ultimate", () => {
     }
   });
 
+  it.each(LOCALES.map((l) => l.code))("em %s, conta o lance que mais pesou, com a foto de quem fez", async (lang) => {
+    const previous = getLocale();
+    await setLocale(lang);
+    const before = OPEN.rivals,
+      result = U.finishUtMatch(before, ended(before.liveMatch!, true), NOW),
+      [star] = U.getActiveSquad(before);
+    for (const kind of ["ACE", "CLUTCH", "MULTI", "OPEN"] as const) {
+      const moment: U.UtMoment = { cardId: star.id, nick: star.nick, round: 17, kind, n: 3, score: [9, 8] },
+        page = renderToStaticMarkup(<UtReceipt before={before} result={{ ...result, moment }} close={() => {}} />),
+        said = page.split('class="ut-did"')[1].split("</p>")[0];
+      for (const part of [star.nick, "17", "9–8", "8–9"]) expect(said, kind).toContain(part);
+      expect(said).not.toMatch(/\{\w+\}|undefined|\but\./);
+      expect(page, kind).toContain(`aria-label="${star.nick}"`);
+    }
+    await setLocale(previous);
+    // Partida sem lance para contar ainda diz o placar e o que entrou no clube.
+    expect(renderToStaticMarkup(<UtReceipt before={before} result={{ ...result, moment: null }} close={() => {}} />)).not.toContain("ut-did");
+  });
+
   it("partida recusada volta com o motivo, sem recibo", async () => {
     const previous = getLocale();
     await setLocale("pt-BR");

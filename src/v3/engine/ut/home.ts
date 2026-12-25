@@ -333,6 +333,9 @@ export function utSteps(state: UtState, now = Date.now(), { dme, star, starSeen 
   // Gastar carta só depois que quem já é do clube entrou em campo: os pontos da lenda contam contra o quinteto de hoje.
   const next: UtStep[] = star && !bench ? [{ kind: 'STAR', star }] : [];
   if (!starSeen) steps.push(...next);
+  // A entrada do modo marcou o primeiro jogo no Rivals, com a chance dele: nem o Weekend Major passa na frente.
+  const first = !state.history.length;
+  if (first) steps.push({ kind: 'RIVALS' });
   const slot = swissWindow(now);
   const weekend = slot.open ? enterWeekend(state, now) : state;
   if (slot.open && weekendMajorFixture(weekend, now)) {
@@ -341,7 +344,7 @@ export function utSteps(state: UtState, now = Date.now(), { dme, star, starSeen 
   }
   // Evoluir só pede partida: sem nenhuma carta na trilha, cada jogo é progresso perdido. Com uma já subindo, jogar vem
   // antes. E quem nunca jogou não tem por que pensar nisso.
-  const evo = state.history.length ? bestEvo(state) : null;
+  const evo = first ? null : bestEvo(state);
   const climbing = state.clubCards.some((c) => c.evo && !c.evo.completed);
   if (evo && !climbing) steps.push({ kind: 'EVO', evo });
   const week = getRivalsWeek(state, now);
@@ -350,7 +353,7 @@ export function utSteps(state: UtState, now = Date.now(), { dme, star, starSeen 
   if (goal) steps.push({ kind: 'GOAL', milestone: goal.milestone, reward: goal.current });
   if (state.draft?.status === 'MONTANDO' || state.draft?.status === 'JOGANDO') steps.push({ kind: 'DRAFT' });
   if (dme) steps.push({ kind: 'DME', dme });
-  if (!goal) steps.push({ kind: weekly.some((m) => m.status === 'BLOQUEADO') ? 'RIVALS' : 'BATTLES' });
+  if (!goal && !first) steps.push({ kind: weekly.some((m) => m.status === 'BLOQUEADO') ? 'RIVALS' : 'BATTLES' });
   if (evo && climbing) steps.push({ kind: 'EVO', evo });
   if (starSeen) steps.splice(1, 0, ...next);
   return steps;

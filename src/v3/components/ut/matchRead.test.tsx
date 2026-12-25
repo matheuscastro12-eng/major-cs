@@ -102,8 +102,10 @@ describe("leitura antes da partida", () => {
     await setLocale("pt-BR");
     const html = page(null, "elenco");
     expect(html).toContain(`maxLength="${U.CLUB_NAME_MAX}"`);
-    expect(text(html)).toContain(`0/${U.CLUB_NAME_MAX}`);
-    expect(text(html)).toContain(`0/${U.CLUB_TAG_MAX}`);
+    // O nome já vem preenchido: a conta é a do que está escrito.
+    const [name, tag] = [...html.matchAll(/<input[^>]*value="([^"]+)"/g)].map(([, value]) => value);
+    expect(text(html)).toContain(`${name.length}/${U.CLUB_NAME_MAX}`);
+    expect(text(html)).toContain(`${tag.length}/${U.CLUB_TAG_MAX}`);
   });
 
   it("quem volta da partida cai no modo em que ela estava", () => {

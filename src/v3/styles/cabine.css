@@ -1627,9 +1627,6 @@ th {
 .soloArt {
   --art: url(/art/mode-solo.webp);
 }
-.utArt {
-  --art: url(/art/mode-ut.webp);
-}
 @keyframes enter {
   from {
     opacity: 0;
@@ -3351,49 +3348,10 @@ html:has(.gotv) {
   }
 }
 
-/* Catálogo e ficha de acesso */
-.enroll .utArt {
-  background-image:
-    linear-gradient(100deg, #070b10 12%, #0b1018ad 74%),
-    url(/art/hero-arena.webp);
-  overflow: hidden;
-}
-.enroll .utArt input {
-  width: min(18vw, 200px);
-}
-.enroll .utArt input::placeholder {
-  color: var(--white);
-}
-.enroll .utArt form,
-.enroll .utArt p {
-  max-width: 54%;
-}
-.enroll .utArt input[name="tag"] {
-  width: 112px;
-}
+/* Ficha de acesso */
 input::placeholder {
   color: var(--gray);
   opacity: 1;
-}
-.samples {
-  position: absolute;
-  top: 50%;
-  translate: 0 -50%;
-  right: 7%;
-  display: flex;
-  width: 36%;
-  justify-content: center;
-}
-.samples .foil {
-  flex: 0 0 50%;
-}
-.samples .foil:first-child {
-  rotate: -7deg;
-  margin-right: -1%;
-}
-.samples .foil:last-child {
-  rotate: 6deg;
-  translate: 0 6px;
 }
 .weeklyLink {
   display: flex;
@@ -3463,34 +3421,7 @@ input::placeholder {
   margin: 6px 0;
   color: var(--white);
 }
-@media (max-width: 960px) {
-  .enroll .utArt p,
-  .enroll .utArt form {
-    max-width: 52%;
-  }
-  .enroll .utArt {
-    padding-block: 46px;
-  }
-}
 @media (max-width: 700px) {
-  .enroll .utArt p,
-  .enroll .utArt form {
-    max-width: none;
-  }
-  .enroll .utArt input,
-  .enroll .utArt input[name="tag"] {
-    width: 100%;
-  }
-  .enroll .utArt {
-    padding: 24px 18px;
-  }
-  .samples {
-    position: relative;
-    inset: auto;
-    width: min(82%, 280px);
-    translate: 0;
-    margin: 12px auto 36px;
-  }
   .weeklyLink {
     flex-wrap: wrap;
     padding-top: 12px;

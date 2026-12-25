@@ -13,7 +13,7 @@ import type { SaveStorage } from '../storage.ts';
 import { buildAttackResult, communityOpponents, faceitLevel, performancesOf, playerLines } from './arena.ts';
 import type { ArenaAttackResult, ArenaCredentials, ArenaDefense, ArenaProfile, ArenaSetup, SwissPlayResult } from './arena.ts';
 import { BOT_CLUBS, buildBotSquad } from './bots.ts';
-import { averageOverall, cardFromId, computeUtChemistry, createUtCard, getUtTemplate, squadProblem, UT_CARD_CATALOG } from './cards.ts';
+import { averageOverall, cardFromId, computeUtChemistry, createUtCard, getUtTemplate, squadProblem } from './cards.ts';
 import { dropBrokenFields } from './hydrate.ts';
 import { addPairGames, bondProgress, computeCsChemistry, computeLineupChemistry, findCoach, nextSynergy, UT_COACHES } from './chemistry.ts';
 import type { ChemistryContext, CsChemistry, LineupChemistry } from './chemistry.ts';
@@ -45,6 +45,8 @@ import type { UtFixture, UtMatchResult, UtRival } from './matchFlow.ts';
 import { toMatchLine } from './performance.ts';
 import { evenPoints } from './coaching.ts';
 import { finishRivalsMatch } from './rivalsMatch.ts';
+import { starterCards, starterCores } from './starters.ts';
+import type { StarterCore } from './starters.ts';
 import { addCards } from './store.ts';
 import { createSwissRun, recordSwissRound, SWISS_FRAME, SWISS_PRIZE_COINS, swissRecord, swissTrophyLabel } from './swiss.ts';
 import type { SwissRound, SwissRun } from './swiss.ts';
@@ -78,7 +80,7 @@ export {
 } from './chemistry.ts';
 export type * from './chemistry.ts';
 export { EVOLUTION_STAGES, evolutionChallenges, evolutionLevel, MAX_EVOLUTION_LEVEL, startEvolution, syncEvolutions } from './evolution.ts';
-export { evolvedTemplateId, isEvolvable } from './cards.ts';
+export { cardFromId, evolvedTemplateId, isEvolvable } from './cards.ts';
 export type * from './evolution.ts';
 export { SWISS_FRAME, SWISS_PRIZE_COINS, SWISS_TARGET, swissRecord, swissWindow } from './swiss.ts';
 export type * from './swiss.ts';
@@ -97,6 +99,8 @@ export type * from './matchFlow.ts';
 export { chemistryContext } from './club.ts';
 export { coachesOf, coachValue, evenPoints, readSquad } from './coaching.ts';
 export type { CoachValue } from './coaching.ts';
+export { starterCores } from './starters.ts';
+export type { StarterCore } from './starters.ts';
 export { describeReward, rewardPool, rewardStoreValue } from './rewards.ts';
 export type * from './rewards.ts';
 export {
@@ -217,25 +221,22 @@ export interface CreateUtInput {
   clubName: string;
   clubTag: string;
   seed?: number;
+  /** Com quem o clube começa. Sem escolha, o primeiro trio da semente. */
+  core?: StarterCore;
 }
 
 const emptySquad = (): UtSquad => ({ IGL: null, AWP: null, ENTRY: null, LURKER: null, ANCHOR: null });
 
-/** Clube novo: 85 mil moedas, ELO 1000 e dez cartas BASE modestas, duas por função. */
-export function createUtState({ clubName, clubTag, seed = randomSeed() }: CreateUtInput): UtState {
+/** Clube novo: 85 mil moedas, ELO 1000 e dez cartas BASE modestas, duas por função. O trio escolhido já entra em campo, com o técnico dele. */
+export function createUtState({ clubName, clubTag, seed = randomSeed(), core = starterCores(seed)[0] }: CreateUtInput): UtState {
   const rng = makeRng(seed);
-  const starters = PLAYER_ROLES.flatMap((role) => {
-    const modest = UT_CARD_CATALOG.filter((t) => t.rarity === 'BASE' && t.role === role && t.overall >= 70 && t.overall <= 75);
-    const home = shuffle(rng, modest.filter((t) => t.nationality === 'BR'));
-    return [home[0], shuffle(rng, modest.filter((t) => t !== home[0]))[0]];
-  });
   const base: UtState = {
     version: 1, ratingsRev: RATINGS_REV, seed, clubName: clubName.trim().slice(0, CLUB_NAME_MAX) || 'Meu Clube', clubTag: clubTag.trim().toUpperCase().slice(0, CLUB_TAG_MAX) || 'UT',
     utCoins: STARTING_COINS, rivalsPoints: 0, division: 'DIV_10', elo: START_ELO, record: { wins: 0, losses: 0 },
     activeSquad: emptySquad(), clubCards: [], unopenedPacks: { BRONZE: 1 }, completedSbcs: {}, market: createMarket(seed ^ 0x5f3759df),
-    squadBattles: [], battleRotation: 0, liveMatch: null, history: [], nextSerial: 1000,
+    squadBattles: [], battleRotation: 0, liveMatch: null, history: [], nextSerial: 1000, coachId: core.coach.id,
   };
-  const { state } = addCards(base, starters, rng, true);
+  const { state } = addCards(base, starterCards(core, rng), rng, true);
   return refreshSquadBattles(autoBuildSquad(state).state);
 }
 
