@@ -141,8 +141,10 @@ export interface Bot extends Body {
   land: number;
   /** Lado do corredor que prefere, -1 a 1. */
   bias: number;
-  /** Há quanto tempo não sai do lugar querendo andar. */
+  /** Há quanto tempo quer andar e não sai do palmo em que está, e onde é esse palmo. */
   stuck: number;
+  stuckX: number;
+  stuckZ: number;
 
   nades: UtilityId[];
   /** A partir de quando ele quer gastar cada uma de `nades`, na mesma ordem. */
@@ -268,7 +270,7 @@ export function createSim(world: EngineWorld, seed: number, specs: BotSpec[], lo
       mode: 'hold', until: 0, dodge: 0, dodgeUntil: 0, crouch: false,
       lookX: x + Math.sin(yaw) * 10, lookY: y + 1.6, lookZ: z + Math.cos(yaw) * 10, lookUntil: 0,
       task: 'hold', post: '', road: '', via: [], mark: p.cell, goal: p.cell, watch: [], wait: false, arrived: true, shy: 0, sneak: false, gaitUntil: 0, sway: 1, swayUntil: 0, beats: 0, moveAt: 0, peek: null, peekAt: 0, blindfire: 0, bounce: false, rush: false, bold: true, brave: 0, stick: false,
-      stepX: x, stepZ: z, stepAt: 0, edge: -1, land: -1, bias: 0, stuck: 0, nades: [...(p.nades ?? [])], ripe: (p.nades ?? []).map((_, k) => p.ripe?.[k] ?? 0), toss: null, c4: false, refuge: -1,
+      stepX: x, stepZ: z, stepAt: 0, edge: -1, land: -1, bias: 0, stuck: 0, stuckX: x, stuckZ: z, nades: [...(p.nades ?? [])], ripe: (p.nades ?? []).map((_, k) => p.ripe?.[k] ?? 0), toss: null, c4: false, refuge: -1,
     };
   });
   for (const b of s.bots) b.bias = roll(s) * 2 - 1;
