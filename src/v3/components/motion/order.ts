@@ -8,7 +8,8 @@ const PORTAL = ["noticias", "partidas", "ranking", "jogadores", "eventos", "tran
 /** Telas vizinhas, na ordem em que cada menu mostra: é o que diz para que lado a troca anda. */
 export const ORDER: Order = {
   // Dentro de uma página do Manager o endereço só aponta um item: a carta, o mapa, o jogador. A ficha e o leitor têm o próprio movimento.
-  ...Object.fromEntries(PAGES.map((page) => [`carreira/${page}`, []])),
+  // No Mercado o item é a mesa de negociação, que toma a tela: entra pelo alto, e a volta acha a lista onde estava.
+  ...Object.fromEntries(PAGES.filter((page) => page !== "mercado").map((page) => [`carreira/${page}`, []])),
   carreira: PAGES,
   "carreira/hltv": PORTAL,
   // Na escolha do clube, marcar outro troca a ficha no lugar.
