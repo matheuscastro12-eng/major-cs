@@ -9,6 +9,7 @@ const order: Order = {
   "carreira/inbox": [],
   solo: ["hub", "radar", "jornada"],
   ut: ["elenco", "evolucoes", "packs"],
+  hltv: ["noticias", "partidas"],
 };
 const move = (a: string, b: string) => moveOf(order, a, b);
 
@@ -52,6 +53,9 @@ describe("troca de tela", () => {
     expect(move("#carreira/pre-jogo/x", "#carreira/partida")).toBe("scene");
     expect(move("#hub", "#solo/partida")).toBe("scene");
     expect(move("#carreira/partida", "#carreira/hub")).toBe("scene");
+    // No HLTV solto, a página de um jogo é uma página.
+    expect(move("#hltv/partidas", "#hltv/partida/m1")).toBe("in");
+    expect(move("#hltv/partida/m1", "#hltv/partidas")).toBe("out");
   });
 
   it("volta faz o movimento ao contrário, para qualquer par de abas", () => {

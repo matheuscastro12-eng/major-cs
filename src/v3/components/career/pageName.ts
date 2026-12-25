@@ -3,7 +3,7 @@ import type { TranslationKey } from "../../i18n";
 import { t, td, tk } from "../../i18n";
 import * as F from "../../engine/career/fmCareer";
 import { getFmDesk } from "../../engine/career/pressDesk";
-import { portalName } from "../portal/portalName";
+import { portalName, portalNameAt } from "../portal/portalName";
 import { fmHref, parseFmHash, RIVAL } from "./fmRoutes";
 import type { PageId } from "./fmRoutes";
 import { mailSubject, tagOf } from "./fmText";
@@ -25,6 +25,9 @@ export const PAGE_NAME: Record<PageId, TranslationKey> = {
 };
 
 export function pageName(s: F.FmCareerState, hash: string): string {
+  const portal = { hltv: s.hltv, clubs: s.clubs, desk: () => getFmDesk(s), player: (id: string) => F.findPlayer(s, id) };
+  // O HLTV aberto da Central conta esta mesma carreira.
+  if (hash.startsWith("#hltv")) return portalNameAt(portal, hash);
   const { page, view, sub, item } = parseFmHash(hash);
   if (view === "torneio") return td(F.getCompetitionView(s, sub)?.name ?? t("hltv.torneios"));
   if (view === "resultado") {
@@ -41,7 +44,7 @@ export function pageName(s: F.FmCareerState, hash: string): string {
     if (mail) return mailSubject(s, mail);
   }
   if (page === "sala" && sub === RIVAL) return F.getNextFmOpponent(s)?.name ?? t(PAGE_NAME.sala);
-  if (page === "hltv") return portalName({ hltv: s.hltv, clubs: s.clubs, desk: () => getFmDesk(s), player: (id) => F.findPlayer(s, id) }, sub, item);
+  if (page === "hltv") return portalName(portal, sub, item);
   return t(PAGE_NAME[page]);
 }
 
