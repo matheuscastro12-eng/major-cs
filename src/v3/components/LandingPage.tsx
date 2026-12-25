@@ -1,0 +1,182 @@
+import { useI18n, td, tk } from "../i18n";
+import { useState } from "react";
+import { REAL_CLUBS, getClubById } from "../data/realTeams";
+import { LEGAL_PATHS } from "../../legal";
+import { Icon } from "./CsIcons";
+import Portrait, { Logo } from "./PlayerJerseyPortrait";
+import "../../legal/legal.css";
+
+const modes = [
+  [
+    "carreira",
+    "manager",
+    tk("app.manager"),
+    tk("landing.comandeUmClubeDoCircuitoMundial"),
+    "Tática",
+    tk("landing.carreiraDeTecnico"),
+  ],
+  [
+    "solo",
+    "solo",
+    tk("app.jogadorSolo"),
+    tk("landing.daAcademiaBrasileiraAoTier1"),
+    "AWP",
+    tk("landing.carreiraDeAtleta"),
+  ],
+  [
+    "ut",
+    "ut",
+    tk("app.ultimateTeam"),
+    tk("landing.colecioneCartasEDisputeAArena"),
+    "Cartas",
+    tk("landing.online"),
+  ],
+];
+export function Modes({ saves }: { saves?: boolean[] }) {
+  const { t } = useI18n();
+  return (
+    <div className="modes">
+      {modes.map(([url, art, name, desc, icon, type], i) => (
+        <article key={url} className={art + "Mode"}>
+          <img src={"/art/mode-" + art + ".webp"} alt="" />
+          <a href={"#" + url}>
+            <span className="modeIndex">
+              <Icon name={icon} size={22} /> 0{i + 1}
+            </span>
+            <small>{td(type)}</small>
+            <h3>{td(name)}</h3>
+            <span>{td(desc)}</span>
+            <b>
+              {saves ? (saves[i] ? t("career.continuarSave") : t("landing.novoSave")) : t("landing.jogar")}{" "}
+              <Icon name="Avançar" />
+            </b>
+          </a>
+          {!i && (
+            <a className="journey" href="#carreira/brasil">{t("career.jornadaBrasilMajor")}</a>
+          )}
+        </article>
+      ))}
+    </div>
+  );
+}
+
+// Recortes de capa independentes dos elencos salvos.
+const covers = [
+  ["furia", "KSCERATO", "yuurih", "FalleN"],
+  ["vitality", "apEX", "ropz", "ZywOo"],
+  ["spirit", "zont1x", "sh1ro", "donk"],
+  ["falcons", "NiKo", "karrigan", "m0NESY"],
+];
+function Spotlight() {
+  const { t } = useI18n();
+  const [index, select] = useState(0);
+  const [id, ...players] = covers[index];
+  const club = getClubById(id)!;
+  return (
+    <div className="spotlight" aria-label={t("landing.clubesEmDestaque")}>
+      <div className="cast" key={id}>
+        {players.map((nick) => (
+          <Portrait key={nick} nick={nick} displayClubId={id} size="lg" />
+        ))}
+      </div>
+      <div className="lowerThird">
+        <Logo id={id} />
+        <div aria-live="polite">
+          <small>{t("landing.emDestaque")}</small>
+          <strong>
+            {club.name} <span>{t("landing.vrs", { vrsRank: club.vrsRank })}</span>
+          </strong>
+        </div>
+        <button
+          aria-label={t("landing.clubeAnterior")}
+          onClick={() => select((index + covers.length - 1) % covers.length)}
+        >
+          <Icon name="Voltar" />
+        </button>
+        <button
+          aria-label={t("landing.proximoClube")}
+          onClick={() => select((index + 1) % covers.length)}
+        >
+          <Icon name="Avançar" />
+        </button>
+      </div>
+    </div>
+  );
+}
+export default function LandingPage() {
+  const { t } = useI18n();
+  return (
+    <>
+      <div className="hero">
+        <div className="heroCopy">
+          <small>{t("landing.counterStrike2")}{" "}<span>/</span>{" "}{t("landing.temporada2026")}</small>
+          <h1>
+            Road to
+            <br />
+            <em>Major</em>
+          </h1>
+          <p>{t("landing.doPrimeiroVetoAoUltimoClutch")}<br />{t("landing.escrevaSeuNomeNaHistoriaDo")}</p>
+          <a className="action" href="#hub">{t("landing.jogar")}{" "}<Icon name="Avançar" size={20} />
+          </a>
+        </div>
+        <Spotlight />
+      </div>
+      <a className="ticker" href="#hltv/ranking">
+        <strong>{t("landing.circuito")}{" "}<em>2026</em>
+        </strong>
+        <span>
+          {REAL_CLUBS.slice(0, 12).map((c) => (
+            <Logo key={c.id} id={c.id} />
+          ))}
+        </span>
+        <b>{t("landing.clubes", { count: REAL_CLUBS.length })}{" "}<Icon name="Avançar" />
+        </b>
+      </a>
+      <main data-screen-in>
+        <h2 className="division">{t("landing.escolhaSeuModo")}{" "}<small>{t("landing.03SavesIndependentes")}</small>
+        </h2>
+        <Modes />
+        <h2 className="division">{t("landing.foraDoServidor")}{" "}<small>{t("landing.acessoLivre")}</small>
+        </h2>
+        <div className="grid shortcuts">
+          {[
+            [
+              "#hltv/noticias",
+              t("app.hltvVivo"),
+              t("landing.manchetesRankingMundialELideresEm"),
+              "Rede",
+            ],
+            [
+              "#hltv/hall",
+              t("app.hallDaFama"),
+              t("landing.seusMaioresLancesEmReplay3d"),
+              "MAJOR",
+            ],
+            [
+              "#perfil",
+              t("career.perfil"),
+              t("landing.credencialClubeFavoritoTemaETrofeus"),
+              "Equipe",
+            ],
+          ].map(([href, name, text, icon]) => (
+            <a key={href} href={href}>
+              <strong>
+                <Icon name={icon} size={22} />
+                {name}
+              </strong>
+              {td(text)}
+            </a>
+          ))}
+        </div>
+        <div className="capFoot">
+          <p className="credits">{t("landing.creditos")}</p>
+          <nav aria-label={t("landing.informacoesLegais")}>
+            <a href={LEGAL_PATHS.terms} hrefLang="pt-BR">{t("landing.termos")}</a>
+            <a href={LEGAL_PATHS.privacy} hrefLang="pt-BR">{t("landing.privacidade")}</a>
+            <a href={LEGAL_PATHS.refund} hrefLang="pt-BR">{t("landing.reembolso")}</a>
+          </nav>
+        </div>
+      </main>
+    </>
+  );
+}

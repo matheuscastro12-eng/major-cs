@@ -5,18 +5,16 @@ import { teamSeasonToTTeam } from './ratings';
 import type { Rng } from './rng';
 import { shuffle } from './rng';
 import { autoVeto } from './veto';
-import { ct } from '../state/career-i18n';
-import { bestOfForRecord, getTeam, pairingBestOf, phaseLabel } from './swissView';
 
-// funções de leitura em swissView.ts (fora da carga inicial do motor); quem já
-// importava daqui continua importando
-export { getTeam, placementCode, pairingBestOf, userMapRecord, phaseLabel, phaseLabelDisplay, userPairing, userTeam, standings, type PlacementCode } from './swissView';
+export function getTeam(t: Tournament, id: string): TTeam {
+  return t.teams.find((x) => x.id === id)!;
+}
 
 export function createTournament(
   dataset: TeamSeason[],
   user: TTeam,
   rng: Rng,
-  name = `🏆 ${ct('Major Mundial')}`,
+  name = 'MAJOR DOS SONHOS',
   oppBoost = 0,
 ): Tournament {
   const pool = shuffle(rng, dataset).slice(0, 15).map((ts) => {
@@ -54,48 +52,27 @@ export function createTournamentFromTeams(teams: TTeam[], rng: Rng, name = 'MAJO
   return t;
 }
 
-// ----- MAJOR EM STAGES (formato real 2025+): 3 Swiss encadeados + playoffs -----
-// Stage = um Swiss de 16 que PARA quando os 8 classificados são definidos
-// (phase 'done'), sem ir pros playoffs. O stage seguinte recebe esses 8 + 8 seeds.
-export function createSwissStage(teams: TTeam[], rng: Rng, name: string): Tournament {
-  const t = createTournamentFromTeams(teams, rng, name);
-  t.stageOnly = true;
-  return t;
-}
-// os 8 classificados de um stage (seed por menos derrotas / saldo / força)
-export function stageAdvancers(t: Tournament): TTeam[] {
-  const adv = seedAdvanced(t);
-  if (adv.length >= 8) return adv.slice(0, 8);
-  // DEFENSIVO: se por algum motivo menos de 8 fecharam 3 vitórias (ex.: um time
-  // ficou sem par num grupo ímpar e congelou 'alive'), completa com os melhores
-  // restantes por record. Sem isso, createPlayoffStage pega seeds[7] = undefined
-  // e a tela do Major TRAVA (clicar não avança).
-  const taken = new Set(adv.map((x) => x.id));
-  const rest = t.teams
-    .filter((x) => !taken.has(x.id))
-    .sort((a, b) => a.losses - b.losses || b.roundDiff - a.roundDiff || b.strength - a.strength);
-  return [...adv, ...rest].slice(0, 8);
-}
-// Champions Stage: mata-mata MD3 (final MD5) direto a partir de 8 seeds.
-export function createPlayoffStage(seeds8: TTeam[], name: string): Tournament {
-  const seeds = seeds8.map((t) => ({ ...t, status: 'alive' as const }));
-  // blindagem: se vierem menos de 8 seeds, repete os existentes pra fechar 8 e
-  // nunca gerar uma pairing com id undefined (que travaria a tela do Major).
-  const at = (i: number) => seeds[i] ?? seeds[i % seeds.length] ?? seeds[0];
-  const t: Tournament = {
-    name,
-    teams: seeds,
-    phase: 'quarters',
-    swissRound: 5,
-    pairings: [
-      { a: at(0).id, b: at(7).id, label: 'QF1', bestOf: 3 },
-      { a: at(3).id, b: at(4).id, label: 'QF2', bestOf: 3 },
-      { a: at(1).id, b: at(6).id, label: 'QF3', bestOf: 3 },
-      { a: at(2).id, b: at(5).id, label: 'QF4', bestOf: 3 },
-    ],
-    history: [],
-  };
-  return t;
+// Até onde um time chegou no Major, como código estável (identificador de
+// lógica: premiação, ranking, estilo). O texto exibido vem do i18n
+// ('placement.<code>'), nunca deste código.
+export type PlacementCode = 'champion' | 'runnerup' | 'semi' | 'quarters' | 'playoffs' | 'swiss';
+
+export function placementCode(t: Tournament, teamId: string): PlacementCode {
+  if (t.championId === teamId) return 'champion';
+  const team = t.teams.find((x) => x.id === teamId);
+  // procura a fase onde o time perdeu nos playoffs
+  for (const h of t.history) {
+    const p = h.pairing;
+    if (p.a !== teamId && p.b !== teamId) continue;
+    if (!p.result) continue;
+    const lost = (p.result.winner === 0 ? p.b : p.a) === teamId;
+    if (!lost) continue;
+    if (h.phase.includes('GRANDE FINAL')) return 'runnerup';
+    if (h.phase.includes('Semi')) return 'semi';
+    if (h.phase.includes('Quartas')) return 'quarters';
+  }
+  if (team?.status === 'advanced') return 'playoffs';
+  return 'swiss';
 }
 
 function pastOpponents(t: Tournament, id: string): Set<string> {
@@ -105,6 +82,21 @@ function pastOpponents(t: Tournament, id: string): Set<string> {
     if (h.pairing.b === id) s.add(h.pairing.a);
   }
   return s;
+}
+
+// Formato real do Major: partidas de classificação (vitória vira 3-0/3-1/3-2)
+// ou eliminação (derrota vira 0-3/1-3/2-3) são MD3; as aberturas são MD1.
+function bestOfForRecord(wins: number, losses: number): 1 | 3 {
+  return wins === 2 || losses === 2 ? 3 : 1;
+}
+
+export function pairingBestOf(t: Tournament, p: Pairing): 1 | 3 | 5 {
+  if (p.bestOf) return p.bestOf;
+  if (t.phase === 'final' || p.label === 'FINAL') return 5; // grande final MD5
+  if (t.phase !== 'swiss') return 3; // demais playoffs MD3
+  const m = /^(\d)-(\d)$/.exec(p.label);
+  if (m) return bestOfForRecord(Number(m[1]), Number(m[2]));
+  return 3;
 }
 
 function makeSwissPairings(t: Tournament, rng: Rng): Pairing[] {
@@ -117,7 +109,6 @@ function makeSwissPairings(t: Tournament, rng: Rng): Pairing[] {
     groups.get(key)!.push(team);
   }
   const pairings: Pairing[] = [];
-  const leftovers: TTeam[] = []; // sobras ímpares de cada record, pareadas no fim
   const sortedKeys = [...groups.keys()].sort((a, b) => Number(b.split('-')[0]) - Number(a.split('-')[0]));
   for (const key of sortedKeys) {
     const g = groups.get(key)!;
@@ -128,7 +119,7 @@ function makeSwissPairings(t: Tournament, rng: Rng): Pairing[] {
     for (let attempt = 0; attempt < 80; attempt++) {
       const cand = shuffle(rng, g);
       let ok = true;
-      for (let i = 0; i + 1 < cand.length; i += 2) {
+      for (let i = 0; i < cand.length - 1; i += 2) {
         if (pastOpponents(t, cand[i].id).has(cand[i + 1].id)) {
           ok = false;
           break;
@@ -140,32 +131,9 @@ function makeSwissPairings(t: Tournament, rng: Rng): Pairing[] {
       }
       best = cand;
     }
-    let i = 0;
-    for (; i + 1 < best.length; i += 2) {
+    for (let i = 0; i < best.length - 1; i += 2) {
       pairings.push({ a: best[i].id, b: best[i + 1].id, label: key, bestOf: bo });
     }
-    if (i < best.length) leftovers.push(best[i]); // grupo ímpar: flutua a sobra
-  }
-  // pareia as sobras entre si (records vizinhos, pois leftovers já vem em ordem).
-  // Sem isso, um time de grupo ímpar ficava SEM PAR e congelava 'alive' pra sempre,
-  // deixando < 8 classificados e travando o Major no fim do stage.
-  // BUG FIX (caça-bugs): o pareamento sequencial das sobras não checava rematch —
-  // dois times que já se enfrentaram podiam cair no mesmo confronto. Tenta uma
-  // ordenação livre de rematch (shuffle), com fallback pro sequencial atual.
-  let leftoverOrder = leftovers;
-  if (leftovers.length >= 4) {
-    for (let attempt = 0; attempt < 60; attempt++) {
-      const cand = shuffle(rng, leftovers);
-      let ok = true;
-      for (let i = 0; i + 1 < cand.length; i += 2) {
-        if (pastOpponents(t, cand[i].id).has(cand[i + 1].id)) { ok = false; break; }
-      }
-      if (ok) { leftoverOrder = cand; break; }
-    }
-  }
-  for (let i = 0; i + 1 < leftoverOrder.length; i += 2) {
-    const a = leftoverOrder[i], b = leftoverOrder[i + 1];
-    pairings.push({ a: a.id, b: b.id, label: `${a.wins}-${a.losses}`, bestOf: bestOfForRecord(a.wins, a.losses) });
   }
   return pairings;
 }
@@ -175,7 +143,25 @@ export function simulateAiSeries(t: Tournament, pairing: Pairing, rng: Rng): Ser
   const b = getTeam(t, pairing.b);
   const bo = pairingBestOf(t, pairing);
   const maps = autoVeto([a, b], rng, bo);
-  return t.pressure ? simulateSeries(rng, a, b, maps, bo, { pressure: t.pressure }) : simulateSeries(rng, a, b, maps, bo);
+  return simulateSeries(rng, a, b, maps, bo);
+}
+
+// Retrospecto do usuário por mapa ao longo do torneio (vitórias/derrotas)
+export function userMapRecord(t: Tournament): Record<string, { w: number; l: number }> {
+  const rec: Record<string, { w: number; l: number }> = {};
+  for (const h of t.history) {
+    const p = h.pairing;
+    if (p.a !== 'user' && p.b !== 'user') continue;
+    const res = p.result;
+    if (!res) continue;
+    const uidx = p.a === 'user' ? 0 : 1;
+    for (const m of res.maps) {
+      if (!rec[m.map]) rec[m.map] = { w: 0, l: 0 };
+      if (m.winner === uidx) rec[m.map].w++;
+      else rec[m.map].l++;
+    }
+  }
+  return rec;
 }
 
 // O usuário ganha confiança/familiaridade nos mapas que vem vencendo: isso
@@ -232,6 +218,14 @@ function applySeries(t: Tournament, pairing: Pairing): void {
   t.history.push({ phase: phaseLabel(t), pairing });
 }
 
+export function phaseLabel(t: Tournament): string {
+  if (t.phase === 'swiss') return `Suíça - Rodada ${t.swissRound}`;
+  if (t.phase === 'quarters') return 'Quartas de final';
+  if (t.phase === 'semis') return 'Semifinal';
+  if (t.phase === 'final') return 'GRANDE FINAL';
+  return 'Encerrado';
+}
+
 function seedAdvanced(t: Tournament): TTeam[] {
   return t.teams
     .filter((x) => x.status === 'advanced')
@@ -250,11 +244,6 @@ export function resolveRound(t: Tournament, rng: Rng): Tournament {
     if (t.swissRound < 5 && stillAlive.length > 0) {
       t.swissRound++;
       t.pairings = makeSwissPairings(t, rng);
-    } else if (t.stageOnly) {
-      // stage encerrado: os 8 classificados estão definidos. Não vai pros playoffs;
-      // o orquestrador do Major leva os 8 (stageAdvancers) pro próximo stage.
-      t.phase = 'done';
-      t.pairings = [];
     } else {
       t.phase = 'quarters';
       const seeds = seedAdvanced(t);
@@ -308,6 +297,14 @@ function computeMvp(t: Tournament): string | undefined {
   return best?.id;
 }
 
+export function userPairing(t: Tournament): Pairing | undefined {
+  return t.pairings.find((p) => p.a === 'user' || p.b === 'user');
+}
+
+export function userTeam(t: Tournament): TTeam {
+  return getTeam(t, 'user');
+}
+
 // Torneio 100% IA (lab de balanceamento): 16 times sorteados, roda até o fim
 export function simulateAiTournament(dataset: TeamSeason[], rng: Rng): Tournament {
   const sample = shuffle(rng, dataset).slice(0, 16);
@@ -320,3 +317,10 @@ export function simulateAiTournament(dataset: TeamSeason[], rng: Rng): Tournamen
   return t;
 }
 
+// classificação para exibição da fase suíça
+export function standings(t: Tournament): TTeam[] {
+  return [...t.teams].sort((a, b) => {
+    const stOrder = (s: TTeam) => (s.status === 'advanced' ? 0 : s.status === 'alive' ? 1 : 2);
+    return stOrder(a) - stOrder(b) || b.wins - a.wins || a.losses - b.losses || b.roundDiff - a.roundDiff;
+  });
+}

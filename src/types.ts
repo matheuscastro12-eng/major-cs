@@ -32,14 +32,13 @@ export interface Player {
   country: string; // ISO-3166 alpha-2, lowercase
   role: Role;
   role2?: Role; // função secundária (ex.: AWP + IGL); opcional, conta nas duas
-  age?: number; // idade explícita (override da tabela REAL_AGES, editável no CRM)
   playstyle?: Playstyle; // estilo de jogo (default derivado da role)
   aim: number;
   clutch: number;
   consistency: number;
   awp: number;
   igl: number;
-  attrs?: PlayerAttrs | null; // [realismo FM] atributos próprios (fonte da verdade); sem eles, attrsOf() deriva dos 5 acima
+  attrs?: PlayerAttrs | null; // [realismo FM] atributos próprios; sem eles, attrsOf() deriva dos 5 acima
 }
 
 export type CoachStyle = 'tactical' | 'aggressive' | 'discipline';
@@ -50,9 +49,6 @@ export interface Coach {
   country: string;
   rating: number; // 50-99
   style: CoachStyle;
-  // [equilíbrio] potência do estilo no motor (0 ≈ nota 10 no atributo da função,
-  // ~1,6 no 20). Ausente = derivada do rating (times da IA, draft).
-  pow?: number;
 }
 
 export const COACH_STYLE_LABELS: Record<CoachStyle, string> = {
@@ -84,10 +80,6 @@ export interface TeamSeason {
   // true = aguardando aprovação do admin no CRM; fica oculto para os jogadores
   // até ser liberado. Times sem o campo já são considerados aprovados.
   pending?: boolean;
-  // true = time que acabou (ou o virtual `__retired__`): fica no arquivo para
-  // saves que guardam o id, mas não é disputável (fora do mundo da carreira,
-  // do Road to Pro e do online). Ver docs/elencos-set-2026.md.
-  defunct?: boolean;
   players: Player[];
 }
 
@@ -113,20 +105,15 @@ export interface TPlayer {
   name: string;
   country: string;
   role: Role;
-  role2?: Role; // função secundária (ex.: AWP + IGL)
   playstyle: Playstyle; // estilo de jogo (sempre definido no runtime)
   aim: number;
   clutch: number;
   consistency: number;
   awp: number;
   igl: number;
-  attrs?: PlayerAttrs | null; // [realismo FM] ver engine/attrs/model.ts
   skill: number; // derived overall
   ovr: number; // overall exibido (50-99)
   form?: number; // fase no torneio (0.9 frio … 1.1 em chamas), atualizada a cada série
-  // [realismo FM fase 2 · treino] condição do jogador NESTA partida (0–100):
-  // fitness (cansaço) e sharpness (ritmo de jogo). Ausente = neutro (IA, outros modos).
-  cond?: { fitness: number; sharpness: number };
   fromTeam?: string; // era label for drafted players
   originTeam?: string;
   originTeamId?: string;
@@ -149,26 +136,12 @@ export interface TTeam {
   mapPrefs: Record<string, number>;
   coach: Coach;
   players: TPlayer[];
-  bench?: TPlayer[];
   wins: number;
   losses: number;
   roundDiff: number;
   status: 'alive' | 'advanced' | 'eliminated';
   playbook?: Playbook; // esquema tático treinado (modo carreira)
   playbookFam?: number; // entrosamento no esquema, 0..1 (quão bem treinado)
-  noEdge?: boolean; // Road to Pro: dispensa o AI_EDGE de dificuldade do modo carreira
-  // [realismo FM fase 2 · tática por mapa] plano preparado (papéis, setup CT,
-  // execuções T, instruções, familiaridade, anti-strat). Opt-in: sem ele o motor
-  // v2 joga exatamente como antes; o v1 ignora. Ver engine/gestao/tatica.ts.
-  tactics?: import('./engine/gestao/model').TacticsState | null;
-  onlinePlan?: {
-    captainNick?: string;
-    reserveNick?: string;
-    timeoutMap?: number;
-    pace?: 'aggressive' | 'default' | 'cautious';
-    substituteAfterMap?: boolean;
-    substitutePlayerId?: string;
-  };
 }
 
 // Esquema tático do time (playbook). Cada um é forte em certas situações e fraco
@@ -229,9 +202,6 @@ export interface MapResult {
   roundLog: (0 | 1)[];
   killFeed: KillEvent[];
   stats: Record<string, PlayerMapStats>;
-  // [estilo de jogo] motor v2 com tática: estatística de estilo por time e o estilo usado no fim do mapa
-  styleStats?: [import('./engine/gestao/estilo').StyleStats, import('./engine/gestao/estilo').StyleStats];
-  styles?: [import('./engine/gestao/model').TeamStyle | null, import('./engine/gestao/model').TeamStyle | null];
 }
 
 export interface SeriesResult {
@@ -260,11 +230,6 @@ export interface Tournament {
   history: { phase: string; pairing: Pairing }[];
   championId?: string;
   mvpId?: string;
-  // Major em STAGES: um Swiss isolado que para ao definir os 8 classificados
-  // (phase 'done', sem playoffs) — o stage seguinte carrega esses 8 + 8 seeds.
-  stageOnly?: boolean;
-  // [fase 4 · circuito] evento LAN/Major: peso do oculto bigMatch no motor v2 (0 = online)
-  pressure?: number;
 }
 
 export interface DraftRound {
@@ -293,21 +258,6 @@ export const DIFFICULTY_OPP_BOOST: Record<Difficulty, number> = {
   normal: 3.5,
   hard: 7,
   legend: 11,
-};
-
-// Eixo de GESTÃO da dificuldade (modo carreira): remodela a economia do SEU time
-// — caixa inicial, folha salarial e frequência de patrocínios — sem tocar na
-// força dos rivais (essa já existe via AI_EDGE no match). É o que faz hard/legend
-// ser uma carreira mais difícil de ADMINISTRAR, não só de jogar.
-export interface DifficultyEcon {
-  startBudgetMul: number;   // caixa inicial ao começar a carreira
-  salaryMul: number;        // peso da folha salarial (encargos por split)
-  sponsorChanceMul: number; // frequência de ofertas de patrocínio
-}
-export const DIFFICULTY_ECON: Record<Difficulty, DifficultyEcon> = {
-  normal: { startBudgetMul: 1, salaryMul: 1, sponsorChanceMul: 1 },
-  hard: { startBudgetMul: 0.75, salaryMul: 1.18, sponsorChanceMul: 0.72 },
-  legend: { startBudgetMul: 0.55, salaryMul: 1.32, sponsorChanceMul: 0.55 },
 };
 
 export interface DraftState {

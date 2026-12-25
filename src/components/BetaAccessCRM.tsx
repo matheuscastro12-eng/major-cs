@@ -1,82 +1,103 @@
-// CRM de acesso ao beta do modo carreira: o dono vê os pedidos (nicks) e
-// aceita ou recusa. Protegido pela senha de admin (#carreira-acessos).
-import { useCallback, useEffect, useState } from 'react';
-import { adminPassword } from './AdminGate';
-import { decideAccess, listRequests, type BetaRequest } from '../state/beta';
-import { ct } from '../state/career-i18n';
-
-const STATUS_LABEL: Record<string, string> = {
-  pending: 'Pendente', approved: 'Aprovado', rejected: 'Recusado',
-};
-
+import { useState, useCallback } from 'react';
+import { useApi, useLoad, loading, date } from './crm/api';
+import { readTheme } from './crm/theme';
 export function BetaAccessCRM({ onExit }: { onExit: () => void }) {
-  const [reqs, setReqs] = useState<BetaRequest[] | null>(null);
-  const [err, setErr] = useState('');
-  const [busy, setBusy] = useState(false);
-
-  const load = useCallback(async () => {
-    setErr('');
-    const r = await listRequests(adminPassword());
-    if (r) setReqs(r);
-    else setErr(ct('Não foi possível carregar (login admin necessário, só funciona no site publicado).'));
-  }, []);
-
-  useEffect(() => { load(); }, [load]);
-
-  const decide = async (nick: string, decision: 'approve' | 'reject') => {
-    setBusy(true);
-    await decideAccess(adminPassword(), nick, decision);
-    setBusy(false);
-    load();
-  };
-
-  const pending = (reqs ?? []).filter((r) => r.status === 'pending');
-  const decided = (reqs ?? []).filter((r) => r.status !== 'pending');
-
-  const Row = ({ r }: { r: BetaRequest }) => (
-    <div className={`access-row ${r.status}`}>
-      <span className="access-nick">{r.nick}</span>
-      <span className={`access-tag ${r.status}`}>{ct(STATUS_LABEL[r.status] ?? r.status)}</span>
-      <span className="spacer" />
-      {r.status !== 'approved' && (
-        <button className="btn gold small" disabled={busy} onClick={() => decide(r.nick, 'approve')}>✔ {ct('Aprovar')}</button>
-      )}
-      {r.status !== 'rejected' && (
-        <button className="btn danger small" disabled={busy} onClick={() => decide(r.nick, 'reject')}>✕ {ct('Recusar')}</button>
-      )}
-    </div>
-  );
-
   return (
-    <div className="fade-in">
-      <div className="panel" style={{ maxWidth: 720, margin: '24px auto' }}>
-        <div className="panel-head">
-          {ct('Acessos ao modo carreira (beta)')}
-          <span className="spacer" />
-          <button className="btn ghost" onClick={load} disabled={busy}>↻ {ct('Atualizar')}</button>
-          <button className="btn" onClick={onExit}>← {ct('Sair')}</button>
-        </div>
-        <div className="panel-body">
-          {err && <div className="neg small" style={{ marginBottom: 10 }}>{err}</div>}
-          {reqs === null && !err && <div className="muted">{ct('Carregando…')}</div>}
-
-          <div className="muted small section-label" style={{ marginTop: 0 }}>
-            {ct('Pendentes')} ({pending.length})
-          </div>
-          {pending.length === 0 ? (
-            <div className="muted small">{ct('Nenhum pedido pendente.')}</div>
-          ) : (
-            <div className="access-list">{pending.map((r) => <Row key={r.nick} r={r} />)}</div>
-          )}
-
-          {decided.length > 0 && (
-            <>
-              <div className="muted small section-label">{ct('Já decididos')} ({decided.length})</div>
-              <div className="access-list">{decided.map((r) => <Row key={r.nick} r={r} />)}</div>
-            </>
-          )}
-        </div>
+    <div className="rtm-crm-shell crm-screen" data-theme={readTheme()}>
+      <div className="crm-content">
+        <button onClick={onExit}>Voltar</button>
+        <h1>Fila Beta</h1>
+        <CrmBeta />
       </div>
     </div>
+  );
+}
+const statuses = {
+  all: 'Todos',
+  pending: 'Pendentes',
+  approved: 'Aprovados',
+  rejected: 'Recusados',
+  none: 'Sem pedido',
+};
+export function CrmBeta() {
+  const api = useApi(),
+    [q, search] = useState(''),
+    [filter, set] = useState('all'),
+    [v, reload] = useState(0),
+    [busy, lock] = useState(false);
+  const rows = useLoad(
+    useCallback(() => {
+      void v;
+      return api.listRequests(api.password());
+    }, [api, v]),
+  );
+  async function decide(n: string, d: 'approve' | 'reject') {
+    lock(true);
+    if (await api.decideAccess(api.password(), n, d)) reload(v + 1);
+    else alert('Falha ao salvar decisão.');
+    lock(false);
+  }
+  const shown = rows?.filter(
+    (r) =>
+      (filter === 'all' || r.status === filter) &&
+      r.nick.toLowerCase().includes(q.toLowerCase()),
+  );
+  return (
+    <section>
+      <div className="crm-tools">
+        <input
+          placeholder="Buscar nick"
+          value={q}
+          onChange={(e) => search(e.target.value)}
+        />
+        {Object.entries(statuses)
+          .slice(0, 4)
+          .map(([s, l]) => (
+            <button
+              key={s}
+              className={filter === s ? 'on' : ''}
+              onClick={() => set(s)}
+            >
+              {l}
+            </button>
+          ))}
+      </div>
+      {!shown
+        ? loading(rows)
+        : shown.length === 0
+          ? 'Nenhum pedido.'
+          : shown.map((r) => (
+              <div className="crm-row" key={r.nick}>
+                <b>{r.nick}</b>
+                <small>{date(r.created_at)}</small>
+                {
+                  {
+                    pending: 'Pendente',
+                    approved: 'Aprovado',
+                    rejected: 'Recusado',
+                    none: '—',
+                  }[r.status]
+                }
+                <div className="crm-tools">
+                  {r.status !== 'approved' && (
+                    <button
+                      disabled={busy}
+                      onClick={() => decide(r.nick, 'approve')}
+                    >
+                      Aprovar
+                    </button>
+                  )}
+                  {r.status !== 'rejected' && (
+                    <button
+                      disabled={busy}
+                      onClick={() => decide(r.nick, 'reject')}
+                    >
+                      {r.status === 'approved' ? 'Revogar' : 'Recusar'}
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+    </section>
   );
 }

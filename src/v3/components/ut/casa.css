@@ -1,0 +1,229 @@
+/* A Casa do clube. O palco toma a largura toda e encosta na barra de cima; o resto da tela é texto e fio, sem caixa. */
+.utcab .utShell:has(> .uth) { max-width: none; padding-top: 0; }
+.utcab .uth { display: grid; gap: 28px; }
+.utcab .utShell .uth :is(section, h2, h3, p, ul, li, dl, dd) { margin: 0; padding: 0; border: 0; list-style: none; }
+.utcab .utShell .uth :is(section, h2, h3, li) { background: none; }
+.utcab .utShell .uth h3 { min-height: 0; color: var(--white); font: 700 22px/28px var(--display); text-transform: none; }
+.utcab .utShell .uth small:not(:where(.foil *)) { color: var(--gray); font: 500 14px/20px var(--font-ui); letter-spacing: 0; text-transform: none; }
+
+/* ── O palco: à esquerda o que fazer e por quê; à direita, o objeto de que se fala ── */
+.utcab .utShell .uth .uth-stage {
+  --mid: 60%;
+  --veil: 12%;
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: 0 36px;
+  min-height: 430px;
+  margin-inline: -24px;
+  border-radius: 0;
+  padding: 0 24px;
+  background: linear-gradient(90deg, var(--panel) 32%, color-mix(in srgb, var(--panel) var(--mid), transparent) 60%, color-mix(in srgb, var(--panel) var(--veil), transparent)), var(--scene) center / cover;
+}
+/* Atrás do prêmio a imagem é só textura: o nome de cada coisa está em cima dela. */
+.utcab .utShell .uth .uth-stage:has(.uth-loot) { --mid: 88%; --veil: 88%; }
+.uth-say { display: grid; align-content: center; justify-items: start; gap: 10px; padding: 28px 0; }
+.utcab .utShell .uth-say p { max-width: 54ch; color: var(--white); font: 500 16px/24px var(--font-ui); }
+.utcab .utShell .uth-say .uth-where { color: var(--accent); font: 700 17px/22px var(--display); }
+.utcab .utShell .uth-stage h2 { display: block; min-height: 0; color: var(--white); font: 800 clamp(32px, 3.4vw, 54px)/1 var(--display); letter-spacing: 0; text-transform: none; text-wrap: balance; }
+.utcab .uth-stage h2:focus { outline: none; }
+/* Em japonês a linha só vira entre uma expressão e outra, nunca no meio da palavra. */
+.uth-stage h2:lang(ja) { word-break: auto-phrase; }
+.utcab .utShell .uth-say .ut-read { justify-self: stretch; margin: 4px 0; background: none; }
+.uth-act { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 8px; }
+.utcab .utShell .uth-act .action { min-width: 200px; min-height: 52px; justify-content: center; font-size: 18px; }
+.uth-thing { display: grid; align-items: center; min-width: 0; }
+
+/* Cinco em pé, no corte do telão. A cor é a do clube. */
+.uth-five { display: grid; grid-template: minmax(0, 1fr) repeat(3, auto) / repeat(5, minmax(0, 1fr)); align-self: stretch; min-width: 0; }
+.utcab .utShell .uth-five li {
+  position: relative;
+  display: grid;
+  /* Nome com nome, nota com nota: quem tem uma linha a mais não sobe o próprio nome. */
+  grid-row: 1 / -1;
+  grid-template-rows: subgrid;
+  justify-items: center;
+  overflow: hidden;
+  margin-inline: -7px;
+  /* O corte leva a direita de baixo: o texto fica no meio do que sobra. */
+  padding: 0 16% 16px 1%;
+  clip-path: polygon(17% 0, 100% 0, 83% 100%, 0 100%);
+  background: linear-gradient(#0b121a, color-mix(in srgb, var(--club, #35506e) 55%, #0b121a));
+  color: #fff;
+}
+.uth-five li::after { content: ""; position: absolute; inset: 55% 0 0; background: linear-gradient(transparent, #060a0fe6 70%); }
+.utcab .uth-five :is(.portrait, .drawn) { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; border-radius: 0; background: none; }
+.utcab .uth-five .portrait[data-framed] { --at-y: 38cqh; --size: 21cqh; }
+.uth-five :is(b, small) { z-index: 1; max-width: 100%; overflow: hidden; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+.uth-five b { grid-row: 2; font: 800 clamp(15px, 1.5vw, 22px)/1.1 var(--display); }
+.utcab .utShell .uth-five small { color: #c9d6e2; font: 600 14px/20px var(--font-ui); }
+.uth-five small { grid-row: 3; }
+.uth-five small + small { grid-row: 4; }
+
+/* O pack: envelope de metal, dentes em cima e embaixo, e a estrela que pode sair dele. */
+.uth-sachet {
+  --metal: #cf9568;
+  --tone: #4b2a15;
+  --tooth: 6px;
+  position: relative;
+  isolation: isolate;
+  container-type: inline-size;
+  overflow: hidden;
+  width: min(100%, 268px);
+  aspect-ratio: 5 / 7;
+  justify-self: center;
+  color: #fff;
+  text-align: center;
+  background: linear-gradient(98deg, #0006, transparent 9% 38%, #fff4 46%, transparent 55% 90%, #0007), linear-gradient(165deg, var(--metal), var(--tone) 62%);
+  mask:
+    conic-gradient(from 135deg at top, #000 90deg, #0000 0) 0 0 / calc(2 * var(--tooth)) var(--tooth) repeat-x,
+    conic-gradient(from -45deg at bottom, #000 90deg, #0000 0) 0 100% / calc(2 * var(--tooth)) var(--tooth) repeat-x,
+    linear-gradient(#000 0 0) center / 100% calc(100% - 2 * var(--tooth)) no-repeat;
+}
+.uth-sachet[data-pack="OURO_RMR"] { --metal: #f0cb78; --tone: #5c4210; }
+.uth-sachet[data-pack="MAJOR_FOIL"] { --metal: #8fd0ff; --tone: #173d68; }
+.uth-sachet[data-pack="LENDAS_BR"] { --metal: #f3f7fa; --tone: #1f5a43; }
+.uth-sachet::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: repeating-linear-gradient(90deg, #0004 0 1px, transparent 1px 5px) 0 0 / 100% 9% no-repeat, repeating-linear-gradient(90deg, #0004 0 1px, transparent 1px 5px) 0 100% / 100% 9% no-repeat;
+}
+.utcab .uth-sachet .portrait { position: absolute; inset: 9% 0 9%; z-index: -1; width: 100%; height: auto; border: 0; border-radius: 0; background: none; --at-y: 40cqh; --size: 30cqh; mask-image: linear-gradient(#000 55%, transparent 92%); }
+.uth-sachet > :is(b, span) { position: absolute; inset-inline: 6%; }
+.uth-sachet > b { bottom: 19%; font: 800 13cqw/1 var(--display); text-shadow: 0 1px 8px #000a; }
+.uth-sachet > span { bottom: 12%; font: 600 max(12px, 6cqw)/1.2 var(--font-ui); text-shadow: 0 1px 6px #000c; }
+
+/* As chances do pack, sempre à vista. */
+.utcab .utShell .uth-odds { display: grid; gap: 6px; width: min(100%, 420px); }
+.uth-odds > div { display: grid; grid-template-columns: 58px minmax(0, 1fr) 62px; align-items: center; gap: 12px; }
+.uth-odds > div::before { content: ""; order: 1; height: 8px; border-radius: 4px; background: linear-gradient(var(--accent) 0 0) 0 / max(2px, calc(100% * var(--p))) 100% no-repeat, var(--line); }
+.uth-odds dt { color: var(--gray); font: 600 14px/20px var(--font-ui); font-variant-numeric: tabular-nums; }
+.uth-odds dd { order: 2; font: 700 18px/20px var(--display); font-variant-numeric: tabular-nums; text-align: right; }
+
+/* O prêmio em objetos. O nome do pack já está escrito embaixo dele. */
+.uth-loot .uth-sachet > :is(b, span) { display: none; }
+.uth-loot { display: flex; flex-wrap: wrap; align-items: end; justify-content: center; gap: 24px 36px; }
+.utcab .utShell .uth-thing > .uth-loot { padding-block: 28px; }
+.uth-loot li { display: grid; justify-items: center; gap: 2px; max-width: 200px; text-align: center; }
+.uth-loot .uth-sachet { width: 132px; margin-bottom: 8px; }
+.uth-loot b { font: 800 34px/1 var(--display); font-variant-numeric: tabular-nums; }
+.utcab .utShell .uth-loot i { margin-bottom: 12px; font-size: 64px; }
+.utcab .utShell .uth-loot i.ut-coin { font-size: 72px; }
+.uth-loot .ut-ticket { margin-bottom: 14px; font-size: 30px; }
+/* Muitos de uma vez, como dez níveis do passe: vira prateleira. */
+.uth-loot:has(> :nth-child(6)) { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); align-items: start; gap: 20px 12px; }
+.uth-loot:has(> :nth-child(6)) li { grid-template-rows: 78px; align-items: end; }
+.uth-loot:has(> :nth-child(6)) .uth-sachet { width: 56px; margin: 0; }
+.utcab .utShell .uth-loot:has(> :nth-child(6)) i { margin: 0 0 6px; font-size: 48px; }
+.uth-loot:has(> :nth-child(6)) .ut-ticket { margin-bottom: 14px; font-size: 22px; }
+.uth-loot:has(> :nth-child(6)) b { font-size: 24px; }
+
+/* De uma coisa para outra: a carta antes e depois, as cinco que saem e o prêmio que entra. */
+.uth-trade { display: grid; grid-template-columns: minmax(0, 3fr) auto minmax(0, 2fr); align-items: center; gap: 14px; }
+.uth-trade[data-cards] { grid-template-columns: minmax(0, 220px) auto minmax(0, 220px); justify-content: center; padding-block: 24px; }
+.uth-trade > .uth-five { height: 240px; }
+.uth-trade > .uth-five b { font: 700 15px/20px var(--display); }
+.uth-trade > .uth-loot { gap: 16px; }
+.uth-trade > .uth-loot .uth-sachet { width: 96px; }
+/* Por uma lenda, quem manda no palco é ela: as cinco que saem viram lista. */
+.uth-trade[data-star] { grid-template-columns: minmax(0, 4fr) auto minmax(0, 6fr); padding-block: 24px; }
+.uth-trade > .foil { justify-self: center; width: min(100%, 270px); }
+.uth-rows { align-self: center; background: #0a1118eb; color: #fff; }
+.utcab .utShell .uth-rows li { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 56px; padding-inline-end: 14px; }
+.utcab .utShell .uth-rows li + li { border-top: 1px solid #ffffff24; }
+.utcab .uth-rows .portrait { width: 52px; height: 56px; border: 0; border-radius: 0; background: none; }
+.uth-rows b { overflow: hidden; font: 700 18px/22px var(--display); text-overflow: ellipsis; white-space: nowrap; }
+.utcab .utShell .uth-rows small { color: #c9d6e2; font: 700 20px/22px var(--display); }
+/* Os que podem vir, três por fila. O técnico vem sozinho. */
+.uth-trade > .uth-five[data-pool] { grid-template: minmax(0, 1fr) auto auto auto minmax(0, 1fr) auto auto auto / repeat(3, minmax(0, 1fr)); height: 380px; }
+.utcab .utShell .uth-five[data-pool] li { grid-row: span 4; margin-block-end: 8px; }
+.uth-trade > .uth-five[data-pool] b { font: 800 18px/22px var(--display); }
+.utcab .uth-five[data-pool] .portrait[data-framed] { --at-y: 34cqh; --size: 30cqh; }
+.uth-trade > .uth-five[data-one] { grid-template-columns: minmax(0, 200px); place-content: stretch center; align-self: center; height: 280px; }
+.utcab .utShell .uth-five small[data-up] { color: #7ee2a8; font: 800 18px/22px var(--display); }
+
+/* ── Depois ── */
+.uth-next { display: grid; grid-template-columns: auto repeat(3, minmax(0, 1fr)); align-items: stretch; margin-top: -28px; border-bottom: 1px solid var(--line); }
+.utcab .utShell .uth-next h3 { align-self: center; padding-right: 24px; }
+.utcab .utShell .uth-next button { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; justify-content: start; gap: 12px; min-height: 72px; padding: 10px 18px; border: 0; border-left: 1px solid var(--line); border-radius: 0; background: none; color: var(--white); font: 600 16px/21px var(--font-ui); text-align: start; text-transform: none; white-space: normal; }
+.utcab .utShell .uth-next button:hover { background: var(--ice); }
+.uth-next svg { color: var(--accent); }
+
+/* ── A semana e o que mudou ── */
+.uth-below { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px 40px; }
+.uth-week > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 24px 32px; margin-top: 12px; }
+.utcab .utShell .uth-week a { display: grid; grid-template-rows: auto minmax(44px, 1fr) auto; align-content: start; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--white); font: 500 15px/20px var(--font-ui); text-decoration: none; }
+.utcab .utShell .uth-week a:hover { border-top-color: var(--accent); }
+.uth-week a > b { font: 600 15px/20px var(--font-ui); }
+.uth-week a > strong { display: block; font: 800 40px/44px var(--display); font-variant-numeric: tabular-nums; }
+.utcab .utShell .uth-week a > strong small { font: 700 24px/44px var(--display); }
+.uth-pips { display: flex; gap: 3px; }
+.utcab .utShell .uth-pips i { flex: 1; width: auto; height: 8px; margin: 0; border-radius: 2px; background: var(--line); }
+.utcab .utShell .uth-pips i::before { content: none; }
+.utcab .utShell .uth-pips i[data-goal] { box-shadow: inset 0 0 0 2px var(--gold); }
+.utcab .utShell .uth-pips i[data-won] { background: var(--positive); }
+.utcab .utShell .uth-pips i[data-lost] { background: var(--negative); }
+.uth-missions { display: grid; gap: 6px; align-content: start; }
+.uth-missions > span { display: flex; justify-content: space-between; gap: 12px; }
+.uth-missions b { flex: none; font: 700 17px/20px var(--display); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.uth-missions [data-done] { color: var(--gray); }
+.uth-missions [data-done] b { color: var(--positive); }
+.uth-faces { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; }
+.uth-faces > span { display: grid; justify-items: center; gap: 4px; color: var(--gray); font: 600 14px/16px var(--display); white-space: nowrap; }
+.uth-faces > [data-mine] { color: var(--positive); font-weight: 700; }
+.utcab .uth-faces .portrait { width: 100%; max-width: 56px; height: auto; aspect-ratio: 1; }
+
+.uth-news ul { display: grid; margin-top: 12px; }
+.utcab .utShell .uth-news a { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 52px; padding: 6px 0; border-top: 1px solid var(--line); color: var(--white); font: 500 15px/20px var(--font-ui); text-decoration: none; }
+.utcab .utShell .uth-news a:hover { border-top-color: var(--accent); }
+.uth-news svg { justify-self: center; color: var(--gray); }
+.uth-news a > b { justify-self: center; font: 800 20px/24px var(--display); }
+.utcab .uth-news .portrait { width: 40px; height: 40px; }
+
+@media (min-width: 1300px) {
+  .uth-below:has(.uth-news) { grid-template-columns: minmax(0, 1fr) 340px; }
+  .uth-below:has(.uth-news) .uth-week > div { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 1050px) {
+  .utcab .utShell .uth .uth-stage { margin-inline: -14px; padding: 0 14px; }
+}
+@media (max-width: 860px) {
+  .utcab .utShell .uth .uth-stage { grid-template-columns: minmax(0, 1fr); --veil: 0%; min-height: 0; background: linear-gradient(color-mix(in srgb, var(--panel) var(--veil), transparent), var(--panel) 320px), var(--scene) top / auto 320px no-repeat, var(--panel); }
+  .uth-thing { order: -1; }
+  .uth-thing > .uth-five { height: 190px; }
+  .uth-thing > .uth-sachet { width: 150px; margin-block: 16px 4px; }
+  .uth-say { padding: 16px 0 24px; }
+  .utcab .utShell .uth-act .action { width: 100%; }
+  .uth-act { width: 100%; }
+  .uth-next { grid-template-columns: minmax(0, 1fr); margin-top: -28px; }
+  .utcab .utShell .uth-next h3 { padding: 16px 0 8px; }
+  .utcab .utShell .uth-next button { min-height: 56px; padding: 8px 0; border-left: 0; border-top: 1px solid var(--line); }
+  .utcab .utShell .uth-five li { margin-inline: -3px; padding-bottom: 8px; }
+  .uth-five b { font-size: 14px; font-weight: 700; }
+  .utcab .utShell .uth-five small { font: 600 14px/15px var(--display); white-space: normal; }
+  .uth-trade { padding-block: 14px; }
+  /* Sem largura para os cinco e o prêmio lado a lado, a troca desce. */
+  .uth-trade:not([data-cards], [data-star]) { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .uth-trade > .uth-five { height: 150px; }
+  .uth-trade:not([data-cards], [data-star]) > svg { justify-self: center; rotate: 90deg; }
+  /* Em lista cabem os dois lados: quem sai, e quem pode vir. */
+  .uth-trade[data-star] { grid-template-columns: minmax(0, 5fr) 24px minmax(0, 6fr); gap: 6px; padding-block: 14px; }
+  .uth-trade[data-star] > svg { width: 24px; }
+  .utcab .utShell :is(.uth-rows, .uth-five[data-pool]) li { grid-row: auto; grid-template: auto / 38px minmax(0, 1fr) auto; align-items: center; justify-items: start; gap: 6px; min-height: 42px; margin: 0; padding: 0 8px 0 0; clip-path: none; }
+  .utcab :is(.uth-rows, .uth-five[data-pool]) .portrait { position: relative; width: 38px; height: 42px; }
+  .utcab .uth-five[data-pool] .portrait[data-framed] { --at-y: 44cqh; --size: 34cqh; }
+  :is(.uth-rows, .uth-five[data-pool]) li > :is(b, small) { grid-row: auto; font-size: 15px; text-align: start; }
+  .uth-trade > .uth-five[data-pool] { grid-template: none / minmax(0, 1fr); align-self: center; height: auto; background: #0a1118eb; }
+  .utcab .utShell .uth-five[data-pool] li + li { border-top: 1px solid #ffffff24; }
+  .uth-five[data-pool] li::after { content: none; }
+  .uth-trade > .uth-five[data-pool] b { font: 700 15px/22px var(--display); }
+  .uth-five[data-pool] small:not([data-up]) { display: none; }
+  .uth-trade > .uth-five[data-one] { height: 200px; }
+  .uth-loot { gap: 14px 20px; }
+  .utcab .utShell .uth-thing > .uth-loot { padding-block: 20px 4px; }
+  .uth-loot .uth-sachet { width: 92px; }
+  .utcab .utShell .uth-loot i { font-size: 44px; }
+  .uth-loot b { font-size: 26px; }
+  .uth-loot:has(> :nth-child(6)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}

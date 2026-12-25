@@ -1,0 +1,35 @@
+/* Antes da partida contra a casa: a chance de um lado, eles do outro; embaixo, o banco. As cores são as do sistema. */
+.utcab .ut-read { display: grid; grid-template-columns: minmax(112px, auto) minmax(0, 1fr); gap: 4px 20px; margin: 14px 0; padding: 12px 0; border-block: 1px solid var(--line); }
+.utcab .utShell .ut-read p { margin: 0; color: var(--gray); font: 500 14px/20px var(--font-ui); }
+.utcab .ut-read > p { display: grid; align-content: start; }
+.utcab .ut-read > p > b { color: var(--white); font: 800 44px/44px var(--display); font-variant-numeric: lining-nums tabular-nums; }
+.utcab .ut-read strong { display: block; color: var(--white); font: 700 20px/24px var(--display); }
+.utcab .utShell :is(.ut-read, .ut-bench) small { color: var(--gray); font: 500 13px/18px var(--font-ui); letter-spacing: 0; text-transform: none; }
+.utcab .utShell :is(.ut-read, .ut-bench, .ut-worth) [data-tone="up"], .utcab .utShell .ut-worth[data-tone="up"] { color: var(--positive); }
+.utcab .utShell :is(.ut-read, .ut-bench, .ut-worth) [data-tone="down"], .utcab .utShell .ut-worth[data-tone="down"] { color: var(--negative); }
+.utcab .utShell .ut-read button { margin-top: 8px; }
+
+.utcab .ut-bench { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 8px; margin: 0 0 16px; }
+.utcab .utShell .ut-bench > h3 { grid-column: 1 / -1; margin: 0; }
+.utcab .utShell .ut-bench > :is(button, a) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; gap: 0 10px; min-height: 60px; padding: 10px 12px; border: 1px solid var(--line); background: var(--panel); color: var(--text); text-align: start; text-transform: none; white-space: normal; }
+.utcab .utShell .ut-bench > :is(button:hover, [aria-pressed="true"]) { background: var(--ice); }
+.utcab .utShell .ut-bench > [aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 3px 0 var(--accent); }
+.utcab .ut-bench b { color: var(--white); font: 700 18px/24px var(--display); }
+.utcab .ut-bench strong { color: var(--white); font: 800 24px/24px var(--display); font-variant-numeric: lining-nums tabular-nums; }
+.utcab .ut-bench small { grid-column: 1 / -1; }
+.utcab .ut-bench > a { border-style: dashed; }
+.utcab .utShell .ut-worth { display: block; color: var(--gray); font: 600 13px/18px var(--font-ui); letter-spacing: 0; text-transform: none; }
+.utcab .utShell .ut-bench-line { display: flex; flex-wrap: wrap; gap: 2px 18px; margin: 4px 0 0; color: var(--gray); font: 500 14px/20px var(--font-ui); }
+.utcab .ut-bench-line [data-up] { color: var(--positive); font-weight: 700; }
+
+/* O nome do clube e a sigla, com o limite à vista. */
+.ut-field { display: grid; gap: 4px; }
+.ut-field > span { display: flex; justify-content: space-between; gap: 12px; }
+.ut-field small { font-variant-numeric: tabular-nums; }
+
+@media (max-width: 600px) {
+  .utcab .ut-read { gap: 4px 14px; }
+  .utcab .ut-read > p > b { font-size: 36px; line-height: 38px; }
+  .utcab .ut-bench { grid-template-columns: repeat(auto-fill, minmax(min(100%, 156px), 1fr)); }
+  .utcab .ut-bench[data-full] { grid-template-columns: minmax(0, 1fr); }
+}

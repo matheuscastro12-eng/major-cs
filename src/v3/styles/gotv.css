@@ -1,0 +1,875 @@
+/*
+ * HUD da transmissão: placar, radar, cartões dos dez, abates, chamadas, cartela de quem está na câmera e barra.
+ * Carrega com a tela da partida. Os tokens de cor e o que as cenas também usam (.gotv, menus, .call) ficam em cabine.css.
+ */
+.gotv {
+  --box: linear-gradient(180deg, rgb(27 32 41 / 0.95), rgb(9 12 17 / 0.96));
+  --edge: inset 0 0 0 1px rgb(226 234 246 / 0.16);
+  --drop: 0 3px 14px rgb(2 5 10 / 0.34);
+  --ink: #0b0e14;
+  --good: #6fd08c;
+  --bad: #ff9a8d;
+  --edgy: #f2c14e;
+  --in: 16px;
+  --radar: 232px;
+  --team: 212px;
+  --card: 62px;
+  --gap: 6px;
+  --stack: calc(5 * var(--card) + 4 * var(--gap));
+  font-variant-numeric: lining-nums tabular-nums;
+}
+/* O jogo inteiro usa <i> como ponto que pulsa e estica header, footer e strong. Aqui dentro não. */
+:where(.gotv) i { width: auto; height: auto; border-radius: 0; background: none; animation: none; }
+.gotv .gear { flex: none; display: block; }
+.gotv-face {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: radial-gradient(120% 90% at 50% 110%, color-mix(in srgb, var(--side) 52%, #10161f), #10161f 88%);
+  color: var(--side);
+  font: 800 22px/1 var(--font-display);
+}
+/* O recorte tem ar em cima e os ombros largos: aproxima até o rosto encher o quadro. */
+.gotv-face > img:not(.crest) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 0;
+  transform: scale(1.42);
+  transform-origin: 50% 10%;
+}
+.gotv-face[data-event] > img:not(.crest) { transform: scale(1.12); }
+/* Quem chegou de outro clube: a foto ainda é a de antes, o escudo diz onde ele joga hoje. */
+.gotv-face > .crest { position: absolute; z-index: 1; right: 2px; bottom: 2px; width: 18px; height: 18px; padding: 2px; border-radius: 4px; background: #f8faff; object-fit: contain; }
+
+/* Vida: fantasma do que acabou de sair, cheio na cor do lado, e o texto nas duas tintas */
+.gotv-hp {
+  --rest: calc((1 - var(--hp)) * 100%);
+  position: relative;
+  display: block;
+  overflow: hidden;
+  background: rgb(248 250 255 / 0.1);
+  color: var(--text);
+}
+.gotv-hp[data-low] { --side: #ff5648; }
+.gotv .gotv-hp > i { position: absolute; inset: 0; transform: scaleX(var(--hp)); transform-origin: 0 50%; }
+.gotv .gotv-hp > i:first-child { background: #ffe1dc; transition: transform 380ms cubic-bezier(0.3, 0, 0.2, 1) 280ms; }
+.gotv .gotv-hp > i + i { background: linear-gradient(180deg, color-mix(in srgb, var(--side) 88%, #fff), var(--side) 55%, color-mix(in srgb, var(--side) 86%, #000)); transition: transform 90ms ease-out; }
+.gotv-hp > span { position: absolute; inset: 0; display: flex; align-items: center; gap: 5px; padding: 0 8px; }
+.gotv-hp > span + span { color: var(--ink); clip-path: inset(0 var(--rest) 0 0); transition: clip-path 90ms ease-out; }
+.gotv-hp > span > .gear:last-child { margin-left: auto; }
+.gotv-hp b { margin-top: -1px; font: 800 17px/18px var(--font-display); }
+
+/* Abates no round: ficha que salta a cada um */
+.gotv-streak {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font: 800 15px/18px var(--font-display);
+  color: var(--text);
+  animation: gotv-pop 260ms cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+.gotv-streak .gear { color: var(--side); }
+@keyframes gotv-pop { from { transform: scale(1.7); opacity: 0; } }
+
+/* Placar */
+.gotv-top {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  left: 50%;
+  translate: -50%;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+.gotv-score {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 104px 1fr;
+  width: 492px;
+  height: 72px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--box);
+  box-shadow: var(--edge), var(--drop);
+}
+/* O nosso lado leva a faixa: a cor do time troca no intervalo, a marca acompanha. */
+.gotv-score > [data-own] { box-shadow: inset 0 3px var(--side); }
+.gotv-score > div { display: flex; align-items: center; gap: 12px; min-width: 0; padding-inline: 14px 10px; color: var(--text); }
+.gotv-score > .CT { order: 3; flex-direction: row-reverse; padding-inline: 10px 14px; }
+.gotv-score :is(.crest, .CT > svg, .TR > svg) { flex: none; width: 40px; height: 40px; object-fit: contain; }
+.gotv-club { display: grid; justify-items: start; gap: 5px; min-width: 0; }
+.gotv-score .CT .gotv-club { justify-items: end; }
+.gotv-club strong { display: block; max-width: 100%; overflow: hidden; font: 700 23px/25px var(--font-display); text-overflow: ellipsis; white-space: nowrap; }
+.gotv-maps { display: flex; gap: 5px; }
+.gotv-score .CT .gotv-maps { flex-direction: row-reverse; }
+.gotv-maps em { width: 10px; height: 10px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px rgb(226 234 246 / 0.5); }
+.gotv-maps [data-on] { background: var(--side); box-shadow: none; }
+.gotv-score > div > b { margin-inline-start: auto; min-width: 1.05em; color: var(--side); font: 800 54px/54px var(--font-display); text-align: center; }
+.gotv-score > .CT > b { margin-inline: 0 auto; }
+.gotv-score > .gotv-clock { position: relative; order: 2; flex-direction: column; justify-content: center; gap: 1px; padding: 0; }
+.gotv-clock strong { display: block; font: 700 33px/34px var(--font-display); }
+.gotv .gotv-clock small { position: relative; color: #c6d2e1; font: 600 13px/16px var(--font-ui); white-space: nowrap; }
+.gotv-score[data-planted] .gotv-clock { background: linear-gradient(180deg, #b3261f, #7d1612); }
+.gotv .gotv-score[data-planted] .gotv-clock small { color: #ffe3e0; }
+/* O relógio pulou um trecho sem lance: aparece por instantes no lugar do rótulo. */
+.gotv-leap { position: absolute; inset-block: 0; left: 50%; min-width: 100%; translate: -50% 0; background: #10151d; color: #ffd27a; text-align: center; font-weight: 700; opacity: 0; animation: gotv-leap 1.6s ease-out; }
+@keyframes gotv-leap { 0%, 92% { opacity: 1; } 100% { opacity: 0; } }
+.gotv :is(.gotv-pause, .gotv-notice, .gotv-caption) { padding: 5px 12px; border-radius: 4px; background: var(--glass); font: 500 13px/18px var(--font-ui); text-align: center; }
+.gotv-pause { max-width: 520px; }
+.gotv-notice:has(button) { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 12px; pointer-events: auto; }
+.gotv .gotv-notice button { min-height: 32px; padding: 4px 10px; background: rgb(248 250 255 / 0.16); }
+.gotv-lighter { max-width: 440px; text-wrap: balance; }
+/* O gráfico que está valendo, ao lado da escolha */
+.gotv-menu > div > button:has(> small) { grid-template-columns: auto minmax(0, 1fr); column-gap: 12px; }
+.gotv .gotv-menu > div > button > small { justify-self: end; color: #c6d2e1; font: 500 12px/16px var(--font-ui); text-align: end; }
+/* O round em uma frase, colado no placar: quantos restam de cada lado e, no meio, o que está acontecendo */
+.gotv-score:has(+ .gotv-read) { border-radius: 6px 6px 0 0; }
+.gotv-read {
+  --tone: rgb(226 234 246 / 0.26);
+  position: relative;
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr) 88px;
+  width: 492px;
+  min-height: 54px;
+  margin-top: -6px;
+  padding-bottom: 3px;
+  overflow: hidden;
+  border-radius: 0 0 6px 6px;
+  background: linear-gradient(180deg, rgb(9 12 17 / 0.97), rgb(17 21 28 / 0.95));
+  box-shadow: var(--edge), var(--drop);
+}
+.gotv-read[data-tone="good"] { --tone: var(--good); }
+.gotv-read[data-tone="bad"] { --tone: var(--bad); }
+.gotv-read[data-tone="edge"] { --tone: var(--edgy); }
+/* A linha de baixo diz se é bom ou ruim; com a mão na bomba, quanto falta. */
+.gotv .gotv-read > i { position: absolute; inset: auto 0 0; height: 3px; background: var(--tone); transform-origin: 0 50%; }
+.gotv-read > p { display: grid; align-content: center; justify-items: center; gap: 1px; min-width: 0; margin: 0; padding: 4px 8px; text-align: center; }
+.gotv-read strong { display: block; font: 700 22px/24px var(--font-display); text-wrap: balance; animation: gotv-read var(--m-move) var(--m-out); }
+.gotv .gotv-read small { display: block; color: #c6d2e1; font: 600 13px/16px var(--font-ui); text-wrap: balance; }
+.gotv-read[data-end] strong { color: var(--tone); }
+.gotv .gotv-read .gotv-recap { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 9px; }
+.gotv-recap b { color: #ffd27a; }
+.gotv-recap [data-tone="bad"] { color: var(--bad); }
+.gotv-recap [data-tone="good"] { color: var(--good); }
+@keyframes gotv-read { from { opacity: 0; transform: translateY(6px); } }
+.gotv-read-side { display: grid; align-content: center; justify-items: center; gap: 4px; min-width: 0; padding: 4px 6px; text-align: center; }
+.gotv-read-side[data-own] { background: color-mix(in srgb, var(--side) 17%, transparent); }
+.gotv-read-side > b { color: var(--side); font: 800 26px/24px var(--font-display); }
+.gotv-read-side > small + b { font: 700 17px/18px var(--font-display); }
+.gotv .gotv-read-side > small { font: 600 11px/12px var(--font-ui); }
+.gotv-pips { display: flex; gap: 3px; }
+.gotv-pips em { width: 8px; height: 5px; border-radius: 1px; background: var(--side); opacity: 0.2; transition: opacity var(--m-count) var(--m-out); }
+.gotv-pips [data-on] { opacity: 1; }
+.gotv-read-side[data-star] { grid-template-columns: auto auto; justify-content: center; align-items: center; gap: 6px; padding: 0 4px 0 0; }
+.gotv-read-side[data-star] > .gotv-face { align-self: stretch; width: 44px; min-height: 51px; }
+.gotv-read-side.CT[data-star] { padding: 0 0 0 4px; }
+.gotv-read-side.CT[data-star] > .gotv-face { order: 2; }
+.gotv-read-side[data-star] > b { font-size: 21px; }
+.gotv-read-side[data-star] > .gear { color: var(--side); }
+
+/* Radar com moldura: campeonato em cima, mapa embaixo */
+.gotv-mapbox {
+  position: absolute;
+  top: max(var(--in), env(safe-area-inset-top));
+  left: max(var(--in), env(safe-area-inset-left));
+  width: var(--radar);
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--box);
+  box-shadow: var(--edge), var(--drop);
+}
+.gotv-mapbox > :is(.gotv-map-head, .gotv-map-foot) { display: flex; align-items: center; justify-content: space-between; gap: 10px; height: 34px; padding: 0 12px; white-space: nowrap; }
+.gotv-map-foot { height: 30px; }
+.gotv-mapbox :is(.gotv-map-head, .gotv-map-foot) > * { overflow: hidden; text-overflow: ellipsis; }
+.gotv-map-head b { flex: 0 1 auto; font: 700 17px/20px var(--font-display); }
+.gotv-map-foot b { flex: none; font: 700 16px/20px var(--font-display); }
+.gotv-mapbox :is(.gotv-map-head, .gotv-map-foot) span { min-width: 0; color: var(--gray); font: 600 12px/16px var(--font-ui); }
+.gotv-map-foot[data-live] span::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: #ff4438; }
+.gotv-radar { position: relative; width: var(--radar); height: var(--radar); overflow: hidden; background: rgb(6 9 14 / 0.5); }
+.gotv-radar-map,
+.gotv-radar canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.gotv-radar img { position: absolute; max-width: none; }
+.gotv-radar b {
+  position: absolute;
+  translate: -50% -50%;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  background: rgb(8 14 23 / 0.62);
+  box-shadow: inset 0 0 0 1px rgb(248 250 255 / 0.55);
+  font: 700 17px/1 var(--font-display);
+}
+/* O bomb em jogo neste round leva a cor de quem ataca. O anel chama o olho quando ele muda e para. */
+.gotv-radar b[data-stake] { background: #e5a93b; box-shadow: 0 0 0 1.5px #0b0e14; color: #0b0e14; }
+.gotv-radar b[data-stake]::after { content: ""; position: absolute; inset: 0; border: 2px solid #e5a93b; border-radius: 5px; opacity: 0; animation: gotv-stake 900ms ease-out 3; }
+@keyframes gotv-stake { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(2.3); } }
+.gotv-radar b[data-live="true"] { background: #b9241e; box-shadow: inset 0 0 0 1px rgb(248 250 255 / 0.55); color: #fff; }
+.gotv-radar b[data-live="true"]::after { content: none; }
+.gotv .gotv-radar button { position: absolute; right: 4px; top: 4px; padding: 3px 8px; background: rgb(8 14 23 / 0.9); font: 600 11px/16px var(--font-ui); }
+/* Só o minimapa: ele cresce para o meio e a moldura sai */
+.gotv[data-screen="radar"] .gotv-mapbox { display: contents; }
+.gotv[data-screen="radar"] .gotv-mapbox > :is(.gotv-map-head, .gotv-map-foot) { display: none; }
+.gotv .gotv-radar[data-big] {
+  --wide: min(100dvh - 222px, 100vw - 2 * (var(--team) + var(--in) + 40px));
+  position: absolute;
+  top: calc(50% + 42px);
+  left: 50%;
+  translate: -50% -50%;
+  width: var(--wide);
+  height: var(--wide);
+  border-radius: 8px;
+  background: #0f151e;
+}
+.gotv-radar[data-big] img { clip-path: inset(2px); }
+.gotv-radar[data-big] b { width: 30px; height: 30px; font-size: 22px; opacity: 0.75; }
+.gotv-radar[data-big] button { min-height: 32px; font-size: 13px; }
+
+/* O que a semana e o banco deixaram valendo: a ficha acende na hora em que pesa e conta os rounds em que deu certo */
+.gotv-prep {
+  position: absolute;
+  top: calc(max(var(--in), env(safe-area-inset-top)) + var(--radar) + 74px);
+  left: max(var(--in), env(safe-area-inset-left));
+  width: var(--radar);
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  pointer-events: none;
+}
+.gotv-prep li {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 27px;
+  padding: 2px 9px 2px 11px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: rgb(9 12 17 / 0.8);
+  color: #aab7c8;
+  font: 600 12px/16px var(--font-ui);
+  transition: color 160ms ease-out, background-color 160ms ease-out;
+}
+.gotv-prep li::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--good); transform: scaleY(0); transition: transform var(--m-move) var(--m-out); }
+.gotv-prep li[data-bad] { --good: var(--bad); }
+.gotv-prep li[data-live] { background: rgb(9 12 17 / 0.94); box-shadow: var(--edge); color: var(--text); }
+.gotv-prep li[data-live]::before { transform: none; }
+.gotv-prep b { min-width: 25px; font: 800 17px/18px var(--font-display); }
+.gotv-prep li[data-live] b { color: var(--good); }
+/* Nome comprido quebra a linha; o curto fica em uma. */
+.gotv-prep li > span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.gotv .gotv-prep small { color: inherit; font: 600 12px/16px var(--font-ui); white-space: nowrap; }
+.gotv .gotv-prep [data-result="won"] small { color: #6fd08c; }
+.gotv .gotv-prep [data-result="lost"] small { color: #ff9a8d; }
+
+/* Canto de cima: próximo round e sair */
+.gotv :is(.gotv-exit, .gotv-next) {
+  position: absolute;
+  top: max(var(--in), env(safe-area-inset-top));
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding-inline: 12px;
+  background: var(--box);
+  box-shadow: var(--edge);
+  color: var(--text);
+  white-space: nowrap;
+}
+.gotv .gotv-exit { right: max(var(--in), env(safe-area-inset-right)); anchor-name: --exit; }
+/* Encosta no "Sair", que muda de largura em cada idioma. */
+.gotv .gotv-next { right: calc(max(var(--in), env(safe-area-inset-right)) + 80px); right: calc(anchor(--exit left) + 8px); padding-inline: 9px 12px; overflow: hidden; }
+.gotv :is(.gotv-exit, .gotv-next):hover:enabled { background: var(--raised); }
+.gotv .gotv-next > :not(i) { position: relative; z-index: 1; }
+.gotv .gotv-next > i { position: absolute; inset: 0; background: #f8faff; transform-origin: 0 50%; transition: transform 120ms linear; }
+.gotv .gotv-next[data-ended] { background: #b4c0d0; color: #0b1017; }
+.gotv .gotv-next[data-ended] kbd { background: rgb(11 14 20 / 0.16); }
+.gotv :is(.gotv-orders, .gotv-next) kbd {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 3px;
+  background: rgb(248 250 255 / 0.14);
+  color: inherit;
+  font: 700 12px/1 var(--font-ui);
+}
+.gotv-rec { position: absolute; top: 21px; right: 270px; padding: 4px 9px; border-radius: 4px; background: #b9241e; font-weight: 700; }
+
+/* Abates: o mais novo entra embaixo, os velhos saem por cima */
+.gotv-kills {
+  position: absolute;
+  top: calc(max(var(--in), env(safe-area-inset-top)) + 48px);
+  right: max(var(--in), env(safe-area-inset-right));
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  pointer-events: none;
+}
+.gotv-kills li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 28px;
+  padding-inline: 10px;
+  border-radius: 4px;
+  background: rgb(9 12 17 / 0.92);
+  box-shadow: var(--edge);
+  animation: gotv-kill var(--m-quick) var(--m-out);
+}
+.gotv-kills li[data-you] { box-shadow: inset 0 0 0 1.5px #f8faff; }
+.gotv-kills li[data-old] { opacity: 0; transform: translateX(16px); transition: opacity 220ms ease-in, transform 220ms ease-in; }
+.gotv-kills b { color: var(--side); font: 700 14px/18px var(--font-ui); }
+@keyframes gotv-kill { from { opacity: 0; transform: translateX(22px); } }
+
+/* Times: um cartão por jogador, encostados embaixo */
+.gotv-team { position: absolute; bottom: max(var(--in), env(safe-area-inset-bottom)); width: var(--team); display: grid; gap: var(--gap); }
+.gotv-team.TR { left: max(var(--in), env(safe-area-inset-left)); }
+.gotv-team.CT { right: max(var(--in), env(safe-area-inset-right)); }
+.gotv-seat { position: relative; height: var(--card); }
+.gotv-slot-n { position: absolute; top: 50%; left: -12px; translate: 0 -50%; color: #d5deea; font: 600 11px/14px var(--font-ui); text-shadow: 0 0 3px #000, 0 1px 2px #000; }
+.gotv-team.CT .gotv-slot-n { right: -12px; left: auto; }
+.gotv .gotv-unit {
+  position: relative;
+  display: grid;
+  grid-template: "face top" 22px "face mid" minmax(0, 1fr) "hp hp" 20px / 46px minmax(0, 1fr);
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--box);
+  box-shadow: var(--drop);
+  color: var(--text);
+  text-align: start;
+  opacity: 1;
+}
+/* A moldura fica por cima do que está dentro, foto e vida inclusive. */
+.gotv-unit::before { content: ""; position: absolute; z-index: 2; inset: 0; border-radius: inherit; box-shadow: var(--edge); pointer-events: none; }
+.gotv .gotv-unit:hover:enabled { background: var(--raised); color: var(--text); }
+/* O rival vivo numa partida contra gente: a câmera não vai até ele, mas a vida e a arma dele continuam legíveis. */
+.gotv .gotv-unit:disabled:not([data-dead]) { opacity: 1; }
+.gotv .gotv-unit[aria-pressed="true"]::before { box-shadow: inset 0 0 0 2px #f8faff; }
+.gotv-unit > .gotv-face { grid-area: face; }
+.gotv-unit > .gotv-hp { grid-area: hp; }
+.gotv-unit-top { grid-area: top; display: flex; align-items: center; gap: 7px; min-width: 0; padding: 3px 8px 0; }
+.gotv-unit-top > b { flex: 1; min-width: 0; overflow: hidden; font: 700 14px/18px var(--font-ui); text-overflow: ellipsis; white-space: nowrap; }
+.gotv-unit b[data-you] { color: var(--side); }
+.gotv-kd { display: flex; align-items: center; gap: 3px; color: #dfe7f1; font: 700 12px/16px var(--font-ui); }
+.gotv-kd .gear { color: #a8b8cc; }
+.gotv-target .gear { color: var(--good); }
+.gotv-unit-mid { grid-area: mid; display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; padding-inline: 8px; }
+.gotv-money { color: #c9d5e4; font: 600 12px/16px var(--font-ui); }
+.gotv-nades { display: flex; align-items: center; gap: 4px; }
+.gotv .gotv-tag { overflow: hidden; padding: 0 6px; border-radius: 3px; background: var(--side); color: var(--ink); font: 700 11px/15px var(--font-ui); text-overflow: ellipsis; white-space: nowrap; animation: gotv-pop 260ms cubic-bezier(0.2, 1.2, 0.4, 1); }
+.gotv .gotv-tag[data-tone="good"] { background: var(--good); }
+/* O outro lado é espelhado: foto na beira da tela, arma apontando para o meio */
+.gotv .gotv-team.CT .gotv-unit { grid-template: "top face" 22px "mid face" minmax(0, 1fr) "hp hp" 20px / minmax(0, 1fr) 46px; }
+.gotv-team.CT .gotv-unit-top > b { order: 3; text-align: end; }
+.gotv-team.CT .gotv-unit-mid { flex-direction: row-reverse; }
+.gotv-team.CT .gotv-hp > span { flex-direction: row-reverse; }
+.gotv-team.CT .gotv-hp > span > .gear:last-child { margin: 0 auto 0 0; scale: -1 1; }
+.gotv .gotv-team.CT .gotv-hp > i { transform-origin: 100% 50%; }
+.gotv-team.CT .gotv-hp > span + span { clip-path: inset(0 0 0 var(--rest)); }
+.gotv-seat > .gotv-streak {
+  position: absolute;
+  top: 50%;
+  left: calc(100% + 5px);
+  height: 24px;
+  margin-top: -12px;
+  padding-inline: 6px;
+  border-radius: 4px;
+  background: rgb(9 12 17 / 0.92);
+  box-shadow: var(--edge);
+}
+.gotv-team.CT .gotv-seat > .gotv-streak { right: calc(100% + 5px); left: auto; }
+/* Quem caiu: vermelho por um instante, depois apagado com o que fez no jogo */
+.gotv .gotv-unit[data-dead] { grid-template-rows: 26px minmax(0, 1fr) 0; background: rgb(9 12 17 / 0.62); color: #b7c3d2; box-shadow: none; }
+.gotv-unit[data-dead]::before { opacity: 0.55; }
+.gotv-unit[data-dead] > .gotv-face { filter: grayscale(1) brightness(0.62); }
+.gotv-unit[data-dead] .gotv-kd { color: #b7c3d2; }
+.gotv-unit[data-dead] .gotv-money { color: #dfe7f1; font: 700 15px/18px var(--font-display); }
+.gotv-unit[data-fell]::after { content: ""; position: absolute; z-index: 3; inset: 0; background: #dd3127; animation: gotv-fell 950ms ease-out forwards; }
+@keyframes gotv-fell { 0%, 32% { opacity: 1; } 100% { opacity: 0; } }
+.gotv .gotv-alive { display: none; }
+
+/* Chamadas do round: em cima dos cartões da direita, com a tecla de cada uma. No que a última deu vai por cima, para os botões não andarem. */
+.gotv .gotv-orders {
+  position: absolute;
+  right: max(var(--in), env(safe-area-inset-right));
+  bottom: calc(max(var(--in), env(safe-area-inset-bottom)) + var(--stack) + 14px);
+  width: var(--team);
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.gotv-orders-grid { display: grid; gap: 3px; }
+.gotv .gotv-orders button {
+  display: grid;
+  grid-template-columns: 18px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 3px 8px 3px 6px;
+  background: rgb(9 12 17 / 0.86);
+  box-shadow: var(--edge);
+  color: var(--text);
+  text-align: start;
+  font: 600 13px/16px var(--font-ui);
+  transition: background-color 120ms ease-out, transform 90ms ease-out;
+}
+.gotv .gotv-orders button:hover:enabled { background: var(--raised); }
+.gotv .gotv-orders button:active:enabled { transform: scale(0.975); }
+.gotv .gotv-orders button:disabled { color: #93a3b8; }
+.gotv .gotv-orders button[aria-pressed="true"] { background: var(--side); color: var(--ink); opacity: 1; }
+.gotv .gotv-orders button[aria-pressed="true"] kbd { background: rgb(11 14 20 / 0.2); }
+.gotv .gotv-orders button > span { text-wrap: balance; }
+.gotv .gotv-orders button small { display: block; color: #aebccd; font: 600 11px/13px var(--font-ui); }
+.gotv .gotv-orders button > b { grid-column: 3; color: #aebccd; font: 700 13px/16px var(--font-ui); font-variant-numeric: tabular-nums; }
+/* A cor do motivo: verde vale a pena agora, vermelho não dá, âmbar dá no limite. */
+.gotv .gotv-orders button[data-tone="good"] { --why: var(--good); }
+.gotv .gotv-orders button[data-tone="bad"] { --why: var(--bad); }
+.gotv .gotv-orders button[data-tone="edge"] { --why: var(--edgy); }
+.gotv .gotv-orders button:not([data-tone="flat"])[data-tone] { box-shadow: var(--edge), inset 3px 0 var(--why); }
+.gotv .gotv-orders button:not([data-tone="flat"])[data-tone] small { color: var(--why); }
+.gotv-track { order: -1; display: grid; gap: 3px; margin: 0; padding: 7px 9px; border-radius: 4px; background: rgb(9 12 17 / 0.86); box-shadow: var(--edge); list-style: none; }
+.gotv-track li { position: relative; padding-left: 14px; color: var(--text); font: 600 12px/16px var(--font-ui); }
+.gotv-track li::before { content: ""; position: absolute; top: 4px; left: 0; width: 8px; height: 8px; border-radius: 50%; background: var(--gray); }
+.gotv-track li[data-tone="wait"]::before { background: none; box-shadow: inset 0 0 0 2px var(--side); }
+.gotv-track li[data-tone="good"] { color: var(--good); }
+.gotv-track li[data-tone="good"]::before { background: var(--good); }
+.gotv-track li[data-tone="bad"] { color: var(--bad); }
+.gotv-track li[data-tone="bad"]::before { background: var(--bad); }
+.gotv-track .gotv-track-wait { padding-left: 0; color: var(--gray); font-weight: 500; }
+.gotv-track .gotv-track-wait::before { content: none; }
+.gotv .gotv-pledge { margin: 0; padding: 6px 9px; border-radius: 4px; background: rgb(9 12 17 / 0.86); box-shadow: var(--edge); color: var(--text); font: 600 12px/16px var(--font-ui); }
+.gotv .gotv-pledge[data-tone="edge"] { color: var(--edgy); }
+.gotv .gotv-pledge[data-tone="bad"] { color: var(--bad); }
+/* A chamada, grande, quando sai e a cada virada */
+.gotv-shout {
+  position: absolute;
+  z-index: 5;
+  top: 158px;
+  left: 50%;
+  translate: -50%;
+  display: grid;
+  gap: 2px;
+  max-width: calc(100% - 32px);
+  padding: 8px 22px 10px;
+  border-bottom: 3px solid var(--side);
+  border-radius: 4px;
+  background: var(--box);
+  text-align: center;
+  pointer-events: none;
+  animation: gotv-shout var(--m-move) var(--m-out);
+}
+.gotv-shout strong { display: block; font: 700 32px/36px var(--font-display); text-wrap: balance; }
+.gotv .gotv-shout small { font: 600 13px/18px var(--font-ui); }
+.gotv-shout[data-tone="good"] { border-color: var(--good); }
+.gotv-shout[data-tone="good"] strong { color: #8be3a5; }
+.gotv-shout[data-tone="bad"] { border-color: var(--bad); }
+.gotv-shout[data-tone="bad"] strong { color: #ffb0a5; }
+@keyframes gotv-shout { from { opacity: 0; transform: translateY(-10px) scale(0.96); } }
+
+/* Rodapé: legenda, quem está na câmera e a barra. Parado, a barra sai e o resto desce para o lugar dela. */
+.gotv-bottom {
+  position: absolute;
+  left: 50%;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  translate: -50%;
+  width: max-content;
+  max-width: calc(100% - 16px);
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  pointer-events: none;
+  transition: translate var(--m-move) var(--m-both);
+}
+.gotv[data-idle] .gotv-bottom:not(:has(.gotv-bar [open], .gotv-bar :focus-visible)) { translate: -50% 52px; }
+.gotv-caption { max-width: min(520px, 100%); }
+/* O recorte da foto passa da borda de cima do quadro: a legenda sobe para não ficar atrás dele. */
+.gotv-caption:has(+ .gotv-card > .gotv-face:not([data-event]) > img:not(.crest)) { margin-bottom: 26px; }
+.gotv-caption b,
+.gotv-chat b { color: #9fc6ff; }
+.gotv-chat { display: grid; gap: 2px; width: min(360px, 100%); }
+.gotv-chat p { padding: 3px 9px; border-radius: 4px; background: var(--glass); }
+.gotv-card {
+  position: relative;
+  display: grid;
+  grid-template: "face who streak ammo" 52px "hp hp hp hp" 26px / 92px minmax(0, 1fr) auto auto;
+  align-items: center;
+  column-gap: 14px;
+  width: 440px;
+  max-width: 100%;
+  border-radius: 6px;
+  background: var(--box);
+  box-shadow: var(--drop);
+  color: var(--text);
+  isolation: isolate;
+}
+.gotv-card::before { content: ""; position: absolute; z-index: 2; inset: 0; border-radius: inherit; box-shadow: var(--edge); }
+/* O recorte passa da borda de cima; foto com fundo e inicial ficam no quadro. */
+.gotv-card > .gotv-face { grid-area: face; align-self: end; height: 52px; border-radius: 6px 0 0; font-size: 34px; }
+.gotv-card > .gotv-face:has(img:not(.crest)):not([data-event]) { height: 84px; margin-top: -32px; background: none; overflow: visible; }
+.gotv-card > .gotv-face > .crest { width: 26px; height: 26px; }
+.gotv-card > .gotv-face:not([data-event]) > img:not(.crest) { object-fit: contain; object-position: 50% 100%; transform: none; }
+.gotv-who { grid-area: who; min-width: 0; }
+.gotv-who > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gotv-who strong { font: 700 25px/27px var(--font-display); }
+.gotv .gotv-who small { font: 600 12px/15px var(--font-ui); }
+.gotv-who strong em { margin-left: 8px; padding: 1px 6px 2px; border-radius: 3px; background: rgb(248 250 255 / 0.14); color: #dfe7f1; font: 600 12px/15px var(--font-ui); vertical-align: 4px; }
+.gotv-card > .gotv-streak { grid-area: streak; font-size: 20px; }
+.gotv-ammo { grid-area: ammo; padding-right: 14px; white-space: nowrap; }
+.gotv-ammo b { font: 800 32px/34px var(--font-display); }
+.gotv .gotv-ammo small { margin-left: 5px; font: 600 17px/20px var(--font-display); }
+.gotv-card > .gotv-hp { grid-area: hp; height: 26px; border-radius: 0 0 6px 6px; }
+.gotv-card .gotv-hp > span { gap: 7px; padding-inline: 14px; }
+.gotv-card .gotv-hp b { font-size: 22px; line-height: 24px; }
+
+/* O lance que decide o round: as laterais saem, as faixas de cinema entram e só o placar, os abates e quem faz ficam */
+.gotv { --bar: clamp(30px, 7.5dvh, 78px); }
+.gotv-bars { position: absolute; inset: 0; overflow: hidden; pointer-events: none; opacity: 0; box-shadow: inset 0 0 min(24vh, 16vw) rgb(2 4 8 / 0.62); transition: opacity 320ms ease-out; }
+.gotv-bars::before,
+.gotv-bars::after { content: ""; position: absolute; inset-inline: 0; height: var(--bar); background: #05070a; transition: transform 420ms var(--m-out); }
+.gotv-bars::before { top: 0; transform: translateY(-101%); }
+.gotv-bars::after { bottom: 0; transform: translateY(101%); }
+.gotv[data-cine] .gotv-bars { opacity: 1; }
+.gotv[data-cine] .gotv-bars::before, .gotv[data-cine] .gotv-bars::after { transform: none; }
+.gotv :is(.gotv-team, .gotv-mapbox, .gotv-prep, .gotv-orders, .gotv-exit, .gotv-next, .gotv-alive, .gotv-chat, .gotv-notice) { transition: opacity 260ms ease-out; }
+/* Quem está com o mouse ou o teclado em cima de um deles não perde o controle no meio do clique. */
+.gotv[data-cine] :is(.gotv-team, .gotv-mapbox, .gotv-prep, .gotv-orders, .gotv-exit, .gotv-next[data-ended], .gotv-alive, .gotv-chat, .gotv-notice):not(:hover, :focus-within) { opacity: 0; }
+.gotv[data-cine] .gotv-bar:not(:hover, :has([open]), :has(:focus-visible)) { opacity: 0; }
+.gotv[data-cine] .gotv-bottom:not(:has(.gotv-bar [open], .gotv-bar :focus-visible)) { translate: -50% calc(56px - var(--bar) - 14px); }
+
+/* A tarja do lance: a foto sai pela borda de cima, o feito em letras do tamanho dele */
+.gotv-feat {
+  position: relative;
+  display: grid;
+  grid-template-columns: 148px auto auto;
+  align-items: center;
+  column-gap: 20px;
+  height: 104px;
+  max-width: calc(100vw - 16px);
+  padding-right: 26px;
+  border-radius: 8px;
+  background: var(--box);
+  box-shadow: inset 0 -5px var(--side), var(--edge), var(--drop);
+  color: var(--text);
+  animation: gotv-feat-in 340ms var(--m-out), gotv-feat-out 260ms ease-in 2.7s forwards;
+}
+.gotv-feat[data-hold] { animation: gotv-feat-in 340ms var(--m-out); }
+.gotv-feat > .gotv-face { align-self: end; height: 104px; border-radius: 8px 0 0 8px; background: none; font-size: 64px; }
+.gotv-feat > .gotv-face:has(img) { height: 156px; margin-top: -52px; overflow: visible; }
+.gotv-feat > .gotv-face > img:not(.crest) { object-fit: contain; object-position: 50% 100%; transform: none; animation: gotv-feat-face 460ms var(--m-out); }
+.gotv-feat > .gotv-face[data-event] { height: 104px; margin-top: 0; overflow: hidden; }
+.gotv-feat > .gotv-face[data-event] > img { object-fit: cover; object-position: 50% 0; }
+.gotv-feat > span { min-width: 0; }
+.gotv-feat > span > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gotv-feat b { font: 800 34px/36px var(--font-display); }
+.gotv .gotv-feat small { color: #c6d2e1; font: 600 14px/19px var(--font-ui); }
+.gotv-feat > strong { color: var(--side); font: 800 92px/88px var(--font-display); white-space: nowrap; animation: gotv-feat-big 420ms cubic-bezier(0.2, 1.3, 0.4, 1) 110ms backwards; }
+@keyframes gotv-feat-in { from { opacity: 0; transform: translateY(26px); } }
+@keyframes gotv-feat-out { to { opacity: 0; transform: translateY(10px); } }
+@keyframes gotv-feat-face { from { opacity: 0; transform: translateX(-22px); } }
+@keyframes gotv-feat-big { from { opacity: 0; transform: scale(1.5); } }
+
+/* A vinheta entre a partida e o replay: a faixa do clube cruza a tela, e a cena troca por baixo dela */
+.gotv-wipe { position: absolute; z-index: 40; inset: 0; overflow: hidden; pointer-events: none; }
+.gotv .gotv-wipe > i { position: absolute; inset: -4% -30%; display: grid; place-items: center; transform: translateX(-125%) skewX(-14deg); animation: gotv-wipe 640ms cubic-bezier(0.55, 0.05, 0.35, 1) both; }
+.gotv .gotv-wipe > i:first-child { background: #0b0e14; }
+.gotv .gotv-wipe > i:last-child { border-inline: 2.4vw solid var(--wipe-edge); background: var(--wipe); animation-delay: 45ms; }
+.gotv-wipe .crest { width: min(24vh, 200px); height: min(24vh, 200px); padding: 22px; border-radius: 10px; object-fit: contain; transform: skewX(14deg); }
+@keyframes gotv-wipe { 38%, 52% { transform: translateX(0) skewX(-14deg); } to { transform: translateX(125%) skewX(-14deg); } }
+
+/* Barra: cabe entre os cartões. O que não cabe vai para "Mais". */
+.gotv-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 46px;
+  max-width: 100%;
+  padding-inline: 4px;
+  border-radius: 8px;
+  background: var(--box);
+  box-shadow: var(--edge), var(--drop);
+  pointer-events: auto;
+  transition: opacity 200ms ease-out;
+}
+.gotv[data-idle] .gotv-bar:not(:has([open])):not(:has(:focus-visible)) { opacity: 0; }
+.gotv-bar > div { display: flex; gap: 2px; }
+.gotv-bar hr { width: 1px; height: 22px; margin: 0 5px; border: 0; background: rgb(248 250 255 / 0.16); }
+.gotv-bar :is(button, summary) { display: grid; place-items: center; min-width: 36px; height: 38px; padding-inline: 10px; color: #d5deea; white-space: nowrap; }
+.gotv-bar :is(button, summary):hover { background: rgb(248 250 255 / 0.1); color: #fff; }
+.gotv-bar button[aria-pressed="true"] { background: rgb(248 250 255 / 0.18); color: #fff; }
+.gotv-bar button:disabled { opacity: 0.35; }
+.gotv-bar .gotv-xray[aria-pressed="true"] { background: #e8b23a; color: #14110a; }
+.gotv-bar .gotv-play { background: #f8faff; color: #0b1017; }
+.gotv-bar .gotv-play:hover { background: #d5deea; color: #0b1017; }
+.gotv-bar .gotv-skip { display: flex; align-items: center; gap: 6px; }
+.gotv-bar :is(.gotv-slim, .gotv-speeds, .gotv-screen-menu, .gotv-reel-menu),
+.gotv-menu summary svg,
+.gotv-bar .gotv-skip span { display: none; }
+
+/* Monitor grande: o HUD cresce junto, para ler da mesma distância */
+@media (min-width: 1700px) and (min-height: 900px) {
+  .gotv { --radar: 288px; }
+  .gotv :is(.gotv-top, .gotv-team, .gotv-kills, .gotv-orders, .gotv-shout, .gotv-card, .gotv-feat, .gotv-exit, .gotv-next) { zoom: 1.18; }
+  .gotv-prep li { min-height: 31px; font-size: 14px; }
+  .gotv-bar .gotv-speeds { display: flex; }
+  .gotv-bar .gotv-speed { display: none; }
+  .gotv-bar .gotv-skip span { display: inline; }
+}
+/* Notebook: "Melhores momentos" vai para o menu, e a janela baixa encolhe os cartões */
+@media (max-width: 1399px) {
+  .gotv-bar .gotv-reel { display: none; }
+  .gotv-bar .gotv-reel-menu { display: grid; }
+}
+@media (max-height: 790px) {
+  .gotv { --card: 56px; --gap: 5px; --radar: 208px; }
+  .gotv .gotv-orders button { min-height: 27px; }
+  .gotv-prep { gap: 2px; }
+  .gotv-prep li { min-height: 24px; }
+  .gotv-orders[data-waiting] button:disabled:not([aria-pressed="true"]) { display: none; }
+}
+/* Entre o radar e os cartões, a quarta ficha só fica se estiver valendo. */
+@media (min-height: 701px) and (max-height: 760px) {
+  .gotv-prep li:nth-child(n + 4):not([data-live]) { display: none; }
+}
+@media (max-width: 1240px) {
+  .gotv-bar :is(.gotv-wide, .gotv-screen, hr, .gotv-skip),
+  .gotv-menu summary span { display: none; }
+  .gotv-bar :is(.gotv-slim, .gotv-screen-menu),
+  .gotv-menu summary svg { display: grid; }
+  .gotv-bar { gap: 6px; }
+  .gotv-bar > :is(button, details),
+  .gotv-bar > details > summary { min-width: 44px; height: 44px; }
+  .gotv-bar { height: 50px; }
+}
+@media (max-width: 1140px) {
+  .gotv .gotv-next span { display: none; }
+}
+/* Janela pequena: cartão de duas linhas, sem bolso nem granadas */
+@media (max-width: 1000px), (max-height: 700px) {
+  .gotv { --in: 12px; --radar: 136px; --team: 156px; --card: 38px; --gap: 4px; }
+  .gotv-mapbox > :is(.gotv-map-head, .gotv-map-foot) { display: none; }
+  .gotv-prep { top: calc(max(var(--in), env(safe-area-inset-top)) + var(--radar) + 8px); width: 172px; }
+  /* Coluna estreita: o número fica no canto, e a conta de rounds segue o nome na linha em que ele acaba. */
+  .gotv-prep li { display: block; align-content: center; padding-inline: 44px 6px; }
+  .gotv-prep b { position: absolute; left: 9px; top: 50%; translate: 0 -50%; }
+  .gotv-prep li > span { display: inline; margin-inline-end: 4px; }
+  .gotv-prep small { display: inline-block; }
+  .gotv-score { grid-template-columns: 1fr 78px 1fr; width: 348px; height: 50px; }
+  .gotv-score > div { gap: 8px; padding-inline: 10px 6px; }
+  .gotv-score > .CT { padding-inline: 6px 10px; }
+  .gotv-score :is(.crest, .CT > svg, .TR > svg) { width: 26px; height: 26px; }
+  .gotv-club { gap: 2px; }
+  .gotv-club strong { font-size: 18px; line-height: 19px; }
+  .gotv-maps em { width: 7px; height: 7px; }
+  .gotv-score > div > b { font-size: 34px; line-height: 36px; }
+  .gotv-clock strong { font-size: 23px; line-height: 24px; }
+  .gotv .gotv-clock small { font-size: 11px; line-height: 13px; }
+  .gotv .gotv-unit { grid-template: "face top" minmax(0, 1fr) "face hp" 17px / 34px minmax(0, 1fr); }
+  .gotv .gotv-team.CT .gotv-unit { grid-template: "top face" minmax(0, 1fr) "hp face" 17px / minmax(0, 1fr) 34px; }
+  .gotv-unit-top { padding: 1px 6px 0; }
+  .gotv-unit-top > b { font-size: 13px; }
+  .gotv-unit-mid { display: none; }
+  .gotv .gotv-unit:has(.gotv-tag) .gotv-unit-mid { display: flex; grid-area: top; justify-self: end; padding: 1px 6px 0; }
+  .gotv-team.CT .gotv-unit:has(.gotv-tag) .gotv-unit-mid { justify-self: start; }
+  .gotv-unit:has(.gotv-tag) :is(.gotv-kd, .gotv-nades) { display: none; }
+  .gotv .gotv-unit[data-dead],
+  .gotv .gotv-team.CT .gotv-unit[data-dead] { grid-template-rows: 100% 0; }
+  .gotv-unit .gotv-hp > span { gap: 4px; padding-inline: 6px; }
+  .gotv-unit .gotv-hp b { font-size: 15px; line-height: 16px; }
+  .gotv-unit-top { gap: 4px; }
+  .gotv-kd { gap: 0; }
+  .gotv-kd .gear { display: none; }
+  .gotv-kd + .gotv-kd { margin-left: -4px; }
+  .gotv-kd + .gotv-kd::before { content: "/"; }
+  .gotv-unit .gotv-hp .gear:last-child { height: 11px; width: auto; max-width: 48px; }
+  .gotv-kills li:nth-last-child(n + 5) { display: none; }
+  .gotv-kills li { height: 25px; gap: 7px; padding-inline: 8px; }
+  .gotv-kills b { font-size: 13px; }
+  .gotv .gotv-orders { width: 176px; }
+  .gotv .gotv-orders button { min-height: 26px; grid-template-columns: 16px 1fr auto; gap: 6px; padding: 2px 6px 2px 4px; font-size: 12px; line-height: 14px; }
+  .gotv .gotv-orders kbd { width: 16px; height: 16px; font-size: 11px; }
+  .gotv-track { padding: 4px 6px; }
+  .gotv-read { grid-template-columns: 62px minmax(0, 1fr) 62px; width: 348px; min-height: 42px; }
+  .gotv-read > p { padding: 2px 4px; gap: 0; }
+  .gotv-read strong { font-size: 18px; line-height: 19px; }
+  .gotv .gotv-read small { font-size: 11px; line-height: 13px; }
+  .gotv-read-side { gap: 2px; padding: 2px 4px; }
+  .gotv-read-side > b { font-size: 21px; line-height: 19px; }
+  .gotv-read-side > small + b { font-size: 14px; line-height: 15px; }
+  .gotv-pips { gap: 2px; }
+  .gotv-pips em { width: 7px; height: 4px; }
+  .gotv-read-side[data-star] > .gotv-face { width: 32px; min-height: 39px; font-size: 18px; }
+  .gotv-read-side[data-star] > b { font-size: 17px; }
+  .gotv-shout { top: 120px; }
+  .gotv-shout strong { font-size: 26px; line-height: 30px; }
+  .gotv-card { grid-template: "face who streak ammo" 42px "hp hp hp hp" 22px / 72px minmax(0, 1fr) auto auto; width: 348px; column-gap: 10px; }
+  .gotv-card > .gotv-face { height: 42px; }
+  .gotv-card > .gotv-face:has(img:not(.crest)):not([data-event]) { height: 66px; margin-top: -24px; }
+  .gotv-who strong { font-size: 20px; line-height: 22px; }
+  .gotv-ammo { padding-right: 10px; }
+  .gotv-ammo b { font-size: 26px; line-height: 28px; }
+  .gotv-card > .gotv-hp { height: 22px; }
+  .gotv-card .gotv-hp b { font-size: 18px; line-height: 22px; }
+  .gotv-pause { max-width: 340px; }
+  .gotv-feat { grid-template-columns: 96px auto auto; column-gap: 12px; height: 72px; padding-right: 16px; }
+  .gotv-feat > .gotv-face, .gotv-feat > .gotv-face[data-event] { height: 72px; font-size: 44px; }
+  .gotv-feat > .gotv-face:has(img) { height: 104px; margin-top: -32px; }
+  .gotv-feat b { font-size: 23px; line-height: 25px; }
+  .gotv .gotv-feat small { font-size: 12px; line-height: 16px; }
+  .gotv-feat > strong { font-size: 60px; line-height: 58px; }
+}
+/* Celular em pé: os times viram gaveta, aberta pelo contador de vivos, e as chamadas uma faixa em cima da barra */
+@media (max-width: 700px) {
+  .gotv { --in: 8px; --radar: 112px; --card: 58px; --read: 50px; }
+  .gotv-read { width: calc(100vw - 16px); min-height: 46px; margin-top: -2px; border-radius: 6px; }
+  .gotv-score:has(+ .gotv-read) { border-radius: 6px; }
+  .gotv-top { top: max(8px, env(safe-area-inset-top)); }
+  .gotv-score { grid-template-columns: 1fr 72px 1fr; width: 268px; }
+  .gotv-score .crest { display: none; }
+  .gotv-mapbox { top: calc(66px + var(--read)); }
+  /* Só a mais forte das que pesam agora. */
+  .gotv-prep { top: calc(84px + var(--read) + var(--radar)); width: min(156px, calc(100vw - 234px)); }
+  .gotv-prep li { line-height: 14px; }
+  .gotv-prep li:not([data-live]), .gotv-prep li[data-live] ~ li[data-live] { display: none; }
+  .gotv .gotv-orders button small { display: none; }
+  .gotv .gotv-orders button > b { display: none; }
+  .gotv .gotv-orders button:not([data-tone="flat"])[data-tone] { box-shadow: var(--edge), inset 0 3px var(--why); }
+  .gotv .gotv-exit { top: max(10px, env(safe-area-inset-top)); width: 44px; height: 44px; padding: 0; justify-content: center; }
+  .gotv-exit span { display: none; }
+  .gotv .gotv-alive {
+    position: absolute;
+    top: calc(66px + var(--read));
+    right: 8px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 44px;
+    padding-inline: 12px;
+    background: var(--box);
+    box-shadow: var(--edge);
+  }
+  .gotv-alive b { font: 700 20px/22px var(--font-display); }
+  .gotv-alive span { color: var(--side); }
+  .gotv .gotv-next { top: calc(116px + var(--read)); right: 8px; width: 44px; height: 44px; padding: 0; justify-content: center; }
+  .gotv .gotv-next kbd { display: none; }
+  .gotv .gotv-next[data-ended] { width: auto; padding-inline: 14px; }
+  .gotv .gotv-next[data-ended] span { display: inline; }
+  .gotv-kills { top: calc(166px + var(--read)); }
+  .gotv-rec { top: calc(186px + var(--read)); right: auto; left: 8px; }
+  .gotv-pause { display: none; }
+  .gotv-team { display: none; z-index: 3; bottom: 124px; width: calc(50% - 12px); }
+  .gotv[data-teams] .gotv-team { display: grid; }
+  .gotv[data-teams] .gotv-card { visibility: hidden; }
+  .gotv .gotv-unit { grid-template: "face top" 21px "face mid" minmax(0, 1fr) "hp hp" 19px / 40px minmax(0, 1fr); background: var(--panel); }
+  .gotv .gotv-team.CT .gotv-unit { grid-template: "top face" 21px "mid face" minmax(0, 1fr) "hp hp" 19px / minmax(0, 1fr) 40px; }
+  .gotv .gotv-unit[data-dead],
+  .gotv .gotv-team.CT .gotv-unit[data-dead] { grid-template-rows: 24px minmax(0, 1fr) 0; background: #0d131b; }
+  .gotv .gotv-unit .gotv-unit-mid { display: flex; grid-area: mid; justify-self: stretch; padding: 0 6px; }
+  .gotv-unit:has(.gotv-tag) .gotv-kd { display: flex; }
+  .gotv-money { display: none; }
+  .gotv-unit[data-dead] .gotv-money { display: block; }
+  :is(.gotv-slot-n, .gotv-seat > .gotv-streak) { display: none; }
+  .gotv .gotv-orders { right: 8px; bottom: 68px; left: 8px; width: auto; }
+  .gotv-orders-grid { grid-auto-flow: column; grid-auto-columns: 1fr; }
+  .gotv .gotv-orders button { grid-template-columns: 1fr; min-height: 44px; padding: 2px 4px; font-size: 12px; line-height: 13px; text-align: center; }
+  .gotv .gotv-orders kbd { display: none; }
+  .gotv-orders .gotv-track { justify-self: center; }
+  .gotv-orders .gotv-track li:not(:last-child) { display: none; }
+  /* A faixa das chamadas mora entre a barra e a legenda, com o andamento da última. */
+  .gotv-bottom { max-width: calc(100% - 12px); }
+  .gotv[data-idle] .gotv-bottom:not(:has(.gotv-bar [open], .gotv-bar :focus-visible)) { translate: -50%; }
+  .gotv-bottom .gotv-bar { margin-top: 84px; }
+  .gotv-card { max-width: calc(100vw - 16px); }
+  .gotv-feat { width: calc(100vw - 16px); grid-template-columns: 84px minmax(0, 1fr) auto; }
+  .gotv-shout { top: calc(196px + var(--read)); }
+  .gotv-shout strong { font-size: 24px; line-height: 28px; }
+  .gotv .gotv-bar { gap: 3px; }
+  .gotv .gotv-bar > :is(button, details) { flex: 1 1 40px; min-width: 40px; }
+  .gotv .gotv-bar > button, .gotv .gotv-bar > details > summary { min-width: 40px; }
+  .gotv .gotv-bar .gotv-xray { padding-inline: 0; font-size: 12px; letter-spacing: 0; }
+  .gotv .gotv-radar[data-big] { --wide: min(100vw - 16px, 100dvh - 320px - var(--read)); top: calc(118px + var(--read)); translate: -50% 0; }
+  /* O próximo round mora no canto direito do mapa: a troca de andar vai para o esquerdo. */
+  .gotv .gotv-radar[data-big] button { right: auto; left: 4px; min-height: 44px; }
+  /* E a ficha da semana sobe para a faixa livre ao lado do contador de vivos, fora do mapa. */
+  .gotv[data-screen="radar"] .gotv-prep { top: calc(66px + var(--read)); width: calc(100vw - 112px); }
+  .gotv[data-screen="radar"] .gotv-prep li { min-height: 44px; }
+  .gotv[data-screen="radar"] .gotv-kills { top: calc(126px + var(--read) + min(100vw - 16px, 100dvh - 320px - var(--read))); }
+  .gotv-notice:has(button) { flex-wrap: nowrap; text-align: start; }
+}
+/* O aviso tem faixa própria: no 3D, embaixo do minimapa; no mapa grande, embaixo do placar. O que morava ali desce enquanto ele está na tela. */
+@media (max-width: 700px) and (min-height: 451px) {
+  .gotv:not([data-screen="radar"]) .gotv-top > :not(.gotv-notice) + .gotv-notice { margin-top: calc(var(--radar) + 10px); }
+  .gotv:not([data-screen="radar"]):has(.gotv-notice) :is(.gotv-prep, .gotv-kills, .gotv-shout) { top: calc(146px + var(--read) + var(--radar)); }
+  .gotv[data-screen="radar"]:has(.gotv-notice) { --read: 120px; }
+}
+/* Telefone estreito: o placar abre espaço para o botão de sair. */
+@media (max-width: 380px) {
+  .gotv-score { margin-right: 48px; }
+}
+@media (max-width: 350px) {
+  .gotv-score { width: 240px; }
+  .gotv .gotv-bar { gap: 0; }
+}
+/* Telefone deitado: a cartela fica de fora até a pessoa tocar */
+@media (max-height: 450px) {
+  .gotv { --radar: 104px; --card: 34px; --gap: 3px; }
+  .gotv[data-idle] .gotv-card,
+  .gotv-orders .gotv-track,
+  .gotv-prep li:not([data-live]),
+  .gotv-prep li[data-live] ~ li[data-live] ~ li[data-live] { display: none; }
+  .gotv-prep li { line-height: 13px; }
+  .gotv-kills li:nth-last-child(n + 4) { display: none; }
+}
+/* Mais baixo que isso, entre o radar e os cartões só cabe a mais forte, e no fim em uma linha. */
+@media (max-height: 385px) {
+  .gotv-prep li[data-live] ~ li[data-live] { display: none; }
+}
+@media (max-height: 350px) {
+  .gotv-prep li { text-overflow: ellipsis; white-space: nowrap; }
+}
+/* Deitado e estreito, a faixa fica entre a cartela e as chamadas: uma linha, com a largura que sobra. */
+@media (max-width: 700px) and (max-height: 450px) {
+  .gotv-notice { max-width: calc(100vw - 232px); }
+  .gotv-prep { width: min(340px, 100vw - 16px); }
+  .gotv-prep li { text-overflow: ellipsis; white-space: nowrap; }
+}
+/* E as chamadas viram faixa embaixo do placar: na coluna da direita elas cobririam o botão de sair. */
+@media (min-width: 701px) and (max-height: 480px) {
+  .gotv .gotv-orders { inset: 106px auto auto 50%; width: min(430px, 100vw - 2 * (var(--team) + 40px)); translate: -50% 0; }
+  .gotv-prep { width: min(220px, max(50vw - 215px, var(--team) + 40px) - var(--in) - 8px); }
+  .gotv-orders-grid { grid-auto-flow: column; grid-auto-columns: 1fr; }
+  .gotv .gotv-orders button { grid-template-columns: 1fr; min-height: 44px; padding: 2px 4px; line-height: 13px; text-align: center; }
+  .gotv .gotv-orders button :is(kbd, small, b) { display: none; }
+  .gotv .gotv-orders button:not([data-tone="flat"])[data-tone] { box-shadow: var(--edge), inset 0 3px var(--why); }
+  .gotv-kills { top: calc(max(var(--in), env(safe-area-inset-top)) + 42px); }
+  .gotv-shout { top: 156px; }
+  .gotv-top > :not(.gotv-notice) + .gotv-notice { margin-top: 50px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gotv-feat { animation: gotv-feat-out 1ms 2.7s forwards; }
+  .gotv-feat[data-hold], .gotv-feat :is(strong, img) { animation: none; }
+  .gotv-bars, .gotv-bars::before, .gotv-bars::after { transition: none; }
+  .gotv-wipe { display: none; }
+  .gotv :is(.gotv-streak, .gotv-tag, .gotv-shout, .gotv-read strong, .gotv-kills li, .gotv-leap) { animation: none; }
+  .gotv :is(.gotv-hp *, .gotv-next > i, .gotv-pips em, .gotv-bottom, .gotv-kills li, .gotv-orders button, .gotv-prep li) { transition: none; }
+  .gotv-prep li::before { transition: none; }
+  .gotv-radar b[data-stake]::after { content: none; }
+}

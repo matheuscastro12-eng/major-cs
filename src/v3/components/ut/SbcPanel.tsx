@@ -1,0 +1,284 @@
+import { td, tk, useI18n } from "../../i18n";
+import { useRef, useState } from "react";
+import * as U from "../../engine/ut/utEngine";
+import { Bar } from "../ui";
+import type { Run } from "./adapters";
+import Foil from "./Foil";
+import { Countdown, Phrase, RewardDetail, Tag, ViewTabs } from "./UtParts";
+
+const PAGE = 20;
+type Filter = "todos" | U.SbcTag | "concluidos";
+
+function Tags({ entry }: { entry: U.SbcEntry }) {
+  const { t } = useI18n();
+  return (
+    <span className="utv2-tags">
+      {entry.tags.includes("DESTAQUE") && <Tag tone="hot">{t("ut.store.featured")}</Tag>}
+      {entry.tags.includes("REPETIVEL") && <Tag>{t("ut.sbc.repeatable")}</Tag>}
+      {entry.expiresAt && (
+        <Tag>
+          <Phrase text={t("ut.sbc.expires")} parts={{ time: <Countdown to={entry.expiresAt} /> }} />
+        </Tag>
+      )}
+      {entry.completed && <Tag tone="good">{t("ut.sbc.done")}</Tag>}
+    </span>
+  );
+}
+
+export default function SbcPanel({ s, run }: { s: U.UtState; run: Run }) {
+  const { t } = useI18n(),
+    entries = U.listSbcs(s),
+    [filter, sift] = useState<Filter>("todos"),
+    [challengeId, choose] = useState(entries[0].challenge.id),
+    [picked, pick] = useState<(string | null)[]>([]),
+    [target, aim] = useState<number | null>(null),
+    selection = useRef<HTMLHeadingElement>(null),
+    [bench, onlyBench] = useState(true),
+    [shown, more] = useState(PAGE),
+    [note, tell] = useState("");
+  // O semanal troca de id na virada da semana: sem ele, vale o primeiro da lista.
+  const entry =
+      entries.find((e) => e.challenge.id === challengeId) ?? entries[0],
+    { challenge } = entry,
+    cards = new Map(s.clubCards.map((c) => [c.id, c])),
+    slots = Array.from({ length: 5 }, (_, i) => {
+      const id = picked[i];
+      return id && cards.has(id) ? id : null;
+    }),
+    ids = slots.filter((id) => id !== null),
+    v = U.evaluateSbcSubmission(s, challenge.id, ids)!,
+    starterIds = new Set(Object.values(s.activeSquad)),
+    starters = v.activeSquadIds.map((id) => cards.get(id)!.nick).join(", "),
+    list = entries.filter((e) =>
+      filter === "todos"
+        ? true
+        : filter === "concluidos"
+          ? e.completed
+          : e.tags.includes(filter),
+    ),
+    // Só o que entra: carta em evolução nunca, titular só nos temáticos.
+    usable = s.clubCards
+      .filter(
+        (c) =>
+          !U.isEvolving(s, c) &&
+          !(starterIds.has(c.id) && (entry.classic || bench)),
+      )
+      .sort((a, b) => a.overall - b.overall);
+  function change(next: (string | null)[]) {
+    aim(null);
+    pick(next);
+    tell("");
+  }
+  function suggest() {
+    const r = U.suggestSbcCards(s, challenge.id);
+    change(r.ids);
+    tell(
+      r.valid
+        ? tk("ut.sbc.suggest.ready")
+        : r.ids.length < 5
+          ? tk("ut.sbc.suggest.few")
+          : tk("ut.sbc.suggest.close"),
+    );
+  }
+  function submit() {
+    if (
+      starters &&
+      !window.confirm(
+        t("ut.entregarEmDefinitivoOsTitularesE", { starters }),
+      )
+    )
+      return;
+    const result = U.completeSbc(s, challenge.id, ids, {
+      confirmActiveSquad: !!starters,
+    });
+    run(result);
+    if (result.ok) change([]);
+  }
+  const count = (tag: U.SbcTag) =>
+    entries.filter((e) => e.tags.includes(tag)).length;
+  return (
+    <>
+      <ViewTabs
+        label={t("ut.sbc.filter")}
+        value={filter}
+        onChange={sift}
+        items={[
+          { id: "todos", label: tk("ut.sbc.all"), count: entries.length },
+          { id: "DESTAQUE", label: tk("ut.store.featured"), count: count("DESTAQUE") },
+          { id: "REPETIVEL", label: tk("ut.sbc.repeatables"), count: count("REPETIVEL") },
+          { id: "EXPIRA", label: tk("ut.sbc.timed"), count: count("EXPIRA") },
+          {
+            id: "concluidos",
+            label: tk("ut.sbc.completed"),
+            count: entries.filter((e) => e.completed).length,
+          },
+        ]}
+      />
+      {!list.length && <p>{t("ut.sbc.none")}</p>}
+      <div className="grid utv2-lobbies" role="group" aria-label={t("ut.sbcs")}>
+        {list.map((e) => (
+          <button
+            key={e.challenge.id}
+            className={e === entry ? "on" : ""}
+            aria-pressed={e === entry}
+            onClick={() => {
+              choose(e.challenge.id);
+              change([]);
+            }}
+          >
+            <Tags entry={e} />
+            <b>{td(e.challenge.name)}</b>
+            <small>{td(U.describeReward(e.challenge.reward))}</small>
+            <span>
+              {t(e.challenge.maxCompletions > 1 ? "ut.sbc.deliveries.other" : "ut.sbc.deliveries.one", { n: e.done, max: e.challenge.maxCompletions })}
+            </span>
+          </button>
+        ))}
+      </div>
+      <section>
+        <h2>
+          {td(challenge.name)} <Tags entry={entry} />
+        </h2>
+        <p>{td(challenge.description)}</p>
+        <div className="utv2-tags sbc-requirements">
+          {v.checks.map((check) => (
+            <Tag key={check.label} tone={check.met ? "good" : undefined}>
+              {td(check.label)}{check.met && " ✓"}
+            </Tag>
+          ))}
+        </div>
+        <div className="utv2-sbc-slots">
+          {slots.map((id, i) => {
+            const card = id && cards.get(id);
+            return card ? (
+              <button
+                key={card.id}
+                aria-label={t("ut.sbc.removeName", { nick: card.nick })}
+                onClick={() => change(slots.with(i, null))}
+              >
+                <Foil c={card} />
+                <small>
+                  {t(starterIds.has(card.id) ? "ut.sbc.removeStarter" : "ut.sbc.remove")}
+                </small>
+              </button>
+            ) : (
+              <button
+                key={i}
+                className="utv2-slot"
+                aria-pressed={target === i}
+                disabled={entry.completed}
+                onClick={() => {
+                  aim(i);
+                  selection.current?.focus({ preventScroll: true });
+                  selection.current?.scrollIntoView({ block: "start" });
+                }}
+              >
+                <svg viewBox="0 0 80 80" aria-hidden="true">
+                  <circle cx="35" cy="24" r="15" fill="currentColor" />
+                  <path d="M6 69v-6q0-19 29-19t29 19v6Z" fill="currentColor" />
+                  <circle cx="60" cy="56" r="17" fill="var(--accent)" stroke="var(--ice)" strokeWidth="3" />
+                  <path d="M51 56h18m-9-9v18" stroke="var(--panel)" strokeWidth="4" />
+                </svg>
+                <b>{t("ut.sbc.slot", { n: i + 1 })}</b>
+                <span>{t(entry.completed ? "ut.sbc.done" : bench || entry.classic ? "ut.sbc.chooseReserve" : "ut.sbc.choosePlayer")}</span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex">
+          <button
+            className="action"
+            disabled={!v.valid || entry.completed || !!s.liveMatch}
+            onClick={submit}
+          >
+            {t(entry.completed ? "ut.sbc.submitted" : "ut.sbc.submit")}
+          </button>
+          <button disabled={entry.completed} onClick={suggest}>
+            {t("ut.sbc.auto")}
+          </button>
+          <button disabled={!ids.length} onClick={() => change([])}>
+            {t("ut.limpar")}
+          </button>
+        </div>
+        <p role="status">{note && td(note)}</p>
+        {starters && (
+          <p className="bad">{t("ut.sbc.leaving", { names: starters })}</p>
+        )}
+      </section>
+      <div className="split">
+        <section>
+          <h2>
+            {t("ut.requisitos")}{" "}
+            <small>
+              {t("ut.nOf", { n: v.checks.filter((c) => c.met).length, max: v.checks.length })}
+            </small>
+          </h2>
+          {v.checks.map((c) => (
+            <Bar
+              key={c.label}
+              label={td(c.label)}
+              value={Math.min(c.current, c.target)}
+              max={c.target}
+              text={`${c.current}/${c.target}${c.met ? " ✓" : ""}`}
+              tone={c.met ? "good" : undefined}
+            />
+          ))}
+          {ids.length > 0 &&
+            v.reasons
+              .filter((r) => !v.checks.some((c) => r.startsWith(c.label)))
+              .map((r) => <p key={r}>{td(r)}</p>)}
+        </section>
+        <section>
+          <h2>{t("ut.prize")}</h2>
+          <RewardDetail reward={challenge.reward} />
+          <p>
+            {t("ut.sbc.consumed")}
+            {entry.classic && ` ${t("ut.sbc.noStarters")}`}
+          </p>
+        </section>
+      </div>
+      <h2 className="division" ref={selection} tabIndex={-1}>
+        {target === null ? t("ut.sbc.yours") : t("ut.sbc.pickFor", { n: target + 1 })} <small>{t(usable.length === 1 ? "ut.sbc.usable.one" : "ut.sbc.usable.other", { n: usable.length })}</small>
+      </h2>
+      {!entry.classic && (
+        <button
+          aria-pressed={!bench}
+          className={bench ? "" : "on"}
+          onClick={() => onlyBench(!bench)}
+        >
+          {t("ut.sbc.withStarters")}
+        </button>
+      )}
+      {!usable.length && (
+        <p>
+          {t("ut.sbc.noReserve")} <a href="#ut/packs">{t("ut.openPacks")}</a>
+        </p>
+      )}
+      <div className="cards">
+        {usable.slice(0, shown).map((c) => {
+          const on = ids.includes(c.id),
+            place = t(starterIds.has(c.id) ? "solo.titular" : "solo.reserva");
+          return (
+            <button
+              key={c.id}
+              aria-pressed={on}
+              className={on ? "on" : ""}
+              disabled={!on && ids.length >= 5}
+              onClick={() =>
+                change(on
+                  ? slots.with(slots.indexOf(c.id), null)
+                  : slots.with(target ?? slots.indexOf(null), c.id))
+              }
+            >
+              <Foil c={c} />
+              {on ? t("ut.sbc.picked", { place }) : place}
+            </button>
+          );
+        })}
+      </div>
+      {usable.length > shown && (
+        <button onClick={() => more(shown + PAGE)}>{t("market.mostrarMais")}</button>
+      )}
+    </>
+  );
+}

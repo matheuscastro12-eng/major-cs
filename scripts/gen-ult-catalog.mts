@@ -45,7 +45,7 @@ export const ULT_CATALOG_MONTHS: Record<number, SnapCard[]> = `;
 
 writeFileSync(
   new URL('../server/ultimate-catalog.snapshot.ts', import.meta.url),
-  `${header}${JSON.stringify(months)} as unknown as Record<number, SnapCard[]>;\n`,
+  `${header}JSON.parse(${JSON.stringify(JSON.stringify(months))}) as Record<number, SnapCard[]>;\n`,
 );
 const sample = months[FIRST]!;
 console.log(`snapshot gerado: ${LAST - FIRST + 1} meses, ${sample.length} cartas no mês ${FIRST}`);

@@ -1,0 +1,437 @@
+import { formatDecimal, formatPercent, td, tk, useI18n } from "../../i18n";
+import { useState } from "react";
+import type { Dispatch, SetStateAction } from "react";
+import * as U from "../../engine/ut/utEngine";
+import type { ProfileMatch } from "../../engine/profile";
+import { loadMapMeta, mapName, num, openedAt, type Run } from "./adapters";
+import type { VetoSides } from "../../engine/mapVeto";
+import type { MapId } from "../../types";
+import { STYLE_LABEL } from "../coachText";
+import HouseVeto from "../HouseVeto";
+import { go } from "../motion/screen";
+import { Bar, Tabs } from "../ui";
+import Foil from "./Foil";
+import Fresh from "./Fresh";
+import MatchRead, { Reading, StyleEdge } from "./MatchRead";
+import SwissPanel from "./SwissPanel";
+import { Countdown, Phrase, SquadStrip, Stats } from "./UtParts";
+import { useStill } from "./useStill";
+
+export type MatchProps = {
+  s: U.UtState;
+  run: Run;
+  record: (m: ProfileMatch) => void;
+};
+/** Abre a partida na tela. */
+export function PlayButton({
+  s,
+  run,
+  rival,
+  create,
+  label,
+  disabled,
+}: Pick<MatchProps, "s" | "run"> & {
+  /** Adversário da casa: abre o veto antes da partida. Sem ele, o mapa já está decidido. */
+  rival?: U.UtRival;
+  create: (vetoed?: MapId) => ReturnType<typeof U.createRivalsMatch>;
+  label?: string;
+  disabled?: boolean;
+}) {
+  const { t } = useI18n(),
+    [veto, openVeto] = useState<VetoSides | null>(null);
+  function live(vetoed?: MapId) {
+    const match = create(vetoed);
+    if (!match)
+      return run({
+        state: s,
+        ok: false,
+        message: t("ut.confiraAsCincoPosicoesDoElenco"),
+      });
+    openedAt(match.id, location.hash);
+    go("#ut/partida", () => run({ state: { ...s, liveMatch: match }, ok: true, message: "" }));
+  }
+  return (
+    <>
+      {veto && <HouseVeto {...veto} close={() => openVeto(null)} onReady={live} />}
+      <button
+        className="action"
+        disabled={disabled || !!s.liveMatch}
+        onClick={() => {
+          const squad = U.getActiveSquad(s);
+          if (rival && squad.length === 5) openVeto(U.utVetoSides(s.clubTag, squad, rival));
+          else live();
+        }}
+      >{label ?? t("landing.jogar")}</button>
+    </>
+  );
+}
+export function MatchButtons({
+  s,
+  run,
+  record,
+  map,
+  rival,
+  create,
+  play,
+}: MatchProps & Pick<Parameters<typeof PlayButton>[0], "rival" | "create"> & {
+  map: Parameters<typeof loadMapMeta>[0];
+  play: (meta: Awaited<ReturnType<typeof loadMapMeta>>) => U.UtMatchResult;
+}) {
+  const { t } = useI18n();
+  const [busy, setBusy] = useState(false),
+    [now] = useState(() => Date.now());
+  const still = useStill(s),
+    // Sem assistir não há veto: o mapa é o do sorteio, e a chance nele pode ser outra.
+    drawn = rival && U.utChance(U.clubFixture(s, rival, map, now));
+  async function quick() {
+    setBusy(true);
+    try {
+      const meta = await loadMapMeta(map);
+      if (!still()) return;
+      const result = play(meta);
+      run(result);
+      const profile =
+        result.record && U.toProfileMatch(result.state, result.record.id);
+      if (profile) record(profile);
+    } catch {
+      if (still())
+        run({
+          state: s,
+          ok: false,
+          message: t("ut.falhaAoSimularConfiraOMapa"),
+        });
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="flex">
+      <PlayButton s={s} run={run} rival={rival} create={create} disabled={busy} />
+      <button aria-busy={busy || undefined} disabled={busy || !!s.liveMatch} onClick={quick}>
+        {busy ? t("ut.simulando") : t("ut.simularRapido")}
+      </button>
+      {!!drawn && <small>{t("ut.read.drawn", { map: mapName(map), chance: formatPercent(drawn) })}</small>}
+    </div>
+  );
+}
+
+function MajorTiers({ wins }: { wins: number }) {
+  const { t } = useI18n(),
+    now = U.weekendMajorTier(wins);
+  return (
+    <section>
+      <h2>{t("ut.comp.tiers")}</h2>
+      <ol className="utv2-prizes">
+        {[...U.WEEKEND_MAJOR_TIERS].reverse().map((tier) => {
+          const left = tier.minWins - wins;
+          return (
+            <li
+              key={tier.tier}
+              aria-current={tier.tier === now.tier ? "step" : undefined}
+            >
+              <div className="row">
+                <b>{td(tier.label)}</b>
+                <small>
+                  {left > 0
+                    ? t(left === 1 ? "ut.winsShort.one" : "ut.winsShort.other", { n: left })
+                    : tier.tier === now.tier
+                      ? t("ut.comp.yourTier")
+                      : t("ut.comp.passed")}
+                </small>
+              </div>
+              <p>{t(tier.trophy ? "ut.comp.tierTrophy" : "ut.comp.tierLine", { n: tier.minWins, reward: td(U.describeReward(tier.reward)) })}</p>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
+function WeekendMajor(props: MatchProps) {
+  const { t } = useI18n(),
+    { s, run } = props,
+    m = s.weekendMajor,
+    f = U.weekendMajorFixture(s),
+    [slot] = useState(() => U.swissWindow(Date.now())),
+    current = m?.week === slot.week,
+    left = U.WEEKEND_MAJOR_MATCHES - (m?.results.length ?? 0),
+    owed = !!m && !m.claimed && m.results.length > 0;
+  return (
+    <>
+      <section>
+        <h2>
+          {t("ut.weekendMajor", { label: td(U.weekendMajorTier(m?.wins ?? 0).label) })}{" "}
+          <small>
+            <Phrase
+              text={t(slot.open ? "ut.clock.closes" : "ut.clock.opens")}
+              parts={{ time: <Countdown to={slot.open ? slot.closesAt : slot.opensAt} /> }}
+            />
+          </small>
+        </h2>
+        <Stats
+          items={[
+            [tk("ut.run"), `${m?.wins ?? 0}-${m?.losses ?? 0}`],
+            [tk("hltv.partidas"), `${m?.results.length ?? 0}/${U.WEEKEND_MAJOR_MATCHES}`],
+            [tk("ut.comp.maxWins"), t("ut.winsLetter", { n: (m?.wins ?? 0) + (m?.claimed ? 0 : left) })],
+          ]}
+        />
+        <Bar
+          label={t("ut.comp.played")}
+          max={U.WEEKEND_MAJOR_MATCHES}
+          value={m?.results.length ?? 0}
+          text={(m?.results.length ?? 0) + "/" + U.WEEKEND_MAJOR_MATCHES}
+        />
+        {f ? (
+          <>
+            <h3>{t("ut.comp.game", { n: f.game, rival: f.rival.name })}</h3>
+            <SquadStrip cards={f.rival.squad} />
+            <p>{t("ut.ovrN", { n: num(U.averageOverall(f.rival.squad)) })}</p>
+            <MatchRead s={s} run={run} rival={f.rival} wide />
+            <MatchButtons
+              {...props}
+              map={f.mapId}
+              rival={f.rival}
+              create={(map) => U.createWeekendMajorMatch(s, undefined, map)}
+              play={(meta) => U.playWeekendMajorMatch(s, meta)}
+            />
+          </>
+        ) : owed ? (
+          <button
+            className="action"
+            onClick={() => run(U.claimWeekendMajorReward(s))}
+          >
+            {t("ut.resgatarPremioDoMajor")}
+          </button>
+        ) : current ? (
+          // Prêmio resgatado: a próxima coisa a fazer é abrir o que ele trouxe.
+          <div className="flex">
+            {Object.values(s.unopenedPacks).some(Boolean) && <a className="action" href="#ut/packs">{t("ut.openPacks")}</a>}
+            <span>{t("ut.comp.over")}</span>
+          </div>
+        ) : (
+          <button
+            className="action"
+            disabled={!slot.open}
+            onClick={() => run(U.startWeekendMajor(s))}
+          >
+            {t(slot.open ? "ut.iniciarSerieDe15Partidas" : "ut.comp.opensFriday")}
+          </button>
+        )}
+      </section>
+      <div className="split">
+        <MajorTiers wins={m?.wins ?? 0} />
+        <section>
+          <h2>{t("ut.comp.games")}</h2>
+          {!m?.results.length && <p>{t("ut.comp.gamesEmpty")}</p>}
+          {m?.results.map((r, i) => (
+            <div className="row line" key={r.matchId}>
+              <span>
+                <span className={r.won ? "V" : "D"}>{td(r.won ? "V" : "D")}</span>{" "}
+                {i + 1}. {r.opponentName} · {mapName(r.mapId)}
+              </span>
+              <b>
+                {r.scoreUser} × {r.scoreOpponent}
+              </b>
+            </div>
+          ))}
+          <h3>{t("ut.comp.trophyRuns")}</h3>
+          {!s.weekendMajorTrophies?.length && (
+            <p>{t("ut.comp.trophyHint")}</p>
+          )}
+          {s.weekendMajorTrophies?.map((cup) => (
+            <div className="row line" key={cup.id}>
+              <span>{td(cup.label)}</span>
+              <b>
+                {cup.wins}-{cup.losses}
+              </b>
+            </div>
+          ))}
+        </section>
+      </div>
+    </>
+  );
+}
+
+/** O que muda na campanha se esta for a escolha. */
+function Worth({ wins }: { wins: number }) {
+  const { t } = useI18n();
+  return <small className="ut-worth">{t("ut.draft.worth", { n: formatDecimal(wins, 2) })}</small>;
+}
+
+export function Draft(props: MatchProps) {
+  const { t } = useI18n(),
+    { s, run } = props,
+    d = s.draft,
+    [now] = useState(() => Date.now()),
+    next = U.draftFixture(s),
+    open = d && !d.claimed ? d : null,
+    // A chave é conhecida desde a inscrição: o quinteto se monta contra ela.
+    rivals = open ? U.draftRivals(s) : [],
+    forecast = open && U.draftForecast(open, rivals, now),
+    winsWith = (change: Partial<U.UtDraft>) => U.draftForecast({ ...open!, ...change }, rivals, now).wins,
+    coach = U.findCoach(open?.coachId);
+  return (
+    <>
+      <section>
+        <h2>
+          {t("ut.utDraft")} {d && <small>{t("ut.comp.draftNo", { n: d.number })}</small>}
+        </h2>
+        <ol className="utv2-rounds">
+          {U.DRAFT_ROUNDS.map((round, i) => {
+            const result = d?.results[i],
+              read = rivals[i] && U.readSquad(rivals[i].squad);
+            return (
+              <li
+                key={round}
+                data-result={result ? (result.won ? "V" : "D") : undefined}
+                aria-current={next?.round === round ? "step" : undefined}
+              >
+                <b>{td(round)}</b>
+                <small>
+                  {result
+                    ? `${result.scoreUser} × ${result.scoreOpponent} ${result.opponentName}`
+                    : rivals[i]?.name ?? t("fm.bracket.tbd")}
+                </small>
+                {!result && read && <small>{t("ut.draft.round", { style: t(STYLE_LABEL[read.style]), chance: formatPercent(forecast!.chances[i]) })}</small>}
+              </li>
+            );
+          })}
+        </ol>
+        {!d || d.claimed ? (
+          // Aparece no lugar do botão que entrega o prêmio.
+          <Fresh>
+            <button
+              className="action"
+              disabled={s.utCoins < U.DRAFT_ENTRY_COINS || !!s.liveMatch}
+              onClick={() => run(U.startUtDraft(s))}
+            >
+              {t("ut.comp.enter", { n: num(U.DRAFT_ENTRY_COINS) })}
+            </button>
+          </Fresh>
+        ) : next ? (
+          <>
+            <p>{t("ut.comp.rival", { name: next.rival.name, ovr: num(U.averageOverall(next.rival.squad)), map: mapName(next.mapId) })}</p>
+            <SquadStrip cards={next.rival.squad} />
+            <Reading chance={forecast!.chances[d.results.length]} map={next.mapId} coachId={d.coachId} rival={next.rival}>
+              {coach && <StyleEdge style={coach.style} pp={U.styleEdge(coach, next.rival)} />}
+            </Reading>
+            <MatchButtons
+              {...props}
+              map={next.mapId}
+              create={() => U.createDraftMatch(s)}
+              play={(meta) => U.playDraftMatch(s, meta)}
+            />
+          </>
+        ) : d.status === "ENCERRADO" ? (
+          <button
+            className="action"
+            onClick={() => run(U.claimDraftReward(s))}
+          >
+            {t("ut.claimReward", { reward: td(U.describeReward(U.DRAFT_REWARDS[d.wins])) })}
+          </button>
+        ) : (
+          <p>
+            {t("ut.escolhaUmPorFuncaoUmTecnico")} {t("ut.draft.note")}
+          </p>
+        )}
+        <h3>{t("ut.comp.winPrizes")}</h3>
+        <ol className="utv2-prizes">
+          {U.DRAFT_REWARDS.map((r, i) => (
+            <li
+              key={i}
+              aria-current={
+                d && !d.claimed && d.wins === i ? "step" : undefined
+              }
+            >
+              <b>{t(i === 1 ? "ut.wins.one" : "ut.wins.other", { n: i })}</b>
+              <p>{td(U.describeReward(r))}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
+      {d?.status === "MONTANDO"
+        ? (Object.keys(d.offers) as (keyof typeof d.offers)[]).map((role) => (
+            <section key={role}>
+              <h3>{role}</h3>
+              <div className="cards">
+                {d.offers[role].map((c) => (
+                  <button
+                    key={c.id}
+                    aria-pressed={d.picks[role] === c.id}
+                    className={d.picks[role] === c.id ? "on" : ""}
+                    onClick={() => run(U.pickDraftSlot(s, role, c.id))}
+                  >
+                    <Foil c={c} />
+                    <Worth wins={winsWith({ picks: { ...d.picks, [role]: c.id } })} />
+                  </button>
+                ))}
+              </div>
+            </section>
+          ))
+        : d && (
+            <div className="cards">
+              {U.getDraftSquad(d).map((c) => (
+                <Foil key={c.id} c={c} />
+              ))}
+            </div>
+          )}
+      {d?.status === "MONTANDO" && (
+        <>
+          <section>
+            <h3>{t("ut.coach.title")}</h3>
+            <div className="ut-bench" role="group" aria-label={t("ut.coach.title")}>
+              {d.coachOffers.flatMap((id) => U.findCoach(id) ?? []).map((c) => (
+                <button key={c.id} aria-pressed={c.id === d.coachId} onClick={() => run(U.pickDraftSlot(s, "COACH", c.id))}>
+                  <b>{c.nick}</b>
+                  <small>
+                    {t("ut.draft.coach", {
+                      style: t(STYLE_LABEL[c.style]),
+                      beats: rivals.filter((r) => U.styleEdge(c, r) > 0).length,
+                      loses: rivals.filter((r) => U.styleEdge(c, r) < 0).length,
+                    })}
+                  </small>
+                  <Worth wins={winsWith({ coachId: c.id })} />
+                </button>
+              ))}
+            </div>
+          </section>
+          <section>
+            <h3>{t("tactics.mapa")}</h3>
+            <div className="ut-bench" role="group" aria-label={t("tactics.mapa")}>
+              {d.mapOffers.map((id) => (
+                <button key={id} aria-pressed={id === d.mapId} onClick={() => run(U.pickDraftSlot(s, "MAPA", id))}>
+                  <b>{mapName(id)}</b>
+                  <Worth wins={winsWith({ mapId: id })} />
+                </button>
+              ))}
+            </div>
+          </section>
+        </>
+      )}
+    </>
+  );
+}
+
+/** O Major da semana nos três formatos, cada um com o seu endereço. */
+export function Major({ view, set, ...props }: MatchProps & { view: string; set: Dispatch<SetStateAction<U.UtState | null>> }) {
+  const { t } = useI18n(),
+    at = view === "suico" || view === "treino" ? view : "serie";
+  return (
+    <>
+      <Tabs
+        label={t("ut.comp.modes")}
+        base="#ut/major/"
+        value={at}
+        items={[
+          { id: "serie", label: tk("ut.major.series") },
+          { id: "suico", label: tk("ut.sw.weekend") },
+          { id: "treino", label: tk("ut.sw.practice") },
+        ]}
+      />
+      <div data-screen-in>
+        {at === "serie" ? <WeekendMajor {...props} /> : <SwissPanel key={at} {...props} set={set} kind={at === "suico" ? "ONLINE" : "TREINO"} />}
+      </div>
+    </>
+  );
+}

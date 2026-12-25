@@ -1,5 +1,5 @@
 import { draftSynergy } from '../engine/ratings';
-import { getTeam, phaseLabelDisplay, standings, userPairing } from '../engine/swiss';
+import { getTeam, phaseLabel, standings, userPairing } from '../engine/swiss';
 import type { Pairing, Tournament } from '../types';
 import { useLang } from '../state/i18n';
 import { TournamentBracket } from './Bracket';
@@ -16,8 +16,6 @@ interface Props {
   onSimRound: () => void;
   onStats: () => void;
   onOpenSeries: (p: Pairing) => void;
-  /** [Major espetáculo] a Carreira mostra a chave nova (MajorSpectacle) no lugar desta */
-  hideBracket?: boolean;
 }
 
 function MatchLine({
@@ -81,7 +79,7 @@ function MatchLine({
   );
 }
 
-export function Hub({ t, career, pickem, onPick, onPlay, onSimRound, onStats, onOpenSeries, hideBracket }: Props) {
+export function Hub({ t, career, pickem, onPick, onPlay, onSimRound, onStats, onOpenSeries }: Props) {
   const { t: tr } = useLang();
   const up = userPairing(t);
   const user = getTeam(t, 'user');
@@ -99,7 +97,7 @@ export function Hub({ t, career, pickem, onPick, onPlay, onSimRound, onStats, on
       )}
       <div className="panel">
         <div className="panel-head">
-          {t.name} - {phaseLabelDisplay(t)}
+          {t.name} - {phaseLabel(t)}
           {career.titles > 0 && <span className="gold-text small">🏆×{career.titles}</span>}
           <span className="spacer" />
           {pickem.total > 0 && (
@@ -132,7 +130,7 @@ export function Hub({ t, career, pickem, onPick, onPlay, onSimRound, onStats, on
         </div>
       </div>
 
-      {!hideBracket && <TournamentBracket t={t} onOpen={onOpenSeries} />}
+      <TournamentBracket t={t} onOpen={onOpenSeries} />
 
       {inSwiss && (
         <div className="panel">
@@ -149,7 +147,7 @@ export function Hub({ t, career, pickem, onPick, onPlay, onSimRound, onStats, on
                       <span className="pcell">
                         <TeamBadge tag={team.tag} colors={team.colors} size={22} logoUrl={team.logoUrl} />
                         <Flag cc={team.country} />
-                        <span style={{ color: team.isUser ? 'var(--em-gold)' : undefined, fontWeight: team.isUser ? 700 : 500 }}>
+                        <span style={{ color: team.isUser ? 'var(--blue-bright)' : undefined, fontWeight: team.isUser ? 700 : 500 }}>
                           {team.name}
                         </span>
                         <span className="muted small">{team.game === 'MIX' ? tr('hub.dreamTeam') : team.game}</span>

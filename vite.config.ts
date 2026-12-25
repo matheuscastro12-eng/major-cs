@@ -1,69 +1,87 @@
-import { resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
-import { defineConfig, type Plugin } from 'vite'
+/// <reference types="vitest/config" />
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { defineConfig } from 'vite'
+import type { Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+import { LEGAL_KINDS, legalPage } from './src/legal/page.ts'
+import { LEGAL_PATHS } from './src/legal.ts'
+import type { LegalKind } from './src/legal.ts'
 
-// SEO: no fim de TODO `vite build` (Vercel, CI e local) roda scripts/prerender.mts,
-// que grava o HTML pré-renderizado das páginas públicas, o app.html (casca do SPA
-// das rotas do jogo) e o sitemap.xml em dist/. Se ele falhar, o build falha: os
-// rewrites do vercel.json apontam pra esses arquivos. Fica fora do dev server.
-function seoPrerender(): Plugin {
-  let root = ''
-  let outDir = ''
-  return {
-    name: 'rtm-seo-prerender',
-    apply: 'build',
-    configResolved(c) {
-      root = c.root
-      outDir = resolve(c.root, c.build.outDir)
+const isDesktop = process.env.VITE_DESKTOP_LAUNCHER === '1'
+/** Toda preview da Vercel é alpha. Um endereço só para ela liga com RTM_ALPHA=1. A produção nunca é. */
+const alpha = process.env.RTM_ALPHA === '1' || process.env.VERCEL_ENV === 'preview'
+const site = process.env.VERCEL_PROJECT_PRODUCTION_URL ?? 'roadtomajor.com.br'
+
+/** O WhatsApp só mostra o cartão do link com endereço completo. A alpha fica fora do Google. */
+const linkCard: Plugin = {
+  name: 'cartao-do-link',
+  transformIndexHtml: (html) => html
+    .replaceAll('https://roadtomajor.com.br', `https://${site}`)
+    .replace('</title>', alpha ? '</title>\n    <meta name="robots" content="noindex" />' : '</title>'),
+}
+
+/**
+ * Folha de estilo no <head> segura o primeiro quadro até baixar. Depois da abertura, ela só segura o jogo.
+ * A da partida chega depois, e o Vite a põe no fim do <head>: ficaria antes da geral e perderia todo empate de regra
+ * (barra de vida sem cor, minimapa menor). Por isso ela vai para o fim do <body>.
+ */
+const openFirst: Plugin = {
+  name: 'abertura-antes-do-css',
+  transform(code, id) {
+    if (!id.includes('vite/preload-helper')) return
+    const late = code.replace('document.head.appendChild(', 'document.body.appendChild(')
+    if (late === code) this.error('O Vite mudou como põe as folhas na página. Confira a ordem das folhas de estilo no build.')
+    return { code: late, map: null }
+  },
+  transformIndexHtml: {
+    order: 'post',
+    handler(html) {
+      const sheets = html.match(/^.*<link rel="stylesheet"[^>]*href="[^"]*assets\/[^>]*>\n/gm) ?? []
+      return sheets.reduce((page, sheet) => page.replace(sheet, ''), html).replace('    <div id="root">', `${sheets.join('')}    <div id="root">`)
     },
-    async closeBundle() {
-      const { tsImport } = await import('tsx/esm/api')
-      const mod = (await tsImport(pathToFileURL(resolve(root, 'scripts/prerender.mts')).href, import.meta.url)) as {
-        prerender: (o: { root: string; outDir: string }) => string
-      }
-      this.info(mod.prerender({ root, outDir }))
+  },
+}
+
+/** Termos, privacidade e reembolso saem prontos do build, com a folha de estilo do jogo e sem o jogo. */
+const legalPages = (): Plugin => {
+  let sheets = ['legal/legal', 'v3/styles/cabine'].map((name) => `<link rel="stylesheet" href="/src/${name}.css">`).join('')
+  const page = (kind: LegalKind) =>
+    legalPage(kind, readFileSync(new URL(`./src/legal${LEGAL_PATHS[kind]}.html`, import.meta.url), 'utf8'), { sheets, site, alpha, cents: process.env.PIX_PRICE_CENTS })
+  return {
+    name: 'paginas-legais',
+    configureServer: ({ middlewares }) => {
+      middlewares.use((req, res, next) => {
+        const kind = LEGAL_KINDS.find((k) => LEGAL_PATHS[k] === req.url?.split('?')[0])
+        if (kind) res.setHeader('Content-Type', 'text/html; charset=utf-8').end(page(kind))
+        else next()
+      })
+    },
+    transformIndexHtml: {
+      order: 'post',
+      handler: (html, { bundle }) => {
+        if (bundle) sheets = html.match(/<link rel="stylesheet"[^>]*assets\/[^>]*>/g)?.join('') ?? ''
+      },
+    },
+    generateBundle: {
+      order: 'post',
+      handler() {
+        if (!sheets.includes('assets/')) this.error('Página jurídica sem folha de estilo: o Vite mudou como a põe no index.html.')
+        for (const kind of LEGAL_KINDS) this.emitFile({ type: 'asset', fileName: `${LEGAL_PATHS[kind].slice(1)}.html`, source: page(kind) })
+      },
     },
   }
 }
 
-// Divisão do bundle inicial. Sem isto, o Rolldown decide sozinho quais módulos
-// compartilhados viram chunk à parte; quando o shell passou a importar
-// estaticamente DailyScreen/RtP/Ultimate, ele fundiu ui, bo3, ds, i18n, match,
-// ratings e os ícones no `index` (1.019 kB → 1.442 kB). Os grupos abaixo
-// restauram essa divisão. `tags: ['$initial']` limita cada grupo aos módulos que
-// já fazem parte da carga inicial: nada que hoje só vive num chunk lazy
-// (CareerScreen, RoadToPro, Ultimate…) é puxado para a primeira carga.
-// `codeSplitting.groups` é o sucessor de `manualChunks` no Vite 8/Rolldown
-// (`manualChunks` está deprecado e é convertido para isto internamente).
-const sep = '[\\\\/]'
-const src = (p: string) => new RegExp(`${sep}src${sep}${p}$`)
-
-// https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), seoPrerender()],
-  build: {
-    rolldownOptions: {
-      output: {
-        codeSplitting: {
-          groups: [
-            // Folhas primeiro (prioridade maior): cada grupo puxa as dependências
-            // junto, então quem é dependência dos outros precisa ser capturado antes,
-            // senão o React ou os tipos acabam dentro de `icons`/`ratings`.
-            { name: 'react', test: new RegExp(`${sep}node_modules${sep}(react|react-dom|scheduler)${sep}`), tags: ['$initial'], priority: 100 },
-            { name: 'career-i18n', test: src('state[\\\\/]career-(strings|i18n)\\.ts'), tags: ['$initial'], priority: 90 },
-            { name: 'hash', test: src('state[\\\\/]hash\\.ts'), tags: ['$initial'], priority: 90 },
-            { name: 'types', test: src('(types\\.ts|data[\\\\/](media\\.ts|team-logos\\.json|bo3-photos\\.json))'), tags: ['$initial'], priority: 90 },
-            { name: 'icons', test: new RegExp(`${sep}node_modules${sep}lucide-react${sep}`), tags: ['$initial'], priority: 60 },
-            { name: 'i18n', test: src('state[\\\\/]i18n\\.tsx'), tags: ['$initial'], priority: 50 },
-            { name: 'bo3', test: src('data[\\\\/]bo3(\\.ts|-2026\\.json)'), tags: ['$initial'], priority: 50 },
-            { name: 'ratings', test: src('(engine[\\\\/]ratings\\.ts|data[\\\\/]bo3-earnings\\.json)'), tags: ['$initial'], priority: 40 },
-            { name: 'match', test: src('engine[\\\\/](match|rng|career[\\\\/]teamIdentity)\\.ts'), tags: ['$initial'], priority: 40 },
-            { name: 'ui', test: src('(components[\\\\/]ui\\.tsx|state[\\\\/]crm\\.ts|data[\\\\/]teams\\.(ts|json))'), tags: ['$initial'], priority: 30 },
-            { name: 'ds', test: new RegExp(`${sep}src${sep}components${sep}ds${sep}`), tags: ['$initial'], priority: 20 },
-          ],
-        },
-      },
-    },
+  plugins: [react(), openFirst, linkCard, legalPages()],
+  define: { __RTM_BUILD__: JSON.stringify({ sha: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? 'local', alpha }) },
+  ...(isDesktop ? { base: './', clearScreen: false } : {}),
+  // Teste que joga centenas de rounds passa de 5 s com a máquina ocupada. O limite é para teste travado, não para teste lento.
+  test: {
+    setupFiles: ['./src/v3/i18n/everyLocale.setup.ts'],
+    testTimeout: 60_000,
+    // Os testes de conta e pagamento foram escritos para o executor do Node.
+    alias: { 'node:test': fileURLToPath(new URL('./server/node-test.testkit.ts', import.meta.url)) },
   },
 })

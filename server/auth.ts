@@ -128,6 +128,13 @@ export function signAdminSession(email: string, ttlSec = ADMIN_SESSION_TTL_SEC):
 }
 
 export function verifyAdminSession(token: string): string | null {
+  const s = readAdminSession(token);
+  return s && !s.expired ? s.email : null;
+}
+
+// Sessão com assinatura legítima, mesmo vencida. Vencida não autoriza nada; só
+// diz ao rate limit que aquilo não é chute de senha (server/admin-auth.ts).
+export function readAdminSession(token: string): { email: string; expired: boolean } | null {
   if (!appSecretConfigured()) return null;
   const raw = String(token ?? '');
   if (!raw.startsWith(ADMIN_PREFIX)) return null;
@@ -136,8 +143,8 @@ export function verifyAdminSession(token: string): string | null {
   const body = Buffer.from(b64, 'base64url').toString();
   if (!matchSecret(sig, body)) return null;
   const [claim, email, exp] = body.split('|');
-  if (claim !== 'admin' || !email || !(Number(exp) >= nowSec())) return null;
-  return email;
+  if (claim !== 'admin' || !email) return null;
+  return { email, expired: !(Number(exp) >= nowSec()) };
 }
 
 // Comparação da senha mestra em tempo constante: compara os SHA-256 (tamanho

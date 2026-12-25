@@ -13,6 +13,9 @@ dist-ssr
 *.local
 scripts/*.cjs
 scripts/*.mjs
+!scripts/generate-weapon-glbs.mjs
+!scripts/bake-light.mjs
+!scripts/build-weapon-icons.mjs
 .env
 .env.*
 .vercel
@@ -29,18 +32,3 @@ scripts/*.mjs
 *.sw?
 
 .vercel
-
-# sim bundle output
-sim/*.mjs
-
-.claude/worktrees/
-
-# pastas-fonte de icones de arma (uso os copiados em src/assets/weapons)
-/svg_normal/
-/svg_outline/
-
-# lixo que não deve voltar pra raiz (O1-40): assets servidos vivem em public/,
-# PDFs de marketing ficam fora do repo (Drive)
-/logos/
-/*.png
-*.pdf

@@ -15,10 +15,13 @@ import {
   type SqlTag,
 } from '../server/liveops.js';
 import { mergeWeekendEvent, serverWeekendCatalog } from '../server/weekendEvent.js'; // [URG-2]
-import { requireAdmin } from '../server/admin-auth.js';
+import { authorizeAdmin } from '../server/admin-auth.js';
 import { readPaywallGate } from '../server/paywall-gate.js';
+import { parseJsonBody } from '../server/http.js';
+import { internalError } from '../server/internalError.js';
 import type { RateSql } from '../server/rate-limit.js';
 
+interface Req { method?: string; body?: Record<string, unknown> | string; headers?: Record<string, string | string[] | undefined> }
 interface Res { status: (code: number) => { json: (b: unknown) => void }; setHeader: (k: string, v: string) => void; }
 const clean = (v?: string) => v?.replace(new RegExp('^\\uFEFF'), '').trim();
 
@@ -43,8 +46,15 @@ function clientIp(headers?: Record<string, string | string[] | undefined>): stri
   return value.split(',')[0].trim() || 'unknown';
 }
 
-export default async function handler(
-  req: { method?: string; body?: Record<string, unknown> | string; headers?: Record<string, string | string[] | undefined> },
+export default async function handler(req: Req, res: Res) {
+  try { await route(req, res); } catch (e) {
+    res.setHeader('Cache-Control', 'no-store');
+    internalError(res, 'liveops', e);
+  }
+}
+
+async function route(
+  req: Req,
   res: Res,
 ) {
   const ip = clientIp(req.headers);
@@ -56,10 +66,9 @@ export default async function handler(
 
   let body: Record<string, unknown> = {};
   if (req.method === 'POST') {
-    try { body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body ?? {}); } catch {
-      res.status(400).json({ error: 'JSON inválido' });
-      return;
-    }
+    const parsed = parseJsonBody(req.body); // null, array e texto quebrado viram 400
+    if (!parsed) { res.status(400).json({ error: 'JSON inválido' }); return; }
+    body = parsed;
   } else if (req.method !== 'GET') {
     res.status(405).json({ error: 'method' });
     return;
@@ -93,7 +102,8 @@ export default async function handler(
 
   // ------------------------------------------------------------------ admin
   res.setHeader('Cache-Control', 'no-store');
-  if (!(await requireAdmin(sql as unknown as RateSql, body, req, res))) return; // O0-16
+  const admin = await authorizeAdmin(sql as unknown as RateSql, body, req, res); // O0-16
+  if (!admin) return;
 
   if (action === 'list') {
     const rows = await listLiveops(sql);
@@ -109,7 +119,7 @@ export default async function handler(
       startsAt: String(body.startsAt ?? ''),
       endsAt: String(body.endsAt ?? ''),
       enabled: body.enabled !== false,
-      createdBy: typeof body.createdBy === 'string' ? body.createdBy : 'admin',
+      createdBy: admin.actor, // quem autenticou, não o que o body diz
     });
     if (!result.ok) { res.status(400).json({ error: result.error, field: result.field }); return; }
     res.status(200).json({ ok: true, item: result.row });

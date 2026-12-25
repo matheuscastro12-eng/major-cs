@@ -1,0 +1,1197 @@
+/* Mesa de negociação. A mesa é um bloco só: quem fala em cima, o dinheiro embaixo. O resto fica na página, sem cartão. */
+.deal {
+  /* Respiro de baixo da área que rola: o rodapé passa por cima dele. */
+  --deal-sill: max(16px, env(safe-area-inset-bottom, 0px));
+  display: grid;
+  gap: 16px;
+  max-width: 1240px;
+  font-variant-numeric: tabular-nums;
+}
+.deal:has(.deal-foot) {
+  margin-bottom: calc(var(--deal-sill) * -1);
+}
+.deal :where(p, ul, ol, dl, dd) {
+  margin: 0;
+}
+.deal :where(ul, ol) {
+  padding: 0;
+  list-style: none;
+}
+.fm-shell .deal :is(h1, h2, h3) {
+  margin: 0;
+}
+.fm-shell .deal h2 {
+  font: var(--section);
+  text-transform: uppercase;
+}
+.fm-shell .deal h3 {
+  font: 600 14px/20px var(--sans);
+  text-transform: none;
+}
+
+/* Título, etapas e prazo */
+.deal-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 20px;
+  min-height: 60px;
+  padding-top: 8px;
+}
+.fm-shell .deal-head h1 {
+  font: var(--title);
+  text-transform: uppercase;
+}
+.deal-head > .fm-goto {
+  padding-inline: 0;
+}
+.deal-steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  color: var(--muted);
+  font: var(--control);
+}
+.deal-steps li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.deal-steps li + li::before {
+  content: "";
+  width: 24px;
+  height: 1px;
+  margin-inline: 6px 4px;
+  background: var(--control-edge);
+}
+.deal-steps [aria-current] {
+  color: var(--text);
+}
+.deal-steps [aria-current]::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.deal-steps [data-done] {
+  color: var(--positive);
+}
+.deal-steps [data-done]::after {
+  content: "✓";
+}
+.deal-due {
+  margin-inline-start: auto;
+  color: var(--muted);
+  font: var(--control);
+}
+.deal-due[data-today] {
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: var(--down-bg);
+  color: var(--negative);
+}
+/* Um campeonato no meio: a mesa inteira fica legível e nada nela responde. */
+.fm-shell .deal-paused {
+  color: var(--text);
+  font: 600 18px/26px var(--sans);
+}
+.fm-shell .deal-hold {
+  display: contents;
+}
+
+/* Os dois lados */
+.deal-stage {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr) 400px;
+  gap: 28px;
+  min-height: 232px;
+  padding: 20px 0 0 20px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+}
+.deal-stage:has(+ .deal-money) {
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+}
+.deal-stage::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 auto;
+  width: 330px;
+  background: var(--selected);
+  clip-path: polygon(92px 0, 100% 0, 100% 100%, 0 100%);
+}
+.deal-us {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding-bottom: 16px;
+}
+.deal-us > b,
+.deal-name > b {
+  font: 800 26px/28px var(--display);
+  text-transform: uppercase;
+}
+.deal-us dl {
+  display: grid;
+  gap: 4px;
+}
+.deal-us dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.deal-us dt {
+  color: var(--muted);
+  font: 500 12px/18px var(--sans);
+}
+.deal-us dd {
+  font: 600 13px/18px var(--sans);
+  white-space: nowrap;
+}
+.deal-talk {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-bottom: 16px;
+}
+.deal-who {
+  color: var(--accent);
+  font: var(--control);
+}
+.deal-line {
+  max-width: 34ch;
+  margin-top: 6px;
+  font: 600 24px/32px var(--sans);
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+.deal-line:focus-visible {
+  outline-offset: 6px;
+}
+.deal-them {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 212px;
+  align-items: end;
+}
+.deal-them .portrait.lg {
+  grid-area: 1 / 2;
+  width: 212px;
+  background: none;
+}
+/* O recorte pisa na borda do painel; a foto com fundo fica pendurada, com a mesma folga em volta. */
+.deal-them > .portrait > .event {
+  height: calc(100% - 20px);
+  margin: 0 20px 0 auto;
+}
+.deal-name {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+  grid-area: 1 / 1;
+  padding-bottom: 20px;
+  text-align: right;
+}
+.deal-name > .fm-crest {
+  margin-bottom: 4px;
+}
+.deal-name > span:last-child {
+  color: var(--muted);
+  font: 500 13px/18px var(--sans);
+}
+
+/* Interesse e paciência */
+.deal-interest {
+  display: grid;
+  gap: 8px;
+  max-width: 520px;
+  margin-top: auto;
+}
+.deal-heat {
+  position: relative;
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 3px;
+  padding-top: 9px;
+}
+.deal-heat > span:not(.deal-needle) {
+  color: var(--muted);
+  font: 500 12px/16px var(--sans);
+}
+.deal-heat > span:not(.deal-needle)::before {
+  content: "";
+  display: block;
+  height: 8px;
+  margin-bottom: 5px;
+  background: var(--line);
+  transition: background-color 0.2s;
+}
+.deal-heat > span[data-on]::before {
+  background: var(--accent);
+}
+.deal-heat > span[data-next] {
+  color: var(--text);
+}
+.deal-heat > span[data-next]::before {
+  box-shadow: 0 0 0 1px var(--panel), 0 0 0 3px var(--accent);
+}
+.deal-heat > span[data-now] {
+  color: var(--text);
+  font-weight: 700;
+}
+.deal-needle {
+  position: absolute;
+  top: 0;
+  left: -5px;
+  border: 5px solid transparent;
+  border-top: 7px solid var(--text);
+  border-bottom: 0;
+  transform: translateX(calc(var(--at) * 100cqw));
+  transition: transform var(--m-count, 420ms) var(--m-out, cubic-bezier(0.23, 1, 0.32, 1));
+}
+.deal-cause {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  min-height: 18px;
+  color: var(--muted);
+  font: 500 13px/18px var(--sans);
+}
+.deal-cause [data-dir="up"] {
+  color: var(--positive);
+}
+.deal-cause [data-dir="down"] {
+  color: var(--negative);
+}
+.deal-patience,
+.deal-patience > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.deal-patience > span {
+  gap: 4px;
+}
+.deal-patience > span > span {
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--control-edge);
+  border-radius: 50%;
+  transition: background-color 0.24s 0.2s;
+}
+.deal-patience > span > [data-on] {
+  border-color: var(--text);
+  background: var(--text);
+}
+
+/* A régua do dinheiro */
+.deal-money {
+  display: grid;
+  gap: 10px;
+  margin-top: -16px;
+  padding: 18px 20px 16px;
+  border: 1px solid var(--line);
+  border-radius: 0 0 6px 6px;
+  background: var(--panel);
+}
+.deal-ruler {
+  position: relative;
+  container-type: inline-size;
+  height: 104px;
+  margin-inline: 14px;
+}
+.deal-ruler > span {
+  position: absolute;
+  left: 0;
+  pointer-events: none;
+}
+.deal-ruler > :is(.deal-edge, .deal-tick, .deal-flag, .deal-pack) {
+  transform: translateX(calc(var(--at) * 100cqw));
+}
+.deal-ruler > :is(.deal-edge, .deal-tick, .deal-flag, .deal-band) {
+  transition: transform var(--m-count, 420ms) var(--m-out, cubic-bezier(0.23, 1, 0.32, 1)) 0.12s;
+}
+.deal-rail {
+  top: 53px;
+  width: 100%;
+  height: 2px;
+  background: var(--control-edge);
+}
+.deal-band {
+  top: 40px;
+  width: 100%;
+  height: 28px;
+  background: var(--selected);
+  transform: translateX(calc(var(--at) * 100cqw)) scaleX(var(--span));
+  transform-origin: 0 50%;
+}
+.deal-edge {
+  top: 40px;
+  width: 2px;
+  height: 28px;
+  margin-left: -1px;
+  background: var(--accent);
+}
+.deal-tick {
+  top: 47px;
+  width: 2px;
+  height: 14px;
+  margin-left: -1px;
+  background: var(--text);
+}
+.deal-tick[data-theirs] {
+  top: 40px;
+  height: 28px;
+  background: var(--control-edge);
+}
+.deal-flag {
+  top: 0;
+  width: 2px;
+  height: 68px;
+  margin-left: -1px;
+  background: var(--text);
+}
+.deal-flag > span {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 3px 8px;
+  background: var(--text);
+  color: var(--panel);
+  font: 700 13px/18px var(--sans);
+  white-space: nowrap;
+  transform: translateX(calc(var(--at) * -100% + 1px));
+}
+.deal-pack {
+  top: 76px;
+  width: 0;
+  color: var(--accent);
+  font: 700 22px/26px var(--display);
+  white-space: nowrap;
+}
+.deal-pack > span {
+  display: block;
+  width: max-content;
+  transform: translateX(calc(var(--at) * -100%));
+}
+.fm-shell .deal-ruler > input {
+  position: absolute;
+  top: 32px;
+  left: calc(var(--from) * 100% - 14px);
+  width: calc((var(--to) - var(--from)) * 100% + 28px);
+  max-width: none;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  appearance: none;
+  cursor: grab;
+  touch-action: pan-y;
+}
+.fm-shell .deal-ruler > input:active {
+  cursor: grabbing;
+}
+.fm-shell .deal-ruler > input:focus-visible {
+  outline: none;
+}
+.deal-ruler > input:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid var(--text);
+  outline-offset: 4px;
+}
+.deal-ruler > input:focus-visible::-moz-range-thumb {
+  outline: 2px solid var(--text);
+  outline-offset: 4px;
+}
+.deal-ruler > input::-webkit-slider-runnable-track {
+  height: 44px;
+  background: none;
+}
+.deal-ruler > input::-webkit-slider-thumb {
+  appearance: none;
+  width: 28px;
+  height: 28px;
+  margin-top: 8px;
+  border: 4px solid var(--panel);
+  border-radius: 50%;
+  background: var(--cta);
+  box-shadow: 0 0 0 2px var(--cta);
+}
+.deal-ruler > input::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  border: 4px solid var(--panel);
+  border-radius: 50%;
+  background: var(--cta);
+  box-shadow: 0 0 0 2px var(--cta);
+}
+.deal-range {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 16px;
+  font: 500 14px/20px var(--sans);
+}
+.deal-range > span {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.deal-main {
+  display: grid;
+  gap: 16px;
+}
+
+/* Alavancas de um lado, o que se sabe deles do outro */
+.deal-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 420px);
+  gap: 20px 40px;
+  align-items: start;
+}
+.deal-levers {
+  display: grid;
+}
+.fm-shell :is(.deal-levers, .deal-side) > h2 {
+  padding-bottom: 8px;
+}
+.fm-shell .deal-lever {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 16px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 10px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.deal-lever:disabled {
+  opacity: 0.55;
+}
+.deal-lever-name {
+  font: 600 14px/20px var(--sans);
+}
+.deal-lever > small {
+  grid-column: 1 / -1;
+  max-width: 62ch;
+  color: var(--muted);
+  font: 400 13px/18px var(--sans);
+}
+.fm-shell .deal-lever select {
+  max-width: 260px;
+}
+.deal-stepper {
+  display: inline-grid;
+  grid-template-columns: 44px minmax(112px, auto) 44px;
+  align-items: center;
+  border: 1px solid var(--control-edge);
+  border-radius: 4px;
+}
+.fm-shell .deal-stepper > button {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: 600 20px/1 var(--sans);
+  touch-action: manipulation;
+}
+.fm-shell .deal-stepper > button:hover:enabled {
+  background: var(--selected);
+}
+.deal-stepper > output {
+  padding-inline: 6px;
+  font: 700 18px/24px var(--display);
+  text-align: center;
+  white-space: nowrap;
+}
+.deal-lever[data-main] output {
+  font: var(--kpi);
+}
+.deal-seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.fm-shell .deal-seg > button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px 12px;
+  background: var(--panel);
+  color: var(--text);
+  font: var(--control);
+}
+.fm-shell .deal-seg > button:hover:enabled {
+  border-color: var(--accent);
+}
+.fm-shell .deal-seg > button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--selected);
+  box-shadow: inset 0 -2px var(--accent);
+}
+.deal-seg[data-wide] > button {
+  flex: 1 1 220px;
+}
+.deal-adders {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.fm-shell .deal-adders > button {
+  min-height: 44px;
+  padding: 8px 14px;
+  border-style: dashed;
+  background: none;
+  color: var(--accent);
+  font: var(--control);
+}
+.fm-shell .deal-adders > button:hover:enabled {
+  border-style: solid;
+  background: var(--selected);
+}
+.deal-rule {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding-top: 8px;
+  color: var(--muted);
+  font: 400 13px/18px var(--sans);
+}
+.fm-shell .deal-rule > button {
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: var(--control);
+}
+
+.deal-side {
+  display: grid;
+}
+.deal-facts {
+  display: grid;
+}
+.deal-facts > li {
+  display: grid;
+  gap: 1px;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+  font: 400 13px/18px var(--sans);
+}
+.deal-facts b {
+  font: 600 14px/20px var(--sans);
+}
+.deal-facts span {
+  color: var(--muted);
+}
+.deal-facts .fm-goto {
+  justify-self: start;
+  padding-left: 0;
+}
+.deal-facts [data-tone="down"] > b {
+  color: var(--negative);
+}
+.deal-facts [data-tone="up"] > b {
+  color: var(--positive);
+}
+.deal-will {
+  display: grid;
+  gap: 6px;
+  padding-block: 10px 14px;
+  border-top: 1px solid var(--line);
+}
+.deal-will h3 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.deal-will h3 > b {
+  font: 700 22px/24px var(--display);
+}
+.deal-will progress {
+  width: 100%;
+  height: 4px;
+  --fill: var(--accent);
+}
+.deal-will ul {
+  display: grid;
+  gap: 3px;
+  color: var(--muted);
+  font: 400 13px/18px var(--sans);
+}
+.deal-will li {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+}
+.deal-will li > b {
+  color: var(--positive);
+  font-weight: 700;
+}
+.deal-will li[data-tone="down"] > b {
+  color: var(--negative);
+}
+.deal-talks > summary {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0;
+  border-top: 1px solid var(--line);
+  color: var(--text);
+  font: 600 14px/20px var(--sans);
+}
+.deal-talks ol {
+  display: grid;
+  gap: 8px;
+  padding-top: 2px;
+}
+.deal-talks li {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  gap: 0 8px;
+  font: 400 13px/18px var(--sans);
+}
+.deal-talks li > small {
+  grid-row: span 2;
+  color: var(--muted);
+  font: 500 12px/18px var(--sans);
+}
+.deal-talks li > b {
+  font-weight: 600;
+}
+.deal-talks li[data-by="NOS"] > b {
+  color: var(--accent);
+}
+.deal-talks li > span {
+  grid-column: 2 / -1;
+  grid-row: 2;
+  color: var(--muted);
+}
+.deal-talks li > em {
+  color: var(--text);
+  font: 600 12px/18px var(--sans);
+}
+.deal-talks em[data-heat="0"] {
+  color: var(--negative);
+}
+.deal-talks em[data-heat="4"] {
+  color: var(--positive);
+}
+
+/* O que acontece se clicar, sempre à vista */
+.deal-foot {
+  position: sticky;
+  bottom: calc(var(--deal-sill) * -1);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 76px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 6px 6px 0 0;
+  background: var(--raised);
+}
+.deal-forecast {
+  display: grid;
+  flex: 1;
+  gap: 1px;
+  min-width: 0;
+  color: var(--muted);
+  font: 400 13px/18px var(--sans);
+}
+.deal-forecast > b {
+  color: var(--text);
+  font: 600 15px/20px var(--sans);
+}
+.deal-forecast[data-bad] > b,
+.deal-forecast > em {
+  color: var(--negative);
+  font-style: normal;
+}
+.deal-plays {
+  display: flex;
+  gap: 8px;
+}
+.fm-shell .deal-foot .fm-choice {
+  display: grid;
+  gap: 0;
+  flex: none;
+  align-content: center;
+  justify-items: start;
+  min-height: 52px;
+  font: var(--control);
+}
+.fm-shell .deal-foot .fm-choice:disabled {
+  opacity: 1;
+  border-color: var(--line);
+  color: var(--muted);
+}
+.deal-foot .fm-choice > small {
+  font: 500 12px/16px var(--sans);
+}
+.fm-shell .deal-send {
+  min-width: 176px;
+}
+.fm-shell .deal-send > small {
+  color: inherit;
+}
+/* Aceitar fecha o negócio; enviar só continua a conversa. */
+.fm-shell .fm-choice.deal-send[data-accept]:enabled {
+  background: var(--positive);
+  border-color: var(--positive);
+}
+.fm-shell .fm-choice.deal-send[data-accept]:hover:enabled {
+  background: color-mix(in srgb, var(--positive) 88%, #fff);
+}
+
+/* Assinatura */
+.deal-effects {
+  display: grid;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.deal-effects > li {
+  display: grid;
+  grid-template-columns: 128px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0 16px;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+}
+.deal-effects > li > span {
+  color: var(--muted);
+  font: 500 13px/20px var(--sans);
+}
+.deal-effects > li > b {
+  font: 700 20px/24px var(--display);
+}
+.deal-effects > li > small {
+  grid-column: 2;
+  color: var(--muted);
+  font: 400 13px/18px var(--sans);
+}
+:is(.deal-effects, .deal-receipt) > [data-tone="up"] > b {
+  color: var(--positive);
+}
+:is(.deal-effects, .deal-receipt) > [data-tone="down"] > b {
+  color: var(--negative);
+}
+.deal-closing .deal-seg {
+  display: flex;
+  margin-top: 10px;
+}
+.deal-warn {
+  margin-top: 10px;
+  color: var(--negative);
+  font: 500 13px/18px var(--sans);
+}
+.deal-paper {
+  display: grid;
+  gap: 12px;
+  padding: 18px 20px 20px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--raised);
+}
+.deal-paper dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+  font: 500 14px/20px var(--sans);
+}
+.deal-paper dt {
+  color: var(--muted);
+}
+.deal-paper dd {
+  font-weight: 600;
+  text-align: end;
+}
+.deal-line-blank {
+  display: block;
+  margin-top: 34px;
+  padding-top: 5px;
+  border-top: 1px solid var(--control-edge);
+  color: var(--muted);
+  font: 500 12px/16px var(--sans);
+}
+.fm-shell .deal-paper .fm-choice {
+  display: grid;
+  gap: 0;
+}
+.fm-shell .deal-paper button.fm-goto {
+  border: 0;
+  background: none;
+}
+
+/* Conversa encerrada */
+.fm-shell .deal-over h3 {
+  padding: 20px 0 4px;
+}
+.deal-over p {
+  padding-block: 4px 12px;
+}
+.deal-others > li {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.deal-others .portrait.sm {
+  width: 48px;
+}
+.deal-others small {
+  display: block;
+  color: var(--muted);
+  font: 400 13px/18px var(--sans);
+}
+
+/* Apresentação */
+.deal-welcome {
+  display: grid;
+  gap: 20px;
+}
+.deal-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(220px, 340px) minmax(0, 1fr);
+  gap: 24px;
+  min-height: 320px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+}
+.deal-slash {
+  position: absolute;
+  z-index: -1;
+  inset: 0 auto 0 0;
+  width: 480px;
+  background: var(--selected);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 130px) 100%, 0 100%);
+}
+.deal-hero-photo {
+  display: grid;
+  place-items: end center;
+}
+.deal-hero-photo .portrait.lg {
+  width: 300px;
+  background: none;
+}
+.deal-hero-photo > .portrait > .event {
+  height: calc(100% - 20px);
+}
+.deal-hero-name {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 6px;
+  padding: 24px 24px 24px 0;
+}
+.fm-shell .deal-hero-name h2 {
+  font: 800 clamp(44px, 7cqw, 84px) / 0.95 var(--display);
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+.deal-hero-name h2:focus-visible {
+  outline-offset: 4px;
+}
+.deal-hero-name > p {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font: 500 15px/22px var(--sans);
+}
+.deal-hero-name > p:first-child {
+  color: var(--text);
+  font: 600 18px/24px var(--sans);
+}
+.deal-hero-name .fm-crest {
+  width: 36px;
+  height: 36px;
+  border-radius: 4px;
+}
+.deal-hero-name .fm-crest .crest {
+  width: 28px;
+  height: 28px;
+}
+.deal-ink {
+  display: block;
+  overflow: hidden;
+  width: 210px;
+  border-bottom: 1px solid var(--control-edge);
+}
+.deal-ink svg {
+  display: block;
+  width: 190px;
+  overflow: visible;
+}
+.deal-ink path {
+  fill: none;
+  stroke: var(--text);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.4;
+}
+.deal-receipt {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px 28px;
+}
+.deal-receipt > li {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  padding-top: 10px;
+  border-top: 2px solid var(--line);
+}
+.deal-receipt > li > :is(span, small) {
+  color: var(--muted);
+  font: 500 13px/18px var(--sans);
+}
+.deal-receipt > li > b {
+  font: 700 24px/28px var(--display);
+}
+
+/* Movimento: a resposta chega do lado de quem falou, a agulha e a régua contam o que ela mudou. */
+@media (prefers-reduced-motion: no-preference) {
+  .deal-line,
+  .deal-who {
+    animation: deal-say var(--m-move, 240ms) var(--m-out, cubic-bezier(0.23, 1, 0.32, 1)) backwards;
+  }
+  .deal-them {
+    animation: deal-sit 320ms var(--m-out, cubic-bezier(0.23, 1, 0.32, 1)) backwards;
+  }
+  [data-fresh] .deal-slash {
+    animation: deal-slash 460ms var(--m-both, cubic-bezier(0.77, 0, 0.175, 1)) backwards;
+  }
+  [data-fresh] .deal-hero-photo {
+    animation: deal-enter 420ms var(--m-out, cubic-bezier(0.23, 1, 0.32, 1)) 200ms backwards;
+  }
+  [data-fresh] .deal-hero-name > :is(p, h2) {
+    animation: deal-say 320ms var(--m-out, cubic-bezier(0.23, 1, 0.32, 1)) 320ms backwards;
+  }
+  [data-fresh] .deal-ink {
+    animation: deal-ink 420ms linear 460ms backwards;
+  }
+  [data-fresh] .deal-ink svg {
+    animation: deal-ink-hold 420ms linear 460ms backwards;
+  }
+  [data-out] .deal-hero-photo {
+    animation-name: deal-leave;
+  }
+}
+@keyframes deal-say {
+  from { opacity: 0; transform: translateX(14px); }
+}
+@keyframes deal-sit {
+  from { opacity: 0; transform: translateX(28px); }
+}
+@keyframes deal-slash {
+  from { transform: translateX(-100%); }
+}
+@keyframes deal-enter {
+  from { opacity: 0; transform: translateX(-56px); }
+}
+@keyframes deal-leave {
+  from { opacity: 0; transform: translateX(56px); }
+}
+@keyframes deal-ink {
+  from { transform: translateX(-100%); }
+}
+@keyframes deal-ink-hold {
+  from { transform: translateX(110%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .deal :is(.deal-needle, .deal-band, .deal-edge, .deal-tick, .deal-flag) {
+    transition: none;
+  }
+}
+
+/* Área útil estreita: tablet, ou a barra lateral aberta */
+@container fm-work (max-width: 1040px) {
+  .deal-stage {
+    grid-template-columns: minmax(0, 1fr) 330px;
+  }
+  .deal-us {
+    display: none;
+  }
+  .deal-them {
+    grid-template-columns: minmax(0, 1fr) 180px;
+  }
+  .deal-them .portrait.lg {
+    width: 180px;
+  }
+  .deal-foot {
+    flex-wrap: wrap;
+  }
+  .deal-forecast {
+    flex-basis: 100%;
+  }
+  .deal-plays {
+    flex: 1;
+  }
+}
+@container fm-work (max-width: 760px) {
+  .deal {
+    gap: 12px;
+  }
+  .deal-head {
+    gap: 0 12px;
+    padding-top: 0;
+  }
+  .fm-shell .deal-head h1 {
+    flex-basis: 100%;
+    order: 1;
+  }
+  .deal-steps {
+    order: 2;
+    margin: 4px 0 0;
+  }
+  .deal-steps li + li::before {
+    width: 10px;
+  }
+  .deal-stage {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    min-height: 0;
+    padding: 0;
+  }
+  .deal-stage::before {
+    height: 116px;
+    width: 220px;
+    clip-path: polygon(40px 0, 100% 0, 100% 100%, 0 100%);
+  }
+  .deal-them {
+    order: -1;
+    grid-template-columns: minmax(0, 1fr) 116px;
+    align-items: center;
+    padding-inline-start: 16px;
+  }
+  .deal-them .portrait.lg {
+    width: 116px;
+  }
+  .deal-them > .portrait > .event {
+    top: 12px;
+    height: calc(100% - 24px);
+    margin-right: 12px;
+  }
+  .deal-name {
+    grid-template-columns: auto minmax(0, 1fr);
+    justify-items: start;
+    column-gap: 10px;
+    padding: 0;
+    text-align: left;
+  }
+  .deal-name:not(:has(> .fm-crest)) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .deal-name > .fm-crest {
+    grid-row: span 2;
+    width: 44px;
+    height: 44px;
+    margin: 0;
+  }
+  .deal-name > .fm-crest .crest {
+    width: 34px;
+    height: 34px;
+  }
+  .deal-talk {
+    gap: 14px;
+    padding: 14px 16px 12px;
+    border-top: 1px solid var(--line);
+  }
+  .deal-line {
+    margin-top: 2px;
+    font: 600 19px/26px var(--sans);
+  }
+  .deal-money {
+    margin-top: -12px;
+    padding: 14px 16px 12px;
+  }
+  .deal-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .deal-foot {
+    gap: 8px;
+    margin-inline: calc(var(--fm-gutter) * -1);
+    padding: 10px var(--fm-gutter) calc(10px + env(safe-area-inset-bottom, 0px));
+    border-inline: 0;
+    border-radius: 0;
+  }
+  .deal-plays {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    flex-basis: 100%;
+    gap: 6px;
+  }
+  .fm-shell .deal-foot .fm-choice {
+    min-height: 48px;
+    padding: 6px 8px;
+  }
+  .fm-shell .deal-foot > .fm-choice {
+    flex: 1;
+  }
+  .deal-plays {
+    order: 1;
+  }
+  .deal-effects > li {
+    grid-template-columns: 104px minmax(0, 1fr);
+    gap: 0 12px;
+  }
+  .deal-hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    min-height: 0;
+  }
+  .deal-slash {
+    width: 100%;
+    height: 220px;
+    clip-path: polygon(0 0, 100% 0, calc(100% - 90px) 100%, 0 100%);
+  }
+  .deal-hero-photo {
+    place-items: end start;
+    padding-inline-start: 24px;
+  }
+  .deal-hero-photo .portrait.lg {
+    width: 220px;
+  }
+  .deal-hero-photo > .portrait > .event {
+    top: 16px;
+    height: calc(100% - 32px);
+    margin-left: -8px;
+  }
+  .deal-hero-name {
+    padding: 14px 16px 18px;
+  }
+  .deal-receipt {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 16px;
+  }
+  .deal-receipt > li > b {
+    font-size: 20px;
+    line-height: 24px;
+  }
+}

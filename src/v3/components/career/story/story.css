@@ -1,0 +1,159 @@
+/* Conversas com o elenco e com a diretoria. Só composição: cor, fonte e botão são os da Cabine. */
+
+/* ── Peças ─────────────────────────────────────────────────────────────── */
+.st-bond { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; color: var(--gray); font: 500 14px/20px var(--sans); }
+.st-bond b { color: var(--white); font-weight: 600; }
+.st-steps { display: inline-flex; gap: 3px; --on: var(--gray); }
+.st-steps i { width: 18px; height: 6px; border-radius: 1px; background: var(--line); }
+.st-steps i[data-on] { background: var(--on); }
+.st-bond:is([data-level="FECHADO"], [data-level="BEM"]) .st-steps { --on: var(--positive); }
+.st-bond:is([data-level="FRIO"], [data-level="ROMPIDO"]) .st-steps { --on: var(--negative); }
+
+.st-face { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.st-face .portrait.sm { display: block; width: 32px; border-radius: 4px; overflow: hidden; }
+.st-face b { font: 600 14px/20px var(--sans); color: var(--white); }
+
+.st-deeds { display: grid; grid-template-columns: minmax(62px, max-content) minmax(0, 1fr); gap: 4px 12px; margin: 0; font: 400 14px/20px var(--sans); }
+.st-deeds > div { display: contents; }
+/* O segundo efeito do grupo cai na linha de baixo, na mesma coluna. */
+.st-deeds dt { grid-column: 1; color: var(--gray); font-weight: 600; }
+.st-deeds dd { grid-column: 2; margin: 0; color: var(--white); }
+.st-deeds [data-tone="gain"] dt { color: var(--positive); }
+.st-deeds :is([data-tone="cost"], [data-tone="breaks"]) dt { color: var(--negative); }
+.st-deeds :is([data-tone="promise"], [data-tone="goal"]) dt { color: var(--orange); }
+.st-deeds :is([data-tone="risk"], [data-tone="stake"]) dt { color: var(--tr); }
+
+/* ── Leitor ────────────────────────────────────────────────────────────── */
+.st-reader .fm-reader-scroll > * { max-width: 760px; }
+.st-head { display: flex; align-items: center; gap: 16px; }
+.st-head .portrait.md { flex: none; width: 88px; border-radius: 6px; overflow: hidden; }
+.st-head > .portrait > .event { margin: 0; border-radius: 6px; }
+.st-head .fm-crest { flex: none; width: 72px; height: 72px; }
+.st-head .fm-crest .crest { width: 60px; height: 60px; }
+.st-head > div { display: grid; gap: 4px; min-width: 0; }
+.st-head b { color: var(--white); }
+.st-head > div > b { font: 700 30px/32px var(--display); }
+.st-head p { margin: 0; color: var(--gray); font: 400 14px/20px var(--sans); }
+.st-head p strong { display: inline; margin: 0 0 0 4px; color: var(--white); font: 700 20px/20px var(--display); }
+.fm-shell .st-reader h2 { margin: 20px 0 8px; font: 700 22px/26px var(--display); }
+.fm-shell .st-reader h3 { margin: 0; color: var(--white); font: 600 15px/20px var(--sans); text-transform: none; letter-spacing: 0; }
+.st-words { display: grid; gap: 6px; }
+.st-words p { max-width: 58ch; margin: 0; color: var(--white); font: 400 18px/28px var(--sans); text-wrap: pretty; }
+
+.st-said { margin: 16px 0 0; padding: 12px 16px; border-radius: 6px; background: var(--raised); }
+.st-said + .st-words { margin-top: 16px; }
+.fm-shell .st-said small { color: var(--gray); font: 500 13px/18px var(--sans); text-transform: none; letter-spacing: 0; }
+.st-said p { margin: 2px 0 0; color: var(--white); font: 600 16px/24px var(--sans); }
+.st-said b { display: block; margin-top: 4px; font: 600 14px/20px var(--sans); }
+.st-said[data-outcome="CUMPRIU"] b { color: var(--positive); }
+.st-said[data-outcome="QUEBROU"] b { color: var(--negative); }
+
+/* ── Respostas ─────────────────────────────────────────────────────────── */
+.st-ask { margin-top: 24px; }
+.st-ask > ul { display: grid; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
+.st-option {
+  position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 212px; grid-template-rows: auto 1fr; gap: 8px 20px; padding: 14px 16px;
+  border: 1px solid var(--control-edge); border-radius: 6px; background: var(--panel); transition: border-color .12s, background-color .12s;
+}
+/* O botão é a frase; o quadro inteiro responde ao clique. */
+.fm-shell .st-option > button {
+  grid-column: 1; min-height: 0; padding: 0; border: 0; background: none; color: var(--white); font: 600 17px/24px var(--sans); text-align: start; text-transform: none; letter-spacing: 0;
+}
+.st-option > button::after { content: ""; position: absolute; inset: 0; border-radius: 6px; }
+.fm-shell .st-option > button:focus-visible { outline: none; }
+.fm-shell .st-option > button:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 2px; }
+.st-option:hover, .st-option:focus-within { border-color: var(--accent); background: var(--selected); }
+.fm-shell .st-option:hover > button { color: var(--white); background: none; }
+.st-option > .st-deeds { grid-column: 1; }
+.st-crowd { grid-column: 2; grid-row: 1 / span 2; display: grid; align-content: start; gap: 8px; }
+.st-crowd p { display: grid; grid-template-columns: minmax(72px, max-content) minmax(0, 1fr); gap: 10px; margin: 0; }
+.st-crowd p > span:first-child { font: 600 14px/32px var(--sans); }
+.st-crowd p > span:last-child { display: grid; gap: 4px; justify-items: start; }
+.st-crowd [data-tone="up"] > span:first-child { color: var(--positive); }
+.st-crowd [data-tone="down"] > span:first-child { color: var(--negative); }
+/* Resposta que hoje não teria efeito: fica à vista, com o motivo. */
+.st-option[data-blocked], .st-option[data-blocked]:hover { border-color: var(--line); background: none; }
+.fm-shell .st-option[data-blocked] > button { opacity: 1; color: var(--gray); cursor: default; }
+.st-option[data-blocked] > p { grid-column: 1; margin: 0; color: var(--negative); font: 500 14px/20px var(--sans); }
+.st-gone { margin: 20px 0 0; padding-top: 16px; border-top: 1px solid var(--line); color: var(--white); font: 600 16px/24px var(--sans); }
+.st-silence { margin: 12px 0 0; color: var(--gray); font: 400 14px/20px var(--sans); }
+
+/* ── Depois da resposta ────────────────────────────────────────────────── */
+.st-answer, .st-left { display: grid; gap: 10px; margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); }
+.st-answer:focus-visible { outline-offset: 6px; }
+.fm-shell .st-you small { color: var(--gray); font: 500 13px/18px var(--sans); text-transform: none; letter-spacing: 0; }
+.st-you p { margin: 2px 0 0; color: var(--white); font: 700 24px/28px var(--display); }
+.st-back { margin: 0 0 8px; color: var(--white); font: 400 16px/24px var(--sans); }
+.st-back b { margin-right: 4px; font-weight: 600; }
+.st-back[data-tone="up"] b { color: var(--positive); }
+.st-back[data-tone="down"] b { color: var(--negative); }
+.fm-shell .st-heard-title { display: flex; justify-content: space-between; gap: 12px; margin-top: 10px !important; }
+.fm-shell .st-heard-title small { color: var(--gray); font: 500 13px/20px var(--sans); text-transform: none; letter-spacing: 0; }
+.st-heard { margin: 0; padding: 0; list-style: none; }
+.st-heard li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line); }
+.fm-shell .st-heard small { color: var(--gray); font: 400 14px/20px var(--sans); text-transform: none; letter-spacing: 0; }
+.st-heard strong { font: 700 22px/24px var(--display); font-variant-numeric: tabular-nums lining-nums; }
+.st-heard strong[data-tone="up"] { color: var(--positive); }
+.st-heard strong[data-tone="down"] { color: var(--negative); }
+
+/* A resposta chega em ordem: a frase, quem ouviu, o que mudou. Só na hora do clique. */
+@media (prefers-reduced-motion: no-preference) {
+  .st-answer[data-fresh] > * { animation: st-in .22s cubic-bezier(.2, .7, .3, 1) backwards; }
+  .st-answer[data-fresh] > :nth-child(2) { animation-delay: .12s; }
+  .st-answer[data-fresh] > :nth-child(n + 3) { animation-delay: .24s; }
+  .st-answer[data-fresh] > :nth-child(n + 5) { animation-delay: .34s; }
+}
+@keyframes st-in { from { opacity: 0; transform: translateY(8px); } }
+
+.st-pos { display: inline-flex; align-items: center; gap: 12px; margin-inline-start: auto; }
+
+/* ── Estreito ──────────────────────────────────────────────────────────── */
+@container fm-work (width < 720px) {
+  /* Rodapé numa linha só: ele fica preso embaixo e não pode comer a conversa. */
+  .st-reader .fm-reader-actions .fm-choices { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; }
+  .st-option { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; gap: 10px; }
+  .st-crowd { grid-column: 1; grid-row: auto; gap: 6px; }
+  .st-crowd p > span:last-child { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  .st-head .portrait.md { width: 72px; }
+  .st-head > div > b { font-size: 26px; line-height: 28px; }
+  .st-words p { font-size: 17px; line-height: 26px; }
+}
+
+/* ── Vestiário ─────────────────────────────────────────────────────────── */
+.st-room { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 8px 32px; align-items: start; margin-block: 8px 24px; }
+.st-ledger { display: grid; gap: 28px; min-width: 0; }
+.fm-shell .st-room h2 { margin: 0 0 8px; color: var(--white); font: 700 20px/24px var(--display); text-transform: none; letter-spacing: 0; }
+.st-room ul { margin: 0; padding: 0; list-style: none; }
+.st-room li { border-top: 1px solid var(--line); }
+.st-room p { margin: 0; color: var(--gray); font: 400 14px/20px var(--sans); }
+.fm-shell .st-room small { padding: 0; background: none; color: var(--gray); font: 400 14px/20px var(--sans); text-transform: none; letter-spacing: 0; }
+.st-room b { color: var(--white); font-weight: 600; }
+
+.st-people li { display: grid; grid-template-columns: 44px minmax(0, 1fr) 176px 84px; gap: 12px; align-items: center; min-height: 64px; padding: 8px 0; }
+.st-people .portrait.sm { display: block; width: 44px; border-radius: 4px; overflow: hidden; }
+.st-people li > div > b { font: 700 20px/24px var(--display); }
+.st-people li div > span { color: var(--gray); font: 400 14px/20px var(--sans); }
+.st-morale { color: var(--gray); font: 400 14px/20px var(--sans); text-align: end; }
+.st-morale strong { display: inline; margin: 0 0 0 4px; color: var(--white); font: 700 20px/24px var(--display); font-variant-numeric: tabular-nums lining-nums; }
+
+.st-ledger li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; align-items: center; padding: 10px 0; }
+.st-ledger li > p, .st-ledger li > progress { grid-column: 1 / -1; }
+.st-ledger li > b { font: 500 15px/20px var(--sans); }
+.st-ledger li > strong { display: inline; margin: 0; font: 700 22px/24px var(--display); font-variant-numeric: tabular-nums lining-nums; }
+.st-ledger li > strong[data-tone="up"] { color: var(--positive); }
+.st-ledger li > strong[data-tone="down"] { color: var(--negative); }
+.st-room .st-ledger progress { width: 100%; height: 6px; margin-top: 4px; }
+.st-ledger p.st-quote { color: var(--white); font: 600 16px/22px var(--sans); }
+.st-ledger em { color: var(--gray); font: 600 14px/20px var(--sans); }
+.st-ledger [data-outcome="CUMPRIU"] em { color: var(--positive); }
+.st-ledger [data-outcome="QUEBROU"] em { color: var(--negative); }
+.st-room p.st-none { padding-top: 8px; border-top: 1px solid var(--line); }
+
+@container fm-work (width < 960px) {
+  .st-room { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+}
+@container fm-work (width < 620px) {
+  .st-people li { grid-template-columns: 44px minmax(0, 1fr) auto; gap: 6px 12px; padding: 12px 0; }
+  .st-people li > .st-morale { grid-column: 3; grid-row: 1; }
+  .st-people li > .st-bond { grid-column: 2 / -1; }
+}

@@ -1,0 +1,1092 @@
+/* A análise do elenco: barra das etapas em cima, miolo que rola e comando fixo embaixo. Sem menu, porque aqui só há uma coisa a fazer. */
+.rtm .fm-shell.arrival {
+  --arr-gutter: clamp(16px, 3.4vw, 64px);
+  /* Sem menu nem barra do jogo, a gaveta escurece a tela inteira. */
+  --peek-top: 0px;
+  --peek-left: 0px;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.arr-bar {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 8px;
+  padding: env(safe-area-inset-top, 0px) var(--arr-gutter) 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+.arr-bar ol {
+  display: flex;
+  margin: 0 0 0 -16px;
+  padding: 0;
+  list-style: none;
+}
+.arr-bar nav a {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 0 16px;
+  color: var(--muted);
+  font: 600 15px/20px var(--sans);
+}
+.arr-bar nav a:hover {
+  color: var(--text);
+}
+.arr-bar nav a > span {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--control-edge);
+  border-radius: 50%;
+  font: 700 13px/1 var(--sans);
+}
+.arr-bar nav a[data-done] > span {
+  border-color: currentColor;
+}
+.arr-bar nav a[aria-current] {
+  color: var(--text);
+}
+.arr-bar nav a[aria-current]::after {
+  content: "";
+  position: absolute;
+  inset: auto 16px 0;
+  height: 3px;
+  background: var(--accent);
+}
+.arr-bar nav a[aria-current] > span {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-cta);
+}
+.fm-shell .arr-bar > .fm-textlink {
+  min-height: 44px;
+  margin: auto -8px auto 0;
+  font-size: 14px;
+}
+.arr-bar > .fm-textlink svg {
+  display: none;
+}
+.arr-body {
+  max-width: none;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  text-wrap: balance;
+}
+.arr-body > div {
+  display: grid;
+  min-height: 100%;
+}
+.arr-foot {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px var(--arr-gutter) calc(12px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
+.arr-foot > p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: var(--text);
+  font: 500 15px/22px var(--sans);
+}
+.fm-shell .arr-foot > .fm-choice {
+  gap: 8px;
+  padding-inline: 14px;
+  font: var(--control);
+}
+.fm-shell .arr-foot > .fm-cta {
+  flex: none;
+  width: auto;
+  min-width: 280px;
+  font-size: 20px;
+}
+
+/* Etapa 1, o clube. A cena é uma foto escura nos dois temas: as cores daqui são dela. */
+.arr-club {
+  --ink: #fff;
+  --soft: #c2ccd8;
+  --met: #69dda9;
+  --gone: #ff9292;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  overflow: hidden;
+  background: #0b0e13;
+  color: var(--ink);
+}
+.arr-club > img {
+  position: absolute;
+  z-index: -2;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 35%;
+}
+.arr-club::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(90deg, #0b0e13 8%, #0b0e13e0 34%, #0b0e1326 74%), linear-gradient(0deg, #0b0e13, #0b0e1300 38%);
+}
+.arr-club-head {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  padding: clamp(20px, 4vh, 48px) var(--arr-gutter);
+}
+.arr-club-head > .fm-crest {
+  width: 104px;
+  height: 104px;
+  border-radius: 10px;
+}
+.arr-club-head > .fm-crest .crest {
+  width: 80px;
+  height: 80px;
+}
+.arr-club h1 {
+  max-width: 12ch;
+  margin: 18px 0 14px;
+  color: var(--ink);
+  font: 800 clamp(56px, 6.6vw, 116px) / 0.9 var(--display);
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+.arr-club h1[data-long] {
+  max-width: 16ch;
+  font-size: clamp(44px, 5vw, 88px);
+}
+.arr-club-head > p {
+  max-width: 52ch;
+  margin: 0;
+  color: var(--soft);
+  font: 400 20px/29px var(--sans);
+}
+.arr-club-head > p > b {
+  color: var(--ink);
+  font-weight: 600;
+}
+/* O que o clube decidiu antes de a pessoa chegar: colado ao nome, porque muda a leitura de tudo o que vem depois. */
+.arr-left {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 40px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+.arr-left > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.arr-left > li > span {
+  display: flex;
+  gap: 4px;
+}
+.arr-left .portrait.sm {
+  flex: none;
+  width: 60px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #ffffff1f;
+}
+.arr-left p {
+  flex: 1 1 200px;
+  max-width: 48ch;
+  margin: 0;
+  color: var(--ink);
+  font: 400 16px/23px var(--sans);
+}
+.arr-left b {
+  display: block;
+  font: 700 26px/30px var(--display);
+}
+.arr-left [data-gone] b {
+  color: var(--gone);
+}
+.arr-ladder {
+  display: flex;
+  align-items: flex-end;
+  margin: 26px 0 30px;
+  padding: 0;
+  list-style: none;
+}
+/* Com o aviso em cima, a escada cede o espaço dele: em 1440x900 a etapa continua sem rolagem. */
+.arr-left ~ .arr-ladder {
+  margin-top: 16px;
+}
+.arr-ladder > li {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 0 7px 10px;
+  border-bottom: 3px solid #ffffff2e;
+  color: var(--soft);
+  font: 600 14px/18px var(--sans);
+}
+.arr-ladder > li[data-met] {
+  border-color: var(--met);
+}
+.arr-ladder > li[data-cut] {
+  width: 26px;
+  border-bottom-style: dotted;
+}
+.arr-ladder .fm-crest {
+  width: 46px;
+  height: 46px;
+}
+.arr-ladder .fm-crest .crest {
+  width: 34px;
+  height: 34px;
+}
+.arr-ladder > li[data-us] {
+  color: var(--ink);
+  font: 700 18px/22px var(--sans);
+}
+.arr-ladder > li[data-us] .fm-crest {
+  width: 72px;
+  height: 72px;
+}
+.arr-ladder > li[data-us] .fm-crest .crest {
+  width: 56px;
+  height: 56px;
+}
+.arr-ladder > li > b {
+  position: absolute;
+  inset: calc(100% + 9px) 7px auto auto;
+  color: var(--met);
+  font: 600 14px/18px var(--sans);
+  white-space: nowrap;
+}
+.arr-facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+  padding: 0 var(--arr-gutter);
+  border-top: 1px solid #ffffff2e;
+  background: #0b0e13d1;
+}
+.arr-facts > div {
+  padding: 18px 24px 20px;
+  border-left: 1px solid #ffffff24;
+}
+.arr-facts > div:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+.arr-facts dt {
+  color: var(--soft);
+  font: 500 14px/20px var(--sans);
+}
+.arr-facts dd {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  margin: 0;
+  font: 700 26px/32px var(--display);
+}
+.arr-facts dd + dd {
+  display: block;
+  min-height: 0;
+  color: var(--soft);
+  font: 400 14px/20px var(--sans);
+}
+.arr-facts .portrait.sm {
+  width: 36px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #ffffff1f;
+}
+
+/* Etapa 2, o elenco */
+.arr-squad {
+  display: grid;
+  align-content: start;
+  gap: 20px;
+  width: 100%;
+  max-width: 1760px;
+  margin-inline: auto;
+  padding: 22px var(--arr-gutter) 28px;
+}
+.arr-read {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 11fr);
+  align-items: start;
+  gap: 16px 32px;
+}
+.arr-read h1,
+.arr-plan h1 {
+  margin: 0;
+  font: var(--title);
+}
+.arr-read p {
+  margin: 6px 0 0;
+  color: var(--gray);
+  font: 400 15px/22px var(--sans);
+}
+.arr-read ul {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.arr-read li {
+  display: grid;
+  align-content: start;
+  padding: 0 20px;
+  border-left: 1px solid var(--line);
+}
+.arr-read li > span,
+.arr-read li > small {
+  color: var(--muted);
+  font: 500 14px/20px var(--sans);
+}
+.arr-read li > b {
+  font: 700 24px/30px var(--display);
+}
+.arr-read em {
+  margin-left: 4px;
+  color: inherit;
+}
+.arrival [data-tone="up"] {
+  color: var(--positive);
+}
+.arrival [data-tone="down"] {
+  color: var(--negative);
+}
+.arr-five {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.arr-player,
+.arr-reserve {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+}
+.arr-player {
+  display: flex;
+  flex-direction: column;
+}
+/* A foto entra inteira: a de evento é deitada e tem fundo, o recorte de estúdio é quase quadrado. */
+.arr-photo {
+  position: relative;
+  display: grid;
+  place-items: end center;
+  aspect-ratio: 3 / 2;
+  overflow: hidden;
+  background: var(--raised);
+}
+.arr-photo > .portrait {
+  width: auto;
+  height: 100%;
+  background: none;
+  transition: opacity var(--m-quick) ease;
+}
+.arr-photo > .portrait:has(> .event) {
+  width: 100%;
+  aspect-ratio: auto;
+}
+.arr-photo > .portrait > .event {
+  object-fit: contain;
+  object-position: center;
+}
+.arr-player[data-call] .portrait {
+  opacity: 0.5;
+}
+.arr-photo > p {
+  position: absolute;
+  inset: auto 0 0;
+  display: grid;
+  margin: 0;
+  padding: 8px 16px 10px;
+  background: #0b0e13eb;
+  color: #fff;
+  font: 500 14px/20px var(--sans);
+}
+.arr-photo > p > b {
+  font: 700 20px/24px var(--display);
+}
+.arr-who {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  padding: 10px 16px 0;
+}
+.arr-who :is(h2, h3) {
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font: 700 26px/30px var(--display);
+  letter-spacing: 0;
+  text-transform: none;
+  overflow-wrap: anywhere;
+}
+.arr-who a {
+  color: var(--text);
+  font: inherit;
+  text-decoration: underline transparent;
+  text-underline-offset: 4px;
+}
+.arr-who a:hover {
+  color: var(--accent);
+  text-decoration-color: currentColor;
+}
+.arrival :is(.arr-who, .arr-bits) p {
+  margin: 0;
+  color: var(--gray);
+  font: 500 14px/20px var(--sans);
+}
+.arr-who > .arr-level {
+  display: flex;
+  grid-area: 1 / 2 / 3 / 3;
+  align-items: baseline;
+  gap: 6px;
+}
+.arr-level > b {
+  color: var(--text);
+  font: 800 44px/48px var(--display);
+}
+.arr-level > [data-tone] {
+  font: 700 20px/24px var(--display);
+}
+/* Cheio: o nível de hoje. Claro: até onde sobe. Risco: o que a meta pede da função. */
+.arr-rule {
+  position: relative;
+  grid-column: 1 / -1;
+  height: 6px;
+  margin-top: 12px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--text) var(--at), color-mix(in srgb, var(--text) 34%, transparent) var(--at) var(--top), var(--line) var(--top));
+}
+.arr-rule::after {
+  content: "";
+  position: absolute;
+  inset: -5px auto -5px calc(var(--ask) - 1px);
+  width: 3px;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--panel);
+}
+.arrival .arr-who > .arr-scale {
+  display: flex;
+  grid-column: 1 / -1;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  font: 500 13px/18px var(--sans);
+}
+.arr-bits {
+  margin: 8px 16px 0;
+  padding: 8px 0 10px;
+  border-top: 1px solid var(--line);
+}
+.arrival .arr-bits > .arr-terms {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 12px;
+  color: var(--text);
+}
+.arr-answers {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  margin: auto 0 0;
+  padding: 6px;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.arr-answers > label {
+  display: grid;
+  grid-template-columns: 18px auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 4px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.arr-answers b {
+  color: var(--text);
+  font: var(--control);
+  font-size: 14px;
+  white-space: nowrap;
+}
+.arr-answers span {
+  color: var(--gray);
+  font: 500 13px/16px var(--sans);
+  text-align: right;
+}
+.arr-answers > label:hover {
+  background: var(--raised);
+}
+.arr-answers > label:has(:checked) {
+  background: var(--selected);
+}
+.arr-answers > label:has(:checked) span {
+  color: var(--text);
+}
+.arr-answers > label:has(:disabled) {
+  background: none;
+  cursor: default;
+}
+.arr-answers > label:has(:disabled) b {
+  color: var(--muted);
+  font-weight: 500;
+}
+.arr-answers > label:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.fm-shell .arr-answers input {
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 2px solid var(--control-edge);
+  border-radius: 50%;
+  background: none;
+  outline: 0;
+  cursor: inherit;
+}
+.fm-shell .arr-answers input:checked {
+  border: 6px solid var(--accent);
+}
+.fm-shell .arr-answers input:disabled {
+  border-color: var(--line);
+}
+.arr-bench {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 24px;
+}
+.arr-bench > h2 {
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font: var(--subtitle);
+  text-transform: none;
+}
+.arr-bench > p {
+  margin: 0;
+  color: var(--gray);
+}
+.arr-bench > ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 540px), 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.arr-reserve {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr) minmax(216px, 248px);
+  align-items: center;
+}
+.arr-reserve > .arr-photo {
+  align-self: stretch;
+  aspect-ratio: auto;
+}
+.arr-reserve > .arr-photo > .portrait {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+}
+.arr-reserve > .arr-who {
+  display: block;
+  padding: 6px 14px;
+}
+.arr-reserve h3 {
+  font-size: 20px;
+  line-height: 26px;
+}
+.arr-reserve h3 > span {
+  margin-left: 4px;
+  color: var(--gray);
+  font: 500 14px/20px var(--sans);
+}
+.arrival .arr-reserve p {
+  margin: 0;
+  color: var(--gray);
+  font: 500 13px/18px var(--sans);
+}
+.arrival .arr-reserve > .arr-gone {
+  padding: 0 14px;
+  color: var(--negative);
+  font: var(--control);
+}
+.arr-reserve .arr-terms > :last-child::before {
+  content: "· ";
+}
+.arr-reserve > .arr-answers {
+  align-self: stretch;
+  align-content: center;
+  margin: 0;
+  border-top: 0;
+  border-left: 1px solid var(--line);
+}
+
+/* Etapa 3, a decisão */
+.arr-plan {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  align-content: center;
+  gap: 32px clamp(32px, 5vw, 96px);
+  width: 100%;
+  max-width: 1640px;
+  margin-inline: auto;
+  padding: 28px var(--arr-gutter) 36px;
+}
+.arr-plan[data-alone] {
+  grid-template-columns: minmax(0, 640px);
+  justify-content: center;
+}
+.arr-chance {
+  display: grid;
+  gap: 2px;
+  margin: 18px 0 0;
+}
+.arr-chance > span:first-child {
+  color: var(--gray);
+  font: 500 15px/22px var(--sans);
+}
+.arr-chance > .shift {
+  font: 800 84px/84px var(--display);
+}
+.arr-faces {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.arr-faces a {
+  display: grid;
+  align-content: start;
+  height: 100%;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--text);
+}
+.arr-faces a:hover {
+  border-color: var(--accent);
+}
+.arr-faces .portrait.sm {
+  width: 100%;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.arr-faces b {
+  margin-top: 6px;
+  overflow: hidden;
+  font: 700 16px/20px var(--display);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.arr-faces a > span:last-child {
+  color: var(--gray);
+  font: 500 12px/16px var(--sans);
+}
+.arr-faces [data-call] a {
+  border-color: var(--accent);
+  background: var(--selected);
+}
+.arr-faces [data-call] a > span:last-child {
+  color: var(--text);
+  font-weight: 700;
+}
+.arr-now .deal-effects a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.arr-field h2 {
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font: var(--section);
+}
+.arr-field > p {
+  margin: 4px 0 0;
+  color: var(--gray);
+  font: 400 15px/22px var(--sans);
+}
+.arr-field > ol {
+  --bars: clamp(200px, 40vh, 360px);
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  gap: 2px;
+  margin: 28px 0 0;
+  padding: 0;
+  border: 0;
+  list-style: none;
+}
+.arr-field li > a {
+  display: grid;
+  grid-template-rows: var(--bars) repeat(3, auto);
+  justify-items: center;
+  border-radius: 4px;
+  color: var(--gray);
+  font: 600 12px/16px var(--sans);
+}
+.arr-col {
+  grid-area: 1 / 1;
+  align-self: end;
+  width: min(24px, 64%);
+  height: calc(var(--p) * 100%);
+  border-radius: 4px 4px 0 0;
+  background: color-mix(in srgb, var(--text) 42%, var(--bg));
+}
+.arr-field a > .crest {
+  grid-row: 2;
+  width: min(36px, 100%);
+  height: auto;
+  aspect-ratio: 1;
+  margin: 8px 0 4px;
+}
+.arr-field a > b {
+  font: 700 16px/20px var(--display);
+}
+.arr-field a > b > small {
+  font: inherit;
+  font-size: 0.75em;
+}
+.arr-field a:hover {
+  color: var(--text);
+}
+.arr-field a:hover > .arr-col {
+  background: var(--text);
+}
+.arr-field li[data-next] > a {
+  color: var(--text);
+}
+.arr-field li[data-next] .arr-col {
+  background: var(--accent);
+}
+/* Jogo igual. A linha passa por cima das colunas, para se ver de quem o time é favorito. */
+.arr-field > ol::after {
+  content: "50%";
+  position: absolute;
+  inset: calc(var(--bars) / 2) 0 auto;
+  padding-top: 2px;
+  border-top: 1px dashed var(--gray);
+  color: var(--gray);
+  font: 600 13px/18px var(--sans);
+  text-align: right;
+  pointer-events: none;
+}
+
+/* Do tablet para baixo, cada jogador vira uma linha: foto ao lado do nome e as respostas embaixo. */
+@media (width < 1200px) {
+  .arr-five {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  }
+  .arr-player {
+    display: grid;
+    grid-template-columns: 138px minmax(0, 1fr);
+  }
+  .arr-player > .arr-photo {
+    aspect-ratio: auto;
+    min-height: 92px;
+  }
+  .arr-player > .arr-bits {
+    margin-top: 0;
+  }
+  .arr-player > .arr-photo > .portrait:not(:has(> .event)) {
+    width: 100%;
+    height: auto;
+    align-self: end;
+  }
+  .arr-player > .arr-who {
+    align-content: center;
+    padding: 10px 12px;
+  }
+  .arr-player > :is(.arr-bits, .arr-answers) {
+    grid-column: 1 / -1;
+  }
+  .arr-player .arr-photo > p {
+    padding: 4px 8px 6px;
+  }
+  .arr-player .arr-photo > p > span {
+    display: none;
+  }
+  .arr-player .arr-photo > p > b {
+    font-size: 16px;
+    line-height: 20px;
+  }
+}
+@media (width < 1024px) {
+  .arr-read,
+  .arr-plan,
+  .arr-plan[data-alone] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .arr-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .arr-facts > div:nth-child(odd) {
+    padding-left: 0;
+    border-left: 0;
+  }
+  .arr-facts > div:nth-child(n + 3) {
+    border-top: 1px solid #ffffff24;
+  }
+}
+@media (width < 768px) {
+  .arr-bar ol {
+    margin-left: -10px;
+  }
+  .arr-bar nav a {
+    gap: 6px;
+    padding: 0 10px;
+    font-size: 14px;
+  }
+  .arr-bar nav a[aria-current]::after {
+    inset-inline: 10px;
+  }
+  .arr-bar nav a > span {
+    width: 20px;
+    height: 20px;
+    font-size: 12px;
+  }
+  .fm-shell .arr-bar > .fm-textlink {
+    width: 44px;
+    padding: 0;
+  }
+  .arr-bar > .fm-textlink > span {
+    display: none;
+  }
+  .arr-bar > .fm-textlink svg {
+    display: block;
+  }
+  .arr-foot {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .arr-foot > p {
+    flex-basis: 100%;
+    order: -1;
+    font: 500 13px/18px var(--sans);
+  }
+  .arr-foot > p:is(:empty, [data-hint]) {
+    display: none;
+  }
+  .fm-shell .arr-foot > .fm-choice {
+    width: 48px;
+    min-height: 48px;
+    justify-content: center;
+    padding: 0;
+  }
+  .arr-foot > .fm-choice > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .fm-shell .arr-foot > .fm-cta {
+    flex: 1;
+    min-width: 0;
+  }
+  .arr-club-head > .fm-crest {
+    width: 72px;
+    height: 72px;
+  }
+  .arr-club-head > .fm-crest .crest {
+    width: 56px;
+    height: 56px;
+  }
+  .arr-club-head > p {
+    font: 400 17px/25px var(--sans);
+  }
+  .arr-left p {
+    font: 400 15px/21px var(--sans);
+  }
+  .arr-left b {
+    font-size: 23px;
+    line-height: 27px;
+  }
+  .arr-ladder > li:not([data-near], [data-cut]) {
+    display: none;
+  }
+  .arr-ladder > li > b {
+    inset: calc(100% + 9px) auto auto 7px;
+  }
+  .arr-facts > div,
+  .arr-facts > div:first-child {
+    padding: 12px 0;
+  }
+  .arr-facts > div:nth-child(even) {
+    padding-left: 16px;
+  }
+  .arr-facts dd {
+    font-size: 21px;
+    line-height: 25px;
+  }
+  .arr-facts dd + dd {
+    font: 400 13px/18px var(--sans);
+  }
+  /* Três leituras lado a lado. O motivo de cada uma está no cartão do jogador. */
+  .arr-read li {
+    padding: 0 0 0 12px;
+  }
+  .arr-read li:first-child {
+    padding-left: 0;
+    border-left: 0;
+  }
+  .arr-read li > span {
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .arr-read li > b {
+    font-size: 20px;
+    line-height: 24px;
+    overflow-wrap: anywhere;
+  }
+  .arr-read li em {
+    display: block;
+    margin: 0;
+  }
+  .arr-read li > small {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  /* Três botões lado a lado, em pé de igualdade, com o que cada um vale embaixo do nome. */
+  .arr-answers {
+    grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    gap: 6px;
+    padding: 8px;
+  }
+  .arr-answers > label {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: center;
+    justify-items: center;
+    gap: 2px;
+    min-height: 56px;
+    padding: 6px 2px;
+    border: 1px solid var(--line);
+    text-align: center;
+  }
+  .arr-answers > label:has(:checked) {
+    border-color: var(--accent);
+  }
+  .arr-answers :is(b, span) {
+    text-align: center;
+    white-space: normal;
+  }
+  .arr-answers span {
+    font-size: 12px;
+  }
+  .fm-shell .arr-answers input {
+    position: absolute;
+    opacity: 0;
+  }
+  .arr-answers > label {
+    position: relative;
+  }
+  .arr-bench {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .arr-reserve {
+    grid-template-columns: 84px minmax(0, 1fr);
+  }
+  .arr-reserve > .arr-answers {
+    grid-column: 1 / -1;
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+  .arr-chance > .shift {
+    font-size: 64px;
+    line-height: 64px;
+  }
+  .arr-faces {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .arr-faces a {
+    padding: 3px;
+  }
+  .arr-faces b {
+    font-size: 14px;
+    line-height: 18px;
+  }
+  /* Em pé, as colunas viram linhas: escudo, barra e chance. */
+  .arr-field > ol {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    margin-top: 24px;
+  }
+  .arr-field li > a {
+    grid-template-columns: 26px 44px minmax(0, 1fr) 42px;
+    grid-template-rows: 44px;
+    align-items: center;
+    gap: 10px;
+  }
+  .arr-field a > .crest {
+    grid-area: 1 / 1;
+    width: 26px;
+    margin: 0;
+  }
+  .arr-field a > span:not(.arr-col) {
+    grid-area: 1 / 2;
+    justify-self: start;
+    font-size: 13px;
+  }
+  .arr-col {
+    grid-area: 1 / 3;
+    align-self: center;
+    justify-self: start;
+    width: calc(var(--p) * 100%);
+    height: 14px;
+    border-radius: 0 4px 4px 0;
+  }
+  .arr-field a > b {
+    grid-area: 1 / 4;
+    justify-self: end;
+  }
+  .arr-field > ol::after {
+    inset: -18px auto 0 calc(90px + (100% - 142px) / 2);
+    padding: 0 0 0 4px;
+    border-top: 0;
+    border-left: 1px dashed var(--gray);
+    line-height: 14px;
+  }
+}

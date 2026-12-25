@@ -1,0 +1,130 @@
+.fm-work .depth {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+  line-height: 1.45;
+  margin-block: 8px;
+}
+.depth .dgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+  gap: 10px;
+  align-items: start;
+}
+.fm-work .depth section {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 14px;
+  margin: 0 0 8px;
+  min-width: 0;
+}
+.depth :is(.dline, .drow, .dm) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-block: 7px;
+}
+.depth .drow {
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  padding-top: 7px;
+}
+.depth .dm {
+  min-width: min(175px, 100%);
+  flex: 1;
+}
+.depth progress {
+  flex: 1;
+  min-width: 44px;
+  width: 60px;
+  height: 7px;
+  --fill: var(--ct);
+}
+.depth .bad progress {
+  --fill: var(--red);
+}
+.depth small {
+  color: var(--muted);
+  font-size: 12px;
+  background: var(--raised);
+  padding: 3px 6px;
+}
+.depth b {
+  color: var(--text);
+}
+.depth summary {
+  color: var(--ct);
+  cursor: pointer;
+  margin-block: 8px;
+}
+.depth :is(select, input, button) {
+  max-width: 100%;
+  font-size: 13px;
+}
+.depth input[type="number"] {
+  width: 86px;
+  display: block;
+}
+.depth button[aria-pressed="true"] {
+  border-color: var(--ct);
+  color: var(--ct);
+}
+.fm-work .depth h1 {
+  margin-block: 16px;
+}
+/* O nome em cima e a função embaixo: um nome comprido não empurra o resto do cartão para a linha de baixo. */
+.depth .scouted > span {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.depth .scouted b {
+  display: block;
+}
+.depth .dline > label {
+  min-width: 0;
+  max-width: 100%;
+}
+.depth .drow + h2,
+.depth .dline + h2 {
+  margin-top: 18px;
+}
+.depth select {
+  max-width: 100%;
+}
+.fm-shell .rest-word {
+  margin: 12px 0 8px;
+  color: var(--gray);
+  font: 500 14px/20px var(--sans);
+}
+.rest-word > b {
+  display: block;
+  font-weight: 600;
+}
+/* Páginas para ler no alto da tela: a semana, o corte do Major e o ano usam o título do domingo. */
+.fm-shell .fm-decide-focus:is([data-kind="WEEK"], [data-kind="CUT"], [data-kind="SEASON"]) h2 {
+  color: var(--white);
+  font: 800 30px/32px var(--display);
+  text-transform: none;
+}
+.fm-decide-focus .fm-facts {
+  margin: 8px 0 4px;
+}
+/* Seguir sem responder é a saída, com cara de link. A cor do botão fica com as respostas, logo abaixo. */
+.fm-shell .fm-decide-focus .fm-choice[data-way-out],
+.fm-shell .fm-decide-focus .fm-choice[data-way-out]:hover:enabled {
+  margin-inline-start: -8px;
+  padding-inline: 8px;
+  border-color: transparent;
+  background: none;
+  color: var(--accent);
+}
+.fm-shell .fm-decide-focus .fm-choice[data-way-out]:hover:enabled {
+  text-decoration: underline;
+}
+.fm-shell [data-decide] .choices button {
+  border-color: var(--accent);
+}
+.fm-cup-cut {
+  margin: 4px 0 0;
+}

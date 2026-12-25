@@ -219,7 +219,7 @@ export function trackHomePaywallView(surfaces: readonly string[]): void {
 //   gate     → o jogador tentou usar algo travado (demo do RtP, mercado, Ultimate sem conta…)
 //   checkout → já está no pagamento (avisos dentro do QR Pix / nudge do checkout)
 //   surface  → viu uma vitrine de venda navegando (landing, Início, perfil, ranking…)
-const PAYWALL_GATES = new Set(['rtp-demo-gate', 'rtp-demo-cliff', 'mkt-lock', 'home-ultimate', 'wl-guest', 'wl-free', 'rtp-demo-match2', 'major-sg-gate', 'major-pickem-gate']);
+const PAYWALL_GATES = new Set(['rtp-demo-gate', 'rtp-demo-cliff', 'mkt-lock', 'home-ultimate', 'wl-guest', 'wl-free', 'rtp-demo-match2', 'major-sg-gate', 'major-pickem-gate', 'v3-temporada-2', 'v3-solo-semana-4', 'v3-online']);
 const PAYWALL_IN_CHECKOUT = new Set(['pix-wait-longo', 'pix-cartao-cedo', 'upsell-pix-cartao-cedo', 'checkout-nudge', 'upsell-nudge']);
 export type PaywallTrigger = 'gate' | 'checkout' | 'surface';
 export function paywallTrigger(src: string): PaywallTrigger {
@@ -410,7 +410,7 @@ export function firstMatchPayload(mode: string, firstSeenMs: number | null, nowM
   return { mode: mode.slice(0, 20), secs };
 }
 
-export function trackFirstMatchDone(mode: 'draft' | 'major' | 'ultimate'): void {
+export function trackFirstMatchDone(mode: 'draft' | 'major' | 'ultimate' | 'manager' | 'solo'): void {
   let firstSeen: number | null;
   try {
     if (localStorage.getItem(FIRST_MATCH_KEY)) return;

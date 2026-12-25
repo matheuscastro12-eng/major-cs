@@ -1,0 +1,61 @@
+/* O adiantamento do conselho fica embaixo da confiança que o paga: o valor grande, os termos em duas colunas e o botão. */
+.fm-credit {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: 16px;
+}
+.fm-credit > section {
+  margin: 0;
+}
+.trust > .fm-credit + section .bar {
+  margin: 10px 0 2px;
+}
+/* Os blocos da página se separam também na tela larga. */
+.warning + .trust,
+.trust + .split,
+.trust ~ .depth {
+  margin-top: 16px;
+}
+.trust section:first-child .bar.bad b {
+  color: var(--red);
+}
+.fm-advance-sum {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+.fm-advance-sum b {
+  color: var(--orange);
+  font: 700 30px/1 var(--display);
+}
+.fm-advance-sum[data-off] b {
+  color: var(--gray);
+}
+.fm-advance dl {
+  margin: 12px 0 16px;
+}
+.fm-advance dl > div {
+  display: grid;
+  grid-template-columns: 128px minmax(0, 1fr);
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  font: 500 14px/20px var(--sans);
+}
+.fm-advance dt {
+  color: var(--gray);
+}
+.fm-advance dd {
+  margin: 0;
+  color: var(--white);
+}
+.fm-shell .fm-advance .fm-cta {
+  justify-content: center;
+}
+@media (max-width: 600px) {
+  .fm-advance dl > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+}

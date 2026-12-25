@@ -9,8 +9,6 @@ export interface LeagueMatch {
   a: string;
   b: string;
   result?: SeriesResult;
-  tag?: string; // GSL: identifica o jogo no grupo (ex.: 'A-O1','A-WIN','A-ELIM','A-DEC')
-  bo?: 1 | 3 | 5; // best-of deste jogo (GSL: opening Bo1, resto Bo3)
 }
 
 export interface League {
@@ -18,14 +16,6 @@ export interface League {
   teams: TTeam[];
   rounds: LeagueMatch[][];
   current: number; // índice da rodada atual (0-based)
-  // metadados do formato GSL (N grupos de 4, dupla eliminação; 4 grupos = 16
-  // times). Ausente = liga de pontos corridos (formato antigo, fallback).
-  gsl?: {
-    groups: string[][]; // ids em ordem de seed por grupo (A, B, C, D…)
-    place: Record<string, number>; // id -> colocação no grupo (1 a 4), preenchido ao resolver
-  };
-  // [fase 4 · circuito] evento LAN: peso do oculto bigMatch no motor v2 (ausente/0 = online)
-  pressure?: number;
 }
 
 // tabela round-robin pelo método do círculo (sem rng: a ordem dos times define).

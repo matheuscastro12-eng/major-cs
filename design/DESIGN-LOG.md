@@ -1,0 +1,56 @@
+# Design log
+
+## 22/12/2026: partida 3D em 1ª pessoa (modo autônomo)
+- Pedido: integrar a engine 3D pronta na tela da partida. Não é redesign.
+- Composição mantida: placar no topo, faixas TR/CT, killfeed e rodapé de botões, com os tokens e classes de `src/v3/styles/cabine.css`.
+- Controles novos (câmera, POV, REC, replay, voz) usam o padrão `footer button` / `.on` que já existe. A legenda do caster usa `--panel` e `--white`.
+- Não houve direções, mockups nem referências externas: a sessão rodou sem o Matheus na conversa, e a composição não mudou.
+- Antes: `prints-validacao/03-partida-3d-ao-vivo.png`.
+- Revisão: 1440, 1100, 900 e 375 abertos no Chrome. Em 900 e 375 nenhum botão de câmera fica coberto e não há rolagem lateral. Zero erro no console.
+- Corrigido na revisão: 1ª pessoa escura em lugar coberto (exposição adaptativa), arma lavada, inspeção girando para o lado errado e controles sob o killfeed em tela estreita.
+- Não testado: GPU e celular reais (só renderização por software, 2 a 3 quadros por segundo), som ouvido de fato, tema claro.
+- `/unslop` não foi rodado: a composição não mudou.
+
+## 22/12/2026: fiação completa da UI, Etapa D1 (modo autônomo)
+- Pedido: ligar os engines de carreira, imersão, solo e Ultimate Team na interface. Não é redesign: tokens, fontes, claro/escuro e as 9 cidades continuam os mesmos.
+- Sem direções nem mockups para escolha: a sessão rodou sem o Matheus na conversa. As telas novas usam `--panel`, `--line`, `--lamp` e as classes que já existiam; o bloco "Etapa D1" fica no fim de `cabine.css`.
+- Navegação: abas por hash (`#modo/aba/sub`). No celular a barra rola até a aba ativa.
+- Rostos, camisas e escudos: só `PlayerJerseyPortrait` e `Logo`.
+- Partida: HUD embaixo, câmeras e troca rápida à esquerda, killfeed e chat à direita. No celular o killfeed mostra 2 linhas ao lado da troca de jogador e o chat some.
+- Revisão: 35 rotas em 1440 escuro e 375 claro sem rolagem lateral; no console, só a recusa de conexão esperada com o servidor da Arena desligado. Medido em 375×812, 1440×800 e 1440×1000: killfeed e chat não cobrem botões, HUD, placar nem a lista de jogadores. As 9 cidades foram trocadas em claro e escuro: contraste do texto e do destaque sempre acima de 5:1.
+- Corrigido na revisão: killfeed sobre os botões no celular, HUD quebrando linha, chat atrás da lista de jogadores, nick quebrado no elenco, texto selecionado durante o mini-game, link do perfil para ele mesmo.
+- Não testado: GPU e celular reais, som ouvido de fato.
+- `/unslop` não foi rodado: a linguagem visual não mudou.
+
+## 22/12/2026: Onda 4, Parte 1 · fontes, retratos e Manager (modo autônomo)
+- Direção: `design/wave4-polish-spec.md` §1 a 3, pedida pelo Matheus. A troca de fonte (Plex por Inter e Barlow Condensed) está nesse pedido. A composição do Manager foi mantida; não houve novas direções nem mockups.
+- Antes: `/workspace/rtm-v3-screenshots-wave3/`.
+- Fontes: Inter 400–700 e Barlow Condensed 500–800 (latin e latin-ext com `unicode-range`). Nenhum elemento renderiza em Plex ou monoespaçada. 111 e 888 medem a mesma largura nas duas famílias.
+- Superfícies frias nos dois temas. Dentro do Manager o destaque é o azul da spec; a cor da arena segue valendo fora dele.
+- Retratos: sem foto própria, com imagem em erro ou carregando, entra o SVG de `AcademyPortraitSvg.tsx`. Os traços vêm só do nick (`rtm-face-v1`), a camisa vem do clube.
+- Inbox: uma faixa de partida e um CTA; efeitos previstos dentro de cada resposta; ações fixas no rodapé da leitura.
+- Tática: recorte por mapa e piso, discos de 22 px, colisão em anel com linha até o ponto real, etiqueta só no selecionado. Treino mostra o efeito e pede confirmação.
+- Revisão: Inbox, Elenco e Tática em 1440, 1280, 900, 390 e 320, sem rolagem lateral e sem erro no console.
+- Não testado: celular e leitor de tela reais, partida 3D (fora desta parte). `/unslop` não foi rodado.
+
+## 22/12/2026: Onda 4, Parte 2 · armas, materiais e transmissão (modo autônomo)
+- Direção: `design/wave4-polish-spec.md` §4 e 5, pedida pelo Matheus. Sem novas direções nem mockups.
+- Armas e braços: `node scripts/generate-weapon-glbs.mjs` gera os `.glb` do mesmo desenho que serve de reserva síncrona. Enquadramento por arma, `viewmodel_fov` 68, mira livre.
+- Mapas: fotos PBR da Poly Haven (CC0), tingidas pela cor de cada mapa e no tamanho real em metros. Reflexos do céu HDR. Sem rede, vale a textura procedural.
+- Sombra: `PCFShadowMap`. O three r188 removeu `PCFSoftShadowMap` e troca por ele.
+- HUD: cena em tela cheia, placar no topo, radar no lugar do chat, times nas laterais, K/D real, uma barra de controles que recolhe em 3 s. Escuro nos dois temas.
+- Radar: lê as posições da própria cena, então vale no replay. Nuke e Train trocam de piso.
+- Diferenças da spec: radar de 196 px (pedido do Matheus, a spec dizia 220) e fumaça em partículas, não em volume por raio.
+- Revisão: 1440×900, 1100×720, 844×390 e 390×844 em Mirage, Dust2, Inferno, Nuke e Train.
+- Não testado: placa de vídeo e celular reais (as capturas saíram de renderização por CPU), tempo de quadro, Ancient e Anubis, partida online. `/unslop` não foi rodado.
+
+## 22/12/2026: Manager FM · Visão Geral, Avançar por dias e simulação rápida
+- Direção: `ASTRA-FM-OVERVIEW-SPEC.md` e pedido do Matheus durante a sessão: o GPT-6.3 Astra (xhigh, sem fast) imagina e faz a Visão Geral, a simulação rápida em pop-up e as telas do mesmo fluxo. Sem rodada de mockups: o pedido era fazer.
+- Autoria: motor de dias, controlador do Avançar, rotas, traduções e primeira versão das telas por Claude Opus 5.6. Composição visual atual, pop-up da simulação e relatório de rounds pelo Astra. Os créditos do Codex acabaram na etapa de testes dele; o Opus terminou os testes, revisou e corrigiu.
+- Composição: foto do mapa atrás do confronto, régua da semana no topo, barra de estimativa entre os clubes, moral em segmentos, retratos grandes no pré-jogo e vitórias por mapa lado a lado. Tokens, fontes e temas por sede continuam os mesmos.
+- Simulação: o resultado é o mesmo da delegação e é salvo antes do primeiro round. O motor da delegação só decide placar e estatísticas; a ordem dos rounds é reconstituída do placar por seed, e a tela diz isso.
+- Corrigido na revisão: rating quebrando linha em 390, sublinha do botão cortada, logo passando do quadro, troféu sobre o texto na chave, "Sem participação" em Major que ainda não abriu, foco perdido depois de responder e simulação que não abria no modo "só nesta sessão".
+- Revisão: 1440×900, 1280×800 e 390×844 sem rolagem lateral e sem erro no console; contraste medido em 9 sedes, claro e escuro, sem falha; alvos de 44 px no celular. Venda, adiamento, recarga, delegação, veto, Espaço, Esc e Enter exercidos no navegador.
+- `/unslop`: ok. Exceções do sistema: títulos em caixa alta e peso 800.
+- Não testado: celular e leitor de tela reais, zoom de 200%.
+- Barra lateral (pedido do Matheus na mesma sessão, feita pelo Opus porque os créditos do Astra acabaram): 13 destinos em quatro grupos (semana, Time, Clube, Mundo), clube em bloco compacto, sede, tema, som, idioma e perfil numa linha de ícones, Novo Save no menu do logo. Em 1280×800 tudo aparece sem rolar; antes a lista cortava no oitavo item em 1440×900.

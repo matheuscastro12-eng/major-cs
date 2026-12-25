@@ -1,0 +1,13 @@
+/* O que o medidor de cima faz, em uma linha. No Solo e na carreira. */
+:is(.soloShell, .fm-shell) .bar-note { display: block; margin: 4px 0 0; color: var(--gray); font: 500 13px/18px var(--sans); text-transform: none; letter-spacing: 0; }
+/* O efeito da resposta fica embaixo dela, nunca na mesma linha. */
+.chat .fm-effects { display: flex; margin-top: 4px; }
+/* Confronto e botão do pré-jogo em linhas separadas. */
+section > strong:has(+ .action) { display: block; margin-bottom: 12px; }
+/* Fragmovie: a barra é o relógio do capítulo. Encheu, entra o próximo. */
+.fragmovie-card { border-top-color: var(--line); }
+.fragmovie-time { position: absolute; inset: -3px 0 auto; height: 3px; overflow: hidden; }
+.fragmovie-time > span { display: block; height: 100%; background: var(--lamp); animation: fragmovie-time linear both; }
+.fragmovie-card > .flex { align-items: center; }
+.fragmovie-card > .flex > small { margin-inline-start: auto; }
+@keyframes fragmovie-time { from { transform: translateX(-100%); } }

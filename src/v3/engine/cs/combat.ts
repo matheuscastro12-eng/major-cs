@@ -1,0 +1,408 @@
+// Ver, mirar e atirar. O duelo não é sorteado: sai de quem viu primeiro, de quanto a mão erra e de onde a bala passa.
+import type { DemoEvent } from './demo.ts';
+import { speedOf } from './body.ts';
+import { blastTag, bodyHit, climbAt, covered, damageOf, eyeHeight, GUNS, HEAD, headHeight, punchOf, reach, spreadOf } from './guns.ts';
+import { turn } from './ground.ts';
+import { between, gauss, roll, topSpeed } from './state.ts';
+import type { Bot, Report, Sim, Stage } from './state.ts';
+
+/** Números da mão e do olho com habilidade 85. Medidos no banco de duelo (ENGINE/tools/duel.ts) contra as demos. */
+export const HANDS_85 = {
+  /** Segundos para notar quem aparece no centro da tela. */
+  notice: 0.115,
+  /** Erro da mira parada, em radianos. */
+  error: 0.0085,
+  /** Quanto o erro cresce por radiano por segundo que o alvo cruza a tela. */
+  track: 0.028,
+  /** Erro a mais logo que a mira chega, e em quanto tempo ele some. */
+  rough: 2,
+  settle: 0.22,
+  /** Rapidez do braço, em 1/s. */
+  snap: 21,
+  /** Parte do recuo compensada, e quanto ela varia de rajada para rajada. */
+  pull: 0.945,
+  wobble: 0.06,
+  /** Chance de a rajada procurar a cabeça, e a altura acima do peito quando não procura. */
+  high: 0.28,
+  chest: 0.02,
+  /** De pistola só a cabeça resolve. */
+  pistolHigh: 0.88,
+};
+/** Pontos de habilidade que dobram o erro da mão, e os que dobram o tempo de reação. */
+const ERROR_HALF = 26;
+const REACT_HALF = 70;
+
+const errorScale = (skill: number): number => 2 ** ((85 - skill) / ERROR_HALF);
+const reactScale = (skill: number): number => 2 ** ((85 - skill) / REACT_HALF);
+
+/** Campo de visão: metade de 106°, e com a luneta. */
+const FOV = Math.cos(0.925);
+const SCOPE_FOV = Math.cos(0.42);
+/** Passo correndo é ouvido até aqui, em metros. */
+const STEP_HEARD = 26;
+const SHOT_HEARD = 62;
+
+// ─── Ver ─────────────────────────────────────────────────────────────────────
+
+export const SMOKE_R = 3.7;
+/** Metros de fumaça que já escondem alguém. */
+const THICK = 1.3;
+
+export function smokeRadius(born: number, ends: number, t: number): number {
+  return SMOKE_R * Math.min(1, Math.max(0, (t - born) / 0.7), Math.max(0, (ends - t) / 1.6));
+}
+
+/** Há fumaça demais entre os dois pontos. */
+export function smoked(s: Sim, ax: number, ay: number, az: number, bx: number, by: number, bz: number): boolean {
+  if (!s.smokes.length) return false;
+  const dx = bx - ax, dy = by - ay, dz = bz - az;
+  const len = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6;
+  let inside = 0;
+  for (const c of s.smokes) {
+    const r = smokeRadius(c.born, c.ends, s.t);
+    const cx = c.x - ax, cy = c.y + 1.4 - ay, cz = c.z - az;
+    const along = (cx * dx + cy * dy + cz * dz) / len;
+    const off = cx * cx + cy * cy + cz * cz - along * along;
+    if (off >= r * r) continue;
+    const half = Math.sqrt(r * r - off);
+    inside += Math.max(0, Math.min(len, along + half) - Math.max(0, along - half));
+    if (inside > THICK) return true;
+  }
+  return false;
+}
+
+/** O que `b` enxerga de `e`: 1 cabeça, 2 peito, 4 e 8 os ombros. */
+function partsOf(st: Stage, s: Sim, b: Bot, e: Bot, d: number): number {
+  const w = st.world;
+  const ey = b.y + eyeHeight(b.low);
+  const hy = e.y + headHeight(e.low);
+  const cy = e.y + 1.2 - 0.36 * e.low;
+  let parts = 0;
+  if (w.clear(b.x, ey, b.z, e.x, hy, e.z)) parts = 1;
+  if (w.clear(b.x, ey, b.z, e.x, cy, e.z)) parts |= 2;
+  if (!parts) {
+    // Só o ombro para fora da quina.
+    const px = ((e.z - b.z) / (d || 1)) * 0.2;
+    const pz = (-(e.x - b.x) / (d || 1)) * 0.2;
+    if (w.clear(b.x, ey, b.z, e.x + px, cy + 0.15, e.z + pz)) parts = 4;
+    else if (w.clear(b.x, ey, b.z, e.x - px, cy + 0.15, e.z - pz)) parts = 8;
+  }
+  return parts && smoked(s, b.x, ey, b.z, e.x, hy, e.z) ? 0 : parts;
+}
+
+/** Olha em volta: acumula atenção em cada inimigo à vista e conta ao time o que já reconheceu. */
+export function sense(st: Stage, s: Sim, b: Bot, dt: number): void {
+  const w = st.world;
+  const blind = s.t < b.blind;
+  const [fx, fz] = [Math.sin(b.yaw), Math.cos(b.yaw)];
+  const edge = b.scoped ? SCOPE_FOV : FOV;
+  const know = s.know[b.side];
+  const base = HANDS_85.notice * reactScale(b.skill);
+  for (const e of s.bots) {
+    if (e.side === b.side) continue;
+    const j = e.i;
+    if (!e.alive) {
+      b.vis[j] = b.notice[j] = 0;
+      continue;
+    }
+    const dx = e.x - b.x, dz = e.z - b.z;
+    const d = Math.sqrt(dx * dx + dz * dz);
+    let parts = 0;
+    if (!blind && d < 90) {
+      const front = d < 0.7 ? 1 : (dx * fx + dz * fz) / d;
+      if (front > edge && (w.maySee(b.cell, e.cell) || d < 3)) parts = partsOf(st, s, b, e, d);
+      if (parts) {
+        const off = Math.acos(Math.min(1, front));
+        const last = know[j];
+        // Quem se espera ali é notado antes; no canto do olho, longe ou só com o ombro de fora, depois.
+        const expected = last && s.t - last.t < 5 ? 0.6 : b.mode === 'hold' && off < 0.2 ? 0.75 : 1;
+        const time = base * expected * (1 + off * 2.6) * (1 + Math.max(0, d - 12) / 45) * (parts > 3 ? 1.5 : 1) * (s.t < b.blind + 1 ? 2 : 1);
+        const before = b.notice[j];
+        b.notice[j] = Math.min(1, before + dt / time);
+        if (before < 1 && b.notice[j] >= 1) b.since[j] = s.t;
+        if (b.notice[j] >= 1) know[j] = { x: e.x, y: e.y, z: e.z, cell: e.cell, t: s.t, seen: true };
+      }
+    }
+    if (!parts) {
+      b.notice[j] = Math.max(0, b.notice[j] - dt * 0.7);
+      if (d < STEP_HEARD && !e.hop && e.vx * e.vx + e.vz * e.vz > 13) hear(s, b, e, 1 + d * 0.09);
+    }
+    b.vis[j] = parts;
+  }
+}
+
+/** Ouviu alguém: o time fica sabendo mais ou menos onde. */
+export function hear(s: Sim, b: Bot, e: Bot, blur: number): void {
+  const last = s.know[b.side][e.i];
+  if (last && s.t - last.t < (last.seen ? 1.2 : 0.6)) return;
+  // O erro sai da posição, sem gastar o sorteio da partida.
+  const a = (e.x * 7.3 + e.z * 3.1 + s.t) % (2 * Math.PI);
+  s.know[b.side][e.i] = { x: e.x + Math.sin(a) * blur, y: e.y, z: e.z + Math.cos(a) * blur, cell: e.cell, t: s.t, seen: false };
+}
+
+/** Escolhe em quem atirar entre os que já reconheceu e ainda vê. */
+export function pickFoe(s: Sim, b: Bot): void {
+  // Acabou o round: baixa a arma.
+  if (s.over) { b.foe = -1; return; }
+  let best = -1;
+  let least = Infinity;
+  for (const e of s.bots) {
+    if (!b.vis[e.i] || b.notice[e.i] < 1 || !e.alive) continue;
+    const [dx, dz] = [e.x - b.x, e.z - b.z];
+    const score = Math.abs(turn(Math.atan2(dx, dz) - b.yaw)) + Math.hypot(dx, dz) * 0.012
+      - (e.i === b.foe ? 0.4 : 0) - (e.i === b.hurtBy && s.t - b.hurtAt < 1 ? 0.35 : 0);
+    if (score < least) [least, best] = [score, e.i];
+  }
+  if (best >= 0) {
+    if (best !== b.foe) { b.foe = best; b.shots = b.burst = 0; b.until = s.t; }
+    b.foeSeen = s.t;
+  } else if (b.foe >= 0 && (!s.bots[b.foe].alive || s.t - b.foeSeen > 0.45)) b.foe = -1;
+}
+
+// ─── Mirar ───────────────────────────────────────────────────────────────────
+
+/** Altura do corpo do alvo que a mira procura. */
+function aimHeight(b: Bot, e: Bot): number {
+  const parts = b.vis[e.i];
+  const gun = GUNS[b.gun];
+  const chest = 1.24 - 0.36 * e.low;
+  const head = headHeight(e.low);
+  if (gun.kind === 'sniper') return parts & 2 ? chest : head - 0.05;
+  if (parts > 3) return chest + 0.15;
+  if (!(parts & 2)) return head;
+  // Depois de alguns tiros o recuo manda, e a mira desce para o peito.
+  return b.high && b.shots < 6 ? head - 0.02 : chest + HANDS_85.chest;
+}
+
+/** Leva a mira até o alvo ou até o ponto que está olhando. */
+export function steer(s: Sim, b: Bot, dt: number): void {
+  const eye = b.y + eyeHeight(b.low);
+  let yaw: number;
+  let pitch: number;
+  // Fora do duelo a cabeça também dá o tranco e congela: 90° em um quarto de segundo.
+  let snap = 24;
+  if (b.foe >= 0 && b.mode !== 'toss') {
+    const e = s.bots[b.foe];
+    const [dx, dz] = [e.x - b.x, e.z - b.z];
+    const d = Math.max(0.5, Math.sqrt(dx * dx + dz * dz));
+    // Quanto o alvo cruza a tela, somando os dois movimentos.
+    const cross = Math.abs((e.vx - b.vx) * dz - (e.vz - b.vz) * dx) / (d * d);
+    const fresh = Math.exp(-(s.t - b.since[e.i]) / HANDS_85.settle);
+    const sigma = errorScale(b.skill) * (HANDS_85.error * (1 + HANDS_85.rough * fresh) + HANDS_85.track * Math.min(1.5, cross));
+    const keep = Math.exp(-dt / 0.14);
+    const fuel = sigma * Math.sqrt(1 - keep * keep);
+    b.errYaw = b.errYaw * keep + fuel * gauss(s);
+    b.errPitch = b.errPitch * keep + fuel * 0.8 * gauss(s);
+    yaw = Math.atan2(dx, dz) + b.errYaw;
+    pitch = Math.atan2(e.y + aimHeight(b, e) - eye, d) + b.errPitch - climbAt(GUNS[b.gun], b.shots) * b.pull;
+    snap = HANDS_85.snap / reactScale(b.skill);
+  } else {
+    const [dx, dz] = [b.lookX - b.x, b.lookZ - b.z];
+    yaw = Math.atan2(dx, dz);
+    pitch = Math.atan2(b.lookY - eye, Math.max(1.5, Math.hypot(dx, dz)));
+    b.errYaw *= 0.9;
+    b.errPitch *= 0.9;
+    if (b.mode === 'toss') snap = 16;
+  }
+  // Mola criticamente amortecida, resolvida exata: chega sem balançar.
+  const decay = Math.exp(-snap * dt);
+  const x = turn(b.yaw - yaw);
+  const kx = (b.yawRate + snap * x) * dt;
+  b.yaw = turn(yaw + (x + kx) * decay);
+  b.yawRate = (b.yawRate - snap * kx) * decay;
+  const y = b.pitch - pitch;
+  const ky = (b.pitchRate + snap * y) * dt;
+  b.pitch = Math.max(-1.45, Math.min(1.45, pitch + (y + ky) * decay));
+  b.pitchRate = (b.pitchRate - snap * ky) * decay;
+}
+
+// ─── Atirar ──────────────────────────────────────────────────────────────────
+
+export interface Shot { t: number; by: number; yaw: number; pitch: number }
+
+/** Chance de o rifle agachar no terceiro tiro e alongar a rajada, e quantos tiros a mais ela ganha. */
+const SPRAY_DOWN = 0.13;
+const SPRAY_MORE = 5;
+
+/** Tamanho da rajada pela arma e pela distância, como nas demos: de pé o rifle dá dois a quatro tiros e anda; agachado, segura o dedo. */
+export function planBurst(s: Sim, b: Bot, d: number): void {
+  const { kind } = GUNS[b.gun];
+  const crouches = kind === 'rifle' ? 0.07 : kind === 'pistol' ? 0.08 : kind === 'smg' ? 0.1 : 0.12;
+  b.crouch = b.low > 0.5 || roll(s) < crouches;
+  const [lo, hi] = kind === 'sniper' ? [1, 1]
+    : kind === 'pistol' ? (d < 9 ? [3, 9] : [1, 4])
+      : kind === 'smg' ? (d < 12 ? [8, 24] : [4, 9])
+        : b.crouch ? (d < 8 ? [7, 18] : d < 18 ? [5, 12] : [3, 8])
+          : d < 6 ? [4, 9] : d < 18 ? [2, 5] : d < 28 ? [2, 4] : [1, 3];
+  b.burst = Math.round(lo + (hi - lo) * roll(s));
+  b.high = roll(s) < (kind === 'pistol' ? HANDS_85.pistolHigh : HANDS_85.high) + (b.skill - 85) * 0.006 + b.tapper;
+  b.pull = Math.min(1.04, HANDS_85.pull + (b.skill - 85) * 0.002 + gauss(s) * HANDS_85.wobble * errorScale(b.skill));
+  b.drift = 0;
+}
+
+/** Aperta o gatilho se a mira está em cima e a arma deixa. Cada tiro leva a própria hora dentro do passo. */
+export function trigger(s: Sim, b: Bot, dt: number, out: Shot[]): void {
+  const gun = GUNS[b.gun];
+  if (b.heat > 1e-5) b.heat *= 10 ** (-dt / gun.recover);
+  if (b.shots && s.t - (b.nextShot - gun.cycle) > 0.28 + (gun.kind === 'pistol' ? 0.1 : 0)) b.shots = 0;
+  if (s.over || b.mode === 'toss' || b.mode === 'bomb' || b.hand !== 'gun' || b.reloading || s.t < b.ready || b.ammo <= 0 || s.t < b.blind) return;
+  if (b.foe < 0) {
+    // Às cegas: na fumaça, ou na quina em que ele acabou de sumir. Basta estar parado e apontado para lá.
+    if (!b.blindfire || Math.hypot(b.vx, b.vz) > gun.top * 0.33 || b.hop) return;
+    if (Math.abs(turn(b.yaw - Math.atan2(b.lookX - b.x, b.lookZ - b.z))) < 0.05) b.blindfire -= fire(s, b, dt, out, b.blindfire);
+    return;
+  }
+  if (s.t < b.until || !b.burst) return;
+  const e = s.bots[b.foe];
+  if (!e.alive || (!b.vis[e.i] && s.t - b.foeSeen > 0.18)) return;
+  const [dx, dz] = [e.x - b.x, e.z - b.z];
+  const d = Math.max(0.5, Math.hypot(dx, dz));
+  const speed = Math.hypot(b.vx, b.vz);
+  const pace = speed / gun.top;
+  // Rifle e AWP esperam o freio; pistola e submetralhadora atiram andando.
+  const limit = gun.kind === 'rifle' ? (d < 4 ? 1 : 0.33) : gun.kind === 'sniper' ? (d < 5 ? 0.6 : 0.3) : gun.kind === 'pistol' ? (d < 12 ? 1 : 0.62) : 1;
+  if (pace > limit || b.hop) return;
+  if (gun.scope && !b.scoped && d > 6) return;
+  const climb = climbAt(gun, b.shots);
+  const offYaw = turn(b.yaw - Math.atan2(dx, dz));
+  const offPitch = b.pitch + climb * b.pull - Math.atan2(e.y + aimHeight(b, e) - b.y - eyeHeight(b.low), d);
+  const off = Math.hypot(offYaw, offPitch);
+  // No primeiro tiro ele espera a mira assentar; no meio da rajada segue atirando.
+  const size = b.shots ? 0.5 : gun.kind === 'sniper' ? 0.13 : d > 14 ? 0.15 : 0.21;
+  if (off > Math.max(0.011, size / d)) return;
+  if (fire(s, b, dt, out, b.burst - b.shots) && b.shots === 3 && gun.kind === 'rifle' && !b.crouch && roll(s) < SPRAY_DOWN) {
+    b.crouch = true;
+    b.burst += SPRAY_MORE;
+  }
+}
+
+/** Solta os tiros que cabem neste passo, até `most`. O primeiro sai em algum ponto dele; os outros, na cadência da arma. */
+function fire(s: Sim, b: Bot, dt: number, out: Shot[], most: number): number {
+  const gun = GUNS[b.gun];
+  const speed = Math.hypot(b.vx, b.vz);
+  let left = most;
+  let at = Math.max(b.nextShot, s.t - (b.shots ? dt : dt * roll(s)));
+  while (at < s.t && b.ammo > 0 && left > 0) {
+    left--;
+    const cone = spreadOf(gun, speed, b.low, b.scoped, b.heat) * roll(s);
+    const around = roll(s) * 2 * Math.PI;
+    if (b.shots > 2) b.drift += gauss(s) * 0.0026 * gun.climb * errorScale(b.skill);
+    out.push({
+      t: at, by: b.i,
+      yaw: b.yaw + b.drift + Math.cos(around) * cone,
+      pitch: b.pitch + climbAt(gun, b.shots) + Math.sin(around) * cone,
+    });
+    b.heat += gun.kick;
+    b.shots++;
+    b.ammo--;
+    b.nextShot = at + gun.cycle * (gun.kind === 'pistol' ? between(s, 0.95, 1.35) : 1);
+    at = b.nextShot;
+  }
+  return most - left;
+}
+
+/** Resolve os tiros do passo na ordem em que saíram: quem morre primeiro não atira depois. */
+export function resolve(st: Stage, s: Sim, shots: Shot[], report: Report): void {
+  if (shots.length > 1) shots.sort((a, b) => a.t - b.t || a.by - b.by);
+  const w = st.world;
+  for (const shot of shots) {
+    const b = s.bots[shot.by];
+    if (!b.alive) continue;
+    const gun = GUNS[b.gun];
+    const [ox, oy, oz] = [b.x, b.y + eyeHeight(b.low), b.z];
+    const flat = Math.cos(shot.pitch);
+    const [dx, dy, dz] = [Math.sin(shot.yaw) * flat, Math.sin(shot.pitch), Math.cos(shot.yaw) * flat];
+    let far = 110;
+    let hit: Bot | null = null;
+    let part = -1;
+    for (const e of s.bots) {
+      if (!e.alive || e === b) continue;
+      const p = bodyHit(ox, oy, oz, dx, dy, dz, e.x, e.y, e.z, e.low);
+      if (p < 0 || reach.t >= far) continue;
+      [far, hit, part] = [reach.t, e, p];
+    }
+    const wall = hit && w.clear(ox, oy, oz, ox + dx * far, oy + dy * far, oz + dz * far) ? false : true;
+    // O companheiro na frente segura a bala, sem fogo amigo.
+    const raw = wall || !hit || hit.side === b.side ? 0 : damageOf(gun, part, far, hit.armor);
+    if (s.log) {
+      const t = wall ? w.hit(ox, oy, oz, ox + dx * 110, oy + dy * 110, oz + dz * 110) : null;
+      const n = t === null ? null : w.normal(ox, oy, oz);
+      note(s, {
+        k: 'shot', t: shot.t, by: b.i, gun: b.gun, x: ox, y: oy, z: oz, dx, dy, dz, d: wall ? (t ?? 1) * 110 : far,
+        to: wall ? -1 : hit!.i, part: wall ? -1 : part, damage: raw && taken(hit!, raw), plate: !!raw && covered(part, hit!.armor), nx: n?.x ?? 0, ny: n?.y ?? 0, nz: n?.z ?? 0,
+      });
+    }
+    report.shot(b.i, wall ? b.foe : hit!.i);
+    for (const e of s.bots) if (e.alive && e.side !== b.side && Math.hypot(e.x - b.x, e.z - b.z) < SHOT_HEARD) hear(s, e, b, 1.5);
+    if (raw) hurt(s, hit!, b, raw, part, dx, dz, report);
+  }
+}
+
+/** O dano que tira vida: inteiro, pelo menos 1, no máximo o que resta. */
+const taken = (e: Bot, raw: number): number => Math.min(e.hp, Math.max(1, Math.floor(raw)));
+
+/** Dano de bala, granada ou fogo. `part` -1 é o que não tem pontaria; sem direção, é fogo. */
+export function hurt(s: Sim, e: Bot, by: Bot, raw: number, part: number, dx: number, dz: number, report: Report): void {
+  const damage = taken(e, raw);
+  e.hp -= damage;
+  report.damage(by.i, e.i, damage);
+  s.hurts.push({ to: e.i, by: by.i, damage, flash: false, t: s.t });
+  note(s, { k: 'hurt', t: s.t, by: by.i, to: e.i, damage, part, dx, dz });
+  if (e.hp > 0) {
+    e.hurtAt = s.t;
+    e.hurtBy = by.i;
+    if (part >= 0 || dx || dz) stagger(e, part >= 0 ? GUNS[by.gun].tag : blastTag(damage));
+    if (part >= 0) {
+      // Metade do soco aparece na hora; a mão ainda leva a outra metade antes de voltar.
+      const punch = punchOf(part, e.armor) / 2;
+      e.pitch = Math.min(1.45, e.pitch + punch);
+      e.errPitch += punch;
+      e.notice[by.i] = Math.max(e.notice[by.i], 0.7);
+      hear(s, e, by, 1);
+    }
+    return;
+  }
+  e.alive = false;
+  e.vx = e.vz = 0;
+  e.foe = -1;
+  let assist = -1;
+  let most = 40;
+  let flash = false;
+  for (const h of s.hurts) {
+    if (h.to !== e.i || h.by === by.i || s.bots[h.by].side === e.side) continue;
+    if (h.flash) { if (s.t - h.t < 2.5 && assist < 0) { assist = h.by; flash = true; } continue; }
+    const sum = s.hurts.reduce((a, o) => a + (o.to === e.i && o.by === h.by && !o.flash ? o.damage : 0), 0);
+    if (sum > most) [most, assist, flash] = [sum, h.by, false];
+  }
+  dropC4(s, e);
+  note(s, { k: 'kill', t: s.t, by: by.i, to: e.i, gun: by.gun, headshot: part === HEAD, dx, dz });
+  const nade = part >= 0 ? undefined : dx || dz ? 'he' as const : 'molotov' as const;
+  const through = !nade && smoked(s, by.x, by.y + 1.6, by.z, e.x, e.y + 1.4, e.z);
+  report.kill(by.i, e.i, part === HEAD, through, assist, flash, nade);
+}
+
+/** A bala prende o corpo: a velocidade cai na hora, e quem corria para o abrigo não chega. */
+function stagger(e: Bot, tag: number): void {
+  e.brake = Math.max(e.brake, tag);
+  const [speed, most] = [speedOf(e), topSpeed(e) * (1 - e.brake)];
+  if (e.hop || speed <= most) return;
+  e.vx *= most / speed;
+  e.vz *= most / speed;
+}
+
+/** Quem morre com a C4 a deixa no chão. */
+export function dropC4(s: Sim, e: Bot): void {
+  if (!e.c4) return;
+  e.c4 = false;
+  s.bomb = { x: e.x, y: e.y, z: e.z, cell: e.cell, planted: false };
+  note(s, { k: 'drop', t: s.t, by: e.i, x: e.x, y: e.y, z: e.z });
+}
+
+/** Escreve no registro, se houver um. Um futuro diferente sobre o mesmo registro ganha a própria cópia. */
+export function note(s: Sim, event: DemoEvent): void {
+  if (!s.log) return;
+  if (s.log.events.length !== s.events || s.log.frames > s.frames) s.log = s.log.fork(s.frames, s.events);
+  s.log.events.push(event);
+  s.events++;
+}
+

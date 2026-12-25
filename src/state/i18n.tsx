@@ -1,59 +1,39 @@
-// i18n leve, sem dependências. Português é o idioma principal (fallback);
-// inglês e espanhol cobrem a home e a navegação para alcançar o público
-// internacional. Use o hook useLang() para ler o idioma e traduzir com t().
-import { useEffect, useReducer } from 'react';
+// Textos das telas antigas. O idioma é um só, guardado em src/v3/i18n: trocar aqui troca lá
+// e vice-versa. Os dicionários daqui existem em português, inglês e espanhol; pt-PT lê o
+// português e os outros idiomas leem o inglês.
+import { useSyncExternalStore } from 'react';
+import { fromLegacy, getLocale, setLocale, subscribeLocale, toLegacy } from '../v3/i18n/core';
+import { LOCALES } from '../v3/i18n/types';
+import type { Locale } from '../v3/i18n/types';
 
+/** Idioma do dicionário em uso nas telas antigas. */
 export type Lang = 'pt' | 'en' | 'es';
-export const LANGS: { code: Lang; label: string; flag: string }[] = [
-  { code: 'pt', label: 'PT', flag: '🇧🇷' },
-  { code: 'en', label: 'EN', flag: '🇺🇸' },
-  { code: 'es', label: 'ES', flag: '🇪🇸' },
-];
+/** Código guardado: 'pt' é o pt-BR; os demais são iguais aos da v3. */
+export type LangCode = Lang | Exclude<Locale, 'pt-BR'>;
 
-const KEY = 'rtm-lang-v1';
-// idioma automático pelo NAVEGADOR (melhor que IP: mais preciso pro idioma, sem
-// geolocalização). Gringo cai no inglês, espanhol no ES, brasileiro/pt no PT.
-// Só vale enquanto o usuário não escolher manualmente (aí grava no localStorage).
-const detect = (): Lang => {
-  try {
-    const langs = [navigator.language, ...(navigator.languages ?? [])].filter(Boolean).map((l) => l.toLowerCase());
-    for (const l of langs) {
-      if (l.startsWith('pt')) return 'pt';
-      if (l.startsWith('es')) return 'es';
-      if (l.startsWith('en')) return 'en';
-    }
-    return langs.length ? 'en' : 'pt'; // qualquer outro idioma: inglês (alcance global)
-  } catch { return 'pt'; }
+const FLAGS: Record<Locale, string> = {
+  'pt-BR': '🇧🇷', 'pt-PT': '🇵🇹', en: '🇺🇸', es: '🇪🇸', fr: '🇫🇷',
+  de: '🇩🇪', ru: '🇷🇺', 'zh-CN': '🇨🇳', ja: '🇯🇵', kk: '🇰🇿',
 };
-const read = (): Lang => {
-  try {
-    const v = localStorage.getItem(KEY) as Lang | null;
-    if (v === 'pt' || v === 'en' || v === 'es') return v;
-  } catch {
-    /* sem storage */
-  }
-  return detect();
-};
+export const LANGS: { code: LangCode; label: string; flag: string }[] = LOCALES.map((l) => ({
+  code: toLegacy(l.code) as LangCode,
+  label: l.code === 'pt-BR' ? 'PT' : l.shortCode,
+  flag: FLAGS[l.code],
+}));
 
-let current: Lang = read();
-const listeners = new Set<() => void>();
+const dictOf = (l: Locale): Lang => (l === 'pt-BR' || l === 'pt-PT' ? 'pt' : l === 'es' ? 'es' : 'en');
 
 export function getLang(): Lang {
-  return current;
+  return dictOf(getLocale());
 }
-export function setLang(l: Lang): void {
-  current = l;
-  try {
-    localStorage.setItem(KEY, l);
-    document.documentElement.lang = l === 'pt' ? 'pt-BR' : l;
-  } catch {
-    /* sem storage */
-  }
-  listeners.forEach((f) => f());
+export function setLang(l: LangCode | Locale): void {
+  const locale = fromLegacy(l);
+  // Sem rede para baixar o idioma, a tela continua no atual.
+  if (locale) setLocale(locale).catch(() => {});
 }
 /** re-renderiza quem usa useLang (ex.: o dicionário en/es do ct() chegou) */
 export function refreshLang(): void {
-  listeners.forEach((f) => f());
+  setLocale(getLocale()).catch(() => {});
 }
 
 type Dict = Record<string, string>;
@@ -67,7 +47,7 @@ const PT: Dict = {
   'home.confirmDiscard': 'Apagar a campanha salva e começar um novo jogo?',
   'home.online': 'Jogar online com amigos (duelo 1x1 ou grupo)',
   'home.poolWorld': '🏆 Major Mundial',
-  'home.poolWorldDesc': 'Todas as eras e regiões: do 1.6 ao CS2, monte o dream team global e vença o Major Mundial.',
+  'home.poolWorldDesc': 'Todas as eras e regiões: do 1.6 ao CS2, monte o dream team global e vença o Major dos Sonhos.',
   'home.poolBr': '🇧🇷 GC Masters',
   'home.poolBrDesc': 'Só elencos brasileiros: de mibr 2006 e SK 2016 a Legacy e FURIA. O campeonato da pátria de chuteiras (e de headshot).',
   'home.modeClassic': 'Modo Clássico',
@@ -88,19 +68,6 @@ const PT: Dict = {
   'diff.legend': 'Lendário',
   'diff.legendDesc': 'As maiores lendas em chamas. Vencer aqui é épico.',
   'nav.hall': 'Hall',
-  'donate.cta': '💜 Apoie o projeto',
-  'donate.title': '💜 Apoie o Road to Major',
-  'donate.blurb': 'O jogo é gratuito e feito com muito amor pelo CS. Se ele te divertiu, considere apoiar - cada doação mantém o projeto vivo e acelera as próximas features (modo carreira, novos elencos, melhorias do simulador).',
-  'donate.pix': '⚡ Doar com PIX (PixGG)',
-  'donate.kofi': '☕ Apoiar no Ko-fi',
-  'donate.wall': '🏆 Mural de apoiadores',
-  'donate.donations': 'doações',
-  'donate.loading': 'Carregando apoiadores…',
-  'donate.first': 'Seja o primeiro nome deste mural! 💜',
-  'donate.panel': '💜 Apoiadores',
-  'donate.want': 'Quero apoiar',
-  'donate.empty': 'Este projeto é mantido pela comunidade. Seu nome pode abrir este mural! ⚡',
-  'donate.close': 'fechar',
   'nav.subtitle': 'simulador do cenário profissional de Counter-Strike · do 1.6 ao CS2',
   'social.follow': 'Siga no 𝕏',
   'social.announcement': 'O anúncio do jogo:',
@@ -152,10 +119,8 @@ const PT: Dict = {
   'online.roomParty': '· Grupo',
   'online.shareCode': 'Compartilhe o código com seus amigos:',
   'online.clickToCopy': 'Clique para copiar',
-  'online.copyLink': 'Copiar link da sala',
-  'online.linkCopied': 'Link copiado!',
   'online.poolBrLong': '🇧🇷 GC Masters (só elencos BR)',
-  'online.poolWorldLong': '🏆 Major Mundial',
+  'online.poolWorldLong': 'Major Mundial',
   'online.clickCodeToCopy': 'clique no código para copiar',
   'online.waitingPlayers': 'Aguardando jogadores…',
   'online.startDraft': '▶ Começar o draft',
@@ -189,21 +154,19 @@ const PT: Dict = {
   // ----- Onboarding -----
   'onboard.welcome': 'Bem-vindo ao Road to Major',
   'onboard.closeAria': 'fechar',
-  'onboard.intro': 'Por onde você quer começar? Dá pra trocar de modo a qualquer hora.',
-  'onboard.majorTitle': 'Modo Major',
-  'onboard.majorDesc': "Faça o pick'em dos 32 times ou jogue o Major com um time, decisão a decisão.",
-  'onboard.majorMeta': '~1 min · sem conta',
-  'onboard.majorCta': 'Começar',
-  'onboard.draftKicker': 'Partida rápida',
-  'onboard.draftDesc': 'Monte um cinco com lendas de cada era e dispute um Major avulso.',
-  'onboard.draftMeta': '~15 min',
-  'onboard.draftCta': 'Montar',
-  'onboard.careerKicker': 'Destaque',
-  'onboard.careerTitle': 'Carreira',
-  'onboard.careerDesc': 'Funde sua org, contrate, gerencie transferências e brigue pelo título numa temporada inteira.',
-  'onboard.careerMeta': 'campanha longa · save neste navegador',
-  'onboard.careerCta': 'Entrar',
-  'onboard.skip': 'Prefiro explorar sozinho',
+  'onboard.intro': 'Monte o time dos sonhos com lendas de todas as eras do Counter-Strike e vença o Major. Em 3 passos:',
+  'onboard.step1Title': 'Draft',
+  'onboard.step1a': 'O dado sorteia 5 elencos históricos - escolha 1 jogador de cada, e depois um coach.',
+  'onboard.step1b': 'Composição importa:',
+  'onboard.step1c': 'sem IGL ou sem AWPer o time desmorona. Monte funções completas (entry, suporte) e fique de olho no OVR e na sinergia.',
+  'onboard.step2Title': 'Veto',
+  'onboard.step2':
+    'Cada série MD3 começa no ban/pick de mapas. Use o painel de análise ao lado: ele mostra onde você é mais forte, a fase dos seus jogadores e o que banir com urgência.',
+  'onboard.step3Title': 'Partida',
+  'onboard.step3a': 'A simulação roda round a round com killfeed e economia reais. Você tem',
+  'onboard.step3b': '2 timeouts táticos por mapa',
+  'onboard.step3c': '- use nos momentos de crise para virar rounds. Vença a fase suíça (3 vitórias) e os playoffs para levantar o troféu.',
+  'onboard.cta': 'Entendi, bora jogar! 🏆',
   "common.of": "de",
   "draft.title": "Draft - escolha",
   "draft.spinning": "Sorteando um elenco histórico…",
@@ -268,10 +231,10 @@ const PT: Dict = {
   "veto.order": "Ordem:",
   "veto.preMatchAnalysis": "Análise pré-partida",
   "veto.strength": "FORÇA",
-  "veto.mapAdvantage": "Vantagem por mapa · barra verde = você, vermelha = adversário",
-  "veto.tendency": "Sua vantagem no mapa",
-  "veto.tendPick": "bom pra pickar",
-  "veto.tendBan": "melhor banir",
+  "veto.mapAdvantage": "Vantagem por mapa (você ⟵⟶ adversário)",
+  "veto.tendency": "Tendência do mapa",
+  "veto.tendPick": "tende a pick",
+  "veto.tendBan": "tende a ban",
   "veto.tendEven": "neutro",
   "veto.playerForm": "Forma dos seus jogadores",
   "veto.formHot": "em chamas",
@@ -414,7 +377,7 @@ const EN: Dict = {
   'home.confirmDiscard': 'Delete the saved campaign and start a new game?',
   'home.online': 'Play online with friends (1v1 duel or group)',
   'home.poolWorld': '🏆 World Major',
-  'home.poolWorldDesc': 'All eras and regions: from 1.6 to CS2, build the global dream team and win the World Major.',
+  'home.poolWorldDesc': 'All eras and regions: from 1.6 to CS2, build the global dream team and win the Major of Dreams.',
   'home.poolBr': '🇧🇷 GC Masters',
   'home.poolBrDesc': 'Brazilian rosters only: from mibr 2006 and SK 2016 to Legacy and FURIA. The homeland championship.',
   'home.modeClassic': 'Classic Mode',
@@ -435,19 +398,6 @@ const EN: Dict = {
   'diff.legend': 'Legendary',
   'diff.legendDesc': 'The greatest legends on fire. Winning here is epic.',
   'nav.hall': 'Hall',
-  'donate.cta': '💜 Support the project',
-  'donate.title': '💜 Support Road to Major',
-  'donate.blurb': 'The game is free and made with a lot of love for CS. If you had fun, consider chipping in - every donation keeps the project alive and speeds up the next features (career mode, new rosters, simulator improvements).',
-  'donate.pix': '⚡ Donate with PIX (PixGG)',
-  'donate.kofi': '☕ Support on Ko-fi',
-  'donate.wall': '🏆 Supporters wall',
-  'donate.donations': 'donations',
-  'donate.loading': 'Loading supporters…',
-  'donate.first': 'Be the first name on this wall! 💜',
-  'donate.panel': '💜 Supporters',
-  'donate.want': 'I want to help',
-  'donate.empty': 'This project is community-funded. Your name could open this wall! ⚡',
-  'donate.close': 'close',
   'nav.subtitle': 'professional Counter-Strike scene simulator · from 1.6 to CS2',
   'social.follow': 'Follow on 𝕏',
   'social.announcement': 'The game announcement:',
@@ -498,10 +448,8 @@ const EN: Dict = {
   'online.roomParty': '· Group',
   'online.shareCode': 'Share the code with your friends:',
   'online.clickToCopy': 'Click to copy',
-  'online.copyLink': 'Copy room link',
-  'online.linkCopied': 'Link copied!',
   'online.poolBrLong': '🇧🇷 GC Masters (BR rosters only)',
-  'online.poolWorldLong': '🏆 World Major',
+  'online.poolWorldLong': 'World Major',
   'online.clickCodeToCopy': 'click the code to copy',
   'online.waitingPlayers': 'Waiting for players…',
   'online.startDraft': '▶ Start the draft',
@@ -535,21 +483,19 @@ const EN: Dict = {
   // ----- Onboarding -----
   'onboard.welcome': 'Welcome to Road to Major',
   'onboard.closeAria': 'close',
-  'onboard.intro': 'Where do you want to start? You can switch modes anytime.',
-  'onboard.majorTitle': 'Major Mode',
-  'onboard.majorDesc': "Make your Pick'em for all 32 teams or play the Major with a team, call by call.",
-  'onboard.majorMeta': '~1 min · no account',
-  'onboard.majorCta': 'Start',
-  'onboard.draftKicker': 'Quick match',
-  'onboard.draftDesc': 'Build a five with legends from every era and play a one-off Major.',
-  'onboard.draftMeta': '~15 min',
-  'onboard.draftCta': 'Build',
-  'onboard.careerKicker': 'Featured',
-  'onboard.careerTitle': 'Career',
-  'onboard.careerDesc': 'Found your org, sign players, handle transfers and chase the title across a full season.',
-  'onboard.careerMeta': 'long campaign · saved in this browser',
-  'onboard.careerCta': 'Enter',
-  'onboard.skip': "I'd rather explore on my own",
+  'onboard.intro': 'Build your dream team with legends from every Counter-Strike era and win the Major. In 3 steps:',
+  'onboard.step1Title': 'Draft',
+  'onboard.step1a': 'The die rolls 5 historic rosters - pick 1 player from each, then a coach.',
+  'onboard.step1b': 'Composition matters:',
+  'onboard.step1c': 'without an IGL or an AWPer the team falls apart. Build complete roles (entry, support) and keep an eye on OVR and synergy.',
+  'onboard.step2Title': 'Veto',
+  'onboard.step2':
+    'Every Bo3 series starts with the map ban/pick. Use the analysis panel beside it: it shows where you’re strongest, your players’ form, and what to ban urgently.',
+  'onboard.step3Title': 'Match',
+  'onboard.step3a': 'The simulation runs round by round with a real killfeed and economy. You have',
+  'onboard.step3b': '2 tactical timeouts per map',
+  'onboard.step3c': '- use them in crisis moments to turn rounds around. Win the Swiss stage (3 wins) and the playoffs to lift the trophy.',
+  'onboard.cta': 'Got it, let’s play! 🏆',
   "common.of": "of",
   "draft.title": "Draft - pick",
   "draft.spinning": "Rolling a historic roster…",
@@ -614,10 +560,10 @@ const EN: Dict = {
   "veto.order": "Order:",
   "veto.preMatchAnalysis": "Pre-match analysis",
   "veto.strength": "STRENGTH",
-  "veto.mapAdvantage": "Advantage by map · green bar = you, red = opponent",
-  "veto.tendency": "Your edge on this map",
-  "veto.tendPick": "good to pick",
-  "veto.tendBan": "better to ban",
+  "veto.mapAdvantage": "Advantage by map (you ⟵⟶ opponent)",
+  "veto.tendency": "Map tendency",
+  "veto.tendPick": "likely pick",
+  "veto.tendBan": "likely ban",
   "veto.tendEven": "neutral",
   "veto.playerForm": "Your players' form",
   "veto.formHot": "on fire",
@@ -760,7 +706,7 @@ const ES: Dict = {
   'home.confirmDiscard': '¿Borrar la campaña guardada y empezar una nueva partida?',
   'home.online': 'Juega online con amigos (duelo 1v1 o grupo)',
   'home.poolWorld': '🏆 Major Mundial',
-  'home.poolWorldDesc': 'Todas las eras y regiones: del 1.6 al CS2, arma el dream team global y gana el Major Mundial.',
+  'home.poolWorldDesc': 'Todas las eras y regiones: del 1.6 al CS2, arma el dream team global y gana el Major de los Sueños.',
   'home.poolBr': '🇧🇷 GC Masters',
   'home.poolBrDesc': 'Solo plantillas brasileñas: de mibr 2006 y SK 2016 a Legacy y FURIA. El campeonato de la patria.',
   'home.modeClassic': 'Modo Clásico',
@@ -781,19 +727,6 @@ const ES: Dict = {
   'diff.legend': 'Legendario',
   'diff.legendDesc': 'Las mayores leyendas en llamas. Ganar aquí es épico.',
   'nav.hall': 'Salón',
-  'donate.cta': '💜 Apoya el proyecto',
-  'donate.title': '💜 Apoya Road to Major',
-  'donate.blurb': 'El juego es gratis y hecho con mucho amor por el CS. Si te divertiste, considera apoyar - cada donación mantiene el proyecto vivo y acelera las próximas funciones (modo carrera, nuevas plantillas, mejoras del simulador).',
-  'donate.pix': '⚡ Donar con PIX (PixGG)',
-  'donate.kofi': '☕ Apoyar en Ko-fi',
-  'donate.wall': '🏆 Muro de patrocinadores',
-  'donate.donations': 'donaciones',
-  'donate.loading': 'Cargando patrocinadores…',
-  'donate.first': '¡Sé el primer nombre de este muro! 💜',
-  'donate.panel': '💜 Patrocinadores',
-  'donate.want': 'Quiero apoyar',
-  'donate.empty': 'Este proyecto se mantiene con la comunidad. ¡Tu nombre puede abrir este muro! ⚡',
-  'donate.close': 'cerrar',
   'nav.subtitle': 'simulador de la escena profesional de Counter-Strike · del 1.6 al CS2',
   'social.follow': 'Sígueme en 𝕏',
   'social.announcement': 'El anuncio del juego:',
@@ -844,10 +777,8 @@ const ES: Dict = {
   'online.roomParty': '· Grupo',
   'online.shareCode': 'Comparte el código con tus amigos:',
   'online.clickToCopy': 'Haz clic para copiar',
-  'online.copyLink': 'Copiar enlace de la sala',
-  'online.linkCopied': '¡Enlace copiado!',
   'online.poolBrLong': '🇧🇷 GC Masters (solo plantillas BR)',
-  'online.poolWorldLong': '🏆 Major Mundial',
+  'online.poolWorldLong': 'Major Mundial',
   'online.clickCodeToCopy': 'haz clic en el código para copiar',
   'online.waitingPlayers': 'Esperando jugadores…',
   'online.startDraft': '▶ Empezar el draft',
@@ -881,21 +812,19 @@ const ES: Dict = {
   // ----- Onboarding -----
   'onboard.welcome': 'Bienvenido a Road to Major',
   'onboard.closeAria': 'cerrar',
-  'onboard.intro': '¿Por dónde quieres empezar? Puedes cambiar de modo cuando quieras.',
-  'onboard.majorTitle': 'Modo Major',
-  'onboard.majorDesc': "Haz el Pick'em de los 32 equipos o juega el Major con un equipo, decisión a decisión.",
-  'onboard.majorMeta': '~1 min · sin cuenta',
-  'onboard.majorCta': 'Empezar',
-  'onboard.draftKicker': 'Partida rápida',
-  'onboard.draftDesc': 'Arma un quinteto con leyendas de cada era y juega un Major suelto.',
-  'onboard.draftMeta': '~15 min',
-  'onboard.draftCta': 'Armar',
-  'onboard.careerKicker': 'Destacado',
-  'onboard.careerTitle': 'Carrera',
-  'onboard.careerDesc': 'Funda tu org, ficha jugadores, gestiona traspasos y pelea por el título en una temporada entera.',
-  'onboard.careerMeta': 'campaña larga · guardado en este navegador',
-  'onboard.careerCta': 'Entrar',
-  'onboard.skip': 'Prefiero explorar por mi cuenta',
+  'onboard.intro': 'Arma el equipo de tus sueños con leyendas de todas las eras de Counter-Strike y gana el Major. En 3 pasos:',
+  'onboard.step1Title': 'Draft',
+  'onboard.step1a': 'El dado sortea 5 plantillas históricas - elige 1 jugador de cada una y luego un coach.',
+  'onboard.step1b': 'La composición importa:',
+  'onboard.step1c': 'sin IGL o sin AWPer el equipo se desmorona. Arma roles completos (entry, apoyo) y vigila el OVR y la sinergia.',
+  'onboard.step2Title': 'Veto',
+  'onboard.step2':
+    'Cada serie al mejor de 3 empieza con el ban/pick de mapas. Usa el panel de análisis al lado: muestra dónde eres más fuerte, el estado de tus jugadores y qué banear con urgencia.',
+  'onboard.step3Title': 'Partida',
+  'onboard.step3a': 'La simulación corre ronda a ronda con killfeed y economía reales. Tienes',
+  'onboard.step3b': '2 timeouts tácticos por mapa',
+  'onboard.step3c': '- úsalos en los momentos de crisis para dar vuelta rondas. Gana la fase suiza (3 victorias) y los playoffs para levantar el trofeo.',
+  'onboard.cta': '¡Entendido, a jugar! 🏆',
   "common.of": "de",
   "draft.title": "Draft - elige",
   "draft.spinning": "Sorteando una plantilla histórica…",
@@ -960,10 +889,10 @@ const ES: Dict = {
   "veto.order": "Orden:",
   "veto.preMatchAnalysis": "Análisis previo al partido",
   "veto.strength": "FUERZA",
-  "veto.mapAdvantage": "Ventaja por mapa · barra verde = tú, roja = rival",
-  "veto.tendency": "Tu ventaja en el mapa",
-  "veto.tendPick": "bueno para pickear",
-  "veto.tendBan": "mejor vetar",
+  "veto.mapAdvantage": "Ventaja por mapa (tú ⟵⟶ rival)",
+  "veto.tendency": "Tendencia del mapa",
+  "veto.tendPick": "tiende a pick",
+  "veto.tendBan": "tiende a ban",
   "veto.tendEven": "neutral",
   "veto.playerForm": "Forma de tus jugadores",
   "veto.formHot": "en racha",
@@ -1099,14 +1028,14 @@ const ES: Dict = {
 
 const DICT: Record<Lang, Dict> = { pt: PT, en: EN, es: ES };
 
-export function useLang(): { lang: Lang; setLang: (l: Lang) => void; t: (k: string) => string } {
-  const [, force] = useReducer((x) => x + 1, 0);
-  useEffect(() => {
-    listeners.add(force);
-    return () => {
-      listeners.delete(force);
-    };
-  }, []);
-  const t = (k: string): string => DICT[current][k] ?? PT[k] ?? k;
-  return { lang: current, setLang, t };
+export function useLang(): {
+  lang: Lang;
+  code: LangCode;
+  setLang: (l: LangCode | Locale) => void;
+  t: (k: string) => string;
+} {
+  const locale = useSyncExternalStore(subscribeLocale, getLocale, getLocale);
+  const lang = dictOf(locale);
+  const t = (k: string): string => DICT[lang][k] ?? PT[k] ?? k;
+  return { lang, code: toLegacy(locale) as LangCode, setLang, t };
 }

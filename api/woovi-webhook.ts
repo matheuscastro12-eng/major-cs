@@ -9,6 +9,7 @@ import { createVerify } from 'node:crypto';
 import { expectedOrder, logSettleAttention, settleOrder } from '../server/order-settle.js';
 import { productOfTier, recordPurchase } from '../server/purchase-event.js';
 import {
+  accessOverridesDdl,
   accountReference,
   assignFounderNumbers,
   cleanEnv,
@@ -53,6 +54,7 @@ async function ensureWebhookSchema(sql: NeonQueryFunction<false, false>): Promis
     sql`ALTER TABLE rtm_accounts ADD COLUMN IF NOT EXISTS payment_method TEXT`,
     sql`CREATE TABLE IF NOT EXISTS rtm_paid_emails (email TEXT PRIMARY KEY, created_at TIMESTAMPTZ DEFAULT now())`,
     sql`CREATE TABLE IF NOT EXISTS rtm_pending_signups (email TEXT PRIMARY KEY, nick TEXT, pass_hash TEXT NOT NULL, created_at TIMESTAMPTZ DEFAULT now())`,
+    accessOverridesDdl(sql), // assignFounderNumbers consulta
   ]);
   schemaReady = true;
 }

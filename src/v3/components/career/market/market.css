@@ -1,0 +1,488 @@
+/* Mercado: prazo e dinheiro no alto, depois a lista. Blocos separados por espaço e linha, sem cartão dentro de cartão. */
+.mkt {
+  display: grid;
+  gap: 24px;
+  max-width: 1240px;
+  font-variant-numeric: tabular-nums;
+}
+.mkt > *,
+.mkt-pair > * {
+  min-width: 0;
+}
+.mkt :where(p, ul, dl, dd) {
+  margin: 0;
+}
+.mkt :where(ul) {
+  padding: 0;
+  list-style: none;
+}
+.fm-shell .mkt :is(h1, h2) {
+  margin: 0;
+}
+.fm-shell .mkt h1 {
+  font: var(--title);
+  text-transform: uppercase;
+}
+.fm-shell .mkt h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  font: var(--section);
+  text-transform: uppercase;
+}
+.mkt h2 small {
+  color: var(--muted);
+  font: var(--label);
+  text-transform: none;
+}
+.mkt [data-tone="up"] {
+  color: var(--positive);
+}
+.mkt [data-tone="down"] {
+  color: var(--negative);
+}
+.mkt-block {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  justify-items: start;
+}
+.mkt-block > :is(ul, table, .mkt-filters, progress) {
+  width: 100%;
+}
+.mkt-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: 24px 40px;
+}
+.mkt-pair > div:not(.mkt-block) {
+  display: grid;
+  gap: 24px;
+  align-content: start;
+}
+
+/* Título, se o mercado está aberto e as três contas que mandam */
+.mkt-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px 32px;
+  padding-top: 8px;
+}
+.mkt-head > :is(p, .mkt-desk) {
+  grid-column: 1;
+}
+.mkt-head > p {
+  color: var(--negative);
+}
+.mkt-desk {
+  display: grid;
+  gap: 10px;
+}
+.fm-shell .mkt-desk > p {
+  color: var(--text);
+  font: 600 18px/26px var(--sans);
+  text-wrap: pretty;
+}
+.fm-shell .mkt-desk > small {
+  font: 400 14px/20px var(--sans);
+}
+.mkt .mkt-desk > small[data-phase="RETA_FINAL"] {
+  color: var(--text);
+}
+.mkt-head dl {
+  display: flex;
+  grid-area: 1 / 2 / span 2;
+  gap: 32px;
+}
+.mkt-head dt,
+.mkt-head dd + dd {
+  color: var(--muted);
+  font: var(--label);
+}
+.mkt-head dt + dd {
+  font: var(--kpi);
+}
+
+/* O que espera resposta */
+.mkt-talks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
+  gap: 0 32px;
+}
+.mkt-talks > li,
+.mkt-feed > li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.mkt :is(.mkt-talks > li, .mkt-feed > li, .mkt-who) > span:not(.mkt-pips, .portrait) {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.mkt small {
+  color: var(--muted);
+}
+.mkt :is(.mkt-talks, .mkt-feed, .mkt-table) a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--control-edge);
+  text-underline-offset: 3px;
+}
+/* Mesma letra de quem espera o mercado: as duas listas ficam uma embaixo da outra. */
+.mkt .mkt-talks > li {
+  min-height: 64px;
+}
+.mkt .mkt-talks a {
+  font: 600 16px/22px var(--sans);
+}
+.mkt .mkt-talks small {
+  font: 400 14px/20px var(--sans);
+}
+.mkt-pips {
+  display: flex;
+  gap: 4px;
+}
+.mkt-pips > span {
+  width: 14px;
+  height: 6px;
+  border-radius: 2px;
+  background: var(--control-edge);
+}
+.mkt-pips > [data-on] {
+  background: var(--accent);
+}
+
+/* O que falta: cada falta filtra a lista */
+.mkt-needs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: 12px;
+}
+.fm-shell .mkt-needs button {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  height: 100%;
+  padding: 12px 16px;
+  border: 1px solid var(--control-edge);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  text-align: left;
+  text-transform: none;
+}
+.fm-shell .mkt-needs button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--selected);
+}
+.fm-shell .mkt-needs button:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.mkt-needs b {
+  font: var(--subtitle);
+}
+.mkt-needs span {
+  font: 400 14px/20px var(--sans);
+}
+
+/* Filtros */
+.mkt-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.mkt-filters > :is(input, select) {
+  width: auto;
+  min-height: 44px;
+  margin: 0;
+}
+.mkt-filters > input {
+  flex: 1 1 220px;
+}
+.mkt-filters label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin: 0;
+  font: 400 14px/20px var(--sans);
+}
+.mkt-filters label input {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+/* Lista */
+.mkt :is(.mkt-table, .mkt-versus) {
+  font: 400 15px/22px var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+.fm-shell .mkt-table :is(th, td) {
+  padding: 8px 16px 8px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: none;
+  text-align: left;
+  vertical-align: middle;
+}
+.fm-shell .mkt-table thead th {
+  border-top: 0;
+  color: var(--muted);
+  font: var(--label);
+  text-transform: none;
+}
+.fm-shell .mkt :is(.mkt-table, .mkt-versus) tbody tr {
+  background: none;
+}
+.fm-shell .mkt-table :is(thead th, .mkt-who a) {
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+.mkt-table tbody th {
+  min-width: 190px;
+}
+.mkt-who {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.fm-shell .mkt-table tbody th {
+  color: var(--text);
+  font-weight: 400;
+}
+.mkt-table td:not([data-cell="why"], [data-cell="act"]) {
+  white-space: nowrap;
+}
+.mkt-table :is([data-cell="level"], [data-cell="field"], [data-cell="will"]) {
+  font-weight: 600;
+}
+.fm-shell .mkt-table [data-tone="up"] {
+  color: var(--positive);
+}
+.fm-shell .mkt-table [data-tone="down"] {
+  color: var(--negative);
+}
+.mkt-table [data-cell="why"] {
+  max-width: 240px;
+  font-size: 14px;
+}
+.fm-shell .mkt-table [data-cell="act"] {
+  padding-right: 0;
+  font-weight: 400;
+  text-align: right;
+}
+.mkt-table [data-cell="act"] button {
+  white-space: nowrap;
+}
+.mkt-table [data-cell="act"] small {
+  display: block;
+  margin-top: 4px;
+}
+
+/* Dossiê */
+.mkt-dossier > .fm-goto {
+  justify-self: start;
+  padding-inline: 0;
+}
+.mkt-hero {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(220px, auto);
+  align-items: center;
+  gap: 24px;
+}
+.mkt-hero > .portrait > .event {
+  margin: 0;
+}
+.mkt-hero .fm-crest {
+  width: 28px;
+  height: 28px;
+}
+.mkt-hero .fm-crest .crest {
+  width: 20px;
+  height: 20px;
+}
+.mkt-hero p {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+}
+.mkt-hero ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin-top: 8px;
+}
+.mkt-act {
+  display: grid;
+  gap: 8px;
+  justify-items: stretch;
+}
+.fm-shell .mkt-act button {
+  justify-content: center;
+  text-align: center;
+}
+.mkt-act > span {
+  color: var(--muted);
+  font: var(--label);
+}
+.mkt-act > b {
+  margin-top: -8px;
+  font: var(--kpi);
+}
+.fm-shell .mkt-versus :is(th, td) {
+  padding: 10px 12px 10px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: none;
+  text-align: right;
+}
+.fm-shell .mkt-versus thead :is(th, td) {
+  border-top: 0;
+  font: var(--subtitle);
+  text-transform: none;
+}
+.fm-shell .mkt-versus tbody th {
+  color: var(--muted);
+  font: 400 14px/20px var(--sans);
+  text-align: left;
+}
+.mkt-reasons > li {
+  display: flex;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.mkt .mkt-reasons > li[data-tone] {
+  color: var(--text);
+}
+.mkt-reasons b {
+  min-width: 36px;
+}
+.mkt-reasons [data-tone="up"] b {
+  color: var(--positive);
+}
+.mkt-reasons [data-tone="down"] b {
+  color: var(--negative);
+}
+.mkt progress {
+  height: 8px;
+  accent-color: var(--accent);
+}
+.fm-shell .mkt-more > summary {
+  min-height: 44px;
+  padding-inline: 0;
+  background: none;
+  align-content: center;
+  font: var(--subtitle);
+  cursor: pointer;
+}
+
+/* Janela média: o dinheiro quebra em duas linhas para o nome e o motivo respirarem. */
+@container fm-work (max-width: 1100px) {
+  .fm-shell .mkt-table :is([data-cell="fee"], [data-cell="salary"]) {
+    min-width: 96px;
+    white-space: normal;
+  }
+}
+
+/* Celular: cada nome vira um bloco de leitura, com os números em duas colunas e o botão na largura toda. */
+@container fm-work (max-width: 860px) {
+  .mkt-head {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mkt-hero {
+    grid-template-columns: 96px minmax(0, 1fr);
+    gap: 16px;
+  }
+  .mkt-hero > .portrait {
+    width: 96px;
+    height: 96px;
+  }
+  .mkt-act {
+    grid-column: 1 / -1;
+  }
+  .mkt-filters > input {
+    flex-basis: 100%;
+  }
+  .mkt-filters > select {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding-inline: 12px;
+  }
+  .mkt-head dl {
+    grid-area: auto;
+    flex-wrap: wrap;
+    gap: 12px 24px;
+    padding-top: 8px;
+  }
+  .mkt-table,
+  .mkt-table tbody {
+    display: block;
+  }
+  .mkt-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .mkt-table tr {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px 10px;
+    padding: 16px 0;
+    border-top: 1px solid var(--line);
+  }
+  .fm-shell .mkt-table tbody :is(th, td) {
+    padding: 0;
+    border: 0;
+    text-align: left;
+  }
+  .mkt-table tbody th,
+  .mkt-table :is([data-cell="why"], [data-cell="act"]) {
+    grid-column: 1 / -1;
+    max-width: none;
+  }
+  .mkt-table :is([data-cell="field"], [data-cell="fee"], [data-cell="salary"]) {
+    grid-column: span 2;
+  }
+  .mkt-table :is([data-cell="fee"], [data-cell="salary"]) {
+    order: 1;
+    font-size: 13px;
+  }
+  .mkt-table [data-cell="why"] {
+    order: 2;
+  }
+  .mkt-table [data-cell="act"] {
+    order: 3;
+  }
+  .mkt-table [data-cell="act"] button {
+    width: 100%;
+  }
+  .mkt-table td:not([data-cell="why"], [data-cell="act"]) {
+    display: grid;
+    align-content: start;
+    white-space: normal;
+  }
+  .mkt-table td[data-label]::before {
+    content: attr(data-label);
+    color: var(--muted);
+    font: var(--label);
+  }
+}

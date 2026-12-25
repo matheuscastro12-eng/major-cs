@@ -1,11 +1,13 @@
 // Cabeçalhos de segurança do vercel.json e o coletor da CSP Report-Only (O1-11).
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import errorRoute from '../api/error.js';
 import cspRoute from '../api/csp-report.js';
 import { __resetCspDedupeForTests, cspReportToError, cspReportsFromRaw, cspSeenRecently } from './csp-report.js';
 import { FakeNeonHttp } from './neon-fetch.mock.js';
+import { LEGAL_SCRIPT } from '../src/legal/page.js';
 
 process.env.DATABASE_URL = 'postgresql://user:pw@fake-neon.test/db';
 
@@ -27,15 +29,23 @@ test('vercel.json: nosniff, Referrer-Policy e anti-clickjacking valem de verdade
   assert.match(h.get('Permissions-Policy') ?? '', /camera=\(\)/);
 });
 
-test('vercel.json: CSP ainda em Report-Only, estrita e com report-uri', () => {
-  const h = globalHeaders();
-  // trocar pra Content-Security-Policy é decisão consciente, depois de ler os relatórios
-  assert.equal(h.has('Content-Security-Policy'), false);
-  const csp = h.get('Content-Security-Policy-Report-Only') ?? '';
-  const dirs = new Map(csp.split(';').map((d) => d.trim()).filter(Boolean).map((d) => {
+test('o CRM não é anunciado: fora do robots.txt, que todo mundo lê, e com noindex para o buscador que achar o endereço', () => {
+  assert.doesNotMatch(readFileSync(new URL('../public/robots.txt', import.meta.url), 'utf8'), /admin/);
+  assert.deepEqual(vercel.headers.find((h) => h.source === '/admin(.*)')?.headers, [{ key: 'X-Robots-Tag', value: 'noindex' }]);
+});
+
+function cspDirectives(): Map<string, string[]> {
+  const csp = globalHeaders().get('Content-Security-Policy-Report-Only') ?? '';
+  return new Map(csp.split(';').map((d) => d.trim()).filter(Boolean).map((d) => {
     const [name, ...vals] = d.split(/\s+/);
     return [name, vals] as const;
   }));
+}
+
+test('vercel.json: CSP ainda em Report-Only, estrita e com report-uri', () => {
+  // trocar pra Content-Security-Policy é decisão consciente, depois de ler os relatórios
+  assert.equal(globalHeaders().has('Content-Security-Policy'), false);
+  const dirs = cspDirectives();
   assert.deepEqual(dirs.get('default-src'), ["'self'"]);
   assert.deepEqual(dirs.get('object-src'), ["'none'"]);
   assert.deepEqual(dirs.get('frame-ancestors'), ["'none'"]);
@@ -43,11 +53,24 @@ test('vercel.json: CSP ainda em Report-Only, estrita e com report-uri', () => {
   const script = dirs.get('script-src') ?? [];
   assert.ok(script.includes("'self'"));
   assert.ok(!script.includes("'unsafe-inline'") && !script.includes("'unsafe-eval'"), 'script sem inline/eval');
-  assert.ok(script.includes('https://platform.twitter.com'), 'embed do X');
+  // A v3 não tem o post do X embutido nem analytics de terceiros: de fora, só a barra da Vercel nas previews.
+  assert.deepEqual(script.filter((v) => v.startsWith('http')), ['https://vercel.live']);
+  assert.ok(script.includes("'wasm-unsafe-eval'"), 'o mapa 3D descompacta a malha em WebAssembly');
+  assert.deepEqual(dirs.get('worker-src'), ["'self'"], 'a preparação da partida roda num worker do próprio site');
   assert.ok((dirs.get('style-src') ?? []).includes('https://fonts.googleapis.com'));
   assert.ok((dirs.get('font-src') ?? []).includes('https://fonts.gstatic.com'));
-  assert.ok((dirs.get('connect-src') ?? []).includes('data:'), 'share cards fazem fetch de data: URL');
+  assert.ok((dirs.get('connect-src') ?? []).includes('blob:'), 'as texturas dos modelos 3D são lidas de blob:');
+  assert.ok((dirs.get('connect-src') ?? []).includes('wss:'), 'o servidor do PvP mora em outro endereço');
+  assert.ok((dirs.get('img-src') ?? []).includes('https:'), 'fotos dos jogadores vêm do bo3.gg');
   assert.deepEqual(dirs.get('report-uri'), ['/api/csp-report']);
+});
+
+test('vercel.json: todo trecho embutido no HTML está liberado pelo resumo dele, e nenhum outro', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const inline = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g), ...html.matchAll(/\son\w+="([^"]*)"/g)].map((m) => m[1]);
+  const wanted = [...new Set([...inline, LEGAL_SCRIPT])].map((code) => `'sha256-${createHash('sha256').update(code).digest('base64')}'`);
+  const allowed = (cspDirectives().get('script-src') ?? []).filter((v) => v.startsWith("'sha256-"));
+  assert.deepEqual(allowed.sort(), wanted.sort(), 'mudou um trecho embutido: ponha no script-src do vercel.json os resumos esperados aqui');
 });
 
 test('cspReportToError: diretiva + origem bloqueada; ignora corpo que não é relatório', () => {

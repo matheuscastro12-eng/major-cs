@@ -2,53 +2,30 @@ import { liquipediaTeamUrl, logoForTeam } from '../data/media';
 import type { Coach, Game, Player, Playstyle, Role, TeamSeason, TPlayer, TTeam } from '../types';
 import { derivePlaystyle, MAP_POOL } from '../types';
 import { hashStr } from '../state/hash';
-import { ct } from '../state/career-i18n';
-import earningsData from '../data/bo3-earnings.json';
-import { legacyOf, ovrFromLegacy, type LegacyStats, type PlayerAttrs } from './attrs/model';
-
-// premiação real de carreira (Liquipedia) → PRÊMIO MODESTO no valor de mercado:
-// astro consagrado custa um pouco mais, mas o OVR continua mandando (teto +15%).
-const EARNINGS = earningsData as Record<string, number>;
-function earningsPremium(nick?: string): number {
-  const e = nick ? EARNINGS[nick] : undefined;
-  if (!e) return 1;
-  if (e >= 2_000_000) return 1.15;
-  if (e >= 1_000_000) return 1.10;
-  if (e >= 500_000) return 1.06;
-  if (e >= 200_000) return 1.03;
-  return 1;
-}
 
 // Dream team montado no draft nunca treinou junto: leva um malus de
 // entrosamento que torna o título mais difícil (egos, falta de rotina).
 export const DREAM_TEAM_MALUS = 4.5;
 
-// [realismo FM] os 5 números lidos pelos ATRIBUTOS quando o jogador os tem
-// (legacyOf confere e reajusta se algum código antigo mexeu só nos números).
-type WithLegacy = Pick<Player, 'aim' | 'clutch' | 'consistency' | 'awp' | 'igl'> & { attrs?: PlayerAttrs | null };
-const legacy = (p: WithLegacy): LegacyStats => legacyOf(p);
-
-export function playerSkill(p: Pick<Player, 'aim' | 'clutch' | 'consistency'> & { attrs?: PlayerAttrs | null; awp?: number; igl?: number }): number {
-  const l = p.attrs && typeof p.awp === 'number' && typeof p.igl === 'number' ? legacy(p as WithLegacy) : p;
-  return l.aim * 0.6 + l.consistency * 0.25 + l.clutch * 0.15;
+export function playerSkill(p: Pick<Player, 'aim' | 'clutch' | 'consistency'>): number {
+  return p.aim * 0.6 + p.consistency * 0.25 + p.clutch * 0.15;
 }
 
-export function playerOvr(p: WithLegacy): number {
-  return ovrFromLegacy(legacy(p));
+export function playerOvr(p: Pick<Player, 'aim' | 'clutch' | 'consistency' | 'awp' | 'igl'>): number {
+  const spec = Math.max(p.awp, p.igl, p.aim);
+  return Math.round(p.aim * 0.45 + p.consistency * 0.18 + p.clutch * 0.12 + spec * 0.25);
 }
 
 // valor de mercado do jogador (R$), estilo Brasfoot: cresce rápido com o
 // overall e tem prêmio para AWPer/IGL de elite; forma quente valoriza um pouco.
-export function playerValue(p: WithLegacy & { ovr?: number; form?: number; nick?: string }): number {
-  const l = legacy(p);
-  const ovr = typeof p.ovr === 'number' ? p.ovr : ovrFromLegacy(l);
+export function playerValue(p: Pick<Player, 'aim' | 'clutch' | 'consistency' | 'awp' | 'igl'> & { ovr?: number; form?: number }): number {
+  const ovr = typeof p.ovr === 'number' ? p.ovr : playerOvr(p);
   // curva íngreme: medianos custam pouco e só craques disparam de preço.
   // ovr 73 ~ R$240k · 80 ~ R$820k · 85 ~ R$1,5M · 90 ~ R$2,5M · 96 ~ R$4M
   const base = Math.max(0, ovr - 62);
   let v = Math.pow(base, 2.5) * 600;
-  if (l.awp >= 88) v *= 1.18; // sniper de elite valoriza
-  if (l.igl >= 88) v *= 1.1; // IGL de elite valoriza
-  v *= earningsPremium(p.nick); // legado de carreira (premiação real): prêmio modesto
+  if (p.awp >= 88) v *= 1.18; // sniper de elite valoriza
+  if (p.igl >= 88) v *= 1.1; // IGL de elite valoriza
   if (p.form) v *= p.form; // 0.9..1.1
   return Math.max(30000, Math.round(v / 10000) * 10000);
 }
@@ -64,19 +41,17 @@ export function playerTraits(p: {
   consistency: number;
   awp: number;
   igl: number;
-  attrs?: PlayerAttrs | null;
 }): Trait[] {
   const ps = p.playstyle ?? derivePlaystyle(p.role);
-  const l = legacy(p);
   const out: Trait[] = [];
-  if (l.awp >= 88) out.push('sniper');
-  if (l.igl >= 85) out.push('caller');
-  if (l.aim >= 90) out.push('aim');
-  if (l.clutch >= 88) out.push('clutch');
-  if (l.consistency >= 88) out.push('consistency');
+  if (p.awp >= 88) out.push('sniper');
+  if (p.igl >= 85) out.push('caller');
+  if (p.aim >= 90) out.push('aim');
+  if (p.clutch >= 88) out.push('clutch');
+  if (p.consistency >= 88) out.push('consistency');
   if (ps === 'aggressive' || p.role === 'Entry') out.push('entry');
   if (p.role === 'Lurker') out.push('lurker');
-  if (ps === 'passive' && l.consistency >= 84) out.push('anchor');
+  if (ps === 'passive' && p.consistency >= 84) out.push('anchor');
   return out.slice(0, 3);
 }
 
@@ -93,7 +68,7 @@ export function iglProfile(players: { nick: string; role: Role; playstyle?: Play
 
 // salário do jogador por split (folha do modo carreira). ~6% do valor de
 // mercado: um craque de R$2,5M custa ~R$150k por split de salário.
-export function playerWage(p: WithLegacy & { ovr?: number }): number {
+export function playerWage(p: Pick<Player, 'aim' | 'clutch' | 'consistency' | 'awp' | 'igl'> & { ovr?: number }): number {
   return Math.max(20000, Math.round((playerValue(p) * 0.06) / 5000) * 5000);
 }
 
@@ -171,19 +146,6 @@ export function teamStrengthFromPlayers(players: TPlayer[], teamwork: number): n
   return avgSkill * 0.72 + teamwork * 0.28 + awpBonus + iglBonus;
 }
 
-// Sinergia de REFERÊNCIA de uma org real (elenco titular original).
-//
-// O `teamwork` de um time da base já é holístico — ele embute composição, rotina
-// e entrosamento. Somar a sinergia do elenco EM CIMA dele conta duas vezes: era
-// por isso que assumir a Yawara (teamwork 60) devolvia 72, e não 60.
-//
-// Passando esta referência, o elenco INTACTO devolve exatamente o teamwork real
-// da org, e só o que o técnico MUDA no elenco move o número — pra cima ou pra
-// baixo. No draft a referência é 0, porque lá não existe elenco anterior.
-export function orgRefSynergy(t: TeamSeason): number {
-  return draftSynergy(t.players.slice(0, 5).map((p) => toTPlayer(p))).total;
-}
-
 export interface SynergyReport {
   total: number;
   items: { label: string; value: number }[];
@@ -197,26 +159,26 @@ export function draftSynergy(players: TPlayer[]): SynergyReport {
   // ter a FUNÇÃO já conta (um AWPer de OVR menor ainda é o AWPer do time);
   // o stat alto é um caminho alternativo. Antes só olhava awp>=80 e dizia
   // "sem AWP" mesmo com um AWPer no time.
-  const awpMains = players.filter((p) => p.role === 'AWP' || p.role2 === 'AWP').length;
-  const iglMains = players.filter((p) => p.role === 'IGL' || p.role2 === 'IGL').length;
+  const awpMains = players.filter((p) => p.role === 'AWP').length;
+  const iglMains = players.filter((p) => p.role === 'IGL').length;
   const hasAwp = awpMains > 0 || players.some((p) => p.awp >= 80);
   const hasIgl = iglMains > 0 || players.some((p) => p.igl >= 80);
   const hasEntry = players.some((p) => p.role === 'Entry');
   const hasSupport = players.some((p) => p.role === 'Support' || p.role === 'Lurker');
   const distinctRoles = new Set(players.map((p) => p.role)).size;
 
-  if (hasAwp) items.push({ label: ct('AWPer dedicado segurando os lados'), value: 2.5 });
-  else items.push({ label: ct('SEM AWPER: CT vira sofrimento'), value: -8 });
+  if (hasAwp) items.push({ label: 'AWPer dedicado segurando os lados', value: 2.5 });
+  else items.push({ label: 'SEM AWPER: CT vira sofrimento', value: -8 });
 
-  if (hasIgl) items.push({ label: ct('IGL no comando das rondas'), value: 3 });
-  else items.push({ label: ct('SEM IGL: sem leitura tatica em rounds fechados'), value: -10 });
+  if (hasIgl) items.push({ label: 'IGL no comando das rondas', value: 3 });
+  else items.push({ label: 'SEM IGL: sem leitura tatica em rounds fechados', value: -10 });
 
-  if (awpMains >= 3) items.push({ label: ct('AWPers demais brigando pela arma'), value: -6 });
-  else if (awpMains === 2) items.push({ label: ct('Dois AWPers principais dividem o orcamento'), value: -2.5 });
-  if (iglMains >= 2) items.push({ label: ct('Vozes de comando em conflito'), value: -3 });
-  if (hasEntry) items.push({ label: ct('Entry fragger abrindo espaco'), value: 2 });
-  if (hasSupport) items.push({ label: ct('Suporte/lurker fechando o mapa'), value: 2 });
-  if (distinctRoles === 5) items.push({ label: ct('Composicao completa: cinco funcoes distintas'), value: 3 });
+  if (awpMains >= 3) items.push({ label: 'AWPers demais brigando pela arma', value: -6 });
+  else if (awpMains === 2) items.push({ label: 'Dois AWPers principais dividem o orcamento', value: -2.5 });
+  if (iglMains >= 2) items.push({ label: 'Vozes de comando em conflito', value: -3 });
+  if (hasEntry) items.push({ label: 'Entry fragger abrindo espaco', value: 2 });
+  if (hasSupport) items.push({ label: 'Suporte/lurker fechando o mapa', value: 2 });
+  if (distinctRoles === 5) items.push({ label: 'Composicao completa: cinco funcoes distintas', value: 3 });
 
   const byGame = new Map<string, number>();
   for (const p of players) {
@@ -225,7 +187,7 @@ export function draftSynergy(players: TPlayer[]): SynergyReport {
   }
   let eraPairs = 0;
   for (const n of byGame.values()) eraPairs += (n * (n - 1)) / 2;
-  if (eraPairs > 0) items.push({ label: ct('Quimica de era entre os jogadores'), value: Math.min(3, eraPairs * 0.4) });
+  if (eraPairs > 0) items.push({ label: 'Quimica de era entre os jogadores', value: Math.min(3, eraPairs * 0.4) });
 
   const byCountry = new Map<string, number>();
   for (const p of players) byCountry.set(p.country, (byCountry.get(p.country) ?? 0) + 1);
@@ -237,7 +199,7 @@ export function draftSynergy(players: TPlayer[]): SynergyReport {
   }
   if (countryPairs > 0) {
     items.push({
-      label: `${countryStack} ${ct('jogadores do mesmo pais aceleram a comunicacao')}`,
+      label: `${countryStack} jogadores do mesmo pais aceleram a comunicacao`,
       value: Math.min(3.5, countryPairs * 0.45),
     });
   }
@@ -257,7 +219,7 @@ export function teamSeasonToTTeam(ts: TeamSeason): TTeam {
   );
   return {
     id: ts.id,
-    name: ts.team,
+    name: `${ts.team} ${ts.era}`,
     tag: ts.tag,
     country: ts.country,
     isUser: false,
@@ -277,32 +239,8 @@ export function teamSeasonToTTeam(ts: TeamSeason): TTeam {
   };
 }
 
-// [equilíbrio] Bônus-base do técnico na força, SIMÉTRICO em torno da mediana do
-// mercado (rating 66 = nota 10 na comissão = 0): técnico fraco tira um pouco,
-// técnico de elite soma até +2,5. Antes era zero abaixo de 75 — a maioria dos
-// técnicos (mediana real ~60) não fazia diferença nenhuma na partida.
-// Divisor 18 (e não 9): calibrado no espelho para técnico nota 18 × nota 10 dar
-// +8 a +10 pp numa MD3 (com o estilo) e nota 5 dar −3 a −4 pp.
-export const COACH_MEDIAN_RATING = 66;
-export const COACH_BONUS_DIV = 18;
-export const COACH_BONUS_MIN = -0.7;
-export const COACH_BONUS_MAX = 2.5;
-export function coachBaseBonus(coach: Pick<Coach, 'rating'> | null | undefined): number {
-  const r = typeof coach?.rating === 'number' && Number.isFinite(coach.rating) ? coach.rating : COACH_MEDIAN_RATING;
-  return Math.max(COACH_BONUS_MIN, Math.min(COACH_BONUS_MAX, (r - COACH_MEDIAN_RATING) / COACH_BONUS_DIV));
-}
-
-/** Bônus do técnico de antes do equilíbrio (zero abaixo de 75) — só para o split de transição. */
-export function legacyCoachBonus(coach: Pick<Coach, 'rating'> | null | undefined): number {
-  return Math.max(0, ((coach?.rating ?? 75) - 75) / 10);
-}
-
-// [equilíbrio] ESCALA ÚNICA da Carreira: a força de qualquer time — seu ou da
-// IA — é jogadores (com o entrosamento) + técnico. A sinergia do elenco não soma
-// por fora: ela entra no entrosamento (que vale 0,28 por ponto na força e ainda
-// mexe nas trocas do motor). É a mesma conta do teamSeasonToTTeam.
-export function careerStrength(players: TPlayer[], teamwork: number, coach: Pick<Coach, 'rating'> | null | undefined): number {
-  return teamStrengthFromPlayers(players, teamwork) + coachBaseBonus(coach);
+export function coachBaseBonus(coach: Coach): number {
+  return Math.max(0, (coach.rating - 75) / 10);
 }
 
 // Aplica as funções escolhidas pelo técnico (save.roles) no time JÁ montado da
@@ -311,13 +249,7 @@ export function careerStrength(players: TPlayer[], teamwork: number, coach: Pick
 // pré-jogo. Isto reescreve a função de cada jogador e recalcula sinergia/força
 // preservando o estado da temporada (vitórias, saldo, forma). O id de runtime é
 // "user__<idOriginal>", então a busca de função usa o id original.
-// `baseTeamwork`: igual ao buildUserTeam — 78 é a premissa do draft, e quem
-// assumiu uma org passa o teamwork REAL dela. Sem este parâmetro, trocar a
-// função de um jogador no meio do split reestampava 78 e desfazia a herança do
-// takeover (o fix valeria no começo e regrediria na virada de temporada).
-// `legacyScale`: saves que ainda estão no split anterior à virada do equilíbrio
-// seguem a escala antiga (sinergia·0,7 − malus) até o split acabar.
-export function resyncUserRoles(user: TTeam, roleOf: (originalId: string) => Role | undefined, baseTeamwork = 78, refSynergy = 0, legacyScale = false): TTeam {
+export function resyncUserRoles(user: TTeam, roleOf: (originalId: string) => Role | undefined): TTeam {
   let changed = false;
   const players = user.players.map((p) => {
     const oid = p.id.startsWith('user__') ? p.id.slice('user__'.length) : p.id;
@@ -327,11 +259,8 @@ export function resyncUserRoles(user: TTeam, roleOf: (originalId: string) => Rol
   });
   if (!changed) return user;
   const synergy = draftSynergy(players);
-  const teamwork = baseTeamwork + Math.max(-14, Math.min(12, (synergy.total - refSynergy) * 1.2));
-  // [equilíbrio] escala única: sem sinergia·0,7 nem DREAM_TEAM_MALUS por fora
-  const strength = legacyScale
-    ? teamStrengthFromPlayers(players, teamwork) + synergy.total * 0.7 + legacyCoachBonus(user.coach) - DREAM_TEAM_MALUS
-    : careerStrength(players, teamwork, user.coach);
+  const teamwork = 78 + Math.max(-14, Math.min(12, synergy.total * 1.2));
+  const strength = teamStrengthFromPlayers(players, teamwork) + synergy.total * 0.7 + coachBaseBonus(user.coach) - DREAM_TEAM_MALUS;
   return { ...user, players, teamwork, strength };
 }
 
@@ -353,13 +282,7 @@ export function refreshUserTeam(user: TTeam): TTeam {
   };
 }
 
-// `baseTeamwork`: entrosamento de base do time. O default 78 é a premissa do
-// DRAFT — dream team recém-montado, sem rotina, que por isso também leva o
-// DREAM_TEAM_MALUS. Quem ASSUME uma org existente na carreira passa o teamwork
-// REAL dela aqui: antes o 78 era estampado em cima, então pegar um time fraco
-// (Yawara, teamwork 60) já promovia a org de graça no ranking mundial, antes de
-// jogar uma partida — o `teamwork` é a semente do VRS.
-export function buildUserTeam(name: string, picks: { player: Player; from: TeamSeason }[], coach: Coach, baseTeamwork = 78, refSynergy = 0): TTeam {
+export function buildUserTeam(name: string, picks: { player: Player; from: TeamSeason }[], coach: Coach): TTeam {
   const players = picks.map(({ player, from }) =>
     toTPlayer(player, {
       runtimeId: `user__${player.id}`,
@@ -371,7 +294,7 @@ export function buildUserTeam(name: string, picks: { player: Player; from: TeamS
     }),
   );
   const synergy = draftSynergy(players);
-  const teamwork = baseTeamwork + Math.max(-14, Math.min(12, (synergy.total - refSynergy) * 1.2));
+  const teamwork = 78 + Math.max(-14, Math.min(12, synergy.total * 1.2));
   const mapPrefs = fullMapPrefs('MIX', {});
   const strength = teamStrengthFromPlayers(players, teamwork) + synergy.total * 0.7 + coachBaseBonus(coach) - DREAM_TEAM_MALUS;
   // país do time = nacionalidade predominante do elenco (não fixo 'br'), pra a

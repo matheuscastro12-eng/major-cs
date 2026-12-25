@@ -1,12 +1,23 @@
-// CRM de contas pagas (admin). Lista contas, concede/remove acesso vitalício e
-// consulta o pagamento no Stripe por e-mail. Protegido pela senha de admin
-// (env ADMIN_PASSWORD), mesmo padrão do api/beta.ts.
-// Ações (POST body.action): list | grant | revoke | stripe.
+// CRM de contas (admin): lista, detalhe, concessão/revogação, cargos, reparo de
+// integridade e receita. A lógica mora em server/admin-crm.ts; aqui é só a rota.
+// Credencial: sessão de admin da conta ou senha mestra (server/admin-auth.ts).
+// Ações (POST body.action):
+//   leitura: list | details | orders | finance | revenue | integrity | stripe | abandonedCheckouts
+//   escrita: grant | revoke | setpassword | setnick | setmethod | setfounder | setadmin | repair
+// Erro sempre em { ok:false, error }.
 import { neon } from '@neondatabase/serverless';
 import { randomBytes, scryptSync } from 'node:crypto';
-import { accountPriceCents, accountReference, assignFounderNumbers, cleanEnv, findPaidCheckoutForEmail, normalizeEmail, stripeClient } from '../server/payments.js';
+import { accountPriceCents, assignFounderNumbers, cleanEnv, findPaidCheckoutForEmail, normalizeEmail, stripeClient } from '../server/payments.js';
 import { ATTENTION_STATUSES } from '../server/order-settle.js';
-import { requireAdmin } from '../server/admin-auth.js';
+import { authorizeAdmin } from '../server/admin-auth.js';
+import {
+  applyRepairs, buildPeople, buildTrend, computeKpis, DEFAULT_REPAIRS, ensureCrmSchema, goneSales, grantPremium, isoDay, isPaymentMethod, lifetimeSales, listOrders, listPeople,
+  loadConfirmedSales, loadCrmSnapshot, loadErasedSales, loadOrders, loadOrderTotals, parseListQuery, PAYMENT_METHODS, planRepairs, publicMethod, REPAIR_OPS, revokePremium,
+  salesByMethod, setAdmin, setFounder, setPaymentMethod, spDay, toIso, type ActionResult, type Person, type RepairOp,
+} from '../server/admin-crm.js';
+import { parseJsonBody } from '../server/http.js';
+import { internalError } from '../server/internalError.js';
+import { nickProblem, nickTaken, normalizeNick } from '../server/nick.js';
 import type { RateSql } from '../server/rate-limit.js';
 
 // mesmo formato "salt:hash" (scrypt) do api/account.ts, pro login validar igual.
@@ -20,150 +31,179 @@ interface Res { status: (code: number) => { json: (b: unknown) => void }; setHea
 // mesmo teto da Edição Fundador usado em api/account.ts
 const FOUNDER_LIMIT = Number(cleanEnv(process.env.FOUNDER_LIMIT) || '500') || 500;
 
-// Coluna ::date pode chegar como Date (driver) ou string — String(Date) vira
-// "Sun Jul 05 2026..." e quebrava o parse no cliente ("Invalid Date" no CRM).
-// Normaliza SEMPRE pra "YYYY-MM-DD".
-function isoDay(v: unknown): string {
-  if (v instanceof Date) return v.toISOString().slice(0, 10);
-  const s = String(v);
-  const m = s.match(/^\d{4}-\d{2}-\d{2}/);
-  if (m) return m[0];
-  const d = new Date(s);
-  return Number.isNaN(d.getTime()) ? s : d.toISOString().slice(0, 10);
+// linha da lista. Os nomes antigos (created_at, hasRef) seguem valendo.
+const accountRow = (p: Person) => ({
+  kind: p.kind, email: p.email, nick: p.nick, paid: p.paid, isFounder: p.isFounder, founderNo: p.founderNo, isAdmin: p.isAdmin,
+  created_at: p.createdAt, paidAt: p.paidAt, pendingAt: p.pendingAt,
+  // sessão de checkout paga — não o stripe_ref, que toda conta tem
+  hasRef: p.hasPaymentSession,
+  paymentMethod: p.paymentMethod, method: p.method === null ? null : publicMethod(p.method), evidence: p.evidence,
+  needsPassword: p.needsPassword, savesCount: p.savesCount, lastSaveAt: p.lastSaveAt, lastActiveAt: p.lastActiveAt,
+  streak: p.streak, revokedAt: p.revokedAt, issues: p.issues,
+});
+
+type Req = { method?: string; body?: Record<string, unknown> | string; headers?: Record<string, string | string[] | undefined> };
+
+export default async function handler(req: Req, res: Res) {
+  try { await route(req, res); } catch (e) { internalError(res, 'admin-accounts', e); }
 }
 
-export default async function handler(
-  req: { method?: string; body?: Record<string, unknown> | string; headers?: Record<string, string | string[] | undefined> },
-  res: Res,
-) {
+async function route(req: Req, res: Res) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') { res.status(405).json({ error: 'method' }); return; }
   const dbUrl = cleanEnv(process.env.DATABASE_URL);
   if (!dbUrl) { res.status(500).json({ error: 'DATABASE_URL não configurada' }); return; }
 
-  let body: Record<string, unknown> = {};
-  try { body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body ?? {}); } catch { /* vazio */ }
+  const body = parseJsonBody(req.body);
+  if (!body) { res.status(400).json({ ok: false, error: 'JSON inválido' }); return; }
 
   // auth admin: sessão da conta admin ou senha mestra, tempo constante + rate
   // limit por IP (server/admin-auth.ts, O0-16).
   const sql = neon(dbUrl);
-  if (!(await requireAdmin(sql as unknown as RateSql, body, req, res))) return;
-  await sql.transaction([
-    sql`CREATE TABLE IF NOT EXISTS rtm_accounts (email TEXT PRIMARY KEY, nick TEXT, pass_hash TEXT NOT NULL, paid BOOLEAN DEFAULT false, created_at TIMESTAMPTZ DEFAULT now())`,
-    sql`ALTER TABLE rtm_accounts ADD COLUMN IF NOT EXISTS stripe_ref TEXT`,
-    sql`ALTER TABLE rtm_accounts ADD COLUMN IF NOT EXISTS is_founder BOOLEAN DEFAULT false`,
-    sql`ALTER TABLE rtm_accounts ADD COLUMN IF NOT EXISTS founder_no INT`,
-    sql`ALTER TABLE rtm_accounts ADD COLUMN IF NOT EXISTS payment_method TEXT`,
-    sql`CREATE TABLE IF NOT EXISTS rtm_paid_emails (email TEXT PRIMARY KEY, created_at TIMESTAMPTZ DEFAULT now())`,
-    sql`CREATE TABLE IF NOT EXISTS rtm_pending_signups (email TEXT PRIMARY KEY, nick TEXT, pass_hash TEXT NOT NULL, created_at TIMESTAMPTZ DEFAULT now())`,
-    sql`CREATE TABLE IF NOT EXISTS rtm_coin_orders (correlation_id TEXT PRIMARY KEY, email TEXT NOT NULL, tier TEXT NOT NULL, coins INT NOT NULL, cents INT NOT NULL, status TEXT DEFAULT 'pending', created_at TIMESTAMPTZ DEFAULT now(), paid_at TIMESTAMPTZ, claimed_at TIMESTAMPTZ)`,
-    sql`ALTER TABLE rtm_coin_orders ADD COLUMN IF NOT EXISTS method TEXT DEFAULT 'pix'`,
-    // mesma DDL do api/ranking.ts — garante a tabela mesmo se o ranking nunca rodou nesta instância
-    sql`CREATE TABLE IF NOT EXISTS rtm_match_reports (code TEXT, email TEXT, nick TEXT, won BOOLEAN NOT NULL, status TEXT DEFAULT 'pending', reported_at TIMESTAMPTZ DEFAULT now(), PRIMARY KEY (code, email))`,
-  ]);
+  const admin = await authorizeAdmin(sql as unknown as RateSql, body, req, res);
+  if (!admin) return;
+  await ensureCrmSchema(sql);
 
   const action = String(body.action ?? '');
   const email = normalizeEmail(String(body.email ?? ''));
   const emailValid = /\S+@\S+\.\S+/.test(email);
 
+  const respond = (r: ActionResult) => {
+    if (r.ok) { res.status(200).json(r); return; }
+    res.status(r.status).json({ ok: false, error: r.error });
+  };
+  const loadPeople = async () => buildPeople(await loadCrmSnapshot(sql));
+  const price = accountPriceCents();
+  /** as pessoas, as vendas delas e os pedidos pagos: toda aba que fala de dinheiro soma isto */
+  const loadSales = async () => {
+    const [people, confirmed, orders, erased] = await Promise.all([loadPeople(), loadConfirmedSales(sql), loadOrderTotals(sql), loadErasedSales(sql)]);
+    const gone = goneSales(people, erased), sales = lifetimeSales(people, price, confirmed, gone);
+    return { people, gone, sales, orders, kpis: computeKpis(people, price, sales, orders) };
+  };
+
+  // list: { query, filter, sort, dir, page, pageSize } → página + chips + KPIs.
+  // Os campos soltos (total, paidTotal, orphanPaid…) são do painel antigo.
   if (action === 'list') {
-    const q = String(body.query ?? '').trim().toLowerCase();
-    const like = `%${q}%`;
-    const accounts = q
-      ? await sql`SELECT email, nick, paid, is_founder, founder_no, created_at, (stripe_ref IS NOT NULL) AS has_ref FROM rtm_accounts WHERE lower(email) LIKE ${like} OR lower(coalesce(nick,'')) LIKE ${like} ORDER BY paid DESC, created_at DESC LIMIT 200`
-      : await sql`SELECT email, nick, paid, is_founder, founder_no, created_at, (stripe_ref IS NOT NULL) AS has_ref FROM rtm_accounts ORDER BY paid DESC, created_at DESC LIMIT 200`;
-    // e-mails pagos que ainda não viraram conta (pagou antes de cadastrar)
-    const orphanPaid = await sql`SELECT p.email, p.created_at FROM rtm_paid_emails p WHERE NOT EXISTS (SELECT 1 FROM rtm_accounts a WHERE a.email = p.email) ORDER BY p.created_at DESC LIMIT 200`;
-    const counts = await sql`SELECT
-        count(*)::int AS total,
-        count(*) FILTER (WHERE paid)::int AS paid,
-        -- vagas de Fundador usadas = maior número emitido (número de revogado fica aposentado, O0-42)
-        COALESCE(max(founder_no), 0)::int AS founders,
-        count(*) FILTER (WHERE stripe_ref IS NOT NULL)::int AS with_ref,
-        count(*) FILTER (WHERE created_at > now() - interval '7 days')::int AS new7,
-        count(*) FILTER (WHERE created_at > now() - interval '30 days')::int AS new30,
-        count(*) FILTER (WHERE paid AND created_at > now() - interval '30 days')::int AS paid30
-      FROM rtm_accounts`;
-    const orphanCount = await sql`SELECT count(*)::int AS n FROM rtm_paid_emails p WHERE NOT EXISTS (SELECT 1 FROM rtm_accounts a WHERE a.email = p.email)`;
-    // série dos últimos 30 dias (cadastros x vendas) pro gráfico de tendência do CRM.
-    // custo fixo: generate_series de 30 dias contra 2 CTEs já filtradas na mesma janela.
-    const trend = await sql`
-      WITH days AS (
-        SELECT generate_series(date_trunc('day', now()) - interval '29 days', date_trunc('day', now()), interval '1 day')::date AS day
-      ),
-      signups AS (
-        SELECT date_trunc('day', created_at)::date AS day, count(*)::int AS n
-        FROM rtm_accounts WHERE created_at > now() - interval '30 days' GROUP BY 1
-      ),
-      sales AS (
-        SELECT date_trunc('day', created_at)::date AS day, count(*)::int AS n
-        FROM rtm_paid_emails WHERE created_at > now() - interval '30 days' GROUP BY 1
-      )
-      SELECT d.day, COALESCE(s.n,0)::int AS signups, COALESCE(p.n,0)::int AS sales
-      FROM days d LEFT JOIN signups s ON s.day = d.day LEFT JOIN sales p ON p.day = d.day
-      ORDER BY d.day`;
+    const { people, gone, kpis } = await loadSales();
+    const q = parseListQuery(body);
+    const page = listPeople(people, q);
+    const accounts = people.filter((p) => p.kind === 'conta');
+    const orphans = people.filter((p) => p.kind === 'pago_sem_conta').sort((a, b) => String(b.paidAt).localeCompare(String(a.paidAt)));
+    const since = (iso: string | null, days: number) => iso !== null && Date.now() - new Date(iso).getTime() <= days * 86_400_000;
     res.status(200).json({
-      accounts: accounts.map((a) => ({ email: String(a.email), nick: a.nick ? String(a.nick) : null, paid: !!a.paid, isFounder: !!a.is_founder, founderNo: a.founder_no != null ? Number(a.founder_no) : null, created_at: a.created_at, hasRef: !!a.has_ref })),
-      orphanPaid: orphanPaid.map((p) => ({ email: String(p.email), created_at: p.created_at })),
-      total: counts[0]?.total ?? 0, paidTotal: counts[0]?.paid ?? 0, foundersTotal: counts[0]?.founders ?? 0, founderLimit: FOUNDER_LIMIT,
-      withRefTotal: counts[0]?.with_ref ?? 0,
-      new7: counts[0]?.new7 ?? 0, new30: counts[0]?.new30 ?? 0, paid30: counts[0]?.paid30 ?? 0,
-      orphanTotal: orphanCount[0]?.n ?? 0,
-      trend: trend.map((r) => ({ day: isoDay(r.day), signups: Number(r.signups), sales: Number(r.sales) })),
+      ok: true,
+      accounts: page.rows.map(accountRow),
+      page: { page: page.page, pageSize: page.pageSize, pages: page.pages, total: page.total },
+      query: { query: q.query, filter: q.filter, sort: q.sort, dir: q.dir },
+      facets: page.facets,
+      kpis: { ...kpis, limiteFundador: FOUNDER_LIMIT },
+      orphanPaid: orphans.slice(0, 200).map((p) => ({ email: p.email, created_at: p.paidAt })),
+      total: kpis.totalContas, paidTotal: kpis.premiumAtivos, foundersTotal: kpis.vagasFundadorUsadas, founderLimit: FOUNDER_LIMIT,
+      withRefTotal: accounts.filter((p) => p.hasPaymentSession).length,
+      new7: accounts.filter((p) => since(p.createdAt, 7)).length, new30: accounts.filter((p) => since(p.createdAt, 30)).length,
+      paid30: people.filter((p) => p.method !== null && p.method !== 'admin' && since(p.paidAt, 30)).length,
+      orphanTotal: orphans.length,
+      trend: buildTrend(people, 30, Date.now(), gone),
     });
     return;
   }
 
-  if (action === 'grant') {
-    if (!emailValid) { res.status(400).json({ error: 'e-mail inválido' }); return; }
-    await sql.transaction([
-      sql`INSERT INTO rtm_paid_emails (email) VALUES (${email}) ON CONFLICT DO NOTHING`,
-      // se houver cadastro pendente, promove em conta paga
-      sql`INSERT INTO rtm_accounts (email, nick, pass_hash, paid, stripe_ref)
-          SELECT email, nick, pass_hash, true, ${accountReference(email)} FROM rtm_pending_signups WHERE email=${email}
-          ON CONFLICT (email) DO UPDATE SET paid=true`,
-      sql`UPDATE rtm_accounts SET paid=true, payment_method=COALESCE(payment_method, 'admin') WHERE email=${email}`,
-      sql`DELETE FROM rtm_pending_signups WHERE email=${email}`,
-    ]);
-    // Edição Fundador (O0-42): acesso concedido NÃO consome vaga de Fundador
-    // (payment_method 'admin' fica fora da fila). Quem já tinha número de um
-    // pagamento anterior recupera o selo, com o MESMO número.
-    await assignFounderNumbers(sql, FOUNDER_LIMIT);
-    const hasAccount = await sql`SELECT 1 FROM rtm_accounts WHERE email=${email}`;
-    res.status(200).json({ ok: true, email, applied: hasAccount.length > 0 });
+  // repair: simula por padrão; só grava com apply:true. `ops` escolhe os reparos
+  // e `email` limita a uma pessoa. 'marcar_legacy' só entra pedido pelo nome.
+  if (action === 'repair') {
+    if (body.ops !== undefined && (!Array.isArray(body.ops) || !body.ops.length || body.ops.some((o) => !(REPAIR_OPS as readonly unknown[]).includes(o)))) {
+      res.status(400).json({ ok: false, error: `ops precisa ser uma lista com: ${REPAIR_OPS.join(', ')}` });
+      return;
+    }
+    if (body.email !== undefined && !emailValid) { res.status(400).json({ ok: false, error: 'e-mail inválido' }); return; }
+    const plan = planRepairs(await loadPeople(), (body.ops as RepairOp[] | undefined) ?? DEFAULT_REPAIRS, body.email === undefined ? undefined : email);
+    const out = (l: { op: RepairOp; emails: string[] }[]) => l.map((p) => ({ op: p.op, count: p.emails.length, emails: p.emails }));
+    if (body.apply !== true) { res.status(200).json({ ok: true, applied: false, plan: out(plan) }); return; }
+    const done = await applyRepairs(sql, plan);
+    if (done.some((d) => d.emails.length)) await assignFounderNumbers(sql, FOUNDER_LIMIT);
+    res.status(200).json({ ok: true, applied: true, plan: out(plan), done: out(done) });
     return;
   }
 
-  if (action === 'revoke') {
-    if (!emailValid) { res.status(400).json({ error: 'e-mail inválido' }); return; }
-    await sql.transaction([
-      sql`DELETE FROM rtm_paid_emails WHERE email=${email}`,
-      // perde o selo; o founder_no fica aposentado (ninguém herda o número nem
-      // anda uma posição na fila — O0-42)
-      sql`UPDATE rtm_accounts SET paid=false, is_founder=false WHERE email=${email}`,
-      sql`DELETE FROM rtm_pending_signups WHERE email=${email}`,
+  // daqui até o fim das ações por pessoa, o e-mail é obrigatório
+  if (['details', 'grant', 'revoke', 'setpassword', 'setnick', 'setmethod', 'setfounder', 'setadmin', 'stripe'].includes(action) && !emailValid) {
+    res.status(400).json({ ok: false, error: 'e-mail inválido' });
+    return;
+  }
+
+  if (action === 'details') {
+    const person = (await loadPeople()).find((p) => p.email === email);
+    if (!person) { res.status(404).json({ ok: false, error: 'E-mail não encontrado.' }); return; }
+    const [saves, sessions, orders, ref] = await sql.transaction([
+      sql`SELECT slot, updated_at::float8 AS ms, octet_length(data) AS bytes FROM rtm_saves WHERE email=${email} ORDER BY updated_at DESC`,
+      sql`SELECT session_id, created_at FROM rtm_payment_sessions WHERE email=${email} ORDER BY created_at DESC`,
+      sql`SELECT tier, coins, cents, COALESCE(method, 'pix') AS method, status, COALESCE(paid_at, created_at) AS at FROM rtm_coin_orders WHERE email=${email} ORDER BY created_at DESC LIMIT 50`,
+      sql`SELECT stripe_ref FROM rtm_accounts WHERE email=${email}`,
     ]);
-    res.status(200).json({ ok: true, email });
+    res.status(200).json({
+      ok: true,
+      account: { ...accountRow(person), stripeRef: ref[0]?.stripe_ref ? String(ref[0].stripe_ref) : null },
+      saves: saves.map((s) => ({ slot: String(s.slot), updatedAt: toIso(Number(s.ms) || null), bytes: Number(s.bytes ?? 0), deleted: Number(s.bytes ?? 0) === 0 })),
+      paymentSessions: sessions.map((s) => ({ sessionId: String(s.session_id), createdAt: toIso(s.created_at) })),
+      orders: orders.map((o) => ({ tier: String(o.tier), coins: Number(o.coins), cents: Number(o.cents), method: String(o.method), status: String(o.status), at: toIso(o.at) })),
+      repairs: planRepairs([person], REPAIR_OPS).filter((p) => p.emails.length).map((p) => p.op),
+    });
+    return;
+  }
+
+  if (action === 'grant' || action === 'setmethod') {
+    const method = body.method;
+    if ((action === 'setmethod' || method !== undefined) && !isPaymentMethod(method)) {
+      res.status(400).json({ ok: false, error: `método precisa ser um de: ${PAYMENT_METHODS.join(', ')}` });
+      return;
+    }
+    const r = action === 'grant'
+      ? await grantPremium(sql, email, admin.actor, isPaymentMethod(method) ? method : undefined)
+      : await setPaymentMethod(sql, email, method as (typeof PAYMENT_METHODS)[number]);
+    // Edição Fundador (O0-42): acesso concedido NÃO consome vaga de Fundador
+    // (payment_method 'admin' fica fora da fila). Quem já tinha número de um
+    // pagamento anterior recupera o selo, com o MESMO número.
+    if (r.ok) await assignFounderNumbers(sql, FOUNDER_LIMIT);
+    respond(r);
+    return;
+  }
+  if (action === 'revoke') { respond(await revokePremium(sql, email, admin.actor)); return; }
+
+  if (action === 'setadmin' || action === 'setfounder') {
+    if (typeof body.value !== 'boolean') { res.status(400).json({ ok: false, error: 'value precisa ser true ou false' }); return; }
+    respond(action === 'setadmin' ? await setAdmin(sql, email, body.value) : await setFounder(sql, email, body.value, admin.actor, FOUNDER_LIMIT));
+    return;
+  }
+
+  // mesmas regras do setNick do jogador (api/account.ts)
+  if (action === 'setnick') {
+    const nick = normalizeNick(body.nick);
+    const problem = nickProblem(nick);
+    if (problem) { res.status(400).json({ ok: false, error: problem, field: 'nick' }); return; }
+    if (await nickTaken(sql, nick, email)) { res.status(409).json({ ok: false, error: 'Esse nick já está em uso.', field: 'nick' }); return; }
+    const acc = await sql`UPDATE rtm_accounts SET nick=${nick} WHERE email=${email} RETURNING email`;
+    const pend = acc.length ? [] : await sql`UPDATE rtm_pending_signups SET nick=${nick} WHERE email=${email} RETURNING email`;
+    if (!acc.length && !pend.length) { res.status(404).json({ ok: false, error: 'Conta não encontrada.' }); return; }
+    res.status(200).json({ ok: true, email, nick });
     return;
   }
 
   // define/reseta a senha de um usuário (suporte: quem pagou e esqueceu a senha).
   // O admin digita a nova senha no painel; aqui ela é HASHEADA (scrypt) e gravada.
   if (action === 'setpassword') {
-    if (!emailValid) { res.status(400).json({ error: 'e-mail inválido' }); return; }
     const newPass = String(body.newPassword ?? '');
     if (newPass.length < 6) { res.status(400).json({ error: 'senha precisa de ao menos 6 caracteres' }); return; }
     const hash = hashPw(newPass);
     const upd = await sql`UPDATE rtm_accounts SET pass_hash=${hash} WHERE email=${email} RETURNING email`;
     // se ainda for só cadastro pendente (pagou mas conta não nasceu), atualiza lá também
-    await sql`UPDATE rtm_pending_signups SET pass_hash=${hash} WHERE email=${email}`;
+    const pend = await sql`UPDATE rtm_pending_signups SET pass_hash=${hash} WHERE email=${email} RETURNING email`;
+    if (!upd.length && !pend.length) { res.status(404).json({ ok: false, error: 'Este e-mail não tem conta nem cadastro pendente.' }); return; }
     res.status(200).json({ ok: true, email, applied: upd.length > 0 });
     return;
   }
 
   // consulta o pagamento real no Stripe por e-mail
   if (action === 'stripe') {
-    if (!emailValid) { res.status(400).json({ error: 'e-mail inválido' }); return; }
     try {
       const session = await findPaidCheckoutForEmail(stripeClient(), email);
       if (!session) { res.status(200).json({ found: false }); return; }
@@ -176,20 +216,23 @@ export default async function handler(
         paymentStatus: session.payment_status ?? null,
       });
     } catch (error) {
-      res.status(502).json({ error: error instanceof Error ? error.message : 'Stripe indisponível' });
+      console.error('admin_stripe_lookup_failed', error instanceof Error ? error.message : error);
+      res.status(502).json({ ok: false, error: 'Não consegui consultar o Stripe agora.' });
     }
+    return;
+  }
+
+  // orders: { query, filter, page, pageSize } → pedidos de coins e passe em qualquer situação
+  if (action === 'orders') {
+    const { rows, facets, ...page } = listOrders(await loadOrders(sql), body);
+    res.status(200).json({ ok: true, orders: rows, page, facets });
     return;
   }
 
   // finance: métricas de receita — contas vitalícias por método de pagamento +
   // compras de coins do Ultimate (total, por método, por tier, recentes, tendência).
-  if (action === 'finance') {    const lifeCounts = await sql`SELECT count(*) FILTER (WHERE paid)::int AS paid, count(*) FILTER (WHERE is_founder)::int AS founders, count(*)::int AS total FROM rtm_accounts`;
-    // método da conta vitalícia. Legado sem método: se houver sessão do Stripe, é 'stripe'; senão 'desconhecido'.
-    const lifeByMethod = await sql`
-      SELECT COALESCE(a.payment_method,
-               CASE WHEN EXISTS (SELECT 1 FROM rtm_payment_sessions s WHERE s.email = a.email) THEN 'stripe' ELSE 'desconhecido' END) AS method,
-             count(*)::int AS n
-      FROM rtm_accounts a WHERE a.paid GROUP BY 1 ORDER BY n DESC`;
+  if (action === 'finance') {
+    const { kpis } = await loadSales();
     const coinSummary = await sql`
       SELECT
         count(*) FILTER (WHERE status IN ('paid', 'claimed') AND cents > 0)::int AS paid_orders,
@@ -216,23 +259,25 @@ export default async function handler(
       FROM rtm_coin_orders WHERE status = ANY(${[...ATTENTION_STATUSES]}) ORDER BY COALESCE(paid_at, created_at) DESC LIMIT 50`;
     const coinTrend = await sql`
       WITH days AS (
-        SELECT generate_series(date_trunc('day', now()) - interval '29 days', date_trunc('day', now()), interval '1 day')::date AS day
+        SELECT generate_series((now() AT TIME ZONE 'America/Sao_Paulo')::date - 29, (now() AT TIME ZONE 'America/Sao_Paulo')::date, interval '1 day')::date AS day
       ),
       orders AS (
-        SELECT date_trunc('day', COALESCE(paid_at, created_at))::date AS day, count(*)::int AS n, COALESCE(sum(cents), 0)::bigint AS cents
-        FROM rtm_coin_orders WHERE status IN ('paid', 'claimed') AND cents > 0 AND COALESCE(paid_at, created_at) > now() - interval '30 days' GROUP BY 1
+        SELECT (COALESCE(paid_at, created_at) AT TIME ZONE 'America/Sao_Paulo')::date AS day, count(*)::int AS n, COALESCE(sum(cents), 0)::bigint AS cents
+        FROM rtm_coin_orders WHERE status IN ('paid', 'claimed') AND cents > 0 AND COALESCE(paid_at, created_at) > now() - interval '31 days' GROUP BY 1
       )
       SELECT d.day, COALESCE(o.n, 0)::int AS orders, COALESCE(o.cents, 0)::bigint AS cents
       FROM days d LEFT JOIN orders o ON o.day = d.day ORDER BY d.day`;
 
-    const paidTotal = lifeCounts[0]?.paid ?? 0;
     res.status(200).json({
+      kpis: { ...kpis, limiteFundador: FOUNDER_LIMIT },
       lifetime: {
-        paid: paidTotal,
-        founders: lifeCounts[0]?.founders ?? 0,
-        total: lifeCounts[0]?.total ?? 0,
-        revenueCents: Number(paidTotal) * accountPriceCents(), // estimativa: contagem × preço ATUAL (PIX_PRICE_CENTS)
-        byMethod: lifeByMethod.map((r) => ({ method: String(r.method), n: Number(r.n) })),
+        paid: kpis.premiumAtivos,
+        founders: kpis.fundadores,
+        total: kpis.totalContas,
+        // valor real das vendas confirmadas + preço atual pras antigas; cortesia não é receita
+        revenueCents: kpis.receita.contasCents,
+        receita: kpis.receita,
+        byMethod: kpis.porMetodo,
       },
       coins: {
         paidOrders: Number(coinSummary[0]?.paid_orders ?? 0),
@@ -251,48 +296,46 @@ export default async function handler(
   }
 
   // revenue: série diária unificada de receita (60 dias) pro CRM /admin/receita.
-  // Cada dia traz: vendas de vitalícia POR MÉTODO (pix/stripe/outro/admin),
-  // pedidos pagos de coins+passe (rtm_coin_orders) com centavos por método e por
-  // produto, e visitantes únicos (events type='visit'). A API devolve os dados
-  // CRUS por dia — somas de janelas (7d/30d) e a previsão são calculadas no
-  // cliente, mantendo esta action burra e reutilizável.
+  // Cada dia traz: vendas de vitalícia POR MÉTODO (pix/stripe/outro/admin) e o
+  // valor delas, pedidos pagos de coins+passe (rtm_coin_orders) com centavos por
+  // método e por produto, e visitantes únicos (events type='visit'). As somas de
+  // janela (7d/30d) ficam no cliente.
   //
   // Sinais usados:
   // - Vitalícia: rtm_paid_emails.created_at é a DATA da venda (o webhook insere
-  //   na hora do pagamento). O MÉTODO vem de rtm_accounts.payment_method
-  //   ('stripe' via stripe-webhook, 'pix' via woovi-webhook, 'admin' via grant).
-  //   Legado sem método: se existe sessão em rtm_payment_sessions → 'stripe';
-  //   senão 'desconhecido' (vendas antes da coluna payment_method existir).
-  //   Caveat: não há VALOR por venda de vitalícia gravado — usa o preço ATUAL
-  //   (PIX_PRICE_CENTS, padrão 2000), então o cliente multiplica contagem × preço.
-  //   Vendas feitas a outro preço entram pelo preço vigente (estimativa).
+  //   na hora do pagamento). O MÉTODO é o gravado na conta; sem ele, o provado
+  //   pelos registros de pagamento; senão 'desconhecido' (server/admin-crm.ts).
+  //   O VALOR vem de lifetimeSales, o mesmo dos KPIs: o que entrou, quando o
+  //   webhook gravou, e o preço de hoje nas de antes (vitEstCents).
   //   Contas 'admin' (concedidas) contam como conta, mas receita zero.
   // - Coins + Passe: rtm_coin_orders com status paid/claimed; dia = paid_at
   //   (fallback created_at); método 'pix'/'stripe'; tier 'pass-s<N>' = passe.
   // - Visitantes: events (type='visit', sid distinto/dia) — mesma fonte do
   //   api/metrics.ts, estendida de 14 pra 60 dias, fuso America/Sao_Paulo.
   if (action === 'revenue') {
-    const VIT_PRICE_CENTS = accountPriceCents(); // preço configurado (PIX_PRICE_CENTS; sem registro por venda)
-    // série 60d: vitalícias por método × pedidos (coins/passe) por método/produto,
-    // tudo num único round-trip com generate_series + 2 CTEs pré-agregadas.
+    // vitalícias: as mesmas pessoas, o mesmo método e o mesmo valor da lista e dos KPIs, e a venda de quem excluiu a conta
+    const { people, gone, sales, orders, kpis } = await loadSales();
+    const NO_SALES = { vitPix: 0, vitStripe: 0, vitOther: 0, vitAdmin: 0, vitCents: 0, vitStripeCents: 0, vitEstCents: 0 };
+    const vit = new Map<string, typeof NO_SALES>();
+    const on = (day: string) => {
+      const v = vit.get(day) ?? { ...NO_SALES };
+      vit.set(day, v);
+      return v;
+    };
+    for (const { day, method } of [...people.map((p) => ({ day: p.paidAt && spDay(p.paidAt), method: p.method })), ...gone]) {
+      if (day) on(day)[method === 'pix' ? 'vitPix' : method === 'stripe' ? 'vitStripe' : method === 'admin' ? 'vitAdmin' : 'vitOther'] += 1;
+    }
+    for (const s of sales) {
+      if (!s.day) continue;
+      const v = on(s.day);
+      v.vitCents += s.cents;
+      if (s.method === 'stripe') v.vitStripeCents += s.cents;
+      if (!s.confirmed) v.vitEstCents += s.cents;
+    }
+    // pedidos (coins/passe) por dia, método e produto
     const days = await sql`
       WITH days AS (
         SELECT generate_series((now() AT TIME ZONE 'America/Sao_Paulo')::date - 59, (now() AT TIME ZONE 'America/Sao_Paulo')::date, interval '1 day')::date AS day
-      ),
-      vit AS (
-        SELECT (p.created_at AT TIME ZONE 'America/Sao_Paulo')::date AS day,
-               COALESCE(a.payment_method,
-                 CASE WHEN EXISTS (SELECT 1 FROM rtm_payment_sessions s WHERE s.email = p.email) THEN 'stripe' ELSE 'desconhecido' END) AS method
-        FROM rtm_paid_emails p LEFT JOIN rtm_accounts a ON a.email = p.email
-        WHERE p.created_at > now() - interval '61 days'
-      ),
-      vitd AS (
-        SELECT day,
-          count(*) FILTER (WHERE method = 'pix')::int AS vit_pix,
-          count(*) FILTER (WHERE method = 'stripe')::int AS vit_stripe,
-          count(*) FILTER (WHERE method NOT IN ('pix','stripe','admin'))::int AS vit_other,
-          count(*) FILTER (WHERE method = 'admin')::int AS vit_admin
-        FROM vit GROUP BY 1
       ),
       ord AS (
         SELECT (COALESCE(o.paid_at, o.created_at) AT TIME ZONE 'America/Sao_Paulo')::date AS day,
@@ -310,12 +353,10 @@ export default async function handler(
         FROM ord GROUP BY 1
       )
       SELECT d.day,
-        COALESCE(v.vit_pix, 0)::int AS vit_pix, COALESCE(v.vit_stripe, 0)::int AS vit_stripe,
-        COALESCE(v.vit_other, 0)::int AS vit_other, COALESCE(v.vit_admin, 0)::int AS vit_admin,
         COALESCE(o.orders, 0)::int AS orders,
         COALESCE(o.ord_pix_cents, 0)::bigint AS ord_pix_cents, COALESCE(o.ord_stripe_cents, 0)::bigint AS ord_stripe_cents,
         COALESCE(o.coins_cents, 0)::bigint AS coins_cents, COALESCE(o.passe_cents, 0)::bigint AS passe_cents
-      FROM days d LEFT JOIN vitd v ON v.day = d.day LEFT JOIN ordd o ON o.day = d.day
+      FROM days d LEFT JOIN ordd o ON o.day = d.day
       ORDER BY d.day`;
     // visitantes únicos/dia (60d). Query separada com try/catch: a tabela events
     // pertence à telemetria (api/track.ts) e pode não existir numa instância nova
@@ -344,7 +385,7 @@ export default async function handler(
                COALESCE(NULLIF(data->>'src', ''), 'direto') AS src,
                count(DISTINCT sid)::int AS n
         FROM events
-        WHERE type IN ('paywall_view', 'checkout_open') AND created_at > now() - interval '29 days'
+        WHERE type IN ('paywall_view', 'checkout_open') AND created_at >= (((now() AT TIME ZONE 'America/Sao_Paulo')::date - 27)::timestamp AT TIME ZONE 'America/Sao_Paulo')
         GROUP BY 1, 2, 3 ORDER BY 1`;
       funnelDays = fu.map((r) => ({ day: isoDay(r.day), type: String(r.type), src: String(r.src).slice(0, 40), n: Number(r.n) }));
     } catch { funnelAvailable = false; }
@@ -354,39 +395,26 @@ export default async function handler(
                count(DISTINCT sid)::int AS n
         FROM events
         WHERE type IN ('paywall_view', 'checkout_open', 'signup_done') AND data->>'offerVariant' IN ('A', 'B')
-          AND created_at > now() - interval '29 days'
+          AND created_at >= (((now() AT TIME ZONE 'America/Sao_Paulo')::date - 27)::timestamp AT TIME ZONE 'America/Sao_Paulo')
         GROUP BY 1, 2, 3`;
       funnelAb = ab.map((r) => ({ type: String(r.type), src: String(r.src).slice(0, 40), variant: String(r.variant), n: Number(r.n) }));
     } catch { /* sem A/B: o bloco não aparece */ }
-    // agregados all-time (a série de 60d não cobre o histórico completo)
-    const vitAll = await sql`
-      SELECT COALESCE(a.payment_method,
-               CASE WHEN EXISTS (SELECT 1 FROM rtm_payment_sessions s WHERE s.email = p.email) THEN 'stripe' ELSE 'desconhecido' END) AS method,
-             count(*)::int AS n
-      FROM rtm_paid_emails p LEFT JOIN rtm_accounts a ON a.email = p.email GROUP BY 1`;
-    const ordAll = await sql`
-      SELECT COALESCE(method, 'pix') AS method,
-             CASE WHEN tier LIKE 'pass-%' THEN 'passe' ELSE 'coins' END AS product,
-             count(*)::int AS orders, COALESCE(sum(cents), 0)::bigint AS cents
-      FROM rtm_coin_orders WHERE status IN ('paid','claimed') GROUP BY 1, 2`;
     res.status(200).json({
-      vitPriceCents: VIT_PRICE_CENTS,
+      vitPriceCents: price,
       visitorsAvailable,
       days: days.map((r) => {
         const day = isoDay(r.day);
         return {
           day,
-          vitPix: Number(r.vit_pix), vitStripe: Number(r.vit_stripe), vitOther: Number(r.vit_other), vitAdmin: Number(r.vit_admin),
+          ...(vit.get(day) ?? NO_SALES),
           orders: Number(r.orders),
           ordPixCents: Number(r.ord_pix_cents), ordStripeCents: Number(r.ord_stripe_cents),
           coinsCents: Number(r.coins_cents), passeCents: Number(r.passe_cents),
           visitors: visByDay.get(day) ?? 0,
         };
       }),
-      allTime: {
-        vitByMethod: vitAll.map((r) => ({ method: String(r.method), n: Number(r.n) })),
-        orders: ordAll.map((r) => ({ method: String(r.method), product: String(r.product), orders: Number(r.orders), cents: Number(r.cents) })),
-      },
+      // o histórico inteiro (a série cobre 60 dias), com o mesmo total dos KPIs
+      allTime: { totalCents: kpis.receita.totalCents, vitByMethod: [...salesByMethod(sales), { method: 'admin', n: kpis.cortesias, cents: 0 }], orders },
       // funil visit → paywall_view → checkout_open → venda (janela de 28d)
       funnel: { available: funnelAvailable, days: funnelDays, ab: funnelAb },
     });
@@ -445,8 +473,8 @@ export default async function handler(
     const byCode = new Map<string, { code: string; at: string; reports: { email: string; nick: string; won: boolean; at: string }[] }>();
     for (const r of conflictRows) {
       const code = String(r.code);
-      const entry = byCode.get(code) ?? { code, at: String(r.last), reports: [] };
-      entry.reports.push({ email: String(r.email), nick: String(r.nick ?? 'manager'), won: !!r.won, at: String(r.reported_at) });
+      const entry = byCode.get(code) ?? { code, at: toIso(r.last) ?? '', reports: [] };
+      entry.reports.push({ email: String(r.email), nick: String(r.nick ?? 'manager'), won: !!r.won, at: toIso(r.reported_at) ?? '' });
       byCode.set(code, entry);
     }
 
@@ -463,11 +491,11 @@ export default async function handler(
       offenders: offenders.map((r) => ({
         email: String(r.email), nick: String(r.nick ?? 'manager'),
         conflicts: Number(r.conflicts), applied: Number(r.applied),
-        lastConflict: r.last_conflict ? String(r.last_conflict) : null,
+        lastConflict: toIso(r.last_conflict),
       })),
     });
     return;
   }
 
-  res.status(400).json({ error: 'ação inválida' });
+  res.status(400).json({ ok: false, error: 'ação inválida' });
 }

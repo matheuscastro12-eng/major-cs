@@ -1,0 +1,131 @@
+/* A gaveta: o assunto abre ao lado do que foi apertado, e a página continua embaixo, parada no mesmo ponto.
+   --peek-top e --peek-left: onde a página começa. A barra e o menu de cada modo ficam acesos do lado de fora. */
+.rtm {
+  --peek-top: 0px;
+  --peek-left: 0px;
+  --peek-shade: rgb(2 8 16 / 0.62);
+}
+.rtm[data-color-mode="light"] { --peek-shade: rgb(18 32 54 / 0.38); }
+.rtm .fm-shell {
+  --peek-top: calc(var(--fm-top) + env(safe-area-inset-top, 0px));
+  --peek-left: var(--fm-rail);
+}
+
+.rtm dialog.peek {
+  --from: 48px;
+  inset: 0;
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  transition: overlay var(--m-quick) allow-discrete, display var(--m-quick) allow-discrete;
+}
+.rtm dialog.peek::backdrop { display: none; }
+.peek-shade {
+  position: absolute;
+  inset: var(--peek-top) 0 0 var(--peek-left);
+  background: var(--peek-shade);
+  touch-action: none;
+}
+.peek-panel {
+  position: absolute;
+  inset-block: var(--peek-top) 0;
+  right: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  /* Metade da página, no máximo: a outra metade é o que a pessoa estava vendo. */
+  width: clamp(480px, (100vw - var(--peek-left)) / 2, 760px);
+  background: var(--bg);
+  border-inline: 1px solid var(--line);
+}
+.peek[data-side="left"] { --from: -48px; }
+.peek[data-side="left"] .peek-panel { left: var(--peek-left); right: auto; }
+
+.peek-shade, .peek-panel { opacity: 0; transition: opacity var(--m-quick) ease, translate var(--m-quick) ease-in; }
+.peek-panel { translate: var(--from) 0; }
+.peek[open] :is(.peek-shade, .peek-panel) {
+  opacity: 1;
+  translate: 0 0;
+  transition-duration: var(--m-move);
+  transition-timing-function: var(--m-out);
+}
+@starting-style {
+  .peek[open] .peek-shade { opacity: 0; }
+  .peek[open] .peek-panel { opacity: 0; translate: var(--from) 0; }
+}
+/* Pedida por tecla, ela já está lá. */
+.peek[data-still] :is(.peek-shade, .peek-panel) { transition: none; }
+
+.peek-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding-inline: 12px 4px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+.rtm .peek-head button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: var(--gray);
+  font: var(--control);
+  text-transform: none;
+}
+.rtm .peek-head button:hover { background: none; color: var(--white); }
+.rtm .peek-head button:focus-visible { outline-offset: -4px; }
+.peek-back { max-width: 50%; }
+.peek-back span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+@media (width >= 768px) { .rtm .peek-head .peek-back:not([data-deep]) { display: none; } }
+.rtm .peek-head .peek-whole, .rtm .peek-head .peek-back + .peek-close { margin-inline-start: auto; }
+.rtm .peek-head .peek-close { justify-content: center; padding: 0; }
+
+.peek-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 24px max(24px, env(safe-area-inset-bottom, 0px));
+  container: fm-work / inline-size;
+}
+.peek-body:focus { outline: none; }
+.peek-view { padding-top: 12px; }
+
+/* O comando da barra, no mesmo lugar e do mesmo tamanho que ele tem embaixo. */
+.peek-lead {
+  position: absolute;
+  top: env(safe-area-inset-top, 0px);
+  right: 0;
+  display: flex;
+  height: calc(var(--peek-top) - env(safe-area-inset-top, 0px));
+}
+
+/* No celular ela é a tela inteira: sobe de baixo, e o caminho de volta fica no alto. */
+@media (width < 768px) {
+  .rtm .fm-shell { --peek-left: 0px; }
+  .rtm dialog.peek { --from: 0; }
+  .peek[data-side] .peek-panel { inset: 0; width: auto; padding-top: env(safe-area-inset-top, 0px); border: 0; translate: 0 48px; }
+  .peek[data-side][open] .peek-panel { translate: 0 0; }
+  .peek-head { min-height: 48px; padding-inline: 0 184px; }
+  .rtm .peek-head .peek-back { display: inline-flex; max-width: 100%; color: var(--white); }
+  .rtm .peek-head :is(.peek-whole, .peek-close) { display: none; }
+  .peek-body { padding-inline: 12px; }
+}
+@starting-style {
+  @media (width < 768px) {
+    .peek[data-side][open] .peek-panel { translate: 0 48px; }
+  }
+}

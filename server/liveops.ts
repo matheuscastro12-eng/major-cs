@@ -334,16 +334,20 @@ export function liveopsSchemaQueries(sql: SqlTag): SqlQuery[] {
 
 // ------------------------------------------------------------------ CRUD
 
+// o driver devolve timestamptz como Date; String(Date) saía "Sun Dec 20 2026 …",
+// contra o contrato ISO de LiveopsRow
+const iso = (v: unknown): string => (v instanceof Date ? v.toISOString() : String(v ?? ''));
+
 function mapRow(r: Row): LiveopsRow {
   return {
     id: String(r.id ?? ''),
     kind: String(r.kind ?? '') as LiveopsKind,
     payload: (isPlainObject(r.payload) ? r.payload : {}) as unknown as LiveopsPayload,
-    startsAt: String(r.starts_at ?? ''),
-    endsAt: String(r.ends_at ?? ''),
+    startsAt: iso(r.starts_at),
+    endsAt: iso(r.ends_at),
     enabled: !!r.enabled,
     createdBy: String(r.created_by ?? ''),
-    updatedAt: String(r.updated_at ?? ''),
+    updatedAt: iso(r.updated_at),
   };
 }
 

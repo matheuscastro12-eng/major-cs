@@ -1,0 +1,276 @@
+.rtm .utcab {
+  --accent: #83bbff;
+  --selected: #1b3350;
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+}
+.rtm[data-color-mode="light"] .utcab {
+  --accent: #174ea6;
+  --selected: #e4efff;
+}
+.utcab > aside,
+.utcab > dialog > div {
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border-right: 1px solid var(--line);
+  min-height: 100dvh;
+}
+.utcab > aside {
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  overflow: auto;
+}
+.utcab > dialog {
+  position: fixed;
+  inset: 0 auto 0 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  color: inherit;
+  background: var(--panel);
+  width: min(300px, 92vw);
+  max-height: 100dvh;
+  height: 100dvh;
+}
+.utcab dialog::backdrop {
+  background: #020812aa;
+}
+.utcab > dialog > div > button {
+  position: absolute;
+  top: 6px;
+  right: 10px;
+}
+.utcab :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.utcab-home,
+.utcab > :is(aside, dialog) nav a,
+.utcab-club,
+.utcab-top,
+.utcab-stats {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.utcab-home,
+.utcab-top {
+  min-height: 64px;
+  border-bottom: 1px solid var(--line);
+  padding: 0 18px;
+  background: var(--panel);
+}
+.utcab-home {
+  font: 600 14px var(--sans);
+  color: var(--gray);
+}
+.utcab-club {
+  padding: 16px;
+  font: 600 17px var(--sans);
+  border-bottom: 1px solid var(--line);
+}
+.utcab-club b {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 52px;
+  height: 54px;
+  padding-bottom: 5px;
+  clip-path: polygon(0 0, 100% 0, 96% 75%, 50% 100%, 4% 75%);
+  background: var(--selected);
+  color: var(--accent);
+  font: 700 16px var(--display);
+}
+.utcab :is(.utcab-club, .utcab-stats) small {
+  display: block;
+  color: var(--gray);
+  font: 700 11px var(--sans);
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+.utcab-club small {
+  margin-bottom: 4px;
+}
+.utcab > :is(aside, dialog) nav {
+  display: block;
+  white-space: normal;
+  flex: 1;
+  padding-bottom: 16px;
+}
+.utcab > :is(aside, dialog) nav a {
+  min-height: 52px;
+  padding: 0 16px;
+  color: var(--white);
+  font: 500 16px var(--sans);
+}
+.utcab > :is(aside, dialog) nav span {
+  display: flex;
+  color: var(--gray);
+}
+.utcab > :is(aside, dialog) nav a:hover,
+.utcab-home:hover {
+  background: var(--raised);
+}
+.utcab > :is(aside, dialog) nav a[aria-current] {
+  box-shadow: inset 3px 0 var(--accent);
+  background: var(--selected);
+  font-weight: 600;
+}
+.utcab > :is(aside, dialog) nav a[aria-current] span {
+  color: var(--accent);
+}
+.utcab > :is(aside, dialog) nav b {
+  margin-left: auto;
+  background: var(--selected);
+  color: var(--accent);
+  padding: 3px 7px;
+  border-radius: 4px;
+  font-size: 12px;
+}
+.utcab-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  border-top: 1px solid var(--line);
+  padding: 12px;
+}
+/* Arena numa linha, perfil embaixo. No meio, tema e som só com o ícone (o nome fica no title e no aria-label): com o
+   texto, a linha estourava em quase todo idioma e o botão do idioma cobria os outros dois. */
+.utcab-tools :is(.venuePicker, .tool, .pill),
+.utcab-tools .langPicker .langTrigger {
+  min-height: 40px;
+  padding: 0 8px;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--raised);
+  font: 600 12px var(--sans);
+  white-space: nowrap;
+}
+.utcab-tools .venuePicker {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.utcab-tools .venuePicker span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.utcab-tools .tool {
+  flex: 0 0 48px;
+  justify-content: center;
+  padding: 0;
+}
+.utcab-tools :is(.tool, .langTrigger) span {
+  display: none;
+}
+.utcab-tools .langPicker {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.utcab-tools .langPicker .langTrigger {
+  width: 100%;
+  justify-content: center;
+}
+.utcab-tools .pill {
+  flex: 1 1 100%;
+}
+/* Quem rola é a lista de telas: arena, tema, som, idioma e perfil ficam sempre à mão no pé da barra. */
+@media (min-height: 620px) {
+  .utcab > aside,
+  .utcab > dialog > div {
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .utcab > :is(aside, dialog) nav {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+.utcab-tools .pill :is(span, small) {
+  display: inline;
+}
+.utcab-top {
+  padding: 8px 24px;
+}
+.utcab-top h1 {
+  margin: 0;
+  font: 700 28px/1.1 var(--display);
+}
+.utcab-stats {
+  margin-left: auto;
+  gap: 0;
+  font: 600 21px var(--display);
+  font-variant-numeric: tabular-nums;
+}
+.utcab-stats > div {
+  padding: 0 22px;
+  border-left: 1px solid var(--line);
+}
+.utcab-stats > div:first-child {
+  color: var(--accent);
+}
+.utcab-stats > div:last-child {
+  padding-right: 0;
+}
+.utcab .tabs {
+  margin: 0;
+  padding-inline: 8px;
+}
+.utcab .tabs a.on {
+  border-color: var(--accent);
+  background: none;
+  color: var(--accent);
+}
+.utcab .tabs .badge {
+  background: var(--selected);
+  color: var(--accent);
+}
+.utcab .utShell {
+  padding: 16px 24px 72px;
+  max-width: 1408px;
+}
+.utcab-top button {
+  display: none;
+}
+@media (max-width: 1050px) {
+  .rtm .utcab {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .utcab > aside {
+    display: none;
+  }
+  .utcab-top button {
+    display: flex;
+  }
+  .utcab-top,
+  .utcab .utShell {
+    padding-inline: 14px;
+  }
+}
+@media (max-width: 680px) {
+  .utcab-top {
+    flex-wrap: wrap;
+  }
+  .utcab-top h1 {
+    font-size: 24px;
+  }
+  .utcab-stats {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .utcab-stats > div {
+    padding: 0 8px;
+  }
+  .utcab-stats > div:first-child {
+    padding-left: 0;
+    border: none;
+  }
+  .utcab-stats small {
+    letter-spacing: 0;
+  }
+}

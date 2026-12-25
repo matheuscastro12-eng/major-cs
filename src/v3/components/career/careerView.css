@@ -1,0 +1,15 @@
+/* O que muda no conteúdo de uma página quando ela abre por cima de outra (motion/Peek.tsx). */
+
+/* Carta: a resposta vem logo depois do texto, sem barra própria. */
+.peek-body:has(> .peek-view > .fm-reader), .peek-view:has(> .fm-reader) { padding: 0; }
+.peek .fm-reader { border: 0; }
+.peek .fm-reader-scroll { overflow: visible; }
+.peek .fm-reader-actions { padding-block: 0 max(20px, env(safe-area-inset-bottom, 0px)); border: 0; background: none; }
+.peek .fm-choices { display: grid; }
+.fm-shell .peek .fm-choice { justify-content: space-between; }
+
+/* O celular em cima e a rede embaixo: lado a lado, a rede ficaria com uma letra por linha. */
+.peek .backstage { grid-template-columns: minmax(0, 1fr); }
+
+/* O caminho de volta já está no alto da gaveta. */
+.peek .mkt-dossier > .fm-goto { display: none; }

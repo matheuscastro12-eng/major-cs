@@ -1,0 +1,270 @@
+import { useI18n, td, tk, formatNumber } from "../../i18n";
+import { keys } from "./fmText";
+import { moneyK } from "./fmWeek";
+import { useState } from "react";
+import * as F from "../../engine/career/fmCareer";
+import { ageText } from "../../data/realTeams";
+import type { RealPlayer } from "../../data/realTeams";
+import Portrait from "../PlayerJerseyPortrait";
+import { ROLE } from "./roles";
+import { Ledger, People } from "./story/People";
+import "./depth.css";
+export type Props = {
+  s: F.FmCareerState;
+  set: (next: F.FmCareerState) => void;
+};
+export function Meter({
+  label,
+  value,
+  danger = false,
+}: {
+  label: string;
+  value: number;
+  danger?: boolean;
+}) {
+  return (
+    <span className={"dm " + (danger ? "bad" : "")}>
+      <span>{td(label)}</span>
+      <progress aria-label={td(label)} max={100} value={value} />
+      <b>{Math.round(value)}%</b>
+    </span>
+  );
+}
+const names = [
+  tk("roster.mira"),
+  tk("roster.reflexo"),
+  tk("depth.posicao"),
+  tk("depth.utilitario"),
+  tk("roster.clutch"),
+  tk("roster.comunicacao"),
+  tk("roster.lideranca"),
+  tk("roster.consistencia"),
+  tk("roster.mental"),
+];
+export function Report({ s, set, p }: { p: RealPlayer } & Props) {
+  const { t } = useI18n();
+  const v = F.getScoutedPlayerView(s, p),
+    scouts = F.getDepth(s).scouts,
+    mission = scouts.find((m) => m.playerId === p.id),
+    // Na ordem em que o olheiro descobre.
+    traits = [
+      ["workEthic", t("depth.disciplina")],
+      ["tiltResilience", t("depth.tilt")],
+      ["lanClutch", "LAN"],
+      ["hiddenPotential", t("depth.teto")],
+    ] as const,
+    next = traits.find(([k]) => v.traits[k] === null);
+  return (
+    <div className="depth">
+      <Meter label={t("depth.conhecimento")} value={v.knowledge} />
+      <div className="dline">
+        {traits.map(([k, label]) => (
+          <small key={k}>
+            {label} <b>{v.traits[k] ?? "?"}</b>
+          </small>
+        ))}
+      </div>
+      {next && (
+        <p className="fm-note">
+          {t("depth.tudoEm", { gain: F.weeklyScoutGain(s, "JOGADOR"), weeks: F.weeksToKnow(s, p) })}{" "}
+          {t("depth.proximoTraco", { trait: next[1], at: F.TRAIT_AT[next[0]] })}
+        </p>
+      )}
+      <details>
+        <summary>{t("depth.atributosOvrPot", { formatScoutedRange: F.formatScoutedRange(v.overall), formatScoutedRange2: F.formatScoutedRange(v.potential) })}</summary>
+        <div className="dline">
+          {v.attributes.map((a, i) => (
+            <small key={i}>
+              {td(names[i])} <b>{F.formatScoutedRange(a)}</b>
+            </small>
+          ))}
+        </div>
+      </details>
+      {mission ? (
+        <button onClick={() => set(F.cancelScout(s, mission.id))}>{t("depth.cancelarObservacao")}</button>
+      ) : (
+        v.knowledge < 100 && (
+          <button
+            disabled={
+              scouts.length >= F.scoutCapacity(s) ||
+              F.getUserClub(s).balanceK < F.PLAYER_SCOUT_COST_K
+            }
+            onClick={() => set(F.assignScoutToPlayer(s, p.id))}
+          >{t("depth.observarJogadorK", { playerScoutCostK: moneyK(F.PLAYER_SCOUT_COST_K) })}</button>
+        )
+      )}
+    </div>
+  );
+}
+export function ScoutingPanel({ s, set }: Props) {
+  const { t } = useI18n();
+  const [q, search] = useState(""),
+    [limit, more] = useState(18),
+    [c, pick] = useState<keyof typeof F.SCOUT_CIRCUITS>("FPL"),
+    spec = F.SCOUT_CIRCUITS[c],
+    depth = F.getDepth(s),
+    { scouts } = depth,
+    observed = { ...s, depth },
+    all = [
+      ...s.freeAgents,
+      ...s.clubs.filter((x) => x.id !== s.userClubId).flatMap((x) => x.players),
+    ],
+    list = all
+      .filter((p) => p.nick.toLowerCase().includes(q.toLowerCase()))
+      .sort(
+        (a, b) =>
+          F.getPlayerKnowledge(observed, b) - F.getPlayerKnowledge(observed, a),
+      ),
+    missionText = (m: (typeof scouts)[number]) => {
+      const p = all.find((x) => x.id === m.playerId);
+      if (m.circuit) return `${td(F.SCOUT_CIRCUITS[m.circuit].label)} · ${t("depth.nSem", { weeks: m.weeksLeft ?? 0 })}`;
+      return p && `${p.nick} · ${F.getPlayerKnowledge(observed, p)}% · ${t("depth.tudoEm", { gain: F.weeklyScoutGain(s, "JOGADOR"), weeks: F.weeksToKnow(s, p) })}`;
+    };
+  return (
+    <div className="depth">
+      <h1>{t("career.olheiros")}</h1>
+      <section>
+        <h2>{t("depth.missoes", { count: scouts.length, scoutCapacity: F.scoutCapacity(s) })}</h2>
+        <div className="dline">
+          <select
+            aria-label={t("depth.circuito")}
+            value={c}
+            onChange={(e) => pick(e.target.value as typeof c)}
+          >
+            {keys(F.SCOUT_CIRCUITS).map((k) => (
+              <option key={k} value={k}>
+                {td(F.SCOUT_CIRCUITS[k].label)}
+              </option>
+            ))}
+          </select>
+          <button
+            disabled={
+              scouts.length >= F.scoutCapacity(s) ||
+              scouts.some((m) => m.circuit === c) ||
+              F.getUserClub(s).balanceK < spec.costK
+            }
+            onClick={() => set(F.startCircuitScouting(s, c))}
+          >{t("depth.enviarSemK", { weeks: spec.weeks, costK: moneyK(spec.costK) })}</button>
+        </div>
+        <p className="fm-note">{t("depth.circuitoTraz", { names: F.circuitSeen(s), gain: F.weeklyScoutGain(s, "CIRCUITO") })}</p>
+        {scouts.map((m) => (
+          <div className="drow" key={m.id}>
+            {missionText(m)}
+            <button onClick={() => set(F.cancelScout(s, m.id))}>{t("depth.cancelar")}</button>
+          </div>
+        ))}
+      </section>
+      <div className="drow">
+        <h2>{t("depth.relatorios", { count: list.length })}</h2>
+        <input
+          placeholder={t("depth.buscarJogador")}
+          value={q}
+          onChange={(e) => search(e.target.value)}
+        />
+      </div>
+      <div className="dgrid">
+        {list.slice(0, limit).map((p) => (
+          <section key={p.id}>
+            <div className="dline scouted">
+              <Portrait nick={p.nick} displayClubId={p.clubId} size="sm" />
+              <span>
+                <b>{p.nick}</b>
+                {t("depth.anos", { role: td(ROLE[p.role]), age: ageText(p), tag: s.clubs.find((x) => x.id === p.clubId)?.tag ?? t("depth.livre") })}
+              </span>
+            </div>
+            <Report s={s} set={set} p={p} />
+          </section>
+        ))}
+      </div>
+      {list.length > limit && (
+        <button onClick={() => more(limit + 18)}>{t("depth.maisRelatorios")}</button>
+      )}
+    </div>
+  );
+}
+export function LockerRoomPanel({ s, set, focusId = "" }: Props & { focusId?: string }) {
+  const { t } = useI18n();
+  const r = F.getLockerRoomSnapshot(s),
+    team = F.getUserClub(s).players,
+    player = (id: string) => team.find((p) => p.id === id),
+    nick = (id: string) => player(id)?.nick,
+    [id, choose] = useState(team.some((p) => p.id === focusId) ? focusId : team[0]?.id),
+    [kind, pick] = useState<(typeof F.OPEN_PROMISES)[number]>("TITULAR_FIXO"),
+    active = r.promises.filter((p) => p.status === "ATIVA"),
+    closed = r.promises.filter((p) => p.status === "CUMPRIDA" || p.status === "QUEBRADA").slice(0, 6),
+    broken = F.brokenPromises(s, id);
+  return (
+    <div className="depth">
+      <h1>{t("depth.vestiario", { mood: td(r.mood) })}</h1>
+      <div className="st-room">
+        <People s={s} focusId={focusId} />
+        <Ledger s={s} />
+      </div>
+      <div className="dgrid">
+        <section>
+          <h2>{t("depth.gruposSociais")}</h2>
+          {!r.groups.length && t("depth.semGruposFormados")}
+          {r.groups.map((g) => (
+            <p key={g.id}>
+              <b>{td(g.label)}</b> · {g.memberIds.map(nick).join(", ")} ·{" "}
+              {g.affinity}%
+            </p>
+          ))}
+          <h2>{t("depth.duplasBonusEmPP")}</h2>
+          {r.pairs.map((p) => (
+            <div className="drow" key={p.aId + p.bId}>
+              <b>
+                {nick(p.aId)} × {nick(p.bId)}
+              </b>
+              <span>
+                {td(p.label)} · {p.affinity}%
+              </span>
+              <small>{t("depth.tradeFlash", { tradeKillBonus: formatNumber(p.tradeKillBonus), flashAssistBonus: formatNumber(p.flashAssistBonus) })}</small>
+            </div>
+          ))}
+        </section>
+        <section>
+          <h2>{t("depth.promessasEmCurso", { count: active.length })}</h2>
+          <div className="dline">
+            <select
+              aria-label={t("roster.jogador")}
+              value={id}
+              onChange={(e) => choose(e.target.value)}
+            >
+              {team.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.nick}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label={t("depth.compromisso")}
+              value={kind}
+              onChange={(e) => pick(e.target.value as typeof kind)}
+            >
+              {F.OPEN_PROMISES.map((k) => (
+                <option key={k} value={k}>
+                  {td(F.PROMISE_CATALOG[k].label)}
+                </option>
+              ))}
+            </select>
+            <button
+              disabled={F.makePlayerPromise(s, id, kind) === s}
+              onClick={() => set(F.makePlayerPromise(s, id, kind))}
+            >{t("depth.prometerSem", { weeks: F.PROMISE_CATALOG[kind].weeks })}</button>
+          </div>
+          {broken > 0 && <p className="bad">{t("depth.lowTrust", { nick: nick(id) ?? "", count: broken })}</p>}
+          {closed.length > 0 && (
+            <ul className="promise-log" aria-label={t("depth.promiseLog")}>
+              {closed.map((p) => (
+                <li key={p.id} data-kept={p.status === "CUMPRIDA" || undefined}>
+                  <b>{p.playerNick}</b> <span>{td(F.PROMISE_CATALOG[p.kind].label)}</span> <em>{t(p.status === "CUMPRIDA" ? "depth.promiseKept" : "depth.promiseBroken")}</em>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}

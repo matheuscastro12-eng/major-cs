@@ -1,0 +1,120 @@
+/* Jogar: cinco faixas em pé, do rosto do rival ao botão. As linhas casam de uma faixa para a outra, sem caixa: só fio. */
+.utcab .utShell:has(> .utm-page) { max-width: none; padding-top: 0; }
+.utcab .utShell:has(> .utm-page) > .action, .utcab .utShell .utm-page > .action { margin-block: 14px; }
+.utm-page { container: modes / inline-size; }
+.utcab .utShell .utm :is(h2, p, ul, li) { margin: 0; padding: 0; border: 0; background: none; list-style: none; }
+.utcab .utShell .utm small:not(.foil *) { color: var(--gray); font: 500 14px/18px var(--font-ui); letter-spacing: 0; text-transform: none; }
+.utcab .utShell .utm p { color: var(--white); font: 500 15px/20px var(--font-ui); }
+/* Coluna estreita: a linha quebra entre palavras, nunca dentro de um número. */
+.utm :is(p, small) { text-wrap: balance; }
+.utm:lang(ja) { word-break: auto-phrase; }
+.utm-page b { flex: none; white-space: nowrap; }
+
+.utcab .utShell .utm {
+  --cut: 22px;
+  --photo: 240px;
+  display: grid;
+  grid-template: 56px calc(var(--photo) - 56px) repeat(5, auto) / var(--cols);
+  margin: 0 -24px;
+  padding: 0;
+  overflow: clip;
+  list-style: none;
+}
+.utcab .utShell .utm > li {
+  position: relative;
+  display: grid;
+  grid-row: span 7;
+  grid-template: subgrid / minmax(0, 1fr);
+  align-content: start;
+  padding: 0 18px 0 24px;
+}
+/* O fio entre uma faixa e outra começa embaixo da foto. */
+.utcab .utShell .utm > li + li { background: linear-gradient(var(--line) 0 0) 0 100% / 1px calc(100% - var(--photo) - 16px) no-repeat; }
+
+/* O rosto de quem decide do lado de lá, no corte do telão e na cor do clube. */
+.utm-face {
+  position: relative;
+  grid-area: 1 / 1 / 3 / 2;
+  overflow: hidden;
+  margin-inline: -30px -24px;
+  clip-path: polygon(var(--cut) 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%);
+  background: linear-gradient(#0b121a, color-mix(in srgb, var(--club, #35506e) 55%, #0b121a));
+}
+.utm > li:first-child .utm-face { margin-left: -24px; clip-path: polygon(0 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%); }
+.utm > li:last-child .utm-face { margin-right: -18px; clip-path: polygon(var(--cut) 0, 100% 0, 100% 100%, 0 100%); }
+.utm-face::after { content: ""; position: absolute; inset: 0; background: linear-gradient(#060a0ff2, #060a0f99 22%, transparent 40% 56%, #060a0ff0 92%); }
+.utcab .utm-face :is(.portrait, .drawn) { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; border-radius: 0; background: none; }
+.utcab .utm-face .portrait[data-framed] { --at-y: 47cqh; --size: 27cqh; }
+/* Fechado, sem rival: a taça, inteira, embaixo do nome. */
+.utm-face > img { position: absolute; inset: 52px 0 0; width: 100%; height: calc(100% - 52px); object-fit: contain; }
+.utcab .utShell .utm h2 { z-index: 1; grid-area: 1 / 1; display: block; min-height: 0; padding: 14px 0 0; font: 800 26px/28px var(--display); text-transform: none; }
+.utcab .utShell .utm h2 a { color: #fff; font: inherit; text-decoration: none; }
+.utcab .utShell .utm li:is(:has(.utm-face:hover), :has(h2 a:hover)) h2 a { text-decoration: underline; text-underline-offset: 5px; }
+.utcab .utShell .utm .utm-vs { z-index: 1; grid-area: 2 / 1; align-self: end; padding: 0 16px 12px 0; color: #fff; font: 700 18px/22px var(--display); }
+.utcab .utShell .utm .utm-vs small { display: block; color: #c9d6e2; font-weight: 600; }
+
+/* Os números. */
+.utcab .utShell .utm .utm-where { padding-top: 12px; }
+.utm-chance { display: grid; align-content: start; gap: 2px; }
+.utcab .utShell .utm .utm-chance { padding-top: 12px; }
+.utm-chance b { font: 800 52px/48px var(--display); font-variant-numeric: tabular-nums; }
+.utm-win { display: flex; flex-wrap: wrap; align-content: start; align-items: center; gap: 2px 12px; }
+.utcab .utShell .utm .utm-win { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.utm-page b:has(> .ut-coin) { display: inline-flex; align-items: center; gap: 7px; font: inherit; font-variant-numeric: tabular-nums; }
+.utcab .utShell .utm-page b > .ut-coin { font-size: 24px; }
+.utm-win > b:has(> .ut-coin) { font: 800 28px/32px var(--display); }
+.utm-win span { font: 700 18px/22px var(--display); }
+.utm-goal { display: grid; align-content: start; gap: 8px; margin-top: 12px; padding-top: 14px; border-top: 1px solid var(--line); }
+.utcab .utShell .utm-goal p { font: 700 17px/22px var(--display); }
+.utm-bar { height: 8px; border-radius: 4px; background: linear-gradient(var(--accent) 0 0) 0 / max(3px, calc(100% * var(--p))) 100% no-repeat, var(--line); }
+/* O prêmio em lista: aqui ele acompanha a conta, não é o assunto. */
+.utcab .utShell .utm-goal .uth-loot { display: grid; justify-content: start; gap: 4px; }
+.utcab .utShell .utm-goal .uth-loot li { display: flex; align-items: center; gap: 6px; max-width: none; min-height: 26px; text-align: start; }
+.utm-goal .uth-loot .uth-sachet { --tooth: 2px; flex: none; width: 20px; margin: 0 2px; }
+.utcab .utShell .utm-goal .uth-loot i { flex: none; margin: 0; font-size: 24px; }
+.utcab .utShell .utm-goal .uth-loot i:not(.ut-coin) { margin-inline: 2px; font-size: 19px; }
+.utm-goal .uth-loot .ut-ticket { margin: 0; font-size: 12px; }
+.utm-goal .uth-loot b { font: 700 19px/24px var(--display); }
+
+/* Um botão por faixa, todos da mesma altura. Só o do modo da vez tem a cor da ação.
+   Em janela baixa eles param no pé da tela, por cima do prêmio, e descem para o lugar com a rolagem. */
+.utcab .utShell .utm-act { position: sticky; z-index: 2; bottom: 0; display: grid; margin: 14px -16px 0 -22px; padding: 0 16px 20px 22px; background: var(--bg); }
+.utm-act::before { content: ""; position: absolute; inset: auto 0 100%; height: 14px; background: linear-gradient(transparent, var(--bg)); }
+.utcab .utShell .utm-act .action { width: 100%; min-height: 52px; justify-content: center; gap: 5px; padding: 6px; font-size: 18px; text-align: center; white-space: normal; }
+.utcab .utShell .utm-act b { gap: 5px; }
+.utcab .utShell .utm-act b > .ut-coin { font-size: 20px; }
+.utcab .utShell .utm li:not([data-now]) .action { border: 1px solid var(--line); background: var(--raised); color: var(--white); }
+.utcab .utShell .utm li:not([data-now]) .action:hover:not(:disabled) { border-color: var(--accent); }
+.utm li[data-now] .utm-chance b { font-size: 76px; line-height: 66px; }
+
+.utcab .utShell .utm-page > footer { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 0 40px; margin: 0 -24px; padding: 4px 24px 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; }
+.utcab .utShell .utm-page > footer a { display: grid; gap: 8px; margin-block: 12px; color: var(--gray); font: 500 12px/16px var(--font-ui); text-decoration: none; }
+.utcab .utShell .utm-page > footer a:hover { color: var(--accent); }
+.utm-page > footer a span { display: flex; gap: 4px; }
+
+/* Sem largura para cinco colunas, cada modo deita: o rosto e a conta em cima; o que falta e o botão embaixo, de ponta a ponta. */
+@container modes (max-width: 1040px) {
+  .utcab .utShell .utm { grid-template: none / repeat(auto-fit, minmax(min(100%, 380px), 1fr)); margin-inline: -14px; }
+  .utcab .utShell .utm > li, .utcab .utShell .utm > li + li { grid-row: auto; grid-template: repeat(3, auto) 1fr repeat(3, auto) / 112px minmax(0, 1fr); gap: 0 14px; padding: 0 14px 18px; border-bottom: 1px solid var(--line); background: none; }
+  .utcab .utShell .utm > li[data-now] { order: -1; }
+  .utcab .utShell .utm > li > :is(h2, p) { grid-area: auto / 2; }
+  .utcab .utShell .utm > li > div { grid-area: auto / 1 / auto / -1; }
+  .utcab .utShell .utm > li .utm-face { --cut: 18px; grid-area: 1 / 1 / 6 / 2; margin: 0 0 0 -14px; clip-path: polygon(0 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%); }
+  .utcab .utm-face .portrait[data-framed] { --at-y: 40cqh; --size: 25cqh; }
+  .utm-face > img { inset: 12px 0; height: calc(100% - 24px); }
+  .utm-face::after { background: none; }
+  .utcab .utShell .utm h2 { padding: 12px 0 0; }
+  .utcab .utShell .utm h2 a { color: var(--white); }
+  .utcab .utShell .utm .utm-vs { grid-area: auto / 2; padding: 0; color: var(--white); }
+  .utcab .utShell .utm .utm-vs small { display: inline; margin-left: 6px; color: var(--gray); }
+  .utcab .utShell .utm .utm-where { padding-top: 2px; color: var(--gray); font-size: 14px; }
+  .utcab .utShell .utm .utm-chance { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; padding-top: 8px; }
+  .utm li[data-now] .utm-chance b, .utm-chance b { font-size: 44px; line-height: 44px; }
+  .utcab .utShell .utm .utm-win { gap: 2px 10px; margin-top: 6px; padding: 0 0 10px; border: 0; }
+  .utm-win > b:has(> .ut-coin) { font-size: 24px; }
+  .utm-goal { margin: 0; padding-top: 12px; }
+  .utcab .utShell .utm-goal .uth-loot { display: flex; flex-wrap: wrap; justify-content: start; gap: 4px 18px; }
+  .utcab .utShell .utm-act { position: static; margin: 12px 0 0; padding: 0; background: none; }
+  .utm-act::before { content: none; }
+  .utcab .utShell .utm-page > footer { margin-inline: -14px; padding-inline: 14px; }
+}

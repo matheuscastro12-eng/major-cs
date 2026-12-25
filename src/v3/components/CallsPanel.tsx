@@ -1,0 +1,103 @@
+import { formatNumber, useI18n } from "../i18n";
+import { useEffect, useState } from "react";
+import type { CallRecord, LiveMatchState } from "../types";
+import { INTERMISSION_SECONDS } from "../engine/liveMatch";
+import { callLines, callName } from "../engine/callStory";
+import type { CallsView } from "./callsView";
+import * as audio from "../audio/soundEngine";
+
+/** Quanto um aviso fica na tela, em ms: o último, e o que já tem outro esperando a vez. */
+const SHOUT_MS = 2800;
+const SHOUT_LEAST_MS = 1300;
+
+/** A letra do bomb anda com a palavra anterior, para não sobrar sozinha na linha de baixo. */
+const glue = (text: string) => text.replace(/ ([AB])\b/g, "\u00a0$1");
+
+/** Chamadas do round, sempre à mão: o que dá para pedir, o que pesa em cada uma agora e no que a última deu. */
+export function CallsPanel({ view, side, pledge, onCall }: {
+  view: CallsView;
+  side: "TR" | "CT";
+  /** Combinado de chamar pouco: quantas já saíram do banco neste mapa. */
+  pledge?: { nick: string; limit: number; used: number };
+  onCall: (key: string) => void;
+}) {
+  const { t } = useI18n();
+  const { shut, wait, options, lines } = view;
+  return (
+    <section className={"gotv-orders " + side} aria-label={t("live.calls")} data-waiting={wait > 0 || undefined}>
+      <div className="gotv-orders-grid" title={shut ? t("live.callClosed") : undefined}>
+        {options.map((o) => (
+          <button key={o.key} aria-keyshortcuts={o.key} aria-pressed={o.on} data-tone={o.fact?.tone} disabled={!o.ready} onClick={() => onCall(o.key)}>
+            <kbd aria-hidden="true">{o.key}</kbd>
+            <span>
+              {glue(t(o.name.key, o.name.params))}
+              {o.fact && <small>{t(o.fact.key, o.fact.params)}</small>}
+            </span>
+            {o.guns !== null && <b>${formatNumber(o.guns)}</b>}
+          </button>
+        ))}
+      </div>
+      {(lines.length > 0 || wait > 0) && (
+        <ol className="gotv-track">
+          {lines.slice(wait > 0 ? -3 : -1).map((line) => (
+            <li key={line.id} data-tone={line.tone}>{t(line.key, line.params)}</li>
+          ))}
+          {wait > 0 && <li className="gotv-track-wait">{t("live.callAgain", { sec: wait })}</li>}
+        </ol>
+      )}
+      {pledge && (
+        <p className="gotv-pledge" data-tone={pledge.used > pledge.limit ? "bad" : pledge.used === pledge.limit ? "edge" : undefined}>
+          {t(pledge.used > pledge.limit ? "live.pledgeBroken" : pledge.used === pledge.limit ? "live.pledgeLast" : "live.pledge", pledge)}
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** A chamada e cada virada dela, grandes, no meio da tela: quem chamou vê sair e vê no que deu. */
+export function CallShout({ m, call }: { m: LiveMatchState; call: CallRecord | undefined }) {
+  const { t } = useI18n();
+  const steps = call ? [...(call.rehearsed ? [{ id: `${call.id}:own`, tone: undefined, key: "live.callRehearsed" as const, params: undefined }] : []), { id: call.id, tone: undefined, ...callName(call) }, ...callLines(m, call).filter((l) => l.tone !== "wait")] : [],
+    // Os que já passaram. Cada um tem a sua vez, mesmo que o seguinte chegue junto; no PvP a verdade chega no fim do round.
+    [seen, pass] = useState<string[]>([]),
+    waiting = steps.filter((s) => !seen.includes(s.id)),
+    [step] = waiting,
+    last = waiting.length === 1;
+  useEffect(() => {
+    if (!step) return;
+    // O rádio já tocou no clique, e o fim do round tem o som dele.
+    if (step.tone && !step.id.endsWith(":end")) audio.playCallTurn(step.tone);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- o passo só muda junto com o id
+  }, [step?.id]);
+  useEffect(() => {
+    if (!step || !call) return;
+    const next = () => pass((ids) => [...ids.slice(-20), step.id]);
+    const timer = window.setTimeout(next, last ? SHOUT_MS : SHOUT_LEAST_MS);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- idem
+  }, [step?.id, last]);
+  if (!call || !step) return null;
+  const name = callName(call);
+  return (
+    <p key={step.id} className={"gotv-shout " + call.side} data-tone={step.tone} role="status">
+      {step.tone && <small>{t(name.key, name.params)}</small>}
+      <strong>{t(step.key, step.params)}</strong>
+    </p>
+  );
+}
+
+/** Um botão, sempre no mesmo lugar, para ir ao próximo round. No intervalo ele mostra quanto falta para ir sozinho. */
+export function NextRound({ m, busy, onNext }: { m: LiveMatchState; busy: boolean; onNext: () => void }) {
+  const { t } = useI18n();
+  const ended = m.roundPhase === "ended";
+  return (
+    <button className="gotv-next" data-ended={ended || undefined} aria-keyshortcuts="N" disabled={busy} onClick={onNext}>
+      <kbd aria-hidden="true">N</kbd>
+      <span>{t("live.nextRound")}</span>
+      <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+        <path fill="currentColor" d="M3 2.500 10.500 8 3 13.500zM11 2.500h2.200v11H11z" />
+      </svg>
+      {ended && <i aria-hidden="true" style={{ transform: `scaleX(${1 - Math.max(0, m.intermissionSec) / INTERMISSION_SECONDS})` }} />}
+    </button>
+  );
+}
