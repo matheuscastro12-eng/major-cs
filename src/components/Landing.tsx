@@ -147,8 +147,20 @@ function CommunityGoalBar({ onPlay }: { onPlay: () => void }) {
 // "Criar conta · {preço}" do hero: link, não disputa com o jogar (src landing-hero).
 // Preço + "pagamento único" no próprio texto, a reassurance que já ajudou nas
 // outras superfícies.
-function HeroOffer({ onAccount }: { onAccount: () => void }) {
+// [loop de conversão, 25/12] funil (histórico completo): landing-hero teve
+// checkout_open até out/26 e zerou nos últimos 28 dias — igual às outras
+// superfícies passivas. O teste A/B de oferta (nov/26, state/offerAb.ts) já
+// mostra a variante B (Pix direto no card, sem textlink) com quase o dobro da
+// taxa de signup_done da A nas 4 superfícies testadas — mas o hero, de longe a
+// superfície mais vista de toda a landing (maior paywall_view do funil todo),
+// nunca entrou nesse teste: seguia só com o textlink fraco da A. Agora reage
+// à mesma variante do sid, sem CTA novo nem evento novo (mede-se pelo src
+// landing-hero que já existe em checkout_open/signup_done).
+function HeroOffer({ onAccount, onPix }: { onAccount: () => void; onPix: () => void }) {
   usePrice(); // re-renderiza quando o preço do servidor chega
+  if (offerVariant() === 'B') {
+    return <OfferPixCta compact benefit={ct('Road to Pro completo, save na nuvem e 5 carreiras. Pagou, liberou na hora.')} onPix={onPix} />;
+  }
   return (
     <div className="lp-offer">
       <button type="button" className="lp-textlink" onClick={onAccount}>{ct('Criar conta')} · {priceLabel()}</button>
@@ -229,8 +241,8 @@ function MajorDesk({ now, stage }: { now: number; stage: LiveStage }) {
   );
 }
 
-function HeroMajor({ now, stage, cta, onMajor, onPlay, onAccount }: {
-  now: number; stage: LiveStage; cta: LandingMajorCta; onMajor: () => void; onPlay: () => void; onAccount: () => void;
+function HeroMajor({ now, stage, cta, onMajor, onPlay, onAccount, onPix }: {
+  now: number; stage: LiveStage; cta: LandingMajorCta; onMajor: () => void; onPlay: () => void; onAccount: () => void; onPix: () => void;
 }) {
   return (
     <section id="topo" className="lp-hero lp-hero--major" aria-labelledby="lp-hero-title">
@@ -257,7 +269,7 @@ function HeroMajor({ now, stage, cta, onMajor, onPlay, onAccount }: {
               <Button size="big" variant="secondary" onClick={onPlay}>{ct('Jogar grátis')}</Button>
             </div>
             <p className="lp-hero__assure"><Check size={16} aria-hidden /> {ct('Grátis, sem cadastro, no navegador e no celular.')}</p>
-            <HeroOffer onAccount={onAccount} />
+            <HeroOffer onAccount={onAccount} onPix={onPix} />
           </div>
         </div>
         <div className="lp-hero__stage lp-hero__stage--desk">
@@ -269,7 +281,7 @@ function HeroMajor({ now, stage, cta, onMajor, onPlay, onAccount }: {
 }
 
 // ── hero geral (depois da janela do Major) ───────────────────────────────────
-function HeroGeneral({ onAccount, onPlay }: { onAccount: () => void; onPlay: () => void }) {
+function HeroGeneral({ onAccount, onPix, onPlay }: { onAccount: () => void; onPix: () => void; onPlay: () => void }) {
   return (
     <section id="topo" className="lp-hero" aria-labelledby="lp-hero-title">
       <div className="lp-wrap lp-hero__grid">
@@ -283,7 +295,7 @@ function HeroGeneral({ onAccount, onPlay }: { onAccount: () => void; onPlay: () 
           </p>
           <div className="lp-hero__cta">
             <Button size="big" onClick={onPlay}>{ct('Jogar agora, de graça')} <Play size={18} aria-hidden /></Button>
-            <HeroOffer onAccount={onAccount} />
+            <HeroOffer onAccount={onAccount} onPix={onPix} />
             {/* prova social REAL: contador de Fundadores do servidor (falhou? não mostra nada) */}
             <FounderCounter />
           </div>
@@ -1075,8 +1087,8 @@ export function Landing({ onPlay, onCheckout, openSignup, onMajor, onDoor }: {
           <CommunityGoalBar onPlay={onPlay} />
         </div>
         {hero === 'major'
-          ? <HeroMajor now={now} stage={live.stage} cta={live.cta} onMajor={openMajor} onPlay={onPlay} onAccount={() => openAcct('signup', 'landing-hero')} />
-          : <HeroGeneral onAccount={() => openAcct('signup', 'landing-hero')} onPlay={onPlay} />}
+          ? <HeroMajor now={now} stage={live.stage} cta={live.cta} onMajor={openMajor} onPlay={onPlay} onAccount={() => openAcct('signup', 'landing-hero')} onPix={() => { setAcctPix(true); openAcct('signup', 'landing-hero'); }} />
+          : <HeroGeneral onAccount={() => openAcct('signup', 'landing-hero')} onPix={() => { setAcctPix(true); openAcct('signup', 'landing-hero'); }} onPlay={onPlay} />}
         <QuickStart hero={hero} cta={live.cta} onMajor={openMajor} onDoor={openDoor} />
         <Modes hero={hero} onPlay={onPlay} />
         <Pricing onAccount={() => openAcct('signup', 'landing-pricing')} onPix={() => { setAcctPix(true); openAcct('signup', 'landing-pricing'); }} onPlay={onPlay} />
