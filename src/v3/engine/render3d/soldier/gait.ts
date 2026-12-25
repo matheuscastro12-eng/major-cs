@@ -16,12 +16,21 @@ export const chase = (rate: number, dt: number): number => 1 - Math.exp(-rate * 
 export class Spring {
   x = 0;
   v = 0;
-  private readonly k: number;
-  private readonly c: number;
+  private k = 0;
+  private c = 0;
+  /** Velocidade que a leva do repouso a 1. */
+  private snap = 0;
   constructor(rate: number, damping: number) {
+    this.tune(rate, damping);
+  }
+  /** Outro peso na mesma mola: ela segue de onde está. */
+  tune(rate: number, damping: number): void {
     this.k = rate * rate;
     this.c = 2 * rate * damping;
+    this.snap = rate * Math.exp(damping < 1 ? (damping / Math.sqrt(1 - damping * damping)) * Math.acos(damping) : 1);
   }
+  /** Empurrão que, do repouso, a leva até `peak`. */
+  push(peak: number): void { this.v += peak * this.snap; }
   step(dt: number, goal = 0): void {
     // Quieta: quase sempre é o caso das molas de tranco.
     if (goal === 0 && Math.abs(this.x) < 1e-6 && Math.abs(this.v) < 1e-6) { this.x = this.v = 0; return; }

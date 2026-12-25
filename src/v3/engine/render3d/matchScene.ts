@@ -1492,7 +1492,7 @@ export async function createMatchScene(
       const eye = { x: a.at.x + Math.cos(a.yaw) * side, y: a.footY + (height - 0.05 + body.drop) * metre, z: a.at.z - Math.sin(a.yaw) * side };
       const free = resolvePlayerCollision(eye, solids, LENS_RADIUS_M * metre, 0, 0.1 * metre);
       pose.position.set(free.x, free.y + 0.05 * metre, free.z);
-      euler.set(a.pitch + viewmodel.punch.pitch + body.pitch, a.yaw + Math.PI + viewmodel.punch.yaw + body.yaw, deathDrop * 0.5 + Math.cos(phase) * 0.0035 * gait + body.roll);
+      euler.set(a.pitch + viewmodel.lift + viewmodel.punch.pitch + body.pitch, a.yaw + Math.PI + viewmodel.punch.yaw + body.yaw, deathDrop * 0.5 + Math.cos(phase) * 0.0035 * gait + body.roll);
       pose.quaternion.setFromEuler(euler);
       // Em câmera lenta o olho fecha um pouco no alvo.
       pose.fov = THREE.MathUtils.lerp(FPS_FOV, SCOPE_FOV, viewmodel.scope) * (1 - (clip ? 0 : CLOSE_IN * (1 - Math.min(1, tempo * m.speed))));
