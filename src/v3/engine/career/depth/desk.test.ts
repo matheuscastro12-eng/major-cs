@@ -266,6 +266,15 @@ describe('falar com ele depois do torneio', () => {
     expectHealthy(both);
   });
 
+  it('renovar com o nosso titular não espera o Major acabar para os outros: ele vem na carta do domingo em que caímos', () => {
+    const major = until(playWeek(until(quiet(advance(career(LEADER), 7)), (s) => day(s) === SATURDAY), true), (s) => s.week === 9 && day(s) === 2);
+    const own = starters(major)[1];
+    expect([F.tableBlocker(major, 'RENOVACAO', own.id), F.heldByMajor(major, own)]).toEqual(['MESA_FECHADA', true]);
+    const opened = after(F.queueTalk(major, own.id));
+    expect([day(opened), F.tableBlocker(opened, 'RENOVACAO', own.id)]).toEqual([SUNDAY, null]);
+    expect(opened.inbox.find((m) => m.desk)?.desk?.talks).toEqual([own.id]);
+  });
+
   it('a fila é só para quem um campeonato segura: quem não quer vir continua sem querer', () => {
     const saturday = until(quiet(career(LAST)), (s) => day(s) === SATURDAY);
     const why = (s: FmCareerState, id: string) => F.tableBlocker(s, 'COMPRA', id);

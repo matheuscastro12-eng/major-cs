@@ -12,8 +12,9 @@ import { deskLock, heldByMajor, talkLock } from './window.ts';
 
 export const isQueued = (state: FmCareerState, playerId: string): boolean => getDepth(state).deskQueue.some((q) => q.playerId === playerId);
 
-/** Um campeonato segura a conversa com ele: a nossa mesa, a do clube dele, ou o Major de quem está classificado. */
-const mustWait = (state: FmCareerState, player: RealPlayer): boolean => !!talkLock(state, 'COMPRA', player.clubId) || heldByMajor(state, player);
+/** Um campeonato segura a conversa com ele: a nossa mesa, a do clube dele, ou o Major de quem está classificado. Renovar com quem é nosso só depende da nossa. */
+const mustWait = (state: FmCareerState, player: RealPlayer): boolean =>
+  !!talkLock(state, 'COMPRA', player.clubId) || (player.clubId !== state.userClubId && heldByMajor(state, player));
 
 /** Falar com ele depois do torneio: o nome fica marcado, e a carta do dia em que a mesa abre leva até ele. */
 export function queueTalk(state: FmCareerState, playerId: string): FmCareerState {
