@@ -3,13 +3,14 @@
 import { playById } from '../../data/plays.ts';
 import type { MapId, Side } from '../../types.ts';
 import { getMapPlaybook, isUsualBook, learnPlay, levelOf, resetBook, weakestPlay } from './depth/playbook.ts';
-import { blockOf, canRunSchedule, fillWeek, focusOf, focusWeek, getWeeklySchedule, PLAY_LESSON, runScheduleDay, SAME_AGAIN, setTrainingBlock } from './depth/staff.ts';
-import type { TrainingBlock } from './depth/types.ts';
+import { blockOf, canRunSchedule, fillWeek, focusOf, getWeeklySchedule, PLAY_LESSON, runScheduleDay, SAME_AGAIN, setTrainingBlock } from './depth/staff.ts';
+import type { TrainingBlock, TrainingBlockKind } from './depth/types.ts';
 import { freeDays, trainedDays } from './diary.ts';
 import { LEVEL_PP } from './playCards.ts';
 import { resolveFmSidePlan, setFmSidePlan } from './tactics.ts';
 import type { FmCareerState, FmTrainingFocus, FmWorkday } from './types.ts';
-import { closeUpsetPlan, plannedDays } from './upset.ts';
+import { bookPlan, closeUpsetPlan, dropUpsetPath, plannedDays, programOf, upsetPlanFor } from './upset.ts';
+import { planWeek } from './upsetView.ts';
 
 const WORKDAYS: FmWorkday[] = [0, 1, 2, 3, 4];
 const SIDES: Side[] = ['TR', 'CT'];
@@ -54,37 +55,42 @@ export function bookPlay(state: FmCareerState, playId: string, day: FmWorkday | 
   return setTrainingBlock(held, day, { kind: 'UTILITARIO', mapId: play.mapId, playId });
 }
 
-/** Tira a jogada da semana: os dias dela voltam ao treino que o plano contra o favorito pede neles, ou ao que o assistente daria. */
+/** O que o plano contra o favorito ainda pede e a agenda desta semana não tem. */
+function planLacks(state: FmCareerState): TrainingBlockKind[] {
+  const plan = isWeekClosed(state) ? null : planWeek(state);
+  const left = plan ? programOf(state, plan.opponent, plan.path) : [];
+  for (const { kind } of plan?.days ?? []) left.splice(left.indexOf(kind), 1);
+  return left;
+}
+
+/** Tira a jogada da semana: os dias dela voltam ao treino que o plano contra o favorito pede, ou ao que o assistente daria. */
 export function unbookPlay(state: FmCareerState, playId: string): FmCareerState {
   const { blocks } = getWeeklySchedule(state);
   // A semana pronta que está por baixo se lê nos dias sem jogada marcada.
   const booked = WORKDAYS.filter((d) => blocks[d].playId);
   const usual = getWeeklySchedule(fillWeek(state, trainingFocus(state, booked) ?? 'MAPA', state.selectedMapId)).blocks;
   const asked = [...(state.upsetPlan?.swaps ?? []), ...plannedDays(state)];
-  const back = (d: FmWorkday): TrainingBlock => {
-    const plan = asked.find(({ day }) => day === d);
-    return plan ? blockOf(plan.kind, blocks[d].mapId ?? state.selectedMapId) : usual[d];
-  };
-  return playDays(state, playId).reduce((s, d) => setTrainingBlock(s, d, back(d)), state);
+  const own = (d: FmWorkday) => asked.find(({ day }) => day === d)?.kind;
+  const days = playDays(state, playId);
+  const where = planWeek(state)?.mapId ?? state.selectedMapId;
+  // Primeiro os dias que o plano tinha escolhido. Nos outros entra o que ainda falta dele.
+  return [...days.filter(own), ...days.filter((d) => !own(d))].reduce((s, d) => {
+    const kind = own(d) ?? planLacks(s)[0];
+    return setTrainingBlock(s, d, kind ? blockOf(kind, where) : usual[d]);
+  }, state);
 }
 
 // ─── Semanas prontas ─────────────────────────────────────────────────────────
 
 /**
- * Preenche a agenda com o foco pedido, e ela se repete toda semana até mudar. Os dias do plano contra o favorito ficam com o
- * treino dele: a semana pronta entra ali quando o plano acabar.
+ * Preenche a agenda com o foco pedido, e ela se repete toda semana até mudar. O plano contra o favorito entra de novo por cima
+ * dela com o que falta ensaiar, e devolve a semana pronta inteira quando acabar.
  */
 export function setTrainingFocus(state: FmCareerState, focus: FmTrainingFocus, mapId: MapId = state.selectedMapId): FmCareerState {
-  const held = plannedDays(state);
-  const next = fillWeek(state, focus, mapId, held.map(({ day }) => day));
-  if (!next.upsetPlan) return next;
-  const { blocks } = getWeeklySchedule(state);
-  const week = focusWeek(focus, mapId);
-  const swaps = [
-    ...next.upsetPlan.swaps.filter(({ day }) => trainedDays(state) & (1 << day)),
-    ...held.filter(({ day }) => !blocks[day].playerId).map(({ day, kind }) => ({ day, kind, before: week[day] })),
-  ];
-  return { ...next, upsetPlan: { ...next.upsetPlan, swaps } };
+  const next = fillWeek(dropUpsetPath(state), focus, mapId);
+  const opponent = state.clubs.find((c) => c.id === state.nextOpponentId);
+  const plan = opponent && upsetPlanFor(state, opponent.id);
+  return plan ? bookPlan(next, opponent, { ...plan, swaps: plan.swaps.filter(({ day }) => trainedDays(state) & (1 << day)) }) : next;
 }
 
 /** O foco que a agenda segue, ou null quando ela foi montada dia a dia. O treino que o plano contra o favorito trocou conta como era. */

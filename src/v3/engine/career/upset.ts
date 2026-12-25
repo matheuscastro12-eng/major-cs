@@ -9,7 +9,7 @@ import { adviseVeto, answerVeto } from '../mapVeto.ts';
 import type { VetoSide } from '../mapVeto.ts';
 import { planFacts } from '../planRead.ts';
 import type { PlanFacts } from '../planRead.ts';
-import { averagePp, cardLogit, STALE } from '../prep.ts';
+import { cardLogit, STALE } from '../prep.ts';
 import { hasStudied } from './depth/playbook.ts';
 import { canRunSchedule, getWeeklySchedule, restDuty, setTrainingBlock } from './depth/staff.ts';
 import type { TrainingBlock, TrainingBlockKind } from './depth/types.ts';
@@ -344,6 +344,8 @@ export function planDays(state: FmCareerState, opponent: RealClub, path: UpsetPa
   const { blocks } = getWeeklySchedule(state);
   const ahead = [0, 1, 2, 3, 4].filter((d) => d >= today && !(trainedDays(state) & (1 << d)) && !blocks[d].playerId);
   const program = programOf(state, opponent, path);
+  const plan = upsetPlanFor(state, opponent.id);
+  if (plan?.path === path) for (const { kind } of rehearsedDays(state, opponent, plan)) program.splice(program.indexOf(kind), 1);
   const booked = fulfil(program, ahead.map((day) => ({ day, kind: blocks[day].kind }))).map(({ day, kind }) => {
     program.splice(program.indexOf(kind), 1);
     return day;
@@ -370,6 +372,21 @@ export const dropUpsetPath = (state: FmCareerState): FmCareerState => withoutPla
 /** O jogo acabou, e o plano com ele: a semana que vem começa da agenda de antes. */
 export const closeUpsetPlan = (state: FmCareerState): FmCareerState => withoutPlan(state, () => true);
 
+/** Põe na agenda o que o plano ainda pede, e guarda o que havia em cada dia que ele trocou. */
+export function bookPlan(state: FmCareerState, opponent: RealClub, plan: FmUpsetPlan): FmCareerState {
+  const { path } = plan;
+  const chosen: FmCareerState = { ...state, upsetPlan: plan };
+  const mapId = path === 'HOME' ? homeMaps(chosen, opponent)[0] ?? chosen.selectedMapId : chosen.selectedMapId;
+  const { blocks } = getWeeklySchedule(state);
+  // O plano de casa leva ao mapa dele o que a agenda já tinha. A jogada marcada nesse mapa já é o ensaio que ele pede, e fica.
+  const moves = ({ day, booked }: { day: number; booked: boolean }) => !booked || (path === 'HOME' && !(blocks[day].playId && blocks[day].mapId === mapId));
+  const days = planDays(chosen, opponent, path).filter(moves);
+  return days.reduce<FmCareerState>(
+    (s, { day, kind }) => setTrainingBlock(s, day, { kind, ...((kind === 'SCRIM' || kind === 'UTILITARIO') && { mapId }) }),
+    { ...chosen, upsetPlan: { ...plan, swaps: [...plan.swaps, ...days.map(({ day, kind }) => ({ day, kind, before: blocks[day] }))] } },
+  );
+}
+
 /**
  * Escolhe um caminho e põe na agenda o que ele pede. Trocar devolve a semana antes de montar a nova; escolher de novo o
  * mesmo não mexe em nada. A escolha conta do dia em que foi feita.
@@ -377,18 +394,7 @@ export const closeUpsetPlan = (state: FmCareerState): FmCareerState => withoutPl
 export function takeUpsetPath(state: FmCareerState, opponent: RealClub, path: UpsetPath, moment?: HiddenMoment): FmCareerState {
   const current = upsetPlanFor(state, opponent.id);
   if (current?.path === path) return moment && moment !== current.moment ? { ...state, upsetPlan: { ...current, moment } } : state;
-  const clean = dropUpsetPath(state);
-  const plan: FmUpsetPlan = { rivalId: opponent.id, path, day: absDay(state), swaps: [], ...(path === 'HIDDEN' && { moment: moment ?? 'PISTOL' }) };
-  const chosen: FmCareerState = { ...clean, upsetPlan: plan };
-  const mapId = path === 'HOME' ? homeMaps(chosen, opponent)[0] ?? chosen.selectedMapId : chosen.selectedMapId;
-  const { blocks } = getWeeklySchedule(clean);
-  // O plano de casa leva ao mapa dele o que a agenda já tinha. A jogada marcada nesse mapa já é o ensaio que ele pede, e fica.
-  const moves = ({ day, booked }: { day: number; booked: boolean }) => !booked || (path === 'HOME' && !(blocks[day].playId && blocks[day].mapId === mapId));
-  const days = planDays(chosen, opponent, path).filter(moves);
-  return days.reduce<FmCareerState>(
-    (s, { day, kind }) => setTrainingBlock(s, day, { kind, ...((kind === 'SCRIM' || kind === 'UTILITARIO') && { mapId }) }),
-    { ...chosen, upsetPlan: { ...plan, swaps: days.map(({ day, kind }) => ({ day, kind, before: blocks[day] })) } },
-  );
+  return bookPlan(dropUpsetPath(state), opponent, { rivalId: opponent.id, path, day: absDay(state), swaps: [], ...(path === 'HIDDEN' && { moment: moment ?? 'PISTOL' }) });
 }
 
 /** Dias que ainda vão ensaiar o plano: nenhum outro conselho mexe neles. */

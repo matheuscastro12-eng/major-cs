@@ -14,6 +14,8 @@ import DayOptions from "./DayOptions";
 import { placesOn, placeText } from "./places";
 import PlayPeek from "./PlayPeek";
 import PlaysScreen from "./PlaysScreen";
+import { planName } from "./playText";
+import SideChoices from "./SideChoices";
 import WeekStrip from "./WeekStrip";
 
 const noop = () => {};
@@ -145,5 +147,42 @@ describe("a semana", () => {
       idle = { ...s, nextOpponentId: null as unknown as string };
     expect(strip(done)).toContain(t("training.done"));
     for (const x of [done, idle]) expect(HOLE.test(strip(x) + read(screen(x)))).toBe(false);
+  });
+});
+
+describe("com o plano contra o favorito", () => {
+  it("a semana marca os dias dele, conta os ensaios e leva até o plano, em dez idiomas", () => {
+    for (const path of F.UPSET_PATHS) {
+      const x = F.chooseUpset(s, path),
+        plan = F.planWeek(x)!;
+      for (const { code } of LOCALES) {
+        setLocale(code);
+        const html = show(<WeekStrip s={x} set={noop} map={x.selectedMapId} />),
+          text = read(html);
+        expect([path, code, HOLE.exec(text)?.[0], html.match(/data-reserved/g)?.length]).toEqual([path, code, undefined, plan.need]);
+        for (const word of [planName(plan), t("plays.plan.title", { tag: rival.tag }), t("plays.plan.done", { n: 0, need: plan.need })]) expect(text, `${path} ${code}`).toContain(word);
+      }
+    }
+    expect(show(<WeekStrip s={s} set={noop} map={s.selectedMapId} />)).not.toContain("data-reserved");
+  });
+
+  it("abrir um dia dele avisa o que ele ensaia antes da troca, e os outros dias não avisam nada", () => {
+    const x = F.chooseUpset(s, "HOME"),
+      { days } = F.planWeek(x)!,
+      { blocks } = F.getWeeklySchedule(x);
+    for (const day of [0, 1, 2, 3, 4] as const) {
+      const text = read(show(<DayOptions s={x} set={noop} day={day} map={x.selectedMapId} />)),
+        own = days.some((d) => d.day === day),
+        note = t(blocks[day].kind === "UTILITARIO" ? "plays.plan.dayPlay" : "plays.plan.day", { tag: rival.tag });
+      expect([day, text.includes(note), HOLE.test(text)]).toEqual([day, own, false]);
+    }
+  });
+
+  it("na correria o ritmo é o do plano, dos dois lados", () => {
+    const pace = (x: F.FmCareerState, side: "TR" | "CT") => read(show(<SideChoices s={x} set={noop} w={fmWeek(x)} map={x.selectedMapId} side={side} />));
+    for (const side of ["TR", "CT"] as const) {
+      expect(pace(s, side)).toContain(`${t("tactics.ritmoDeJogo")} ${t("tactics.padrao")}`);
+      expect(pace(F.chooseUpset(s, "CHAOS"), side)).toContain(`${t("tactics.ritmoDeJogo")} ${t("tactics.agressivo")}`);
+    }
   });
 });

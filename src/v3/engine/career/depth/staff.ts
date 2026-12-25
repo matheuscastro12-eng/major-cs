@@ -298,23 +298,20 @@ const usesMap = (kind: TrainingBlockKind) => kind === 'SCRIM' || kind === 'UTILI
 /** Um treino marcado: com o mapa, quando ele se faz num mapa. */
 export const blockOf = (kind: TrainingBlockKind, mapId: MapId): TrainingBlock => ({ kind, ...(usesMap(kind) && { mapId }) });
 /** Os cinco dias da semana pronta de um foco. */
-export const focusWeek = (focus: FmTrainingFocus, mapId: MapId): TrainingBlock[] => FOCUS_WEEK[focus].map((kind) => blockOf(kind, mapId));
+const focusWeek = (focus: FmTrainingFocus, mapId: MapId): TrainingBlock[] => FOCUS_WEEK[focus].map((kind) => blockOf(kind, mapId));
 
 /** Dias que o trabalho da semana ocupa na agenda: o foco passa por volta deles. */
 const drilledDays = (state: FmCareerState) => state.workPlan?.schedule?.days ?? [];
 
-/**
- * Preenche a agenda com o foco pedido, e ela se repete toda semana até mudar. Dia já treinado, sessão individual, dia do
- * trabalho em teste e os dias em `aside` ficam como estão.
- */
-export function fillWeek(state: FmCareerState, focus: FmTrainingFocus, mapId: MapId, aside: readonly number[] = []): FmCareerState {
+/** Preenche a agenda com o foco pedido. Dia já treinado, sessão individual e dia do trabalho em teste ficam como estão. */
+export function fillWeek(state: FmCareerState, focus: FmTrainingFocus, mapId: MapId): FmCareerState {
   const schedule = getWeeklySchedule(state);
   const week = focusWeek(focus, mapId);
   const fill = (blocks: WeekBlocks, kept: (day: number) => boolean) => blocks.map((b, i) => (kept(i) || b.playerId ? b : week[i])) as WeekBlocks;
   const done = trainedDays(state);
   const plan = state.workPlan;
   const next = plan?.schedule ? { ...state, workPlan: { ...plan, schedule: { ...plan.schedule, blocks: fill(plan.schedule.blocks, () => false) } } } : state;
-  return withDepth(next, { schedule: { ...schedule, active: true, blocks: fill(schedule.blocks, (i) => !!(done & (1 << i)) || drilledDays(state).includes(i) || aside.includes(i)) } });
+  return withDepth(next, { schedule: { ...schedule, active: true, blocks: fill(schedule.blocks, (i) => !!(done & (1 << i)) || drilledDays(state).includes(i)) } });
 }
 
 /** O foco que a agenda segue, ou null quando ela foi montada dia a dia. Os dias em `aside` não contam na comparação. */

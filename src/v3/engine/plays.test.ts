@@ -6,7 +6,7 @@ import { MAP_PLAYS, PLAY_ROLES, playById, playsOf } from '../data/plays.ts';
 import type { Play } from '../data/plays.ts';
 import { PLAY_THROWS } from '../data/playThrows.ts';
 import { RADAR_POINTS } from '../data/radarPoints.ts';
-import type { LiveMatchState, MapId, MapMeta, PlayerRole, PlayMastery, UtilityId } from '../types.ts';
+import type { LiveMatchState, MapId, MapMeta, PlayerRole, PlayMastery, TeamBoard, UtilityId } from '../types.ts';
 import { SMOKE_R } from './cs/combat.ts';
 import { Ground } from './cs/ground.ts';
 import type { LineUp } from './cs/ground.ts';
@@ -102,10 +102,10 @@ function stageOf(mapId: MapId): { meta: MapMeta; world: EngineWorld } {
   return { world, meta: { ...JSON.parse(readFileSync(`public/maps3d/${mapId}_meta.json`, 'utf8')) as MapMeta, stage } };
 }
 /** Um round de compra cheia dos dois lados, com esta jogada e nada mais. */
-function buyRound(play: Play, seed: number, mastery: PlayMastery = 'DRILLED', spots?: Partial<Record<PlayerRole, string>>): LiveMatchState {
+function buyRound(play: Play, seed: number, mastery: PlayMastery = 'DRILLED', spots?: Partial<Record<PlayerRole, string>>, board: TeamBoard = { plays: [{ id: play.id, mastery, spots }] }): LiveMatchState {
   const m = createLiveMatchFromLineups({
     id: `j${seed}`, mapId: play.mapId, seed, stageLabel: '', userMorale: 70, user: line('u'), rival: line('r'), startRound: 1,
-    opponent: { id: 'x', name: 'X', tag: 'X' } as never, board: { plays: [{ id: play.id, mastery, spots }] },
+    opponent: { id: 'x', name: 'X', tag: 'X' } as never, board,
   });
   return startNextRound({
     ...m, roundPhase: 'ended', round: 5, scoreTR: 3, scoreCT: 2, userSide: play.side, roundLog: [],
@@ -182,4 +182,48 @@ describe('a jogada na engine', () => {
     expect(plants).toBeGreaterThan(1);
     expect(right).toBe(plants);
   }, 120_000);
+
+  it('a isca ainda engana agora que o CT só roda quando percebe, e ele só percebe depois que o time saiu', () => {
+    const { meta } = stageOf('de_mirage');
+    const play = playsOf('de_mirage', 'TR').find((p) => p.kind === 'FAKE')!;
+    let [tested, fooled, noticed] = [0, 0, 0];
+    for (let seed = 1; seed <= 4; seed++) {
+      let m = buyRound(play, seed);
+      while (m.roundPhase !== 'ended') {
+        m = tickLiveMatch(m, 0.2, meta);
+        // Enquanto ninguém percebeu, a defesa não roda para o bomb de verdade.
+        if ((m.noticedClockSec ?? null) === null) expect(m.ctRotated ?? false).toBe(false);
+      }
+      const call = m.calls?.[0];
+      if (!call) continue;
+      expect(call).toMatchObject({ call: 'FAKE', rehearsed: true, site: play.site });
+      if (call.testedAt !== null) tested++;
+      fooled += call.fooled.length;
+      if (call.noticedAt === null) continue;
+      noticed++;
+      expect(call.noticedAt).toBeGreaterThan(call.at + 1);
+    }
+    expect(tested).toBeGreaterThan(1);
+    expect(fooled).toBeGreaterThan(0);
+    expect(noticed).toBeGreaterThan(1);
+  }, 60_000);
+
+  it('save de antes das jogadas, gravado no meio de um round, abre e segue sem jogada nenhuma', () => {
+    const { meta } = stageOf('de_mirage');
+    const [play] = playsOf('de_mirage', 'TR');
+    const spots = (list: readonly string[]) => Object.fromEntries(list.map((spot, i) => [`u${i}`, spot]));
+    const board = { spots: { TR: spots(MAP_UNIT_POSITIONS.de_mirage.tr), CT: spots(MAP_UNIT_POSITIONS.de_mirage.ct) }, ctSetup: 'RETAKE_HEAVY', trSetup: 'FAST_EXEC', anchors: { A: 'u3', B: 'u4' } } as TeamBoard;
+    let m = buyRound(play, 4, undefined, undefined, board);
+    while (m.roundElapsedSec < 30) m = tickLiveMatch(m, 0.2, meta);
+    // O pedido de granada só dizia o quê e onde, e o boneco não guardava onde travou.
+    const { bots } = m.sim!;
+    m = JSON.parse(JSON.stringify({ ...m, sim: { ...m.sim, asks: [{ side: 'TR', kind: 'smoke', landmark: play.nades[0].at }], bots: bots.map((b) => ({ ...b, stuckX: undefined, stuckZ: undefined })) } })) as LiveMatchState;
+    const { round } = m;
+    while (m.round < round + 2) {
+      m = tickLiveMatch(m, 0.2, meta);
+      expect(m.play ?? null).toBeNull();
+    }
+    expect(m.roundLog.length).toBe(2);
+    expect(m.sim!.asks.every((ask) => ask.side)).toBe(true);
+  }, 60_000);
 });
