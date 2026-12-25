@@ -1,8 +1,8 @@
 // A análise do elenco: cada titular contra o nível que a meta pede, o que o analista aponta e o que a pessoa decide de
 // cada um. Abre toda carreira nova, antes da Visão Geral. Quem já tem save encontra a mesma análise no Elenco.
 import { MAP_IDS } from '../../data/maps.ts';
-import { PLAYER_ROLES } from '../../data/realTeams.ts';
-import type { RealPlayer } from '../../data/realTeams.ts';
+import { PLAYER_ROLES, REAL_CLUBS, yearGoal } from '../../data/realTeams.ts';
+import type { RealClub, RealPlayer } from '../../data/realTeams.ts';
 import type { MapId, PlayerRole } from '../../types.ts';
 import { attributeEdge, SITUATION_WEIGHTS } from '../roleplay.ts';
 import type { Situation } from '../roleplay.ts';
@@ -23,6 +23,42 @@ import { absDay, addNote, getDiary, MATCH_DAY } from './diary.ts';
 import { absWeek, benchOf, getUserClub, mean, pushNews, rungOf, shiftBoard, shiftChemistry, startersOf, updateUserPlayers } from './shared.ts';
 import type { FmCareerState } from './types.ts';
 
+// ─── A escolha ───────────────────────────────────────────────────────────────
+
+/** Clubes a até dois degraus da meta: são eles que dizem o nível que ela pede. */
+const BAND = 2;
+const lineupNear = (clubs: readonly RealClub[], goal: number, except: string): RealPlayer[] =>
+  clubs.filter((c) => c.id !== except && Math.abs(rungOf(c.vrsRank) - rungOf(goal)) <= BAND).flatMap(startersOf);
+const levelOf = (players: readonly RealPlayer[]) => mean(players.map((p) => p.overall));
+
+/** Do mais fácil ao mais difícil: o time contra o que a meta pede. */
+export const DIFFICULTIES = ['FACIL', 'MEDIA', 'DIFICIL', 'MUITO_DIFICIL'] as const;
+export type Difficulty = (typeof DIFFICULTIES)[number];
+/** Medido nos 160 clubes, a chance numa série contra quem está na faixa da meta: 56%, 45%, 37% e 30%. */
+export function difficultyOf({ ours, asked }: SquadReport['level']): Difficulty {
+  const room = ours - asked;
+  return room >= 1 ? 'FACIL' : room >= -1 ? 'MEDIA' : room >= -3 ? 'DIFICIL' : 'MUITO_DIFICIL';
+}
+
+/** O que se compara entre clubes antes de assumir um. */
+export interface ClubOffer {
+  club: RealClub;
+  /** A posição que a diretoria vai pedir para o ano. */
+  goal: number;
+  /** Pontos de nível dos titulares acima ou abaixo do que ela pede. */
+  room: number;
+  difficulty: Difficulty;
+}
+/** Todos os clubes, na ordem do ranking. */
+export const clubOffers = (): ClubOffer[] =>
+  [...REAL_CLUBS].sort((a, b) => a.vrsRank - b.vrsRank).map((club) => {
+    const goal = yearGoal(club.vrsRank);
+    const level = { ours: levelOf(startersOf(club)), asked: levelOf(lineupNear(REAL_CLUBS, goal, club.id)) };
+    return { club, goal, room: level.ours - level.asked, difficulty: difficultyOf(level) };
+  });
+/** A Jornada Brasil é a subida: clube daqui e de fora da elite. */
+export const canJourney = (club: RealClub): boolean => club.region === 'BR/SA' && club.tier > 1;
+
 // ─── Entrada ─────────────────────────────────────────────────────────────────
 
 /** Carreira nova: a análise abre antes da Visão Geral. */
@@ -38,12 +74,9 @@ export const skipFirstDay = (state: FmCareerState): FmCareerState =>
 
 // ─── A leitura ───────────────────────────────────────────────────────────────
 
-/** Clubes a até dois degraus da meta: são eles que dizem o nível que ela pede. */
-const BAND = 2;
 /** A posição que a diretoria pede para o ano. */
 export const goalRank = (state: FmCareerState): number => Math.max(1, state.boardroom.expectedRank);
-const goalLineup = (state: FmCareerState): RealPlayer[] =>
-  state.clubs.filter((c) => c.id !== state.userClubId && Math.abs(rungOf(c.vrsRank) - rungOf(goalRank(state))) <= BAND).flatMap(startersOf);
+const goalLineup = (state: FmCareerState): RealPlayer[] => lineupNear(state.clubs, goalRank(state), state.userClubId);
 
 export interface SquadRead {
   player: RealPlayer;
@@ -59,7 +92,7 @@ export interface SquadRead {
 const SITUATIONS = Object.keys(SITUATION_WEIGHTS) as Situation[];
 
 export function readPlayer(state: FmCareerState, player: RealPlayer): SquadRead {
-  const asked = Math.round(mean(goalLineup(state).filter((p) => p.role === player.role).map((p) => p.overall)));
+  const asked = Math.round(levelOf(goalLineup(state).filter((p) => p.role === player.role)));
   // Perto dos 50%, um logit vale 25 pontos de chance.
   const best = SITUATIONS.map((s) => ({ in: s, pp: Math.round(attributeEdge(player.attributes, s) * 250) / 10 })).reduce((a, b) => (b.pp > a.pp ? b : a));
   return { player, asked, gap: player.overall - asked, growth: Math.max(0, player.potential - player.overall), best };
@@ -97,7 +130,7 @@ export function squadReport(state: FmCareerState): SquadReport {
   const open = PLAYER_ROLES.find((role) => !starters.some((r) => r.player.role === role));
   return {
     goal: goalRank(state), starters, bench,
-    level: { ours: mean(starters.map((r) => r.player.overall)), asked: mean(goalLineup(state).map((p) => p.overall)) },
+    level: { ours: levelOf(startersOf(user)), asked: levelOf(goalLineup(state)) },
     // Mapa em que se perde mais do que se ganha não é força de ninguém.
     strength: top.gap >= 1 ? finding('ACIMA', top.gap, top) : user.mapWinrates[maps[0]] > 50 ? finding('MAPA_BOM', user.mapWinrates[maps[0]], undefined, { mapId: maps[0] })
       : finding('MELHOR', best.player.overall, best),

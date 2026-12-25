@@ -8,9 +8,8 @@ import Portrait from "../../PlayerJerseyPortrait";
 import { toneOf } from "../deal/dealText";
 import { fmHref } from "../fmRoutes";
 import { monthsText, signed } from "../fmText";
-import { decimal } from "../fmWeek";
 import { ROLE } from "../roles";
-import { answersFor, callNote, findingText, onRuler } from "./arrivalText";
+import { answersFor, callNote, findingText, levelLine, onRuler } from "./arrivalText";
 import type { Call } from "./arrivalText";
 
 const BEST = {
@@ -125,7 +124,7 @@ export default function SquadStep({ s, calls, onCall }: Props) {
       <div className="arr-read">
         <div>
           <h1 data-fm-focus tabIndex={-1}>{t("chegada.contraMeta")}</h1>
-          <p>{t("chegada.media", { ours: decimal(level.ours, 1), asked: decimal(level.asked, 1), goal })}</p>
+          <p>{levelLine(goal, level)}</p>
         </div>
         <ul>
           {FINDINGS.map(([of, label]) => {
