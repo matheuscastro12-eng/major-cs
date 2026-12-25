@@ -255,7 +255,6 @@ const catalog: Catalog = {
   "landing.temporada2026": "2026 Season",
   "landing.doPrimeiroVetoAoUltimoClutch": "From the first veto to the last clutch.",
   "landing.escrevaSeuNomeNaHistoriaDo": "Write your name into Major history.",
-  "landing.entrarNoHub": "Enter the hub",
   "landing.circuito": "Circuit",
   "landing.clubes": "Ranking of {count} clubs",
   "landing.escolhaSeuModo": "Choose your mode",
