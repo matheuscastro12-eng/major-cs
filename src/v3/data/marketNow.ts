@@ -16,4 +16,18 @@ export interface BenchedPlayer {
   reason: BenchReason;
 }
 
-export const MARKET_NOW: readonly BenchedPlayer[] = [];
+/** Situação de 24/12/2026, pela rostermania da HLTV (notícia 46270). */
+export const MARKET_NOW: readonly BenchedPlayer[] = [
+  { playerId: 'falcons-karrigan', since: '2026-12-09', reason: 'BANCO' },
+  { playerId: 'falcons-kyousuke', since: '2026-12-09', reason: 'BANCO' },
+  { playerId: 'tyloo-jee', since: '2026-12-24', reason: 'BANCO' },
+  { playerId: 'sinners-kisserek', since: '2026-12-16', reason: 'BANCO' },
+  { playerId: 'alliance-twist', since: '2026-12-09', reason: 'BANCO' },
+  { playerId: 'alliance-eraa', since: '2026-12-09', reason: 'BANCO' },
+  { playerId: 'alliance-bobeksde', since: '2026-12-09', reason: 'BANCO' },
+  { playerId: 'alliance-upe', since: '2026-12-09', reason: 'BANCO' },
+  { playerId: 'alliance-avid', since: '2026-12-09', reason: 'BANCO' },
+  { playerId: 'astralis-staehr', since: '2026-12-22', reason: 'SAINDO' },
+  { playerId: 'wildcard-fr3nd', since: '2026-12-03', reason: 'SAINDO' },
+  { playerId: 'jijiehao-0samas', since: '2026-12-23', reason: 'SAINDO' },
+];
