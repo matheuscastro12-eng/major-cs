@@ -1,11 +1,12 @@
 // Toda gravação do jogo passa por aqui: primeiro neste aparelho, depois na conta.
 import { useEffect, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
+import { useAccount } from "../../../state/account";
 import * as P from "../../engine/profile";
 import * as S from "../../engine/solo/soloCareer";
 import * as U from "../../engine/ut/utEngine";
 import type { ManagerSave } from "../career/managerSave";
-import { cloud, connect, touched, writeLocal } from "./cloud";
+import { cloud, connect, touched, useCloud, writeLocal } from "./cloud";
 
 type Set<T> = Dispatch<SetStateAction<T>>;
 
@@ -52,4 +53,11 @@ export function useSaves({ save, p, s, u, profile, solo, ut, playing }: {
     [save, profile, solo, ut],
   );
   useEffect(() => cloud.hold(playing), [playing]);
+  // Quem chega sem perfil recebe o nome da conta, e só se ainda não escolheu outro. Antes disso a conta já foi consultada.
+  const { account } = useAccount(),
+    joined = useCloud(({ views: { profile: { phase } } }) => phase === "saved" || phase === "none"),
+    name = joined && account?.nick;
+  useEffect(() => {
+    if (name) profile((old) => (old.nick === P.createProfile().nick ? P.updateProfile(old, { nick: name }) : old));
+  }, [name, profile]);
 }

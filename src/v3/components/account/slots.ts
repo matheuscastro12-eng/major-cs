@@ -72,22 +72,28 @@ export interface SaveCard {
   club?: string;
   season?: number;
   week?: number;
+  /** Manager: dois saves da mesma semana só se distinguem pelo dia. */
+  day?: number;
   titles?: number;
   /** Ultimate. */
-  division?: string;
+  division?: U.UtState["division"];
   record?: { wins: number; losses: number };
   cards?: number;
 }
 
 export const managerCard = (s: F.FmCareerState): SaveCard => {
   const club = F.getUserClub(s);
-  return { name: club.name, crest: { id: club.id, clubs: s.clubs }, season: s.season, week: s.week, titles: s.honours?.filter((h) => h.place?.[1] === 1).length ?? 0 };
+  return { name: club.name, crest: { id: club.id, clubs: s.clubs }, season: s.season, week: s.week, day: s.diary?.day, titles: s.honours?.filter((h) => h.place?.[1] === 1).length ?? 0 };
 };
 export const soloCard = (s: S.SoloCareerState): SaveCard => {
   const club = S.getSoloClub(s);
   return { name: s.player.nick, crest: club ? { id: club.id } : undefined, club: club?.name, season: s.season, week: s.week, titles: s.awards.filter((a) => a.kind === "TROFEU").length };
 };
 export const utCard = (u: U.UtState): SaveCard => ({ name: u.clubName, division: u.division, record: u.record, cards: u.clubCards.length });
+
+/** Os saves que estão abertos agora. */
+export type Cards = Record<Exclude<SlotId, "profile">, SaveCard | null>;
+export const cardsOf = (f: F.FmCareerState | null, s: S.SoloCareerState | null, u: U.UtState | null): Cards => ({ manager: f && managerCard(f), solo: s && soloCard(s), ut: u && utCard(u) });
 
 /** null para o perfil e para o que este jogo não abre. */
 export function cardOf(slot: SlotId, text: string): SaveCard | null {

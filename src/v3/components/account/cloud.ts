@@ -10,6 +10,7 @@ import { makeRoom } from "../../../state/saveSpace";
 import { browserName } from "../report/reportText";
 import { isBlank, joinProfiles, noteOf } from "./profileJoin";
 import type { ProfileNote } from "./profileJoin";
+import { notePlayed } from "./played";
 import { markOf, openProfile, reopened, SAVE_KEYS } from "./slots";
 
 /** O que o jogo aberto empresta: trocar o save que está na memória pelo que está no disco. */
@@ -24,6 +25,8 @@ interface CloudState {
   stuck: readonly SlotId[];
   /** O servidor não aceita mais a sessão deste aparelho. */
   ended: boolean;
+  /** E-mail da última conta desta visita: quem precisa entrar de novo não o escreve outra vez. */
+  last: string;
 }
 
 let game: Game | null = null,
@@ -50,6 +53,9 @@ function put(key: string, text: string): boolean {
   }
 }
 const read = (slot: SlotId) => loose.get(slot) ?? (slot === "manager" ? game?.loose() : null) ?? disk(SAVE_KEYS[slot]);
+
+/** O save como está agora, mesmo que não tenha cabido no navegador. */
+export const saveText = read;
 
 function adopt(slot: SlotId, text: string): boolean {
   if (!makeRoom(() => put(SAVE_KEYS[slot], text))) return false;
@@ -108,7 +114,7 @@ export const cloud = new CloudSync(
   (views) => useCloud.setState({ views }),
 );
 
-export const useCloud = create<CloudState>(() => ({ views: cloud.read(), stuck: [], ended: false }));
+export const useCloud = create<CloudState>(() => ({ views: cloud.read(), stuck: [], ended: false, last: "" }));
 
 function unstick(slot: SlotId) {
   if (loose.delete(slot)) useCloud.setState({ stuck: [...loose.keys()] });
@@ -125,12 +131,15 @@ export function writeLocal(slot: SlotId, state: unknown, write: () => boolean): 
   if (loose.has(slot) || disk(SAVE_KEYS[slot]) !== before) touched(slot);
 }
 export const touched = (slot: SlotId): void => {
-  if (!swapping) cloud.touch(slot);
+  if (swapping) return;
+  notePlayed(slot);
+  cloud.touch(slot);
 };
 
 /** Pergunta ao servidor quem está na conta. Se ele encerrou a sessão, a pessoa é avisada e o jogo segue com o save daqui. */
 export async function confirmAccount(): Promise<Account | null> {
-  const had = getToken(),
+  // Um cadastro que ainda não foi pago não é sessão: para ele, não há nada a dizer.
+  const had = useAccountStore.getState().account?.paid && getToken(),
     account = await refreshAccount();
   if (had && !getToken()) useCloud.setState({ ended: true });
   return account;
@@ -158,7 +167,7 @@ export async function eraseAccount(password: string): Promise<void> {
 function follow(): void {
   const { account } = useAccountStore.getState();
   if (account?.paid && getToken()) {
-    useCloud.setState({ ended: false });
+    useCloud.setState({ ended: false, last: account.email });
     void cloud.start(print(account.email));
   } else cloud.stop();
 }

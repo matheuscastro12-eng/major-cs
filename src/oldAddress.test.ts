@@ -33,7 +33,7 @@ describe('endereços do site antigo', () => {
     ['/major-singapore', '/'],
     ['/banners', '/'],
     ['/design', '/'],
-    ['/premium', '/'],
+    ['/premium', '/#entrar/criar'],
     ['/jogar/', '/#hub'],
   ])('%s abre a página do jogo e cai em %s', (path, to) => {
     expect(served(path)).toBe('/index.html')
