@@ -1,7 +1,8 @@
 // Cenário modelado na tela: carrega <mapa>_dress.bin e monta um bloco por malha, com a luz que já veio assada.
 import * as THREE from 'three';
 import type { MapId } from '../../../types.ts';
-import { offThread, publicUrl } from '../../offThread.ts';
+import { sceneSignal } from '../../matchLoad.ts';
+import { offThread } from '../../offThread.ts';
 import { NOISE_HEAD } from '../noise.ts';
 import { PBR_INFO } from '../textures.ts';
 import type { PbrKind } from '../mapThemes.ts';
@@ -13,10 +14,14 @@ import { SPRAY_TONE } from './foliage.ts';
 
 /** null sem o arquivo ou com versão velha: o mapa aparece sem as peças. */
 export async function loadDress(mapId: MapId): Promise<DressData | null> {
+  const signal = sceneSignal();
   try {
-    return await offThread('dress', publicUrl(`maps3d/${mapId}_dress.bin`));
+    const res = await fetch(`${import.meta.env.BASE_URL}maps3d/${mapId}_dress.bin`, { signal });
+    // Servidor de SPA responde index.html com 200 para arquivo que não existe.
+    if (!res.ok || res.headers.get('content-type')?.includes('text/html')) return null;
+    return await offThread('dress', await res.blob());
   } catch (error) {
-    console.warn(`Sem o cenário modelado de ${mapId} (versão ${DRESS_VERSION}):`, error);
+    if (!signal.aborted) console.warn(`Sem o cenário modelado de ${mapId} (versão ${DRESS_VERSION}):`, error);
     return null;
   }
 }

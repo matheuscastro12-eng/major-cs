@@ -50,7 +50,8 @@ import { BUILD } from "../build";
 import { openReport } from "./report/trouble";
 import SceneNote from "./SceneNote";
 import { useScene3d } from "./useScene3d";
-import { readEncore, readGraphics, readReel, readScreen, saveEncore, saveGraphics, saveReel, saveScreen, sceneQuality } from "./viewPrefs";
+import { useFlatAsked } from "./useMatchLoad";
+import { readEncore, readGraphics, readReel, saveEncore, saveGraphics, saveReel, saveScreen, sceneQuality, screenOf } from "./viewPrefs";
 import type { Graphics, MatchScreen } from "./viewPrefs";
 import type { ClubBadge } from "../engine/render3d/clubKit";
 import { MatchViewport3D } from "./MatchViewport3D";
@@ -225,13 +226,20 @@ export default function Live({
     // Round em que quem sobrou sozinho já foi apresentado.
     [braced, brace] = useState(0),
     // 3D ou só o minimapa. A escolha vem do pré-jogo ou da última partida.
-    [screen, setScreen] = useState<MatchScreen>(readScreen),
+    [screen, setScreen] = useState<MatchScreen>(() => screenOf(initial.id)),
     [stage3d, sendScene] = useScene3d(),
     [graphics, setGraphics] = useState<Graphics>(readGraphics),
     [drowning, drown] = useState(false),
     [fast, skip] = useState<{ target: SkipTarget; from: number } | null>(null),
     [passed, pass] = useState<{ round: number; mine: number; theirs: number } | null>(null),
     [broken, breakPhoto] = useState<string[]>([]);
+  // Cansou de esperar pelo 3D na tela de carregamento: esta partida segue no minimapa.
+  const flatAsked = useFlatAsked(),
+    [flattened, heed] = useState(false);
+  if (flatAsked && !flattened) {
+    heed(true);
+    setScreen("RADAR");
+  }
   const live = online ? initial : local;
   // Entrada dos times na arena, só no começo de uma partida com público; e a taça, quando o jogo valia título.
   const [entering, enter] = useState(() => !online && hasStage(initial.venueContext) && (initial.venueContext.series?.map ?? 1) === 1 && initial.round === 1 && !initial.roundLog.length && initial.roundElapsedSec === 0),

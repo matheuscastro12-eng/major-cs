@@ -4,12 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MAP_IDS } from '../../data/maps.ts';
 import type { MapId } from '../../types.ts';
 
-const { build, dropStage } = vi.hoisted(() => ({ build: vi.fn(), dropStage: vi.fn() }));
-vi.mock('../../data/maps.ts', async (original) => ({ ...await original<object>(), loadMapAssets: async (id: string) => ({ id }) }));
-vi.mock('./navPaths.ts', async (original) => ({ ...await original<object>(), loadMapBake: async () => ({}) }));
+const { build, dropStage, bake, mesh } = vi.hoisted(() => ({ build: vi.fn(), dropStage: vi.fn(), bake: vi.fn(), mesh: vi.fn() }));
+vi.mock('../../data/maps.ts', async (original) => ({ ...await original<object>(), loadMapAssets: mesh }));
+vi.mock('./navPaths.ts', async (original) => ({ ...await original<object>(), loadMapBake: bake }));
 vi.mock('./matchScene.ts', () => ({ makeSceneParts: build }));
 vi.mock('../cs/stage.ts', () => ({ loadStage: async () => null, dropStage }));
 const { MODEL_FILES, photoFiles, startScene, takeScene } = await import('./sceneAhead.ts');
+const { beginLoad, endLoad, goFlat } = await import('../matchLoad.ts');
 
 const TRAIN = 'de_train' as MapId, NUKE = 'de_nuke' as MapId;
 const made = async (scene: ReturnType<typeof takeScene>) => (await scene)[1] as unknown as string;
@@ -19,6 +20,8 @@ beforeEach(() => {
   let n = 0;
   build.mockReset().mockImplementation(async (id: string, _a: unknown, _b: unknown, quality: string) => `${id} ${quality} ${++n}`);
   dropStage.mockReset();
+  mesh.mockReset().mockImplementation(async (id: string) => ({ id }));
+  bake.mockReset().mockResolvedValue({});
 });
 afterEach(async () => {
   // A cena guardada é do módulo: sem levar esta embora, a próxima prova herdaria ela.
@@ -58,6 +61,22 @@ describe('cena começada no veto', () => {
     build.mockRejectedValue(new Error('rede'));
     startScene(TRAIN, 'high');
     await expect(takeScene(TRAIN, 'high')).rejects.toThrow('rede');
+  });
+
+  it('trocou o 3D pelo minimapa: nada mais dele começa, nem o que o veto já tinha pedido', async () => {
+    let arrive: (assets: unknown) => void = () => {};
+    mesh.mockImplementation(() => new Promise((done) => { arrive = done; }));
+    startScene(TRAIN, 'high');
+    const parts = takeScene(TRAIN, 'high');
+    beginLoad('m1');
+    goFlat();
+    arrive({ id: TRAIN });
+    await expect(parts).rejects.toThrow();
+    expect([mesh.mock.calls.length, bake.mock.calls.length, build.mock.calls.length]).toEqual([1, 0, 0]);
+    endLoad();
+    // Voltou ao 3D no meio da partida: começa de novo.
+    mesh.mockImplementation(async (id: string) => ({ id }));
+    expect(await made(takeScene(TRAIN, 'high'))).toBe('de_train high 1');
   });
 
   it('saiu do veto sem jogar: a malha e o mundo saem da memória', async () => {

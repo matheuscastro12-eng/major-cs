@@ -35,8 +35,8 @@ describe("relato", () => {
     expect(reportText("ODD", "", scene())).toContain("2 a 4, de CT");
   });
   it("diz quando a carga da última partida passou de cada ponto, na ordem em que aconteceu", () => {
-    expect(reportText("ODD", "", scene({ load: { map: 1640, teams: 712, shaders: 21_049 } }))).toContain(
-      "\nCarga: times 0,7 s, mapa 1,6 s, materiais 21,0 s\nAparelho",
+    expect(reportText("ODD", "", scene({ load: { map: 1640, teams: 712, shaders: 21_049, flat: 14_260 } }))).toContain(
+      "\nCarga: times 0,7 s, mapa 1,6 s, pediu o minimapa 14,3 s, materiais 21,0 s\nAparelho",
     );
     expect(reportText("ODD", "", scene())).not.toContain("Carga");
   });

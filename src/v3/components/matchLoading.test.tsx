@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import * as F from "../engine/career/fmCareer";
 import { quiet } from "../engine/career/depth/testKit";
-import { beginLoad, coverLoad, endLoad, loadFailed, loadStep } from "../engine/matchLoad";
+import { beginLoad, coverLoad, endLoad, goFlat, loadFailed, loadStep } from "../engine/matchLoad";
 import { getLocale, LOCALES, setLocale, t } from "../i18n";
 import type { LiveMatchState, PrepCard } from "../types";
 import MatchLoading from "./MatchLoading";
@@ -63,6 +63,25 @@ describe("carregamento da partida", () => {
     const html = show(match);
     for (const text of [t("load.failed"), t("load.failedHint"), t("live.tentarDeNovo"), t("live.sair")]) expect(html).toContain(text);
     expect(html).not.toContain("progressbar");
+  });
+
+  it("falhou no 3D: oferece o minimapa. Já no minimapa, não oferece o que ele já tem", () => {
+    beginLoad(match.id);
+    loadFailed();
+    expect(show(match)).toContain(t("load.flat"));
+    goFlat();
+    const html = show(match);
+    expect(html).toContain("progressbar");
+    expect(html).toContain(t("load.flatNow"));
+    expect(html).not.toContain(t("load.flat"));
+    loadFailed();
+    expect(show(match)).toContain(t("load.failed"));
+    expect(show(match)).not.toContain(t("load.flat"));
+  });
+
+  it("quem acabou de pedir a partida ainda não vê o convite do minimapa", () => {
+    beginLoad(match.id);
+    expect(show(match)).not.toContain(t("load.flat"));
   });
 
   it("a carga de outra partida não aparece nesta", () => {

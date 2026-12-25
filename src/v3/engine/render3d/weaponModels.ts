@@ -2,6 +2,7 @@
 // O .glb traz só geometria: cada malha se chama "parte|material" e o material é o compartilhado da WeaponLibrary.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { sceneSignal } from '../matchLoad.ts';
 import type { ArsenalId } from './arsenal/draws.ts';
 import type { ArsenalPart, PartMaterial, Slot } from './arsenal/kit.ts';
 import type { WeaponModelId } from './arsenal/specs.ts';
@@ -52,7 +53,7 @@ export async function parseModelGlb(data: ArrayBuffer): Promise<Map<string, Arse
 }
 
 async function download(name: string): Promise<ArrayBuffer> {
-  const response = await fetch(`${BASE}${name}.glb`);
+  const response = await fetch(`${BASE}${name}.glb`, { signal: sceneSignal() });
   if (!response.ok) throw new Error(`${name}.glb: ${response.status}`);
   return response.arrayBuffer();
 }

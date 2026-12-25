@@ -2,8 +2,9 @@ import { useI18n } from "../i18n";
 import { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import type { CSSProperties, Ref } from 'react';
 import * as THREE from 'three';
+import { loadMapAssets } from '../data/maps.ts';
 import type { MapAssets } from '../data/maps.ts';
-import { isReady, loadFailed, loadStep, readMatchLoad } from '../engine/matchLoad.ts';
+import { isReady, loadFailed, loadStep, readMatchLoad, sceneSignal } from '../engine/matchLoad.ts';
 import { loadStagedMeta } from '../engine/cs/stage.ts';
 import { canWatch, povIndexFromKey } from '../engine/render3d/broadcast.ts';
 import type { CameraView } from '../engine/render3d/broadcast.ts';
@@ -215,9 +216,13 @@ export function MatchViewport3D({
       flags.__RTM_READY = true;
       setStatus({ mapId, kind: 'radar', assets: loaded });
     };
+    const signal = sceneSignal();
     async function start(target: HTMLDivElement) {
-      // Armas e soldado baixam junto com o mapa, sem segurar a partida: atrasou, entra a geometria desenhada na hora, que é a mesma.
-      const models = Promise.race([Promise.all([preloadWeaponModels(), loadOpenModel('soldier')]), new Promise((done) => { setTimeout(done, MODELS_WAIT_MS); })]);
+      // Armas e soldado vêm depois da malha crua (veja sceneAhead.ts), sem segurar a partida: atrasou, entra a geometria desenhada na hora, que é a mesma.
+      const models = loadMapAssets(mapId).then(() => {
+        signal.throwIfAborted();
+        return Promise.race([Promise.all([preloadWeaponModels(), loadOpenModel('soldier')]), new Promise((done) => { setTimeout(done, MODELS_WAIT_MS); })]);
+      });
       void models.then(() => loadStep('teams'), () => {});
       const [[loaded, parts], meta] = await Promise.all([takeScene(mapId, quality ?? deviceQuality()), loadStagedMeta(mapId, true), models]);
       assets = { ...loaded, meta };
@@ -236,7 +241,7 @@ export function MatchViewport3D({
       if (cancelled) scene.dispose(); else sceneRef.current = scene;
     }
     start(host).catch((error: unknown) => {
-      if (cancelled) return;
+      if (cancelled || signal.aborted) return;
       const refused = error instanceof WebGL2Unavailable;
       if (!refused) console.error('MatchViewport3D:', error);
       // Com o mapa baixado, qualquer falha da cena 3D ainda deixa a partida jogável.

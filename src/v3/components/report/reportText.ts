@@ -72,7 +72,7 @@ export interface Scene {
 
 /** Nome de cada ponto da carga para quem lê o relato, que é quem conserta o jogo. */
 const LOAD_TEXT: Record<keyof LoadTimes, string> = {
-  map: "mapa", teams: "times", scene: "montagem", photos: "fotos", shaders: "materiais", light: "luz", round: "round",
+  map: "mapa", teams: "times", scene: "montagem", photos: "fotos", shaders: "materiais", light: "luz", round: "round", flat: "pediu o minimapa",
 };
 /** "Carga: times 0,7 s, mapa 1,6 s, montagem 2,3 s", na ordem em que aconteceu e contando desde Jogar. */
 function loadLine(load: Readonly<LoadTimes>): string {

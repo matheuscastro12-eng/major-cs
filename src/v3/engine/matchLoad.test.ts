@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  beginLoad, coverLoad, currentStep, endLoad, isReady, isStaged, isWaiting, lastLoad, loadBytes, loadedPart, loadFailed, loadStep, onMatchLoad, readMatchLoad, retryLoad,
+  beginLoad, coverLoad, currentStep, endLoad, goFlat, isReady, isStaged, isWaiting, lastLoad, loadBytes, loadedPart, loadFailed, loadStep, onMatchLoad, readMatchLoad, retryLoad, sceneSignal,
 } from './matchLoad.ts';
 
 afterEach(endLoad);
@@ -71,6 +71,28 @@ describe('carga da partida', () => {
     expect(isWaiting()).toBe(false);
   });
 
+  it('o minimapa no lugar do 3D corta o que a cena baixava, uma vez, e deixa ela baixar de novo depois', () => {
+    beginLoad('m1');
+    const before = sceneSignal();
+    goFlat();
+    const after = sceneSignal();
+    goFlat();
+    expect([before.aborted, after.aborted, sceneSignal() === after]).toEqual([true, false, true]);
+  });
+
+  it('o minimapa no lugar do 3D: o que chegou continua valendo, e tentar de novo não volta ao 3D', () => {
+    beginLoad('m1');
+    loadStep('map');
+    loadFailed();
+    goFlat();
+    expect(readMatchLoad()).toMatchObject({ flat: true, failed: false, parts: { map: 1 } });
+    loadFailed();
+    retryLoad();
+    expect(readMatchLoad()).toMatchObject({ flat: true, failed: false, attempt: 1, parts: { map: 0 } });
+    beginLoad('m2');
+    expect(readMatchLoad().flat).toBe(false);
+  });
+
   it('marca quando cada ponto passou, uma vez só, e guarda depois de sair', () => {
     const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
     beginLoad('m1');
@@ -95,6 +117,7 @@ describe('carga da partida', () => {
     loadBytes(100);
     loadFailed();
     coverLoad(true);
+    goFlat();
     expect(tell).not.toHaveBeenCalled();
     expect(loadedPart(readMatchLoad())).toBe(0);
     stop();

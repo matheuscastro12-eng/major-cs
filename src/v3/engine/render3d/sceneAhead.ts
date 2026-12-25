@@ -4,6 +4,7 @@ import { loadMapAssets } from '../../data/maps.ts';
 import type { MapAssets } from '../../data/maps.ts';
 import type { MapId } from '../../types.ts';
 import { dropStage, loadStage } from '../cs/stage.ts';
+import { sceneSignal } from '../matchLoad.ts';
 import { PIECE_SKINS } from './environment.ts';
 import type { Quality } from './environment.ts';
 import { MAP_DRESS } from './mapSkins.ts';
@@ -40,7 +41,13 @@ let ahead: { mapId: MapId; quality: Quality; parts: Parts } | null = null;
 let leaving: ReturnType<typeof setTimeout> | undefined;
 
 async function make(mapId: MapId, quality: Quality): Parts {
-  const [assets, bake] = await Promise.all([loadMapAssets(mapId), loadMapBake(mapId)]);
+  const signal = sceneSignal();
+  // O minimapa também usa a malha crua: sozinha na rede ela chega antes, e quem tem conexão lenta pode abrir por ele.
+  const assets = await loadMapAssets(mapId);
+  // Trocaram o 3D pelo minimapa enquanto isto baixava: nada mais dele começa.
+  signal.throwIfAborted();
+  const bake = await loadMapBake(mapId);
+  signal.throwIfAborted();
   return [assets, await makeSceneParts(mapId, assets, bake, quality)];
 }
 
@@ -70,5 +77,10 @@ export function takeScene(mapId: MapId, quality: Quality): Parts {
   const found = ahead?.mapId === mapId && ahead.quality === quality ? ahead.parts : null;
   clearTimeout(leaving);
   ahead = null;
-  return found ? found.catch(() => make(mapId, quality)) : make(mapId, quality);
+  if (!found) return make(mapId, quality);
+  const signal = sceneSignal();
+  return found.catch(() => {
+    signal.throwIfAborted();
+    return make(mapId, quality);
+  });
 }

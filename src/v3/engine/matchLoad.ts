@@ -19,14 +19,16 @@ export interface MatchLoad {
   attempt: number;
   /** A entrada dos times está na frente, e a carga segue por trás dela. */
   covered: boolean;
+  /** A pessoa cansou de esperar pelo 3D: esta partida abre pelo minimapa. */
+  flat: boolean;
 }
 
 /** Onde a etapa da luz muda de assunto. Quem anda com ela é `lit`, em matchScene.ts. */
 const LIGHT_MARKS = [['scene', 0.35], ['photos', 0.45], ['shaders', 0.9]] as const;
 /** Em quantos ms, desde Jogar ou Tentar de novo, a carga passou de cada ponto. */
-export type LoadTimes = Partial<Record<LoadStep | (typeof LIGHT_MARKS)[number][0], number>>;
+export type LoadTimes = Partial<Record<LoadStep | (typeof LIGHT_MARKS)[number][0] | 'flat', number>>;
 
-const START: MatchLoad = { id: '', parts: { map: 0, teams: 0, light: 0, round: 0 }, bytes: 0, failed: false, attempt: 0, covered: false };
+const START: MatchLoad = { id: '', parts: { map: 0, teams: 0, light: 0, round: 0 }, bytes: 0, failed: false, attempt: 0, covered: false, flat: false };
 /** Arquivos que contam no peso, e quanto os de um mapa somam em média. */
 const COUNTED = /\/(maps3d|models|textures)\//;
 const OF_MAP = /\/maps3d\//;
@@ -37,6 +39,7 @@ let mapBytes = 0;
 let began = 0;
 let times: LoadTimes = {};
 let watch: PerformanceObserver | null = null;
+let scene = new AbortController();
 const listeners = new Set<() => void>();
 const publish = (change: Partial<MatchLoad>): void => {
   load = { ...load, ...change };
@@ -103,7 +106,17 @@ export function loadFailed(): void {
 export function retryLoad(): void {
   mapBytes = 0;
   startClock();
-  publish({ ...START, id: load.id, attempt: load.attempt + 1 });
+  publish({ ...START, id: load.id, attempt: load.attempt + 1, flat: load.flat });
+}
+/** Sinal de quem baixa o que só a cena 3D usa. Pegue um a cada pedido: quando a pessoa escolhe o minimapa, ele corta o que está no caminho. */
+export const sceneSignal = (): AbortSignal => scene.signal;
+/** A mesma partida, pelo minimapa. O que já chegou continua valendo, e a rede fica para o que falta dele. */
+export function goFlat(): void {
+  if (!load.id || load.flat) return;
+  clock('flat');
+  scene.abort();
+  scene = new AbortController();
+  publish({ flat: true, failed: false });
 }
 /** A entrada dos times cobre a tela de carregamento, ou devolve a vez a ela. */
 export function coverLoad(covered: boolean): void {

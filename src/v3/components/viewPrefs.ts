@@ -12,19 +12,22 @@ const GRAPHICS_KEY = "rtm-v3-live-graphics";
 const TAB_KEY = "rtm-v3-match-tab";
 const ENCORE_KEY = "rtm-v3-live-replay";
 const FELL_KEY = "rtm-v3-live-fell";
+/** Fica só na aba: a partida que abre pelo minimapa a pedido, sem mudar a preferência. */
+const FLAT_KEY = "rtm-v3-live-flat";
 /** Por este tempo depois de uma queda, o automático abre leve. */
 const CAREFUL_MS = 3 * 86_400_000;
 
-const read = (key: string) => {
+type Shelf = "localStorage" | "sessionStorage";
+const read = (key: string, shelf: Shelf = "localStorage") => {
   try {
-    return localStorage.getItem(key);
+    return globalThis[shelf].getItem(key);
   } catch {
     return null;
   }
 };
-const write = (key: string, value: string) => {
+const write = (key: string, value: string, shelf: Shelf = "localStorage") => {
   try {
-    localStorage.setItem(key, value);
+    globalThis[shelf].setItem(key, value);
   } catch {
     // Sem armazenamento a escolha vale só nesta partida.
   }
@@ -34,7 +37,13 @@ const write = (key: string, value: string) => {
 export const readReel = () => read(REEL_KEY) !== "full";
 export const saveReel = (on: boolean) => write(REEL_KEY, on ? "moments" : "full");
 export const readScreen = (): MatchScreen => (read(SCREEN_KEY) === "radar" ? "RADAR" : "3D");
-export const saveScreen = (screen: MatchScreen) => write(SCREEN_KEY, screen === "RADAR" ? "radar" : "3d");
+export const saveScreen = (screen: MatchScreen) => {
+  write(SCREEN_KEY, screen === "RADAR" ? "radar" : "3d");
+  write(FLAT_KEY, "", "sessionStorage");
+};
+/** Quem cansou de esperar pelo 3D vê esta partida no minimapa, mesmo saindo e voltando. A próxima abre como a pessoa prefere. */
+export const flatten = (matchId: string) => write(FLAT_KEY, matchId, "sessionStorage");
+export const screenOf = (matchId: string): MatchScreen => (read(FLAT_KEY, "sessionStorage") === matchId ? "RADAR" : readScreen());
 
 /** true = o lance que decide um round nosso passa de novo, visto de fora. */
 export const readEncore = () => read(ENCORE_KEY) !== "off";

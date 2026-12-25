@@ -135,4 +135,31 @@ describe("a ordem em que tudo desce", () => {
     free();
     expect(asked()).toEqual(RADAR_FILES);
   });
+
+  it("trocou o 3D pelo minimapa: corta o que é só da cena, e pede de novo se ela voltar", async () => {
+    const { warmMatch, dropWarmup } = await fresh();
+    warmMatch(TRAIN);
+    await settle();
+    finish(0);
+    dropWarmup();
+    expect(links.slice(4).map((x) => x.cut)).toEqual([true, true, true, true]);
+    finish(4);
+    expect(asked()).toHaveLength(8);
+    warmMatch(TRAIN);
+    expect(asked().slice(8)).toEqual(SCENE_FILES);
+  });
+
+  it("trocou antes de o código da cena chegar: as fotos e as armas nem são pedidas", async () => {
+    stuck = false;
+    const { warmMatch, buildAhead, dropWarmup } = await fresh(),
+      { beginLoad, goFlat } = await import("../engine/matchLoad");
+    beginLoad("m1");
+    warmMatch(TRAIN);
+    buildAhead(TRAIN);
+    dropWarmup();
+    goFlat();
+    await settle();
+    expect(asked()).toEqual(RADAR_FILES);
+    expect(startScene).not.toHaveBeenCalled();
+  });
 });

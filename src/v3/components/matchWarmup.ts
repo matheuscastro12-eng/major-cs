@@ -1,6 +1,7 @@
 // Adianta o que a partida vai pedir enquanto a pessoa ainda está no pré-jogo ou no veto.
 import { stageArt } from "../data/tournaments";
 import type { VenueThemeId } from "../data/tournaments";
+import { sceneSignal } from "../engine/matchLoad";
 import type { MapId } from "../types";
 import { readScreen, sceneQuality } from "./viewPrefs";
 
@@ -24,8 +25,8 @@ interface Wanted {
 }
 const asked = new Set<string>(),
   flying = new Map<HTMLLinkElement, Wanted>();
-const waiting: Wanted[] = [];
-let holds = 0;
+let waiting: Wanted[] = [],
+  holds = 0;
 
 /** O navegador baixa com a menor prioridade e guarda; quem pedir depois encontra pronto, mesmo no meio do caminho. */
 function ahead(group: keyof typeof ORDER, paths: readonly string[]) {
@@ -65,9 +66,27 @@ export function holdWarmup(): () => void {
   };
 }
 
+/** Pediram o minimapa no lugar do 3D: o que só a cena usa para de baixar. Tirar o link corta o download. */
+export function dropWarmup() {
+  for (const [link, { href, rank }] of flying) {
+    if (rank === ORDER.first) continue;
+    link.remove();
+    flying.delete(link);
+    asked.delete(href);
+  }
+  for (const { href, rank } of waiting) if (rank > ORDER.first) asked.delete(href);
+  waiting = waiting.filter((x) => x.rank === ORDER.first);
+}
+
 const sparing = () => !!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
 const solid = () => readScreen() === "3D";
-const scene = () => import("../engine/render3d/sceneAhead");
+/** O código da cena pode chegar depois de a pessoa ter trocado o 3D pelo minimapa: aí não serve mais. */
+const scene = async () => {
+  const signal = sceneSignal(),
+    x = await import("../engine/render3d/sceneAhead");
+  signal.throwIfAborted();
+  return x;
+};
 
 /** Em 3D, armas e soldado: 10 MB que servem a qualquer mapa. */
 export function warmModels() {

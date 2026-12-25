@@ -12,11 +12,13 @@ import { packGeometry } from './render3d/packed.ts';
 import type { PackedGeometry } from './render3d/packed.ts';
 import { packPhotos, surfacePixels } from './render3d/textures.ts';
 
+const gunzip = (body: ReadableStream<Uint8Array<ArrayBuffer>>): Promise<ArrayBuffer> => new Response(body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+
 /** Arquivo em gzip, já aberto. null quando não existe: o servidor de SPA responde a página inicial com 200. */
 async function opened(url: string): Promise<ArrayBuffer | null> {
   const res = await fetch(url);
   if (!res.ok || !res.body || res.headers.get('content-type')?.includes('text/html')) return null;
-  return new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  return gunzip(res.body);
 }
 
 export const JOBS = {
@@ -28,10 +30,9 @@ export const JOBS = {
     const parts = buildWorld(data, trianglesOf(mesh));
     return { data, parts: { ...parts, paths: new EngineWorld(data, parts).openPaths() } };
   },
-  /** Cenário modelado. */
-  async dress(url: string): Promise<DressData | null> {
-    const raw = await opened(url);
-    return raw && unpackDress(raw);
+  /** Cenário modelado. Vem baixado: daqui de dentro ninguém consegue cancelar o download, e ele é o maior arquivo do mapa. */
+  async dress(file: Blob): Promise<DressData> {
+    return unpackDress(await gunzip(file.stream()));
   },
   map: buildMapParts,
   surface: surfacePixels,
