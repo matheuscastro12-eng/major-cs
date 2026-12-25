@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { MAP_IDS, MAP_UNIT_POSITIONS } from '../data/maps.ts';
-import type { LiveMatchState, MapId, MapMeta, PlayerAttributes, TeamBoard } from '../types.ts';
-import { BOARD_ROUNDS, createLiveMatchFromLineups, tickLiveMatch } from './liveMatch.ts';
+import { MAP_PLAYS, playById, playsOf } from '../data/plays.ts';
+import type { BoardPlay, LiveMatchState, MapId, MapMeta, PlayerAttributes, TeamBoard } from '../types.ts';
+import { applyLiveQuickCall, createLiveMatchFromLineups, tickLiveMatch } from './liveMatch.ts';
 import { attributeEdge, castHolds, SITUATION_WEIGHTS } from './roleplay.ts';
 import type { Hold, Situation } from './roleplay.ts';
 
@@ -62,43 +63,68 @@ describe('cada função no seu lugar', () => {
   });
 });
 
-describe('a prancheta em campo', () => {
-  it.each<MapId>(['de_mirage', 'de_nuke'])('%s: com o plano salvo, o time sai das posições dele na maioria dos rounds', (mapId) => {
-    const { ct, tr } = MAP_UNIT_POSITIONS[mapId];
-    const spots = { CT: Object.fromEntries(ROLES.map((_, i) => [`u${i}`, ct[i]])), TR: Object.fromEntries(ROLES.map((_, i) => [`u${i}`, tr[i]])) };
-    const seen = { CT: [0, 0], TR: [0, 0] };
+describe('a jogada em campo', () => {
+  const bookOf = (mapId: MapId, extra: Partial<BoardPlay> = {}): TeamBoard => ({ plays: MAP_PLAYS[mapId].map((p) => ({ id: p.id, mastery: 'DRILLED', ...extra })) });
+  const mine = (m: LiveMatchState) => m.units.filter((u) => u.id.startsWith('u'));
+  const goalOf = (u: LiveMatchState['units'][number]) => u.route.at(-1) ?? u.targetLandmark;
+
+  it.each(MAP_IDS)('%s: cada um sai para o lugar dele, a execução vai para o bomb dela, e pistol e eco não têm jogada', (mapId) => {
+    const seen = new Set<string>();
     const check = (m: LiveMatchState) => {
-      seen[m.userSide][1]++;
-      if (m.units.filter((u) => u.id.startsWith('u')).every((u) => (u.route.at(-1) ?? u.targetLandmark) === spots[m.userSide][u.id])) seen[m.userSide][0]++;
+      const poor = ['pistol', 'eco'].includes(m.roundBuy![m.userSide]);
+      expect(Boolean(m.play)).toBe(!poor);
+      if (!m.play) return;
+      const play = playById(m.play.id)!;
+      seen.add(play.id);
+      expect([play.mapId, play.side, m.play.side]).toEqual([mapId, m.userSide, m.userSide]);
+      expect(new Set(Object.values(m.play.men)).size).toBe(5);
+      for (const u of mine(m)) expect(goalOf(u)).toBe(play.men[m.play.men[u.id]][0]);
     };
-    for (let seed = 1; seed <= 4; seed++) {
-      const first = start(mapId, seed * 71, { board: { spots } });
+    for (const seed of [71, 142]) {
+      const first = start(mapId, seed, { board: bookOf(mapId) });
       check(first);
       // Logo na virada do round, antes de alguém trocar de posição.
-      finish(first, (m, before) => { if (m.round !== before.round) check(m); });
+      finish(first, (m, before) => {
+        if (m.round !== before.round) check(m);
+        const play = playById(m.play?.id);
+        if (before.roundPhase === 'setup' && m.roundPhase === 'execute' && play?.side === 'TR' && play.site) expect(m.targetSite).toBe(play.site);
+      });
     }
-    for (const side of ['CT', 'TR'] as const) {
-      const share = seen[side][0] / seen[side][1];
-      expect(share).toBeGreaterThan(BOARD_ROUNDS[side] - 0.2);
-      expect(share).toBeLessThan(1);
-    }
+    expect(seen.size).toBeGreaterThan(7);
   });
 
-  it('quatro no B levam a execução para o B', () => {
-    const count = (board?: TeamBoard) => {
-      let [b, all] = [0, 0];
-      for (let seed = 1; seed <= 6; seed++) {
-        finish(start('de_mirage', seed * 53, { board }), (m, before) => {
-          if (before.roundPhase === 'setup' && m.roundPhase === 'execute' && m.userSide === 'TR') {
-            all++;
-            b += Number(m.targetSite === 'B');
-          }
-        });
-      }
-      return b / all;
-    };
-    const { siteB, tr } = MAP_UNIT_POSITIONS.de_mirage;
-    expect(count({ spots: { TR: { u0: siteB, u1: siteB, u2: siteB, u4: siteB, u3: tr[0] } } })).toBeGreaterThan(count() + 0.15);
+  it('o lugar e o homem que o técnico trocou valem na jogada, e os donos de bomb seguram os deles', () => {
+    const [play] = MAP_PLAYS.de_mirage.filter((p) => p.kind === 'EXEC');
+    const board: TeamBoard = { plays: [{ id: play.id, mastery: 'DRILLED', who: { ENTRY: 'u4', ANCHOR: 'u2' }, spots: { LURKER: 'Underpass' } }] };
+    let tr = 0;
+    finish(start('de_mirage', 9, { board }), (m, before) => {
+      if (m.round === before.round || m.play?.id !== play.id) return;
+      tr++;
+      expect([m.play.men.u4, m.play.men.u2]).toEqual(['ENTRY', 'ANCHOR']);
+      expect(goalOf(m.units.find((u) => u.id === 'u3')!)).toBe('Underpass');
+      expect(m.units.find((u) => u.hasC4)?.id).toBe('u2');
+    });
+    expect(tr).toBeGreaterThan(3);
+    const hold = MAP_PLAYS.de_mirage.find((p) => p.kind === 'HOLD')!;
+    const { siteA, siteB } = MAP_UNIT_POSITIONS.de_mirage;
+    let ct = 0;
+    finish(start('de_mirage', 9, { board: { plays: [{ id: hold.id, mastery: 'DRILLED' }], anchors: { A: 'u0', B: 'u2' } } }), (m, before) => {
+      if (m.round === before.round || m.play?.id !== hold.id) return;
+      ct++;
+      expect(['u0', 'u2'].map((id) => goalOf(m.units.find((u) => u.id === id)!))).toEqual([siteA, siteB]);
+    });
+    expect(ct).toBeGreaterThan(3);
+  });
+
+  it('o IGL varia: a mesma jogada sai menos a cada vez, e o banco que manda outra coisa larga a do round', () => {
+    const ids = playsOf('de_nuke', 'TR').slice(0, 4).map((p) => p.id);
+    const out = Object.fromEntries(ids.map((id) => [id, 0]));
+    for (let seed = 1; seed <= 6; seed++) finish(start('de_nuke', seed * 31, { board: bookOf('de_nuke') }), (m, before) => { if (m.round !== before.round && m.play && m.play.id in out) out[m.play.id]++; });
+    expect(Math.min(...Object.values(out))).toBeGreaterThan(0);
+    let m = start('de_nuke', 31, { board: bookOf('de_nuke') });
+    while (m.play?.side !== 'TR' || m.roundPhase !== 'setup' || m.roundElapsedSec < 3) m = tickLiveMatch(m, 0.6, metaOf('de_nuke'));
+    expect(m.play.dropped).toBeUndefined();
+    expect(applyLiveQuickCall(m, 'TR', 'ROTACIONAR').play?.dropped).toBe(true);
   });
 });
 

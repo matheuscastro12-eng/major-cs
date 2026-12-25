@@ -4,7 +4,6 @@ import { MAP_IDS } from '../../data/maps.ts';
 import type { MatchTopic } from '../../types.ts';
 import { adviseVeto } from '../mapVeto.ts';
 import { joinRival, moveToRival } from './depth/deals.ts';
-import { bookAverage } from './depth/playbook.ts';
 import { advance, career, expectHealthy, pass, quiet } from './depth/testKit.ts';
 import * as F from './fmCareer.ts';
 import type { FmCareerState } from './fmCareer.ts';
@@ -13,23 +12,24 @@ import { startersOf } from './shared.ts';
 const TOPICS: MatchTopic[] = ['RETAKE', 'POSTPLANT', 'EXECUTE', 'SITE_A', 'SITE_B', 'OPENING', 'TRADES', 'ANTI_ECO'];
 
 describe('mudar o livro', () => {
-  it('só é oferecido quando o próximo jogo naquele mapa fica melhor, com o número que a tela mostra', () => {
+  it('só é oferecido quando o time ainda não domina a jogada que resolve, com o ganho que a tela mostra', () => {
     let offered = 0;
     for (const id of ['furia', 'mibr', 'galorys', 'imperial', 'vitality']) {
-      const s = career(id),
-        rival = s.clubs.find((c) => c.id !== id && Math.abs(c.vrsRank - F.getUserClub(s).vrsRank) <= 10)!;
+      const s = career(id);
       for (const mapId of MAP_IDS) for (const topic of TOPICS) {
         const fix = F.boardFix(s, topic, mapId);
         if (!fix) continue;
         offered++;
-        const next = F.setMapPlaybook(s, mapId, fix.change),
-          [a, b] = [F.bookValues(s, rival, mapId), F.bookValues(next, rival, mapId)];
         expect(fix.pp).toBeGreaterThan(0);
-        expect(F.getMapPlaybook(s, mapId).familiarity - F.getMapPlaybook(next, mapId).familiarity).toBe(fix.cost);
-        if (fix.when !== 'ANTI_ECO') {
-          expect(b.side[fix.when] - a.side[fix.when]).toBeCloseTo(fix.pp, 5);
-          expect(bookAverage(b)).toBeGreaterThan(bookAverage(a));
-        }
+        if (!fix.play) continue;
+        const of = (n: FmCareerState) => F.playsAgainst(n, null, mapId).find((p) => p.play.id === fix.play)!;
+        const now = of(s);
+        expect(now.mastery).not.toBe('SHARP');
+        expect([Math.round(now.level), fix.to > fix.from]).toEqual([fix.from, true]);
+        // Quem sai do livro é a jogada daquele lado que menos rende, e só quando não há lugar.
+        const book = F.getMapPlaybook(s, mapId).plays[now.play.side];
+        expect(fix.out === undefined).toBe(book.includes(fix.play) || book.length < F.BOOK_SIZE[now.play.side].usual);
+        if (fix.out) expect(book).toContain(fix.out);
       }
     }
     expect(offered).toBeGreaterThan(0);

@@ -27,14 +27,14 @@ describe('proposta recebida', () => {
     let s = F.makePlayerPromise(career(), 'furia-yekindar', 'SEM_BANCO');
     s = patch(s, { clauses: { 'furia-yekindar': { ...F.NO_CLAUSES, prizeSharePct: 5 } } });
     s = F.setWeeklySchedule(s, [{ kind: 'AIM_DM', playerId: 'furia-yekindar' }, { kind: 'DESCANSO' }, { kind: 'DESCANSO' }, { kind: 'DESCANSO' }, { kind: 'DESCANSO' }]);
-    s = F.setFmSidePlan(s, 'de_nuke', 'CT', F.resolveFmSidePlan(s, 'de_nuke', 'CT'));
+    s = F.setMapPlaybook(s, 'de_nuke', { ctAnchors: { A: 'furia-yekindar', B: starters(s).find((p) => p.id !== 'furia-yekindar')!.id } });
     s = offer(s, 'furia-yekindar');
     const { state } = F.resolveDecision(s, id(s), 'ACCEPT');
     expect(starters(state).map((p) => p.id)).toContain('furia-trovz');
     expect(state.chemistry).toBe(s.chemistry - 2);
     const d = F.getDepth(state);
     expect([d.clauses, d.promises[0].status, d.schedule.blocks[0]]).toEqual([{}, 'CANCELADA', { kind: 'AIM_DM' }]);
-    expect(JSON.stringify(state.tactics)).not.toContain('furia-yekindar');
+    expect(JSON.stringify(d.playbooks.de_nuke!.ctAnchors)).not.toContain('furia-yekindar');
     expectHealthy(state);
   });
 

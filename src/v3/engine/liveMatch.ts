@@ -4,10 +4,11 @@ import type { Rng } from '../../engine/rng.ts';
 import { findPlan, MAP_LANES, MAP_TACTICAL_PLANS, MAP_UNIT_POSITIONS } from '../data/maps.ts';
 import { LANE_METRES } from '../data/laneLengths.ts';
 import { OPPONENT_LINEUPS } from '../data/initialState.ts';
+import type { Play, PlayKind } from '../data/plays.ts';
 import type {
   BuyType, CallDuty, CallRecord, CareerState, CircuitStage, ClubInfo, CoachChoice, CoachState, CoachTimeoutSpeech, EmotionalState, HighlightKind, LethalNade, LiveComm, LiveMatchState,
-  LiveContact, LiveQuickCall, LiveUnit, MapId, MapMeta, NerveEvent, PlanMove, PlayerAttributes, PlayerRole, PlayStyleId, PrepCard, RoundEndReason, RoundOrders, Side, TacticalPlan, TeamBoard, TeamworkBonus,
-  TrSetup, UnitMatchStats, UtilityId, VenueContext, WeaponId,
+  LiveContact, LiveQuickCall, LiveUnit, MapId, MapMeta, NerveEvent, PlanMove, PlayerAttributes, PlayerRole, PlayMastery, PlayStyleId, PrepCard, RoundEndReason, RoundOrders, Side, TacticalPlan, TeamBoard,
+  TeamworkBonus, UnitMatchStats, UtilityId, VenueContext, WeaponId,
 } from '../types.ts';
 import {
   clamp, computeClubStrength, computeMapAdvantage, computeTeamRating, getNextOpponent, hashSeed,
@@ -18,16 +19,17 @@ import {
 import type { CoachOrder } from './coach.ts';
 import { bombMetres, bombNote, ENGINE_STEP, facesDanger, grip, inDanger, onBomb, openRound, plantAt, postedAt, stepEngine } from './cs/match.ts';
 import type { MatchHooks } from './cs/match.ts';
-import { cloneSim } from './cs/state.ts';
+import { atDoor, cloneSim } from './cs/state.ts';
 import { flashArchitectBonus, headshotBonus, isEntering, playStyleEdge } from './playStyles.ts';
 import {
-  attributeEdge, castHolds, focusEdge, formSwing, OPENER_METRES, readSpeed, setupWeight, situationOf, tradeChance,
+  attributeEdge, castHolds, focusEdge, formSwing, OPENER_METRES, readSpeed, situationOf, tradeChance,
 } from './roleplay.ts';
 import { callInForce, isBait, noteCall, openCall } from './calls.ts';
-import { HABIT_ROUNDS, habitRoll, habitSite, habitWindow, hasHabit, hitSite, rehearsed, stackSite } from './habits.ts';
+import { HABIT_ROUNDS, habitRoll, habitSite, habitWindow, hasHabit, hitSite, stackSite } from './habits.ts';
 import { cutRhythm, fightTilt, freshNerves, nervesAfterRound } from './nerves.ts';
+import { beat, carriesDoor, craftOf, drawPlay, keepNades, lateBy, livePlay, OPENING_SEC, repeatedHits, repeatedStacks, slotOf, starOf, throwNades, wayOf } from './plays.ts';
 import { benchLogit, closePrep, notePrep } from './prep.ts';
-import { MOVE_SHAPE, MOVE_TEMPO, planMove } from './underdog.ts';
+import { isOffBook, MOVE_SHAPE, MOVE_TEMPO, planMove } from './underdog.ts';
 import { readRoundFacts } from './matchCauses.ts';
 import { sightLevel } from './sight.ts';
 import { classifyDemoBuy, EXECUTE_CLOCK_RANGE, ctHolds, ctRotationDelay, demoHeadshotRate, demoZoneOf, engineHeadStart, executeUtility, lightOn, pickCtSetup, pickTrStrat, postplantHolds, sampleFirstContact, sampleFirstZone, trHolds } from './tactics/demoPlaybooks.ts';
@@ -70,8 +72,11 @@ const TAP_SLACK_SECONDS = 9;
 const TAP_CHANCE = 0.45;
 /** Falta tão pouco que o CT não solta nem tomando tiro. */
 const STICK_SECONDS = 1.2;
-/** Metros até o bomb em que a retomada espera o segundo CT. */
+/** Metros até o bomb em que a retomada espera o segundo CT. Na jogada de retomada, o terceiro, mais longe de quem segura o bomb. */
 const REGROUP_M = 24;
+const TOGETHER_M = 34;
+/** A jogada de retomada já está em posição: volta assim que se junta. */
+const TOGETHER_DELAY = 3;
 /** Com dois a mais, o TR para de esperar a hora marcada: começa a execução depois deste tempo. */
 const PRESS_SECONDS = 4;
 /** Diferença de skill que vale um logit em cada duelo. Alta porque o round soma vários duelos. */
@@ -97,7 +102,7 @@ const GATHER_SECONDS = 24;
 /** Quanto tempo a fila da execução espera por quem está longe, e a distância em metros que já conta como junto. */
 const MARCH_SECONDS = 8;
 const MARCH_GAP_M = 12;
-/** Até onde um parceiro corre para trocar a morte. */
+/** Até onde quem está perto acompanha quem vai abrir. */
 const TRADE_M = 25;
 /** Desvio máximo, em metros, de quem entra no bomb para passar pelo parceiro caído. */
 const TRADE_DETOUR_M = 8;
@@ -109,14 +114,13 @@ const AVENGE_RATE = 3;
 const AVENGE_CONTACT = 0.55;
 /** Logit de quem chega para trocar: o outro acabou de atirar, está fora de posição e sem bala cheia. */
 const AVENGE_LOGIT = 0.4;
-/** Fila da entrada, em metros atrás do entry: quem troca vem colado, o resto e a C4 em seguida. */
+/**
+ * Fila da entrada, em metros atrás do entry: quem troca vem colado, o resto e a C4 em seguida. Na engine eles correm de
+ * verdade e a fila é bem mais comprida: a de cada domínio está em CRAFT.
+ */
 const ENTRY_GAPS_M = [2.5, 5, 7.5, 10];
-/** Na engine eles correm de verdade: a fila das demos é bem mais comprida. */
-const ENGINE_GAPS_M = [5, 9, 13, 17];
 /** Mais atrás do que isto, o entry não segura ninguém: esperar parado na porta seria pior. */
 const ENTRY_WAIT_M = 16;
-/** Rounds em que o time sai como a prancheta manda. No resto o IGL varia, para o rival não decorar. */
-export const BOARD_ROUNDS: Record<Side, number> = { CT: 0.85, TR: 0.7 };
 const REPLAY_FRAME_SECONDS = 1;
 /** O round inteiro, com plant no último segundo e um quadro a mais por abate. */
 const REPLAY_MAX_FRAMES = 180;
@@ -464,6 +468,19 @@ function assignPlanRoutes(m: LiveMatchState, plan: TacticalPlan, units: LiveUnit
  * jogou naquele bomb nas demos reais; com plano escolhido, valem as granadas do plano.
  */
 function deployUtility(m: LiveMatchState, plan: TacticalPlan, fromDemos = !!m.trStratLabel): void {
+  const play = livePlay(m, 'TR');
+  if (play?.site === m.targetSite) {
+    // Na jogada, cada um joga a sua.
+    m.utilityPending = false;
+    if (m.sim) throwNades(m, 'DOOR', true);
+    else {
+      m.activeSmokes = play.nades.filter((n) => n.kind === 'smoke').map((n) => n.at);
+      m.smokeTimerSec = SMOKE_SECONDS;
+      m.activeMolotov = play.nades.find((n) => n.kind === 'molotov')?.at ?? null;
+      m.molotovTimerSec = MOLOTOV_SECONDS;
+    }
+    return;
+  }
   const demo = fromDemos ? executeUtility(m.mapId, m.targetSite) : [];
   // O callout do bomb cobre o bomb inteiro nas demos. Aqui ele é o ponto do plant: smoke ali cegaria quem entra.
   const site = siteLandmark(m.mapId, m.targetSite);
@@ -524,13 +541,15 @@ function marchTogether(m: LiveMatchState): LiveUnit[] {
  */
 function releaseUtility(m: LiveMatchState): LiveUnit[] {
   const site = siteLandmark(m.mapId, m.targetSite);
-  const near = alive(m, 'TR').filter((u) => metresTo(m, u, site) <= UTILITY_M);
+  const near = alive(m, 'TR').filter((u) => metresTo(m, u, site) <= UTILITY_M || (m.sim && atDoor(m.sim.bots[m.units.indexOf(u)])));
   if (!near.length) return [];
   // O pacote é o time menos o lurker e um atrasado. Passado o tempo de se juntar, vai em dupla.
   const team = alive(m, 'TR').filter((u) => !isLurking(m, u)).length;
   const patient = m.executeAtClockSec - m.roundClockSec < GATHER_SECONDS && !outnumbers(m);
-  const pack = patient ? Math.ceil(team * 0.75) : Math.min(2, team);
-  if (near.length < pack && m.roundClockSec > LATE_ROUND_SECONDS) return near;
+  const pack = patient ? Math.ceil(team * craftOf(m, 'TR').pack) : Math.min(2, team);
+  // Na jogada, a porta também espera quem tem granada para ela, e esse não para antes do lugar dele.
+  const late = alive(m, 'TR').filter((u) => carriesDoor(m, u));
+  if ((near.length < pack || (patient && late.length > 0)) && m.roundClockSec > LATE_ROUND_SECONDS) return near.filter((u) => !late.includes(u));
   const plan = planOf(m);
   const planned = getPlanSite(plan);
   // Depois de um rotate, as granadas do plano são do outro bomb: valem as que as demos jogam neste.
@@ -566,14 +585,14 @@ function outnumbers(m: LiveMatchState): boolean {
 }
 
 /**
- * Vantagem não espera a hora marcada: o time fecha logo no bomb mais perto da C4, antes de o CT se arrumar.
+ * Vantagem não espera a hora marcada: o time fecha logo no bomb mais perto da C4, ou no da jogada, antes de o CT se arrumar.
  * Uma chamada do usuário, ou o plano que ele escolheu, continua mandando.
  */
 function pressAdvantage(m: LiveMatchState, rng: Rng): void {
   if (callInForce(m, 'TR') || !outnumbers(m) || m.executeAtClockSec >= m.roundClockSec - PRESS_SECONDS) return;
   m.executeAtClockSec = m.roundClockSec - PRESS_SECONDS;
   const carrier = m.units.find((u) => u.alive && u.hasC4);
-  if (!carrier || !m.trStratLabel) return;
+  if (!carrier || !m.trStratLabel || livePlay(m, 'TR')?.site) return;
   const far = (site: 'A' | 'B') => metresTo(m, carrier, siteLandmark(m.mapId, site));
   const site = far('A') <= far('B') ? 'A' : 'B';
   const plans = MAP_TACTICAL_PLANS[m.mapId].filter((p) => getPlanSite(p) === site);
@@ -653,7 +672,8 @@ function respectAngles(m: LiveMatchState, meta: MapMeta): LiveUnit[] {
 /** Companheiro caiu ali perto: quem está livre vai buscar a troca. Na execução e na retomada, passa por ali a caminho do bomb. */
 function seekTrade(m: LiveMatchState, victim: LiveUnit, rng: Rng): void {
   const spot = nodeOf(victim);
-  const mate = alive(m, victim.side).filter((u) => !inContact(m, u) && metresTo(m, u, spot) < TRADE_M)
+  const reach = craftOf(m, victim.side).trade;
+  const mate = alive(m, victim.side).filter((u) => !inContact(m, u) && metresTo(m, u, spot) < reach)
     .sort((a, b) => metresTo(m, a, spot) - metresTo(m, b, spot))[0];
   // Quem retoma não espera mais ninguém depois da primeira morte.
   if (m.c4State === 'planted' && victim.side === 'CT') m.retakeGo = true;
@@ -665,7 +685,7 @@ function seekTrade(m: LiveMatchState, victim: LiveUnit, rng: Rng): void {
   }
   // Quem segura o bomb, ou a bomba plantada, não larga a posição para correr longe.
   const attacking = (mate.side === 'TR') === (m.c4State === 'carried');
-  if (!attacking && metresTo(m, mate, spot) > TRADE_M / 2) return;
+  if (!attacking && metresTo(m, mate, spot) > reach / 2) return;
   const goal = attacking ? siteLandmark(m.mapId, m.c4Site ?? m.targetSite) : null;
   // Quem já está na porta não volta para trás por causa do corpo.
   if (goal && metresTo(m, mate, spot) + pathMetres(m.mapId, spot, goal) > metresTo(m, mate, goal) + TRADE_DETOUR_M) return;
@@ -683,15 +703,16 @@ const isAvenging = (m: LiveMatchState, unit: LiveUnit, enemy: LiveUnit): boolean
 function entryFirst(m: LiveMatchState): LiveUnit[] {
   if (m.utilityPending || m.roundClockSec < LATE_ROUND_SECONDS || outnumbers(m)) return [];
   const team = alive(m, 'TR');
-  const entry = team.find((u) => u.role === 'ENTRY' && !u.hasC4);
+  const entry = team.find((u) => slotOf(m, u) === 'ENTRY' && !u.hasC4);
   if (!entry || inContact(m, entry) || (entry.progress >= 1 && !entry.route.length)) return [];
   const site = siteLandmark(m.mapId, m.targetSite);
   const lead = metresTo(m, entry, site);
   if (lead > UTILITY_M + ENTRY_WAIT_M || m.roundKills.some((k) => m.roundElapsedSec - k.t <= TRADE_SECONDS)) return [];
   const rank = (u: LiveUnit) => Number(u.hasC4) * 100 + metresTo(m, u, site);
+  const gaps = m.sim ? craftOf(m, 'TR').gaps : ENTRY_GAPS_M;
   return team.filter((u) => u !== entry && !isLurking(m, u)).sort((a, b) => rank(a) - rank(b)).filter((u, i) => {
     const ahead = lead - metresTo(m, u, site);
-    return ahead > -((m.sim ? ENGINE_GAPS_M : ENTRY_GAPS_M)[i] ?? 10) && ahead < ENTRY_WAIT_M;
+    return ahead > -(gaps[i] ?? 10) && ahead < ENTRY_WAIT_M;
   });
 }
 
@@ -704,9 +725,14 @@ function waitOnce(m: LiveMatchState, line: 'MARCH' | 'ENTRY', wanted: LiveUnit[]
   return waiting;
 }
 
-/** O lurker não entra com o pacote: segura do outro lado até a briga começar e chega pelas costas de quem rodou. */
+/**
+ * O lurker não entra com o pacote: segura do outro lado até a briga começar e chega pelas costas de quem rodou. Na jogada,
+ * vale para quem tem o caminho terminando fora do bomb: cobre de lá e só fecha com alguém já dentro.
+ */
 function isLurking(m: LiveMatchState, unit: LiveUnit): boolean {
-  if (unit.role !== 'LURKER' || unit.side !== 'TR' || unit.hasC4 || m.roundPhase !== 'execute' || !m.trStratLabel) return false;
+  if (unit.side !== 'TR' || unit.hasC4 || m.roundPhase !== 'execute' || !m.trStratLabel) return false;
+  const play = livePlay(m, 'TR');
+  if (play?.site === m.targetSite ? wayOf(m, play, unit).at(-1) === siteLandmark(m.mapId, play.site) : slotOf(m, unit) !== 'LURKER') return false;
   if (m.roundClockSec < LATE_ROUND_SECONDS || outnumbers(m) || alive(m, 'TR').length < 4) return false;
   if (hasHabit(m, 'LURK_TARDIO', 'TR')) return true;
   const site = siteLandmark(m.mapId, m.targetSite);
@@ -774,9 +800,10 @@ function seekFirstFight(m: LiveMatchState, rng: Rng): void {
   m.firstFightSought = true;
   if (m.roundKills.length) return;
   const zone = m.firstZone;
-  const calm = m.sim ? CT_PUSH_ENGINE : CT_PUSH;
-  const push = m.board?.ctSetup === 'AGGRESSIVE_INFO' && m.userSide === 'CT' ? calm * 1.7 : calm;
-  const order: Side[] = rng() < push ? ['CT', 'TR'] : ['TR', 'CT'];
+  const order: Side[] = rng() < (m.sim ? CT_PUSH_ENGINE : CT_PUSH) ? ['CT', 'TR'] : ['TR', 'CT'];
+  // No default a briga de abertura é de quem a jogada escolheu.
+  const play = livePlay(m, 'TR');
+  const star = play?.kind === 'DEFAULT' ? starOf(m, play) : undefined;
   for (const side of order) {
     if (callInForce(m, side) || isSaving(m, side)) continue;
     const foes = alive(m, opposite(side)).filter((u) => zoneOf(m.mapId, nodeOf(u)) === zone);
@@ -790,7 +817,7 @@ function seekFirstFight(m: LiveMatchState, rng: Rng): void {
     if (!foes.length || !mates.length) continue;
     const pairs = mates.flatMap((mate) => foes.map((foe) => ({ mate, foe, far: metresTo(m, mate, nodeOf(foe)) + OPENER_METRES[mate.role] }))).sort((a, b) => a.far - b.far);
     // Abre quem tem função de abrir, se estiver por perto. Quem leva a C4 não puxa a fila.
-    const { mate, foe } = pairs.find((p) => !p.mate.hasC4) ?? pairs[0];
+    const { mate, foe } = pairs.find((p) => p.mate === star) ?? pairs.find((p) => !p.mate.hasC4) ?? pairs[0];
     // O caminho mais curto às vezes corta por outra zona, e a briga sai lá: o TR entra pela porta do bomb.
     const door = side === 'TR' && zone !== 'M' ? doorTo(m.mapId, zone) : undefined;
     const detour = door && door !== nodeOf(mate) && findPath(m.mapId, nodeOf(mate), nodeOf(foe))
@@ -813,7 +840,8 @@ function shufflePositions(m: LiveMatchState, dt: number, rng: Rng): void {
   if (m.shuffleInSec > 0) return;
   m.shuffleInSec = 3 + rng() * 4;
   const side: Side = rng() < 0.6 ? 'TR' : 'CT';
-  if (isSaving(m, side) || callInForce(m, side)) return;
+  // Na jogada ensaiada cada um segura o seu lugar.
+  if (isSaving(m, side) || callInForce(m, side) || (livePlay(m, side) && m.play!.mastery !== 'RAW')) return;
   const idle = alive(m, side).filter((u) => u.progress >= 1 && !u.route.length && !inContact(m, u));
   if (!idle.length) return;
   const unit = pick(rng, idle);
@@ -911,22 +939,39 @@ function doorTo(mapId: MapId, site: 'A' | 'B'): string | undefined {
  */
 function closingPlan(m: LiveMatchState): TacticalPlan {
   const plan = planOf(m);
-  if (!m.sim || getPlanSite(plan)) return plan;
+  return !m.sim || getPlanSite(plan) ? plan : nearestPlan(m, m.targetSite) ?? plan;
+}
+
+/** Metros que a C4 anda neste plano: até a rota mais perto que termina no bomb, e dali até o fim dela. */
+function carryMetres(m: LiveMatchState, plan: TacticalPlan, bomb: string): number {
+  const carrier = m.units.find((u) => u.alive && u.hasC4);
+  if (!carrier) return 0;
+  const trips = plan.routes.filter((r) => r.at(-1) === bomb).map((r) => {
+    const metres = r.map((node) => metresTo(m, carrier, node));
+    const join = metres.indexOf(Math.min(...metres));
+    return { lead: metres[join], rest: r.slice(join + 1).reduce((sum, node, i) => sum + pathMetres(m.mapId, r[join + i], node), 0) };
+  });
+  if (!trips.length) return Infinity;
+  const { lead, rest } = trips.reduce((a, b) => (b.lead < a.lead ? b : a));
+  return lead + rest;
+}
+
+/** O plano deste bomb que pede menos caminhada a quem está vivo. Na troca de bomb conta também a viagem da C4. */
+function nearestPlan(m: LiveMatchState, site: 'A' | 'B', withC4 = false): TacticalPlan | undefined {
   const team = alive(m, 'TR');
-  const walk = (p: TacticalPlan) => team.reduce((sum, u) => sum + Math.min(...p.routes.flat().map((node) => metresTo(m, u, node))), 0);
-  const onSite = MAP_TACTICAL_PLANS[m.mapId].filter((p) => getPlanSite(p) === m.targetSite);
-  return onSite.length ? onSite.reduce((a, b) => (walk(b) < walk(a) ? b : a)) : plan;
+  const bomb = siteLandmark(m.mapId, site);
+  const walk = (p: TacticalPlan) => team.reduce((sum, u) => sum + Math.min(...p.routes.flat().map((node) => metresTo(m, u, node))), withC4 ? carryMetres(m, p, bomb) : 0);
+  const onSite = MAP_TACTICAL_PLANS[m.mapId].filter((p) => getPlanSite(p) === site);
+  return onSite.length ? onSite.reduce((a, b) => (walk(b) < walk(a) ? b : a)) : undefined;
 }
 
 function beginExecute(m: LiveMatchState): void {
   m.roundPhase = 'execute';
   // Quem chamou save fica no spawn: a execução programada não puxa ninguém de volta.
   if (isSaving(m, 'TR')) return;
-  // O fake da semana: em parte dos rounds o próprio IGL chama, na hora de sair, com o time inteiro ainda longe do bomb.
-  if (m.userSide === 'TR' && rehearsed(m, 'FAKE') && !openCall(m, 'TR') && !m.activePlanId && alive(m, 'TR').length > 3 && habitRoll(m, 'fake') < REHEARSED_FAKE) {
-    makeCall(m, 'TR', 'FAKE', undefined, true);
-    return;
-  }
+  // A jogada com caminho próprio manda. O default dela, e o round sem jogada, fecham pelo plano mais perto.
+  const play = livePlay(m, 'TR');
+  if (play && launchPlay(m, play)) return;
   const plan = closingPlan(m);
   m.roundPlanId = plan.id;
   m.utilityPending = true;
@@ -935,8 +980,110 @@ function beginExecute(m: LiveMatchState): void {
   assignPlanRoutes(m, plan, alive(m, 'TR').filter((u) => !isLurking(m, u)));
   if (outnumbers(m)) sendCarrierToSite(m);
 }
-/** Parte dos rounds de TR em que o time joga o fake que ensaiou. */
-const REHEARSED_FAKE = 0.4;
+
+/**
+ * Parte da demora de sempre até a outra metade da defesa rodar. Na jogada o time já está em cima do bomb quando ela sai, e o
+ * barulho entrega antes. Sem isto, quem está longe só ficaria sabendo com a C4 no chão.
+ */
+const TOLD: Partial<Record<PlayKind, number>> = { EXEC: 0.5, SPLIT: 0.5, RUSH: 0.25 };
+const toldBy = (m: LiveMatchState): number => {
+  const play = livePlay(m, 'TR');
+  return (play?.site === m.targetSite && TOLD[play.kind]) || 1;
+};
+
+/** Quantos homens a menos o outro bomb precisa ter para o default trocar de lado na hora de sair. Cru, ele não lê a defesa. */
+const READS: Record<PlayMastery, number> = { RAW: 9, DRILLED: 2, SHARP: 1 };
+
+/**
+ * A hora da jogada: cada um vai pelo seu caminho. O default olha a defesa, troca de bomb se o outro estiver mais leve, e
+ * segue como uma execução das demos. Devolve false quando o time já não joga o que estava combinado.
+ */
+function launchPlay(m: LiveMatchState, play: Play): boolean {
+  if (play.kind === 'DEFAULT') {
+    const other = otherSite(m.targetSite);
+    if (foesNear(m, 'TR', m.targetSite) - foesNear(m, 'TR', other) >= READS[m.play!.mastery]) aimAt(m, other);
+    return false;
+  }
+  if (play.kind === 'FAKE') {
+    // Com poucos vivos não sobra isca: o time vai direto para o bomb da jogada.
+    if (alive(m, 'TR').length < 4) aimAt(m, play.site!);
+    if (m.targetSite === play.site) return false;
+    makeCall(m, 'TR', 'FAKE', undefined, true);
+    return true;
+  }
+  if (m.targetSite !== play.site) return false;
+  m.utilityPending = true;
+  throwNades(m, 'EARLY');
+  for (const u of alive(m, 'TR')) followWay(m, play, u);
+  if (outnumbers(m) || !m.units.some((u) => u.alive && u.hasC4 && u.route.at(-1) === siteLandmark(m.mapId, play.site!))) sendCarrierToSite(m);
+  return true;
+}
+
+/** Sai do ponto de espera pelo caminho da jogada, sem cruzar os pontos do CT até entrar nele. */
+function followWay(m: LiveMatchState, play: Play, u: LiveUnit): void {
+  const [, ...way] = wayOf(m, play, u);
+  if (way.length) setRoute(u, m.mapId, [...quietPath(m.mapId, nodeOf(u), way[0]), ...way.slice(1)]);
+}
+
+/** O bomb mais perto de onde a jogada deixa a C4. */
+function bombSide(m: LiveMatchState, play: Play): 'A' | 'B' {
+  const [spot] = wayOf(m, play, m.units.find((u) => m.play!.men[u.id] === 'ANCHOR')!);
+  return pathMetres(m.mapId, spot, siteLandmark(m.mapId, 'A')) <= pathMetres(m.mapId, spot, siteLandmark(m.mapId, 'B')) ? 'A' : 'B';
+}
+
+/** Troca o bomb da execução, com um plano da casa que termine nele. No mapa de verdade, o que pede menos caminhada. */
+function aimAt(m: LiveMatchState, site: 'A' | 'B'): void {
+  if (site === m.targetSite) return;
+  const plans = MAP_TACTICAL_PLANS[m.mapId].filter((p) => getPlanSite(p) === site);
+  const plan = m.sim ? nearestPlan(m, site, true) : plans[Math.floor(habitRoll(m, 'plan') * plans.length)];
+  if (!plan) return;
+  m.targetSite = site;
+  m.roundPlanId = plan.id;
+  m.trStratLabel = m.trStratLabel?.replace(/^[AB]/, site);
+}
+
+/** Quanto depois da flash o CT que avança sai do bomb, e quanto ele fica lá. */
+const PUSH_FLASH_SEC = 1.4;
+const PUSH_STAY_SEC = 16;
+/** Metros até o bomb reforçado em que o primeiro TR faz sair as granadas de quem o esperava. */
+const STACK_NADES_M = 40;
+
+/** Quem recuou depois de um abate retoma o lugar dele antes da hora. Cru, o time sai de onde cada um parou. */
+function backToPost(m: LiveMatchState, play: Play): void {
+  if (isSaving(m, 'TR') || m.roundElapsedSec < (m.braveAtSec?.TR ?? 0)) return;
+  for (const u of alive(m, 'TR')) {
+    const [spot] = wayOf(m, play, u);
+    if (u.progress < 1 || u.route.length || u.id === m.openerId || nodeOf(u) === spot || inContact(m, u)) continue;
+    if (play.kind !== 'DEFAULT' || u !== starOf(m, play)) setRoute(u, m.mapId, quietPath(m.mapId, nodeOf(u), spot));
+  }
+}
+
+/** O que a jogada faz fora da execução: as granadas de abertura, o avanço do CT e a volta dele, o bomb cheio que recebe a entrada. */
+function runPlay(m: LiveMatchState): void {
+  const { play: call } = m;
+  const play = call && livePlay(m, call.side);
+  if (!play || callInForce(m, play.side)) return;
+  const setup = m.roundPhase === 'setup';
+  if (setup && play.side === 'TR' && call.mastery !== 'RAW') backToPost(m, play);
+  const open = OPENING_SEC[play.kind] ?? Infinity;
+  if (setup && play.kind !== 'PUSH' && m.roundElapsedSec >= open) throwNades(m, play.side === 'TR' ? 'EARLY' : 'DOOR');
+  if (play.kind === 'STACK' && m.roundPhase === 'execute' && m.targetSite === play.site
+    && alive(m, 'TR').some((u) => metresTo(m, u, siteLandmark(m.mapId, play.site!)) < STACK_NADES_M)) throwNades(m, 'DOOR');
+  if (play.kind !== 'PUSH' || !setup) return;
+  const star = starOf(m, play);
+  if (!star?.alive) return;
+  // Cru, ele sai antes da flash.
+  const out = open + PUSH_FLASH_SEC;
+  if (m.roundElapsedSec >= (call.mastery === 'RAW' ? out + 1 : open)) throwNades(m, 'EARLY');
+  if (m.roundElapsedSec >= out && beat(m, 'OUT')) {
+    followWay(m, play, star);
+    m.openerId = star.id;
+  }
+  if (m.roundElapsedSec >= out + PUSH_STAY_SEC && !inContact(m, star) && beat(m, 'BACK')) {
+    setRoute(star, m.mapId, [wayOf(m, play, star)[0]]);
+    if (m.openerId === star.id) m.openerId = null;
+  }
+}
 
 /** Depois do plant, metade do TR fica no bomb e o resto cruza a mira das entradas. `turn` muda quem fica onde. */
 function holdSite(m: LiveMatchState, site: 'A' | 'B', turn = 0): void {
@@ -1047,7 +1194,8 @@ export function applyTacticalTimeout(match: LiveMatchState, planId: string): Liv
   }
   m.paused = false;
   takePause(m);
-  // O plano da prancheta substitui a chamada de quem parou, e o que ela deixou em segredo ou de isca. A do outro lado segue.
+  // O plano da prancheta substitui a jogada e a chamada de quem parou, e o que ela deixou em segredo ou de isca. A do outro lado segue.
+  dropPlay(m, m.userSide);
   const called = openCall(m, m.userSide);
   if (called && called.won === null) noteCall(m, called.id, { dropped: true });
   if (m.quickCall?.side === m.userSide) m.quickCall = null;
@@ -1181,6 +1329,8 @@ function makeCall(m: LiveMatchState, side: Side, call: LiveQuickCall, wanted?: '
   };
   m.quickCall = { side, call };
   m.calls = [...(m.calls ?? []), record];
+  // Trocar de bomb ou salvar é largar a jogada. Segurar só adia.
+  if (!own && call !== 'SEGURAR_BOMB') dropPlay(m, side);
   const tell = (units: LiveUnit[], duty: CallDuty) => units.forEach((u) => record.orders.push({ unitId: u.id, duty, to: u.route.at(-1) ?? nodeOf(u) }));
   const send = (units: LiveUnit[], duty: CallDuty, landmark: string, quiet = false) => {
     for (const u of units) setRoute(u, m.mapId, quiet ? quietPath(m.mapId, nodeOf(u), landmark) : [landmark]);
@@ -1209,7 +1359,10 @@ function makeCall(m: LiveMatchState, side: Side, call: LiveQuickCall, wanted?: '
       record.baitAt = m.roundElapsedSec + LURE_SECONDS.min + (hashSeed(`${m.id}-${record.id}`) % 100) / 100 * LURE_SECONDS.spread;
     } else {
       const old = siteLandmark(m.mapId, m.targetSite);
-      const baits = decoy ? closest(team.filter((u) => !u.hasC4), old).slice(0, team.length > 3 ? 2 : 1) : [];
+      // Na jogada ensaiada a isca é quem tem o caminho terminando no outro bomb, e o barulho são as granadas dela.
+      const play = own ? livePlay(m, 'TR') : undefined;
+      const baits = play ? team.filter((u) => !u.hasC4 && wayOf(m, play, u).at(-1) !== siteLandmark(m.mapId, site!))
+        : decoy ? closest(team.filter((u) => !u.hasC4), old).slice(0, team.length > 3 ? 2 : 1) : [];
       m.targetSite = site!;
       m.trStratLabel = null;
       m.roundPhase = 'execute';
@@ -1222,8 +1375,10 @@ function makeCall(m: LiveMatchState, side: Side, call: LiveQuickCall, wanted?: '
       if (baits.length) {
         // Barulho da porta: quem entra para fazer fake morre e entrega que era fake.
         const door = doorTo(m.mapId, decoy!) ?? old;
-        send(baits, 'BAIT', door);
-        if (m.sim) askUtility(m, 'TR', [old], null, old);
+        if (play) for (const u of baits) send([u], 'BAIT', wayOf(m, play, u).at(-1)!);
+        else send(baits, 'BAIT', door);
+        if (m.sim && play) throwNades(m, 'EARLY');
+        else if (m.sim) askUtility(m, 'TR', [old], null, old);
         else {
           m.activeSmokes = [old];
           m.smokeTimerSec = SMOKE_SECONDS;
@@ -1260,6 +1415,13 @@ function makeCall(m: LiveMatchState, side: Side, call: LiveQuickCall, wanted?: '
     SEGURAR_BOMB: ['Segura! Ninguém dá a cara, joga pelo tempo.', 'Trava posição e espera o erro deles.'],
     SAVE: ['Save, save! Guarda a arma e vai para o próximo.'],
   }[call]);
+}
+
+/** O banco mandou outra coisa: a jogada do round acaba aqui, e o que ela guardava fica livre. */
+function dropPlay(m: LiveMatchState, side: Side): void {
+  if (!livePlay(m, side)) return;
+  m.play = { ...m.play!, dropped: true };
+  if (m.sim) m.sim.asks = m.sim.asks.filter((ask) => ask.side !== side || ask.at === undefined || ask.at <= m.sim!.t);
 }
 
 /** Cada CT que chega para fechar o bomb pega um callout que as demos seguram e ninguém cobre: juntos no mesmo canto caem na mesma granada. */
@@ -1546,15 +1708,15 @@ function planForStrat(m: LiveMatchState, strat: TrStrat, rng: Rng): TacticalPlan
 /** Reforço ensaiado: três no bomb marcado, quando as demos têm um setup assim. */
 const stackWeight = (there: number) => (there >= 3 ? 6 : there === 2 ? 1 : 0.3);
 
-const BOOK_SHAPE: Partial<Record<TrSetup, TrShape>> = { DEFAULT_CONTROL: 'default', SPLIT_MID: 'split', FAST_EXEC: 'grouped' };
-
-/** Prancheta com três ou mais do mesmo lado costuma acabar naquele bomb. */
-function boardSite(m: LiveMatchState, spots: Record<string, string> | null, rng: Rng): 'A' | 'B' | undefined {
-  if (!spots) return undefined;
-  const zones = m.units.filter((u) => u.side === 'TR' && spots[u.id]).map((u) => zoneOf(m.mapId, spots[u.id]));
-  const site = (['A', 'B'] as const).find((s) => zones.filter((z) => z === s).length >= 3);
-  return site && rng() < 0.75 ? site : undefined;
-}
+/** A forma da jogada na régua das demos. A que não está aqui vai junta. */
+const PLAY_SHAPE: Partial<Record<PlayKind, TrShape>> = { DEFAULT: 'default', SPLIT: 'split', FAKE: 'default' };
+/** Relógio em que o rush larga: sem parar no ponto de espera. */
+const RUSH_CLOCK = 104;
+/** Relógio mais baixo em que uma jogada ensaiada larga: sobra tempo de todos chegarem à porta. */
+const DOOR_CLOCK = 52;
+/** Quanto cada entrada repetida do time num bomb multiplica a chance de eles porem três lá, e quanto cada bomb cheio repetido desvia o ataque deles. */
+const BRACE = 0.6;
+const AVOID = 0.12;
 
 /** "2A-1M-2B", como nos setups das demos. */
 function zoneLabel(m: LiveMatchState, side: Side, spotOf: (u: LiveUnit) => string): string {
@@ -1578,6 +1740,7 @@ function startRound(m: LiveMatchState, rng: Rng, orders: RoundOrders = {}): void
   m.retakeGo = false;
   m.trSaving = false;
   m.ctHunting = false;
+  m.play = null;
   m.shuffleInSec = 16 + tacticsRng() * 8;
   // O CT que avança escolhe a própria hora, em geral depois.
   m.braveAtSec = { TR: sampleFirstContact(m.mapId, tacticsRng), CT: sampleFirstContact(m.mapId, tacticsRng) * 1.3 };
@@ -1628,50 +1791,56 @@ function startRound(m: LiveMatchState, rng: Rng, orders: RoundOrders = {}): void
   const buyOf = (side: Side) => { const buy = demoBuyOf(m, side); return buy === 'eco' && forced[side] ? 'force' : buy; };
   m.roundBuy = { TR: buyOf('TR'), CT: buyOf('CT') };
 
-  // Depois da compra: setup, ritmo e forma dependem dela.
-  const mine = (side: Side) => (m.userSide === side ? m.board : undefined);
-  const [ctBook, trBook] = [mine('CT')?.ctSetup, mine('TR')?.trSetup];
-  // O combinado contra o favorito passa na frente da prancheta e do livro. A ordem do técnico para este round, não.
-  const move = userPlan ? null : planMove(m);
+  // Depois da compra: jogada, setup, ritmo e forma dependem dela. Plano escolhido na pausa passa na frente da jogada e do que
+  // se combinou contra o favorito.
+  const drawn = userPlan ? null : drawPlay(m);
+  const move = userPlan ? null : planMove(m, drawn);
   if (m.plan) m.plan = { ...m.plan, move };
-  const [attack, defence] = m.userSide === 'TR' ? [move, null] : [null, move];
+  m.play = isOffBook(m) ? null : drawn;
+  const [trPlay, ctPlay] = [livePlay(m, 'TR'), livePlay(m, 'CT')];
+  // O combinado que não sai do livro mexe no round do jeito dele.
+  const own = m.play ? null : move;
+  const [attack, defence] = m.userSide === 'TR' ? [own, null] : [null, own];
   const stack = defence?.site ?? (m.userSide === 'CT' ? stackSite(m) : null);
   const light = m.userSide === 'TR' && m.rivalLean ? lightOn(m.mapId, m.rivalLean.light) : () => 1;
-  const setup = pickCtSetup(m.mapId, m.roundBuy.CT, tacticsRng, (counts) => setupWeight(ctBook, counts) * (stack ? stackWeight(counts[stack]) : 1) * light(counts));
-  const boardFor = (side: Side) => {
-    const spots = move ? undefined : mine(side)?.spots?.[side];
-    return spots && tacticsRng() < BOARD_ROUNDS[side] ? spots : null;
-  };
-  const board = { TR: boardFor('TR'), CT: boardFor('CT') };
+  // O CT deles reforça o bomb em que o time vem entrando com jogada.
+  const [hitA, hitB] = m.userSide === 'TR' ? [repeatedHits(m, 'A'), repeatedHits(m, 'B')] : [0, 0];
+  const braced = (counts: Record<Zone, number>) => (1 + BRACE * hitA * Number(counts.A >= 3)) * (1 + BRACE * hitB * Number(counts.B >= 3));
+  const setup = pickCtSetup(m.mapId, m.roundBuy.CT, tacticsRng, (counts) => (stack ? stackWeight(counts[stack]) : 1) * light(counts) * braced(counts));
   const rush = (side: Side) => m.pauseRound === m.round && hasHabit(m, 'PAUSA_PREVISIVEL', side);
-  const pace = (side: Side) => (move && side === m.userSide ? MOVE_TEMPO[move.kind] : STYLE_TEMPO[rush(side) ? 'AGRESSIVO' : orders.styles?.[side] ?? styleOf(m, side)]);
+  const pace = (side: Side) => (own && side === m.userSide ? MOVE_TEMPO[own.kind] : STYLE_TEMPO[rush(side) ? 'AGRESSIVO' : orders.styles?.[side] ?? styleOf(m, side)]);
   const tempo = { TR: pace('TR'), CT: pace('CT') };
   m.braveAtSec.TR *= tempo.TR.brave;
-  m.braveAtSec.CT *= tempo.CT.brave * (ctBook === 'AGGRESSIVE_INFO' ? 0.75 : ctBook === 'RETAKE_HEAVY' ? 1.25 : 1);
+  m.braveAtSec.CT *= tempo.CT.brave * (ctPlay?.kind === 'RETAKE' ? 1.25 : 1);
   const fixedSite = userPlan && (getPlanSite(userPlan) ?? (rng() < 0.5 ? 'A' : 'B'));
   // O bomb que se ensaiou atacar, o que o rival repete sem perceber ou o lado para onde ele pende no mapa de calor.
   const roll = habitRoll(m, 'bomb');
   const favorite = m.userSide === 'TR' ? hitSite(m) : hasHabit(m, 'EXECUCAO_REPETIDA', 'TR') ? habitSite(m) : null;
-  const usual = favorite ? (roll < HABIT_ROUNDS ? favorite : null) : m.userSide === 'CT' && m.rivalLean ? (roll < m.rivalLean.attackA ? 'A' : 'B') : null;
-  const shape = attack ? MOVE_SHAPE[attack.kind] : m.userSide === 'TR' && rehearsed(m, 'SPLIT') ? 'split' : trBook && BOOK_SHAPE[trBook];
-  const strat = pickTrStrat(m.mapId, m.roundBuy.TR, tacticsRng, attack?.site || fixedSite || boardSite(m, board.TR, tacticsRng) || usual || undefined, shape, m.userSide === 'CT' ? m.rivalLean?.rush : undefined, attack ? 1 : undefined);
+  // Bomb que o time encheu mais de uma vez: eles passam a ir no outro.
+  const away = m.userSide === 'CT' ? AVOID * (repeatedStacks(m, 'B') - repeatedStacks(m, 'A')) : 0;
+  const usual = favorite ? (roll < HABIT_ROUNDS ? favorite : null) : m.userSide === 'CT' && m.rivalLean ? (roll < m.rivalLean.attackA + away ? 'A' : 'B') : null;
+  // O fake começa apontado para a isca, e troca na hora. O default vai para o lado em que a C4 espera.
+  const called = trPlay?.kind === 'FAKE' ? otherSite(trPlay.site!) : trPlay && (trPlay.site ?? bombSide(m, trPlay));
+  const wanted = trPlay ? { shape: PLAY_SHAPE[trPlay.kind] ?? 'grouped', tempo: trPlay.tempo } : attack ? { shape: MOVE_SHAPE[attack.kind] } : undefined;
+  const strat = pickTrStrat(m.mapId, m.roundBuy.TR, tacticsRng, fixedSite || called || attack?.site || usual || undefined, wanted, m.userSide === 'CT' ? m.rivalLean?.rush : undefined);
   m.trShape = userPlan ? null : strat.shape;
   const plan = userPlan ?? planForStrat(m, strat, tacticsRng);
   m.roundPlanId = plan.id;
   m.targetSite = strat.site;
-  const hurry = tempo.TR.execute + (trBook === 'FAST_EXEC' ? 10 : 0);
-  m.executeAtClockSec = hurry
-    ? clamp(strat.executeAtClockSec + hurry, EXECUTE_CLOCK_RANGE.min, EXECUTE_CLOCK_RANGE.max) : strat.executeAtClockSec;
+  const hurry = tempo.TR.execute;
+  m.executeAtClockSec = trPlay?.kind === 'RUSH' ? RUSH_CLOCK
+    : hurry ? clamp(strat.executeAtClockSec + hurry, EXECUTE_CLOCK_RANGE.min, EXECUTE_CLOCK_RANGE.max) : strat.executeAtClockSec;
+  if (trPlay && trPlay.kind !== 'DEFAULT' && m.play!.mastery !== 'RAW') m.executeAtClockSec = Math.max(m.executeAtClockSec, DOOR_CLOCK);
   m.utilityPending = false;
   // Com plano escolhido, quem dá nome à execução é ele.
   m.trStratLabel = userPlan ? null : strat.label;
   const formation = trFormation(m, strat, tacticsRng);
-  // Pressão com lurk: ele começa do lado oposto ao bomb atacado.
-  if (trBook === 'LURK_PRESSURE' || hasHabit(m, 'LURK_TARDIO', 'TR')) formation[3] = trSpots(m.mapId, otherSite(strat.site))[0]?.k ?? formation[3];
+  // Lurk tardio: ele começa do lado oposto ao bomb atacado.
+  if (hasHabit(m, 'LURK_TARDIO', 'TR')) formation[3] = trSpots(m.mapId, otherSite(strat.site))[0]?.k ?? formation[3];
   const toBomb = (h: { zone: Zone; landmark: string }) =>
     Math.min(...(h.zone === 'M' ? (['A', 'B'] as const) : [h.zone]).map((site) => pathMetres(m.mapId, h.landmark, siteLandmark(m.mapId, site))));
   const cast = castHolds(m.units.filter((u) => u.side === 'CT'), setup.holds,
-    { bomb: toBomb, enemy: (h) => pathMetres(m.mapId, 'TSpawn', h.landmark) }, mine('CT')?.anchors);
+    { bomb: toBomb, enemy: (h) => pathMetres(m.mapId, 'TSpawn', h.landmark) }, m.userSide === 'CT' ? m.board?.anchors : undefined);
   if (hasHabit(m, 'AWP_REPETE', 'CT')) {
     // A AWP deles volta sempre para a mesma janela; quem estava lá troca com ela.
     const [awper, spot] = [m.units.find((u) => u.side === 'CT' && u.weapon === 'AWP'), habitWindow(m)];
@@ -1684,21 +1853,24 @@ function startRound(m: LiveMatchState, rng: Rng, orders: RoundOrders = {}): void
     for (const u of m.units) if (u.side === 'TR' && u.role === 'ENTRY') u.utilities = u.utilities.filter((item) => item !== 'flash');
     m.braveAtSec.TR *= 0.7;
   }
-  const slotOf = new Map(m.units.map((u) => [u.id, slot[u.side]++]));
-  shadowStar(m, strat.site, formation, cast, slotOf);
-  const spotOf = (u: LiveUnit) => board[u.side]?.[u.id] ?? (u.side === 'TR' ? formation[slotOf.get(u.id)!] : cast.get(u.id) ?? setup.holds[slotOf.get(u.id)!].landmark);
+  const place = new Map(m.units.map((u) => [u.id, slot[u.side]++]));
+  shadowStar(m, strat.site, formation, cast, place);
+  const spotOf = (u: LiveUnit) => {
+    const play = u.side === 'TR' ? trPlay : ctPlay;
+    if (play) return wayOf(m, play, u)[0];
+    return u.side === 'TR' ? formation[place.get(u.id)!] : cast.get(u.id) ?? setup.holds[place.get(u.id)!].landmark;
+  };
   for (const u of m.units) {
     placeAt(u, u.side === 'TR' ? 'TSpawn' : 'CTSpawn');
     setRoute(u, m.mapId, u.side === 'TR' ? quietPath(m.mapId, 'TSpawn', spotOf(u)) : [spotOf(u)]);
   }
-  m.ctSetupLabel = board.CT ? zoneLabel(m, 'CT', spotOf) : setup.label;
-  // A primeira briga sai onde o técnico pôs gente: zona sem ninguém dele passa para a do entry.
-  if (board.TR && !m.units.some((u) => u.side === 'TR' && zoneOf(m.mapId, spotOf(u)) === m.firstZone)) {
-    const entry = m.units.find((u) => u.side === 'TR' && u.role === 'ENTRY') ?? m.units.find((u) => u.side === 'TR')!;
-    m.firstZone = zoneOf(m.mapId, spotOf(entry));
+  m.ctSetupLabel = ctPlay ? zoneLabel(m, 'CT', spotOf) : setup.label;
+  // A primeira briga sai onde a jogada pôs gente. No default, onde está quem vai abrir.
+  if (trPlay && (trPlay.kind === 'DEFAULT' || !m.units.some((u) => u.side === 'TR' && zoneOf(m.mapId, spotOf(u)) === m.firstZone))) {
+    m.firstZone = zoneOf(m.mapId, spotOf(starOf(m, trPlay)!));
   }
   const attackers = alive(m, 'TR');
-  (attackers.find((u) => u.role === 'ANCHOR') ?? attackers[0]).hasC4 = true;
+  (attackers.find((u) => slotOf(m, u) === 'ANCHOR') ?? attackers[0]).hasC4 = true;
 
   const buy = (side: Side) => alive(m, side).reduce((s, u) => s + WEAPONS[u.weapon].price, 0) / 5;
   const [tr, ct] = [buy('TR'), buy('CT')];
@@ -1709,21 +1881,33 @@ function startRound(m: LiveMatchState, rng: Rng, orders: RoundOrders = {}): void
 }
 
 /** A marcação: quem marca o craque deles começa na zona em que ele está, quando o time também vai para lá. */
-function shadowStar(m: LiveMatchState, site: 'A' | 'B', formation: string[], cast: Map<string, string>, slotOf: Map<string, number>): void {
+function shadowStar(m: LiveMatchState, site: 'A' | 'B', formation: string[], cast: Map<string, string>, place: Map<string, number>): void {
   const [star, marker] = [m.plan?.starId, m.plan?.markerId].map((id) => m.units.find((u) => u.id === id));
   if (!star || !marker) return;
+  const hold = star.side === 'CT' ? cast.get(star.id) : formation[place.get(star.id)!];
+  if (!hold) return;
+  const zone = zoneOf(m.mapId, hold);
+  const play = livePlay(m, marker.side);
+  if (play) return markInPlay(m, play, marker, zone);
   if (star.side === 'CT') {
-    const hold = cast.get(star.id);
-    const zone = hold && zoneOf(m.mapId, hold);
-    const near = zone && (zone === 'M' || zone === site) ? trSpots(m.mapId, zone)[0]?.k : undefined;
-    if (near) formation[slotOf.get(marker.id)!] = near;
+    const near = zone === 'M' || zone === site ? trSpots(m.mapId, zone)[0]?.k : undefined;
+    if (near) formation[place.get(marker.id)!] = near;
     return;
   }
-  const zone = zoneOf(m.mapId, formation[slotOf.get(star.id)!]);
   const [mate, there] = [...cast].find(([id, landmark]) => id !== marker.id && zoneOf(m.mapId, landmark) === zone) ?? [];
   if (!mate || !there || zoneOf(m.mapId, cast.get(marker.id)!) === zone) return;
   cast.set(mate, cast.get(marker.id)!);
   cast.set(marker.id, there);
+}
+
+/** Dentro de uma jogada, quem marca troca de posição com quem ela põe na zona do craque. A AWP e o homem da jogada não saem do lugar. */
+function markInPlay(m: LiveMatchState, play: Play, marker: LiveUnit, zone: Zone): void {
+  const { men } = m.play!;
+  const fixed = (u: LiveUnit) => men[u.id] === play.star || men[u.id] === 'AWP';
+  const there = (u: LiveUnit) => zoneOf(m.mapId, wayOf(m, play, u)[0]) === zone;
+  if (fixed(marker) || there(marker)) return;
+  const mate = m.units.find((u) => u.side === play.side && !fixed(u) && there(u));
+  if (mate) m.play = { ...m.play!, men: { ...men, [marker.id]: men[mate.id], [mate.id]: men[marker.id] } };
 }
 
 const MOVE_LINES: Record<PlanMove['kind'], (site: string, attack: boolean) => string> = {
@@ -1737,7 +1921,8 @@ const MOVE_LINES: Record<PlanMove['kind'], (site: string, attack: boolean) => st
 /** O IGL fala cada combinado na primeira vez em que ele sai. Depois a abertura do round basta. */
 function announceMove(m: LiveMatchState): void {
   const { plan } = m;
-  if (!plan?.move || plan.shown?.includes(plan.move.kind)) return;
+  // A jogada do livro sem bomb marcado já tem nome na abertura do round: a fala espera a próxima.
+  if (!plan?.move || plan.shown?.includes(plan.move.kind) || (plan.move.kind === 'SET' && !plan.move.site)) return;
   m.plan = { ...plan, shown: [...(plan.shown ?? []), plan.move.kind] };
   say(m, 'IGL', [MOVE_LINES[plan.move.kind](plan.move.site ?? '', m.userSide === 'TR')]);
 }
@@ -2276,15 +2461,23 @@ const defuseTime = (u: LiveUnit) => (u.hasKit ? DEFUSE_SECONDS.kit : DEFUSE_SECO
 const defuseSpare = (m: LiveMatchState, u: LiveUnit, site: string, meta: MapMeta) =>
   m.c4TimerSec - metresToBomb(m, u, site, meta) / RUN_SPEED - defuseTime(u) + (u.id === m.defuserId ? m.defuseProgressSec : 0);
 
+/** O time chamou a retomada para o bomb que eles plantaram, e já a ensaiou. */
+function retakesTogether(m: LiveMatchState): boolean {
+  const play = livePlay(m, 'CT');
+  return play?.kind === 'RETAKE' && play.site === m.c4Site && m.play!.mastery !== 'RAW';
+}
+
 /** Quem chega primeiro na retomada espera o segundo do lado de fora, enquanto a bomba deixar. Devolve quem fica parado. */
 function regroupRetake(m: LiveMatchState, meta: MapMeta): LiveUnit[] {
   if (m.retakeGo || m.retakeAtC4Sec !== null || !m.c4Site || isSaving(m, 'CT') || hasHabit(m, 'RETAKE_EM_FILA', 'CT')) return [];
   const site = siteLandmark(m.mapId, m.c4Site);
+  const together = retakesTogether(m);
   const going = alive(m, 'CT').filter((u) => nodeOf(u) === site || u.route.includes(site));
-  const near = going.filter((u) => metresToBomb(m, u, site, meta) <= REGROUP_M);
+  const near = going.filter((u) => metresToBomb(m, u, site, meta) <= (together ? TOGETHER_M : REGROUP_M));
   const patience = DEFUSE_SECONDS.bare + REGROUP_M / RUN_SPEED + TAP_SLACK_SECONDS;
-  if (near.length >= 2 || near.length === going.length || m.c4TimerSec < patience) {
+  if (near.length >= (together ? 3 : 2) || near.length === going.length || m.c4TimerSec < patience) {
     if (near.length) m.retakeGo = true;
+    if (near.length && together) throwNades(m, 'DOOR', true);
     return [];
   }
   return near;
@@ -2388,7 +2581,7 @@ function updateObjective(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng)
     m.c4TimerSec = C4_SECONDS;
     m.roundPhase = 'postplant';
     // Quem chamou save não volta para retomar.
-    m.retakeAtC4Sec = isSaving(m, 'CT') ? null : C4_SECONDS - RETAKE_DELAY;
+    m.retakeAtC4Sec = isSaving(m, 'CT') ? null : C4_SECONDS - (retakesTogether(m) ? TOGETHER_DELAY : RETAKE_DELAY);
     holdSite(m, m.c4Site, Math.floor(rng() * 5));
     say(m, 'CASTER', [
       `C4 plantada no ${m.c4Site}! Quarenta segundos no relógio.`,
@@ -2505,8 +2698,10 @@ function step(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng): void {
 
   if (meta.stage && !m.sim && m.roundElapsedSec === 0) {
     m.sim = openRound(m, meta.stage, Math.floor(rng() * 4294967296), headshotBonus);
+    keepNades(m, meta.stage);
     // A hora marcada foi contada nos corredores de linha reta. A pé o time demora mais, e sai antes para plantar na hora das demos.
-    m.executeAtClockSec = Math.min(Math.max(EXECUTE_CLOCK_RANGE.max, m.executeAtClockSec), m.executeAtClockSec + engineHeadStart(m.mapId, m.targetSite));
+    // A jogada com caminho próprio sai na hora dela: quando chega, o time já espera na porta.
+    if ((livePlay(m, 'TR')?.kind ?? 'DEFAULT') === 'DEFAULT') m.executeAtClockSec = Math.min(Math.max(EXECUTE_CLOCK_RANGE.max, m.executeAtClockSec), m.executeAtClockSec + engineHeadStart(m.mapId, m.targetSite));
   }
 
   m.smokeTimerSec = Math.max(0, m.smokeTimerSec - dt);
@@ -2526,6 +2721,7 @@ function step(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng): void {
     leaveMid(m);
     if (m.roundClockSec <= m.executeAtClockSec) beginExecute(m);
   }
+  runPlay(m);
   const careful = m.roundPhase === 'setup' ? respectAngles(m, meta) : [];
   if (m.roundPhase === 'execute') {
     saveLostRound(m);
@@ -2541,7 +2737,7 @@ function step(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng): void {
       if (call) noteCall(m, call.id, { noticedAt: m.roundElapsedSec });
     }
     const knownAt = m.noticedClockSec ?? (m.sim ? -Infinity : m.executeAtClockSec);
-    if (!m.ctRotated && !m.hushed && m.roundClockSec <= knownAt - ctRotationDelay(m.mapId, m.targetSite) * readSpeed(m.units, 'CT') * (hasHabit(m, 'ROTACIONA_CEDO', 'CT') ? EARLY_ROTATION : 1)) {
+    if (!m.ctRotated && !m.hushed && m.roundClockSec <= knownAt - ctRotationDelay(m.mapId, m.targetSite) * toldBy(m) * readSpeed(m.units, 'CT') * craftOf(m, 'CT').read * (hasHabit(m, 'ROTACIONA_CEDO', 'CT') ? EARLY_ROTATION : 1)) {
       m.ctRotated = true;
       // O plano pode ser do bomb antigo: a tabela dele mandaria a defesa para o lado errado.
       const plan = planOf(m);
@@ -2549,6 +2745,9 @@ function step(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng): void {
       rotateDefenders(m, planned && planned !== m.targetSite ? { ...plan, ctRotations: [] } : plan, alive(m, 'CT'), m.targetSite);
     }
     if (!m.trSaving) waiting = m.utilityPending ? [...waitOnce(m, 'MARCH', marchTogether(m)), ...releaseUtility(m)] : waitOnce(m, 'ENTRY', entryFirst(m));
+    // Jogada crua: cada um sai numa hora.
+    const since = m.executeAtClockSec - m.roundClockSec;
+    if (since < craftOf(m, 'TR').late) waiting.push(...alive(m, 'TR').filter((u) => since < lateBy(m, u)));
     const site = siteLandmark(m.mapId, m.targetSite);
     for (const u of alive(m, 'TR')) {
       // Um default não termina no bomb: o time fecha nele, e quem faz o lurk só vai no fim do round.

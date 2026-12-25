@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { MAP_IDS } from '../../data/maps.ts';
 import { getLocale, LOCALES, setLocale, td } from '../../i18n/index.tsx';
-import type { MatchTopic } from '../../types.ts';
+import type { MapId, MatchTopic } from '../../types.ts';
 import { averagePp, MAX_BENCH_PP } from '../prep.ts';
 import { career } from './depth/testKit.ts';
 import type { TrainingBlockKind } from './depth/types.ts';
@@ -18,6 +18,8 @@ const chance = (s: FmCareerState) => F.explainFmChance(s, s.selectedMapId)!;
 /** A semana com estes blocos já feitos, de segunda em diante. */
 const trained = (s: FmCareerState, ...kinds: TrainingBlockKind[]): FmCareerState =>
   ({ ...s, diary: { ...F.getDiary(s), day: 5, weekTraining: { weekAbs: F.absWeek(s), doneMask: (1 << kinds.length) - 1, applied: kinds.map((kind) => ({ kind })) } } });
+/** O livro do mapa dominado de ponta a ponta. */
+const mastered = (s: FmCareerState, map: MapId): FmCareerState => Array.from({ length: 30 }).reduce<FmCareerState>((n) => F.learnBook(n, map, 60), s);
 const rivals = (s: FmCareerState) => s.clubs.filter((c) => c.id !== s.userClubId).map((c) => facing(s, c.id));
 
 describe('a ficha é a mesma em todo lugar', () => {
@@ -44,19 +46,19 @@ describe('a ficha é a mesma em todo lugar', () => {
 
   it('nome curto, com tradução em todo idioma', () => {
     const books = [
-      ...Object.keys(F.CT_SETUPS).map((ctSetup) => ({ ctSetup })), ...Object.keys(F.TR_SETUPS).map((trSetup) => ({ trSetup })),
       ...Object.keys(F.PISTOL_PROTOCOLS).map((k) => ({ pistol: { CT: k, TR: k } })), ...Object.keys(F.ANTI_ECO_PROTOCOLS).map((antiEco) => ({ antiEco })),
     ] as Parameters<typeof F.setMapPlaybook>[2][];
     const base = week();
     const map = base.selectedMapId;
     const names = new Set<string>(['Treino deles']);
-    const add = (s: FmCareerState) => cards(s).forEach((c) => names.add(c.label));
+    // O nome da jogada tem o próprio teste.
+    const add = (s: FmCareerState) => cards(s).filter((c) => !c.play).forEach((c) => names.add(c.label));
     for (const s of rivals(base)) {
       add(s);
       const seen = { ...s, demoRoom: { ...s.demoRoom, revealed: F.getHiddenVices(rivalOf(s), s.season).map((v) => v.id) } };
       for (const id of MAP_IDS) F.rivalAnswers(seen, rivalOf(s), id).forEach((a) => names.add(a.card.label));
     }
-    for (const change of books) add(Array.from({ length: 40 }).reduce<FmCareerState>((n) => F.growFamiliarity(n, map, 8), F.setMapPlaybook(base, map, change)));
+    for (const change of books) add(mastered(F.setMapPlaybook(base, map, change), map));
     for (const level of [10, 90]) add({ ...base, weeklyPlan: { ...base.weeklyPlan, proficiency: { utility: level, retake: level, antiEco: level } } });
     for (const kind of ['RETAKE', 'UTILITARIO', 'DEMO_REVIEW', 'AIM_DM', 'SCRIM'] as const) add(trained(base, kind, kind));
     for (const topic of ['RETAKE', 'POSTPLANT', 'EXECUTE', 'SITE_A', 'SITE_B', 'OPENING', 'TRADES', 'ANTI_ECO'] as const)
@@ -137,16 +139,22 @@ describe('cada alavanca muda a chance e volta ao normal', () => {
     expect(lifted).toBeCloseTo(F.sharpnessOf(2) * 2, 1);
   });
 
-  it('livro: trocar o esquema muda a ficha do lado dele e custa familiaridade', () => {
-    const next = F.setMapPlaybook(base, map, { trSetup: 'FAST_EXEC' });
-    const [a, b] = [base, next].map((s) => F.bookValues(s, rivalOf(s), map));
-    expect(b.side.TR).not.toBe(a.side.TR);
-    expect(b.side.CT).toBeLessThan(a.side.CT);
+  it('livro: cada jogada tem a própria ficha, e tirar uma faz as outras saírem mais', () => {
+    const plays = (s: FmCareerState) => cards(s).filter((c) => c.play);
+    const [first, second] = F.getMapPlaybook(base, map).plays.TR;
+    expect(plays(base).map((c) => c.play)).toEqual(expect.arrayContaining([first, second]));
+    const next = F.togglePlay(base, first);
+    expect(plays(next).some((c) => c.play === first)).toBe(false);
+    const share = (s: FmCareerState) => plays(s).find((c) => c.play === second)!.share!;
+    expect(share(next)).toBeGreaterThan(share(base));
+    // Os rounds de TR com compra são os mesmos: só se dividem por menos jogadas.
+    const total = (s: FmCareerState) => plays(s).reduce((n, c) => n + c.share!, 0);
+    expect(total(next)).toBeCloseTo(total(base), 2);
     expect(next.prepDays![`book-${map}`]).toBe(F.absDay(base));
   });
 
   it('nenhuma semana joga a partida sozinha: tudo no máximo fica abaixo do teto', () => {
-    const full = Array.from({ length: 60 }).reduce<FmCareerState>((n) => F.growFamiliarity(n, map, 8), { ...F.studyRival(base), weeklyPlan: { ...base.weeklyPlan, proficiency: { utility: 100, retake: 100, antiEco: 100 } } });
+    const full = mastered({ ...F.studyRival(base), weeklyPlan: { ...base.weeklyPlan, proficiency: { utility: 100, retake: 100, antiEco: 100 } } }, map);
     const ready = trained(full, 'RETAKE', 'RETAKE', 'AIM_DM', 'AIM_DM', 'SCRIM');
     expect(cards(ready).reduce((n, c) => n + averagePp(c), 0)).toBeLessThan(MAX_BENCH_PP);
     expect(gain(ready)).toBeLessThan(25);

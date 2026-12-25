@@ -5,6 +5,7 @@ import { callInForce } from './calls.ts';
 import type { CallText } from './callStory.ts';
 import { DEFUSE_SECONDS, getOpponentScore, getUserScore, isPistolRound, metresTo, siteLandmark, zoneOf } from './liveMatch.ts';
 import { isMapPoint, opensHalf } from './overtime.ts';
+import { playName } from './plays.ts';
 
 export type ReadTone = 'flat' | 'good' | 'bad' | 'edge';
 export interface RoundRead {
@@ -126,12 +127,12 @@ function readMarking({ plan, units }: LiveMatchState): CallText | null {
   return marker && star ? text('read.stake.marked', { marker, star }) : null;
 }
 
-/** O que se sabe quando o round abre: o dinheiro dos dois lados, o plano do nosso e o que está em jogo. */
+/** O que se sabe quando o round abre: o dinheiro dos dois lados, o plano do nosso, pelo nome quando é jogada do livro, e o que está em jogo. */
 export function readOpening(m: LiveMatchState): RoundOpening {
   const attack = m.userSide === 'TR', foe: Side = attack ? 'CT' : 'TR';
   const setup = m.ctSetupLabel?.match(/^(\d)A-(\d)M-(\d)B$/);
   const move = m.plan?.move;
-  const plan = move ? text(MOVES[move.kind], { site: move.site ?? '' }) : attack
+  const plan = m.play && !m.play.dropped ? text(playName(m.play.id)) : move ? text(MOVES[move.kind], { site: move.site ?? '' }) : attack
     ? m.trStratLabel?.includes('rápido') ? text('read.plan.fast', { site: m.targetSite }) : m.trShape ? text(PLANS[m.trShape], { site: m.targetSite }) : text('read.toSite', { site: m.targetSite })
     : setup ? text('read.spread', { a: setup[1], mid: setup[2], b: setup[3] }) : null;
   const [ours, theirs] = [getUserScore(m), getOpponentScore(m)];

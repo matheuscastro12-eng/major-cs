@@ -22,9 +22,9 @@ describe('a partida alimenta a semana', () => {
     const stop = review(s)!;
     expect(stop.ref).toMatchObject({ kind: 'REVIEW', topic: 'RETAKE', tally: { won: 0, total: 6 } });
     expect(stop.mandatory).toBe(false);
-    // Mexer no livro só aparece quando rende: aqui a retomada não tem quem comande.
-    expect(F.boardFix(s, 'RETAKE', F.topicMatch(s, 'RETAKE')!.mapId)).toBeNull();
-    expect(F.getDecisionChoices(s, stop.id)).toEqual(['DRILL', 'TALK', 'SKIP']);
+    const { mapId } = F.topicMatch(s, 'RETAKE')!;
+    expect(F.playsAgainst(s, null, mapId).find((p) => p.play.id === F.boardFix(s, 'RETAKE', mapId)!.play)!.play.kind).toBe('RETAKE');
+    expect(F.getDecisionChoices(s, stop.id)).toEqual(['DRILL', 'REBOARD', 'TALK', 'SKIP']);
     const left = F.resolveDecision(s, stop.id, 'SKIP').state;
     expect([left.workPlan ?? null, review(left)]).toEqual([null, undefined]);
   });
@@ -56,23 +56,20 @@ describe('a partida alimenta a semana', () => {
     expectHealthy(next);
   });
 
-  it('prancheta muda o livro só daquele mapa, custa familiaridade e só vale nele', () => {
-    // A comissão só oferece a mudança que rende: procura uma nos clubes de mesmo calendário.
-    const topics: MatchTopic[] = ['SITE_B', 'EXECUTE', 'OPENING', 'ANTI_ECO', 'RETAKE'];
-    const found = ['furia', 'mibr', 'imperial', 'galorys'].flatMap((id) => {
-      const probe = sunday('SITE_B', { won: 0, total: 7 }, quiet(career(id)));
-      const topic = topics.find((x) => F.boardFix(probe, x, probe.matchHistory[0].mapId));
-      return topic ? [{ s: sunday(topic, { won: 0, total: 7 }, quiet(career(id))), topic }] : [];
-    });
-    expect(found.length).toBeGreaterThan(0);
-    const [{ s, topic }] = found;
+  it('prancheta ensaia a jogada que resolve, só naquele mapa, e some quando o time já a domina', () => {
+    const s = sunday('SITE_B', { won: 0, total: 7 });
     const { mapId } = s.matchHistory[0];
     expect(F.getDecisionChoices(s, review(s)!.id)).toContain('REBOARD');
+    const fix = F.boardFix(s, 'SITE_B', mapId)!;
     const next = F.resolveDecision(s, review(s)!.id, 'REBOARD').state;
-    expect(F.getMapPlaybook(next, mapId)).not.toEqual(F.getMapPlaybook(s, mapId));
-    expect(F.getMapPlaybook(next, mapId).familiarity).toBeLessThan(F.getMapPlaybook(s, mapId).familiarity);
+    const [old, now] = [F.getMapPlaybook(s, mapId), F.getMapPlaybook(next, mapId)];
+    expect(now.plays.CT).toContain(fix.play);
+    expect([F.levelOf(old, fix.play!), F.levelOf(now, fix.play!)].map(Math.round)).toEqual([fix.from, fix.to]);
+    if (fix.out) expect(now.plays.CT).not.toContain(fix.out);
     const other = mapId === 'de_nuke' ? 'de_mirage' : 'de_nuke';
-    expect([F.planFocus(next, mapId)?.topic, F.planFocus(next, other)]).toEqual([topic, null]);
+    expect([F.planFocus(next, mapId)?.topic, F.planFocus(next, other)]).toEqual(['SITE_B', null]);
+    const known = Array.from({ length: 12 }).reduce<FmCareerState>((n) => F.learnPlay(n, fix.play!, 20), s);
+    expect(F.boardFix(known, 'SITE_B', mapId)?.play).not.toBe(fix.play);
   });
 
   it('conversa vale na hora e melhora a moral de quem ouviu', () => {

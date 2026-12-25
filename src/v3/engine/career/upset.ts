@@ -9,15 +9,14 @@ import { adviseVeto, answerVeto } from '../mapVeto.ts';
 import type { VetoSide } from '../mapVeto.ts';
 import { planFacts } from '../planRead.ts';
 import type { PlanFacts } from '../planRead.ts';
-import { averagePp, cardLogit, STALE } from '../prep.ts';
-import { getActiveCounter } from './depthMechanics.ts';
+import { cardLogit, STALE } from '../prep.ts';
 import { hasStudied } from './depth/playbook.ts';
 import { canRunSchedule, getWeeklySchedule, restDuty, setTrainingBlock } from './depth/staff.ts';
 import type { TrainingBlock, TrainingBlockKind } from './depth/types.ts';
 import { absDay, firstDayOf, freeDays, getDiary, MATCH_DAY, trainedDays } from './diary.ts';
 import { metaStrengthGap } from './living.ts';
-import { careerPrep, cardShare, PP_STRENGTH, rivalAnswers, rivalAsk, rivalStyle, upsetPathOf } from './prepCards.ts';
-import type { RivalAnswer, WeekCard } from './prepCards.ts';
+import { careerPrep, cardShare, PP_STRENGTH, rivalAsk, rivalStyle, upsetPathOf, viceAnswer } from './prepCards.ts';
+import type { WeekCard } from './prepCards.ts';
 import { TOPIC_BLOCK } from './review.ts';
 import { absWeek, getUserClub, lineupStrength, mean, raceChance, rngFor, startersOf, teamRatingParts, winProbability } from './shared.ts';
 import type { FmCareerState, FmMapResult, FmUpsetPlan, HiddenMoment } from './types.ts';
@@ -211,16 +210,6 @@ const VICE_CAP = 30;
 /** Sem um costume que sirva a este mapa, o plano mira na leitura do mapa de calor, que rende menos. É também o palpite de quem não estudou. */
 const VICE_READ = 0.6;
 
-/** O que o plano pune neste mapa: o costume que a pessoa escolheu, o que mais aparece, ou a melhor leitura do mapa. */
-export function viceAnswer(state: FmCareerState, opponent: RealClub, mapId: MapId): RivalAnswer | null {
-  if (!hasStudied(state, opponent.id)) return null;
-  const answers = rivalAnswers(state, opponent, mapId);
-  const mine = getActiveCounter(state, opponent.id, mapId);
-  const chosen = mine && answers.find((a) => a.id === mine.id);
-  if (chosen) return chosen;
-  const often = (a: RivalAnswer) => Math.min(0.4, cardShare(a.card));
-  return [...answers].sort((a, b) => Number(b.from === 'HABIT') - Number(a.from === 'HABIT') || often(b) - often(a) || averagePp(b.card) - averagePp(a.card))[0] ?? null;
-}
 function viceStrength(state: FmCareerState, opponent: RealClub, mapId: MapId, full: number): number {
   const answer = viceAnswer(state, opponent, mapId);
   if (!answer) return full * VICE_READ;
@@ -355,31 +344,48 @@ export function planDays(state: FmCareerState, opponent: RealClub, path: UpsetPa
   const { blocks } = getWeeklySchedule(state);
   const ahead = [0, 1, 2, 3, 4].filter((d) => d >= today && !(trainedDays(state) & (1 << d)) && !blocks[d].playerId);
   const program = programOf(state, opponent, path);
+  const plan = upsetPlanFor(state, opponent.id);
+  if (plan?.path === path) for (const { kind } of rehearsedDays(state, opponent, plan)) program.splice(program.indexOf(kind), 1);
   const booked = fulfil(program, ahead.map((day) => ({ day, kind: blocks[day].kind }))).map(({ day, kind }) => {
     program.splice(program.indexOf(kind), 1);
     return day;
   });
-  // O trabalho de domingo e a folga prometida não saem da agenda. O treino que o jogo pede e a folga comum são os últimos a sair.
+  // O trabalho de domingo e a folga prometida não saem da agenda. O treino que o jogo pede, a folga comum e a jogada marcada são os últimos a sair.
   const duty = restDuty(state);
   const asked = hasStudied(state, opponent.id) ? TOPIC_BLOCK[rivalAsk(state, opponent)] : null;
   const free = ahead.filter((d) => !booked.includes(d) && !state.workPlan?.schedule?.days.includes(d));
-  const cost = ({ kind }: TrainingBlock) => (kind === 'DESCANSO' ? 2 : Number(kind === asked));
+  const cost = ({ kind, playId }: TrainingBlock) => (playId ? 3 : kind === 'DESCANSO' ? 2 : Number(kind === asked));
   const rests = free.filter((d) => blocks[d].kind === 'DESCANSO').slice(duty ? Math.max(0, duty.have - duty.promise.target) : 5);
   const open = free.filter((d) => !rests.includes(d)).sort((a, b) => cost(blocks[a]) - cost(blocks[b]) || a - b).slice(0, program.length).sort((a, b) => a - b);
   return [...booked.map((day) => ({ day, kind: blocks[day].kind, booked: true })), ...open.map((day, i) => ({ day, kind: program[i], booked: false }))].sort((a, b) => a.day - b.day);
 }
 
-/** Sem plano, com a agenda de antes nos dias pedidos. O treino que a pessoa mudou depois fica como ela deixou. */
+/** Sem plano, com a agenda de antes nos dias pedidos. O treino que a pessoa mudou depois, ou a jogada que marcou nele, fica como ela deixou. */
 function withoutPlan(state: FmCareerState, days: (day: number) => boolean): FmCareerState {
   if (!state.upsetPlan) return state;
   const { blocks } = getWeeklySchedule(state);
-  return state.upsetPlan.swaps.filter(({ day, kind }) => days(day) && blocks[day].kind === kind)
+  return state.upsetPlan.swaps.filter(({ day, kind }) => days(day) && blocks[day].kind === kind && !blocks[day].playId)
     .reduce<FmCareerState>((s, { day, before }) => setTrainingBlock(s, day, before), { ...state, upsetPlan: null });
 }
 /** Desiste do plano e devolve a agenda dos dias que faltam. */
 export const dropUpsetPath = (state: FmCareerState): FmCareerState => withoutPlan(state, (day) => !(trainedDays(state) & (1 << day)));
 /** O jogo acabou, e o plano com ele: a semana que vem começa da agenda de antes. */
 export const closeUpsetPlan = (state: FmCareerState): FmCareerState => withoutPlan(state, () => true);
+
+/** Põe na agenda o que o plano ainda pede, e guarda o que havia em cada dia que ele trocou. */
+export function bookPlan(state: FmCareerState, opponent: RealClub, plan: FmUpsetPlan): FmCareerState {
+  const { path } = plan;
+  const chosen: FmCareerState = { ...state, upsetPlan: plan };
+  const mapId = path === 'HOME' ? homeMaps(chosen, opponent)[0] ?? chosen.selectedMapId : chosen.selectedMapId;
+  const { blocks } = getWeeklySchedule(state);
+  // O plano de casa leva ao mapa dele o que a agenda já tinha. A jogada marcada nesse mapa já é o ensaio que ele pede, e fica.
+  const moves = ({ day, booked }: { day: number; booked: boolean }) => !booked || (path === 'HOME' && !(blocks[day].playId && blocks[day].mapId === mapId));
+  const days = planDays(chosen, opponent, path).filter(moves);
+  return days.reduce<FmCareerState>(
+    (s, { day, kind }) => setTrainingBlock(s, day, { kind, ...((kind === 'SCRIM' || kind === 'UTILITARIO') && { mapId }) }),
+    { ...chosen, upsetPlan: { ...plan, swaps: [...plan.swaps, ...days.map(({ day, kind }) => ({ day, kind, before: blocks[day] }))] } },
+  );
+}
 
 /**
  * Escolhe um caminho e põe na agenda o que ele pede. Trocar devolve a semana antes de montar a nova; escolher de novo o
@@ -388,16 +394,7 @@ export const closeUpsetPlan = (state: FmCareerState): FmCareerState => withoutPl
 export function takeUpsetPath(state: FmCareerState, opponent: RealClub, path: UpsetPath, moment?: HiddenMoment): FmCareerState {
   const current = upsetPlanFor(state, opponent.id);
   if (current?.path === path) return moment && moment !== current.moment ? { ...state, upsetPlan: { ...current, moment } } : state;
-  const clean = dropUpsetPath(state);
-  const plan: FmUpsetPlan = { rivalId: opponent.id, path, day: absDay(state), swaps: [], ...(path === 'HIDDEN' && { moment: moment ?? 'PISTOL' }) };
-  const chosen: FmCareerState = { ...clean, upsetPlan: plan };
-  const mapId = path === 'HOME' ? homeMaps(chosen, opponent)[0] ?? chosen.selectedMapId : chosen.selectedMapId;
-  const days = planDays(chosen, opponent, path).filter((d) => !d.booked || path === 'HOME');
-  const { blocks } = getWeeklySchedule(clean);
-  return days.reduce<FmCareerState>(
-    (s, { day, kind }) => setTrainingBlock(s, day, { kind, ...((kind === 'SCRIM' || kind === 'UTILITARIO') && { mapId }) }),
-    { ...chosen, upsetPlan: { ...plan, swaps: days.map(({ day, kind }) => ({ day, kind, before: blocks[day] })) } },
-  );
+  return bookPlan(dropUpsetPath(state), opponent, { rivalId: opponent.id, path, day: absDay(state), swaps: [], ...(path === 'HIDDEN' && { moment: moment ?? 'PISTOL' }) });
 }
 
 /** Dias que ainda vão ensaiar o plano: nenhum outro conselho mexe neles. */

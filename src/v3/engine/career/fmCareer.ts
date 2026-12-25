@@ -58,7 +58,7 @@ import { deskLock } from './depth/window.ts';
 import { rebaseDiary, stepDay } from './day.ts';
 import { fileGrowth, growPlayer, PLAYING } from './growth.ts';
 import { matchPace, rivalHabits } from './prepCards.ts';
-import { delegatedReceipts, fileReceipts, liveReceipts } from './receipts.ts';
+import { creditCalls, delegatedReceipts, fileReceipts, liveReceipts } from './receipts.ts';
 import { expireWorkPlan, reviewMatch, tallyMap } from './review.ts';
 import type { DayStep } from './day.ts';
 import { getAdvanceStops, getDayContext, syncDecisions } from './decisions.ts';
@@ -78,15 +78,13 @@ import { closeUpsetPlan, drawPlan, dropUpsetPath, expectedVeto, homeRoute, liveP
 export type * from './types.ts';
 export { HALF_ROUNDS, OVERTIME_HALF, REGULATION_ROUNDS, quickRounds, quickSides } from './quickMatch.ts';
 export { withKills } from './scoreboard.ts';
-export { generateOpponentHeatmap, openDemoReview, optionOnMap, rehearsedOption, selectAntiStrat } from './demo.ts';
+export { generateOpponentHeatmap, openDemoReview, readHeatmap, optionOnMap, rehearsedOption, selectAntiStrat } from './demo.ts';
 export { answerInboxMessage, markInboxRead } from './inbox.ts';
-export {
-  hasFmSidePlan, orderedStarters, resetFmSidePlan, resolveFmSidePlan, resolveTeamBoard, setFmSidePlan,
-} from './tactics.ts';
-export { BOARD_ROUNDS } from '../liveMatch.ts';
-export { aimShare, otherBomb } from './boardCards.ts';
-export { boardWorth } from './boardWorth.ts';
-export type { BoardWorth } from './boardWorth.ts';
+export { orderedStarters, resolveFmSidePlan, resolveTeamBoard, setFmSidePlan } from './tactics.ts';
+export { jobRating, playEdges, playSpotsNow } from './playCards.ts';
+export type { PlayEdge, PlayOn, PlayReason, PlayReasonId } from './playCards.ts';
+export { bookPlay, dayFor, isWeekClosed, isWithAssistant, levelGain, openDays, playDays, playLessons, setTrainingFocus, trainingFocus, unbookPlay, withAssistant } from './playWeek.ts';
+export type { PlayLesson } from './playWeek.ts';
 export {
   hireOrUpgradeStaff, launchScoutingMission, loanFeeK, LOAN_WEEKS, MAX_STAFF_LEVEL, missionPlan, withNextLevel, negotiateContractRenewal,
   promoteAcademyProspect, renewalAskFor, renewalAskK, SCOUTING_COST_K, signFreeAgent, STAFF_CATALOG, staffCostK, submitTransferBid,
@@ -114,7 +112,7 @@ export { canCallSale, canJourney, CLOSE_TEAM, clubOffers, currentCalls, decideSq
 export type { CallsPreview, ClubOffer, Difficulty, EventOdds, Finding, RivalOdds, SquadCalls, SquadRead, SquadReport } from './firstDay.ts';
 export { chancePoints } from './chance.ts';
 export type { ChancePart, MatchChance } from './chance.ts';
-export { BLOCK_SHARPENS, cardShare, analystEdge, careerPrep, chooseAnswer, chosenAnswer, duoAverage, rivalAnswers, rivalAsk, rivalDrill, rivalHabits, rivalStyle, seenPrep, SHARP_FROM, sharpnessOf, styleCards, STYLE_HOLD, weekBlocks, weekDrills, workPp } from './prepCards.ts';
+export { BLOCK_SHARPENS, cardShare, analystEdge, careerPrep, chooseAnswer, chosenAnswer, duoAverage, matchPace, playsAgainst, rivalAnswers, rivalAsk, rivalDrill, rivalHabits, rivalStyle, seenPrep, SHARP_FROM, sharpnessOf, styleCards, STYLE_HOLD, weekBlocks, weekDrills, workPp } from './prepCards.ts';
 export type { RivalAnswer, WeekCard, WeekDrill } from './prepCards.ts';
 export { FEW_CASES, listedReceipts, mergeReceipts, receiptVerdict, weekReceipts } from './receipts.ts';
 export type { ReceiptVerdict } from './receipts.ts';
@@ -123,8 +121,8 @@ export type { PrepMove } from './moves.ts';
 export { growthOdds } from './growth.ts';
 export type { GrowthOdds } from './growth.ts';
 export { UPSET_PATHS } from './upset.ts';
-export { upsetSum, upsetView, withoutUpset } from './upsetView.ts';
-export type { UpsetDay, UpsetDetail, UpsetOffer, UpsetSum, UpsetView } from './upsetView.ts';
+export { planWeek, upsetSum, upsetView, withoutUpset } from './upsetView.ts';
+export type { PlanWeek, UpsetDay, UpsetDetail, UpsetOffer, UpsetSum, UpsetView } from './upsetView.ts';
 export { weekWorth } from './weekWorth.ts';
 export type { DayWorth, WeekWorth } from './weekWorth.ts';
 export type { BoardFix } from './review.ts';
@@ -605,7 +603,7 @@ export function startFmCareerMatch(input: FmCareerState, mapId?: MapId): FmCaree
     underdog: isUnderdog(odds),
     rivalHabits: rivalHabits(state, opponent, map),
     rivalLean: rivalLean(state, opponent, map),
-    board: resolveTeamBoard(state, map),
+    board: resolveTeamBoard(state, map, opponent),
     coach: createCoach(opponent.id, coachPlans(state, opponent.id, map), startersOf(opponent).map((p) => ({ nick: p.nick, role: p.role, skill: p.overall, age: p.age }))),
   });
   return { ...reachMatchDay(state), selectedMapId: map, liveMatch };
@@ -645,7 +643,7 @@ function recordMap(input: FmCareerState, tournament: Tournament, opponent: RealC
     id, bestOf, maps, scoreUser, scoreOpponent, fixture, last: !following, place: edition ? placeOf(edition, state.userClubId) : null,
     ...(series.odds && (plan || isUnderdog(series.odds)) && { upset: { ...series.odds, ...(plan && { plan }) } }),
   });
-  next = trackArrivals(fileReceipts(reviewMatch(state, spreadFmMatch(state, next, tournament, opponent, maps, { ...(bestOf === 1 && match && { match }), last: !following }), maps), maps));
+  next = trackArrivals(creditCalls(fileReceipts(reviewMatch(state, spreadFmMatch(state, next, tournament, opponent, maps, { ...(bestOf === 1 && match && { match }), last: !following }), maps), maps), maps));
   next = syncDecisions(addNote(next, { code: next.matchHistory[0].result === 'V' ? 'MATCH_WON' : 'MATCH_LOST', refId: id }));
   return following ? openFixture({ ...next, nextOpponentId: following.opponentId }) : openPostMatchStory(next);
 }
@@ -729,7 +727,7 @@ function simulateMap(input: FmCareerState, tournament: Tournament, opponent: Rea
   const star = card && livePlan(state, opponent, mapId)?.starId;
   const foes = startersOf(opponent).map((p) => (p.id === star ? { ...p, stats: markedStats(p.stats, card!.pp) } : p));
   return recordMap(state, tournament, opponent, fixture, series, {
-    mapId, scoreUser, scoreOpponent, playedLive: false, rounds, tallies: tallyMap(state, mapId, { rounds }, id),
+    mapId, scoreUser, scoreOpponent, playedLive: false, rounds, tallies: tallyMap(state, mapId, { rounds, hit }, id),
     prep: delegatedReceipts(state, opponent, mapId, rounds, id, hit), ...(hit !== undefined && { hit }),
     lines: withKills([...simulateStatLines(five.map((p) => ({ ...p, overall: p.overall + shine[p.id] })), won, numbers), ...simulateStatLines(foes, !won, numbers)],
       (l) => five.some((p) => p.id === l.playerId), rounds.length, numbers),

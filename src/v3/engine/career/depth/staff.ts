@@ -4,6 +4,7 @@ import type { RealClub, RealPlayer } from '../../../data/realTeams.ts';
 import { getActiveTournamentForWeek } from '../../../data/tournaments.ts';
 import type { VenueThemeId } from '../../../data/tournaments.ts';
 import type { MapId, PlayerAttributes } from '../../../types.ts';
+import { playById } from '../../../data/plays.ts';
 import { ATTR, clamp, mapDisplayName } from '../../career.ts';
 import { shiftFans } from '../../hltv/hltvEngine.ts';
 import { rereadDemo } from '../demo.ts';
@@ -17,7 +18,7 @@ import type { FmCareerState, FmDiary, FmTrainingFocus, FmWorkday, StaffRole } fr
 import { blockGains } from './blockGains.ts';
 import type { BlockGain } from './blockGains.ts';
 import { activePromises, creditIndividualTraining, growPairs, weeklySessions } from './lockerRoom.ts';
-import { growFamiliarity } from './playbook.ts';
+import { learnBook, learnPlay, weakestPlay } from './playbook.ts';
 import { getPersonalityTraits, raiseKnowledge } from './scouting.ts';
 import { attributesForLevel, rollStaffCandidates, STAFF_ROLES } from './staffPool.ts';
 import { getDepth, isMapId, pct, REGION_UTC, round1, withDepth } from './state.ts';
@@ -165,8 +166,8 @@ export function advanceCondition(state: FmCareerState): FmCareerState {
 // ─── Agenda da semana ────────────────────────────────────────────────────────
 
 export const TRAINING_BLOCKS: Record<TrainingBlockKind, { label: string; effect: string; fatigue: number; burnout: number }> = {
-  SCRIM: { label: 'Scrim', effect: 'Familiaridade no mapa e entrosamento das duplas.', fatigue: 4, burnout: 1.5 },
-  UTILITARIO: { label: 'Utilitária', effect: 'Granadas e um pouco de familiaridade no mapa.', fatigue: 2, burnout: 0.5 },
+  SCRIM: { label: 'Scrim', effect: 'O livro inteiro do mapa e o entrosamento das duplas.', fatigue: 4, burnout: 1.5 },
+  UTILITARIO: { label: 'Jogada', effect: 'Uma jogada do mapa até sair no tempo, com as granadas dela.', fatigue: 2, burnout: 0.5 },
   DEMO_REVIEW: { label: 'Análise de demo', effect: 'Conhecimento do próximo adversário e disciplina contra eco.', fatigue: 0, burnout: 0.5 },
   AIM_DM: { label: 'Aim e deathmatch', effect: 'Mira e reflexo. Pode focar em um jogador.', fatigue: 3, burnout: 1 },
   BOOTCAMP: { label: 'Dia de bootcamp', effect: 'Todos os fundamentos e o entrosamento, com carga alta.', fatigue: 6, burnout: 3 },
@@ -196,6 +197,7 @@ export function canScrimAgainst(state: FmCareerState, opponentId: string): { ok:
 function validBlock(state: FmCareerState, block: TrainingBlock): boolean {
   return !!TRAINING_BLOCKS[block.kind] && (block.mapId === undefined || isMapId(block.mapId))
     && (!block.opponentId || (block.kind === 'SCRIM' && canScrimAgainst(state, block.opponentId).ok))
+    && (!block.playId || (block.kind === 'UTILITARIO' && !!playById(block.playId) && (!block.mapId || playById(block.playId)!.mapId === block.mapId)))
     && (!block.playerId || ((block.kind === 'AIM_DM' || block.kind === 'UTILITARIO') && getUserClub(state).players.some((p) => p.id === block.playerId)));
 }
 
@@ -293,16 +295,18 @@ const FOCUS_WEEK: Record<FmTrainingFocus, TrainingBlockKind[]> = {
 };
 const usesMap = (kind: TrainingBlockKind) => kind === 'SCRIM' || kind === 'UTILITARIO' || kind === 'BOOTCAMP';
 
+/** Um treino marcado: com o mapa, quando ele se faz num mapa. */
+export const blockOf = (kind: TrainingBlockKind, mapId: MapId): TrainingBlock => ({ kind, ...(usesMap(kind) && { mapId }) });
+/** Os cinco dias da semana pronta de um foco. */
+const focusWeek = (focus: FmTrainingFocus, mapId: MapId): TrainingBlock[] => FOCUS_WEEK[focus].map((kind) => blockOf(kind, mapId));
+
 /** Dias que o trabalho da semana ocupa na agenda: o foco passa por volta deles. */
 const drilledDays = (state: FmCareerState) => state.workPlan?.schedule?.days ?? [];
 
-/**
- * Preenche a agenda com o foco pedido, e ela se repete toda semana até mudar. Dia já treinado, sessão individual e dia
- * do trabalho em teste ficam como estão.
- */
-export function setTrainingFocus(state: FmCareerState, focus: FmTrainingFocus, mapId: MapId = state.selectedMapId): FmCareerState {
+/** Preenche a agenda com o foco pedido. Dia já treinado, sessão individual e dia do trabalho em teste ficam como estão. */
+export function fillWeek(state: FmCareerState, focus: FmTrainingFocus, mapId: MapId): FmCareerState {
   const schedule = getWeeklySchedule(state);
-  const week = FOCUS_WEEK[focus].map((kind): TrainingBlock => ({ kind, ...(usesMap(kind) && { mapId }) }));
+  const week = focusWeek(focus, mapId);
   const fill = (blocks: WeekBlocks, kept: (day: number) => boolean) => blocks.map((b, i) => (kept(i) || b.playerId ? b : week[i])) as WeekBlocks;
   const done = trainedDays(state);
   const plan = state.workPlan;
@@ -310,10 +314,10 @@ export function setTrainingFocus(state: FmCareerState, focus: FmTrainingFocus, m
   return withDepth(next, { schedule: { ...schedule, active: true, blocks: fill(schedule.blocks, (i) => !!(done & (1 << i)) || drilledDays(state).includes(i)) } });
 }
 
-/** O foco que a agenda segue hoje, ou null quando ela foi montada dia a dia. */
-export function trainingFocus(state: FmCareerState): FmTrainingFocus | null {
+/** O foco que a agenda segue, ou null quando ela foi montada dia a dia. Os dias em `aside` não contam na comparação. */
+export function focusOf(state: FmCareerState, aside: readonly number[] = []): FmTrainingFocus | null {
   const { blocks } = getWeeklySchedule(state);
-  const fixed = drilledDays(state);
+  const fixed = [...drilledDays(state), ...aside];
   return (Object.keys(FOCUS_WEEK) as FmTrainingFocus[]).find((f) => blocks.every((b, i) => b.playerId || fixed.includes(i) || b.kind === FOCUS_WEEK[f][i])) ?? null;
 }
 
@@ -337,11 +341,17 @@ function shiftProficiency(state: FmCareerState, change: Partial<Record<'utility'
   } } };
 }
 
+/** Domínio que um dia ensina: o de jogada, a uma só; a scrim e o bootcamp, ao livro inteiro do mapa, que divide. */
+export const PLAY_LESSON = 26;
+const SCRIM_LESSON = 28;
+const INTERNAL_LESSON = 17;
+const CAMP_LESSON = 24;
+
 /** Joga a scrim: o resultado não vale ranking, mas adversário forte ensina mais. */
 function playScrim(state: FmCareerState, day: number, mapId: MapId, opponent: RealClub | undefined): FmCareerState {
   const starters = startersOf(getUserClub(state)).map((p) => p.id);
   const gap = opponent ? lineupStrength(opponent) - lineupStrength(getUserClub(state)) : -4;
-  let next = growPairs(growFamiliarity(state, mapId, opponent ? 5 + clamp(gap * 0.25, -1, 2) : 3), starters, opponent ? 2.4 : 1.5);
+  let next = growPairs(learnBook(state, mapId, opponent ? SCRIM_LESSON + clamp(gap * 1.4, -6, 11) : INTERNAL_LESSON), starters, opponent ? 2.4 : 1.5);
   if (!opponent) return next;
   const rng = rngFor(state, `scrim-${day}`);
   const share = clamp(winProbability(-gap) + (rng() - 0.5) * 0.3, 0.15, 0.85);
@@ -379,7 +389,7 @@ function runBlock(state: FmCareerState, block: TrainingBlock, day: number): FmCa
       break;
     }
     case 'UTILITARIO':
-      next = trainAttributes(shiftProficiency(growFamiliarity(next, mapId, 1.5), { utility: 2 }), `util-${day}`, [ATTR.UTILITARIO], coach, block.playerId);
+      next = trainAttributes(shiftProficiency(learnPlay(next, block.playId ?? weakestPlay(next, mapId), PLAY_LESSON * (again ? SAME_AGAIN.learn : 1) * (block.playerId ? 0.5 : 1)), { utility: 2 }), `util-${day}`, [ATTR.UTILITARIO], coach, block.playerId);
       break;
     case 'DEMO_REVIEW': {
       const rival = next.clubs.find((c) => c.id === next.nextOpponentId);
@@ -391,7 +401,7 @@ function runBlock(state: FmCareerState, block: TrainingBlock, day: number): FmCa
       next = trainAttributes(next, `aim-${day}`, [ATTR.AIM, ATTR.REFLEXO], coach, block.playerId);
       break;
     case 'BOOTCAMP':
-      next = growPairs(shiftChemistry(shiftProficiency(growFamiliarity(next, mapId, 2), { utility: 1, retake: 2, antiEco: 1 }), 1), getUserClub(next).players.map((p) => p.id), 2);
+      next = growPairs(shiftChemistry(shiftProficiency(learnBook(next, mapId, CAMP_LESSON), { utility: 1, retake: 2, antiEco: 1 }), 1), getUserClub(next).players.map((p) => p.id), 2);
       break;
     case 'RETAKE':
       next = trainAttributes(shiftProficiency(next, { retake: 3 }), `retake-${day}`, [ATTR.POSICIONAMENTO, ATTR.CLUTCH], coach);
@@ -413,9 +423,10 @@ export const canRunSchedule = (state: FmCareerState) => {
   return active && lastRunAbsWeek !== now && state.weeklyPlan.lastTrainedAbsWeek !== now;
 };
 
-/** O bloco como vai rodar: mapa fixado e, sem adversário válido, scrim interna. */
-function settleBlock(state: FmCareerState, block: TrainingBlock): TrainingBlock {
-  const fixed: TrainingBlock = { ...block, ...(usesMap(block.kind) ? { mapId: block.mapId ?? state.selectedMapId } : {}) };
+/** O bloco como vai rodar: mapa e jogada fixados e, sem adversário válido, scrim interna. */
+export function settleBlock(state: FmCareerState, block: TrainingBlock): TrainingBlock {
+  const fixed: TrainingBlock = { ...block, ...(usesMap(block.kind) ? { mapId: playById(block.playId)?.mapId ?? block.mapId ?? state.selectedMapId } : {}) };
+  if (fixed.kind === 'UTILITARIO') fixed.playId ??= weakestPlay(state, fixed.mapId!);
   if (fixed.opponentId && !canScrimAgainst(state, fixed.opponentId).ok) delete fixed.opponentId;
   return fixed;
 }

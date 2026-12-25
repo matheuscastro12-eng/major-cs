@@ -3,6 +3,7 @@ import { gunzipSync } from 'node:zlib';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { LiveMatchState, MapId, MapMeta, PlayerRole } from '../../types.ts';
 import { findPlan, MAP_IDS, MAP_UNIT_POSITIONS } from '../../data/maps.ts';
+import { playsOf } from '../../data/plays.ts';
 import { advanceAhead } from '../lookAhead.ts';
 import { createLiveMatchFromLineups, getPlanSite, metresTo, ROUND_SECONDS, siteLandmark, startNextRound, tickLiveMatch } from '../liveMatch.ts';
 import { leap, walk } from './body.ts';
@@ -258,9 +259,13 @@ describe('o corpo e o terreno', () => {
     const on = metaOf(id, stageOf(id));
     let [rounds, attackers, closing] = [0, 0, 0];
     for (let seed = 1; rounds < 6; seed++) {
-      const book = { ctSetup: '2-1-2', trSetup: 'DEFAULT_CONTROL' } as const;
-      let m = startNextRound({ ...start(id, seed), roundPhase: 'ended', round: 3, userSide: 'TR', board: book });
+      const { units, ...open } = start(id, seed);
+      const rich = units.map((u) => ({ ...u, money: 16_000 }));
+      // Uma seed com a jogada do livro, a outra com o default que o time joga sem livro nenhum.
+      const book = seed % 2 ? { plays: [{ id: playsOf(id, 'TR').find((p) => p.kind === 'DEFAULT')!.id, mastery: 'DRILLED' as const }] } : undefined;
+      let m = startNextRound({ ...open, units: rich, roundPhase: 'ended', round: 3, userSide: 'TR', board: book });
       if (m.trShape !== 'default') continue;
+      expect(!!m.play).toBe(!!book);
       rounds++;
       while (m.roundPhase === 'setup') m = tickLiveMatch(m, 0.5, on);
       expect(m.roundPhase).toBe('execute');

@@ -6,7 +6,7 @@ import { ageGrowthFactor, getUserClub, mean, rngFor, startersOf, updateUserPlaye
 import type { FmCareerState, FmMatchRecord } from '../types.ts';
 import { advanceDeals, payMajorBonuses, payPrizeShares, settleBenchCuts } from './deals.ts';
 import { advanceLockerRoom, evaluatePromisesWeekly, getLanguageAdaptation, growPairs, languagePenalty } from './lockerRoom.ts';
-import { closeAntiStrat, growFamiliarity } from './playbook.ts';
+import { closeAntiStrat, rustPlays } from './playbook.ts';
 import { coolRivalries, recordRivalryMatch, sendPreMatchPress } from './press.ts';
 import { advanceScouts, getPersonalityTraits } from './scouting.ts';
 import { chargeRiders, payGoalBonuses, pruneTies } from './signing.ts';
@@ -58,11 +58,10 @@ export function conditionStrengthGap(state: FmCareerState, opponent: RealClub): 
   return mean(startersOf(getUserClub(state)).map((p) => userSkillDelta(state, p, lan))) - mean(startersOf(opponent).map((p) => rivalSkillDelta(p, lan)));
 }
 
-/** Depois do placar: premiação dividida, rivalidade, duplas, familiaridade e plano gasto. */
+/** Depois do placar: premiação dividida, rivalidade, duplas e plano gasto. */
 export function recordDepthMatch(state: FmCareerState, record: FmMatchRecord, tournament: Tournament): FmCareerState {
-  let next = recordRivalryMatch(payPrizeShares(state, record), record, tournament);
-  next = growPairs(next, startersOf(getUserClub(next)).map((p) => p.id), record.result === 'V' ? 0.6 : 0.3);
-  for (const mapId of record.maps?.map((m) => m.mapId) ?? [record.mapId]) next = growFamiliarity(next, mapId, 1);
+  const paid = recordRivalryMatch(payPrizeShares(state, record), record, tournament);
+  const next = growPairs(paid, startersOf(getUserClub(paid)).map((p) => p.id), record.result === 'V' ? 0.6 : 0.3);
   return closeAntiStrat(next, 'CONSUMIDO', record.opponentId);
 }
 
@@ -77,7 +76,7 @@ function breakThrough(state: FmCareerState): FmCareerState {
 
 /** Fim da semana, ainda no calendário dela. */
 export const closeDepthWeek = (state: FmCareerState): FmCareerState =>
-  coolRivalries(pruneTies(advanceDeals(advanceScouts(breakThrough(advanceCondition(advanceLockerRoom(closeStoryWeek(chargeRiders(endRest(settleStay(evaluatePromisesWeekly(state))))))))))));
+  rustPlays(coolRivalries(pruneTies(advanceDeals(advanceScouts(breakThrough(advanceCondition(advanceLockerRoom(closeStoryWeek(chargeRiders(endRest(settleStay(evaluatePromisesWeekly(state)))))))))))));
 
 /** Começo da semana nova, com adversário definido. */
 export function openDepthWeek(state: FmCareerState, isNewMonth: boolean): FmCareerState {

@@ -393,9 +393,9 @@ export interface InboxMessage {
 export type FmPace = TeamStyle;
 
 export interface FmSidePlan {
-  /** ID do titular → landmark do radar. */
-  assignments: Record<string, string>;
   pace: FmPace;
+  /** Save de antes das jogadas: titular → callout. Vai para o livro do mapa ao abrir. */
+  assignments?: Record<string, string>;
 }
 
 export interface FmTactics {
@@ -649,7 +649,7 @@ export interface FmMapResult {
 }
 
 /** Uma ficha do preparo depois do jogo: rounds em que valeu e quantos o time ganhou. */
-export interface FmPrepReceipt extends Pick<PrepCard, 'id' | 'source' | 'when' | 'side' | 'pp' | 'label'> {
+export interface FmPrepReceipt extends Pick<PrepCard, 'id' | 'source' | 'when' | 'side' | 'pp' | 'label' | 'play'> {
   /** Dia da carreira em que a pessoa decidiu. */
   day?: number;
   total: number;
