@@ -127,8 +127,8 @@ export async function listOrders(password: string, q: { query?: string; filter?:
 export interface RevenueDay {
   day: string;
   vitPix: number; vitStripe: number; vitOther: number; vitAdmin: number;
-  /** o que as vitalícias do dia valeram · quanto disso é estimado pelo preço de hoje */
-  vitCents: number; vitEstCents: number;
+  /** o que as vitalícias do dia valeram · quanto disso foi no cartão · quanto é estimado pelo preço de hoje */
+  vitCents: number; vitStripeCents: number; vitEstCents: number;
   orders: number; ordPixCents: number; ordStripeCents: number;
   coinsCents: number; passeCents: number;
   visitors: number;

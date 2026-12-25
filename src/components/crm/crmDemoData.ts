@@ -71,15 +71,16 @@ const days = Array.from({ length: 60 }, (_, i) => ({
   vitPix: 2 + ((i * 7) % 5),
   vitStripe: (i * 5) % 3,
   vitOther: 0,
-  vitAdmin: 0,
+  vitAdmin: i % 9 === 4 ? 1 : 0,
   vitCents: (2 + ((i * 7) % 5) + ((i * 5) % 3)) * 2990,
+  vitStripeCents: ((i * 5) % 3) * 2990,
   vitEstCents: 0,
   orders: 3,
   ordPixCents: 1500,
   ordStripeCents: 2000,
   coinsCents: 500 * (i % 6),
   passeCents: 3500 - 500 * (i % 6),
-  visitors: 140,
+  visitors: 120 + i + ((i * 37) % 50),
 }));
 const kpis: AccountsKpis = {
   totalContas: 598,
