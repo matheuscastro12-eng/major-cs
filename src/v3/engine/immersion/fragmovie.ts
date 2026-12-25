@@ -150,7 +150,7 @@ export function savePlays(hall: HallOfFameState, m: Omit<HallMatch, 'rating' | '
 /** Guarda as capas novas do portal: a lista de matérias gira, a história fica. O que aconteceu antes da carreira não é capa dela. */
 export function archiveCovers(hall: HallOfFameState, articles: HltvArticle[]): HallOfFameState {
   const known = new Set(hall.covers.map((c) => c.id));
-  const fresh = articles.filter((a) => a.weight === 3 && !a.date && !known.has(a.id)).map(({ id, season, week, kind, tale, headline }): HltvCover => ({ id, season, week, kind, ...(tale ? { tale } : { headline }) }));
+  const fresh = articles.filter((a) => a.weight === 3 && !a.date && !known.has(a.id)).map(({ id, season, week, kind, tale, headline }): HltvCover => ({ id, season, week, kind, ...(tale ? { tale: { ...tale, say: [] } } : { headline }) }));
   return fresh.length ? { ...hall, covers: [...fresh, ...hall.covers].slice(0, COVER_LIMIT) } : hall;
 }
 

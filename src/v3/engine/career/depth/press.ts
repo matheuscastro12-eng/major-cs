@@ -4,6 +4,7 @@ import { VENUE_THEMES } from '../../../data/tournaments.ts';
 import type { ArenaPressure, Tournament } from '../../../data/tournaments.ts';
 import { clamp, decimalText, formatMoneyK } from '../../career.ts';
 import { publishArticle, shiftFans } from '../../hltv/hltvEngine.ts';
+import { again } from '../../hltv/tale.ts';
 import { getBoardReport } from '../board.ts';
 import type { BoardReport } from '../board.ts';
 import { getDiary } from '../diary.ts';
@@ -31,7 +32,7 @@ export function shiftRivalry(state: FmCareerState, clubId: string, delta: number
   if (!club || clubId === state.userClubId || !delta || (before === 0 && delta < 0)) return state;
   const heat = pct(before + delta);
   const old = getDepth(state).clubRivalries[clubId];
-  const rivalry: ClubRivalry = { clubId, heat, reason: delta > 0 ? reason : old?.reason ?? reason, lastAbsWeek: absWeek(state) };
+  const rivalry: ClubRivalry = { ...old, clubId, heat, reason: delta > 0 ? reason : old?.reason ?? reason, lastAbsWeek: absWeek(state) };
   const next = withDepth(state, { clubRivalries: { ...getDepth(state).clubRivalries, [clubId]: rivalry } });
   return before < CLASSIC_HEAT && heat >= CLASSIC_HEAT ? pushInbox(next, {
     from: 'IMPRENSA', senderName: 'Mesa-redonda do CS', subject: `${getUserClub(state).name} x ${club.name} virou clássico`, link: 'HLTV', opponentId: clubId, choices: [],
@@ -220,16 +221,22 @@ export function answerPressConference(state: FmCareerState, pressId: string, ton
     hltv: shiftFans(next.hltv, answer.fans),
     inbox: next.inbox.map((m) => (m.pressId === pressId ? { ...m, read: true, answered: true, answerSummary: answer.outcome } : m)),
   };
+  const before = getDepth(state).clubRivalries[press.opponentId]?.taunts;
+  const taunts = (before?.season === state.season ? before.times : 0) + 1;
   // Humildade não rende manchete.
   if (tone !== 'HUMILDE_PROFISSIONAL') {
     const us = getUserClub(state).name;
+    // Da segunda provocação ao mesmo clube em diante, a notícia é a insistência, e a frase vai para dentro do texto.
+    const told = tone === 'TRASH_TALK' && taunts > 1 ? { tale: { code: 'PROVOCA_BIS' as const, say: [], w: { club: us, rival: press.opponentName, ...again(taunts) } }, lead: `“${answer.label}”, disse o técnico. ${answer.outcome}` }
+      : { headline: tone === 'TRASH_TALK' ? `“${answer.label}”: técnico de ${us} provoca ${press.opponentName}` : `“${answer.label}”, diz o técnico de ${us}`, lead: answer.outcome };
     next = { ...next, hltv: publishArticle(next.hltv, { season: state.season, week: state.week, day: getDiary(state).day }, {
-      kind: 'ENTREVISTA', weight: tone === 'TRASH_TALK' ? 2 : 1, clubIds: [state.userClubId, press.opponentId],
-      headline: tone === 'TRASH_TALK' ? `“${answer.label}”: técnico de ${us} provoca ${press.opponentName}` : `“${answer.label}”, diz o técnico de ${us}`,
-      lead: answer.outcome, paragraphs: [press.question],
+      kind: 'ENTREVISTA', weight: tone === 'TRASH_TALK' ? 2 : 1, clubIds: [state.userClubId, press.opponentId], ...told, paragraphs: [press.question],
     }, tone === 'COBRAR_DESEMPENHO' ? 'RUIM' : 'NEUTRO') };
   }
   next = shiftRivalry(next, press.opponentId, answer.rivalry, `“${answer.label}”, disse o técnico na coletiva.`);
+  const { clubRivalries } = getDepth(next);
+  const rivalry = clubRivalries[press.opponentId];
+  if (tone === 'TRASH_TALK' && rivalry) next = withDepth(next, { clubRivalries: { ...clubRivalries, [press.opponentId]: { ...rivalry, taunts: { season: state.season, times: taunts } } } });
   const by = (read: (s: FmCareerState) => number) => Math.round(read(next) - read(state));
   const moved = {
     morale: by((s) => mean(getUserClub(s).players.map((p) => p.morale))), chemistry: by((s) => s.chemistry), board: by((s) => s.board.confidence),

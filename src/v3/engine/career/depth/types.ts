@@ -616,6 +616,8 @@ export interface ClubRivalry {
   heat: number;
   reason: string;
   lastAbsWeek: number;
+  /** Quantas vezes o técnico provocou este clube na temporada. */
+  taunts?: { season: number; times: number };
 }
 
 // ─── A análise do elenco ─────────────────────────────────────────────────────

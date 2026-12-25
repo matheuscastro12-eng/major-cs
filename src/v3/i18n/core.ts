@@ -130,14 +130,15 @@ export function subscribeLocale(f: () => void): () => void {
   };
 }
 
+/** Valor que já termina em ponto ("$ 64 тыс.", "$ 2 Mio.") no fim da frase: um ponto só. */
 export function interpolate(text: string, params?: TranslationParams): string {
   if (!params) return text;
-  return text.replace(/\{(\w+)\}/g, (whole, name: string) => {
+  return text.replace(/\{(\w+)\}(\.?)/g, (whole, name: string, stop: string) => {
     if (!(name in params)) return whole;
     const v = params[name];
-    return v === null || v === undefined || typeof v === "boolean"
-      ? ""
-      : String(v);
+    const said =
+      v === null || v === undefined || typeof v === "boolean" ? "" : String(v);
+    return said.endsWith(".") ? said : said + stop;
   });
 }
 
