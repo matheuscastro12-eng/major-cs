@@ -51,6 +51,18 @@ export function weekEntry(state: FmCareerState, week: number): WeekEntry | null 
   };
 }
 
+/** Até onde olhar atrás de uma escolha: mais longe que isso o ranking ainda muda a lista. */
+const CHOICES_AHEAD = 3;
+/** A próxima semana com mais de um evento aberto ao clube, depois de `from`: o que está marcado nela e quantos são. */
+export function nextChoice(state: FmCareerState, from = state.week): { week: number; event: Tournament | null; count: number } | null {
+  for (let week = from + 1; week <= state.week + CHOICES_AHEAD; week++) {
+    const options = weekEntry(state, week)?.options ?? [];
+    const count = options.filter((o) => o.event).length;
+    if (count > 1) return { week, count, event: options.find((o) => o.chosen)?.event ?? null };
+  }
+  return null;
+}
+
 /** Grava a escolha. Voltar ao padrão apaga a anotação: o save fica como o de quem nunca mexeu. */
 export function chooseEntry(state: FmCareerState, week: number, tournamentId: string | null): FmCareerState {
   const option = weekEntry(state, week)?.options.find((o) => (o.event?.id ?? null) === tournamentId);

@@ -322,7 +322,13 @@ export interface CalendarState {
   /** Quem foi convidado para o próximo Major. Antes do corte, vale o ranking do dia. */
   majorInvites?: { cycle: NonNullable<Tournament['majorCycle']>; clubIds: string[] } | null;
   /** Torneio que o clube já está disputando nesta semana: o ranking muda, a inscrição não. `rank` é a posição com que ele entrou. */
-  entry?: { week: number; tournamentId: string | null; rank?: number } | null;
+  entry?: {
+    week: number; tournamentId: string | null; rank?: number;
+    /** Só de quem caiu no sábado e entrou na copa de domingo: o evento de sábado. O torneio em curso passa a ser a copa. */
+    saturday?: string;
+    /** Na copa de domingo, cada reserva em campo e o titular que ele poupa. */
+    subs?: { in: string; out: string }[];
+  } | null;
   /** Evento de duas semanas em que o clube segue vivo. `undefined` = quem lê não acompanha chave. */
   aliveIn?: string | null;
   /** Vagas de qualificatório ainda por usar, do clube e dos rivais. */
@@ -365,6 +371,12 @@ export function stepsBelowUsual(state: CalendarState, t: Tournament): number {
   const [usual] = getEntryEventsForWeek({ ...state, spots: [] }, state.week);
   return usual ? Math.max(0, circuitStep(t) - circuitStep(usual)) : 0;
 }
+
+/** O clube caiu no sábado e voltou a jogar na copa de domingo. */
+export const isSundayCup = (state: CalendarState): boolean => state.entry?.week === state.week && !!state.entry.saturday;
+/** O evento de sábado. Para quem está na copa de domingo, o torneio em curso já é outro. */
+export const getSaturdayEvent = (state: CalendarState): Tournament | null =>
+  (isSundayCup(state) ? getCalendarWeek(state.week).tournaments.find((t) => t.id === state.entry!.saturday) ?? null : getActiveTournamentForWeek(state));
 
 /** Torneio que o clube do usuário disputa na semana, ou null na pausa e na semana em casa. */
 export function getActiveTournamentForWeek(state: CalendarState): Tournament | null {

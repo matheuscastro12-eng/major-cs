@@ -226,7 +226,7 @@ function Ahead({ s }: { s: F.FmCareerState }) {
         <p className="fm-cup-cut">{t(door.points === 1 ? "entry.doorOne" : "entry.door", { rank: door.rank, points: door.points, events: firstNames(door.events) })}</p>
       )}
       <SpotNote lines={spotLines(s).slice(0, 1)} />
-      <EntryNote s={s} />
+      <EntryNote s={s} after={next.season === s.season ? week : undefined} />
       <CutNote s={s} />
     </section>
   );

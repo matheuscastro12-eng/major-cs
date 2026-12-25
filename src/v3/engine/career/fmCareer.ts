@@ -9,7 +9,7 @@ import {
 import type { RealClub, RealPlayer } from '../../data/realTeams.ts';
 import { RATINGS_REV } from '../../data/ratingsRebase.ts';
 import {
-  BRAZIL_JOURNEY_MILESTONES, getActiveTournamentForWeek, getCalendarWeek, SEASON_WEEKS, VENUE_THEMES,
+  BRAZIL_JOURNEY_MILESTONES, getActiveTournamentForWeek, getCalendarWeek, isSundayCup, SEASON_WEEKS, VENUE_THEMES,
 } from '../../data/tournaments.ts';
 import type { MajorStage, Tournament, VenueThemeId } from '../../data/tournaments.ts';
 import type { CoachPlan, FormResult, LiveMatchState, MapId, PlayerAttributes, Side, UpsetPath } from '../../types.ts';
@@ -42,6 +42,7 @@ import { placeOf, winsNeeded } from './formats.ts';
 import { tellShelf } from './news.ts';
 import { arriveBySpot, awardSpots, takeSpot, tellSpots } from './spots.ts';
 import { closeEntry } from './entryChoice.ts';
+import { endSundayCup, enterSundayCup } from './sundayCup.ts';
 import { drawRounds } from './quickMatch.ts';
 import { withKills } from './scoreboard.ts';
 import { mapScore } from '../overtime.ts';
@@ -99,9 +100,11 @@ export {
 export type { BoardAdvance, BoardReport, FinanceReport } from './board.ts';
 export { campaignOf, CLUB_PRIZE_SHARE, clubPrizeK, cutLine, entryBar, isTitle, likelyEvent, nextDoor, seasonMajors, seasonTitles, weekCampaigns, weekMoney } from './balance.ts';
 export type { CutLine, EntryBar, FmCampaign } from './balance.ts';
-export { bestUse, chooseEntry, entryAdvice, entryResult, entryVoice, HOME_HABIT, homeToll, weekEntry } from './entryChoice.ts';
+export { bestUse, chooseEntry, entryAdvice, entryResult, entryVoice, HOME_HABIT, homeToll, nextChoice, weekEntry } from './entryChoice.ts';
 export type { EntryAdvice, EntryOption, EntryResult, WeekEntry } from './entryChoice.ts';
-export { forecastEvent, forecastHome, nextStakes, seedAmong } from './forecast.ts';
+export { forecastEvent, forecastHome, forecastSunday, nextStakes, seedAmong } from './forecast.ts';
+export { fielded, sundayCup } from './sundayCup.ts';
+export type { SundayOffer, SundaySub } from './sundayCup.ts';
 export type { EarlyExit, EventForecast, HomeForecast, SeriesStakes } from './forecast.ts';
 export { heldSpots, lostSpot, qualifierPrize, spotFeeK, weekQualifier } from './spots.ts';
 export type { HeldSpot, QualifierPrize } from './spots.ts';
@@ -451,7 +454,7 @@ function applyUserResult(state: FmCareerState, tournament: Tournament, opponent:
   const rng = rngFor(state, `mapas-${outcome.id}`);
   const mapShift = new Map<MapId, number>();
   for (const m of maps) if (rng() < MAP_RATE_CHANCE) mapShift.set(m.mapId, (mapShift.get(m.mapId) ?? 0) + (m.scoreUser > m.scoreOpponent ? 1 : -1));
-  const fatigue = seriesFatigue(tournament, maps.length);
+  const fatigue = seriesFatigue(tournament, maps.length, isSundayCup(state));
 
   let next: FmCareerState = { ...closeUpsetPlan(state), liveMatch: null, series: null, ...(last && { lastMatchAbsWeek: absWeek(state) }) };
   if (prizeK) next = book(next, `Premiação: ${tournament.name}`, prizeK, 'PREMIACAO');
@@ -647,7 +650,7 @@ function recordMap(input: FmCareerState, tournament: Tournament, opponent: RealC
   });
   next = trackArrivals(creditCalls(fileReceipts(reviewMatch(state, spreadFmMatch(state, next, tournament, opponent, maps, { ...(bestOf === 1 && match && { match }), last: !following }), maps), maps), maps));
   next = syncDecisions(addNote(next, { code: next.matchHistory[0].result === 'V' ? 'MATCH_WON' : 'MATCH_LOST', refId: id }));
-  return following ? openFixture({ ...next, nextOpponentId: following.opponentId }) : openPostMatchStory(next);
+  return following ? openFixture({ ...next, nextOpponentId: following.opponentId }) : endSundayCup(openPostMatchStory(next));
 }
 
 /** Aplica o resultado do mapa ao vivo. Só com ele encerrado, e uma vez por mapa. */
@@ -788,6 +791,12 @@ export function canPlayFixture(state: FmCareerState, fixtureKey: string): boolea
 /** Abre no 3D o confronto de hoje, pela mesma porta. */
 export const playCurrentFixture = (state: FmCareerState, fixtureKey: string, mapId?: MapId): FmCareerState =>
   (canPlayFixture(state, fixtureKey) ? startFmCareerMatch(state, mapId) : state);
+
+/** Caiu no sábado e ainda quer jogar: entra na copa online de hoje, com o time de sempre ou com o banco em campo. */
+export function playSundayCup(state: FmCareerState, bench = false): FmCareerState {
+  const next = enterSundayCup(state, bench);
+  return next === state ? state : syncDecisions(openFixture(next));
+}
 
 // ─── Virada da semana ────────────────────────────────────────────────────────
 

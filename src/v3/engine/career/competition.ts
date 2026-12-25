@@ -1,5 +1,5 @@
 // Campeonatos da carreira: quem entra, a edição da semana, o próximo jogo do clube e a história. As regras de cada formato ficam em formats.ts.
-import { getActiveTournamentForWeek, getCalendarWeek, isCashCup, MAJOR_FIELD, opensTwoWeeks, planFor, SEASON_CALENDAR, stepsBelowUsual } from '../../data/tournaments.ts';
+import { getActiveTournamentForWeek, getCalendarWeek, isCashCup, isSundayCup, MAJOR_FIELD, opensTwoWeeks, planFor, SEASON_CALENDAR, stepsBelowUsual } from '../../data/tournaments.ts';
 import type { FormatId, Tournament } from '../../data/tournaments.ts';
 import type { RealClub } from '../../data/realTeams.ts';
 import type { SwissStanding } from '../immersion/pickemBoard.ts';
@@ -97,8 +97,9 @@ function pickField(state: FmCareerState, t: Tournament, userIn: boolean): FmComp
   const spots = new Set((state.spots ?? []).filter((x) => x.season === state.season && x.tournamentId === t.id).map((x) => x.clubId));
   const home = t.tier === 3 ? [user.region] : t.regions;
   const rng = makeRng(hashSeed(`${saltOf(state)}-convites-${state.season}-${t.id}`));
-  // Só o evento que o técnico pôs no lugar do padrão. O qualificatório fica como é: nele está quem quer subir.
-  const steps = userIn && t.tier > 1 && t.kind !== 'QUALIFICATORIO' && planFor(state, state.week)?.tournamentId === t.id ? stepsBelowUsual(state, t) : 0;
+  // Só o evento que o técnico pôs no lugar do padrão, ou a copa em que ele entrou no domingo. O qualificatório fica como é: nele está quem quer subir.
+  const picked = isSundayCup(state) || planFor(state, state.week)?.tournamentId === t.id;
+  const steps = userIn && picked && t.tier > 1 && t.kind !== 'QUALIFICATORIO' ? stepsBelowUsual(state, t) : 0;
   const cost = (c: RealClub): number => {
     if (invited) return (invited.includes(c.id) ? 0 : 1000) + c.vrsRank;
     if (spots.has(c.id)) return -1;
@@ -174,6 +175,16 @@ export function prepareCompetition(input: FmCareerState): FmCareerState {
   const state = tournament ? openEvent(others, tournament, true) : others;
   return { ...state, nextOpponentId: currentFixtureNode(state)?.opponentId ?? null };
 }
+
+/** O clube que caiu no sábado entra na copa de domingo: a inscrição da semana passa para ela, e a chave abre com ele dentro. */
+export function enterSunday(state: FmCareerState, cup: Tournament, subs: NonNullable<FmCareerState['entry']>['subs']): FmCareerState {
+  const entry = { ...state.entry!, tournamentId: cup.id, saturday: state.entry!.tournamentId!, ...(subs?.length && { subs }) };
+  const opened = openEvent({ ...state, entry, lastMatchAbsWeek: null }, cup, true);
+  return { ...opened, nextOpponentId: currentFixtureNode(opened)?.opponentId ?? null };
+}
+/** A mesma chave, sem abrir nada no save. */
+export const draftSunday = (state: FmCareerState, cup: Tournament): FmCompetition =>
+  newEdition({ ...state, entry: { ...state.entry!, tournamentId: cup.id, saturday: state.entry!.tournamentId! } }, cup, true);
 
 export interface FixtureNode { edition: FmCompetition; tournament: Tournament; node: FmNode; opponentId: string; bestOf: FmBestOf }
 

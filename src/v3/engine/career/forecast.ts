@@ -7,7 +7,7 @@ import { makeRng } from '../../../engine/rng.ts';
 import { hashSeed } from '../career.ts';
 import { clubPrizeK, likelyEvent } from './balance.ts';
 import { seriesChance } from './chance.ts';
-import { competitionIdOf, draftEdition } from './competition.ts';
+import { competitionIdOf, draftEdition, draftSunday } from './competition.ts';
 import { homeAhead } from './depth/staff.ts';
 import type { TrainingBlock } from './depth/types.ts';
 import { firstExit, FORMATS, outcomeOf, pendingNode, placeOf, playOut, settleNode, winsNeeded } from './formats.ts';
@@ -67,15 +67,15 @@ function mapChance({ ready, chances }: Reading, rival: RealClub): number {
 }
 
 /** Cansaço médio de uma série: pesa cada número de mapas pela chance de ela ir até lá. */
-function seriesLoad(event: Tournament, bestOf: FmBestOf, chance: number, won = 0, lost = 0): number {
-  if (Math.max(won, lost) === winsNeeded(bestOf)) return seriesFatigue(event, won + lost);
-  return chance * seriesLoad(event, bestOf, chance, won + 1, lost) + (1 - chance) * seriesLoad(event, bestOf, chance, won, lost + 1);
+function seriesLoad(event: Tournament, bestOf: FmBestOf, chance: number, sunday: boolean, won = 0, lost = 0): number {
+  if (Math.max(won, lost) === winsNeeded(bestOf)) return seriesFatigue(event, won + lost, sunday);
+  return chance * seriesLoad(event, bestOf, chance, sunday, won + 1, lost) + (1 - chance) * seriesLoad(event, bestOf, chance, sunday, won, lost + 1);
 }
 
 interface Campaign { weight: number; place: [number, number]; points: number; fatigue: number; wins: number }
 
 /** As campanhas possíveis de uma edição ainda sem jogos, cada uma com o seu peso. */
-function campaigns(edition: FmCompetition, event: Tournament, me: string, chanceOf: (clubId: string) => number): Campaign[] {
+function campaigns(edition: FmCompetition, event: Tournament, me: string, chanceOf: (clubId: string) => number, sunday: boolean): Campaign[] {
   const points = new Map(edition.field.map((f) => [f.clubId, f.points]));
   const { stages } = FORMATS[edition.formatId!];
   const runs = stages.some((s) => DRAWN.has(s.kind)) ? RUNS.drawn : RUNS.open;
@@ -90,7 +90,7 @@ function campaigns(edition: FmCompetition, event: Tournament, me: string, chance
       const bestOf = node.bestOf ?? 1;
       const chance = chanceOf(rival);
       const series = raceChance(Array<number>(bestOf).fill(chance), winsNeeded(bestOf));
-      const fatigue = tired + seriesLoad(event, bestOf, chance);
+      const fatigue = tired + seriesLoad(event, bestOf, chance, sunday);
       const go = (win: boolean, share: number) => {
         const settled = settleNode(now, node.id, { winnerId: win ? me : rival, origin: 'SUMMARY' });
         const gained = gainedSoFar + seriesPoints(event, points.get(me)! - points.get(rival)!, win);
@@ -128,11 +128,19 @@ export function forecastEvent(state: FmCareerState, event: Tournament, at: { sea
   const key = `${at.season}-${event.id}`;
   const known = reading.events.get(key);
   if (known) return known;
+  const forecast = foresee(state, reading, event, draftOf(state, event, at));
+  reading.events.set(key, forecast);
+  return forecast;
+}
+
+/** A previsão da copa de hoje para quem caiu no sábado, com o time que vai a campo. */
+export const forecastSunday = (state: FmCareerState, event: Tournament): EventForecast => foresee(state, readingOf(state), event, draftSunday(state, event), true);
+
+function foresee(state: FmCareerState, reading: Reading, event: Tournament, edition: FmCompetition, sunday = false): EventForecast {
   const me = state.userClubId;
-  const edition = draftOf(state, event, at);
   const clubs = new Map(state.clubs.map((c) => [c.id, c]));
   const chanceOf = (clubId: string) => mapChance(reading, clubs.get(clubId)!);
-  const list = campaigns(edition, event, me, chanceOf);
+  const list = campaigns(edition, event, me, chanceOf, sunday);
   const share = (of: Campaign[]) => of.reduce((sum, c) => sum + c.weight, 0);
   const average = (of: Campaign[], value: (c: Campaign) => number) => (of.length ? of.reduce((sum, c) => sum + c.weight * value(c), 0) / share(of) : 0);
   const { kind, place: [worst] } = firstExit(edition, me);
@@ -140,7 +148,7 @@ export function forecastEvent(state: FmCareerState, event: Tournament, at: { sea
   const ranked = [...list].sort((a, b) => a.place[0] - b.place[0]);
   let reached = 0;
   const { place } = ranked.find((c) => (reached += c.weight) >= 0.5) ?? ranked.at(-1)!;
-  const forecast: EventForecast = {
+  return {
     event, title: share(champion), early: share(early), exit: EXIT[kind], series: stakesIn(edition, event, me), likely: { place, prizeK: clubPrizeK(event, place) }, titlePrizeK: clubPrizeK(event, [1, 1]),
     rivals: edition.field.filter((f) => f.clubId !== me).map(({ clubId }) => ({ clubId, chance: chanceOf(clubId) })).sort((a, b) => a.chance - b.chance),
     mean: {
@@ -148,8 +156,6 @@ export function forecastEvent(state: FmCareerState, event: Tournament, at: { sea
     },
     titlePoints: average(champion, (c) => c.points), earlyPoints: average(early, (c) => c.points),
   };
-  reading.events.set(key, forecast);
-  return forecast;
 }
 
 /** O que ficar em casa muda com o time de hoje. */
