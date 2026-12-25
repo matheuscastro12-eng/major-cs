@@ -1,4 +1,7 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MAP_IDS } from '../../data/maps.ts';
 import type { MapId } from '../../types.ts';
 
 const { build, dropStage } = vi.hoisted(() => ({ build: vi.fn(), dropStage: vi.fn() }));
@@ -6,7 +9,7 @@ vi.mock('../../data/maps.ts', async (original) => ({ ...await original<object>()
 vi.mock('./navPaths.ts', async (original) => ({ ...await original<object>(), loadMapBake: async () => ({}) }));
 vi.mock('./matchScene.ts', () => ({ makeSceneParts: build }));
 vi.mock('../cs/stage.ts', () => ({ loadStage: async () => null, dropStage }));
-const { startScene, takeScene } = await import('./sceneAhead.ts');
+const { MODEL_FILES, photoFiles, startScene, takeScene } = await import('./sceneAhead.ts');
 
 const TRAIN = 'de_train' as MapId, NUKE = 'de_nuke' as MapId;
 const made = async (scene: ReturnType<typeof takeScene>) => (await scene)[1] as unknown as string;
@@ -74,5 +77,13 @@ describe('cena começada no veto', () => {
     leave();
     await vi.advanceTimersByTimeAsync(60_000);
     expect(dropStage).not.toHaveBeenCalled();
+  });
+});
+
+describe('arquivos pedidos no veto', () => {
+  it.each(MAP_IDS)('todos existem em %s, sem repetir', (id) => {
+    const files = [...MODEL_FILES, ...photoFiles(id)];
+    expect(files.filter((file) => !existsSync(join('public', file)))).toEqual([]);
+    expect(new Set(files).size).toBe(files.length);
   });
 });

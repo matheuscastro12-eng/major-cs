@@ -4,10 +4,32 @@ import { loadMapAssets } from '../../data/maps.ts';
 import type { MapAssets } from '../../data/maps.ts';
 import type { MapId } from '../../types.ts';
 import { dropStage, loadStage } from '../cs/stage.ts';
+import { PIECE_SKINS } from './environment.ts';
 import type { Quality } from './environment.ts';
+import { MAP_DRESS } from './mapSkins.ts';
+import { DEFAULT_SKY, MAP_THEMES } from './mapThemes.ts';
 import { makeSceneParts } from './matchScene.ts';
 import type { SceneParts } from './matchScene.ts';
 import { loadMapBake } from './navPaths.ts';
+import { OPEN_MODELS } from './openModels.ts';
+import { WEAPON_GLB } from './weaponModels.ts';
+
+/** Armas, soldado e bomba, em public/: os mesmos em todo mapa, uns 10 MB. */
+export const MODEL_FILES: readonly string[] = [
+  ...[...new Set(Object.values(WEAPON_GLB))].map((file) => `models/weapons/${file}.glb`),
+  ...[OPEN_MODELS.soldier, OPEN_MODELS.c4].map((file) => `models/${file}`),
+  'textures/arsenal/detail.webp',
+];
+
+/** Fotos das superfícies e do céu deste mapa, em public/: uns 5 MB. */
+export function photoFiles(mapId: MapId): string[] {
+  const { terrain, horizon, skyPhoto = DEFAULT_SKY } = MAP_THEMES[mapId];
+  // Só o pátio do Train tem peça modelada com pele própria.
+  const skins = [...Object.values(MAP_DRESS[mapId].skins), ...(mapId === 'de_train' ? Object.values(PIECE_SKINS) : [])];
+  const kinds = new Set([...skins.map((skin) => skin.photo), terrain.photo, horizon.photo]);
+  return [...[...kinds].flatMap((kind) => [`pbr/${kind}/diff.webp`, `pbr/${kind}/nra.webp`]), skyPhoto.hdr, ...(skyPhoto.view ? [skyPhoto.view] : [])]
+    .map((file) => `textures/${file}`);
+}
 
 type Parts = Promise<[MapAssets, SceneParts]>;
 
