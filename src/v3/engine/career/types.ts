@@ -1,7 +1,7 @@
 // Contrato da carreira FM. Sem cartas, packs ou raridades: isso é do Ultimate Team.
 import type { AcademyProspect, RealClub, RealPlayer, RegionId } from '../../data/realTeams.ts';
 import type { BrazilMilestone, CalendarState, FormatId, MajorStage, Tournament, VenueThemeId } from '../../data/tournaments.ts';
-import type { FormResult, LiveMatchState, MapId, MatchTopic, NewsItem, PlayerRole, PrepCard, RoundEndReason, Side, TeamStyle, TopicTallies, TopicTally, VetoState, WeaponId } from '../../types.ts';
+import type { FormResult, LiveMatchState, MapId, MatchTopic, NewsItem, PlayerRole, PrepCard, RoundEndReason, Side, TeamStyle, TopicTallies, TopicTally, UpsetPath, VetoState, WeaponId } from '../../types.ts';
 import type { HltvInterviewTopic, HltvPortal, HltvStatLine } from '../hltv/hltvEngine.ts';
 import type { ImmersionState } from '../immersion/immersion.ts';
 import type { BlockGain } from './depth/blockGains.ts';
@@ -450,6 +450,39 @@ export interface FmMatchRecord {
   prep?: FmPrepReceipt[];
   /** Veredito do trabalho que foi testado nesta partida. */
   work?: FmWorkResult;
+  /** Jogo em que o rival era favorito, ou em que o time levou um plano. */
+  upset?: FmUpsetRecord;
+}
+
+// ─── O plano contra quem é favorito ──────────────────────────────────────────
+
+/** Quando a jogada escondida sai. */
+export type HiddenMoment = 'PISTOL' | 'LAST' | 'POINT';
+
+/** O caminho escolhido para o confronto aberto. Sai do save quando ele acaba. */
+export interface FmUpsetPlan {
+  rivalId: string;
+  path: UpsetPath;
+  /** Dia da carreira em que foi escolhido: só o treino daí em diante ensaia o plano. */
+  day: number;
+  /** O que ele trocou na agenda: o treino de antes volta quando a pessoa muda de ideia ou o jogo acaba. */
+  swaps: { day: number; before: TrainingBlock; kind: TrainingBlockKind }[];
+  /** HIDDEN: em que hora ela sai. */
+  moment?: HiddenMoment;
+}
+
+/** DECIDED: ganhou, e o plano funcionou. DESPITE: ganhou sem ele. SHORT: funcionou e não bastou. FAILED: não pegou. */
+export type UpsetVerdict = 'DECIDED' | 'DESPITE' | 'SHORT' | 'FAILED';
+export interface FmUpsetRecord {
+  /** Chance no confronto quando ele começou, em %. */
+  odds: number;
+  path?: UpsetPath;
+  /** A mesma chance sem o plano, em %. */
+  without?: number;
+  verdict?: UpsetVerdict;
+  /** CHAOS: mapas em que a aposta pegou. STAR: o craque marcado e o rating dele no jogo. */
+  hits?: number;
+  star?: { id: string; nick: string; rating: number; usual: number };
 }
 
 // ─── Trabalho da semana ──────────────────────────────────────────────────────
@@ -616,6 +649,8 @@ export interface FmMapResult {
   prep?: FmPrepReceipt[];
   /** Só na série em andamento e no último relatório: o histórico guarda o placar. */
   lines?: HltvStatLine[];
+  /** Com o jogo sem controle: a aposta pegou neste mapa. */
+  hit?: boolean;
 }
 
 /** Uma ficha do preparo depois do jogo: rounds em que valeu e quantos o time ganhou. */
@@ -631,6 +666,8 @@ export interface FmSeries {
   fixtureKey: string;
   bestOf: FmBestOf;
   maps: FmMapResult[];
+  /** Chance no confronto antes do primeiro mapa, com e sem o plano, em %. */
+  odds?: { chance: number; without: number };
 }
 
 export interface FmCareerState extends CalendarState {
@@ -712,6 +749,8 @@ export interface FmCareerState extends CalendarState {
   seasonReview?: FmSeasonReview;
   /** null entre séries. */
   series?: FmSeries | null;
+  /** O plano para ganhar do favorito desta semana. */
+  upsetPlan?: FmUpsetPlan | null;
 }
 
 export interface CustomClubInput {

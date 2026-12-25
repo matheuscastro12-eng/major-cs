@@ -542,14 +542,36 @@ export type MatchTopic = 'RETAKE' | 'POSTPLANT' | 'EXECUTE' | 'SITE_A' | 'SITE_B
 export interface TopicTally { won: number; total: number }
 export type TopicTallies = Partial<Record<MatchTopic, TopicTally>>;
 
-/** De onde veio um preparo: a leitura do rival, um costume dele, o livro, a prancheta, o treino, o estilo, o banco ou uma dupla. RIVAL: o que eles treinaram. */
-export type PrepSource = 'STUDY' | 'HABIT' | 'BOOK' | 'BOARD' | 'TRAINING' | 'STYLE' | 'BENCH' | 'DUO' | 'PEOPLE' | 'RIVAL';
+/**
+ * De onde veio um preparo: a leitura do rival, um costume dele, o livro, a prancheta, o treino, o estilo, o banco ou uma
+ * dupla. RIVAL: o que eles treinaram. PLAN: o plano para ganhar de quem é favorito.
+ */
+export type PrepSource = 'STUDY' | 'HABIT' | 'BOOK' | 'BOARD' | 'TRAINING' | 'STYLE' | 'BENCH' | 'DUO' | 'PEOPLE' | 'RIVAL' | 'PLAN';
 /**
  * Quando ele vale. FORCE: o rival forçou a compra. AWP: a AWP deles está viva. PAUSE: round jogado logo depois de uma
  * pausa. FAKE e SPLIT: a jogada saiu. DEFEND: de CT, eles entrando. HIT_A e HIT_B: nossa entrada naquele bomb. TRADED:
- * a gente acabou de abater, e eles vêm vingar. Os assuntos de MatchTopic valem enquanto a situação acontece.
+ * a gente acabou de abater, e eles vêm vingar. STAR: contra o jogador deles que o plano marca. LAST: o último round de
+ * cada metade. POINT: um dos lados a um round do mapa. Os assuntos de MatchTopic valem enquanto a situação acontece.
  */
-export type PrepWhen = 'ALWAYS' | Side | 'PISTOL' | 'FORCE' | 'AWP' | 'PAUSE' | 'FAKE' | 'SPLIT' | 'DEFEND' | 'HIT_A' | 'HIT_B' | 'TRADED' | MatchTopic;
+export type PrepWhen =
+  | 'ALWAYS' | Side | 'PISTOL' | 'FORCE' | 'AWP' | 'PAUSE' | 'FAKE' | 'SPLIT' | 'DEFEND' | 'HIT_A' | 'HIT_B' | 'TRADED' | 'STAR' | 'LAST' | 'POINT' | MatchTopic;
+
+/**
+ * Os caminhos para ganhar de quem é favorito. CHAOS: tirar o jogo do controle. STAR: marcar o craque deles. HOME: levar
+ * para o mapa ensaiado. VICE: punir um costume deles. HIDDEN: a jogada que eles nunca viram.
+ */
+export type UpsetPath = 'CHAOS' | 'STAR' | 'HOME' | 'VICE' | 'HIDDEN';
+/** O plano que o técnico levou para esta partida. */
+export interface LivePlan {
+  path: UpsetPath;
+  /** STAR: quem é marcado e quem marca. */
+  starId?: string;
+  markerId?: string;
+  /** CHAOS: a aposta pegou neste mapa. A tela só conta depois que o jogo mostra. */
+  hit?: boolean;
+  /** Round em que o técnico trocou de ideia: dali em diante o plano não vale. */
+  dropped?: number;
+}
 /** Uma coisa que o jogador fez antes da partida, com o momento em que ela aparece em campo. */
 export interface PrepCard {
   id: string;
@@ -695,6 +717,8 @@ export interface LiveMatchState {
   prep?: PrepCard[];
   /** Fichas que já valeram neste round. */
   prepSeen?: string[];
+  /** O plano para ganhar do favorito, quando o técnico escolheu um. */
+  plan?: LivePlan;
   /** Costumes do rival neste mapa. `known`: o estudo mostrou, e a tela pode avisar. */
   rivalHabits?: { kind: RivalHabit; known: boolean }[];
   /**

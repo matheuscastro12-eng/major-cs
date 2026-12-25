@@ -3,7 +3,7 @@
 import type { CoachChoice, CoachTimeoutSpeech, LiveMatchState, LiveUnit, MatchTopic, PrepCard, PrepWhen, Side, TeamStyle } from '../types.ts';
 import { openCall } from './calls.ts';
 import { coachPp, matchupPp, rivalRead } from './coach.ts';
-import { HALFTIME_AFTER_ROUND } from './overtime.ts';
+import { HALFTIME_AFTER_ROUND, isMapPoint, opensHalf } from './overtime.ts';
 
 /** A soma do banco num round não passa disto: nenhuma semana joga a partida sozinha. */
 export const MAX_BENCH_PP = 15;
@@ -21,7 +21,7 @@ const MOMENT: Record<PrepWhen, { share: number; force: number }> = {
   FAKE: { share: 0.12, force: 1.1 }, SPLIT: { share: 0.2, force: 1.6 }, DEFEND: { share: 0.4, force: 2 }, HIT_A: { share: 0.22, force: 2 }, HIT_B: { share: 0.18, force: 2.2 },
   RETAKE: { share: 0.2, force: 1.9 }, POSTPLANT: { share: 0.28, force: 3 }, EXECUTE: { share: 0.4, force: 2 },
   SITE_A: { share: 0.2, force: 2.4 }, SITE_B: { share: 0.2, force: 2.4 }, OPENING: { share: 1, force: 4 }, TRADES: { share: 0.9, force: 3 }, TRADED: { share: 0.9, force: 3 },
-  ANTI_ECO: { share: 0.14, force: 2 },
+  ANTI_ECO: { share: 0.14, force: 2 }, STAR: { share: 1, force: 4 }, LAST: { share: 0.05, force: 1 }, POINT: { share: 0.08, force: 1 },
 };
 
 /** Pontos percentuais por round na média da partida inteira: é o que conta para quem não assiste. */
@@ -57,6 +57,12 @@ export function topicNow(m: LiveMatchState, topic: MatchTopic): boolean {
 }
 
 const isAwper = (u: LiveUnit | null | undefined): boolean => u?.alive === true && u.weapon === 'AWP';
+/** O jogador deles que o plano marca. */
+const isMarked = (m: LiveMatchState, u: LiveUnit | null | undefined): boolean => u?.alive === true && u.id === m.plan?.starId;
+/** A ficha que só vale contra um dos cinco: a AWP ou o craque marcado. */
+const against = (m: LiveMatchState, when: PrepWhen, foe: LiveUnit | null): boolean => (when === 'AWP' ? isAwper(foe) : when !== 'STAR' || isMarked(m, foe));
+/** O plano que o técnico largou no meio do jogo não vale mais. */
+const inForce = (m: LiveMatchState, { source }: Pick<PrepCard, 'source'>): boolean => source !== 'PLAN' || m.plan?.dropped === undefined;
 
 /** O momento desta ficha é agora? */
 export function isLive(m: LiveMatchState, { when, side }: Pick<PrepCard, 'when' | 'side'>): boolean {
@@ -75,6 +81,9 @@ export function isLive(m: LiveMatchState, { when, side }: Pick<PrepCard, 'when' 
     case 'DEFEND': return userSide === 'CT' && pushing;
     case 'HIT_A': case 'HIT_B': return userSide === 'TR' && pushing && m.targetSite === when[4];
     case 'TRADED': return justLost(m, userSide === 'TR' ? 'CT' : 'TR');
+    case 'STAR': return m.units.some((u) => isMarked(m, u));
+    case 'LAST': return opensHalf(m.round + 1);
+    case 'POINT': return isMapPoint(m.scoreTR, m.scoreCT);
     default: return topicNow(m, when);
   }
 }
@@ -95,13 +104,15 @@ export function benchLogit(m: LiveMatchState, foe?: LiveUnit | null): number {
   const flat = m.tacticalBonus + (m.antiStratBonus ?? 0) + (m.coachSpeechBonus ?? 0) + (m.roundBonus ?? 0) + coachPp(m) + playbookPp(m);
   let [pp, logit, trained] = [flat, flat, 0];
   for (const card of m.prep ?? []) {
-    if (!isLive(m, card)) continue;
+    if (!isLive(m, card) || !inForce(m, card)) continue;
+    const single = card.when === 'AWP' || card.when === 'STAR';
+    const counts = foe === undefined || against(m, card.when, foe);
     if (card.logit !== undefined) {
-      trained += card.logit;
+      if (counts) trained += single && foe === undefined ? card.pp * PP_LOGIT : card.logit;
       continue;
     }
     pp += card.pp;
-    if (card.when !== 'AWP' || foe === undefined || isAwper(foe)) logit += card.pp * (card.when === 'AWP' && foe === undefined ? 1 : MOMENT[card.when].force);
+    if (counts) logit += card.pp * (single && foe === undefined ? 1 : MOMENT[card.when].force);
   }
   const room = Math.min(1, MAX_BENCH_PP / Math.max(1, Math.abs(pp)));
   return logit * room * PP_LOGIT + trained;
@@ -111,7 +122,7 @@ export function benchLogit(m: LiveMatchState, foe?: LiveUnit | null): number {
 export function notePrep(m: LiveMatchState): void {
   if (!m.prep) return;
   const seen = m.prepSeen ?? [];
-  const fresh = m.prep.filter((c) => !seen.includes(c.id) && isLive(m, c)).map((c) => c.id);
+  const fresh = m.prep.filter((c) => !seen.includes(c.id) && isLive(m, c) && inForce(m, c)).map((c) => c.id);
   if (fresh.length) m.prepSeen = [...seen, ...fresh];
 }
 

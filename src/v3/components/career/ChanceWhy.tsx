@@ -9,6 +9,7 @@ import "./prep.css";
 
 const PART: Record<F.ChancePart, TranslationKey> = {
   SQUAD: "chance.SQUAD", MAP: "chance.MAP", MOOD: "chance.MOOD", BODY: "chance.BODY", STAFF: "chance.STAFF", PREP: "chance.PREP", STYLE: "chance.STYLE",
+  PLAN: "chance.PLAN",
 };
 /** Pontos que enchem meia barra: parcela pequena continua pequena quando o jogo é parelho. */
 const FULL = 20;

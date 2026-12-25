@@ -3,14 +3,15 @@
 import type { RealClub } from '../../data/realTeams.ts';
 import type { LiveMatchState, MapId, PrepWhen, RoundFacts, Side } from '../../types.ts';
 import { TOPIC_PAR } from '../matchCauses.ts';
+import { opensHalf } from '../overtime.ts';
 import { averagePp } from '../prep.ts';
-import { careerPrep, styleCards } from './prepCards.ts';
+import { matchPace, styleCards } from './prepCards.ts';
 import type { WeekCard } from './prepCards.ts';
 import { quickRounds } from './quickMatch.ts';
 import { imaginedRounds } from './review.ts';
 import { rngFor } from './shared.ts';
-import { resolveFmSidePlan } from './tactics.ts';
 import type { FmCareerState, FmMapResult, FmPrepReceipt } from './types.ts';
+import { matchPrep } from './upset.ts';
 
 /** Menos casos que isto não provam nada. */
 export const FEW_CASES = 5;
@@ -56,16 +57,18 @@ const paceReceipts = (cards: WeekCard[], rounds: Played[]): FmPrepReceipt[] => c
 
 /** A conta que a partida 3D devolveu. O ritmo trocado no meio do jogo não é mais o da semana, e fica de fora. */
 export function liveReceipts(state: FmCareerState, opponent: RealClub, match: LiveMatchState, rounds: string): FmPrepReceipt[] {
-  const kept = styleCards(state, opponent, match.mapId).filter(({ when }) => match.coach?.plans[when as Side].style === resolveFmSidePlan(state, match.mapId, when as Side).pace);
+  const kept = styleCards(state, opponent, match.mapId).filter(({ when }) => match.coach?.plans[when as Side].style === matchPace(state, opponent.id, match.mapId, when as Side));
   return [...(match.prep ?? []).map((c: WeekCard) => receiptOf(c, c.rounds?.length ?? 0, c.won ?? 0)), ...paceReceipts(kept, quickRounds({ rounds }))].sort(byWeight);
 }
 
 /** O momento da ficha aconteceu neste round? null quando o registro do round não conta isso. */
-function happened(when: PrepWhen, f: RoundFacts, pistol: boolean): boolean | null {
+function happened(when: PrepWhen, f: RoundFacts, { round, pistol, point }: { round: number; pistol: boolean; point: boolean }): boolean | null {
   switch (when) {
-    case 'ALWAYS': case 'OPENING': return true;
+    case 'ALWAYS': case 'OPENING': case 'STAR': return true;
     case 'TR': case 'CT': return f.side === when;
     case 'PISTOL': return pistol;
+    case 'LAST': return opensHalf(round + 1);
+    case 'POINT': return point;
     case 'RETAKE': return f.side === 'CT' && f.planted;
     case 'POSTPLANT': return f.side === 'TR' && f.planted;
     case 'SITE_A': case 'SITE_B': return f.side === 'CT' && f.site === when[5];
@@ -80,20 +83,22 @@ const ONE_SIDE: Partial<Record<PrepWhen, Side>> = { EXECUTE: 'TR', FAKE: 'TR', S
 
 /**
  * A conta do jogo do assistente. O que o registro do round não conta sai da frequência do momento, pendendo para os
- * rounds ganhos na medida do que a ficha vale: a mesma vantagem que já entrou na chance da partida.
+ * rounds ganhos na medida do que a ficha vale: a mesma vantagem que já entrou na chance da partida. `hit`: a aposta do
+ * jogo sem controle, já sorteada.
  */
-export function delegatedReceipts(state: FmCareerState, opponent: RealClub, mapId: MapId, rounds: string, id: string): FmPrepReceipt[] {
-  const played = quickRounds({ rounds });
+export function delegatedReceipts(state: FmCareerState, opponent: RealClub, mapId: MapId, rounds: string, id: string, hit?: boolean): FmPrepReceipt[] {
+  const quick = quickRounds({ rounds });
+  const played = quick.map((r, i) => ({ ...r, point: quick[i - 1]?.mapPoint === true }));
   const log = imaginedRounds(state, mapId, { rounds }, id);
   const rng = rngFor(state, `recibo-${id}`);
   const rate = Math.min(0.8, Math.max(0.2, played.filter((r) => r.mine).length / Math.max(1, played.length)));
-  const cards = careerPrep(state, opponent, mapId).map((card) => {
+  const cards = matchPrep(state, opponent, mapId, hit).map((card) => {
     const { when, side, pp } = card;
     const only = ONE_SIDE[when];
     const share = averagePp({ pp: 1, when }) * (only ? 2 : 1);
     const on = played.filter((r, i) => {
       if (side && side !== r.userSide) return false;
-      const known = happened(when, log[i].facts!, r.pistol);
+      const known = happened(when, log[i].facts!, r);
       if (known !== null) return known;
       if (only && only !== r.userSide) return false;
       const lean = r.mine ? (rate + pp / 100) / rate : (1 - rate - pp / 100) / (1 - rate);

@@ -2641,6 +2641,8 @@ export interface LineupMatchSetup {
   board?: TeamBoard;
   /** Fichas da semana. Com elas, antiStrat, playbook e board.focus ficam de fora, senão contam duas vezes. */
   prep?: PrepCard[];
+  /** O plano contra o favorito, com a ficha dele na frente de `prep`. */
+  plan?: LiveMatchState['plan'];
   rivalHabits?: LiveMatchState['rivalHabits'];
   rivalLean?: LiveMatchState['rivalLean'];
   /** O banco do usuário. Sem ele a partida corre sem estilo nem decisões. */
@@ -2727,6 +2729,7 @@ export function createLiveMatchFromLineups(setup: LineupMatchSetup): LiveMatchSt
     ...(setup.playbook ? { playbook: setup.playbook } : {}),
     ...(setup.board ? { board: setup.board } : {}),
     ...(setup.prep ? { prep: setup.prep } : {}),
+    ...(setup.plan ? { plan: setup.plan } : {}),
     ...(setup.rivalHabits?.length ? { rivalHabits: setup.rivalHabits } : {}),
     ...(setup.rivalLean ? { rivalLean: setup.rivalLean } : {}),
     ...(setup.coach ? { coach: setup.coach } : {}),
