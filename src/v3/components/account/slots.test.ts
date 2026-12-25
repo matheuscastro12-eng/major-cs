@@ -66,7 +66,7 @@ describe("de que história é o save", () => {
         got = unwrap(sent);
       expect(got !== "newer" && got?.save === now, slot).toBe(true);
       expect(print(now)).toBe(print(reopened(slot, now)));
-      // Em dez temporadas, e com uma partida longa aberta, uma carreira chega a 2,6 vezes o tamanho com que nasce.
+      // 551 KB na 1ª semana com 160 clubes × 2,6 (dez temporadas e uma partida longa aberta) = 1.433, e o servidor recusa acima de 2.000. Nascendo com 667, daria 1.733: passou daqui, enxugue o save, não suba o número.
       expect(sizeOf(sent), slot).toBeLessThan(SAVE_LIMIT / 3);
     }
   });
