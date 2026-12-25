@@ -18,7 +18,7 @@ import { pressureWeight } from '../immersion/backstagePhone.ts';
 import type { PhoneFact } from '../immersion/backstagePhone.ts';
 import { computeHltvPostMatchSummary, createLiveMatchFromLineups, getOpponentScore, getUserScore } from '../liveMatch.ts';
 import type { LineupUnit } from '../liveMatch.ts';
-import { adviseVeto, answerVeto, mapSkillEdge } from '../mapVeto.ts';
+import { finishVeto, mapSkillEdge } from '../mapVeto.ts';
 import type { VetoSides } from '../mapVeto.ts';
 import { STRENGTH_PER_PP } from '../rivalCards.ts';
 import { readSave, writeSave } from '../storage.ts';
@@ -1122,10 +1122,7 @@ export function finishSoloMatch(state: SoloCareerState, match: LiveMatchState): 
 /** O mapa da partida simulada: o que o veto já decidiu, ou o que o assistente tira dele a partir daqui. null sem partida. */
 export function getSoloSimMap(state: SoloCareerState, veto: VetoState = createVetoState('BO1')): MapId | null {
   const sides = getSoloVetoSides(state);
-  if (!sides) return null;
-  let v = veto;
-  while (!v.completed) v = answerVeto(v, adviseVeto(v, sides.us, sides.them)!, sides.us, sides.them);
-  return v.pickedMaps[0];
+  return sides && finishVeto(veto, sides.us, sides.them).pickedMaps[0];
 }
 
 /**

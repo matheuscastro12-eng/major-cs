@@ -32,3 +32,9 @@ export function adviseVeto(veto: VetoState, us: Rates, them: Rates): MapId | nul
   const sorted = [...veto.available].sort((a, b) => edge(us, them, a) - edge(us, them, b));
   return action === 'BAN' ? sorted[0] : sorted[sorted.length - 1];
 }
+
+/** O assistente faz o resto do veto: os nossos passos e as respostas do rival. */
+export function finishVeto(veto: VetoState, us: Rates, them: Rates): VetoState {
+  for (let tip = adviseVeto(veto, us, them); tip; tip = adviseVeto(veto, us, them)) veto = answerVeto(veto, tip, us, them);
+  return veto;
+}
