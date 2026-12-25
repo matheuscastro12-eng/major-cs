@@ -942,10 +942,25 @@ function closingPlan(m: LiveMatchState): TacticalPlan {
   return !m.sim || getPlanSite(plan) ? plan : nearestPlan(m, m.targetSite) ?? plan;
 }
 
-/** O plano deste bomb que pede menos caminhada a quem está vivo. */
-function nearestPlan(m: LiveMatchState, site: 'A' | 'B'): TacticalPlan | undefined {
+/** Metros que a C4 anda neste plano: até a rota mais perto que termina no bomb, e dali até o fim dela. */
+function carryMetres(m: LiveMatchState, plan: TacticalPlan, bomb: string): number {
+  const carrier = m.units.find((u) => u.alive && u.hasC4);
+  if (!carrier) return 0;
+  const trips = plan.routes.filter((r) => r.at(-1) === bomb).map((r) => {
+    const metres = r.map((node) => metresTo(m, carrier, node));
+    const join = metres.indexOf(Math.min(...metres));
+    return { lead: metres[join], rest: r.slice(join + 1).reduce((sum, node, i) => sum + pathMetres(m.mapId, r[join + i], node), 0) };
+  });
+  if (!trips.length) return Infinity;
+  const { lead, rest } = trips.reduce((a, b) => (b.lead < a.lead ? b : a));
+  return lead + rest;
+}
+
+/** O plano deste bomb que pede menos caminhada a quem está vivo. Na troca de bomb conta também a viagem da C4. */
+function nearestPlan(m: LiveMatchState, site: 'A' | 'B', withC4 = false): TacticalPlan | undefined {
   const team = alive(m, 'TR');
-  const walk = (p: TacticalPlan) => team.reduce((sum, u) => sum + Math.min(...p.routes.flat().map((node) => metresTo(m, u, node))), 0);
+  const bomb = siteLandmark(m.mapId, site);
+  const walk = (p: TacticalPlan) => team.reduce((sum, u) => sum + Math.min(...p.routes.flat().map((node) => metresTo(m, u, node))), withC4 ? carryMetres(m, p, bomb) : 0);
   const onSite = MAP_TACTICAL_PLANS[m.mapId].filter((p) => getPlanSite(p) === site);
   return onSite.length ? onSite.reduce((a, b) => (walk(b) < walk(a) ? b : a)) : undefined;
 }
@@ -1020,7 +1035,7 @@ function bombSide(m: LiveMatchState, play: Play): 'A' | 'B' {
 function aimAt(m: LiveMatchState, site: 'A' | 'B'): void {
   if (site === m.targetSite) return;
   const plans = MAP_TACTICAL_PLANS[m.mapId].filter((p) => getPlanSite(p) === site);
-  const plan = m.sim ? nearestPlan(m, site) : plans[Math.floor(habitRoll(m, 'plan') * plans.length)];
+  const plan = m.sim ? nearestPlan(m, site, true) : plans[Math.floor(habitRoll(m, 'plan') * plans.length)];
   if (!plan) return;
   m.targetSite = site;
   m.roundPlanId = plan.id;
