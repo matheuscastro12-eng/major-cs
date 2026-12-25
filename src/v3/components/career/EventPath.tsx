@@ -8,8 +8,8 @@ import { pathOf } from "./bracket";
 import { fmHref } from "./fmRoutes";
 import { tagOf } from "./fmText";
 
-/** O caminho do clube no evento: o que já jogou, o jogo de agora e o que falta até a taça. */
-export default function EventPath({ s, v, compact = false }: { s: F.FmCareerState; v: FmCompetitionView; compact?: boolean }) {
+/** O caminho do clube no evento: o que já jogou, o jogo de agora e o que falta até a taça. `next`: aonde leva o jogo de agora. */
+export default function EventPath({ s, v, compact = false, next }: { s: F.FmCareerState; v: FmCompetitionView; compact?: boolean; next?: string }) {
   const { t } = useI18n();
   const rail = useRef<HTMLOListElement>(null),
     steps = pathOf(v, s.userClubId),
@@ -26,6 +26,7 @@ export default function EventPath({ s, v, compact = false }: { s: F.FmCareerStat
   return (
     <ol ref={rail} className="cup-path" data-compact={compact || undefined} aria-label={t("fm.bracket.campaign")}>
       {steps.map((x) => {
+        const to = x.matchId ? fmHref("resultado", x.matchId) : x.state === "next" ? next : undefined;
         const body = (
           <>
             <small>{x.label}</small>
@@ -38,7 +39,7 @@ export default function EventPath({ s, v, compact = false }: { s: F.FmCareerStat
         );
         return (
           <li key={x.key} data-state={x.state} aria-current={x.state === "next" ? "step" : undefined}>
-            {x.matchId && !compact ? <a href={fmHref("resultado", x.matchId)}>{body}</a> : <div>{body}</div>}
+            {to && !compact ? <a href={to}>{body}</a> : <div>{body}</div>}
           </li>
         );
       })}

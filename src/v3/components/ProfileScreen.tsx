@@ -1,4 +1,5 @@
 import { useI18n, td } from "../i18n";
+import { useState } from "react";
 import type { ReactNode } from "react";
 import { REAL_CLUBS } from "../data/realTeams";
 import { ACHIEVEMENTS, getUnlockedTitles } from "../engine/profile";
@@ -15,7 +16,8 @@ export default function ProfileScreen({
   edit: (v: ProfilePatch) => void;
   children: ReactNode;
 }) {
-  const { t } = useI18n();
+  const { t } = useI18n(),
+    [saved, mark] = useState(false);
   return (
     <main className="profile" data-screen-in>
       <h1>{t("profile.credencial")}</h1>
@@ -24,9 +26,11 @@ export default function ProfileScreen({
         <h2>{t("profile.perfilEPreferencias")}</h2>
         <form
           className="flex"
+          onInput={() => mark(false)}
           onSubmit={(e) => {
             e.preventDefault();
             edit(Object.fromEntries(new FormData(e.currentTarget)));
+            mark(true);
           }}
         >
           {(["nick", "country", "stateOrCity"] as const).map((k, i) => (
@@ -44,14 +48,17 @@ export default function ProfileScreen({
               <option key={entry} value={entry}>{td(entry)}</option>
             ))}
           </select>
-          <button className="action">{t("profile.salvar")}</button>
+          <button className="action">
+            {t(saved ? "profile.salvo" : "profile.salvar")}
+            <span className="fm-sr" role="status">{saved && t("profile.salvo")}</span>
+          </button>
         </form>
         <div className="flex">{children}</div>
         <details>
           <summary>{t("profile.clubeFavorito", { name: REAL_CLUBS.find((c) => c.id === p.favoriteClubId)?.name || t("profile.escolher") })}</summary>
           <div className="grid">
             {REAL_CLUBS.map((c) => (
-              <button key={c.id} onClick={() => edit({ favoriteClubId: c.id })}>
+              <button key={c.id} aria-pressed={c.id === p.favoriteClubId} onClick={() => edit({ favoriteClubId: c.id })}>
                 <Logo id={c.id} /> {c.name}
               </button>
             ))}

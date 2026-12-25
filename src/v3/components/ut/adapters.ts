@@ -5,6 +5,7 @@ import { getClubById } from "../../data/realTeams";
 import type { MapId, MapMeta } from "../../types";
 import type { WeaponSticker } from "../../engine/render3d/stickers";
 import * as U from "../../engine/ut/utEngine";
+import { painted } from "../motion/painted";
 export const cardClubs = new Map(
   U.UT_CARD_CATALOG.map((c) => [c.playerId, c.realClubId]),
 );
@@ -17,9 +18,9 @@ export const CAPSULE_TIER: Record<U.CapsuleTier, string> = {
   GOLD: tk("hall.ouro"),
   ICONE: tk("ut.iconeHistorico"),
 };
-/** Só o que o treino offline precisa: a cena 3D do mapa fica fora. */
+/** Só o que o treino offline precisa: a cena 3D do mapa fica fora. A simulação vem logo atrás e segura a tela: o botão já mudou. */
 export async function loadMapMeta(mapId: MapId): Promise<MapMeta> {
-  const response = await fetch(`/maps3d/${mapId}_meta.json`);
+  const [response] = await Promise.all([fetch(`/maps3d/${mapId}_meta.json`), painted()]);
   if (!response.ok) throw new Error(`meta de ${mapId}: ${response.status}`);
   return (await response.json()) as MapMeta;
 }

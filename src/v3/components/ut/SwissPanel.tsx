@@ -355,6 +355,7 @@ export default function SwissPanel({
                 create={() => U.createMajorPlayoffMatch(s, kind)}
               />
               <button
+                aria-busy={busy || undefined}
                 disabled={busy || !club || !!s.liveMatch}
                 onClick={() =>
                   void local(view.playoffMap, (meta) =>
@@ -371,6 +372,7 @@ export default function SwissPanel({
         ) : kind === "ONLINE" ? (
           <button
             className="action"
+            aria-busy={busy || undefined}
             disabled={!ready || busy || !!s.liveMatch}
             onClick={() => void play()}
           >
@@ -420,6 +422,7 @@ export default function SwissPanel({
                 create={(vetoed) => U.createPracticeSwissMatch(s, vetoed ?? practiceMap)}
               />
               <button
+                aria-busy={busy || undefined}
                 disabled={busy || !club || !!s.liveMatch}
                 onClick={() =>
                   void local(practiceMap, (meta) => U.playPracticeSwiss(s, meta))

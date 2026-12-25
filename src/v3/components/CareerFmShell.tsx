@@ -530,7 +530,9 @@ function TopBar({
   onMenu: () => void;
 }) {
   const { t } = useI18n(),
-    { fixture, phase } = w.context;
+    { fixture, phase } = w.context,
+    // No dia do jogo o comando ao lado já leva ao confronto: a casa dele na régua só informa.
+    led = ["PREVIEW", "PLAY", "LIVE"].includes(adv.command("").kind);
   return (
     <div className="fm-topbar" role="banner" aria-label={t("career.barraDaSemana")}>
       <button className="fm-menu" aria-label={t("career.abrirMenu")} onClick={onMenu}>
@@ -542,7 +544,7 @@ function TopBar({
           <Logo id={w.club.id} clubs={s.clubs} />
         </span>
       </DayNow>
-      <WeekRuler s={s} match={brief || !fixture ? undefined : fmHref("pre-jogo", fixture.key)} />
+      <WeekRuler s={s} match={brief || led || !fixture ? undefined : fmHref("pre-jogo", fixture.key)} />
       <MainButton adv={adv} />
     </div>
   );

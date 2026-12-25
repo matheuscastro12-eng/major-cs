@@ -419,12 +419,6 @@ i {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  animation: pulse 1.5s infinite;
-}
-@keyframes pulse {
-  50% {
-    opacity: 0.5;
-  }
 }
 .flex {
   display: flex;
@@ -3748,6 +3742,10 @@ input::placeholder {
 .profile form.flex select {
   flex: 1 1 164px;
 }
+/* "Salvar" e "Salvo" cabem na mesma largura: os campos não andam quando o botão responde. */
+.profile form.flex .action {
+  min-width: 168px;
+}
 .trophies section {
   border-top: 2px solid var(--line);
   color: var(--gray);
@@ -6194,6 +6192,20 @@ header .venuePicker span {
 }
 .fm-decide-focus[data-done] p {
   margin: 0;
+}
+.fm-decide-focus .fm-decide-said {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.fm-decide-focus > .fm-decide-more {
+  flex: 1 1 100%;
+}
+.fm-decide-focus[data-done] > .fm-decide-more {
+  margin-top: 12px;
+}
+/* O texto do link começa onde começa o da frase. */
+.fm-decide-focus .fm-goto {
+  margin-inline-start: -8px;
 }
 .fm-shell [data-decide] {
   background: var(--selected);
