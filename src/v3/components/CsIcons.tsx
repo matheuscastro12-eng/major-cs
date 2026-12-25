@@ -1,6 +1,6 @@
 import { td } from "../i18n";
 import type { PlayerRole, ClubInfo } from "../types";
-import { CREST, crestInitials } from "../data/crest";
+import { crestArt } from "../data/crest";
 import { useId } from "react";
 const symbols: Record<string, string> = {
   Local:
@@ -84,36 +84,32 @@ export function ClubCrest({
   size?: number;
 }) {
   const id = useId();
+  const { shape, layers, text } = crestArt(c);
   return (
     <svg className="crest" role="img" aria-label={c.tag} width={size} height={size} viewBox="0 0 100 108">
-      <defs>
-        <linearGradient id={id} x2="40%" y2="100%">
-          {["#fff", "#646975", "#fff", "#555963", "#ddd"].map((color, i) => (
-            <stop key={i} offset={i / 4} stopColor={color} />
-          ))}
-        </linearGradient>
-      </defs>
-      <path
-        d={CREST.frame}
-        fill={CREST.ink}
-        stroke={"url(#" + id + ")"}
-        strokeWidth="5"
-      />
-      <path fill={c.primaryColor} d={CREST.field} />
-      <path fill={c.secondaryColor} d={CREST.half} />
-      <path fill="#fff" opacity=".24" d={CREST.shine} />
-      <path fill={CREST.board} d={CREST.plate} />
-      <text
-        x={CREST.text.x}
-        y={CREST.text.y}
-        textAnchor="middle"
-        fontSize={CREST.text.size}
-        fontWeight={CREST.text.weight}
-        fill="white"
-      >
-        {crestInitials(c.tag)}
-      </text>
-      <path fill={c.accentColor} d={CREST.top} />
+      {shape && layers.some((l) => l.inside) && (
+        <clipPath id={id}>
+          <path d={shape} />
+        </clipPath>
+      )}
+      {layers.map((l, i) => (
+        <g key={i} clipPath={l.inside && `url(#${id})`}>
+          <path
+            d={l.d}
+            fill={l.fill ?? "none"}
+            fillRule="evenodd"
+            stroke={l.line}
+            strokeWidth={l.width}
+            strokeLinejoin="round"
+            transform={l.at && `translate(${l.at[0]} ${l.at[1]}) scale(${l.at[2]})`}
+          />
+        </g>
+      ))}
+      {text && (
+        <text x={text.x} y={text.y} textAnchor="middle" fontSize={text.size} fontWeight="900" fill={text.fill}>
+          {text.value}
+        </text>
+      )}
     </svg>
   );
 }
