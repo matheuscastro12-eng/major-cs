@@ -36,7 +36,7 @@ describe('eventos do dia', () => {
       seen.push(...mine);
     }
     expect(seen.length).toBeGreaterThan(0);
-  }, 30000);
+  });
 
   it('moral avisa ao cruzar o limiar, desarma e rearma', () => {
     const s = hurt(hurt(career(), 58), 47);
@@ -85,5 +85,5 @@ describe('eventos do dia', () => {
     }
     expect(extra / weeks).toBeLessThan(2);
     console.info(`paradas extras por semana: ${(extra / weeks).toFixed(2)}, pior semana: ${worst}`);
-  }, 30000);
+  });
 });

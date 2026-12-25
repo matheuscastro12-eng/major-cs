@@ -3,13 +3,13 @@ import { PLAYER_ROLES } from '../../../data/realTeams.ts';
 import type { RealClub, RealPlayer } from '../../../data/realTeams.ts';
 import type { PlayerRole } from '../../../types.ts';
 import { clamp } from '../../career.ts';
-import { benchOf, getUserClub, mean, startersOf } from '../shared.ts';
+import { benchOf, getUserClub, mean, rungOf, startersOf } from '../shared.ts';
 import type { FmCareerState } from '../types.ts';
-import { getScoutedPlayerView } from './scouting.ts';
+import { getPlayerKnowledge, getScoutedPlayerView } from './scouting.ts';
 import { slotFor } from './signing.ts';
 import { huntsOf } from './squadCalls.ts';
 import { getDepth } from './state.ts';
-import { creditLeftK, opensLater, priceRange, salaryRange, tableBlocker, tableKindOf } from './table.ts';
+import { blockerFor, creditLeftK, opensLater, priceRange, salaryRange, tableKindOf } from './table.ts';
 import type { TableBlocker } from './table.ts';
 import { activeRumors } from './transfers.ts';
 import type { MarketMove, ScoutedPlayerView } from './types.ts';
@@ -32,7 +32,7 @@ export interface SquadNeed {
   value: number;
 }
 const NEEDS_LIMIT = 3;
-/** Quem está a até seis posições de nós no ranking: é com eles que se disputa vaga. */
+/** Quem está a até seis degraus de nós no ranking: é com eles que se disputa vaga. */
 const NEIGHBOURS = 6;
 const WEAK_GAP = 2;
 const VETERAN = 30;
@@ -42,7 +42,7 @@ const FULL_BENCH = 6;
 export function squadNeeds(state: FmCareerState): SquadNeed[] {
   const user = getUserClub(state);
   const lineup = startersOf(user);
-  const near = state.clubs.filter((c) => c.id !== user.id && Math.abs(c.vrsRank - user.vrsRank) <= NEIGHBOURS).flatMap(startersOf);
+  const near = state.clubs.filter((c) => c.id !== user.id && Math.abs(rungOf(c.vrsRank) - rungOf(user.vrsRank)) <= NEIGHBOURS).flatMap(startersOf);
   const hunts = huntsOf(state);
   const found: (SquadNeed & { weight: number })[] = hunts.map(({ role, id, nick }) => ({ code: 'PROCURA', role, player: { id, nick }, value: 0, weight: 200 }));
   for (const role of PLAYER_ROLES.filter((r) => !hunts.some((h) => h.role === r))) {
@@ -109,21 +109,31 @@ export interface MarketTarget {
 
 const INTEREST_SCORE: Record<InterestCode, number> = { RUMOR: 3, LIVRE: 5, FIM_CONTRATO: 7, CRISE: 6, RESERVA: 5, INSATISFEITO: 5, JOVEM: 6, EM_ALTA: 4 };
 
+const lists = new WeakMap<FmCareerState, MarketTarget[]>();
 /** Todo mundo que dá para contratar, com o que se sabe de cada um. Quem mais serve ao time vem primeiro. */
 export function marketTargets(state: FmCareerState): MarketTarget[] {
+  // A lista, a ficha e a análise do elenco leem o mesmo save: a conta de novecentos nomes sai uma vez.
+  let list = lists.get(state);
+  if (!list) lists.set(state, (list = readTargets(state)));
+  return list;
+}
+
+function readTargets(state: FmCareerState): MarketTarget[] {
   const user = getUserClub(state);
   const needs = squadNeeds(state);
   const rumors = new Map(activeRumors(state).map((m) => [m.playerId, m]));
   const purseK = user.balanceK + creditLeftK(state);
   const roomK = user.monthlySponsorK - payrollOf(user);
   const read = (player: RealPlayer, club: RealClub | null): MarketTarget => {
-    const view = getScoutedPlayerView(state, player);
-    const priceK = priceRange(state, player);
-    const salaryK = salaryRange(state, player);
+    // O que as contas têm em comum sai uma vez por jogador.
+    const knowledge = getPlayerKnowledge(state, player);
     const will = getPlayerWill(state, player);
+    const view = getScoutedPlayerView(state, player, knowledge);
+    const priceK = priceRange(state, player, false, knowledge);
+    const salaryK = salaryRange(state, player, will, knowledge);
     const interests = interestsOf(player, club, view, rumors.get(player.id));
     const need = needs.find((n) => n.role === player.role) ?? null;
-    const blocker = tableBlocker(state, tableKindOf(state, player), player.id);
+    const blocker = blockerFor(state, tableKindOf(state, player), player, club, will);
     const slot = slotFor(state, player);
     const fits = !priceK || priceK[0] <= purseK;
     const gain = slot ? mid(view.overall ?? [player.overall, player.overall]) - slot.overall : 8;

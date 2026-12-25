@@ -21,12 +21,15 @@ const originalPotential = (id: string) => {
 /** Média de dois sorteios: a maioria fica no meio, os extremos são raros. */
 const bell = (id: string, topic: string) => Math.round(100 * ((hash01(`${id}-${topic}-1`) + hash01(`${id}-${topic}-2`)) / 2));
 
-/** Os traços saem só do id: o mesmo jogador é a mesma pessoa em qualquer save. */
+const people = new Map<string, PersonalityTraits>();
+/** Os traços saem só do id: o mesmo jogador é a mesma pessoa em qualquer save, e a conta é feita uma vez. */
 export function getPersonalityTraits(playerId: string): PersonalityTraits {
-  return {
+  let traits = people.get(playerId);
+  if (!traits) people.set(playerId, (traits = {
     lanClutch: bell(playerId, 'lan'), tiltResilience: bell(playerId, 'tilt'), workEthic: bell(playerId, 'treino'),
     hiddenPotential: clamp(originalPotential(playerId) + Math.round(hash01(`${playerId}-oculto`) * 12) - 5, 0, 99),
-  };
+  }));
+  return traits;
 }
 
 /** Até onde ele chega de fato: o teto oculto só conta quando passa do potencial publicado. */
@@ -90,8 +93,7 @@ const SIGNATURE: Record<RealPlayer['role'], number> = {
 export const TRAIT_AT: Record<TraitKey, number> = { workEthic: 71, tiltResilience: 80, lanClutch: 90, hiddenPotential: 100 };
 
 /** O que a tela pode mostrar de um jogador com o que o clube sabe hoje. */
-export function getScoutedPlayerView(state: FmCareerState, player: RealPlayer): ScoutedPlayerView {
-  const knowledge = getPlayerKnowledge(state, player);
+export function getScoutedPlayerView(state: FmCareerState, player: RealPlayer, knowledge = getPlayerKnowledge(state, player)): ScoutedPlayerView {
   const level = knowledgeLevel(knowledge);
   const dark = level === 'DESCONHECIDO';
   const real = { ...getPersonalityTraits(player.id), hiddenPotential: trueCeiling(player) };

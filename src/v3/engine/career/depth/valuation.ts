@@ -153,8 +153,7 @@ export function clubLimitK(state: FmCareerState, seller: RealClub, player: RealP
 }
 
 /** O menor pacote mensal que o jogador aceita, em mil. Vontade alta barateia; falta de vontade se paga em salário. Na renovação entra a relação com o técnico. */
-export function playerLimitK(state: FmCareerState, player: RealPlayer, temper: DealTemper): number {
-  const { score } = getPlayerWill(state, player);
+export function playerLimitK(state: FmCareerState, player: RealPlayer, temper: DealTemper, { score } = getPlayerWill(state, player)): number {
   if (player.clubId === state.userClubId) {
     return Math.max(1, renewalAskK(player, 24, brokenPromises(state, player.id)) * (1 + askShift(state, player.id)) * PLAYER_LIMIT[temper] * (1.06 - (score / 100) * 0.12) * mood(state, player.id));
   }
