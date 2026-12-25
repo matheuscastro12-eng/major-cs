@@ -254,7 +254,6 @@ export default {
   "landing.temporada2026": "Temporada 2026",
   "landing.doPrimeiroVetoAoUltimoClutch": "Do primeiro veto ao último clutch.",
   "landing.escrevaSeuNomeNaHistoriaDo": "Escreva seu nome na história do Major.",
-  "landing.entrarNoHub": "Entrar no hub",
   "landing.circuito": "Circuito",
   "landing.clubes": "Ranking dos {count} clubes",
   "landing.escolhaSeuModo": "Escolha seu modo",

@@ -116,7 +116,7 @@ export default function LandingPage() {
             <em>Major</em>
           </h1>
           <p>{t("landing.doPrimeiroVetoAoUltimoClutch")}<br />{t("landing.escrevaSeuNomeNaHistoriaDo")}</p>
-          <a className="action" href="#hub">{t("landing.entrarNoHub")}{" "}<Icon name="Avançar" size={20} />
+          <a className="action" href="#hub">{t("landing.jogar")}{" "}<Icon name="Avançar" size={20} />
           </a>
         </div>
         <Spotlight />

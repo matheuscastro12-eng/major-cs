@@ -255,7 +255,6 @@ const catalog: Catalog = {
   "landing.temporada2026": "2026赛季",
   "landing.doPrimeiroVetoAoUltimoClutch": "从第一次BP到最后一个残局。",
   "landing.escrevaSeuNomeNaHistoriaDo": "把你的名字写进Major历史。",
-  "landing.entrarNoHub": "进入中心",
   "landing.circuito": "赛事",
   "landing.clubes": "{count}家俱乐部排名",
   "landing.escolhaSeuModo": "选择你的模式",
