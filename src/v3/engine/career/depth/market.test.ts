@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { getCalendarWeek, VENUE_THEMES } from '../../../data/tournaments.ts';
 import type { SaveStorage } from '../../storage.ts';
 import * as F from '../fmCareer.ts';
 import { advance, atDesk, career, expectHealthy, patch, playWeek, rich, setPlayers, starters } from './testKit.ts';
@@ -203,6 +204,42 @@ describe('coletivas, rivalidade e pressão', () => {
     const panel = F.getExternalPressure(opened);
     expect(panel.hotRivalries[0]).toMatchObject({ clubId: rival, classic: true, isNext: true });
     expect(F.rivalryHeat(F.coolRivalries({ ...hot, week: hot.week + 1 }), rival)).toBe(59);
+  });
+
+  it('clássico que esfria e esquenta de novo não é novidade outra vez', () => {
+    const s = patch(career(), { clubRivalries: {} });
+    const rival = s.nextOpponentId!;
+    const told = (x: F.FmCareerState) => x.inbox.filter((m) => m.subject.includes('virou clássico')).length;
+    const hot = F.shiftRivalry(s, rival, F.CLASSIC_HEAT + 1, 'Primeiro jogo.');
+    const cold = [1, 2, 3].reduce((x, w) => F.coolRivalries({ ...x, week: s.week + w }), hot);
+    expect([told(hot), F.rivalryHeat(cold, rival)]).toEqual([1, F.CLASSIC_HEAT - 2]);
+    const again = F.shiftRivalry(cold, rival, 10, 'Segundo jogo.');
+    expect([told(again), F.rivalryHeat(again, rival)]).toEqual([1, F.CLASSIC_HEAT + 8]);
+  });
+
+  it('campeão responde pela taça, ainda que o clássico tenha ficado no caminho; LAN de estúdio não vira cidade', () => {
+    const s = patch(career(), { clubRivalries: {}, press: [] });
+    const weekOf = (x: F.FmCareerState) => x.matchHistory.filter((m) => m.season === s.season && m.week === s.week);
+    const [final, ...before] = weekOf(playWeek(s, true));
+    const early = before.find((m) => m.opponentId !== final.opponentId)!;
+    const cup = playWeek(F.shiftRivalry(s, early.opponentId, 60, 'Jogo antigo.'), true);
+    const [press] = F.getDepth(cup).press;
+    expect(press.question).toContain(`Campeões do ${final.tournamentName}`);
+    expect(press.opponentId).toBe(final.opponentId);
+    const event = getCalendarWeek(s.week).tournaments.find((e) => e.id === final.tournamentId)!;
+    const asked = (venue: typeof event.venue) => F.getDepth(F.sendPressConference(cup, cup.matchHistory[0], { ...event, lan: true, venue })).press[0].question;
+    expect(asked('bootcamp')).toContain('no servidor.');
+    expect(asked(event.venue)).toContain(`em ${VENUE_THEMES[event.venue].city}.`);
+  });
+
+  it('pergunta que ficou sem resposta vence com o jogo seguinte', () => {
+    const s = playWeek(career(), true);
+    const [press] = F.getOpenPress(s);
+    const kept = advance(s);
+    expect(F.getOpenPress(kept).map((p) => p.id)).toContain(press.id);
+    const later = playWeek(kept, false);
+    expect(F.getOpenPress(later).map((p) => p.id)).not.toContain(press.id);
+    expect(later.inbox.find((m) => m.pressId === press.id)).toMatchObject({ answered: true, answerSummary: 'O jogo passou, e a pergunta ficou sem resposta.' });
   });
 
   it('painel junta diretoria, torcida e patrocinador; a pressão sobe quando tudo vai mal', () => {

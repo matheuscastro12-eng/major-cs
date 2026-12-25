@@ -616,6 +616,8 @@ export interface ClubRivalry {
   heat: number;
   reason: string;
   lastAbsWeek: number;
+  /** A carta "virou clássico" já saiu: esfriar e esquentar de novo não repete a novidade. */
+  announced?: boolean;
 }
 
 // ─── A análise do elenco ─────────────────────────────────────────────────────

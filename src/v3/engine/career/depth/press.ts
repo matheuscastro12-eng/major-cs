@@ -24,16 +24,18 @@ const PRESSURE: readonly ArenaPressure[] = ['BAIXA', 'MEDIA', 'ALTA', 'MAXIMA'];
 export const matchPressure = (state: FmCareerState, clubId: string, base: ArenaPressure): ArenaPressure =>
   (rivalryHeat(state, clubId) >= CLASSIC_HEAT ? PRESSURE[Math.min(PRESSURE.indexOf(base) + 1, PRESSURE.length - 1)] : base);
 
-/** Esquenta ou esfria. Passar da marca de clássico vira notícia na caixa. */
+/** Esquenta ou esfria. Passar da marca de clássico vira notícia na caixa, uma vez por rival. */
 export function shiftRivalry(state: FmCareerState, clubId: string, delta: number, reason: string): FmCareerState {
   const club = state.clubs.find((c) => c.id === clubId);
   const before = rivalryHeat(state, clubId);
   if (!club || clubId === state.userClubId || !delta || (before === 0 && delta < 0)) return state;
   const heat = pct(before + delta);
   const old = getDepth(state).clubRivalries[clubId];
-  const rivalry: ClubRivalry = { clubId, heat, reason: delta > 0 ? reason : old?.reason ?? reason, lastAbsWeek: absWeek(state) };
+  const announced = !!old?.announced || before >= CLASSIC_HEAT;
+  const born = !announced && heat >= CLASSIC_HEAT;
+  const rivalry: ClubRivalry = { clubId, heat, reason: delta > 0 ? reason : old?.reason ?? reason, lastAbsWeek: absWeek(state), ...((announced || born) && { announced: true }) };
   const next = withDepth(state, { clubRivalries: { ...getDepth(state).clubRivalries, [clubId]: rivalry } });
-  return before < CLASSIC_HEAT && heat >= CLASSIC_HEAT ? pushInbox(next, {
+  return born ? pushInbox(next, {
     from: 'IMPRENSA', senderName: 'Mesa-redonda do CS', subject: `${getUserClub(state).name} x ${club.name} virou clássico`, link: 'HLTV', opponentId: clubId, choices: [],
     body: `${reason} A partir de agora, vencer vale mais para a torcida. Perder também.`,
   }) : next;
@@ -164,13 +166,16 @@ export function sendPressConference(input: FmCareerState, last: FmMatchRecord, t
   const { state, recall } = played.reduce<ReturnType<typeof settleWord>>((acc, m) => {
     const next = settleWord(acc.state, m.opponentId, m.result === 'V');
     return { state: next.state, recall: next.recall ?? acc.recall };
-  }, { state: closePreMatch(input) });
+  }, { state: closeOpenPress(input) });
   // Antes do clássico já houve coletiva: depois dele, só para cobrar a frase.
   const spoke = getDepth(state).press.some((p) => p.kind === 'PRE_CLASSICO' && p.season === last.season && p.week === last.week);
   const classic = recall || spoke ? undefined : played.findLast((m) => rivalryHeat(state, m.opponentId) >= CLASSIC_HEAT);
-  const match = classic ?? last;
+  // A taça vem antes de qualquer outra pergunta, até do clássico que ficou no caminho dela.
+  const title = !recall && last.place?.[1] === 1 && tournament.kind !== 'MAJOR';
+  const match = title ? last : classic ?? last;
   const won = match.result === 'V';
-  const where = tournament.lan ? `em ${VENUE_THEMES[tournament.venue].city}` : 'no servidor';
+  // LAN de estúdio não tem cidade no cadastro.
+  const where = tournament.lan && tournament.venue !== 'bootcamp' ? `em ${VENUE_THEMES[tournament.venue].city}` : 'no servidor';
   const streak = state.matchHistory.findIndex((m) => m.result !== last.result);
   const run = streak < 0 ? state.matchHistory.length : streak;
   // A sequência vira assunto na semana em que chega a três.
@@ -178,9 +183,8 @@ export function sendPressConference(input: FmCareerState, last: FmMatchRecord, t
   const question = recall ? (recall.kept ? `Você disse “${recall.label}” e cumpriu. O que diz agora?` : `Você disse “${recall.label}” e o placar respondeu. Retira a frase?`)
     : classic ? (won ? `O clássico é de vocês. Algum recado para ${match.opponentName}?` : `Perder justo para ${match.opponentName}. Como fica o vestiário?`)
     : (match.topic && TOPIC_QUESTION[match.topic]?.(match.opponentName)) ?? (reached && (won ? `São ${run} vitórias seguidas. Até onde vai?` : `São ${run} derrotas seguidas. O cargo está em risco?`));
-  // Jogo sem assunto não abre a sala. Com ela aberta, a taça vem antes de qualquer outra pergunta.
+  // Jogo sem assunto não abre a sala.
   if (!question) return state;
-  const title = !recall && match.place?.[1] === 1 && tournament.kind !== 'MAJOR';
   return openPress(state, { kind: 'POS_JOGO', ...(recall && { recall }), question: `${match.scoreUser}–${match.scoreOpponent} ${where}. ${title ? `Campeões do ${tournament.name}. Onde este time pode chegar?` : question}` }, won ? 'VITORIA' : 'DERROTA',
     { id: match.opponentId, name: match.opponentName }, tournament.name, won ? `Coletiva: vitória sobre ${match.opponentName}` : `Coletiva: derrota para ${match.opponentName}`);
 }
@@ -238,9 +242,9 @@ export function answerPressConference(state: FmCareerState, pressId: string, ton
   return withDepth(next, { press: getDepth(next).press.map((p) => (p.id === pressId ? { ...p, moved } : p)) });
 }
 
-/** Pergunta de antes do jogo vence com o jogo. */
-function closePreMatch(state: FmCareerState): FmCareerState {
-  const late = new Set(getOpenPress(state).filter((p) => p.kind === 'PRE_CLASSICO').map((p) => p.id));
+/** Pergunta vence com o jogo seguinte: a de antes dele e a que sobrou do jogo anterior. */
+function closeOpenPress(state: FmCareerState): FmCareerState {
+  const late = new Set(getOpenPress(state).map((p) => p.id));
   return !late.size ? state : {
     ...state, inbox: state.inbox.map((m) => (m.pressId && late.has(m.pressId) ? { ...m, answered: true, answerSummary: 'O jogo passou, e a pergunta ficou sem resposta.' } : m)),
   };
