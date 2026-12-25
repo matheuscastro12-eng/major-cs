@@ -96,7 +96,7 @@ describe("o que abre por cima da página", () => {
     const page = (to: string) => ask(OVER, hub, to).over === "";
     for (const to of ["#carreira/mercado/mesa-1", "#carreira/mercado/disputa-2", "#carreira/hltv/noticias", "#carreira/tatica/mirage/veto", "#carreira/pre-jogo/x", "#carreira/partida", "#carreira/diretoria/temporada"])
       expect(page(to), to).toBe(true);
-    for (const to of ["#carreira/mercado/vitality-zywoo", "#carreira/resultado/fm-1", "#carreira/staff/2", "#carreira/sala/rival", "#carreira/vestiario/p1", "#carreira/calendario/9", "#carreira/hltv/celular/x"])
+    for (const to of ["#carreira/mercado/vitality-zywoo", "#carreira/resultado/fm-1", "#carreira/staff/2", "#carreira/tatica/de_mirage/mirage-a-split", "#carreira/sala/rival", "#carreira/vestiario/p1", "#carreira/calendario/9", "#carreira/hltv/celular/x"])
       expect(page(to), to).toBe(false);
   });
 });

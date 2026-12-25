@@ -312,10 +312,10 @@ export function setTrainingFocus(state: FmCareerState, focus: FmTrainingFocus, m
   return withDepth(next, { schedule: { ...schedule, active: true, blocks: fill(schedule.blocks, (i) => !!(done & (1 << i)) || drilledDays(state).includes(i)) } });
 }
 
-/** O foco que a agenda segue hoje, ou null quando ela foi montada dia a dia. */
-export function trainingFocus(state: FmCareerState): FmTrainingFocus | null {
+/** O foco que a agenda segue hoje, ou null quando ela foi montada dia a dia. Os dias em `aside` não contam na comparação. */
+export function trainingFocus(state: FmCareerState, aside: readonly number[] = []): FmTrainingFocus | null {
   const { blocks } = getWeeklySchedule(state);
-  const fixed = drilledDays(state);
+  const fixed = [...drilledDays(state), ...aside];
   return (Object.keys(FOCUS_WEEK) as FmTrainingFocus[]).find((f) => blocks.every((b, i) => b.playerId || fixed.includes(i) || b.kind === FOCUS_WEEK[f][i])) ?? null;
 }
 

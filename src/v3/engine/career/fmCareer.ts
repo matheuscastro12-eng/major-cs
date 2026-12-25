@@ -71,11 +71,13 @@ import type {
 export type * from './types.ts';
 export { HALF_ROUNDS, OVERTIME_HALF, REGULATION_ROUNDS, quickRounds, quickSides } from './quickMatch.ts';
 export { withKills } from './scoreboard.ts';
-export { generateOpponentHeatmap, openDemoReview, optionOnMap, rehearsedOption, selectAntiStrat } from './demo.ts';
+export { generateOpponentHeatmap, openDemoReview, readHeatmap, optionOnMap, rehearsedOption, selectAntiStrat } from './demo.ts';
 export { answerInboxMessage, markInboxRead } from './inbox.ts';
 export { orderedStarters, resolveFmSidePlan, resolveTeamBoard, setFmSidePlan } from './tactics.ts';
-export { jobRating, playSpotsNow } from './playCards.ts';
-export type { PlayOn, PlayReason, PlayReasonId } from './playCards.ts';
+export { jobRating, playEdges, playSpotsNow } from './playCards.ts';
+export type { PlayEdge, PlayOn, PlayReason, PlayReasonId } from './playCards.ts';
+export { bookPlay, dayFor, isWeekClosed, isWithAssistant, levelGain, openDays, playDays, playLessons, unbookPlay, withAssistant } from './playWeek.ts';
+export type { PlayLesson } from './playWeek.ts';
 export {
   hireOrUpgradeStaff, launchScoutingMission, loanFeeK, LOAN_WEEKS, MAX_STAFF_LEVEL, missionPlan, withNextLevel, negotiateContractRenewal,
   promoteAcademyProspect, renewalAskFor, renewalAskK, SCOUTING_COST_K, signFreeAgent, STAFF_CATALOG, staffCostK, submitTransferBid,

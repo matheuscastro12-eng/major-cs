@@ -43,13 +43,6 @@
 .fm-gameplan button b { color: var(--gray); font: 700 17px/19px var(--display); font-variant-numeric: lining-nums tabular-nums; }
 .fm-gameplan p:last-child { color: var(--gray); font: 500 14px/20px var(--sans); }
 
-/* Livro: o que o esquema escolhido rende, embaixo da escolha. */
-.fm-shell .depth .book-setups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 272px), 1fr)); gap: 14px 16px; margin: 12px 0; }
-.fm-shell .depth .book-setups select { width: 100%; min-width: 0; margin: 4px 0 0; }
-.fm-shell .book-worth { display: block; margin-top: 4px; padding: 0; background: none; color: var(--gray); font: 500 13px/18px var(--sans); text-transform: none; letter-spacing: 0; }
-.fm-shell .book-worth b { color: var(--white); font: 800 20px/24px var(--display); font-variant-numeric: lining-nums tabular-nums; }
-.fm-shell .book-worth[data-bad] b { color: var(--negative); }
-
 /* Recibo: ganhos e casos na frente, o veredito à direita, uma marca por caso embaixo. */
 .rtm .prep-fired { margin: 20px 0 0; padding: 0; border: 0; background: none; }
 .rtm .prep-fired h3 { margin: 0; color: var(--white); font: 800 22px/26px var(--display); text-transform: none; letter-spacing: 0; }

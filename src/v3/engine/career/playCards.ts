@@ -67,8 +67,8 @@ const NEUTRAL = 50;
 /** Diferença de nota na função que vale um ponto, e o máximo que o homem certo dá ou tira. */
 const STAR_SPAN = 4;
 const STAR_MAX = 1.5;
-/** O que o titular da própria função já rende, em pontos, na média dos quarenta clubes: a jogada nas mãos dele vale zero. */
-const STAR_USUAL: Record<PlayerRole, number> = { IGL: 3, AWP: 1.1, ENTRY: 0.7, LURKER: 0.9, ANCHOR: 0.2 };
+/** O que o titular da própria função já rende, em pontos, na média dos 160 clubes: a jogada nas mãos dele vale zero. */
+const STAR_USUAL: Record<PlayerRole, number> = { IGL: 2.9, AWP: 1, ENTRY: 0.6, LURKER: 0.7, ANCHOR: 0.1 };
 /** Por ponto percentual de defesa que falta, ou sobra, no bomb em que a jogada entra. */
 const LIGHT_PP = 0.35;
 const LIGHT_MAX = 4;
@@ -80,14 +80,20 @@ const ENTERED = 0.8;
 /** Costume estudado que a jogada pune, em pontos. */
 const HABIT_PP: Partial<Record<ViceKind, Partial<Record<PlayKind, number>>>> = {
   ROTACIONA_CEDO: { FAKE: 3, SPLIT: 1 }, MEIO_ABANDONADO: { SPLIT: 3, DEFAULT: 1 }, RETAKE_EM_FILA: { EXEC: 1.5, RUSH: 1 },
-  ENTRADA_SEM_FLASH: { HOLD: 1.5, STACK: 1 }, LURK_TARDIO: { PUSH: 2 }, AWP_REPETE: { RUSH: 1.5, EXEC: 1, DEFAULT: -1.5 },
+  ENTRADA_SEM_FLASH: { HOLD: 1.5, STACK: 1 }, LURK_TARDIO: { PUSH: 2, RETAKE: 1 }, AWP_REPETE: { RUSH: 1.5, EXEC: 1, DEFAULT: -1.5 },
 };
 /** O jeito deles, pelo quinteto em campo. */
 const STYLE_PP: Record<TeamStyle, Partial<Record<PlayKind, number>>> = {
-  PADRAO: {}, AGRESSIVO: { HOLD: 1.5, STACK: 1, PUSH: -1, RUSH: -1, SPLIT: 0.5 }, LENTO: { PUSH: 2, RUSH: 2, HOLD: -1 }, ANTI_STRAT: { FAKE: 1.5, DEFAULT: 1, EXEC: -1 },
+  PADRAO: {},
+  AGRESSIVO: { HOLD: 1.5, STACK: 1, RETAKE: 1, SPLIT: 0.5, PUSH: -1, RUSH: -1 },
+  LENTO: { PUSH: 2, RUSH: 2, HOLD: -1, RETAKE: -1, FAKE: -1 },
+  ANTI_STRAT: { FAKE: 1.5, DEFAULT: 1, EXEC: -1, SPLIT: -0.5 },
 };
-/** Vezes que os rivais viram a jogada há pouco: até a primeira ela é novidade, da última em diante está decorada. */
-const SEEN = { new: 0.6, known: 4.2 } as const;
+/**
+ * Vezes que os rivais viram a jogada há pouco. `usual` é a de um livro que joga o mapa a cada três semanas: vale zero.
+ * Nunca vista, surpreende; de `known` em diante, está decorada.
+ */
+const SEEN = { usual: 0.7, known: 4 } as const;
 const FRESH_PP = 1.5;
 /** Quanto a chamada pende para a jogada que mais rende, e até onde. */
 const CALL_PP = 6;
@@ -165,9 +171,26 @@ function readReasons(state: FmCareerState, opponent: RealClub, { kind, mapId }: 
 
 /** Novidade vale mais. A que sai todo jogo está na demo de todo mundo. */
 const freshReason = (times: number): PlayReason => {
-  const at = clamp((times - SEEN.new) / (SEEN.known - SEEN.new), 0, 1);
-  return { of: 'FRESH', pp: round1(FRESH_PP * (1 - 2 * at)) };
+  const over = times - SEEN.usual;
+  return { of: 'FRESH', pp: round1(-FRESH_PP * (over < 0 ? over / SEEN.usual : Math.min(1, over / (SEEN.known - SEEN.usual)))) };
 };
+
+/** Uma coisa que o outro time faz e a jogada pune, ou alimenta. */
+export interface PlayEdge extends Pick<PlayReason, 'pp' | 'site' | 'habit' | 'style'> { of: 'LIGHT' | 'LEAN' | 'HABIT' | 'STYLE' }
+/** Quantas de cada a ficha da jogada mostra. */
+const EDGES = 3;
+/** Contra o que esta jogada é boa e o que a quebra, antes de saber quem é o adversário: as mesmas tabelas da conta. */
+export function playEdges({ side, kind, site }: Play): Record<'good' | 'bad', PlayEdge[]> {
+  const all: PlayEdge[] = [
+    // Seis pontos de defesa a menos, ou a mais, do que o normal do mapa.
+    ...(side === 'TR' && site ? [1, -1].map((way) => ({ of: 'LIGHT' as const, site, pp: way * 6 * LIGHT_PP })) : []),
+    ...(side === 'CT' && kind === 'STACK' && site ? [{ of: 'LEAN' as const, site, pp: 2 }, { of: 'LEAN' as const, site: site === 'A' ? 'B' as const : 'A' as const, pp: -2 }] : []),
+    ...(Object.keys(HABIT_PP) as ViceKind[]).map((habit) => ({ of: 'HABIT' as const, habit, pp: HABIT_PP[habit]![kind] ?? 0 })),
+    ...(Object.keys(STYLE_PP) as TeamStyle[]).map((style) => ({ of: 'STYLE' as const, style, pp: STYLE_PP[style][kind] ?? 0 })),
+  ];
+  const those = (sign: 1 | -1) => all.filter((e) => e.pp * sign > 0).sort((a, b) => Math.abs(b.pp) - Math.abs(a.pp)).slice(0, EDGES);
+  return { good: those(1), bad: those(-1) };
+}
 
 // ─── O livro contra eles ─────────────────────────────────────────────────────
 
@@ -232,9 +255,9 @@ export const playSpotsNow = (play: Play, { moves }: Pick<MapPlaybook, 'moves'>):
 
 /** Uma ficha por jogada do livro: acende no round em que ela sai. */
 export const playCards = (state: FmCareerState, plays: readonly PlayOn[], mapId: MapId): WeekCard[] =>
-  plays.filter((p) => p.inBook).map(({ play, pp, calls, mastery, reasons }): WeekCard => ({
+  plays.filter((p) => p.inBook).map(({ play, pp, calls, reasons }): WeekCard => ({
     id: `play-${play.id}`, source: 'BOOK', when: 'PLAY', play: play.id, pp, label: play.name,
-    share: Math.round((calls / CALLED_ROUNDS) * CALLED_SHARE * 1e4) / 1e4, field: fieldPp(play, mastery), repeat: reasons.find((r) => r.of === 'REPEAT')!.pp,
+    share: Math.round((calls / CALLED_ROUNDS) * CALLED_SHARE * 1e4) / 1e4, field: fieldPp(play), repeat: reasons.find((r) => r.of === 'REPEAT')!.pp,
     ...(state.prepDays?.[`book-${mapId}`] !== undefined && { day: state.prepDays[`book-${mapId}`] }),
   }));
 

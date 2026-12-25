@@ -1,5 +1,5 @@
 // Frases das fichas do preparo: em que momento cada uma vale, quantos rounds isso dá e quando foi decidida.
-import { formatNumber, t, td } from "../../i18n";
+import { formatDecimal, formatNumber, t, td } from "../../i18n";
 import type { TranslationKey } from "../../i18n";
 import { SEASON_WEEKS } from "../../data/tournaments";
 import * as F from "../../engine/career/fmCareer";
@@ -43,8 +43,8 @@ export function decidedText(s: F.FmCareerState, day: number | undefined): string
 
 /** Ponto por round, com sinal e no formato do idioma. */
 export const pp = (n: number): string => (n < 0 ? "−" : "+") + formatNumber(Math.abs(n), { maximumFractionDigits: 1 });
-/** Pontos de chance de uma semana, com uma casa: meio ponto já separa uma agenda da outra. */
-export const weekPoints = (n: number): string => (Math.round(n * 10) === 0 ? "0" : pp(n));
+/** O mesmo com a casa sempre à mostra: numa coluna, "+4,0" e "+1,5" se comparam de relance, e meio ponto já separa uma semana da outra. */
+export const tenths = (n: number): string => (Math.round(n * 10) === 0 ? "0" : (n < 0 ? "−" : "+") + formatDecimal(Math.abs(n), 1));
 /** Pontos de chance: inteiros. */
 export const points = (n: number): string => (n < 0 ? "−" : "+") + formatNumber(Math.abs(Math.round(n)));
 

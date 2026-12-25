@@ -2,6 +2,7 @@
 import * as F from "../../engine/career/fmCareer";
 import type { FmStop } from "../../engine/career/fmCareer";
 import { MAP_IDS } from "../../data/maps";
+import { playById } from "../../data/plays";
 import { SEASON_CALENDAR } from "../../data/tournaments";
 import { go } from "../motion/screen";
 
@@ -123,11 +124,11 @@ export function sameRoute(a: string, b: string): boolean {
   return x.page === y.page && x.view === y.view && x.sub === y.sub && x.item === y.item;
 }
 
-/** A tela aberta já é a da parada? O quinteto incompleto se resolve na tabela, e a folga, na agenda inteira. */
+/** A tela aberta já é a da parada? O quinteto incompleto se resolve na tabela, e a folga, na semana inteira. */
 export function atStop(s: F.FmCareerState, stop: FmStop, hash: string): boolean {
   const { page, sub } = parseFmHash(hash);
   if (stop.kind === "LINEUP") return page === "elenco" && !sub;
-  if (stop.ref?.kind === "REST" && page === "staff" && !sub) return true;
+  if (stop.ref?.kind === "REST" && page === "tatica") return true;
   return sameRoute(hash, stopHref(s, stop));
 }
 
@@ -150,7 +151,7 @@ export function itemMissing(s: F.FmCareerState, r: FmRoute): boolean {
     case "sala":
       return sub !== RIVAL && !has(s.comms);
     case "tatica":
-      return !(MAP_IDS as string[]).includes(sub);
+      return !(MAP_IDS as string[]).includes(sub) || (item.includes("-") && playById(item)?.mapId !== sub);
     case "calendario":
       return !(Number(sub) >= 1 && Number(sub) <= SEASON_CALENDAR.length);
     case "hltv":

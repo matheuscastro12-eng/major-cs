@@ -5,6 +5,7 @@ import type { Play, PlayKind } from '../../../data/plays.ts';
 import type { RealClub, RealPlayer } from '../../../data/realTeams.ts';
 import type { MapId, PlayerRole, Side } from '../../../types.ts';
 import { ATTR, clamp, decimalText, mapDisplayName } from '../../career.ts';
+import { findPath, laneMetres } from '../../liveMatch.ts';
 import { castPlay, OWNER_SLOT } from '../../plays.ts';
 import { lightestZone, readHeatmap, usualDefense } from '../demo.ts';
 import { analyzeDemo, demoSessionsLeft, getHiddenVices, getRevealedVices, spendDemoSession } from '../depthMechanics.ts';
@@ -124,6 +125,29 @@ export function playCast(state: FmCareerState, play: Play, book = getMapPlaybook
   return Object.fromEntries(Object.entries(men).map(([id, slot]) => [slot, id])) as Record<PlayerRole, string>;
 }
 
+const walked = (mapId: MapId, from: string, to: string): number => {
+  let [at, metres] = [from, 0];
+  for (const next of findPath(mapId, from, to)) {
+    metres += laneMetres(mapId, at, next);
+    at = next;
+  }
+  return metres;
+};
+const halves = new Map<string, string[]>();
+/** Onde dá para pôr alguém antes de a jogada sair: a metade do mapa que é do lado dele, e onde uma jogada do lado já põe gente. O TR não espera dentro do bomb. */
+export function sideSpots(mapId: MapId, side: Side): string[] {
+  const key = `${mapId} ${side}`;
+  const known = halves.get(key);
+  if (known) return known;
+  const { siteA, siteB } = MAP_UNIT_POSITIONS[mapId];
+  const never = ['TSpawn', 'CTSpawn', ...(side === 'TR' ? [siteA, siteB] : [])];
+  const used = new Set(playsOf(mapId, side).flatMap((p) => Object.values(p.men).map(([first]) => first)));
+  const list = playSpots(mapId).filter((id) => used.has(id)
+    || (!never.includes(id) && (walked(mapId, 'TSpawn', id) < walked(mapId, 'CTSpawn', id)) === (side === 'TR')));
+  halves.set(key, list);
+  return list;
+}
+
 /** Troca quem joga numa posição, ou o lugar em que ela espera. Quem estava nela vai para a posição do outro. */
 export function movePlay(state: FmCareerState, playId: string, slot: PlayerRole, to: { who?: string; spot?: string }): FmCareerState {
   const play = playById(playId);
@@ -133,7 +157,7 @@ export function movePlay(state: FmCareerState, playId: string, slot: PlayerRole,
   const cast = playCast(state, play, book);
   const old = to.who === undefined ? undefined : PLAY_ROLES.find((r) => cast[r] === to.who);
   if (to.who !== undefined && (!old || old === slot)) return state;
-  if (to.spot !== undefined && (to.spot === (now.spots?.[slot] ?? play.men[slot][0]) || !playSpots(play.mapId).includes(to.spot))) return state;
+  if (to.spot !== undefined && (to.spot === (now.spots?.[slot] ?? play.men[slot][0]) || !sideSpots(play.mapId, play.side).includes(to.spot))) return state;
   const moves: PlayMoves = {
     ...now,
     ...(old && { who: { ...cast, [slot]: to.who, [old]: cast[slot] } }),
@@ -258,10 +282,16 @@ export function upgradeBooks(state: FmCareerState): FmCareerState {
   const old = MAP_IDS.filter((id) => isOld(saved[id]) || SIDES.some((side) => boards[id]?.[side]?.assignments));
   if (!old.length) return state;
   const club = getUserClub(state);
-  // O padrão de antes podia trazer a âncora no A e o lurker no B: com os mesmos dois homens, cada um volta para o seu.
-  const ownersOf = ({ mapId, ctAnchors }: OldPlaybook) => {
-    const usual = usualOwners(state, mapId);
-    return [ctAnchors.A, ctAnchors.B].every((id) => id === usual.A || id === usual.B) ? usual : ctAnchors;
+  const pairOf = ({ ctAnchors: { A, B } }: OldPlaybook) => [A, B].sort().join();
+  const pairs = old.flatMap((id) => { const had = saved[id]; return isOld(had) ? [pairOf(had)] : []; });
+  /**
+   * O padrão de antes era a mesma dupla em todo mapa, o lurker num bomb e a âncora no outro. A função de um deles pode ter mudado
+   * desde então: a dupla que se repete, sem decisão marcada neste mapa, ainda é a do padrão, e recebe os donos de hoje.
+   */
+  const ownersOf = (had: OldPlaybook) => {
+    const usual = usualOwners(state, had.mapId), pair = pairOf(had);
+    const untouched = state.prepDays?.[`book-${had.mapId}`] === undefined && pairs.filter((p) => p === pair).length > 1;
+    return untouched || pair === [usual.A, usual.B].sort().join() ? usual : had.ctAnchors;
   };
   const books = Object.fromEntries(old.map((id) => {
     const had = saved[id];
@@ -415,16 +445,17 @@ export function cheapValues(state: FmCareerState, opponent: RealClub, mapId: Map
 
 /** Atributos que seguram um bomb: é a mesma conta do duelo de quem espera. */
 const holdOf = ({ attributes }: RealPlayer): number => attributes[ATTR.POSICIONAMENTO] * 0.65 + attributes[ATTR.AIM] * 0.35;
-/** O quinto homem do time na média: o dono de um bomb precisa segurar melhor que isso para render. */
+/** Diferença de nota que vale um ponto, o máximo que um dono dá ou tira, e o que o de sempre já rende na média dos 160 clubes: ele vale zero. */
 const OWNER_SPAN = 4;
 const OWNER_MAX = 3;
+const OWNER_USUAL = { A: 0.4, B: 0.1 } as const;
 /** O que o dono de cada bomb rende nos rounds em que eles entram ali, contra pôr qualquer outro. */
 export function ownerValues(state: FmCareerState, mapId: MapId, anchors = getMapPlaybook(state, mapId).ctAnchors): Record<'A' | 'B', number> {
   const starters = startersOf(getUserClub(state));
   const usual = starters.reduce((sum, p) => sum + holdOf(p), 0) / Math.max(1, starters.length);
-  const of = (id: string | null) => {
-    const owner = starters.find((p) => p.id === id);
-    return owner ? round1(clamp((holdOf(owner) - usual) / OWNER_SPAN, -OWNER_MAX, OWNER_MAX)) : -1;
+  const of = (site: 'A' | 'B') => {
+    const owner = starters.find((p) => p.id === anchors[site]);
+    return owner ? round1(clamp((holdOf(owner) - usual) / OWNER_SPAN - OWNER_USUAL[site], -OWNER_MAX, OWNER_MAX)) : -1;
   };
-  return { A: of(anchors.A), B: of(anchors.B) };
+  return { A: of('A'), B: of('B') };
 }

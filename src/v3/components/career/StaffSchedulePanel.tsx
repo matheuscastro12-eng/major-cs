@@ -1,15 +1,9 @@
-import { useMemo, useState } from "react";
 import { useI18n, t, td, tk } from "../../i18n";
 import * as F from "../../engine/career/fmCareer";
 import { Meter, type Props } from "./Depth";
-import { MAP_IDS } from "../../data/maps";
-import { dayShort, gainText, keys } from "./fmText";
-import { decimal, mapName, moneyK } from "./fmWeek";
-import FmWorkPlan from "./FmWorkPlan";
-import NumberShift from "../motion/NumberShift";
-import RestWord from "./RestWord";
-import { pp, weekPoints } from "./prepText";
-import { FocusWeeks, WeekDrills, WeekWorth, WhoGrows } from "./WeekWorth";
+import { keys } from "./fmText";
+import { decimal, moneyK } from "./fmWeek";
+import { pp } from "./prepText";
 const roles = {
   ASSISTENTE_TATICO: tk("staff.coachAssistente"),
   ANALISTA_DEMO: tk("staff.analista"),
@@ -28,20 +22,6 @@ const stats = (a: ReturnType<typeof F.getStaffAttributes>) => (
     ))}
   </div>
 );
-/** O que um dia mudou, ou mudaria: o que rendeu na frente e a fadiga no fim. */
-const Gains = ({ list }: { list: F.BlockGain[] }) =>
-  list.length > 0 && (
-    <span className="gains">
-      {(list.length > 4 ? [...list.slice(0, 3), list[list.length - 1]] : list).map(gainText).map(({ name, value, bad }) => (
-        <span key={name} data-bad={bad || undefined}>
-          {name} <b>{value}</b>
-        </span>
-      ))}
-    </span>
-  );
-const KINDS = keys(F.TRAINING_BLOCKS);
-/** Chance de subir um ponto nesta semana com estes treinos, em porcentagem inteira. */
-const odds = (s: F.FmCareerState, p: Parameters<typeof F.growthOdds>[1], blocks: F.TrainingBlock[]) => `${decimal(F.growthOdds(s, p, blocks).chance * 100, 0)}%`;
 /** O número que cada cargo move, para ver o que o próximo nível dá. */
 const METER: Record<F.StaffRole, (s: F.FmCareerState) => string> = {
   ASSISTENTE_TATICO: (s) => `${decimal(F.trainingOdds(s) * 100, 1)}%`,
@@ -63,141 +43,13 @@ function Dismiss({ s, label, salaryK, costK = 0, onGo }: { s: F.FmCareerState; l
     </details>
   );
 }
-export default function StaffSchedulePanel({ s, set, focusBlock = null }: Props & { focusBlock?: number | null }) {
-  const { t } = useI18n();
-  const w = F.getWeeklySchedule(s),
-    rivals = s.clubs.filter((c) => F.canScrimAgainst(s, c.id).ok),
-    team = F.getUserClub(s),
-    { day } = F.getDiary(s),
-    mask = F.trainedDays(s),
-    ran = (i: number) => (mask & (1 << i)) !== 0,
-    // A agenda roda sozinha, um bloco por dia: aqui só se vê qual vem a seguir.
-    next = F.canRunSchedule(s) ? w.blocks.findIndex((_, i) => i >= day && !ran(i)) : -1,
-    scrims = F.getDepth(s).scrims.slice(0, 3),
-    gains = F.trainingGains(s),
-    duty = F.restDuty(s),
-    owed = duty && !duty.next ? duty.swap : [],
-    preview = useMemo(() => F.getWeeklySchedule(s).blocks.map((_, i) => F.previewGains(s, i as F.FmWorkday)), [s]),
-    worth = F.weekWorth(s),
-    answer = worth?.theirs.ask && F.TOPIC_BLOCK[worth.theirs.ask],
-    // Os treinos da semana com este no dia i: é o que decide quem sobe.
-    weekWith = (i: number, block: F.TrainingBlock) => F.weekBlocks(s).map((d) => (d.day === i ? block : d.block)),
-    pointsOf = (i: number) => worth?.days.find((d) => d.day === i)?.points ?? 0,
-    // Na sessão individual interessa quem treina: quanto ela puxa, com e sem.
-    solo = (i: number, b: F.TrainingBlock) => {
-      const p = b.playerId && team.players.find((x) => x.id === b.playerId);
-      return p && t("training.focusShare", {
-        nick: p.nick, odds: odds(s, p, weekWith(i, b)), without: odds(s, p, weekWith(i, { ...b, playerId: undefined })), others: decimal(F.FOCUS_SHARE.others, 1),
-      });
-    },
-    put = (i: number, block: F.TrainingBlock) => set(F.setTrainingBlock(s, i, block));
-  // O que a semana inteira valeria com cada treino no dia que a pessoa está olhando.
-  const [look, setLook] = useState(-1),
-    totals = useMemo(() => (look < 0 || !F.weekWorth(s) ? [] : KINDS.map((kind) => F.weekWorth(F.setTrainingBlock(s, look, { kind }))!.points)), [s, look]);
+/** Quem trabalha com o time: a condição do elenco, os cargos, o mercado e os ex-jogadores. */
+export default function StaffSchedulePanel({ s, set }: Props) {
+  const { t } = useI18n(),
+    team = F.getUserClub(s);
   return (
     <div className="depth">
       <h1>{t("career.comissaoEAgenda")}</h1>
-      <FmWorkPlan s={s} set={set} />
-      <section className="agenda">
-        <h2>{t("staff.semana", { week: s.week })}{" "}<small>{t("training.repeats")}</small></h2>
-        {next < 0 && <p>{t("training.done")}</p>}
-        {worth && <WeekWorth s={s} set={set} w={worth} />}
-        <FocusWeeks s={s} set={set} map={s.selectedMapId} />
-        <RestWord s={s} />
-        <ol>
-          {w.blocks.map((b, i) => (
-            <li
-              key={i}
-              data-done={ran(i) || undefined}
-              data-now={i === next || undefined}
-              aria-current={i === next ? "step" : undefined}
-              data-decide={i === focusBlock || owed.includes(i) || undefined}
-              onPointerEnter={() => setLook(ran(i) ? -1 : i)}
-              onFocus={() => setLook(ran(i) ? -1 : i)}
-            >
-              <b>{dayShort(i)}</b>
-              <select
-                aria-label={t("staff.bloco", { value: i + 1 })}
-                value={b.kind}
-                disabled={ran(i)}
-                onChange={(e) => put(i, { kind: e.target.value as typeof b.kind })}
-              >
-                {KINDS.map((k, n) => (
-                  <option key={k} value={k}>
-                    {td(F.TRAINING_BLOCKS[k].label)}
-                    {look === i && k !== b.kind && totals.length > 0 && ` · ${t("training.option", { value: weekPoints(totals[n]) })}`}
-                  </option>
-                ))}
-              </select>
-              <div>
-                {(b.kind === "SCRIM" || b.kind === "UTILITARIO") && (
-                  <select
-                    aria-label={t("tactics.mapa")}
-                    value={b.mapId ?? s.selectedMapId}
-                    disabled={ran(i)}
-                    onChange={(e) => put(i, { ...b, mapId: e.target.value as typeof s.selectedMapId })}
-                  >
-                    {MAP_IDS.map((m) => (
-                      <option key={m} value={m}>
-                        {mapName(m)}
-                      </option>
-                    ))}
-                  </select>
-                )}
-                {b.kind === "SCRIM" && (
-                  <select
-                    aria-label={t("staff.adversario")}
-                    value={b.opponentId ?? ""}
-                    disabled={ran(i)}
-                    onChange={(e) => put(i, { kind: "SCRIM", mapId: b.mapId, ...(e.target.value && { opponentId: e.target.value }) })}
-                  >
-                    <option value="">{t("training.internal")}</option>
-                    {rivals.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                )}
-                {(b.kind === "AIM_DM" || b.kind === "UTILITARIO") && (
-                  <select
-                    aria-label={t("roster.jogador")}
-                    value={b.playerId ?? ""}
-                    disabled={ran(i)}
-                    onChange={(e) => put(i, { kind: b.kind, mapId: b.mapId, ...(e.target.value && { playerId: e.target.value }) })}
-                  >
-                    <option value="">{t("training.everyone")}</option>
-                    {team.players.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {t("training.focusOn", { nick: p.nick, odds: odds(s, p, weekWith(i, { ...b, playerId: p.id })) })}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </div>
-              <span>
-                {ran(i) ? t("fm.staff.done") : solo(i, b) || td(F.TRAINING_BLOCKS[b.kind].effect)}
-                {b.kind === answer && <em>{t("training.week.asked")}</em>}
-                <Gains list={ran(i) ? (gains[i as F.FmWorkday] ?? []) : preview[i]} />
-              </span>
-              {worth && (
-                <strong data-bad={pointsOf(i) < -0.05 || undefined}>
-                  <NumberShift value={pointsOf(i)} digits={1} format={weekPoints} bare />
-                </strong>
-              )}
-            </li>
-          ))}
-        </ol>
-        <div className="week-cols">
-          <WeekDrills s={s} />
-          <WhoGrows s={s} />
-        </div>
-        {scrims.length > 0 && (
-          <p>
-            {scrims.map((x) => `${x.opponentName} · ${mapName(x.mapId)} · ${x.roundsUser}–${x.roundsOpponent}`).join(" / ")}
-          </p>
-        )}
-      </section>
       <div className="dgrid">
         <section>
           <h2>{t("staff.condicaoDoElenco")}</h2>

@@ -8,9 +8,6 @@
 .peek .fm-choices { display: grid; }
 .fm-shell .peek .fm-choice { justify-content: space-between; }
 
-/* Trocar o treino de um dia pede só a semana. A comissão continua na página dela. */
-.peek .depth:has(> .agenda) > :not(h1, .agenda) { display: none; }
-
 /* O celular em cima e a rede embaixo: lado a lado, a rede ficaria com uma letra por linha. */
 .peek .backstage { grid-template-columns: minmax(0, 1fr); }
 

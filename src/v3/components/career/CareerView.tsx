@@ -18,7 +18,8 @@ import FmTournamentScreen from "./FmTournamentScreen";
 import MarketPanel from "./MarketPanel";
 import PlayerFile from "./PlayerFile";
 import RivalStudy from "./RivalStudy";
-import StaffSchedulePanel from "./StaffSchedulePanel";
+import PlayPeek from "./plays/PlayPeek";
+import WeekStrip from "./plays/WeekStrip";
 import "./careerView.css";
 
 export default function CareerView({ href, s, set, world, stops, halted }: {
@@ -46,8 +47,10 @@ export default function CareerView({ href, s, set, world, stops, halted }: {
           return <Letter s={s} set={set} id={sub} stops={stops} halted={halted} />;
         case "vestiario":
           return <LockerRoomPanel s={s} set={set} focusId={sub} />;
+        case "tatica":
+          return <PlayPeek s={s} set={set} id={item} />;
         case "staff":
-          return <StaffSchedulePanel s={s} set={set} focusBlock={/^\d$/.test(sub) ? Number(sub) : null} />;
+          return <WeekStrip s={s} set={set} map={s.selectedMapId} focus={/^\d$/.test(sub) ? (Number(sub) as F.FmWorkday) : null} total />;
         case "calendario":
           return <FmCalendarScreen s={s} focusWeek={Number(sub) || null} />;
         case "sala":

@@ -1,11 +1,11 @@
 // Por que a partida foi do jeito que foi: conta cada situação do jogo e separa as que custaram rounds.
-import type { LiveMatchState, MatchTopic, RoundFacts, RoundResult, Side, TopicTallies, TopicTally } from '../types.ts';
+import type { LiveMatchState, MatchTopic, RoundFacts, RoundResult, Side, TeamBuy, TopicTallies, TopicTally } from '../types.ts';
 
 export const MATCH_TOPICS: MatchTopic[] = ['RETAKE', 'POSTPLANT', 'EXECUTE', 'SITE_A', 'SITE_B', 'OPENING', 'TRADES', 'ANTI_ECO'];
 
 /** Quanto dois times iguais convertem de cada situação, medido em 98 partidas do motor, 0..1. */
 export const TOPIC_PAR: Record<MatchTopic, number> = {
-  RETAKE: 0.24, POSTPLANT: 0.75, EXECUTE: 0.62, SITE_A: 0.5, SITE_B: 0.53, OPENING: 0.5, TRADES: 0.2, ANTI_ECO: 0.88,
+  RETAKE: 0.24, POSTPLANT: 0.75, EXECUTE: 0.62, SITE_A: 0.5, SITE_B: 0.53, OPENING: 0.5, TRADES: 0.2, ANTI_ECO: 0.84,
 };
 /** Quanto uma conversão vale em rounds: a troca é um duelo, a retomada é o round inteiro. */
 const ROUNDS_EACH: Record<MatchTopic, number> = {
@@ -13,7 +13,7 @@ const ROUNDS_EACH: Record<MatchTopic, number> = {
 };
 /** Com menos casos do que isto não dá para falar em tendência. */
 const MIN_CASES: Record<MatchTopic, number> = {
-  RETAKE: 3, POSTPLANT: 3, EXECUTE: 5, SITE_A: 4, SITE_B: 4, OPENING: 8, TRADES: 15, ANTI_ECO: 2,
+  RETAKE: 3, POSTPLANT: 3, EXECUTE: 5, SITE_A: 4, SITE_B: 4, OPENING: 8, TRADES: 15, ANTI_ECO: 3,
 };
 /** Rounds abaixo do normal a partir dos quais a situação vira causa, num mapa. */
 const CAUSE_ROUNDS = 0.7;
@@ -27,8 +27,19 @@ export interface MatchCause extends TopicTally {
   cost: number;
 }
 
+const POOR: readonly TeamBuy[] = ['eco', 'force'];
+/**
+ * O lado que entrou de arma barata contra compra cheia: na eco e na compra forçada. O jogo contra as duas é o mesmo,
+ * segurar a distância e não entregar arma. null com os dois lados parecidos.
+ */
+export function cheapSide({ ecoSide, roundBuy }: Pick<LiveMatchState, 'ecoSide' | 'roundBuy'>): Side | null {
+  if (ecoSide || !roundBuy) return ecoSide;
+  return roundBuy.CT === 'gun' && POOR.includes(roundBuy.TR) ? 'TR' : roundBuy.TR === 'gun' && POOR.includes(roundBuy.CT) ? 'CT' : null;
+}
+
 /** O que o round teve, na hora em que ele acaba. */
 export function readRoundFacts(m: LiveMatchState): RoundFacts {
+  const cheap = cheapSide(m);
   const mine = new Set(m.units.filter((u) => u.side === m.userSide).map((u) => u.id));
   const [first] = m.roundKills;
   const fallen = m.roundKills.filter((k) => mine.has(k.victimId));
@@ -36,7 +47,7 @@ export function readRoundFacts(m: LiveMatchState): RoundFacts {
     side: m.userSide, site: m.c4Site ?? m.targetSite, planted: m.c4State !== 'carried',
     ...(first && { opener: { killerId: first.killerId, victimId: first.victimId, mine: mine.has(first.killerId) } }),
     fallen: fallen.length, avenged: fallen.filter((k) => k.traded).length,
-    ...(m.ecoSide && { eco: m.ecoSide }),
+    ...(cheap && { eco: cheap }),
     ...(m.play && { play: m.play.id }),
   };
 }

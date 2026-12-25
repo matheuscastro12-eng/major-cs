@@ -1,14 +1,13 @@
-// O balanço na tela: a semana, o corte do Major, o ano, a porta dos eventos, a parte do clube no prêmio e os donos dos bombs.
+// O balanço na tela: a semana, o corte do Major, o ano, a porta dos eventos e a parte do clube no prêmio.
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { getCalendarWeek, SEASON_CALENDAR } from "../../data/tournaments";
-import { advance, career, pass, playWeek, quiet, starters } from "../../engine/career/depth/testKit";
+import { advance, career, pass, playWeek, quiet } from "../../engine/career/depth/testKit";
 import * as F from "../../engine/career/fmCareer";
 import { getLocale, LOCALES, setLocale, t } from "../../i18n";
 import FmCalendarScreen from "./FmCalendarScreen";
 import FmDecisionFocus from "./FmDecisionFocus";
 import FmTournamentScreen from "./FmTournamentScreen";
-import Playbook from "./Playbook";
 import { stopHref } from "./fmRoutes";
 import { moneyK } from "./fmWeek";
 
@@ -99,18 +98,5 @@ describe("calendário e prêmio", () => {
     expect(text).toContain(t("cup.clubShare", { pct: 60 }));
     expect(text).toContain(`1º ${moneyK(F.clubPrizeK(event, [1, 1]))}`);
     expect(F.weekCampaigns(s)[0].prizeK).toBe(F.clubPrizeK(event, [1, 1]));
-  });
-});
-
-describe("dono do bomb", () => {
-  it("os dois donos aparecem para escolher, com o que cada titular rende ali", () => {
-    const s = career(),
-      html = renderToStaticMarkup(<Playbook s={s} set={noop} map="de_nuke" view={noop} />),
-      { ctAnchors } = F.getMapPlaybook(s, "de_nuke");
-    for (const site of ["A", "B"] as const) {
-      const box = html.slice(html.indexOf(t("playbook.owner", { site })));
-      expect(box).toContain(`<option value="${ctAnchors[site]}" selected=""`);
-      for (const p of starters(s)) expect(box.slice(0, box.indexOf("</select>"))).toContain(p.nick);
-    }
   });
 });

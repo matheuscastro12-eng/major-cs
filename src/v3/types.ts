@@ -560,7 +560,7 @@ export interface RoundFacts {
   /** Mortes do usuário, e quantas foram vingadas. */
   fallen: number;
   avenged: number;
-  /** Lado de pistola na mão contra compra cheia. */
+  /** Lado que entrou de arma barata contra compra cheia, na eco ou no force. */
   eco?: Side;
   /** A jogada que o time chamou. */
   play?: string;

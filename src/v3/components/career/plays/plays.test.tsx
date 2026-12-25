@@ -1,0 +1,149 @@
+// Tática e treino numa página só: os sete mapas, as jogadas dos dois lados, a semana, e o que abre por cima dela.
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { MAP_IDS, MAP_UNIT_POSITIONS } from "../../../data/maps";
+import { playsOf } from "../../../data/plays";
+import { career, quiet, starters } from "../../../engine/career/depth/testKit";
+import * as F from "../../../engine/career/fmCareer";
+import { playName } from "../../../engine/plays";
+import { getLocale, LOCALES, setLocale, t, td } from "../../../i18n";
+import ChanceWhy from "../ChanceWhy";
+import { fmWeek, mapName } from "../fmWeek";
+import { tenths } from "../prepText";
+import DayOptions from "./DayOptions";
+import { placesOn, placeText } from "./places";
+import PlayPeek from "./PlayPeek";
+import PlaysScreen from "./PlaysScreen";
+import WeekStrip from "./WeekStrip";
+
+const noop = () => {};
+/** Só o texto que se lê: sem marcação nem escapes. */
+const read = (html: string) => html.replace(/<[^>]*>/g, " ").replaceAll("&#x27;", "'").replaceAll("&amp;", "&").replaceAll("&quot;", '"').replace(/\s+/g, " ");
+const show = (page: React.ReactNode) => renderToStaticMarkup(page);
+const screen = (s: F.FmCareerState, map = "", pane = "") => show(<PlaysScreen s={s} set={noop} w={fmWeek(s)} initialMap={map} initialPane={pane} />);
+const HOLE = /\{\w+\}|undefined|NaN|plays\.\w|\[object/;
+const before = getLocale();
+beforeEach(() => {
+  setLocale("pt-BR");
+  vi.stubGlobal("innerWidth", 1280);
+});
+afterAll(() => {
+  setLocale(before);
+  vi.unstubAllGlobals();
+});
+
+const s = F.studyRival(quiet(F.completeFmVeto(career("mibr")))),
+  rival = F.getNextFmOpponent(s)!;
+
+describe("tática e treino", () => {
+  it("nos sete mapas e dos dois lados, cada jogada aparece com o que a conta dá", () => {
+    for (const map of MAP_IDS) for (const side of ["TR", "CT"] as const) {
+      const plays = F.playsAgainst(s, rival, map).filter((p) => p.play.side === side),
+        text = read(screen(s, map, plays[0].play.id));
+      expect([map, side, HOLE.exec(text)?.[0]]).toEqual([map, side, undefined]);
+      for (const p of plays) expect(text, p.play.id).toContain(`${t(playName(p.play.id))} ${tenths(p.pp)}`);
+      for (const p of starters(s)) expect(text, map).toContain(p.nick);
+    }
+  });
+
+  it("em dez idiomas não falta texto, e cada jogada tem o nome dela", () => {
+    for (const { code } of LOCALES) {
+      setLocale(code);
+      const text = read(screen(s, "de_nuke", "nuke-ct-retake"));
+      expect([code, HOLE.exec(text)?.[0]]).toEqual([code, undefined]);
+      for (const p of playsOf("de_nuke", "CT")) expect(text, code).toContain(t(playName(p.id)));
+    }
+  });
+
+  it("abre no mapa do próximo jogo, na jogada do livro que mais rende", () => {
+    const mapId = fmWeek(s).mapId,
+      best = F.playsAgainst(s, rival, mapId).filter((p) => p.inBook && p.play.side === "TR").reduce((a, b) => (a.pp >= b.pp ? a : b)),
+      html = screen(s);
+    expect(html).toMatch(new RegExp(`<h2 id="pl-name">${t(playName(best.play.id))}`));
+  });
+
+  it("a chance de cada mapa abre em parcelas que fecham com o número da lista de mapas", () => {
+    const strip = read(screen(s));
+    for (const map of MAP_IDS) {
+      const pct = Math.round(F.explainFmChance(s, map)!.chance * 100),
+        why = read(show(<ChanceWhy s={s} w={fmWeek(s)} map={map} />));
+      expect(why).toContain(t("chance.title", { pct, map: mapName(map) }));
+      expect(strip).toContain(`${mapName(map)} ${t("tactics.chance")} ${pct}%`);
+    }
+  });
+
+  it("uma jogada aberta por cima de outra tela mostra o desenho, os cinco e o treino dela", () => {
+    const text = read(show(<PlayPeek s={s} set={noop} id="mirage-a-split" />));
+    for (const word of [t(playName("mirage-a-split")), t("plays.train"), ...starters(s).map((p) => p.nick)]) expect(text).toContain(word);
+    expect(HOLE.test(text)).toBe(false);
+  });
+
+  it("save de antes das jogadas abre na tela, com o livro do assistente", () => {
+    const file = JSON.stringify({ ...s, depth: { ...s.depth, playbooks: undefined } }),
+      old = F.migrateFmCareer(JSON.parse(file)),
+      text = read(screen(old, "de_mirage"));
+    expect(HOLE.test(text)).toBe(false);
+    expect(text).toContain(t("plays.inBook", { n: F.BOOK_SIZE.TR.usual, max: F.BOOK_SIZE.TR.max }));
+  });
+});
+
+describe("um nome só por lugar", () => {
+  const SIDES = ["TR", "CT"] as const,
+    sites = () => ["A", "B"].map((site) => t("plays.site", { site }));
+
+  it("todo ponto que a tela cita tem nome, e é a palavra que a partida usa", () => {
+    for (const map of MAP_IDS) {
+      const cited = SIDES.flatMap((side) => [...F.sideSpots(map, side), ...playsOf(map, side).flatMap((p) => [...Object.values(p.men).flat(), ...p.nades.map((n) => n.at)])]);
+      for (const id of new Set(cited)) {
+        const name = placeText(map, id);
+        expect([map, id, sites().includes(name) || placesOn(map, [id]).some((p) => p.said && p.text === name)]).toEqual([map, id, true]);
+      }
+    }
+    setLocale("en");
+    for (const map of MAP_IDS) for (const [id, label] of MAP_UNIT_POSITIONS[map].calloutLabels) {
+      if (!label.startsWith("SITE")) expect(`${map} ${placeText(map, id).toLowerCase()}`).toBe(`${map} ${td(label).toLowerCase()}`);
+    }
+  });
+
+  it("o que a lista dos cinco diz está escrito no mapa", () => {
+    for (const map of MAP_IDS) for (const side of SIDES) for (const { id } of playsOf(map, side)) {
+      const html = show(<PlayPeek s={s} set={noop} id={id} />).replaceAll("<!-- -->", ""),
+        written = [...html.matchAll(/class="fm-callout"[^>]*>([^<]+)</g)].map((m) => m[1]),
+        paths = [...html.matchAll(/<small>[^<]* · ([^<]+)<\/small>/g)].map((m) => m[1]);
+      expect([id, paths.length]).toEqual([id, 5]);
+      expect([id, paths.flatMap((p) => p.split(" → ")).filter((name) => !written.includes(name) && !sites().includes(name))]).toEqual([id, []]);
+    }
+  });
+});
+
+describe("a semana", () => {
+  const strip = (x: F.FmCareerState) => read(show(<WeekStrip s={x} set={noop} map={x.selectedMapId} total />));
+
+  it("diz quanto vale, por dia e no total, e o que eles treinaram", () => {
+    const w = F.weekWorth(s)!;
+    for (const { code } of LOCALES) {
+      setLocale(code);
+      const text = strip(s);
+      expect([code, HOLE.exec(text)?.[0]]).toEqual([code, undefined]);
+      for (const n of [w.points, w.theirs.points, ...w.days.map((d) => d.points)]) expect(text, code).toContain(tenths(n));
+    }
+  });
+
+  it("o dia mostra as jogadas do livro, com o domínio que cada uma ganha e o que muda na semana", () => {
+    const text = read(show(<DayOptions s={s} set={noop} day={1} map="de_mirage" />)),
+      now = F.weekWorth(s)!.points;
+    for (const playId of [...F.getMapPlaybook(s, "de_mirage").plays.TR, ...F.getMapPlaybook(s, "de_mirage").plays.CT]) {
+      const next = F.setTrainingBlock(s, 1, { kind: "UTILITARIO", mapId: "de_mirage", playId }),
+        lesson = F.playLessons(next).find((l) => l.day === 1)!;
+      expect(text).toContain(`${t(playName(playId))} ${t("playbook.level", { from: lesson.from, to: lesson.to })} ${tenths(F.weekWorth(next)!.points - now)}`);
+    }
+    expect(text).toContain(td(F.TRAINING_BLOCKS.RETAKE.label));
+  });
+
+  it("encerrada ou sem jogo, abre sem número inventado", () => {
+    const done = F.runWeeklySchedule(s),
+      idle = { ...s, nextOpponentId: null as unknown as string };
+    expect(strip(done)).toContain(t("training.done"));
+    for (const x of [done, idle]) expect(HOLE.test(strip(x) + read(screen(x)))).toBe(false);
+  });
+});

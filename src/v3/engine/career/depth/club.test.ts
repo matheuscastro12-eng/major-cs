@@ -120,6 +120,11 @@ describe('livro de táticas', () => {
     expect(owned({ A: book.ctAnchors.B, B: book.ctAnchors.A })).toEqual(book.ctAnchors);
     const mine = { A: five[0].id, B: five[1].id };
     expect(owned(mine)).toEqual(mine);
+    // A dupla que se repete é a do padrão de antes, mesmo com a função de um deles mudada desde então. Onde o técnico decidiu, fica.
+    const maps = ['de_nuke', 'de_mirage', 'de_dust2'] as const;
+    const everywhere = { ...old, prepDays: { 'book-de_mirage': 3 }, depth: { ...old.depth, playbooks: Object.fromEntries(maps.map((mapId) => [mapId, { ...old.depth!.playbooks.de_nuke, mapId, ctAnchors: mine }])) } } as unknown as F.FmCareerState;
+    const opened = F.migrateFmCareer(JSON.parse(JSON.stringify(everywhere)) as F.FmCareerState);
+    expect(maps.map((mapId) => F.getMapPlaybook(opened, mapId).ctAnchors)).toEqual([book.ctAnchors, mine, F.getMapPlaybook(s, 'de_dust2').ctAnchors]);
     expect(F.resolveFmSidePlan(now, 'de_nuke', 'TR')).toEqual({ pace: 'AGRESSIVO' });
     const first = playById(next.plays.TR[0])!;
     const slot = Object.entries(F.playCast(now, first)).find(([, id]) => id === five[1].id)![0] as keyof typeof first.men;
@@ -169,11 +174,22 @@ describe('livro de táticas', () => {
     expect([twoAwps.IGL, twoAwps.ENTRY, twoAwps.ANCHOR]).toEqual([was.IGL, was.ENTRY, was.ANCHOR]);
   });
 
-  it('qualquer ponto do radar fica onde o técnico pôs', () => {
+  it('o lugar fica onde o técnico pôs, na metade do mapa que é do lado dele', () => {
     const s = career();
     for (const mapId of MAP_IDS) for (const side of ['TR', 'CT'] as const) {
-      const [id] = F.getMapPlaybook(s, mapId).plays[side], play = playById(id)!;
-      for (const spot of playSpots(mapId)) if (spot !== play.men.LURKER[0]) expect(F.playSpotsNow(play, F.getMapPlaybook(F.movePlay(s, id, 'LURKER', { spot }), mapId)).LURKER).toBe(spot);
+      const [id] = F.getMapPlaybook(s, mapId).plays[side], play = playById(id)!, mine = F.sideSpots(mapId, side);
+      // Sempre há mais lugar do que homem, e o TR não espera dentro do bomb.
+      expect(mine.length, `${mapId} ${side}`).toBeGreaterThan(PLAY_ROLES.length);
+      const { siteA, siteB } = MAP_UNIT_POSITIONS[mapId];
+      if (side === 'TR') expect(mine.filter((spot) => spot === siteA || spot === siteB)).toEqual([]);
+      // O que uma jogada do lado já usa está sempre na lista.
+      for (const p of playsOf(mapId, side)) for (const role of PLAY_ROLES) expect(mine).toContain(p.men[role][0]);
+      for (const spot of playSpots(mapId)) {
+        if (spot === play.men.LURKER[0]) continue;
+        const next = F.movePlay(s, id, 'LURKER', { spot });
+        if (mine.includes(spot)) expect(F.playSpotsNow(play, F.getMapPlaybook(next, mapId)).LURKER).toBe(spot);
+        else expect(next).toBe(s);
+      }
     }
   });
 

@@ -3,6 +3,7 @@
 import type { CoachChoice, CoachTimeoutSpeech, LiveMatchState, LiveUnit, MatchTopic, PrepCard, PrepWhen, Side, TeamStyle } from '../types.ts';
 import { openCall } from './calls.ts';
 import { coachPp, matchupPp, rivalRead } from './coach.ts';
+import { cheapSide } from './matchCauses.ts';
 import { HALFTIME_AFTER_ROUND } from './overtime.ts';
 import { repeatPp } from './plays.ts';
 
@@ -22,7 +23,8 @@ const MOMENT: Record<PrepWhen, { share: number; force: number }> = {
   FAKE: { share: 0.12, force: 1.1 }, SPLIT: { share: 0.2, force: 1.6 }, DEFEND: { share: 0.4, force: 2 }, HIT_A: { share: 0.22, force: 2 }, HIT_B: { share: 0.18, force: 2.2 },
   RETAKE: { share: 0.2, force: 1.9 }, POSTPLANT: { share: 0.28, force: 3 }, EXECUTE: { share: 0.4, force: 2 },
   SITE_A: { share: 0.2, force: 2.4 }, SITE_B: { share: 0.2, force: 2.4 }, OPENING: { share: 1, force: 4 }, TRADES: { share: 0.9, force: 3 }, TRADED: { share: 0.9, force: 3 },
-  ANTI_ECO: { share: 0.14, force: 2 },
+  // Eco e compra forçada juntas: o que se mediu no force, com a eco, em que já sobra pouco round para ganhar.
+  ANTI_ECO: { share: 0.25, force: 2.4 },
 };
 
 /** Pontos percentuais por round na média da partida inteira: é o que conta para quem não assiste. */
@@ -53,7 +55,7 @@ export function topicNow(m: LiveMatchState, topic: MatchTopic): boolean {
     case 'SITE_B': return !attack && pushing && m.targetSite === 'B';
     case 'OPENING': return !m.roundKills.length;
     case 'TRADES': return justLost(m, m.userSide);
-    case 'ANTI_ECO': return !!m.ecoSide && m.ecoSide !== m.userSide;
+    case 'ANTI_ECO': return cheapSide(m) === (attack ? 'CT' : 'TR');
   }
 }
 

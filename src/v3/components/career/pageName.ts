@@ -1,9 +1,11 @@
 // O nome de cada endereço da carreira, para o botão que leva de volta a ele.
 import type { TranslationKey } from "../../i18n";
 import { t, td, tk } from "../../i18n";
+import { playById } from "../../data/plays";
 import * as F from "../../engine/career/fmCareer";
 import { getFmDesk } from "../../engine/career/pressDesk";
 import { findMatch } from "../../engine/hltv/desk";
+import { playName } from "../../engine/plays";
 import { parseFmHash, RIVAL } from "./fmRoutes";
 import type { PageId } from "./fmRoutes";
 import { mailSubject } from "./fmText";
@@ -14,7 +16,7 @@ export const PAGE_NAME: Record<PageId, TranslationKey> = {
   inbox: tk("career.caixaDeEntrada"),
   calendario: tk("career.calendario"),
   elenco: tk("career.elenco"),
-  tatica: tk("career.taticaMapPool"),
+  tatica: tk("career.taticaETreino"),
   sala: tk("career.salaDeDemo"),
   vestiario: tk("career.vestiario"),
   staff: tk("career.comissaoEAgenda"),
@@ -40,6 +42,8 @@ export function pageName(s: F.FmCareerState, hash: string): string {
     const mail = s.inbox.find((m) => m.id === sub);
     if (mail) return mailSubject(s, mail);
   }
+  if (page === "tatica" && playById(item)) return t(playName(item));
+  if (page === "staff" && sub) return t("tactics.treinoDaSemana");
   if (page === "sala" && sub === RIVAL) return F.getNextFmOpponent(s)?.name ?? t(PAGE_NAME.sala);
   if (page === "hltv") {
     if (sub === "celular") return t("backstage.celularDeBastidor");

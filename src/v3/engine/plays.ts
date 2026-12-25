@@ -97,14 +97,13 @@ export const AGAIN = 0.75;
 export const repeatPp = (times: number): number => 0.8 - times;
 
 /**
- * Quanto cada jogada já rende em campo a mais do que o jogo solto das demos, em pontos no round, com times iguais e compra
- * cheia. É o que sai da ficha dela no 3D, para o mesmo valor não entrar duas vezes. Medido com o laboratório de rounds.
+ * Quanto cada tipo de jogada já rende em campo a mais do que o jogo solto das demos, em pontos no round, com times iguais
+ * e compra cheia. É o que sai da ficha dela no 3D, para o mesmo valor não entrar duas vezes. Medido em 3.888 rounds, e
+ * puxado para a média, porque o erro de cada um fica entre 2 e 3 pontos. O domínio não aparece aqui: ele muda a hora, a
+ * granada e a troca, e o que rende está na ficha.
  */
-const FIELD: Record<PlayKind, Record<PlayMastery, number>> = {
-  DEFAULT: { RAW: 0, DRILLED: 0, SHARP: 0 }, EXEC: { RAW: 0, DRILLED: 0, SHARP: 0 }, SPLIT: { RAW: 0, DRILLED: 0, SHARP: 0 }, RUSH: { RAW: 0, DRILLED: 0, SHARP: 0 }, FAKE: { RAW: 0, DRILLED: 0, SHARP: 0 },
-  HOLD: { RAW: 0, DRILLED: 0, SHARP: 0 }, PUSH: { RAW: 0, DRILLED: 0, SHARP: 0 }, RETAKE: { RAW: 0, DRILLED: 0, SHARP: 0 }, STACK: { RAW: 0, DRILLED: 0, SHARP: 0 },
-};
-export const fieldPp = ({ kind }: Pick<Play, 'kind'>, mastery: PlayMastery): number => FIELD[kind][mastery];
+const FIELD: Record<PlayKind, number> = { DEFAULT: -2.5, EXEC: 2.5, SPLIT: 1, RUSH: 0, FAKE: -2.5, HOLD: -1, PUSH: 0, RETAKE: -2.5, STACK: -0.5 };
+export const fieldPp = ({ kind }: Pick<Play, 'kind'>): number => FIELD[kind];
 
 /** A jogada que o IGL chama neste round. Pistol e eco não têm: ali não há arma nem granada para executar nada. */
 export function drawPlay(m: LiveMatchState): PlayCall | null {

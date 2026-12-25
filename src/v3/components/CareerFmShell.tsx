@@ -16,7 +16,6 @@ import FmInboxScreen from "./career/FmInboxScreen";
 import FmOverviewScreen from "./career/FmOverviewScreen";
 import FmPreMatchScreen from "./career/FmPreMatchScreen";
 import FmResultScreen from "./career/FmResultScreen";
-import FmTacticsScreen from "./career/FmTacticsScreen";
 import FmTournamentScreen from "./career/FmTournamentScreen";
 import { atStop, fmHref, itemMissing, parseFmHash, PHONE } from "./career/fmRoutes";
 import type { PageId } from "./career/fmRoutes";
@@ -32,6 +31,7 @@ import MarketPanel from "./career/MarketPanel";
 import OwnOrg, { ClubCard } from "./career/OwnOrg";
 import { fmWeek, moneyK } from "./career/fmWeek";
 import type { FmWeek } from "./career/fmWeek";
+import PlaysScreen from "./career/plays/PlaysScreen";
 import HltvPortalPanel from "./HltvPortalPanel";
 import NumberShift from "./motion/NumberShift";
 import { front, useOver, watchSpot } from "./motion/over";
@@ -190,6 +190,8 @@ function FmShell({
   const adv = useAdvanceController(save, s, hash, saveStatus, () => onAsk("PLAY")),
     route = parseFmHash(hash),
     { page, view, sub, item } = route,
+    // O dia de treino tem endereço próprio, e a semana mora em Tática e treino.
+    home = page === "staff" && sub ? "tatica" : page,
     stops = F.getAdvanceStops(s),
     here = stops.find((x) => x.kind !== "FIXTURE" && x.kind !== "LIVE" && atStop(s, x, hash)),
     // Carta e proposta se resolvem no leitor da caixa; o resto ganha o quadro no alto da tela.
@@ -234,14 +236,14 @@ function FmShell({
     <SideNav
       s={s}
       world={world}
-      page={page}
+      page={home}
       w={w}
       controls={controls}
       profile={profile}
     />
   );
   return (
-    <div className="fm-shell" data-shell-in data-page={view ?? page} data-running={adv.view.running || undefined} onClickCapture={() => void (acted.current = true)}>
+    <div className="fm-shell" data-shell-in data-page={view ?? home} data-running={adv.view.running || undefined} onClickCapture={() => void (acted.current = true)}>
       <a
         className="fm-skip"
         href="#fm-work"
@@ -281,12 +283,12 @@ function FmShell({
           <ScoutingPanel s={s} set={set} />
         ) : page === "vestiario" ? (
           <LockerRoomPanel key={sub} s={s} set={set} focusId={sub} />
-        ) : page === "staff" ? (
-          <StaffSchedulePanel s={s} set={set} focusBlock={/^\d$/.test(sub) ? Number(sub) : null} />
+        ) : page === "staff" && !sub ? (
+          <StaffSchedulePanel s={s} set={set} />
         ) : page === "elenco" ? (
           <RosterScreen s={s} set={set} />
-        ) : page === "tatica" ? (
-          <FmTacticsScreen key={sub + "/" + item} s={s} set={set} w={w} initialMap={sub} initialPane={item} />
+        ) : home === "tatica" ? (
+          <PlaysScreen key={sub + "/" + item} s={s} set={set} w={w} initialMap={sub} initialPane={page === "staff" ? sub : item} />
         ) : page === "calendario" ? (
           <FmCalendarScreen key={sub} s={s} focusWeek={Number(sub) || null} />
         ) : page === "diretoria" ? (
