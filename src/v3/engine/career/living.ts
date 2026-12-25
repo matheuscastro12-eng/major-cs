@@ -6,11 +6,11 @@ import type { RealClub } from '../../data/realTeams.ts';
 import type { LiveMatchState } from '../../types.ts';
 import { clamp, decimalText } from '../career.ts';
 import {
-  answerInterview, buildCoverage, buildWorldRanking, createHltvPortal, expireInterviews, getStatLeaders, interviewTopicFor, isInField,
+  answerInterview, buildCoverage, buildWorldRanking, createHltvPortal, expireInterviews, getStatLeaders, getStatTable, interviewTopicFor, isInField,
   isNotableMatch, keepReport, publishArticle, publishCircuitRound, publishMatch, readMatchDrama, resetSeasonTallies, rollRankingWeek,
   shiftFans, simulateStatLines, tallyStatLines,
 } from '../hltv/hltvEngine.ts';
-import type { HltvCoverage, HltvLeaderboard, HltvMetric, HltvRankingRow, HltvReport, HltvResult, MatchStory } from '../hltv/hltvEngine.ts';
+import type { HltvCoverage, HltvLeaderboard, HltvMetric, HltvRankingRow, HltvReport, HltvResult, HltvStatTable, MatchStory } from '../hltv/hltvEngine.ts';
 import type { MatchTable } from '../hltv/newsroom.ts';
 import { advancePhoneWeek, answerPhoneMessage, markPhoneRead, phoneMoves, pressureMoraleShift, reactToMatch } from '../immersion/backstagePhone.ts';
 import type { PhoneContext, PhoneEffects, PhoneFact, PhoneReply } from '../immersion/backstagePhone.ts';
@@ -468,6 +468,8 @@ export const getFmWorldRanking = (state: FmCareerState): HltvRankingRow[] => bui
 
 export const getFmStatLeaders = (state: FmCareerState, metric: HltvMetric, limit = 10): HltvLeaderboard =>
   getStatLeaders(state.hltv, state.clubs, metric, state.userClubId, limit);
+/** Todos os titulares do circuito com os cinco números. */
+export const getFmStatTable = (state: FmCareerState): HltvStatTable => getStatTable(state.hltv, state.clubs, state.userClubId);
 
 export function getFmCoverage(state: FmCareerState): HltvCoverage {
   const tournament = getActiveTournamentForWeek(state);

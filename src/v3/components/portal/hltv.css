@@ -135,6 +135,8 @@
 .hl .hl-lead .hl-field:has(> [data-kind="event"]) .hl-lead-text { width: auto; padding-right: 22px; }
 .hl .hl-lead .hl-field:has(> [data-kind="event"]) h2 { font-size: 36px; line-height: 38px; }
 .hl .hl-field > .hl-photo[data-kind="art"] img { object-fit: cover; object-position: center; }
+/* A arena nasce do escuro do campo: sem corte reto no meio da manchete. */
+.hl .hl-field:has(> .hl-lead-text) > .hl-photo[data-kind="art"] { width: 72%; mask-image: linear-gradient(90deg, transparent 20%, #000 68%); }
 .hl .hl-field > .hl-photo:is([data-kind="crest"], [data-kind="mark"]) { display: grid; place-items: center; }
 .hl .hl-photo[data-kind="crest"] .crest { width: 112px; height: 112px; padding: 10px; border-radius: 10px; }
 .hl .hl-photo[data-kind="drawn"] { display: grid; justify-items: center; }
@@ -257,6 +259,7 @@
   .hl .hl-lead .hl-field { min-height: 0; }
   .hl .hl-field:has(> .hl-lead-text) > .hl-photo { position: static; width: 100%; height: 220px; }
   .hl .hl-field:has(> .hl-lead-text) > .hl-photo[data-kind="event"] { align-self: stretch; height: auto; }
+  .hl .hl-field:has(> .hl-lead-text) > .hl-photo[data-kind="art"] { width: 100%; mask-image: none; }
   .hl .hl-lead-text { width: auto; padding: 16px; }
   .hl .hl-lead-text :is(h1, h2) { font-size: 30px; line-height: 32px; }
   .hl .hl-lead-text .hl-lead-line { display: none; }
@@ -308,6 +311,39 @@
 .hl .hl-field-crests .crest { width: 36px; height: 36px; padding: 3px; border-radius: 4px; }
 .hl .hl-field-crests > span { display: block; border-radius: 6px; }
 .hl .hl-field-crests > span[data-mine] { box-shadow: 0 0 0 2px var(--orange); }
+
+/* Lista comprida: o recorte, a busca e mais linhas a cada clique. */
+.hl .hl-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; }
+.hl .hl-tools > div { display: flex; gap: 4px; min-width: 0; overflow: auto hidden; scrollbar-width: none; }
+.hl .hl-tools button { flex: none; min-height: 38px; padding: 6px 12px; border: 0; border-radius: 6px; background: var(--panel); font: var(--control); }
+.hl .hl-tools button:hover:enabled { background: var(--raised); color: inherit; }
+.hl .hl-tools button[aria-pressed="true"] { background: var(--cta); color: var(--on-cta); }
+.hl .hl-tools input { flex: 0 1 280px; min-height: 38px; margin: 0; padding: 6px 12px; border-radius: 6px; }
+.hl .hl-block > .hl-tools { padding: 12px 0; }
+.hl .hl-show { justify-self: center; display: block; margin: 18px auto 0; min-width: 240px; border-radius: 6px; font: var(--control); }
+.hl .hl-table[data-page] + .hl-table[data-page], .hl .hl-deals[data-page] + .hl-deals[data-page] { border-top: 3px double var(--line); }
+
+.hl .hl-sheets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 48px; align-items: start; }
+.hl .hl-sheet { width: 100%; table-layout: fixed; border-collapse: collapse; font: var(--cell); font-variant-numeric: tabular-nums; }
+.hl .hl-sheet :is(th, td) { width: 62px; padding: 0 4px; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--muted); font: var(--cell); text-align: right; white-space: nowrap; }
+.hl .hl-sheet :is(th, td):first-child { width: 34px; padding-left: 0; }
+.hl .hl-sheet :is(th, td):nth-child(2) { width: auto; text-align: left; }
+.hl .hl-sheet thead :is(th, a) { height: 38px; font: var(--label); }
+.hl .hl-sheet thead a { display: flex; align-items: center; justify-content: flex-end; }
+.hl .hl-sheet thead a:hover { color: var(--text); }
+.hl .hl-sheet thead [data-on] a { color: var(--orange); }
+.hl .hl-sheet tbody a { display: flex; align-items: center; gap: 10px; min-height: 44px; color: var(--text); }
+.hl .hl-sheet .portrait { flex: none; width: 36px; height: 36px; }
+.hl .hl-sheet .hl-deal { display: grid; min-width: 0; }
+.hl .hl-sheet .hl-deal > * { overflow: hidden; text-overflow: ellipsis; }
+.hl .hl-sheet .hl-deal > b { font: 600 14px/18px var(--sans); }
+.hl .hl-sheet .hl-deal > span { color: var(--muted); font: 400 12px/16px var(--sans); }
+.hl .hl-sheet td[data-on] { color: var(--text); font: 700 16px/1 var(--display); }
+.hl .hl-sheet tbody tr:hover { background: var(--raised); }
+.hl .hl-sheet tr[data-mine] { background: var(--wash); box-shadow: inset 3px 0 var(--orange); }
+.hl .hl-sheet tr[data-mine] :is(td:first-child, .hl-deal > b) { color: var(--orange); }
+.hl .hl-sheet[data-near] { margin-top: 5px; border-top: 3px double var(--line); }
+.hl .hl-sheet[data-near] thead { display: none; }
 
 .hl .hl-table { columns: 2; column-gap: 48px; }
 .hl .hl-table li { break-inside: avoid; }
@@ -380,6 +416,8 @@
 }
 @container portal (max-width: 860px) {
   .hl .hl-table { columns: 1; }
+  .hl .hl-sheets { grid-template-columns: minmax(0, 1fr); }
+  .hl .hl-sheet + .hl-sheet > thead { display: none; }
   .hl :is(.hl-two, .hl-week, .hl-market, .hl-market:has(> .hl-aside)) { grid-template-columns: minmax(0, 1fr); }
   .hl .hl-market > :is(.hl-aside, .hl-block) { grid-area: auto; }
   .hl .hl-boards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -388,6 +426,16 @@
   .hl .hl-boards { grid-template-columns: minmax(0, 1fr); }
   .hl .hl-table li > * { grid-template-columns: 24px 34px 26px minmax(0, 1fr) 48px; min-height: 44px; }
   .hl .hl-table :is(.hl-region, .hl-forms) { display: none; }
+  .hl .hl-tools > div, .hl .hl-tools input { flex: 0 0 100%; }
+  .hl .hl-tools :is(button, input) { min-height: 44px; }
+  .hl .hl-show { width: 100%; }
+  /* No celular a tabela mostra só o número escolhido, e o cabeçalho vira a escolha dele. */
+  .hl .hl-sheet :is(thead, thead tr) { display: flex; gap: 4px; overflow: auto hidden; scrollbar-width: none; }
+  .hl .hl-sheet thead :is(th:nth-child(-n + 2), th:not(:has(a))) { display: none; }
+  .hl .hl-sheet thead th { flex: 1 0 auto; width: auto; padding: 0; border: 0; }
+  .hl .hl-sheet thead a { justify-content: center; height: 44px; padding: 0 10px; }
+  .hl .hl-sheet thead [data-on] a { box-shadow: inset 0 -2px var(--orange); }
+  .hl .hl-sheet tbody td:nth-child(n + 3):not([data-on]) { display: none; }
   .hl .hl-list li > * { min-height: 44px; }
   .hl .hl-events li > *, .hl .hl-events[data-done] li > * { grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; padding-block: 8px; }
   .hl .hl-events li > * > b { grid-row: 1; grid-column: 1; }

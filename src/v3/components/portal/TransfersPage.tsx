@@ -5,8 +5,13 @@ import type { PortalDeal } from "../../engine/hltv/desk";
 import Portrait, { Logo } from "../PlayerJerseyPortrait";
 import { Go } from "./bits";
 import { Block, DealRow } from "./Front";
+import { More } from "./ListTools";
+import { chunks, useMore } from "./lists";
 import { pageHref, priceText, whenText } from "./text";
 import type { PortalWorld } from "./worlds";
+
+/** Quantos negócios fechados aparecem por vez. */
+const DEALS = 24;
 
 function Deal({ d, world, base }: { d: PortalDeal; world: PortalWorld; base: string }) {
   const { t } = useI18n(),
@@ -31,12 +36,15 @@ function Deal({ d, world, base }: { d: PortalDeal; world: PortalWorld; base: str
 export default function TransfersPage({ world, base }: { world: PortalWorld; base: string }) {
   const { t } = useI18n(),
     { deals } = world.desk(),
-    part = (title: string, list: PortalDeal[]) => list.length > 0 && (
+    [pages, more] = useMore(base + "transferencias", ""),
+    part = (title: string, list: PortalDeal[], rest = false) => list.length > 0 && (
       <Block title={title}>
-        <ol className="hl-deals">{list.map((d) => <Deal key={d.id} d={d} world={world} base={base} />)}</ol>
+        {chunks(list, DEALS).map((some) => <ol key={some[0].id} className="hl-deals" data-page="">{some.map((d) => <Deal key={d.id} d={d} world={world} base={base} />)}</ol>)}
+        {rest && <More onMore={more} />}
       </Block>
     ),
-    closed = deals.filter((d) => !d.mine && d.status === "FECHADO").slice(0, 24),
+    done = deals.filter((d) => !d.mine && d.status === "FECHADO"),
+    closed = done.slice(0, pages * DEALS),
     rumors = deals.filter((d) => !d.mine && d.status !== "FECHADO").slice(0, 8),
     ours = deals.filter((d) => d.mine),
     // Com poucos negócios a lista ao lado já mostra os maiores.
@@ -55,7 +63,7 @@ export default function TransfersPage({ world, base }: { world: PortalWorld; bas
           )}
         </div>
       )}
-      {part(t("hltv.closed"), closed)}
+      {part(t("hltv.closed"), closed, done.length > closed.length)}
     </div>
   );
 }
