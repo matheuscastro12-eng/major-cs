@@ -4050,6 +4050,7 @@ const catalog: Catalog = {
   "fm.day.full.sun": "жексенбі",
   "fm.day.stamp": "{day} · М{season} · А{week}/{total}",
   "fm.day.week": "{day} · А{week}",
+  "fm.week.short": "А{week}",
   "fm.advance.until": "Келесі шешім",
   "fm.advance.resume": "Жалғастыру: {day}",
   "fm.advance.pause": "Кідірту",

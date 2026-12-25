@@ -4050,6 +4050,7 @@ const catalog: Catalog = {
   "fm.day.full.sun": "周日",
   "fm.day.stamp": "{day} · 第{season}赛季 · 第{week}/{total}周",
   "fm.day.week": "{day} · 第{week}周",
+  "fm.week.short": "第{week}周",
   "fm.advance.until": "下一个决定",
   "fm.advance.resume": "从{day}继续",
   "fm.advance.pause": "暂停",

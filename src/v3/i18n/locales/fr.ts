@@ -4050,6 +4050,7 @@ const catalog: Catalog = {
   "fm.day.full.sun": "dimanche",
   "fm.day.stamp": "{day} · S{season} · Sem. {week}/{total}",
   "fm.day.week": "{day} · Sem. {week}",
+  "fm.week.short": "Sem. {week}",
   "fm.advance.until": "Prochaine décision",
   "fm.advance.resume": "Reprendre à partir de {day}",
   "fm.advance.pause": "Pause",

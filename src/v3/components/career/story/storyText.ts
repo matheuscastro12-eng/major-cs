@@ -4,7 +4,8 @@ import type { TranslationKey, TranslationParams } from "../../../i18n";
 import * as F from "../../../engine/career/fmCareer";
 import type { Deed, NextStep, StoryLetter, StoryParams, Trait, Who } from "../../../engine/career/types";
 import { signed } from "../fmText";
-import { mapName, moneyK } from "../fmWeek";
+import { mapName } from "../fmWeek";
+import { cash } from "../spotText";
 
 const has = (key: string): key is TranslationKey => key in CATALOGS["pt-BR"];
 /** Do texto mais específico ao mais geral: vale o primeiro que existe. */
@@ -20,7 +21,7 @@ const RATING = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
 const rating = (n: number) => formatNumber(n, RATING);
 /** Dinheiro, mapa e rating no formato do idioma de agora. */
 const shown = (params: StoryParams): TranslationParams => Object.fromEntries(Object.entries(params).map(([k, v]) => [
-  k, typeof v === "string" ? (k === "map" ? mapName(v) : v) : k.endsWith("K") ? moneyK(v) : k === "rating" ? rating(v) : formatNumber(v),
+  k, typeof v === "string" ? (k === "map" ? mapName(v) : v) : k.endsWith("K") ? cash(v) : k === "rating" ? rating(v) : formatNumber(v),
 ]));
 
 /** O que a pessoa escreveu: a cena, o final ou a cobrança. */
@@ -64,15 +65,15 @@ export function deedGroups(deeds: Deed[], names: Partial<Record<Who, string>>, n
       // A folga começa a contar na semana seguinte. A lista de promessas mostra a mesma palavra já correndo, sem isso.
       case "PLEDGE": return [["promise", d.kind === "FOLGA" ? t("story.deed.FOLGA", { target: d.target ?? 0, weeks: d.weeks }) : pledgeText(d.kind, nameOf(d.who), d.weeks, d.target)]];
       case "BREAK": return [["breaks", t("story.deed.BREAK", { nick: nameOf(d.who) })]];
-      case "GOAL": return [["goal", goalText(d)], ["stake", t("story.deed.STAKE", { reward: d.reward, penalty: d.penalty, moneyK: moneyK(d.moneyK) })]];
+      case "GOAL": return [["goal", goalText(d)], ["stake", t("story.deed.STAKE", { reward: d.reward, penalty: d.penalty, moneyK: cash(d.moneyK) })]];
       case "STRETCH": return [[d.money > 1 ? "goal" : "gain", t("story.deed.STRETCH", { from: d.from, to: d.to, money: factor(d.money) })]];
       case "FIELD": return [[side(d.pp > 0), t("story.deed.FIELD", { mood: moodText(d.code, d.who && nameOf(d.who)), pp: points(d.pp), weeks: d.weeks })]];
       case "MARKET": return [["change", t(d.factor > 1 ? "story.deed.MARKET_UP" : "story.deed.MARKET_DOWN", { nick: nameOf(d.who), factor: factor(d.factor), weeks: d.weeks })]];
       case "GROWTH": return [["gain", t("story.deed.GROWTH", { nick: nameOf(d.who), factor: factor(d.factor), weeks: d.weeks })]];
       case "ASK": return [[side(d.pct < 0), t(d.pct < 0 ? "story.deed.ASK_LESS" : "story.deed.ASK_MORE", { nick: nameOf(d.who), pct: Math.round(Math.abs(d.pct) * 100) })]];
       case "SWAP": return [["change", t("story.deed.SWAP", { up: nameOf(d.up), down: nameOf(d.down) })]];
-      case "RENEW": return [["change", t("story.deed.RENEW", { nick: nameOf(d.who), salaryK: moneyK(d.salaryK), months: d.months })]];
-      case "OFFER": return [["change", t(d.when ? `story.deed.OFFER_${d.when}` : "story.deed.OFFER", { nick: nameOf(d.who), priceK: moneyK(d.priceK) })]];
+      case "RENEW": return [["change", t("story.deed.RENEW", { nick: nameOf(d.who), salaryK: cash(d.salaryK), months: d.months })]];
+      case "OFFER": return [["change", t(d.when ? `story.deed.OFFER_${d.when}` : "story.deed.OFFER", { nick: nameOf(d.who), priceK: cash(d.priceK) })]];
       case "PAIR": return [[side(d.by > 0), t("story.deed.PAIR", { nick: nameOf("SELF"), other: nameOf("OTHER"), by: signed(d.by) })]];
       case "BOND": return [[side(d.by > 0), t("story.deed.BOND", { nick: nameOf(d.who), by: signed(d.by) })]];
       case "MORALE": return [[side(d.by > 0), t("fm.note.morale", { nick: nameOf(d.who), delta: signed(d.by) })]];
@@ -84,7 +85,7 @@ export function deedGroups(deeds: Deed[], names: Partial<Record<Who, string>>, n
       }
       case "BOARD": return [[side(d.by > 0), t("story.deed.BOARD", { by: signed(d.by) })]];
       case "FANS": return [[side(d.by > 0), t("story.deed.FANS", { by: signed(d.by) })]];
-      case "MONEY": return [["gain", t("story.deed.MONEY", { k: moneyK(d.k) })]];
+      case "MONEY": return [["gain", t("story.deed.MONEY", { k: cash(d.k) })]];
       case "RISK": return [["risk", t("story.deed.RISK", { pct: d.pct })], ...fate("story.deed.FALLS", fates?.bad), ...fate("story.deed.LANDS", fates?.good)];
       case "FORM": return [["stake", t("story.deed.FORM", { nick: nameOf("SELF"), rating: rating(d.rating), weeks: d.weeks })]];
       case "RETIRE": return [["change", t(d.staff ? "story.deed.RETIRE_STAFF" : "story.deed.RETIRE", { nick: nameOf(d.who) })]];
