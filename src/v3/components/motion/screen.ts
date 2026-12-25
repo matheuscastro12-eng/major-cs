@@ -282,7 +282,9 @@ export function useScreen(order: Order, over: Over = {}): string {
           screen?.scrollTo(0, top?.[1] ?? 0);
         }
         // O foco vai ao título de onde se chegou; na volta, ao link que tinha tirado a pessoa dali; no mesmo lugar, ao que foi apertado.
-        if (document.activeElement === document.body)
+        // O botão da gaveta que acabou de fechar ainda consta com o foco, e some junto com ela.
+        const at = document.activeElement;
+        if (at === document.body || at?.closest("dialog:not([open])"))
           ((top && (link(top[2] ?? "") ?? link(from))) || (still && link(next.page)) || (inside && titleOf(into())) || titleOf(screen))?.focus({ preventScroll: true });
         if (hand && !still) arrive(into(), move);
       };

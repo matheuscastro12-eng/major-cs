@@ -10,7 +10,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { CIRCUIT_CLUBS } from '../src/v3/data/circuitClubs.ts';
-import { CIRCUIT, FORMER_CLUBS, FREE_AGENTS_BR, PLAYER_ROLES, REAL_CLUBS, VRS_2026_12_07 } from '../src/v3/data/realTeams.ts';
+import { CIRCUIT, FORMER_CLUBS, FREE_AGENTS, PLAYER_ROLES, REAL_CLUBS, VRS_2026_12_07 } from '../src/v3/data/realTeams.ts';
 import type { PlayerRole } from '../src/v3/types.ts';
 import type { Person, Stats } from './v3-people.mts';
 
@@ -156,7 +156,7 @@ for (const role of PLAYER_ROLES) {
   }
 }
 // Agentes livres: a nota é curada, a função sai dos rounds quando a amostra é clara.
-for (const p of FREE_AGENTS_BR) {
+for (const p of FREE_AGENTS) {
   const was = before[p.id]?.w;
   if (was) out[p.id] = { o: p.overall, r: p.role, w: was };
 }

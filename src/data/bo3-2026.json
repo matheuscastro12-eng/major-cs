@@ -496,16 +496,16 @@
         "igl": 52
       },
       {
-        "id": "bo3_34515",
-        "nick": "ksloks",
-        "country": "br",
-        "role": "Rifler",
-        "aim": 83,
-        "consistency": 83,
-        "clutch": 81,
-        "awp": 57,
-        "igl": 60,
-        "name": "Italo Meinberg"
+        "id": "bo3_32597",
+        "nick": "HUASOPEEK",
+        "name": "Matías Ibañez",
+        "country": "cl",
+        "role": "Support",
+        "aim": 82,
+        "consistency": 82,
+        "clutch": 80,
+        "awp": 56,
+        "igl": 52
       }
     ]
   },
@@ -1249,27 +1249,27 @@
         "igl": 54
       },
       {
-        "id": "bo3_30713",
-        "nick": "history",
-        "country": "br",
-        "role": "Rifler",
+        "id": "bo3_xlsx_bo3_team_3661_p1",
+        "nick": "dav1deuS",
+        "name": "David Maldonado",
+        "country": "cl",
+        "role": "Lurker",
+        "aim": 80,
+        "consistency": 80,
+        "clutch": 78,
+        "awp": 54,
+        "igl": 57
+      },
+      {
+        "id": "bo3_30730",
+        "nick": "ivz",
+        "name": "Ivan Quintana",
+        "country": "ar",
+        "role": "AWP",
         "aim": 81,
         "consistency": 81,
         "clutch": 79,
-        "awp": 55,
-        "igl": 58,
-        "name": "Allan Lawrenz Santi Botton"
-      },
-      {
-        "id": "bo3_32597",
-        "nick": "HUASOPEEK",
-        "name": "Matías Ibañez",
-        "country": "cl",
-        "role": "Support",
-        "aim": 82,
-        "consistency": 82,
-        "clutch": 80,
-        "awp": 56,
+        "awp": 82,
         "igl": 52
       }
     ]
@@ -2393,13 +2393,6 @@
       "#e25ace"
     ],
     "mapPrefs": {},
-    "coach": {
-      "nick": "Hawk",
-      "name": "Simon Vävinggren",
-      "country": "se",
-      "rating": 72,
-      "style": "tactical"
-    },
     "logoUrl": "https://files.bo3.gg/uploads/team/8221/image/webp-8680a863eafafe6b38906048aedc0145.webp",
     "players": [
       {
@@ -3583,13 +3576,6 @@
       "#97e25a"
     ],
     "mapPrefs": {},
-    "coach": {
-      "nick": "mithR",
-      "name": "Torbjørn Nyborg",
-      "country": "dk",
-      "rating": 72,
-      "style": "tactical"
-    },
     "logoUrl": "https://files.bo3.gg/uploads/team/3869/image/webp-812abeff13fafa120347d9d5de3770dd.webp",
     "players": [
       {
@@ -3753,13 +3739,6 @@
       "#635ae2"
     ],
     "mapPrefs": {},
-    "coach": {
-      "nick": "coach",
-      "name": "Coach",
-      "country": "pl",
-      "rating": 72,
-      "style": "tactical"
-    },
     "logoUrl": "https://files.bo3.gg/uploads/team/23286/image/webp-30a2dfa3f15fb8c3bdb9d6ba09a2e390.webp",
     "players": [
       {
@@ -4178,13 +4157,6 @@
       "#5ab2e2"
     ],
     "mapPrefs": {},
-    "coach": {
-      "nick": "daps",
-      "name": "Damian Steele",
-      "country": "ca",
-      "rating": 70,
-      "style": "tactical"
-    },
     "logoUrl": "https://files.bo3.gg/uploads/team/751/image/webp-87de7c373cc69c650e0011c626ba0709.webp",
     "players": [
       {
@@ -4603,13 +4575,6 @@
       "#c95ae2"
     ],
     "mapPrefs": {},
-    "coach": {
-      "nick": "coach",
-      "name": "Coach",
-      "country": "ar",
-      "rating": 70,
-      "style": "tactical"
-    },
     "logoUrl": "https://files.bo3.gg/uploads/team/11174/image/webp-1b676d27e092ed8f1ad3c5d7efecb399.webp",
     "players": [
       {
@@ -4637,16 +4602,16 @@
         "igl": 81
       },
       {
-        "id": "bo3_30730",
-        "nick": "ivz",
-        "name": "Ivan Quintana",
-        "country": "ar",
+        "id": "bo3_81665",
+        "nick": "reNTU",
+        "name": "Renan Cardoso",
+        "country": "br",
         "role": "AWP",
-        "aim": 81,
-        "consistency": 81,
-        "clutch": 79,
-        "awp": 82,
-        "igl": 52
+        "aim": 78,
+        "consistency": 78,
+        "clutch": 76,
+        "awp": 79,
+        "igl": 40
       },
       {
         "id": "bo3_31428",

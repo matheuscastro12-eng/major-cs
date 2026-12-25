@@ -1,10 +1,11 @@
 // Save na nuvem (conta vitalícia): sincroniza o save da carreira entre aparelhos.
-// Modelo last-write-wins por timestamp do cliente. Só conta PAGA persiste.
-// Ações (POST body.action): pull | push.
+// Só conta PAGA persiste. Ações (POST body.action): pull | push.
+// O site anterior manda só o relógio dele, e vence a gravação mais nova. O jogo novo manda também `base`, a versão de que o
+// save descende: se a conta já andou, nada é gravado e a resposta traz o save que está lá.
 import { neon } from '@neondatabase/serverless';
 import { respondMissingSecret, verifyAccountToken } from '../server/auth.js';
 import { CloudSavePayloadError, decodeCloudSavePayload } from '../server/cloud-save-codec.js';
-import { CLOUD_MAX_FUTURE_MS, clampUpdatedAt, cloudSlotAllowed } from '../server/cloud-save-policy.js';
+import { CLOUD_MAX_FUTURE_MS, clampUpdatedAt, cloudSlotAllowed, pushBase } from '../server/cloud-save-policy.js';
 
 interface Res { status: (code: number) => { json: (b: unknown) => void }; setHeader: (k: string, v: string) => void; }
 const clean = (v?: string) => v?.replace(new RegExp('^\\uFEFF'), '').trim();
@@ -111,6 +112,19 @@ export default async function handler(
     // tranca mais o slot pra sempre. Linha já envenenada (além da tolerância)
     // aceita ser sobrescrita — é assim que ela se cura.
     const now = Date.now();
+    const base = pushBase(slot, body.base);
+    if (base === 'bad') { res.status(400).json({ error: 'base inválida' }); return; }
+    if (base !== null) {
+      // Uma instrução só: duas gravações com a mesma base não passam as duas.
+      const at = Math.max(now, base + 1);
+      const done = base
+        ? await sql`UPDATE rtm_saves SET data=${data}, updated_at=${at} WHERE email=${email} AND slot=${slot} AND updated_at=${base} RETURNING updated_at`
+        : await sql`INSERT INTO rtm_saves (email, slot, data, updated_at) VALUES (${email}, ${slot}, ${data}, ${at}) ON CONFLICT (email, slot) DO NOTHING RETURNING updated_at`;
+      if (done.length) { res.status(200).json({ ok: true, updatedAt: at, deleted: !data }); return; }
+      const cur = await sql`SELECT data, updated_at FROM rtm_saves WHERE email=${email} AND slot=${slot}`;
+      res.status(409).json({ error: 'conflict', conflict: true, updatedAt: Number(cur[0]?.updated_at ?? 0), data: cur.length ? String(cur[0].data ?? '') : null });
+      return;
+    }
     const updatedAt = clampUpdatedAt(body.updatedAt, now);
     const poisonedAfter = now + CLOUD_MAX_FUTURE_MS;
     const written = await sql`

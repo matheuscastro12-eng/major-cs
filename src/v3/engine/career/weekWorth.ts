@@ -45,10 +45,11 @@ function strength(state: FmCareerState, opponent: RealClub, mapId: MapId): numbe
   const lesson = canRunSchedule(state) && scrimmedMaps(state).includes(mapId) ? scrimLesson(getUserClub(state).mapWinrates[mapId]) / 10 : 0;
   return sumParts(strengthParts(state, opponent, mapId, hasStudied(state, opponent.id))) + lesson;
 }
-/** O que os dias feitos afiaram, em pontos de força. O nível do fundamento não entra: ele fica com o dia que o subiu. */
+/** O que os dias feitos afiaram e ensaiaram do plano, em pontos de força. O nível do fundamento não entra: ele fica com o dia que o subiu. */
 function sharpened(state: FmCareerState, opponent: RealClub, mapId: MapId): number {
-  const average = (s: FmCareerState) => drillPrep(s, opponent, mapId, hasStudied(s, opponent.id)).reduce((sum, c) => sum + averagePp(c), 0);
-  return (average(state) - average(withDiary(state, { weekTraining: undefined }))) * PP_STRENGTH;
+  const known = hasStudied(state, opponent.id);
+  const worth = (s: FmCareerState) => drillPrep(s, opponent, mapId, known).reduce((sum, c) => sum + averagePp(c), 0) * PP_STRENGTH + strengthParts(s, opponent, mapId, known).PLAN;
+  return worth(state) - worth(withDiary(state, { weekTraining: undefined }));
 }
 
 /**

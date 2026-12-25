@@ -6,12 +6,13 @@ import { getAllRealPlayers, STAND_INS } from '../../data/realTeams.ts';
 import type { RealClub, RealPlayer } from '../../data/realTeams.ts';
 import type { LiveMatchState } from '../../types.ts';
 import { clamp, decimalText } from '../career.ts';
+import { zebraSpoils } from '../planRead.ts';
 import {
-  answerInterview, buildCoverage, buildWorldRanking, createHltvPortal, expireInterviews, getStatLeaders, interviewTopicFor, isInField,
+  answerInterview, buildCoverage, buildWorldRanking, createHltvPortal, expireInterviews, getStatLeaders, getStatTable, interviewTopicFor, isInField,
   isNotableMatch, keepReport, publishArticle, publishCircuitRound, publishMatch, readMatchDrama, resetSeasonTallies, rollRankingWeek,
   shiftFans, simulateStatLines, tallyStatLines,
 } from '../hltv/hltvEngine.ts';
-import type { HltvCoverage, HltvLeaderboard, HltvMetric, HltvRankingRow, HltvReport, HltvResult, MatchStory } from '../hltv/hltvEngine.ts';
+import type { HltvCoverage, HltvLeaderboard, HltvMetric, HltvRankingRow, HltvReport, HltvResult, HltvStatTable, MatchStory } from '../hltv/hltvEngine.ts';
 import type { MatchTable } from '../hltv/newsroom.ts';
 import { advancePhoneWeek, answerPhoneMessage, markPhoneRead, phoneMoves, pressureMoraleShift, reactToMatch } from '../immersion/backstagePhone.ts';
 import type { PhoneContext, PhoneEffects, PhoneFact, PhoneReply } from '../immersion/backstagePhone.ts';
@@ -44,7 +45,7 @@ import { currentFixtureNode, fixtureStakes, hasOwnBracket, pickemField, pickemSt
 import type { FixtureNode } from './competition.ts';
 import { specOf } from './formats.ts';
 import { getDiary, hydrateDiary, MATCH_DAY } from './diary.ts';
-import { tellChampions, tellRun } from './news.ts';
+import { debutOf, tellChampions, tellRun } from './news.ts';
 import {
   absWeek, benchOf, getUserClub, lineupStrength, mean, pushInbox, rngFor, shiftBoard, startersOf, updateUserPlayers, vrsExpectation, winProbability,
 } from './shared.ts';
@@ -64,7 +65,7 @@ function phoneFacts(state: FmCareerState): PhoneFact[] {
   const target = [...state.freeAgents].filter((p) => p.role === weakest.role).sort((a, b) => b.overall - a.overall)[0]
     ?? [...state.freeAgents].sort((a, b) => b.overall - a.overall)[0];
   if (target && !closed) facts.push({ kind: 'ALVO', nick: target.nick, clubName: 'livre no mercado' });
-  const expiring = club.players.find((p) => !p.loan && p.contractMonths <= 6);
+  const expiring = club.players.find((p) => !p.loan && p.contractMonths > 0 && p.contractMonths <= 6);
   if (expiring && !closed) facts.push({ kind: 'CONTRATO', nick: expiring.nick, months: expiring.contractMonths });
   const sad = [...startersOf(club), ...benchOf(club)].find((p) => p.morale < 55);
   if (sad) facts.push({ kind: 'MORAL', nick: sad.nick });
@@ -117,6 +118,8 @@ export function migrateFmCareer(old: CoreFmCareer): FmCareerState {
     // No Manager a imprensa fala com o técnico só na coletiva.
     hltv: hltv ?? { ...createHltvPortal({
       season: core.season, week: core.week, absWeek: absWeek(core), clubs: core.clubs, userClubId: core.userClubId, protagonist: club.name,
+      // Carreira nova abre na segunda-feira.
+      ...(absWeek(core) === 1 && { day: 0 }), debutOf: (id) => debutOf(core, id, 0),
     }), interviews: [] },
     boardroom: boardroom ?? createBoardroom(core),
     demoRoom: demoRoom ?? createDemoRoom(),
@@ -291,6 +294,13 @@ export function spreadFmMatch(
   let hltv = maps.reduce((portal, m) => tallyStatLines(portal, m.lines ?? []), next.hltv);
   if (news || quote || (table.round && KNOCKOUT.has(table.round))) hltv = publishMatch(hltv, story);
   hltv = shiftFans(hltv, (won ? 1 : -1) + (drama.upset === 'AZARAO' ? 4 : drama.upset ? -3 : 0) + (drama.comebackFrom ? 2 : 0) + (trophy ? 12 : 0));
+
+  // A zebra vale mais para a torcida também, e o resultado mostra quanto cada lado subiu.
+  const zebra = zebraSpoils(record.upset, won);
+  if (zebra.will) {
+    hltv = shiftFans(hltv, zebra.fans);
+    next = { ...next, quickMatch: { ...report, spoils: { board: next.board.confidence - before.board.confidence, fans: hltv.fanSupport - before.hltv.fanSupport, will: zebra.will } } };
+  }
 
   const { immersion } = next;
   // Jogo que virou assunto: é por aí que a coletiva começa.
@@ -485,6 +495,8 @@ export const getFmWorldRanking = (state: FmCareerState): HltvRankingRow[] => bui
 
 export const getFmStatLeaders = (state: FmCareerState, metric: HltvMetric, limit = 10): HltvLeaderboard =>
   getStatLeaders(state.hltv, state.clubs, metric, state.userClubId, limit);
+/** Todos os titulares do circuito com os cinco números. */
+export const getFmStatTable = (state: FmCareerState): HltvStatTable => getStatTable(state.hltv, state.clubs, state.userClubId);
 
 export function getFmCoverage(state: FmCareerState): HltvCoverage {
   const tournament = getActiveTournamentForWeek(state);

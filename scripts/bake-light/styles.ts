@@ -259,5 +259,7 @@ export const STYLES: Record<MapId, Style> = {
       bushes: { count: 140, spray: 'small', tones: ['#7d8355', '#6e774d'], w: 1.4, h: 0.95 }, grass: { count: 900, tones: ['#8d8a5a', '#7e824f', '#9c9464'], h: 0.42 } }, doors: ['#59615f', '#6f5a4a', '#7a4b38'], gates: ['#6f7f80', '#745246'], wooden: 0.12, painted: 0.9, shutters: 0.05, windows: ['#6a7072'], frame: '#7d7a72', kerb: '#8a877e', soil: '#77736a', shell: ['concrete', '#85827a'], plinth: 0.15, beams: 0, balcony: 0, rug: 0, sign: 0.3, coping: { model: 'coping', color: '#7d7a72' },
     facade: 0.2, awning: 0, cooler: 0.12, meter: 0.4, pipe: 0.6, dish: 0.03, cables: 14, lines: 0, palms: 0,
     foot: { grassTuft: 0.16, rubble: 0.07, litter: 0.03, looseBricks: 0.012, bottles: 0.01, loosePlanks: 0.012, rocks: 0.02 }, ivy: 0.012, vines: 0, dark: { every: 5.5, color: '#ffe6bd', power: 20, tube: true }, fill: 0.06,
+    // Mureta do bomb A: na malha sobrou só uma pirâmide de quatro lados
+    swaps: [{ near: [2.145, -3.86], box: { at: [2.145, 3.26, -3.86], yaw: 0, w: 1.52, h: 0.78, d: 0.42 }, model: 'concreteBarrier', grow: 0.1 }],
   },
 };

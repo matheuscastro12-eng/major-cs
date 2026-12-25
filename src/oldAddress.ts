@@ -17,16 +17,16 @@ const MOVED = new Map([
   ['road-to-pro', '/#solo'],
   ['carreira', '/#carreira'],
   ['editor', '/#carreira'],
+  ['premium', '/#entrar/criar'],
   // Sem tela equivalente: a capa.
   ['major-singapore', '/'],
   ['banners', '/'],
   ['design', '/'],
-  ['premium', '/'],
   // Mais antigo ainda: a tela já era um `#`, com outro nome.
   ['#hall', '/#hltv/hall'],
   ['#banners', '/'],
   ['#admin', '/admin'],
-  ['#carreira-crm', '/admin/carreira'],
+  ['#carreira-crm', '/admin'],
   ['#carreira-acessos', '/admin/receita'],
 ])
 

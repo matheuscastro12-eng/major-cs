@@ -58,6 +58,22 @@ export function parseFmHash(hash: string): FmRoute {
   };
 }
 
+/** A escolha do clube: a lista e, com o clube no endereço, a ficha dele. */
+export const OWN_CLUB = "propria";
+export const pickHref = (brazil: boolean, clubId = "") => `#carreira/${brazil ? "brasil" : "novo"}${clubId && `/${encodeURIComponent(clubId)}`}`;
+/** O clube pedido no endereço. Vazio: só a lista. */
+export const pickedClub = (hash: string) => decode(hash.split("/")[2] ?? "") ?? "";
+
+/** As etapas da análise do elenco. Ela abre a carreira nova, toma a tela inteira e não é página do menu. */
+export const ARRIVAL_STEPS = ["clube", "elenco", "decisao"] as const;
+export type ArrivalStep = (typeof ARRIVAL_STEPS)[number];
+export const arrivalHref = (step: ArrivalStep) => "#carreira/chegada" + (step === "clube" ? "" : "/" + step);
+/** null quando o endereço é de outra tela. */
+export function arrivalStep(hash: string): ArrivalStep | null {
+  const [, tab, step] = hash.split("/");
+  return tab === "chegada" ? (ARRIVAL_STEPS.find((x) => x === step) ?? "clube") : null;
+}
+
 /** Estudo do próximo adversário: a sala de demo só com ele. */
 export const RIVAL = "rival";
 /** A agenda, no dia em que a folga prometida ainda não coube. */
@@ -160,7 +176,7 @@ export function itemMissing(s: F.FmCareerState, r: FmRoute): boolean {
         : sub === "celular"
           ? !has(s.immersion.phone.messages, item)
           // Estas têm o próprio aviso: o portal só guarda as últimas semanas.
-          : !["noticia", "partida", "time", "jogador", "arquivo", "partidas"].includes(sub);
+          : !["noticia", "partida", "time", "jogador", "arquivo", "partidas", "jogadores"].includes(sub);
     // O elenco já tem o próprio aviso de jogador ausente.
     default:
       return false;

@@ -534,6 +534,16 @@ function openArc(state: FmCareerState, { kind, playerId, otherId, facts }: Omit<
   return askScene(next, arc);
 }
 
+/** Dá para ele vir perguntar da vaga hoje? Quem já está numa história, ou perguntou há pouco, não abre outra. */
+export function mayAskOfNews(state: FmCareerState, playerId: string): boolean {
+  const player = mine(state, playerId);
+  const open = activeArcs(state).filter((a) => a.playerId);
+  return !!player && !player.loan && open.length < MAX_OPEN && !open.some((a) => a.playerId === playerId || (a.scene && a.otherId === playerId))
+    && !getDepth(state).arcs.some((a) => a.kind === 'SAIDA' && a.playerId === playerId && absWeek(state) - a.openedAbsWeek < PERSON_GAP);
+}
+/** Ele leu que o clube negocia com alguém que ficaria com a vaga dele. target é o apelido de quem viria. */
+export const askOfNews = (state: FmCareerState, playerId: string, target: string): FmCareerState => openArc(state, { kind: 'SAIDA', playerId, facts: { v: 'NOTICIA', target } });
+
 /** A primeira semana: o conselho quer saber o que esperar, e o capitão, quem chama o round. */
 export function openFirstStories(state: FmCareerState): FmCareerState {
   const captain = leads(state).find((l) => l.kind === 'CHAMADA');

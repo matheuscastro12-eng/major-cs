@@ -66,8 +66,17 @@ function lockIn(state: FmCareerState, event: WeekEvent, clubId: string, day: num
   return { eventId: edition.id, name: tournament.name, from: undecided ? sunday + Number(clubId !== state.userClubId) : until, until };
 }
 
+const locks = new WeakMap<FmCareerState, Map<string, DeskLock | null>>();
 /** Por que este clube não compra, não vende e não assina neste dia da semana. null = mesa aberta. Toda porta do mercado pergunta aqui. */
 export function deskLock(state: FmCareerState, clubId = state.userClubId, day: number = getDiary(state).day): DeskLock | null {
+  let known = locks.get(state);
+  if (!known) locks.set(state, (known = new Map()));
+  const key = `${day} ${clubId}`;
+  let lock = known.get(key);
+  if (lock === undefined) known.set(key, (lock = readLock(state, clubId, day)));
+  return lock;
+}
+function readLock(state: FmCareerState, clubId: string, day: number): DeskLock | null {
   const [lock] = weekEvents(state).flatMap((event) => lockIn(state, event, clubId, day) ?? []).sort((a, b) => b.until - a.until);
   if (lock || clubId !== state.userClubId || day !== MATCH_DAY) return lock ?? null;
   // Save de antes das chaves: só se sabe do jogo de sábado.
@@ -94,6 +103,13 @@ export const deskWeek = (state: FmCareerState): DeskDay[] => Array.from({ length
   const lock = deskLock(state, undefined, day);
   return !lock ? 'ABERTA' : lock.from <= firstDayOf(absWeek(state)) + day ? 'TALVEZ' : 'FECHADA';
 });
+
+/** Último dia, de 0 a 6, em que dá para negociar antes do próximo jogo. null quando a mesa já fechou ou não fecha nesta semana. */
+export function lastOpenDay(state: FmCareerState): number | null {
+  const today = getDiary(state).day;
+  const shut = deskWeek(state).findIndex((d, day) => day >= today && d !== 'ABERTA');
+  return shut > today ? shut - 1 : null;
+}
 
 /** O dia desta semana em que ela abre, depois de ter fechado. `sure` é falso enquanto depender de o clube cair. */
 export function openingDay(state: FmCareerState): { day: number; sure: boolean } | null {

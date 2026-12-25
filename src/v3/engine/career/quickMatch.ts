@@ -1,7 +1,8 @@
 import type { HltvStatLine } from '../hltv/hltvEngine.ts';
 import { isPistolRound } from '../liveMatch.ts';
-import { HALFTIME_AFTER_ROUND, isMapPoint, OVERTIME_HALF, REGULATION_ROUNDS, ROUNDS_TO_WIN, swapsBy } from '../overtime.ts';
+import { HALFTIME_AFTER_ROUND, isMapPoint, opensHalf, OVERTIME_HALF, REGULATION_ROUNDS, ROUNDS_TO_WIN, swapsBy } from '../overtime.ts';
 import type { Rng } from '../../../engine/rng.ts';
+import type { PrepCard } from '../../types.ts';
 import { getUserClub, mean, startersOf } from './shared.ts';
 import type { FmCareerState, FmMapResult, FmQuickMatch } from './types.ts';
 
@@ -13,21 +14,24 @@ const morale = (s: FmCareerState) => Math.round(mean(startersOf(getUserClub(s)).
 
 /**
  * Sequência de um mapa sem 3D: reserva o ponto decisivo e distribui os demais sem reposição, até o placar que já está
- * fechado. Não simula compras, abates nem rounds.
+ * fechado. Não simula compras, abates nem rounds. `play`: a jogada guardada para uma hora certa pende o round dela.
  */
-export function drawRounds(rng: Rng, scoreUser: number, scoreOpponent: number): string {
+export function drawRounds(rng: Rng, scoreUser: number, scoreOpponent: number, play?: Pick<PrepCard, 'when' | 'pp'> | null): string {
   // Prorrogação: os 24 primeiros acabam empatados.
   if (Math.max(scoreUser, scoreOpponent) > ROUNDS_TO_WIN)
-    return shuffleRounds(rng, HALF_ROUNDS, HALF_ROUNDS) + drawRounds(rng, scoreUser - HALF_ROUNDS, scoreOpponent - HALF_ROUNDS);
+    return shuffleRounds(rng, HALF_ROUNDS, HALF_ROUNDS, play) + drawRounds(rng, scoreUser - HALF_ROUNDS, scoreOpponent - HALF_ROUNDS);
   const won = scoreUser > scoreOpponent;
-  return shuffleRounds(rng, scoreUser - Number(won), scoreOpponent - Number(!won)) + (won ? 'U' : 'O');
+  return shuffleRounds(rng, scoreUser - Number(won), scoreOpponent - Number(!won), play) + (won ? 'U' : 'O');
 }
 
-function shuffleRounds(rng: Rng, user: number, opponent: number): string {
+function shuffleRounds(rng: Rng, user: number, opponent: number, play?: Pick<PrepCard, 'when' | 'pp'> | null): string {
   let left = user;
   let rounds = '';
   for (let n = user + opponent; n > 0; n--) {
-    const mine = rng() < left / n;
+    const round = rounds.length + 1;
+    const lean = play && (play.when === 'PISTOL' ? isPistolRound(round) : play.when === 'LAST' && opensHalf(round + 1)) ? play.pp / 100 : 0;
+    const roll = rng();
+    const mine = left > 0 && (left === n || roll < left / n + lean);
     rounds += mine ? 'U' : 'O';
     if (mine) left--;
   }

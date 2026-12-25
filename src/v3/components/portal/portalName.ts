@@ -1,7 +1,8 @@
 // O nome de cada endereço do portal, para o botão que leva de volta a ele: o que está aberto ou a seção.
 import { findMatch } from "../../engine/hltv/desk";
 import type { TranslationKey } from "../../i18n";
-import { t, td, tk } from "../../i18n";
+import { t, tk } from "../../i18n";
+import { headlineOf } from "./tale";
 import type { PortalWorld } from "./worlds";
 
 const SECTION: Record<string, TranslationKey> = {
@@ -29,7 +30,7 @@ export function portalName({ hltv, desk, player, clubs }: Named, section: string
     story = section === "noticia" && hltv.articles.find((a) => a.id === id),
     name = match
       ? `${match.sides[0].name} ${match.score ? match.score.join("–") : `BO${match.bestOf}`} ${match.sides[1].name}`
-      : story ? td(story.headline) : section === "jogador" ? player(id)?.player.nick : section === "time" && clubs.find((c) => c.id === id)?.name;
+      : story ? headlineOf(story) : section === "jogador" ? player(id)?.player.nick : section === "time" && clubs.find((c) => c.id === id)?.name;
   return name || `${t("hltv.hltv")} · ${t(SECTION[section] ?? SECTION.noticias)}`;
 }
 /** O mesmo, a partir do endereço inteiro, para os modos em que ele não passa por `parseFmHash`. */

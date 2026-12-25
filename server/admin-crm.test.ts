@@ -57,7 +57,7 @@ test('cada filtro devolve só quem cabe nele', () => {
   assert.deepEqual(of('fundador'), ['fund@x.com']);
   assert.deepEqual(of('admin'), ['chefe@x.com']);
   assert.deepEqual(of('sem_nick'), ['semnick@x.com']);
-  assert.deepEqual(of('sem_metodo'), ['semmetodo@x.com']);
+  assert.deepEqual(of('sem_metodo'), ['orfao@x.com', 'semmetodo@x.com']);
   assert.deepEqual(of('gratuito'), ['gratis@x.com']);
   assert.deepEqual(of('pendente'), ['pend@x.com']);
   assert.deepEqual(of('sem_conta'), ['orfao@x.com']);
@@ -65,6 +65,22 @@ test('cada filtro devolve só quem cabe nele', () => {
   assert.equal(of('premium').length, 4);
   assert.equal(of('todos').length, 5);
   assert.equal(of('nao-existe').length, 5, 'filtro desconhecido = todos');
+});
+
+test('"Sem método" é o mesmo número na lista, nos métodos de pagamento e na receita', () => {
+  const all = people(synced([
+    acc('gravado@x.com'),
+    acc('provado@x.com', { payment_method: null }),
+    acc('nada@x.com', { payment_method: null }),
+    acc('legado@x.com', { payment_method: 'legacy' }),
+    acc('gratis@x.com', { paid: false, payment_method: null }),
+  ], { sessions: [{ email: 'provado@x.com', last_at: ago(60) }], paidEmails: [{ email: 'orfao@x.com', created_at: ago(3) }] }));
+  const r = listPeople(all, parseListQuery({ filter: 'sem_metodo', sort: 'email', page: 1 }));
+  assert.deepEqual(emails(r.rows), ['legado@x.com', 'nada@x.com', 'orfao@x.com']);
+  assert.equal(computeKpis(all, 2000).porMetodo.find((m) => m.method === 'desconhecido')?.n, r.facets.sem_metodo);
+  assert.equal(salesByMethod(lifetimeSales(all, 2000)).find((m) => m.method === 'desconhecido')?.n, r.facets.sem_metodo);
+  // quem tem a cobrança mas não o método gravado sai do filtro e continua no reparo
+  assert.deepEqual(planRepairs(all, ['inferir_metodo'])[0].emails, ['provado@x.com']);
 });
 
 test('busca: nick sem acento/maiúscula, "_" e "%" literais, "#N" = Fundador', () => {

@@ -51,11 +51,18 @@ export interface WeekEvent {
   /** Só acaba na semana que vem. */
   continues: boolean;
 }
-/** Eventos com chave no calendário desta semana. O que veio da semana passada já conta, antes mesmo de os playoffs abrirem. */
-export const weekEvents = (state: FmCareerState): WeekEvent[] => getCalendarWeek(state.week).tournaments.flatMap((tournament) => {
+const readEvents = (state: FmCareerState): WeekEvent[] => getCalendarWeek(state.week).tournaments.flatMap((tournament) => {
   const edition = tournament.kind === 'PAUSA' ? undefined : findEdition(state, competitionIdOf(state.season, tournament));
   return edition ? [{ edition, tournament, second: partOf(tournament) === 1, continues: opensTwoWeeks(tournament) }] : [];
 });
+const readings = new WeakMap<FmCareerState, WeekEvent[]>();
+/** Eventos com chave no calendário desta semana. O que veio da semana passada já conta, antes mesmo de os playoffs abrirem. */
+export function weekEvents(state: FmCareerState): WeekEvent[] {
+  // Toda porta do mercado pergunta isto, e a lista pergunta por jogador: uma leitura por save.
+  let events = readings.get(state);
+  if (!events) readings.set(state, (events = readEvents(state)));
+  return events;
+}
 /** Edições em jogo nesta semana do calendário. */
 const weekEditions = (state: FmCareerState): WeekEvent[] => weekEvents(state).filter(({ edition, tournament }) => edition.eventIds.includes(tournament.id));
 

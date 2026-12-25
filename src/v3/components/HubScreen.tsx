@@ -1,10 +1,13 @@
 import { useI18n, td, formatNumber } from "../i18n";
+import HubNotes from "./account/HubNotes";
 import { Icon } from "./CsIcons";
 import * as F from "../engine/career/fmCareer";
 import * as S from "../engine/solo/soloCareer";
+import { pickCover } from "../engine/hltv/hltvEngine";
 import type { UtState } from "../engine/ut/types";
 import { Modes } from "./LandingPage";
 import { Logo } from "./PlayerJerseyPortrait";
+import { headlineOf } from "./portal/tale";
 
 /** Três saves separados, e um caminho curto para o que continua de onde parou. */
 export default function HubScreen({
@@ -22,14 +25,13 @@ export default function HubScreen({
     played = fm && F.getDayContext(fm).record,
     soloClub = solo && S.getSoloClub(solo),
     goal = solo && S.getSoloNextGoal(solo),
+    story = fm ? pickCover(fm.hltv.articles, F.absWeek(fm)) : solo && pickCover(solo.hltv.articles, S.soloAbsWeek(solo)),
     // O Hall mora na carreira. Sem nenhuma, o portal explica como abrir uma.
     portal = [
       {
         href: "#hltv/noticias",
         name: t("app.hltvVivo"),
-        text:
-          (fm ?? solo)?.hltv.articles[0]?.headline ??
-          t("hub.noticiasRankingMundialELideresDo"),
+        text: story ? headlineOf(story) : t("hub.noticiasRankingMundialELideresDo"),
       },
       {
         href: "#hltv/pickem",
@@ -81,6 +83,7 @@ export default function HubScreen({
           )}
         </div>
       )}
+      <HubNotes has={!!(fm || solo || ut)} />
       <h2 className="division">{t("hub.oMundoDoCs")}</h2>
       <div className="grid shortcuts">
         {portal.map((l, index) => (

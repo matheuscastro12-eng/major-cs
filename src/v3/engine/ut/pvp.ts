@@ -206,7 +206,7 @@ const READERS = {
   replayFrame: 'NEVER', replayBuffer: 'NEVER', highlights: 'NEVER', feats: 'NEVER', minigameRounds: 'NEVER', solo: 'NEVER', coach: 'NEVER',
   playbook: 'NEVER', board: 'NEVER', prepSeen: 'NEVER', rivalHabits: 'NEVER', rivalLean: 'NEVER', pauseRound: 'NEVER', pauses: 'NEVER',
   antiStratBonus: 'NEVER', antiStratLabel: 'NEVER', psychologistLevel: 'NEVER', coachSpeechBonus: 'NEVER', coachSpeechRounds: 'NEVER',
-  roundBonus: 'NEVER', lastSpeechRound: 'NEVER', lastSpeech: 'NEVER',
+  roundBonus: 'NEVER', lastSpeechRound: 'NEVER', lastSpeech: 'NEVER', plan: 'NEVER', nerves: 'NEVER', odds: 'NEVER',
 } as const satisfies { [K in keyof Required<LiveMatchState>]: Reader };
 
 type Field = keyof typeof READERS;
@@ -231,7 +231,7 @@ const rivalUnit = (u: LiveUnit, place: string | null): LiveUnit => {
   };
 };
 /** O lugar exato dos dele vem no registro do round (ut/tape.ts); aqui basta saber se já chegou. */
-const ownUnit = (u: LiveUnit): LiveUnit => ({ ...u, pos: undefined, progress: u.progress < 0.9 ? 0 : 1 });
+const ownUnit = (u: LiveUnit): LiveUnit => ({ ...u, pos: undefined, siteM: undefined, progress: u.progress < 0.9 ? 0 : 1 });
 
 /** As chamadas dele neste round. Quantos esperavam e quem caiu na isca só o rival sabe, até o round acabar. */
 const ownCalls = (view: LiveMatchState) => view.calls?.filter((c) => c.round === view.round && c.side === view.userSide)

@@ -1,5 +1,6 @@
 // A malha endireitada, as peles de cada mapa e as peças modeladas da Train, conferidas nos arquivos que o jogo carrega.
 import { existsSync, readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { MAP_IDS } from '../../data/maps.ts';
 import type { MapId, MapMeta } from '../../types.ts';
@@ -7,21 +8,26 @@ import { parseMapMesh } from './environment.ts';
 import { dressMesh, MAP_DRESS, MAX_SKINS, skinNames } from './mapSkins.ts';
 import { MeshRay } from './meshRay.ts';
 import type { MapNavData } from './navPaths.ts';
-import { LOOSE, parseLightData, parseMapShape } from './navPaths.ts';
+import { LOOSE, parseLightData, parseMapShape, unpack } from './navPaths.ts';
 import { PBR_INFO } from './textures.ts';
 import { createTrainYard } from './trainYard.ts';
 
 const PUBLIC = new URL('../../../../public/', import.meta.url).pathname;
-const bytes = (file: string): ArrayBuffer => {
-  const b = readFileSync(`${PUBLIC}maps3d/${file}`);
-  return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
-};
+const alone = (b: Uint8Array) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
+const bytes = (file: string): ArrayBuffer => alone(readFileSync(`${PUBLIC}maps3d/${file}`));
 const json = <T>(file: string) => JSON.parse(readFileSync(`${PUBLIC}maps3d/${file}`, 'utf8')) as T;
 const metreOf = (id: MapId) => 100 / (json<MapMeta>(`${id}_meta.json`).radarTransform.scale * 1024) / 0.0254;
 
 describe.each(MAP_IDS)('%s: malha e peles', (id) => {
-  const shape = parseMapShape(bytes(`${id}_shape.bin`));
+  const plain = alone(gunzipSync(readFileSync(`${PUBLIC}maps3d/${id}_shape.bin`)));
+  const shape = parseMapShape(plain);
   const position = parseMapMesh(bytes(`${id}.bin`), shape).getAttribute('position').array;
+
+  it('a forma vai comprimida e abre igual, também a crua que ficou guardada no navegador', async () => {
+    const packed = bytes(`${id}_shape.bin`);
+    expect(packed.byteLength).toBeLessThan(plain.byteLength / 2);
+    for (const file of [packed, plain]) expect(Buffer.from(await unpack(new Response(file))).equals(Buffer.from(plain))).toBe(true);
+  });
 
   it('a tabela de planos cobre a malha, e quase toda a área é plana de verdade', () => {
     const count = position.length / 9;

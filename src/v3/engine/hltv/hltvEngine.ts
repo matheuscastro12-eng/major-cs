@@ -2,14 +2,20 @@
 // Serve à carreira de técnico e à solo: recebe a história da partida, nunca o save inteiro.
 import { makeRng, pick } from '../../../engine/rng.ts';
 import type { Rng } from '../../../engine/rng.ts';
+import type { BenchReason } from '../../data/marketNow.ts';
 import type { RealClub, RealPlayer, RegionId } from '../../data/realTeams.ts';
 import type { Tournament, VenueThemeId } from '../../data/tournaments.ts';
-import { getCalendarWeek, MAJOR_FIELD, SEASON_CALENDAR, SEASON_WEEKS, VENUE_THEMES } from '../../data/tournaments.ts';
+import { getCalendarWeek, SEASON_WEEKS, VENUE_THEMES } from '../../data/tournaments.ts';
 import type { FormResult, LiveMatchState, MapId, PlayerStats, RoundResult } from '../../types.ts';
 import { ATTR, clamp, decimalText, formatMoneyK, hashSeed, mapDisplayName } from '../career.ts';
+import { MATCH_DAY } from '../career/diary.ts';
 import { FORMATS } from '../career/formats.ts';
 import { angleOf, behindBy, bodyOf, gapTo, leadOf, pointsText, scoreText, standingText, theEvent } from './newsroom.ts';
 import type { MatchTable } from './newsroom.ts';
+import { openingNews } from './opening.ts';
+import type { OpeningWorld } from './opening.ts';
+import { nextVersion } from './tale.ts';
+import type { HltvTale, HltvTrust } from './tale.ts';
 
 // ─── Contrato ────────────────────────────────────────────────────────────────
 
@@ -28,6 +34,8 @@ export type HltvFact =
   | { kind: 'PLACAR'; clubIds: [string, string]; score: [number, number]; ranks: [number, number] | null; trophy?: true }
   /** from null: estava sem clube. priceK 0: sem taxa. */
   | { kind: 'NEGOCIO'; playerId: string; from: string | null; to: string; priceK: number; rumor?: true }
+  /** Quem o clube deixou de lado, sem outro clube à vista. LIVRE: já está sem contrato. */
+  | { kind: 'SAIDA'; playerIds: string[]; clubId: string; to: 'LIVRE' | BenchReason }
   | { kind: 'POSICAO'; clubId: string; from: number; to: number }
   /** Do jogo mais novo ao mais antigo. */
   | { kind: 'SEQUENCIA'; clubId: string; form: FormResult[] }
@@ -41,10 +49,17 @@ export interface HltvArticle {
   week: number;
   /** Dia da semana, contando de 0. Matéria antiga não tem. */
   day?: number;
+  /** O dia de verdade (AAAA-MM-DD) do que aconteceu antes de a carreira começar. Chega ao leitor na primeira edição. */
+  date?: string;
   kind: HltvArticleKind;
-  headline: string;
-  lead: string;
-  paragraphs: string[];
+  /** O fato, os nomes e os números: a tela monta o texto com eles. Quem lê passa por storyText. */
+  tale?: HltvTale;
+  /** Texto pronto, em matéria que não guarda o fato. */
+  headline?: string;
+  lead?: string;
+  paragraphs?: string[];
+  /** Só no que pode mudar de ideia. Sem ela, é coisa que já aconteceu. */
+  trust?: HltvTrust;
   byline: string;
   /** 3 = capa, 1 = nota. */
   weight: 1 | 2 | 3;
@@ -147,9 +162,9 @@ const INTERVIEW_WEEKS = 2;
 const BYLINES = ['Redação HLTV', 'Lia Sandoval', 'Tomás Brandt', 'Ivo Marchetti', 'Nora Kessler'];
 const OUTLETS = ['HLTV', 'Dust2 Brasil', 'Mesa-redonda do CS', 'Rádio Clutch'];
 
-type When = { season: number; week: number; /** Dia da semana, quando a carreira tem um. */ day?: number };
-/** others: outras manchetes para a mesma notícia, usadas quando a primeira já está na lista. */
-type Draft = Pick<HltvArticle, 'kind' | 'headline' | 'lead' | 'paragraphs' | 'weight' | 'clubIds' | 'matchId' | 'fact' | 'star'> & { others?: string[] };
+type When = { season: number; week: number; /** Dia da semana, quando a carreira tem um. */ day?: number; /** Antes da carreira, a data. */ date?: string };
+type Written = { headline: string; lead: string; paragraphs: string[]; /** Outras manchetes para a mesma notícia, usadas quando a primeira já está na lista. */ others?: string[] };
+type Draft = Pick<HltvArticle, 'kind' | 'weight' | 'clubIds' | 'matchId' | 'fact' | 'star' | 'trust'> & (Written | { tale: Omit<HltvTale, 'v'> });
 
 const CROWD = ['xerife_do_mid', 'pixel_perdido', 'eco_eterna', 'smoke_torta', 'nvg_enjoyer', 'tr_de_natal', 'banana_king', 'coach_de_sofa'];
 const COMMENTS: Record<'BOM' | 'RUIM' | 'NEUTRO' | 'MERCADO', string[]> = {
@@ -171,20 +186,25 @@ export const hasCrowd = (a: Pick<HltvArticle, 'matchId' | 'kind' | 'weight' | 'c
 const freshHeadline = (articles: HltvArticle[], options: string[], week: number): string =>
   [...options, ...options.map((h) => `De novo: ${h}`)].find((h) => articles.every((a) => a.headline !== h)) ?? `Semana ${week}: ${options[0]}`;
 
-export function publishArticle(portal: HltvPortal, when: When, { others = [], ...draft }: Draft, mood: keyof typeof COMMENTS = 'NEUTRO'): HltvPortal {
+export function publishArticle(portal: HltvPortal, when: When, draft: Draft, mood: keyof typeof COMMENTS = 'NEUTRO'): HltvPortal {
   const id = `hltv-${portal.nextId}`;
-  const rng = makeRng(hashSeed(`${id}-${draft.headline}`));
+  const rng = makeRng(hashSeed(`${id}-${'tale' in draft ? draft.tale.code : draft.headline}`));
   const first = Math.floor(rng() * CROWD.length);
   const lines = COMMENTS[draft.kind === 'MERCADO' ? 'MERCADO' : mood];
   const line = Math.floor(rng() * lines.length);
+  const { kind, weight, clubIds, matchId, fact, star, trust } = draft;
   const article: HltvArticle = {
-    id, season: when.season, week: when.week, ...(when.day !== undefined && { day: when.day }), ...draft, ...(portal.closedWeek === absOf(when) && { late: true as const }), headline: freshHeadline(portal.articles, [draft.headline, ...others], when.week), byline: pick(rng, BYLINES),
-    comments: draft.weight === 3 || hasCrowd(draft, null)
+    id, season: when.season, week: when.week, ...(when.date ? { date: when.date } : when.day !== undefined && { day: when.day }), kind, weight, clubIds, ...(matchId && { matchId }), ...(fact && { fact }), ...(star && { star }), ...(trust && { trust }),
+    ...('tale' in draft ? { tale: { ...draft.tale, v: nextVersion(portal.articles, draft.tale.code, Math.floor(rng() * 12)) } }
+      : { headline: freshHeadline(portal.articles, [draft.headline, ...(draft.others ?? [])], when.week), lead: draft.lead, paragraphs: draft.paragraphs }),
+    ...(portal.closedWeek === absOf(when) && { late: true as const }), byline: pick(rng, BYLINES),
+    // O que é de antes da carreira, e o boato que veio com ela, não tem torcida inventada.
+    comments: !when.date && trust !== 'BOATO' && (weight === 3 || hasCrowd(draft, null))
       ? [0, 1].map((i) => ({ user: CROWD[(first + i * 3) % CROWD.length], text: lines[(line + i) % lines.length] })) : [],
   };
   const articles = [article, ...portal.articles];
   // Save antigo pode trazer manchete repetida: fica a mais nova.
-  const unique = articles.filter((a, i) => articles.findIndex((b) => b.headline === a.headline) === i);
+  const unique = articles.filter((a, i) => a.headline === undefined || articles.findIndex((b) => b.headline === a.headline) === i);
   return { ...portal, nextId: portal.nextId + 1, articles: unique.slice(0, ARTICLE_LIMIT) };
 }
 
@@ -194,15 +214,21 @@ export const keepReport = (portal: HltvPortal, report: HltvReport): HltvPortal =
 /** O que saiu na edição da semana. Cada matéria pertence a uma edição só: lista feita com isto não repete a semana anterior. */
 export const weekArticles = (articles: HltvArticle[], absWeek: number) => articles.filter((a) => editionOf(a) === absWeek);
 
+/** Taça, vaga e vexame de sábado e de domingo. */
+export const isWeekendNews = (a: HltvArticle) => a.weight === 3 && a.day !== undefined && a.day >= MATCH_DAY;
+
 /**
- * Capa do portal: a maior notícia da edição da semana, então duas semanas seguidas nunca têm a mesma. A partida do usuário
- * (só ela tem matchId) ganha de notícia do mesmo tamanho, e o patch perde: capa é de gente. Sem edição nova (save antigo, categoria parada), vale a mais
- * forte da lista, com um ponto a menos por semana que passou.
+ * Capa do portal: a maior notícia da edição da semana. A partida do usuário (só ela tem matchId) ganha de notícia do mesmo
+ * tamanho, e o patch perde: capa é de gente. Até ele jogar de novo, o fim de semana ainda é ontem: a taça de domingo não perde
+ * a capa para o rumor de segunda. Sem edição nova (save antigo, categoria parada), vale a mais forte da lista, com um ponto a
+ * menos por semana que passou.
  */
 export function pickCover(articles: HltvArticle[], absWeek: number): HltvArticle | null {
   const pull = (a: HltvArticle) => a.weight - (absWeek - editionOf(a)) + (a.matchId ? 1.5 : a.kind === 'META' ? -1.5 : 0);
   const edition = weekArticles(articles, absWeek);
-  return (edition.length ? edition : articles).reduce<HltvArticle | null>((best, a) => (!best || pull(a) > pull(best) ? a : best), null);
+  const weekend = edition.some((a) => a.matchId) ? [] : weekArticles(articles, absWeek - 1).filter(isWeekendNews);
+  const today = [...edition, ...weekend];
+  return (today.length ? today : articles).reduce<HltvArticle | null>((best, a) => (!best || pull(a) > pull(best) ? a : best), null);
 }
 
 // ─── Ranking mundial ─────────────────────────────────────────────────────────
@@ -402,38 +428,85 @@ export function seasonRatingOf(portal: HltvPortal, playerId: string): number | n
 /** Quem não está em clubs, como o jogador da carreira solo. */
 export type HltvExtraPlayer = Pick<RealPlayer, 'id' | 'nick' | 'nationality' | 'stats' | 'attributes'> & { clubId: string | null; clubName: string };
 
-const METRIC_AT: Record<HltvMetric, 1 | 2 | 3 | 4 | 5> = { RATING: 1, ADR: 2, KAST: 3, IMPACT: 4, CLUTCHES: 5 };
 /** Mapas da projeção de carreira para a contagem de clutches. */
 const PROJECTED_MAPS = 26;
 
-export function getStatLeaders(
-  portal: HltvPortal, clubs: RealClub[], metric: HltvMetric, userClubId: string | null, limit = 10, extra: HltvExtraPlayer[] = [],
-): HltvLeaderboard {
+/** Recorte da lista de jogadores: os maiores clubes, o circuito inteiro ou uma região. */
+export type HltvSlice = 'TOP' | 'ALL' | RegionId;
+/** Até que posição vai o recorte dos maiores. Contra times pequenos qualquer um tem número de craque. */
+export const TOP_CLUBS = 30;
+
+export interface HltvStatRow {
+  playerId: string;
+  nick: string;
+  nationality: string;
+  clubId: string | null;
+  clubName: string;
+  region: RegionId | null;
+  /** Entra no recorte dos maiores. O clube da pessoa entra sempre. */
+  top: boolean;
+  maps: number;
+  isUserClub: boolean;
+  /** Já jogou o bastante para disputar a ponta. */
+  ranked: boolean;
+  /** null: sem mapa na temporada. */
+  values: Record<HltvMetric, number> | null;
+}
+export interface HltvStatTable extends Pick<HltvLeaderboard, 'basis'> { rows: HltvStatRow[] }
+
+/** Tamanho das listas dos melhores: sem gente bastante para uma, valem os números da carreira. */
+const BOARD = 10;
+
+/** Os cinco números de todo titular do circuito. */
+export function getStatTable(portal: HltvPortal, clubs: RealClub[], userClubId: string | null, extra: HltvExtraPlayer[] = []): HltvStatTable {
+  const clubBy = new Map(clubs.map((c) => [c.id, c]));
   const people = [
-    ...clubs.flatMap((c) => c.players.filter((p) => p.isStarter).map((p) => ({ p, clubId: c.id as string | null, clubName: c.name }))),
-    ...extra.map((p) => ({ p, clubId: p.clubId, clubName: p.clubName })),
+    ...clubs.flatMap((c) => c.players.filter((p) => p.isStarter).map((p) => ({ p, clubId: c.id as string | null, clubName: c.name, own: c.id === userClubId }))),
+    ...extra.map((p) => ({ p, clubId: p.clubId, clubName: p.clubName, own: true })),
   ];
   const mapsOf = (id: string) => portal.tallies[id]?.[0] ?? 0;
   // O corte é a mediana do circuito: pelo máximo, o clube do usuário, que joga todo mapa, tirava os outros da lista.
   const played = people.map(({ p }) => mapsOf(p.id)).filter(Boolean).sort((a, b) => a - b);
   const minMaps = Math.max(3, played[Math.floor(played.length / 2)] ?? 0);
-  const seasoned = people.filter(({ p }) => mapsOf(p.id) >= minMaps);
-  const basis = seasoned.length >= limit ? 'TEMPORADA' : 'CARREIRA';
-  const at = METRIC_AT[metric];
-  const digits = metric === 'RATING' || metric === 'IMPACT' ? 2 : metric === 'CLUTCHES' ? 0 : 1;
-  const valueOf = (p: (typeof people)[number]['p']) => {
-    if (basis === 'TEMPORADA') return metric === 'CLUTCHES' ? portal.tallies[p.id][5] : portal.tallies[p.id][at] / mapsOf(p.id);
-    if (metric === 'CLUTCHES') return clutchRate(p) * PROJECTED_MAPS;
-    return p.stats[({ RATING: 'rating', ADR: 'adr', KAST: 'kast', IMPACT: 'impact' } as const)[metric]];
+  const basis = people.filter(({ p }) => mapsOf(p.id) >= minMaps).length >= BOARD ? 'TEMPORADA' : 'CARREIRA';
+  const round = (v: number, digits: number) => Math.round(v * 10 ** digits) / 10 ** digits;
+  const valuesOf = (p: (typeof people)[number]['p']): HltvStatRow['values'] => {
+    const { rating, adr, kast, impact } = p.stats;
+    const [maps, ...sums] = portal.tallies[p.id] ?? [0, 0, 0, 0, 0, 0];
+    if (basis === 'TEMPORADA' && !maps) return null;
+    const [r, a, k, i] = basis === 'TEMPORADA' ? sums.map((v) => v / maps) : [rating, adr, kast, impact];
+    return { RATING: round(r, 2), ADR: round(a, 1), KAST: round(k, 1), IMPACT: round(i, 2), CLUTCHES: basis === 'TEMPORADA' ? sums[4] : round(clutchRate(p) * PROJECTED_MAPS, 0) };
   };
-  const leaders = (basis === 'TEMPORADA' ? seasoned : people)
-    .map(({ p, clubId, clubName }) => ({ p, clubId, clubName, value: Math.round(valueOf(p) * 10 ** digits) / 10 ** digits }))
-    .sort((a, b) => b.value - a.value || a.p.id.localeCompare(b.p.id)).slice(0, limit)
-    .map(({ p, clubId, clubName, value }, i): HltvStatLeader => ({
-      rank: i + 1, playerId: p.id, nick: p.nick, nationality: p.nationality, clubId, clubName, value, maps: mapsOf(p.id),
-      isUserClub: !!clubId && clubId === userClubId,
-    }));
-  return { metric, basis, leaders };
+  return {
+    basis,
+    rows: people.map(({ p, clubId, clubName, own }) => {
+      const club = clubId ? clubBy.get(clubId) : undefined;
+      return {
+        playerId: p.id, nick: p.nick, nationality: p.nationality, clubId, clubName, region: club?.region ?? null, top: own || (!!club && club.vrsRank <= TOP_CLUBS),
+        maps: mapsOf(p.id), isUserClub: !!clubId && clubId === userClubId, ranked: basis === 'CARREIRA' || mapsOf(p.id) >= minMaps, values: valuesOf(p),
+      };
+    }),
+  };
+}
+
+/** Um recorte na ordem de um número. Quem jogou pouco vem depois e sem posição. */
+export function rankStats({ rows }: HltvStatTable, metric: HltvMetric, slice: HltvSlice = 'TOP'): (HltvStatRow & { rank: number | null })[] {
+  const inside = rows.filter((r) => (slice === 'ALL' ? true : slice === 'TOP' ? r.top : r.region === slice));
+  const value = (r: HltvStatRow) => r.values?.[metric] ?? -1;
+  return inside.sort((a, b) => Number(b.ranked) - Number(a.ranked) || value(b) - value(a) || a.playerId.localeCompare(b.playerId))
+    .map((r, i) => ({ ...r, rank: r.ranked ? i + 1 : null }));
+}
+
+/** Os melhores de um número entre os maiores clubes. */
+export function getStatLeaders(
+  portal: HltvPortal, clubs: RealClub[], metric: HltvMetric, userClubId: string | null, limit = BOARD, extra: HltvExtraPlayer[] = [],
+): HltvLeaderboard {
+  const table = getStatTable(portal, clubs, userClubId, extra);
+  return {
+    metric, basis: table.basis,
+    leaders: rankStats(table, metric).filter((r) => r.ranked).slice(0, limit).map(({ playerId, nick, nationality, clubId, clubName, maps, isUserClub, rank, values }): HltvStatLeader =>
+      ({ rank: rank!, playerId, nick, nationality, clubId, clubName, value: values![metric], maps, isUserClub })),
+  };
 }
 
 // ─── História da partida ─────────────────────────────────────────────────────
@@ -804,7 +877,7 @@ export function buildCoverage(portal: HltvPortal, input: CoverageInput): HltvCov
 
 // ─── Criação e temporada ─────────────────────────────────────────────────────
 
-export interface CreatePortalInput extends When {
+export interface CreatePortalInput extends When, Pick<OpeningWorld, 'debutOf'> {
   absWeek: number;
   clubs: RealClub[];
   userClubId: string | null;
@@ -812,9 +885,10 @@ export interface CreatePortalInput extends When {
   protagonist: string;
 }
 
-/** Portal que já nasce com capa, ranking com setas, líderes e uma entrevista para responder. */
+/** Portal que já nasce com capa, ranking com setas, líderes e uma entrevista para responder. No primeiro dia, a capa é o que o mundo real deixou. */
 export function createHltvPortal(input: CreatePortalInput): HltvPortal {
-  const { clubs, userClubId, protagonist } = input;
+  const { clubs, userClubId, protagonist, debutOf } = input;
+  const speaksForClub = clubs.some((c) => c.id === userClubId && c.name === protagonist);
   let portal: HltvPortal = {
     articles: [], interviews: [], fanSupport: 50, previousRanks: ranksBeforeForm(clubs), weekRanks: ranksOf(clubs), tallies: {}, lastResults: [], nextId: 1,
   };
@@ -823,32 +897,8 @@ export function createHltvPortal(input: CreatePortalInput): HltvPortal {
   const standing = (r: HltvRankingRow) => standingText(r.rank, r.points);
   const publish = (draft: Draft | null) => { if (draft) portal = publishArticle(portal, input, draft); };
 
-  // Do assunto mais leve ao maior: a lista mostra o último primeiro.
-  const [kid, other] = clubs.flatMap((club) => club.players.filter((p) => p.isStarter).map((p) => ({ p, club })))
-    .sort((a, b) => a.p.age - b.p.age || b.p.overall - a.p.overall || a.p.id.localeCompare(b.p.id));
-  publish({
-    kind: 'EDITORIAL', weight: 1, clubIds: [kid.club.id], star: { nick: kid.p.nick, clubId: kid.club.id }, headline: `${kid.p.nick}, de ${kid.p.age} anos, ${other.p.age > kid.p.age ? 'é o mais novo' : 'está entre os mais novos'} do circuito`,
-    lead: `Joga em ${kid.club.name}, com rating ${decimalText(kid.p.stats.rating)}.`, paragraphs: [],
-  });
-  const majors = SEASON_CALENDAR.flatMap(({ week, tournaments }) => tournaments.filter((t) => t.majorStage === 'CHALLENGERS').map(({ venue }) => ({ week, venue })));
-  publish({
-    kind: 'EDITORIAL', weight: 1, clubIds: [], fact: { kind: 'EVENTO', venue: majors[0].venue }, headline: `Três Majors no ano: semanas ${majors[0].week}, ${majors[1].week} e ${majors[2].week}`,
-    lead: `Cada um reúne ${MAJOR_FIELD} times, e a vaga sai pelo ranking.`, paragraphs: [],
-  });
-  const best = getStatLeaders(portal, clubs, 'RATING', userClubId, 3).leaders;
-  const [hot] = rows.filter((r) => !r.isUser && r !== first && r.clubId !== kid.club.id && r.clubId !== best[0].clubId)
-    .sort((a, b) => winsIn(b.form) - winsIn(a.form) || b.move - a.move || a.rank - b.rank);
-  if (hot) {
-    publish({
-      kind: 'EDITORIAL', weight: 1, clubIds: [hot.clubId], fact: streakFact(hot.clubId, hot.form),
-      headline: `${hot.name} chega em alta: ${winsIn(hot.form)} vitórias nos últimos ${hot.form.length} jogos`, lead: standing(hot), paragraphs: [],
-    });
-  }
-  publish({
-    kind: 'EDITORIAL', weight: 2, clubIds: best.flatMap((b) => (b.clubId ? [b.clubId] : [])), star: { nick: best[0].nick, clubId: best[0].clubId },
-    headline: `${best[0].nick} abre a temporada como o homem a ser batido`,
-    lead: `Rating ${decimalText(best[0].value)} pela ${best[0].clubName}. Logo atrás: ${best[1].nick} e ${best[2].nick}.`, paragraphs: [],
-  });
+  const before = input.absWeek === 1 ? openingNews({ clubs, userClubId, coached: speaksForClub, debutOf }) : [];
+  for (const { date, ...draft } of before) portal = publishArticle(portal, { ...input, date }, draft);
   publish(weekAgenda(portal, input, rows));
   const mine = rows.find((r) => r.isUser);
   if (mine && mine !== first) {
@@ -858,7 +908,7 @@ export function createHltvPortal(input: CreatePortalInput): HltvPortal {
     });
   }
   publish({
-    kind: 'RANKING', weight: 3, clubIds: [first, second, third].map((r) => r.clubId), fact: streakFact(first.clubId, first.form),
+    kind: 'RANKING', weight: before.length ? 2 : 3, clubIds: [first, second, third].map((r) => r.clubId), fact: streakFact(first.clubId, first.form),
     headline: first.points - second.points >= 2 ? `${first.name} abre a temporada na frente, com ${second.name} a ${first.points - second.points} pontos` : `${first.name} abre a temporada em #1 do mundo`,
     lead: standing(first),
     paragraphs: [
@@ -867,7 +917,6 @@ export function createHltvPortal(input: CreatePortalInput): HltvPortal {
       ...paragraph(!mine || mine.name !== protagonist ? `E uma história para acompanhar de perto: ${protagonist}.` : ''),
     ],
   });
-  const speaksForClub = clubs.some((c) => c.id === userClubId && c.name === protagonist);
   return openInterview(portal, { ...input, topic: speaksForClub ? 'APRESENTACAO' : 'ESTREIA', teamName: protagonist });
 }
 

@@ -68,8 +68,13 @@ describe('as páginas na carreira', () => {
       for (const x of others) expect([x.event.name, x.stage?.round]).toEqual([m.event.name, m.stage!.round]);
     }
     // Antes de jogar vale o que cada um fez em qualquer campeonato.
-    const next = getFmMatch(s, desk.agenda.find((m) => m.mine)!.id)!;
-    expect(next.path.every((list) => list.length > 0)).toBe(true);
+    const soon = desk.agenda.find((m) => m.mine)!;
+    // Num circuito de 160 clubes o adversário pode não ter jogado ainda: só aí a lista fica vazia.
+    getFmMatch(s, soon.id)!.path.forEach((list, i) => {
+      const { clubId } = soon.sides[i];
+      expect([clubId, list.length > 0]).toEqual([clubId, desk.results.some((m) => playsIn(m, clubId))]);
+    });
+    expect(getFmMatch(s, soon.id)!.path[0].length).toBeGreaterThan(0);
   });
 
   it('o time mostra os cinco, o retrospecto do que está listado e as notícias dele', () => {
@@ -107,7 +112,7 @@ describe('as páginas na carreira', () => {
     expect(playerSheet(findPlayer(start, player.id), first)!.numbers).toMatchObject({ basis: 'CARREIRA', maps: 0, rating: player.stats.rating, clutches: null });
     expect(playerSheet({ player, club: null }, first)).toMatchObject({ club: null, mates: [], results: [] });
     expect(playerSheet(null, first)).toBeNull();
-    expect(playerOf({ nick: player.nick, clubId: null }, start.clubs)?.id).toBe(player.id);
+    expect(playerOf(player.nick, [null], start.clubs)?.id).toBe(player.id);
   });
 
   it('save sem tabelas e sem rounds abre a mesma partida com o placar', () => {

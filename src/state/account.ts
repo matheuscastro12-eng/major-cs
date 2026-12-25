@@ -13,6 +13,7 @@ import { trackUltFunnel } from './track';
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import { ct } from './career-i18n';
+import { CloudError, pullSave } from './cloudWire';
 import { setPriceCents } from './price';
 
 const TOKEN_KEY = 'rtm-acct-token-v1';
@@ -175,7 +176,8 @@ export async function fetchAdminKey(): Promise<string | null> {
 }
 
 export async function signup(email: string, password: string, nick: string): Promise<Account> {
-  const d = await post({ action: 'signup', email, password, nick, origin: window.location.origin, attr: { ...sessionAttribution(), offerVariant: offerVariant() } });
+  // Refazer o cadastro que ainda não foi pago: o token guardado prova que é a mesma pessoa.
+  const d = await post({ action: 'signup', email, password, nick, token: getToken() ?? undefined, origin: window.location.origin, attr: { ...sessionAttribution(), offerVariant: offerVariant() } });
   setToken(String(d.token));
   const a = toAcct(d); setAccount(a); return a;
 }
@@ -212,7 +214,9 @@ export async function emailSignup(email: string): Promise<Account> {
 export async function setInitialPassword(password: string, nick: string): Promise<void> {
   const token = getToken(); const s = readSetup();
   if (!token || !s) throw new AccountError(ct('Use "Esqueci minha senha" com o seu e-mail.'), 403, { reset: true });
-  await post({ action: 'setPassword', token, setupKey: s.key, password, nick });
+  const d = await post({ action: 'setPassword', token, setupKey: s.key, password, nick });
+  // A sessão antiga morre quando a senha muda: a que vale agora vem na resposta.
+  if (typeof d.token === 'string' && d.token) setToken(d.token);
   try { localStorage.removeItem(SETUP_KEY); } catch { /* sem storage */ }
   await refreshAccount();
 }
@@ -245,7 +249,11 @@ export async function beginCheckout(): Promise<string | null> {
 
 // Gera uma cobrança Pix no Woovi pra esta conta. O webhook libera o acesso
 // automaticamente quando o Pix cair (casado por correlationID/e-mail).
-export interface PixCharge { qrCodeImage: string | null; brCode: string | null; paymentLinkUrl: string | null; expiresIn: number | null }
+export interface PixCharge {
+  qrCodeImage: string | null; brCode: string | null; paymentLinkUrl: string | null; expiresIn: number | null;
+  /** o banco já avisou que recebeu, e falta a confirmação: não é hora de pagar de novo */
+  processing?: boolean;
+}
 export async function beginPix(): Promise<PixCharge | null> {
   const token = getToken(); if (!token) throw new Error(ct('Faça login antes de pagar.'));
   const d = await post({ action: 'pix', token });
@@ -255,6 +263,7 @@ export async function beginPix(): Promise<PixCharge | null> {
     brCode: (d.brCode as string) ?? null,
     paymentLinkUrl: (d.paymentLinkUrl as string) ?? null,
     expiresIn: (d.expiresIn as number) ?? null,
+    ...(d.processing ? { processing: true } : {}),
   };
 }
 
@@ -375,18 +384,63 @@ export async function claimPaidPassOrders(): Promise<PaidPassClaim | null> {
   } catch { return null; }
 }
 
+/** Troca o nick da conta. O servidor aceita até cinco trocas por dia. */
+export async function setNick(nick: string): Promise<void> {
+  const token = getToken();
+  if (!token) throw new AccountError(ct('Entre novamente na conta.'), 401);
+  await post({ action: 'setNick', token, nick });
+  const { account } = useAccountStore.getState();
+  if (account) setAccount({ ...account, nick });
+}
+
+export interface AccountSummary {
+  createdAt: number | null;
+  payments: { reference: string; at: number; item: 'account' | 'coins' | 'pass'; method: 'pix' | 'card' | 'gift'; cents: number | null }[];
+  saves: { slot: string; updatedAt: number }[];
+}
+/** Desde quando, o que pagou e o que está guardado na conta. null: o servidor não respondeu, ou ainda não sabe responder. */
+export async function accountSummary(): Promise<AccountSummary | null> {
+  const token = getToken();
+  if (!token) return null;
+  const when = (v: unknown) => (typeof v === 'number' ? v : typeof v === 'string' ? Date.parse(v) || null : null);
+  const list = (v: unknown) => (Array.isArray(v) ? (v as Record<string, unknown>[]) : []);
+  try {
+    const d = await post({ action: 'summary', token }, ME_TIMEOUT_MS);
+    return {
+      createdAt: when(d.createdAt),
+      payments: list(d.payments).map((p) => ({
+        reference: String(p.reference ?? ''), at: when(p.at) ?? 0,
+        item: p.item === 'coins' || p.item === 'pass' ? p.item : 'account',
+        method: p.method === 'card' || p.method === 'gift' ? p.method : 'pix',
+        cents: typeof p.cents === 'number' ? p.cents : null,
+      })),
+      saves: list(d.saves).map((x) => ({ slot: String(x.slot ?? ''), updatedAt: when(x.updatedAt) ?? 0 })),
+    };
+  } catch { return null; }
+}
+
 // [O0-04] "Recuperar compras" (coinsSummary/coinsRestore) saiu: com o O0-46 a
 // compra já mora no ledger do servidor e os vouchers voltam em todo claim.
 
+/** Tudo que o servidor guarda da pessoa. O texto dos saves vem um por vez: juntos, eles podem passar do teto de uma resposta. */
 export async function exportAccountData(): Promise<Record<string, unknown>> {
   const token = getToken();
-  if (!token) throw new Error(ct('Entre novamente na conta para exportar seus dados.'));
-  return post({ action: 'export', token });
+  if (!token) throw new AccountError(ct('Entre novamente na conta para exportar seus dados.'), 401);
+  const all = await post({ action: 'export', token, light: true });
+  for (const save of Array.isArray(all.cloudSaves) ? (all.cloudSaves as { slot: string; data?: string | null }[]) : []) {
+    if (save.data !== undefined) continue;
+    try {
+      save.data = (await pullSave(token, save.slot, 0)).data;
+    } catch (e) {
+      throw new AccountError(ct('Erro de conexão. Tente de novo.'), e instanceof CloudError ? e.status : 0);
+    }
+  }
+  return all;
 }
 
 export async function deleteAccount(password: string): Promise<void> {
   const token = getToken();
-  if (!token) throw new Error(ct('Entre novamente na conta para excluí-la.'));
+  if (!token) throw new AccountError(ct('Entre novamente na conta para excluí-la.'), 401);
   await post({ action: 'delete', token, password });
   logoutAccount();
 }

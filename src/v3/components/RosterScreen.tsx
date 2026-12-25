@@ -2,9 +2,11 @@ import { useI18n, td, formatNumber } from "../i18n";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { MouseEvent, ReactNode } from "react";
 import * as F from "../engine/career/fmCareer";
+import { ageText } from "../data/realTeams";
 import type { RealPlayer } from "../data/realTeams";
 import { STICKER_SLOTS } from "../engine/immersion/stickers";
 import { RoleBadgeIcon } from "./CsIcons";
+import { ReviewSquad } from "./career/arrival/Remembered";
 import { FormMark } from "./career/FormMark";
 import { fmHref, goTo } from "./career/fmRoutes";
 import { deskLine, monthsText } from "./career/fmText";
@@ -129,7 +131,7 @@ export default function RosterScreen({ s, set }: { s: F.FmCareerState; set: (s: 
           <a className="fm-nick" href={href}>
             {p.nick}
           </a>
-          <small>{t("roster.anos", { nationality: p.nationality, age: p.age, academy: "" })}{group !== "base" && p.academy && <span> {t("roster.base")}</span>}</small>
+          <small>{t("roster.anos", { nationality: p.nationality, age: ageText(p), academy: "" })}{group !== "base" && p.academy && <span> {t("roster.base")}</span>}</small>
         </td>
         <td data-col="role">
           <span className="fm-role" data-role={p.role}>
@@ -247,6 +249,7 @@ export default function RosterScreen({ s, set }: { s: F.FmCareerState; set: (s: 
             {t("roster.vagas", { count: club.players.length, max: F.MAX_ROSTER })}
             {full && (" " + t("roster.libereUmaVaga2"))}
           </span>
+          <ReviewSquad s={s} />
           <span className="fm-sr" role="status">{moved && (moved.down ? t("roster.trocou", { nick: moved.up, nick2: moved.down }) : t("roster.subiu", { nick: moved.up }))}</span>
         </div>
       </div>

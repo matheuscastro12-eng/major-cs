@@ -2,12 +2,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { ArrowDown, ArrowUp, UserPlus } from 'lucide-react';
 import type {
   AccountFilter,
+  AccountIssue,
   AccountSort,
-  AdminAccount,
 } from '../../state/adminAccounts';
 import { loading, useApi, useLoad } from './api';
 import { CrmAccountDrawer } from './CrmAccountDrawer';
 import { Overview } from './CrmRevenue';
+import { count, methodName, num, status } from './labels';
 const filters = {
   todos: 'Todos',
   premium: 'Premium',
@@ -28,15 +29,6 @@ const sorts = {
   status: 'Status',
   founder_no: 'Fundador #',
 };
-export function status(a: AdminAccount) {
-  return a.kind === 'pendente'
-    ? 'Pendente'
-    : a.kind === 'pago_sem_conta'
-      ? 'Pago s/ conta'
-      : a.paid
-        ? 'Premium'
-        : 'Gratuito';
-}
 function relative(s: string | null) {
   if (!s) return 'Sem atividade';
   const m = Math.max(0, Math.floor((Date.now() - Date.parse(s)) / 60000));
@@ -47,6 +39,15 @@ function relative(s: string | null) {
       : m < 1440
         ? 'Há ' + Math.floor(m / 60) + ' h'
         : 'Há ' + Math.floor(m / 1440) + ' d';
+}
+/** Vermelho só para o que o filtro Inconsistentes conta; o resto é aviso. */
+function Integrity({ issues }: { issues: AccountIssue[] }) {
+  const errors = issues.filter((i) => i.severity === 'erro').length;
+  if (errors)
+    return <span className="issue">{count(errors, 'alerta', 'alertas')}</span>;
+  if (issues.length)
+    return <span>{count(issues.length, 'aviso', 'avisos')}</span>;
+  return <span className="good">OK</span>;
 }
 export function CrmAccounts({
   overview,
@@ -160,7 +161,7 @@ export function CrmAccounts({
                   jump(1);
                 }}
               >
-                {filters[f]} <b>{data?.facets[f] ?? '…'}</b>
+                {filters[f]} <b>{data ? num(data.facets[f]) : '…'}</b>
               </button>
             ))}
           </div>
@@ -194,28 +195,17 @@ export function CrmAccounts({
                       {a.isAdmin && <span className="crm-rank">Admin</span>}
                     </small>
                   </span>
-                  <span>
-                    {a.method === 'desconhecido'
-                      ? 'Sem método'
-                      : (a.method ?? '—')}
-                  </span>
+                  <span>{methodName(a.method)}</span>
                   <span>
                     {relative(a.lastActiveAt)}
-                    <small>
-                      {a.savesCount} {a.savesCount === 1 ? 'save' : 'saves'}
-                    </small>
+                    <small>{count(a.savesCount, 'save', 'saves')}</small>
                   </span>
-                  <span className={a.issues.length ? 'issue' : 'good'}>
-                    {a.issues.length
-                      ? a.issues.length +
-                        (a.issues.length === 1 ? ' alerta' : ' alertas')
-                      : 'OK'}
-                  </span>
+                  <Integrity issues={a.issues} />
                 </button>
               ))}
               <div className="crm-row">
-                Mostrando {p.total ? start + 1 : 0}–
-                {start + data.accounts.length} de {p.total}
+                Mostrando {p.total ? num(start + 1) : 0}–
+                {num(start + data.accounts.length)} de {num(p.total)}
                 <div className="crm-tools">
                   <button
                     disabled={p.page <= 1}
@@ -240,6 +230,7 @@ export function CrmAccounts({
       {selected && (
         <CrmAccountDrawer
           email={selected}
+          kpis={data?.kpis}
           close={() => {
             open('');
             close();

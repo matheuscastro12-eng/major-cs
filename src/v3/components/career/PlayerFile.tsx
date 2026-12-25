@@ -2,12 +2,14 @@
 import { useState } from "react";
 import type { CSSProperties } from "react";
 import * as F from "../../engine/career/fmCareer";
+import { ageText } from "../../data/realTeams";
 import type { RealPlayer } from "../../data/realTeams";
 import { formatNumber, td, tk, useI18n } from "../../i18n";
 import type { TranslationKey } from "../../i18n";
 import { Icon, RoleBadgeIcon } from "../CsIcons";
 import NumberShift from "../motion/NumberShift";
 import Portrait from "../PlayerJerseyPortrait";
+import { StayWord } from "./arrival/Remembered";
 import { blockText } from "./deal/dealText";
 import { sit } from "./deal/sit";
 import { LaterButton } from "./Desk";
@@ -54,7 +56,7 @@ export default function PlayerFile({ s, set, id }: Props & { id: string }) {
         <div>
           <h2 tabIndex={-1} data-fm-focus>{p.nick}</h2>
           {p.name && <p>{p.name}</p>}
-          <small>{t("roster.anos2", { nationality: p.nationality, age: p.age, value: mine ? club.tag : t("roster.academia") })}</small>
+          <small>{t("roster.anos2", { nationality: p.nationality, age: ageText(p), value: mine ? club.tag : t("roster.academia") })}</small>
           <span className="fm-role" data-role={p.role}>
             <RoleBadgeIcon role={p.role} /> {td(ROLE[p.role])}
             {p.role === "ANCHOR" && (" " + t("roster.ancoraNaDefesa"))}
@@ -98,8 +100,9 @@ export default function PlayerFile({ s, set, id }: Props & { id: string }) {
               <div data-warn={(!p.loan && p.contractMonths <= 6) || undefined}><dt>{t("roster.prazo")}</dt><dd>{monthsText(p.contractMonths)}</dd></div>
               {p.loan
                 ? <div><dt>{t("hltv.loan")}</dt><dd>{t("roster.nSemanas", { weeks: p.loan.weeksLeft })}</dd></div>
-                : <div><dt>{t("mesa.lever.releaseClauseK")}</dt><dd>{moneyK(p.buyoutK)}</dd></div>}
+                : !F.hasLeft(p) && <div><dt>{t("mesa.lever.releaseClauseK")}</dt><dd>{moneyK(p.buyoutK)}</dd></div>}
             </dl>
+            <StayWord s={s} id={p.id} />
             {!p.loan && <Deal p={p} s={s} set={set} />}
           </section>
         )}
@@ -196,8 +199,8 @@ function Deal({ p, s, set }: Props & { p: RealPlayer }) {
       ) : closed ? (
         <>
           <button disabled>{t("roster.vitrine")}</button>
-          {/* Mercado fechado: o motivo já está logo acima, no contrato. */}
-          {!(closed === "CLOSED" && F.opensLater(blocker)) && (
+          {/* Mercado fechado, ou jogador que já foi embora: o motivo já está logo acima, no contrato. */}
+          {!(F.hasLeft(p) || (closed === "CLOSED" && F.opensLater(blocker))) && (
             <small className="fm-note">{closed === "FROZEN" ? t("fm.reason.frozen") : closed === "CLOSED" ? deskLine(s) : t("roster.vitrineSemValor", { weeks: F.RESALE_LOCK })}</small>
           )}
         </>

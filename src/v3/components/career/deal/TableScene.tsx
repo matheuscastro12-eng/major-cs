@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { td, useI18n } from "../../../i18n";
 import type { TranslationKey } from "../../../i18n";
+import { ageText } from "../../../data/realTeams";
 import * as F from "../../../engine/career/fmCareer";
 import Portrait, { Logo } from "../../PlayerJerseyPortrait";
 import { LaterButton } from "../Desk";
@@ -11,7 +12,7 @@ import { ROLE } from "../roles";
 import { SaleClosing, Signing } from "./Closing";
 import type { Receipt } from "./Closing";
 import {
-  blockText, heatCause, heatText, isClubSide, memoryText, ODDS, offerText, PLAY, problemText, stepOf, TEMPER, temperHint, theirLine, turnText, voiceOf, willText, wishText,
+  blockText, heatCause, heatText, isClubSide, leakText, memoryText, ODDS, offerText, PLAY, problemText, stepOf, TEMPER, temperHint, theirLine, turnText, voiceOf, willText, wishText,
 } from "./dealText";
 import type { Play, Terms, Voice } from "./dealText";
 import Interest from "./Interest";
@@ -136,7 +137,7 @@ function Seats({ s, view, forecast }: { s: F.FmCareerState; view: F.TableView; f
             {agreed ? t("mesa.clubSaidYes", { club: table.clubName, nick: table.playerNick }) : speaker}
           </p>
           <p className="deal-line" key={table.turns.length} tabIndex={-1} data-fm-focus>
-            {theirLine(table, will.score, agreed ? undefined : last)}
+            {theirLine(s, table, will.score, agreed ? undefined : last)}
           </p>
         </div>
         <Interest
@@ -153,7 +154,7 @@ function Seats({ s, view, forecast }: { s: F.FmCareerState; view: F.TableView; f
           {voice !== "jogador" && other && <span className="fm-crest"><Logo id={other.id} clubs={s.clubs} /></span>}
           <b>{speaker}</b>
           <span>
-            {voice === "jogador" ? t("solo.anos", { role: td(ROLE[player.role]), age: player.age }) : other ? `VRS #${other.vrsRank} · ${player.nick}` : player.nick}
+            {voice === "jogador" ? t("solo.anos", { role: td(ROLE[player.role]), age: ageText(player) }) : other ? `VRS #${other.vrsRank} · ${player.nick}` : player.nick}
           </span>
         </div>
       </div>
@@ -298,6 +299,7 @@ function Across({ s, view }: { s: F.FmCareerState; view: F.TableView }) {
     voice = voiceOf(table, table.stage),
     memory = F.dealMemoryOf(s, table.stage === "CLUBE" ? table.clubId : table.playerId),
     buyer = table.kind === "VENDA" ? clubOf(s, table.clubId) : undefined,
+    leak = leakText(s, table),
     weeks = rival ? rival.dueAbsWeek - F.absWeek(s) : 0;
   return (
     <div className="deal-side">
@@ -307,6 +309,13 @@ function Across({ s, view }: { s: F.FmCareerState; view: F.TableView }) {
           <b>{temperKnown ? t(TEMPER[table.temper]) : t("mesa.temper.unknown")}</b>
           <span>{temperKnown ? temperHint(voice, table.temper) : t("mesa.temper.later")}</span>
         </li>
+        {leak && (
+          <li data-tone={table.leak && "down"}>
+            <b>{leak.title}</b>
+            <span>{leak.text}</span>
+            {leak.articleId && <a className="fm-goto" href={fmHref("hltv", "noticia", leak.articleId)}>{t("mesa.leaked.read")}</a>}
+          </li>
+        )}
         {rival && (
           <li data-tone="down">
             <b>{t("mesa.rival", { club: rival.toName, price: moneyK(rival.priceK) })}</b>

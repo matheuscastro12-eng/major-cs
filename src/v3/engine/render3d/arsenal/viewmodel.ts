@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { Side } from '../../../types.ts';
 import { cosmeticsKey } from '../cosmeticSkins.ts';
 import type { ViewmodelCosmetics } from '../cosmeticSkins.ts';
+import { Recoil } from '../recoil.ts';
 import { stickerKey } from '../stickers.ts';
 import type { WeaponSticker } from '../stickers.ts';
 import { createPuffTexture } from '../textures.ts';
@@ -41,7 +42,7 @@ export function cameraPunch(id: WeaponModelId): [number, number] {
   return [0.022 + 0.013 * k, 0.008 + 0.006 * k];
 }
 
-interface Puff { mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>; velocity: THREE.Vector3; life: number; spin: number }
+interface Puff { mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>; velocity: THREE.Vector3; life: number; spin: number; dense: number }
 
 interface Shell {
   mesh: THREE.Mesh;
@@ -70,13 +71,25 @@ const THROW_SECONDS = 0.75;
 export const THROW_LEAD = THROW_SECONDS * 0.46;
 const SLASH_SECONDS = 0.5;
 const PLANT_SECONDS = 3.2;
-const RECOIL_RATE = 26;
+/** Quanto uma bala joga a arma na vista, para coice 1: para trás em metros e cano para cima em radianos. A pistola gira no pulso. */
+const KICKS = { long: [0.05, 0.068], short: [0.026, 0.135] } as const;
+/** Mola da arma: a leve volta antes da bala seguinte, a pesada sobe e demora a descer. */
+const RECOIL_RATES = [31, 14] as const;
 /** Amortecimento abaixo do crítico: a arma passa um fio do repouso e volta, como mola. */
-const RECOIL_DAMPING = 0.72;
+const RECOIL_DAMPING = 0.6;
+/** Velocidade que leva essa mola a 1, para cada unidade da taxa dela. */
+const RECOIL_SNAP = Math.exp((RECOIL_DAMPING / Math.sqrt(1 - RECOIL_DAMPING ** 2)) * Math.acos(RECOIL_DAMPING));
 /** A câmera sobe em 25 ms e assenta em 0,25 s, sem passar do ponto. */
 const PUNCH_RATE = 19;
 const PUFF_SECONDS = 0.55;
+const SHELL_SECONDS = 0.5;
 const RECOIL_STEP = 1 / 240;
+/** Quanto a câmera acompanha o cano numa rajada. O resto aparece na arma: ela sobe na tela, e a bala vai acima da mira. */
+const VIEW_TRACKS = 0.5;
+/** Quem atira solto (correndo) ou firme (agachado) leva mais ou menos coice. */
+const LOOSE = { run: 0.45, low: 0.34 };
+/** Depois de uma rajada o cano fumega por um instante: quantos fiapos por segundo. */
+const FUMES = 9;
 /** A arma pesa: atrasa na virada da mira, passa um pouco do ponto e volta. */
 const SWAY_RATE = 13;
 const SWAY_DAMPING = 0.62;
@@ -188,6 +201,8 @@ export class ViewmodelRig {
   readonly group = new THREE.Group();
   /** Coice da câmera em radianos, já amortecido. */
   readonly punch = { pitch: 0, yaw: 0 };
+  /** Na rajada a engine baixa a mira para segurar o coice; a câmera sobe esta parte de volta, em radianos, e não afunda no chão. */
+  get lift(): number { return this.recoil.lift * VIEW_TRACKS; }
   /** 0 a 1: quanto a luneta cobre a tela. */
   scope = 0;
   weapon: Weapon3D | null = null;
@@ -216,7 +231,16 @@ export class ViewmodelRig {
   private stride = 0;
   private kick = 0;
   private kickVelocity = 0;
-  private climb = 0;
+  /** A rajada: quanto o cano já subiu e para que lado puxa. */
+  private readonly recoil = new Recoil();
+  /** Quanto a arma está solta na mão agora. */
+  private loose = 1;
+  /** Para trás e para cima numa bala desta arma, e a mola que a traz de volta. */
+  private shove: readonly [number, number] = [0, 0];
+  private rate: number = RECOIL_RATES[0];
+  /** Calor do cano: sobe a cada bala, e o que sobra vira fumaça. */
+  private heat = 0;
+  private fume = 0;
   private slideBack = 0;
   private readonly punchSpeed = { pitch: 0, yaw: 0 };
   private lean = 0;
@@ -260,7 +284,7 @@ export class ViewmodelRig {
       mesh.visible = false;
       mesh.renderOrder = 3;
       this.group.add(mesh);
-      return { mesh, velocity: new THREE.Vector3(), life: 0, spin: 0 };
+      return { mesh, velocity: new THREE.Vector3(), life: 0, spin: 0, dense: 0 };
     });
     this.shells = Array.from({ length: 8 }, () => {
       const mesh = new THREE.Mesh(this.casings.long, library.materials.brass);
@@ -286,6 +310,11 @@ export class ViewmodelRig {
     this.weapon.muzzle.add(this.flash);
     this.holder.add(this.weapon.group);
     const spec = SPECS[id];
+    this.recoil.load(id);
+    const { kick } = spec;
+    const [back, up] = KICKS[spec.reload === 'pistol' ? 'short' : 'long'];
+    this.shove = [back * kick ** 0.7, up * kick ** 0.8];
+    this.rate = THREE.MathUtils.lerp(...RECOIL_RATES, THREE.MathUtils.clamp((kick - 1) / 1.6, 0, 1));
     this.base.copy(viewOf(spec));
     this.baseTurn.set(...(spec.turn ?? [0, 0, 0]));
     this.wield(drawingOf(id, cosmetics), this.weapon);
@@ -332,7 +361,9 @@ export class ViewmodelRig {
     this.rest();
     this.planting = planting;
     this.thrown = false;
-    this.kick = this.kickVelocity = this.climb = this.roll = this.slideBack = this.flashLife = this.scope = this.squeeze = 0;
+    this.recoil.reset();
+    this.heat = this.fume = 0;
+    this.kick = this.kickVelocity = this.roll = this.slideBack = this.flashLife = this.scope = this.squeeze = 0;
     this.sway.set(0, 0);
     this.swaySpeed.set(0, 0);
     this.punch.pitch = this.punch.yaw = this.punchSpeed.pitch = this.punchSpeed.yaw = 0;
@@ -359,17 +390,18 @@ export class ViewmodelRig {
       this.drawn = 1;
       return;
     }
-    const side = Math.sin(this.shots * 2.3);
-    this.kickVelocity += 30 * Math.min(1.7, 0.7 + kick * 0.45);
-    // Rajada empilha: cada bala levanta o cano um pouco mais, até o teto.
-    this.climb = Math.min(1.6, this.climb + (kick > 0 ? 0.34 + kick * 0.16 : 0));
+    // A primeira bala da rajada bate mais, e nenhuma bate igual à anterior.
+    const force = this.recoil.fire() * this.loose;
+    const side = this.recoil.jab;
+    if (kick > 0) this.kickVelocity += force * this.rate * RECOIL_SNAP;
     this.slideBack = kick > 0 ? 1 : 0;
     this.squeeze = 1;
-    this.roll += side * 0.034 * Math.min(1.6, kick);
+    this.roll -= side * 0.05 * Math.min(1.6, kick) * force;
+    this.heat = Math.min(1, this.heat + (kick > 0 && !bolt ? 0.16 : 0));
     const [pitch, yaw] = cameraPunch(this.weapon.id);
     // Impulso que leva a mola criticamente amortecida até `pitch` no pico: v = pico · ω · e.
-    this.punchSpeed.pitch += pitch * PUNCH_RATE * Math.E;
-    this.punchSpeed.yaw += Math.sign(side) * (0.6 + 0.4 * Math.abs(side)) * yaw * PUNCH_RATE * Math.E;
+    this.punchSpeed.pitch += pitch * force * PUNCH_RATE * Math.E;
+    this.punchSpeed.yaw += side * yaw * force * PUNCH_RATE * Math.E;
     // O tiro corta recarga, inspeção e saque: a arma já está apontada.
     if (this.reloading > 0 || this.inspecting > 0 || this.drawn < 1) this.interrupt();
     this.reloading = this.inspecting = 0;
@@ -378,20 +410,22 @@ export class ViewmodelRig {
     this.flash.rotation.z = this.shots * 1.9;
     this.flashUniforms.seed.value = (this.shots * 0.618) % 1;
     this.flash.scale.setScalar((0.16 + flash * 0.18) / LENS);
-    if (flash > 0) this.smoke(flash);
+    if (flash > 0) this.smoke(0.035 + 0.03 * flash, 0.35, 0.3);
     if (bolt) this.bolt = 1;
     else if (kick > 0) this.ejectShell();
   }
 
-  /** Fiapo de fumaça na boca do cano. */
-  private smoke(flash: number): void {
-    const puff = this.puffs[this.nextPuff++ % this.puffs.length];
+  /** Fiapo de fumaça na boca do cano, soprado para a frente a `speed` metros por segundo. */
+  private smoke(size: number, speed: number, dense: number): void {
+    const n = this.nextPuff++;
+    const puff = this.puffs[n % this.puffs.length];
     this.group.updateWorldMatrix(true, true);
     this.group.worldToLocal(this.weapon!.muzzle.getWorldPosition(puff.mesh.position));
     puff.life = 1;
-    puff.spin = this.shots * 1.3;
-    puff.velocity.set(0.05 + (this.shots % 3) * 0.03, 0.12 + (this.shots % 4) * 0.02, -0.35);
-    puff.mesh.scale.setScalar(0.035 + 0.03 * flash);
+    puff.dense = dense;
+    puff.spin = n * 1.3;
+    puff.velocity.set((speed > 0 ? 0.05 : -0.03) + (n % 3) * 0.03, 0.12 + (n % 4) * 0.02, -speed);
+    puff.mesh.scale.setScalar(size);
     puff.mesh.visible = true;
   }
 
@@ -401,10 +435,10 @@ export class ViewmodelRig {
     this.group.worldToLocal(this.weapon!.eject.getWorldPosition(shell.mesh.position));
     shell.mesh.geometry = SPECS[this.weapon!.id].hands.stock ? this.casings.long : this.casings.short;
     shell.mesh.visible = true;
-    shell.life = 0.8;
-    // Para a direita e para cima, cruzando o quadro antes de cair.
-    shell.velocity.set(0.62 + (this.shots % 3) * 0.16, 1.35 + (this.shots % 4) * 0.14, -0.22 - (this.shots % 2) * 0.12);
-    shell.spin.set(19, 9 + (this.shots % 5), 26);
+    shell.life = SHELL_SECONDS;
+    // Sai chispando para a direita e para cima: cruza o canto da tela em poucos quadros.
+    shell.velocity.set(1.75 + (this.shots % 3) * 0.32, 1.5 + (this.shots % 4) * 0.2, -0.5 - (this.shots % 2) * 0.35);
+    shell.spin.set(31, 9 + (this.shots % 5), 44);
   }
 
   /** Recarga no tempo real da arma, ou no pedido. */
@@ -456,7 +490,7 @@ export class ViewmodelRig {
 
   /** Tranco quando o tempo passa por uma batida do gesto. */
   private jolt(clip: Clip, before: number, now: number): void {
-    for (const [at, power] of clip.jolts ?? []) if (before < at && now >= at) this.kickVelocity += power * 5;
+    for (const [at, power] of clip.jolts ?? []) if (before < at && now >= at) this.kickVelocity += power * 7;
   }
 
   private track(keys: Keys | undefined, t: number): number {
@@ -488,7 +522,7 @@ export class ViewmodelRig {
     const aim = [THREE.MathUtils.clamp(input.yawRate * 0.034, -0.085, 0.085), THREE.MathUtils.clamp(input.pitchRate * 0.03, -0.05, 0.05)];
     for (let left = Math.min(dt, 0.25); left > 0; left -= RECOIL_STEP) {
       const step = Math.min(left, RECOIL_STEP);
-      this.kickVelocity += (-this.kick * RECOIL_RATE ** 2 - this.kickVelocity * 2 * RECOIL_DAMPING * RECOIL_RATE) * step;
+      this.kickVelocity += (-this.kick * this.rate ** 2 - this.kickVelocity * 2 * RECOIL_DAMPING * this.rate) * step;
       this.kick += this.kickVelocity * step;
       for (const axis of ['pitch', 'yaw'] as const) {
         this.punchSpeed[axis] += (-this.punch[axis] * PUNCH_RATE ** 2 - this.punchSpeed[axis] * 2 * PUNCH_RATE) * step;
@@ -498,7 +532,8 @@ export class ViewmodelRig {
       this.swaySpeed.y += ((aim[1] - this.sway.y) * SWAY_RATE ** 2 - this.swaySpeed.y * 2 * SWAY_DAMPING * SWAY_RATE) * step;
       this.sway.addScaledVector(this.swaySpeed, step);
     }
-    this.climb = damp(this.climb, 0, 6.5, dt);
+    this.recoil.step(dt);
+    this.loose = (1 + LOOSE.run * this.pace) * (1 - LOOSE.low * this.hunch);
     this.slideBack = Math.max(0, this.slideBack - dt / 0.075);
     this.squeeze = Math.max(0, this.squeeze - dt / 0.11);
     this.roll = damp(this.roll, 0, 11, dt);
@@ -532,16 +567,16 @@ export class ViewmodelRig {
     const breath = Math.sin(this.time * 1.7);
     const drift = Math.sin(this.time * 0.83 + 1.1);
     const bob = 0.16 * input.speed + 0.84 * this.pace;
-    const heavy = Math.max(0.7, Math.min(1.7, spec.kick * 0.7));
-    const { base, baseTurn } = this;
+    const { base, baseTurn, recoil } = this;
+    const [back, up] = this.shove;
     this.holder.position.set(
       base.x + ox * CM + Math.sin(this.stride) * 0.009 * bob + drift * 0.0009 - this.sway.x * 0.34 - this.scope * base.x + this.lean * 0.008,
-      base.y + oy * CM + breath * 0.0016 - Math.abs(Math.cos(this.stride)) * 0.0105 * bob + this.sway.y * 0.28 + this.scope * 0.045 + this.climb * 0.004 + this.hunch * 0.006,
-      base.z + oz * CM + this.kick * 0.07 * heavy + Math.cos(this.stride * 2) * 0.0035 * bob + this.hunch * 0.012,
+      base.y + oy * CM + breath * 0.0016 - Math.abs(Math.cos(this.stride)) * 0.0105 * bob + this.sway.y * 0.28 + this.scope * 0.045 + recoil.rise * 0.05 + this.hunch * 0.006,
+      base.z + oz * CM + this.kick * back + recoil.brace * 0.014 + Math.cos(this.stride * 2) * 0.0035 * bob + this.hunch * 0.012,
     );
     this.holder.rotation.set(
-      baseTurn.x + rx * DEG + this.kick * 0.075 * heavy + this.climb * 0.036 + breath * 0.0036 + this.sway.y * 0.75,
-      baseTurn.y + ry * DEG + this.sway.x * 1.05 + Math.sin(this.stride) * 0.013 * bob + drift * 0.0022,
+      baseTurn.x + rx * DEG + this.kick * up + recoil.rise * 0.8 + recoil.lift * (1 - VIEW_TRACKS) * 0.7 + breath * 0.0036 + this.sway.y * 0.75,
+      baseTurn.y + ry * DEG + recoil.drift * 0.8 + this.sway.x * 1.05 + Math.sin(this.stride) * 0.013 * bob + drift * 0.0022,
       baseTurn.z + rz * DEG + this.roll + Math.sin(this.stride + 0.6) * 0.016 * bob - this.sway.x * 0.8 - this.lean * 0.05,
     );
 
@@ -657,6 +692,12 @@ export class ViewmodelRig {
       this.lens.worldToLocal((fire ?? weapon.muzzle).getWorldPosition(this.flashLight.position));
       if (fire) this.flashLight.position.y += 0.045;
     }
+    // Rajada comprida deixa o cano fumegando; tiro solto, não.
+    this.heat = Math.max(0, this.heat - dt * 0.75);
+    if (this.heat > 0.3 && !this.recoil.firing && (this.fume += dt * FUMES) >= 1) {
+      this.fume = 0;
+      this.smoke(0.014, 0, 0.34 * this.heat);
+    }
     for (const puff of this.puffs) {
       if (puff.life <= 0) continue;
       puff.life -= dt / PUFF_SECONDS;
@@ -664,13 +705,13 @@ export class ViewmodelRig {
       puff.velocity.multiplyScalar(Math.exp(-3 * dt));
       puff.mesh.scale.addScalar(dt * 0.24);
       puff.mesh.rotation.z = puff.spin + (1 - puff.life) * 0.9;
-      puff.mesh.material.opacity = Math.max(0, puff.life) ** 1.5 * 0.3;
+      puff.mesh.material.opacity = Math.max(0, puff.life) ** 1.5 * puff.dense;
       puff.mesh.visible = puff.life > 0 && this.scope < 0.5;
     }
     for (const shell of this.shells) {
       if (shell.life <= 0) continue;
       shell.life -= dt;
-      shell.velocity.y -= 6.4 * dt;
+      shell.velocity.y -= 9.8 * dt;
       shell.mesh.position.addScaledVector(shell.velocity, dt);
       shell.mesh.rotation.x += shell.spin.x * dt;
       shell.mesh.rotation.z += shell.spin.z * dt;

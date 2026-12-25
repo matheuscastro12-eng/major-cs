@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 import { td, useI18n } from "../../../i18n";
 import * as F from "../../../engine/career/fmCareer";
+import { ageText } from "../../../data/realTeams";
 import type { RealClub, RealPlayer } from "../../../data/realTeams";
 import Portrait, { Logo } from "../../PlayerJerseyPortrait";
-import { Effect } from "../deal/Effect";
+import { Effect, WordEffects } from "../deal/Effect";
 import { blockText, ppText, willText } from "../deal/dealText";
 import { sit } from "../deal/sit";
 import { LaterButton } from "../Desk";
@@ -37,7 +38,7 @@ export default function Dossier({ s, set, player: p, club }: Props & { player: R
     rows: [string, ReactNode, ReactNode][] = [
       [t("mkt.col.level"), F.formatScoutedRange(view.overall), slot?.overall],
       ["Rating", decimal(p.stats.rating, 2), slot && decimal(slot.stats.rating, 2)],
-      [t("mkt.age"), p.age, slot?.age],
+      [t("mkt.age"), ageText(p), slot && ageText(slot)],
       [t("mkt.col.salary"), moneyRange(salaryK), slot && moneyK(slot.salaryK)],
       [t("roster.contrato"), p.contractMonths > 0 ? monthsText(p.contractMonths) : "—", slot && monthsText(slot.contractMonths)],
     ];
@@ -49,7 +50,7 @@ export default function Dossier({ s, set, player: p, club }: Props & { player: R
         <div>
           <p>{club && <span className="fm-crest"><Logo id={club.id} clubs={s.clubs} /></span>} {club ? `${club.name} · VRS #${club.vrsRank}` : t("market.agenteLivre")}</p>
           <h1 tabIndex={-1} data-fm-focus>{p.nick}</h1>
-          <p>{t("solo.anos", { role: td(ROLE[p.role]), age: p.age })}</p>
+          <p>{t("solo.anos", { role: td(ROLE[p.role]), age: ageText(p) })}</p>
           {target && target.interests.length > 0 && <ul>{target.interests.slice(0, 3).map((x) => <li key={x.code}>{whyText(x)}</li>)}</ul>}
         </div>
         <div className="mkt-act">
@@ -77,6 +78,7 @@ export default function Dossier({ s, set, player: p, club }: Props & { player: R
               tone={low > 0 ? "up" : high < 0 ? "down" : undefined}
               note={t("mesa.close.fieldNote")}
             />
+            <WordEffects words={impact.words} />
             <Effect
               label={t("career.quimica")}
               value={signed(impact.chemistry)}
