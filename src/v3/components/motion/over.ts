@@ -20,14 +20,19 @@ export interface Spot {
   from: string;
   /** Passos do histórico entre a página e o que está por cima. */
   depth: number;
+  /** De onde se entrou nesta página por um link do miolo, e quantos passos do histórico até lá. Vindo do menu, nada. */
+  up: { to: string; steps: number } | null;
 }
 /** Cada passo do histórico guarda como foi aberto. Sem isso, voltar a uma página cheia abriria uma gaveta. */
-type Mark = Omit<Spot, "over">;
+type Mark = Omit<Spot, "over"> & { n: number };
 
 /** Uma página, sem nada por cima. */
-export const flat = (page: string): Spot => ({ page, over: "", from: "", depth: 0 });
+export const flat = (page: string, up: Spot["up"] = null): Spot => ({ page, over: "", from: "", depth: 0, up });
 const pathOf = (hash: string) => hash.replace(/^#/, "");
 const modeOf = (hash: string) => pathOf(hash).split("/")[0];
+const pageOf = (hash: string) => pathOf(hash).split("/")[1] || "hub";
+/** Por onde só se passa: a partida e a escolha de clube não são lugar para onde voltar. */
+const PASSING = new Set(["partida", "novo", "brasil"]);
 
 /** A lista a que o endereço pertence e onde o item dela abre. A mais comprida vence. */
 function listOf(rules: Over, hash: string): { list: string; reach: Reach } | null {
@@ -44,23 +49,33 @@ function listOf(rules: Over, hash: string): { list: string; reach: Reach } | nul
 /** O que só existe por cima não tem página para abrir inteira. */
 export const paged = (rules: Over, hash: string) => listOf(rules, hash)?.reach !== "only";
 
-/** Aonde leva um pedido novo, feito de onde a pessoa está. */
-export function ask(rules: Over, now: Spot, to: string): Spot {
+/** O caminho de volta de uma página nova. Trocar de mapa ou de aba dentro dela não muda de onde se veio. */
+function upFrom(now: Spot, to: string): Spot["up"] {
+  if (pageOf(to) === "hub" || PASSING.has(pageOf(to)) || PASSING.has(pageOf(now.page))) return null;
+  if (!now.over && pageOf(now.page) === pageOf(to)) return now.up && { ...now.up, steps: now.up.steps + 1 };
+  return { to: now.over || now.page, steps: 1 };
+}
+
+/** Aonde leva um pedido novo, feito de onde a pessoa está. `menu`: veio do menu, que troca de página sem deixar volta. */
+export function ask(rules: Over, now: Spot, to: string, menu = false): Spot {
   const found = listOf(rules, to),
     near = !!now.page && modeOf(now.page) === modeOf(to),
     // A própria lista está na página: o item se mostra nela.
     home = !!found && `${pathOf(now.page)}/`.startsWith(`${found.list}/`);
-  if (found?.reach && near && (found.reach !== "away" || !home)) return { page: now.page, over: to, from: now.over, depth: now.depth + 1 };
-  return found?.reach === "only" ? { page: `#${found.list}`, over: to, from: "", depth: 1 } : flat(to);
+  if (found?.reach && near && (found.reach !== "away" || !home)) return { page: now.page, over: to, from: now.over, depth: now.depth + 1, up: now.up };
+  return found?.reach === "only" ? { page: `#${found.list}`, over: to, from: "", depth: 1, up: null } : flat(to, menu || !near ? null : upFrom(now, to));
 }
 
-const markOf = ({ page, from, depth }: Spot): { rtm: Mark } => ({ rtm: { page, from, depth } });
+/** Número de cada passo do histórico, para saber se ainda se está nele. Recarregar não repete número. */
+let steps = Date.now();
+const markOf = ({ page, from, depth, up }: Spot): { rtm: Mark } => ({ rtm: { page, from, depth, up, n: ++steps } });
 const markIn = (state: unknown) => (state as { rtm?: Mark } | null)?.rtm;
 /** O passo do histórico em que a pessoa está. Sem marca, é um pedido novo. */
 export function read(rules: Over, now: Spot, hash: string, state: unknown): Spot {
   const mark = markIn(state);
   if (!mark) return ask(rules, now, hash);
-  return mark.depth > 0 ? { ...mark, over: hash } : flat(hash);
+  const { page, from, depth, up } = mark;
+  return depth > 0 ? { page, over: hash, from, depth, up } : flat(hash, up);
 }
 
 let now = flat("");
@@ -78,6 +93,8 @@ export const spot = () => now;
 export const useSpot = () => useSyncExternalStore(watchSpot, spot, spot);
 /** Só o endereço aberto por cima da página, ou vazio. */
 export const useOver = () => useSyncExternalStore(watchSpot, () => now.over, () => "");
+/** O caminho de volta da página, ou nada. */
+export const useUp = () => useSyncExternalStore(watchSpot, () => now.up?.to ?? "", () => "");
 export const openedBy = () => ({ opener, hand });
 /** Onde a pessoa está olhando: o que está aberto por cima ou, sem nada, a página. */
 export const front = (): ParentNode => document.querySelector("dialog.peek[open]") ?? document;
@@ -97,9 +114,9 @@ let leaving = 0;
  */
 export function record(next: Spot, fresh: boolean): Spot {
   const put = (s: Spot, push: boolean) => history[push ? "pushState" : "replaceState"](markOf(s), "", s.over || s.page);
-  // Fechou e já foi a outro lugar no mesmo gesto: o passo da gaveta que saiu fica para ele.
-  const to = leaving && next.over && next.page === now.page ? { ...next, depth: leaving } : next,
-    push = fresh && !leaving;
+  const push = fresh && !leaving,
+    // Fechou e já foi a outro lugar no mesmo gesto: o passo da gaveta que saiu fica para ele.
+    to = !leaving ? next : next.over && next.page === now.page ? { ...next, depth: leaving } : { ...next, up: next.up && { ...next.up, steps: next.up.steps - 1 + leaving } };
   leaving = 0;
   if (to.over && to.depth === 1 && to.page !== now.page) {
     // A gaveta chegou antes da página dela: a página entra primeiro, para o Voltar fechar em vez de sair.
@@ -110,10 +127,11 @@ export function record(next: Spot, fresh: boolean): Spot {
 }
 /** Volta no histórico ao passo da página. Espera o gesto terminar: até lá, `record` pode aproveitar o passo. */
 export function leave(depth: number) {
+  const at = markIn(history.state)?.n;
   leaving = depth;
   setTimeout(() => {
     // Outro endereço já entrou por fora: o passo da gaveta ficou para trás e não há o que desfazer.
-    if (leaving && markIn(history.state)?.depth === leaving) history.go(-leaving);
+    if (leaving && markIn(history.state)?.n === at) history.go(-leaving);
     leaving = 0;
   });
 }

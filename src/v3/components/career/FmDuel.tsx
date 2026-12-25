@@ -33,13 +33,13 @@ export default function FmDuel({
       <span className="fm-duel-side">
         <b title={me.name}>{me.tag}</b>
         {ranks && <small>VRS #{me.vrsRank}</small>}
-        <span className="fm-crest">
+        <span className="fm-crest" data-travel={`escudo-${me.id}`}>
           <Logo id={me.id} clubs={s.clubs} />
         </span>
       </span>
       <span className="fm-duel-mid">{children ?? <span className="fm-cross" aria-hidden="true">×</span>}</span>
       <span className="fm-duel-side">
-        <span className="fm-crest">
+        <span className="fm-crest" data-travel={`escudo-${opponentId}`}>
           {rival ? <Logo id={rival.id} clubs={s.clubs} /> : <b>{(opponentName ?? "—").slice(0, 3)}</b>}
         </span>
         <b title={rival?.name ?? opponentName}>{rival?.tag ?? opponentName}</b>

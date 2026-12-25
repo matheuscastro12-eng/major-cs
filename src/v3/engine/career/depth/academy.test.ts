@@ -6,7 +6,7 @@ import { advance, career, expectHealthy, quiet } from './testKit';
 const cashOf = (s: FmCareerState) => F.getUserClub(s).balanceK;
 const letter = (s: FmCareerState) => s.inbox.find((m) => m.from === 'OLHEIRO' && !m.answered && m.choices.length)!;
 /** Manda os olheiros e anda até a carta chegar. */
-const withReport = (id = 'fluxo', region: 'BR/SA' | 'NA' = 'BR/SA') => {
+const withReport = (id = 'galorys', region: 'BR/SA' | 'NA' = 'BR/SA') => {
   let s = F.launchScoutingMission(quiet(career(id)), region);
   for (let i = 0; i < 4 && !letter(s); i++) s = quiet(advance(s));
   return s;

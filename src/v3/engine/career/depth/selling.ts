@@ -3,7 +3,7 @@ import type { RealClub, RealPlayer } from '../../../data/realTeams.ts';
 import { clamp } from '../../career.ts';
 import { shiftFans } from '../../hltv/hltvEngine.ts';
 import { absDay, findDecision, getDiary, isPending, updateDecision } from '../diary.ts';
-import { absWeek, ensureFiveStarters, getUserClub, pushNews, rngFor, shiftChemistry, syncFinances, updateUserPlayers } from '../shared.ts';
+import { absWeek, ensureFiveStarters, getUserClub, pushNews, rngFor, rungOf, shiftChemistry, syncFinances, updateUserPlayers } from '../shared.ts';
 import type { FmCareerState, FmDecision } from '../types.ts';
 import { dropGoneStories } from '../story/story.ts';
 import { acceptSaleOffer, closeSaleOffer, interestedClubs, openSaleOffer, saleBlocker } from './deals.ts';
@@ -101,7 +101,7 @@ const REFUSED: Record<SaleWish, number> = { QUER_IR: -9, TANTO_FAZ: 0, QUER_FICA
 /** Ele quer ir? Recusar a chance de quem quer sair pesa; segurar quem quer ficar anima. */
 export function saleMood(state: FmCareerState, player: RealPlayer, buyer: RealClub): SaleMood {
   const parts: [SaleMood['reason'], number][] = [
-    ['RANKING', (getUserClub(state).vrsRank - buyer.vrsRank) * 1.2], ['BANCO', player.isStarter ? -6 : 10], ['MORAL', (66 - player.morale) * 0.7],
+    ['RANKING', (rungOf(getUserClub(state).vrsRank) - rungOf(buyer.vrsRank)) * 1.2], ['BANCO', player.isStarter ? -6 : 10], ['MORAL', (66 - player.morale) * 0.7],
     ['CASA', tenureWeeks(state, player.id) >= 52 ? -8 : 0], ['VITRINE', getDepth(state).listed[player.id] ? 14 : 0],
   ];
   const pull = parts.reduce((s, [, v]) => s + v, 0);

@@ -2,6 +2,8 @@ import photos from "../../data/bo3-photos.json" with { type: "json" };
 import csmLocal from "./csmLocal.ts";
 import liquipediaLocal from "./liquipediaLocal.ts";
 
+/** Recortes do bo3.gg que já estavam no jogo sem endereço em bo3-photos.json. */
+const bo3Local: Record<string, string> = { freq: "/players/bo3-freq.webp", lash: "/players/bo3-lash.webp", xureba: "/players/bo3-xureba.webp" };
 const cached = new Set(
   Object.keys(import.meta.glob("/public/players/*.webp")).map((path) =>
     path.slice("/public".length),
@@ -18,7 +20,7 @@ const bo3Photos = new Map(
 export function playerPhoto(nick: string, ut: boolean, failed: string[] = []) {
   const key = nick.trim().toLowerCase();
   const url = bo3Photos.get(key);
-  const packed = [url && "/players/" + url.split("/").pop(), csmLocal[key], liquipediaLocal[key]];
+  const packed = [url ? "/players/" + url.split("/").pop() : bo3Local[key], csmLocal[key], liquipediaLocal[key]];
   const local = packed.find((p) => p && cached.has(p) && !failed.includes(p));
   if (local) return local;
   return !ut && url && !failed.includes(url) ? url : undefined;

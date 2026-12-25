@@ -14,7 +14,7 @@ import type { PlayerPromise } from '../depth/types.ts';
 import { deskLock } from '../depth/window.ts';
 import { absDay, CLOSING_DAY, firstDayOf, freeDays, getDiary, onCooldown, openDecision, setCooldown, trainedDays, wasShown, withDiary } from '../diary.ts';
 import { negotiateContractRenewal } from '../market.ts';
-import { absWeek, benchOf, book, getUserClub, pushInbox, pushNews, rngFor, shiftBoard, startersOf, updateUserPlayers } from '../shared.ts';
+import { absWeek, benchOf, book, getUserClub, pushInbox, pushNews, rngFor, rungOf, shiftBoard, startersOf, updateUserPlayers } from '../shared.ts';
 import { MAP_IDS } from '../../../data/maps.ts';
 import type { FmCareerState, InboxMessage, SponsorGoal } from '../types.ts';
 import { addEffect, pruneEffects, ratingOf } from './effects.ts';
@@ -476,7 +476,7 @@ function unrest(state: FmCareerState, starters: RealPlayer[]): Lead[] {
   for (const p of [...starters].sort((a, b) => b.overall - a.overall).slice(0, 2)) {
     if (p.loan || now < 5) continue;
     const dry = !state.matchHistory.some((m) => m.place?.[1] === 1 && now - absWeek(m) < TROPHY_PATIENCE);
-    const v = bondOf(state, p.id) <= 36 ? 'RELACAO' : getUserClub(state).vrsRank - expectedRankNow(state) >= 5 || lossesIn(state, 6) >= 5 ? 'FASE'
+    const v = bondOf(state, p.id) <= 36 ? 'RELACAO' : rungOf(getUserClub(state).vrsRank) - rungOf(expectedRankNow(state)) >= 5 || lossesIn(state, 6) >= 5 ? 'FASE'
       : personOf(p).ambition === 'TITULO' && dry && now > TROPHY_PATIENCE ? 'TITULO' : null;
     if (v) list.push({ kind: 'SAIDA', playerId: p.id, weight: v === 'RELACAO' ? 5 : 3, facts: { v } });
   }

@@ -1,11 +1,12 @@
 // O que o servidor deixa cada jogador ler. Um valor marcado em cada campo da partida, e a lista de quem pode vê-lo escrita aqui.
 import { describe, expect, it } from 'vitest';
+import { FORMER_PLAYERS } from '../../data/realTeams.ts';
 import type { CallRecord, LiveMatchState, LiveUnit, PlayerRole, Side } from '../../types.ts';
 import { callLines } from '../callStory.ts';
 import { createLiveMatchFromLineups } from '../liveMatch.ts';
 import { prepViews } from '../prep.ts';
 import { addPairGames } from './chemistry.ts';
-import { chemistryCard, chemistryPp, mirrorMatch, redactMatch, utClubInfo } from './pvp.ts';
+import { chemistryCard, chemistryPp, mirrorMatch, redactMatch, utClubInfo, verifyOnlineClub } from './pvp.ts';
 import { createUtState, getActiveSquad } from './utEngine.ts';
 
 const ROLES: PlayerRole[] = ['IGL', 'AWP', 'ENTRY', 'LURKER', 'ANCHOR'];
@@ -122,6 +123,13 @@ describe('o que cada jogador pode ler da partida', () => {
     expect(told('execute', { baitAt: 30 })).toEqual(['live.callBaiting', 'live.callGoing']);
     expect(told('execute', { arrivedAt: 19 })).toEqual(['live.callArrived']);
     expect(told('ended', { arrivedAt: 19, won: true })).toEqual(['live.callBit', 'live.callNoticed', 'live.callMet', 'live.callWon']);
+  });
+});
+
+describe('o elenco que entra no online', () => {
+  it('carta de clube que saiu do circuito não vem mais em pacote, e continua jogando', () => {
+    const old = FORMER_PLAYERS.slice(0, 5).map((p) => p.id);
+    expect(verifyOnlineClub({ clubName: 'Antigos', squad: old.map((id) => `base-${id}~1`) })?.squad.map((c) => c.playerId)).toEqual(old);
   });
 });
 

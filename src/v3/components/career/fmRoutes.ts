@@ -61,7 +61,7 @@ export function parseFmHash(hash: string): FmRoute {
 /** Estudo do próximo adversário: a sala de demo só com ele. */
 export const RIVAL = "rival";
 /** A agenda, no dia em que a folga prometida ainda não coube. */
-const REST = "folga";
+export const REST = "folga";
 /** O celular de bastidor abre por cima de qualquer página. */
 export const PHONE = "#carreira/hltv/celular";
 export const goTo = (href: string) => go(href);
@@ -159,7 +159,8 @@ export function itemMissing(s: F.FmCareerState, r: FmRoute): boolean {
         ? !has(s.hltv.interviews, item)
         : sub === "celular"
           ? !has(s.immersion.phone.messages, item)
-          : true;
+          // Estas têm o próprio aviso: o portal só guarda as últimas semanas.
+          : !["noticia", "partida", "time", "jogador", "arquivo", "partidas"].includes(sub);
     // O elenco já tem o próprio aviso de jogador ausente.
     default:
       return false;

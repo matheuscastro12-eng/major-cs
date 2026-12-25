@@ -6,6 +6,7 @@ import type { FmStop } from "../../engine/career/fmCareer";
 import type { InboxLink, InboxMessage } from "../../engine/career/types";
 import { weekArticles } from "../../engine/hltv/hltvEngine";
 import { Icon } from "../CsIcons";
+import { useArrivals } from "../motion/useArrivals";
 import Portrait, { Logo } from "../PlayerJerseyPortrait";
 import type { PortalWorld } from "../portal/worlds";
 import { Effects } from "./Effects";
@@ -90,8 +91,10 @@ export default function FmInboxScreen({
     [sticky, keep] = useState<string | null>(focusId || null),
     [opened, follow] = useState(focusId),
     list = useRef<HTMLDivElement>(null),
+    rows = useRef<HTMLUListElement>(null),
     pending = (m: InboxMessage) => mailPending(s, m),
     subjectOf = (m: InboxMessage) => mailSubject(s, m);
+  useArrivals(rows);
   // Outra carta pedida pelo endereço: abre sem perder o filtro nem a rolagem da lista.
   if (focusId !== opened) {
     follow(focusId);
@@ -216,9 +219,9 @@ export default function FmInboxScreen({
               <p className="fm-empty">{t("inbox.nadaNesteFiltro")}{" "}<button onClick={() => (setFilter("ALL"), setCategory(""))}>{t("inbox.verTodas")}</button>
               </p>
             ) : (
-              <ul aria-label={t("backstage.mensagens")}>
+              <ul aria-label={t("backstage.mensagens")} ref={rows}>
                 {visible.map((m) => (
-                  <li key={m.id}>
+                  <li key={m.id} data-row={m.id}>
                     <button
                       className="fm-mail-row"
                       data-category={m.from}
@@ -486,7 +489,7 @@ function Wire({ s, world }: { s: F.FmCareerState; world: PortalWorld }) {
           {weekArticles(world.hltv.articles, world.absWeek).slice(0, 4).map((a) => (
             <article key={a.id}>
               <small>{t("inbox.hltvSemana", { week: a.week })}</small>
-              <b>{td(a.headline)}</b>
+              <b><a href={fmHref("hltv", "noticia", a.id)}>{td(a.headline)}</a></b>
             </article>
           ))}
         </div>

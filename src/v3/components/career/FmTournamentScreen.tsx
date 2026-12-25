@@ -55,7 +55,6 @@ export default function FmTournamentScreen({ s, id }: { s: F.FmCareerState; id: 
             {v.place && v.place[1] > 2 && ` · ${placeText(v.place)}`}
           </b>
         )}
-        <a href={fmHref("calendario", ...(v.season === s.season && week ? [String(week)] : []))}>{t("fm.record.calendar")}</a>
       </div>
       <p className="fm-rule">{t(`cup.format.${v.formatId}`)}</p>
       {ahead && entryLines(s, e, week!).map((x) => <p key={x} className="fm-spot">{x}</p>)}

@@ -1,9 +1,9 @@
 // O que cada lado da mesa quer e o que o clube consegue saber: limite em faixa, vontade do jogador, jeito de negociar e memória.
-import { marketSalaryK } from '../../../data/realTeams.ts';
+import { marketSalaryK, REAL_CLUBS } from '../../../data/realTeams.ts';
 import type { RealClub, RealPlayer } from '../../../data/realTeams.ts';
 import { clamp } from '../../career.ts';
 import { loanFeeK, renewalAskK, transferAskK } from '../market.ts';
-import { absWeek, benchOf, brokenPromises, computeFmTeamRating, getUserClub, mean, startersOf } from '../shared.ts';
+import { absWeek, benchOf, brokenPromises, computeFmTeamRating, getUserClub, mean, rungOf, startersOf } from '../shared.ts';
 import type { FmCareerState } from '../types.ts';
 import { duoAverage, PP_STRENGTH } from '../prepCards.ts';
 import { askShift } from '../story/effects.ts';
@@ -81,8 +81,9 @@ export const WILL_REFUSES = 18;
 /** Vontade que cada promessa quebrada no último ano tira de quem é de fora. */
 export const BROKEN_WILL = -9;
 
-/** Onde o nível dele costuma jogar, para quem está sem clube. */
-const rankFor = (overall: number) => clamp(Math.round((90 - overall) * 2.5), 1, 51);
+/** A altura da tabela em que jogam times deste nível, para quem está sem clube. */
+const LEVELS = REAL_CLUBS.map((c) => mean(startersOf(c).map((p) => p.overall)));
+const rankFor = (overall: number) => LEVELS.filter((level) => level > overall).length + 1;
 /** Palavra do clube na praça: promessas quebradas no último ano, com qualquer jogador. */
 export const brokenLastYear = (state: FmCareerState) =>
   getDepth(state).promises.filter((p) => p.status === 'QUEBRADA' && (p.closedAbsWeek ?? 0) > absWeek(state) - 52).length;
@@ -108,8 +109,8 @@ export function getPlayerWill(state: FmCareerState, player: RealPlayer): PlayerW
     add('PALAVRA', -12 * Math.min(3, brokenPromises(state, player.id)), { count: brokenPromises(state, player.id) });
   } else {
     const rank = club?.vrsRank ?? rankFor(player.overall);
-    const gap = rank - user.vrsRank;
-    add(gap > 0 ? 'RANKING_ACIMA' : 'RANKING_ABAIXO', gap > 0 ? Math.min(26, gap * 1.1) : Math.max(-46, gap * (player.overall >= 80 ? 1.6 : 1.1)), { gap: Math.abs(gap) });
+    const gap = rungOf(rank) - rungOf(user.vrsRank);
+    add(gap > 0 ? 'RANKING_ACIMA' : 'RANKING_ABAIXO', gap > 0 ? Math.min(26, gap * 1.1) : Math.max(-46, gap * (player.overall >= 80 ? 1.6 : 1.1)), { gap: Math.abs(rank - user.vrsRank) });
     const holder = startersOf(user).filter((p) => p.role === player.role).sort((a, b) => a.overall - b.overall)[0];
     if (!holder || holder.overall < player.overall) add('VAGA_ABERTA', 10, { nick: holder?.nick ?? '' });
     else add('DISPUTA_VAGA', -10, { nick: holder.nick });

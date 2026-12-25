@@ -5,6 +5,7 @@ import * as F from "../../engine/career/fmCareer";
 import type { FmStop } from "../../engine/career/fmCareer";
 import { useI18n } from "../../i18n";
 import { PhonePanel } from "../BackstageOverlays";
+import PortalItem from "../portal/PortalItem";
 import type { PortalWorld } from "../portal/worlds";
 import { Comms } from "./DemoRoomPanel";
 import { LockerRoomPanel } from "./Depth";
@@ -54,7 +55,9 @@ export default function CareerView({ href, s, set, world, stops, halted }: {
         case "mercado":
           return <MarketPanel s={s} set={set} focusId={sub} />;
         case "hltv":
-          return world.life && <PhonePanel life={world.life} focusId={item} />;
+          return sub === "celular"
+            ? world.life && <PhonePanel life={world.life} focusId={item} />
+            : <div className="hl"><PortalItem world={world} base="#carreira/hltv/" section={sub} id={item} /></div>;
         default:
           return null;
       }
