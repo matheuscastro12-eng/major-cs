@@ -3,6 +3,7 @@ import { td, useI18n } from "../../../i18n";
 import type { TranslationKey } from "../../../i18n";
 import * as F from "../../../engine/career/fmCareer";
 import Portrait, { Logo } from "../../PlayerJerseyPortrait";
+import { LaterButton } from "../Desk";
 import { fmHref, goTo } from "../fmRoutes";
 import { clubOf, dayFull, dayShort, outcomeText } from "../fmText";
 import { moneyK } from "../fmWeek";
@@ -61,6 +62,7 @@ function Table({ s, set, view }: Props & { view: F.TableView }) {
     second = kind === "COMPRA" && table.stage === "JOGADOR",
     at = status === "ASSINADA" ? steps.length : status === "ACORDO" ? steps.length - 1 : Number(second),
     live = status === "ABERTA" || status === "ACORDO",
+    lock = live ? F.tableLock(s, table) : null,
     today = F.absDay(s),
     look = status === "ABERTA" ? F.forecastTerms(s, table.id, draft.terms) : null,
     same = !!table.counter && !F.changedLevers(table.counter, draft.terms).length;
@@ -78,23 +80,27 @@ function Table({ s, set, view }: Props & { view: F.TableView }) {
           ))}
         </ol>
         {live && (
-          <p className="deal-due" data-today={table.dueDay === today || undefined}>
-            {table.dueDay === today ? t("mesa.dueToday") : t("mesa.due", { day: dayFull(table.dueDay) })}
+          <p className="deal-due" data-today={(!lock && table.dueDay === today) || undefined}>
+            {lock ? t("desk.daysLeft", { days: table.dueDay - (table.heldSince ?? today) }) : table.dueDay === today ? t("mesa.dueToday") : t("mesa.due", { day: dayFull(table.dueDay) })}
           </p>
         )}
       </div>
+      {lock && <p className="deal-paused" role="status">{blockText(s, F.talkLock(s, kind, s.userClubId) ? "MESA_FECHADA" : "CLUBE_EM_CAMPO", table.playerId)}</p>}
       {status === "ASSINADA" ? (
         kind === "VENDA" ? <Farewell s={s} table={table} player={player} fresh={fresh} /> : <Welcome s={s} table={table} player={player} fresh={fresh} receipt={receipt} />
       ) : (
         <>
           <Seats s={s} view={view} forecast={look && !same ? look.heat : null} />
-          {status === "ACORDO" ? (
-            kind === "VENDA" ? <SaleClosing s={s} set={set} table={table} player={player} /> : <Signing s={s} set={set} table={table} player={player} onSign={keep} />
-          ) : look ? (
-            <Bargain s={s} set={set} view={view} look={look} same={same} draft={draft} onDraft={(next) => hold({ ...draft, asking: null, ...next })} />
-          ) : (
-            <Ended s={s} set={set} view={view} />
-          )}
+          {/* Com um campeonato no meio dá para ler a mesa inteira, e nada nela responde. */}
+          <fieldset className="deal-hold" disabled={!!lock}>
+            {status === "ACORDO" ? (
+              kind === "VENDA" ? <SaleClosing s={s} set={set} table={table} player={player} /> : <Signing s={s} set={set} table={table} player={player} onSign={keep} />
+            ) : look ? (
+              <Bargain s={s} set={set} view={view} look={look} same={same} draft={draft} onDraft={(next) => hold({ ...draft, asking: null, ...next })} />
+            ) : (
+              <Ended s={s} set={set} view={view} />
+            )}
+          </fieldset>
         </>
       )}
     </div>
@@ -380,6 +386,7 @@ function Ended({ s, set, view }: Props & { view: F.TableView }) {
         <h2>{t("mesa.over")}</h2>
         <p>{days ? t("mesa.over.days", { days }) : blocker ? blockText(s, blocker, player.id) : table.kind === "VENDA" ? sold : t("mesa.over.now")}</p>
         <div className="fm-choices">
+          {F.opensLater(blocker) && <LaterButton s={s} set={set} id={player.id} main />}
           {kind && !days && !blocker && (
             <button type="button" className="fm-choice" data-main onClick={() => sit({ s, set }, player.id, kind)}>{t("mesa.sitAgain")}</button>
           )}

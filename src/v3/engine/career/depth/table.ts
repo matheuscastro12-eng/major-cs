@@ -7,6 +7,7 @@ import { absWeek, getUserClub, MAX_ROSTER, mean, pushInbox, rngFor } from '../sh
 import { absDay, findDecision, firstDayOf, getDiary, isPending, onCooldown, openDecision, setCooldown } from '../diary.ts';
 import type { FmCareerState } from '../types.ts';
 import { clauseValueK, closeSaleOffer, interestedClubs, isValuedPlayer, NO_CLAUSES } from './deals.ts';
+import { isWaiting, unqueueTalk } from './desk.ts';
 import { activePromises, hasMajorSpot, isAtMajor } from './lockerRoom.ts';
 import { getPlayerKnowledge } from './scouting.ts';
 import { findPlayer, getDepth, withDepth } from './state.ts';
@@ -16,7 +17,8 @@ import {
   brokenLastYear, clubLimitK, clubTemper, dealMemoryOf, getPlayerWill, knowsTemper, limitRange, playerLimitK, playerTemper, remember, saleCapK, saleValueK, swapCandidate, WILL_REFUSES,
 } from './valuation.ts';
 import type { PlayerWill } from './valuation.ts';
-import { getMarketWindow } from './window.ts';
+import { getMarketWindow, heldByMajor, talkLock } from './window.ts';
+import type { DeskLock } from './window.ts';
 
 export const TABLE_ROUNDS = 3;
 export const MAX_TABLES = 3;
@@ -106,35 +108,54 @@ export const heatOf = (ratio: number): TableHeat => (ratio >= 1 ? 4 : ratio >= 0
 // ─── Quem pode sentar ────────────────────────────────────────────────────────
 
 export type TableBlocker =
+  /** Um campeonato no meio: a nossa mesa fechada, ou o clube dele em campo. */
+  | 'MESA_FECHADA' | 'CLUBE_EM_CAMPO'
   | 'CONGELADO' | 'PARTIDA' | 'EMPRESTADO' | 'ELENCO_CHEIO' | 'NAO_QUER' | 'TRAVA' | 'ESFRIOU' | 'RECEM_ASSINADO' | 'TITULAR' | 'JA_EMPRESTADO' | 'LIMITE_EMPRESTIMO' | 'MESAS_CHEIAS' | 'SEM_JOGADOR';
 
 export const tableKindOf = (state: FmCareerState, player: RealPlayer): TableKind =>
   (player.clubId === state.userClubId ? 'RENOVACAO' : player.clubId === FREE_AGENT_CLUB_ID ? 'LIVRE' : 'COMPRA');
+
+/** O campeonato que segura esta conversa hoje. null = ela anda. */
+export const tableLock = (state: FmCareerState, table: Pick<NegotiationTable, 'kind' | 'clubId'>): DeskLock | null => talkLock(state, table.kind, table.clubId);
+/** A mesa em que ainda dá para falar hoje. */
+const speaking = (state: FmCareerState, tableId: string) => {
+  const table = findTable(state, tableId);
+  return table && !tableLock(state, table) ? table : undefined;
+};
+
+/** O que vale com ou sem campeonato: esperar o mercado abrir não muda a resposta. */
+function standingBlocker(state: FmCareerState, kind: TableKind, player: RealPlayer, club: RealClub | null): TableBlocker | null {
+  const user = getUserClub(state);
+  if (kind === 'RENOVACAO') return getDepth(state).tables.some((t) => t.playerId === player.id && t.status === 'ASSINADA' && absDay(state) - t.openedDay < SIGNED_GAP_WEEKS * 7) ? 'RECEM_ASSINADO' : null;
+  if (kind === 'VENDA') return null;
+  if (kind === 'EMPRESTIMO') {
+    const ended = getDepth(state).ties[player.id]?.loanEndAbsWeek;
+    if (player.isStarter) return 'TITULAR';
+    if (ended !== undefined && absWeek(state) - ended < LOAN_GAP_WEEKS) return 'JA_EMPRESTADO';
+    if (user.players.filter((p) => p.loan).length >= MAX_LOANS) return 'LIMITE_EMPRESTIMO';
+  }
+  if (user.players.length >= MAX_ROSTER && (kind !== 'COMPRA' || !swapCandidate(state, player))) return 'ELENCO_CHEIO';
+  return getPlayerWill(state, player).score < WILL_REFUSES || (club && transferBlocker(state, club, player, false)) ? 'NAO_QUER' : null;
+}
 
 /** O que impede a conversa agora. null = pode sentar. */
 export function tableBlocker(state: FmCareerState, kind: TableKind, playerId: string): TableBlocker | null {
   const found = findPlayer(state, playerId);
   if (!found) return 'SEM_JOGADOR';
   const { player, club } = found;
-  const user = getUserClub(state);
   if (state.liveMatch) return 'PARTIDA';
   if (player.loan) return 'EMPRESTADO';
   if (state.boardroom.ultimatum && kind !== 'RENOVACAO') return 'CONGELADO';
+  const standing = standingBlocker(state, kind, player, club);
+  if (standing) return standing;
+  if (talkLock(state, kind, state.userClubId)) return 'MESA_FECHADA';
+  if (talkLock(state, kind, player.clubId)) return 'CLUBE_EM_CAMPO';
+  if (kind !== 'RENOVACAO' && kind !== 'VENDA' && heldByMajor(state, player)) return 'TRAVA';
   if (onCooldown(state, `mesa:${playerId}`)) return 'ESFRIOU';
-  if (kind === 'RENOVACAO' && getDepth(state).tables.some((t) => t.playerId === playerId && t.status === 'ASSINADA' && absDay(state) - t.openedDay < SIGNED_GAP_WEEKS * 7)) return 'RECEM_ASSINADO';
-  if (openTables(state).length >= MAX_TABLES) return 'MESAS_CHEIAS';
-  if (kind === 'RENOVACAO' || kind === 'VENDA') return null;
-  if (club && player.isStarter && getMarketWindow(state.week).phase === 'TRAVADA' && state.majorInvites?.clubIds.includes(club.id)) return 'TRAVA';
-  if (kind === 'EMPRESTIMO') {
-    const ended = getDepth(state).ties[playerId]?.loanEndAbsWeek;
-    if (player.isStarter) return 'TITULAR';
-    if (ended !== undefined && absWeek(state) - ended < LOAN_GAP_WEEKS) return 'JA_EMPRESTADO';
-    if (user.players.filter((p) => p.loan).length >= MAX_LOANS) return 'LIMITE_EMPRESTIMO';
-  }
-  if (user.players.length >= MAX_ROSTER && (kind !== 'COMPRA' || !swapCandidate(state, player))) return 'ELENCO_CHEIO';
-  if (getPlayerWill(state, player).score < WILL_REFUSES || (club && transferBlocker(state, club, player, false))) return 'NAO_QUER';
-  return null;
+  return openTables(state).length >= MAX_TABLES ? 'MESAS_CHEIAS' : null;
 }
+/** Só um campeonato separa os dois da mesa: dá para marcar a conversa. */
+export const opensLater = (blocker: TableBlocker | null): boolean => blocker === 'MESA_FECHADA' || blocker === 'CLUBE_EM_CAMPO' || blocker === 'TRAVA';
 
 /** Promessa que dá para fazer a este jogador. A de AWP só para quem é AWP; a de Major só sem vaga na mão. */
 export function promiseOptions(state: FmCareerState, player: RealPlayer): PlayerPromiseKind[] {
@@ -191,7 +212,7 @@ export function openTable(state: FmCareerState, playerId: string, kind?: TableKi
     club: { ...NO_CLUB_TERMS, cashK: withClub ? Math.min(roundUp(lowK), Math.max(0, getUserClub(state).balanceK)) : 0 }, player: draftPlayer(withClub ? player.salaryK : lowK),
     counter: null, used: [], turns: [], openedDay: day, dueDay: day + TALK_DAYS, status: 'ABERTA', ...(rumor ? { rivalMoveId: rumor.id } : {}),
   };
-  return withDepth({ ...state, nextSerial: state.nextSerial + 1 }, { tables: [table, ...getDepth(state).tables].slice(0, 30) });
+  return withDepth({ ...unqueueTalk(state, playerId), nextSerial: state.nextSerial + 1 }, { tables: [table, ...getDepth(state).tables].slice(0, 30) });
 }
 
 // ─── O que a tela sabe ───────────────────────────────────────────────────────
@@ -378,7 +399,7 @@ function counterFor(state: FmCareerState, table: NegotiationTable, player: RealP
 
 /** Envia a proposta. A resposta vem na hora: aceite, contraproposta com motivo ou fim de conversa. Inválida, devolve o mesmo estado. */
 export function sendTerms(state: FmCareerState, tableId: string, terms: ClubTerms | PlayerTerms): FmCareerState {
-  const table = findTable(state, tableId);
+  const table = speaking(state, tableId);
   const player = table && findPlayer(state, table.playerId)?.player;
   if (!table || !player || table.status !== 'ABERTA' || termsProblem(state, table, terms)) return state;
   if (table.counter && !changedLevers(table.counter, terms).length) return acceptCounter(state, tableId);
@@ -405,7 +426,7 @@ export function sendTerms(state: FmCareerState, tableId: string, terms: ClubTerm
 
 /** Fecha pelo que eles pediram. */
 export function acceptCounter(state: FmCareerState, tableId: string): FmCareerState {
-  const table = findTable(state, tableId);
+  const table = speaking(state, tableId);
   if (!table?.counter || table.status !== 'ABERTA' || counterProblem(state, table)) return state;
   return agree(state, say(state, store(table, table.counter), { by: 'NOS', code: 'ACEITE', heat: 4, ...withTerms(table.counter) }), 'ACEITOU');
 }
@@ -483,7 +504,7 @@ const roll = (state: FmCareerState, table: NegotiationTable, topic: string) => r
 
 /** Diz que há outro nome na mesa. Se colar, o limite deles cai; se não, a conversa esfria e eles lembram. */
 export function playBluff(state: FmCareerState, tableId: string): FmCareerState {
-  const table = findTable(state, tableId);
+  const table = speaking(state, tableId);
   const player = table && findPlayer(state, table.playerId)?.player;
   const odd = table && playOdds(state, table).BLEFE;
   if (!table || !player || odd === null || odd === undefined) return state;
@@ -503,7 +524,7 @@ export function playBluff(state: FmCareerState, tableId: string): FmCareerState 
 
 /** "É a nossa última proposta, resposta agora." Ou aceitam o que já dissemos, ou vão embora. */
 export function playPressure(state: FmCareerState, tableId: string): FmCareerState {
-  const table = findTable(state, tableId);
+  const table = speaking(state, tableId);
   const odd = table && playOdds(state, table).PRESSAO;
   if (!table || odd === null || odd === undefined) return state;
   const spoken = say(state, { ...table, used: [...table.used, 'PRESSAO'] }, { by: 'NOS', code: 'PRESSAO', ...withTerms(table.stage === 'CLUBE' ? table.club : table.player) });
@@ -513,7 +534,7 @@ export function playPressure(state: FmCareerState, tableId: string): FmCareerSta
 
 /** Sai da mesa. Quem estava perto de fechar pode ligar em um a três dias, por menos. */
 export function leaveTable(state: FmCareerState, tableId: string): FmCareerState {
-  const table = findTable(state, tableId);
+  const table = speaking(state, tableId);
   if (!table || (table.status !== 'ABERTA' && table.status !== 'ACORDO') || table.kind === 'VENDA') return state;
   const agreed = table.status === 'ACORDO' || (table.kind === 'COMPRA' && table.stage === 'JOGADOR');
   const out = say(state, { ...table, status: 'SAIMOS' }, { by: 'NOS', code: 'SAIDA' });
@@ -575,12 +596,26 @@ function loseTo(state: FmCareerState, table: NegotiationTable, move: MarketMove)
 
 const RECENT_DAYS = 28;
 
+/** Volta a correr o prazo de uma conversa que um campeonato parou: cada dia parado conta de novo. */
+function resume(table: NegotiationTable, today: number): NegotiationTable {
+  const { heldSince = today, ...rest } = table;
+  const days = today - heldSince;
+  return { ...rest, dueDay: rest.dueDay + days, ...(rest.callbackDay !== undefined && { callbackDay: rest.callbackDay + days }) };
+}
+
 /** Abertura do dia e virada da semana: prazos, telefonemas e quem perdeu o jogador para outro clube. */
 export function advanceTables(state: FmCareerState): FmCareerState {
   const today = absDay(state);
   let next = state;
-  for (const table of getDepth(state).tables) {
-    if (table.status === 'ASSINADA' || table.status === 'PERDIDA') continue;
+  for (const seen of getDepth(state).tables) {
+    if (seen.status === 'ASSINADA' || seen.status === 'PERDIDA') continue;
+    const waits = isWaiting(seen);
+    if (waits && tableLock(next, seen)) {
+      if (seen.heldSince === undefined) next = save(next, { ...seen, heldSince: today });
+      continue;
+    }
+    const table = seen.heldSince === undefined ? seen : resume(seen, today);
+    if (table !== seen) next = save(next, table);
     const live = table.status === 'ABERTA' || table.status === 'ACORDO';
     if (table.kind === 'VENDA') {
       const offer = findDecision(next, table.decisionId ?? '');
@@ -590,7 +625,8 @@ export function advanceTables(state: FmCareerState): FmCareerState {
     const found = findPlayer(next, table.playerId);
     const move = getDepth(next).moves.find((m) => m.playerId === table.playerId && m.status === 'FECHADO' && firstDayOf(m.dueAbsWeek) >= table.openedDay && m.fromClubId === table.clubId);
     if (move && table.kind !== 'RENOVACAO' && today - table.openedDay <= RECENT_DAYS) next = loseTo(next, table, move);
-    else if (table.status === 'LIGAM') next = table.callbackDay! <= today ? callBack(next, table) : next;
+    // Quem ligaria na véspera de a mesa fechar espera ela abrir: a resposta é para amanhã.
+    else if (table.status === 'LIGAM') next = table.callbackDay! <= today && !talkLock(next, table.kind, table.clubId, getDiary(next).day + 1) ? callBack(next, table) : next;
     else if (!live) continue;
     else if (!found || (found.club?.id ?? FREE_AGENT_CLUB_ID) !== table.clubId) next = save(next, { ...table, status: 'PERDIDA', counter: null });
     else if (table.dueDay < today) next = cool(save(next, say(next, { ...table, status: 'ESFRIOU', counter: null }, { by: 'ELES', code: 'ESFRIOU', heat: 1 })), table, 7);

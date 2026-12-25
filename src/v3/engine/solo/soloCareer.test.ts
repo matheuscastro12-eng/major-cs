@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createVetoState } from '../../data/initialState.ts';
-import { getClubById, REAL_CLUBS } from '../../data/realTeams.ts';
+import { FORMER_CLUBS, getClubById, REAL_CLUBS } from '../../data/realTeams.ts';
 import { MAP_IDS } from '../../data/maps.ts';
 import type { LiveMatchState, MapId, MapMeta, VetoState } from '../../types.ts';
 import { computeHltvPostMatchSummary, getOpponentScore, getUserScore, tickLiveMatch } from '../liveMatch.ts';
@@ -10,7 +10,7 @@ import type { SaveStorage } from '../storage.ts';
 import { getLocale, setLocale, td } from '../../i18n';
 import {
   advanceSoloWeek, AIM_FORM, answerSoloEvent, answerSoloPhone, chooseSoloAction, computeHltvRace, computeMajorMvpRace, createSoloCareer, createSoloMatch,
-  finishSoloMatch, generateSoloKeyMoment, getSoloAttributes, getSoloFixture, getSoloForm, getSoloNegotiation, getSoloNextGoal, getSoloSession,
+  finishSoloMatch, generateSoloKeyMoment, getSoloAttributes, getSoloClub, getSoloClubs, getSoloFixture, getSoloForm, getSoloNegotiation, getSoloNextGoal, getSoloSession,
   getSoloSimMap, getSoloSquadStatus, getSoloVetoSides, loadSoloCareer, mergeRows, previewSoloAction, previewSoloEvent, previewSoloPhone, previewSoloSigning,
   resolveSoloKeyMoment, respondSoloOffer, runSoloWeek, saveSoloCareer, simulateSoloMatch, SOLO_ACTIONS, SOLO_ARCHETYPES, SOLO_LIFE_EVENTS, SOLO_PERKS,
   SOLO_NICK_MAX, SOLO_PLAYER_ID, SOLO_SAVE_KEY, SOLO_TIRED_AT, SOLO_TIRED_YIELD, soloOfferPitch, soloPerkOverall, soloSkillLevels, tickSoloMatch, unlockSoloPerk,
@@ -731,5 +731,26 @@ describe('save', () => {
     // Sem localStorage nenhum, nada quebra.
     expect(saveSoloCareer(s)).toBe(false);
     expect(loadSoloCareer()).toBeNull();
+  });
+
+  it('save de antes de um clube sair do circuito abre, mostra o clube e segue jogando', () => {
+    const data = new Map<string, string>();
+    const storage: SaveStorage = { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => void data.set(k, v) };
+    const s = advanceSoloWeek(signed('furia')), last = s.clubs.length - 1;
+    const gone = FORMER_CLUBS.find((c) => c.players.some((p) => p.isStarter))!;
+    // O jogador está num clube que saiu, e a corrida cita alguém dele e alguém que não existe mais.
+    const old: SoloCareerState = {
+      ...s, contract: { ...s.contract!, clubId: gone.id }, clubs: s.clubs.map((c, i) => (i === last ? { ...c, id: gone.id } : c)),
+      race: s.race.map((r, i) => (i === 3 ? { ...r, playerId: gone.players[0].id } : i === 9 ? { ...r, playerId: 'clube-ninguem' } : r)),
+    };
+    expect(saveSoloCareer(old, storage)).toBe(true);
+    const back = loadSoloCareer(storage)!;
+    expect(getSoloClub(back)?.name).toBe(gone.name);
+    expect(getSoloClubs(back).map((c) => c.id)).toContain(gone.id);
+    expect([back.race.length, new Set(back.race.map((r) => r.playerId)).size]).toEqual([s.race.length, s.race.length]);
+    expect(back.race.map((r) => r.playerId)).toContain(gone.players[0].id);
+    expect(back.race.map((r) => r.playerId)).not.toContain('clube-ninguem');
+    expect(computeHltvRace(back).top20).toHaveLength(20);
+    expect(advanceSoloWeek(back).week).toBe(back.week + 1);
   });
 });

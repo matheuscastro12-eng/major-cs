@@ -369,9 +369,10 @@ describe('tática', () => {
     const tactics = PRO_TACTICS[id];
     expect([...tactics.ct.map((s) => s.node)].sort()).toEqual([...MAP_UNIT_POSITIONS[id].ct].sort());
     expect(new Set(tactics.ct.map((s) => s.role)).size).toBe(5);
-    const angles = [...tactics.ct.flatMap((s) => s.watch), ...Object.values(tactics.clear).flat(), ...Object.values(tactics.retake).flat()];
+    const holds = [...tactics.ct.map((s) => [s.node, s.watch] as const), ...Object.entries(tactics.posts)];
+    const angles = [...holds.flatMap(([, watch]) => watch), ...Object.values(tactics.clear).flat(), ...Object.values(tactics.retake).flat()];
     for (const name of angles) expect(meta.landmarks[name], name).toBeDefined();
-    for (const s of tactics.ct) for (const w of s.watch) expect(nav.graphDistance(s.node, w), `${s.node} ${w}`).toBeLessThan(Infinity);
+    for (const [node, watch] of holds) for (const w of watch) expect(nav.graphDistance(node, w), `${node} ${w}`).toBeLessThan(Infinity);
   });
 
   it('Mirage: AWP na janela, âncora no B e as três jogadas com as smokes certas', () => {

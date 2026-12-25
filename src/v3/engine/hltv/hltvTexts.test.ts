@@ -167,7 +167,9 @@ describe('textos do portal e do celular', () => {
   });
 
   it('ponto de VRS tem separador de milhar, no formato de cada idioma', async () => {
-    const lead = portalOf('FURIA', 'furia').articles.find((a) => a.lead.includes('no VRS, com'))!.lead;
+    // Só o topo da tabela, onde todos passam de mil.
+    const top = createHltvPortal({ ...when, absWeek: 3, clubs: REAL_CLUBS.slice(0, 20), userClubId: 'furia', protagonist: 'FURIA' });
+    const lead = top.articles.find((x) => x.lead.includes('no VRS, com'))!.lead;
     expect(lead).toMatch(/com \d\.\d{3} pontos\./);
     await setLocale('en');
     expect(td(lead)).toMatch(/\d,\d{3} points/);

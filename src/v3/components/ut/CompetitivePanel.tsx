@@ -201,17 +201,19 @@ function WeekendMajor(props: MatchProps) {
           >
             {t("ut.resgatarPremioDoMajor")}
           </button>
+        ) : current ? (
+          // Prêmio resgatado: a próxima coisa a fazer é abrir o que ele trouxe.
+          <div className="flex">
+            {Object.values(s.unopenedPacks).some(Boolean) && <a className="action" href="#ut/packs">{t("ut.openPacks")}</a>}
+            <span>{t("ut.comp.over")}</span>
+          </div>
         ) : (
           <button
             className="action"
-            disabled={!slot.open || current}
+            disabled={!slot.open}
             onClick={() => run(U.startWeekendMajor(s))}
           >
-            {current
-              ? t("ut.comp.over")
-              : slot.open
-                ? t("ut.iniciarSerieDe15Partidas")
-                : t("ut.comp.opensFriday")}
+            {t(slot.open ? "ut.iniciarSerieDe15Partidas" : "ut.comp.opensFriday")}
           </button>
         )}
       </section>

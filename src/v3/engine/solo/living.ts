@@ -1,5 +1,5 @@
 // Mundo vivo da carreira solo: portal, celular, stickers, grafite e Hall da Fama ligados à partida, à semana e ao save.
-import { REAL_CLUBS } from '../../data/realTeams.ts';
+import { ALL_CLUBS } from '../../data/realTeams.ts';
 import type { RealClub } from '../../data/realTeams.ts';
 import { getActiveTournamentForWeek, getCalendarWeek, SEASON_CALENDAR } from '../../data/tournaments.ts';
 import type { LiveMatchState } from '../../types.ts';
@@ -34,10 +34,10 @@ import type { SoloCareerState, SoloEffects, SoloFixture } from './types.ts';
 const weekOf = (s: Pick<SoloCareerState, 'season' | 'week'>) => (s.season - 1) * SEASON_CALENDAR.length + s.week;
 const rngFor = (s: SoloCareerState, topic: string) => makeRng(hashSeed(`${s.seed}-${weekOf(s)}-${topic}`));
 
-/** Clubes reais com o ranking deste save. */
+/** Clubes reais com o ranking deste save. Em save antigo, também os que já saíram do circuito. */
 export function getSoloClubs(state: Pick<SoloCareerState, 'clubs'>): RealClub[] {
   const standing = new Map(state.clubs.map((c) => [c.id, c]));
-  return REAL_CLUBS.flatMap((c) => {
+  return ALL_CLUBS.flatMap((c) => {
     const now = standing.get(c.id);
     return now ? [{ ...c, ...now }] : [];
   }).sort((a, b) => a.vrsRank - b.vrsRank);

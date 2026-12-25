@@ -277,7 +277,7 @@ function Board({
         )}
       </div>
       <p className="fm-board-state" data-on={F.hasFmSidePlan(s, map, side) || undefined}>
-        {F.hasFmSidePlan(s, map, side) ? t("tactics.planoValendo") : t("tactics.igLivre")}
+        {F.hasFmSidePlan(s, map, side) ? t("tactics.planoValendo") : side === "CT" ? t("tactics.padraoCt", { ct: Math.round(F.BOARD_ROUNDS.CT * 100) }) : t("tactics.igLivre")}
       </p>
       <BoardWorth s={s} map={map} side={side} plan={plan} saved={F.hasFmSidePlan(s, map, side) && !dirty} />
       <p className="fm-hint" aria-live="polite">

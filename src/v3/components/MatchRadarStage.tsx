@@ -6,6 +6,7 @@ import { loadStagedMeta } from "../engine/cs/stage";
 import { loadFailed } from "../engine/matchLoad";
 import { NavPaths } from "../engine/render3d/navPaths";
 import type { MapNavData } from "../engine/render3d/navPaths";
+import { radarCloud } from "../engine/render3d/radarCloud";
 import type { RadarBlip, ViewportHandle } from "../engine/render3d/matchScene";
 import { canWatch, povIndexFromKey } from "../engine/render3d/broadcast";
 import type { LiveMatchState, MapId, MapMeta } from "../types";
@@ -20,7 +21,7 @@ const CUT = 0.12;
 /** Cinco no mesmo canto não viram um ponto só. */
 const SPREAD = 0.007;
 
-type Ready = { mapId: MapId; meta: MapMeta; nav: NavPaths };
+type Ready = { mapId: MapId; meta: MapMeta; nav: NavPaths; metre: number };
 
 async function loadNav(mapId: MapId): Promise<Ready> {
   const base = `${import.meta.env.BASE_URL}maps3d/${mapId}`;
@@ -29,7 +30,7 @@ async function loadNav(mapId: MapId): Promise<Ready> {
     // Sem os corredores os pontos andam em linha reta: pior, mas a partida segue.
     fetch(`${base}_nav.json`).then((r) => (r.ok ? (r.json() as Promise<MapNavData>) : null)).catch(() => null),
   ]);
-  return { mapId, meta, nav: new NavPaths(meta, nav) };
+  return { mapId, meta, nav: new NavPaths(meta, nav), metre: 100 / (meta.radarTransform.scale * 1024) / 0.0254 };
 }
 
 /**
@@ -145,6 +146,13 @@ export function MatchRadarStage({
         });
         return blips.current;
       },
+      clouds() {
+        const { tape: played, sim } = latest.current.match;
+        if (!world) return null;
+        if (played && tape.current) return [...tape.current.clouds.values()].map((c) => radarCloud(c, played.metre, c.kind !== "smoke"));
+        return sim ? [...sim.smokes.map((c) => radarCloud(c, world.metre, false)), ...sim.fires.map((c) => radarCloud(c, world.metre, true))] : null;
+      },
+      way: (from, to) => world?.nav.line(from, to) ?? [],
       clipSupport: () => "photo",
       startClip: async () => null,
       stopClip: async () => undefined,

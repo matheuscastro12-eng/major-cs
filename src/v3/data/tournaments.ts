@@ -88,7 +88,7 @@ const event = (
 ): Template => ({
   name, tier, kind, venue, prizePoolK, crowdSize, ...(format && { format }),
   regions: [],
-  maxVrsRank: { 1: 16, 2: 30, 3: 99 }[tier],
+  maxVrsRank: { 1: 16, 2: 36, 3: 99 }[tier],
   minVrsRank: { 1: 1, 2: 8, 3: 16 }[tier],
   vrsWeight: { 1: 1.6, 2: 1.2, 3: 0.8 }[tier],
   lan: crowdSize > 0,

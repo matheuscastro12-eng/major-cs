@@ -12,7 +12,7 @@ import { advanceLockerRoom, getLanguageAdaptation, languageToll, refuseOffer, re
 import { FROZEN_MORALE, frozenByPress } from './depth/press.ts';
 import { trueCeiling } from './depth/scouting.ts';
 import { runScheduleDay, TRAINING_BLOCKS } from './depth/staff.ts';
-import { advance, career, noDiary, patch, playWeek, setPlayers, starters } from './depth/testKit.ts';
+import { advance, atDesk, career, noDiary, patch, playWeek, setPlayers, starters } from './depth/testKit.ts';
 import { retireVeterans } from './depthMechanics.ts';
 import * as F from './fmCareer.ts';
 import type { FmCareerState } from './fmCareer.ts';
@@ -63,7 +63,7 @@ describe('idioma', () => {
   it('duas semanas de teste já ensinam a call a quem assina', () => {
     const s = career();
     const target = [...s.freeAgents].sort((a, b) => getLanguageAdaptation(s, a) - getLanguageAdaptation(s, b))[0];
-    const done = advance(F.startPlayerTrial(s, target.id), 2);
+    const done = atDesk(advance(F.startPlayerTrial(s, target.id), 2));
     const signed = F.resolvePlayerTrial(done, F.getDepth(done).trials[0].id, { action: 'ASSINAR', salaryK: target.salaryK * 3, months: 12 });
     expect(F.getUserClub(signed).players.map((p) => p.id)).toContain(target.id);
     expect(getLanguageAdaptation(signed, target)).toBeGreaterThanOrEqual(TRIED_LANGUAGE);

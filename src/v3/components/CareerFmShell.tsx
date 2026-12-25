@@ -7,7 +7,6 @@ import type { ReactNode } from "react";
 import * as F from "../engine/career/fmCareer";
 import { randomSeed } from "../../engine/rng";
 import { REAL_CLUBS } from "../data/realTeams";
-import { PhonePanel } from "./BackstageOverlays";
 import BoardFinancePanel from "./career/BoardFinancePanel";
 import DemoRoomPanel from "./career/DemoRoomPanel";
 import FmAdvanceStrip, { WeekRuler } from "./career/FmAdvanceStrip";
@@ -19,8 +18,10 @@ import FmPreMatchScreen from "./career/FmPreMatchScreen";
 import FmResultScreen from "./career/FmResultScreen";
 import FmTacticsScreen from "./career/FmTacticsScreen";
 import FmTournamentScreen from "./career/FmTournamentScreen";
-import { atStop, fmHref, itemMissing } from "./career/fmRoutes";
+import { atStop, fmHref, itemMissing, parseFmHash, PHONE } from "./career/fmRoutes";
 import type { PageId } from "./career/fmRoutes";
+import CareerView from "./career/CareerView";
+import { PAGE_NAME, pageName } from "./career/pageName";
 import { dayStamp } from "./career/fmText";
 import type { ManagerSave, SaveStatus } from "./career/managerSave";
 import FmVetoStage from "./career/FmVetoStage";
@@ -33,9 +34,11 @@ import OwnOrg, { ClubCard } from "./career/OwnOrg";
 import { fmWeek, mapCode, mapName, moneyK } from "./career/fmWeek";
 import type { FmWeek } from "./career/fmWeek";
 import HltvPortalPanel from "./HltvPortalPanel";
-import { afterExit } from "./motion/afterExit";
 import NumberShift from "./motion/NumberShift";
+import { front, useOver, watchSpot } from "./motion/over";
+import Peek from "./motion/Peek";
 import { go } from "./motion/screen";
+import WayBack from "./motion/WayBack";
 import { Logo } from "./PlayerJerseyPortrait";
 import { fmWorld } from "./portal/worlds";
 import type { PortalWorld } from "./portal/worlds";
@@ -127,36 +130,36 @@ export default function Manager(props: Props) {
 }
 
 /** Destinos do menu, por assunto. O primeiro grupo é a semana e dispensa título. Mudou a ordem? Mude também em `motion/order.ts`. */
-type NavItem = { id: PageId; label: string; icon: string; href?: string };
+type NavItem = { id: PageId; icon: string; href?: string };
 const NAV: { title?: string; items: NavItem[] }[] = [
   {
     items: [
-      { id: "hub", label: tk("fm.overview.title"), icon: "Início" },
-      { id: "inbox", label: tk("career.caixaDeEntrada"), icon: "Envelope" },
-      { id: "calendario", label: tk("career.calendario"), icon: "Calendário" },
+      { id: "hub", icon: "Início" },
+      { id: "inbox", icon: "Envelope" },
+      { id: "calendario", icon: "Calendário" },
     ],
   },
   {
     title: tk("fm.nav.team"),
     items: [
-      { id: "elenco", label: tk("career.elenco"), icon: "Equipe" },
-      { id: "tatica", label: tk("career.taticaMapPool"), icon: "Tática" },
-      { id: "sala", label: tk("career.salaDeDemo"), icon: "Filme" },
-      { id: "vestiario", label: tk("career.vestiario"), icon: "Camisa" },
-      { id: "staff", label: tk("career.comissaoEAgenda"), icon: "Folha" },
+      { id: "elenco", icon: "Equipe" },
+      { id: "tatica", icon: "Tática" },
+      { id: "sala", icon: "Filme" },
+      { id: "vestiario", icon: "Camisa" },
+      { id: "staff", icon: "Folha" },
     ],
   },
   {
     title: tk("fm.nav.club"),
     items: [
-      { id: "mercado", label: tk("career.mercado"), icon: "Mercado" },
-      { id: "olheiros", label: tk("career.olheiros"), icon: "Olheiro" },
-      { id: "diretoria", label: tk("career.diretoriaFinancas"), icon: "Caixa" },
+      { id: "mercado", icon: "Mercado" },
+      { id: "olheiros", icon: "Olheiro" },
+      { id: "diretoria", icon: "Caixa" },
     ],
   },
   {
     title: tk("fm.nav.world"),
-    items: [{ id: "hltv", label: tk("career.hltvTorneios"), icon: "MAJOR", href: "hltv/noticias" }],
+    items: [{ id: "hltv", icon: "MAJOR", href: "hltv/noticias" }],
   },
 ];
 
@@ -173,18 +176,11 @@ function FmShell({
   const world = fmWorld(s, set),
     w = useMemo(() => fmWeek(s), [s]),
     drawer = useRef<HTMLDialogElement>(null),
-    phone = useRef<HTMLDialogElement>(null),
     work = useRef<HTMLElement>(null),
-    [phoneOpen, openPhone] = useState(false),
     [ask, askMatch] = useState<MatchAsk | null>(null),
     // Veto aberto, e o que vem depois dele: a partida, a simulação ou nada, se foi feito antes do dia.
     [veto, openVeto] = useState<{ next: MatchAsk | null } | null>(null),
     [announce, say] = useState("");
-  const callPhone = () => {
-    openPhone(true);
-    // Pedido enquanto ele ainda saía: volta do meio do caminho.
-    phone.current?.showModal();
-  };
   const onAsk = (kind: MatchAsk) => {
     if (kind === "REST") return askMatch(kind);
     if (!s.veto.completed && !s.liveMatch) return openVeto({ next: kind });
@@ -193,7 +189,8 @@ function FmShell({
     if (next.liveMatch) go("#carreira/partida", () => set(next));
   };
   const adv = useAdvanceController(save, s, hash, saveStatus, () => onAsk("PLAY")),
-    { page, view, sub, item } = adv.route,
+    route = parseFmHash(hash),
+    { page, view, sub, item } = route,
     stops = F.getAdvanceStops(s),
     here = stops.find((x) => x.kind !== "FIXTURE" && x.kind !== "LIVE" && atStop(s, x, hash)),
     // Carta e proposta se resolvem no leitor da caixa; o resto ganha o quadro no alto da tela.
@@ -206,14 +203,9 @@ function FmShell({
         stop={here}
         halted={adv.view.halt === "STOP" && here === stops[0]}
       />
-    ),
-    inSheet = page === "elenco" && !!sub;
-  useEffect(() => {
-    drawer.current?.close();
-  }, [hash]);
-  useEffect(() => {
-    if (phoneOpen) phone.current?.showModal();
-  }, [phoneOpen]);
+    );
+  // Escolheu no menu: ele sai antes de o assunto abrir por cima da página.
+  useEffect(() => watchSpot(() => drawer.current?.close()), []);
   // Anuncia a virada de semana sem roubar o foco.
   const stamp = `${s.season}-${s.week}`,
     seen = useRef(stamp);
@@ -238,7 +230,7 @@ function FmShell({
     acted.current = false;
     const frame = requestAnimationFrame(() => {
       if (document.activeElement === document.body)
-        document.querySelector<HTMLElement>("[data-fm-focus]")?.focus({ preventScroll: true });
+        front().querySelector<HTMLElement>("[data-fm-focus]")?.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
   }, [s]);
@@ -250,10 +242,6 @@ function FmShell({
       w={w}
       controls={controls}
       profile={profile}
-      onPhone={() => {
-        drawer.current?.close();
-        callPhone();
-      }}
     />
   );
   return (
@@ -281,12 +269,12 @@ function FmShell({
           {announce}
         </p>
         <FmAdvanceStrip s={s} view={adv.view} save={save} status={saveStatus} quiet={(page === "hub" && !view) || (!adv.view.running && hash !== stoppedAt)} />
-        {itemMissing(s, adv.route) && (
+        {itemMissing(s, route) && (
           <p role="status" className="fm-note">
             {t("fm.advance.unavailable")}
           </p>
         )}
-        {!inSheet && decision}
+        {decision}
         {view === "torneio" ? (
           <FmTournamentScreen key={sub} s={s} id={sub} />
         ) : view === "resultado" ? (
@@ -298,9 +286,9 @@ function FmShell({
         ) : page === "vestiario" ? (
           <LockerRoomPanel key={sub} s={s} set={set} focusId={sub} />
         ) : page === "staff" ? (
-          <StaffSchedulePanel s={s} set={set} focusBlock={sub === "" ? null : Number(sub)} />
+          <StaffSchedulePanel s={s} set={set} focusBlock={/^\d$/.test(sub) ? Number(sub) : null} />
         ) : page === "elenco" ? (
-          <RosterScreen s={s} set={set} focusId={sub} notice={inSheet && decision} />
+          <RosterScreen s={s} set={set} />
         ) : page === "tatica" ? (
           <FmTacticsScreen key={sub + "/" + item} s={s} set={set} w={w} initialMap={sub} initialPane={item} />
         ) : page === "calendario" ? (
@@ -322,7 +310,6 @@ function FmShell({
             focusId={sub}
             stops={stops}
             halted={adv.view.halt === "STOP"}
-            onPhone={callPhone}
           />
         ) : (
           <FmOverviewScreen s={s} w={w} world={world} view={adv.view} />
@@ -343,6 +330,9 @@ function FmShell({
         </button>
         {nav}
       </dialog>
+      <Peek name={(href) => pageName(s, href)} lead={<MainButton adv={adv} />}>
+        {(href) => <CareerView href={href} s={s} set={set} world={world} stops={stops} halted={adv.view.halt === "STOP"} />}
+      </Peek>
       {veto && w.opponent && (
         <FmVetoStage
           s={s}
@@ -360,20 +350,6 @@ function FmShell({
         askMatch(null);
         if (w.played) work.current?.querySelector<HTMLElement>("[data-fm-focus]")?.focus();
       }} />}
-      {phoneOpen && world.life && (
-        <dialog
-          ref={phone}
-          className="sheet"
-          aria-label={t("backstage.celularDeBastidor")}
-          onClose={afterExit(() => openPhone(false))}
-        >
-          <div className="row">
-            <h2>{t("backstage.celularDeBastidor")}</h2>
-            <button onClick={() => phone.current?.close()}>{t("backstage.fechar")}</button>
-          </div>
-          <PhonePanel life={world.life} />
-        </dialog>
-      )}
     </div>
   );
 }
@@ -385,7 +361,6 @@ function SideNav({
   w,
   controls,
   profile,
-  onPhone,
 }: {
   s: F.FmCareerState;
   world: PortalWorld;
@@ -393,7 +368,6 @@ function SideNav({
   w: FmWeek;
   controls?: ReactNode;
   profile?: ReactNode;
-  onPhone: () => void;
 }) {
   const { t } = useI18n();
   const navId = useId();
@@ -437,7 +411,7 @@ function SideNav({
           <span className="fm-bars" aria-hidden="true" />
           <b>RTM</b> Manager
         </summary>
-        <div className="fm-brand-menu">
+        <div className="fm-brand-menu" data-menu>
           <a href="#hub">{t("app.central")}</a>
           <a href="#perfil">{t("career.perfil")}</a>
           <a href="#hltv/noticias">{t("app.hltvVivo")}</a>
@@ -492,6 +466,7 @@ function SideNav({
             {group.title && <h2 id={`${navId}-${g}`}>{td(group.title)}</h2>}
             {group.items.map((p) => {
               const badge = counts[p.id],
+                label = t(PAGE_NAME[p.id]),
                 n = badge?.n ?? 0;
               return (
                 <a
@@ -499,7 +474,7 @@ function SideNav({
                   className="fm-nav-link"
                   href={"#carreira/" + (p.href ?? p.id)}
                   aria-current={page === p.id ? "page" : undefined}
-                  aria-label={td(p.label) +
+                  aria-label={label +
                     (n
                       ? `, ${n} ${badge!.label}`
                       : badge?.risk
@@ -508,7 +483,7 @@ function SideNav({
                   title={badge?.risk ? td(badge.label) : undefined}
                 >
                   <Icon name={p.icon} size={18} />
-                  <span>{td(p.label)}</span>
+                  <span>{label}</span>
                   {n > 0 && <span className="fm-count">{n}</span>}
                   {badge?.risk && (
                     <span className="fm-risk" aria-hidden="true">
@@ -519,15 +494,15 @@ function SideNav({
               );
             })}
             {g === NAV.length - 1 && world.life && (
-          <button
+          <a
             className="fm-nav-link"
-            onClick={onPhone}
+            href={PHONE}
             aria-label={t("career.celularDeBastidor", { value: (unreadPhone ? t("career.naoLidas", { unreadPhone }) : "") })}
           >
             <Icon name="Celular" size={18} />
             <span>{t("career.celularDeBastidor2")}</span>
             {unreadPhone > 0 && <span className="fm-count">{unreadPhone}</span>}
-          </button>
+          </a>
         )}
           </div>
         ))}
@@ -563,13 +538,13 @@ function TopBar({
     o = w.opponent,
     result = w.lastThisWeek,
     fixture = w.context.fixture,
-    { command } = adv,
     card = useRef<HTMLDetailsElement>(null);
   return (
     <div className="fm-topbar" role="banner" aria-label={t("career.barraDaSemana")}>
       <button className="fm-menu" aria-label={t("career.abrirMenu")} onClick={onMenu}>
         <Icon name="Menu" size={22} />
       </button>
+      <WayBack name={(href) => pageName(s, href)} />
       <div className="fm-when">
         <span className="fm-compact-crest" aria-hidden="true">
           <Logo id={c.id} clubs={s.clubs} />
@@ -640,21 +615,31 @@ function TopBar({
             </dl>
           </>
       )}
-      <button
-        className="fm-continue"
-        data-command={command.kind}
-        // O segundo clique do mesmo gesto e a tecla presa não valem na tela de chegada.
-        onClick={(e) => e.detail < 2 && adv.run()}
-        onKeyDown={(e) => e.repeat && (e.key === "Enter" || e.key === " ") && e.preventDefault()}
-      >
-        <span>
-          {command.verb}
-          <span className="fm-subtitle">{command.sub}</span>
-        </span>
-        <span aria-hidden="true">
-          <Icon name={command.kind === "PAUSE" ? "Pausar" : "Avançar"} size={24} />
-        </span>
-      </button>
+      <MainButton adv={adv} />
     </div>
+  );
+}
+
+/** O comando da semana. Mora na barra e, com um assunto aberto por cima da página, continua no mesmo lugar. */
+function MainButton({ adv }: { adv: Advance }) {
+  const command = adv.command(useOver());
+  return (
+    <button
+      className="fm-continue"
+      data-command={command.kind}
+      // Os escudos do jogo da semana vão com a pessoa até o pré-jogo.
+      data-travels="jogo"
+      // O segundo clique do mesmo gesto e a tecla presa não valem na tela de chegada.
+      onClick={(e) => e.detail < 2 && adv.run()}
+      onKeyDown={(e) => e.repeat && (e.key === "Enter" || e.key === " ") && e.preventDefault()}
+    >
+      <span>
+        {command.verb}
+        <span className="fm-subtitle">{command.sub}</span>
+      </span>
+      <span aria-hidden="true">
+        <Icon name={command.kind === "PAUSE" ? "Pausar" : "Avançar"} size={24} />
+      </span>
+    </button>
   );
 }

@@ -5,7 +5,7 @@ import * as F from "../../../engine/career/fmCareer";
 import { marketBuyoutK } from "../../../data/realTeams";
 import type { RealPlayer } from "../../../data/realTeams";
 import { decimal, moneyK, weekOf } from "../fmWeek";
-import { nickOf } from "../fmText";
+import { nickOf, opensText } from "../fmText";
 
 export type Terms = F.ClubTerms | F.PlayerTerms;
 export const isClubSide = (x: Terms): x is F.ClubTerms => "cashK" in x;
@@ -101,16 +101,24 @@ export const problemText = (s: F.FmCareerState, problem: F.TermsProblem) =>
 
 const SIGN_PROBLEM = {
   SEM_ACORDO: "mesa.problem.SEM_MUDANCA", CAIXA: "mesa.problem.CAIXA", CREDITO: "mesa.problem.CREDITO", ELENCO_CHEIO: "mesa.block.ELENCO_CHEIO", JOGADOR_SAIU: "mesa.block.SEM_JOGADOR", PARTIDA: "mesa.block.PARTIDA",
+  CAMPEONATO: "fm.reason.closed",
 } as const satisfies Record<F.SignProblem, TranslationKey>;
 export const signProblemText = (s: F.FmCareerState, problem: F.SignProblem) =>
   t(SIGN_PROBLEM[problem], { cash: moneyK(F.getUserClub(s).balanceK), credit: moneyK(F.creditLineK(s)) });
 
 const BLOCK = {
+  MESA_FECHADA: "mesa.block.MESA_FECHADA", CLUBE_EM_CAMPO: "mesa.block.CLUBE_EM_CAMPO",
   CONGELADO: "mesa.block.CONGELADO", PARTIDA: "mesa.block.PARTIDA", EMPRESTADO: "mesa.block.EMPRESTADO", ELENCO_CHEIO: "mesa.block.ELENCO_CHEIO", NAO_QUER: "mesa.block.NAO_QUER",
   TRAVA: "mesa.block.TRAVA", ESFRIOU: "mesa.block.ESFRIOU", RECEM_ASSINADO: "mesa.block.RECEM_ASSINADO", TITULAR: "mesa.block.TITULAR", JA_EMPRESTADO: "mesa.block.JA_EMPRESTADO",
   LIMITE_EMPRESTIMO: "mesa.block.LIMITE_EMPRESTIMO", MESAS_CHEIAS: "mesa.block.MESAS_CHEIAS", SEM_JOGADOR: "mesa.block.SEM_JOGADOR",
 } as const satisfies Record<F.TableBlocker, TranslationKey>;
-export const blockText = (s: F.FmCareerState, blocker: F.TableBlocker, playerId: string) => t(BLOCK[blocker], { days: F.tableCoolDays(s, playerId), week: weekOf(F.renewalWeek(s, playerId)) });
+export function blockText(s: F.FmCareerState, blocker: F.TableBlocker, playerId: string): string {
+  const club = F.findPlayer(s, playerId)?.club,
+    lock = blocker === "MESA_FECHADA" ? F.deskLock(s) : blocker === "CLUBE_EM_CAMPO" ? F.deskLock(s, club?.id) : null;
+  return t(BLOCK[blocker], {
+    days: F.tableCoolDays(s, playerId), week: weekOf(F.renewalWeek(s, playerId)), club: club?.name ?? "", event: td(lock?.name ?? ""), opens: lock ? opensText(s, lock) : "",
+  });
+}
 
 const WILL = {
   RANKING_ACIMA: "mesa.will.RANKING_ACIMA", RANKING_ABAIXO: "mesa.will.RANKING_ABAIXO", VAGA_ABERTA: "mesa.will.VAGA_ABERTA", DISPUTA_VAGA: "mesa.will.DISPUTA_VAGA",
@@ -119,7 +127,7 @@ const WILL = {
   BEM_TRATADO: "mesa.will.BEM_TRATADO", MAL_TRATADO: "mesa.will.MAL_TRATADO", TESTE: "mesa.will.TESTE", MORAL_ALTA: "mesa.will.MORAL_ALTA", MORAL_BAIXA: "mesa.will.MORAL_BAIXA",
   TITULAR: "mesa.will.TITULAR", BANCO: "mesa.will.BANCO", CASA: "mesa.will.CASA", RELACAO_BOA: "mesa.will.RELACAO_BOA", RELACAO_RUIM: "mesa.will.RELACAO_RUIM",
 } as const satisfies Record<F.WillCode, TranslationKey>;
-export const willText = ({ code, data }: F.WillReason) => t(code === "VAGA_ABERTA" && !data?.nick ? "mesa.will.VAGA_LIVRE" : WILL[code], data);
+export const willText = ({ code, data }: F.WillReason) => t(code === "VAGA_ABERTA" && !data?.nick ? "mesa.will.VAGA_LIVRE" : code === "FIM_CONTRATO" && data?.months === 1 ? "mesa.will.contractOne" : WILL[code], data);
 
 const MEMORY = {
   FECHOU: "mesa.memory.FECHOU", PAGOU_PEDIDO: "mesa.memory.PAGOU_PEDIDO", OFENDEU: "mesa.memory.OFENDEU", BLEFOU: "mesa.memory.BLEFOU", SAIU: "mesa.memory.SAIU",

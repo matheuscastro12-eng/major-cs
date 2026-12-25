@@ -25,7 +25,7 @@ import CrashGuard from "./components/report/CrashGuard";
 import ReportDialog from "./components/report/ReportDialog";
 import { openReport } from "./components/report/trouble";
 import { go, useScreen } from "./components/motion/screen";
-import { ORDER } from "./components/motion/order";
+import { ORDER, OVER } from "./components/motion/order";
 import { fmHref } from "./components/career/fmRoutes";
 import { ManagerSave, useManagerSave } from "./components/career/managerSave";
 import type { SaveUpdate } from "./components/career/managerSave";
@@ -68,7 +68,7 @@ export default function RoadToMajorV3() {
 }
 function Game() {
   const { t } = useI18n();
-  const hash = useScreen(ORDER),
+  const hash = useScreen(ORDER, OVER),
     [p, profile] = useState(() => P.loadProfile()),
     [save] = useState(() => new ManagerSave()),
     { state: f, status: saveStatus } = useManagerSave(save),
@@ -77,7 +77,7 @@ function Game() {
     [utLast, utDone] = useState<UtDone | null>(null),
     // Com as duas carreiras salvas, o portal do Hub mostra uma de cada vez.
     [lens, see] = useState<"carreira" | "solo">("carreira");
-  const [mode, tab = "hub", sub = ""] = hash.slice(1).split("/");
+  const [mode, tab = "hub", sub = "", item = ""] = hash.slice(1).split("/");
   useEffect(() => {
     P.saveProfile(p);
     setMuted(p.audioMuted);
@@ -410,7 +410,7 @@ function Game() {
           profile={pill}
         />
       ) : mode === "solo" ? (
-        <Solo s={s} set={solo} nick={p.nick} tab={tab} sub={sub} />
+        <Solo s={s} set={solo} nick={p.nick} tab={tab} sub={sub} item={item} />
       ) : mode === "ut" ? (
         <UT
           tools={
@@ -449,7 +449,7 @@ function Game() {
               ))}
             </div>
           )}
-          <Portal key={world.id} world={world} base="#hltv/" section={tab} />
+          <Portal key={world.id} world={world} base="#hltv/" section={tab} itemId={sub} />
         </main>
       ) : (
         <Landing />

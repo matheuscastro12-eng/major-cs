@@ -10,7 +10,8 @@
      --m-out    chega, sai, responde. É a do dia a dia.
      --m-both   já estava na tela e vai para outro lugar.
    Quanto anda
-     --m-near   assenta no lugar. --m-side: veio do lado. --m-deep: veio de dentro.
+     --m-near   assenta no lugar. --m-side: veio do lado.
+     --m-step   uma parte da tela depois da outra: título, assunto, resto.
 
    Só transform e opacity. Teclado não anima. Nada segura o clique.
    Com movimento reduzido as distâncias zeram e sobra a troca de opacidade. */
@@ -24,10 +25,10 @@
   --m-both: cubic-bezier(0.77, 0, 0.175, 1);
   --m-near: 8px;
   --m-side: 20px;
-  --m-deep: 0.975;
+  --m-step: 40ms;
 }
 @media (prefers-reduced-motion: reduce) {
-  :root { --m-near: 0px; --m-side: 0px; --m-deep: 1; }
+  :root { --m-near: 0px; --m-side: 0px; --m-step: 0ms; }
 }
 
 /* Dedo no botão: desce na hora, volta macio. O mesmo gesto em botão, chave, aba e link; quem tem o próprio, fica com ele. */
@@ -47,7 +48,7 @@ html body :where(a, button, summary):active { transition-duration: 0s; }
 ::view-transition-old(m-page):only-child { animation: m-page var(--m-move) ease both; opacity: 1; }
 @keyframes m-page { to { opacity: 0; } }
 
-/* Diálogo: vem de dentro; gaveta e ficha, da beirada onde moram. Saem pelo mesmo caminho, mais depressa. A tela só
+/* Diálogo: vem de dentro; o menu, da beirada onde mora. Saem pelo mesmo caminho, mais depressa. A tela só
    esquece o diálogo depois que ele saiu: ver afterExit(). */
 :where(dialog) { position: fixed; inset-block: 0; overflow: auto; }
 dialog:is(.sheet, .theater, .gotv-leave), .utcab > dialog {
@@ -57,8 +58,7 @@ dialog:is(.sheet, .theater, .gotv-leave), .utcab > dialog {
   translate: var(--from);
   transition: opacity var(--m-quick) ease, scale var(--m-quick) var(--m-out), translate var(--m-quick) ease-in;
 }
-dialog:is(.fm-drawer, .fm-player-sheet), .utcab > dialog { --from: -100% 0; opacity: 1; scale: 1; }
-dialog.fm-player-sheet { --from: 100% 0; }
+dialog.fm-drawer, .utcab > dialog { --from: -100% 0; opacity: 1; scale: 1; }
 dialog:is(.sheet, .theater, .gotv-leave)[open], .utcab > dialog[open] {
   animation: none;
   opacity: 1;
@@ -71,7 +71,7 @@ dialog:is(.sheet, .theater, .gotv-leave)::backdrop, .utcab > dialog::backdrop { 
 dialog:is(.sheet, .theater, .gotv-leave)[open]::backdrop, .utcab > dialog[open]::backdrop { opacity: 1; transition-duration: var(--m-move); }
 @starting-style {
   dialog:is(.sheet, .theater, .gotv-leave)[open] { opacity: 0; scale: var(--m-deep); translate: var(--from); }
-  dialog:is(.fm-drawer, .fm-player-sheet)[open], .utcab > dialog[open] { opacity: 1; scale: 1; translate: var(--from); }
+  dialog.fm-drawer[open], .utcab > dialog[open] { opacity: 1; scale: 1; translate: var(--from); }
   dialog:is(.sheet, .theater, .gotv-leave)[open]::backdrop, .utcab > dialog[open]::backdrop { opacity: 0; }
 }
 /* Para sair, ele precisa continuar por cima da página até o fim. Onde o navegador não sabe fazer isso, some na hora. */

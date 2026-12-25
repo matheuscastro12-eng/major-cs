@@ -417,7 +417,7 @@ export function answerCoachDecision(match: LiveMatchState, choice: CoachChoice, 
 
 // ─── Execuções ───────────────────────────────────────────────────────────────
 
-const siteLandmark = (mapId: MapId, site: 'A' | 'B') =>
+export const siteLandmark = (mapId: MapId, site: 'A' | 'B') =>
   site === 'A' ? MAP_UNIT_POSITIONS[mapId].siteA : MAP_UNIT_POSITIONS[mapId].siteB;
 
 /** Bomb em que o plano termina, ou null para um default. */
@@ -491,7 +491,7 @@ function askUtility(m: LiveMatchState, side: Side, smokes: string[], molly: stri
 }
 
 /** Metros de corredor que faltam até o landmark, pelo caminho mais curto. */
-function metresTo(m: LiveMatchState, unit: LiveUnit, landmark: string): number {
+export function metresTo(m: LiveMatchState, unit: LiveUnit, landmark: string): number {
   let [from, left] = [unit.targetLandmark, (1 - unit.progress) * laneMetres(m.mapId, unit.originLandmark, unit.targetLandmark)];
   for (const hop of findPath(m.mapId, from, landmark)) {
     left += laneMetres(m.mapId, from, hop);
@@ -599,7 +599,7 @@ function exposed(m: LiveMatchState, side: Side, from: string, to: string, progre
 const zoneCache = new Map<string, Zone>();
 
 /** Zona do callout pela régua das demos; o que o minerador não lista vai para o lado que mais o usa nas demos. */
-function zoneOf(mapId: MapId, landmark: string): Zone {
+export function zoneOf(mapId: MapId, landmark: string): Zone {
   const key = `${mapId}|${landmark}`;
   let zone = zoneCache.get(key) ?? demoZoneOf(mapId, landmark);
   if (!zone) {
@@ -2505,6 +2505,18 @@ export function tickLiveMatch(match: LiveMatchState, dtSec: number, meta: MapMet
   }
   m.rngState = Math.floor(rng() * 4294967296);
   return m;
+}
+
+/**
+ * O mapa acabou, mas o último corpo ainda está no ar. O mundo da engine anda mais um pouco só no registro que a tela toca;
+ * a partida devolvida não muda.
+ */
+export function playEpilogue(match: LiveMatchState, meta: MapMeta, seconds = 3): LiveMatchState {
+  if (!match.finished || !match.sim?.log || !meta.stage) return match;
+  const m = cloneMatch(match);
+  const rng = makeRng(m.rngState);
+  for (let left = seconds; left > 0; left -= ENGINE_STEP) runEngine(m, meta, [], rng);
+  return match;
 }
 
 /**

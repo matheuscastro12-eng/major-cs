@@ -10,6 +10,7 @@ const REEL_KEY = "rtm-v3-live-view";
 const SCREEN_KEY = "rtm-v3-live-screen";
 const GRAPHICS_KEY = "rtm-v3-live-graphics";
 const TAB_KEY = "rtm-v3-match-tab";
+const ENCORE_KEY = "rtm-v3-live-replay";
 const FELL_KEY = "rtm-v3-live-fell";
 /** Por este tempo depois de uma queda, o automático abre leve. */
 const CAREFUL_MS = 3 * 86_400_000;
@@ -34,6 +35,10 @@ export const readReel = () => read(REEL_KEY) !== "full";
 export const saveReel = (on: boolean) => write(REEL_KEY, on ? "moments" : "full");
 export const readScreen = (): MatchScreen => (read(SCREEN_KEY) === "radar" ? "RADAR" : "3D");
 export const saveScreen = (screen: MatchScreen) => write(SCREEN_KEY, screen === "RADAR" ? "radar" : "3d");
+
+/** true = o lance que decide um round nosso passa de novo, visto de fora. */
+export const readEncore = () => read(ENCORE_KEY) !== "off";
+export const saveEncore = (on: boolean) => write(ENCORE_KEY, on ? "on" : "off");
 
 /** true = a tabela da partida abre como o placar do TAB. */
 export const readTab = () => read(TAB_KEY) === "on";

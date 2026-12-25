@@ -1,14 +1,14 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { startUtMatchServer } from '../../../../server/ut-match-server.mjs';
-import type { UtServerHandle, UtServerOptions } from '../../../../server/ut-match-server.mjs';
-import { Wire } from '../../../../server/wire.testkit.ts';
+import { describe, expect, it } from 'vitest';
+import { arrives, boot, LIMIT, until, Wire } from '../../../../server/wire.testkit.ts';
 import { makeRng } from '../../../engine/rng.ts';
 import { findPlan, MAP_IDS, MAP_TACTICAL_PLANS } from '../../data/maps.ts';
 import type { LiveMatchState, MapMeta } from '../../types.ts';
 import {
   applyLiveQuickCall, createLiveMatchFromLineups, getOpponentScore, getPlanSite, getUserScore, startNextRound, tickLiveMatch, WEAPONS,
 } from '../liveMatch.ts';
+import { isMapOver, swapsBy } from '../overtime.ts';
 import { createProfile, recordMatchToProfile } from '../profile.ts';
+import { formSwing, tradeChance } from '../roleplay.ts';
 import type { SaveStorage } from '../storage.ts';
 import { arenaElo } from './arena.ts';
 import { averageOverall, cardFromId, createUtCard, getUtTemplate, UT_CARD_CATALOG } from './cards.ts';
@@ -835,20 +835,26 @@ describe('regras do PvP', () => {
     }
     for (const junk of [null, 7, 'oi', {}, { ...valid, clubName: '  ' }]) expect(verifyOnlineClub(junk)).toBeNull();
   });
+
+  it('a carta evoluída joga online com os atributos do nível que a conta tem', () => {
+    const squad = ['cria4-fa-danoco', 'base-fa-nicks', 'base-fa-juve', 'base-fa-mlhzin', 'base-mibr-nqz'].map((id) => `${id}~1`);
+    const enter = (level: number) => {
+      const track = { level, progress: { matches: 0, wins: 0, kills: 0, clutches: 0, goodRatings: 0 } };
+      return utLineup(verifyOnlineClub({ clubName: 'Brasa', squad }, { active: null, tracks: { 'fa-danoco': track } })!.squad, 'a')[0];
+    };
+    const [grown, claimed] = [enter(4), enter(1)];
+    expect(grown.attributes).toEqual(getUtTemplate('cria4-fa-danoco')!.attributes);
+    // Nível que a conta não tem não vale: entra a carta original, nos atributos também.
+    expect(claimed.attributes).toEqual(getUtTemplate('base-fa-danoco')!.attributes);
+    // Em campo: ela varia menos de um dia para o outro e troca mais o companheiro.
+    expect(formSwing(grown.attributes)).toBeLessThan(formSwing(claimed.attributes) - 0.2);
+    expect(tradeChance(grown.attributes, 0.6)).toBeGreaterThan(tradeChance(claimed.attributes, 0.6) + 0.1);
+  });
 });
 
 // ─── Servidor de verdade, com sockets de verdade ─────────────────────────────
 
 describe('servidor PvP', () => {
-  let server: UtServerHandle | null = null;
-  const boot = async (options: UtServerOptions = {}) => {
-    server = await startUtMatchServer(0, { tickMs: 10, simSpeed: 20, ...options });
-    return server;
-  };
-  afterEach(async () => {
-    await server?.close();
-    server = null;
-  });
   const onlineClub = (seed: number, name: string): OnlineClub => ({ ...toOnlineClub(club(seed))!, clubName: name });
 
   async function pair(url: string) {
@@ -881,8 +887,8 @@ describe('servidor PvP', () => {
     return da.veto.pickedMaps[0];
   }
 
-  it('sala → veto BO1 → freeze secreto → round no servidor → chamada rápida → timeout', async () => {
-    const { url } = await boot({ simSpeed: 3 });
+  it('sala → veto BO1 → freeze secreto → round no servidor → chamada rápida → timeout', async (t) => {
+    const { url } = await boot(t, { simSpeed: 3, freezeMs: 10_000, vetoTurnMs: 15_000 });
     const { a, b } = await pair(url);
     const mapId = await veto(a, b);
 
@@ -938,10 +944,10 @@ describe('servidor PvP', () => {
     expect(JSON.stringify(tr.log)).not.toContain(`"activePlanId":"${answer.id}"`);
     a.socket.close();
     b.socket.close();
-  }, 20_000);
+  }, LIMIT);
 
-  it('limita os timeouts, joga até o fim e entrega o mesmo placar aos dois', async () => {
-    const { url } = await boot({ simSpeed: 400, freezeMs: 20, timeoutMs: 30, vetoTurnMs: 20 });
+  it('limita os timeouts, joga até o fim e entrega o mesmo placar aos dois', async (t) => {
+    const { url } = await boot(t, { simSpeed: 400, timeoutMs: 30 });
     const { a, b } = await pair(url);
     const asked = { count: 0 };
     a.socket.addEventListener('message', (e) => {
@@ -957,21 +963,21 @@ describe('servidor PvP', () => {
     expect(a.log.filter((m) => m.type === 'TIMEOUT_START').length).toBe(2);
     expect(ra.won).toBe(!rb.won);
     expect([ra.scoreYou, ra.scoreOpponent]).toEqual([rb.scoreOpponent, rb.scoreYou]);
-    expect(Math.max(ra.scoreYou, ra.scoreOpponent)).toBe(13);
+    // O servidor sorteia a partida, e ela pode ir para a prorrogação.
+    expect(isMapOver(ra.scoreYou, ra.scoreOpponent)).toBe(true);
     expect(ra.eloDelta + rb.eloDelta).toBe(0);
     expect(ra.summary!.players).toHaveLength(10);
     expect(ra.summary!.mvp.nick).toBe(rb.summary!.mvp.nick);
     expect(ra.forfeit).toBe(false);
     const applied = applyOnlineResult(club(1), ra).state;
     expect(applied.elo).toBe(1000 + ra.eloDelta);
-    // A troca de lado aconteceu depois do round 12.
     const sides = a.log.flatMap((m) => (m.type === 'FREEZE_START' ? [[m.round, m.side] as const] : []));
     const first = sides[0][1];
-    for (const [round, side] of sides) expect(side === first).toBe(round <= 12);
-  }, 20_000);
+    for (const [round, side] of sides) expect(side === first).toBe(swapsBy(round) % 2 === 0);
+  }, LIMIT);
 
-  it('queda pausa a partida, a chave traz o jogador de volta e a ausência longa perde', async () => {
-    const { url } = await boot({ simSpeed: 1, freezeMs: 20, vetoTurnMs: 20, reconnectGraceMs: 1200 });
+  it('queda pausa a partida, a chave traz o jogador de volta e a ausência longa perde', async (t) => {
+    const { url } = await boot(t, { simSpeed: 1, reconnectGraceMs: 1200 });
     const { a, b, roomCode, tokens } = await pair(url);
     await b.next('MATCH_STATE', (m) => m.phase === 'LIVE');
     a.socket.close();
@@ -997,10 +1003,10 @@ describe('servidor PvP', () => {
     const { result } = await b.next('MATCH_END');
     expect(result).toMatchObject({ won: true, forfeit: true });
     expect(result.eloDelta).toBeGreaterThan(0);
-  }, 20_000);
+  }, LIMIT);
 
-  it('quem volta no freeze encontra a decisão ainda trancada', async () => {
-    const { url } = await boot({ vetoTurnMs: 20 });
+  it('quem volta no freeze encontra a decisão ainda trancada', async (t) => {
+    const { url } = await boot(t, { freezeMs: 10_000 });
     const { a, b, roomCode, tokens } = await pair(url);
     await Promise.all([a.next('FREEZE_START'), b.next('FREEZE_START')]);
     a.send({ type: 'FREEZE_DECISION', round: 1, buyType: 'ECO', planId: null });
@@ -1013,10 +1019,10 @@ describe('servidor PvP', () => {
     expect(await back.next('FREEZE_ACK')).toMatchObject({ round: 1, buyType: 'ECO', planId: null });
     expect(back.log.some((m) => m.type === 'FREEZE_START')).toBe(true);
     expect(back.log.some((m) => m.type === 'OPPONENT_READY')).toBe(false);
-  }, 20_000);
+  }, LIMIT);
 
-  it('pareia pela fila e aguenta mensagem malformada sem cair', async () => {
-    const { url, stats } = await boot({ queueTimeoutMs: 400 });
+  it('pareia pela fila e aguenta mensagem malformada sem cair', async (t) => {
+    const { url, stats } = await boot(t, { queueTimeoutMs: 400, vetoTurnMs: 15_000 });
     const wires = [new Wire(url), new Wire(url), new Wire(url)];
     await Promise.all(wires.map((w) => w.open()));
     const [a, b, far] = wires;
@@ -1032,60 +1038,65 @@ describe('servidor PvP', () => {
     expect((await a.next('ROOM_JOINED')).opponent.clubName).toBe('Bravo');
     await far.next('QUEUE_TIMEOUT');
     expect(stats()).toMatchObject({ rooms: 1, queue: 0, clients: 3 });
-  }, 20_000);
+  }, LIMIT);
 
   // ─── O cliente do navegador contra o servidor ──────────────────────────────
 
-  function browser(url: string, seed: number, callbacks: OnlineCallbacks, extra = {}) {
+  function browser(url: string, seed: number, callbacks: OnlineCallbacks) {
     const state = club(seed);
-    return createUtOnlineClient({ url, club: toOnlineClub(state)!, callbacks, fallbackBattles: () => state.squadBattles, reconnectDelayMs: 20, ...extra });
+    return createUtOnlineClient({ url, club: toOnlineClub(state)!, callbacks, fallbackBattles: () => state.squadBattles, reconnectDelayMs: 20, connectTimeoutMs: LIMIT });
   }
 
-  it('onlineClient joga pela sala, reconecta sozinho e recebe o resultado', async () => {
-    const { url } = await boot({ simSpeed: 400, freezeMs: 20, vetoTurnMs: 200 });
+  it('onlineClient joga pela sala, reconecta sozinho e recebe o resultado', async (t) => {
+    const { url } = await boot(t, { simSpeed: 400, vetoTurnMs: 200 });
     const rounds = new Set<number>();
     const statuses: string[] = [];
     let session: OnlineSession | null = null;
     let dropped = false;
-    const results = await new Promise<OnlineMatchResult[]>((resolve) => {
-      const ends: OnlineMatchResult[] = [];
-      const onMatchEnd = (r: OnlineMatchResult) => { if (ends.push(r) === 2) resolve(ends); };
-      const guest = browser(url, 2, { onMatchEnd, onVeto: (v) => { if (v.yourTurn) guest.banMap(v.veto.available[0]); } });
-      const host = browser(url, 1, {
-        onStatus: (s) => statuses.push(s), onMatchEnd,
-        onRoomCreated: (code) => guest.joinRoom(` ${code.toLowerCase()} `),
-        onOpponent: (_, s) => { session = s; },
-        onVeto: (v) => { if (v.yourTurn) host.banMap(v.veto.available[0]); },
-        onFreezeStart: (f) => {
-          rounds.add(f.round);
-          host.decideFreeze(f.round, 'FULL', MAP_TACTICAL_PLANS[f.mapId][0].id);
-          // Uma queda de rede no meio: outro socket assume a chave e o servidor fecha o deste cliente.
-          // Uma vez só: quem volta durante o freeze recebe o FREEZE_START de novo.
-          if (f.round === 3 && !dropped && session) {
-            dropped = true;
-            const thief = new WebSocket(url);
-            const { roomCode, token } = session;
-            thief.onopen = () => thief.send(JSON.stringify({ type: 'REJOIN', protocol: PROTOCOL, roomCode, token }));
-          }
-        },
-      });
-      host.createRoom();
+    const results: OnlineMatchResult[] = [];
+    const onMatchEnd = (r: OnlineMatchResult) => void results.push(r);
+    const guest = browser(url, 2, { onMatchEnd, onVeto: (v) => { if (v.yourTurn) guest.banMap(v.veto.available[0]); } });
+    const host = browser(url, 1, {
+      onStatus: (s) => statuses.push(s), onMatchEnd,
+      onRoomCreated: (code) => guest.joinRoom(` ${code.toLowerCase()} `),
+      onOpponent: (_, s) => { session = s; },
+      onVeto: (v) => { if (v.yourTurn) host.banMap(v.veto.available[0]); },
+      onFreezeStart: (f) => {
+        rounds.add(f.round);
+        host.decideFreeze(f.round, 'FULL', MAP_TACTICAL_PLANS[f.mapId][0].id);
+        // Uma queda de rede no meio: outro socket assume a chave e o servidor fecha o deste cliente.
+        // Uma vez só: quem volta durante o freeze recebe o FREEZE_START de novo.
+        if (f.round === 3 && !dropped && session) {
+          dropped = true;
+          const thief = new WebSocket(url);
+          const { roomCode, token } = session;
+          thief.onopen = () => thief.send(JSON.stringify({ type: 'REJOIN', protocol: PROTOCOL, roomCode, token }));
+        }
+      },
     });
+    host.createRoom();
+    await until(() => results.length === 2, 'os dois receberem o resultado');
     expect(results[0].won).toBe(!results[1].won);
     expect(rounds.size).toBeGreaterThanOrEqual(13);
     expect(statuses).toEqual(['CONNECTING', 'WAITING_FRIEND', 'PLAYING', 'RECONNECTING', 'PLAYING', 'FINISHED']);
-  }, 20_000);
+  }, LIMIT);
 
-  it('sem servidor ou sem adversário, cai para os Squad Battles', async () => {
-    const fallback = (url: string, extra = {}) => new Promise<{ reason: FallbackReason; battles: number; status: string }>((resolve) => {
-      const c = browser(url, 1, { onFallback: ({ reason, battles }) => resolve({ reason, battles: battles.length, status: c.status }) }, extra);
+  it('sem servidor ou sem adversário, cai para os Squad Battles', async (t) => {
+    const queueUp = (url: string) => {
+      const ends: { reason: FallbackReason; battles: number; status: string }[] = [];
+      const c = browser(url, 1, { onFallback: ({ reason, battles }) => void ends.push({ reason, battles: battles.length, status: c.status }) });
       c.joinQueue();
-    });
-    const { url, close } = await boot({ queueTimeoutMs: 60 });
-    expect(await fallback(url)).toEqual({ reason: 'QUEUE_TIMEOUT', battles: 4, status: 'FALLBACK' });
+      return ends;
+    };
+    const { url, close } = await boot(t, { queueTimeoutMs: 60 });
+    const alone = queueUp(url);
+    await until(() => alone.length > 0, 'a fila desistir');
+    expect(alone).toEqual([{ reason: 'QUEUE_TIMEOUT', battles: 4, status: 'FALLBACK' }]);
     await close();
-    server = null;
-    expect(await fallback(url)).toEqual({ reason: 'SERVER_UNREACHABLE', battles: 4, status: 'FALLBACK' });
-    expect(await fallback('isto não é url')).toMatchObject({ reason: 'SERVER_UNREACHABLE' });
-  }, 20_000);
+    for (const nowhere of [url, 'isto não é url']) {
+      const ends = queueUp(nowhere);
+      await arrives(() => ends.length > 0);
+      expect(ends).toEqual([{ reason: 'SERVER_UNREACHABLE', battles: 4, status: 'FALLBACK' }]);
+    }
+  }, LIMIT);
 });

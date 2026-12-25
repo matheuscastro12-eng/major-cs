@@ -19,7 +19,7 @@ const atRank = (s: FmCareerState, vrsRank: number): FmCareerState => {
 };
 
 describe('virada da temporada', () => {
-  const last = quiet(advance(career('redcanids'), 25)),
+  const last = quiet(advance(career('galorys'), 25)),
     s = until(last, (x) => x.season === 2);
 
   it('para na segunda com o ano inteiro: posição, séries, prêmio e o pedido novo', () => {
@@ -48,7 +48,7 @@ describe('virada da temporada', () => {
   it('o pedido do ano sai da posição de agora, e o patrocínio anda metade do caminho para cima ou para baixo', () => {
     const base = career('mibr'),
       { monthlySponsorK } = F.getUserClub(base);
-    for (const [rank, asked] of [[4, 3], [12, 12], [20, 18], [38, 27]]) {
+    for (const [rank, asked] of [[4, 3], [12, 12], [20, 18], [33, 27], [44, 36]]) {
       const next = openBoardYear(atRank(base, rank));
       expect(next.boardroom).toMatchObject({ startRank: rank, expectedRank: asked });
       expect(F.getUserClub(next).monthlySponsorK).toBe(Math.round((monthlySponsorK + marketSponsorK(rank)) / 2));
@@ -71,7 +71,7 @@ describe('virada da temporada', () => {
 
 describe('corte do Major', () => {
   const week = SEASON_CALENDAR.find((w) => w.cutFor)!.week;
-  it.each([['furia', true], ['oddik', false]])('%s: a segunda seguinte diz se entrou e por quantos pontos', (id, inside) => {
+  it.each([['furia', true], ['bountyhunters', false]])('%s: a segunda seguinte diz se entrou e por quantos pontos', (id, inside) => {
     const s = until(quiet(advance(career(id), week - 1)), (x) => x.week === week + 1),
       stop = find(s, 'CUT')!,
       line = F.cutLine(s, week)!;
@@ -101,9 +101,10 @@ describe('convite e prêmio do Major', () => {
 
   it('o caixa recebe o que a tabela mostra, até quando ela mostra nada', () => {
     const cut = SEASON_CALENDAR.find((w) => w.cutFor === major.majorCycle)!.week,
-      eve = advance(career('redcanids'), cut - 1),
-      points = eve.clubs.find((c) => c.vrsRank === MAJOR_FIELD - 1)!.vrsPoints - 1,
-      inside = advance({ ...eve, clubs: eve.clubs.map((c) => (c.id === 'redcanids' ? { ...c, vrsPoints: points } : c)) }, start.week - cut),
+      eve = advance(career('galorys'), cut - 1),
+      // Com folga na linha: a semana do corte ainda mexe no ranking.
+      points = eve.clubs.find((c) => c.vrsRank === MAJOR_FIELD - 6)!.vrsPoints - 1,
+      inside = advance({ ...eve, clubs: eve.clubs.map((c) => (c.id === 'galorys' ? { ...c, vrsPoints: points } : c)) }, start.week - cut),
       [last] = playWeek(quiet(inside), false).matchHistory;
     expect(last).toMatchObject({ tournamentName: major.name, place: [25, 32], prizeK: 0 });
     expect(F.clubPrizeK(major, last.place!)).toBe(0);
@@ -143,7 +144,7 @@ describe('domingo', () => {
   });
 
   it('a coletiva depois do título começa pela taça', () => {
-    const s = playWeek(quiet(career('redcanids')), true),
+    const s = playWeek(quiet(career('galorys')), true),
       [last] = s.matchHistory,
       opened = F.getDepth(s).press.find((p) => p.kind === 'POS_JOGO' && p.week === last.week && p.season === last.season);
     expect(last.place).toEqual([1, 1]);
@@ -154,7 +155,7 @@ describe('domingo', () => {
 
 describe('porta do evento', () => {
   it('a previsão é o evento que a semana abre, para clube grande e pequeno', () => {
-    for (const id of ['furia', 'redcanids', 'imperial']) {
+    for (const id of ['furia', 'galorys', 'imperial']) {
       for (const s of [career(id), advance(career(id), 3), advance(career(id), 11)]) {
         const cal = getCalendarWeek(s.week);
         if (cal.tournaments.some((t) => t.kind === 'MAJOR' || t.opensAt)) continue;
@@ -164,7 +165,7 @@ describe('porta do evento', () => {
   });
 
   it('diz a razão certa: região, posição com os pontos, ou já passou da faixa', () => {
-    const s = career('redcanids'),
+    const s = career('galorys'),
       all = SEASON_CALENDAR.flatMap((w) => w.tournaments).filter((t) => t.kind !== 'PAUSA' && t.kind !== 'MAJOR'),
       { region, vrsPoints } = F.getUserClub(s);
     for (const t of all) {

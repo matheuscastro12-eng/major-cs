@@ -45,8 +45,8 @@ export type Deed =
   | { do: 'ASK'; who: Who; pct: number; weeks: number }
   | { do: 'SWAP'; up: Who; down: Who }
   | { do: 'RENEW'; who: Who; salaryK: number; months: number }
-  /** `when` só quando a proposta não chega hoje: o mercado reabre na segunda, ou já há uma venda na mesa. */
-  | { do: 'OFFER'; who: Who; clubId: string; priceK: number; when?: 'SEGUNDA' | 'DEPOIS' }
+  /** `when` só quando a proposta não chega hoje: há um campeonato no meio, o mercado reabre na segunda, ou já há uma venda na mesa. */
+  | { do: 'OFFER'; who: Who; clubId: string; priceK: number; when?: 'ABERTURA' | 'SEGUNDA' | 'DEPOIS' }
   | { do: 'PAIR'; by: number }
   /** Relação com o técnico e moral, fora do que cada um já sente ao ouvir a resposta. */
   | { do: 'BOND' | 'MORALE'; who: Who; by: number }

@@ -4,16 +4,19 @@ import type { AdvanceView } from "./advanceController";
 import { dayFull, dayShort, noteText } from "./fmText";
 import type { ManagerSave, SaveStatus } from "./managerSave";
 
-/** Sete posições da semana: passado, hoje e o dia do jogo. */
+/** Sete posições da semana: passado, hoje, o dia do jogo e o dia em que o mercado abre. */
 export function WeekRuler({ s }: { s: F.FmCareerState }) {
+  const { t } = useI18n();
   const { day, fixture } = F.getDayContext(s),
-    rival = s.clubs.find((c) => c.id === fixture?.opponentId);
+    rival = s.clubs.find((c) => c.id === fixture?.opponentId),
+    opening = F.openingDay(s);
   return (
     <ol className="fm-progress" aria-hidden="true">
       {[0, 1, 2, 3, 4, 5, 6].map((d) => (
         <li key={d} data-fixture={d === F.MATCH_DAY && !!rival || undefined} data-state={d < day ? "past" : d === day ? "now" : undefined}>
           <span>{dayShort(d)}</span>
           {d === F.MATCH_DAY && rival && <small>{rival.tag}</small>}
+          {d === opening?.day && <small data-maybe={!opening.sure || undefined}>{t("desk.ruler")}</small>}
         </li>
       ))}
     </ol>
@@ -71,7 +74,7 @@ export default function FmAdvanceStrip({
   view: AdvanceView;
   save: ManagerSave;
   status: SaveStatus;
-  /** A Visão Geral já mostra o registro na faixa Hoje. */
+  /** A Visão Geral já mostra o registro na linha do título. */
   quiet: boolean;
 }) {
   const { t } = useI18n();

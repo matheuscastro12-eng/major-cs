@@ -181,7 +181,14 @@ export interface AntiStratPlan {
 // ─── 4. Comissão, agenda e condição ──────────────────────────────────────────
 
 /** 0..100. */
-export interface StaffAttributes { tatica: number; analise: number; psicologia: number; scouting: number; disciplina: number }
+export interface StaffAttributes {
+  tatica: number;
+  analise: number;
+  psicologia: number;
+  scouting: number;
+  /** Só em save antigo: não muda nada, então não aparece nem entra no preço. */
+  disciplina?: number;
+}
 
 export interface StaffCandidate {
   id: string;
@@ -441,6 +448,21 @@ export interface NegotiationTable {
   rivalMoveId?: string;
   /** Proposta recebida que virou mesa. */
   decisionId?: string;
+  /** Dia em que a conversa parou por causa de um campeonato. O prazo volta a correr quando ela voltar. */
+  heldSince?: number;
+}
+
+/** A mesa do clube fechada por um campeonato. */
+export interface ClosedDesk { closedDay: number; name: string }
+/** Nome marcado com a mesa fechada. `toldDay` é o dia em que a carta com ele saiu. */
+export interface QueuedTalk { playerId: string; toldDay?: number }
+/** A carta do dia em que a mesa abre, em ids de jogador: quem estava marcado, as conversas que esperaram e os contratos que venceriam no torneio. */
+export interface DeskLetter {
+  /** Campeonato que fechou a nossa mesa. null quando só o clube dele estava em campo. */
+  event: string | null;
+  talks: string[];
+  tables: string[];
+  contracts: string[];
 }
 
 export type MemoryCode = 'FECHOU' | 'PAGOU_PEDIDO' | 'OFENDEU' | 'BLEFOU' | 'SAIU' | 'ULTIMATO' | 'DESISTIU' | 'PROMESSA';
@@ -600,6 +622,12 @@ export interface FmDepthState {
   comingOffers: ComingOffer[];
   /** Jogadores na vitrine e a semana em que entraram nela. */
   listed: Record<string, number>;
+  /** Presente enquanto a mesa está fechada. */
+  desk?: ClosedDesk;
+  /** Com quem falar quando a mesa abrir. */
+  deskQueue: QueuedTalk[];
+  /** Contrato que venceria com a mesa fechada e a última semana em que ele espera. */
+  heldContracts: Record<string, number>;
   /** Último Major cujo bônus já foi pago. */
   paidMajorKey: string | null;
 
