@@ -10,7 +10,7 @@
 // dado mude entre a leitura e a gravação, nada é aplicado fora da regra.
 import type { NeonQueryFunction } from '@neondatabase/serverless';
 import { ATTENTION_STATUSES } from './order-settle.js';
-import { accessOverridesDdl, accountReference, paidMethodEvidence } from './payments.js';
+import { accessOverridesDdl, accountReference, erasedSalesDdl, paidMethodEvidence } from './payments.js';
 import { checkoutKey } from './purchase-event.js';
 import { rtmEmailFromCorrelation } from './woovi.js';
 
@@ -321,23 +321,35 @@ export function listOrders(orders: Order[], body: Row): Page<Order> & { facets: 
 export interface ConfirmedSale { ck: string; day: string; method: string; cents: number }
 /** coins e passe pagos (rtm_coin_orders), sempre pelo valor do pedido */
 export interface OrderTotal { method: string; product: 'coins' | 'passe'; orders: number; cents: number }
+/** venda da vitalícia de quem excluiu a conta (rtm_erased_sales). cents = null: o webhook não gravou o valor */
+export interface ErasedSale { ck: string; day: string | null; method: string; cents: number | null }
 /** uma venda da vitalícia. day = null: conta paga sem a data do pagamento */
 export interface LifetimeSale { day: string | null; method: string; cents: number; confirmed: boolean }
 
+/** quem excluiu a conta e voltou com a mesma compra já é contado como pessoa */
+export function goneSales(people: Person[], erased: ErasedSale[]): ErasedSale[] {
+  const back = new Set(people.flatMap((p) => p.charges));
+  return erased.filter((e) => !back.has(e.ck));
+}
+
 /** Todas as vendas da vitalícia, cada uma com um valor só: o que entrou, quando o webhook gravou; o preço de
  *  hoje, nas de antes desse registro. Receita total, do dia e por método somam esta lista, então não divergem. */
-export function lifetimeSales(people: Person[], priceCents: number, confirmed: ConfirmedSale[] = []): LifetimeSale[] {
+export function lifetimeSales(people: Person[], priceCents: number, confirmed: ConfirmedSale[] = [], gone: ErasedSale[] = []): LifetimeSale[] {
   const recorded = new Set(confirmed.map((c) => c.ck));
-  const known = new Set(people.flatMap((p) => p.charges));
-  const estimated = people
-    .filter((p) => p.method !== null && p.method !== 'admin' && !p.charges.some((ck) => recorded.has(ck)))
-    .map((p) => ({ day: p.paidAt && spDay(p.paidAt), method: publicMethod(p.method), cents: priceCents, confirmed: false }));
+  const known = new Set([...people.flatMap((p) => p.charges), ...gone.map((g) => g.ck)]);
+  const left = gone.filter((g) => !recorded.has(g.ck)).map(({ day, method, cents }) => ({ day, method, cents: cents ?? priceCents, confirmed: cents !== null }));
+  const estimated = [
+    ...people
+      .filter((p) => p.method !== null && p.method !== 'admin' && !p.charges.some((ck) => recorded.has(ck)))
+      .map((p) => ({ day: p.paidAt && spDay(p.paidAt), method: publicMethod(p.method), cents: priceCents, confirmed: false })),
+    ...left.filter((s) => !s.confirmed),
+  ];
   // cobrança sem dono conhecido: é a venda de alguém do mesmo dia, que não pode entrar também como estimada
   for (const c of confirmed.filter((s) => !known.has(s.ck))) {
     const same = estimated.findIndex((e) => e.day === c.day && (e.method === c.method || e.method === 'desconhecido'));
     if (same >= 0) estimated.splice(same, 1);
   }
-  return [...confirmed.map(({ day, method, cents }) => ({ day, method, cents, confirmed: true })), ...estimated];
+  return [...confirmed.map(({ day, method, cents }) => ({ day, method, cents, confirmed: true })), ...left.filter((s) => s.confirmed), ...estimated];
 }
 
 export function salesByMethod(sales: LifetimeSale[]): { method: string; n: number; cents: number }[] {
@@ -407,13 +419,17 @@ export function computeKpis(people: Person[], priceCents: number, sales: Lifetim
 export const publicMethod = (m: string | null): string => (!m || m === 'legacy' ? 'desconhecido' : m);
 
 /** cadastros × vendas por dia (fuso de SP). Cadastro = 1ª vez que o e-mail aparece, pagando ou não. */
-export function buildTrend(people: Person[], days = 30, now = Date.now()): { day: string; signups: number; sales: number }[] {
+export function buildTrend(people: Person[], days = 30, now = Date.now(), gone: ErasedSale[] = []): { day: string; signups: number; sales: number }[] {
   const out = new Map<string, { day: string; signups: number; sales: number }>();
   for (let i = days - 1; i >= 0; i--) { const day = spDay(now - i * DAY_MS); out.set(day, { day, signups: 0, sales: 0 }); }
   for (const p of people) {
     const s = p.createdAt && out.get(spDay(p.createdAt));
     if (s) s.signups += 1;
     const v = p.paidAt && p.method !== 'admin' && out.get(spDay(p.paidAt));
+    if (v) v.sales += 1;
+  }
+  for (const g of gone) {
+    const v = g.day && out.get(g.day);
     if (v) v.sales += 1;
   }
   return [...out.values()];
@@ -463,6 +479,7 @@ export function ensureCrmSchema(sql: CrmSql): Promise<void> {
     // mesma DDL do api/ranking.ts — garante a tabela mesmo se o ranking nunca rodou nesta instância
     sql`CREATE TABLE IF NOT EXISTS rtm_match_reports (code TEXT, email TEXT, nick TEXT, won BOOLEAN NOT NULL, status TEXT DEFAULT 'pending', reported_at TIMESTAMPTZ DEFAULT now(), PRIMARY KEY (code, email))`,
     accessOverridesDdl(sql),
+    erasedSalesDdl(sql),
   ]).then(() => undefined).catch((e) => { schemaPromise = null; throw e; });
   return schemaPromise;
 }
@@ -495,6 +512,11 @@ export async function loadConfirmedSales(sql: CrmSql): Promise<ConfirmedSale[]> 
     if ((e as { code?: string }).code === '42P01') return [];
     throw e;
   }
+}
+
+export async function loadErasedSales(sql: CrmSql): Promise<ErasedSale[]> {
+  const r = await sql`SELECT ck, day::text AS day, method, cents FROM rtm_erased_sales`;
+  return r.map((v) => ({ ck: String(v.ck), day: text(v.day), method: String(v.method), cents: v.cents === null ? null : Number(v.cents) }));
 }
 
 export async function loadOrderTotals(sql: CrmSql): Promise<OrderTotal[]> {

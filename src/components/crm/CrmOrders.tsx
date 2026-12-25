@@ -33,12 +33,13 @@ const who = (o: Order) => o.nick || (o.known ? 'Sem nick' : 'Conta excluída');
 /** O servidor não devolve dinheiro nem entrega pedido: o que resta fazer é fora daqui, e a gaveta diz onde. */
 function todo(o: Order) {
   const panel = o.method === 'stripe' ? 'do Stripe' : 'da Woovi',
-    find = `no painel ${panel}, pelo e-mail ou pela referência acima`;
+    find = `no painel ${panel}, ${o.known ? 'pelo e-mail ou ' : ''}pela referência acima`;
   return (
     {
-      pending:
-        'Ninguém pagou esta cobrança. Se o pagamento entrar, o pedido é liberado sozinho.',
-      paid: 'O dinheiro entrou e a pessoa ainda não recebeu. A entrega acontece quando ela abre o Ultimate do site anterior.',
+      pending: `Ninguém pagou esta cobrança.${o.known ? ' Se o pagamento entrar, o pedido é liberado sozinho.' : ''}`,
+      paid: o.known
+        ? 'O dinheiro entrou e a pessoa ainda não recebeu. A entrega acontece quando ela abre o Ultimate do site anterior.'
+        : `O dinheiro entrou, mas não há mais quem resgate. Para devolver ${money(o.cents)}, procure ${find}.`,
       claimed: o.cents
         ? 'Nada. O pedido foi pago e entregue.'
         : 'Nada. Foi um presente, já entregue.',
@@ -86,7 +87,8 @@ function OrderDrawer({
       <div className="crm-profile">
         <h1>{tierName(o.tier)}</h1>
         <code>
-          {who(o)} · {o.email}
+          {who(o)}
+          {o.known && ` · ${o.email}`}
         </code>
         <div>
           <span className={tone[o.status]}>{orderStatus(o.status)}</span>
@@ -273,7 +275,7 @@ export function CrmOrders() {
             <button className="crm-grid" key={o.id} onClick={() => open(o)}>
               <span>
                 <b>{who(o)}</b>
-                <code>{o.email}</code>
+                {o.known && <code>{o.email}</code>}
               </span>
               <span>
                 {tierName(o.tier)}

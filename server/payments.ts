@@ -24,6 +24,12 @@ export function accessOverridesDdl(sql: FounderSql) {
   return sql`CREATE TABLE IF NOT EXISTS rtm_access_overrides (email TEXT PRIMARY KEY, revoked_at TIMESTAMPTZ, courtesy_at TIMESTAMPTZ, founder_removed_at TIMESTAMPTZ, actor TEXT, updated_at TIMESTAMPTZ DEFAULT now())`;
 }
 
+// Venda da conta de quem excluiu a conta (server/erase-account.ts): valor, data e meio, sem dizer de quem é.
+// ck = a chave da cobrança no funil (server/purchase-event.ts); cents NULL = o webhook não gravou o valor.
+export function erasedSalesDdl(sql: FounderSql) {
+  return sql`CREATE TABLE IF NOT EXISTS rtm_erased_sales (ck TEXT PRIMARY KEY, day DATE, method TEXT NOT NULL, cents INT)`;
+}
+
 // Método de pagamento PROVADO da vitalícia, como subconsulta SQL (NULL = sem
 // prova). stripe_ref NÃO serve de prova: é um HMAC do e-mail gravado em todo
 // login, inclusive de quem pagou por Pix. As provas são a sessão de checkout
