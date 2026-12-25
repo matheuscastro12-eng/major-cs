@@ -7838,7 +7838,7 @@ header .venuePicker span {
 .fm-shell .fm-story .chance-plot { height: 120px; }
 
 /* Hora da decisão: a cena congela e as escolhas viram colunas medidas pela regra */
-.gotv:has(.call, .walkout, dialog.minigame) :is(.gotv-top, .gotv-team, .gotv-alive, .gotv-bottom, .gotv-kills, .gotv-radar, .gotv-caption, .gotv-chat, .gotv-orders, .gotv-shout, .gotv-next, .gotv-mapbox) { visibility: hidden; }
+.gotv:has(.call, .walkout, dialog.minigame) :is(.gotv-top, .gotv-team, .gotv-alive, .gotv-bottom, .gotv-kills, .gotv-radar, .gotv-prep, .gotv-caption, .gotv-chat, .gotv-orders, .gotv-shout, .gotv-next, .gotv-mapbox) { visibility: hidden; }
 .gotv:has(.call) .gotv-exit { z-index: 7; }
 .call {
   --pad: clamp(16px, 3.4vw, 56px);
