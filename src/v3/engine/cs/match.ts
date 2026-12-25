@@ -5,7 +5,7 @@ import { MAP_UNIT_POSITIONS } from '../../data/maps.ts';
 import type { LethalNade, LiveMatchState, LiveUnit, Side, UtilityId } from '../../types.ts';
 import { callInForce, isBait, isFooled, isSent } from '../calls.ts';
 import { craftOf } from '../plays.ts';
-import { guardedByCt, throwTime } from '../tactics/demoPlaybooks.ts';
+import { guardedByCt, guardedByTr, throwTime } from '../tactics/demoPlaybooks.ts';
 import { BARE, exposed, share } from './brain.ts';
 import { dropC4, note } from './combat.ts';
 import { DemoLog } from './demo.ts';
@@ -281,10 +281,10 @@ function chooseSpot(s: Sim, st: Stage, b: Bot, landmark: string): number {
 /** Metros de folga para trocar o centro do callout pelo caminho natural. */
 const CUT_M = 6;
 
-/** Os pontos do CT que o caminho a pé de um lugar a outro atravessa, fora aquele de onde ele sai. */
-function guardedOn({ world: w, ground }: Stage, from: number, goal: number): Set<string> {
+/** Os pontos do outro lado que o caminho a pé de um lugar a outro atravessa, fora aquele de onde ele sai. */
+function guardedOn({ world: w, ground }: Stage, side: Side, from: number, goal: number): Set<string> {
   const field = w.field(goal);
-  const guarded = guardedByCt(ground.mapId);
+  const guarded = (side === 'TR' ? guardedByCt : guardedByTr)(ground.mapId);
   const here = w.landmarkOf(from);
   const names = new Set<string>();
   for (let node = w.nodeOf[from], k = 0; k < 900; k++) {
@@ -300,10 +300,10 @@ function guardedOn({ world: w, ground }: Stage, from: number, goal: number): Set
 /** Ir direto à última destas paradas atravessa um ponto do CT que a rota, passando por todas elas, contorna. Só o TR dá essa volta. */
 function barred(st: Stage, b: Bot, path: string[], stops: number[]): boolean {
   if (b.side === 'CT') return false;
-  const direct = guardedOn(st, b.cell, stops[stops.length - 1]);
+  const direct = guardedOn(st, b.side, b.cell, stops[stops.length - 1]);
   for (const name of path) direct.delete(name);
   if (!direct.size) return false;
-  const around = stops.map((stop, i) => guardedOn(st, i ? stops[i - 1] : b.cell, stop));
+  const around = stops.map((stop, i) => guardedOn(st, b.side, i ? stops[i - 1] : b.cell, stop));
   return [...direct].some((name) => around.every((names) => !names.has(name)));
 }
 
@@ -455,13 +455,24 @@ const WINDING = 1.25;
 const SOONER = 4;
 const LATER_ON = 2;
 
+/** Aquele lugar, ou o caminho de lá ao posto dele, passa por onde o TR para, e o caminho de agora não. */
+function strays(st: Stage, b: Bot, from: number, post: number): boolean {
+  const { world: w, ground } = st;
+  const at = w.landmarkOf(from);
+  const now = guardedOn(st, b.side, b.cell, post).add(w.landmarkOf(b.cell));
+  const names = guardedOn(st, b.side, from, post);
+  if (guardedByTr(ground.mapId).has(at)) names.add(at);
+  return [...names].some((name) => !now.has(name));
+}
+
 /** Um arremesso das demos que fica no caminho, na hora certa e com a granada certa no bolso: vai lá e repete. */
 function lineUp(m: LiveMatchState, s: Sim, st: Stage, u: LiveUnit, b: Bot): boolean {
   const w = st.world;
   const planted = m.c4State === 'planted';
   const all = st.ground.throws(b.side);
   const posted = b.arrived && !b.wait;
-  const goal = w.field(w.anchor(destination(u)));
+  const post = w.anchor(destination(u));
+  const goal = w.field(post);
   let best = -1;
   let far = 0;
   let least = s.t < OPENING_BOOK_SEC ? OPENING_DETOUR_M : DETOUR_M;
@@ -476,6 +487,8 @@ function lineUp(m: LiveMatchState, s: Sim, st: Stage, u: LiveUnit, b: Bot): bool
     if (extra >= least) continue;
     if (b.wait && st.ground.danger(b.side)[w.data.visOf[p.cell]] >= EXPOSED) continue;
     if (p.kind === 'smoke' && isShut(s, b.side, p.px, p.pz)) continue;
+    // O CT a caminho do posto não vai por uma granada que o deixa com o meio do TR entre os dois.
+    if (b.side === 'CT' && m.roundPhase === 'setup' && strays(st, b, p.cell, post)) continue;
     [best, least, far] = [k, extra, way];
   }
   if (best < 0) return false;

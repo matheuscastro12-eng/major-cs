@@ -24,8 +24,9 @@ function tipFor(s: F.FmCareerState, w: FmWeek): { note: string; href: string; ve
       return { note: t("fm.overview.tired"), href: fmHref("staff", REST), verb: t("fm.overview.planRest") };
     case "UPSET": {
       const view = F.upsetView(s)!,
-        { now, total } = F.upsetSum(view, view.offers[0]);
-      return { note: t("upset.tip", { tag: view.opponent.tag, now, pct: total }), href: fmHref("pre-jogo", F.getDayContext(s).fixture?.key ?? ""), verb: t("upset.tipGo") };
+        early = F.getDayContext(s).day < F.MATCH_DAY;
+      // Os dois números são do dia do jogo: o plano não leva o crédito do treino que já está marcado.
+      return { note: t(early ? "upset.tipSaturday" : "upset.tip", { tag: view.opponent.tag, now: Math.round(view.base * 100), pct: F.upsetSum(view, view.offers[0]).total }), href: fmHref("pre-jogo", F.getDayContext(s).fixture?.key ?? ""), verb: t("upset.tipGo") };
     }
     case "VETO":
       return { note: t("fm.overview.vetoLeft"), href: fmHref("tatica", w.mapId, "veto"), verb: t("fm.match.finishVeto") };

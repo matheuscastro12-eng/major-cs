@@ -294,17 +294,24 @@ export function trHolds(mapId: MapId, zone: Zone): DemoShare[] {
 
 /** Quantos metros de volta valem um metro atravessando um ponto do CT. */
 export const GUARDED_COST = 5;
-const guardedCache = new Map<MapId, ReadonlySet<string>>();
+const guardedCache = new Map<string, ReadonlySet<string>>();
 
-/** Callouts que o CT costuma segurar e o TR não: antes da execução, a rota do TR dá a volta por fora deles. */
-export function guardedByCt(mapId: MapId): ReadonlySet<string> {
-  let points = guardedCache.get(mapId);
+/** Callouts que um lado costuma segurar e o outro não. */
+function guardedBy(mapId: MapId, side: Side): ReadonlySet<string> {
+  const key = `${mapId}|${side}`;
+  let points = guardedCache.get(key);
   if (!points) {
-    const ours = new Set(ZONES.flatMap((zone) => trHolds(mapId, zone)).filter((h) => h.share >= 0.08).map((h) => h.k));
-    guardedCache.set(mapId, points = new Set(ZONES.flatMap((zone) => ctHolds(mapId, zone)).filter((h) => h.share >= 0.04 && !ours.has(h.k)).map((h) => h.k)));
+    const [own, other] = side === 'CT' ? [ctHolds, trHolds] : [trHolds, ctHolds];
+    const shared = new Set(ZONES.flatMap((zone) => other(mapId, zone)).filter((h) => h.share >= 0.08).map((h) => h.k));
+    guardedCache.set(key, points = new Set(ZONES.flatMap((zone) => own(mapId, zone)).filter((h) => h.share >= 0.04 && !shared.has(h.k)).map((h) => h.k)));
   }
   return points;
 }
+
+/** Os pontos do CT: antes da execução, a rota do TR dá a volta por fora deles. */
+export const guardedByCt = (mapId: MapId): ReadonlySet<string> => guardedBy(mapId, 'CT');
+/** Os pontos do TR: o CT não passa por eles a caminho do posto. */
+export const guardedByTr = (mapId: MapId): ReadonlySet<string> => guardedBy(mapId, 'TR');
 
 const DEMO_ROUND_SECONDS = 115;
 /** Do começo do execute ao fim do plant na engine, em segundos: a mediana medida em simulação para cada bomb. */

@@ -30,6 +30,22 @@ describe('quanto a semana vale', () => {
     }
   });
 
+  it('a chance de sábado que a segunda promete é a do dia do jogo, em mapa único e em série, e anda com o treino', () => {
+    for (const id of ['m80', 'legacy', 'galorys']) {
+      const s = quiet(F.completeFmVeto(career(id)));
+      const promised = F.saturdayChance(s)!;
+      const saturday = run(s);
+      expect(F.getDayContext(saturday).day, id).toBe(F.MATCH_DAY);
+      expect(promised, id).toBeCloseTo(F.estimateFmSeriesProbability(saturday)!, 6);
+      expect(promised, id).toBeGreaterThan(F.estimateFmSeriesProbability(s)! + 0.02);
+      const idle = plan(s, 'DESCANSO', 'DESCANSO', 'DESCANSO', 'DESCANSO', 'DESCANSO');
+      expect(F.saturdayChance(idle)!, id).toBeLessThan(promised - 0.02);
+      // No sábado a chance de hoje já é a do jogo.
+      expect(F.saturdayChance(saturday), id).toBeNull();
+    }
+    expect(F.saturdayChance({ ...base, nextOpponentId: null as unknown as string })).toBeNull();
+  });
+
   it('treinar com critério rende bem mais que repetir, e folgar a semana inteira custa', () => {
     // Um clube médio, com o jogo aberto: é onde cada ponto aparece inteiro.
     const s = F.studyRival(quiet(F.completeFmVeto(career('m80'))));

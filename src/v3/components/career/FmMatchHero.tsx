@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { CSSProperties, PointerEvent } from "react";
 import { MAP_IDS } from "../../data/maps";
 import { isEventPhoto, playerPhoto } from "../../data/playerPhotos";
@@ -9,7 +9,7 @@ import { td, useI18n } from "../../i18n";
 import type { MapId } from "../../types";
 import Portrait, { Logo } from "../PlayerJerseyPortrait";
 import { stakes } from "./fmText";
-import { mapName } from "./fmWeek";
+import { mapName, saturdayPct } from "./fmWeek";
 import type { FmWeek } from "./fmWeek";
 import { ROLE } from "./roles";
 
@@ -35,6 +35,7 @@ export default function FmMatchHero({ s, w, rival, covered }: {
   covered: boolean;
 }) {
   const { t } = useI18n();
+  const saturday = useMemo(() => saturdayPct(s), [s]);
   const [turn, next] = useState(0),
     gone = s.veto.steps.filter((x) => x.action === "BAN").map((x) => x.mapId),
     left = MAP_IDS.filter((id) => !gone.includes(id)),
@@ -100,10 +101,11 @@ export default function FmMatchHero({ s, w, rival, covered }: {
         <p className="fm-hero-map">
           <span>{w.series && w.series.bestOf > 1 ? t("cup.map", { map: w.series.maps.length + 1, bestOf: w.series.bestOf }) : t("tactics.mapa")}</span>
           <b>{w.mapConfirmed ? mapName(w.mapId) : t("fm.veto.tbd")}</b>
-          {w.chance !== null && <small>{t("fm.match.estimate")}</small>}
+          {w.chance !== null && <small>{t(saturday === null ? "fm.match.estimate" : "fm.match.estimateToday")}</small>}
+          {w.chance !== null && saturday !== null && <small>{t("chance.saturday", { pct: saturday })}</small>}
         </p>
       </div>
-      {w.chance !== null && <span className="fm-hero-bar" aria-hidden="true" style={{ "--at": w.chance / 100 } as CSSProperties} />}
+      {w.chance !== null && <span className="fm-hero-bar" aria-hidden="true" style={{ "--at": w.chance / 100, "--then": `${saturday ?? 0}%` } as CSSProperties} />}
     </div>
   );
 }

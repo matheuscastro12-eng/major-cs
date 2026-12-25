@@ -7717,7 +7717,7 @@ header .venuePicker span {
 .fm-hero-map b { color: var(--white); font: 800 38px/40px var(--display); }
 .fm-shell .fm-hero-map small { margin-top: 6px; color: var(--text); font: 500 12px/16px var(--sans); }
 /* Um traço só, de ponta a ponta: o encontro das cores é a estimativa. */
-.fm-hero-bar { position: absolute; inset: auto 0 0; height: 6px; background: #c4d0de66; }
+.fm-hero-bar { position: absolute; inset: auto 0 0; height: 6px; background: linear-gradient(90deg, #83bbff80 var(--then, 0%), #c4d0de66 0); }
 .fm-hero-bar::before { content: ""; position: absolute; inset: 0; background: var(--accent); transform: scaleX(var(--at)); transform-origin: 0 50%; animation: fm-hero-bar var(--m-count) var(--m-out) var(--m-press) backwards; }
 @keyframes fm-hero-bar { from { transform: scaleX(0.5); } }
 @container fm-work (width < 720px) {
