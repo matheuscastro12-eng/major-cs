@@ -5,7 +5,7 @@ import type { RealClub, RealPlayer } from '../../data/realTeams.ts';
 import type { LivePlan, MapId, PlayerRole, PlayerStats, PrepWhen, TeamStyle, UpsetPath, VetoState } from '../../types.ts';
 import { ATTR, clamp } from '../career.ts';
 import { TELLS_AFTER } from '../coach.ts';
-import { adviseVeto, answerVeto } from '../mapVeto.ts';
+import { adviseVeto, answerVeto, finishVeto } from '../mapVeto.ts';
 import type { VetoSide } from '../mapVeto.ts';
 import { planFacts } from '../planRead.ts';
 import type { PlanFacts } from '../planRead.ts';
@@ -198,10 +198,7 @@ export const homeMaps = (state: FmCareerState, opponent: RealClub): MapId[] => o
 export function expectedVeto(state: FmCareerState, opponent: RealClub): VetoState {
   if (state.veto.completed) return state.veto;
   if (upsetPathOf(state, opponent.id) === 'HOME') return homeRoute(state, opponent).veto;
-  const us = shownRates(state);
-  let { veto } = state;
-  for (let id = adviseVeto(veto, us, opponent); id; id = adviseVeto(veto, us, opponent)) veto = answerVeto(veto, id, us, opponent);
-  return veto;
+  return finishVeto(state.veto, shownRates(state), opponent);
 }
 
 // ─── Punir o vício ───────────────────────────────────────────────────────────

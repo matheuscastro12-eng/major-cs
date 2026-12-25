@@ -1,7 +1,5 @@
-import { useCallback } from "react";
 import * as F from "../../engine/career/fmCareer";
 import { useI18n } from "../../i18n";
-import type { MapId } from "../../types";
 import VetoStage from "../VetoStage";
 import { readScreen } from "../viewPrefs";
 import type { FmWeek } from "./fmWeek";
@@ -18,12 +16,12 @@ export default function FmVetoStage({ s, set, w, next, onReady, close }: {
   close: () => void;
 }) {
   const { t } = useI18n();
-  const step = useCallback((id: MapId) => set(F.stepFmVeto(s, id)), [s, set]);
   return (
     <VetoStage
       veto={s.veto}
       tip={F.suggestVetoMap(s)}
-      onStep={step}
+      onStep={(id) => set(F.stepFmVeto(s, id))}
+      onAssist={() => set(F.completeFmVeto(s))}
       us={w.club}
       them={w.opponent!}
       clubs={s.clubs}

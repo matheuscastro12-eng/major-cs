@@ -8165,6 +8165,15 @@ header .venuePicker span {
 .fm-vetoshow footer button:disabled { opacity: 0.4; }
 .fm-vetoshow footer p { min-height: 20px; color: #c4d0de; font: 500 14px/20px var(--sans); text-align: center; }
 
+/* O assistente faz o veto: os mapas passam em revista, e a tela inteira é o botão que vai direto ao resultado. */
+.fm-shell .fm-vetoshow-end { width: 100%; min-height: 56px; background: none; font: 600 16px/22px var(--sans); text-wrap: balance; }
+.fm-vetoshow-end::after { content: ""; position: absolute; inset: 0; z-index: 1; }
+/* Ele não desce sob o dedo: deslocado, a capa encolhe para o tamanho do botão, e o toque na borda da tela não vale. */
+.fm-shell .fm-vetoshow-end:enabled { translate: none; color: var(--white); border-color: #ffffff5c; }
+.fm-vetoshow[data-review] footer { visibility: hidden; }
+.fm-vetoshow[data-review] .fm-vetoshow-stamp { animation-duration: 140ms, 120ms; animation-delay: 0ms, 380ms; }
+.fm-vetoshow[data-review] .fm-vetoshow-name span { transition-duration: 420ms; }
+
 /* Mergulho: sai o que é do veto. O nome e os escudos ficam, porque a tela de carregamento (matchLoading.css) começa neles. */
 .fm-vetoshow[data-leaving="dive"] > :is(ol, footer, .fm-vetoshow-call), .fm-vetoshow[data-leaving="dive"] header > div { opacity: 0; transition: opacity var(--m-move); }
 .fm-vetoshow[data-leaving="dive"] .fm-vetoshow-table { opacity: 0; transition: opacity var(--m-count) ease 830ms; }
