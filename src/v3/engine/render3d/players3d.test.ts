@@ -114,8 +114,11 @@ describe('roupa dos dez', () => {
     }
   });
 
-  it('nenhum companheiro se veste igual, e só o TR anda sem capacete', () => {
-    for (const looks of Object.values(LOOKS)) expect(new Set(looks.map((l) => JSON.stringify(l))).size).toBe(5);
+  it('cada um tem uma peça que nenhum companheiro usa, e só o TR anda sem capacete', () => {
+    for (const looks of Object.values(LOOKS)) for (const l of looks) {
+      const others = looks.filter((x) => x !== l).flatMap((x) => x.wear);
+      expect(l.wear.some((piece) => !others.includes(piece)), JSON.stringify(l)).toBe(true);
+    }
     expect(LOOKS.CT.every((l) => l.body.startsWith('CT'))).toBe(true);
     expect(LOOKS.TR.every((l) => l.body.startsWith('TR'))).toBe(true);
   });

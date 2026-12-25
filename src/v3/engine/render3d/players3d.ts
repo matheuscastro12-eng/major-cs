@@ -114,28 +114,29 @@ const XRAY: Record<Side, number> = { CT: 0x5b9cf5, TR: 0xf0a030 };
 /** A roupa de um jogador: corpo e peças do operators.glb, e a cor de cada tecido. */
 interface Look {
   body: 'CT' | 'CT2' | 'TR' | 'TR2';
-  wear: readonly ('knees' | 'pack' | 'radio' | 'beanie' | 'cap' | 'headset' | 'scarf')[];
+  wear: readonly ('knees' | 'visor' | 'nvg' | 'mask' | 'guards' | 'collar' | 'radio' | 'beanie' | 'pack' | 'hood' | 'cap' | 'headset' | 'satchel' | 'scarf' | 'shemagh')[];
   top: number; pants: number; gear: number; helmet: number; hood: number;
 }
 /**
- * Cinco de cada lado, nenhum igual. De longe, o que separa os times é o contorno e a cor: o CT é sempre capacete e azul;
- * o TR nunca tem capacete, leva gorro, boné, lenço ou mochila, e fica nos tons de areia, oliva e ferrugem.
+ * Cinco de cada lado, cada um com uma marca que se lê pelo contorno. No CT, sempre de capacete e azul: viseira levantada, visão
+ * noturna, máscara de gás, ombreira com gola e rádio de antena. No TR, sem capacete e nos tons de areia, oliva e ferrugem: gorro,
+ * capuz com mochila, boné com fone, balaclava com bolsa a tiracolo e lenço na cabeça.
  * Em cada um, a camisa é a peça clara, o colete a escura, e a calça fica em outro tom: a 15 m ainda dá para ver onde uma acaba.
  */
 export const LOOKS: Record<Side, readonly Look[]> = {
   CT: [
-    { body: 'CT', wear: ['knees'], top: 0x64758a, pants: 0x3b4759, gear: 0x2b323e, helmet: 0x6a7a90, hood: 0x525d6d },
-    { body: 'CT2', wear: [], top: 0x728195, pants: 0x546175, gear: 0x313a49, helmet: 0x728297, hood: 0x5a6575 },
-    { body: 'CT', wear: ['radio'], top: 0x4f637b, pants: 0x3b4452, gear: 0x252b36, helmet: 0x5a687b, hood: 0x434c59 },
-    { body: 'CT2', wear: ['radio'], top: 0x64788f, pants: 0x343f51, gear: 0x3d485a, helmet: 0x62718a, hood: 0x4c5767 },
-    { body: 'CT', wear: ['knees', 'radio'], top: 0x6e7c8e, pants: 0x485770, gear: 0x2b313d, helmet: 0x64799a, hood: 0x525e6f },
+    { body: 'CT', wear: ['knees', 'visor'], top: 0x64758a, pants: 0x3b4759, gear: 0x2b323e, helmet: 0x6a7a90, hood: 0x525d6d },
+    { body: 'CT2', wear: ['nvg'], top: 0x728195, pants: 0x546175, gear: 0x313a49, helmet: 0x728297, hood: 0x5a6575 },
+    { body: 'CT', wear: ['mask'], top: 0x4f637b, pants: 0x3b4452, gear: 0x252b36, helmet: 0x5a687b, hood: 0x434c59 },
+    { body: 'CT2', wear: ['guards', 'collar'], top: 0x64788f, pants: 0x343f51, gear: 0x3d485a, helmet: 0x62718a, hood: 0x4c5767 },
+    { body: 'CT', wear: ['radio'], top: 0x6e7c8e, pants: 0x485770, gear: 0x2b313d, helmet: 0x64799a, hood: 0x525e6f },
   ],
   TR: [
     { body: 'TR', wear: ['beanie', 'knees'], top: 0x938a75, pants: 0x5d5545, gear: 0x5a4b38, helmet: 0, hood: 0x2c2822 },
-    { body: 'TR2', wear: ['pack', 'scarf'], top: 0x5a583f, pants: 0x857b65, gear: 0x5d4c38, helmet: 0, hood: 0x3b3428 },
-    { body: 'TR', wear: ['cap', 'headset', 'pack'], top: 0x9a917d, pants: 0x685d4a, gear: 0x4f4c36, helmet: 0, hood: 0x857860 },
-    { body: 'TR2', wear: ['beanie', 'headset'], top: 0x6b5147, pants: 0x3f3a33, gear: 0x57503a, helmet: 0, hood: 0x24211d },
-    { body: 'TR', wear: ['scarf', 'knees'], top: 0x7f7963, pants: 0x62553f, gear: 0x433829, helmet: 0, hood: 0x4a4530 },
+    { body: 'TR2', wear: ['pack', 'hood'], top: 0x5a583f, pants: 0x857b65, gear: 0x5d4c38, helmet: 0, hood: 0x3b3428 },
+    { body: 'TR', wear: ['cap', 'headset'], top: 0x9a917d, pants: 0x685d4a, gear: 0x4f4c36, helmet: 0, hood: 0x857860 },
+    { body: 'TR2', wear: ['satchel', 'scarf'], top: 0x6b5147, pants: 0x3f3a33, gear: 0x57503a, helmet: 0, hood: 0x24211d },
+    { body: 'TR', wear: ['shemagh', 'knees'], top: 0x7f7963, pants: 0x62553f, gear: 0x433829, helmet: 0, hood: 0x4a4530 },
   ],
 };
 /** Os panos em que a faixa do clube encosta: a manga e o colete de cada um. */
@@ -273,7 +274,7 @@ export function uniformMaterial(source: THREE.MeshStandardMaterial, look: Look, 
   diffuseColor.rgb *= uDye[0] * (cloth.x - both) + uDye[1] * (cloth.y - both) + gear * both + (1.0 - cloth.x - cloth.y + both);
   vec2 thread = vMapUv * vec2(2048.0, 1024.0);
   diffuseColor.rgb *= mix(vec3(1.0), uClub / CLOTH_GREY, saturate((1.0 - diffuseColor.a) * 2.0));
-  vec2 sewn = (thread - vec2(1180.0, 398.0)) / vec2(144.0, 110.0);
+  vec2 sewn = (thread - vec2(1180.0, 398.0)) / vec2(68.0, 110.0);
   vec2 within = step(vec2(0.0), sewn) * step(sewn, vec2(1.0));
   diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(uCrest, sewn).rgb * diffuseColor.g / CLOTH_GREY, within.x * within.y);
   float coarse = max(length(dFdx(thread)), length(dFdy(thread)));
