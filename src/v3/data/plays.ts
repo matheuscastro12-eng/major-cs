@@ -259,7 +259,7 @@ export const MAP_PLAYS: Record<MapId, Play[]> = {
       ['nuke-ct-out', 'Avanço fora', 'PUSH', 'A', 'AWP', 'fast',
         'Rafters, Garage, Main>Cross, BombsiteA, Ramp', 'AWP flash Red early, ENTRY molotov Red early'],
       ['nuke-ct-retake', 'Retomada do A pelo heaven', 'RETAKE', 'A', 'IGL', 'late',
-        'Heaven, Garage, Hell, Catwalk, Ramp', 'IGL flash BombsiteA, LURKER flash BombsiteA, ENTRY smoke Hut'],
+        'Heaven, Garage, Hell, Catwalk, Ramp', 'ANCHOR flash BombsiteA, AWP flash BombsiteA, LURKER smoke Main'],
       ['nuke-ct-stack-a', 'Stack no A', 'STACK', 'A', 'ANCHOR', 'mid',
         'Rafters, Heaven, Mini, BombsiteA, Ramp', 'LURKER molotov Hut, ENTRY smoke Squeaky'],
       ['nuke-ct-stack-b', 'Stack no B', 'STACK', 'B', 'ANCHOR', 'mid',
