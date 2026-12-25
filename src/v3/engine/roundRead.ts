@@ -31,12 +31,21 @@ const within = (m: LiveMatchState, side: Side, site: 'A' | 'B', metres: number) 
   return m.units.filter((u) => u.side === side && known(u) && metresTo(m, u, spot) <= metres).length;
 };
 
+/** Onde este lado se pôs, contando quem ainda está a caminho do lugar dele. */
+export function posted(m: LiveMatchState, side: Side): Record<'A' | 'M' | 'B', number> {
+  const count = { A: 0, M: 0, B: 0 };
+  for (const u of m.units) if (u.alive && u.side === side) count[zoneOf(m.mapId, u.targetLandmark)]++;
+  return count;
+}
+
 /** Onde o nosso time está: A, meio e B. */
 function spread(m: LiveMatchState): CallText {
-  const count = { A: 0, M: 0, B: 0 };
-  for (const u of m.units) if (u.alive && u.side === m.userSide) count[zoneOf(m.mapId, u.targetLandmark)]++;
-  return text('read.spread', { a: count.A, mid: count.M, b: count.B });
+  const { A, M, B } = posted(m, m.userSide);
+  return text('read.spread', { a: A, mid: M, b: B });
 }
+
+/** Quantos vivos deste lado estão no bomb ou a caminho dele, dos que a pessoa pode ver. */
+export const near = (m: LiveMatchState, side: Side, site: 'A' | 'B'): number => within(m, side, site, NEAR_M);
 
 const onSite = (m: LiveMatchState, site: 'A' | 'B', foe: Side) =>
   text('read.onSite', { ours: within(m, m.userSide, site, ON_SITE_M), theirs: within(m, foe, site, ON_SITE_M) });

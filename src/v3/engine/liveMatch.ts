@@ -49,10 +49,10 @@ const RETAKE_DELAY = 7;
 /** Troca de posição no meio do round, em metros de caminho. */
 const SHUFFLE_M = 40;
 /** Sem plant até aqui, o TR inteiro converge para o bomb. */
-const LATE_ROUND_SECONDS = 35;
+export const LATE_ROUND_SECONDS = 35;
 const STEP_SECONDS = 0.2;
 /** Velocidade de corrida no CS2 (225 unidades), em metros por segundo. */
-const RUN_SPEED = 225 * 0.0254;
+export const RUN_SPEED = 225 * 0.0254;
 const MAX_MONEY = 16000;
 const SITE_RADIUS = 5;
 /** Na engine: metros a pé até a bomba em que o CT já pode ir desarmar. */
@@ -1107,15 +1107,17 @@ function takePause(m: LiveMatchState): void {
 // ─── Chamadas no meio do round ───────────────────────────────────────────────
 
 /** Quanto o TR segura a execução a mais, em segundos, e quando o CT que cansa de esperar sai atrás de informação. */
-const HOLD_SECONDS = 18;
+export const HOLD_SECONDS = 18;
 const LURE_SECONDS = { min: 4, spread: 4 };
 const LURE_CHANCE = 0.65;
 /** Chance de cada CT livre comprar o barulho do fake, e de o TR comprar o bomb aberto. */
-const FAKE_CHANCE = 0.62;
+export const FAKE_CHANCE = 0.62;
 /** O mesmo contra quem roda no primeiro barulho, e quanto antes ele roda. */
-const FAKE_CHANCE_EARLY = 0.92;
+export const FAKE_CHANCE_EARLY = 0.92;
 const EARLY_ROTATION = 0.5;
-const TRAP_CHANCE = 0.6;
+export const TRAP_CHANCE = 0.6;
+/** Arma que vale levar para o próximo round. */
+export const KEEP_PRICE = 1250;
 /** Metros até o bomb novo em que o TR que chega calado é notado. */
 const NOTICE_M = 24;
 
@@ -1317,7 +1319,7 @@ function followCall(m: LiveMatchState, call: CallRecord | undefined): void {
 function closeCalls(m: LiveMatchState, winnerSide: Side): void {
   for (const call of m.calls ?? []) {
     if (call.round !== m.round) continue;
-    const guns = alive(m, call.side).map((u) => WEAPONS[u.weapon].price).filter((price) => price >= 1250);
+    const guns = alive(m, call.side).map((u) => WEAPONS[u.weapon].price).filter((price) => price >= KEEP_PRICE);
     noteCall(m, call.id, { won: winnerSide === call.side, ...(call.call === 'SAVE' && { saved: { guns: guns.length, value: guns.reduce((a, b) => a + b, 0) } }) });
   }
 }

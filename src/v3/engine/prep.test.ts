@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { LiveMatchState, LiveUnit, MapMeta, PlayerRole, PrepCard, PrepWhen, RivalHabit } from '../types.ts';
 import { MAP_TACTICAL_PLANS } from '../data/maps.ts';
-import { callHint, callOptions } from './callStory.ts';
+import { callFact } from './callFacts.ts';
+import { callOptions } from './callStory.ts';
 import { habitSite, hasHabit, hitSite, knowsHabit, rehearsed, stackSite } from './habits.ts';
 import { applyTacticalTimeout, createLiveMatchFromLineups, pausesLeft, tickLiveMatch } from './liveMatch.ts';
 import { averagePp, benchLogit, canHappen, closePrep, isLive, MAX_BENCH_PP, notePrep, prepViews } from './prep.ts';
@@ -119,13 +120,14 @@ describe('costumes do rival', () => {
     const read = at(start([], [['ROTACIONA_CEDO', true]]), { userSide: 'TR' });
     expect([hasHabit(blind, 'ROTACIONA_CEDO', 'CT'), hasHabit(blind, 'ROTACIONA_CEDO', 'TR')]).toEqual([true, false]);
     expect([knowsHabit(blind, 'ROTACIONA_CEDO'), knowsHabit(read, 'ROTACIONA_CEDO')]).toEqual([false, true]);
-    expect([callHint(blind, { call: 'FAKE' }), callHint(read, { call: 'FAKE' }), callHint(read, { call: 'SAVE' })]).toEqual([null, 'live.hintEarly', null]);
+    const said = (m: LiveMatchState, call: 'FAKE' | 'SAVE') => callFact(m, 'TR', { key: '', call })?.key ?? null;
+    expect([said(blind, 'FAKE'), said(read, 'FAKE'), said(read, 'SAVE')]).toEqual(['live.fact.bite', 'live.fact.biteEarly', null]);
   });
 
   it('de CT, a dica aponta o bomb que eles repetem, e só ele', () => {
     const m = at(start([], [['EXECUCAO_REPETIDA', true]]), { userSide: 'CT' });
-    const hints = callOptions(m, 'CT').map((o) => [o.wanted ?? o.call, callHint(m, o)]);
-    expect(hints.filter(([, hint]) => hint)).toEqual([[habitSite(m), 'live.hintRepeat']]);
+    const hinted = callOptions(m, 'CT').filter((o) => callFact(m, 'CT', o)?.key === 'live.hintRepeat');
+    expect(hinted.map((o) => o.wanted)).toEqual([habitSite(m)]);
   });
 
   it('o que se ensaiou decide o bomb que se ataca e o que se reforça', () => {
