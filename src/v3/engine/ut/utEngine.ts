@@ -16,7 +16,7 @@ import { BOT_CLUBS, buildBotSquad } from './bots.ts';
 import { averageOverall, cardFromId, computeUtChemistry, createUtCard, getUtTemplate, squadProblem } from './cards.ts';
 import { dropBrokenFields } from './hydrate.ts';
 import { addPairGames, bondProgress, computeCsChemistry, computeLineupChemistry, findCoach, nextSynergy, UT_COACHES } from './chemistry.ts';
-import type { ChemistryContext, CsChemistry, LineupChemistry } from './chemistry.ts';
+import type { CsChemistry, LineupChemistry } from './chemistry.ts';
 import { chemistryContext, divisionForPoints, getActiveSquad, recordMatch } from './club.ts';
 import { mergeEvolutions, syncEvolutions } from './evolution.ts';
 import type { EvolutionPerformance, UtEvolutions } from './evolution.ts';
@@ -24,7 +24,7 @@ import { UT_DIVISIONS } from './divisions.ts';
 import { createMarket } from './market.ts';
 export type * from './market.ts';
 export {
-  DAILY_DEAL_DISCOUNT, dailyPackDeal, openDailyDeal, openStorePack, openTotwPack, packHighlights, packOverallBands, packUpgrade, TOTW_PACK, totwPackEndsAt, totwPackOdds, totwTemplates,
+  DAILY_DEAL_DISCOUNT, dailyPackDeal, openDailyDeal, openStorePack, openTotwPack, packHighlights, packOverallBands, packRarities, packUpgrade, promisedCards, TOTW_PACK, totwPackEndsAt, totwPackOdds, totwTemplates,
 } from './packs.ts';
 export type * from './packs.ts';
 export {
@@ -43,14 +43,14 @@ import { finishArenaTable } from './arenaTables.ts';
 import { benchOf, buildUtMatch, refuseMatch, runUtMatch, settleTraining, settleUtMatch, utVetoSides } from './matchFlow.ts';
 import type { UtFixture, UtMatchResult, UtRival } from './matchFlow.ts';
 import { toMatchLine } from './performance.ts';
-import { evenPoints } from './coaching.ts';
+import { clubPower, squadPower } from './power.ts';
 import { finishRivalsMatch } from './rivalsMatch.ts';
 import { starterCards, starterCores } from './starters.ts';
 import type { StarterCore } from './starters.ts';
 import { addCards } from './store.ts';
 import { createSwissRun, recordSwissRound, SWISS_FRAME, SWISS_PRIZE_COINS, swissRecord, swissTrophyLabel } from './swiss.ts';
 import type { SwissRound, SwissRun } from './swiss.ts';
-import { fireBoostOf, totwBattle, weekOf } from './totw.ts';
+import { totwBattle, weekOf } from './totw.ts';
 import { finishWeekendMajorMatch } from './weekendMajor.ts';
 import type {
   UtCard, UtDifficulty, UtResult, UtSquad, UtSquadBattle, UtState,
@@ -98,6 +98,7 @@ export { coachOptions, runUtMatch, styleEdge, utChance, utVetoSides } from './ma
 export type * from './matchFlow.ts';
 export { chemistryContext } from './club.ts';
 export { coachesOf, coachValue, evenPoints, readSquad } from './coaching.ts';
+export { cardPoints, clubPower, squadPower } from './power.ts';
 export type { CoachValue } from './coaching.ts';
 export { starterCores } from './starters.ts';
 export type { StarterCore } from './starters.ts';
@@ -227,13 +228,13 @@ export interface CreateUtInput {
 
 const emptySquad = (): UtSquad => ({ IGL: null, AWP: null, ENTRY: null, LURKER: null, ANCHOR: null });
 
-/** Clube novo: 85 mil moedas, ELO 1000 e dez cartas BASE modestas, duas por função. O trio escolhido já entra em campo, com o técnico dele. */
+/** Clube novo: 85 mil moedas, ELO 1000, o pack de boas-vindas e dez cartas BASE modestas, duas por função. O trio escolhido já entra em campo, com o técnico dele. */
 export function createUtState({ clubName, clubTag, seed = randomSeed(), core = starterCores(seed)[0] }: CreateUtInput): UtState {
   const rng = makeRng(seed);
   const base: UtState = {
     version: 1, ratingsRev: RATINGS_REV, seed, clubName: clubName.trim().slice(0, CLUB_NAME_MAX) || 'Meu Clube', clubTag: clubTag.trim().toUpperCase().slice(0, CLUB_TAG_MAX) || 'UT',
     utCoins: STARTING_COINS, rivalsPoints: 0, division: 'DIV_10', elo: START_ELO, record: { wins: 0, losses: 0 },
-    activeSquad: emptySquad(), clubCards: [], unopenedPacks: { BRONZE: 1 }, completedSbcs: {}, market: createMarket(seed ^ 0x5f3759df),
+    activeSquad: emptySquad(), clubCards: [], unopenedPacks: { BRONZE: 1 }, firstPack: true, completedSbcs: {}, market: createMarket(seed ^ 0x5f3759df),
     squadBattles: [], battleRotation: 0, liveMatch: null, history: [], nextSerial: 1000, coachId: core.coach.id,
   };
   const { state } = addCards(base, starterCards(core, rng), rng, true);
@@ -277,18 +278,9 @@ export function setCoach(state: UtState, coachId: string | null): UtResult {
   return { state: { ...state, coachId: coach?.id }, ok: true, message: coach ? `${coach.nick} assume a prancheta.` : 'Sem coach.' };
 }
 
-/** Força do quinteto em jogo: overall, química de CS e, com a semana informada, as cartas Em Chamas. */
-export function squadPower(squad: UtCard[], context: ChemistryContext & { week?: string } = {}): number {
-  const { boost } = computeCsChemistry(squad, context);
-  return Math.round((squad.reduce((s, c) => s + c.overall + boost + fireBoostOf(c, context.week), 0) / Math.max(1, squad.length)) * 10) / 10;
-}
-
 /** O quinteto de hoje contra este adversário, para ler a chance antes de abrir a partida. Sem mapa, o veto ainda decide. */
 export const clubFixture = (state: UtState, rival: UtRival, mapId?: MapId, now = Date.now()): UtFixture =>
   ({ squad: getActiveSquad(state), context: chemistryContext(state), rival, now, mapId });
-
-/** Força em jogo do quinteto de hoje: overall, entrosamento e cartas em chamas. */
-export const clubPower = (state: UtState): number => squadPower(getActiveSquad(state), chemistryContext(state));
 
 /** O que muda se a carta entrar na vaga dela: quem sai e a força antes e depois. null quando ela já joga ou não pode entrar. */
 export function tryCard(state: UtState, cardId: string): { out: UtCard | null; before: number; after: number } | null {
@@ -297,19 +289,6 @@ export function tryCard(state: UtState, cardId: string): { out: UtCard | null; b
   const next = setSquadCard(state, card.role, cardId);
   if (!next.ok) return null;
   return { out: state.clubCards.find((c) => c.id === state.activeSquad[card.role]) ?? null, before: clubPower(state), after: clubPower(next.state) };
-}
-
-/**
- * O que uma carta põe num jogo parelho, em pontos de chance, se entrar na função dela: a reserva no lugar do titular, ou a
- * versão evoluída de quem já joga (`out` null). null com o quinteto incompleto ou o jogador em outra vaga.
- */
-export function cardPoints(state: UtState, card: UtCard): { out: UtCard | null; points: number } | null {
-  const five = getActiveSquad(state);
-  const out = five.find((c) => c.id === state.activeSquad[card.role]);
-  const next = five.map((c) => (c === out ? card : c));
-  if (!out || five.length < 5 || next.some((c) => c !== card && c.playerId === card.playerId)) return null;
-  const context = chemistryContext(state);
-  return { out: out.id === card.id ? null : out, points: evenPoints(squadPower(next, context) - squadPower(five, context)) };
 }
 
 /**

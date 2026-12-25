@@ -243,6 +243,8 @@ export interface UtState {
   clubCards: UtCard[];
   /** Packs ganhos em DME, abertos antes de gastar moedas. */
   unopenedPacks: Partial<Record<UtPackId, number>>;
+  /** O Pack Bronze de boas-vindas ainda está fechado: ele traz alguém para o quinteto (packs.ts). */
+  firstPack?: boolean;
   completedSbcs: Record<string, number>;
   market: UtMarket;
   squadBattles: UtSquadBattle[];

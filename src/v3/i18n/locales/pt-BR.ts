@@ -6210,6 +6210,7 @@ export default {
   "ut.casa.due.take": "Pegar prêmio",
   "ut.casa.pack": "Abra seu {pack}",
   "ut.casa.pack.why": "{pct} de chance de vir alguém com overall maior que o de um titular seu.",
+  "ut.casa.pack.sure": "Uma carta entra no seu quinteto.",
   "ut.casa.capsule": "Gire sua {capsule}",
   "ut.casa.capsule.why": "Cada giro vira uma carta do clube.",
   "ut.casa.capsule.go": "Ir para a roleta",

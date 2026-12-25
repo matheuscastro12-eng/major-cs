@@ -11,7 +11,7 @@ import { createUtCard, getUtTemplate, squadProblem, utMarketValue } from './card
 import { findCoach } from './chemistry.ts';
 import type { UtCoach } from './chemistry.ts';
 import { chemistryContext, getActiveSquad } from './club.ts';
-import { coachesOf, coachValue } from './coaching.ts';
+import { coachesOf, coachValue, evenPoints } from './coaching.ts';
 import { claimDraftReward, DRAFT_REWARDS } from './draft.ts';
 import { claimRivalsCheckpoint, claimRivalsWeeklyReward, getRivalsWeek, rivalsLadder } from './rivals.ts';
 import type { RivalsMilestone } from './rivals.ts';
@@ -20,13 +20,14 @@ import type { UtReward } from './rewards.ts';
 import { auctionNet } from './market.ts';
 import { dailyPackDeal, packResale } from './packs.ts';
 import type { PackDeal } from './packs.ts';
+import { cardPoints, clubPower, TEAM_WORTH } from './power.ts';
 import { completeSbc, getSbcChallenge, listSbcs, suggestSbcCards } from './sbcChallenges.ts';
 import { claimAllSeasonPass, getSeasonPass, SEASON_PASS_TIERS, seasonPassLevel } from './seasonPass.ts';
 import { getUtPack, UT_PACK_CATALOG } from './store.ts';
 import { swissWindow } from './swiss.ts';
 import { teamOfTheWeek, weekOf } from './totw.ts';
 import type { UtAuctionEvent, UtCard, UtCardTemplate, UtDivision, UtPackId, UtResult, UtSquad, UtState } from './types.ts';
-import { autoBuildSquad, cardPoints, clubPower, evenPoints, setCoach } from './utEngine.ts';
+import { autoBuildSquad, setCoach } from './utEngine.ts';
 import { claimWeekendMajorReward, enterWeekend, WEEKEND_MAJOR_MATCHES, weekendMajorFixture, weekendMajorTier } from './weekendMajor.ts';
 
 // ─── Prêmio pronto ───────────────────────────────────────────────────────────
@@ -96,8 +97,8 @@ export interface BenchPick {
   /** O que o quinteto novo põe num jogo parelho, em pontos de chance. */
   points: number;
 }
-/** Abaixo disto a mudança não se sente na partida, e insistir nela só atrapalha: o quinteto inteiro, e cada nome nele. */
-const TEAM_WORTH = 2, SWAP_WORTH = 1;
+/** Cada nome do quinteto novo precisa valer ao menos isto, e o quinteto inteiro, TEAM_WORTH: insistir em menos só atrapalha. */
+const SWAP_WORTH = 1;
 
 /** O melhor quinteto do clube, quando ele joga bem mais do que o de hoje. Titular subindo numa trilha fica: foi escolha. */
 export function benchPick(state: UtState): BenchPick | null {

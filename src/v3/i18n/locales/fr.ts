@@ -6211,6 +6211,7 @@ const catalog: Catalog = {
   "ut.casa.due.take": "Prendre la récompense",
   "ut.casa.pack": "Ouvre ton {pack}",
   "ut.casa.pack.why": "{pct} de chances de tirer quelqu’un avec un overall supérieur à celui d’un de tes titulaires.",
+  "ut.casa.pack.sure": "Une carte entre dans ton cinq.",
   "ut.casa.capsule": "Fais tourner ta {capsule}",
   "ut.casa.capsule.why": "Chaque tour donne une carte à ton club.",
   "ut.casa.capsule.go": "Aller à la roulette",

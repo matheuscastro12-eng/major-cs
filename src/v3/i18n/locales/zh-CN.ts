@@ -6211,6 +6211,7 @@ const catalog: Catalog = {
   "ut.casa.due.take": "领取奖励",
   "ut.casa.pack": "打开你的{pack}",
   "ut.casa.pack.why": "有{pct}的概率开出OVR高于你某位首发的选手。",
+  "ut.casa.pack.sure": "必有一张卡进入你的首发五人。",
   "ut.casa.capsule": "转动{capsule}",
   "ut.casa.capsule.why": "每次转动都会得到一张卡。",
   "ut.casa.capsule.go": "前往转盘",

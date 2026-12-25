@@ -11,6 +11,7 @@ import Casa from "./Casa";
 import { Draft } from "./CompetitivePanel";
 import { lastVisit, noteVisit, readVisit } from "./lastVisit";
 import Modes from "./Modes";
+import PacksPanel from "./PacksPanel";
 
 /** Quarta-feira, com o Weekend Major fechado. */
 const WEDNESDAY = Date.UTC(2026, 11, 23, 16);
@@ -92,6 +93,29 @@ describe("toque duplo", () => {
     page.tap(page.line()[0]);
     page.tap(page.line()[0]);
     expect(page.stage()).toBe("PACK");
+  });
+});
+
+describe("o pack de boas-vindas", () => {
+  it("diz que uma carta entra no quinteto, na Casa e na loja, e o Bronze seguinte volta a dizer a chance", async () => {
+    const s = U.createUtState({ clubName: "Brasa", clubTag: "BRS", seed: 5 }),
+      promise = t("ut.casa.pack.sure"),
+      casa = await open(s),
+      stock = async (club: U.UtState) => {
+        const shop = await open(club, (at) => <PacksPanel {...at} start="" />);
+        shop.tap(shop.box.querySelectorAll(".utv2-tabs button")[3]);
+        return shop.box.querySelector(".utv2-pack")!.textContent;
+      };
+    expect(casa.stage()).toBe("PACK");
+    expect(casa.box.querySelector(".uth-stage")!.textContent).toContain(promise);
+    expect(await stock(s)).toContain(promise);
+    casa.wait(READ);
+    casa.tap();
+    const next: U.UtState = { ...casa.state(), unopenedPacks: { BRONZE: 1 } },
+      again = await open(next);
+    expect(again.stage()).toBe("PACK");
+    expect(again.box.querySelector(".uth-stage")!.textContent).not.toContain(promise);
+    expect(await stock(next)).not.toContain(promise);
   });
 });
 

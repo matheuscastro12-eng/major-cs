@@ -6211,6 +6211,7 @@ const catalog: Catalog = {
   "ut.casa.due.take": "報酬を受け取る",
   "ut.casa.pack": "{pack}を開けよう",
   "ut.casa.pack.why": "スタメンの誰かを上回るOVRの選手が出る確率は{pct}。",
+  "ut.casa.pack.sure": "1枚は必ずスタメンに入ります。",
   "ut.casa.capsule": "{capsule}を回そう",
   "ut.casa.capsule.why": "1回転ごとにカードが1枚手に入ります。",
   "ut.casa.capsule.go": "リールへ",

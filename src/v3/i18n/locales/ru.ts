@@ -6211,6 +6211,7 @@ const catalog: Catalog = {
   "ut.casa.due.take": "Забрать награду",
   "ut.casa.pack": "Открой: {pack}",
   "ut.casa.pack.why": "{pct}: шанс, что выпадет игрок с overall выше, чем у кого-то из основы.",
+  "ut.casa.pack.sure": "Одна карта попадёт в твою пятёрку.",
   "ut.casa.capsule": "Крути: {capsule}",
   "ut.casa.capsule.why": "Каждый прокрут даёт клубу карту.",
   "ut.casa.capsule.go": "К рулетке",

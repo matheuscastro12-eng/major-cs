@@ -6211,6 +6211,7 @@ const catalog: Catalog = {
   "ut.casa.due.take": "Сыйлықты алу",
   "ut.casa.pack": "{pack}: аш",
   "ut.casa.pack.why": "Негізгі құрамдағы біреуден OVR-і жоғары ойыншы шығу мүмкіндігі: {pct}.",
+  "ut.casa.pack.sure": "Бір карта бестігіңе кіреді.",
   "ut.casa.capsule": "{capsule}: айналдыр",
   "ut.casa.capsule.why": "Әр айналым клубқа бір карта береді.",
   "ut.casa.capsule.go": "Рулеткаға өту",

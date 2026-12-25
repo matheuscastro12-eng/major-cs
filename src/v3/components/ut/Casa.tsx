@@ -301,17 +301,18 @@ function useScene(step: H.UtStep, club: Club): Scene {
       thing: <Loot rewards={step.due.rewards} />,
     };
   if (step.kind === "PACK") {
-    const pack = U.getUtPack(step.packId)!;
+    const pack = U.getUtPack(step.packId)!,
+      sure = U.promisedCards(s, pack.id);
     return {
       art: "/art/mode-ut.webp",
       where: t("ut.packs"),
       children: (
         <>
           <p>
-            <Phrase text={t("ut.casa.pack.why")} parts={{ pct: <b>{pct(U.packUpgrade(s, pack))}</b> }} />
+            {sure ? <b>{t("ut.casa.pack.sure")}</b> : <Phrase text={t("ut.casa.pack.why")} parts={{ pct: <b>{pct(U.packUpgrade(s, pack))}</b> }} />}
           </p>
           <dl className="uth-odds" aria-label={t("ut.store.odds")}>
-            {U.packOverallBands(pack).map(({ id, perPack }) => (
+            {U.packOverallBands(pack, sure).map(({ id, perPack }) => (
               <div key={id} style={{ "--p": perPack } as CSSProperties}>
                 <dt>{id}</dt>
                 <dd>{pct(perPack)}</dd>

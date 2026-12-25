@@ -6211,6 +6211,7 @@ const catalog: Catalog = {
   "ut.casa.due.take": "Recoger premio",
   "ut.casa.pack": "Abre tu {pack}",
   "ut.casa.pack.why": "{pct} de probabilidad de que salga alguien con más overall que un titular tuyo.",
+  "ut.casa.pack.sure": "Una carta entra en tu quinteto.",
   "ut.casa.capsule": "Gira tu {capsule}",
   "ut.casa.capsule.why": "Cada giro da una carta a tu club.",
   "ut.casa.capsule.go": "Ir a la ruleta",
