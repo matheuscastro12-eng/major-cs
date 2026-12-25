@@ -27,6 +27,7 @@
 .st-reader .fm-reader-scroll > * { max-width: 760px; }
 .st-head { display: flex; align-items: center; gap: 16px; }
 .st-head .portrait.md { flex: none; width: 88px; border-radius: 6px; overflow: hidden; }
+.st-head > .portrait > .event { margin: 0; border-radius: 6px; }
 .st-head .fm-crest { flex: none; width: 72px; height: 72px; }
 .st-head .fm-crest .crest { width: 60px; height: 60px; }
 .st-head > div { display: grid; gap: 4px; min-width: 0; }

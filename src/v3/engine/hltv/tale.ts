@@ -1,5 +1,6 @@
 // A notícia guardada como fato: um código, os nomes e os números. Quem escreve a frase é a tela, no idioma da pessoa (components/portal/tale.ts).
 import type { RealPlayer } from '../../data/realTeams.ts';
+import ptBR from '../../i18n/locales/pt-BR.ts';
 
 /** O quanto dá para confiar: comentário de corredor, apurado com quem está no negócio ou confirmado pelo clube. */
 export type HltvTrust = 'BOATO' | 'APURACAO' | 'OFICIAL';
@@ -54,8 +55,35 @@ export interface HltvTale {
 export const says = (...paragraphs: (string | false | null | undefined)[][]): string[] =>
   paragraphs.map((sentences) => sentences.filter(Boolean).join(' ')).filter(Boolean);
 
-/** A versão seguinte à última que saiu. Sem nenhuma antes, cada save começa de um ponto. */
-export const nextVersion = (told: { tale?: HltvTale }[], code: TaleCode, seed: number): number => {
+const CATALOG: Record<string, string> = ptBR;
+const counts = new Map<string, number>();
+/** Quantas versões uma frase tem: "news.TROCA.1", "news.TROCA.2"... */
+export function versionsOf(base: string): number {
+  const known = counts.get(base);
+  if (known !== undefined) return known;
+  let n = 0;
+  while (Object.hasOwn(CATALOG, `${base}.${n + 1}`)) n++;
+  counts.set(base, n);
+  return n;
+}
+
+/** O que diz o título de uma notícia: a manchete pronta ou o fato. */
+type Titled = { headline?: string; tale?: Pick<HltvTale, 'code' | 'v' | 'w'> };
+/** O título em português, só para comparar: dois que saem iguais nele saem iguais em todo idioma. */
+export function plainTitle({ headline = '', tale }: Titled): string {
+  if (!tale) return headline;
+  const base = `news.${tale.code}`;
+  return (CATALOG[`${base}.${(tale.v % versionsOf(base)) + 1}`] ?? '').replace(/\{(\w+)\}/g, (_, key: string) => String(tale.w[key]));
+}
+
+/**
+ * A versão do título: a partir da que quem escreve pediu, ou da seguinte à última que saiu, a primeira que a lista ainda não tem.
+ * Já saíram todas: a que saiu há mais tempo. Sem nenhuma antes, cada save começa de um ponto. A lista vem da mais nova para a mais velha.
+ */
+export function nextVersion(told: Titled[], { code, w, v }: Pick<HltvTale, 'code' | 'w'> & { v?: number }, seed: number): number {
   const last = told.find((a) => a.tale?.code === code)?.tale;
-  return last ? last.v + 1 : seed;
-};
+  const first = v ?? (last ? last.v + 1 : seed);
+  const titles = told.map(plainTitle);
+  const age = (n: number) => { const at = titles.indexOf(plainTitle({ tale: { code, w, v: n } })); return at < 0 ? Infinity : at; };
+  return Array.from({ length: versionsOf(`news.${code}`) }, (_, i) => first + i).reduce((best, n) => (age(n) > age(best) ? n : best), first);
+}

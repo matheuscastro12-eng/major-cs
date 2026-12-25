@@ -2,7 +2,8 @@ import { useI18n, td } from "../../i18n";
 import { SEASON_WEEKS } from "../../data/tournaments";
 import * as F from "../../engine/career/fmCareer";
 import { signed } from "./fmText";
-import { decimal, mapName } from "./fmWeek";
+import { mapName } from "./fmWeek";
+import { tenths } from "./prepText";
 import RivalStudy from "./RivalStudy";
 import { ROLE } from "./roles";
 import type { HiddenVice } from "../../engine/career/types";
@@ -110,7 +111,7 @@ function Patch({ s }: { s: F.FmCareerState }) {
               </b>
             </div>
           ))}
-          <p>{t("demo.oSeuQuintetoGanhaDeForca", { clubMetaEdge: decimal(F.clubMetaEdge(F.getUserClub(s), patch), 1) })}</p>
+          <p>{t("demo.oSeuQuintetoGanhaDeForca", { clubMetaEdge: tenths(F.clubMetaEdge(F.getUserClub(s), patch)) })}</p>
         </div>
       </div>
     </section>

@@ -503,11 +503,14 @@ function deployUtility(m: LiveMatchState, plan: TacticalPlan, fromDemos = !!m.tr
   m.utilityPending = false;
 }
 
+/** Quantos segundos a fumaça pedida espera alguém chegar aonde dá para jogá-la. */
+const ASK_SEC = 9;
+
 /** Com a engine, a granada precisa de alguém que a tenha e a jogue: o pedido fica na fila dela. */
 function askUtility(m: LiveMatchState, side: Side, smokes: string[], molly: string | null, flashAt: string | null): void {
   m.utilityPending = false;
   m.sim!.asks.push(
-    ...smokes.map((landmark) => ({ side, kind: 'smoke' as const, landmark })),
+    ...smokes.map((landmark) => ({ side, kind: 'smoke' as const, landmark, until: m.sim!.t + ASK_SEC })),
     ...(molly ? [{ side, kind: 'molotov' as const, landmark: molly }] : []),
     ...(flashAt ? [flashAt, smokes[0] ?? flashAt, flashAt].map((landmark) => ({ side, kind: 'flash' as const, landmark })) : []),
   );

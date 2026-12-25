@@ -222,15 +222,19 @@ export function suggestSbcCards(state: UtState, challengeId: string, now = Date.
   const pool = [...new Set(slices.flat())];
   // Partir de cartas perto da média pedida evita fechar a conta com uma estrela e quatro cartas fracas.
   const seeds = [...new Set(slices.filter((_, i) => i % 3 === 0).flat())];
-  const needsChemistry = challenge.requirements.some((r) => r.kind === 'QUIMICA');
-  /** Primeiro o que falta, depois o preço. */
-  const cost = (cards: UtCard[]) => {
-    const [overall, chemistry] = [averageOverall(cards), needsChemistry ? computeUtChemistry(cards).total : 0];
-    const missing = challenge.requirements.reduce((sum, r) => {
-      const c = check(r, cards, overall, chemistry);
-      return sum + (c.met ? 0 : Math.abs(c.target - c.current) * (r.kind === 'OVERALL' || r.kind === 'QUIMICA' ? 1 : 4));
-    }, squadProblem(cards) ? 100 : 0);
-    return missing * 1e8 + cards.reduce((sum, c) => sum + utMarketValue(c), 0);
+  const worth = new Map(pool.map((c) => [c, utMarketValue(c)]));
+  // A química é a conta cara: fica por último, e a troca que já perde sem ela nem chega a fazê-la.
+  const asked = [...challenge.requirements].sort((a, b) => Number(a.kind === 'QUIMICA') - Number(b.kind === 'QUIMICA'));
+  /** Primeiro o que falta, depois o preço. Passou de `limit`, o resto da conta não interessa. */
+  const cost = (cards: UtCard[], limit = Infinity) => {
+    const price = cards.reduce((sum, c) => sum + worth.get(c)!, 0), overall = averageOverall(cards);
+    let missing = squadProblem(cards) ? 100 : 0;
+    for (const r of asked) {
+      if (missing * 1e8 + price >= limit) break;
+      const c = check(r, cards, overall, r.kind === 'QUIMICA' ? computeUtChemistry(cards).total : 0);
+      if (!c.met) missing += Math.abs(c.target - c.current) * (r.kind === 'OVERALL' || r.kind === 'QUIMICA' ? 1 : 4);
+    }
+    return missing * 1e8 + price;
   };
   const rng = makeRng(hashSeed(`${state.seed}-sugestao-${challengeId}`));
   let best: { cards: UtCard[]; cost: number } | null = null;
@@ -243,7 +247,7 @@ export function suggestSbcCards(state: UtState, challengeId: string, now = Date.
         for (const c of pool) {
           if (cards.includes(c)) continue;
           const trial = cards.map((old, i) => (i === slot ? c : old));
-          const next = cost(trial);
+          const next = cost(trial, price);
           if (next >= price) continue;
           [cards, price, improved] = [trial, next, true];
         }

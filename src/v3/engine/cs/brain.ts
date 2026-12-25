@@ -8,8 +8,8 @@ import { approach, peeking, skip } from './feet.ts';
 import { EXPOSED } from './ground.ts';
 import type { LineUp, Watch } from './ground.ts';
 import { eyeHeight, GUNS, NADE_TOP } from './guns.ts';
-import { FIRE_R, LEAP_SPEEDS, release, repeat, RUN_SPEEDS, solveThrow, SPEEDS, WINDUP } from './nades.ts';
-import { between, gunOf, lasting, nearestEnemy, roll } from './state.ts';
+import { FIRE_R, LEAP_SPEEDS, LEAP_UP, release, repeat, RUN_SPEEDS, solveThrow, SPEEDS, WINDUP } from './nades.ts';
+import { between, gunOf, KEPT, lasting, nearestEnemy, roll } from './state.ts';
 import type { Bot, Hand, Sim, Stage, Toss } from './state.ts';
 
 export { drive } from './feet.ts';
@@ -86,13 +86,19 @@ export function think(st: Stage, s: Sim, b: Bot): void {
     if (b.hand === 'gun' && s.t >= b.peekAt) approach(st, s, b);
     skip(st, s, b, THINK);
   }
-  // Na saída ele corre de faca mesmo com o inimigo mais perto; depois a arma sai antes.
-  // A AWP pesa: longe da briga ela vai nas costas.
-  const reach = (s.t < 10 ? 28 : 37) * (gunOf(b).kind === 'sniper' ? 0.75 : 1);
-  if (near > reach + 7 && b.mode === 'go' && s.t - b.hurtAt > 4) draw(s, b, 'knife', 0.3);
-  else if (near < reach || b.mode !== 'go') draw(s, b, 'gun', b.hand === 'c4' ? 0.35 : 0.75);
+  carry(s, b, near, b.mode === 'go');
   if (b.mode === 'hold') spam(s, b);
   gaze(st, s, b);
+}
+
+/**
+ * Faca ou arma na mão de quem anda. Na saída ele corre de faca mesmo com o inimigo mais perto; depois a arma sai antes. A AWP
+ * pesa: longe da briga ela vai nas costas.
+ */
+function carry(s: Sim, b: Bot, near: number, running: boolean): void {
+  const reach = (s.t < 10 ? 28 : 37) * (gunOf(b).kind === 'sniper' ? 0.75 : 1);
+  if (near > reach + 7 && running && s.t - b.hurtAt > 4) draw(s, b, 'knife', 0.3);
+  else if (near < reach || !running) draw(s, b, 'gun', b.hand === 'c4' ? 0.35 : 0.75);
 }
 
 /** Com a mão na bomba. */
@@ -412,24 +418,26 @@ function prepare(st: Stage, s: Sim, b: Bot, near: number): boolean {
   }
   if (near < 7 || s.t < toss.at || b.hop || b.reloading) return false;
   if (toss.pro) {
-    // Arremesso das demos: vai até o lugar certo com a granada na mão. `at` só ganha hora quando ele chega.
-    b.toss = { ...toss, at: NOT_THERE, jump: toss.pro.air };
+    // Arremesso das demos: vai até o lugar certo. `at` só ganha hora quando ele chega.
+    b.toss = { ...toss, at: NOT_THERE, jump: toss.pro.air, pull: (toss.pro.run >= RUNNING ? 3 : 1.2) + roll(s) * (b.side === 'TR' ? 6 : 10) };
     b.mode = 'toss';
     b.peek = null;
     b.refuge = toss.pro.cell;
     b.stepAt = 0;
     b.sneak = false;
-    draw(s, b, toss.kind, 0.35);
     return true;
   }
   const far = Math.hypot(toss.x - b.x, toss.z - b.z);
   const run = b.mode === 'go' && !b.wait && !b.arrived && speedOf(b) > 1.5;
   const leaps = b.side === 'TR' ? { smoke: 0.6, flash: 0.4, he: 0.15, molotov: 0.15 } : { smoke: 0.12, flash: 0.15, he: 0.1, molotov: 0.1 };
-  const jump = far > 12 && roll(s) < leaps[toss.kind];
+  let jump = far > 12 && roll(s) < leaps[toss.kind];
   const [dx, dz] = [b.stepX - b.x, b.stepZ - b.z];
   const d = Math.hypot(dx, dz) || 1;
   const lead = run ? Math.min(d, NADE_TOP * WINDUP) : 0;
-  const arc = solveThrow(st, b.x + (dx / d) * lead, b.y + eyeHeight(0) + (jump ? 0.6 : 0), b.z + (dz / d) * lead, toss, jump ? LEAP_SPEEDS : run ? RUN_SPEEDS : SPEEDS);
+  const arcOf = (leaps: boolean) => solveThrow(st, b.x + (dx / d) * lead, b.y + eyeHeight(0) + (leaps ? LEAP_UP : 0), b.z + (dz / d) * lead, toss, leaps ? LEAP_SPEEDS : run ? RUN_SPEEDS : SPEEDS);
+  let arc = arcOf(jump);
+  // De um jeito não dá: tenta do outro.
+  if (!arc && far > 12) arc = arcOf((jump = !jump));
   // Sem arco daqui: tenta de novo mais adiante no caminho.
   if (!arc) {
     b.toss = { ...toss, at: s.t + 0.45 };
@@ -457,24 +465,35 @@ const SPOT_M = 0.4;
 const PASS_M = 0.75;
 /** Velocidade do corpo, em m/s, a partir da qual o arremesso é na corrida. */
 const RUNNING = 2.5;
+/** Quantos segundos antes da hora das demos ele já pode soltar, e quantos antes disso a mão puxa a granada. */
+const SOON_SEC = 4;
+const PULL_SEC = 0.5;
 
 /** Leva o arremesso das demos até o fim. Devolve false enquanto ele ainda não saiu. */
 function rehearse(st: Stage, s: Sim, b: Bot, toss: Toss, pro: LineUp): boolean {
   const left = Math.hypot(pro.x - b.x, pro.z - b.z);
-  const ready = s.t >= b.ready;
   if (toss.at === NOT_THERE) {
+    if (s.t > toss.by) return true;
     const passing = pro.run >= RUNNING;
+    const way = st.world.local(pro.cell)[st.world.nodeOf[b.cell]];
+    const early = pro.from < KEPT && s.t < pro.from - SOON_SEC;
+    // Longe do ponto ou cedo demais nele, anda como quem atravessa o mapa: faca ou arma na mão e olho nos cantos.
+    if (way > toss.pull! || (early && s.t < pro.from - SOON_SEC - PULL_SEC)) {
+      carry(s, b, nearestEnemy(s, b), way > toss.pull!);
+      skip(st, s, b, THINK);
+      gaze(st, s, b);
+      return false;
+    }
+    draw(s, b, toss.kind, 0.35);
     if (left > 2.4) face(b, Math.atan2(pro.x - b.x, pro.z - b.z), 0, s.t + 0.2);
     else face(b, pro.yaw, pro.pitch, s.t + 0.3);
-    if (s.t > toss.by) return true;
-    // Chegou cedo: espera a hora com a granada na mão, mas não para sempre.
-    if (left < 1.2 && s.t < pro.from - 4) return false;
-    if (passing ? left < PASS_M && ready : left < SPOT_M && speedOf(b) < 0.8) b.toss = { ...toss, at: s.t + (passing ? 0 : between(s, 0.75, 1.3) * WINDUP) };
+    if (early) return false;
+    if (passing ? left < PASS_M && s.t >= b.ready : left < SPOT_M && speedOf(b) < 0.8) b.toss = { ...toss, at: s.t + (passing ? 0 : between(s, 0.75, 1.3) * WINDUP) };
     else return false;
   }
   face(b, pro.yaw, pro.pitch, s.t + 0.4);
   const { at, jump } = b.toss!;
-  if (s.t < at || !ready) return false;
+  if (s.t < at || s.t < b.ready) return false;
   if (jump) {
     if (leap(st.world, b)) note(s, { k: 'jump', t: s.t, by: b.i });
     b.toss = { ...b.toss!, jump: false, at: s.t + THINK };
@@ -486,7 +505,8 @@ function rehearse(st: Stage, s: Sim, b: Bot, toss: Toss, pro: LineUp): boolean {
 
 function tossing(st: Stage, s: Sim, b: Bot): void {
   const { toss } = b;
-  const surprised = b.foe >= 0 && s.t < (toss?.at ?? 0) - 0.15;
+  // Viu alguém, ou levou tiro no caminho: a granada fica para depois.
+  const surprised = (b.foe >= 0 && s.t < (toss?.at ?? 0) - 0.15) || (toss?.at === NOT_THERE && s.t - b.hurtAt < 0.25 && b.hurtBy >= 0);
   if (toss?.pro && !surprised) {
     if (!rehearse(st, s, b, toss, toss.pro)) return;
   } else if (toss && !surprised) {

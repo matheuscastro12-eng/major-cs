@@ -74,6 +74,7 @@ import type {
   CreateFmCareerOptions, FmBestOf, FmCareerState, FmGrowth, FmMapResult, FmMatchRecord, FmSeries, FmUpsetRecord, HiddenMoment, MajorStickerReport,
 } from './types.ts';
 import { closeUpsetPlan, drawPlan, dropUpsetPath, expectedVeto, homeRoute, livePlan, markedStats, matchPrep, planCard, seriesPlan, takeUpsetPath, upsetPlanFor } from './upset.ts';
+import { weekPlayed } from './weekWorth.ts';
 
 export type * from './types.ts';
 export { HALF_ROUNDS, OVERTIME_HALF, REGULATION_ROUNDS, quickRounds, quickSides } from './quickMatch.ts';
@@ -486,8 +487,7 @@ function applyUserResult(state: FmCareerState, tournament: Tournament, opponent:
     next = pushNews(next, {
       category: 'Circuito',
       title: `${won ? 'Vitória' : 'Derrota'} por ${scoreUser}–${scoreOpponent} contra ${opponent.name}`,
-      body: bestOf > 1 ? `${tournament.name}. ${vrsDelta >= 0 ? '+' : ''}${vrsDelta} pontos de VRS, agora em #${getUserClub(next).vrsRank}.`
-        : `${tournament.name}, ${mapDisplayName(record.mapId)}. ${vrsDelta >= 0 ? '+' : ''}${vrsDelta} pontos de VRS, agora em #${getUserClub(next).vrsRank}.`,
+      body: `${tournament.name}${bestOf > 1 ? '' : `, ${mapDisplayName(record.mapId)}`}. ${vrsDelta < 0 ? '−' : '+'}${Math.abs(vrsDelta)} pontos de VRS, agora em #${getUserClub(next).vrsRank}.`,
     });
   }
   if (title && !isMajor) {
@@ -705,6 +705,12 @@ export function estimateFmWinProbability(state: FmCareerState, mapId?: MapId, fu
 export function estimateFmSeriesProbability(state: FmCareerState, full = false): number | null {
   const opponent = getNextFmOpponent(state);
   return opponent && seriesChance(state, opponent, openSeries(state) ?? { bestOf: 1, user: 0, opponent: 0 }, full);
+}
+
+/** A mesma chance no sábado, com o treino que está marcado. null quando não falta dia nenhum: a de hoje já é a do jogo. */
+export function saturdayChance(state: FmCareerState): number | null {
+  const then = weekPlayed(state);
+  return then === state ? null : estimateFmSeriesProbability(then);
 }
 
 /** Um mapa sem 3D, comandado pelo assistente. */

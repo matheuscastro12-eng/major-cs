@@ -185,6 +185,11 @@
   width: 212px;
   background: none;
 }
+/* O recorte pisa na borda do painel; a foto com fundo fica pendurada, com a mesma folga em volta. */
+.deal-them > .portrait > .event {
+  height: calc(100% - 20px);
+  margin: 0 20px 0 auto;
+}
 .deal-name {
   position: relative;
   z-index: 1;
@@ -894,6 +899,9 @@
   width: 300px;
   background: none;
 }
+.deal-hero-photo > .portrait > .event {
+  height: calc(100% - 20px);
+}
 .deal-hero-name {
   display: grid;
   align-content: center;
@@ -1085,6 +1093,11 @@
   .deal-them .portrait.lg {
     width: 116px;
   }
+  .deal-them > .portrait > .event {
+    top: 12px;
+    height: calc(100% - 24px);
+    margin-right: 12px;
+  }
   .deal-name {
     grid-template-columns: auto minmax(0, 1fr);
     justify-items: start;
@@ -1164,6 +1177,11 @@
   }
   .deal-hero-photo .portrait.lg {
     width: 220px;
+  }
+  .deal-hero-photo > .portrait > .event {
+    top: 16px;
+    height: calc(100% - 32px);
+    margin-left: -8px;
   }
   .deal-hero-name {
     padding: 14px 16px 18px;

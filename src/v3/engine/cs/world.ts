@@ -378,14 +378,15 @@ export class EngineWorld {
   private solve(target: number, limit: number): Field {
     const field = new Float32Array(this.nodes).fill(Infinity);
     const { start, to, cost } = this.reversed();
-    this.flood(target, limit, start, to, cost);
+    this.flood([target], limit, start, to, cost);
     for (let i = 0; i < this.reached; i++) field[this.order[i]] = this.cost[this.order[i]];
     return field;
   }
 
-  /** Visita os nós a menos de `limit` metros daqui, do mais perto ao mais longe, até `visit` devolver true. */
-  around(cell: number, limit: number, visit: (node: number, metres: number) => boolean | void): void {
-    this.flood(this.nodeOf[cell], limit, this.edgeStart, this.edgeTo, this.edgeCost);
+  /** Visita os nós a menos de `limit` metros daqui, do mais perto ao mais longe, até `visit` devolver true. De vários lugares, conta o mais perto. */
+  around(from: number | readonly number[], limit: number, visit: (node: number, metres: number) => boolean | void): void {
+    const cells = typeof from === 'number' ? [from] : from;
+    this.flood(cells.map((c) => this.nodeOf[c]), limit, this.edgeStart, this.edgeTo, this.edgeCost);
     for (let i = 0; i < this.reached; i++) if (visit(this.order[i], this.cost[this.order[i]])) return;
   }
 
@@ -397,15 +398,18 @@ export class EngineWorld {
   private readonly heap: Uint32Array;
   private search = 0;
   private reached = 0;
-  private flood(from: number, limit: number, start: Uint32Array, to: Uint16Array, weight: Float32Array): void {
+  private flood(from: readonly number[], limit: number, start: Uint32Array, to: Uint16Array, weight: Float32Array): void {
     const { cost, place, stamp, order, heap } = this;
     const now = ++this.search;
-    let size = 1;
+    let size = 0;
     let done = 0;
-    cost[from] = 0;
-    stamp[from] = now;
-    heap[0] = from;
-    place[from] = 0;
+    for (const n of from) {
+      if (stamp[n] === now) continue;
+      cost[n] = 0;
+      stamp[n] = now;
+      place[n] = size;
+      heap[size++] = n;
+    }
     while (size) {
       const n = heap[0];
       const base = cost[n];

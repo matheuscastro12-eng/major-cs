@@ -1,7 +1,7 @@
 // O que o técnico decide e o que os campeonatos da semana entregam, contado no portal. Publica e devolve o save: nenhuma regra mora aqui.
 import type { BenchReason } from '../../data/marketNow.ts';
 import type { RealClub, RealPlayer } from '../../data/realTeams.ts';
-import { MAJOR_FIELD, SEASON_CALENDAR } from '../../data/tournaments.ts';
+import { MAJOR_FIELD, SEASON_CALENDAR, seriesOf } from '../../data/tournaments.ts';
 import { publishArticle, publishWeekday, streakFact } from '../hltv/hltvEngine.ts';
 import type { ReigningOf } from '../hltv/hltvEngine.ts';
 import { scoreText, standingText } from '../hltv/newsroom.ts';
@@ -21,8 +21,8 @@ const tell = (state: FmCareerState, draft: Publish[2], mood: Publish[3] = 'NEUTR
   ({ ...state, hltv: publishArticle(state.hltv, { season: state.season, week: state.week, day }, draft, mood) });
 
 /** Quem chega a cada campeonato com a taça da última edição. */
-export const reigningOf = ({ honours = [] }: FmCareerState): ReigningOf => (event) => {
-  const past = honours.filter((h) => h.name === event);
+export const reigningOf = ({ honours = [] }: FmCareerState): ReigningOf => (eventId) => {
+  const past = honours.filter((h) => seriesOf(h.tournamentId) === seriesOf(eventId));
   const [last] = past;
   if (!last) return null;
   const other = past.findIndex((h) => h.championId !== last.championId);

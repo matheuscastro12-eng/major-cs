@@ -244,7 +244,7 @@ export default function RosterScreen({ s, set }: { s: F.FmCareerState; set: (s: 
           </span>
           <span>{t("career.quimica")}{" "}<b><NumberShift value={Math.round(s.chemistry)} /></b>
           </span>
-          {edge !== 0 && <span className={edge < 0 ? "bad" : "good"}>{t("roster.patch", { version: s.meta.current.version })}{" "}<b>{signed(edge)}</b></span>}
+          {Math.abs(edge) >= 0.05 && <span className={edge < 0 ? "bad" : "good"}>{t("roster.patch", { version: s.meta.current.version })}{" "}<b>{signed(edge)}</b></span>}
           <span>
             {t("roster.vagas", { count: club.players.length, max: F.MAX_ROSTER })}
             {full && (" " + t("roster.libereUmaVaga2"))}

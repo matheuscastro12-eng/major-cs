@@ -3,6 +3,17 @@
 /* As duas armas de uma compra cabem na coluna dela. */
 .gotv .call[data-kind="freeze"] .call-guns svg { flex: 0 1 auto; min-width: 0; }
 
+/* Celular: o plano em duas colunas, com o nome à esquerda e o que ele soma à direita. Os sete da Nuke cabem junto com a compra. */
+@media (max-width: 700px), (orientation: landscape) and (max-height: 480px) {
+  .gotv .call[data-kind="freeze"] { grid-template-rows: auto minmax(min-content, 1fr) auto auto; }
+  .gotv .call[data-kind="freeze"] .call-orders h3 { margin-bottom: 4px; font-size: 13px; line-height: 16px; }
+  .gotv .call[data-kind="freeze"] .call-orders > div > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+  .gotv .call[data-kind="freeze"] .call-orders > div:not(:last-child) > div { grid-template-columns: repeat(4, auto); }
+  .gotv .call[data-kind="freeze"] .call-orders button { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 8px; font-size: 13px; line-height: 15px; text-align: start; }
+  .gotv .call[data-kind="freeze"] .call-orders > div:not(:last-child) button { justify-content: center; }
+  .gotv .call[data-kind="freeze"] .call-orders button small { flex: none; margin: 0; font-size: 16px; }
+  .gotv .call[data-kind="freeze"] .call-orders p { margin-top: 4px !important; font-size: 13px; line-height: 16px; }
+}
 /* Celular deitado: o round e o relógio à esquerda, o combinado no meio e a compra, que confirma tudo, na mão direita. */
 @media (orientation: landscape) and (max-height: 480px) {
   .gotv .call[data-kind="freeze"] {
@@ -19,13 +30,6 @@
   .gotv .call[data-kind="freeze"] .call-clock { grid-area: 2 / 1; align-self: end; font-size: 84px; }
   .gotv .call[data-kind="freeze"] .call-bank { grid-area: 3 / 1; margin-top: 6px; font-size: 13px; line-height: 16px; }
   .gotv .call[data-kind="freeze"] .call-orders { grid-area: 1 / 2 / 4 / 3; align-self: center; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-  .gotv .call-orders h3 { margin-bottom: 4px; font-size: 13px; line-height: 16px; }
-  .gotv .call-orders > div > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
-  .gotv .call-orders > div:not(:last-child) > div { grid-template-columns: repeat(4, auto); }
-  .gotv .call-orders button { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 8px; font-size: 13px; line-height: 15px; text-align: start; }
-  .gotv .call-orders > div:not(:last-child) button { justify-content: center; }
-  .gotv .call-orders button small { margin: 0; font-size: 16px; }
-  .gotv .call-orders p { margin-top: 4px !important; font-size: 13px; line-height: 16px; }
   .gotv .call[data-kind="freeze"] .call-options { grid-area: 1 / 3 / 4 / 4; grid-template: repeat(3, minmax(0, 1fr)) / minmax(0, 1fr); gap: 0; }
   .gotv .call[data-kind="freeze"] .call-options > button { grid-template: auto auto / minmax(0, 1fr); align-content: center; gap: 6px; padding: 0; border-top: 1px solid #ffffff2e; }
   .gotv .call[data-kind="freeze"] .call-options > button:first-child { border-top: 0; }

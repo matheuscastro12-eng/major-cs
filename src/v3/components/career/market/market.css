@@ -305,6 +305,9 @@
   align-items: center;
   gap: 24px;
 }
+.mkt-hero > .portrait > .event {
+  margin: 0;
+}
 .mkt-hero .fm-crest {
   width: 28px;
   height: 28px;

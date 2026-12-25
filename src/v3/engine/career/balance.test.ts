@@ -1,6 +1,6 @@
 // As contas que a tela mostra batem com o que o jogo pagou, e cada balanço para o relógio uma vez só.
 import { describe, expect, it } from 'vitest';
-import { getActiveTournamentForWeek, getCalendarWeek, MAJOR_FIELD, SEASON_CALENDAR } from '../../data/tournaments.ts';
+import { getActiveTournamentForWeek, getCalendarWeek, MAJOR_FIELD, SEASON_CALENDAR, seriesOf } from '../../data/tournaments.ts';
 import { marketSponsorK, openBoardYear } from './board.ts';
 import { advance, career, expectHealthy, pass, playWeek, quiet, setPlayers, starters } from './depth/testKit.ts';
 import * as F from './fmCareer.ts';
@@ -183,6 +183,18 @@ describe('porta do evento', () => {
     const there = atRank(s, door.rank);
     for (const name of door.events) expect(all.filter((t) => t.name === name && t.maxVrsRank === door.rank).some((t) => F.entryBar(there, t)?.why !== 'RANK')).toBe(true);
     expect(F.nextDoor(atRank(s, 1))).toBeNull();
+  });
+
+  it('a porta cita a próxima edição de cada evento, nunca a que já passou no ano', () => {
+    const s = atRank(career('galorys'), 80), all = SEASON_CALENDAR.flatMap((w) => w.tournaments.map((t) => ({ ...t, week: w.week })));
+    for (const week of [1, 4, 13, 26]) {
+      const { rank, events } = F.nextDoor({ ...s, week })!, named = events.map((name) => all.find((t) => t.name === name && !t.opensAt)!);
+      expect(new Set(named.map((t) => seriesOf(t.id))).size).toBe(events.length);
+      for (const t of named) {
+        const later = all.filter((x) => seriesOf(x.id) === seriesOf(t.id) && x.maxVrsRank === rank && x.week > week);
+        expect([week, t.name, t.week]).toEqual([week, t.name, (later[0] ?? all.find((x) => seriesOf(x.id) === seriesOf(t.id) && x.maxVrsRank === rank)!).week]);
+      }
+    }
   });
 });
 

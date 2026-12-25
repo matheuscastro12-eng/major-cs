@@ -169,8 +169,9 @@ function search(st: Stage, play: Play, nade: PlayNade, aside: number): Found | n
     const [x, y, z] = [w.cellX(cell), w.cellY(cell), w.cellZ(cell)];
     for (const leap of [false, true]) {
       const eye = y + eyeHeight(0) + (leap ? LEAP_UP : 0);
-      const to = wanted.find((p) => solveThrow(st, x, eye, z, { kind: nade.kind, ...p }, leap ? LEAP_SPEEDS : SPEEDS));
-      const arc = to && solveThrow(st, x, eye, z, { kind: nade.kind, ...to }, leap ? LEAP_SPEEDS : SPEEDS);
+      const reach = (p: Spot, slack?: number) => solveThrow(st, x, eye, z, { kind: nade.kind, ...p }, leap ? LEAP_SPEEDS : SPEEDS, slack);
+      const to = wanted.find((p) => reach(p)) ?? wanted.find((p) => reach(p, OFF_M[nade.kind]));
+      const arc = to && (reach(to) ?? reach(to, OFF_M[nade.kind]));
       if (!arc) continue;
       const flat = Math.cos(arc.pitch) * arc.speed;
       const [vx, vy, vz] = [Math.sin(arc.yaw) * flat, Math.sin(arc.pitch) * arc.speed, Math.cos(arc.yaw) * flat];

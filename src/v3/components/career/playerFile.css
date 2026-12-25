@@ -11,6 +11,9 @@
 
 .fm-file-head { display: grid; grid-template-columns: 136px minmax(0, 1fr) auto; align-items: end; gap: 4px 20px; }
 .fm-file-head .portrait.lg { width: 136px; }
+/* A credencial encosta na coluna dos números, com o escudo no canto dela. */
+.fm-file-head > .portrait > .event { margin: 0; }
+.fm-file-head > .portrait:has(> .event) .crest { right: 20%; }
 .fm-file-head > div { display: grid; justify-items: start; gap: 5px; }
 .fm-file-ovr { color: var(--gray); font: 500 13px/18px var(--sans); text-align: end; }
 .fm-file-ovr b { display: block; color: var(--accent); font: 800 64px/54px var(--display); }

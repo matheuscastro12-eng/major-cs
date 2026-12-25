@@ -562,6 +562,11 @@ export const ARENA_THEMES: Record<ArenaSoundId, ArenaTheme> = {
   budapest: { id: 'budapest', label: 'Budapeste, MVM Dome', reverb: 3.8, murmur: 620, rumble: 0.06, chant: [165, 196, 220, 196], bpm: 112, groove: 'claps', passion: 0.9 },
   austin: { id: 'austin', label: 'Austin, Moody Center', reverb: 2.4, murmur: 560, rumble: 0.07, chant: [131, 131, 165], bpm: 100, groove: 'stomps', passion: 0.85 },
   riyadh: { id: 'riyadh', label: 'Riad, Boulevard City', reverb: 2.1, murmur: 540, rumble: 0.06, chant: [147, 156, 185, 156], bpm: 104, groove: 'claps', passion: 0.7 },
+  cluj: { id: 'cluj', label: 'Cluj-Napoca, BT Arena', reverb: 2.6, murmur: 610, rumble: 0.06, chant: [147, 165, 196, 165], bpm: 110, groove: 'claps', passion: 0.85 },
+  astana: { id: 'astana', label: 'Astana, Barys Arena', reverb: 3.4, murmur: 500, rumble: 0.08, chant: [131, 147, 196, 147], bpm: 100, groove: 'drums', passion: 0.85 },
+  belgrade: { id: 'belgrade', label: 'Belgrado, Belgrade Arena', reverb: 4.2, murmur: 470, rumble: 0.1, chant: [110, 147, 165, 147], bpm: 104, groove: 'stomps', passion: 0.95 },
+  gaia: { id: 'gaia', label: 'Vila Nova de Gaia, SAW Esports Arena', reverb: 0.8, murmur: 560, rumble: 0.03, chant: [], bpm: 90, groove: 'none', passion: 0.5 },
+  buenosAires: { id: 'buenosAires', label: 'Buenos Aires, Movistar Arena', reverb: 2.6, murmur: 700, rumble: 0.06, chant: [165, 196, 220, 196, 165], bpm: 128, groove: 'drums', passion: 1 },
   malta: { id: 'malta', label: 'Estúdio de Malta', reverb: 0.9, murmur: 520, rumble: 0.03, chant: [], bpm: 90, groove: 'none', passion: 0.4 },
   bootcamp: { id: 'bootcamp', label: 'Estúdio técnico', reverb: 0.4, murmur: 260, rumble: 0.025, chant: [], bpm: 90, groove: 'none', passion: 0.1 },
 };

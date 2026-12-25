@@ -64,3 +64,9 @@ export function fmWeek(s: F.FmCareerState) {
   };
 }
 export type FmWeek = ReturnType<typeof fmWeek>;
+
+/** A chance no sábado com o treino que está marcado, em %. null sem jogo pela frente, ou quando não falta dia por treinar. */
+export function saturdayPct(s: F.FmCareerState): number | null {
+  const then = F.saturdayChance(s);
+  return then === null ? null : Math.round(then * 100);
+}
