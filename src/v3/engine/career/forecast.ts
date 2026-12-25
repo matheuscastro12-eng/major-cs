@@ -1,0 +1,132 @@
+// O que um campeonato promete a quem ainda não se inscreveu: quem deve estar lá, até onde o clube vai e o que isso rende.
+// A chave é jogada muitas vezes: nos jogos do clube vale a conta da partida, nos outros a do ranking. Nada aqui muda o save.
+import type { RealClub } from '../../data/realTeams.ts';
+import { getCalendarWeek } from '../../data/tournaments.ts';
+import type { Tournament } from '../../data/tournaments.ts';
+import { makeRng } from '../../../engine/rng.ts';
+import { hashSeed } from '../career.ts';
+import { clubPrizeK } from './balance.ts';
+import { seriesChance } from './chance.ts';
+import { competitionIdOf, draftEdition } from './competition.ts';
+import { firstExit, FORMATS, outcomeOf, pendingNode, placeOf, playOut, settleNode, winsNeeded } from './formats.ts';
+import type { StageKind } from './formats.ts';
+import { raceChance, seriesFatigue, seriesPoints } from './shared.ts';
+import type { FmBestOf, FmCareerState, FmCompetition } from './types.ts';
+import { weekPlayed } from './weekWorth.ts';
+
+/** Um rival inscrito e a chance de ganhar um mapa dele, de 0 a 1. */
+export interface EntrantOdds { clubId: string; chance: number }
+
+export interface EventForecast {
+  event: Tournament;
+  /** Do mais difícil ao mais fácil. */
+  rivals: EntrantOdds[];
+  /** Chance de levantar a taça e de cair na primeira fase, de 0 a 1. */
+  title: number;
+  early: number;
+  /** A campanha do meio: em metade das vezes o clube chega pelo menos até aqui. */
+  likely: { place: [number, number]; prizeK: number };
+  titlePrizeK: number;
+  /** Médias da campanha inteira. O cansaço é o de cada titular. */
+  mean: { prizeK: number; points: number; fatigue: number };
+  /** Pontos de ranking, em média, com a taça e caindo na primeira fase. */
+  titlePoints: number;
+  earlyPoints: number;
+}
+
+/** Na chave curta cada jogo nosso abre os dois resultados, e poucos sorteios dos outros bastam. No suíço e na dupla eliminação os caminhos são demais: vai um por vez. */
+const RUNS = { open: 24, drawn: 160 };
+const DRAWN: ReadonlySet<StageKind> = new Set(['SWISS', 'DOUBLE16', 'DOUBLE8']);
+
+interface Reading { ready: FmCareerState; chances: Map<string, number>; events: Map<string, EventForecast> }
+const readings = new WeakMap<FmCareerState, Reading>();
+function readingOf(state: FmCareerState): Reading {
+  let reading = readings.get(state);
+  // O time chega ao sábado com a semana de treino feita: sem ela a previsão sai seis pontos abaixo do que acontece.
+  if (!reading) readings.set(state, (reading = { ready: { ...weekPlayed(state), nextOpponentId: null, upsetPlan: null }, chances: new Map(), events: new Map() }));
+  return reading;
+}
+
+/** A chance de um mapa contra um clube, sem saber qual é o mapa. */
+function mapChance({ ready, chances }: Reading, rival: RealClub): number {
+  let chance = chances.get(rival.id);
+  if (chance === undefined) chances.set(rival.id, (chance = seriesChance(ready, rival, { bestOf: 1, user: 0, opponent: 0 })));
+  return chance;
+}
+
+/** Cansaço médio de uma série: pesa cada número de mapas pela chance de ela ir até lá. */
+function seriesLoad(event: Tournament, bestOf: FmBestOf, chance: number, won = 0, lost = 0): number {
+  if (Math.max(won, lost) === winsNeeded(bestOf)) return seriesFatigue(event, won + lost);
+  return chance * seriesLoad(event, bestOf, chance, won + 1, lost) + (1 - chance) * seriesLoad(event, bestOf, chance, won, lost + 1);
+}
+
+interface Campaign { weight: number; place: [number, number]; points: number; fatigue: number }
+
+/** As campanhas possíveis de uma edição ainda sem jogos, cada uma com o seu peso. */
+function campaigns(edition: FmCompetition, event: Tournament, me: string, chanceOf: (clubId: string) => number): Campaign[] {
+  const points = new Map(edition.field.map((f) => [f.clubId, f.points]));
+  const { stages } = FORMATS[edition.formatId!];
+  const runs = stages.some((s) => DRAWN.has(s.kind)) ? RUNS.drawn : RUNS.open;
+  const out: Campaign[] = [];
+  for (let run = 0; run < runs; run++) {
+    // Sementes próprias: a previsão nunca repete o sorteio que o save vai usar.
+    const salt = `previsao-${run}`;
+    const rng = makeRng(hashSeed(`${salt}-${edition.id}-${me}`));
+    const walk = (now: FmCompetition, weight: number, won: number, tired: number): void => {
+      const node = pendingNode(now, me)!;
+      const rival = node.slots.find((id) => id !== me)!;
+      const bestOf = node.bestOf ?? 1;
+      const chance = chanceOf(rival);
+      const series = raceChance(Array<number>(bestOf).fill(chance), winsNeeded(bestOf));
+      const fatigue = tired + seriesLoad(event, bestOf, chance);
+      const go = (win: boolean, share: number) => {
+        const settled = settleNode(now, node.id, { winnerId: win ? me : rival, origin: 'SUMMARY' });
+        const gained = won + seriesPoints(event, points.get(me)! - points.get(rival)!, win);
+        const { kind } = outcomeOf(now, node, me, win);
+        if (kind === 'OUT' || kind === 'TITLE') out.push({ weight: share, place: placeOf(settled, me)!, points: gained, fatigue });
+        else walk(playOut(settled, me, 1, salt), share, gained, fatigue);
+      };
+      if (DRAWN.has(stages[node.stage ?? 0].kind)) return go(rng() < series, weight);
+      go(true, weight * series);
+      go(false, weight * (1 - series));
+    };
+    walk(playOut(edition, me, 1, salt), 1 / runs, 0, 0);
+  }
+  return out;
+}
+
+/** A previsão de um evento numa semana, com o ranking e o time de hoje. */
+export function forecastEvent(state: FmCareerState, event: Tournament, at: { season: number; week: number }): EventForecast {
+  const reading = readingOf(state);
+  const key = `${at.season}-${event.id}`;
+  const known = reading.events.get(key);
+  if (known) return known;
+  const me = state.userClubId;
+  // A semana de mentira passa pelo mesmo sorteio de inscritos do motor, antes de abrir qualquer evento dela.
+  const opened = new Set(getCalendarWeek(at.week).tournaments.filter((t) => !t.opensAt).map((t) => competitionIdOf(at.season, t)));
+  const there: FmCareerState = {
+    ...state, ...at, entry: null, plans: [{ ...at, tournamentId: event.id }], competitions: state.competitions?.filter((c) => !opened.has(c.id)),
+  };
+  const edition = draftEdition(there, event);
+  const clubs = new Map(state.clubs.map((c) => [c.id, c]));
+  const chanceOf = (clubId: string) => mapChance(reading, clubs.get(clubId)!);
+  const list = campaigns(edition, event, me, chanceOf);
+  const share = (of: Campaign[]) => of.reduce((sum, c) => sum + c.weight, 0);
+  const average = (of: Campaign[], value: (c: Campaign) => number) => (of.length ? of.reduce((sum, c) => sum + c.weight * value(c), 0) / share(of) : 0);
+  const [worst] = firstExit(edition, me);
+  const champion = list.filter((c) => c.place[1] === 1), early = list.filter((c) => c.place[0] === worst);
+  const ranked = [...list].sort((a, b) => a.place[0] - b.place[0]);
+  let reached = 0;
+  const { place } = ranked.find((c) => (reached += c.weight) >= 0.5) ?? ranked.at(-1)!;
+  const forecast: EventForecast = {
+    event, title: share(champion), early: share(early), likely: { place, prizeK: clubPrizeK(event, place) }, titlePrizeK: clubPrizeK(event, [1, 1]),
+    rivals: edition.field.filter((f) => f.clubId !== me).map(({ clubId }) => ({ clubId, chance: chanceOf(clubId) })).sort((a, b) => a.chance - b.chance),
+    mean: { prizeK: average(list, (c) => clubPrizeK(event, c.place)), points: average(list, (c) => c.points), fatigue: average(list, (c) => c.fatigue) },
+    titlePoints: average(champion, (c) => c.points), earlyPoints: average(early, (c) => c.points),
+  };
+  reading.events.set(key, forecast);
+  return forecast;
+}
+
+/** A nossa posição entre os inscritos pela chance contra cada um: 1 = ninguém ali é favorito contra o clube. */
+export const seedAmong = ({ rivals }: Pick<EventForecast, 'rivals'>): number => rivals.filter((r) => r.chance < 0.5).length + 1;

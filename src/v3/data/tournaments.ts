@@ -295,6 +295,15 @@ export interface EventSpot {
   from: { tournamentId: string; name: string; season: number; week: number; place: 1 | 2 };
 }
 
+/** A escolha do técnico para uma semana, no lugar do evento que o calendário daria. Sem torneio, a semana é de treino, em casa. */
+export interface EventPlan {
+  season: number;
+  week: number;
+  tournamentId: string | null;
+  /** O que o padrão daria em média, medido na segunda-feira em que a inscrição fechou. */
+  usual?: { tournamentId: string; prizeK: number; points: number };
+}
+
 /** O mínimo do save que o calendário lê. FmCareerState atende. */
 export interface CalendarState {
   /** Só quem guarda vagas de qualificatório precisa dizer a temporada. */
@@ -315,6 +324,8 @@ export interface CalendarState {
   aliveIn?: string | null;
   /** Vagas de qualificatório ainda por usar, do clube e dos rivais. */
   spots?: EventSpot[];
+  /** Semanas em que o técnico trocou o evento ou ficou em casa. Fora delas vale o padrão. */
+  plans?: EventPlan[];
 }
 
 /** A vaga de qualificatório que o clube do save tem para uma semana da temporada em curso. */
@@ -331,7 +342,25 @@ export function getOpenEventsForWeek(state: CalendarState, week: number): Tourna
   return won && !byRank.includes(won) ? [...byRank, won].sort(byWorth) : byRank;
 }
 
-/** Torneio que o clube do usuário disputa na semana, ou null na pausa. */
+/** Os eventos em que o clube pode se inscrever numa semana, do mais forte ao mais fraco: o primeiro é o padrão. O Major é por convite, e a segunda semana de um evento é de quem passou pela primeira. */
+export const getEntryEventsForWeek = (state: CalendarState, week: number): Tournament[] =>
+  getOpenEventsForWeek(state, week).filter((t) => t.kind !== 'PAUSA' && t.kind !== 'MAJOR' && !t.opensAt);
+
+/** O que o técnico escolheu para uma semana da temporada em curso. undefined = vale o padrão. */
+export const planFor = (state: CalendarState, week: number): EventPlan | undefined =>
+  state.plans?.find((x) => x.season === state.season && x.week === week);
+
+/** A copa online de toda semana, o degrau de baixo do circuito. */
+export const isCashCup = (t: Tournament): boolean => seriesOf(t.id) === 'cash-cup';
+/** Degraus do topo do circuito até o evento: o Tier 1 é 0, a base é 2 e a copa da semana é 3. */
+const circuitStep = (t: Tournament): number => t.tier - 1 + Number(isCashCup(t));
+/** Quantos degraus o evento escolhido fica abaixo do que o ranking daria. Vaga de qualificatório não conta: ela abre uma porta a mais, e a de sempre continua do mesmo tamanho. */
+export function stepsBelowUsual(state: CalendarState, t: Tournament): number {
+  const [usual] = getEntryEventsForWeek({ ...state, spots: [] }, state.week);
+  return usual ? Math.max(0, circuitStep(t) - circuitStep(usual)) : 0;
+}
+
+/** Torneio que o clube do usuário disputa na semana, ou null na pausa e na semana em casa. */
 export function getActiveTournamentForWeek(state: CalendarState): Tournament | null {
   const club = state.clubs.find((c) => c.id === state.userClubId);
   if (!club) return null;
@@ -350,5 +379,9 @@ export function getActiveTournamentForWeek(state: CalendarState): Tournament | n
   }
   // Quem passou da primeira semana joga a segunda, onde quer que o ranking o tenha deixado.
   const second = tournaments.find((t) => t.opensAt && t.opensAt === state.aliveIn);
-  return second ?? eligible.find((t) => t.kind !== 'MAJOR' && (!t.opensAt || state.aliveIn === undefined || state.aliveIn === t.opensAt)) ?? null;
+  if (second) return second;
+  const open = eligible.filter((t) => t.kind !== 'MAJOR' && (!t.opensAt || state.aliveIn === undefined || state.aliveIn === t.opensAt));
+  const plan = planFor(state, state.week);
+  // Escolha que o ranking não deixa mais cumprir: volta o padrão.
+  return plan?.tournamentId === null ? null : open.find((t) => t.id === plan?.tournamentId) ?? open[0] ?? null;
 }

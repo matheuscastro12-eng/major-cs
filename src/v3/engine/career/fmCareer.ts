@@ -68,7 +68,7 @@ import { resolveTeamBoard } from './tactics.ts';
 import {
   absWeek, ageGrowthFactor, book, changeOverall, completeMilestone, computeFmTeamRating, ensureFiveStarters,
   getUserClub, lineupStrength, lowerFirst, mean, pushInbox, pushNews, rankClubs, rngFor, shiftBoard, shiftChemistry, staffLevel,
-  raceChance, startersOf, syncFinances, toClubInfo, toFreeAgent, updateClub, updateUserPlayers, vrsExpectation, winProbability,
+  raceChance, seriesFatigue, seriesPoints, startersOf, syncFinances, toClubInfo, toFreeAgent, updateClub, updateUserPlayers, vrsExpectation, winProbability,
 } from './shared.ts';
 import type {
   CreateFmCareerOptions, FmBestOf, FmCareerState, FmGrowth, FmMapResult, FmMatchRecord, FmSeries, FmUpsetRecord, HiddenMoment, MajorStickerReport,
@@ -405,8 +405,6 @@ function reachMajorStage(state: FmCareerState, tournament: Tournament, stage: Ma
 
 // ─── Partida do usuário ──────────────────────────────────────────────────────
 
-/** Por série. A semana tem de uma a seis delas. */
-const USER_VRS_K = 30;
 /** Aproveitamento do mapa anda mais devagar que o número de mapas da temporada. */
 const MAP_RATE_CHANCE = 0.35;
 /** Confiança da diretoria no título, por tier do evento. O Major tem a conta própria. */
@@ -440,7 +438,7 @@ function applyUserResult(state: FmCareerState, tournament: Tournament, opponent:
   const zebra = zebraSpoils(upset, won);
   const title = place?.[1] === 1;
   const expected = vrsExpectation(user.vrsPoints - opponent.vrsPoints);
-  const vrsDelta = Math.round(USER_VRS_K * tournament.vrsWeight * (Number(won) - expected));
+  const vrsDelta = seriesPoints(tournament, user.vrsPoints - opponent.vrsPoints, won);
   const isMajor = tournament.kind === 'MAJOR';
   const prizeK = place ? clubPrizeK(tournament, place) : 0;
   const form: FormResult = won ? 'V' : 'D';
@@ -448,8 +446,7 @@ function applyUserResult(state: FmCareerState, tournament: Tournament, opponent:
   const rng = rngFor(state, `mapas-${outcome.id}`);
   const mapShift = new Map<MapId, number>();
   for (const m of maps) if (rng() < MAP_RATE_CHANCE) mapShift.set(m.mapId, (mapShift.get(m.mapId) ?? 0) + (m.scoreUser > m.scoreOpponent ? 1 : -1));
-  // Um clube de topo joga perto de 200 mapas por temporada: a carga por mapa é pequena, a do calendário cheio não.
-  const fatigue = Math.round(maps.length * (tournament.lan ? 1.2 : 0.9));
+  const fatigue = seriesFatigue(tournament, maps.length);
 
   let next: FmCareerState = { ...closeUpsetPlan(state), liveMatch: null, series: null, ...(last && { lastMatchAbsWeek: absWeek(state) }) };
   if (prizeK) next = book(next, `Premiação: ${tournament.name}`, prizeK, 'PREMIACAO');

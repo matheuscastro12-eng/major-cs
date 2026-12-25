@@ -1,5 +1,5 @@
 // Campeonatos da carreira: quem entra, a edição da semana, o próximo jogo do clube e a história. As regras de cada formato ficam em formats.ts.
-import { getActiveTournamentForWeek, getCalendarWeek, MAJOR_FIELD, opensTwoWeeks, SEASON_CALENDAR } from '../../data/tournaments.ts';
+import { getActiveTournamentForWeek, getCalendarWeek, isCashCup, MAJOR_FIELD, opensTwoWeeks, planFor, SEASON_CALENDAR, stepsBelowUsual } from '../../data/tournaments.ts';
 import type { FormatId, Tournament } from '../../data/tournaments.ts';
 import type { RealClub } from '../../data/realTeams.ts';
 import type { SwissStanding } from '../immersion/pickemBoard.ts';
@@ -83,6 +83,10 @@ function drawPots(state: FmCareerState, t: Tournament, ranked: RealClub[]): Real
 
 /** Degraus de folga na escolha: sem ela, os mesmos vizinhos de ranking jogariam todo evento juntos. */
 const FIELD_MIX = 8;
+/** Quem troca o padrão por um evento menor joga com quem não entrou no maior: por degrau do circuito, os inscritos miram tantos pontos de ranking abaixo do clube. */
+const STEP_DOWN = 220;
+/** Pontos de ranking que valem um degrau de folga. */
+const RUNG_POINTS = 12;
 
 function pickField(state: FmCareerState, t: Tournament, userIn: boolean): FmCompetition['field'] {
   const { size } = FORMATS[t.format!];
@@ -93,12 +97,20 @@ function pickField(state: FmCareerState, t: Tournament, userIn: boolean): FmComp
   const spots = new Set((state.spots ?? []).filter((x) => x.season === state.season && x.tournamentId === t.id).map((x) => x.clubId));
   const home = t.tier === 3 ? [user.region] : t.regions;
   const rng = makeRng(hashSeed(`${saltOf(state)}-convites-${state.season}-${t.id}`));
+  // Só o evento que o técnico pôs no lugar do padrão. O qualificatório fica como é: nele está quem quer subir.
+  const steps = userIn && t.tier > 1 && t.kind !== 'QUALIFICATORIO' && planFor(state, state.week)?.tournamentId === t.id ? stepsBelowUsual(state, t) : 0;
   const cost = (c: RealClub): number => {
     if (invited) return (invited.includes(c.id) ? 0 : 1000) + c.vrsRank;
     if (spots.has(c.id)) return -1;
     if (t.tier === 1) return c.vrsRank;
     // Fora do Tier 1: quem não está em outro evento, da região e da faixa do torneio, perto do clube no ranking.
     const outside = c.vrsRank < t.minVrsRank || c.vrsRank > t.maxVrsRank;
+    if (steps) {
+      const away = home.length && !home.includes(c.region);
+      // A copa da semana é aberta a todas as regiões: a nossa vem antes, e quem está acima de nós foi ao evento maior.
+      return (busy.has(c.id) ? 4000 : 0) + (away ? (isCashCup(t) ? FIELD_MIX : 400) : 0) + (c.vrsPoints > user.vrsPoints ? 200 : 0) + (outside ? 100 : 0)
+        + Math.abs(user.vrsPoints - STEP_DOWN * steps - c.vrsPoints) / RUNG_POINTS + rng() * FIELD_MIX;
+    }
     return (busy.has(c.id) ? 4000 : 0) + (home.length && !home.includes(c.region) ? 400 : 0) + (outside ? 100 : 0)
       + Math.abs(rungOf(c.vrsRank) - rungOf(user.vrsRank)) + rng() * FIELD_MIX;
   };
@@ -139,6 +151,13 @@ function openEvent(state: FmCareerState, t: Tournament, userIn: boolean): FmCare
   return saveEdition(state, userIn ? playOut(edition, me, 1, salt) : edition);
 }
 
+/** Os eventos do Tier 1 da semana abrem antes: quem está neles não entra em mais nenhum. */
+const openTopEvents = (state: FmCareerState, except: string | undefined): FmCareerState =>
+  getCalendarWeek(state.week).tournaments.filter((t) => t.format && t.tier === 1 && t.id !== except).reduce((s, t) => openEvent(s, t, false), state);
+
+/** Um evento como ele abriria na semana do save com o clube inscrito: quem entra e em que pote, sem nenhum jogo. */
+export const draftEdition = (state: FmCareerState, t: Tournament): FmCompetition => newEdition(openTopEvents(state, t.id), t, true);
+
 /** Evento de duas semanas que chegou à segunda: o clube segue nele? undefined quando não há chave para dizer. */
 function aliveIn(state: FmCareerState): string | null | undefined {
   const second = getCalendarWeek(state.week).tournaments.find((t) => t.opensAt);
@@ -150,9 +169,9 @@ function aliveIn(state: FmCareerState): string | null | undefined {
 export function prepareCompetition(input: FmCareerState): FmCareerState {
   const free: FmCareerState = { ...input, entry: null, aliveIn: aliveIn(input) };
   const tournament = getActiveTournamentForWeek(free);
-  let state: FmCareerState = { ...free, entry: { week: input.week, tournamentId: tournament?.id ?? null, rank: getUserClub(input).vrsRank } };
-  const events = getCalendarWeek(state.week).tournaments.filter((t) => t.format && t.tier === 1 && t.id !== tournament?.id);
-  for (const t of tournament ? [...events, tournament] : events) state = openEvent(state, t, t.id === tournament?.id);
+  const entered: FmCareerState = { ...free, entry: { week: input.week, tournamentId: tournament?.id ?? null, rank: getUserClub(input).vrsRank } };
+  const others = openTopEvents(entered, tournament?.id);
+  const state = tournament ? openEvent(others, tournament, true) : others;
   return { ...state, nextOpponentId: currentFixtureNode(state)?.opponentId ?? null };
 }
 
