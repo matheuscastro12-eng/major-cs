@@ -255,7 +255,6 @@ const catalog: Catalog = {
   "landing.temporada2026": "2026シーズン",
   "landing.doPrimeiroVetoAoUltimoClutch": "最初のBANから最後のクラッチまで。",
   "landing.escrevaSeuNomeNaHistoriaDo": "Majorの歴史に名を刻め。",
-  "landing.entrarNoHub": "ハブへ",
   "landing.circuito": "サーキット",
   "landing.clubes": "{count}クラブのランキング",
   "landing.escolhaSeuModo": "モードを選択",

@@ -255,7 +255,6 @@ const catalog: Catalog = {
   "landing.temporada2026": "2026 маусымы",
   "landing.doPrimeiroVetoAoUltimoClutch": "Алғашқы ветодан соңғы клатчқа дейін.",
   "landing.escrevaSeuNomeNaHistoriaDo": "Major тарихына атыңды жаз.",
-  "landing.entrarNoHub": "Хабқа кіру",
   "landing.circuito": "Маусым",
   "landing.clubes": "Клубтар рейтингі: {count}",
   "landing.escolhaSeuModo": "Режимді таңда",

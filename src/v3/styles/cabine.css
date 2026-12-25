@@ -1318,6 +1318,12 @@ th {
   z-index: 1;
   animation: enter 0.36s ease-out;
 }
+/* A foto e a luz são só desenho. No celular a parte transparente delas cobre o botão de jogar e engolia o toque. */
+.cast,
+.spotlight::before,
+.spotlight::after {
+  pointer-events: none;
+}
 .cast .portrait {
   position: absolute;
   width: min(64%, 490px);
