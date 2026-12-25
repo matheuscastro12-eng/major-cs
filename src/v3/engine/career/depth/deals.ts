@@ -17,7 +17,7 @@ import { getPersonalityTraits, raiseKnowledge, traitLabel, trueCeiling } from '.
 import { findPlayer, getDepth, majorKey, withDepth } from './state.ts';
 import type { AcademyLoan, BiddingResponse, BiddingRival, ComingOffer, ContractClauses, ContractOffer, NegotiationTable, PlayerTrial, TrainingBlock, TransferBiddingWar } from './types.ts';
 import { saleCapK, saleValueK } from './valuation.ts';
-import { closedDesks, deskLock, needsCover, talkLock } from './window.ts';
+import { closedDesks, deskLock, heldByMajor, needsCover, ourMajorLock, talkLock } from './window.ts';
 
 const patchById = <T extends { id: string }>(list: T[], id: string, change: Partial<T>) => list.map((x) => (x.id === id ? { ...x, ...change } : x));
 
@@ -157,9 +157,9 @@ const SALE_WANTED_FACTOR = 1.8;
 const SALE_STARTER_CHEMISTRY = -2;
 
 type SaleRef = Extract<FmDecision['ref'], { kind: 'SALE' }>;
-export type SaleBlocker = 'PLAYER_GONE' | 'LOANED' | 'NO_CONTRACT' | 'FROZEN' | 'LIVE' | 'CLOSED' | 'NO_REPLACEMENT' | 'CLAUSE' | 'BUYER_GONE' | 'BUYER_PLAYING' | 'BUYER_FUNDS' | 'BUYER_FULL';
+export type SaleBlocker = 'PLAYER_GONE' | 'LOANED' | 'NO_CONTRACT' | 'FROZEN' | 'LIVE' | 'MAJOR' | 'CLOSED' | 'NO_REPLACEMENT' | 'CLAUSE' | 'BUYER_GONE' | 'BUYER_PLAYING' | 'BUYER_FUNDS' | 'BUYER_FULL';
 /** O que só adia o negócio: a proposta espera, com o prazo parado. */
-export const isPaused = (blocker: SaleBlocker | null): boolean => blocker === 'LIVE' || blocker === 'CLOSED' || blocker === 'BUYER_PLAYING';
+export const isPaused = (blocker: SaleBlocker | null): boolean => blocker === 'LIVE' || blocker === 'MAJOR' || blocker === 'CLOSED' || blocker === 'BUYER_PLAYING';
 
 /** O que impede a venda agora. null = dá para fechar. Preço combinado na mesa pode passar da multa: aí o clube já disse sim. */
 export function saleBlocker(state: FmCareerState, ref: Pick<SaleRef, 'playerId' | 'buyerId' | 'priceK'>, agreed = false): SaleBlocker | null {
@@ -171,6 +171,8 @@ export function saleBlocker(state: FmCareerState, ref: Pick<SaleRef, 'playerId' 
   if (player.contractMonths <= 0) return 'NO_CONTRACT';
   if (state.boardroom.ultimatum) return 'FROZEN';
   if (state.liveMatch) return 'LIVE';
+  // A trava do Major dura mais que a mesa fechada: é ela que diz quando ele volta a poder sair.
+  if (heldByMajor(state, player)) return 'MAJOR';
   if (deskLock(state)) return 'CLOSED';
   if (club.players.length - 1 < 5) return 'NO_REPLACEMENT';
   const { releaseClauseK } = getPlayerClauses(state, player.id);
@@ -205,13 +207,15 @@ export function openSaleOffer(state: FmCareerState, terms: Pick<SaleRef, 'player
   return addNote(next, { code: 'SALE_OPENED', refId: player.id, delta: priceK });
 }
 
+/** De quem é a conversa em que este clube ligou: a carta só diz o clube. */
+const calledAbout = (state: FmCareerState, buyerId: string) => getDepth(state).arcs.find((a) => a.status === 'ATIVA' && a.facts.clubId === buyerId)?.playerId ?? '';
 /** Quando chega uma proposta combinada hoje numa conversa: já, depois do torneio, na segunda ou depois da venda que está na mesa. */
-export const offerDelay = (state: FmCareerState, buyerId: string): 'ABERTURA' | 'SEGUNDA' | 'DEPOIS' | null =>
-  deskLock(state) || deskLock(state, buyerId) ? 'ABERTURA' : getDiary(state).day > SALE_LAST_WEEKDAY ? 'SEGUNDA' : saleOnDesk(state) ? 'DEPOIS' : null;
+export const offerDelay = (state: FmCareerState, buyerId: string, playerId = calledAbout(state, buyerId)): 'ABERTURA' | 'SEGUNDA' | 'DEPOIS' | null =>
+  ourMajorLock(state, playerId) || deskLock(state) || deskLock(state, buyerId) ? 'ABERTURA' : getDiary(state).day > SALE_LAST_WEEKDAY ? 'SEGUNDA' : saleOnDesk(state) ? 'DEPOIS' : null;
 
 /** A proposta combinada numa conversa: chega hoje ou espera o mercado abrir. */
 export const bringSaleOffer = (state: FmCareerState, offer: ComingOffer): FmCareerState =>
-  (offerDelay(state, offer.buyerId) ? withDepth(state, { comingOffers: [...getDepth(state).comingOffers, offer] }) : openSaleOffer(state, offer));
+  (offerDelay(state, offer.buyerId, offer.playerId) ? withDepth(state, { comingOffers: [...getDepth(state).comingOffers, offer] }) : openSaleOffer(state, offer));
 
 /** O mesmo texto de fm.reason.* em pt-BR: a tela traduz pela frase. */
 const FELL_THROUGH: Partial<Record<SaleBlocker, string>> = {
@@ -220,8 +224,11 @@ const FELL_THROUGH: Partial<Record<SaleBlocker, string>> = {
 };
 /** Dia com mercado aberto: a proposta combinada chega. Quem ligou não pode mais? Outro clube assume o preço; sem nenhum, a carta conta por quê. */
 export function openComingOffer(state: FmCareerState): FmCareerState {
-  const [offer, ...comingOffers] = getDepth(state).comingOffers;
-  if (!offer || offerDelay(state, offer.buyerId)) return state;
+  const waiting = getDepth(state).comingOffers;
+  // Quem o Major segura espera sem prender a vez dos outros.
+  const offer = waiting.find((o) => !offerDelay(state, o.buyerId, o.playerId));
+  if (!offer) return state;
+  const comingOffers = waiting.filter((o) => o !== offer);
   const found = findPlayer(state, offer.playerId);
   // Sem clube na segunda: o contrato venceu no fim de semana, antes de a proposta chegar.
   const blocker = found && !found.club ? 'NO_CONTRACT' : saleBlocker(state, offer);
@@ -256,6 +263,8 @@ export function rollIncomingSale(state: FmCareerState): FmCareerState {
     const priceK = Math.min(Math.round(saleValueK(state, p) * (0.9 + 0.25 * rngFor(state, `diary:v1:d${day}:sale:price:${p.id}`)())), saleCapK(state, p));
     const buyer = interestedClubs(state, club.id, p, priceK, state.clubs.length).find((c) => c.id !== state.nextOpponentId);
     if (!buyer) continue;
+    // Era por ele que ligariam, e o Major não deixa sair: ninguém liga hoje, e a vez não passa para outro.
+    if (heldByMajor(state, p)) return state;
     const next = openSaleOffer(state, { playerId: p.id, buyerId: buyer.id, priceK });
     if (next !== state) return next;
   }
@@ -326,13 +335,13 @@ export function acceptSaleOffer(state: FmCareerState, id: string, deal?: { later
 
 const RELEASE_CHANCE = 0.06;
 
-/** Multa fixa barata chama comprador: o rival paga e leva, sem negociação. Um por semana, no domingo, com a mesa aberta. */
+/** Multa fixa barata chama comprador: o rival paga e leva, sem negociação. Um por semana, no domingo, com a mesa aberta. Nem a multa tira um titular do Major. */
 export function checkReleaseClauses(state: FmCareerState): FmCareerState {
   if (deskLock(state, undefined, CLOSING_DAY)) return state;
   const rng = rngFor(state, 'multas');
   for (const player of getUserClub(state).players) {
     const { releaseClauseK } = getPlayerClauses(state, player.id);
-    if (!releaseClauseK || player.loan || releaseClauseK > Math.min(player.buyoutK * 1.3, saleCapK(state, player)) || rng() >= RELEASE_CHANCE) continue;
+    if (!releaseClauseK || player.loan || releaseClauseK > Math.min(player.buyoutK * 1.3, saleCapK(state, player)) || rng() >= RELEASE_CHANCE || heldByMajor(state, player)) continue;
     const [buyer] = interestedClubs(state, state.userClubId, player, releaseClauseK, 1, CLOSING_DAY);
     if (!buyer) continue;
     return pushInbox(tellSale(state, shiftChemistry(moveToRival(state, player, buyer.id, releaseClauseK), -4), player, buyer, releaseClauseK, 'MULTA'), {

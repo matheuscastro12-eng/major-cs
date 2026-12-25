@@ -7,8 +7,8 @@ import { makePlayerPromise } from './depth/lockerRoom.ts';
 import { refuseSale, sellPlayer } from './depth/selling.ts';
 import { canScrimAgainst, getWeeklySchedule, grantRest, pendingBlock, restDuty, setTrainingBlock, TRAINING_BLOCKS } from './depth/staff.ts';
 import { getDepth } from './depth/state.ts';
-import { openTables, tableLock } from './depth/table.ts';
-import { deskLock, talkLock } from './depth/window.ts';
+import { openTables } from './depth/table.ts';
+import { deskLock, ourMajorLock, tableLock, talkLock } from './depth/window.ts';
 import {
   absDay, addNote, closeDecision, CLOSING_DAY, findDecision, firstDayOf, getDiary, isPending, MATCH_DAY, MORALE_LOW, onCooldown, openDecision, pruneDiary, setCooldown,
   updateDecision, wasShown, wasShownThisWeek, withDiary,
@@ -96,7 +96,7 @@ const MORALE_CRITICAL = 35;
 /** Um campeonato no meio deixa a resposta para depois: ninguém cobra hoje e o prazo não corre. */
 function isHeld(state: FmCareerState, ref: DecisionRef): boolean {
   switch (ref.kind) {
-    case 'SALE': return !!(deskLock(state) ?? deskLock(state, ref.buyerId));
+    case 'SALE': return !!(ourMajorLock(state, ref.playerId) ?? deskLock(state) ?? deskLock(state, ref.buyerId));
     case 'TABLE': return openTables(state).some((t) => t.id === ref.sourceId && tableLock(state, t));
     case 'WAR': return getDepth(state).biddingWars.some((w) => w.id === ref.sourceId && talkLock(state, 'COMPRA', w.sellerClubId));
     case 'TRIAL':

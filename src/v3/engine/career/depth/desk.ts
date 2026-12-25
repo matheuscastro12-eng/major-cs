@@ -6,7 +6,7 @@ import { absWeek, getUserClub, pushInbox } from '../shared.ts';
 import type { FmCareerState } from '../types.ts';
 import { findPlayer, getDepth, withDepth } from './state.ts';
 import type { ClosedDesk, DeskLetter, NegotiationTable } from './types.ts';
-import { deskLock, heldByMajor, talkLock } from './window.ts';
+import { deskLock, heldByMajor, tableLock, talkLock } from './window.ts';
 
 // ─── Fila ────────────────────────────────────────────────────────────────────
 
@@ -77,7 +77,7 @@ function callNames(state: FmCareerState, opened: ClosedDesk | undefined): FmCare
   const talks = waiting.talks.filter((id) => !mustWait(state, findPlayer(state, id)!.player));
   const letter: DeskLetter = {
     event: opened?.name ?? null, talks,
-    tables: opened ? waiting.tables.filter((id) => tables.some((t) => t.playerId === id && isTalking(t) && !talkLock(state, t.kind, t.clubId))) : [],
+    tables: opened ? waiting.tables.filter((id) => tables.some((t) => t.playerId === id && isTalking(t) && !tableLock(state, t))) : [],
     contracts: opened ? waiting.contracts : [],
   };
   if (!hasNames(letter)) return state;

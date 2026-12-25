@@ -82,7 +82,7 @@ export default function Levers({ s, view, terms, worth, onEdit, onReset }: {
     club = isClubSide(terms),
     price: F.TableLever = club ? "cashK" : "salaryK",
     credit = sale ? Infinity : F.creditLeftK(s),
-    mates = user.players.filter((p) => !p.loan && p.contractMonths > 0),
+    mates = user.players.filter((p) => !p.loan && p.contractMonths > 0 && !F.heldByMajor(s, p)),
     promises = F.promiseOptions(s, player),
     all: Extra[] = !club ? ["signingK", "promise", "releaseClauseK"]
       : sale ? ["laterK", "sellOnPct"]

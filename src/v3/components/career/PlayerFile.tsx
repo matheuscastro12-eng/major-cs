@@ -200,14 +200,14 @@ function Deal({ p, s, set }: Props & { p: RealPlayer }) {
       {listed ? (
         <>
           <button onClick={() => set(F.unlistPlayer(s, p.id))}>{t("roster.vitrineSair")}</button>
-          <small className="fm-note">{t("roster.vitrineAberta")}</small>
+          <small className="fm-note">{closed === "MAJOR" ? blockText(s, "TRAVA", p.id) : t("roster.vitrineAberta")}</small>
         </>
       ) : closed ? (
         <>
           <button disabled>{t("roster.vitrine")}</button>
           {/* Mercado fechado, ou jogador que já foi embora: o motivo já está logo acima, no contrato. */}
           {!(F.hasLeft(p) || (closed === "CLOSED" && F.opensLater(blocker))) && (
-            <small className="fm-note">{closed === "FROZEN" ? t("fm.reason.frozen") : closed === "CLOSED" ? deskLine(s) : t("roster.vitrineSemValor", { weeks: F.RESALE_LOCK })}</small>
+            <small className="fm-note">{closed === "FROZEN" ? t("fm.reason.frozen") : closed === "MAJOR" ? blockText(s, "TRAVA", p.id) : closed === "CLOSED" ? deskLine(s) : t("roster.vitrineSemValor", { weeks: F.RESALE_LOCK })}</small>
           )}
         </>
       ) : F.canList(s, p) && (

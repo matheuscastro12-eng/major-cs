@@ -363,6 +363,7 @@ const REASON: Record<string, string> = {
   FROZEN: tk("fm.reason.frozen"),
   LIVE: tk("fm.reason.live"),
   CLOSED: tk("fm.reason.closed"),
+  MAJOR: tk("fm.reason.major"),
   BUYER_PLAYING: tk("fm.reason.buyerPlaying"),
   NO_REPLACEMENT: tk("fm.reason.noReplacement"),
   CLAUSE: tk("fm.reason.clause"),
