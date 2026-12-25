@@ -19,7 +19,7 @@ export type Task = 'hold' | 'plant' | 'defuse' | 'fetch' | 'hide';
  * Granada pedida pelo time ou pela situação. `by` é até quando ela ainda interessa. `run` solta sem parar de andar, `jump`
  * solta no pulo. `pro` é um arremesso das demos ou da jogada: ele vai até o lugar certo e repete.
  */
-export interface Toss { kind: UtilityId; x: number; y: number; z: number; by: number; yaw: number; pitch: number; speed: number; at: number; run?: boolean; jump?: boolean; pro?: LineUp }
+export interface Toss { kind: UtilityId; x: number; y: number; z: number; by: number; yaw: number; pitch: number; speed: number; at: number; run?: boolean; jump?: boolean; pro?: LineUp; /** A quantos metros do ponto a mão puxa a granada. */ pull?: number }
 
 /** Jeito de abrir uma quina: o ombro sai e volta; a lenta vai no shift; a curta freia logo depois da linha; a larga é na corrida. */
 export type PeekKind = 'shoulder' | 'slow' | 'short' | 'wide';
@@ -179,7 +179,8 @@ export interface Ask {
   pro?: LineUp;
 }
 
-export interface Nade { id: number; kind: UtilityId; by: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; pop: number }
+/** Granada no ar. `tx` e `tz` são onde quem jogou quer que ela abra. */
+export interface Nade { id: number; kind: UtilityId; by: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; pop: number; tx: number; tz: number }
 /** Fumaça ou fogo no chão. */
 export interface Cloud { id: number; by: number; x: number; y: number; z: number; born: number; ends: number }
 

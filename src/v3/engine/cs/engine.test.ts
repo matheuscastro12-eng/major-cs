@@ -10,8 +10,9 @@ import { leap, walk } from './body.ts';
 import { DemoLog, F_FLAGS, F_HP, F_X, F_Y, F_Z, FRAME, ON_AIR } from './demo.ts';
 import { drive } from './feet.ts';
 import { Ground } from './ground.ts';
-import { KNIFE_TOP } from './guns.ts';
-import { flyNades, repeat } from './nades.ts';
+import { eyeHeight, KNIFE_TOP } from './guns.ts';
+import { flyNades, release, repeat, solveThrow } from './nades.ts';
+import { SPAWNS } from './spawns.ts';
 import { cloneSim, createSim, TICK } from './state.ts';
 import type { Report, Stage } from './state.ts';
 import { EngineWorld } from './world.ts';
@@ -168,6 +169,56 @@ describe('o que veio das demos', () => {
     expect(early.reduce((a, b) => a + b, 0) / early.length).toBeGreaterThan(1.5);
     expect(Math.max(0, ...plants)).toBeLessThan(2);
   }, 90_000);
+
+  it.each(MAP_IDS)('%s: a granada improvisada abre onde foi mirada, com os quiques, e não sai do mapa', (id) => {
+    const st = id === 'de_dust2' ? stage : stageOf(id);
+    const w = st.world;
+    const miss: number[] = [];
+    for (const side of ['TR', 'CT'] as const) for (const door of st.ground.doors(side)) {
+      const under = w.below(door.x, door.z, door.y, 1.5);
+      const from: number[] = [];
+      if (under >= 0) w.around(under, 28, (node, metres) => { if (metres > 12 && node % 131 === 0) from.push(w.nodeCell[node]); return from.length > 4; });
+      for (const cell of from) for (const kind of ['smoke', 'molotov', 'he'] as const) {
+        const s = createSim(w, 1, [{ side, skill: 85, gun: 'AK-47', armor: 'none', nades: [kind], cell }], new DemoLog([side], ['AK-47'], 1));
+        const [b] = s.bots;
+        const arc = solveThrow(st, b.x, b.y + eyeHeight(b.low), b.z, { ...door, kind });
+        if (!arc) continue;
+        release(s, b, { ...door, ...arc, kind, by: 9, at: 0 });
+        for (let t = 0; t < 400 && s.nades.length; t++) {
+          s.t += TICK;
+          flyNades(st, s, TICK, deaf);
+        }
+        const pop = s.log!.events.find((e) => e.k === 'pop');
+        miss.push(pop?.k === 'pop' ? Math.hypot(pop.x - door.x, pop.z - door.z) : 99);
+      }
+    }
+    expect(miss.length).toBeGreaterThan(20);
+    expect(Math.max(...miss)).toBeLessThan(3.2);
+  }, 60_000);
+
+  it('a fumaça improvisada fecha porta que os profissionais fecham, e ninguém atravessa o mapa com a granada na mão', () => {
+    const smokes = new Set<string>();
+    const lost = new Set<string>();
+    let long = 0;
+    play(start('de_dust2', 31), (m) => m.round > 7, (m) => {
+      const s = m.sim;
+      if (!s || m.roundPhase === 'ended') return;
+      for (const b of s.bots) {
+        if (!b.alive || !b.toss) continue;
+        const { kind, x, z, pro } = b.toss;
+        // Treze metros é o mais cedo que a mão puxa a dela.
+        if (pro) long += Number(b.hand === kind && Math.hypot(pro.x - b.x, pro.z - b.z) > 13);
+        else if (kind === 'smoke') {
+          const at = `${m.round} ${b.i} ${x.toFixed(1)} ${z.toFixed(1)}`;
+          smokes.add(at);
+          if (![...stage.ground.doors(b.side), ...(s.bomb ? [s.bomb] : [])].some((d) => Math.hypot(d.x - x, d.z - z) < 0.1)) lost.add(at);
+        }
+      }
+    });
+    expect(smokes.size).toBeGreaterThan(3);
+    expect([...lost]).toEqual([]);
+    expect(long).toBe(0);
+  }, 90_000);
 });
 
 describe('o corpo e o terreno', () => {
@@ -218,6 +269,23 @@ describe('o corpo e o terreno', () => {
     expect(b.arrived).toBe(true);
   });
 
+  it('nos sete mapas cada um nasce num ponto do jogo: tem chão, tem folga e ninguém nasce dentro do outro', () => {
+    for (const id of MAP_IDS) for (const side of ['TR', 'CT'] as const) {
+      const { world, ground } = id === 'de_dust2' ? stage : stageOf(id);
+      const cells = ground.spawns(side);
+      const why = `${id}: ${side}`;
+      expect(cells.length, why).toBe(SPAWNS[id][side].length);
+      expect(cells.length, why).toBeGreaterThanOrEqual(5);
+      cells.forEach((c, i) => {
+        const [x, y, z] = SPAWNS[id][side][i];
+        expect(Math.hypot(world.cellX(c) - x, world.cellZ(c) - z), why).toBeLessThan(0.3);
+        expect(Math.abs(world.cellY(c) - y), why).toBeLessThan(0.9);
+        expect(world.data.room[c], why).toBeGreaterThanOrEqual(60);
+        for (const o of cells.slice(0, i)) expect(world.gap(o, c), why).toBeGreaterThan(1.3);
+      });
+    }
+  }, 60_000);
+
   it('nos sete mapas, de cada base se chega a pé em todo callout, sem parar no caminho', () => {
     for (const id of MAP_IDS) {
       const on = id === 'de_dust2' ? stage : stageOf(id);
@@ -237,7 +305,8 @@ describe('o corpo e o terreno', () => {
     const sites = [MAP_UNIT_POSITIONS.de_anubis.siteA, MAP_UNIT_POSITIONS.de_anubis.siteB];
     const walk = (name: string, cell: number) => w.distance(w.field(w.anchor(name)), cell);
     let [seen, away, wrong] = [0, 0, 0];
-    play(start('de_anubis', 5), (m) => m.round > 3, (m) => {
+    // Quem corta caminho varia muito de uma partida para a outra: a conta é de seis.
+    for (let seed = 5; seed < 11; seed++) play(start('de_anubis', seed), (m) => m.round > 3, (m) => {
       if (!m.sim || m.roundPhase !== 'execute') return;
       m.units.forEach((u, i) => {
         if (!u.alive) return;
@@ -377,12 +446,12 @@ describe('o corpo e o terreno', () => {
     const { ground, world } = stage;
     for (const side of ['TR', 'CT'] as const) {
       const at = ground.exposedAt(side);
-      const spawn = world.data.visOf[world.anchor(side === 'TR' ? 'TSpawn' : 'CTSpawn')];
-      expect(at[spawn]).toBeGreaterThan(6);
+      const [home, away] = [ground.spawns(side), ground.spawns(side === 'TR' ? 'CT' : 'TR')];
+      for (const cell of home) expect(at[world.data.visOf[cell]]).toBeGreaterThan(6);
       expect(at.filter((t) => t < 20).length).toBeGreaterThan(50);
       const seconds = ground.arrival(side);
-      expect(seconds[world.nodeOf[world.anchor(side === 'TR' ? 'TSpawn' : 'CTSpawn')]]).toBeLessThan(0.5);
-      expect(seconds[world.nodeOf[world.anchor(side === 'TR' ? 'CTSpawn' : 'TSpawn')]]).toBeGreaterThan(8);
+      for (const cell of home) expect(seconds[world.nodeOf[cell]]).toBe(0);
+      for (const cell of away) expect(seconds[world.nodeOf[cell]]).toBeGreaterThan(8);
     }
   });
 });

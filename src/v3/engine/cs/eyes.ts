@@ -59,7 +59,7 @@ const DISTRACT_M = 14;
 
 export function gaze(st: Stage, s: Sim, b: Bot): void {
   const w = st.world;
-  const moving = (b.mode === 'go' || b.mode === 'pace') && speedOf(b) > 0.8;
+  const moving = (b.mode === 'go' || b.mode === 'pace' || b.mode === 'toss') && speedOf(b) > 0.8;
   // A quina que está abrindo vem antes de tudo: a mira já chega na altura da cabeça de quem costuma ficar ali.
   if (b.peek) {
     lookAt(b, b.peek.x, b.peek.y - 0.04, b.peek.z, s.t + 0.15);
@@ -68,7 +68,7 @@ export function gaze(st: Stage, s: Sim, b: Bot): void {
   if (s.t < b.lookUntil) return scope(s, b, moving);
   if (notice(st, s, b, moving)) return scope(s, b, moving);
   if (!moving) {
-    const list = b.arrived && b.watch.length ? b.watch : [...openings(st, b, b.cell), ...st.ground.posts(w.landmarkOf(b.cell), opposite(b)).filter((p) => w.maySee(b.cell, p.cell))];
+    const list = b.arrived && b.watch.length && b.mode !== 'toss' ? b.watch : [...openings(st, b, b.cell), ...st.ground.posts(w.landmarkOf(b.cell), opposite(b)).filter((p) => w.maySee(b.cell, p.cell))];
     const at = choose(s, list);
     if (at) lookAt(b, at.x, at.y - 0.03, at.z, s.t + (at === list[0] ? between(s, 2.5, 7) : between(s, 0.45, 1.1)));
     else face(b, b.yaw + roll(s) * 1.6 - 0.8, 0, s.t + between(s, 1, 2.5));

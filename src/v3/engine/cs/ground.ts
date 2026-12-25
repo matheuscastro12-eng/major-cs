@@ -1,10 +1,13 @@
 // O terreno como um jogador o conhece: onde se segura cada callout, por onde o inimigo aparece e que chão é perigoso.
 // Nada aqui é desenhado à mão: sai da visão assada no mundo e da presença que as demos mediram em cada callout.
 import { MAP_LANES, MAP_UNIT_POSITIONS, STAGE_LANES } from '../../data/maps.ts';
+import { playsOf } from '../../data/plays.ts';
 import type { MapId, Side, UtilityId } from '../../types.ts';
 import { ctHolds, demoZoneOf, GUARDED_COST, guardedByCt, trHolds } from '../tactics/demoPlaybooks.ts';
 import type { Zone } from '../tactics/demoPlaybooks.ts';
 import { eyeHeight, KNIFE_TOP } from './guns.ts';
+import { SMOKE_DOORS } from './smokeDoors.ts';
+import { SPAWNS } from './spawns.ts';
 import type { EngineWorld, Vec } from './world.ts';
 import { THROW_KINDS } from './worldFormat.ts';
 import type { BakedSpot } from './worldFormat.ts';
@@ -21,6 +24,12 @@ export interface LineUp extends Vec {
   run: number; dir: number; air: boolean; yaw: number; pitch: number;
   hx: number; hy: number; hz: number; vx: number; vy: number; vz: number; fly: number; px: number; py: number; pz: number;
 }
+
+/** Um lugar que se fecha com fumaça, o peso dele na escolha, e de que a que segundo do round se fecha. */
+export interface Door extends Vec { weight: number; from: number; until: number }
+
+/** Até quantos metros do callout pedido a porta ainda é a dele. */
+const SAME_DOOR_M = 20;
 
 /** Caminho comum de um lado até um callout, do mais longe ao mais perto. */
 export interface Road { weight: number; cells: number[] }
@@ -44,6 +53,7 @@ export class Ground {
   private readonly postTable = new Map<string, Watch[]>();
   private readonly plantTable = new Map<string, number[]>();
   private readonly throwTable = new Map<Side, LineUp[]>();
+  private readonly doorTable = new Map<Side, Door[]>();
   private readonly roadTable = new Map<string, Road[]>();
   private readonly dangerTable = new Map<Side, Float32Array>();
   private readonly exposedTable = new Map<Side, Float32Array>();
@@ -288,16 +298,9 @@ export class Ground {
     return posts;
   }
 
-  /** Dez lugares em volta do spawn, separados o bastante para ninguém nascer dentro do outro. */
+  /** Os lugares onde aquele lado nasce: os mesmos do jogo, no piso do nosso mapa. */
   spawns(side: Side): number[] {
-    const w = this.world;
-    const list: number[] = [];
-    w.around(w.anchor(side === 'TR' ? 'TSpawn' : 'CTSpawn'), 9, (node) => {
-      const c = w.nodeCell[node];
-      if (w.data.room[c] >= 60 && !w.isLow(c) && list.every((o) => w.gap(o, c) > 1.5)) list.push(c);
-      return list.length >= 10;
-    });
-    return list;
+    return SPAWNS[this.mapId][side].map(([x, y, z]) => this.world.below(x, z, y, 0.9)).filter((c) => c >= 0);
   }
 
   /** Os arremessos que as demos mostram daquele lado. Vazio nos mapas sem demo. */
@@ -313,6 +316,26 @@ export class Ground {
       this.throwTable.set(side, list);
     }
     return list;
+  }
+
+  /** As portas e janelas que aquele lado costuma fechar com fumaça: onde as demos a abrem ou, sem demo, onde as jogadas do mapa a pedem. */
+  doors(side: Side): Door[] {
+    let list = this.doorTable.get(side);
+    if (!list) {
+      const w = this.world;
+      list = SMOKE_DOORS[this.mapId]?.[side].map(([x, y, z, weight, from, until]) => ({ x, y, z, weight, from, until }))
+        ?? [...new Set(playsOf(this.mapId, side).flatMap((p) => p.nades.filter((n) => n.kind === 'smoke').map((n) => n.at)))].map((at) => ({ ...w.at(w.anchor(at)), weight: 1, from: 0, until: Infinity }));
+      this.doorTable.set(side, list);
+    }
+    return list;
+  }
+
+  /** Onde se fecha aquele callout: a porta aberta mais perto dele. Sem nenhuma, null se as demos dizem as portas do mapa, ou ele mesmo. */
+  door(side: Side, landmark: string, isShut: (door: Vec) => boolean): Vec | null {
+    const at = this.world.at(this.world.anchor(landmark));
+    const far = (d: Vec) => Math.hypot(d.x - at.x, d.z - at.z);
+    const [near] = this.doors(side).filter((d) => far(d) < SAME_DOOR_M && !isShut(d)).sort((a, b) => far(a) - far(b));
+    return near ?? (SMOKE_DOORS[this.mapId] || isShut(at) ? null : at);
   }
 
   /** Onde se planta: os lugares das demos ou, sem elas, dentro do bomb, com espaço, e quanto menos na mira do CT melhor. */
@@ -363,7 +386,7 @@ export class Ground {
     if (!table) {
       const w = this.world;
       const seconds = (table = new Float32Array(w.nodes).fill(Infinity));
-      w.around(w.anchor(side === 'TR' ? 'TSpawn' : 'CTSpawn'), 400, (node, metres) => { seconds[node] = metres / KNIFE_TOP; });
+      w.around(this.spawns(side), 400, (node, metres) => { seconds[node] = metres / KNIFE_TOP; });
       this.arrivalTable.set(side, table);
     }
     return table;
