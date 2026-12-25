@@ -6,14 +6,14 @@ import { LANE_METRES } from '../data/laneLengths.ts';
 import { OPPONENT_LINEUPS } from '../data/initialState.ts';
 import type {
   BuyType, CallDuty, CallRecord, CareerState, CircuitStage, ClubInfo, CoachChoice, CoachState, CoachTimeoutSpeech, EmotionalState, HighlightKind, LethalNade, LiveComm, LiveMatchState,
-  LiveContact, LiveQuickCall, LiveUnit, MapId, MapMeta, PlayerAttributes, PlayerRole, PlayStyleId, PrepCard, RoundEndReason, RoundOrders, Side, TacticalPlan, TeamBoard, TeamworkBonus,
+  LiveContact, LiveQuickCall, LiveUnit, MapId, MapMeta, NerveEvent, PlanMove, PlayerAttributes, PlayerRole, PlayStyleId, PrepCard, RoundEndReason, RoundOrders, Side, TacticalPlan, TeamBoard, TeamworkBonus,
   TrSetup, UnitMatchStats, UtilityId, VenueContext, WeaponId,
 } from '../types.ts';
 import {
   clamp, computeClubStrength, computeMapAdvantage, computeTeamRating, getNextOpponent, hashSeed,
 } from './career.ts';
 import {
-  cloneCoach, COACH_CHOICES, coachAfterRound, coachIntermission, forceChance, giveOrder, resolveDecision, STYLE_TEMPO, styleOf, takeBuyOrder,
+  cloneCoach, COACH_CHOICES, coachAfterRound, coachIntermission, forceChance, giveOrder, planTells, resolveDecision, STYLE_TEMPO, styleOf, takeBuyOrder,
 } from './coach.ts';
 import type { CoachOrder } from './coach.ts';
 import { bombMetres, bombNote, ENGINE_STEP, facesDanger, grip, inDanger, onBomb, openRound, plantAt, postedAt, stepEngine } from './cs/match.ts';
@@ -25,7 +25,9 @@ import {
 } from './roleplay.ts';
 import { callInForce, isBait, noteCall, openCall } from './calls.ts';
 import { HABIT_ROUNDS, habitRoll, habitSite, habitWindow, hasHabit, hitSite, rehearsed, stackSite } from './habits.ts';
+import { cutRhythm, fightTilt, freshNerves, nervesAfterRound } from './nerves.ts';
 import { benchLogit, closePrep, notePrep } from './prep.ts';
+import { MOVE_SHAPE, MOVE_TEMPO, planMove } from './underdog.ts';
 import { readRoundFacts } from './matchCauses.ts';
 import { sightLevel } from './sight.ts';
 import { classifyDemoBuy, EXECUTE_CLOCK_RANGE, ctHolds, ctRotationDelay, demoHeadshotRate, demoZoneOf, executeUtility, lightOn, pickCtSetup, pickTrStrat, postplantHolds, sampleFirstContact, sampleFirstZone, trHolds } from './tactics/demoPlaybooks.ts';
@@ -911,6 +913,8 @@ function beginExecute(m: LiveMatchState): void {
   }
   const plan = planOf(m);
   m.utilityPending = true;
+  // A jogada guardada vai calada: a defesa só roda quando enxerga o time chegando.
+  if (m.userSide === 'TR' && m.plan?.move?.kind === 'HIDDEN') m.hushed = true;
   assignPlanRoutes(m, plan, alive(m, 'TR').filter((u) => !isLurking(m, u)));
   if (outnumbers(m)) sendCarrierToSite(m);
 }
@@ -1043,6 +1047,8 @@ export function applyTacticalTimeout(match: LiveMatchState, planId: string): Liv
   }
   // Entre rounds só fica a escolha; a execução entra no próximo.
   if (m.roundPhase === 'ended') return m;
+  // O combinado do plano contra o favorito acaba aqui: agora é o que está na prancheta.
+  if (m.plan?.move) m.plan = { ...m.plan, move: null };
   // O plano acabou de ser escolhido: a strat das demos, que ainda está no estado, não manda nas granadas.
   // Com a engine, as do TR saem na entrada, e o CT joga as próprias.
   if (!m.sim) deployUtility(m, plan, false);
@@ -1098,6 +1104,7 @@ function takePause(m: LiveMatchState): void {
   if (m.pauseRound === round || !pausesLeft(m)) return;
   m.pauseRound = round;
   m.pauses = (m.pauses ?? 0) + 1;
+  cutRhythm(m);
   const rival = opposite(m.userSide);
   if (m.roundPhase !== 'setup' || !hasHabit(m, 'PAUSA_PREVISIVEL', rival)) return;
   if (rival === 'TR') m.executeAtClockSec = Math.max(m.executeAtClockSec, m.roundClockSec - 2);
@@ -1605,16 +1612,20 @@ function startRound(m: LiveMatchState, rng: Rng, orders: RoundOrders = {}): void
   // Depois da compra: setup, ritmo e forma dependem dela.
   const mine = (side: Side) => (m.userSide === side ? m.board : undefined);
   const [ctBook, trBook] = [mine('CT')?.ctSetup, mine('TR')?.trSetup];
-  const stack = m.userSide === 'CT' ? stackSite(m) : null;
+  // O combinado contra o favorito passa na frente da prancheta e do livro. A ordem do técnico para este round, não.
+  const move = userPlan ? null : planMove(m);
+  if (m.plan) m.plan = { ...m.plan, move };
+  const [attack, defence] = m.userSide === 'TR' ? [move, null] : [null, move];
+  const stack = defence?.site ?? (m.userSide === 'CT' ? stackSite(m) : null);
   const light = m.userSide === 'TR' && m.rivalLean ? lightOn(m.mapId, m.rivalLean.light) : () => 1;
   const setup = pickCtSetup(m.mapId, m.roundBuy.CT, tacticsRng, (counts) => setupWeight(ctBook, counts) * (stack ? stackWeight(counts[stack]) : 1) * light(counts));
   const boardFor = (side: Side) => {
-    const spots = mine(side)?.spots?.[side];
+    const spots = move ? undefined : mine(side)?.spots?.[side];
     return spots && tacticsRng() < BOARD_ROUNDS[side] ? spots : null;
   };
   const board = { TR: boardFor('TR'), CT: boardFor('CT') };
   const rush = (side: Side) => m.pauseRound === m.round && hasHabit(m, 'PAUSA_PREVISIVEL', side);
-  const pace = (side: Side) => STYLE_TEMPO[rush(side) ? 'AGRESSIVO' : orders.styles?.[side] ?? styleOf(m, side)];
+  const pace = (side: Side) => (move && side === m.userSide ? MOVE_TEMPO[move.kind] : STYLE_TEMPO[rush(side) ? 'AGRESSIVO' : orders.styles?.[side] ?? styleOf(m, side)]);
   const tempo = { TR: pace('TR'), CT: pace('CT') };
   m.braveAtSec.TR *= tempo.TR.brave;
   m.braveAtSec.CT *= tempo.CT.brave * (ctBook === 'AGGRESSIVE_INFO' ? 0.75 : ctBook === 'RETAKE_HEAVY' ? 1.25 : 1);
@@ -1623,8 +1634,8 @@ function startRound(m: LiveMatchState, rng: Rng, orders: RoundOrders = {}): void
   const roll = habitRoll(m, 'bomb');
   const favorite = m.userSide === 'TR' ? hitSite(m) : hasHabit(m, 'EXECUCAO_REPETIDA', 'TR') ? habitSite(m) : null;
   const usual = favorite ? (roll < HABIT_ROUNDS ? favorite : null) : m.userSide === 'CT' && m.rivalLean ? (roll < m.rivalLean.attackA ? 'A' : 'B') : null;
-  const shape = m.userSide === 'TR' && rehearsed(m, 'SPLIT') ? 'split' : trBook && BOOK_SHAPE[trBook];
-  const strat = pickTrStrat(m.mapId, m.roundBuy.TR, tacticsRng, fixedSite || boardSite(m, board.TR, tacticsRng) || usual || undefined, shape, m.userSide === 'CT' ? m.rivalLean?.rush : undefined);
+  const shape = attack ? MOVE_SHAPE[attack.kind] : m.userSide === 'TR' && rehearsed(m, 'SPLIT') ? 'split' : trBook && BOOK_SHAPE[trBook];
+  const strat = pickTrStrat(m.mapId, m.roundBuy.TR, tacticsRng, attack?.site || fixedSite || boardSite(m, board.TR, tacticsRng) || usual || undefined, shape, m.userSide === 'CT' ? m.rivalLean?.rush : undefined, attack ? 1 : undefined);
   m.trShape = userPlan ? null : strat.shape;
   const plan = userPlan ?? planForStrat(m, strat, tacticsRng);
   m.roundPlanId = plan.id;
@@ -1655,6 +1666,7 @@ function startRound(m: LiveMatchState, rng: Rng, orders: RoundOrders = {}): void
     m.braveAtSec.TR *= 0.7;
   }
   const slotOf = new Map(m.units.map((u) => [u.id, slot[u.side]++]));
+  shadowStar(m, strat.site, formation, cast, slotOf);
   const spotOf = (u: LiveUnit) => board[u.side]?.[u.id] ?? (u.side === 'TR' ? formation[slotOf.get(u.id)!] : cast.get(u.id) ?? setup.holds[slotOf.get(u.id)!].landmark);
   for (const u of m.units) {
     placeAt(u, u.side === 'TR' ? 'TSpawn' : 'CTSpawn');
@@ -1674,6 +1686,73 @@ function startRound(m: LiveMatchState, rng: Rng, orders: RoundOrders = {}): void
   m.ecoSide = tr < 1200 && ct > 2200 ? 'TR' : ct < 1200 && tr > 2200 ? 'CT' : null;
   announcePistol(m);
   announceMapPoint(m);
+  announceMove(m);
+}
+
+/** A marcação: quem marca o craque deles começa na zona em que ele está, quando o time também vai para lá. */
+function shadowStar(m: LiveMatchState, site: 'A' | 'B', formation: string[], cast: Map<string, string>, slotOf: Map<string, number>): void {
+  const [star, marker] = [m.plan?.starId, m.plan?.markerId].map((id) => m.units.find((u) => u.id === id));
+  if (!star || !marker) return;
+  if (star.side === 'CT') {
+    const hold = cast.get(star.id);
+    const zone = hold && zoneOf(m.mapId, hold);
+    const near = zone && (zone === 'M' || zone === site) ? trSpots(m.mapId, zone)[0]?.k : undefined;
+    if (near) formation[slotOf.get(marker.id)!] = near;
+    return;
+  }
+  const zone = zoneOf(m.mapId, formation[slotOf.get(star.id)!]);
+  const [mate, there] = [...cast].find(([id, landmark]) => id !== marker.id && zoneOf(m.mapId, landmark) === zone) ?? [];
+  if (!mate || !there || zoneOf(m.mapId, cast.get(marker.id)!) === zone) return;
+  cast.set(mate, cast.get(marker.id)!);
+  cast.set(marker.id, there);
+}
+
+const MOVE_LINES: Record<PlanMove['kind'], (site: string, attack: boolean) => string> = {
+  RUSH: (s) => `Correria no ${s}! Os cinco, sem parar.`,
+  SLOW: (s) => `Ninguém aparece. A gente entra no ${s} no fim do relógio.`,
+  SET: (s) => `Jogada da casa no ${s}. Todo mundo sabe o tempo.`,
+  STACK: (s) => `Aposta no ${s}: quase todo mundo lá.`,
+  PUSH: () => 'Avança cedo e pega eles no caminho.',
+  HIDDEN: (s, attack) => (attack ? `É agora: a jogada escondida. Quietos até o ${s}.` : `É agora: a jogada escondida. Deixa eles entrarem no ${s}.`),
+};
+/** O IGL fala cada combinado na primeira vez em que ele sai. Depois a abertura do round basta. */
+function announceMove(m: LiveMatchState): void {
+  const { plan } = m;
+  if (!plan?.move || plan.shown?.includes(plan.move.kind)) return;
+  m.plan = { ...plan, shown: [...(plan.shown ?? []), plan.move.kind] };
+  say(m, 'IGL', [MOVE_LINES[plan.move.kind](plan.move.site ?? '', m.userSide === 'TR')]);
+}
+
+/** A aposta se mostra depois de alguns rounds; a jogada guardada, no fim do round dela. */
+function tellPlan(m: LiveMatchState, won: boolean): void {
+  if (!m.plan) return;
+  if (planTells(m)) {
+    m.plan = { ...m.plan, told: m.round };
+    if (m.plan.hit) crowd(m, ['A arena começa a acreditar na zebra.']);
+    say(m, 'IGL', [m.plan.hit ? 'Pegou! Eles não sabem de onde vem.' : 'Não pegou. Eles já esperavam a correria.']);
+  } else if (m.plan.move?.kind === 'HIDDEN' && m.plan.told === undefined) {
+    m.plan = { ...m.plan, told: m.round };
+    say(m, 'IGL', [won ? 'Eles nunca viram essa jogada!' : 'Eles seguraram a jogada. Agora é no braço.']);
+  }
+}
+
+const NERVE_LINES: Record<NerveEvent['kind'], (nicks: string[]) => string> = {
+  SHAKEN: () => 'Olha a cara deles. Estão sentindo o placar.',
+  PAUSE: () => 'Eles pediram tempo. Quem está mandando é a gente.',
+  FIGHT: ([a, b]) => `${a} e ${b} estão brigando. Aperta agora!`,
+  CALM: () => 'Eles se acharam de novo. Volta a jogar sério.',
+};
+/** Quanto o jogo fica parado a mais quando o favorito pede tempo, em segundos. */
+const FOE_PAUSE_SECONDS = 3;
+/** O favorito sente, e todo mundo vê. */
+function tellNerves(m: LiveMatchState): void {
+  const event = nervesAfterRound(m);
+  if (!event) return;
+  const pair = m.units.filter((u) => event.ids?.includes(u.id));
+  for (const u of pair) setTilt(u, fightTilt(u.tilt));
+  if (event.kind === 'PAUSE') m.intermissionSec += FOE_PAUSE_SECONDS;
+  if (event.kind !== 'CALM') crowd(m, ['A arena virou: canta para o azarão!', 'A torcida escolheu um lado, e é o da zebra.']);
+  say(m, 'IGL', [NERVE_LINES[event.kind](pair.map((u) => u.nick))]);
 }
 
 /** Round 1 e o primeiro depois da troca de lado. */
@@ -1767,6 +1846,8 @@ function endRound(m: LiveMatchState, winnerSide: Side, reason: RoundEndReason): 
     m.finished = true;
     m.winner = getUserScore(m) > getOpponentScore(m) ? 'USER' : 'OPPONENT';
   }
+  tellPlan(m, userWon);
+  tellNerves(m);
   if (coachAfterRound(m)) say(m, 'IGL', ['Eles mudaram alguma coisa. Fica de olho no ritmo deles.', 'O banco deles mexeu. Não é o mesmo time de antes.']);
 }
 
@@ -1932,6 +2013,10 @@ function registerKill(
   }
   m.roundKills.push({ t, killerId: killer.id, victimId: victim.id, assistId, weapon: killer.weapon, headshot, traded: false });
   if (headshot) killer.stats.headshots++;
+  if (m.plan?.told === undefined && killer.id === m.plan?.markerId && victim.id === m.plan.starId) {
+    m.plan = { ...m.plan, told: m.round };
+    say(m, 'IGL', [`Boa, ${killer.nick}! Sem o ${victim.nick} eles são outro time.`]);
+  }
   const streak = m.roundKills.filter((k) => k.killerId === killer.id).length;
   shiftTilt(m, killer, 5 + (streak - 1) * 5);
   shiftTilt(m, victim, -6);
@@ -2641,6 +2726,11 @@ export interface LineupMatchSetup {
   board?: TeamBoard;
   /** Fichas da semana. Com elas, antiStrat, playbook e board.focus ficam de fora, senão contam duas vezes. */
   prep?: PrepCard[];
+  /** O plano contra o favorito, com a ficha dele na frente de `prep`. */
+  plan?: LiveMatchState['plan'];
+  odds?: LiveMatchState['odds'];
+  /** O rival entra favorito, e o placar pode mexer com a cabeça dele. */
+  underdog?: boolean;
   rivalHabits?: LiveMatchState['rivalHabits'];
   rivalLean?: LiveMatchState['rivalLean'];
   /** O banco do usuário. Sem ele a partida corre sem estilo nem decisões. */
@@ -2674,6 +2764,18 @@ export function createLiveMatch(
     startRound: options.startRound ?? 14,
     seed: options.seed,
   });
+}
+
+/** O plano na boca do IGL, antes do primeiro round. */
+function planOpening({ plan, prep, units }: LiveMatchState): string {
+  const nick = (id?: string) => units.find((u) => u.id === id)?.nick ?? '';
+  switch (plan!.path) {
+    case 'CHAOS': return 'Hoje ninguém joga certinho. Quebra o ritmo o jogo inteiro.';
+    case 'STAR': return `${nick(plan!.markerId)}, o ${nick(plan!.starId)} é seu o jogo inteiro.`;
+    case 'HOME': return 'Esse mapa a gente ensaiou a semana toda. Confia.';
+    case 'VICE': return `Está ensaiado: ${prep?.find((c) => c.source === 'PLAN')?.label}. Eles não sabem que a gente sabe.`;
+    case 'HIDDEN': return 'Tem uma jogada guardada. Ninguém mostra antes da hora.';
+  }
 }
 
 /** Monta a partida a partir das duas escalações. */
@@ -2727,6 +2829,9 @@ export function createLiveMatchFromLineups(setup: LineupMatchSetup): LiveMatchSt
     ...(setup.playbook ? { playbook: setup.playbook } : {}),
     ...(setup.board ? { board: setup.board } : {}),
     ...(setup.prep ? { prep: setup.prep } : {}),
+    ...(setup.plan ? { plan: setup.plan } : {}),
+    ...(setup.odds ? { odds: setup.odds } : {}),
+    ...(setup.underdog ? { nerves: freshNerves() } : {}),
     ...(setup.rivalHabits?.length ? { rivalHabits: setup.rivalHabits } : {}),
     ...(setup.rivalLean ? { rivalLean: setup.rivalLean } : {}),
     ...(setup.coach ? { coach: setup.coach } : {}),
@@ -2739,7 +2844,9 @@ export function createLiveMatchFromLineups(setup: LineupMatchSetup): LiveMatchSt
     say(m, 'CASTER', [`Direto da ${venueContext.arenaLabel}, ${venueContext.city}: a partida vai começar!`]);
   }
   const answer = setup.prep?.find((c) => c.source === 'HABIT' || (c.source === 'STUDY' && c.id === 'answer'));
-  if (answer) say(m, 'IGL', [`Está ensaiado: ${answer.label}. Eles não sabem que a gente sabe.`]);
+  const opening = setup.plan && planOpening(m);
+  if (opening) say(m, 'IGL', [opening]);
+  else if (answer) say(m, 'IGL', [`Está ensaiado: ${answer.label}. Eles não sabem que a gente sabe.`]);
   else if (antiStrat) say(m, 'IGL', [`Anti-strat valendo: ${antiStrat.label}. Eles não sabem que a gente sabe.`]);
 
   if (!midRound) {

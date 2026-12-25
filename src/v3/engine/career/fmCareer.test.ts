@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MAP_IDS } from '../../data/maps.ts';
 import { RADAR_POINTS } from '../../data/radarPoints.ts';
 import {
-  ACADEMY_PROSPECTS_POOL, createCustomClub, FREE_AGENTS_BR, getAllRealPlayers, getClubById, PLAYER_ROLES, REAL_CLUBS,
+  ACADEMY_PROSPECTS_POOL, createCustomClub, FREE_AGENTS, getAllRealPlayers, getClubById, PLAYER_ROLES, REAL_CLUBS,
 } from '../../data/realTeams.ts';
 import {
   BRAZIL_JOURNEY_MILESTONES, getActiveTournamentForWeek, getEligibleTournamentsForClub, SEASON_CALENDAR, VENUE_THEMES,
@@ -83,9 +83,9 @@ describe('banco de clubes reais', () => {
     }
   });
 
-  it('agentes livres são brasileiros sem multa; a base U-19 tem peso BR', () => {
-    expect(FREE_AGENTS_BR.length).toBeGreaterThanOrEqual(18);
-    for (const p of FREE_AGENTS_BR) expect(p).toMatchObject({ nationality: 'BR', buyoutK: 0, contractMonths: 0 });
+  it('agentes livres não têm multa, e a maioria é do Brasil; a base U-19 tem peso BR', () => {
+    expect(FREE_AGENTS.filter((p) => p.nationality === 'BR').length).toBeGreaterThanOrEqual(18);
+    for (const p of FREE_AGENTS) expect(p).toMatchObject({ buyoutK: 0, contractMonths: 0 });
     expect(ACADEMY_PROSPECTS_POOL.length).toBeGreaterThanOrEqual(25);
     expect(ACADEMY_PROSPECTS_POOL.filter((p) => p.nationality === 'BR').length).toBeGreaterThanOrEqual(12);
     expect(new Set(ACADEMY_PROSPECTS_POOL.map((p) => p.region)).size).toBe(5);

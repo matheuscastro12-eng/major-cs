@@ -70,7 +70,7 @@ export default function FmMatchHero({ s, w, rival, covered }: {
         <b key={side} className="fm-hero-tag" data-side={side} title={club.name}>{club.tag}</b>
       ))}
       <div className="fm-hero-stage">
-        {near.map((id) => <img key={id} alt="" src={`/maps/table/${id}.webp`} data-on={id === show || undefined} />)}
+        {near.map((id) => <img key={id} alt="" src={`/maps/table/${id}.webp`} data-on={id === show || undefined} data-travel={id === show && w.mapConfirmed ? "mapa" : undefined} />)}
       </div>
       {sides.map(({ club, who, side }) => who && (
         <figure key={side} className="fm-hero-star" data-side={side}>

@@ -191,7 +191,7 @@ function Tables({ s, run, record }: { s: U.UtState; run: Run; record: (m: Profil
                     ? t("ut.table.bet", { n: num(table.stake) })
                     : t("ut.table.finishVeto")}
             </button>
-            <button disabled={shut} onClick={() => void bet()}>
+            <button aria-busy={busy || undefined} disabled={shut} onClick={() => void bet()}>
               {busy ? t("ut.simulando") : t("ut.simularRapido")}
             </button>
             <button disabled={!bans.length || busy} onClick={() => ban([])}>
@@ -471,6 +471,7 @@ export default function ArenaPanel({
             {online ? (
               <button
                 className="action"
+                aria-busy={busy === o.id || undefined}
                 disabled={!club || !!busy}
                 onClick={() => void attack(o)}
               >
@@ -486,6 +487,7 @@ export default function ArenaPanel({
                   create={() => U.createTrainingMatch(s, o.id, map)}
                 />
                 <button
+                  aria-busy={busy === o.id || undefined}
                   disabled={!club || !!busy || !!s.liveMatch}
                   onClick={() => void attack(o)}
                 >

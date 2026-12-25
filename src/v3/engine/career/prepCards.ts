@@ -2,7 +2,7 @@
 // A mesma lista alimenta a partida ao vivo, o jogo do assistente e as telas.
 import { makeRng } from '../../../engine/rng.ts';
 import type { RealClub } from '../../data/realTeams.ts';
-import type { LiveMatchState, MapId, MatchTopic, PrepCard, PrepWhen, Side, TeamStyle } from '../../types.ts';
+import type { LiveMatchState, MapId, MatchTopic, PrepCard, PrepWhen, Side, TeamStyle, UpsetPath } from '../../types.ts';
 import { hashSeed } from '../career.ts';
 import { matchupPp, readLineupStyle } from '../coach.ts';
 import type { StyleRead } from '../coach.ts';
@@ -41,6 +41,9 @@ const card = (id: string, source: PrepCard['source'], when: PrepWhen, pp: number
 
 /** O treino vai para a partida já em logit: é trabalho do time, e não entra no teto do que vem do banco. */
 const trained = (c: WeekCard): WeekCard => ({ ...c, logit: Math.round(cardLogit(c) * 1e4) / 1e4 });
+
+/** O caminho do plano contra este adversário, se há um. */
+export const upsetPathOf = (state: FmCareerState, opponentId: string): UpsetPath | null => (state.upsetPlan?.rivalId === opponentId ? state.upsetPlan.path : null);
 
 /** Quando a pessoa decidiu aquilo, se decidiu. */
 const decidedOn = (state: FmCareerState, id: string): Pick<WeekCard, 'day'> =>
@@ -346,11 +349,15 @@ export const rivalStyle = (opponent: RealClub): StyleRead =>
 /** Parte dos rounds em que o rival ainda está no estilo que o time preparou: apanhando, ele muda. */
 export const STYLE_HOLD = 0.6;
 
+/** O ritmo de cada lado: o da prancheta, ou a correria, quando o plano é tirar o jogo do controle. */
+export const matchPace = (state: FmCareerState, opponentId: string, mapId: MapId, side: Side): TeamStyle =>
+  (upsetPathOf(state, opponentId) === 'CHAOS' ? 'AGRESSIVO' : resolveFmSidePlan(state, mapId, side).pace);
+
 /** O ritmo escolhido para cada lado contra o jeito deles. A partida soma o ritmo por conta própria, round a round. */
 export function styleCards(state: FmCareerState, opponent: RealClub, mapId: MapId): WeekCard[] {
   const { style } = rivalStyle(opponent);
   return (['TR', 'CT'] as const).flatMap((side) => {
-    const { pace } = resolveFmSidePlan(state, mapId, side);
+    const pace = matchPace(state, opponent.id, mapId, side);
     const pp = matchupPp(pace, style);
     return pp ? [card(`style-${side.toLowerCase()}`, 'STYLE', side, pp, STYLE_NAME[pace], decidedOn(state, `style-${mapId}-${side}`))] : [];
   });
@@ -371,10 +378,11 @@ export const drillPrep = (state: FmCareerState, opponent: RealClub, mapId: MapId
 
 /**
  * Uma ficha por coisa que o jogador preparou contra este adversário neste mapa, o que o vestiário leva para o servidor e
- * o que eles treinaram. O ritmo fica de fora: a partida soma. `known` = falso é a conta de quem ainda não estudou.
+ * o que eles treinaram. O ritmo fica de fora: a partida soma. O plano contra o favorito também: vem de upset.ts, e o que
+ * pune um costume já leva a resposta ao adversário. `known` = falso é a conta de quem ainda não estudou.
  */
 export function careerPrep(state: FmCareerState, opponent: RealClub, mapId: MapId, known = true): WeekCard[] {
-  const answer = chosenAnswer(state, opponent, mapId);
+  const answer = upsetPathOf(state, opponent.id) === 'VICE' ? null : chosenAnswer(state, opponent, mapId);
   return [
     ...(answer ? [answer.card] : []), ...drillPrep(state, opponent, mapId, known), theirCard(state, opponent, known), ...bookCards(state, opponent, mapId), ...boardCards(state, opponent, mapId), ...duoCard(state), ...storyCards(state),
   ].filter(weighs);

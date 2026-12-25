@@ -1,9 +1,10 @@
 // Contrato da carreira FM. Sem cartas, packs ou raridades: isso é do Ultimate Team.
 import type { AcademyProspect, RealClub, RealPlayer, RegionId } from '../../data/realTeams.ts';
 import type { BrazilMilestone, CalendarState, FormatId, MajorStage, Tournament, VenueThemeId } from '../../data/tournaments.ts';
-import type { FormResult, LiveMatchState, MapId, MatchTopic, NewsItem, PlayerRole, PrepCard, RoundEndReason, Side, TeamStyle, TopicTallies, TopicTally, VetoState, WeaponId } from '../../types.ts';
+import type { FormResult, LiveMatchState, MapId, MatchOdds, MatchTopic, NewsItem, PlayerRole, PrepCard, RoundEndReason, Side, TeamStyle, TopicTallies, TopicTally, UpsetPath, VetoState, WeaponId } from '../../types.ts';
 import type { HltvInterviewTopic, HltvPortal, HltvStatLine } from '../hltv/hltvEngine.ts';
 import type { ImmersionState } from '../immersion/immersion.ts';
+import type { PlanFacts } from '../planRead.ts';
 import type { BlockGain } from './depth/blockGains.ts';
 import type { DeskLetter, FmDepthState, PlayerPromiseKind, StaffAttributes, TrainingBlock, TrainingBlockKind, WeekBlocks } from './depth/types.ts';
 import type { StoryLetter } from './story/types.ts';
@@ -411,6 +412,8 @@ export interface FmQuickMatch {
   reasons?: RoundEndReason[];
   lines: (HltvStatLine & { nick: string; mine: boolean })[];
   moraleDelta: number;
+  /** Só na vitória de zebra: quanto a diretoria e a torcida subiram, e quanto cresceu a vontade de quem o mercado quer. */
+  spoils?: { board: number; fans: number; will: number };
   /** Série: um por mapa, na ordem. `rounds` acima é o do último. */
   maps?: Pick<FmMapResult, 'mapId' | 'rounds' | 'reasons'>[];
 }
@@ -450,6 +453,30 @@ export interface FmMatchRecord {
   prep?: FmPrepReceipt[];
   /** Veredito do trabalho que foi testado nesta partida. */
   work?: FmWorkResult;
+  /** Jogo em que o rival era favorito, ou em que o time levou um plano. */
+  upset?: FmUpsetRecord;
+}
+
+// ─── O plano contra quem é favorito ──────────────────────────────────────────
+
+/** Quando a jogada escondida sai. */
+export type HiddenMoment = 'PISTOL' | 'LAST' | 'POINT';
+
+/** O caminho escolhido para o confronto aberto. Sai do save quando ele acaba. */
+export interface FmUpsetPlan {
+  rivalId: string;
+  path: UpsetPath;
+  /** Dia da carreira em que foi escolhido: só o treino daí em diante ensaia o plano. */
+  day: number;
+  /** O que ele trocou na agenda: o treino de antes volta quando a pessoa muda de ideia ou o jogo acaba. */
+  swaps: { day: number; before: TrainingBlock; kind: TrainingBlockKind }[];
+  /** HIDDEN: em que hora ela sai. */
+  moment?: HiddenMoment;
+}
+
+/** O jogo em que o rival entrou favorito, ou em que o time levou um plano: a chance no confronto e no que o plano deu. */
+export interface FmUpsetRecord extends MatchOdds {
+  plan?: PlanFacts;
 }
 
 // ─── Trabalho da semana ──────────────────────────────────────────────────────
@@ -616,6 +643,8 @@ export interface FmMapResult {
   prep?: FmPrepReceipt[];
   /** Só na série em andamento e no último relatório: o histórico guarda o placar. */
   lines?: HltvStatLine[];
+  /** Com o jogo sem controle: a aposta pegou neste mapa. */
+  hit?: boolean;
 }
 
 /** Uma ficha do preparo depois do jogo: rounds em que valeu e quantos o time ganhou. */
@@ -631,6 +660,8 @@ export interface FmSeries {
   fixtureKey: string;
   bestOf: FmBestOf;
   maps: FmMapResult[];
+  /** No confronto, antes do primeiro mapa. */
+  odds?: MatchOdds;
 }
 
 export interface FmCareerState extends CalendarState {
@@ -712,6 +743,8 @@ export interface FmCareerState extends CalendarState {
   seasonReview?: FmSeasonReview;
   /** null entre séries. */
   series?: FmSeries | null;
+  /** O plano para ganhar do favorito desta semana. */
+  upsetPlan?: FmUpsetPlan | null;
 }
 
 export interface CustomClubInput {

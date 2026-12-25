@@ -1,5 +1,5 @@
 // Contas (e-mail + senha) + entitlement da conta vitalícia (preço: PIX_PRICE_CENTS).
-// Ações (POST body.action): signup | emailSignup | setPassword | login | me | checkout | claim | export | delete.
+// Ações (POST body.action): signup | emailSignup | setPassword | login | me | summary | checkout | claim | export | delete.
 // - senha: scrypt (node:crypto), guardada como "salt:hash".
 // - token: HMAC-SHA256 stateless ("body.sig", body = email|exp), env APP_SECRET.
 // - checkout: cria uma Checkout Session (preço PIX_PRICE_CENTS) ligada à conta; fallback Payment Link.
@@ -41,6 +41,7 @@ import { findReusableCharge, rememberCharge } from '../server/order-settle.js';
 async function safeCheckoutUrl(email: string, origin: unknown): Promise<string> {
   try { return await accountCheckoutUrl(email, origin); } catch { return checkoutUrl(email); }
 }
+import { loadAccountSummary } from '../server/account-summary.js';
 import { nickProblem, nickTaken, normalizeNick } from '../server/nick.js';
 import { emailSignupDecision, isSetupHash, makeSetupHash, setupKeyMatches, setupKeyValid } from '../server/setup-password.js';
 import { clientIp, LOGIN_RATE, rateLimitHit, respondLimited, type RateRule, type RateSql } from '../server/rate-limit.js';
@@ -193,7 +194,8 @@ export default async function handler(
     // o valor do servidor. Aqui responde na hora e com a mesma fonte do checkout.
     if (/[?&]price=1(&|$)/.test(String(req.url ?? ''))) {
       res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=60, stale-while-revalidate=300');
-      res.status(200).json({ priceCents: accountPriceCents() });
+      // accounts: sem banco (link de teste da Vercel) não há conta, e o jogo esconde a porta em vez de provocar um erro.
+      res.status(200).json({ priceCents: accountPriceCents(), accounts: !!cleanEnv(process.env.DATABASE_URL) });
       return;
     }
     const dbUrl = cleanEnv(process.env.DATABASE_URL);
@@ -256,7 +258,10 @@ export default async function handler(
 
     if (action === 'export') {
       const [saves, ranking, seasons, payments] = await Promise.all([
-        sql`SELECT slot, data, updated_at FROM rtm_saves WHERE email=${em} ORDER BY slot`,
+        // light: só a lista. A resposta não pode passar de 4,5 MB, e o jogo novo busca o texto de um save por vez.
+        body.light === true
+          ? sql`SELECT slot, updated_at FROM rtm_saves WHERE email=${em} ORDER BY slot`
+          : sql`SELECT slot, data, updated_at FROM rtm_saves WHERE email=${em} ORDER BY slot`,
         sql`SELECT nick, mmr, wins, losses, peak, updated_at FROM rtm_ranking WHERE email=${em}`,
         sql`SELECT season, nick, mmr, division, place FROM rtm_season_archive WHERE email=${em} ORDER BY season DESC`,
         sql`SELECT session_id, created_at FROM rtm_payment_sessions WHERE email=${em} ORDER BY created_at DESC`,
@@ -460,7 +465,8 @@ export default async function handler(
       ? await sql`UPDATE rtm_accounts SET pass_hash=${newHash}, nick=COALESCE(${nick || null}, nick) WHERE email=${em} AND pass_hash=${String(row[0].pass_hash)} RETURNING email`
       : await sql`UPDATE rtm_pending_signups SET pass_hash=${newHash}, nick=COALESCE(${nick || null}, nick) WHERE email=${em} AND pass_hash=${String(row[0].pass_hash)} RETURNING email`;
     if (!upd.length) { res.status(409).json({ error: 'A senha já foi criada. Entre com ela.' }); return; }
-    res.status(200).json({ ok: true, nick });
+    // quem acabou de criar a senha segue dentro do jogo com uma sessão nova
+    res.status(200).json({ ok: true, nick, token: sign(em) });
     return;
   }
 
@@ -579,6 +585,17 @@ export default async function handler(
     // dupla chave: token antigo (reserva) válido → devolve um assinado com a APP_SECRET
     const refreshed = accountTokenNeedsRefresh(String(body.token ?? '')) ? { token: signAccountToken(em) } : {};
     res.status(200).json({ email: em, nick: r[0].nick, paid, needsPassword: isSetupHash(r[0].pass_hash), priceCents: accountPriceCents(), ...(await founderOf(em)), ...refreshed });
+    return;
+  }
+
+  // summary: o que a tela "Sua conta" mostra além do que o `me` devolve.
+  if (action === 'summary') {
+    if (await limited('me')) return;
+    const em = verifyToken(String(body.token ?? ''));
+    if (!em) { res.status(401).json({ error: 'Sessão inválida.' }); return; }
+    const summary = await loadAccountSummary(sql, em);
+    if (!summary) { res.status(401).json({ error: 'Conta não encontrada.' }); return; }
+    res.status(200).json(summary);
     return;
   }
 

@@ -39,6 +39,7 @@
 .m-load header h2 { display: block; min-height: 0; padding: 0; border: 0; font: 800 30px/34px var(--display); text-transform: none; text-wrap: balance; }
 .m-load-club { display: flex; align-items: center; gap: 16px; font: 800 34px/36px var(--display); animation: m-load-in var(--m-move) ease backwards; }
 .m-load-club:last-child { justify-content: flex-end; }
+.m-load-club > span { display: grid; }
 .m-load-club .crest { width: 60px; height: 60px; }
 
 .m-load-foot { display: grid; grid-template-columns: 1fr minmax(300px, 520px) 1fr; align-items: end; gap: 24px; min-height: 0; }

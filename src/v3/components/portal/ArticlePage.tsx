@@ -8,7 +8,7 @@ import { ROLE } from "../career/roles";
 import Portrait, { Logo } from "../PlayerJerseyPortrait";
 import { Fact, Gone, Go, MatchGroups } from "./bits";
 import { Block, StoryArt } from "./Front";
-import { fieldColor, hasPhoto, pageHref, whenText } from "./text";
+import { fieldColor, hasPhoto, headlineOf, pageHref, whenText } from "./text";
 import type { PortalWorld } from "./worlds";
 
 /** Lista de uma linha: quando foi, o título e os escudos. Dentro de uma semana, só o dia, quando ele é conhecido. */
@@ -20,7 +20,7 @@ export function StoryList({ list, world, base, week }: { list: HltvArticle[]; wo
         <li key={a.id}>
           <Go href={pageHref(base, "noticia", a.id)}>
             {dated !== "no" && <span className="hl-when">{!week ? whenText(editionOf(a), world.absWeek, a.day) : a.day === undefined ? "" : dayShort(a.day)}</span>}
-            <b>{td(a.headline)}</b>
+            <b>{headlineOf(a)}</b>
             <span className="hl-brief-clubs" aria-hidden="true">{a.clubIds.slice(0, 2).map((id) => <Logo key={id} id={id} clubs={world.clubs} />)}</span>
           </Go>
         </li>
@@ -47,7 +47,7 @@ export default function ArticlePage({ world, base, id }: { world: PortalWorld; b
         <div className="hl-field" style={fieldColor(world, clubId)}>
           <div className="hl-lead-text">
             {fact && <Fact fact={fact} clubs={world.clubs} />}
-            <h1 data-fm-focus tabIndex={-1}>{td(a.headline)}</h1>
+            <h1 data-fm-focus tabIndex={-1}>{headlineOf(a)}</h1>
           </div>
           <StoryArt a={a} star={star} clubId={clubId} world={world} base={base} desk={desk} eager />
         </div>

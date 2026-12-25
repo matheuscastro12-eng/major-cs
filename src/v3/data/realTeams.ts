@@ -37,6 +37,8 @@ export interface RealPlayer {
   /** ISO de duas letras, maiúsculo. */
   nationality: string;
   age: number;
+  /** A ficha pública não traz a idade: esta é uma estimativa, e a tela diz isso com um "~". */
+  ageGuess?: boolean;
   role: PlayerRole;
   overall: number;
   potential: number;
@@ -163,6 +165,7 @@ export interface PlayerSeed {
   name?: string;
   nationality: string;
   age: number;
+  ageGuess?: boolean;
   role: PlayerRole;
   overall: number;
   potential?: number;
@@ -190,6 +193,7 @@ export function buildPlayer(seed: PlayerSeed): RealPlayer {
     ...(seed.name ? { name: seed.name } : {}),
     nationality: seed.nationality.toUpperCase(),
     age: seed.age,
+    ...(seed.ageGuess ? { ageGuess: true } : {}),
     role: seed.role,
     overall,
     potential,
@@ -222,13 +226,15 @@ const AGE_FIXES: Record<string, number> = {
   kauez: 23, chayJESUS: 28, Westmelon: 26, s1zzi: 19, buda: 22, zevy: 22, kye: 23, exit: 30, righi: 24,
   nettik: 24, Vexite: 24, Swisher: 26, steel: 32, RCF: 32, yepz: 28, souz4h: 26, muSh: 25,
   AntoN: 23, Lucky: 28, koala: 21, cairne: 23, xKacpersky: 20, Jorko: 18, b1st: 18, AquaRS: 19, tO0RO: 19, maxxkor: 24,
-  sFade8: 22, tenzy: 21, AW: 20, kashl1d: 18, taioba: 18, sagui7: 18, lesavik: 18, taiga11: 18,
+  sFade8: 22, tenzy: 21, AW: 20, kashl1d: 18, taioba: 18, sagui7: 18, lesavik: 18, taiga11: 18, halvorn: 18, bozdag: 18, reNTU: 20,
   adamS: 25, bnox: 26, Joey: 19, puuha: 19, KAISER: 25, pepe: 21, urban0: 22, zock: 24, lux: 24, ponter: 25,
 };
 
-function ageOf(nick: string): number {
-  return AGE_FIXES[nick] ?? BO3_AGES.get(nick.toLowerCase()) ?? 20 + (seedOf(nick) % 7);
+function ageOf(nick: string): Pick<PlayerSeed, 'age' | 'ageGuess'> {
+  const age = AGE_FIXES[nick] ?? BO3_AGES.get(nick.toLowerCase());
+  return age ? { age } : { age: 20 + (seedOf(nick) % 7), ageGuess: true };
 }
+export const ageText = (p: Pick<RealPlayer, 'age' | 'ageGuess'>): string => `${p.ageGuess ? '~' : ''}${p.age}`;
 
 /**
  * Titular real que ainda não tem 18 anos dá lugar a um jovem fictício: não atribuímos nota a menor de idade.
@@ -469,7 +475,7 @@ function buildClub(row: ClubRow): RealClub {
     const pid = `${id}-${slug(p.nick)}`;
     // Titular novo sem nota ainda: valor provisório até o script rodar. O teste não deixa passar.
     const real = realSeed(pid) ?? { role: PLAYER_ROLES[i], overall: 72 };
-    return buildPlayer({ id: pid, nick: p.nick, name: p.name, nationality: p.country, age: ageOf(p.nick), ...real, clubId: id, isStarter: true });
+    return buildPlayer({ id: pid, nick: p.nick, name: p.name, nationality: p.country, ...ageOf(p.nick), ...real, clubId: id, isStarter: true });
   });
   const [youthNick, youthCountry, youthRole] = youth;
   const youthSeed = seedOf(`${id}-youth`);
@@ -492,7 +498,7 @@ function buildCircuitClub({ id, name, tag, region, country, color, accent, logo 
   const starters = players.map(([nick, nationality, age, civil], i) => {
     const pid = `${id}-${slug(nick)}`;
     const real = realSeed(pid) ?? { role: PLAYER_ROLES[i], overall: 66 };
-    return buildPlayer({ id: pid, nick, name: civil ?? undefined, nationality, age: age ?? 20 + (seedOf(pid) % 7), ...real, clubId: id, isStarter: true });
+    return buildPlayer({ id: pid, nick, name: civil ?? undefined, nationality, age: age ?? 20 + (seedOf(pid) % 7), ageGuess: age === null, ...real, clubId: id, isStarter: true });
   });
   // O jovem da base é fictício, do país do clube, e não passa na frente de nenhum titular.
   const youth = createYouthPlayer(id, region, PLAYER_ROLES[seedOf(`${id}-youth`) % 5], 'base', false, Math.min(...starters.map((p) => p.overall)) - 1);
@@ -514,14 +520,25 @@ export const REAL_CLUBS: RealClub[] = [...CLUB_ROWS.map(buildClub), ...CIRCUIT_C
 export const FORMER_CLUBS: RealClub[] = FORMER_ROWS.map(buildClub).map((club) => ({ ...club, vrsRank: REAL_CLUBS.length }));
 export const ALL_CLUBS: RealClub[] = [...REAL_CLUBS, ...FORMER_CLUBS];
 
-// ─── Agentes livres do Brasil ────────────────────────────────────────────────
+// ─── Agentes livres ──────────────────────────────────────────────────────────
 
-type FreeAgentRow = [nick: string, name: string, age: number, role: PlayerRole, overall: number, potential?: number];
+type FreeAgentRow = [nick: string, name: string, age: number, role: PlayerRole, overall: number, potential?: number, country?: string];
 
-// Jogadores reais. Nome civil só quando está nos dados do repo. Idades aproximadas; a situação de
-// agente livre é uma escolha do jogo, não uma informação conferida.
+// Jogadores reais. Nome civil só quando está nos dados do repo. Os onze primeiros ficaram mesmo sem clube entre novembro e
+// 24/12/2026 (rostermania da HLTV, notícia 46270). Nos outros, idade aproximada e a situação é uma escolha do jogo.
 // Quem aparece como titular de um clube (nqz no MIBR, lux na Luminosity, PKL na Galorys, WOOD7 na Turma do Pagode) sai daqui.
 const FREE_AGENT_ROWS: FreeAgentRow[] = [
+  ['n1ssim', 'Vinicius Pereira', 25, 'LURKER', 80, 82],
+  ['Snax', 'Janusz Pogorzelski', 33, 'IGL', 79, undefined, 'PL'],
+  ['Moseyuh', 'QianHao Chen', 22, 'ENTRY', 78, 84, 'CN'],
+  ['HooXi', 'Rasmus Nielsen', 31, 'IGL', 77, undefined, 'DK'],
+  ['ksloks', 'Italo Meinberg', 21, 'LURKER', 76, 83],
+  ['history', 'Allan Lawrenz Santi Botton', 22, 'AWP', 72, 79],
+  ['Keoz', 'Nicolas Dgus', 25, 'IGL', 72, undefined, 'BE'],
+  ['nut nut', 'Martin Holm Vestergaard', 20, 'ANCHOR', 72, 80, 'DK'],
+  ['spooke', 'Olle Grundström', 25, 'ANCHOR', 70, undefined, 'SE'],
+  ['bodyy', 'Alexandre Pianaro', 29, 'ENTRY', 67, undefined, 'FR'],
+  ['SIXER', 'Christophe Xia', 35, 'LURKER', 67, undefined, 'FR'],
   ['skullz', '', 24, 'LURKER', 79, 84],
   ['Lucaozy', 'Lucas Neves', 23, 'ENTRY', 76, 81],
   ['coldzera', 'Marcelo David', 32, 'LURKER', 77],
@@ -548,8 +565,8 @@ const FREE_AGENT_ROWS: FreeAgentRow[] = [
   ['zevy', '', 22, 'AWP', 70, 76],
 ];
 
-export const FREE_AGENTS_BR: RealPlayer[] = FREE_AGENT_ROWS.map(([nick, name, age, role, overall, potential]) => buildPlayer({
-  id: `fa-${slug(nick)}`, nick, name, nationality: 'BR', age, role, overall, potential,
+export const FREE_AGENTS: RealPlayer[] = FREE_AGENT_ROWS.map(([nick, name, age, role, overall, potential, nationality = 'BR']) => buildPlayer({
+  id: `fa-${slug(nick)}`, nick, name, nationality, age, role, overall, potential,
   clubId: FREE_AGENT_CLUB_ID, isStarter: false, contractMonths: 0,
 }));
 
@@ -565,6 +582,10 @@ export const FORMER_PLAYERS: RealPlayer[] = [
     ['fa-naitte', 'naitte', 23, 'ENTRY', 75], ['fa-matios', 'matios', 23, 'ENTRY', 74], ['fa-pancc', 'pancc', 23, 'ANCHOR', 73],
     // O mesmo guty, com o nick da ficha antiga do bo3.gg.
     ['shinden-guty2k', 'guty', 21, 'LURKER', 70, 'shinden', 'AR'],
+    // Trocaram de clube, ou ficaram sem um, entre 07/12 e 24/12/2026.
+    ['9z-huasopeek', 'HUASOPEEK', 23, 'ANCHOR', 82, '9z', 'CL'], ['9z-history', 'history', 22, 'AWP', 70, '9z'],
+    ['legacy-ksloks', 'ksloks', 21, 'LURKER', 75, 'legacy'], ['shinden-ivz', 'ivz', 23, 'AWP', 70, 'shinden', 'AR'],
+    ['genone-keoz', 'Keoz', 25, 'IGL', 72, 'genone', 'BE'], ['genone-sixer', 'SIXER', 35, 'LURKER', 67, 'genone', 'FR'],
   ] as [id: string, nick: string, age: number, role: PlayerRole, overall: number, clubId?: string, country?: string][])
     .map(([id, nick, age, role, overall, clubId = FREE_AGENT_CLUB_ID, nationality = 'BR']) =>
       buildPlayer({ id, nick, nationality, age, role, overall, clubId, isStarter: false })),
@@ -618,9 +639,9 @@ export function getClubById(id: string, clubs: RealClub[] = ALL_CLUBS): RealClub
   return clubs.find((c) => c.id === id);
 }
 
-/** Elencos dos clubes e agentes livres do Brasil. */
+/** Elencos dos clubes e agentes livres. */
 export function getAllRealPlayers(): RealPlayer[] {
-  return [...REAL_CLUBS.flatMap((c) => c.players), ...FREE_AGENTS_BR];
+  return [...REAL_CLUBS.flatMap((c) => c.players), ...FREE_AGENTS];
 }
 
 // ─── Clube próprio ───────────────────────────────────────────────────────────
@@ -648,8 +669,8 @@ export function createCustomClub(
   const id = `custom-${slug(tag) || slug(name) || 'clube'}`;
   const starters = PLAYER_ROLES.map((role, i) => {
     if (home !== 'BR/SA') return createYouthPlayer(id, home, role, i, true);
-    const [signing] = FREE_AGENTS_BR
-      .filter((p) => p.role === role && p.overall <= CUSTOM_ROSTER_MAX_OVERALL)
+    const [signing] = FREE_AGENTS
+      .filter((p) => p.nationality === 'BR' && p.role === role && p.overall <= CUSTOM_ROSTER_MAX_OVERALL)
       .sort((a, b) => b.overall - a.overall);
     const base = structuredClone(signing);
     return {

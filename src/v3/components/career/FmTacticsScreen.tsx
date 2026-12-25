@@ -142,6 +142,8 @@ function Board({
     [said, say] = useState("");
   const key = `${map}:${side}`,
     saved = F.resolveFmSidePlan(s, map, side),
+    // O plano de tirar o jogo do controle manda no ritmo do mapa em que ele vale.
+    rushed = map === matchMap && F.upsetView(s)?.chosen?.path === "CHAOS",
     plan = drafts[key] ?? saved,
     dirty =
       !!drafts[key] && JSON.stringify(drafts[key]) !== JSON.stringify(saved),
@@ -344,7 +346,7 @@ function Board({
               {td(label)}
             </button>
           ))}
-          <small>{td(PACE.find(([k]) => k === plan.pace)?.[2])}</small>
+          <small>{rushed ? t("upset.CHAOS.pace") : td(PACE.find(([k]) => k === plan.pace)?.[2])}</small>
         </fieldset>
         <p className="fm-note">{t("tactics.oPlanoFicaSalvoNoSave", { ct: Math.round(F.BOARD_ROUNDS.CT * 100), tr: Math.round(F.BOARD_ROUNDS.TR * 100) })}</p>
         <div className="flex">

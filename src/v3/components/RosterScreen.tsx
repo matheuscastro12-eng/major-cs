@@ -1,7 +1,8 @@
 import { useI18n, td, formatNumber } from "../i18n";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { MouseEvent, ReactNode } from "react";
 import * as F from "../engine/career/fmCareer";
+import { ageText } from "../data/realTeams";
 import type { RealPlayer } from "../data/realTeams";
 import { STICKER_SLOTS } from "../engine/immersion/stickers";
 import { RoleBadgeIcon } from "./CsIcons";
@@ -9,8 +10,11 @@ import { FormMark } from "./career/FormMark";
 import { fmHref, goTo } from "./career/fmRoutes";
 import { deskLine, monthsText } from "./career/fmText";
 import { decimal, moneyK } from "./career/fmWeek";
+import { lineupSwap } from "./career/lineupSwap";
 import { ROLE } from "./career/roles";
+import NumberShift from "./motion/NumberShift";
 import { useOver } from "./motion/over";
+import { useReorder } from "./motion/useReorder";
 import Portrait from "./PlayerJerseyPortrait";
 const signed = (n: number) => (n > 0 ? "+" : "") + decimal(n, 1);
 type SortKey =
@@ -49,7 +53,21 @@ export default function RosterScreen({ s, set }: { s: F.FmCareerState; set: (s: 
     shut = !full && !!F.deskLock(s) && !F.needsCover(s),
     [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 } | null>(null),
     [view, setView] = useState<View>("geral"),
-    over = useOver();
+    over = useOver(),
+    table = useRef<HTMLTableElement>(null),
+    reorder = useReorder(table),
+    /** Quem acabou de mudar de grupo pela tabela: subiu da base ou trocou com alguém. */
+    [moved, move] = useState<{ id: string; up: string; down?: string }>();
+  // As linhas trocam de lugar à vista, e a força e a química do alto andam junto.
+  const change = (next: F.FmCareerState, who: typeof moved) => {
+    reorder();
+    move(who);
+    set(next);
+  };
+  // A linha apertada foi para o outro grupo: o foco vai com ela.
+  useLayoutEffect(() => {
+    if (moved) table.current?.querySelector<HTMLElement>(`[data-row="${CSS.escape(moved.id)}"] .fm-swap`)?.focus({ preventScroll: true });
+  }, [moved]);
   const order = (list: RealPlayer[]) =>
     sort
       ? [...list].sort(
@@ -86,13 +104,14 @@ export default function RosterScreen({ s, set }: { s: F.FmCareerState; set: (s: 
     </th>
   );
   const row = (p: RealPlayer, group: "titular" | "banco" | "base") => {
-    const canSwap = p.isStarter ? bench.length > 0 : starters.length > 0,
+    const x = group === "base" ? null : lineupSwap(s, p.id),
       href = fmHref("elenco", p.id),
       stop = (e: MouseEvent) => e.stopPropagation();
     return (
       <tr
         key={p.id}
         className="fm-player"
+        data-row={p.id}
         data-role={p.role}
         aria-selected={over === href}
         // O link do nome já leva; a linha inteira leva junto.
@@ -111,7 +130,7 @@ export default function RosterScreen({ s, set }: { s: F.FmCareerState; set: (s: 
           <a className="fm-nick" href={href}>
             {p.nick}
           </a>
-          <small>{t("roster.anos", { nationality: p.nationality, age: p.age, academy: p.academy && (" " + t("roster.base")) })}</small>
+          <small>{t("roster.anos", { nationality: p.nationality, age: ageText(p), academy: "" })}{group !== "base" && p.academy && <span> {t("roster.base")}</span>}</small>
         </td>
         <td data-col="role">
           <span className="fm-role" data-role={p.role}>
@@ -169,17 +188,20 @@ export default function RosterScreen({ s, set }: { s: F.FmCareerState; set: (s: 
             <button
               disabled={F.promoteAcademyProspect(s, p.id) === s}
               aria-label={t("roster.promoverAoElenco", { nick: p.nick })}
-              onClick={() => set(F.promoteAcademyProspect(s, p.id))}
+              onClick={() => change(F.promoteAcademyProspect(s, p.id), { id: p.id, up: p.nick })}
               title={full ? t("roster.libereUmaVaga", { count: club.players.length, maxRoster: F.MAX_ROSTER }) : F.deskLock(s) ? deskLine(s) : t("roster.contratoDe24MesesKMes", { salaryK: moneyK(p.salaryK) })}
             >{t("roster.promover")}</button>
           ) : (
             <button
-              disabled={!canSwap}
-              className={p.isStarter ? "fm-textlink" : undefined}
-              aria-label={`${p.isStarter ? t("roster.moverAoBanco") : t("roster.escalar")} ${p.nick}`}
-              onClick={() => set(F.toggleStarterStatus(s, p.id))}
+              disabled={!x}
+              className={p.isStarter ? "fm-swap fm-textlink" : "fm-swap"}
+              aria-label={`${p.isStarter ? t("roster.banco") : t("roster.escalar")}: ${x ? t("roster.colocar", { nick: x.up.nick, nick2: x.down.nick }) : t("roster.semReservaParaEntrar2")}`}
+              title={x ? `${t("roster.forca")} ${decimal(x.rating[0], 1)} → ${decimal(x.rating[1], 1)} · ${t("career.quimica")} ${x.chemistry[0]} → ${x.chemistry[1]}` : t("roster.semReservaParaEntrar2")}
+              // O segundo clique do mesmo gesto desfaria a troca, com outra perda de química.
+              onClick={(e) => x && e.detail < 2 && change(x.next, { id: p.id, up: x.up.nick, down: x.down.nick })}
             >
               {p.isStarter ? t("roster.banco") : t("roster.escalar")}
+              {x && <small>{p.isStarter ? t("roster.entraNick", { nick: x.up.nick }) : t("roster.saiNick", { nick: x.down.nick })}</small>}
             </button>
           )}
         </td>
@@ -215,20 +237,18 @@ export default function RosterScreen({ s, set }: { s: F.FmCareerState; set: (s: 
       <div className="fm-page-head">
         <h1>{t("career.elenco")}</h1>
         <div className="fm-ruler">
-          <span>{t("roster.forca")}{" "}<b>{decimal(rating, 1)}</b>
+          <span>{t("roster.forca")}{" "}<b><NumberShift value={rating} digits={1} /></b>
           </span>
           <span className={morale < 45 ? "bad" : ""}>{t("career.moral")}{" "}<b>{Math.round(morale)}</b>
           </span>
-          <span>{t("career.quimica")}{" "}<b>{Math.round(s.chemistry)}</b>
+          <span>{t("career.quimica")}{" "}<b><NumberShift value={Math.round(s.chemistry)} /></b>
           </span>
-          <span className={edge < 0 ? "bad" : edge > 0 ? "good" : ""}>{t("roster.patch", { version: s.meta.current.version })}{" "}<b>{signed(edge)}</b>
-          </span>
+          {edge !== 0 && <span className={edge < 0 ? "bad" : "good"}>{t("roster.patch", { version: s.meta.current.version })}{" "}<b>{signed(edge)}</b></span>}
           <span>
-            {club.players.length}/{F.MAX_ROSTER}
+            {t("roster.vagas", { count: club.players.length, max: F.MAX_ROSTER })}
             {full && (" " + t("roster.libereUmaVaga2"))}
           </span>
-          <a href="#carreira/mercado">{t("career.mercado")}</a>
-          <a href="#carreira/tatica">{t("roster.prancheta")}</a>
+          <span className="fm-sr" role="status">{moved && (moved.down ? t("roster.trocou", { nick: moved.up, nick2: moved.down }) : t("roster.subiu", { nick: moved.up }))}</span>
         </div>
       </div>
       <div className="fm-views" role="group" aria-label={t("roster.colunasDaTabela")}>
@@ -251,7 +271,7 @@ export default function RosterScreen({ s, set }: { s: F.FmCareerState; set: (s: 
         {sort && <button onClick={() => setSort(null)}>{t("roster.restaurarOrdem")}</button>}
       </div>
       <div className="fm-scroll fm-table-wrap">
-        <table className="fm-roster-table" data-view={view}>
+        <table ref={table} className="fm-roster-table" data-view={view}>
           <caption className="fm-sr">{t("roster.elencoDeTitularesBancoEAcademia", { name: club.name })}</caption>
           <thead>
             <tr>

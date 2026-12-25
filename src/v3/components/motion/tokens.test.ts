@@ -20,3 +20,11 @@ it("todo token de movimento usado na v3 existe", () => {
   expect(used.size).toBeGreaterThan(8);
   expect([...used].filter(([name]) => !known.has(name))).toEqual([]);
 });
+
+it("animação sem fim só em quem foi chamado pela classe: uma regra de etiqueta pôs 98 marcas do resultado para piscar", () => {
+  for (const file of files.filter((f) => f.endsWith(".css"))) {
+    const sheet = readFileSync(join(root, file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    for (const [, who] of sheet.matchAll(/([^{}]+)\{[^{}]*\binfinite\b[^{}]*\}/g))
+      for (const one of who.split(/,(?![^(]*\))/)) expect([file, one.trim()]).toEqual([file, expect.stringMatching(/[.[]/)]);
+  }
+});

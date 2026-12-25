@@ -103,7 +103,7 @@ export function MatchButtons({
   return (
     <div className="flex">
       <PlayButton s={s} run={run} rival={rival} create={create} disabled={busy} />
-      <button disabled={busy || !!s.liveMatch} onClick={quick}>
+      <button aria-busy={busy || undefined} disabled={busy || !!s.liveMatch} onClick={quick}>
         {busy ? t("ut.simulando") : t("ut.simularRapido")}
       </button>
       {!!drawn && <small>{t("ut.read.drawn", { map: mapName(map), chance: formatPercent(drawn) })}</small>}

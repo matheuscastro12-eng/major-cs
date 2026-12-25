@@ -7,14 +7,16 @@ import { getUtTemplate, UT_CARD_CATALOG } from '../engine/ut/cards.ts';
 import { tierForRank } from '../engine/career/shared.ts';
 import { FEATURED_SQUADS } from '../engine/ut/featuredBattles.ts';
 import { isEventPhoto, playerPhoto } from './playerPhotos.ts';
-import { FORMER_CLUBS, FORMER_PLAYERS, getAllRealPlayers, getClubById, PLAYER_RATINGS, PLAYER_ROLES, REAL_CLUBS, STAND_INS, VRS_2026_12_07 } from './realTeams.ts';
+import { ageText, FORMER_CLUBS, FORMER_PLAYERS, FREE_AGENTS, getAllRealPlayers, getClubById, PLAYER_RATINGS, PLAYER_ROLES, REAL_CLUBS, STAND_INS, VRS_2026_12_07 } from './realTeams.ts';
 
 const repeated = (values: string[]) => values.filter((v, i) => values.indexOf(v) !== i);
 const nickOf = (p: { nick: string }) => p.nick.toLowerCase();
 
 describe('elencos reais', () => {
   it('cada jogador do bo3 está em um time só, e todo time tem cinco', () => {
-    const players = bo3.flatMap((t) => t.players);
+    // O elenco de clube que acabou fica como era, para a carta antiga: quem saiu de lá já aparece no clube novo.
+    const gone = new Set(FORMER_CLUBS.map((c) => c.name));
+    const players = bo3.filter((t) => !gone.has(t.team)).flatMap((t) => t.players);
     expect(repeated(players.map((p) => p.id))).toEqual([]);
     expect(repeated(players.map(nickOf))).toEqual([]);
     expect(bo3.filter((t) => t.players.length !== 5).map((t) => t.team)).toEqual([]);
@@ -26,6 +28,25 @@ describe('elencos reais', () => {
 
   it('elenco em destaque do Ultimate não cita quem saiu do clube', () => {
     expect(FEATURED_SQUADS.flatMap((s) => s.templateIds).filter((id) => !getUtTemplate(id))).toEqual([]);
+  });
+});
+
+describe('elencos de 24/12/2026', () => {
+  const five = (id: string) => getClubById(id)!.players.filter((p) => p.isStarter).map((p) => p.nick).sort();
+
+  it('as trocas depois do Major estão no jogo, e quem trocou de clube tem uma ficha só', () => {
+    expect(five('legacy')).toEqual(['HUASOPEEK', 'arT', 'dumau', 'latto', 'try']);
+    expect(five('9z')).toEqual(['dav1deuS', 'dgt', 'ivz', 'luchov', 'max']);
+    expect(five('genone')).toContain('Ex3rcice');
+    for (const nick of ['HooXi', 'Snax', 'history', 'ksloks', 'Keoz']) expect(FREE_AGENTS.map((p) => p.nick)).toContain(nick);
+    for (const id of ['nrg', 'jijiehao', 'alliance']) expect(getClubById(id)!.coach).toBeUndefined();
+  });
+
+  it('idade que a ficha pública não traz aparece como estimativa', () => {
+    const known = getClubById('legacy')!.players.find((p) => p.nick === 'latto')!;
+    expect(ageText(known)).toBe(String(known.age));
+    expect(ageText({ age: 22, ageGuess: true })).toBe('~22');
+    expect(REAL_CLUBS.slice(0, 30).flatMap((c) => c.players).filter((p) => p.ageGuess && p.isStarter).map((p) => p.nick)).toEqual([]);
   });
 });
 

@@ -1,5 +1,5 @@
 import { I18nProvider, useI18n, td } from "./i18n";
-import { useEffect, useState, lazy } from "react";
+import { useEffect, useRef, useState, lazy } from "react";
 import type { CSSProperties } from "react";
 import { BUILD } from "./build";
 import { Icon } from "./components/CsIcons";
@@ -25,12 +25,15 @@ import CrashGuard from "./components/report/CrashGuard";
 import ReportDialog from "./components/report/ReportDialog";
 import { openReport } from "./components/report/trouble";
 import { go, useScreen } from "./components/motion/screen";
+import WayBack from "./components/motion/WayBack";
 import { ORDER, OVER } from "./components/motion/order";
-import { fmHref } from "./components/career/fmRoutes";
+import { afterMatch } from "./components/career/pageName";
 import { ManagerSave, useManagerSave } from "./components/career/managerSave";
 import type { SaveUpdate } from "./components/career/managerSave";
+import { portalNameAt } from "./components/portal/portalName";
 import { fmWorld, previewWorld, soloWorld } from "./components/portal/worlds";
 import { cardSticker, utHome } from "./components/ut/adapters";
+import { utPageName } from "./components/ut/pages";
 import type { UtDone } from "./components/ut/UtReceipt";
 import type { LiveLife } from "./components/LiveMatchScreen";
 import "./styles/cabine.css";
@@ -192,6 +195,18 @@ function Game() {
     !(tab === "partida" && !!match);
   // Na partida a cena ocupa a tela inteira, com o próprio botão de sair.
   const broadcasting = tab === "partida" && !!match;
+  // A partida da carreira se fecha uma vez, quando o placar final entra: é o que diz ao botão para onde ele leva.
+  const closed = useRef<{ open: F.FmCareerState; m: LiveMatchState; n: F.FmCareerState } | null>(null);
+  function closeFm(m: LiveMatchState) {
+    // A versão do save, não a do render: um segundo aviso da mesma partida não encontra mais nada aberto.
+    const open = save.read().state;
+    if (!open || open.liveMatch?.id !== m.id) return null;
+    if (closed.current?.open !== open || closed.current.m !== m) closed.current = { open, m, n: F.finishFmCareerMatch(open, m) };
+    const { n } = closed.current;
+    return n === open || n.liveMatch ? null : { open, n, next: afterMatch(n) };
+  }
+  const leadsTo = (m: LiveMatchState) =>
+    mode === "solo" ? t("solo.semana") : mode === "ut" ? utPageName(utHome(m.id)) : closeFm(m)?.next.name;
   function finish(m: LiveMatchState) {
     const lines = computeHltvPostMatchSummary(m).players.filter(
       (l) => l.team === "USER",
@@ -211,14 +226,11 @@ function Game() {
       ),
     };
     if (mode === "carreira") {
-      // A versão do save, não a do render: um segundo aviso da mesma partida não encontra mais nada aberto.
-      const open = save.read().state;
-      if (!open || open.liveMatch?.id !== m.id) return;
-      const n = F.finishFmCareerMatch(open, m);
-      if (n === open || n.liveMatch) return;
-      // Falta mapa na série, ou o evento tem outro jogo hoje: a próxima parada é o pré-jogo dele.
-      const { fixture, phase } = F.getDayContext(n);
-      go(fixture && phase !== "PLAYED" ? fmHref("pre-jogo", fixture.key) : "#carreira/hub", () => {
+      const done = closeFm(m);
+      if (!done) return;
+      const { open, n, next } = done;
+      go(next.href, () => {
+        closed.current = null;
         fm(n);
         record({
           ...result,
@@ -322,7 +334,7 @@ function Game() {
             RTM
             {BUILD.alpha && <small>{t("alpha.tag")}</small>}
           </a>
-          <div className="mastLinks">
+          <div className="mastLinks" data-menu>
             <a href="#hub" aria-current={mode === "hub" ? "page" : undefined}>{t("app.central")}</a>
             <a
               href="#hltv/noticias"
@@ -384,6 +396,7 @@ function Game() {
             solo={mode === "solo" ? s : null}
             saveSolo={solo}
             finish={finish}
+            leadsTo={leadsTo}
             exit={leaveMatch}
             life={life}
             weaponSticker={mode === "ut" && u ? cardSticker(u) : null}
@@ -430,6 +443,7 @@ function Game() {
         />
       ) : world ? (
         <main data-shell-in>
+          <WayBack name={(href) => portalNameAt(world, href)} />
           {f && s && (
             <div className="flex" role="group" aria-label={t("app.carreiraNoPortal")}>
               {(
