@@ -166,13 +166,17 @@ function Table({ lines, tag }: { lines: FinaleLine[]; tag: string }) {
 }
 
 /** Fim de jogo em tela cheia: o placar corre os rounds, o craque entra e os lances ficam a um clique. */
-export default function MatchFinale({ m, clips = [], onReplay, onDone, doneLabel, hidden, cut, children }: {
+export default function MatchFinale({ m, clips = [], onReplay, onDone, doneLabel, doneTo, series, hidden, cut, children }: {
   m: FinaleMatch;
   clips?: HighlightClip[];
   /** Ausente quando não há cena 3D para rever. */
   onReplay?: (clip: HighlightClip) => void;
   onDone: () => void;
   doneLabel: string;
+  /** A tela que vem depois, embaixo do nome do botão. */
+  doneTo?: string;
+  /** Mapas ganhos por cada lado, já com este. */
+  series?: { user: number; opponent: number; bestOf: number };
   /** O replay está na tela: a tela final espera como estava. */
   hidden?: boolean;
   /** Entra atrás de uma vinheta que cobre a tela: sem esmaecer por cima da partida. */
@@ -193,6 +197,8 @@ export default function MatchFinale({ m, clips = [], onReplay, onDone, doneLabel
     // Os nossos primeiro, e o lance mais raro na frente.
     best = [...clips].sort((a, b) => Number(ours(b)) - Number(ours(a)) || HIGHLIGHT_WEIGHT[b.kind] - HIGHLIGHT_WEIGHT[a.kind]).slice(0, 4),
     decisive = clips.find((c) => c.round === story.turning.round),
+    // Série fechada: quem segue para a tela seguinte é o placar dela, não o do último mapa.
+    over = !!series && Math.max(series.user, series.opponent) > series.bestOf / 2,
     leave = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (done) return;
@@ -206,13 +212,14 @@ export default function MatchFinale({ m, clips = [], onReplay, onDone, doneLabel
   }, [done, hidden]);
   const side = (i: 0 | 1) => (
     <span className="finale-club" data-lead={(done && story.won === !i) || undefined}>
-      {(getClubById(sides[i].id, m.clubs) ?? getClubById(sides[i].id)) && <Logo id={sides[i].id} clubs={m.clubs} />}
+      {(getClubById(sides[i].id, m.clubs) ?? getClubById(sides[i].id)) && <span data-travel={`escudo-${sides[i].id}`}><Logo id={sides[i].id} clubs={m.clubs} /></span>}
       <b>{sides[i].tag}</b>
     </span>
   );
   return (
     <section
       className="finale"
+      data-travel-from="jogo"
       hidden={hidden}
       aria-labelledby="finale-title"
       data-done={done || undefined}
@@ -223,7 +230,7 @@ export default function MatchFinale({ m, clips = [], onReplay, onDone, doneLabel
       <p className="finale-word" aria-hidden="true">{word}</p>
       <header>
         {side(0)}
-        <strong role="status" aria-label={done ? `${word}, ${now.scoreUser}–${now.scoreOpponent}` : undefined}>
+        <strong role="status" data-travel={over ? undefined : "placar"} aria-label={done ? `${word}, ${now.scoreUser}–${now.scoreOpponent}` : undefined}>
           <span key={`a${now.scoreUser}`}>{now.scoreUser}</span><em>–</em><span key={`b${now.scoreOpponent}`}>{now.scoreOpponent}</span>
         </strong>
         {side(1)}
@@ -286,7 +293,15 @@ export default function MatchFinale({ m, clips = [], onReplay, onDone, doneLabel
       </div>
       <footer>
         <ShareMatch m={m} />
-        <button className="finale-go" ref={leave} onClick={onDone}>{doneLabel} <Icon name="Avançar" size={20} /></button>
+        {series && (
+          <p className="finale-series">
+            <small>{t("study.series")}</small>
+            <b>{sides[0].tag} <span data-travel={over ? "placar" : undefined}>{series.user}–{series.opponent}</span> {sides[1].tag}</b>
+          </p>
+        )}
+        <button className="finale-go" ref={leave} onClick={onDone}>
+          <span>{doneLabel}{doneTo && <small>{doneTo}</small>}</span> <Icon name="Avançar" size={20} />
+        </button>
       </footer>
     </section>
   );

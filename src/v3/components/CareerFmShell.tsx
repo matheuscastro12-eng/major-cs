@@ -36,7 +36,7 @@ import HltvPortalPanel from "./HltvPortalPanel";
 import NumberShift from "./motion/NumberShift";
 import { front, useOver, watchSpot } from "./motion/over";
 import Peek from "./motion/Peek";
-import { go } from "./motion/screen";
+import { go, raise } from "./motion/screen";
 import WayBack from "./motion/WayBack";
 import { Logo } from "./PlayerJerseyPortrait";
 import { fmWorld } from "./portal/worlds";
@@ -182,7 +182,7 @@ function FmShell({
     [announce, say] = useState("");
   const onAsk = (kind: MatchAsk) => {
     if (kind === "REST") return askMatch(kind);
-    if (!s.veto.completed && !s.liveMatch) return openVeto({ next: kind });
+    if (!s.veto.completed && !s.liveMatch) return raise(".fm-vetoshow", () => openVeto({ next: kind }));
     if (kind === "DELEGATE") return askMatch(kind);
     const next = F.playCurrentFixture(s, w.context.fixture?.key ?? "");
     if (next.liveMatch) go("#carreira/partida", () => set(next));
@@ -276,7 +276,7 @@ function FmShell({
         ) : view === "resultado" ? (
           <FmResultScreen s={s} id={sub} />
         ) : view === "pre-jogo" ? (
-          <FmPreMatchScreen s={s} set={set} w={w} fixtureKey={sub} onAsk={onAsk} onVeto={() => openVeto({ next: null })} covered={!!veto} />
+          <FmPreMatchScreen s={s} set={set} w={w} fixtureKey={sub} onAsk={onAsk} onVeto={() => raise(".fm-vetoshow", () => openVeto({ next: null }))} covered={!!veto} />
         ) : page === "olheiros" ? (
           <ScoutingPanel s={s} set={set} />
         ) : page === "vestiario" ? (

@@ -8,15 +8,19 @@ import { pathOf } from "./bracket";
 import { fmHref } from "./fmRoutes";
 import { tagOf } from "./fmText";
 
-/** O caminho do clube no evento: o que já jogou, o jogo de agora e o que falta até a taça. `next`: aonde leva o jogo de agora. */
-export default function EventPath({ s, v, compact = false, next }: { s: F.FmCareerState; v: FmCompetitionView; compact?: boolean; next?: string }) {
+/**
+ * O caminho do clube no evento: o que já jogou, o jogo de agora e o que falta até a taça.
+ * `next`: aonde leva o jogo de agora. `match`: a partida que está sendo lida, que ganha a marca no lugar dele.
+ */
+export default function EventPath({ s, v, compact = false, next, match }: { s: F.FmCareerState; v: FmCompetitionView; compact?: boolean; next?: string; match?: string }) {
   const { t } = useI18n();
   const rail = useRef<HTMLOListElement>(null),
     steps = pathOf(v, s.userClubId),
     won = v.status === "CHAMPION",
     alive = v.status === "UPCOMING" || v.status === "QUALIFIED",
-    at = Math.max(0, steps.findLastIndex((x) => x.state !== "ahead"));
-  // Campanha longa rola de lado: o jogo de agora fica à vista.
+    read = steps.findIndex((x) => x.matchId === match),
+    at = match && read >= 0 ? read : Math.max(0, steps.findLastIndex((x) => x.state !== "ahead"));
+  // Campanha longa rola de lado: o jogo do assunto fica à vista.
   useEffect(() => {
     const el = rail.current,
       li = el?.children[at] as HTMLElement | undefined;
@@ -39,7 +43,7 @@ export default function EventPath({ s, v, compact = false, next }: { s: F.FmCare
         );
         return (
           <li key={x.key} data-state={x.state} aria-current={x.state === "next" ? "step" : undefined}>
-            {to && !compact ? <a href={to}>{body}</a> : <div>{body}</div>}
+            {to && !compact ? <a href={to} aria-current={x.matchId === match ? "page" : undefined}>{body}</a> : <div>{body}</div>}
           </li>
         );
       })}

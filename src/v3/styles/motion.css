@@ -71,6 +71,8 @@ html body :where(a[href], summary):not(.action, .fm-cta, .fm-outline):active { o
 /* Página inteira, ao entrar e sair da partida. */
 ::view-transition-old(m-page):only-child { animation: m-page var(--m-move) ease both; opacity: 1; }
 @keyframes m-page { to { opacity: 0; } }
+/* Entrando ou saindo da partida, a peça sem par vai embora junto com a página de que ela faz parte. */
+:root[data-scene]::view-transition-old(*):only-child { animation: m-page var(--m-move) ease both; opacity: 1; }
 
 /* Diálogo: vem de dentro; o menu, da beirada onde mora. Saem pelo mesmo caminho, mais depressa. A tela só
    esquece o diálogo depois que ele saiu: ver afterExit(). */

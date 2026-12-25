@@ -64,7 +64,7 @@ function ClubGame({ s, w, v }: { s: F.FmCareerState; w: FmWeek; v: FmCompetition
       <div className="cup-next-duel">
         <FmDuel s={s} opponentId={fixture.opponentId} opponentName={record?.opponentName} ranks>
           {record && (
-            <b className="fm-duel-score" data-result={record.result}>
+            <b className="fm-duel-score" data-result={record.result} data-travel="placar">
               {record.scoreUser}–{record.scoreOpponent}
             </b>
           )}

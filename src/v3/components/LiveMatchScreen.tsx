@@ -155,6 +155,7 @@ export default function Live({
   saveSolo,
   manager,
   finish,
+  leadsTo,
   exit,
   life,
   weaponSticker,
@@ -174,6 +175,8 @@ export default function Live({
   saveSolo: (s: S.SoloCareerState) => void;
   manager: boolean;
   finish: (m: LiveMatchState) => void;
+  /** O nome da tela que vem depois da partida, para o botão do placar final. */
+  leadsTo?: (m: LiveMatchState) => string | undefined;
   /** Sai da transmissão sem encerrar a partida. */
   exit: () => void;
   /** null no Ultimate Team: não há mural nem apostas. */
@@ -1413,6 +1416,8 @@ export default function Live({
           onReplay={flat ? undefined : startReplay}
           onDone={() => finish(live)}
           doneLabel={t(online ? "live.voltarAoHub" : "hall.continuar")}
+          doneTo={leadsTo?.(live)}
+          series={series && series.bestOf > 1 ? { user: series.user + Number(story.won), opponent: series.opponent + Number(!story.won), bestOf: series.bestOf } : undefined}
           hidden={!!replay}
           cut={climax.over === "cut"}
         >

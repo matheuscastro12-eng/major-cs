@@ -261,10 +261,10 @@ export default function FmQuickMatch({ s, m, report, close }: Report & { close?:
         <div className="fm-call">
           <b>{mapName(map.mapId)}</b>
           {bestOf > 1 && <span>{t("cup.map", { map: at + 1, bestOf })}</span>}
-          {last && <>
+          {last && !done && <>
             <span>{t("live.round", { round: shown })}</span>
             <span>{t("fm.sim.winner", { tag: tags[last.mine ? 0 : 1] })} · {last.winnerSide}</span>
-            {!done && (last.mapPoint || last.pistol || shown === F.HALF_ROUNDS) &&
+            {(last.mapPoint || last.pistol || shown === F.HALF_ROUNDS) &&
               <b>{last.mapPoint ? t("fm.sim.point") : last.pistol ? t("playbook.pistol", { side: last.winnerSide }) : t("fm.sim.swap")}</b>}
           </>}
         </div>

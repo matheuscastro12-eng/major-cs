@@ -4,9 +4,9 @@ import { t, td, tk } from "../../i18n";
 import * as F from "../../engine/career/fmCareer";
 import { getFmDesk } from "../../engine/career/pressDesk";
 import { portalName } from "../portal/portalName";
-import { parseFmHash, RIVAL } from "./fmRoutes";
+import { fmHref, parseFmHash, RIVAL } from "./fmRoutes";
 import type { PageId } from "./fmRoutes";
-import { mailSubject } from "./fmText";
+import { mailSubject, tagOf } from "./fmText";
 
 /** O mesmo nome no menu e no caminho de volta. */
 export const PAGE_NAME: Record<PageId, TranslationKey> = {
@@ -43,4 +43,15 @@ export function pageName(s: F.FmCareerState, hash: string): string {
   if (page === "sala" && sub === RIVAL) return F.getNextFmOpponent(s)?.name ?? t(PAGE_NAME.sala);
   if (page === "hltv") return portalName({ hltv: s.hltv, clubs: s.clubs, desk: () => getFmDesk(s), player: (id) => F.findPlayer(s, id) }, sub, item);
   return t(PAGE_NAME[page]);
+}
+
+/** A tela depois da partida: o mapa que falta na série, o outro jogo de hoje ou a Visão Geral. */
+export function afterMatch(s: F.FmCareerState): { href: string; name: string } {
+  const { fixture, phase } = F.getDayContext(s),
+    series = F.openSeries(s);
+  if (!fixture || phase === "PLAYED") return { href: "#carreira/hub", name: t(PAGE_NAME.hub) };
+  return {
+    href: fmHref("pre-jogo", fixture.key),
+    name: series?.maps.length ? t("cup.map", { map: series.maps.length + 1, bestOf: series.bestOf }) : t("cup.playNext", { tag: tagOf(s, fixture.opponentId) }),
+  };
 }
