@@ -188,6 +188,7 @@ const catalog: Catalog = {
   "hltv.archive": "全部新闻",
   "hltv.fullRanking": "查看全部{total}队",
   "hltv.gap": "再拿{points}分超过{name}",
+  "hltv.gapOne": "再拿1分超过{name}",
   "hltv.transfers": "转会",
   "hltv.free": "自由身",
   "hltv.loan": "租借",

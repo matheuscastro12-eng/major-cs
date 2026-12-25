@@ -188,6 +188,7 @@ const catalog: Catalog = {
   "hltv.archive": "すべてのニュース",
   "hltv.fullRanking": "{total}位まで見る",
   "hltv.gap": "{name}を抜くまで{points}pt",
+  "hltv.gapOne": "{name}を抜くまで1pt",
   "hltv.transfers": "移籍",
   "hltv.free": "フリー",
   "hltv.loan": "レンタル",

@@ -188,6 +188,7 @@ const catalog: Catalog = {
   "hltv.archive": "All news",
   "hltv.fullRanking": "See all {total}",
   "hltv.gap": "{points} pts to pass {name}",
+  "hltv.gapOne": "1 pt to pass {name}",
   "hltv.transfers": "Transfers",
   "hltv.free": "Free",
   "hltv.loan": "Loan",

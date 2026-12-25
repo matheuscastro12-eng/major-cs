@@ -187,6 +187,7 @@ export default {
   "hltv.archive": "Todas as notícias",
   "hltv.fullRanking": "Ver os {total}",
   "hltv.gap": "{points} pts para passar {name}",
+  "hltv.gapOne": "1 ponto para passar {name}",
   "hltv.transfers": "Transferências",
   "hltv.free": "Livre",
   "hltv.loan": "Empréstimo",
