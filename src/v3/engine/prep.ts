@@ -138,10 +138,9 @@ export function benchLogit(m: LiveMatchState, foe?: LiveUnit | null): number {
       if (counts) trained += single && foe === undefined ? pp * PP_LOGIT : pp === card.pp ? card.logit : cardLogit({ pp, when: card.when });
       continue;
     }
-    // O que a engine já entrega em campo não entra duas vezes.
-    const left = cardPp(m, card) - (m.sim ? card.field ?? 0 : 0);
-    pp += left;
-    if (counts) logit += left * (single && foe === undefined ? 1 : MOMENT[card.when].force);
+    const now = cardPp(m, card);
+    pp += now;
+    if (counts) logit += now * (single && foe === undefined ? 1 : MOMENT[card.when].force);
   }
   const room = Math.min(1, MAX_BENCH_PP / Math.max(1, Math.abs(pp)));
   return logit * room * PP_LOGIT + trained;

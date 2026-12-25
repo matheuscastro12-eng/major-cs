@@ -66,8 +66,8 @@ describe("a aposta", () => {
       { fates } = F.storyOptions(s, mail).find((o) => o.id === "SOZINHOS")!;
     expect([fates!.good, fates!.bad]).toMatchObject([[{ do: "FIELD", pp: 2, weeks: 3 }], [{ do: "FIELD", pp: -1.5, weeks: 3 }]]);
     const page = read(renderToStaticMarkup(<StoryReader s={s} set={noop} m={mail} letter={mail.story!} top={null} foot={null} />));
-    expect(page).toContain("Se der errado: Vestiário rachado: −1,5% por round, 3 semanas");
-    expect(page).toContain("Se der certo: Vestiário fechado: +2% por round, 3 semanas");
+    expect(page).toContain("Se der errado: Vestiário rachado: −1,5 pts por round, 3 semanas");
+    expect(page).toContain("Se der certo: Vestiário fechado: +2,0 pts por round, 3 semanas");
   });
 });
 
@@ -92,6 +92,14 @@ describe("colocar à venda", () => {
     const page = sheet({ ...s, boardroom: { ...s.boardroom, ultimatum: { startedAbsWeek: 1 } } } as F.FmCareerState, two.id);
     expect(page).toContain(button());
     expect(page).toContain(t("fm.reason.frozen"));
+  });
+});
+
+describe("a comissão", () => {
+  it("cargo vago mostra zero sem sinal, e o que o primeiro nível dá", () => {
+    const html = read(renderToStaticMarkup(<StaffSchedulePanel s={{ ...career(), staff: [] }} set={noop} />));
+    expect(html).toContain(`${t("staff.meter.PSICOLOGO")}: 0 → −`);
+    expect(html).toContain(`${t("staff.meter.ANALISTA_DEMO")}: 0 → +`);
   });
 });
 

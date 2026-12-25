@@ -1539,6 +1539,9 @@ export function* mapEnvironmentSteps(options: EnvironmentOptions): Generator<voi
         set.normal.dispose();
       }
       lightUniforms.uLightTex.value.dispose();
+      // O assado pode seguir para quem remontar este mapa: sai só o que ele subiu nesta placa.
+      gi?.atlas.dispose();
+      gi?.wear?.dispose();
       sun.shadow.dispose();
     },
   };

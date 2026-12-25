@@ -16,7 +16,7 @@ import type { Stage } from './cs/state.ts';
 import { EngineWorld } from './cs/world.ts';
 import { trianglesOf, unpackWorld } from './cs/worldFormat.ts';
 import { createLiveMatchFromLineups, startNextRound, tickLiveMatch } from './liveMatch.ts';
-import { AGAIN, castPlay, CRAFT, masteryOf, playName, playThrow, playWay, repeatPp } from './plays.ts';
+import { AGAIN, castPlay, CRAFT, fieldPp, masteryOf, playName, playThrow, playWay, repeatPp } from './plays.ts';
 
 const AWP_POST: Record<MapId, string> = {
   de_mirage: 'SnipersNest', de_inferno: 'Arch', de_dust2: 'MidDoors', de_ancient: 'TopofMid', de_anubis: 'Middle', de_nuke: 'Garage', de_train: 'Tunnels',
@@ -154,8 +154,9 @@ describe('a jogada na engine', () => {
   it.each<MapId>(['de_mirage', 'de_nuke'])('%s: as granadas que ela promete saem da mão certa e caem no lugar, e o plant é no bomb dela', (mapId) => {
     const { meta, world } = stageOf(mapId);
     let [asked, thrown, own, plants, right] = [0, 0, 0, 0, 0];
-    for (const play of MAP_PLAYS[mapId]) {
-      let m = buyRound(play, 11);
+    // Um round por jogada dá umas vinte granadas, e ali uma só já muda o resultado.
+    for (const seed of [11, 12, 13, 14]) for (const play of MAP_PLAYS[mapId]) {
+      let m = buyRound(play, seed);
       const seen = new Map<number, { kind: UtilityId; by: number; x: number; z: number }>();
       // Só conta a granada cuja hora chegou com o dono vivo.
       const due = new Map<string, Set<string>>();
@@ -176,12 +177,28 @@ describe('a jogada na engine', () => {
       plants++;
       right += Number(m.c4Site === play.site);
     }
-    expect(asked).toBeGreaterThan(12);
+    expect(asked).toBeGreaterThan(60);
     expect(thrown / asked).toBeGreaterThan(0.75);
     expect(own / asked).toBeGreaterThan(0.7);
-    expect(plants).toBeGreaterThan(1);
+    expect(plants).toBeGreaterThan(8);
     expect(right).toBe(plants);
   }, 120_000);
+
+  it('o que organizar os cinco já rende sai da força do nosso duelo, igual da jogada crua à afiada, e a do rival não muda', () => {
+    const { meta } = stageOf('de_nuke');
+    for (const side of ['TR', 'CT'] as const) {
+      const [play] = playsOf('de_nuke', side);
+      const skills = (plays: TeamBoard['plays']) => {
+        let m = buyRound(play, 6, undefined, undefined, { plays });
+        while (m.roundElapsedSec < 3) m = tickLiveMatch(m, 0.2, meta);
+        return m.units.map((u, i) => ({ ours: u.side === side, skill: m.sim!.bots[i].skill }));
+      };
+      const loose = skills([]);
+      const cut = (['RAW', 'DRILLED', 'SHARP'] as const).map((mastery) => skills([{ id: play.id, mastery }]).map(({ ours, skill }, i) => ({ ours, by: loose[i].skill - skill })));
+      for (const { ours, by } of cut.flat()) expect(by, side).toBeCloseTo(ours ? cut[0].find((c) => c.ours)!.by : 0, 6);
+      expect(Math.sign(cut[0].find((c) => c.ours)!.by), side).toBe(Math.sign(fieldPp(play)));
+    }
+  });
 
   it('na Dust2, quem segura a escada do varandão chega por trás dela, e não pelo meio atrás de uma granada', () => {
     const { meta, world } = stageOf('de_dust2');

@@ -33,7 +33,7 @@ describe("começo do round no PvP", () => {
     await setLocale("pt-BR");
     expect(await duelLine(0)).toContain("O duelo de planos ficou empatado.");
     expect(await duelLine(1)).toContain("+1 ponto para vocês.");
-    expect(await duelLine(-1)).toContain("-1 ponto para vocês.");
+    expect(await duelLine(-1)).toContain("−1 ponto para vocês.");
     expect(await duelLine(2)).toContain("+2 pontos para vocês.");
   });
 
@@ -41,7 +41,7 @@ describe("começo do round no PvP", () => {
     await setLocale(lang);
     const [lost, even, one, two] = [await duelLine(-1), await duelLine(0), await duelLine(1), await duelLine(2)];
     expect(one.replace("+1", "+2") === two).toBe(["ru", "zh-CN", "ja", "kk"].includes(lang));
-    expect(lost.replace("-1", "+1")).toBe(one);
+    expect(lost.replace("−1", "+1")).toBe(one);
     expect(even).not.toMatch(/[\d{}]/);
   });
 

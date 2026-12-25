@@ -7668,7 +7668,8 @@ header .venuePicker span {
   transition: --map 900ms linear;
 }
 .fm-hero p, .fm-hero figure { margin: 0; }
-.fm-hero-tag { --go: -1; position: absolute; z-index: -3; top: 74px; left: 2.4cqw; color: color-mix(in srgb, var(--map) 70%, #e9f1fb); font: 800 min(calc(92cqw / var(--tag)), 300px)/0.82 var(--display); letter-spacing: 0; transform: translateX(calc(var(--lean) * -8px)); transition: transform 500ms cubic-bezier(0.2, 0.8, 0.2, 1); animation: fm-hero-slide var(--m-move) var(--m-out) backwards; }
+/* A sigla é latina em qualquer idioma: em russo e cazaque ela segue na Barlow, que é a medida dela. */
+.fm-hero-tag { --go: -1; position: absolute; z-index: -3; top: 74px; left: 2.4cqw; color: color-mix(in srgb, var(--map) 70%, #e9f1fb); font: 800 min(calc(92cqw / var(--tag)), 300px)/0.82 "Barlow Condensed", var(--display); letter-spacing: 0; transform: translateX(calc(var(--lean) * -8px)); transition: transform 500ms cubic-bezier(0.2, 0.8, 0.2, 1); animation: fm-hero-slide var(--m-move) var(--m-out) backwards; }
 .fm-hero-tag[data-side="them"] { --go: 1; right: 2.4cqw; left: auto; }
 @keyframes fm-hero-slide { from { opacity: 0; transform: translateX(calc(var(--go) * 5cqw)); } }
 .fm-hero-stage { position: absolute; inset: 92px 23% 84px; z-index: -2; pointer-events: none; transform: translateX(calc(var(--lean) * -4px)); transition: transform 500ms cubic-bezier(0.2, 0.8, 0.2, 1); animation: fm-hero-land var(--m-move) var(--m-out) backwards; }
@@ -7695,7 +7696,7 @@ header .venuePicker span {
 .fm-hero-odds[data-side="them"] { order: 3; justify-items: end; }
 .fm-hero-odds > span { color: var(--text); font: 500 14px/20px var(--sans); }
 .fm-hero-odds strong { color: var(--white); font-weight: 700; }
-.fm-hero-odds > b { color: #c4d0de; font: 800 clamp(56px, 8.4cqw, 104px)/0.86 var(--display); font-variant-numeric: lining-nums tabular-nums; }
+.fm-hero-odds > b { color: #c4d0de; font: 800 clamp(56px, 8.4cqw, 104px)/0.86 var(--display); font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
 .fm-hero-odds[data-lead] > b { color: var(--white); }
 .fm-hero-odds > b span { margin-left: 0.04em; font-size: 0.5em; }
 .fm-hero-map { order: 2; display: grid; justify-items: center; color: var(--text); font: 500 14px/20px var(--sans); text-align: center; }

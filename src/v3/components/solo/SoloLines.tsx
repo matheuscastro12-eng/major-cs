@@ -8,9 +8,10 @@ import { SoloMatchReceipt } from "./SoloReceipts";
 import { askFrom, askTitle } from "./soloText";
 import "./solo.css";
 
-function Line({ to, label, children, note }: { to: string; label: string; children: ReactNode; note?: ReactNode }) {
+/** ask: espera uma resposta, como as perguntas da semana. */
+function Line({ to, label, children, note, ask }: { to: string; label: string; children: ReactNode; note?: ReactNode; ask?: boolean }) {
   return (
-    <li>
+    <li data-ask={ask || undefined}>
       <a href={to}>
         <small>{label}</small>
         <strong>{children}</strong>
@@ -42,6 +43,7 @@ export default function SoloLines({ s, showing, open }: {
   const { t } = useI18n();
   const last = (s.receipts ?? []).find((r) => r.kind === "PARTIDA" && r.matchId === s.history[0]?.id),
     asks = getSoloAsks(s).filter((a) => a.id !== showing),
+    offers = asks.filter((a) => a.kind === "OFERTA"),
     goal = S.getSoloNextGoal(s),
     trust = S.getSoloTrustGoal(s),
     perk = nextPerk(s),
@@ -52,9 +54,13 @@ export default function SoloLines({ s, showing, open }: {
     <div className="solo-rest">
       {last && !S.hasPlayedSoloWeek(s) && <SoloMatchReceipt key={last.n} s={s} r={last} />}
       <ul className="solo-lines" data-lines={lines}>
-        {asks.map((ask) => ask.kind === "OFERTA" ? (
-          <Line key={ask.id} to="#solo/radar" label={t("solo.propostaNaMesa")} note={t("solo.wk.answer")}>{t("solo.wk.waiting", { name: ask.offer.clubName })}</Line>
-        ) : (
+        {/* As propostas se respondem todas no radar: juntas, são uma linha. */}
+        {offers.length > 0 && (
+          <Line ask to="#solo/radar" label={t("solo.propostaNaMesa")} note={t("solo.wk.answer")}>
+            {offers.length === 1 ? t("solo.wk.waiting", { name: offers[0].offer.clubName }) : t("solo.wk.waitingMany", { count: offers.length })}
+          </Line>
+        )}
+        {asks.map((ask) => ask.kind !== "OFERTA" && (
           <li key={ask.id} data-ask>
             <button onClick={() => open(ask)}>
               {askFrom(ask) && <small>{askFrom(ask)}</small>}

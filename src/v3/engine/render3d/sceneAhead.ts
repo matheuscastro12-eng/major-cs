@@ -12,6 +12,7 @@ import { DEFAULT_SKY, MAP_THEMES } from './mapThemes.ts';
 import { makeSceneParts } from './matchScene.ts';
 import type { SceneParts } from './matchScene.ts';
 import { loadMapBake } from './navPaths.ts';
+import type { MapBake } from './navPaths.ts';
 import { OPEN_MODELS } from './openModels.ts';
 import { WEAPON_GLB } from './weaponModels.ts';
 
@@ -39,15 +40,20 @@ const KEEP_MS = 10_000;
 /** A do mapa da vez, e nenhuma outra: pronta, uma cena pesa dezenas de MB. */
 let ahead: { mapId: MapId; quality: Quality; parts: Parts } | null = null;
 let leaving: ReturnType<typeof setTimeout> | undefined;
+/** O assado do mapa enquanto uma cena o segura. Trocar de gráfico no meio (a placa pesou, caiu, ou a pessoa pediu) monta o mesmo mapa outra vez. */
+let baked: { mapId: MapId; bake: WeakRef<MapBake> } | null = null;
 
 async function make(mapId: MapId, quality: Quality): Parts {
   const signal = sceneSignal();
+  const known = baked?.mapId === mapId ? baked.bake.deref() : undefined;
   // O minimapa também usa a malha crua: sozinha na rede ela chega antes, e quem tem conexão lenta pode abrir por ele.
   const assets = await loadMapAssets(mapId);
   // Trocaram o 3D pelo minimapa enquanto isto baixava: nada mais dele começa.
   signal.throwIfAborted();
-  const bake = await loadMapBake(mapId);
+  const bake = known ?? await loadMapBake(mapId);
   signal.throwIfAborted();
+  // Faltou um arquivo: a próxima montagem tenta de novo.
+  if (Object.values(bake).every(Boolean)) baked = { mapId, bake: new WeakRef(bake) };
   return [assets, await makeSceneParts(mapId, assets, bake, quality)];
 }
 

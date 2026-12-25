@@ -3,6 +3,7 @@ import { CATALOGS, formatNumber, t } from "../../../i18n";
 import type { TranslationKey, TranslationParams } from "../../../i18n";
 import * as F from "../../../engine/career/fmCareer";
 import type { Deed, NextStep, StoryLetter, StoryParams, Trait, Who } from "../../../engine/career/types";
+import { ppText } from "../deal/dealText";
 import { signed } from "../fmText";
 import { mapName } from "../fmWeek";
 import { cash } from "../spotText";
@@ -52,7 +53,6 @@ const TONES: Tone[] = ["gain", "cost", "change", "breaks", "promise", "goal", "s
 export interface DeedGroup { tone: Tone; label: string; lines: string[] }
 
 const factor = (n: number) => formatNumber(n, { maximumFractionDigits: 1 });
-export const points = (n: number) => (n < 0 ? "−" : "+") + factor(Math.abs(n));
 const side = (good: boolean): Tone => (good ? "gain" : "cost");
 
 /** O que uma resposta ou um final faz, na mesma lista que o motor aplica. Quem é quem vem de fora: depois da troca, o banco já mudou. */
@@ -67,7 +67,7 @@ export function deedGroups(deeds: Deed[], names: Partial<Record<Who, string>>, n
       case "BREAK": return [["breaks", t("story.deed.BREAK", { nick: nameOf(d.who) })]];
       case "GOAL": return [["goal", goalText(d)], ["stake", t("story.deed.STAKE", { reward: d.reward, penalty: d.penalty, moneyK: cash(d.moneyK) })]];
       case "STRETCH": return [[d.money > 1 ? "goal" : "gain", t("story.deed.STRETCH", { from: d.from, to: d.to, money: factor(d.money) })]];
-      case "FIELD": return [[side(d.pp > 0), t("story.deed.FIELD", { mood: moodText(d.code, d.who && nameOf(d.who)), pp: points(d.pp), weeks: d.weeks })]];
+      case "FIELD": return [[side(d.pp > 0), t("story.deed.FIELD", { mood: moodText(d.code, d.who && nameOf(d.who)), pp: ppText(d.pp), weeks: d.weeks })]];
       case "MARKET": return [["change", t(d.factor > 1 ? "story.deed.MARKET_UP" : "story.deed.MARKET_DOWN", { nick: nameOf(d.who), factor: factor(d.factor), weeks: d.weeks })]];
       case "GROWTH": return [["gain", t("story.deed.GROWTH", { nick: nameOf(d.who), factor: factor(d.factor), weeks: d.weeks })]];
       case "ASK": return [[side(d.pct < 0), t(d.pct < 0 ? "story.deed.ASK_LESS" : "story.deed.ASK_MORE", { nick: nameOf(d.who), pct: Math.round(Math.abs(d.pct) * 100) })]];

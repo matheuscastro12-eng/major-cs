@@ -74,6 +74,10 @@
 .soloShell .solo-go > .solo-quiet:not(.action ~ *) { grid-row: 1; border-color: var(--line); color: var(--text); }
 
 .solo-now { grid-area: 2 / 1; }
+/* A saída de quem não quer treinar mora na linha do título e não aumenta a altura dela. */
+.solo-title { display: flex; align-items: center; justify-content: space-between; gap: 0 12px; }
+.solo-title > h2 { flex: none; white-space: nowrap; }
+.soloShell .solo-title > .solo-quiet { min-width: min-content; margin-block: -8px; padding-inline: 0; color: var(--text); text-align: end; overflow-wrap: break-word; text-decoration: underline; text-decoration-color: var(--line); text-decoration-thickness: 2px; text-underline-offset: 5px; }
 .solo-now[data-in] > * { animation: solo-in var(--m-move) var(--m-out) backwards; }
 @keyframes solo-in { from { opacity: 0; transform: translateY(var(--m-near)); } }
 .solo-now > .solo-warn { margin: 10px 0 0; color: var(--text); }
@@ -172,7 +176,9 @@
 /* O resto da semana: cada assunto numa linha, com o caminho para a aba dele. */
 .solo-lines { display: flex; flex-wrap: wrap; gap: 1px; margin: 0; padding: 1px; background: var(--line); list-style: none; }
 .solo-lines > li { flex: 1 1 30%; min-width: 280px; background: var(--panel); }
-.solo-lines > li[data-ask] { flex-basis: 100%; }
+.solo-lines > li[data-ask] { flex-basis: 40%; }
+/* De duas em duas; a que sobra fica com a linha toda e não se mistura com os próximos passos. */
+.solo-lines > li:nth-child(odd of [data-ask]):not(:has(~ [data-ask])) { flex-basis: 100%; }
 /* Quatro assuntos: dois e dois, e não três e um. */
 .solo-lines[data-lines="4"] > li:not([data-ask]) { flex-basis: 40%; }
 .soloShell .solo-lines :is(a, button) { display: grid; grid-template: "label note" auto "text text" auto / minmax(0, 1fr) auto; align-content: start; gap: 2px 12px; width: 100%; height: 100%; min-height: 64px; padding: 12px 20px; border: 0; background: none; color: var(--text); text-align: start; }
@@ -180,7 +186,7 @@
 .soloShell .solo-lines small { grid-area: label; color: var(--gray); font: 500 13px/18px var(--sans); text-transform: none; letter-spacing: 0; }
 .solo-lines strong { grid-area: text; min-width: 0; color: var(--white); font: 600 15px/20px var(--sans); letter-spacing: 0; }
 .solo-lines span { grid-area: note; color: var(--text); font: 700 13px/18px var(--sans); font-variant-numeric: tabular-nums; }
-.soloShell .solo-lines [data-ask] button { grid-template: "label note" auto "text note" auto / minmax(0, 1fr) auto; align-content: center; align-items: center; }
+.soloShell .solo-lines [data-ask] :is(a, button) { grid-template: "label note" auto "text note" auto / minmax(0, 1fr) auto; align-content: center; align-items: center; }
 .solo-lines [data-ask] span { color: var(--orange); }
 
 /* As compras: o nome e, na ponta, o que cada uma põe na chance. */
@@ -289,17 +295,22 @@
   .solo-head > b { font-size: 34px; line-height: 34px; }
   .soloShell .solo-pick { grid-template: "name points" auto "note note" auto "climb climb" auto "fx mark" auto / minmax(0, 1fr) auto; gap: 5px 12px; padding: 10px 12px; }
   .soloShell .solo-pick:not(:has(> .solo-climb)) > .fm-effects { grid-row: 4; }
+  /* Com o caminho da habilidade e o que mexe na linha, a frase só repetiria os dois. */
+  .solo-pick:has(> .solo-climb) > small { display: none; }
+  .soloShell .solo-pick:not([data-option], :has(> em)) > .fm-effects { grid-column: 1 / -1; }
   .solo-points { font-size: 24px; line-height: 24px; }
   .solo-chance > h2 b { font-size: 38px; }
-  .soloShell .solo-match > summary { grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; padding: 10px 16px; }
+  .solo-chance dl > div { grid-template-columns: minmax(0, 2.4fr) minmax(0, 1fr) 48px; gap: 10px; min-height: 30px; }
+  .solo-stake { padding: 10px 0; }
+  .soloShell .solo-match > summary { grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; padding: 8px 16px; }
   .soloShell .solo-match summary small { grid-column: 1; }
   .solo-match summary strong { grid-area: 2 / 1; font-size: 20px; line-height: 24px; }
   .solo-match summary > b { grid-area: 1 / 2 / 3; align-self: center; }
   .solo-match summary > span { grid-column: 1 / -1; font-size: 13px; line-height: 18px; }
   .solo-match > summary::after { display: none; }
   .solo-match > div { padding: 12px 16px 16px; }
-  .solo-lines > li { flex-basis: 100%; }
-  .soloShell .solo-lines :is(a, button) { min-height: 58px; padding: 9px 16px; }
+  .solo-lines > li, .solo-lines > li[data-ask] { flex-basis: 100%; }
+  .soloShell .solo-lines :is(a, button) { min-height: 54px; padding: 7px 16px; }
   .solo-athlete { grid-template-columns: minmax(0, 1fr); gap: 20px; padding: 16px; }
   .solo-athlete > .portrait { width: 140px; margin-inline: auto; }
   .solo-skills ul { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }

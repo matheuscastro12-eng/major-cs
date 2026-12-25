@@ -111,6 +111,19 @@ describe("semana do Solo na tela", () => {
     expect(weekSteps(played, weekBeat(played, { training: true }))).toEqual({ main: "COACH", quiet: "ADVANCE" });
   });
 
+  it("quem não quer treinar vai direto para o jogo, e só quando há jogo por jogar", () => {
+    const steps = (s: S.SoloCareerState) => weekSteps(s, weekBeat(s)),
+      half = S.chooseSoloAction(training, "DM_AIM");
+    for (const s of [training, half]) {
+      expect(steps(s)).toEqual({ main: "COACH", quiet: "SIMULATE", skip: "PLAY" });
+      expect(count(text(s), "Ir direto para o jogo")).toBe(1);
+    }
+    for (const s of [off, week, S.runSoloWeek(training, ["DM_AIM", "ESTUDO_DEMO"]), S.simulateSoloMatch(training)]) {
+      expect(steps(s).skip).toBeUndefined();
+      expect(text(s)).not.toContain("Ir direto para o jogo");
+    }
+  });
+
   it("a barra da habilidade conta as sessões até o ponto virar", () => {
     expect(nextPoint([{ gauge: "ATRIBUTO", at: 0, from: 71.25, to: 71.5 }, { gauge: "FADIGA", from: 20, to: 30 }])).toEqual({ at: 0, value: 72, from: 0.25, to: 0.5, left: 3 });
     // A que vira primeiro é a que aparece.

@@ -160,7 +160,7 @@ export default function SoloWeek({ s, set }: SoloPanel) {
       case "SIMULATE": return [beat === "READY" && mapId ? t("solo.wk.simIn", { map: mapName(mapId) }) : t("solo.wk.simWeek"), t("solo.wk.sim")];
     }
   };
-  const { main: lead, quiet } = weekSteps(s, { beat, ask }),
+  const { main: lead, quiet, skip } = weekSteps(s, { beat, ask }),
     [discreet, short] = quiet ? text(quiet) : [],
     chance = S.getSoloChance(s, mapId),
     played = S.hasPlayedSoloWeek(s) ? s.receipts?.find((r) => r.kind === "PARTIDA" && r.matchId === s.history[0]?.id) : undefined,
@@ -187,7 +187,7 @@ export default function SoloWeek({ s, set }: SoloPanel) {
                 <p className="solo-score">{getUserScore(s.liveMatch)}–{getOpponentScore(s.liveMatch)}</p>
               </>
             ) : beat === "RESULT" ? (played ? <MatchSheet s={s} r={played} /> : <p>{t("solo.partidaDaSemanaJaJogada")}</p>)
-            : beat === "ROUTINE" ? <SoloRoutine s={s} set={choose} />
+            : beat === "ROUTINE" ? <SoloRoutine s={s} set={choose} skip={skip && (() => press(skip))} />
             : (
               <>
                 <h2>{t("solo.rotina")}{" "}<small>{t("solo.deAcoes", { count: s.weekActions.length, actionsPerWeek: S.ACTIONS_PER_WEEK })}</small></h2>
