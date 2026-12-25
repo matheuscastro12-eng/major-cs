@@ -312,7 +312,7 @@ export default function RosterScreen({ s, set }: { s: F.FmCareerState; set: (s: 
             t("roster.academia"),
             s.academy,
             "base",
-            <>{t("roster.academiaVazia")}{" "}<a href="#carreira/mercado">{t("roster.enviarOlheiro")}</a>
+            <>{t("roster.academiaVazia")}{" "}<a href="#carreira/olheiros">{t("roster.enviarOlheiro")}</a>
             </>,
           )}
         </table>

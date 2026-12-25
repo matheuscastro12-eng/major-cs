@@ -94,7 +94,7 @@ export function stopLabel(s: F.FmCareerState, stop: Pick<FmStop, "kind" | "ref">
     case "DRAW":
       return t("fm.stop.draw");
     case "TRAINING":
-      return t("fm.stop.training", { day: dayFull(ref.block) });
+      return t("fm.stop.training");
     case "REST":
       return t("fm.stop.rest", { nick: owedNick(s, ref.sourceId) });
     case "CONTRACT":

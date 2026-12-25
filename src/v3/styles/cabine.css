@@ -4210,7 +4210,7 @@ input::placeholder {
   justify-content: space-between;
   gap: 8px;
   flex: none;
-  min-width: 184px;
+  min-width: 200px;
   margin-inline-start: auto;
   min-height: var(--fm-top);
   height: 100%;
@@ -5672,7 +5672,7 @@ dialog.sheet.fm-drawer[open] {
   }
   :is(.fm-topbar, .peek-lead) .fm-continue,
   :is(.fm-topbar, .peek-lead) .fm-continue:hover:enabled {
-    min-width: 152px;
+    min-width: 160px;
     padding-inline: 10px;
     font-size: 18px;
   }
@@ -5710,6 +5710,10 @@ dialog.sheet.fm-drawer[open] {
   .fm-group th[scope="rowgroup"] small {
     display: block;
     margin: 0 0 6px;
+    white-space: normal;
+  }
+  .fm-roster-table .fm-empty-row {
+    padding-block: 10px;
     white-space: normal;
   }
   .fm-player {
@@ -7830,17 +7834,11 @@ header .venuePicker span {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* Nestes três idiomas o verbo mais longo já ocupa o lugar dele nos outros dias. */
-:is(.fm-topbar, .peek-lead) .fm-continue:is(:lang(de), :lang(fr)) {
-  min-width: 188px;
-}
+/* Em russo o verbo mais longo já ocupa o lugar dele nos outros dias. */
 :is(.fm-topbar, .peek-lead) .fm-continue:lang(ru) {
   min-width: 208px;
 }
 @media (width < 768px) {
-  :is(.fm-topbar, .peek-lead) .fm-continue:is(:lang(de), :lang(fr)) {
-    min-width: 160px;
-  }
   :is(.fm-topbar, .peek-lead) .fm-continue:lang(ru) {
     min-width: 176px;
   }
