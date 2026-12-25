@@ -313,6 +313,15 @@ describe("estado do idioma", () => {
     expect(td("15.000 moedas")).toBe("15.000 moedas");
     expect(td("ESTAVEL")).toBe("Estável");
   });
+  it("número negativo leva o sinal de menos, e dinheiro zerado não ganha milhar", async () => {
+    const { i18n } = await boot(["pt-BR"]);
+    expect([-0.3, -32, 4].map((n) => i18n.formatNumber(n))).toEqual(["−0,3", "−32", "4"]);
+    expect([0, 0.04, 0.5, 9.5, 1200].map((k) => i18n.formatMoneyK(k).replaceAll("\u00a0", " "))).toEqual(["US$ 0", "US$ 0", "US$ 0,5 mil", "US$ 9,5 mil", "US$ 1,2 mi"]);
+    for (const { code } of LOCALES) {
+      i18n.setLocale(code);
+      expect([code, i18n.formatNumber(-1234.5).includes("-"), /\d/.exec(i18n.formatMoneyK(0))?.[0]]).toEqual([code, false, "0"]);
+    }
+  });
   it("formata número, moeda, data e porcentagem por idioma", async () => {
     const { i18n } = await boot(["pt-BR"]);
     const day = new Date(Date.UTC(2026, 11, 22, 12)),

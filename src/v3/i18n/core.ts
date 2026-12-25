@@ -317,12 +317,13 @@ function numberFormat(options?: Intl.NumberFormatOptions): Intl.NumberFormat {
   return format;
 }
 
+/** O menos é o tipográfico, igual ao dos sinais que as telas escrevem. */
 export const formatNumber = (
   n: number,
   options?: Intl.NumberFormatOptions,
 ): string =>
   safe(
-    () => numberFormat(options).format(n),
+    () => numberFormat(options).format(n).replace("-", "−"),
     () => String(n),
   );
 /** Número com casas fixas no formato do idioma: 1.18 → "1,18". */
@@ -330,7 +331,9 @@ export const formatDecimal = (n: number, digits: number): string =>
   formatNumber(n, { minimumFractionDigits: digits, maximumFractionDigits: digits });
 /** Valores do save vêm em mil dólares: "US$ 4,35 mi" ou "US$ 45 mil". Salário anda de meio em meio mil: "US$ 9,5 mil". */
 export const formatMoneyK = (k: number): string =>
-  Math.abs(k) >= 1000
+  Math.abs(k) < 0.05
+    ? t("career.usZero")
+    : Math.abs(k) >= 1000
     ? t("career.usMi", { value: formatNumber(k / 1000, { maximumFractionDigits: 2 }) })
     : t("career.usMil2", { value: formatNumber(Math.abs(k) < 20 ? Math.round(k * 10) / 10 : Math.round(k)) });
 /** O dinheiro do jogo é em dólar: trocar o idioma não converte valores. */

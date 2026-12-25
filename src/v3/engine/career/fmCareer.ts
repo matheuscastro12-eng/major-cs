@@ -486,8 +486,7 @@ function applyUserResult(state: FmCareerState, tournament: Tournament, opponent:
     next = pushNews(next, {
       category: 'Circuito',
       title: `${won ? 'Vitória' : 'Derrota'} por ${scoreUser}–${scoreOpponent} contra ${opponent.name}`,
-      body: bestOf > 1 ? `${tournament.name}. ${vrsDelta >= 0 ? '+' : ''}${vrsDelta} pontos de VRS, agora em #${getUserClub(next).vrsRank}.`
-        : `${tournament.name}, ${mapDisplayName(record.mapId)}. ${vrsDelta >= 0 ? '+' : ''}${vrsDelta} pontos de VRS, agora em #${getUserClub(next).vrsRank}.`,
+      body: `${tournament.name}${bestOf > 1 ? '' : `, ${mapDisplayName(record.mapId)}`}. ${vrsDelta < 0 ? '−' : '+'}${Math.abs(vrsDelta)} pontos de VRS, agora em #${getUserClub(next).vrsRank}.`,
     });
   }
   if (title && !isMajor) {
