@@ -2,7 +2,7 @@
 import { stageArt } from "../data/tournaments";
 import type { VenueThemeId } from "../data/tournaments";
 import type { MapId } from "../types";
-import { readScreen } from "./viewPrefs";
+import { readScreen, sceneQuality } from "./viewPrefs";
 
 export const loadLive = () => import("./LiveMatchScreen");
 
@@ -23,11 +23,20 @@ function ahead(url: string) {
   document.head.append(link);
 }
 
+const sparing = () => !!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
+
 /** Só passe o mapa quando ele já é o do jogo: são perto de 10 MB. */
 export function warmMatch(map?: MapId | null, venueId?: VenueThemeId) {
-  const { connection } = navigator as { connection?: { saveData?: boolean } };
-  if (connection?.saveData) return;
+  if (sparing()) return;
   void loadLive().catch(() => {});
   if (venueId) ahead(arenaImage(venueId));
   if (map) for (const part of readScreen() === "3D" ? [...FLAT, ...SCENE] : FLAT) ahead(`${import.meta.env.BASE_URL}maps3d/${map}${part}`);
+}
+
+/** Em 3D, monta fora da tela a malha do mapa do jogo enquanto o veto termina. Devolve como largar: quem sai do veto não fica com ela na memória. */
+export function buildAhead(map: MapId): () => void {
+  if (sparing() || readScreen() !== "3D") return () => {};
+  const started = import("../engine/render3d/sceneAhead").then((x) => x.startScene(map, sceneQuality()));
+  started.catch(() => {});
+  return () => void started.then((leave) => leave(), () => {});
 }

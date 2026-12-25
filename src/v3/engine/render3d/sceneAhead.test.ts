@@ -1,0 +1,78 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { MapId } from '../../types.ts';
+
+const { build, dropStage } = vi.hoisted(() => ({ build: vi.fn(), dropStage: vi.fn() }));
+vi.mock('../../data/maps.ts', async (original) => ({ ...await original<object>(), loadMapAssets: async (id: string) => ({ id }) }));
+vi.mock('./navPaths.ts', async (original) => ({ ...await original<object>(), loadMapBake: async () => ({}) }));
+vi.mock('./matchScene.ts', () => ({ makeSceneParts: build }));
+vi.mock('../cs/stage.ts', () => ({ loadStage: async () => null, dropStage }));
+const { startScene, takeScene } = await import('./sceneAhead.ts');
+
+const TRAIN = 'de_train' as MapId, NUKE = 'de_nuke' as MapId;
+const made = async (scene: ReturnType<typeof takeScene>) => (await scene)[1] as unknown as string;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  let n = 0;
+  build.mockReset().mockImplementation(async (id: string, _a: unknown, _b: unknown, quality: string) => `${id} ${quality} ${++n}`);
+  dropStage.mockReset();
+});
+afterEach(async () => {
+  // A cena guardada é do módulo: sem levar esta embora, a próxima prova herdaria ela.
+  await takeScene(TRAIN, 'high').catch(() => {});
+  await vi.runAllTimersAsync();
+  vi.useRealTimers();
+});
+
+describe('cena começada no veto', () => {
+  it('a partida pega o que o veto começou, uma vez só', async () => {
+    startScene(TRAIN, 'high')();
+    expect(await made(takeScene(TRAIN, 'high'))).toBe('de_train high 1');
+    // A cena ficou com a memória das peças: abrir de novo pede outras.
+    expect(await made(takeScene(TRAIN, 'high'))).toBe('de_train high 2');
+  });
+
+  it('pedir de novo o mapa que já está em montagem não monta outro', async () => {
+    startScene(TRAIN, 'high')();
+    startScene(TRAIN, 'high');
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(build).toHaveBeenCalledTimes(1);
+    expect(dropStage).not.toHaveBeenCalled();
+  });
+
+  it('guarda só a do mapa da vez, no gráfico da vez', async () => {
+    startScene(TRAIN, 'high');
+    startScene(NUKE, 'high');
+    expect(await made(takeScene(TRAIN, 'high'))).toBe('de_train high 3');
+    startScene(TRAIN, 'high');
+    expect(await made(takeScene(TRAIN, 'low'))).toMatch(/^de_train low/);
+  });
+
+  it('falhou no veto: a partida tenta de novo, e a falha dela chega em quem abriu', async () => {
+    build.mockRejectedValueOnce(new Error('rede'));
+    startScene(TRAIN, 'high');
+    expect(await made(takeScene(TRAIN, 'high'))).toMatch(/^de_train high/);
+    build.mockRejectedValue(new Error('rede'));
+    startScene(TRAIN, 'high');
+    await expect(takeScene(TRAIN, 'high')).rejects.toThrow('rede');
+  });
+
+  it('saiu do veto sem jogar: a malha e o mundo saem da memória', async () => {
+    const leave = startScene(TRAIN, 'high');
+    leave();
+    leave();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(dropStage.mock.calls).toEqual([[TRAIN]]);
+    await made(takeScene(TRAIN, 'high'));
+    expect(build).toHaveBeenCalledTimes(2);
+  });
+
+  it('saiu para a partida: nada é solto', async () => {
+    const leave = startScene(TRAIN, 'high');
+    leave();
+    await made(takeScene(TRAIN, 'high'));
+    leave();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(dropStage).not.toHaveBeenCalled();
+  });
+});

@@ -12,7 +12,7 @@ import { useI18n } from "../i18n";
 import type { MapId, VetoState } from "../types";
 import { Icon } from "./CsIcons";
 import { mapName } from "./career/fmWeek";
-import { warmMatch } from "./matchWarmup";
+import { buildAhead, warmMatch } from "./matchWarmup";
 import { calm as calmMotion, ms as timeOf } from "./motion/tokens";
 import { Logo } from "./PlayerJerseyPortrait";
 
@@ -177,10 +177,12 @@ export default function VetoStage({ veto: v, tip: advice, onStep, onAssist, us: 
   useEffect(() => {
     if (done) scene.current?.crown();
   }, [done, solid]);
-  // Mapa decidido: ele começa a baixar já, antes do toque em Jogar.
+  // Mapa decidido, que o assistente entrega antes de a mesa mostrar: ele começa a baixar e a ser montado já, antes do toque em Jogar.
   useEffect(() => {
-    if (done && opens) warmMatch(final);
-  }, [done, opens, final]);
+    if (!v.completed || !opens) return;
+    warmMatch(final);
+    return buildAhead(final);
+  }, [v.completed, opens, final]);
 
   // Um passo por vez: o rival passeia pela mesa antes de escolher.
   const script = useRef({ open, tag: mineSide.tag, rival: o.tag });
