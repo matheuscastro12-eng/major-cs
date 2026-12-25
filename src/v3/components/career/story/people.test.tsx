@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { career } from "../../../engine/career/depth/testKit";
 import * as F from "../../../engine/career/fmCareer";
-import { getLocale, setLocale, t } from "../../../i18n";
+import { getLocale, LOCALES, setLocale, t } from "../../../i18n";
 import { LockerRoomPanel } from "../Depth";
 import { choiceText } from "./storyText";
 
@@ -24,7 +24,19 @@ describe("vestiário", () => {
     expect(html).toContain("chamadas do banco por mapa");
     expect(html).toContain("até a semana");
     expect(html).toContain(choiceText(mail.story!, "LIVRE", mail.story!.params));
-    expect(html).toContain("O teto é 4%");
+    expect(html).toContain("O teto é 4.");
+  });
+
+  it("o peso em campo sai na mesma unidade da mesa de negociação, em todo idioma", () => {
+    const s = career(),
+      after = F.answerInboxMessage(s, s.inbox.find((m) => m.story?.kind === "CHAMADA")!.id, "LIVRE");
+    for (const { code } of LOCALES) {
+      setLocale(code);
+      const html = show(after),
+        field = html.slice(html.indexOf('id="st-field"'), html.indexOf('id="st-lines"'));
+      expect([code, field.includes(`\u00a0${t("solo.pts.unit")}`), field.includes("%")]).toEqual([code, true, false]);
+    }
+    setLocale("pt-BR");
   });
 
   it("prazo que cai na temporada que vem diz a temporada", () => {

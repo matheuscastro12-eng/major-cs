@@ -8,7 +8,6 @@ import { LAYER_HAND, LAYER_HEAD, LAYER_TAP, LAYER_TAP_READ, LAYER_WORLD } from '
 import { NOISE_HEAD } from './noise.ts';
 import type { Rehearsal } from './rehearsal.ts';
 import { EYE_OPEN, TONE_CURVE } from './tone.ts';
-import { withCap } from './warmup.ts';
 
 const VERTEX = /* glsl */ `
 in vec3 position;
@@ -365,9 +364,8 @@ export interface PostLayer {
   /** `scale` abaixo de 1: a placa de vídeo não acompanha, e o que tiver versão leve usa a leve. */
   setSize(width: number, height: number, scale?: number): void;
   draw(view: ScreenView): void;
-  compile(): Promise<unknown>;
-  /** Cada programa desenhado uma vez em miniatura, atrás da tela de carregamento. */
-  rehearse(rehearsal: Rehearsal): Promise<void>;
+  /** Pede já cada programa, e devolve como desenhar cada um uma vez em miniatura, atrás da tela de carregamento. */
+  rehearse(rehearsal: Rehearsal): () => Promise<void>;
 }
 
 export interface PostOptions {
@@ -455,7 +453,7 @@ export class PostPipeline {
     return this.hdr;
   }
 
-  /** Liga a camada de efeitos. Antes de `compile`. */
+  /** Liga a camada de efeitos. Antes de `rehearse`. */
   attach(draw: PostLayer): void {
     const version = (from: THREE.RawShaderMaterial, fragmentShader: string) => {
       const m = from.clone();
@@ -619,22 +617,27 @@ export class PostPipeline {
     this.pass(materials.screen, null);
   }
 
-  /** Compila os passos em paralelo e desenha cada um uma vez em miniatura, antes do primeiro quadro que aparece. */
-  async rehearse(rehearsal: Rehearsal): Promise<void> {
-    if (!this.hdr) return;
-    const { materials: m, renderer, layer } = this;
-    const all = [...Object.values(m), ...(layer ? [layer.color, layer.down] : [])];
-    await withCap(Promise.all([...all.map((material) => {
+  /** Pede já todos os passos, que não dependem de nada da cena, e devolve como desenhar cada um uma vez em miniatura. */
+  rehearse(rehearsal: Rehearsal): () => Promise<void> {
+    if (!this.hdr) return async () => {};
+    const { hdr, materials: m, renderer, layer } = this;
+    const ask = (material: THREE.Material) => rehearsal.request(hdr, () => {
       this.quad.material = material;
-      return this.through(() => renderer.compileAsync(this.scene, this.lens));
-    }), layer?.draw.compile()]), 4000);
+      return renderer.compile(this.scene, this.lens);
+    });
     const steps: (readonly [THREE.RawShaderMaterial, THREE.WebGLRenderTarget | null])[] = [
       [m.depth, this.z], [m.shade, this.shade![0]], [m.shadeSmooth, this.shade![1]], [m.dust, this.dust![0]], [m.dustSmooth, this.dust![1]], [m.down, this.mips[0]], [m.meter, this.meter], [m.up, this.mips[0]], [m.color, this.image],
       ...(layer ? [[layer.down, this.mips[0]], [layer.color, this.image]] as const : []),
     ];
-    for (const [material, target] of steps) await rehearsal.pass((into) => this.pass(material, into), target!);
-    await layer?.draw.rehearse(rehearsal);
-    renderer.setRenderTarget(null);
+    const acts = steps.map(([material, target]) => ({ asked: ask(material), draw: (into: THREE.WebGLRenderTarget) => this.pass(material, into), target: target! }));
+    // Este desenha no canvas, e o canvas estreia nos quadros inteiros do fim.
+    void ask(m.screen);
+    const effects = layer?.draw.rehearse(rehearsal);
+    return async () => {
+      for (const { asked, draw, target } of acts) await rehearsal.pass(asked, draw, target);
+      await effects?.();
+      renderer.setRenderTarget(null);
+    };
   }
 
   dispose(): void {

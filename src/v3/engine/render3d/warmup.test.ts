@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { warmInSlices, withCap } from './warmup.ts';
+import { describe, expect, it, vi } from 'vitest';
+import { beginLoad, coverLoad, endLoad } from '../matchLoad.ts';
+import { createPace, warmInSlices, withCap } from './warmup.ts';
 import type { WarmScheduler } from './warmup.ts';
 
 /** Fatias na mão: `tick()` roda a próxima fatia agendada. */
@@ -60,5 +61,20 @@ describe('aquecimento em fatias', () => {
   it('withCap não espera além do teto', async () => {
     expect(await withCap(new Promise(() => {}), 5)).toBe(false);
     expect(await withCap(Promise.resolve(), 50)).toBe(true);
+  });
+});
+
+describe('montagem da cena em fatias', () => {
+  it('uma por quadro na frente da pessoa, e uma atrás da outra com a tela de carregamento parada', async () => {
+    let frames = 0;
+    vi.stubGlobal('requestAnimationFrame', (run: () => void) => { frames++; setTimeout(run); });
+    const pace = createPace(), frameAt = async () => { await pace(true); return frames; };
+    expect(await frameAt()).toBe(1);
+    beginLoad('m1');
+    expect(await frameAt()).toBe(1);
+    coverLoad(true);
+    expect(await frameAt()).toBe(2);
+    endLoad();
+    vi.unstubAllGlobals();
   });
 });

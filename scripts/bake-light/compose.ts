@@ -109,6 +109,9 @@ const FOOT: Record<string, { out: [number, number]; wide: number; sky?: number; 
   pottedPlant: { out: [0.27, 0.3], wide: 0.6, sky: 0.12, flat: 0.04, options: (r) => ({ style: pick(r, ['geranium', 'geranium', 'agave', 'palm']), w: span(r, 0.36, 0.46) }) },
 };
 
+/** Até onde se procura quem se enxerga por um vão, de cada lado dele, em metros. */
+const SIGHT = 16;
+
 /** Caixote com até este vão embaixo desce até encostar, em metros. Mais que isso, o que faltou foi outra peça. */
 const HANG = 1.3;
 
@@ -153,6 +156,17 @@ export function compose({ pos, planeOf, table, filled = Infinity, skinOf, open, 
       for (const h of floors.get(spot(x, z, i, k)) ?? []) if (h <= y && (best === null || h > best)) best = h;
     }
     return best;
+  };
+  /** Metros quadrados de chão jogado dentro desta caixa, em pé sobre `at`. A colisão não conhece a peça: quem anda ali a atravessa. */
+  const trodden = ({ at, yaw, w, h, d }: Pick<Box, 'at' | 'yaw' | 'w' | 'h' | 'd'>): number => {
+    const [c, s] = [Math.cos(yaw), Math.sin(yaw)];
+    let inside = 0;
+    for (let i = 0; i < walk.length; i += 3) {
+      const [dx, dy, dz] = [walk[i] - at[0], walk[i + 1] - at[1], walk[i + 2] - at[2]];
+      if (dy < -0.4 * metre || dy > (h - 0.5) * metre || (onFoot && !onFoot[i / 3])) continue;
+      if (Math.abs(dx * c - dz * s) < (w / 2) * metre && Math.abs(dx * s + dz * c) < (d / 2) * metre) inside++;
+    }
+    return (inside * cell * cell) / (metre * metre);
   };
 
   /** Céu médio de onde se anda num raio de uns 4 m: lâmpada acesa só onde falta luz de verdade. */
@@ -280,6 +294,32 @@ export function compose({ pos, planeOf, table, filled = Infinity, skinOf, open, 
     const y = floorAt(o.at[0] - Math.sin(o.yaw) * k * metre, o.at[1] + 2.2 * metre, o.at[2] - Math.cos(o.yaw) * k * metre, 3);
     return y !== null && o.at[1] - y < 3.2 * metre;
   });
+  /**
+   * Dois jogadores se enxergam por este vão? A folha só existe no desenho: o tiro sai por dentro da madeira. Vale para o vão
+   * alto, que não tem chão perto dos dois lados e passaria por porta morta.
+   */
+  const aimed = (o: Opening): boolean => {
+    const [s, c] = [Math.sin(o.yaw), Math.cos(o.yaw)];
+    const behind: Vec3[] = [];
+    for (let i = 0; i < walk.length; i += 3) {
+      if (onFoot && !onFoot[i / 3]) continue;
+      const [dx, dy, dz] = [walk[i] - o.at[0], walk[i + 1] - o.at[1], walk[i + 2] - o.at[2]];
+      const back = -(dx * s + dz * c) / metre;
+      if (back > 0.6 && Math.hypot(dx, dz) < SIGHT * metre && Math.abs(dy) < 8 * metre) behind.push([walk[i], walk[i + 1] + 1.4 * metre, walk[i + 2]]);
+    }
+    const every = Math.max(1, Math.floor(behind.length / 300));
+    for (let i = 0; i < behind.length; i += every) for (const u of [-0.3, 0, 0.3]) for (const v of [0.25, 0.5, 0.75]) {
+      const eye = behind[i];
+      const gap: Vec3 = [o.at[0] + c * u * o.w * metre, o.at[1] + v * o.h * metre, o.at[2] - s * u * o.w * metre];
+      const k = metre / dist(eye, gap);
+      for (let far = 1; far <= SIGHT; far++) {
+        const q: Vec3 = [gap[0] + (gap[0] - eye[0]) * k * far, gap[1] + (gap[1] - eye[1]) * k * far, gap[2] + (gap[2] - eye[2]) * k * far];
+        const floor = floorAt(q[0], q[1], q[2], 1);
+        if (floor !== null && q[1] - floor > 0.6 * metre && q[1] - floor < 1.7 * metre && clear(eye, q)) return true;
+      }
+    }
+    return false;
+  };
   const twinOf = (o: Opening) => openings.find((q) => q !== o && Math.cos(q.yaw - o.yaw) < -0.97 && Math.hypot(q.at[0] - o.at[0], q.at[2] - o.at[2]) < 1.3 * metre && Math.abs(q.at[1] - o.at[1]) < 0.4 * metre);
   /** Há parede dos dois lados do vão para encostar uma moldura desta largura? */
   const framed = (o: Opening, wide: number) => [-1, 1].every((s) => [0.25, 0.7].every((k) => {
@@ -300,9 +340,11 @@ export function compose({ pos, planeOf, table, filled = Infinity, skinOf, open, 
     const at: Vec3 = [...o.at];
     const trimTone = style.frame;
     // Dá para um lugar onde ninguém pisa: em vez de mostrar o avesso do mapa, ganha folha.
-    const dead = o.kind === 'hole' && ((o.w < 3.6 && !played(o) && o.sill !== null) || style.shut.some(([a, b, r]) => Math.hypot(x - a, z - b) < r));
+    const shut = o.kind === 'hole' && style.shut.some(([a, b, r]) => Math.hypot(x - a, z - b) < r);
+    const shot = o.kind === 'hole' && !shut && aimed(o);
+    const dead = shut || (o.kind === 'hole' && !shot && o.w < 3.6 && !played(o) && o.sill !== null);
     if (dead) kinds.fechado++;
-    if (o.kind === 'hole' && !dead && (sill < 2.6 || o.w > 2.3 || o.h > 2.8)) {
+    if (o.kind === 'hole' && !dead && (shot || sill < 2.6 || o.w > 2.3 || o.h > 2.8)) {
       // Por aqui se passa ou se atira: só o contorno, sem tapar nada.
       const wide = Math.min(0.32, Math.max(0.16, o.w * 0.085));
       if (sill > 5 || o.w > 4.6 || o.w < 0.6 || !framed(o, wide)) { kinds.pulado++; continue; }
@@ -358,7 +400,10 @@ export function compose({ pos, planeOf, table, filled = Infinity, skinOf, open, 
   function window(at: Vec3, yaw: number, size: Options, tone: string, rand: Rand, high: boolean): void {
     const kind = rand();
     if (kind < style.shutters) {
-      const state = !high ? 'closed' : rand() < 0.62 ? 'closed' : rand() < 0.6 ? 'ajar' : rand() < 0.85 ? 'open' : 'broken';
+      // A folha aberta varre meia largura do vão: numa janela de 5 m ela ia até o meio do corredor.
+      const [w, h] = [size.w as number, size.h as number];
+      const [x, y, z] = ahead(at, yaw, -1.4, w / 4);
+      const state = !high || trodden({ at: [x, y, z], yaw, w, h: h + 1.9, d: w / 2 }) > 0 ? 'closed' : rand() < 0.62 ? 'closed' : rand() < 0.6 ? 'ajar' : rand() < 0.85 ? 'open' : 'broken';
       put('shutterWindow', at, yaw, { ...size, tone, state });
     } else if (kind < style.shutters + (1 - style.shutters) * 0.45) put('glassWindow', at, yaw, { ...size, steel: !style.shutters });
     else if (kind < style.shutters + (1 - style.shutters) * 0.85) put('barredWindow', at, yaw, { ...size, style: pick(rand, ['plain', 'scroll', 'belly']), behind: rand() < 0.5 ? 'shutter' : 'glass', frameTone: tone });
@@ -486,16 +531,7 @@ export function compose({ pos, planeOf, table, filled = Infinity, skinOf, open, 
    * Anda-se por dentro desta caixa? Então o tampo era a verga de um portal ou uma ponta solta do teto: a colisão não tem o
    * corpo dela, e o caixote desenhado ali engole quem passa. Uma casa ou outra na beirada é só arredondamento.
    */
-  const hollow = (b: Pick<Box, 'at' | 'yaw' | 'w' | 'h' | 'd'>): boolean => {
-    const [c, s] = [Math.cos(b.yaw), Math.sin(b.yaw)];
-    let inside = 0;
-    for (let i = 0; i < walk.length; i += 3) {
-      const [dx, dy, dz] = [walk[i] - b.at[0], walk[i + 1] - b.at[1], walk[i + 2] - b.at[2]];
-      if (dy < -0.4 * metre || dy > (b.h - 0.5) * metre || (onFoot && !onFoot[i / 3])) continue;
-      if (Math.abs(dx * c - dz * s) < (b.w / 2) * metre && Math.abs(dx * s + dz * c) < (b.d / 2) * metre) inside++;
-    }
-    return inside * cell * cell > 0.1 * b.w * b.d * metre * metre;
-  };
+  const hollow = (b: Pick<Box, 'at' | 'yaw' | 'w' | 'h' | 'd'>): boolean => trodden(b) > 0.1 * b.w * b.d;
   const auto: Swap[] = style.autoBoxes ? boxes.filter((b) => {
     if (b.free < 3 && (b.free < 2 || b.shut < 1)) return false;
     if (b.fill < 0.9 || b.fill > 2.2 || Math.min(b.w, b.d) < 0.55 || Math.max(b.w, b.d) > 2.8 || Math.max(b.w, b.d) / Math.min(b.w, b.d) > 1.5) return false;
@@ -1029,6 +1065,10 @@ export function compose({ pos, planeOf, table, filled = Infinity, skinOf, open, 
       const u = f.u0 + (i + rand()) * FACE * metre;
       const [lo, hi] = [u - (w / 2) * metre, u + (w / 2) * metre];
       if (taken.some(([p, q]) => lo < q && hi > p)) continue;
+      // Peça alta quer parede atrás dela inteira: na frente de uma janela ela tapava o vão por onde se atira.
+      const tall = (options.h as number | undefined) ?? 0;
+      const backed = (k: number, q: number) => !clear(onFace(f, u + q * w * metre, y + tall * k * metre, 0.4), onFace(f, u + q * w * metre, y + tall * k * metre, -0.2));
+      if (tall > 1.4 && !kind.spin && ![0.5, 0.75, 0.95].every((k) => [-0.35, 0, 0.35].every((q) => backed(k, q)))) continue;
       const at = onFace(f, u, y + 0.4 * metre, span(rand, ...kind.out));
       const t = solid.hit({ x: at[0], y: at[1], z: at[2] }, { x: at[0], y: at[1] - 0.9 * metre, z: at[2] });
       if (t === null) continue;
@@ -1065,7 +1105,7 @@ export function compose({ pos, planeOf, table, filled = Infinity, skinOf, open, 
   }
   log.push(`pé de parede: ${[...count].map(([k, n]) => `${n} ${k}`).join(', ')}`);
 
-  if (style.vista) log.push(buildVista({ kit, pos, metre, heightAt, sun, style: style.vista, seed: 7919, put, palms: style.palms }));
+  if (style.vista) log.push(buildVista({ kit, pos, metre, heightAt, sun, style: style.vista, seed: 7919, put, palms: style.palms, trodden }));
 
   log.push(`peças: ${[...placed].sort((a, b) => heavy.get(b[0])! - heavy.get(a[0])!).map(([k, v]) => `${v} ${k} (${(heavy.get(k)! / 1000).toFixed(1)} mil)`).join(', ')}`);
   if (missing.size) log.push(`sem modelo ainda: ${[...missing].map(([k, v]) => `${k} (${v})`).join(', ')}`);

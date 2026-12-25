@@ -24,9 +24,9 @@ export interface MatchLoad {
 }
 
 /** Onde a etapa da luz muda de assunto. Quem anda com ela é `lit`, em matchScene.ts. */
-const LIGHT_MARKS = [['scene', 0.35], ['photos', 0.45], ['shaders', 0.9]] as const;
+const LIGHT_MARKS = [['scene', 0.35], ['shaders', 0.9]] as const;
 /** Em quantos ms, desde Jogar ou Tentar de novo, a carga passou de cada ponto. */
-export type LoadTimes = Partial<Record<LoadStep | (typeof LIGHT_MARKS)[number][0] | 'flat', number>>;
+export type LoadTimes = Partial<Record<LoadStep | (typeof LIGHT_MARKS)[number][0] | 'photos' | 'flat', number>>;
 
 const START: MatchLoad = { id: '', parts: { map: 0, teams: 0, light: 0, round: 0 }, bytes: 0, failed: false, attempt: 0, covered: false, flat: false };
 /** Arquivos que contam no peso, e quanto os de um mapa somam em média. */
@@ -40,6 +40,7 @@ let began = 0;
 let times: LoadTimes = {};
 let watch: PerformanceObserver | null = null;
 let scene = new AbortController();
+let stirredUntil = 0;
 const listeners = new Set<() => void>();
 const publish = (change: Partial<MatchLoad>): void => {
   load = { ...load, ...change };
@@ -89,6 +90,11 @@ export function loadStep(step: LoadStep, part = 1): void {
   if (isReady(load)) watch?.disconnect();
 }
 
+/** Tudo que a cena baixa chegou. É no meio da montagem dos materiais, e a barra não muda por isso. */
+export function photosArrived(): void {
+  if (load.id) clock('photos');
+}
+
 /** Chegaram mais `bytes`. Worker que baixa por conta própria avisa por aqui: o navegador não conta os dele nesta página. */
 export function loadBytes(bytes: number, map = true): void {
   if (!load.id || !(bytes > 0)) return;
@@ -122,6 +128,11 @@ export function goFlat(): void {
 export function coverLoad(covered: boolean): void {
   if (load.id && load.covered !== covered) publish({ covered });
 }
+
+/** A entrada dos times se mexe pelos próximos `ms`. */
+export const stir = (ms: number): void => { stirredUntil = performance.now() + ms; };
+/** A entrada dos times está no meio de um movimento: quem prende a placa de vídeo espera ele acabar. */
+export const isStirring = (): boolean => load.covered && performance.now() < stirredUntil;
 
 /** A cena está pronta: falta só o round andar. */
 export const isStaged = ({ parts }: MatchLoad): boolean => parts.map === 1 && parts.teams === 1 && parts.light === 1;

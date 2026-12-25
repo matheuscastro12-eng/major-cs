@@ -4,7 +4,7 @@ import * as audio from "../audio/soundEngine";
 import { getClubById } from "../data/realTeams";
 import type { RealClub } from "../data/realTeams";
 import { stageArt } from "../data/tournaments";
-import { coverLoad, isStaged, loadStep, readMatchLoad } from "../engine/matchLoad";
+import { coverLoad, isStaged, loadStep, readMatchLoad, stir } from "../engine/matchLoad";
 import { mapDisplayName } from "../engine/simulation";
 import { formatNumber, td, tk, useI18n } from "../i18n";
 import type { TranslationKey } from "../i18n";
@@ -18,6 +18,8 @@ type Beat = "title" | "rival" | "home" | "duel";
 /** Jogo grande tem a apresentação inteira; o resto, só o cartaz. */
 const FULL: [Beat, number][] = [["title", 2600], ["rival", 2900], ["home", 3200], ["duel", 2300]];
 const SHORT: [Beat, number][] = [["title", 1900], ["duel", 2500]];
+/** Em quantos ms cada momento assenta: a última animação de `.walkout-title`, `.walkout-team` e `.walkout-duel` em cabine.css. */
+const SETTLES: Record<Beat, number> = { title: 950, rival: 1540, home: 1540, duel: 760 };
 const STAKES: Record<NonNullable<VenueContext["stakes"]>, TranslationKey> = { FINAL: tk("stage.final"), PLAYOFF: tk("stage.playoff") };
 const ROLE: Record<string, TranslationKey | null> = { IGL: null, AWP: null, ENTRY: tk("roster.entry"), LURKER: tk("roster.lurker"), ANCHOR: tk("roster.support") };
 
@@ -104,6 +106,7 @@ export function MatchEntrance({ m, venue, sides, onDone }: { m: LiveMatchState; 
   }, [venue]);
   useEffect(() => {
     if (!ready) return;
+    stir(SETTLES[beat]);
     if (beat === "rival") audio.playCrowdRoar(0.45);
     if (beat === "home") audio.playCrowdRoar(0.95);
     if (beat === "duel") audio.playMapDecided();

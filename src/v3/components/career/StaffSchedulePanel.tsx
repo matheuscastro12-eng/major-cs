@@ -3,7 +3,7 @@ import * as F from "../../engine/career/fmCareer";
 import { Meter, type Props } from "./Depth";
 import { keys } from "./fmText";
 import { decimal, moneyK } from "./fmWeek";
-import { pp } from "./prepText";
+import { tenths } from "./prepText";
 const roles = {
   ASSISTENTE_TATICO: tk("staff.coachAssistente"),
   ANALISTA_DEMO: tk("staff.analista"),
@@ -25,8 +25,8 @@ const stats = (a: ReturnType<typeof F.getStaffAttributes>) => (
 /** O número que cada cargo move, para ver o que o próximo nível dá. */
 const METER: Record<F.StaffRole, (s: F.FmCareerState) => string> = {
   ASSISTENTE_TATICO: (s) => `${decimal(F.trainingOdds(s) * 100, 1)}%`,
-  ANALISTA_DEMO: (s) => pp(F.analystEdge(s)),
-  PSICOLOGO: (s) => `−${decimal(F.weeklyCare(s), 1)}`,
+  ANALISTA_DEMO: (s) => tenths(F.analystEdge(s)),
+  PSICOLOGO: (s) => tenths(-F.weeklyCare(s)),
   OLHEIRO_CHEFE: (s) => `+${F.weeklyScoutGain(s, "JOGADOR")}%`,
 };
 /** Mandar embora em dois passos: primeiro a conta, depois o botão. */

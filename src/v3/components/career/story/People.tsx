@@ -4,11 +4,12 @@ import { SEASON_WEEKS } from "../../../data/tournaments";
 import * as F from "../../../engine/career/fmCareer";
 import { t as text, td, useI18n } from "../../../i18n";
 import Portrait from "../../PlayerJerseyPortrait";
+import { ppText } from "../deal/dealText";
 import { languageText } from "../fmText";
 import { weekOf } from "../fmWeek";
 import { ROLE } from "../roles";
 import { Bond, Face } from "./parts";
-import { choiceText, moodText, personaText, pledgeText, points } from "./storyText";
+import { choiceText, moodText, personaText, pledgeText } from "./storyText";
 
 /** Quantas frases ficam à vista. As outras continuam no save e voltam citadas nas cartas. */
 const SHOWN = 6;
@@ -60,7 +61,7 @@ export function Ledger({ s }: { s: F.FmCareerState }) {
     owed = promises.filter((p) => p.status === "ATIVA"),
     chips = F.storyChips(s),
     duoPp = F.duoAverage(s),
-    duo = Math.abs(duoPp) >= 0.05 && { pp: points(duoPp) },
+    duo = Math.abs(duoPp) >= 0.05 && { pp: ppText(duoPp) },
     // Só o que foi dito, e só enquanto a conversa ainda tem os nomes e números da época.
     lines = said.flatMap((line) => {
       const arc = line.choice === "SILENCIO" ? undefined : arcs.find((a) => a.id === line.arcId);
@@ -79,11 +80,11 @@ export function Ledger({ s }: { s: F.FmCareerState }) {
         ))}
       </Block>
       <Block id="st-field" title={t("story.ui.field")} none={chips.length ? undefined : duo ? t("story.ui.fieldDuoOnly", duo) : t("story.ui.fieldNone")}
-        foot={chips.length ? [t("story.ui.fieldSum", { pp: points(F.storyPp(s)), cap: F.STORY_CAP_PP }), duo && t("story.ui.fieldDuo", duo)].filter(Boolean).join(" ") : undefined}>
+        foot={chips.length ? [t("story.ui.fieldSum", { pp: ppText(F.storyPp(s)), cap: F.STORY_CAP_PP }), duo && t("story.ui.fieldDuo", duo)].filter(Boolean).join(" ") : undefined}>
         {chips.map((c) => (
           <li key={c.id}>
             <b>{moodText(c.code, nick(c.playerId))}</b>
-            <strong data-tone={c.pp > 0 ? "up" : "down"}>{points(c.pp)}%</strong>
+            <strong data-tone={c.pp > 0 ? "up" : "down"}>{ppText(c.pp)}</strong>
             {(c.until || c.rounds) && (
               <p>
                 {[c.until && untilText(s, c.until), c.rounds && t("story.ui.fieldRecord", { won: c.rounds[0], total: c.rounds[0] + c.rounds[1] })]

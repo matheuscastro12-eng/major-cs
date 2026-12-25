@@ -21,7 +21,8 @@ beforeEach(() => {
   build.mockReset().mockImplementation(async (id: string, _a: unknown, _b: unknown, quality: string) => `${id} ${quality} ${++n}`);
   dropStage.mockReset();
   mesh.mockReset().mockImplementation(async (id: string) => ({ id }));
-  bake.mockReset().mockResolvedValue({});
+  // Faltando arquivo: nada fica guardado de uma prova para a outra.
+  bake.mockReset().mockResolvedValue({ gi: null });
 });
 afterEach(async () => {
   // A cena guardada é do módulo: sem levar esta embora, a próxima prova herdaria ela.
@@ -52,6 +53,24 @@ describe('cena começada no veto', () => {
     expect(await made(takeScene(TRAIN, 'high'))).toBe('de_train high 3');
     startScene(TRAIN, 'high');
     expect(await made(takeScene(TRAIN, 'low'))).toMatch(/^de_train low/);
+  });
+
+  it('a placa pesou: a cena leve usa o assado que a do alto já abriu, e a de outro mapa não', async () => {
+    const whole = { nav: {}, light: {}, solids: {}, shape: {}, gi: {}, dress: {} };
+    bake.mockResolvedValue(whole);
+    startScene(NUKE, 'high');
+    await made(takeScene(NUKE, 'high'));
+    await made(takeScene(NUKE, 'low'));
+    expect(bake).toHaveBeenCalledTimes(1);
+    expect(build.mock.calls.map(([id, , used, quality]) => [id, used === whole, quality])).toEqual([[NUKE, true, 'high'], [NUKE, true, 'low']]);
+    await made(takeScene(TRAIN, 'low'));
+    expect(bake).toHaveBeenCalledTimes(2);
+  });
+
+  it('assado que chegou faltando um arquivo é pedido de novo', async () => {
+    await made(takeScene(NUKE, 'high'));
+    await made(takeScene(NUKE, 'low'));
+    expect(bake).toHaveBeenCalledTimes(2);
   });
 
   it('falhou no veto: a partida tenta de novo, e a falha dela chega em quem abriu', async () => {

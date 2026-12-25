@@ -130,7 +130,7 @@ export function falseLines(columns: Columns, clear: Clear, eyes: Eye[], may: (a:
 }
 
 /** Parede de pé: a frente em `points` (a sala fica à esquerda de quem segue a fila), do piso até `high`. */
-interface Wall { points: [x: number, z: number][]; low: number; high: number[]; closed: boolean }
+export interface Wall { points: [x: number, z: number][]; low: number; high: number[]; closed: boolean }
 
 interface Rim { i: number; k: number; a: number; b: number; f: number; from: string; to: string; p: [number, number]; q: [number, number]; count: number; top: number }
 
@@ -393,11 +393,13 @@ function topOf(part: Rim[], columns: Columns, solid: RayTree): number {
 }
 
 const THICK = 0.35;
+/** Quanto a parede posta à mão desce abaixo do piso. Mais fundo, a vestimenta não acha o pé dela e a trata como andar de cima. */
+const SHALLOW = 0.6;
 
-/** Triângulos da parede, com o plano de cada um: frente, topo, costas e pontas. */
-function meshOf({ points, low, high, closed }: Wall): { tris: number[]; plane: number }[] {
+/** Triângulos da parede, com o plano de cada um: frente, topo, costas e pontas. `sink`: quanto ela desce abaixo do piso. */
+export function meshOf({ points, low, high, closed }: Wall, sink = 1.2): { tris: number[]; plane: number }[] {
   const n = points.length - 1;
-  const base = low - 1.2;
+  const base = low - sink;
   const dir = (v: number): [number, number] => {
     const [a, b] = [points[v], points[v + 1]];
     const long = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
@@ -459,14 +461,15 @@ interface ClosingInput {
   may?: (a: number, b: number) => boolean;
   /** Fecha também o que dá para fora do mapa. Sem isto só fecha o que mostra outro lugar de jogo, e o horizonte fica à vista. */
   whole?: boolean;
+  /** Paredes já desenhadas: põe estas e confere, sem procurar outras. */
+  placed?: Wall[];
 }
 
 /** Fecha o mapa: marca por onde as linhas saem, levanta as paredes e confere, até nada mais passar. */
-export function closeWalls({ tris, feet, played, eyes, may, whole = false }: ClosingInput): Closing {
+export function closeWalls({ tris, feet, played, eyes, may, whole = false, placed }: ClosingInput): Closing {
   const columns = new Columns(tris, feet);
   const solid = new RayTree(tris);
   const { lines, clear } = falseLines(columns, (...r) => solid.clear(...r), eyes, may);
-  const rims = new Rims(columns, played);
   const horizon: [Eye, Eye][] = [];
   if (whole) eyes.forEach((p, n) => {
     for (let q = 0; q < TURN; q++) {
@@ -478,14 +481,21 @@ export function closeWalls({ tris, feet, played, eyes, may, whole = false }: Clo
   let left = [...lines, ...horizon];
   let walls: Wall[] = [];
   let made: { tris: number[]; plane: number }[] = [];
-  for (let turn = 0; turn < TURNS && left.length; turn++) {
-    rims.mark(left);
-    const had = left.length;
-    walls = wallsFor(rims, columns, solid);
-    made = walls.flatMap(meshOf);
+  const raiseAll = (next: Wall[], sink?: number) => {
+    walls = next;
+    made = walls.flatMap((w) => meshOf(w, sink));
     const extra = new RayTree(made.flatMap((t) => t.tris));
     left = left.filter(([p, q]) => extra.clear(p.x, p.y, p.z, q.x, q.y, q.z));
-    if (left.length === had) break;
+  };
+  if (placed) raiseAll(placed, SHALLOW);
+  else {
+    const rims = new Rims(columns, played);
+    for (let turn = 0; turn < TURNS && left.length; turn++) {
+      rims.mark(left);
+      const had = left.length;
+      raiseAll(wallsFor(rims, columns, solid));
+      if (left.length === had) break;
+    }
   }
   const out = new Set(horizon);
   const still = left.filter((l) => out.has(l)).length;

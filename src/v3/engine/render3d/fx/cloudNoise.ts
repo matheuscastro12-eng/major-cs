@@ -1,6 +1,7 @@
-// Ruído de nuvem numa textura 3D que repete, desenhado pela placa uma vez no carregamento (64 fatias de 64x64).
+// Ruído de nuvem numa textura 3D que repete, desenhado pela placa uma vez, no ensaio da partida (64 fatias de 64x64).
 // r: gomos largos com vinco fundo entre eles; g: gomos finos; b e a: dois campos lisos, para torcer os outros.
 import * as THREE from 'three';
+import type { Rehearsal } from '../rehearsal.ts';
 
 const SIDE = 64;
 
@@ -59,7 +60,8 @@ void main() {
   outColor = vec4(clamp(wide * 1.55, 0.0, 1.0), clamp(fine * 1.55, 0.0, 1.0), clamp((a - 0.5) * 1.7 + 0.5, 0.0, 1.0), clamp((b - 0.5) * 1.7 + 0.5, 0.0, 1.0));
 }`;
 
-export function bakeCloudNoise(renderer: THREE.WebGLRenderer): THREE.WebGL3DRenderTarget {
+/** A textura, ainda vazia: quem a desenha é `bakeCloudNoise`. */
+export function cloudNoise(): THREE.WebGL3DRenderTarget {
   const target = new THREE.WebGL3DRenderTarget(SIDE, SIDE, SIDE, { depthBuffer: false });
   const { texture } = target;
   texture.format = THREE.RGBAFormat;
@@ -67,6 +69,11 @@ export function bakeCloudNoise(renderer: THREE.WebGLRenderer): THREE.WebGL3DRend
   texture.wrapS = texture.wrapT = texture.wrapR = THREE.RepeatWrapping;
   texture.magFilter = THREE.LinearFilter;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
+  return target;
+}
+
+/** Pede já o programa, e devolve como desenhar as fatias. Uma vez só: isto prende a placa por um décimo de segundo. */
+export function bakeCloudNoise(renderer: THREE.WebGLRenderer, rehearsal: Rehearsal, target: THREE.WebGL3DRenderTarget): () => Promise<void> {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
   const material = new THREE.RawShaderMaterial({
@@ -77,16 +84,19 @@ export function bakeCloudNoise(renderer: THREE.WebGLRenderer): THREE.WebGL3DRend
   quad.frustumCulled = false;
   const scene = new THREE.Scene().add(quad);
   const lens = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  const before = renderer.getRenderTarget();
-  for (let z = 0; z < SIDE; z++) {
-    // Os mipmaps saem só na última fatia.
-    texture.generateMipmaps = z === SIDE - 1;
-    material.uniforms.uSlice.value = z;
-    renderer.setRenderTarget(target, z);
-    renderer.render(scene, lens);
-  }
-  renderer.setRenderTarget(before);
-  geometry.dispose();
-  material.dispose();
-  return target;
+  const asked = rehearsal.request(target, () => renderer.compile(scene, lens));
+  return async () => {
+    // Aqui vale a imagem de verdade, e não a miniatura do ensaio.
+    await rehearsal.pass(asked, () => {
+      for (let z = 0; z < SIDE; z++) {
+        // Os mipmaps saem só na última fatia.
+        target.texture.generateMipmaps = z === SIDE - 1;
+        material.uniforms.uSlice.value = z;
+        renderer.setRenderTarget(target, z);
+        renderer.render(scene, lens);
+      }
+    }, target);
+    geometry.dispose();
+    material.dispose();
+  };
 }

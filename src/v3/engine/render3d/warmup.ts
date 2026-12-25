@@ -1,3 +1,5 @@
+import { isWaiting } from '../matchLoad.ts';
+
 /**
  * Aquecimento da cena em fatias ociosas, um item por fatia (cada item cabe em ~8 ms). Item que devolve
  * promessa (compilação paralela de shader) segura a fila até resolver, sem ocupar o quadro. `cancel()` para tudo, inclusive o que ainda está esperando.
@@ -108,19 +110,25 @@ const nextFrame = () => new Promise<void>((resolve) => {
   requestAnimationFrame(go);
 });
 
+/** Devolve a vez ao navegador sem esperar por um quadro, que não vem enquanto a placa de vídeo está presa. */
+const nextTurn = () => new Promise<void>((resolve) => { setTimeout(resolve); });
+
 export interface Pace {
-  /** Espera o próximo quadro se a fatia atual já gastou a parte dela, ou sempre, com `force`. */
+  /** Devolve a vez se a fatia atual já gastou a parte dela, ou sempre, com `force`. */
   (force?: boolean): Promise<void>;
   /** Uma etapa por vez, com respiro entre elas. */
   run: <T>(steps: Generator<void, T>) => Promise<T>;
 }
 
-/** Divide um trabalho longo da tela em fatias de uns `budget` ms: a entrada dos times continua andando enquanto a partida monta. */
+/**
+ * Divide um trabalho longo da tela em fatias de uns `budget` ms, uma por quadro: a entrada dos times continua andando enquanto a partida
+ * monta. Com a tela de carregamento parada na frente não há o que segurar, e as fatias vão uma atrás da outra.
+ */
 export function createPace(budget = 7): Pace {
   let since = performance.now();
   const pace = async (force = false) => {
     if (!force && performance.now() - since < budget) return;
-    await nextFrame();
+    await (isWaiting() ? nextTurn() : nextFrame());
     since = performance.now();
   };
   return Object.assign(pace, {

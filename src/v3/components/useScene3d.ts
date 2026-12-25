@@ -3,7 +3,7 @@ import { useEffect, useReducer } from "react";
 import { readGpu } from "../engine/render3d/device";
 import type { Quality } from "../engine/render3d/environment";
 import { noteTrouble } from "./report/trouble";
-import { noteFall, sceneQuality } from "./viewPrefs";
+import { noteFall, noteHeavy, sceneQuality } from "./viewPrefs";
 
 export type ScenePhase =
   /** Desenhando, ou abrindo atrás da tela de carregamento. */
@@ -78,8 +78,11 @@ export function useScene3d(): [SceneState, (e: SceneEvent) => void] {
   return [
     state,
     (e) => {
-      if (e.kind === "FELL") noteTrouble(`A cena 3D caiu no gráfico ${quality === "high" ? "alto" : "leve"}`);
-      if ((e.kind === "FELL" || e.kind === "HEAVY") && quality === "high") noteFall();
+      if (e.kind === "FELL") {
+        noteTrouble(`A cena 3D caiu no gráfico ${quality === "high" ? "alto" : "leve"}`);
+        noteFall();
+      }
+      if (quality === "high" && (e.kind === "FELL" || e.kind === "HEAVY")) noteHeavy();
       send(e);
     },
   ];
