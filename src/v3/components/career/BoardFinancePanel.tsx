@@ -46,7 +46,6 @@ export default function BoardFinancePanel({ s, set }: { s: F.FmCareerState; set:
   return (
     <>
       <h1>{t("board.diretoriaEFinancas")}</h1>
-      <Pressure s={s} />
       {board.ultimatum && (
         <section className="warning" role="alert">
           <h2>{t("board.ultimatoDaDiretoria")}</h2>
@@ -205,6 +204,7 @@ export default function BoardFinancePanel({ s, set }: { s: F.FmCareerState; set:
           ))}
         </section>
       </div>
+      <Pressure s={s} />
     </>
   );
 }
