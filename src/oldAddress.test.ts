@@ -51,7 +51,7 @@ describe('endereços do site antigo', () => {
     ['/#hall', '/#hltv/hall'],
     ['/#banners', '/'],
     ['/#admin', '/admin'],
-    ['/#carreira-crm', '/admin/carreira'],
+    ['/#carreira-crm', '/admin'],
     ['/#carreira-acessos', '/admin/receita'],
   ])('tela antiga por #: %s vai para %s', (from, to) => expect(at(from)).toBe(to))
 

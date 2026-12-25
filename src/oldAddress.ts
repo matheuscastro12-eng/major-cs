@@ -26,7 +26,7 @@ const MOVED = new Map([
   ['#hall', '/#hltv/hall'],
   ['#banners', '/'],
   ['#admin', '/admin'],
-  ['#carreira-crm', '/admin/carreira'],
+  ['#carreira-crm', '/admin'],
   ['#carreira-acessos', '/admin/receita'],
 ])
 
