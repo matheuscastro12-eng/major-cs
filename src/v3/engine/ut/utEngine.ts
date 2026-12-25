@@ -96,7 +96,7 @@ export { coachOptions, runUtMatch, styleEdge, utChance, utVetoSides } from './ma
 export type * from './matchFlow.ts';
 export { chemistryContext } from './club.ts';
 export { coachesOf, coachValue, evenPoints, readSquad } from './coaching.ts';
-export type { CoachValue, SquadRead } from './coaching.ts';
+export type { CoachValue } from './coaching.ts';
 export { describeReward, rewardPool, rewardStoreValue } from './rewards.ts';
 export type * from './rewards.ts';
 export {

@@ -922,7 +922,9 @@ export function getSoloRivalRead(state: SoloCareerState): ReturnType<typeof read
 /** O que o estudo descobriu, para o recibo. */
 function rivalNotes(state: SoloCareerState): SoloReceiptNote[] {
   const read = getSoloRivalRead(state);
-  return read ? [{ code: `LEU_${read.style}`, ...(read.lead && { name: read.lead.nick }) }] : [];
+  if (!read) return [];
+  const { style, lead, numbers } = read;
+  return [{ code: `LEU_${style}`, ...(lead && { name: lead.nick }) }, { code: 'POR_QUE', read: { style, numbers } }];
 }
 
 /** As fichas da semana em campo. */
@@ -951,7 +953,7 @@ export function createSoloMatch(state: SoloCareerState, mapId?: MapId): LiveMatc
         event: fixture.tournamentName, major: fixture.tournamentKind === 'MAJOR',
         ...(fixture.phase !== 'GRUPOS' && { stakes: fixture.phase === 'FINAL' ? 'FINAL' as const : 'PLAYOFF' as const }) },
       // Quem é IGL chama o jogo: estilo, compra e as decisões entre os rounds. Nas outras funções, manda o técnico do clube.
-      ...(state.player.role === 'IGL' && { coach: createCoach(fixture.opponentId, {}, rival.map(({ nick, role, skill, age }) => ({ nick, role, skill, age }))) }),
+      ...(state.player.role === 'IGL' && { coach: createCoach(fixture.opponentId, {}, readRival(rival)) }),
       ...(prep.length > 0 && { prep }),
     }),
     solo: { playerId: SOLO_PLAYER_ID, absWeek: soloAbsWeek(state), fixture, pending: null, resolved: [] },

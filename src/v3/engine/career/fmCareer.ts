@@ -57,7 +57,7 @@ import { openWorldRumors } from './depth/transfers.ts';
 import { deskLock } from './depth/window.ts';
 import { rebaseDiary, stepDay } from './day.ts';
 import { fileGrowth, growPlayer, PLAYING } from './growth.ts';
-import { matchPace, rivalHabits } from './prepCards.ts';
+import { matchPace, rivalHabits, rivalStyle } from './prepCards.ts';
 import { creditCalls, delegatedReceipts, fileReceipts, liveReceipts } from './receipts.ts';
 import { expireWorkPlan, reviewMatch, tallyMap } from './review.ts';
 import type { DayStep } from './day.ts';
@@ -604,7 +604,7 @@ export function startFmCareerMatch(input: FmCareerState, mapId?: MapId): FmCaree
     rivalHabits: rivalHabits(state, opponent, map),
     rivalLean: rivalLean(state, opponent, map),
     board: resolveTeamBoard(state, map, opponent),
-    coach: createCoach(opponent.id, coachPlans(state, opponent.id, map), startersOf(opponent).map((p) => ({ nick: p.nick, role: p.role, skill: p.overall, age: p.age }))),
+    coach: createCoach(opponent.id, coachPlans(state, opponent.id, map), rivalStyle(opponent)),
   });
   return { ...reachMatchDay(state), selectedMapId: map, liveMatch };
 }

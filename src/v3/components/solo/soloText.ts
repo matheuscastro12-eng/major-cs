@@ -2,6 +2,7 @@
 import { formatCurrency, formatDecimal, formatMoneyK, formatNumber, formatPercent, t, td } from "../../i18n";
 import type { TranslationKey } from "../../i18n";
 import * as S from "../../engine/solo/soloCareer";
+import { styleWhy } from "../coachText";
 
 const SKILL: TranslationKey[] = [
   "roster.mira", "roster.reflexo", "roster.posicionamento", "roster.utilitaria", "roster.clutch", "roster.comunicacao", "roster.lideranca", "roster.consistencia", "roster.mental",
@@ -117,7 +118,8 @@ export function receiptText(r: S.SoloReceipt): { title: string; why?: string | n
   }
 }
 
-export function noteText({ code, name, value }: S.SoloReceiptNote): string {
+export function noteText({ code, name, value, read }: S.SoloReceiptNote): string {
+  if (code === "POR_QUE") return read ? styleWhy(read) : "";
   const params = { name: td(name ?? ""), value: value === undefined ? "" : code === "DEGRAU" ? formatNumber(value) : code === "BANCO" ? formatPercent(value / 100) : formatCurrency(value) };
   return code === "FUNCAO" ? t("solo.n.FUNCAO", { name: roleText(name as S.SoloRolePromise) }) : t(`solo.n.${code}`, params);
 }

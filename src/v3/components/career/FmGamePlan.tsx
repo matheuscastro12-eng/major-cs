@@ -1,12 +1,12 @@
-import { formatNumber, td, useI18n } from "../../i18n";
+import { useI18n } from "../../i18n";
 import type { Side, TeamStyle } from "../../types";
 import * as F from "../../engine/career/fmCareer";
-import { matchupPp, PLANT_SHIFT, TEAM_STYLES } from "../../engine/coach";
-import { STYLE_LABEL, STYLE_NOTE } from "../coachText";
+import { HABIT_OF, matchupPp, PLANT_SHIFT, TEAM_STYLES } from "../../engine/coach";
+import { STYLE_LABEL, STYLE_NOTE, styleWhy } from "../coachText";
 import { fmHref } from "./fmRoutes";
 import type { FmWeek } from "./fmWeek";
 import { pp } from "./prepText";
-import { ROLE } from "./roles";
+import RivalHabits from "./RivalHabits";
 
 const SIDES = [["TR", "fm.pre.sideT"], ["CT", "fm.pre.sideCT"]] as const;
 
@@ -15,24 +15,24 @@ export default function FmGamePlan({ s, set, w }: { s: F.FmCareerState; set: (n:
   const { t } = useI18n();
   const rival = w.opponent;
   if (!rival) return null;
-  // Quem estudou a demo sabe como eles jogam. Quem não estudou lê a escalação e aposta.
-  const { style: theirs, lead, age } = F.rivalStyle(rival),
+  // Quem estudou a demo sabe como eles jogam. Quem não estudou lê a estatística pública e aposta.
+  const read = F.rivalStyle(rival),
+    { style: theirs, numbers } = read,
     known = F.hasStudied(s, rival.id),
     // Contra o padrão não há confronto a favor nem contra: mostrar zeros não ajuda ninguém a escolher.
     even = TEAM_STYLES.every((style) => !matchupPp(style, theirs)),
     maps = s.veto.completed ? s.veto.pickedMaps.slice(w.series?.maps.length ?? 0) : [w.mapId],
     choose = (side: Side, pace: TeamStyle) =>
-      set(maps.reduce((n, map) => F.setFmSidePlan(n, map, side, { ...F.resolveFmSidePlan(n, map, side), pace }), s)),
-    who = lead && { nick: lead.nick, role: td(ROLE[lead.role]) },
-    years = formatNumber(age, { maximumFractionDigits: 0 });
+      set(maps.reduce((n, map) => F.setFmSidePlan(n, map, side, { ...F.resolveFmSidePlan(n, map, side), pace }), s));
   return (
     <section className="fm-gameplan" aria-labelledby="fm-gameplan-title">
       <h2 id="fm-gameplan-title">{t("fm.pre.gamePlan")}</h2>
       <p>
         {known
-          ? [t("fm.pre.rivalStyle", { tag: rival.tag, style: t(STYLE_LABEL[theirs]) }), even && t("fm.pre.paceEven"), t("fm.pre.paceHold")].filter(Boolean).join(" ")
-          : who ? t("fm.pre.rivalClue", { ...who, age: years }) : t("fm.pre.rivalClueNone", { age: years })}
+          ? [t("fm.pre.rivalStyle", { tag: rival.tag, style: t(STYLE_LABEL[theirs]) }), !numbers && styleWhy(read), even && t("fm.pre.paceEven"), t("fm.pre.paceHold")].filter(Boolean).join(" ")
+          : numbers ? t("fm.pre.rivalPublic") : styleWhy(read)}
       </p>
+      {numbers && <RivalHabits numbers={numbers} tells={known ? HABIT_OF[theirs] : null} />}
       {SIDES.map(([side, label]) => {
         const { pace } = F.resolveFmSidePlan(s, w.mapId, side),
           shift = side === "TR" ? PLANT_SHIFT[pace] : 0;

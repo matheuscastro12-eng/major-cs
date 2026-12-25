@@ -61,3 +61,13 @@
   .fm-shell .prep-fired .prep-list em { grid-column: 2; }
 }
 .fm-shell .fm-cup-paid { display: inline-flex; align-items: center; min-height: 32px; color: var(--accent); font: 600 14px/20px var(--sans); }
+
+/* Estatística pública deles: o número grande se compara com o normal ao lado. O que dá a cara do time leva o acento. */
+.rival-habits { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 16px; margin: 0 0 16px; }
+.rival-habits > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: 2px; min-width: 0; padding-top: 8px; border-top: 2px solid var(--line); }
+.rival-habits > [data-tells] { border-color: var(--accent); }
+.rival-habits dt { color: var(--gray); font: 500 13px/17px var(--sans); }
+.rival-habits dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; margin: 0; }
+.rival-habits b { color: var(--white); font: 800 30px/32px var(--display); font-variant-numeric: lining-nums tabular-nums; }
+.rival-habits [data-tells] b { color: var(--accent); }
+.fm-shell .rival-habits small { color: var(--gray); font: 500 13px/17px var(--sans); text-transform: none; letter-spacing: 0; }

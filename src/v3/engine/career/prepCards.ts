@@ -5,9 +5,10 @@ import { playById } from '../../data/plays.ts';
 import type { RealClub } from '../../data/realTeams.ts';
 import type { LiveMatchState, MapId, MatchTopic, PrepCard, PrepWhen, Side, TeamStyle, UpsetPath } from '../../types.ts';
 import { hashSeed } from '../career.ts';
-import { matchupPp, readLineupStyle } from '../coach.ts';
-import type { StyleRead } from '../coach.ts';
+import { matchupPp } from '../coach.ts';
 import { averagePp, cardLogit, MAX_BENCH_PP, MOVE_ROUNDS } from '../prep.ts';
+import { readTeam } from '../teamStyle.ts';
+import type { StyleRead } from '../teamStyle.ts';
 import { openDemoReview, optionOnMap, readHeatmap, rehearsedOption, repeatedSite, selectAntiStrat } from './demo.ts';
 import { getActiveCounter, getHiddenVices, getRevealedVices, prepareCounter } from './depthMechanics.ts';
 import { getTeamworkBonus } from './depth/lockerRoom.ts';
@@ -390,8 +391,7 @@ function duoCard(state: FmCareerState): WeekCard[] {
 const STYLE_NAME: Record<TeamStyle, string> = { PADRAO: 'Padrão', AGRESSIVO: 'Agressivo', LENTO: 'Lento', ANTI_STRAT: 'Anti-Strat' };
 
 /** Como o adversário joga, pelo quinteto que ele põe em campo. */
-export const rivalStyle = (opponent: RealClub): StyleRead =>
-  readLineupStyle(startersOf(opponent).map((p) => ({ nick: p.nick, role: p.role, skill: p.overall, age: p.age })));
+export const rivalStyle = (opponent: RealClub): StyleRead => readTeam(startersOf(opponent));
 
 /** Parte dos rounds em que o rival ainda está no estilo que o time preparou: apanhando, ele muda. */
 export const STYLE_HOLD = 0.6;
