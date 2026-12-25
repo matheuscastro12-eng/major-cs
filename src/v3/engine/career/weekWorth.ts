@@ -5,7 +5,7 @@ import type { MapId, MatchTopic } from '../../types.ts';
 import { averagePp } from '../prep.ts';
 import { strengthParts, sumParts } from './chance.ts';
 import { hasStudied } from './depth/playbook.ts';
-import { canRunSchedule, getWeeklySchedule, runScheduleDay, scrimLesson, scrimmedMaps } from './depth/staff.ts';
+import { canRunSchedule, finishScheduleWeek, getWeeklySchedule, runScheduleDay, scrimLesson, scrimmedMaps } from './depth/staff.ts';
 import type { TrainingBlock } from './depth/types.ts';
 import { freeDays, getDiary, MATCH_DAY, trainedDays, withDiary } from './diary.ts';
 import { careerPrep, drillPrep, PP_STRENGTH, rivalAsk } from './prepCards.ts';
@@ -39,6 +39,10 @@ export interface WeekWorth {
 const WORKDAYS: FmWorkday[] = [0, 1, 2, 3, 4];
 const rivalOf = (state: FmCareerState): RealClub | undefined => state.clubs.find((c) => c.id === state.nextOpponentId);
 const starters = (state: FmCareerState, of: 'fatigue' | 'morale'): number => mean(startersOf(getUserClub(state)).map((p) => p[of]));
+
+/** O mesmo save na véspera do jogo, com os dias que faltam treinados como a agenda está. Sem dia por fazer, o próprio. */
+export const weekPlayed = (state: FmCareerState): FmCareerState =>
+  (canRunSchedule(state) && getDiary(state).day < MATCH_DAY ? finishScheduleWeek((freeDays(state) as FmWorkday[]).reduce(runScheduleDay, state)) : state);
 
 /** Força contra este rival neste mapa, já com o que as scrims da semana deixam nele quando a agenda fecha. */
 function strength(state: FmCareerState, opponent: RealClub, mapId: MapId): number {

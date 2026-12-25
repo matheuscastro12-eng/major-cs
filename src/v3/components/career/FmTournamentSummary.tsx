@@ -14,7 +14,7 @@ import { firstNames, roundShort } from "./cupText";
 import FmDuel, { MapScene } from "./FmDuel";
 import { fmHref } from "./fmRoutes";
 import { clubOf, dayFull, placeText, stakes, tagOf } from "./fmText";
-import { mapName, moneyK } from "./fmWeek";
+import { mapName, moneyK, saturdayPct } from "./fmWeek";
 import type { FmWeek } from "./fmWeek";
 import { nextEvent } from "./nextEvent";
 import { cardName } from "./prepText";
@@ -50,7 +50,10 @@ function ClubGame({ s, w, v }: { s: F.FmCareerState; w: FmWeek; v: FmCompetition
     // O comando da barra já é o pré-jogo.
     led = F.getAdvanceStops(s)[0]?.kind === "FIXTURE",
     round = node && `${v.stages.length > 1 ? `${stageName(v.stages[node.stage ?? 0])} · ` : ""}${roundShort(node.round)}`,
-    chance = record ? null : w.chance;
+    chance = record ? null : w.chance,
+    // Até sábado o treino marcado ainda mexe nela.
+    saturday = useMemo(() => saturdayPct(s), [s]),
+    estimate = t(saturday === null ? "fm.match.estimate" : "fm.match.estimateToday");
   return (
     <div className="cup-next" data-travel-from="jogo">
       <MapScene mapId={w.mapId} />
@@ -70,11 +73,12 @@ function ClubGame({ s, w, v }: { s: F.FmCareerState; w: FmWeek; v: FmCompetition
           )}
         </FmDuel>
         {chance !== null && (
-          <div className="fm-estimate">
+          <div className="fm-estimate" style={saturday === null ? undefined : ({ "--then": `${saturday}%` } as CSSProperties)}>
             <b>{chance}%</b>
-            <span>{t("fm.match.estimate")}</span>
+            <span>{estimate}</span>
             <b>{100 - chance}%</b>
-            <progress value={chance} max={100} aria-label={t("fm.match.estimate") + " · " + w.club.tag} />
+            <progress value={chance} max={100} aria-label={`${estimate} · ${w.club.tag}`} />
+            {saturday !== null && <p>{t("chance.saturday", { pct: saturday })}</p>}
           </div>
         )}
       </div>
