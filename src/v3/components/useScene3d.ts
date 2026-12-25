@@ -74,8 +74,10 @@ export function useScene3d(): [SceneState, (e: SceneEvent) => void] {
   return [
     state,
     (e) => {
-      if (e.kind === "FELL") noteTrouble(`A cena 3D caiu no gráfico ${quality === "high" ? "alto" : "leve"}`);
-      if (e.kind === "FELL" && quality === "high") noteFall();
+      if (e.kind === "FELL") {
+        noteTrouble(`A cena 3D caiu no gráfico ${quality === "high" ? "alto" : "leve"}`);
+        noteFall();
+      }
       send(e);
     },
   ];

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { flatten, readScreen, saveScreen, screenOf } from "./viewPrefs";
+import { fellLately, flatten, noteFall, readScreen, saveScreen, sceneQuality, screenOf } from "./viewPrefs";
 
 const shelf = () => {
   const disk = new Map<string, string>();
@@ -25,5 +25,30 @@ describe("minimapa só nesta partida", () => {
     vi.stubGlobal("sessionStorage", undefined);
     flatten("m1");
     expect(screenOf("m1")).toBe("3D");
+  });
+});
+
+describe("depois de uma queda de vídeo", () => {
+  const DAY = 86_400_000, day = (n: number) => vi.setSystemTime(Date.UTC(2030, 0, 1) + n * DAY);
+  beforeEach(() => {
+    vi.useFakeTimers();
+    return () => vi.useRealTimers();
+  });
+  it("a próxima cena abre leve e com cuidado, por três dias", () => {
+    day(0);
+    expect(fellLately()).toBe(false);
+    noteFall();
+    expect([fellLately(), sceneQuality()]).toEqual([true, "low"]);
+    day(2);
+    expect(fellLately()).toBe(true);
+    day(4);
+    expect(fellLately()).toBe(false);
+  });
+  it("sem armazenamento, o cuidado vale enquanto a página está aberta", () => {
+    vi.stubGlobal("localStorage", undefined);
+    day(10);
+    expect(fellLately()).toBe(false);
+    noteFall();
+    expect(fellLately()).toBe(true);
   });
 });

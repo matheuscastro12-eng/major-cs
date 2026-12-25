@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  beginLoad, coverLoad, currentStep, endLoad, goFlat, isReady, isStaged, isWaiting, lastLoad, loadBytes, loadedPart, loadFailed, loadStep, onMatchLoad, readMatchLoad, retryLoad, sceneSignal,
+  beginLoad, coverLoad, currentStep, endLoad, goFlat, isReady, isStaged, isWaiting, lastLoad, loadBytes, loadedPart, loadFailed, loadStep, onMatchLoad, photosArrived, readMatchLoad, retryLoad, sceneSignal,
 } from './matchLoad.ts';
 
 afterEach(endLoad);
@@ -100,10 +100,11 @@ describe('carga da partida', () => {
     pass(700, () => loadStep('teams'));
     pass(1600, () => loadStep('map'));
     pass(2300, () => loadStep('light', 0.35));
+    pass(3900, photosArrived);
     pass(4800, () => loadStep('light', 0.9));
     pass(5000, () => loadStep('light', 0.9));
     endLoad();
-    expect(lastLoad()).toEqual({ teams: 700, map: 1600, scene: 2300, photos: 4800, shaders: 4800 });
+    expect(lastLoad()).toEqual({ teams: 700, map: 1600, scene: 2300, photos: 3900, shaders: 4800 });
     beginLoad('m2');
     expect(lastLoad()).toEqual({});
     now.mockRestore();
@@ -116,9 +117,11 @@ describe('carga da partida', () => {
     loadStep('map');
     loadBytes(100);
     loadFailed();
+    photosArrived();
     coverLoad(true);
     goFlat();
     expect(tell).not.toHaveBeenCalled();
+    expect(lastLoad()).toEqual({});
     expect(loadedPart(readMatchLoad())).toBe(0);
     stop();
   });

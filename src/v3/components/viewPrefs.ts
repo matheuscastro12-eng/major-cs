@@ -14,7 +14,7 @@ const ENCORE_KEY = "rtm-v3-live-replay";
 const FELL_KEY = "rtm-v3-live-fell";
 /** Fica só na aba: a partida que abre pelo minimapa a pedido, sem mudar a preferência. */
 const FLAT_KEY = "rtm-v3-live-flat";
-/** Por este tempo depois de uma queda, o automático abre leve. */
+/** Por este tempo depois de uma queda, a cena abre com cuidado. */
 const CAREFUL_MS = 3 * 86_400_000;
 
 type Shelf = "localStorage" | "sessionStorage";
@@ -58,11 +58,18 @@ export const readGraphics = (): Graphics => {
   return saved === "HIGH" || saved === "LIGHT" ? saved : "AUTO";
 };
 export const saveGraphics = (graphics: Graphics) => write(GRAPHICS_KEY, graphics);
-/** A placa largou a cena no gráfico alto. */
-export const noteFall = () => write(FELL_KEY, String(Date.now()));
+/** A última queda desta visita: vale também sem armazenamento. */
+let fell = 0;
+/** A placa largou a cena. */
+export const noteFall = () => {
+  fell = Date.now();
+  write(FELL_KEY, String(fell));
+};
+/** A placa largou a cena há pouco: a próxima abre leve e monta os materiais um grupo por vez. */
+export const fellLately = () => Date.now() - Math.max(fell, Number(read(FELL_KEY) ?? 0)) < CAREFUL_MS;
 /** O gráfico da próxima cena. */
 export function sceneQuality(): Quality {
   const graphics = readGraphics();
   if (graphics !== "AUTO") return graphics === "HIGH" ? "high" : "low";
-  return Date.now() - Number(read(FELL_KEY) ?? 0) < CAREFUL_MS ? "low" : deviceQuality();
+  return fellLately() ? "low" : deviceQuality();
 }

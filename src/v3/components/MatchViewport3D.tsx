@@ -22,6 +22,7 @@ import { preloadWeaponModels } from '../engine/render3d/weapons3d.ts';
 import type { ViewmodelCosmetics, WeaponSticker } from '../engine/render3d/weapons3d.ts';
 import type { HighlightClip, LiveMatchState, MapId, MapMeta } from '../types.ts';
 import { useLoadAttempt, useStaged } from './useMatchLoad.ts';
+import { fellLately } from './viewPrefs.ts';
 
 export interface MatchViewport3DProps {
   /** Fonte única da verdade. O viewport só desenha; quem avança a partida é o pai. */
@@ -236,7 +237,7 @@ export function MatchViewport3D({
       const scene = await createMatchScene(target, assets, parts, radar, mapId, () => latest.current, () => {
         flags.__RTM_READY = true;
         setStatus({ mapId, kind: 'ready' });
-      }, () => { if (!cancelled) down('FELL', assets!); }, visual);
+      }, () => { if (!cancelled) down('FELL', assets!); }, visual, fellLately());
       // Saiu da partida enquanto a cena montava, em fatias.
       if (cancelled) scene.dispose(); else sceneRef.current = scene;
     }
