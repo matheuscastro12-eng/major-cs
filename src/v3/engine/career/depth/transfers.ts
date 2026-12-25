@@ -22,6 +22,8 @@ const RATE: Record<MarketPhase, [sure: number, extra: number]> = { ABERTA: [1, 0
 /** Sem fechamento por três semanas, alguém se mexe de qualquer jeito. */
 const QUIET_WEEKS = 3;
 const MOVES_LIMIT = 40;
+/** Quem acabou de chegar tem um tempo de casa: não vira moeda de troca nem alvo na semana seguinte. */
+const SETTLE_WEEKS = 8;
 const RIVAL_ROSTER = 6;
 const FREE_LIMIT = 40;
 /** Parte do caixa que um clube põe num nome só. */
@@ -95,16 +97,17 @@ function openMove(state: FmCareerState, topic: string, closed: Set<string>): FmC
   const { moves } = getDepth(state);
   const live = moves.filter((m) => m.status === 'RUMOR');
   const busy = new Set([...closed, ...live.flatMap((m) => [m.fromClubId, m.toClubId])]);
-  const wanted = new Set(live.map((m) => m.playerId));
+  const now = absWeek(state);
+  const fresh = new Set(moves.filter((m) => m.status === 'FECHADO' && now - m.dueAbsWeek < SETTLE_WEEKS).map((m) => m.playerId));
+  const wanted = new Set([...live.map((m) => m.playerId), ...fresh]);
   const { vrsRank } = getUserClub(state);
   const isWatched = (c: RealClub) => c.vrsRank <= WATCHED.top || Math.abs(c.vrsRank - vrsRank) <= WATCHED.near;
-  const hungry = state.clubs.filter((c) => c.id !== state.userClubId && !busy.has(c.id))
+  const hungry = state.clubs.filter((c) => c.id !== state.userClubId && !busy.has(c.id) && !fresh.has(weakLink(c).id))
     .map((c) => ({ c, hunger: lineupStrength(c) - weakLink(c).overall + (onLosingRun(c) ? 4 : 0) + (isWatched(c) ? WATCHED.pull : 0) + rng() * 8 })).sort((a, b) => b.hunger - a.hunger);
   for (const { c } of hungry.slice(0, 12)) {
     const lead = leadsFor(state, c, busy, rng).find((l) => !wanted.has(l.target.id) && l.score > MIN_GAIN);
     if (!lead) continue;
     const { buyer, seller, slot, target, priceK, back, reason } = lead;
-    const now = absWeek(state);
     const move: MarketMove = {
       id: `mov-${state.nextSerial}`, playerId: target.id, playerNick: target.nick, fromClubId: seller?.id ?? FREE_AGENT_CLUB_ID, fromName: seller?.name ?? 'Agente livre',
       toClubId: buyer.id, toName: buyer.name, priceK, outId: slot.id, outNick: slot.nick, back, reason,
