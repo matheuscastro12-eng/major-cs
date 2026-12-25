@@ -12,11 +12,14 @@
  * Pode rodar de novo: sem vão, não muda nada.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { MAP_IDS } from '../src/v3/data/maps.ts';
+import { trianglesOf, unpackWorld } from '../src/v3/engine/cs/worldFormat.ts';
 import { MeshRay } from '../src/v3/engine/render3d/meshRay.ts';
 import { LOOSE, parseLightData, sampleLight } from '../src/v3/engine/render3d/navPaths.ts';
 import type { MapNavData } from '../src/v3/engine/render3d/navPaths.ts';
 import type { MapId, MapMeta } from '../src/v3/types.ts';
+import { playedCells } from './bake-light/eyes.ts';
 import { readShape, writeShape } from './shapeFile.ts';
 
 const DIR = new URL('../public/maps3d/', import.meta.url).pathname;
@@ -53,6 +56,11 @@ const SPECK = 0.12;
 const SLABS: Partial<Record<MapId, { top: number; under: number }>> = { de_train: { top: 3.2612, under: 3.081 } };
 const HOLE_AREA = 25;
 const HOLE_RIM = 0.7;
+/** Furo miúdo: amostras por casa da engine, e o maior que se cerze, em m². Acima disso é vão de verdade. */
+const STITCHES = 4;
+const SMALL_HOLE = 0.6;
+/** Degrau, em metros, que ainda é a fresta entre duas lajes. */
+const CRACK = 0.25;
 
 interface Surface { y: number; tri: number }
 interface Fill { i: number; k: number; plane: number; y: number; far: number; from: [number, number]; stop: boolean }
@@ -445,8 +453,122 @@ function mend(mapId: MapId): void {
   writeFileSync(`${DIR}${mapId}_meta.json`, text.replace(/"vertices": \d+/, `"vertices": ${nv + quads * 4}`).replace(/"triangles": \d+/, `"triangles": ${nt + quads * 2}`));
 }
 
+/** Cerze os furos miúdos do piso em que se anda: um triângulo a menos na redução, e por ele aparecia o escuro de baixo. */
+function darn(mapId: MapId): void {
+  const text = readFileSync(`${DIR}${mapId}_meta.json`, 'utf8');
+  const raw = buffer(`${mapId}.bin`);
+  const [nv, nt] = new Uint32Array(raw, 0, 2);
+  const shape = readShape(`${DIR}${mapId}_shape.bin`);
+  const ray = new MeshRay(trianglesOf(raw));
+  const world = unpackWorld(gunzipSync(readFileSync(`${DIR}${mapId}_engine.bin`)));
+  const { col, gx, height, origin, cell, metre } = world;
+  const step = cell / STITCHES;
+  const y = (c: number) => origin[1] + height[c] * 0.005 * metre;
+  const [px, pz] = [(i: number) => origin[0] + ((i + 0.5) / STITCHES - 0.5) * cell, (k: number) => origin[2] + ((k + 0.5) / STITCHES - 0.5) * cell];
+  const floor = (i: number, k: number, from: number, to: number): { y: number; tri: number } | null => {
+    const [x, z] = [px(i), pz(k)];
+    const t = ray.hit({ x, y: from, z }, { x, y: to, z });
+    return t === null ? null : { y: from + (to - from) * t, tri: ray.last };
+  };
+  const RING = [-1, 0, 1].flatMap((a) => [-1, 0, 1].map((b) => [a, b])).filter(([a, b]) => a || b);
+
+  // ── O vazio que começa no piso em que se anda, até fechar. Se cresce demais é beirada, e fica como está ──
+  const name = (i: number, k: number, layer: number) => `${i},${k},${layer}`;
+  const layerOf = (h: number) => Math.round(h / (STEP * metre));
+  const bareAt = (i: number, k: number, h: number) => !floor(i, k, h + 0.3 * metre, h - 0.3 * metre);
+  const seen = new Set<string>();
+  const most = SMALL_HOLE / (step / metre) ** 2;
+  const found: { spots: Set<string>; mid: number }[] = [];
+  playedCells(world).forEach((on, c) => {
+    if (!on) return;
+    const [i0, k0] = [(col[c] % gx) * STITCHES, Math.floor(col[c] / gx) * STITCHES];
+    const h = y(c);
+    const layer = layerOf(h);
+    for (let a = -1; a <= STITCHES; a++) for (let b = -1; b <= STITCHES; b++) {
+      const start = name(i0 + a, k0 + b, layer);
+      if (seen.has(start)) continue;
+      seen.add(start);
+      if (!bareAt(i0 + a, k0 + b, h)) continue;
+      const group = [[i0 + a, k0 + b]];
+      const own = new Set([start]);
+      let open = false;
+      for (let n = 0; n < group.length && !open; n++) for (const [da, db] of RING) {
+        const [i, k] = [group[n][0] + da, group[n][1] + db];
+        const key = name(i, k, layer);
+        if (own.has(key)) continue;
+        if (!bareAt(i, k, h)) { seen.add(key); continue; }
+        // Já visto e vazio: é de um vão que não fechou.
+        if (seen.has(key) || group.length > most) { open = true; break; }
+        seen.add(key);
+        own.add(key);
+        group.push([i, k]);
+      }
+      if (!open) found.push({ spots: new Set(group.map((q) => q.join())), mid: h });
+    }
+  });
+
+  // ── Cada furo no plano do piso em volta, com uma amostra de sobra por baixo dele ──
+  const quads: { plane: number; points: [number, number, number][] }[] = [];
+  let [holes, square] = [0, 0];
+  for (const { spots, mid } of found) {
+    const bareSpots = spots.size;
+    const rim = new Map<string, { i: number; k: number; y: number; plane: number }>();
+    for (const spot of spots) {
+      const [i, k] = spot.split(',').map(Number);
+      for (const [a, b] of RING) {
+        const key = `${i + a},${k + b}`;
+        const hit = spots.has(key) || rim.has(key) ? null : floor(i + a, k + b, mid + 0.4 * metre, mid - 0.4 * metre);
+        if (hit) rim.set(key, { i: i + a, k: k + b, y: hit.y, plane: shape.of[hit.tri] });
+      }
+    }
+    // Pé de coluna e de caixa também não tem piso embaixo, e ninguém vê: da volta não se enxerga o meio dele.
+    const centre = [...spots].map((q) => q.split(',').map(Number)).reduce((sum, [i, k]) => [sum[0] + px(i) / bareSpots, sum[1] + pz(k) / bareSpots], [0, 0]);
+    const hidden = [...rim.values()].filter((q) => ray.hit({ x: px(q.i), y: q.y + 0.12 * metre, z: pz(q.k) }, { x: centre[0], y: q.y + 0.12 * metre, z: centre[1] }) !== null).length;
+    if (hidden > rim.size * 0.5) continue;
+    const sides = new Map<number, { i: number; k: number; y: number }[]>();
+    for (const q of rim.values()) if (q.plane !== LOOSE && Math.abs(shape.table[q.plane * 4 + 1]) > 0.7) sides.set(q.plane, [...sides.get(q.plane) ?? [], q]);
+    const levels = [...sides].map(([plane, own]) => {
+      const [b, c] = [-shape.table[plane * 4] / shape.table[plane * 4 + 1], -shape.table[plane * 4 + 2] / shape.table[plane * 4 + 1]];
+      const a = own.reduce((sum, q) => sum + q.y - b * px(q.i) - c * pz(q.k), 0) / own.length;
+      return { plane, share: own.length, level: (i: number, k: number) => a + b * px(i) + c * pz(k) };
+    }).sort((p, q) => q.share - p.share);
+    const near = (p: (typeof levels)[number], from: number, to: number) => [...rim.values()].filter((q) => q.y - p.level(q.i, q.k) > from * metre && q.y - p.level(q.i, q.k) < to * metre).length;
+    // Fresta entre uma laje e a de cima, sem o espelho do degrau: fecha no plano da de baixo, entrando por baixo da outra.
+    const flat = levels[0] && near(levels[0], -0.05, 0.05) >= rim.size * 0.6 ? levels[0]
+      : levels.find((p) => p.share > rim.size * 0.25 && near(p, -0.03, 0.03) > rim.size * 0.3 && near(p, -0.03, CRACK) > rim.size * 0.95);
+    if (!flat) continue;
+    const { plane, level } = flat;
+    for (const [key, q] of rim) if (q.y - level(q.i, q.k) > -SINK * metre) spots.add(key);
+    holes++;
+    square += bareSpots * (step / metre) ** 2;
+    const left = new Set(spots);
+    for (const key of [...spots].map((q) => q.split(',').map(Number)).sort((p, q) => p[1] - q[1] || p[0] - q[0])) {
+      const [i, k] = key;
+      if (!left.has(`${i},${k}`)) continue;
+      let [w, h] = [1, 1];
+      while (left.has(`${i + w},${k}`)) w++;
+      while (Array.from({ length: w }, (_, q) => left.has(`${i + q},${k + h}`)).every(Boolean)) h++;
+      for (let q = 0; q < h; q++) for (let n = 0; n < w; n++) left.delete(`${i + n},${k + q}`);
+      const point = (u: number, v: number): [number, number, number] => [px(u - 0.5), level(u - 0.5, v - 0.5) - SINK * metre, pz(v - 0.5)];
+      const up = [point(i, k), point(i, k + h), point(i + w, k + h), point(i + w, k)];
+      quads.push({ plane, points: shape.table[plane * 4 + 1] >= 0 ? up : up.reverse() });
+    }
+  }
+  console.log(`${mapId}: ${holes} furos miúdos, ${square.toFixed(2)} m², ${quads.length * 2} triângulos`);
+  if (!quads.length) return;
+  const corners = quads.flatMap((q) => q.points);
+  writeFileSync(`${DIR}${mapId}.bin`, Buffer.concat([
+    bytes(Uint32Array.of(nv + corners.length, nt + quads.length * 2)), bytes(new Float32Array(raw, 8, nv * 3)), bytes(Float32Array.from(corners.flat())),
+    bytes(new Float32Array(raw, 8 + nv * 12, nv * 2)), bytes(Float32Array.from(corners.flatMap(([x, , z]) => [0.5 + x / 100, 0.5 - z / 100]))),
+    bytes(new Uint32Array(raw, 8 + nv * 20, nt * 3)), bytes(Uint32Array.from(quads.flatMap((_, i) => [0, 1, 2, 0, 2, 3].map((k) => nv + i * 4 + k)))),
+  ]));
+  writeShape(`${DIR}${mapId}_shape.bin`, { table: shape.table, of: Uint16Array.from([...shape.of, ...quads.flatMap((q) => [q.plane, q.plane])]), filled: shape.filled });
+  writeFileSync(`${DIR}${mapId}_meta.json`, text.replace(/"vertices": \d+/, `"vertices": ${nv + corners.length}`).replace(/"triangles": \d+/, `"triangles": ${nt + quads.length * 2}`));
+}
+
 const wanted = process.argv.slice(2) as MapId[];
 for (const id of wanted.length ? wanted : MAP_IDS) {
   fill(id);
   mend(id);
+  darn(id);
 }

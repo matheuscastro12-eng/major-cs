@@ -2,14 +2,13 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { linesOf, titleOf } from '../../hltv/testKit.ts';
 import { setLocale } from '../../../i18n';
-import { ageText } from '../../../data/realTeams.ts';
 import { absOf, chaptersOf, frontPage } from '../../hltv/desk.ts';
 import type { HltvArticle } from '../../hltv/hltvEngine.ts';
 import type { RealClub } from '../../../data/realTeams.ts';
 import { absDay, firstDayOf } from '../diary.ts';
 import * as F from '../fmCareer.ts';
 import type { FmCareerState, MarketMove, NegotiationTable } from '../fmCareer.ts';
-import { ratingOf } from '../news.ts';
+import { ratingOf } from '../../hltv/tale.ts';
 import { rungOf, weekOfYear } from '../shared.ts';
 import { advance, atDesk, career, expectHealthy, pass, patch, quiet, rich } from './testKit.ts';
 import { advanceRumors } from './transfers.ts';
@@ -34,7 +33,7 @@ function truth(s: FmCareerState, m: MarketMove): Record<string, unknown> {
   const cover = seller?.players.filter((p) => !p.isStarter).sort((a, b) => b.overall - a.overall)[0];
   return {
     nick: m.playerNick, to: m.toName, from: m.fromName, out: m.outNick, priceK: m.priceK, week: weekOfYear(m.dueAbsWeek),
-    ...(player && { age: ageText(player), rating: ratingOf(player), months: player.contractMonths, since: F.shelfOf(s, player)?.since }),
+    ...(player && { age: player.age, rating: ratingOf(player), months: player.contractMonths, since: F.shelfOf(s, player)?.since }),
     ...(buyer && { toRank: buyer.vrsRank, pct: Math.round((m.priceK / buyer.balanceK) * 100) }), ...(seller && { fromRank: seller.vrsRank }), ...(cover && { cover: cover.nick, coverRating: ratingOf(cover) }),
   };
 }
@@ -116,19 +115,21 @@ describe('o negócio dos outros em capítulos', () => {
     for (const old of before) expect([pairOf(old).split('>')[0], chaptersOf(hltv.articles, old).after.at(-1 - before.indexOf(old))]).toEqual([pairOf(now).split('>')[0], now]);
     expect(after.every((a) => dayOf(a) >= dayOf(now))).toBe(true);
     for (const s of days) {
-      const { lead, medium, briefs } = frontPage(s.hltv.articles, F.absWeek(s), s.userClubId);
+      const { lead, medium, briefs } = frontPage(s.hltv.articles, { absWeek: F.absWeek(s), day: F.getDiary(s).day }, s.userClubId);
       for (const a of [lead!, ...medium, ...briefs]) expect([titleOf(a), chaptersOf(s.hltv.articles, a).after]).toEqual([titleOf(a), []]);
     }
   });
 
   it('quem passa dia a dia e quem pula para segunda leem os mesmos capítulos, uma vez cada', () => {
-    const monday = days.find((s) => F.getDiary(s).day === 0 && F.getDepth(s).moves.filter((m) => m.told === 0).length > 1)!;
-    const at = absDay(monday);
-    const daily = [0, 1, 2, 3, 4, 5, 6].reduce((s, d) => advanceRumors(s, at + d), monday);
-    const jump = advanceRumors(monday, at + 6);
-    expect(jump.hltv.articles.length).toBeGreaterThan(monday.hltv.articles.length + 1);
-    expect([daily.hltv.articles, F.getDepth(daily).moves]).toEqual([jump.hltv.articles, F.getDepth(jump).moves]);
-    expect(advanceRumors(jump, at + 6)).toBe(jump);
+    const chapters = days.filter((s) => F.getDiary(s).day === 0).map((monday) => {
+      const at = absDay(monday);
+      const daily = [0, 1, 2, 3, 4, 5, 6].reduce((s, d) => advanceRumors(s, at + d), monday);
+      const jump = advanceRumors(monday, at + 6);
+      expect([daily.hltv.articles, F.getDepth(daily).moves]).toEqual([jump.hltv.articles, F.getDepth(jump).moves]);
+      expect(advanceRumors(jump, at + 6)).toBe(jump);
+      return jump.hltv.nextId - monday.hltv.nextId;
+    });
+    expect(Math.max(...chapters)).toBeGreaterThan(1);
   });
 
   it('save de antes dos capítulos abre: o rumor que já tinha saído fecha, e a matéria escrita continua como estava', () => {

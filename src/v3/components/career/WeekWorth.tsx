@@ -1,89 +1,16 @@
 import { useMemo } from "react";
-import type { ReactNode } from "react";
 import * as F from "../../engine/career/fmCareer";
 import type { FmTrainingFocus } from "../../engine/career/types";
 import { formatNumber, td, tk, useI18n } from "../../i18n";
 import type { MapId } from "../../types";
-import NumberShift from "../motion/NumberShift";
-import { fmHref, RIVAL } from "./fmRoutes";
-import { dayFull, growthCause, nickOf } from "./fmText";
-import { mapName, weekOf } from "./fmWeek";
-import { oftenText, pp, weekPoints, whenText } from "./prepText";
+import { growthCause, nickOf } from "./fmText";
+import { weekOf } from "./fmWeek";
+import { oftenText, pp, tenths, whenText } from "./prepText";
 import "./prep.css";
 import "./week.css";
 
 type SetState = (n: F.FmCareerState) => void;
 const percent = (n: number) => `${formatNumber(Math.round(n * 100))}%`;
-const plain = (n: number) => formatNumber(n, { maximumFractionDigits: 1 });
-const toneOf = (n: number) => (n >= 0.05 ? "good" : n <= -0.05 ? "bad" : undefined);
-
-/** Marca o lugar do número dentro da frase: cada idioma põe o dele onde precisa. */
-const SLOT = "\u0000";
-function Around({ text, children }: { text: string; children: ReactNode }) {
-  const [before, after] = text.split(SLOT);
-  return (
-    <>
-      {before.trim() && <span>{before.trim()}</span>}
-      {children}
-      {after?.trim() && <span>{after.trim()}</span>}
-    </>
-  );
-}
-
-/** Quanto a agenda vale contra o próximo adversário, o que ela custa, e o que eles treinaram. */
-export function WeekWorth({ s, set, w }: { s: F.FmCareerState; set: SetState; w: F.WeekWorth }) {
-  const { t } = useI18n(),
-    rival = F.getNextFmOpponent(s),
-    asked = useMemo(() => F.prepMoves(s, s.selectedMapId).find((m) => m.kind === "TRAIN"), [s]);
-  if (!rival) return null;
-  const { theirs, fatigue, morale } = w,
-    block = theirs.ask && td(F.TRAINING_BLOCKS[F.TOPIC_BLOCK[theirs.ask]].label),
-    days = asked?.kind === "TRAIN" ? asked.days.map(dayFull).join(", ") : "",
-    cost = Math.round(fatigue.points * 10) / 10;
-  return (
-    <div className="week-worth">
-      <div>
-        <h3>
-          <Around text={t("training.worth.title", { value: SLOT, name: rival.name })}>
-            <strong data-tone={toneOf(w.points)}>
-              <NumberShift value={w.points} digits={1} format={weekPoints} formatDiff={plain} />
-            </strong>
-          </Around>
-        </h3>
-        <p>{t("training.worth.chance", { map: mapName(w.mapId), from: percent(w.from), to: percent(w.to) })}</p>
-        <p>
-          <span>
-            {t("training.worth.fatigue", { now: Math.round(fatigue.now), then: Math.round(fatigue.then) })}
-            {cost < 0 && <b className="bad"> {weekPoints(cost)}</b>}
-          </span>
-          <span>{t("training.worth.morale", { now: Math.round(morale.now), then: Math.round(morale.then) })}</span>
-        </p>
-      </div>
-      <div>
-        <h3>
-          <Around text={t("training.theirs.title", { value: SLOT })}>
-            <strong data-tone="bad">{weekPoints(theirs.points)}</strong>
-          </Around>
-        </h3>
-        {!block && (
-          <>
-            <p>{t("training.theirs.unknown")}</p>
-            <a href={fmHref("sala", RIVAL)}>{t("fm.overview.study", { tag: rival.tag })}</a>
-          </>
-        )}
-        {block && (
-          <>
-            <p>{td(theirs.card.label)} · {whenText(theirs.card)}</p>
-            <p>{t("training.theirs.answer", { block })}</p>
-            {asked?.kind === "TRAIN" && !asked.booked
-              ? <button onClick={() => set(F.trainAsked(s))}>{t("training.theirs.book", { block, days })} <b>{weekPoints(asked.gain)}</b></button>
-              : <p className="good">{asked ? t("training.theirs.booked", { days }) : t("training.theirs.done")}</p>}
-          </>
-        )}
-      </div>
-    </div>
-  );
-}
 
 const FOCUSES: readonly (readonly [FmTrainingFocus, string])[] = [
   ["MAPA", tk("tactics.mapa")], ["UTILITARIO", tk("roster.utilitaria")], ["RETAKE", tk("tactics.retake")],
@@ -108,7 +35,7 @@ export function FocusWeeks({ s, set, map }: { s: F.FmCareerState; set: SetState;
         return (
           <button key={k} aria-pressed={focus === k} disabled={!can} onClick={() => set(F.setTrainingFocus(s, k, map))}>
             <span>{td(label)}</span>
-            {w && <b data-top={values[i] === top || undefined}>{weekPoints(w.points)}</b>}
+            {w && <b data-top={values[i] === top || undefined}>{tenths(w.points)}</b>}
             {w && <small>{t("training.focus.cost", { value: tired ? pp(tired!) : "0" })}</small>}
           </button>
         );

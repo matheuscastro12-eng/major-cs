@@ -54,6 +54,8 @@ describe("matéria, partida, time e jogador por cima do jogo", () => {
     }
     // Item que já saiu do save fica com o nome da seção, e cada seção tem o seu.
     expect(pageName(s, "#carreira/hltv/partida/nada")).toBe(pageName(s, "#carreira/hltv/partidas"));
+    // Quem veio do HLTV aberto da Central lê o mesmo nome.
+    for (const { href, name } of items) expect(pageName(s, href.replace("#carreira/", "#"))).toBe(name);
     expect(new Set(["noticias", "partidas", "ranking", "jogadores", "eventos", "transferencias", "pickem", "hall"].map((x) => pageName(s, `#carreira/hltv/${x}`))).size).toBe(8);
   });
 

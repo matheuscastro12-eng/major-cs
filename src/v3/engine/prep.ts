@@ -3,9 +3,11 @@
 import type { CoachChoice, CoachTimeoutSpeech, LiveMatchState, LiveUnit, MatchTopic, PrepCard, PrepWhen, Side, TeamStyle } from '../types.ts';
 import { openCall } from './calls.ts';
 import { coachPp, matchupPp, rivalRead } from './coach.ts';
+import { cheapSide } from './matchCauses.ts';
 import { nervesPp, rivalMood } from './nerves.ts';
 import type { Mood } from './nerves.ts';
 import { HALFTIME_AFTER_ROUND, isMapPoint, opensHalf } from './overtime.ts';
+import { repeatPp } from './plays.ts';
 
 /** A soma do banco num round não passa disto: nenhuma semana joga a partida sozinha. */
 export const MAX_BENCH_PP = 15;
@@ -20,12 +22,13 @@ export const MOVE_ROUNDS = 0.75;
  * Medido em ENGINE/tools/moments.ts.
  */
 const MOMENT: Record<PrepWhen, { share: number; force: number }> = {
-  ALWAYS: { share: 1, force: 1 }, TR: { share: 0.5, force: 1 }, CT: { share: 0.5, force: 1 },
+  ALWAYS: { share: 1, force: 1 }, PLAY: { share: 0.12, force: 1 }, TR: { share: 0.5, force: 1 }, CT: { share: 0.5, force: 1 },
   PISTOL: { share: 0.09, force: 0.9 }, FORCE: { share: 0.1, force: 1.3 }, AWP: { share: 0.45, force: 3 }, PAUSE: { share: 0.12, force: 1 },
   FAKE: { share: 0.12, force: 1.1 }, SPLIT: { share: 0.2, force: 1.6 }, DEFEND: { share: 0.4, force: 2 }, HIT_A: { share: 0.22, force: 2 }, HIT_B: { share: 0.18, force: 2.2 },
   RETAKE: { share: 0.2, force: 1.9 }, POSTPLANT: { share: 0.28, force: 3 }, EXECUTE: { share: 0.4, force: 2 },
   SITE_A: { share: 0.2, force: 2.4 }, SITE_B: { share: 0.2, force: 2.4 }, OPENING: { share: 1, force: 4 }, TRADES: { share: 0.9, force: 3 }, TRADED: { share: 0.9, force: 3 },
-  ANTI_ECO: { share: 0.14, force: 2 }, STAR: { share: 1, force: 4 }, LAST: { share: 0.05, force: 1 }, POINT: { share: 0.08, force: 1 },
+  // Eco e compra forçada juntas: o que se mediu no force, com a eco, em que já sobra pouco round para ganhar.
+  ANTI_ECO: { share: 0.25, force: 2.4 }, STAR: { share: 1, force: 4 }, LAST: { share: 0.05, force: 1 }, POINT: { share: 0.08, force: 1 },
   MOVE: { share: MOVE_ROUNDS, force: 1 },
 };
 
@@ -57,7 +60,7 @@ export function topicNow(m: LiveMatchState, topic: MatchTopic): boolean {
     case 'SITE_B': return !attack && pushing && m.targetSite === 'B';
     case 'OPENING': return !m.roundKills.length;
     case 'TRADES': return justLost(m, m.userSide);
-    case 'ANTI_ECO': return !!m.ecoSide && m.ecoSide !== m.userSide;
+    case 'ANTI_ECO': return cheapSide(m) === (attack ? 'CT' : 'TR');
   }
 }
 
@@ -81,12 +84,13 @@ export const ppNow = ({ plan }: Pick<LiveMatchState, 'plan'>, { source, pp }: Pi
   (source === 'PLAN' && pp < 0 && plan?.hit ? plan.gain ?? 0 : pp);
 
 /** O momento desta ficha é agora? */
-export function isLive(m: LiveMatchState, { when, side }: Pick<PrepCard, 'when' | 'side'>): boolean {
+export function isLive(m: LiveMatchState, { when, side, play }: Pick<PrepCard, 'when' | 'side' | 'play'>): boolean {
   const { userSide } = m;
   if (m.roundPhase === 'ended' || (side && side !== userSide)) return false;
   const pushing = m.roundPhase === 'execute' && m.c4State === 'carried';
   switch (when) {
     case 'ALWAYS': return true;
+    case 'PLAY': return !!m.play && m.play.id === play && !m.play.dropped;
     case 'TR': case 'CT': return when === userSide;
     case 'PISTOL': return m.round === 1 || m.round === HALFTIME_AFTER_ROUND + 1;
     case 'FORCE': return m.roundBuy?.[userSide === 'TR' ? 'CT' : 'TR'] === 'force';
@@ -112,6 +116,10 @@ function playbookPp(m: LiveMatchState): number {
   return (m.userSide === 'CT' ? ct : tr) + (isLive(m, { when: 'PISTOL' }) ? pistol : 0) + (topicNow(m, 'ANTI_ECO') ? antiEco : 0);
 }
 
+/** O valor da ficha neste round. O da jogada muda com as vezes que ela já saiu no mapa. */
+const cardPp = (m: LiveMatchState, card: PrepCard): number =>
+  (card.repeat !== undefined && m.play && m.play.id === card.play ? Math.round((card.pp - card.repeat + repeatPp(m.play.times)) * 10) / 10 : ppNow(m, card));
+
 /**
  * Vantagem do usuário em logit, por duelo: fichas, técnico, plano, fala e livro, com o teto do round. `foe` é o outro do
  * duelo: a resposta à AWP só pesa contra ela. Sem ele a conta é a da média do round.
@@ -130,8 +138,10 @@ export function benchLogit(m: LiveMatchState, foe?: LiveUnit | null): number {
       if (counts) trained += single && foe === undefined ? pp * PP_LOGIT : pp === card.pp ? card.logit : cardLogit({ pp, when: card.when });
       continue;
     }
-    pp += card.pp;
-    if (counts) logit += card.pp * (single && foe === undefined ? 1 : MOMENT[card.when].force);
+    // O que a engine já entrega em campo não entra duas vezes.
+    const left = cardPp(m, card) - (m.sim ? card.field ?? 0 : 0);
+    pp += left;
+    if (counts) logit += left * (single && foe === undefined ? 1 : MOMENT[card.when].force);
   }
   const room = Math.min(1, MAX_BENCH_PP / Math.max(1, Math.abs(pp)));
   return logit * room * PP_LOGIT + trained;
@@ -154,7 +164,7 @@ export function closePrep(m: LiveMatchState, won: boolean): void {
 /** O nome de uma ficha na tela: o da semana já vem pronto; o do banco a tela monta. */
 export type PrepName =
   | { label: string } | { mine: TeamStyle; rival: TeamStyle } | { choice: CoachChoice } | { speech: CoachTimeoutSpeech } | { mood: Mood };
-export interface PrepView extends Pick<PrepCard, 'id' | 'source' | 'when' | 'side' | 'pp'> {
+export interface PrepView extends Pick<PrepCard, 'id' | 'source' | 'when' | 'side' | 'pp' | 'play'> {
   name: PrepName;
   live: boolean;
   /** Já valeu neste round. */
@@ -173,10 +183,10 @@ const SIDE_OF: Partial<Record<PrepWhen, Side>> = {
   TR: 'TR', FAKE: 'TR', SPLIT: 'TR', HIT_A: 'TR', HIT_B: 'TR', POSTPLANT: 'TR', EXECUTE: 'TR', CT: 'CT', DEFEND: 'CT', RETAKE: 'CT', SITE_A: 'CT', SITE_B: 'CT',
 };
 
-/** Ainda pode valer neste round: o lado bate, e o que depende da compra ou da pausa já se sabe na largada. */
-export function canHappen(m: LiveMatchState, { when, side }: Pick<PrepCard, 'when' | 'side'>): boolean {
+/** Ainda pode valer neste round: o lado bate, e o que depende da jogada, da compra ou da pausa já se sabe na largada. */
+export function canHappen(m: LiveMatchState, { when, side, play }: Pick<PrepCard, 'when' | 'side' | 'play'>): boolean {
   if ((SIDE_OF[when] ?? m.userSide) !== m.userSide || (side && side !== m.userSide)) return false;
-  return !(['PISTOL', 'FORCE', 'PAUSE', 'ANTI_ECO', 'LAST', 'POINT'] as PrepWhen[]).includes(when) || m.roundPhase === 'ended' || isLive(m, { when, side });
+  return !(['PISTOL', 'FORCE', 'PAUSE', 'ANTI_ECO', 'PLAY', 'LAST', 'POINT'] as PrepWhen[]).includes(when) || m.roundPhase === 'ended' || isLive(m, { when, side, play });
 }
 
 /**
@@ -185,12 +195,12 @@ export function canHappen(m: LiveMatchState, { when, side }: Pick<PrepCard, 'whe
  */
 export function prepViews(m: LiveMatchState): PrepView[] {
   const views = (m.prep ?? []).flatMap((c): PrepView[] => {
-    const { id, source, when, side, label, rounds, won } = c;
+    const { id, source, when, side, play, label, rounds, won } = c;
     const off = !inForce(m, c);
     const [live, counted, total] = [off ? m.roundPhase !== 'ended' : isLive(m, c), off || m.prepSeen?.includes(id) === true, rounds?.length ?? 0];
     const open = source === 'PLAN' && m.plan?.hit !== undefined && m.plan.told === undefined && !off;
-    const pp = off ? Math.round(stalePp(m) * 10) / 10 : ppNow(m, c);
-    return c.secret && !live && !counted && !total ? [] : [{ id, source, when, side, pp, name: { label }, live, counted, total, won: won ?? 0, ...(open && { open }) }];
+    const pp = off ? Math.round(stalePp(m) * 10) / 10 : cardPp(m, c);
+    return c.secret && !live && !counted && !total ? [] : [{ id, source, when, side, pp, ...(play && { play }), name: { label }, live, counted, total, won: won ?? 0, ...(open && { open }) }];
   });
   const add = (id: string, pp: number, name: PrepName, more: Partial<PrepView> = {}) => {
     if (pp) views.push({ id, source: 'BENCH', when: 'ALWAYS', pp, name, live: m.roundPhase !== 'ended', counted: true, total: 0, won: 0, ...more });

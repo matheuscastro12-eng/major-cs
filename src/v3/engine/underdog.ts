@@ -1,6 +1,7 @@
 // O plano contra o favorito em campo: o que o time combina para cada round. Aqui só a regra; quem monta o round e fala é
 // liveMatch.ts.
-import type { LiveMatchState, PlanMove, Side } from '../types.ts';
+import { playById } from '../data/plays.ts';
+import type { LiveMatchState, PlanMove, PlayCall, Side } from '../types.ts';
 import { HABIT_ROUNDS, habitRoll, hitSite, stackSite } from './habits.ts';
 import { isLive, MOVE_ROUNDS } from './prep.ts';
 import { demoAttackShare } from './tactics/demoPlaybooks.ts';
@@ -25,12 +26,16 @@ const either = (first: boolean): 'A' | 'B' => (first ? 'A' : 'B');
 /** O bomb por onde o rival mais entra neste mapa. */
 const theirSite = (m: LiveMatchState) => either((m.rivalLean?.attackA ?? demoAttackShare(m.mapId)) >= 0.5);
 
-/** O combinado do round que abre agora. null quando ele é jogado como sempre. */
-export function planMove(m: LiveMatchState): PlanMove | null {
+/**
+ * O combinado do round que abre agora. null quando ele é jogado como sempre. `drawn` é a jogada que o livro sorteou: com ela, a
+ * jogada da casa é a do livro, e a que pune um costume só aparece quando vai para o bomb dele.
+ */
+export function planMove(m: LiveMatchState, drawn?: PlayCall | null): PlanMove | null {
   const { plan, userSide } = m;
   const card = m.prep?.find((c) => c.source === 'PLAN');
   if (!plan || !card || plan.dropped !== undefined) return null;
   const attack = userSide === 'TR';
+  const play = drawn ? playById(drawn.id) : undefined;
   const [roll, side] = [habitRoll(m, 'plano'), habitRoll(m, 'lado')];
   if (plan.path === 'HIDDEN') return isLive(m, card) ? { kind: 'HIDDEN', site: attack ? either(side < 0.5) : theirSite(m) } : null;
   if (card.when === 'MOVE') {
@@ -39,9 +44,14 @@ export function planMove(m: LiveMatchState): PlanMove | null {
       const [kind] = CHAOS[userSide].find(([, upTo]) => roll < upTo)!;
       return { kind, ...(kind !== 'PUSH' && { site: either(side < 0.5) }) };
     }
+    if (play) return { kind: 'SET', ...(play.site && { site: play.site }) };
     return attack ? { kind: 'SET', site: either(side < HOME_FIRST === demoAttackShare(m.mapId) >= 0.5) } : { kind: 'STACK', site: theirSite(m) };
   }
   // A resposta a um costume deles entra em campo do jeito dela; aqui só o bomb que ela escolhe.
-  const site = attack ? (roll < HABIT_ROUNDS ? hitSite(m) : null) : stackSite(m);
-  return site && plan.path === 'VICE' ? { kind: attack ? 'SET' : 'STACK', site } : null;
+  const site = attack ? (play || roll < HABIT_ROUNDS ? hitSite(m) : null) : stackSite(m);
+  if (!site || plan.path !== 'VICE' || (play && (play.site !== site || play.kind === 'RETAKE'))) return null;
+  return { kind: attack ? 'SET' : 'STACK', site };
 }
+
+/** Na correria e na jogada escondida o combinado é outra coisa que não o livro: naquele round o time não chama jogada dele. */
+export const isOffBook = ({ plan }: Pick<LiveMatchState, 'plan'>): boolean => !!plan?.move && (plan.path === 'CHAOS' || plan.path === 'HIDDEN');

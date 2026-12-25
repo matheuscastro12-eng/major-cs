@@ -1,6 +1,5 @@
 // Os mapas como saem do forno (public/maps3d): o que se desenha tem de cobrir o chão em que se joga, e o terreno de fora
 // não pode atravessá-lo. Trocou a malha ou a regra do forno, asse de novo com scripts/bake-light.mjs.
-// A Anubis ainda está com o assado antigo e entra aqui quando for assada com esta regra.
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import * as THREE from 'three';
@@ -20,11 +19,11 @@ import { createTrainYard } from '../../src/v3/engine/render3d/trainYard.ts';
 import type { MapId, MapMeta } from '../../src/v3/types.ts';
 import { playedCells } from './eyes.ts';
 
-const MAPS: MapId[] = ['de_inferno', 'de_mirage', 'de_train', 'de_dust2', 'de_ancient', 'de_nuke'];
+const MAPS: MapId[] = ['de_inferno', 'de_mirage', 'de_train', 'de_dust2', 'de_ancient', 'de_nuke', 'de_anubis'];
 /** m² de piso sem desenho embaixo que ainda se aceita. Na Dust2 sobram a picape entre o Mid e o CT, mais baixa que a colisão, e uma beirada fora do Long. */
 const BARE: Partial<Record<MapId, number>> = { de_dust2: 1.6 };
 /** m² de corredor com uma peça desenhada na frente de quem passa que ainda se aceita: ponta de porta aberta, para-choque, quina de caixote. */
-const SHUT: Partial<Record<MapId, number>> = { de_inferno: 7, de_mirage: 1.5, de_train: 3.5, de_dust2: 5.2, de_nuke: 1.8 };
+const SHUT: Partial<Record<MapId, number>> = { de_inferno: 7, de_mirage: 1.5, de_train: 3.5, de_dust2: 5.2, de_nuke: 1.8, de_anubis: 3 };
 const read = (name: string) => readFileSync(new URL(`../../public/maps3d/${name}`, import.meta.url));
 const raw = (b: Uint8Array) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
 const json = <T,>(name: string): T => JSON.parse(read(name).toString('utf8')) as T;
@@ -67,12 +66,12 @@ function shipped(id: MapId) {
     const t = ray.hit({ x, y: from, z }, { x, y: from - 4, z });
     return t === null ? null : from - 4 * t;
   }) : null;
-  return { id, metre, meta, pos, of, world, solid: new MeshRay(tris, 1.5, Uint8Array.from(sides)), firm: new MeshRay(firm), soils, yard };
+  return { id, metre, meta, pos, of, world, solid: new MeshRay(tris, 1.5, Uint8Array.from(sides)), firm: new MeshRay(firm), mesh: ray, soils, yard };
 }
 
 describe.each(MAPS)('%s', (id) => {
   const map = shipped(id);
-  const { metre: m, world, solid, firm, soils, yard } = map;
+  const { metre: m, world, solid, firm, mesh, soils, yard } = map;
   const played = playedCells(world);
   const { col, gx, height, origin, cell } = world;
   const at = new Map<number, number[]>();
@@ -82,7 +81,7 @@ describe.each(MAPS)('%s', (id) => {
     // Na beirada do degrau vale o piso de baixo.
     let low = y(c);
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const o of at.get(col[c] + a + b * gx) ?? []) if (y(o) < low && y(o) > y(c) - 1.6 * m) low = y(o);
-    return { x: origin[0] + (col[c] % gx) * cell, y: y(c), z: origin[2] + Math.floor(col[c] / gx) * cell, low };
+    return { c, x: origin[0] + (col[c] % gx) * cell, y: y(c), z: origin[2] + Math.floor(col[c] / gx) * cell, low };
     // Em cima do vagão da Train o piso é o borrão da malha, que o modelo cobre com outra altura.
   }).filter(({ x, y, z }) => !yard?.hides(x, y - 0.05 * m, z));
   const area = (cell / m) ** 2;
@@ -90,6 +89,21 @@ describe.each(MAPS)('%s', (id) => {
   it('há chão desenhado embaixo de quem anda', () => {
     const bare = spots.filter(({ x, y, z, low }) => ![solid, soils[0]].some((ray) => ray.hit({ x, y: y + 0.3 * m, z }, { x, y: low - 0.15 * m, z }) !== null));
     expect(bare.length * area).toBeLessThan(BARE[id] ?? 0.5);
+  }, 60_000);
+
+  it('a malha não tem furo miúdo entre uma casa e outra', () => {
+    // Quatro amostras na diagonal da casa dão a mesma conta que as dezesseis da grade.
+    const line = [-0.375, -0.125, 0.125, 0.375].map((q) => q * cell);
+    let bare = 0;
+    for (const { c, x, y: h, z } of spots) {
+      // Só onde as oito vizinhas também são piso: na beirada o vazio é de verdade.
+      const near = [-1, 0, 1].flatMap((a) => [-1, 0, 1].map((b) => (at.get(col[c] + a + b * gx) ?? []).map(y).filter((o) => Math.abs(o - h) < 0.35 * m)));
+      if (near.some((list) => !list.length)) continue;
+      const low = Math.min(...near.flat()) - 0.25 * m;
+      bare += line.filter((q) => mesh.hit({ x: x + q, y: h + 0.3 * m, z: z + q }, { x: x + q, y: low, z: z + q }) === null).length;
+    }
+    // Antes de cerzer: Dust2 1,9 m², Anubis 1,8 e Inferno 1,2. Agora a pior é a Ancient, com 0,9.
+    expect((bare / line.length) * area).toBeLessThan(1);
   }, 60_000);
 
   it('nenhuma peça desenhada barra uma passagem', () => {

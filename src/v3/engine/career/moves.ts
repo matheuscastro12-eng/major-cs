@@ -3,14 +3,14 @@ import type { MapId, MatchTopic } from '../../types.ts';
 import { matchChance } from './chance.ts';
 import { canStudyRival, hasStudied, studyRival } from './depth/playbook.ts';
 import { getWeeklySchedule, restDuty, setTrainingBlock } from './depth/staff.ts';
-import type { TrainingBlockKind } from './depth/types.ts';
+import type { TrainingBlock, TrainingBlockKind } from './depth/types.ts';
 import { getDiary, MATCH_DAY, trainedDays } from './diary.ts';
-import { prepStrength, rivalAsk, SHARP_FROM } from './prepCards.ts';
+import { prepStrength, rivalAsk, SHARP_FROM, sharpensOf } from './prepCards.ts';
 import { TOPIC_BLOCK } from './review.ts';
 import { absWeek, getUserClub, startersOf, teamRatingParts, winProbability } from './shared.ts';
 import type { FmCareerState } from './types.ts';
 import { plannedDays } from './upset.ts';
-import { weekWorth } from './weekWorth.ts';
+import { weekChange, weekWorth } from './weekWorth.ts';
 
 /** `gain`: pontos de chance no mapa, quando dá para pôr em número. */
 export type PrepMove =
@@ -40,9 +40,11 @@ function askedTraining(state: FmCareerState): { topic: MatchTopic; block: Traini
   const { blocks } = getWeeklySchedule(state);
   const taken = state.workPlan?.schedule?.days ?? [];
   const left = [0, 1, 2, 3, 4].filter((d) => d >= day && !(trainedDays(state) & (1 << d)) && !taken.includes(d));
-  const done = weekTraining?.weekAbs === absWeek(state) ? weekTraining.applied.filter((b) => b.kind === block).length : 0;
+  // O dia de uma jogada de CT não responde a quem pede a entrada de TR.
+  const fits = (b: TrainingBlock) => b.kind === block && sharpensOf(b).some((x) => x.when === topic);
+  const done = weekTraining?.weekAbs === absWeek(state) ? weekTraining.applied.filter(fits).length : 0;
   if (done >= SHARP_FROM) return null;
-  const marked = left.filter((d) => blocks[d].kind === block);
+  const marked = left.filter((d) => fits(blocks[d]));
   const need = SHARP_FROM - done - marked.length;
   if (need <= 0) return { topic, block, days: marked, done, booked: true };
   // Folga é a última a sair da agenda, e a prometida não sai.
@@ -52,7 +54,7 @@ function askedTraining(state: FmCareerState): { topic: MatchTopic; block: Traini
   const paired = (d: number) => Number(left.filter((x) => blocks[x].kind === blocks[d].kind).length >= SHARP_FROM);
   // Os dias do plano contra o favorito ficam como estão.
   const planned = plannedDays(state).map((d) => d.day);
-  const open = left.filter((d) => blocks[d].kind !== block && !blocks[d].playerId && !planned.includes(d)).sort((a, b) => paired(a) - paired(b) || a - b);
+  const open = left.filter((d) => !fits(blocks[d]) && !blocks[d].playerId && !planned.includes(d)).sort((a, b) => paired(a) - paired(b) || a - b);
   const free = [...open.filter((d) => blocks[d].kind !== 'DESCANSO'), ...open.filter((d) => blocks[d].kind === 'DESCANSO').slice(0, spare)];
   return free.length >= need ? { topic, block, days: free.slice(0, need).sort((a, b) => a - b), done, booked: false } : null;
 }
@@ -76,7 +78,7 @@ export function prepMoves(state: FmCareerState, mapId: MapId): PrepMove[] {
   const week = ask && weekWorth(state, mapId);
   if (ask && week) {
     // Marcado, vale o que os dias dele somam. Por marcar, o que a semana ganha com a troca, já sem o que sai da agenda.
-    const gain = ask.booked ? week.days.reduce((sum, d) => sum + (ask.days.includes(d.day) ? d.points : 0), 0) : weekWorth(trainAsked(state), mapId)!.points - week.points;
+    const gain = ask.booked ? week.days.reduce((sum, d) => sum + (ask.days.includes(d.day) ? d.points : 0), 0) : weekChange(week, weekWorth(trainAsked(state), mapId)!);
     moves.push({ kind: 'TRAIN', topic: ask.topic, block: ask.block, days: ask.days, booked: ask.booked, gain });
   }
   if (startersOf(getUserClub(state)).some((p) => p.fatigue > TIRED)) moves.push({ kind: 'REST', gain: pointsFor(chance, -teamRatingParts(state).fatigue) });

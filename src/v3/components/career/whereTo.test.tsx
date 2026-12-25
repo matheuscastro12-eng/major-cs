@@ -40,13 +40,13 @@ describe("quem muda de página diz para onde", () => {
         [veto] = links(html);
       expect([code, html.match(/<button/g)?.length]).toEqual([code, F.getDecisionChoices(drawn, stop.id).length]);
       expect(veto.href).toBe(`#carreira/tatica/${s.selectedMapId}/veto`);
-      expect([code, veto.text.toLowerCase()]).toEqual([code, expect.stringContaining(named("career.taticaMapPool"))]);
+      expect([code, veto.text.toLowerCase()]).toEqual([code, expect.stringContaining(named("career.taticaETreino"))]);
     }
   });
 
   it("o texto que leva a outra página traz o nome que ela tem no menu, nas dez línguas", () => {
     const TO: [page: TranslationKey, texts: TranslationKey[]][] = [
-      ["career.taticaMapPool", ["fm.choice.veto", "inbox.prepararNaTatica", "inbox.planejarTreino", "fm.overview.prepareMap", "fm.match.finishVeto", "fm.pre.board"]],
+      ["career.taticaETreino", ["fm.choice.veto", "inbox.prepararNaTatica", "inbox.planejarTreino", "fm.overview.prepareMap", "fm.match.finishVeto", "fm.pre.board"]],
       ["career.elenco", ["fm.overview.vacancy"]],
       ["career.mercado", ["roster.buscarReforco"]],
       ["ut.elencoEQuimica", ["ut.rv.complete"]],

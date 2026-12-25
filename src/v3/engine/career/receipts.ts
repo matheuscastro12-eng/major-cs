@@ -6,7 +6,8 @@ import { roundPar } from '../matchCauses.ts';
 import { opensHalf } from '../overtime.ts';
 import { TELLS_AFTER } from '../coach.ts';
 import { averagePp, ppNow } from '../prep.ts';
-import { matchPace, styleCards } from './prepCards.ts';
+import { creditPlays } from './depth/playbook.ts';
+import { bookShare, matchPace, styleCards } from './prepCards.ts';
 import type { WeekCard } from './prepCards.ts';
 import { quickRounds } from './quickMatch.ts';
 import { imaginedRounds } from './review.ts';
@@ -28,8 +29,8 @@ export const receiptVerdict = ({ when, total, won, pp }: Pick<FmPrepReceipt, 'wh
   return pp < 0 ? (good ? 'HELD' : 'HURT') : good ? 'WORKED' : 'FAILED';
 };
 
-const receiptOf = ({ id, source, when, side, pp, label, day }: WeekCard, total: number, won: number): FmPrepReceipt =>
-  ({ id, source, when, ...(side && { side }), pp, label, ...(day !== undefined && { day }), total, won });
+const receiptOf = ({ id, source, when, side, pp, label, play, day }: WeekCard, total: number, won: number): FmPrepReceipt =>
+  ({ id, source, when, ...(side && { side }), pp, label, ...(play && { play }), ...(day !== undefined && { day }), total, won });
 
 /** O que mais mexeu no jogo primeiro: o valor da ficha vezes os rounds em que ela valeu. */
 const byWeight = (a: FmPrepReceipt, b: FmPrepReceipt) => Math.abs(b.pp * b.total) - Math.abs(a.pp * a.total) || Math.abs(b.pp) - Math.abs(a.pp);
@@ -87,18 +88,19 @@ const ONE_SIDE: Partial<Record<PrepWhen, Side>> = { EXECUTE: 'TR', FAKE: 'TR', S
 export function delegatedReceipts(state: FmCareerState, opponent: RealClub, mapId: MapId, rounds: string, id: string, hit?: boolean): FmPrepReceipt[] {
   const quick = quickRounds({ rounds });
   const played = quick.map((r, i) => ({ ...r, point: quick[i - 1]?.mapPoint === true }));
-  const log = imaginedRounds(state, mapId, { rounds }, id);
+  const log = imaginedRounds(state, mapId, { rounds, hit }, id);
   const rng = rngFor(state, `recibo-${id}`);
   const rate = Math.min(0.8, Math.max(0.2, played.filter((r) => r.mine).length / Math.max(1, played.length)));
+  const offBook = bookShare(state, opponent.id) < 1;
   const cards = matchPrep(state, opponent, mapId, hit).map((card) => {
-    const { when, side, pp } = card;
+    const { when, side, pp, play } = card;
     const only = ONE_SIDE[when];
     const share = averagePp({ pp: 1, when }) * (only ? 2 : 1);
     const on = played.filter((r, i) => {
       if (side && side !== r.userSide) return false;
-      // A aposta que não pegou é largada assim que o time percebe.
-      if (when === 'MOVE' && hit === false && r.round > TELLS_AFTER) return false;
-      const known = happened(when, log[i].facts!, r);
+      // A aposta que não pegou é largada assim que o time percebe. E, no round em que o livro abriu, o combinado não saiu.
+      if (when === 'MOVE' && ((hit === false && r.round > TELLS_AFTER) || (offBook && log[i].facts!.play))) return false;
+      const known = play ? log[i].facts!.play === play : happened(when, log[i].facts!, r);
       if (known !== null) return known;
       if (only && only !== r.userSide) return false;
       const lean = r.mine ? (rate + pp / 100) / rate : (1 - rate - pp / 100) / (1 - rate);
@@ -108,6 +110,10 @@ export function delegatedReceipts(state: FmCareerState, opponent: RealClub, mapI
   });
   return [...cards, ...paceReceipts(styleCards(state, opponent, mapId), played)].sort(byWeight);
 }
+
+/** O que cada jogada do livro fez na série: o time aprende com ela, e a demo fica para os próximos. */
+export const creditCalls = (state: FmCareerState, maps: readonly FmMapResult[]): FmCareerState =>
+  maps.reduce((s, m) => creditPlays(s, m.mapId, (m.prep ?? []).flatMap(({ play, total, won }) => (play ? [{ id: play, total, won }] : []))), state);
 
 /** Guarda no registro do jogo o recibo da série inteira. */
 export function fileReceipts(state: FmCareerState, maps: readonly FmMapResult[]): FmCareerState {

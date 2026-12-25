@@ -8,12 +8,12 @@ import { hasStudied } from './depth/playbook.ts';
 import { canRunSchedule, finishScheduleWeek, runScheduleDay } from './depth/staff.ts';
 import type { TrainingBlockKind } from './depth/types.ts';
 import { freeDays, getDiary, MATCH_DAY } from './diary.ts';
-import { rivalStyle } from './prepCards.ts';
+import { rivalStyle, viceAnswer } from './prepCards.ts';
 import type { RivalAnswer } from './prepCards.ts';
 import { absWeek, raceChance } from './shared.ts';
-import type { FmCareerState, FmWorkday, HiddenMoment } from './types.ts';
+import type { FmCareerState, FmUpsetPlan, FmWorkday, HiddenMoment } from './types.ts';
 import {
-  chaosHit, expectedVeto, homeMaps, homeRoute, markerOf, planDays, plannedDays, programOf, rehearsedDays, STAR_NADE, starOf, starStands, takeUpsetPath, UNDERDOG, UPSET_PATHS, upsetPlanFor, viceAnswer,
+  chaosHit, expectedVeto, homeMaps, homeRoute, markerOf, planDays, plannedDays, programOf, rehearsedDays, STAR_NADE, starOf, starStands, takeUpsetPath, UNDERDOG, UPSET_PATHS, upsetPlanFor,
 } from './upset.ts';
 
 /** O que cada caminho tem de próprio para contar. */
@@ -78,6 +78,30 @@ function fixtureChance(state: FmCareerState, opponent: RealClub): number {
 /** O mesmo save, sem contar o plano: a chance de hoje. */
 export const withoutUpset = (state: FmCareerState): FmCareerState => (state.upsetPlan ? { ...state, upsetPlan: null } : state);
 
+/** Os ensaios do plano escolhido: os feitos e os que a agenda ainda tem. */
+const chosenDays = (state: FmCareerState, opponent: RealClub, plan: FmUpsetPlan): UpsetDay[] => [
+  ...rehearsedDays(state, opponent, plan).map((d) => ({ ...d, state: 'DONE' as const })), ...plannedDays(state).map((d) => ({ ...d, state: 'BOOKED' as const })),
+];
+
+/** O plano escolhido contra o próximo adversário, do lado da agenda. */
+export interface PlanWeek extends Pick<UpsetOffer, 'path' | 'days' | 'need'> {
+  opponent: RealClub;
+  /** STAR: quem o time marca. HOME: para onde leva o jogo. */
+  star?: RealPlayer;
+  mapId?: MapId;
+}
+/** null sem plano. Não faz conta de chance: a tela pode ler a cada clique. */
+export function planWeek(state: FmCareerState): PlanWeek | null {
+  const opponent = state.clubs.find((c) => c.id === state.nextOpponentId);
+  const plan = opponent && upsetPlanFor(state, opponent.id);
+  if (!plan) return null;
+  const { path } = plan;
+  return {
+    opponent, path, days: chosenDays(state, opponent, plan), need: programOf(state, opponent, path).length,
+    ...(path === 'STAR' && { star: starOf(opponent) }), ...(path === 'HOME' && { mapId: homeMaps(state, opponent)[0] }),
+  };
+}
+
 const MOMENTS: readonly HiddenMoment[] = ['PISTOL', 'LAST', 'POINT'];
 
 function detailOf(state: FmCareerState, opponent: RealClub, path: UpsetPath, played: FmCareerState, without: number): UpsetDetail {
@@ -102,7 +126,7 @@ function offerOf(state: FmCareerState, opponent: RealClub, path: UpsetPath, now:
   const current = upsetPlanFor(state, opponent.id);
   const chosen = current?.path === path;
   const days: UpsetDay[] = chosen
-    ? [...rehearsedDays(state, opponent, current).map((d) => ({ ...d, state: 'DONE' as const })), ...plannedDays(state).map((d) => ({ ...d, state: 'BOOKED' as const }))]
+    ? chosenDays(state, opponent, current)
     : planDays(state, opponent, path).map(({ day, kind, booked }) => ({ day, kind, state: booked ? 'BOOKED' as const : 'NEW' as const }));
   const played = weekPlayed(takeUpsetPath(state, opponent, path));
   const chance = fixtureChance(played, opponent);

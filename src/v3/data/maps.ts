@@ -468,11 +468,6 @@ export const MAP_TACTICAL_PLANS: Record<MapId, TacticalPlan[]> = {
   ]),
 };
 
-/** Nome de um ponto do mapa para a tela: o do rótulo ou, sem ele, o id da Valve separado em palavras ("TopofMid" → "Top of Mid"). */
-export const calloutName = (mapId: MapId, id: string): string =>
-  MAP_UNIT_POSITIONS[mapId].calloutLabels.find(([name]) => name === id)?.[1]
-  ?? id.replace('Bombsite', 'Bomb').replace(/of(?=[A-Z])/, ' of').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/([A-Z])([A-Z][a-z])/g, '$1 $2');
-
 export function findPlan(mapId: MapId, planId: string | null): TacticalPlan | undefined {
   return MAP_TACTICAL_PLANS[mapId].find((p) => p.id === planId);
 }

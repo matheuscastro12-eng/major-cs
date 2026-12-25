@@ -36,6 +36,9 @@ describe("endereços do Manager", () => {
     expect([id, playerId].map((x) => itemMissing(talk, parseFmHash(fmHref("mercado", x))))).toEqual([false, false]);
     expect(missing("staff", "9")).toBe(true);
     expect([missing("staff", "folga"), missing("sala", "rival")]).toEqual([false, false]);
+    // A jogada pertence a um mapa; os painéis de sempre continuam valendo.
+    expect([missing("tatica", "de_mirage", "mirage-a-split"), missing("tatica", "de_mirage", "treino"), missing("tatica", "de_mirage", "veto")]).toEqual([false, false, false]);
+    expect([missing("tatica", "de_nuke", "mirage-a-split"), missing("tatica", "de_mirage", "mirage-inventada"), missing("tatica", "mirage")]).toEqual([true, true, true]);
     expect(missing("hltv", "ranking")).toBe(false);
     expect(missing("hltv", "celular", "xx")).toBe(true);
     // Partida, time e jogador que o save não tem abrem a própria página, com o próprio aviso.

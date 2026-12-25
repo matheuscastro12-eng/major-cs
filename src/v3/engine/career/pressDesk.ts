@@ -101,7 +101,7 @@ function dealsOf(state: FmCareerState): PortalDeal[] {
       id: n.id, absWeek: absOf(n), status: 'FECHADO', kind: KIND[n.kind], player: { id: n.playerId, nick: n.playerNick }, from: free(n.clubId, n.clubName), to: me,
       priceK: n.kind === 'AGENTE_LIVRE' ? 0 : n.offeredK, mine: 'ENTROU', out: null, reason: null,
     }])),
-    ...state.hltv.articles.flatMap((a): PortalDeal[] => (a.fact?.kind !== 'NEGOCIO' || a.fact.from !== club.id || a.fact.rumor ? [] : [{
+    ...state.hltv.articles.flatMap((a): PortalDeal[] => (a.fact?.kind !== 'NEGOCIO' || a.fact.from !== club.id || a.fact.rumor || a.date ? [] : [{
       id: a.id, absWeek: absOf(a), status: 'FECHADO', kind: 'COMPRA', player: { id: a.fact.playerId, nick: a.star?.nick ?? a.fact.playerId }, from: me,
       to: { clubId: a.fact.to, name: nameOf(a.fact.to) }, priceK: a.fact.priceK, mine: 'SAIU', out: null, reason: null,
     }])),

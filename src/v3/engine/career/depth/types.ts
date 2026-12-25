@@ -1,6 +1,6 @@
 // Contrato dos seis sistemas de profundidade da carreira. Tudo mora em FmCareerState.depth e passa por JSON.
 import type { BenchReason } from '../../../data/marketNow.ts';
-import type { CtSetup, TrSetup, MapId, PlayerRole, Side } from '../../../types.ts';
+import type { MapId, PlayerRole, Side } from '../../../types.ts';
 import type { MapZone, StaffRole } from '../types.ts';
 import type { SaidLine, StoryArc, StoryEffect } from '../story/types.ts';
 
@@ -149,22 +149,39 @@ export interface LockerRoomSnapshot {
 
 // ─── 3. Livro de táticas ─────────────────────────────────────────────────────
 
-export type { CtSetup, TrSetup };
 export type PistolProtocol = 'EXECUCAO_RAPIDA' | 'DEFAULT_ESPACADO' | 'STACK_SURPRESA';
 export type AntiEcoProtocol = 'DISTANCIA' | 'AGRESSIVO' | 'UTILITARIA_PESADA';
 
+/** O que o técnico mexeu numa jogada: quem joga em cada posição e o lugar em que ela espera. */
+export interface PlayMoves { who?: Partial<Record<PlayerRole, string>>; spots?: Partial<Record<PlayerRole, string>> }
+/** Rounds em que a jogada saiu e quantos o time ganhou: na carreira inteira e no último jogo em que ela apareceu. */
+export interface PlayTally { total: number; won: number; last: { total: number; won: number } }
+
 export interface MapPlaybook {
   mapId: MapId;
-  ctSetup: CtSetup;
+  /** As jogadas que o time leva para o mapa, por lado. */
+  plays: Record<Side, string[]>;
+  /** Domínio de cada jogada do mapa, 0..100, no livro ou fora dele. */
+  mastery: Record<string, number>;
+  /** Só as jogadas em que o técnico mexeu. */
+  moves?: Record<string, PlayMoves>;
+  /** Vezes que os rivais viram cada jogada há pouco. Cai com as semanas. */
+  seen?: Record<string, number>;
+  tally?: Record<string, PlayTally>;
   /** Âncora de cada bomb. null = sem dono. */
   ctAnchors: { A: string | null; B: string | null };
-  trSetup: TrSetup;
   pistol: Record<Side, PistolProtocol>;
   antiEco: AntiEcoProtocol;
-  /** 0..100. 50 é neutro na partida. */
+  /** 0..100: a média do domínio das jogadas do livro. 50 é neutro na partida. */
   familiarity: number;
 }
-export type MapPlaybookChange = Partial<Omit<MapPlaybook, 'mapId' | 'familiarity'>>;
+export type MapPlaybookChange = Partial<Pick<MapPlaybook, 'ctAnchors' | 'pistol' | 'antiEco'>>;
+
+/** O livro de antes das jogadas: um esquema por lado e uma familiaridade só. */
+export interface OldPlaybook extends Pick<MapPlaybook, 'mapId' | 'ctAnchors' | 'pistol' | 'antiEco' | 'familiarity'> {
+  ctSetup: '2-1-2' | '1-3-1' | 'AGGRESSIVE_INFO' | 'RETAKE_HEAVY';
+  trSetup: 'DEFAULT_CONTROL' | 'FAST_EXEC' | 'SPLIT_MID' | 'LURK_PRESSURE';
+}
 
 export interface AntiStratPlan {
   id: string;
@@ -219,6 +236,8 @@ export interface TrainingBlock {
   opponentId?: string;
   /** AIM_DM e UTILITARIO: atenção individual para um jogador. */
   playerId?: string;
+  /** UTILITARIO: a jogada do mapa que o dia ensaia. Sem ela, a menos dominada do livro. */
+  playId?: string;
 }
 export type WeekBlocks = [TrainingBlock, TrainingBlock, TrainingBlock, TrainingBlock, TrainingBlock];
 

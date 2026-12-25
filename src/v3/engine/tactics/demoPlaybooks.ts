@@ -435,14 +435,14 @@ export function demoAttackShare(mapId: MapId): number {
  * Sorteia bomb, ritmo e forma pelas frequências reais daquela compra. Com fixedSite, o bomb já veio do plano. `rush` é a
  * parte das ecos em que este time corre junto.
  */
-export function pickTrStrat(mapId: MapId, buy: DemoBuy, rng: Rng, fixedSite?: Bomb, wanted?: TrShape, rush?: number, often = 0.5): TrStrat {
+export function pickTrStrat(mapId: MapId, buy: DemoBuy, rng: Rng, fixedSite?: Bomb, called?: { shape?: TrShape; tempo?: TrTempo }, rush?: number): TrStrat {
   const { tr } = getDemoPlaybook(mapId);
   const site = fixedSite ?? pickKey(tr.plantSite, rng);
   const tempos = tr.tempoByBuy[buy] ?? tr.tempoByBuy.gun!;
-  const tempo = rush === undefined || buy !== 'eco' ? pickKey(tempos, rng) : rng() < rush ? 'fast' : pickKey({ ...tempos, fast: 0 }, rng);
-  const usual = pickKey(tr.earlyShapeByBuy[buy] ?? tr.earlyShape, rng);
-  // A forma do livro sai em metade dos rounds; no resto o IGL varia como nas demos. A jogada combinada sai sempre (often = 1).
-  const shape = wanted && rng() < often ? wanted : usual;
+  const usual = rush === undefined || buy !== 'eco' ? pickKey(tempos, rng) : rng() < rush ? 'fast' : pickKey({ ...tempos, fast: 0 }, rng);
+  const tempo = called?.tempo ?? usual;
+  const drawn = pickKey(tr.earlyShapeByBuy[buy] ?? tr.earlyShape, rng);
+  const shape = called?.shape ?? drawn;
   const plantTimeSec = samplePlantTime(mapId, site, rng, tempo);
   const routes = entryRoutes(mapId, site);
   const entry = routes.length ? routes[weightedIndex(rng, routes.map((r) => r.share))] : null;

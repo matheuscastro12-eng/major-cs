@@ -42,7 +42,10 @@ export const OVER: Over = {
   "carreira/mercado": (id) => (/^(mesa|disputa|cedido|teste)-/.test(id) ? null : "any"),
   "carreira/inbox": "away",
   "carreira/vestiario": "away",
-  "carreira/staff": "away",
+  // Uma jogada. O mapa, o veto e o treino são a própria página.
+  "carreira/tatica": (id) => (/\/.+-/.test(id) ? "away" : null),
+  // Um dia de treino. A semana inteira mora em Tática e treino.
+  "carreira/staff": "any",
   "carreira/sala": "away",
   "carreira/calendario": "away",
   // O celular não é seção do portal: abre na mão de quem pediu. O que o portal conta abre por cima do jogo e, dentro dele, é página.

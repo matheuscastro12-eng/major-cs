@@ -39,13 +39,14 @@ import { getPlayerKnowledge, raiseKnowledge } from './depth/scouting.ts';
 import { canRunSchedule } from './depth/staff.ts';
 import { deskLock } from './depth/window.ts';
 import { quickMatchReport, seriesLines } from './quickMatch.ts';
+import { upgradeBooks } from './depth/playbook.ts';
 import { withKills } from './scoreboard.ts';
 import { hydrateDepth } from './depth/state.ts';
 import { currentFixtureNode, fixtureStakes, hasOwnBracket, pickemField, pickemStarted, standingsForBoard, weekResults } from './competition.ts';
 import type { FixtureNode } from './competition.ts';
 import { specOf } from './formats.ts';
-import { getDiary, hydrateDiary, MATCH_DAY } from './diary.ts';
-import { tellChampions, tellRun } from './news.ts';
+import { CLOSING_DAY, getDiary, hydrateDiary, MATCH_DAY } from './diary.ts';
+import { debutOf, tellChampions, tellRun } from './news.ts';
 import {
   absWeek, benchOf, getUserClub, lineupStrength, mean, pushInbox, rngFor, shiftBoard, startersOf, updateUserPlayers, vrsExpectation, winProbability,
 } from './shared.ts';
@@ -108,7 +109,7 @@ function replayHistory(hall: HallOfFameState, state: FmCareerState): HallOfFameS
 export function migrateFmCareer(old: CoreFmCareer): FmCareerState {
   const saved = withStandIns(freshRatings(old));
   const { hltv, boardroom, demoRoom, meta, comms, legacy, immersion } = saved;
-  if (hltv && boardroom && demoRoom && meta && comms && legacy && immersion) return hydrateDiary(hydrateDepth(freshGoalText(saved as FmCareerState)), canRunSchedule);
+  if (hltv && boardroom && demoRoom && meta && comms && legacy && immersion) return hydrateDiary(upgradeBooks(hydrateDepth(freshGoalText(saved as FmCareerState))), canRunSchedule);
   const core = saved as FmCareerState;
   const club = getUserClub(core);
   const star = starOf(club);
@@ -118,6 +119,8 @@ export function migrateFmCareer(old: CoreFmCareer): FmCareerState {
     // No Manager a imprensa fala com o técnico só na coletiva.
     hltv: hltv ?? { ...createHltvPortal({
       season: core.season, week: core.week, absWeek: absWeek(core), clubs: core.clubs, userClubId: core.userClubId, protagonist: club.name,
+      // Carreira nova abre na segunda-feira.
+      ...(absWeek(core) === 1 && { day: 0 }), debutOf: (id) => debutOf(core, id, 0),
     }), interviews: [] },
     boardroom: boardroom ?? createBoardroom(core),
     demoRoom: demoRoom ?? createDemoRoom(),
@@ -129,7 +132,7 @@ export function migrateFmCareer(old: CoreFmCareer): FmCareerState {
   if (!comms) next = leakComms(next, 'abertura', 'LIDERANCA');
   next = trackAlumni(next);
   // Carreira antiga já no Major, ou com vaga, recebe os stickers que teria ganhado.
-  return hydrateDiary(hydrateDepth(withCovers(syncMajorStickers(freshGoalText(next)))), canRunSchedule);
+  return hydrateDiary(upgradeBooks(hydrateDepth(withCovers(syncMajorStickers(freshGoalText(next))))), canRunSchedule);
 }
 
 /** Save de antes da nota por estatística de verdade: os elencos vêm para a base nova uma vez só. */
@@ -359,7 +362,7 @@ export function spreadCircuitRound(state: FmCareerState, pairings: RivalPairing[
     ...finals.reverse().map(({ node, tournament }) => ({ aId: node.slots[0]!, bId: node.slots[1]!, scoreA: node.score![0], scoreB: node.score![1], eventName: tournament.name })),
     ...toResults(state, pairings),
   ];
-  return tellChampions({ ...state, hltv: publishCircuitRound(tallyStatLines(state.hltv, lines), state, results, state.clubs) });
+  return tellChampions({ ...state, hltv: publishCircuitRound(tallyStatLines(state.hltv, lines), { season: state.season, week: state.week, day: CLOSING_DAY }, results, state.clubs) });
 }
 
 /** O que o Pick'Em do Major lê da carreira. */

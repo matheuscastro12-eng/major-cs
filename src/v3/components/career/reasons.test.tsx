@@ -13,6 +13,8 @@ import { decimal, mapName, moneyK, weekOf } from "./fmWeek";
 import Dossier from "./market/Dossier";
 import PlayerFile from "./PlayerFile";
 import RestWord from "./RestWord";
+import DayOptions from "./plays/DayOptions";
+import WeekStrip from "./plays/WeekStrip";
 import StaffSchedulePanel from "./StaffSchedulePanel";
 import StoryReader from "./story/StoryReader";
 
@@ -40,8 +42,8 @@ describe("o botão diz o que rende", () => {
     for (const { code } of LOCALES) {
       setLocale(code);
       const pages: [string, React.ReactNode][] = [
-        [t("training.focusShare", { nick, odds: chance(true), without: chance(false), others: decimal(F.FOCUS_SHARE.others, 1) }), <StaffSchedulePanel s={sworn} set={noop} />],
-        [t("training.wordSessions", { nick, have: 0, need: duty.promise.target, week: weekOf(duty.promise.deadlineAbsWeek), booked: duty.booked }), <StaffSchedulePanel s={sworn} set={noop} />],
+        [t("training.focusShare", { nick, odds: chance(true), without: chance(false), others: decimal(F.FOCUS_SHARE.others, 1) }), <DayOptions s={sworn} set={noop} day={1} map={sworn.selectedMapId} />],
+        [t("training.wordSessions", { nick, have: 0, need: duty.promise.target, week: weekOf(duty.promise.deadlineAbsWeek), booked: duty.booked }), <WeekStrip s={sworn} set={noop} map={sworn.selectedMapId} />],
         [t("mkt.trialOn", { week: weekOf(F.absWeek(s0) + F.TRIAL_WEEKS) }), <Dossier s={trial} set={noop} player={target} club={null} />],
         [t(vice.mapId ? "demo.fixMap" : "demo.fixAll", { gain: F.fixGain(vices, vice), map: vice.mapId ? mapName(vice.mapId) : "", fatigue: F.FIX_FATIGUE }), <DemoRoomPanel s={vices} set={noop} />],
         [t("deals.loanOdds"), <Deals s={s0} set={noop} />],
@@ -132,8 +134,8 @@ describe("a folga prometida", () => {
     const fixed = F.setTrainingBlock(monday, 0, { kind: "DESCANSO" });
     expect(word(fixed)).toContain(t("training.word", { nick, need: 2, week, have: 2 }));
     expect(word(fixed)).not.toContain(t("training.wordShort"));
-    const agenda = renderToStaticMarkup(<StaffSchedulePanel s={monday} set={noop} />);
-    expect([read(agenda).includes(word(monday).trim()), agenda.match(/<li data-decide="true"/g)?.length]).toEqual([true, 1]);
+    const agenda = renderToStaticMarkup(<WeekStrip s={monday} set={noop} map={monday.selectedMapId} />);
+    expect([read(agenda).includes(word(monday).trim()), agenda.match(/data-owed="true"/g)?.length]).toEqual([true, 1]);
   });
 
   it("a parada abre na agenda e diz o que cada saída custa", () => {

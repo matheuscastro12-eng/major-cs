@@ -33,7 +33,7 @@ const BELT = [GEAR[0], { ...GEAR[1], skip: (p) => p.z > 100 }];
 const OPERATORS = {
   CT: [{ avatar: SWAT, part: 'm158_body', at: [0, 0, 1024] }, HEAD, { avatar: SWAT, part: 'm158_helmet', at: [1536, 0, 512] }, ...GEAR],
   CT2: [
-    { avatar: SOLDIER, part: 'sm005_body', at: [0, 0, 1024] }, HEAD, { avatar: SOLDIER, part: 'sm005_helmet', at: [1536, 0, 512] },
+    { avatar: SOLDIER, part: 'sm005_body', at: [0, 0, 1024] }, HEAD, { avatar: SOLDIER, part: 'sm005_helmet', at: [1536, 0, 512], drop: (box) => box.max.y > -6.35 },
     { avatar: SOLDIER, part: 'sm005_equipment', at: [1024, 512, 512], crop: [0.45, 0, 1, 1] },
   ],
   TR: [{ avatar: VEST, part: 'm009_body', at: [0, 0, 1024] }, HEAD, ...BELT],
@@ -111,9 +111,14 @@ const REGION = {
     if (side > 0.31 || r - b > 0.035) return 'top';
     return v < 0.5 ? 'pants' : 'top';
   },
-  m158_head: (u, v, r, g, b) => (r - b > 0.09 ? 'skin' : 'gear'),
+  // A íris é cinza como o pano: sem o círculo, ela sairia tingida da cor da balaclava.
+  m158_head: (u, v, r, g, b) => (r - b > 0.09 || Math.hypot(u - 0.501, v - 0.062) < 0.045 ? 'skin' : 'gear'),
   // A tira dos óculos dá a volta no capacete: é a fita do clube.
-  m158_helmet: (u, v) => (v > 0.56 && v < 0.98 ? 'shell' : v > 0.236 && v < 0.362 && u < 0.84 ? 'club' : 'black'),
+  m158_helmet(u, v) {
+    // A queixeira e as presilhas ficam na mesma faixa da foto que o casco.
+    if (v < 0.566 || v > 0.98 || (v < 0.6 && (u < 0.06 || (u > 0.28 && u < 0.38)))) return v > 0.236 && v < 0.362 && u < 0.84 ? 'club' : 'black';
+    return 'shell';
+  },
   sm005_helmet: (u, v) => (v > 0.26 && v < 0.65 ? 'shell' : 'black'),
   sm005_equipment: (u, v) => (u > 0.86 && v > 0.8 ? 'black' : 'gear'),
   m158_equipment: () => 'black',
@@ -319,7 +324,7 @@ function build(parts) {
 /** Amostras de tecido no pedaço vazio do quadrado da cabeça: [x, y, largura, altura] em pixels do atlas. */
 const SWATCH = {
   webbing: [1026, 278, 148, 114], harness: [1178, 278, 148, 114], cloth: [1330, 278, 96, 114], scarf: [1330, 396, 96, 114],
-  knit: [1430, 278, 104, 114], hard: [1430, 396, 104, 114], club: [1026, 396, 148, 114], crest: [1178, 396, 148, 114],
+  knit: [1430, 278, 104, 114], hard: [1430, 396, 104, 80], glass: [1430, 480, 104, 30], club: [1026, 396, 148, 114], crest: [1178, 396, 72, 114], hood: [1254, 396, 72, 114],
 };
 const onSwatch = (name, u, v) => {
   const [x, y, w, h] = SWATCH[name];
@@ -448,6 +453,8 @@ const SHOULDER = 139.5;
 /** Centro do crânio e a linha da testa, inclinada para a nuca. */
 const SKULL = [0, -18, 167];
 const brow = (front, back) => { const k = (front - back) / 24; return [0, -k, 1, front + 6 * k]; };
+/** Daqui para trás, fora da fresta dos olhos: ali a pele e a costura da balaclava rasgam o pano que passa por cima. */
+const TEMPLE = [0, -1, 0.2, 48];
 const strap = (m, s, from, width, out, low, swatch) => shell(m, { planes: [[s, 0, 0, from], [-s, 0, 0, -from - width], [0, 0, 1, low]], out, swatch });
 
 /** Quanto o corpo foge para trás da linha do meio, `half` cm para cada lado: diz se a mochila encosta no meio e sobra nas bordas. */
@@ -456,15 +463,15 @@ const hollow = (m, z, half) => {
   return Math.max(0, (y(half) + y(-half)) / 2 - y(0));
 };
 
-/** O coldre e as bolsas vieram do corpo do policial: cada peça sai para fora o tanto que este corpo é mais largo que o dele. */
-function seat(m, model, slots) {
+/** Peças soltas dentro de uma parte: os vértices ligados por triângulo, com a caixa de cada uma. */
+function islandsOf(m, slots) {
   const at = (i) => new THREE.Vector3().fromArray(m.position, i * 3);
   const root = new Map();
   const find = (k) => { while (root.get(k) !== k) k = root.get(k); return k; };
   const key = (i) => at(i).toArray().map((x) => x.toFixed(2)).join();
   const used = [...new Set(m.index.filter((i) => slots.includes(m.part[i])))];
   for (const i of used) root.set(key(i), key(i));
-  for (let t = 0; t < m.skin; t += 3) if (slots.includes(m.part[m.index[t]])) for (const k of [1, 2]) root.set(find(key(m.index[t])), find(key(m.index[t + k])));
+  for (let t = 0; t < m.index.length; t += 3) if (slots.includes(m.part[m.index[t]])) for (const k of [1, 2]) root.set(find(key(m.index[t])), find(key(m.index[t + k])));
   const islands = new Map();
   for (const i of used) {
     const r = find(key(i));
@@ -472,9 +479,21 @@ function seat(m, model, slots) {
     islands.get(r).ids.push(i);
     islands.get(r).box.expandByPoint(at(i));
   }
+  return [...islands.values()];
+}
+
+/** Tira as peças soltas que a parte manda tirar. */
+function shed(m, parts) {
+  const gone = new Set(parts.flatMap(({ drop }, slot) => (drop ? islandsOf(m, [slot]).filter(({ box }) => drop(box)).flatMap(({ ids }) => ids) : [])));
+  if (gone.size) m.index = m.index.filter((_, i) => !gone.has(m.index[i - (i % 3)]));
+}
+
+/** O coldre e as bolsas vieram do corpo do policial: cada peça sai para fora o tanto que este corpo é mais largo que o dele. */
+function seat(m, model, slots) {
+  const at = (i) => new THREE.Vector3().fromArray(m.position, i * 3);
   // Botão, fivela e pistola andam com a peça que os contém.
   const pieces = [];
-  for (const one of [...islands.values()].sort((a, b) => b.box.getSize(new THREE.Vector3()).length() - a.box.getSize(new THREE.Vector3()).length())) {
+  for (const one of islandsOf(m, slots).sort((a, b) => b.box.getSize(new THREE.Vector3()).length() - a.box.getSize(new THREE.Vector3()).length())) {
     const home = pieces.find((p) => p.box.containsPoint(one.box.getCenter(new THREE.Vector3())));
     if (home) home.ids.push(...one.ids); else pieces.push(one);
   }
@@ -515,6 +534,31 @@ function badge(m, { ray, dir, out = 0.35, stiff = 0.6, grid = 4 }) {
 }
 /** O mesmo remendo numa peça dura: um quadrado de `size` cm, um fio acima da face que está a `high` cm do corpo. */
 const plate = (m, size, at, high, x = 0) => stick(m, new THREE.PlaneGeometry(size, size).translate(x, 0, 0), { ...at, swatch: 'crest', sink: -high - 0.15 });
+
+/** Chapa curva em volta do eixo Z, `arc` radianos para cada lado da frente: [raio de lado, raio de frente], altura e espessura. */
+function bent([rx, ry], height, arc, thick, segments, flare = 0) {
+  const [position, uv, index] = [[], [], []];
+  for (let i = 0; i <= segments; i++) {
+    const a = (1 - (i / segments) * 2) * arc;
+    for (const [k, r] of [[0, thick], [1, thick + flare], [1, flare], [0, 0]]) {
+      position.push(Math.sin(a) * (rx + r), Math.cos(a) * (ry + r), (k - 0.5) * height);
+      uv.push(i / segments, k);
+    }
+    if (i < segments) for (let k = 0; k < 4; k++) { const [q, r] = [i * 4 + k, i * 4 + ((k + 1) % 4)]; index.push(q, q + 4, r + 4, q, r + 4, r); }
+  }
+  index.push(0, 1, 2, 0, 2, 3);
+  const last = segments * 4;
+  index.push(last, last + 2, last + 1, last, last + 3, last + 2);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3)).setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)).setIndex(index);
+  const flat = g.toNonIndexed();
+  flat.computeVertexNormals();
+  return flat;
+}
+const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+/** Tubo deitado para a frente: raio de trás, raio da frente e comprimento. */
+const barrel = (back, front, length, around = 10) => new THREE.CylinderGeometry(front, back, length, around);
+const on = (x, y, z, rx = 0, ry = 0, rz = 0) => new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z);
 
 const WEAR = {
   /** Escudo do clube nos dois braços, logo acima da braçadeira, e nas costas. */
@@ -582,13 +626,13 @@ const WEAR = {
     ];
   },
   beanie: (m) => [
-    ...shell(m, { on: [1], planes: [brow(172.4, 164)], out: 1.1, swatch: 'knit', puff: (p) => Math.max(0, p.z - 172) * 0.16, span: 30 }),
-    ...shell(m, { on: [1], planes: [brow(171.6, 163), brow(176.4, 168).map((x) => -x)], out: 1.9, swatch: 'knit', span: 30 }),
-    ...shell(m, { on: [1], planes: [brow(173, 164.4), brow(175, 166.4).map((x) => -x)], out: 2.15, swatch: 'club', span: 30 }),
+    ...shell(m, { on: [1], planes: [brow(173.8, 165.6)], out: 1.1, swatch: 'knit', puff: (p) => Math.max(0, p.z - 172) * 0.16, span: 30 }),
+    ...shell(m, { on: [1], planes: [brow(173.2, 165), brow(177.8, 169.6).map((x) => -x)], out: 1.9, swatch: 'knit', span: 30 }),
+    ...shell(m, { on: [1], planes: [brow(174.5, 166.3), brow(176.5, 168.3).map((x) => -x)], out: 2.15, swatch: 'club', span: 30 }),
   ],
   cap(m) {
-    const out = shell(m, { on: [1], planes: [brow(172.8, 166)], out: 1, swatch: 'cloth', puff: (p) => Math.max(0, p.z - 174) * 0.12 });
-    out.push(...shell(m, { on: [1], planes: [brow(173, 166.2), brow(175.2, 168.4).map((x) => -x)], out: 1.25, swatch: 'club', span: 30 }));
+    const out = shell(m, { on: [1], planes: [brow(173.6, 166.8)], out: 1, swatch: 'cloth', puff: (p) => Math.max(0, p.z - 174) * 0.12 });
+    out.push(...shell(m, { on: [1], planes: [brow(173.8, 167), brow(176, 169.2).map((x) => -x)], out: 1.25, swatch: 'club', span: 30 }));
     const visor = new THREE.BufferGeometry();
     const [position, uv, index] = [[], [], []];
     const N = 10;
@@ -600,12 +644,12 @@ const WEAR = {
         position.push(Math.sin(a) * (9.4 + reach * k * 0.5), Math.cos(a) * 11.8 + reach * k, drop - k * 1.5 + lift);
         uv.push(i / N, k);
       }
-      if (i < N) for (let k = 0; k < 4; k++) { const [q, r] = [i * 4 + k, i * 4 + ((k + 1) % 4)]; index.push(q, r, r + 4, q, r + 4, q + 4); }
+      if (i < N) for (let k = 0; k < 4; k++) { const [q, r] = [i * 4 + k, i * 4 + ((k + 1) % 4)]; index.push(q, r + 4, r, q, q + 4, r + 4); }
     }
     visor.setAttribute('position', new THREE.Float32BufferAttribute(position, 3)).setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)).setIndex(index);
     const flat = visor.toNonIndexed();
     flat.computeVertexNormals();
-    return [...out, ...solid(m, flat, new THREE.Matrix4().makeTranslation(0, SKULL[1], 173.6), 'cloth', bone('Head'))];
+    return [...out, ...solid(m, flat, new THREE.Matrix4().makeTranslation(0, SKULL[1], 174.4), 'cloth', bone('Head'))];
   },
   headset(m) {
     const at = (x) => new THREE.Matrix4().makeTranslation(x, SKULL[1] + 0.5, SKULL[2] - 1);
@@ -614,6 +658,82 @@ const WEAR = {
       ...solid(m, cup(), at(10.4), 'hard', bone('Head')), ...solid(m, cup().rotateZ(Math.PI), at(-10.4), 'hard', bone('Head')),
       ...solid(m, new THREE.TorusGeometry(11.4, 0.95, 5, 16, Math.PI).rotateX(Math.PI / 2).scale(1, 1.6, 1.22), at(0), 'hard', bone('Head')),
       ...solid(m, new THREE.CapsuleGeometry(0.42, 10, 2, 5).rotateX(0.18).translate(-9.6, 6, -5), at(0), 'hard', bone('Head')),
+    ];
+  },
+  /** Viseira balística levantada, com as duas dobradiças: a aba grossa por cima da testa. */
+  visor(m) {
+    const head = bone('Head');
+    const hinge = (s) => solid(m, barrel(2.7, 2.3, 2.6, 10).rotateZ(-s * Math.PI / 2), on(s * 12.2, -17.5, 172.2), 'hard', head);
+    const plate = bent([13.2, 15.2], 11.5, 1.36, 0.7, 12).translate(0, 0, -5.4);
+    return [...solid(m, plate, on(0, -18.2, 171.8, 0.98), 'hard', head), ...hinge(1), ...hinge(-1)];
+  },
+  /** Visão noturna virada para cima, com o braço na frente do capacete e a bateria atrás. */
+  nvg(m) {
+    const head = bone('Head');
+    const tilt = 0.42;
+    const tube = (x) => [
+      ...solid(m, barrel(2, 2.5, 7.8).rotateX(Math.PI / 2 + tilt), on(x, -4.9, 184.2), 'hard', head),
+      ...solid(m, barrel(1.5, 1.7, 2.2, 8).rotateX(Math.PI / 2 + tilt), on(x, -7.2, 179.5), 'hard', head),
+    ];
+    return [
+      ...tube(3.3), ...tube(-3.3), ...solid(m, box(8.4, 2.4, 3), on(0, -5.7, 181.9, tilt), 'hard', head),
+      ...solid(m, box(3.2, 3, 8.4), on(0, -7.3, 177.4, 0.24), 'hard', head), ...solid(m, pouch(8.4, 5, 3.6, 0.8), on(0, -32.4, 171.4, Math.PI / 2, Math.PI, 0), 'harness', head),
+    ];
+  },
+  /** Máscara de gás: focinho, filtro de lado e as duas lentes. */
+  mask(m) {
+    const head = bone('Head');
+    const shape = new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.56).scale(8.4, 8.6, 9.6);
+    const lens = (s) => solid(m, new THREE.CylinderGeometry(2.9, 3.4, 1.5, 12), on(s * 3.9, -5.4, 167.4, 0.06, 0, -s * 0.36), 'glass', head);
+    return [
+      ...solid(m, shape, on(0, -13.4, 162), 'hood', head), ...lens(1), ...lens(-1),
+      ...solid(m, barrel(3, 2.7, 4.6), on(0, -3.4, 157.6, -0.42), 'harness', head),
+      ...solid(m, barrel(3.7, 3.7, 5.6, 12), on(-7.4, -5.6, 156.6, -0.3, 0, 0.86), 'hard', head),
+    ];
+  },
+  /** Ombreiras duras: o contorno fica largo e quadrado. O escudo do braço sobe para cima delas. */
+  guards(m) {
+    return ['Left', 'Right'].flatMap((name) => {
+      const arm = bone(`${name}Arm`);
+      const s = Math.sign(rest(`${name}Arm`).x);
+      // O tubo corre ao longo do braço, com a chapa virada para fora: para cima, na pose em T.
+      const turn = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, -s, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(-s, 0, 0));
+      const at = (x) => turn.clone().setPosition(s * x, -20, 137.4);
+      return [
+        ...solid(m, bent([9.6, 9.8], 12.4, 1.32, 0.9, 8, 0.5), at(25.4), 'webbing', arm), ...solid(m, bent([9, 9], 6.4, 1.12, 0.8, 8), at(33.2), 'webbing', arm),
+        ...solid(m, new THREE.PlaneGeometry(8, 8), new THREE.Matrix4().makeBasis(new THREE.Vector3(0, -s, 0), new THREE.Vector3(-s, 0, 0), new THREE.Vector3(0, 0, 1)).setPosition(s * 25.6, -20, 148.6), 'crest', arm),
+      ];
+    });
+  },
+  /** Gola balística: abre para cima em volta do pescoço e fecha o vão entre o capacete e o colete. */
+  collar: (m) => solid(m, bent([10.4, 10.8], 8.6, 2.35, 1.2, 14, 2.2), on(0, -19.4, 151.4, -0.12, 0, Math.PI), 'webbing', [[NAMES.indexOf('Neck'), 0.45], [NAMES.indexOf('Spine2'), 0.55]]),
+  /** Capuz do moletom vestido por cima da balaclava. */
+  hood(m) {
+    return shell(m, { on: [1], planes: [TEMPLE, [0, 0, 1, 152.4]], out: 2.2, swatch: 'hood', span: 34, puff: (p) => Math.max(0, p.z - 170) * 0.16 + Math.max(0, -22 - p.y) * 0.22 });
+  },
+  /** Lenço que cobre a cabeça e o pescoço, com a ponta caída nas costas. */
+  shemagh(m) {
+    const fold = (p) => 0.55 * Math.abs(Math.sin(p.z * 0.62 + p.y * 0.34)) + 0.3 * Math.abs(Math.sin(p.z * 1.5 - p.y * 0.8));
+    const crown = [0, 0, 1, 172.4];
+    const cloth = (planes) => shell(m, { on: [1], planes, out: 1.7, swatch: 'scarf', span: 30, puff: fold });
+    const tail = pouch(17, 14, 2.6, 1.1, 1);
+    const pos = tail.getAttribute('position');
+    // A ponta afina embaixo, e acaba antes do escudo das costas.
+    for (let i = 0; i < pos.count; i++) pos.setX(i, pos.getX(i) * (0.62 + 0.38 * THREE.MathUtils.smoothstep(pos.getY(i), -7, 4)));
+    tail.computeVertexNormals();
+    return [
+      // Em dois pedaços, para a borda passar em volta da fresta dos olhos: por cima da testa e por trás da têmpora.
+      ...cloth([crown]), ...cloth([crown.map((x) => -x), TEMPLE, brow(173.4, 153)]), ...WEAR.scarf(m),
+      ...stick(m, tail, { face: 'back', x: 2, z: 145, lean: 0.4, swatch: 'scarf', sink: -0.6 }),
+    ];
+  },
+  /** Bolsa a tiracolo atrás do quadril, com a alça cruzando o tronco. */
+  satchel(m) {
+    const at = { face: 'back', x: 6.5, z: 99, lean: 0.25 };
+    const slope = 1.62;
+    return [
+      ...stick(m, pouch(27, 20, 9.5, 2.6, 2), { ...at, swatch: 'webbing', sink: 0.6 }), ...stick(m, pouch(28, 11, 11, 2.4), { ...at, up: 5.4, swatch: 'cloth', sink: 0.6 }),
+      ...shell(m, { planes: [[slope, 0, 1, 124], [-slope, 0, -1, -133], [0, 0, 1, 97], [0, 0, -1, -152]], out: 1.3, swatch: 'harness' }),
     ];
   },
   /** Lenço enrolado no pescoço, com dobras. */
@@ -633,8 +753,8 @@ const WEAR = {
 };
 /** O que vai colado em cada corpo e o que o jogo põe e tira por jogador. */
 const PIECES = {
-  CT: { always: ['crest'], loose: ['knees', 'radio'] }, CT2: { always: ['crest'], loose: ['radio'] },
-  TR: { always: ['rig', 'crest'], loose: ['knees', 'pack', 'beanie', 'cap', 'headset', 'scarf'] }, TR2: { always: ['rig', 'crest'], loose: ['knees', 'pack', 'beanie', 'cap', 'headset', 'scarf'] },
+  CT: { always: ['crest'], loose: ['knees', 'visor', 'mask', 'radio'] }, CT2: { always: ['crest'], loose: ['nvg', 'guards', 'collar'] },
+  TR: { always: ['rig', 'crest'], loose: ['knees', 'beanie', 'cap', 'headset', 'shemagh'] }, TR2: { always: ['rig', 'crest'], loose: ['pack', 'hood', 'satchel', 'scarf'] },
 };
 
 // ─── O corpo no atlas ────────────────────────────────────────────────────────
@@ -712,6 +832,34 @@ function tree(position, index) {
     }
     return far;
   };
+}
+
+/**
+ * Tira o triângulo que nenhum lado de fora vê: a nuca dentro do capacete, a barriga atrás dos bolsos. Olha do meio e perto dos
+ * três cantos; o que se abre quando o corpo dobra (axila, virilha) está aberto na pose em T, então fica.
+ */
+function hollowed(m, index, probe = m.index) {
+  const hit = tree(m.position, probe);
+  const [a, b, c, n, p, side, up, d] = Array.from({ length: 8 }, () => new THREE.Vector3());
+  const seen = (t) => {
+    [a, b, c].forEach((v, k) => v.fromArray(m.position, index[t + k] * 3));
+    n.subVectors(b, a).cross(p.subVectors(c, a));
+    if (n.lengthSq() < 1e-10) return false;
+    n.normalize();
+    side.set(Math.abs(n.z) < 0.9 ? 0 : 1, 0, Math.abs(n.z) < 0.9 ? 1 : 0).cross(n).normalize();
+    up.crossVectors(n, side);
+    for (const [u, v] of [[1 / 3, 1 / 3], [0.06, 0.06], [0.88, 0.06], [0.06, 0.88]]) {
+      p.copy(a).multiplyScalar(1 - u - v).addScaledVector(b, u).addScaledVector(c, v).addScaledVector(n, 0.05);
+      for (let k = 0; k < RAYS * 3; k += 3) {
+        d.copy(side).multiplyScalar(FAN[k]).addScaledVector(up, FAN[k + 1]).addScaledVector(n, FAN[k + 2]);
+        if (hit(p.x, p.y, p.z, d.x, d.y, d.z, 60) >= 60) return true;
+      }
+    }
+    return false;
+  };
+  const out = [];
+  for (let t = 0; t < index.length; t += 3) if (seen(t)) out.push(index[t], index[t + 1], index[t + 2]);
+  return out;
 }
 
 /** Que ponto do corpo cai em cada texel do atlas: posição e normal em cm do Soldier. Quem pinta sabe onde está no corpo. */
@@ -869,11 +1017,13 @@ const RELIEF = {
   cloth: (x, y) => 0.8 * noise(x / 22, y / 13) + 0.35 * noise(x / 7, y / 6) + 0.12 * noise(x / 1.6, y / 1.6),
   scarf: (x, y) => 0.9 * noise(x / 30, y / 5) + 0.3 * noise(x / 6, y / 3) + 0.14 * noise(x / 1.5, y / 1.5),
   knit: (x, y) => 0.75 * Math.abs(Math.sin((x * Math.PI) / 5)) + 0.2 * noise(x / 1.5, y / 2.4) + 0.3 * noise(x / 25, y / 25),
+  glass: () => 0.6,
   hard: (x, y) => 0.12 * noise(x / 14, y / 14) + 0.05 * noise(x / 1.3, y / 5),
   club: (x, y) => 0.5 + 0.22 * Math.abs(Math.sin(((x + y) * Math.PI) / 4)) + 0.12 * noise(x / 1.6, y / 1.6),
   crest: (x, y) => 0.62 + 0.1 * noise(x / 1.4, y / 1.4),
+  hood: (x, y) => 0.8 * noise(x / 14, y / 20) + 0.3 * noise(x / 5, y / 7) + 0.1 * noise(x / 1.5, y / 1.5),
 };
-const DARK = { harness: (side) => (side === 'CT' ? [0.028, 0.03, 0.037] : [0.043, 0.036, 0.024]), hard: () => [0.036, 0.036, 0.038] };
+const DARK = { glass: () => [0.03, 0.037, 0.047], harness: (side) => (side === 'CT' ? [0.028, 0.03, 0.037] : [0.043, 0.036, 0.024]), hard: () => [0.036, 0.036, 0.038] };
 /** Alfa do que é do clube. Nunca zero: aí o WebP jogaria a cor fora. */
 const CLUB_ALPHA = 128;
 /** Poeira do mapa, que sobe da sola: [quanto pega, até que altura em cm]. */
@@ -894,10 +1044,10 @@ function webbing(x, y, z, facing) {
  * negativo fora dela. A braçadeira fica no meio do braço, abaixo do escudo; no camuflado, a fita dá a volta no pano do capacete;
  * na cabeça sem gorro, a faixa vai na testa; no colete do CT, na alça do ombro.
  */
-const [BROW_LOW, BROW_HIGH] = [brow(172.6, 164.2), brow(175, 166.6)];
+const [BROW_LOW, BROW_HIGH] = [brow(173.4, 165), brow(175.8, 167.4)];
 const above = ([, ny, nz, d], y, z) => (ny * y + nz * z - d) / Math.hypot(ny, nz);
 function ribbon(name, kind, x, y, z) {
-  if (kind === 'top') return 2.9 - Math.abs(Math.abs(x) - 37.4);
+  if (kind === 'top') return 3.1 - Math.abs(Math.abs(x) - 37.4);
   if (kind === 'shell' && name === 'CT2') return Math.min(above(HELMET_LOW, y, z), -above(HELMET_HIGH, y, z));
   if (kind === 'gear' && z > 150 && name.startsWith('TR')) return Math.min(above(BROW_LOW, y, z), -above(BROW_HIGH, y, z));
   if (kind === 'gear' && z > SHOULDER && z < 150 && name.startsWith('CT')) return Math.min(z - SHOULDER, 2.3 - Math.abs(Math.abs(x) - 11));
@@ -947,7 +1097,7 @@ async function paint(name, parts, side, m, worn) {
       mean[kinds[i]][1]++;
     }
     for (let y = 0; y < size; y += 2) for (let x = 0; x < size; x += 2) layer[((ay + y) / 2) * (W / 2) + (ax + x) / 2] = LAYER[KINDS[kinds[y * size + x]]];
-    photos.push({ ax, ay, size, rgb, nor, spec, flat, kinds, mean: mean.map(([sum, n]) => sum / (n || 1) || 1) });
+    photos.push({ part, ax, ay, size, rgb, nor, spec, flat, kinds, mean: mean.map(([sum, n]) => sum / (n || 1) || 1) });
   }
   const [body, half, quarter] = [1, 2, 4].map((k) => chart(m, W / k, H / k));
   /** Lê um mapa menor que o atlas no lugar de um texel dele, com mistura entre os vizinhos. */
@@ -964,8 +1114,10 @@ async function paint(name, parts, side, m, worn) {
   let sole = Infinity;
   for (let i = 2; i < m.position.length; i += 3) sole = Math.min(sole, m.position[i]);
   const strips = name === 'TR' ? (to) => (body.seen[to] ? webbing(body.at[to * 3], body.at[to * 3 + 1], body.at[to * 3 + 2], body.normal[to * 3 + 1]) : 0) : null;
-  for (const { ax, ay, size, rgb, nor, spec, flat, kinds, mean } of photos) {
+  for (const { part, ax, ay, size, rgb, nor, spec, flat, kinds, mean } of photos) {
     const n = [0, 0, 0];
+    // Do rosto só se vê a fresta dos olhos: a pele dela fica acesa, para a cabeça ter frente de longe, e o olho não.
+    const skin = (r, b) => 1 + (part === HEAD.part ? 0.42 * smoothstep(r / Math.max(b, 0.01), 1.3, 1.9) : 0);
     for (let i = 0; i < size * size; i++) {
       const [x, y] = [i % size, Math.floor(i / size)];
       const to = (ay + y) * W + ax + x;
@@ -974,10 +1126,11 @@ async function paint(name, parts, side, m, worn) {
       const dye = DYE[kind];
       const [r, g, b] = [LINEAR[rgb[i * 3]], LINEAR[rgb[i * 3 + 1]], LINEAR[rgb[i * 3 + 2]]];
       const photo = luma(r, g, b) / mean[kinds[i]];
-      const dark = shadeAt(ax + x, ay + y);
+      // Embaixo do capacete a sombra é funda: na cabeça ela pega menos, para a máscara não virar um buraco.
+      const dark = shadeAt(ax + x, ay + y) ** (part === HEAD.part ? 0.5 : 1);
       let detail = flat[i] ? 0.95 : clamp(photo ** 0.85, 0.14, 2.2);
       // A faixa é outro pano por cima deste: da dobra de baixo sobra pouco, e a borda tem costura.
-      if (edge > 0) detail = (0.7 + 0.3 * detail) * (0.5 + 0.5 * smoothstep(edge, 0, 0.4)) * (1 - 0.22 * smoothstep(edge, 0.55, 0.65) * (1 - smoothstep(edge, 0.75, 0.85)));
+      if (edge > 0) detail = (0.7 + 0.3 * detail) * (KINDS[kinds[i]] === 'top' ? 0.2 + 0.8 * smoothstep(edge, 0.3, 0.55) : 0.5 + 0.5 * smoothstep(edge, 0, 0.4)) * (1 - 0.22 * smoothstep(edge, 0.75, 0.85) * (1 - smoothstep(edge, 0.95, 1.05)));
       else if (edge > -0.5) detail *= 1 - 0.4 * (1 + edge / 0.5);
       const [dull, shine, least] = ROUGH[kind];
       let rough = Math.max(least, dull - shine * (spec[i * 3] / 255));
@@ -1005,7 +1158,7 @@ async function paint(name, parts, side, m, worn) {
       // Sujeira mora na dobra: escura e puxada para o marrom.
       const grime = clamp((1 - photo) * 0.5 + (1 - dark) * 0.5, 0, 0.7);
       const light = detail * dark;
-      const base = kind === 'skin' ? [r * 0.6 * dark, g * 0.76 * dark, b * 0.76 * dark] : (dye ? [CLOTH_GREY, CLOTH_GREY, CLOTH_GREY] : FIXED[kind](side)).map((c, k) => c * light * (1 - grime * [0.06, 0.14, 0.24][k]));
+      const base = kind === 'skin' ? [r * 0.6, g * 0.76, b * 0.76].map((c) => c * skin(r, b) * dark) : (dye ? [CLOTH_GREY, CLOTH_GREY, CLOTH_GREY] : FIXED[kind](side)).map((c, k) => c * light * (1 - grime * [0.06, 0.14, 0.24][k]));
       const [most, high] = DUST[kind] ?? [0, 1];
       const dust = body.seen[to] ? most * clamp(1 - pz / high, 0, 1) ** 1.3 * (0.35 + 0.65 * smoothstep(spots, 0.2, 0.75)) * (0.55 + 0.45 * dark) : 0;
       const mix = base.map((c, k) => c + (SAND[k] * (0.5 + 0.5 * light) - c) * dust);
@@ -1014,10 +1167,10 @@ async function paint(name, parts, side, m, worn) {
   }
   for (const [key, [x0, y0, w, h]] of Object.entries(SWATCH)) {
     const relief = RELIEF[key];
-    const dye = { webbing: DYE.gear, cloth: DYE.gear, scarf: DYE.pants, knit: DYE.pants }[key] ?? [0, 0];
+    const dye = { webbing: DYE.gear, cloth: DYE.gear, scarf: DYE.pants, knit: DYE.pants, hood: DYE.top }[key] ?? [0, 0];
     const tint = (d) => (DARK[key] ? DARK[key](side).map((x) => x * d) : [0, 0, 0].fill(CLOTH_GREY * d));
     // Bolso, mochila e casco têm a borda escura, onde encostam no pano, e um vivo claro logo depois.
-    const sewn = !['scarf', 'knit'].includes(key);
+    const sewn = !['scarf', 'knit', 'hood', 'glass'].includes(key);
     const hem = (x, y) => {
       if (!sewn) return 1;
       const edge = Math.min(x, w - 1 - x, y, h - 1 - y);
@@ -1027,7 +1180,7 @@ async function paint(name, parts, side, m, worn) {
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
         const here = relief(x, y);
         const n = new THREE.Vector3((here - relief(x + 1, y)) * 2.4, (relief(x, y + 1) - here) * 2.4, 1).normalize();
-        const rough = key === 'hard' ? 0.4 + 0.16 * noise(x / 9, y / 9) : { cloth: 0.88, scarf: 0.96, knit: 0.98, club: 0.86, crest: 0.8 }[key];
+        const rough = key === 'hard' ? 0.4 + 0.16 * noise(x / 9, y / 9) : { cloth: 0.88, scarf: 0.96, knit: 0.98, club: 0.86, crest: 0.8, hood: 0.95, glass: 0.12 }[key];
         put((y0 + y) * W + x0 + x, tint((0.62 + 0.55 * here) * hem(x, y)), n.toArray().map((v) => Math.round(127.5 + 127.5 * v)), dye, rough, key === 'club');
       }
       continue;
@@ -1086,13 +1239,16 @@ const police = build(OPERATORS.CT);
 police.skin = police.index.length;
 for (const [name, parts] of Object.entries(OPERATORS)) {
   const m = build(parts);
+  shed(m, parts);
   // As peças saem só da pele do corpo, nunca uma da outra.
   m.skin = m.index.length;
   if (name.startsWith('TR')) seat(m, police, [2, 3]);
   const { always, loose } = PIECES[name];
   const worn = [...m.index, ...always.flatMap((k) => WEAR[k](m))];
   const look = await paint(name, parts, name.slice(0, 2), m, worn);
-  const meshes = new Map([[name, worn], ...loose.map((k) => [`${name}-${k}`, WEAR[k](m)])]);
+  const shown = hollowed(m, worn, worn);
+  console.log(name, 'escondidos', (worn.length - shown.length) / 3, 'triângulos');
+  const meshes = new Map([[name, shown], ...loose.map((k) => [`${name}-${k}`, WEAR[k](m)])]);
   const texture = (kind) => doc.createTexture(`${name}_${kind}`).setImage(look[kind]).setMimeType('image/webp');
   const material = doc.createMaterial(name).setRoughnessFactor(1).setMetallicFactor(0)
     .setBaseColorTexture(texture('color')).setNormalTexture(texture('normal')).setMetallicRoughnessTexture(texture('cover'));

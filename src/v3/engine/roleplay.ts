@@ -1,5 +1,5 @@
 // O que cada jogador faz de diferente dentro da partida: atributos por situação e a função em campo.
-import type { CtSetup, LiveMatchState, LiveUnit, PlayerAttributes, PlayerRole, Side, TeamBoard } from '../types.ts';
+import type { LiveMatchState, LiveUnit, PlayerAttributes, PlayerRole, Side, TeamBoard } from '../types.ts';
 import { isEntering } from './playStyles.ts';
 import { topicNow } from './prep.ts';
 import type { Zone } from './tactics/demoPlaybooks.ts';
@@ -106,14 +106,6 @@ export function castHolds(
     if (!placed.has(u.id)) take(u.id, cost[u.role]);
   }
   return placed;
-}
-
-/** Quanto um setup das demos combina com o do livro. Multiplica a frequência dele no sorteio. */
-export function setupWeight(book: CtSetup | undefined, counts: Record<Zone, number>): number {
-  if (book === '1-3-1') return counts.M >= 2 ? 5 : 1;
-  if (book === 'RETAKE_HEAVY') return counts.M === 0 ? 4 : 1;
-  if (book === '2-1-2') return counts.M <= 1 && Math.abs(counts.A - counts.B) <= 1 ? 3 : 1;
-  return 1;
 }
 
 /** Quem abre o round. Metros de desconto (negativo) ou de multa na escolha de quem busca a primeira briga. */
