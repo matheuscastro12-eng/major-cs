@@ -2,9 +2,9 @@
 // quatro packs fixos continua em store.ts.
 import { makeRng, pick } from '../../../engine/rng.ts';
 import { hashSeed } from '../career.ts';
-import { createUtCard, getUtTemplate, PRINT_RUN, rarityRank, UT_RARITIES } from './cards.ts';
+import { createUtCard, drawWeights, getUtTemplate, PRINT_RUN, rarityRank, UT_RARITIES } from './cards.ts';
 import { advanceMissions } from './seasonPass.ts';
-import { getUtPack, openUtPack, packPool, pullWeight, rollPack, UT_PACK_CATALOG } from './store.ts';
+import { getUtPack, openUtPack, packPool, rollPack, UT_PACK_CATALOG } from './store.ts';
 import { nextDayReset, nextWeekReset, teamOfTheWeek, weekOf } from './totw.ts';
 import type { UtCard, UtCardTemplate, UtPack, UtPackId, UtRarity, UtResult, UtState } from './types.ts';
 
@@ -30,8 +30,8 @@ export function packOverallBands(pack: UtPack): OverallBand[] {
   const pools = UT_RARITIES.map((r) => ({ odds: pack.odds[r], pool: packPool(pack, r) })).filter((p) => p.odds > 0 && p.pool.length);
   const totalOdds = pools.reduce((sum, p) => sum + p.odds, 0);
   for (const { odds, pool } of pools) {
-    const total = pool.reduce((sum, t) => sum + pullWeight(t), 0);
-    for (const t of pool) chance[bandOf(t.overall)] += (odds / totalOdds) * (pullWeight(t) / total);
+    const weights = drawWeights(pool), total = weights.reduce((sum, w) => sum + w, 0);
+    for (const [i, t] of pool.entries()) chance[bandOf(t.overall)] += (odds / totalOdds) * (weights[i] / total);
   }
   return BANDS.map(({ id }) => ({ id, perCard: chance[id], perPack: 1 - (1 - chance[id]) ** pack.cards }));
 }

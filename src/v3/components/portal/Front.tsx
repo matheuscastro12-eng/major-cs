@@ -10,7 +10,7 @@ import { dayShort } from "../career/fmText";
 import { moneyK } from "../career/fmWeek";
 import Portrait, { Logo } from "../PlayerJerseyPortrait";
 import { Fact, Go, MatchGroups, Move, Photo, Score } from "./bits";
-import { fieldColor, hasPhoto, METRIC_LABEL, metricText, pageHref, points, priceText, stageText, weeksText, whenText } from "./text";
+import { fieldColor, gapText, hasPhoto, METRIC_LABEL, metricText, pageHref, points, priceText, stageText, weeksText, whenText } from "./text";
 import type { PortalWorld } from "./worlds";
 
 interface Page { world: PortalWorld; base: string; desk: PortalDesk }
@@ -210,7 +210,7 @@ function Rank({ world, base }: Page) {
     <Block title={t("hltv.rankingMundial")} href={base + "ranking"} more={t("hltv.fullRanking", { total: world.ranking.length })}>
       <ol className="hl-rank">{top.map((r) => <RankRow key={r.clubId} r={r} world={world} base={base} />)}</ol>
       {near.length > 0 && <ol className="hl-rank" data-near>{near.map((r) => <RankRow key={r.clubId} r={r} world={world} base={base} />)}</ol>}
-      {mine && next && <p className="hl-gap">{t("hltv.gap", { points: points(next.gap), name: next.row.name })}</p>}
+      {mine && next && <p className="hl-gap">{gapText(next.gap, next.row.name)}</p>}
     </Block>
   );
 }

@@ -65,7 +65,7 @@ const SIGNING_WEIGHT: Record<DealTemper, number> = { DURO: 1, APRESSADO: 1.1, LE
 /** Chance de o bônus de Major vencer. A campanha em curso não conta: ele vale da próxima em diante. */
 const majorChance = (state: FmCareerState) => {
   const rank = getUserClub(state).vrsRank;
-  return hasMajorSpot(state) ? 1 : rank <= 16 ? 0.85 : rank <= 32 ? 0.55 : 0.25;
+  return hasMajorSpot(state) ? 1 : rank <= 16 ? 0.85 : rank <= 32 ? 0.55 : rank <= 50 ? 0.25 : 0.1;
 };
 const resaleShareOf = (age: number) => (age <= 21 ? 0.9 : age <= 24 ? 0.6 : age <= 27 ? 0.35 : 0.15);
 

@@ -477,6 +477,20 @@ export function compose({ pos, planeOf, table, filled = Infinity, skinOf, open, 
     const [mx, mz] = [(out[0] - out[1]) / 2, (out[2] - out[3]) / 2];
     return { ...b, w: out[0] + out[1], d: out[2] + out[3], at: [b.at[0] + (mx * c + mz * s) * metre, b.at[1], b.at[2] + (mz * c - mx * s) * metre] };
   };
+  /**
+   * Anda-se por dentro desta caixa? Então o tampo era a verga de um portal ou uma ponta solta do teto: a colisão não tem o
+   * corpo dela, e o caixote desenhado ali engole quem passa. Uma casa ou outra na beirada é só arredondamento.
+   */
+  const hollow = (b: Pick<Box, 'at' | 'yaw' | 'w' | 'h' | 'd'>): boolean => {
+    const [c, s] = [Math.cos(b.yaw), Math.sin(b.yaw)];
+    let inside = 0;
+    for (let i = 0; i < walk.length; i += 3) {
+      const [dx, dy, dz] = [walk[i] - b.at[0], walk[i + 1] - b.at[1], walk[i + 2] - b.at[2]];
+      if (dy < -0.4 * metre || dy > (b.h - 0.5) * metre || (onFoot && !onFoot[i / 3])) continue;
+      if (Math.abs(dx * c - dz * s) < (b.w / 2) * metre && Math.abs(dx * s + dz * c) < (b.d / 2) * metre) inside++;
+    }
+    return inside * cell * cell > 0.1 * b.w * b.d * metre * metre;
+  };
   const auto: Swap[] = style.autoBoxes ? boxes.filter((b) => {
     if (b.free < 3 && (b.free < 2 || b.shut < 1)) return false;
     if (b.fill < 0.9 || b.fill > 2.2 || Math.min(b.w, b.d) < 0.55 || Math.max(b.w, b.d) > 2.8 || Math.max(b.w, b.d) / Math.min(b.w, b.d) > 1.5) return false;
@@ -485,6 +499,7 @@ export function compose({ pos, planeOf, table, filled = Infinity, skinOf, open, 
   }).map((b) => ({ near: [b.at[0], b.at[2]] as [number, number], y: b.at[1], model: 'woodCrate' })) : [];
   let lost = 0;
   let gone = 0;
+  let spared = 0;
   const swapped: Composed['boxes'] = [];
   const chosen: { swap: Swap; b: Box }[] = [];
   for (const swap of [...style.swaps, ...auto]) {
@@ -493,6 +508,7 @@ export function compose({ pos, planeOf, table, filled = Infinity, skinOf, open, 
     // Sem a peça, a caixa da malha fica: melhor tosca que um buraco.
     if (swap.model && !(swap.model in MODELS)) { missing.set(swap.model, (missing.get(swap.model) ?? 0) + 1); continue; }
     const b = swap.box ? found : fit(seat(found as Box));
+    if (auto.includes(swap) && hollow(b)) { spared++; continue; }
     chosen.push({ swap, b: b as Box });
     if (!swap.keep) gone += erase(b, (swap.model === 'woodCrate' ? 0.13 : 0.06) + (swap.grow ?? 0));
   }
@@ -544,7 +560,7 @@ export function compose({ pos, planeOf, table, filled = Infinity, skinOf, open, 
     }
   }
   for (const p of style.put) put(p.model, p.at, p.yaw * DEG, p.options);
-  log.push(`caixas: ${boxes.length} na malha, ${style.swaps.length + auto.length - lost} trocadas, ${lost} não achadas, ${sunk} no ar assentadas, ${gone} triângulos a menos`);
+  log.push(`caixas: ${boxes.length} na malha, ${chosen.length} trocadas, ${lost} não achadas, ${spared} em cima de passagem deixadas, ${sunk} no ar assentadas, ${gone} triângulos a menos`);
 
   // ── Janelas nas fachadas cegas ──
   const wide = faces.filter((f) => f.seen && f.cols * f.rows > 40).sort((a, b) => b.cols * b.rows - a.cols * a.rows);

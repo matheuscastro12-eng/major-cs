@@ -10,6 +10,7 @@ import { createFmCareer } from '../career/fmCareer.ts';
 import { advanceSoloWeek, answerSoloInterview, createSoloCareer, respondSoloOffer, simulateSoloMatch } from '../solo/soloCareer.ts';
 import { createHltvPortal, pickCover, publishArticle, publishMatch, ranksOf, rollRankingWeek, weekArticles } from './hltvEngine.ts';
 import type { HltvArticle, HltvPortal, MatchStory } from './hltvEngine.ts';
+import { textsOf, untranslated } from './testKit.ts';
 
 type Reader = { season: number; week: number; hltv: HltvPortal };
 const WEEKS = SEASON_WEEKS * 2;
@@ -41,6 +42,7 @@ function follow(steps: Iterable<Reader>) {
   const editions = new Map<number, Set<string>>();
   const fresh = new Map<number, Set<string>>();
   const known = new Set<string>();
+  const said = new Set<string>();
   const add = (into: Map<number, Set<string>>, week: number, text: string) => into.set(week, (into.get(week) ?? new Set()).add(text));
   for (const { season, week, hltv } of steps) {
     const now = (season - 1) * SEASON_WEEKS + week;
@@ -48,9 +50,9 @@ function follow(steps: Iterable<Reader>) {
     expect([now, headlines.filter((h, i) => headlines.indexOf(h) !== i)]).toEqual([now, []]);
     add(covers, now, pickCover(hltv.articles, now)!.headline);
     for (const a of weekArticles(hltv.articles, now)) add(editions, now, a.headline);
-    for (const a of hltv.articles) if (!known.has(a.id)) { known.add(a.id); add(fresh, now, a.headline); }
+    for (const a of hltv.articles) if (!known.has(a.id)) { known.add(a.id); add(fresh, now, a.headline); for (const x of textsOf(a)) said.add(x); }
   }
-  return { covers, editions, fresh };
+  return { covers, editions, fresh, said };
 }
 const inBoth = (weeks: Map<number, Set<string>>) => [...weeks].flatMap(([week, texts]) => [...texts].filter((x) => weeks.get(week + 1)?.has(x)).map((x) => `${week}: ${x}`));
 
@@ -60,14 +62,21 @@ const RUNS: [string, () => Generator<Reader>][] = [
 ];
 
 describe('a manchete não se repete', () => {
-  it.each(RUNS)('%s: duas temporadas sem manchete em dobro na lista nem em duas semanas seguidas', (_, play) => {
-    const { covers, editions, fresh } = follow(play());
+  const spoken = getLocale();
+  afterAll(() => setLocale(spoken));
+
+  it.each(RUNS)('%s: duas temporadas sem manchete em dobro na lista nem em duas semanas seguidas, e tudo traduzido', async (_, play) => {
+    const { covers, editions, fresh, said } = follow(play());
     expect(covers.size).toBe(WEEKS);
     expect(inBoth(covers)).toEqual([]);
     expect(inBoth(editions)).toEqual([]);
     // A edição da semana é o que chegou nela, sem sobra da anterior, e toda semana tem notícia, até a parada do circuito.
     expect(editions).toEqual(fresh);
     expect([...editions.keys()]).toEqual([...covers.keys()]);
+    for (const code of ['en', 'de', 'zh-CN'] as Locale[]) {
+      await setLocale(code);
+      expect([code, untranslated(said, code)]).toEqual([code, []]);
+    }
   });
 
   const when = (week: number) => ({ season: 1, week });
@@ -90,10 +99,14 @@ describe('a manchete não se repete', () => {
     ]);
   });
 
-  it('semana parada abre com a agenda, e a pausa do circuito é dita como pausa', () => {
+  it('toda semana abre com o campeonato dela, e a pausa do circuito é dita como pausa', () => {
     const still = (week: number) => rollRankingWeek({ ...portal, weekRanks: ranksOf(REAL_CLUBS) }, when(week), REAL_CLUBS, 'furia').articles[0];
-    expect([still(5).headline, still(10).headline]).toEqual(['Em cartaz na semana 5: ESL Pro League Malta', 'Semana 10 sem campeonato: os times descansam']);
-    expect(still(5).lead).toBe(`${REAL_CLUBS.find((c) => c.vrsRank === 1)!.name} segue na ponta do ranking mundial.`);
+    const [first, second, third] = [1, 2, 3].map((rank) => REAL_CLUBS.find((c) => c.vrsRank === rank)!.name);
+    expect(still(5)).toMatchObject({ headline: 'ESL Pro League Malta começa com 24 times e US$ 750 mil em prêmios', lead: `${first} entra como líder do ranking, com ${second} e ${third} logo atrás.`, fact: { kind: 'EVENTO', venue: 'malta' } });
+    expect(still(10)).toMatchObject({ headline: 'Semana 10 sem campeonato: os times descansam', lead: 'A volta é na semana 11, com ESL Pro League Malta.', paragraphs: [`${first} segue na ponta do ranking mundial.`] });
+    // A segunda semana do mesmo evento é a da decisão, e o Major é sempre a maior notícia.
+    expect(still(3)).toMatchObject({ headline: 'IEM Katowice chega à semana de decisão', lead: 'São US$ 1 mi em prêmios e só um campeão.', weight: 2 });
+    expect([still(8).weight, still(9).weight]).toEqual([3, 3]);
   });
 
   it('a capa é da semana, e a partida do jogador ganha de nota do mesmo tamanho', () => {
@@ -126,7 +139,13 @@ describe('a manchete repetida em cada idioma', () => {
     const portal = createHltvPortal({ season: 1, week: 3, absWeek: 3, clubs: REAL_CLUBS, userClubId: 'furia', protagonist: 'FURIA' });
     return [0, 1].reduce((p) => publishMatch(p, { ...base, ...extra }), portal).articles.map((a) => a.headline);
   })), 'Vitality assume o topo do mundo', 'Vitality passa Team Spirit e vira o número 1', 'B8 é quem mais sobe na semana', 'B8 sobe 4 posições e já é #12', 'BIG surpreende ENCE',
-  'faísca pede passagem: rating 1,45', '“Respeito”: técnico do FURIA fala na coletiva', 'Rumor: lioraz na mira de 3DMAX', 'OFICIAL: Lucaozy assina com 9z Team'];
+  'faísca pede passagem: rating 1,45', '“Respeito”: técnico do FURIA fala na coletiva', 'Rumor: lioraz na mira de 3DMAX', 'OFICIAL: Lucaozy assina com 9z Team',
+  // As que abrem com outra coisa que não o time em algum idioma.
+  'MOUZ conquista a IEM Rio', 'MOUZ vence FURIA na final e fica com a taça', 'BIG derruba Vitality, #1 do mundo', 'IEM Rio começa com 16 times e US$ 1 mi em prêmios', 'IEM Rio chega à decisão com 6 times',
+  'IEM Rio chega à semana de decisão', 'donk faz 1,52 de rating contra FURIA', 'ACE de donk na Mirage', 'donk vence um 1v3 contra FURIA', 'BIG quer donk, de Team Spirit', 'BIG quer donk, que está sem clube',
+  'BIG paga US$ 450 mil por donk', 'donk assina com BIG', 'donk troca Team Spirit por BIG', 'donk reforça BIG por empréstimo', 'FURIA vende yuurih para BIG', 'BIG paga a multa e leva yuurih',
+  'yuurih cobra a promessa do técnico', 'Diretoria de FURIA dá 4 semanas ao técnico', 'Prazo vence em FURIA, e o patrocínio cai 10%', 'Técnico de FURIA cumpre o prazo e segue no cargo',
+  'FURIA chega a 3 derrotas seguidas', 'FURIA chega a 6 vitórias seguidas', '“Respeito”, diz o técnico de FURIA', '“paiN sabe que vai perder”: técnico de FURIA provoca paiN'];
 
   // "De novo" e a semana abrem a frase em qualquer idioma, mesmo quando o time não vem primeiro nela.
   it.each(['pt-PT', 'en', 'es', 'fr', 'de', 'ru', 'zh-CN', 'ja', 'kk'] as Locale[])('%s: o aviso de repetição abre a frase', async (code) => {

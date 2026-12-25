@@ -1,5 +1,5 @@
 // Catálogo de cartas e química. Usado pelo jogo e pelo servidor PvP: nada aqui depende do navegador.
-import { ALL_CLUBS, FORMER_PLAYERS, FREE_AGENTS_BR, PLAYER_RATINGS, PLAYER_ROLES, REAL_CLUBS } from '../../data/realTeams.ts';
+import { ALL_CLUBS, CIRCUIT, FORMER_PLAYERS, FREE_AGENTS_BR, PLAYER_RATINGS, PLAYER_ROLES, REAL_CLUBS, STAND_INS } from '../../data/realTeams.ts';
 import type { RealPlayer } from '../../data/realTeams.ts';
 import type { PlayerAttributes, PlayerRole, PlayStyleId } from '../../types.ts';
 import { clamp } from '../career.ts';
@@ -100,6 +100,19 @@ export const UT_CARD_CATALOG: UtCardTemplate[] = [
 ];
 const byTemplate = new Map(UT_CARD_CATALOG.map((t) => [t.templateId, t]));
 
+/** Dentro da raridade, quanto maior o overall, mais difícil. */
+const pullWeight = (t: UtCardTemplate) => 1.09 ** (80 - t.overall);
+/** O máximo que um sorteio dá de carta de clube fora dos 50 principais. Elas são dois terços das BASE: sem limite, mais clube no jogo seria pack pior. */
+const CIRCUIT_SHARE = 0.15;
+
+/** Peso de cada carta da lista. Packs, cápsulas, mercado e a chance mostrada na tela fazem esta mesma conta. */
+export function drawWeights(pool: UtCardTemplate[], weight: (t: UtCardTemplate) => number = pullWeight): number[] {
+  const weights = pool.map(weight), small = pool.map((t) => t.realClubId in CIRCUIT);
+  const total = (circuit: boolean) => weights.reduce((sum, w, i) => sum + (small[i] === circuit ? w : 0), 0);
+  const cut = Math.min(1, (total(false) * CIRCUIT_SHARE) / (1 - CIRCUIT_SHARE) / (total(true) || 1));
+  return cut ? weights.map((w, i) => (small[i] ? w * cut : w)) : weights;
+}
+
 const onceEarned = (p: RealPlayer) => SPECIALS.filter((r) => earns(p, r, Math.max(p.overall, PLAYER_RATINGS[p.id]?.w[0] ?? 0)));
 /**
  * Fora dos packs, mas quem já tem continua com ela: a edição que o jogador ganhou com a nota antiga e tudo de quem saiu do
@@ -169,9 +182,18 @@ function specialTemplate(templateId: string): UtCardTemplate | undefined {
 
 export const UT_MAJOR_MVP_CATALOG: UtCardTemplate[] = MAJOR_MVPS.map((id) => specialTemplate(`majormvp-${id}`)!);
 
-/** Única porta para um modelo: jogo e servidor reconstroem por aqui também as cartas que não saem em pack. */
-export const getUtTemplate = (templateId: string) =>
+const lookUp = (templateId: string) =>
   byTemplate.get(templateId) ?? iconsById.get(templateId) ?? evolvedTemplate(templateId) ?? specialTemplate(templateId) ?? RETIRED.get(templateId);
+
+/** Carta antiga de quem deu lugar a um jovem fictício: a mesma chave, com os dados dele. */
+function standInTemplate(templateId: string): UtCardTemplate | undefined {
+  const at = templateId.indexOf('-') + 1, id = STAND_INS[templateId.slice(at)];
+  const now = id ? lookUp(templateId.slice(0, at) + id) ?? lookUp(`base-${id}`) : undefined;
+  return now && { ...now, templateId };
+}
+
+/** Única porta para um modelo: jogo e servidor reconstroem por aqui também as cartas que não saem em pack. */
+export const getUtTemplate = (templateId: string) => lookUp(templateId) ?? standInTemplate(templateId);
 
 // ─── Valor ───────────────────────────────────────────────────────────────────
 

@@ -54,10 +54,10 @@ function expectHealthy(s: FmCareerState) {
 }
 
 describe('banco de clubes reais', () => {
-  it('tem 51 clubes, 16/20/15 por tier, em ordem de VRS', () => {
-    expect([1, 2, 3].map((t) => REAL_CLUBS.filter((c) => c.tier === t).length)).toEqual([16, 20, 15]);
+  it('tem 160 clubes, 16/20/124 por tier, em ordem de VRS', () => {
+    expect([1, 2, 3].map((t) => REAL_CLUBS.filter((c) => c.tier === t).length)).toEqual([16, 20, 124]);
     expect(REAL_CLUBS.map((c) => c.vrsRank)).toEqual(REAL_CLUBS.map((_, i) => i + 1));
-    expect(new Set(REAL_CLUBS.map((c) => c.id)).size).toBe(51);
+    expect(new Set(REAL_CLUBS.map((c) => c.id)).size).toBe(160);
     expect(getClubById('furia')?.name).toBe('FURIA');
   });
 
@@ -75,7 +75,7 @@ describe('banco de clubes reais', () => {
     const nicks = everyone.map((p) => p.nick.toLowerCase());
     expect(nicks.filter((n, i) => nicks.indexOf(n) !== i)).toEqual([]);
     for (const p of getAllRealPlayers()) {
-      expect(p.overall).toBeGreaterThanOrEqual(66);
+      expect(p.overall).toBeGreaterThanOrEqual(60);
       expect(p.overall).toBeLessThanOrEqual(96);
       expect(p.potential).toBeGreaterThanOrEqual(p.overall);
       expect(p.potential).toBeLessThanOrEqual(97);
@@ -149,10 +149,12 @@ describe('save da carreira', () => {
     expect(() => createFmCareer('inexistente')).toThrow();
   });
 
-  it('Jornada Brasil: clube próprio no fim do ranking, com elenco tirado dos agentes livres', () => {
+  it('Jornada Brasil: clube próprio entra no meio da base do ranking, com elenco tirado dos agentes livres', () => {
     const s = journey();
     expectHealthy(s);
-    expect(getUserClub(s).vrsRank).toBe(REAL_CLUBS.length);
+    const { vrsRank, vrsPoints } = getUserClub(s);
+    expect(vrsRank).toBeGreaterThan(90);
+    expect(s.clubs.filter((c) => c.vrsRank > vrsRank && c.vrsPoints > vrsPoints)).toEqual([]);
     expect(getUserClub(s).players.filter((p) => p.isStarter).every((p) => p.nationality === 'BR')).toBe(true);
     expect(s.brazilMilestones).toHaveLength(BRAZIL_JOURNEY_MILESTONES.length);
     expect(getActiveTournamentForWeek(s)?.tier).toBe(3);

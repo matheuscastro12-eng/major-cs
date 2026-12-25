@@ -7,9 +7,10 @@ import type { FmCareerState } from '../career/fmCareer.ts';
 import { getFmDesk } from '../career/pressDesk.ts';
 import { getSoloDesk, previewDesk } from '../solo/pressDesk.ts';
 import { getSoloFixture } from '../solo/soloCareer.ts';
-import { absOf, biggestDeals, byEvent, byRound, factOf, findMatch, frontPage, lastRound, looseResults, nextOf, rankingBoard, seasonWeekOf, starOf, topMatches, upsetGap } from './desk.ts';
+import { absOf, biggestDeals, byEvent, byRound, factOf, findMatch, frontPage, isNamed, lastRound, looseResults, nextOf, rankingBoard, seasonWeekOf, starOf, topMatches, upsetGap } from './desk.ts';
 import type { PortalDesk, PortalMatch } from './desk.ts';
 import { buildWorldRanking, createHltvPortal, getStatLeaders } from './hltvEngine.ts';
+import type { HltvArticle } from './hltvEngine.ts';
 import { soloAsStarter } from './testKit.ts';
 
 const pairOf = (m: PortalMatch) => m.sides.map((s) => s.clubId).sort().join('x');
@@ -89,7 +90,7 @@ describe('a mesa do portal na carreira', () => {
       const deals = shown.flatMap((a) => (a.fact?.kind === 'NEGOCIO' ? [a.fact.playerId] : []));
       expect(new Set(deals).size).toBe(deals.length);
       expect(shown.filter((a) => a.kind === 'CIRCUITO' && a.clubIds.includes('pain'))).toEqual([]);
-      if (s.week > 2) expect(medium).toHaveLength(3);
+      expect(medium).toHaveLength(3);
     }
   });
 
@@ -103,6 +104,16 @@ describe('a mesa do portal na carreira', () => {
     const lead = s.hltv.articles.find((a) => a.matchId)!;
     const first = starOf(lead, s.clubs, desk)!;
     expect(starOf({ ...lead, headline: 'Sem nome', star: undefined }, s.clubs, desk, new Set([first.nick]))?.nick).not.toBe(first.nick);
+  });
+
+  it('apelido que é palavra comum não leva a foto nem a notícia de outro clube', () => {
+    const s = weeks[0], desk = getFmDesk(s);
+    const [mouz, other] = [s.clubs.find((c) => c.id === 'mouz')!, s.clubs.find((c) => c.id !== 'mouz')!];
+    const about = (headline: string): HltvArticle => ({ ...weeks.at(-1)!.hltv.articles[0], id: 'x', kind: 'RANKING', clubIds: ['mouz'], fact: undefined, star: undefined, matchId: undefined, headline });
+    const stranger = about(`MOUZ assume o ${other.players[0].nick} do mundo`);
+    expect(starOf(stranger, s.clubs, desk)!.clubId).toBe('mouz');
+    expect(isNamed(stranger, other.players[0].nick, other.id)).toBe(false);
+    expect(starOf(about(`MOUZ renova com ${mouz.players[3].nick}`), s.clubs, desk)).toEqual({ nick: mouz.players[3].nick, clubId: 'mouz' });
   });
 
   it('cada clube joga um evento por semana: quem está numa chave não aparece no campo de outro', () => {

@@ -69,6 +69,8 @@ const days = Array.from({ length: 60 }, (_, i) => ({
   vitStripe: (i * 5) % 3,
   vitOther: 0,
   vitAdmin: 0,
+  vitCents: (2 + ((i * 7) % 5) + ((i * 5) % 3)) * 2990,
+  vitEstCents: 0,
   orders: 3,
   ordPixCents: 1500,
   ordStripeCents: 2000,
@@ -182,7 +184,12 @@ export const demoApi: typeof live = {
           confirmadaVendas: 370,
           estimadaCents: 669760,
           estimadaVendas: 224,
-          totalCents: 1776060,
+          contasCents: 1776060,
+          coinsCents: 135000,
+          passeCents: 180000,
+          pedidosCoins: 135,
+          pedidosPasse: 90,
+          totalCents: 2091060,
         },
       },
     };
@@ -256,20 +263,28 @@ export const demoApi: typeof live = {
       vitPriceCents: 2990,
       visitorsAvailable: true,
       allTime: {
-        vitByMethod: byMethod,
+        totalCents: 2091060,
+        vitByMethod: byMethod.map((m) => ({
+          ...m,
+          cents: m.method === 'admin' ? 0 : m.n * 2990,
+        })),
         orders: [
-          { method: 'pix', product: 'Coins', orders: 135, cents: 135000 },
-          { method: 'stripe', product: 'Passe', orders: 90, cents: 180000 },
+          { method: 'pix', product: 'coins', orders: 135, cents: 135000 },
+          { method: 'stripe', product: 'passe', orders: 90, cents: 180000 },
         ],
       },
       funnel: {
         available: true,
-        days: ['paywall_view', 'checkout_open'].map((type, i) => ({
-          day: ago(1),
-          type,
-          src: 'home',
-          n: i ? 321 : 1850,
-        })),
+        days: [
+          ['v3-hub', 1180, 164],
+          ['v3-temporada-2', 510, 131],
+          ['v3-online', 160, 26],
+        ].flatMap(([src, views, opens]) =>
+          [
+            { type: 'paywall_view', n: Number(views) },
+            { type: 'checkout_open', n: Number(opens) },
+          ].map((e) => ({ day: ago(1), src: String(src), ...e })),
+        ),
       },
     };
   },

@@ -1,6 +1,7 @@
-// Clubes e jogadores reais de CS2. A ordem do mundo é o ranking oficial da Valve (VRS_2026_12_07). Os elencos vêm de
-// src/data/bo3-2026.json; o que não está lá fica em CURATED_LINEUPS, com a origem indicada em rosterSource. Overall,
-// função e números de cada titular vêm da estatística de verdade: playerRatings.json, gerado por scripts/v3-ratings.mts.
+// Clubes e jogadores reais de CS2. A ordem do mundo é o ranking oficial da Valve (VRS_2026_12_07). Os elencos dos clubes
+// principais vêm de src/data/bo3-2026.json; o que não está lá fica em CURATED_LINEUPS, com a origem em rosterSource. O resto
+// do circuito está em circuitClubs.ts e circuit.json. Overall, função e números de cada titular vêm da estatística de
+// verdade: playerRatings.json, gerado por scripts/v3-ratings.mts.
 // O JSON é grande: importe este módulo de uma tela carregada com lazy().
 // O atributo de tipo deixa o servidor PvP (Node puro) importar este módulo.
 import agesJson from '../../data/bo3-ages.json' with { type: 'json' };
@@ -8,11 +9,25 @@ import bo3Json from '../../data/bo3-2026.json' with { type: 'json' };
 import { makeRng } from '../../engine/rng.ts';
 import type { Rng } from '../../engine/rng.ts';
 import type { FormResult, MapId, PlayerAttributes, PlayerRole, PlayerStats } from '../types.ts';
+import circuitJson from './circuit.json' with { type: 'json' };
+import { CIRCUIT_CLUBS } from './circuitClubs.ts';
+import type { CircuitClub } from './circuitClubs.ts';
 import { MAP_IDS } from './maps.ts';
 import ratingsJson from './playerRatings.json' with { type: 'json' };
 
 export type RegionId = 'BR/SA' | 'EU' | 'CIS' | 'NA' | 'ASIA';
 export type ClubTier = 1 | 2 | 3;
+
+/** O que não está aqui joga na Europa. */
+const NATIONS: Record<Exclude<RegionId, 'EU'>, string[]> = {
+  'BR/SA': ['BR', 'AR', 'UY', 'CL', 'PE', 'CO', 'PY', 'BO', 'EC', 'VE', 'GT'],
+  CIS: ['RU', 'UA', 'KZ', 'BY', 'UZ', 'AM', 'AZ', 'KG', 'GE'],
+  NA: ['US', 'CA', 'MX'],
+  ASIA: ['CN', 'MN', 'JP', 'KR', 'AU', 'NZ', 'IN', 'ID', 'MY', 'PK', 'JO', 'LB', 'SA', 'IQ', 'PS'],
+};
+/** Região de quem não tem clube, pela nacionalidade. */
+export const regionOfNation = (nationality: string): RegionId =>
+  (Object.keys(NATIONS) as (keyof typeof NATIONS)[]).find((r) => NATIONS[r].includes(nationality.toUpperCase())) ?? 'EU';
 
 export interface RealPlayer {
   id: string;
@@ -135,8 +150,8 @@ export function marketBuyoutK(overall: number, potential: number, contractMonths
 
 function potentialFor(overall: number, age: number): number {
   const room = age <= 18 ? 10 : age <= 20 ? 7 : age <= 22 ? 5 : age <= 24 ? 3 : age <= 26 ? 1 : 0;
-  // Quem já decide contra a elite antes dos 23 vai mais longe.
-  return clamp(overall + room + (age <= 22 && overall >= 84 ? 1 : 0), 72, 97);
+  // Quem já decide contra a elite antes dos 23 vai mais longe. Quem joga na base do circuito ainda cresce um pouco, sem virar titular de elite.
+  return clamp(overall + room + (age <= 22 && overall >= 84 ? 1 : 0), Math.min(72, overall + 6), 97);
 }
 
 const FORMS = ['VVDVV', 'VDVVD', 'DVVDV', 'VDDVV', 'DVDVD', 'DDVDV', 'VVVDV'];
@@ -206,7 +221,8 @@ const AGE_FIXES: Record<string, number> = {
   noway: 21, decenty: 23, jks: 31, INS: 28, story: 24, ultimate: 24, sdy: 29, JT: 27, try: 21, drop: 22,
   kauez: 23, chayJESUS: 28, Westmelon: 26, s1zzi: 19, buda: 22, zevy: 22, kye: 23, exit: 30, righi: 24,
   nettik: 24, Vexite: 24, Swisher: 26, steel: 32, RCF: 32, yepz: 28, souz4h: 26, muSh: 25,
-  AntoN: 23, Lucky: 28, koala: 21, cairne: 23, xKacpersky: 20,
+  AntoN: 23, Lucky: 28, koala: 21, cairne: 23, xKacpersky: 20, Jorko: 18, b1st: 18, AquaRS: 19, tO0RO: 19, maxxkor: 24,
+  sFade8: 22, tenzy: 21, AW: 20, kashl1d: 18, taioba: 18, sagui7: 18, lesavik: 18, taiga11: 18,
   adamS: 25, bnox: 26, Joey: 19, puuha: 19, KAISER: 25, pepe: 21, urban0: 22, zock: 24, lux: 24, ponter: 25,
 };
 
@@ -218,7 +234,14 @@ function ageOf(nick: string): number {
  * Titular real que ainda não tem 18 anos dá lugar a um jovem fictício: não atribuímos nota a menor de idade.
  * A Sangal também tem um, direto em CURATED_LINEUPS.
  */
-const UNDER_18: Record<string, Bo3Player> = { mazay: { nick: 'halvorn', country: 'GB' } };
+const UNDER_18: Record<string, Bo3Player> = {
+  mazay: { nick: 'halvorn', country: 'GB' }, gtw: { nick: 'taioba', country: 'BR' }, Rkzinho: { nick: 'sagui7', country: 'BR' },
+  xeedo: { nick: 'lesavik', country: 'BY' }, qw1nk1: { nick: 'taiga11', country: 'RU' },
+};
+/** Quem já esteve no jogo antes dessa troca: a chave antiga, que carta e save guardam, passa a ser do jovem fictício. */
+export const STAND_INS: Record<string, string> = {
+  'pain-gtw': 'pain-taioba', 'pain-rkzinho': 'pain-sagui7', 'k27-xeedo': 'k27-lesavik', 'k27-qw1nk1': 'k27-taiga11',
+};
 
 /** Clubes fora do bo3-2026.json, na ordem capitão, AWP, entry, lurker e âncora. */
 const CURATED_LINEUPS: Record<string, { source: RosterSource; players: [nick: string, country: string][] }> = {
@@ -315,14 +338,15 @@ const CLUB_ROWS: ClubRow[] = [
   ['nrg', 'NRG', 'NRG', 'NRG', 3, 'NA', 'US', 'nrg.webp', ['#FF4E1F', '#170B06', '#FFFFFF'], ['sandiez', 'US', 'ENTRY']],
   ['pain', 'paiN', 'paiN Gaming', 'PAIN', 3, 'BR/SA', 'BR', 'pain.png', ['#E10600', '#120404', '#FFFFFF'], ['caiqx', 'BR', 'AWP']],
   ['tyloo', 'TYLOO', 'TYLOO', 'TYL', 3, 'ASIA', 'CN', 'tyloo.png', ['#D7263D', '#17080B', '#FFFFFF'], ['haoran', 'CN', 'ENTRY']],
-  ['fluxo', null, 'Fluxo', 'FLX', 3, 'BR/SA', 'BR', 'fluxo.webp', ['#8A2BE2', '#12081C', '#F2F0EA'], ['ruanzk', 'BR', 'ANCHOR']],
   ['galorys', 'Galorys', 'Galorys', 'GLR', 3, 'BR/SA', 'BR', null, ['#E23B2E', '#150908', '#FFFFFF'], ['galinho9', 'BR', 'ENTRY']],
   ['shinden', 'ShindeN', 'ShindeN', 'SHN', 3, 'BR/SA', 'AR', 'shinden.webp', ['#E8E8EA', '#0E0F12', '#8E939C'], ['pampaz', 'AR', 'LURKER']],
   ['bountyhunters', null, 'Bounty Hunters', 'BHE', 3, 'BR/SA', 'BR', 'bountyhunters.webp', ['#F5D300', '#14120A', '#FFFFFF'], ['matrero', 'AR', 'ENTRY']],
 ];
 
-/** Fora do ranking da Valve de 07/12/2026: o time acabou ou parou. Só vive em carta do Ultimate e em save antigos. */
+/** O time acabou ou parou antes de 07/12/2026. Só vive em carta do Ultimate e em save antigos. */
 const FORMER_ROWS: ClubRow[] = [
+  // Pausou o CS em 10/11/2026 e dispensou zevy, kye e Ltz.
+  ['fluxo', null, 'Fluxo', 'FLX', 3, 'BR/SA', 'BR', 'fluxo.webp', ['#8A2BE2', '#12081C', '#F2F0EA'], ['ruanzk', 'BR', 'ANCHOR']],
   ['passionua', 'Passion UA', 'Passion UA', 'PUA', 3, 'CIS', 'UA', 'passionua.webp', ['#2D7FF9', '#0A1220', '#F5D327'], ['odesaq', 'UA', 'AWP']],
   ['redcanids', 'RED Canids', 'RED Canids', 'RED', 3, 'BR/SA', 'BR', 'redcanids.png', ['#D50F25', '#15050A', '#FFFFFF'], ['lobin', 'BR', 'ENTRY']],
   ['ence', null, 'ENCE', 'ENCE', 3, 'EU', 'FI', 'ence.png', ['#F2F2F2', '#111315', '#3E8EDE'], ['saimaa', 'FI', 'AWP']],
@@ -336,7 +360,7 @@ const FORMER_ROWS: ClubRow[] = [
  * Posição e pontos de cada clube no ranking oficial da Valve de 07/12/2026, o último antes do fim do Major de Singapura:
  * github.com/ValveSoftware/counter-strike_regional_standings, live/2026/standings_global_2026_12_07.md.
  */
-export const VRS_2026_12_07: Record<string, [rank: number, points: number]> = {
+const MAIN_VRS: Record<string, [rank: number, points: number]> = {
   mouz: [1, 1959], furia: [2, 1938], vitality: [3, 1863], betboom: [4, 1846], spirit: [5, 1845], aurora: [6, 1790], navi: [7, 1762],
   falcons: [8, 1740], mongolz: [9, 1716], fut: [10, 1678], g2: [11, 1643], nemiga: [12, 1626], '1win': [13, 1600], nip: [14, 1574],
   parivision: [15, 1567], legacy: [16, 1557], astralis: [17, 1554], '100thieves': [18, 1541], liquid: [19, 1528], big: [20, 1503],
@@ -344,28 +368,47 @@ export const VRS_2026_12_07: Record<string, [rank: number, points: number]> = {
   m80: [28, 1404], sinners: [29, 1401], luminosity: [30, 1400], faze: [31, 1393], magic: [32, 1383], virtuspro: [33, 1377], sharks: [34, 1363],
   sangal: [35, 1357], imperial: [36, 1357], '3dmax': [37, 1338], jijiehao: [38, 1337], k27: [39, 1328], gamerlegion: [40, 1325],
   wildcard: [41, 1314], '9z': [43, 1308], lynnvision: [44, 1308], bestia: [48, 1250], nrg: [56, 1219], pain: [58, 1212], tyloo: [60, 1204],
-  fluxo: [64, 1166], galorys: [78, 1074], shinden: [98, 998], bountyhunters: [106, 969],
+  galorys: [78, 1074], shinden: [98, 998], bountyhunters: [106, 969],
 };
 
-const TIER_FINANCES: Record<ClubTier, { balance: number; spread: number; margin: number }> = {
+/** Um clube do circuito no arquivo gerado: posição e pontos na Valve, e os cinco titulares. A chave é a da estatística. */
+interface CircuitRow {
+  vrs: [rank: number, points: number];
+  coach?: string;
+  players: [nick: string, country: string, age: number | null, name?: string | null, key?: string | null][];
+}
+export const CIRCUIT = circuitJson as unknown as Record<string, CircuitRow>;
+export const VRS_2026_12_07: Record<string, [rank: number, points: number]> = {
+  ...MAIN_VRS, ...Object.fromEntries(Object.entries(CIRCUIT).map(([id, { vrs }]) => [id, vrs])),
+};
+
+interface Finances { balance: number; spread: number; margin: number }
+const TIER_FINANCES: Record<ClubTier, Finances> = {
   1: { balance: 2600, spread: 1900, margin: 55 },
   2: { balance: 700, spread: 500, margin: 24 },
   3: { balance: 170, spread: 210, margin: 11 },
 };
+/** Do meio da lista para baixo o dinheiro acaba junto com a exposição. */
+const financesAt = (rank: number): Finances =>
+  (rank <= 60 ? TIER_FINANCES[3] : rank <= 130 ? { balance: 110, spread: 130, margin: 8 } : { balance: 60, spread: 80, margin: 5 });
 
 const mean = (values: number[]) => values.reduce((s, v) => s + v, 0) / Math.max(1, values.length);
 /**
  * Pontos com que o clube começa. A lista da Valve é mais apertada no topo do que o ritmo de pontos do jogo: a distância
  * até o 41º é esticada, para uma semana boa continuar valendo mais ou menos uma posição em qualquer altura da tabela.
  */
-const startPoints = (official: number) => Math.round(official >= 1314 ? 1959 - (1959 - official) * 1.6 : official - 387);
+const startPoints = (official: number) => Math.max(50, Math.round(official >= 1314 ? 1959 - (1959 - official) * 1.6 : official - 387));
+
+/** A posição que a diretoria pede para daqui a uma temporada, a partir de onde o clube está. */
+export const yearGoal = (rank: number): number =>
+  (rank <= 5 ? 3 : rank <= 16 ? 12 : rank <= 27 ? 18 : rank <= 36 ? 27 : rank <= 50 ? 36 : rank <= 75 ? 50 : rank <= 100 ? 70 : rank <= 130 ? 90 : 110);
 
 export function boardExpectationFor(rank: number, isBrazilJourney = false): string {
   if (isBrazilJourney) return 'Sair da cena brasileira e jogar um Major em duas temporadas';
   if (rank <= 5) return 'Título do Major e top 3 no VRS';
   if (rank <= 16) return 'Playoffs do Major e top 12 no VRS';
   if (rank <= 36) return 'Vaga no próximo Major';
-  return 'Subir para o Tier 2 e brigar pelo Major';
+  return rank <= 50 ? 'Subir para o Tier 2 e brigar pelo Major' : `Atingir o top ${yearGoal(rank)} do VRS`;
 }
 
 function buildWinrates(seed: string, level: number): Record<MapId, number> {
@@ -374,8 +417,50 @@ function buildWinrates(seed: string, level: number): Record<MapId, number> {
   return Object.fromEntries(MAP_IDS.map((id, i) => [id, rates[i]])) as Record<MapId, number>;
 }
 
+// ─── Jovens da base ──────────────────────────────────────────────────────────
+
+const REGION_YOUTH: Record<RegionId, { country: string; nicks: string[] }> = {
+  'BR/SA': { country: 'BR', nicks: ['juca', 'tonhao', 'bentin', 'zeca', 'sabia', 'caju', 'mandaka', 'piata', 'tatu', 'curio', 'jatoba', 'dudinha', 'pirata', 'nego', 'xaxim', 'biel', 'garoa', 'sereno', 'tuca', 'murici', 'canela', 'leleco', 'pipa'] },
+  EU: { country: 'DE', nicks: ['falk', 'jonte', 'mirek', 'dario', 'lasse', 'emil0', 'taavi', 'orsol', 'kasper', 'nilo', 'tibor', 'joris', 'pavle', 'anselm', 'viggo', 'marek', 'enzo', 'iker', 'rasmus', 'silas', 'petja', 'luka', 'otto'] },
+  CIS: { country: 'KZ', nicks: ['arman', 'sokol', 'radik', 'tolik', 'zhenya', 'mirza', 'danko', 'oskol', 'grisha', 'timur', 'vesna', 'yarik', 'bogdan', 'sever', 'altay', 'mitya', 'ruslan', 'kolya', 'iskra', 'zarya', 'lyosha', 'baikal', 'taras'] },
+  NA: { country: 'US', nicks: ['tucker', 'reno', 'blaze', 'dakota', 'huck', 'mason', 'ridge', 'colt', 'boone', 'juno', 'wyatt', 'aspen', 'casey', 'denver', 'finch', 'hollis', 'jonah', 'knox', 'maple', 'piper', 'sutter', 'teton', 'wade'] },
+  ASIA: { country: 'MN', nicks: ['bataar', 'temuul', 'jinho', 'weilan', 'sora', 'naran', 'kaito', 'minh', 'anand', 'haoran', 'ganaa', 'yusei', 'ravi', 'tuan', 'khulan', 'xinyu', 'dorj', 'arjun', 'seojun', 'lihua', 'putra', 'nomad', 'ryota'] },
+};
+
+/** Jovem fictício para completar elenco. serial diferencia os vários de um mesmo clube. */
+export function createYouthPlayer(
+  clubId: string, region: RegionId, role: PlayerRole, serial: string | number, isStarter = false, ceiling = 69,
+): RealPlayer {
+  const id = `youth-${clubId}-${serial}`;
+  const seed = seedOf(id);
+  const { country, nicks } = REGION_YOUTH[region];
+  return buildPlayer({
+    id, nick: `${nicks[seed % nicks.length]}${10 + (seed % 89)}`, nationality: country, age: 17 + (seed % 3), role,
+    overall: Math.min(66 + (seed % 4), ceiling), potential: 78 + (seed % 8), clubId, isStarter, contractMonths: 24, academy: true,
+  });
+}
+
+// ─── Montagem dos clubes ─────────────────────────────────────────────────────
+
+type Identity = Pick<RealClub, 'id' | 'name' | 'tag' | 'tier' | 'region' | 'country' | 'logoUrl' | 'primaryColor' | 'secondaryColor' | 'accentColor' | 'coach' | 'rosterSource'>;
+
+function assemble(who: Identity, starters: RealPlayer[], prospect: RealPlayer, finances: Finances): RealClub {
+  const players = [...starters.sort((a, b) => PLAYER_ROLES.indexOf(a.role) - PLAYER_ROLES.indexOf(b.role)), prospect];
+  const payroll = players.reduce((s, p) => s + p.salaryK, 0);
+  const rng = makeRng(seedOf(`${who.id}-finances`));
+  return {
+    ...who, vrsRank: 0, vrsPoints: 0,
+    balanceK: Math.round((finances.balance + rng() * finances.spread) / 10) * 10,
+    monthlySponsorK: payroll + finances.margin + Math.floor(rng() * finances.margin * 0.5),
+    boardExpectation: '',
+    mapWinrates: buildWinrates(who.id, mean(starters.map((p) => p.overall)) + 2),
+    form: formOf(FORMS[Math.floor(rng() * FORMS.length)]),
+    players,
+  };
+}
+
 function buildClub(row: ClubRow): RealClub {
-  const [id, bo3Team, name, tag, tier, region, country, logo, colors, youth] = row;
+  const [id, bo3Team, name, tag, tier, region, country, logo, [primaryColor, secondaryColor, accentColor], youth] = row;
   const source = bo3Team ? BO3.get(bo3Team) : undefined;
   const curated = CURATED_LINEUPS[id];
   if (!source && !curated) throw new Error(`Clube sem elenco: ${id}`);
@@ -393,28 +478,33 @@ function buildClub(row: ClubRow): RealClub {
     overall: { 1: 72, 2: 69, 3: 67 }[tier] + (youthSeed % 3), potential: 82 + (youthSeed % 8),
     clubId: id, isStarter: false, academy: true,
   });
-  const players = [...starters.sort((a, b) => PLAYER_ROLES.indexOf(a.role) - PLAYER_ROLES.indexOf(b.role)), prospect];
-  const payroll = players.reduce((s, p) => s + p.salaryK, 0);
-  const finances = TIER_FINANCES[tier];
-  const rng = makeRng(seedOf(`${id}-finances`));
-  return {
-    id, name, tag, tier, region, country,
-    ...(logo ? { logoUrl: `/logos/${logo}` } : {}),
-    primaryColor: colors[0], secondaryColor: colors[1], accentColor: colors[2],
-    vrsRank: 0, vrsPoints: 0,
-    balanceK: Math.round((finances.balance + rng() * finances.spread) / 10) * 10,
-    monthlySponsorK: payroll + finances.margin + Math.floor(rng() * finances.margin * 0.5),
-    boardExpectation: '',
-    mapWinrates: buildWinrates(id, mean(starters.map((p) => p.overall)) + 2),
-    form: formOf(FORMS[Math.floor(rng() * FORMS.length)]),
-    ...(source?.coach ? { coach: source.coach.nick } : {}),
-    rosterSource: source ? 'BO3_2026' : curated.source,
-    players,
-  };
+  return assemble({
+    id, name, tag, tier, region, country, ...(logo ? { logoUrl: `/logos/${logo}` } : {}), primaryColor, secondaryColor, accentColor,
+    ...(source?.coach ? { coach: source.coach.nick } : {}), rosterSource: source ? 'BO3_2026' : curated.source,
+  }, starters, prospect, TIER_FINANCES[tier]);
+}
+
+/** O segundo tom do escudo desenhado: a cor do clube quase preta, como nos clubes principais. */
+const dim = (hex: string) => `#${[1, 3, 5].map((i) => Math.round(8 + parseInt(hex.slice(i, i + 2), 16) * 0.06).toString(16).padStart(2, '0')).join('')}`;
+
+function buildCircuitClub({ id, name, tag, region, country, color, accent, logo }: CircuitClub): RealClub {
+  const { vrs: [rank], coach, players } = CIRCUIT[id];
+  const starters = players.map(([nick, nationality, age, civil], i) => {
+    const pid = `${id}-${slug(nick)}`;
+    const real = realSeed(pid) ?? { role: PLAYER_ROLES[i], overall: 66 };
+    return buildPlayer({ id: pid, nick, name: civil ?? undefined, nationality, age: age ?? 20 + (seedOf(pid) % 7), ...real, clubId: id, isStarter: true });
+  });
+  // O jovem da base é fictício, do país do clube, e não passa na frente de nenhum titular.
+  const youth = createYouthPlayer(id, region, PLAYER_ROLES[seedOf(`${id}-youth`) % 5], 'base', false, Math.min(...starters.map((p) => p.overall)) - 1);
+  const prospect = { ...youth, nationality: country };
+  return assemble({
+    id, name, tag, tier: 3, region, country, ...(logo ? { logoUrl: `/logos/${logo}` } : {}),
+    primaryColor: color, secondaryColor: dim(color), accentColor: accent, ...(coach ? { coach } : {}), rosterSource: 'WEB_2026',
+  }, starters, prospect, financesAt(rank));
 }
 
 /** Clubes em ordem de ranking VRS, que começa igual ao oficial. Trate como somente leitura: clone antes de simular. */
-export const REAL_CLUBS: RealClub[] = CLUB_ROWS.map(buildClub)
+export const REAL_CLUBS: RealClub[] = [...CLUB_ROWS.map(buildClub), ...CIRCUIT_CLUBS.filter((c) => CIRCUIT[c.id]).map(buildCircuitClub)]
   .sort((a, b) => VRS_2026_12_07[a.id][0] - VRS_2026_12_07[b.id][0])
   .map((club, i) => ({
     ...club, vrsRank: i + 1, vrsPoints: startPoints(VRS_2026_12_07[club.id][1]), boardExpectation: boardExpectationFor(i + 1),
@@ -430,21 +520,17 @@ type FreeAgentRow = [nick: string, name: string, age: number, role: PlayerRole, 
 
 // Jogadores reais. Nome civil só quando está nos dados do repo. Idades aproximadas; a situação de
 // agente livre é uma escolha do jogo, não uma informação conferida.
-// Quem aparece como titular de um clube (nqz no MIBR, lux na Luminosity, PKL na Galorys) sai daqui.
+// Quem aparece como titular de um clube (nqz no MIBR, lux na Luminosity, PKL na Galorys, WOOD7 na Turma do Pagode) sai daqui.
 const FREE_AGENT_ROWS: FreeAgentRow[] = [
   ['skullz', '', 24, 'LURKER', 79, 84],
   ['Lucaozy', 'Lucas Neves', 23, 'ENTRY', 76, 81],
   ['coldzera', 'Marcelo David', 32, 'LURKER', 77],
+  ['exit', 'Raphael Lacerda', 30, 'IGL', 76],
   ['felps', 'João Vasconcellos', 30, 'ENTRY', 74],
   ['boltz', 'Ricardo Prass', 29, 'ANCHOR', 74],
   ['TACO', 'Epitácio de Melo', 31, 'ANCHOR', 71],
-  ['WOOD7', 'Adriano Cerato', 30, 'IGL', 75],
-  ['Tuurtle', 'Arthur Vieira', 26, 'LURKER', 74],
-  ['naitte', 'João Maia', 23, 'ENTRY', 75, 80],
   ['HEN1', 'Henrique Teles', 31, 'AWP', 74],
   ['desh', '', 27, 'AWP', 73, 74],
-  ['matios', 'João Guedes', 23, 'ENTRY', 74, 79],
-  ['pancc', '', 23, 'ANCHOR', 73, 78],
   ['hardzao', 'Wesley Lopes', 28, 'ENTRY', 74],
   ['LUCAS1', 'Lucas Teles', 30, 'ANCHOR', 71],
   ['kNgV-', 'Vito Giuseppe', 34, 'AWP', 72],
@@ -457,6 +543,9 @@ const FREE_AGENT_ROWS: FreeAgentRow[] = [
   ['nicks', '', 21, 'ENTRY', 72, 81],
   ['Juve', '', 21, 'ANCHOR', 72, 80],
   ['xand', 'Alexandre Zizi', 30, 'ENTRY', 70],
+  ['Ltz', '', 24, 'LURKER', 71, 75],
+  ['kye', '', 23, 'ANCHOR', 70, 75],
+  ['zevy', '', 22, 'AWP', 70, 76],
 ];
 
 export const FREE_AGENTS_BR: RealPlayer[] = FREE_AGENT_ROWS.map(([nick, name, age, role, overall, potential]) => buildPlayer({
@@ -471,10 +560,14 @@ export const FREE_AGENTS_BR: RealPlayer[] = FREE_AGENT_ROWS.map(([nick, name, ag
 export const FORMER_PLAYERS: RealPlayer[] = [
   ...FORMER_CLUBS.flatMap((c) => c.players.filter((p) => p.isStarter)),
   ...([
-    ['9z-bit', 'BIT', 36, 'IGL', 81, '9z'], ['fa-lux', 'lux', 24, 'IGL', 77, FREE_AGENT_CLUB_ID],
-    ['fa-ponter', 'ponter', 24, 'ANCHOR', 72, FREE_AGENT_CLUB_ID], ['fa-pkl', 'PKL', 31, 'IGL', 71, FREE_AGENT_CLUB_ID],
-  ] as [id: string, nick: string, age: number, role: PlayerRole, overall: number, clubId: string][])
-    .map(([id, nick, age, role, overall, clubId]) => buildPlayer({ id, nick, nationality: 'BR', age, role, overall, clubId, isStarter: false })),
+    ['9z-bit', 'BIT', 36, 'IGL', 81, '9z'], ['fa-lux', 'lux', 24, 'IGL', 77], ['fa-ponter', 'ponter', 24, 'ANCHOR', 72],
+    ['fa-pkl', 'PKL', 31, 'IGL', 71], ['fa-wood7', 'WOOD7', 30, 'IGL', 75], ['fa-tuurtle', 'Tuurtle', 26, 'LURKER', 74],
+    ['fa-naitte', 'naitte', 23, 'ENTRY', 75], ['fa-matios', 'matios', 23, 'ENTRY', 74], ['fa-pancc', 'pancc', 23, 'ANCHOR', 73],
+    // O mesmo guty, com o nick da ficha antiga do bo3.gg.
+    ['shinden-guty2k', 'guty', 21, 'LURKER', 70, 'shinden', 'AR'],
+  ] as [id: string, nick: string, age: number, role: PlayerRole, overall: number, clubId?: string, country?: string][])
+    .map(([id, nick, age, role, overall, clubId = FREE_AGENT_CLUB_ID, nationality = 'BR']) =>
+      buildPlayer({ id, nick, nationality, age, role, overall, clubId, isStarter: false })),
 ];
 
 // ─── Academia U-19 ───────────────────────────────────────────────────────────
@@ -502,7 +595,7 @@ const PROSPECT_ROWS: Record<RegionId, ProspectRow[]> = {
   NA: [['mesa', 'US', 17, 'ENTRY', 67, 88], ['yukon', 'CA', 18, 'AWP', 68, 87], ['bayou', 'US', 19, 'IGL', 69, 85]],
   ASIA: [
     ['tengri', 'MN', 17, 'ENTRY', 69, 91], ['longxi', 'CN', 18, 'AWP', 69, 88], ['gobi', 'MN', 16, 'LURKER', 66, 89],
-    ['tasman', 'AU', 18, 'ANCHOR', 68, 85],
+    ['derwent', 'AU', 18, 'ANCHOR', 68, 85],
   ],
 };
 
@@ -532,27 +625,6 @@ export function getAllRealPlayers(): RealPlayer[] {
 
 // ─── Clube próprio ───────────────────────────────────────────────────────────
 
-const REGION_YOUTH: Record<RegionId, { country: string; nicks: string[] }> = {
-  'BR/SA': { country: 'BR', nicks: ['juca', 'tonhao', 'bentin', 'zeca', 'sabia', 'caju', 'mandaka', 'piata'] },
-  EU: { country: 'DE', nicks: ['falk', 'jonte', 'mirek', 'dario', 'lasse', 'emil0', 'taavi', 'orsol'] },
-  CIS: { country: 'KZ', nicks: ['arman', 'sokol', 'radik', 'tolik', 'zhenya', 'mirza', 'danko', 'oskol'] },
-  NA: { country: 'US', nicks: ['tucker', 'reno', 'blaze', 'dakota', 'huck', 'mason', 'ridge', 'colt'] },
-  ASIA: { country: 'MN', nicks: ['bataar', 'temuul', 'jinho', 'weilan', 'sora', 'naran', 'kaito', 'minh'] },
-};
-
-/** Jovem fictício para completar elenco. serial diferencia os vários de um mesmo clube. */
-export function createYouthPlayer(
-  clubId: string, region: RegionId, role: PlayerRole, serial: string | number, isStarter = false,
-): RealPlayer {
-  const id = `youth-${clubId}-${serial}`;
-  const seed = seedOf(id);
-  const { country, nicks } = REGION_YOUTH[region];
-  return buildPlayer({
-    id, nick: `${nicks[seed % nicks.length]}${10 + (seed % 89)}`, nationality: country, age: 17 + (seed % 3), role,
-    overall: 66 + (seed % 4), potential: 78 + (seed % 8), clubId, isStarter, contractMonths: 24, academy: true,
-  });
-}
-
 export interface ClubColors {
   primary: string;
   secondary: string;
@@ -562,8 +634,11 @@ export interface ClubColors {
 /** Melhor agente livre de cada função até este nível entra no clube novo da região BR/SA. */
 const CUSTOM_ROSTER_MAX_OVERALL = 74;
 
+/** Pontos de quem estreia. É a altura da tabela em que os agentes livres jogam: o caminho até o corte do Major tem o mesmo tamanho desde o começo. */
+export const CUSTOM_START_POINTS = 560;
+
 /**
- * Clube criado pelo jogador, no fim do ranking. Em BR/SA o elenco vem dos agentes livres (o save
+ * Clube criado pelo jogador, na base do ranking. Em BR/SA o elenco vem dos agentes livres (o save
  * precisa tirá-los do mercado); nas outras regiões, de jovens fictícios.
  */
 export function createCustomClub(
@@ -584,12 +659,12 @@ export function createCustomClub(
   });
   const players = [...starters, createYouthPlayer(id, home, 'ENTRY', 'base')];
   const payroll = players.reduce((s, p) => s + p.salaryK, 0);
-  const rank = REAL_CLUBS.length;
+  const rank = REAL_CLUBS.filter((c) => c.vrsPoints >= CUSTOM_START_POINTS).length + 1;
   return {
     id, name: name.trim() || 'Novo Clube', tag: (tag.trim() || 'NEW').toUpperCase().slice(0, 5), tier: 3,
     region: home, country: REGION_YOUTH[home].country,
     primaryColor: colors.primary, secondaryColor: colors.secondary, accentColor: colors.accent ?? '#F2F0EA',
-    vrsRank: rank, vrsPoints: REAL_CLUBS.at(-1)!.vrsPoints,
+    vrsRank: rank, vrsPoints: CUSTOM_START_POINTS,
     balanceK: isBrazilJourney ? 180 : 240,
     monthlySponsorK: payroll + (isBrazilJourney ? 10 : 14),
     boardExpectation: boardExpectationFor(rank, isBrazilJourney),

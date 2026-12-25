@@ -3,7 +3,7 @@ import { ACADEMY_PROSPECTS_POOL, marketBuyoutK, marketSalaryK } from '../../data
 import type { RealClub, RealPlayer, RegionId } from '../../data/realTeams.ts';
 import { clamp, formatMoneyK } from '../career.ts';
 import {
-  benchOf, book, brokenPromises, ensureFiveStarters, getUserClub, hiredStaffLevel, MAX_ROSTER, pushInbox, pushNews, rngFor, shiftChemistry,
+  benchOf, book, brokenPromises, ensureFiveStarters, getUserClub, hiredStaffLevel, MAX_ROSTER, pushInbox, pushNews, rngFor, rungOf, shiftChemistry,
   staffLevel, startersOf, syncFinances, updateClub, updateUserPlayers, absWeek, mean, weekOfYear,
 } from './shared.ts';
 import { askShift, shiftStarterBonds } from './story/effects.ts';
@@ -11,6 +11,7 @@ import { getDepth, withDepth } from './depth/state.ts';
 import { deskLock, needsCover, talkLock } from './depth/window.ts';
 import { CLOSING_DAY } from './diary.ts';
 import { rereadDemo } from './demo.ts';
+import { tellSigning } from './news.ts';
 import type {
   FmCareerState, InboxChoice, ScoutingMission, ScoutOrder, StaffAttributes, StaffMember, StaffRole, TransferNegotiation, TransferOffer,
 } from './types.ts';
@@ -27,13 +28,14 @@ const FROZEN_MESSAGE = 'O conselho congelou o mercado até o fim do ultimato.';
 
 type Answer = Pick<TransferNegotiation, 'kind' | 'status' | 'offeredK' | 'counterK' | 'message'>;
 
-/** Toda proposta válida vira um registro em negotiations[0], com a resposta e o motivo. */
+/** Toda proposta válida vira um registro em negotiations[0], com a resposta e o motivo. Reforço fechado sai no portal. */
 export function recordNegotiation(state: FmCareerState, player: RealPlayer, club: { id: string; name: string }, answer: Answer): FmCareerState {
   const negotiation: TransferNegotiation = {
     id: `neg-${state.nextSerial}`, season: state.season, week: state.week,
     playerId: player.id, playerNick: player.nick, clubId: club.id, clubName: club.name, ...answer,
   };
-  return { ...state, nextSerial: state.nextSerial + 1, negotiations: [negotiation, ...state.negotiations].slice(0, 40) };
+  const next = { ...state, nextSerial: state.nextSerial + 1, negotiations: [negotiation, ...state.negotiations].slice(0, 40) };
+  return answer.status === 'ACEITA' && answer.kind !== 'RENOVACAO' ? tellSigning(next, player, club, answer.kind, answer.offeredK) : next;
 }
 
 // ─── Contratos ───────────────────────────────────────────────────────────────
@@ -132,7 +134,7 @@ export function transferBlocker(state: FmCareerState, seller: RealClub, player: 
   if (state.boardroom.ultimatum) return FROZEN_MESSAGE;
   if (player.loan) return LOANED_MESSAGE;
   if (rosterFull) return `Elenco cheio: o limite é de ${MAX_ROSTER} jogadores.`;
-  if (player.overall >= 80 && getUserClub(state).vrsRank - seller.vrsRank > 20) return `${player.nick} só sai para um clube mais perto do topo do VRS.`;
+  if (player.overall >= 80 && rungOf(getUserClub(state).vrsRank) - rungOf(seller.vrsRank) > 20) return `${player.nick} só sai para um clube mais perto do topo do VRS.`;
   return null;
 }
 

@@ -6,7 +6,7 @@ import { FormMark } from "../career/FormMark";
 import { Logo } from "../PlayerJerseyPortrait";
 import { Go, Move } from "./bits";
 import { Block } from "./Front";
-import { pageHref, points } from "./text";
+import { gapText, pageHref, points } from "./text";
 import type { PortalWorld } from "./worlds";
 
 const Row = ({ r, world, base }: { r: HltvRankingRow; world: PortalWorld; base: string }) => (
@@ -29,7 +29,7 @@ export default function RankingPage({ world, base }: { world: PortalWorld; base:
     { mine, next } = rankingBoard(rows);
   return (
     <div className="hl-page">
-      <Block title={t("hltv.rankingMundial")} note={mine && next ? t("hltv.gap", { points: points(next.gap), name: next.row.name }) : undefined}>
+      <Block title={t("hltv.rankingMundial")} note={mine && next ? gapText(next.gap, next.row.name) : undefined}>
         <ol className="hl-rank hl-table">{rows.map((r) => <Row key={r.clubId} r={r} world={world} base={base} />)}</ol>
       </Block>
     </div>

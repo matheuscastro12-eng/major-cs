@@ -55,7 +55,8 @@ export interface ScoutAssignment {
 // ─── 2. Vestiário ────────────────────────────────────────────────────────────
 
 export type SquadRank = 'LIDER' | 'VETERANO' | 'TITULAR' | 'NOVATO';
-export type LanguageCode = 'pt' | 'es' | 'en' | 'ru' | 'fr' | 'de' | 'da' | 'sv' | 'pl' | 'tr' | 'zh' | 'mn' | 'ar' | 'outra';
+export type LanguageCode =
+  | 'pt' | 'es' | 'en' | 'ru' | 'fr' | 'de' | 'da' | 'sv' | 'fi' | 'pl' | 'cs' | 'hu' | 'ro' | 'bg' | 'sr' | 'sq' | 'tr' | 'zh' | 'mn' | 'ar' | 'outra';
 
 export type PlayerPromiseKind =
   | 'TITULAR_AWP' | 'TITULAR_FIXO' | 'VAGA_MAJOR' | 'TREINO_INDIVIDUAL' | 'AUMENTO_SALARIAL' | 'SEM_BANCO'
