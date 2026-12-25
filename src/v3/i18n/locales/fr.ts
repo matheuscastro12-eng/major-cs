@@ -2047,7 +2047,6 @@ const catalog: Catalog = {
   "ut.packsBronze": "Packs Bronze",
   "ut.costumamTrazer": "en contiennent souvent.",
   "ut.comecarEvolucao": "Lancer l’évolution",
-  "ut.iconLegend": "ICON · Legend",
   "ut.emChamas": "En feu +{fireBoost}",
   "ut.historicoDePrecos": "Historique des prix · {min}–{max}",
   "ut.leiloes": "Enchères",

@@ -2046,7 +2046,6 @@ export default {
   "ut.packsBronze": "Packs Bronze",
   "ut.costumamTrazer": "costumam trazer.",
   "ut.comecarEvolucao": "Começar evolução",
-  "ut.iconLegend": "ICON · Legend",
   "ut.emChamas": "Em chamas +{fireBoost}",
   "ut.historicoDePrecos": "Histórico de preços · {min}–{max}",
   "ut.leiloes": "Leilões",

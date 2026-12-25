@@ -6,7 +6,7 @@ import { getUtTemplate } from "../../engine/ut/cards";
 import Portrait from "../PlayerJerseyPortrait";
 import NumberShift from "../motion/NumberShift";
 import { num, pct, photoFirst, type Run } from "./adapters";
-import Foil, { CardPortrait } from "./Foil";
+import Foil from "./Foil";
 import { useNow } from "./useNow";
 import "../../styles/utV2.css";
 
@@ -130,29 +130,6 @@ export function SquadStrip({
         </li>
       ))}
     </ul>
-  );
-}
-
-/** Uma carta que ainda não é de ninguém: vitrine, prêmio, destaque de pack. */
-export function TemplateCard({
-  t,
-  children,
-}: {
-  t: U.UtCardTemplate;
-  children?: ReactNode;
-}) {
-  useI18n();
-  return (
-    <div className={"foil " + t.rarity}>
-      <CardPortrait
-        nick={t.nick}
-        club={t.realClubId}
-        metric={t.overall}
-        role={t.role}
-      />
-      <div className="edition">{td(t.editionTitle ?? t.rarity)}</div>
-      {children}
-    </div>
   );
 }
 

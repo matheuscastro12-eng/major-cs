@@ -4,7 +4,7 @@ import * as U from "../../engine/ut/utEngine";
 import { num, ROLES, signed, type Run } from "./adapters";
 import Foil from "./Foil";
 import { CosmeticSwatch } from "./SeasonBattlesPanel";
-import { Phrase, Stats, Tag, TemplateCard, ViewTabs } from "./UtParts";
+import { Phrase, Stats, Tag, ViewTabs } from "./UtParts";
 
 type Tab = "explorar" | "vendas" | "watchlist" | "listar" | "cosmeticos";
 const PAGE = 12;
@@ -333,7 +333,7 @@ function Watchlist({ s, run }: { s: U.UtState; run: Run }) {
       <div className="grid challenges">
         {rows.map((r) => (
           <section key={r.template.templateId}>
-            <TemplateCard t={r.template} />
+            <Foil c={r.template} />
             <History points={r.history} />
             {r.listings.length ? (
               r.listings.map((l) => (
