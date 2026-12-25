@@ -1,16 +1,21 @@
 // O que o técnico decide e o que os campeonatos entregam sai no portal: com o fato certo, a frase dele citada e tradução em todo idioma.
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { storyText } from '../../components/portal/tale.ts';
 import { getActiveTournamentForWeek } from '../../data/tournaments.ts';
 import { getLocale, setLocale } from '../../i18n';
 import type { Locale } from '../../i18n';
 import type { HltvArticle } from '../hltv/hltvEngine.ts';
-import { textsOf, untranslated } from '../hltv/testKit.ts';
+import { textsOf, titleOf, unsaid, untranslated } from '../hltv/testKit.ts';
 import { advanceBoardWeek, recordBoardMatch } from './board.ts';
 import { advance, atDesk, career, patch, playSeries, quiet, rich, setPlayers, starters } from './depth/testKit.ts';
 import * as F from './fmCareer.ts';
 import type { FmCareerState, FmMatchRecord } from './fmCareer.ts';
 import { championOf } from './formats.ts';
 import { tellRun, tellSigning } from './news.ts';
+
+const spoken = getLocale();
+beforeAll(() => setLocale('pt-BR'));
+afterAll(() => setLocale(spoken));
 
 const said: HltvArticle[] = [];
 /** O que o portal ganhou entre dois saves, do mais novo ao mais antigo. Fica guardado para a prova de tradução. */
@@ -40,23 +45,31 @@ describe('mercado', () => {
     const heir = starters(state).find((p) => !five.has(p.id))!;
     const a = only(open, state);
     expect(a).toMatchObject({
-      kind: 'MERCADO', weight: 3, headline: `${us.name} vende ${player.nick} para ${buyer.name}`, lead: `${buyer.name} pagou US$ 310 mil por ${player.nick}.`,
-      fact: { kind: 'NEGOCIO', playerId: player.id, from: us.id, to: buyer.id, priceK: 310 }, star: { nick: player.nick },
+      kind: 'MERCADO', weight: 3, trust: 'OFICIAL', tale: { code: 'VENDA' }, fact: { kind: 'NEGOCIO', playerId: player.id, from: us.id, to: buyer.id, priceK: 310 }, star: { nick: player.nick },
     });
-    expect(a.paragraphs[0]).toContain(`A vaga fica com ${heir.nick}.`);
+    const { headline, lead, paragraphs } = storyText(a);
+    expect([headline.includes(player.nick), headline.includes(buyer.name), lead]).toEqual([true, true, `A vaga fica com ${heir.nick}.`]);
+    // O preço sai uma vez só: no título ou no texto.
+    expect([headline, ...paragraphs].join(' ').split('US$ 310 mil')).toHaveLength(2);
     expect(a.comments).toHaveLength(2);
   });
 
   it('reforço sai no dia da assinatura, com o preço de cada tipo de negócio', () => {
     const [free] = s.freeAgents;
     const signed = F.signFreeAgent(s, free.id, free.salaryK * 3, 24);
-    expect(only(s, signed)).toMatchObject({ headline: `${free.nick} assina com ${us.name}`, lead: 'Estava livre no mercado.', fact: { from: null, to: us.id, priceK: 0 } });
+    const arrival = only(s, signed);
+    expect(arrival).toMatchObject({ trust: 'OFICIAL', tale: { code: 'LIVRE' }, fact: { from: null, to: us.id, priceK: 0 } });
+    expect([titleOf(arrival).includes(free.nick), storyText(arrival).lead]).toEqual([true, 'Estava livre no mercado.']);
     const seller = s.clubs.find((c) => c.id !== us.id)!;
     const [target] = seller.players;
     const tell = (kind: Parameters<typeof tellSigning>[3], k: number) => only(s, tellSigning(s, target, seller, kind, k));
-    expect(tell('COMPRA', 450)).toMatchObject({ headline: `${us.name} paga US$ 450 mil por ${target.nick}`, lead: `Chega de ${seller.name}.`, fact: { from: seller.id, priceK: 450 } });
-    expect(tell('TROCA', 0).headline).toBe(`${target.nick} troca ${seller.name} por ${us.name}`);
-    expect(tell('EMPRESTIMO', 20)).toMatchObject({ headline: `${target.nick} reforça ${us.name} por empréstimo`, fact: { priceK: 20 } });
+    const bought = tell('COMPRA', 450);
+    expect(bought).toMatchObject({ tale: { code: 'TROCA', w: { priceK: 450 } }, fact: { from: seller.id, priceK: 450 } });
+    expect([titleOf(bought).includes(target.nick), storyText(bought).lead]).toEqual([true, `Chega de ${seller.name}.`]);
+    // Sem dinheiro no meio, a notícia não fala em preço.
+    const swapped = tell('TROCA', 0);
+    expect([swapped.tale!.code, swapped.tale!.w.priceK]).toEqual(['TROCA_SECA', undefined]);
+    expect(tell('EMPRESTIMO', 20)).toMatchObject({ tale: { code: 'EMPRESTIMO' }, fact: { priceK: 20 } });
     // Proposta recusada fica entre os dois.
     expect(news(s, F.signFreeAgent(s, free.id, 1, 24))).toEqual([]);
   });
@@ -155,9 +168,9 @@ describe('campeonatos', () => {
         expect(won).not.toBe(s.userClubId);
         expect(a.headline).toContain(club(s, won).name);
       }
-      for (const a of fresh.filter((x) => / chega à decisão com \d+ times$/.test(x.headline))) {
+      for (const a of fresh.filter((x) => / chega à decisão com \d+ times$/.test(x.headline ?? ''))) {
         running++;
-        const alive = a.lead.replace(/^Seguem vivos: |\.$/g, '').split(', ');
+        const alive = a.lead!.replace(/^Seguem vivos: |\.$/g, '').split(', ');
         expect(a.headline).toContain(`com ${alive.length} times`);
         for (const name of alive) expect(next.clubs.map((c) => c.name)).toContain(name);
       }
@@ -169,12 +182,9 @@ describe('campeonatos', () => {
 });
 
 describe('em cada idioma', () => {
-  const before = getLocale();
-  afterAll(() => setLocale(before));
-
   it.each(['en', 'es', 'fr', 'de', 'ru', 'zh-CN', 'ja', 'kk'] as Locale[])('%s: nenhuma destas notícias fica em português', async (code) => {
     await setLocale(code);
     expect(said.length).toBeGreaterThan(20);
-    expect(untranslated(said.flatMap(textsOf), code)).toEqual([]);
+    expect([untranslated(said.flatMap(textsOf), code), unsaid(said, code)]).toEqual([[], []]);
   });
 });

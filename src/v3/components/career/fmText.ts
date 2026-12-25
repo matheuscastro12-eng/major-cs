@@ -449,6 +449,8 @@ export function noteText(s: F.FmCareerState, n: FmDiaryNote): string {
       return t(n.refId === "FECHOU" ? "fm.note.squadKept" : "fm.note.squadHunt");
     case "STAY_KEPT":
       return t("fm.note.stayKept");
+    case "TALK_LEAKED":
+      return t("fm.note.leaked", { nick });
     case "MATCH_WON":
     case "MATCH_LOST": {
       const m = s.matchHistory.find((x) => x.id === n.refId);

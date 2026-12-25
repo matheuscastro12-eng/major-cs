@@ -1,4 +1,5 @@
 // Só para testes: uma carreira solo em que o atleta joga partida oficial, e o que ficou em português num texto traduzido.
+import { storyText } from '../../components/portal/tale.ts';
 import { td } from '../../i18n';
 import type { Locale } from '../../i18n';
 import type { HltvArticle } from './hltvEngine.ts';
@@ -21,7 +22,15 @@ export function soloAsStarter(weeks: number): SoloCareerState[] {
   throw new Error('nenhuma semente chegou a titular');
 }
 
-export const textsOf = (a: HltvArticle): string[] => [a.headline, a.lead, ...a.paragraphs, ...a.comments.map((c) => c.text)].filter(Boolean);
+/** O que o save guarda escrito, em português. A notícia que guarda o fato só tem aqui os comentários. */
+export const textsOf = (a: HltvArticle): string[] => [a.headline, a.lead, ...(a.paragraphs ?? []), ...a.comments.map((c) => c.text)].filter((x): x is string => !!x);
+/** O título como a pessoa lê, no idioma de agora. */
+export const titleOf = (a: HltvArticle): string => storyText(a).headline;
+/** Título, linha de apoio e parágrafos como a pessoa lê, no idioma de agora. */
+export const linesOf = (a: HltvArticle): string[] => {
+  const { headline, lead, paragraphs } = storyText(a);
+  return [headline, lead, ...paragraphs];
+};
 
 /** Em espanhol estas ficam iguais. */
 const SAME: Partial<Record<Locale, string[]>> = { es: ['Otávio Prado, agente', 'Página 1.'] };
@@ -32,3 +41,6 @@ export const untranslated = (texts: Iterable<string>, code: Locale): string[] =>
   const said = td(x);
   return (said === x && !SAME[code]?.includes(x)) || (code !== 'es' && code !== 'fr' && LEFTOVER.test(said));
 });
+/** Das notícias que guardam o fato: frase que faltou, nome que ficou entre chaves ou palavra em português. */
+export const unsaid = (articles: Iterable<HltvArticle>, code: Locale): string[] => [...articles].filter((a) => a.tale).flatMap(linesOf)
+  .filter((x) => !x.trim() || /[{}]|^ | $| {2}/.test(x) || (!['pt-BR', 'pt-PT', 'es', 'fr'].includes(code) && LEFTOVER.test(x)));

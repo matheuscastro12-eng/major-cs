@@ -595,6 +595,10 @@
 .deal-facts span {
   color: var(--muted);
 }
+.deal-facts .fm-goto {
+  justify-self: start;
+  padding-left: 0;
+}
 .deal-facts [data-tone="down"] > b {
   color: var(--negative);
 }

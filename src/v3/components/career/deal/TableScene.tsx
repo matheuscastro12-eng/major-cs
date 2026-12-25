@@ -11,7 +11,7 @@ import { ROLE } from "../roles";
 import { SaleClosing, Signing } from "./Closing";
 import type { Receipt } from "./Closing";
 import {
-  blockText, heatCause, heatText, isClubSide, memoryText, ODDS, offerText, PLAY, problemText, stepOf, TEMPER, temperHint, theirLine, turnText, voiceOf, willText, wishText,
+  blockText, heatCause, heatText, isClubSide, leakText, memoryText, ODDS, offerText, PLAY, problemText, stepOf, TEMPER, temperHint, theirLine, turnText, voiceOf, willText, wishText,
 } from "./dealText";
 import type { Play, Terms, Voice } from "./dealText";
 import Interest from "./Interest";
@@ -298,6 +298,7 @@ function Across({ s, view }: { s: F.FmCareerState; view: F.TableView }) {
     voice = voiceOf(table, table.stage),
     memory = F.dealMemoryOf(s, table.stage === "CLUBE" ? table.clubId : table.playerId),
     buyer = table.kind === "VENDA" ? clubOf(s, table.clubId) : undefined,
+    leak = leakText(s, table),
     weeks = rival ? rival.dueAbsWeek - F.absWeek(s) : 0;
   return (
     <div className="deal-side">
@@ -307,6 +308,13 @@ function Across({ s, view }: { s: F.FmCareerState; view: F.TableView }) {
           <b>{temperKnown ? t(TEMPER[table.temper]) : t("mesa.temper.unknown")}</b>
           <span>{temperKnown ? temperHint(voice, table.temper) : t("mesa.temper.later")}</span>
         </li>
+        {leak && (
+          <li data-tone={table.leak && "down"}>
+            <b>{leak.title}</b>
+            <span>{leak.text}</span>
+            {leak.articleId && <a className="fm-goto" href={fmHref("hltv", "noticia", leak.articleId)}>{t("mesa.leaked.read")}</a>}
+          </li>
+        )}
         {rival && (
           <li data-tone="down">
             <b>{t("mesa.rival", { club: rival.toName, price: moneyK(rival.priceK) })}</b>

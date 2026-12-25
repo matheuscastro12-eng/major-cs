@@ -641,7 +641,7 @@ describe('mundo vivo na solo', () => {
     const m = S.createSoloMatch(s, 'de_mirage')!;
     const next = S.finishSoloMatch({ ...s, liveMatch: m }, finish(m, true, { highlights: [clipOf(m, 'ACE', {}, m.units.findIndex((u) => u.id === S.SOLO_PLAYER_ID))] }));
     expect(next.history).toHaveLength(1);
-    expect(next.hltv.articles.some((a) => a.kind === 'ACE' && a.headline.includes('faísca'))).toBe(true);
+    expect(next.hltv.articles.some((a) => a.kind === 'ACE' && a.headline?.includes('faísca'))).toBe(true);
     expect(next.immersion.hall.plays).toHaveLength(1);
     expect(next.immersion.hall.jerseys).toMatchObject([{ clubId: 'furia', maps: 1, wins: 1 }]);
     const interview = next.hltv.interviews.find((i) => i.status === 'ABERTA')!;

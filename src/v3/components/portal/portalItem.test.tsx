@@ -3,13 +3,14 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { advance, career, quiet } from "../../engine/career/depth/testKit";
 import * as F from "../../engine/career/fmCareer";
-import { setLocale, td } from "../../i18n";
+import { setLocale } from "../../i18n";
 import CareerView from "../career/CareerView";
 import FmHltvLeaders from "../career/FmHltvLeaders";
 import { fmHref, itemMissing, parseFmHash } from "../career/fmRoutes";
 import { pageName } from "../career/pageName";
 import { OVER } from "../motion/order";
 import { ask, flat, paged } from "../motion/over";
+import { headlineOf } from "./tale";
 import { fmWorld } from "./worlds";
 
 vi.stubGlobal("innerWidth", 1440);
@@ -29,7 +30,7 @@ describe("matéria, partida, time e jogador por cima do jogo", () => {
       { href: fmHref("hltv", "jogador", star.playerId), name: star.nick, says: [star.nick] },
       { href: fmHref("hltv", "time", club.clubId), name: club.name, says: [club.name] },
       { href: fmHref("hltv", "partida", match.id), name: `${match.sides[0].name} ${match.score!.join("–")} ${match.sides[1].name}`, says: match.sides.map((x) => x.name) },
-      { href: fmHref("hltv", "noticia", story.id), name: td(story.headline), says: [td(story.headline)] },
+      { href: fmHref("hltv", "noticia", story.id), name: headlineOf(story), says: [read(headlineOf(story))] },
     ];
 
   it("de qualquer página do jogo, a pessoa não sai de onde está; no portal, troca de página", () => {

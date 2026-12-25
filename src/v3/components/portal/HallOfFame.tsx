@@ -15,6 +15,7 @@ import {
 import type { StickerTier } from "../../engine/render3d/stickers";
 import Portrait, { Logo } from "../PlayerJerseyPortrait";
 import { calm } from "../motion/tokens";
+import { headlineOf } from "./tale";
 import type { PortalLife, PortalWorld } from "./worlds";
 import "./portal.css";
 const Theater = lazy(() => import("./ReplayTheater"));
@@ -211,7 +212,7 @@ export default function HallOfFame({
           {hall.covers.slice(0, 6).map((c) => (
             <article key={c.id}>
               <small>{t("hall.sSemana", { season: c.season, week: c.week })}</small>
-              <b>{td(c.headline)}</b>
+              <b>{headlineOf(c)}</b>
             </article>
           ))}
         </section>
@@ -257,7 +258,7 @@ function Chapter({
       {scene.kind === "CAPAS" &&
         scene.covers.map((c) => (
           <p key={c.id}>
-            <b>{td(c.headline)}</b>
+            <b>{headlineOf(c)}</b>
           </p>
         ))}
       <div className="flex">

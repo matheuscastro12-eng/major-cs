@@ -7,6 +7,7 @@ import { findMatch } from "../../engine/hltv/desk";
 import { arrivalStep, parseFmHash, RIVAL } from "./fmRoutes";
 import type { PageId } from "./fmRoutes";
 import { mailSubject } from "./fmText";
+import { headlineOf } from "../portal/tale";
 
 /** O mesmo nome no menu e no caminho de volta. */
 export const PAGE_NAME: Record<PageId, TranslationKey> = {
@@ -48,7 +49,7 @@ export function pageName(s: F.FmCareerState, hash: string): string {
       story = sub === "noticia" && s.hltv.articles.find((a) => a.id === item),
       name = match
         ? `${match.sides[0].name} ${match.score ? match.score.join("–") : `BO${match.bestOf}`} ${match.sides[1].name}`
-        : story ? td(story.headline) : sub === "jogador" ? F.findPlayer(s, item)?.player.nick : sub === "time" && s.clubs.find((c) => c.id === item)?.name;
+        : story ? headlineOf(story) : sub === "jogador" ? F.findPlayer(s, item)?.player.nick : sub === "time" && s.clubs.find((c) => c.id === item)?.name;
     if (name) return name;
   }
   return t(PAGE_NAME[page]);

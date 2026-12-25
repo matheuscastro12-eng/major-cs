@@ -13,7 +13,7 @@ const pt = CATALOGS["pt-BR"];
 /** O motivo da conversa troca o texto. Cena fora daqui tem um texto só. */
 const VERSIONS: Record<string, string[]> = {
   "CHAMADA.ABRE": ["ESTREIA", "NOVO", "DE_NOVO"], "CHAMADA.PEDIDO": ["BEM", "MAL"], "VAGA.ABRE": ["NIVEL", "JOVEM", "BANCO"], "CONTRATO.ABRE": ["CURTO", "LONGO"], "META.SPLIT": ["BEM", "MAL"],
-  "SAIDA.ABRE": ["FASE", "RELACAO", "TITULO"], "BRIGA.ABRE": ["CALL", "ATRASO", "RECURSO"], "CORPO.ABRE": ["PUNHO", "CABECA"],
+  "SAIDA.ABRE": ["FASE", "RELACAO", "TITULO", "NOTICIA"], "BRIGA.ABRE": ["CALL", "ATRASO", "RECURSO"], "CORPO.ABRE": ["PUNHO", "CABECA"],
 };
 const kinds = Object.keys(ARCS) as ArcKind[];
 

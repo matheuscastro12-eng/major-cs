@@ -1,26 +1,28 @@
 // A matéria: foto e fato no alto, o texto, a partida de que ela fala, quem aparece nela e o que mais saiu sobre eles.
 import { t, td, useI18n } from "../../i18n";
-import { factOf, findMatch, newestFirst, playerOf, starOf } from "../../engine/hltv/desk";
+import { absOf, chaptersOf, factOf, findMatch, newestFirst, playerOf, starOf } from "../../engine/hltv/desk";
 import { editionOf, hasCrowd } from "../../engine/hltv/hltvEngine";
 import type { HltvArticle, HltvArticleKind } from "../../engine/hltv/hltvEngine";
 import { dayShort } from "../career/fmText";
 import { ROLE } from "../career/roles";
 import Portrait, { Logo } from "../PlayerJerseyPortrait";
-import { Fact, Gone, Go, MatchGroups } from "./bits";
+import { Gone, Go, Kicker, MatchGroups, Trust } from "./bits";
 import { Block, StoryArt } from "./Front";
-import { fieldColor, hasPhoto, headlineOf, pageHref, whenText } from "./text";
+import { dateText, fieldColor, hasPhoto, pageHref, whenText } from "./text";
+import { headlineOf, storyText } from "./tale";
 import type { PortalWorld } from "./worlds";
 
-/** Lista de uma linha: quando foi, o título e os escudos. Dentro de uma semana, só o dia, quando ele é conhecido. */
-export function StoryList({ list, world, base, week }: { list: HltvArticle[]; world: PortalWorld; base: string; week?: true }) {
-  const dated = !week ? undefined : list.some((a) => a.day !== undefined) ? "day" : "no";
+/** Lista de uma linha: quando foi, o título e os escudos. Dentro de uma semana, só o dia, quando ele é conhecido; nos capítulos de uma história, a data inteira. */
+export function StoryList({ list, world, base, within }: { list: HltvArticle[]; world: PortalWorld; base: string; within?: "week" | "story" }) {
+  const dated = within === "story" ? "full" : !within ? undefined : list.some((a) => a.day !== undefined) ? "day" : "no";
   return (
     <ol className="hl-briefs" data-dated={dated}>
       {list.map((a) => (
         <li key={a.id}>
           <Go href={pageHref(base, "noticia", a.id)}>
-            {dated !== "no" && <span className="hl-when">{!week ? whenText(editionOf(a), world.absWeek, a.day) : a.day === undefined ? "" : dayShort(a.day)}</span>}
+            {dated !== "no" && <span className="hl-when">{dated === "full" ? dateText(absOf(a), world.absWeek, a.day) : !dated ? whenText(editionOf(a), world.absWeek, a.day) : a.day === undefined ? "" : dayShort(a.day)}</span>}
             <b>{headlineOf(a)}</b>
+            <Trust is={a.trust} />
             <span className="hl-brief-clubs" aria-hidden="true">{a.clubIds.slice(0, 2).map((id) => <Logo key={id} id={id} clubs={world.clubs} />)}</span>
           </Go>
         </li>
@@ -34,26 +36,30 @@ export default function ArticlePage({ world, base, id }: { world: PortalWorld; b
     desk = world.desk(),
     a = world.hltv.articles.find((x) => x.id === id);
   if (!a) return <Gone base={base} />;
-  const fact = factOf(a, desk),
+  const { lead, paragraphs } = storyText(a),
+    { before, after } = chaptersOf(world.hltv.articles, a),
+    told = new Set([a, ...before, ...after]),
     star = starOf(a, world.clubs, desk, undefined, hasPhoto),
     clubId = star?.clubId ?? a.clubIds[0] ?? null,
     who = star && playerOf(star, world.clubs),
     match = a.matchId ? findMatch(desk, a.matchId) : null,
     clubs = a.clubIds.flatMap((x) => world.clubs.find((c) => c.id === x) ?? []),
-    related = newestFirst(world.hltv.articles.filter((x) => x !== a && ((a.matchId && x.matchId === a.matchId) || x.clubIds.some((c) => a.clubIds.includes(c))))).slice(0, 6);
+    related = newestFirst(world.hltv.articles.filter((x) => !told.has(x) && ((a.matchId && x.matchId === a.matchId) || x.clubIds.some((c) => a.clubIds.includes(c))))).slice(0, 6);
   return (
     <div className="hl-article">
       <article className="hl-story">
         <div className="hl-field" style={fieldColor(world, clubId)}>
           <div className="hl-lead-text">
-            {fact && <Fact fact={fact} clubs={world.clubs} />}
+            <Kicker fact={factOf(a, desk)} trust={a.trust} clubs={world.clubs} />
             <h1 data-fm-focus tabIndex={-1}>{headlineOf(a)}</h1>
           </div>
           <StoryArt a={a} star={star} clubId={clubId} world={world} base={base} desk={desk} eager />
         </div>
-        <p className="hl-lead-line">{td(a.lead)}</p>
-        {a.paragraphs.map((p) => <p key={p}>{td(p)}</p>)}
-        <p className="hl-when">{td(a.byline)} · {whenText(editionOf(a), desk.absWeek, a.day)}</p>
+        <p className="hl-lead-line">{lead}</p>
+        {paragraphs.map((p) => <p key={p}>{p}</p>)}
+        <p className="hl-when">{td(a.byline)} · {dateText(absOf(a), desk.absWeek, a.day)}</p>
+        {after.length > 0 && <Block title={t("hltv.after")}><StoryList list={after} world={world} base={base} within="story" /></Block>}
+        {before.length > 0 && <Block title={t("hltv.before")}><StoryList list={before} world={world} base={base} within="story" /></Block>}
         {hasCrowd(a, world.clubId) && a.comments.length > 0 && (
           <div className="hl-crowd">
             <h2>{t("hltv.crowd")}</h2>
@@ -118,7 +124,7 @@ export function Archive({ world, base, topic }: { world: PortalWorld; base: stri
       </div>
       {weeks.map((w) => (
         <Block key={w} title={whenText(w, world.absWeek)}>
-          <StoryList week list={list.filter((a) => editionOf(a) === w)} world={world} base={base} />
+          <StoryList within="week" list={list.filter((a) => editionOf(a) === w)} world={world} base={base} />
         </Block>
       ))}
     </div>

@@ -3,11 +3,12 @@
 import type { ClubTier, RealClub } from '../../data/realTeams.ts';
 import { getCalendarWeek, SEASON_CALENDAR, SEASON_WEEKS } from '../../data/tournaments.ts';
 import type { Tournament, VenueThemeId } from '../../data/tournaments.ts';
-import type { MoveReason } from '../career/depth/types.ts';
+import type { ColdCause, MoveReason } from '../career/depth/types.ts';
 import type { StageKey, StageKind } from '../career/formats.ts';
 import type { FmRound } from '../career/types.ts';
 import { editionOf, isInField, pickCover } from './hltvEngine.ts';
 import type { HltvArticle, HltvFact, HltvMetric, HltvPortal, HltvRankingRow } from './hltvEngine.ts';
+import type { HltvTrust } from './tale.ts';
 
 // ─── Partidas ────────────────────────────────────────────────────────────────
 
@@ -113,6 +114,10 @@ export interface PortalDeal {
   /** Quem perdeu a vaga. back: foi junto, no caminho inverso. */
   out: { id: string; nick: string; back: boolean } | null;
   reason: MoveReason | null;
+  /** O quanto se sabe do que ainda não fechou. */
+  trust?: HltvTrust;
+  /** Por que não saiu. Negócio de save antigo não diz. */
+  cold?: ColdCause;
 }
 
 /** Os negócios que a capa mostra: o nosso, os fechados mais novos e o rumor da semana. */
@@ -288,8 +293,26 @@ export interface FrontPage {
 /** O mesmo assunto não sai duas vezes na capa: uma partida, um negócio, uma pessoa ou um clube no mesmo tipo de notícia. */
 const topicOf = (a: HltvArticle) => (a.matchId ? `p-${a.matchId}` : a.fact?.kind === 'NEGOCIO' ? `n-${a.fact.playerId}` : `${a.kind}-${a.star?.nick ?? a.clubIds[0] ?? a.id}-${editionOf(a)}`);
 
+/** Um mês sem notícia encerra a história: a próxima sobre ele é outra. */
+const STORY_GAP = 4;
+/** Os outros capítulos do mesmo negócio, do mais novo ao mais antigo. */
+export function chaptersOf(articles: HltvArticle[], a: HltvArticle): { after: HltvArticle[]; before: HltvArticle[] } {
+  const { fact } = a;
+  if (fact?.kind !== 'NEGOCIO') return { after: [], before: [] };
+  const told = articles.filter((x) => x.fact?.kind === 'NEGOCIO' && x.fact.playerId === fact.playerId);
+  const at = told.indexOf(a);
+  const reach = (step: 1 | -1) => {
+    let i = at;
+    while (told[i + step] && Math.abs(absOf(told[i]) - absOf(told[i + step])) <= STORY_GAP) i += step;
+    return i;
+  };
+  return { after: told.slice(reach(-1), at), before: told.slice(at + 1, reach(1) + 1) };
+}
+
 /** Uma manchete, as médias e a lista. As médias vêm das últimas semanas, com o que é mais forte na frente e um tipo de cada vez. */
-export function frontPage(articles: HltvArticle[], absWeek: number, clubId: string | null = null, mediumCount = 3, briefCount = 9): FrontPage {
+export function frontPage(all: HltvArticle[], absWeek: number, clubId: string | null = null, mediumCount = 3, briefCount = 9): FrontPage {
+  // De uma história a capa conta o capítulo mais novo: o anterior está dentro dele.
+  const articles = all.filter((a) => !chaptersOf(all, a).after.length);
   const lead = pickCover(articles, absWeek);
   const used = new Set(lead ? [topicOf(lead)] : []);
   const kinds = new Map<string, number>(lead ? [[lead.kind, 1]] : []);
@@ -322,8 +345,9 @@ export const spotlightMetric = (absWeek: number): HltvMetric => SPOTLIGHT[absWee
 
 export interface Star { nick: string; clubId: string | null }
 
-const wordsOf = (a: HltvArticle) => new Set(a.headline.split(/[\s:,.“”"!?()]+/));
-/** O título fala dele. O clube tem de ser um dos da notícia: há apelido que é palavra comum, e "assume o topo" não é sobre o topo. */
+/** O que a notícia cita: os nomes que ela guarda ou, com o texto pronto, as palavras do título. */
+const wordsOf = (a: HltvArticle) => new Set(a.tale ? Object.values(a.tale.w).map(String) : a.headline?.split(/[\s:,.“”"!?()]+/));
+/** A notícia fala dele. O clube tem de ser um dos da notícia: há apelido que é palavra comum, e "assume o topo" não é sobre o topo. */
 export const isNamed = (a: HltvArticle, nick: string, clubId: string) => a.clubIds.includes(clubId) && wordsOf(a).has(nick);
 
 /** O que a notícia desenha em cima do título. Matéria de save antigo tem o que a partida ou o negócio dela contam. */
@@ -331,7 +355,7 @@ export function factOf(a: HltvArticle, desk: PortalDesk): HltvFact | null {
   if (a.fact) return a.fact;
   const m = a.matchId ? findMatch(desk, a.matchId) : null;
   if (m?.score) return { kind: 'PLACAR', clubIds: [m.sides[0].clubId, m.sides[1].clubId], score: m.score, ranks: null };
-  const patch = a.kind === 'META' && /\d+(\.\d+)+/.exec(a.headline)?.[0];
+  const patch = a.kind === 'META' && /\d+(\.\d+)+/.exec(a.headline ?? '')?.[0];
   if (patch) return { kind: 'PATCH', version: patch };
   if (a.kind !== 'MERCADO') return null;
   const words = wordsOf(a);

@@ -55,7 +55,7 @@ describe('mundo que se mexe', () => {
       const move = closed.find((m) => m.playerId === fact.playerId && m.dueAbsWeek === F.absWeek(s))!;
       expect([fact.from ?? 'free-agent', fact.to, fact.priceK]).toEqual([move.fromClubId, move.toClubId, move.priceK]);
       const starts = s.clubs.find((c) => c.id === fact.to)!.players.find((p) => p.id === fact.playerId)!.isStarter;
-      expect([a.headline, a.lead.includes(move.outNick)]).toEqual([a.headline, starts]);
+      expect([move.playerNick, a.trust, a.tale!.w.out]).toEqual([move.playerNick, 'OFICIAL', starts ? move.outNick : undefined]);
     }
   });
 

@@ -342,7 +342,10 @@ export type MoveReason = 'REFORCO' | 'CRISE' | 'FIM_CONTRATO' | 'SEM_ESPACO' | '
 /** O que um clube já avisou sobre alguém do elenco dele, e desde quando (AAAA-MM-DD). */
 export interface ShelfNote { clubId: string; since: string; reason: BenchReason }
 
-/** Negócio dos outros: nasce rumor e vira fato na semana marcada, se ninguém atravessar. */
+/** Por que um negócio dos outros parou no meio: o preço pesou no caixa, o vendedor não tem quem pôr no lugar, ele não quis descer, ou não quis quem iria na troca. */
+export type ColdCause = 'CAIXA' | 'SUBSTITUTO' | 'FICA' | 'INVERSO';
+
+/** Negócio dos outros: nasce rumor, no meio do caminho anda ou esfria, e vira fato na semana marcada se ninguém atravessar. */
 export interface MarketMove {
   id: string;
   playerId: string;
@@ -363,6 +366,12 @@ export interface MarketMove {
   dueAbsWeek: number;
   /** NOSSO: o jogador assinou com o clube do usuário antes. */
   status: 'RUMOR' | 'FECHADO' | 'MELOU' | 'NOSSO';
+  /** Os dois lados se acertaram: falta só a data. */
+  firm?: true;
+  /** Por que não saiu, quando esfriou antes da data. */
+  cold?: ColdCause;
+  /** Quantos capítulos o portal já contou. Sem isto, a imprensa não acompanha o negócio. */
+  told?: number;
 }
 
 // ─── 6. Mesa de negociação ───────────────────────────────────────────────────
@@ -405,6 +414,8 @@ export type TableCode =
   | 'ACEITOU' | 'OFENSA' | 'QUASE' | 'PRECO' | 'QUER_A_VISTA' | 'QUER_JOGADOR' | 'QUER_REVENDA' | 'SEM_REPOSICAO' | 'RIVAL_NA_MESA'
   // Respostas do jogador.
   | 'QUER_SALARIO' | 'QUER_VAGA' | 'QUER_LUVAS' | 'QUER_PRAZO' | 'SALARIO_BAIXO'
+  // A notícia chegou aos dois lados, e o preço subiu.
+  | 'VAZOU'
   // Jogadas de risco e fim de conversa.
   | 'BLEFE_COLOU' | 'BLEFE_PEGO' | 'PRESSAO_FALHOU' | 'SEM_PACIENCIA' | 'LIGOU_DE_VOLTA' | 'RIVAL_LEVOU' | 'ESFRIOU';
 
@@ -420,6 +431,9 @@ export interface TableTurn {
   /** Nomes e valores que a fala cita. */
   data?: Record<string, string | number>;
 }
+
+/** O que a conversa provoca quando sai na imprensa: outro clube entra na disputa, o pedido sobe ou o titular da vaga pergunta como fica. */
+export type LeakEffect = 'RIVAL' | 'PRECO' | 'VESTIARIO';
 
 export interface NegotiationTable {
   id: string;
@@ -455,6 +469,8 @@ export interface NegotiationTable {
   callbackDay?: number;
   /** Negócio de outro clube pelo mesmo jogador. */
   rivalMoveId?: string;
+  /** O dia em que a conversa saiu na imprensa e o que isso provocou. */
+  leak?: { day: number; effect: LeakEffect };
   /** Proposta recebida que virou mesa. */
   decisionId?: string;
   /** Dia em que a conversa parou por causa de um campeonato. O prazo volta a correr quando ela voltar. */

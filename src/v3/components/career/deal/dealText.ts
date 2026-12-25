@@ -79,6 +79,7 @@ export const heatText = (heat: F.TableHeat) => t(HEAT[heat]);
 
 const CAUSE: Partial<Record<F.TableCode, TranslationKey>> = {
   BLEFE_COLOU: "mesa.cause.BLEFE_COLOU", BLEFE_PEGO: "mesa.cause.BLEFE_PEGO", RIVAL_NA_MESA: "mesa.cause.RIVAL_NA_MESA", LIGOU_DE_VOLTA: "mesa.cause.LIGOU_DE_VOLTA",
+  VAZOU: "mesa.cause.VAZOU",
 };
 /** Por que o interesse deles está onde está: a jogada, ou o que mudou na nossa última proposta. */
 export function heatCause(s: F.FmCareerState, table: F.NegotiationTable): string {
@@ -94,6 +95,19 @@ export function heatCause(s: F.FmCareerState, table: F.NegotiationTable): string
   const [lever] = F.changedLevers(before, now),
     value = lever && (now as unknown as Record<string, string | number | null>)[lever];
   return lever ? (value ? pieceText(s, lever, value) : t("mesa.cause.dropped", { lever: t(LEVER[lever]) })) : "";
+}
+
+/** Sair na imprensa: antes, a chance e o que acontece; depois, o que aconteceu e a matéria. null quando não é notícia. */
+export function leakText(s: F.FmCareerState, table: F.NegotiationTable): { title: string; text: string; articleId?: string } | null {
+  // Quem pede mais é o dono dele ou, com o clube já de acordo, o agente.
+  const said = (effect: F.LeakEffect) => (effect === "PRECO" && voiceOf(table, table.stage) === "jogador" ? "AGENTE" : effect),
+    who = { club: table.clubName, nick: table.playerNick, rise: Math.round(F.LEAK_RISE * 100) };
+  if (table.leak) {
+    const story = s.hltv.articles.find((a) => a.fact?.kind === "NEGOCIO" && a.fact.playerId === table.playerId && a.fact.to === s.userClubId);
+    return { title: t("mesa.leaked"), text: t(`mesa.leaked.${said(table.leak.effect)}`, who), articleId: story?.id };
+  }
+  const risk = F.leakRisk(s, table);
+  return risk && { title: t("mesa.leak.risk", { pct: Math.round(risk.chance * 100) }), text: t(`mesa.leak.${said(risk.effect)}`, { ...who, out: risk.out?.nick }) };
 }
 
 export const TEMPER = {

@@ -62,7 +62,7 @@ function portalTexts(): Set<string> {
   const again = (publish: (p: HltvPortal) => HltvPortal): string[] => {
     const told = Array.from({ length: 7 }).reduce<HltvPortal>((p) => publish({ ...p, weekRanks: ranksOf(REAL_CLUBS) }), empty);
     read(told);
-    return told.articles.map((a) => a.headline);
+    return told.articles.map((a) => a.headline!);
   };
 
   for (const [name, extra] of Object.entries(STORIES)) {
@@ -185,7 +185,7 @@ describe('textos do portal e do celular', () => {
   it('ponto de VRS tem separador de milhar, no formato de cada idioma', async () => {
     // Só o topo da tabela, onde todos passam de mil.
     const top = createHltvPortal({ ...when, absWeek: 3, clubs: REAL_CLUBS.slice(0, 20), userClubId: 'furia', protagonist: 'FURIA' });
-    const lead = top.articles.find((x) => x.lead.includes('no VRS, com'))!.lead;
+    const lead = top.articles.find((x) => x.lead?.includes('no VRS, com'))!.lead!;
     expect(lead).toMatch(/com \d\.\d{3} pontos\./);
     await setLocale('en');
     expect(td(lead)).toMatch(/\d,\d{3} points/);
