@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowDown, ArrowUp, UserPlus } from 'lucide-react';
-import type { AccountFilter, AccountSort } from '../../state/adminAccounts';
+import type {
+  AccountFilter,
+  AccountIssue,
+  AccountSort,
+} from '../../state/adminAccounts';
 import { loading, useApi, useLoad } from './api';
 import { CrmAccountDrawer } from './CrmAccountDrawer';
 import { Overview } from './CrmRevenue';
@@ -35,6 +39,15 @@ function relative(s: string | null) {
       : m < 1440
         ? 'Há ' + Math.floor(m / 60) + ' h'
         : 'Há ' + Math.floor(m / 1440) + ' d';
+}
+/** Vermelho só para o que o filtro Inconsistentes conta; o resto é aviso. */
+function Integrity({ issues }: { issues: AccountIssue[] }) {
+  const errors = issues.filter((i) => i.severity === 'erro').length;
+  if (errors)
+    return <span className="issue">{count(errors, 'alerta', 'alertas')}</span>;
+  if (issues.length)
+    return <span>{count(issues.length, 'aviso', 'avisos')}</span>;
+  return <span className="good">OK</span>;
 }
 export function CrmAccounts({
   overview,
@@ -187,11 +200,7 @@ export function CrmAccounts({
                     {relative(a.lastActiveAt)}
                     <small>{count(a.savesCount, 'save', 'saves')}</small>
                   </span>
-                  <span className={a.issues.length ? 'issue' : 'good'}>
-                    {a.issues.length
-                      ? count(a.issues.length, 'alerta', 'alertas')
-                      : 'OK'}
-                  </span>
+                  <Integrity issues={a.issues} />
                 </button>
               ))}
               <div className="crm-row">
