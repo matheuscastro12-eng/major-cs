@@ -1807,7 +1807,7 @@ const catalog: Catalog = {
   "news.ABRE.2": "{event} басталды, команда саны: {teams}",
   "news.ABRE.3": "{event}: басты фаворит {club}",
   "news.ABRE.4": "{event} {club}, {second} және {third} командаларын жинады",
-  "news.ABRE_DEFESA.1": "{champ} {event} титулын қорғайды",
+  "news.ABRE_DEFESA.1": "{champ} {event} турнирінде титулын қорғайды",
   "news.ABRE_DEFESA.2": "{event}: {champ} кубогын қорғауға оралды",
   "news.ABRE_DEFESA.3": "{event}: кубок әлі {champ} командасында",
   "news.ABRE_DEFESA.4": "{champ} {event} турниріне чемпион ретінде келді",

@@ -1,4 +1,5 @@
 // Núcleo sem React: um único estado de idioma para a v3 e para as telas antigas (src/state/i18n.tsx).
+import { agree } from "./agree";
 import ptBR from "./locales/pt-BR";
 import { DEFAULT_LOCALE, isLocale, localeMeta } from "./types";
 import type {
@@ -141,13 +142,15 @@ export function interpolate(text: string, params?: TranslationParams): string {
   });
 }
 
+const isPortuguese = (l: Locale) => l === "pt-BR" || l === "pt-PT";
 /** Idioma pedido → pt-BR → a própria chave, para nunca deixar buraco na tela. */
 export function translate(
   locale: Locale,
   key: TranslationKey,
   params?: TranslationParams,
 ): string {
-  return interpolate(CATALOGS[locale]?.[key] || ptBR[key] || key, params);
+  const text = interpolate(CATALOGS[locale]?.[key] || ptBR[key] || key, params);
+  return params && isPortuguese(locale) ? agree(text) : text;
 }
 export const t = (key: TranslationKey, params?: TranslationParams): string =>
   translate(current, key, params);
@@ -285,7 +288,8 @@ export function td(text: string | null | undefined): string | undefined {
   }
   const hit = memo.get(text);
   if (hit !== undefined) return hit;
-  const out = lookup(text) ?? text;
+  const said = lookup(text) ?? text,
+    out = isPortuguese(current) ? agree(said) : said;
   memo.set(text, out);
   return out;
 }

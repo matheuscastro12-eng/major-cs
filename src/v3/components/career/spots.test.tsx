@@ -6,6 +6,7 @@ import type { Tournament } from "../../data/tournaments";
 import { advance, atEvent, playSeries, playWeek } from "../../engine/career/depth/testKit";
 import * as F from "../../engine/career/fmCareer";
 import { getLocale, LOCALES, setLocale, t, td } from "../../i18n";
+import { agree } from "../../i18n/agree";
 import { WeekBalance } from "./Balance";
 import FmCalendarScreen from "./FmCalendarScreen";
 import FmTournamentScreen from "./FmTournamentScreen";
@@ -61,13 +62,14 @@ const calendar = (s: F.FmCareerState, week: number) => <FmCalendarScreen s={s} f
 const cup = (s: F.FmCareerState, event: Tournament) => <FmTournamentScreen s={s} id={F.competitionIdOf(s.season, event)} />;
 
 describe("a vaga na tela", () => {
+  // Na tela, a preposição acompanha o nome do evento: "a vaga na ESL Pro League", "no Closed Qualifier".
   const { prize } = F.weekQualifier(closed)!,
     { name } = prize.event,
     from = getActiveTournamentForWeek(closed)!.name;
 
   it("antes do jogo: o evento, a semana, a cota e a taça, no calendário e nas duas páginas de torneio", () => {
     const [line] = spotLines(closed);
-    expect(line.text).toBe(`O título vale a vaga no ${name}, semana ${prize.week}: US$\u00a0${prize.feeK}\u00a0mil de cota e a chance de uma taça de US$\u00a0${prize.titleK}\u00a0mil.`);
+    expect(line.text).toBe(agree(`O título vale a vaga no ${name}, semana ${prize.week}: US$\u00a0${prize.feeK}\u00a0mil de cota e a chance de uma taça de US$\u00a0${prize.titleK}\u00a0mil.`));
     expect(line.href).toContain(encodeURIComponent(prize.event.id));
     const said = line.text.replaceAll("\u00a0", " ");
     expect(read(calendar(closed, closed.week))).toContain(said);
@@ -87,7 +89,7 @@ describe("a vaga na tela", () => {
   });
 
   it("perdida: o domingo diz o que ficou para trás, e na segunda o calendário diz com quem", () => {
-    expect(read(<WeekBalance s={out} />)).toContain(`A vaga no ${name}, semana ${prize.week}, ficou pelo caminho: eram US$ ${prize.feeK} mil de cota.`);
+    expect(read(<WeekBalance s={out} />)).toContain(agree(`A vaga no ${name}, semana ${prize.week}, ficou pelo caminho: eram US$ ${prize.feeK} mil de cota.`));
     // Quem ainda entra pelo ranking lê isso na mesma linha; quem não entra, não.
     const at = (vrsRank: number) => spotLines({ ...out, clubs: out.clubs.map((c) => (c.id === out.userClubId ? { ...c, vrsRank } : c)) })[0].text.includes(t("data.spot.still"));
     expect([at(prize.event.maxVrsRank), at(prize.event.maxVrsRank + 1)]).toEqual([true, false]);
