@@ -15,8 +15,9 @@ import type { MiniFrame } from '../src/v3/engine/render3d/miniFormat.ts';
 import type { MapId, MapMeta } from '../src/v3/types.ts';
 import { MAP_UNIT_POSITIONS } from '../src/v3/data/maps.ts';
 import { MAP_DRESS, dressMesh, skinNames } from '../src/v3/engine/render3d/mapSkins.ts';
-import { LOOSE, parseLightData, parseMapShape } from '../src/v3/engine/render3d/navPaths.ts';
+import { LOOSE, parseLightData } from '../src/v3/engine/render3d/navPaths.ts';
 import { MINI, miniSun, packMini } from '../src/v3/engine/render3d/miniFormat.ts';
+import { readShape } from './shapeFile.ts';
 
 const DIR = new URL('../public/maps3d/', import.meta.url).pathname;
 const ids = (process.argv[2] ? [process.argv[2]] : Object.keys(MAP_DRESS)) as MapId[];
@@ -33,7 +34,7 @@ const frames: Partial<Record<MapId, MiniFrame>> = {};
 for (const id of ids) {
   const meta = JSON.parse(readFileSync(`${DIR}${id}_meta.json`, 'utf8')) as MapMeta;
   const raw = bytes(`${id}.bin`);
-  const shape = parseMapShape(bytes(`${id}_shape.bin`));
+  const shape = readShape(`${DIR}${id}_shape.bin`);
   const [nv, nt] = new Uint32Array(raw, 0, 2);
   const verts = new Float32Array(raw, 8, nv * 3);
   const index = new Uint32Array(raw, 8 + nv * 20, nt * 3);

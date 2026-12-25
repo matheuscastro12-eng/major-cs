@@ -9,6 +9,8 @@ import type { SaveCard } from "./slots";
 import type { ModeSlot } from "./ui";
 
 const ICON: Record<ModeSlot, string> = { manager: "Tática", solo: "AWP", ut: "Cartas" };
+/** O número não se separa da palavra dele na quebra de linha: "temporada 2" anda junto. */
+const bound = (text: string) => text.replace(/(\p{L}) (\d)/gu, "$1\u00a0$2");
 
 export default function SaveFace({ slot, card }: { slot: ModeSlot; card: SaveCard | null }) {
   const { t } = useI18n(),
@@ -19,13 +21,15 @@ export default function SaveFace({ slot, card }: { slot: ModeSlot; card: SaveCar
       <div>
         <b>{card?.name ?? mode}</b>
         <span>
-          {!card
-            ? t("account.noSave")
-            : card.season
-              ? card.day === undefined
-                ? t("account.at", { mode, season: card.season, week: card.week })
-                : t("account.atDay", { mode, season: card.season, week: card.week, day: dayFull(card.day) })
-              : [mode, card.division && td(divisionLabel(card.division)), card.record && t("hub.recorde", card.record)].filter(Boolean).join(", ")}
+          {bound(
+            !card
+              ? t("account.noSave")
+              : card.season
+                ? card.day === undefined
+                  ? t("account.at", { mode, season: card.season, week: card.week })
+                  : t("account.atDay", { mode, season: card.season, week: card.week, day: dayFull(card.day) })
+                : [mode, card.division && td(divisionLabel(card.division)), card.record && t("hub.recorde", card.record)].filter(Boolean).join(", "),
+          )}
         </span>
       </div>
     </div>

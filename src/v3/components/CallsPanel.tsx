@@ -1,4 +1,4 @@
-import { useI18n } from "../i18n";
+import { formatNumber, useI18n } from "../i18n";
 import { useEffect, useState } from "react";
 import type { CallRecord, LiveMatchState } from "../types";
 import { INTERMISSION_SECONDS } from "../engine/liveMatch";
@@ -10,7 +10,10 @@ import * as audio from "../audio/soundEngine";
 const SHOUT_MS = 2800;
 const SHOUT_LEAST_MS = 1300;
 
-/** Chamadas do round, sempre à mão: o que dá para pedir, com o bomb de cada uma, e no que a última deu até agora. */
+/** A letra do bomb anda com a palavra anterior, para não sobrar sozinha na linha de baixo. */
+const glue = (text: string) => text.replace(/ ([AB])\b/g, "\u00a0$1");
+
+/** Chamadas do round, sempre à mão: o que dá para pedir, o que pesa em cada uma agora e no que a última deu. */
 export function CallsPanel({ view, side, pledge, onCall }: {
   view: CallsView;
   side: "TR" | "CT";
@@ -24,18 +27,19 @@ export function CallsPanel({ view, side, pledge, onCall }: {
     <section className={"gotv-orders " + side} aria-label={t("live.calls")} data-waiting={wait > 0 || undefined}>
       <div className="gotv-orders-grid" title={shut ? t("live.callClosed") : undefined}>
         {options.map((o) => (
-          <button key={o.key} aria-keyshortcuts={o.key} aria-pressed={o.on} data-hint={o.hint ? true : undefined} disabled={!o.ready} onClick={() => onCall(o.key)}>
+          <button key={o.key} aria-keyshortcuts={o.key} aria-pressed={o.on} data-tone={o.fact?.tone} disabled={!o.ready} onClick={() => onCall(o.key)}>
             <kbd aria-hidden="true">{o.key}</kbd>
             <span>
-              {t(o.name.key, o.name.params)}
-              {o.hint && <small>{t(o.hint)}</small>}
+              {glue(t(o.name.key, o.name.params))}
+              {o.fact && <small>{t(o.fact.key, o.fact.params)}</small>}
             </span>
+            {o.guns !== null && <b>${formatNumber(o.guns)}</b>}
           </button>
         ))}
       </div>
       {(lines.length > 0 || wait > 0) && (
         <ol className="gotv-track">
-          {lines.slice(-3).map((line) => (
+          {lines.slice(wait > 0 ? -3 : -1).map((line) => (
             <li key={line.id} data-tone={line.tone}>{t(line.key, line.params)}</li>
           ))}
           {wait > 0 && <li className="gotv-track-wait">{t("live.callAgain", { sec: wait })}</li>}

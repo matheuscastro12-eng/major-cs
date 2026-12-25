@@ -510,9 +510,11 @@ const CONTACT_LINGER = 0.8;
 function writeBack(m: LiveMatchState, s: Sim, st: Stage, hooks: MatchHooks): void {
   const w = st.world;
   const k = w.metre;
+  const [siteA, siteB] = (['A', 'B'] as const).map((site) => w.field(w.anchor(siteName(m, site))));
   m.units.forEach((u, i) => {
     const b = s.bots[i];
     u.pos = { x: b.x * k, y: b.y * k, z: b.z * k };
+    u.siteM = { A: w.distance(siteA, b.cell), B: w.distance(siteB, b.cell) };
     u.utilities = [...b.nades];
     if (!b.alive) return;
     if (s.bomb && !s.bomb.planted && b.side === 'TR' && !s.over && Math.hypot(b.x - s.bomb.x, b.z - s.bomb.z) < 1.1 && Math.abs(b.y - s.bomb.y) < 1.5) {
@@ -542,24 +544,57 @@ function writeBack(m: LiveMatchState, s: Sim, st: Stage, hooks: MatchHooks): voi
   m.molotovTimerSec = s.fires.reduce((t, c) => Math.max(t, c.ends - s.t), 0);
 }
 
+/** Metros a mais, passando pelas duas pontas do corredor da partida, para o corpo já não estar nele. */
+const OFF_LANE_M = 6;
+
 /** Traduz a posição de volta para corredor e progresso, que é a língua da tática. */
 function progressOf(st: Stage, u: LiveUnit, b: Bot): void {
   if (u.progress >= 1) return;
   const w = st.world;
   const { ground } = st;
+  const end = destination(u);
+  // Chegou ao posto: a rota acabou, mesmo que ele não tenha pisado em cada callout dela.
+  if (b.arrived && b.task !== 'fetch' && b.post.split('+')[0] === end) {
+    u.originLandmark = u.targetLandmark = end;
+    u.route = [];
+    u.progress = 1;
+    return;
+  }
   const to = (name: string) => w.distance(w.field(w.anchor(name)), b.cell);
   // Passou do callout quando já está mais perto do próximo do que estaria dali.
   while (u.route.length && (to(u.targetLandmark) < 3.5 || to(u.route[0]) < ground.metres(u.targetLandmark, u.route[0]) + 1)) {
     u.originLandmark = u.targetLandmark;
     u.targetLandmark = u.route.shift()!;
   }
-  if (!u.route.length && b.arrived && b.task !== 'fetch') {
-    u.originLandmark = u.targetLandmark;
-    u.progress = 1;
-    return;
-  }
-  const whole = Math.max(1, ground.metres(u.originLandmark, u.targetLandmark));
-  u.progress = Math.max(0, Math.min(0.99, 1 - to(u.targetLandmark) / whole));
+  // `passBy` corta callouts, e o corpo vai por onde a rota não previu: o corredor passa a ser o de onde ele está.
+  if (offLane(st, b, u.originLandmark, u.targetLandmark) > OFF_LANE_M && b.road.endsWith([u.targetLandmark, ...u.route].join('>'))) realign(st, u, b, end);
+  u.progress = Math.max(0, Math.min(0.99, 1 - to(u.targetLandmark) / Math.max(1, ground.metres(u.originLandmark, u.targetLandmark))));
+}
+
+/** Metros a mais que ele andaria se fosse de uma ponta à outra passando por onde está. Zero: está no corredor. */
+function offLane({ world: w, ground }: Stage, b: Bot, from: string, to: string): number {
+  return w.distance(w.field(w.anchor(from)), b.cell) + w.distance(w.field(w.anchor(to)), b.cell) - ground.metres(from, to);
+}
+
+/** Troca o corredor da partida pelo que passa onde o corpo está, no sentido em que ele anda. O destino é o mesmo. */
+function realign(st: Stage, u: LiveUnit, b: Bot, end: string): void {
+  const w = st.world;
+  const { ground } = st;
+  const here = w.landmarkOf(b.cell);
+  const lanes = ground.beside(here).map((name) => ({ name, off: offLane(st, b, here, name) }));
+  const side = lanes.reduce((a, c) => (c.off < a.off ? c : a));
+  if (side.off >= offLane(st, b, u.originLandmark, u.targetLandmark)) return;
+  // As paradas que o corpo ainda vai fazer, até o destino.
+  const stops = [...b.via.map((c) => w.landmarkOf(c)), end];
+  const left = (name: string) => w.distance(w.field(w.anchor(name)), b.cell) + ground.metres(name, stops[0]);
+  let [from, to] = left(here) <= left(side.name) ? [side.name, here] : [here, side.name];
+  const route = stops.flatMap((stop, i) => ground.way(i ? stops[i - 1] : to, stop));
+  if (route[0] === from) [from, to] = [to, route.shift()!];
+  u.originLandmark = from;
+  u.targetLandmark = to;
+  u.route = route;
+  // O corpo segue no caminho que já escolheu: isto é só o nome dele.
+  b.road = [to, ...route].join('>');
 }
 
 // ─── Bomba ───────────────────────────────────────────────────────────────────

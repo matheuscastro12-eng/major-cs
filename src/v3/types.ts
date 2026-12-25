@@ -311,6 +311,8 @@ export interface LiveUnit {
   playStyles?: PlayStyleId[];
   /** Pé do jogador nas unidades da cena, quando a engine está no comando. Sem ela, vale o corredor. */
   pos?: { x: number; y: number; z: number };
+  /** Metros a pé dele até cada bomb, contornando parede, quando a engine está no comando. Sem ela, vale o corredor. */
+  siteM?: { A: number; B: number };
   /** Contra gente: ninguém do time de quem assiste o tem à vista agora, e o lugar dele é desconhecido. */
   unseen?: boolean;
 }

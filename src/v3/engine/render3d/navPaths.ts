@@ -90,6 +90,13 @@ export interface MapBake {
   dress?: DressData | null;
 }
 
+/** Abre o que vai comprimido. O arquivo antigo, cru, que ficou guardado no navegador de alguém também abre. */
+export async function unpack(res: Response): Promise<ArrayBuffer> {
+  const file = await res.arrayBuffer();
+  const [a, b] = new Uint8Array(file, 0, 2);
+  return a === 0x1f && b === 0x8b ? new Response(new Blob([file]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : file;
+}
+
 /** Os arquivos são opcionais: sem eles, a cena usa linha reta, luz uniforme e a malha triângulo a triângulo. */
 export async function loadMapBake(mapId: MapId): Promise<MapBake> {
   const base = `${import.meta.env.BASE_URL}maps3d/${mapId}`;
@@ -107,7 +114,7 @@ export async function loadMapBake(mapId: MapId): Promise<MapBake> {
     get(`${base}_nav.json`, (r) => r.json() as Promise<MapNavData>),
     get(`${base}_light.bin`, async (r) => parseLightData(await r.arrayBuffer())),
     get(`${base}_solids.bin`, async (r) => new SolidIndex(registerMapSolids(mapId, await r.arrayBuffer()))),
-    get(`${base}_shape.bin`, async (r) => parseMapShape(await r.arrayBuffer())),
+    get(`${base}_shape.bin`, async (r) => parseMapShape(await unpack(r))),
     loadGi(mapId),
     loadDress(mapId),
   ]);

@@ -123,6 +123,17 @@ describe('roupa dos dez', () => {
     for (const l of LOOKS.CT) for (const hex of [l.top, l.pants, l.gear]) expect(warmth(hex)).toBeLessThan(-0.35);
   });
 
+  it('em cada roupa a camisa é clara e o colete escuro, e a calça não se confunde com a camisa', () => {
+    const light = (hex: number) => { const c = new THREE.Color(hex); return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; };
+    const times = (a: number, b: number) => Math.max(light(a) / light(b), light(b) / light(a));
+    for (const l of Object.values(LOOKS).flat()) {
+      expect(times(l.top, l.pants), JSON.stringify(l)).toBeGreaterThan(1.8);
+      // O moletom (TR2) não tem colete: por cima dele vai só a armação de fitas, quase preta em todos.
+      if (l.body !== 'TR2') expect(light(l.top) / light(l.gear), JSON.stringify(l)).toBeGreaterThan(2.5);
+      if (l.body.startsWith('CT')) expect(light(l.helmet) / light(l.hood), JSON.stringify(l)).toBeGreaterThan(1.6);
+    }
+  });
+
   it('é um desenho só por jogador, e longe troca pela malha leve', async () => {
     const body = await dressed(2);
     const { near, far } = wardrobeOf(await gltf);
