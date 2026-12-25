@@ -1,4 +1,7 @@
-// Só para testes: uma carreira solo em que o atleta joga partida oficial.
+// Só para testes: uma carreira solo em que o atleta joga partida oficial, e o que ficou em português num texto traduzido.
+import { td } from '../../i18n';
+import type { Locale } from '../../i18n';
+import type { HltvArticle } from './hltvEngine.ts';
 import { advanceSoloWeek, createSoloCareer, getSoloSquadStatus, respondSoloOffer, simulateSoloMatch } from '../solo/soloCareer.ts';
 import type { SoloCareerState } from '../solo/soloCareer.ts';
 
@@ -17,3 +20,15 @@ export function soloAsStarter(weeks: number): SoloCareerState[] {
   }
   throw new Error('nenhuma semente chegou a titular');
 }
+
+export const textsOf = (a: HltvArticle): string[] => [a.headline, a.lead, ...a.paragraphs, ...a.comments.map((c) => c.text)].filter(Boolean);
+
+/** Em espanhol estas ficam iguais. */
+const SAME: Partial<Record<Locale, string[]>> = { es: ['Otávio Prado, agente', 'Página 1.'] };
+/** Palavra que só o português tem entre estes idiomas: se aparece, uma frase foi traduzida pela metade. */
+const LEFTOVER = /(?<![\p{L}])(para|pelo|pela|contra|não|você|uma|dos|com|foi|mais|sem|meses|quem|seu|torcida|jogos?|camisas?|taças?)(?![\p{L}])/iu;
+/** O que o idioma de agora deixou em português, inteiro ou pela metade. */
+export const untranslated = (texts: Iterable<string>, code: Locale): string[] => [...new Set(texts)].filter((x) => {
+  const said = td(x);
+  return (said === x && !SAME[code]?.includes(x)) || (code !== 'es' && code !== 'fr' && LEFTOVER.test(said));
+});

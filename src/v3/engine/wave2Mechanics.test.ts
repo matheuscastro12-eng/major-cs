@@ -71,7 +71,7 @@ describe('portal HLTV', () => {
     expect(kinds({ crowdPct: 20 })).toContain('ZEBRA');
     expect(kinds({ scoreUser: 9, scoreOpponent: 13, roundLog: log('UUUUUUOOOO') })).toContain('COLAPSO');
     expect(kinds({ trophy: true, major: true })).toContain('TITULO');
-    expect(kinds({ clutch: { nick: 'yuurih', against: 3, mine: true }, mvp: { nick: 'yuurih', rating: 1.5, mine: true } })).toEqual(expect.arrayContaining(['CLUTCH', 'MVP']));
+    expect(kinds({ clutch: { nick: 'yuurih', against: 3, mine: true }, mvp: { nick: 'yuurih', rating: 1.5, mine: true, kills: 24, deaths: 13, adr: 98.4 } })).toEqual(expect.arrayContaining(['CLUTCH', 'MVP']));
     // Sem o registro dos rounds não existe virada para contar.
     expect(readMatchDrama(storyOf()).comebackFrom).toBe(0);
   });

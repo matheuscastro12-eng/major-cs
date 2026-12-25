@@ -285,8 +285,8 @@ export interface FrontPage {
   briefs: HltvArticle[];
 }
 
-/** O mesmo assunto não sai duas vezes na capa: uma partida, um negócio ou um clube no mesmo tipo de notícia. */
-const topicOf = (a: HltvArticle) => (a.matchId ? `p-${a.matchId}` : a.fact?.kind === 'NEGOCIO' ? `n-${a.fact.playerId}` : `${a.kind}-${a.clubIds[0] ?? a.id}-${editionOf(a)}`);
+/** O mesmo assunto não sai duas vezes na capa: uma partida, um negócio, uma pessoa ou um clube no mesmo tipo de notícia. */
+const topicOf = (a: HltvArticle) => (a.matchId ? `p-${a.matchId}` : a.fact?.kind === 'NEGOCIO' ? `n-${a.fact.playerId}` : `${a.kind}-${a.star?.nick ?? a.clubIds[0] ?? a.id}-${editionOf(a)}`);
 
 /** Uma manchete, as médias e a lista. As médias vêm das últimas semanas, com o que é mais forte na frente e um tipo de cada vez. */
 export function frontPage(articles: HltvArticle[], absWeek: number, clubId: string | null = null, mediumCount = 3, briefCount = 9): FrontPage {
@@ -354,6 +354,8 @@ export function starOf(a: HltvArticle, clubs: RealClub[], desk: PortalDesk, used
   return null;
 }
 
-/** Quem está na foto, para levar à página dele. */
-export const playerOf = (star: Star, clubs: RealClub[]) =>
-  (clubs.find((c) => c.id === star.clubId)?.players ?? clubs.flatMap((c) => c.players)).find((p) => p.nick === star.nick) ?? null;
+/** Quem está na foto, para levar à página dele. O clube da notícia desempata o apelido; quem já saiu dele é achado onde estiver. */
+export function playerOf(star: Star, clubs: RealClub[]): RealClub['players'][number] | null {
+  const named = clubs.flatMap((c) => c.players.filter((p) => p.nick === star.nick).map((p) => ({ p, clubId: c.id })));
+  return (named.find((x) => x.clubId === star.clubId) ?? named[0])?.p ?? null;
+}
