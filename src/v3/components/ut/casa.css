@@ -26,6 +26,8 @@
 .utcab .utShell .uth-say .uth-where { color: var(--accent); font: 700 17px/22px var(--display); }
 .utcab .utShell .uth-stage h2 { display: block; min-height: 0; color: var(--white); font: 800 clamp(32px, 3.4vw, 54px)/1 var(--display); letter-spacing: 0; text-transform: none; text-wrap: balance; }
 .utcab .uth-stage h2:focus { outline: none; }
+/* Em japonês a linha só vira entre uma expressão e outra, nunca no meio da palavra. */
+.uth-stage h2:lang(ja) { word-break: auto-phrase; }
 .utcab .utShell .uth-say .ut-read { justify-self: stretch; margin: 4px 0; background: none; }
 .uth-act { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 8px; }
 .utcab .utShell .uth-act .action { min-width: 200px; min-height: 52px; justify-content: center; font-size: 18px; }
@@ -124,6 +126,22 @@
 .uth-trade > .uth-five b { font: 700 15px/20px var(--display); }
 .uth-trade > .uth-loot { gap: 16px; }
 .uth-trade > .uth-loot .uth-sachet { width: 96px; }
+/* Por uma lenda, quem manda no palco é ela: as cinco que saem viram lista. */
+.uth-trade[data-star] { grid-template-columns: minmax(0, 4fr) auto minmax(0, 6fr); padding-block: 24px; }
+.uth-trade > .foil { justify-self: center; width: min(100%, 270px); }
+.uth-rows { align-self: center; background: #0a1118eb; color: #fff; }
+.utcab .utShell .uth-rows li { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 56px; padding-inline-end: 14px; }
+.utcab .utShell .uth-rows li + li { border-top: 1px solid #ffffff24; }
+.utcab .uth-rows .portrait { width: 52px; height: 56px; border: 0; border-radius: 0; background: none; }
+.uth-rows b { overflow: hidden; font: 700 18px/22px var(--display); text-overflow: ellipsis; white-space: nowrap; }
+.utcab .utShell .uth-rows small { color: #c9d6e2; font: 700 20px/22px var(--display); }
+/* Os que podem vir, três por fila. O técnico vem sozinho. */
+.uth-trade > .uth-five[data-pool] { grid-template: minmax(0, 1fr) auto auto auto minmax(0, 1fr) auto auto auto / repeat(3, minmax(0, 1fr)); height: 380px; }
+.utcab .utShell .uth-five[data-pool] li { grid-row: span 4; margin-block-end: 8px; }
+.uth-trade > .uth-five[data-pool] b { font: 800 18px/22px var(--display); }
+.utcab .uth-five[data-pool] .portrait[data-framed] { --at-y: 34cqh; --size: 30cqh; }
+.uth-trade > .uth-five[data-one] { grid-template-columns: minmax(0, 200px); place-content: stretch center; align-self: center; height: 280px; }
+.utcab .utShell .uth-five small[data-up] { color: #7ee2a8; font: 800 18px/22px var(--display); }
 
 /* ── Depois ── */
 .uth-next { display: grid; grid-template-columns: auto repeat(3, minmax(0, 1fr)); align-items: stretch; margin-top: -28px; border-bottom: 1px solid var(--line); }
@@ -186,9 +204,22 @@
   .utcab .utShell .uth-five small { font: 600 14px/15px var(--display); white-space: normal; }
   .uth-trade { padding-block: 14px; }
   /* Sem largura para os cinco e o prêmio lado a lado, a troca desce. */
-  .uth-trade:not([data-cards]) { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .uth-trade:not([data-cards], [data-star]) { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .uth-trade > .uth-five { height: 150px; }
-  .uth-trade:not([data-cards]) > svg { justify-self: center; rotate: 90deg; }
+  .uth-trade:not([data-cards], [data-star]) > svg { justify-self: center; rotate: 90deg; }
+  /* Em lista cabem os dois lados: quem sai, e quem pode vir. */
+  .uth-trade[data-star] { grid-template-columns: minmax(0, 5fr) 24px minmax(0, 6fr); gap: 6px; padding-block: 14px; }
+  .uth-trade[data-star] > svg { width: 24px; }
+  .utcab .utShell :is(.uth-rows, .uth-five[data-pool]) li { grid-row: auto; grid-template: auto / 38px minmax(0, 1fr) auto; align-items: center; justify-items: start; gap: 6px; min-height: 42px; margin: 0; padding: 0 8px 0 0; clip-path: none; }
+  .utcab :is(.uth-rows, .uth-five[data-pool]) .portrait { position: relative; width: 38px; height: 42px; }
+  .utcab .uth-five[data-pool] .portrait[data-framed] { --at-y: 44cqh; --size: 34cqh; }
+  :is(.uth-rows, .uth-five[data-pool]) li > :is(b, small) { grid-row: auto; font-size: 15px; text-align: start; }
+  .uth-trade > .uth-five[data-pool] { grid-template: none / minmax(0, 1fr); align-self: center; height: auto; background: #0a1118eb; }
+  .utcab .utShell .uth-five[data-pool] li + li { border-top: 1px solid #ffffff24; }
+  .uth-five[data-pool] li::after { content: none; }
+  .uth-trade > .uth-five[data-pool] b { font: 700 15px/22px var(--display); }
+  .uth-five[data-pool] small:not([data-up]) { display: none; }
+  .uth-trade > .uth-five[data-one] { height: 200px; }
   .uth-loot { gap: 14px 20px; }
   .utcab .utShell .uth-thing > .uth-loot { padding-block: 20px 4px; }
   .uth-loot .uth-sachet { width: 92px; }

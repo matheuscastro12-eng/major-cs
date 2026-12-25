@@ -158,6 +158,66 @@ describe("DME na Casa", () => {
   });
 });
 
+describe("a lenda na Casa", () => {
+  /** O primeiro clube, a partir daquele número, que fecha uma que também paga moedas: dez packs abertos e os melhores em campo. */
+  const rich = (from: number): U.UtState => {
+    for (let seed = from; ; seed++) {
+      let s = club(seed);
+      for (let i = 0; i < 10; i++) s = U.openStorePack({ ...s, utCoins: 99_999 }, "OURO_RMR", WEDNESDAY, seed * 100 + i).state;
+      s = U.autoBuildSquad(s).state;
+      if (H.starDme(s)?.reward.coins) return s;
+    }
+  };
+
+  it("abre o palco uma vez; quem segue em frente a encontra como a próxima da fila", async () => {
+    const s = rich(200),
+      first = await open(s);
+    expect(first.stage()).toBe("STAR");
+    const title = first.box.querySelector("h2")!.textContent;
+    first.wait(READ);
+    first.tap(first.line()[0]);
+    expect(first.stage()).not.toBe("STAR");
+    await first.close();
+    const back = await open(s);
+    expect([back.stage() === "STAR", back.line()[0].textContent.includes(title)]).toEqual([false, true]);
+    // E continua a um toque.
+    back.wait(READ);
+    back.tap(back.line()[0]);
+    expect(back.stage()).toBe("STAR");
+  });
+
+  it("as cinco só saem no segundo toque, e quem chega é um dos que o palco mostrou", async () => {
+    const s = rich(300),
+      { challengeId, ids, cards } = H.starDme(s)!,
+      page = await open(s),
+      left = () => page.state().clubCards.filter((c) => ids.includes(c.id)).length;
+    page.wait(READ);
+    page.tap();
+    expect(left()).toBe(5);
+    page.wait(READ);
+    page.tap();
+    expect([left(), page.state().completedSbcs[challengeId]]).toEqual([0, 1]);
+    expect(page.stage()).not.toBe("STAR");
+    expect(cards.map((c) => c.card.templateId)).toContain(page.state().clubCards.at(-1)!.templateId);
+  });
+
+  it("o desafio que está no palco não volta na fila como DME de moedas", async () => {
+    const rare = rich(400),
+      { challengeId, ids } = H.starDme(rare)!,
+      others = U.listSbcs(rare).filter((e) => e.challenge.id !== challengeId),
+      // Presas ao clube, as cinco não valem nada no leilão: o mesmo desafio também sairia no lucro. E é o único em aberto.
+      s: U.UtState = {
+        ...rare, clubCards: rare.clubCards.map((c) => (ids.includes(c.id) ? { ...c, untradeable: true } : c)),
+        completedSbcs: Object.fromEntries(others.map((e) => [e.challenge.id, e.challenge.maxCompletions])),
+      };
+    expect(H.readyDme(s, challengeId)).not.toBeNull();
+    const page = await open(s),
+      waiting = page.line().length;
+    page.wait(5_000);
+    expect([page.stage(), page.line().length]).toEqual(["STAR", waiting]);
+  });
+});
+
 describe("a última visita", () => {
   it("fica neste aparelho, por clube, e um registro torto não derruba a tela", async () => {
     const s = club(71),

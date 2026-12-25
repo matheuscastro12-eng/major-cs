@@ -7,11 +7,15 @@ import { EVO_TRACKS, evoObjectives, previewCardEvolution, startCardEvolution } f
 import type { EvoMetric, EvoObjective } from './cardEvo.ts';
 import { capsuleResale, getUtCapsule, UT_CAPSULE_CATALOG } from './capsules.ts';
 import type { UtCapsuleId } from './capsules.ts';
-import { squadProblem } from './cards.ts';
-import { getActiveSquad } from './club.ts';
+import { createUtCard, getUtTemplate, squadProblem, utMarketValue } from './cards.ts';
+import { findCoach } from './chemistry.ts';
+import type { UtCoach } from './chemistry.ts';
+import { chemistryContext, getActiveSquad } from './club.ts';
+import { coachesOf, coachValue } from './coaching.ts';
 import { claimDraftReward, DRAFT_REWARDS } from './draft.ts';
 import { claimRivalsCheckpoint, claimRivalsWeeklyReward, getRivalsWeek, rivalsLadder } from './rivals.ts';
 import type { RivalsMilestone } from './rivals.ts';
+import { rewardPool } from './rewards.ts';
 import type { UtReward } from './rewards.ts';
 import { auctionNet } from './market.ts';
 import { dailyPackDeal, packResale } from './packs.ts';
@@ -21,8 +25,8 @@ import { claimAllSeasonPass, getSeasonPass, SEASON_PASS_TIERS, seasonPassLevel }
 import { getUtPack, UT_PACK_CATALOG } from './store.ts';
 import { swissWindow } from './swiss.ts';
 import { teamOfTheWeek, weekOf } from './totw.ts';
-import type { UtAuctionEvent, UtCard, UtDivision, UtPackId, UtResult, UtSquad, UtState } from './types.ts';
-import { autoBuildSquad, cardPoints, clubPower, evenPoints } from './utEngine.ts';
+import type { UtAuctionEvent, UtCard, UtCardTemplate, UtDivision, UtPackId, UtResult, UtSquad, UtState } from './types.ts';
+import { autoBuildSquad, cardPoints, clubPower, evenPoints, setCoach } from './utEngine.ts';
 import { claimWeekendMajorReward, enterWeekend, WEEKEND_MAJOR_MATCHES, weekendMajorFixture, weekendMajorTier } from './weekendMajor.ts';
 
 // ─── Prêmio pronto ───────────────────────────────────────────────────────────
@@ -92,8 +96,8 @@ export interface BenchPick {
   /** O que o quinteto novo põe num jogo parelho, em pontos de chance. */
   points: number;
 }
-/** Abaixo disto a troca não se sente na partida, e insistir nela só atrapalha: o quinteto inteiro, e cada nome nele. */
-const BENCH_WORTH = 2, SWAP_WORTH = 1;
+/** Abaixo disto a mudança não se sente na partida, e insistir nela só atrapalha: o quinteto inteiro, e cada nome nele. */
+const TEAM_WORTH = 2, SWAP_WORTH = 1;
 
 /** O melhor quinteto do clube, quando ele joga bem mais do que o de hoje. Titular subindo numa trilha fica: foi escolha. */
 export function benchPick(state: UtState): BenchPick | null {
@@ -108,7 +112,7 @@ export function benchPick(state: UtState): BenchPick | null {
     if (!squadProblem(getActiveSquad(kept)) && evenPoints(clubPower(next) - clubPower(kept)) < SWAP_WORTH) next = kept;
   }
   const points = evenPoints(clubPower(next) - clubPower(state));
-  if (points < BENCH_WORTH) return null;
+  if (points < TEAM_WORTH) return null;
   const find = (squad: UtSquad, role: PlayerRole) => state.clubCards.find((c) => c.id === squad[role]);
   const swaps = PLAYER_ROLES.flatMap((role) => {
     const card = find(next.activeSquad, role);
@@ -191,20 +195,88 @@ export const rewardResale = (reward: UtReward): number => (reward.coins ?? 0)
 /** Quais DMEs ainda valem a busca: `readyDme` custa alguns milissegundos por desafio, e a tela faz um por vez. */
 export const openDmes = (state: UtState, now = Date.now()): string[] => listSbcs(state, now).filter((e) => !e.completed).map((e) => e.challenge.id);
 
-/** O desafio fecha com quem não faz falta ao quinteto, e a pessoa termina com mais moedas do que se vendesse as cinco. */
-export function readyDme(state: UtState, challengeId: string, now = Date.now()): ReadyDme | null {
-  const challenge = getSbcChallenge(challengeId, now);
-  // A reserva que joga mais do que o titular entra em campo, não num DME.
+/** O clube sem o melhor quinteto dele: a reserva que joga mais do que o titular entra em campo, não num DME. */
+function spares(state: UtState): UtState {
   const best = Object.values(autoBuildSquad(state).state.activeSquad);
-  const { ids, valid } = suggestSbcCards({ ...state, clubCards: state.clubCards.filter((c) => !best.includes(c.id)) }, challengeId, now);
-  if (!challenge || !valid) return null;
-  const { reward } = challenge;
-  const gives = state.clubCards.filter((c) => ids.includes(c.id)).reduce((sum, c) => sum + auctionNet(c), 0);
-  const gets = rewardResale(reward);
-  return gets > 0 && gets >= gives * DME_MARGIN ? { challengeId, ids, reward, gets, gives } : null;
+  return { ...state, clubCards: state.clubCards.filter((c) => !best.includes(c.id)) };
+}
+/** As cinco mais baratas que fecham o desafio, e o que elas deixariam no leilão. */
+function fiveFor(club: UtState, challengeId: string, now: number): { ids: string[]; gives: number } | null {
+  const { ids, valid } = suggestSbcCards(club, challengeId, now);
+  return valid ? { ids, gives: club.clubCards.filter((c) => ids.includes(c.id)).reduce((sum, c) => sum + auctionNet(c), 0) } : null;
 }
 
-export const deliverDme = (state: UtState, dme: ReadyDme, now = Date.now()) => completeSbc(state, dme.challengeId, dme.ids, { now });
+/** O desafio fecha com quem não faz falta ao quinteto, e a pessoa termina com mais moedas do que se vendesse as cinco. */
+export function readyDme(state: UtState, challengeId: string, now = Date.now()): ReadyDme | null {
+  const challenge = getSbcChallenge(challengeId, now), five = challenge && fiveFor(spares(state), challengeId, now);
+  if (!five) return null;
+  const { reward } = challenge, gets = rewardResale(reward);
+  return gets > 0 && gets >= five.gives * DME_MARGIN ? { challengeId, reward, gets, ...five } : null;
+}
+
+export const deliverDme = (state: UtState, dme: Pick<ReadyDme, 'challengeId' | 'ids'>, now = Date.now()) => completeSbc(state, dme.challengeId, dme.ids, { now });
+
+// ─── DME que paga em quem joga ───────────────────────────────────────────────
+
+/** O desafio que paga em carta ou técnico, medido pelo que ele muda na partida. */
+export interface StarDme {
+  challengeId: string;
+  /** As cinco reservas que saem do clube, e o que elas deixariam no leilão. */
+  ids: string[];
+  gives: number;
+  reward: UtReward;
+  /** O que o prêmio põe num jogo parelho, em pontos de chance, contra o quinteto de hoje. No sorteio, a média. */
+  points: number;
+  /** Quem pode vir, com chances iguais, no lugar de quem e com quantos pontos. Quem ficaria no banco soma 0. */
+  cards: { card: UtCardTemplate; out: UtCard | null; points: number }[];
+  /** O técnico que assina, e o melhor que o clube já pode chamar: é contra ele que os pontos contam. */
+  coach?: { signs: UtCoach; best: UtCoach };
+}
+
+/** O que o prêmio muda na partida. null quando ele não traz ninguém. */
+function prizePlay(state: UtState, { coachId, templateId, draw }: UtReward, now: number): Pick<StarDme, 'points' | 'cards' | 'coach'> | null {
+  const signs = findCoach(coachId);
+  if (signs) {
+    const five = getActiveSquad(state), context = chemistryContext(state);
+    const even = (coach: UtCoach) => coachValue(coach, five, context).even;
+    const best = coachesOf(state).reduce((a, b) => (even(b) > even(a) ? b : a));
+    return { points: even(signs) - even(best), cards: [], coach: { signs, best } };
+  }
+  const pool = templateId ? [getUtTemplate(templateId)!] : draw ? rewardPool(draw, now) : [];
+  const cards = pool.map((card) => {
+    const plays = cardPoints(state, createUtCard(card, 1, 'premio'));
+    return { card, out: plays?.out ?? null, points: Math.max(0, plays?.points ?? 0) };
+  });
+  return cards.length ? { points: cards.reduce((sum, c) => sum + c.points, 0) / cards.length, cards } : null;
+}
+
+/** O que o prêmio custaria comprado, com o sorteio na média. Técnico não tem preço. */
+const prizeCost = ({ reward, cards }: Pick<StarDme, 'reward' | 'cards'>): number =>
+  (cards.length ? (reward.coins ?? 0) + cards.reduce((sum, c) => sum + utMarketValue(c.card), 0) / cards.length : Infinity);
+
+/**
+ * O que fecha com quem não faz falta e mais melhora o time. null quando nenhum chega a se sentir na partida, ou quando as
+ * cinco valem mais do que quem viria: ninguém queima uma lenda para ganhar outra.
+ */
+export function starDme(state: UtState, now = Date.now()): StarDme | null {
+  if (state.liveMatch || getActiveSquad(state).length < 5) return null;
+  const stars = openDmes(state, now).flatMap((challengeId) => {
+    const { reward } = getSbcChallenge(challengeId, now)!, play = prizePlay(state, reward, now);
+    return play && play.points >= TEAM_WORTH ? { challengeId, reward, ...play } : [];
+  }).sort((a, b) => b.points - a.points);
+  const club = stars.length ? spares(state) : state;
+  for (const star of stars) {
+    const five = fiveFor(club, star.challengeId, now);
+    if (five && five.gives <= prizeCost(star)) return { ...star, ...five };
+  }
+  return null;
+}
+
+/** Entrega as cinco. O técnico já assume a prancheta: foi por ele que elas saíram. */
+export function deliverStar(state: UtState, star: StarDme, now = Date.now()): ReturnType<typeof deliverDme> {
+  const done = deliverDme(state, star, now);
+  return done.ok && star.coach ? { ...done, state: setCoach(done.state, star.coach.signs.id).state } : done;
+}
 
 // ─── O que fazer agora ───────────────────────────────────────────────────────
 
@@ -216,6 +288,7 @@ export type UtStep =
   | { kind: 'PACK'; packId: UtPackId; total: number }
   | { kind: 'CAPSULE'; capsuleId: UtCapsuleId; total: number }
   | { kind: 'BENCH'; bench: BenchPick }
+  | { kind: 'STAR'; star: StarDme }
   /** Weekend Major aberto, com partidas por jogar. */
   | { kind: 'WEEKEND'; left: number; wins: number; closesAt: number; started: boolean }
   | { kind: 'EVO'; evo: EvoPick }
@@ -234,11 +307,18 @@ export const waitingCapsules = (state: UtState) =>
   UT_CAPSULE_CATALOG.map((c) => [c.id, state.unopenedCapsules?.[c.id] ?? 0] as [UtCapsuleId, number]).filter(([, n]) => n > 0).reverse();
 const countOf = (list: [string, number][]) => list.reduce((sum, [, n]) => sum + n, 0);
 
+export interface UtFound {
+  dme?: ReadyDme | null;
+  star?: StarDme | null;
+  /** A lenda já teve a vez dela no palco e a pessoa seguiu em frente: ela espera como a próxima da fila. */
+  starSeen?: boolean;
+}
+
 /**
  * O que fazer agora, do mais urgente ao que sempre dá: a primeira é a ação da tela, e as seguintes são o "depois". Prêmio,
  * pack e escalação vêm antes de jogar porque mudam o quinteto que joga; o que tem hora para acabar vem antes do que espera.
  */
-export function utSteps(state: UtState, now = Date.now(), dme: ReadyDme | null = null): UtStep[] {
+export function utSteps(state: UtState, now = Date.now(), { dme, star, starSeen }: UtFound = {}): UtStep[] {
   if (state.liveMatch) return [{ kind: 'LIVE' }];
   const steps: UtStep[] = [];
   const missing = PLAYER_ROLES.filter((r) => !state.clubCards.some((c) => c.id === state.activeSquad[r]));
@@ -250,6 +330,9 @@ export function utSteps(state: UtState, now = Date.now(), dme: ReadyDme | null =
   if (missing.length) return steps;
   const bench = benchPick(state);
   if (bench) steps.push({ kind: 'BENCH', bench });
+  // Gastar carta só depois que quem já é do clube entrou em campo: os pontos da lenda contam contra o quinteto de hoje.
+  const next: UtStep[] = star && !bench ? [{ kind: 'STAR', star }] : [];
+  if (!starSeen) steps.push(...next);
   const slot = swissWindow(now);
   const weekend = slot.open ? enterWeekend(state, now) : state;
   if (slot.open && weekendMajorFixture(weekend, now)) {
@@ -269,6 +352,7 @@ export function utSteps(state: UtState, now = Date.now(), dme: ReadyDme | null =
   if (dme) steps.push({ kind: 'DME', dme });
   if (!goal) steps.push({ kind: weekly.some((m) => m.status === 'BLOQUEADO') ? 'RIVALS' : 'BATTLES' });
   if (evo && climbing) steps.push({ kind: 'EVO', evo });
+  if (starSeen) steps.splice(1, 0, ...next);
   return steps;
 }
 

@@ -792,6 +792,7 @@ details .utv2-evo-preview {
   outline: 0;
   color: inherit;
   font: 800 28px/32px var(--display);
+  white-space: normal;
 }
 .utv2-stage > header p {
   margin: 0;
