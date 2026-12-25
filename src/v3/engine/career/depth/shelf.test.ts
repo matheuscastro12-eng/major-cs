@@ -41,7 +41,8 @@ describe('fora dos planos', () => {
       const [before, after] = [target(plain, playerId), target(listed, playerId)];
       expect([playerId, after.priceK![1] < before.priceK![1] * 0.85]).toEqual([playerId, true]);
       expect([playerId, after.will.score > before.will.score]).toEqual([playerId, true]);
-      expect(after.interests[0]).toEqual({ code: 'FORA_DOS_PLANOS', data: { reason, since: '2026-12-09' } });
+      // O boato com que a carreira abre pode vir na frente.
+      expect(after.interests.find((r) => r.code === 'FORA_DOS_PLANOS')).toEqual({ code: 'FORA_DOS_PLANOS', data: { reason, since: '2026-12-09' } });
       expect(after.will.reasons.some((r) => r.code === 'FORA_DOS_PLANOS' && r.delta === 20)).toBe(true);
       expect(F.openTable(listed, playerId)).not.toBe(listed);
     }

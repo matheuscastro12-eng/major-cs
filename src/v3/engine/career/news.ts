@@ -1,15 +1,15 @@
 // O que o técnico decide e o que os campeonatos da semana entregam, contado no portal. Publica e devolve o save: nenhuma regra mora aqui.
-import { ageText } from '../../data/realTeams.ts';
+import type { BenchReason } from '../../data/marketNow.ts';
 import type { RealClub, RealPlayer } from '../../data/realTeams.ts';
 import { MAJOR_FIELD, SEASON_CALENDAR } from '../../data/tournaments.ts';
 import { formatMoneyK } from '../career.ts';
 import { publishArticle, streakFact } from '../hltv/hltvEngine.ts';
 import { scoreText, standingText, titleLines } from '../hltv/newsroom.ts';
-import { says } from '../hltv/tale.ts';
+import { aboutPlayer, isStar, ratingOf, says, whoLine } from '../hltv/tale.ts';
 import type { TaleCode, TaleWords } from '../hltv/tale.ts';
 import { likelyEvent } from './balance.ts';
 import { weekEvents } from './competition.ts';
-import type { LeakEffect } from './depth/types.ts';
+import type { LeakEffect, ShelfNote } from './depth/types.ts';
 import { CLOSING_DAY, getDiary, MATCH_DAY } from './diary.ts';
 import { championOf, finalOf, FORMATS, isAlive, loserOf, prizeShare } from './formats.ts';
 import { getUserClub, startersOf, weekOfYear } from './shared.ts';
@@ -38,15 +38,10 @@ interface Deal {
   day?: number;
 }
 
-/** O rating como o portal escreve. */
-export const ratingOf = ({ stats }: RealPlayer): number => Math.round(stats.rating * 100) / 100;
-/** Quem é o jogador, em números que o save tem. */
-export const aboutPlayer = (player: RealPlayer): TaleWords => ({ nick: player.nick, age: ageText(player), rating: ratingOf(player) });
-
 /** Vagas que o ranking de hoje pode perder até lá, para o clube do usuário ou para quem ganhou a sua num qualificatório. */
 const FIELD_SLACK = 2;
 /** O próximo campeonato em que o clube entra com o ranking de hoje, contado do dia da notícia. null quando nada garante a vaga. */
-function debutOf(state: FmCareerState, clubId: string, day: number): TaleWords | null {
+export function debutOf(state: FmCareerState, clubId: string, day: number): TaleWords | null {
   const rank = state.clubs.find((c) => c.id === clubId)?.vrsRank ?? Infinity;
   const { majorInvites } = state;
   for (const { week, tournaments } of SEASON_CALENDAR) {
@@ -66,7 +61,7 @@ export function tellDeal(state: FmCareerState, { player, from, to, priceK, weigh
     kind: 'MERCADO', weight, trust: 'OFICIAL', clubIds: from ? [to.id, from.id] : [to.id], star: { nick: player.nick, clubId: to.id },
     fact: { kind: 'NEGOCIO', playerId: player.id, from: from?.id ?? null, to: to.id, priceK },
     tale: {
-      code, say: says([from ? (out ? 'chegaNaVaga' : 'chega') : out ? 'livreNaVaga' : 'livre'], ['quem', priceK > 0 && 'custou', out?.back && 'inverso'], [debut && 'estreia']),
+      code, say: says([from ? (out ? 'chegaNaVaga' : 'chega') : out ? 'livreNaVaga' : 'livre'], [whoLine(player), priceK > 0 && 'custou', out?.back && 'inverso'], [debut && 'estreia']),
       w: { ...aboutPlayer(player), to: to.name, ...(from && { from: from.name }), ...(priceK > 0 && { priceK }), ...(out && { out: out.nick }), ...debut },
     },
   }, 'NEUTRO', day);
@@ -90,7 +85,7 @@ export function tellSale(before: FmCareerState, sold: FmCareerState, player: Rea
     kind: 'MERCADO', weight: player.isStarter ? 3 : 2, trust: 'OFICIAL', clubIds: [us.id, buyer.id], star: { nick: player.nick, clubId: buyer.id },
     fact: { kind: 'NEGOCIO', playerId: player.id, from: us.id, to: buyer.id, priceK },
     tale: {
-      code: how, say: says([heir ? 'herda' : 'quem'], [heir && 'quem', how === 'VENDA' ? 'custou' : 'multa']),
+      code: how, say: says([heir ? 'herda' : whoLine(player)], [heir && whoLine(player), how === 'VENDA' ? 'custou' : 'multa']),
       w: { ...aboutPlayer(player), from: us.name, to: buyer.name, priceK, ...(heir && { heir: heir.nick }) },
     },
   });
@@ -132,7 +127,7 @@ export function tellTalks(state: FmCareerState, { effect, rival, asked, ...talks
   return tell(state, {
     ...about, weight: 3, trust: 'APURACAO',
     tale: {
-      code: !from ? 'MESA_LIVRE' : agreed ? 'MESA_JOGADOR' : 'MESA_CLUBE', say: says([lead], [effect === 'PRECO' && (!from || agreed) ? 'agenteEndurece' : LEAK_LINE[effect]], ['quem']),
+      code: !from ? 'MESA_LIVRE' : agreed ? 'MESA_JOGADOR' : 'MESA_CLUBE', say: says([lead], [effect === 'PRECO' && (!from || agreed) ? 'agenteEndurece' : LEAK_LINE[effect]], [whoLine(talks.player)]),
       w: { ...words, ...(rival && { rival: rival.name, rivalK: rival.priceK }), ...(asked && { out: asked }) },
     },
   });
@@ -143,7 +138,53 @@ export function tellNoDeal(state: FmCareerState, talks: Talks): FmCareerState {
   const { from, agreed, priceK } = talks;
   const { words, ...about } = aboutTalks(state, talks);
   const lead = !from ? 'segueLivre' : priceK ? (agreed ? 'tinhaAceitado' : 'ultimaProposta') : 'segueEm';
-  return tell(state, { ...about, weight: 2, trust: 'OFICIAL', tale: { code: 'SEM_ACORDO', say: says([lead], ['quem']), w: words } });
+  return tell(state, { ...about, weight: 2, trust: 'OFICIAL', tale: { code: 'SEM_ACORDO', say: says([lead], [whoLine(talks.player)]), w: words } });
+}
+
+const SHELF_CODE = {
+  BANCO: ['FORA_DO_TIME', 'FORA_DO_TIME_DOIS'], A_VENDA: ['A_VENDA', 'A_VENDA_DOIS'], SAINDO: ['DESPEDIDA', 'DESPEDIDA_DOIS'],
+} as const satisfies Record<BenchReason, readonly [TaleCode, TaleCode]>;
+interface Shelved { club: RealClub; note: ShelfNote; players: RealPlayer[] }
+
+/** Um anúncio por notícia. O time inteiro no banco é uma história só; fora isso, cabem dois nomes em cada uma. */
+function announcements(clubs: RealClub[], shelf: Record<string, ShelfNote>): Shelved[] {
+  const groups = new Map<string, Shelved>();
+  for (const club of clubs) for (const player of club.players) {
+    const note = shelf[player.id];
+    if (!note) continue;
+    const key = `${club.id}-${note.since}-${note.reason}`;
+    groups.set(key, { club, note, players: [...(groups.get(key)?.players ?? []), player].sort((a, b) => b.overall - a.overall) });
+  }
+  return [...groups.values()].flatMap((g) => (isWholeTeam(g) ? [g] : g.players.flatMap((_, i) => (i % 2 ? [] : [{ ...g, players: g.players.slice(i, i + 2) }]))));
+}
+const isWholeTeam = ({ club, note, players }: Shelved) => note.reason === 'BANCO' && startersOf(club).every((p) => players.includes(p));
+
+/**
+ * Quem os clubes já tinham deixado de lado no primeiro dia da carreira: sai com a data do anúncio e o que muda para quem quer
+ * contratar. O nome mais forte sai por último, que é o lugar da frente. askK: por quanto o clube começa a conversa.
+ */
+export function tellShelf(state: FmCareerState, shelf: Record<string, ShelfNote>, askK: (player: RealPlayer) => number): FmCareerState {
+  const list = announcements(state.clubs, shelf).sort((a, b) => a.players[0].overall - b.players[0].overall || a.note.since.localeCompare(b.note.since));
+  return list.reduce((s, group) => {
+    const { club, note, players } = group;
+    const ours = club.id === state.userClubId;
+    const team = isWholeTeam(group);
+    const [one, two] = team ? [...players].sort((a, b) => ratingOf(b) - ratingOf(a)) : (players as [RealPlayer, RealPlayer?]);
+    // A frase para um nome, para dois ou para o time.
+    const of = (single: string, both: string, all: string) => (team ? all : two ? both : single);
+    const lead = note.reason === 'SAINDO' ? (ours ? of('ateOMesFechar', 'ateOMesFecharDois', '') : of('saindoMes', 'saindoMesDois', ''))
+      : ours ? of('tecnicoDecide', 'tecnicoDecideDois', 'tecnicoDecideTodos') : of('aceitaConversar', 'aceitaConversarDois', 'ouveTodos');
+    const asks = ours || note.reason === 'SAINDO' ? null : team ? { priceK: Math.min(...players.map(askK)) } : { priceK: askK(one), ...(two && { price2K: askK(two) }) };
+    return { ...s, hltv: publishArticle(s.hltv, { season: s.season, week: s.week, date: note.since }, {
+      kind: 'MERCADO', weight: ours ? 3 : isStar(players[0]) ? 2 : 1, trust: 'OFICIAL', clubIds: [club.id], star: { nick: one.nick, clubId: club.id },
+      fact: { kind: 'SAIDA', playerIds: players.map((p) => p.id), clubId: club.id, to: note.reason },
+      tale: {
+        code: team ? 'TIME_NO_BANCO' : SHELF_CODE[note.reason][two ? 1 : 0],
+        say: says([lead], [of(whoLine(one), 'notaDois', 'melhoresDois')], [note.reason === 'BANCO' && of('segueJogando', 'seguemJogando', 'seguemTodos')]),
+        w: { ...(two ? { nick: one.nick, rating: ratingOf(one), nick2: two.nick, rating2: ratingOf(two) } : aboutPlayer(one)), club: club.name, ...asks },
+      },
+    }) };
+  }, state);
 }
 
 // ─── Vestiário e cargo ───────────────────────────────────────────────────────

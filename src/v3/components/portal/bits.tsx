@@ -98,7 +98,7 @@ export function MatchGroups({ groups, clubs, base, eventHref }: { groups: MatchG
 
 const Crest = ({ id, clubs }: { id: string; clubs: RealClub[] }) => <Logo id={id} clubs={clubs} />;
 
-/** O fato da notícia desenhado: placar entre os escudos, de onde para onde e por quanto, posição antes e depois, sequência. */
+/** O fato da notícia desenhado: placar entre os escudos, de onde para onde e por quanto, quem ficou de fora, posição antes e depois, sequência. */
 export function Fact({ fact, clubs }: { fact: HltvFact; clubs: RealClub[] }) {
   switch (fact.kind) {
     case "PLACAR": {
@@ -122,6 +122,14 @@ export function Fact({ fact, clubs }: { fact: HltvFact; clubs: RealClub[] }) {
           <Icon name="Avançar" size={16} />
           <Crest id={fact.to} clubs={clubs} />
           {fact.priceK > 0 && <b>{moneyK(fact.priceK)}</b>}
+        </span>
+      );
+    case "SAIDA":
+      return (
+        <span className="hl-fact" aria-hidden="true">
+          <Crest id={fact.clubId} clubs={clubs} />
+          <Icon name="Avançar" size={16} />
+          <em>{t(fact.to === "LIVRE" ? "solo.semClube" : `hltv.out.${fact.to}`)}</em>
         </span>
       );
     case "POSICAO":
