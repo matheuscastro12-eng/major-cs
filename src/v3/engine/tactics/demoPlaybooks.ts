@@ -292,6 +292,20 @@ export function trHolds(mapId: MapId, zone: Zone): DemoShare[] {
   return spread(mapId, 'TR', (getDemoPlaybook(mapId).tr.earlyPresence[zone] ?? []).filter((h) => h.k !== 'TSpawn' && h.share >= 0.02 && nodesOf(mapId).has(h.k)));
 }
 
+/** Quantos metros de volta valem um metro atravessando um ponto do CT. */
+export const GUARDED_COST = 5;
+const guardedCache = new Map<MapId, ReadonlySet<string>>();
+
+/** Callouts que o CT costuma segurar e o TR não: antes da execução, a rota do TR dá a volta por fora deles. */
+export function guardedByCt(mapId: MapId): ReadonlySet<string> {
+  let points = guardedCache.get(mapId);
+  if (!points) {
+    const ours = new Set(ZONES.flatMap((zone) => trHolds(mapId, zone)).filter((h) => h.share >= 0.08).map((h) => h.k));
+    guardedCache.set(mapId, points = new Set(ZONES.flatMap((zone) => ctHolds(mapId, zone)).filter((h) => h.share >= 0.04 && !ours.has(h.k)).map((h) => h.k)));
+  }
+  return points;
+}
+
 const DEMO_ROUND_SECONDS = 115;
 /** Do começo do execute ao fim do plant na engine, em segundos: a mediana medida em simulação para cada bomb. */
 const EXECUTE_LEAD_SECONDS: Record<MapId, Record<Bomb, number>> = {

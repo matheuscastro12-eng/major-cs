@@ -219,7 +219,8 @@ describe('a jogada na engine', () => {
     const { bots } = m.sim!;
     m = JSON.parse(JSON.stringify({ ...m, sim: { ...m.sim, asks: [{ side: 'TR', kind: 'smoke', landmark: play.nades[0].at }], bots: bots.map((b) => ({ ...b, stuckX: undefined, stuckZ: undefined })) } })) as LiveMatchState;
     const { round } = m;
-    while (m.round < round + 2) {
+    // A engine abre no primeiro passo do round, e o passo que fecha o anterior pode parar bem na virada.
+    while (m.round < round + 2 || !m.sim) {
       m = tickLiveMatch(m, 0.2, meta);
       expect(m.play ?? null).toBeNull();
     }

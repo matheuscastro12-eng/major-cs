@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { LiveMatchState, MapId, MapMeta, PlayerRole } from '../../types.ts';
-import { findPlan, MAP_IDS, MAP_UNIT_POSITIONS } from '../../data/maps.ts';
+import { findPlan, MAP_IDS, MAP_LANES, MAP_UNIT_POSITIONS, STAGE_LANES } from '../../data/maps.ts';
 import { playsOf } from '../../data/plays.ts';
 import { advanceAhead } from '../lookAhead.ts';
 import { createLiveMatchFromLineups, getPlanSite, metresTo, ROUND_SECONDS, siteLandmark, startNextRound, tickLiveMatch } from '../liveMatch.ts';
@@ -16,7 +16,8 @@ import { cloneSim, createSim, TICK } from './state.ts';
 import type { Report, Stage } from './state.ts';
 import { EngineWorld } from './world.ts';
 import { trianglesOf, unpackWorld } from './worldFormat.ts';
-import { ctRotationDelay } from '../tactics/demoPlaybooks.ts';
+import type { MapNavData } from '../render3d/navPaths.ts';
+import { ctRotationDelay, guardedByCt } from '../tactics/demoPlaybooks.ts';
 
 const ROLES: PlayerRole[] = ['IGL', 'AWP', 'ENTRY', 'LURKER', 'ANCHOR'];
 const opponent = { id: 'x', name: 'X', tag: 'X' } as unknown as LiveMatchState['opponent'];
@@ -253,6 +254,83 @@ describe('o corpo e o terreno', () => {
     // Antes, na mesma partida: um em cada cinco fora do corredor, e o bomb lido a até 158 m de onde o corpo estava.
     expect(wrong).toBeLessThan(0.5);
     expect(away / seen).toBeLessThan(0.12);
+  }, 60_000);
+
+  /** Um round de compra cheia com os dez no mapa, cada TR com a rota de largada que recebeu. */
+  const opened = (id: MapId, seed: number, on: MapMeta) => {
+    const { units, ...open } = start(id, seed);
+    return tickLiveMatch(startNextRound({ ...open, units: units.map((u) => ({ ...u, money: 16_000 })), roundPhase: 'ended', round: 3 }), 0.1, on);
+  };
+  const wayOut = (u: LiveMatchState['units'][number]) => [u.targetLandmark, ...u.route];
+
+  it('nos sete mapas, a volta que a rota do TR dá por fora de um ponto do CT o corpo também dá', () => {
+    for (const id of MAP_IDS) {
+      const on = id === 'de_dust2' ? stage : stageOf(id);
+      const { world: w } = on;
+      const real = metaOf(id, on);
+      const guarded = guardedByCt(id);
+      // O que se pisa indo de parada em parada: o corredor que raspa num ponto do CT raspa para quem anda certo.
+      const trodden = (way: string[]) => new Set(way.flatMap((name, i) => {
+        const field = w.field(w.anchor(name));
+        const names = [name];
+        for (let node = w.nodeOf[w.anchor(i ? way[i - 1] : 'TSpawn')]; field[node] > 0; names.push(w.landmarkOf(w.nodeCell[node]))) node = w.onward(field, node);
+        return names;
+      }));
+      const cut: string[] = [];
+      let men = 0;
+      for (let seed = 1; seed <= 6; seed++) {
+        let m = opened(id, seed, real);
+        const going = new Map(m.units.flatMap((u, i) => (u.side === 'TR' ? [[i, { way: wayOut(u), free: trodden(wayOut(u)) }] as const] : [])));
+        men += going.size;
+        while (m.roundPhase === 'setup' && m.roundElapsedSec < 30 && going.size) {
+          m = tickLiveMatch(m, 0.1, real);
+          for (const [i, { way, free }] of going) {
+            const [u, b] = [m.units[i], m.sim!.bots[i]];
+            const at = w.landmarkOf(b.cell);
+            // Quem chegou, brigou ou recebeu outra ordem já não deve nada a esta rota.
+            if (!u.alive || b.foe >= 0 || b.hp < 100 || at === way.at(-1) || wayOut(u).at(-1) !== way.at(-1)) going.delete(i);
+            else if (guarded.has(at) && !free.has(at)) { cut.push(`${way.join('>')} por ${at}`); going.delete(i); }
+          }
+        }
+      }
+      expect(men, id).toBe(30);
+      // Sem a regra, 10 dos 30 da Train cortam caminho por dentro do bomb A, pelo ElectricalBox.
+      expect(cut, id).toEqual([]);
+    }
+  }, 120_000);
+
+  it('a ligação que só o mapa de verdade tem entra na largada com a engine, e sem ela ninguém a usa', () => {
+    for (const [id, lanes] of Object.entries(STAGE_LANES) as [MapId, Record<string, number>][]) {
+      const on = stageOf(id);
+      const { lanes: drawn } = JSON.parse(readFileSync(`public/maps3d/${id}_nav.json`, 'utf8')) as MapNavData;
+      const both = (list: string[][]) => new Set(list.flatMap(([a, b]) => [`${a}|${b}`, `${b}|${a}`]));
+      const [known, extra] = [both(MAP_LANES[id]), both(Object.keys(lanes).map((lane) => lane.split('|')))];
+      for (const [lane, metres] of Object.entries(lanes)) {
+        const [a, b] = lane.split('|');
+        expect(known.has(lane), lane).toBe(false);
+        expect(Math.abs(on.ground.metres(a, b) - metres), lane).toBeLessThan(1);
+        expect(drawn[lane].length, lane).toBeGreaterThan(1);
+      }
+      const [real, plain] = [metaOf(id, on), metaOf(id)];
+      const steps = (meta: MapMeta) => [1, 2, 3, 4, 5, 6].flatMap((seed) => opened(id, seed, meta).units.filter((u) => u.side === 'TR').flatMap((u) => {
+        const way = [u.originLandmark, ...wayOut(u)];
+        return way.slice(1).map((to, i) => `${way[i]}|${to}`);
+      }));
+      const taken = steps(real);
+      expect(taken.filter((step) => !known.has(step) && !extra.has(step)), id).toEqual([]);
+      for (const lane of Object.keys(lanes)) expect(taken, id).toContain(lane);
+      expect(steps(plain).filter((step) => !known.has(step)), id).toEqual([]);
+      // Save aberto sem o mundo carregado, com gente no meio da ligação: o simulador de corredor termina a caminhada dela.
+      const onLane = (m: LiveMatchState) => m.units.filter((u) => u.alive && u.progress < 1 && extra.has(`${u.originLandmark}|${u.targetLandmark}`));
+      const middle = play(opened(id, 5, real), (m) => onLane(m).length > 0, undefined, real);
+      const goals = new Map(onLane(middle).map((u) => [u.id, u.targetLandmark]));
+      const landed = new Set<string>();
+      const after = play(JSON.parse(JSON.stringify(middle)) as LiveMatchState, (m) => m.round > middle.round, (m) => {
+        for (const u of m.units) if (goals.get(u.id) === u.originLandmark) landed.add(u.id);
+      }, plain);
+      expect(landed.size, id).toBeGreaterThan(0);
+      expect(after.round, id).toBe(middle.round + 1);
+    }
   }, 60_000);
 
   it.each(MAP_IDS)('%s: o default do livro abre o mapa e, na hora de entrar, fecha junto no bomb', (id) => {

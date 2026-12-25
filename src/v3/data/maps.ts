@@ -201,6 +201,14 @@ export const MAP_LANES: Record<MapId, [string, string][]> = {
   ],
 };
 
+/**
+ * Corredores que só o mapa de verdade usa, com os metros a pé. O simulador de corredor não os conhece e continua dando os
+ * mesmos rounds. Train: do respawn do TR a escada sobe direto para o popdog, e de lá se cai no fundo B.
+ */
+export const STAGE_LANES: Partial<Record<MapId, Readonly<Record<string, number>>>> = {
+  de_train: { 'TStairs|TSideUpper': 36.7, 'TSideUpper|BackofB': 53 },
+};
+
 type PlanInput = Omit<TacticalPlan, 'mapId' | 'impactLabel'>;
 
 function plans(mapId: MapId, list: PlanInput[]): TacticalPlan[] {

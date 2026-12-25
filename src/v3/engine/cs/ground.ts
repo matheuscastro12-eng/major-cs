@@ -1,8 +1,8 @@
 // O terreno como um jogador o conhece: onde se segura cada callout, por onde o inimigo aparece e que chão é perigoso.
 // Nada aqui é desenhado à mão: sai da visão assada no mundo e da presença que as demos mediram em cada callout.
-import { MAP_LANES, MAP_UNIT_POSITIONS } from '../../data/maps.ts';
+import { MAP_LANES, MAP_UNIT_POSITIONS, STAGE_LANES } from '../../data/maps.ts';
 import type { MapId, Side, UtilityId } from '../../types.ts';
-import { ctHolds, demoZoneOf, trHolds } from '../tactics/demoPlaybooks.ts';
+import { ctHolds, demoZoneOf, GUARDED_COST, guardedByCt, trHolds } from '../tactics/demoPlaybooks.ts';
 import type { Zone } from '../tactics/demoPlaybooks.ts';
 import { eyeHeight, KNIFE_TOP } from './guns.ts';
 import type { EngineWorld, Vec } from './world.ts';
@@ -54,7 +54,7 @@ export class Ground {
   constructor(world: EngineWorld, mapId: MapId) {
     this.world = world;
     this.mapId = mapId;
-    for (const [a, b] of MAP_LANES[mapId]) {
+    for (const [a, b] of [...MAP_LANES[mapId], ...Object.keys(STAGE_LANES[mapId] ?? {}).map((lane) => lane.split('|'))]) {
       this.lanes.set(a, [...(this.lanes.get(a) ?? []), b]);
       this.lanes.set(b, [...(this.lanes.get(b) ?? []), a]);
     }
@@ -68,23 +68,25 @@ export class Ground {
     return w.distance(w.field(w.anchor(to)), w.anchor(from));
   }
 
-  /** De callout em callout até lá, sem contar o de saída, pelo caminho mais curto a pé. */
-  way(from: string, to: string): string[] {
-    let next = this.hopTable.get(to);
+  /** De callout em callout até lá, sem contar o de saída, pelo caminho mais curto a pé. `quiet` é a rota do TR: dá a volta por fora dos pontos do CT. */
+  way(from: string, to: string, quiet = false): string[] {
+    const key = quiet ? `${to}|quiet` : to;
+    let next = this.hopTable.get(key);
     if (!next) {
+      const avoid = quiet ? guardedByCt(this.mapId) : null;
       next = new Map();
       const far = new Map([[to, 0]]);
       const open = [to];
       for (let at = open.shift(); at; at = open.shift()) {
         for (const before of this.beside(at)) {
-          const metres = far.get(at)! + this.metres(before, at);
+          const metres = far.get(at)! + this.metres(before, at) * (avoid?.has(at) && at !== to ? GUARDED_COST : 1);
           if (metres >= (far.get(before) ?? Infinity)) continue;
           far.set(before, metres);
           next.set(before, at);
           open.push(before);
         }
       }
-      this.hopTable.set(to, next);
+      this.hopTable.set(key, next);
     }
     const path: string[] = [];
     for (let at = from; at !== to && next.has(at);) path.push(at = next.get(at)!);
