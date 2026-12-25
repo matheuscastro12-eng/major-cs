@@ -3,6 +3,7 @@ import type { RealPlayer } from '../../../data/realTeams.ts';
 import type { PlayerRole } from '../../../types.ts';
 import { ATTR, clamp, formatMoneyK } from '../../career.ts';
 import { absWeek, brokenPromises, getUserClub, mean, pushInbox, pushNews, shiftChemistry, startersOf, updateUserPlayers } from '../shared.ts';
+import { tellBrokenWord } from '../news.ts';
 import { shiftBonds } from '../story/people.ts';
 import type { FmCareerState, InboxLink } from '../types.ts';
 import { getDiary } from '../diary.ts';
@@ -341,6 +342,9 @@ const RIPPLE: Record<SquadRank, { morale: number; chemistry: number }> = {
   LIDER: { morale: -7, chemistry: -8 }, VETERANO: { morale: -5, chemistry: -6 }, TITULAR: { morale: -3, chemistry: -4 }, NOVATO: { morale: -2, chemistry: -2 },
 };
 
+/** Rotina de treino e folga não saem do vestiário. */
+const KEPT_INSIDE = new Set<PlayerPromiseKind>(['TREINO_INDIVIDUAL', 'CHAMADA_LIVRE', 'FOLGA']);
+
 function closePromise(state: FmCareerState, promise: PlayerPromise, status: 'CUMPRIDA' | 'QUEBRADA'): FmCareerState {
   const { label } = PROMISE_CATALOG[promise.kind];
   const toll = PROMISE_TOLL[status];
@@ -357,11 +361,13 @@ function closePromise(state: FmCareerState, promise: PlayerPromise, status: 'CUM
     ...p, morale: pct(p.morale + (p.id === promise.playerId ? toll.morale : ripple.morale + (friends.includes(p.id) ? -3 : 0))),
   }));
   next = shiftBonds(shiftChemistry(next, ripple.chemistry), { [promise.playerId]: toll.bond, ...Object.fromEntries(friends.filter((id) => id !== promise.playerId).map((id) => [id, -4])) });
+  const loud = rank === 'LIDER' || rank === 'VETERANO';
+  if (!KEPT_INSIDE.has(promise.kind)) next = tellBrokenWord(next, promise, label, loud);
   // Promessa de conversa: a carta que cobra vem da história, com a frase que foi dita.
   if (promise.arcId) return next;
   return pushInbox(next, {
     from: 'JOGADOR', senderName: promise.playerNick, playerId: promise.playerId, subject: 'Você não cumpriu', link: 'ELENCO', choices: [],
-    body: `${label}: foi isso que combinamos.${rank === 'LIDER' || rank === 'VETERANO' ? ' O grupo todo está comentando.' : ' Não esqueço.'}`,
+    body: `${label}: foi isso que combinamos.${loud ? ' O grupo todo está comentando.' : ' Não esqueço.'}`,
   });
 }
 

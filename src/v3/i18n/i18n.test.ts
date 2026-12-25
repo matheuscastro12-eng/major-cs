@@ -286,6 +286,16 @@ describe("estado do idioma", () => {
     );
     expect(td("Rating 1,10 na vitória contra MOUZ.")).toBe(t("data.mercado.ratingVitoria", { a: "1.10", b: "MOUZ" }));
     expect(td("ESTAVEL")).toBe("Stable");
+    // Parágrafo com várias frases: um modelo não leva junto a frase do vizinho.
+    const won = "A vitória rende 39 pontos de VRS e leva o time do #16 para o #14.",
+      star = "latto foi o melhor em campo, com rating 1,29.";
+    expect(td(`${won} ${star}`)).toBe(
+      `${t("data.hltv.vitoriaRendeELeva", { a: 39, b: 16, c: 14 })} ${t("data.hltv.oMelhorEmCampo", { a: "latto", b: "1.29" })}`,
+    );
+    // Fala de duas frases dentro de um modelo continua inteira.
+    expect(td("Nora Kessler, para HLTV: Tem gente perguntando quem é FURIA. O que você responde?")).toBe(
+      t("data.hltv.reporterPara", { a: "Nora Kessler", b: "HLTV", c: t("data.hltv.quemEEsse", { a: "FURIA" }) }),
+    );
     i18n.setLocale("pt-BR");
     expect(td("15.000 moedas")).toBe("15.000 moedas");
     expect(td("ESTAVEL")).toBe("Estável");
