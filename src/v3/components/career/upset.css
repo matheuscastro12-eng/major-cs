@@ -126,7 +126,10 @@
   .fm-shell .upset-paths li:not([data-on]) .upset-days span small { display: none; }
   .upset-detail { padding: 2px 10px 14px 80px; }
   .upset-veto { grid-template-columns: repeat(4, minmax(0, 1fr)); flex-basis: 100%; }
-  .fm-prematch[data-upset] .fm-hero { height: 148px; }
+  /* As siglas ocupam a largura toda: o mapa ganha a linha de baixo só para ele. */
+  .fm-prematch[data-upset] .fm-hero { height: 172px; }
+  .fm-prematch[data-upset] .fm-hero-foot { inset-block-end: 12px; }
+  .fm-prematch[data-upset] .fm-hero-map b { font-size: 20px; line-height: 22px; }
   .fm-prematch[data-upset] .fm-hero header > div b { font-size: 18px; line-height: 20px; white-space: normal; text-wrap: balance; }
   .fm-prematch[data-upset] .fm-hero-tag { top: 78px; left: 14px; font-size: min(calc(76cqw / var(--tag)), 60px); }
   .fm-prematch[data-upset] .fm-hero-tag[data-side="them"] { right: 14px; }
