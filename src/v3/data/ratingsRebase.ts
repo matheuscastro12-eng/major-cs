@@ -1,7 +1,7 @@
 // Save gravado antes de 24/12/2026 guarda o jogador com a nota e a função antigas. Aqui cada um anda a mesma distância que
 // a base andou: o que ele evoluiu na carreira, a moral, o contrato e o dinheiro continuam como estavam.
 import type { PlayerAttributes, PlayerRole, PlayerStats } from '../types.ts';
-import { buildPlayer, FREE_AGENT_CLUB_ID, getAllRealPlayers, PLAYER_RATINGS, PLAYER_ROLES } from './realTeams.ts';
+import { buildPlayer, FREE_AGENT_CLUB_ID, getAllRealPlayers, PLAYER_RATINGS, PLAYER_ROLES, STAND_INS } from './realTeams.ts';
 import type { RealPlayer } from './realTeams.ts';
 
 /** Sobe quando a base muda de novo. Save sem o número é o primeiro. */
@@ -27,7 +27,7 @@ const round2 = (v: number) => Math.round(v * 100) / 100;
 
 /** Quem não é jogador real, ou não mudou, volta na mesma referência. */
 export function rebaseRated<T extends Rated>(player: T, realId: string): T {
-  const move = moves.get(realId);
+  const move = moves.get(STAND_INS[realId] ?? realId);
   if (!move) return player;
   const { from, to } = move;
   const overall = clamp(player.overall + to.overall - from.overall, 60, 99);

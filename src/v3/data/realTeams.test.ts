@@ -7,7 +7,7 @@ import { getUtTemplate, UT_CARD_CATALOG } from '../engine/ut/cards.ts';
 import { tierForRank } from '../engine/career/shared.ts';
 import { FEATURED_SQUADS } from '../engine/ut/featuredBattles.ts';
 import { isEventPhoto, playerPhoto } from './playerPhotos.ts';
-import { FORMER_CLUBS, FORMER_PLAYERS, getAllRealPlayers, getClubById, PLAYER_RATINGS, PLAYER_ROLES, REAL_CLUBS, VRS_2026_12_07 } from './realTeams.ts';
+import { FORMER_CLUBS, FORMER_PLAYERS, getAllRealPlayers, getClubById, PLAYER_RATINGS, PLAYER_ROLES, REAL_CLUBS, STAND_INS, VRS_2026_12_07 } from './realTeams.ts';
 
 const repeated = (values: string[]) => values.filter((v, i) => values.indexOf(v) !== i);
 const nickOf = (p: { nick: string }) => p.nick.toLowerCase();
@@ -78,7 +78,13 @@ describe('nota e função por estatística de verdade', () => {
 
   it('nenhum titular real é menor de idade, e quem é tem um jovem fictício no lugar', () => {
     expect(starters.filter((p) => p.age < 18).map((p) => p.nick)).toEqual([]);
-    expect(starters.map((p) => p.nick)).not.toContain('mazay');
+    const nicks = getAllRealPlayers().map((p) => p.nick);
+    for (const nick of ['mazay', 'gtw', 'Rkzinho', 'xeedo', 'qw1nk1']) expect(nicks).not.toContain(nick);
+    // Carta de antes da troca continua valendo, já com o jovem fictício.
+    for (const [old, now] of Object.entries(STAND_INS)) {
+      const { nick, overall } = getAllRealPlayers().find((p) => p.id === now)!;
+      expect(getUtTemplate(`base-${old}`)).toMatchObject({ templateId: `base-${old}`, playerId: now, nick, overall });
+    }
   });
 
   it('o perfil de verdade muda o jeito do jogador, sem mudar a força', () => {

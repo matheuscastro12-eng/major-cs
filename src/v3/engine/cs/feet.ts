@@ -29,9 +29,12 @@ export function drive(st: Stage, s: Sim, b: Bot, dt: number): void {
   // Quem levou bala anda preso, e a velocidade volta aos poucos.
   const top = topSpeed(b) * (1 - b.brake);
   if (b.mode === 'go' || b.mode === 'cover' || b.mode === 'pace' || (b.mode === 'toss' && (b.toss?.run || b.toss?.pro))) travel(st, s, b, top, dt);
-  else if (b.mode === 'fight') duel(st, s, b, top);
-  else if (b.mode === 'bomb') want.crouch = want.counter = true;
-  else if (b.mode === 'hold') settle(st, s, b, top);
+  else {
+    b.stuck = 0;
+    if (b.mode === 'fight') duel(st, s, b, top);
+    else if (b.mode === 'bomb') want.crouch = want.counter = true;
+    else if (b.mode === 'hold') settle(st, s, b, top);
+  }
   if (b.hop) return;
   duck(w, b, want.crouch, dt);
   if (b.low > 0.5) want.speed = Math.min(want.speed, top * CROUCH);
@@ -44,6 +47,14 @@ export function drive(st: Stage, s: Sim, b: Bot, dt: number): void {
 const onRoute = (b: Bot): boolean => b.mode === 'go' || (b.mode === 'toss' && !b.toss?.pro);
 /** O arremesso é na corrida: passa pelo ponto sem frear. */
 const passing = (b: Bot): boolean => b.mode === 'toss' && (b.toss?.pro?.run ?? 0) >= 2.5;
+
+/**
+ * Quem anda, mesmo devagar, sai deste palmo em menos de meio segundo. Passou disso, tenta o outro lado do corredor; antes de um
+ * segundo é posto de volta no caminho. Conta o lugar e não a velocidade, senão tremer contra a quina passaria por andar.
+ */
+const SPOT_M = 0.25;
+const SNAG_SEC = 0.5;
+const STUCK_SEC = 0.9;
 
 function travel(st: Stage, s: Sim, b: Bot, top: number, dt: number): void {
   const w = st.world;
@@ -68,12 +79,15 @@ function travel(st: Stage, s: Sim, b: Bot, top: number, dt: number): void {
     if (w.isLow(b.cell)) want.speed = Math.min(want.speed, top * CROUCH * 1.5);
   }
   if (b.hop) return;
-  b.stuck = want.speed > 1 && speedOf(b) < 0.5 ? b.stuck + dt : Math.max(0, b.stuck - dt * 2);
-  if (b.stuck > 0.7) {
-    b.stepAt = 0;
-    b.bias = b.bias > 0 ? -1 : 1;
-    if (b.stuck > 2.2) free(st, s, b, to);
-  }
+  if (!(Math.hypot(b.x - b.stuckX, b.z - b.stuckZ) < SPOT_M)) {
+    b.stuck = 0;
+    b.stuckX = b.x;
+    b.stuckZ = b.z;
+  } else b.stuck = want.speed > 1 ? b.stuck + dt : Math.max(0, b.stuck - dt * 2);
+  if (b.stuck < SNAG_SEC) return;
+  b.stepAt = 0;
+  b.bias = b.bias > 0 ? -1 : 1;
+  if (b.stuck > STUCK_SEC) free(st, s, b, to);
 }
 
 /** Um trecho no shift dura isto, em segundos: metade menos, um em dez mais de três e meio. */
@@ -373,14 +387,18 @@ function step(st: Stage, s: Sim, b: Bot, to: number): boolean {
   return true;
 }
 
-/** Preso de verdade: salta para o próximo nó do caminho. */
+/** Preso de verdade: um salto o devolve ao próximo nó do caminho, que é chão livre. Sem caminho até a passagem da rota, larga dela. */
 function free(st: Stage, s: Sim, b: Bot, to: number): void {
   const w = st.world;
   const near = w.local(to);
   const node = w.nodeOf[b.cell];
   const next = w.onward(near[node] < Infinity ? near : afar(b) ? w.reach(to) : w.field(b.via[0] ?? b.mark), node);
   b.stuck = 0;
-  if (next === node) { b.arrived = b.mode === 'go' && !b.via.length; return; }
+  if (next === node) {
+    if (b.via.length) b.via = b.via.slice(1);
+    else b.arrived = b.mode === 'go';
+    return;
+  }
   note(s, { k: 'jump', t: s.t, by: b.i });
   takeOff(w, b, w.nodeCell[next]);
 }
