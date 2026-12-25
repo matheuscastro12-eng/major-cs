@@ -444,8 +444,8 @@ export function findFlaps({ pos, open, hidden, metre, walk }: Omit<GapInput, 'se
   }));
 }
 
-/** Lascas: pedaços soltos da malha com menos de `area` metros quadrados, que a decimação torceu. */
-export function findScraps(pos: Float32Array, metre: number, area: number): number[] {
+/** Os pedaços soltos da malha, ligados por canto, com menos de `area` metros quadrados. */
+function piecesOf(pos: Float32Array, metre: number, area: number): number[][] {
   const n = pos.length / 9;
   const parent = Uint32Array.from({ length: n }, (_, i) => i);
   const find = (i: number): number => {
@@ -459,13 +459,57 @@ export function findScraps(pos: Float32Array, metre: number, area: number): numb
     if (other === undefined) corner.set(key, t); else parent[find(t)] = find(other);
   }
   const size = new Float32Array(n);
+  for (let t = 0; t < n; t++) size[find(t)] += Math.hypot(...crossOf(pos, t)) / 2 / metre / metre;
+  const pieces = new Map<number, number[]>();
   for (let t = 0; t < n; t++) {
-    const [u, v] = [3, 6].map((o) => [0, 1, 2].map((k) => pos[t * 9 + o + k] - pos[t * 9 + k]));
-    size[find(t)] += Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / 2 / metre / metre;
+    const root = find(t);
+    if (size[root] >= area) continue;
+    const piece = pieces.get(root);
+    if (piece) piece.push(t); else pieces.set(root, [t]);
   }
-  const out: number[] = [];
-  for (let t = 0; t < n; t++) if (size[find(t)] < area) out.push(t);
-  return out;
+  return [...pieces.values()];
+}
+
+/** A normal de um triângulo, do tamanho de duas vezes a área dele. */
+const crossOf = (pos: ArrayLike<number>, t: number): Vec3 => {
+  const [u, v] = [3, 6].map((o) => [0, 1, 2].map((k) => pos[t * 9 + o + k] - pos[t * 9 + k]));
+  return [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+};
+
+/** Lascas: pedaços soltos da malha com menos de `area` metros quadrados, que a decimação torceu. */
+export const findScraps = (pos: Float32Array, metre: number, area: number): number[] => piecesOf(pos, metre, area).flat().sort((a, b) => a - b);
+
+/** Chapa solta: entre estes tamanhos, a esta altura do chão e com este tanto de ar em volta, em metros. Menor que isto é luminária ou placa. */
+const PANE = { least: 1, most: 4, high: 2.5, air: 0.12 };
+
+/**
+ * Chapas em pé, de um lado só, que não encostam em nada e pairam no alto: a frente de uma peça de que a malha perdeu o resto. No bomb A
+ * da Ancient uma delas virava um remendo de outra pedra a um metro do paredão. Faixa e placa penduradas têm os dois lados, e ficam.
+ * Saem do desenho; para a bala continuam lá.
+ */
+export function lonePanes({ pos, metre: m, walk }: Pick<GapInput, 'pos' | 'metre' | 'walk'>, ray: MeshRay): number[] {
+  return piecesOf(pos, m, PANE.most).filter((piece) => {
+    const own = new Set(piece);
+    const sides = piece.map((t) => crossOf(pos, t));
+    const [a, b, c] = [0, 1, 2].map((k) => sides.reduce((s, n) => s + n[k], 0));
+    const long = Math.hypot(a, b, c);
+    if (long / 2 < PANE.least * m * m || Math.abs(b) / long > 0.2) return false;
+    const [nx, ny, nz] = [a / long, b / long, c / long];
+    if (sides.some(([x, y, z]) => x * nx + y * ny + z * nz < 0)) return false;
+    const corners = piece.flatMap((t) => [0, 1, 2].map((v): Vec3 => [pos[t * 9 + v * 3], pos[t * 9 + v * 3 + 1], pos[t * 9 + v * 3 + 2]]));
+    const base = corners[0][0] * nx + corners[0][1] * ny + corners[0][2] * nz;
+    if (corners.some(([x, y, z]) => Math.abs(x * nx + y * ny + z * nz - base) > 0.02 * m)) return false;
+    const low = Math.min(...corners.map(([, y]) => y));
+    const [cx, cz] = [0, 2].map((k) => corners.reduce((s, p) => s + p[k], 0) / corners.length);
+    const floors: number[] = [];
+    for (let i = 0; i < walk.length; i += 3) if (walk[i + 1] < low + 0.3 * m && Math.hypot(walk[i] - cx, walk[i + 2] - cz) < 4 * m) floors.push(walk[i + 1]);
+    if (!floors.length || floors.some((y) => low - y < PANE.high * m)) return false;
+    // De cada canto, seis raios curtos: o que ela acha tem de ser ela mesma.
+    return corners.every(([x, y, z]) => [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].every(([dx, dy, dz]) => {
+      const at = (k: number) => ({ x: x + dx * k * m, y: y + dy * k * m, z: z + dz * k * m });
+      return ray.hit(at(0.004), at(PANE.air)) === null || own.has(ray.last);
+    }));
+  }).flat();
 }
 
 /**

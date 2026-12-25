@@ -52,7 +52,12 @@ const spotsOf = MAP_UNIT_POSITIONS[id];
 const props = createMapProps({
   mapId: id, mapPositions: env.mapMesh.geometry.getAttribute('position').array, nav: bake.nav, light: env.lightUniforms, metre,
   sites: { A: nav.node(spotsOf.siteA), B: nav.node(spotsOf.siteB) },
-  spots: Object.keys(meta.landmarks).filter((n) => !/Spawn|^Bombsite/.test(n)).map((n) => nav.node(n)),
+  spots: Object.keys(meta.landmarks).filter((n) => !/Spawn|^Bombsite/.test(n)).map((n) => nav.node(n)), dressed,
+});
+/** As letras dos bombs que a cena pinta na parede: nada se pendura em cima delas. */
+const painted = props.group.children.filter(({ name }) => /^site-.-wall$/.test(name)).map(({ position: p, scale, quaternion }) => {
+  const out = new THREE.Vector3(0, 0, 1).applyQuaternion(quaternion);
+  return { at: [p.x, p.y - scale.y / 2, p.z] as [number, number, number], yaw: Math.atan2(out.x, out.z), w: scale.x / metre, h: scale.y / metre };
 });
 await new Promise((done) => setTimeout(done, 1500));
 
@@ -325,7 +330,7 @@ const dressing = dressed && shape ? (() => {
   const sunk = sinkGround(ground, { walk, played, metre, ray: drawn, soils, heightAt });
   const done = compose({
     pos: mapPos, planeOf: (t) => (shape.of[t] === LOOSE ? -1 : shape.of[t]), table: shape.table, filled: shape.filled, lottery, skinOf: (t) => dress.skins[skinNames(dress)[skins[t * 6]]], open: open.subarray(0, T * 2), seen, metre, walk, played, cell: world.cell,
-    sky, heightAt, ground: levels, sun: sunDir.toArray(), style: STYLES[id],
+    sky, heightAt, ground: levels, painted, sun: sunDir.toArray(), style: STYLES[id],
   });
   done.log.forEach((line) => say(line));
   // O vagão modelado tapa a luz no lugar do borrão da malha, e o borrão não volta a aparecer.

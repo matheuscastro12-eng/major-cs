@@ -18,7 +18,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { playedCells } from './bake-light/eyes.ts';
 import { feetOf, trimRoofs } from './bake-light/feet.ts';
-import type { Roof } from './bake-light/feet.ts';
+import type { Foot, Roof } from './bake-light/feet.ts';
 import { PANES, PLACED } from './bake-light/placedWalls.ts';
 import { closeWalls, Columns, meshOf, SHALLOW } from './bake-light/walls.ts';
 import type { Eye, Wall } from './bake-light/walls.ts';
@@ -39,6 +39,8 @@ const WHOLE: MapId[] = ['de_ancient'];
 const SPARE = 0.001;
 /** Onde a parede desce até o chão e o miolo de prédio recua. Nos outros mapas falta ver por foto o que muda. */
 const GROUNDED: MapId[] = ['de_ancient'];
+/** Quantas voltas os pés de parede dão, no máximo. */
+const ROUNDS = 5;
 /** Grossura do miolo de prédio na cena (render3d/environment.ts), em unidades dela. */
 const ROOF_DEEP = 4;
 
@@ -74,7 +76,7 @@ function close(mapId: MapId): void {
   /** O que entra na malha: o plano é o de um triângulo que já existe (`of`), ou um novo por pano. */
   const added: { tris: number[]; plane: number; of?: number }[] = [];
   if (placed && !placed.length) console.log(`${mapId}: as paredes já estão na malha`);
-  else {
+  else if (placed || WHOLE.includes(mapId)) {
     const made = closeWalls({
       tris: flat, feet, played: cells.map(foot), eyes, may: (a, b) => wanted(a, b) && world.maySee(pick[a], pick[b]), whole: WHOLE.includes(mapId), placed,
     });
@@ -83,18 +85,29 @@ function close(mapId: MapId): void {
     if (!shut) added.push(...made.tris);
     console.log(`${mapId}: ${made.before} linhas por fora de ${made.clear} livres (${((100 * made.before) / made.clear).toFixed(1)}%), ${made.open[0]} olhares para o horizonte; com ${made.walls.length} paredes e ${made.tris.length} triângulos sobram ${made.after} e ${made.open[1]}${shut ? '; já fechado, nada entra' : ''}`);
   }
-  for (const pane of PANES[mapId]?.filter((w) => !stands(w)) ?? []) added.push(...meshOf(pane, SHALLOW));
+  // O pano afunda no piso; a caixa fica em pé em cima dele, para sair de cena com o caixote que a troca.
+  for (const pane of PANES[mapId]?.filter((w) => !stands(w)) ?? []) added.push(...meshOf(pane, pane.closed ? 0 : SHALLOW));
   if (GROUNDED.includes(mapId)) {
-    const now = Float64Array.from([...flat, ...added.flatMap((t) => t.tris)]);
     const played = cells.map(foot);
-    const hung = feetOf({ tris: now, columns: new Columns(now, feet), cells: [...on.keys()].map(foot), played, eyes, may: (a, b) => world.maySee(pick[a], pick[b]) })
-      // O pé de uma parede desta mesma rodada ainda não tem plano: fica para a próxima.
-      .filter((f) => f.from < flat.length / 9);
+    const all = [...on.keys()].map(foot);
+    const start = [...flat, ...added.flatMap((t) => t.tris)];
+    const hung: Foot[] = [];
+    // O pé que desce mostra o vizinho que ele não alcançou: vai até não sobrar nenhum.
+    for (let turn = 0; turn < ROUNDS; turn++) {
+      const now = Float64Array.from([...start, ...hung.flatMap((f) => f.tris)]);
+      const more = feetOf({ tris: now, columns: new Columns(now, feet), cells: all, played, eyes, may: (a, b) => world.maySee(pick[a], pick[b]) })
+        // O plano é o da parede de onde o pé desceu. A parede desta mesma rodada ainda não tem um: fica para a próxima.
+        .map((f) => ({ ...f, from: f.from * 9 < start.length ? f.from : hung[(f.from - start.length / 9) >> 1].from }))
+        .filter((f) => f.from * 9 < flat.length);
+      if (!more.length) break;
+      hung.push(...more);
+    }
+    const now = [...start, ...hung.flatMap((f) => f.tris)];
     added.push(...hung.flatMap((f) => [0, 9].map((v) => ({ tris: f.tris.slice(v, v + 9), plane: 0, of: f.from }))));
     const file = `${DIR}${mapId}_nav.json`;
     const nav = JSON.parse(readFileSync(file, 'utf8')) as { roofs: Roof[] };
     const roofs = nav.roofs.map((r) => r.map((v) => v / m) as Roof);
-    const kept = trimRoofs({ roofs, deep: ROOF_DEEP / m, tris: Float64Array.from([...now, ...hung.flatMap((f) => f.tris)]), played })
+    const kept = trimRoofs({ roofs, deep: ROOF_DEEP / m, tris: Float64Array.from(now), played })
       .map((r) => nav.roofs[roofs.indexOf(r)] ?? r.map((v) => Math.round(v * m * 1000) / 1000) as Roof);
     console.log(`${mapId}: ${hung.length} pés de parede; ${nav.roofs.length} blocos de telhado viram ${kept.length}`);
     writeFileSync(file, JSON.stringify({ ...nav, roofs: kept }));

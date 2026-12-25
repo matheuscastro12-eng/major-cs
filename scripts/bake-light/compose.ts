@@ -8,9 +8,9 @@ import type { Blow, Finish, Rand, Vec3 } from '../../src/v3/engine/render3d/dres
 import { MODELS } from '../../src/v3/engine/render3d/dressing/models/index.ts';
 import type { PbrKind } from '../../src/v3/engine/render3d/mapThemes.ts';
 import { seeded } from '../../src/v3/engine/render3d/textures.ts';
-import { findBoxes } from './boxes.ts';
+import { findBoxes, shared, tighten } from './boxes.ts';
 import type { Box } from './boxes.ts';
-import { drawnRay, findCracks, findFeet, findFlaps, findHoles, findRims, findScraps, looseScraps, quilt } from './gaps.ts';
+import { drawnRay, findCracks, findFeet, findFlaps, findHoles, findRims, findScraps, lonePanes, looseScraps, quilt } from './gaps.ts';
 import { closeVoids } from './ground.ts';
 import type { Levels } from './ground.ts';
 import { FACE, scanWalls } from './openings.ts';
@@ -47,6 +47,8 @@ export interface ComposeInput {
   sun: Vec3;
   /** Nível do terreno e onde há teto (ground.ts). */
   ground?: Levels;
+  /** Pintura que a cena põe na parede (a letra do bomb): meio da borda de baixo, giro e medida em metros. Nada se pendura em cima. */
+  painted?: { at: Vec3; yaw: number; w: number; h: number }[];
   style: Style;
 }
 
@@ -120,7 +122,7 @@ const STRIP: Partial<Record<PbrKind, Finish>> = {
   painted_plaster_wall: 'plaster', dirty_concrete: 'concrete', sandstone_blocks_05: 'stone', wood_planks: 'wood', corrugated_iron: 'sheet', rusty_metal_02: 'rust',
 };
 
-export function compose({ pos, planeOf, table, filled = Infinity, skinOf, open, seen, lottery = { open, seen }, metre, walk, played: onFoot, cell, sky, heightAt, sun, ground, style }: ComposeInput): Composed {
+export function compose({ pos, planeOf, table, filled = Infinity, skinOf, open, seen, lottery = { open, seen }, metre, walk, played: onFoot, cell, sky, heightAt, sun, ground, painted = [], style }: ComposeInput): Composed {
   const kit = new Kit();
   const lightAt: Composed['lightAt'] = new Map();
   const dist = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -130,7 +132,9 @@ export function compose({ pos, planeOf, table, filled = Infinity, skinOf, open, 
   const flaps = findFlaps({ pos, open, hidden, metre, walk }, cell);
   for (const t of flaps) hidden[t] = 1;
   const ray = new MeshRay(pos);
-  const log: string[] = [`${scraps.length} triângulos de lasca solta fora, ${flaps.length} aparas em cima do chão`];
+  const panes = lonePanes({ pos, metre, walk }, ray);
+  for (const t of panes) hidden[t] = 1;
+  const log: string[] = [`${scraps.length} triângulos de lasca solta fora, ${flaps.length} aparas em cima do chão, ${panes.length} de chapa solta no alto`];
   const placed = new Map<string, number>();
   const heavy = new Map<string, number>();
   const missing = new Map<string, number>();
@@ -215,6 +219,7 @@ export function compose({ pos, planeOf, table, filled = Infinity, skinOf, open, 
   const claim = (at: Vec3, yaw: number, w: number, h: number, margin = 0.1) => {
     hung.push({ x: at[0], y: at[1] + (h / 2) * metre, z: at[2], yaw, w: (w / 2 + margin) * metre, h: (h / 2 + margin) * metre });
   };
+  for (const { at, yaw, w, h } of painted) claim(at, yaw, w, h);
   const busy = (at: Vec3, yaw: number, w: number, h: number) => {
     const [s, c, y] = [Math.sin(yaw), Math.cos(yaw), at[1] + (h / 2) * metre];
     return hung.some((t) => {
@@ -294,31 +299,40 @@ export function compose({ pos, planeOf, table, filled = Infinity, skinOf, open, 
     const y = floorAt(o.at[0] - Math.sin(o.yaw) * k * metre, o.at[1] + 2.2 * metre, o.at[2] - Math.cos(o.yaw) * k * metre, 3);
     return y !== null && o.at[1] - y < 3.2 * metre;
   });
+  /** De um destes olhos se enxerga alguém por um destes pontos? */
+  const sees = (eyes: Vec3[], points: Vec3[]): boolean => eyes.some((eye) => points.some((gap) => {
+    const k = metre / dist(eye, gap);
+    for (let far = 1; far <= SIGHT; far++) {
+      const q: Vec3 = [gap[0] + (gap[0] - eye[0]) * k * far, gap[1] + (gap[1] - eye[1]) * k * far, gap[2] + (gap[2] - eye[2]) * k * far];
+      const floor = floorAt(q[0], q[1], q[2], 1);
+      if (floor !== null && q[1] - floor > 0.6 * metre && q[1] - floor < 1.7 * metre && clear(eye, q)) return true;
+    }
+    return false;
+  }));
+  /** Os olhos de quem joga que passam em `test`, no máximo uns `most`, espalhados. */
+  const eyesWhere = (up: number, most: number, test: (dx: number, dy: number, dz: number) => boolean, [x, y, z]: Vec3): Vec3[] => {
+    const all: Vec3[] = [];
+    for (let i = 0; i < walk.length; i += 3) {
+      if (onFoot && !onFoot[i / 3]) continue;
+      if (test((walk[i] - x) / metre, (walk[i + 1] - y) / metre, (walk[i + 2] - z) / metre)) all.push([walk[i], walk[i + 1] + up * metre, walk[i + 2]]);
+    }
+    const every = Math.max(1, Math.floor(all.length / most));
+    return all.filter((_, i) => i % every === 0);
+  };
   /**
    * Dois jogadores se enxergam por este vão? A folha só existe no desenho: o tiro sai por dentro da madeira. Vale para o vão
    * alto, que não tem chão perto dos dois lados e passaria por porta morta.
    */
   const aimed = (o: Opening): boolean => {
     const [s, c] = [Math.sin(o.yaw), Math.cos(o.yaw)];
-    const behind: Vec3[] = [];
-    for (let i = 0; i < walk.length; i += 3) {
-      if (onFoot && !onFoot[i / 3]) continue;
-      const [dx, dy, dz] = [walk[i] - o.at[0], walk[i + 1] - o.at[1], walk[i + 2] - o.at[2]];
-      const back = -(dx * s + dz * c) / metre;
-      if (back > 0.6 && Math.hypot(dx, dz) < SIGHT * metre && Math.abs(dy) < 8 * metre) behind.push([walk[i], walk[i + 1] + 1.4 * metre, walk[i + 2]]);
-    }
-    const every = Math.max(1, Math.floor(behind.length / 300));
-    for (let i = 0; i < behind.length; i += every) for (const u of [-0.3, 0, 0.3]) for (const v of [0.25, 0.5, 0.75]) {
-      const eye = behind[i];
-      const gap: Vec3 = [o.at[0] + c * u * o.w * metre, o.at[1] + v * o.h * metre, o.at[2] - s * u * o.w * metre];
-      const k = metre / dist(eye, gap);
-      for (let far = 1; far <= SIGHT; far++) {
-        const q: Vec3 = [gap[0] + (gap[0] - eye[0]) * k * far, gap[1] + (gap[1] - eye[1]) * k * far, gap[2] + (gap[2] - eye[2]) * k * far];
-        const floor = floorAt(q[0], q[1], q[2], 1);
-        if (floor !== null && q[1] - floor > 0.6 * metre && q[1] - floor < 1.7 * metre && clear(eye, q)) return true;
-      }
-    }
-    return false;
+    const behind = eyesWhere(1.4, 300, (dx, dy, dz) => -(dx * s + dz * c) > 0.6 && Math.hypot(dx, dz) < SIGHT && Math.abs(dy) < 8, o.at);
+    return sees(behind, [-0.3, 0, 0.3].flatMap((u) => [0.25, 0.5, 0.75].map((v): Vec3 => [o.at[0] + c * u * o.w * metre, o.at[1] + v * o.h * metre, o.at[2] - s * u * o.w * metre])));
+  };
+  /** A grade da sacada, meio metro para fora da fachada, fica na mira de quem atira rente à parede da janela ao lado? */
+  const barred = (slab: Vec3, yaw: number, w: number): boolean => {
+    const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
+    const level = eyesWhere(1.6, 300, (dx, dy, dz) => Math.hypot(dx, dz) < 8 && Math.abs(dy + 1.1) < 1, slab);
+    return sees(level, [-0.35, 0, 0.35].flatMap((u) => [0.3, 0.8].map((up): Vec3 => { const p = ahead(slab, yaw, up, 0.25); return [p[0] + c * u * w * metre, p[1], p[2] - s * u * w * metre]; })));
   };
   const twinOf = (o: Opening) => openings.find((q) => q !== o && Math.cos(q.yaw - o.yaw) < -0.97 && Math.hypot(q.at[0] - o.at[0], q.at[2] - o.at[2]) < 1.3 * metre && Math.abs(q.at[1] - o.at[1]) < 0.4 * metre);
   /** Há parede dos dois lados do vão para encostar uma moldura desta largura? */
@@ -541,6 +555,7 @@ export function compose({ pos, planeOf, table, filled = Infinity, skinOf, open, 
   let lost = 0;
   let gone = 0;
   let spared = 0;
+  let twins = 0;
   const swapped: Composed['boxes'] = [];
   const chosen: { swap: Swap; b: Box }[] = [];
   for (const swap of [...style.swaps, ...auto]) {
@@ -548,10 +563,14 @@ export function compose({ pos, planeOf, table, filled = Infinity, skinOf, open, 
     if (!found) { lost++; continue; }
     // Sem a peça, a caixa da malha fica: melhor tosca que um buraco.
     if (swap.model && !(swap.model in MODELS)) { missing.set(swap.model, (missing.get(swap.model) ?? 0) + 1); continue; }
-    const b = swap.box ? found : fit(seat(found as Box));
-    if (auto.includes(swap) && hollow(b)) { spared++; continue; }
-    chosen.push({ swap, b: b as Box });
-    if (!swap.keep) gone += erase(b, (swap.model === 'woodCrate' ? 0.13 : 0.06) + (swap.grow ?? 0));
+    const whole = (swap.box ? found : fit(seat(found as Box))) as Box;
+    if (auto.includes(swap) && hollow(whole)) { spared++; continue; }
+    // A malha some até a borda da tampa; a madeira só vai até a face que para a bala.
+    if (!swap.keep) gone += erase(whole, (swap.model === 'woodCrate' ? 0.13 : 0.06) + (swap.grow ?? 0));
+    const b = swap.box || swap.model !== 'woodCrate' ? whole : tighten(whole, ray, metre);
+    // Um caixote de dois tampos é achado duas vezes, e as faces dos dois piscavam uma na outra.
+    if (auto.includes(swap) && chosen.some((q) => q.swap.model && shared(b, q.b, metre) > 0.6 && lift(b) < lift(q.b) + 0.25 * metre)) { twins++; continue; }
+    chosen.push({ swap, b });
   }
   const rest = drawnRay({ pos, open, hidden });
   /** Quanto falta, em metros, para o pé da caixa encostar em algo: o piso, a malha ou a caixa de baixo. */
@@ -601,7 +620,7 @@ export function compose({ pos, planeOf, table, filled = Infinity, skinOf, open, 
     }
   }
   for (const p of style.put) put(p.model, p.at, p.yaw * DEG, p.options);
-  log.push(`caixas: ${boxes.length} na malha, ${chosen.length} trocadas, ${lost} não achadas, ${spared} em cima de passagem deixadas, ${sunk} no ar assentadas, ${gone} triângulos a menos`);
+  log.push(`caixas: ${boxes.length} na malha, ${chosen.length} trocadas, ${lost} não achadas, ${twins} repetidas, ${spared} em cima de passagem deixadas, ${sunk} no ar assentadas, ${gone} triângulos a menos`);
 
   // ── Janelas nas fachadas cegas ──
   const wide = faces.filter((f) => f.seen && f.cols * f.rows > 40).sort((a, b) => b.cols * b.rows - a.cols * a.rows);
@@ -644,7 +663,7 @@ export function compose({ pos, planeOf, table, filled = Infinity, skinOf, open, 
             const slab = onFace(f, start + ((q + 0.5) / n) * long * metre, v - 0.16 * metre);
             const w = shape[0] + 0.75;
             const free = fits(f, start + ((q + 0.5) / n) * long * metre, v - 0.55 * metre, w, 0.35);
-            if (free && clear(ahead(slab, f.yaw, 0.5, 0.1), ahead(slab, f.yaw, 0.5, 1.2)) && put('balcony', slab, f.yaw, { w, tone: style.frame, lite: true })) { claim(slab, f.yaw, w, 0.5); continue; }
+            if (free && clear(ahead(slab, f.yaw, 0.5, 0.1), ahead(slab, f.yaw, 0.5, 1.2)) && !barred(slab, f.yaw, w) && put('balcony', slab, f.yaw, { w, tone: style.frame, lite: true })) { claim(slab, f.yaw, w, 0.5); continue; }
           }
           if (rand() < style.cooler) {
             const under = fits(f, start + ((q + 0.5) / n) * long * metre + span(rand, -0.2, 0.2) * metre, v - 0.95 * metre, 0.9, 0.65);
@@ -695,13 +714,14 @@ export function compose({ pos, planeOf, table, filled = Infinity, skinOf, open, 
         const close = tall < 4;
         const stone = close ? 0.85 : 1.9;
         const n = Math.max(1, Math.round(long / stone));
-        const [over, high] = [0.05, close ? 0.075 : 0.09];
+        // A pedra afunda no muro: para fora do topo dele só o que não se nota, porque o tiro de raspão passa por ali.
+        const [over, high, rise] = [0.05, close ? 0.075 : 0.09, 0.014];
         for (let q = 0; q < n; q++) {
           const u = top.u0 + ((q + 0.5) / n) * (top.u1 - top.u0);
           const at = onFace(f, u, top.v);
           kit.at(at[0], at[1], at[2], f.yaw, metre);
           const lean = span(rand, -0.006, 0.006);
-          kit.box('carved', [long / n - 0.012 + (n === 1 ? over : 0), high, body + over * 2], style.coping.color, [0, high / 2 - 0.015 + lean, -body / 2], {
+          kit.box('carved', [long / n - 0.012 + (n === 1 ? over : 0), high, body + over * 2], style.coping.color, [0, rise + lean - high / 2, -body / 2], {
             bevel: close ? 0.014 : 0, hide: whole ? '-y' : '-y -z', shade: span(rand, 0.88, 1.08), turn: [0, close ? span(rand, -0.008, 0.008) : 0, 0], shift: rand() * 3, edge: 1.08,
           });
           // A parte de baixo da aba, que se vê da rua.

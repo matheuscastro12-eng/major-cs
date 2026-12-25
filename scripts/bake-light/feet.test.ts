@@ -61,8 +61,11 @@ describe('pé de parede', () => {
   it('passagem, janela baixa e viga ficam como estão', () => {
     // Chão dos dois lados.
     expect(hang([...floor(0, -8, 8, 8), ...wall(0, 8, 1, 4, 0)], cells(0, -8, 8, 8))).toHaveLength(0);
-    // Chão desenhado em que não se pisa logo atrás, e outra sala depois dele: por ali se atira.
-    expect(hang([...floor(0, -10, 8, 8), ...wall(0, 8, 1, 4, 0)], [...cells(0, 0, 8, 8), ...cells(0, -10, 8, -3)])).toHaveLength(0);
+    // Atrás, chão desenhado em que não se pisa e outra sala dois metros abaixo: por ali se atira.
+    const deck = [...floor(0, -3, 8, 8), ...floor(0, -12, 8, -3, -2), ...wall(0, 8, 1, 4, 0)];
+    expect(hang(deck, [...cells(0, 0, 8, 8), ...cells(0, -12, 8, -3, -2)])).toHaveLength(0);
+    // Só de um lado se joga: ali falta o pé.
+    expect(hang(deck, cells(0, 0, 8, 8)).length).toBeGreaterThan(0);
     expect(hang([...yard[0], ...wall(0, 8, 1, 1.5, -0.4)], yard[1])).toHaveLength(0);
     expect(hang([...yard[0], ...wall(0, 8, 2.2, 5, -0.4)], yard[1])).toHaveLength(0);
   });

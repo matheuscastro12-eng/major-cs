@@ -26,8 +26,6 @@ const LEAN = 0.6;
 const SINK = 0.35;
 const STEP = 0.1;
 const EYE = 1.6;
-/** Do olho ao joelho: por um vão de um metro, em chão plano, dois olhos não se veem, e a perna aparece. */
-const KNEE = 1.1;
 
 /** As casas perto de um ponto. */
 class Near {
@@ -143,8 +141,9 @@ export function feetOf({ tris, columns, cells, played, eyes, may = () => true }:
   });
   const each = front.map((f) => new RayTree(f.tris));
   const shut = new Set<number>();
-  for (let a = 0; a < eyes.length; a++) for (let b = 0; b < a; b++) for (const [low, high] of [[0, 0], [KNEE, 0], [0, KNEE]]) {
-    const [p, q] = [{ ...eyes[a], y: eyes[a].y - low }, { ...eyes[b], y: eyes[b].y - high }];
+  // Vale de olho a olho. Com a perna na conta a casa do bomb A da Ancient continuava no ar: por baixo dela se via quem estava do outro lado.
+  for (let a = 0; a < eyes.length; a++) for (let b = 0; b < a; b++) {
+    const [p, q] = [eyes[a], eyes[b]];
     const line = [p.x, p.y, p.z, q.x, q.y, q.z] as const;
     if (feet.clear(...line) || !may(a, b) || !solid.clear(...line) || columns.depth(p, q) > DEEP) continue;
     each.forEach((foot, k) => { if (!foot.clear(...line)) shut.add(k); });
@@ -156,6 +155,8 @@ export function feetOf({ tris, columns, cells, played, eyes, may = () => true }:
 export type Roof = [x0: number, z0: number, x1: number, z1: number, top: number];
 
 const CUT = 0.25;
+/** O _nav.json guarda três casas: sem esta folga, em `CUT`, o corte de ontem ganhava uma casa a cada volta. */
+const SLIP = 0.02;
 /** De quão longe se vê a sobra. */
 const FAR = 14;
 /** Pedaço menor que isto, em casas, não fica sozinho no ar. */
@@ -191,7 +192,8 @@ export function trimRoofs({ roofs, deep, tris, played }: { roofs: Roof[]; deep: 
   const out: Roof[] = [];
   for (const roof of roofs) {
     const [x0, z0, x1, z1, top] = roof;
-    const [i0, k0, i1, k1] = [Math.floor(x0 / CUT), Math.floor(z0 / CUT), Math.ceil(x1 / CUT), Math.ceil(z1 / CUT)];
+    const [i0, k0] = [x0, z0].map((v) => Math.floor(v / CUT + SLIP));
+    const [i1, k1] = [x1, z1].map((v) => Math.ceil(v / CUT - SLIP));
     const [nx, nz] = [i1 - i0, k1 - k0];
     const kept = new Uint8Array(nx * nz).fill(1);
     for (let k = -1; k <= nz; k++) for (let i = -1; i <= nx; i++) {
