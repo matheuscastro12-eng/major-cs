@@ -29,6 +29,11 @@ test('vercel.json: nosniff, Referrer-Policy e anti-clickjacking valem de verdade
   assert.match(h.get('Permissions-Policy') ?? '', /camera=\(\)/);
 });
 
+test('o CRM não é anunciado: fora do robots.txt, que todo mundo lê, e com noindex para o buscador que achar o endereço', () => {
+  assert.doesNotMatch(readFileSync(new URL('../public/robots.txt', import.meta.url), 'utf8'), /admin/);
+  assert.deepEqual(vercel.headers.find((h) => h.source === '/admin(.*)')?.headers, [{ key: 'X-Robots-Tag', value: 'noindex' }]);
+});
+
 function cspDirectives(): Map<string, string[]> {
   const csp = globalHeaders().get('Content-Security-Policy-Report-Only') ?? '';
   return new Map(csp.split(';').map((d) => d.trim()).filter(Boolean).map((d) => {

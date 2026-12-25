@@ -6470,6 +6470,7 @@ const catalog: Catalog = {
   "account.byPix": "{item}、Pix",
   "account.byCard": "{item}、カード",
   "account.byGift": "{item}、プレゼント",
+  "account.openCrm": "CRMを開く",
   "account.exportData": "自分のデータをダウンロード",
   "account.signOut": "ログアウト",
   "account.delete": "アカウントを削除",

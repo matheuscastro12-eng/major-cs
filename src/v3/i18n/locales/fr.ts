@@ -6470,6 +6470,7 @@ const catalog: Catalog = {
   "account.byPix": "{item}, Pix",
   "account.byCard": "{item}, carte",
   "account.byGift": "{item}, cadeau",
+  "account.openCrm": "Ouvrir le CRM",
   "account.exportData": "Télécharger mes données",
   "account.signOut": "Se déconnecter",
   "account.delete": "Supprimer le compte",
