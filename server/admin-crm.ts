@@ -10,6 +10,7 @@
 // dado mude entre a leitura e a gravação, nada é aplicado fora da regra.
 import type { NeonQueryFunction } from '@neondatabase/serverless';
 import { accessOverridesDdl, accountReference, paidMethodEvidence } from './payments.js';
+import { checkoutKey } from './purchase-event.js';
 import { rtmEmailFromCorrelation } from './woovi.js';
 
 export type CrmSql = NeonQueryFunction<false, false>;
@@ -79,6 +80,7 @@ export interface Person {
   /** método pra exibir e somar: gravado → prova → 'desconhecido'; null = nunca pagou */
   method: PaymentMethod | 'desconhecido' | null;
   hasPaymentSession: boolean;
+  charges: string[];                  // checkoutKey de cada cobrança da vitalícia desta pessoa
   needsPassword: boolean;
   savesCount: number;
   lastSaveAt: string | null;
@@ -104,10 +106,15 @@ export function buildPeople(snap: CrmSnapshot, now = Date.now()): Person[] {
   const saves = by(snap.saves);
   const overrides = by(snap.overrides);
   const accounts = by(snap.accounts);
+  const charges = new Map<string, string[]>();
+  const charged = (email: string, corr: unknown) => charges.set(email, [...(charges.get(email) ?? []), checkoutKey(String(corr))]);
+  for (const r of snap.sessions) for (const id of (r.ids as string[] | undefined) ?? []) charged(String(r.email), id);
   const pix = new Map<string, string>(); // e-mail → último Pix processado
   for (const r of snap.pixEvents) {
     const email = rtmEmailFromCorrelation(String(r.correlation_id ?? ''));
-    if (email) pix.set(email, later(pix.get(email) ?? null, toIso(r.created_at)) ?? '');
+    if (!email) continue;
+    pix.set(email, later(pix.get(email) ?? null, toIso(r.created_at)) ?? '');
+    charged(email, r.correlation_id);
   }
   const founderNos = new Map<number, number>();
   for (const a of snap.accounts) if (a.founder_no != null) founderNos.set(Number(a.founder_no), (founderNos.get(Number(a.founder_no)) ?? 0) + 1);
@@ -162,6 +169,7 @@ export function buildPeople(snap: CrmSnapshot, now = Date.now()): Person[] {
       evidence,
       method: isPaid || p ? (isPaymentMethod(recorded) ? recorded : evidence ?? 'desconhecido') : null,
       hasPaymentSession: sessions.has(email),
+      charges: charges.get(email) ?? [],
       needsPassword: Boolean(a?.needs_password ?? w?.needs_password),
       savesCount: Number(s?.n ?? 0),
       lastSaveAt,
@@ -270,10 +278,39 @@ export function listPeople(people: Person[], q: ListQuery): PeoplePage {
   return { rows: rows.slice((page - 1) * q.pageSize, page * q.pageSize), total: rows.length, page, pageSize: q.pageSize, pages, facets };
 }
 
-// ------------------------------------------------------------------ KPIs
+// ------------------------------------------------------------------ receita
 
-/** vendas da vitalícia com o valor real, gravadas pelo webhook (purchase_done) */
-export interface ConfirmedSales { count: number; cents: number }
+/** venda da vitalícia com o valor que entrou, gravada pelo webhook (purchase_done) */
+export interface ConfirmedSale { ck: string; day: string; method: string; cents: number }
+/** uma venda da vitalícia. day = null: conta paga sem a data do pagamento */
+export interface LifetimeSale { day: string | null; method: string; cents: number; confirmed: boolean }
+
+/** Todas as vendas da vitalícia, cada uma com um valor só: o que entrou, quando o webhook gravou; o preço de
+ *  hoje, nas de antes desse registro. Receita total, do dia e por método somam esta lista, então não divergem. */
+export function lifetimeSales(people: Person[], priceCents: number, confirmed: ConfirmedSale[] = []): LifetimeSale[] {
+  const recorded = new Set(confirmed.map((c) => c.ck));
+  const known = new Set(people.flatMap((p) => p.charges));
+  const estimated = people
+    .filter((p) => p.method !== null && p.method !== 'admin' && !p.charges.some((ck) => recorded.has(ck)))
+    .map((p) => ({ day: p.paidAt && spDay(p.paidAt), method: publicMethod(p.method), cents: priceCents, confirmed: false }));
+  // cobrança sem dono conhecido: é a venda de alguém do mesmo dia, que não pode entrar também como estimada
+  for (const c of confirmed.filter((s) => !known.has(s.ck))) {
+    const same = estimated.findIndex((e) => e.day === c.day && (e.method === c.method || e.method === 'desconhecido'));
+    if (same >= 0) estimated.splice(same, 1);
+  }
+  return [...confirmed.map(({ day, method, cents }) => ({ day, method, cents, confirmed: true })), ...estimated];
+}
+
+export function salesByMethod(sales: LifetimeSale[]): { method: string; n: number; cents: number }[] {
+  const out = new Map<string, { method: string; n: number; cents: number }>();
+  for (const s of sales) {
+    const m = out.get(s.method) ?? { method: s.method, n: 0, cents: 0 };
+    out.set(s.method, { ...m, n: m.n + 1, cents: m.cents + s.cents });
+  }
+  return [...out.values()].sort((a, b) => b.cents - a.cents);
+}
+
+// ------------------------------------------------------------------ KPIs
 
 export interface CrmKpis {
   totalContas: number; premiumAtivos: number; gratuitas: number; fundadores: number; vagasFundadorUsadas: number; admins: number;
@@ -291,7 +328,7 @@ export interface CrmKpis {
   };
 }
 
-export function computeKpis(people: Person[], priceCents: number, confirmed: ConfirmedSales = { count: 0, cents: 0 }, now = Date.now()): CrmKpis {
+export function computeKpis(people: Person[], priceCents: number, sales: LifetimeSale[] = lifetimeSales(people, priceCents), now = Date.now()): CrmKpis {
   const n = (f: (p: Person) => boolean) => people.filter(f).length;
   const access = people.filter((p) => p.method !== null); // conta paga ou e-mail pago
   const cortesias = access.filter((p) => p.method === 'admin').length;
@@ -303,8 +340,8 @@ export function computeKpis(people: Person[], priceCents: number, confirmed: Con
     const m = publicMethod(p.method);
     methods.set(m, (methods.get(m) ?? 0) + 1);
   }
-  const estimadaVendas = Math.max(0, pagantes - confirmed.count);
-  const estimadaCents = estimadaVendas * priceCents;
+  const cents = (l: LifetimeSale[]) => l.reduce((s, v) => s + v.cents, 0);
+  const real = sales.filter((s) => s.confirmed), estimated = sales.filter((s) => !s.confirmed);
   return {
     totalContas: n(FILTER_TESTS.todos), premiumAtivos: n(FILTER_TESTS.premium), gratuitas: n(FILTER_TESTS.gratuito),
     fundadores: n(FILTER_TESTS.fundador), vagasFundadorUsadas: people.reduce((m, p) => Math.max(m, p.founderNo ?? 0), 0), admins: n(FILTER_TESTS.admin),
@@ -314,7 +351,7 @@ export function computeKpis(people: Person[], priceCents: number, confirmed: Con
     pagantes, cortesias,
     conversaoPct: leads > 0 ? Math.round((pagantes / leads) * 1000) / 10 : 0,
     porMetodo: [...methods].map(([method, count]) => ({ method, n: count })).sort((a, b) => b.n - a.n),
-    receita: { precoCents: priceCents, confirmadaCents: confirmed.cents, confirmadaVendas: confirmed.count, estimadaCents, estimadaVendas, totalCents: confirmed.cents + estimadaCents },
+    receita: { precoCents: priceCents, confirmadaCents: cents(real), confirmadaVendas: real.length, estimadaCents: cents(estimated), estimadaVendas: estimated.length, totalCents: cents(sales) },
   };
 }
 
@@ -389,7 +426,7 @@ export async function loadCrmSnapshot(sql: CrmSql): Promise<CrmSnapshot> {
                pass_hash LIKE 'setup:%' AS needs_password FROM rtm_accounts`,
     sql`SELECT email, created_at FROM rtm_paid_emails`,
     sql`SELECT email, nick, created_at, pass_hash LIKE 'setup:%' AS needs_password FROM rtm_pending_signups`,
-    sql`SELECT email, max(created_at) AS last_at FROM rtm_payment_sessions GROUP BY email`,
+    sql`SELECT email, max(created_at) AS last_at, array_agg(session_id) AS ids FROM rtm_payment_sessions GROUP BY email`,
     sql`SELECT correlation_id, created_at FROM rtm_webhook_events WHERE provider = 'woovi' AND correlation_id LIKE 'rtm-%'`,
     // save apagado fica como lápide (data = ''): não conta como save
     sql`SELECT email, count(*) FILTER (WHERE data <> '')::int AS n, max(updated_at)::float8 AS last_ms FROM rtm_saves GROUP BY email`,
@@ -398,16 +435,18 @@ export async function loadCrmSnapshot(sql: CrmSql): Promise<CrmSnapshot> {
   return { accounts, paidEmails, pending, sessions, pixEvents, saves, overrides };
 }
 
-/** vendas confirmadas com valor. Tabela da telemetria: ausente = nenhuma. */
-export async function loadConfirmedSales(sql: CrmSql): Promise<ConfirmedSales> {
+/** vendas confirmadas com valor. A tabela é da telemetria: se ela não existe, nenhuma. Outra falha sobe: número errado calado, não. */
+export async function loadConfirmedSales(sql: CrmSql): Promise<ConfirmedSale[]> {
   try {
     // ck = hash da cobrança; DISTINCT protege de evento repetido
-    const r = await sql`SELECT count(*)::int AS n, COALESCE(sum(cents), 0)::float8 AS cents FROM (
-        SELECT DISTINCT ON (data->>'ck') (data->>'cents')::int AS cents FROM events
+    const r = await sql`SELECT DISTINCT ON (data->>'ck') data->>'ck' AS ck, data->>'method' AS method, (data->>'cents')::int AS cents, created_at FROM events
         WHERE type = 'purchase_done' AND data->>'product' = 'vitalicia' AND data->>'cents' ~ '^[0-9]{1,8}$'
-        ORDER BY data->>'ck') v`;
-    return { count: Number(r[0]?.n ?? 0), cents: Number(r[0]?.cents ?? 0) };
-  } catch { return { count: 0, cents: 0 }; }
+        ORDER BY data->>'ck', created_at`;
+    return r.map((v) => ({ ck: String(v.ck), day: spDay(toIso(v.created_at) ?? 0), method: publicMethod(text(v.method)), cents: Number(v.cents) }));
+  } catch (e) {
+    if ((e as { code?: string }).code === '42P01') return [];
+    throw e;
+  }
 }
 
 // ------------------------------------------------------------------ ações

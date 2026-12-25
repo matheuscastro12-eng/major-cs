@@ -11,9 +11,9 @@ import { accountPriceCents, assignFounderNumbers, cleanEnv, findPaidCheckoutForE
 import { ATTENTION_STATUSES } from '../server/order-settle.js';
 import { authorizeAdmin } from '../server/admin-auth.js';
 import {
-  applyRepairs, buildPeople, buildTrend, computeKpis, DEFAULT_REPAIRS, ensureCrmSchema, grantPremium, isoDay, isPaymentMethod, listPeople,
-  loadConfirmedSales, loadCrmSnapshot, parseListQuery, PAYMENT_METHODS, planRepairs, publicMethod, REPAIR_OPS, revokePremium, setAdmin, setFounder,
-  setPaymentMethod, spDay, toIso, type ActionResult, type Person, type RepairOp,
+  applyRepairs, buildPeople, buildTrend, computeKpis, DEFAULT_REPAIRS, ensureCrmSchema, grantPremium, isoDay, isPaymentMethod, lifetimeSales, listPeople,
+  loadConfirmedSales, loadCrmSnapshot, parseListQuery, PAYMENT_METHODS, planRepairs, publicMethod, REPAIR_OPS, revokePremium, salesByMethod, setAdmin,
+  setFounder, setPaymentMethod, spDay, toIso, type ActionResult, type Person, type RepairOp,
 } from '../server/admin-crm.js';
 import { parseJsonBody } from '../server/http.js';
 import { internalError } from '../server/internalError.js';
@@ -73,14 +73,20 @@ async function route(req: Req, res: Res) {
     res.status(r.status).json({ ok: false, error: r.error });
   };
   const loadPeople = async () => buildPeople(await loadCrmSnapshot(sql));
+  const price = accountPriceCents();
+  /** as pessoas e as vendas delas: toda aba que fala de dinheiro soma esta mesma lista */
+  const loadSales = async () => {
+    const [people, confirmed] = await Promise.all([loadPeople(), loadConfirmedSales(sql)]);
+    return { people, sales: lifetimeSales(people, price, confirmed) };
+  };
 
   // list: { query, filter, sort, dir, page, pageSize } → página + chips + KPIs.
   // Os campos soltos (total, paidTotal, orphanPaid…) são do painel antigo.
   if (action === 'list') {
-    const [people, confirmed] = await Promise.all([loadPeople(), loadConfirmedSales(sql)]);
+    const { people, sales } = await loadSales();
     const q = parseListQuery(body);
     const page = listPeople(people, q);
-    const kpis = computeKpis(people, accountPriceCents(), confirmed);
+    const kpis = computeKpis(people, price, sales);
     const accounts = people.filter((p) => p.kind === 'conta');
     const orphans = people.filter((p) => p.kind === 'pago_sem_conta').sort((a, b) => String(b.paidAt).localeCompare(String(a.paidAt)));
     const since = (iso: string | null, days: number) => iso !== null && Date.now() - new Date(iso).getTime() <= days * 86_400_000;
@@ -219,8 +225,8 @@ async function route(req: Req, res: Res) {
   // finance: métricas de receita — contas vitalícias por método de pagamento +
   // compras de coins do Ultimate (total, por método, por tier, recentes, tendência).
   if (action === 'finance') {
-    const [people, confirmed] = await Promise.all([loadPeople(), loadConfirmedSales(sql)]);
-    const kpis = computeKpis(people, accountPriceCents(), confirmed);
+    const { people, sales } = await loadSales();
+    const kpis = computeKpis(people, price, sales);
     const coinSummary = await sql`
       SELECT
         count(*) FILTER (WHERE status IN ('paid', 'claimed') AND cents > 0)::int AS paid_orders,
@@ -283,35 +289,37 @@ async function route(req: Req, res: Res) {
   }
 
   // revenue: série diária unificada de receita (60 dias) pro CRM /admin/receita.
-  // Cada dia traz: vendas de vitalícia POR MÉTODO (pix/stripe/outro/admin),
-  // pedidos pagos de coins+passe (rtm_coin_orders) com centavos por método e por
-  // produto, e visitantes únicos (events type='visit'). A API devolve os dados
-  // CRUS por dia — somas de janelas (7d/30d) e a previsão são calculadas no
-  // cliente, mantendo esta action burra e reutilizável.
+  // Cada dia traz: vendas de vitalícia POR MÉTODO (pix/stripe/outro/admin) e o
+  // valor delas, pedidos pagos de coins+passe (rtm_coin_orders) com centavos por
+  // método e por produto, e visitantes únicos (events type='visit'). As somas de
+  // janela (7d/30d) ficam no cliente.
   //
   // Sinais usados:
   // - Vitalícia: rtm_paid_emails.created_at é a DATA da venda (o webhook insere
   //   na hora do pagamento). O MÉTODO é o gravado na conta; sem ele, o provado
   //   pelos registros de pagamento; senão 'desconhecido' (server/admin-crm.ts).
-  //   Caveat: não há VALOR por venda de vitalícia gravado — usa o preço ATUAL
-  //   (PIX_PRICE_CENTS, padrão 2000), então o cliente multiplica contagem × preço.
-  //   Vendas feitas a outro preço entram pelo preço vigente (estimativa).
+  //   O VALOR vem de lifetimeSales, o mesmo dos KPIs: o que entrou, quando o
+  //   webhook gravou, e o preço de hoje nas de antes (vitEstCents).
   //   Contas 'admin' (concedidas) contam como conta, mas receita zero.
   // - Coins + Passe: rtm_coin_orders com status paid/claimed; dia = paid_at
   //   (fallback created_at); método 'pix'/'stripe'; tier 'pass-s<N>' = passe.
   // - Visitantes: events (type='visit', sid distinto/dia) — mesma fonte do
   //   api/metrics.ts, estendida de 14 pra 60 dias, fuso America/Sao_Paulo.
   if (action === 'revenue') {
-    const VIT_PRICE_CENTS = accountPriceCents(); // preço configurado (PIX_PRICE_CENTS; sem registro por venda)
-    // vitalícias: as mesmas pessoas e o mesmo método da lista e dos KPIs
-    const people = await loadPeople();
-    const vit = new Map<string, { vitPix: number; vitStripe: number; vitOther: number; vitAdmin: number }>();
-    for (const p of people) {
-      if (!p.paidAt) continue;
-      const day = spDay(p.paidAt);
-      const v = vit.get(day) ?? { vitPix: 0, vitStripe: 0, vitOther: 0, vitAdmin: 0 };
-      v[p.method === 'pix' ? 'vitPix' : p.method === 'stripe' ? 'vitStripe' : p.method === 'admin' ? 'vitAdmin' : 'vitOther'] += 1;
+    // vitalícias: as mesmas pessoas, o mesmo método e o mesmo valor da lista e dos KPIs
+    const { people, sales } = await loadSales();
+    const NO_SALES = { vitPix: 0, vitStripe: 0, vitOther: 0, vitAdmin: 0, vitCents: 0, vitEstCents: 0 };
+    const vit = new Map<string, typeof NO_SALES>();
+    const on = (day: string) => {
+      const v = vit.get(day) ?? { ...NO_SALES };
       vit.set(day, v);
+      return v;
+    };
+    for (const p of people) if (p.paidAt) on(spDay(p.paidAt))[p.method === 'pix' ? 'vitPix' : p.method === 'stripe' ? 'vitStripe' : p.method === 'admin' ? 'vitAdmin' : 'vitOther'] += 1;
+    for (const s of sales) {
+      if (!s.day) continue;
+      on(s.day).vitCents += s.cents;
+      if (!s.confirmed) on(s.day).vitEstCents += s.cents;
     }
     // pedidos (coins/passe) por dia, método e produto
     const days = await sql`
@@ -387,13 +395,13 @@ async function route(req: Req, res: Res) {
              count(*)::int AS orders, COALESCE(sum(cents), 0)::bigint AS cents
       FROM rtm_coin_orders WHERE status IN ('paid','claimed') AND cents > 0 GROUP BY 1, 2`;
     res.status(200).json({
-      vitPriceCents: VIT_PRICE_CENTS,
+      vitPriceCents: price,
       visitorsAvailable,
       days: days.map((r) => {
         const day = isoDay(r.day);
         return {
           day,
-          ...(vit.get(day) ?? { vitPix: 0, vitStripe: 0, vitOther: 0, vitAdmin: 0 }),
+          ...(vit.get(day) ?? NO_SALES),
           orders: Number(r.orders),
           ordPixCents: Number(r.ord_pix_cents), ordStripeCents: Number(r.ord_stripe_cents),
           coinsCents: Number(r.coins_cents), passeCents: Number(r.passe_cents),
@@ -401,7 +409,7 @@ async function route(req: Req, res: Res) {
         };
       }),
       allTime: {
-        vitByMethod: computeKpis(people, VIT_PRICE_CENTS).porMetodo,
+        vitByMethod: [...salesByMethod(sales), { method: 'admin', n: computeKpis(people, price, sales).cortesias, cents: 0 }],
         orders: ordAll.map((r) => ({ method: String(r.method), product: String(r.product), orders: Number(r.orders), cents: Number(r.cents) })),
       },
       // funil visit → paywall_view → checkout_open → venda (janela de 28d)

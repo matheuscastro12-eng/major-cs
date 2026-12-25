@@ -69,6 +69,8 @@ const days = Array.from({ length: 60 }, (_, i) => ({
   vitStripe: (i * 5) % 3,
   vitOther: 0,
   vitAdmin: 0,
+  vitCents: (2 + ((i * 7) % 5) + ((i * 5) % 3)) * 2990,
+  vitEstCents: 0,
   orders: 3,
   ordPixCents: 1500,
   ordStripeCents: 2000,
@@ -256,7 +258,10 @@ export const demoApi: typeof live = {
       vitPriceCents: 2990,
       visitorsAvailable: true,
       allTime: {
-        vitByMethod: byMethod,
+        vitByMethod: byMethod.map((m) => ({
+          ...m,
+          cents: m.method === 'admin' ? 0 : m.n * 2990,
+        })),
         orders: [
           { method: 'pix', product: 'Coins', orders: 135, cents: 135000 },
           { method: 'stripe', product: 'Passe', orders: 90, cents: 180000 },

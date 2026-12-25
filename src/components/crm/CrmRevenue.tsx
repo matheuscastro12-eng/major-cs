@@ -197,9 +197,8 @@ export function CrmRevenue() {
     f = useLoad(useCallback(() => api.getFinance(api.password()), [api]));
   if (!r) return <p>{loading(r)}</p>;
   const days = r.days.slice(-windowSize),
-    vit = days.map(
-      (d) => (d.vitPix + d.vitStripe + d.vitOther) * r.vitPriceCents,
-    ),
+    vit = days.map((d) => d.vitCents),
+    estimated = sum(days.map((d) => d.vitEstCents)),
     coins = days.map((d) => d.coinsCents),
     pass = days.map((d) => d.passeCents);
   const events = (type: string) =>
@@ -234,7 +233,9 @@ export function CrmRevenue() {
           ]}
         />
         <small>
-          Em reais · Vitalícios estimados pelo preço unitário, sem cortesias.
+          Em reais, sem cortesias.
+          {estimated > 0 &&
+            ` ${money(estimated)} são contas vendidas antes de o valor pago ser gravado: valem o preço de hoje, ${money(r.vitPriceCents)}.`}
         </small>
       </section>
       {!f
@@ -266,7 +267,7 @@ export function CrmRevenue() {
                 product: 'Vitalício',
                 method: m.method,
                 orders: m.n,
-                cents: m.method === 'admin' ? 0 : m.n * r.vitPriceCents,
+                cents: m.cents,
               })),
               ...r.allTime.orders,
             ].map((o, i) => (
