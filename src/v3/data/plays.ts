@@ -152,7 +152,7 @@ export const MAP_PLAYS: Record<MapId, Play[]> = {
       ['dust2-ct-mid', 'AWP na porta do meio', 'HOLD', null, 'AWP', 'mid',
         'ShortStairs, MidDoors, LongA, UnderA, BombsiteB', 'ENTRY molotov LongDoors, IGL smoke Catwalk'],
       ['dust2-ct-long', 'Avanço no fundo', 'PUSH', 'A', 'ENTRY', 'fast',
-        'ShortStairs, MidDoors, ARamp>LongA>Side, UnderA, BombsiteB', 'LURKER flash LongDoors early, ENTRY molotov LongDoors early'],
+        'ShortStairs, LongA, ARamp>LongA>Side, UnderA, BombsiteB', 'LURKER flash LongDoors early, ENTRY molotov LongDoors early'],
       ['dust2-ct-retake', 'Retomada do B com flash dupla', 'RETAKE', 'B', 'ANCHOR', 'late',
         'ShortStairs, MidDoors, BDoors, ARamp, Hole', 'ANCHOR flash BombsiteB, ENTRY flash BombsiteB, AWP smoke UpperTunnel'],
       ['dust2-ct-stack-a', 'Stack no A', 'STACK', 'A', 'ANCHOR', 'mid',
