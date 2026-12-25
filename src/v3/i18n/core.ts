@@ -221,12 +221,21 @@ function lookup(text: string, split = true): string | null {
   if (!exact) buildIndex();
   const key = exact!.get(text);
   if (key) return t(key);
+  // "De novo: " e "Semana 8: " abrem outra manchete inteira, que tem a tradução dela.
+  const again = /^(?:De novo|Semana (\d+)): (.+)$/s.exec(text);
+  if (again) return again[1] ? t("data.hltv.semanaManchete", { a: again[1], b: localizePart(again[2]) }) : t("data.hltv.deNovo", { a: localizePart(again[2]) });
   // "7.000 moedas, 2× Pack Ouro RMR": a lista vem antes, ou "{a}× {b}" engole a vírgula.
   const list = lookupList(text);
   if (list) return list;
   for (const p of patterns) {
     const m = p.re.exec(text);
     if (!m) continue;
+    // Trecho variável com ponto no meio e sem tradução própria engoliu a frase vizinha: "{a} foi o melhor em campo"
+    // não pode levar junto o "A vitória rende 39 pontos. " que veio antes. Aí vale frase por frase.
+    if (m.slice(1).some((part) => SENTENCE_END.test(part) && lookup(part) === null)) {
+      const apart = split ? lookupSentences(text) : null;
+      if (apart !== null || !split) return apart;
+    }
     const params: TranslationParams = {};
     // Um nome ou motivo dentro da frase pode ter tradução própria.
     p.names.forEach((n, i) => (params[n] = localizePart(m[i + 1])));
@@ -235,9 +244,12 @@ function lookup(text: string, split = true): string | null {
   return split ? lookupSentences(text) : null;
 }
 
+/** Fim de frase no meio do texto. "St. Julian’s" é um nome só: o ponto dele não fecha frase. */
+const SENTENCE_END = /(?<=[.!?])(?<!\bSt\.) /;
+
 /** Frases seguidas: cada modelo pode cobrir uma ou várias. Só troca se conhecer o texto todo. */
 function lookupSentences(text: string): string | null {
-  const parts = text.split(/(?<=[.!?])(?<!\bSt\.) /);
+  const parts = text.split(SENTENCE_END);
   for (let k = 1; k < parts.length; k++) {
     const head = parts.slice(0, k).join(" "),
       // "Nuke. Reforço cedo no bomb A": nome próprio sozinho numa frase não se traduz.

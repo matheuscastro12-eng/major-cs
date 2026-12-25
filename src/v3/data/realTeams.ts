@@ -221,7 +221,8 @@ const AGE_FIXES: Record<string, number> = {
   noway: 21, decenty: 23, jks: 31, INS: 28, story: 24, ultimate: 24, sdy: 29, JT: 27, try: 21, drop: 22,
   kauez: 23, chayJESUS: 28, Westmelon: 26, s1zzi: 19, buda: 22, zevy: 22, kye: 23, exit: 30, righi: 24,
   nettik: 24, Vexite: 24, Swisher: 26, steel: 32, RCF: 32, yepz: 28, souz4h: 26, muSh: 25,
-  AntoN: 23, Lucky: 28, koala: 21, cairne: 23, xKacpersky: 20,
+  AntoN: 23, Lucky: 28, koala: 21, cairne: 23, xKacpersky: 20, Jorko: 18, b1st: 18, AquaRS: 19, tO0RO: 19, maxxkor: 24,
+  sFade8: 22, tenzy: 21, AW: 20, kashl1d: 18, taioba: 18, sagui7: 18, lesavik: 18, taiga11: 18,
   adamS: 25, bnox: 26, Joey: 19, puuha: 19, KAISER: 25, pepe: 21, urban0: 22, zock: 24, lux: 24, ponter: 25,
 };
 
@@ -233,7 +234,14 @@ function ageOf(nick: string): number {
  * Titular real que ainda não tem 18 anos dá lugar a um jovem fictício: não atribuímos nota a menor de idade.
  * A Sangal também tem um, direto em CURATED_LINEUPS.
  */
-const UNDER_18: Record<string, Bo3Player> = { mazay: { nick: 'halvorn', country: 'GB' } };
+const UNDER_18: Record<string, Bo3Player> = {
+  mazay: { nick: 'halvorn', country: 'GB' }, gtw: { nick: 'taioba', country: 'BR' }, Rkzinho: { nick: 'sagui7', country: 'BR' },
+  xeedo: { nick: 'lesavik', country: 'BY' }, qw1nk1: { nick: 'taiga11', country: 'RU' },
+};
+/** Quem já esteve no jogo antes dessa troca: a chave antiga, que carta e save guardam, passa a ser do jovem fictício. */
+export const STAND_INS: Record<string, string> = {
+  'pain-gtw': 'pain-taioba', 'pain-rkzinho': 'pain-sagui7', 'k27-xeedo': 'k27-lesavik', 'k27-qw1nk1': 'k27-taiga11',
+};
 
 /** Clubes fora do bo3-2026.json, na ordem capitão, AWP, entry, lurker e âncora. */
 const CURATED_LINEUPS: Record<string, { source: RosterSource; players: [nick: string, country: string][] }> = {

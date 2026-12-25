@@ -2,7 +2,8 @@
 import { getActiveTournamentForWeek, getCalendarWeek, SEASON_CALENDAR } from '../../data/tournaments.ts';
 import type { Tournament } from '../../data/tournaments.ts';
 import { RATINGS_REV, rebaseRated, rebaseRoster } from '../../data/ratingsRebase.ts';
-import type { RealClub } from '../../data/realTeams.ts';
+import { getAllRealPlayers, STAND_INS } from '../../data/realTeams.ts';
+import type { RealClub, RealPlayer } from '../../data/realTeams.ts';
 import type { LiveMatchState } from '../../types.ts';
 import { clamp, decimalText } from '../career.ts';
 import {
@@ -11,6 +12,7 @@ import {
   shiftFans, simulateStatLines, tallyStatLines,
 } from '../hltv/hltvEngine.ts';
 import type { HltvCoverage, HltvLeaderboard, HltvMetric, HltvRankingRow, HltvReport, HltvResult, MatchStory } from '../hltv/hltvEngine.ts';
+import type { MatchTable } from '../hltv/newsroom.ts';
 import { advancePhoneWeek, answerPhoneMessage, markPhoneRead, phoneMoves, pressureMoraleShift, reactToMatch } from '../immersion/backstagePhone.ts';
 import type { PhoneContext, PhoneEffects, PhoneFact, PhoneReply } from '../immersion/backstagePhone.ts';
 import { archiveCovers, recordHallMatch, savePlays } from '../immersion/fragmovie.ts';
@@ -25,23 +27,24 @@ import { equipSticker, unlockMajorStickers } from '../immersion/stickers.ts';
 import type { StickerSlot } from '../immersion/stickers.ts';
 import { nextMajor, settleBoards } from '../immersion/pickemBoard.ts';
 import type { PickemBoard, PickemWorld } from '../immersion/pickemBoard.ts';
-import { computeHltvPostMatchSummary, getOpponentScore, getUserScore } from '../liveMatch.ts';
+import { getOpponentScore, getUserScore } from '../liveMatch.ts';
 import { advanceBoardWeek, createBoardroom, freshGoalText, isSplitStart, orgMoraleShift, recordBoardMatch, reviewBoardMonth } from './board.ts';
 import {
   clubMetaEdge, createDemoRoom, createLegacyStaff, createMeta, expireComms, leakComms, legacyCoachSkill, maybeLeakComms,
   playerMetaDelta, rollMetaPatch, tacticalMetaEdge, trackAlumni,
 } from './depthMechanics.ts';
-import { rivalryHeat, shiftRivalry } from './depth/press.ts';
+import { openTaunt, rivalryHeat, shiftRivalry } from './depth/press.ts';
 import { getPlayerKnowledge, raiseKnowledge } from './depth/scouting.ts';
 import { canRunSchedule } from './depth/staff.ts';
 import { deskLock } from './depth/window.ts';
 import { quickMatchReport, seriesLines } from './quickMatch.ts';
 import { withKills } from './scoreboard.ts';
 import { hydrateDepth } from './depth/state.ts';
-import { hasOwnBracket, pickemField, pickemStarted, standingsForBoard, weekResults } from './competition.ts';
+import { currentFixtureNode, fixtureStakes, hasOwnBracket, pickemField, pickemStarted, standingsForBoard, weekResults } from './competition.ts';
 import type { FixtureNode } from './competition.ts';
 import { specOf } from './formats.ts';
 import { getDiary, hydrateDiary, MATCH_DAY } from './diary.ts';
+import { tellChampions, tellRun } from './news.ts';
 import {
   absWeek, benchOf, getUserClub, lineupStrength, mean, pushInbox, rngFor, shiftBoard, startersOf, updateUserPlayers, vrsExpectation, winProbability,
 } from './shared.ts';
@@ -102,7 +105,7 @@ function replayHistory(hall: HallOfFameState, state: FmCareerState): HallOfFameS
  * caixa, moral, confiança nem numeração do que já existia.
  */
 export function migrateFmCareer(old: CoreFmCareer): FmCareerState {
-  const saved = freshRatings(old);
+  const saved = withStandIns(freshRatings(old));
   const { hltv, boardroom, demoRoom, meta, comms, legacy, immersion } = saved;
   if (hltv && boardroom && demoRoom && meta && comms && legacy && immersion) return hydrateDiary(hydrateDepth(freshGoalText(saved as FmCareerState)), canRunSchedule);
   const core = saved as FmCareerState;
@@ -134,6 +137,22 @@ function freshRatings(saved: CoreFmCareer): CoreFmCareer {
   return {
     ...saved, ratingsRev: RATINGS_REV,
     clubs: saved.clubs.map((c) => ({ ...c, players: rebaseRoster(c.players) })), freeAgents: saved.freeAgents.map((p) => rebaseRated(p, p.id)),
+  };
+}
+
+const standInOf = new Map(getAllRealPlayers().map((p) => [p.id, p]));
+
+/** Save de antes da troca ainda tem o nome de quem era menor de idade: entra o do jovem fictício, com a mesma vaga e o mesmo contrato. */
+function withStandIns(saved: CoreFmCareer): CoreFmCareer {
+  const swap = (p: RealPlayer): RealPlayer => {
+    const now = STAND_INS[p.id] ? standInOf.get(STAND_INS[p.id]) : undefined;
+    return !now || p.nick === now.nick ? p : { ...p, nick: now.nick, name: undefined, nationality: now.nationality, age: now.age };
+  };
+  const old = (p: RealPlayer) => swap(p) !== p;
+  if (!saved.freeAgents.some(old) && !saved.clubs.some((c) => c.players.some(old))) return saved;
+  return {
+    ...saved, freeAgents: saved.freeAgents.map(swap),
+    clubs: saved.clubs.map((c) => (c.players.some(old) ? { ...c, players: c.players.map(swap) } : c)),
   };
 }
 
@@ -208,10 +227,27 @@ export function reportOf(m: FmQuickMatch): HltvReport {
   };
 }
 
+/** O que o jogo mexeu no campeonato: a rodada, o destino do clube e quem vem agora. before ainda tem o jogo por fazer. */
+function matchTable(before: FmCareerState, next: FmCareerState, record: FmMatchRecord): MatchTable {
+  const open = currentFixtureNode(before);
+  const stakes = open && fixtureStakes(before);
+  const ahead = open && currentFixtureNode(next);
+  const rival = ahead && next.clubs.find((c) => c.id === ahead.opponentId);
+  return {
+    ...(open && { round: open.node.round }), ...(stakes && { outcome: record.result === 'V' ? stakes.win : stakes.lose }),
+    ...(open && specOf(open.edition)!.stages[(open.node.stage ?? 0) + 1]?.key === 'PLAYOFFS' && { toPlayoffs: true as const }),
+    ...(rival && { next: { name: rival.name, rank: rival.vrsRank } }), ...(record.place && { place: record.place, prizeK: record.prizeK }),
+    vrsDelta: record.vrsDelta, rankTo: getUserClub(next).vrsRank,
+  };
+}
+
+/** Jogo que pede matéria mesmo no meio da semana: mata-mata sempre pede. */
+const KNOCKOUT = new Set(['R16', 'QF', 'SF', 'F']);
+
 /**
  * Tudo que uma série do usuário espalha pelo mundo. before é o save na hora do jogo; next, com placar, ranking e caixa
- * já aplicados. `match` só vem quando ela foi um mapa ao vivo: sem ele não há lances nem virada para contar. A rede e a
- * imprensa falam do último jogo da semana e do que fugiu do comum.
+ * já aplicados. `match` só vem quando ela foi um mapa ao vivo: sem ele não há lances nem virada para contar. A rede fala
+ * do último jogo da semana e do que fugiu do comum; a imprensa, também do mata-mata e da frase que o placar cobrou.
  */
 export function spreadFmMatch(
   before: FmCareerState, next: FmCareerState, tournament: Tournament, opponent: RealClub, maps: FmMapResult[], { match, last }: { match?: LiveMatchState; last: boolean },
@@ -221,34 +257,39 @@ export function spreadFmMatch(
   const won = record.result === 'V';
   const mineIds = startersOf(user).map((p) => p.id);
   const isMine = (id: string) => mineIds.includes(id);
-  const summary = match ? computeHltvPostMatchSummary(match) : null;
   const lines = seriesLines(maps);
   const report = quickMatchReport(before, next, lines, maps);
-  next = { ...next, quickMatch: report, hltv: keepReport(next.hltv, reportOf(report)) };
+  const sheet = reportOf(report);
+  next = { ...next, quickMatch: report, hltv: keepReport(next.hltv, sheet) };
   const teamRating = mean(lines.filter((l) => isMine(l.playerId)).map((l) => l.rating));
   const pickem = matchPickem(before, opponent, tournament.crowdSize);
 
-  const best = report.lines.find((l) => l.playerId === report.mvpId);
+  const best = sheet.lines.find(([id]) => id === sheet.mvpId);
   const highlights = match?.highlights ?? [];
   const clutch = highlights.filter((h) => h.kind === 'CLUTCH').sort((a, b) => clutchSizeOf(b) - clutchSizeOf(a))[0];
   const ace = highlights.find((h) => h.kind === 'ACE');
   const trophy = won && (record.place ? record.place[1] === 1 : !record.nodeId && tournament.majorStage === 'LEGENDS');
+  // A provocação vale para o primeiro encontro da semana com quem ela citou.
+  const met = next.matchHistory.some((m) => m.id !== record.id && m.opponentId === opponent.id && m.season === record.season && m.week === record.week);
+  const quote = met ? undefined : openTaunt(before, opponent.id);
+  const table = matchTable(before, next, record);
   const story: MatchStory = {
     matchId: record.id, season: before.season, week: before.week, tournamentName: tournament.name, mapId: record.mapId, lan: tournament.lan,
     major: tournament.kind === 'MAJOR', trophy, scoreUser: record.scoreUser, scoreOpponent: record.scoreOpponent, crowdPct: pickem.userPct,
     ...(record.bestOf && { bestOf: record.bestOf }),
     user: { clubId: user.id, name: user.name, rank: user.vrsRank }, opponent: { clubId: opponent.id, name: opponent.name, rank: opponent.vrsRank },
     ...(match ? { roundLog: match.roundLog } : {}),
-    ...(summary ? { mvp: { nick: summary.mvp.nick, rating: summary.mvp.rating, mine: isMine(summary.mvp.id) } } : {}),
+    ...(best && { mvp: { nick: best[1], mine: !!best[2], kills: best[3], deaths: best[5], adr: best[6], rating: best[8] }, star: { nick: best[1], clubId: best[2] ? user.id : opponent.id } }),
+    table, ...(quote && { said: { quote } }),
     ...(clutch ? { clutch: { nick: clutch.nick, against: clutchSizeOf(clutch), mine: isMine(clutch.playerId) } } : {}),
     ...(ace ? { ace: { nick: ace.nick, mine: isMine(ace.playerId) } } : {}),
-    ...(best && { star: { nick: best.nick, clubId: best.mine ? user.id : opponent.id } }), ...(record.day !== undefined && { day: record.day }),
+    ...(record.day !== undefined && { day: record.day }),
   };
   const drama = readMatchDrama(story);
 
   const news = last || drama.upset !== null || !!drama.comebackFrom;
   let hltv = maps.reduce((portal, m) => tallyStatLines(portal, m.lines ?? []), next.hltv);
-  if (news) hltv = publishMatch(hltv, story);
+  if (news || quote || (table.round && KNOCKOUT.has(table.round))) hltv = publishMatch(hltv, story);
   hltv = shiftFans(hltv, (won ? 1 : -1) + (drama.upset === 'AZARAO' ? 4 : drama.upset ? -3 : 0) + (drama.comebackFrom ? 2 : 0) + (trophy ? 12 : 0));
 
   const { immersion } = next;
@@ -267,7 +308,7 @@ export function spreadFmMatch(
       scoreUser: record.scoreUser, scoreOpponent: record.scoreOpponent, club: user, opponent, playerIds: mineIds,
     }),
   });
-  state = recordBoardMatch(state, record, tournament, teamRating);
+  state = recordBoardMatch(last ? tellRun(state) : state, record, tournament, teamRating);
   return withCovers(maybeLeakComms(syncMajorStickers(state)));
 }
 
@@ -310,21 +351,7 @@ export function spreadCircuitRound(state: FmCareerState, pairings: RivalPairing[
     ...finals.reverse().map(({ node, tournament }) => ({ aId: node.slots[0]!, bId: node.slots[1]!, scoreA: node.score![0], scoreB: node.score![1], eventName: tournament.name })),
     ...toResults(state, pairings),
   ];
-  return { ...state, hltv: publishCircuitRound(tallyStatLines(state.hltv, lines), state, results, state.clubs) };
-}
-
-/** Transferências fechadas na semana viram matéria. */
-function publishTransfers(state: FmCareerState, ended: Pick<FmCareerState, 'season' | 'week'>): FmCareerState {
-  const club = getUserClub(state);
-  const closed = state.negotiations.filter((n) => n.season === ended.season && n.week === ended.week && n.status === 'ACEITA' && n.kind !== 'RENOVACAO');
-  return closed.slice(0, 2).reduce<FmCareerState>((s, n) => ({
-    ...s,
-    hltv: publishArticle(s.hltv, ended, {
-      kind: 'MERCADO', weight: 2, clubIds: [club.id], star: { nick: n.playerNick, clubId: club.id },
-      fact: { kind: 'NEGOCIO', playerId: n.playerId, from: n.kind === 'AGENTE_LIVRE' ? null : n.clubId, to: club.id, priceK: n.kind === 'AGENTE_LIVRE' ? 0 : n.offeredK }, headline: `OFICIAL: ${n.playerNick} é de ${club.name}`,
-      lead: n.kind === 'AGENTE_LIVRE' ? 'Estava livre no mercado.' : `Chega de ${n.clubName}.`, paragraphs: [],
-    }),
-  }), state);
+  return tellChampions({ ...state, hltv: publishCircuitRound(tallyStatLines(state.hltv, lines), state, results, state.clubs) });
 }
 
 /** O que o Pick'Em do Major lê da carreira. */
@@ -366,17 +393,18 @@ function tellPatch(state: FmCareerState): FmCareerState {
 
 /** Semana nova. state já está nela, com adversário definido; ended é a que acabou. */
 export function advanceFmWorld(state: FmCareerState, ended: Pick<FmCareerState, 'season' | 'week'>, isNewMonth: boolean): FmCareerState {
-  let next = publishTransfers(state, ended);
-  next = {
-    ...next, demoRoom: next.demoRoom.activeCounterId ? { ...next.demoRoom, activeCounterId: null } : next.demoRoom,
-    hltv: expireInterviews(rollRankingWeek(next.hltv, next, next.clubs, next.userClubId), absWeek(next)),
+  // O diário ainda está no domingo: o que sai aqui é de segunda.
+  const monday = { season: state.season, week: state.week, day: 0 };
+  let next: FmCareerState = {
+    ...state, demoRoom: state.demoRoom.activeCounterId ? { ...state.demoRoom, activeCounterId: null } : state.demoRoom,
+    hltv: expireInterviews(rollRankingWeek(state.hltv, monday, state.clubs, state.userClubId), absWeek(state)),
   };
   if (next.season > ended.season) next = { ...next, hltv: resetSeasonTallies(next.hltv) };
   if (isSplitStart(next.week)) {
     const meta = rollMetaPatch(next.meta, next.userClubId, next.season, next.week);
     next = {
       ...next, meta,
-      hltv: publishArticle(next.hltv, next, {
+      hltv: publishArticle(next.hltv, monday, {
         kind: 'META', weight: 2, clubIds: [], fact: { kind: 'PATCH', version: meta.current.version }, headline: `Patch ${meta.current.version}: ${meta.current.title}`,
         lead: meta.current.notes[0], paragraphs: meta.current.notes.slice(1),
       }),

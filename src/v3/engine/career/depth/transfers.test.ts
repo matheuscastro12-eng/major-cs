@@ -48,7 +48,15 @@ describe('mundo que se mexe', () => {
         if (m.back) expect(owner(s, m.outId)).toBe(m.fromClubId);
       }
     });
-    expect(last.hltv.articles.some((a) => a.headline.startsWith('OFICIAL: '))).toBe(true);
+    // A imprensa dá o preço que saiu do caixa, e a vaga que ela conta é a que existe no quinteto.
+    const told = weeks.flatMap((s) => s.hltv.articles.flatMap((a) => (a.fact?.kind === 'NEGOCIO' && !a.fact.rumor && a.week === s.week ? [{ s, a, fact: a.fact }] : [])));
+    expect(told.length).toBeGreaterThan(5);
+    for (const { s, a, fact } of told) {
+      const move = closed.find((m) => m.playerId === fact.playerId && m.dueAbsWeek === F.absWeek(s))!;
+      expect([fact.from ?? 'free-agent', fact.to, fact.priceK]).toEqual([move.fromClubId, move.toClubId, move.priceK]);
+      const starts = s.clubs.find((c) => c.id === fact.to)!.players.find((p) => p.id === fact.playerId)!.isStarter;
+      expect([a.headline, a.lead.includes(move.outNick)]).toEqual([a.headline, starts]);
+    }
   });
 
   it('na trava ninguém vende titular, e ninguém mexe no elenco do usuário', () => {

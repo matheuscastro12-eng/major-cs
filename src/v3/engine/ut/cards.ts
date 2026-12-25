@@ -1,5 +1,5 @@
 // Catálogo de cartas e química. Usado pelo jogo e pelo servidor PvP: nada aqui depende do navegador.
-import { ALL_CLUBS, CIRCUIT, FORMER_PLAYERS, FREE_AGENTS_BR, PLAYER_RATINGS, PLAYER_ROLES, REAL_CLUBS } from '../../data/realTeams.ts';
+import { ALL_CLUBS, CIRCUIT, FORMER_PLAYERS, FREE_AGENTS_BR, PLAYER_RATINGS, PLAYER_ROLES, REAL_CLUBS, STAND_INS } from '../../data/realTeams.ts';
 import type { RealPlayer } from '../../data/realTeams.ts';
 import type { PlayerAttributes, PlayerRole, PlayStyleId } from '../../types.ts';
 import { clamp } from '../career.ts';
@@ -182,9 +182,18 @@ function specialTemplate(templateId: string): UtCardTemplate | undefined {
 
 export const UT_MAJOR_MVP_CATALOG: UtCardTemplate[] = MAJOR_MVPS.map((id) => specialTemplate(`majormvp-${id}`)!);
 
-/** Única porta para um modelo: jogo e servidor reconstroem por aqui também as cartas que não saem em pack. */
-export const getUtTemplate = (templateId: string) =>
+const lookUp = (templateId: string) =>
   byTemplate.get(templateId) ?? iconsById.get(templateId) ?? evolvedTemplate(templateId) ?? specialTemplate(templateId) ?? RETIRED.get(templateId);
+
+/** Carta antiga de quem deu lugar a um jovem fictício: a mesma chave, com os dados dele. */
+function standInTemplate(templateId: string): UtCardTemplate | undefined {
+  const at = templateId.indexOf('-') + 1, id = STAND_INS[templateId.slice(at)];
+  const now = id ? lookUp(templateId.slice(0, at) + id) ?? lookUp(`base-${id}`) : undefined;
+  return now && { ...now, templateId };
+}
+
+/** Única porta para um modelo: jogo e servidor reconstroem por aqui também as cartas que não saem em pack. */
+export const getUtTemplate = (templateId: string) => lookUp(templateId) ?? standInTemplate(templateId);
 
 // ─── Valor ───────────────────────────────────────────────────────────────────
 

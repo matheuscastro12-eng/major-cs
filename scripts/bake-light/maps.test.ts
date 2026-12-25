@@ -1,6 +1,6 @@
 // Os mapas como saem do forno (public/maps3d): o que se desenha tem de cobrir o chão em que se joga, e o terreno de fora
 // não pode atravessá-lo. Trocou a malha ou a regra do forno, asse de novo com scripts/bake-light.mjs.
-// Anubis e Nuke ainda estão com o assado antigo e entram aqui quando forem assados com esta regra.
+// A Anubis ainda está com o assado antigo e entra aqui quando for assada com esta regra.
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import * as THREE from 'three';
@@ -20,11 +20,11 @@ import { createTrainYard } from '../../src/v3/engine/render3d/trainYard.ts';
 import type { MapId, MapMeta } from '../../src/v3/types.ts';
 import { playedCells } from './eyes.ts';
 
-const MAPS: MapId[] = ['de_inferno', 'de_mirage', 'de_train', 'de_dust2', 'de_ancient'];
+const MAPS: MapId[] = ['de_inferno', 'de_mirage', 'de_train', 'de_dust2', 'de_ancient', 'de_nuke'];
 /** m² de piso sem desenho embaixo que ainda se aceita. Na Dust2 sobram a picape entre o Mid e o CT, mais baixa que a colisão, e uma beirada fora do Long. */
 const BARE: Partial<Record<MapId, number>> = { de_dust2: 1.6 };
 /** m² de corredor com uma peça desenhada na frente de quem passa que ainda se aceita: ponta de porta aberta, para-choque, quina de caixote. */
-const SHUT: Partial<Record<MapId, number>> = { de_inferno: 7, de_mirage: 1.5, de_train: 3.5, de_dust2: 5.2 };
+const SHUT: Partial<Record<MapId, number>> = { de_inferno: 7, de_mirage: 1.5, de_train: 3.5, de_dust2: 5.2, de_nuke: 1.8 };
 const read = (name: string) => readFileSync(new URL(`../../public/maps3d/${name}`, import.meta.url));
 const raw = (b: Uint8Array) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
 const json = <T,>(name: string): T => JSON.parse(read(name).toString('utf8')) as T;
