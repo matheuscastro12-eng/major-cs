@@ -1,38 +1,74 @@
+import { useEffect, useState } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { useI18n } from "../../i18n";
 import * as F from "../../engine/career/fmCareer";
 import type { AdvanceView } from "./advanceController";
-import { dayFull, dayShort, noteText } from "./fmText";
+import { dayFull, dayShort, dayStamp, noteText } from "./fmText";
 import type { ManagerSave, SaveStatus } from "./managerSave";
+import "./dayBar.css";
 
-/** Sete posições da semana: passado, hoje, o dia do jogo e o dia em que o mercado abre. */
-export function WeekRuler({ s }: { s: F.FmCareerState }) {
-  const { t } = useI18n();
-  const { day, fixture } = F.getDayContext(s),
+/** A semana em sete casas. A marca anda até o dia de hoje; a casa do jogo diz contra quem, e a do mercado, quando ele abre. */
+export function WeekRuler({ s, match }: {
+  s: F.FmCareerState;
+  /** Pré-jogo, nas páginas que não falam dele: a casa do jogo vira o caminho. */
+  match?: string;
+}) {
+  const { t } = useI18n(),
+    { day, fixture } = F.getDayContext(s),
     rival = s.clubs.find((c) => c.id === fixture?.opponentId),
-    opening = F.openingDay(s);
+    opening = F.openingDay(s),
+    open = !!rival && !!match;
   return (
-    <ol className="fm-progress" aria-hidden="true">
-      {[0, 1, 2, 3, 4, 5, 6].map((d) => (
-        <li key={d} data-fixture={d === F.MATCH_DAY && !!rival || undefined} data-state={d < day ? "past" : d === day ? "now" : undefined}>
-          <span>{dayShort(d)}</span>
-          {d === F.MATCH_DAY && rival && <small>{rival.tag}</small>}
-          {d === opening?.day && <small data-maybe={!opening.sure || undefined}>{t("desk.ruler")}</small>}
-        </li>
-      ))}
+    <ol className="fm-progress" aria-hidden={!open || undefined} style={{ "--day": day } as CSSProperties}>
+      {/* Semana nova, marca nova: ela não varre a régua para trás. */}
+      <li key={`semana-${F.absWeek(s)}`} className="fm-progress-now" aria-hidden="true" />
+      {[0, 1, 2, 3, 4, 5, 6].map((d) => {
+        const game = d === F.MATCH_DAY && !!rival,
+          name = (
+            <>
+              <span>{dayShort(d)}</span>
+              {game && <small>{rival.tag}</small>}
+              {d === opening?.day && <small data-maybe={!opening.sure || undefined}>{t("desk.ruler")}</small>}
+            </>
+          );
+        return (
+          <li key={d} aria-hidden={!(game && open) || undefined} data-fixture={game || undefined} data-state={d < day ? "past" : d === day ? "now" : undefined}>
+            {game && open ? <a href={match} aria-label={`${t("fm.match.preview")}: ${rival.name}`}>{name}</a> : name}
+          </li>
+        );
+      })}
     </ol>
   );
 }
 
-/** Últimas notas da sequência, a mais nova por baixo. */
-export function DayNotes({ s, view, limit }: { s: F.FmCareerState; view: AdvanceView; limit: number }) {
+/** Tempo de ler a última novidade depois que os dias param. Todas ficam em Últimos dias. */
+const READ_MS = 4000;
+/** A data e o torneio da semana. Com os dias correndo, o lugar do torneio diz o que o último deles trouxe. */
+export function DayNow({ s, view, event, children }: { s: F.FmCareerState; view: AdvanceView; event: ReactNode; children?: ReactNode }) {
+  const last = view.notes.at(-1)?.at,
+    [read, close] = useState<number>(),
+    fresh = last !== undefined && last !== read;
+  useEffect(() => {
+    if (!fresh || view.running) return;
+    const end = setTimeout(() => close(last), READ_MS);
+    return () => clearTimeout(end);
+  }, [fresh, last, view.running]);
   return (
-    <ul className="fm-day-notes">
-      {view.notes.slice(-limit).map((n) => (
-        <li key={`${n.at}-${n.code}-${n.refId ?? ""}`}>
-          <b>{dayShort(n.at)}</b> {noteText(s, n)}
-        </li>
-      ))}
-    </ul>
+    <div className="fm-when" data-news={fresh || undefined}>
+      {children}
+      <small>{dayStamp(s)}</small>
+      <b>{event}</b>
+      {last !== undefined && (
+        <ul className="fm-day-news" aria-hidden="true">
+          {view.notes.filter((n) => n.at === last).map((n) => (
+            <li key={`${n.at}-${n.code}-${n.refId ?? ""}`}>
+              <b>{dayShort(n.at)}</b>
+              {noteText(s, n)}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -62,20 +98,17 @@ export function DayLog({ s }: { s: F.FmCareerState }) {
 const days = (t: ReturnType<typeof useI18n>["t"], count: number) =>
   t(count === 1 ? "fm.advance.days.one" : "fm.advance.days.other", { count });
 
-/** Fora da Visão Geral, o registro do avanço ocupa uma faixa abaixo da barra. O aviso de gravação vale para todas. */
+/** O avanço para quem ouve a tela, e os avisos de gravação. */
 export default function FmAdvanceStrip({
   s,
   view,
   save,
   status,
-  quiet,
 }: {
   s: F.FmCareerState;
   view: AdvanceView;
   save: ManagerSave;
   status: SaveStatus;
-  /** A Visão Geral já mostra o registro na linha do título. */
-  quiet: boolean;
 }) {
   const { t } = useI18n();
   const day = dayFull(F.getDiary(s).day);
@@ -114,15 +147,6 @@ export default function FmAdvanceStrip({
         <div className="fm-save-alert" role="alert">
           <b>{t("fm.advance.error")}</b>
           <a href="#carreira/hub">{t("fm.advance.home")}</a>
-        </div>
-      )}
-      {!quiet && (view.running || view.halt === "PAUSED" || view.halt === "LIMIT") && (
-        <div className="fm-advance-strip">
-          {/* A nota de hoje já traz o dia. */}
-          {(!view.running || view.notes.at(-1)?.at !== F.absDay(s)) && (
-            <b>{view.running ? dayShort(F.getDiary(s).day) : days(t, view.days)}</b>
-          )}
-          <DayNotes s={s} view={view} limit={2} />
         </div>
       )}
     </>

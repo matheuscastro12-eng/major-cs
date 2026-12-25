@@ -82,13 +82,16 @@ export interface CalendarWeek {
 
 type Template = Omit<Tournament, 'id' | 'opensAt'> & { secondWeek?: true };
 
+/** Sem corte de ranking: qualquer clube da região entra. */
+const OPEN_DOOR = 999;
+
 const event = (
   name: string, tier: ClubTier, kind: TournamentKind, venue: VenueThemeId, prizePoolK: number, crowdSize: number, format?: FormatId,
   extra: Partial<Template> = {},
 ): Template => ({
   name, tier, kind, venue, prizePoolK, crowdSize, ...(format && { format }),
   regions: [],
-  maxVrsRank: { 1: 16, 2: 36, 3: 99 }[tier],
+  maxVrsRank: { 1: 16, 2: 36, 3: OPEN_DOOR }[tier],
   minVrsRank: { 1: 1, 2: 8, 3: 16 }[tier],
   vrsWeight: { 1: 1.6, 2: 1.2, 3: 0.8 }[tier],
   lan: crowdSize > 0,
@@ -108,6 +111,7 @@ const T3 = {
   eclSa: event('ESL Challenger League SA', 3, 'LIGA', 'bootcamp', 50, 0, 'GSL_8', { regions: SA }),
   eclEu: event('ESL Challenger League EU', 3, 'LIGA', 'bootcamp', 60, 0, 'GSL_8', { regions: ['EU', 'CIS'] }),
   eclNa: event('ESL Challenger League NA', 3, 'LIGA', 'bootcamp', 50, 0, 'GSL_8', { regions: ['NA'] }),
+  eclAp: event('ESL Challenger League AP', 3, 'LIGA', 'bootcamp', 50, 0, 'GSL_8', { regions: ['ASIA'] }),
   cash: event('Cash Cup', 3, 'CUP', 'bootcamp', 12, 0, 'CUP_8', { vrsWeight: 0.5 }),
   open: event('Open Qualifier', 3, 'QUALIFICATORIO', 'bootcamp', 8, 0, 'CUP_8', { vrsWeight: 0.7 }),
 };
@@ -129,12 +133,12 @@ const T1 = {
   epl: event('ESL Pro League Malta', 1, 'LAN', 'malta', 750, 1200, 'PRO_LEAGUE', { maxVrsRank: 24 }),
   ewc: event('Esports World Cup Riyadh', 1, 'LAN', 'riyadh', 1250, 8000, 'WORLD_CUP'),
 };
-const BREAK = event('Player Break', 1, 'PAUSA', 'bootcamp', 0, 0, undefined, { maxVrsRank: 99, vrsWeight: 0 });
+const BREAK = event('Player Break', 1, 'PAUSA', 'bootcamp', 0, 0, undefined, { maxVrsRank: OPEN_DOOR, vrsWeight: 0 });
 
 type Cycle = NonNullable<Tournament['majorCycle']>;
 
 /** Última semana antes do corte: tudo que é jogo ainda mexe na lista de convites. */
-const CUT_WEEK = [T1.pgl, T2.cctFinals, T3.cctSa, T3.cctEu, T3.eclNa, T3.open];
+const CUT_WEEK = [T1.pgl, T2.cctFinals, T3.cctSa, T3.cctEu, T3.eclNa, T3.eclAp, T3.open];
 const second = (t: Template): Template => ({ ...t, secondWeek: true });
 
 /** Convites do Major, todos pelo ranking. */
@@ -152,32 +156,32 @@ function major(majorCycle: Cycle, majorStage: 'CHALLENGERS' | 'LEGENDS'): Templa
 }
 
 const WEEKS: [label: string, tournaments: Template[], cutFor?: Cycle][] = [
-  ['Abertura em Copenhague', [T1.blast, T2.thunderpick, T3.cctSa, T3.cctEu, T3.eclNa, T3.cash]],
+  ['Abertura em Copenhague', [T1.blast, T2.thunderpick, T3.cctSa, T3.cctEu, T3.eclNa, T3.eclAp, T3.cash]],
   ['Inverno em Katowice', [T1.katowice, T2.closed, T3.gc, T3.eclEu, T3.cash]],
   ['Playoffs no Spodek', [second(T1.katowice), T2.eclMalta, T3.dust2, T3.cctEu, T3.cash]],
-  ['Copenhague', [T1.rivals, T2.elisa, T3.eclSa, T3.eclEu, T3.eclNa, T3.cash]],
+  ['Copenhague', [T1.rivals, T2.elisa, T3.eclSa, T3.eclEu, T3.eclNa, T3.eclAp, T3.cash]],
   ['Reta final do VRS', [T1.epl, T2.closed, T3.open]],
   ['Corte do VRS • Major Austin', CUT_WEEK, 'austin'],
   ['Pro League', [T1.epl, T2.eclCph, T3.cctSa, T3.cctEu, T3.cash]],
   ['Fases suíças • Major Austin', [major('austin', 'CHALLENGERS'), T2.thunderpick, T3.cbcs, T3.eclEu, T3.cash]],
   ['Playoffs • Major Austin', [major('austin', 'LEGENDS'), T2.closed, T3.cbcs, T3.cctEu, T3.cash]],
   ['Player Break', [BREAK]],
-  ['Volta do circuito', [T1.epl, T2.elisa, T3.gc, T3.eclEu, T3.eclNa, T3.cash]],
+  ['Volta do circuito', [T1.epl, T2.elisa, T3.gc, T3.eclEu, T3.eclNa, T3.eclAp, T3.cash]],
   ['Rio de Janeiro', [T1.rio, T2.eclMalta, T3.fire, T3.cctEu, T3.cash]],
   ['Reta final do VRS', [T1.blast, T2.closed, T3.open]],
   ['Corte do VRS • Major Shanghai', CUT_WEEK, 'shanghai'],
-  ['Riad', [T1.ewc, T2.thunderpick, T3.dust2, T3.eclEu, T3.eclNa, T3.cash]],
+  ['Riad', [T1.ewc, T2.thunderpick, T3.dust2, T3.eclEu, T3.eclNa, T3.eclAp, T3.cash]],
   ['Final em Riad', [second(T1.ewc), T2.eclCph, T3.cctSa, T3.cctEu, T3.cash]],
   ['Fases suíças • Major Shanghai', [major('shanghai', 'CHALLENGERS'), T2.elisa, T3.eclSa, T3.eclEu, T3.cash]],
   ['Playoffs • Major Shanghai', [major('shanghai', 'LEGENDS'), T2.closed, T3.gc, T3.cctEu, T3.cash]],
   ['Player Break', [BREAK]],
-  ['Colônia', [T1.cologne, T2.eclMalta, T3.cbcs, T3.eclEu, T3.eclNa, T3.cash]],
+  ['Colônia', [T1.cologne, T2.eclMalta, T3.cbcs, T3.eclEu, T3.eclNa, T3.eclAp, T3.cash]],
   ['Playoffs na Catedral', [second(T1.cologne), T2.thunderpick, T3.fire, T3.cctEu, T3.cash]],
   ['Reta final do VRS', [T1.rivals, T2.closed, T3.open]],
   ['Corte do VRS • Major Budapest', CUT_WEEK, 'budapest'],
   ['Pro League', [T1.epl, T2.elisa, T3.dust2, T3.eclEu, T3.cash]],
   ['Fases suíças • Major Budapest', [major('budapest', 'CHALLENGERS'), T2.eclCph, T3.cctSa, T3.cctEu, T3.cash]],
-  ['Playoffs • Major Budapest', [major('budapest', 'LEGENDS'), T2.closed, T3.eclSa, T3.eclNa, T3.cash]],
+  ['Playoffs • Major Budapest', [major('budapest', 'LEGENDS'), T2.closed, T3.eclSa, T3.eclNa, T3.eclAp, T3.cash]],
 ];
 
 const slug = (text: string) => text.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');

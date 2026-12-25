@@ -9,7 +9,7 @@ import type { FmCareerState, FmSidePlan } from './types';
 
 const MAP: MapId = 'de_dust2';
 const other = (site: 'A' | 'B') => (site === 'A' ? 'B' : 'A');
-const s0 = quiet(career('fluxo'));
+const s0 = quiet(career('galorys'));
 const rivalOf = (s: FmCareerState) => s.clubs.find((c) => c.id === s.nextOpponentId)!;
 const ids = F.orderedStarters(s0).map((p) => p.id);
 /** O plano padrão com alguns homens em outro lugar. */

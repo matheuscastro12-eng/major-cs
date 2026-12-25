@@ -9,7 +9,7 @@ import { randomSeed } from "../../engine/rng";
 import { REAL_CLUBS } from "../data/realTeams";
 import BoardFinancePanel from "./career/BoardFinancePanel";
 import DemoRoomPanel from "./career/DemoRoomPanel";
-import FmAdvanceStrip, { WeekRuler } from "./career/FmAdvanceStrip";
+import FmAdvanceStrip, { DayNow, WeekRuler } from "./career/FmAdvanceStrip";
 import FmCalendarScreen from "./career/FmCalendarScreen";
 import FmDecisionFocus from "./career/FmDecisionFocus";
 import FmInboxScreen from "./career/FmInboxScreen";
@@ -22,7 +22,6 @@ import { atStop, fmHref, itemMissing, parseFmHash, PHONE } from "./career/fmRout
 import type { PageId } from "./career/fmRoutes";
 import CareerView from "./career/CareerView";
 import { PAGE_NAME, pageName } from "./career/pageName";
-import { dayStamp } from "./career/fmText";
 import type { ManagerSave, SaveStatus } from "./career/managerSave";
 import FmVetoStage from "./career/FmVetoStage";
 import MatchDialog from "./career/MatchDialog";
@@ -31,7 +30,7 @@ import { useAdvanceController } from "./career/useAdvanceController";
 import type { Advance } from "./career/useAdvanceController";
 import MarketPanel from "./career/MarketPanel";
 import OwnOrg, { ClubCard } from "./career/OwnOrg";
-import { fmWeek, mapCode, mapName, moneyK } from "./career/fmWeek";
+import { fmWeek, moneyK } from "./career/fmWeek";
 import type { FmWeek } from "./career/fmWeek";
 import HltvPortalPanel from "./HltvPortalPanel";
 import NumberShift from "./motion/NumberShift";
@@ -220,9 +219,6 @@ function FmShell({
   useEffect(() => {
     work.current?.scrollTo(0, 0);
   }, [lastMatch]);
-  // O resumo dos dias passados fica na tela em que o avanço parou. Mudou de tela, já foi lido.
-  const [stoppedAt, stopAt] = useState(hash);
-  if (adv.view.running && stoppedAt !== hash) stopAt(hash);
   // Quem respondeu perde o botão que apertou: o foco passa ao assunto da tela.
   const acted = useRef(false);
   useEffect(() => {
@@ -268,7 +264,7 @@ function FmShell({
         <p className="fm-sr" aria-live="polite">
           {announce}
         </p>
-        <FmAdvanceStrip s={s} view={adv.view} save={save} status={saveStatus} quiet={(page === "hub" && !view) || (!adv.view.running && hash !== stoppedAt)} />
+        <FmAdvanceStrip s={s} view={adv.view} save={save} status={saveStatus} />
         {itemMissing(s, route) && (
           <p role="status" className="fm-note">
             {t("fm.advance.unavailable")}
@@ -312,7 +308,7 @@ function FmShell({
             halted={adv.view.halt === "STOP"}
           />
         ) : (
-          <FmOverviewScreen s={s} w={w} world={world} view={adv.view} />
+          <FmOverviewScreen s={s} w={w} world={world} />
         )}
       </main>
       <dialog
@@ -484,7 +480,7 @@ function SideNav({
                 >
                   <Icon name={p.icon} size={18} />
                   <span>{label}</span>
-                  {n > 0 && <span className="fm-count">{n}</span>}
+                  <Count n={n} />
                   {badge?.risk && (
                     <span className="fm-risk" aria-hidden="true">
                       !
@@ -501,7 +497,7 @@ function SideNav({
           >
             <Icon name="Celular" size={18} />
             <span>{t("career.celularDeBastidor2")}</span>
-            {unreadPhone > 0 && <span className="fm-count">{unreadPhone}</span>}
+            <Count n={unreadPhone} />
           </a>
         )}
           </div>
@@ -533,91 +529,30 @@ function TopBar({
   brief: boolean;
   onMenu: () => void;
 }) {
-  const { t } = useI18n();
-  const c = w.club,
-    o = w.opponent,
-    result = w.lastThisWeek,
-    fixture = w.context.fixture,
-    card = useRef<HTMLDetailsElement>(null);
+  const { t } = useI18n(),
+    { fixture, phase } = w.context;
   return (
     <div className="fm-topbar" role="banner" aria-label={t("career.barraDaSemana")}>
       <button className="fm-menu" aria-label={t("career.abrirMenu")} onClick={onMenu}>
         <Icon name="Menu" size={22} />
       </button>
       <WayBack name={(href) => pageName(s, href)} />
-      <div className="fm-when">
+      <DayNow s={s} view={adv.view} event={w.tournament?.name ?? t(phase === "PAUSE" ? "career.pausaNoCircuito" : "fm.overview.noFixture")}>
         <span className="fm-compact-crest" aria-hidden="true">
-          <Logo id={c.id} clubs={s.clubs} />
+          <Logo id={w.club.id} clubs={s.clubs} />
         </span>
-        <small>{dayStamp(s)}</small>
-        <b>{w.tournament?.name ?? t(w.context.phase === "PAUSE" ? "career.pausaNoCircuito" : "fm.overview.noFixture")}</b>
-      </div>
-      {adv.view.running || brief ? (
-        <WeekRuler s={s} />
-      ) : (
-          <>
-            <details className="fm-fixture" ref={card}>
-              <summary aria-label={t("career.detalhesDoConfronto")}>
-                {result ? (
-                  <>
-                    <Logo id={c.id} clubs={s.clubs} />
-                    <span>
-                      {c.tag}{" "}
-                      <b className={result.result === "V" ? "good" : "bad"}>
-                        {result.scoreUser}–{result.scoreOpponent}
-                      </b>{" "}
-                      {result.opponentName}
-                    </span>
-                  </>
-                ) : o ? (
-                  <>
-                    <Logo id={c.id} clubs={s.clubs} />
-                    <span>{t("career.vs", { tag: c.tag, tag2: o.tag, mapId: mapCode(w.mapId), chance: w.chance !== null && ` · ${w.chance}%` })}</span>
-                    <Logo id={o.id} clubs={s.clubs} />
-                  </>
-                ) : (
-                  <span>{t("career.semPartida")}</span>
-                )}
-              </summary>
-              <div className="fm-fixture-card" onClick={(e) => (e.target as Element).closest("a") && card.current?.removeAttribute("open")}>
-                {o && fixture ? (
-                  <>
-                    <strong>{t("career.vs2", { name: c.name, name2: o.name })}</strong>
-                    <p>
-                      {w.venue ? `${td(w.venue.arena)} · ${td(w.venue.city)}` : ""}
-                      <br />
-                      {mapName(w.mapId)}{" "}
-                      {w.mapConfirmed ? t("career.confirmado") : t("career.previsto")}
-                    </p>
-                    <div className="flex">
-                      <a href={fmHref("pre-jogo", fixture.key)}>{t(result ? "fm.overview.report" : "fm.match.preview")}</a>
-                      <a href="#carreira/tatica">{t("career.prepararVetoEPrancheta")}</a>
-                      <a href="#carreira/elenco">{t("career.quinteto")}</a>
-                    </div>
-                  </>
-                ) : (
-                  <p>{t("career.semanaSemConfronto")}{" "}<a href="#carreira/calendario">{t("career.verAgenda")}</a>
-                  </p>
-                )}
-              </div>
-            </details>
-            <dl className="fm-quick">
-              <div>
-                <dt>{t("career.moral")}</dt>
-                <dd className={w.morale < 45 ? "bad" : ""}>
-                  {Math.round(w.morale)}
-                </dd>
-              </div>
-              <div>
-                <dt>{t("career.quimica")}</dt>
-                <dd>{Math.round(s.chemistry)}</dd>
-              </div>
-            </dl>
-          </>
-      )}
+      </DayNow>
+      <WeekRuler s={s} match={brief || !fixture ? undefined : fmHref("pre-jogo", fixture.key)} />
       <MainButton adv={adv} />
     </div>
   );
+}
+
+/** Quantos esperam. Chegou mais um: o número bate de leve. */
+function Count({ n }: { n: number }) {
+  const [was, keep] = useState({ n, up: false });
+  if (was.n !== n) keep({ n, up: n > was.n });
+  return n > 0 && <span key={n} className="fm-count" data-up={was.up || undefined}>{n}</span>;
 }
 
 /** O comando da semana. Mora na barra e, com um assunto aberto por cima da página, continua no mesmo lugar. */

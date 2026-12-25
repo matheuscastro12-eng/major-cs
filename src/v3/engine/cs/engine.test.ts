@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { LiveMatchState, MapId, MapMeta, PlayerRole } from '../../types.ts';
-import { MAP_UNIT_POSITIONS } from '../../data/maps.ts';
+import { MAP_IDS, MAP_UNIT_POSITIONS } from '../../data/maps.ts';
 import { advanceAhead } from '../lookAhead.ts';
 import { createLiveMatchFromLineups, tickLiveMatch } from '../liveMatch.ts';
 import { leap, walk } from './body.ts';
 import { DemoLog, F_FLAGS, F_HP, F_X, F_Y, F_Z, FRAME, ON_AIR } from './demo.ts';
+import { drive } from './feet.ts';
 import { Ground } from './ground.ts';
 import { KNIFE_TOP } from './guns.ts';
 import { flyNades, repeat } from './nades.ts';
@@ -184,6 +185,48 @@ describe('o corpo e o terreno', () => {
     expect(seconds).toBeLessThan(1.2);
     expect(Math.abs(b.y - floor)).toBeLessThan(0.3);
   });
+
+  /** Um corpo sozinho, sem inimigo, com ordem de ir até o callout. */
+  const walker = (on: Stage, from: number, to: string) => {
+    const s = createSim(on.world, 3, [{ side: 'TR', skill: 85, gun: 'AK-47', armor: 'none', cell: from }]);
+    const mark = on.world.anchor(to);
+    Object.assign(s.bots[0], { mode: 'go', arrived: false, mark, goal: mark });
+    const tick = () => { s.t += TICK; drive(on, s, s.bots[0], TICK); };
+    return { b: s.bots[0], tick };
+  };
+
+  it('quem trava numa quina volta para o caminho em menos de um segundo, e chega', () => {
+    const { world, ground } = stage;
+    const { b, tick } = walker(stage, ground.spawns('TR')[0], 'BombsiteA');
+    for (let t = 0; t < 2; t += TICK) tick();
+    // Um vidro em volta dele: a colisão não o deixa sair do palmo em que está.
+    const [x, z] = [b.x, b.z];
+    const free = world.walkTo.bind(world);
+    const glass = vi.spyOn(world, 'walkTo').mockImplementation((from, tx, tz) => (
+      Math.hypot(world.cellX(from) - x, world.cellZ(from) - z) < 0.4 && Math.hypot(tx - x, tz - z) > 0.2 ? -1 : free(from, tx, tz)));
+    let held = 0;
+    try {
+      for (; held < 5 && !b.hop && Math.hypot(b.x - x, b.z - z) < 0.4; held += TICK) tick();
+      expect(held).toBeLessThan(1);
+      for (let t = 0; t < 40 && !b.arrived; t += TICK) tick();
+    } finally {
+      glass.mockRestore();
+    }
+    expect(b.arrived).toBe(true);
+  });
+
+  it('nos sete mapas, de cada base se chega a pé em todo callout, sem parar no caminho', () => {
+    for (const id of MAP_IDS) {
+      const on = id === 'de_dust2' ? stage : stageOf(id);
+      for (const side of ['TR', 'CT'] as const) for (const name of on.world.data.names) {
+        const { b, tick } = walker(on, on.ground.spawns(side)[0], name);
+        let [t, still] = [0, 0];
+        for (; t < 60 && !b.arrived; t += TICK) { tick(); still = Math.max(still, b.stuck); }
+        expect(b.arrived, `${id}: ${side} até ${name}`).toBe(true);
+        expect(still, `${id}: ${side} até ${name}, parado`).toBeLessThan(0.5);
+      }
+    }
+  }, 120_000);
 
   it('no começo do round nada é exposto; com o tempo, o meio do mapa passa a ser', () => {
     const { ground, world } = stage;

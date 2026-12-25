@@ -550,7 +550,9 @@ describe('Arena no clube', () => {
     const result = trainOffline(s, opponent.id, metaOf('de_mirage'), 12)!;
     expect(trainOffline(s, opponent.id, metaOf('de_mirage'), 12)).toEqual(result);
     expect(result).toMatchObject({ ranked: false, coins: 0, points: 0, eloDelta: 0, mapId: 'de_mirage', evolutions: null });
-    expect(Math.max(result.scoreYou, result.scoreOpponent)).toBe(13);
+    // Treze, ou mais quando vai à prorrogação.
+    expect(Math.max(result.scoreYou, result.scoreOpponent)).toBeGreaterThanOrEqual(13);
+    expect(result.scoreYou).not.toBe(result.scoreOpponent);
     const after = applyArenaAttack(s, result);
     expect(after.message).toMatch(/treino offline/);
     expect(after.state).toMatchObject({ utCoins: s.utCoins, elo: s.elo, rivalsPoints: 0 });

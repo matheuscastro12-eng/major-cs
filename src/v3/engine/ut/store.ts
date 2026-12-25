@@ -4,7 +4,7 @@ import type { Rng } from '../../../engine/rng.ts';
 import { REAL_CLUBS } from '../../data/realTeams.ts';
 import { hashSeed } from '../career.ts';
 import {
-  averageOverall, computeUtChemistry, createUtCard, getUtTemplate, parseEvolved, PRINT_RUN, rarityRank, squadProblem, UT_CARD_CATALOG, UT_RARITIES,
+  averageOverall, computeUtChemistry, createUtCard, drawWeights, getUtTemplate, parseEvolved, PRINT_RUN, rarityRank, squadProblem, UT_CARD_CATALOG, UT_RARITIES,
 } from './cards.ts';
 import type { UtCard, UtCardTemplate, UtPack, UtPackId, UtRarity, UtResult, UtSbc, UtSbcEvaluation, UtState } from './types.ts';
 
@@ -32,16 +32,13 @@ export function packChanceOf(pack: UtPack, rarity: UtRarity): number {
 export const packPool = (pack: UtPack, rarity: UtRarity) =>
   UT_CARD_CATALOG.filter((t) => t.rarity === rarity && (!pack.nationality || t.nationality === pack.nationality));
 
-/** Dentro da raridade, quanto maior o overall, mais difícil. */
-export const pullWeight = (t: UtCardTemplate) => 1.09 ** (80 - t.overall);
-
 export function rollPack(pack: UtPack, rng: Rng): UtCardTemplate[] {
   const pulled: UtCardTemplate[] = [];
   while (pulled.length < pack.cards) {
     const rarity = UT_RARITIES[weightedIndex(rng, UT_RARITIES.map((r) => pack.odds[r]))];
     // Sem carta repetida no mesmo pack. O sorteio da raridade não muda por isso.
     const pool = packPool(pack, rarity).filter((t) => !pulled.includes(t));
-    if (pool.length) pulled.push(pool[weightedIndex(rng, pool.map(pullWeight))]);
+    if (pool.length) pulled.push(pool[weightedIndex(rng, drawWeights(pool))]);
   }
   return pulled;
 }

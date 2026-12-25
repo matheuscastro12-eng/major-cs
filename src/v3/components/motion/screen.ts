@@ -239,8 +239,10 @@ export function useScreen(order: Order, over: Over = {}): string {
       touched: Element | null = null;
     const key = () => void (hand = false),
       down = (e: PointerEvent) => {
+        const at = e.target as Element;
         hand = true;
-        touched = e.target as Element;
+        // O botão, e não o ícone dele: o desenho pode trocar entre o toque e a troca de tela.
+        touched = at.closest("a, button, summary") ?? at;
       };
     turn = (next, also, how) => {
       const by = { hand, opener: pressed(hand && touched?.isConnected ? touched : document.activeElement) };
