@@ -5,7 +5,7 @@ import { MAP_UNIT_POSITIONS } from '../../data/maps.ts';
 import type { LethalNade, LiveMatchState, LiveUnit, Side, UtilityId } from '../../types.ts';
 import { callInForce, isBait, isFooled, isSent } from '../calls.ts';
 import { craftOf } from '../plays.ts';
-import { throwTime } from '../tactics/demoPlaybooks.ts';
+import { guardedByCt, throwTime } from '../tactics/demoPlaybooks.ts';
 import { BARE, exposed, share } from './brain.ts';
 import { dropC4, note } from './combat.ts';
 import { DemoLog } from './demo.ts';
@@ -280,9 +280,36 @@ function chooseSpot(s: Sim, st: Stage, b: Bot, landmark: string): number {
 /** Metros de folga para trocar o centro do callout pelo caminho natural. */
 const CUT_M = 6;
 
+/** Os pontos do CT que o caminho a pé de um lugar a outro atravessa, fora aquele de onde ele sai. */
+function guardedOn({ world: w, ground }: Stage, from: number, goal: number): Set<string> {
+  const field = w.field(goal);
+  const guarded = guardedByCt(ground.mapId);
+  const here = w.landmarkOf(from);
+  const names = new Set<string>();
+  for (let node = w.nodeOf[from], k = 0; k < 900; k++) {
+    const next = w.onward(field, node);
+    if (next === node) break;
+    node = next;
+    const name = w.landmarkOf(w.nodeCell[node]);
+    if (name !== here && guarded.has(name)) names.add(name);
+  }
+  return names;
+}
+
+/** Ir direto à última destas paradas atravessa um ponto do CT que a rota, passando por todas elas, contorna. Só o TR dá essa volta. */
+function barred(st: Stage, b: Bot, path: string[], stops: number[]): boolean {
+  if (b.side === 'CT') return false;
+  const direct = guardedOn(st, b.cell, stops[stops.length - 1]);
+  for (const name of path) direct.delete(name);
+  if (!direct.size) return false;
+  const around = stops.map((stop, i) => guardedOn(st, i ? stops[i - 1] : b.cell, stop));
+  return [...direct].some((name) => around.every((names) => !names.has(name)));
+}
+
 /**
  * Que callouts da rota ainda faltam. Na saída, corta os que o caminho direto já cumpre; depois só risca os que passou.
- * Refazer a conta no caminho faria ele hesitar entre dois corredores.
+ * Refazer a conta no caminho faria ele hesitar entre dois corredores. A volta que a rota manda dar por fora de um ponto do
+ * CT o corpo também dá: estar mais perto da parada seguinte pelo caminho proibido não é ter passado por esta.
  */
 function passBy(st: Stage, u: LiveUnit, b: Bot): void {
   const w = st.world;
@@ -295,7 +322,7 @@ function passBy(st: Stage, u: LiveUnit, b: Bot): void {
     let chain = cells.length ? far(cells[0]) : 0;
     for (let k = 1; k < cells.length; k++) {
       chain += far(cells[k], cells[k - 1]);
-      if (far(cells[k]) >= chain - CUT_M - chain * 0.06) skip = k;
+      if (far(cells[k]) >= chain - CUT_M - chain * 0.06 && !barred(st, b, path, cells.slice(0, k + 1))) skip = k;
     }
     // O último trecho vai direto para o ponto, que fica em volta do callout.
     b.via = cells.slice(skip, -1);
@@ -304,7 +331,7 @@ function passBy(st: Stage, u: LiveUnit, b: Bot): void {
   b.road = road;
   while (b.via.length) {
     const [at, next = b.mark] = b.via;
-    if (far(at) >= 4 && far(next) >= far(next, at) + 1) break;
+    if (far(at) >= 4 && (far(next) >= far(next, at) + 1 || barred(st, b, path, [at, next]))) break;
     b.via = b.via.slice(1);
   }
 }

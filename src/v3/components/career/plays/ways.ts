@@ -5,7 +5,7 @@ import { PLAY_THROWS } from "../../../data/playThrows";
 import { PLAY_ROLES } from "../../../data/plays";
 import type { Play, PlayNade } from "../../../data/plays";
 import { RADAR_POINTS } from "../../../data/radarPoints";
-import { findPath } from "../../../engine/liveMatch";
+import { findPath, quietPath } from "../../../engine/liveMatch";
 import type { MapId, PlayerRole, PlayMastery } from "../../../types";
 import { BOUNDS, LOWER_BOUNDS, onFloor } from "../radarFloors";
 
@@ -79,10 +79,11 @@ function join(parts: Way[]): Way {
   return out;
 }
 
-/** O caminho a pé por estes lugares, na ordem. */
-export function wayOf(map: MapId, spots: readonly string[]): Way {
-  const stops = [spots[0]];
-  for (const to of spots.slice(1)) stops.push(...findPath(map, stops.at(-1)!, to));
+/** O caminho a pé por estes lugares, na ordem. De TR, do ponto de espera ao primeiro deles ele dá a volta por fora dos pontos do CT, como em campo. */
+export function wayOf(map: MapId, spots: readonly string[], quiet = false): Way {
+  const stops = [spots[0]],
+    goals = quiet && spots.length > 1 ? [...quietPath(map, spots[0], spots[1]), ...spots.slice(2)] : spots.slice(1);
+  for (const to of goals) stops.push(...findPath(map, stops.at(-1)!, to));
   return stops.length < 2 ? [[pointOf(map, stops[0])]] : join(stops.slice(1).map((to, i) => lane(map, stops[i], to)));
 }
 
@@ -174,12 +175,12 @@ function detour(way: Way, p: Point): [there: Way, back: Way] {
 }
 
 /** O filme de um homem: espera, sai do caminho para jogar as granadas dele, segura até a hora e entra. */
-export function filmOf(map: MapId, stops: readonly string[], slot: PlayerRole, mastery: PlayMastery, throws: readonly Throw[]): Frame[] {
+export function filmOf(map: MapId, stops: readonly string[], slot: PlayerRole, mastery: PlayMastery, throws: readonly Throw[], quiet = false): Frame[] {
   const start = pointOf(map, stops[0]),
     late = lateOf(slot, mastery),
     mine = throws.filter((x) => x.nade.by === slot).sort((a, b) => a.at - b.at),
     frames: Frame[] = [{ ...start, at: 0 }];
-  let way = wayOf(map, stops),
+  let way = wayOf(map, stops, quiet),
     now: number = CLOCK.START;
   for (const { from, at } of mine) {
     const [there, back] = detour(way, from);

@@ -88,9 +88,10 @@ export default function PlayRadar({ play, mastery, men, spots, allowed, theirs, 
   const script = useMemo(() => {
     const stops = stopsOf(play, spots, theirs),
       throws = throwsOf(play, spots, mastery),
-      films = Object.fromEntries(PLAY_ROLES.map((slot) => [slot, filmOf(map, stops[slot], slot, mastery, throws)])) as Record<PlayerRole, Frame[]>;
+      quiet = play.side === "TR",
+      films = Object.fromEntries(PLAY_ROLES.map((slot) => [slot, filmOf(map, stops[slot], slot, mastery, throws, quiet)])) as Record<PlayerRole, Frame[]>;
     return {
-      films, throws, ways: PLAY_ROLES.map((slot) => ({ slot, way: wayOf(map, stops[slot]) })), forks: forksOf(play, spots),
+      films, throws, ways: PLAY_ROLES.map((slot) => ({ slot, way: wayOf(map, stops[slot], quiet) })), forks: forksOf(play, spots),
       // De onde sai e onde chega cada um: são os lugares que a lista dos cinco cita.
       said: PLAY_ROLES.flatMap((slot) => [stops[slot][0], stops[slot].at(-1)!]),
     };

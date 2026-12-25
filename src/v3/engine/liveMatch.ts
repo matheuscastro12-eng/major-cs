@@ -1,7 +1,7 @@
 import { HALFTIME_AFTER_ROUND, isMapOver, isMapPoint, opensHalf, OVERTIME_HALF, OVERTIME_MONEY, REGULATION_ROUNDS, roundsToWin, swapsBy } from './overtime.ts';
 import { makeRng, pick, weightedIndex } from '../../engine/rng.ts';
 import type { Rng } from '../../engine/rng.ts';
-import { findPlan, MAP_LANES, MAP_TACTICAL_PLANS, MAP_UNIT_POSITIONS } from '../data/maps.ts';
+import { findPlan, MAP_LANES, MAP_TACTICAL_PLANS, MAP_UNIT_POSITIONS, STAGE_LANES } from '../data/maps.ts';
 import { LANE_METRES } from '../data/laneLengths.ts';
 import { OPPONENT_LINEUPS } from '../data/initialState.ts';
 import type { Play, PlayKind } from '../data/plays.ts';
@@ -20,6 +20,7 @@ import type { CoachOrder } from './coach.ts';
 import { bombMetres, bombNote, ENGINE_STEP, facesDanger, grip, inDanger, onBomb, openRound, plantAt, postedAt, stepEngine } from './cs/match.ts';
 import type { MatchHooks } from './cs/match.ts';
 import { atDoor, cloneSim } from './cs/state.ts';
+import type { Stage } from './cs/state.ts';
 import { flashArchitectBonus, headshotBonus, isEntering, playStyleEdge } from './playStyles.ts';
 import {
   attributeEdge, castHolds, focusEdge, formSwing, OPENER_METRES, readSpeed, situationOf, tradeChance,
@@ -32,7 +33,7 @@ import { benchLogit, closePrep, notePrep } from './prep.ts';
 import { isOffBook, MOVE_SHAPE, MOVE_TEMPO, planMove } from './underdog.ts';
 import { readRoundFacts } from './matchCauses.ts';
 import { sightLevel } from './sight.ts';
-import { classifyDemoBuy, EXECUTE_CLOCK_RANGE, ctHolds, ctRotationDelay, demoHeadshotRate, demoZoneOf, engineHeadStart, executeUtility, lightOn, pickCtSetup, pickTrStrat, postplantHolds, sampleFirstContact, sampleFirstZone, trHolds } from './tactics/demoPlaybooks.ts';
+import { classifyDemoBuy, EXECUTE_CLOCK_RANGE, ctHolds, ctRotationDelay, demoHeadshotRate, demoZoneOf, engineHeadStart, executeUtility, GUARDED_COST, guardedByCt, lightOn, pickCtSetup, pickTrStrat, postplantHolds, sampleFirstContact, sampleFirstZone, trHolds } from './tactics/demoPlaybooks.ts';
 import type { DemoBuy, TrShape, TrStrat, Zone } from './tactics/demoPlaybooks.ts';
 
 // ─── Regras ──────────────────────────────────────────────────────────────────
@@ -186,26 +187,23 @@ export function findPath(mapId: MapId, from: string, to: string): string[] {
 
 /** Metros de caminho entre dois callouts vizinhos. */
 export function laneMetres(mapId: MapId, from: string, to: string): number {
-  const lanes = LANE_METRES[mapId];
-  return lanes[`${from}|${to}`] ?? lanes[`${to}|${from}`] ?? 20;
+  const read = (lanes?: Readonly<Record<string, number>>) => lanes?.[`${from}|${to}`] ?? lanes?.[`${to}|${from}`];
+  return read(LANE_METRES[mapId]) ?? read(STAGE_LANES[mapId]) ?? 20;
 }
 
 /** Caminho do TR antes da execução: prefere a volta por dentro do próprio lado a cruzar um ponto que o CT costuma segurar. */
-function quietPath(mapId: MapId, from: string, to: string): string[] {
+export function quietPath(mapId: MapId, from: string, to: string): string[] {
   if (from === to) return [];
   const key = `${mapId}|${from}|${to}|quiet`;
   let path = pathCache.get(key);
   if (!path) {
-    const zones: Zone[] = ['A', 'M', 'B'];
-    const ours = new Set(zones.flatMap((zone) => trHolds(mapId, zone)).filter((h) => h.share >= 0.08).map((h) => h.k));
-    const held = new Set(zones.flatMap((zone) => ctHolds(mapId, zone)).filter((h) => h.share >= 0.04 && !ours.has(h.k)).map((h) => h.k));
-    path = searchPath(mapId, from, to, held);
+    path = searchPath(mapId, from, to, guardedByCt(mapId));
     pathCache.set(key, path);
   }
   return [...path];
 }
 
-function searchPath(mapId: MapId, from: string, to: string, avoid?: Set<string>): string[] {
+function searchPath(mapId: MapId, from: string, to: string, avoid?: ReadonlySet<string>): string[] {
   const graph = laneGraph(mapId);
   const walked = new Map<string, number>([[from, 0]]);
   const previous = new Map<string, string>();
@@ -219,7 +217,7 @@ function searchPath(mapId: MapId, from: string, to: string, avoid?: Set<string>)
       return path;
     }
     for (const next of graph.get(node) ?? []) {
-      const total = walked.get(node)! + laneMetres(mapId, node, next) * (avoid?.has(next) && next !== to ? 5 : 1);
+      const total = walked.get(node)! + laneMetres(mapId, node, next) * (avoid?.has(next) && next !== to ? GUARDED_COST : 1);
       if (total >= (walked.get(next) ?? Infinity)) continue;
       walked.set(next, total);
       previous.set(next, node);
@@ -2417,7 +2415,7 @@ const ENGINE_POINTS_PER_LOGIT = 43.6;
  */
 export const ENGINE_SIDE: Record<MapId, { hold: number; retake: number }> = {
   de_mirage: { hold: 0.3, retake: -0.75 }, de_inferno: { hold: 0.18, retake: -0.5 }, de_dust2: { hold: 0.17, retake: -0.4 }, de_ancient: { hold: 0.17, retake: -0.75 },
-  de_anubis: { hold: 0.18, retake: -0.35 }, de_nuke: { hold: 0.26, retake: -0.55 }, de_train: { hold: 0.06, retake: 0.05 },
+  de_anubis: { hold: 0.26, retake: -0.5 }, de_nuke: { hold: 0.26, retake: -0.75 }, de_train: { hold: 0.34, retake: -0.4 },
 };
 
 /**
@@ -2680,6 +2678,16 @@ function cloneMatch(m: LiveMatchState): LiveMatchState {
   };
 }
 
+/** A partida traça a largada do TR no grafo do radar. No mapa de verdade há corredor que ele não tem, e a rota passa a usar. A que o jogador mandou fica como está. */
+function takeStageLanes(m: LiveMatchState, { ground }: Stage): void {
+  if (!STAGE_LANES[m.mapId]) return;
+  for (const u of alive(m, 'TR')) {
+    const way = [u.targetLandmark, ...u.route];
+    const end = way[way.length - 1];
+    if (way.join() === quietPath(m.mapId, 'TSpawn', end).join()) [u.targetLandmark, ...u.route] = ground.way('TSpawn', end, true);
+  }
+}
+
 function step(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng): void {
   // Save aberto sem o mundo carregado: a simulação de corredor leva o round até o fim.
   if (!meta.stage) leaveEngine(m);
@@ -2697,6 +2705,7 @@ function step(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng): void {
   }
 
   if (meta.stage && !m.sim && m.roundElapsedSec === 0) {
+    takeStageLanes(m, meta.stage);
     m.sim = openRound(m, meta.stage, Math.floor(rng() * 4294967296), headshotBonus);
     keepNades(m, meta.stage);
     // A hora marcada foi contada nos corredores de linha reta. A pé o time demora mais, e sai antes para plantar na hora das demos.
