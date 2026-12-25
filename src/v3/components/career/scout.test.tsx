@@ -15,7 +15,7 @@ afterAll(() => setLocale(before));
 
 const letterOf = (s: F.FmCareerState) => s.inbox.find((m) => m.from === "OLHEIRO" && !m.answered && m.choices.length)!;
 const answer = (s: F.FmCareerState, id: string) => F.answerInboxMessage(s, letterOf(s).id, id);
-const sent = F.launchScoutingMission(quiet(career("fluxo")), "BR/SA"),
+const sent = F.launchScoutingMission(quiet(career("galorys")), "BR/SA"),
   report = advance(sent, F.missionPlan(sent).weeks),
   [focusOrder, watchOrder, keepOrder] = letterOf(report).choices.map((c) => c.scout!),
   kid = report.academy.find((p) => p.id === (focusOrder as { prospectId: string }).prospectId)!,

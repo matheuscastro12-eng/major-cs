@@ -1,6 +1,6 @@
 // De quem é a camisa: clube de origem de cada foto e o corpo que veste os reforços.
 import { isWholePhoto, playerPhoto } from "../data/playerPhotos";
-import { REAL_CLUBS, getClubById } from "../data/realTeams";
+import { CIRCUIT, REAL_CLUBS, getClubById } from "../data/realTeams";
 
 const key = (s: string) => s.trim().toLowerCase();
 // Prefer portraits with a confirmed shirt when a starter's photo predates a move.
@@ -23,12 +23,14 @@ export const shirtPhoto = (clubId: string, bad: string[] = []): string | undefin
     .sort((a, b) => Number(!!b?.startsWith("/")) - Number(!!a?.startsWith("/")))
     .find((url) => url && !isWholePhoto(url));
 
-/** Clubes que entraram em 24/12/2026: quem chega fica com a própria foto, e o escudo ao lado diz onde ele joga. */
+/** Clubes que entraram em 24/12/2026, com o resto do circuito. */
 const OWN_PHOTO = new Set([
   "betboom", "fut", "1win", "nip", "100thieves", "fnatic", "eternalfire", "hotu", "sinners", "luminosity", "magic", "sangal", "jijiehao",
   "k27", "nrg", "galorys", "shinden", "bountyhunters",
 ]);
-export const keepsOwnPhoto = (clubId: string): boolean => OWN_PHOTO.has(clubId);
+const isNewClub = (clubId?: string): boolean => !!clubId && (OWN_PHOTO.has(clubId) || clubId in CIRCUIT);
+/** Quem chega a um clube novo, ou sai de um, aparece com a própria foto. O escudo ao lado diz onde ele joga. */
+export const keepsOwnPhoto = (nick: string, clubId: string): boolean => isNewClub(clubId) || isNewClub(shirtClub(nick));
 
 /** Veio de outro clube: a foto dele é a de antes, e o escudo do atual aparece ao lado do rosto. */
 export function hasMoved(nick: string, clubId: string): boolean {

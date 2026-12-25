@@ -14,7 +14,7 @@ const edit = (s: FmCareerState, change: Partial<SponsorGoal>): FmCareerState =>
 const atWork = (id: string, confidence = 80) => trust(rich(quiet(advance(career(id), 3)), 400), confidence);
 
 describe('o adiantamento do conselho', () => {
-  it.each(['vitality', 'liquid', 'fluxo'])('%s: cada ponto de confiança vale dinheiro, e o pedido faz o que a tela prometeu', (id) => {
+  it.each(['vitality', 'liquid', 'galorys'])('%s: cada ponto de confiança vale dinheiro, e o pedido faz o que a tela prometeu', (id) => {
     const s = atWork(id), offer = F.boardAdvance(s), month = F.getUserClub(s).monthlySponsorK;
     expect(offer.blocked).toBeNull();
     expect(F.boardAdvance(trust(s, 100)).amountK).toBe(month);
@@ -65,7 +65,7 @@ describe('o adiantamento do conselho', () => {
   });
 
   it('com pouca confiança ou em ultimato, o conselho não adianta', () => {
-    const low = atWork('fluxo', F.ADVANCE.from - 1);
+    const low = atWork('galorys', F.ADVANCE.from - 1);
     expect(F.boardAdvance(low).blocked).toBe('LOW');
     expect(F.askAdvance(low)).toBe(low);
     expect(F.boardAdvance(trust(low, F.ADVANCE.from)).blocked).toBeNull();
@@ -75,7 +75,7 @@ describe('o adiantamento do conselho', () => {
   });
 
   it('a conversa do split aperta a meta do patrocinador, nunca a do adiantamento', () => {
-    const asked = F.askAdvance(atWork('fluxo'));
+    const asked = F.askAdvance(atWork('galorys'));
     expect(asked.boardroom.goals[0].advance).toBeDefined();
     expect(winsGoal(asked)).toMatchObject({ kind: 'VITORIAS' });
     expect(winsGoal(asked)!.advance).toBeUndefined();

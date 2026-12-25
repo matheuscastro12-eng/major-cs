@@ -9,7 +9,7 @@ import { Go, Move } from "./bits";
 import { Block } from "./Front";
 import { ListTools, More } from "./ListTools";
 import { chunks, finds, PAGE, regionsOf, useKept, useMore } from "./lists";
-import { pageHref, points } from "./text";
+import { gapText, pageHref, points } from "./text";
 import type { PortalWorld } from "./worlds";
 
 /** place: a posição no recorte. No mundo inteiro, ao lado do nome vai a região; numa região, a posição mundial. */
@@ -40,7 +40,7 @@ export default function RankingPage({ world, base }: { world: PortalWorld; base:
     list = (rows: HltvRankingRow[]) => rows.map((r) => <Row key={r.clubId} r={r} place={place.get(r.clubId)!} note={all ? r.region : `#${r.rank}`} world={world} base={base} />);
   return (
     <div className="hl-page">
-      <Block title={t("hltv.rankingMundial")} note={!query && mine && next ? t("hltv.gap", { points: points(next.gap), name: next.row.name }) : undefined}>
+      <Block title={t("hltv.rankingMundial")} note={!query && mine && next ? gapText(next.gap, next.row.name) : undefined}>
         <ListTools slices={[{ id: "ALL", label: t("fm.nav.world") }, ...regionsOf(world.ranking)]} everything="ALL" value={value} keep={keep} find={t("hltv.findTeam")} />
         {!found.length && <p className="hl-none" role="status">{t("hltv.noTeam")}</p>}
         {chunks(top, PAGE).map((rows) => <ol key={rows[0].clubId} className="hl-rank hl-table" data-page="">{list(rows)}</ol>)}

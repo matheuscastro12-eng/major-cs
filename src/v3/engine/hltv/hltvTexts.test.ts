@@ -160,7 +160,7 @@ describe('textos do portal e do celular', () => {
       'Major Budapest', 'Major Shanghai', 'Open Qualifier', 'Thunderpick World Championship',
     ];
     const a = [
-      'BLAST Open Copenhagen', 'BLAST Rivals Copenhagen', 'Cash Cup', 'ESL Challenger LAN Copenhagen', 'ESL Challenger LAN Malta', 'ESL Challenger League EU',
+      'BLAST Open Copenhagen', 'BLAST Rivals Copenhagen', 'Cash Cup', 'ESL Challenger LAN Copenhagen', 'ESL Challenger LAN Malta', 'ESL Challenger League AP', 'ESL Challenger League EU',
       'ESL Challenger League NA', 'ESL Challenger League SA', 'ESL Pro League Malta', 'Elisa Masters', 'Esports World Cup Riyadh', 'FiReLEAGUE', 'GC Série A',
       'IEM Cologne', 'IEM Katowice', 'IEM Rio', 'Ladder da madrugada', 'Liga Dust2 Brasil', 'PGL Masters',
     ];

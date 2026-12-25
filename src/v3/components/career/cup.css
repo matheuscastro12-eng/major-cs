@@ -245,6 +245,8 @@ a:is(.cup-duel, .cup-game)[data-mine]:hover { background: var(--selected); text-
 }
 @container fm-work (width < 720px) {
   .fm-overview { --cup-bleed: 12px; }
+  /* Mapa e formato na linha deles: no dia do jogo o caminho ao lado sai, e o cartão não encolhe. */
+  .cup-next-when > span:last-child { flex-basis: 100%; }
   .cup-top { flex-wrap: wrap; gap: 0 12px; padding-block: 4px; }
   .cup-plan-line { order: 1; flex: 1 0 100%; padding-block: 2px 6px; }
   .cup-field ol[data-size] { --cols: 8; }

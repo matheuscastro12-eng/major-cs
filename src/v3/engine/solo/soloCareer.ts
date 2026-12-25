@@ -5,15 +5,15 @@ import type { Rng } from '../../../engine/rng.ts';
 import { createVetoState } from '../../data/initialState.ts';
 import { MAP_IDS } from '../../data/maps.ts';
 import {
-  ACADEMY_PROSPECTS_POOL, buildPlayer, getClubById, marketSalaryK, PLAYER_ROLES, REAL_CLUBS,
+  ACADEMY_PROSPECTS_POOL, buildPlayer, getClubById, marketSalaryK, PLAYER_ROLES, REAL_CLUBS, regionOfNation,
 } from '../../data/realTeams.ts';
-import type { ClubTier, RealClub, RegionId } from '../../data/realTeams.ts';
+import type { ClubTier, RealClub } from '../../data/realTeams.ts';
 import { getActiveTournamentForWeek, getCalendarWeek, MAJOR_FIELD, opensTwoWeeks, SEASON_WEEKS, VENUE_THEMES } from '../../data/tournaments.ts';
 import type { Tournament } from '../../data/tournaments.ts';
 import type { ClubInfo, FormResult, LiveMatchState, MapId, NewsItem, PlayerAttributes, PrepCard, VetoState } from '../../types.ts';
 import { clamp, decimalText, hashSeed, mapDisplayName, roleScore } from '../career.ts';
 import { createCoach } from '../coach.ts';
-import { ageGrowthFactor, lineupStrength, tierForRank, toClubInfo, vrsExpectation, winProbability } from '../career/shared.ts';
+import { ageGrowthFactor, lineupStrength, rungOf, tierForRank, toClubInfo, vrsExpectation, winProbability } from '../career/shared.ts';
 import { pressureWeight } from '../immersion/backstagePhone.ts';
 import type { PhoneFact } from '../immersion/backstagePhone.ts';
 import { computeHltvPostMatchSummary, createLiveMatchFromLineups, getOpponentScore, getUserScore } from '../liveMatch.ts';
@@ -87,14 +87,6 @@ export function loadSoloCareer(storage?: SaveStorage): SoloCareerState | null {
 
 // ─── Criação ─────────────────────────────────────────────────────────────────
 
-const REGION_OF: Record<string, RegionId> = {
-  BR: 'BR/SA', AR: 'BR/SA', UY: 'BR/SA', CL: 'BR/SA', PE: 'BR/SA', CO: 'BR/SA', PY: 'BR/SA',
-  US: 'NA', CA: 'NA', MX: 'NA', RU: 'CIS', UA: 'CIS', KZ: 'CIS', BY: 'CIS',
-  CN: 'ASIA', MN: 'ASIA', JP: 'ASIA', KR: 'ASIA', AU: 'ASIA', NZ: 'ASIA', IN: 'ASIA',
-};
-
-export const regionOfNationality = (code: string): RegionId => REGION_OF[code.toUpperCase()] ?? 'EU';
-
 const emptySeason = (): SoloSeasonStats => ({ ...emptyTally(), maps: 0, wins: 0, kills: 0, deaths: 0, plainRatingSum: 0 });
 
 /** Letras que cabem no nick. O formulário para aqui, e o motor corta o que passar. */
@@ -107,7 +99,7 @@ export function createSoloCareer(input: CreateSoloInput): SoloCareerState {
   const seed = input.seed ?? randomSeed();
   const age = clamp(Math.round(input.age), 16, 19);
   const nationality = (input.nationality ?? 'BR').trim().toUpperCase() || 'BR';
-  const region = regionOfNationality(nationality);
+  const region = regionOfNation(nationality);
   const base = buildPlayer({
     id: `solo-${seed}`, nick, nationality, age, role: input.role, overall: 60, clubId: 'solo', isStarter: true,
   });
@@ -465,7 +457,8 @@ const SCOUT_MARGIN: Record<ClubTier, number> = { 1: 2, 2: 4, 3: 7 };
 const ROLE_SALARY: Record<SoloRolePromise, number> = { ACADEMIA: 0.3, RESERVA: 0.6, ROTACAO: 0.8, TITULAR: 1, ESTRELA: 1.2 };
 const TIER_SALARY: Record<ClubTier, number> = { 1: 1.25, 2: 1.05, 3: 0.9 };
 
-const prestigeOf = (rank: number) => clamp(Math.round(101 - rank * 2.2), 8, 99);
+/** Do 42º para baixo a diferença entre um clube e outro é pequena, mas existe. */
+const prestigeOf = (rank: number) => clamp(Math.round(101 - Math.min(rank, 42) * 2.2 - Math.max(0, rank - 42) * 0.05), 1, 99);
 
 const incumbentOf = (state: SoloCareerState, clubId: string) =>
   getClubById(clubId)!.players.find((p) => p.isStarter && p.role === state.player.role)!;
@@ -516,7 +509,7 @@ function addOffer(state: SoloCareerState, offer: SoloOffer): SoloCareerState {
 function scoutingClubs(state: SoloCareerState): SoloClubStanding[] {
   const current = state.clubs.find((c) => c.id === state.contract?.clubId);
   return state.clubs.filter((c) => c.id !== current?.id && (c.tier < 3 || c.region === state.player.region)
-    && (!current || isAmateur(state) || c.vrsRank < current.vrsRank + 4));
+    && (!current || isAmateur(state) || rungOf(c.vrsRank) < rungOf(current.vrsRank) + 4));
 }
 
 const isAmateur = (state: SoloCareerState) => !state.contract || state.contract.rolePromise === 'ACADEMIA';
@@ -687,11 +680,11 @@ function chooseRival(state: SoloCareerState, t: Tournament | null, club: RealClu
   const regional = others.filter((c) => !regions.length || regions.includes(c.region));
   const field = regional.filter((c) => c.vrsRank <= worst);
   // Final é contra gente de cima.
-  const target = club.vrsRank - (phase === 'FINAL' ? 4 : phase === 'SEMIFINAL' ? 2 : 0);
+  const target = rungOf(club.vrsRank) - (phase === 'FINAL' ? 4 : phase === 'SEMIFINAL' ? 2 : 0);
   const recent = state.history.slice(0, 3).map((h) => h.fixture.opponentId);
   const [best] = (field.length ? field : regional.length ? regional : others)
     // Onde o rival de geração joga, a tabela dá um jeito de juntar os dois.
-    .map((c) => ({ id: c.id, cost: Math.abs(c.vrsRank - target) + (recent.includes(c.id) ? 10 : 0) - (t && c.id === state.nemesis.clubId ? DUEL_PULL : 0) + rng() * 8 }))
+    .map((c) => ({ id: c.id, cost: Math.abs(rungOf(c.vrsRank) - target) + (recent.includes(c.id) ? 10 : 0) - (t && c.id === state.nemesis.clubId ? DUEL_PULL : 0) + rng() * 8 }))
     .sort((a, b) => a.cost - b.cost);
   return clubInSave(state, best.id)!;
 }

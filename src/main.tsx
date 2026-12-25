@@ -5,10 +5,15 @@ import { isDesktopLauncherMode } from './desktop/tauriBridge.ts'
 import { noteTrouble, watchTrouble } from './v3/components/report/trouble.ts'
 import { openLocale } from './v3/i18n/core.ts'
 import App from './App.tsx'
+import { movedTo } from './oldAddress.ts'
 import Opened from './Opened.tsx'
 
 const DesktopLauncherGate = lazy(() => import('./desktop/DesktopLauncherGate.tsx'))
 const AdminCrmRoute = lazy(() => import('./desktop/AdminCrmRoute.tsx'))
+
+// Antes de qualquer tela ler o endereço.
+const moved = movedTo(location)
+if (moved) history.replaceState(null, '', moved)
 
 const isAdminCrmRoute = /^\/admin(\/(receita|acessos|financeiro))?\/?$/.test(location.pathname)
 

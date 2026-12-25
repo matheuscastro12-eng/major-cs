@@ -9,7 +9,7 @@ import {
 import type { FixtureOutcome, StageKey, StageKind, StageStanding } from './formats.ts';
 import { makeRng } from '../../../engine/rng.ts';
 import { hashSeed } from '../career.ts';
-import { absWeek, getUserClub } from './shared.ts';
+import { absWeek, getUserClub, rungOf } from './shared.ts';
 import type { FmBestOf, FmCareerState, FmCompetition, FmHonour, FmMatchRecord, FmNode } from './types.ts';
 
 type Cycle = NonNullable<Tournament['majorCycle']>;
@@ -74,6 +74,9 @@ function drawPots(state: FmCareerState, t: Tournament, ranked: RealClub[]): Real
   return ranked.map((c, i) => ({ c, at: Math.floor(i / pot) + rng() })).sort((a, b) => a.at - b.at).map(({ c }) => c);
 }
 
+/** Degraus de folga na escolha: sem ela, os mesmos vizinhos de ranking jogariam todo evento juntos. */
+const FIELD_MIX = 8;
+
 function pickField(state: FmCareerState, t: Tournament, userIn: boolean): FmCompetition['field'] {
   const { size } = FORMATS[t.format!];
   const user = state.clubs.find((c) => c.id === state.userClubId)!;
@@ -82,13 +85,15 @@ function pickField(state: FmCareerState, t: Tournament, userIn: boolean): FmComp
   // Quem ganhou a vaga num qualificatório entra antes do ranking.
   const spots = new Set((state.spots ?? []).filter((x) => x.season === state.season && x.tournamentId === t.id).map((x) => x.clubId));
   const home = t.tier === 3 ? [user.region] : t.regions;
+  const rng = makeRng(hashSeed(`${saltOf(state)}-convites-${state.season}-${t.id}`));
   const cost = (c: RealClub): number => {
     if (invited) return (invited.includes(c.id) ? 0 : 1000) + c.vrsRank;
     if (spots.has(c.id)) return -1;
     if (t.tier === 1) return c.vrsRank;
     // Fora do Tier 1: quem não está em outro evento, da região e da faixa do torneio, perto do clube no ranking.
     const outside = c.vrsRank < t.minVrsRank || c.vrsRank > t.maxVrsRank;
-    return (busy.has(c.id) ? 4000 : 0) + (home.length && !home.includes(c.region) ? 400 : 0) + (outside ? 100 : 0) + Math.abs(c.vrsRank - user.vrsRank);
+    return (busy.has(c.id) ? 4000 : 0) + (home.length && !home.includes(c.region) ? 400 : 0) + (outside ? 100 : 0)
+      + Math.abs(rungOf(c.vrsRank) - rungOf(user.vrsRank)) + rng() * FIELD_MIX;
   };
   const rivals = state.clubs.filter((c) => c.id !== user.id).map((c) => ({ c, cost: cost(c) })).sort((a, b) => a.cost - b.cost || a.c.vrsRank - b.c.vrsRank);
   const ranked = [...(userIn ? [user] : []), ...rivals.map(({ c }) => c)].slice(0, size)

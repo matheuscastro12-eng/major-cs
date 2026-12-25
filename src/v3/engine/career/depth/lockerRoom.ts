@@ -17,13 +17,15 @@ import { isShutWeek } from './window.ts';
 // ─── Idioma ──────────────────────────────────────────────────────────────────
 
 const LANGUAGE_OF: Record<string, LanguageCode> = {
-  BR: 'pt', PT: 'pt', AR: 'es', UY: 'es', CL: 'es', ES: 'es', GT: 'es', US: 'en', CA: 'en', GB: 'en', AU: 'en', NZ: 'en', ZA: 'en', EU: 'en',
-  RU: 'ru', UA: 'ru', BY: 'ru', KZ: 'ru', UZ: 'ru', AM: 'ru', AZ: 'ru', FR: 'fr', BE: 'fr', LU: 'fr', DE: 'de', AT: 'de', CH: 'de',
-  DK: 'da', SE: 'sv', NO: 'sv', PL: 'pl', TR: 'tr', CN: 'zh', MN: 'mn', SA: 'ar', JO: 'ar', LB: 'ar', IQ: 'ar', PS: 'ar',
+  BR: 'pt', PT: 'pt', AR: 'es', UY: 'es', CL: 'es', ES: 'es', GT: 'es', MX: 'es', PE: 'es', CO: 'es',
+  US: 'en', CA: 'en', GB: 'en', IE: 'en', AU: 'en', NZ: 'en', ZA: 'en', PK: 'en', EU: 'en',
+  RU: 'ru', UA: 'ru', BY: 'ru', KZ: 'ru', UZ: 'ru', AM: 'ru', AZ: 'ru', KG: 'ru', FR: 'fr', BE: 'fr', LU: 'fr', DE: 'de', AT: 'de', CH: 'de',
+  DK: 'da', SE: 'sv', NO: 'sv', FI: 'fi', PL: 'pl', CZ: 'cs', SK: 'cs', HU: 'hu', RO: 'ro', BG: 'bg', TR: 'tr',
+  RS: 'sr', BA: 'sr', HR: 'sr', ME: 'sr', MK: 'sr', XK: 'sq', AL: 'sq', CN: 'zh', MY: 'zh', MN: 'mn', SA: 'ar', JO: 'ar', LB: 'ar', IQ: 'ar', PS: 'ar',
 };
 export const LANGUAGE_LABEL: Record<LanguageCode, string> = {
-  pt: 'Português', es: 'Espanhol', en: 'Inglês', ru: 'Russo', fr: 'Francês', de: 'Alemão', da: 'Dinamarquês', sv: 'Sueco', pl: 'Polonês',
-  tr: 'Turco', zh: 'Chinês', mn: 'Mongol', ar: 'Árabe', outra: 'Outro idioma',
+  pt: 'Português', es: 'Espanhol', en: 'Inglês', ru: 'Russo', fr: 'Francês', de: 'Alemão', da: 'Dinamarquês', sv: 'Sueco', fi: 'Finlandês',
+  pl: 'Polonês', cs: 'Tcheco', hu: 'Húngaro', ro: 'Romeno', bg: 'Búlgaro', sr: 'Sérvio', sq: 'Albanês', tr: 'Turco', zh: 'Chinês', mn: 'Mongol', ar: 'Árabe', outra: 'Outro idioma',
 };
 export const nativeLanguageOf = (nationality: string): LanguageCode => LANGUAGE_OF[nationality] ?? 'outra';
 

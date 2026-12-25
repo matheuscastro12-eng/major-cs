@@ -35,6 +35,8 @@ export const cityOf = (e: PortalEvent) => (e.lan ? td(VENUE_THEMES[e.venue].city
 export const eventLine = (e: PortalEvent) => [weeksText(e), cityOf(e), moneyK(e.prizePoolK)].join(" · ");
 
 export const points = (n: number) => formatNumber(n);
+/** Quanto falta para passar quem está logo acima no ranking. */
+export const gapText = (gap: number, name: string) => (gap === 1 ? t("hltv.gapOne", { name }) : t("hltv.gap", { points: points(gap), name }));
 
 export const METRIC_LABEL: Record<HltvMetric, () => string> = {
   RATING: () => t("hltv.rating21"), ADR: () => "ADR", KAST: () => "KAST", IMPACT: () => t("hltv.impact"), CLUTCHES: () => t("hltv.clutches"),

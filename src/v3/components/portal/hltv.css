@@ -316,7 +316,7 @@
 .hl .hl-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; }
 .hl .hl-tools > div { display: flex; gap: 4px; min-width: 0; overflow: auto hidden; scrollbar-width: none; }
 .hl .hl-tools button { flex: none; min-height: 38px; padding: 6px 12px; border: 0; border-radius: 6px; background: var(--panel); font: var(--control); }
-.hl .hl-tools button:hover:enabled { background: var(--raised); color: inherit; }
+.hl .hl-tools button:not([aria-pressed="true"]):hover:enabled { background: var(--raised); color: inherit; }
 .hl .hl-tools button[aria-pressed="true"] { background: var(--cta); color: var(--on-cta); }
 .hl .hl-tools input { flex: 0 1 280px; min-height: 38px; margin: 0; padding: 6px 12px; border-radius: 6px; }
 .hl .hl-block > .hl-tools { padding: 12px 0; }
@@ -338,7 +338,8 @@
 .hl .hl-sheet .hl-deal > * { overflow: hidden; text-overflow: ellipsis; }
 .hl .hl-sheet .hl-deal > b { font: 600 14px/18px var(--sans); }
 .hl .hl-sheet .hl-deal > span { color: var(--muted); font: 400 12px/16px var(--sans); }
-.hl .hl-sheet td[data-on] { color: var(--text); font: 700 16px/1 var(--display); }
+.hl .hl-sheet tbody td:last-child { color: var(--muted); font: var(--cell); }
+.hl .hl-sheet tbody td[data-on] { color: var(--text); font: 700 16px/1 var(--display); }
 .hl .hl-sheet tbody tr:hover { background: var(--raised); }
 .hl .hl-sheet tr[data-mine] { background: var(--wash); box-shadow: inset 3px 0 var(--orange); }
 .hl .hl-sheet tr[data-mine] :is(td:first-child, .hl-deal > b) { color: var(--orange); }
@@ -406,6 +407,7 @@
 
 @container portal (min-width: 1500px) {
   .hl .hl-table { columns: 3; column-gap: 40px; }
+  .hl .hl-table li > * { min-height: 37px; }
 }
 @container portal (max-width: 1240px) {
   .hl .hl-boards { gap: 24px 18px; }
@@ -430,6 +432,10 @@
   .hl .hl-tools :is(button, input) { min-height: 44px; }
   .hl .hl-show { width: 100%; }
   /* No celular a tabela mostra só o número escolhido, e o cabeçalho vira a escolha dele. */
+  .hl .hl-sheet, .hl .hl-sheet tbody { display: block; }
+  .hl .hl-sheet tbody tr { display: grid; grid-template-columns: 34px minmax(0, 1fr) 62px; }
+  .hl .hl-sheet tbody tr > :is(th, td) { width: auto; min-width: 0; }
+  .hl .hl-sheet tbody td { display: grid; align-content: center; justify-items: end; }
   .hl .hl-sheet :is(thead, thead tr) { display: flex; gap: 4px; overflow: auto hidden; scrollbar-width: none; }
   .hl .hl-sheet thead :is(th:nth-child(-n + 2), th:not(:has(a))) { display: none; }
   .hl .hl-sheet thead th { flex: 1 0 auto; width: auto; padding: 0; border: 0; }

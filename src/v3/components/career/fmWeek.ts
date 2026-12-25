@@ -50,7 +50,6 @@ export function fmWeek(s: F.FmCareerState) {
     venue: tournament ? VENUE_THEMES[tournament.venue] : null,
     opponent,
     played,
-    lastThisWeek,
     series,
     mapId,
     mapConfirmed,

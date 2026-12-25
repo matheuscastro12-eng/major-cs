@@ -3,7 +3,7 @@ import { ACADEMY_PROSPECTS_POOL, marketBuyoutK, marketSalaryK } from '../../data
 import type { RealClub, RealPlayer, RegionId } from '../../data/realTeams.ts';
 import { clamp, formatMoneyK } from '../career.ts';
 import {
-  benchOf, book, brokenPromises, ensureFiveStarters, getUserClub, hiredStaffLevel, MAX_ROSTER, pushInbox, pushNews, rngFor, shiftChemistry,
+  benchOf, book, brokenPromises, ensureFiveStarters, getUserClub, hiredStaffLevel, MAX_ROSTER, pushInbox, pushNews, rngFor, rungOf, shiftChemistry,
   staffLevel, startersOf, syncFinances, updateClub, updateUserPlayers, absWeek, mean, weekOfYear,
 } from './shared.ts';
 import { askShift, shiftStarterBonds } from './story/effects.ts';
@@ -134,7 +134,7 @@ export function transferBlocker(state: FmCareerState, seller: RealClub, player: 
   if (state.boardroom.ultimatum) return FROZEN_MESSAGE;
   if (player.loan) return LOANED_MESSAGE;
   if (rosterFull) return `Elenco cheio: o limite é de ${MAX_ROSTER} jogadores.`;
-  if (player.overall >= 80 && getUserClub(state).vrsRank - seller.vrsRank > 20) return `${player.nick} só sai para um clube mais perto do topo do VRS.`;
+  if (player.overall >= 80 && rungOf(getUserClub(state).vrsRank) - rungOf(seller.vrsRank) > 20) return `${player.nick} só sai para um clube mais perto do topo do VRS.`;
   return null;
 }
 

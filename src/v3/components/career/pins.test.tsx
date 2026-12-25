@@ -7,7 +7,7 @@ import { setLocale } from "../../i18n";
 import BoardWorth from "./BoardWorth";
 
 const MAP = "de_dust2" as const;
-const s0 = quiet(career("fluxo"));
+const s0 = quiet(career("galorys"));
 const ids = F.orderedStarters(s0).map((p) => p.id);
 const base = F.resolveFmSidePlan(s0, MAP, "CT");
 /** O quinto homem sai do B para o A. */

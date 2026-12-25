@@ -2,6 +2,7 @@ import { useI18n, td } from "../../i18n";
 import * as F from "../../engine/career/fmCareer";
 import Portrait from "../PlayerJerseyPortrait";
 import { Icon } from "../CsIcons";
+import NumberShift from "../motion/NumberShift";
 import { FormMark } from "./FormMark";
 import { decimal } from "./fmWeek";
 import type { FmWeek } from "./fmWeek";
@@ -80,14 +81,16 @@ export default function FmLineup({ s, w }: { s: F.FmCareerState; w: FmWeek }) {
       <dl className="fm-lineup-sum">
         {(
           [
-            [t("career.moral"), w.morale, w.morale < 45],
-            [t("roster.fadiga"), w.fatigue, w.fatigue > 65],
-            [t("career.quimica"), s.chemistry, false],
+            ["moral", t("career.moral"), w.morale, w.morale < 45],
+            ["fadiga", t("roster.fadiga"), w.fatigue, w.fatigue > 65],
+            ["quimica", t("career.quimica"), s.chemistry, false],
           ] as const
-        ).map(([label, value, bad]) => (
-          <div key={label}>
+        ).map(([id, label, value, bad]) => (
+          <div key={id}>
             <dt>{label}</dt>
-            <dd className={bad ? "bad" : ""}>{Math.round(value)}</dd>
+            <dd className={bad ? "bad" : ""}>
+              <NumberShift value={Math.round(value)} memory={`${w.club.id}:${id}`} good={id === "fadiga" ? "down" : "up"} />
+            </dd>
           </div>
         ))}
       </dl>

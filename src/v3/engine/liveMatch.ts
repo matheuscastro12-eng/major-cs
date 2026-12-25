@@ -2706,7 +2706,7 @@ export function createLiveMatchFromLineups(setup: LineupMatchSetup): LiveMatchSt
     const team = units.filter((u) => u.side === side);
     const rolls = team.map((u) => (formRng() + formRng() - 1) * formSwing(u.attributes));
     const mean = rolls.reduce((a, b) => a + b, 0) / team.length;
-    team.forEach((u, i) => { u.form = Math.round((rolls[i] - mean) * FORM_POINTS * 10) / 10; });
+    team.forEach((u, i) => { u.form = Math.round((rolls[i] - mean) * FORM_POINTS * 10) / 10 || 0; });
   }
 
   const plan = MAP_TACTICAL_PLANS[map][0];

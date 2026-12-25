@@ -146,9 +146,8 @@ const pushForm = (form: FormResult[], result: FormResult) => [...form, result].s
 /** O clube novo ocupa a vaga do pior clube de outra região. Os jogadores dele ficam livres. */
 function enterCustomClub(clubs: RealClub[], custom: RealClub): { clubs: RealClub[]; released: RealPlayer[] } {
   const leaving = [...clubs].reverse().find((c) => c.region !== custom.region)!;
-  const last = Math.min(...clubs.map((c) => c.vrsPoints));
   return {
-    clubs: rankClubs([...clubs.filter((c) => c.id !== leaving.id), { ...custom, vrsPoints: last - 20 }]),
+    clubs: rankClubs([...clubs.filter((c) => c.id !== leaving.id), custom]),
     released: leaving.players.filter((p) => !p.academy).map(toFreeAgent),
   };
 }
