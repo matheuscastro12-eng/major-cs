@@ -32,10 +32,13 @@ main:has(> .cr) { padding-block: 20px 32px; }
 .cr-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-bottom: 1px solid var(--line); }
 .cr-tabs > button { display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; min-height: 60px; padding: 8px 14px 10px; border: 0; border-radius: 0; background: none; color: var(--text); text-align: start; }
 .cr-tabs b { font: 700 21px/24px var(--display); }
-.cr-tabs > button:has(svg) { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
-.cr-tabs span { position: relative; overflow: hidden; width: 44px; height: 44px; border-radius: 50%; background: var(--raised); }
-.cr-tabs svg { position: absolute; top: -8px; left: -9px; width: 62px; height: auto; }
-.cr-tabs small { overflow: hidden; color: var(--gray); font: 500 13px/18px var(--sans); text-overflow: ellipsis; white-space: nowrap; }
+.cr-tabs > button:has(> span) { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.cr-tabs > button > span { position: relative; overflow: hidden; width: 44px; height: 44px; border-radius: 50%; background: var(--raised); }
+.cr-tabs span svg { position: absolute; top: -8px; left: -9px; width: 62px; height: auto; }
+/* Nome comprido vai para a segunda linha. Palavra nenhuma quebra no meio. */
+.cr-tabs small { display: block; color: var(--gray); font: 500 13px/18px var(--sans); overflow-wrap: normal; text-wrap: balance; }
+:is(.cr-tabs small, .cr-styles b):lang(ja) { word-break: auto-phrase; }
+.cr-tabs small .flag { display: none; }
 .cr-tabs > button[aria-selected="true"] { background: var(--wash); box-shadow: inset 0 -3px var(--orange); }
 .cr-tabs > button[aria-selected="true"] b { color: var(--orange); }
 
@@ -57,6 +60,7 @@ main:has(> .cr) { padding-block: 20px 32px; }
 .cr-roles label { grid-template: "icon name" auto "icon ovr" auto / 30px minmax(0, 1fr); gap: 0 10px; min-height: 60px; padding: 8px 12px; }
 .cr-roles svg { grid-area: icon; align-self: center; color: var(--gray); }
 .cr-roles label > b { grid-area: name; font: 700 21px/24px var(--display); }
+.cr-roles:lang(ja) label > b { font-size: 14px; letter-spacing: -.04em; }
 .cr-roles label > span { grid-area: ovr; color: var(--gray); font: 500 13px/18px var(--sans); }
 .cr-roles span b { color: var(--text); font-weight: 700; }
 .cr-roles label:has(:checked) svg { color: var(--orange); }
@@ -181,17 +185,24 @@ main:has(> .cr) { padding-block: 20px 32px; }
   .cr-id dt { white-space: nowrap; }
   .cr-id dd { margin: 0; font-size: 28px; line-height: 30px; }
   .cr-right { order: 1; padding-top: 14px; }
+  .cr-tabs small span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .cr-tabs small .flag { display: inline-block; width: 21px; height: 14px; margin-inline-end: 6px; vertical-align: -2px; }
   .cr-go { order: 2; position: sticky; bottom: 0; z-index: 3; margin-inline: calc(-1 * var(--gutter)); padding: 8px var(--gutter) max(8px, env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line); background: var(--bg); }
   .cr h1 { margin-bottom: 8px; font-size: 28px; line-height: 30px; }
   .cr-panel { padding-bottom: 20px; }
   .cr-deal { margin-inline: calc(-1 * var(--gutter)); padding: 26px var(--gutter) 20px; }
 }
 @media (max-width: 760px) {
-  .cr-tabs > button { min-height: 52px; padding: 6px 8px 8px; }
-  .cr-tabs small { font-size: 12px; line-height: 16px; }
+  /* Cabem duas linhas embaixo do nome da aba: trocar de estilo não empurra a página. */
+  .cr-tabs > button { min-height: 66px; padding: 6px 8px 8px; }
+  .cr-tabs > button:lang(ja) { min-height: 72px; }
+  .cr-tabs small { font-size: 12px; line-height: 14px; }
   .cr-roles { gap: 6px; }
   .cr-roles label { grid-template: "icon" auto "name" auto "ovr" auto / minmax(0, 1fr); justify-items: center; gap: 2px; padding: 8px 2px; }
   .cr-roles label > b { font-size: 17px; line-height: 20px; }
+  .cr-roles:lang(ja) { gap: 6px 4px; }
+  .cr-roles:lang(ja) label { padding-inline: 0; }
+  .cr-roles:lang(ja) label > b { font-size: 13px; }
   .cr-what, .cr-pair { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .cr-what h2 { margin-bottom: 8px; }
   .cr-what ul { margin: 0; }
@@ -205,7 +216,7 @@ main:has(> .cr) { padding-block: 20px 32px; }
   .cr-skills dt:lang(ja) { font-size: 12px; letter-spacing: -.02em; }
   .cr-skills dd { display: flex; flex-direction: row-reverse; justify-content: flex-end; align-items: baseline; gap: 6px; }
   .cr-nations { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
-  .cr-nations label { min-height: 44px; }
+  .cr-nations label { min-height: 44px; overflow-wrap: normal; }
   .cr-regions { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
   .cr-regions button { min-height: 52px; }
   .cr-ages label { padding: 8px; }
@@ -227,16 +238,24 @@ main:has(> .cr) { padding-block: 20px 32px; }
   .cr-next strong { font-size: 30px; line-height: 32px; }
 }
 @media (max-width: 380px) {
-  .cr-tabs b { font-size: 18px; line-height: 22px; }
-  .cr-tabs span { width: 36px; height: 36px; }
-  .cr-tabs svg { top: -6px; left: -7px; width: 50px; }
+  .cr-tabs { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, .9fr); }
+  .cr-tabs b { font-size: 17px; line-height: 22px; }
+  .cr-tabs > button > span { width: 36px; height: 36px; }
+  .cr-tabs span svg { top: -6px; left: -7px; width: 50px; }
+  .cr-nations label { gap: 8px; padding-inline: 6px; }
+  .cr-roles:lang(ja) label > b { font-size: 12px; }
   .cr-skills dt { font-size: 12px; }
+  .cr-skills:lang(ja) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 340px) {
   .cr-me { grid-template-columns: 104px minmax(0, 1fr); }
   .cr-id dl { gap: 12px; }
-  .cr-tabs b { font-size: 17px; }
-  .cr-tabs span { display: none; }
+  .cr-tabs { grid-template-columns: minmax(0, 1.3fr) minmax(0, .75fr) minmax(0, .95fr); }
+  .cr-tabs b { font-size: 16px; }
+  .cr-tabs > button > span { display: none; }
+  .cr-roles label > b { font-size: 15px; }
+  .cr-roles label > span { font-size: 12px; white-space: nowrap; }
+  .cr-roles:lang(ja) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .cr-skills { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 /* Tela baixa: a câmera rola com a página, e só a barra do botão fica. */

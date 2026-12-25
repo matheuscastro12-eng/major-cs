@@ -1,11 +1,12 @@
 // A criação do jogador do Solo: ele à esquerda, no quarto dele; as escolhas à direita, uma aba por vez; um botão só.
 import { useEffect, useRef, useState } from "react";
-import type { KeyboardEvent } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import { flushSync } from "react-dom";
 import * as S from "../../../engine/solo/soloCareer";
 import { getLocale, td, useI18n } from "../../../i18n";
 import { countryName } from "../../../i18n/country";
 import AcademyPortraitSvg from "../../AcademyPortraitSvg";
+import Flag from "../../Flag";
 import { arrive } from "../../motion/screen";
 import Camera from "./Camera";
 import { countryOf, leaveDraft, leftDraft, newDraft } from "./draft";
@@ -23,7 +24,12 @@ export default function Creation({ nick, sign, opened = "play" }: { nick: string
     [tab, open] = useState(opened),
     panel = useRef<HTMLDivElement>(null),
     { overall, potential } = S.soloStart(d),
-    about: Record<CreationTab, string> = { play: td(S.SOLO_ARCHETYPES[d.archetype].label), face: "", origin: `${countryName(d.nationality)}, ${d.age}` };
+    // O que está escolhido em cada aba. No celular o país vira a bandeira: o nome por extenso está logo acima, na câmera.
+    about = {
+      play: <small>{td(S.SOLO_ARCHETYPES[d.archetype].label)}</small>,
+      face: <span><AcademyPortraitSvg nick="" look={d.appearance} /></span>,
+      origin: <small><Flag code={d.nationality} /><span>{countryName(d.nationality)}, </span>{d.age}</small>,
+    } satisfies Record<CreationTab, ReactNode>;
   // Saiu para ver outra coisa: na volta o jogador está como ficou.
   useEffect(() => leaveDraft(d), [d]);
   const turn = (to: CreationTab) => {
@@ -66,7 +72,7 @@ export default function Creation({ nick, sign, opened = "play" }: { nick: string
           <div className="cr-tabs" role="tablist" aria-label={t("solo.rumoAoEstrelato")} onKeyDown={walk}>
             {TABS.map((id) => (
               <button type="button" role="tab" key={id} id={`cr-${id}`} aria-selected={tab === id} aria-controls="cr-panel" tabIndex={tab === id ? 0 : -1} onClick={() => turn(id)}>
-                <b>{t(`solo.cr.${id}`)}</b> {id === "face" ? <span><AcademyPortraitSvg nick="" look={d.appearance} /></span> : <small>{about[id]}</small>}
+                <b>{t(`solo.cr.${id}`)}</b> {about[id]}
               </button>
             ))}
           </div>
