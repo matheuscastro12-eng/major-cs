@@ -1,7 +1,10 @@
 import type { live } from './api';
 import type {
+  AccountsKpis,
   AdminAccount,
   AccountFilter,
+  Order,
+  OrderFilter,
   RepairOp,
 } from '../../state/adminAccounts';
 import type { BetaRequest } from '../../state/beta';
@@ -78,6 +81,80 @@ const days = Array.from({ length: 60 }, (_, i) => ({
   passeCents: 3500 - 500 * (i % 6),
   visitors: 140,
 }));
+const kpis: AccountsKpis = {
+  totalContas: 598,
+  premiumAtivos: 594,
+  gratuitas: 4,
+  fundadores: 500,
+  vagasFundadorUsadas: 500,
+  limiteFundador: 500,
+  admins: 1,
+  pendentes: 504,
+  pagosSemConta: 10,
+  semNick: 17,
+  semMetodo: 214,
+  inconsistentes: 10,
+  ativos7d: 56,
+  ativos30d: 240,
+  pagantes: 594,
+  cortesias: 10,
+  conversaoPct: 53.9,
+  porMetodo: byMethod,
+  receita: {
+    precoCents: 2990,
+    confirmadaCents: 1106300,
+    confirmadaVendas: 370,
+    estimadaCents: 669760,
+    estimadaVendas: 224,
+    contasCents: 1776060,
+    coinsCents: 135000,
+    passeCents: 180000,
+    pedidosCoins: 135,
+    pedidosPasse: 90,
+    totalCents: 2091060,
+  },
+};
+const packs: [tier: string, coins: number, cents: number][] = [
+  ['p10', 30000, 1000],
+  ['p15', 50000, 1500],
+  ['p30', 120000, 3000],
+  ['pass-s2', 0, 3000],
+];
+const orders: Order[] = Array.from({ length: 96 }, (_, i) => {
+  const [tier, coins, cents] = packs[i % 4],
+    a = people[i * 3],
+    status =
+      i % 24 === 7
+        ? 'duplicate'
+        : i % 48 === 9
+          ? 'value_mismatch'
+          : i % 5 === 1
+            ? 'pending'
+            : i % 9 === 2
+              ? 'paid'
+              : 'claimed';
+  return {
+    id: 'ultcoins:' + tier + ':demo' + i,
+    email: a.email,
+    nick: a.nick,
+    known: i !== 12,
+    tier,
+    coins,
+    cents,
+    method: i % 7 === 3 ? 'stripe' : 'pix',
+    status,
+    createdAt: ago(i / 2 + 0.01),
+    paidAt: status === 'pending' ? null : ago(i / 2),
+    claimedAt: status === 'claimed' ? ago(i / 2 - 0.01) : null,
+  };
+});
+const inFilter: Record<OrderFilter, (o: Order) => boolean> = {
+  todos: () => true,
+  resolver: (o) => ['duplicate', 'value_mismatch'].includes(o.status),
+  resgatar: (o) => o.status === 'paid',
+  entregue: (o) => o.status === 'claimed',
+  nao_pago: (o) => o.status === 'pending',
+};
 const beta: BetaRequest[] = people
   .slice(4, 20)
   .map((a, i) => ({
@@ -158,39 +235,7 @@ export const demoApi: typeof live = {
           signups: 5 + ((i * 7) % 11),
           sales: d.vitPix + d.vitStripe,
         })),
-      kpis: {
-        totalContas: 598,
-        premiumAtivos: 594,
-        gratuitas: 4,
-        fundadores: 500,
-        vagasFundadorUsadas: 500,
-        limiteFundador: 500,
-        admins: 1,
-        pendentes: 504,
-        pagosSemConta: 10,
-        semNick: 17,
-        semMetodo: 214,
-        inconsistentes: 10,
-        ativos7d: 56,
-        ativos30d: 240,
-        pagantes: 594,
-        cortesias: 10,
-        conversaoPct: 53.9,
-        porMetodo: byMethod,
-        receita: {
-          precoCents: 2990,
-          confirmadaCents: 1106300,
-          confirmadaVendas: 370,
-          estimadaCents: 669760,
-          estimadaVendas: 224,
-          contasCents: 1776060,
-          coinsCents: 135000,
-          passeCents: 180000,
-          pedidosCoins: 135,
-          pedidosPasse: 90,
-          totalCents: 2091060,
-        },
-      },
+      kpis,
     };
   },
   async getAccountDetails(_, email) {
@@ -287,8 +332,40 @@ export const demoApi: typeof live = {
       },
     };
   },
-  async getFinance() {
+  async listOrders(
+    _,
+    { query = '', filter = 'todos', page = 1, pageSize = 20 } = {},
+  ) {
+    const found = orders.filter((o) =>
+        [o.email, o.nick, o.id].join(' ').includes(query.toLowerCase()),
+      ),
+      rows = found.filter(inFilter[filter]);
     return {
+      orders: rows.slice((page - 1) * pageSize, page * pageSize),
+      facets: Object.fromEntries(
+        Object.entries(inFilter).map(([k, test]) => [
+          k,
+          found.filter(test).length,
+        ]),
+      ) as Record<OrderFilter, number>,
+      page: {
+        page,
+        pageSize,
+        pages: Math.max(1, Math.ceil(rows.length / pageSize)),
+        total: rows.length,
+      },
+    };
+  },
+  async getFinance() {
+    const paid = orders.filter((o) => ['paid', 'claimed'].includes(o.status)),
+      total = (rows: Order[]) => ({
+        orders: rows.length,
+        coins: rows.reduce((n, o) => n + o.coins, 0),
+        cents: rows.reduce((n, o) => n + o.cents, 0),
+      }),
+      all = total(paid);
+    return {
+      kpis,
       lifetime: {
         paid: 594,
         founders: 500,
@@ -297,26 +374,29 @@ export const demoApi: typeof live = {
         byMethod,
       },
       coins: {
-        paidOrders: 135,
-        coinsSold: 135000,
-        revenueCents: 135000,
-        pendingOrders: 1,
-        buyers: 98,
-        byMethod: [],
-        byTier: [],
+        paidOrders: all.orders,
+        coinsSold: all.coins,
+        revenueCents: all.cents,
+        pendingOrders: orders.filter(inFilter.nao_pago).length,
+        buyers: new Set(paid.map((o) => o.email)).size,
+        byMethod: ['pix', 'stripe'].map((method) => ({
+          method,
+          ...total(paid.filter((o) => o.method === method)),
+        })),
+        byTier: packs.map(([tier]) => ({
+          tier,
+          ...total(paid.filter((o) => o.tier === tier)),
+        })),
         recent: [],
-        trend: [],
-        attention: [
-          {
-            email: people[4].email,
-            tier: 'p10',
-            coins: 1000,
-            cents: 1000,
-            method: 'pix',
-            status: 'refund_pending',
-            at: ago(1),
-          },
-        ],
+        trend: days.slice(-30).map(({ day }) => {
+          const { orders, cents } = total(
+            paid.filter((o) => o.paidAt?.startsWith(day)),
+          );
+          return { day, orders, cents };
+        }),
+        attention: orders
+          .filter(inFilter.resolver)
+          .map((o) => ({ ...o, at: o.paidAt! })),
       },
     };
   },

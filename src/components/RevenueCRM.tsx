@@ -9,6 +9,7 @@ import {
   Sun,
   ArrowLeft,
   RefreshCw,
+  ReceiptText,
 } from 'lucide-react';
 import { Api, live } from './crm/api';
 import { CrmBrand } from './crm/CrmBrand';
@@ -16,6 +17,7 @@ import { readTheme } from './crm/theme';
 import { CrmAccounts } from './crm/CrmAccounts';
 import { CrmBeta } from './BetaAccessCRM';
 import { CrmIntegrity } from './crm/CrmIntegrity';
+import { CrmOrders } from './crm/CrmOrders';
 import { CrmRevenue } from './crm/CrmRevenue';
 const tabs = [
   ['visao', 'Visão Geral', LayoutDashboard],
@@ -23,6 +25,7 @@ const tabs = [
   ['beta', 'Fila Beta', Inbox],
   ['integridade', 'Integridade & PvP', ShieldCheck],
   ['receita', 'Receita & Funil', ChartNoAxesCombined],
+  ['pedidos', 'Pedidos', ReceiptText],
 ] as const;
 /** Cada aba tem endereço: voltar, recarregar e mandar o link abrem a mesma. Acessos e financeiro são os nomes antigos. */
 const renamed: Record<string, string> = { acessos: 'contas', financeiro: 'receita' };
@@ -121,7 +124,9 @@ export function RevenueCRM({ onExit }: { onExit: () => void }) {
               {tab === 'beta' ? (
                 <CrmBeta />
               ) : tab === 'receita' ? (
-                <CrmRevenue />
+                <CrmRevenue orders={() => go('pedidos')} />
+              ) : tab === 'pedidos' ? (
+                <CrmOrders />
               ) : tab === 'integridade' ? (
                 <CrmIntegrity />
               ) : (
