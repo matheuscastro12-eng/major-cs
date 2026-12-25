@@ -7336,10 +7336,10 @@ header .venuePicker span {
 .gotv-coach { display: grid; gap: 6px; }
 .gotv-menu > div[data-coach] h3 { padding: 8px 0 0; font: 700 15px/20px var(--font-display); color: var(--text); }
 .gotv-coach h3:first-child { padding-top: 0; }
-.gotv-read { color: var(--gray); font: 500 12px/17px var(--font-ui); }
-.gotv-read b { color: var(--text); font-weight: 600; }
-.gotv-read[data-edge="good"] b { color: #6fd08c; }
-.gotv-read[data-edge="bad"] b { color: #ff9a8d; }
+.gotv-rival, .gotv-read { color: var(--gray); font: 500 12px/17px var(--font-ui); }
+.gotv-rival b, .gotv-read b { color: var(--text); font-weight: 600; }
+.gotv-rival[data-edge="good"] b { color: #6fd08c; }
+.gotv-rival[data-edge="bad"] b { color: #ff9a8d; }
 .gotv-note { color: var(--gray); font: 500 12px/17px var(--font-ui); }
 .gotv-choice, .gotv-calls { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 .gotv-choice[data-three] { grid-template-columns: repeat(3, minmax(0, 1fr)); }

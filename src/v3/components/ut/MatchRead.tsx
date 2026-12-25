@@ -2,19 +2,16 @@
 import { useId, useState } from "react";
 import type { ReactNode } from "react";
 import * as U from "../../engine/ut/utEngine";
-import { formatPercent, td, tk, useI18n } from "../../i18n";
-import type { TranslationKey } from "../../i18n";
+import { formatPercent, td, useI18n } from "../../i18n";
 import type { MapId, TeamStyle } from "../../types";
-import { STYLE_LABEL } from "../coachText";
+import { ROLE } from "../career/roles";
+import { STYLE_LABEL, styleWhy } from "../coachText";
 import { mapName, signed, type Run } from "./adapters";
 import { Message } from "./UtParts";
 import "./matchRead.css";
 
 type Club = { s: U.UtState; run: Run };
 
-const LEAD: Record<TeamStyle, TranslationKey> = {
-  PADRAO: tk("ut.read.lead.PADRAO"), AGRESSIVO: tk("ut.read.lead.AGRESSIVO"), LENTO: tk("ut.read.lead.LENTO"), ANTI_STRAT: tk("ut.read.lead.ANTI_STRAT"),
-};
 const points = (n: number) => signed(Math.round(n) + 0);
 
 /** O estilo do técnico contra o deles, em palavras. */
@@ -37,7 +34,8 @@ export function Reading({ chance, map, coachId, rival, children }: {
   children?: ReactNode;
 }) {
   const { t } = useI18n(),
-    { style, lead } = U.readSquad(rival.squad),
+    read = U.readSquad(rival.squad),
+    { style, lead } = read,
     coach = U.findCoach(coachId);
   return (
     <div className="ut-read">
@@ -48,7 +46,7 @@ export function Reading({ chance, map, coachId, rival, children }: {
       </p>
       <div>
         <strong>{t("ut.read.style", { style: t(STYLE_LABEL[style]) })}</strong>
-        <p>{t(LEAD[style], { nick: lead?.nick ?? "" })}</p>
+        <p>{styleWhy(read)} {lead && t("study.lead", { nick: lead.nick, role: td(ROLE[lead.role]) })}</p>
         {children}
       </div>
     </div>

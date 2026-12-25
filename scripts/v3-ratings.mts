@@ -19,7 +19,7 @@ const dir = process.argv[2] ?? 'src/data';
 const read = (path: string) => JSON.parse(readFileSync(path, 'utf8'));
 
 interface Base { id: string; nick: string; role: string; aim: number; igl?: number }
-interface Row { o: number; r: PlayerRole; s?: number[]; d?: number[]; w: [number, PlayerRole] }
+interface Row { o: number; r: PlayerRole; s?: number[]; h?: number[]; d?: number[]; w: [number, PlayerRole] }
 
 const stats = read(resolve(dir, 'player-stats-2026.json')) as Stats;
 const attrs = read(resolve(dir, 'player-attrs-2026.json')) as Record<string, { a: Record<string, number>; h: Record<string, number> }>;
@@ -92,6 +92,8 @@ function numbers(p: Person | undefined, level: number | null): number[] | undefi
   const kast = p.smp && p.smp.rounds >= 400 ? (100 * p.smp.kast) / p.smp.rounds : 68 + (rating - 0.95) * 24;
   return [round(rating), round(elite?.adr ?? p.s.adr * 0.94, 1), Math.round(kast), round(2.13 * kpr + 0.42 * p.s.apr - 0.41)];
 }
+/** Primeira kill, kill de troca e dano de granada, a cada mil rounds. É daqui que sai o jeito de jogar do time (teamStyle.ts). */
+const habits = ({ fkpr, tkpr, utilpr }: NonNullable<Person['s']>) => [fkpr, tkpr, utilpr].map((v) => Math.round(v * 1000));
 
 // ─── Perfil: Aim, Reflexo, Posic., Utilitário, Clutch, Comunic., Liderança, Consist., Mental ───
 function shapeOf(key: string | undefined, role: PlayerRole): number[] | null {
@@ -144,7 +146,8 @@ for (const club of REAL_CLUBS) {
     const raw = shapeOf(key, role);
     if (raw) shapes.push({ id: p.id, role, raw, scene: !!scene });
     const o = clamp(Math.round(overall), scene ? 60 : 66, 96);
-    out[p.id] = { o, r: role, s: numbers(real, level), w: scene ? [o, role] : was };
+    const line = numbers(real, level);
+    out[p.id] = { o, r: role, s: line, ...(line && { h: habits(real!.s!) }), w: scene ? [o, role] : was };
   });
 }
 // O perfil é a diferença para quem faz a mesma função: soma zero, para não mudar a força.

@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest';
 import { getActiveTournamentForWeek, SEASON_CALENDAR, stageArt, VENUE_THEMES, type VenueThemeId } from '../../data/tournaments.ts';
 import { setLocale, t, td } from '../../i18n/core.ts';
 import { LOCALES } from '../../i18n/types.ts';
-import { readLineupStyle } from '../coach.ts';
 import { TOPIC_PAR } from '../matchCauses.ts';
 import { openCalendarStops } from './decisions.ts';
 import { TRIED_LANGUAGE } from './depth/deals.ts';
@@ -210,9 +209,8 @@ describe('mundo', () => {
   it('os rivais brasileiros têm cara própria, sempre a mesma para o mesmo quinteto', () => {
     const s = career('vitality');
     const styles = s.clubs.filter((c) => c.region === 'BR/SA').map((c) => {
-      const five = c.players.filter((p) => p.isStarter).map((p) => ({ nick: p.nick, role: p.role, skill: p.overall, age: p.age }));
-      expect(readLineupStyle(five)).toEqual(readLineupStyle(five));
-      return readLineupStyle(five).style;
+      expect(F.rivalStyle(c)).toEqual(F.rivalStyle(JSON.parse(JSON.stringify(c)) as typeof c));
+      return F.rivalStyle(c).style;
     });
     expect(styles.filter((x) => x === 'PADRAO').length).toBeLessThan(styles.length / 2);
     expect(new Set(styles).size).toBeGreaterThanOrEqual(3);

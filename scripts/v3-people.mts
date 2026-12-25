@@ -3,7 +3,7 @@
 export interface Person {
   bo3: number | null; nick: string; name?: string | null; country?: string | null; born?: string | null; age?: number | null; team?: number | null; role: string;
   roles?: { awp?: number; tEntry?: number; tLurk?: number; tTrade?: number; ctAnchor?: number } | null;
-  s?: { rounds: number; rating: number; kpr: number; apr: number; adr: number; fkpr: number; hsk: number } | null;
+  s?: { rounds: number; rating: number; kpr: number; apr: number; adr: number; fkpr: number; tkpr: number; utilpr: number; hsk: number } | null;
   t1?: { rounds: number; rating: number; kpr: number; adr: number } | null;
   smp?: { rounds: number; kast: number } | null;
 }
