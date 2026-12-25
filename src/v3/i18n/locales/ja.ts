@@ -5450,7 +5450,7 @@ const catalog: Catalog = {
   "plays.why.repeat": "同じマップで{n}回使用",
   "plays.day.plays": "{map}の作戦",
   "plays.day.other": "ほかの練習",
-  "plays.week.worth": "今週の1ラウンドあたりの勝率、{tag}戦",
+  "plays.week.worth": "今週のマップの勝率、{tag}戦",
   "plays.week.ready": "用意された1週間",
   "plays.week.gains": "今週で身につくこと",
   "plays.week.theirs": "{tag}の練習：{card}",

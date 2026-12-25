@@ -5450,7 +5450,7 @@ const catalog: Catalog = {
   "plays.why.repeat": "{n}× auf derselben Map",
   "plays.day.plays": "Spielzüge auf {map}",
   "plays.day.other": "Anderes Training",
-  "plays.week.worth": "Siegchance pro Runde diese Woche, gegen {tag}",
+  "plays.week.worth": "Siegchance auf der Map diese Woche, gegen {tag}",
   "plays.week.ready": "Fertige Wochen",
   "plays.week.gains": "Was die Woche bringt",
   "plays.week.theirs": "{tag} hat trainiert: {card}",
