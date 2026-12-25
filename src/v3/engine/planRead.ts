@@ -1,6 +1,6 @@
 // No que o plano contra o favorito deu, e por quê. A partida 3D e o jogo do assistente entregam os mesmos fatos, e a tela
 // conta os dois com a mesma frase.
-import type { LiveMatchState, LivePlan, MatchOdds, PrepCard, TopicTally, UpsetPath } from '../types.ts';
+import type { LiveMatchState, LivePlan, MatchOdds, PrepCard, PrepWhen, TopicTally, UpsetPath } from '../types.ts';
 import { clamp } from './career.ts';
 import { roundPar } from './matchCauses.ts';
 
@@ -53,26 +53,51 @@ export function livePlanFacts(m: LiveMatchState, lines: readonly Marked[]): Plan
   }]);
 }
 
-/** Quanto abaixo do normal dele o craque marcado tem de ficar. */
-const STAR_DROP = 0.05;
-/** Contra um favorito, ganhar menos que isto não é plano funcionando, nem que o resto do jogo tenha ido pior. */
-const LEAST = 0.4;
-const share = ({ won, total }: TopicTally): number => won / Math.max(1, total);
+/** Com menos rounds do que isto, com ele ou sem ele, não dá para comparar. */
+const FEW = 4;
+export const comparable = ({ on, off }: Pick<PlanFacts, 'on' | 'off'>): boolean => Math.min(on.total, off.total) >= FEW;
+/** Quanto o craque marcado tem de ficar abaixo do normal dele para ter sumido do jogo. Menos que isto, só rendeu um pouco menos. */
+const STAR_OUT = 0.2;
 
-/** NEVER: a hora dele não chegou. */
-export type PlanOutcome = 'WORKED' | 'FAILED' | 'NEVER';
-export function planOutcome({ path, when, on, off, bets, star }: PlanFacts): PlanOutcome {
-  if (path === 'CHAOS' && bets) return bets.won * 2 >= bets.total ? 'WORKED' : 'FAILED';
-  if (path === 'STAR' && star) return star.rating <= star.usual - STAR_DROP ? 'WORKED' : 'FAILED';
-  if (!on.total) return 'NEVER';
-  return share(on) >= roundPar(when) || (when === 'MOVE' && share(on) >= LEAST && share(on) > share(off)) ? 'WORKED' : 'FAILED';
+/** Aproveitamento em %, do jeito que a tela escreve: quem decide o veredito é o número que a pessoa lê. */
+export const rateOf = ({ won, total }: TopicTally): number => Math.round((100 * won) / Math.max(1, total));
+/** O normal da hora em que o plano vale, em %, quando ela já é de um dos lados: depois do plant, por exemplo. */
+export const usualRate = (when: PrepWhen): number | null => (roundPar(when) === 0.5 ? null : Math.round(roundPar(when) * 100));
+
+/** A noite do craque marcado contra o normal dele. */
+export type StarNight = 'OUT' | 'LESS' | 'LOOSE';
+export function starNight({ rating, usual }: Pick<NonNullable<PlanFacts['star']>, 'rating' | 'usual'>): StarNight {
+  const drop = Math.round((usual - rating) * 100) / 100;
+  return drop >= STAR_OUT ? 'OUT' : drop > 0 ? 'LESS' : 'LOOSE';
 }
 
-/** DECIDED: ganhou, e o plano funcionou. DESPITE: ganhou sem ele. SHORT: funcionou e não bastou. FAILED: não funcionou. */
-export type PlanVerdict = 'DECIDED' | 'DESPITE' | 'SHORT' | 'FAILED' | 'NEVER';
-export function planVerdict(facts: PlanFacts, won: boolean): PlanVerdict {
-  const outcome = planOutcome(facts);
-  return outcome === 'NEVER' ? outcome : outcome === 'WORKED' ? (won ? 'DECIDED' : 'SHORT') : won ? 'DESPITE' : 'FAILED';
+/**
+ * WORKED: subiu a chance antes do jogo e, em campo, rendeu mais rounds do que o time fez sem ele. LOWERED: baixou a chance.
+ * FAILED: não rendeu mais que o resto do jogo. UNSURE: os números não bastam para dizer. NEVER: a hora dele não chegou.
+ */
+export type PlanOutcome = 'WORKED' | 'LOWERED' | 'FAILED' | 'UNSURE' | 'NEVER';
+export function planOutcome(facts: PlanFacts, odds?: MatchOdds): PlanOutcome {
+  const { when, on, off, star } = facts;
+  if (!on.total) return 'NEVER';
+  if (odds && odds.chance < odds.without) return 'LOWERED';
+  const raised = !!odds && odds.chance > odds.without;
+  if (star) {
+    // Marcado do primeiro ao último round: não existe round sem o plano, e a régua é o normal dele.
+    const night = starNight(star);
+    return night === 'LOOSE' ? 'FAILED' : night === 'OUT' && raised ? 'WORKED' : 'UNSURE';
+  }
+  if (!comparable(facts)) return 'UNSURE';
+  if (rateOf(on) <= Math.max(rateOf(off), usualRate(when) ?? 0)) return 'FAILED';
+  return raised ? 'WORKED' : 'UNSURE';
+}
+
+/** O que a tela afirma. DECIDED e SHORT: funcionou, com vitória ou sem. DESPITE e FAILED: não funcionou, idem. STAR_: a noite do craque. */
+export type PlanVerdict = 'DECIDED' | 'SHORT' | 'DESPITE' | 'FAILED' | 'LOWERED' | 'UNSURE' | 'NEVER' | `STAR_${StarNight}`;
+export function planVerdict(facts: PlanFacts, won: boolean, odds?: MatchOdds): PlanVerdict {
+  const outcome = planOutcome(facts, odds);
+  if (outcome !== 'LOWERED' && facts.star) return `STAR_${starNight(facts.star)}`;
+  if (outcome === 'WORKED') return won ? 'DECIDED' : 'SHORT';
+  return outcome === 'FAILED' && won ? 'DESPITE' : outcome;
 }
 
 // ─── A zebra ─────────────────────────────────────────────────────────────────

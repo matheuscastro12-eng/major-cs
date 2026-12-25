@@ -1,15 +1,32 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { date, loading, money, useApi, useLoad } from './api';
-import type { ActionOutcome, PaymentMethod } from '../../state/adminAccounts';
+import type {
+  AccountsKpis,
+  ActionOutcome,
+  PaymentMethod,
+} from '../../state/adminAccounts';
 import { Repairs } from './CrmIntegrity';
-import { status } from './CrmAccounts';
+import {
+  issueName,
+  methodName,
+  num,
+  orderStatus,
+  saveName,
+  status,
+  tierName,
+} from './labels';
+const METHODS: PaymentMethod[] = ['pix', 'stripe', 'admin', 'legacy'];
+const chosen = (m: PaymentMethod) =>
+  m === 'legacy' ? 'Legado, sem prova' : methodName(m);
 export function CrmAccountDrawer({
   email,
+  kpis,
   close,
   changed,
 }: {
   email: string;
+  kpis?: AccountsKpis;
   close: () => void;
   changed: () => void;
 }) {
@@ -32,7 +49,11 @@ export function CrmAccountDrawer({
     changed();
     reload(v + 1);
   }
-  async function run(label: string, fn: () => Promise<ActionOutcome>) {
+  async function run(
+    label: string,
+    fn: () => Promise<ActionOutcome>,
+    gone = false,
+  ) {
     if (!confirm(label + ' · ' + email + '?')) return;
     lock(true);
     const r = await fn();
@@ -44,9 +65,21 @@ export function CrmAccountDrawer({
           : 'Alteração salva.'
         : r.error || 'Falha ao salvar.',
     );
-    if (r.ok) update();
+    if (!r.ok) return;
+    if (gone) {
+      changed();
+      close();
+    } else update();
   }
   const pass = api.password;
+  // O servidor recusa estas trocas: em vez de um botão que só responde erro, a gaveta diz por quê.
+  const premium = a?.paid || a?.kind === 'pago_sem_conta',
+    seats = !!kpis && kpis.vagasFundadorUsadas < kpis.limiteFundador,
+    onlyAdmin = !!a?.isAdmin && kpis?.admins === 1,
+    canRevoke = !a?.isAdmin,
+    canFound = !!a?.paid && (a.founderNo !== null || seats),
+    // sem conta nem cadastro, quem perde o acesso some da lista: a gaveta fecha junto
+    leaves = a?.kind === 'pago_sem_conta' && !a.pendingAt;
   return (
     <dialog aria-label="Detalhes da conta" ref={ref} onCancel={close}>
       <div className="crm-row">
@@ -99,25 +132,29 @@ export function CrmAccountDrawer({
                 />
                 <button>Salvar nick</button>
               </form>
-              <label>
-                Método{' '}
-                <select
-                  value={a.paymentMethod || ''}
-                  onChange={(e) => {
-                    const m = e.target.value as PaymentMethod;
-                    void run('Alterar método para ' + m, () =>
-                      api.setAccountMethod(pass(), email, m),
-                    );
-                  }}
-                >
-                  <option disabled value="">
-                    {a.method || 'Sem método'}
-                  </option>
-                  {['pix', 'stripe', 'admin', 'legacy'].map((m) => (
-                    <option key={m}>{m}</option>
-                  ))}
-                </select>
-              </label>
+              {a.paid && (
+                <label>
+                  Método{' '}
+                  <select
+                    value={a.paymentMethod || ''}
+                    onChange={(e) => {
+                      const m = e.target.value as PaymentMethod;
+                      void run('Alterar método para ' + chosen(m), () =>
+                        api.setAccountMethod(pass(), email, m),
+                      );
+                    }}
+                  >
+                    <option disabled value="">
+                      {methodName(a.method)}
+                    </option>
+                    {METHODS.map((m) => (
+                      <option key={m} value={m}>
+                        {chosen(m)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
             </>
           )}
           <code>{a.stripeRef || 'Sem referência Stripe'}</code>
@@ -127,12 +164,19 @@ export function CrmAccountDrawer({
               say(
                 r.found
                   ? [
+                      'Pago no Stripe',
+                      ((r.amount ?? 0) / 100).toLocaleString('pt-BR', {
+                        style: 'currency',
+                        currency: r.currency || 'BRL',
+                      }),
+                      date(
+                        r.created
+                          ? new Date(r.created * 1000).toISOString()
+                          : null,
+                      ),
                       r.sessionId,
-                      r.paymentStatus,
-                      (r.amount ?? 0) / 100,
-                      r.currency,
                     ].join(' · ')
-                  : r.error || 'Pagamento não encontrado.',
+                  : r.error || 'O Stripe não tem pagamento deste e-mail.',
               );
             }}
           >
@@ -140,8 +184,11 @@ export function CrmAccountDrawer({
           </button>
           <h2>Integridade</h2>
           {a.issues.map((i) => (
-            <p key={i.code}>
-              {i.severity} · {i.code.replaceAll('_', ' ')}
+            <p
+              key={i.code}
+              className={i.severity === 'erro' ? 'issue' : undefined}
+            >
+              {issueName(i.code)}
             </p>
           ))}
           {!a.issues.length && 'Sem alertas'}
@@ -151,8 +198,9 @@ export function CrmAccountDrawer({
           <h2>Saves na nuvem ({d.saves.length})</h2>
           {d.saves.map((s) => (
             <p key={s.slot}>
-              {s.slot} · {s.bytes} bytes · {date(s.updatedAt)}{' '}
-              {s.deleted && 'Excluído'}
+              {saveName(s.slot)} ·{' '}
+              {s.deleted ? 'Excluído' : num(Math.ceil(s.bytes / 1024)) + ' KB'}{' '}
+              · {date(s.updatedAt)}
             </p>
           ))}
           <h2>Sessões de pagamento ({d.paymentSessions.length})</h2>
@@ -161,11 +209,16 @@ export function CrmAccountDrawer({
               {s.sessionId} · {date(s.createdAt)}
             </code>
           ))}
-          <h2>Pedidos de coins ({d.orders.length})</h2>
+          <h2>Pedidos de coins e passe ({d.orders.length})</h2>
           {d.orders.map((o, i) => (
             <p key={i}>
-              {o.tier} · {o.coins} coins · {money(o.cents)} · {o.method} ·{' '}
-              {o.status} · {date(o.at)}
+              {[
+                tierName(o.tier),
+                money(o.cents),
+                methodName(o.method),
+                orderStatus(o.status),
+                date(o.at),
+              ].join(' · ')}
             </p>
           ))}
           <h2>Administração</h2>
@@ -173,31 +226,45 @@ export function CrmAccountDrawer({
             {(
               [
                 [
-                  a.paid || a.kind === 'pago_sem_conta'
-                    ? 'Revogar Premium'
-                    : 'Conceder Premium',
+                  !premium || canRevoke,
+                  premium ? 'Revogar Premium' : 'Conceder Premium',
                   () =>
-                    a.paid || a.kind === 'pago_sem_conta'
+                    premium
                       ? api.revokeAccess(pass(), email)
                       : api.grantAccess(pass(), email),
                 ],
                 [
+                  a.isFounder || canFound,
                   (a.isFounder ? 'Desativar' : 'Ativar') + ' Fundador',
                   () => api.setAccountFounder(pass(), email, !a.isFounder),
                 ],
                 [
+                  a.isAdmin ? !onlyAdmin : a.paid,
                   (a.isAdmin ? 'Desativar' : 'Ativar') + ' Admin',
                   () => api.setAccountAdmin(pass(), email, !a.isAdmin),
                 ],
               ] as const
             )
-              .slice(0, a.kind === 'conta' ? 3 : 1)
-              .map(([l, f]) => (
-                <button key={l} onClick={() => run(l, f)}>
+              .filter(([can]) => can)
+              .map(([, l, f]) => (
+                <button key={l} onClick={() => run(l, f, leaves)}>
                   {l}
                 </button>
               ))}
           </div>
+          {premium && !canRevoke && (
+            <small>
+              {onlyAdmin
+                ? 'É o único admin: promova outra conta antes de tirar o cargo ou o Premium.'
+                : 'Para revogar o Premium, tire antes o cargo de admin.'}
+            </small>
+          )}
+          {a.kind === 'conta' && !a.paid && (
+            <small>Fundador e Admin precisam de Premium.</small>
+          )}
+          {kpis && a.paid && !a.isFounder && !canFound && (
+            <small>As vagas de Fundador acabaram.</small>
+          )}
           {(a.kind === 'conta' || a.pendingAt) && (
             <form
               className="crm-tools"

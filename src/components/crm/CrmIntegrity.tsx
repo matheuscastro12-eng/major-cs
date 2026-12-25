@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import type { RepairOp, RepairStep } from '../../state/adminAccounts';
-import { loading, useApi, useLoad } from './api';
+import { date, loading, useApi, useLoad } from './api';
+import { count, num } from './labels';
 const descriptions = {
   registrar_pagos:
     'Registrar e-mails de contas Premium sem registro de pagamento',
@@ -75,7 +76,7 @@ export function Repairs({
           {plan.map((s) => (
             <details key={s.op} open={!!email}>
               <summary>
-                {s.count} · {descriptions[s.op]}
+                {num(s.count)} · {descriptions[s.op]}
               </summary>
               {s.emails.map((e) => (
                 <code key={e}>{e}</code>
@@ -93,18 +94,9 @@ export function Repairs({
   );
 }
 export function CrmIntegrity() {
-  const api = useApi(),
-    [v, reload] = useState(0),
-    [busy, lock] = useState(false),
-    [id, set] = useState('');
+  const api = useApi();
   const rank = useLoad(
     useCallback(() => api.getRankingIntegrity(api.password()), [api]),
-  );
-  const wl = useLoad(
-    useCallback(() => {
-      void v;
-      return api.getWlBoard(api.password(), id || undefined);
-    }, [api, id, v]),
   );
   return (
     <>
@@ -117,13 +109,16 @@ export function CrmIntegrity() {
         {rank ? (
           <>
             <p>
-              {rank.matches.total} partidas · {rank.matches.conflicts} conflitos
-              ({rank.matches.conflicts7} em 7 dias) · {rank.stalePending}{' '}
-              pendências antigas
+              {count(rank.matches.total, 'partida', 'partidas')} ·{' '}
+              {count(rank.matches.conflicts, 'conflito', 'conflitos')} (
+              {num(rank.matches.conflicts7)} em 7 dias) ·{' '}
+              {count(rank.stalePending, 'pendência antiga', 'pendências antigas')}
             </p>
             {rank.conflicts.map((c) => (
               <details key={c.code}>
-                <summary>{c.code}</summary>
+                <summary>
+                  {c.code} · {date(c.at)}
+                </summary>
                 {c.reports.map((r) => (
                   <code key={r.email}>
                     {r.nick} · {r.email} · {r.won ? 'Vitória' : 'Derrota'}
@@ -133,68 +128,12 @@ export function CrmIntegrity() {
             ))}
             {rank.offenders.map((o) => (
               <p key={o.email}>
-                {o.nick} · {o.conflicts} conflitos
+                {o.nick} · {count(o.conflicts, 'conflito', 'conflitos')}
               </p>
             ))}
           </>
         ) : (
           loading(rank)
-        )}
-      </section>
-      <section>
-        <h2>Major da Semana · Weekend League</h2>
-        <form
-          className="crm-tools"
-          onSubmit={(e) => {
-            e.preventDefault();
-            set(String(new FormData(e.currentTarget).get('id')).trim());
-          }}
-        >
-          <input name="id" placeholder="ID da semana (vazio = atual)" />
-          <button>Consultar</button>
-        </form>
-        {wl ? (
-          <>
-            <p>
-              {wl.windowId} · {wl.window.open ? 'Em andamento' : 'Fechada'}
-            </p>
-            {wl.board.map((r) => (
-              <div className="crm-row" key={r.email}>
-                #{r.rank} {r.nick} · {r.division} · {r.wins}V {r.losses}D ·{' '}
-                {r.prize} coins {r.paid && '✓ pago'}
-              </div>
-            ))}
-            <button
-              disabled={busy || !wl.board.length}
-              onClick={async () => {
-                const force = wl.window.open && wl.window.id === wl.windowId;
-                if (
-                  !confirm(
-                    (force
-                      ? 'Forçar pagamento com a liga aberta'
-                      : 'Pagar prêmios') +
-                      ' · ' +
-                      wl.windowId +
-                      '?',
-                  )
-                )
-                  return;
-                lock(true);
-                const r = await api.settleWl(
-                  api.password(),
-                  wl.windowId,
-                  force,
-                );
-                lock(false);
-                alert(r.ok ? 'Processados · ' + r.paid?.length : r.error);
-                reload(v + 1);
-              }}
-            >
-              Distribuir prêmios
-            </button>
-          </>
-        ) : (
-          loading(wl)
         )}
       </section>
     </>

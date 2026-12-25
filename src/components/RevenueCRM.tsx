@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Users,
   ChartNoAxesCombined,
@@ -10,8 +10,8 @@ import {
   ArrowLeft,
   RefreshCw,
 } from 'lucide-react';
-import { AdminNav } from './AdminNav';
 import { Api, live } from './crm/api';
+import { CrmBrand } from './crm/CrmBrand';
 import { readTheme } from './crm/theme';
 import { CrmAccounts } from './crm/CrmAccounts';
 import { CrmBeta } from './BetaAccessCRM';
@@ -24,6 +24,12 @@ const tabs = [
   ['integridade', 'Integridade & PvP', ShieldCheck],
   ['receita', 'Receita & Funil', ChartNoAxesCombined],
 ] as const;
+/** Cada aba tem endereço: voltar, recarregar e mandar o link abrem a mesma. Acessos e financeiro são os nomes antigos. */
+const renamed: Record<string, string> = { acessos: 'contas', financeiro: 'receita' };
+function tabInAddress() {
+  const name = location.pathname.split('/')[2];
+  return tabs.find((t) => t[0] === (renamed[name] ?? name))?.[0] ?? 'visao';
+}
 export function RevenueCRM({ onExit }: { onExit: () => void }) {
   const demo =
     import.meta.env.DEV &&
@@ -41,25 +47,40 @@ export function RevenueCRM({ onExit }: { onExit: () => void }) {
         ? 'light'
         : readTheme(),
   );
-  const [tab, go] = useState<string>(
-    tabs.find((t) => t[0] === params.get('tab'))?.[0] ??
-      (location.pathname.includes('financeiro')
-        ? 'receita'
-        : location.pathname.includes('acessos') || params.get('drawer') === '1'
-          ? 'contas'
-          : 'visao'),
-  );
+  const [tab, show] = useState<string>(tabInAddress);
+  useEffect(() => {
+    const back = () => show(tabInAddress());
+    addEventListener('popstate', back);
+    return () => removeEventListener('popstate', back);
+  }, []);
+  // No celular a faixa de abas rola: quem abre pelo endereço vê em qual está.
+  const current = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    current.current?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }, [tab]);
+  const go = (id: string) => {
+    if (id === tab) return;
+    history.pushState(
+      null,
+      '',
+      '/admin' + (id === 'visao' ? '' : '/' + id) + location.search,
+    );
+    show(id);
+  };
   const [version, refresh] = useState(0);
   const [drawer, open] = useState(params.get('drawer') === '1');
   return (
     <div className="rtm-crm-shell crm-screen" data-theme={theme}>
-      <AdminNav current="/admin/receita" theme={theme} />
+      <div className="rtm-crm-shell crm-links" data-theme={theme}>
+        <CrmBrand />
+      </div>
       <div className="crm-layout">
         <aside>
           <strong>Operações {demo ? '· Demo' : ''}</strong>
           {tabs.map(([id, label, Icon]) => (
             <button
               key={id}
+              ref={tab === id ? current : undefined}
               aria-current={tab === id ? 'page' : undefined}
               className={tab === id ? 'on' : ''}
               onClick={() => go(id)}

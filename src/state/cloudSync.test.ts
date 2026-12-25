@@ -46,7 +46,8 @@ class Server {
   push(owner: string, slot: string, data: string, base: number, now: number) {
     const key = `${owner}/${slot}`,
       row = this.rows.get(key);
-    if ((row?.at ?? 0) !== base) throw new CloudError(409);
+    // Nem toda recusa traz o save: a resposta pode chegar cortada.
+    if ((row?.at ?? 0) !== base) throw new CloudError(409, 0, this.pushes % 4 ? (row ?? { at: 0, data: null }) : undefined);
     const at = Math.max(now, (row?.at ?? 0) + 1);
     this.rows.set(key, { data, at });
     this.pushes++;
@@ -130,6 +131,15 @@ class Device {
               const { story, log } = life(text);
               return { story, reach: [log.length] };
             },
+            // O perfil é uma coleção: os dois lados somam.
+            join:
+              slot === "profile"
+                ? {
+                    blank: (text: string) => !life(text).log.length,
+                    note: (text: string) => life(text).log,
+                    merge: (here: string, there: string) => JSON.stringify({ story: "perfil", log: [...new Set([...life(there).log, ...life(here).log])] }),
+                  }
+                : undefined,
           },
         ]),
       ) as unknown as CloudIo["slots"],
@@ -312,6 +322,59 @@ describe("o save na conta nunca perde progresso", () => {
     expect(kept).toBeGreaterThan(600);
     expect(pushes).toBeGreaterThan(2_000);
   }, 60_000);
+});
+
+describe("o perfil junta em vez de perguntar", () => {
+  it("em 200 histórias com três aparelhos, o que foi ganho em um aparece em todos", async () => {
+    for (let seed = 1; seed <= 200; seed++) {
+      const r = rngOf(seed),
+        server = new Server();
+      let time = 1_000_000;
+      const devices = ["A", "B", "C"].map((name) => new Device(name, server, r, () => time)),
+        won: string[] = [],
+        calmDown = async () => {
+          for (const run of server.late.splice(0)) try { run(); } catch { /* recusado */ }
+          await calm();
+        };
+      for (const d of devices) d.disk.set("profile", JSON.stringify({ story: "perfil", log: [] }));
+      for (let i = 0; i < 40; i++) {
+        time += Math.floor(r() * 60_000);
+        const d = pick(r, devices),
+          what = r();
+        if (what < 0.5) {
+          const now = life(d.get("profile")!);
+          won.push(`${d.name}${i}`);
+          d.save("profile", { ...now, log: [...now.log, `${d.name}${i}`] });
+        } else if (what < 0.7) void d.sync.check().catch(() => {});
+        else if (what < 0.8) d.online = !d.online;
+        else if (what < 0.95) void d.enter("x@");
+        else d.boot();
+        if (chance(r, 0.5)) await calm();
+        for (const { views } of devices) expect(views.profile.phase, `semente ${seed}`).not.toBe("ask");
+      }
+      for (const d of devices) {
+        d.online = true;
+        await d.enter("x@");
+      }
+      for (let round = 0; round < 12; round++)
+        for (const d of devices) {
+          await d.sync.check().catch(() => {});
+          await calmDown();
+        }
+      for (const d of devices) expect(life(d.get("profile")!).log.toSorted(), `semente ${seed}, ${d.name}`).toEqual(won.toSorted());
+    }
+  }, 60_000);
+
+  it("o perfil que voltou ao começo neste aparelho recebe o da conta, sem ninguém pedir", async () => {
+    const { a } = pair();
+    a.save("profile", start("perfil", 6));
+    await a.enter("x@");
+    a.disk.set("profile", JSON.stringify(start("perfil", 0)));
+    a.boot();
+    await calm();
+    expect(a.views.profile.phase).toBe("saved");
+    expect(life(a.get("profile")!).log).toHaveLength(6);
+  });
 });
 
 // ─── Casos com nome ──────────────────────────────────────────────────────────

@@ -1,0 +1,173 @@
+// Comprar a conta vitalícia: só o e-mail, e o Pix ou o cartão. Quem paga cria a senha depois.
+import { useEffect, useRef, useState } from "react";
+import type { FormEvent } from "react";
+import { LEGAL_PATHS } from "../../../legal";
+import { AccountError, beginCheckout, beginPix, emailSignup, getToken, refreshAccount, useAccount } from "../../../state/account";
+import { setCheckoutSrc, trackCheckoutBlocked, trackCheckoutError, trackCheckoutOpen, trackPaywallView, trackSignup } from "../../../state/track";
+import { useI18n } from "../../i18n";
+import Field from "./Field";
+import { askSeats, useOffer, usePriceTag } from "./offer";
+import PixPay from "./PixPay";
+import type { Bill } from "./PixPay";
+import { EMAIL, SUPPORT } from "./trouble";
+import Refusal from "./Refusal";
+import Title from "./Title";
+import { useAsk } from "./useAsk";
+
+export type Method = "pix" | "card";
+const LAW = [
+  ["account.terms", LEGAL_PATHS.terms],
+  ["account.refund", LEGAL_PATHS.refund],
+  ["account.privacy", LEGAL_PATHS.privacy],
+] as const;
+
+async function join(email: string) {
+  trackSignup("start");
+  await emailSignup(email);
+  trackSignup("done");
+}
+
+export default function Buy({ email, write, method, settling }: {
+  email: string;
+  write: (email: string) => void;
+  /** Como a pessoa está pagando: é o que o comprovante vai dizer. */
+  method: (by: Method) => void;
+  /** Voltou do cartão, e a confirmação ainda não chegou. */
+  settling: "wait" | "late" | null;
+}) {
+  const { t, locale } = useI18n(),
+    { account } = useAccount(),
+    price = usePriceTag(),
+    { up, seats } = useOffer(),
+    form = useRef<HTMLFormElement>(null),
+    carded = useRef(false),
+    [bill, open] = useState<Bill | null>(null),
+    { busy, trouble, tell, ask } = useAsk(form),
+    // O Pix só existe no Brasil.
+    order: readonly Method[] = locale === "pt-BR" ? ["pix", "card"] : ["card", "pix"];
+
+  useEffect(() => {
+    // O primeiro lugar que trouxe a pessoa até aqui vence.
+    setCheckoutSrc("v3-conta");
+    if (!up) return;
+    void askSeats().catch(() => {});
+    trackPaywallView("v3-conta");
+  }, [up]);
+
+  /** Quem vai pagar é a conta que já está neste navegador, ou um cadastro novo feito só com o e-mail. */
+  async function asPayer<T>(begin: () => Promise<T>): Promise<T> {
+    const to = email.trim().toLowerCase(),
+      known = !!getToken() && account?.email === to;
+    if (!known) await join(to);
+    try {
+      return await begin();
+    } catch (e) {
+      // A sessão guardada venceu: o mesmo navegador refaz o cadastro, que continua sendo dele.
+      if (!known || !(e instanceof AccountError) || e.status !== 401) throw e;
+      await join(to);
+      return begin();
+    }
+  }
+  function pay(by: Method) {
+    if (!EMAIL.test(email.trim())) {
+      trackCheckoutBlocked("email");
+      return tell({ text: "account.badEmail", field: "email" });
+    }
+    method(by);
+    return void ask("buy", by, async () => {
+      try {
+        if (by === "pix") {
+          const charge = await asPayer(beginPix);
+          // null: esta conta já estava paga.
+          if (charge) open({ charge, at: Date.now() });
+          else await refreshAccount();
+        } else {
+          const url = await asPayer(beginCheckout);
+          if (!url) return void (await refreshAccount());
+          carded.current = true;
+          trackCheckoutOpen("stripe");
+          location.assign(url);
+          // A página já está saindo: o botão não volta a aceitar clique nesse meio-tempo.
+          await new Promise((ok) => setTimeout(ok, 8_000));
+        }
+      } catch (e) {
+        carded.current = false;
+        trackCheckoutError(by === "pix" ? "pix" : "stripe", e instanceof AccountError ? `http ${e.status}` : "falha");
+        throw e;
+      }
+    });
+  }
+  const submit = (e: FormEvent) => {
+      e.preventDefault();
+      pay(order[0]);
+    },
+    card = (
+      <button type="button" className="second" aria-busy={busy === "card" || undefined} onClick={() => pay("card")}>{t(busy === "card" ? "account.wait" : "account.payCard")}</button>
+    ),
+    refusal = trouble && !trouble.field && <p className="acct-wrong" role="alert"><Refusal trouble={trouble} /></p>;
+
+  if (settling)
+    return (
+      <>
+        <Title key="settling">{t(settling === "wait" ? "account.settling" : "account.settlingLate")}</Title>
+        <p role="status">{t(settling === "wait" ? "account.settlingText" : "account.settlingLateText")}</p>
+        {settling === "late" && (
+          <div className="enter-acts">
+            <button className="action" onClick={() => void refreshAccount()}>{t("account.check")}</button>
+            <a className="second" href={SUPPORT} target="_blank" rel="noreferrer">{t("account.support")}</a>
+          </div>
+        )}
+      </>
+    );
+  if (bill)
+    return (
+      <>
+        <Title key="pix">{t("account.pixTitle", { price })}</Title>
+        <PixPay bill={bill} busy={busy === "pix"} failed={!!trouble} again={() => pay("pix")} leaving={() => carded.current} />
+        {refusal}
+        <div className="enter-acts">
+          {card}
+          <button type="button" className="link" onClick={() => open(null)}>{t("account.otherEmail")}</button>
+        </div>
+      </>
+    );
+  return (
+    <>
+      <Title key="buy">{t("account.keepTitle")}</Title>
+      <p>{t("account.gives")}</p>
+      <p className="enter-price" data-wait={!price || undefined}>
+        <b>{price || "0"}</b> {t("account.once")}
+      </p>
+      {seats > 0 && <p>{t("account.seats", { count: seats })}</p>}
+      <form ref={form} noValidate onSubmit={submit}>
+        <Field
+          label={t("account.email")}
+          name="email"
+          type="email"
+          inputMode="email"
+          autoComplete="email"
+          autoCapitalize="none"
+          spellCheck={false}
+          value={email}
+          write={write}
+          note={t("account.emailNote")}
+          wrong={trouble?.field === "email" && <Refusal trouble={trouble} />}
+        />
+        {refusal}
+        <p className="enter-law">
+          {t("account.law")}{" "}
+          {LAW.map(([name, href]) => (
+            <a key={href} href={href} hrefLang="pt-BR" target="_blank" rel="noreferrer">{t(name)}</a>
+          ))}
+        </p>
+        <div className="enter-acts">
+          {order.map((by, i) => (
+            <button key={by} type={i ? "button" : "submit"} className={i ? "second" : "action"} aria-busy={busy === by || undefined} onClick={i ? () => pay(by) : undefined}>
+              {t(busy === by ? "account.wait" : by === "pix" ? "account.payPix" : "account.payCard")}
+            </button>
+          ))}
+        </div>
+      </form>
+    </>
+  );
+}

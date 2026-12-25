@@ -66,12 +66,13 @@ describe("de que história é o save", () => {
         got = unwrap(sent);
       expect(got !== "newer" && got?.save === now, slot).toBe(true);
       expect(print(now)).toBe(print(reopened(slot, now)));
-      expect(sizeOf(sent)).toBeLessThan(SAVE_LIMIT / 4);
+      // 551 KB na 1ª semana com 160 clubes × 2,6 (dez temporadas e uma partida longa aberta) = 1.433, e o servidor recusa acima de 2.000. Nascendo com 667, daria 1.733: passou daqui, enxugue o save, não suba o número.
+      expect(sizeOf(sent), slot).toBeLessThan(SAVE_LIMIT / 3);
     }
   });
 
   it("o cartão traz o que a pessoa reconhece", () => {
-    expect(cardOf("manager", text(career()))).toMatchObject({ name: "FURIA", crest: { id: "furia" }, season: 1, titles: 0 });
+    expect(cardOf("manager", text(career()))).toMatchObject({ name: "FURIA", crest: { id: "furia" }, season: 1, week: 1, day: 0, titles: 0 });
     expect(cardOf("solo", text(player()))).toMatchObject({ name: "faísca", season: 1, titles: 0 });
     expect(cardOf("ut", text(club()))).toMatchObject({ name: "Faísca", record: { wins: 0, losses: 0 }, cards: club().clubCards.length });
     expect(cardOf("profile", text(P.createProfile()))).toBeNull();

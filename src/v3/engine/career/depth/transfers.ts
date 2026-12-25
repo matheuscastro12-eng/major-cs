@@ -25,7 +25,7 @@ const RATE: Record<MarketPhase, [sure: number, extra: number]> = { ABERTA: [2, 0
 /** Sem fechamento por três semanas, alguém se mexe de qualquer jeito. */
 const QUIET_WEEKS = 3;
 const MOVES_LIMIT = 40;
-/** Quem acabou de chegar, comprado ou na troca, tem um tempo de casa: não vira alvo nem moeda de troca na semana seguinte. */
+/** Quem acabou de chegar, comprado ou na troca, tem um tempo de casa: não vira alvo nem moeda de troca na semana seguinte. E quem ouviu um não espera o mesmo tempo para tentar o mesmo nome. */
 const SETTLE_WEEKS = 8;
 const RIVAL_ROSTER = 6;
 const FREE_LIMIT = 40;
@@ -103,12 +103,13 @@ function openMove(state: FmCareerState, topic: string, closed: Set<string>): FmC
   const now = absWeek(state);
   const fresh = new Set(moves.filter((m) => m.status === 'FECHADO' && now - m.dueAbsWeek < SETTLE_WEEKS).flatMap((m) => (m.back ? [m.playerId, m.outId] : [m.playerId])));
   const wanted = new Set([...live.map((m) => m.playerId), ...fresh]);
+  const refused = new Set(moves.filter((m) => m.cold && now - m.dueAbsWeek < SETTLE_WEEKS).map((m) => `${m.playerId}>${m.toClubId}`));
   const { vrsRank } = getUserClub(state);
   const isWatched = (c: RealClub) => c.vrsRank <= WATCHED.top || Math.abs(c.vrsRank - vrsRank) <= WATCHED.near;
   const hungry = state.clubs.filter((c) => c.id !== state.userClubId && !busy.has(c.id) && !fresh.has(weakLink(c).id))
     .map((c) => ({ c, hunger: lineupStrength(c) - weakLink(c).overall + (onLosingRun(c) ? 4 : 0) + (isWatched(c) ? WATCHED.pull : 0) + rng() * 8 })).sort((a, b) => b.hunger - a.hunger);
   for (const { c } of hungry.slice(0, 12)) {
-    const lead = leadsFor(state, c, busy, rng).find((l) => !wanted.has(l.target.id) && l.score > MIN_GAIN);
+    const lead = leadsFor(state, c, busy, rng).find((l) => !wanted.has(l.target.id) && !refused.has(`${l.target.id}>${c.id}`) && l.score > MIN_GAIN);
     if (!lead) continue;
     const { buyer, seller, slot, target, priceK, back, reason } = lead;
     const move: MarketMove = {

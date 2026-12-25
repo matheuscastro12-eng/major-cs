@@ -53,6 +53,8 @@ type Props = {
   controls?: ReactNode;
   /** Pílula do perfil da raiz. */
   profile?: ReactNode;
+  /** Porta da conta. */
+  account?: ReactNode;
 };
 export default function Manager(props: Props) {
   const { s, set, tab, hash } = props;
@@ -107,6 +109,7 @@ function FmShell({
   saveStatus,
   controls,
   profile,
+  account,
 }: Props & { s: F.FmCareerState }) {
   const { t } = useI18n();
   const world = fmWorld(s, set),
@@ -186,6 +189,7 @@ function FmShell({
       w={w}
       controls={controls}
       profile={profile}
+      account={account}
     />
   );
   return (
@@ -305,6 +309,7 @@ function SideNav({
   w,
   controls,
   profile,
+  account,
 }: {
   s: F.FmCareerState;
   world: PortalWorld;
@@ -312,6 +317,7 @@ function SideNav({
   w: FmWeek;
   controls?: ReactNode;
   profile?: ReactNode;
+  account?: ReactNode;
 }) {
   const { t } = useI18n();
   const navId = useId();
@@ -358,6 +364,7 @@ function SideNav({
         <div className="fm-brand-menu" data-menu>
           <a href="#hub">{t("app.central")}</a>
           <a href="#perfil">{t("career.perfil")}</a>
+          {account}
           <a href="#hltv/noticias">{t("app.hltvVivo")}</a>
           <a href="#hltv/hall">{t("app.hallDaFama")}</a>
           <a href="#carreira/novo">{t("career.novoSave")}</a>

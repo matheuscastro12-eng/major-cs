@@ -101,7 +101,6 @@ export const demoApi: typeof live = {
   setAccountFounder: readOnly,
   setAccountAdmin: readOnly,
   setAccountMethod: readOnly,
-  settleWl: readOnly,
   async listAccounts(
     _,
     {
@@ -328,26 +327,6 @@ export const demoApi: typeof live = {
       stalePending: 2,
       conflicts: [],
       offenders: [],
-    };
-  },
-  async getWlBoard() {
-    return {
-      window: { id: 'W48', startsAt: ago(2), endsAt: ago(-1), open: true },
-      windowId: 'W48',
-      prizes: [500],
-      board: [
-        {
-          rank: 1,
-          nick: 'Vortex10',
-          email: people[0].email,
-          division: 'Elite',
-          wins: 12,
-          losses: 2,
-          roundBalance: 65,
-          prize: 500,
-          paid: false,
-        },
-      ],
     };
   },
 };

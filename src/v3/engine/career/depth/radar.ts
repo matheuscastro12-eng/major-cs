@@ -1,5 +1,5 @@
 // Radar: o que falta no time, por que olhar para cada nome agora e quanto ele deve custar, só com o que o clube sabe.
-import { PLAYER_ROLES } from '../../../data/realTeams.ts';
+import { ageText, PLAYER_ROLES } from '../../../data/realTeams.ts';
 import type { RealClub, RealPlayer } from '../../../data/realTeams.ts';
 import type { PlayerRole } from '../../../types.ts';
 import { clamp } from '../../career.ts';
@@ -82,7 +82,7 @@ function interestsOf(player: RealPlayer, club: RealClub | null, view: ScoutedLev
     !!club && isInCrisis(club) && { code: 'CRISE', data: { club: club.name } },
     !!club && !player.isStarter && !shelf && { code: 'RESERVA', data: { club: club.name } },
     !!club && player.morale < UNHAPPY && { code: 'INSATISFEITO', data: { club: club.name } },
-    player.age <= 21 && !!view.potential && !!view.overall && mid(view.potential) - mid(view.overall) >= GROWTH && { code: 'JOVEM', data: { age: player.age, low: view.potential[0], high: view.potential[1] } },
+    player.age <= 21 && !!view.potential && !!view.overall && mid(view.potential) - mid(view.overall) >= GROWTH && { code: 'JOVEM', data: { age: ageText(player), low: view.potential[0], high: view.potential[1] } },
     player.stats.rating >= HOT_RATING && { code: 'EM_ALTA', data: { rating: player.stats.rating } },
   ];
   return all.filter((x): x is Interest => !!x);

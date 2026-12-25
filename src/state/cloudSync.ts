@@ -120,6 +120,8 @@ export class CloudSync {
   private sentAt: Partial<Record<SlotId, number>> = {};
   private queue: Partial<Record<SlotId, Promise<unknown>>> = {};
   private next: Partial<Record<SlotId, { look: boolean; leaving: boolean; done: Promise<void> }>> = {};
+  /** O save da conta que veio junto da recusa: a volta seguinte decide com ele, sem baixar de novo. */
+  private told: Partial<Record<SlotId, Pulled>> = {};
 
   constructor(io: CloudIo, tell: (views: Views) => void = () => {}) {
     this.io = io;
@@ -258,6 +260,7 @@ export class CloudSync {
   }
 
   private async pass(slot: SlotId, look: boolean, leaving: boolean): Promise<void> {
+    delete this.told[slot];
     try {
       for (let turn = 0; turn < TURNS; turn++) if (await this.step(slot, look || turn > 0, leaving)) return;
       throw new CloudError(409);
@@ -315,7 +318,8 @@ export class CloudSync {
     // A conta mudou entre uma leitura e outra.
     const side = "text" in full ? full : full.full;
     if (!side || side.at !== cloud.at) return false;
-    if (move === "rest" || (move === "ask" && !io.join)) return this.show(slot, { phase: move, there: side });
+    // Quem sabe juntar não pergunta, e o que voltou ao começo recebe o da conta.
+    if (!io.join && (move === "rest" || move === "ask")) return this.show(slot, { phase: move, there: side });
 
     // Daqui para baixo o save do aparelho é trocado, e nunca no meio de uma partida.
     if (this.held) {
@@ -349,7 +353,10 @@ export class CloudSync {
     try {
       at = await this.io.push(slot, data, base, leaving);
     } catch (e) {
-      if (e instanceof CloudError && e.status === 409) return false;
+      if (e instanceof CloudError && e.status === 409) {
+        this.told[slot] = e.there;
+        return false;
+      }
       if (e instanceof CloudError && e.status === 413) return this.show(slot, { phase: "big" });
       throw e;
     }
@@ -367,7 +374,9 @@ export class CloudSync {
 
   private async look(slot: SlotId, base?: Base): Promise<Look | "newer"> {
     const io = this.io.slots[slot],
-      { at, data } = await this.io.pull(slot, base?.at ?? 0);
+      told = this.told[slot];
+    delete this.told[slot];
+    const { at, data } = told ?? (await this.io.pull(slot, base?.at ?? 0));
     // Versão menor que a daqui: a conta foi refeita ou voltou de uma cópia. O que está lá não é o que este aparelho lembra.
     if (data === "same") return base?.at === at ? { at, version: base } : this.look(slot);
     if (data === null) return { at, version: null };

@@ -1,4 +1,5 @@
 import { useI18n, td, formatNumber } from "../i18n";
+import HubNotes from "./account/HubNotes";
 import { Icon } from "./CsIcons";
 import * as F from "../engine/career/fmCareer";
 import * as S from "../engine/solo/soloCareer";
@@ -81,6 +82,7 @@ export default function HubScreen({
           )}
         </div>
       )}
+      <HubNotes has={!!(fm || solo || ut)} />
       <h2 className="division">{t("hub.oMundoDoCs")}</h2>
       <div className="grid shortcuts">
         {portal.map((l, index) => (

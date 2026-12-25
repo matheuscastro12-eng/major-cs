@@ -47,22 +47,27 @@ export function print(text: string): string {
 export const SAVE_LIMIT = 2_000_000;
 export const sizeOf = (text: string) => new TextEncoder().encode(text).byteLength;
 
+/** data null: a conta não tem este save. "same": continua na versão que o aparelho já conhece. */
+export interface Pulled {
+  at: number;
+  data: string | null | "same";
+}
+/** Lápide ou slot nunca usado: não há save, mas a versão vale para o próximo envio. */
+const pulled = (d: Record<string, unknown>): Pulled => ({ at: Number(d.updatedAt) || 0, data: typeof d.data === "string" && d.data ? d.data : null });
+
 export class CloudError extends Error {
   /** HTTP, ou 0 quando nem chegou ao servidor. */
   readonly status: number;
   /** O servidor pediu para esperar, em ms. */
   readonly wait: number;
-  constructor(status: number, wait = 0) {
+  /** 409: o que está na conta. */
+  readonly there?: Pulled;
+  constructor(status: number, wait = 0, there?: Pulled) {
     super(`cloud-save ${status}`);
     this.status = status;
     this.wait = wait;
+    this.there = there;
   }
-}
-
-/** data null: a conta não tem este save. "same": continua na versão que o aparelho já conhece. */
-export interface Pulled {
-  at: number;
-  data: string | null | "same";
 }
 
 const TIMEOUT = 45_000;
@@ -83,7 +88,10 @@ async function call(body: Record<string, unknown>, leaving = false): Promise<Rec
   } catch {
     throw new CloudError(0);
   }
-  if (!r.ok) throw new CloudError(r.status, (Number(r.headers.get("retry-after")) || 0) * 1000);
+  if (!r.ok) {
+    const now = r.status === 409 ? ((await r.json().catch(() => null)) as Record<string, unknown> | null) : null;
+    throw new CloudError(r.status, (Number(r.headers.get("retry-after")) || 0) * 1000, now && "data" in now ? pulled(now) : undefined);
+  }
   try {
     return (await r.json()) as Record<string, unknown>;
   } catch {
@@ -93,11 +101,8 @@ async function call(body: Record<string, unknown>, leaving = false): Promise<Rec
 }
 
 export async function pullSave(token: string, slot: string, since: number): Promise<Pulled> {
-  const d = await call({ action: "pull", token, slot, since }),
-    at = Number(d.updatedAt) || 0;
-  if (d.unchanged === true) return { at, data: "same" };
-  // Lápide ou slot nunca usado: não há save, mas a versão vale para o próximo envio.
-  return { at, data: typeof d.data === "string" && d.data ? d.data : null };
+  const d = await call({ action: "pull", token, slot, since });
+  return d.unchanged === true ? { at: Number(d.updatedAt) || 0, data: "same" } : pulled(d);
 }
 
 /** base é a versão de que este save descende: se a conta já andou, o servidor recusa com 409 e nada muda lá. */

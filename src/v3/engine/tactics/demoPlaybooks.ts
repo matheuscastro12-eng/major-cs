@@ -298,6 +298,13 @@ const EXECUTE_LEAD_SECONDS: Record<MapId, Record<Bomb, number>> = {
   de_mirage: { A: 9, B: 25 }, de_inferno: { A: 18, B: 28 }, de_dust2: { A: 24, B: 34 }, de_ancient: { A: 8, B: 31 },
   de_anubis: { A: 14, B: 27 }, de_nuke: { A: 7, B: 31 }, de_train: { A: 14, B: 20 },
 };
+/** O mesmo no mapa de verdade, onde o caminho contorna parede e o time se junta na porta: mediana em rounds jogados na engine. */
+const ENGINE_LEAD_SECONDS: Record<MapId, Record<Bomb, number>> = {
+  de_mirage: { A: 26, B: 33 }, de_inferno: { A: 29, B: 30 }, de_dust2: { A: 35, B: 30 }, de_ancient: { A: 20, B: 26 },
+  de_anubis: { A: 21, B: 21 }, de_nuke: { A: 19, B: 27 }, de_train: { A: 22, B: 38 },
+};
+/** Quantos segundos antes o time sai no mapa de verdade para plantar na mesma hora. */
+export const engineHeadStart = (mapId: MapId, site: Bomb): number => ENGINE_LEAD_SECONDS[mapId][site] - EXECUTE_LEAD_SECONDS[mapId][site];
 export const EXECUTE_CLOCK_RANGE = { min: 25, max: 95 } as const;
 /** Limites do minerador: rápido até 45 s, médio até 75 s. */
 const TEMPO_RANGE: Record<TrTempo, [number, number]> = { fast: [0, 45], mid: [45, 75], late: [75, Infinity] };

@@ -17,8 +17,8 @@ import { closeWalls } from './bake-light/walls.ts';
 import type { Eye } from './bake-light/walls.ts';
 import { EngineWorld } from '../src/v3/engine/cs/world.ts';
 import { trianglesOf, unpackWorld } from '../src/v3/engine/cs/worldFormat.ts';
-import { parseMapShape } from '../src/v3/engine/render3d/navPaths.ts';
 import type { MapId } from '../src/v3/types.ts';
+import { readShape, writeShape } from './shapeFile.ts';
 
 const DIR = new URL('../public/maps3d/', import.meta.url).pathname;
 /** Quantas casas entram no sorteio: todas contra todas. */
@@ -56,7 +56,7 @@ function close(mapId: MapId): void {
 
   const [nv, nt] = new Uint32Array(raw, 0, 2);
   const [pos, uv, idx] = [new Float32Array(raw, 8, nv * 3), new Float32Array(raw, 8 + nv * 12, nv * 2), new Uint32Array(raw, 8 + nv * 20, nt * 3)];
-  const shape = parseMapShape(buffer(`${mapId}_shape.bin`));
+  const shape = readShape(`${DIR}${mapId}_shape.bin`);
   const corners = Float32Array.from(made.tris.flatMap((t) => t.tris.map((v) => v * m)));
   const n = made.tris.length;
   const at = shape.filled * 3;
@@ -81,10 +81,7 @@ function close(mapId: MapId): void {
     return first + from / 4;
   });
   const faces = Uint16Array.from([...shape.of.subarray(0, shape.filled), ...of, ...shape.of.subarray(shape.filled)]);
-  writeFileSync(`${DIR}${mapId}_shape.bin`, Buffer.concat([
-    bytes(Uint32Array.of(first + planes.length / 4, faces.length)), bytes(shape.table), bytes(Float32Array.from(planes)), bytes(faces),
-    Buffer.alloc(faces.length % 2 ? 2 : 0), bytes(Uint32Array.of(shape.filled + n)),
-  ]));
+  writeShape(`${DIR}${mapId}_shape.bin`, { table: Float32Array.from([...shape.table, ...planes]), of: faces, filled: shape.filled + n });
   const text = readFileSync(`${DIR}${mapId}_meta.json`, 'utf8');
   writeFileSync(`${DIR}${mapId}_meta.json`, text.replace(/"vertices": \d+/, `"vertices": ${nv + n * 3}`).replace(/"triangles": \d+/, `"triangles": ${nt + n}`));
 }

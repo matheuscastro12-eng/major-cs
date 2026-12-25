@@ -2,6 +2,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { linesOf, titleOf } from '../../hltv/testKit.ts';
 import { setLocale } from '../../../i18n';
+import { ageText } from '../../../data/realTeams.ts';
 import { absOf, chaptersOf, frontPage } from '../../hltv/desk.ts';
 import type { HltvArticle } from '../../hltv/hltvEngine.ts';
 import type { RealClub } from '../../../data/realTeams.ts';
@@ -33,14 +34,14 @@ function truth(s: FmCareerState, m: MarketMove): Record<string, unknown> {
   const cover = seller?.players.filter((p) => !p.isStarter).sort((a, b) => b.overall - a.overall)[0];
   return {
     nick: m.playerNick, to: m.toName, from: m.fromName, out: m.outNick, priceK: m.priceK, week: weekOfYear(m.dueAbsWeek),
-    ...(player && { age: player.age, rating: ratingOf(player), months: player.contractMonths, since: F.shelfOf(s, player)?.since }),
+    ...(player && { age: ageText(player), rating: ratingOf(player), months: player.contractMonths, since: F.shelfOf(s, player)?.since }),
     ...(buyer && { toRank: buyer.vrsRank, pct: Math.round((m.priceK / buyer.balanceK) * 100) }), ...(seller && { fromRank: seller.vrsRank }), ...(cover && { cover: cover.nick, coverRating: ratingOf(cover) }),
   };
 }
 
 describe('o negócio dos outros em capítulos', () => {
-  // Dez semanas, um dia por vez, sem o usuário tocar no mercado.
-  const days: FmCareerState[] = [quiet(career('mibr'))];
+  // Dez semanas, um dia por vez, sem o usuário tocar no mercado, num clube cercado por gente que a imprensa segue.
+  const days: FmCareerState[] = [quiet(career('astralis'))];
   while (F.absWeek(days.at(-1)!) < 11) days.push(pass(days.at(-1)!));
   /** Cada notícia de mercado, com o save de antes e o de depois do dia em que saiu. */
   const told = days.slice(1).flatMap((after, i) => {

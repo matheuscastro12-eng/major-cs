@@ -203,7 +203,8 @@ export const FILTER_TESTS: Record<CrmFilter, (p: Person) => boolean> = {
   pendente: (p) => p.kind === 'pendente',
   sem_conta: (p) => p.kind === 'pago_sem_conta',
   sem_nick: (p) => isAccount(p) && !p.nick,
-  sem_metodo: (p) => p.issues.some((i) => i.code === 'sem_metodo'),
+  // quem a lista mostra como "Sem método": o mesmo grupo dos métodos de pagamento e da receita
+  sem_metodo: (p) => p.method !== null && publicMethod(p.method) === 'desconhecido',
   inconsistente: (p) => p.issues.some((i) => i.severity === 'erro'),
 };
 
@@ -395,8 +396,8 @@ const REPAIR_TESTS: Record<RepairOp, (p: Person) => boolean> = {
   // sem cadastro pendente não há senha: a conta nasce quando a pessoa entrar
   promover_pendentes: (p) => p.kind === 'pago_sem_conta' && p.pendingAt !== null,
   limpar_pendentes: (p) => p.issues.some((i) => i.code === 'pendente_convertido'),
-  inferir_metodo: (p) => FILTER_TESTS.sem_metodo(p) && p.evidence !== null,
-  marcar_legacy: (p) => FILTER_TESTS.sem_metodo(p) && p.evidence === null,
+  inferir_metodo: (p) => p.issues.some((i) => i.code === 'sem_metodo') && p.evidence !== null,
+  marcar_legacy: (p) => p.issues.some((i) => i.code === 'sem_metodo') && p.evidence === null,
   corrigir_fundador: (p) => p.issues.some((i) => i.code === 'fundador_sem_premium'),
 };
 

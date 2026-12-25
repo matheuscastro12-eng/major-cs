@@ -2,7 +2,6 @@
 import type { TranslationKey, TranslationParams } from '../i18n/types';
 import type { CallRecord, LiveMatchState, LiveQuickCall, LiveUnit, Side } from '../types.ts';
 import { openCall } from './calls.ts';
-import { habitSite, knowsHabit } from './habits.ts';
 
 export type CallTone = 'wait' | 'good' | 'bad' | 'flat';
 export interface CallText { key: TranslationKey; params?: TranslationParams }
@@ -21,16 +20,6 @@ export function callOptions(m: LiveMatchState, side: Side): CallOption[] {
   if (m.c4State === 'planted') return side === 'TR' ? [hold, save] : [{ key: 'Z', call: 'ROTACIONAR' }, { key: 'C', call: 'SEGURAR_BOMB' }, { key: 'B', call: 'FAKE' }, save];
   if (side === 'TR') return [{ key: 'Z', call: 'ROTACIONAR' }, { key: 'C', call: 'FAKE' }, hold, save];
   return [{ key: 'Z', call: 'ROTACIONAR', wanted: 'A' }, { key: 'C', call: 'ROTACIONAR', wanted: 'B' }, hold, { key: 'B', call: 'FAKE' }, save];
-}
-
-/** O que o estudo do rival diz sobre esta chamada agora. É a hora de usar o que se descobriu. */
-export function callHint(m: LiveMatchState, { call, wanted }: Pick<CallOption, 'call' | 'wanted'>): TranslationKey | null {
-  const planted = m.c4State === 'planted';
-  if (m.userSide === 'TR') {
-    if (!planted && call === 'FAKE' && knowsHabit(m, 'ROTACIONA_CEDO')) return 'live.hintEarly';
-    return planted && call === 'SEGURAR_BOMB' && knowsHabit(m, 'RETAKE_EM_FILA') ? 'live.hintLine' : null;
-  }
-  return !planted && call === 'ROTACIONAR' && wanted === habitSite(m) && knowsHabit(m, 'EXECUCAO_REPETIDA') ? 'live.hintRepeat' : null;
 }
 
 /** O nome da chamada, com os bombs dela. */

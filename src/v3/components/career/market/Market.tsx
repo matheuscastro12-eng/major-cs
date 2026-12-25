@@ -311,7 +311,7 @@ function Arrivals({ s }: { s: F.FmCareerState }) {
   );
 }
 
-function Academy({ s, set }: Props) {
+export function Academy({ s, set }: Props) {
   const { t } = useI18n();
   const { balanceK: cash, players } = F.getUserClub(s),
     full = players.length >= F.MAX_ROSTER,
