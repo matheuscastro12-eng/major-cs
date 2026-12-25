@@ -9,6 +9,7 @@ import { Icon } from "../CsIcons";
 import { useArrivals } from "../motion/useArrivals";
 import Portrait, { Logo } from "../PlayerJerseyPortrait";
 import { headlineOf } from "../portal/tale";
+import { newsWhen } from "../portal/text";
 import type { PortalWorld } from "../portal/worlds";
 import { Effects } from "./Effects";
 import { DeskNames } from "./Desk";
@@ -487,9 +488,9 @@ function Wire({ s, world }: { s: F.FmCareerState; world: PortalWorld }) {
       </summary>
       <div className="fm-wire-body">
         <div>
-          {weekArticles(world.hltv.articles, world.absWeek).slice(0, 4).map((a) => (
+          {[...weekArticles(world.hltv.articles, world.absWeek)].sort((x, y) => y.weight - x.weight).slice(0, 4).map((a) => (
             <article key={a.id}>
-              <small>{t("inbox.hltvSemana", { week: a.week })}</small>
+              <small>{a.date ? newsWhen(a, world.absWeek) : t("inbox.hltvSemana", { week: a.week })}</small>
               <b><a href={fmHref("hltv", "noticia", a.id)}>{headlineOf(a)}</a></b>
             </article>
           ))}

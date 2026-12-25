@@ -45,7 +45,7 @@ import { currentFixtureNode, fixtureStakes, hasOwnBracket, pickemField, pickemSt
 import type { FixtureNode } from './competition.ts';
 import { specOf } from './formats.ts';
 import { getDiary, hydrateDiary, MATCH_DAY } from './diary.ts';
-import { tellChampions, tellRun } from './news.ts';
+import { debutOf, tellChampions, tellRun } from './news.ts';
 import {
   absWeek, benchOf, getUserClub, lineupStrength, mean, pushInbox, rngFor, shiftBoard, startersOf, updateUserPlayers, vrsExpectation, winProbability,
 } from './shared.ts';
@@ -118,6 +118,8 @@ export function migrateFmCareer(old: CoreFmCareer): FmCareerState {
     // No Manager a imprensa fala com o técnico só na coletiva.
     hltv: hltv ?? { ...createHltvPortal({
       season: core.season, week: core.week, absWeek: absWeek(core), clubs: core.clubs, userClubId: core.userClubId, protagonist: club.name,
+      // Carreira nova abre na segunda-feira.
+      ...(absWeek(core) === 1 && { day: 0 }), debutOf: (id) => debutOf(core, id, 0),
     }), interviews: [] },
     boardroom: boardroom ?? createBoardroom(core),
     demoRoom: demoRoom ?? createDemoRoom(),

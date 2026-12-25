@@ -120,8 +120,8 @@
 .hl .hl-lead .hl-field { min-height: 336px; display: grid; align-items: end; }
 .hl .hl-lead-text { position: relative; z-index: 1; display: grid; gap: 10px; width: 56%; padding: 24px 0 24px 26px; }
 .hl .hl-lead-text :is(h1, h2) { margin: 0; color: inherit; font: 800 42px/43px var(--display); letter-spacing: -0.005em; text-transform: none; text-wrap: balance; }
-.hl .hl-lead-line { display: block; font: 400 15px/22px var(--sans); }
-.hl .hl-lead-text .hl-lead-line { color: #d3dceb; }
+.hl .hl-lead-line { display: block; font: 400 15px/22px var(--sans); text-wrap: pretty; }
+.hl .hl-lead-text .hl-lead-line { color: #d3dceb; text-wrap: balance; }
 .hl .hl-lead-text .hl-when { color: #b9c6d8; }
 .hl .hl-lead:hover h2 { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
 .hl .hl-field:has(> .hl-lead-text) > .hl-photo { position: absolute; inset: 0 0 0 auto; width: 52%; }
@@ -250,6 +250,7 @@
 .hl .hl-briefs[data-dated="full"] { display: grid; grid-template-columns: max-content minmax(0, 1fr) auto auto; column-gap: 10px; }
 .hl .hl-briefs[data-dated="full"] :is(li, li > *) { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
 .hl .hl-briefs[data-dated="full"] .hl-when { white-space: nowrap; }
+.hl .hl-briefs[data-dated="full"] .hl-brief-clubs { grid-column: 4; justify-content: end; }
 .hl .hl-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .hl .hl-chips a { display: grid; place-items: center; min-height: 36px; padding-inline: 14px; border-radius: 6px; background: var(--raised); font: var(--control); }
 .hl .hl-chips a:hover { background: color-mix(in srgb, var(--orange) 14%, var(--raised)); }

@@ -4,13 +4,12 @@ import { td, useI18n } from "../../i18n";
 import { stageArt } from "../../data/tournaments";
 import { factOf, frontDeals, frontPage, lastRound, nextOf, rankingBoard, seasonWeekOf, spotlightMetric, starOf, topMatches } from "../../engine/hltv/desk";
 import type { PortalDeal, PortalDesk, PortalEvent, PortalMatch, Star } from "../../engine/hltv/desk";
-import { editionOf } from "../../engine/hltv/hltvEngine";
 import type { HltvArticle, HltvMetric, HltvRankingRow } from "../../engine/hltv/hltvEngine";
 import { dayShort } from "../career/fmText";
 import { moneyK } from "../career/fmWeek";
 import Portrait, { Logo } from "../PlayerJerseyPortrait";
 import { Go, Kicker, MatchGroups, Move, Photo, Score, Trust } from "./bits";
-import { fieldColor, gapText, hasPhoto, METRIC_LABEL, metricText, pageHref, points, priceText, stageText, weeksText, whenText } from "./text";
+import { fieldColor, gapText, hasPhoto, METRIC_LABEL, metricText, newsWhen, pageHref, points, priceText, stageText, weeksText } from "./text";
 import { headlineOf, storyText } from "./tale";
 import type { PortalWorld } from "./worlds";
 
@@ -138,7 +137,7 @@ function Lead({ a, star, clubId, ...page }: Page & { a: HltvArticle; star: Star 
           <Kicker fact={factOf(a, desk)} trust={a.trust} clubs={world.clubs} />
           <h2>{headlineOf(a)}</h2>
           <span className="hl-lead-line">{storyText(a).lead}</span>
-          <span className="hl-when">{whenText(editionOf(a), desk.absWeek, a.day)}</span>
+          <span className="hl-when">{newsWhen(a, desk.absWeek)}</span>
         </span>
         <StoryArt a={a} star={star} clubId={clubId} {...page} eager />
       </span>
@@ -161,7 +160,7 @@ function News(page: Page & { medium: HltvArticle[]; briefs: HltvArticle[]; stori
                   <span className="hl-field" style={fieldColor(world, clubId)}><StoryArt a={a} star={star} clubId={clubId} {...page} /></span>
                   <Kicker fact={factOf(a, desk)} trust={a.trust} clubs={world.clubs} />
                   <h3>{headlineOf(a)}</h3>
-                  <span className="hl-when">{whenText(editionOf(a), desk.absWeek, a.day)}</span>
+                  <span className="hl-when">{newsWhen(a, desk.absWeek)}</span>
                 </Go>
               </li>
             );
@@ -173,7 +172,7 @@ function News(page: Page & { medium: HltvArticle[]; briefs: HltvArticle[]; stori
           {briefs.map((a) => (
             <li key={a.id}>
               <Go href={pageHref(base, "noticia", a.id)}>
-                <span className="hl-when">{whenText(editionOf(a), desk.absWeek, a.day)}</span>
+                <span className="hl-when">{newsWhen(a, desk.absWeek)}</span>
                 <b>{headlineOf(a)}</b>
                 <Trust is={a.trust} />
                 <span className="hl-brief-clubs" aria-hidden="true">{a.clubIds.slice(0, 2).map((id) => <Logo key={id} id={id} clubs={world.clubs} />)}</span>

@@ -2,14 +2,15 @@
 import { FREE_AGENT_CLUB_ID, marketSalaryK, regionOfNation } from '../../../data/realTeams.ts';
 import type { RealClub, RealPlayer } from '../../../data/realTeams.ts';
 import { SEASON_WEEKS } from '../../../data/tournaments.ts';
+import { WORLD_RUMORS } from '../../../data/worldNews.ts';
 import type { Rng } from '../../../../engine/rng.ts';
-import { formatMoneyK } from '../../career.ts';
+import { formatMoneyK, hashSeed } from '../../career.ts';
 import { publishArticle } from '../../hltv/hltvEngine.ts';
-import { says } from '../../hltv/tale.ts';
+import { aboutPlayer, isStar, ratingOf, says, whoLine } from '../../hltv/tale.ts';
 import type { HltvTrust, TaleCode, TaleWords } from '../../hltv/tale.ts';
 import { absDay, DAYS_PER_WEEK, firstDayOf } from '../diary.ts';
 import { transferAskK } from '../market.ts';
-import { aboutPlayer, ratingOf, tellDeal } from '../news.ts';
+import { tellDeal } from '../news.ts';
 import { absWeek, benchOf, book, getUserClub, lineupStrength, pushInbox, rngFor, rungOf, startersOf, toFreeAgent, updateClub, weekOfYear } from '../shared.ts';
 import type { FmCareerState } from '../types.ts';
 import { joinRival, moveToRival } from './deals.ts';
@@ -55,6 +56,14 @@ function sellReason(seller: RealClub, buyer: RealClub, target: RealPlayer, phase
   return rungOf(seller.vrsRank) - rungOf(buyer.vrsRank) >= 8 ? 'DEGRAU' : null;
 }
 
+/** Quanto entra em dinheiro e se o titular do comprador vai junto. null: o vendedor ficaria sem ninguém para a vaga. */
+function termsOf(seller: RealClub, slot: RealPlayer, target: RealPlayer, factor: () => number): Pick<Lead, 'priceK' | 'back'> | null {
+  const cover = benchOf(seller).some((p) => target.overall - p.overall <= MAX_LOSS);
+  const back = target.isStarter && target.overall - slot.overall <= MAX_LOSS && !cover;
+  if (target.isStarter && !cover && !back) return null;
+  return { back, priceK: Math.max(10, Math.round(transferAskK(seller, target) * factor() - (back ? slot.buyoutK * 0.7 : 0))) };
+}
+
 /** Os negócios que fazem sentido para um comprador, do melhor ao pior. */
 function leadsFor(state: FmCareerState, buyer: RealClub, busy: Set<string>, rng: Rng): Lead[] {
   const { phase } = getMarketWindow(state.week);
@@ -76,14 +85,10 @@ function leadsFor(state: FmCareerState, buyer: RealClub, busy: Set<string>, rng:
       const reason = sellReason(seller, buyer, target, phase, shelf);
       // Titular não desce muito de clube, a não ser que o dono precise do dinheiro ou já não conte com ele.
       if (!reason || (target.isStarter && reason !== 'CRISE' && !shelf && rungOf(buyer.vrsRank) - rungOf(seller.vrsRank) > 6)) continue;
-      const cover = benchOf(seller).some((p) => target.overall - p.overall <= MAX_LOSS);
-      const back = target.isStarter && target.overall - slot.overall <= MAX_LOSS && !cover;
-      if (target.isStarter && !cover && !back) continue;
-      const askK = transferAskK(seller, target) * (shelf ? SHELF_PRICE[shelf.reason] : reason === 'CRISE' ? 0.88 : 1) * (0.95 + rng() * 0.15) - (back ? slot.buyoutK * 0.7 : 0);
-      const priceK = Math.max(10, Math.round(askK));
-      if (priceK > buyer.balanceK * CASH_SHARE) continue;
+      const terms = termsOf(seller, slot, target, () => (shelf ? SHELF_PRICE[shelf.reason] : reason === 'CRISE' ? 0.88 : 1) * (0.95 + rng() * 0.15));
+      if (!terms || terms.priceK > buyer.balanceK * CASH_SHARE) continue;
       const bet = target.overall - slot.overall < MIN_GAIN;
-      leads.push({ buyer, seller, slot, target, priceK, back, reason: bet ? 'APOSTA' : reason, score: worth(target, seller.region) + (shelf ? SHELF_PULL : 0) });
+      leads.push({ buyer, seller, slot, target, ...terms, reason: bet ? 'APOSTA' : reason, score: worth(target, seller.region) + (shelf ? SHELF_PULL : 0) });
     }
   }
   for (const target of state.freeAgents) {
@@ -135,6 +140,26 @@ export function openRivalMove(state: FmCareerState, player: RealPlayer, buyer: R
     firm: true, told: 2,
   };
   return withDepth({ ...state, nextSerial: state.nextSerial + 1 }, { moves: [move, ...getDepth(state).moves].slice(0, MOVES_LIMIT) });
+}
+
+/**
+ * Os boatos que já corriam antes da carreira e saem na primeira edição do portal. Daqui em diante andam, esfriam ou fecham como os outros, e
+ * cada carreira tem o seu desfecho. Fica só na notícia o que envolve o nosso clube, porque ali quem decide é o técnico, e o que não melhoraria o comprador.
+ */
+export function openWorldRumors(state: FmCareerState): FmCareerState {
+  const now = absWeek(state);
+  const moves = WORLD_RUMORS.flatMap(({ playerId, from, to }, i): MarketMove[] => {
+    const [seller, buyer] = [from, to].map((id) => state.clubs.find((c) => c.id === id));
+    const target = seller?.players.find((p) => p.id === playerId);
+    const slot = buyer && target && startersOf(buyer).find((p) => p.role === target.role);
+    if (!seller || !buyer || !target || !slot || slot.overall > target.overall || [from, to].includes(state.userClubId)) return [];
+    const terms = termsOf(seller, slot, target, () => 1);
+    return terms ? [{
+      id: `mov-${playerId}-${hashSeed(`${state.matchSalt ?? ''}-${state.userClubId}-${playerId}`)}`, playerId, playerNick: target.nick, fromClubId: from, fromName: seller.name, toClubId: to, toName: buyer.name,
+      ...terms, outId: slot.id, outNick: slot.nick, reason: 'DEGRAU', openedAbsWeek: now, dueAbsWeek: now + 1 + (i % 2), status: 'RUMOR', told: 1,
+    }] : [];
+  });
+  return withDepth(state, { moves: [...moves, ...getDepth(state).moves] });
 }
 
 export const setMove = (state: FmCareerState, id: string, change: Partial<MarketMove>): FmCareerState =>
@@ -192,8 +217,6 @@ export function closeMove(state: FmCareerState, move: MarketMove): FmCareerState
 
 // ─── Cobertura ───────────────────────────────────────────────────────────────
 
-/** Nome que todo mundo conhece. */
-export const isStar = (player: RealPlayer): boolean => player.overall >= 84;
 /** O quanto a notícia interessa a quem comanda este clube. */
 function newsworthy(state: FmCareerState, move: MarketMove): number {
   const user = getUserClub(state);
@@ -224,15 +247,16 @@ function tellRumor(state: FmCareerState, move: MarketMove, at: number): FmCareer
   const rankOf = (id: string) => state.clubs.find((c) => c.id === id)?.vrsRank ?? 0;
   const free = move.fromClubId === FREE_AGENT_CLUB_ID;
   const player = findPlayer(state, move.playerId)?.player;
-  const months = player?.contractMonths ?? 0;
-  const since = player && shelfOf(state, player)?.since;
+  if (!player) return state;
+  const months = player.contractMonths;
+  const since = shelfOf(state, player)?.since;
   const reason = move.reason === 'FORA_DOS_PLANOS' && !since ? 'REFORCO' : move.reason;
   const lead = reason === 'FIM_CONTRATO' && months === 1 ? 'contratoUmMes' : `motivo${reason}`;
   const words: Record<MoveReason, TaleWords> = {
     REFORCO: { toRank: rankOf(move.toClubId) }, APOSTA: { toRank: rankOf(move.toClubId) }, CRISE: {}, FIM_CONTRATO: { months }, SEM_ESPACO: {}, FORA_DOS_PLANOS: since ? { since } : {}, LIVRE: {},
     DEGRAU: { toRank: rankOf(move.toClubId), fromRank: rankOf(move.fromClubId) },
   };
-  return tellMove(state, move, at, 'BOATO', free ? 'BOATO_LIVRE' : 'BOATO', says([lead], ['quem', !free && (move.back ? 'precoTroca' : 'preco')], ['semAcordo', !move.back && 'vagaEmRisco']), { out: move.outNick, ...words[reason] });
+  return tellMove(state, move, at, 'BOATO', free ? 'BOATO_LIVRE' : 'BOATO', says([lead], [whoLine(player), !free && (move.back ? 'precoTroca' : 'preco')], ['semAcordo', !move.back && 'vagaEmRisco']), { out: move.outNick, ...words[reason] });
 }
 
 /** A semana em que assina. null: só na temporada que vem. */

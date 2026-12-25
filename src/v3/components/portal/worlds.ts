@@ -6,6 +6,7 @@ import type { RealClub } from "../../data/realTeams";
 import * as F from "../../engine/career/fmCareer";
 import { getFmDesk, getFmMatch } from "../../engine/career/pressDesk";
 import type { PortalDesk } from "../../engine/hltv/desk";
+import { findIn } from "../../engine/hltv/pages";
 import type { FoundPlayer, MatchSheet } from "../../engine/hltv/pages";
 import {
   buildCoverage,
@@ -234,10 +235,7 @@ export function previewWorld(favoriteClubId: string | null): PortalWorld {
     stats: () => getStatTable(hltv, REAL_CLUBS, favoriteClubId),
     desk: () => previewDesk(REAL_CLUBS),
     match: () => null,
-    player: (id) => {
-      const club = REAL_CLUBS.find((c) => c.players.some((p) => p.id === id));
-      return club ? { player: club.players.find((p) => p.id === id)!, club } : null;
-    },
+    player: (id) => findIn(REAL_CLUBS, id),
     life: null,
   };
 }
