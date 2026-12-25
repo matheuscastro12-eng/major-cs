@@ -713,10 +713,10 @@ details .utv2-evo-preview {
   background: var(--ice);
   box-shadow: inset 0 0 0 4px var(--panel), inset 0 0 0 5px var(--accent);
 }
-.utcab-top[data-mode=dmes] + .utShell .division::before {
+.utcab-top[data-mode=dmes] ~ .utShell .division::before {
   display: none;
 }
-.utcab-top[data-mode=dmes] + .utShell i.ut-award {
+.utcab-top[data-mode=dmes] ~ .utShell i.ut-award {
   transform: none;
   background: linear-gradient(#785219, #211d19);
 }
@@ -1071,6 +1071,7 @@ details .utv2-evo-preview {
 .utcab .utShell .challenges section:has(.utv2-trend) .action {width:100%;margin-bottom:6px}
 .utcab .utv2-swiss h3 {background:var(--raised);font:700 22px var(--display)}
 .utcab .utv2-modes>section>h2 {min-height:2.15em}
+.utcab .division>strong {white-space:nowrap}
 .utcab .utShell .utv2-pack[data-pack="LENDAS_BR"] {background:var(--lights);border-color:var(--accent)}
 .utcab .utShell .utv2-pack[data-pack="LENDAS_BR"] h2 {color:var(--accent)}
 @media(max-width:1199px){
@@ -1085,17 +1086,17 @@ details .utv2-evo-preview {
 .utcab .utv2-pass-cell button:disabled {opacity:1;background:transparent;border:0;color:var(--gray)}
 .utcab .utShell .utv2-pass-cell:last-child button:disabled {color:var(--gold)}
 
-/* Cenários por modo */
-.utcab .utcab-top[data-mode] {
-  background:linear-gradient(95deg,var(--panel) 16%,transparent 51%,var(--panel) 76%),var(--scene,url(/art/hero-arena.webp)) center 44%/cover;
+/* Um cenário por porta, e a barra com a mesma altura em todas: trocar de tela não empurra o conteúdo. Na Casa, o cenário é
+   o palco. */
+.utcab .utcab-top {
+  --veil:linear-gradient(95deg,var(--panel) 16%,transparent 51%,var(--panel) 76%);
+  min-height:84px;background:var(--veil),var(--scene,none) center 44%/cover,var(--panel);
 }
-.utcab .utcab-top:is([data-mode=mercado],[data-mode=dmes],[data-mode=competitivo],[data-mode=suico],[data-mode=elenco],[data-mode=arena],[data-mode=capsulas],[data-mode=totw],[data-mode=evolucoes]) {
-  min-height:98px;
-}
-.utcab .utcab-top[data-mode] h1 {font:800 clamp(24px,3vw,48px)/1 var(--display)}
-.utcab .utcab-top[data-mode=mercado] {--scene:url(/maps/mirage.jpg)}
-.utcab .utcab-top[data-mode=evolucoes] {--scene:url(/maps/ancient.jpg)}
-.utcab .utcab-top[data-mode=suico] {--scene:url(/maps/inferno.webp)}
+.utcab .utcab-top h1 {font:800 clamp(24px,3vw,44px)/1 var(--display)}
+.utcab-top:is([data-door=elenco],[data-door=packs]) {--scene:url(/art/hero-arena.webp)}
+.utcab-top[data-door=jogar] {--scene:url(/art/arena/katowice.webp)}
+.utcab-top[data-door=lendas] {--scene:url(/art/arena/cologne.webp)}
+.utcab-top[data-door=mercado] {--scene:url(/maps/mirage.webp)}
 .utcab .utShell :is(.rank-stage,.store-stage,.season-stage,.debut,.faceit,.utv2-league) {
   background:linear-gradient(100deg,var(--panel) 4%,color-mix(in srgb,var(--panel) 74%,transparent) 60%,var(--panel)),url(/art/hero-arena.webp) center 46%/cover;
   padding:clamp(14px,2vw,36px);border-left:4px solid var(--accent);
@@ -1165,7 +1166,7 @@ details .utv2-evo-preview {
 }
 @media(max-width:680px){
   .utcab .rank-stage .split {grid-template-columns:1fr}
-  .utcab .utcab-top[data-mode] {min-height:60px}
+  .utcab .utcab-top {min-height:60px}
   .debut p {max-width:100%;background:var(--panel);padding:8px}
   .utcab .utShell .store-stage i.ut-award {margin-right:2%}
 }
@@ -1178,7 +1179,7 @@ details .utv2-evo-preview {
 .utcab .utShell .utv2-filters input {width:100%;max-width:none}
 @media(max-width:950px){
   .utcab section>.utv2-evo-preview {grid-template-columns:minmax(0,1fr);padding:6px}
-  .utcab .utcab-top[data-mode] {background-image:linear-gradient(100deg,var(--panel) 26%,color-mix(in srgb,var(--panel) 72%,transparent)),var(--scene,url(/art/hero-arena.webp))}
+  .utcab .utcab-top {--veil:linear-gradient(100deg,var(--panel) 26%,color-mix(in srgb,var(--panel) 72%,transparent))}
   .utcab .utShell .debut {background-image:linear-gradient(90deg,var(--panel),color-mix(in srgb,var(--panel) 65%,transparent)),url(/art/hero-arena.webp)}
 }
 
@@ -1221,8 +1222,6 @@ details .utv2-evo-preview {
 
 /* Rivals no celular */
 @media (max-width: 680px) {
-  .utcab .utcab-top[data-mode=online] h1 { font-size: 30px }
-  .utcab-top[data-mode=online] .utcab-stats small { font-size: 12px }
   .utcab .utShell .utv2-tabs[aria-label="Rivals"] button {
     flex: 1 1 auto;
     padding-inline: 4px;
@@ -1274,7 +1273,7 @@ details .utv2-evo-preview {
   .utcab .utShell .rivals .ut-loot i.ut-award { font-size: 25px }
   .utcab .utShell .rivals .ut-loot i.ut-coin { font-size: 20px }
   .rivals .ut-no-games { padding: 8px 0 }
-  .rivals .ut-no-games strong, .utcab-top[data-mode=arena] + .utShell .ut-no-games strong { flex: none }
+  .rivals .ut-no-games strong, .utcab-top[data-mode=arena] ~ .utShell .ut-no-games strong { flex: none }
 }
 
 /* O que a partida rendeu: uma conta por coluna, com o antes e o depois. */

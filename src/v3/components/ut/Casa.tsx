@@ -1,0 +1,584 @@
+// A Casa do clube: o que fazer agora e o que se ganha com isso; embaixo, o que vem depois, a semana e o que mudou desde a
+// última visita. O que entra no palco, e em que ordem, é regra de `engine/ut/home.ts`.
+import { useEffect, useRef, useState } from "react";
+import type { CSSProperties, Dispatch, ReactNode, Ref, SetStateAction } from "react";
+import * as H from "../../engine/ut/home";
+import * as U from "../../engine/ut/utEngine";
+import { td, tk, useI18n } from "../../i18n";
+import type { TranslationKey } from "../../i18n";
+import type { PlayerRole } from "../../types";
+import Bust from "../Bust";
+import { Icon } from "../CsIcons";
+import { arrive } from "../motion/screen";
+import Portrait from "../PlayerJerseyPortrait";
+import { mapName, num, pct, photoFirst, ROLES, signed, type Run } from "./adapters";
+import { PlayButton } from "./CompetitivePanel";
+import Foil from "./Foil";
+import MatchRead from "./MatchRead";
+import { Countdown, Phrase } from "./UtParts";
+import { useNow } from "./useNow";
+import { useReadyDme } from "./useReadyDme";
+import "./casa.css";
+
+type Club = { s: U.UtState; run: Run; now: number };
+
+// ─── Objetos do palco ────────────────────────────────────────────────────────
+
+type Face = Pick<U.UtCard, "nick" | "realClubId" | "overall" | "role">;
+/** Um quinteto em pé, lado a lado. Quem falta fica em silhueta, com o nome da vaga; `swaps` marca quem acaba de entrar. */
+function Lineup({ label, five, color, swaps }: { label: string; five: (Face | PlayerRole)[]; color?: string; swaps?: H.BenchPick["swaps"] }) {
+  const { t } = useI18n();
+  return (
+    <ul className="uth-five" aria-label={label} style={color ? ({ "--club": color } as CSSProperties) : undefined}>
+      {five.map((c, i) => {
+        if (typeof c === "string")
+          return (
+            <li key={i} data-empty>
+              <Bust nick={c} clubId="" />
+              <b>{c}</b>
+            </li>
+          );
+        const swap = swaps?.find((x) => x.card === c);
+        return (
+          <li key={i} data-in={swap && true}>
+            <Portrait ut nick={c.nick} displayClubId={c.realClubId} />
+            <b>{c.nick}</b>
+            <small>
+              {c.overall} {c.role}
+            </small>
+            {swap?.out && <small>{t("ut.casa.bench.out", { nick: swap.out.nick, overall: swap.out.overall })}</small>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** O pack fechado, com a estrela que pode sair dele. */
+function Sachet({ pack }: { pack: U.UtPack }) {
+  const { t } = useI18n(),
+    [star] = photoFirst(U.packHighlights(pack, 12));
+  return (
+    <div className="uth-sachet" data-pack={pack.id} aria-hidden="true">
+      <Portrait ut nick={star.nick} displayClubId={star.realClubId} />
+      <b>{td(pack.name)}</b>
+      <span>{t("ut.store.cards", { n: pack.cards })}</span>
+    </div>
+  );
+}
+
+/** O prêmio como objeto: moedas, packs, cápsulas e tickets somados, e o resto por escrito. */
+function Loot({ rewards }: { rewards: U.UtReward[] }) {
+  const { t } = useI18n(),
+    { coins, packs = {}, capsules = {}, evoTickets } = H.sumRewards(rewards),
+    others = rewards.flatMap(({ templateId, draw, coachId, cosmeticIds }) => (templateId || draw || coachId || cosmeticIds ? U.describeReward({ templateId, draw, coachId, cosmeticIds }) : []));
+  return (
+    <ul className="uth-loot">
+      {!!coins && (
+        <li>
+          <i className="ut-coin" aria-hidden="true" />
+          <b>{num(coins)}</b>
+          <small>{t("ut.moedas2")}</small>
+        </li>
+      )}
+      {(Object.entries(packs) as [U.UtPackId, number][]).map(([id, n]) => (
+        <li key={id}>
+          <Sachet pack={U.getUtPack(id)!} />
+          <b>{n}×</b>
+          <small>{td(U.getUtPack(id)!.name)}</small>
+        </li>
+      ))}
+      {(Object.entries(capsules) as [U.UtCapsuleId, number][]).map(([id, n]) => (
+        <li key={id}>
+          <i className="ut-can" aria-hidden="true" />
+          <b>{n}×</b>
+          <small>{td(U.getUtCapsule(id)!.name)}</small>
+        </li>
+      ))}
+      {!!evoTickets && (
+        <li>
+          <span className="ut-ticket" aria-hidden="true">{td("EVO")}</span>
+          <b>{evoTickets}×</b>
+          <small>{td("Ticket EVO")}</small>
+        </li>
+      )}
+      {others.map((text) => (
+        <li key={text}>
+          <i className="ut-award" aria-hidden="true" />
+          <small>{td(text)}</small>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// ─── O palco de cada passo ───────────────────────────────────────────────────
+
+const DUE_TITLE: Record<H.UtDue["id"], TranslationKey> = {
+  RIVALS: "ut.casa.due.RIVALS", CHECKPOINT: "ut.casa.due.CHECKPOINT", WEEKEND: "ut.casa.due.WEEKEND", DRAFT: "ut.casa.due.DRAFT", TABLE: "ut.casa.due.TABLE", PASS: "ut.casa.due.PASS",
+};
+/** O nome do passo: título do palco e botão do "depois". */
+function useTitle({ s, now }: Pick<Club, "s" | "now">) {
+  const { t } = useI18n(),
+    wins = (n: number) => t(n === 1 ? "ut.wins.one" : "ut.wins.other", { n });
+  return (step: H.UtStep): string => {
+    if (step.kind === "LIVE") {
+      const { userSide, scoreTR, scoreCT, opponent } = s.liveMatch!;
+      return t("ut.casa.live", { score: userSide === "TR" ? `${scoreTR} × ${scoreCT}` : `${scoreCT} × ${scoreTR}`, rival: opponent.name });
+    }
+    if (step.kind === "SQUAD") return t("ut.casa.squad", { roles: step.missing.join(", ") });
+    if (step.kind === "DUE") {
+      const { due } = step;
+      if (due.id === "CHECKPOINT") return t(DUE_TITLE[due.id], { division: td(U.divisionLabel(due.division)) });
+      return t(DUE_TITLE[due.id], due.id === "PASS" ? { n: Math.max(...due.levels) } : { wins: wins(due.wins) });
+    }
+    if (step.kind === "PACK") return t("ut.casa.pack", { pack: td(U.getUtPack(step.packId)!.name) });
+    if (step.kind === "CAPSULE") return t("ut.casa.capsule", { capsule: td(U.getUtCapsule(step.capsuleId)!.name) });
+    if (step.kind === "BENCH") {
+      const [{ card, out }] = step.bench.swaps;
+      return step.bench.swaps.length === 1 && out ? t("ut.casa.bench.one", { nick: card.nick, out: out.nick }) : t("ut.casa.bench.many", { n: step.bench.swaps.length });
+    }
+    if (step.kind === "WEEKEND") return t("ut.casa.weekend", { n: U.WEEKEND_MAJOR_MATCHES - step.left + 1, max: U.WEEKEND_MAJOR_MATCHES });
+    if (step.kind === "EVO") return t("ut.casa.evo", { nick: step.evo.card.nick, from: step.evo.card.overall, to: step.evo.after.overall });
+    if (step.kind === "GOAL") return t("ut.casa.goal");
+    if (step.kind === "DME") return t("ut.casa.dme", { name: td(U.getSbcChallenge(step.dme.challengeId, now)?.name) });
+    return t("ut.casa.rivals", { rival: U.rivalsFixture(s, now).rival.name });
+  };
+}
+
+/** Quem está na trilha e sobe hoje, se jogar como costuma. */
+function Near({ s }: { s: U.UtState }) {
+  const { t } = useI18n(),
+    near = H.evoNear(s);
+  if (!near) return null;
+  const goals = near.left.map((o) => `${td(o.label)} (${o.current}/${o.target})`).join(", ");
+  return <p>{t("ut.casa.near", { nick: near.card.nick, n: near.after.overall, goals })}</p>;
+}
+
+type Scene = {
+  /** A imagem atrás de tudo. */
+  art: string;
+  where: ReactNode;
+  children: ReactNode;
+  act: ReactNode;
+  thing: ReactNode;
+};
+/** Uma partida contra a casa: eles em pé, a chance, e o botão que já abre o veto. */
+function matchScene({ s, run }: Club, rival: U.UtRival, create: Parameters<typeof PlayButton>[0]["create"]): Pick<Scene, "act" | "thing"> & { read: ReactNode } {
+  return {
+    read: (
+      <>
+        <MatchRead s={s} run={run} rival={rival} />
+        <Near s={s} />
+      </>
+    ),
+    act: <PlayButton s={s} run={run} rival={rival} create={create} />,
+    thing: <Lineup label={rival.name} five={rival.squad} color={rival.color} />,
+  };
+}
+
+function useScene(step: H.UtStep, club: Club): Scene {
+  const { t } = useI18n(),
+    { s, run, now } = club;
+  if (step.kind === "LIVE") {
+    const m = s.liveMatch!;
+    return {
+      art: `/maps/${mapArt(m.mapId)}`,
+      where: td(m.stageLabel),
+      children: <p>{t("ut.casa.live.at", { n: m.round, map: mapName(m.mapId) })}</p>,
+      act: <a className="action" href="#ut/partida">{t("career.retomarPartida")}</a>,
+      thing: <Lineup label={s.clubName} five={U.getActiveSquad(s)} />,
+    };
+  }
+  if (step.kind === "SQUAD") {
+    const five = ROLES.map((role) => s.clubCards.find((c) => c.id === s.activeSquad[role]) ?? role);
+    return {
+      art: "/art/hero-arena.webp",
+      where: t("ut.elencoEQuimica"),
+      children: <p>{t("ut.casa.squad.why")}</p>,
+      act: step.fill ? (
+        <button className="action" onClick={() => run(U.autoBuildSquad(s))}>{t("ut.casa.squad.fill")}</button>
+      ) : (
+        <a className="action" href="#ut/mercado">{t("ut.squad.market")}</a>
+      ),
+      thing: <Lineup label={s.clubName} five={five} />,
+    };
+  }
+  if (step.kind === "DUE")
+    return {
+      art: "/art/mode-ut.webp",
+      where: t(DUE_WHERE[step.due.id]),
+      children: <p>{t("ut.casa.due.why")}</p>,
+      act: <button className="action" onClick={() => run(H.claimDue(s, step.due))}>{t("ut.casa.due.take")}</button>,
+      thing: <Loot rewards={step.due.rewards} />,
+    };
+  if (step.kind === "PACK") {
+    const pack = U.getUtPack(step.packId)!;
+    return {
+      art: "/art/mode-ut.webp",
+      where: t("ut.packs"),
+      children: (
+        <>
+          <p>
+            <Phrase text={t("ut.casa.pack.why")} parts={{ pct: <b>{pct(U.packUpgrade(s, pack))}</b> }} />
+          </p>
+          <dl className="uth-odds" aria-label={t("ut.store.odds")}>
+            {U.packOverallBands(pack).map(({ id, perPack }) => (
+              <div key={id} style={{ "--p": perPack } as CSSProperties}>
+                <dt>{id}</dt>
+                <dd>{pct(perPack)}</dd>
+              </div>
+            ))}
+          </dl>
+        </>
+      ),
+      act: <button className="action" onClick={() => run(U.openStorePack(s, pack.id), pack.name)}>{t("ut.abrirNoEstoque", { unopenedPacks: step.total })}</button>,
+      thing: <Sachet pack={pack} />,
+    };
+  }
+  if (step.kind === "CAPSULE") {
+    const best = photoFirst(U.capsuleHighlights(step.capsuleId, 12)).slice(0, 5);
+    return {
+      art: "/art/mode-ut.webp",
+      where: t("ut.inStock", { n: step.total }),
+      children: <p>{t("ut.casa.capsule.why")}</p>,
+      act: <a className="action" href="#ut/capsulas">{t("ut.casa.capsule.go")}</a>,
+      thing: (
+        <ul className="uth-five">
+          {best.map((c) => (
+            <li key={c.templateId}>
+              <Portrait ut nick={c.nick} displayClubId="" />
+              <b>{c.nick}</b>
+              <small>{pct(c.chance)}</small>
+            </li>
+          ))}
+        </ul>
+      ),
+    };
+  }
+  if (step.kind === "BENCH") {
+    const { state, swaps, points } = step.bench;
+    return {
+      art: "/art/hero-arena.webp",
+      where: t("ut.elencoEQuimica"),
+      children: <p>{t("ut.card.grown", { points: signed(points) })}</p>,
+      act: <button className="action" onClick={() => run({ state, ok: true, message: t("ut.casa.bench.done", { nicks: swaps.map((x) => x.card.nick).join(", ") }) })}>{t("ut.stage.play")}</button>,
+      thing: <Lineup label={s.clubName} five={U.getActiveSquad(state)} swaps={swaps} />,
+    };
+  }
+  if (step.kind === "EVO") {
+    const { card, after, trackId, points, cost } = step.evo,
+      track = U.getEvoTrack(trackId)!;
+    return {
+      art: "/maps/ancient.jpg",
+      where: td(track.name),
+      children: (
+        <>
+          <p>{t("ut.card.grown", { points: signed(points) })}</p>
+          <p>{t("ut.evo.at", { n: 1 })}: {track.stages[0].objectives.map((o) => td(o.label)).join(", ")}</p>
+          <p>{t("ut.evo.locks")}</p>
+        </>
+      ),
+      act: (
+        <button className="action" onClick={() => run(U.startCardEvolution(s, card.id, trackId))}>
+          {cost ? t("ut.evo.startCoins", { n: num(cost) }) : t("ut.evo.startTicket")}
+        </button>
+      ),
+      thing: (
+        <div className="uth-trade" data-cards>
+          <Foil c={card} />
+          <Icon name="Avançar" size={40} />
+          <Foil c={after} />
+        </div>
+      ),
+    };
+  }
+  if (step.kind === "DME") {
+    const { ids, reward, worth, price } = step.dme;
+    return {
+      art: "/art/hero-arena.webp",
+      where: t("ut.sbcs"),
+      children: (
+        <>
+          <p>{t("ut.casa.dme.why", { worth: num(worth), price: num(price) })}</p>
+          <p>{t("ut.sbc.consumed")}</p>
+        </>
+      ),
+      act: <button className="action" onClick={() => run(H.deliverDme(s, step.dme))}>{t("ut.casa.dme.go")}</button>,
+      thing: (
+        <div className="uth-trade">
+          <ul className="uth-five">
+            {s.clubCards.filter((c) => ids.includes(c.id)).map((c) => (
+              <li key={c.id}>
+                <Portrait ut nick={c.nick} displayClubId={c.realClubId} />
+                <b>{c.nick}</b>
+                <small>{c.overall}</small>
+              </li>
+            ))}
+          </ul>
+          <Icon name="Avançar" size={40} />
+          <Loot rewards={[reward]} />
+        </div>
+      ),
+    };
+  }
+  if (step.kind === "WEEKEND") {
+    const at = H.enterWeekend(s, now),
+      { rival } = U.weekendMajorFixture(at, now)!,
+      next = U.WEEKEND_MAJOR_TIERS.find((x) => x.minWins > step.wins && x.minWins - step.wins <= step.left),
+      { read, act, thing } = matchScene({ s: at, run, now }, rival, (map) => U.createWeekendMajorMatch(at, undefined, map));
+    return {
+      art: "/art/arena/austin.webp",
+      where: <Phrase text={t("ut.clock.closes")} parts={{ time: <Countdown to={step.closesAt} /> }} />,
+      children: (
+        <>
+          <p>
+            {next
+              ? t("ut.casa.weekend.next", { n: next.minWins, reward: td(U.describeReward(next.reward)), now: step.wins })
+              : t("ut.casa.weekend.each", { n: num(2_000) })}
+          </p>
+          {read}
+        </>
+      ),
+      act,
+      thing,
+    };
+  }
+  const ladder = U.rivalsLadder(s, now),
+    { rival } = U.rivalsFixture(s, now),
+    { read, act, thing } = matchScene(club, rival, (map) => U.createRivalsMatch(s, undefined, map)),
+    double = ladder.streak.bonusActive,
+    points = U.RIVALS_HOUSE_POINTS * (double ? U.RIVALS_STREAK_MULTIPLIER : 1);
+  return {
+    art: "/art/arena/katowice.webp",
+    where: `${td(U.divisionLabel(s.division))} · ${t("ut.points", { n: num(ladder.points) })}`,
+    children: (
+      <>
+        <p>
+          {step.kind === "GOAL"
+            ? t("ut.casa.goal.why", { n: step.milestone, reward: td(U.describeReward(step.reward)) })
+            : t(double ? "ut.rv.houseWinDouble" : "ut.rv.houseWin", { win: num(1_800), n: points, loss: num(500) })}
+        </p>
+        {read}
+      </>
+    ),
+    act,
+    thing,
+  };
+}
+const DUE_WHERE: Record<H.UtDue["id"], TranslationKey> = {
+  RIVALS: tk("ut.divisionRivals"), CHECKPOINT: tk("ut.divisionRivals"), WEEKEND: tk("ut.majorDeFimDeSemana"), DRAFT: tk("ut.utDraft"), TABLE: tk("ut.arenaPvp"), PASS: tk("ut.door.pass"),
+};
+const JPG = new Set(["de_ancient", "de_anubis"]);
+const mapArt = (id: string) => `${id.replace("de_", "")}.${JPG.has(id) ? "jpg" : "webp"}`;
+
+function Stage({ step, title, ref, ...club }: Club & { step: H.UtStep; title: string; ref: Ref<HTMLElement> }) {
+  const { art, where, children, act, thing } = useScene(step, club);
+  return (
+    <section className="uth-stage" ref={ref} data-kind={step.kind} style={{ "--scene": `url(${art})` } as CSSProperties}>
+      <div className="uth-say">
+        <p className="uth-where">{where}</p>
+        <h2 tabIndex={-1}>{title}</h2>
+        {children}
+        <div className="uth-act">{act}</div>
+      </div>
+      <div className="uth-thing">{thing}</div>
+    </section>
+  );
+}
+
+const keyOf = (step: H.UtStep) => {
+  if (step.kind === "DUE") return `DUE-${step.due.id}-${step.due.id === "CHECKPOINT" ? step.due.division : step.due.id === "PASS" ? "" : step.due.wins}`;
+  return step.kind === "PACK" ? `PACK-${step.packId}` : step.kind;
+};
+const STEP_ICON: Record<H.UtStep["kind"], string> = {
+  LIVE: "MAJOR", SQUAD: "Equipe", DUE: "Caixa", PACK: "Cartas", CAPSULE: "Cartas", BENCH: "Equipe", WEEKEND: "MAJOR", EVO: "Tática", GOAL: "MAJOR", DME: "Folha", RIVALS: "MAJOR",
+};
+
+// ─── A semana e o que mudou ──────────────────────────────────────────────────
+
+function Week({ s, now }: Pick<Club, "s" | "now">) {
+  const { t } = useI18n(),
+    ladder = U.rivalsLadder(s, now),
+    { wins } = U.getRivalsWeek(s, now),
+    goal = ladder.weekly.find((m) => m.status === "BLOQUEADO"),
+    slot = U.swissWindow(now),
+    major = s.weekendMajor?.week === slot.week ? s.weekendMajor : undefined,
+    missions = U.getMissions(s, now).filter((m) => m.period === "DIARIA"),
+    team = U.teamOfTheWeek(U.weekOf(now)),
+    mine = new Set(s.clubCards.map((c) => c.playerId));
+  return (
+    <section className="uth-week">
+      <h3>{t("hltv.thisWeek")}</h3>
+      <div>
+        <a href="#ut/online">
+          <b>{t("ut.divisionRivals")}</b>
+          <strong>{wins}<small>/{goal?.milestone ?? U.RIVALS_WEEKLY_MILESTONES.at(-1)}</small></strong>
+          <span className="uth-pips" aria-hidden="true">
+            {Array.from({ length: 12 }, (_, i) => <i key={i} data-won={i < wins || undefined} data-goal={U.RIVALS_WEEKLY_MILESTONES.some((m) => m === i + 1) || undefined} />)}
+          </span>
+          <small>{goal ? td(U.describeReward(goal.current)) : t("ut.casa.week.done")}</small>
+        </a>
+        <a href="#ut/major">
+          <b>{t("ut.majorDeFimDeSemana")}</b>
+          <strong>{major ? `${major.wins}–${major.losses}` : <small>{t(slot.open ? "ut.comp.open" : "ut.comp.closed")}</small>}</strong>
+          <span className="uth-pips" aria-hidden="true">
+            {Array.from({ length: U.WEEKEND_MAJOR_MATCHES }, (_, i) => {
+              const result = major?.results[i];
+              return <i key={i} data-won={result?.won || undefined} data-lost={(result && !result.won) || undefined} />;
+            })}
+          </span>
+          <small>
+            {(major?.results.length ?? 0) >= U.WEEKEND_MAJOR_MATCHES ? (
+              td(U.weekendMajorTier(major!.wins).label)
+            ) : (
+              <Phrase text={t(slot.open ? "ut.clock.closes" : "ut.clock.opens")} parts={{ time: <Countdown to={slot.open ? slot.closesAt : slot.opensAt} /> }} />
+            )}
+          </small>
+        </a>
+        <a href="#ut/passe">
+          <b>{t("ut.pass.missions")}</b>
+          <span className="uth-missions">
+            {missions.map((m) => (
+              <span key={m.id} data-done={m.done || undefined}>
+                {td(m.label)} <b>{m.current}/{m.target}</b>
+              </span>
+            ))}
+          </span>
+          <small>
+            <Phrase text={t("ut.pass.renew")} parts={{ time: <Countdown to={U.nextDayReset(now)} /> }} />
+          </small>
+        </a>
+        <a href="#ut/totw">
+          <b>{t("ut.selecaoDaSemana")}</b>
+          <span className="uth-faces">
+            {team.map((p) => (
+              <span key={p.playerId} data-mine={mine.has(p.playerId) || undefined}>
+                <Portrait ut size="sm" nick={p.nick} displayClubId="" />
+                {mine.has(p.playerId) ? `+${U.FIRE_BOOST}` : p.role}
+              </span>
+            ))}
+          </span>
+          <small>{t("ut.totw.owned")}: {team.filter((p) => mine.has(p.playerId)).length}</small>
+        </a>
+      </div>
+    </section>
+  );
+}
+
+const AUCTION: Record<U.UtAuctionEventKind, TranslationKey> = {
+  VENDIDA: tk("ut.market.event.sold"), NAO_VENDIDA: tk("ut.market.event.unsold"), ARREMATADA: tk("ut.market.event.won"), LANCE_SUPERADO: tk("ut.market.event.outbid"),
+};
+/** Uma notícia por linha: quem, o que houve e onde ver. */
+function useNewsLine() {
+  const { t } = useI18n();
+  return (n: H.UtNews): { href: string; text: string; face?: { nick: string; realClubId: string }; icon?: string; gain?: number } => {
+    if (n.kind === "AUCTION") return { href: "#ut/mercado", text: t(AUCTION[n.event.kind], { nick: n.event.nick }), icon: "Mercado", gain: n.event.coins };
+    if (n.kind === "WEEKEND") return { href: "#ut/major", text: t("ut.casa.news.weekend"), icon: "MAJOR" };
+    if (n.kind === "WEEK") return { href: "#ut/online", text: t("ut.casa.news.week"), icon: "Calendário" };
+    if (n.kind === "DEAL") return { href: "#ut/packs/promocao", text: t("ut.casa.news.deal", { pack: td(n.deal.pack.name), price: num(n.deal.price) }), icon: "Cartas" };
+    return { href: "#ut/totw", text: t(n.kind === "FIRE_IN" ? "ut.casa.news.fireIn" : "ut.casa.news.fireOut", { nick: n.card.nick, n: U.FIRE_BOOST }), face: n.card };
+  };
+}
+
+/** O que havia na visita anterior, por clube. Dura enquanto o jogo está aberto: sair da Casa e voltar não apaga as novidades. */
+const visits = new Map<number, U.UtSeen | undefined>();
+function useLastVisit(s: U.UtState, set: Dispatch<SetStateAction<U.UtState | null>>) {
+  const [seen] = useState(() => {
+    if (!visits.has(s.seed)) visits.set(s.seed, s.seen);
+    return visits.get(s.seed);
+  });
+  useEffect(() => {
+    set((v) => {
+      if (!v) return v;
+      const { state } = U.resolveExpiredAuctions(v);
+      return { ...state, seen: H.lookAround(state) };
+    });
+  }, [set]);
+  return seen;
+}
+
+function News({ s, news }: { s: U.UtState; news: H.UtNews[] }) {
+  const { t } = useI18n(),
+    line = useNewsLine();
+  if (news.length)
+    return (
+      <section className="uth-news">
+        <h3>{t("ut.casa.news")}</h3>
+        <ul>
+          {news.slice(0, 5).map((n, i) => {
+            const { href, text, face, icon, gain } = line(n);
+            return (
+              <li key={i}>
+                <a href={href}>
+                  {face ? <Portrait ut size="sm" nick={face.nick} displayClubId={face.realClubId} /> : <Icon name={icon!} size={20} />}
+                  <span>{text}</span>
+                  {!!gain && <b className="good">+{num(gain)}</b>}
+                </a>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    );
+  if (!s.history.length) return null;
+  return (
+    <section className="uth-news">
+      <h3>{t("solo.ultimasPartidas")}</h3>
+      <ul>
+        {s.history.slice(0, 4).map((m) => (
+          <li key={m.id}>
+            <a href="#ut/historico">
+              <b className={m.result}>{td(m.result)}</b>
+              <span>{m.scoreUser} × {m.scoreOpponent} {m.opponentName}</span>
+              <small>{mapName(m.mapId)}</small>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export default function Casa({ s, set, run }: { s: U.UtState; set: Dispatch<SetStateAction<U.UtState | null>>; run: Run }) {
+  const { t } = useI18n(),
+    now = useNow(60_000),
+    seen = useLastVisit(s, set),
+    titleOf = useTitle({ s, now }),
+    [picked, pick] = useState(""),
+    steps = H.utSteps(s, now, useReadyDme(s)),
+    step = steps.find((x) => keyOf(x) === picked) ?? steps[0],
+    key = keyOf(step),
+    others = steps.filter((x) => x !== step).slice(0, 3),
+    stage = useRef<HTMLElement>(null),
+    shown = useRef(key);
+  // Agir ou escolher troca o palco no lugar: a pessoa continua onde estava, lendo o passo novo.
+  useEffect(() => {
+    if (shown.current === key) return;
+    shown.current = key;
+    arrive(stage.current, "next");
+    if (document.querySelector("dialog[open]")) return;
+    stage.current?.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
+    stage.current?.scrollIntoView({ block: "nearest" });
+  }, [key]);
+  return (
+    <div className="uth">
+      <Stage ref={stage} step={step} title={titleOf(step)} s={s} run={run} now={now} />
+      {others.length > 0 && (
+        <div className="uth-next">
+          <h3>{t("story.ui.then")}</h3>
+          {others.map((x) => (
+            <button key={keyOf(x)} onClick={() => pick(keyOf(x))}>
+              <Icon name={STEP_ICON[x.kind]} size={20} />
+              {titleOf(x)}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="uth-below">
+        <Week s={s} now={now} />
+        <News s={s} news={seen ? H.newsSince(s, seen, now) : []} />
+      </div>
+    </div>
+  );
+}

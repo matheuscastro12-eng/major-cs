@@ -50,7 +50,7 @@ describe("quem muda de página diz para onde", () => {
       ["career.elenco", ["fm.overview.vacancy"]],
       ["career.mercado", ["roster.buscarReforco"]],
       ["ut.elencoEQuimica", ["ut.rv.complete"]],
-      ["ut.passeEBattles", ["ut.receipt.passUp"]],
+      ["ut.door.pass", ["ut.receipt.passUp"]],
       ["hltv.ranking", ["landing.clubes"]],
     ];
     for (const { code } of LOCALES) {

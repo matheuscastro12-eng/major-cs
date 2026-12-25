@@ -1,17 +1,19 @@
 import { formatDecimal, formatPercent, td, tk, useI18n } from "../../i18n";
 import { useState } from "react";
+import type { Dispatch, SetStateAction } from "react";
 import * as U from "../../engine/ut/utEngine";
 import type { ProfileMatch } from "../../engine/profile";
-import { loadMapMeta, mapName, num, type Run } from "./adapters";
+import { loadMapMeta, mapName, num, openedAt, type Run } from "./adapters";
 import type { VetoSides } from "../../engine/mapVeto";
 import type { MapId } from "../../types";
 import { STYLE_LABEL } from "../coachText";
 import HouseVeto from "../HouseVeto";
 import { go } from "../motion/screen";
-import { Bar } from "../ui";
+import { Bar, Tabs } from "../ui";
 import Foil from "./Foil";
 import MatchRead, { Reading, StyleEdge } from "./MatchRead";
-import { Countdown, Phrase, RewardDetail, SquadStrip, Stats, Tag, ViewTabs } from "./UtParts";
+import SwissPanel from "./SwissPanel";
+import { Countdown, Phrase, RewardDetail, SquadStrip, Stats, Tag } from "./UtParts";
 import { useStill } from "./useStill";
 
 export type MatchProps = {
@@ -44,6 +46,7 @@ export function PlayButton({
         ok: false,
         message: t("ut.confiraAsCincoPosicoesDoElenco"),
       });
+    openedAt(match.id, location.hash);
     go("#ut/partida", () => run({ state: { ...s, liveMatch: match }, ok: true, message: "" }));
   }
   return (
@@ -110,8 +113,6 @@ export function MatchButtons({
     </div>
   );
 }
-
-type Mode = "visao" | "major" | "draft";
 
 function MajorTiers({ wins }: { wins: number }) {
   const { t } = useI18n(),
@@ -257,7 +258,7 @@ function Worth({ wins }: { wins: number }) {
   return <small className="ut-worth">{t("ut.draft.worth", { n: formatDecimal(wins, 2) })}</small>;
 }
 
-function Draft(props: MatchProps) {
+export function Draft(props: MatchProps) {
   const { t } = useI18n(),
     { s, run } = props,
     d = s.draft,
@@ -409,10 +410,7 @@ function Draft(props: MatchProps) {
 }
 
 /** O que está em jogo agora em cada modo, com entrada direta. */
-function Overview({
-  open,
-  ...props
-}: MatchProps & { open: (mode: Mode) => void }) {
+export function Modes(props: MatchProps) {
   const { t } = useI18n(),
     { s } = props,
     ladder = U.rivalsLadder(s),
@@ -487,9 +485,9 @@ function Overview({
               <RewardDetail reward={nextTier.reward} />
             </>
           )}
-          <button className="action" onClick={() => open("major")}>
+          <a className="action" href="#ut/major">
             {t("ut.comp.openMajor")}
-          </button>
+          </a>
         </section>
         <section data-mode="draft">
           <h2>{t("ut.utDraft")}</h2>
@@ -511,9 +509,9 @@ function Overview({
           </p>
           <h3>{t("ut.comp.fourWins")}</h3>
           <RewardDetail reward={U.DRAFT_REWARDS[4]} />
-          <button className="action" onClick={() => open("draft")}>
+          <a className="action" href="#ut/draft">
             {d && !d.claimed ? t("ut.comp.draftGo") : t("ut.comp.draftOpen")}
-          </button>
+          </a>
         </section>
         <section data-mode="suico">
           <h2>{t("ut.suico")}</h2>
@@ -532,7 +530,7 @@ function Overview({
             ]}
           />
           <p>{t("ut.comp.swissIntro")}</p>
-          <a className="action" href="#ut/suico">
+          <a className="action" href="#ut/major/suico">
             {t("ut.comp.openSwiss")}
           </a>
         </section>
@@ -541,29 +539,25 @@ function Overview({
   );
 }
 
-export default function CompetitivePanel(props: MatchProps) {
+/** O Major da semana nos três formatos, cada um com o seu endereço. */
+export function Major({ view, set, ...props }: MatchProps & { view: string; set: Dispatch<SetStateAction<U.UtState | null>> }) {
   const { t } = useI18n(),
-    // Quem volta de uma partida cai no modo em que ela estava.
-    [mode, choose] = useState<Mode>(() => (["major", "draft"] as const).find((m) => location.hash.endsWith(`/${m}`)) ?? "visao");
+    at = view === "suico" || view === "treino" ? view : "serie";
   return (
     <>
-      <ViewTabs
+      <Tabs
         label={t("ut.comp.modes")}
-        value={mode}
-        onChange={choose}
+        base="#ut/major/"
+        value={at}
         items={[
-          { id: "visao", label: tk("ut.comp.overview") },
-          { id: "major", label: tk("ut.majorDeFimDeSemana") },
-          { id: "draft", label: tk("ut.utDraft") },
+          { id: "serie", label: tk("ut.major.series") },
+          { id: "suico", label: tk("ut.sw.weekend") },
+          { id: "treino", label: tk("ut.sw.practice") },
         ]}
       />
-      {mode === "visao" ? (
-        <Overview {...props} open={choose} />
-      ) : mode === "major" ? (
-        <WeekendMajor {...props} />
-      ) : (
-        <Draft {...props} />
-      )}
+      <div data-screen-in>
+        {at === "serie" ? <WeekendMajor {...props} /> : <SwissPanel key={at} {...props} set={set} kind={at === "suico" ? "ONLINE" : "TREINO"} />}
+      </div>
     </>
   );
 }
