@@ -39,7 +39,8 @@ export default function FreezeScene({ freeze, sec, match, style, plan, sent, onS
   const { duel, rivalStyle } = freeze,
     rivalPlan = duel && findPlan(freeze.mapId, duel.plan.opponent);
   // O que valeu no round passado, já contando os dois planos e as duas formas de jogar.
-  const last = duel ? t("freeze.duel", { style: t(STYLE_LABEL[duel.style.opponent]), plan: rivalPlan ? td(rivalPlan.name) : t("ut.automatico"), pp: signed(duel.plan.pp + duel.style.pp) })
+  const pp = duel ? duel.plan.pp + duel.style.pp : 0,
+    last = duel ? t(pp === 0 ? "freeze.duel.even" : Math.abs(pp) === 1 ? "freeze.duel.one" : "freeze.duel.other", { style: t(STYLE_LABEL[duel.style.opponent]), plan: rivalPlan ? td(rivalPlan.name) : t("ut.automatico"), pp: signed(pp) })
     : rivalStyle ? t("coach.rivalLast", { style: t(STYLE_LABEL[rivalStyle]) }) : t("freeze.ask");
   const bank = match ? match.units.slice(0, 5).reduce((sum, u) => sum + u.money, 0) : null;
   // Por cima da partida e também antes de ela carregar: o relógio do servidor não espera o 3D.
