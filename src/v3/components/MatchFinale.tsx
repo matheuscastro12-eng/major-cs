@@ -9,10 +9,12 @@ import { HIGHLIGHT_WEIGHT } from "../engine/liveMatch";
 import type { KillLine } from "../engine/hltv/hltvEngine";
 import { mapDisplayName } from "../engine/simulation";
 import { formatNumber, td, useI18n } from "../i18n";
-import type { HighlightClip, MapId, RoundEndReason, TopicTallies } from "../types";
+import type { PlanFacts } from "../engine/planRead";
+import type { HighlightClip, MapId, MatchOdds, RoundEndReason, TopicTallies } from "../types";
 import { Icon } from "./CsIcons";
 import Portrait, { Logo } from "./PlayerJerseyPortrait";
 import MatchCauses from "./MatchCauses";
+import PlanVerdict from "./PlanVerdict";
 import ScoreTable from "./ScoreTable";
 import { useHeadline } from "./matchHeadline";
 import { drawMatchCard, saveBlob } from "./shareCard";
@@ -40,6 +42,11 @@ export interface FinaleMatch {
   mvpId: string;
   /** O que aconteceu em cada situação. Ausente em partida de save antigo. */
   tallies?: TopicTallies | null;
+  /** No que o plano contra o favorito deu, e a chance que havia. */
+  plan?: PlanFacts | null;
+  odds?: MatchOdds;
+  /** Vitória de zebra: a chance que havia antes do jogo, em %. */
+  zebra?: number;
 }
 
 const REASON = { ELIMINACAO: "finale.whyKills", BOMBA: "finale.whyBomb", DEFUSE: "finale.whyDefuse", TEMPO: "finale.whyTime" } as const satisfies Record<RoundEndReason, string>;
@@ -108,7 +115,7 @@ export function StoryNotes({ story, tags, children }: { story: MatchStoryline; t
 /** Baixa o card da partida ou abre o post já escrito. */
 export function ShareMatch({ m }: { m: FinaleMatch }) {
   const { t } = useI18n();
-  const headline = useHeadline(m.story),
+  const headline = useHeadline(m.story, m.zebra),
     [state, setState] = useState<"" | "BUSY" | "SAVED" | "FAILED">("");
   const mvp = m.lines.find((l) => l.id === m.mvpId) ?? m.lines[0],
     end = m.story.rounds[m.story.rounds.length - 1],
@@ -186,7 +193,7 @@ export default function MatchFinale({ m, clips = [], onReplay, onDone, doneLabel
   const { t } = useI18n();
   const { story, sides } = m,
     n = story.rounds.length,
-    headline = useHeadline(story),
+    headline = useHeadline(story, m.zebra),
     [at, run] = useState(() => (calmMotion() ? n : 0)),
     [view, show] = useState<"STORY" | "NUMBERS" | "TAB">("STORY"),
     done = at >= n,
@@ -250,6 +257,7 @@ export default function MatchFinale({ m, clips = [], onReplay, onDone, doneLabel
       </figure>
       <div className="finale-body">
         <h2 id="finale-title">{headline}</h2>
+        {m.plan && <PlanVerdict plan={m.plan} won={story.won} odds={m.odds} />}
         <div className="finale-tabs" role="group">
           {([["STORY", "finale.story"], ["NUMBERS", "finale.numbers"], ["TAB", "tab.board"]] as const)
             .filter(([id]) => id !== "TAB" || m.lines.every((l) => l.board))

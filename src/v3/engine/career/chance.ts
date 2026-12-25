@@ -1,20 +1,22 @@
 // Por que a chance é essa: cada parcela da conta, no mesmo lugar em que a conta é feita. O assistente joga com ela e as
 // telas abrem a mesma lista.
 import type { RealClub } from '../../data/realTeams.ts';
-import type { MapId } from '../../types.ts';
+import type { MapId, MatchOdds } from '../../types.ts';
 import { averagePp } from '../prep.ts';
 import { conditionStrengthGap, hasStudied } from './depth/index.ts';
-import { livingMoraleShift, livingSkillBonus, metaStrengthGap } from './living.ts';
+import { livingMoraleShift, livingSkillBonus } from './living.ts';
 import { PP_STRENGTH, prepStrength, STYLE_HOLD, styleCards } from './prepCards.ts';
-import { getUserClub, lineupStrength, teamRatingParts, winProbability } from './shared.ts';
+import { teamRatingParts, winProbability } from './shared.ts';
 import type { FmCareerState } from './types.ts';
+import { drawnStrength, paperParts, planStrength, UNDERDOG } from './upset.ts';
 
 /**
  * SQUAD: os cinco de cada lado e o patch. MAP: domínio do mapa. MOOD: moral, entrosamento e pressão de fora.
  * BODY: cansaço, condição, idioma e palco. STAFF: comissão. PREP: as fichas da semana. STYLE: o ritmo contra o jeito deles.
+ * PLAN: o plano para ganhar do favorito.
  */
-export type ChancePart = 'SQUAD' | 'MAP' | 'MOOD' | 'BODY' | 'STAFF' | 'PREP' | 'STYLE';
-const CHANCE_PARTS: readonly ChancePart[] = ['SQUAD', 'MAP', 'MOOD', 'BODY', 'STAFF', 'PREP', 'STYLE'];
+export type ChancePart = 'SQUAD' | 'MAP' | 'MOOD' | 'BODY' | 'STAFF' | 'PREP' | 'STYLE' | 'PLAN';
+const CHANCE_PARTS: readonly ChancePart[] = ['SQUAD', 'MAP', 'MOOD', 'BODY', 'STAFF', 'PREP', 'STYLE', 'PLAN'];
 
 export interface MatchChance {
   /** 0..1. */
@@ -27,17 +29,17 @@ export interface MatchChance {
 
 /** As parcelas em pontos de força, a favor do usuário. `known`: o ritmo, o que eles treinaram e o que isso pede entram na conta. */
 export function strengthParts(state: FmCareerState, opponent: RealClub, map: MapId, known: boolean): Record<ChancePart, number> {
-  const user = getUserClub(state);
   const team = teamRatingParts(state);
-  return {
-    SQUAD: team.squad + team.roles - lineupStrength(opponent) + metaStrengthGap(state, opponent),
-    MAP: (user.mapWinrates[map] - opponent.mapWinrates[map]) / 10,
+  const parts = {
+    ...paperParts(state, opponent, map),
     MOOD: team.chemistry + team.morale + livingMoraleShift(state) * 0.04,
     BODY: team.fatigue + conditionStrengthGap(state, opponent),
     STAFF: livingSkillBonus(state),
     PREP: prepStrength(state, opponent, map, false, known),
     STYLE: known ? styleCards(state, opponent, map).reduce((sum, c) => sum + averagePp(c), 0) * STYLE_HOLD * PP_STRENGTH : 0,
+    PLAN: 0,
   };
+  return { ...parts, PLAN: planStrength(state, opponent, map, known, sumParts(parts)) };
 }
 export const sumParts = (parts: Record<ChancePart, number>): number => CHANCE_PARTS.reduce((sum, part) => sum + parts[part], 0);
 
@@ -51,6 +53,19 @@ export function matchChance(state: FmCareerState, opponent: RealClub, map: MapId
   const each = Math.abs(total) < 1e-6 ? 100 / 24 : ((chance - 0.5) * 100) / total;
   return { chance, styleKnown, parts: Object.fromEntries(CHANCE_PARTS.map((part) => [part, gap[part] * each])) as Record<ChancePart, number> };
 }
+
+/** A chance deste mapa depois que a aposta do jogo sem controle já saiu. */
+export function drawnChance(state: FmCareerState, opponent: RealClub, map: MapId, hit: boolean): number {
+  const parts = strengthParts(state, opponent, map, true);
+  return winProbability(sumParts(parts) - parts.PLAN + drawnStrength(state, opponent, map, hit));
+}
+
+/** Uma chance em %, com o plano e sem ele. O favorito é quem era antes do plano: ele muda o resultado, e não quem entra na frente. */
+export function oddsOf(state: FmCareerState, chance: (state: FmCareerState) => number): MatchOdds {
+  const now = Math.round(chance(state) * 100);
+  return { chance: now, without: state.upsetPlan ? Math.round(chance({ ...state, upsetPlan: null }) * 100) : now };
+}
+export const isUnderdog = ({ without }: MatchOdds): boolean => without < UNDERDOG * 100;
 
 /** As parcelas em pontos inteiros, da maior à menor, sem as que não pesam. A soma fecha com a chance que a tela escreve. */
 export function chancePoints({ chance, parts }: MatchChance): [part: ChancePart, points: number][] {

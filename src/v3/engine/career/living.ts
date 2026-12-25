@@ -6,6 +6,7 @@ import { getAllRealPlayers, STAND_INS } from '../../data/realTeams.ts';
 import type { RealClub, RealPlayer } from '../../data/realTeams.ts';
 import type { LiveMatchState } from '../../types.ts';
 import { clamp, decimalText } from '../career.ts';
+import { zebraSpoils } from '../planRead.ts';
 import {
   answerInterview, buildCoverage, buildWorldRanking, createHltvPortal, expireInterviews, getStatLeaders, getStatTable, interviewTopicFor, isInField,
   isNotableMatch, keepReport, publishArticle, publishCircuitRound, publishMatch, readMatchDrama, resetSeasonTallies, rollRankingWeek,
@@ -291,6 +292,13 @@ export function spreadFmMatch(
   let hltv = maps.reduce((portal, m) => tallyStatLines(portal, m.lines ?? []), next.hltv);
   if (news || quote || (table.round && KNOCKOUT.has(table.round))) hltv = publishMatch(hltv, story);
   hltv = shiftFans(hltv, (won ? 1 : -1) + (drama.upset === 'AZARAO' ? 4 : drama.upset ? -3 : 0) + (drama.comebackFrom ? 2 : 0) + (trophy ? 12 : 0));
+
+  // A zebra vale mais para a torcida também, e o resultado mostra quanto cada lado subiu.
+  const zebra = zebraSpoils(record.upset, won);
+  if (zebra.will) {
+    hltv = shiftFans(hltv, zebra.fans);
+    next = { ...next, quickMatch: { ...report, spoils: { board: next.board.confidence - before.board.confidence, fans: hltv.fanSupport - before.hltv.fanSupport, will: zebra.will } } };
+  }
 
   const { immersion } = next;
   // Jogo que virou assunto: é por aí que a coletiva começa.

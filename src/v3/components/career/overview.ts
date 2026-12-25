@@ -44,13 +44,15 @@ export function priorityItems(s: F.FmCareerState): PriorityItem[] {
   ];
 }
 
-export type Suggestion = "RESULT" | "REST" | "VETO" | "TRAIN" | "STUDY" | "PAUSE";
+export type Suggestion = "RESULT" | "REST" | "UPSET" | "VETO" | "TRAIN" | "STUDY" | "PAUSE";
 /** O que vale fazer agora, com o tempo livre. */
 export function suggestionFor(s: F.FmCareerState, fatigue: number): Suggestion {
   const { phase } = F.getDayContext(s);
   if (phase === "PLAYED") return "RESULT";
   if (F.canRunSchedule(s) && fatigue > 65 && F.trainingFocus(s) !== "DESCANSO") return "REST";
   if (phase === "FREE" || phase === "PAUSE") return "PAUSE";
+  // Contra o favorito nada rende mais que um plano, e a cada dia ele rende menos.
+  if (F.upsetView(s)?.chosen === null) return "UPSET";
   if (s.veto.steps.length > 0 && !s.veto.completed) return "VETO";
   return F.canStudyRival(s) ? "STUDY" : "TRAIN";
 }

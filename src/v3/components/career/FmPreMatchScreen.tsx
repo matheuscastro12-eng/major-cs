@@ -17,6 +17,7 @@ import PrepCards from "./PrepCards";
 import PrepMoves from "./PrepMoves";
 import SeriesMaps from "./SeriesMaps";
 import { weekSpotLines } from "./spotText";
+import UpsetPlan from "./UpsetPlan";
 import WatchChoice from "../WatchChoice";
 
 /** Preparação do confronto da semana. Só abre a partida no dia dela, e só pelo botão. */
@@ -67,9 +68,46 @@ export default function FmPreMatchScreen({
     event = getActiveTournamentForWeek(s),
     pressure = event && F.matchPressure(s, o.id, event.pressure),
     // De baixa para média nada muda em campo.
-    tight = !!event && pressure !== event.pressure && pressure !== "MEDIA";
+    tight = !!event && pressure !== event.pressure && pressure !== "MEDIA",
+    // Contra o favorito o assunto da tela é por onde ganhar, e o resto desce.
+    upset = F.upsetView(s),
+    // Antes do dia do jogo o plano ainda não foi ensaiado: o "hoje" do quadro é o mesmo da conta dele.
+    plain = upset && !today ? { s: F.withoutUpset(s), w: { ...w, chance: F.upsetSum(upset, null).now } } : { s, w },
+    notes = [...weekSpotLines(s).map((x) => x.text), ...(tight ? [t("study.classicPressure")] : [])],
+    facts = (
+      <dl className="fm-facts">
+        <div>
+          <dt>{t("fm.pre.last")}</dt>
+          <dd>{met.length ? <a href={fmHref("resultado", met[0].id)}>{met[0].scoreUser}–{met[0].scoreOpponent} · {met[0].tournamentName}</a> : t("fm.pre.first")}</dd>
+        </div>
+        {met.length > 1 && (
+          <div>
+            <dt>{t("cup.h2h")}</dt>
+            <dd>{wins}–{met.length - wins}</dd>
+          </div>
+        )}
+        {heat > 0 && (
+          <div>
+            <dt>{t("press.rivalidade")}</dt>
+            <dd>{heat >= F.CLASSIC_HEAT ? t("study.classic") : `${Math.round(heat)}/100`}</dd>
+          </div>
+        )}
+        {w.crowd && (
+          <div>
+            <dt>{t("fm.match.crowd")}</dt>
+            <dd>{w.crowd.userPct}%</dd>
+          </div>
+        )}
+        {[w.club, o].map((c) => (
+          <div key={c.id}>
+            <dt>{t("fm.pre.form", { tag: c.tag })}</dt>
+            <dd className="fm-form-run">{c.form.slice(-5).map((r, i) => <FormMark key={i} r={r} />)}</dd>
+          </div>
+        ))}
+      </dl>
+    );
   return (
-    <div className="fm-prematch">
+    <div className="fm-prematch" data-upset={!!upset || undefined}>
       <div className="fm-page-head">
         <h1 tabIndex={-1} data-fm-focus>
           {t("fm.match.preview")}
@@ -85,76 +123,51 @@ export default function FmPreMatchScreen({
       <section className="fm-prematch-card" data-travel-from="jogo">
         <FmMatchHero s={s} w={w} rival={o} covered={covered} />
         {w.series && s.veto.completed && <SeriesMaps bestOf={w.series.bestOf} maps={w.series.maps} order={s.veto.pickedMaps} />}
-        <div className="fm-kickoff">
-          {blocker && (
-            <p className="fm-blocker">
-              <span>{stopTitle(s, blocker)}</span>
-              <a className="fm-outline" href={stopHref(s, blocker)}>
-                {t("fm.advance.resolve")}
-              </a>
-            </p>
-          )}
-          {/* Jogar é o botão da barra, o mesmo que trouxe até aqui. Embaixo do cartaz fica o que muda o jeito de jogar. */}
-          {ready && (
-            <div className="fm-kickoff-go">
-              <WatchChoice map={s.liveMatch?.mapId ?? (s.veto.completed ? w.mapId : null)} venue={w.venue?.id} />
-              <div className="fm-actions">
-                <button className="fm-outline" onClick={() => onAsk("DELEGATE")}>
-                  {t("fm.sim.title")}
-                </button>
-                {cup && (
-                  <button className="fm-textlink" onClick={() => onAsk("REST")}>
-                    {t("cup.simRest")}
+        {(!upset || notes.length > 0 || blocker || ready) && (
+          <div className="fm-kickoff">
+            {blocker && (
+              <p className="fm-blocker">
+                <span>{stopTitle(s, blocker)}</span>
+                <a className="fm-outline" href={stopHref(s, blocker)}>
+                  {t("fm.advance.resolve")}
+                </a>
+              </p>
+            )}
+            {/* Jogar é o botão da barra, o mesmo que trouxe até aqui. Embaixo do cartaz fica o que muda o jeito de jogar. */}
+            {ready && (
+              <div className="fm-kickoff-go">
+                <WatchChoice map={s.liveMatch?.mapId ?? (s.veto.completed ? w.mapId : null)} venue={w.venue?.id} />
+                <div className="fm-actions">
+                  <button className="fm-outline" onClick={() => onAsk("DELEGATE")}>
+                    {t("fm.sim.title")}
                   </button>
-                )}
-              </div>
-            </div>
-          )}
-          <dl className="fm-facts">
-            <div>
-              <dt>{t("fm.pre.last")}</dt>
-              <dd>{met.length ? <a href={fmHref("resultado", met[0].id)}>{met[0].scoreUser}–{met[0].scoreOpponent} · {met[0].tournamentName}</a> : t("fm.pre.first")}</dd>
-            </div>
-            {met.length > 1 && (
-              <div>
-                <dt>{t("cup.h2h")}</dt>
-                <dd>{wins}–{met.length - wins}</dd>
+                  {cup && (
+                    <button className="fm-textlink" onClick={() => onAsk("REST")}>
+                      {t("cup.simRest")}
+                    </button>
+                  )}
+                </div>
               </div>
             )}
-            {heat > 0 && (
-              <div>
-                <dt>{t("press.rivalidade")}</dt>
-                <dd>{heat >= F.CLASSIC_HEAT ? t("study.classic") : `${Math.round(heat)}/100`}</dd>
-              </div>
-            )}
-            {w.crowd && (
-              <div>
-                <dt>{t("fm.match.crowd")}</dt>
-                <dd>{w.crowd.userPct}%</dd>
-              </div>
-            )}
-            {[w.club, o].map((c) => (
-              <div key={c.id}>
-                <dt>{t("fm.pre.form", { tag: c.tag })}</dt>
-                <dd className="fm-form-run">{c.form.slice(-5).map((r, i) => <FormMark key={i} r={r} />)}</dd>
-              </div>
-            ))}
-          </dl>
-          {weekSpotLines(s).map((x) => <p key={x.text} className="fm-note">{x.text}</p>)}
-          {tight && <p className="fm-note">{t("study.classicPressure")}</p>}
-        </div>
+            {!upset && facts}
+            {notes.map((x) => <p key={x} className="fm-note">{x}</p>)}
+          </div>
+        )}
       </section>
+      {upset && <UpsetPlan s={s} set={set} view={upset} onVeto={onVeto} />}
       {cup?.hasBracket && <EventPath key={fixtureKey} s={s} v={cup} />}
+      {upset && facts}
       <div className="fm-matchday">
         <div>
-          <ChanceWhy s={s} w={w} />
+          <ChanceWhy {...plain} />
           <FmFaceOff s={s} w={w} />
           <FmMapRates w={w} />
         </div>
         <div className="fm-matchday-prep">
           <PrepCards s={s} map={w.mapId} />
           <PrepMoves s={s} set={set} w={w} onVeto={onVeto} />
-          <FmGamePlan s={s} set={set} w={w} />
+          {/* Quem escolheu bagunçar o jogo já escolheu o ritmo. */}
+          {upset?.chosen?.path !== "CHAOS" && <FmGamePlan s={s} set={set} w={w} />}
           {competition && <a href={fmHref("torneio", competition)}>{t("fm.overview.seeTournament")}</a>}
         </div>
       </div>
