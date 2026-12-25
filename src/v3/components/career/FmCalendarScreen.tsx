@@ -53,7 +53,7 @@ export default function FmCalendarScreen({
     <div className="fm-calendar">
       <h1>{t("career.calendario")}</h1>
       <p className="fm-lede">{t("calendar.temporadaSemanaDeSemanasFuturasSao", { season: s.season, week: s.week, count: SEASON_CALENDAR.length })}</p>
-      {door && <p className="fm-lede">{t("entry.door", { rank: door.rank, points: door.points, events: doorEvents(door.events) })}</p>}
+      {door && <p className="fm-lede">{t(door.points === 1 ? "entry.doorOne" : "entry.door", { rank: door.rank, points: door.points, events: doorEvents(door.events) })}</p>}
       <SpotNote lines={spotLines(s)} />
       <div className="fm-weeks" role="group" aria-label={t("calendar.semanasDaTemporada")}>
         {SEASON_CALENDAR.map((w) => {

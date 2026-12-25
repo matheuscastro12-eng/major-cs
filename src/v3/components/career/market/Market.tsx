@@ -54,7 +54,7 @@ export default function Market({ s, set, focusId = "" }: Props & { focusId?: str
             <p>{deskLine(s)}</p>
             <DeskStrip s={s} />
             {lock && F.needsCover(s) && <p>{t("desk.cover", { weeks: F.COVER_WEEKS })}</p>}
-            <small data-phase={phase}>{t(WINDOW[phase], { weeks })}</small>
+            <small data-phase={phase}>{t(phase === "RETA_FINAL" && weeks === 1 ? "mkt.window.RETA_FINAL_1" : WINDOW[phase], { weeks })}</small>
           </div>
         )}
         <dl>

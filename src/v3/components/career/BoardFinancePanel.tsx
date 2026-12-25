@@ -111,7 +111,7 @@ export default function BoardFinancePanel({ s, set }: { s: F.FmCareerState; set:
                     ? t(g.status === "CUMPRIDA" ? "advance.kept" : "advance.returned", { money: money(g.advance.k) })
                     : t("board.bonus", { value: g.status === "CUMPRIDA" ? t("board.cumprida") : t("board.naoCumprida"), money: money(g.rewardK) })}
               </small>
-              {g.kind === "TOP_VRS" && g.status === "ATIVA" && g.progress > g.target && <><br /><small>{t("board.faltamPontos", { points: pointsAway(s, g.target), rank: g.target })}</small></>}
+              {g.kind === "TOP_VRS" && g.status === "ATIVA" && g.progress > g.target && <><br /><small>{t(pointsAway(s, g.target) === 1 ? "board.faltaPonto" : "board.faltamPontos", { points: pointsAway(s, g.target), rank: g.target })}</small></>}
             </div>
           ))}
         </section>

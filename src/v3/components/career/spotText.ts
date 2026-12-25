@@ -63,7 +63,7 @@ function aheadSpot(s: F.FmCareerState, event: Tournament, likely: boolean): stri
 }
 function entryText(s: F.FmCareerState, event: Tournament, likely: boolean): string {
   const bar = F.entryBar(s, event);
-  if (bar) return bar.why === "REGION" ? t("entry.region") : bar.why === "CUT" ? t("entry.cut") : bar.why === "ABOVE" ? t("entry.above", { rank: bar.rank }) : t("entry.rank", { rank: bar.rank, points: bar.points });
+  if (bar) return bar.why === "REGION" ? t("entry.region") : bar.why === "CUT" ? t("entry.cut") : bar.why === "ABOVE" ? t("entry.above", { rank: bar.rank }) : t(bar.points === 1 ? "entry.rankOne" : "entry.rank", { rank: bar.rank, points: bar.points });
   if (event.kind === "MAJOR" && s.majorSpot === event.majorCycle) return t("entry.spot");
   if (event.opensAt || event.majorStage === "LEGENDS") return t("calendar.secondWeek");
   return t(likely ? "entry.likely" : "entry.other");
