@@ -43,7 +43,7 @@ import { CROUCH_DROP_M, RUN_SPEED, SquadMotion, WALK_SPEED } from './playerMotio
 import { EYE_HEIGHT_M, PlayerModels } from './players3d.ts';
 import type { MatchClubs } from './clubKit.ts';
 import { giFits } from './gi.ts';
-import { noteFps } from './device.ts';
+import { frailGpu, noteFps, readGpu } from './device.ts';
 import { PostPipeline } from './post.ts';
 import { loadStep } from '../matchLoad.ts';
 import { inSpotlight, rateAt, roundSeconds } from '../climax.ts';
@@ -318,9 +318,9 @@ export async function createMatchScene(
   const lit = (part: number) => loadStep('light', part);
   const canvas = document.createElement('canvas');
   // Em qualidade alta a cena é alisada no alvo dela (post.ts): multiamostrar o canvas também só gasta banda.
-  const antialias = quality === 'low';
+  const direct = quality === 'low', antialias = direct && !frailGpu(readGpu());
   // O three r188 só roda em WebGL2: pedir o contexto antes evita uma exceção genérica lá dentro.
-  const context = canvas.getContext('webgl2', { antialias, alpha: false, stencil: antialias, powerPreference: 'high-performance' });
+  const context = canvas.getContext('webgl2', { antialias, alpha: false, stencil: direct, powerPreference: 'high-performance' });
   if (!context) throw new WebGL2Unavailable('WebGL2 indisponível');
   const gl: WebGL2RenderingContext = context;
   const renderer = new THREE.WebGLRenderer({ canvas, context, antialias });
