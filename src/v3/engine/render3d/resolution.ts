@@ -76,11 +76,12 @@ export class ResolutionGovernor {
   /**
    * Quanto um quadro inteiro ocupou a placa atrás da tela de carregamento, em ms. Placa fraca abre no tamanho dela, sem segundos de
    * engasgo: o custo cai junto com a área. Em jogo é um degrau por vez, porque um engasgo passageiro não justifica um salto.
+   * `seen` = a aba esteve na frente: escondida, o navegador segura o relógio em um segundo, e a espera não diz nada sobre a placa.
    */
-  start(ms: number): void {
+  start(ms: number, seen = true): void {
     const fits = STEPS.findIndex((s) => ms * s * s <= START_MS);
     this.step = fits < 0 ? STEPS.length - 1 : fits;
-    this.hopeless = ms * HEAVY_SCALE ** 2 > START_MS;
+    this.hopeless = seen && ms * HEAVY_SCALE ** 2 > START_MS;
   }
 
   /**

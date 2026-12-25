@@ -2057,7 +2057,7 @@ export async function createMatchScene(
     await rehearsal.settled();
     if (disposed) return;
     // Três quadros inteiros ainda atrás da tela: no primeiro estreiam a sombra do mapa e o canvas, os outros dizem o que a placa aguenta.
-    let cost = Infinity;
+    let cost = Infinity, seen = !document.hidden;
     for (let n = 0; n < 3; n++) {
       rehearsing = false;
       cancelAnimationFrame(frameId);
@@ -2065,10 +2065,11 @@ export async function createMatchScene(
       rehearsing = true;
       const { ms } = await rehearsal.drain();
       if (n) cost = Math.min(cost, ms);
+      seen &&= !document.hidden;
       await pace(true);
       if (disposed) return;
     }
-    governor.start(cost);
+    governor.start(cost, seen);
     const { onHeavy } = getProps();
     if (governor.heavy && onHeavy) return onHeavy();
     rehearsing = false;
