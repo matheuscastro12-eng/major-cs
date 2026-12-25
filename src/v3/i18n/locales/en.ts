@@ -1986,7 +1986,6 @@ const catalog: Catalog = {
   "ut.packsBronze": "Bronze Packs",
   "ut.costumamTrazer": "usually include them.",
   "ut.comecarEvolucao": "Start evolution",
-  "ut.iconLegend": "ICON · Legend",
   "ut.emChamas": "On fire +{fireBoost}",
   "ut.historicoDePrecos": "Price history · {min}–{max}",
   "ut.leiloes": "Auctions",

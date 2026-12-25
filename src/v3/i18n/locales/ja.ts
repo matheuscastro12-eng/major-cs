@@ -1986,7 +1986,6 @@ const catalog: Catalog = {
   "ut.packsBronze": "ブロンズパック",
   "ut.costumamTrazer": "から出やすいです。",
   "ut.comecarEvolucao": "エボリューション開始",
-  "ut.iconLegend": "ICON · Legend",
   "ut.emChamas": "絶好調 +{fireBoost}",
   "ut.historicoDePrecos": "価格履歴 · {min}–{max}",
   "ut.leiloes": "オークション",

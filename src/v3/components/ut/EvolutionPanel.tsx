@@ -6,7 +6,7 @@ import * as U from "../../engine/ut/utEngine";
 import { Bar } from "../ui";
 import Foil from "./Foil";
 import { CardPoints } from "./MatchRead";
-import { Stats, Tag, TemplateCard, ViewTabs } from "./UtParts";
+import { Stats, Tag, ViewTabs } from "./UtParts";
 import { useArena } from "./useArena";
 import { num, photoFirst, type Run } from "./adapters";
 /** Na ordem de PlayerAttributes. */
@@ -326,15 +326,10 @@ function Legends({ s }: { s: U.UtState }) {
       <div className="cards utv2-legends">
         {catalog.slice(0, shown).map((c) => (
           <div key={c.templateId} data-owned={owned.has(c.templateId)}>
-            <TemplateCard t={c}>
+            <Foil c={c}>
               {c.bio && <p>{td(c.bio)}</p>}
-              {c.playStyles?.map((style) => (
-                <small key={style} title={td(U.PLAY_STYLES[style].description)}>
-                  {td(U.PLAY_STYLES[style].name)}
-                </small>
-              ))}
               {owned.has(c.templateId) && <Tag tone="good">{t("ut.legend.inClub")}</Tag>}
-            </TemplateCard>
+            </Foil>
           </div>
         ))}
       </div>

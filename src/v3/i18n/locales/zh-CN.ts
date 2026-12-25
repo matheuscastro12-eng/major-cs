@@ -1986,7 +1986,6 @@ const catalog: Catalog = {
   "ut.packsBronze": "铜卡包",
   "ut.costumamTrazer": "常见出货。",
   "ut.comecarEvolucao": "开始进化",
-  "ut.iconLegend": "ICON · 传奇",
   "ut.emChamas": "火热 +{fireBoost}",
   "ut.historicoDePrecos": "价格走势 · {min}–{max}",
   "ut.leiloes": "拍卖",

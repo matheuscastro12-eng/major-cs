@@ -47,12 +47,8 @@
   letter-spacing: 0;
   text-transform: none;
 }
-.challenges section > .utv2-tag,
-.foil > .utv2-tag {
+.challenges section > .utv2-tag {
   align-self: flex-start;
-}
-.foil > .utv2-tag {
-  align-self: center;
 }
 .utv2-tag.hot {
   border-color: var(--orange);
@@ -658,20 +654,11 @@ details .utv2-evo-preview {
 .utv2-gains dd {
   margin: 0;
 }
-/* A moldura da carta que passou por uma trilha inteira. */
-.utcab .foil.utv2-evolved {
-  --metal: #7fe9c4;
-  --edge: #1f7a68;
-}
-.utv2-evo-mark {
-  margin-top: 6px;
-  color: var(--metal);
-}
 .utv2-legends > div {
   display: grid;
 }
 .utv2-legends .foil p {
-  color: white;
+  color: var(--ink);
   font: 400 12px/17px var(--font-ui);
 }
 .utv2-legends > div[data-owned="false"] .foilPhoto .portrait {
@@ -728,12 +715,6 @@ details .utv2-evo-preview {
 }
 .utcab-top[data-mode=dmes] + .utShell .division::before {
   display: none;
-}
-.utcab-top[data-mode=dmes] + .utShell .foil::before {
-  background: radial-gradient(ellipse at top, var(--edge), #101924 70%);
-}
-.utcab-top[data-mode=dmes] + .utShell .foil::after {
-  background: none;
 }
 .utcab-top[data-mode=dmes] + .utShell i.ut-award {
   transform: none;
@@ -869,14 +850,11 @@ details .utv2-evo-preview {
 .utv2-stage-rest > li:nth-child(2) { animation-delay: 0.43s; }
 .utv2-stage-rest > li:nth-child(3) { animation-delay: 0.51s; }
 .utv2-stage-rest > li:nth-child(n + 4) { animation-delay: 0.59s; }
-.utcab .utv2-stage small {
+.utcab .utv2-stage small:not(.foil *) {
   color: var(--gray);
   font: 500 13px/18px var(--font-ui);
   text-transform: none;
   letter-spacing: 0;
-}
-.utcab .utv2-stage .foil :is(small, span) {
-  color: inherit;
 }
 .utcab .utv2-stage .utv2-tag {
   justify-self: start;
