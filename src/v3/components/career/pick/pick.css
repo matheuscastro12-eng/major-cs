@@ -1,0 +1,622 @@
+/* Escolher o clube. A barra, o miolo e o comando do rodapé são os da análise do elenco (arrival.css). */
+.arr-body.pick {
+  display: grid;
+  grid-template-columns: minmax(0, 8fr) minmax(460px, 6fr);
+  overflow: hidden;
+}
+.pick > .pick-list {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  min-height: 0;
+  padding: 22px 0 0 var(--arr-gutter);
+}
+.pick-keep > b {
+  display: none;
+  font: inherit;
+}
+.pick-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 340px);
+  align-items: center;
+  gap: 14px 24px;
+  padding: 0 28px 14px 0;
+}
+.pick-top h1 {
+  margin: 0;
+  font: var(--title);
+}
+.fm-shell .pick-top input {
+  width: 100%;
+  min-height: 48px;
+  margin: 0;
+  padding: 0 14px;
+  border: 1px solid var(--control-edge);
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--text);
+  font: 500 16px/24px var(--sans);
+}
+/* Os três jeitos de começar: o motivo em cima, o clube embaixo. */
+.pick-starts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-column: 1 / -1;
+  gap: 8px;
+}
+.fm-shell .pick-starts button {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-content: center;
+  align-items: center;
+  gap: 0 12px;
+  min-height: 68px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  text-align: left;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.pick-starts .crest,
+.pick-starts button:last-child::before {
+  grid-row: 1 / 3;
+  width: 40px;
+  height: 40px;
+  border-radius: 4px;
+}
+.pick-starts button:last-child::before {
+  content: "+";
+  display: grid;
+  place-items: center;
+  border: 1px dashed var(--control-edge);
+  font: 500 22px/1 var(--sans);
+}
+.pick-starts span {
+  color: var(--gray);
+  font: 500 14px/20px var(--sans);
+}
+.pick-starts b {
+  font: 700 19px/24px var(--display);
+}
+.fm-shell .pick-starts button:hover {
+  border-color: var(--accent);
+}
+.fm-shell .pick-starts button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--selected);
+}
+.pick-regions {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: 6px;
+}
+.fm-shell .pick-regions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 7px 11px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: none;
+  color: var(--text);
+  font: 600 14px/20px var(--sans);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.pick-regions small {
+  color: var(--gray);
+  font: inherit;
+  font-weight: 500;
+  text-transform: none;
+}
+.fm-shell .pick-regions button:hover {
+  border-color: var(--accent);
+}
+.fm-shell .pick-regions button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--selected);
+}
+.pick-table {
+  min-height: 0;
+  padding-right: 20px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.pick-cols,
+.pick-row {
+  display: grid;
+  grid-template-columns: 34px 34px minmax(0, 1fr) 144px 104px 64px;
+  align-items: center;
+  gap: 0 12px;
+  padding: 0 12px;
+}
+.pick-cols {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  border-block: 1px solid var(--line);
+  background: var(--bg);
+}
+.pick-cols > :first-child {
+  grid-column: 1 / 4;
+  justify-self: start;
+}
+.pick-cols > :nth-child(n + 3) {
+  justify-self: end;
+}
+.pick-cols > :nth-child(2) {
+  justify-self: start;
+}
+.fm-shell .pick-cols > * {
+  min-height: 34px;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  color: var(--gray);
+  font: 600 13px/22px var(--sans);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.fm-shell .pick-cols > button:hover {
+  color: var(--text);
+}
+.fm-shell .pick-cols > button[aria-pressed="true"] {
+  background: none;
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+/* Quem está fora da vista não é desenhado: a lista tem mais de cem linhas. */
+.pick-row {
+  position: relative;
+  min-height: 48px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
+  font: 500 15px/20px var(--sans);
+  cursor: pointer;
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 48px;
+}
+.fm-shell .pick-row > input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+.pick-row:hover {
+  background: var(--raised);
+}
+.pick-row:has(:checked) {
+  background: var(--selected);
+  box-shadow: inset 3px 0 var(--accent);
+}
+.pick-row:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.pick-row > span {
+  justify-self: end;
+  font-variant-numeric: tabular-nums;
+}
+.pick-row > span:first-of-type {
+  justify-self: start;
+  color: var(--gray);
+}
+.pick-row > .crest {
+  width: 32px;
+  height: 32px;
+  border-radius: 4px;
+}
+.pick-row > b {
+  min-width: 0;
+  font: 700 19px/24px var(--display);
+}
+.pick-row small {
+  color: var(--gray);
+  font: 500 13px/18px var(--sans);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.pick-row > b > small {
+  margin-left: 6px;
+}
+.pick-row > span > small {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+/* Quatro degraus cheios ou vazios: a coluna se lê de relance, e a palavra confirma. */
+.pick-row > [data-hard] {
+  display: flex;
+  align-items: center;
+  justify-self: start;
+  gap: 8px;
+}
+.pick-row > [data-hard]::before {
+  content: "";
+  flex: none;
+  width: 34px;
+  height: 8px;
+  background: linear-gradient(var(--text) 0 0) 0 / calc(var(--hard) * 9px - 2px) 100% no-repeat, var(--line);
+  mask: repeating-linear-gradient(90deg, #000 0 7px, #0000 7px 9px);
+}
+.pick-row > [data-hard="1"] { --hard: 1; }
+.pick-row > [data-hard="2"] { --hard: 2; }
+.pick-row > [data-hard="3"] { --hard: 3; }
+.pick-row > [data-hard="4"] { --hard: 4; }
+.pick-list > [role="status"] {
+  margin: 0;
+  padding: 20px 12px;
+}
+.pick-list > [role="status"]:empty {
+  display: none;
+}
+
+/* A ficha */
+.pick > .pick-sheet {
+  min-height: 0;
+  border-left: 1px solid var(--line);
+  background: var(--panel);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.pick-club {
+  display: grid;
+  grid-template-rows: minmax(auto, 1fr);
+  align-content: start;
+}
+/* A cena é a mesma foto escura da primeira etapa da análise, nos dois temas. */
+.pick-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: end;
+  align-items: center;
+  gap: 0 20px;
+  min-height: clamp(168px, 25vh, 300px);
+  padding: 24px 28px;
+  background: linear-gradient(0deg, #0b0e13 4%, #0b0e1399 60%, #0b0e1340), url("/art/mode-manager.webp") 50% 30% / cover #0b0e13;
+  color: #fff;
+}
+/* Com o formulário na ficha, a cena encolhe: os quatro números continuam à vista. */
+.pick-club:has(> .pick-org) > .pick-head {
+  min-height: 0;
+  padding-block: 16px;
+}
+.pick-club:has(> .pick-org) > .pick-five {
+  padding-block: 14px;
+}
+.pick-head > .fm-crest {
+  grid-row: span 3;
+  align-self: start;
+  width: 92px;
+  height: 92px;
+  border-radius: 8px;
+}
+.pick-head > .fm-crest .crest {
+  width: 72px;
+  height: 72px;
+}
+.pick-head h2 {
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  font: 800 56px/0.95 var(--display);
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+.pick-head h2[data-long] {
+  font-size: 42px;
+}
+.pick-head p {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 2;
+  gap: 0 18px;
+  margin: 6px 0 0;
+  color: #c2ccd8;
+  font: 500 16px/22px var(--sans);
+}
+.pick-five {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 20px 28px;
+  list-style: none;
+}
+.pick-five > li {
+  display: grid;
+  min-width: 0;
+}
+.pick-five .portrait {
+  width: 100%;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--raised);
+}
+.pick-five b {
+  margin-top: 8px;
+  overflow: hidden;
+  font: 700 18px/22px var(--display);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pick-five b ~ span {
+  color: var(--gray);
+  font: 500 13px/18px var(--sans);
+}
+/* O que o clube já tinha decidido sobre ele. */
+.pick-five b ~ span + span {
+  color: var(--text);
+  font-weight: 700;
+}
+.pick-five b ~ span[data-gone] {
+  color: var(--negative);
+}
+.pick-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0;
+  padding: 0 28px 12px;
+}
+.pick-facts > div {
+  padding: 14px 20px 16px 0;
+  border-top: 1px solid var(--line);
+}
+.pick-facts > div:nth-child(even) {
+  padding: 14px 0 16px 20px;
+  border-left: 1px solid var(--line);
+}
+.pick-facts dt {
+  color: var(--gray);
+  font: 500 14px/20px var(--sans);
+}
+.pick-facts dd {
+  margin: 0;
+  font: 700 30px/36px var(--display);
+}
+.pick-facts dd + dd {
+  color: var(--gray);
+  font: 400 14px/20px var(--sans);
+}
+
+/* A organização da pessoa */
+.pick-org {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 104px;
+  gap: 10px 14px;
+  padding: 16px 28px 0;
+}
+.pick-org > label {
+  display: grid;
+  gap: 6px;
+  color: var(--gray);
+  font: 500 14px/20px var(--sans);
+}
+.fm-shell .pick-org > label > input {
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+}
+.pick-org > :is(fieldset, p) {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.pick-org > p {
+  color: var(--gray);
+  font: 400 14px/20px var(--sans);
+}
+.pick-org fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+}
+.pick-org legend {
+  padding: 0;
+  color: var(--gray);
+  font: 500 14px/20px var(--sans);
+}
+.pick-org fieldset > label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  cursor: pointer;
+}
+.pick-org fieldset > label::before {
+  content: "";
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: inset 0 0 0 1px #ffffff2e;
+}
+.pick-org fieldset > label:has(:checked)::before {
+  box-shadow: 0 0 0 3px var(--panel), 0 0 0 5px var(--text);
+}
+.pick-org fieldset > label:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.fm-shell .pick-org [type="radio"] {
+  position: absolute;
+  inset: 0;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+.fm-shell .pick-org [type="color"] {
+  width: 56px;
+  min-height: 44px;
+  margin-left: 6px;
+  padding: 5px;
+  cursor: pointer;
+}
+
+@media (width < 1024px) {
+  /* Um passo de cada vez: a lista, e a ficha do clube marcado no lugar dela. */
+  .arr-body.pick {
+    display: block;
+    overflow: auto;
+  }
+  .pick > .pick-list {
+    display: block;
+    padding: 20px var(--arr-gutter) 24px;
+  }
+  .pick > .pick-sheet {
+    border-left: 0;
+    overflow: visible;
+  }
+  .pick:not([data-open]) > .pick-sheet,
+  .pick[data-open] > .pick-list,
+  .arrival:has(> .pick:not([data-open])) > .arr-foot > .fm-cta {
+    display: none;
+  }
+  .pick-table {
+    overflow: visible;
+    padding: 0;
+  }
+  .pick-top {
+    padding-right: 0;
+  }
+}
+@media (width < 768px) {
+  .fm-shell .arr-bar > .fm-textlink.pick-keep {
+    width: auto;
+    padding: 0 8px;
+    white-space: nowrap;
+  }
+  .pick-keep > b {
+    display: block;
+  }
+  /* Na pergunta, "Manter a atual" já é a volta: a seta sai e as duas respostas aparecem escritas. */
+  .arr-foot > a:has(~ [role="alert"]) {
+    display: none;
+  }
+  .fm-shell .arr-foot > [role="alert"] ~ :is(.fm-choice, .fm-cta) {
+    flex: 1 0 auto;
+    width: auto;
+    padding-inline: 14px;
+    white-space: nowrap;
+  }
+  .pick-top {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  /* A fila de regiões corre para o lado até a borda da tela. */
+  .pick-regions {
+    flex-wrap: nowrap;
+    margin-inline: calc(var(--arr-gutter) * -1);
+    padding-inline: var(--arr-gutter);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .fm-shell .pick-regions button {
+    flex: none;
+    min-height: 44px;
+  }
+  .pick-cols,
+  .pick-row [data-region] {
+    display: none;
+  }
+  .pick-table {
+    margin-inline: calc(var(--arr-gutter) * -1);
+  }
+  /* Em cima, quem é e o que pedem; embaixo, a dificuldade e o dinheiro. */
+  .pick-row {
+    grid-template-columns: 26px 36px minmax(0, 1fr) auto;
+    min-height: 64px;
+    padding: 9px var(--arr-gutter);
+    contain-intrinsic-block-size: auto 64px;
+  }
+  .pick-row > span:first-of-type,
+  .pick-row > .crest {
+    grid-row: 1 / 3;
+  }
+  .pick-row > .crest {
+    width: 36px;
+    height: 36px;
+  }
+  .pick-row > b {
+    grid-area: 1 / 3;
+  }
+  .pick-row > span:not(:first-of-type) {
+    grid-area: 2 / 4;
+    color: var(--gray);
+    font: 500 14px/20px var(--sans);
+  }
+  .pick-row > [data-hard]:not(:first-of-type) {
+    grid-area: 2 / 3;
+  }
+  .pick-row > span:last-child:not(:first-of-type) {
+    grid-area: 1 / 4;
+  }
+  .pick-row > span:last-child > small {
+    position: static;
+    width: auto;
+    height: auto;
+    font: inherit;
+    clip-path: none;
+  }
+  .pick-starts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .fm-shell .pick-starts button {
+    min-height: 60px;
+    padding: 8px 12px;
+  }
+  .pick-head {
+    gap: 0 14px;
+    padding: 20px 16px;
+  }
+  .pick-head > .fm-crest {
+    width: 72px;
+    height: 72px;
+  }
+  .pick-head > .fm-crest .crest {
+    width: 56px;
+    height: 56px;
+  }
+  .pick-head h2,
+  .pick-head h2[data-long] {
+    font-size: 38px;
+  }
+  .pick-five {
+    gap: 6px;
+    padding: 16px;
+  }
+  .pick-five b {
+    font-size: 15px;
+    line-height: 20px;
+  }
+  .pick-five b ~ span {
+    font-size: 12px;
+    line-height: 16px;
+  }
+  .pick-facts {
+    padding: 0 16px 16px;
+  }
+  .pick-org {
+    padding: 16px 16px 0;
+  }
+}

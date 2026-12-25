@@ -41,7 +41,8 @@ export function deskLine(s: F.FmCareerState): string {
   return next ? t("desk.closes", { day: dayFull(F.MATCH_DAY), event: td(next.name) }) : t(day < F.MATCH_DAY ? "desk.openWeek" : "desk.open");
 }
 
-export const monthsText = (value: number) => t(value === 1 ? "roster.meses.one" : "roster.meses", { value });
+/** Prazo do contrato. Zero é de quem já foi embora e só cumpre o mês. */
+export const monthsText = (value: number) => t(value <= 0 ? "roster.meses.last" : value === 1 ? "roster.meses.one" : "roster.meses", { value });
 
 export const VERDICT = { BETTER: "work.better", SAME: "work.same", WORSE: "work.worse" } as const satisfies Record<F.FmWorkResult["verdict"], TranslationKey>;
 
@@ -445,6 +446,10 @@ export function noteText(s: F.FmCareerState, n: FmDiaryNote): string {
       return t("fm.note.war", { nick });
     case "DESK_OPEN":
       return t("fm.note.deskOpen");
+    case "SQUAD_CALLS":
+      return t(n.refId === "FECHOU" ? "fm.note.squadKept" : "fm.note.squadHunt");
+    case "STAY_KEPT":
+      return t("fm.note.stayKept");
     case "MATCH_WON":
     case "MATCH_LOST": {
       const m = s.matchHistory.find((x) => x.id === n.refId);

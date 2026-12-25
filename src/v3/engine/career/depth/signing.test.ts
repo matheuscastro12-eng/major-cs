@@ -59,7 +59,8 @@ describe('assinatura', () => {
     const strength = (x: FmCareerState) => { const p = F.estimateFmWinProbability(x, undefined, true)!; return 6 * Math.log(p / (1 - p)) - stage(x); };
     for (const id of ['mibr', 'imperial', 'furia', 'mouz']) {
       const s = rich(F.createFmCareer(id), 60000);
-      for (const target of buyable(s).filter((_, i) => i % 23 === 0)) {
+      // Doze nomes por clube, espalhados pela lista: o circuito cresce, e a amostra não.
+      for (const target of buyable(s).filter((_, i, all) => i % Math.ceil(all.length / 12) === 0)) {
         if (target.clubId === s.nextOpponentId) continue;
         const agreed = agree(s, target.id);
         const t = top(agreed);

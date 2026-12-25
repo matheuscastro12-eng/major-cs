@@ -1,4 +1,5 @@
 // Contrato da carreira FM. Sem cartas, packs ou raridades: isso é do Ultimate Team.
+import type { BenchedPlayer } from '../../data/marketNow.ts';
 import type { AcademyProspect, RealClub, RealPlayer, RegionId } from '../../data/realTeams.ts';
 import type { BrazilMilestone, CalendarState, FormatId, MajorStage, Tournament, VenueThemeId } from '../../data/tournaments.ts';
 import type { FormResult, LiveMatchState, MapId, MatchOdds, MatchTopic, NewsItem, PlayerRole, PrepCard, RoundEndReason, Side, TeamStyle, TopicTallies, TopicTally, UpsetPath, VetoState, WeaponId } from '../../types.ts';
@@ -760,6 +761,8 @@ export interface CreateFmCareerOptions {
   customClub?: CustomClubInput;
   /** Sorteio desta carreira. Sem ele, duas carreiras iguais veem as mesmas partidas. */
   matchSalt?: string;
+  /** Quem os clubes já deixaram de lado. Sem ela, a lista de hoje. */
+  marketNow?: readonly BenchedPlayer[];
 }
 
 export type { PlayerRole };

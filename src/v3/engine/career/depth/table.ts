@@ -3,7 +3,7 @@ import { FREE_AGENT_CLUB_ID, marketSalaryK } from '../../../data/realTeams.ts';
 import type { RealClub, RealPlayer } from '../../../data/realTeams.ts';
 import { clamp, formatMoneyK } from '../../career.ts';
 import { transferBlocker } from '../market.ts';
-import { absWeek, getUserClub, MAX_ROSTER, mean, pushInbox, rngFor } from '../shared.ts';
+import { absWeek, clubById, getUserClub, MAX_ROSTER, mean, pushInbox, rngFor } from '../shared.ts';
 import { absDay, findDecision, firstDayOf, getDiary, isPending, onCooldown, openDecision, setCooldown } from '../diary.ts';
 import type { FmCareerState } from '../types.ts';
 import { clauseValueK, closeSaleOffer, interestedClubs, isValuedPlayer, NO_CLAUSES } from './deals.ts';
@@ -124,8 +124,10 @@ const speaking = (state: FmCareerState, tableId: string) => {
 };
 
 /** O que vale com ou sem campeonato: esperar o mercado abrir não muda a resposta. */
-function standingBlocker(state: FmCareerState, kind: TableKind, player: RealPlayer, club: RealClub | null): TableBlocker | null {
+function standingBlocker(state: FmCareerState, kind: TableKind, player: RealPlayer, club: RealClub | null, will?: PlayerWill): TableBlocker | null {
   const user = getUserClub(state);
+  // Quem já foi embora não renova.
+  if (kind === 'RENOVACAO' && player.contractMonths <= 0) return 'NAO_QUER';
   if (kind === 'RENOVACAO') return getDepth(state).tables.some((t) => t.playerId === player.id && t.status === 'ASSINADA' && absDay(state) - t.openedDay < SIGNED_GAP_WEEKS * 7) ? 'RECEM_ASSINADO' : null;
   if (kind === 'VENDA') return null;
   if (kind === 'EMPRESTIMO') {
@@ -135,23 +137,25 @@ function standingBlocker(state: FmCareerState, kind: TableKind, player: RealPlay
     if (user.players.filter((p) => p.loan).length >= MAX_LOANS) return 'LIMITE_EMPRESTIMO';
   }
   if (user.players.length >= MAX_ROSTER && (kind !== 'COMPRA' || !swapCandidate(state, player))) return 'ELENCO_CHEIO';
-  return getPlayerWill(state, player).score < WILL_REFUSES || (club && transferBlocker(state, club, player, false)) ? 'NAO_QUER' : null;
+  return (will ?? getPlayerWill(state, player)).score < WILL_REFUSES || (club && transferBlocker(state, club, player, false)) ? 'NAO_QUER' : null;
 }
 
 /** O que impede a conversa agora. null = pode sentar. */
 export function tableBlocker(state: FmCareerState, kind: TableKind, playerId: string): TableBlocker | null {
   const found = findPlayer(state, playerId);
-  if (!found) return 'SEM_JOGADOR';
-  const { player, club } = found;
+  return found ? blockerFor(state, kind, found.player, found.club) : 'SEM_JOGADOR';
+}
+/** O mesmo, para quem já tem o jogador na mão. */
+export function blockerFor(state: FmCareerState, kind: TableKind, player: RealPlayer, club: RealClub | null, will?: PlayerWill): TableBlocker | null {
   if (state.liveMatch) return 'PARTIDA';
   if (player.loan) return 'EMPRESTADO';
   if (state.boardroom.ultimatum && kind !== 'RENOVACAO') return 'CONGELADO';
-  const standing = standingBlocker(state, kind, player, club);
+  const standing = standingBlocker(state, kind, player, club, will);
   if (standing) return standing;
   if (talkLock(state, kind, state.userClubId)) return 'MESA_FECHADA';
   if (talkLock(state, kind, player.clubId)) return 'CLUBE_EM_CAMPO';
   if (kind !== 'RENOVACAO' && kind !== 'VENDA' && heldByMajor(state, player)) return 'TRAVA';
-  if (onCooldown(state, `mesa:${playerId}`)) return 'ESFRIOU';
+  if (onCooldown(state, `mesa:${player.id}`)) return 'ESFRIOU';
   return openTables(state).length >= MAX_TABLES ? 'MESAS_CHEIAS' : null;
 }
 /** Só um campeonato separa os dois da mesa: dá para marcar a conversa. */
@@ -175,20 +179,20 @@ const topicOf = (state: FmCareerState, playerId: string, stage: string) => `${st
 
 /** O menor pacote que o clube dono aceita hoje. Com outro clube na mesa, ele não fecha por menos do que já ofereceram. */
 function clubSideK(state: FmCareerState, club: RealClub, player: RealPlayer, loan: boolean): number {
-  const limitK = clubLimitK(state, club, player, clubTemper(club, player), loan);
+  const limitK = clubLimitK(state, club, player, clubTemper(state, club, player), loan);
   const rumor = loan ? undefined : rumorFor(state, player.id);
   return rumor ? Math.max(limitK, Math.round(rumor.priceK * 1.03)) : limitK;
 }
 
 /** Entre quanto e quanto o clube dele deve fechar, antes de sentar. É a faixa com que a mesa abre. null: chega livre ou já é nosso. */
-export function priceRange(state: FmCareerState, player: RealPlayer, loan = false): [low: number, high: number] | null {
-  const club = state.clubs.find((c) => c.id === player.clubId);
-  return club && club.id !== state.userClubId ? limitRange(clubSideK(state, club, player, loan), getPlayerKnowledge(state, player), topicOf(state, player.id, 'clube')) : null;
+export function priceRange(state: FmCareerState, player: RealPlayer, loan = false, knowledge = getPlayerKnowledge(state, player)): [low: number, high: number] | null {
+  const club = clubById(state, player.clubId);
+  return club && club.id !== state.userClubId ? limitRange(clubSideK(state, club, player, loan), knowledge, topicOf(state, player.id, 'clube')) : null;
 }
 
 /** O salário que ele deve pedir, em faixa. */
-export const salaryRange = (state: FmCareerState, player: RealPlayer): [low: number, high: number] =>
-  limitRange(playerLimitK(state, player, playerTemper(player)), getPlayerKnowledge(state, player), topicOf(state, player.id, 'jogador'));
+export const salaryRange = (state: FmCareerState, player: RealPlayer, will?: PlayerWill, knowledge = getPlayerKnowledge(state, player)): [low: number, high: number] =>
+  limitRange(playerLimitK(state, player, playerTemper(player), will), knowledge, topicOf(state, player.id, 'jogador'));
 
 const stageTopic = (table: Pick<NegotiationTable, 'kind' | 'stage'>) => (table.kind === 'VENDA' ? 'venda' : table.stage === 'CLUBE' ? 'clube' : 'jogador');
 
@@ -200,7 +204,7 @@ export function openTable(state: FmCareerState, playerId: string, kind?: TableKi
   const wanted = kind ?? tableKindOf(state, player);
   if (wanted === 'VENDA' || tableBlocker(state, wanted, playerId)) return state;
   const withClub = wanted === 'COMPRA' || wanted === 'EMPRESTIMO';
-  const temper = withClub ? clubTemper(club!, player) : playerTemper(player);
+  const temper = withClub ? clubTemper(state, club!, player) : playerTemper(player);
   const rumor = rumorFor(state, playerId);
   const key = withClub ? club!.id : playerId;
   const day = absDay(state);

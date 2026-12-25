@@ -194,10 +194,7 @@ function Game() {
   );
   // O Manager tem barra própria: na gestão, o cabeçalho global sai para não empilhar duas barras.
   const managerShell =
-    mode === "carreira" &&
-    !!f &&
-    !["novo", "brasil"].includes(tab) &&
-    !(tab === "partida" && !!match);
+    mode === "carreira" && !(tab === "partida" && !!match);
   // Na partida a cena ocupa a tela inteira, com o próprio botão de sair.
   const broadcasting = tab === "partida" && !!match;
   // A partida da carreira se fecha uma vez, quando o placar final entra: é o que diz ao botão para onde ele leva.

@@ -75,13 +75,28 @@ export default function Market({ s, set, focusId = "" }: Props & { focusId?: str
         <Feed s={s} set={set} />
         <Arrivals s={s} />
       </div>
-      <details className="mkt-more" open={F.getDepth(s).trials.some((x) => x.status === "CONCLUIDO" || x.id === focusId) || F.getDepth(s).biddingWars.some((x) => x.status === "ABERTA") || undefined}>
-        <summary>{t("mkt.more")}</summary>
-        {lock && <p className="fm-note">{deskLine(s)}</p>}
-        <Deals s={s} set={set} focusId={focusId} />
-        <Academy s={s} set={set} />
-      </details>
+      <More s={s} set={set} focusId={focusId} />
     </div>
+  );
+}
+
+/** Testes, brigas de preço e a base. Fica fechado até haver o que responder, e só é montado para quem abre: são dezenas de retratos. */
+function More({ s, set, focusId }: Props & { focusId: string }) {
+  const { t } = useI18n(),
+    { trials, biddingWars } = F.getDepth(s),
+    due = trials.some((x) => x.status === "CONCLUIDO" || x.id === focusId) || biddingWars.some((x) => x.status === "ABERTA"),
+    [opened, open] = useState(false);
+  return (
+    <details className="mkt-more" open={due || undefined} onToggle={(e) => { if (e.currentTarget.open) open(true); }}>
+      <summary>{t("mkt.more")}</summary>
+      {(due || opened) && (
+        <>
+          {F.deskLock(s) && <p className="fm-note">{deskLine(s)}</p>}
+          <Deals s={s} set={set} focusId={focusId} />
+          <Academy s={s} set={set} />
+        </>
+      )}
+    </details>
   );
 }
 
@@ -129,9 +144,11 @@ function Waiting({ s, set, contracts }: Props & { contracts: string[] }) {
 function Finder({ s, set }: Props) {
   const { t } = useI18n();
   const [query, search] = useState(""),
-    [role, only] = useState(""),
+    // Quem saiu da análise à procura de uma função já chega com ela marcada.
+    [role, only] = useState<string>(() => F.huntsOf(s)[0]?.role ?? ""),
     [affordable, afford] = useState(true),
     [willing, reach] = useState(true),
+    [loose, release] = useState(false),
     [order, sortBy] = useState<SortKey>("score"),
     [shown, more] = useState(PAGE),
     needs = useMemo(() => F.squadNeeds(s), [s]),
@@ -140,7 +157,8 @@ function Finder({ s, set }: Props) {
     held = targets.find((x) => HOUSE.includes(x.blocker))?.blocker,
     // Quem procura pelo nome quer achar, mesmo que não caiba no caixa ou não queira vir.
     list = targets
-      .filter((x) => (text ? `${x.player.nick} ${x.club?.name ?? t("market.agenteLivre")}`.toLowerCase().includes(text) : (!affordable || x.fits) && (!willing || !x.blocker || F.opensLater(x.blocker) || HOUSE.includes(x.blocker))) && (!role || x.player.role === role))
+      .filter((x) => (text ? `${x.player.nick} ${x.club?.name ?? t("market.agenteLivre")}`.toLowerCase().includes(text)
+        : (!affordable || x.fits) && (!willing || !x.blocker || F.opensLater(x.blocker) || HOUSE.includes(x.blocker)) && (!loose || !x.club || !!F.shelfOf(s, x.player))) && (!role || x.player.role === role))
       .sort((a, b) => SORT[order].by(a) - SORT[order].by(b));
   const pick = (next: string) => {
     only(next === role ? "" : next);
@@ -176,6 +194,7 @@ function Finder({ s, set }: Props) {
           </select>
           <label><input type="checkbox" checked={affordable} onChange={(e) => afford(e.target.checked)} /> {t("mkt.fits")}</label>
           <label><input type="checkbox" checked={willing} onChange={(e) => reach(e.target.checked)} /> {t("mkt.wants")}</label>
+          <label><input type="checkbox" checked={loose} onChange={(e) => { release(e.target.checked); more(PAGE); }} /> {t("mkt.loose")}</label>
         </div>
         {held && <p className="fm-note" role="status">{blockText(s, held, "")}</p>}
         {list.length ? (
