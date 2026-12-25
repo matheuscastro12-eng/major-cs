@@ -12,7 +12,7 @@ import { readHeatmap, usualDefense, zoneOf } from './demo.ts';
 import { getRevealedVices } from './depthMechanics.ts';
 import { getMapPlaybook, hasStudied, levelOf, playCast } from './depth/playbook.ts';
 import type { MapPlaybook } from './depth/types.ts';
-import { rivalStyle } from './prepCards.ts';
+import { bookShare, rivalStyle } from './prepCards.ts';
 import type { WeekCard } from './prepCards.ts';
 import { getUserClub, mean, startersOf } from './shared.ts';
 import type { FmCareerState, MapZone, OpponentHeatmap, ViceKind } from './types.ts';
@@ -194,11 +194,11 @@ export function playEdges({ side, kind, site }: Play): Record<'good' | 'bad', Pl
 
 // ─── O livro contra eles ─────────────────────────────────────────────────────
 
-/** Vezes que cada jogada sai num mapa, com o IGL variando: cada vez que uma sai, a chance de ela voltar cai. */
-function spreadCalls(weights: readonly number[]): number[] {
+/** Vezes que cada jogada sai em `rounds` de um lado do mapa, com o IGL variando: cada vez que uma sai, a chance de ela voltar cai. */
+function spreadCalls(weights: readonly number[], rounds: number): number[] {
   const calls = weights.map(() => 0);
-  for (let round = 0; round < CALLED_ROUNDS; round++) {
-    const step = Math.min(1, CALLED_ROUNDS - round);
+  for (let round = 0; round < rounds; round++) {
+    const step = Math.min(1, rounds - round);
     const odds = weights.map((w, i) => w * AGAIN ** calls[i]);
     const sum = odds.reduce((a, b) => a + b, 0);
     odds.forEach((o, i) => { calls[i] += (o / sum) * step; });
@@ -218,6 +218,7 @@ const REHEARSED_LEVEL = 45;
 export function mapPlays(state: FmCareerState, opponent: RealClub | null, mapId: MapId, rehearsed?: RehearsedCall, book: MapPlaybook = getMapPlaybook(state, mapId)): PlayOn[] {
   const starters = startersOf(getUserClub(state));
   const heat = opponent && readHeatmap(state, opponent, mapId);
+  const rounds = CALLED_ROUNDS * (opponent ? bookShare(state, opponent.id) : 1);
   return SIDES.flatMap((side) => {
     const all = playsOf(mapId, side);
     const answer = rehearsed && all.filter(rehearsed);
@@ -237,11 +238,11 @@ export function mapPlays(state: FmCareerState, opponent: RealClub | null, mapId:
       return { play, inBook, level, mastery: masteryOf(level), pp, reasons, weight: clamp(2 ** (pp / CALL_PP), low, high) * (answer?.includes(play) ? REHEARSED_WEIGHT : 1), calls: 0 };
     });
     const inBook = list.filter((p) => p.inBook);
-    const calls = spreadCalls(inBook.map((p) => p.weight));
+    const calls = spreadCalls(inBook.map((p) => p.weight), rounds);
     return list.map((p): PlayOn => {
       const at = inBook.indexOf(p);
       // Fora do livro, a conta é a de quem entra nele: uma a mais para dividir os rounds.
-      const times = at < 0 ? CALLED_ROUNDS / (inBook.length + 1) : calls[at];
+      const times = at < 0 ? rounds / (inBook.length + 1) : calls[at];
       // Na média das vezes em que ela sai: a primeira surpreende, e cada uma depois vale menos.
       const repeat: PlayReason = { of: 'REPEAT', pp: round1(repeatPp(Math.max(0, times - 1) / 2)) };
       return { ...p, weight: round1(p.weight), calls: at < 0 ? 0 : times, pp: round1(p.pp + repeat.pp), reasons: [...p.reasons, repeat] };

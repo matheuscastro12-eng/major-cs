@@ -1,4 +1,5 @@
 // O jogador: a foto, os números da temporada, os jogos dele que o save guarda, por onde passou e o que saiu sobre ele.
+import { ageText } from "../../data/realTeams";
 import { td, useI18n } from "../../i18n";
 import type { HltvMetric } from "../../engine/hltv/hltvEngine";
 import { playerSheet } from "../../engine/hltv/pages";
@@ -26,7 +27,7 @@ export default function PlayerPage({ world, base, id }: { world: PortalWorld; ba
         <Photo star={{ nick: p.nick, clubId: club?.id ?? null }} clubId={club?.id ?? null} clubs={world.clubs} drawn eager />
         <div className="hl-player-text">
           <h1 data-fm-focus tabIndex={-1}>{p.nick}</h1>
-          <p>{[p.name, t("hltv.years", { age: p.age }), p.nationality, td(ROLE[p.role])].filter(Boolean).join(" · ")}</p>
+          <p>{[p.name, t("hltv.years", { age: ageText(p) }), p.nationality, td(ROLE[p.role])].filter(Boolean).join(" · ")}</p>
           <div className="hl-player-club">
             <Go href={club ? pageHref(base, "time", club.id) : undefined}>
               {club && <span aria-hidden="true"><Logo id={club.id} clubs={world.clubs} /></span>}

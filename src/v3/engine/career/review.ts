@@ -3,6 +3,7 @@ import { weightedIndex } from '../../../engine/rng.ts';
 import { playById } from '../../data/plays.ts';
 import type { PlayKind } from '../../data/plays.ts';
 import type { LiveMatchState, MapId, MatchTopic, Side, TopicTallies, TopicTally } from '../../types.ts';
+import { TELLS_AFTER } from '../coach.ts';
 import { imagineFacts, matchCauses, mergeTallies, tallyRounds } from '../matchCauses.ts';
 import type { MatchCause } from '../matchCauses.ts';
 import { rivalLean } from './demo.ts';
@@ -15,7 +16,7 @@ import type { AntiEcoProtocol, TrainingBlockKind, WeekBlocks } from './depth/typ
 import { addNote, getDiary, MATCH_DAY, stampPrep, trainedDays } from './diary.ts';
 import { LEVEL_PP } from './playCards.ts';
 import type { PlayOn } from './playCards.ts';
-import { playsAgainst } from './prepCards.ts';
+import { bookShare, playsAgainst } from './prepCards.ts';
 import { quickRounds } from './quickMatch.ts';
 import { absWeek, getUserClub, mean, rngFor, startersOf, updateUserPlayers } from './shared.ts';
 import type { FmCareerState, FmMapResult, FmMatchRecord, FmWorkAnswer, FmWorkPlan, FmWorkResult } from './types.ts';
@@ -191,22 +192,25 @@ export function planFocus(state: FmCareerState, mapId: MapId): { topic: MatchTop
 const rate = ({ won, total }: TopicTally) => won / total;
 
 /** Os rounds de um mapa sem 3D, coerentes com o placar, o treino da semana e o lado para onde o rival pende. */
-export const imaginedRounds = (state: FmCareerState, mapId: MapId, map: Pick<FmMapResult, 'rounds' | 'reasons'>, id: string) => {
+export const imaginedRounds = (state: FmCareerState, mapId: MapId, map: Pick<FmMapResult, 'rounds' | 'reasons' | 'hit'>, id: string) => {
   const rival = state.clubs.find((c) => c.id === state.nextOpponentId);
   const rounds = quickRounds(map);
   const log = imagineFacts(rounds, rngFor(state, `causas-${id}`), planFocus(state, mapId)?.topic, rival && rivalLean(state, rival, mapId).attackA);
-  return rival ? callPlays(log, rounds, playsAgainst(state, rival, mapId), rngFor(state, `jogadas-${id}`)) : log;
+  if (!rival) return log;
+  // A aposta que não pegou é largada assim que o time percebe, e o livro volta a abrir.
+  const open = (round: number) => (map.hit === false && round > TELLS_AFTER ? 1 : bookShare(state, rival.id));
+  return callPlays(log, rounds, playsAgainst(state, rival, mapId), open, rngFor(state, `jogadas-${id}`));
 };
 
 /** Quanto a jogada que rende mais pende para os rounds ganhos: a mesma vantagem que já entrou na chance da partida. */
 const LEAN_PP = 50;
-/** Põe em cada round com compra a jogada que o time teria chamado, variando como no 3D. */
-function callPlays(log: ReturnType<typeof imagineFacts>, rounds: ReturnType<typeof quickRounds>, plays: readonly PlayOn[], rng: () => number): ReturnType<typeof imagineFacts> {
+/** Põe em cada round com compra a jogada que o time teria chamado, variando como no 3D. `open`: a chance de o plano deixar o livro aberto naquele round. */
+function callPlays(log: ReturnType<typeof imagineFacts>, rounds: ReturnType<typeof quickRounds>, plays: readonly PlayOn[], open: (round: number) => number, rng: () => number): ReturnType<typeof imagineFacts> {
   const times = new Map<string, number>();
   return log.map((r, i) => {
     const facts = r.facts!;
     const book = plays.filter((p) => p.inBook && p.play.side === facts.side);
-    if (rounds[i].pistol || facts.eco === facts.side || !book.length) return r;
+    if (rounds[i].pistol || facts.eco === facts.side || !book.length || (open(i + 1) < 1 && rng() >= open(i + 1))) return r;
     const odds = book.map((p) => p.weight * AGAIN ** (times.get(p.play.id) ?? 0) * (1 + (rounds[i].mine ? p.pp : -p.pp) / LEAN_PP));
     const { play } = book[weightedIndex(rng, odds)];
     times.set(play.id, (times.get(play.id) ?? 0) + 1);
@@ -215,7 +219,7 @@ function callPlays(log: ReturnType<typeof imagineFacts>, rounds: ReturnType<type
 }
 
 /** As situações de um mapa: as que aconteceram no 3D ou, sem ele, as que cabem naquela sequência de rounds. */
-export const tallyMap = (state: FmCareerState, mapId: MapId, map: Pick<FmMapResult, 'rounds' | 'reasons'>, id: string, log?: LiveMatchState['roundLog']): TopicTallies | undefined =>
+export const tallyMap = (state: FmCareerState, mapId: MapId, map: Pick<FmMapResult, 'rounds' | 'reasons' | 'hit'>, id: string, log?: LiveMatchState['roundLog']): TopicTallies | undefined =>
   tallyRounds(log ?? imaginedRounds(state, mapId, map, id)) ?? undefined;
 
 /**

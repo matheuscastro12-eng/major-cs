@@ -277,7 +277,9 @@ export default function VetoStage({ veto: v, tip: advice, onStep, us: mineSide, 
         ? tip && `${t("fm.veto.tip")}: ${mapName(tip)}`
         : t("fm.veto.took", { tag: o.tag, map: mapName(lastBan.mapId), mine: mineSide.tag, a: mineSide.mapWinrates![lastBan.mapId], b: o.mapWinrates![lastBan.mapId] });
   // Time sem escudo (mix, elenco do Ultimate) fica só com a tag.
-  const crest = (id: string) => (getClubById(id, clubs) ?? getClubById(id)) && <Logo id={id} clubs={clubs} />;
+  const crest = (id: string) => (getClubById(id, clubs) ?? getClubById(id)) && <Logo id={id} clubs={clubs} />,
+    // Os dois do alto sobem do cartaz do pré-jogo.
+    badge = (id: string) => crest(id) && <span data-travel={`escudo-${id}`}>{crest(id)}</span>;
   const side = (tag: string, value: number, lead: boolean) => (
     <p className="fm-vetoshow-odds" data-lead={lead || undefined}>
       <span>{tag}</span>
@@ -324,16 +326,15 @@ export default function VetoStage({ veto: v, tip: advice, onStep, us: mineSide, 
       onCancel={(e) => !rated && e.preventDefault()}
       onClose={close}
     >
-      <p className="fm-vetoshow-name" key={focus} aria-hidden="true">
-        <span>{mapName(focus)}</span>
-        <span>{mapName(focus)}</span>
+      <p className="fm-vetoshow-name" aria-hidden="true">
+        {["alto", "baixo"].map((half) => <span key={half + focus}>{mapName(focus)}</span>)}
       </p>
       <div className="fm-vetoshow-table" ref={table} />
       <span className="fm-vetoshow-site" ref={siteA} aria-hidden="true"><b>A</b></span>
       <span className="fm-vetoshow-site" ref={siteB} aria-hidden="true"><b>B</b></span>
 
       <header>
-        <span className="fm-vetoshow-club" data-side="TR">{crest(mineSide.id)} <b>{mineSide.tag}</b></span>
+        <span className="fm-vetoshow-club" data-side="TR">{badge(mineSide.id)} <b>{mineSide.tag}</b></span>
         <div>
           <small>{t("fm.pre.check.veto")} · {v.format}</small>
           <h2 id="fm-veto-title" role="status">{status}</h2>
@@ -341,7 +342,7 @@ export default function VetoStage({ veto: v, tip: advice, onStep, us: mineSide, 
             {MAP_IDS.map((id, i) => <i key={id} data-by={steps[i]?.by} data-now={(!done && i === steps.length) || undefined} />)}
           </span>
         </div>
-        <span className="fm-vetoshow-club" data-side="CT"><b>{o.tag}</b> {crest(o.id)}</span>
+        <span className="fm-vetoshow-club" data-side="CT"><b>{o.tag}</b> {badge(o.id)}</span>
       </header>
 
       <div className="fm-vetoshow-stage" ref={stage}>

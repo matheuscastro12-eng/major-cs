@@ -14,6 +14,7 @@ import RestWord from "../RestWord";
 import { FocusWeeks, WeekDrills, WhoGrows } from "../WeekWorth";
 import Bootcamp from "./Bootcamp";
 import DayOptions from "./DayOptions";
+import PlanDays from "./PlanDays";
 import Pop from "./Pop";
 import WeekTotal from "./WeekTotal";
 import { BLOCK_ICON } from "./weekIcons";
@@ -41,6 +42,7 @@ export default function WeekStrip({ s, set, map, focus, total }: {
     worth = useMemo(() => F.weekWorth(s), [s]),
     { utility, retake, antiEco } = s.weeklyPlan.proficiency,
     lessons = useMemo(() => F.playLessons(s), [s]),
+    plan = useMemo(() => F.planWeek(s), [s]),
     rival = F.getNextFmOpponent(s),
     duty = F.restDuty(s),
     /** Os últimos treinos contra outro time. */
@@ -48,6 +50,8 @@ export default function WeekStrip({ s, set, map, focus, total }: {
     asked = useMemo(() => (F.getNextFmOpponent(s) ? F.prepMoves(s, s.selectedMapId).find((m) => m.kind === "TRAIN") : undefined), [s]),
     theirs = worth?.theirs,
     ask = theirs?.ask && td(F.TRAINING_BLOCKS[F.TOPIC_BLOCK[theirs.ask]].label);
+  /** O dia que ainda vai ensaiar o plano contra o favorito. */
+  const reserved = (i: number) => !!plan?.days.some((d) => d.day === i && d.state === "BOOKED");
   const face = (b: F.TrainingBlock, i: number) => {
     const done = !closed && !!(mask & (1 << i)),
       lesson = lessons.find((l) => l.day === i),
@@ -57,7 +61,11 @@ export default function WeekStrip({ s, set, map, focus, total }: {
       where = mapId ? mapName(mapId) : "";
     return (
       <>
-        <small>{dayShort(i)}{done && <span className="pl-done"> {t("fm.staff.done")}</span>}</small>
+        <small>
+          {dayShort(i)}
+          {done && <span className="pl-done"> {t("fm.staff.done")}</span>}
+          {reserved(i) && <span className="pl-reserved"> {t("plays.plan.mark")}</span>}
+        </small>
         <span className="pl-icon" aria-hidden="true"><Icon name={BLOCK_ICON[b.kind]} size={18} /></span>
         <b>{lesson ? t(playName(lesson.playId)) : td(F.TRAINING_BLOCKS[b.kind].label)}</b>
         <span className="pl-about">{lesson ? `${where} · ${lesson.from} → ${lesson.to}` : b.playerId ? nickOf(s, b.playerId) : opponentId ? clubOf(s, opponentId)?.name : where}</span>
@@ -99,7 +107,7 @@ export default function WeekStrip({ s, set, map, focus, total }: {
             state = !closed && mask & (1 << i) ? "done" : !closed && i === open[0] ? "now" : undefined,
             owed = !!duty && !duty.next && duty.swap.includes(i);
           return (
-            <li key={i} data-kind={b.kind} data-state={state} data-owed={owed || undefined}>
+            <li key={i} data-kind={b.kind} data-state={state} data-owed={owed || undefined} data-reserved={reserved(i) || undefined}>
               {focus !== undefined ? (
                 <button type="button" className="pl-day-card" disabled={!free} aria-pressed={day === i} onClick={() => look(i as F.FmWorkday)}>{face(b, i)}</button>
               ) : (
@@ -123,6 +131,7 @@ export default function WeekStrip({ s, set, map, focus, total }: {
         </div>
       )}
       {focus === undefined && <div className="pl-week-duties"><RestWord s={s} /></div>}
+      {plan && <PlanDays s={s} plan={plan} />}
       <FmWorkPlan s={s} set={set} />
     </section>
   );

@@ -20,8 +20,8 @@ const ownersWith = (now: F.MapPlaybook["ctAnchors"], site: "A" | "B", id: string
 
 interface Option { id: string; name: string; note?: string; worth?: number; go: () => void }
 
-/** Uma escolha: o que está valendo na linha, e as outras em cima dela, cada uma com o que rende. */
-function Choice({ label, now, worth, options, foot }: { label: string; now: string; worth?: number; options: Option[]; foot?: ReactNode }) {
+/** Uma escolha: o que está valendo na linha, e as outras em cima dela, cada uma com o que rende. `held`: outra decisão já manda nela, e `foot` diz qual. */
+function Choice({ label, now, worth, options, foot, held }: { label: string; now: string; worth?: number; options: Option[]; foot?: ReactNode; held?: boolean }) {
   const picked = options.find((o) => o.id === now);
   return (
     <li>
@@ -38,7 +38,7 @@ function Choice({ label, now, worth, options, foot }: { label: string; now: stri
       >
         <h3>{label}</h3>
         {options.map((o) => (
-          <button key={o.id} type="button" className="pl-option" aria-pressed={o.id === now} onClick={o.go}>
+          <button key={o.id} type="button" className="pl-option" aria-pressed={o.id === now} disabled={held} onClick={o.go}>
             <span>
               {o.name}
               {o.note && <small>{o.note}</small>}
@@ -84,7 +84,9 @@ export default function SideChoices({ s, set, w, map, side }: { s: F.FmCareerSta
     rival = F.getNextFmOpponent(s) ?? null,
     book = F.getMapPlaybook(s, map),
     known = !!rival && F.hasStudied(s, rival.id),
-    { pace } = F.resolveFmSidePlan(s, map, side),
+    /** O ritmo que vai a campo. Com o plano de bagunçar o jogo, é o dele. */
+    pace = rival ? F.matchPace(s, rival.id, map, side) : F.resolveFmSidePlan(s, map, side).pace,
+    rushed = F.planWeek(s)?.path === "CHAOS",
     paceWorth = (n: F.FmCareerState) => (rival ? F.styleCards(n, rival, map).find((c) => c.side === side)?.pp : undefined),
     cheap = (n: F.FmCareerState) => (rival ? F.cheapValues(n, rival, map) : null),
     withPistol = (k: F.PistolProtocol) => F.setMapPlaybook(s, map, { pistol: { ...book.pistol, [side]: k } }),
@@ -99,9 +101,12 @@ export default function SideChoices({ s, set, w, map, side }: { s: F.FmCareerSta
         worth={known ? paceWorth(s) : undefined}
         options={PACES.map(([id, name, note]) => {
           const next = F.setFmSidePlan(s, map, side, { pace: id });
-          return { id, name: td(name), note: td(note), worth: known ? paceWorth(next) : undefined, go: () => set(next) };
+          return { id, name: td(name), note: td(note), worth: known && !rushed ? paceWorth(next) : undefined, go: () => set(next) };
         })}
-        foot={rival && !known && <p>{t("playbook.notStudied", { tag: rival.tag })} <a href={fmHref("sala", RIVAL)}>{t("fm.overview.study", { tag: rival.tag })}</a></p>}
+        held={rushed}
+        foot={rushed
+          ? <p>{t("upset.CHAOS.pace")} <a href={fmHref("pre-jogo", F.getDayContext(s).fixture?.key ?? "")}>{t("plays.plan.open")}</a></p>
+          : rival && !known && <p>{t("playbook.notStudied", { tag: rival.tag })} <a href={fmHref("sala", RIVAL)}>{t("fm.overview.study", { tag: rival.tag })}</a></p>}
       />
       <Choice
         label={t("playbook.pistol", { side })}

@@ -15,7 +15,14 @@ export const ORDER: Order = {
   "solo/hltv": PORTAL,
   ut: ["elenco", "evolucoes", "totw", "online", "competitivo", "suico", "arena", "passe", "packs", "capsulas", "dmes", "mercado"],
   hltv: PORTAL,
+  // Recuperar a senha é tela de dentro das duas.
+  entrar: ["", "criar"],
 };
+
+/** Uma matéria, uma partida, um time ou um jogador do portal. */
+const story = (id: string) => /^(noticia|partida|time|jogador)\/./.test(id);
+/** Dentro do portal, abrir um item ou ir a outra seção é entrar, e a volta é a quem levou. Outra semana da mesma seção, não. */
+const portal = (id: string, from: string | null) => (story(id) || (from !== null && from.split("/")[0] !== id.split("/")[0]) ? "inner" : null);
 
 /**
  * O que abre por cima da página em que a pessoa está, em vez de tirá-la dela: ver um item, resolver e voltar.
@@ -36,5 +43,7 @@ export const OVER: Over = {
   "carreira/sala": "away",
   "carreira/calendario": "away",
   // O celular não é seção do portal: abre na mão de quem pediu. O que o portal conta abre por cima do jogo e, dentro dele, é página.
-  "carreira/hltv": (id) => (/^celular(\/|$)/.test(id) ? "only" : /^(noticia|partida|time|jogador)\/./.test(id) ? "away" : null),
+  "carreira/hltv": (id, from) => (/^celular(\/|$)/.test(id) ? "only" : from === null && story(id) ? "any" : portal(id, from)),
+  "solo/hltv": portal,
+  hltv: portal,
 };

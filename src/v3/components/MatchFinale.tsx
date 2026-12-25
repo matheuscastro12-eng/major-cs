@@ -9,10 +9,12 @@ import { HIGHLIGHT_WEIGHT } from "../engine/liveMatch";
 import type { KillLine } from "../engine/hltv/hltvEngine";
 import { mapDisplayName } from "../engine/simulation";
 import { formatNumber, td, useI18n } from "../i18n";
-import type { HighlightClip, MapId, RoundEndReason, TopicTallies } from "../types";
+import type { PlanFacts } from "../engine/planRead";
+import type { HighlightClip, MapId, MatchOdds, RoundEndReason, TopicTallies } from "../types";
 import { Icon } from "./CsIcons";
 import Portrait, { Logo } from "./PlayerJerseyPortrait";
 import MatchCauses from "./MatchCauses";
+import PlanVerdict from "./PlanVerdict";
 import ScoreTable from "./ScoreTable";
 import { useHeadline } from "./matchHeadline";
 import { drawMatchCard, saveBlob } from "./shareCard";
@@ -40,6 +42,11 @@ export interface FinaleMatch {
   mvpId: string;
   /** O que aconteceu em cada situação. Ausente em partida de save antigo. */
   tallies?: TopicTallies | null;
+  /** No que o plano contra o favorito deu, e a chance que havia. */
+  plan?: PlanFacts | null;
+  odds?: MatchOdds;
+  /** Vitória de zebra: a chance que havia antes do jogo, em %. */
+  zebra?: number;
 }
 
 const REASON = { ELIMINACAO: "finale.whyKills", BOMBA: "finale.whyBomb", DEFUSE: "finale.whyDefuse", TEMPO: "finale.whyTime" } as const satisfies Record<RoundEndReason, string>;
@@ -108,7 +115,7 @@ export function StoryNotes({ story, tags, children }: { story: MatchStoryline; t
 /** Baixa o card da partida ou abre o post já escrito. */
 export function ShareMatch({ m }: { m: FinaleMatch }) {
   const { t } = useI18n();
-  const headline = useHeadline(m.story),
+  const headline = useHeadline(m.story, m.zebra),
     [state, setState] = useState<"" | "BUSY" | "SAVED" | "FAILED">("");
   const mvp = m.lines.find((l) => l.id === m.mvpId) ?? m.lines[0],
     end = m.story.rounds[m.story.rounds.length - 1],
@@ -166,13 +173,17 @@ function Table({ lines, tag }: { lines: FinaleLine[]; tag: string }) {
 }
 
 /** Fim de jogo em tela cheia: o placar corre os rounds, o craque entra e os lances ficam a um clique. */
-export default function MatchFinale({ m, clips = [], onReplay, onDone, doneLabel, hidden, cut, children }: {
+export default function MatchFinale({ m, clips = [], onReplay, onDone, doneLabel, doneTo, series, hidden, cut, children }: {
   m: FinaleMatch;
   clips?: HighlightClip[];
   /** Ausente quando não há cena 3D para rever. */
   onReplay?: (clip: HighlightClip) => void;
   onDone: () => void;
   doneLabel: string;
+  /** A tela que vem depois, embaixo do nome do botão. */
+  doneTo?: string;
+  /** Mapas ganhos por cada lado, já com este. */
+  series?: { user: number; opponent: number; bestOf: number };
   /** O replay está na tela: a tela final espera como estava. */
   hidden?: boolean;
   /** Entra atrás de uma vinheta que cobre a tela: sem esmaecer por cima da partida. */
@@ -182,7 +193,7 @@ export default function MatchFinale({ m, clips = [], onReplay, onDone, doneLabel
   const { t } = useI18n();
   const { story, sides } = m,
     n = story.rounds.length,
-    headline = useHeadline(story),
+    headline = useHeadline(story, m.zebra),
     [at, run] = useState(() => (calmMotion() ? n : 0)),
     [view, show] = useState<"STORY" | "NUMBERS" | "TAB">("STORY"),
     done = at >= n,
@@ -193,6 +204,8 @@ export default function MatchFinale({ m, clips = [], onReplay, onDone, doneLabel
     // Os nossos primeiro, e o lance mais raro na frente.
     best = [...clips].sort((a, b) => Number(ours(b)) - Number(ours(a)) || HIGHLIGHT_WEIGHT[b.kind] - HIGHLIGHT_WEIGHT[a.kind]).slice(0, 4),
     decisive = clips.find((c) => c.round === story.turning.round),
+    // Série fechada: quem segue para a tela seguinte é o placar dela, não o do último mapa.
+    over = !!series && Math.max(series.user, series.opponent) > series.bestOf / 2,
     leave = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (done) return;
@@ -206,13 +219,14 @@ export default function MatchFinale({ m, clips = [], onReplay, onDone, doneLabel
   }, [done, hidden]);
   const side = (i: 0 | 1) => (
     <span className="finale-club" data-lead={(done && story.won === !i) || undefined}>
-      {(getClubById(sides[i].id, m.clubs) ?? getClubById(sides[i].id)) && <Logo id={sides[i].id} clubs={m.clubs} />}
+      {(getClubById(sides[i].id, m.clubs) ?? getClubById(sides[i].id)) && <span data-travel={`escudo-${sides[i].id}`}><Logo id={sides[i].id} clubs={m.clubs} /></span>}
       <b>{sides[i].tag}</b>
     </span>
   );
   return (
     <section
       className="finale"
+      data-travel-from="jogo"
       hidden={hidden}
       aria-labelledby="finale-title"
       data-done={done || undefined}
@@ -223,7 +237,7 @@ export default function MatchFinale({ m, clips = [], onReplay, onDone, doneLabel
       <p className="finale-word" aria-hidden="true">{word}</p>
       <header>
         {side(0)}
-        <strong role="status" aria-label={done ? `${word}, ${now.scoreUser}–${now.scoreOpponent}` : undefined}>
+        <strong role="status" data-travel={over ? undefined : "placar"} aria-label={done ? `${word}, ${now.scoreUser}–${now.scoreOpponent}` : undefined}>
           <span key={`a${now.scoreUser}`}>{now.scoreUser}</span><em>–</em><span key={`b${now.scoreOpponent}`}>{now.scoreOpponent}</span>
         </strong>
         {side(1)}
@@ -243,6 +257,7 @@ export default function MatchFinale({ m, clips = [], onReplay, onDone, doneLabel
       </figure>
       <div className="finale-body">
         <h2 id="finale-title">{headline}</h2>
+        {m.plan && <PlanVerdict plan={m.plan} won={story.won} odds={m.odds} />}
         <div className="finale-tabs" role="group">
           {([["STORY", "finale.story"], ["NUMBERS", "finale.numbers"], ["TAB", "tab.board"]] as const)
             .filter(([id]) => id !== "TAB" || m.lines.every((l) => l.board))
@@ -286,7 +301,15 @@ export default function MatchFinale({ m, clips = [], onReplay, onDone, doneLabel
       </div>
       <footer>
         <ShareMatch m={m} />
-        <button className="finale-go" ref={leave} onClick={onDone}>{doneLabel} <Icon name="Avançar" size={20} /></button>
+        {series && (
+          <p className="finale-series">
+            <small>{t("study.series")}</small>
+            <b>{sides[0].tag} <span data-travel={over ? "placar" : undefined}>{series.user}–{series.opponent}</span> {sides[1].tag}</b>
+          </p>
+        )}
+        <button className="finale-go" ref={leave} onClick={onDone}>
+          <span>{doneLabel}{doneTo && <small>{doneTo}</small>}</span> <Icon name="Avançar" size={20} />
+        </button>
       </footer>
     </section>
   );

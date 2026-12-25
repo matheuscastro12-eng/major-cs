@@ -170,7 +170,8 @@
 .pl-option b { font: 800 20px/22px var(--display); font-variant-numeric: lining-nums tabular-nums; }
 
 .pl-day { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 16px; }
-.fm-shell .pl-day h3, .pl-day-foot { grid-column: 1 / -1; }
+.fm-shell .pl-day h3, .pl-day-foot, .pl-day-plan { grid-column: 1 / -1; }
+.fm-shell .pl-day .pl-day-plan { margin: 0 0 8px; color: var(--white); }
 .fm-shell .pl-day h4 { margin: 0 0 4px; padding-inline-start: 10px; color: var(--gray); font: 600 13px/18px var(--sans); }
 .pl-day-foot { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 8px 16px; margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
 .fm-shell .pl-day-foot p { flex: 1 1 240px; margin: 0; }
@@ -199,6 +200,7 @@
 .pl-week li[data-state="now"] .pl-day-card { border-top: 2px solid var(--accent); }
 .fm-shell .pl-week li[data-state="done"] .pl-day-card { background: none; color: var(--gray); }
 .pl-done { color: var(--positive); }
+.pl-reserved { color: var(--accent); }
 .pl-week li[data-owed] .pl-day-card { border-color: var(--negative); }
 .pl-week-rival { display: grid; align-content: start; gap: 6px; }
 .pl-week-rival b { font: 800 20px/22px var(--display); }
@@ -211,7 +213,7 @@
 .pl-week-duties:empty { display: none; }
 .fm-shell .pl-week-duties .rest-word { margin: 0; }
 .pl-week-duties .rest-word > b { display: inline; margin-inline-start: 6px; }
-/* O trabalho da semana, quando há um: uma linha por baixo dos dias, com o que se corrige, o que já está marcado e se já vale. */
+/* O plano contra o favorito e o trabalho da semana, quando existem: uma linha cada um por baixo dos dias, com o que é, o que já foi feito e onde mexer. */
 .fm-shell .pl-week > .fm-weekjob { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; grid-column: 1 / -1; margin: 0; padding: 4px 12px; border: 0; border-radius: 6px; background: var(--selected); }
 .fm-shell .pl-week > .fm-weekjob h2 { font: 600 13px/18px var(--sans); }
 .fm-shell .pl-week > .fm-weekjob .fm-weekjob-topic { display: flex; align-items: center; gap: 12px; width: auto; }
@@ -276,7 +278,7 @@
   .pl-week[data-day] .pl-total { grid-area: auto; }
   /* Cada dia numa linha: quando, o quê, quanto soma. */
   .pl-week:not([data-day]) > ol { gap: 6px; }
-  .pl-week:not([data-day]) > ol:has([data-state="done"]) { --when: 58px; }
+  .pl-week:not([data-day]) > ol:has(:is([data-state="done"], [data-reserved])) { --when: 58px; }
   .fm-shell .pl-week:not([data-day]) .pl-day-card { grid-template-columns: var(--when, 34px) 20px minmax(0, 1fr) auto; grid-template-rows: auto; align-items: center; gap: 0 10px; min-height: 56px; padding-block: 6px; }
   .pl-week:not([data-day]) .pl-day-card > :is(small, .pl-icon, strong) { grid-row: 1 / span 2; }
   .fm-shell .pl-week:not([data-day]) .pl-day-card > small { display: grid; grid-column: 1; }

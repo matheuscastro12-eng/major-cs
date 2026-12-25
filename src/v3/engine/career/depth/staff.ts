@@ -295,25 +295,30 @@ const FOCUS_WEEK: Record<FmTrainingFocus, TrainingBlockKind[]> = {
 };
 const usesMap = (kind: TrainingBlockKind) => kind === 'SCRIM' || kind === 'UTILITARIO' || kind === 'BOOTCAMP';
 
+/** Um treino marcado: com o mapa, quando ele se faz num mapa. */
+export const blockOf = (kind: TrainingBlockKind, mapId: MapId): TrainingBlock => ({ kind, ...(usesMap(kind) && { mapId }) });
+/** Os cinco dias da semana pronta de um foco. */
+export const focusWeek = (focus: FmTrainingFocus, mapId: MapId): TrainingBlock[] => FOCUS_WEEK[focus].map((kind) => blockOf(kind, mapId));
+
 /** Dias que o trabalho da semana ocupa na agenda: o foco passa por volta deles. */
 const drilledDays = (state: FmCareerState) => state.workPlan?.schedule?.days ?? [];
 
 /**
- * Preenche a agenda com o foco pedido, e ela se repete toda semana até mudar. Dia já treinado, sessão individual e dia
- * do trabalho em teste ficam como estão.
+ * Preenche a agenda com o foco pedido, e ela se repete toda semana até mudar. Dia já treinado, sessão individual, dia do
+ * trabalho em teste e os dias em `aside` ficam como estão.
  */
-export function setTrainingFocus(state: FmCareerState, focus: FmTrainingFocus, mapId: MapId = state.selectedMapId): FmCareerState {
+export function fillWeek(state: FmCareerState, focus: FmTrainingFocus, mapId: MapId, aside: readonly number[] = []): FmCareerState {
   const schedule = getWeeklySchedule(state);
-  const week = FOCUS_WEEK[focus].map((kind): TrainingBlock => ({ kind, ...(usesMap(kind) && { mapId }) }));
+  const week = focusWeek(focus, mapId);
   const fill = (blocks: WeekBlocks, kept: (day: number) => boolean) => blocks.map((b, i) => (kept(i) || b.playerId ? b : week[i])) as WeekBlocks;
   const done = trainedDays(state);
   const plan = state.workPlan;
   const next = plan?.schedule ? { ...state, workPlan: { ...plan, schedule: { ...plan.schedule, blocks: fill(plan.schedule.blocks, () => false) } } } : state;
-  return withDepth(next, { schedule: { ...schedule, active: true, blocks: fill(schedule.blocks, (i) => !!(done & (1 << i)) || drilledDays(state).includes(i)) } });
+  return withDepth(next, { schedule: { ...schedule, active: true, blocks: fill(schedule.blocks, (i) => !!(done & (1 << i)) || drilledDays(state).includes(i) || aside.includes(i)) } });
 }
 
-/** O foco que a agenda segue hoje, ou null quando ela foi montada dia a dia. Os dias em `aside` não contam na comparação. */
-export function trainingFocus(state: FmCareerState, aside: readonly number[] = []): FmTrainingFocus | null {
+/** O foco que a agenda segue, ou null quando ela foi montada dia a dia. Os dias em `aside` não contam na comparação. */
+export function focusOf(state: FmCareerState, aside: readonly number[] = []): FmTrainingFocus | null {
   const { blocks } = getWeeklySchedule(state);
   const fixed = [...drilledDays(state), ...aside];
   return (Object.keys(FOCUS_WEEK) as FmTrainingFocus[]).find((f) => blocks.every((b, i) => b.playerId || fixed.includes(i) || b.kind === FOCUS_WEEK[f][i])) ?? null;

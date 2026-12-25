@@ -22,6 +22,11 @@ function tipFor(s: F.FmCareerState, w: FmWeek): { note: string; href: string; ve
   switch (suggestionFor(s, w.fatigue)) {
     case "REST":
       return { note: t("fm.overview.tired"), href: fmHref("staff", REST), verb: t("fm.overview.planRest") };
+    case "UPSET": {
+      const view = F.upsetView(s)!,
+        { now, total } = F.upsetSum(view, view.offers[0]);
+      return { note: t("upset.tip", { tag: view.opponent.tag, now, pct: total }), href: fmHref("pre-jogo", F.getDayContext(s).fixture?.key ?? ""), verb: t("upset.tipGo") };
+    }
     case "VETO":
       return { note: t("fm.overview.vetoLeft"), href: fmHref("tatica", w.mapId, "veto"), verb: t("fm.match.finishVeto") };
     case "TRAIN":

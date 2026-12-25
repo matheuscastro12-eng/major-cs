@@ -6,6 +6,7 @@ import { t, td, tk } from "../../../i18n";
 import type { TranslationKey } from "../../../i18n";
 import type { PlayMastery } from "../../../types";
 import { nickOf } from "../fmText";
+import { mapName } from "../fmWeek";
 import type { FmWeek } from "../fmWeek";
 import { ROLE } from "../roles";
 import { placeText } from "./places";
@@ -22,6 +23,10 @@ export const PACES = [
 /** O que cabe ao técnico no veto do próximo jogo. null = fechado, já jogado, ou sem adversário. */
 export const vetoTurn = ({ veto, liveMatch }: F.FmCareerState, { opponent, played }: FmWeek) =>
   (opponent && !veto.completed && !liveMatch && !played ? currentVetoAction(veto) : null);
+
+/** O nome do plano contra o favorito, como a página do jogo o chama. */
+export const planName = ({ path, star, mapId }: F.PlanWeek): string =>
+  (path === "STAR" ? t("upset.STAR", { star: star!.nick }) : path === "HOME" ? t("upset.HOME", { map: mapName(mapId!) }) : t(`upset.${path}`));
 
 const first = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1);
 const share = (key: "plays.vs.share" | "plays.vs.aim", what: string, r: F.PlayReason) => first(t(key, { what, theirs: r.theirs ?? 0, usual: r.usual ?? 0 }));

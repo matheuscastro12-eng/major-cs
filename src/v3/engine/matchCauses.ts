@@ -1,5 +1,5 @@
 // Por que a partida foi do jeito que foi: conta cada situação do jogo e separa as que custaram rounds.
-import type { LiveMatchState, MatchTopic, RoundFacts, RoundResult, Side, TeamBuy, TopicTallies, TopicTally } from '../types.ts';
+import type { LiveMatchState, MatchTopic, PrepWhen, RoundFacts, RoundResult, Side, TeamBuy, TopicTallies, TopicTally } from '../types.ts';
 
 export const MATCH_TOPICS: MatchTopic[] = ['RETAKE', 'POSTPLANT', 'EXECUTE', 'SITE_A', 'SITE_B', 'OPENING', 'TRADES', 'ANTI_ECO'];
 
@@ -7,6 +7,8 @@ export const MATCH_TOPICS: MatchTopic[] = ['RETAKE', 'POSTPLANT', 'EXECUTE', 'SI
 export const TOPIC_PAR: Record<MatchTopic, number> = {
   RETAKE: 0.24, POSTPLANT: 0.75, EXECUTE: 0.62, SITE_A: 0.5, SITE_B: 0.53, OPENING: 0.5, TRADES: 0.2, ANTI_ECO: 0.84,
 };
+/** Parte dos rounds que dois times iguais ganham na hora em que uma ficha vale. Fora destas situações, meio a meio. */
+export const roundPar = (when: PrepWhen): number => (when === 'RETAKE' || when === 'POSTPLANT' || when === 'ANTI_ECO' ? TOPIC_PAR[when] : 0.5);
 /** Quanto uma conversão vale em rounds: a troca é um duelo, a retomada é o round inteiro. */
 const ROUNDS_EACH: Record<MatchTopic, number> = {
   RETAKE: 1, POSTPLANT: 1, EXECUTE: 0.6, SITE_A: 0.6, SITE_B: 0.6, OPENING: 0.45, TRADES: 0.25, ANTI_ECO: 1,

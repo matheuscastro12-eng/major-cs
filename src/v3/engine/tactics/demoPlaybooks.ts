@@ -428,7 +428,7 @@ export function demoAttackShare(mapId: MapId): number {
  * Sorteia bomb, ritmo e forma pelas frequências reais daquela compra. Com fixedSite, o bomb já veio do plano. `rush` é a
  * parte das ecos em que este time corre junto.
  */
-export function pickTrStrat(mapId: MapId, buy: DemoBuy, rng: Rng, fixedSite?: Bomb, called?: { shape: TrShape; tempo: TrTempo }, rush?: number): TrStrat {
+export function pickTrStrat(mapId: MapId, buy: DemoBuy, rng: Rng, fixedSite?: Bomb, called?: { shape?: TrShape; tempo?: TrTempo }, rush?: number): TrStrat {
   const { tr } = getDemoPlaybook(mapId);
   const site = fixedSite ?? pickKey(tr.plantSite, rng);
   const tempos = tr.tempoByBuy[buy] ?? tr.tempoByBuy.gun!;

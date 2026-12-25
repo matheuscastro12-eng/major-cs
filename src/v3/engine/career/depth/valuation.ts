@@ -2,6 +2,7 @@
 import { marketSalaryK, REAL_CLUBS } from '../../../data/realTeams.ts';
 import type { RealClub, RealPlayer } from '../../../data/realTeams.ts';
 import { clamp } from '../../career.ts';
+import { zebraSpoils } from '../../planRead.ts';
 import { loanFeeK, renewalAskK, transferAskK } from '../market.ts';
 import { absWeek, benchOf, brokenPromises, computeFmTeamRating, getUserClub, mean, rungOf, startersOf } from '../shared.ts';
 import type { FmCareerState } from '../types.ts';
@@ -69,7 +70,7 @@ export const knowsTemper = (state: FmCareerState, player: RealPlayer) => getPlay
 export type WillCode =
   | 'RANKING_ACIMA' | 'RANKING_ABAIXO' | 'VAGA_ABERTA' | 'DISPUTA_VAGA' | 'MESMO_IDIOMA' | 'OUTRO_IDIOMA' | 'PALAVRA' | 'FASE_BOA' | 'FASE_RUIM' | 'MAJOR'
   | 'RESERVA' | 'CRISE' | 'FIM_CONTRATO' | 'SEM_CLUBE' | 'APEGO' | 'BEM_TRATADO' | 'MAL_TRATADO' | 'TESTE'
-  | 'MORAL_ALTA' | 'MORAL_BAIXA' | 'TITULAR' | 'BANCO' | 'CASA' | 'RELACAO_BOA' | 'RELACAO_RUIM';
+  | 'MORAL_ALTA' | 'MORAL_BAIXA' | 'TITULAR' | 'BANCO' | 'CASA' | 'RELACAO_BOA' | 'RELACAO_RUIM' | 'ZEBRA';
 export interface WillReason { code: WillCode; delta: number; data?: Record<string, string | number> }
 export interface PlayerWill {
   /** 0..100. Abaixo de WILL_REFUSES nem senta. */
@@ -85,6 +86,20 @@ const rankFor = (overall: number) => LEVELS.filter((level) => level > overall).l
 /** Palavra do clube na praça: promessas quebradas no último ano, com qualquer jogador. */
 export const brokenLastYear = (state: FmCareerState) =>
   getDepth(state).promises.filter((p) => p.status === 'QUEBRADA' && (p.closedAbsWeek ?? 0) > absWeek(state) - 52).length;
+
+/** Por quantas semanas o circuito lembra de uma zebra. */
+const ZEBRA_WEEKS = 6;
+/** A que mais pesa hoje: ela vale menos a cada semana. O histórico vem do mais novo para o mais velho. */
+function freshZebra(state: FmCareerState): { pull: number; club: string } {
+  let best = { pull: 0, club: '' };
+  for (const m of state.matchHistory) {
+    const age = absWeek(state) - absWeek(m);
+    if (age >= ZEBRA_WEEKS) break;
+    const pull = zebraSpoils(m.upset, m.result === 'V').will * (1 - age / ZEBRA_WEEKS);
+    if (pull > best.pull) best = { pull, club: m.opponentName };
+  }
+  return best;
+}
 
 /** Quanto o jogador quer vir, ou ficar, e por quê. */
 export function getPlayerWill(state: FmCareerState, player: RealPlayer): PlayerWill {
@@ -124,6 +139,8 @@ export function getPlayerWill(state: FmCareerState, player: RealPlayer): PlayerW
       if (player.contractMonths <= 6) add('FIM_CONTRATO', 6, { months: player.contractMonths });
     }
     if (getDepth(state).trials.some((t) => t.playerId === player.id && t.status === 'CONCLUIDO')) add('TESTE', 10);
+    const zebra = freshZebra(state);
+    add('ZEBRA', zebra.pull, { club: zebra.club });
   }
   const memory = dealMemoryOf(state, player.id);
   if (memory) add(memory.score > 0 ? 'BEM_TRATADO' : 'MAL_TRATADO', clamp(memory.score * 0.5, -20, 14));

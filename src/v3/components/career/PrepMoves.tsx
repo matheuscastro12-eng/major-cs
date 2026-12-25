@@ -15,7 +15,9 @@ export default function PrepMoves({ s, set, w, onVeto }: {
   onVeto?: () => void;
 }) {
   const { t } = useI18n();
-  const moves = F.prepMoves(s, w.mapId);
+  // O plano contra o favorito, logo acima, já leva ao estudo e ao veto que ele pede.
+  const upset = F.upsetView(s);
+  const moves = F.prepMoves(s, w.mapId).filter(({ kind }) => !(upset && (kind === "STUDY" || (kind === "VETO" && upset.chosen?.path === "HOME"))));
   if (!moves.length || !w.opponent) return null;
   const tag = w.opponent.tag,
     rows = moves.map((m) => {

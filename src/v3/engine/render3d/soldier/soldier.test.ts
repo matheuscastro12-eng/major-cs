@@ -2,9 +2,11 @@
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { GUNS } from '../../cs/guns.ts';
 import { parseOpenModel } from '../openModels.ts';
 import { SoldierBody } from '../players3d.ts';
 import type { BodyPose, Surroundings } from '../players3d.ts';
+import { Recoil } from '../recoil.ts';
 import { EYE_LOW, EYE_STAND, LAID } from './pose.ts';
 import type { Hold } from './pose.ts';
 
@@ -343,6 +345,96 @@ describe('mira', () => {
   });
 });
 
+describe('atirar', () => {
+  const AK: Hold = { ...RIFLE, id: 'AK-47' };
+  const AWP: Hold = { ...RIFLE, kind: 'sniper', id: 'AWP' };
+  const DEG = 180 / Math.PI;
+
+  /** Uma rajada na cadência da arma, com a engine puxando a mira para baixo: quanto cano, rosto, peito e ombro saem do repouso, quadro a quadro. */
+  const burst = async (hold: Hold, shots: number, { v = 0, crouch = 0 } = {}) => {
+    const { body, holder, at } = await soldier();
+    const gun = GUNS[hold.id as 'AK-47'];
+    const hand = new Recoil();
+    body.pose.setHold(hold);
+    hand.load(hold.id!);
+    const step = () => {
+      hand.step(DT);
+      holder.position.z += v * DT;
+      body.update(DT, v, -hand.lift, true, { crouch, strafe: 0, move: 0, yaw: 0, vx: 0, vz: v });
+    };
+    for (let t = 0; t < 1.5; t += DT) step();
+    const { bones, weaponTurn } = body.pose;
+    const read = () => {
+      const barrel = new THREE.Vector3(0, 0, -1).applyQuaternion(weaponTurn);
+      const face = new THREE.Vector3(0, 0, 1).applyQuaternion(bones.turn[5]);
+      const chest = new THREE.Vector3(1, 0, 0).applyQuaternion(bones.turn[3]);
+      return {
+        up: Math.asin(barrel.y) * DEG, side: Math.atan2(barrel.x, barrel.z) * DEG, look: Math.asin(face.y) * DEG, twist: Math.atan2(-chest.z, chest.x) * DEG,
+        head: at('Head').z - holder.position.z, shoulder: at('RightArm').z - holder.position.z,
+      };
+    };
+    type Read = ReturnType<typeof read>;
+    const rest = read();
+    const frames: Read[] = [];
+    let [left, next, aim] = [shots, 0, 0];
+    for (let t = 0; t < gun.cycle * shots + 0.8; t += DT) {
+      if (left && t >= next) {
+        left--;
+        next += gun.cycle;
+        body.pose.shoot(1);
+        hand.fire();
+      }
+      step();
+      aim = Math.min(aim, -hand.lift * DEG);
+      const now = read();
+      frames.push(Object.fromEntries(Object.entries(now).map(([k, x]) => [k, x - rest[k as keyof Read]])) as Read);
+    }
+    const top = (key: keyof Read) => Math.max(...frames.map((f) => f[key]));
+    const low = (key: keyof Read) => Math.min(...frames.map((f) => f[key]));
+    return { frames, top, low, aim };
+  };
+
+  it('no spray a mira da engine desce, e o cano sobe acima da linha da bala em vez de afundar', async () => {
+    const { aim, top, low, frames } = await burst(AK, 10);
+    expect(aim).toBeLessThan(-6);
+    expect(low('up')).toBeGreaterThan(-1.2);
+    expect(top('up')).toBeGreaterThan(4);
+    expect(top('up')).toBeLessThan(12);
+    // Soltou o dedo, voltou.
+    const { up, side } = frames[frames.length - 1];
+    expect(Math.abs(up)).toBeLessThan(0.6);
+    expect(Math.abs(side)).toBeLessThan(0.6);
+  });
+
+  it('quem leva o coice é o ombro: o rosto fica na mira', async () => {
+    const tap = await burst(AK, 1);
+    expect(tap.low('shoulder')).toBeLessThan(-0.018);
+    expect(tap.low('head')).toBeGreaterThan(-0.008);
+    const { top, low } = await burst(AK, 10);
+    expect(Math.max(top('look'), -low('look'))).toBeLessThan(1);
+    expect(Math.max(top('head'), -low('head'))).toBeLessThan(0.02);
+  });
+
+  it('agachado a arma quase não sai do lugar, em pé sobe, andando pula', async () => {
+    const [low, stand, walking] = await Promise.all([burst(AK, 10, { crouch: 1 }), burst(AK, 10), burst(AK, 10, { v: 2.5 })]);
+    expect(stand.top('up')).toBeGreaterThan(low.top('up') * 1.3);
+    expect(walking.top('up')).toBeGreaterThan(stand.top('up') * 1.2);
+  });
+
+  it('o pente inteiro não vira o corpo nem o cano além do teto', async () => {
+    const { top, low } = await burst(AK, 30);
+    expect(Math.max(top('twist'), -low('twist'))).toBeLessThan(9);
+    expect(Math.max(top('side'), -low('side'))).toBeLessThan(9);
+    expect(top('up')).toBeLessThan(13);
+  });
+
+  it('a AWP joga o cano e o ombro bem mais que uma bala da AK', async () => {
+    const [ak, awp] = await Promise.all([burst(AK, 1), burst(AWP, 1)]);
+    expect(awp.top('up')).toBeGreaterThan(ak.top('up') * 2);
+    expect(-awp.low('shoulder')).toBeGreaterThan(-ak.low('shoulder') * 2);
+  });
+});
+
 describe('reação', () => {
   it('a bala da direita joga a cabeça para a esquerda e ela volta', async () => {
     const { body, at, walk } = await soldier();
@@ -379,9 +471,14 @@ describe('mãos', () => {
       const home = () => body.pose.magOffset.length();
       expect(home()).toBeLessThan(1e-6);
       body.pose.reload(2.4);
-      let far = 0;
-      walk(2.3, 0, 0, {}, () => { far = Math.max(far, body.pose.magGone ? 9 : home()); });
+      let [far, first] = [0, 0];
+      walk(2.3, 0, 0, {}, () => {
+        far = Math.max(far, body.pose.magGone ? 9 : home());
+        first ||= far;
+      });
       expect(far).toBeGreaterThan(0.25);
+      // Começa a sair de dentro da arma, e não de um lugar antigo.
+      expect(first).toBeLessThan(0.08);
       walk(0.4, 0, 0);
       expect(home()).toBeLessThan(1e-6);
       expect(body.pose.magGone).toBe(false);

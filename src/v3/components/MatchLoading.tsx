@@ -131,7 +131,7 @@ export default function MatchLoading({ m, home, tag, clubs, online = false, exit
     series = venue?.series,
     // O rótulo da fase às vezes é o próprio nome do campeonato, em maiúsculas.
     sub = [event && phase.toLowerCase() !== event.toLowerCase() && phase, series && t("cup.map", { map: series.map, bestOf: series.bestOf })].filter(Boolean).join(" · ") || venue?.arenaLabel,
-    crest = (id: string) => (getClubById(id, clubs) ?? getClubById(id)) && <Logo id={id} clubs={clubs} />,
+    crest = (id: string) => (getClubById(id, clubs) ?? getClubById(id)) && <span data-travel={`escudo-${id}`}><Logo id={id} clubs={clubs} /></span>,
     ours = m.units.slice(0, 5),
     you = m.solo && ours.find((u) => u.id === m.solo!.playerId),
     star = (unit: LiveUnit, side: "us" | "them", label: string) => (
@@ -146,6 +146,7 @@ export default function MatchLoading({ m, home, tag, clubs, online = false, exit
       {(!gone || broken) && (
         <section
           className="m-load"
+          data-travel-from="jogo"
           aria-label={t("load.label", { map })}
           inert={(covered || ready) && !failed}
           data-solid={solid || undefined}
@@ -155,7 +156,8 @@ export default function MatchLoading({ m, home, tag, clubs, online = false, exit
           style={{ "--map": `#${MAP_THEMES[m.mapId].horizon.color.toString(16).padStart(6, "0")}` } as CSSProperties}
         >
           <p className="m-load-name" aria-hidden="true">{map}</p>
-          {!solid && <img className="m-load-table" alt="" src={`/maps/table/${m.mapId}.webp`} onLoad={(e) => void (e.currentTarget.dataset.on = "")} />}
+          {/* Veio do cartaz do pré-jogo, onde já estava à vista: aparece no mesmo quadro, e não de novo. */}
+          {!solid && <img className="m-load-table" data-travel="mapa" alt="" src={`/maps/table/${m.mapId}.webp`} ref={(el) => void (el?.complete && el.naturalWidth && (el.dataset.on = ""))} onLoad={(e) => void (e.currentTarget.dataset.on = "")} />}
           <header>
             <span className="m-load-club">{home && crest(home)} <b>{tag}</b></span>
             <div>

@@ -20,6 +20,7 @@ const ASK: Record<CoachDecisionKind, [title: TranslationKey, body: TranslationKe
   POINT_CONTRA: [tk("coach.POINT_CONTRA.title"), tk("coach.POINT_CONTRA.body")],
   POINT_NOSSO: [tk("coach.POINT_NOSSO.title"), tk("coach.POINT_NOSSO.body")],
   ESTRELA: [tk("coach.ESTRELA.title"), tk("coach.ESTRELA.body")],
+  APOSTA: [tk("coach.APOSTA.title"), tk("coach.APOSTA.body")],
 };
 
 /** O que a escolha faz, em frases curtas tiradas da própria regra. */
@@ -29,7 +30,8 @@ function useEffects() {
   return (e: CoachEffect, m: LiveMatchState, nick: string): string[] => {
     const out: string[] = [];
     if (e.pp) out.push(e.rounds === 1 ? t("coach.fx.ppOne", { pp: signed(e.pp) }) : t("coach.fx.pp", { pp: signed(e.pp), rounds: e.rounds ?? 1 }));
-    if (e.risk) out.push(t("coach.fx.risk", { risk: Math.round(e.risk * 100), pp: signed(e.backfire ?? 0) }));
+    if (e.plan) out.push(e.plan === "LARGA" ? t("coach.fx.planDrop") : t("coach.fx.planAgain", { chance: Math.round((1 - (e.risk ?? 0)) * 100) }));
+    else if (e.risk) out.push(t("coach.fx.risk", { risk: Math.round(e.risk * 100), pp: signed(e.backfire ?? 0) }));
     if (e.style) {
       const read = rivalRead(m),
         to = e.style !== "RESPOSTA" ? e.style : read && counterOf(read);

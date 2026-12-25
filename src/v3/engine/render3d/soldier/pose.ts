@@ -2,7 +2,9 @@
 // Por cima entram coice, recarga, ferrolho, arremesso, saque, bomba e o tranco de quem leva tiro. Nada é criado por quadro.
 import * as THREE from 'three';
 import type { Spot } from '../arsenal/motion.ts';
-import type { ReloadKind } from '../arsenal/specs.ts';
+import { SPECS } from '../arsenal/specs.ts';
+import type { ReloadKind, WeaponModelId } from '../arsenal/specs.ts';
+import { Recoil } from '../recoil.ts';
 import { Drill } from './drill.ts';
 import type { Way } from './drill.ts';
 import { chase, clamp, ease, FOOT, Gait, lerp, ramp, Spring, wrap } from './gait.ts';
@@ -23,6 +25,8 @@ export interface Hold {
   mag: readonly [number, number, number];
   /** Jeito de recarregar; sem ele, o mais comum da classe. */
   swap?: ReloadKind;
+  /** Que arma é: dela saem o coice, a cadência e o desenho da rajada. */
+  id?: WeaponModelId;
 }
 
 export interface PoseInput extends GaitInput {
@@ -55,10 +59,24 @@ const SKIN = 0.02;
 /** Do meio do carregador à palma que o segura por baixo. */
 const MAG_RADIUS = 0.03;
 
-/** Coice por classe: recuo em metros por segundo, subida em radianos por segundo e tranco do peito. */
-const KICK: Record<HoldKind, readonly [number, number, number]> = {
-  rifle: [1.5, 1.6, 1.3], sniper: [4.2, 6.2, 5.6], smg: [1, 1.2, 0.7], pistol: [1.6, 5.2, 0.9], knife: [0, 0, 0], grenade: [0, 0, 0],
+/**
+ * O que uma bala faz com quem segura, para uma arma de coice 1 (a AK): cano para cima, arma para trás em metros, ombro da coronha
+ * levado, tronco que deita para trás e joelho que cede. `snap` é a mola do cano: fuzil automático volta antes da bala seguinte.
+ * `brace` é quanto ele se joga para cima da arma no meio da rajada.
+ */
+interface Kick { up: number; back: number; twist: number; rock: number; give: number; snap: number; brace: number }
+const NO_KICK: Kick = { up: 0, back: 0, twist: 0, rock: 0, give: 0, snap: 30, brace: 0 };
+const KICK: Record<HoldKind, Kick> = {
+  rifle: { up: 0.08, back: 0.048, twist: 0.066, rock: 0.012, give: 0.006, snap: 34, brace: 0.12 },
+  smg: { up: 0.084, back: 0.046, twist: 0.052, rock: 0.01, give: 0.005, snap: 40, brace: 0.09 },
+  sniper: { up: 0.088, back: 0.032, twist: 0.052, rock: 0.034, give: 0.008, snap: 15, brace: 0 },
+  pistol: { up: 0.155, back: 0.024, twist: 0.012, rock: 0.012, give: 0.002, snap: 25, brace: 0.03 },
+  knife: NO_KICK, grenade: NO_KICK,
 };
+/** Coice de quem ainda não disse que arma tem. */
+const PLAIN_KICK: Record<HoldKind, number> = { rifle: 1, smg: 0.5, sniper: 2.6, pistol: 0.7, knife: 0, grenade: 0 };
+/** Quanto o ferrolho anda para trás a cada bala, em metros, e em quanto tempo ele vai e volta. */
+const SLIDE = { long: 0.062, short: 0.039, seconds: 0.07 };
 /** Quanto o tronco fica de lado, inclinação parado e onde a cabeça encosta. */
 const STANCE: Record<HoldKind, { blade: number; lean: number; cheek: number; chin: number }> = {
   rifle: { blade: 0.5, lean: 0.43, cheek: 0.26, chin: 0.09 }, sniper: { blade: 0.56, lean: 0.43, cheek: 0.29, chin: 0.1 },
@@ -245,9 +263,15 @@ export class SoldierPose {
   private readonly sink = new Spring(30, 1);
   private fresh = true;
   private work = 0;
-  private readonly back = new Spring(30, 0.62);
-  private readonly rise = new Spring(24, 0.6);
-  private readonly side = new Spring(22, 0.6);
+  /** Coice: a rajada inteira, e o que cada bala faz com a arma, com o ombro e com o tronco. */
+  private readonly recoil = new Recoil();
+  private readonly back = new Spring(30, 0.58);
+  private readonly rise = new Spring(24, 0.55);
+  private readonly side = new Spring(26, 0.55);
+  private readonly twist = new Spring(21, 0.62);
+  private readonly rock = new Spring(12, 0.62);
+  /** Quanto a arma pula nele agora: agachado segura, andando solta. */
+  private slack = 1;
   private readonly hitFront = new Spring(13, 0.6);
   private readonly hitLeft = new Spring(13, 0.6);
   private readonly hitTurn = new Spring(12, 0.6);
@@ -263,7 +287,7 @@ export class SoldierPose {
   private readonly jarSide = new Spring(12, 0.6);
   private readonly jarRoll = new Spring(11, 0.55);
   private readonly springs = [
-    this.back, this.rise, this.side, this.hitFront, this.hitLeft, this.hitTurn, this.headFront, this.headLeft, this.headTurn, this.buckle,
+    this.back, this.rise, this.side, this.twist, this.rock, this.hitFront, this.hitLeft, this.hitTurn, this.headFront, this.headLeft, this.headTurn, this.buckle,
     this.shoveFront, this.shoveLeft, this.jarUp, this.jarSide, this.jarRoll,
   ];
   private kneeling = false;
@@ -313,6 +337,7 @@ export class SoldierPose {
     this.hold = hold;
     this.kind = hold.kind;
     this.swap = hold.swap ?? SWAP[hold.kind];
+    this.recoil.load(hold.id ?? null);
     this.rack = true;
     this.drill.stop();
     // Pegou a granada, o gesto inteiro já começa: a engine solta meio segundo depois e só avisa em cima da hora.
@@ -367,15 +392,22 @@ export class SoldierPose {
       this.passR.start(0.1);
       this.passL.start(0.12);
     }
-    const [back, rise, push] = KICK[this.kind];
-    // Rajada: cada tiro soma, com teto, para a arma vibrar no ombro sem subir sem fim.
-    this.back.v = Math.min(this.back.v + back * strength, back * 1.7);
-    this.rise.v = Math.min(this.rise.v + rise * strength, rise * 1.8);
-    this.side.v += (Math.sin(this.clock * 91.7) > 0 ? 1 : -1) * rise * 0.28;
-    this.hitFront.v -= push * 0.5;
-    this.hitTurn.v -= push * 0.45;
+    const kick = KICK[this.kind];
+    const { id } = this.hold;
+    const pistol = this.kind === 'pistol';
+    const power = this.recoil.fire() * strength * (id ? SPECS[id].kick : PLAIN_KICK[this.kind]) ** (pistol ? 0.8 : 1);
+    const { slack } = this;
+    // Arma pesada demora mais para voltar: a Deagle e a AWP ficam no alto um instante.
+    this.rise.tune(pistol ? kick.snap / Math.max(0.8, power ** 0.5) : kick.snap, 0.55);
+    this.back.tune(this.kind === 'sniper' ? 15 : 30, 0.58);
+    this.rise.push(kick.up * power * slack);
+    this.back.push(kick.back * power * lerp(1, slack, 0.4));
+    this.side.push(kick.up * 0.55 * power * slack * this.recoil.jab);
+    this.twist.push(-kick.twist * power * slack);
+    this.rock.push(kick.rock * power * slack);
+    this.buckle.push(-kick.give * power);
     this.sinceShot = 0;
-    if (this.kind === 'sniper') this.drill.cycle(BOLT_SECONDS);
+    if (this.kind === 'sniper') this.drill.cycle((id && SPECS[id].cycle) ?? BOLT_SECONDS);
   }
 
   reload(seconds: number): void {
@@ -453,6 +485,7 @@ export class SoldierPose {
     i.blade = STANCE[this.kind].blade;
     this.gait.reset(i);
     for (const s of this.springs) s.reset();
+    this.recoil.reset();
     this.ready = this.drawn = 1;
     this.aim = i.scoped ? 1 : 0;
     this.sinceShot = this.toss = 9;
@@ -474,6 +507,10 @@ export class SoldierPose {
     this.sinceShot += dt;
     this.untwist = 16 * dt;
     for (const s of this.springs) s.step(dt);
+    const { recoil } = this;
+    recoil.step(dt);
+    // A engine baixa a mira para segurar a rajada, e a bala sai acima dela: olho, tronco e cano ficam na linha da bala.
+    const look = i.pitch + recoil.lift;
     const soft = chase(9, dt);
     const form = STANCE[kind];
     this.blade += (form.blade - this.blade) * soft;
@@ -519,6 +556,7 @@ export class SoldierPose {
     const { run } = gait;
     const mv = gait.moving;
     const move = wrap(Math.atan2(i.vx, i.vz) - i.yaw);
+    this.slack = lerp(lerp(1, 0.62, crouch), 1.4, mv);
     // Correndo sem atirar há um instante a arma baixa um pouco; parou, atirou ou abriu a luneta, volta para a cara.
     const wantReady = i.scoped || this.sinceShot < 0.55 ? 1 : lerp(1, 0.25, ramp(speed, 3.4, 4.8)) * (1 - 0.4 * dazed);
     this.ready += (wantReady - this.ready) * chase(wantReady > this.ready ? 20 : 6, dt);
@@ -544,7 +582,7 @@ export class SoldierPose {
     // Arma na mira segura o peito; baixa, na corrida, o ombro volta a girar contra o quadril.
     const counter = gait.chestTwist * (freeArms ? 0.3 : lerp(0.2, 0.08, this.ready));
     this.chestYaw += (-bladeNow - this.chestYaw) * chase(12, dt);
-    const chestYaw = this.chestYaw + counter + this.hitTurn.x - wind * 0.62 + follow * 0.6 + drift * 0.02;
+    const chestYaw = this.chestYaw + counter + this.hitTurn.x + this.twist.x - wind * 0.62 + follow * 0.6 + drift * 0.02;
     // Andando agachado o tronco deita para a frente: a bacia fica mais alta e o joelho passa longe do chão.
     const creep = crouch * mv * (1 - work);
     // De costas o tronco segue para a frente: quem se deita para trás cai.
@@ -554,7 +592,8 @@ export class SoldierPose {
     const rest = this.lean + paceF + crouch * 0.16 + creep * 0.32 + work * 0.8 + dazed * 0.08 + reload * 0.05 - over * 0.02;
     const hipRest = 0.08 + paceF * 0.75 + crouch * 0.06 + creep * 0.3 + work * 0.16;
     // ...e o que é balanço: peso, tranco, coice, arremesso e pouso. Nele a cabeça anda e a bacia não sobe para compensar.
-    const front = rest - i.pitch * (0.42 - 0.2 * work) + gait.leanF + gait.lagF - gait.squat * 1.1 - breath * 0.013 + this.hitFront.x - this.back.x * 0.7
+    const front = rest - look * (0.42 - 0.2 * work) + gait.leanF + gait.lagF - gait.squat * 1.1 - breath * 0.013 + this.hitFront.x - this.rock.x
+      + recoil.brace * KICK[kind].brace * lerp(1, 0.5, crouch)
       - wind * 0.2 + follow * 0.3 + gait.aloft * 0.07 - gait.dip * 1.3;
     const left = paceL + gait.leanL + gait.lagL + this.hitLeft.x - drift * 0.034 - wind * 0.1 + follow * 0.06 - dazed * 0.06;
     const hipFront = hipRest + gait.leanF * 0.6 - gait.squat * 0.7 + this.hitFront.x * 0.2 - wind * 0.05 + follow * 0.1;
@@ -570,7 +609,7 @@ export class SoldierPose {
     // A cabeça fica na mira; com rifle ela deita na coronha.
     const head = bones.turn[B.head];
     const cheek = this.cheek * lerp(0.35, 1, this.ready) * (1 - work) * (1 - 0.5 * reload) * (1 - 0.7 * over + 0.45 * this.aim);
-    const down = this.chin * this.ready * (1 - over) - i.pitch * 0.92 + work * 0.75 + this.headFront.x + reload * 0.24 + dazed * 0.36;
+    const down = this.chin * this.ready * (1 - over) - look * 0.92 + work * 0.75 + this.headFront.x + reload * 0.24 + dazed * 0.36;
     tilt(head, down, this.headLeft.x - cheek - dazed * 0.12).multiply(turn(q, -cheek * 0.25 + this.headTurn.x + counter * 0.2 + reload * 0.1 - dazed * 0.55, 0, 0));
     bones.turn[B.neck].copy(chest).slerp(head, 0.5);
 
@@ -582,13 +621,13 @@ export class SoldierPose {
     // Tronco inclinado: a bacia recua metade do que a cabeça avança, e o peso fica entre os pés.
     const share = chase(14, dt);
     // O tranco do tiro fica de fora: nele quem anda é a cabeça, com o quadril parado.
-    gait.shiftF += (-(eye.z - this.hitFront.x * 0.6 - 0.05) * lerp(lerp(0.55, 0.75, crouch), 0.3, work) - gait.shiftF) * share;
+    gait.shiftF += (-(eye.z - this.hitFront.x * 0.6 + this.rock.x * 0.5 - 0.05) * lerp(lerp(0.55, 0.75, crouch), 0.3, work) - gait.shiftF) * share;
     gait.shiftL += (-(eye.x - this.hitLeft.x * 0.6) * 0.6 + gait.sway + drift * 0.018 - gait.shiftL) * share;
     // Olhando para cima ou para baixo quem trabalha é o pescoço: a perna não dobra nem estica para segurar o olho.
-    const gaze = i.pitch * (i.pitch > 0 ? 0.3 : 0.5);
+    const gaze = look * (look > 0 ? 0.3 : 0.5);
     const column = this.column(hipRest, rest - gaze * (0.42 - 0.2 * work), this.chin * this.ready * (1 - over) - gaze * 0.92 + work * 0.75);
-    let height = clamp(wantEye - column + gait.bob + gait.dip + gait.squat + this.buckle.x, 0.3, 0.885);
-    const [pushL, pushF] = [this.shoveLeft.x, this.shoveFront.x - wind * 0.05 + follow * 0.07];
+    let height = clamp(wantEye - column + gait.bob + gait.dip + gait.squat + this.buckle.x - recoil.brace * 0.028 * (1 - crouch), 0.3, 0.885);
+    const [pushL, pushF] = [this.shoveLeft.x, this.shoveFront.x - this.rock.x * 0.12 - wind * 0.05 + follow * 0.07];
     at[B.hips].set(gait.shiftL + pushL, height, gait.shiftF + pushF);
     // A bacia desce um pouco para o pé de apoio alcançar o chão. Mais que isso, quem cede é o pé: ele dá o passo.
     const deep = Math.max(0, this.sag(gait.left, B.thighL, i, mv), this.sag(gait.right, B.thighR, i, mv));
@@ -609,8 +648,9 @@ export class SoldierPose {
     const stock = kind === 'rifle' || kind === 'sniper';
     const reachF = (stock || kind === 'smg' ? 0.2 : kind === 'pistol' ? 0.16 : 0.06) * (1 - work) + work * 0.3;
     // O peito que enche levanta os ombros.
-    bones.follow(B.clavL, turn(T.q, -reachF * 1.1 - (stock ? 0.06 + 0.12 * Math.max(0, i.pitch) : 0), 0, 0.05 + 0.04 * this.ready + breath * 0.022));
-    bones.follow(B.clavR, turn(q, (stock ? 0.1 : reachF) - this.back.x * 1.2, 0, (stock ? -0.16 * this.ready - 0.03 : -0.05) - 0.1 * this.aim - breath * 0.022));
+    bones.follow(B.clavL, turn(T.q, -reachF * 1.1 - (stock ? 0.06 + 0.12 * Math.max(0, look) : 0), 0, 0.05 + 0.04 * this.ready + breath * 0.022));
+    // Quem leva o coice é o ombro da coronha: ele vai para trás e o rosto fica na mira.
+    bones.follow(B.clavR, turn(q, (stock ? 0.1 : reachF) - this.back.x * (stock ? 3.4 : 1.2), 0, (stock ? -0.16 * this.ready - 0.03 : -0.05) - 0.1 * this.aim - breath * 0.022));
     bones.place(B.clavL);
     bones.place(B.clavR);
     bones.place(B.armL);
@@ -769,9 +809,10 @@ export class SoldierPose {
 
   /** Arma de fogo: apoiada no ombro ou à frente do rosto, sempre apontada para onde a engine mira. `calm` é o quanto ele está parado. */
   private gun(i: PoseInput, calm: number): void {
-    const { bones, hold, kind, gait, drill } = this;
+    const { bones, hold, kind, gait, drill, recoil } = this;
     const { at } = bones;
     const { eye, a } = T;
+    const look = i.pitch + recoil.lift;
     const rest = 1 - this.ready;
     const over = kind === 'sniper' ? 1 - this.aim : 0;
     const draw = 1 - ease(this.drawn);
@@ -782,29 +823,33 @@ export class SoldierPose {
     const sway = Math.sin(gait.phase * Math.PI * 2) * beat * lerp(1, 2.6, rest);
     const bounce = Math.cos(gait.phase * Math.PI * 4) * beat * lerp(1, 2.2, rest);
     const nudge = this.nudge() * calm * this.ready * (drill.on ? 0 : 1);
-    const kickUp = this.rise.x + this.back.x * 0.2 + this.jarUp.x;
+    // Atirando no passo, o cano ainda vai de um lado para o outro com o corpo.
+    const wander = Math.sin(gait.phase * Math.PI * 2) * gait.moving * recoil.brace * 0.035;
+    const kickUp = this.rise.x + recoil.rise * this.slack + this.jarUp.x;
     const q = this.weaponTurn;
     const [, , , up, aside, tip] = drill.gun;
-    const pitch = i.pitch - rest * (stock ? 0.2 : 0.3) - draw * 0.6 + kickUp + up * DEG * 1.2 + bounce * 0.012 - Math.abs(nudge) * 0.03 - this.dazed * 0.12 * (this.sinceShot > 0.55 ? 1 : 0.2);
-    const yaw = Math.PI + rest * (stock ? 0.13 : 0.05) + this.side.x + this.jarSide.x + aside * DEG * 1.1 + sway * 0.018 + nudge * 0.012;
-    const roll = -rest * 0.12 + tip * DEG * 1.25 + sway * 0.03 + this.jarRoll.x + nudge * 0.05;
+    const pitch = look - rest * (stock ? 0.2 : 0.3) - draw * 0.6 + kickUp + up * DEG * 1.2 + bounce * 0.012 - Math.abs(nudge) * 0.03 - this.dazed * 0.12 * (this.sinceShot > 0.55 ? 1 : 0.2);
+    const yaw = Math.PI + rest * (stock ? 0.13 : 0.05) + this.side.x + recoil.drift * this.slack + wander + this.jarSide.x + aside * DEG * 1.1 + sway * 0.018 + nudge * 0.012;
+    const roll = -rest * 0.12 + tip * DEG * 1.25 + sway * 0.03 + this.jarRoll.x + this.side.x * 0.9 + nudge * 0.05;
     turn(q, yaw, pitch, roll);
     if (stock) {
       // A coronha encaixa entre o ombro e o pescoço, e a alça de mira sobe até o olho.
       // Com o olho na luneta ela entra para junto do pescoço e o rosto deita por cima.
       a.set(0.066 + 0.034 * this.aim, 0.012, 0.068).applyQuaternion(bones.turn[B.chest]).add(at[B.armR]);
-      a.y += Math.max(-0.036, clamp((eye.y - 0.188 + 0.036 * this.aim - a.y) * (0.7 * this.ready + 0.15), -0.036, 0.047 + 0.03 * this.aim) - over * 0.04) - rest * 0.045 - draw * 0.16 - busy * 0.035 + bounce * 0.006 + Math.abs(nudge) * 0.008;
-      a.z -= this.back.x * 0.75;
+      a.y += Math.max(-0.036, clamp((eye.y - 0.188 + 0.036 * this.aim - a.y) * (0.7 * this.ready + 0.15), -0.036, 0.047 + 0.03 * this.aim) - over * 0.04) - rest * 0.045 - draw * 0.16 - busy * 0.035 + bounce * 0.006 + Math.abs(nudge) * 0.008 + this.rise.x * 0.1;
+      a.z -= this.back.x * 0.45;
       a.x += sway * 0.006;
       this.weaponAt.set(hold.butt[0], hold.butt[1], hold.butt[2]).applyQuaternion(q).negate().add(a);
     } else {
       const far = kind === 'pistol' ? 0.47 : 0.35;
-      const [s, c] = [Math.sin(i.pitch), Math.cos(i.pitch)];
+      const [s, c] = [Math.sin(look), Math.cos(look)];
       const reachOut = far - rest * 0.1 - busy * 0.13 - draw * 0.16 - this.back.x * 1.1;
       const under = (kind === 'pistol' ? 0.082 : 0.12) + rest * 0.12 + draw * 0.2 + busy * 0.05;
-      this.weaponAt.set(eye.x - (kind === 'pistol' ? 0.012 : 0.05) + sway * 0.008, eye.y + s * reachOut - c * under + bounce * 0.008, eye.z + c * reachOut + s * under);
+      this.weaponAt.set(eye.x - (kind === 'pistol' ? 0.012 : 0.05) + sway * 0.008, eye.y + s * reachOut - c * under + bounce * 0.008 + this.rise.x * (kind === 'pistol' ? 0.16 : 0.05), eye.z + c * reachOut + s * under);
     }
-    this.boltPull = drill.slide;
+    // O ferrolho vai e volta a cada bala; no fuzil de precisão quem o puxa é a mão.
+    const slam = kind === 'sniper' || this.sinceShot >= SLIDE.seconds ? 0 : Math.sin(Math.PI * (this.sinceShot / SLIDE.seconds) ** 0.7);
+    this.boltPull = Math.max(drill.slide, slam * (stock ? SLIDE.long : SLIDE.short));
     this.boltLift = drill.lift;
 
     this.follow(true, drill.right);

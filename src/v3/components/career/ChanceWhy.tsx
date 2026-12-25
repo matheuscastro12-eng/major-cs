@@ -10,6 +10,7 @@ import "./prep.css";
 
 const PART: Record<F.ChancePart, TranslationKey> = {
   SQUAD: "chance.SQUAD", MAP: "chance.MAP", MOOD: "chance.MOOD", BODY: "chance.BODY", STAFF: "chance.STAFF", PREP: "chance.PREP", STYLE: "chance.STYLE",
+  PLAN: "chance.PLAN",
 };
 /** Pontos que enchem meia barra: parcela pequena continua pequena quando o jogo é parelho. */
 const FULL = 20;
@@ -23,7 +24,7 @@ export default function ChanceWhy({ s, w, map = w.mapId }: { s: F.FmCareerState;
     full = Math.max(FULL, ...rows.map(([, n]) => Math.abs(n)));
   return (
     <section className="chance-why" aria-labelledby="chance-title">
-      <h2 id="chance-title">{t("chance.title", { pct: Math.round(chance.chance * 100), map: mapName(map) })}</h2>
+      <h2 id="chance-title">{t(F.getDayContext(s).day < F.MATCH_DAY ? "chance.titleToday" : "chance.title", { pct: Math.round(chance.chance * 100), map: mapName(map) })}</h2>
       <p>{t("chance.even")} {map === w.mapId && (w.series?.bestOf ?? 3) > 1 && t("chance.series", { pct: w.chance })}</p>
       <dl>
         {rows.map(([part, n]) => (

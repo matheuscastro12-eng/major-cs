@@ -15,7 +15,7 @@ const AdminCrmRoute = lazy(() => import('./desktop/AdminCrmRoute.tsx'))
 const moved = movedTo(location)
 if (moved) history.replaceState(null, '', moved)
 
-const isAdminCrmRoute = /^\/admin(\/(receita|acessos|financeiro))?\/?$/.test(location.pathname)
+const isAdminCrmRoute = /^\/admin(\/|$)/.test(location.pathname)
 
 const start = () =>
   createRoot(document.getElementById('root')!, {

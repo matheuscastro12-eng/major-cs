@@ -9,6 +9,7 @@ import { prepStrength, rivalAsk, SHARP_FROM, sharpensOf } from './prepCards.ts';
 import { TOPIC_BLOCK } from './review.ts';
 import { absWeek, getUserClub, startersOf, teamRatingParts, winProbability } from './shared.ts';
 import type { FmCareerState } from './types.ts';
+import { plannedDays } from './upset.ts';
 import { weekWorth } from './weekWorth.ts';
 
 /** `gain`: pontos de chance no mapa, quando dá para pôr em número. */
@@ -51,7 +52,9 @@ function askedTraining(state: FmCareerState): { topic: MatchTopic; block: Traini
   const spare = duty ? Math.max(0, duty.have - duty.promise.target) : left.length;
   // Primeiro os assuntos de um dia só: quem já tem dois dias marcados é o que mais rende.
   const paired = (d: number) => Number(left.filter((x) => blocks[x].kind === blocks[d].kind).length >= SHARP_FROM);
-  const open = left.filter((d) => !fits(blocks[d]) && !blocks[d].playerId).sort((a, b) => paired(a) - paired(b) || a - b);
+  // Os dias do plano contra o favorito ficam como estão.
+  const planned = plannedDays(state).map((d) => d.day);
+  const open = left.filter((d) => !fits(blocks[d]) && !blocks[d].playerId && !planned.includes(d)).sort((a, b) => paired(a) - paired(b) || a - b);
   const free = [...open.filter((d) => blocks[d].kind !== 'DESCANSO'), ...open.filter((d) => blocks[d].kind === 'DESCANSO').slice(0, spare)];
   return free.length >= need ? { topic, block, days: free.slice(0, need).sort((a, b) => a - b), done, booked: false } : null;
 }

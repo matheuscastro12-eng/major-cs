@@ -99,4 +99,31 @@ describe("o que abre por cima da página", () => {
     for (const to of ["#carreira/mercado/vitality-zywoo", "#carreira/resultado/fm-1", "#carreira/staff/2", "#carreira/tatica/de_mirage/mirage-a-split", "#carreira/sala/rival", "#carreira/vestiario/p1", "#carreira/calendario/9", "#carreira/hltv/celular/x"])
       expect(page(to), to).toBe(false);
   });
+
+  it("dentro do portal, a volta é a quem levou: a seção, a matéria ou o time; pela aba, não", () => {
+    for (const base of ["#carreira/hltv/", "#solo/hltv/", "#hltv/"]) {
+      const front = flat(base + "noticias"),
+        story = ask(OVER, front, base + "noticia/a1"),
+        team = ask(OVER, story, base + "time/furia"),
+        rival = ask(OVER, team, base + "time/navi");
+      expect(story).toEqual(flat(base + "noticia/a1", { to: base + "noticias", steps: 1 }));
+      expect(team.up).toEqual({ to: base + "noticia/a1", steps: 1 });
+      // De um time a outro também se entra: é outro assunto.
+      expect(rival.up).toEqual({ to: base + "time/furia", steps: 1 });
+      // "Ver os 40" leva a outra seção. A aba dela, no alto, é menu.
+      expect(ask(OVER, front, base + "ranking").up).toEqual({ to: base + "noticias", steps: 1 });
+      expect(ask(OVER, front, base + "ranking", true).up).toBe(null);
+      // Outra semana da mesma seção não muda de onde se veio.
+      const matches = ask(OVER, front, base + "partidas/3");
+      expect(ask(OVER, matches, base + "partidas/4").up).toEqual({ to: base + "noticias", steps: 2 });
+      expect(ask(OVER, flat(base + "partidas/3"), base + "partidas/4").up).toBe(null);
+    }
+  });
+
+  it("no Solo e no Ultimate, que não têm gaveta, o assunto é página e a volta diz de onde se veio", () => {
+    for (const [from, to] of [["#solo/hub", "#solo/hltv/noticia/a1"], ["#solo/hub", "#solo/jornada"], ["#ut/elenco", "#ut/packs"], ["#ut/totw", "#ut/mercado"]]) {
+      expect(ask(OVER, flat(from), to)).toEqual(flat(to, { to: from, steps: 1 }));
+      expect(ask(OVER, flat(from), to, true)).toEqual(flat(to));
+    }
+  });
 });

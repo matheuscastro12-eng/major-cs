@@ -35,6 +35,9 @@ export default function DayOptions({ s, set, day, map }: { s: F.FmCareerState; s
         }),
       };
     }, [s, day, map]),
+    /** O plano contra o favorito, quando este dia ainda vai ensaiá-lo. */
+    plan = useMemo(() => F.planWeek(s), [s]),
+    reserved = plan?.days.some((d) => d.day === day && d.state === "BOOKED") ? plan : null,
     /** Chance de subir um ponto no fim da semana, com este treino no dia. */
     odds = (p: Parameters<typeof F.growthOdds>[1], playerId?: string) =>
       `${decimal(F.growthOdds(s, p, F.weekBlocks(s).map((d) => (d.day === day ? { ...block, playerId } : d.block))).chance * 100, 0)}%`,
@@ -46,6 +49,7 @@ export default function DayOptions({ s, set, day, map }: { s: F.FmCareerState; s
   return (
     <div className="pl-day">
       <h3>{name.charAt(0).toLocaleUpperCase() + name.slice(1)}</h3>
+      {reserved && <p className="pl-day-plan">{t(block.kind === "UTILITARIO" ? "plays.plan.dayPlay" : "plays.plan.day", { tag: reserved.opponent.tag })}</p>}
       <div>
         <h4>{t("plays.day.plays", { map: mapName(map) })}</h4>
         {plays.map(({ playId, next, lesson, gain }) => (

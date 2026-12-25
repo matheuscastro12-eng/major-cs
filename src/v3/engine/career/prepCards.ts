@@ -3,11 +3,11 @@
 import { makeRng } from '../../../engine/rng.ts';
 import { playById } from '../../data/plays.ts';
 import type { RealClub } from '../../data/realTeams.ts';
-import type { LiveMatchState, MapId, MatchTopic, PrepCard, PrepWhen, Side, TeamStyle } from '../../types.ts';
+import type { LiveMatchState, MapId, MatchTopic, PrepCard, PrepWhen, Side, TeamStyle, UpsetPath } from '../../types.ts';
 import { hashSeed } from '../career.ts';
 import { matchupPp, readLineupStyle } from '../coach.ts';
 import type { StyleRead } from '../coach.ts';
-import { averagePp, cardLogit, MAX_BENCH_PP } from '../prep.ts';
+import { averagePp, cardLogit, MAX_BENCH_PP, MOVE_ROUNDS } from '../prep.ts';
 import { openDemoReview, optionOnMap, readHeatmap, rehearsedOption, repeatedSite, selectAntiStrat } from './demo.ts';
 import { getActiveCounter, getHiddenVices, getRevealedVices, prepareCounter } from './depthMechanics.ts';
 import { getTeamworkBonus } from './depth/lockerRoom.ts';
@@ -43,6 +43,21 @@ const card = (id: string, source: PrepCard['source'], when: PrepWhen, pp: number
 
 /** O treino vai para a partida já em logit: é trabalho do time, e não entra no teto do que vem do banco. */
 const trained = (c: WeekCard): WeekCard => ({ ...c, logit: Math.round(cardLogit(c) * 1e4) / 1e4 });
+
+/** O caminho do plano contra este adversário, se há um. */
+export const upsetPathOf = (state: FmCareerState, opponentId: string): UpsetPath | null => (state.upsetPlan?.rivalId === opponentId ? state.upsetPlan.path : null);
+
+/**
+ * Parte dos rounds com compra em que o time ainda chama jogada do livro, 0..1. Na correria e na jogada escondida o que se combinou
+ * é outra coisa, e naquele round o livro fica fechado.
+ */
+export function bookShare(state: FmCareerState, opponentId: string): number {
+  const path = upsetPathOf(state, opponentId);
+  if (path === 'CHAOS') return 1 - MOVE_ROUNDS;
+  const moment = state.upsetPlan?.moment ?? 'PISTOL';
+  // No pistol ninguém chama jogada, com plano ou sem.
+  return path === 'HIDDEN' && moment !== 'PISTOL' ? 1 - cardShare({ when: moment }) : 1;
+}
 
 /** Quando a pessoa decidiu aquilo, se decidiu. */
 const decidedOn = (state: FmCareerState, id: string): Pick<WeekCard, 'day'> =>
@@ -131,6 +146,20 @@ export function chosenAnswer(state: FmCareerState, opponent: RealClub, mapId: Ma
   return hasStudied(state, opponent.id) ? rivalAnswers(state, opponent, mapId)[0] : null;
 }
 
+/** O que o plano pune neste mapa: o costume que a pessoa escolheu, o que mais aparece, ou a melhor leitura do mapa. */
+export function viceAnswer(state: FmCareerState, opponent: RealClub, mapId: MapId): RivalAnswer | null {
+  if (!hasStudied(state, opponent.id)) return null;
+  const answers = rivalAnswers(state, opponent, mapId);
+  const mine = getActiveCounter(state, opponent.id, mapId);
+  const chosen = mine && answers.find((a) => a.id === mine.id);
+  if (chosen) return chosen;
+  const often = (a: RivalAnswer) => Math.min(0.4, cardShare(a.card));
+  return [...answers].sort((a, b) => Number(b.from === 'HABIT') - Number(a.from === 'HABIT') || often(b) - often(a) || averagePp(b.card) - averagePp(a.card))[0] ?? null;
+}
+/** A resposta que o time leva para o mapa. Quando o plano é punir um costume, é a dele. */
+const answerFor = (state: FmCareerState, opponent: RealClub, mapId: MapId): RivalAnswer | null =>
+  (upsetPathOf(state, opponent.id) === 'VICE' ? viceAnswer : chosenAnswer)(state, opponent, mapId);
+
 /** Ensaia uma resposta da lista, no lugar da que estava. */
 export function chooseAnswer(state: FmCareerState, answerId: string, mapId: MapId = state.selectedMapId): FmCareerState {
   const rival = state.nextOpponentId;
@@ -162,7 +191,7 @@ function rehearsedCall(answer: RivalAnswer | null): RehearsedCall | undefined {
 
 /** As jogadas do mapa contra este adversário, já com o que a resposta ensaiada muda no livro. */
 export const playsAgainst = (state: FmCareerState, opponent: RealClub | null, mapId: MapId): PlayOn[] =>
-  mapPlays(state, opponent, mapId, rehearsedCall(opponent && chosenAnswer(state, opponent, mapId)));
+  mapPlays(state, opponent, mapId, rehearsedCall(opponent && answerFor(state, opponent, mapId)));
 
 function bookCards(state: FmCareerState, opponent: RealClub, mapId: MapId): WeekCard[] {
   const book = getMapPlaybook(state, mapId);
@@ -367,11 +396,15 @@ export const rivalStyle = (opponent: RealClub): StyleRead =>
 /** Parte dos rounds em que o rival ainda está no estilo que o time preparou: apanhando, ele muda. */
 export const STYLE_HOLD = 0.6;
 
+/** O ritmo de cada lado: o da prancheta, ou a correria, quando o plano é tirar o jogo do controle. */
+export const matchPace = (state: FmCareerState, opponentId: string, mapId: MapId, side: Side): TeamStyle =>
+  (upsetPathOf(state, opponentId) === 'CHAOS' ? 'AGRESSIVO' : resolveFmSidePlan(state, mapId, side).pace);
+
 /** O ritmo escolhido para cada lado contra o jeito deles. A partida soma o ritmo por conta própria, round a round. */
 export function styleCards(state: FmCareerState, opponent: RealClub, mapId: MapId): WeekCard[] {
   const { style } = rivalStyle(opponent);
   return (['TR', 'CT'] as const).flatMap((side) => {
-    const { pace } = resolveFmSidePlan(state, mapId, side);
+    const pace = matchPace(state, opponent.id, mapId, side);
     const pp = matchupPp(pace, style);
     return pp ? [card(`style-${side.toLowerCase()}`, 'STYLE', side, pp, STYLE_NAME[pace], decidedOn(state, `style-${mapId}-${side}`))] : [];
   });
@@ -392,13 +425,14 @@ export const drillPrep = (state: FmCareerState, opponent: RealClub, mapId: MapId
 
 /**
  * Uma ficha por coisa que o jogador preparou contra este adversário neste mapa, o que o vestiário leva para o servidor e
- * o que eles treinaram. O ritmo fica de fora: a partida soma. `known` = falso é a conta de quem ainda não estudou.
+ * o que eles treinaram. O ritmo fica de fora: a partida soma. O plano contra o favorito também: vem de upset.ts, e o que
+ * pune um costume já leva a resposta ao adversário. `known` = falso é a conta de quem ainda não estudou.
  */
 export function careerPrep(state: FmCareerState, opponent: RealClub, mapId: MapId, known = true): WeekCard[] {
-  const answer = chosenAnswer(state, opponent, mapId);
+  const answer = answerFor(state, opponent, mapId);
   return [
     ...[
-      ...(answer ? [answer.card] : []), ...drillPrep(state, opponent, mapId, known), theirCard(state, opponent, known), ...bookCards(state, opponent, mapId), ...duoCard(state), ...storyCards(state),
+      ...(answer && upsetPathOf(state, opponent.id) !== 'VICE' ? [answer.card] : []), ...drillPrep(state, opponent, mapId, known), theirCard(state, opponent, known), ...bookCards(state, opponent, mapId), ...duoCard(state), ...storyCards(state),
     ].filter(weighs),
     // Cada jogada sai em poucos rounds: sozinha ela pesa pouco, e é o livro inteiro que conta.
     ...playCards(state, mapPlays(state, opponent, mapId, rehearsedCall(answer)), mapId),
