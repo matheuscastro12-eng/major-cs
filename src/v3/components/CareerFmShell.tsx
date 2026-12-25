@@ -352,7 +352,7 @@ function SideNav({
       diretoria: board.ultimatum
         ? {
             risk: true,
-            label: t("career.ultimatoSemanas", { weeksLeft: board.ultimatum.weeksLeft }),
+            label: t(board.ultimatum.weeksLeft > 1 ? "career.ultimatoSemanas" : "career.ultimatoNestaSemana", { weeksLeft: board.ultimatum.weeksLeft }),
           }
         : undefined,
     };

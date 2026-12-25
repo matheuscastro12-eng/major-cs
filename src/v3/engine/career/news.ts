@@ -204,8 +204,8 @@ export function tellDeadline(state: FmCareerState, news: 'NOVO' | 'VENCIDO' | 'C
   const met = news === 'CUMPRIDO';
   return tell(state, {
     kind: 'EDITORIAL', weight: met ? 2 : 3, clubIds: [us.id], fact: streakFact(us.id, us.form),
-    headline: met ? `Técnico de ${us.name} cumpre o prazo e segue no cargo` : news === 'VENCIDO' ? `Prazo vence em ${us.name}, e o patrocínio cai 10%`
-      : `Diretoria de ${us.name} dá ${deadline.deadlineAbsWeek - deadline.startedAbsWeek} semanas ao técnico`,
+    headline: met ? `Técnico de ${us.name} cumpre o prazo do conselho` : news === 'VENCIDO' ? `Prazo vence em ${us.name}, e o patrocínio cai 10%`
+      : `Diretoria de ${us.name} dá ${deadline.deadlineAbsWeek - deadline.startedAbsWeek + 1} semanas ao técnico`,
     lead: met ? `As ${deadline.winsNeeded} vitórias vieram antes do prazo.` : `O conselho quer ${deadline.winsNeeded} vitórias até a semana ${weekOfYear(deadline.deadlineAbsWeek)}.`,
     paragraphs: [standing(us)],
   }, met ? 'BOM' : 'RUIM', met ? undefined : 0);

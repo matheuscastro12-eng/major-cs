@@ -1,4 +1,4 @@
-// Diretoria: metas de patrocinador, risco de demissão, pressão da organização e finanças projetadas.
+// Diretoria: metas de patrocinador, ultimato, pressão da organização e finanças projetadas.
 // A confiança mora em state.board.confidence; aqui ficam as metas e o ultimato.
 import { REAL_CLUBS, yearGoal } from '../../data/realTeams.ts';
 import { SEASON_WEEKS } from '../../data/tournaments.ts';
@@ -22,9 +22,14 @@ export const isSplitStart = (week: number) => week === 1 || SPLIT_ENDS.includes(
 const ULTIMATUM_BELOW = 18;
 const ULTIMATUM_WEEKS = 4;
 const ULTIMATUM_WINS = 2;
+/** O que o prazo vencido tira: por cento do patrocínio e pontos de moral de cada jogador. A carta e a página dizem estes números. */
+export const ULTIMATUM_COST = { sponsorPct: 10, morale: 6 } as const;
+/** Semanas que ainda dão para jogar, contando a de hoje: o prazo só vence na segunda depois da última. */
+const weeksToPlay = (state: FmCareerState, deadlineAbsWeek: number) => Math.max(0, deadlineAbsWeek - absWeek(state) + 1);
 
+/** Ninguém perde o cargo no jogo: o pior degrau é o ultimato, e o nome de cada um diz só isso. */
 export const RISK_LABEL: Record<DismissalRisk, string> = {
-  SEGURO: 'Cargo seguro', ATENCAO: 'Diretoria atenta', PRESSAO: 'Cargo sob pressão', ULTIMATO: 'Ultimato em vigor',
+  SEGURO: 'Diretoria tranquila', ATENCAO: 'Diretoria atenta', PRESSAO: 'Diretoria cobrando', ULTIMATO: 'Ultimato em vigor',
 };
 
 const losingStreak = (state: FmCareerState) => {
@@ -301,20 +306,21 @@ export function advanceBoardWeek(state: FmCareerState): FmCareerState {
   }
   const { ultimatum } = next.boardroom;
   const deadline = { startedAbsWeek: now, deadlineAbsWeek: now + ULTIMATUM_WEEKS, winsNeeded: ULTIMATUM_WINS, wins: 0 };
+  const weeks = weeksToPlay(next, deadline.deadlineAbsWeek);
   const issue = (s: FmCareerState): FmCareerState => tellDeadline({ ...s, boardroom: { ...s.boardroom, ultimatum: deadline } }, ultimatum ? 'VENCIDO' : 'NOVO', deadline);
   if (ultimatum && ultimatum.deadlineAbsWeek < now) {
     // Sem demissão automática: o preço é verba, vestiário e outro prazo.
-    next = updateClub(next, next.userClubId, (c) => ({ ...c, monthlySponsorK: Math.max(1, Math.round(c.monthlySponsorK * 0.9)) }));
-    next = updateUserPlayers(next, (p) => ({ ...p, morale: clamp(p.morale - 6, 0, 100) }));
+    next = updateClub(next, next.userClubId, (c) => ({ ...c, monthlySponsorK: Math.max(1, Math.round((c.monthlySponsorK * (100 - ULTIMATUM_COST.sponsorPct)) / 100)) }));
+    next = updateUserPlayers(next, (p) => ({ ...p, morale: clamp(p.morale - ULTIMATUM_COST.morale, 0, 100) }));
     return pushInbox(issue(syncFinances(next)), {
       from: 'DIRETORIA', senderName: 'Conselho do clube', subject: 'Prazo vencido', choices: [],
-      body: `O ultimato venceu sem as vitórias. O patrocínio caiu 10% e há um novo prazo de ${ULTIMATUM_WEEKS} semanas.`,
+      body: `O prazo venceu sem as vitórias. O patrocínio caiu ${ULTIMATUM_COST.sponsorPct}% e a moral do elenco, ${ULTIMATUM_COST.morale} pontos. São ${ULTIMATUM_WINS} vitórias em mais ${weeks} semanas, com o mercado fechado até elas virem.`,
     });
   }
   if (!ultimatum && next.board.confidence < ULTIMATUM_BELOW) {
     return pushInbox(issue(next), {
       from: 'DIRETORIA', senderName: 'Conselho do clube', subject: 'Ultimato', choices: [],
-      body: `São ${ULTIMATUM_WINS} vitórias em ${ULTIMATUM_WEEKS} semanas para seguir com o projeto. Até lá, o mercado está fechado.`,
+      body: `São ${ULTIMATUM_WINS} vitórias em ${weeks} semanas, e o mercado fica fechado até elas virem. Se o prazo vencer antes, o patrocínio cai ${ULTIMATUM_COST.sponsorPct}%, a moral do elenco cai ${ULTIMATUM_COST.morale} pontos e começa outro prazo.`,
     });
   }
   return next;
@@ -394,7 +400,7 @@ export function getBoardReport(state: FmCareerState): BoardReport {
   return {
     confidence: state.board.confidence, risk, riskLabel: RISK_LABEL[risk], orgPressure: computeOrgPressure(state),
     currentRank: getUserClub(state).vrsRank, expectedRank: expectedRankNow(state), goals,
-    ultimatum: ultimatum && { ...ultimatum, weeksLeft: Math.max(0, ultimatum.deadlineAbsWeek - absWeek(state) + 1) },
+    ultimatum: ultimatum && { ...ultimatum, weeksLeft: weeksToPlay(state, ultimatum.deadlineAbsWeek) },
     marketFrozen: isMarketFrozen(state),
   };
 }

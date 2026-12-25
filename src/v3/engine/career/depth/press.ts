@@ -182,7 +182,7 @@ export function sendPressConference(input: FmCareerState, last: FmMatchRecord, t
   const reached = run >= 3 && run - played.length < 3;
   const question = recall ? (recall.kept ? `Você disse “${recall.label}” e cumpriu. O que diz agora?` : `Você disse “${recall.label}” e o placar respondeu. Retira a frase?`)
     : classic ? (won ? `O clássico é de vocês. Algum recado para ${match.opponentName}?` : `Perder justo para ${match.opponentName}. Como fica o vestiário?`)
-    : (match.topic && TOPIC_QUESTION[match.topic]?.(match.opponentName)) ?? (reached && (won ? `São ${run} vitórias seguidas. Até onde vai?` : `São ${run} derrotas seguidas. O cargo está em risco?`));
+    : (match.topic && TOPIC_QUESTION[match.topic]?.(match.opponentName)) ?? (reached && (won ? `São ${run} vitórias seguidas. Até onde vai?` : `São ${run} derrotas seguidas. O que está faltando?`));
   // Jogo sem assunto não abre a sala.
   if (!question) return state;
   return openPress(state, { kind: 'POS_JOGO', ...(recall && { recall }), question: `${match.scoreUser}–${match.scoreOpponent} ${where}. ${title ? `Campeões do ${tournament.name}. Onde este time pode chegar?` : question}` }, won ? 'VITORIA' : 'DERROTA',
