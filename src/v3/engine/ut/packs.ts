@@ -3,6 +3,7 @@
 import { makeRng, pick } from '../../../engine/rng.ts';
 import { hashSeed } from '../career.ts';
 import { createUtCard, drawWeights, getUtTemplate, PRINT_RUN, rarityRank, UT_RARITIES } from './cards.ts';
+import { auctionNet } from './market.ts';
 import { advanceMissions } from './seasonPass.ts';
 import { getUtPack, openUtPack, packPool, rollPack, UT_PACK_CATALOG } from './store.ts';
 import { nextDayReset, nextWeekReset, teamOfTheWeek, weekOf } from './totw.ts';
@@ -34,6 +35,9 @@ function pullChances(pack: UtPack): [UtCardTemplate, number][] {
   });
 }
 const atLeastOne = (perCard: number, pack: UtPack) => 1 - (1 - perCard) ** pack.cards;
+
+/** Quanto o pack deixa em média, aberto e vendido inteiro no leilão. */
+export const packResale = (pack: UtPack): number => pack.cards * pullChances(pack).reduce((sum, [t, p]) => sum + p * auctionNet(t), 0);
 
 /** A chance de cada faixa de overall, somada carta a carta. */
 export function packOverallBands(pack: UtPack): OverallBand[] {

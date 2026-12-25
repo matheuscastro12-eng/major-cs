@@ -6,7 +6,7 @@ import { createUtCard, drawWeights, getUtTemplate, PRINT_RUN, UT_CARD_CATALOG, U
 import { lineupRegionOf } from './chemistry.ts';
 import type { LineupRegion } from './chemistry.ts';
 import type { PlayerRole } from '../../types.ts';
-import type { UtRarity, UtAuctionEvent, UtCardTemplate, UtListing, UtMarket, UtPricePoint, UtResult, UtState } from './types.ts';
+import type { UtRarity, UtAuctionEvent, UtCard, UtCardTemplate, UtListing, UtMarket, UtPricePoint, UtResult, UtState } from './types.ts';
 
 export const MARKET_SIZE = 14;
 export const MAX_USER_LISTINGS = 8;
@@ -21,6 +21,9 @@ const SELLERS = ['Bang do Zé', 'clutch_minister', 'Loja da Dona Lu', 'xX_ecoRus
 const STOCK_WEIGHTS = [52, 28, 13, 5.5, 1.5];
 
 const roundCoins = (v: number) => Math.round(v / 50) * 50;
+
+/** O que a carta deixa vendida pelo preço de referência, já sem a taxa. Presa ao clube não vende. */
+export const auctionNet = (card: Pick<UtCard, 'overall' | 'rarity' | 'untradeable'>): number => (card.untradeable ? 0 : utMarketValue(card) * (1 - AUCTION_TAX));
 
 /** Menor lance aceito agora: o inicial, ou 5% acima do atual. */
 export const minNextBid = (l: UtListing) => (l.currentBid ? Math.max(l.currentBid + 50, roundCoins(l.currentBid * 1.05)) : l.startBid);

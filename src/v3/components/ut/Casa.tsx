@@ -329,13 +329,14 @@ function useScene(step: H.UtStep, club: Club): Scene {
     };
   }
   if (step.kind === "DME") {
-    const { ids, reward, worth, price } = step.dme;
+    const { ids, reward, gets, gives } = step.dme,
+      near = (v: number) => num(Math.round(v / 100) * 100);
     return {
       art: "/art/hero-arena.webp",
       where: t("ut.sbcs"),
       children: (
         <>
-          <p>{t("ut.casa.dme.why", { worth: num(worth), price: num(price) })}</p>
+          <p>{t(reward.packs || reward.capsules ? "ut.casa.dme.why" : "ut.casa.dme.coins", { gets: near(gets), gives: near(gives) })}</p>
           <p>{t("ut.sbc.consumed")}</p>
         </>
       ),

@@ -5,24 +5,24 @@ import type { PlayerRole } from '../../types.ts';
 import { ARENA_TABLE_REWARDS, claimArenaTableReward, getArenaTables } from './arenaTables.ts';
 import { EVO_TRACKS, evoObjectives, previewCardEvolution, startCardEvolution } from './cardEvo.ts';
 import type { EvoMetric, EvoObjective } from './cardEvo.ts';
-import { UT_CAPSULE_CATALOG } from './capsules.ts';
+import { capsuleResale, getUtCapsule, UT_CAPSULE_CATALOG } from './capsules.ts';
 import type { UtCapsuleId } from './capsules.ts';
 import { squadProblem } from './cards.ts';
 import { getActiveSquad } from './club.ts';
 import { claimDraftReward, DRAFT_REWARDS } from './draft.ts';
 import { claimRivalsCheckpoint, claimRivalsWeeklyReward, getRivalsWeek, rivalsLadder } from './rivals.ts';
 import type { RivalsMilestone } from './rivals.ts';
-import { rewardStoreValue } from './rewards.ts';
 import type { UtReward } from './rewards.ts';
-import { dailyPackDeal } from './packs.ts';
+import { auctionNet } from './market.ts';
+import { dailyPackDeal, packResale } from './packs.ts';
 import type { PackDeal } from './packs.ts';
 import { completeSbc, getSbcChallenge, listSbcs, suggestSbcCards } from './sbcChallenges.ts';
 import { claimAllSeasonPass, getSeasonPass, SEASON_PASS_TIERS, seasonPassLevel } from './seasonPass.ts';
-import { UT_PACK_CATALOG } from './store.ts';
+import { getUtPack, UT_PACK_CATALOG } from './store.ts';
 import { swissWindow } from './swiss.ts';
 import { teamOfTheWeek, weekOf } from './totw.ts';
 import type { UtAuctionEvent, UtCard, UtDivision, UtPackId, UtResult, UtSquad, UtState } from './types.ts';
-import { autoBuildSquad, cardPoints, clubPower, evenPoints, utMarketValue } from './utEngine.ts';
+import { autoBuildSquad, cardPoints, clubPower, evenPoints } from './utEngine.ts';
 import { claimWeekendMajorReward, enterWeekend, WEEKEND_MAJOR_MATCHES, weekendMajorFixture, weekendMajorTier } from './weekendMajor.ts';
 
 // ─── Prêmio pronto ───────────────────────────────────────────────────────────
@@ -172,15 +172,26 @@ export interface ReadyDme {
   /** As cinco reservas que saem do clube. */
   ids: string[];
   reward: UtReward;
-  /** O prêmio a preço de loja e as cinco cartas a preço de leilão. */
-  worth: number;
-  price: number;
+  /** O que o prêmio deixa em moedas e o que as cinco cartas deixariam no leilão. */
+  gets: number;
+  gives: number;
 }
+
+/** A conta do pack é uma média: a troca precisa compensar também para quem abre um pouco pior. */
+const DME_MARGIN = 1.1;
+
+/**
+ * As moedas que o prêmio deixa em média, com pack e cápsula abertos e vendidos. Carta, técnico, cosmético e ticket não se
+ * vendem: não entram na conta.
+ */
+export const rewardResale = (reward: UtReward): number => (reward.coins ?? 0)
+  + Object.entries(reward.packs ?? {}).reduce((sum, [id, n]) => sum + packResale(getUtPack(id as UtPackId)!) * n, 0)
+  + Object.entries(reward.capsules ?? {}).reduce((sum, [id, n]) => sum + capsuleResale(getUtCapsule(id as UtCapsuleId)!) * n, 0);
 
 /** Quais DMEs ainda valem a busca: `readyDme` custa alguns milissegundos por desafio, e a tela faz um por vez. */
 export const openDmes = (state: UtState, now = Date.now()): string[] => listSbcs(state, now).filter((e) => !e.completed).map((e) => e.challenge.id);
 
-/** O desafio fecha com quem não faz falta ao quinteto, e o prêmio vale mais do que as cartas que saem. */
+/** O desafio fecha com quem não faz falta ao quinteto, e a pessoa termina com mais moedas do que se vendesse as cinco. */
 export function readyDme(state: UtState, challengeId: string, now = Date.now()): ReadyDme | null {
   const challenge = getSbcChallenge(challengeId, now);
   // A reserva que joga mais do que o titular entra em campo, não num DME.
@@ -188,10 +199,9 @@ export function readyDme(state: UtState, challengeId: string, now = Date.now()):
   const { ids, valid } = suggestSbcCards({ ...state, clubCards: state.clubCards.filter((c) => !best.includes(c.id)) }, challengeId, now);
   if (!challenge || !valid) return null;
   const { reward } = challenge;
-  const price = state.clubCards.filter((c) => ids.includes(c.id)).reduce((sum, c) => sum + utMarketValue(c), 0);
-  const worth = rewardStoreValue(reward);
-  // Carta, técnico e cosmético não têm preço de loja: quem traz um deles sempre compensa.
-  return reward.templateId || reward.draw || reward.coachId || reward.cosmeticIds || worth > price ? { challengeId, ids, reward, worth, price } : null;
+  const gives = state.clubCards.filter((c) => ids.includes(c.id)).reduce((sum, c) => sum + auctionNet(c), 0);
+  const gets = rewardResale(reward);
+  return gets > 0 && gets >= gives * DME_MARGIN ? { challengeId, ids, reward, gets, gives } : null;
 }
 
 export const deliverDme = (state: UtState, dme: ReadyDme, now = Date.now()) => completeSbc(state, dme.challengeId, dme.ids, { now });
