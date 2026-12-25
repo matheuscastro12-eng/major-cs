@@ -971,6 +971,7 @@ const catalog: Catalog = {
   "calendar.pausa": "Pause",
   "calendar.major": "Major",
   "calendar.semana2": "Semaine {week}",
+  "calendar.events": "Tournois de la semaine",
   "calendar.assistente": "· adjoint",
   "calendar.vs": "{scoreUser}–{scoreOpponent} vs {opponentName} · {mapId} · {tournamentName}{value}",
   "calendar.pausaNoCircuitoSemPartidaOficial": "Pause dans le circuit. Pas de match officiel : semaine pour l’entraînement, le repos et le mercato.",

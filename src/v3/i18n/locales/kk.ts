@@ -971,6 +971,7 @@ const catalog: Catalog = {
   "calendar.pausa": "Үзіліс",
   "calendar.major": "Major",
   "calendar.semana2": "Апта {week}",
+  "calendar.events": "Аптаның турнирлері",
   "calendar.assistente": "· көмекші",
   "calendar.vs": "{scoreUser}–{scoreOpponent} vs {opponentName} · {mapId} · {tournamentName}{value}",
   "calendar.pausaNoCircuitoSemPartidaOficial": "Circuit-те үзіліс. Ресми матч жоқ: жаттығу, демалыс және трансфер аптасы.",

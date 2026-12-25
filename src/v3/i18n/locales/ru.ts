@@ -971,6 +971,7 @@ const catalog: Catalog = {
   "calendar.pausa": "Пауза",
   "calendar.major": "Мейджор",
   "calendar.semana2": "Неделя {week}",
+  "calendar.events": "Турниры недели",
   "calendar.assistente": "· ассистент",
   "calendar.vs": "{scoreUser}–{scoreOpponent} vs {opponentName} · {mapId} · {tournamentName}{value}",
   "calendar.pausaNoCircuitoSemPartidaOficial": "Пауза в сезоне. Официального матча нет: неделя для тренировок, отдыха и трансферов.",

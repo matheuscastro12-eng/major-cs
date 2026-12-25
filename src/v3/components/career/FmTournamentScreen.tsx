@@ -8,6 +8,7 @@ import { Icon } from "../CsIcons";
 import { Logo } from "../PlayerJerseyPortrait";
 import { bracketLayout, CARD, recordOf, roundName, stageName, stageSize, swissPools } from "./bracket";
 import type { SwissPool } from "./bracket";
+import { roundShort } from "./cupText";
 import EventPath from "./EventPath";
 import { fmHref } from "./fmRoutes";
 import { clubOf, placeText, stakes, tagOf } from "./fmText";
@@ -396,6 +397,8 @@ function Groups({ s, st }: { s: F.FmCareerState; st: FmStageView }) {
 
 function Bracket({ s, nodes, width }: { s: F.FmCareerState; nodes: FmNode[]; width: number }) {
   const l = useMemo(() => bracketLayout(nodes, width), [nodes, width]),
+    // Na gaveta a coluna corta "Superior, rodada 1" justamente no número: ali vale o nome curto da Visão Geral.
+    name = l.col < 170 ? roundShort : roundName,
     on = (n: FmNode) => n.winnerId === s.userClubId;
   return (
     <div className="cup-bracket" style={{ height: l.height, width }}>
@@ -407,7 +410,7 @@ function Bracket({ s, nodes, width }: { s: F.FmCareerState; nodes: FmNode[]; wid
       </svg>
       {l.heads.map((h) => (
         <b key={h.round} className="cup-head" style={{ left: h.x, top: h.y, width: l.col }}>
-          {roundName(h.round)} <small>BO{nodes.find((n) => n.round === h.round)!.bestOf ?? 1}</small>
+          {name(h.round)} <small>BO{nodes.find((n) => n.round === h.round)!.bestOf ?? 1}</small>
         </b>
       ))}
       {l.cards.map(({ node, x, y }) => (

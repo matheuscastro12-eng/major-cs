@@ -971,6 +971,7 @@ const catalog: Catalog = {
   "calendar.pausa": "休止",
   "calendar.major": "Major",
   "calendar.semana2": "第{week}週",
+  "calendar.events": "この週の大会",
   "calendar.assistente": "· アシスタント",
   "calendar.vs": "{scoreUser}–{scoreOpponent} vs {opponentName} · {mapId} · {tournamentName}{value}",
   "calendar.pausaNoCircuitoSemPartidaOficial": "サーキット休止中。公式戦なし：練習、休養、移籍の週です。",

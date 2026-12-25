@@ -970,6 +970,7 @@ export default {
   "calendar.pausa": "Pausa",
   "calendar.major": "Major",
   "calendar.semana2": "Semana {week}",
+  "calendar.events": "Torneios da semana",
   "calendar.assistente": "· assistente",
   "calendar.vs": "{scoreUser}–{scoreOpponent} vs {opponentName} · {mapId} · {tournamentName}{value}",
   "calendar.pausaNoCircuitoSemPartidaOficial": "Pausa no circuito. Sem partida oficial: semana para treino, descanso e mercado.",

@@ -971,6 +971,7 @@ const catalog: Catalog = {
   "calendar.pausa": "休赛",
   "calendar.major": "Major",
   "calendar.semana2": "第{week}周",
+  "calendar.events": "本周赛事",
   "calendar.assistente": "· 助理",
   "calendar.vs": "{scoreUser}–{scoreOpponent} vs {opponentName} · {mapId} · {tournamentName}{value}",
   "calendar.pausaNoCircuitoSemPartidaOficial": "赛事暂停。无正式比赛：用于训练、休息和转会。",

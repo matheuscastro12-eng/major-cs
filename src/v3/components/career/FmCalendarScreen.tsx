@@ -88,10 +88,7 @@ export default function FmCalendarScreen({
         })}
       </div>
       <section className="fm-week-detail" aria-live="polite">
-        <h2>{t("calendar.semana2", { week })}{" "}<small>
-            {td(cal.label)} · {t(when === "passado" ? "calendar.passado" : when === "futuro" ? "calendar.futuro" : "calendar.atual")}
-          </small>
-        </h2>
+        <h2>{t("calendar.semana2", { week })}{" "}<small>{t(when === "passado" ? "calendar.passado" : when === "futuro" ? "calendar.futuro" : "calendar.atual")}</small></h2>
         {when === "atual" ? <><p>{deskLine(s)}</p><DeskStrip s={s} /></>
           : when === "futuro" && <p>{t(PLAN[F.deskPlan(s, week)], { week: week + 1 })}</p>}
         {events.map((v) => (
@@ -106,6 +103,9 @@ export default function FmCalendarScreen({
         {pause ? (
           <p>{t("calendar.pausaNoCircuitoSemPartidaOficial")}</p>
         ) : (
+          <>
+          {/* O nome da semana é do circuito, e não de onde o clube joga: fica com os torneios. */}
+          <h3 className="fm-events-title">{t("calendar.events")} <small>{td(cal.label)}</small></h3>
           <ul className="fm-events">
             {cal.tournaments.map((event) => {
               const second = !!event.opensAt || event.majorStage === "LEGENDS",
@@ -128,6 +128,7 @@ export default function FmCalendarScreen({
               );
             })}
           </ul>
+          </>
         )}
       </section>
       <section>
