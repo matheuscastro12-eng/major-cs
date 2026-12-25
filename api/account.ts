@@ -43,7 +43,7 @@ async function safeCheckoutUrl(email: string, origin: unknown): Promise<string> 
 }
 import { nickProblem, nickTaken, normalizeNick } from '../server/nick.js';
 import { emailSignupDecision, isSetupHash, makeSetupHash, setupKeyMatches, setupKeyValid } from '../server/setup-password.js';
-import { clientIp, rateLimitHit, respondLimited, type RateRule, type RateSql } from '../server/rate-limit.js';
+import { clientIp, LOGIN_RATE, rateLimitHit, respondLimited, type RateRule, type RateSql } from '../server/rate-limit.js';
 
 interface Res { status: (code: number) => { json: (b: unknown) => void }; setHeader: (k: string, v: string) => void; }
 // Edição Fundador: selo numerado vitalício pros primeiros que pagam (teto configurável).
@@ -156,7 +156,7 @@ const verifyToken = verifyAccountToken;
 // flood de cadastro e o 'me' que chamava o Stripe em toda request.
 const RATE = {
   signup: { ip: [10, 3600], email: [5, 3600] },
-  login: { ip: [30, 900], email: [10, 900] },
+  login: LOGIN_RATE, // o launcher soma no mesmo contador
   me: { ip: [120, 60] },
   resetRequest: { ip: [10, 3600], email: [5, 3600] },
   resetConfirm: { ip: [30, 3600], email: [10, 3600] },
