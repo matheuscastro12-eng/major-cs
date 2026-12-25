@@ -1,6 +1,7 @@
 // Nome, número e lado bom de cada medidor da carreira solo, e a frase de cada recibo.
 import { formatCurrency, formatDecimal, formatMoneyK, formatNumber, formatPercent, t, td } from "../../i18n";
 import type { TranslationKey } from "../../i18n";
+import type { SoloAsk } from "../../engine/solo/asks";
 import * as S from "../../engine/solo/soloCareer";
 import { styleWhy } from "../coachText";
 
@@ -46,6 +47,18 @@ export function byText(row: S.SoloReceiptRow): string {
   return (by > 0 ? "+" : "−") + gaugeText(row, Math.abs(by));
 }
 
+/** A habilidade que vira ponto primeiro se a sessão se repetir: o valor que vem aí, quantas faltam e a barra, de 0 a 1, antes e depois desta. */
+export function nextPoint(rows: S.SoloReceiptRow[]): { at: number; value: number; from: number; to: number; left: number } | undefined {
+  return rows.flatMap(({ gauge, at = 0, from, to }) => {
+    if (gauge !== "ATRIBUTO" || from === undefined || to <= from) return [];
+    // O ponto fecha com folga de arredondamento: 71,9999 já é 72.
+    const now = Math.floor(from + 1e-6);
+    return [{ at, value: now + 1, from: Math.max(0, from - now), to: Math.min(1, to - now), left: Math.max(1, Math.ceil((now + 1 - from) / (to - from) - 1e-6)) }];
+  }).sort((a, b) => a.left - b.left)[0];
+}
+
+/** A chance com uma casa, como os pontos: o que o botão promete é o que o número anda. */
+export const chanceText = (n: number): string => formatPercent(n, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 /** Pontos de chance, com sinal e uma casa: "+3,3". */
 export const signedPoints = (n: number): string => (n < 0 ? "−" : "+") + formatDecimal(Math.abs(n), 1);
 /** "Chance +3,3 pts", na mesma etiqueta dos outros efeitos. */
@@ -76,6 +89,24 @@ export function partName(key: S.SoloChanceKey): string {
   }
 }
 
+/** De quem é a pergunta. O dilema é da vida dele: não tem remetente. */
+export function askFrom(ask: SoloAsk): string {
+  switch (ask.kind) {
+    case "OFERTA": return ask.offer.clubName;
+    case "DILEMA": return "";
+    case "ENTREVISTA": return `${td(ask.interview.outlet)} · ${ask.interview.reporter}`;
+    case "CELULAR": return td(ask.message.senderName);
+  }
+}
+export function askTitle(ask: SoloAsk): string {
+  switch (ask.kind) {
+    case "OFERTA": return td(S.soloOfferPitch(ask.offer));
+    case "DILEMA": return td(ask.event.title);
+    case "ENTREVISTA": return td(ask.interview.question);
+    case "CELULAR": return td(ask.message.body);
+  }
+}
+
 /** O que o próximo jogo cobra de quem banca o resultado em público. */
 export function boldText(s: S.SoloCareerState): string {
   const { win, lose } = S.previewSoloStake(s, "PALAVRA");
@@ -84,6 +115,12 @@ export function boldText(s: S.SoloCareerState): string {
 
 /** Salário vem em mil dólares. Abaixo de mil, por extenso: "US$ 300". */
 export const salaryText = (k: number) => (k < 1 ? formatCurrency(Math.round(k * 1000)) : formatMoneyK(k));
+
+/** "Proposta / Tier 3 / BR/SA / responde em até 3 sem." */
+export function offerLine(s: S.SoloCareerState, { kind, tier, region, expiresAbsWeek }: S.SoloOffer): string {
+  const left = expiresAbsWeek - S.soloAbsWeek(s);
+  return t(left > 0 ? "solo.tierRespondeEmAteSem" : "solo.tierUltimaSemana", { value: t(kind === "RENOVACAO" ? "solo.renovacao" : "solo.proposta"), tier, region, value2: left });
+}
 
 const ROLE: Record<S.SoloRolePromise, TranslationKey> = {
   ACADEMIA: "roster.academia", RESERVA: "solo.reserva", ROTACAO: "solo.rotacao", TITULAR: "solo.titular", ESTRELA: "solo.estrela",
@@ -96,6 +133,9 @@ export function sessionText({ yield: worth, tired, repeated }: S.SoloSession): s
   const params = { pct: formatPercent(worth), limit: formatPercent(S.SOLO_TIRED_AT / 100) };
   return tired && repeated ? t("solo.rc.tiredAgain", params) : tired ? t("solo.rc.tired", params) : repeated ? t("solo.rc.again", params) : null;
 }
+
+/** A partida que gerou o recibo. */
+export const matchOf = (s: S.SoloCareerState, r?: S.SoloReceipt) => s.history.find((h) => h.id === r?.matchId);
 
 export function receiptText(r: S.SoloReceipt): { title: string; why?: string | null } {
   const name = td(r.name ?? ""),

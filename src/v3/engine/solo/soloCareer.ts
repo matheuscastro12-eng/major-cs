@@ -62,6 +62,8 @@ export const ACTIONS_PER_WEEK = 2;
 const WEEKS_PER_MONTH = 4;
 const START_ELO = 1300;
 const MAX_OPEN_OFFERS = 3;
+/** Semanas que uma proposta espera pela resposta. */
+export const OFFER_WEEKS = 3;
 const HISTORY_LIMIT = 80;
 /** Depois de assinar, outros clubes esperam: ninguém troca de camisa toda semana. */
 const TRANSFER_COOLDOWN_WEEKS = 14;
@@ -304,6 +306,27 @@ export function chooseSoloAction(state: SoloCareerState, action: SoloAction): So
 /** As duas ações de uma vez. */
 export const runSoloWeek = (state: SoloCareerState, actions: SoloAction[]): SoloCareerState => actions.reduce(chooseSoloAction, state);
 
+/** Daqui para cima, uma semana de descanso rende mais que qualquer treino. */
+const REST_AT = 45;
+const TRAININGS: SoloAction[] = ['DM_AIM', 'ESTUDO_DEMO', 'TREINO_TATICO'];
+
+/**
+ * O que o coach pede para as ações que sobram na semana: descanso para quem está cansado, treino com o time para quem ainda
+ * busca a vaga e, no resto, o que mais põe na chance do jogo. Sem jogo, o que a função mais usa.
+ */
+export function suggestSoloRoutine(state: SoloCareerState): SoloAction[] {
+  if (state.liveMatch) return [];
+  const core = ROLE_CORE[state.player.role];
+  const teaches = (action: SoloAction) => SOLO_ACTIONS[action].growth.reduce((sum, [at, weight]) => sum + (core.includes(at) ? weight : 0), 0);
+  const best = TRAININGS.map((action) => ({ action, points: soloActionPoints(state, action) })).sort((a, b) => b.points - a.points || teaches(b.action) - teaches(a.action));
+  const wanted: SoloAction[] = [
+    ...(state.player.fatigue > REST_AT ? ['DESCANSO_MENTAL' as const] : []),
+    ...(['ACADEMIA', 'RESERVA'].includes(getSoloSquadStatus(state)) ? ['TREINO_TATICO' as const] : []),
+    ...best.map((b) => b.action),
+  ];
+  return [...new Set(wanted)].filter((action) => !state.weekActions.includes(action)).slice(0, ACTIONS_PER_WEEK - state.weekActions.length);
+}
+
 /** Público novo: proporcional a quem já segue, mas satura. Ninguém passa do tamanho do CS. */
 const audienceGain = (state: SoloCareerState, base: number, rate: number) => base + (state.followers * rate) / (1 + state.followers / 400_000);
 
@@ -342,8 +365,9 @@ export const soloPerkOverall = ({ player }: SoloCareerState, perkId: SoloPerkId)
 // ─── Compras ─────────────────────────────────────────────────────────────────
 
 const sponsorIncome = (state: SoloCareerState) => SOLO_SPONSORS.reduce((s, sponsor) => s + (state.sponsors.includes(sponsor.id) ? sponsor.weeklyIncome : 0), 0);
-/** Salário e patrocínios de uma semana, em USD. */
-const weeklyIncome = (state: SoloCareerState) => (state.contract?.salaryK ?? 0) * (1000 / WEEKS_PER_MONTH) + sponsorIncome(state);
+/** O salário de uma semana, em USD. */
+export const soloWeekSalary = (state: SoloCareerState): number => (state.contract?.salaryK ?? 0) * (1000 / WEEKS_PER_MONTH);
+const weeklyIncome = (state: SoloCareerState) => soloWeekSalary(state) + sponsorIncome(state);
 
 /** O preço sobe com o que o atleta ganha: quem recebe por mês o que o time inteiro recebia não paga a consulta da esquina. */
 export function soloBuyPrice(state: SoloCareerState, id: SoloBuyId): number {
@@ -466,12 +490,20 @@ function provenRating({ history }: SoloCareerState): number {
   return 1 + seen.reduce((sum, m) => sum + m.over * m.weight, 0) / (seen.reduce((sum, m) => sum + m.weight, 0) + DOUBTED_MAPS);
 }
 
-/** O que os olheiros enxergam, na escala de overall. */
-export function getSoloReputation(state: SoloCareerState): number {
+/**
+ * O que os olheiros enxergam, na escala de overall, e de onde sai: o overall, o rating recente, o hype e o nível do clube.
+ * Sem clube, o lugar dele é do ELO. As parcelas somam o total.
+ */
+export function getSoloReputationParts(state: SoloCareerState): Record<'total' | 'overall' | 'rating' | 'hype' | 'stage', number> {
+  const tenth = (n: number) => Math.round(n * 10) / 10 + 0;
   const tier = getSoloClub(state)?.tier;
-  const stage = tier ? { 1: 2, 2: 1, 3: 0 }[tier] : clamp((state.elo - 1500) / 120, -3, 4);
-  return Math.round((getSoloOverall(state.player) + clamp((provenRating(state) - 1) * 15, -5, 5) + state.mediaHype / 33 + stage) * 10) / 10;
+  const place = tier ? { 1: 2, 2: 1, 3: 0 }[tier] : clamp((state.elo - 1500) / 120, -3, 4);
+  const overall = getSoloOverall(state.player);
+  const total = tenth(overall + clamp((provenRating(state) - 1) * 15, -5, 5) + state.mediaHype / 33 + place);
+  const [hype, stage] = [tenth(state.mediaHype / 33), tenth(place)];
+  return { total, overall, hype, stage, rating: tenth(total - overall - hype - stage) };
 }
+export const getSoloReputation = (state: SoloCareerState): number => getSoloReputationParts(state).total;
 
 /** Folga que cada nível aceita entre a reputação do jogador e a do titular da função. */
 const SCOUT_MARGIN: Record<ClubTier, number> = { 1: 2, 2: 4, 3: 4 };
@@ -523,7 +555,7 @@ function buildOffer(state: SoloCareerState, clubId: string, fit: number, kind: S
     monthsLeft: rolePromise === 'RESERVA' ? 12 : rolePromise === 'ESTRELA' ? 30 : 18,
     signingBonus: Math.round((salaryK * 1000 * (club.tier === 1 ? 1.5 : 0.8)) / 50) * 50,
     pitch: soloOfferPitch({ kind, clubName: club.name, rolePromise, international }),
-    expiresAbsWeek: soloAbsWeek(state) + 3, negotiated: false,
+    expiresAbsWeek: soloAbsWeek(state) + OFFER_WEEKS, negotiated: false,
   };
 }
 
@@ -582,11 +614,12 @@ export function getScoutRadar(state: SoloCareerState): ScoutRadarEntry[] {
     return {
       clubId: club.id, clubName: club.name, clubTag: club.tag, tier: standing.tier, region: standing.region, vrsRank: standing.vrsRank, interestPct,
       status: offered ? 'PROPOSTA' : !missing ? 'PRONTO' : interestPct >= 60 ? 'INTERESSADO' : 'OBSERVANDO', requirements, missing,
+      gap: Math.ceil(gap * 10) / 10, mapsLeft, wait,
     };
   }).sort((a, b) => Number(b.status === 'PROPOSTA') - Number(a.status === 'PROPOSTA') || b.interestPct - a.interestPct || a.vrsRank - b.vrsRank);
-  if (!isAmateur(state)) return entries.slice(0, RADAR_SIZE);
-  // Quem começa vê a base de casa e, logo acima, o Tier 2: o próximo degrau também precisa aparecer.
-  const next = entries.filter((e) => e.tier === 2).sort((a, b) => Number(b.region === state.player.region) - Number(a.region === state.player.region) || b.interestPct - a.interestPct).slice(0, 3);
+  // O próximo degrau também precisa aparecer: o Tier 2 para quem está na base, o nível de cima para quem já joga.
+  const above = isAmateur(state) ? 2 : (getSoloClub(state)?.tier ?? 3) - 1;
+  const next = entries.filter((e) => e.tier === above).sort((a, b) => Number(b.region === state.player.region) - Number(a.region === state.player.region) || b.interestPct - a.interestPct).slice(0, 3);
   const rest = entries.filter((e) => !next.includes(e)).slice(0, RADAR_SIZE - next.length);
   return entries.filter((e) => next.includes(e) || rest.includes(e));
 }
@@ -1357,7 +1390,7 @@ export function advanceSoloWeek(state: SoloCareerState, veto?: VetoState): SoloC
   next = advanceRace(next);
   next = simulateCircuit(next);
   next = sendInvite(advanceNemesis(next));
-  const salary = (next.contract?.salaryK ?? 0) * (1000 / WEEKS_PER_MONTH);
+  const salary = soloWeekSalary(next);
   const sponsored = sponsorIncome(next);
   next = applyEffects(next, { wealth: salary + sponsored, fatigue: -9, hype: next.mediaHype > 60 ? -3 : next.mediaHype > 20 ? -1 : 0 });
   next = promoteFromAcademy(next);
