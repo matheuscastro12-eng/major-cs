@@ -1,12 +1,12 @@
 // Texto do mercado: o motivo de olhar para um nome, a falta do time e o que o circuito anda fazendo.
-import { t, td } from "../../../i18n";
+import { formatMoneyRangeK, t, td } from "../../../i18n";
 import type { TranslationKey } from "../../../i18n";
 import * as F from "../../../engine/career/fmCareer";
 import { decimal, moneyK } from "../fmWeek";
 import { shelfText } from "../deal/dealText";
 import { ROLE } from "../roles";
 
-export const moneyRange = ([low, high]: readonly [number, number]) => (low === high ? moneyK(low) : t("mesa.fromTo", { low: moneyK(low), high: moneyK(high) }));
+export const moneyRange = ([low, high]: readonly [number, number]) => formatMoneyRangeK(low, high);
 
 const WHY = {
   RUMOR: "mkt.why.RUMOR", LIVRE: "mkt.why.LIVRE", FIM_CONTRATO: "mesa.will.FIM_CONTRATO", CRISE: "mesa.will.CRISE", RESERVA: "mesa.will.RESERVA",
