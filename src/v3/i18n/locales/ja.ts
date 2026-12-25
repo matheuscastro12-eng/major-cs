@@ -454,6 +454,8 @@ const catalog: Catalog = {
   "roster.meses": "{value}か月",
   "roster.meses.one": "{value}か月",
   "roster.meses.last": "今月のみ",
+  "roster.valorDeMercado": "市場価値",
+  "roster.semMulta": "なし",
   "roster.propor": "提案",
   "solo.semClube": "所属なし",
   "solo.reserva": "控え",

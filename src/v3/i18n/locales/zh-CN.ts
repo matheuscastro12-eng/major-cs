@@ -454,6 +454,8 @@ const catalog: Catalog = {
   "roster.meses": "{value}个月",
   "roster.meses.one": "{value}个月",
   "roster.meses.last": "仅剩本月",
+  "roster.valorDeMercado": "市场价值",
+  "roster.semMulta": "无违约金",
   "roster.propor": "提议",
   "solo.semClube": "无俱乐部",
   "solo.reserva": "替补",

@@ -453,6 +453,8 @@ export default {
   "roster.meses": "{value} meses",
   "roster.meses.one": "{value} mês",
   "roster.meses.last": "Só este mês",
+  "roster.valorDeMercado": "Valor de mercado",
+  "roster.semMulta": "Sem multa",
   "roster.propor": "Propor",
   "solo.semClube": "Sem clube",
   "solo.reserva": "Reserva",

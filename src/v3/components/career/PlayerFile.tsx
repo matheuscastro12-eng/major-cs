@@ -48,7 +48,8 @@ export default function PlayerFile({ s, set, id }: Props & { id: string }) {
     p = mine ?? s.academy.find((x) => x.id === id);
   if (!p) return <p role="status" className="fm-note">{t("roster.jogadorNaoEncontradoNoElenco")}</p>;
   const delta = F.playerMetaDelta(p, s.meta.current),
-    arrival = F.getDepth(s).arrivals.find((a) => a.playerId === p.id);
+    arrival = F.getDepth(s).arrivals.find((a) => a.playerId === p.id),
+    clauseK = F.getPlayerClauses(s, p.id).releaseClauseK;
   return (
     <div className="fm-player-file">
       <div className="fm-file-head">
@@ -100,7 +101,12 @@ export default function PlayerFile({ s, set, id }: Props & { id: string }) {
               <div data-warn={(!p.loan && p.contractMonths <= 6) || undefined}><dt>{t("roster.prazo")}</dt><dd>{monthsText(p.contractMonths)}</dd></div>
               {p.loan
                 ? <div><dt>{t("hltv.loan")}</dt><dd>{t("roster.nSemanas", { weeks: p.loan.weeksLeft })}</dd></div>
-                : !F.hasLeft(p) && <div><dt>{t("mesa.lever.releaseClauseK")}</dt><dd>{moneyK(p.buyoutK)}</dd></div>}
+                : !F.hasLeft(p) && (
+                  <>
+                    <div><dt>{t("roster.valorDeMercado")}</dt><dd>{moneyK(p.buyoutK)}</dd></div>
+                    <div><dt>{t("mesa.lever.releaseClauseK")}</dt><dd>{clauseK ? moneyK(clauseK) : t("roster.semMulta")}</dd></div>
+                  </>
+                )}
             </dl>
             <StayWord s={s} id={p.id} />
             {!p.loan && <Deal p={p} s={s} set={set} />}

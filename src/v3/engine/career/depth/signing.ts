@@ -262,7 +262,7 @@ export function trackArrivals(state: FmCareerState): FmCareerState {
     next = updateUserPlayers(shiftBoard({ ...next, hltv: shiftFans(next.hltv, fans) }, board), (p) => (p.id === player.id ? { ...p, morale: clamp(p.morale + morale, 0, 100) } : p));
     next = pushInbox(next, {
       from: 'DIRETORIA', senderName: 'Conselho do clube', playerId: player.id, subject: VERDICT_SUBJECT[verdict](player.nick), link: 'ELENCO', choices: [],
-      body: `Desde que chegou: ${since.won} vitórias em ${since.total}, rating ${decimalText(since.ratingSum / since.total)}.${arrival.before.total ? ` Antes, ${arrival.before.won} em ${arrival.before.total}.` : ''} Custou ${formatMoneyK(arrival.costK)}, e a multa hoje é ${formatMoneyK(player.buyoutK)}.`,
+      body: `Desde que chegou: ${since.won} vitórias em ${since.total}, rating ${decimalText(since.ratingSum / since.total)}.${arrival.before.total ? ` Antes, ${arrival.before.won} em ${arrival.before.total}.` : ''} Custou ${formatMoneyK(arrival.costK)}, hoje vale ${formatMoneyK(player.buyoutK)}.`,
     });
   }
   return next;

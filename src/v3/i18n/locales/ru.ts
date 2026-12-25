@@ -454,6 +454,8 @@ const catalog: Catalog = {
   "roster.meses": "{value} мес.",
   "roster.meses.one": "{value} мес.",
   "roster.meses.last": "Только этот месяц",
+  "roster.valorDeMercado": "Рыночная стоимость",
+  "roster.semMulta": "Без отступных",
   "roster.propor": "Предложить",
   "solo.semClube": "Без клуба",
   "solo.reserva": "Запасной",

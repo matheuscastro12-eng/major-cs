@@ -454,6 +454,8 @@ const catalog: Catalog = {
   "roster.meses": "Ай саны: {value}",
   "roster.meses.one": "Ай саны: {value}",
   "roster.meses.last": "Тек осы ай",
+  "roster.valorDeMercado": "Нарықтық құны",
+  "roster.semMulta": "Жоқ",
   "roster.propor": "Ұсыну",
   "solo.semClube": "Клубсыз",
   "solo.reserva": "Запас",
