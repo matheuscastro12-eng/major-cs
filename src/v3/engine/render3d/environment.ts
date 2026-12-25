@@ -480,7 +480,7 @@ function hideTriangles(geometry: THREE.BufferGeometry, inside: (x: number, y: nu
 }
 
 /** Peças modeladas: branco aqui, porque quem pinta é a cor por vértice. */
-const PIECE_SKINS: Record<PieceKind, Skin> = {
+export const PIECE_SKINS: Record<PieceKind, Skin> = {
   paint: { photo: 'dirty_concrete', color: 0xffffff, own: 0.2, contrast: 0.3, rough: 0.62 },
   sheet: { photo: 'corrugated_iron', color: 0xffffff, own: 0.3, rough: 0.6 },
   steel: { photo: 'dirty_concrete', color: 0xffffff, own: 0.2, contrast: 0.4, rough: 0.45 },

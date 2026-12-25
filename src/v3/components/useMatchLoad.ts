@@ -7,6 +7,9 @@ export const useMatchLoad = (): MatchLoad => useSyncExternalStore(onMatchLoad, r
 const attempt = () => readMatchLoad().attempt;
 /** Muda quando a pessoa pede para tentar de novo: ponha nas dependências do efeito que baixa. */
 export const useLoadAttempt = (): number => useSyncExternalStore(onMatchLoad, attempt, attempt);
+const flat = () => readMatchLoad().flat;
+/** A pessoa pediu o minimapa enquanto esperava o 3D. */
+export const useFlatAsked = (): boolean => useSyncExternalStore(onMatchLoad, flat, flat);
 
 /** Sem o primeiro passo do round neste tempo, a tela abre assim mesmo: a partida pode estar esperando o servidor. */
 const ROUND_WAIT_MS = 1500;

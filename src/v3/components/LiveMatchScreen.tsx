@@ -12,6 +12,7 @@ import * as E from "../engine/liveMatch";
 import * as S from "../engine/solo/soloCareer";
 import { advanceReel, nextRecording, prepareReel, REEL_STEP, skippedSeconds } from "../engine/highlightReel";
 import type { ReelTick } from "../engine/highlightReel";
+import { isWaiting } from "../engine/matchLoad";
 import { playerPhoto } from "../data/playerPhotos";
 import * as audio from "../audio/soundEngine";
 import { hasMoved } from "./jersey";
@@ -49,7 +50,8 @@ import { BUILD } from "../build";
 import { openReport } from "./report/trouble";
 import SceneNote from "./SceneNote";
 import { useScene3d } from "./useScene3d";
-import { readEncore, readGraphics, readReel, readScreen, saveEncore, saveGraphics, saveReel, saveScreen, sceneQuality } from "./viewPrefs";
+import { useFlatAsked } from "./useMatchLoad";
+import { readEncore, readGraphics, readReel, saveEncore, saveGraphics, saveReel, saveScreen, sceneQuality, screenOf } from "./viewPrefs";
 import type { Graphics, MatchScreen } from "./viewPrefs";
 import type { ClubBadge } from "../engine/render3d/clubKit";
 import { MatchViewport3D } from "./MatchViewport3D";
@@ -132,6 +134,8 @@ const SKIP_BUDGET_MS = 12;
 const REEL_AHEAD_MS = 4;
 /** O mesmo, com a tela parada esperando o rolo. */
 const REEL_HOLD_MS = 10;
+/** O mesmo, com a tela de carregamento parada na frente: não há quadro para travar. */
+const REEL_COVERED_MS = 40;
 /** A partida espera uma decisão do usuário: o rolo dos melhores momentos não passa daqui. */
 const needsUser = (m: LiveMatchState) => !!m.solo?.pending || !!m.coach?.pending || !!M.clutchOffer(m);
 /** O que o banco responde sozinho enquanto a partida é pulada. null = isto é com a pessoa. */
@@ -223,13 +227,20 @@ export default function Live({
     // Round em que quem sobrou sozinho já foi apresentado.
     [braced, brace] = useState(0),
     // 3D ou só o minimapa. A escolha vem do pré-jogo ou da última partida.
-    [screen, setScreen] = useState<MatchScreen>(readScreen),
+    [screen, setScreen] = useState<MatchScreen>(() => screenOf(initial.id)),
     [stage3d, sendScene] = useScene3d(),
     [graphics, setGraphics] = useState<Graphics>(readGraphics),
     [drowning, drown] = useState(false),
     [fast, skip] = useState<{ target: SkipTarget; from: number } | null>(null),
     [passed, pass] = useState<{ round: number; mine: number; theirs: number } | null>(null),
     [broken, breakPhoto] = useState<string[]>([]);
+  // Cansou de esperar pelo 3D na tela de carregamento: esta partida segue no minimapa.
+  const flatAsked = useFlatAsked(),
+    [flattened, heed] = useState(false);
+  if (flatAsked && !flattened) {
+    heed(true);
+    setScreen("RADAR");
+  }
   const live = online ? initial : local;
   // Entrada dos times na arena, só no começo de uma partida com público; e a taça, quando o jogo valia título.
   const [entering, enter] = useState(() => !online && hasStage(initial.venueContext) && (initial.venueContext.series?.map ?? 1) === 1 && initial.round === 1 && !initial.roundLog.length && initial.roundElapsedSec === 0),
@@ -811,7 +822,8 @@ export default function Live({
                 const upcoming = nextRecording(local);
                 const holding = upcoming === local;
                 // Sem rolo nenhum (começo da partida, volta de uma escolha), a tela espera a gravação em vez de travar.
-                if (!prepareReel(upcoming, tick, holding ? REEL_HOLD_MS : REEL_AHEAD_MS, needsUser) && holding) return;
+                const budget = !holding ? REEL_AHEAD_MS : isWaiting() ? REEL_COVERED_MS : REEL_HOLD_MS;
+                if (!prepareReel(upcoming, tick, budget, needsUser) && holding) return;
                 // A entrada dos times é o tempo de gravar o primeiro round.
                 if (entering) return;
                 owed.current += dt * m.speed;

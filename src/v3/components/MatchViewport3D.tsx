@@ -4,7 +4,7 @@ import type { CSSProperties, Ref } from 'react';
 import * as THREE from 'three';
 import { loadMapAssets } from '../data/maps.ts';
 import type { MapAssets } from '../data/maps.ts';
-import { isReady, loadFailed, loadStep, readMatchLoad } from '../engine/matchLoad.ts';
+import { isReady, loadFailed, loadStep, readMatchLoad, sceneSignal } from '../engine/matchLoad.ts';
 import { loadStagedMeta } from '../engine/cs/stage.ts';
 import { canWatch, povIndexFromKey } from '../engine/render3d/broadcast.ts';
 import type { CameraView } from '../engine/render3d/broadcast.ts';
@@ -14,10 +14,10 @@ import type { MapGraffiti } from '../engine/render3d/cs2Effects.ts';
 import { deviceQuality } from '../engine/render3d/device.ts';
 import type { Quality } from '../engine/render3d/environment.ts';
 import { loadMapVisual } from '../engine/render3d/mapVisual.ts';
-import { createMatchScene, makeSceneParts, WebGL2Unavailable } from '../engine/render3d/matchScene.ts';
+import { createMatchScene, WebGL2Unavailable } from '../engine/render3d/matchScene.ts';
 import type { MatchScene, SceneProps, ViewportHandle } from '../engine/render3d/matchScene.ts';
-import { loadMapBake } from '../engine/render3d/navPaths.ts';
 import { loadOpenModel } from '../engine/render3d/openModels.ts';
+import { takeScene } from '../engine/render3d/sceneAhead.ts';
 import { preloadWeaponModels } from '../engine/render3d/weapons3d.ts';
 import type { ViewmodelCosmetics, WeaponSticker } from '../engine/render3d/weapons3d.ts';
 import type { HighlightClip, LiveMatchState, MapId, MapMeta } from '../types.ts';
@@ -216,12 +216,15 @@ export function MatchViewport3D({
       flags.__RTM_READY = true;
       setStatus({ mapId, kind: 'radar', assets: loaded });
     };
+    const signal = sceneSignal();
     async function start(target: HTMLDivElement) {
-      // Armas e soldado baixam junto com o mapa, sem segurar a partida: atrasou, entra a geometria desenhada na hora, que é a mesma.
-      const models = Promise.race([Promise.all([preloadWeaponModels(), loadOpenModel('soldier')]), new Promise((done) => { setTimeout(done, MODELS_WAIT_MS); })]);
+      // Armas e soldado vêm depois da malha crua (veja sceneAhead.ts), sem segurar a partida: atrasou, entra a geometria desenhada na hora, que é a mesma.
+      const models = loadMapAssets(mapId).then(() => {
+        signal.throwIfAborted();
+        return Promise.race([Promise.all([preloadWeaponModels(), loadOpenModel('soldier')]), new Promise((done) => { setTimeout(done, MODELS_WAIT_MS); })]);
+      });
       void models.then(() => loadStep('teams'), () => {});
-      const map = Promise.all([loadMapAssets(mapId), loadMapBake(mapId)]);
-      const [[loaded], parts, meta] = await Promise.all([map, map.then(([a, b]) => makeSceneParts(mapId, a, b, quality ?? deviceQuality())), loadStagedMeta(mapId, true), models]);
+      const [[loaded, parts], meta] = await Promise.all([takeScene(mapId, quality ?? deviceQuality()), loadStagedMeta(mapId, true), models]);
       assets = { ...loaded, meta };
       const [radar, visual] = await Promise.all([new THREE.TextureLoader().loadAsync(loaded.radarUrl), loadMapVisual(mapId, loaded.meta)]);
       if (cancelled) {
@@ -238,7 +241,7 @@ export function MatchViewport3D({
       if (cancelled) scene.dispose(); else sceneRef.current = scene;
     }
     start(host).catch((error: unknown) => {
-      if (cancelled) return;
+      if (cancelled || signal.aborted) return;
       const refused = error instanceof WebGL2Unavailable;
       if (!refused) console.error('MatchViewport3D:', error);
       // Com o mapa baixado, qualquer falha da cena 3D ainda deixa a partida jogável.
