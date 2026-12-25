@@ -8606,16 +8606,17 @@ a:is(.cup-pair, .cup-card):hover { background: var(--raised); }
 .fm-shell .cup-groups h3 { margin: 0 0 6px; font: 700 22px/26px var(--display); }
 .cup-bracket { position: relative; }
 .cup-bracket > svg { position: absolute; inset: 0; pointer-events: none; }
-.cup-bracket path { fill: none; stroke: var(--control-edge); stroke-width: 1; }
-.cup-bracket path[data-open] { stroke-dasharray: 3 4; }
-.cup-bracket path[data-on] { stroke: var(--accent); stroke-width: 2; }
+/* Só as linhas da chave: o escudo desenhado dentro do cartão também é feito de path. */
+.cup-bracket > svg path { fill: none; stroke: var(--control-edge); stroke-width: 1; }
+.cup-bracket > svg path[data-open] { stroke-dasharray: 3 4; }
+.cup-bracket > svg path[data-on] { stroke: var(--accent); stroke-width: 2; }
 .cup-head { position: absolute; overflow: hidden; font: 700 17px/22px var(--display); text-overflow: ellipsis; white-space: nowrap; }
 .cup-head small { color: var(--muted); font: 500 11px/14px var(--sans); }
 .cup-card { display: grid; grid-template-rows: 1fr 1fr; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--text); }
 .cup-bracket .cup-card { position: absolute; }
 .cup-card > span { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 0 10px; }
 .cup-card > span + span { border-top: 1px solid var(--line); }
-.cup-card i { width: 20px; height: 20px; border: 1px dashed var(--control-edge); border-radius: 3px; }
+.cup-card i { width: 20px; height: 20px; border: 1px dashed var(--control-edge); border-radius: 3px; background: none; }
 .cup-card b { overflow: hidden; font: 500 14px/20px var(--sans); text-overflow: ellipsis; white-space: nowrap; }
 .cup-card em { font: 700 18px/20px var(--display); }
 .cup-card[data-mine] { border-color: var(--accent); }
