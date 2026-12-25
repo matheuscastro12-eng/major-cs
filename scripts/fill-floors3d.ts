@@ -14,9 +14,10 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { MAP_IDS } from '../src/v3/data/maps.ts';
 import { MeshRay } from '../src/v3/engine/render3d/meshRay.ts';
-import { LOOSE, parseLightData, parseMapShape, sampleLight } from '../src/v3/engine/render3d/navPaths.ts';
+import { LOOSE, parseLightData, sampleLight } from '../src/v3/engine/render3d/navPaths.ts';
 import type { MapNavData } from '../src/v3/engine/render3d/navPaths.ts';
 import type { MapId, MapMeta } from '../src/v3/types.ts';
+import { readShape, writeShape } from './shapeFile.ts';
 
 const DIR = new URL('../public/maps3d/', import.meta.url).pathname;
 /** Tudo em metros. */
@@ -64,7 +65,7 @@ function fill(mapId: MapId): void {
   const pos = new Float32Array(raw, 8, nv * 3);
   const uv = new Float32Array(raw, 8 + nv * 12, nv * 2);
   const idx = new Uint32Array(raw, 8 + nv * 20, nt * 3);
-  const shape = parseMapShape(buffer(`${mapId}_shape.bin`));
+  const shape = readShape(`${DIR}${mapId}_shape.bin`);
   // Remendar o remendo empilharia piso sobre piso: volte ao arquivo original antes (git checkout).
   if (shape.filled < shape.of.length) return console.log(`${mapId}: já tem os pisos remendados, nada a fazer`);
   const lightRaw = buffer(`${mapId}_light.bin`);
@@ -303,10 +304,7 @@ function fill(mapId: MapId): void {
       bytes(idx), bytes(Uint32Array.from(quads.flatMap((_, i) => [0, 1, 2, 0, 2, 3].map((k) => nv + i * 4 + k)))),
     ]));
     const faces = Uint16Array.from([...shape.of, ...quads.flatMap((q) => [q.plane, q.plane])]);
-    writeFileSync(`${DIR}${mapId}_shape.bin`, Buffer.concat([
-      bytes(Uint32Array.of(shape.table.length / 4, faces.length)), bytes(shape.table), bytes(faces),
-      Buffer.alloc(faces.length % 2 ? 2 : 0), bytes(Uint32Array.of(shape.filled)),
-    ]));
+    writeShape(`${DIR}${mapId}_shape.bin`, { table: shape.table, of: faces, filled: shape.filled });
     writeFileSync(`${DIR}${mapId}_meta.json`, text.replace(/"vertices": \d+/, `"vertices": ${nv + corners.length}`).replace(/"triangles": \d+/, `"triangles": ${nt + quads.length * 2}`));
   }
 
