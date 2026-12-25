@@ -1074,6 +1074,10 @@ details .utv2-evo-preview {
 .utcab .division>strong {white-space:nowrap}
 .utcab .utShell .utv2-pack[data-pack="LENDAS_BR"] {background:var(--lights);border-color:var(--accent)}
 .utcab .utShell .utv2-pack[data-pack="LENDAS_BR"] h2 {color:var(--accent)}
+/* Na prateleira o nome fica na faixa da arte, sempre escura, com a embalagem no canto dela. */
+.utcab .utShell .store .utv2-pack {position:relative}
+.utcab .utShell .store .utv2-pack h2 {padding-right:104px;color:#fff}
+.utcab .utShell .store .utv2-pack>i.ut-award {position:absolute;top:16px;right:20px;margin:0}
 @media(max-width:1199px){
   .utcab .utv2-tiers {grid-template-columns:repeat(6,1fr)}
 }
