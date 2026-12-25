@@ -135,7 +135,7 @@ export const STYLES: Record<MapId, Style> = {
     autoBoxes: false,
     shut: [[-35.9, 6.3, 1.5]],
     // Borda de cima da rampa do A
-    ledges: [{ a: [34.22, 3.42, -29.5], b: [34.22, 5.36, -36.2], w: 0.98, h: 0.95, side: -1 }],
+    ledges: [{ a: [34.32, 3.42, -29.5], b: [34.32, 5.36, -36.2], w: 1.09, h: 0.95, side: -1 }, { a: [34.38, 5.22, -36.24], b: [34.38, 5.85, -40.5], w: 1.16, h: 0.62, side: -1 }],
     swaps: [
       // Folhas abertas das portas do meio, do B e da longa
       leaf([-5.38, 0.285, -13.68], 153, 2.26, 4.66, 0.52, 1),
@@ -228,6 +228,8 @@ export const STYLES: Record<MapId, Style> = {
     frame: '#b9a98e', kerb: '#a89a82', soil: '#94897a', coping: { model: 'coping', color: '#a67a5e' }, balcony: 0.3, beams: 0.12, rug: 0.03, facade: 0.7, awning: 0.2, cooler: 0.06, dish: 0.1, cables: 14, lines: 6, palms: 0,
     foot: { grassTuft: 0.18, rubble: 0.03, pottedPlant: 0.05, rocks: 0.01, litter: 0.012, bottles: 0.01, looseBricks: 0.01, loosePlanks: 0.006 }, ivy: 0.035, vines: 0.02,
     cloth: ['#e6ddc9', '#a8433a', '#5b7a5c'],
+    // Pilha comprida e baixa no caminho da Library ao bomb A
+    swaps: [{ near: [41.57, -3.39], box: { at: [41.57, 4.22, -3.39], yaw: 13.4, w: 2.36, h: 1.25, d: 0.42 }, model: 'firewood', grow: 0.15 }],
     vista: { walls: ['#cbb084', '#d8caab', '#c0a392', '#c8ae8a', '#d3c1a2', '#b0997d'], trims: ['#e2d8c0', '#b3a086', '#d2c6ac'], accents: ['#4d6b52', '#5b7a5c', '#6b4a30', '#7a5a3c'], roof: 'tile', tile: '#9d6145', near: 70, far: 100, domes: 0, towers: 3, low: 6, high: 11,
       trees: [{ kind: 'cypress', near: 34, far: 56, low: 7, high: 12.5, tones: ['#46583a', '#50623f', '#3f5236'] }, { kind: 'olive', near: 26, far: 44, low: 4, high: 6.5, tones: ['#8a9470', '#7d8a62', '#969c78'] }],
       bushes: { count: 170, spray: 'small', tones: ['#6d7d48', '#7b8650', '#5f7142'], w: 1.7, h: 1.1 }, grass: { count: 760, tones: ['#8a8f54', '#9a9a5c', '#7a864a'], h: 0.42 } },
@@ -247,7 +249,10 @@ export const STYLES: Record<MapId, Style> = {
       bushes: { count: 260, spray: 'broad', tones: ['#5f7f3c', '#4f7038', '#76904a'], w: 2.1, h: 1.4 }, grass: { count: 1500, tones: ['#6f8042', '#7f8a4c', '#5f7439'], h: 0.5 },
       landmarks: { tone: '#918d76', moss: '#55673a', list: [['steppedPyramid', 205, 30, 34], ['steppedPyramid', 35, 52, 44]] } },
     bare: true, doors: ['#6a5236'], gates: ['#6a5236'], windows: ['#6a5236'], frame: '#8b8e76', kerb: '#83866f', soil: '#74745c', shell: ['stone', '#85876f'], plinth: 0.35, beams: 0.05, balcony: 0, rug: 0, sign: 0, coping: null, facade: 0, awning: 0.05, lamp: 0.1, cooler: 0, meter: 0, pipe: 0, dish: 0, cables: 4, lines: 0, palms: 0, foot: { grassTuft: 0.22, fern: 0.16, broadleaf: 0.05, rubble: 0.08, rocks: 0.05 }, ivy: 0.06, vines: 0.09 },
-  de_anubis: { ...DESERT, doors: ['#8a6a48', '#5f8a8a', '#a0703f'], windows: ['#8a6a48', '#5f8a8a'], cooler: 0.08, dish: 0.08, cloth: ['#c9833f', '#e2d6bd', '#5f8a8a'], frame: '#c8ad84', kerb: '#b99b70', soil: '#ab8f66', palms: 26, balcony: 0.08, cables: 14,
+  de_anubis: { ...DESERT,
+    // Degrau da rua, do canto do prédio até o fundo
+    ledges: [{ a: [16.5, 3.44, 21.66], b: [18.92, 3.44, 24.62], w: 0.56, h: 0.66 }],
+    doors: ['#8a6a48', '#5f8a8a', '#a0703f'], windows: ['#8a6a48', '#5f8a8a'], cooler: 0.08, dish: 0.08, cloth: ['#c9833f', '#e2d6bd', '#5f8a8a'], frame: '#c8ad84', kerb: '#b99b70', soil: '#ab8f66', palms: 26, balcony: 0.08, cables: 14,
     vista: { walls: ['#cbb187', '#d8c6a0', '#b89a74', '#c6aa82', '#ddd0b2', '#b89a78'], trims: ['#e0d2b0', '#a88f6c', '#d1bf9a'], accents: ['#5f8a8a', '#8a6a48', '#a0703f', '#4f7a86'], roof: 'flat', near: 60, far: 95, domes: 4, towers: 3, low: 5, high: 9.5,
       bushes: { count: 130, spray: 'small', tones: ['#7f8a52', '#8c9058'], w: 1.4, h: 1 }, grass: { count: 700, tones: ['#8a9254', '#a39c5e', '#7c8a4c'], h: 0.75 },
       landmarks: { tone: '#cdb48a', list: [['pyramid', 215, 150, 58], ['pyramid', 238, 210, 44], ['obelisk', 80, 10, 17], ['obelisk', 330, 12, 15]] } } },
