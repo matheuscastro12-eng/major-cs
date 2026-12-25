@@ -114,26 +114,27 @@ const XRAY: Record<Side, number> = { CT: 0x5b9cf5, TR: 0xf0a030 };
 interface Look {
   body: 'CT' | 'CT2' | 'TR' | 'TR2';
   wear: readonly ('knees' | 'pack' | 'radio' | 'beanie' | 'cap' | 'headset' | 'scarf')[];
-  top: number; pants: number; gear: number; hood: number;
+  top: number; pants: number; gear: number; helmet: number; hood: number;
 }
 /**
  * Cinco de cada lado, nenhum igual. De longe, o que separa os times é o contorno e a cor: o CT é sempre capacete e azul;
  * o TR nunca tem capacete, leva gorro, boné, lenço ou mochila, e fica nos tons de areia, oliva e ferrugem.
+ * Em cada um, a camisa é a peça clara, o colete a escura, e a calça fica em outro tom: a 15 m ainda dá para ver onde uma acaba.
  */
 export const LOOKS: Record<Side, readonly Look[]> = {
   CT: [
-    { body: 'CT', wear: ['knees'], top: 0x4a6485, pants: 0x3d4c63, gear: 0x2b3545, hood: 0x20252d },
-    { body: 'CT2', wear: [], top: 0x64768c, pants: 0x596a80, gear: 0x36435a, hood: 0x2a313c },
-    { body: 'CT', wear: ['radio'], top: 0x3c5576, pants: 0x303e54, gear: 0x3b4553, hood: 0x1c2026 },
-    { body: 'CT2', wear: ['radio'], top: 0x506784, pants: 0x4a5e78, gear: 0x2d3a4d, hood: 0x232a35 },
-    { body: 'CT', wear: ['knees', 'radio'], top: 0x597493, pants: 0x4a5a70, gear: 0x29323f, hood: 0x2b313a },
+    { body: 'CT', wear: ['knees'], top: 0x64758a, pants: 0x3b4759, gear: 0x2b323e, helmet: 0x465365, hood: 0x1b1f26 },
+    { body: 'CT2', wear: [], top: 0x728195, pants: 0x546175, gear: 0x313a49, helmet: 0x5a687c, hood: 0x262c37 },
+    { body: 'CT', wear: ['radio'], top: 0x4f637b, pants: 0x3b4452, gear: 0x252b36, helmet: 0x303947, hood: 0x14171c },
+    { body: 'CT2', wear: ['radio'], top: 0x64788f, pants: 0x343f51, gear: 0x3d485a, helmet: 0x3b475a, hood: 0x20262f },
+    { body: 'CT', wear: ['knees', 'radio'], top: 0x6e7c8e, pants: 0x485770, gear: 0x2b313d, helmet: 0x3a4b63, hood: 0x242a33 },
   ],
   TR: [
-    { body: 'TR', wear: ['beanie', 'knees'], top: 0x5f6142, pants: 0x7b6a4e, gear: 0x8f7650, hood: 0x2c2822 },
-    { body: 'TR2', wear: ['pack', 'scarf'], top: 0x917a56, pants: 0x4f4a3c, gear: 0x565034, hood: 0x3b3428 },
-    { body: 'TR', wear: ['cap', 'headset', 'pack'], top: 0x86795c, pants: 0x5a513c, gear: 0x634f38, hood: 0x8c7b5c },
-    { body: 'TR2', wear: ['beanie', 'headset'], top: 0x5e4534, pants: 0x6f6248, gear: 0x57503a, hood: 0x24211d },
-    { body: 'TR', wear: ['scarf', 'knees'], top: 0xa38d68, pants: 0x63583f, gear: 0x4c4a33, hood: 0x4a4530 },
+    { body: 'TR', wear: ['beanie', 'knees'], top: 0x938a75, pants: 0x5d5545, gear: 0x5a4b38, helmet: 0, hood: 0x2c2822 },
+    { body: 'TR2', wear: ['pack', 'scarf'], top: 0x5a583f, pants: 0x857b65, gear: 0x5d4c38, helmet: 0, hood: 0x3b3428 },
+    { body: 'TR', wear: ['cap', 'headset', 'pack'], top: 0x9a917d, pants: 0x685d4a, gear: 0x4f4c36, helmet: 0, hood: 0x857860 },
+    { body: 'TR2', wear: ['beanie', 'headset'], top: 0x6b5147, pants: 0x3f3a33, gear: 0x57503a, helmet: 0, hood: 0x24211d },
+    { body: 'TR', wear: ['scarf', 'knees'], top: 0x7f7963, pants: 0x62553f, gear: 0x433829, helmet: 0, hood: 0x4a4530 },
   ],
 };
 /** Triângulos no máximo por soldado de perto, com tudo o que ele veste. */
@@ -247,26 +248,36 @@ function uniformMaterial(source: THREE.MeshStandardMaterial, look: Look, side: S
   const material = patchMaterial(new THREE.MeshStandardMaterial({
     map: source.map, normalMap: source.normalMap, roughnessMap: source.roughnessMap, roughness: 1, metalness: 0,
   }), light);
-  const dye = [look.top, look.pants, look.gear, look.hood].map((color) => new THREE.Color(color).multiplyScalar(1 / CLOTH_GREY));
+  const dye = [look.top, look.pants, look.gear, look.hood, look.helmet].map((color) => new THREE.Color(color).multiplyScalar(1 / CLOTH_GREY));
   const lit = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
     lit.call(material, shader, renderer);
     shader.uniforms.uRim = { value: new THREE.Color(RIM[side]) };
     shader.uniforms.uDye = { value: dye };
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uRim;\nuniform vec3 uDye[4];')
-      // Vermelho é camisa, azul é calça, os dois juntos são o colete. No quadrado da cabeça, o colete é a balaclava.
+      .replace('#include <common>', '#include <common>\nuniform vec3 uRim;\nuniform vec3 uDye[5];')
+      // Vermelho é camisa, azul é calça, os dois juntos são o colete. No quadrado da cabeça, o colete é a balaclava; no do capacete, o casco.
+      // A trama é desenhada aqui, e não na foto: algodão miúdo na camisa, quadriculado na calça, náilon grosso no colete.
+      // Ela some antes de ficar menor que o pixel, senão chuvisca.
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 #if defined( USE_MAP ) && defined( USE_ROUGHNESSMAP )
   vec2 cloth = smoothstep(0.15, 0.85, texelRoughness.rb);
   float both = cloth.x * cloth.y;
-  vec3 gear = vMapUv.x > 0.5 && vMapUv.x < 0.75 && vMapUv.y < 0.268 ? uDye[3] : uDye[2];
+  vec3 gear = vMapUv.x > 0.75 && vMapUv.y < 0.5 ? uDye[4] : vMapUv.x > 0.5 && vMapUv.x < 0.75 && vMapUv.y < 0.268 ? uDye[3] : uDye[2];
   diffuseColor.rgb *= uDye[0] * (cloth.x - both) + uDye[1] * (cloth.y - both) + gear * both + (1.0 - cloth.x - cloth.y + both);
+  vec2 thread = vMapUv * vec2(2048.0, 1024.0);
+  float coarse = max(length(dFdx(thread)), length(dFdy(thread)));
+  vec2 square = smoothstep(0.34, 0.5, abs(fract(thread / 7.0) - 0.5));
+  diffuseColor.rgb *= 1.0
+    + sin(thread.x * 2.1) * sin(thread.y * 2.1) * (0.1 * (cloth.x - both) + 0.17 * both) * (1.0 - smoothstep(0.5, 1.1, coarse))
+    + (max(square.x, square.y) - 0.3) * 0.2 * (cloth.y - both) * (1.0 - smoothstep(1.2, 2.6, coarse));
 #endif`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-  totalEmissiveRadiance += uRim * pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 4.0) * 0.07;`);
+  // O contorno segue a cor do pano: por igual, ele vira um fio claro na borda de cada fita preta.
+  float lit = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+  totalEmissiveRadiance += uRim * pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 4.0) * (0.022 + 0.055 * smoothstep(0.02, 0.13, lit));`);
   };
-  material.customProgramCacheKey = () => 'rtm-operator-2';
+  material.customProgramCacheKey = () => 'rtm-operator-3';
   return material;
 }
 
