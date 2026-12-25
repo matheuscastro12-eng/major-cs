@@ -335,7 +335,16 @@ export const formatMoneyK = (k: number): string =>
     ? t("career.usZero")
     : Math.abs(k) >= 1000
     ? t("career.usMi", { value: formatNumber(k / 1000, { maximumFractionDigits: 2 }) })
-    : t("career.usMil2", { value: formatNumber(Math.abs(k) < 20 ? Math.round(k * 10) / 10 : Math.round(k)) });
+    : t("career.usMil2", { value: thousands(k) });
+const thousands = (k: number) => formatNumber(Math.abs(k) < 20 ? Math.round(k * 10) / 10 : Math.round(k));
+/** Faixa com a unidade escrita uma vez: "US$ 169–244 mil". De mil para milhão, cada ponta leva a sua. */
+export const formatMoneyRangeK = (low: number, high: number): string => {
+  const ends = [low, high].map(formatMoneyK);
+  if (ends[0] === ends[1]) return ends[0];
+  return low >= 0.05 && Math.round(high) < 1000
+    ? t("career.usMil2", { value: `${thousands(low)}–${thousands(high)}` })
+    : t("mesa.fromTo", { low: ends[0], high: ends[1] });
+};
 /** O dinheiro do jogo é em dólar: trocar o idioma não converte valores. */
 export const formatCurrency = (
   n: number,

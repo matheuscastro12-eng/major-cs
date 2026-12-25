@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { td, useI18n } from "../../../i18n";
+import { formatMoneyRangeK, td, useI18n } from "../../../i18n";
 import type { TranslationKey } from "../../../i18n";
 import { ageText } from "../../../data/realTeams";
 import * as F from "../../../engine/career/fmCareer";
@@ -413,7 +413,7 @@ function Ended({ s, set, view }: Props & { view: F.TableView }) {
                   <Portrait nick={x.player.nick} playerId={x.player.id} displayClubId={x.player.clubId} size="sm" clubs={s.clubs} />
                   <span>
                     <b>{x.player.nick}</b>
-                    <small>{x.club?.name ?? t("market.agenteLivre")} · {x.priceK ? t("mesa.fromTo", { low: moneyK(x.priceK[0]), high: moneyK(x.priceK[1]) }) : t("mesa.noFee")}</small>
+                    <small>{x.club?.name ?? t("market.agenteLivre")} · {x.priceK ? formatMoneyRangeK(...x.priceK) : t("mesa.noFee")}</small>
                   </span>
                   <button type="button" className="fm-choice" onClick={() => sit({ s, set }, x.player.id)}>{t("mesa.sit")}</button>
                 </li>

@@ -322,6 +322,17 @@ describe("estado do idioma", () => {
       expect([code, i18n.formatNumber(-1234.5).includes("-"), /\d/.exec(i18n.formatMoneyK(0))?.[0]]).toEqual([code, false, "0"]);
     }
   });
+  it("faixa de dinheiro escreve a unidade uma vez, e cada ponta leva a sua quando muda de milhar para milhão", async () => {
+    const { i18n } = await boot(["pt-BR"]);
+    const range = (low: number, high: number) => i18n.formatMoneyRangeK(low, high).replaceAll("\u00a0", " ");
+    expect([[169, 244], [6.5, 11], [45, 45], [950, 1200], [999.4, 999.8], [0, 12], [1200, 1900]].map(([low, high]) => range(low, high))).toEqual([
+      "US$ 169–244 mil", "US$ 6,5–11 mil", "US$ 45 mil", "US$ 950 mil a US$ 1,2 mi", "US$ 999 mil a US$ 1.000 mil", "US$ 0 a US$ 12 mil", "US$ 1,2 mi a US$ 1,9 mi",
+    ]);
+    for (const { code } of LOCALES) {
+      i18n.setLocale(code);
+      expect([code, range(169, 244)]).toEqual([code, i18n.formatMoneyK(777).replaceAll("\u00a0", " ").replace("777", "169–244")]);
+    }
+  });
   it("formata número, moeda, data e porcentagem por idioma", async () => {
     const { i18n } = await boot(["pt-BR"]);
     const day = new Date(Date.UTC(2026, 11, 22, 12)),

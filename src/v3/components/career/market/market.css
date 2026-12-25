@@ -128,6 +128,12 @@
 .mkt small {
   color: var(--muted);
 }
+.mkt abbr {
+  text-decoration: none;
+}
+.mkt-years {
+  display: none;
+}
 .mkt :is(.mkt-talks, .mkt-feed, .mkt-table) a {
   display: inline-flex;
   align-items: center;
@@ -196,6 +202,77 @@
   font: 400 14px/20px var(--sans);
 }
 
+/* Função, país e ordem: o que mais se troca fica à vista, cada um com o nome em cima */
+.mkt-look {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px 24px;
+  width: 100%;
+}
+.mkt .mkt-pick {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+}
+.mkt-pick:not([role]) {
+  flex: 1 1 200px;
+}
+.mkt-pick > :is(span, label) {
+  margin: 0;
+  color: var(--muted);
+  font: var(--label);
+}
+.mkt-pick select {
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+}
+.mkt-roles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.fm-shell .mkt-roles button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 12px;
+  border: 1px solid var(--control-edge);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  font: 600 14px/20px var(--sans);
+  text-transform: none;
+  white-space: nowrap;
+}
+.fm-shell .mkt-roles button:hover {
+  border-color: var(--accent);
+}
+.fm-shell .mkt-roles button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--selected);
+}
+.mkt-roles svg {
+  width: 16px;
+  height: 16px;
+}
+.mkt-order {
+  display: flex;
+  gap: 4px;
+}
+.fm-shell .mkt-order button {
+  flex: none;
+  width: 44px;
+  margin: 0;
+  padding: 0;
+  font: 600 18px/20px var(--sans);
+}
+
 /* Filtros */
 .mkt-filters {
   display: flex;
@@ -218,6 +295,13 @@
   min-height: 44px;
   margin: 0;
   font: 400 14px/20px var(--sans);
+}
+.mkt-filters label:has(:disabled) {
+  opacity: 0.6;
+}
+.mkt-filters > button {
+  min-height: 44px;
+  margin: 0;
 }
 .mkt-filters label input {
   width: 18px;
@@ -245,6 +329,32 @@
   color: var(--muted);
   font: var(--label);
   text-transform: none;
+}
+/* O nome da coluna ordena a lista. A seta diz por qual e para que lado. */
+.fm-shell .mkt-table thead button {
+  min-height: 36px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-transform: none;
+  white-space: nowrap;
+}
+.mkt-table thead button::after {
+  content: "↓";
+  margin-inline-start: 4px;
+  opacity: 0.45;
+}
+.mkt-table thead [aria-sort="ascending"] button::after {
+  content: "↑";
+}
+.mkt-table thead :is([aria-sort] button, button:hover, button:focus-visible)::after {
+  opacity: 1;
+}
+.fm-shell .mkt-table thead :is([aria-sort] button, button:hover) {
+  color: var(--text);
 }
 .fm-shell .mkt :is(.mkt-table, .mkt-versus) tbody tr {
   background: none;
@@ -395,9 +505,24 @@
 
 /* Janela média: o dinheiro quebra em duas linhas para o nome e o motivo respirarem. */
 @container fm-work (max-width: 1100px) {
-  .fm-shell .mkt-table :is([data-cell="fee"], [data-cell="salary"]) {
+  .fm-shell .mkt-table :is([data-cell="price"], [data-cell="salary"]) {
     min-width: 96px;
     white-space: normal;
+  }
+}
+
+/* Mais apertado: a idade sobe para a linha da função, e o que é frase quebra em duas linhas. */
+@container fm-work (max-width: 1010px) {
+  .fm-shell .mkt-table :is([data-cell="field"], [data-cell="act"] button) {
+    white-space: normal;
+  }
+}
+@container fm-work (max-width: 990px) {
+  .mkt-years {
+    display: inline;
+  }
+  .mkt-table [data-cell="age"] {
+    display: none;
   }
 }
 
@@ -424,6 +549,16 @@
     flex: 1 1 auto;
     min-width: 0;
     padding-inline: 12px;
+  }
+  .mkt-pick[role] {
+    flex: 1 1 100%;
+  }
+  .mkt-roles {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+  }
+  .fm-shell .mkt-roles button {
+    padding-inline: 6px;
   }
   .mkt-head dl {
     grid-area: auto;
@@ -459,10 +594,10 @@
     grid-column: 1 / -1;
     max-width: none;
   }
-  .mkt-table :is([data-cell="field"], [data-cell="fee"], [data-cell="salary"]) {
+  .mkt-table :is([data-cell="field"], [data-cell="price"], [data-cell="salary"]) {
     grid-column: span 2;
   }
-  .mkt-table :is([data-cell="fee"], [data-cell="salary"]) {
+  .mkt-table :is([data-cell="price"], [data-cell="salary"]) {
     order: 1;
     font-size: 13px;
   }
@@ -475,7 +610,7 @@
   .mkt-table [data-cell="act"] button {
     width: 100%;
   }
-  .mkt-table td:not([data-cell="why"], [data-cell="act"]) {
+  .mkt-table td:not([data-cell="why"], [data-cell="act"], [data-cell="age"]) {
     display: grid;
     align-content: start;
     white-space: normal;
