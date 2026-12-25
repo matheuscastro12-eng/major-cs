@@ -35,8 +35,9 @@ export const flat = (page: string, up: Spot["up"] = null): Spot => ({ page, over
 const pathOf = (hash: string) => hash.replace(/^#/, "");
 const modeOf = (hash: string) => pathOf(hash).split("/")[0];
 const pageOf = (hash: string) => pathOf(hash).split("/")[1] || "hub";
-/** Por onde só se passa: a partida e a escolha de clube não são lugar para onde voltar. */
+/** Por onde só se passa: a partida e a escolha de clube não são lugar para onde voltar. No HLTV solto, "partida" é a página de um jogo. */
 const PASSING = new Set(["partida", "novo", "brasil"]);
+const passing = (hash: string) => modeOf(hash) !== "hltv" && PASSING.has(pageOf(hash));
 
 /** A lista a que o endereço pertence, onde o item dela abre e se ela já está na tela. A mais comprida vence. */
 function listOf(rules: Over, hash: string, page = ""): { list: string; reach: Reach; home: boolean } | null {
@@ -54,11 +55,11 @@ function listOf(rules: Over, hash: string, page = ""): { list: string; reach: Re
 /** O que só existe por cima não tem página para abrir inteira. */
 export const paged = (rules: Over, hash: string) => listOf(rules, hash)?.reach !== "only";
 
-/** O caminho de volta de uma página nova. Trocar de mapa ou de aba dentro dela não muda de onde se veio. */
-function upFrom(now: Spot, to: string): Spot["up"] {
-  if (pageOf(to) === "hub" || PASSING.has(pageOf(to)) || PASSING.has(pageOf(now.page))) return null;
+/** O caminho de volta de uma página nova. Trocar de mapa ou de semana dentro dela não muda de onde se veio, nem por uma faixa que é menu. */
+function upFrom(now: Spot, to: string, menu: boolean): Spot["up"] {
+  if (pageOf(to) === "hub" || passing(to) || passing(now.page)) return null;
   if (!now.over && pageOf(now.page) === pageOf(to)) return now.up && { ...now.up, steps: now.up.steps + 1 };
-  return { to: now.over || now.page, steps: 1 };
+  return menu ? null : { to: now.over || now.page, steps: 1 };
 }
 
 /** Aonde leva um pedido novo, feito de onde a pessoa está. `menu`: veio do menu, que troca de página sem deixar volta. */
@@ -67,9 +68,10 @@ export function ask(rules: Over, now: Spot, to: string, menu = false): Spot {
     near = !!now.page && modeOf(now.page) === modeOf(to),
     page = !found?.reach || found.reach === "inner" || (found.reach === "away" && found.home);
   if (!page && near) return { page: now.page, over: to, from: now.over, depth: now.depth + 1, up: now.up };
-  if (found?.reach === "only") return { page: `#${found.list}`, over: to, from: "", depth: 1, up: null };
-  if (menu || !near) return flat(to);
-  return flat(to, found?.reach === "inner" ? { to: now.over || now.page, steps: 1 } : upFrom(now, to));
+  // O HLTV aberto da Central fala da carreira: o que ele manda ver nela tem volta até ele.
+  const inner = found?.reach === "inner",
+    up = !(near || modeOf(now.page) === "hltv") || (inner && menu) ? null : inner ? { to: now.over || now.page, steps: 1 } : upFrom(now, to, menu);
+  return found?.reach === "only" ? { page: `#${found.list}`, over: to, from: "", depth: 1, up } : flat(to, up);
 }
 
 /** Número de cada passo do histórico, para saber se ainda se está nele. Recarregar não repete número. */
@@ -126,7 +128,7 @@ export function record(next: Spot, fresh: boolean): Spot {
   leaving = 0;
   if (to.over && to.depth === 1 && to.page !== now.page) {
     // A gaveta chegou antes da página dela: a página entra primeiro, para o Voltar fechar em vez de sair.
-    put(flat(to.page), push);
+    put(flat(to.page, to.up), push);
     put(to, true);
   } else put(to, push);
   return to;

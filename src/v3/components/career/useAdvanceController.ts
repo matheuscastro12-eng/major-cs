@@ -9,7 +9,7 @@ import { ms, token } from "../motion/tokens";
 import { AdvanceController } from "./advanceController";
 import { atStop, sameRoute, stopHref } from "./fmRoutes";
 import { mapName } from "./fmWeek";
-import { dayFull, dayWeek, stopLabel } from "./fmText";
+import { dayWeek, stopLabel } from "./fmText";
 import type { ManagerSave, SaveStatus } from "./managerSave";
 import type { AdvanceView } from "./advanceController";
 
@@ -26,7 +26,7 @@ export interface FmCommand {
 export function commandOf(
   s: F.FmCareerState,
   open: { page: string; over: string },
-  view: Pick<AdvanceView, "running" | "halt">,
+  view: Pick<AdvanceView, "running">,
   status: SaveStatus,
 ): FmCommand {
   if (status === "FAILED" || status === "CONFLICT")
@@ -34,15 +34,7 @@ export function commandOf(
   if (view.running)
     return { kind: "PAUSE", verb: t("fm.advance.pause"), sub: dayWeek(s) };
   const [stop] = F.getAdvanceStops(s);
-  if (!stop)
-    return {
-      kind: "ADVANCE",
-      verb: t("career.avancar"),
-      sub:
-        view.halt === "PAUSED" || view.halt === "LIMIT"
-          ? t("fm.advance.resume", { day: dayFull(F.getDiary(s).day) })
-          : t("fm.advance.until"),
-    };
+  if (!stop) return { kind: "ADVANCE", verb: t("career.avancar"), sub: t("fm.advance.until") };
   const here = [open.over, open.page].some((hash) => !!hash && atStop(s, stop, hash));
   if (stop.kind === "LIVE")
     return {
@@ -62,7 +54,8 @@ export function commandOf(
       : { kind: "PREVIEW", verb: t("fm.match.preview"), sub: stopLabel(s, stop), stop };
   return here
     ? { kind: "FOCUS", verb: t("fm.advance.focus"), sub: t("fm.advance.still"), stop }
-    : { kind: "RESOLVE", verb: t("fm.advance.resolve"), sub: stopLabel(s, stop), stop };
+    // O que falta no quinteto se resolve em outra página: o botão diz qual, como diz "Pré-jogo".
+    : { kind: "RESOLVE", verb: t(stop.kind === "LINEUP" ? "career.elenco" : "fm.advance.resolve"), sub: stopLabel(s, stop), stop };
 }
 
 /** A gaveta não conta: o comando da semana segue valendo com ela aberta. */

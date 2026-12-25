@@ -39,6 +39,7 @@ import type { CoreFmCareer, RivalPairing } from './living.ts';
 import { closeCompetitions, currentFixtureNode, majorInvites, prepareCompetition, recordCompetitionMatch, weekResults } from './competition.ts';
 import type { FixtureNode } from './competition.ts';
 import { placeOf, winsNeeded } from './formats.ts';
+import { tellShelf } from './news.ts';
 import { arriveBySpot, awardSpots, takeSpot, tellSpots } from './spots.ts';
 import { drawRounds } from './quickMatch.ts';
 import { withKills } from './scoreboard.ts';
@@ -51,6 +52,8 @@ import { endsThisWeek, heldContract, WEEKS_PER_MONTH } from './depth/desk.ts';
 import { benchCalls, creditBenchCalls } from './depth/lockerRoom.ts';
 import { openShelf, shelfOf } from './depth/shelf.ts';
 import { getDepth, inTalks, withDepth } from './depth/state.ts';
+import { priceRange } from './depth/table.ts';
+import { openWorldRumors } from './depth/transfers.ts';
 import { deskLock } from './depth/window.ts';
 import { rebaseDiary, stepDay } from './day.ts';
 import { fileGrowth, growPlayer, PLAYING } from './growth.ts';
@@ -217,8 +220,9 @@ export function createFmCareer(clubIdOrCustom: string, options: CreateFmCareerOp
       ? 'A Jornada Brasil começa no servidor. O destino é o palco do Major.'
       : `Meta da diretoria: ${lowerFirst(club.boardExpectation)}.`,
   });
-  const started = withDepth(sendWelcomeInbox(opened), { shelf: shelved.shelf });
-  return { ...started, diary: createDiary(started) };
+  const started = openWorldRumors(withDepth(sendWelcomeInbox(opened), { shelf: shelved.shelf }));
+  const told = tellShelf(started, shelved.shelf, (p) => priceRange(started, p)?.[0] ?? 0);
+  return { ...told, diary: createDiary(told) };
 }
 
 // ─── Adversário e veto ───────────────────────────────────────────────────────

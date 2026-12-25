@@ -2,6 +2,7 @@
 import { FREE_AGENT_CLUB_ID, marketSalaryK } from '../../../data/realTeams.ts';
 import type { RealClub, RealPlayer } from '../../../data/realTeams.ts';
 import { clamp, formatMoneyK } from '../../career.ts';
+import { isStar } from '../../hltv/tale.ts';
 import { transferBlocker } from '../market.ts';
 import { tellNoDeal, tellTalks } from '../news.ts';
 import { absWeek, clubById, getUserClub, MAX_ROSTER, mean, pushInbox, rngFor, startersOf } from '../shared.ts';
@@ -13,7 +14,7 @@ import { isWaiting, unqueueTalk } from './desk.ts';
 import { activePromises, hasMajorSpot, isAtMajor } from './lockerRoom.ts';
 import { getPlayerKnowledge } from './scouting.ts';
 import { findPlayer, getDepth, hash01, withDepth } from './state.ts';
-import { isStar, openRivalMove, rumorFor } from './transfers.ts';
+import { openRivalMove, rumorFor } from './transfers.ts';
 import type { ClubDebt, ClubTerms, LeakEffect, MarketMove, NegotiationTable, PlayerPromiseKind, PlayerTerms, TableCode, TableHeat, TableKind, TableLever, TableTurn, DealTemper } from './types.ts';
 import {
   brokenLastYear, clubLimitK, clubTemper, dealMemoryOf, getPlayerWill, knowsTemper, limitRange, playerLimitK, playerTemper, remember, saleCapK, saleValueK, swapCandidate, WILL_REFUSES,

@@ -4,7 +4,7 @@ import type { Tournament } from '../../data/tournaments.ts';
 import type { RealClub, RealPlayer } from '../../data/realTeams.ts';
 import { absOf, findMatch, looseResults, rankAt, seasonEvents } from '../hltv/desk.ts';
 import type { EventNews, PortalDesk, PortalMatch, PortalSide } from '../hltv/desk.ts';
-import { matchSheet } from '../hltv/pages.ts';
+import { findIn, matchSheet } from '../hltv/pages.ts';
 import type { FoundPlayer, MatchSheet, PlayerGame } from '../hltv/pages.ts';
 import { getSoloClubs } from './living.ts';
 import { getSoloSquadStatus } from './soloCareer.ts';
@@ -89,14 +89,14 @@ export function getSoloPressClubs(state: SoloCareerState): RealClub[] {
 
 /** Um jogador do circuito ou o atleta, com os jogos que o registro dele guarda. */
 export function getSoloPlayer(state: SoloCareerState, fixture: SoloFixture | null, id: string): FoundPlayer | null {
-  const club = getSoloPressClubs(state).find((c) => c.players.some((p) => p.id === id)) ?? null;
-  if (id !== state.player.id) return club && { player: club.players.find((p) => p.id === id)!, club };
+  const found = findIn(getSoloPressClubs(state), id);
+  if (id !== state.player.id) return found;
   const { results } = getSoloDesk(state, fixture);
   const games = state.history.flatMap((r): PlayerGame[] => {
     const match = results.find((m) => m.id === r.id);
     return match ? [{ match, kills: r.kills, assists: null, deaths: r.deaths, adr: r.adr, rating: r.rating }] : [];
   });
-  return { player: athleteOf(state), club, games: games.slice(0, 12) };
+  return { player: athleteOf(state), club: found?.club ?? null, games: games.slice(0, 12) };
 }
 
 /** Uma partida do atleta: o mapa, o placar e a linha dele. O registro da solo não guarda a dos outros nove. */

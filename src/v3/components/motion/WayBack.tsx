@@ -11,7 +11,7 @@ export default function WayBack({ name }: { /** Nome de um endereço, o mesmo do
   if (!up) return null;
   const to = name(up);
   return (
-    <a className="way-back" data-up href={up} aria-label={t("app.voltarPara", { name: to })}>
+    <a className="way-back" href={up} aria-label={t("app.voltarPara", { name: to })}>
       <Icon name="Voltar" size={18} />
       <span>{to}</span>
     </a>

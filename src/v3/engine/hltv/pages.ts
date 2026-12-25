@@ -1,8 +1,9 @@
 // As páginas do portal: o time, o jogador e a partida, com o que o save guardou de cada um.
+import { FREE_AGENTS } from '../../data/realTeams.ts';
 import type { RealClub, RealPlayer } from '../../data/realTeams.ts';
 import type { MapId } from '../../types.ts';
 import { opensHalf, swapsBy } from '../overtime.ts';
-import { factOf, isNamed, newestFirst, turnOf } from './desk.ts';
+import { dealtIn, factOf, isNamed, newestFirst, nicksOf, turnOf } from './desk.ts';
 import type { PortalDeal, PortalDesk, PortalMatch } from './desk.ts';
 import { editionOf } from './hltvEngine.ts';
 import type { HltvArticle, HltvPortal, HltvReportLine } from './hltvEngine.ts';
@@ -71,6 +72,12 @@ export interface PlayerGame { match: PortalMatch; kills: number; assists: number
 
 /** games: de quem tem registro próprio, como o atleta da solo. */
 export interface FoundPlayer { player: RealPlayer; club: RealClub | null; games?: PlayerGame[] }
+/** Onde o mercado não anda: num clube do circuito ou entre os que estão sem clube. */
+export function findIn(clubs: RealClub[], id: string): FoundPlayer | null {
+  const club = clubs.find((c) => c.players.some((p) => p.id === id)) ?? null;
+  const player = (club?.players ?? FREE_AGENTS).find((p) => p.id === id);
+  return player ? { player, club } : null;
+}
 
 export interface PlayerSheet {
   player: RealPlayer;
@@ -90,10 +97,8 @@ export interface PlayerSheet {
 export function playerSheet(found: FoundPlayer | null, { clubs, desk, portal }: { clubs: RealClub[]; desk: PortalDesk; portal: HltvPortal }): PlayerSheet | null {
   if (!found) return null;
   const { player, club } = found;
-  const about = (a: HltvArticle) => {
-    const fact = factOf(a, desk);
-    return a.star?.nick === player.nick || (fact?.kind === 'NEGOCIO' && fact.playerId === player.id) || (!!club && isNamed(a, player.nick, club.id));
-  };
+  const about = (a: HltvArticle) =>
+    a.star?.nick === player.nick || dealtIn({ fact: factOf(a, desk) ?? undefined }).includes(player.id) || (club ? isNamed(a, player.nick, club.id) : nicksOf(a).includes(player.nick));
   const games = found.games ?? (portal.reports ?? []).flatMap((r): PlayerGame[] => {
     const line = r.lines.find(([id]) => id === player.id);
     const match = desk.results.find((m) => m.id === r.matchId);

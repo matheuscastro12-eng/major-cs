@@ -22,10 +22,12 @@ const floor = (mode: string) => FLOOR[mode] ?? 2;
 const steps = (hash: string) => hash.replace(/^#/, "").split("/").filter(Boolean);
 const modeOf = (hash: string) => steps(hash)[0] ?? "";
 
+/** O palco da partida. No HLTV solto, "partida" é a página de um jogo, como outra qualquer. */
+const onStage = ([mode, page]: string[]) => page === "partida" && mode !== "hltv";
 /** Movimento de um endereço a outro, sem saber do histórico. */
 export function moveOf(order: Order, from: string, to: string): Move {
   const a = steps(from), b = steps(to);
-  if (a[1] === "partida" || b[1] === "partida") return "scene";
+  if (onStage(a) || onStage(b)) return "scene";
   if (modeOf(from) !== modeOf(to)) return floor(modeOf(to)) >= floor(modeOf(from)) ? "in" : "out";
   for (let i = 1; i < 4; i++) {
     const list = order[a.slice(0, i).join("/")];
@@ -43,11 +45,11 @@ export function moveOf(order: Order, from: string, to: string): Move {
   return "cut";
 }
 
-/** Rolagem da página e do painel. */
-type Top = [page: number, pane: number];
+/** Rolagem da página e do painel, e o link que tirou a pessoa dali. */
+type Top = [page: number, pane: number, link?: string | null];
 /**
  * Guarda o caminho feito. Voltar para a tela anterior, por link ou pelo navegador, faz o movimento ao contrário e
- * devolve a rolagem de quando se saiu dela. Da partida, não: a tela abre no alto, onde está o resultado.
+ * devolve a rolagem de quando se saiu dela e o que foi apertado. Da partida, não: a tela abre no alto, onde está o resultado.
  */
 export function trail(order: Order, start: string) {
   const past: { hash: string; move: Move; top: Top }[] = [{ hash: start, move: "cut", top: [0, 0] }];
@@ -178,6 +180,8 @@ function cardOf(el: Element): Element | null {
   return (far && document.querySelector(`[data-travel-from=${JSON.stringify(far)}]`)) || (el.closest("[data-travel-from]") ?? el.closest("a, button, tr, li, article"));
 }
 
+/** Faixa de semanas, cabeçalho que ordena, grupo de filtros: o que troca o recorte da tela em que está. */
+const SWITCH = "nav, thead, [role=group]";
 /** O painel que troca de conteúdo (há um dentro do outro quando a tela tem abas próprias), e a tela inteira do modo. */
 const PANE = "[data-screen-in]", WHOLE = "[data-shell-in], [data-screen-in]";
 type Turn = (next: Spot, also?: () => void, how?: "instead" | "history") => void;
@@ -257,29 +261,32 @@ export function useScreen(order: Order, over: Over = {}): string {
           place(next, by);
         });
       const pane = document.querySelector(PANE),
-        { from, move, top } = walk(next.page, [window.scrollY, pane?.scrollTop ?? 0], { instead: how === "instead", history: how === "history", deeper: !!next.up }),
+        { from, move, top } = walk(next.page, [window.scrollY, pane?.scrollTop ?? 0, by.opener?.getAttribute("href")], { instead: how === "instead", history: how === "history", deeper: !!next.up }),
         whole = modeOf(from) !== modeOf(next.page),
         // Aba de dentro da mesma página: o título e as abas ficam, só o miolo troca.
         inside = !whole && steps(from)[1] === steps(next.page)[1],
-        into = () => (inside ? [...document.querySelectorAll(PANE)].pop() : document.querySelector(whole ? WHOLE : PANE)) ?? null;
+        into = () => (inside ? [...document.querySelectorAll(PANE)].pop() : document.querySelector(whole ? WHOLE : PANE)) ?? null,
+        // Trocou a semana, a ordem ou o filtro: a tela é a mesma e não sai de baixo do dedo.
+        still = inside && !!by.opener?.closest(SWITCH) && !!into()?.contains(by.opener);
       const change = () => {
         flushSync(() => {
           also?.();
           place(next, by);
           route(next.page);
         });
-        const screen = document.querySelector<HTMLElement>(PANE);
+        const screen = document.querySelector<HTMLElement>(PANE),
+          link = (to: string) => screen?.querySelector<HTMLElement>(`a[href=${JSON.stringify(to)}]`);
         // Assunto novo começa no alto. Quem volta acha a tela como deixou, e outro item da mesma tela não a tira do lugar.
-        if (top || move !== "cut") {
+        if (top || (move !== "cut" && !still)) {
           window.scrollTo(0, top?.[0] ?? 0);
           screen?.scrollTo(0, top?.[1] ?? 0);
         }
-        // O foco vai ao título de onde se chegou; na volta, ao link que tinha levado à tela de onde se saiu.
+        // O foco vai ao título de onde se chegou; na volta, ao link que tinha tirado a pessoa dali; no mesmo lugar, ao que foi apertado.
         // O botão da gaveta que acabou de fechar ainda consta com o foco, e some junto com ela.
         const at = document.activeElement;
         if (at === document.body || at?.closest("dialog:not([open])"))
-          ((top && screen?.querySelector<HTMLElement>(`a[href=${JSON.stringify(from)}]`)) || titleOf(screen))?.focus({ preventScroll: true });
-        if (hand) arrive(into(), move);
+          ((top && (link(top[2] ?? "") ?? link(from))) || (still && link(next.page)) || (inside && titleOf(into())) || titleOf(screen))?.focus({ preventScroll: true });
+        if (hand && !still) arrive(into(), move);
       };
       // Da página para a partida e de volta: escudos, mapa e placar atravessam por cima da página que se desfaz.
       if (move === "scene") {
@@ -295,7 +302,7 @@ export function useScreen(order: Order, over: Over = {}): string {
     // Esc sai da página como sai da gaveta: pelo caminho de volta que está à vista.
     const escape = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented || document.querySelector("dialog[open], :popover-open, :fullscreen") || (e.target as Element).closest?.("input, select, textarea")) return;
-      document.querySelector<HTMLElement>("a[data-up]")?.click();
+      document.querySelector<HTMLElement>(".way-back")?.click();
     };
     // Link do jogo responde no próprio clique. Pelo navegador, a troca só vinha depois do quadro seguinte.
     const click = (e: MouseEvent) => {

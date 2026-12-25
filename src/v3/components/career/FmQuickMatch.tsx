@@ -176,7 +176,7 @@ export function MatchLinks({ s, m, close }: Match & { close?: () => void }) {
       {next ? (
         <a className="fm-cta" href={fmHref("pre-jogo", next.key)} onClick={close}>{t("cup.playNext", { tag: tagOf(s, next.opponentId) })} <Icon name="Avançar" size={18} /></a>
       ) : close ? (
-        <a className="fm-cta" href="#carreira/hub" onClick={close}>{t("hall.continuar")} <Icon name="Avançar" size={18} /></a>
+        <a className="fm-cta" href="#carreira/hub" onClick={close}>{t("fm.advance.home")} <Icon name="Avançar" size={18} /></a>
       ) : (
         <a className="fm-textlink" href={fmHref("calendario", ...(m.season === s.season ? [String(m.week)] : []))}>{t("fm.record.calendar")}</a>
       )}

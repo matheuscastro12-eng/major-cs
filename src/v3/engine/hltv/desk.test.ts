@@ -97,7 +97,8 @@ describe('a mesa do portal na carreira', () => {
   it('todo resultado e todo negócio publicados sabem o placar, o preço e de quem é a foto', () => {
     const s = weeks.at(-1)!;
     const desk = getFmDesk(s);
-    for (const a of s.hltv.articles.filter((x) => x.matchId || x.kind === 'MERCADO' || x.kind === 'CIRCUITO')) {
+    // O que é de antes da carreira tem o teste dele (opening.test.ts).
+    for (const a of s.hltv.articles.filter((x) => !x.date && (x.matchId || x.kind === 'MERCADO' || x.kind === 'CIRCUITO'))) {
       expect(factOf(a, desk)).not.toBeNull();
       expect(starOf(a, s.clubs, desk)).not.toBeNull();
     }

@@ -129,7 +129,7 @@ export default function FmPreMatchScreen({
               <p className="fm-blocker">
                 <span>{stopTitle(s, blocker)}</span>
                 <a className="fm-outline" href={stopHref(s, blocker)}>
-                  {t("fm.advance.resolve")}
+                  {t(blocker.kind === "LINEUP" ? "fm.overview.vacancy" : "fm.advance.resolve")}
                 </a>
               </p>
             )}

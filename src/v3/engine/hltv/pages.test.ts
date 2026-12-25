@@ -112,7 +112,7 @@ describe('as páginas na carreira', () => {
     expect(playerSheet(findPlayer(start, player.id), first)!.numbers).toMatchObject({ basis: 'CARREIRA', maps: 0, rating: player.stats.rating, clutches: null });
     expect(playerSheet({ player, club: null }, first)).toMatchObject({ club: null, mates: [], results: [] });
     expect(playerSheet(null, first)).toBeNull();
-    expect(playerOf({ nick: player.nick, clubId: null }, start.clubs)?.id).toBe(player.id);
+    expect(playerOf(player.nick, [null], start.clubs)?.id).toBe(player.id);
   });
 
   it('save sem tabelas e sem rounds abre a mesma partida com o placar', () => {

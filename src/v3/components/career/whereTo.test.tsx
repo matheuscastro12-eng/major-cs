@@ -5,6 +5,7 @@ import { getActiveTournamentForWeek } from "../../data/tournaments";
 import { career, playWeek, quiet } from "../../engine/career/depth/testKit";
 import { openDecision } from "../../engine/career/diary";
 import * as F from "../../engine/career/fmCareer";
+import type { TranslationKey } from "../../i18n";
 import { getLocale, LOCALES, setLocale, t } from "../../i18n";
 import { ask, flat } from "../motion/over";
 import { OVER } from "../motion/order";
@@ -21,6 +22,8 @@ afterAll(() => {
   setLocale(before);
   vi.unstubAllGlobals();
 });
+/** O nome que o menu dá à página, até o "e" de "Elenco e química". */
+const named = (page: TranslationKey) => t(page).match(/^\p{L}+?(?=\s|と|与|$)/u)![0].toLowerCase();
 const links = (html: string) => [...html.matchAll(/<a [^>]*href="([^"]+)"[^>]*>(.*?)<\/a>/g)].map(([, href, text]) => ({ href, text: text.replace(/<[^>]+>/g, "") }));
 
 describe("quem muda de página diz para onde", () => {
@@ -34,12 +37,26 @@ describe("quem muda de página diz para onde", () => {
     for (const { code } of LOCALES) {
       setLocale(code);
       const html = renderToStaticMarkup(<FmDecisionFocus s={drawn} set={() => undefined} stops={stops} stop={stop} halted />),
-        // O nome que o menu dá à página, até o "e" do treino.
-        name = t("career.taticaETreino").match(/^[\p{L}]+?(?=\s|と|与)/u)![0],
         [veto] = links(html);
       expect([code, html.match(/<button/g)?.length]).toEqual([code, F.getDecisionChoices(drawn, stop.id).length]);
       expect(veto.href).toBe(`#carreira/tatica/${s.selectedMapId}/veto`);
-      expect([code, veto.text]).toEqual([code, expect.stringContaining(name)]);
+      expect([code, veto.text.toLowerCase()]).toEqual([code, expect.stringContaining(named("career.taticaETreino"))]);
+    }
+  });
+
+  it("o texto que leva a outra página traz o nome que ela tem no menu, nas dez línguas", () => {
+    const TO: [page: TranslationKey, texts: TranslationKey[]][] = [
+      ["career.taticaETreino", ["fm.choice.veto", "inbox.prepararNaTatica", "inbox.planejarTreino", "fm.overview.prepareMap", "fm.match.finishVeto", "fm.pre.board"]],
+      ["career.elenco", ["fm.overview.vacancy"]],
+      ["career.mercado", ["roster.buscarReforco"]],
+      ["ut.elencoEQuimica", ["ut.rv.complete"]],
+      ["ut.passeEBattles", ["ut.receipt.passUp"]],
+      ["hltv.ranking", ["landing.clubes"]],
+    ];
+    for (const { code } of LOCALES) {
+      setLocale(code);
+      for (const [page, texts] of TO)
+        for (const key of texts) expect([code, key, t(key).toLowerCase()]).toEqual([code, key, expect.stringContaining(named(page))]);
     }
   });
 

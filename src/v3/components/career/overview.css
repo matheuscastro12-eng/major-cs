@@ -11,6 +11,9 @@
 .fm-ov-form { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font: 500 12px/16px var(--sans); }
 .fm-overview .fm-formline { gap: 2px; }
 .fm-overview .fm-formline b { width: 16px; height: 16px; border-radius: 2px; }
+/* Vaga no quinteto: o lugar da foto fica vazio, e o texto diz onde escalar. */
+.fm-lineup-who[data-vacant] { color: var(--accent); text-align: start; }
+.fm-lineup-who[data-vacant] > span { justify-self: center; width: 36px; height: 36px; border: 1px dashed var(--control-edge); border-radius: 3px; }
 
 .fm-ov-grid {
   display: grid;
@@ -42,7 +45,9 @@
   .fm-shell .fm-ov-title { gap: 0 6px; padding-block: 4px; }
   /* As cinco marcas se explicam sozinhas; o nome fica para o leitor de tela. */
   .fm-ov-form { font-size: 0; }
-  .fm-day-line { justify-content: space-between; gap: 12px; }
+  /* Botão comprido desce para a linha de baixo em vez de espremer o texto. */
+  .fm-day-line { flex-wrap: wrap; gap: 8px 12px; }
+  .fm-shell .fm-day-line p { flex: 1 1 160px; }
   .fm-shell .fm-day-line .fm-outline { min-height: 44px; }
   .fm-shell .fm-ov-grid > section { margin-top: 12px; }
   .fm-shell .fm-ov-grid > .fm-ov-mail { margin: 0; padding-inline: 12px; }

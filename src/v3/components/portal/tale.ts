@@ -27,7 +27,7 @@ const write = (base: string, v: number, words: Record<string, string>): string =
 };
 
 const MONEY = /K$/,
-  RATING = /ating$/;
+  RATING = /ating\d?$/;
 /** Dinheiro, rating, data e nome de campeonato como cada idioma escreve. O resto vai como está. */
 function say(key: string, v: string | number): string {
   if (typeof v === "number") return MONEY.test(key) ? formatMoneyK(v) : RATING.test(key) ? formatDecimal(v, 2) : String(v);

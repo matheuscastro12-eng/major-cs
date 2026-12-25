@@ -49,7 +49,7 @@ describe('mundo que se mexe', () => {
       }
     });
     // A imprensa dá o preço que saiu do caixa, e a vaga que ela conta é a que existe no quinteto.
-    const told = weeks.flatMap((s) => s.hltv.articles.flatMap((a) => (a.fact?.kind === 'NEGOCIO' && !a.fact.rumor && a.week === s.week ? [{ s, a, fact: a.fact }] : [])));
+    const told = weeks.flatMap((s) => s.hltv.articles.flatMap((a) => (a.fact?.kind === 'NEGOCIO' && !a.fact.rumor && !a.date && a.week === s.week ? [{ s, a, fact: a.fact }] : [])));
     expect(told.length).toBeGreaterThan(5);
     for (const { s, a, fact } of told) {
       const move = closed.find((m) => m.playerId === fact.playerId && m.dueAbsWeek === F.absWeek(s))!;
