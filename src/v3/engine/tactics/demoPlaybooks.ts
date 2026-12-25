@@ -282,6 +282,25 @@ export function pickCtSetup(mapId: MapId, buy: DemoBuy, rng: Rng, weigh: SetupWe
   return { label, counts, holds };
 }
 
+/**
+ * O mesmo setup com um homem a mais neste bomb, tirado do meio ou do outro bomb: o que deixar o time mais parecido com o dos
+ * profissionais. null quando não há de onde tirar, porque ninguém deixa um bomb vazio.
+ */
+export function oneMoreAt(mapId: MapId, buy: DemoBuy, setup: CtSetup, site: Bomb): CtSetup | null {
+  if (setup.counts[site] > Math.round(averageSetup(mapId)[site])) return setup;
+  const shares = new Map(setupsFor(mapId, buy).map((s) => [s.k, s.share]));
+  const [best] = ZONES.filter((from) => from !== site && setup.counts[from] > Number(from !== 'M')).map((from) => {
+    const counts = { ...setup.counts, [from]: setup.counts[from] - 1, [site]: setup.counts[site] + 1 };
+    const label = `${counts.A}A-${counts.M}M-${counts.B}B`;
+    return { from, counts, label, share: shares.get(label) ?? 0 };
+  }).sort((a, b) => b.share - a.share);
+  if (!best) return null;
+  const holds = setup.holds.toSpliced(setup.holds.findLastIndex((h) => h.zone === best.from), 1);
+  const all = ctHolds(mapId, site);
+  const { k: landmark } = all.find((h) => !holds.some((o) => o.landmark === h.k)) ?? all[0];
+  return { label: best.label, counts: best.counts, holds: ZONES.flatMap((zone) => [...holds.filter((h) => h.zone === zone), ...(zone === site ? [{ zone, landmark }] : [])]) };
+}
+
 /** Demora mediana, em segundos, até o CT de fora chegar ao bomb. */
 export const ctRotationDelay = (mapId: DemoMapId, site: Bomb): number => getDemoPlaybook(mapId).ct.rotationDelaySec[site].p50;
 

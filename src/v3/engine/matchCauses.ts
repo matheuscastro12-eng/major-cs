@@ -51,6 +51,7 @@ export function readRoundFacts(m: LiveMatchState): RoundFacts {
     fallen: fallen.length, avenged: fallen.filter((k) => k.traded).length,
     ...(cheap && { eco: cheap }),
     ...(m.play && { play: m.play.id }),
+    ...(m.userSide === 'TR' && m.expected?.men && { waited: { site: m.expected.site, men: m.expected.men } }),
   };
 }
 

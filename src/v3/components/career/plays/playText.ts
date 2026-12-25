@@ -60,7 +60,7 @@ export function reasonText(s: F.FmCareerState, p: F.PlayOn, r: F.PlayReason): st
     case "FRESH":
       return t(r.pp > 0.3 ? "plays.why.fresh" : r.pp < -0.3 ? "plays.why.known" : "plays.why.seen");
     case "REPEAT":
-      return t("plays.why.repeat", { n: Math.max(1, Math.round(p.calls)) });
+      return r.site ? t("plays.why.crowded", { site: r.site }) : t("plays.why.repeat", { n: Math.max(1, Math.round(p.calls)) });
   }
 }
 

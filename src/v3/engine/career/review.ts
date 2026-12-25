@@ -8,7 +8,7 @@ import { imagineFacts, matchCauses, mergeTallies, tallyRounds } from '../matchCa
 import type { MatchCause } from '../matchCauses.ts';
 import { rivalLean } from './demo.ts';
 import { growPairs } from './depth/lockerRoom.ts';
-import { AGAIN } from '../plays.ts';
+import { callOdds } from '../playMemory.ts';
 import { ANTI_ECO_PROTOCOLS, BOOK_SIZE, cheapValues, getMapPlaybook, learnPlay, levelOf, setMapPlaybook, togglePlay } from './depth/playbook.ts';
 import { round1, withDepth } from './depth/state.ts';
 import { getWeeklySchedule } from './depth/staff.ts';
@@ -206,16 +206,19 @@ export const imaginedRounds = (state: FmCareerState, mapId: MapId, map: Pick<FmM
 const LEAN_PP = 50;
 /** Põe em cada round com compra a jogada que o time teria chamado, variando como no 3D. `open`: a chance de o plano deixar o livro aberto naquele round. */
 function callPlays(log: ReturnType<typeof imagineFacts>, rounds: ReturnType<typeof quickRounds>, plays: readonly PlayOn[], open: (round: number) => number, rng: () => number): ReturnType<typeof imagineFacts> {
-  const times = new Map<string, number>();
-  return log.map((r, i) => {
+  const done: ReturnType<typeof imagineFacts> = [];
+  for (const [i, r] of log.entries()) {
     const facts = r.facts!;
     const book = plays.filter((p) => p.inBook && p.play.side === facts.side);
-    if (rounds[i].pistol || facts.eco === facts.side || !book.length || (open(i + 1) < 1 && rng() >= open(i + 1))) return r;
-    const odds = book.map((p) => p.weight * AGAIN ** (times.get(p.play.id) ?? 0) * (1 + (rounds[i].mine ? p.pp : -p.pp) / LEAN_PP));
+    if (rounds[i].pistol || facts.eco === facts.side || !book.length || (open(i + 1) < 1 && rng() >= open(i + 1))) {
+      done.push(r);
+      continue;
+    }
+    const odds = book.map((p) => callOdds({ roundLog: done }, { id: p.play.id, weight: p.weight }) * (1 + (rounds[i].mine ? p.pp : -p.pp) / LEAN_PP));
     const { play } = book[weightedIndex(rng, odds)];
-    times.set(play.id, (times.get(play.id) ?? 0) + 1);
-    return { ...r, facts: { ...facts, play: play.id, ...(play.side === 'TR' && play.site && { site: play.site }) } };
-  });
+    done.push({ ...r, facts: { ...facts, play: play.id, ...(play.side === 'TR' && play.site && { site: play.site }) } });
+  }
+  return done;
 }
 
 /** As situações de um mapa: as que aconteceram no 3D ou, sem ele, as que cabem naquela sequência de rounds. */

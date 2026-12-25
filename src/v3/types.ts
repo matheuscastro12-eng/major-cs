@@ -339,8 +339,10 @@ export interface PlayCall {
   id: string;
   side: Side;
   mastery: PlayMastery;
-  /** Vezes que ela já tinha saído neste mapa. */
+  /** Quanto ela vem se repetindo, de zero a três: soma um no round em que sai e vai sumindo nos outros. */
   times: number;
+  /** Eles já esperam o time no bomb dela. */
+  awaited?: true;
   /** Jogador → posição na jogada. */
   men: Record<string, PlayerRole>;
   /** O que dela já aconteceu: as granadas da largada, as da porta, quem avançou saiu e voltou. */
@@ -573,6 +575,8 @@ export interface RoundFacts {
   eco?: Side;
   /** A jogada que o time chamou. */
   play?: string;
+  /** O bomb em que eles esperavam o nosso ataque com gente a mais, e quantos estavam lá. */
+  waited?: { site: 'A' | 'B'; men: number };
 }
 
 /** Situações em que uma partida se decide. SITE_A e SITE_B: defesa daquele bomb antes do plant. */
@@ -729,6 +733,8 @@ export interface LiveMatchState {
   targetSite: 'A' | 'B';
   /** Setup de CT sorteado das demos neste round, ex. "3A-1M-1B". Ausente em save antigo e na cena do round 14. */
   ctSetupLabel?: string | null;
+  /** O bomb em que a defesa já espera o ataque, que entrou nele duas vezes seguidas. `men`: quantos ela pôs lá, com um a mais. */
+  expected?: { site: 'A' | 'B'; men?: number } | null;
   /** Strat de TR sorteada das demos, ex. "A rápido • split". null quando vale um plano escolhido ou uma chamada. */
   trStratLabel?: string | null;
   ctRotated: boolean;

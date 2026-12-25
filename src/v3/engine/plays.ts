@@ -11,6 +11,7 @@ import { atDoor, KEPT } from './cs/state.ts';
 import type { Stage } from './cs/state.ts';
 import type { EngineWorld } from './cs/world.ts';
 import { habitRoll } from './habits.ts';
+import { addressOf, awaitedAt, callOdds, seenLately } from './playMemory.ts';
 
 /** A chave do nome da jogada nos textos. */
 export const playName = (id: string): TranslationKey => `play.${id}` as TranslationKey;
@@ -87,15 +88,6 @@ export function beat(m: LiveMatchState, step: PlayBeat): boolean {
   return true;
 }
 
-/** Quantas vezes a jogada já saiu neste mapa. */
-export const timesCalled = ({ roundLog }: Pick<LiveMatchState, 'roundLog'>, id: string): number => roundLog.filter((r) => r.facts?.play === id).length;
-
-/** Cada vez que uma jogada sai, a chance de ela sair de novo cai para esta parte: o IGL varia, para o rival não decorar. */
-export const AGAIN = 0.75;
-
-/** O que a repetição vale, em pontos no round: a primeira vez no mapa surpreende, e cada uma depois dela vale um ponto a menos. */
-export const repeatPp = (times: number): number => 0.8 - times;
-
 /**
  * Quanto organizar os cinco já rende em campo a mais do que o jogo solto das demos, em pontos no round, com times iguais e
  * compra cheia. Sai da força de duelo de quem joga a jogada, para o mesmo valor não entrar duas vezes: por uma em que ninguém
@@ -111,20 +103,17 @@ export function drawPlay(m: LiveMatchState): PlayCall | null {
   const buy = m.roundBuy?.[side];
   const book = (m.board?.plays ?? []).filter(({ id }) => { const play = playById(id); return play?.mapId === m.mapId && play.side === side; });
   if (!book.length || buy === 'pistol' || buy === 'eco') return null;
-  const chances = book.map((p) => (p.weight ?? 1) * AGAIN ** timesCalled(m, p.id));
+  const chances = book.map((p) => callOdds(m, p));
   let left = habitRoll(m, 'play') * chances.reduce((a, b) => a + b, 0);
   let k = 0;
   while (k < book.length - 1 && left >= chances[k]) left -= chances[k++];
   const { id, mastery, who } = book[k];
-  return { id, side, mastery, times: timesCalled(m, id), men: castPlay(playById(id)!, m.units.filter((u) => u.side === side), who, m.board?.anchors) };
+  const play = playById(id)!, address = addressOf(play);
+  return {
+    id, side, mastery, times: seenLately(m, id), men: castPlay(play, m.units.filter((u) => u.side === side), who, m.board?.anchors),
+    ...(address && awaitedAt(m, side) === address && { awaited: true }),
+  };
 }
-
-/** Vezes a partir da segunda em que o time já entrou neste bomb com uma jogada do livro: o rival passa a esperar ali. */
-export const repeatedHits = (m: LiveMatchState, site: 'A' | 'B'): number =>
-  Math.max(0, m.roundLog.filter((r) => { const play = playById(r.facts?.play); return play?.side === 'TR' && play.kind !== 'DEFAULT' && play.site === site; }).length - 1);
-/** O mesmo do reforço de CT: quantas vezes, da segunda em diante, eles viram este bomb cheio. */
-export const repeatedStacks = (m: LiveMatchState, site: 'A' | 'B'): number =>
-  Math.max(0, m.roundLog.filter((r) => { const play = playById(r.facts?.play); return play?.kind === 'STACK' && play.site === site; }).length - 1);
 
 // ─── Granadas ────────────────────────────────────────────────────────────────
 

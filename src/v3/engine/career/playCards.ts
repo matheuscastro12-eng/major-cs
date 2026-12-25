@@ -6,7 +6,8 @@ import type { Play, PlayKind } from '../../data/plays.ts';
 import type { RealClub, RealPlayer } from '../../data/realTeams.ts';
 import type { BoardPlay, MapId, PlayerRole, PlayMastery, Side, TeamStyle } from '../../types.ts';
 import { ATTR, clamp } from '../career.ts';
-import { AGAIN, masteryOf, playWay, repeatPp } from '../plays.ts';
+import { addressOf, AGAIN, averageRepeat } from '../playMemory.ts';
+import { masteryOf, playWay } from '../plays.ts';
 import { demoAttackShare } from '../tactics/demoPlaybooks.ts';
 import { readHeatmap, usualDefense, zoneOf } from './demo.ts';
 import { getRevealedVices } from './depthMechanics.ts';
@@ -24,7 +25,8 @@ const round1 = (n: number) => Math.round(n * 10) / 10 + 0;
 /**
  * Cada parcela do valor da jogada, em pontos nos rounds em que ela sai. LEVEL: o domínio. STAR: o homem de quem ela depende.
  * LIGHT: TR entrando onde eles deixam pouca gente. LEAN: CT com gente a mais no bomb para onde eles vão. HABIT e STYLE: o
- * que a demo mostrou deles. FRESH: quanto os rivais já viram. REPEAT: quantas vezes ela deve sair no mesmo mapa.
+ * que a demo mostrou deles. FRESH: quanto os rivais já viram. REPEAT: quantas vezes ela deve sair no mesmo mapa, e quantas o
+ * time deve entrar no mesmo bomb.
  */
 export type PlayReasonId = 'LEVEL' | 'STAR' | 'LIGHT' | 'LEAN' | 'HABIT' | 'STYLE' | 'FRESH' | 'REPEAT';
 export interface PlayReason {
@@ -95,6 +97,8 @@ const STYLE_PP: Record<TeamStyle, Partial<Record<PlayKind, number>>> = {
  */
 const SEEN = { usual: 0.7, known: 4 } as const;
 const FRESH_PP = 1.5;
+/** Parte das chamadas do lado num bomb só em que o livro já conta para eles aonde o time vai. */
+const CROWDED = 0.6;
 /** Quanto a chamada pende para a jogada que mais rende, e até onde. */
 const CALL_PP = 6;
 const CALL_RANGE = [0.5, 2] as const;
@@ -239,12 +243,15 @@ export function mapPlays(state: FmCareerState, opponent: RealClub | null, mapId:
     });
     const inBook = list.filter((p) => p.inBook);
     const calls = spreadCalls(inBook.map((p) => p.weight), rounds);
+    // Quanto do livro bate em cada bomb: é o que eles passam a esperar.
+    const into = (site: Bomb) => inBook.reduce((sum, p, i) => sum + (addressOf(p.play) === site ? calls[i] : 0), 0);
     return list.map((p): PlayOn => {
       const at = inBook.indexOf(p);
       // Fora do livro, a conta é a de quem entra nele: uma a mais para dividir os rounds.
       const times = at < 0 ? rounds / (inBook.length + 1) : calls[at];
-      // Na média das vezes em que ela sai: a primeira surpreende, e cada uma depois vale menos.
-      const repeat: PlayReason = { of: 'REPEAT', pp: round1(repeatPp(Math.max(0, times - 1) / 2)) };
+      const site = addressOf(p.play);
+      const part = site ? Math.min(1, (into(site) + (at < 0 ? times : 0)) / rounds) : 0;
+      const repeat: PlayReason = { of: 'REPEAT', pp: round1(averageRepeat(p.play, p.pp, times, part, rounds)), ...(site && part >= CROWDED && { site }) };
       return { ...p, weight: round1(p.weight), calls: at < 0 ? 0 : times, pp: round1(p.pp + repeat.pp), reasons: [...p.reasons, repeat] };
     });
   });

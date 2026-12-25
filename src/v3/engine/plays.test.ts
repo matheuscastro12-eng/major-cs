@@ -16,7 +16,8 @@ import type { Stage } from './cs/state.ts';
 import { EngineWorld } from './cs/world.ts';
 import { trianglesOf, unpackWorld } from './cs/worldFormat.ts';
 import { createLiveMatchFromLineups, startNextRound, tickLiveMatch } from './liveMatch.ts';
-import { AGAIN, castPlay, CRAFT, fieldPp, masteryOf, playName, playThrow, playWay, repeatPp } from './plays.ts';
+import { repeatPp } from './playMemory.ts';
+import { castPlay, CRAFT, fieldPp, masteryOf, playName, playThrow, playWay } from './plays.ts';
 
 const AWP_POST: Record<MapId, string> = {
   de_mirage: 'SnipersNest', de_inferno: 'Arch', de_dust2: 'MidDoors', de_ancient: 'TopofMid', de_anubis: 'Middle', de_nuke: 'Garage', de_train: 'Tunnels',
@@ -88,8 +89,7 @@ describe('o catálogo de jogadas', () => {
     expect(RAW.late).toBeGreaterThan(DRILLED.late);
     for (const key of ['start', 'read'] as const) expect([RAW[key] > DRILLED[key], DRILLED[key] > SHARP[key]]).toEqual([true, true]);
     for (const key of ['pack', 'trade'] as const) expect([RAW[key] < DRILLED[key], DRILLED[key] < SHARP[key]]).toEqual([true, true]);
-    expect([0, 1, 2, 3].map((times) => Number(repeatPp(times).toFixed(1)))).toEqual([0.8, -0.2, -1.2, -2.2]);
-    expect(AGAIN).toBeLessThan(1);
+    expect([0, 1, 2, 3].map((seen) => Number(repeatPp(seen).toFixed(1)))).toEqual([0.4, -0.6, -1.6, -2.6]);
   });
 });
 

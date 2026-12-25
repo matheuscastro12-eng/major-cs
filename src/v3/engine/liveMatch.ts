@@ -28,12 +28,13 @@ import {
 import { callInForce, isBait, noteCall, openCall } from './calls.ts';
 import { HABIT_ROUNDS, habitRoll, habitSite, habitWindow, hasHabit, hitSite, stackSite } from './habits.ts';
 import { cutRhythm, fightTilt, freshNerves, nervesAfterRound } from './nerves.ts';
-import { beat, carriesDoor, craftOf, drawPlay, fieldPp, keepNades, lateBy, livePlay, OPENING_SEC, repeatedHits, repeatedStacks, slotOf, starOf, throwNades, wayOf } from './plays.ts';
+import { awaitedAt, awaitingAt } from './playMemory.ts';
+import { beat, carriesDoor, craftOf, drawPlay, fieldPp, keepNades, lateBy, livePlay, OPENING_SEC, slotOf, starOf, throwNades, wayOf } from './plays.ts';
 import { benchLogit, cardLogit, closePrep, notePrep } from './prep.ts';
 import { isOffBook, MOVE_SHAPE, MOVE_TEMPO, planMove } from './underdog.ts';
 import { readRoundFacts } from './matchCauses.ts';
 import { sightLevel } from './sight.ts';
-import { classifyDemoBuy, EXECUTE_CLOCK_RANGE, ctHolds, ctRotationDelay, demoHeadshotRate, demoZoneOf, engineHeadStart, executeUtility, GUARDED_COST, guardedByCt, lightOn, pickCtSetup, pickTrStrat, postplantHolds, sampleFirstContact, sampleFirstZone, trHolds } from './tactics/demoPlaybooks.ts';
+import { classifyDemoBuy, EXECUTE_CLOCK_RANGE, ctHolds, ctRotationDelay, demoHeadshotRate, demoZoneOf, engineHeadStart, executeUtility, GUARDED_COST, guardedByCt, lightOn, oneMoreAt, pickCtSetup, pickTrStrat, postplantHolds, sampleFirstContact, sampleFirstZone, trHolds } from './tactics/demoPlaybooks.ts';
 import type { DemoBuy, TrShape, TrStrat, Zone } from './tactics/demoPlaybooks.ts';
 
 // ─── Regras ──────────────────────────────────────────────────────────────────
@@ -1297,6 +1298,8 @@ export const FAKE_CHANCE = 0.62;
 /** O mesmo contra quem roda no primeiro barulho, e quanto antes ele roda. */
 export const FAKE_CHANCE_EARLY = 0.92;
 const EARLY_ROTATION = 0.5;
+/** A rotação de quem já esperava o ataque num bomb: antes quando acerta, depois quando era no outro. */
+const EXPECTED_ROTATION = { right: 0.7, wrong: 1.3 };
 export const TRAP_CHANCE = 0.6;
 /** Arma que vale levar para o próximo round. */
 export const KEEP_PRICE = 1250;
@@ -1724,9 +1727,8 @@ const PLAY_SHAPE: Partial<Record<PlayKind, TrShape>> = { DEFAULT: 'default', SPL
 const RUSH_CLOCK = 104;
 /** Relógio mais baixo em que uma jogada ensaiada larga: sobra tempo de todos chegarem à porta. */
 const DOOR_CLOCK = 52;
-/** Quanto cada entrada repetida do time num bomb multiplica a chance de eles porem três lá, e quanto cada bomb cheio repetido desvia o ataque deles. */
-const BRACE = 0.6;
-const AVOID = 0.12;
+/** Quanto o ataque deles se desvia do bomb que o nosso CT encheu duas vezes seguidas. */
+const AVOID = 0.24;
 
 /** "2A-1M-2B", como nos setups das demos. */
 function zoneLabel(m: LiveMatchState, side: Side, spotOf: (u: LiveUnit) => string): string {
@@ -1813,10 +1815,12 @@ function startRound(m: LiveMatchState, rng: Rng, orders: RoundOrders = {}): void
   const [attack, defence] = m.userSide === 'TR' ? [own, null] : [null, own];
   const stack = defence?.site ?? (m.userSide === 'CT' ? stackSite(m) : null);
   const light = m.userSide === 'TR' && m.rivalLean ? lightOn(m.mapId, m.rivalLean.light) : () => 1;
-  // O CT deles reforça o bomb em que o time vem entrando com jogada.
-  const [hitA, hitB] = m.userSide === 'TR' ? [repeatedHits(m, 'A'), repeatedHits(m, 'B')] : [0, 0];
-  const braced = (counts: Record<Zone, number>) => (1 + BRACE * hitA * Number(counts.A >= 3)) * (1 + BRACE * hitB * Number(counts.B >= 3));
-  const setup = pickCtSetup(m.mapId, m.roundBuy.CT, tacticsRng, (counts) => (stack ? stackWeight(counts[stack]) : 1) * light(counts) * braced(counts));
+  const usualSetup = pickCtSetup(m.mapId, m.roundBuy.CT, tacticsRng, (counts) => (stack ? stackWeight(counts[stack]) : 1) * light(counts));
+  // Quem entra sempre no mesmo bomb é esperado: a defesa põe um a mais lá. De CT, com jogada no round, cada um fica no lugar da prancheta.
+  const awaited = !m.board?.plays ? null : m.userSide === 'TR' ? awaitedAt(m, 'TR') : awaitingAt(m);
+  const loaded = awaited && !stack && !ctPlay ? oneMoreAt(m.mapId, m.roundBuy.CT, usualSetup, awaited) : null;
+  const setup = loaded ?? usualSetup;
+  m.expected = awaited && { site: awaited, ...(loaded && { men: loaded.counts[awaited] }) };
   const rush = (side: Side) => m.pauseRound === m.round && hasHabit(m, 'PAUSA_PREVISIVEL', side);
   const pace = (side: Side) => (own && side === m.userSide ? MOVE_TEMPO[own.kind] : STYLE_TEMPO[rush(side) ? 'AGRESSIVO' : orders.styles?.[side] ?? styleOf(m, side)]);
   const tempo = { TR: pace('TR'), CT: pace('CT') };
@@ -1826,8 +1830,9 @@ function startRound(m: LiveMatchState, rng: Rng, orders: RoundOrders = {}): void
   // O bomb que se ensaiou atacar, o que o rival repete sem perceber ou o lado para onde ele pende no mapa de calor.
   const roll = habitRoll(m, 'bomb');
   const favorite = m.userSide === 'TR' ? hitSite(m) : hasHabit(m, 'EXECUCAO_REPETIDA', 'TR') ? habitSite(m) : null;
-  // Bomb que o time encheu mais de uma vez: eles passam a ir no outro.
-  const away = m.userSide === 'CT' ? AVOID * (repeatedStacks(m, 'B') - repeatedStacks(m, 'A')) : 0;
+  // Bomb que o time encheu duas vezes seguidas: eles passam a ir mais no outro.
+  const full = m.userSide === 'CT' ? awaitedAt(m, 'CT') : null;
+  const away = full ? (full === 'A' ? -AVOID : AVOID) : 0;
   const usual = favorite ? (roll < HABIT_ROUNDS ? favorite : null) : m.userSide === 'CT' && m.rivalLean ? (roll < m.rivalLean.attackA + away ? 'A' : 'B') : null;
   // O fake começa apontado para a isca, e troca na hora. O default vai para o lado em que a C4 espera.
   const called = trPlay?.kind === 'FAKE' ? otherSite(trPlay.site!) : trPlay && (trPlay.site ?? bombSide(m, trPlay));
@@ -1969,6 +1974,27 @@ function tellNerves(m: LiveMatchState): void {
   say(m, 'IGL', [NERVE_LINES[event.kind](pair.map((u) => u.nick))]);
 }
 
+/** O costume de um dos times mudou, e o IGL diz o que viu: uma frase por vez, e nada quando os lados vão trocar. */
+function tellHabit(m: LiveMatchState): void {
+  if (!m.board?.plays || m.finished || swapsBy(m.round + 1) > swapsBy(m.round)) return;
+  const before = { roundLog: m.roundLog.slice(0, -1) };
+  const turned = (read: (log: Pick<LiveMatchState, 'roundLog'>) => 'A' | 'B' | null): 'A' | 'B' | null => { const [was, now] = [read(before), read(m)]; return now !== was ? now : null; };
+  if (m.userSide === 'TR') {
+    const [last, told] = [m.roundLog, before.roundLog].map((log) => log[log.length - 1]?.facts?.waited);
+    if (last && last.site !== told?.site) return say(m, 'IGL', [`Eles já puseram ${last.men} no ${last.site}.`]);
+    const next = turned((log) => awaitedAt(log, 'TR'));
+    if (next) return say(m, 'IGL', [`De novo no ${next}. Na próxima eles esperam lá.`]);
+    if (last && !awaitedAt(m, 'TR')) say(m, 'IGL', [`Eles pararam de esperar no ${last.site}.`]);
+    return;
+  }
+  const full = turned((log) => awaitedAt(log, 'CT'));
+  if (full) return say(m, 'IGL', [`Reforço no ${full} de novo. Agora eles vão mais no ${otherSite(full)}.`]);
+  const theirs = turned(awaitingAt);
+  // O deles muda toda hora: vale a primeira vez de cada bomb nesta metade.
+  const known = theirs && before.roundLog.some((r, i) => r.facts?.side === 'CT' && awaitingAt({ roundLog: before.roundLog.slice(0, i + 1) }) === theirs);
+  if (theirs && !known) say(m, 'IGL', [`Eles foram de novo no ${theirs}. A gente já espera lá.`]);
+}
+
 /** Round 1 e o primeiro depois da troca de lado. */
 export const isPistolRound = (round: number) => round === 1 || round === HALFTIME_AFTER_ROUND + 1;
 
@@ -2062,6 +2088,7 @@ function endRound(m: LiveMatchState, winnerSide: Side, reason: RoundEndReason): 
   }
   tellPlan(m, userWon);
   tellNerves(m);
+  tellHabit(m);
   if (coachAfterRound(m)) say(m, 'IGL', ['Eles mudaram alguma coisa. Fica de olho no ritmo deles.', 'O banco deles mexeu. Não é o mesmo time de antes.']);
 }
 
@@ -2768,7 +2795,7 @@ function step(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng): void {
       if (call) noteCall(m, call.id, { noticedAt: m.roundElapsedSec });
     }
     const knownAt = m.noticedClockSec ?? (m.sim ? -Infinity : m.executeAtClockSec);
-    if (!m.ctRotated && !m.hushed && m.roundClockSec <= knownAt - ctRotationDelay(m.mapId, m.targetSite) * toldBy(m) * readSpeed(m.units, 'CT') * craftOf(m, 'CT').read * (hasHabit(m, 'ROTACIONA_CEDO', 'CT') ? EARLY_ROTATION : 1)) {
+    if (!m.ctRotated && !m.hushed && m.roundClockSec <= knownAt - ctRotationDelay(m.mapId, m.targetSite) * toldBy(m) * readSpeed(m.units, 'CT') * craftOf(m, 'CT').read * (hasHabit(m, 'ROTACIONA_CEDO', 'CT') ? EARLY_ROTATION : 1) * (m.expected ? EXPECTED_ROTATION[m.expected.site === m.targetSite ? 'right' : 'wrong'] : 1)) {
       m.ctRotated = true;
       // O plano pode ser do bomb antigo: a tabela dele mandaria a defesa para o lado errado.
       const plan = planOf(m);

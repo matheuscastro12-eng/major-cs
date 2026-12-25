@@ -7,7 +7,7 @@ import { cheapSide } from './matchCauses.ts';
 import { nervesPp, rivalMood } from './nerves.ts';
 import type { Mood } from './nerves.ts';
 import { HALFTIME_AFTER_ROUND, isMapPoint, opensHalf } from './overtime.ts';
-import { repeatPp } from './plays.ts';
+import { playedPp } from './playMemory.ts';
 
 /** A soma do banco num round não passa disto: nenhuma semana joga a partida sozinha. */
 export const MAX_BENCH_PP = 15;
@@ -116,9 +116,9 @@ function playbookPp(m: LiveMatchState): number {
   return (m.userSide === 'CT' ? ct : tr) + (isLive(m, { when: 'PISTOL' }) ? pistol : 0) + (topicNow(m, 'ANTI_ECO') ? antiEco : 0);
 }
 
-/** O valor da ficha neste round. O da jogada muda com as vezes que ela já saiu no mapa. */
+/** O valor da ficha neste round. O da jogada muda com o que eles já viram dela e do bomb em que ela entra. */
 const cardPp = (m: LiveMatchState, card: PrepCard): number =>
-  (card.repeat !== undefined && m.play && m.play.id === card.play ? Math.round((card.pp - card.repeat + repeatPp(m.play.times)) * 10) / 10 : ppNow(m, card));
+  (card.repeat !== undefined && m.play && m.play.id === card.play ? playedPp(card.pp - card.repeat, m.play.times, m.play.awaited === true) : ppNow(m, card));
 
 /**
  * Vantagem do usuário em logit, por duelo: fichas, técnico, plano, fala e livro, com o teto do round. `foe` é o outro do
