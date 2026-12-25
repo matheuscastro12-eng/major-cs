@@ -14,9 +14,10 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { MAP_IDS } from '../src/v3/data/maps.ts';
 import { MeshRay } from '../src/v3/engine/render3d/meshRay.ts';
-import { LOOSE, parseLightData, parseMapShape, sampleLight } from '../src/v3/engine/render3d/navPaths.ts';
+import { LOOSE, parseLightData, sampleLight } from '../src/v3/engine/render3d/navPaths.ts';
 import type { MapNavData } from '../src/v3/engine/render3d/navPaths.ts';
 import type { MapId, MapMeta } from '../src/v3/types.ts';
+import { readShape, writeShape } from './shapeFile.ts';
 
 const DIR = new URL('../public/maps3d/', import.meta.url).pathname;
 /** Tudo em metros. */
@@ -44,6 +45,14 @@ const TILTED_REACH = 0.8;
 const SINK = 0.012;
 /** Mancha menor que isto, em m², não vale os triângulos. */
 const SPECK = 0.12;
+/**
+ * Laje que perdeu triângulos na redução: pelos furos em estrela aparecia, um palmo abaixo, a folha de baixo, e se pisava nela.
+ * Altura da laje e a da folha, nas unidades da cena. Furo maior que HOLE_AREA, em m², ou com menos de
+ * HOLE_RIM da volta na laje, é piso mais baixo de verdade.
+ */
+const SLABS: Partial<Record<MapId, { top: number; under: number }>> = { de_train: { top: 3.2612, under: 3.081 } };
+const HOLE_AREA = 25;
+const HOLE_RIM = 0.7;
 
 interface Surface { y: number; tri: number }
 interface Fill { i: number; k: number; plane: number; y: number; far: number; from: [number, number]; stop: boolean }
@@ -64,7 +73,7 @@ function fill(mapId: MapId): void {
   const pos = new Float32Array(raw, 8, nv * 3);
   const uv = new Float32Array(raw, 8 + nv * 12, nv * 2);
   const idx = new Uint32Array(raw, 8 + nv * 20, nt * 3);
-  const shape = parseMapShape(buffer(`${mapId}_shape.bin`));
+  const shape = readShape(`${DIR}${mapId}_shape.bin`);
   // Remendar o remendo empilharia piso sobre piso: volte ao arquivo original antes (git checkout).
   if (shape.filled < shape.of.length) return console.log(`${mapId}: já tem os pisos remendados, nada a fazer`);
   const lightRaw = buffer(`${mapId}_light.bin`);
@@ -303,10 +312,7 @@ function fill(mapId: MapId): void {
       bytes(idx), bytes(Uint32Array.from(quads.flatMap((_, i) => [0, 1, 2, 0, 2, 3].map((k) => nv + i * 4 + k)))),
     ]));
     const faces = Uint16Array.from([...shape.of, ...quads.flatMap((q) => [q.plane, q.plane])]);
-    writeFileSync(`${DIR}${mapId}_shape.bin`, Buffer.concat([
-      bytes(Uint32Array.of(shape.table.length / 4, faces.length)), bytes(shape.table), bytes(faces),
-      Buffer.alloc(faces.length % 2 ? 2 : 0), bytes(Uint32Array.of(shape.filled)),
-    ]));
+    writeShape(`${DIR}${mapId}_shape.bin`, { table: shape.table, of: faces, filled: shape.filled });
     writeFileSync(`${DIR}${mapId}_meta.json`, text.replace(/"vertices": \d+/, `"vertices": ${nv + corners.length}`).replace(/"triangles": \d+/, `"triangles": ${nt + quads.length * 2}`));
   }
 
@@ -351,5 +357,96 @@ function fill(mapId: MapId): void {
   writeFileSync(`${DIR}${mapId}_light.bin`, Buffer.from(lightRaw));
 }
 
+/** Fecha os furos da laje no plano dela, com uma célula de sobra por baixo do piso que ficou. */
+function mend(mapId: MapId): void {
+  const slab = SLABS[mapId];
+  if (!slab) return;
+  const text = readFileSync(`${DIR}${mapId}_meta.json`, 'utf8');
+  const meta = JSON.parse(text) as MapMeta;
+  const metre = 100 / (meta.radarTransform.scale * 1024) / 0.0254;
+  const raw = buffer(`${mapId}.bin`);
+  const [nv, nt] = new Uint32Array(raw, 0, 2);
+  const [pos, uv, idx] = [new Float32Array(raw, 8, nv * 3), new Float32Array(raw, 8 + nv * 12, nv * 2), new Uint32Array(raw, 8 + nv * 20, nt * 3)];
+  const shape = readShape(`${DIR}${mapId}_shape.bin`);
+  const cell = 0.08 * metre;
+  const near = (y: number, level: number) => Math.abs(y - level) < 0.03 * metre;
+
+  // ── De que altura é o piso em cada célula: a laje, a folha de baixo ou outra coisa ──
+  const levels = new Map<string, number>();
+  const area = new Map<number, number>();
+  const TOP = 1;
+  const UNDER = 2;
+  for (let t = 0; t < nt; t++) {
+    const p = [0, 1, 2].flatMap((v) => [...pos.subarray(idx[t * 3 + v] * 3, idx[t * 3 + v] * 3 + 3)]);
+    const level = [1, 4, 7].every((v) => near(p[v], slab.top)) ? TOP : [1, 4, 7].every((v) => near(p[v], slab.under)) ? UNDER : 0;
+    if (!level) continue;
+    const size = Math.abs((p[3] - p[0]) * (p[8] - p[2]) - (p[5] - p[2]) * (p[6] - p[0])) / 2;
+    if (level === TOP) area.set(shape.of[t], (area.get(shape.of[t]) ?? 0) + size);
+    const at = (v: number) => Math.round(v / cell);
+    for (let k = at(Math.min(p[2], p[5], p[8])); k <= at(Math.max(p[2], p[5], p[8])); k++) for (let i = at(Math.min(p[0], p[3], p[6])); i <= at(Math.max(p[0], p[3], p[6])); i++) {
+      const side = [0, 3, 6].map((v) => { const w = (v + 3) % 9; return (p[w] - p[v]) * (k * cell - p[v + 2]) - (p[w + 2] - p[v + 2]) * (i * cell - p[v]); });
+      if (side.every((v) => v >= -1e-7) || side.every((v) => v <= 1e-7)) levels.set(`${i},${k}`, (levels.get(`${i},${k}`) ?? 0) | level);
+    }
+  }
+  const hole = (key: string) => levels.get(key) === UNDER;
+  const beside = (key: string) => { const [i, k] = key.split(',').map(Number); return [`${i + 1},${k}`, `${i - 1},${k}`, `${i},${k + 1}`, `${i},${k - 1}`]; };
+  const seen = new Set<string>();
+  const holes: string[][] = [];
+  let square = 0;
+  for (const start of levels.keys()) {
+    if (!hole(start) || seen.has(start)) continue;
+    const group = [start];
+    seen.add(start);
+    for (let n = 0; n < group.length; n++) for (const key of beside(group[n])) if (hole(key) && !seen.has(key)) { seen.add(key); group.push(key); }
+    const size = (group.length * cell ** 2) / metre ** 2;
+    const rim = group.flatMap(beside).filter((key) => !hole(key));
+    if (size > HOLE_AREA || size < 0.02 || rim.filter((key) => ((levels.get(key) ?? 0) & TOP) > 0).length < rim.length * HOLE_RIM) continue;
+    holes.push(group);
+    square += size;
+  }
+  console.log(`${mapId}: ${holes.length} furos na laje, ${square.toFixed(1)} m²`);
+  if (!holes.length) return;
+
+  // ── Cada furo, os maiores retângulos que cabem entre a laje e ele: a sobra fica escondida por baixo dela ──
+  const plane = [...area].sort((a, b) => b[1] - a[1])[0][0];
+  const done = new Set<string>();
+  const corners: number[] = [];
+  for (const group of holes) {
+    const at = group.map((key) => key.split(',').map(Number));
+    const [x0, x1, z0, z1] = [Math.min(...at.map(([i]) => i)) - 1, Math.max(...at.map(([i]) => i)) + 1, Math.min(...at.map(([, k]) => k)) - 1, Math.max(...at.map(([, k]) => k)) + 1];
+    const free = (i: number, k: number) => i >= x0 && i <= x1 && k >= z0 && k <= z1 && levels.has(`${i},${k}`) && !done.has(`${i},${k}`);
+    for (const [i, k] of at) {
+      if (done.has(`${i},${k}`)) continue;
+      const box = [i, i, k, k];
+      for (let grown = true; grown;) {
+        grown = false;
+        const [a, b, c, d] = box;
+        const line = (n: number, spot: (q: number) => [number, number]) => Array.from({ length: n }, (_, q) => spot(q)).every(([p, q]) => free(p, q));
+        if (line(d - c + 1, (q) => [a - 1, c + q])) { box[0]--; grown = true; }
+        if (line(d - c + 1, (q) => [b + 1, c + q])) { box[1]++; grown = true; }
+        const wide = box[1] - box[0] + 1;
+        if (line(wide, (q) => [box[0] + q, c - 1])) { box[2]--; grown = true; }
+        if (line(wide, (q) => [box[0] + q, d + 1])) { box[3]++; grown = true; }
+      }
+      for (let p = box[0]; p <= box[1]; p++) for (let q = box[2]; q <= box[3]; q++) done.add(`${p},${q}`);
+      const [xa, xb, za, zb, y] = [(box[0] - 0.5) * cell, (box[1] + 0.5) * cell, (box[2] - 0.5) * cell, (box[3] + 0.5) * cell, slab.top - SINK * metre];
+      corners.push(xa, y, za, xa, y, zb, xb, y, zb, xb, y, za);
+    }
+  }
+  const quads = corners.length / 12;
+  console.log(`  ${quads * 2} triângulos (+${((quads * 200) / nt).toFixed(1)}%), no plano ${plane}`);
+  writeFileSync(`${DIR}${mapId}.bin`, Buffer.concat([
+    bytes(Uint32Array.of(nv + quads * 4, nt + quads * 2)), bytes(pos), bytes(Float32Array.from(corners)),
+    bytes(uv), bytes(Float32Array.from({ length: quads * 8 }, (_, i) => (i % 2 ? 0.5 - corners[(i >> 1) * 3 + 2] / 100 : 0.5 + corners[(i >> 1) * 3] / 100))),
+    bytes(idx), bytes(Uint32Array.from({ length: quads * 6 }, (_, i) => nv + Math.floor(i / 6) * 4 + [0, 1, 2, 0, 2, 3][i % 6])),
+  ]));
+  const faces = Uint16Array.from([...shape.of, ...Array<number>(quads * 2).fill(plane)]);
+  writeShape(`${DIR}${mapId}_shape.bin`, { table: shape.table, of: faces, filled: shape.filled });
+  writeFileSync(`${DIR}${mapId}_meta.json`, text.replace(/"vertices": \d+/, `"vertices": ${nv + quads * 4}`).replace(/"triangles": \d+/, `"triangles": ${nt + quads * 2}`));
+}
+
 const wanted = process.argv.slice(2) as MapId[];
-for (const id of wanted.length ? wanted : MAP_IDS) fill(id);
+for (const id of wanted.length ? wanted : MAP_IDS) {
+  fill(id);
+  mend(id);
+}

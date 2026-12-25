@@ -15,6 +15,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { MAP_IDS } from '../src/v3/data/maps.ts';
 import type { MapId } from '../src/v3/types.ts';
+import { writeShape } from './shapeFile.ts';
 
 const DIR = new URL('../public/maps3d/', import.meta.url).pathname;
 /** Célula usada na redução de cada mapa, em unidades da cena: é o tamanho do erro a desfazer. */
@@ -823,10 +824,7 @@ function refine(mapId: MapId, last: boolean): void {
   const used = [...new Set(wears)].filter((r) => r !== NONE);
   const rank = new Map(used.map((r, i) => [r, i]));
   const table = new Float32Array(used.flatMap((r) => [...planes[r].n, planes[r].area]));
-  writeFileSync(`${DIR}${mapId}_shape.bin`, Buffer.concat([
-    Buffer.from(new Uint32Array([used.length, faces.length]).buffer), Buffer.from(table.buffer),
-    Buffer.from(Uint16Array.from(wears, (r) => rank.get(r) ?? NONE).buffer),
-  ]));
+  writeShape(`${DIR}${mapId}_shape.bin`, { table, of: Uint16Array.from(wears, (r) => rank.get(r) ?? NONE) });
   console.log(`${mapId}: ${used.length} planos, ${(100 * flat / all).toFixed(1)}% da área plana, ${nt - keep.length} lascas fora, ${patches.length} triângulos tapando fendas, ${bridges.length} pontes, ${pressed.length} encostados, maior ajuste ${moved.toFixed(2)}`);
 }
 

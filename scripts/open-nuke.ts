@@ -9,7 +9,8 @@
  * Depois: node --max-old-space-size=3000 scripts/bake-nav3d.ts de_nuke && node scripts/bake-sight3d.ts de_nuke
  */
 import { readFileSync, writeFileSync } from 'node:fs';
-import { LOOSE, parseMapShape } from '../src/v3/engine/render3d/navPaths.ts';
+import { LOOSE } from '../src/v3/engine/render3d/navPaths.ts';
+import { readShape, writeShape } from './shapeFile.ts';
 
 const DIR = new URL('../public/maps3d/', import.meta.url).pathname;
 type V3 = [number, number, number];
@@ -41,8 +42,7 @@ const buffer = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLen
 const [vertices, triangles] = new Uint32Array(buffer, 0, 2);
 const position = new Float32Array(buffer, 8, vertices * 3);
 const index = new Uint32Array(buffer, 8 + vertices * 20, triangles * 3);
-const shapeFile = readFileSync(`${DIR}de_nuke_shape.bin`);
-const shape = parseMapShape(shapeFile.buffer.slice(shapeFile.byteOffset, shapeFile.byteOffset + shapeFile.byteLength) as ArrayBuffer);
+const shape = readShape(`${DIR}de_nuke_shape.bin`);
 
 const corners = (t: number) => [0, 1, 2].map((k): V3 => [0, 1, 2].map((axis) => position[index[t * 3 + k] * 3 + axis]) as V3);
 const all = Array.from({ length: triangles }, (_, t) => t);
@@ -87,10 +87,7 @@ if (gone.size) {
     ...added.flatMap((_, i) => [0, 1, 2, 0, 2, 3].map((k) => vertices + i * 4 + k))]);
   const bytes = (view: ArrayBufferView) => Buffer.from(view.buffer, view.byteOffset, view.byteLength);
   writeFileSync(`${DIR}de_nuke.bin`, Buffer.concat([bytes(Uint32Array.of(nv, nt)), bytes(points), bytes(uvs), bytes(faces)]));
-  writeFileSync(`${DIR}de_nuke_shape.bin`, Buffer.concat([
-    bytes(Uint32Array.of(shape.table.length / 4, nt)), bytes(shape.table),
-    bytes(Uint16Array.from([...kept.map((t) => shape.of[t]), ...added.flatMap((q) => [q.plane, q.plane])])),
-  ]));
+  writeShape(`${DIR}de_nuke_shape.bin`, { table: shape.table, of: Uint16Array.from([...kept.map((t) => shape.of[t]), ...added.flatMap((q) => [q.plane, q.plane])]) });
   console.log(`porta: ${gone.size} triângulos fora, ${added.length * 2} no batente`);
 }
 
