@@ -198,6 +198,11 @@ export const winProbability = (strengthGap: number) => 1 / (1 + Math.exp(-streng
 export const vrsExpectation = (pointsGap: number) => 1 / (1 + Math.exp(-pointsGap / 420));
 
 export const tierForRank = (rank: number): ClubTier => (rank <= 16 ? 1 : rank <= 36 ? 2 : 3);
+/**
+ * A posição em degraus, para medir distância entre dois clubes. Do 40º para baixo a tabela é apertada: cinco posições
+ * lá valem uma no topo.
+ */
+export const rungOf = (rank: number): number => (rank <= 40 ? rank : 40 + (rank - 40) * 0.2);
 
 export function rankClubs(clubs: RealClub[]): RealClub[] {
   return [...clubs]

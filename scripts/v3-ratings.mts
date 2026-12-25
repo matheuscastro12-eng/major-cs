@@ -6,26 +6,22 @@
 //  2. Amostra pequena, ou feita em outro time, puxa para o nível do time no ranking oficial da Valve.
 //  3. O time anda metade da distância entre a média dele e o que a posição nesse ranking pede.
 //  4. A curva vira overall. O capitão ganha o que o placar não mostra, e nome consagrado tem piso.
+// O resto do circuito (circuit.json) usa a mesma régua, sem piso de elite: a base da lista chega a 60.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { FORMER_CLUBS, FREE_AGENTS_BR, PLAYER_ROLES, REAL_CLUBS, VRS_2026_12_07 } from '../src/v3/data/realTeams.ts';
+import { CIRCUIT_CLUBS } from '../src/v3/data/circuitClubs.ts';
+import { CIRCUIT, FORMER_CLUBS, FREE_AGENTS_BR, PLAYER_ROLES, REAL_CLUBS, VRS_2026_12_07 } from '../src/v3/data/realTeams.ts';
 import type { PlayerRole } from '../src/v3/types.ts';
+import type { Person, Stats } from './v3-people.mts';
 
 const OUT = 'src/v3/data/playerRatings.json';
 const dir = process.argv[2] ?? 'src/data';
 const read = (path: string) => JSON.parse(readFileSync(path, 'utf8'));
 
-interface Real {
-  bo3: number | null; nick: string; role: string; team?: number | null;
-  roles?: { awp?: number; tEntry?: number; tLurk?: number; tTrade?: number; ctAnchor?: number } | null;
-  s?: { rounds: number; rating: number; kpr: number; apr: number; adr: number; fkpr: number; hsk: number } | null;
-  t1?: { rounds: number; rating: number; kpr: number; adr: number } | null;
-  smp?: { rounds: number; kast: number } | null;
-}
 interface Base { id: string; nick: string; role: string; aim: number; igl?: number }
 interface Row { o: number; r: PlayerRole; s?: number[]; d?: number[]; w: [number, PlayerRole] }
 
-const stats = read(resolve(dir, 'player-stats-2026.json')) as { players: Record<string, Real>; teams: Record<string, { name: string }> };
+const stats = read(resolve(dir, 'player-stats-2026.json')) as Stats;
 const attrs = read(resolve(dir, 'player-attrs-2026.json')) as Record<string, { a: Record<string, number>; h: Record<string, number> }>;
 const bo3 = read('src/data/bo3-2026.json') as { id: string; team: string; honors?: string; players: Base[] }[];
 let before: Record<string, Row> = {};
@@ -48,7 +44,7 @@ const expected = (rank: number) => 6.786 - 0.423 * Math.log(rank + 4);
 /** Time que trocou de nome depois do arquivo de elencos: é o nome novo que está na estatística. */
 const RENAMED: Record<string, string> = { Sharks: 'DENDELE' };
 
-function adjusted(p: Real | undefined, prior: number, sameTeam: boolean): number | null {
+function adjusted(p: Person | undefined, prior: number, sameTeam: boolean): number | null {
   const s = p?.s;
   if (!s || s.rounds < 100) return null;
   const top = Math.min(p.t1?.rounds ?? 0, s.rounds), rest = s.rounds - top;
@@ -72,7 +68,7 @@ const iglBonus = (overall: number) => clamp(4.5 - 0.35 * (overall - 72), 1, 5);
 const SUPPORT_BONUS = 2;
 
 /** Quanto o jogador já faz de cada função, pelos rounds de verdade. */
-function roleScores(nick: string, p: Real | undefined, curated: PlayerRole | null): Record<PlayerRole, number> {
+function roleScores(nick: string, p: Person | undefined, curated: PlayerRole | null): Record<PlayerRole, number> {
   const base = baseOf.get(nick.toLowerCase())?.p, r = p?.roles ?? {}, is = (role: string, v: number) => (p?.role === role ? v : 0);
   return {
     IGL: (base?.role === 'IGL' || curated === 'IGL' ? 1.6 : 0) + is('IGL', 1.2) + Math.max(0, (base?.igl ?? 0) - 70) * 0.03,
@@ -89,7 +85,7 @@ const assign = (scores: Record<PlayerRole, number>[]) =>
 
 const round = (v: number, at = 2) => Math.round(v * 10 ** at) / 10 ** at;
 /** Rating na escala da HLTV, ADR, KAST e impacto. */
-function numbers(p: Real | undefined, level: number | null): number[] | undefined {
+function numbers(p: Person | undefined, level: number | null): number[] | undefined {
   if (!p?.s || level == null || p.s.rounds < 300) return undefined;
   const elite = p.t1 && p.t1.rounds >= 500 ? p.t1 : null, kpr = elite?.kpr ?? p.s.kpr * 0.95;
   const rating = 0.95 + (level - 5.15) * 0.229;
@@ -113,25 +109,29 @@ function shapeOf(key: string | undefined, role: PlayerRole): number[] | null {
 }
 
 const out: Record<string, Row> = {};
-const shapes: { id: string; role: PlayerRole; raw: number[] }[] = [];
+const shapes: { id: string; role: PlayerRole; raw: number[]; scene: boolean }[] = [];
+const valveName = new Map(CIRCUIT_CLUBS.map((c) => [c.id, c.valve.toLowerCase()]));
+/** Entre quem não tem número nenhum, dois pontos para cima ou para baixo: cinco iguais não são um time. */
+const spread = (id: string) => ([...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 997, 7) % 5) - 2;
 for (const club of REAL_CLUBS) {
+  const scene = CIRCUIT[club.id];
   const starters = club.players.filter((p) => p.isStarter);
-  const team = bo3.find((t) => t.players.some((p) => p.nick === starters[0].nick) && t.players.some((p) => p.nick === starters[1].nick));
+  const team = scene ? undefined : bo3.find((t) => t.players.some((p) => p.nick === starters[0].nick) && t.players.some((p) => p.nick === starters[1].nick));
   const prior = expected(VRS_2026_12_07[club.id][0]);
   const rows = starters.map((p) => {
-    const key = keyOf(p.nick), real = key ? stats.players[key] : undefined;
+    const key = scene ? scene.players.find(([nick]) => nick === p.nick)?.[4] ?? undefined : keyOf(p.nick), real = key ? stats.players[key] : undefined;
     const now = stats.teams[String(real?.team)]?.name;
-    const sameTeam = !team || now === team.team || now === RENAMED[team.team];
+    const sameTeam = scene ? now?.toLowerCase() === valveName.get(club.id) : !team || now === team.team || now === RENAMED[team.team];
     return { p, key, real, level: adjusted(real, prior, sameTeam) };
   });
   const known = rows.flatMap((r) => (r.level == null ? [] : [r.level]));
   const shift = known.length >= 3 ? (prior - mean(known)) / 2 : 0;
-  const roles = assign(rows.map((r) => roleScores(r.p.nick, r.real, team ? null : (before[r.p.id]?.w[1] ?? r.p.role))));
+  const roles = assign(rows.map((r) => roleScores(r.p.nick, r.real, team || scene ? null : (before[r.p.id]?.w[1] ?? r.p.role))));
   rows.forEach(({ p, key, real, level }, i) => {
     const was = before[p.id]?.w ?? [p.overall, p.role];
     const role = roles[i];
     // Sem estatística: meio caminho entre o nível do time e a nota que ele já tinha.
-    let overall = level == null ? (curve(prior) - 1 + was[0]) / 2 : curve(level + shift);
+    let overall = level == null ? (scene ? curve(prior) - 1 + spread(p.id) : (curve(prior) - 1 + was[0]) / 2) : curve(level + shift);
     if (role === 'IGL') overall += iglBonus(overall);
     else if (level != null && real!.role === 'Support') overall += SUPPORT_BONUS;
     const elite = real?.t1?.rounds ?? 0, fame = baseOf.get(p.nick.toLowerCase())?.p.aim;
@@ -142,13 +142,14 @@ for (const club of REAL_CLUBS) {
     // Número alto só contra time pequeno não faz craque: quem quase não enfrentou a elite passa no máximo oito pontos.
     if (level != null && elite < 300) overall = Math.min(overall, curve(prior) + 8);
     const raw = shapeOf(key, role);
-    if (raw) shapes.push({ id: p.id, role, raw });
-    out[p.id] = { o: clamp(Math.round(overall), 66, 96), r: role, s: numbers(real, level), w: was };
+    if (raw) shapes.push({ id: p.id, role, raw, scene: !!scene });
+    const o = clamp(Math.round(overall), scene ? 60 : 66, 96);
+    out[p.id] = { o, r: role, s: numbers(real, level), w: scene ? [o, role] : was };
   });
 }
 // O perfil é a diferença para quem faz a mesma função: soma zero, para não mudar a força.
 for (const role of PLAYER_ROLES) {
-  const same = shapes.filter((s) => s.role === role), usual = same[0].raw.map((_, k) => mean(same.map((s) => s.raw[k])));
+  const same = shapes.filter((s) => s.role === role), elite = same.filter((s) => !s.scene), usual = same[0].raw.map((_, k) => mean(elite.map((s) => s.raw[k])));
   for (const { id, raw } of same) {
     const d = raw.map((v, k) => clamp((v - usual[k]) * 1.5, -6, 6)), off = mean(d);
     out[id].d = d.map((v) => Math.round(v - off));

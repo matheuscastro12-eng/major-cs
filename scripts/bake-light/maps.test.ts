@@ -1,12 +1,13 @@
 // Os mapas como saem do forno (public/maps3d): o que se desenha tem de cobrir o chão em que se joga, e o terreno de fora
 // não pode atravessá-lo. Trocou a malha ou a regra do forno, asse de novo com scripts/bake-light.mjs.
-// Ancient, Anubis e Nuke ainda estão com o assado antigo e entram aqui quando forem assados com esta regra.
+// Anubis e Nuke ainda estão com o assado antigo e entram aqui quando forem assados com esta regra.
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import type { WorldData } from '../../src/v3/engine/cs/worldFormat.ts';
 import { unpackWorld } from '../../src/v3/engine/cs/worldFormat.ts';
+import { FINISH_NAMES } from '../../src/v3/engine/render3d/dressing/finishes.ts';
 import { unpackDress } from '../../src/v3/engine/render3d/dressing/format.ts';
 import { createLightUniforms, createTerrain, createTerrainHeight, parseMapMesh, TERRAIN_SEED } from '../../src/v3/engine/render3d/environment.ts';
 import { unpackGi } from '../../src/v3/engine/render3d/giFormat.ts';
@@ -19,9 +20,11 @@ import { createTrainYard } from '../../src/v3/engine/render3d/trainYard.ts';
 import type { MapId, MapMeta } from '../../src/v3/types.ts';
 import { playedCells } from './eyes.ts';
 
-const MAPS: MapId[] = ['de_inferno', 'de_mirage', 'de_train', 'de_dust2'];
+const MAPS: MapId[] = ['de_inferno', 'de_mirage', 'de_train', 'de_dust2', 'de_ancient'];
 /** m² de piso sem desenho embaixo que ainda se aceita. Na Dust2 sobram a picape entre o Mid e o CT, mais baixa que a colisão, e uma beirada fora do Long. */
 const BARE: Partial<Record<MapId, number>> = { de_dust2: 1.6 };
+/** m² de corredor com uma peça desenhada na frente de quem passa que ainda se aceita: ponta de porta aberta, para-choque, quina de caixote. */
+const SHUT: Partial<Record<MapId, number>> = { de_inferno: 7, de_mirage: 1.5, de_train: 3.5, de_dust2: 5.2 };
 const read = (name: string) => readFileSync(new URL(`../../public/maps3d/${name}`, import.meta.url));
 const raw = (b: Uint8Array) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
 const json = <T,>(name: string): T => JSON.parse(read(name).toString('utf8')) as T;
@@ -41,9 +44,13 @@ function shipped(id: MapId) {
     for (let k = 0; k < 9; k++) tris.push(pos[t * 9 + k]);
     sides.push(lit);
   }
+  // Folha não barra ninguém; o resto do que se veste, sim.
+  const firm: number[] = [];
   for (const c of dress.chunks) for (let i = c.index; i < c.index + c.indices; i++) {
     const v = c.vertex + dress.index[i];
-    for (let k = 0; k < 3; k++) tris.push(c.min[k] + (dress.position[v * 4 + k] / 65535) * c.span);
+    const at = [0, 1, 2].map((k) => c.min[k] + (dress.position[v * 4 + k] / 65535) * c.span);
+    tris.push(...at);
+    if (!/leaf|spray/.test(FINISH_NAMES[dress.color[v * 4 + 3]])) firm.push(...at);
   }
   while (sides.length < tris.length / 9) sides.push(3);
   const world: WorldData = unpackWorld(gunzipSync(read(`${id}_engine.bin`)));
@@ -60,12 +67,12 @@ function shipped(id: MapId) {
     const t = ray.hit({ x, y: from, z }, { x, y: from - 4, z });
     return t === null ? null : from - 4 * t;
   }) : null;
-  return { id, metre, meta, pos, of, world, solid: new MeshRay(tris, 1.5, Uint8Array.from(sides)), soils, yard };
+  return { id, metre, meta, pos, of, world, solid: new MeshRay(tris, 1.5, Uint8Array.from(sides)), firm: new MeshRay(firm), soils, yard };
 }
 
 describe.each(MAPS)('%s', (id) => {
   const map = shipped(id);
-  const { metre: m, world, solid, soils, yard } = map;
+  const { metre: m, world, solid, firm, soils, yard } = map;
   const played = playedCells(world);
   const { col, gx, height, origin, cell } = world;
   const at = new Map<number, number[]>();
@@ -83,6 +90,25 @@ describe.each(MAPS)('%s', (id) => {
   it('há chão desenhado embaixo de quem anda', () => {
     const bare = spots.filter(({ x, y, z, low }) => ![solid, soils[0]].some((ray) => ray.hit({ x, y: y + 0.3 * m, z }, { x, y: low - 0.15 * m, z }) !== null));
     expect(bare.length * area).toBeLessThan(BARE[id] ?? 0.5);
+  }, 60_000);
+
+  it('nenhuma peça desenhada barra uma passagem', () => {
+    // De cada casa até a de 60 cm adiante a colisão deixa andar reto: na altura do peito não pode haver madeira nem pedra.
+    const flags = world.flags;
+    let shut = 0;
+    for (const [c, on] of played.entries()) {
+      if (!on) continue;
+      const cut = [1, gx].some((way) => {
+        let o: number | undefined = c;
+        for (let k = 0; k < 3 && o !== undefined; k++) { const from: number = o; o = at.get(col[from] + way)?.find((q) => played[q] && Math.abs(y(q) - y(from)) < 0.47 * m); }
+        if (o === undefined) return false;
+        const up = (flags[c] || flags[o] ? 0.75 : 1.05) * m;
+        const [a, b] = [c, o].map((q) => ({ x: origin[0] + (col[q] % gx) * cell, y: y(q) + up, z: origin[2] + Math.floor(col[q] / gx) * cell }));
+        return firm.hit(a, b) !== null;
+      });
+      if (cut) shut++;
+    }
+    expect(shut * area).toBeLessThan(SHUT[id] ?? 0.5);
   }, 60_000);
 
   it('o terreno de fora não atravessa o corredor, nas duas qualidades', () => {

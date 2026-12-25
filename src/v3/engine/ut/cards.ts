@@ -1,5 +1,5 @@
 // Catálogo de cartas e química. Usado pelo jogo e pelo servidor PvP: nada aqui depende do navegador.
-import { ALL_CLUBS, FORMER_PLAYERS, FREE_AGENTS_BR, PLAYER_RATINGS, PLAYER_ROLES, REAL_CLUBS } from '../../data/realTeams.ts';
+import { ALL_CLUBS, CIRCUIT, FORMER_PLAYERS, FREE_AGENTS_BR, PLAYER_RATINGS, PLAYER_ROLES, REAL_CLUBS } from '../../data/realTeams.ts';
 import type { RealPlayer } from '../../data/realTeams.ts';
 import type { PlayerAttributes, PlayerRole, PlayStyleId } from '../../types.ts';
 import { clamp } from '../career.ts';
@@ -99,6 +99,19 @@ export const UT_CARD_CATALOG: UtCardTemplate[] = [
   ...REAL_PLAYERS.flatMap((p) => editionsOf(p).map((r) => edition(p, r as Exclude<UtRarity, 'LENDA'>))), ...legends,
 ];
 const byTemplate = new Map(UT_CARD_CATALOG.map((t) => [t.templateId, t]));
+
+/** Dentro da raridade, quanto maior o overall, mais difícil. */
+const pullWeight = (t: UtCardTemplate) => 1.09 ** (80 - t.overall);
+/** O máximo que um sorteio dá de carta de clube fora dos 50 principais. Elas são dois terços das BASE: sem limite, mais clube no jogo seria pack pior. */
+const CIRCUIT_SHARE = 0.15;
+
+/** Peso de cada carta da lista. Packs, cápsulas, mercado e a chance mostrada na tela fazem esta mesma conta. */
+export function drawWeights(pool: UtCardTemplate[], weight: (t: UtCardTemplate) => number = pullWeight): number[] {
+  const weights = pool.map(weight), small = pool.map((t) => t.realClubId in CIRCUIT);
+  const total = (circuit: boolean) => weights.reduce((sum, w, i) => sum + (small[i] === circuit ? w : 0), 0);
+  const cut = Math.min(1, (total(false) * CIRCUIT_SHARE) / (1 - CIRCUIT_SHARE) / (total(true) || 1));
+  return cut ? weights.map((w, i) => (small[i] ? w * cut : w)) : weights;
+}
 
 const onceEarned = (p: RealPlayer) => SPECIALS.filter((r) => earns(p, r, Math.max(p.overall, PLAYER_RATINGS[p.id]?.w[0] ?? 0)));
 /**

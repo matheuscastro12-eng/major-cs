@@ -27,7 +27,7 @@ function atQualifier(id: string, name: string): FmCareerState {
 const atEvent = (s: FmCareerState, { spot }: F.HeldSpot) => advance(s, F.absWeek(spot) - F.absWeek(s));
 
 describe('o título do qualificatório', () => {
-  it.each([['liquid', 'Closed Qualifier'], ['virtuspro', 'Closed Qualifier'], ['fluxo', 'Open Qualifier'], ['galorys', 'Open Qualifier']])('%s vence o %s: a vaga aparece antes, na carta e no calendário, e o evento chega e paga', (id, name) => {
+  it.each([['liquid', 'Closed Qualifier'], ['virtuspro', 'Closed Qualifier'], ['pain', 'Open Qualifier'], ['galorys', 'Open Qualifier']])('%s vence o %s: a vaga aparece antes, na carta e no calendário, e o evento chega e paga', (id, name) => {
     const s = atQualifier(id, name), from = active(s)!, offer = F.weekQualifier(s)!;
     // Antes do jogo: o evento, a semana e quanto ele paga.
     expect(offer.won).toBeNull();
@@ -86,8 +86,9 @@ describe('o título do qualificatório', () => {
   });
 
   it('a vaga ganha na última semana atravessa a virada da temporada', () => {
-    const last = SEASON_CALENDAR.length, eve = quiet(advance(career('virtuspro'), last - 1));
-    const s = playWeek(active(eve)?.name === 'Closed Qualifier' ? eve : expect.fail('a última semana tem Closed Qualifier'), true), [held] = F.heldSpots(s);
+    // Quem chega à última semana no Closed muda com a temporada: vale o primeiro da lista que estiver lá.
+    const eve = ['fnatic', 'liquid', 'imperial'].map((id) => quiet(advance(career(id), SEASON_CALENDAR.length - 1))).find((s) => active(s)?.name === 'Closed Qualifier');
+    const s = playWeek(eve ?? expect.fail('ninguém da lista joga o Closed na última semana'), true), [held] = F.heldSpots(s);
     expect(held.spot).toMatchObject({ season: 2, week: 1 });
     const next = advance(atRank(s, 38));
     expect([next.season, next.week, active(next)?.id]).toEqual([2, 1, held.event.id]);
@@ -114,7 +115,7 @@ describe('o vice e quem cai antes', () => {
     expect(F.heldSpots(playSeries(s, false))).toEqual([]);
   });
 
-  it.each([['virtuspro', 'Closed Qualifier'], ['fluxo', 'Open Qualifier']])('%s perde o %s: a carta diz quem ficou com a vaga, quanto valia e o caminho que resta, e o rival joga o evento', (id, name) => {
+  it.each([['virtuspro', 'Closed Qualifier'], ['pain', 'Open Qualifier']])('%s perde o %s: a carta diz quem ficou com a vaga, quanto valia e o caminho que resta, e o rival joga o evento', (id, name) => {
     const s = atQualifier(id, name), { prize } = F.weekQualifier(s)!, out = playWeek(s, false);
     expect(F.heldSpots(out)).toEqual([]);
     const monday = advance(out), lost = F.lostSpot(monday, prize.event.id)!, winner = monday.clubs.find((c) => c.id === lost.spot.clubId)!;
@@ -131,7 +132,7 @@ describe('o vice e quem cai antes', () => {
 });
 
 describe('calendário com vagas', () => {
-  it.each(['liquid', 'virtuspro', 'fluxo', 'galorys'])('%s: doze semanas em lote, a previsão da semana é o que o clube joga e nenhuma vaga velha fica no save', (id) => {
+  it.each(['liquid', 'virtuspro', 'pain', 'galorys'])('%s: doze semanas em lote, a previsão da semana é o que o clube joga e nenhuma vaga velha fica no save', (id) => {
     let s = career(id);
     for (let i = 0; i < 12; i++) {
       const t = active(s), [held] = F.heldSpots(s).filter((x) => F.absWeek(x.spot) === F.absWeek(s));
@@ -166,8 +167,8 @@ describe('save antigo', () => {
     expect(active(atEvent(playWeek(s, true), held))?.id).toBe(held.event.id);
   });
   it('anda três semanas igual e continua inteiro', () => {
-    const s = advance(old(career('fluxo')), 3);
-    expect(active(s)?.name).toBe(active(advance(career('fluxo'), 3))?.name);
+    const s = advance(old(career('pain')), 3);
+    expect(active(s)?.name).toBe(active(advance(career('pain'), 3))?.name);
     expectHealthy(s);
   });
 });

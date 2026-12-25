@@ -1,17 +1,19 @@
-import { neon } from '@neondatabase/serverless';
+import { neon, type NeonQueryFunction } from '@neondatabase/serverless';
 import {
   evaluateDesktopLicenseRequest,
   type DesktopLicenseErrorCode,
   type DesktopLicenseResponse,
   type EntitlementLookupResult,
-} from '../server/desktop-license.ts';
+} from '../server/desktop-license.js';
+import { parseJsonBody } from '../server/http.js';
+import { clientIp, loginRules, rateLimitHit, type RateSql } from '../server/rate-limit.js';
+
+type Sql = NeonQueryFunction<false, false>;
 
 interface Res {
   status: (code: number) => { json: (body: unknown) => void; end: (s?: string) => void };
   setHeader: (k: string, v: string | string[]) => void;
 }
-
-type PlanString = 'premium' | 'founder' | 'admin' | 'beta' | 'free';
 
 const ALLOWED_ORIGINS = [
   'tauri://localhost',
@@ -36,70 +38,24 @@ function setCors(res: Res, origin: string | undefined) {
   }
 }
 
-async function lookupEntitlementFromDb(
-  sql: ReturnType<typeof neon>,
-  email: string,
-): Promise<EntitlementLookupResult> {
+// Mesma regra do login do site: vale quem está pago na conta ou na lista de e-mails pagos.
+// Banco fora do ar sobe como erro: virar "conta não encontrada" mandaria o assinante trocar de senha à toa.
+async function lookupEntitlementFromDb(sql: Sql, email: string): Promise<EntitlementLookupResult> {
   const lowerEmail = email.toLowerCase().trim();
-
-  let accountRow: Record<string, unknown> | undefined;
-  try {
-    const rows = await sql`SELECT nick, plan, password_hash FROM rtm_accounts WHERE LOWER(email) = ${lowerEmail} LIMIT 1`;
-    accountRow = rows[0] as Record<string, unknown> | undefined;
-  } catch {
-    // table may not exist
-  }
-
-  let overrideRow: Record<string, unknown> | undefined;
-  try {
-    const rows = await sql`SELECT plan FROM rtm_access_overrides WHERE LOWER(email) = ${lowerEmail} AND active = true LIMIT 1`;
-    overrideRow = rows[0] as Record<string, unknown> | undefined;
-  } catch {
-    // table may not exist
-  }
-
-  let paidRow: Record<string, unknown> | undefined;
-  try {
-    const rows = await sql`SELECT plan, expires_at FROM rtm_paid_emails WHERE LOWER(email) = ${lowerEmail} LIMIT 1`;
-    paidRow = rows[0] as Record<string, unknown> | undefined;
-  } catch {
-    // table may not exist
-  }
-
-  if (!accountRow && !overrideRow && !paidRow) {
-    return { found: false, account: null, passwordHash: null };
-  }
-
-  const nick = (accountRow?.nick as string | null) ?? null;
-  const passwordHash = (accountRow?.password_hash as string | null) ?? null;
-
-  let plan: PlanString = 'free';
-
-  if (overrideRow) {
-    const p = overrideRow.plan as string;
-    if (p === 'admin' || p === 'founder' || p === 'premium' || p === 'beta') plan = p;
-  }
-
-  if (plan === 'free' && paidRow) {
-    const p = paidRow.plan as string;
-    const expiresAt = paidRow.expires_at ? new Date(paidRow.expires_at as string) : null;
-    const active = !expiresAt || expiresAt.getTime() > Date.now();
-    if (active && (p === 'premium' || p === 'founder' || p === 'admin' || p === 'beta')) plan = p;
-  }
-
-  if (plan === 'free' && accountRow) {
-    const p = (accountRow.plan as string) ?? 'free';
-    if (p === 'premium' || p === 'founder' || p === 'admin' || p === 'beta') plan = p;
-  }
-
-  return { found: true, account: { email: lowerEmail, nick, plan }, passwordHash };
+  const rows = await sql`SELECT nick, pass_hash, is_founder, is_admin,
+      (paid OR EXISTS (SELECT 1 FROM rtm_paid_emails p WHERE p.email = rtm_accounts.email)) AS paid
+    FROM rtm_accounts WHERE email=${lowerEmail}`;
+  const row = rows[0];
+  if (!row) return { found: false, account: null, passwordHash: null };
+  const plan = row.is_admin ? 'admin' : !row.paid ? 'free' : row.is_founder ? 'founder' : 'premium';
+  return { found: true, account: { email: lowerEmail, nick: row.nick ? String(row.nick) : null, plan }, passwordHash: String(row.pass_hash) };
 }
 
 async function lookupViaSupabase(
   supabaseUrl: string,
   supabaseKey: string,
   bearerToken: string,
-  sql: ReturnType<typeof neon> | null,
+  sql: Sql | null,
 ): Promise<{ email: string; nick: string | null } | null> {
   const resp = await fetch(`${supabaseUrl}/auth/v1/user`, {
     headers: { Authorization: `Bearer ${bearerToken}`, apikey: supabaseKey },
@@ -115,7 +71,7 @@ async function lookupViaSupabase(
 
   if (sql) {
     const existing = await lookupEntitlementFromDb(sql, user.email);
-    if (existing) return { email: user.email, nick: nick ?? existing.nick };
+    return { email: user.email, nick: nick ?? existing.account?.nick ?? null };
   }
   return { email: user.email, nick };
 }
@@ -163,33 +119,34 @@ export default async function handler(
   const supabaseUrl = process.env.SUPABASE_URL?.replace(/^\uFEFF/, '').trim();
   const supabaseKey = process.env.SUPABASE_ANON_KEY?.replace(/^\uFEFF/, '').trim();
 
-  const body = (typeof req.body === 'string' ? JSON.parse(req.body) : req.body ?? {}) as {
-    action?: string;
-    email?: string;
-    password?: string;
-    deviceId?: string;
-    licenseToken?: string;
-    sessionToken?: string;
-  };
+  const parsed = parseJsonBody(req.body);
+  if (!parsed) {
+    res.status(400).json({ ok: false, code: 'INVALID_REQUEST' as const });
+    return;
+  }
+  const text = (key: string): string => (typeof parsed[key] === 'string' ? parsed[key] : '');
+  const action = text('action') || 'status';
+  const email = text('email').toLowerCase().trim();
 
   const authHeader = Array.isArray(req.headers?.authorization) ? req.headers.authorization[0] : req.headers?.authorization;
-  const bearerToken = body.sessionToken ?? (authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : undefined);
+  const sessionToken = text('sessionToken') || (authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : '');
 
   try {
-    const input = {
-      action: (body.action ?? 'status') as 'login' | 'verify' | 'refresh' | 'status',
-      email: body.email,
-      password: body.password,
-      deviceId: body.deviceId ?? '',
-      licenseToken: body.licenseToken ?? '',
-      sessionToken: bearerToken,
-    };
+    if (action === 'login') {
+      const rate = await rateLimitHit(sql as unknown as RateSql | null, loginRules(clientIp(req.headers), email));
+      if (rate.limited) {
+        res.setHeader('Retry-After', String(rate.retryAfterSec));
+        res.status(429).json({ ok: false, code: 'INVALID_REQUEST', message: 'Muitas tentativas. Espere alguns minutos e tente de novo.' });
+        return;
+      }
+    }
+    const input = { action, email, password: text('password'), deviceId: text('deviceId'), licenseToken: text('licenseToken'), sessionToken };
     const result: DesktopLicenseResponse = await evaluateDesktopLicenseRequest(
       input as Parameters<typeof evaluateDesktopLicenseRequest>[0],
       {
         secret,
         lookupEntitlement: async (email: string): Promise<EntitlementLookupResult> => {
-          if (!sql) return { found: false, account: null, passwordHash: null };
+          if (!sql) throw new Error('DATABASE_URL não configurada');
           return lookupEntitlementFromDb(sql, email);
         },
         verifySessionToken: (supabaseUrl && supabaseKey)
@@ -205,7 +162,8 @@ export default async function handler(
     } else {
       res.status(httpStatus(result.code)).json(result);
     }
-  } catch (e) {
-    res.status(500).json({ ok: false, code: 'SERVER_MISCONFIGURED', error: String(e) });
+  } catch (error) {
+    console.error('desktop_license_failed', error instanceof Error ? error.message : error);
+    res.status(503).json({ ok: false, code: 'OFFLINE_REQUIRED', message: 'O servidor não respondeu agora. Tente de novo em instantes.' });
   }
 }

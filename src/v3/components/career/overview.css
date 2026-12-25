@@ -1,15 +1,13 @@
 /* Visão Geral: a linha do título e o lugar de cada bloco. A chave está em cup.css. */
 .fm-overview { --fm-row: 50px; }
 
-/* Título, o que está acontecendo e a forma. A altura é a mesma com o tempo parado ou andando. */
+/* Título, sugestão e forma. A altura é a mesma com sugestão ou sem. */
 .fm-shell .fm-ov-title { display: flex; align-items: center; gap: 8px 16px; min-height: 64px; padding-block: 8px; }
 .fm-shell .fm-ov-title h1 { margin: 0; }
 .fm-ov-title > h1 + :not(.fm-day-line) { margin-inline-start: auto; }
 .fm-day-line { display: flex; flex: 1; align-items: center; gap: 16px; min-width: 0; min-height: 44px; margin-inline-start: 8px; }
 .fm-shell .fm-day-line p { min-width: 0; margin: 0; color: var(--muted); font: 400 14px/20px var(--sans); text-wrap: pretty; }
 .fm-shell .fm-day-line .fm-outline { flex: none; }
-.fm-day-line .fm-day-notes { flex: 1; min-width: 0; }
-.fm-day-line .fm-day-notes li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fm-ov-form { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font: 500 12px/16px var(--sans); }
 .fm-overview .fm-formline { gap: 2px; }
 .fm-overview .fm-formline b { width: 16px; height: 16px; border-radius: 2px; }

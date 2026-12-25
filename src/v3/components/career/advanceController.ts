@@ -6,6 +6,8 @@ import type { ManagerSave } from "./managerSave";
 
 export const DAY_MS = 420;
 export const NOTE_MS = 800;
+/** O dia vira na régua antes de a tela mudar para o assunto que parou o tempo. */
+export const TURN_MS = 320;
 export const MAX_DAYS = 7;
 
 export type HaltReason = "STOP" | "PAUSED" | "LIMIT" | "SAVE" | "ERROR";
@@ -50,9 +52,12 @@ export class AdvanceController {
     this.view = { ...this.view, ...change };
     for (const fn of this.listeners) fn();
   }
-  private halt(reason: HaltReason) {
+  private still() {
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
+  }
+  private halt(reason: HaltReason) {
+    this.still();
     this.publish({ running: false, halt: reason });
   }
   /** Começa uma sequência. Com algo a resolver, abre o assunto e o dia não anda. */
@@ -62,6 +67,7 @@ export class AdvanceController {
     if (!state || !this.save.canGoOn()) return;
     const [stop] = F.getAdvanceStops(state);
     if (stop) {
+      this.still();
       this.publish({ halt: "STOP" });
       this.go(stop, state);
       return;
@@ -69,14 +75,14 @@ export class AdvanceController {
     this.publish({ ...IDLE, running: true });
     this.step();
   };
-  /** Fica no último dia confirmado. */
+  /** Fica no último dia confirmado. Se o tempo já parou, quem mexeu na tela não é levado ao assunto. */
   pause = () => {
     if (this.view.running) this.halt("PAUSED");
+    else this.still();
   };
   /** Esquece a sequência: outro save, ou a tela saiu. */
   reset = () => {
-    if (this.timer) clearTimeout(this.timer);
-    this.timer = null;
+    this.still();
     if (this.view !== IDLE) this.publish(IDLE);
   };
   private step = () => {
@@ -96,8 +102,13 @@ export class AdvanceController {
     this.publish({ days, notes: [...this.view.notes, ...result.notes] });
     if (!saved) return this.halt("SAVE");
     if (result.stop) {
+      const { stop, state: today } = result;
       this.halt("STOP");
-      this.go(result.stop, result.state);
+      if (!result.moved) return this.go(stop, today);
+      this.timer = setTimeout(() => {
+        this.timer = null;
+        if (!this.blocked() && this.save.read().revision === this.revision) this.go(stop, today);
+      }, TURN_MS);
       return;
     }
     if (days >= MAX_DAYS) return this.halt("LIMIT");

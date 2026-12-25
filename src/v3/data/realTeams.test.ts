@@ -69,7 +69,7 @@ describe('nota e função por estatística de verdade', () => {
 
   it('o ranking começa igual ao oficial da Valve, e a divisão acompanha a posição', () => {
     expect(REAL_CLUBS.slice(0, 7).map((c) => c.id)).toEqual(['mouz', 'furia', 'vitality', 'betboom', 'spirit', 'aurora', 'navi']);
-    expect(REAL_CLUBS.map((c) => c.id)).toEqual(Object.keys(VRS_2026_12_07));
+    expect(REAL_CLUBS.map((c) => c.id)).toEqual(Object.entries(VRS_2026_12_07).sort(([, a], [, b]) => a[0] - b[0]).map(([id]) => id));
     expect(REAL_CLUBS.map((c) => c.tier)).toEqual(REAL_CLUBS.map((c) => tierForRank(c.vrsRank)));
     expect(REAL_CLUBS.map((c) => c.vrsRank)).toEqual(REAL_CLUBS.map((_, i) => i + 1));
     // Quem está atrás na lista começa com menos pontos, ou os mesmos quando a Valve também empata.
