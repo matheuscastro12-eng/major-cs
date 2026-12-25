@@ -15,12 +15,8 @@ const PATCH = 128;
 /** Costura na cor do clube em volta do escudo. */
 const HEM = 7;
 const PLAIN = 0x4b4e54;
-/** Manga dos dois lados, na média: a faixa tem de aparecer em cima das duas. */
-const SLEEVES = [new THREE.Color(0x65768b), new THREE.Color(0x807663)];
-/** Preto de tecido. Abaixo disto a faixa vira um buraco na sombra. */
-const BLACK_CLOTH = 0.026;
-/** Abaixo deste destaque a faixa some na manga. */
-const READS = 0.2;
+/** Abaixo deste destaque a faixa some no pano de baixo. */
+const READS = 0.16;
 
 const luma = (c: THREE.Color): number => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
 /** Clareza e os dois eixos de cor, em escala parecida com a do olho. */
@@ -32,24 +28,30 @@ export function contrast(a: THREE.Color, b: THREE.Color): number {
   const [p, q] = [eye(a), eye(b)];
   return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
 }
-/** O quanto a faixa se lê na manga em que ela menos aparece. */
-export const onSleeve = (c: THREE.Color): number => Math.min(...SLEEVES.map((s) => contrast(c, s)));
+/** O quanto a faixa se lê no pano em que ela menos aparece. */
+export const reads = (c: THREE.Color, cloths: readonly number[]): number => Math.min(...cloths.map((hex) => contrast(c, new THREE.Color(hex))));
 
-/** A cor da tela tingida em pano: um pouco mais fechada e menos pura, senão a faixa acende no sol. */
+/** Branco de pano: mais que isto a faixa acende no sol. */
+const WHITE_CLOTH = 0.8;
+
+/** A cor da tela tingida em pano: a viva fecha um pouco, e o cinza claro vai até o branco, senão some na camisa azul do CT. */
 function dyed(hex: string): THREE.Color {
   const color = new THREE.Color(hex);
-  const grey = luma(color);
-  color.lerp(new THREE.Color(grey, grey, grey), 0.1).multiplyScalar(0.86);
-  return color.addScalar(Math.max(0, BLACK_CLOTH - luma(color)));
+  const [grey, most] = [luma(color), Math.max(color.r, color.g, color.b, 1e-6)];
+  const pure = 1 - Math.min(color.r, color.g, color.b) / most;
+  const tone = grey > 0.4 && pure < 0.3 ? WHITE_CLOTH / grey : Math.min(1 - 0.14 * pure, WHITE_CLOTH / Math.max(grey, 0.1));
+  return color.lerp(new THREE.Color(grey, grey, grey), 0.1).multiplyScalar(tone);
 }
 
-/** A cor do clube que vai na braçadeira, no capacete e na alça: a principal, a não ser que ela suma na manga. */
-export function bandColor(club: ClubBadge): THREE.Color {
-  const [first, ...others] = [club.primaryColor, club.accentColor, club.secondaryColor].map(dyed);
-  const best = onSleeve(first) > READS ? first : [first, ...others].reduce((a, b) => (onSleeve(b) > onSleeve(a) ? b : a));
-  // As três são da cor da manga, o que só acontece em clube criado: a faixa clareia.
-  if (onSleeve(best) < READS) best.lerp(new THREE.Color(1, 1, 1), 0.6);
-  return best;
+/**
+ * A cor do clube que vai na braçadeira, no capacete e na alça: a principal. Se ela some em algum dos panos (preto no colete, areia
+ * na camisa do TR), vai a outra cor do clube que mais aparece, e o branco se nenhuma servir.
+ */
+export function bandColor(club: ClubBadge, cloths: readonly number[]): THREE.Color {
+  const first = dyed(club.primaryColor);
+  if (reads(first, cloths) > READS) return first;
+  const best = [club.secondaryColor, club.accentColor].map(dyed).reduce((a, b) => (reads(b, cloths) > reads(a, cloths) ? b : a));
+  return reads(best, cloths) > READS ? best : dyed('#ffffff');
 }
 
 /** O escudo desenhado, com `h` pixels de altura e o meio em `x`. */
@@ -111,8 +113,8 @@ export class ClubKit {
   readonly crest: THREE.Texture;
   private gone = false;
 
-  constructor(club: ClubBadge | null) {
-    this.band = club ? bandColor(club) : new THREE.Color(PLAIN);
+  constructor(club: ClubBadge | null, cloths: readonly number[] = []) {
+    this.band = club ? bandColor(club, cloths) : new THREE.Color(PLAIN);
     const surface = club && tryCanvas(PATCH, PATCH);
     if (!club || !surface) {
       const [r, g, b] = this.band.clone().convertLinearToSRGB().toArray().map((x) => Math.round(x * 255));
@@ -151,8 +153,11 @@ export class ClubWear {
   private clubs: MatchClubs | null = null;
   private names = ['', ''];
   readonly sides: Record<Side, ClubUniforms>;
+  /** Os panos em que a faixa encosta, dos dois lados: no intervalo o clube troca de roupa e fica com a mesma cor. */
+  private readonly cloths: readonly number[];
 
-  constructor() {
+  constructor(cloths: readonly number[] = []) {
+    this.cloths = cloths;
     const plain = (kit: ClubKit): ClubUniforms => ({ uClub: { value: kit.band }, uCrest: { value: kit.crest } });
     this.sides = { TR: plain(this.kits[0]), CT: plain(this.kits[1]) };
   }
@@ -166,7 +171,7 @@ export class ClubWear {
         if (name === this.names[i]) return;
         this.names[i] = name;
         this.kits[i].dispose();
-        this.kits[i] = new ClubKit(club);
+        this.kits[i] = new ClubKit(club, this.cloths);
       });
     }
     const [home, rival] = this.kits;

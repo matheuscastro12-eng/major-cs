@@ -138,6 +138,8 @@ export const LOOKS: Record<Side, readonly Look[]> = {
     { body: 'TR', wear: ['scarf', 'knees'], top: 0x7f7963, pants: 0x62553f, gear: 0x433829, helmet: 0, hood: 0x4a4530 },
   ],
 };
+/** Os panos em que a faixa do clube encosta: a manga e o colete de cada um. */
+export const BANDED = Object.values(LOOKS).flat().flatMap((l) => [l.top, l.gear]);
 /** Triângulos no máximo por soldado de perto, com tudo o que ele veste. */
 export const SOLDIER_TRIANGLES = 14000;
 
@@ -582,7 +584,7 @@ export class SoldierBody {
 export class PlayerModels {
   readonly material: THREE.MeshStandardMaterial;
   /** A cor e o escudo do clube em cada lado. */
-  readonly clubs = new ClubWear();
+  readonly clubs = new ClubWear(BANDED);
   private readonly library: WeaponLibrary;
   private readonly sides: Record<Side, SideGeometry> = { TR: buildSide('TR'), CT: buildSide('CT') };
 
