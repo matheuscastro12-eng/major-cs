@@ -1,11 +1,11 @@
 // O plano contra o favorito em campo: a jogada combinada sai, a aposta se mostra, eles sentem o placar e o fim do mapa diz
 // no que o plano deu.
 import { describe, expect, it } from 'vitest';
-import type { LivePlan, LiveMatchState, MapMeta, NerveEvent, PlanMove, PrepCard, PrepWhen, Side, TeamBuy, TeamStyle } from '../types.ts';
+import type { LivePlan, LiveMatchState, MapMeta, MatchOdds, NerveEvent, PlanMove, PrepCard, PrepWhen, Side, TeamBuy, TeamStyle } from '../types.ts';
 import { createCoach, TELLS_AFTER } from './coach.ts';
 import { answerCoachDecision, applyCoachOrder, applyTacticalTimeout, createLiveMatchFromLineups, tickLiveMatch } from './liveMatch.ts';
 import { nervesAfterRound, nervesPp, rivalMood } from './nerves.ts';
-import { livePlanFacts, planOutcome, planVerdict } from './planRead.ts';
+import { livePlanFacts, planOutcome, planVerdict, rateOf } from './planRead.ts';
 import type { PlanFacts } from './planRead.ts';
 import { benchLogit, isLive, ppNow, prepViews, STALE } from './prep.ts';
 import { readOpening } from './roundRead.ts';
@@ -197,27 +197,52 @@ describe('o favorito sente', () => {
 describe('no que o plano deu', () => {
   const facts = (over: Partial<PlanFacts>): PlanFacts => ({ path: 'HOME', label: 'Mapa ensaiado', when: 'MOVE', on: { won: 6, total: 12 }, off: { won: 4, total: 8 }, ...over });
 
-  it('a jogada funciona com metade dos rounds, ou quando rende mais que o resto do jogo', () => {
-    expect(planOutcome(facts({}))).toBe('WORKED');
-    expect(planOutcome(facts({ on: { won: 5, total: 12 }, off: { won: 2, total: 9 } }))).toBe('WORKED');
-    expect(planOutcome(facts({ on: { won: 5, total: 12 }, off: { won: 5, total: 9 } }))).toBe('FAILED');
-    expect(planOutcome(facts({ on: { won: 2, total: 11 }, off: { won: 0, total: 5 } }))).toBe('FAILED');
+  const UP: MatchOdds = { chance: 41, without: 27 };
+  const DOWN: MatchOdds = { chance: 27, without: 41 };
+  const FLAT: MatchOdds = { chance: 41, without: 41 };
+
+  it('deu certo é chance maior antes do jogo e mais rounds com ele do que sem ele', () => {
+    const more = facts({ on: { won: 7, total: 15 }, off: { won: 2, total: 6 } });
+    const less = facts({ on: { won: 9, total: 21 }, off: { won: 4, total: 8 } });
+    expect([planOutcome(more, UP), planOutcome(less, UP)]).toEqual(['WORKED', 'FAILED']);
+    // Quem baixou a chance não deu certo, ganhe ou perca os rounds dele.
+    expect([planOutcome(more, DOWN), planOutcome(less, DOWN)]).toEqual(['LOWERED', 'LOWERED']);
+    // Sem mexer na chance, ou sem saber quanto ela era, rounds a mais não provam nada.
+    expect([planOutcome(more, FLAT), planOutcome(more)]).toEqual(['UNSURE', 'UNSURE']);
   });
 
-  it('cada caminho se mede pelo que ele prometeu', () => {
-    const star = { id: 'r2', nick: 'r2', usual: 1.2 };
-    expect(planOutcome(facts({ path: 'STAR', when: 'STAR', star: { ...star, rating: 1.02 } }))).toBe('WORKED');
-    expect(planOutcome(facts({ path: 'STAR', when: 'STAR', on: { won: 13, total: 20 }, star: { ...star, rating: 1.31 } }))).toBe('FAILED');
-    expect(planOutcome(facts({ path: 'CHAOS', bets: { won: 1, total: 1 }, on: { won: 3, total: 10 } }))).toBe('WORKED');
-    expect(planOutcome(facts({ path: 'CHAOS', bets: { won: 0, total: 1 }, on: { won: 4, total: 4 } }))).toBe('FAILED');
-    expect(planOutcome(facts({ path: 'HIDDEN', when: 'POINT', on: { won: 0, total: 0 } }))).toBe('NEVER');
-    expect(planOutcome(facts({ path: 'VICE', when: 'RETAKE', on: { won: 2, total: 6 } }))).toBe('WORKED');
+  it('com menos de quatro rounds de um dos lados não dá para saber', () => {
+    expect(planOutcome(facts({ path: 'HIDDEN', when: 'PISTOL', on: { won: 2, total: 2 }, off: { won: 8, total: 19 } }), UP)).toBe('UNSURE');
+    expect(planOutcome(facts({ on: { won: 10, total: 18 }, off: { won: 0, total: 3 } }), UP)).toBe('UNSURE');
+    expect(planOutcome(facts({ on: { won: 4, total: 4 }, off: { won: 1, total: 4 } }), UP)).toBe('WORKED');
+    expect(planOutcome(facts({ path: 'HIDDEN', when: 'POINT', on: { won: 0, total: 0 } }), UP)).toBe('NEVER');
+  });
+
+  it('em nenhum placar possível a tela diz que deu certo sem os dois números provarem', () => {
+    const tallies = Array.from({ length: 13 }, (_, total) => Array.from({ length: total + 1 }, (_, won) => ({ won, total }))).flat();
+    for (const on of tallies) for (const off of tallies) for (const odds of [UP, DOWN, FLAT]) {
+      const proven = odds === UP && on.total >= 4 && off.total >= 4 && rateOf(on) > rateOf(off);
+      expect([on, off, odds, planOutcome(facts({ on, off }), odds) === 'WORKED']).toEqual([on, off, odds, proven]);
+    }
+  });
+
+  it('depois do plant o round já é de quem plantou: a régua é o normal da hora', () => {
+    const plant = (won: number) => facts({ path: 'VICE', when: 'POSTPLANT', on: { won, total: 10 }, off: { won: 4, total: 12 } });
+    expect([planOutcome(plant(6), UP), planOutcome(plant(9), UP)]).toEqual(['FAILED', 'WORKED']);
+  });
+
+  it('o craque marcado se mede pelo normal dele, e só sumiu com queda grande', () => {
+    const night = (rating: number) => facts({ path: 'STAR', when: 'STAR', on: { won: 9, total: 21 }, off: { won: 0, total: 0 }, star: { id: 'r2', nick: 'r2', usual: 1.05, rating } });
+    expect([0.7, 0.85, 0.97, 1.05, 1.31].map((r) => planVerdict(night(r), true, UP))).toEqual(['STAR_OUT', 'STAR_OUT', 'STAR_LESS', 'STAR_LOOSE', 'STAR_LOOSE']);
+    expect([0.7, 0.97, 1.05].map((r) => planOutcome(night(r), UP))).toEqual(['WORKED', 'UNSURE', 'FAILED']);
+    expect(planVerdict(night(0.7), true, DOWN)).toBe('LOWERED');
   });
 
   it('o veredito separa o plano do placar', () => {
-    const [good, bad, idle] = [facts({}), facts({ on: { won: 2, total: 12 } }), facts({ path: 'HIDDEN', when: 'POINT', on: { won: 0, total: 0 } })];
-    expect([planVerdict(good, true), planVerdict(good, false), planVerdict(bad, true), planVerdict(bad, false), planVerdict(idle, true)])
+    const [good, bad, idle] = [facts({ on: { won: 8, total: 12 } }), facts({ on: { won: 2, total: 12 } }), facts({ path: 'HIDDEN', when: 'POINT', on: { won: 0, total: 0 } })];
+    expect([planVerdict(good, true, UP), planVerdict(good, false, UP), planVerdict(bad, true, UP), planVerdict(bad, false, UP), planVerdict(idle, true, UP)])
       .toEqual(['DECIDED', 'SHORT', 'DESPITE', 'FAILED', 'NEVER']);
+    expect([planVerdict(good, true, DOWN), planVerdict(good, false, FLAT)]).toEqual(['LOWERED', 'UNSURE']);
   });
 
   it('o fim da partida conta os rounds da jogada e os outros, e a conta fecha com o placar', () => {
