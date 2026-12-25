@@ -5,7 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as U from "../../engine/ut/utEngine";
 import { formatPercent, LOCALES, setLocale } from "../../i18n";
 import UT from "../UltimateTeamShell";
+import { ORDER } from "../motion/order";
 import { utHome } from "./adapters";
+import { doors } from "./pages";
 
 /** Sexta, com o Weekend Major aberto. */
 const FRIDAY = Date.UTC(2026, 11, 25, 15);
@@ -17,13 +19,19 @@ const playing = [...Object.entries(offers).map(([role, cards]) => [role, cards[0
 const weekend = U.startWeekendMajor(club, FRIDAY).state;
 
 const page = (s: U.UtState | null, hash: string) => {
+  const [tab, sub] = hash.split("/");
   vi.stubGlobal("location", { hash: `#ut/${hash}` });
-  return renderToStaticMarkup(<UT s={s} set={() => {}} tab={hash.split("/")[0]} done={null} onDone={() => {}} record={() => {}} muted onToggleMute={() => {}} />);
+  return renderToStaticMarkup(<UT s={s} set={() => {}} tab={tab} sub={sub} done={null} onDone={() => {}} record={() => {}} muted onToggleMute={() => {}} />);
 };
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&");
 const PAGES: [string, U.UtState][] = [
-  ["elenco", club], ["competitivo", club], ["competitivo/major", weekend], ["competitivo/draft", building], ["competitivo/draft", playing],
-  ["totw", club], ["suico", club], ["arena", club], ["arena/mesas", club], ["online", club], ["online/battles", club], ["passe/battles", club], ["evolucoes", club],
+  ...doors.flatMap((door) => door.pages.map(([id]): [string, U.UtState] => [id, club])),
+  ["major", weekend], ["major/suico", club], ["major/treino", club], ["draft", building], ["draft", playing], ["battles/nivel", club], ["arena/mesas", club], ["packs/promocao", club],
+];
+/** Endereço que já foi de alguma tela e a tela que hoje responde por ele. */
+const MOVED: [old: string, now: string][] = [
+  ["competitivo", "jogar"], ["competitivo/major", "major"], ["competitivo/draft", "draft"], ["suico", "major/suico"], ["online/battles", "battles/nivel"],
+  ["passe/battles", "battles"], ["evolucao", "evolucoes"], ["dme", "dmes"], ["leilao", "mercado"], ["", "hub"], ["nao-existe", "hub"],
 ];
 
 beforeEach(() => void vi.useFakeTimers({ now: FRIDAY, toFake: ["Date"] }));
@@ -43,7 +51,7 @@ describe("leitura antes da partida", () => {
     await setLocale("pt-BR");
     const s = U.setCoach(weekend, "zews").state;
     const rivals: [string, U.UtRival][] = [
-      ["competitivo/major", U.weekendMajorFixture(s)!.rival], ["totw", U.battleRival(U.totwBattle(U.weekOf(FRIDAY)))], ["suico", U.practiceRival(s)!], ["arena/mesas", U.arenaTableRival(s, "MESA")],
+      ["major", U.weekendMajorFixture(s)!.rival], ["totw", U.battleRival(U.totwBattle(U.weekOf(FRIDAY)))], ["major/treino", U.practiceRival(s)!], ["arena/mesas", U.arenaTableRival(s, "MESA")],
       ["online", U.rivalsFixture(s).rival],
     ];
     for (const [hash, rival] of rivals) {
@@ -61,7 +69,7 @@ describe("leitura antes da partida", () => {
     await setLocale("pt-BR");
     for (const coachId of [null, "zonic"]) {
       const s = U.setCoach(club, coachId).state;
-      const html = page(s, "online/battles");
+      const html = page(s, "battles/nivel");
       for (const battle of s.squadBattles) {
         const options = U.coachOptions(U.clubFixture(s, U.battleRival(battle)), [...U.coachesOf(s), null]);
         const best = options.reduce((a, b) => (b.chance > a.chance ? b : a));
@@ -84,7 +92,7 @@ describe("leitura antes da partida", () => {
 
   it("o Draft mostra a chave desde a inscrição e quantas vitórias esperar de cada escolha", async () => {
     await setLocale("pt-BR");
-    const html = page(building, "competitivo/draft");
+    const html = page(building, "draft");
     for (const rival of U.draftRivals(building)) expect(text(html)).toContain(rival.name);
     // Quatro cartas por função, quatro técnicos e quatro mapas.
     expect(html.match(/class="ut-worth"/g)).toHaveLength(28);
@@ -100,6 +108,14 @@ describe("leitura antes da partida", () => {
 
   it("quem volta da partida cai no modo em que ela estava", () => {
     expect([U.createWeekendMajorMatch(weekend)!, U.createDraftMatch(playing)!, U.createFeaturedMatch(club, U.getFeaturedSquads(club)[0].id, "AMADOR", "de_mirage")!].map((m) => utHome(m.id)))
-      .toEqual(["#ut/competitivo/major", "#ut/competitivo/draft", "#ut/passe/battles"]);
+      .toEqual(["#ut/major", "#ut/draft", "#ut/battles"]);
+  });
+
+  it("endereço antigo abre a tela de hoje, e o movimento entre telas segue a ordem do menu", async () => {
+    await setLocale("pt-BR");
+    for (const [old, now] of MOVED) expect(page(weekend, old), old).toBe(page(weekend, now));
+    expect(ORDER.ut).toEqual(doors.flatMap((door) => door.pages.map(([id]) => id)));
+    expect(doors.length).toBeLessThanOrEqual(6);
+    for (const [hash] of PAGES) expect(page(weekend, hash).match(/aria-current="(?:page|true)"/g), hash).not.toBeNull();
   });
 });

@@ -6,6 +6,7 @@ import type { MapId, MapMeta } from "../../types";
 import type { WeaponSticker } from "../../engine/render3d/stickers";
 import * as U from "../../engine/ut/utEngine";
 import { painted } from "../motion/painted";
+import { utRoute } from "./pages";
 export const cardClubs = new Map(
   U.UT_CARD_CATALOG.map((c) => [c.playerId, c.realClubId]),
 );
@@ -84,15 +85,23 @@ export const photoFirst = <T extends { nick: string }>(list: T[]): T[] => {
   return [...photos, ...avatars];
 };
 
-/** Tela em que o modo continua: quem volta da partida cai onde está a próxima. */
+/** A partida aberta pela Casa, que joga qualquer modo. Só vive com a página aberta: recarregou no meio, vale a tela do modo. */
+let fromCasa = "";
+export const openedAt = (matchId: string, hash: string) => {
+  const [, tab, sub] = hash.split("/");
+  fromCasa = utRoute(tab, sub)[0] === "hub" ? matchId : "";
+};
+/** Tela para onde a partida devolve: a Casa, se ela começou lá, ou a do modo, onde está a próxima. */
 export function utHome(matchId: string): string {
+  if (matchId === fromCasa) return "#ut/hub";
   const [mode] = matchId.split("-");
-  if (mode === "wm") return "#ut/competitivo/major";
-  if (mode === "draft") return "#ut/competitivo/draft";
-  if (mode === "fsb") return "#ut/passe/battles";
+  if (mode === "wm") return "#ut/major";
+  if (mode === "draft") return "#ut/draft";
   if (mode === "rv") return "#ut/online";
-  if (mode === "tsw" || mode === "mpo") return "#ut/suico";
-  if (mode === "tre") return "#ut/arena";
   if (mode === "mesa") return "#ut/arena/mesas";
-  return matchId.includes("-totw-") ? "#ut/totw" : "#ut/online/battles";
+  if (mode === "tre") return "#ut/arena";
+  // O mata-mata leva no nome qual Major é: o que paga ou o de treino.
+  if (mode === "tsw" || mode === "mpo") return matchId.includes("-ONLINE-") ? "#ut/major/suico" : "#ut/major/treino";
+  if (mode === "fsb") return "#ut/battles";
+  return matchId.includes("-totw-") ? "#ut/totw" : "#ut/battles/nivel";
 }

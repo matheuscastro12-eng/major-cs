@@ -91,12 +91,9 @@ function PackCard({
   );
 }
 
-export default function PacksPanel({ s, run }: { s: U.UtState; run: Run }) {
+export default function PacksPanel({ s, run, start }: { s: U.UtState; run: Run; /** #ut/packs/promocao: a Seleção da Semana manda direto para o pack dela. */ start: string }) {
   const { t } = useI18n(),
-    [view, see] = useState<Category>(() =>
-      // #ut/packs/promocao: a Seleção da Semana manda direto para o pack dela.
-      location.hash.endsWith("/promocao") ? "promocao" : "destaque",
-    ),
+    [view, see] = useState<Category>(start === "promocao" ? "promocao" : "destaque"),
     [now] = useState(() => Date.now()),
     stocked = U.UT_PACK_CATALOG.filter((p) => s.unopenedPacks[p.id]),
     total = stocked.reduce((n, p) => n + (s.unopenedPacks[p.id] ?? 0), 0),
