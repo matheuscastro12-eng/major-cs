@@ -14,6 +14,7 @@ import {
 import type {
   HltvCoverage, HltvExtraPlayer, HltvLeaderboard, HltvMetric, HltvRankingRow, HltvResult, HltvStatLine, HltvStatTable, MatchStory,
 } from '../hltv/hltvEngine.ts';
+import type { Rerun } from '../hltv/newsroom.ts';
 import { advancePhoneWeek, markPhoneRead, phoneMoves, reactToMatch, shiftPhone } from '../immersion/backstagePhone.ts';
 import type { PhoneContext, PhoneEffects, PhoneFact, PhoneOwner } from '../immersion/backstagePhone.ts';
 import { archiveCovers, recordHallMatch } from '../immersion/fragmovie.ts';
@@ -114,6 +115,17 @@ export function getSoloMatchPickem(state: SoloCareerState, fixture: SoloFixture)
   return computeMatchPickem(chance, `${state.seed}-${weekOf(state)}-${fixture.opponentId}`, fixture.crowdSize);
 }
 
+/** O que já se repetiu na temporada, com este clube, contra este rival e neste campeonato. A solo não tem chave: eliminação ela não sabe contar. */
+function rerunOf({ history }: SoloCareerState): Rerun {
+  const [now] = history;
+  const same = history.filter((r) => r.season === now.season && r.result === now.result && r.clubId === now.clubId);
+  const met = same.filter((r) => r.fixture.opponentId === now.fixture.opponentId);
+  return {
+    beat: met.length, out: 1, finals: met.filter((r) => r.fixture.phase === 'FINAL').length,
+    titles: same.filter((r) => r.trophy && r.fixture.tournamentName === now.fixture.tournamentName).length,
+  };
+}
+
 /** Espalha a partida pelo mundo. before é o save na hora do jogo; next já tem o resultado em history[0]. */
 export function spreadSoloMatch(before: SoloCareerState, next: SoloCareerState, match?: LiveMatchState): SoloCareerState {
   const [record] = next.history;
@@ -152,7 +164,9 @@ export function spreadSoloMatch(before: SoloCareerState, next: SoloCareerState, 
       ...(record.mvp ? { mvp: { nick: player.nick, rating: record.rating, mine: true, kills: record.kills, deaths: record.deaths, adr: record.adr } }
         : summary ? { mvp: { nick: summary.mvp.nick, rating: summary.mvp.rating, mine: false, kills: summary.mvp.kills, deaths: summary.mvp.deaths, adr: summary.mvp.adr } } : {}),
       athlete: { nick: player.nick, rating: record.rating }, ...(before.word && { said: { by: player.nick, quote: before.word.replace(/[“”]/g, '') } }),
-      table: { ...(fixture.phase === 'FINAL' && { round: 'F' as const }), vrsDelta: (after?.vrsPoints ?? club.vrsPoints) - club.vrsPoints, rankTo: after?.vrsRank ?? club.vrsRank },
+      table: {
+        ...(fixture.phase === 'FINAL' && { round: 'F' as const }), vrsDelta: (after?.vrsPoints ?? club.vrsPoints) - club.vrsPoints, rankTo: after?.vrsRank ?? club.vrsRank, rerun: rerunOf(next),
+      },
       ...(clutch ? { clutch: { nick: clutch.nick, against: clutchSizeOf(clutch), mine: clutch.playerId === player.id } } : {}),
       ...(ace ? { ace: { nick: ace.nick, mine: ace.playerId === player.id } } : {}),
     };

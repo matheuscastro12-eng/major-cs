@@ -14,10 +14,23 @@ export type TaleCode =
   // O que aconteceu antes de a carreira começar (data/worldNews.ts).
   | 'CAMPEA' | 'MELHOR_DO_MAJOR' | 'REFORMA' | 'TOP20' | 'NOME_NOVO' | 'SEM_CLUBE'
   // Quem o clube deixou de lado: um nome, dois de uma vez ou os cinco titulares.
-  | 'DESPEDIDA' | 'DESPEDIDA_DOIS' | 'FORA_DO_TIME' | 'FORA_DO_TIME_DOIS' | 'A_VENDA' | 'A_VENDA_DOIS' | 'TIME_NO_BANCO';
+  | 'DESPEDIDA' | 'DESPEDIDA_DOIS' | 'FORA_DO_TIME' | 'FORA_DO_TIME_DOIS' | 'A_VENDA' | 'A_VENDA_DOIS' | 'TIME_NO_BANCO'
+  // O campeonato que começa: o primeiro da temporada, com campeão para defender a taça, com o mesmo campeão nas últimas edições ou sem ninguém saber quem ganhou.
+  | 'ABRE' | 'ABRE_DEFESA' | 'ABRE_TRI' | 'ABRE_VOLTA'
+  // O circuito: quem levou a taça, a zebra da rodada e o ranking da semana.
+  | 'CAMPEAO' | 'ZEBRA' | 'SALTO' | 'LIDER' | 'TOPO' | 'QUEDA'
+  // O nosso mata-mata, com quem vence e quem perde, e a vaga nele.
+  | 'PASSA_R16' | 'PASSA_QF' | 'PASSA_SF' | 'CAI_R16' | 'CAI_QF' | 'CAI_SF' | 'FORA' | 'VAGA' | 'VICE'
+  // O mesmo resultado contra o mesmo rival, ou no mesmo campeonato, outra vez na temporada. E a provocação ao mesmo rival.
+  | 'CAMPEAO_BIS' | 'PASSA_BIS' | 'VAGA_BIS' | 'VICE_BIS' | 'VENCE_BIS' | 'PERDE_BIS' | 'PROVOCA_BIS'
+  // A sequência do clube, e quem foi o melhor em campo.
+  | 'SEQ_V' | 'SEQ_D' | 'SEM_PERDER' | 'SEM_VENCER' | 'MVP';
 
-/** Nomes e números que as frases citam. Terminou em K, é dinheiro em milhares. */
+/** Nomes e números que as frases citam. Terminou em K, é dinheiro em milhares; nth é a vez: 2ª, 3ª. */
 export type TaleWords = Record<string, string | number>;
+
+/** A vez de um fato que se repete na temporada, como número e como ordinal. */
+export const again = (times: number): TaleWords => ({ times, nth: times });
 
 /** O rating como o portal escreve. */
 export const ratingOf = ({ stats }: Pick<RealPlayer, 'stats'>): number => Math.round(stats.rating * 100) / 100;
@@ -32,7 +45,7 @@ export interface HltvTale {
   code: TaleCode;
   /** Qual versão do título sai. A próxima notícia do mesmo tipo leva a seguinte. */
   v: number;
-  /** Um parágrafo por item, com as frases separadas por espaço. O primeiro é a linha de apoio. */
+  /** Um parágrafo por item, com as frases separadas por espaço. O primeiro é a linha de apoio. Vazio: a notícia traz o corpo pronto. */
   say: string[];
   w: TaleWords;
 }

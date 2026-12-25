@@ -130,13 +130,13 @@ export function subscribeLocale(f: () => void): () => void {
   };
 }
 
+/** Valor que já termina em ponto ("$ 64 тыс.", "$ 2 Mio.") no fim da frase: um ponto só. */
 export function interpolate(text: string, params?: TranslationParams): string {
   if (!params) return text;
   return text.replace(/\{(\w+)\}(\.(?!\.))?/g, (whole, name: string, end = "") => {
     if (!(name in params)) return whole;
     const v = params[name];
     const said = v === null || v === undefined || typeof v === "boolean" ? "" : String(v);
-    // "$ 45 тыс." já fecha com o ponto da abreviação: no fim da frase os dois são um só.
     return said.endsWith(".") ? said : said + end;
   });
 }

@@ -2,10 +2,10 @@
 import type { BenchReason } from '../../data/marketNow.ts';
 import type { RealClub, RealPlayer } from '../../data/realTeams.ts';
 import { MAJOR_FIELD, SEASON_CALENDAR } from '../../data/tournaments.ts';
-import { formatMoneyK } from '../career.ts';
 import { publishArticle, publishWeekday, streakFact } from '../hltv/hltvEngine.ts';
-import { scoreText, standingText, titleLines } from '../hltv/newsroom.ts';
-import { aboutPlayer, isStar, ratingOf, says, whoLine } from '../hltv/tale.ts';
+import type { ReigningOf } from '../hltv/hltvEngine.ts';
+import { scoreText, standingText } from '../hltv/newsroom.ts';
+import { aboutPlayer, again, isStar, ratingOf, says, whoLine } from '../hltv/tale.ts';
 import type { TaleCode, TaleWords } from '../hltv/tale.ts';
 import { likelyEvent } from './balance.ts';
 import { weekEvents } from './competition.ts';
@@ -20,9 +20,18 @@ type Publish = Parameters<typeof publishArticle>;
 const tell = (state: FmCareerState, draft: Publish[2], mood: Publish[3] = 'NEUTRO', day: number = getDiary(state).day): FmCareerState =>
   ({ ...state, hltv: publishArticle(state.hltv, { season: state.season, week: state.week, day }, draft, mood) });
 
+/** Quem chega a cada campeonato com a taça da última edição. */
+export const reigningOf = ({ honours = [] }: FmCareerState): ReigningOf => (event) => {
+  const past = honours.filter((h) => h.name === event);
+  const [last] = past;
+  if (!last) return null;
+  const other = past.findIndex((h) => h.championId !== last.championId);
+  return { championId: last.championId, runnerUpId: last.runnerUpId, times: other < 0 ? past.length : other };
+};
+
 /** A pauta fixa do dia da semana. */
 export function tellWeekday(state: FmCareerState, day: number): FmCareerState {
-  const hltv = publishWeekday(state.hltv, { season: state.season, week: state.week, day }, state.clubs, state.userClubId);
+  const hltv = publishWeekday(state.hltv, { season: state.season, week: state.week, day }, state.clubs, state.userClubId, reigningOf(state));
   return hltv === state.hltv ? state : { ...state, hltv };
 }
 
@@ -222,6 +231,8 @@ export function tellDeadline(state: FmCareerState, news: 'NOVO' | 'VENCIDO' | 'C
 /** Os tamanhos em que a sequência vira assunto. */
 const RUN_MARKS = { V: [5, 8, 12, 16], D: [3, 5, 8, 12] } as const satisfies Record<FmMatchRecord['result'], readonly number[]>;
 const LONG_RUN = { V: 8, D: 5 };
+/** O título de cada marca: desde quando, desde quem ou contra quem. Assim duas sequências do mesmo tamanho não saem iguais. */
+const RUN_TITLE = [1, 2, 0, 2];
 
 /** A sequência do clube, na semana em que ela passa de uma marca. Pede o último jogo da semana já no histórico. */
 export function tellRun(state: FmCareerState): FmCareerState {
@@ -231,14 +242,20 @@ export function tellRun(state: FmCareerState): FmCareerState {
   const end = state.matchHistory.findIndex((m) => m.result !== result);
   const run = end < 0 ? state.matchHistory.length : end;
   const played = state.matchHistory.filter((m) => m.season === last.season && m.week === last.week).length;
-  if (!RUN_MARKS[result].some((mark) => run >= mark && run - played < mark)) return state;
+  const at = RUN_MARKS[result].findLastIndex((mark) => run >= mark);
+  if (at < 0 || run - played >= RUN_MARKS[result][at]) return state;
   const us = getUserClub(state);
-  const before = state.matchHistory[end];
   const won = result === 'V';
+  // O jogo que acabou diferente. Sem nenhum na temporada, a notícia é essa.
+  const before = state.matchHistory[end]?.season === last.season ? state.matchHistory[end] : null;
   return tell(state, {
-    kind: 'EDITORIAL', weight: run >= LONG_RUN[result] ? 3 : 2, clubIds: [us.id], fact: streakFact(us.id, us.form), headline: `${us.name} chega a ${run} ${won ? 'vitórias' : 'derrotas'} seguidas`,
-    lead: before?.season === last.season ? (won ? `A última derrota foi na semana ${before.week}, para ${before.opponentName}.` : `A última vitória foi na semana ${before.week}, contra ${before.opponentName}.`) : standing(us),
-    paragraphs: before?.season === last.season ? [standing(us)] : [],
+    kind: 'EDITORIAL', weight: run >= LONG_RUN[result] ? 3 : 2, clubIds: [us.id], fact: streakFact(us.id, us.form),
+    tale: {
+      code: before ? `SEQ_${result}` : won ? 'SEM_PERDER' : 'SEM_VENCER', say: says([before && (won ? 'ultimaDerrota' : 'ultimaVitoria')], ['posicao']),
+      // Na que começou nesta semana, desde quando não diz nada.
+      ...(before && { v: before.week === last.week ? 0 : RUN_TITLE[at] }),
+      w: { club: us.name, rival: last.opponentName, run, rank: us.vrsRank, points: us.vrsPoints, ...(before && { week: before.week, last: before.opponentName }) },
+    },
   }, won ? 'BOM' : 'RUIM');
 }
 
@@ -264,15 +281,21 @@ export function tellChampions(state: FmCareerState): FmCareerState {
     const final = finalOf(edition)!;
     const runnerUp = loserOf(final)!;
     const score = final.score && (final.slots[0] === champion ? final.score : [final.score[1], final.score[0]] as [number, number]);
-    const [headline, ...others] = titleLines(nameOf(champion), nameOf(runnerUp), tournament.name);
     const games = edition.nodes.filter((n) => n.winnerId && n.slots.includes(champion));
     const won = games.filter((n) => n.winnerId === champion).length;
-    const titles = (s.honours ?? []).filter((h) => h.season === s.season && h.championId === champion).length;
+    const theirs = (s.honours ?? []).filter((h) => h.season === s.season && h.championId === champion);
+    const [titles, times] = [theirs.length, theirs.filter((h) => h.name === tournament.name).length];
     return tell(s, {
-      kind: 'CIRCUITO', weight: tournament.tier === 1 ? 3 : 2, clubIds: [champion, runnerUp], headline, others,
+      kind: 'CIRCUITO', weight: tournament.tier === 1 ? 3 : 2, clubIds: [champion, runnerUp],
       ...(score && { fact: { kind: 'PLACAR', clubIds: [champion, runnerUp], score, ranks: null, trophy: true } }),
-      lead: score ? `${nameOf(champion)} fez ${scoreText(...score)} em ${nameOf(runnerUp)} na final e leva ${formatMoneyK(tournament.prizePoolK * prizeShare([1, 1]))}.` : `A campanha fecha em ${won}–${games.length - won}.`,
-      paragraphs: [[...(score ? [`A campanha fecha em ${won}–${games.length - won}.`] : []), ...(titles > 1 ? [`Já são ${titles} títulos na temporada.`] : [])].join(' ')].filter(Boolean),
+      tale: {
+        code: times > 1 ? 'CAMPEAO_BIS' : 'CAMPEAO',
+        say: says([score ? 'campeaoFinal' : 'campeaoCampanha'], [score && 'campeaoCampanha', titles > 1 && 'campeaoTitulos'], ['vrsDosDois']),
+        w: {
+          club: nameOf(champion), rival: nameOf(runnerUp), event: tournament.name, rank: rankOf(champion), rivalRank: rankOf(runnerUp), won, lost: games.length - won, games: games.length,
+          ...(score && { score: scoreText(...score), prizeK: tournament.prizePoolK * prizeShare([1, 1]) }), ...(titles > 1 && { titles }), ...(times > 1 && again(times)),
+        },
+      },
     }, 'NEUTRO', CLOSING_DAY);
   }, state);
 }

@@ -13,7 +13,7 @@ import {
   shiftFans, simulateStatLines, tallyStatLines,
 } from '../hltv/hltvEngine.ts';
 import type { HltvCoverage, HltvLeaderboard, HltvMetric, HltvRankingRow, HltvReport, HltvResult, HltvStatTable, MatchStory } from '../hltv/hltvEngine.ts';
-import type { MatchTable } from '../hltv/newsroom.ts';
+import type { MatchTable, Rerun } from '../hltv/newsroom.ts';
 import { advancePhoneWeek, answerPhoneMessage, markPhoneRead, phoneMoves, pressureMoraleShift, reactToMatch } from '../immersion/backstagePhone.ts';
 import type { PhoneContext, PhoneEffects, PhoneFact, PhoneReply } from '../immersion/backstagePhone.ts';
 import { archiveCovers, recordHallMatch, savePlays } from '../immersion/fragmovie.ts';
@@ -46,7 +46,7 @@ import { currentFixtureNode, fixtureStakes, hasOwnBracket, pickemField, pickemSt
 import type { FixtureNode } from './competition.ts';
 import { specOf } from './formats.ts';
 import { CLOSING_DAY, getDiary, hydrateDiary, MATCH_DAY } from './diary.ts';
-import { debutOf, tellChampions, tellRun } from './news.ts';
+import { debutOf, reigningOf, tellChampions, tellRun } from './news.ts';
 import {
   absWeek, benchOf, getUserClub, lineupStrength, mean, pushInbox, rngFor, shiftBoard, startersOf, updateUserPlayers, vrsExpectation, winProbability,
 } from './shared.ts';
@@ -231,6 +231,21 @@ export function reportOf(m: FmQuickMatch): HltvReport {
   };
 }
 
+/** Mata-mata antes da final, pelo endereço do jogo na chave. */
+const LAST_CHANCE = /-(?:r16|qf|sf)-\d+$/;
+/** O que já se repetiu na temporada contra este rival e neste campeonato. Pede o jogo de hoje já no histórico. */
+function rerunOf({ matchHistory }: FmCareerState): Rerun {
+  const [now] = matchHistory;
+  const same = matchHistory.filter((m) => m.season === now.season && m.result === now.result);
+  const met = same.filter((m) => m.opponentId === now.opponentId);
+  const isFinal = (m: FmMatchRecord) => !!m.place && m.place[1] <= 2;
+  return {
+    beat: met.length, finals: met.filter(isFinal).length, titles: same.filter((m) => m.place?.[1] === 1 && m.tournamentName === now.tournamentName).length,
+    // Quem perde sabe que acabou pela colocação; quem vence, pela rodada.
+    out: met.filter((m) => !isFinal(m) && (m.result === 'D' ? !!m.place : LAST_CHANCE.test(m.nodeId ?? ''))).length,
+  };
+}
+
 /** O que o jogo mexeu no campeonato: a rodada, o destino do clube e quem vem agora. before ainda tem o jogo por fazer. */
 function matchTable(before: FmCareerState, next: FmCareerState, record: FmMatchRecord): MatchTable {
   const open = currentFixtureNode(before);
@@ -241,7 +256,7 @@ function matchTable(before: FmCareerState, next: FmCareerState, record: FmMatchR
     ...(open && { round: open.node.round }), ...(stakes && { outcome: record.result === 'V' ? stakes.win : stakes.lose }),
     ...(open && specOf(open.edition)!.stages[(open.node.stage ?? 0) + 1]?.key === 'PLAYOFFS' && { toPlayoffs: true as const }),
     ...(rival && { next: { name: rival.name, rank: rival.vrsRank } }), ...(record.place && { place: record.place, prizeK: record.prizeK }),
-    vrsDelta: record.vrsDelta, rankTo: getUserClub(next).vrsRank,
+    vrsDelta: record.vrsDelta, rankTo: getUserClub(next).vrsRank, rerun: rerunOf(next),
   };
 }
 
@@ -408,7 +423,7 @@ export function advanceFmWorld(state: FmCareerState, ended: Pick<FmCareerState, 
   const monday = { season: state.season, week: state.week, day: 0 };
   let next: FmCareerState = {
     ...state, demoRoom: state.demoRoom.activeCounterId ? { ...state.demoRoom, activeCounterId: null } : state.demoRoom,
-    hltv: expireInterviews(rollRankingWeek(state.hltv, monday, state.clubs, state.userClubId), absWeek(state)),
+    hltv: expireInterviews(rollRankingWeek(state.hltv, monday, state.clubs, state.userClubId, reigningOf(state)), absWeek(state)),
   };
   if (next.season > ended.season) next = { ...next, hltv: resetSeasonTallies(next.hltv) };
   if (isSplitStart(next.week)) {

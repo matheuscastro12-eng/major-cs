@@ -9,7 +9,7 @@ import { Gone, Go, Kicker, MatchGroups, Talk } from "./bits";
 import { Block, StoryArt } from "./Front";
 import { Chapters, StoryList } from "./StoryList";
 import { ageName, fieldColor, hasPhoto, newsDate, pageHref, whenText } from "./text";
-import { headlineOf, storyText } from "./tale";
+import { headlineOf, storyText, whole } from "./tale";
 import type { PortalWorld } from "./worlds";
 
 export default function ArticlePage({ world, base, id }: { world: PortalWorld; base: string; id: string }) {
@@ -36,8 +36,8 @@ export default function ArticlePage({ world, base, id }: { world: PortalWorld; b
           </div>
           <StoryArt a={a} star={star} clubId={clubId} world={world} base={base} desk={desk} eager />
         </div>
-        <p className="hl-lead-line">{lead}</p>
-        {paragraphs.map((p) => <p key={p}>{p}</p>)}
+        <p className="hl-lead-line">{whole(lead)}</p>
+        {paragraphs.map((p) => <p key={p}>{whole(p)}</p>)}
         <p className="hl-stamp"><span className="hl-when">{td(a.byline)} · {newsDate(a, world)}</span><Talk a={a} today={world} /></p>
         {after.length > 0 && <Block title={t("hltv.after")}><Chapters list={after} world={world} base={base} /></Block>}
         {before.length > 0 && <Block title={t("hltv.before")}><Chapters list={before} world={world} base={base} /></Block>}
