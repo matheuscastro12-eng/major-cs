@@ -12,8 +12,9 @@ import { deskLock, heldByMajor, talkLock } from './window.ts';
 
 export const isQueued = (state: FmCareerState, playerId: string): boolean => getDepth(state).deskQueue.some((q) => q.playerId === playerId);
 
-/** Um campeonato segura a conversa com ele: a nossa mesa, a do clube dele, ou o Major de quem está classificado. */
-const mustWait = (state: FmCareerState, player: RealPlayer): boolean => !!talkLock(state, 'COMPRA', player.clubId) || heldByMajor(state, player);
+/** Um campeonato segura a conversa com ele: a nossa mesa, a do clube dele, ou o Major de quem está classificado. Renovar com quem é nosso só depende da nossa. */
+const mustWait = (state: FmCareerState, player: RealPlayer): boolean =>
+  !!talkLock(state, 'COMPRA', player.clubId) || (player.clubId !== state.userClubId && heldByMajor(state, player));
 
 /** Falar com ele depois do torneio: o nome fica marcado, e a carta do dia em que a mesa abre leva até ele. */
 export function queueTalk(state: FmCareerState, playerId: string): FmCareerState {
@@ -38,11 +39,11 @@ export const monthEnd = (state: FmCareerState): number => Math.ceil(absWeek(stat
 /** O contrato que esperou o fim do torneio e ainda não foi renovado. */
 export const heldContract = (state: FmCareerState, playerId: string): boolean =>
   playerId in getDepth(state).heldContracts && getUserClub(state).players.some((p) => p.id === playerId && !p.loan && p.contractMonths === 1);
-/** O contrato acaba no fim desta semana: a do fechamento do mês, ou a que ele ganhou por ter vencido com a mesa fechada. */
+/** O contrato acaba no fim desta semana: a do fechamento do mês, ou a que ele ganhou por ter vencido com a mesa fechada. Quem já foi embora sai no mesmo fechamento. */
 export function endsThisWeek(state: FmCareerState, player: RealPlayer): boolean {
   const now = absWeek(state);
   const { heldContracts } = getDepth(state);
-  return !player.loan && player.contractMonths === 1 && (player.id in heldContracts ? heldContracts[player.id] <= now : now % WEEKS_PER_MONTH === 0);
+  return !player.loan && player.contractMonths <= 1 && (player.id in heldContracts ? heldContracts[player.id] <= now : now % WEEKS_PER_MONTH === 0);
 }
 
 /** O que da carta ainda não se resolveu. */

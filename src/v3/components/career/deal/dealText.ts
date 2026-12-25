@@ -5,9 +5,10 @@ import * as F from "../../../engine/career/fmCareer";
 import type { BenchReason } from "../../../data/marketNow";
 import { marketBuyoutK } from "../../../data/realTeams";
 import type { RealPlayer } from "../../../data/realTeams";
-import { decimal, moneyK, weekOf } from "../fmWeek";
+import { decimal, weekOf } from "../fmWeek";
 import { nickOf, opensText } from "../fmText";
 import { ROLE } from "../roles";
+import { cash as moneyK } from "../spotText";
 
 export type Terms = F.ClubTerms | F.PlayerTerms;
 export const isClubSide = (x: Terms): x is F.ClubTerms => "cashK" in x;
@@ -174,8 +175,14 @@ const WISH_WHY = {
 } as const satisfies Record<F.SaleMood["reason"], TranslationKey>;
 export const wishText = (nick: string, mood: F.SaleMood) => `${t(WISH[mood.wish], { nick })} ${t(WISH_WHY[mood.reason])}`;
 
-/** Pontos de chance por round com sinal: "+1,6 pp". */
-export const ppText = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${decimal(Math.abs(n), 1)} pp`;
+const signedPoints = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${decimal(Math.abs(n), 1)}`;
+/** Número e unidade na mesma linha, sem quebrar entre os dois. */
+export const withUnit = (value: string | number) => `${value}\u00a0${t("solo.pts.unit")}`;
+/** Pontos de chance por round com sinal: "+1,6 pts". */
+export const ppText = (n: number) => withUnit(signedPoints(n));
+/** A mesma conta em faixa, com a unidade só no fim: "+0,4 a +1,2 pts". */
+export const ppRange = (low: number, high: number, key: "mesa.fromTo" | "mesa.signed.scoutSaid" = "mesa.fromTo") =>
+  low === high ? ppText(low) : t(key, { low: signedPoints(low), high: ppText(high) });
 
 export const toneOf = (n: number) => (n > 0 ? "up" : n < 0 ? "down" : undefined);
 

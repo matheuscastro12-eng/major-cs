@@ -216,7 +216,7 @@ function Ahead({ s }: { s: F.FmCareerState }) {
         <a className="cup-next-go" href={fmHref("calendario", String(week))}>{t("career.calendario")}</a>
       </div>
       {door && (
-        <p className="fm-cup-cut">{t("entry.door", { rank: door.rank, points: door.points, events: firstNames(door.events) })}</p>
+        <p className="fm-cup-cut">{t(door.points === 1 ? "entry.doorOne" : "entry.door", { rank: door.rank, points: door.points, events: firstNames(door.events) })}</p>
       )}
       <SpotNote lines={spotLines(s).slice(0, 1)} />
       <CutNote s={s} />

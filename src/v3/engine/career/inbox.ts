@@ -36,7 +36,7 @@ export function markInboxRead(state: FmCareerState, messageId: string): FmCareer
   return { ...state, inbox: state.inbox.map((m) => (m.id === messageId ? { ...m, read: true } : m)) };
 }
 
-const ZONE_LABEL: Record<MapZone, string> = { A: 'no A', MID: 'no meio', B: 'no B' };
+const ZONE_LABEL: Record<MapZone, string> = { A: 'no A', MID: 'pelo meio', B: 'no B' };
 
 /**
  * Cinco cartas na abertura do save: duas conversas (diretoria e capitão) e três informes

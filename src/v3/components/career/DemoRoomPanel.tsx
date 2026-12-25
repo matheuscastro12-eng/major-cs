@@ -3,6 +3,7 @@ import { SEASON_WEEKS } from "../../data/tournaments";
 import * as F from "../../engine/career/fmCareer";
 import { decimal, mapName } from "./fmWeek";
 import RivalStudy from "./RivalStudy";
+import { ROLE } from "./roles";
 import type { HiddenVice } from "../../engine/career/types";
 import { Bar } from "../ui";
 type Props = { s: F.FmCareerState; set: (s: F.FmCareerState) => void };
@@ -103,7 +104,7 @@ function Patch({ s }: { s: F.FmCareerState }) {
           <h3>{t("demo.funcoes")}</h3>
           {F.rankMetaRoles(patch).map((r) => (
             <div className="row line" key={r.role}>
-              <span>{r.role}</span>
+              <span>{td(ROLE[r.role])}</span>
               <b className={r.delta > 0 ? "good" : r.delta < 0 ? "bad" : ""}>
                 {r.delta ? signed(r.delta) : t("demo.semMudanca")}
               </b>

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import * as F from "../../engine/career/fmCareer";
 import { career, pass, quiet, setPlayers } from "../../engine/career/depth/testKit";
-import { atStop, fmHref, itemMissing, parseFmHash, sameRoute, stopHref } from "./fmRoutes";
+import { atStop, fmHref, itemMissing, parseFmHash, saleTableAt, sameRoute, stopHref } from "./fmRoutes";
+import { commandOf } from "./useAdvanceController";
 
 describe("endereços do Manager", () => {
   it("lê páginas, apelidos e telas internas", () => {
@@ -58,6 +59,21 @@ describe("endereços do Manager", () => {
       s = pass(s);
     }
     expect(kinds.has("FIXTURE")).toBe(true);
+  });
+  it("quem já negocia a proposta está na decisão: a mesa responde à mesma parada da carta", () => {
+    const s = quiet(career()),
+      player = F.getUserClub(s).players.find((p) => !p.isStarter)!,
+      priceK = Math.round(player.buyoutK * 0.9),
+      [buyer] = F.interestedClubs(s, s.userClubId, player, priceK, 40),
+      offered = F.openSaleOffer(s, { playerId: player.id, buyerId: buyer.id, priceK }),
+      stop = F.getAdvanceStops(offered).find((x) => x.kind === "SALE")!,
+      talk = F.openSaleTable(offered, stop.id),
+      table = fmHref("mercado", F.openTables(talk)[0].id),
+      letter = stopHref(talk, stop),
+      kindAt = (page: string, over = "") => commandOf(talk, { page, over }, { running: false }, "SAVED").kind;
+    expect([kindAt(letter), kindAt(table), kindAt(fmHref("hub"), table)]).toEqual(["FOCUS", "FOCUS", "FOCUS"]);
+    expect([kindAt(fmHref("hub")), kindAt(fmHref("mercado"))]).toEqual(["RESOLVE", "RESOLVE"]);
+    expect([saleTableAt(talk, stop, ["", table]), saleTableAt(talk, stop, ["", letter])]).toEqual([table, undefined]);
   });
   it("leva o quinteto incompleto ao elenco inteiro", () => {
     // O quinteto só trava o tempo no dia da partida.

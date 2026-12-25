@@ -7,11 +7,13 @@ const STEPS = [0, 1, 2, 3, 4] as const;
 const MOVED = { up: "mesa.moved.up", down: "mesa.moved.down", same: "mesa.moved.same" } as const;
 
 /** Interesse e paciência do outro lado. A agulha anda com a causa ao lado; o contorno é o que a próxima proposta deve dar. */
-export default function Interest({ heat, before, cause, forecast, patience }: {
+export default function Interest({ heat, before, cause, none, forecast, patience }: {
   heat: F.TableHeat | null;
   /** Interesse antes da última resposta. */
   before: F.TableHeat | null;
   cause: string;
+  /** O que dizer enquanto ninguém respondeu nada nosso. */
+  none: string;
   forecast: readonly [worst: F.TableHeat, best: F.TableHeat] | null;
   /** null quando a conversa já acabou. */
   patience: number | null;
@@ -20,7 +22,7 @@ export default function Interest({ heat, before, cause, forecast, patience }: {
   const moved = heat === null || before === null || !cause ? null : heat > before ? "up" : heat < before ? "down" : "same";
   return (
     <div className="deal-interest">
-      <div className="deal-heat" role="img" aria-label={`${t("mesa.interest")}: ${heat === null ? t("mesa.interest.none") : heatText(heat)}`}>
+      <div className="deal-heat" role="img" aria-label={`${t("mesa.interest")}: ${heat === null ? none : heatText(heat)}`}>
         {STEPS.map((step) => (
           <span
             key={step}
@@ -35,7 +37,7 @@ export default function Interest({ heat, before, cause, forecast, patience }: {
       </div>
       <p className="deal-cause">
         <span data-dir={moved ?? undefined}>
-          {heat === null ? t("mesa.interest.none") : moved ? t(MOVED[moved], { cause }) : cause}
+          {heat === null ? none : moved ? t(MOVED[moved], { cause }) : cause}
         </span>
         {patience !== null && (
           <span className="deal-patience">

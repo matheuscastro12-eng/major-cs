@@ -7,8 +7,8 @@ import Portrait, { Logo } from "../../PlayerJerseyPortrait";
 import { LaterButton } from "../Desk";
 import { fmHref, goTo } from "../fmRoutes";
 import { clubOf, dayFull, dayShort, outcomeText } from "../fmText";
-import { moneyK } from "../fmWeek";
 import { ROLE } from "../roles";
+import { cash as moneyK } from "../spotText";
 import { SaleClosing, Signing } from "./Closing";
 import type { Receipt } from "./Closing";
 import {
@@ -144,6 +144,7 @@ function Seats({ s, view, forecast }: { s: F.FmCareerState; view: F.TableView; f
           heat={heat}
           before={heats.at(-2)?.heat ?? null}
           cause={heatCause(s, table)}
+          none={t(table.kind === "VENDA" ? "mesa.interest.noAsk" : "mesa.interest.none")}
           forecast={forecast}
           patience={table.status === "ABERTA" ? table.patience : null}
         />
@@ -182,6 +183,8 @@ function Bargain({ s, set, view, look, same, draft: { terms, asking }, onDraft }
     problem = F.termsProblem(s, table, terms),
     packOf = (x: Terms) => F.forecastTerms(s, table.id, x)!.packK,
     ask = table.counter ? packOf(table.counter) : null,
+    // O pedido com troca, parcela ou luvas vale mais que o número que eles disseram: a régua avisa que somou tudo.
+    summed = !!table.counter && ask !== (isClubSide(table.counter) ? table.counter.cashK : table.counter.salaryK),
     trail = table.turns.filter((x) => x.stage === table.stage && (club ? x.club : x.player)).map((x) => ({ k: packOf((club ? x.club : x.player)!), theirs: x.by === "ELES" })),
     pct = (what: Play) => Math.round((odds[what] ?? 0) * 100),
     [worst, best] = look.heat,
@@ -209,7 +212,7 @@ function Bargain({ s, set, view, look, same, draft: { terms, asking }, onDraft }
           key={table.stage}
           range={range}
           ask={ask}
-          askLabel={ask !== null && t(sale ? "mesa.ruler.bid" : "mesa.ruler.ask", { value: moneyK(ask) })}
+          askLabel={ask !== null && t(sale ? (summed ? "mesa.ruler.bidAll" : "mesa.ruler.bid") : summed ? "mesa.ruler.askAll" : "mesa.ruler.ask", { value: moneyK(ask) })}
           trail={trail}
           rest={look.packK - price}
           price={price}
@@ -231,7 +234,7 @@ function Bargain({ s, set, view, look, same, draft: { terms, asking }, onDraft }
         </div>
         <Across s={s} view={view} />
       </div>
-      <div className="deal-foot" data-asking={asking ?? undefined}>
+      <div className="deal-foot" data-fm-answers data-asking={asking ?? undefined}>
         {asking ? (
           <>
             <p className="deal-forecast" role="status">

@@ -91,6 +91,27 @@ describe('fila de decisões', () => {
     expect(gone.freeAgents.some((p) => p.id === 'furia-fallen')).toBe(true);
   });
 
+  it('quem já foi embora para o relógio no mesmo domingo, e a carta da segunda diz quem ficou com a vaga', () => {
+    const [who] = starters(career());
+    let s = setPlayers(quiet({ ...career(), week: 4 }), (p) => (p.id === who.id ? { contractMonths: 0 } : {}));
+    s = step(quiet({ ...s, diary: { ...F.getDiary(s), day: 5, enteredThrough: 26 } }), 1);
+    s = afterReview(step(F.delegateRestOfWeek(s)));
+    expect([F.getDiary(s).day, kinds(s)]).toEqual([6, ['CONTRACT']]);
+    const sub = F.saleImpact(s, who.id, 0)!.replacement!;
+    const monday = step(F.resolveDecision(s, F.getAdvanceStops(s)[0].id, 'LET_GO').state);
+    expect(monday.freeAgents.some((p) => p.id === who.id)).toBe(true);
+    expect(starters(monday).some((p) => p.id === sub.id)).toBe(true);
+    expect(monday.inbox.find((m) => m.subject === `${who.nick} foi embora`)!.body).toContain(`${sub.nick} entra no time titular.`);
+  });
+
+  it('o fim do empréstimo também chega por carta, com quem entra no lugar', () => {
+    const who = starters(career())[4];
+    const lent = setPlayers(career(), (p) => (p.id === who.id ? { loan: { ownerClubId: 'mouz', weeksLeft: 1 } } : {}));
+    const next = F.advanceCareerWeek(lent);
+    const letter = next.inbox.find((m) => m.subject === `Fim do empréstimo de ${who.nick}`)!;
+    expect(starters(next).some((p) => letter.body.includes(`${p.nick} entra no time titular.`))).toBe(true);
+  });
+
   it('leilão no último domingo pede confirmação', () => {
     const saturday = step(quiet(career()), 5);
     const war = { id: 'g', playerId: 'x', playerNick: 'x', sellerClubId: 'faze', sellerName: 'FaZe', askK: 1, userBidK: 1, clauses: F.NO_CLAUSES, rivals: [], round: 1, deadlineAbsWeek: 1, status: 'ABERTA' as const, log: [] };

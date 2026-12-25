@@ -1,7 +1,8 @@
 // O elenco como gente: como cada um está com você, o que você deve, o que já disse e quanto disso entra em campo.
 import type { ReactNode } from "react";
+import { SEASON_WEEKS } from "../../../data/tournaments";
 import * as F from "../../../engine/career/fmCareer";
-import { td, useI18n } from "../../../i18n";
+import { t as text, td, useI18n } from "../../../i18n";
 import Portrait from "../../PlayerJerseyPortrait";
 import { languageText } from "../fmText";
 import { weekOf } from "../fmWeek";
@@ -11,6 +12,11 @@ import { choiceText, moodText, personaText, pledgeText, points } from "./storyTe
 
 /** Quantas frases ficam à vista. As outras continuam no save e voltam citadas nas cartas. */
 const SHOWN = 6;
+/** "até a semana 3", e a temporada só quando o prazo cai na que vem. */
+const untilText = (s: F.FmCareerState, abs: number) => {
+  const season = Math.ceil(abs / SEASON_WEEKS);
+  return text(season > s.season ? "story.ui.untilSeason" : "story.ui.until", { week: weekOf(abs), season });
+};
 /** Promessas que andam aos poucos. As outras são de uma vez só, e uma barra vazia não diria nada. */
 const COUNTED = new Set<F.PlayerPromiseKind>(["TITULAR_FIXO", "TITULAR_AWP", "TREINO_INDIVIDUAL", "AUMENTO_SALARIAL"]);
 
@@ -66,7 +72,7 @@ export function Ledger({ s }: { s: F.FmCareerState }) {
         {owed.map((p) => (
           <li key={p.id}>
             <Face s={s} id={p.playerId} nick={p.playerNick} />
-            <small>{t("story.ui.until", { week: weekOf(p.deadlineAbsWeek) })}</small>
+            <small>{untilText(s, p.deadlineAbsWeek)}</small>
             <p>{pledgeText(p.kind, p.playerNick, p.weeks, p.target)}</p>
             {COUNTED.has(p.kind) && <progress aria-label={p.playerNick} max={100} value={F.promiseProgressPct(p)} />}
           </li>
@@ -80,7 +86,7 @@ export function Ledger({ s }: { s: F.FmCareerState }) {
             <strong data-tone={c.pp > 0 ? "up" : "down"}>{points(c.pp)}%</strong>
             {(c.until || c.rounds) && (
               <p>
-                {[c.until && t("story.ui.until", { week: weekOf(c.until) }), c.rounds && t("story.ui.fieldRecord", { won: c.rounds[0], total: c.rounds[0] + c.rounds[1] })]
+                {[c.until && untilText(s, c.until), c.rounds && t("story.ui.fieldRecord", { won: c.rounds[0], total: c.rounds[0] + c.rounds[1] })]
                   .filter(Boolean).join(" · ")}
               </p>
             )}

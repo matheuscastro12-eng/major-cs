@@ -63,7 +63,7 @@ import { expireWorkPlan, reviewMatch, tallyMap } from './review.ts';
 import type { DayStep } from './day.ts';
 import { getAdvanceStops, getDayContext, syncDecisions } from './decisions.ts';
 import { absDay, addNote, CLOSING_DAY, createDiary, firstDayOf, getDiary, isNewerSave, MATCH_DAY, withDiary } from './diary.ts';
-import { advanceScouting, settleLoans } from './market.ts';
+import { advanceScouting, settleLoans, tellLeft } from './market.ts';
 import { resolveTeamBoard } from './tactics.ts';
 import {
   absWeek, ageGrowthFactor, book, changeOverall, completeMilestone, computeFmTeamRating, ensureFiveStarters,
@@ -902,13 +902,14 @@ function developPlayers(state: FmCareerState): FmCareerState {
   return grown.reduce((s, g) => addNote(s, { code: 'GREW', refId: g.playerId }), fileGrowth(next, grown));
 }
 
+const CONTRACT_OVER = 'O contrato terminou e o jogador está livre no mercado.';
 /** Fim de contrato: o jogador vai para o mercado livre. */
 function letGo(state: FmCareerState, gone: RealPlayer[]): FmCareerState {
   if (!gone.length) return state;
   const next = updateClub(state, state.userClubId, (c) => ensureFiveStarters({ ...c, players: c.players.filter((p) => !gone.some((g) => g.id === p.id)) }, `m${absWeek(state)}`));
-  return gone.reduce((s, p) => pushNews(s, {
-    category: 'Mercado', title: `${p.nick} sai sem custo`, body: 'O contrato terminou e o jogador está livre no mercado.',
-  }), { ...next, freeAgents: [...next.freeAgents, ...gone.map(toFreeAgent)] });
+  const told = gone.reduce((s, p) => pushNews(s, { category: 'Mercado', title: `${p.nick} sai sem custo`, body: CONTRACT_OVER }),
+    { ...next, freeAgents: [...next.freeAgents, ...gone.map(toFreeAgent)] });
+  return tellLeft(state, told, gone, (nick) => `${nick} foi embora`, CONTRACT_OVER);
 }
 
 /** Contrato que venceu no meio de um campeonato: a semana que ele ganhou para renovar passou, e o jogador sai. */

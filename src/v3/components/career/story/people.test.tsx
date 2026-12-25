@@ -27,6 +27,14 @@ describe("vestiário", () => {
     expect(html).toContain("O teto é 4%");
   });
 
+  it("prazo que cai na temporada que vem diz a temporada", () => {
+    const s = { ...career(), week: 24 },
+      { id } = F.getUserClub(s).players[0],
+      due = (weeks: number) => show(F.makePlayerPromise(s, id, "RENOVAR", weeks));
+    expect(due(3)).toContain(`<small>${t("story.ui.until", { week: 26 })}</small>`);
+    expect(due(5)).toContain(`<small>${t("story.ui.untilSeason", { week: 2, season: 2 })}</small>`);
+  });
+
   it("save de antes das conversas abre com o elenco e as contas vazias", () => {
     const s = career();
     const old = Object.fromEntries(Object.entries(F.getDepth(s)).filter(([key]) => !NEW_LISTS.includes(key)));
