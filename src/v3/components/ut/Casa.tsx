@@ -9,7 +9,6 @@ import { td, tk, useI18n } from "../../i18n";
 import type { TranslationKey } from "../../i18n";
 import type { PlayerRole } from "../../types";
 import Bust from "../Bust";
-import { STYLE_LABEL } from "../coachText";
 import { Icon } from "../CsIcons";
 import { arrive } from "../motion/screen";
 import Portrait from "../PlayerJerseyPortrait";
@@ -136,18 +135,11 @@ function Deal({ s, ids, star, children }: { s: U.UtState; ids: string[]; star?: 
 }
 
 /** Quem vem no prêmio: a carta, quando é certa; no sorteio, todos os que podem vir e o que cada um soma. */
-function Prize({ star: { cards, coach } }: { star: H.StarDme }) {
+function Prize({ star: { cards } }: { star: H.StarDme }) {
   const { t } = useI18n();
   if (cards.length === 1) return <Foil c={cards[0].card} />;
   return (
-    <ul className="uth-five" data-pool={coach ? undefined : true} data-one={coach && true}>
-      {coach && (
-        <li>
-          <Portrait ut nick={coach.signs.nick} displayClubId="" />
-          <b>{coach.signs.nick}</b>
-          <small>{t(STYLE_LABEL[coach.signs.style])}</small>
-        </li>
-      )}
+    <ul className="uth-five" data-pool>
       {cards.map(({ card, points }) => (
         <li key={card.templateId}>
           <Portrait ut nick={card.nick} displayClubId={card.realClubId} />
@@ -214,8 +206,7 @@ function useTitle({ s, now }: Pick<Club, "s" | "now">) {
       return step.bench.swaps.length === 1 && out ? t("ut.casa.bench.one", { nick: card.nick, out: out.nick }) : t("ut.casa.bench.many", { n: step.bench.swaps.length });
     }
     if (step.kind === "STAR") {
-      const { cards, coach } = step.star;
-      if (coach) return t("ut.casa.star.coach", { nick: coach.signs.nick });
+      const { cards } = step.star;
       return cards.length === 1 ? t("ut.casa.star.card", { nick: cards[0].card.nick }) : t("ut.casa.star.draw");
     }
     if (step.kind === "WEEKEND") return t("ut.casa.weekend", { n: U.WEEKEND_MAJOR_MATCHES - step.left + 1, max: U.WEEKEND_MAJOR_MATCHES });
@@ -357,7 +348,7 @@ function useScene(step: H.UtStep, club: Club): Scene {
   }
   if (step.kind === "STAR") {
     const { star } = step,
-      { cards, coach, gives } = star,
+      { cards, gives } = star,
       challenge = U.getSbcChallenge(star.challengeId, now)?.name,
       points = num(star.points),
       back = star.reward.coins;
@@ -367,16 +358,14 @@ function useScene(step: H.UtStep, club: Club): Scene {
       children: (
         <>
           <p>
-            {coach
-              ? t("ut.casa.star.coach.why", { nick: coach.signs.nick, points, out: coach.best.nick })
-              : cards.length === 1
-                ? t("ut.casa.star.card.why", { nick: cards[0].card.nick, points, out: cards[0].out?.nick ?? "" })
-                : t("ut.casa.star.draw.why", { n: cards.length, points })}
+            {cards.length === 1
+              ? t("ut.casa.star.card.why", { nick: cards[0].card.nick, points, out: cards[0].out?.nick ?? "" })
+              : t("ut.casa.star.draw.why", { n: cards.length, points })}
           </p>
           <p>{back ? t("ut.casa.star.back", { gives: near(gives), coins: num(back) }) : t("ut.casa.star.gives", { gives: near(gives) })}</p>
         </>
       ),
-      act: <Sure label={t("ut.casa.dme.go")} sure={t("ut.casa.dme.sure")} onSure={() => run(H.deliverStar(s, star), challenge)} />,
+      act: <Sure label={t("ut.casa.dme.go")} sure={t("ut.casa.dme.sure")} onSure={() => run(H.deliverDme(s, star), challenge)} />,
       thing: (
         <Deal s={s} ids={star.ids} star>
           <Prize star={star} />

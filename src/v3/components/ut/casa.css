@@ -140,7 +140,6 @@
 .utcab .utShell .uth-five[data-pool] li { grid-row: span 4; margin-block-end: 8px; }
 .uth-trade > .uth-five[data-pool] b { font: 800 18px/22px var(--display); }
 .utcab .uth-five[data-pool] .portrait[data-framed] { --at-y: 34cqh; --size: 30cqh; }
-.uth-trade > .uth-five[data-one] { grid-template-columns: minmax(0, 200px); place-content: stretch center; align-self: center; height: 280px; }
 .utcab .utShell .uth-five small[data-up] { color: #7ee2a8; font: 800 18px/22px var(--display); }
 
 /* ── Depois ── */
@@ -219,7 +218,6 @@
   .uth-five[data-pool] li::after { content: none; }
   .uth-trade > .uth-five[data-pool] b { font: 700 15px/22px var(--display); }
   .uth-five[data-pool] small:not([data-up]) { display: none; }
-  .uth-trade > .uth-five[data-one] { height: 200px; }
   .uth-loot { gap: 14px 20px; }
   .utcab .utShell .uth-thing > .uth-loot { padding-block: 20px 4px; }
   .uth-loot .uth-sachet { width: 92px; }

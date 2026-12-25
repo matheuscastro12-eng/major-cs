@@ -8,10 +8,8 @@ import type { EvoMetric, EvoObjective } from './cardEvo.ts';
 import { capsuleResale, getUtCapsule, UT_CAPSULE_CATALOG } from './capsules.ts';
 import type { UtCapsuleId } from './capsules.ts';
 import { createUtCard, getUtTemplate, squadProblem, utMarketValue } from './cards.ts';
-import { findCoach } from './chemistry.ts';
-import type { UtCoach } from './chemistry.ts';
 import { getActiveSquad } from './club.ts';
-import { coachesOf, coachValue, evenPoints } from './coaching.ts';
+import { evenPoints } from './coaching.ts';
 import { claimDraftReward, DRAFT_REWARDS } from './draft.ts';
 import { claimRivalsCheckpoint, claimRivalsWeeklyReward, getRivalsWeek, rivalsLadder } from './rivals.ts';
 import type { RivalsMilestone } from './rivals.ts';
@@ -20,14 +18,14 @@ import type { UtReward } from './rewards.ts';
 import { auctionNet } from './market.ts';
 import { dailyPackDeal, packResale } from './packs.ts';
 import type { PackDeal } from './packs.ts';
-import { cardPoints, clubPower, powerContext, TEAM_WORTH } from './power.ts';
+import { cardPoints, clubPower, TEAM_WORTH } from './power.ts';
 import { completeSbc, getSbcChallenge, listSbcs, suggestSbcCards } from './sbcChallenges.ts';
 import { claimAllSeasonPass, getSeasonPass, SEASON_PASS_TIERS, seasonPassLevel } from './seasonPass.ts';
 import { getUtPack, UT_PACK_CATALOG } from './store.ts';
 import { swissWindow } from './swiss.ts';
 import { teamOfTheWeek, weekOf } from './totw.ts';
 import type { UtAuctionEvent, UtCard, UtCardTemplate, UtDivision, UtPackId, UtResult, UtSquad, UtState } from './types.ts';
-import { autoBuildSquad, setCoach } from './utEngine.ts';
+import { autoBuildSquad } from './utEngine.ts';
 import { claimWeekendMajorReward, enterWeekend, WEEKEND_MAJOR_MATCHES, weekendMajorFixture, weekendMajorTier } from './weekendMajor.ts';
 
 // ─── Prêmio pronto ───────────────────────────────────────────────────────────
@@ -219,7 +217,7 @@ export const deliverDme = (state: UtState, dme: Pick<ReadyDme, 'challengeId' | '
 
 // ─── DME que paga em quem joga ───────────────────────────────────────────────
 
-/** O desafio que paga em carta ou técnico, medido pelo que ele muda na partida. */
+/** O desafio que paga em carta, medido pelo que ela muda na partida. */
 export interface StarDme {
   challengeId: string;
   /** As cinco reservas que saem do clube, e o que elas deixariam no leilão. */
@@ -230,19 +228,10 @@ export interface StarDme {
   points: number;
   /** Quem pode vir, com chances iguais, no lugar de quem e com quantos pontos. Quem ficaria no banco soma 0. */
   cards: { card: UtCardTemplate; out: UtCard | null; points: number }[];
-  /** O técnico que assina, e o melhor que o clube já pode chamar: é contra ele que os pontos contam. */
-  coach?: { signs: UtCoach; best: UtCoach };
 }
 
-/** O que o prêmio muda na partida. null quando ele não traz ninguém. */
-function prizePlay(state: UtState, { coachId, templateId, draw }: UtReward, now: number): Pick<StarDme, 'points' | 'cards' | 'coach'> | null {
-  const signs = findCoach(coachId);
-  if (signs) {
-    const five = getActiveSquad(state), context = powerContext(state, now);
-    const even = (coach: UtCoach) => coachValue(coach, five, context).even;
-    const best = coachesOf(state).reduce((a, b) => (even(b) > even(a) ? b : a));
-    return { points: even(signs) - even(best), cards: [], coach: { signs, best } };
-  }
+/** O que o prêmio muda na partida. null quando ele não traz carta. O técnico fica de fora: ele nunca chega a TEAM_WORTH. */
+function prizePlay(state: UtState, { templateId, draw }: UtReward, now: number): Pick<StarDme, 'points' | 'cards'> | null {
   const pool = templateId ? [getUtTemplate(templateId)!] : draw ? rewardPool(draw, now) : [];
   const cards = pool.map((card) => {
     const plays = cardPoints(state, createUtCard(card, 1, 'premio'), now);
@@ -251,9 +240,9 @@ function prizePlay(state: UtState, { coachId, templateId, draw }: UtReward, now:
   return cards.length ? { points: cards.reduce((sum, c) => sum + c.points, 0) / cards.length, cards } : null;
 }
 
-/** O que o prêmio custaria comprado, com o sorteio na média. Técnico não tem preço. */
+/** O que o prêmio custaria comprado, com o sorteio na média. */
 const prizeCost = ({ reward, cards }: Pick<StarDme, 'reward' | 'cards'>): number =>
-  (cards.length ? (reward.coins ?? 0) + cards.reduce((sum, c) => sum + utMarketValue(c.card), 0) / cards.length : Infinity);
+  (reward.coins ?? 0) + cards.reduce((sum, c) => sum + utMarketValue(c.card), 0) / cards.length;
 
 /**
  * O que fecha com quem não faz falta e mais melhora o time. null quando nenhum chega a se sentir na partida, ou quando as
@@ -271,12 +260,6 @@ export function starDme(state: UtState, now = Date.now()): StarDme | null {
     if (five && five.gives <= prizeCost(star)) return { ...star, ...five };
   }
   return null;
-}
-
-/** Entrega as cinco. O técnico já assume a prancheta: foi por ele que elas saíram. */
-export function deliverStar(state: UtState, star: StarDme, now = Date.now()): ReturnType<typeof deliverDme> {
-  const done = deliverDme(state, star, now);
-  return done.ok && star.coach ? { ...done, state: setCoach(done.state, star.coach.signs.id).state } : done;
 }
 
 // ─── O que fazer agora ───────────────────────────────────────────────────────

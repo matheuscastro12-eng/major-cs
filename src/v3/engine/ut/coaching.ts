@@ -20,7 +20,7 @@ export const readSquad = (squad: UtCard[]): StyleRead => readTeam(squad.map(({ p
 
 // ─── Técnico ─────────────────────────────────────────────────────────────────
 
-/** O que um técnico rende contra quem não ganha nem perde do estilo dele, em pontos por round na média do mapa. */
+/** O que um técnico livre rende contra quem não ganha nem perde do estilo dele, em pontos por round na média do mapa. */
 export const COACH_PP = 1.5;
 /**
  * O que cada estilo rende sozinho na engine, contra jogar o padrão: correr e esperar custam ritmo. O treino paga essa
@@ -47,10 +47,12 @@ export function coachPlans(coachId: string | null | undefined): Partial<Record<S
   return coach ? { TR: planOf(coach.style), CT: planOf(coach.style) } : {};
 }
 
+const trainingPp = (coach: UtCoach): number => COACH_PP + (coach.extraPp ?? 0);
+
 /** A ficha do técnico em campo. Vem de estudo: com ela o IGL já entra sabendo como o rival joga. */
 export function coachCards(coachId: string | null | undefined): PrepCard[] {
   const coach = findCoach(coachId);
-  return coach ? [averageCard('coach', 'STUDY', coach.work.when, COACH_PP - STYLE_YIELD[coach.style], coach.work.label, { trained: true })] : [];
+  return coach ? [averageCard('coach', 'STUDY', coach.work.when, trainingPp(coach) - STYLE_YIELD[coach.style], coach.work.label, { trained: true })] : [];
 }
 
 // ─── Chance ──────────────────────────────────────────────────────────────────
@@ -79,7 +81,7 @@ export interface UtField {
 }
 
 /** O que o técnico põe na média do mapa, em pontos por round: o treino e o estilo dele contra o do rival. */
-const benchPp = (coach: UtCoach | undefined, matchup: number) => (coach ? COACH_PP + matchup * STYLE_KEPT : 0);
+const benchPp = (coach: UtCoach | undefined, matchup: number) => (coach ? trainingPp(coach) + matchup * STYLE_KEPT : 0);
 
 /** Chance de ganhar o mapa, 0..1. */
 export function fieldChance({ user, rival, teamwork, rivalTeamwork }: UtField, coachId: string | null | undefined, style: TeamStyle): number {

@@ -252,8 +252,6 @@ describe('DME que paga em quem joga', () => {
   });
   const offers = clubs.flatMap(({ s, star }) => (star ? [{ s, star }] : []));
   const seats = (cards: UtCard[]) => Object.fromEntries(cards.map((c) => [c.role, c.id])) as U.UtSquad;
-  const top = (fits: (t: U.UtCardTemplate) => boolean) =>
-    PLAYER_ROLES.map((role) => copy([...UT_CARD_CATALOG].filter((t) => t.role === role && fits(t)).sort((a, b) => b.overall - a.overall)[0]));
 
   it('diz o que a carta põe na partida, e a média do sorteio é a dos que podem vir', () => {
     expect(new Set(offers.map(({ star }) => star.challengeId)).size).toBeGreaterThan(1);
@@ -263,7 +261,7 @@ describe('DME que paga em quem joga', () => {
         return next.ok ? Math.max(0, U.evenPoints(U.clubPower(next.state, FRIDAY) - U.clubPower(s, FRIDAY))) : 0;
       });
       star.cards.forEach((c, i) => expect(c.points, `${star.challengeId} ${c.card.nick}`).toBeCloseTo(plays[i], 6));
-      if (plays.length) expect(star.points).toBeCloseTo(plays.reduce((a, b) => a + b, 0) / plays.length, 6);
+      expect(star.points).toBeCloseTo(plays.reduce((a, b) => a + b, 0) / plays.length, 6);
       expect(star.points).toBeGreaterThanOrEqual(2);
     }
   });
@@ -275,11 +273,11 @@ describe('DME que paga em quem joga', () => {
       expect(star.ids.filter((id) => best.includes(id) || Object.values(s.activeSquad).includes(id))).toEqual([]);
       expect(star.gives).toBeCloseTo(five.reduce((sum, c) => sum + auctionNet(c), 0), 6);
       const price = star.cards.reduce((sum, c) => sum + U.utMarketValue(c.card), 0) / star.cards.length + (star.reward.coins ?? 0);
-      if (star.cards.length) expect(star.gives, star.challengeId).toBeLessThanOrEqual(price);
-      const done = H.deliverStar(s, star, FRIDAY);
+      expect(star.gives, star.challengeId).toBeLessThanOrEqual(price);
+      const done = H.deliverDme(s, star, FRIDAY);
       expect([done.ok, done.state.utCoins - s.utCoins]).toEqual([true, star.reward.coins ?? 0]);
       expect(done.state.clubCards.some((c) => star.ids.includes(c.id))).toBe(false);
-      expect(done.rewardCards.map((c) => star.cards.some((x) => x.card.templateId === c.templateId))).toEqual(star.cards.length ? [true] : []);
+      expect(done.rewardCards.map((c) => star.cards.some((x) => x.card.templateId === c.templateId))).toEqual([true]);
       expect(H.starDme(done.state, FRIDAY)?.challengeId).not.toBe(star.challengeId);
     }
   });
@@ -287,7 +285,7 @@ describe('DME que paga em quem joga', () => {
   it('no sorteio, cada um vem tantas vezes quanto os outros', () => {
     const { s, star } = offers.find((o) => o.star.cards.length > 1)!, rolls = 300 * star.cards.length, came = new Map<string, number>();
     for (let seed = 0; seed < rolls; seed++) {
-      const [card] = H.deliverStar({ ...s, seed }, star, FRIDAY).rewardCards;
+      const [card] = H.deliverDme({ ...s, seed }, star, FRIDAY).rewardCards;
       came.set(card.templateId, (came.get(card.templateId) ?? 0) + 1);
     }
     for (const { card } of star.cards) expect(Math.abs((came.get(card.templateId) ?? 0) - 300), card.nick).toBeLessThan(75);
@@ -295,7 +293,7 @@ describe('DME que paga em quem joga', () => {
 
   it('cala quando a lenda não se sente na partida, ou quando as cinco valem mais do que ela', () => {
     const bench = clubs.flatMap(({ s }) => s.clubCards).slice(0, 120).map((c) => ({ ...c, id: `b${++copies}` }));
-    const stars = top(() => true);
+    const stars = PLAYER_ROLES.map((role) => copy(UT_CARD_CATALOG.filter((t) => t.role === role).reduce((a, b) => (b.overall > a.overall ? b : a))));
     expect(H.starDme({ ...club(), clubCards: [...stars, ...bench], activeSquad: seats(stars) }, FRIDAY)).toBeNull();
     // O mesmo desafio fechado duas vezes: com as cinco de antes, e com cinco que custam mais do que a carta que viria.
     const { s, star } = offers.find((o) => o.star.cards.length === 1)!, [{ card, out }] = star.cards;
@@ -308,24 +306,6 @@ describe('DME que paga em quem joga', () => {
     const dear = cheap.map((c): UtCard => (c.role === card.role ? c : { ...c, overall: 90, rarity: 'LENDA', untradeable: false }));
     expect(holds(cheap)).toEqual([true, star.challengeId]);
     expect(holds(dear)).toEqual([true, undefined]);
-  });
-
-  it('o técnico conta contra o melhor que o clube já pode chamar, e já assume', () => {
-    // Dois que só falam espanhol no meio de brasileiros: o guerri traduz, os livres não. No banco, um clube brasileiro inteiro.
-    const base = UT_CARD_CATALOG.filter((t) => t.rarity === 'BASE' && t.nationality === 'BR');
-    const homes = [...new Set(base.map((t) => t.realClubId))].map((id) => PLAYER_ROLES.flatMap((role) => base.find((t) => t.realClubId === id && t.role === role) ?? [])).filter((five) => five.length === 5);
-    const [br, es] = [top((t) => t.rarity === 'BASE' && t.nationality === 'BR'), top((t) => t.rarity === 'BASE' && ['AR', 'CL', 'UY', 'MX', 'PE', 'CO'].includes(t.nationality))];
-    const tries = homes.flatMap((home) => PLAYER_ROLES.flatMap((_, a) => PLAYER_ROLES.slice(a + 1).map((_, b) => {
-      const five = br.map((c, i) => (i === a || i === a + 1 + b ? es[i] : c));
-      return { ...club(), clubCards: [...five, ...home.map(copy)], activeSquad: seats(five) } satisfies UtState;
-    })));
-    const s = tries.find((x) => H.starDme(x, FRIDAY)?.coach)!, star = H.starDme(s, FRIDAY)!, { signs, best } = star.coach!;
-    const even = (coach: U.UtCoach) => U.coachValue(coach, U.getActiveSquad(s), U.powerContext(s, FRIDAY)).even;
-    expect(U.coachesOf(s)).not.toContain(signs);
-    for (const free of U.coachesOf(s)) expect(even(free)).toBeLessThanOrEqual(even(best));
-    expect(star.points).toBeCloseTo(even(signs) - even(best), 6);
-    const done = H.deliverStar(s, star, FRIDAY);
-    expect([done.ok, done.state.coachId]).toEqual([true, signs.id]);
   });
 
   it('vem depois da escalação e antes de jogar, e quem já passou por ela a encontra como a próxima', () => {

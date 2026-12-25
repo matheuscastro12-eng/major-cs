@@ -43,6 +43,8 @@ export interface UtCoach {
   style: TeamStyle;
   /** O momento que ele treina, e o nome da ficha em campo. */
   work: { when: PrepWhen; label: string };
+  /** O que o treino dele rende a mais que o de um técnico livre, em pontos por round na média do mapa. */
+  extraPp?: number;
 }
 
 export interface ChemistryContext {
@@ -71,9 +73,13 @@ export const UT_COACHES: UtCoach[] = [
   { id: 'hally', nick: 'hally', languages: ['RU', 'EN'], style: 'AGRESSIVO', work: { when: 'TRADES', label: 'Troca do hally' } },
   { id: 'b1ad3', nick: 'B1ad3', languages: ['UK', 'RU', 'EN'], style: 'ANTI_STRAT', work: { when: 'DEFEND', label: 'Defesa do bomb do B1ad3' } },
 ];
-/** Só entram com prêmio de DME. */
+/**
+ * Só entram com prêmio de DME, e valem as cinco cartas: idioma e estilo de um dos livres, com treino melhor. Assim quem
+ * assina ganha do melhor livre em quase três de cada quatro clubes, contra qualquer rival, e nunca por mais de um ponto de
+ * chance. Idioma ou estilo que nenhum livre tem junto valeria até quatro pontos para poucos e nada para o resto.
+ */
 export const UT_SPECIAL_COACHES: UtCoach[] = [
-  { id: 'guerri', nick: 'guerri', languages: ['PT-BR', 'EN', 'ES'], style: 'ANTI_STRAT', work: { when: 'TR', label: 'Lado TR do guerri' } },
+  { id: 'guerri', nick: 'guerri', languages: ['PT-BR', 'EN'], style: 'AGRESSIVO', work: { when: 'TR', label: 'Lado TR do guerri' }, extraPp: 0.4 },
 ];
 export const findCoach = (id: string | null | undefined): UtCoach | undefined => [...UT_COACHES, ...UT_SPECIAL_COACHES].find((c) => c.id === id);
 

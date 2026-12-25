@@ -126,13 +126,12 @@ describe('técnico', () => {
 
   it('nenhum estilo é a resposta para tudo: contra o padrão os seis valem o mesmo, fora o idioma', () => {
     const squad = U.getActiveSquad(club());
-    const all = [...UT_COACHES, ...UT_SPECIAL_COACHES];
     // Quem fala a língua de dois do quinteto ajuda na conversa, mesmo sem ter para quem traduzir.
     const talks = (c: U.UtCoach) => !!U.coachValue(c, squad, {}).translates || lineupTeamwork(squad, { coachId: c.id }).clutchBonus > lineupTeamwork(squad).clutchBonus;
-    const silent = all.filter((c) => !talks(c)).map((c) => U.coachValue(c, squad, {}).even);
+    const silent = UT_COACHES.filter((c) => !talks(c)).map((c) => U.coachValue(c, squad, {}).even);
     expect(silent.length).toBeGreaterThan(3);
     expect(new Set(silent.map((n) => n.toFixed(6))).size).toBe(1);
-    for (const coach of all) {
+    for (const coach of [...UT_COACHES, ...UT_SPECIAL_COACHES]) {
       const { even, beats, loses } = U.coachValue(coach, squad, {});
       expect(even).toBeGreaterThan(3);
       expect(beats.points - loses.points).toBeGreaterThan(8);
@@ -140,10 +139,38 @@ describe('técnico', () => {
       // Correr e esperar custam ritmo na engine: o treino desses paga a conta.
       const [card] = U.createRivalsMatch(calling(coach.id, { ...club(), unlockedCoaches: ['guerri'] }), FRIDAY)!.prep!;
       const [least, most] = coach.style === 'ANTI_STRAT' ? [-0.2, 0.2] : [2.5, 3.5];
-      expect(averagePp(card) - COACH_PP, coach.nick).toBeGreaterThan(least);
-      expect(averagePp(card) - COACH_PP, coach.nick).toBeLessThan(most);
+      const pays = averagePp(card) - COACH_PP - (coach.extraPp ?? 0);
+      expect(pays, coach.nick).toBeGreaterThan(least);
+      expect(pays, coach.nick).toBeLessThan(most);
     }
   });
+
+  it('o que sai em DME ganha do melhor livre na maioria dos clubes que fecham o desafio, e nunca por mais de um ponto', () => {
+    const PACKS = [['BRONZE', 3], ['BRONZE', 6], ['OURO_RMR', 10], ['OURO_RMR', 20], ['MAJOR_FOIL', 8], ['LENDAS_BR', 8]] as const;
+    for (const signs of UT_SPECIAL_COACHES) {
+      const { id } = U.SBC_CHALLENGES.find((c) => c.reward.coachId === signs.id)!;
+      let clubs = 0, better = 0;
+      for (let n = 0; n < 48; n++) {
+        const [pack, count] = PACKS[n % PACKS.length];
+        let s = club(n + 1);
+        for (let i = 0; i < count; i++) s = U.openStorePack({ ...s, utCoins: 999_999 }, pack, FRIDAY, n * 100 + i).state;
+        s = U.autoBuildSquad(s, 'FORCA', FRIDAY).state;
+        if (!U.suggestSbcCards(s, id, FRIDAY).valid) continue;
+        /** Em pontos de chance, contra um rival de cada estilo. */
+        const against = (c: U.UtCoach) => {
+          const { even, beats, loses } = U.coachValue(c, U.getActiveSquad(s), U.powerContext(s, FRIDAY));
+          return TEAM_STYLES.map((style) => [beats, loses].find((x) => x.style === style)?.points ?? even);
+        };
+        const free = UT_COACHES.map(against);
+        const gains = against(signs).map((points, i) => points - Math.max(...free.map((f) => f[i])));
+        expect(Math.max(...gains), `${signs.nick}, clube ${n}`).toBeLessThanOrEqual(1);
+        clubs++;
+        better += Number(gains[TEAM_STYLES.indexOf('PADRAO')] > 0);
+      }
+      expect(clubs).toBeGreaterThan(20);
+      expect(better / clubs, signs.nick).toBeGreaterThan(0.5);
+    }
+  }, 60_000);
 
   it('o técnico que sai em DME só senta depois de liberado', () => {
     const s = club();
