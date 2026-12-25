@@ -3,6 +3,8 @@
 
 /** Uns 2300x1300. Acima disso o serrilhado já não muda, mas o custo do sombreador cresce junto com a área. */
 export const PIXEL_BUDGET = { high: 3.0e6, low: 1.3e6 } as const;
+/** O alto pinta num alvo do tamanho dele e só a passada final cobre a tela. O leve pinta direto na tela: num monitor 4K sairia mais caro que o alto. */
+const LOW_CEILING = 1920 * 1080;
 const STEPS = [1, 0.86, 0.74, 0.64, 0.55] as const;
 /** A medida fecha em 60 quadros ou, em placa muito lenta, neste tempo. */
 const WINDOW = 60;
@@ -36,8 +38,10 @@ const median = (list: readonly number[]): number => [...list].sort((a, b) => a -
 
 /** Proporção de pixels do canvas para esta tela, sem passar do orçamento. */
 export function basePixelRatio(width: number, height: number, device: number, quality: 'low' | 'high'): number {
+  const area = Math.max(1, width * height);
   const cap = Math.min(device, quality === 'high' ? 2 : 1.5);
-  return Math.min(cap, Math.max(Math.min(1, cap), Math.sqrt(PIXEL_BUDGET[quality] / Math.max(1, width * height))));
+  const floor = quality === 'high' ? 1 : Math.min(1, Math.sqrt(LOW_CEILING / area));
+  return Math.min(cap, Math.max(floor, Math.sqrt(PIXEL_BUDGET[quality] / area)));
 }
 
 export class ResolutionGovernor {
