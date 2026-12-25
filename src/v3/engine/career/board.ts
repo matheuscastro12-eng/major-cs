@@ -4,6 +4,7 @@ import { REAL_CLUBS, yearGoal } from '../../data/realTeams.ts';
 import { SEASON_WEEKS } from '../../data/tournaments.ts';
 import type { Tournament } from '../../data/tournaments.ts';
 import { clamp, decimalText, formatMoneyK } from '../career.ts';
+import { tellDeadline } from './news.ts';
 import { absWeek, book, getUserClub, mean, pushInbox, pushNews, rungOf, shiftBoard, updateClub, updateUserPlayers, syncFinances, weekOfYear } from './shared.ts';
 import type {
   BoardroomState, DismissalRisk, FmCareerState, FmLedgerCategory, FmMatchRecord, SponsorGoal, SponsorGoalKind,
@@ -272,7 +273,7 @@ export function recordBoardMatch(state: FmCareerState, record: FmMatchRecord, to
   next = checkRankGoals(next);
   const saved = next.boardroom.ultimatum;
   if (saved && saved.wins >= saved.winsNeeded) {
-    next = shiftBoard({ ...next, boardroom: { ...next.boardroom, ultimatum: null } }, 22);
+    next = shiftBoard({ ...tellDeadline(next, 'CUMPRIDO', saved), boardroom: { ...next.boardroom, ultimatum: null } }, 22);
     next = pushInbox(next, {
       from: 'DIRETORIA', senderName: 'Conselho do clube', subject: 'Ultimato encerrado', choices: [],
       body: 'As vitórias vieram. O conselho recua e o mercado está liberado de novo.',
@@ -297,8 +298,8 @@ export function advanceBoardWeek(state: FmCareerState): FmCareerState {
     next = { ...next, boardroom: { ...next.boardroom, goals: [...fresh, ...next.boardroom.goals.filter((g) => !ids.has(g.id))].slice(0, GOAL_LIMIT) } };
   }
   const { ultimatum } = next.boardroom;
-  const issue = (s: FmCareerState): FmCareerState =>
-    ({ ...s, boardroom: { ...s.boardroom, ultimatum: { startedAbsWeek: now, deadlineAbsWeek: now + ULTIMATUM_WEEKS, winsNeeded: ULTIMATUM_WINS, wins: 0 } } });
+  const deadline = { startedAbsWeek: now, deadlineAbsWeek: now + ULTIMATUM_WEEKS, winsNeeded: ULTIMATUM_WINS, wins: 0 };
+  const issue = (s: FmCareerState): FmCareerState => tellDeadline({ ...s, boardroom: { ...s.boardroom, ultimatum: deadline } }, ultimatum ? 'VENCIDO' : 'NOVO', deadline);
   if (ultimatum && ultimatum.deadlineAbsWeek < now) {
     // Sem demissão automática: o preço é verba, vestiário e outro prazo.
     next = updateClub(next, next.userClubId, (c) => ({ ...c, monthlySponsorK: Math.max(1, Math.round(c.monthlySponsorK * 0.9)) }));
