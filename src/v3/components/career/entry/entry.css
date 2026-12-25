@@ -1,0 +1,88 @@
+/* A inscrição da semana: um quadro por evento, com os números alinhados em coluna. Cor, fonte e botão são os da Cabine. */
+.fm-shell .en > h3 { margin: 4px 0 2px; color: var(--white); font: 700 24px/28px var(--display); }
+.en > p { max-width: 72ch; margin: 0; color: var(--gray); font: 400 14px/20px var(--sans); }
+.fm-shell .en-list {
+  display: grid; grid-template-columns: 20px minmax(280px, 1fr) repeat(5, max-content); gap: 8px 0; margin: 14px 0 20px; padding: 0; list-style: none;
+}
+.en-list > li { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; column-gap: 24px; }
+
+/* Os títulos das colunas aparecem uma vez; em cada quadro eles ficam só para o leitor de tela. */
+.en-cols { padding: 0 17px; color: var(--gray); font: 500 13px/18px var(--sans); }
+.en-cols > :first-child { grid-column: 3; }
+
+.en-option {
+  position: relative; align-items: center; row-gap: 2px; padding: 14px 16px; border: 1px solid var(--control-edge); border-radius: 6px; background: var(--panel);
+  transition: border-color .12s, background-color .12s;
+}
+/* O botão é o nome do evento; o quadro inteiro responde ao clique. */
+.fm-shell .en-option > button {
+  grid-column: 2; min-height: 0; padding: 0; border: 0; background: none; color: var(--white); font: 700 22px/26px var(--display); text-align: start; text-transform: none; letter-spacing: 0;
+}
+.en-option > button::after { content: ""; position: absolute; z-index: 1; inset: -2px 0 0; border-radius: 6px; }
+.fm-shell .en-option > button:active { translate: none; }
+.en-option:has(> button:active:enabled) { translate: 0 2px; }
+.fm-shell .en-option > button:focus-visible { outline: none; }
+.fm-shell .en-option > button:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 2px; }
+.en-option:hover, .en-option:focus-within { border-color: var(--accent); }
+.fm-shell .en-option:hover > button { color: var(--white); background: none; }
+/* A marca de quem está inscrito. */
+.en-option::before {
+  content: ""; grid-column: 1; grid-row: 1 / span 3; align-self: start; width: 20px; height: 20px; margin-top: 3px; border: 2px solid var(--control-edge); border-radius: 50%; transition: border-color .12s, box-shadow .12s;
+}
+.en-option[data-chosen] { border-color: var(--accent); background: var(--selected); }
+.en-option[data-chosen]::before { border-color: var(--orange); box-shadow: inset 0 0 0 3px var(--panel), inset 0 0 0 10px var(--orange); }
+
+.fm-shell .en-option > small { grid-column: 2; color: var(--gray); font: 400 13px/18px var(--sans); }
+.en-option > small a { position: relative; z-index: 2; color: var(--orange); }
+.en-option > small b { color: var(--white); font-weight: 600; }
+.en-option > small b:not(:first-child)::before { content: " · "; color: var(--gray); font-weight: 400; }
+
+/* A fila: do mais forte ao mais fraco, com o nosso escudo no lugar dele. */
+.en-field { grid-column: 2; margin-top: 6px; }
+.en-field ol { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.en-field .crest { display: block; width: 28px; height: 28px; padding: 2px; border-radius: 3px; background: #f4f7fc; object-fit: contain; }
+.en-field ol[data-size="many"] .crest { width: 22px; height: 22px; }
+.en-field [data-me] .crest { outline: 2px solid var(--accent); outline-offset: 1px; }
+.en-field [data-me] { margin-inline: 4px; }
+.en-field p { margin: 4px 0 0; color: var(--gray); font: 400 13px/18px var(--sans); }
+
+.en-option > dl { display: contents; }
+.en-option > dl > div { grid-row: 1 / span 3; align-self: center; }
+.en-option dt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.en-option dd { margin: 0; color: var(--white); font: 700 24px/28px var(--display); font-variant-numeric: tabular-nums lining-nums; }
+.fm-shell .en-option dd small { color: var(--gray); font: 600 15px/20px var(--display); }
+.fm-shell .en-option dd.en-top { color: var(--gray); font: 400 13px/18px var(--sans); }
+.en-door { grid-column: 2 / -1; margin: 6px 0 0; color: var(--white); font: 500 14px/20px var(--sans); }
+
+/* Ficar em casa é outra natureza de escolha: vem depois do "ou". */
+.en-option[data-home] { margin-top: 30px; }
+.en-or { position: absolute; top: -28px; left: 16px; color: var(--gray); font: 500 14px/20px var(--sans); }
+.en-option[data-home] .en-door { margin-top: 2px; color: var(--gray); font-weight: 400; }
+
+/* A resposta nasce no próprio quadro. */
+.en-answer { grid-column: 2 / -1; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.en-answer dl { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 20px; margin: 0; }
+.fm-shell .en-answer dt { position: static; width: auto; height: auto; clip-path: none; color: var(--gray); font: 400 14px/20px var(--sans); white-space: normal; }
+.fm-shell .en-answer dd { color: var(--gray); font: 400 14px/20px var(--sans); }
+.en-answer dd b { margin-inline-start: 2px; color: var(--white); font: 700 20px/24px var(--display); }
+.en-answer [data-tone="up"] b { color: var(--positive); }
+.en-answer [data-tone="down"] b { color: var(--negative); }
+.en-said { display: flex; align-items: center; gap: 10px; margin: 10px 0 0; color: var(--white); font: 400 15px/22px var(--sans); }
+.en-said .portrait.sm { flex: none; display: block; width: 32px; border-radius: 4px; overflow: hidden; }
+.en-said b { font-weight: 600; }
+@media (prefers-reduced-motion: no-preference) {
+  .en-answer[data-fresh] { animation: en-in .2s cubic-bezier(.2, .7, .3, 1) backwards; }
+}
+@keyframes en-in { from { opacity: 0; transform: translateY(6px); } }
+
+/* ── Estreito: cada quadro traz os próprios títulos ───────────────────── */
+@container fm-work (width < 900px) {
+  .fm-shell .en-list { grid-template-columns: 20px minmax(0, 1fr); }
+  .en-list > li { column-gap: 12px; }
+  .en-cols { display: none !important; }
+  .en-option { padding: 14px 12px; }
+  .en-option > dl { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 10px 16px; margin-top: 12px; }
+  .en-option > dl > div { grid-row: auto; align-self: start; }
+  .en-option dt { position: static; width: auto; height: auto; clip-path: none; color: var(--gray); font: 400 13px/18px var(--sans); white-space: normal; }
+  .en-door, .en-answer { grid-column: 1 / -1; }
+}

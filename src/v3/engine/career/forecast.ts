@@ -128,5 +128,12 @@ export function forecastEvent(state: FmCareerState, event: Tournament, at: { sea
   return forecast;
 }
 
+/** A inscrição de uma semana não muda a previsão de nenhum evento: o save novo herda as contas já feitas. */
+export function carryForecasts(from: FmCareerState, to: FmCareerState): FmCareerState {
+  const reading = readings.get(from);
+  if (reading) readings.set(to, reading);
+  return to;
+}
+
 /** A nossa posição entre os inscritos pela chance contra cada um: 1 = ninguém ali é favorito contra o clube. */
 export const seedAmong = ({ rivals }: Pick<EventForecast, 'rivals'>): number => rivals.filter((r) => r.chance < 0.5).length + 1;

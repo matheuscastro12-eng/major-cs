@@ -41,6 +41,7 @@ import type { FixtureNode } from './competition.ts';
 import { placeOf, winsNeeded } from './formats.ts';
 import { tellShelf } from './news.ts';
 import { arriveBySpot, awardSpots, takeSpot, tellSpots } from './spots.ts';
+import { closeEntry } from './entryChoice.ts';
 import { drawRounds } from './quickMatch.ts';
 import { withKills } from './scoreboard.ts';
 import { mapScore } from '../overtime.ts';
@@ -98,6 +99,10 @@ export {
 export type { BoardAdvance, BoardReport, FinanceReport } from './board.ts';
 export { campaignOf, CLUB_PRIZE_SHARE, clubPrizeK, cutLine, entryBar, isTitle, likelyEvent, nextDoor, seasonMajors, seasonTitles, weekCampaigns, weekMoney } from './balance.ts';
 export type { CutLine, EntryBar, FmCampaign } from './balance.ts';
+export { chooseEntry, entryAdvice, entryResult, HOME_HABIT, homeToll, weekEntry } from './entryChoice.ts';
+export type { EntryAdvice, EntryOption, EntryResult, WeekEntry } from './entryChoice.ts';
+export { forecastEvent, seedAmong } from './forecast.ts';
+export type { EventForecast } from './forecast.ts';
 export { heldSpots, lostSpot, qualifierPrize, spotFeeK, weekQualifier } from './spots.ts';
 export type { HeldSpot, QualifierPrize } from './spots.ts';
 export {
@@ -1011,7 +1016,7 @@ function closeSettledWeek(state: FmCareerState): FmCareerState {
   next = next.week >= SEASON_WEEKS ? retireVeterans(startNewSeason(next)) : { ...next, week: next.week + 1 };
   const isNewMonth = (absWeek(next) - 1) % WEEKS_PER_MONTH === 0;
   next = isNewMonth ? closeMonth(next) : syncFinances(next);
-  next = arriveBySpot(tellSpots(prepareWeek(advanceMarket(next)), { season, week }));
+  next = closeEntry(arriveBySpot(tellSpots(prepareWeek(advanceMarket(next)), { season, week })));
   const tournament = getActiveTournamentForWeek(next);
   // A vaga já rende stickers: o dinheiro entra na semana em que o Major começa.
   if (tournament?.kind === 'MAJOR') next = reachMajorStage(next, tournament, 'CHALLENGERS');

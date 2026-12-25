@@ -8,6 +8,7 @@ import { DeskStrip } from "./Desk";
 import { deskLine, placeText } from "./fmText";
 import SpotNote from "./SpotNote";
 import { entryLines, spotLines } from "./spotText";
+import EntryChoice from "./entry/EntryChoice";
 import EventPath from "./EventPath";
 import { Logo } from "../PlayerJerseyPortrait";
 
@@ -19,9 +20,11 @@ const PLAN = { ABERTA: "desk.openWeek", SABADO: "desk.plan.SABADO", PLAYOFFS: "d
 /** Agenda da temporada. Consultar outra semana nunca avança o relógio. */
 export default function FmCalendarScreen({
   s,
+  set,
   focusWeek,
 }: {
   s: F.FmCareerState;
+  set: (n: F.FmCareerState) => void;
   focusWeek: number | null;
 }) {
   const { t } = useI18n();
@@ -48,7 +51,10 @@ export default function FmCalendarScreen({
     }),
     // Partida de save antigo, ou de edição que já saiu do arquivo.
     loose = played.filter((m) => !events.some((v) => v.id === m.competitionId)),
-    when = week < s.week ? "passado" : week === s.week ? "atual" : "futuro";
+    when = week < s.week ? "passado" : week === s.week ? "atual" : "futuro",
+    // Os eventos em que dá para se inscrever viram quadros; os outros seguem na lista, com o motivo.
+    entry = F.weekEntry(s, week),
+    listed = entry ? cal.tournaments.filter((event) => !entry.options.some((o) => o.event?.id === event.id)) : cal.tournaments;
   return (
     <div className="fm-calendar">
       <h1>{t("career.calendario")}</h1>
@@ -103,11 +109,12 @@ export default function FmCalendarScreen({
               {m.result === "V" ? "W" : "L"}
             </b>{" "}{t("calendar.vs", { scoreUser: m.scoreUser, scoreOpponent: m.scoreOpponent, opponentName: m.opponentName, mapId: mapName(m.mapId), tournamentName: td(m.tournamentName), value: !m.playedLive && (" " + t("calendar.assistente")) })}{" "}<a href={fmHref("resultado", m.id)}>{t("fm.overview.report")}</a></p>
         ))}
+        {entry && <EntryChoice s={s} set={set} entry={entry} />}
         {pause ? (
           <p>{t("calendar.pausaNoCircuitoSemPartidaOficial")}</p>
         ) : (
           <ul className="fm-events">
-            {cal.tournaments.map((event) => {
+            {listed.map((event) => {
               const second = !!event.opensAt || event.majorStage === "LEGENDS",
                 mine = played.some((m) => m.tournamentId === event.id) || (when === "atual" && active?.id === event.id),
                 ok = when === "futuro" ? F.entryBar(s, event) === null : mine,

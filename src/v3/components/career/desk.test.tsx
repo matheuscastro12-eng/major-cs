@@ -117,7 +117,7 @@ describe("o dia em que ele abre", () => {
   it("a régua marca o domingo, e o calendário diz o que esperar de cada semana", () => {
     expect(html(<WeekRuler s={shut} />)).toContain("<small>Mercado</small></li></ol>");
     expect(html(<WeekRuler s={before} />)).toContain('<small data-maybe="true">Mercado</small></li></ol>');
-    const calendar = (week: number) => read(<FmCalendarScreen s={before} focusWeek={week} />);
+    const calendar = (week: number) => read(<FmCalendarScreen s={before} set={set} focusWeek={week} />);
     expect(calendar(2)).toContain(deskLine(before));
     expect(calendar(3)).toContain("Com o time nos playoffs, mercado fechado até domingo.");
     expect(calendar(8)).toContain("Se o time passar aos playoffs, só abre no domingo da semana 9.");
@@ -126,7 +126,7 @@ describe("o dia em que ele abre", () => {
 });
 
 it.each(LOCALES.map((l) => l.code))("em %s, nenhum texto do mercado fechado falta ou fica em português", (code) => {
-  const pages = () => [market(marked), market(marked, first), market(marked, table.id), <FmCalendarScreen key="c" s={before} focusWeek={8} />, <DeskNames key="n" s={opened} set={set} letter={opened.inbox.find((m) => m.desk)!.desk!} />].map(read);
+  const pages = () => [market(marked), market(marked, first), market(marked, table.id), <FmCalendarScreen key="c" s={before} set={set} focusWeek={8} />, <DeskNames key="n" s={opened} set={set} letter={opened.inbox.find((m) => m.desk)!.desk!} />].map(read);
   const ours = ["desk.later", "desk.unqueue", "desk.waiting", "desk.openWeek", "desk.strip.closes", "desk.strip.opens", "desk.strip.maybe", "fm.choice.later"] as const;
   const portuguese = ours.map((k) => t(k));
   setLocale(code);

@@ -80,7 +80,7 @@ describe("calendário e prêmio", () => {
   it("cada evento futuro diz por que abre ou não, com os pontos que faltam", () => {
     const s = career("galorys"),
       door = F.nextDoor(s)!,
-      seen = SEASON_CALENDAR.slice(1).map((w) => read(renderToStaticMarkup(<FmCalendarScreen s={s} focusWeek={w.week} />))),
+      seen = SEASON_CALENDAR.slice(1).map((w) => read(renderToStaticMarkup(<FmCalendarScreen s={s} set={noop} focusWeek={w.week} />))),
       all = seen.join(" ");
     expect(seen[0]).toContain(t("entry.door", { rank: door.rank, points: door.points, events: "" }).split(" .")[0].trim());
     expect(all).toContain(t("entry.region"));

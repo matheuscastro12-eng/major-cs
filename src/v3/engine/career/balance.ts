@@ -93,7 +93,8 @@ export const usualEvent = (state: FmCareerState, week: number): Tournament | nul
 
 /** O evento que o clube jogaria naquela semana com o ranking de hoje, as vagas que já tem e o que o técnico escolheu. null = semana sem jogo. */
 export function likelyEvent(state: FmCareerState, week: number): Tournament | null {
-  const plan = planFor(state, week);
+  // Semana que já passou neste ano é a do ano que vem: a escolha antiga não vale para ela.
+  const plan = week >= state.week ? planFor(state, week) : undefined;
   if (!plan || invitedMajor(state, week)) return usualEvent(state, week);
   return plan.tournamentId === null ? null : getEntryEventsForWeek(state, week).find((t) => t.id === plan.tournamentId) ?? usualEvent(state, week);
 }

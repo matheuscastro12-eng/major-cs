@@ -242,7 +242,7 @@ function FmShell({
         ) : home === "tatica" ? (
           <PlaysScreen key={sub + "/" + item} s={s} set={set} w={w} initialMap={sub} initialPane={page === "staff" ? sub : item} />
         ) : page === "calendario" ? (
-          <FmCalendarScreen key={sub} s={s} focusWeek={Number(sub) || null} />
+          <FmCalendarScreen key={sub} s={s} set={set} focusWeek={Number(sub) || null} />
         ) : page === "diretoria" ? (
           <BoardFinancePanel s={s} set={set} />
         ) : page === "sala" ? (
