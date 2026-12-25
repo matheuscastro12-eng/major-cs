@@ -794,6 +794,11 @@
   .gotv .gotv-bar > button, .gotv .gotv-bar > details > summary { min-width: 40px; }
   .gotv .gotv-bar .gotv-xray { padding-inline: 0; font-size: 12px; letter-spacing: 0; }
   .gotv .gotv-radar[data-big] { --wide: min(100vw - 16px, 100dvh - 320px - var(--read)); top: calc(118px + var(--read)); translate: -50% 0; }
+  /* O próximo round mora no canto direito do mapa: a troca de andar vai para o esquerdo. */
+  .gotv .gotv-radar[data-big] button { right: auto; left: 4px; min-height: 44px; }
+  /* E a ficha da semana sobe para a faixa livre ao lado do contador de vivos, fora do mapa. */
+  .gotv[data-screen="radar"] .gotv-prep { top: calc(66px + var(--read)); width: calc(100vw - 112px); }
+  .gotv[data-screen="radar"] .gotv-prep li { min-height: 44px; }
   .gotv[data-screen="radar"] .gotv-kills { top: calc(126px + var(--read) + min(100vw - 16px, 100dvh - 320px - var(--read))); }
 }
 /* Telefone estreito: o placar abre espaço para o botão de sair. */
