@@ -7,6 +7,7 @@ import { WeaponLibrary } from '../render3d/weapons3d.ts';
 import { cardFromId, createUtCard, getUtTemplate, UT_CARD_CATALOG } from './cards.ts';
 import { finishDraftMatch } from './draft.ts';
 import { finishFeaturedMatch } from './featuredBattles.ts';
+import { MARKET_SIZE } from './market.ts';
 import { linesOfMatch } from './performance.ts';
 import { mirrorMatch, utClubInfo, utLineup, verifyOnlineClub } from './pvp.ts';
 import { finishRivalsMatch } from './rivalsMatch.ts';
@@ -450,6 +451,61 @@ describe('mercado de transferências', () => {
     expect(back.state.market.clockSec).toBeCloseTo(3_700, 3);
     expect(back.events.some((e) => e.nick === own.nick && (e.kind === 'VENDIDA' || e.kind === 'NAO_VENDIDA'))).toBe(true);
     expect(U.resolveExpiredAuctions(back.state, FRIDAY + 3_700_000).events).toEqual([]);
+  });
+
+  /** Três cartas à venda, baratas e caras, e um lance na frente. */
+  const busy = (seed: number) => {
+    let s = U.resolveExpiredAuctions({ ...club(seed), utCoins: 900_000 }, FRIDAY).state;
+    for (const [i, { templateId }] of UT_CARD_CATALOG.slice(0, 3).entries()) {
+      const own = card(templateId), { min, max } = U.auctionPriceRange(own);
+      s = U.listCardForAuction(give(s, own), own.id, min, i ? max : min * 2).state;
+    }
+    const [l] = U.getMarketListings(s, FRIDAY).filter((x) => !x.isUserListing).sort((a, b) => a.secondsLeft - b.secondsLeft);
+    return U.placeMarketBid(s, l.id, l.minNextBid).state;
+  };
+  const at = (s: U.UtState, seconds: number) => U.resolveExpiredAuctions(s, FRIDAY + seconds * 1000);
+  /** A tela aberta, um segundo de cada vez. */
+  const open = (s: U.UtState, seconds: number) => {
+    const events: U.UtAuctionEvent[] = [];
+    let state = s;
+    for (let k = 1; k <= seconds; k++) {
+      const second = at(state, k);
+      state = second.state;
+      events.push(...second.events);
+    }
+    return { state, events };
+  };
+
+  it('olhar uma vez ou a cada segundo dá no mesmo: a tela não precisa gravar para o relógio andar', () => {
+    for (const seed of [1, 2, 3]) {
+      const s = busy(seed);
+      for (const k of [1, 59, 1800, 3599]) expect(at(s, k), `clube ${seed}, ${k} s`).toMatchObject(open(s, k));
+    }
+  });
+
+  it('o que é da pessoa fecha igual, com a tela aberta ou de volta em uma hora ou em um mês', () => {
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const s = busy(seed), { state, events } = open(s, 3600);
+      expect(events).toHaveLength(4);
+      expect(state.utCoins).toBe(s.utCoins + events.reduce((sum, e) => sum + e.coins, 0));
+      expect(state.clubCards).toHaveLength(s.clubCards.length + events.filter((e) => e.kind === 'NAO_VENDIDA' || e.kind === 'ARREMATADA').length);
+      for (const hours of [1, 2.5, 26, 720]) {
+        const back = at(s, hours * 3600);
+        expect(back.events).toEqual(events);
+        expect(back.state).toMatchObject({ utCoins: state.utCoins, clubCards: state.clubCards });
+        // O estoque que ela encontra está no meio da disputa, e olhar de novo não sorteia outro.
+        expect(back.state.market.listings).toHaveLength(MARKET_SIZE);
+        expect(back.state.market.listings.every((l) => l.expiresAtSec > back.state.market.clockSec)).toBe(true);
+        expect(back.state.market.listings.some((l) => l.currentBid)).toBe(true);
+        expect(U.inAuction(back.state)).toBe(false);
+        expect(at(s, hours * 3600)).toEqual(back);
+      }
+    }
+  });
+
+  it('relógio do aparelho atrasado não mexe em nada', () => {
+    const s = busy(1);
+    expect(at(s, -90_000)).toMatchObject({ state: s, events: [] });
   });
 });
 

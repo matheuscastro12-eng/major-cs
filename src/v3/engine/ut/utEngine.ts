@@ -59,7 +59,7 @@ export {
   averageOverall, computeUtChemistry, getUtTemplate, isIcon, MAX_CHEMISTRY, UT_CARD_CATALOG, UT_ICON_CATALOG, UT_MAJOR_MVP_CATALOG, UT_RARITIES, utMarketValue,
 } from './cards.ts';
 export {
-  AUCTION_TAX, auctionPriceRange, buyNowAuction, buyNowListing, getMarketListings, listCardForAuction, listCardOnAuction, MAX_USER_LISTINGS, minNextBid,
+  AUCTION_TAX, auctionPriceRange, buyNowAuction, buyNowListing, getMarketListings, inAuction, listCardForAuction, listCardOnAuction, MAX_USER_LISTINGS, minNextBid,
   filterMarketListings, MAX_WATCHLIST, placeAuctionBid, placeMarketBid, priceHistory, priceTrend, priceVerdict, toggleWatchlist, watchlistRows, resolveExpiredAuctions, tickAuctionMarket,
 } from './market.ts';
 export { evaluateSbc, getUtPack, isEvolving, openUtPack, packChanceOf, UT_PACK_CATALOG, UT_SBC_CATALOG } from './store.ts';

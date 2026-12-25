@@ -1,29 +1,43 @@
-// O leilão anda sozinho, e é a única coisa que muda o clube sem a pessoa tocar em nada. Por isso espera a conta: com um save mais
-// novo lá, mudar o daqui antes da resposta faria a pessoa escolher entre dois saves sem ter jogado.
-import { useEffect } from "react";
+// O leilão anda sozinho, e andar não muda o save: a tela desenha o mercado na hora de agora, a partir do que está gravado. Só vira
+// gravação o que aconteceu com a pessoa: vendeu, levou, cobriram o lance dela. E antes disso a conta é consultada, porque outro
+// aparelho pode ter jogado: quem só abriu o jogo nunca escolhe entre dois saves.
+import { useLayoutEffect, useReducer } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import * as U from "../../engine/ut/utEngine";
-import { useAnswer } from "../account/cloud";
+import { cloud, useAnswer, useCloud } from "../account/cloud";
 
-export function useAuctions(tab: string, set: Dispatch<SetStateAction<U.UtState | null>>) {
-  const answer = useAnswer("ut");
-  useEffect(() => {
-    if (answer === "asking") return;
-    if (tab === "mercado") {
-      // Aqui a pessoa está olhando o relógio: ele anda mesmo sem rede, e para com a aba escondida.
-      const sync = () => {
-        if (!document.hidden) set((v) => (v ? U.resolveExpiredAuctions(v).state : v));
-      };
-      sync();
-      const timer = setInterval(sync, 1000);
-      return () => clearInterval(timer);
-    }
-    if (tab !== "hub" || answer !== "clear") return;
-    // A Casa só quer saber do que fechou para a pessoa. Sem nada disso, a visita não muda uma letra do save.
-    set((v) => {
-      if (!v) return v;
-      const { state, events } = U.resolveExpiredAuctions(v);
-      return events.length ? state : v;
-    });
-  }, [tab, set, answer]);
+/** Até onde o mercado de cada save já andou nesta aba. `news`: algo aconteceu com a pessoa e ainda não está gravado. */
+const walked = new WeakMap<U.UtState, { state: U.UtState; news: boolean }>();
+
+/** O clube para desenhar: o que está gravado, com o mercado na hora de agora e o que já fechou para a pessoa. */
+export function useAuctions(tab: string, saved: U.UtState | null, set: Dispatch<SetStateAction<U.UtState | null>>): U.UtState | null {
+  const answer = useAnswer("ut"),
+    watching = tab === "mercado",
+    [, redraw] = useReducer((n: number) => n + 1, 0);
+  // Antes de pintar: o mercado de duas horas atrás não chega a aparecer.
+  useLayoutEffect(() => {
+    // A Casa só quer saber do que fechou para a pessoa.
+    if (!saved || !(watching || (tab === "hub" && answer === "clear" && U.inAuction(saved)))) return;
+    let asked = false;
+    const sync = () => {
+      if (watching && document.hidden) return;
+      // Save de antes de o mercado ter hora marca a hora, uma vez na vida.
+      const at = walked.get(saved) ?? { state: saved, news: saved.market.syncedAt === undefined },
+        { state, events } = U.resolveExpiredAuctions(at.state),
+        news = at.news || events.length > 0;
+      walked.set(saved, { state, news });
+      redraw();
+      if (!news || asked || answer !== "clear") return;
+      asked = true;
+      void cloud.check().then(() => {
+        if (useCloud.getState().views.ut.phase !== "offline") set((v) => (v === saved ? walked.get(saved)!.state : v));
+      });
+    };
+    sync();
+    if (!watching) return;
+    const timer = setInterval(sync, 1000);
+    return () => clearInterval(timer);
+  }, [tab, watching, saved, set, answer]);
+  const at = saved && walked.get(saved);
+  return at && (watching || at.news) ? at.state : saved;
 }
