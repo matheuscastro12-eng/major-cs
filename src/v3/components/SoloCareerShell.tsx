@@ -1,6 +1,7 @@
 import * as S from "../engine/solo/soloCareer";
 import { td, tk, useI18n } from "../i18n";
 import { BackstageButton } from "./BackstageOverlays";
+import Flag from "./Flag";
 import HltvPortalPanel from "./HltvPortalPanel";
 import WayBack from "./motion/WayBack";
 import { Logo } from "./PlayerJerseyPortrait";
@@ -59,7 +60,7 @@ export default function Solo({
   return (
     <main className="soloShell" data-shell-in>
       <ShellHead
-        mark={c ? <Logo id={c.id} /> : s.player.nationality}
+        mark={c ? <Logo id={c.id} /> : <Flag code={s.player.nationality} />}
         label={`${c?.name ?? t("solo.mix")} · ${td(STATUS[S.getSoloSquadStatus(s)])}`}
         title={s.player.nick}
         stats={[

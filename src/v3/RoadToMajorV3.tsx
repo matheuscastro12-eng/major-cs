@@ -1,5 +1,5 @@
 import { I18nProvider, useI18n, td } from "./i18n";
-import { useEffect, useRef, useState, lazy } from "react";
+import { useEffect, useMemo, useRef, useState, lazy } from "react";
 import type { CSSProperties } from "react";
 import { BUILD } from "./build";
 import { Icon } from "./components/CsIcons";
@@ -26,6 +26,7 @@ import ReportDialog from "./components/report/ReportDialog";
 import { openReport } from "./components/report/trouble";
 import { go, useScreen } from "./components/motion/screen";
 import WayBack from "./components/motion/WayBack";
+import { OwnFace } from "./components/ownFace";
 import { ORDER, OVER } from "./components/motion/order";
 import { afterMatch } from "./components/career/pageName";
 import { ManagerSave, useManagerSave } from "./components/career/managerSave";
@@ -320,8 +321,14 @@ function Game() {
         : mode === "solo" && s
           ? S.getSoloClub(s)
           : null,
-    tag = home?.tag ?? (mode === "ut" ? u?.clubTag : s?.player.nick) ?? "MIX";
+    tag = home?.tag ?? (mode === "ut" ? u?.clubTag : s?.player.nick) ?? "MIX",
+    ownWorld = mode === "solo" || world?.id === "solo",
+    own = useMemo(
+      () => (s && ownWorld ? { id: S.SOLO_PLAYER_ID, nick: s.player.nick, look: s.player.appearance, club: S.getSoloClub(s) ?? undefined } : null),
+      [s, ownWorld],
+    );
   return (
+    <OwnFace value={own}>
     <div
       className="rtm"
       data-color-mode={p.colorMode}
@@ -494,5 +501,6 @@ function Game() {
       <SaveChoice cards={cards} playing={broadcasting} />
       <SaveNotice quiet={broadcasting || entering} />
     </div>
+    </OwnFace>
   );
 }

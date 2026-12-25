@@ -13,6 +13,7 @@ import { moneyK } from "../career/fmWeek";
 import { FormMark } from "../career/FormMark";
 import AcademyPortraitSvg from "../AcademyPortraitSvg";
 import { Icon } from "../CsIcons";
+import { useOwn } from "../ownFace";
 import { Logo } from "../PlayerJerseyPortrait";
 import { pageHref, stageText, whenText } from "./text";
 import type { PortalWorld } from "./worlds";
@@ -184,7 +185,9 @@ export const Kicker = ({ fact, trust, clubs }: { fact: HltvFact | null; trust?: 
 /** A foto inteira de quem a notícia fala, sobre a cor do clube. Sem foto, o escudo grande ou o número que é a notícia; drawn troca o escudo pelo rosto desenhado do jogo. */
 export function Photo({ star, clubId, clubs, mark, art, eager, drawn }: { star: Star | null; clubId: string | null; clubs: RealClub[]; mark?: string; art?: string; eager?: boolean; drawn?: boolean }) {
   const [bad, fail] = useState<string[]>([]),
-    url = star ? playerPhoto(star.nick, false, bad) : undefined;
+    mine = useOwn(star?.nick ?? ""),
+    url = star && !mine ? playerPhoto(star.nick, false, bad) : undefined;
+  if (star && mine) return <span className="hl-photo" data-kind="drawn"><AcademyPortraitSvg nick={star.nick} playerId={mine.id} club={mine.club} look={mine.look} /></span>;
   if (url)
     return (
       <span className="hl-photo" data-kind={isEventPhoto(url) ? "event" : "cut"}>

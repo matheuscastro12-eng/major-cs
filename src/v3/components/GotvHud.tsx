@@ -3,14 +3,18 @@ import { useEffect, useState } from "react";
 import type { CSSProperties } from "react";
 import type { KillFeedEvent, LiveUnit } from "../types";
 import { isEventPhoto } from "../data/playerPhotos";
+import AcademyPortraitSvg from "./AcademyPortraitSvg";
 import * as G from "./GearIcons";
+import { useOwn } from "./ownFace";
 import { Logo } from "./PlayerJerseyPortrait";
 
 /** Foto de quem joga, com a inicial no lugar enquanto não houver. `movedTo`: o clube de quem chegou de outro, em escudo. */
-export function Face({ nick, url, movedTo, onBad }: { nick: string; url?: string; movedTo?: string; onBad: (url: string) => void }) {
+export function Face({ nick, url: photo, movedTo, onBad }: { nick: string; url?: string; movedTo?: string; onBad: (url: string) => void }) {
+  const mine = useOwn(nick),
+    url = mine ? undefined : photo;
   return (
     <span className="gotv-face" data-event={(url && isEventPhoto(url)) || undefined} aria-hidden="true">
-      {url ? <img src={url} alt="" draggable={false} onError={() => onBad(url)} /> : nick.slice(0, 1).toUpperCase()}
+      {mine ? <AcademyPortraitSvg nick={nick} playerId={mine.id} club={mine.club} look={mine.look} small /> : url ? <img src={url} alt="" draggable={false} onError={() => onBad(url)} /> : nick.slice(0, 1).toUpperCase()}
       {movedTo && <Logo id={movedTo} />}
     </span>
   );

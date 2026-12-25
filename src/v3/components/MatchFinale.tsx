@@ -12,6 +12,7 @@ import { formatNumber, td, useI18n } from "../i18n";
 import type { PlanFacts } from "../engine/planRead";
 import type { HighlightClip, MapId, MatchOdds, RoundEndReason, TopicTallies } from "../types";
 import { Icon } from "./CsIcons";
+import { useOwn } from "./ownFace";
 import Portrait, { Logo } from "./PlayerJerseyPortrait";
 import MatchCauses from "./MatchCauses";
 import PlanVerdict from "./PlanVerdict";
@@ -124,12 +125,13 @@ export function ShareMatch({ m }: { m: FinaleMatch }) {
     end = m.story.rounds[m.story.rounds.length - 1],
     tags = m.sides.map((s) => s.tag) as [string, string],
     map = mapDisplayName(m.mapId),
-    text = t("finale.post", { a: tags[0], x: end.scoreUser, y: end.scoreOpponent, b: tags[1], map, nick: mvp.nick, rating: num(mvp.rating, 2) });
+    text = t("finale.post", { a: tags[0], x: end.scoreUser, y: end.scoreOpponent, b: tags[1], map, nick: mvp.nick, rating: num(mvp.rating, 2) }),
+    mine = useOwn(mvp.nick, mvp.id);
   const card = () =>
     drawMatchCard({
       tags, headline, mapColor: mapColor(m.mapId), mapImage: `/maps/table/${m.mapId}.webp`,
       crests: m.sides.map((s) => getClubById(s.id, m.clubs) ?? getClubById(s.id)),
-      photo: playerPhoto(mvp.nick, false), avatar: document.querySelector<SVGSVGElement>(".finale-star .drawn"),
+      photo: mine ? undefined : playerPhoto(mvp.nick, false), avatar: document.querySelector<SVGSVGElement>(".finale-star .drawn"),
       word: t(m.story.won ? "ut.vitoria" : "ut.derrota"), where: `${map} · ${m.event}`,
       mvp: mvp.nick, mvpStats: [kdOf(mvp), `${num(mvp.adr, 0)} ADR`, `${num(mvp.rating, 2)} rating`].filter(Boolean).join(" · "), story: m.story,
     });

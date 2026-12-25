@@ -42,6 +42,7 @@
   transform-origin: 50% 10%;
 }
 .gotv-face[data-event] > img:not(.crest) { transform: scale(1.12); }
+.gotv-face > .drawn { position: absolute; inset: 0; width: 100%; height: 100%; }
 /* Quem chegou de outro clube: a foto ainda é a de antes, o escudo diz onde ele joga hoje. */
 .gotv-face > .crest { position: absolute; z-index: 1; right: 2px; bottom: 2px; width: 18px; height: 18px; padding: 2px; border-radius: 4px; background: #f8faff; object-fit: contain; }
 

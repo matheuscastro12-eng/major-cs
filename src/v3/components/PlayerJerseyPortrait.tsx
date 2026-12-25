@@ -4,6 +4,7 @@ import AcademyPortraitSvg from "./AcademyPortraitSvg";
 import Bust from "./Bust";
 import { ClubCrest } from "./CsIcons";
 import { keepsOwnPhoto, shirtClub, shirtPhoto } from "./jersey";
+import { useOwn } from "./ownFace";
 import { getClubById } from "../data/realTeams";
 import type { RealClub } from "../data/realTeams";
 /** Escudos brancos: num quadro claro eles somem, então o quadro escurece. */
@@ -43,7 +44,9 @@ export function PlayerJerseyPortrait({
     [soft, soften] = useState(false),
     [ratio, measure] = useState(1);
   const club = getClubById(displayClubId, clubs) ?? getClubById(displayClubId),
-    own = playerPhoto(nick, ut, bad),
+    // Quem a pessoa criou tem o rosto que ela escolheu, mesmo com o nick de um profissional.
+    mine = useOwn(nick, playerId),
+    own = mine ? undefined : playerPhoto(nick, ut, bad),
     donor = ut ? undefined : shirtPhoto(displayClubId, bad);
   const full =
     own &&
@@ -89,13 +92,14 @@ export function PlayerJerseyPortrait({
       style={ut && own ? framing(own, ratio) : undefined}
     >
       {!shown &&
-        (layers.length > 0 || ut ? (
+        ((layers.length > 0 || ut) && !mine ? (
           <Bust nick={nick} clubId={displayClubId} club={club} late={layers.length > 0} />
         ) : (
           <AcademyPortraitSvg
             nick={nick}
             playerId={playerId}
             club={club}
+            look={mine?.look}
             small={size === "sm"}
           />
         ))}
