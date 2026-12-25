@@ -47,7 +47,7 @@ import type { MatchClubs } from './clubKit.ts';
 import { giFits } from './gi.ts';
 import { frailGpu, noteFps, readGpu } from './device.ts';
 import { PostPipeline } from './post.ts';
-import { loadStep } from '../matchLoad.ts';
+import { loadStep, photosArrived } from '../matchLoad.ts';
 import { inSpotlight, rateAt, roundSeconds } from '../climax.ts';
 import type { Climax } from '../climax.ts';
 import { Rehearsal } from './rehearsal.ts';
@@ -312,7 +312,7 @@ export async function makeSceneParts(mapId: MapId, { meta, buffer }: MapAssets, 
 
 export async function createMatchScene(
   host: HTMLElement, { meta }: MapAssets, { bake, quality, made }: SceneParts, radar: THREE.Texture, mapId: MapId,
-  getProps: () => SceneProps, onReady: () => void, onLost: () => void, visual: THREE.Object3D | null = null,
+  getProps: () => SceneProps, onReady: () => void, onLost: () => void, visual: THREE.Object3D | null = null, careful = false,
 ): Promise<MatchScene> {
   // A entrada dos times anda enquanto isto monta: cada fatia cabe num quadro.
   const pace = createPace();
@@ -350,7 +350,7 @@ export async function createMatchScene(
   await pace();
   lit(0.05);
   let disposed = false;
-  const rehearsal = new Rehearsal(renderer, pace, () => !disposed);
+  const rehearsal = new Rehearsal(renderer, pace, () => !disposed, careful);
   const env = await pace.run(mapEnvironmentSteps({
     metre, mapId, meta, geometry: openGeometry(made.mesh), bake, visual, radar, quality, venueColor: venueTheme?.accent, bannerText: venueTheme?.eventTag,
     // Com o visual texturizado o terreno é outro: aí a conta é refeita aqui.
@@ -464,6 +464,7 @@ export async function createMatchScene(
   loading.push(loadSkyHdr(skyPhoto.hdr).then(async (hdr) => {
     if (!hdr) return;
     await pace(true);
+    await rehearsal.still();
     if (!disposed) {
       const next = createSkyReflection(pmrem, hdr, MAP_SUN_DIRECTION[mapId], skyPhoto.sunYaw, theme.skyPhoto ? theme.ambient.ground : null);
       if (released && reflection) {
@@ -1342,14 +1343,22 @@ export async function createMatchScene(
   // Cada jogador tem o próprio adesivo: desenhar e subir o canvas no corte custava de 10 a 20 ms, a cada troca de câmera.
   const stickersUp = new Set<string>();
   let stickerPool: readonly WeaponSticker[] | undefined;
-  /** Sobe para a placa os adesivos que ainda não subiram, no máximo `limit`, um por fatia. */
-  const warmStickers = async (limit: number): Promise<void> => {
+  /** Pede os adesivos que ainda não subiram para a placa, no máximo `limit`, um por fatia, e devolve como mostrar cada um. */
+  const askStickers = (limit: number): (() => Promise<void>) => {
     const pool = getProps().stickerPool;
-    if (pool === stickerPool) return;
+    if (pool === stickerPool) return async () => {};
     const fresh = [...new Map((pool ?? []).map((s) => [stickerKey(s), s])).entries()].filter(([key]) => !stickersUp.has(key)).slice(0, limit);
     if (fresh.length < limit) stickerPool = pool;
     fresh.forEach(([key]) => stickersUp.add(key));
-    for (const [, sticker] of fresh) await rehearsal.run({ scene: viewScene, camera: viewCamera, target: post.target }, handLibrary.stickerDecals([sticker]), true);
+    const plays = (async () => {
+      const asked: (() => Promise<void>)[] = [];
+      for (const [, sticker] of fresh) {
+        asked.push(rehearsal.ask({ scene: viewScene, camera: viewCamera, target: post.target }, handLibrary.stickerDecals([sticker]), true));
+        await pace();
+      }
+      return asked;
+    })();
+    return async () => { for (const play of await plays) await play(); };
   };
   const eyeHeight = { value: EYE_HEIGHT_M };
   let deathDrop = 0;
@@ -2010,7 +2019,7 @@ export async function createMatchScene(
     syncLabels(aerialView && blend > 0.6, props.xray ?? false);
 
     if (clip && clipTime > clip.frames[clip.frames.length - 1].t + REPLAY_TAIL_SECONDS) props.onReplayEnd?.();
-    if (released) void warmStickers(1);
+    if (released) void askStickers(1)();
     gl.deleteSync(mark);
     mark = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     // Trocar o tamanho no meio de uma gravação cortaria o vídeo. Os quadros da tela de carregamento não contam, nem os de antes da
@@ -2026,33 +2035,51 @@ export async function createMatchScene(
   let warm: Warmup | null = null;
 
   /**
-   * Antes do `onReady`: espera o que está baixando (com teto) e ensaia tudo que a partida pode mostrar, escondido também: clarão, risco
-   * de bala, furo, fumaça, cada arma e cada passo da imagem. Sem isto a tela travava no primeiro quadro e no primeiro uso de cada um.
+   * Antes do `onReady`: ensaia tudo que a partida pode mostrar, escondido também: clarão, risco de bala, furo, fumaça, cada arma e cada
+   * passo da imagem. Sem isto a tela travava no primeiro quadro e no primeiro uso de cada um. O que ainda está baixando (com teto) entra
+   * no fim.
    */
   async function prepare() {
     rehearsing = true;
     loading.push(env.photos);
-    await withCap(Promise.allSettled(loading), READY_CAP_MS);
+    const arrived = withCap(Promise.allSettled(loading), READY_CAP_MS).then(() => { if (!disposed) photosArrived(); });
+    if (rehearsal.careful) await arrived;
+    await rehearsal.still();
     if (disposed) return;
-    letGo();
-    if (!reflection) wearReflection(reflection = drawnReflection());
+    // No programa do metal entra o tamanho do reflexo, e não a imagem: com um liso no lugar, os pedidos não esperam a foto do céu.
+    const blank = reflection ? null : pmrem.fromScene(new THREE.Scene(), 0, 1, 200);
+    if (blank) wearReflection(reflection = blank);
     await pace(true);
     const world = { scene, camera, target: post.target };
     const inHand = { scene: viewScene, camera: viewCamera, target: post.target };
-    await warmStickers(Infinity);
-    lit(0.45);
-    await rehearsal.run(world);
-    lit(0.55);
-    await rehearsal.run(inHand);
-    lit(0.6);
-    await rehearsal.run({ scene: markerScene, camera, target: null });
-    await rehearsal.run({ scene: lens.scene, camera: lens.camera, target: null });
-    // Toda arma, na mão e no chão: a granada ou a faca que ainda não apareceu ligava um shader novo no meio do round.
-    await rehearsal.run(world, WEAPON_MODEL_IDS.map((id) => library.create(id).group), true);
-    lit(0.7);
-    await rehearsal.run(inHand, WEAPON_MODEL_IDS.map((id) => handLibrary.create(id, { hands: 'TR' }).group), true);
-    lit(0.8);
-    await post.rehearse(rehearsal);
+    const acts: [part: number, ask: () => () => Promise<void>][] = [
+      [0.5, () => post.rehearse(rehearsal)],
+      [0.76, () => rehearsal.ask(world)],
+      [0.8, () => rehearsal.ask(inHand)],
+      [0.8, () => rehearsal.ask({ scene: markerScene, camera, target: null })],
+      [0.81, () => rehearsal.ask({ scene: lens.scene, camera: lens.camera, target: null })],
+      // Toda arma, na mão e no chão: a granada ou a faca que ainda não apareceu ligava um shader novo no meio do round.
+      [0.83, () => rehearsal.ask(world, WEAPON_MODEL_IDS.map((id) => library.create(id).group), true)],
+      [0.85, () => rehearsal.ask(inHand, WEAPON_MODEL_IDS.map((id) => handLibrary.create(id, { hands: 'TR' }).group), true)],
+      [0.88, () => askStickers(Infinity)],
+    ];
+    // Tudo é pedido de saída. Depois de uma queda de vídeo, um grupo por vez: o próximo só é pedido com o anterior desenhado.
+    const plays = acts.map(([part, ask]) => [part, rehearsal.careful ? () => ask()() : ask()] as const);
+    for (const [part, play] of plays) {
+      await play();
+      if (disposed) return;
+      lit(part);
+    }
+    await arrived;
+    if (disposed) return;
+    letGo();
+    if (blank && reflection === blank) {
+      wearReflection(reflection = drawnReflection());
+      blank.dispose();
+    }
+    // O soldado ou a bomba que chegou no meio do ensaio tem programa próprio, e ainda não passou por ele.
+    await rehearsal.run(world, [scene], true);
+    await rehearsal.still();
     if (disposed) return;
     lit(0.9);
     renderActorShadow(true);
@@ -2061,6 +2088,8 @@ export async function createMatchScene(
     // Três quadros inteiros ainda atrás da tela: no primeiro estreiam a sombra do mapa e o canvas, os outros dizem o que a placa aguenta.
     let cost = Infinity, seen = !document.hidden;
     for (let n = 0; n < 3; n++) {
+      await rehearsal.still();
+      if (disposed) return;
       rehearsing = false;
       cancelAnimationFrame(frameId);
       render(performance.now());
@@ -2073,7 +2102,12 @@ export async function createMatchScene(
     }
     governor.start(cost, seen);
     const { onHeavy } = getProps();
-    if (governor.heavy && onHeavy) return onHeavy();
+    if (governor.heavy && onHeavy) {
+      // Largar esta cena e começar a leve prende a página: também espera a entrada dos times assentar.
+      await rehearsal.still();
+      if (!disposed) onHeavy();
+      return;
+    }
     rehearsing = false;
     if (governor.scale < 1) {
       resizeDue = true;

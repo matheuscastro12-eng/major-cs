@@ -5,7 +5,7 @@ import type { LightUniforms } from '../environment.ts';
 import type { ScreenView } from '../post.ts';
 import type { Rehearsal } from '../rehearsal.ts';
 import { BLAST_DENSITY, BLAST_MARCH } from './blastShader.ts';
-import { bakeCloudNoise } from './cloudNoise.ts';
+import { bakeCloudNoise, cloudNoise } from './cloudNoise.ts';
 import { FIRE_MARCH } from './fireShader.ts';
 import { FILL_SIDE } from './roomFill.ts';
 import type { RoomFill } from './roomFill.ts';
@@ -73,7 +73,7 @@ export class VolumePass {
   };
   private readonly renderer: THREE.WebGLRenderer;
   private readonly options: VolumeOptions;
-  private readonly noise: THREE.WebGL3DRenderTarget;
+  private readonly noise = cloudNoise();
   private readonly raw: THREE.WebGLRenderTarget;
   private readonly glow: THREE.WebGLRenderTarget;
   private readonly fill: THREE.Data3DTexture;
@@ -96,7 +96,6 @@ export class VolumePass {
     this.renderer = renderer;
     this.options = options;
     const { metre, light, fog } = options;
-    this.noise = bakeCloudNoise(renderer);
     this.quad.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 0, 0, 1, 1, 0, 0, 1, 0]), 3));
     const plain = { depthBuffer: false, type: THREE.HalfFloatType } as const;
     // Duas saídas: a cor e, em separado, a profundidade em que o raio deixou de importar.
@@ -320,35 +319,30 @@ export class VolumePass {
     return true;
   }
 
-  /** Tudo que precisa estar compilado antes do primeiro quadro. */
-  compile(): Promise<unknown> {
-    const all = Object.values(this.materials);
-    const mesh = new THREE.Mesh(this.quad, all[0]);
-    const scene = new THREE.Scene().add(mesh);
-    const before = this.renderer.getRenderTarget();
-    this.renderer.setRenderTarget(this.raw);
-    const jobs = all.map((m) => {
-      mesh.material = m;
-      return this.renderer.compileAsync(scene, this.lens);
-    });
-    this.renderer.setRenderTarget(before);
-    this.renderer.initTexture(this.fill);
-    return Promise.all(jobs);
-  }
-
-  /** Cada passo desenhado uma vez em miniatura, no formato do alvo dele. */
-  async rehearse(rehearsal: Rehearsal): Promise<void> {
+  /** Pede já o ruído e todos os passos, e devolve como desenhar o ruído e cada passo uma vez em miniatura, no formato do alvo dele. */
+  rehearse(rehearsal: Rehearsal): () => Promise<void> {
     const { materials: m, renderer, glow, raw, target } = this;
-    const mesh = new THREE.Mesh(this.quad, m.smoke);
+    const mesh = new THREE.Mesh<THREE.BufferGeometry, THREE.Material>(this.quad, m.smoke);
     mesh.frustumCulled = false;
     const scene = new THREE.Scene().add(mesh);
-    for (const [material, to] of [[m.glowSmoke, glow], [m.glowBlast, glow], [m.smoke, raw], [m.blast, raw], [m.fire, raw], [m.settle, target]] as const) {
-      mesh.material = material;
-      await rehearsal.pass((into) => {
+    renderer.initTexture(this.fill);
+    const noise = bakeCloudNoise(renderer, rehearsal, this.noise);
+    const acts = ([[m.glowSmoke, glow], [m.glowBlast, glow], [m.smoke, raw], [m.blast, raw], [m.fire, raw], [m.settle, target]] as const).map(([material, to]) => ({
+      asked: rehearsal.request(to, () => {
+        mesh.material = material;
+        return renderer.compile(scene, this.lens);
+      }),
+      draw: (into: THREE.WebGLRenderTarget) => {
+        mesh.material = material;
         renderer.setRenderTarget(into);
         renderer.render(scene, this.lens);
-      }, to);
-    }
+      },
+      to,
+    }));
+    return async () => {
+      await noise();
+      for (const { asked, draw, to } of acts) await rehearsal.pass(asked, draw, to);
+    };
   }
 
   dispose(): void {

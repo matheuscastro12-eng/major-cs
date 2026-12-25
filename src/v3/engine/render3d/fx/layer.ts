@@ -146,21 +146,14 @@ export class EffectsLayer implements PostLayer {
     renderer.setClearColor(this.kept, alpha);
   }
 
-  compile(): Promise<unknown> {
-    const hidden = this.scene.children.filter((c) => !c.visible);
-    hidden.forEach((c) => { c.visible = true; });
-    const before = this.renderer.getRenderTarget();
-    this.renderer.setRenderTarget(this.sparks);
-    const job = this.renderer.compileAsync(this.scene, new THREE.PerspectiveCamera());
-    this.renderer.setRenderTarget(before);
-    hidden.forEach((c) => { c.visible = false; });
-    return Promise.all([this.volume.compile(), job]);
-  }
-
   /** A placa só monta cada desenho no primeiro uso: sem isto a primeira fumaça travaria a tela no meio do round. */
-  async rehearse(rehearsal: Rehearsal): Promise<void> {
-    await this.volume.rehearse(rehearsal);
-    await rehearsal.run({ scene: this.scene, camera: new THREE.PerspectiveCamera(), target: this.sparks });
+  rehearse(rehearsal: Rehearsal): () => Promise<void> {
+    const cloud = this.volume.rehearse(rehearsal);
+    const sparks = rehearsal.ask({ scene: this.scene, camera: new THREE.PerspectiveCamera(), target: this.sparks });
+    return async () => {
+      await cloud();
+      await sparks();
+    };
   }
 
   dispose(): void {
