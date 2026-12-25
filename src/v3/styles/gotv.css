@@ -280,8 +280,9 @@
   color: var(--text);
   white-space: nowrap;
 }
-.gotv .gotv-exit { right: max(var(--in), env(safe-area-inset-right)); }
-.gotv .gotv-next { right: calc(max(var(--in), env(safe-area-inset-right)) + 80px); padding-inline: 9px 12px; overflow: hidden; }
+.gotv .gotv-exit { right: max(var(--in), env(safe-area-inset-right)); anchor-name: --exit; }
+/* Encosta no "Sair", que muda de largura em cada idioma. */
+.gotv .gotv-next { right: calc(max(var(--in), env(safe-area-inset-right)) + 80px); right: calc(anchor(--exit left) + 8px); padding-inline: 9px 12px; overflow: hidden; }
 .gotv :is(.gotv-exit, .gotv-next):hover:enabled { background: var(--raised); }
 .gotv .gotv-next > :not(i) { position: relative; z-index: 1; }
 .gotv .gotv-next > i { position: absolute; inset: 0; background: #f8faff; transform-origin: 0 50%; transition: transform 120ms linear; }
@@ -414,7 +415,7 @@
 .gotv-orders-grid { display: grid; gap: 3px; }
 .gotv .gotv-orders button {
   display: grid;
-  grid-template-columns: 18px 1fr;
+  grid-template-columns: 18px 1fr auto;
   align-items: center;
   gap: 8px;
   min-height: 30px;
@@ -431,9 +432,15 @@
 .gotv .gotv-orders button:disabled { color: #93a3b8; }
 .gotv .gotv-orders button[aria-pressed="true"] { background: var(--side); color: var(--ink); opacity: 1; }
 .gotv .gotv-orders button[aria-pressed="true"] kbd { background: rgb(11 14 20 / 0.2); }
-.gotv .gotv-orders button small { display: block; color: var(--good); font: 600 11px/13px var(--font-ui); }
-.gotv .gotv-orders button[data-hint] { box-shadow: var(--edge), inset 3px 0 var(--good); }
-.gotv .gotv-orders button[aria-pressed="true"] small { color: inherit; }
+.gotv .gotv-orders button > span { text-wrap: balance; }
+.gotv .gotv-orders button small { display: block; color: #aebccd; font: 600 11px/13px var(--font-ui); }
+.gotv .gotv-orders button > b { grid-column: 3; color: #aebccd; font: 700 13px/16px var(--font-ui); font-variant-numeric: tabular-nums; }
+/* A cor do motivo: verde vale a pena agora, vermelho não dá, âmbar dá no limite. */
+.gotv .gotv-orders button[data-tone="good"] { --why: var(--good); }
+.gotv .gotv-orders button[data-tone="bad"] { --why: var(--bad); }
+.gotv .gotv-orders button[data-tone="edge"] { --why: var(--edgy); }
+.gotv .gotv-orders button:not([data-tone="flat"])[data-tone] { box-shadow: var(--edge), inset 3px 0 var(--why); }
+.gotv .gotv-orders button:not([data-tone="flat"])[data-tone] small { color: var(--why); }
 .gotv-track { order: -1; display: grid; gap: 3px; margin: 0; padding: 7px 9px; border-radius: 4px; background: rgb(9 12 17 / 0.86); box-shadow: var(--edge); list-style: none; }
 .gotv-track li { position: relative; padding-left: 14px; color: var(--text); font: 600 12px/16px var(--font-ui); }
 .gotv-track li::before { content: ""; position: absolute; top: 4px; left: 0; width: 8px; height: 8px; border-radius: 50%; background: var(--gray); }
@@ -684,7 +691,7 @@
   .gotv-kills li { height: 25px; gap: 7px; padding-inline: 8px; }
   .gotv-kills b { font-size: 13px; }
   .gotv .gotv-orders { width: 176px; }
-  .gotv .gotv-orders button { min-height: 26px; grid-template-columns: 16px 1fr; gap: 6px; padding: 2px 6px 2px 4px; font-size: 12px; line-height: 14px; }
+  .gotv .gotv-orders button { min-height: 26px; grid-template-columns: 16px 1fr auto; gap: 6px; padding: 2px 6px 2px 4px; font-size: 12px; line-height: 14px; }
   .gotv .gotv-orders kbd { width: 16px; height: 16px; font-size: 11px; }
   .gotv-track { padding: 4px 6px; }
   .gotv-read { grid-template-columns: 62px minmax(0, 1fr) 62px; width: 348px; min-height: 42px; }
@@ -731,7 +738,8 @@
   .gotv-prep li > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
   .gotv-prep li:not([data-live]), .gotv-prep li[data-live] ~ li[data-live] { display: none; }
   .gotv .gotv-orders button small { display: none; }
-  .gotv .gotv-orders button[data-hint] { box-shadow: var(--edge), inset 0 3px var(--good); }
+  .gotv .gotv-orders button > b { display: none; }
+  .gotv .gotv-orders button:not([data-tone="flat"])[data-tone] { box-shadow: var(--edge), inset 0 3px var(--why); }
   .gotv .gotv-exit { top: max(10px, env(safe-area-inset-top)); width: 44px; height: 44px; padding: 0; justify-content: center; }
   .gotv-exit span { display: none; }
   .gotv .gotv-alive {
@@ -802,10 +810,18 @@
   .gotv[data-idle] .gotv-card,
   .gotv-orders .gotv-track,
   .gotv-prep li:not([data-live]),
-  .gotv-read small { display: none; }
-  .gotv-read { min-height: 28px; }
-  .gotv-kills { top: 66px; right: auto; left: calc(var(--in) + var(--radar) + 10px); justify-items: start; }
+  .gotv-prep li[data-live] ~ li[data-live] ~ li[data-live] { display: none; }
   .gotv-kills li:nth-last-child(n + 4) { display: none; }
+}
+/* E as chamadas viram faixa embaixo do placar: na coluna da direita elas cobririam o botão de sair. */
+@media (min-width: 701px) and (max-height: 480px) {
+  .gotv .gotv-orders { inset: 106px auto auto 50%; width: min(430px, 100vw - 2 * (var(--team) + 40px)); translate: -50% 0; }
+  .gotv-orders-grid { grid-auto-flow: column; grid-auto-columns: 1fr; }
+  .gotv .gotv-orders button { grid-template-columns: 1fr; min-height: 44px; padding: 2px 4px; line-height: 13px; text-align: center; }
+  .gotv .gotv-orders button :is(kbd, small, b) { display: none; }
+  .gotv .gotv-orders button:not([data-tone="flat"])[data-tone] { box-shadow: var(--edge), inset 0 3px var(--why); }
+  .gotv-kills { top: calc(max(var(--in), env(safe-area-inset-top)) + 42px); }
+  .gotv-shout { top: 156px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .gotv-feat { animation: gotv-feat-out 1ms 2.7s forwards; }
