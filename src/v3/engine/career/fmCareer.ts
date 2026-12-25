@@ -45,7 +45,7 @@ import { drawRounds } from './quickMatch.ts';
 import { withKills } from './scoreboard.ts';
 import { mapScore } from '../overtime.ts';
 import { zebraSpoils } from '../planRead.ts';
-import { openPostMatchStory } from './dailyEvents.ts';
+import { advanceNews, openPostMatchStory } from './dailyEvents.ts';
 import { creditRatings, creditStoryRounds, storyShine } from './story/effects.ts';
 import { settleStories } from './story/story.ts';
 import { endsThisWeek, heldContract, WEEKS_PER_MONTH } from './depth/desk.ts';
@@ -62,7 +62,7 @@ import { creditCalls, delegatedReceipts, fileReceipts, liveReceipts } from './re
 import { expireWorkPlan, reviewMatch, tallyMap } from './review.ts';
 import type { DayStep } from './day.ts';
 import { getAdvanceStops, getDayContext, syncDecisions } from './decisions.ts';
-import { addNote, CLOSING_DAY, createDiary, firstDayOf, getDiary, isNewerSave, MATCH_DAY, withDiary } from './diary.ts';
+import { absDay, addNote, CLOSING_DAY, createDiary, firstDayOf, getDiary, isNewerSave, MATCH_DAY, withDiary } from './diary.ts';
 import { advanceScouting, settleLoans } from './market.ts';
 import { resolveTeamBoard } from './tactics.ts';
 import {
@@ -1026,9 +1026,9 @@ export function advanceCareerWeek(state: FmCareerState): FmCareerState {
   // A agenda da semana vem antes do jogo que ela prepara.
   const trained = runWeeklySchedule(state);
   const settled = trained.liveMatch ? finishFmCareerMatch(trained, trained.liveMatch) : trained;
-  // Os negócios dos outros saem no dia deles, como no relógio diário: até sábado, antes do jogo; domingo, antes de a semana fechar.
+  // As notícias dos outros saem no dia delas, como no relógio diário: até sábado, antes do jogo; domingo, antes de a semana fechar.
   const monday = firstDayOf(absWeek(state));
-  const played = advanceRumors(simulateWeek(advanceRumors(settled, monday + MATCH_DAY)), monday + CLOSING_DAY);
+  const played = advanceRumors(simulateWeek(advanceNews(settled, absDay(settled) + 1, monday + MATCH_DAY)), monday + CLOSING_DAY);
   return advanceRumors(advanceTables(rebaseDiary(closeSettledWeek(played))));
 }
 

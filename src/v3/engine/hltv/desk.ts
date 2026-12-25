@@ -5,6 +5,7 @@ import type { ClubTier, RealClub, RealPlayer } from '../../data/realTeams.ts';
 import { getCalendarWeek, SEASON_CALENDAR, SEASON_WEEKS } from '../../data/tournaments.ts';
 import type { Tournament, VenueThemeId } from '../../data/tournaments.ts';
 import type { ColdCause, MoveReason } from '../career/depth/types.ts';
+import { CLOSING_DAY, firstDayOf } from '../career/diary.ts';
 import type { StageKey, StageKind } from '../career/formats.ts';
 import type { FmRound } from '../career/types.ts';
 import { editionOf, isInField, pickCover } from './hltvEngine.ts';
@@ -281,6 +282,32 @@ export function rankingBoard(rows: HltvRankingRow[], top = 10): RankingBoard {
   };
 }
 
+// ─── O dia da notícia ────────────────────────────────────────────────────────
+
+/** Quando a pessoa está lendo. Onde a carreira não anda por dia, o portal conta em semanas. */
+export interface Today { absWeek: number; day?: number }
+export type NewsAge = 'HOJE' | 'ONTEM' | 'ANTES';
+const AGES: NewsAge[] = ['HOJE', 'ONTEM', 'ANTES'];
+
+/** O dia em que saiu, contado do começo da carreira. Sem dia guardado, é da abertura da semana ou, com ela já fechada, do domingo. */
+export const dayOf = (a: HltvArticle): number => firstDayOf(absOf(a)) + (a.day ?? (a.late ? CLOSING_DAY : 0));
+/** Há quantos dias saiu. */
+export const daysAgo = (a: HltvArticle, { absWeek, day = 0 }: Today): number => firstDayOf(absWeek) + day - dayOf(a);
+/** Hoje, ontem ou antes. Sem dia: esta semana, a passada ou antes. O que é de antes da carreira nunca é de hoje. */
+export function ageOf(a: HltvArticle, today: Today): NewsAge {
+  const ago = a.date ? Infinity : today.day === undefined ? today.absWeek - editionOf(a) : daysAgo(a, today);
+  return AGES[Math.min(Math.max(ago, 0), 2)];
+}
+/** A lista aberta em hoje, ontem e antes, só com o que tem notícia. */
+export const byAge = (articles: HltvArticle[], today: Today): { age: NewsAge; list: HltvArticle[] }[] =>
+  AGES.map((age) => ({ age, list: articles.filter((a) => ageOf(a, today) === age) })).filter((g) => g.list.length > 0);
+
+/** A conversa cresce: metade no dia em que a notícia sai, quase toda no seguinte. */
+const TALK_SHARE: Record<NewsAge, number> = { HOJE: 0.5, ONTEM: 0.8, ANTES: 1 };
+/** Quantos comentários ela tem agora. null em matéria antiga, que não guardou. */
+export const talkNow = (a: HltvArticle, today: Today): number | null =>
+  a.talk === undefined ? null : Math.max(2, Math.round(a.talk * (today.day === undefined ? 1 : TALK_SHARE[ageOf(a, today)])));
+
 // ─── Capa ────────────────────────────────────────────────────────────────────
 
 export interface FrontPage {
@@ -312,37 +339,45 @@ export function chaptersOf(articles: HltvArticle[], a: HltvArticle): { after: Hl
   return { after: told.slice(reach(-1), at), before: told.slice(at + 1, reach(1) + 1) };
 }
 
+/** Prévia de campeonato e semana parada: quando a semana fecha, o que elas anunciam já aconteceu. */
+const isAgenda = (a: HltvArticle) => a.kind === 'EDITORIAL' && !a.matchId && !a.date && (a.weight === 1 || a.fact?.kind === 'EVENTO');
+
+/** Mil comentários valem um quarto de ponto: entre notícias do mesmo tamanho, a foto é da mais comentada. */
+const TALK_PULL = 1 / 4000;
 /** Uma manchete, as médias e a lista. As médias vêm das últimas semanas, com o que é mais forte na frente e um tipo de cada vez. */
-export function frontPage(all: HltvArticle[], absWeek: number, clubId: string | null = null, mediumCount = 3, briefCount = 9): FrontPage {
-  // De uma história a capa conta o capítulo mais novo: o anterior está dentro dele.
-  const articles = all.filter((a) => !chaptersOf(all, a).after.length);
+export function frontPage(all: HltvArticle[], today: Today, clubId: string | null = null, mediumCount = 3, briefCount = 8): FrontPage {
+  const { absWeek } = today;
+  // De uma história a capa conta o capítulo mais novo: o anterior está dentro dele. Prévia, só a desta semana.
+  const articles = all.filter((a) => !chaptersOf(all, a).after.length && !(isAgenda(a) && editionOf(a) < absWeek));
   const lead = pickCover(articles, absWeek);
-  const used = new Set(lead ? [topicOf(lead)] : []);
-  const kinds = new Map<string, number>(lead ? [[lead.kind, 1]] : []);
+  const used = new Set<string>();
+  const kinds = new Map<string, number>();
+  // Do ranking dos outros, uma de cada tamanho, a mais nova: "assume a ponta" de duas semanas seguidas se desmente na mesma página.
+  const placeOf = (a: HltvArticle) => (a.kind === 'RANKING' && !(clubId && a.clubIds[0] === clubId) ? `ranking-${a.weight}` : '');
+  const take = (a: HltvArticle) => { used.add(topicOf(a)).add(placeOf(a)); kinds.set(a.kind, (kinds.get(a.kind) ?? 0) + 1); return a; };
+  if (lead) take(lead);
   // Save antigo conta o jogo do usuário outra vez como surpresa da rodada.
   const twice = (a: HltvArticle) => a.kind === 'CIRCUITO' && !!clubId && a.clubIds.includes(clubId);
-  // Do ranking sai uma só, a mais nova: "assume a ponta" de duas semanas seguidas se desmente na mesma página. A nossa sai sempre.
-  const old = (a: HltvArticle) => a.kind === 'RANKING' && !!kinds.get('RANKING') && !(clubId && a.clubIds[0] === clubId);
-  const fresh = (a: HltvArticle) => a !== lead && !used.has(topicOf(a)) && !twice(a) && !old(a);
-  const pull = (a: HltvArticle) => a.weight * 1.5 - (absWeek - editionOf(a)) - (kinds.get(a.kind) ?? 0) * 1.2;
-  const take = (a: HltvArticle) => { used.add(topicOf(a)); kinds.set(a.kind, (kinds.get(a.kind) ?? 0) + 1); return a; };
+  const fresh = (a: HltvArticle) => a !== lead && !used.has(topicOf(a)) && !twice(a) && !(placeOf(a) && used.has(placeOf(a)));
+  const pull = (a: HltvArticle) => a.weight * 1.5 - (absWeek - editionOf(a)) - (kinds.get(a.kind) ?? 0) * 1.2 + (a.talk ?? 0) * TALK_PULL;
   const medium: HltvArticle[] = [];
   while (medium.length < mediumCount) {
     const best = articles.filter(fresh).reduce<HltvArticle | null>((top, a) => (!top || pull(a) > pull(top) ? a : top), null);
     if (!best) break;
     medium.push(take(best));
   }
-  // Na mesma edição entra na lista o que pesa mais; na página, ela segue a data.
+  // O que saiu hoje e ontem entra primeiro. Do resto, o que pesa mais em cada edição; na página, a lista segue a data.
+  const turn = (a: HltvArticle) => AGES.indexOf(ageOf(a, today));
   const briefs: HltvArticle[] = [];
-  for (const a of [...articles].sort((x, y) => editionOf(y) - editionOf(x) || y.weight - x.weight)) if (briefs.length < briefCount && fresh(a)) briefs.push(take(a));
+  for (const a of [...articles].sort((x, y) => turn(x) - turn(y) || editionOf(y) - editionOf(x) || y.weight - x.weight)) if (briefs.length < briefCount && fresh(a)) briefs.push(take(a));
   return { lead, medium, briefs: newestFirst(briefs) };
 }
 
 /** Sem data de verdade, é da temporada: vem na frente do que aconteceu antes dela. */
 const IN_SEASON = '9';
-/** Pela edição, pela data do que é de antes da carreira e, no mesmo dia, pelo peso. */
+/** Pelo dia, pela data do que é de antes da carreira e, no mesmo dia, pelo peso e pela conversa. */
 export const newestFirst = (articles: HltvArticle[]) =>
-  [...articles].sort((x, y) => editionOf(y) - editionOf(x) || (y.date ?? IN_SEASON).localeCompare(x.date ?? IN_SEASON) || y.weight - x.weight);
+  [...articles].sort((x, y) => dayOf(y) - dayOf(x) || (y.date ?? IN_SEASON).localeCompare(x.date ?? IN_SEASON) || y.weight - x.weight || (y.talk ?? 0) - (x.talk ?? 0));
 
 /** O número que a capa destaca muda toda semana. */
 const SPOTLIGHT: HltvMetric[] = ['RATING', 'ADR', 'IMPACT', 'KAST', 'CLUTCHES'];

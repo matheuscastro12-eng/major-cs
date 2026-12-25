@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { REAL_CLUBS } from '../../data/realTeams.ts';
 import { pass } from '../career/depth/testKit.ts';
-import { createFmCareer, getFmWorldRanking, getUserClub } from '../career/fmCareer.ts';
+import { createFmCareer, getDiary, getFmWorldRanking, getUserClub } from '../career/fmCareer.ts';
 import type { FmCareerState } from '../career/fmCareer.ts';
 import { getFmDesk } from '../career/pressDesk.ts';
 import { getSoloDesk, previewDesk } from '../solo/pressDesk.ts';
@@ -82,7 +82,7 @@ describe('a mesa do portal na carreira', () => {
   it('a capa não conta o mesmo assunto duas vezes, em semana nenhuma', () => {
     for (const s of weeks) {
       const desk = getFmDesk(s);
-      const { lead, medium, briefs } = frontPage(s.hltv.articles, desk.absWeek, 'pain');
+      const { lead, medium, briefs } = frontPage(s.hltv.articles, { absWeek: desk.absWeek, day: getDiary(s).day }, 'pain');
       const shown = [lead!, ...medium, ...briefs];
       expect(new Set(shown.map((a) => a.id)).size).toBe(shown.length);
       const matches = shown.flatMap((a) => a.matchId ?? []);
@@ -196,7 +196,7 @@ describe('a mesa do portal fora da carreira de técnico', () => {
     const desk = previewDesk(REAL_CLUBS);
     expect([desk.agenda, desk.results, desk.deals, lastRound(desk), nextOf(desk)]).toEqual([[], [], [], null, null]);
     expect(desk.events.filter((e) => e.status === 'AGORA').length).toBeGreaterThan(1);
-    const { lead, medium } = frontPage(createHltvPortal({ season: 1, week: 1, absWeek: 1, clubs: REAL_CLUBS, userClubId: null, protagonist: 'x' }).articles, 1);
+    const { lead, medium } = frontPage(createHltvPortal({ season: 1, week: 1, absWeek: 1, clubs: REAL_CLUBS, userClubId: null, protagonist: 'x' }).articles, { absWeek: 1 });
     expect([lead, ...medium].every(Boolean)).toBe(true);
   });
 });

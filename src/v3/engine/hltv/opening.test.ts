@@ -16,6 +16,7 @@ import { startersOf } from '../career/shared.ts';
 import { getSoloPressClubs } from '../solo/pressDesk.ts';
 import { createSoloCareer } from '../solo/soloCareer.ts';
 import { castIn, dealtIn, frontPage, newestFirst, nicksOf, starOf } from './desk.ts';
+import type { Today } from './desk.ts';
 import { createHltvPortal } from './hltvEngine.ts';
 import type { HltvArticle } from './hltvEngine.ts';
 import { findIn, playerSheet } from './pages.ts';
@@ -36,6 +37,8 @@ const WORLDS: World[] = [
   { name: 'solo', clubId: null, clubs: getSoloPressClubs(solo), articles: solo.hltv.articles },
   ...[null, 'furia'].map((id) => { const w = previewWorld(id); return { name: `prévia ${id}`, clubId: id, clubs: w.clubs, articles: w.hltv.articles }; }),
 ];
+/** A segunda-feira da estreia. Fora da carreira de técnico o portal não anda por dia. */
+const dayOne = (w: World): Today => ({ absWeek: 1, ...(w.save && { day: 0 }) });
 const told = (w: World) => w.articles.filter((a) => a.tale);
 const shelved = (w: World) => w.articles.flatMap((a) => (a.fact?.kind === 'SAIDA' && a.fact.to !== 'LIVRE' ? a.fact.playerIds : []));
 
@@ -68,8 +71,8 @@ describe('os fatos de dezembro', () => {
 describe('o primeiro dia', () => {
   it('todo clube abre com o portal cheio, e a capa é o Major ou a história dele', () => {
     for (const w of WORLDS) {
-      const { lead, medium, briefs } = frontPage(w.articles, 1, w.clubId);
-      expect([w.name, w.articles.filter((a) => a.date).length >= 8, medium.length, briefs.length]).toEqual([w.name, true, 3, 9]);
+      const { lead, medium, briefs } = frontPage(w.articles, dayOne(w), w.clubId);
+      expect([w.name, w.articles.filter((a) => a.date).length >= 8, medium.length, briefs.length]).toEqual([w.name, true, 3, 8]);
       expect([w.name, lead!.tale?.code === 'CAMPEA' || (!!w.clubId && lead!.clubIds.includes(w.clubId))]).toEqual([w.name, true]);
       expect([w.name, new Set(w.articles.map(titleOf)).size]).toEqual([w.name, w.articles.length]);
       // O que tem data vem depois da edição de hoje, do mais novo ao mais antigo.
@@ -140,7 +143,7 @@ describe('o primeiro dia', () => {
     const old = F.migrateFmCareer({ ...s, hltv: { ...s.hltv, articles } });
     expect(old.hltv.articles).toEqual(articles);
     expect(F.getDepth(old).moves).toEqual(F.getDepth(s).moves);
-    expect(frontPage(old.hltv.articles, 1, s.userClubId).lead).not.toBeNull();
+    expect(frontPage(old.hltv.articles, { absWeek: 1, day: 0 }, s.userClubId).lead).not.toBeNull();
   });
 });
 
@@ -199,7 +202,7 @@ describe('quem os clubes deixaram de lado', () => {
     for (const [club, said] of [[one, 'tecnicoDecide'], [two, 'ateOMesFecharDois'], [three, 'tecnicoDecideDois'], [team, 'tecnicoDecideTodos']] as const) {
       const w = open(club.id);
       const ours = storiesOf(w, club.id);
-      expect(ours).toContain(frontPage(w.articles, 1, club.id).lead);
+      expect(ours).toContain(frontPage(w.articles, dayOne(w), club.id).lead);
       expect([club.name, ours.some((a) => a.tale!.say[0] === said), ours.filter((a) => a.weight !== 3 || Object.keys(a.tale!.w).some((k) => /K$/.test(k)))]).toEqual([club.name, true, []]);
     }
   });

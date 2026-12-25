@@ -45,7 +45,7 @@ import { hydrateDepth } from './depth/state.ts';
 import { currentFixtureNode, fixtureStakes, hasOwnBracket, pickemField, pickemStarted, standingsForBoard, weekResults } from './competition.ts';
 import type { FixtureNode } from './competition.ts';
 import { specOf } from './formats.ts';
-import { getDiary, hydrateDiary, MATCH_DAY } from './diary.ts';
+import { CLOSING_DAY, getDiary, hydrateDiary, MATCH_DAY } from './diary.ts';
 import { debutOf, tellChampions, tellRun } from './news.ts';
 import {
   absWeek, benchOf, getUserClub, lineupStrength, mean, pushInbox, rngFor, shiftBoard, startersOf, updateUserPlayers, vrsExpectation, winProbability,
@@ -362,7 +362,7 @@ export function spreadCircuitRound(state: FmCareerState, pairings: RivalPairing[
     ...finals.reverse().map(({ node, tournament }) => ({ aId: node.slots[0]!, bId: node.slots[1]!, scoreA: node.score![0], scoreB: node.score![1], eventName: tournament.name })),
     ...toResults(state, pairings),
   ];
-  return tellChampions({ ...state, hltv: publishCircuitRound(tallyStatLines(state.hltv, lines), state, results, state.clubs) });
+  return tellChampions({ ...state, hltv: publishCircuitRound(tallyStatLines(state.hltv, lines), { season: state.season, week: state.week, day: CLOSING_DAY }, results, state.clubs) });
 }
 
 /** O que o Pick'Em do Major lê da carreira. */

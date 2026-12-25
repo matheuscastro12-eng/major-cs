@@ -5,9 +5,9 @@ import { recordOf } from "../career/bracket";
 import { FormMark } from "../career/FormMark";
 import { ROLE } from "../career/roles";
 import { Logo } from "../PlayerJerseyPortrait";
-import { StoryList } from "./ArticlePage";
 import { Gone, Go, Move, Photo, RivalRow } from "./bits";
 import { Block, DealRow } from "./Front";
+import { StoryList } from "./StoryList";
 import { fieldColor, pageHref, points, ratingText } from "./text";
 import type { PortalWorld } from "./worlds";
 

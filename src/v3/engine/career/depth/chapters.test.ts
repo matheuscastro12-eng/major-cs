@@ -115,7 +115,7 @@ describe('o negócio dos outros em capítulos', () => {
     for (const old of before) expect([pairOf(old).split('>')[0], chaptersOf(hltv.articles, old).after.at(-1 - before.indexOf(old))]).toEqual([pairOf(now).split('>')[0], now]);
     expect(after.every((a) => dayOf(a) >= dayOf(now))).toBe(true);
     for (const s of days) {
-      const { lead, medium, briefs } = frontPage(s.hltv.articles, F.absWeek(s), s.userClubId);
+      const { lead, medium, briefs } = frontPage(s.hltv.articles, { absWeek: F.absWeek(s), day: F.getDiary(s).day }, s.userClubId);
       for (const a of [lead!, ...medium, ...briefs]) expect([titleOf(a), chaptersOf(s.hltv.articles, a).after]).toEqual([titleOf(a), []]);
     }
   });
