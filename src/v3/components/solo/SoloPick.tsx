@@ -63,15 +63,18 @@ function Session({ s, action, asked, disabled, choose }: {
   );
 }
 
-/** O treino da semana: cinco sessões e duas escolhas. */
-export function SoloRoutine({ s, set }: { s: S.SoloCareerState; set: (s: S.SoloCareerState) => void }) {
+/** O treino da semana: cinco sessões e duas escolhas. skip: quem não quer treinar vai direto para o jogo. */
+export function SoloRoutine({ s, set, skip }: { s: S.SoloCareerState; set: (s: S.SoloCareerState) => void; skip?: () => void }) {
   const { t } = useI18n();
   const { fatigue } = s.player,
     asked = S.suggestSoloRoutine(s),
     left = S.ACTIONS_PER_WEEK - s.weekActions.length;
   return (
     <>
-      <h2 tabIndex={-1}>{t("solo.rotina")}{" "}<small>{t("solo.deAcoes", { count: s.weekActions.length, actionsPerWeek: S.ACTIONS_PER_WEEK })}</small></h2>
+      <div className="solo-title">
+        <h2 tabIndex={-1}>{t("solo.rotina")}{" "}<small>{t("solo.deAcoes", { count: s.weekActions.length, actionsPerWeek: S.ACTIONS_PER_WEEK })}</small></h2>
+        {skip && <button className="solo-quiet" onClick={skip}>{t("solo.wk.skip")}</button>}
+      </div>
       {S.hasPlayedSoloWeek(s) && <p>{t("solo.chance.played")}</p>}
       {fatigue >= S.SOLO_TIRED_AT && (
         <p className="solo-warn">{t("solo.tired", { fatigue: formatPercent(fatigue / 100), pct: formatPercent(S.SOLO_TIRED_YIELD), limit: formatPercent(S.SOLO_TIRED_AT / 100) })}</p>

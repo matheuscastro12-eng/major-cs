@@ -33,14 +33,14 @@ export function weekBeat(s: S.SoloCareerState, { told, opened, later = [], train
 /** O que cada botão da semana faz. */
 export type WeekStep = "RESUME" | "CONTINUE" | "OFFER" | "LATER" | "TRAIN" | "COACH" | "PLAY" | "SIMULATE" | "ADVANCE";
 
-/** O botão principal da cena e a alternativa discreta ao lado. Nunca mais de um principal; no momento, a resposta é a própria escolha. */
-export function weekSteps(s: S.SoloCareerState, { beat, ask }: { beat: WeekBeat; ask: SoloAsk | null }): { main?: WeekStep; quiet?: WeekStep } {
+/** O botão principal da cena e a alternativa discreta ao lado. Nunca mais de um principal; no momento, a resposta é a própria escolha. skip: ir para o jogo com sessão sobrando. */
+export function weekSteps(s: S.SoloCareerState, { beat, ask }: { beat: WeekBeat; ask: SoloAsk | null }): { main?: WeekStep; quiet?: WeekStep; skip?: WeekStep } {
   switch (beat) {
     case "LIVE": return { main: "RESUME" };
     case "TOLD": return { main: "CONTINUE" };
     case "ASK": return { ...(ask?.kind === "OFERTA" && { main: "OFFER" }), quiet: "LATER" };
     case "RESULT": return { main: "ADVANCE", ...(s.weekActions.length < S.ACTIONS_PER_WEEK && { quiet: "TRAIN" }) };
-    case "ROUTINE": return { main: "COACH", quiet: S.hasPlayedSoloWeek(s) ? "ADVANCE" : "SIMULATE" };
+    case "ROUTINE": return { main: "COACH", quiet: S.hasPlayedSoloWeek(s) ? "ADVANCE" : "SIMULATE", ...(!S.hasPlayedSoloWeek(s) && S.getSoloFixture(s) && { skip: "PLAY" }) };
     case "READY": return { main: "PLAY", quiet: "SIMULATE" };
     case "OFF": return { main: "ADVANCE" };
   }
