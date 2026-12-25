@@ -6650,6 +6650,7 @@ const catalog: Catalog = {
   "account.byPix": "{item}，Pix",
   "account.byCard": "{item}，银行卡",
   "account.byGift": "{item}，赠送",
+  "account.openCrm": "打开CRM",
   "account.exportData": "下载我的数据",
   "account.signOut": "退出账号",
   "account.delete": "删除账号",

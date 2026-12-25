@@ -6650,6 +6650,7 @@ const catalog: Catalog = {
   "account.byPix": "{item}, Pix",
   "account.byCard": "{item}, карта",
   "account.byGift": "{item}, сыйлық",
+  "account.openCrm": "CRM ашу",
   "account.exportData": "Деректерімді жүктеу",
   "account.signOut": "Аккаунттан шығу",
   "account.delete": "Аккаунтты жою",

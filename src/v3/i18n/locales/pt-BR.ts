@@ -6649,6 +6649,7 @@ export default {
   "account.byPix": "{item}, Pix",
   "account.byCard": "{item}, cartão",
   "account.byGift": "{item}, cortesia",
+  "account.openCrm": "Abrir o CRM",
   "account.exportData": "Baixar meus dados",
   "account.signOut": "Sair da conta",
   "account.delete": "Apagar a conta",

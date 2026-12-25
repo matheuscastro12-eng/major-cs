@@ -31,6 +31,7 @@ import {
   stripeClient,
   stripeBrlPresentation,
 } from '../server/payments.js';
+import { eraseAccount } from '../server/erase-account.js';
 import { claimPaidOrders } from '../server/paid-credit.js';
 import { ultEconomySchemaQueries, type SqlTag } from '../server/ultimate-economy.js';
 import { mailConfigured, sendMail } from '../server/mail.js';
@@ -289,15 +290,7 @@ export default async function handler(
       res.status(403).json({ error: 'Senha incorreta. A conta não foi excluída.' });
       return;
     }
-    await sql.transaction([
-      sql`DELETE FROM rtm_saves WHERE email=${em}`,
-      sql`DELETE FROM rtm_ranking WHERE email=${em}`,
-      sql`DELETE FROM rtm_season_archive WHERE email=${em}`,
-      sql`DELETE FROM rtm_payment_sessions WHERE email=${em}`,
-      sql`DELETE FROM rtm_paid_emails WHERE email=${em}`,
-      sql`DELETE FROM rtm_pending_signups WHERE email=${em}`,
-      sql`DELETE FROM rtm_accounts WHERE email=${em}`,
-    ]);
+    await eraseAccount(sql, em);
     res.status(200).json({ deleted: true });
     return;
   }
