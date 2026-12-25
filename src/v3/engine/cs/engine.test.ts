@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { LiveMatchState, MapId, MapMeta, PlayerRole } from '../../types.ts';
 import { MAP_IDS, MAP_UNIT_POSITIONS } from '../../data/maps.ts';
 import { advanceAhead } from '../lookAhead.ts';
-import { createLiveMatchFromLineups, tickLiveMatch } from '../liveMatch.ts';
+import { createLiveMatchFromLineups, metresTo, tickLiveMatch } from '../liveMatch.ts';
 import { leap, walk } from './body.ts';
 import { DemoLog, F_FLAGS, F_HP, F_X, F_Y, F_Z, FRAME, ON_AIR } from './demo.ts';
 import { drive } from './feet.ts';
@@ -227,6 +227,31 @@ describe('o corpo e o terreno', () => {
       }
     }
   }, 120_000);
+
+  it('a tática e o painel leem o lugar do corpo, também de quem cortou caminho', () => {
+    const on = stageOf('de_anubis');
+    const { world: w, ground } = on;
+    const sites = [MAP_UNIT_POSITIONS.de_anubis.siteA, MAP_UNIT_POSITIONS.de_anubis.siteB];
+    const walk = (name: string, cell: number) => w.distance(w.field(w.anchor(name)), cell);
+    let [seen, away, wrong] = [0, 0, 0];
+    play(start('de_anubis', 5), (m) => m.round > 3, (m) => {
+      if (!m.sim || m.roundPhase !== 'execute') return;
+      m.units.forEach((u, i) => {
+        if (!u.alive) return;
+        const { cell } = m.sim!.bots[i];
+        for (const site of sites) wrong = Math.max(wrong, Math.abs(metresTo(m, u, site) - walk(site, cell)));
+        // Quantos metros a mais ele andaria para passar por onde está, indo de uma ponta à outra do corredor que a partida lê.
+        const { originLandmark: from, targetLandmark: to } = u;
+        const off = u.progress >= 1 ? walk(to, cell) : walk(from, cell) + walk(to, cell) - ground.metres(from, to);
+        seen++;
+        if (off > 15) away++;
+      });
+    }, metaOf('de_anubis', on));
+    expect(seen).toBeGreaterThan(1_000);
+    // Antes, na mesma partida: um em cada cinco fora do corredor, e o bomb lido a até 158 m de onde o corpo estava.
+    expect(wrong).toBeLessThan(0.5);
+    expect(away / seen).toBeLessThan(0.12);
+  }, 60_000);
 
   it('no começo do round nada é exposto; com o tempo, o meio do mapa passa a ser', () => {
     const { ground, world } = stage;

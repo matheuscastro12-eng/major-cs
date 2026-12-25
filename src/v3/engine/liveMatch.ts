@@ -490,8 +490,10 @@ function askUtility(m: LiveMatchState, side: Side, smokes: string[], molly: stri
   );
 }
 
-/** Metros de corredor que faltam até o landmark, pelo caminho mais curto. */
+/** Metros que faltam até o landmark, pelo caminho mais curto: até um bomb, os do corpo no mapa de verdade; no resto, os de corredor. */
 export function metresTo(m: LiveMatchState, unit: LiveUnit, landmark: string): number {
+  const site = unit.siteM && (['A', 'B'] as const).find((s) => siteLandmark(m.mapId, s) === landmark);
+  if (site) return unit.siteM![site];
   let [from, left] = [unit.targetLandmark, (1 - unit.progress) * laneMetres(m.mapId, unit.originLandmark, unit.targetLandmark)];
   for (const hop of findPath(m.mapId, from, landmark)) {
     left += laneMetres(m.mapId, from, hop);
@@ -1802,7 +1804,10 @@ function recordHighlight(m: LiveMatchState, unit: LiveUnit, kind: HighlightKind,
 function leaveEngine(m: LiveMatchState): void {
   if (!m.sim) return;
   m.sim = null;
-  for (const u of m.units) delete u.pos;
+  for (const u of m.units) {
+    delete u.pos;
+    delete u.siteM;
+  }
 }
 
 /** Fecha KAST, tilt, clutch e melhores momentos. Roda com o placar do round já somado. */
