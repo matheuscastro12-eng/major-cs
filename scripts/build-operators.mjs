@@ -1,6 +1,6 @@
 // Monta public/models/characters/operators.glb: quatro corpos (dois CT, dois TR) e as peças avulsas, no esqueleto do Soldier.glb.
 // Fonte: Microsoft Rocketbox (MIT), https://github.com/microsoft/Microsoft-Rocketbox
-// Uso: node scripts/build-operators.mjs <pasta com Police_Male_02/, Military_Male_04/, Male_Adult_05/ e Male_Adult_20/>
+// Uso: node scripts/build-operators.mjs <pasta com Police_Male_02/, Military_Male_04/, Male_Adult_05/ e Male_Adult_20/> [saída.glb]
 //   (em cada pasta, o Export/*.fbx e os Textures/*.tga do avatar)
 //
 // O corpo é posto na pose de repouso do Soldier e ganha os ossos dele. Os dedos já saem fechados e sem osso:
@@ -20,7 +20,7 @@ import { MeshoptSimplifier } from 'meshoptimizer';
 const source = process.argv[2];
 if (!source) throw new Error('Diga a pasta dos avatares.');
 const BASE = 'public/models/characters/Soldier.glb';
-const OUT = 'public/models/characters/operators.glb';
+const OUT = process.argv[3] ?? 'public/models/characters/operators.glb';
 
 // Cada parte: avatar, material da fonte, o quadrado dela no atlas [x, y, lado] e o recorte da foto que tem alguma coisa.
 const [SWAT, SOLDIER, VEST, HOODIE] = ['Police_Male_02', 'Military_Male_04', 'Male_Adult_05', 'Male_Adult_20'];
@@ -56,14 +56,22 @@ const CURL = {
 
 // ─── Pintura ─────────────────────────────────────────────────────────────────
 
-/** Máscara de cada tecido: vermelho e azul. Os dois juntos são o colete. */
-const DYE = { top: [1, 0], pants: [0, 1], gear: [1, 1] };
+/** Máscara de cada tecido: vermelho e azul. Os dois juntos são o colete; no casco, o jogo troca pela cor do capacete. */
+const DYE = { top: [1, 0], pants: [0, 1], gear: [1, 1], shell: [1, 1] };
 /** Cor pronta (linear) do que não muda por jogador. */
 const FIXED = {
-  black: () => [0.026, 0.027, 0.03], metal: () => [0.07, 0.07, 0.072],
-  glove: (side) => (side === 'CT' ? [0.022, 0.026, 0.034] : [0.06, 0.042, 0.028]),
-  boot: (side) => (side === 'CT' ? [0.026, 0.028, 0.034] : [0.09, 0.063, 0.039]),
+  black: () => [0.031, 0.032, 0.036], metal: () => [0.105, 0.105, 0.11],
+  glove: (side) => (side === 'CT' ? [0.03, 0.034, 0.043] : [0.088, 0.056, 0.032]),
+  boot: (side) => (side === 'CT' ? [0.03, 0.031, 0.036] : [0.068, 0.045, 0.028]),
 };
+/** Aspereza de cada material: [seco, quanto o brilho da foto tira, mínimo]. Algodão e couro têm de responder diferente ao mesmo sol. */
+const ROUGH = {
+  top: [0.98, 0.2, 0.88], pants: [0.94, 0.3, 0.76], gear: [0.8, 0.5, 0.52], shell: [0.52, 0.5, 0.34],
+  black: [0.62, 1, 0.3], metal: [0.42, 0.9, 0.22], glove: [0.62, 0.5, 0.36], boot: [0.55, 0.6, 0.27], skin: [0.6, 0.3, 0.42],
+};
+/** Quem veste por cima de quem: o de baixo ganha a sombra de quem o cobre. */
+const LAYER = { skin: 0, top: 1, pants: 1, glove: 2, boot: 2, gear: 3, shell: 4, black: 4, metal: 5 };
+const KINDS = Object.keys(LAYER);
 /** Cinza médio do tecido na foto: o jogo divide por ele. */
 const CLOTH_GREY = 0.32;
 /** O que é cada ponto da foto (u e v de 0 a 1, v de cima para baixo), pelas ilhas da textura. */
@@ -102,8 +110,8 @@ const REGION = {
     return v < 0.5 ? 'pants' : 'top';
   },
   m158_head: (u, v, r, g, b) => (r - b > 0.09 ? 'skin' : 'gear'),
-  m158_helmet: (u, v) => (v > 0.56 && v < 0.98 ? 'gear' : 'black'),
-  sm005_helmet: (u, v) => (v > 0.26 && v < 0.65 ? 'gear' : 'black'),
+  m158_helmet: (u, v) => (v > 0.56 && v < 0.98 ? 'shell' : 'black'),
+  sm005_helmet: (u, v) => (v > 0.26 && v < 0.65 ? 'shell' : 'black'),
   sm005_equipment: (u, v) => (u > 0.86 && v > 0.8 ? 'black' : 'gear'),
   m158_equipment: () => 'black',
   m158_pistol: () => 'metal',
@@ -357,7 +365,7 @@ function shell(m, { on = [0], planes, out, swatch, puff = () => 0, span = 44 }) 
   const put = (c, n, inner, face) => {
     const p = c.p.clone().addScaledVector(c.n, inner ? -0.3 : out + puff(c.p));
     const [a, b] = Math.abs(face.x) > Math.max(Math.abs(face.y), Math.abs(face.z)) ? ['y', 'z'] : Math.abs(face.y) > Math.abs(face.z) ? ['x', 'z'] : ['x', 'y'];
-    return vertex(m, { p, n, uv: onSwatch(swatch, (c.p[a] - min[a]) * scale, 1 - (c.p[b] - min[b]) * scale), pairs: c.pairs });
+    return vertex(m, { p, n, uv: onSwatch(swatch, 0.1 + 0.8 * (c.p[a] - min[a]) * scale, 0.9 - 0.8 * (c.p[b] - min[b]) * scale), pairs: c.pairs });
   };
   for (const shape of shapes) {
     const face = new THREE.Vector3().crossVectors(shape[1].p.clone().sub(shape[0].p), shape[2].p.clone().sub(shape[0].p)).normalize();
@@ -367,7 +375,8 @@ function shell(m, { on = [0], planes, out, swatch, puff = () => 0, span = 44 }) 
       const b = shape[(i + 1) % shape.length];
       const cut = cuts.find(({ n, d }) => Math.abs(n.dot(a.p) - d) < 1e-3 && Math.abs(n.dot(b.p) - d) < 1e-3);
       if (!cut) return;
-      const n = cut.n.clone().negate();
+      // Quina arredondada: a parede olha para fora junto com o pano. Reta, a luz de contorno a risca de claro.
+      const n = cut.n.clone().multiplyScalar(-0.75).add(a.n).normalize();
       const [ao, ai, bi, bo] = [put(a, n, false, face), put(a, n, true, face), put(b, n, true, face), put(b, n, false, face)];
       index.push(ao, ai, bi, ao, bi, bo);
     });
@@ -591,6 +600,217 @@ const PIECES = {
   TR: { always: ['rig'], loose: ['knees', 'pack', 'beanie', 'cap', 'headset', 'scarf'] }, TR2: { always: ['rig'], loose: ['knees', 'pack', 'beanie', 'cap', 'headset', 'scarf'] },
 };
 
+// ─── O corpo no atlas ────────────────────────────────────────────────────────
+
+/** Árvore de caixas sobre os triângulos. O que ela devolve diz a que distância um raio bate, ou `far` se não bate antes. */
+function tree(position, index) {
+  const n = index.length / 3;
+  const [tri, mid] = [new Float32Array(n * 9), new Float32Array(n * 3)];
+  for (let i = 0; i < n * 9; i++) {
+    const x = position[index[Math.floor(i / 3)] * 3 + (i % 3)];
+    tri[i] = x;
+    mid[Math.floor(i / 9) * 3 + (i % 3)] += x / 3;
+  }
+  const order = Uint32Array.from({ length: n }, (_, i) => i);
+  const [boxes, from, count, right] = [[], [], [], []];
+  const grow = (a, b) => {
+    const me = from.length;
+    const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+    for (let i = a; i < b; i++) for (let k = 0; k < 9; k++) {
+      const x = tri[order[i] * 9 + k];
+      if (x < box[k % 3]) box[k % 3] = x;
+      if (x > box[3 + (k % 3)]) box[3 + (k % 3)] = x;
+    }
+    boxes.push(...box);
+    from.push(a);
+    count.push(b - a <= 4 ? b - a : 0);
+    right.push(0);
+    if (b - a <= 4) return me;
+    const size = [0, 1, 2].map((k) => box[3 + k] - box[k]);
+    const axis = size.indexOf(Math.max(...size));
+    order.subarray(a, b).sort((p, q) => mid[p * 3 + axis] - mid[q * 3 + axis]);
+    const half = (a + b) >> 1;
+    grow(a, half);
+    right[me] = grow(half, b);
+    return me;
+  };
+  grow(0, n);
+  const box = Float32Array.from(boxes);
+  const stack = new Int32Array(64);
+  const [nodes, first, size, other] = [box, Int32Array.from(from), Int32Array.from(count), Int32Array.from(right)];
+  // São milhões de raios: aqui dentro nada cria objeto.
+  return (ox, oy, oz, dx, dy, dz, reach) => {
+    const ix = 1 / dx; const iy = 1 / dy; const iz = 1 / dz;
+    let far = reach;
+    let top = 1;
+    stack[0] = 0;
+    while (top) {
+      const k = stack[--top];
+      const b = k * 6;
+      let p = (nodes[b] - ox) * ix; let q = (nodes[b + 3] - ox) * ix;
+      let enter = Math.min(p, q); let leave = Math.max(p, q);
+      p = (nodes[b + 1] - oy) * iy; q = (nodes[b + 4] - oy) * iy;
+      enter = Math.max(enter, Math.min(p, q)); leave = Math.min(leave, Math.max(p, q));
+      p = (nodes[b + 2] - oz) * iz; q = (nodes[b + 5] - oz) * iz;
+      enter = Math.max(enter, Math.min(p, q)); leave = Math.min(leave, Math.max(p, q));
+      if (enter > leave || leave < 0 || enter > far) continue;
+      if (!size[k]) { stack[top++] = other[k]; stack[top++] = k + 1; continue; }
+      for (let i = first[k]; i < first[k] + size[k]; i++) {
+        const t = order[i] * 9;
+        const ax = tri[t]; const ay = tri[t + 1]; const az = tri[t + 2];
+        const ux = tri[t + 3] - ax; const uy = tri[t + 4] - ay; const uz = tri[t + 5] - az;
+        const vx = tri[t + 6] - ax; const vy = tri[t + 7] - ay; const vz = tri[t + 8] - az;
+        const hx = dy * vz - dz * vy; const hy = dz * vx - dx * vz; const hz = dx * vy - dy * vx;
+        const det = ux * hx + uy * hy + uz * hz;
+        if (Math.abs(det) < 1e-9) continue;
+        const sx = ox - ax; const sy = oy - ay; const sz = oz - az;
+        const u = (sx * hx + sy * hy + sz * hz) / det;
+        if (u < 0 || u > 1) continue;
+        const qx = sy * uz - sz * uy; const qy = sz * ux - sx * uz; const qz = sx * uy - sy * ux;
+        const v = (dx * qx + dy * qy + dz * qz) / det;
+        if (v < 0 || u + v > 1) continue;
+        const hit = (vx * qx + vy * qy + vz * qz) / det;
+        if (hit > 1e-3 && hit < far) far = hit;
+      }
+    }
+    return far;
+  };
+}
+
+/** Que ponto do corpo cai em cada texel do atlas: posição e normal em cm do Soldier. Quem pinta sabe onde está no corpo. */
+function chart(m, W, H) {
+  const at = new Float32Array(W * H * 3);
+  const normal = new Float32Array(W * H * 3);
+  const seen = new Uint8Array(W * H);
+  for (let t = 0; t < m.skin; t += 3) {
+    const [a, b, c] = [m.index[t], m.index[t + 1], m.index[t + 2]];
+    const [ax, ay, bx, by, cx, cy] = [a, b, c].flatMap((i) => [m.uv[i * 2] * W - 0.5, m.uv[i * 2 + 1] * H - 0.5]);
+    const area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
+    if (Math.abs(area) < 1e-9) continue;
+    // Um texel de folga em volta: a borda da ilha também precisa saber onde está.
+    const slack = 1.1 * Math.max(Math.hypot(bx - ax, by - ay), Math.hypot(cx - bx, cy - by), Math.hypot(ax - cx, ay - cy)) / Math.abs(area);
+    for (let y = Math.max(0, Math.floor(Math.min(ay, by, cy) - 1)); y <= Math.min(H - 1, Math.ceil(Math.max(ay, by, cy) + 1)); y++) {
+      for (let x = Math.max(0, Math.floor(Math.min(ax, bx, cx) - 1)); x <= Math.min(W - 1, Math.ceil(Math.max(ax, bx, cx) + 1)); x++) {
+        const v = ((x - ax) * (cy - ay) - (cx - ax) * (y - ay)) / area;
+        const w = ((bx - ax) * (y - ay) - (x - ax) * (by - ay)) / area;
+        const u = 1 - v - w;
+        const out = Math.min(u, v, w);
+        const i = y * W + x;
+        // Dentro do triângulo manda; na folga, só onde ninguém passou.
+        if (out < -slack || (out < 0 && seen[i])) continue;
+        seen[i] = out < 0 ? 1 : 2;
+        for (let k = 0; k < 3; k++) {
+          at[i * 3 + k] = u * m.position[a * 3 + k] + v * m.position[b * 3 + k] + w * m.position[c * 3 + k];
+          normal[i * 3 + k] = u * m.normal[a * 3 + k] + v * m.normal[b * 3 + k] + w * m.normal[c * 3 + k];
+        }
+      }
+    }
+  }
+  return { W, H, at, normal, seen };
+}
+
+/** Raios em volta da normal, mais juntos perto dela, e até onde procuram, em cm. */
+const RAYS = 28;
+const REACH = 11;
+const FAN = Float32Array.from({ length: RAYS * 3 }, (_, k) => {
+  const [r, a] = [Math.sqrt((Math.floor(k / 3) + 0.5) / RAYS), Math.floor(k / 3) * 2.399963];
+  return [r * Math.cos(a), r * Math.sin(a), Math.sqrt(1 - r * r)][k % 3];
+});
+
+/** Quanto do entorno próximo cada ponto do corpo vestido vê, de 0 a 1: embaixo do bolso, do cinto e da gola é escuro. */
+function contact({ W, H, at, normal, seen }, hit) {
+  const open = new Float32Array(W * H).fill(1);
+  for (let i = 0; i < W * H; i++) {
+    if (!seen[i]) continue;
+    const j = i * 3;
+    const l = Math.hypot(normal[j], normal[j + 1], normal[j + 2]) || 1;
+    const nx = normal[j] / l; const ny = normal[j + 1] / l; const nz = normal[j + 2] / l;
+    // Base em volta da normal, girada por ponto para o grão não formar desenho.
+    const s = nz >= 0 ? 1 : -1;
+    const a = -1 / (s + nz); const b = nx * ny * a;
+    const spin = (Math.sin(i * 12.9898) * 43758.5453) % 6.2832;
+    const c = Math.cos(spin); const d = Math.sin(spin);
+    const ox = at[j] + nx * 0.3; const oy = at[j + 1] + ny * 0.3; const oz = at[j + 2] + nz * 0.3;
+    let shut = 0;
+    for (let k = 0; k < RAYS * 3; k += 3) {
+      const x = FAN[k] * c - FAN[k + 1] * d; const y = FAN[k] * d + FAN[k + 1] * c; const z = FAN[k + 2];
+      shut += 1 - hit(ox, oy, oz, x * (1 + s * nx * nx * a) + y * b + z * nx, x * s * b + y * (s + ny * ny * a) + z * ny, z * nz - x * s * nx - y * ny, REACH) / REACH;
+    }
+    open[i] = 1 - shut / RAYS;
+  }
+  return open;
+}
+
+/**
+ * Sombra de quem está por baixo de outra peça: gola na pele, colete na camisa, bota na calça. A distância é medida no corpo,
+ * e não na foto, porque quase sempre a peça de cima está em outra ilha da textura.
+ */
+const TUCK = 2.4;
+function tucked(map, layer) {
+  const { W, H, at, normal, seen } = map;
+  const shade = new Float32Array(W * H).fill(1);
+  const cell = (x) => Math.floor(x / TUCK) + 512;
+  const grid = new Map();
+  for (let i = 0; i < W * H; i++) {
+    if (seen[i] !== 2 || layer[i] < 2) continue;
+    const key = (cell(at[i * 3]) * 1024 + cell(at[i * 3 + 1])) * 1024 + cell(at[i * 3 + 2]);
+    const box = grid.get(key);
+    if (box) { box.ids.push(i); box.top = Math.max(box.top, layer[i]); } else grid.set(key, { ids: [i], top: layer[i] });
+  }
+  for (let i = 0; i < W * H; i++) {
+    if (!seen[i]) continue;
+    const [x, y, z] = [at[i * 3], at[i * 3 + 1], at[i * 3 + 2]];
+    let near = TUCK * TUCK;
+    for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++) {
+      const box = grid.get(((cell(x) + a) * 1024 + cell(y) + b) * 1024 + cell(z) + c);
+      // Ali só tem pano da mesma altura ou mais baixo: ninguém faz sombra.
+      if (!box || box.top <= layer[i]) continue;
+      for (const j of box.ids) {
+        if (layer[j] <= layer[i]) continue;
+        const d = (at[j * 3] - x) ** 2 + (at[j * 3 + 1] - y) ** 2 + (at[j * 3 + 2] - z) ** 2;
+        if (d < near && normal[i * 3] * normal[j * 3] + normal[i * 3 + 1] * normal[j * 3 + 1] + normal[i * 3 + 2] * normal[j * 3 + 2] > -0.3) near = d;
+      }
+    }
+    shade[i] = 1 - 0.62 * (1 - Math.sqrt(near) / TUCK) ** 1.6;
+  }
+  return shade;
+}
+
+/** Tira o grão da sombra e a espalha para fora das ilhas: na borda, a textura lê o vizinho. */
+function spread({ W, H, seen }, shade) {
+  const known = Uint8Array.from(seen, (x) => (x ? 1 : 0));
+  for (let pass = 0; pass < 8; pass++) {
+    const [next, grown] = [shade.slice(), known.slice()];
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x;
+      // Uma volta alisa; as outras só enchem a margem.
+      if (known[i] && pass > 0) continue;
+      let [sum, n] = [0, 0];
+      for (let v = Math.max(0, y - 1); v <= Math.min(H - 1, y + 1); v++) for (let u = Math.max(0, x - 1); u <= Math.min(W - 1, x + 1); u++) if (known[v * W + u]) { sum += shade[v * W + u]; n++; }
+      if (!n) continue;
+      next[i] = sum / n;
+      grown[i] = 1;
+    }
+    shade = next;
+    known.set(grown);
+  }
+  return shade;
+}
+
+/** Ponto solto da foto não vira remendo: cada texel fica com o material da maioria em volta. */
+function settle(kinds, size) {
+  const out = kinds.slice();
+  const votes = new Uint8Array(KINDS.length);
+  for (let y = 2; y < size - 2; y++) for (let x = 2; x < size - 2; x++) {
+    votes.fill(0);
+    for (let v = -2; v <= 2; v++) for (let u = -2; u <= 2; u++) votes[kinds[(y + v) * size + x + u]]++;
+    let best = kinds[y * size + x];
+    for (let k = 0; k < votes.length; k++) if (votes[k] > votes[best]) best = k;
+    out[y * size + x] = best;
+  }
+  return out;
+}
+
 // ─── Fotos ───────────────────────────────────────────────────────────────────
 
 const toLinear = (x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
@@ -614,11 +834,24 @@ const RELIEF = {
   knit: (x, y) => 0.75 * Math.abs(Math.sin((x * Math.PI) / 5)) + 0.2 * noise(x / 1.5, y / 2.4) + 0.3 * noise(x / 25, y / 25),
   hard: (x, y) => 0.12 * noise(x / 14, y / 14) + 0.05 * noise(x / 1.3, y / 5),
 };
-const DARK = { harness: (side) => (side === 'CT' ? [0.026, 0.028, 0.034] : [0.045, 0.039, 0.027]), hard: () => [0.032, 0.032, 0.033] };
+const DARK = { harness: (side) => (side === 'CT' ? [0.028, 0.03, 0.037] : [0.043, 0.036, 0.024]), hard: () => [0.036, 0.036, 0.038] };
+/** Poeira do mapa, que sobe da sola: [quanto pega, até que altura em cm]. */
+const DUST = { boot: [0.24, 11], pants: [0.28, 44], black: [0.18, 50] };
+const SAND = [0.33, 0.275, 0.195];
 
-/** Cor, relevo e máscara do atlas de um corpo. */
-async function paint(parts, side) {
+/** Fitas costuradas no colete liso do TR, onde se prendem os bolsos: altura de 0 a 1 por ponto do corpo. */
+function webbing(x, y, z, facing) {
+  if (z < 101 || z > 139 || Math.abs(facing) < 0.5) return 0;
+  const row = ((z - 101) / 4) % 1;
+  if (row > 0.64) return 0;
+  const seam = Math.abs(((x / 4 + 40.5) % 1) - 0.5) * 4;
+  return THREE.MathUtils.clamp(Math.min(row, 0.64 - row) * 4 / 0.3, 0, 1) * (0.45 + 0.55 * THREE.MathUtils.smoothstep(seam, 0.12, 0.4));
+}
+
+/** Cor, relevo e máscara do atlas de um corpo. `worn` são os triângulos do corpo com o que ele nunca tira. */
+async function paint(name, parts, side, m, worn) {
   const [W, H] = ATLAS;
+  const { clamp, smoothstep } = THREE.MathUtils;
   const color = Buffer.alloc(W * H * 3, 34);
   const bump = Buffer.alloc(W * H * 3);
   const cover = Buffer.alloc(W * H * 3);
@@ -628,7 +861,9 @@ async function paint(parts, side) {
     bump.set(n, to * 3);
     cover.set([dye[0] * 255, Math.round(rough * 255), dye[1] * 255], to * 3);
   };
-  const ROUGH = { top: [0.94, 0.5, 0.8], pants: [0.94, 0.5, 0.78], gear: [0.88, 0.8, 0.62], black: [0.72, 1.2, 0.34], metal: [0.5, 1, 0.32], glove: [0.78, 0.5, 0.55], boot: [0.76, 0.5, 0.55], skin: [0.62, 0.2, 0.5] };
+  // Primeiro, o que é cada texel de cada foto: a sombra entre as peças precisa de todas.
+  const photos = [];
+  const layer = new Uint8Array((W * H) / 4);
   for (const p of parts) {
     const { part, at: [ax, ay, size], crop: [u0, v0, u1, v1] = [0, 0, 1, 1] } = p;
     const [rgb, nor, spec] = await Promise.all(['color', 'normal', 'specular'].map((k) => readPart(p, k, size)));
@@ -641,51 +876,110 @@ async function paint(parts, side) {
         for (const b of [rgb, nor, spec]) b.copy(b, i * 3, j * 3, j * 3 + 3);
       }
     }
-    const region = new Array(size * size);
-    const sums = new Map();
+    const loose = new Uint8Array(size * size);
     for (let i = 0; i < size * size; i++) {
       const [r, g, b] = [rgb[i * 3] / 255, rgb[i * 3 + 1] / 255, rgb[i * 3 + 2] / 255];
-      const name = (region[i] = REGION[part](u0 + ((i % size) + 0.5) / size * (u1 - u0), v0 + (Math.floor(i / size) + 0.5) / size * (v1 - v0), r, g, b));
-      const l = luma(LINEAR[rgb[i * 3]], LINEAR[rgb[i * 3 + 1]], LINEAR[rgb[i * 3 + 2]]);
-      if (r + g + b < 0.03) continue;
-      const sum = sums.get(name) ?? [0, 0];
-      sums.set(name, [sum[0] + l, sum[1] + 1]);
+      loose[i] = KINDS.indexOf(REGION[part](u0 + ((i % size) + 0.5) / size * (u1 - u0), v0 + (Math.floor(i / size) + 0.5) / size * (v1 - v0), r, g, b));
     }
+    const kinds = settle(loose, size);
+    const mean = KINDS.map(() => [0, 0]);
     for (let i = 0; i < size * size; i++) {
-      const name = region[i];
+      if (rgb[i * 3] + rgb[i * 3 + 1] + rgb[i * 3 + 2] < 8) continue;
+      mean[kinds[i]][0] += luma(LINEAR[rgb[i * 3]], LINEAR[rgb[i * 3 + 1]], LINEAR[rgb[i * 3 + 2]]);
+      mean[kinds[i]][1]++;
+    }
+    for (let y = 0; y < size; y += 2) for (let x = 0; x < size; x += 2) layer[((ay + y) / 2) * (W / 2) + (ax + x) / 2] = LAYER[KINDS[kinds[y * size + x]]];
+    photos.push({ ax, ay, size, rgb, nor, spec, flat, kinds, mean: mean.map(([sum, n]) => sum / (n || 1) || 1) });
+  }
+  const [body, half, quarter] = [1, 2, 4].map((k) => chart(m, W / k, H / k));
+  /** Lê um mapa menor que o atlas no lugar de um texel dele, com mistura entre os vizinhos. */
+  const reader = ({ W: w, H: h }, data) => (x, y) => {
+    const [fx, fy] = [clamp(((x + 0.5) * w) / W - 0.5, 0, w - 1.001), clamp(((y + 0.5) * h) / H - 0.5, 0, h - 1.001)];
+    const [ix, iy] = [Math.floor(fx), Math.floor(fy)];
+    const at = iy * w + ix;
+    return (data[at] * (1 - fx + ix) + data[at + 1] * (fx - ix)) * (1 - fy + iy) + (data[at + w] * (1 - fx + ix) + data[at + w + 1] * (fx - ix)) * (fy - iy);
+  };
+  // A sombra do entorno é larga e cabe num mapa pequeno; a de contato é um fio e pede o dobro.
+  const [openAt, tuckAt] = [reader(quarter, spread(quarter, contact(quarter, tree(m.position, worn)))), reader(half, spread(half, tucked(half, layer)))];
+  // Pano liso e aberto fica em 1; o fundo da dobra, embaixo do bolso e debaixo do cinto descem.
+  const shadeAt = (x, y) => (0.34 + 0.66 * smoothstep(openAt(x, y), 0.3, 0.9)) * tuckAt(x, y);
+  let sole = Infinity;
+  for (let i = 2; i < m.position.length; i += 3) sole = Math.min(sole, m.position[i]);
+  const strips = name === 'TR' ? (to) => (body.seen[to] ? webbing(body.at[to * 3], body.at[to * 3 + 1], body.at[to * 3 + 2], body.normal[to * 3 + 1]) : 0) : null;
+  for (const { ax, ay, size, rgb, nor, spec, flat, kinds, mean } of photos) {
+    const n = [0, 0, 0];
+    for (let i = 0; i < size * size; i++) {
+      const [x, y] = [i % size, Math.floor(i / size)];
+      const to = (ay + y) * W + ax + x;
+      const kind = KINDS[kinds[i]];
+      const dye = DYE[kind];
       const [r, g, b] = [LINEAR[rgb[i * 3]], LINEAR[rgb[i * 3 + 1]], LINEAR[rgb[i * 3 + 2]]];
-      const [total, n] = sums.get(name) ?? [1, 1];
-      const detail = flat[i] ? 0.95 : THREE.MathUtils.clamp((luma(r, g, b) / (total / n)) ** 0.8, 0.16, 2.3);
-      const dye = DYE[name] ?? [0, 0];
-      const base = name === 'skin' ? [r * 0.62, g * 0.8, b * 0.78] : DYE[name] ? [0, 0, 0].fill(CLOTH_GREY * detail) : FIXED[name](side).map((x) => x * detail);
-      const [dull, shine, least] = ROUGH[name];
-      const to = (ay + Math.floor(i / size)) * W + ax + (i % size);
-      put(to, base, nor.subarray(i * 3, i * 3 + 3), dye, Math.max(least, dull - shine * (spec[i * 3] / 255)));
+      const photo = luma(r, g, b) / mean[kinds[i]];
+      const dark = shadeAt(ax + x, ay + y);
+      let detail = flat[i] ? 0.95 : clamp(photo ** 0.85, 0.14, 2.2);
+      const [dull, shine, least] = ROUGH[kind];
+      let rough = Math.max(least, dull - shine * (spec[i * 3] / 255));
+      for (let k = 0; k < 3; k++) n[k] = nor[i * 3 + k] / 127.5 - 1;
+      const [px, py, pz] = [body.at[to * 3], body.at[to * 3 + 1], body.at[to * 3 + 2] - sole];
+      const spots = body.seen[to] ? noise(px / 5 + pz / 9 + 40, py / 5 - pz / 4 + 90) * 0.6 + noise(px / 1.7 + 70, pz / 1.7 + py / 2 + 20) * 0.4 : 0.5;
+      if (strips && kind === 'gear' && x > 0 && x < size - 1 && y > 0 && y < size - 1) {
+        const here = strips(to);
+        // Degrau de 2 mm: a inclinação sai da distância de verdade entre os texels vizinhos.
+        const slope = (a, c) => (body.seen[a] && body.seen[c] ? (0.18 * (strips(c) - strips(a))) / Math.max(0.05, Math.hypot(...[0, 1, 2].map((k) => body.at[c * 3 + k] - body.at[a * 3 + k]))) : 0);
+        n[0] -= clamp(slope(to - 1, to + 1), -1, 1) * 1.2;
+        n[1] += clamp(slope(to - W, to + W), -1, 1) * 1.2;
+        detail *= 0.9 + 0.2 * here;
+      }
+      const relief = dye && kind !== 'shell' ? 1.3 : 1.1;
+      n[0] *= relief; n[1] *= relief;
+      const length = Math.hypot(...n) || 1;
+      // Quina gasta: onde o relevo salta, o náilon desbota e o metal aparece.
+      if (!flat[i] && ['gear', 'shell', 'black', 'metal', 'boot', 'glove'].includes(kind) && x > 0 && x < size - 1 && y > 0 && y < size - 1) {
+        const bulge = (nor[(i + 1) * 3] - nor[(i - 1) * 3] - nor[(i + size) * 3 + 1] + nor[(i - size) * 3 + 1]) / 255;
+        const worn = smoothstep(bulge, 0.1, 0.5) * smoothstep(spots, 0.25, 0.7);
+        detail *= 1 + worn * (kind === 'gear' ? 0.6 : 1.3);
+        rough = Math.min(1, rough + worn * 0.1);
+      }
+      // Sujeira mora na dobra: escura e puxada para o marrom.
+      const grime = clamp((1 - photo) * 0.5 + (1 - dark) * 0.5, 0, 0.7);
+      const light = detail * dark;
+      const base = kind === 'skin' ? [r * 0.6 * dark, g * 0.76 * dark, b * 0.76 * dark] : (dye ? [CLOTH_GREY, CLOTH_GREY, CLOTH_GREY] : FIXED[kind](side)).map((c, k) => c * light * (1 - grime * [0.06, 0.14, 0.24][k]));
+      const [most, high] = DUST[kind] ?? [0, 1];
+      const dust = body.seen[to] ? most * clamp(1 - pz / high, 0, 1) ** 1.3 * (0.35 + 0.65 * smoothstep(spots, 0.2, 0.75)) * (0.55 + 0.45 * dark) : 0;
+      const mix = base.map((c, k) => c + (SAND[k] * (0.5 + 0.5 * light) - c) * dust);
+      put(to, mix, n.map((v) => Math.round(127.5 + (127.5 * v) / length)), (dye ?? [0, 0]).map((c) => c * (1 - Math.min(0.8, dust * 1.7))), Math.min(1, rough + dust * 0.4));
     }
   }
-  for (const [name, [x0, y0, w, h]] of Object.entries(SWATCH)) {
-    const relief = RELIEF[name];
-    const dye = { webbing: DYE.gear, cloth: DYE.gear, scarf: DYE.top, knit: DYE.pants }[name] ?? [0, 0];
-    const tint = (d) => (DARK[name] ? DARK[name](side).map((x) => x * d) : [0, 0, 0].fill(CLOTH_GREY * d));
+  for (const [key, [x0, y0, w, h]] of Object.entries(SWATCH)) {
+    const relief = RELIEF[key];
+    const dye = { webbing: DYE.gear, cloth: DYE.gear, scarf: DYE.pants, knit: DYE.pants }[key] ?? [0, 0];
+    const tint = (d) => (DARK[key] ? DARK[key](side).map((x) => x * d) : [0, 0, 0].fill(CLOTH_GREY * d));
+    // Bolso, mochila e casco têm a borda escura, onde encostam no pano, e um vivo claro logo depois.
+    const sewn = !['scarf', 'knit'].includes(key);
+    const hem = (x, y) => {
+      if (!sewn) return 1;
+      const edge = Math.min(x, w - 1 - x, y, h - 1 - y);
+      return (0.45 + 0.55 * smoothstep(edge, 0, 6)) * (1 + 0.28 * smoothstep(edge, 5, 7) * (1 - smoothstep(edge, 8, 11)));
+    };
     if (relief) {
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
         const here = relief(x, y);
         const n = new THREE.Vector3((here - relief(x + 1, y)) * 2.4, (relief(x, y + 1) - here) * 2.4, 1).normalize();
-        const rough = name === 'hard' ? 0.5 + 0.15 * noise(x / 9, y / 9) : 0.92;
-        put((y0 + y) * W + x0 + x, tint(0.62 + 0.55 * here), n.toArray().map((v) => Math.round(127.5 + 127.5 * v)), dye, rough);
+        const rough = key === 'hard' ? 0.4 + 0.16 * noise(x / 9, y / 9) : { cloth: 0.88, scarf: 0.96, knit: 0.98 }[key];
+        put((y0 + y) * W + x0 + x, tint((0.62 + 0.55 * here) * hem(x, y)), n.toArray().map((v) => Math.round(127.5 + 127.5 * v)), dye, rough);
       }
       continue;
     }
     // Fitas do colete do soldado, com a costura de verdade.
     const p = { avatar: SOLDIER, part: 'sm005_body', crop: [0.35, 0.575, 0.46, 0.7] };
-    const side_ = Math.max(w, h);
-    const [rgb, nor] = await Promise.all(['color', 'normal'].map((k) => readPart(p, k, side_)));
+    const long = Math.max(w, h);
+    const [rgb, nor] = await Promise.all(['color', 'normal'].map((k) => readPart(p, k, long)));
     const l = (i) => luma(LINEAR[rgb[i * 3]], LINEAR[rgb[i * 3 + 1]], LINEAR[rgb[i * 3 + 2]]);
     let mean = 0;
-    for (let i = 0; i < side_ * side_; i++) mean += l(i) / side_ ** 2;
+    for (let i = 0; i < long * long; i++) mean += l(i) / long ** 2;
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const i = Math.floor((y / h) * side_) * side_ + Math.floor((x / w) * side_);
-      put((y0 + y) * W + x0 + x, tint(THREE.MathUtils.clamp((l(i) / mean) ** 0.8, 0.2, 2)), nor.subarray(i * 3, i * 3 + 3), dye, 0.86);
+      const i = Math.floor((y / h) * long) * long + Math.floor((x / w) * long);
+      put((y0 + y) * W + x0 + x, tint(clamp((l(i) / mean) ** 0.8, 0.2, 2) * hem(x, y)), nor.subarray(i * 3, i * 3 + 3), dye, 0.78);
     }
   }
   const image = (data, w, h) => sharp(data, { raw: { width: W, height: H, channels: 3 } }).resize(w, h);
@@ -734,8 +1028,9 @@ for (const [name, parts] of Object.entries(OPERATORS)) {
   m.skin = m.index.length;
   if (name.startsWith('TR')) seat(m, police, [2, 3]);
   const { always, loose } = PIECES[name];
-  const meshes = new Map([[name, [...m.index, ...always.flatMap((k) => WEAR[k](m))]], ...loose.map((k) => [`${name}-${k}`, WEAR[k](m)])]);
-  const look = await paint(parts, name.slice(0, 2));
+  const worn = [...m.index, ...always.flatMap((k) => WEAR[k](m))];
+  const look = await paint(name, parts, name.slice(0, 2), m, worn);
+  const meshes = new Map([[name, worn], ...loose.map((k) => [`${name}-${k}`, WEAR[k](m)])]);
   const texture = (kind) => doc.createTexture(`${name}_${kind}`).setImage(look[kind]).setMimeType('image/webp');
   const material = doc.createMaterial(name).setRoughnessFactor(1).setMetallicFactor(0)
     .setBaseColorTexture(texture('color')).setNormalTexture(texture('normal')).setMetallicRoughnessTexture(texture('cover'));
