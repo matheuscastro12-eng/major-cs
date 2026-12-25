@@ -66,12 +66,13 @@ describe("de que história é o save", () => {
         got = unwrap(sent);
       expect(got !== "newer" && got?.save === now, slot).toBe(true);
       expect(print(now)).toBe(print(reopened(slot, now)));
-      expect(sizeOf(sent)).toBeLessThan(SAVE_LIMIT / 4);
+      // Em dez temporadas, e com uma partida longa aberta, uma carreira chega a 2,6 vezes o tamanho com que nasce.
+      expect(sizeOf(sent), slot).toBeLessThan(SAVE_LIMIT / 3);
     }
   });
 
   it("o cartão traz o que a pessoa reconhece", () => {
-    expect(cardOf("manager", text(career()))).toMatchObject({ name: "FURIA", crest: { id: "furia" }, season: 1, titles: 0 });
+    expect(cardOf("manager", text(career()))).toMatchObject({ name: "FURIA", crest: { id: "furia" }, season: 1, week: 1, day: 0, titles: 0 });
     expect(cardOf("solo", text(player()))).toMatchObject({ name: "faísca", season: 1, titles: 0 });
     expect(cardOf("ut", text(club()))).toMatchObject({ name: "Faísca", record: { wins: 0, losses: 0 }, cards: club().clubCards.length });
     expect(cardOf("profile", text(P.createProfile()))).toBeNull();
