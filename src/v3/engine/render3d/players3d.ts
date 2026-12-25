@@ -630,6 +630,11 @@ export class PlayerModels {
     return rig;
   }
 
+  /** A manga do jogador `i`, para a câmera na cabeça dele: a camisa do boneco e a faixa do clube. */
+  sleeveOf(side: Side, i: number): [shirt: number, club: THREE.Color] {
+    return [LOOKS[side][i % LOOKS[side].length].top, this.clubs.sides[side].uClub.value];
+  }
+
   /** O corpo do jogador `i`: cada um se veste, respira, anda e cai do seu jeito. */
   private dress(assets: SoldierAssets, i: number): SoldierBody {
     return new SoldierBody(assets, (0.13 + i * 0.618) % 1, i % LOOKS.TR.length);

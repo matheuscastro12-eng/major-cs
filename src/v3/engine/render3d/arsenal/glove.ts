@@ -64,7 +64,8 @@ float ruck = vSurf.z * (0.5 + 0.5 * wave);
 float blur = fwidth(vZone.x) + 0.012;
 float onPad = smoothstep(blur, -blur, vZone.x);
 float onPalm = smoothstep(-blur, blur, vZone.y) * (1.0 - onPad);
-float onStrap = smoothstep(blur, -blur, vZone.w);
+float tight = fwidth(vZone.w) + 0.012;
+float onStrap = smoothstep(tight, -tight, vZone.w);
 float seams = max(max(line(vZone.y, 0.05), line(vZone.z, 0.05) * (1.0 - onPad)) * (1.0 - onStrap), line(vSurf.w, 0.05));
 float thread = max(max(stitch(vZone.y, vSurf.y, 0.14), stitch(-vZone.y, vSurf.y, 0.14)), max(stitch(vZone.z, vSurf.y, 0.12) * (1.0 - onPad), stitch(vSurf.w, vSurf.y, 0.14)));
 // Onde a contagem ao longo do dedo pula de um dedo para outro, a linha some em vez de chuviscar.
@@ -158,6 +159,8 @@ export function sleeveMesh(): THREE.BufferGeometry {
   if (sleeve) return sleeve;
   const [around, rows] = [36, 46];
   const length = 44;
+  /** Faixa do clube, logo depois da bainha: é o pedaço de manga que a tela sempre mostra. */
+  const [bandFrom, bandTo] = [2.3, 4.1];
   const wrap = (a: number) => a * Math.PI * 2;
   const fold = (a: number, s: number): number => {
     const t = wrap(a);
@@ -195,7 +198,7 @@ export function sleeveMesh(): THREE.BufferGeometry {
       normal.push(n.x, n.y, n.z);
       // Costura da bainha e a que corre por baixo do braço.
       const under = (a - 0.75) * Math.PI * 2 * 3.4;
-      zone.push(9, -9, THREE.MathUtils.clamp(s - 1.85, -9, 9), 9);
+      zone.push(9, -9, THREE.MathUtils.clamp(s - 1.85, -9, 9), Math.max(bandFrom - s, s - bandTo));
       surf.push(THREE.MathUtils.clamp((s <= 0 ? 0.55 : 0.34) - depth * 0.75, 0, 0.8), Math.abs(under) < 0.7 && s > 2.2 ? s : a * 21.4, s > 2 ? 0.18 : 0.05, s < 1.8 ? 9 : under);
     }
   }

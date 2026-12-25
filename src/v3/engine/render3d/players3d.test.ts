@@ -3,10 +3,10 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { parseOpenModel } from './openModels.ts';
-import { ClubWear } from './clubKit.ts';
+import { bandColor, ClubWear } from './clubKit.ts';
 import { createLightUniforms } from './environment.ts';
 import { MAP_THEMES } from './mapThemes.ts';
-import { bakeCharge, LOOKS, PlayerModels, PlayerRig, SOLDIER_TRIANGLES, SoldierBody, uniformMaterial, wardrobeOf } from './players3d.ts';
+import { BANDED, bakeCharge, LOOKS, PlayerModels, PlayerRig, SOLDIER_TRIANGLES, SoldierBody, uniformMaterial, wardrobeOf } from './players3d.ts';
 import type { BodyPose } from './players3d.ts';
 import { drawWeapon, weaponGrip, WeaponLibrary } from './weapons3d.ts';
 import type { WeaponModelId } from './weapons3d.ts';
@@ -144,6 +144,24 @@ describe('armas da cena', () => {
       return shader.uniforms.uMetal.value;
     };
     expect(shine(theirs)).toBeLessThan(shine(mine) * 0.6);
+  });
+
+  it('a manga em primeira pessoa é a camisa do boneco com a faixa do clube que está naquele lado', () => {
+    const library = new WeaponLibrary();
+    const models = new PlayerModels(light, library);
+    const club = (tag: string, primaryColor: string) => ({ tag, primaryColor, secondaryColor: primaryColor, accentColor: primaryColor });
+    const [home, rival] = [club('EU', '#ff2a2a'), club('ELE', '#22c55e')];
+    const { sleeveTR, sleeveCT } = library.materials as unknown as Record<string, { color: THREE.Color; pad: THREE.Color }>;
+    models.clubs.dress({ home, rival }, 'TR');
+    library.dressSleeve('TR', ...models.sleeveOf('TR', 3));
+    library.dressSleeve('CT', ...models.sleeveOf('CT', 6));
+    expect([sleeveTR.color, sleeveCT.color].map((c) => c.getHex())).toEqual([LOOKS.TR[3].top, LOOKS.CT[1].top]);
+    expect([sleeveTR.pad, sleeveCT.pad]).toEqual([bandColor(home, BANDED), bandColor(rival, BANDED)]);
+    // Depois do intervalo, o mesmo jogador está de CT e leva a cor com ele.
+    models.clubs.dress({ home, rival }, 'CT');
+    library.dressSleeve('CT', ...models.sleeveOf('CT', 3));
+    expect(sleeveCT.color.getHex()).toBe(LOOKS.CT[3].top);
+    expect(sleeveCT.pad).toEqual(bandColor(home, BANDED));
   });
 });
 
