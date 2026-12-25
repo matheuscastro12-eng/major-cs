@@ -207,6 +207,12 @@ export function teamRatingParts(state: FmCareerState): Record<'squad' | 'roles' 
 }
 
 export const winProbability = (strengthGap: number) => 1 / (1 + Math.exp(-strengthGap / 6));
+/** Chance de chegar primeiro a `need` mapas, com a chance de cada mapa da série e os já ganhos e perdidos. */
+export function raceChance(maps: readonly number[], need: number, won = 0, lost = 0): number {
+  if (won >= need || lost >= need) return Number(won >= need);
+  const p = maps[won + lost];
+  return p * raceChance(maps, need, won + 1, lost) + (1 - p) * raceChance(maps, need, won, lost + 1);
+}
 /** Expectativa pelo ranking. Um ponto de força equivale a cerca de 70 pontos de VRS. */
 export const vrsExpectation = (pointsGap: number) => 1 / (1 + Math.exp(-pointsGap / 420));
 

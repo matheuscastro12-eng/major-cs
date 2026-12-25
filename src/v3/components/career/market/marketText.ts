@@ -18,7 +18,7 @@ export const whyText = ({ code, data }: F.Interest) =>
 const NEED = {
   PROCURA: "mkt.need.PROCURA", VAGA: "mkt.need.VAGA", ELO_FRACO: "mkt.need.ELO_FRACO", CONTRATO: "mkt.need.CONTRATO", IDADE: "mkt.need.IDADE", SEM_RESERVA: "mkt.need.SEM_RESERVA",
 } as const satisfies Record<F.NeedCode, TranslationKey>;
-export const needText = (n: F.SquadNeed) => t(n.code === "CONTRATO" && n.value === 1 ? "mkt.need.contractOne" : NEED[n.code], { nick: n.player?.nick, value: n.value, role: n.role ? td(ROLE[n.role]) : "" });
+export const needText = (n: F.SquadNeed) => t(n.code === "CONTRATO" && n.value <= 1 ? "mkt.need.contractOne" : NEED[n.code], { nick: n.player?.nick, value: n.value, role: n.role ? td(ROLE[n.role]) : "" });
 
 export function feedText(m: F.MarketMove): string {
   const data = { nick: m.playerNick, from: m.fromName, to: m.toName, price: moneyK(m.priceK) };

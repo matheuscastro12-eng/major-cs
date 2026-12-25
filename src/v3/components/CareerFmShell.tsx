@@ -35,7 +35,7 @@ import HltvPortalPanel from "./HltvPortalPanel";
 import NumberShift from "./motion/NumberShift";
 import { front, useOver, watchSpot } from "./motion/over";
 import Peek from "./motion/Peek";
-import { go } from "./motion/screen";
+import { go, raise } from "./motion/screen";
 import WayBack from "./motion/WayBack";
 import { Logo } from "./PlayerJerseyPortrait";
 import { fmWorld } from "./portal/worlds";
@@ -119,7 +119,7 @@ function FmShell({
     [announce, say] = useState("");
   const onAsk = (kind: MatchAsk) => {
     if (kind === "REST") return askMatch(kind);
-    if (!s.veto.completed && !s.liveMatch) return openVeto({ next: kind });
+    if (!s.veto.completed && !s.liveMatch) return raise(".fm-vetoshow", () => openVeto({ next: kind }));
     if (kind === "DELEGATE") return askMatch(kind);
     const next = F.playCurrentFixture(s, w.context.fixture?.key ?? "");
     if (next.liveMatch) go("#carreira/partida", () => set(next));
@@ -224,7 +224,7 @@ function FmShell({
         ) : view === "resultado" ? (
           <FmResultScreen s={s} id={sub} />
         ) : view === "pre-jogo" ? (
-          <FmPreMatchScreen s={s} set={set} w={w} fixtureKey={sub} onAsk={onAsk} onVeto={() => openVeto({ next: null })} covered={!!veto} />
+          <FmPreMatchScreen s={s} set={set} w={w} fixtureKey={sub} onAsk={onAsk} onVeto={() => raise(".fm-vetoshow", () => openVeto({ next: null }))} covered={!!veto} />
         ) : page === "olheiros" ? (
           <ScoutingPanel s={s} set={set} />
         ) : page === "vestiario" ? (
@@ -478,7 +478,9 @@ function TopBar({
   onMenu: () => void;
 }) {
   const { t } = useI18n(),
-    { fixture, phase } = w.context;
+    { fixture, phase } = w.context,
+    // No dia do jogo o comando ao lado já leva ao confronto: a casa dele na régua só informa.
+    led = ["PREVIEW", "PLAY", "LIVE"].includes(adv.command("").kind);
   return (
     <div className="fm-topbar" role="banner" aria-label={t("career.barraDaSemana")}>
       <button className="fm-menu" aria-label={t("career.abrirMenu")} onClick={onMenu}>
@@ -490,7 +492,7 @@ function TopBar({
           <Logo id={w.club.id} clubs={s.clubs} />
         </span>
       </DayNow>
-      <WeekRuler s={s} match={brief || !fixture ? undefined : fmHref("pre-jogo", fixture.key)} />
+      <WeekRuler s={s} match={brief || led || !fixture ? undefined : fmHref("pre-jogo", fixture.key)} />
       <MainButton adv={adv} />
     </div>
   );

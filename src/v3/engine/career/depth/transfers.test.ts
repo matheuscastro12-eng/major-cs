@@ -59,6 +59,12 @@ describe('mundo que se mexe', () => {
     }
   });
 
+  it('quem acabou de chegar tem tempo de casa: em oito semanas não é vendido nem vira moeda de troca', () => {
+    const rushed = closed.flatMap((came) => [...seen.values()].filter((m) => m.openedAbsWeek >= came.dueAbsWeek && m.openedAbsWeek < came.dueAbsWeek + 8
+      && (m.playerId === came.playerId || (m.outId === came.playerId && m.toClubId === came.toClubId))));
+    expect(rushed.map((m) => `${m.playerNick}: ${m.fromName} → ${m.toName}, no lugar de ${m.outNick}`)).toEqual([]);
+  });
+
   it('na trava ninguém vende titular, e ninguém mexe no elenco do usuário', () => {
     for (const m of seen.values()) {
       const week = ((m.openedAbsWeek - 1) % 26) + 1;

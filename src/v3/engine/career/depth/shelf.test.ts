@@ -6,7 +6,7 @@ import { REAL_CLUBS } from '../../../data/realTeams.ts';
 import * as F from '../fmCareer.ts';
 import type { FmCareerState } from '../fmCareer.ts';
 import { startersOf } from '../shared.ts';
-import { advance, expectHealthy, patch, rich } from './testKit.ts';
+import { advance, expectHealthy, pass, patch, quiet, rich } from './testKit.ts';
 
 const at = (rank: number) => REAL_CLUBS.find((c) => c.vrsRank === rank)!;
 const USER = at(24).id;
@@ -104,5 +104,45 @@ describe('fora dos planos', () => {
     const old = F.hydrateDepth({ ...plain, depth } as unknown as FmCareerState);
     expect(F.getDepth(old).shelf).toEqual({});
     expect(F.marketTargets(old).slice(0, 40)).toEqual(F.marketTargets(plain).slice(0, 40));
+  });
+});
+
+describe('no clube que a pessoa assume', () => {
+  const [left, benched, onSale] = startersOf(at(24)).map((p) => p.id);
+  const OURS = [[left, 'SAINDO'], [benched, 'BANCO'], [onSale, 'A_VENDA']].map(([playerId, reason]) => ({ playerId, since: '2026-12-09', reason }) as BenchedPlayer);
+  const s = F.openFirstDay(quiet(rich(F.createFmCareer(USER, { marketNow: OURS }))));
+  const nick = find(s, left).player.nick;
+
+  it('quem já foi embora joga até o mês fechar: não renova, não se vende, e sai deixando cinco', () => {
+    const { player } = find(s, left);
+    expect([player.contractMonths, F.tableBlocker(s, 'RENOVACAO', left), F.canList(s, player), F.openTable(s, left) === s]).toEqual([0, 'NAO_QUER', false, true]);
+    expect(find(advance(s, 3), left).club?.id).toBe(USER);
+    const month = advance(s, 4);
+    expect(F.getUserClub(month).players.some((p) => p.id === left)).toBe(false);
+    expectHealthy(month);
+    // Com os outros dois a porta continua aberta: quem decide agora é a pessoa.
+    expect([benched, onSale].map((id) => F.tableBlocker(s, 'RENOVACAO', id))).toEqual([null, null]);
+  });
+
+  it('a análise diz isso antes de tudo, já responde por ele, e a decisão encerra o que o clube tinha dito dos outros', () => {
+    const { risk, strength, weak } = F.squadReport(s);
+    expect(risk).toMatchObject({ code: 'SAIDA', value: 4, player: { id: left } });
+    expect([strength.player?.id, weak.player?.id]).not.toContain(left);
+    expect(F.inheritedNotes(s).map((x) => [x.player.id, x.note.reason])[0]).toEqual([left, 'SAINDO']);
+    const calls = F.currentCalls(s);
+    expect([left, benched, onSale].map((id) => calls[id])).toEqual(['OUTRO', 'OUTRO', 'VENDA']);
+    const decided = F.decideSquad(s, { ...calls, [left]: 'FICA', [benched]: 'FICA' });
+    expect(F.getDepth(decided).firstDay!.calls).toMatchObject({ [left]: 'OUTRO', [benched]: 'FICA', [onSale]: 'VENDA' });
+    expect([F.stayUntil(decided, left), F.stayUntil(decided, benched) !== null]).toEqual([null, true]);
+    expect(F.inheritedNotes(decided).map((x) => x.player.id)).toEqual([left]);
+    // Sair do "fica" já abre a procura: a vaga de quem foi embora e a de quem está à venda.
+    expect(F.huntsOf(decided).map((h) => h.id).sort()).toEqual([left, onSale].sort());
+    expect(F.squadNeeds(decided)[0]).toMatchObject({ code: 'PROCURA', player: { id: left } });
+  });
+
+  it('na véspera da estreia a imprensa pergunta quem fica com a vaga', () => {
+    let eve = F.decideSquad(s, F.currentCalls(s));
+    while (F.getDiary(eve).day < 4) eve = pass(eve);
+    expect(F.getDepth(eve).press.map((x) => x.question)).toContain(`${nick} já foi embora e ainda joga amanhã. Quem fica com a vaga depois?`);
   });
 });

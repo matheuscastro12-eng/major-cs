@@ -1,11 +1,13 @@
 // A análise do elenco na tela: quando ela abre, o que cada etapa mostra e quanto vale cada resposta.
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { BenchReason } from "../../../data/marketNow";
 import { REAL_CLUBS } from "../../../data/realTeams";
 import { career, quiet, setPlayers, starters } from "../../../engine/career/depth/testKit";
 import * as F from "../../../engine/career/fmCareer";
 import { getLocale, LOCALES, setLocale, t, td } from "../../../i18n";
 import Manager from "../../CareerFmShell";
+import { blockText } from "../deal/dealText";
 import { monthsText } from "../fmText";
 import { moneyK } from "../fmWeek";
 import { ARRIVAL_STEPS, arrivalHref, fmHref } from "../fmRoutes";
@@ -81,6 +83,45 @@ describe("o elenco", () => {
     expect(plain(of(loaned.id))).toContain(t("chegada.emprestado"));
     expect(of(short.id)).toContain(`<span data-tone="down">${monthsText(4)}</span>`);
     expect(cards.join("")).not.toContain(`<span data-tone="down">${monthsText(24)}</span>`);
+  });
+});
+
+describe("quem o clube já tinha deixado de lado", () => {
+  const [benched, left, other] = five,
+    note = (playerId: string, reason: BenchReason) => ({ playerId, since: "2026-12-09", reason }),
+    gone = F.openFirstDay(F.createFmCareer(s.userClubId, { marketNow: [note(left.id, "SAINDO"), note(benched.id, "BANCO"), note(other.id, "BANCO")] }));
+
+  it("a primeira etapa diz quem já foi embora logo abaixo do nome do clube, antes da meta; quem saiu dos planos no mesmo dia divide a linha", () => {
+    const page = read(<Arrival s={gone} set={set} step="clube" />),
+      pair = F.getUserClub(gone).players.filter((p) => p.id === benched.id || p.id === other.id).map((p) => p.nick).join(", "),
+      order = [F.getUserClub(gone).name, `${t("chegada.saiu", { nick: left.nick })} ${t("chegada.saiuNota", { week: 4, role: td(ROLE[left.role]) })}`, `${pair} Fora dos planos desde 9 de dezembro`, t("chegada.meta", { goal: F.goalRank(gone) })];
+    expect(order.map((x) => page.indexOf(x))).toEqual(order.map((x) => page.indexOf(x)).filter((x) => x >= 0).sort((a, b) => a - b));
+    expect(read(<Arrival s={s} set={set} step="clube" />)).not.toContain(t("chegada.jaSaiu"));
+  });
+
+  it("no elenco ele é a primeira leitura, com uma resposta só; quem está fora dos planos já vem em procurar outro", () => {
+    const page = html(<Arrival s={gone} set={set} step="elenco" />),
+      findings = page.split('class="arr-read"')[1].split("</ul>")[0].split("<li>").slice(1).map((x) => plain(x).trim()),
+      card = (id: string) => page.split('class="arr-player"').find((x) => x.includes(`resposta-${id}`))!;
+    expect(findings.map((x) => [t("chegada.risco"), t("chegada.forca"), t("chegada.fraco")].findIndex((label) => x.startsWith(label)))).toEqual([0, 1, 2]);
+    expect(findings[0]).toBe(`${t("chegada.risco")} ${left.nick} ${t("chegada.ate", { week: 4 })} ${t("chegada.jaSaiu")}`);
+    expect([card(left.id).match(/disabled=""/g)?.length, card(benched.id).match(/disabled=""/g)?.length ?? 0]).toEqual([2, F.canCallSale(gone, benched) ? 0 : 1]);
+    for (const part of [t("chegada.jaSaiu"), t("roster.meses.last"), t("chegada.naoRenova")]) expect(plain(card(left.id)), part).toContain(part);
+    expect(plain(card(benched.id))).toContain(t("chegada.foraPlanos"));
+    // A carta dele é a primeira das cinco.
+    expect(page.split('class="arr-player"')[1]).toContain(`resposta-${left.id}`);
+    for (const p of [left, benched]) expect(card(p.id)).toContain('data-call="OUTRO"');
+    expect(plan(gone, but(gone)).hunting).toBe(true);
+  });
+
+  it("a ficha explica por que não há renovação, e a pergunta da imprensa sai no idioma da tela", () => {
+    expect(blockText(gone, F.tableBlocker(gone, "RENOVACAO", left.id)!, left.id)).toBe(t("chegada.saiuNota", { week: 4, role: td(ROLE[left.role]) }));
+    const asked = `${left.nick} já foi embora e ainda joga amanhã. Quem fica com a vaga depois?`;
+    for (const { code } of LOCALES.filter((x) => !x.code.startsWith("pt"))) {
+      setLocale(code);
+      expect(td(asked), code).toBe(t("data.press.jaFoiEmbora", { a: left.nick }));
+      expect(read(<Arrival s={gone} set={set} step="clube" />), code).toContain(t("chegada.saiu", { nick: left.nick }));
+    }
   });
 });
 

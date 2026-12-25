@@ -6,7 +6,7 @@ import NumberShift from "../../motion/NumberShift";
 import Portrait, { Logo } from "../../PlayerJerseyPortrait";
 import { moneyK } from "../fmWeek";
 import { ROLE } from "../roles";
-import { glued, ladder, nextMatch, placeLine } from "./arrivalText";
+import { glued, ladder, leftRows, nextMatch, placeLine } from "./arrivalText";
 
 /** O clube entre os vizinhos do ranking, com a linha até onde a meta alcança. */
 function Ladder({ s, goal }: { s: F.FmCareerState; goal: number }) {
@@ -47,7 +47,8 @@ export default function ClubStep({ s }: { s: F.FmCareerState }) {
     { confidence } = F.getBoardReport(s),
     { balanceK, monthly } = F.buildFinanceReport(s),
     squad = F.getSquadHierarchy(s),
-    voice = [...club.players].sort((a, b) => squad[b.id].influence - squad[a.id].influence)[0],
+    inherited = leftRows(s),
+    voice = club.players.filter((p) => !F.hasLeft(p)).sort((a, b) => squad[b.id].influence - squad[a.id].influence)[0],
     match = nextMatch(s),
     journey = s.brazilMilestones.find((m) => !m.completed),
     left = monthly.netK >= 0;
@@ -57,6 +58,16 @@ export default function ClubStep({ s }: { s: F.FmCareerState }) {
       <div className="arr-club-head">
         <span className="fm-crest" data-travel={`escudo-${club.id}`}><Logo id={club.id} clubs={s.clubs} /></span>
         <h1 data-fm-focus tabIndex={-1} data-long={club.name.length > 12 || undefined}>{club.name}</h1>
+        {inherited.length > 0 && (
+          <ul className="arr-left">
+            {inherited.map(({ players, gone, title, text }) => (
+              <li key={title} data-gone={gone || undefined}>
+                <span>{players.map((p) => <Portrait key={p.id} nick={p.nick} playerId={p.id} displayClubId={p.clubId} clubs={s.clubs} size="sm" />)}</span>
+                <p><b>{title}</b> <span>{text}</span></p>
+              </li>
+            ))}
+          </ul>
+        )}
         <p><b>{t("chegada.meta", { goal })}</b> {placeLine(club.vrsRank, goal)}</p>
         {journey && <p>{t("chegada.jornada", { step: td(journey.label) })}</p>}
         <Ladder s={s} goal={goal} />

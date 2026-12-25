@@ -362,6 +362,7 @@
 .gotv-unit b[data-you] { color: var(--side); }
 .gotv-kd { display: flex; align-items: center; gap: 3px; color: #dfe7f1; font: 700 12px/16px var(--font-ui); }
 .gotv-kd .gear { color: #a8b8cc; }
+.gotv-target .gear { color: var(--good); }
 .gotv-unit-mid { grid-area: mid; display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; padding-inline: 8px; }
 .gotv-money { color: #c9d5e4; font: 600 12px/16px var(--font-ui); }
 .gotv-nades { display: flex; align-items: center; gap: 4px; }

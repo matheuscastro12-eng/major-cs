@@ -53,6 +53,8 @@ export interface CoachEffect {
   star?: 'CALMA' | 'PROTEGE';
   style?: TeamStyle | 'RESPOSTA';
   buy?: BuyType;
+  /** O plano que não pegou: LARGA volta ao jogo normal; INSISTE tenta de novo, e `risk` é a chance de continuar errado. */
+  plan?: 'LARGA' | 'INSISTE';
 }
 
 /** As três saídas de cada decisão. A do assistente é a que vale quando ninguém escolhe. */
@@ -99,6 +101,14 @@ export const COACH_CHOICES: Record<CoachDecisionKind, { assistant: CoachChoice; 
       ['CONVERSAR', { star: 'CALMA' }],
       ['PROTEGER', { star: 'PROTEGE', pp: 2, rounds: 3 }],
       ['CONFIAR', { morale: 3 }],
+    ],
+  },
+  APOSTA: {
+    assistant: 'LARGAR',
+    options: [
+      ['LARGAR', { plan: 'LARGA', style: 'PADRAO' }],
+      ['VIRAR_CHAVE', { plan: 'LARGA', style: 'RESPOSTA', morale: -4 }],
+      ['INSISTIR', { plan: 'INSISTE', risk: 0.65 }],
     ],
   },
 };
@@ -198,7 +208,19 @@ export function coachPp(m: LiveMatchState): number {
 const setPlan = (m: LiveMatchState, change: Partial<CoachPlan>): void => {
   const side = planSide(m);
   m.coach!.plans[side] = { ...m.coach!.plans[side], ...change };
+  // O jogo sem controle é a correria dos dois lados: mudar o ritmo é largar o plano.
+  if (change.style && change.style !== 'AGRESSIVO' && m.plan?.path === 'CHAOS') dropPlan(m);
 };
+
+/** O técnico larga o plano contra o favorito: o próximo round já é sem ele, dos dois lados e na compra. */
+function dropPlan(m: LiveMatchState): void {
+  if (!m.plan || m.plan.dropped !== undefined) return;
+  m.plan = { ...m.plan, dropped: nextRoundOf(m) };
+  const other = planSide(m) === 'TR' ? 'CT' : 'TR';
+  const { plans } = m.coach!;
+  if (plans[other].style === 'AGRESSIVO') plans[other] = { ...plans[other], style: 'PADRAO' };
+  for (const side of ['TR', 'CT'] as const) if (plans[side].economy === 'AGRESSIVA') plans[side] = { ...plans[side], economy: 'EQUILIBRADA' };
+}
 
 export type CoachOrder = { style: TeamStyle } | { economy: CoachEconomy } | { buy: BuyType | null };
 
@@ -207,6 +229,12 @@ export function giveOrder(m: LiveMatchState, order: CoachOrder): void {
   if ('buy' in order) m.coach!.buy = order.buy;
   else setPlan(m, order);
 }
+
+/** Rounds até o time entender se a aposta do plano pegou. */
+export const TELLS_AFTER = 4;
+/** A aposta se mostra agora. */
+export const planTells = ({ plan, round, finished }: LiveMatchState): boolean =>
+  !finished && plan?.hit !== undefined && plan.told === undefined && plan.dropped === undefined && round >= TELLS_AFTER;
 
 type SetTilt = (unit: LiveUnit, tilt: number) => void;
 
@@ -234,6 +262,8 @@ export function resolveDecision(m: LiveMatchState, choice: CoachChoice, by: 'TEC
   if (effect.tilt || effect.star) for (const u of m.units.slice(0, 5)) setTilt(u, tiltAfter(u, effect, pending.unitId));
   if (effect.style) setPlan(m, { style: effect.style === 'RESPOSTA' ? counterOf(coach.rivalStyle) : effect.style });
   if (effect.buy) coach.buy = effect.buy;
+  if (effect.plan === 'LARGA') dropPlan(m);
+  if (effect.plan === 'INSISTE' && m.plan) m.plan = { ...m.plan, hit: !failed };
   coach.log.push({ round: pending.round, kind: pending.kind, choice, by, pp, failed });
   return true;
 }
@@ -244,12 +274,14 @@ function pickDecision(m: LiveMatchState): CoachDecision | null {
   const seen = (kind: CoachDecisionKind) => coach.log.some((d) => d.kind === kind);
   const [mine, theirs] = m.userSide === 'TR' ? [m.scoreTR, m.scoreCT] : [m.scoreCT, m.scoreTR];
   const ask = (kind: CoachDecisionKind, unitId?: string): CoachDecision => ({ kind, round: m.round, ...(unitId && { unitId }) });
+  if (m.plan?.hit === false && m.plan.told === m.round) return ask('APOSTA');
   if (theirs === POINT && !seen('POINT_CONTRA')) return ask('POINT_CONTRA');
   if (mine === POINT && !seen('POINT_NOSSO')) return ask('POINT_NOSSO');
   if (m.round === HALF) return ask('INTERVALO');
   const lost = m.roundLog[m.roundLog.length - 1]?.winner === 'OPPONENT';
   if (lost && (m.round === 1 || m.round === HALF + 1)) return ask('PISTOL_PERDIDO');
-  if (m.round - coach.lastRound < DECISION_GAP) return null;
+  // Com a aposta ainda por se mostrar, a conversa espera por ela.
+  if (m.round - coach.lastRound < DECISION_GAP || (m.plan?.hit !== undefined && m.round < TELLS_AFTER)) return null;
   if (m.userLossStreak >= 3) return ask('SEQUENCIA');
   const star = m.units.slice(0, 5).filter((u) => u.tilt <= TILTED).sort((a, b) => a.tilt - b.tilt)[0];
   return star && !coach.log.some((d) => d.kind === 'ESTRELA' && d.round > m.round - 8) ? ask('ESTRELA', star.id) : null;

@@ -115,6 +115,7 @@
   --ink: #fff;
   --soft: #c2ccd8;
   --met: #69dda9;
+  --gone: #ff9292;
   position: relative;
   isolation: isolate;
   display: grid;
@@ -177,12 +178,56 @@
   color: var(--ink);
   font-weight: 600;
 }
+/* O que o clube decidiu antes de a pessoa chegar: colado ao nome, porque muda a leitura de tudo o que vem depois. */
+.arr-left {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 40px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+.arr-left > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.arr-left > li > span {
+  display: flex;
+  gap: 4px;
+}
+.arr-left .portrait.sm {
+  flex: none;
+  width: 60px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #ffffff1f;
+}
+.arr-left p {
+  flex: 1 1 200px;
+  max-width: 48ch;
+  margin: 0;
+  color: var(--ink);
+  font: 400 16px/23px var(--sans);
+}
+.arr-left b {
+  display: block;
+  font: 700 26px/30px var(--display);
+}
+.arr-left [data-gone] b {
+  color: var(--gone);
+}
 .arr-ladder {
   display: flex;
   align-items: flex-end;
   margin: 26px 0 30px;
   padding: 0;
   list-style: none;
+}
+/* Com o aviso em cima, a escada cede o espaço dele: em 1440x900 a etapa continua sem rolagem. */
+.arr-left ~ .arr-ladder {
+  margin-top: 16px;
 }
 .arr-ladder > li {
   position: relative;
@@ -594,6 +639,11 @@
   color: var(--gray);
   font: 500 13px/18px var(--sans);
 }
+.arrival .arr-reserve > .arr-gone {
+  padding: 0 14px;
+  color: var(--negative);
+  font: var(--control);
+}
 .arr-reserve .arr-terms > :last-child::before {
   content: "· ";
 }
@@ -882,6 +932,13 @@
   .arr-club-head > p {
     font: 400 17px/25px var(--sans);
   }
+  .arr-left p {
+    font: 400 15px/21px var(--sans);
+  }
+  .arr-left b {
+    font-size: 23px;
+    line-height: 27px;
+  }
   .arr-ladder > li:not([data-near], [data-cut]) {
     display: none;
   }
@@ -995,7 +1052,7 @@
   .arr-field > ol {
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
-    margin-top: 16px;
+    margin-top: 24px;
   }
   .arr-field li > a {
     grid-template-columns: 26px 44px minmax(0, 1fr) 42px;

@@ -1,7 +1,11 @@
 // O que as telas da análise contam: a escada do ranking, a frase do analista, o que cada resposta vale e o nome da ação.
+import type { BenchReason } from "../../../data/marketNow";
+import { ageText } from "../../../data/realTeams";
 import type { RealPlayer } from "../../../data/realTeams";
 import { t, td } from "../../../i18n";
+import type { TranslationKey } from "../../../i18n";
 import * as F from "../../../engine/career/fmCareer";
+import { goneText, shelfText } from "../deal/dealText";
 import { clubOf, dayFull, monthsText, signed } from "../fmText";
 import { decimal, mapName, moneyK, weekOf } from "../fmWeek";
 import { ROLE } from "../roles";
@@ -46,6 +50,22 @@ export function nextMatch(s: F.FmCareerState) {
 
 // ─── O elenco ────────────────────────────────────────────────────────────────
 
+const LEFT = { SAINDO: "chegada.jaSaiu", BANCO: "chegada.foraPlanos", A_VENDA: "chegada.venda" } as const satisfies Record<BenchReason, TranslationKey>;
+/** O que o clube já tinha decidido sobre ele antes de a pessoa chegar, em duas palavras. */
+export const leftMark = (reason: BenchReason) => t(LEFT[reason]);
+/** O mesmo, por extenso: quem, e o que isso muda. Quem já foi embora tem a sua linha; os outros dividem a do mesmo aviso no mesmo dia. */
+export function leftRows(s: F.FmCareerState): { players: RealPlayer[]; gone: boolean; title: string; text: string }[] {
+  const rows = new Map<string, { players: RealPlayer[]; note: F.ShelfNote }>();
+  for (const { player, note } of F.inheritedNotes(s)) {
+    const key = F.hasLeft(player) ? player.id : `${note.reason} ${note.since}`;
+    rows.set(key, { players: [...(rows.get(key)?.players ?? []), player], note });
+  }
+  return [...rows.values()].map(({ players, note: { reason, since } }) => {
+    const [p] = players, gone = F.hasLeft(p);
+    return { players, gone, title: gone ? t("chegada.saiu", { nick: p.nick }) : players.map((x) => x.nick).join(", "), text: gone ? goneText(s, p) : shelfText({ reason, since }) };
+  });
+}
+
 /** De quem ou do que o analista fala, o número e o motivo. */
 export function findingText({ code, player, role, mapId, value }: F.Finding): { who: string; figure: string; note: string; tone?: "up" | "down" } {
   const who = player?.nick ?? (mapId ? mapName(mapId) : role ? td(ROLE[role]) : ""),
@@ -60,6 +80,8 @@ export function findingText({ code, player, role, mapId, value }: F.Finding): { 
       return { who, figure: `${Math.round(value)}%`, tone: code === "MAPA_BOM" ? "up" : "down", note: t("chegada.nota.mapa") };
     case "MELHOR":
       return { who, figure: String(value), note: t("chegada.nota.MELHOR") };
+    case "SAIDA":
+      return { who, figure: t("chegada.ate", { week: weekOf(value) }), tone: "down", note: t("chegada.jaSaiu") };
     case "VAGA":
       return { who, figure: "", note: t("mkt.need.VAGA") };
     case "CONTRATO": {
@@ -67,7 +89,7 @@ export function findingText({ code, player, role, mapId, value }: F.Finding): { 
       return { who, figure: monthsText(value), tone: short ? "down" : undefined, note: t(short ? "chegada.nota.CURTO" : "chegada.nota.CONTRATO") };
     }
     case "IDADE":
-      return { who, figure: t("chegada.idade", { age: value }), note: t("chegada.nota.IDADE") };
+      return { who, figure: t("chegada.idade", { age: player ? ageText(player) : value }), note: t("chegada.nota.IDADE") };
   }
 }
 
@@ -92,9 +114,10 @@ export function answersFor(s: F.FmCareerState, p: RealPlayer): Answer[] {
   const { sales, hunts } = offersOf(s),
     until = F.stayUntil(s, p.id),
     sale = sales.find((x) => x.player.id === p.id),
-    names = hunts.find((x) => x.player.id === p.id)?.names ?? 0;
+    names = hunts.find((x) => x.player.id === p.id)?.names ?? 0,
+    gone = F.hasLeft(p);
   return [
-    { call: "FICA", label: t("chegada.fica"), worth: p.loan ? t("chegada.emprestado") : until === null ? t("mesa.close.morale", { value: signed(F.STAY.morale) }) : t("chegada.ate", { week: weekOf(until) }) },
+    { call: "FICA", label: t("chegada.fica"), worth: gone ? t("chegada.naoRenova") : p.loan ? t("chegada.emprestado") : until === null ? t("mesa.close.morale", { value: signed(F.STAY.morale) }) : t("chegada.ate", { week: weekOf(until) }), off: gone },
     { call: "VENDA", label: t("chegada.venda"), worth: sale ? t("chegada.ateValor", { price: moneyK(sale.highK) }) : p.loan ? t("chegada.emprestado") : t(F.deskLock(s) ? "chegada.fechado" : "chegada.semComprador"), off: !sale },
     ...(p.isStarter ? [{ call: "OUTRO" as const, label: t("chegada.outro"), worth: t("mkt.count", { count: names }) }] : []),
   ];

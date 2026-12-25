@@ -5,6 +5,7 @@ import { SEASON_CALENDAR, VENUE_THEMES } from "../../data/tournaments";
 import Portrait, { Logo } from "../PlayerJerseyPortrait";
 import { Icon } from "../CsIcons";
 import { matchStory } from "../../engine/matchStory";
+import { zebraSize } from "../../engine/planRead";
 import { TrophyScene } from "../MatchStage";
 import { ChanceChart, ShareMatch, StoryNotes } from "../MatchFinale";
 import { useHeadline } from "../matchHeadline";
@@ -19,6 +20,7 @@ import SeriesMaps from "./SeriesMaps";
 import { mapsOf } from "./bracket";
 import type { VenueContext } from "../../types";
 import { WorkVerdict } from "./FmWorkPlan";
+import PlanVerdict from "../PlanVerdict";
 import PrepReceipts from "./PrepReceipts";
 import ScoreTable from "../ScoreTable";
 import { readTab, saveTab } from "../viewPrefs";
@@ -129,9 +131,14 @@ function Numbers({ s, m, report, final }: Report & { final: boolean }) {
   );
 }
 
+/** A chance que havia antes de uma vitória de zebra, em %. undefined quando não foi zebra. */
+const zebraOf = (m: F.FmMatchRecord) => (zebraSize(m.upset, m.result === "V") > 0 ? m.upset!.without : undefined);
+
 export function MatchEffects({ s, m, report }: Match & { report?: F.FmQuickMatch }) {
   const { t } = useI18n();
-  const best = report?.lines.find(p => p.playerId === report.mvpId);
+  const best = report?.lines.find(p => p.playerId === report.mvpId),
+    won = m.result === "V",
+    spoils = report?.spoils;
   return (
     <div className="fm-outcome">
       {best && (
@@ -142,11 +149,14 @@ export function MatchEffects({ s, m, report }: Match & { report?: F.FmQuickMatch
         </div>
       )}
       <dl className="fm-facts">
-        <div><dt>{t("fm.record.title")}</dt><dd className={m.result === "V" ? "good" : "bad"}>{t(m.result === "V" ? "ut.vitoria" : "ut.derrota")}</dd></div>
+        <div><dt>{t("fm.record.title")}</dt><dd className={won ? "good" : "bad"}>{t(!won ? "ut.derrota" : zebraOf(m) === undefined ? "ut.vitoria" : "finale.zebraWin")}</dd></div>
         <div><dt>VRS</dt><dd>{signed(m.vrsDelta)}</dd></div>
         {m.place && <div><dt>{t("cup.prizes")}</dt><dd>{placeText(m.place)} · {moneyK(m.prizeK)}</dd></div>}
         {!m.place && m.prizeK > 0 && <div><dt>{t("fm.record.prize")}</dt><dd>{moneyK(m.prizeK)}</dd></div>}
         {report && <div><dt>{t("career.moral")}</dt><dd>{signed(report.moraleDelta)}</dd></div>}
+        {spoils && ([["mesa.close.board", spoils.board], ["mesa.close.fans", spoils.fans], ["mesa.willCome", spoils.will]] as const).map(([key, n]) => (
+          <div key={key}><dt>{t(key)}</dt><dd>{signed(n)}</dd></div>
+        ))}
       </dl>
     </div>
   );
@@ -212,6 +222,7 @@ export default function FmQuickMatch({ s, m, report, close }: Report & { close?:
     score = done ? m.scoreUser + "–" + m.scoreOpponent : (last?.scoreUser ?? 0) + "–" + (last?.scoreOpponent ?? 0),
     // Mapas que já fecharam no relógio.
     closed = mapsOf(m).slice(0, done ? maps.length : ends.filter((end) => count >= end).length),
+    zebra = zebraOf(m),
     [lifted, lift] = useState(false),
     event = SEASON_CALENDAR.flatMap((w) => w.tournaments).find((e) => e.id === m.tournamentId),
     stage: VenueContext | null = event && m.place?.[1] === 1
@@ -245,7 +256,7 @@ export default function FmQuickMatch({ s, m, report, close }: Report & { close?:
       )}
       <div className="fm-sim-head">
         <h2 ref={heading} id={close ? "fm-sim-title" : undefined} tabIndex={-1}>
-          {done && m.place?.[1] === 1 ? t("week.champion", { name: td(m.tournamentName) }) : t(done ? "fm.sim.final" : "fm.sim.title")}
+          {done && m.place?.[1] === 1 ? t("week.champion", { name: td(m.tournamentName) }) : done && zebra !== undefined ? t("finale.zebra", { pct: zebra }) : t(done ? "fm.sim.final" : "fm.sim.title")}
         </h2>
         <small>{td(m.tournamentName)} · {td(venue.arena)} · {td(venue.city)}</small>
         {close && <button aria-label={t("backstage.fechar")} onClick={close}><Icon name="Fechar" size={20} /></button>}
@@ -261,24 +272,25 @@ export default function FmQuickMatch({ s, m, report, close }: Report & { close?:
         <div className="fm-call">
           <b>{mapName(map.mapId)}</b>
           {bestOf > 1 && <span>{t("cup.map", { map: at + 1, bestOf })}</span>}
-          {last && <>
+          {last && !done && <>
             <span>{t("live.round", { round: shown })}</span>
             <span>{t("fm.sim.winner", { tag: tags[last.mine ? 0 : 1] })} · {last.winnerSide}</span>
-            {!done && (last.mapPoint || last.pistol || shown === F.HALF_ROUNDS) &&
+            {(last.mapPoint || last.pistol || shown === F.HALF_ROUNDS) &&
               <b>{last.mapPoint ? t("fm.sim.point") : last.pistol ? t("playbook.pistol", { side: last.winnerSide }) : t("fm.sim.swap")}</b>}
           </>}
         </div>
       </div>
       <div className="fm-sim-body">
         <SeriesMaps bestOf={bestOf} maps={closed} order={done ? [] : maps.slice(0, at + 1).map((x) => x.mapId)} at={at} pick={done ? pick : undefined} />
+        {done && m.upset?.plan && <PlanVerdict plan={m.upset.plan} won={m.result === "V"} odds={m.upset} />}
         {story && (
           <Story m={{
             mapId: map.mapId, event: td(m.tournamentName), clubs: s.clubs, story, mvpId: report.mvpId,
             sides: [{ id: s.userClubId, tag: tags[0] }, { id: m.opponentId, tag: tags[1] }],
-            lines: report.lines.map((l) => ({ ...l, id: l.playerId })),
+            lines: report.lines.map((l) => ({ ...l, id: l.playerId })), zebra,
           }} />
         )}
-        {done && <PrepReceipts s={s} list={m.prep} />}
+        {done && <PrepReceipts s={s} list={F.listedReceipts(m)} />}
         {done && <MatchCauses tallies={m.tallies ?? null} won={m.result === "V"} />}
         {done && m.work && <WorkVerdict work={m.work} />}
         <small>{t(map.reasons ? "finale.rounds" : "fm.sim.timeline")}</small>

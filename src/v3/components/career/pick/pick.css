@@ -354,9 +354,17 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.pick-five span:last-child {
+.pick-five b ~ span {
   color: var(--gray);
   font: 500 13px/18px var(--sans);
+}
+/* O que o clube já tinha decidido sobre ele. */
+.pick-five b ~ span + span {
+  color: var(--text);
+  font-weight: 700;
+}
+.pick-five b ~ span[data-gone] {
+  color: var(--negative);
 }
 .pick-facts {
   display: grid;
@@ -601,7 +609,7 @@
     font-size: 15px;
     line-height: 20px;
   }
-  .pick-five span:last-child {
+  .pick-five b ~ span {
     font-size: 12px;
     line-height: 16px;
   }

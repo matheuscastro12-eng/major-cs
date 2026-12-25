@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { VetoSides } from "../engine/mapVeto";
 import WatchChoice from "./WatchChoice";
 import { useI18n, td, tk, formatCurrency, formatDecimal, formatNumber, formatPercent } from "../i18n";
@@ -7,8 +7,10 @@ import { PLAYER_ROLES } from "../data/realTeams";
 import { BackstageButton } from "./BackstageOverlays";
 import HltvPortalPanel from "./HltvPortalPanel";
 import { go } from "./motion/screen";
+import WayBack from "./motion/WayBack";
 import Portrait, { Logo } from "./PlayerJerseyPortrait";
 import Fill from "./motion/Fill";
+import { portalNameAt } from "./portal/portalName";
 import { soloWorld } from "./portal/worlds";
 import { mapName } from "./career/fmWeek";
 import HouseVeto from "./HouseVeto";
@@ -121,7 +123,18 @@ export default function Solo({
       </main>
     );
   const world = soloWorld(s, set),
-    c = S.getSoloClub(s);
+    c = S.getSoloClub(s),
+    tabs = [
+      { id: "hub", label: t("solo.semana"), badge: s.pendingEvent ? 1 : 0 },
+      { id: "radar", label: t("solo.radarDeOlheiros"), badge: s.offers.length },
+      { id: "jornada", label: t("solo.jornada") },
+      { id: "evolucao", label: t("solo.habilidadesEPremios") },
+      { id: "hltv", label: "HLTV", badge: s.hltv.interviews.filter((i) => i.status === "ABERTA").length },
+    ],
+    nameOf = (href: string) => {
+      const page = href.split("/")[1];
+      return page === "hltv" ? portalNameAt(world, href) : (tabs.find((x) => x.id === page) ?? tabs[0]).label;
+    };
   return (
     <main className="soloShell" data-shell-in>
       <ShellHead
@@ -136,23 +149,8 @@ export default function Solo({
       >
         {world.life && <BackstageButton life={world.life} />}
       </ShellHead>
-      <Tabs
-        label={t("solo.carreiraSolo")}
-        base="#solo/"
-        value={tab}
-        items={[
-          { id: "hub", label: t("solo.semana"), badge: s.pendingEvent ? 1 : 0 },
-          { id: "radar", label: t("solo.radarDeOlheiros"), badge: s.offers.length },
-          { id: "jornada", label: t("solo.jornada") },
-          { id: "evolucao", label: t("solo.habilidadesEPremios") },
-          {
-            id: "hltv",
-            label: "HLTV",
-            badge: s.hltv.interviews.filter((i) => i.status === "ABERTA")
-              .length,
-          },
-        ]}
-      />
+      <Tabs label={t("solo.carreiraSolo")} base="#solo/" value={tab} items={tabs} />
+      <WayBack name={nameOf} />
       <div data-screen-in>
         {tab === "radar" ? (
           <Radar s={s} set={set} />
@@ -201,7 +199,15 @@ function Week({ s, set }: Panel) {
     // O veto vale para jogar e para simular: quem decidiu o mapa e avançou joga nele.
     vetoId = `solo-${s.seed}-${S.soloAbsWeek(s)}`,
     kept = readVeto(vetoId),
-    simMap = S.getSoloSimMap(s, kept);
+    simMap = S.getSoloSimMap(s, kept),
+    told = useRef<HTMLDivElement>(null),
+    spoke = useRef(false);
+  // A pergunta respondida sai da tela com o botão apertado: o foco passa ao recibo, que entra no mesmo lugar.
+  useLayoutEffect(() => {
+    if (!spoke.current) return;
+    spoke.current = false;
+    told.current?.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
+  }, [interview]);
   return (
     <>
       {veto && (
@@ -311,15 +317,28 @@ function Week({ s, set }: Panel) {
           />
           <p>{t("solo.seguidores", { followers: formatNumber(s.followers), wealth: formatCurrency(s.wealth), contract: s.contract && (" " + t("solo.contratoDeKPorMeses", { salaryK: salaryText(s.contract.salaryK), monthsLeft: s.contract.monthsLeft })) })}</p>
         </section>
-        <div>
+        <div ref={told}>
           <SoloReceipts s={s} list={receipts.filter((r) => r !== lastMatch)} empty={t("solo.rc.empty")} />
           {interview && (
-            <section>
+            <section className="solo-ask">
               <small>
                 {td(interview.outlet)} / {interview.reporter}
               </small>
               <h2>{td(interview.question)}</h2>
-              <a href="#solo/hltv/entrevistas">{t("solo.responder")}</a>
+              <div className="choices">
+                {interview.options.map((o) => (
+                  <button
+                    key={o.id}
+                    onClick={() => {
+                      spoke.current = true;
+                      set(S.answerSoloInterview(s, interview.id, o.id));
+                    }}
+                  >
+                    <ChoiceHead label={td(`“${o.quote}”`)} points={S.soloPoints(s, S.answerSoloInterview(s, interview.id, o.id))} />
+                    <SoloEffects rows={S.previewSoloInterview(s, interview.id, o.id)} />
+                  </button>
+                ))}
+              </div>
             </section>
           )}
           <section>

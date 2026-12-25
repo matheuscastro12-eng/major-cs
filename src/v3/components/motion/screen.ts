@@ -117,56 +117,60 @@ export function arrive(screen: Element | null, move: Move) {
 
 /** Quantas peças viajam de uma vez: mais que isto vira confusão. */
 const MOST = 3;
-function travellers(root: Element): Map<string, HTMLElement> {
+function travellers(root: Element, only?: string[]): Map<string, HTMLElement> {
   const found = new Map<string, HTMLElement>();
   for (const el of root.querySelectorAll<HTMLElement>("[data-travel]")) {
     const key = el.dataset.travel;
-    if (key && !found.has(key) && found.size < MOST && inView(el)) found.set(key, el);
+    if (key && (!only || only.includes(key)) && !found.has(key) && found.size < MOST && inView(el)) found.set(key, el);
   }
   return found;
 }
 /**
  * Escudo, foto ou cartão que está nas duas telas vai de uma à outra: marque os dois com o mesmo `data-travel`.
  * `from` é onde procurar na tela velha, `into` na nova. Sem par, sem suporte do navegador ou com movimento reduzido, só troca.
+ * `page`: a página velha inteira se desfaz por cima da nova, que já está viva embaixo.
  */
-export function travel(from: Element | null, into: () => Element | null, change: () => void) {
-  const old = from && "startViewTransition" in document && !calm() ? travellers(from) : null;
-  if (!old?.size) return change();
-  const keys = [...old.keys()],
+export function travel(from: Element | null, into: () => Element | null, change: () => void, page?: HTMLElement | null) {
+  const able = "startViewTransition" in document,
+    old = able && from && !calm() ? travellers(from) : null;
+  if (!able || (!old?.size && !page)) return change();
+  const keys = [...(old?.keys() ?? [])],
     named: HTMLElement[] = [],
-    name = (el: HTMLElement | undefined, i: number) => {
+    name = (el: HTMLElement | null | undefined, as: string) => {
       if (!el) return;
-      el.style.viewTransitionName = `m-${i}`;
+      el.style.viewTransitionName = as;
       named.push(el);
     },
     free = () => {
       for (const el of named.splice(0)) el.style.viewTransitionName = "";
-    };
-  keys.forEach((key, i) => name(old.get(key), i));
+    },
+    root = document.documentElement;
+  name(page, "m-page");
+  keys.forEach((key, i) => name(old?.get(key), `m-${i}`));
+  // A peça sem par some junto com a página velha, e não antes dela.
+  if (page) root.dataset.scene = "";
   const show = document.startViewTransition(() => {
     free();
     change();
-    const screen = into(),
-      now = screen && travellers(screen);
-    keys.forEach((key, i) => name(now?.get(key), i));
+    const screen = keys.length ? into() : null,
+      now = screen && travellers(screen, keys);
+    keys.forEach((key, i) => name(now?.get(key), `m-${i}`));
   });
   // Outra troca no meio do caminho encerra esta: a tela certa já está no lugar.
   show.ready.catch(() => {});
-  void show.finished.finally(free);
+  void show.finished.finally(() => {
+    free();
+    if (page) delete root.dataset.scene;
+  });
 }
 
 /** Quem sai de cena com o próximo palco já montado marca isso com `data-screen-keep`: a troca é seca, porque nada mudou. */
 export const kept = () => typeof document !== "undefined" && !!document.querySelector("[data-screen-keep]");
-/** Da página para a partida e de volta: a página velha se desfaz por cima da nova, que já está viva embaixo. */
-function dissolve(page: HTMLElement | null, change: () => void) {
-  if (!page || !("startViewTransition" in document) || kept()) return change();
-  page.style.viewTransitionName = "m-page";
-  const show = document.startViewTransition(() => {
-    page.style.viewTransitionName = "";
-    change();
-  });
-  show.ready.catch(() => {});
-}
+/** O jogo em qualquer tela por onde ele passa: a faixa de hoje, o cartaz, o veto, o carregamento e o placar final. */
+const MATCH = '[data-travel-from="jogo"]',
+  match = () => document.querySelector(MATCH);
+/** O palco do jogo abre por cima da tela em que ele está: os escudos sobem com ele. `stage` é o que abriu. */
+export const raise = (stage: string, change: () => void) => travel(match(), () => document.querySelector(stage), () => flushSync(change));
 
 /** De onde as peças partem: o cartão do que foi tocado ou, no comando da barra, o cartão de que ele fala (`data-travels`). */
 function cardOf(el: Element): Element | null {
@@ -271,11 +275,17 @@ export function useScreen(order: Order, over: Over = {}): string {
           screen?.scrollTo(0, top?.[1] ?? 0);
         }
         // O foco vai ao título de onde se chegou; na volta, ao link que tinha levado à tela de onde se saiu.
-        if (document.activeElement === document.body)
+        // O botão da gaveta que acabou de fechar ainda consta com o foco, e some junto com ela.
+        const at = document.activeElement;
+        if (at === document.body || at?.closest("dialog:not([open])"))
           ((top && screen?.querySelector<HTMLElement>(`a[href=${JSON.stringify(from)}]`)) || titleOf(screen))?.focus({ preventScroll: true });
         if (hand) arrive(into(), move);
       };
-      if (move === "scene") dissolve(document.querySelector<HTMLElement>(".rtm"), change);
+      // Da página para a partida e de volta: escudos, mapa e placar atravessam por cima da página que se desfaz.
+      if (move === "scene") {
+        if (kept()) change();
+        else travel(hand ? match() : null, match, change, document.querySelector<HTMLElement>(".rtm"));
+      }
       // Entrando, viaja o que está no que foi tocado; na volta, o que está no detalhe.
       else if (hand && move === "in" && touched?.isConnected) travel(cardOf(touched), into, change);
       else if (hand && move === "out") travel(into(), into, change);

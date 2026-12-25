@@ -1,0 +1,67 @@
+/* Ficha do jogador. Os números são linha, e o lugar no time e o contrato ficam lado a lado:
+   na gaveta de 760 px tudo cabe sem rolar. */
+.fm-player-file { display: grid; gap: 20px; }
+.fm-shell .fm-player-file :is(h2, h3, p, dl, dd, section) { margin: 0; padding: 0; border: 0; background: none; }
+/* O nick fica como ele escreve. */
+.fm-shell .fm-player-file h2 { min-height: 0; font: 800 38px/38px var(--display); text-transform: none; }
+.fm-shell .fm-player-file h3 { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font: 800 18px/24px var(--display); }
+.fm-shell .fm-player-file h3 small { color: var(--gray); font: 500 13px/20px var(--sans); text-transform: none; }
+.fm-player-file dt { color: var(--gray); font: 500 12px/16px var(--sans); }
+.fm-shell .fm-player-file dd { font-variant-numeric: lining-nums tabular-nums; }
+
+.fm-file-head { display: grid; grid-template-columns: 136px minmax(0, 1fr) auto; align-items: end; gap: 4px 20px; }
+.fm-file-head .portrait.lg { width: 136px; }
+.fm-file-head > div { display: grid; justify-items: start; gap: 5px; }
+.fm-file-ovr { color: var(--gray); font: 500 13px/18px var(--sans); text-align: end; }
+.fm-file-ovr b { display: block; color: var(--accent); font: 800 64px/54px var(--display); }
+
+.fm-file-numbers { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(min-content, 1fr); gap: 12px 16px; }
+.fm-file-numbers dd { font: 700 24px/28px var(--display); }
+.fm-file-attrs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 24px; }
+.fm-file-attrs > div { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.fm-file-attrs dt { color: var(--text); font-size: 13px; line-height: 20px; }
+.fm-file-attrs dd { font: 700 18px/20px var(--display); }
+/* O número com a barra dele embaixo. */
+.fm-player-file [data-bar] { position: relative; padding-bottom: 8px; }
+.fm-player-file [data-bar]::before, .fm-player-file [data-bar]::after { content: ""; position: absolute; inset: auto 0 0; height: 3px; background: var(--line); }
+.fm-player-file [data-bar]::after { background: var(--accent); transform: scaleX(var(--at)); transform-origin: 0 50%; transition: transform var(--m-count) var(--m-out); }
+.fm-player-file [data-bar="bad"]::after { background: var(--negative); }
+.fm-player-file [data-bar="bad"] dd { color: var(--negative); }
+
+.fm-file-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); align-items: start; gap: 24px 28px; }
+.fm-file-sides > section { display: grid; gap: 10px; }
+.fm-shell .fm-file-sides :is(button, summary) { width: 100%; min-height: 44px; text-align: center; }
+.fm-shell .fm-player-file .fm-file-sides .fm-choice { justify-content: center; }
+.fm-file-rows > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-block: 6px; border-top: 1px solid var(--line); }
+.fm-file-rows dt { font-size: 13px; line-height: 20px; }
+.fm-file-rows dd { font: 600 14px/20px var(--sans); text-align: end; }
+.fm-file-rows [data-warn] dd { color: var(--negative); }
+/* A diferença aparece antes do número: depois dele já está o valor novo. */
+.fm-player-file .fm-file-rows .shift[data-on="float"] > .shift-note { inset-inline: auto calc(100% + 6px); }
+
+/* Quem entra e quem sai, com a troca no meio. */
+.fm-file-swap { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; color: var(--gray); }
+.fm-file-swap > span { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: 8px; }
+.fm-file-swap .portrait.sm { width: 44px; height: 44px; border-radius: 4px; overflow: hidden; }
+.fm-file-swap :is(b, small) { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fm-file-swap b { color: var(--white); font: 700 14px/20px var(--sans); }
+.fm-shell .fm-file-swap small { font: 500 12px/16px var(--sans); }
+/* A linha já tem lugar antes do clique: a resposta entra sem empurrar nada. */
+.fm-shell .fm-player-file .fm-file-said { min-height: 20px; color: var(--white); font: 600 13px/20px var(--sans); }
+
+/* Lado a lado na gaveta estreita: o nome vai embaixo da foto, e cabe inteiro. */
+@container fm-work (520px <= width < 700px) {
+  .fm-file-swap > span { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 4px; text-align: center; }
+  .fm-file-swap > span > span { max-width: 100%; }
+}
+@container fm-work (width < 520px) {
+  .fm-file-numbers { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .fm-file-head { grid-template-columns: 120px minmax(0, 1fr); column-gap: 16px; }
+  .fm-file-head .portrait.lg { grid-row: 1 / 3; width: 120px; }
+  .fm-file-ovr { text-align: start; }
+  .fm-file-ovr b { display: inline; font-size: 36px; line-height: 32px; }
+  .fm-file-attrs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fm-player-file [data-bar]::after { transition: none; }
+}
