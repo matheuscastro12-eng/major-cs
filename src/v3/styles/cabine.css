@@ -757,6 +757,19 @@ header::before {
   object-fit: cover;
   object-position: 50% 15%;
 }
+/* Na carreira, quem não tem recorte entra como credencial: a foto em pé, com borda, da altura dos recortes ao lado.
+   A ficha do clube na escolha, a análise do elenco e o disco do radar já são a moldura: ali a foto enche o quadro. */
+.fm-shell .portrait:has(> .event) {
+  background: none;
+}
+.fm-shell :where(.portrait:is(.sm, .md, .fm-file-head > *, .mkt-hero > *, .deal-them > *, .deal-hero-photo > *):not(.pick-five *, .arr-photo > *, .pl-man > *)) > img.event {
+  width: auto;
+  aspect-ratio: 4 / 5;
+  margin: 0 auto;
+  border-radius: 4px;
+  outline: 1px solid color-mix(in srgb, var(--white) 26%, transparent);
+  outline-offset: -1px;
+}
 .portrait .crest,
 .portrait > b {
   position: absolute;
@@ -6516,6 +6529,9 @@ header .venuePicker span {
   border: 0;
   border-radius: 4px;
   max-width: none;
+}
+.fm-sale-who > .portrait > .event {
+  margin: 0;
 }
 .fm-sale-who > div > b {
   font: 800 28px/32px var(--display);
