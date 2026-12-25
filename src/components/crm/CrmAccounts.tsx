@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { ArrowDown, ArrowUp, UserPlus } from 'lucide-react';
 import type {
   AccountFilter,
@@ -9,6 +9,7 @@ import { loading, useApi, useLoad } from './api';
 import { CrmAccountDrawer } from './CrmAccountDrawer';
 import { Overview } from './CrmRevenue';
 import { count, methodName, num, status } from './labels';
+import { Pager, Search } from './parts';
 const filters = {
   todos: 'Todos',
   premium: 'Premium',
@@ -61,7 +62,6 @@ export function CrmAccounts({
   close: () => void;
 }) {
   const api = useApi(),
-    [text, type] = useState(''),
     [query, search] = useState(''),
     [filter, set] = useState<AccountFilter>('todos'),
     [sort, order] = useState<AccountSort>('created_at'),
@@ -69,14 +69,6 @@ export function CrmAccounts({
     [page, jump] = useState(1),
     [email, open] = useState(''),
     [v, refresh] = useState(0);
-  useEffect(() => {
-    if (text.trim() === query) return;
-    const t = setTimeout(() => {
-      search(text.trim());
-      jump(1);
-    }, 250);
-    return () => clearTimeout(t);
-  }, [text, query]);
   const data = useLoad(
     useCallback(() => {
       void v;
@@ -90,8 +82,6 @@ export function CrmAccounts({
       });
     }, [api, query, filter, sort, desc, page, v]),
   );
-  const p = data?.page,
-    start = p ? (p.page - 1) * p.pageSize : 0;
   const selected = email || (drawer ? data?.accounts[0]?.email : '');
   async function grant() {
     const e = prompt('E-mail para acesso Premium')?.trim();
@@ -117,11 +107,12 @@ export function CrmAccounts({
       ) : (
         <>
           <div className="crm-tools">
-            <input
-              type="search"
+            <Search
               placeholder="Buscar e-mail ou nick"
-              value={text}
-              onChange={(e) => type(e.target.value)}
+              find={(q) => {
+                search(q);
+                jump(1);
+              }}
             />
             <select
               aria-label="Ordenação"
@@ -165,7 +156,7 @@ export function CrmAccounts({
               </button>
             ))}
           </div>
-          {data && p ? (
+          {data ? (
             <section className="crm-table">
               <div className="crm-grid">
                 <b>Conta</b>
@@ -203,24 +194,7 @@ export function CrmAccounts({
                   <Integrity issues={a.issues} />
                 </button>
               ))}
-              <div className="crm-row">
-                Mostrando {p.total ? num(start + 1) : 0}–
-                {num(start + data.accounts.length)} de {num(p.total)}
-                <div className="crm-tools">
-                  <button
-                    disabled={p.page <= 1}
-                    onClick={() => jump(p.page - 1)}
-                  >
-                    Anterior
-                  </button>
-                  <button
-                    disabled={p.page >= p.pages}
-                    onClick={() => jump(p.page + 1)}
-                  >
-                    Próxima
-                  </button>
-                </div>
-              </div>
+              <Pager page={data.page} jump={jump} />
             </section>
           ) : (
             loading(data)

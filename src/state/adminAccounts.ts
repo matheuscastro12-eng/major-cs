@@ -96,6 +96,7 @@ export interface CoinTierRow { tier: string; orders: number; coins: number; cent
 export interface CoinOrderRow { email: string; tier: string; coins: number; cents: number; method: string; status: string; at: string; }
 export interface CoinTrendPoint { day: string; orders: number; cents: number; }
 export interface FinanceData {
+  kpis: AccountsKpis;
   lifetime: { paid: number; founders: number; total: number; revenueCents: number; byMethod: MethodCount[]; };
   coins: {
     paidOrders: number; coinsSold: number; revenueCents: number; pendingOrders: number; buyers: number;
@@ -105,6 +106,19 @@ export interface FinanceData {
 }
 export async function getFinance(password: string): Promise<FinanceData | null> {
   try { return (await post({ action: 'finance', password })) as unknown as FinanceData; } catch { return null; }
+}
+
+// ── pedidos de coins e passe, em qualquer situação ──
+export type OrderFilter = 'todos' | 'resolver' | 'resgatar' | 'entregue' | 'nao_pago';
+export interface Order {
+  /** referência da cobrança, a mesma na Woovi e no Stripe · a pessoa ainda está no CRM */
+  id: string; email: string; nick: string | null; known: boolean;
+  tier: string; coins: number; cents: number; method: string; status: string;
+  createdAt: string | null; paidAt: string | null; claimedAt: string | null;
+}
+export interface OrdersList { orders: Order[]; page: AccountsList['page']; facets: Record<OrderFilter, number>; }
+export async function listOrders(password: string, q: { query?: string; filter?: OrderFilter; page?: number; pageSize?: number } = {}): Promise<OrdersList | null> {
+  try { return (await post({ action: 'orders', password, page: 1, ...q })) as unknown as OrdersList; } catch { return null; }
 }
 
 // ── CRM de receita unificado (/admin/receita): série diária crua de 60 dias ──

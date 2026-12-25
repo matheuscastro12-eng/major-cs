@@ -3,6 +3,9 @@ import type { AdminAccount } from '../../state/adminAccounts';
 export const num = (n: number) => n.toLocaleString('pt-BR');
 export const count = (n: number, one: string, many: string) =>
   num(n) + ' ' + (n === 1 ? one : many);
+export const sum = (ns: number[]) => ns.reduce((a, b) => a + b, 0);
+export const share = (n: number, of: number) =>
+  of > 0 ? num(Math.round((1000 * n) / of) / 10) + '%' : '—';
 const METHODS: Record<string, string> = {
   pix: 'Pix',
   stripe: 'Cartão (Stripe)',
@@ -37,6 +40,9 @@ const ORDERS: Record<string, string> = {
   value_mismatch: 'Valor diferente do pedido',
 };
 export const orderStatus = (s: string) => ORDERS[s] ?? s;
+/** Pedido de valor zero foi presente: não tem Pix nem cartão por trás. */
+export const orderMethod = (o: { cents: number; method: string }) =>
+  o.cents ? methodName(o.method) : 'Cortesia';
 const ISSUES: Record<string, string> = {
   pago_sem_conta: 'Pagou e ainda não tem conta',
   premium_sem_registro: 'Premium sem registro de pagamento',
