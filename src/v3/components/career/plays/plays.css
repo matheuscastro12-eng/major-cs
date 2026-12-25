@@ -142,13 +142,17 @@
 .pl-edges { display: grid; gap: 4px; font: 500 14px/20px var(--sans); }
 .pl-edges > div { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 8px; }
 .pl-edges dt { color: var(--gray); }
-.pl-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; }
-.fm-shell .pl-actions > button { min-height: 54px; margin: 0; }
-.fm-shell .pl-actions .fm-cta { display: grid; align-content: center; justify-items: start; gap: 1px; padding-block: 6px; line-height: 20px; text-align: start; }
-.fm-shell .pl-actions .fm-cta small { color: inherit; font: 500 14px/18px var(--sans); }
+/* Na coluna estreita o segundo botão desce: espremido, o primeiro quebrava em sete linhas. */
+.pl-actions { display: flex; flex-wrap: wrap; gap: 4px 8px; }
+.fm-shell .pl-actions > button { flex: 1 1 110px; min-height: 44px; margin: 0; }
+.fm-shell .pl-actions .pl-train { display: grid; flex: 999 1 300px; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 12px; min-height: 54px; padding: 6px 14px; font: 700 18px/20px var(--display); letter-spacing: 0.01em; text-align: start; }
+.pl-train > span { display: grid; min-width: 0; }
+.pl-train > span + span { justify-items: end; max-width: 104px; text-align: end; }
+.fm-shell .pl-actions .pl-train small { color: inherit; font: 500 14px/18px var(--sans); letter-spacing: 0; text-wrap: balance; }
+.pl-train b { font: 800 26px/26px var(--display); font-variant-numeric: lining-nums tabular-nums; }
 .fm-shell .pl-actions .fm-cta:disabled { background: var(--raised); color: var(--gray); }
 .fm-shell .pl-actions > p button { min-height: 44px; margin-block: -6px; color: var(--accent); }
-.fm-shell .pl-actions > p { display: flex; flex-wrap: wrap; grid-column: 1 / -1; align-items: center; justify-content: space-between; gap: 0 8px; min-height: 32px; }
+.fm-shell .pl-actions > p { display: flex; flex: 1 0 100%; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 8px; min-height: 32px; }
 
 /* ─── Opções que abrem no lugar ──────────────────────────────────────────── */
 .pl-pop { position: fixed; inset: auto; width: min(380px, calc(100vw - 16px)); margin: 0; padding: 12px; overflow: auto; border: 1px solid var(--control-edge); border-radius: 8px; background: var(--panel); box-shadow: var(--fm-shadow); color: var(--white); }

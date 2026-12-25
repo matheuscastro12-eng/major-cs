@@ -83,8 +83,8 @@ export { answerInboxMessage, markInboxRead } from './inbox.ts';
 export { orderedStarters, resolveFmSidePlan, resolveTeamBoard, setFmSidePlan } from './tactics.ts';
 export { jobRating, playEdges, playSpotsNow } from './playCards.ts';
 export type { PlayEdge, PlayOn, PlayReason, PlayReasonId } from './playCards.ts';
-export { bookPlay, dayFor, isWeekClosed, isWithAssistant, levelGain, openDays, playDays, playLessons, setTrainingFocus, trainingFocus, unbookPlay, withAssistant } from './playWeek.ts';
-export type { PlayLesson } from './playWeek.ts';
+export { bestDay, bookPlay, dayFor, isWeekClosed, isWithAssistant, openDays, playDays, playLessons, setTrainingFocus, trainingFocus, unbookPlay, withAssistant } from './playWeek.ts';
+export type { PlayDay, PlayLesson } from './playWeek.ts';
 export {
   hireOrUpgradeStaff, launchScoutingMission, loanFeeK, LOAN_WEEKS, MAX_STAFF_LEVEL, missionPlan, withNextLevel, negotiateContractRenewal,
   promoteAcademyProspect, renewalAskFor, renewalAskK, SCOUTING_COST_K, signFreeAgent, STAFF_CATALOG, staffCostK, submitTransferBid,
@@ -123,7 +123,7 @@ export type { GrowthOdds } from './growth.ts';
 export { UPSET_PATHS } from './upset.ts';
 export { planWeek, upsetSum, upsetView, withoutUpset } from './upsetView.ts';
 export type { PlanWeek, UpsetDay, UpsetDetail, UpsetOffer, UpsetSum, UpsetView } from './upsetView.ts';
-export { weekWorth } from './weekWorth.ts';
+export { weekChange, weekWorth } from './weekWorth.ts';
 export type { DayWorth, WeekWorth } from './weekWorth.ts';
 export type { BoardFix } from './review.ts';
 export { boardFix, drillDays, dropWorkPlan, isPlanReady, MIN_TEST, openWorkPlan, planFocus, reviewPlayerId, TALK_BOND, TOPIC_BLOCK, topicMatch, weekCauses } from './review.ts';

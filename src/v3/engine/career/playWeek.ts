@@ -3,14 +3,14 @@
 import { playById } from '../../data/plays.ts';
 import type { MapId, Side } from '../../types.ts';
 import { getMapPlaybook, isUsualBook, learnPlay, levelOf, resetBook, weakestPlay } from './depth/playbook.ts';
-import { blockOf, canRunSchedule, fillWeek, focusOf, getWeeklySchedule, PLAY_LESSON, runScheduleDay, SAME_AGAIN, setTrainingBlock } from './depth/staff.ts';
+import { blockOf, canRunSchedule, fillWeek, focusOf, getWeeklySchedule, PLAY_LESSON, restDuty, runScheduleDay, SAME_AGAIN, setTrainingBlock } from './depth/staff.ts';
 import type { TrainingBlock, TrainingBlockKind } from './depth/types.ts';
 import { freeDays, trainedDays } from './diary.ts';
-import { LEVEL_PP } from './playCards.ts';
 import { resolveFmSidePlan, setFmSidePlan } from './tactics.ts';
 import type { FmCareerState, FmTrainingFocus, FmWorkday } from './types.ts';
 import { bookPlan, closeUpsetPlan, dropUpsetPath, plannedDays, programOf, upsetPlanFor } from './upset.ts';
 import { planWeek } from './upsetView.ts';
+import { weekChange, weekWorth } from './weekWorth.ts';
 
 const WORKDAYS: FmWorkday[] = [0, 1, 2, 3, 4];
 const SIDES: Side[] = ['TR', 'CT'];
@@ -29,19 +29,42 @@ export const playDays = (state: FmCareerState, playId: string): FmWorkday[] =>
 /** Dias em que o time já vai ensaiar esta jogada: os marcados e os que o assistente deu a ela por ser a mais crua. */
 const lessonDays = (state: FmCareerState, playId: string): FmWorkday[] => playLessons(state).filter((l) => l.playId === playId).map((l) => l.day);
 
+/** Folgas que a agenda guarda quando um ensaio procura lugar. */
+const RESTS_KEPT = 2;
+
 /**
- * O próximo dia livre para ensaiar uma jogada: primeiro o que o assistente ia escolher, depois o treino que ninguém marcou de
- * propósito. Folga, sessão individual, rival de scrim, outra jogada, o trabalho da semana, o dia do plano contra o favorito e
- * o que já ensina esta jogada ficam. null = semana cheia.
+ * Os dias que podem virar ensaio desta jogada, com o que o assistente ia dar a ela primeiro. Sessão individual, rival de scrim,
+ * outra jogada, o trabalho da semana, o dia do plano contra o favorito e o que já ensina esta jogada ficam. A folga também: a
+ * agenda se repete, e o que ela devolve aparece nas semanas seguintes, fora da conta do próximo jogo. Só sai a que passa de
+ * duas, e nunca a prometida.
  */
-export function dayFor(state: FmCareerState, playId: string): FmWorkday | null {
+function spareDays(state: FmCareerState, playId: string): FmWorkday[] {
   const { blocks } = getWeeklySchedule(state);
   // O utilitário que o plano pediu neste mapa ensaia a jogada também: os dois ganham.
   const planned = plannedDays(state).filter(({ day, kind }) => kind !== 'UTILITARIO' || (blocks[day].mapId ?? state.selectedMapId) !== playById(playId)?.mapId);
   const kept = [...(state.workPlan?.schedule?.days ?? []), ...lessonDays(state, playId), ...planned.map(({ day }) => day)];
-  const free = openDays(state).filter((d) => !kept.includes(d) && blocks[d].kind !== 'DESCANSO' && !blocks[d].playId && !blocks[d].playerId && !blocks[d].opponentId);
-  return free.find((d) => blocks[d].kind === 'UTILITARIO') ?? free[0] ?? null;
+  const duty = restDuty(state);
+  const rests = duty?.have ?? blocks.filter((b) => b.kind === 'DESCANSO').length;
+  const idle = rests > Math.max(RESTS_KEPT, duty?.promise.target ?? 0);
+  return openDays(state).filter((d) => !kept.includes(d) && (idle || blocks[d].kind !== 'DESCANSO') && !blocks[d].playId && !blocks[d].playerId && !blocks[d].opponentId)
+    .sort((a, b) => Number(blocks[b].kind === 'UTILITARIO') - Number(blocks[a].kind === 'UTILITARIO') || a - b);
 }
+
+/** Um dia para a jogada: a carreira com ela ali e quanto o total da semana anda. null sem jogo pela frente ou com a semana fechada. */
+export interface PlayDay { day: FmWorkday; next: FmCareerState; change: number | null }
+
+/** O dia em que a jogada mais soma no total da semana, já descontado o treino que sai dali. null = semana cheia. */
+export function bestDay(state: FmCareerState, playId: string): PlayDay | null {
+  const days = spareDays(state, playId);
+  const now = days.length && !isWeekClosed(state) ? weekWorth(state) : null;
+  const [best] = days.map((day) => {
+    const next = bookPlay(state, playId, day);
+    return { day, next, worth: now && weekWorth(next) };
+  }).sort((a, b) => (b.worth?.points ?? 0) - (a.worth?.points ?? 0));
+  return best ? { day: best.day, next: best.next, change: now && best.worth && weekChange(now, best.worth) } : null;
+}
+
+export const dayFor = (state: FmCareerState, playId: string): FmWorkday | null => bestDay(state, playId)?.day ?? null;
 
 /**
  * Marca o ensaio da jogada num dia. Sem dia livre devolve o mesmo estado. O dia que o assistente já dava a ela fica marcado
@@ -115,9 +138,6 @@ export function playLessons(state: FmCareerState): PlayLesson[] {
     return block.kind === 'UTILITARIO' ? [{ day, playId, from: Math.round(from), to: Math.round(levelOf(getMapPlaybook(at, mapId), playId)) }] : [];
   });
 }
-
-/** O que subir o domínio de um ponto a outro muda no round em que a jogada sai. */
-export const levelGain = (from: number, to: number): number => (to - from) * LEVEL_PP;
 
 // ─── Assistente ──────────────────────────────────────────────────────────────
 

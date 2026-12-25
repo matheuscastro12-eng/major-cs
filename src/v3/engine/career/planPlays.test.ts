@@ -102,7 +102,7 @@ describe('na semana', () => {
       const auto = F.withAssistant(s, map);
       expect([planned(auto), F.isWithAssistant(auto, map)]).toEqual([need, true]);
       let full = s;
-      for (const id of book.TR) while (F.dayFor(full, id) !== null) full = F.bookPlay(full, id);
+      for (const id of book.TR) for (let to = F.bestDay(full, id); to; to = F.bestDay(full, id)) full = to.next;
       expect(planned(full)).toBe(need);
       expect(blocks(full).some((b) => b.playId)).toBe(true);
     }
@@ -126,7 +126,7 @@ describe('na semana', () => {
   it('a jogada marcada antes do plano fica no dia dela, a de outro mapa dá lugar ao mapa da casa, e desistir devolve a agenda', () => {
     const away: MapId = map === 'de_nuke' ? 'de_mirage' : 'de_nuke';
     for (const start of weeks) for (const id of [book.TR[0], F.getMapPlaybook(start, away).plays.TR[0]]) {
-      const mine = F.bookPlay(start, id), booked = F.playDays(mine, id);
+      const mine = F.bookPlay(start, id, blocks(start).findIndex((b) => b.kind === 'UTILITARIO') as F.FmWorkday), booked = F.playDays(mine, id);
       expect(booked.length).toBeGreaterThan(0);
       for (const path of F.UPSET_PATHS) {
         const s = F.chooseUpset(mine, path), { mapId = map } = F.planWeek(s)!;

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { MAP_IDS } from '../../data/maps.ts';
 import { playById, playsOf } from '../../data/plays.ts';
-import { career, quiet } from './depth/testKit.ts';
+import { career, patch, quiet } from './depth/testKit.ts';
 import * as F from './fmCareer.ts';
 
 const open = quiet(F.completeFmVeto(career()));
@@ -11,7 +11,7 @@ const book = (s: F.FmCareerState) => F.getMapPlaybook(s, map);
 const level = (s: F.FmCareerState, id: string) => Math.round(F.levelOf(book(s), id));
 
 describe('treinar uma jogada', () => {
-  it('cai no próximo dia livre, enche a semana e não passa por cima do que a pessoa marcou', () => {
+  it('cai num dia livre, enche a semana e não passa por cima do que a pessoa marcou', () => {
     const [first, second] = book(open).plays.TR;
     const rest = F.setTrainingBlock(F.setTrainingBlock(open, 0, { kind: 'DESCANSO' }), 1, { kind: 'AIM_DM', playerId: F.orderedStarters(open)[0].id });
     let s = rest;
@@ -59,6 +59,61 @@ describe('treinar uma jogada', () => {
     const s = F.bookPlay(done, id);
     const last = F.playLessons(s).filter((l) => l.playId === id).at(-1)!;
     expect(last.to).toBeGreaterThan(last.from);
+  });
+});
+
+describe('o dia que o botão escolhe', () => {
+  /** O total da agenda como a tela o escreve, em décimos. */
+  const total = (s: F.FmCareerState) => Math.round(F.weekWorth(s)!.points * 10);
+  /** A jogada com que a tela abre, e a mais forte da defesa. */
+  const suggested = (s: F.FmCareerState) => (['TR', 'CT'] as const).map((side) =>
+    F.playsAgainst(s, F.getNextFmOpponent(s)!, s.selectedMapId).filter((p) => p.inBook && p.play.side === side).reduce((a, b) => (a.pp >= b.pp ? a : b)).play.id);
+  const kinds = (s: F.FmCareerState) => F.getWeeklySchedule(s).blocks.map((b) => b.kind);
+
+  it.each(['legacy', 'furia', 'm80', 'mibr'])('%s: é o treino cuja troca deixa a semana valendo mais, e o número é o total depois menos o de antes', (club) => {
+    const monday = quiet(career(club));
+    for (const s of [monday, F.studyRival(F.completeFmVeto(monday))]) for (const id of suggested(s)) {
+      const { day, next, change } = F.bestDay(s, id)!;
+      expect(F.playDays(next, id)).toContain(day);
+      expect([id, Math.round(change! * 10)]).toEqual([id, total(next) - total(s)]);
+      expect(change).toBeGreaterThan(0);
+      for (const d of F.openDays(s)) if (kinds(s)[d] !== 'DESCANSO') expect(F.weekWorth(F.bookPlay(s, id, d))!.points).toBeLessThanOrEqual(F.weekWorth(next)!.points);
+      // A folga não sai para dar lugar: a agenda se repete, e a semana seguinte começaria cansada.
+      expect(kinds(next).filter((k) => k === 'DESCANSO')).toHaveLength(1);
+    }
+  });
+
+  it('quando só dá para tirar o treino que o jogo pede, o número avisa que a semana cai, e a troca segue permitida', () => {
+    const studied = F.studyRival(F.completeFmVeto(quiet(career('legacy'))));
+    const kind = F.TOPIC_BLOCK[F.rivalAsk(studied, F.getNextFmOpponent(studied)!)];
+    const solo = F.orderedStarters(studied).slice(0, 3).map(({ id }) => ({ kind: 'AIM_DM' as const, playerId: id }));
+    const s = F.setWeeklySchedule(studied, [{ kind }, { kind }, ...solo]);
+    for (const id of suggested(s)) {
+      const { day, next, change } = F.bestDay(s, id)!;
+      expect(change).toBeLessThan(0);
+      expect(Math.round(change! * 10)).toBe(total(next) - total(s));
+      expect(F.getWeeklySchedule(s).blocks[day].kind).toBe(kind);
+      expect(F.playDays(F.bookPlay(s, id), id)).toEqual([day]);
+    }
+  });
+
+  it('na semana de descanso saem as folgas que passam de duas, e nunca a prometida', () => {
+    const left = (start: F.FmCareerState) => {
+      let s = F.setTrainingFocus(start, 'DESCANSO');
+      for (const id of [...book(s).plays.TR, ...book(s).plays.CT]) s = F.bookPlay(s, id);
+      return kinds(s).filter((k) => k === 'DESCANSO').length;
+    };
+    expect(left(open)).toBe(2);
+    const { id: playerId, nick: playerNick } = F.orderedStarters(open)[0], now = F.absWeek(open);
+    const word: F.PlayerPromise = {
+      id: 'folga', playerId, playerNick, kind: 'FOLGA', madeAbsWeek: now - 1, weeks: 3, deadlineAbsWeek: now + 2, target: 4, progress: 0, evaluatedWeeks: 0,
+      baselineSpot: null, status: 'ATIVA', closedAbsWeek: null,
+    };
+    expect(left(patch(open, { promises: [word] }))).toBe(4);
+  });
+
+  it('com a semana fechada ou sem jogo marcado há dia para escolher, e nenhum número', () => {
+    for (const s of [F.runWeeklySchedule(open), { ...open, nextOpponentId: null as unknown as string }]) expect(F.bestDay(s, book(open).plays.TR[0])).toMatchObject({ change: null });
   });
 });
 

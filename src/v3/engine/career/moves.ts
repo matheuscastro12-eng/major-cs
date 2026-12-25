@@ -10,7 +10,7 @@ import { TOPIC_BLOCK } from './review.ts';
 import { absWeek, getUserClub, startersOf, teamRatingParts, winProbability } from './shared.ts';
 import type { FmCareerState } from './types.ts';
 import { plannedDays } from './upset.ts';
-import { weekWorth } from './weekWorth.ts';
+import { weekChange, weekWorth } from './weekWorth.ts';
 
 /** `gain`: pontos de chance no mapa, quando dá para pôr em número. */
 export type PrepMove =
@@ -78,7 +78,7 @@ export function prepMoves(state: FmCareerState, mapId: MapId): PrepMove[] {
   const week = ask && weekWorth(state, mapId);
   if (ask && week) {
     // Marcado, vale o que os dias dele somam. Por marcar, o que a semana ganha com a troca, já sem o que sai da agenda.
-    const gain = ask.booked ? week.days.reduce((sum, d) => sum + (ask.days.includes(d.day) ? d.points : 0), 0) : weekWorth(trainAsked(state), mapId)!.points - week.points;
+    const gain = ask.booked ? week.days.reduce((sum, d) => sum + (ask.days.includes(d.day) ? d.points : 0), 0) : weekChange(week, weekWorth(trainAsked(state), mapId)!);
     moves.push({ kind: 'TRAIN', topic: ask.topic, block: ask.block, days: ask.days, booked: ask.booked, gain });
   }
   if (startersOf(getUserClub(state)).some((p) => p.fatigue > TIRED)) moves.push({ kind: 'REST', gain: pointsFor(chance, -teamRatingParts(state).fatigue) });

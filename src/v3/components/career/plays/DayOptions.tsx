@@ -22,7 +22,7 @@ export default function DayOptions({ s, set, day, map }: { s: F.FmCareerState; s
     { plays, others } = useMemo(() => {
       /** Quanto a semana anda com esta troca. Sem jogo marcado, ou com ela fechada, não há número. */
       const now = F.isWeekClosed(s) ? null : F.weekWorth(s),
-        gain = (next: Block) => (now ? F.weekWorth(F.setTrainingBlock(s, day, next))!.points - now.points : undefined),
+        gain = (next: Block) => (now ? F.weekChange(now, F.weekWorth(F.setTrainingBlock(s, day, next))!) : undefined),
         book = F.getMapPlaybook(s, map).plays;
       return {
         plays: [...book.TR, ...book.CT].map((playId) => {

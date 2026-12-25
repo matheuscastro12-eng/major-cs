@@ -77,6 +77,10 @@ function doneDays(state: FmCareerState, opponent: RealClub, mapId: MapId): { day
   return WORKDAYS.filter((d) => mask & (1 << d)).map((day, k) => ({ day, block: week.applied[k], strength: at(k + 1) - at(k) + (week.worth?.[day] ?? 0) }));
 }
 
+const tenth = (n: number): number => Math.round(n * 10) / 10 + 0;
+/** Quanto o total anda de uma semana para outra, na casa em que a tela escreve os dois: a subtração entre eles fecha com este número. */
+export const weekChange = (from: WeekWorth, to: WeekWorth): number => tenth(tenth(to.points) - tenth(from.points));
+
 /** null sem adversário marcado, ou com a partida da semana já jogada. */
 export function weekWorth(state: FmCareerState, mapId: MapId = state.selectedMapId): WeekWorth | null {
   const opponent = rivalOf(state);

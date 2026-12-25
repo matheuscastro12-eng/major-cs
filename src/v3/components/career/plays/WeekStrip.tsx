@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
 import * as F from "../../../engine/career/fmCareer";
-import { playName } from "../../../engine/plays";
 import { td, useI18n } from "../../../i18n";
 import type { MapId } from "../../../types";
 import { Icon } from "../../CsIcons";
@@ -15,6 +14,7 @@ import { FocusWeeks, WeekDrills, WhoGrows } from "../WeekWorth";
 import Bootcamp from "./Bootcamp";
 import DayOptions from "./DayOptions";
 import PlanDays from "./PlanDays";
+import { trainingName } from "./playText";
 import Pop from "./Pop";
 import WeekTotal from "./WeekTotal";
 import { BLOCK_ICON } from "./weekIcons";
@@ -67,7 +67,7 @@ export default function WeekStrip({ s, set, map, focus, total }: {
           {reserved(i) && <span className="pl-reserved"> {t("plays.plan.mark")}</span>}
         </small>
         <span className="pl-icon" aria-hidden="true"><Icon name={BLOCK_ICON[b.kind]} size={18} /></span>
-        <b>{lesson ? t(playName(lesson.playId)) : td(F.TRAINING_BLOCKS[b.kind].label)}</b>
+        <b>{trainingName(b, lesson)}</b>
         <span className="pl-about">{lesson ? `${where} · ${lesson.from} → ${lesson.to}` : b.playerId ? nickOf(s, b.playerId) : opponentId ? clubOf(s, opponentId)?.name : where}</span>
         {!closed && points !== undefined && <strong data-bad={points < -0.05 || undefined}><NumberShift value={points} digits={1} format={tenths} bare /></strong>}
       </>
