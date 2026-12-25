@@ -1633,6 +1633,7 @@ export async function createMatchScene(
     // Mãos na bomba: quem planta segura a C4 e digita o código, quem desarma pega o alicate.
     const onBomb = onTape ? a.busy : !clip && ((m.c4State === 'planted' && unit.id === m.defuserId) || (m.c4State === 'carried' && unit.hasC4 && (m.plantProgressSec ?? 0) > 0));
     if (clock >= grenadeUntil) viewmodel.equip(onBomb ? (unit.side === 'TR' ? 'C4' : 'DEFUSER') : a.model, unit.side, getProps().weaponSticker, cosmetics);
+    handLibrary.dressSleeve(unit.side, ...models.sleeveOf(unit.side, povIndex));
     if (justCut) {
       viewmodel.settle();
       turn.yaw = a.yaw;
