@@ -89,7 +89,7 @@ describe('a mesa do portal na carreira', () => {
       const deals = shown.flatMap((a) => (a.fact?.kind === 'NEGOCIO' ? [a.fact.playerId] : []));
       expect(new Set(deals).size).toBe(deals.length);
       expect(shown.filter((a) => a.kind === 'CIRCUITO' && a.clubIds.includes('pain'))).toEqual([]);
-      if (s.week > 2) expect(medium).toHaveLength(3);
+      expect(medium).toHaveLength(3);
     }
   });
 

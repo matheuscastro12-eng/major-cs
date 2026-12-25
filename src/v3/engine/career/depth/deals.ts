@@ -9,6 +9,7 @@ import {
 } from '../shared.ts';
 import { absDay, closeDecision, CLOSING_DAY, findDecision, firstDayOf, getDiary, isPending, onCooldown, openDecision, setCooldown, addNote } from '../diary.ts';
 import type { FmCareerState, FmDecision, FmMatchRecord } from '../types.ts';
+import { tellDeal, tellSale } from '../news.ts';
 import { marketPull } from '../story/effects.ts';
 import { advanceAcademyFocus } from './academy.ts';
 import { refuseOffer } from './lockerRoom.ts';
@@ -323,7 +324,7 @@ export function acceptSaleOffer(state: FmCareerState, id: string, deal?: { later
   const buyer = state.clubs.find((c) => c.id === buyerId)!;
   let next = forgetPlayer(moveToRival(state, player, buyerId, priceK, undefined, deal?.laterK), playerId);
   if (player.isStarter) next = shiftChemistry(next, SALE_STARTER_CHEMISTRY);
-  next = pushNews(next, { category: 'Mercado', title: `${player.nick} vai para ${buyer.name}`, body: `${formatMoneyK(priceK)} entram no caixa.` });
+  next = pushNews(tellSale(state, next, player, buyer, priceK, 'VENDA'), { category: 'Mercado', title: `${player.nick} vai para ${buyer.name}`, body: `${formatMoneyK(priceK)} entram no caixa.` });
   next = closeDecision(settleLetter(next, messageId, `${player.nick} foi vendido por ${formatMoneyK(priceK)}.`), id, 'SOLD');
   return addNote(next, { code: 'SOLD', refId: playerId, delta: priceK });
 }
@@ -339,7 +340,7 @@ export function checkReleaseClauses(state: FmCareerState): FmCareerState {
     if (!releaseClauseK || player.loan || releaseClauseK > Math.min(player.buyoutK * 1.3, saleCapK(state, player)) || rng() >= RELEASE_CHANCE) continue;
     const [buyer] = interestedClubs(state, state.userClubId, player, releaseClauseK, 1, CLOSING_DAY);
     if (!buyer) continue;
-    return pushInbox(shiftChemistry(moveToRival(state, player, buyer.id, releaseClauseK), -4), {
+    return pushInbox(tellSale(state, shiftChemistry(moveToRival(state, player, buyer.id, releaseClauseK), -4), player, buyer, releaseClauseK, 'MULTA'), {
       from: 'DIRETORIA', senderName: 'Conselho do clube', subject: `${buyer.name} pagou a multa de ${player.nick}`, link: 'MERCADO', choices: [],
       body: `Entraram ${formatMoneyK(releaseClauseK)}. A cláusula estava no contrato e não havia o que fazer.`,
     });
@@ -564,7 +565,8 @@ function loseWar(state: FmCareerState, war: TransferBiddingWar, status: 'PERDIDA
   const next = saveWar(moveToRival(state, found.player, winner.clubId, winner.bidK), {
     ...war, status, log: [`${winner.clubName} fechou por ${formatMoneyK(winner.bidK)}.`, ...war.log],
   });
-  return pushNews(next, { category: 'Mercado', title: `${war.playerNick} fecha com ${winner.clubName}`, body: `${formatMoneyK(winner.bidK)} pagos ao ${war.sellerName}.` });
+  const told = tellDeal(next, { player: found.player, from: { id: war.sellerClubId, name: war.sellerName }, to: { id: winner.clubId, name: winner.clubName }, priceK: winner.bidK, weight: 2 });
+  return pushNews(told, { category: 'Mercado', title: `${war.playerNick} fecha com ${winner.clubName}`, body: `${formatMoneyK(winner.bidK)} pagos ao ${war.sellerName}.` });
 }
 
 /** Os rivais respondem ao novo cenário: cobrem até o próprio teto ou saem. */

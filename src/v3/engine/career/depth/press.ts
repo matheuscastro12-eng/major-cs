@@ -6,6 +6,7 @@ import { clamp, decimalText, formatMoneyK } from '../../career.ts';
 import { publishArticle, shiftFans } from '../../hltv/hltvEngine.ts';
 import { getBoardReport } from '../board.ts';
 import type { BoardReport } from '../board.ts';
+import { getDiary } from '../diary.ts';
 import { absWeek, getUserClub, mean, pushInbox, shiftBoard, shiftChemistry, updateUserPlayers } from '../shared.ts';
 import { personOf } from '../story/people.ts';
 import type { FmCareerState, FmMatchRecord, InboxChoice, SponsorGoal } from '../types.ts';
@@ -125,6 +126,12 @@ const answerOf = (press: PressConference) => press.answers.find((a) => a.tone ==
 const lastWord = (state: FmCareerState, clubId: string) => getDepth(state).press
   .find((p) => p.opponentId === clubId && p.answeredTone === 'TRASH_TALK' && absWeek(state) - absWeek(p) <= WORD_WEEKS);
 
+/** A provocação a este clube que o placar ainda não cobrou, como saiu na coletiva. */
+export function openTaunt(state: FmCareerState, clubId: string): string | undefined {
+  const word = lastWord(state, clubId);
+  return word && !word.settled ? answerOf(word)?.label : undefined;
+}
+
 /** O que a frase rende quando o placar dá razão a ela, e o que custa quando não dá. */
 const WORD_KEPT = { fans: 3, board: 1 };
 const WORD_LOST = { fans: -4, board: -2 };
@@ -132,7 +139,7 @@ const WORD_LOST = { fans: -4, board: -2 };
 /** O placar cobra a provocação que estava no ar, uma vez. */
 function settleWord(state: FmCareerState, clubId: string, won: boolean): { state: FmCareerState; recall?: PressRecall } {
   const word = lastWord(state, clubId);
-  const label = word && !word.settled && answerOf(word)?.label;
+  const label = openTaunt(state, clubId);
   if (!word || !label) return { state };
   const { fans, board } = won ? WORD_KEPT : WORD_LOST;
   const next = withDepth(shiftBoard({ ...state, hltv: shiftFans(state.hltv, fans) }, board), {
@@ -211,9 +218,11 @@ export function answerPressConference(state: FmCareerState, pressId: string, ton
   };
   // Humildade não rende manchete.
   if (tone !== 'HUMILDE_PROFISSIONAL') {
-    next = { ...next, hltv: publishArticle(next.hltv, next, {
+    const us = getUserClub(state).name;
+    next = { ...next, hltv: publishArticle(next.hltv, { season: state.season, week: state.week, day: getDiary(state).day }, {
       kind: 'ENTREVISTA', weight: tone === 'TRASH_TALK' ? 2 : 1, clubIds: [state.userClubId, press.opponentId],
-      headline: `“${answer.label}”: técnico do ${getUserClub(state).name} ${tone === 'TRASH_TALK' ? `provoca ${press.opponentName}` : 'fala na coletiva'}`, lead: answer.outcome, paragraphs: [],
+      headline: tone === 'TRASH_TALK' ? `“${answer.label}”: técnico de ${us} provoca ${press.opponentName}` : `“${answer.label}”, diz o técnico de ${us}`,
+      lead: answer.outcome, paragraphs: [press.question],
     }, tone === 'COBRAR_DESEMPENHO' ? 'RUIM' : 'NEUTRO') };
   }
   next = shiftRivalry(next, press.opponentId, answer.rivalry, `“${answer.label}”, disse o técnico na coletiva.`);
