@@ -52,12 +52,14 @@ export interface VistaInput {
   /** Peça do catálogo (palmeira, antena), ou falso se não existe. */
   put: (name: string, at: Vec3, yaw: number, options?: Record<string, unknown>) => boolean;
   palms: number;
+  /** Metros quadrados de chão jogado dentro de uma caixa; medidas em metros. */
+  trodden: (box: { at: Vec3; yaw: number; w: number; h: number; d: number }) => number;
 }
 
 const span = (rand: Rand, a: number, b: number) => a + (b - a) * rand();
 const pick = <T>(rand: Rand, list: readonly T[]): T => list[Math.floor(rand() * list.length) % list.length];
 
-export function buildVista({ kit, pos, metre, heightAt, sun, style, seed, put, palms }: VistaInput): string {
+export function buildVista({ kit, pos, metre, heightAt, sun, style, seed, put, palms, trodden }: VistaInput): string {
   const rand = seeded(seed);
   // ── Onde já há mapa, em casas de 1 m, e a que distância cada ponto está dele ──
   let [minX, maxX, minZ, maxZ] = [Infinity, -Infinity, Infinity, -Infinity];
@@ -203,10 +205,14 @@ export function buildVista({ kit, pos, metre, heightAt, sun, style, seed, put, p
     kit.add('carved', g, tone, [0, y, 0], { shade: span(rand, 0.85, 1.12) });
     kit.box('plaster', [a * 2, 0.12, b * 2], '#8a7a66', [0, y - 0.05, 0], { bevel: 0, hide: '+y' });
   };
-  const house = (x: number, z: number, near: boolean) => {
+  /** Falso quando a casa cairia onde se joga: há base cujo piso é uma placa só, que `far` não conta como construção. */
+  const house = (x: number, z: number, near: boolean): boolean => {
     const y = heightAt(x, z);
     const yaw = (rand() < 0.7 ? 0 : Math.PI / 2) + (rand() - 0.5) * 0.1;
     const [w, d] = [span(rand, 6.5, 12.5), span(rand, 6.5, 11.5)];
+    /** Há chão jogado sob este volume, com meio metro de folga? `off` vai para o lado da casa. */
+    const onFloor = (off: number, bw: number, bd: number) => trodden({ at: [x + Math.cos(yaw) * off * metre, y - 3 * metre, z - Math.sin(yaw) * off * metre], yaw, w: bw + 1, h: style.high + 6, d: bd + 1 }) > 0;
+    if (onFloor(0, w, d)) return false;
     // Sobra uns 3 m para a mureta e o segundo volume.
     const h = Math.min(span(rand, style.low, style.high) * (near ? 1 : 1.1), Math.max(3.2, shade(x, z, Math.max(w, d) / 2) - 3));
     const [wall, trim, accent] = [pick(rand, style.walls), pick(rand, style.trims), pick(rand, style.accents)];
@@ -227,8 +233,14 @@ export function buildVista({ kit, pos, metre, heightAt, sun, style, seed, put, p
     // Segundo volume: mais alto e menor, ou um puxado do lado.
     const kind = rand();
     if (style.roof === 'flat' && kind < 0.42) body(w * span(rand, 0.45, 0.65), h + span(rand, 2.6, 3.4), d * span(rand, 0.5, 0.8), [w * span(rand, -0.16, 0.16), 0, d * span(rand, -0.1, 0.1)], h, span(rand, 0.95, 1.08));
-    else if (kind < 0.7) body(w * 0.55, h * span(rand, 0.5, 0.72), d * 0.8, [(rand() < 0.5 ? -1 : 1) * w * 0.7, 0, 0], -3, span(rand, 0.88, 1.02));
+    else if (kind < 0.7) {
+      const [up, side] = [h * span(rand, 0.5, 0.72), rand() < 0.5 ? -1 : 1];
+      // O puxado passa do espaço reservado para a casa: na Inferno ele fechava a Banana. Vai para o lado livre, ou some dentro dela.
+      const way = [side, -side].find((v) => !onFloor(v * w * 0.7, w * 0.55, d * 0.8)) ?? 0;
+      body(w * 0.55, up, d * 0.8, [way * w * 0.7, 0, 0], -3, span(rand, 0.88, 1.02));
+    }
     built.push({ x, z, r: Math.max(w, d) * 0.62 });
+    return true;
   };
   /** Um ponto entre `a` e `b` metros da construção mais próxima. */
   const spot = (a: number, b: number): [number, number] | null => {
@@ -369,14 +381,12 @@ export function buildVista({ kit, pos, metre, heightAt, sun, style, seed, put, p
   for (let tries = 0; tries < style.near * 40 && close < style.near; tries++) {
     const p = spot(6.5, 26);
     if (!p || !room(p[0], p[1], 6, 0.92)) continue;
-    house(p[0], p[1], true);
-    close++;
+    if (house(p[0], p[1], true)) close++;
   }
   for (let tries = 0; tries < style.far * 30 && distant < style.far; tries++) {
     const p = spot(26, 70);
     if (!p || !room(p[0], p[1], 6, 0.95)) continue;
-    house(p[0], p[1], false);
-    distant++;
+    if (house(p[0], p[1], false)) distant++;
   }
   // Árvores entre as casas.
   for (let tries = 0; tries < palms * 40 && trees < palms; tries++) {

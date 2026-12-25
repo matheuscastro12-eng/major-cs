@@ -2424,7 +2424,7 @@ const ENGINE_POINTS_PER_LOGIT = 43.6;
  */
 export const ENGINE_SIDE: Record<MapId, { hold: number; retake: number }> = {
   de_mirage: { hold: 0.3, retake: -0.75 }, de_inferno: { hold: 0.18, retake: -0.5 }, de_dust2: { hold: 0.17, retake: -0.4 }, de_ancient: { hold: 0.17, retake: -0.75 },
-  de_anubis: { hold: 0.26, retake: -0.5 }, de_nuke: { hold: 0.26, retake: -0.75 }, de_train: { hold: 0.34, retake: -0.4 },
+  de_anubis: { hold: 0.34, retake: -0.7 }, de_nuke: { hold: 0.26, retake: -0.75 }, de_train: { hold: 0.34, retake: -0.6 },
 };
 
 /**
