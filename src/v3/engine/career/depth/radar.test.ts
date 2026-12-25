@@ -38,7 +38,17 @@ describe('a lista', () => {
     expect(list.length).toBeGreaterThan(200);
     expect(new Set(list.map((t) => t.player.id)).size).toBe(list.length);
     expect(list.some((t) => mine.has(t.player.id) || t.player.loan)).toBe(false);
-    expect(F.marketTargets(world).map((t) => t.player.id)).toEqual(list.map((t) => t.player.id));
+    expect(F.marketTargets({ ...world }).map((t) => t.player.id)).toEqual(list.map((t) => t.player.id));
+  });
+
+  it('lê o save uma vez, e a conta é a mesma de quem pergunta por um jogador só', () => {
+    expect(F.marketTargets(world)).toBe(list);
+    for (const { player, view, priceK, salaryK, will, blocker } of list) {
+      expect({ nick: player.nick, view, priceK, salaryK, will, blocker }).toEqual({
+        nick: player.nick, view: F.getScoutedPlayerView(world, player), priceK: F.priceRange(world, player), salaryK: F.salaryRange(world, player),
+        will: F.getPlayerWill(world, player), blocker: F.tableBlocker(world, F.tableKindOf(world, player), player.id),
+      });
+    }
   });
 
   it('a faixa da lista é a faixa com que a mesa abre', () => {

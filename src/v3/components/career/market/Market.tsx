@@ -129,7 +129,8 @@ function Waiting({ s, set, contracts }: Props & { contracts: string[] }) {
 function Finder({ s, set }: Props) {
   const { t } = useI18n();
   const [query, search] = useState(""),
-    [role, only] = useState(""),
+    // Quem saiu da análise à procura de uma função já chega com ela marcada.
+    [role, only] = useState<string>(() => F.huntsOf(s)[0]?.role ?? ""),
     [affordable, afford] = useState(true),
     [willing, reach] = useState(true),
     [order, sortBy] = useState<SortKey>("score"),

@@ -4,7 +4,7 @@ import { t, td, tk } from "../../i18n";
 import * as F from "../../engine/career/fmCareer";
 import { getFmDesk } from "../../engine/career/pressDesk";
 import { findMatch } from "../../engine/hltv/desk";
-import { parseFmHash, RIVAL } from "./fmRoutes";
+import { arrivalStep, parseFmHash, RIVAL } from "./fmRoutes";
 import type { PageId } from "./fmRoutes";
 import { mailSubject } from "./fmText";
 
@@ -25,6 +25,7 @@ export const PAGE_NAME: Record<PageId, TranslationKey> = {
 };
 
 export function pageName(s: F.FmCareerState, hash: string): string {
+  if (arrivalStep(hash)) return t("chegada.titulo");
   const { page, view, sub, item } = parseFmHash(hash);
   if (view === "torneio") return td(F.getCompetitionView(s, sub)?.name ?? t("hltv.torneios"));
   if (view === "resultado") {

@@ -25,9 +25,14 @@ export const brokenPromises = (state: FmCareerState, playerId: string): number =
 /** Mesmo save, mesma semana e mesmo assunto: mesmo sorteio. */
 export const rngFor = (s: FmCareerState, topic: string): Rng => makeRng(hashSeed(`${s.userClubId}-${absWeek(s)}-${topic}`));
 
+const ours = new WeakMap<FmCareerState, RealClub>();
+/** O estado nunca muda no lugar, então cada um procura o clube na lista uma vez só. */
 export function getUserClub(state: FmCareerState): RealClub {
+  const known = ours.get(state);
+  if (known) return known;
   const club = state.clubs.find((c) => c.id === state.userClubId);
   if (!club) throw new Error(`Clube do usuário fora do save: ${state.userClubId}`);
+  ours.set(state, club);
   return club;
 }
 

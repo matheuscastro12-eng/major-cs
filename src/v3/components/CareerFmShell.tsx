@@ -18,7 +18,8 @@ import FmPreMatchScreen from "./career/FmPreMatchScreen";
 import FmResultScreen from "./career/FmResultScreen";
 import FmTacticsScreen from "./career/FmTacticsScreen";
 import FmTournamentScreen from "./career/FmTournamentScreen";
-import { atStop, fmHref, itemMissing, parseFmHash, PHONE } from "./career/fmRoutes";
+import Arrival from "./career/arrival/Arrival";
+import { arrivalHref, arrivalStep, atStop, fmHref, itemMissing, parseFmHash, PHONE } from "./career/fmRoutes";
 import type { PageId } from "./career/fmRoutes";
 import CareerView from "./career/CareerView";
 import { PAGE_NAME, pageName } from "./career/pageName";
@@ -63,14 +64,8 @@ function Selection({ s, set, tab }: Props) {
     [region, R] = useState("");
   function start(id: string, customClub?: F.CustomClubInput) {
     if (s && !confirm(t("career.substituirACarreiraAtual"))) return;
-    set(
-      F.createFmCareer(id, {
-        customClub,
-        careerMode: br ? "BRASIL_MAJOR" : "GLOBAL",
-        matchSalt: String(randomSeed()),
-      }),
-    );
-    location.hash = "carreira/hub";
+    const career = F.createFmCareer(id, { customClub, careerMode: br ? "BRASIL_MAJOR" : "GLOBAL", matchSalt: String(randomSeed()) });
+    go(arrivalHref("clube"), () => set(F.openFirstDay(career)));
   }
   return (
     <main className="selection" data-screen-in>
@@ -122,9 +117,13 @@ function Selection({ s, set, tab }: Props) {
   );
 }
 export default function Manager(props: Props) {
-  const { s, tab } = props;
+  const { s, set, tab, hash } = props;
   if (!s || ["novo", "brasil"].includes(tab))
     return <Selection key={tab} {...props} />;
+  // Carreira nova passa pela análise do elenco antes da Visão Geral. Depois, só por este endereço.
+  const { page, view } = parseFmHash(hash),
+    step = arrivalStep(hash) ?? (page === "hub" && !view && F.firstDayWaits(s) ? "clube" : null);
+  if (step) return <Arrival s={s} set={set} step={step} />;
   return <FmShell {...props} s={s} />;
 }
 

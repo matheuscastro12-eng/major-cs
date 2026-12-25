@@ -78,6 +78,8 @@ export interface PlayerWill {
   reasons: WillReason[];
 }
 export const WILL_REFUSES = 18;
+/** Vontade que cada promessa quebrada no último ano tira de quem é de fora. */
+export const BROKEN_WILL = -9;
 
 /** A altura da tabela em que jogam times deste nível, para quem está sem clube. */
 const LEVELS = REAL_CLUBS.map((c) => mean(startersOf(c).map((p) => p.overall)));
@@ -115,7 +117,7 @@ export function getPlayerWill(state: FmCareerState, player: RealPlayer): PlayerW
     const language = getLanguageAdaptation(state, player);
     add(language >= 100 ? 'MESMO_IDIOMA' : 'OUTRO_IDIOMA', language >= 100 ? 8 : language < 45 ? -13 : -4);
     const broken = brokenLastYear(state);
-    add('PALAVRA', -9 * Math.min(3, broken), { count: broken });
+    add('PALAVRA', BROKEN_WILL * Math.min(3, broken), { count: broken });
     if (!club) add('SEM_CLUBE', 14);
     else {
       if (!player.isStarter) add('RESERVA', 15, { club: club.name });
@@ -151,8 +153,7 @@ export function clubLimitK(state: FmCareerState, seller: RealClub, player: RealP
 }
 
 /** O menor pacote mensal que o jogador aceita, em mil. Vontade alta barateia; falta de vontade se paga em salário. Na renovação entra a relação com o técnico. */
-export function playerLimitK(state: FmCareerState, player: RealPlayer, temper: DealTemper): number {
-  const { score } = getPlayerWill(state, player);
+export function playerLimitK(state: FmCareerState, player: RealPlayer, temper: DealTemper, { score } = getPlayerWill(state, player)): number {
   if (player.clubId === state.userClubId) {
     return Math.max(1, renewalAskK(player, 24, brokenPromises(state, player.id)) * (1 + askShift(state, player.id)) * PLAYER_LIMIT[temper] * (1.06 - (score / 100) * 0.12) * mood(state, player.id));
   }

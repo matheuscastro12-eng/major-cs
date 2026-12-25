@@ -10,6 +10,7 @@ import { closeAntiStrat, growFamiliarity } from './playbook.ts';
 import { coolRivalries, recordRivalryMatch, sendPreMatchPress } from './press.ts';
 import { advanceScouts, getPersonalityTraits } from './scouting.ts';
 import { chargeRiders, payGoalBonuses, pruneTies } from './signing.ts';
+import { settleStay } from './squadCalls.ts';
 import { advanceCondition, applyTravel, conditionSkillDelta, endRest, refreshStaffMarket } from './staff.ts';
 import { closeStoryWeek, openStoryWeek } from '../story/story.ts';
 
@@ -25,6 +26,8 @@ export * from './radar.ts';
 export * from './scouting.ts';
 export * from './selling.ts';
 export * from './signing.ts';
+export { huntsOf, STAY, stayToll, stayUntil } from './squadCalls.ts';
+export type { Hunt, StayToll } from './squadCalls.ts';
 export * from './staff.ts';
 export * from './table.ts';
 export * from './transfers.ts';
@@ -73,7 +76,7 @@ function breakThrough(state: FmCareerState): FmCareerState {
 
 /** Fim da semana, ainda no calendário dela. */
 export const closeDepthWeek = (state: FmCareerState): FmCareerState =>
-  coolRivalries(pruneTies(advanceDeals(advanceScouts(breakThrough(advanceCondition(advanceLockerRoom(closeStoryWeek(chargeRiders(endRest(evaluatePromisesWeekly(state)))))))))));
+  coolRivalries(pruneTies(advanceDeals(advanceScouts(breakThrough(advanceCondition(advanceLockerRoom(closeStoryWeek(chargeRiders(endRest(settleStay(evaluatePromisesWeekly(state))))))))))));
 
 /** Começo da semana nova, com adversário definido. */
 export function openDepthWeek(state: FmCareerState, isNewMonth: boolean): FmCareerState {

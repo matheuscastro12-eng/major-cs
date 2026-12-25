@@ -15,7 +15,7 @@ export const whyText = ({ code, data }: F.Interest) =>
   t(code === "JOVEM" && data.low === data.high ? "mkt.why.young" : code === "FIM_CONTRATO" && data.months === 1 ? "mesa.will.contractOne" : WHY[code], code === "EM_ALTA" ? { rating: decimal(Number(data.rating), 2) } : data);
 
 const NEED = {
-  VAGA: "mkt.need.VAGA", ELO_FRACO: "mkt.need.ELO_FRACO", CONTRATO: "mkt.need.CONTRATO", IDADE: "mkt.need.IDADE", SEM_RESERVA: "mkt.need.SEM_RESERVA",
+  PROCURA: "mkt.need.PROCURA", VAGA: "mkt.need.VAGA", ELO_FRACO: "mkt.need.ELO_FRACO", CONTRATO: "mkt.need.CONTRATO", IDADE: "mkt.need.IDADE", SEM_RESERVA: "mkt.need.SEM_RESERVA",
 } as const satisfies Record<F.NeedCode, TranslationKey>;
 export const needText = (n: F.SquadNeed) => t(n.code === "CONTRATO" && n.value === 1 ? "mkt.need.contractOne" : NEED[n.code], { nick: n.player?.nick, value: n.value, role: n.role ? td(ROLE[n.role]) : "" });
 

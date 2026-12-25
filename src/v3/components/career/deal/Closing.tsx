@@ -6,7 +6,7 @@ import type { RealPlayer } from "../../../data/realTeams";
 import { clubOf, languageText, saleReason, signed } from "../fmText";
 import { moneyK } from "../fmWeek";
 import { LEVER, pieceText, ppText, promiseLabel, signProblemText, toneOf, wishText } from "./dealText";
-import { Effect, SaleEffects } from "./Effect";
+import { Effect, SaleEffects, WordEffects } from "./Effect";
 import { usePress } from "./press";
 
 type Props = { s: F.FmCareerState; table: F.NegotiationTable; player: RealPlayer };
@@ -95,6 +95,7 @@ export function Signing({ s, set, table, player, onSign }: Props & { set: (next:
               ) : (
                 <Effect label={t("mesa.close.field")} value={ppText(0)} note={t("mesa.close.fieldBench")} />
               )}
+              <WordEffects words={impact.words} />
               {impact.out && <Effect label={t("mesa.close.out")} value={impact.out.nick} tone="down" note={t("mesa.close.morale", { value: signed(impact.out.morale) })} />}
               <Effect
                 label={t("career.quimica")}

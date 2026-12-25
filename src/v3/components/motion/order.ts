@@ -1,4 +1,4 @@
-import type { PageId } from "../career/fmRoutes";
+import type { ArrivalStep, PageId } from "../career/fmRoutes";
 import type { Over } from "./over";
 import type { Order } from "./screen";
 
@@ -11,6 +11,7 @@ export const ORDER: Order = {
   ...Object.fromEntries(PAGES.map((page) => [`carreira/${page}`, []])),
   carreira: PAGES,
   "carreira/hltv": PORTAL,
+  "carreira/chegada": ["clube", "elenco", "decisao"] satisfies ArrivalStep[],
   solo: ["hub", "radar", "jornada", "evolucao", "hltv"],
   "solo/hltv": PORTAL,
   ut: ["elenco", "evolucoes", "totw", "online", "competitivo", "suico", "arena", "passe", "packs", "capsulas", "dmes", "mercado"],
