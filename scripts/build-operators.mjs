@@ -6,7 +6,8 @@
 // O corpo é posto na pose de repouso do Soldier e ganha os ossos dele. Os dedos já saem fechados e sem osso:
 // são 40 ossos a menos por jogador para animar.
 // O tecido sai cinza na foto, só com dobras e costura. A cor vem do jogo, por jogador: a máscara diz o que é camisa,
-// calça e colete (vermelho e azul da textura de rugosidade; o verde é a rugosidade).
+// calça e colete (vermelho e azul da textura de rugosidade; o verde é a rugosidade). O que é do clube (braçadeira, fita do
+// capacete e do ombro) vai marcado no alfa da cor, e o escudo tem o seu quadrado no atlas: a imagem dele é o jogo que põe.
 import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
@@ -57,7 +58,7 @@ const CURL = {
 // ─── Pintura ─────────────────────────────────────────────────────────────────
 
 /** Máscara de cada tecido: vermelho e azul. Os dois juntos são o colete; no casco, o jogo troca pela cor do capacete. */
-const DYE = { top: [1, 0], pants: [0, 1], gear: [1, 1], shell: [1, 1] };
+const DYE = { top: [1, 0], pants: [0, 1], gear: [1, 1], shell: [1, 1], club: [0, 0] };
 /** Cor pronta (linear) do que não muda por jogador. */
 const FIXED = {
   black: () => [0.031, 0.032, 0.036], metal: () => [0.105, 0.105, 0.11],
@@ -68,9 +69,10 @@ const FIXED = {
 const ROUGH = {
   top: [0.98, 0.2, 0.88], pants: [0.94, 0.3, 0.76], gear: [0.8, 0.5, 0.52], shell: [0.52, 0.5, 0.34],
   black: [0.62, 1, 0.3], metal: [0.42, 0.9, 0.22], glove: [0.62, 0.5, 0.36], boot: [0.55, 0.6, 0.27], skin: [0.6, 0.3, 0.42],
+  club: [0.9, 0.2, 0.74],
 };
 /** Quem veste por cima de quem: o de baixo ganha a sombra de quem o cobre. */
-const LAYER = { skin: 0, top: 1, pants: 1, glove: 2, boot: 2, gear: 3, shell: 4, black: 4, metal: 5 };
+const LAYER = { skin: 0, top: 1, pants: 1, glove: 2, boot: 2, gear: 3, shell: 4, black: 4, club: 4, metal: 5 };
 const KINDS = Object.keys(LAYER);
 /** Cinza médio do tecido na foto: o jogo divide por ele. */
 const CLOTH_GREY = 0.32;
@@ -110,7 +112,8 @@ const REGION = {
     return v < 0.5 ? 'pants' : 'top';
   },
   m158_head: (u, v, r, g, b) => (r - b > 0.09 ? 'skin' : 'gear'),
-  m158_helmet: (u, v) => (v > 0.56 && v < 0.98 ? 'shell' : 'black'),
+  // A tira dos óculos dá a volta no capacete: é a fita do clube.
+  m158_helmet: (u, v) => (v > 0.56 && v < 0.98 ? 'shell' : v > 0.236 && v < 0.362 && u < 0.84 ? 'club' : 'black'),
   sm005_helmet: (u, v) => (v > 0.26 && v < 0.65 ? 'shell' : 'black'),
   sm005_equipment: (u, v) => (u > 0.86 && v > 0.8 ? 'black' : 'gear'),
   m158_equipment: () => 'black',
@@ -315,8 +318,8 @@ function build(parts) {
 
 /** Amostras de tecido no pedaço vazio do quadrado da cabeça: [x, y, largura, altura] em pixels do atlas. */
 const SWATCH = {
-  webbing: [1026, 278, 148, 232], harness: [1178, 278, 148, 232], cloth: [1330, 278, 96, 114], scarf: [1330, 396, 96, 114],
-  knit: [1430, 278, 104, 114], hard: [1430, 396, 104, 114],
+  webbing: [1026, 278, 148, 114], harness: [1178, 278, 148, 114], cloth: [1330, 278, 96, 114], scarf: [1330, 396, 96, 114],
+  knit: [1430, 278, 104, 114], hard: [1430, 396, 104, 114], club: [1026, 396, 148, 114], crest: [1178, 396, 148, 114],
 };
 const onSwatch = (name, u, v) => {
   const [x, y, w, h] = SWATCH[name];
@@ -440,6 +443,8 @@ function stick(m, geometry, { face, x = 0, y = -12, z, swatch, sink = 0.5, lean 
 const pouch = (w, h, d, r = 1, segments = 1) => new RoundedBoxGeometry(w, h, d, segments, r).translate(0, 0, d / 2);
 const bone = (name) => [[NAMES.indexOf(name), 1]];
 const rest = (name) => joints.get(name).clone().applyMatrix4(toSoldier);
+/** Daqui para cima, a alça do colete é a fita do clube: é o que se vê de cima e de frente. */
+const SHOULDER = 139.5;
 /** Centro do crânio e a linha da testa, inclinada para a nuca. */
 const SKULL = [0, -18, 167];
 const brow = (front, back) => { const k = (front - back) / 24; return [0, -k, 1, front + 6 * k]; };
@@ -489,11 +494,39 @@ function seat(m, model, slots) {
   }
 }
 
+/**
+ * Remendo do escudo: uma grade fina que assenta no pano, com a imagem inteira nela. `ray` dá de onde sai o raio de cada ponto
+ * (u para a direita de quem olha, v para baixo) e `dir` para onde ele vai.
+ */
+function badge(m, { ray, dir, out = 0.35, stiff = 0.6, grid = 4 }) {
+  const hits = Array.from({ length: (grid + 1) ** 2 }, (_, i) => cast(m, ray((i % (grid + 1)) / grid, Math.floor(i / (grid + 1)) / grid), dir));
+  // O remendo é duro: não desce em cada costura, fica esticado por cima delas.
+  const depth = hits.map(({ p }) => dir.dot(p));
+  const top = Math.min(...depth);
+  const face = hits.reduce((sum, { n }) => sum.add(n), new THREE.Vector3()).normalize();
+  const ids = hits.map(({ p, n, pairs }, i) => vertex(m, {
+    p: p.clone().addScaledVector(dir, (top - depth[i]) * stiff * 0.5 - out), n: n.clone().lerp(face, stiff).normalize(), pairs,
+    uv: onSwatch('crest', (i % (grid + 1)) / grid, Math.floor(i / (grid + 1)) / grid),
+  }));
+  return Array.from({ length: grid * grid }, (_, k) => {
+    const a = Math.floor(k / grid) * (grid + 1) + (k % grid);
+    return [a, a + grid + 1, a + grid + 2, a, a + grid + 2, a + 1].map((i) => ids[i]);
+  }).flat();
+}
+/** O mesmo remendo numa peça dura: um quadrado de `size` cm, um fio acima da face que está a `high` cm do corpo. */
+const plate = (m, size, at, high, x = 0) => stick(m, new THREE.PlaneGeometry(size, size).translate(x, 0, 0), { ...at, swatch: 'crest', sink: -high - 0.15 });
+
 const WEAR = {
+  /** Escudo do clube nos dois braços, logo acima da braçadeira, e nas costas. */
+  crest(m) {
+    const [shoulder, elbow, near, far] = [25.6, 33, -25.2, -17.2];
+    const arm = (s) => badge(m, { dir: new THREE.Vector3(0, 0, -1), ray: (u, v) => new THREE.Vector3(s * (shoulder + v * (elbow - shoulder)), s < 0 ? far + u * (near - far) : near + u * (far - near), 220) });
+    return [...arm(-1), ...arm(1), ...badge(m, { dir: new THREE.Vector3(0, 1, 0), ray: (u, v) => new THREE.Vector3((u - 0.5) * 13.4, -120, 137.4 - v * 13.4), stiff: 0.9 })];
+  },
   /** Cinto no peito e no quadril, alças por cima do ombro e três porta-carregadores com o carregador de fora. */
   rig(m) {
     const out = [[106, 111], [96.5, 100.5]].flatMap(([low, high]) => shell(m, { planes: [[0, 0, 1, low], [0, 0, -1, -high]], out: 0.9, swatch: 'harness' }));
-    for (const s of [-1, 1]) out.push(...strap(m, s, 8.2, 4, 0.8, 110, 'harness'));
+    for (const s of [-1, 1]) out.push(...strap(m, s, 8.2, 4, 0.8, 110, 'harness'), ...strap(m, s, 8, 4.4, 1.15, SHOULDER, 'club'));
     for (const x of [-9.6, 0, 9.6]) {
       const at = { face: 'front', x, z: 112, lean: 0.55 };
       out.push(...stick(m, pouch(8.2, 14, 4.2, 1.1), { ...at, swatch: 'harness' }));
@@ -532,6 +565,7 @@ const WEAR = {
     ];
     for (const x of [-15.5, 15.5]) out.push(...stick(m, pouch(6, 18, 9, 2).translate(x, 0, 0), { ...at, up: -8, swatch: 'webbing', sink: -1.5 }));
     for (const s of [-1, 1]) out.push(...strap(m, s, 7.6, 5.4, 1.5, 112, 'cloth'));
+    out.push(...plate(m, 11.5, { ...at, up: 6.2 }, 13.5));
     return out;
   },
   /** Mochila de rádio, estreita, com antena. */
@@ -544,14 +578,17 @@ const WEAR = {
       ...stick(m, pouch(17, 13, 4.5, 1.5), { ...at, up: -7, swatch: 'webbing', sink: deep * 0.25 - 8 }),
       ...stick(m, pouch(5, 14, 6, 1).translate(9, 0, 0), { ...at, up: 14, swatch: 'hard', sink: deep * 0.6 - 1 }),
       ...stick(m, new THREE.CylinderGeometry(0.28, 0.45, 40, 5).translate(9, 34, 3), { ...at, swatch: 'hard', sink: deep * 0.6 - 1 }),
+      ...plate(m, 11.5, { ...at, up: 7.6 }, 9 - deep * 0.25, -3.4),
     ];
   },
   beanie: (m) => [
     ...shell(m, { on: [1], planes: [brow(172.4, 164)], out: 1.1, swatch: 'knit', puff: (p) => Math.max(0, p.z - 172) * 0.16, span: 30 }),
     ...shell(m, { on: [1], planes: [brow(171.6, 163), brow(176.4, 168).map((x) => -x)], out: 1.9, swatch: 'knit', span: 30 }),
+    ...shell(m, { on: [1], planes: [brow(173, 164.4), brow(175, 166.4).map((x) => -x)], out: 2.15, swatch: 'club', span: 30 }),
   ],
   cap(m) {
     const out = shell(m, { on: [1], planes: [brow(172.8, 166)], out: 1, swatch: 'cloth', puff: (p) => Math.max(0, p.z - 174) * 0.12 });
+    out.push(...shell(m, { on: [1], planes: [brow(173, 166.2), brow(175.2, 168.4).map((x) => -x)], out: 1.25, swatch: 'club', span: 30 }));
     const visor = new THREE.BufferGeometry();
     const [position, uv, index] = [[], [], []];
     const N = 10;
@@ -596,8 +633,8 @@ const WEAR = {
 };
 /** O que vai colado em cada corpo e o que o jogo põe e tira por jogador. */
 const PIECES = {
-  CT: { always: [], loose: ['knees', 'radio'] }, CT2: { always: [], loose: ['radio'] },
-  TR: { always: ['rig'], loose: ['knees', 'pack', 'beanie', 'cap', 'headset', 'scarf'] }, TR2: { always: ['rig'], loose: ['knees', 'pack', 'beanie', 'cap', 'headset', 'scarf'] },
+  CT: { always: ['crest'], loose: ['knees', 'radio'] }, CT2: { always: ['crest'], loose: ['radio'] },
+  TR: { always: ['rig', 'crest'], loose: ['knees', 'pack', 'beanie', 'cap', 'headset', 'scarf'] }, TR2: { always: ['rig', 'crest'], loose: ['knees', 'pack', 'beanie', 'cap', 'headset', 'scarf'] },
 };
 
 // ─── O corpo no atlas ────────────────────────────────────────────────────────
@@ -833,8 +870,12 @@ const RELIEF = {
   scarf: (x, y) => 0.9 * noise(x / 30, y / 5) + 0.3 * noise(x / 6, y / 3) + 0.14 * noise(x / 1.5, y / 1.5),
   knit: (x, y) => 0.75 * Math.abs(Math.sin((x * Math.PI) / 5)) + 0.2 * noise(x / 1.5, y / 2.4) + 0.3 * noise(x / 25, y / 25),
   hard: (x, y) => 0.12 * noise(x / 14, y / 14) + 0.05 * noise(x / 1.3, y / 5),
+  club: (x, y) => 0.5 + 0.22 * Math.abs(Math.sin(((x + y) * Math.PI) / 4)) + 0.12 * noise(x / 1.6, y / 1.6),
+  crest: (x, y) => 0.62 + 0.1 * noise(x / 1.4, y / 1.4),
 };
 const DARK = { harness: (side) => (side === 'CT' ? [0.028, 0.03, 0.037] : [0.043, 0.036, 0.024]), hard: () => [0.036, 0.036, 0.038] };
+/** Alfa do que é do clube. Nunca zero: aí o WebP jogaria a cor fora. */
+const CLUB_ALPHA = 128;
 /** Poeira do mapa, que sobe da sola: [quanto pega, até que altura em cm]. */
 const DUST = { boot: [0.24, 11], pants: [0.28, 44], black: [0.18, 50] };
 const SAND = [0.33, 0.275, 0.195];
@@ -848,16 +889,33 @@ function webbing(x, y, z, facing) {
   return THREE.MathUtils.clamp(Math.min(row, 0.64 - row) * 4 / 0.3, 0, 1) * (0.45 + 0.55 * THREE.MathUtils.smoothstep(seam, 0.12, 0.4));
 }
 
+/**
+ * O que é do clube e vai pintado no próprio corpo, pelo lugar dele e não pela foto: quantos cm faltam para a borda da faixa,
+ * negativo fora dela. A braçadeira fica no meio do braço, abaixo do escudo; no camuflado, a fita dá a volta no pano do capacete;
+ * na cabeça sem gorro, a faixa vai na testa; no colete do CT, na alça do ombro.
+ */
+const [BROW_LOW, BROW_HIGH] = [brow(172.6, 164.2), brow(175, 166.6)];
+const above = ([, ny, nz, d], y, z) => (ny * y + nz * z - d) / Math.hypot(ny, nz);
+function ribbon(name, kind, x, y, z) {
+  if (kind === 'top') return 2.9 - Math.abs(Math.abs(x) - 37.4);
+  if (kind === 'shell' && name === 'CT2') return Math.min(above(HELMET_LOW, y, z), -above(HELMET_HIGH, y, z));
+  if (kind === 'gear' && z > 150 && name.startsWith('TR')) return Math.min(above(BROW_LOW, y, z), -above(BROW_HIGH, y, z));
+  if (kind === 'gear' && z > SHOULDER && z < 150 && name.startsWith('CT')) return Math.min(z - SHOULDER, 2.3 - Math.abs(Math.abs(x) - 11));
+  return -1;
+}
+const [HELMET_LOW, HELMET_HIGH] = [brow(174.2, 166.6), brow(177, 169.4)];
+
 /** Cor, relevo e máscara do atlas de um corpo. `worn` são os triângulos do corpo com o que ele nunca tira. */
 async function paint(name, parts, side, m, worn) {
   const [W, H] = ATLAS;
   const { clamp, smoothstep } = THREE.MathUtils;
-  const color = Buffer.alloc(W * H * 3, 34);
+  const color = Buffer.alloc(W * H * 4, 34);
   const bump = Buffer.alloc(W * H * 3);
   const cover = Buffer.alloc(W * H * 3);
-  for (let i = 0; i < W * H; i++) { bump.set([128, 128, 255], i * 3); cover[i * 3 + 1] = 215; }
-  const put = (to, rgb, n, dye, rough) => {
-    for (let k = 0; k < 3; k++) color[to * 3 + k] = toByte(rgb[k]);
+  for (let i = 0; i < W * H; i++) { bump.set([128, 128, 255], i * 3); cover[i * 3 + 1] = 215; color[i * 4 + 3] = 255; }
+  const put = (to, rgb, n, dye, rough, club = false) => {
+    for (let k = 0; k < 3; k++) color[to * 4 + k] = toByte(rgb[k]);
+    color[to * 4 + 3] = club ? CLUB_ALPHA : 255;
     bump.set(n, to * 3);
     cover.set([dye[0] * 255, Math.round(rough * 255), dye[1] * 255], to * 3);
   };
@@ -911,12 +969,16 @@ async function paint(name, parts, side, m, worn) {
     for (let i = 0; i < size * size; i++) {
       const [x, y] = [i % size, Math.floor(i / size)];
       const to = (ay + y) * W + ax + x;
-      const kind = KINDS[kinds[i]];
+      const edge = body.seen[to] ? ribbon(name, KINDS[kinds[i]], body.at[to * 3], body.at[to * 3 + 1], body.at[to * 3 + 2]) : -1;
+      const kind = edge > 0 ? 'club' : KINDS[kinds[i]];
       const dye = DYE[kind];
       const [r, g, b] = [LINEAR[rgb[i * 3]], LINEAR[rgb[i * 3 + 1]], LINEAR[rgb[i * 3 + 2]]];
       const photo = luma(r, g, b) / mean[kinds[i]];
       const dark = shadeAt(ax + x, ay + y);
       let detail = flat[i] ? 0.95 : clamp(photo ** 0.85, 0.14, 2.2);
+      // A faixa é outro pano por cima deste: da dobra de baixo sobra pouco, e a borda tem costura.
+      if (edge > 0) detail = (0.7 + 0.3 * detail) * (0.5 + 0.5 * smoothstep(edge, 0, 0.4)) * (1 - 0.22 * smoothstep(edge, 0.55, 0.65) * (1 - smoothstep(edge, 0.75, 0.85)));
+      else if (edge > -0.5) detail *= 1 - 0.4 * (1 + edge / 0.5);
       const [dull, shine, least] = ROUGH[kind];
       let rough = Math.max(least, dull - shine * (spec[i * 3] / 255));
       for (let k = 0; k < 3; k++) n[k] = nor[i * 3 + k] / 127.5 - 1;
@@ -947,7 +1009,7 @@ async function paint(name, parts, side, m, worn) {
       const [most, high] = DUST[kind] ?? [0, 1];
       const dust = body.seen[to] ? most * clamp(1 - pz / high, 0, 1) ** 1.3 * (0.35 + 0.65 * smoothstep(spots, 0.2, 0.75)) * (0.55 + 0.45 * dark) : 0;
       const mix = base.map((c, k) => c + (SAND[k] * (0.5 + 0.5 * light) - c) * dust);
-      put(to, mix, n.map((v) => Math.round(127.5 + (127.5 * v) / length)), (dye ?? [0, 0]).map((c) => c * (1 - Math.min(0.8, dust * 1.7))), Math.min(1, rough + dust * 0.4));
+      put(to, mix, n.map((v) => Math.round(127.5 + (127.5 * v) / length)), (dye ?? [0, 0]).map((c) => c * (1 - Math.min(0.8, dust * 1.7))), Math.min(1, rough + dust * 0.4), kind === 'club');
     }
   }
   for (const [key, [x0, y0, w, h]] of Object.entries(SWATCH)) {
@@ -965,8 +1027,8 @@ async function paint(name, parts, side, m, worn) {
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
         const here = relief(x, y);
         const n = new THREE.Vector3((here - relief(x + 1, y)) * 2.4, (relief(x, y + 1) - here) * 2.4, 1).normalize();
-        const rough = key === 'hard' ? 0.4 + 0.16 * noise(x / 9, y / 9) : { cloth: 0.88, scarf: 0.96, knit: 0.98 }[key];
-        put((y0 + y) * W + x0 + x, tint((0.62 + 0.55 * here) * hem(x, y)), n.toArray().map((v) => Math.round(127.5 + 127.5 * v)), dye, rough);
+        const rough = key === 'hard' ? 0.4 + 0.16 * noise(x / 9, y / 9) : { cloth: 0.88, scarf: 0.96, knit: 0.98, club: 0.86, crest: 0.8 }[key];
+        put((y0 + y) * W + x0 + x, tint((0.62 + 0.55 * here) * hem(x, y)), n.toArray().map((v) => Math.round(127.5 + 127.5 * v)), dye, rough, key === 'club');
       }
       continue;
     }
@@ -982,9 +1044,9 @@ async function paint(name, parts, side, m, worn) {
       put((y0 + y) * W + x0 + x, tint(clamp((l(i) / mean) ** 0.8, 0.2, 2) * hem(x, y)), nor.subarray(i * 3, i * 3 + 3), dye, 0.78);
     }
   }
-  const image = (data, w, h) => sharp(data, { raw: { width: W, height: H, channels: 3 } }).resize(w, h);
+  const image = (data, w, h, channels = 3) => sharp(data, { raw: { width: W, height: H, channels } }).resize(w, h);
   return {
-    color: await image(color, W, H).webp({ quality: 84 }).toBuffer(),
+    color: await image(color, W, H, 4).webp({ quality: 84, alphaQuality: 100 }).toBuffer(),
     normal: await image(bump, W * 0.75, H * 0.75).webp({ quality: 80, smartSubsample: true }).toBuffer(),
     cover: await image(cover, W / 2, H / 2).webp({ quality: 88, smartSubsample: true }).toBuffer(),
   };

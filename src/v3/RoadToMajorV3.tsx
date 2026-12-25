@@ -405,6 +405,7 @@ function Game() {
             initial={match}
             manager={mode === "carreira"}
             home={home?.id ?? ""}
+            club={home}
             tag={tag}
             solo={mode === "solo" ? s : null}
             saveSolo={solo}
