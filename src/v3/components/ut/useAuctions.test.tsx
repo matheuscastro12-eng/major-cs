@@ -1,11 +1,11 @@
-// O leilão que fecha sozinho e a conta. A regra: quem só abriu o jogo nunca escolhe entre dois saves, e visitar não vira um save novo.
+// O leilão que anda sozinho e a conta. A regra: quem só abriu o jogo nunca escolhe entre dois saves, e o relógio não vira save novo.
 import { act, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAccountStore } from "../../../state/account";
 import { print, wrap } from "../../../state/cloudWire";
 import * as P from "../../engine/profile";
 import * as U from "../../engine/ut/utEngine";
-import { cloud, useCloud } from "../account/cloud";
+import { cloud, confirmAccount, useCloud } from "../account/cloud";
 import { markOf } from "../account/slots";
 import { useSaves } from "../account/useSaves";
 import { ManagerSave } from "../career/managerSave";
@@ -26,6 +26,8 @@ const selling = (() => {
     { min, max } = U.auctionPriceRange(spare);
   return U.resolveExpiredAuctions(U.listCardForAuction(own, spare.id, min, max).state, WEDNESDAY).state;
 })();
+/** Um clube sem nada no leilão. */
+const still = U.resolveExpiredAuctions(U.createUtState({ clubName: "Brasa", clubTag: "BRS", seed: 6 }), WEDNESDAY).state;
 /** O mesmo clube, uma vitória à frente, jogada em outro aparelho. */
 const ahead: U.UtState = { ...selling, record: { wins: 1, losses: 0 }, utCoins: selling.utCoins + 1_800 };
 
@@ -38,9 +40,12 @@ function Game({ tab }: { tab: string }) {
   return <UT s={u} set={ut} tab={tab} done={null} onDone={none} record={none} muted onToggleMute={none} />;
 }
 
-let disk: Map<string, string>, phases: string[], off: () => void;
-/** O jogo abre na sexta. `there`: o save da conta; "down": ela não responde; sem ele, ninguém entrou em conta nenhuma. */
-async function open(tab: string, here: U.UtState, there?: U.UtState | "down") {
+let disk: Map<string, string>, phases: string[], off: () => void,
+  /** O save da conta e a versão dele; "down": ela não responde; sem ele, ninguém entrou em conta nenhuma. */
+  there: U.UtState | "down" | undefined, version: number;
+/** O jogo abre na sexta. */
+async function open(tab: string, here: U.UtState, account?: U.UtState | "down") {
+  [there, version] = [account, 9];
   disk.set(U.UT_SAVE_KEY, text(here));
   if (there) {
     disk.set("rtm-acct-token-v1", "ficha");
@@ -52,19 +57,32 @@ async function open(tab: string, here: U.UtState, there?: U.UtState | "down") {
     if (there === "down") throw new TypeError("sem rede");
     if (url === "/api/account") return Response.json({ email: EMAIL, nick: "Faísca", paid: true });
     if (action === "push") return Response.json({ updatedAt: 10 });
-    return Response.json(slot === "v3-ut" ? { updatedAt: 9, data: wrap({ device: "Celular", when: WEDNESDAY }, text(there!)) } : { updatedAt: 0, data: null });
+    return Response.json(slot === "v3-ut" ? { updatedAt: version, data: wrap({ device: "Celular", when: WEDNESDAY }, text(there!)) } : { updatedAt: 0, data: null });
   });
   const page = await mount(<Game tab={tab} />),
-    still = () => {
+    asking = () => {
       const { status } = useAccountStore.getState();
       return status === "checking" || useCloud.getState().views.ut.phase === "checking";
     };
-  for (let i = 0; i < 100 && (still() || i < 3); i++) await act(() => new Promise((ok) => setTimeout(ok, 10)));
-  return page;
+  for (let i = 0; i < 100 && (asking() || i < 3); i++) await answer();
+  const saves = vi.spyOn(disk, "set");
+  return {
+    ...page,
+    /** Quantas vezes o clube foi gravado desde que a tela abriu. */
+    writes: () => saves.mock.calls.filter(([key]) => key === U.UT_SAVE_KEY).length,
+    clocks: () => page.box.querySelectorAll(".utv2-countdown").map((n) => n.textContent),
+  };
 }
+/** O tempo de a conta responder. */
+const answer = () => act(() => new Promise((ok) => setTimeout(ok, 10)));
+/** A tela aberta, um segundo de cada vez. */
+async function pass(seconds: number) {
+  for (let i = 0; i < seconds; i++) await act(() => vi.advanceTimersByTimeAsync(1_000));
+}
+const saved = () => JSON.parse(disk.get(U.UT_SAVE_KEY)!) as U.UtState;
 
 beforeEach(() => {
-  vi.useFakeTimers({ now: FRIDAY, toFake: ["Date"] });
+  vi.useFakeTimers({ now: FRIDAY, toFake: ["Date", "setInterval", "clearInterval"] });
   ({ disk } = tinyDom());
   phases = [];
   off = useCloud.subscribe(({ views }) => void phases.push(views.ut.phase));
@@ -83,7 +101,7 @@ describe("save parado aqui, conta à frente, leilão vencido", () => {
     expect(phases).not.toContain("ask");
     expect(wins(disk.get(U.UT_SAVE_KEY))).toBe(1);
     // Com o save certo na mão, o leilão fecha.
-    expect((JSON.parse(disk.get(U.UT_SAVE_KEY)!) as U.UtState).market.listings.filter((l) => l.isUserListing)).toEqual([]);
+    expect(U.inAuction(saved())).toBe(false);
     await page.close();
   });
 
@@ -92,20 +110,107 @@ describe("save parado aqui, conta à frente, leilão vencido", () => {
     expect(disk.get(U.UT_SAVE_KEY)).toBe(text(selling));
     await page.close();
   });
+
+  it("sem resposta da conta, o Mercado mostra o que fechou e só grava quando ela volta", async () => {
+    const page = await open("mercado", selling, "down"),
+      { utCoins } = U.resolveExpiredAuctions(selling, FRIDAY).state;
+    expect(utCoins).toBeGreaterThan(selling.utCoins);
+    expect(page.box.textContent).toContain(utCoins.toLocaleString("en"));
+    expect(disk.get(U.UT_SAVE_KEY)).toBe(text(selling));
+    there = selling;
+    await act(() => confirmAccount());
+    for (let i = 0; i < 100 && !page.writes(); i++) await answer();
+    expect(page.writes()).toBe(1);
+    expect(saved().utCoins).toBe(utCoins);
+    expect(phases).not.toContain("ask");
+    await page.close();
+  });
+});
+
+describe("Mercado aberto", () => {
+  it.each([["sem conta", undefined], ["com conta", still]])("cinco minutos parado, %s: o relógio anda, nada é gravado e nada sobe", async (_, account) => {
+    const page = await open("mercado", still, account),
+      before = page.clocks();
+    await pass(300);
+    expect(page.clocks()).not.toEqual(before);
+    expect(page.writes()).toBe(0);
+    expect(disk.get(U.UT_SAVE_KEY)).toBe(text(still));
+    expect(phases).not.toContain("waiting");
+    await page.close();
+  });
+
+  it("o que aconteceu com a pessoa é gravado uma vez, e sobe uma vez", async () => {
+    // Faltam dois minutos para a venda dela fechar.
+    vi.setSystemTime(WEDNESDAY + 3_480_000);
+    const page = await open("mercado", selling, selling);
+    expect(page.writes()).toBe(0);
+    await pass(300);
+    expect(page.writes()).toBe(1);
+    expect(U.inAuction(saved())).toBe(false);
+    expect(saved().market.log).toHaveLength(1);
+    expect(phases.filter((phase, i) => phase === "waiting" && phases[i - 1] !== phase)).toHaveLength(1);
+    await page.close();
+  });
+
+  it("a compra vale para o mercado que está na tela, não para o do save", async () => {
+    const page = await open("mercado", { ...still, utCoins: 10_000_000 });
+    await pass(120);
+    const [card] = U.getMarketListings(U.resolveExpiredAuctions(still, FRIDAY + 120_000).state);
+    page.fire(page.box.querySelector(".challenges button.action")!, "click");
+    expect(page.writes()).toBe(1);
+    expect(saved().market.syncedAt).toBe(FRIDAY + 120_000);
+    expect(saved().clubCards.map((c) => c.templateId)).toContain(card.card.templateId);
+    await page.close();
+  });
+
+  it("a rede cai com a tela aberta: o que fechou aparece, e só é gravado depois de a conta responder", async () => {
+    vi.setSystemTime(WEDNESDAY + 3_480_000);
+    const page = await open("mercado", selling, selling),
+      { utCoins } = U.resolveExpiredAuctions(selling, WEDNESDAY + 3_780_000).state;
+    expect(utCoins).toBeGreaterThan(selling.utCoins);
+    there = "down";
+    await pass(300);
+    expect(page.box.textContent).toContain(utCoins.toLocaleString("en"));
+    expect(page.writes()).toBe(0);
+    // Enquanto isso, outro aparelho jogou.
+    [there, version] = [ahead, 11];
+    await act(() => cloud.check());
+    for (let i = 0; i < 100 && U.inAuction(saved()); i++) await answer();
+    expect(phases).not.toContain("ask");
+    expect(saved().record.wins).toBe(1);
+    expect(U.inAuction(saved())).toBe(false);
+    await page.close();
+  });
+
+  it("outro aparelho jogou enquanto este ficou aberto: o leilão que fecha aqui não faz pergunta", async () => {
+    vi.setSystemTime(WEDNESDAY + 60_000);
+    const page = await open("mercado", selling, selling);
+    Object.assign(document, { hidden: true });
+    vi.setSystemTime(FRIDAY);
+    await pass(5);
+    expect(page.writes()).toBe(0);
+    [there, version] = [ahead, 11];
+    Object.assign(document, { hidden: false });
+    await pass(1);
+    for (let i = 0; i < 100 && U.inAuction(saved()); i++) await answer();
+    expect(phases).not.toContain("ask");
+    expect(saved().record.wins).toBe(1);
+    expect(U.inAuction(saved())).toBe(false);
+    await page.close();
+  });
 });
 
 describe("visitar a Casa", () => {
   it("sem conta, fecha na hora o que venceu e conta o que houve", async () => {
     const page = await open("hub", selling),
-      { market, clubCards } = JSON.parse(disk.get(U.UT_SAVE_KEY)!) as U.UtState;
+      { market, clubCards } = saved();
     expect(market.log).toHaveLength(1);
     expect(clubCards.length + Number(market.log![0].kind === "VENDIDA")).toBe(selling.clubCards.length + 1);
     await page.close();
   });
 
   it("sem leilão da pessoa para fechar, não muda uma letra do save", async () => {
-    const still = U.resolveExpiredAuctions(U.createUtState({ clubName: "Brasa", clubTag: "BRS", seed: 6 }), WEDNESDAY).state,
-      page = await open("hub", still);
+    const page = await open("hub", still);
     expect(disk.get(U.UT_SAVE_KEY)).toBe(text(still));
     expect(disk.get("rtm-v3-ut-visit")).toContain('"club":6');
     await page.close();

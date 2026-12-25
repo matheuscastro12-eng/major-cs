@@ -58,7 +58,7 @@ const MATCH_PAGES = new Set(["online", "battles", "major", "draft", "arena", "to
 
 export default function UT({
   tools,
-  s,
+  s: saved,
   set,
   tab: asked,
   sub,
@@ -83,7 +83,7 @@ export default function UT({
     reveal(NOTHING);
     onDone(null);
   }, [tab, onDone]);
-  useAuctions(tab, set);
+  const s = useAuctions(tab, saved, set);
   if (!s)
     return (
       <main className="enroll" data-screen-in>
