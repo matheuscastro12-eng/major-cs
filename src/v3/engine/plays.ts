@@ -97,13 +97,13 @@ export const AGAIN = 0.75;
 export const repeatPp = (times: number): number => 0.8 - times;
 
 /**
- * Quanto cada tipo de jogada já rende em campo a mais do que o jogo solto das demos, em pontos no round, com times iguais
- * e compra cheia. É o que sai da ficha dela no 3D, para o mesmo valor não entrar duas vezes. Medido em 3.888 rounds, e
- * puxado para a média, porque o erro de cada um fica entre 2 e 3 pontos. O domínio não aparece aqui: ele muda a hora, a
- * granada e a troca, e o que rende está na ficha.
+ * Quanto organizar os cinco já rende em campo a mais do que o jogo solto das demos, em pontos no round, com times iguais e
+ * compra cheia. Sai da força de duelo de quem joga a jogada, para o mesmo valor não entrar duas vezes: por uma em que ninguém
+ * mexeu, o time ganha o que ganharia solto, e o que a semana fez aparece inteiro por cima. É a média dos sete mapas; o domínio
+ * não entra aqui, porque ele muda a hora, a granada e a troca, e o que rende está na ficha.
  */
-const FIELD: Record<PlayKind, number> = { DEFAULT: -2.5, EXEC: 2.5, SPLIT: 1, RUSH: 0, FAKE: -2.5, HOLD: -1, PUSH: 0, RETAKE: -2.5, STACK: -0.5 };
-export const fieldPp = ({ kind }: Pick<Play, 'kind'>): number => FIELD[kind];
+const FIELD: Record<Side, number> = { TR: 4, CT: 2 };
+export const fieldPp = ({ side }: Pick<Play, 'side'>): number => FIELD[side];
 
 /** A jogada que o IGL chama neste round. Pistol e eco não têm: ali não há arma nem granada para executar nada. */
 export function drawPlay(m: LiveMatchState): PlayCall | null {

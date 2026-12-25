@@ -659,8 +659,6 @@ export interface PrepCard {
   logit?: number;
   /** A jogada do livro de que a ficha fala, com `when` PLAY. */
   play?: string;
-  /** Quanto do pp a engine já entrega em campo, com o tempo certo e as granadas. O resto entra no duelo. */
-  field?: number;
   /** Quanto do pp é a repetição, na média das vezes em que a jogada sai. No round vale a conta daquela vez. */
   repeat?: number;
   /** Ninguém estudou: a tela só mostra depois que aconteceu em campo. */

@@ -28,8 +28,8 @@ import {
 import { callInForce, isBait, noteCall, openCall } from './calls.ts';
 import { HABIT_ROUNDS, habitRoll, habitSite, habitWindow, hasHabit, hitSite, stackSite } from './habits.ts';
 import { cutRhythm, fightTilt, freshNerves, nervesAfterRound } from './nerves.ts';
-import { beat, carriesDoor, craftOf, drawPlay, keepNades, lateBy, livePlay, OPENING_SEC, repeatedHits, repeatedStacks, slotOf, starOf, throwNades, wayOf } from './plays.ts';
-import { benchLogit, closePrep, notePrep } from './prep.ts';
+import { beat, carriesDoor, craftOf, drawPlay, fieldPp, keepNades, lateBy, livePlay, OPENING_SEC, repeatedHits, repeatedStacks, slotOf, starOf, throwNades, wayOf } from './plays.ts';
+import { benchLogit, cardLogit, closePrep, notePrep } from './prep.ts';
 import { isOffBook, MOVE_SHAPE, MOVE_TEMPO, planMove } from './underdog.ts';
 import { readRoundFacts } from './matchCauses.ts';
 import { sightLevel } from './sight.ts';
@@ -2421,6 +2421,12 @@ export const ENGINE_SIDE: Record<MapId, { hold: number; retake: number }> = {
   de_anubis: { hold: 0.26, retake: -0.5 }, de_nuke: { hold: 0.26, retake: -0.75 }, de_train: { hold: 0.34, retake: -0.4 },
 };
 
+/** O que a jogada do round já entrega em campo com os cinco no lugar certo, em logit por duelo. Não depende do treino dela. */
+function playLogit(m: LiveMatchState): number {
+  const play = livePlay(m, m.userSide);
+  return play ? cardLogit({ pp: fieldPp(play), when: 'PLAY' }) : 0;
+}
+
 /**
  * A mesma conta do duelo sorteado, virada em habilidade: carta, forma, humor, atributos na situação, plano, livro, treino,
  * técnico, entrosamento e PlayStyles. Arma, distância, quem segura, quem entra e quem chega para trocar não estão aqui
@@ -2432,7 +2438,7 @@ function sharpness(m: LiveMatchState, unit: LiveUnit, foe: LiveUnit | null): num
   const logit = (unit.skill - 85) / SKILL_PER_LOGIT + starEdge(m, unit) / STAR_PER_LOGIT + (unit.tilt / 100) * TILT_LOGIT
     + (unit.side === 'CT' ? side : -side) / 2
     + attributeEdge(unit.attributes, situationOf(m, unit, foe !== null && isAvenging(m, unit, foe)))
-    + (user ? userEdge(m, foe) + focusEdge(m) : 0)
+    + (user ? userEdge(m, foe) + focusEdge(m) - playLogit(m) : 0)
     + ((teamworkEdge(m, user ? m.teamwork : m.rivalTeamwork, unit, foe ?? unit) + playStyleEdge(m, unit, false)) / 100) * 1.6;
   return 85 + logit * ENGINE_POINTS_PER_LOGIT;
 }

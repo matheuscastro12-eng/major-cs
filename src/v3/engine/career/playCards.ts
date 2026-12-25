@@ -6,7 +6,7 @@ import type { Play, PlayKind } from '../../data/plays.ts';
 import type { RealClub, RealPlayer } from '../../data/realTeams.ts';
 import type { BoardPlay, MapId, PlayerRole, PlayMastery, Side, TeamStyle } from '../../types.ts';
 import { ATTR, clamp } from '../career.ts';
-import { AGAIN, fieldPp, masteryOf, playWay, repeatPp } from '../plays.ts';
+import { AGAIN, masteryOf, playWay, repeatPp } from '../plays.ts';
 import { demoAttackShare } from '../tactics/demoPlaybooks.ts';
 import { readHeatmap, usualDefense, zoneOf } from './demo.ts';
 import { getRevealedVices } from './depthMechanics.ts';
@@ -258,7 +258,7 @@ export const playSpotsNow = (play: Play, { moves }: Pick<MapPlaybook, 'moves'>):
 export const playCards = (state: FmCareerState, plays: readonly PlayOn[], mapId: MapId): WeekCard[] =>
   plays.filter((p) => p.inBook).map(({ play, pp, calls, reasons }): WeekCard => ({
     id: `play-${play.id}`, source: 'BOOK', when: 'PLAY', play: play.id, pp, label: play.name,
-    share: Math.round((calls / CALLED_ROUNDS) * CALLED_SHARE * 1e4) / 1e4, field: fieldPp(play), repeat: reasons.find((r) => r.of === 'REPEAT')!.pp,
+    share: Math.round((calls / CALLED_ROUNDS) * CALLED_SHARE * 1e4) / 1e4, repeat: reasons.find((r) => r.of === 'REPEAT')!.pp,
     ...(state.prepDays?.[`book-${mapId}`] !== undefined && { day: state.prepDays[`book-${mapId}`] }),
   }));
 
