@@ -1,7 +1,7 @@
 // Dinheiro e efeito saem no formato do idioma, e o texto guardado num save antigo continua traduzido.
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { career, rich } from "../../engine/career/depth/testKit";
+import { advance, career, rich } from "../../engine/career/depth/testKit";
 import { getLocale, LOCALES, setLocale, t, td } from "../../i18n";
 import BoardFinancePanel from "./BoardFinancePanel";
 import { Effects } from "./Effects";
@@ -35,5 +35,20 @@ describe("números e textos da carreira", () => {
         expect([code, td(stored)]).toEqual([code, t(key, said)]);
       }
     }
+  });
+
+  it("as cartas, as notícias e o caixa das primeiras semanas saem inteiros nos outros oito idiomas", () => {
+    const weeks = [1, 2, 3, 4].reduce((all) => [...all, advance(all.at(-1)!)], [career()]);
+    const told = [...new Set(weeks.flatMap((s) => [
+      ...s.inbox.flatMap((m) => [m.subject, m.body]), ...s.news.flatMap((n) => [n.title, n.body]), ...s.finances.ledger.map((l) => l.label),
+    ]))].filter((x) => /\p{Ll}{3,} \p{Ll}{2,}/u.test(x));
+    const abroad = LOCALES.filter((l) => !l.code.startsWith("pt")).map((l) => {
+      setLocale(l.code);
+      return told.map((x) => td(x));
+    });
+    // Frase que nenhum catálogo conhece volta igual em todos eles.
+    expect(told.filter((x, i) => abroad.every((lang) => lang[i] === x))).toEqual([]);
+    // E uma palavra só nossa no meio de outro idioma é frase traduzida pela metade.
+    expect(abroad.flat().filter((x) => /(?<!\p{L})(?:não|uma|nosso|nossa|são|seu|sua|com|sem|em|na|clube|jogador|treino|quem|ainda)(?!\p{L})/u.test(x))).toEqual([]);
   });
 });

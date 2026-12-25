@@ -264,11 +264,14 @@ export default function ArenaPanel({
   set,
   run,
   record,
+  start,
 }: {
   s: U.UtState;
   set: Dispatch<SetStateAction<U.UtState | null>>;
   run: Run;
   record: (m: ProfileMatch) => void;
+  /** #ut/arena/mesas: quem jogou numa mesa volta para ela. */
+  start: string;
 }) {
   const { t } = useI18n();
   const { link, setLink, reconnect, register } = useArena(s, set, record),
@@ -276,8 +279,7 @@ export default function ArenaPanel({
     [busy, wait] = useState(""),
     [note, tell] = useState(""),
     [report, show] = useState<U.ArenaAttackResult | null>(null),
-    // #ut/arena/mesas: quem jogou numa mesa volta para ela.
-    [view, see] = useState<"arena" | "mesas" | "ranking">(() => (location.hash.endsWith("/mesas") ? "mesas" : "arena")),
+    [view, see] = useState<"arena" | "mesas" | "ranking">(start === "mesas" ? "mesas" : "arena"),
     still = useStill(s),
     totals = U.arenaRecord(s),
     elo = s.arena?.elo ?? U.ARENA_START_ELO,

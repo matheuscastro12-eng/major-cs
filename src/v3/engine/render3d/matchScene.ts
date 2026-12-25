@@ -15,6 +15,8 @@ import { canWatch, defaultPov, killsBetween, nextPov, REPLAY_TAIL_SECONDS, sampl
 import type { CameraView } from './broadcast.ts';
 import { holdHits, releaseHit, shotsBetween } from './heldHits.ts';
 import type { HeldHit } from './heldHits.ts';
+import { findHeroSpot, HERO_FOV, HERO_TOP_M, heroFrame, heroPose, inFront } from './heroShot.ts';
+import type { HeroFrame, HeroSpot } from './heroShot.ts';
 import { BroadcastDirector } from './broadcastDirector.ts';
 import { radarCloud } from './radarCloud.ts';
 import type { RadarCloud } from './radarCloud.ts';
@@ -151,15 +153,13 @@ const VIEWMODEL_FOV = 68;
 /** Quem está mais perto que isto da câmera em 1ª pessoa some, para não tampar a lente. Em metros. */
 const LENS_CLEAR_M = 1.25;
 const ORBIT_FOV = 38;
-/** Retrato do jogador na hora da decisão: lente fechada, na altura do peito. */
-const HERO_FOV = 34;
-const HERO_AIM_M = 1.28;
-/** Distâncias e ângulos tentados, do melhor enquadramento para o que couber no canto apertado. */
-const HERO_RANGE_M = [3.1, 2.5, 1.9, 1.4];
-const HERO_TURNS = [0.55, -0.55, 0.95, -0.95, 0.15, 1.4, -1.4, 2.1, -2.1, 2.8];
 const BLEND_SECONDS = 0.7;
+/** O bastante para um corpo cair e assentar. */
+const FALLEN_SECONDS = 2.5;
 /** Tempo olhando para o próprio corpo antes de a câmera passar para outro jogador. */
 const DEATH_CAM_SECONDS = 1.4;
+/** Quanto a cabeça tomba ao cair, em radianos: o bastante para sentir, sem perder o que está na tela. */
+const DEATH_ROLL = 0.28;
 /** Quem está fora da tela tem a pose refeita 10 vezes por segundo. */
 const OFFSCREEN_POSE_SEC = 0.1;
 const AIM_HOLD_SECONDS = 1.4;
@@ -598,6 +598,8 @@ export async function createMatchScene(
   const blows = new Map<number, number>();
   /** Instante do registro em que os corpos foram desenhados por último. */
   let posedAt = 0;
+  /** A cena acabou de abrir ou de saltar no tempo: quem já tinha caído aparece no chão. */
+  let arriving = true;
   /** Relógio do registro quando os efeitos andaram pela última vez. */
   let effectsAt = 0;
   const actors: Actor[] = getProps().match.units.map((_, i) => {
@@ -698,6 +700,8 @@ export async function createMatchScene(
   let firstPerson = false;
   /** Câmera de canto do diretor. */
   let cinematic = false;
+  /** Enquadramento do retrato da decisão, escolhido uma vez por jogador. null = escolher no próximo quadro. */
+  let hero: (HeroSpot & { of: number; since: number; frame: HeroFrame }) | null = null;
   /** Quadro de corte seco: nada herda balanço, exposição ou saque do plano anterior. */
   let justCut = false;
   const queue: PendingShot[] = [];
@@ -732,6 +736,7 @@ export async function createMatchScene(
     thrownId = -1;
     getProps().onImpact?.(null, 0);
     lastThrow.fill(-9);
+    arriving = true;
     smokesDown.clear();
     smokesFlying.clear();
     fireAt = null;
@@ -1020,7 +1025,11 @@ export async function createMatchScene(
       a.holder.rotation.y = a.yaw;
       // De longe o boneco em escala real vira um ponto.
       a.holder.scale.setScalar(metre * (aerial ? 1.7 : 1));
-      if (a.alive && !unit.alive) a.rig.fallTowards(freeFall(a, pushed.get(i)), fatal.get(unit.id) ?? false, { push: pushed.get(i), force: blows.get(i) });
+      if (a.alive && !unit.alive) {
+        a.rig.fallTowards(freeFall(a, pushed.get(i)), fatal.get(unit.id) ?? false, { push: pushed.get(i), force: blows.get(i) });
+        // A queda anda com o relógio do round, e numa partida pausada ele ficaria morto em pé.
+        if (arriving) for (let t = 0; t < FALLEN_SECONDS; t += 0.05) a.rig.update(0.05, 0, a.pitch, false);
+      }
       a.alive = unit.alive;
       a.rig.setXray(xray && unit.alive && !(hidePov && i === povIndex));
       // Passo de lado também mexe as pernas, mesmo sem avançar no corredor.
@@ -1048,6 +1057,8 @@ export async function createMatchScene(
       }
       // Na câmera de ombro, o companheiro que passa rente à lente também sai da frente.
       if (cinematic && i !== povIndex && Math.hypot(a.at.x - camera.position.x, a.at.z - camera.position.z) < 0.85 * metre && Math.abs(a.at.y + metre - camera.position.y) < 1.8 * metre) clearOfLens = false;
+      // No retrato da decisão, quem ficou entre a lente e o jogador também.
+      if (hero?.hide.includes(i)) clearOfLens = false;
       a.holder.visible = !(hidePov && i === povIndex) && clearOfLens;
       a.marker.visible = unit.alive;
       a.marker.position.copy(a.at).setY(a.at.y + 0.2);
@@ -1056,6 +1067,7 @@ export async function createMatchScene(
       a.cone.material = sideMaterials[unit.side].cone;
       a.card(unit, getProps().tagOf?.(i));
     });
+    arriving = false;
   }
 
   // ── Combate ──
@@ -1312,8 +1324,6 @@ export async function createMatchScene(
   const blendFrom = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), fov: FPS_FOV };
   const orbit = { yaw: 0, pitch: 1, zoom: 1, distance: 60, center: new THREE.Vector3() };
   const free = { position: new THREE.Vector3(), yaw: 0, pitch: 0 };
-  /** Enquadramento do retrato, escolhido uma vez por jogador. null = escolher no próximo quadro. */
-  let hero: { of: number; angle: number; range: number; since: number } | null = null;
   const euler = new THREE.Euler(0, 0, 0, 'YXZ');
   const held = new Set<string>();
   let view: CameraView | null = null;
@@ -1461,20 +1471,6 @@ export async function createMatchScene(
     freshShots.length = freshUtility.length = 0;
   }
 
-  const heroReach = () => (camera.aspect > 1 ? 1 : 1.6);
-  /** De frente para o jogador, na diagonal, no primeiro ponto em que nenhuma parede entra entre ele e a lente. */
-  function heroFrame(a: (typeof actors)[number], aim: THREE.Vector3): NonNullable<typeof hero> {
-    const at = new THREE.Vector3();
-    // A distância real da lente (em pé ela recua mais), com folga para não encostar na parede.
-    const reach = heroReach() + 0.2;
-    for (const range of HERO_RANGE_M) for (const turn of HERO_TURNS) {
-      const angle = a.yaw + turn;
-      at.set(aim.x + Math.sin(angle) * range * reach * metre, aim.y, aim.z + Math.cos(angle) * range * reach * metre);
-      if (!wallBetween(aim, at)) return { of: povIndex, angle, range, since: 0 };
-    }
-    return { of: povIndex, angle: a.yaw + 0.55, range: HERO_RANGE_M[HERO_RANGE_M.length - 1], since: 0 };
-  }
-
   function updateCamera(m: LiveMatchState, dt: number): void {
     const a = actors[povIndex];
     if (firstPerson) {
@@ -1496,7 +1492,7 @@ export async function createMatchScene(
       const eye = { x: a.at.x + Math.cos(a.yaw) * side, y: a.footY + (height - 0.05 + body.drop) * metre, z: a.at.z - Math.sin(a.yaw) * side };
       const free = resolvePlayerCollision(eye, solids, LENS_RADIUS_M * metre, 0, 0.1 * metre);
       pose.position.set(free.x, free.y + 0.05 * metre, free.z);
-      euler.set(a.pitch + viewmodel.lift + viewmodel.punch.pitch + body.pitch, a.yaw + Math.PI + viewmodel.punch.yaw + body.yaw, deathDrop * 0.5 + Math.cos(phase) * 0.0035 * gait + body.roll);
+      euler.set(a.pitch + viewmodel.lift + viewmodel.punch.pitch + body.pitch, a.yaw + Math.PI + viewmodel.punch.yaw + body.yaw, deathDrop * DEATH_ROLL + Math.cos(phase) * 0.0035 * gait + body.roll);
       pose.quaternion.setFromEuler(euler);
       // Em câmera lenta o olho fecha um pouco no alvo.
       pose.fov = THREE.MathUtils.lerp(FPS_FOV, SCOPE_FOV, viewmodel.scope) * (1 - (clip ? 0 : CLOSE_IN * (1 - Math.min(1, tempo * m.speed))));
@@ -1508,20 +1504,25 @@ export async function createMatchScene(
       pose.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(pose.position, new THREE.Vector3(shot.target.x, shot.target.y, shot.target.z), UP));
       pose.fov = shot.fov;
     } else if (view === 'HERO') {
-      const aim = new THREE.Vector3(a.at.x, a.footY + (HERO_AIM_M - a.crouch * CROUCH_DROP_M) * metre, a.at.z);
-      if (hero?.of !== povIndex) hero = heroFrame(a, aim);
+      const low = a.crouch * CROUCH_DROP_M;
+      const others = m.units.map((u, i) => (i === povIndex || !u.alive || u.unseen ? null : { x: (actors[i].at.x - a.at.x) / metre, z: (actors[i].at.z - a.at.z) / metre }));
+      if (hero?.of !== povIndex || hero.frame.aspect !== camera.aspect) {
+        const chest = new THREE.Vector3(a.at.x, a.footY + (1.28 - low) * metre, a.at.z), frame = heroFrame(camera.aspect, host.clientHeight);
+        hero = { ...findHeroSpot(a.yaw, frame, others, (x, z) => !wallBetween(chest, new THREE.Vector3(chest.x + x * metre, chest.y, chest.z + z * metre))), of: povIndex, since: 0, frame };
+      }
       hero.since += dt;
       // Aproxima devagar e gira de leve: a partida está parada, a cena não.
       const push = calm ? 0 : 1 - Math.exp(-hero.since / 5);
       const angle = hero.angle - push * 0.1;
-      const wide = camera.aspect > 1;
-      const range = hero.range * heroReach() * (1 - push * 0.09) * metre;
-      pose.position.set(aim.x + Math.sin(angle) * range, aim.y + 0.02 * metre, aim.z + Math.cos(angle) * range);
-      pose.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(pose.position, aim, UP));
+      const range = hero.range * hero.frame.reach * (1 - push * 0.09);
+      const shot = heroPose(range, HERO_TOP_M - low, hero.frame);
+      const dx = Math.sin(angle) * range, dz = Math.cos(angle) * range;
+      // Conferido a cada quadro: ao abrir a partida os corpos ainda estão chegando ao lugar.
+      hero.hide = inFront(dx, dz, hero.frame, others);
+      for (const i of hero.hide) actors[i].holder.visible = false;
+      pose.position.set(a.at.x + dx * metre, a.footY + shot.height * metre, a.at.z + dz * metre);
+      pose.quaternion.setFromEuler(euler.set(shot.pitch, angle + shot.yaw, 0));
       pose.fov = HERO_FOV;
-      // O título fica à esquerda e as escolhas embaixo: o jogador vai para a direita e para cima. Em pé, só para cima.
-      const half = Math.tan(THREE.MathUtils.degToRad(HERO_FOV / 2));
-      pose.quaternion.multiply(new THREE.Quaternion().setFromEuler(euler.set(-Math.atan(half * (wide ? 0.36 : 0.6)), wide ? Math.atan(half * camera.aspect * 0.42) : 0, 0)));
     } else if (view === 'FREE') {
       const axis = (plus: string, minus: string) => Number(held.has(plus)) - Number(held.has(minus));
       euler.set(free.pitch, free.yaw, 0);
@@ -1632,6 +1633,7 @@ export async function createMatchScene(
     // Mãos na bomba: quem planta segura a C4 e digita o código, quem desarma pega o alicate.
     const onBomb = onTape ? a.busy : !clip && ((m.c4State === 'planted' && unit.id === m.defuserId) || (m.c4State === 'carried' && unit.hasC4 && (m.plantProgressSec ?? 0) > 0));
     if (clock >= grenadeUntil) viewmodel.equip(onBomb ? (unit.side === 'TR' ? 'C4' : 'DEFUSER') : a.model, unit.side, getProps().weaponSticker, cosmetics);
+    handLibrary.dressSleeve(unit.side, ...models.sleeveOf(unit.side, povIndex));
     if (justCut) {
       viewmodel.settle();
       turn.yaw = a.yaw;

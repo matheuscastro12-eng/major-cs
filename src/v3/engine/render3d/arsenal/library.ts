@@ -166,6 +166,18 @@ export class WeaponLibrary {
     return this.materials[key];
   }
 
+  /** Na mão dos outros a arma é silhueta: com o metal claro da primeira pessoa ela some na frente do concreto. */
+  darken(): void {
+    (this.materials.gun as ArsenalMaterial).metal.value = 0.45;
+  }
+
+  /** A manga de quem está na câmera: o pano da camisa dele e a faixa na cor do clube. */
+  dressSleeve(side: Side, shirt: number, club: THREE.Color): void {
+    const sleeve = this.materials[`sleeve${side}`] as GloveMaterial;
+    sleeve.color.set(shirt);
+    sleeve.pad.copy(club);
+  }
+
   /** Um decalque solto por adesivo, para a cena subir textura e shader antes do primeiro uso. */
   stickerDecals(stickers: readonly WeaponSticker[]): THREE.Mesh[] {
     return stickers.map((s) => new THREE.Mesh(this.stickerPlane, this.stickerMaterial(s)));

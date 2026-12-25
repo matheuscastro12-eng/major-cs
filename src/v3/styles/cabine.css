@@ -1318,6 +1318,12 @@ th {
   z-index: 1;
   animation: enter 0.36s ease-out;
 }
+/* A foto e a luz são só desenho. No celular a parte transparente delas cobre o botão de jogar e engolia o toque. */
+.cast,
+.spotlight::before,
+.spotlight::after {
+  pointer-events: none;
+}
 .cast .portrait {
   position: absolute;
   width: min(64%, 490px);
@@ -7832,7 +7838,7 @@ header .venuePicker span {
 .fm-shell .fm-story .chance-plot { height: 120px; }
 
 /* Hora da decisão: a cena congela e as escolhas viram colunas medidas pela regra */
-.gotv:has(.call, .walkout, dialog.minigame) :is(.gotv-top, .gotv-team, .gotv-alive, .gotv-bottom, .gotv-kills, .gotv-radar, .gotv-caption, .gotv-chat, .gotv-orders, .gotv-shout, .gotv-next, .gotv-mapbox) { visibility: hidden; }
+.gotv:has(.call, .walkout, dialog.minigame) :is(.gotv-top, .gotv-team, .gotv-alive, .gotv-bottom, .gotv-kills, .gotv-radar, .gotv-prep, .gotv-caption, .gotv-chat, .gotv-orders, .gotv-shout, .gotv-next, .gotv-mapbox) { visibility: hidden; }
 .gotv:has(.call) .gotv-exit { z-index: 7; }
 .call {
   --pad: clamp(16px, 3.4vw, 56px);
@@ -8205,6 +8211,64 @@ header .venuePicker span {
   .speech button b { font-size: 19px; line-height: 22px; }
   .gotv .huddle footer { margin-top: 16px; }
   .gotv .huddle .call-go { width: 100%; justify-content: center; }
+}
+/* Celular deitado: quem decide fica à esquerda, com o título embaixo, e as escolhas descem pela direita. */
+@media (orientation: landscape) and (max-height: 480px) {
+  .call:is(:not([data-kind]), [data-kind="coach"]) {
+    --pad: max(16px, env(safe-area-inset-left));
+    grid-template: minmax(0, 1fr) auto / minmax(0, 4fr) minmax(0, 7fr);
+    background: linear-gradient(to top, #0a0f16e6 24%, transparent 72%) 0 0 / 37% 100% no-repeat, linear-gradient(to right, transparent 26%, #0a0f16f2 37%, #0a0f16 44%);
+  }
+  .call:is(:not([data-kind]), [data-kind="coach"]) .call-head { grid-area: 1 / 1 / 3 / 2; align-self: end; max-width: none; padding: 0 20px 16px var(--pad); }
+  .call:is(:not([data-kind]), [data-kind="coach"]) h2 { margin: 2px 0 4px; font-size: 32px; }
+  .call:is(:not([data-kind]), [data-kind="coach"]) h2 + p { font: 500 14px/19px var(--font-ui); }
+  .call-where { font-size: 13px; line-height: 18px; text-shadow: 0 1px 6px #0a0f16; }
+  .gotv .call .call-go { min-height: 44px; margin-top: 10px; font-size: 19px; }
+  .call:is(:not([data-kind]), [data-kind="coach"]) .call-options { grid-area: 1 / 2 / 3 / 3; grid-template: repeat(3, minmax(min-content, 1fr)) / minmax(0, 1fr); gap: 0; padding: 4px max(68px, env(safe-area-inset-right)) 4px 0; }
+  .gotv .call:is(:not([data-kind]), [data-kind="coach"]) .call-options > button { grid-template: minmax(0, 1fr) / 84px minmax(0, 1fr); gap: 16px; padding: 8px 0; border-top: 1px solid #ffffff2e; }
+  .gotv .call:is(:not([data-kind]), [data-kind="coach"]) .call-options > button:first-child { border-top: 0; }
+  .call:is(:not([data-kind]), [data-kind="coach"]) .call-bar { min-height: 84px; border-bottom-width: 2px; }
+  .call-pct { left: 0; right: 0; font-size: 32px; text-align: center; }
+  .call-mark { left: 0; right: -6px; }
+  .call:is(:not([data-kind]), [data-kind="coach"]) .call-text { gap: 0; padding-top: 0; }
+  .call:is(:not([data-kind]), [data-kind="coach"]) .call-text > b { font-size: 20px; line-height: 22px; }
+  .call:is(:not([data-kind]), [data-kind="coach"]) .call-note { font-size: 13px; line-height: 17px; }
+  .call-fx { grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 2px; font-size: 12px; line-height: 15px; }
+  .call-fx > span { padding: 0; border: 0; }
+  .gotv .call-fx small { display: inline; margin-right: 5px; font-size: 12px; line-height: 15px; }
+  .call-foot { padding-top: 2px; font-size: 12px; line-height: 15px; }
+  .call .call-foot > span:not(.call-game, :only-child) { display: none; }
+  .call-table { top: 0; right: auto; left: 0; width: 38%; }
+
+  .call[data-kind="coach"] { grid-template: minmax(0, 1fr) auto auto / minmax(0, 4fr) minmax(0, 7fr); background: linear-gradient(to top, #0a0f16 46%, transparent 78%), radial-gradient(60% 90% at 18% 20%, color-mix(in srgb, var(--map) 62%, #0b1119), #0a0f16 90%); }
+  .call-team { grid-area: 1 / 1; padding: 8px 8px 0 var(--pad); }
+  .gotv .call-team .portrait { bottom: 34px; width: min(240%, 40dvh); }
+  .gotv .call-team .portrait:has(.event) { bottom: 52px; width: 120%; }
+  .call-team b { font-size: 14px; line-height: 16px; }
+  .call-team figcaption { inset-block-end: 0; font-size: 11px; line-height: 14px; }
+  .call[data-kind="coach"] .call-head { grid-area: 2 / 1 / 4 / 2; padding-top: 6px; }
+  .call[data-kind="coach"] .call-options { grid-area: 1 / 2 / 3 / 3; }
+  .gotv .call[data-kind="coach"] .call-options > button { grid-template-columns: 132px minmax(0, 1fr); }
+  .gotv .call[data-kind="coach"] .call-bar { min-height: 74px; }
+  .gotv .call[data-kind="coach"] .call-skip { grid-area: 3 / 2; margin: 0; padding: 0; justify-self: start; }
+  .call-plot { flex-direction: column; align-items: stretch; justify-content: flex-end; gap: 4px; }
+  .call-sum { align-self: stretch; width: auto; padding: 0; font-size: 28px; }
+  .call-sum > span { margin: 0; font-size: 12px; line-height: 14px; }
+  .call-guns { flex-direction: row; align-items: flex-end; justify-content: flex-start; gap: 8px; padding-bottom: 6px; }
+  .gotv .call-guns svg { width: 56px; height: auto; }
+  .gotv .call-moods small { display: none; }
+
+  .gotv dialog.minigame { gap: 24px; padding: 10px max(20px, env(safe-area-inset-left)); }
+  .minigame-text { margin-top: 9dvh; }
+  .minigame h2 { font-size: 52px; }
+  .minigame h2 + p { font: 500 16px/22px var(--font-ui); }
+  .minigame-text > div { margin-top: 14px; }
+}
+@media (orientation: landscape) and (max-height: 480px) and (max-width: 740px) {
+  .call:not([data-kind]) .call-note { display: none; }
+  .call-team b { max-width: 100%; overflow: hidden; font-size: 11px; text-overflow: ellipsis; }
+  .call-team figcaption { inset-inline: 1px; }
+  .call-team figcaption > span:last-child { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .call, .call *, .call *::before, .huddle, .minigame, .minigame * { animation: none !important; transition: none !important; }

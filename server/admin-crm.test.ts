@@ -9,8 +9,8 @@ import beta from '../api/beta.js';
 import { requestAccess } from '../src/state/beta.js';
 import { adminSessionAlive } from '../src/state/adminSession.js';
 import {
-  buildPeople, buildTrend, computeKpis, CRM_FILTERS, FILTER_TESTS, isoDay, lifetimeSales, listPeople, matchesSearch, parseListQuery, planRepairs,
-  salesByMethod, spDay, toIso, type ConfirmedSale, type CrmSnapshot, type OrderTotal, type Person,
+  buildPeople, buildTrend, computeKpis, CRM_FILTERS, FILTER_TESTS, isoDay, lifetimeSales, listOrders, listPeople, matchesSearch, parseListQuery, planRepairs,
+  ORDER_FILTERS, salesByMethod, spDay, toIso, type ConfirmedSale, type CrmSnapshot, type Order, type OrderTotal, type Person,
 } from './admin-crm.js';
 import { signAdminSession } from './auth.js';
 import { FakeNeonHttp, rateLimitRoute, type Row, type SeenQuery } from './neon-fetch.mock.js';
@@ -332,7 +332,7 @@ test('rota list: página, KPIs e campos antigos saem da mesma conta', async () =
 test('rota: a mesma venda vale o mesmo em list, finance e revenue', async () => {
   const at = new Date().toISOString(), day = spDay(at); // texto: o banco de mentira não devolve Date
   const { uninstall } = setup((q) => {
-    if (q.text.startsWith('SELECT email, nick, paid')) return [acc('real@x.com', { created_at: at }), acc('antiga@x.com', { created_at: at }), acc('amigo@x.com', { created_at: at, payment_method: 'admin' })];
+    if (q.text.startsWith('SELECT email, nick, paid')) return [acc('real@x.com', { created_at: at }), acc('antiga@x.com', { created_at: at, payment_method: 'stripe' }), acc('amigo@x.com', { created_at: at, payment_method: 'admin' })];
     if (q.text.startsWith('SELECT email, created_at FROM rtm_paid_emails')) return ['real', 'antiga', 'amigo'].map((n) => ({ email: `${n}@x.com`, created_at: at }));
     if (q.text.startsWith('SELECT correlation_id, created_at FROM rtm_webhook_events')) return [{ correlation_id: pixOf('real@x.com'), created_at: at }];
     if (q.text.startsWith('SELECT DISTINCT ON')) return [{ ck: checkoutKey(pixOf('real@x.com')), method: 'pix', cents: 1490, created_at: at }];
@@ -347,8 +347,9 @@ test('rota: a mesma venda vale o mesmo em list, finance e revenue', async () => 
     assert.deepEqual([receita.contasCents, receita.passeCents, receita.totalCents, revenue.allTime.totalCents], [total, 3000, total + 3000, total + 3000]);
     assert.equal(finance.lifetime.revenueCents, total, 'finance.lifetime é só a vitalícia');
     const days = revenue.days as unknown as Row[], methods = revenue.allTime.vitByMethod as Row[];
-    assert.deepEqual([days[0].vitCents, days[0].vitEstCents, days[0].vitPix, days[0].vitAdmin], [total, 2000, 2, 1]);
-    assert.deepEqual(methods, [{ method: 'pix', n: 2, cents: total }, { method: 'admin', n: 1, cents: 0 }]);
+    assert.deepEqual([days[0].vitCents, days[0].vitStripeCents, days[0].vitEstCents], [total, 2000, 2000]);
+    assert.deepEqual([days[0].vitPix, days[0].vitStripe, days[0].vitAdmin], [1, 1, 1]);
+    assert.deepEqual(methods, [{ method: 'stripe', n: 1, cents: 2000 }, { method: 'pix', n: 1, cents: 1490 }, { method: 'admin', n: 1, cents: 0 }]);
   } finally { uninstall(); }
 });
 
@@ -432,6 +433,49 @@ test('repair simula por padrão e só grava com apply: true', async () => {
     const real = await call({ action: 'repair', apply: true });
     assert.deepEqual(real.body.done, [{ op: 'registrar_pagos', count: 1, emails: ['semreg@x.com'] }]);
     assert.ok(wrote());
+  } finally { uninstall(); }
+});
+
+// ── pedidos ─────────────────────────────────────────────────────────────────
+const order = (id: string, status: string, extra: Partial<Order> = {}): Order => ({
+  id, status, email: `${id}@x.com`, nick: null, known: true, tier: 'p10', coins: 30000, cents: 1000, method: 'pix',
+  createdAt: ago(9).toISOString(), paidAt: status === 'pending' ? null : ago(8).toISOString(), claimedAt: null, ...extra,
+});
+
+test('pedidos: cada situação cai num filtro só, e os filtros somam o total', () => {
+  const all = [order('a', 'pending'), order('b', 'paid'), order('c', 'claimed'), order('d', 'duplicate'), order('e', 'value_mismatch')];
+  const { todos, ...each } = listOrders(all, {}).facets;
+  assert.deepEqual([todos, each], [5, { resolver: 2, resgatar: 1, entregue: 1, nao_pago: 1 }]);
+  for (const filter of ORDER_FILTERS) assert.equal(listOrders(all, { filter, page: 1 }).total, listOrders(all, {}).facets[filter], filter);
+  assert.equal(listOrders(all, { filter: 'apagar' }).total, 5, 'filtro desconhecido = todos');
+});
+
+test('pedidos: do pagamento mais novo pro mais antigo, sem repetir nem perder entre páginas', () => {
+  const all = Array.from({ length: 45 }, (_, i) => order(`p${String(i).padStart(2, '0')}`, 'claimed', { paidAt: ago(i % 3).toISOString() }));
+  all.push(order('novo', 'pending', { createdAt: ago(-1).toISOString() }));
+  const seen = [1, 2, 3].flatMap((page) => listOrders(all, { page, pageSize: 20 }).rows.map((o) => o.id));
+  assert.equal(seen[0], 'novo');
+  assert.equal(new Set(seen).size, 46);
+  const last = listOrders(all, { page: 9, pageSize: 20 });
+  assert.deepEqual([last.page, last.pages, last.rows.length], [3, 3, 6], 'página que não existe mais = a última');
+});
+
+test('pedidos: busca por e-mail, nick sem acento e referência', () => {
+  const all = [order('ultcoins:p10:abc', 'paid', { email: 'lia@x.com', nick: 'Líria' }), order('ultcoins:p30:xyz', 'paid', { email: 'rui@x.com' })];
+  const ids = (query: string) => listOrders(all, { query }).rows.map((o) => o.email);
+  assert.deepEqual([ids('LIA@'), ids(' liria '), ids('p30:xyz'), ids('%')], [['lia@x.com'], ['lia@x.com'], ['rui@x.com'], []]);
+  assert.equal(listOrders(all, { query: 'lia' }).facets.todos, 1, 'os números dos filtros acompanham a busca');
+});
+
+test('rota orders: datas em ISO, valor em número e pessoa fora do CRM marcada', async () => {
+  const at = '2026-12-20T12:00:00.000Z';
+  const { uninstall } = setup((q) => (q.text.startsWith('SELECT o.correlation_id')
+    ? [{ correlation_id: 'ultcoins:pass-s2:x', email: 'foi@x.com', nick: null, known: false, tier: 'pass-s2', coins: 0, cents: 3000, method: 'stripe', status: 'duplicate', created_at: at, paid_at: at, claimed_at: null }] : undefined));
+  try {
+    const r = await call({ action: 'orders', filter: 'resolver', page: 1 });
+    assert.equal(r.code, 200);
+    assert.deepEqual(r.body.orders, [{ id: 'ultcoins:pass-s2:x', email: 'foi@x.com', nick: null, known: false, tier: 'pass-s2', coins: 0, cents: 3000, method: 'stripe', status: 'duplicate', createdAt: at, paidAt: at, claimedAt: null }]);
+    assert.deepEqual(r.body.page, { total: 1, page: 1, pageSize: 50, pages: 1 });
   } finally { uninstall(); }
 });
 

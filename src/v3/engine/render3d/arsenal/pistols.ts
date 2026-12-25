@@ -4,6 +4,8 @@ import { round } from './kit.ts';
 import type { Kit, Section } from './kit.ts';
 
 const BORE = 4;
+/** Até onde o cano entra no ferrolho, que recua 3,9 cm a cada tiro: menos que isso e sobra um vão de ar no meio da arma. */
+const CHAMBER = 11.4;
 
 /** Ranhuras verticais de pega no ferrolho, dos dois lados. */
 function serrations(k: Kit, f0: number, f1: number, y0: number, y1: number, half: number, step = 0.42, lean = 0): void {
@@ -49,8 +51,8 @@ export function drawGlock(k: Kit): void {
   k.pin(-1.55, -1.2, 3.3, -0.9, 0.42, 'polymer', 14);
   k.etch('RTM P-18', -1, 14.8, 0.75, 1.282, 0.42).etch('9X19', -1, 9.4, -0.05, 1.282, 0.3);
   trigger(k, 5.4, 0.1, true);
-  // Boca do cano e guia da mola.
-  k.pipe(13, 16.5, BORE + 0.1, 0.72, 0.47, 'nitride', { seg: 26, chamfer: 0.08 }).tube(15.4, 16.2, 2.75, 0.36, 'satin', { seg: 14 });
+  // Cano e guia da mola.
+  k.pipe(CHAMBER, 16.5, BORE + 0.1, 0.72, 0.47, 'nitride', { seg: 26, chamfer: 0.08 }).tube(CHAMBER, 16.2, 2.75, 0.36, 'satin', { seg: 14 });
   k.slot = 'slide';
   const cut: Section = [[-1.28, 2.42], [1.28, 2.42], [1.28, 5], [0.98, 5.5], [-0.98, 5.5], [-1.28, 5]];
   k.bar(-2.5, 16, cut, 'nitride', { bevel: 0.13 });
@@ -87,8 +89,8 @@ export function drawUsp(k: Kit): void {
   k.etch('RTM .45', -1, 15.8, 1.6, 1.352, 0.4);
   k.side(round([[-0.1, 0.3], [0.1, 0.1], [0.4, 0.4], [0.1, 0.6]], 0.05), 0.02, 'white', { x: -1.36, bevel: 0 });
   trigger(k, 5.7, 0.1, false);
-  // Cano com rosca e o silenciador.
-  k.tube(15.6, 18.6, BORE, 0.76, 'satin', { seg: 22 });
+  // Cano com rosca, guia da mola e o silenciador.
+  k.tube(CHAMBER, 18.6, BORE, 0.76, 'satin', { seg: 22 }).tube(CHAMBER, 16.2, 2.82, 0.38, 'satin', { seg: 14 });
   k.lathe([[17.4, 0], [17.4, 1.25], [17.8, 1.5], [19, 1.5], [19.2, 1.62], [19.5, 1.74], [35, 1.74], [35.5, 1.52], [35.5, 0.62], [33.8, 0.56]], BORE, 'nitride', { seg: 34 }).lathe([[33.8, 0.6], [33.8, 0]], BORE, 'void', { seg: 12 });
   for (const f of [20.2, 21.3, 22.4]) k.lathe([[f, 1.73], [f + 0.1, 1.84], [f + 0.6, 1.84], [f + 0.7, 1.73]], BORE, 'nitride', { seg: 34 });
   k.detail(() => { for (let a = 0; a < 18; a++) k.put(new THREE.BoxGeometry(0.16, 0.1, 0.9).translate(0, 1.5, 0).rotateZ((a / 18) * Math.PI * 2).translate(0, BORE, -18.4), 'void'); });
@@ -127,7 +129,7 @@ export function drawDeagle(k: Kit): void {
   k.pin(-1.62, 1.62, 9.8, 0.9, 0.28, 'parkerized', 12);
   // Cano fixo de seção triangular, com trilho em cima: a assinatura da Deagle.
   const face: Section = [[-1.62, 2.42], [1.62, 2.42], [1.62, 3.7], [1.2, 5.1], [0.86, 6.1], [-0.86, 6.1], [-1.2, 5.1], [-1.62, 3.7]];
-  k.bar(9.7, 22.4, face, 'satin', { bevel: 0.24 });
+  k.bar(9.7, 22.4, face, 'satin', { bevel: 0.24 }).bar(4.6, 9.9, [[-1.15, 2.42], [1.15, 2.42], [1.15, 4.4], [0.8, 5.4], [-0.8, 5.4], [-1.15, 4.4]], 'satin', { bevel: 0 });
   k.pipe(21.6, 22.75, BORE, 1.02, 0.66, 'satin', { seg: 28, chamfer: 0.12, depth: 0.9 });
   k.rail(10.4, 20.2, 5.95, 'satin', { width: 1.9, base: 0.2 });
   k.etch('DESERT EAGLE', -1, 20.6, 2.85, 1.622, 0.52).etch('.50 PISTOL', -1, 13.6, 2.85, 1.622, 0.36).etch('ROAD TO MAJOR', -1, 20.4, 1.1, 1.502, 0.36);

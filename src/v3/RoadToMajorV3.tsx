@@ -457,6 +457,7 @@ function Game() {
           done={utLast}
           onDone={utDone}
           tab={tab}
+          sub={sub}
           record={record}
           muted={p.audioMuted}
           onToggleMute={toggleMute}

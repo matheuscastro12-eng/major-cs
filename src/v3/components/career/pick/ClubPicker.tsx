@@ -1,6 +1,6 @@
 // Escolher o clube: a lista inteira de um lado, a ficha do clube marcado do outro. Marcar não começa nada; quem começa é o
 // comando do rodapé, no mesmo lugar em que a análise do elenco continua.
-import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useI18n } from "../../../i18n";
 import * as F from "../../../engine/career/fmCareer";
 import { randomSeed } from "../../../../engine/rng";
@@ -19,7 +19,13 @@ import "../arrival/arrival.css";
 import "./pick.css";
 
 /** Cabem a lista e a ficha: marcar outro clube troca a ficha no lugar. Não cabem: a ficha é um passo adiante, e o Voltar traz a lista. */
-const twoSides = () => matchMedia("(width >= 1024px)").matches;
+const WIDE = "(width >= 1024px)";
+const twoSides = () => matchMedia(WIDE).matches;
+function watchSides(tell: () => void) {
+  const query = matchMedia(WIDE);
+  query.addEventListener("change", tell);
+  return () => query.removeEventListener("change", tell);
+}
 const COLUMNS = [["rank", "fm.nav.club"], ["room", "ut.dificuldade"], ["cash", "career.caixa"]] as const satisfies [SortKey, string][];
 
 type RowProps = { hit: Hit; on: boolean; region: boolean; pick: (id: string) => void };
@@ -66,6 +72,9 @@ export default function ClubPicker({ s, set, brazil, hash }: Props) {
     asked = pickedClub(hash),
     opened = asked === OWN_CLUB || offers.some((x) => x.club.id === asked) ? asked : "",
     chosen = opened || initial,
+    wide = useSyncExternalStore(watchSides, twoSides, () => true),
+    // Sem a ficha ao lado, a lista não marca ninguém: o toque num clube já marcado não abriria a ficha dele.
+    marked = opened || (wide ? initial : ""),
     own = chosen === OWN_CLUB,
     career = useNewCareer(chosen, org, brazil),
     // A marca anda na hora; a ficha, logo atrás.
@@ -103,9 +112,9 @@ export default function ClubPicker({ s, set, brazil, hash }: Props) {
             {!query.trim() && (
               <div className="pick-starts" role="group" aria-label={t("pick.starts")}>
                 {startsOf(here).map(({ label, offer: { club } }) => (
-                  <button type="button" key={label} aria-pressed={chosen === club.id} onClick={() => pick(club.id)}><Logo id={club.id} /> <span>{t(label)}</span> <b>{club.name}</b></button>
+                  <button type="button" key={label} aria-pressed={marked === club.id} onClick={() => pick(club.id)}><Logo id={club.id} /> <span>{t(label)}</span> <b>{club.name}</b></button>
                 ))}
-                <button type="button" aria-pressed={chosen === OWN_CLUB} onClick={() => pick(OWN_CLUB)}><span>{t("pick.zero")}</span> <b>{t("pick.own")}</b></button>
+                <button type="button" aria-pressed={marked === OWN_CLUB} onClick={() => pick(OWN_CLUB)}><span>{t("pick.zero")}</span> <b>{t("pick.own")}</b></button>
               </div>
             )}
             {!brazil && (
@@ -124,7 +133,7 @@ export default function ClubPicker({ s, set, brazil, hash }: Props) {
               ))}
               <span>{t("pick.goal")}</span>
             </div>
-            {hits.map((hit) => <Row key={hit.offer.club.id} hit={hit} on={chosen === hit.offer.club.id} region={!brazil && (!region || !!query)} pick={pick} />)}
+            {hits.map((hit) => <Row key={hit.offer.club.id} hit={hit} on={marked === hit.offer.club.id} region={!brazil && (!region || !!query)} pick={pick} />)}
           </div>
           <p role="status">{!hits.length && t("pick.none", { query })}</p>
         </div>

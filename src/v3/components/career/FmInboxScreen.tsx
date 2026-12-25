@@ -498,7 +498,7 @@ function Wire({ s, world }: { s: F.FmCareerState; world: PortalWorld }) {
         <div>
           {s.news.slice(0, 3).map((n) => (
             <article key={n.id}>
-              <small>{n.category}</small>
+              <small>{td(n.category)}</small>
               <b>{td(n.title)}</b>
               <p>{td(n.body)}</p>
             </article>

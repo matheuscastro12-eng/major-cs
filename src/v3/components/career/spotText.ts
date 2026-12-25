@@ -32,7 +32,8 @@ export function weekSpotLines(s: F.FmCareerState): SpotLine[] {
   if (q.won) return [heldLine(s, q.won)];
   const said = { event: td(q.prize.event.name), when: when(s, q.prize), fee: cash(q.prize.feeK), title: cash(q.prize.titleK) },
     href = eventHref(s, q.prize.season, q.prize.event);
-  if (F.hasPlayedThisWeek(s)) return [{ text: t("spot.gone", said), href }];
+  // Sem a vaga, quem está bem no ranking joga o evento assim mesmo: a linha diz isso, como a carta da segunda.
+  if (F.hasPlayedThisWeek(s)) return [{ text: t("spot.gone", said) + (F.getUserClub(s).vrsRank <= q.prize.event.maxVrsRank ? " " + t("data.spot.still") : ""), href }];
   return [
     { text: t("spot.stake", said), href },
     ...(q.second ? [{ text: t("spot.second", { event: td(q.second.event.name), when: when(s, q.second) }), href: eventHref(s, q.second.season, q.second.event) }] : []),
@@ -63,7 +64,7 @@ function aheadSpot(s: F.FmCareerState, event: Tournament, likely: boolean): stri
 }
 function entryText(s: F.FmCareerState, event: Tournament, likely: boolean): string {
   const bar = F.entryBar(s, event);
-  if (bar) return bar.why === "REGION" ? t("entry.region") : bar.why === "CUT" ? t("entry.cut") : bar.why === "ABOVE" ? t("entry.above", { rank: bar.rank }) : t("entry.rank", { rank: bar.rank, points: bar.points });
+  if (bar) return bar.why === "REGION" ? t("entry.region") : bar.why === "CUT" ? t("entry.cut") : bar.why === "ABOVE" ? t("entry.above", { rank: bar.rank }) : t(bar.points === 1 ? "entry.rankOne" : "entry.rank", { rank: bar.rank, points: bar.points });
   if (event.kind === "MAJOR" && s.majorSpot === event.majorCycle) return t("entry.spot");
   if (event.opensAt || event.majorStage === "LEGENDS") return t("calendar.secondWeek");
   return t(likely ? "entry.likely" : "entry.other");

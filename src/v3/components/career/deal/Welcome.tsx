@@ -11,7 +11,7 @@ import { clubOf, dayFull } from "../fmText";
 import { decimal, moneyK } from "../fmWeek";
 import { ROLE } from "../roles";
 import type { Receipt } from "./Closing";
-import { ppText } from "./dealText";
+import { ppRange, ppText } from "./dealText";
 
 /** Cada nome assina do seu jeito: a letra decide a altura e a largura do traço. */
 function scribble(name: string): string {
@@ -97,7 +97,7 @@ export function Welcome({ s, table, player, fresh, receipt }: { s: F.FmCareerSta
           <li data-tone={impact!.fieldPp > 0 ? "up" : impact!.fieldPp < 0 ? "down" : undefined}>
             <span>{t("mesa.close.field")}</span>
             <b>{ppText(impact!.fieldPp)}</b>
-            {low !== high && <small>{t("mesa.signed.scoutSaid", { low: ppText(low), high: ppText(high) })}</small>}
+            {low !== high && <small>{ppRange(low, high, "mesa.signed.scoutSaid")}</small>}
           </li>
         )}
         {impact && (

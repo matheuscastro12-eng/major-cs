@@ -3,8 +3,9 @@ import { td, useI18n } from "../../../i18n";
 import * as F from "../../../engine/career/fmCareer";
 import type { RealPlayer } from "../../../data/realTeams";
 import { signed } from "../fmText";
-import { moneyK, weekOf } from "../fmWeek";
+import { weekOf } from "../fmWeek";
 import { ROLE } from "../roles";
+import { cash as moneyK } from "../spotText";
 import { ppText, toneOf } from "./dealText";
 import "./deal.css";
 

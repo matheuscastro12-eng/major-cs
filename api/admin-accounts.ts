@@ -2,7 +2,7 @@
 // integridade e receita. A lógica mora em server/admin-crm.ts; aqui é só a rota.
 // Credencial: sessão de admin da conta ou senha mestra (server/admin-auth.ts).
 // Ações (POST body.action):
-//   leitura: list | details | finance | revenue | integrity | stripe | abandonedCheckouts
+//   leitura: list | details | orders | finance | revenue | integrity | stripe | abandonedCheckouts
 //   escrita: grant | revoke | setpassword | setnick | setmethod | setfounder | setadmin | repair
 // Erro sempre em { ok:false, error }.
 import { neon } from '@neondatabase/serverless';
@@ -11,8 +11,8 @@ import { accountPriceCents, assignFounderNumbers, cleanEnv, findPaidCheckoutForE
 import { ATTENTION_STATUSES } from '../server/order-settle.js';
 import { authorizeAdmin } from '../server/admin-auth.js';
 import {
-  applyRepairs, buildPeople, buildTrend, computeKpis, DEFAULT_REPAIRS, ensureCrmSchema, grantPremium, isoDay, isPaymentMethod, lifetimeSales, listPeople,
-  loadConfirmedSales, loadCrmSnapshot, loadOrderTotals, parseListQuery, PAYMENT_METHODS, planRepairs, publicMethod, REPAIR_OPS, revokePremium,
+  applyRepairs, buildPeople, buildTrend, computeKpis, DEFAULT_REPAIRS, ensureCrmSchema, grantPremium, isoDay, isPaymentMethod, lifetimeSales, listOrders, listPeople,
+  loadConfirmedSales, loadCrmSnapshot, loadOrders, loadOrderTotals, parseListQuery, PAYMENT_METHODS, planRepairs, publicMethod, REPAIR_OPS, revokePremium,
   salesByMethod, setAdmin, setFounder, setPaymentMethod, spDay, toIso, type ActionResult, type Person, type RepairOp,
 } from '../server/admin-crm.js';
 import { parseJsonBody } from '../server/http.js';
@@ -222,6 +222,13 @@ async function route(req: Req, res: Res) {
     return;
   }
 
+  // orders: { query, filter, page, pageSize } → pedidos de coins e passe em qualquer situação
+  if (action === 'orders') {
+    const { rows, facets, ...page } = listOrders(await loadOrders(sql), body);
+    res.status(200).json({ ok: true, orders: rows, page, facets });
+    return;
+  }
+
   // finance: métricas de receita — contas vitalícias por método de pagamento +
   // compras de coins do Ultimate (total, por método, por tier, recentes, tendência).
   if (action === 'finance') {
@@ -262,6 +269,7 @@ async function route(req: Req, res: Res) {
       FROM days d LEFT JOIN orders o ON o.day = d.day ORDER BY d.day`;
 
     res.status(200).json({
+      kpis: { ...kpis, limiteFundador: FOUNDER_LIMIT },
       lifetime: {
         paid: kpis.premiumAtivos,
         founders: kpis.fundadores,
@@ -307,7 +315,7 @@ async function route(req: Req, res: Res) {
   if (action === 'revenue') {
     // vitalícias: as mesmas pessoas, o mesmo método e o mesmo valor da lista e dos KPIs
     const { people, sales, orders, kpis } = await loadSales();
-    const NO_SALES = { vitPix: 0, vitStripe: 0, vitOther: 0, vitAdmin: 0, vitCents: 0, vitEstCents: 0 };
+    const NO_SALES = { vitPix: 0, vitStripe: 0, vitOther: 0, vitAdmin: 0, vitCents: 0, vitStripeCents: 0, vitEstCents: 0 };
     const vit = new Map<string, typeof NO_SALES>();
     const on = (day: string) => {
       const v = vit.get(day) ?? { ...NO_SALES };
@@ -317,8 +325,10 @@ async function route(req: Req, res: Res) {
     for (const p of people) if (p.paidAt) on(spDay(p.paidAt))[p.method === 'pix' ? 'vitPix' : p.method === 'stripe' ? 'vitStripe' : p.method === 'admin' ? 'vitAdmin' : 'vitOther'] += 1;
     for (const s of sales) {
       if (!s.day) continue;
-      on(s.day).vitCents += s.cents;
-      if (!s.confirmed) on(s.day).vitEstCents += s.cents;
+      const v = on(s.day);
+      v.vitCents += s.cents;
+      if (s.method === 'stripe') v.vitStripeCents += s.cents;
+      if (!s.confirmed) v.vitEstCents += s.cents;
     }
     // pedidos (coins/passe) por dia, método e produto
     const days = await sql`

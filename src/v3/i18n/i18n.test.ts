@@ -62,6 +62,9 @@ describe("tradução", () => {
     expect(interpolate("{a} x {b}", { a: 1, b: "dois" })).toBe("1 x dois");
     expect(interpolate("{a} {b}", { a: 0 })).toBe("0 {b}");
     expect(interpolate("fim{a}{b}", { a: null, b: false })).toBe("fim");
+    // A abreviação que já termina em ponto não ganha outro no fim da frase.
+    expect(interpolate("В кассу приходит {a}. Срок: {b}.", { a: "$ 45 тыс.", b: 3 })).toBe("В кассу приходит $ 45 тыс. Срок: 3.");
+    expect(interpolate("{a}...", { a: "Fim" })).toBe("Fim...");
     expect(translate("en", "career.tier", { value: 2 })).toContain("2");
   });
   it("cai para o pt-BR e, sem ele, para a chave", () => {
@@ -285,12 +288,22 @@ describe("estado do idioma", () => {
       t("data.study.planoContra", { a: "MOUZ", b: plan[0].toLowerCase() + plan.slice(1) }),
     );
     expect(td("Rating 1,10 na vitória contra MOUZ.")).toBe(t("data.mercado.ratingVitoria", { a: "1.10", b: "MOUZ" }));
+    // "Major playoffs…" abre com nome próprio: no meio da frase ele não perde a maiúscula.
+    expect(td("Meta da diretoria: playoffs do Major e top 12 no VRS.")).toBe(t("data.board.metaDaDiretoria", { a: t("data.board.playoffsETop12") }));
     expect(td("ESTAVEL")).toBe("Stable");
     // Parágrafo com várias frases: um modelo não leva junto a frase do vizinho.
     const won = "A vitória rende 39 pontos de VRS e leva o time do #16 para o #14.",
       star = "latto foi o melhor em campo, com rating 1,29.";
     expect(td(`${won} ${star}`)).toBe(
       `${t("data.hltv.vitoriaRendeELeva", { a: 39, b: 16, c: 14 })} ${t("data.hltv.oMelhorEmCampo", { a: "latto", b: "1.29" })}`,
+    );
+    // O fim da primeira frase é um trecho que o catálogo conhece: a carta da vaga perdida saía metade em português.
+    expect(td("Luminosity venceu o Closed Qualifier e joga o ESL Pro League Malta, na semana 11. Nossa campanha acabou em 2º. O lugar vale US$ 30 mil de cota e a chance de uma taça de US$ 180 mil.")).toBe(
+      [
+        t("data.spot.lostBody", { a: "Luminosity", b: "Closed Qualifier", c: "ESL Pro League Malta", d: t("data.spot.when", { a: 11 }) }),
+        t("data.spot.lostPlace", { a: 2 }),
+        t("data.spot.pays", { a: "US$ 30k", b: "US$ 180k" }),
+      ].join(" "),
     );
     // Fala de duas frases dentro de um modelo continua inteira.
     expect(td("Nora Kessler, para HLTV: Tem gente perguntando quem é FURIA. O que você responde?")).toBe(

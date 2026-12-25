@@ -18,7 +18,8 @@ export const ORDER: Order = {
   "carreira/chegada": ["clube", "elenco", "decisao"] satisfies ArrivalStep[],
   solo: ["hub", "radar", "jornada", "evolucao", "hltv"],
   "solo/hltv": PORTAL,
-  ut: ["elenco", "evolucoes", "totw", "online", "competitivo", "suico", "arena", "passe", "packs", "capsulas", "dmes", "mercado"],
+  ut: ["hub", "totw", "passe", "elenco", "evolucoes", "jogar", "online", "battles", "major", "draft", "arena", "historico", "lendas", "dmes", "packs", "capsulas", "cosmeticos", "mercado"],
+  "ut/major": ["serie", "suico", "treino"],
   hltv: PORTAL,
   // Recuperar a senha é tela de dentro das duas.
   entrar: ["", "criar"],

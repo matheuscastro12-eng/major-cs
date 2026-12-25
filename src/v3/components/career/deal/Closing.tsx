@@ -4,8 +4,8 @@ import { useI18n } from "../../../i18n";
 import * as F from "../../../engine/career/fmCareer";
 import type { RealPlayer } from "../../../data/realTeams";
 import { clubOf, languageText, saleReason, signed } from "../fmText";
-import { moneyK } from "../fmWeek";
-import { LEVER, pieceText, ppText, promiseLabel, signProblemText, toneOf, wishText } from "./dealText";
+import { cash as moneyK } from "../spotText";
+import { LEVER, pieceText, ppRange, ppText, promiseLabel, signProblemText, toneOf, wishText } from "./dealText";
 import { Effect, SaleEffects, WordEffects } from "./Effect";
 import { usePress } from "./press";
 
@@ -88,7 +88,7 @@ export function Signing({ s, set, table, player, onSign }: Props & { set: (next:
               {starter ? (
                 <Effect
                   label={t("mesa.close.field")}
-                  value={range[0] === range[1] ? ppText(range[0]) : t("mesa.fromTo", { low: ppText(range[0]), high: ppText(range[1]) })}
+                  value={ppRange(range[0], range[1])}
                   tone={range[0] > 0 ? "up" : range[1] < 0 ? "down" : undefined}
                   note={t("mesa.close.fieldNote")}
                 />
@@ -171,7 +171,7 @@ export function SaleClosing({ s, set, table, player }: Props & { set: (next: F.F
         {laterK + sellOnPct > 0 && <p className="fm-note">{t("mesa.sale.later")}</p>}
         <span className="deal-line-blank">{user.name}</span>
         {problem && <p className="deal-warn" role="status">{saleReason(problem)}</p>}
-        <div className="fm-choices">
+        <div className="fm-choices" data-fm-answers>
           <button type="button" className="fm-choice deal-send" data-main disabled={!!problem} {...press(() => set(F.closeSaleTable(s, table.id)))}>
             <span>{t("mesa.sale.sign")}</span>
             <small>{t("mesa.cost.in", { value: moneyK(cashK) })}</small>

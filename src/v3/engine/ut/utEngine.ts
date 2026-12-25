@@ -24,7 +24,7 @@ import { UT_DIVISIONS } from './divisions.ts';
 import { createMarket } from './market.ts';
 export type * from './market.ts';
 export {
-  DAILY_DEAL_DISCOUNT, dailyPackDeal, openDailyDeal, openStorePack, openTotwPack, packHighlights, packOverallBands, TOTW_PACK, totwPackEndsAt, totwPackOdds, totwTemplates,
+  DAILY_DEAL_DISCOUNT, dailyPackDeal, openDailyDeal, openStorePack, openTotwPack, packHighlights, packOverallBands, packUpgrade, TOTW_PACK, totwPackEndsAt, totwPackOdds, totwTemplates,
 } from './packs.ts';
 export type * from './packs.ts';
 export {

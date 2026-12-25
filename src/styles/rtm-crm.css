@@ -329,7 +329,7 @@
     border-radius: 4px;
     font: var(--t-type-label);
   }
-  & .crm-grid .issue {
+  & :is(.crm-grid, .crm-profile) .issue {
     color: var(--t-danger);
     background: color-mix(in srgb, var(--t-danger) 10%, var(--t-card));
   }
@@ -401,10 +401,16 @@
   & .crm-row h2 {
     margin: 0;
   }
+  & section > * + h2 {
+    margin-top: 24px;
+  }
+  & section + .crm-tools {
+    margin-top: 12px;
+  }
   & section > :is(.crm-row, .crm-tools):first-child {
     padding-top: 0;
   }
-  & .crm-row .crm-tools {
+  & :is(.crm-row, .crm-tools) .crm-tools {
     padding: 0;
   }
   & .crm-row + .crm-row {
@@ -590,9 +596,37 @@
     text-align: right;
     overflow-wrap: normal;
   }
+  & tbody th {
+    font: inherit;
+  }
   & tfoot :is(td, th) {
     font: inherit;
     font-weight: 620;
+  }
+  /* Tabela com mais colunas do que cabem no celular: rola de lado, e a primeira coluna fica. */
+  & .crm-wide {
+    overflow-x: auto;
+    & :is(td, th) {
+      white-space: nowrap;
+      &:not(:first-child) {
+        padding-left: 16px;
+      }
+      &:first-child {
+        position: sticky;
+        left: 0;
+        background: var(--t-card);
+      }
+    }
+    /* duas versões lado a lado: um traço separa as colunas de cada uma */
+    & colgroup + colgroup {
+      border-left: 1px solid var(--t-line-subtle);
+    }
+    & colgroup ~ * :is(td, th):not(:last-child) {
+      padding-right: 16px;
+    }
+    & + small {
+      margin-top: 12px;
+    }
   }
   & dialog {
     position: fixed;

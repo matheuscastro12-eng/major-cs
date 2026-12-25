@@ -73,6 +73,14 @@
 .fm-work .depth h1 {
   margin-block: 16px;
 }
+/* O nome em cima e a função embaixo: um nome comprido não empurra o resto do cartão para a linha de baixo. */
+.depth .scouted > span {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.depth .scouted b {
+  display: block;
+}
 .depth .dline > label {
   min-width: 0;
   max-width: 100%;

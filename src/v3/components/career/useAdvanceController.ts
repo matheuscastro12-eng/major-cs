@@ -7,7 +7,7 @@ import { front, spot, watchSpot } from "../motion/over";
 import { go, shut } from "../motion/screen";
 import { ms, token } from "../motion/tokens";
 import { AdvanceController } from "./advanceController";
-import { atStop, sameRoute, stopHref } from "./fmRoutes";
+import { atStop, saleTableAt, sameRoute, stopHref } from "./fmRoutes";
 import { mapName } from "./fmWeek";
 import { dayWeek, stopLabel } from "./fmText";
 import type { ManagerSave, SaveStatus } from "./managerSave";
@@ -35,7 +35,7 @@ export function commandOf(
     return { kind: "PAUSE", verb: t("fm.advance.pause"), sub: dayWeek(s) };
   const [stop] = F.getAdvanceStops(s);
   if (!stop) return { kind: "ADVANCE", verb: t("career.avancar"), sub: t("fm.advance.until") };
-  const here = [open.over, open.page].some((hash) => !!hash && atStop(s, stop, hash));
+  const here = [open.over, open.page].some((hash) => !!hash && atStop(s, stop, hash)) || !!saleTableAt(s, stop, [open.over, open.page]);
   if (stop.kind === "LIVE")
     return {
       kind: "LIVE",
@@ -161,7 +161,7 @@ export function useAdvanceController(
         go("#carreira/partida");
         return;
       case "FOCUS":
-        return jump(stopHref(s, stop!), "ANSWERS");
+        return jump(saleTableAt(s, stop!, [spot().over, hash]) ?? stopHref(s, stop!), "ANSWERS");
       case "ADVANCE":
         return ctl.start();
       default:

@@ -132,12 +132,12 @@ export function subscribeLocale(f: () => void): () => void {
 
 export function interpolate(text: string, params?: TranslationParams): string {
   if (!params) return text;
-  return text.replace(/\{(\w+)\}/g, (whole, name: string) => {
+  return text.replace(/\{(\w+)\}(\.(?!\.))?/g, (whole, name: string, end = "") => {
     if (!(name in params)) return whole;
     const v = params[name];
-    return v === null || v === undefined || typeof v === "boolean"
-      ? ""
-      : String(v);
+    const said = v === null || v === undefined || typeof v === "boolean" ? "" : String(v);
+    // "$ 45 тыс." já fecha com o ponto da abreviação: no fim da frase os dois são um só.
+    return said.endsWith(".") ? said : said + end;
   });
 }
 
@@ -207,13 +207,15 @@ function localizePart(part: string): string {
   if (money) return formatMoneyK(Number(money[1].replaceAll(".", "").replace(",", ".")) * (money[2] === "mi" ? 1000 : 1));
   const found = td(part);
   if (found !== part || !/^\p{Ll}/u.test(part)) return found;
-  // Rótulo que o motor pôs no meio da frase, com a inicial minúscula. O alemão mantém a maiúscula do substantivo.
+  // Rótulo que o motor pôs no meio da frase, com a inicial minúscula. Em alemão o substantivo fica com a maiúscula, em
+  // chinês e japonês letra latina maiúscula já é nome, e sigla ou "Major" não muda em idioma nenhum.
   const name = part[0].toUpperCase() + part.slice(1),
     known = td(name);
-  return known === name ? part : current === "de" ? known : known[0].toLowerCase() + known.slice(1);
+  return known === name ? part : ["de", "ja", "zh-CN"].includes(current) || /^(?:\p{Lu}{2}|Major\b)/u.test(known) ? known : known[0].toLowerCase() + known.slice(1);
 }
 
-function lookup(text: string, split = true): string | null {
+/** `whole`: só vale a tradução do texto inteiro. Sem isso, um trecho meio conhecido volta com a outra metade em português. */
+function lookup(text: string, split = true, whole = false): string | null {
   if (Object.hasOwn(ptBR, text)) return t(text as TranslationKey);
   const coded = Object.hasOwn(CODED, text) && CODED[text];
   if (coded) return t(coded);
@@ -232,9 +234,9 @@ function lookup(text: string, split = true): string | null {
     if (!m) continue;
     // Trecho variável com ponto no meio e sem tradução própria engoliu a frase vizinha: "{a} foi o melhor em campo"
     // não pode levar junto o "A vitória rende 39 pontos. " que veio antes. Aí vale frase por frase.
-    if (m.slice(1).some((part) => SENTENCE_END.test(part) && lookup(part) === null)) {
+    if (m.slice(1).some((part) => SENTENCE_END.test(part) && lookup(part, true, true) === null)) {
       const apart = split ? lookupSentences(text) : null;
-      if (apart !== null || !split) return apart;
+      if (apart !== null || !split || whole) return apart;
     }
     const params: TranslationParams = {};
     // Um nome ou motivo dentro da frase pode ter tradução própria.

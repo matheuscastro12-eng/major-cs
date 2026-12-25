@@ -1,26 +1,13 @@
 import { td, tk, useI18n } from "../../i18n";
 import { useState } from "react";
-import { MAP_IDS } from "../../data/maps";
 import * as U from "../../engine/ut/utEngine";
-import type { MapId } from "../../types";
 import { Bar } from "../ui";
-import { mapName, num, pct } from "./adapters";
-import { MatchButtons, type MatchProps } from "./CompetitivePanel";
-import MatchRead from "./MatchRead";
-import { LeagueStanding } from "./RivalsPanel";
-import {
-  Countdown,
-  Phrase,
-  RewardDetail,
-  SquadStrip,
-  Stats,
-  Tag,
-  ViewTabs,
-} from "./UtParts";
+import { num, pct, type Run } from "./adapters";
+import { Countdown, Phrase, RewardDetail, Stats, Tag, ViewTabs } from "./UtParts";
 
 type Missions = "DIARIA" | "SEMANAL" | "TEMPORADA";
 
-function PassTrack({ s, run }: Pick<MatchProps, "s" | "run">) {
+function PassTrack({ s, run }: { s: U.UtState; run: Run }) {
   const { t } = useI18n(),
     p = U.getSeasonPass(s),
     level = U.seasonPassLevel(p),
@@ -129,7 +116,7 @@ function PassTrack({ s, run }: Pick<MatchProps, "s" | "run">) {
   );
 }
 
-function Premium({ s, run }: Pick<MatchProps, "s" | "run">) {
+function Premium({ s, run }: { s: U.UtState; run: Run }) {
   const { t } = useI18n(),
     open = U.getSeasonPass(s).premiumUnlocked,
     short = U.PREMIUM_PASS_PRICE - s.utCoins,
@@ -251,119 +238,8 @@ function MissionList({ s }: { s: U.UtState }) {
   );
 }
 
-function FeaturedBattles(props: MatchProps) {
+export default function SeasonPassPanel({ s, run }: { s: U.UtState; run: Run }) {
   const { t } = useI18n(),
-    { s, run } = props,
-    [difficulty, setDifficulty] =
-      useState<U.FeaturedDifficulty>("PROFISSIONAL"),
-    [map, setMap] = useState<MapId>("de_mirage"),
-    info = U.FEATURED_DIFFICULTIES.find((d) => d.id === difficulty)!,
-    ranking = U.squadBattlesRanking(s),
-    mine = ranking.findIndex((x) => x.isUser),
-    // O pódio e quem está por perto.
-    rows = ranking.filter((_, i) => i < 3 || Math.abs(i - mine) <= 3);
-  return (
-    <>
-      <LeagueStanding s={s} run={run} />
-      <div className="row utv2-toolbar">
-        <div className="flex">
-          <select
-            aria-label={t("ut.dificuldade")}
-            value={difficulty}
-            onChange={(e) =>
-              setDifficulty(e.target.value as U.FeaturedDifficulty)
-            }
-          >
-            {U.FEATURED_DIFFICULTIES.map((d) => (
-              <option key={d.id} value={d.id}>
-                {td(d.label)} ×{d.multiplier}
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label={t("tactics.mapa")}
-            value={map}
-            onChange={(e) => setMap(e.target.value as MapId)}
-          >
-            {MAP_IDS.map((id) => (
-              <option key={id} value={id}>
-                {mapName(id)}
-              </option>
-            ))}
-          </select>
-          <small>
-            {t("ut.featured.win", {
-              coins: num(Math.round(1_500 * info.multiplier)),
-              points: num(U.featuredPoints(true, 13, 7, info.multiplier)),
-            })}
-          </small>
-        </div>
-        <button onClick={() => run(U.refreshFeaturedSquads(s))}>
-          {t("ut.atualizarElencos")}
-        </button>
-      </div>
-      <div className="grid challenges">
-        {U.getFeaturedSquads(s).map((a) => {
-          const cards = U.featuredCards(a);
-          return (
-            <section key={a.id}>
-              <div className="row">
-                <b className="utv2-crest" style={{ borderColor: a.color }}>
-                  {a.tag}
-                </b>
-                <div>
-                  <strong>{td(a.name)}</strong>
-                  <small>
-                    {t("ut.featured.plays", { n: info.level })}
-                  </small>
-                </div>
-              </div>
-              <p>{td(a.description)}</p>
-              <SquadStrip cards={cards} />
-              {a.played ? (
-                <b className={a.played.won ? "good" : "bad"}>
-                  {t("ut.featured.result", { result: t(a.played.won ? "ut.vitoria" : "ut.derrota"), n: num(a.played.points) })}
-                </b>
-              ) : (
-                <>
-                  <MatchRead s={s} run={run} rival={U.featuredRival(a, info.level)} map={map} />
-                  <MatchButtons
-                    key={a.id + map + difficulty}
-                    {...props}
-                    map={map}
-                    create={() => U.createFeaturedMatch(s, a.id, difficulty, map)}
-                    play={(meta) =>
-                      U.playSquadBattleMatch(s, a.id, difficulty, meta)
-                    }
-                  />
-                </>
-              )}
-            </section>
-          );
-        })}
-      </div>
-      <section>
-        <h2>{t("ut.rankingSemanal")}</h2>
-        {rows.map((x) => (
-          <div
-            key={x.position}
-            className={"row line " + (x.isUser ? "good" : "")}
-          >
-            <b>
-              #{x.position} {x.clubName}
-            </b>
-            {t("ut.pts2", { points: num(x.points) })}
-          </div>
-        ))}
-      </section>
-    </>
-  );
-}
-
-export default function SeasonBattlesPanel(props: MatchProps) {
-  const { t } = useI18n(),
-    { s, run } = props,
-    [view, see] = useState<"passe" | "battles">(() => (location.hash.endsWith("/battles") ? "battles" : "passe")),
     [now] = useState(() => Date.now()),
     p = U.getSeasonPass(s),
     level = U.seasonPassLevel(p),
@@ -371,58 +247,33 @@ export default function SeasonBattlesPanel(props: MatchProps) {
     full = level >= U.SEASON_PASS_LEVELS;
   return (
     <>
-      <ViewTabs
-        label={t("ut.passeEBattles")}
-        value={view}
-        onChange={see}
-        items={[
-          { id: "passe", label: "Passe de Temporada", count: waiting },
-          { id: "battles", label: tk("ut.featured.tab") },
-        ]}
-      />
-      {view === "battles" ? (
-        <FeaturedBattles {...props} />
-      ) : (
-        <>
-          <section className="broadcast season-stage">
-            <h2>
-              {t("app.temporada")} {p.seasonId}{" "}
-              <small>
-                <Phrase text={t("ut.pass.ends")} parts={{ time: <Countdown to={U.seasonEndsAt(now)} /> }} />
-              </small>
-            </h2>
-            <Stats
-              items={[
-                [tk("ut.pass.level"), `${level}/${U.SEASON_PASS_LEVELS}`],
-                [tk("ut.pass.totalXp"), num(p.xp)],
-                [tk("ut.pass.ready"), waiting],
-              ]}
-            />
-            <Bar
-              label={full ? t("ut.pass.complete") : t("ut.pass.toLevel", { n: level + 1 })}
-              value={full ? 1 : p.xp - level * U.XP_PER_LEVEL}
-              max={full ? 1 : U.XP_PER_LEVEL}
-              text={
-                full
-                  ? t("ut.nivel", { level: 20 })
-                  : `${p.xp - level * U.XP_PER_LEVEL}/${U.XP_PER_LEVEL}`
-              }
-            />
-            <button
-              className="action"
-              disabled={!waiting}
-              onClick={() => run(U.claimAllSeasonPass(s))}
-            >
-              {waiting ? t("ut.pass.claimAll", { n: waiting }) : t("ut.pass.nothing")}
-            </button>
-          </section>
-          <PassTrack s={s} run={run} />
-          <div className="split">
-            <Premium s={s} run={run} />
-            <MissionList s={s} />
-          </div>
-        </>
-      )}
+      <section className="broadcast season-stage">
+        <h2>
+          {t("app.temporada")} {p.seasonId}{" "}
+          <small>
+            <Phrase text={t("ut.pass.ends")} parts={{ time: <Countdown to={U.seasonEndsAt(now)} /> }} />
+          </small>
+        </h2>
+        <Stats
+          items={[
+            [tk("ut.pass.level"), `${level}/${U.SEASON_PASS_LEVELS}`],
+            [tk("ut.pass.totalXp"), num(p.xp)],
+            [tk("ut.pass.ready"), waiting],
+          ]}
+        />
+        <Bar
+          label={full ? t("ut.pass.complete") : t("ut.pass.toLevel", { n: level + 1 })}
+          value={full ? 1 : p.xp - level * U.XP_PER_LEVEL}
+          max={full ? 1 : U.XP_PER_LEVEL}
+          text={full ? t("ut.nivel", { level: 20 }) : `${p.xp - level * U.XP_PER_LEVEL}/${U.XP_PER_LEVEL}`}
+        />
+        <button className="action" disabled={!waiting} onClick={() => run(U.claimAllSeasonPass(s))}>
+          {waiting ? t("ut.pass.claimAll", { n: waiting }) : t("ut.pass.nothing")}
+        </button>
+      </section>
+      <MissionList s={s} />
+      <PassTrack s={s} run={run} />
+      <Premium s={s} run={run} />
     </>
   );
 }

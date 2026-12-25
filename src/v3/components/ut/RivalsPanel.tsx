@@ -9,15 +9,12 @@ import type { OnlineStatus, UtOnlineClient } from "../../engine/ut/onlineClient"
 import type { ServerMessage } from "../../engine/ut/protocol";
 import * as U from "../../engine/ut/utEngine";
 import type { BuyType, LiveMatchState, TeamStyle } from "../../types";
-import type { VetoSides } from "../../engine/mapVeto";
-import HouseVeto from "../HouseVeto";
 import MatchLoading from "../MatchLoading";
 import { loadLive } from "../matchWarmup";
 import { go } from "../motion/screen";
 import VetoStage from "../VetoStage";
 import FreezeScene from "./FreezeScene";
 import LinkNotice from "./LinkNotice";
-import Portrait from "../PlayerJerseyPortrait";
 import { Bar } from "../ui";
 import {
   cardSticker,
@@ -38,7 +35,6 @@ import {
   SquadStrip,
   Stats,
   Tag,
-  ViewTabs,
 } from "./UtParts";
 const Live = lazy(loadLive);
 
@@ -482,7 +478,7 @@ function Room({
             saveSolo={() => {}}
             checkpoint={() => {}}
             exit={quit}
-            finish={() => go("#ut/hub", () => M(undefined))}
+            finish={() => M(undefined)}
           />
         </MatchLoading>
       )}
@@ -533,201 +529,6 @@ function HouseMatch(props: Pick<Props, "s" | "run" | "record">) {
   );
 }
 
-/** A mesma liga aparece aqui e em Passe e Battles. */
-export function LeagueStanding({ s, run }: Pick<Props, "s" | "run">) {
-  const { t } = useI18n(),
-    st = U.squadBattlesStanding(s);
-  return (
-    <section className="utv2-league broadcast">
-      <h2>
-        {t("ut.league.head", { tier: td(st.tier.label) })}{" "}
-        <small>
-          <Phrase text={t("ut.clock.closes")} parts={{ time: <Countdown to={st.resetsAt} /> }} />
-        </small>
-      </h2>
-      <Bar
-        label={
-          st.next
-            ? t("ut.league.place", { n: num(st.points), pos: st.position })
-            : t("ut.league.leader", { n: num(st.points) })
-        }
-        value={st.points - st.floor}
-        max={Math.max(1, (st.ceiling ?? st.points) - st.floor)}
-        text={
-          st.next ? t("ut.league.toNext", { n: num(st.toNext), tier: td(st.next.label) }) : t("ut.topo")
-        }
-      />
-      <ol className="utv2-tiers" aria-label={t("ut.league.tiers")}>
-        {[...U.SQUAD_BATTLES_REWARDS].reverse().map((tier) => (
-          <li
-            key={tier.label}
-            aria-current={tier.label === st.tier.label ? "step" : undefined}
-            title={t("ut.league.upToReward", { n: tier.maxPosition, reward: td(U.describeReward(tier.reward)) })}
-          >
-            <i aria-hidden="true" />{td(tier.label)}<small>{t("ut.league.upTo", { n: tier.maxPosition })}</small>
-          </li>
-        ))}
-      </ol>
-      <div className="utv2-compare">
-        <div>
-          <h3>{t("ut.league.rewardOf", { tier: td(st.tier.label) })}</h3>
-          <RewardDetail reward={st.tier.reward} />
-        </div>
-        {st.next && (
-          <div className="utv2-compare-next">
-            <h3>{t("ut.league.inTier", { tier: td(st.next.label) })}</h3>
-            <RewardDetail reward={st.next.reward} />
-          </div>
-        )}
-      </div>
-      <button
-        disabled={st.claimed || !st.points}
-        onClick={() => {
-          if (
-            window.confirm(t("ut.league.confirm", { tier: td(st.tier.label) }))
-          )
-            run(U.claimSquadBattlesReward(s));
-        }}
-      >
-        {t(st.claimed ? "ut.league.claimed" : "ut.league.close")}
-      </button>
-      <p>{t("ut.league.note")}</p>
-    </section>
-  );
-}
-
-function SquadBattles({ s, set, run }: Pick<Props, "s" | "set" | "run">) {
-  const { t } = useI18n(),
-    ready = !!U.toOnlineClub(s),
-    played = s.squadBattles.filter((b) => b.result).length,
-    [veto, openVeto] = useState<{ id: string; sides: VetoSides } | null>(null);
-  return (
-    <>
-      {veto && (
-        <HouseVeto
-          {...veto.sides}
-          close={() => openVeto(null)}
-          onReady={(mapId) => {
-            const liveMatch = U.createSquadBattleMatch(s, veto.id, mapId);
-            if (liveMatch) go("#ut/partida", () => set({ ...s, liveMatch }));
-          }}
-        />
-      )}
-      <LeagueStanding s={s} run={run} />
-      <div className="row utv2-toolbar">
-        <div className="flex" role="group" aria-label={t("ut.sb.allLabel")}>
-          <small>{t("ut.sb.allAt")}</small>
-          {U.SQUAD_BATTLE_LEVELS.map((d) => (
-            <button
-              key={d.difficulty}
-              disabled={!!s.liveMatch}
-              onClick={() =>
-                run(U.setSquadBattleDifficulty(s, null, d.difficulty))
-              }
-            >
-              {td(d.label)}
-            </button>
-          ))}
-        </div>
-        <div className="flex">
-          <small>
-            {t("ut.sb.rotation", { n: s.battleRotation, k: played })}
-          </small>
-          <button
-            disabled={!!s.liveMatch}
-            onClick={() =>
-              run({
-                state: U.refreshSquadBattles(s),
-                ok: true,
-                message: `Rotação ${s.battleRotation + 1}: quatro adversários novos.`,
-              })
-            }
-          >
-            {t("ut.atualizarAdversarios")}
-          </button>
-        </div>
-      </div>
-      <div className="grid utv2-battles">
-        {s.squadBattles.map((b) => {
-          const star = b.squad.reduce((a, c) => (c.overall > a.overall ? c : a));
-          return (
-            <section key={b.id} data-result={b.result ?? undefined}>
-              <div className="row">
-                <b
-                  className="utv2-crest"
-                  style={{ borderColor: b.primaryColor }}
-                >
-                  {b.clubTag}
-                </b>
-                <div>
-                  <strong>{b.clubName}</strong>
-                </div>
-              </div>
-              <Stats
-                items={[
-                  [tk("ut.ovrLabel"), b.avgOverall],
-                  [tk("career.quimica"), `${b.chemistry}/33`],
-                ]}
-              />
-              <div className="utv2-star">
-                <Portrait
-                  ut
-                  size="lg"
-                  nick={star.nick}
-                  displayClubId={star.realClubId}
-                />
-                <div>
-                  <small>{t("ut.sb.star")}</small>
-                  <b>
-                    {star.nick} {star.overall}
-                  </b>
-                </div>
-              </div>
-              <div className="difficulty" role="group" aria-label={t("ut.dificuldade")}>
-                {U.SQUAD_BATTLE_LEVELS.map(d => (
-                  <button key={d.difficulty} disabled={!!b.result || !!s.liveMatch}
-                    aria-pressed={d.difficulty === b.difficulty}
-                    onClick={() => run(U.setSquadBattleDifficulty(s, b.id, d.difficulty))}>
-                    {t("ut.sb.gap", { label: td(d.label), gap: signed(d.gap) })}
-                    <small>{t("ut.pts2", { points: num(U.squadBattleLeaguePoints(d.difficulty)) })}</small>
-                    <span>{t("ut.coins", { n: num(d.coins) })}</span>
-                  </button>
-                ))}
-              </div>
-              {!b.result && <MatchRead s={s} run={run} rival={U.battleRival(b)} />}
-              <p>
-                <Phrase
-                  text={t("ut.sb.pays")}
-                  parts={{ coins: <b>{num(b.rewardCoins)}</b>, points: <b>{num(U.squadBattleLeaguePoints(b.difficulty))}</b> }}
-                />
-              </p>
-              <button
-                className="action"
-                disabled={!!b.result || !!s.liveMatch || !ready}
-                onClick={() => {
-                  const sides = U.getBattleVetoSides(s, b.id);
-                  if (sides) openVeto({ id: b.id, sides });
-                }}
-              >
-                {b.result
-                  ? b.result === "V"
-                    ? t("ut.vencida")
-                    : t("ut.perdida")
-                  : ready
-                    ? t("landing.jogar")
-                    : t("ut.completeOQuinteto")}
-              </button>
-            </section>
-          );
-        })}
-      </div>
-      <p>
-        <Phrase text={t("ut.sb.note")} parts={{ link: <a href="#ut/passe">{t("ut.passeEBattles")}</a> }} />
-      </p>
-    </>
-  );
-}
-
 export function MatchHistory({
   records,
   empty,
@@ -773,67 +574,46 @@ export function MatchHistory({
   );
 }
 
+/** Tudo o que o clube já jogou, com o que cada partida deu. */
+export function History({ s }: { s: U.UtState }) {
+  const { t } = useI18n();
+  return (
+    <section>
+      <h2>
+        {t("ut.hist.title")} <small>{t("ut.recorde", { wins: s.record.wins, losses: s.record.losses })}</small>
+      </h2>
+      {s.history.length ? (
+        <MatchHistory records={s.history.slice(0, 30)} empty={t("ut.hist.empty")} />
+      ) : (
+        <div className="debut">
+          <b>{s.clubName} · {t("ut.elo", { elo: s.elo })}</b>
+          <strong>{t("ut.hist.wl", { w: s.record.wins, l: s.record.losses })}</strong>
+          <p>{t("ut.hist.debut")}</p>
+          <div className="flex">
+            <a className="action" href="#ut/online">{t("ut.hist.play")}</a>
+            <a href="#ut/battles">{t("ut.squadBattles")}</a>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
 export default function RivalsPanel(props: Props) {
   const { t } = useI18n(),
-    { s, set, run, record } = props,
-    // #ut/online/battles: quem jogou uma Squad Battle volta para a lista dela.
-    [view, see] = useState<"rivals" | "battles" | "historico">(() => (location.hash.endsWith("/battles") ? "battles" : "rivals")),
-    waiting =
-      U.rivalsLadder(s).weekly.filter((m) => m.status === "LIBERADO").length +
-      U.rivalsLadder(s).steps.filter((x) => x.checkpoint?.status === "LIBERADO")
-        .length;
+    { s, run, record } = props;
   return (
-    <>
-      <ViewTabs
-        label={td("Rivals")}
-        value={view}
-        onChange={see}
-        items={[
-          { id: "rivals", label: "Division Rivals", count: waiting },
-          { id: "battles", label: "Squad Battles" },
-          { id: "historico", label: tk("ut.hist.tab") },
-        ]}
-      />
-      {/* A sala fica montada em qualquer aba: sair dela derruba a conexão. */}
-      <div className="rivals" hidden={view !== "rivals"}>
-        <Ladder s={s} run={run} />
-        <div className="split">
-          <Room {...props} />
-          <Weekly s={s} run={run} />
-        </div>
-        <HouseMatch s={s} run={run} record={record} />
-        <section>
-          <h2>{t("solo.ultimasPartidas")}</h2>
-          <MatchHistory
-            records={s.history.slice(0, 5)}
-            empty={t("ut.hist.empty")}
-          />
-        </section>
+    <div className="rivals">
+      <Ladder s={s} run={run} />
+      <div className="split">
+        <Room {...props} />
+        <Weekly s={s} run={run} />
       </div>
-      {view === "battles" && <SquadBattles s={s} set={set} run={run} />}
-      {view === "historico" && (
-        <section>
-          <h2>
-            {t("ut.hist.title")}{" "}
-            <small>
-              {t("ut.recorde", { wins: s.record.wins, losses: s.record.losses })}
-            </small>
-          </h2>
-          {!s.history.length && <div className="debut">
-            <b>{s.clubName} · {t("ut.elo", { elo: s.elo })}</b>
-            <strong>{t("ut.hist.wl", { w: s.record.wins, l: s.record.losses })}</strong>
-            <p>{t("ut.hist.debut")}</p>
-            <div className="flex">
-              <button className="action" onClick={() => see("rivals")}>{t("ut.hist.play")}</button>
-              <button onClick={() => see("battles")}>{t("ut.squadBattles")}</button>
-            </div>
-          </div>}
-          {!!s.history.length && <MatchHistory
-            records={s.history.slice(0, 30)}
-            empty={t("ut.hist.empty")}
-          />}
-        </section>
-      )}
-    </>
+      <HouseMatch s={s} run={run} record={record} />
+      <section>
+        <h2>{t("solo.ultimasPartidas")}</h2>
+        <MatchHistory records={s.history.slice(0, 5)} empty={t("ut.hist.empty")} />
+      </section>
+    </div>
   );
 }

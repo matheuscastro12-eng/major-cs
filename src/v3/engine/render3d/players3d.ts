@@ -611,6 +611,7 @@ export class PlayerModels {
    */
   constructor(light: LightUniforms, library: WeaponLibrary, swapWhen?: (materials: THREE.Material[], swap: () => void) => void) {
     this.library = library;
+    library.darken();
     this.material = patchMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86 }), light);
     for (const m of [this.material, ...library.surfaces()]) markVisible(m);
     this.charge = { geometry: null, material: this.material };
@@ -627,6 +628,11 @@ export class PlayerModels {
     this.rigs.push(rig);
     if (this.soldier) rig.adopt(this.dress(this.soldier, this.rigs.length - 1));
     return rig;
+  }
+
+  /** A manga do jogador `i`, para a câmera na cabeça dele: a camisa do boneco e a faixa do clube. */
+  sleeveOf(side: Side, i: number): [shirt: number, club: THREE.Color] {
+    return [LOOKS[side][i % LOOKS[side].length].top, this.clubs.sides[side].uClub.value];
   }
 
   /** O corpo do jogador `i`: cada um se veste, respira, anda e cai do seu jeito. */
@@ -687,6 +693,11 @@ export function buttOf(weapon: THREE.Object3D, right: readonly [number, number, 
 }
 
 const PISTOLS: readonly WeaponModelId[] = ['Glock-18', 'USP-S', 'Desert Eagle'];
+/**
+ * Quanto a pistola cresce na mão do boneco, em grossura e em comprimento. No tamanho de verdade ela some dentro da luva a dez
+ * metros, e quem assiste não sabe que o time está de eco.
+ */
+const HELD_SCALE: Partial<Record<WeaponModelId, readonly [thick: number, long: number]>> = { 'Glock-18': [1.1, 1.24], 'USP-S': [1.1, 1.2], 'Desert Eagle': [1.06, 1.14] };
 /** Jeito de segurar cada arma. */
 export function holdKind(id: WeaponModelId): HoldKind {
   if (id === 'KNIFE') return 'knife';
@@ -740,6 +751,7 @@ export class PlayerRig {
   private hold: Hold | null = null;
   /** Repouso das partes que andam. */
   private readonly magRest = new THREE.Vector3();
+  private readonly magAway = new THREE.Vector3();
   private readonly slideRest = new THREE.Vector3();
   private soldier: SoldierBody | null = null;
   private around: Surroundings | null = null;
@@ -900,6 +912,11 @@ export class PlayerRig {
     const held = this.library.create(id);
     this.held = held;
     const { right, left } = weaponGrip(id);
+    // Cresce a partir de onde o punho encosta entre o polegar e o indicador: a mão fica logo abaixo do ferrolho, como na arma de verdade.
+    const [thick, long] = HELD_SCALE[id] ?? [1, 1];
+    held.group.scale.set(thick, thick, long);
+    held.group.position.y = 0.01 * (1 - thick);
+    held.group.updateMatrixWorld(true);
     this.butt = buttOf(held.group, right);
     this.hold = { kind: holdKind(id), right, left, butt: this.butt, mag: magOf(held, right), swap: SPECS[id].reload, id };
     if (held.mag) this.magRest.copy(held.mag.position);
@@ -961,7 +978,7 @@ export class PlayerRig {
     }
     if (!held) return;
     if (held.mag) {
-      held.mag.position.copy(this.magRest).applyQuaternion(pose.magTurn).add(pose.magOffset);
+      held.mag.position.copy(this.magRest).applyQuaternion(pose.magTurn).add(this.magAway.copy(pose.magOffset).divide(held.group.scale));
       held.mag.quaternion.copy(pose.magTurn);
       held.mag.visible = !pose.magGone;
     }

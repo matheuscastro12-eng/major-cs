@@ -19,7 +19,7 @@ import { hasMoved } from "./jersey";
 import { Logo } from "./PlayerJerseyPortrait";
 import * as I from "./CsIcons";
 import { KillFeed, Seat, Watched } from "./GotvHud";
-import { adrOf, justFell, roundStreaks } from "./gotvView";
+import { adrOf, bareLine, justFell, roundStreaks } from "./gotvView";
 import { GotvRadar2D } from "./GotvRadar2D";
 import { MatchRadarStage } from "./MatchRadarStage";
 import { CoachPanel, CoachRecord } from "./CoachPanel";
@@ -1101,7 +1101,7 @@ export default function Live({
         )}
         {(replay || cue || comm) && !m.finished && (
           <p className="gotv-caption" data-hype={replay ? undefined : cue?.hype}>
-            <b>{replay ? t("live.replay") : cue ? t("live.caster") : td(comm?.speaker)}</b>{" "}
+            <b>{replay ? t("live.replay") : cue || comm?.speaker === "CASTER" ? t("live.caster") : comm?.speaker === "TORCIDA" ? t("press.torcida") : comm?.speaker}</b>{" "}
             {replay ? /round \d/i.test(replay.label) ? replay.label.replace(/^replay /i, "") : t("live.round2", { label: td(replay.label), round: replay.round }) : (td(cue?.text) ?? td(comm?.text))}
           </p>
         )}
@@ -1116,7 +1116,7 @@ export default function Live({
                 movedTo={movedTo(star)}
                 onBad={badPhoto}
                 rival={!ownTeam}
-                line={(view === "BROADCAST" && td(director?.reason)) || clubOf(ownTeam)}
+                line={(view === "BROADCAST" && !!director?.reason && bareLine(td(director.reason), star.nick, m.units.map((u) => u.nick))) || clubOf(ownTeam)}
                 note={t("live.sticker", { nick: sticker.nick, tier: td(sticker.tier) })}
                 bullets={B.bulletsLeft(star.weapon, ammo.fired)}
                 reserve={Math.max(0, B.RESERVE[star.weapon] - ammo.spent)}

@@ -47,7 +47,7 @@
   outline-offset: -2px;
 }
 .utcab-home,
-.utcab nav a,
+.utcab > :is(aside, dialog) nav a,
 .utcab-club,
 .utcab-top,
 .utcab-stats {
@@ -83,7 +83,7 @@
   color: var(--accent);
   font: 700 16px var(--display);
 }
-.utcab :is(nav, .utcab-club, .utcab-stats) small {
+.utcab :is(.utcab-club, .utcab-stats) small {
   display: block;
   color: var(--gray);
   font: 700 11px var(--sans);
@@ -93,38 +93,35 @@
 .utcab-club small {
   margin-bottom: 4px;
 }
-.utcab nav {
+.utcab > :is(aside, dialog) nav {
   display: block;
   white-space: normal;
   flex: 1;
   padding-bottom: 16px;
 }
-.utcab nav small {
-  padding: 18px 18px 6px;
-}
-.utcab nav a {
-  min-height: 40px;
+.utcab > :is(aside, dialog) nav a {
+  min-height: 52px;
   padding: 0 16px;
   color: var(--white);
-  font: 500 14px var(--sans);
+  font: 500 16px var(--sans);
 }
-.utcab nav span {
+.utcab > :is(aside, dialog) nav span {
   display: flex;
   color: var(--gray);
 }
-.utcab nav a:hover,
+.utcab > :is(aside, dialog) nav a:hover,
 .utcab-home:hover {
   background: var(--raised);
 }
-.utcab nav a[aria-current] {
+.utcab > :is(aside, dialog) nav a[aria-current] {
   box-shadow: inset 3px 0 var(--accent);
   background: var(--selected);
   font-weight: 600;
 }
-.utcab nav a[aria-current] span {
+.utcab > :is(aside, dialog) nav a[aria-current] span {
   color: var(--accent);
 }
-.utcab nav b {
+.utcab > :is(aside, dialog) nav b {
   margin-left: auto;
   background: var(--selected);
   color: var(--accent);
@@ -187,14 +184,11 @@
     min-height: 0;
     overflow: hidden;
   }
-  .utcab nav {
+  .utcab > :is(aside, dialog) nav {
     flex: 1 1 0;
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
-  }
-  .utcab > aside nav a {
-    min-height: 38px;
   }
 }
 .utcab-tools .pill :is(span, small) {
@@ -223,6 +217,19 @@
 .utcab-stats > div:last-child {
   padding-right: 0;
 }
+.utcab .tabs {
+  margin: 0;
+  padding-inline: 8px;
+}
+.utcab .tabs a.on {
+  border-color: var(--accent);
+  background: none;
+  color: var(--accent);
+}
+.utcab .tabs .badge {
+  background: var(--selected);
+  color: var(--accent);
+}
 .utcab .utShell {
   padding: 16px 24px 72px;
   max-width: 1408px;
@@ -243,9 +250,6 @@
   .utcab-top,
   .utcab .utShell {
     padding-inline: 14px;
-  }
-  .utcab nav a {
-    min-height: 44px;
   }
 }
 @media (max-width: 680px) {

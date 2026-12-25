@@ -4,6 +4,7 @@ import { td, useI18n } from "../../../i18n";
 import * as F from "../../../engine/career/fmCareer";
 import NumberShift from "../../motion/NumberShift";
 import Portrait, { Logo } from "../../PlayerJerseyPortrait";
+import { withUnit } from "../deal/dealText";
 import { Effect } from "../deal/Effect";
 import { arrivalHref, fmHref } from "../fmRoutes";
 import { clubOf, signed } from "../fmText";
@@ -51,7 +52,7 @@ export default function DecisionStep({ s, calls, preview: { keep, close, sales, 
         {match && chance && (
           <p className="arr-chance">
             <span>{t("chegada.chance", { club: match.rival.name })}</span>
-            <NumberShift key={pct(chance[1])} from={pct(chance[0])} value={pct(chance[1])} format={(n) => `${n}%`} formatDiff={(n) => `${n} pp`} cause={t("chegada.comIsso")} />
+            <NumberShift key={pct(chance[1])} from={pct(chance[0])} value={pct(chance[1])} format={(n) => `${n}%`} formatDiff={withUnit} cause={t("chegada.comIsso")} />
           </p>
         )}
         <ul className="arr-faces">

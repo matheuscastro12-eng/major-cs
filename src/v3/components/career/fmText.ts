@@ -223,8 +223,11 @@ export function stopDetail(s: F.FmCareerState, stop: Pick<FmStop, "kind" | "ref"
       const duty = F.restDuty(s);
       return duty ? t("fm.detail.rest", { need: duty.promise.target, week: weekOf(duty.promise.deadlineAbsWeek), have: duty.have }) : "";
     }
-    case "CONTRACT":
-      return t("fm.detail.contract");
+    case "CONTRACT": {
+      const left = F.getUserClub(s).players.some((p) => p.id === ref.playerId && F.hasLeft(p)),
+        sub = F.saleImpact(s, ref.playerId, 0)?.replacement;
+      return [t(left ? "fm.detail.contractLeft" : "fm.detail.contract"), sub && t("fm.detail.contractSub", { nick: sub.nick })].filter(Boolean).join(" ");
+    }
     case "WAR":
       return t("fm.detail.war");
     case "TRIAL":

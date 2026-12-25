@@ -148,6 +148,13 @@ export function atStop(s: F.FmCareerState, stop: FmStop, hash: string): boolean 
   return sameRoute(hash, stopHref(s, stop));
 }
 
+/** A mesa que nasceu desta proposta, se for ela que está aberta. Ela responde à mesma parada da carta: quem já negocia não precisa voltar. */
+export const saleTableAt = (s: F.FmCareerState, stop: FmStop, open: string[]): string | undefined =>
+  stop.ref?.kind !== "SALE" ? undefined : open.find((hash) => {
+    const { page, sub } = parseFmHash(hash);
+    return page === "mercado" && F.openTables(s).some((x) => x.id === sub && x.decisionId === stop.id);
+  });
+
 /** O endereço aponta para um item que este save não tem. Torneio, resultado e pré-jogo avisam na própria tela. */
 export function itemMissing(s: F.FmCareerState, r: FmRoute): boolean {
   if (r.broken) return true;

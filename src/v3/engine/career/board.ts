@@ -80,6 +80,8 @@ export const goalBaseK = (state: FmCareerState) => Math.max(8, Math.round(getUse
 export const YOUNG_AGE = 21;
 const youngStarters = (state: FmCareerState) => getUserClub(state).players.filter((p) => p.isStarter && p.age <= YOUNG_AGE).length;
 
+/** Quem assina a meta que saiu de uma conversa: o próprio conselho, que não é patrocinador. */
+const COUNCIL = 'Conselho do clube';
 /** Metas que contam a cada série e fecham ao bater o alvo. */
 const COUNTED: readonly SponsorGoalKind[] = ['VITORIAS', 'VITORIAS_LAN', 'TITULOS', 'JOVENS'];
 
@@ -87,7 +89,7 @@ const COUNTED: readonly SponsorGoalKind[] = ['VITORIAS', 'VITORIAS_LAN', 'TITULO
 export function addPledgedGoal(state: FmCareerState, draft: Pick<SponsorGoal, 'kind' | 'target' | 'rewardK' | 'confidenceReward' | 'confidencePenalty' | 'deadlineAbsWeek' | 'arcId' | 'young' | 'advance'>): FmCareerState {
   const { kind, target, young = 1 } = draft;
   const label = kind === 'TITULOS' ? 'Levantar uma taça' : kind === 'JOVENS' ? `Jogar ${target} séries com ${young} de até ${YOUNG_AGE} anos no time` : `Vencer ${target} séries oficiais`;
-  const goal: SponsorGoal = { ...draft, id: `meta-${state.nextSerial}`, season: state.season, sponsor: 'Conselho do clube', label, progress: 0, samples: 0, status: 'ATIVA' };
+  const goal: SponsorGoal = { ...draft, id: `meta-${state.nextSerial}`, season: state.season, sponsor: COUNCIL, label, progress: 0, samples: 0, status: 'ATIVA' };
   return { ...state, nextSerial: state.nextSerial + 1, boardroom: { ...state.boardroom, goals: [goal, ...state.boardroom.goals].slice(0, GOAL_LIMIT) } };
 }
 
@@ -228,7 +230,7 @@ function closeGoal(state: FmCareerState, goal: SponsorGoal, done: boolean): FmCa
     boardroom: { ...state.boardroom, goals: state.boardroom.goals.map((g) => (g.id === goal.id ? { ...goal, status: done ? 'CUMPRIDA' : 'FALHOU' } : g)) },
   };
   if (goal.advance) return closeAdvance(next, goal, done);
-  const paid = done ? book(shiftBoard(next, goal.confidenceReward), `Meta de patrocínio: ${goal.sponsor}`, goal.rewardK, 'META') : shiftBoard(next, -goal.confidencePenalty);
+  const paid = done ? book(shiftBoard(next, goal.confidenceReward), goal.sponsor === COUNCIL ? 'Meta do conselho' : `Meta de patrocínio: ${goal.sponsor}`, goal.rewardK, 'META') : shiftBoard(next, -goal.confidencePenalty);
   const [title, body] = done
     ? [`${goal.sponsor} paga o bônus`, `${goal.label}: cumprida. Entram ${formatMoneyK(goal.rewardK)} e a confiança da diretoria sobe ${goal.confidenceReward}.`]
     : [`${goal.sponsor}: meta não cumprida`, `${goal.label}: não deu. O bônus de ${formatMoneyK(goal.rewardK)} ficou na mesa e a confiança da diretoria cai ${goal.confidencePenalty}.`];
@@ -276,7 +278,7 @@ export function recordBoardMatch(state: FmCareerState, record: FmMatchRecord, to
     next = shiftBoard({ ...tellDeadline(next, 'CUMPRIDO', saved), boardroom: { ...next.boardroom, ultimatum: null } }, 22);
     next = pushInbox(next, {
       from: 'DIRETORIA', senderName: 'Conselho do clube', subject: 'Ultimato encerrado', choices: [],
-      body: 'As vitórias vieram. O conselho recua e o mercado está liberado de novo.',
+      body: 'As vitórias vieram. O conselho recua e devolve o mercado a você, entre um campeonato e outro.',
     });
   }
   return next;

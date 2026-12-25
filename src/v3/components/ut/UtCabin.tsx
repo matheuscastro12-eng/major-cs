@@ -1,10 +1,22 @@
 import { useRef, useEffect, type ReactNode } from "react";
+import { dueRewards, waitingCapsules, waitingPacks } from "../../engine/ut/home";
+import type { UtDue } from "../../engine/ut/home";
 import type { UtState } from "../../engine/ut/types";
 import { Icon } from "../CsIcons";
 import WayBack from "../motion/WayBack";
+import { Tabs } from "../ui";
 import { useI18n, td, formatNumber } from "../../i18n";
-import { groups, pageOf, utPageName } from "./pages";
+import { doorOf, doors, utPageName, type Door } from "./pages";
 import "../../styles/utCabin.css";
+
+const PAYS_AT: Record<UtDue["id"], string> = { RIVALS: "online", CHECKPOINT: "online", WEEKEND: "major", DRAFT: "draft", TABLE: "arena", PASS: "passe" };
+/** Quanto espera um toque em cada página: prêmio ganho, pack e cápsula fechados. */
+function waitingAt(s: UtState): Record<string, number> {
+  const sum = (list: [string, number][]) => list.reduce((n, [, k]) => n + k, 0),
+    at: Record<string, number> = { packs: sum(waitingPacks(s)), capsulas: sum(waitingCapsules(s)) };
+  for (const { id } of dueRewards(s)) at[PAYS_AT[id]] = (at[PAYS_AT[id]] ?? 0) + 1;
+  return at;
+}
 
 export default function UtCabin({
   s,
@@ -22,14 +34,10 @@ export default function UtCabin({
   useEffect(() => {
     drawer.current?.close();
   }, [tab]);
-  const counts: Record<string, number> = {
-    packs: Object.values(s.unopenedPacks).reduce((a, b) => a + b, 0),
-    capsulas: Object.values(s.unopenedCapsules ?? {}).reduce(
-      (a, b) => a + b,
-      0,
-    ),
-  };
-  const current = pageOf(tab);
+  const waiting = waitingAt(s),
+    inside = (d: Door) => d.pages.reduce((n, [id]) => n + (waiting[id] ?? 0), 0),
+    door = doorOf(tab),
+    [first] = door.pages[0];
   const menu = (
     <>
       <a className="utcab-home" href="#hub">
@@ -43,24 +51,19 @@ export default function UtCabin({
         </div>
       </div>
       <nav aria-label={t("app.ultimateTeam")}>
-        {groups.map(([name, items]) => (
-          <div key={name}>
-            <small>{t(name)}</small>
-            {items.map(([id, label, icon]) => (
-              <a
-                key={id}
-                href={"#ut/" + id}
-                aria-current={current[0] === id ? "page" : undefined}
-                onClick={() => drawer.current?.close()}
-              >
-                <span aria-hidden="true">
-                  <Icon name={icon} size={18} />
-                </span>
-                {label === "DME" ? label : t(label)}
-                {counts[id] > 0 && <b>{counts[id]}</b>}
-              </a>
-            ))}
-          </div>
+        {doors.map((d) => (
+          <a
+            key={d.label}
+            href={"#ut/" + d.pages[0][0]}
+            aria-current={d === door ? (tab === first ? "page" : "true") : undefined}
+            onClick={() => drawer.current?.close()}
+          >
+            <span aria-hidden="true">
+              <Icon name={d.icon} size={20} />
+            </span>
+            {t(d.label)}
+            {inside(d) > 0 && <b>{inside(d)}</b>}
+          </a>
         ))}
       </nav>
       <div className="utcab-tools">{tools}</div>
@@ -87,7 +90,7 @@ export default function UtCabin({
         </div>
       </dialog>
       <div className="utcab-body">
-        <div className="utcab-top" data-mode={current[0]}>
+        <div className="utcab-top" data-mode={tab} data-door={first}>
           <button
             aria-label={t("career.abrirMenu")}
             onClick={() => drawer.current?.showModal()}
@@ -95,7 +98,7 @@ export default function UtCabin({
             <Icon name="Menu" />
           </button>
           <WayBack name={utPageName} />
-          <h1>{utPageName(`#ut/${tab}`)}</h1>
+          <h1>{t(door.label)}</h1>
           <div className="utcab-stats">
             <div>
               <small>{t("ut.moedas2")}</small>
@@ -111,6 +114,14 @@ export default function UtCabin({
             </div>
           </div>
         </div>
+        {door.pages.length > 1 && !(door.front && tab === first) && (
+          <Tabs
+            label={t(door.label)}
+            base="#ut/"
+            value={tab}
+            items={door.pages.map(([id, label]) => ({ id, label, badge: waiting[id] }))}
+          />
+        )}
         <main className="utShell" data-screen-in>{children}</main>
       </div>
     </div>

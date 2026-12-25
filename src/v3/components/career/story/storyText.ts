@@ -99,7 +99,7 @@ export function deedGroups(deeds: Deed[], names: Partial<Record<Who, string>>, n
 
 const goalText = (d: Extract<Deed, { do: "GOAL" }>): string =>
   d.kind === "TITULOS" ? t("story.deed.GOAL_TITULOS")
-    : d.kind === "JOVENS" ? t("story.deed.GOAL_JOVENS", { target: d.target, young: d.young ?? 1 })
+    : d.kind === "JOVENS" ? t((d.young ?? 1) > 1 ? "story.deed.GOAL_JOVENS" : "story.deed.GOAL_JOVEM", { target: d.target, young: d.young ?? 1 })
       : t("story.deed.GOAL_VITORIAS", { target: d.target, weeks: d.weeks ?? 0 });
 
 /** O que foi prometido, com nome, número e prazo. */
