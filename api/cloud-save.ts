@@ -5,6 +5,7 @@ import { neon } from '@neondatabase/serverless';
 import { respondMissingSecret, verifyAccountToken } from '../server/auth.js';
 import { CloudSavePayloadError, decodeCloudSavePayload } from '../server/cloud-save-codec.js';
 import { CLOUD_MAX_FUTURE_MS, clampUpdatedAt, cloudSlotAllowed } from '../server/cloud-save-policy.js';
+import { sessionEmail } from '../server/session.js';
 
 interface Res { status: (code: number) => { json: (b: unknown) => void }; setHeader: (k: string, v: string) => void; }
 const clean = (v?: string) => v?.replace(new RegExp('^\\uFEFF'), '').trim();
@@ -68,6 +69,8 @@ export default async function handler(
     schemaReady = true;
   }
 
+  // piso de sessão (server/session.ts): token aberto antes do pagamento só vale com a credencial da conta
+  if (await sessionEmail(sql, String(body.token ?? '')) !== email) { res.status(401).json({ error: 'Entre na sua conta pra usar o save na nuvem.' }); return; }
   const acc = await sql`SELECT paid FROM rtm_accounts WHERE email=${email}`;
   if (!acc.length) { res.status(401).json({ error: 'conta não encontrada' }); return; }
   if (!acc[0].paid) { res.status(403).json({ error: 'unpaid', message: 'Este recurso faz parte da conta com save na nuvem.' }); return; }

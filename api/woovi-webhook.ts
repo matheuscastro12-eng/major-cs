@@ -15,6 +15,7 @@ import {
   pixAccountPriceCents,
 } from '../server/payments.js';
 import { isPaidEvent, rtmEmailFromCorrelation, wooviCorrelation, wooviPaidCents, wooviPayerEmail, wooviPaymentKey } from '../server/woovi.js';
+import { raiseSessionFloorIfPending, sessionFloorDdl } from '../server/session.js';
 
 // chave pública do Woovi (https://developers.woovi.com/docs/webhook/seguranca).
 // Override por env WOOVI_PUBLIC_KEY caso o Woovi rotacione a chave.
@@ -53,6 +54,7 @@ async function ensureWebhookSchema(sql: NeonQueryFunction<false, false>): Promis
     sql`ALTER TABLE rtm_accounts ADD COLUMN IF NOT EXISTS payment_method TEXT`,
     sql`CREATE TABLE IF NOT EXISTS rtm_paid_emails (email TEXT PRIMARY KEY, created_at TIMESTAMPTZ DEFAULT now())`,
     sql`CREATE TABLE IF NOT EXISTS rtm_pending_signups (email TEXT PRIMARY KEY, nick TEXT, pass_hash TEXT NOT NULL, created_at TIMESTAMPTZ DEFAULT now())`,
+    sessionFloorDdl(sql),
   ]);
   schemaReady = true;
 }
@@ -95,6 +97,8 @@ async function processPaid(sql: NeonQueryFunction<false, false>, body: Record<st
 
   await sql.transaction([
     sql`INSERT INTO rtm_paid_emails (email) VALUES (${email}) ON CONFLICT DO NOTHING`,
+    // sessões abertas antes do pagamento só seguem com a credencial que a conta herda (server/session.ts)
+    raiseSessionFloorIfPending(sql, email),
     // promove o cadastro pendente em conta paga (regra: só pago tem conta)
     sql`INSERT INTO rtm_accounts (email, nick, pass_hash, paid, stripe_ref)
         SELECT email, nick, pass_hash, true, ${accountReference(email)} FROM rtm_pending_signups WHERE email=${email}

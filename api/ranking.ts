@@ -8,7 +8,6 @@
 // Ações (POST body.action): me | ladder | report | champions | dailyWeekClaim | dailyWeekChampions | dailyStreak [URG-4]
 //   | communityGoal (público) | communityGoalClaim [URG-5].
 import { neon } from '@neondatabase/serverless';
-import { verifyAccountToken } from '../server/auth.js'; // [O0-15] token num módulo só, falha fechada
 import { adoptNickIfMissing, normalizeNick } from '../server/nick.js'; // [O1-10]
 import { decidePair, GRACE_MS, rankedDelta } from './_reportPairing.js';
 import { rivalryFor, rivalryPair } from '../server/rivalry.js'; // [U11]
@@ -21,12 +20,11 @@ import { detectOvertakes, OVERTAKE_TOP } from '../server/rivalNotify.js'; // [UR
 import { dayKey as spDayKey, mergeStreak, recordDailyPlay, type StreakState } from '../src/engine/daily/streak.js'; // [URG-4]
 import { internalError } from '../server/internalError.js'; // [O0-43]
 import { bumpCommunityContrib, communityGoalClaim, communityGoalSchemaQueries, communityGoalStatus } from '../server/communityGoal.js'; // [URG-5]
+import { sessionEmail } from '../server/session.js';
 
 interface Res { status: (code: number) => { json: (b: unknown) => void }; setHeader: (k: string, v: string) => void; }
 const clean = (v?: string) => v?.replace(new RegExp('^\\uFEFF'), '').trim();
-// [O0-15] sem o fallback derivado de DATABASE_URL: sem APP_SECRET nenhum token
-// vale (server/auth.ts), e o ranking responde 401 em vez de aceitar forjado.
-const verifyToken = verifyAccountToken;
+// [O0-15] sessão de conta: server/session.ts (assinatura, validade e piso de sessão; falha fechada sem segredo).
 
 // divisões estilo CS (do menor ao maior). Antes de calibrar, "Calibrando".
 const DIVISIONS: [number, string][] = [[0, 'Prata'], [1200, 'Ouro Nova'], [1600, 'Mestre Guardião'], [1900, 'Águia'], [2200, 'Global Elite']];
@@ -270,14 +268,14 @@ async function handle(req: Req, res: Res) {
   // contribuição e o prêmio pendente da semana passada. Só o GET anônimo é
   // cacheado no edge (a resposta com token é por conta).
   if (action === 'communityGoal') {
-    const who = req.method === 'POST' && body.token ? verifyToken(String(body.token)) : null;
+    const who = req.method === 'POST' && body.token ? await sessionEmail(sql, String(body.token)) : null;
     const st = await communityGoalStatus(sql as unknown as SqlTag, Date.now(), who);
     if (!who) res.setHeader('Cache-Control', 's-maxage=30, stale-while-revalidate=120');
     res.status(200).json({ ok: true, ...st });
     return;
   }
 
-  const email = verifyToken(String(body.token ?? ''));
+  const email = await sessionEmail(sql, String(body.token ?? ''));
   if (!email) { res.status(401).json({ error: 'Entre na sua conta pra acessar o ranking.' }); return; }
 
   // só conta paga tem ranking salvo

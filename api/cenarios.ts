@@ -4,7 +4,7 @@
 // Segurança: token assinado (server/auth), rate limit no Postgres por conta e IP,
 // pontuação recalculada no servidor a partir do log (o número do cliente é ignorado).
 import { neon } from '@neondatabase/serverless';
-import { respondMissingSecret, verifyAccountToken } from '../server/auth.js';
+import { respondMissingSecret } from '../server/auth.js';
 import { cenarioBoard, cenarioMe, cenarioSchemaQueries, cenarioStart, cenarioSubmit, maybeCleanup } from '../server/cenarios.js';
 import { parseJsonBody } from '../server/http.js';
 import { internalError } from '../server/internalError.js';
@@ -12,6 +12,7 @@ import { normalizeNick } from '../server/nick.js';
 import { clientIp, rateLimitHit, respondLimited, type RateSql } from '../server/rate-limit.js';
 import type { SqlTag } from '../server/ultimate-economy.js';
 import { weeklyFromId, weeklyId } from '../src/engine/cenarios/weekly.js';
+import { sessionEmail } from '../server/session.js';
 
 interface Res { status: (code: number) => { json: (b: unknown) => void }; setHeader: (k: string, v: string) => void }
 interface Req { method?: string; body?: unknown; query?: Record<string, string | string[] | undefined>; headers?: Record<string, string | string[] | undefined> }
@@ -50,7 +51,7 @@ async function handle(req: Req, res: Res) {
   res.setHeader('Cache-Control', 'no-store');
   if (respondMissingSecret(res)) return;
   const body = parseJsonBody(req.body) ?? {};
-  const email = verifyAccountToken(String(body.token ?? ''));
+  const email = await sessionEmail(neonSql, String(body.token ?? ''));
   if (!email) { res.status(401).json({ error: 'Entre na sua conta pra disputar o Desafio da Semana.' }); return; }
   const action = String(body.action ?? '');
   const weekId = String(body.week ?? '').slice(0, 16);

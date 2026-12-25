@@ -5,13 +5,13 @@
 // Lógica pura e DDL em server/major-league.ts.
 import { randomBytes } from 'node:crypto';
 import { neon } from '@neondatabase/serverless';
-import { verifyAccountToken } from '../server/auth.js';
 import { clientIp, rateLimitHit, respondLimited, type RateSql } from '../server/rate-limit.js';
 import { normalizeNick, nickProblem } from '../server/nick.js';
 import {
   schemaQueries, codeFromBytes, seedFromBytes, normalizeCode, validPicks, leagueName, memberKeyOf,
   createLeague, joinLeague, getLeague, revealLeague, type SqlTag,
 } from '../server/major-league.js';
+import { sessionEmail } from '../server/session.js';
 
 interface Res { status: (code: number) => { json: (b: unknown) => void }; setHeader: (k: string, v: string) => void }
 const clean = (v?: string) => v?.replace(new RegExp('^\\uFEFF'), '').trim();
@@ -58,7 +58,7 @@ export default async function handler(
 
   // conta logada é opcional: token inválido simplesmente não identifica
   let email: string | null;
-  try { email = body.token ? verifyAccountToken(String(body.token)) : null; } catch { email = null; }
+  try { email = body.token ? await sessionEmail(sql, String(body.token)) : null; } catch { email = null; }
   const memberKey = memberKeyOf(email, body.memberId);
 
   if (action === 'get') {

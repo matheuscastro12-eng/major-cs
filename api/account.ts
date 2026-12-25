@@ -6,7 +6,7 @@
 // - claim: confirma a sessão do Stripe no retorno; o webhook é a fonte principal.
 import { neon, type NeonQueryFunction } from '@neondatabase/serverless';
 import { scryptSync, randomBytes, timingSafeEqual } from 'node:crypto';
-import { ADMIN_SESSION_TTL_SEC, accountTokenNeedsRefresh, respondMissingSecret, signAccountToken, signAdminSession, verifyAccountToken } from '../server/auth.js';
+import { ADMIN_SESSION_TTL_SEC, accountTokenNeedsRefresh, respondMissingSecret, signAdminSession, verifyAccountToken } from '../server/auth.js';
 import {
   accountReference,
   assignFounderNumbers,
@@ -42,6 +42,7 @@ async function safeCheckoutUrl(email: string, origin: unknown): Promise<string> 
 import { nickProblem, nickTaken, normalizeNick } from '../server/nick.js';
 import { emailSignupDecision, isSetupHash, makeSetupHash, setupKeyMatches, setupKeyValid } from '../server/setup-password.js';
 import { clientIp, rateLimitHit, respondLimited, type RateRule, type RateSql } from '../server/rate-limit.js';
+import { issueAccountToken, raiseSessionFloor, raiseSessionFloorIfPending, sessionEmail, sessionFloorDdl, unknownCredential } from '../server/session.js';
 
 interface Res { status: (code: number) => { json: (b: unknown) => void }; setHeader: (k: string, v: string) => void; }
 // Edição Fundador: selo numerado vitalício pros primeiros que pagam (teto configurável).
@@ -80,6 +81,9 @@ async function ensureAccountSchema(sql: AccountSql): Promise<void> {
       sql`CREATE TABLE IF NOT EXISTS rtm_paid_emails (email TEXT PRIMARY KEY, created_at TIMESTAMPTZ DEFAULT now())`,
       sql`CREATE TABLE IF NOT EXISTS rtm_payment_sessions (session_id TEXT PRIMARY KEY, email TEXT NOT NULL, stripe_event_id TEXT, created_at TIMESTAMPTZ DEFAULT now())`,
       sql`CREATE TABLE IF NOT EXISTS rtm_pending_signups (email TEXT PRIMARY KEY, nick TEXT, pass_hash TEXT NOT NULL, created_at TIMESTAMPTZ DEFAULT now())`,
+      // última cobrança pedida pelo cadastro pendente: enquanto ela pode ser paga, outra credencial não toma o cadastro
+      sql`ALTER TABLE rtm_pending_signups ADD COLUMN IF NOT EXISTS held_at TIMESTAMPTZ`,
+      sessionFloorDdl(sql),
       sql`CREATE TABLE IF NOT EXISTS rtm_saves (email TEXT, slot TEXT, data TEXT, updated_at BIGINT DEFAULT 0, PRIMARY KEY (email, slot))`,
       sql`CREATE TABLE IF NOT EXISTS rtm_ranking (email TEXT PRIMARY KEY, nick TEXT, mmr INT DEFAULT 1000, wins INT DEFAULT 0, losses INT DEFAULT 0, peak INT DEFAULT 1000, updated_at TIMESTAMPTZ DEFAULT now())`,
       sql`CREATE TABLE IF NOT EXISTS rtm_season_archive (season INT, email TEXT, nick TEXT, mmr INT, division TEXT, place INT, PRIMARY KEY (season, email))`,
@@ -141,8 +145,6 @@ function verifyPw(pw: string, stored: string): boolean {
   return calc.length === orig.length && timingSafeEqual(calc, orig);
 }
 // token de conta (HMAC com APP_SECRET, 180 dias) — implementação em server/auth.ts.
-const sign = signAccountToken;
-const verifyToken = verifyAccountToken;
 // Tiers de coins do Ultimate: COIN_TIERS em server/payments.ts (fonte única,
 // o woovi-webhook usa a mesma tabela).
 
@@ -221,6 +223,8 @@ export default async function handler(
   if (!dbUrl) { res.status(500).json({ error: 'DATABASE_URL não configurada' }); return; }
   const sql = neon(dbUrl);
   await ensureAccountSchema(sql);
+  // sessão válida: assinatura, validade e o piso de sessão do e-mail (server/session.ts)
+  const verifyToken = (token: string): Promise<string | null> => sessionEmail(sql, token);
 
   // Backfill de fundador: dá número a quem pagou e ficou sem (webhook que caiu no
   // meio), na ordem do pagamento, sem mexer em número já dado. Guardado por um
@@ -245,7 +249,7 @@ export default async function handler(
   };
 
   if (action === 'export' || action === 'delete') {
-    const em = verifyToken(String(body.token ?? ''));
+    const em = await verifyToken(String(body.token ?? ''));
     if (!em) { res.status(401).json({ error: 'Sessão inválida. Entre novamente na conta.' }); return; }
     const accounts = await sql`SELECT email, nick, pass_hash, paid, is_founder, founder_no, created_at FROM rtm_accounts WHERE email=${em}`;
     if (!accounts.length) { res.status(404).json({ error: 'Conta não encontrada.' }); return; }
@@ -287,6 +291,7 @@ export default async function handler(
       sql`DELETE FROM rtm_payment_sessions WHERE email=${em}`,
       sql`DELETE FROM rtm_paid_emails WHERE email=${em}`,
       sql`DELETE FROM rtm_pending_signups WHERE email=${em}`,
+      sql`DELETE FROM rtm_session_floor WHERE email=${em}`,
       sql`DELETE FROM rtm_accounts WHERE email=${em}`,
     ]);
     res.status(200).json({ deleted: true });
@@ -297,11 +302,17 @@ export default async function handler(
   // antes de criar a conta) — nesse caso, casa e marca a conta.
   // confirma o pagamento de um e-mail: marca como pago, PROMOVE o cadastro pendente
   // em conta paga (se houver) e marca a conta existente como paga.
+  // Com sessão do Stripe, a cobrança foi pedida por este cadastro (checkout exige
+  // sessão dele): a conta herda a senha do pendente. Sem sessão (pagamento achado
+  // só pelo e-mail: cortesia, registro manual), a conta nasce sem senha conhecida
+  // e a dona define a dela pela recuperação ou pelo suporte.
   const markPaid = async (em: string, sessionId?: string): Promise<void> => {
+    const credential = sessionId ? null : unknownCredential();
     const stmts = [
       sql`INSERT INTO rtm_paid_emails (email) VALUES (${em}) ON CONFLICT DO NOTHING`,
+      raiseSessionFloorIfPending(sql, em, Boolean(sessionId)),
       sql`INSERT INTO rtm_accounts (email, nick, pass_hash, paid, stripe_ref)
-          SELECT email, nick, pass_hash, true, ${accountReference(em)} FROM rtm_pending_signups WHERE email=${em}
+          SELECT email, nick, COALESCE(${credential}::text, pass_hash), true, ${accountReference(em)} FROM rtm_pending_signups WHERE email=${em}
           ON CONFLICT (email) DO UPDATE SET paid=true`,
       sql`UPDATE rtm_accounts SET paid=true, stripe_ref=${accountReference(em)}, payment_method=COALESCE(payment_method, 'stripe') WHERE email=${em}`,
       sql`DELETE FROM rtm_pending_signups WHERE email=${em}`,
@@ -322,6 +333,10 @@ export default async function handler(
   };
   const ensureReference = async (em: string): Promise<void> => {
     await sql`UPDATE rtm_accounts SET stripe_ref=${accountReference(em)} WHERE email=${em} AND stripe_ref IS DISTINCT FROM ${accountReference(em)}`;
+  };
+  // cobrança pedida pelo cadastro pendente: segura o cadastro enquanto ela pode ser paga
+  const holdPending = async (em: string): Promise<void> => {
+    await sql`UPDATE rtm_pending_signups SET held_at=now() WHERE email=${em}`;
   };
   const resolvePaid = async (em: string, knownPaid?: boolean, reconcileStripe = false): Promise<boolean> => {
     if (knownPaid) return true;
@@ -354,30 +369,35 @@ export default async function handler(
     // conta só nasce quando o pagamento confirma (claim/webhook promovem o pendente).
     // [paywall v2] pendente SEM senha (Pix em 1 passo) recente: não deixa um
     // cadastro com senha sobrescrever o pagamento em andamento de outra pessoa.
-    const pend = await sql`SELECT pass_hash, EXTRACT(EPOCH FROM (now() - created_at))::int AS age FROM rtm_pending_signups WHERE email=${email}`;
-    if (pend.length && emailSignupDecision({ hasAccount: false, paidEmail: false, pending: { setup: isSetupHash(pend[0].pass_hash), sameKey: false, ageSec: Number(pend[0].age ?? 0) } }) === 'busy') {
+    // Pendente de outra credencial, recente ou com cobrança em aberto: não troca
+    // a senha de quem está pagando. A mesma senha é a mesma pessoa em outro aparelho.
+    const pend = await sql`SELECT pass_hash, EXTRACT(EPOCH FROM (now() - created_at))::int AS age,
+      EXTRACT(EPOCH FROM (now() - held_at))::int AS held FROM rtm_pending_signups WHERE email=${email}`;
+    const samePerson = pend.length > 0 && verifyPw(password, String(pend[0].pass_hash));
+    if (pend.length && emailSignupDecision({ hasAccount: false, paidEmail: false, pending: { setup: isSetupHash(pend[0].pass_hash), sameKey: samePerson, ageSec: Number(pend[0].age ?? 0), heldSec: pend[0].held == null ? null : Number(pend[0].held) } }) === 'busy') {
       res.status(409).json({ error: 'Já tem um pagamento em andamento com esse e-mail. Termine por lá ou tente de novo mais tarde.' });
       return;
     }
-    const passHash = hashPw(password);
-    const alreadyPaid = await resolvePaid(email, false, true);
-    if (alreadyPaid) {
-      await sql`INSERT INTO rtm_accounts (email, nick, pass_hash, paid, stripe_ref) VALUES (${email}, ${nick}, ${passHash}, true, ${accountReference(email)})
-                ON CONFLICT (email) DO UPDATE SET nick=EXCLUDED.nick, pass_hash=EXCLUDED.pass_hash, paid=true`;
-      await sql`DELETE FROM rtm_pending_signups WHERE email=${email}`;
-      await claimFounder();
-      res.status(200).json({ token: sign(email), email, nick, paid: true, ...(await founderOf(email)) });
+    // E-mail já pago sem conta: o cadastro não prova que o e-mail é seu. A conta
+    // nasce pela recuperação de senha (código no e-mail) ou pelo suporte.
+    if (await resolvePaid(email, false, true)) {
+      res.status(409).json({ error: 'Esse e-mail já tem um pagamento. Use "Esqueci minha senha" para entrar, ou fale com o suporte.', reset: true });
       return;
     }
+    const passHash = samePerson ? String(pend[0].pass_hash) : hashPw(password);
     await sql`INSERT INTO rtm_pending_signups (email, nick, pass_hash) VALUES (${email}, ${nick}, ${passHash})
-              ON CONFLICT (email) DO UPDATE SET nick=EXCLUDED.nick, pass_hash=EXCLUDED.pass_hash, created_at=now()`;
+              ON CONFLICT (email) DO UPDATE SET nick=EXCLUDED.nick, pass_hash=EXCLUDED.pass_hash,
+              created_at=CASE WHEN rtm_pending_signups.pass_hash = EXCLUDED.pass_hash THEN rtm_pending_signups.created_at ELSE now() END,
+              held_at=CASE WHEN rtm_pending_signups.pass_hash = EXCLUDED.pass_hash THEN rtm_pending_signups.held_at ELSE NULL END`;
     try {
       const a = cleanAttr(body.attr);
       if (a.ref || a.utm_source || a.utm_medium || a.utm_campaign || a.offer_variant) {
         await sql`UPDATE rtm_pending_signups SET ref=${a.ref}, utm_source=${a.utm_source}, utm_medium=${a.utm_medium}, utm_campaign=${a.utm_campaign}, offer_variant=${a.offer_variant} WHERE email=${email}`;
       }
     } catch { /* colunas ainda não migradas: segue sem atribuição */ }
-    res.status(200).json({ token: sign(email), email, nick, paid: false, pending: true, founder: false, founderNo: null, admin: false, url: await safeCheckoutUrl(email, body.origin) });
+    const url = await safeCheckoutUrl(email, body.origin);
+    if (url) await holdPending(email);
+    res.status(200).json({ token: issueAccountToken(email, passHash), email, nick, paid: false, pending: true, founder: false, founderNo: null, admin: false, url });
     return;
   }
 
@@ -395,20 +415,22 @@ export default async function handler(
     const [acc, paidEm, pend] = await Promise.all([
       sql`SELECT 1 FROM rtm_accounts WHERE email=${email}`,
       sql`SELECT 1 FROM rtm_paid_emails WHERE email=${email}`,
-      sql`SELECT pass_hash, EXTRACT(EPOCH FROM (now() - created_at))::int AS age FROM rtm_pending_signups WHERE email=${email}`,
+      sql`SELECT pass_hash, EXTRACT(EPOCH FROM (now() - created_at))::int AS age,
+        EXTRACT(EPOCH FROM (now() - held_at))::int AS held FROM rtm_pending_signups WHERE email=${email}`,
     ]);
     const decision = emailSignupDecision({
       hasAccount: acc.length > 0,
       paidEmail: paidEm.length > 0,
-      pending: pend.length ? { setup: isSetupHash(pend[0].pass_hash), sameKey: setupKeyMatches(pend[0].pass_hash, setupKey, verifyPw), ageSec: Number(pend[0].age ?? 0) } : null,
+      pending: pend.length ? { setup: isSetupHash(pend[0].pass_hash), sameKey: setupKeyMatches(pend[0].pass_hash, setupKey, verifyPw), ageSec: Number(pend[0].age ?? 0), heldSec: pend[0].held == null ? null : Number(pend[0].held) } : null,
     });
     if (decision === 'login') { res.status(409).json({ error: 'Esse e-mail já tem conta. Entre com a sua senha (ou use "Esqueci minha senha").', login: true }); return; }
     if (decision === 'busy') { res.status(409).json({ error: 'Já tem um pagamento em andamento com esse e-mail em outro aparelho. Termine por lá ou tente de novo mais tarde.' }); return; }
     // mesma chave (reabriu o modal): mantém o pendente como está
+    let setupHash = pend.length ? String(pend[0].pass_hash) : '';
     if (!pend.length || !setupKeyMatches(pend[0].pass_hash, setupKey, verifyPw)) {
-      const h = makeSetupHash(setupKey, hashPw);
-      await sql`INSERT INTO rtm_pending_signups (email, nick, pass_hash) VALUES (${email}, ${null}, ${h})
-                ON CONFLICT (email) DO UPDATE SET nick=NULL, pass_hash=EXCLUDED.pass_hash, created_at=now()`;
+      setupHash = makeSetupHash(setupKey, hashPw);
+      await sql`INSERT INTO rtm_pending_signups (email, nick, pass_hash) VALUES (${email}, ${null}, ${setupHash})
+                ON CONFLICT (email) DO UPDATE SET nick=NULL, pass_hash=EXCLUDED.pass_hash, created_at=now(), held_at=NULL`;
     }
     try {
       const a = cleanAttr(body.attr);
@@ -416,7 +438,7 @@ export default async function handler(
         await sql`UPDATE rtm_pending_signups SET ref=${a.ref}, utm_source=${a.utm_source}, utm_medium=${a.utm_medium}, utm_campaign=${a.utm_campaign}, offer_variant=${a.offer_variant} WHERE email=${email}`;
       }
     } catch { /* colunas ainda não migradas: segue sem atribuição */ }
-    res.status(200).json({ token: sign(email), email, nick: '', paid: false, pending: true, needsPassword: true, founder: false, founderNo: null, admin: false });
+    res.status(200).json({ token: issueAccountToken(email, setupHash), email, nick: '', paid: false, pending: true, needsPassword: true, founder: false, founderNo: null, admin: false });
     return;
   }
 
@@ -424,7 +446,8 @@ export default async function handler(
   // o token E a chave de configuração do navegador que iniciou o pagamento; só
   // vale enquanto a conta ainda não tem senha. Sem a chave → reset por e-mail.
   if (action === 'setPassword') {
-    const em = verifyToken(String(body.token ?? ''));
+    // a chave de configuração é a prova (só o navegador que pagou tem); o token só diz de qual e-mail
+    const em = verifyAccountToken(String(body.token ?? ''));
     if (!em) { res.status(401).json({ error: 'Sessão inválida.' }); return; }
     if (await limited('setPassword', em)) return;
     if (password.length < 6) { res.status(400).json({ error: 'A senha precisa de pelo menos 6 caracteres.' }); return; }
@@ -445,7 +468,7 @@ export default async function handler(
       ? await sql`UPDATE rtm_accounts SET pass_hash=${newHash}, nick=COALESCE(${nick || null}, nick) WHERE email=${em} AND pass_hash=${String(row[0].pass_hash)} RETURNING email`
       : await sql`UPDATE rtm_pending_signups SET pass_hash=${newHash}, nick=COALESCE(${nick || null}, nick) WHERE email=${em} AND pass_hash=${String(row[0].pass_hash)} RETURNING email`;
     if (!upd.length) { res.status(409).json({ error: 'A senha já foi criada. Entre com ela.' }); return; }
-    res.status(200).json({ ok: true, nick });
+    res.status(200).json({ ok: true, nick, token: issueAccountToken(em, newHash) });
     return;
   }
 
@@ -456,7 +479,7 @@ export default async function handler(
     await ensureReference(email);
     const paid = await resolvePaid(email, Boolean(r[0].paid), true);
     if (!paid) { res.status(403).json({ error: 'Esta conta ainda não foi ativada. Finalize o pagamento do save na nuvem.', url: await safeCheckoutUrl(email, body.origin) }); return; }
-    res.status(200).json({ token: sign(email), email, nick: r[0].nick, paid: true, ...(await founderOf(email)) });
+    res.status(200).json({ token: issueAccountToken(email, r[0].pass_hash), email, nick: r[0].nick, paid: true, ...(await founderOf(email)) });
     return;
   }
 
@@ -525,6 +548,8 @@ export default async function handler(
       return;
     }
     const newHash = hashPw(password);
+    // senha trocada pelo código do e-mail: toda sessão aberta antes deixa de valer
+    await raiseSessionFloor(sql, email);
     await sql`UPDATE rtm_accounts SET pass_hash=${newHash} WHERE email=${email}`;
     await sql`UPDATE rtm_pending_signups SET pass_hash=${newHash} WHERE email=${email}`;
     await sql`DELETE FROM rtm_password_resets WHERE email=${email}`;
@@ -534,7 +559,7 @@ export default async function handler(
 
   if (action === 'me') {
     if (await limited('me')) return;
-    const em = verifyToken(String(body.token ?? ''));
+    const em = await verifyToken(String(body.token ?? ''));
     if (!em) { res.status(401).json({ error: 'Sessão inválida.' }); return; }
     let r = await sql`SELECT nick, paid, pass_hash FROM rtm_accounts WHERE email=${em}`;
     let paid = r.length ? Boolean(r[0].paid) : false;
@@ -555,7 +580,7 @@ export default async function handler(
     }
     await ensureReference(em);
     // dupla chave: token antigo (reserva) válido → devolve um assinado com a APP_SECRET
-    const refreshed = accountTokenNeedsRefresh(String(body.token ?? '')) ? { token: signAccountToken(em) } : {};
+    const refreshed = accountTokenNeedsRefresh(String(body.token ?? '')) ? { token: issueAccountToken(em, r[0].pass_hash) } : {};
     res.status(200).json({ email: em, nick: r[0].nick, paid, needsPassword: isSetupHash(r[0].pass_hash), priceCents: accountPriceCents(), ...(await founderOf(em)), ...refreshed });
     return;
   }
@@ -564,7 +589,7 @@ export default async function handler(
   // no Draft e no aviso de rival — O1-10). Mesmas regras do cadastro; no máx.
   // 5 trocas por dia por conta.
   if (action === 'setNick') {
-    const em = verifyToken(String(body.token ?? ''));
+    const em = await verifyToken(String(body.token ?? ''));
     if (!em) { res.status(401).json({ error: 'Sessão inválida.' }); return; }
     if (await limited('setNick', em)) return;
     const problem = nickProblem(nick);
@@ -584,7 +609,7 @@ export default async function handler(
   // hora se a conta perder o is_admin (conferido no banco a cada request).
   // Não-admin recebe 403 (o painel nem aparece pra ele no cliente).
   if (action === 'adminSession') {
-    const em = verifyToken(String(body.token ?? ''));
+    const em = await verifyToken(String(body.token ?? ''));
     if (!em) { res.status(401).json({ error: 'Sessão inválida.' }); return; }
     const r = await sql`SELECT is_admin FROM rtm_accounts WHERE email=${em}`;
     if (!r.length || !r[0].is_admin) { res.status(403).json({ error: 'not admin' }); return; }
@@ -593,13 +618,14 @@ export default async function handler(
   }
 
   if (action === 'checkout') {
-    const em = verifyToken(String(body.token ?? ''));
+    const em = await verifyToken(String(body.token ?? ''));
     if (!em) { res.status(401).json({ error: 'Faça login antes de pagar.' }); return; }
     await ensureReference(em); // 0 linhas se ainda não há conta (cadastro pendente)
     if (await resolvePaid(em, false, true)) {
       res.status(200).json({ paid: true });
       return;
     }
+    await holdPending(em);
     // [preço] sessão dinâmica com PIX_PRICE_CENTS; falha no Stripe → Payment Link legado.
     res.status(200).json({ paid: false, priceCents: accountPriceCents(), url: await safeCheckoutUrl(em, body.origin) });
     return;
@@ -612,9 +638,10 @@ export default async function handler(
   // estável por janela, ver accountPixCorrelations em server/payments.ts): com
   // uma cobrança só não dá pra pagar a conta duas vezes.
   if (action === 'pix') {
-    const em = verifyToken(String(body.token ?? ''));
+    const em = await verifyToken(String(body.token ?? ''));
     if (!em) { res.status(401).json({ error: 'Faça login antes de pagar.' }); return; }
     if (await resolvePaid(em, false, true)) { res.status(200).json({ paid: true }); return; }
+    await holdPending(em);
     const appId = cleanEnv(process.env.OPENPIX_APP_ID);
     if (!appId) { res.status(500).json({ error: 'Pix indisponível: OPENPIX_APP_ID não configurada.' }); return; }
     // valor em CENTAVOS (padrão 2000 = R$20). Fonte única: PIX_PRICE_CENTS (mesma do Stripe e do front).
@@ -684,7 +711,7 @@ export default async function handler(
   // coins pagos NÃO ativam conta vitalícia. Fluxo: pending → paid (webhook)
   // → claimed (coinsClaim credita no save do cliente).
   if (action === 'coinsPix') {
-    const em = verifyToken(String(body.token ?? ''));
+    const em = await verifyToken(String(body.token ?? ''));
     if (!em) { res.status(401).json({ error: 'Faça login antes de comprar coins.' }); return; }
     const tier = String(body.tier ?? '');
     const pack = COIN_TIERS[tier];
@@ -739,7 +766,7 @@ export default async function handler(
   // stripe-webhook o marca paid quando o cartão aprova. O correlationID reusa o
   // prefixo "ultcoins:" (o webhook filtra por ele → coins NÃO ativam conta).
   if (action === 'coinsCheckout') {
-    const em = verifyToken(String(body.token ?? ''));
+    const em = await verifyToken(String(body.token ?? ''));
     if (!em) { res.status(401).json({ error: 'Faça login antes de comprar coins.' }); return; }
     const tier = String(body.tier ?? '');
     const pack = COIN_TIERS[tier];
@@ -794,7 +821,7 @@ export default async function handler(
   // vouchers que o save ainda não viu. Pedidos de PASSE (tier "pass-s<N>")
   // ficam de fora — quem os coleta é o passClaim.
   if (action === 'coinsClaim') {
-    const em = verifyToken(String(body.token ?? ''));
+    const em = await verifyToken(String(body.token ?? ''));
     if (!em) { res.status(401).json({ error: 'Faça login.' }); return; }
     const esql = sql as unknown as SqlTag;
     await ensureUltSchema(esql);
@@ -809,7 +836,7 @@ export default async function handler(
   // [O0-04] restorable é sempre 0: o "Recuperar compras" foi desligado — um
   // cliente antigo em cache que ainda lê este campo não mostra mais o card.
   if (action === 'coinsSummary') {
-    const em = verifyToken(String(body.token ?? ''));
+    const em = await verifyToken(String(body.token ?? ''));
     if (!em) { res.status(401).json({ error: 'Faça login.' }); return; }
     const orders = await sql`SELECT coins FROM rtm_coin_orders WHERE email=${em} AND status='claimed'`;
     const purchased = orders.reduce((acc, r) => acc + (Number(r.coins) || 0), 0);
@@ -834,7 +861,7 @@ export default async function handler(
 
   // passPix: gera a cobrança Pix (Woovi) do Passe Premium da temporada corrente.
   if (action === 'passPix') {
-    const em = verifyToken(String(body.token ?? ''));
+    const em = await verifyToken(String(body.token ?? ''));
     if (!em) { res.status(401).json({ error: 'Faça login antes de comprar o passe.' }); return; }
     const season = Math.floor(Number(body.season ?? 0));
     if (!Number.isInteger(season) || season < 1 || season > 9999) { res.status(400).json({ error: 'temporada inválida' }); return; }
@@ -895,7 +922,7 @@ export default async function handler(
   // passCheckout: paga o Passe Premium com CARTÃO (Stripe) — Checkout Session
   // dinâmica em BRL (sem price id no dashboard), espelho do coinsCheckout.
   if (action === 'passCheckout') {
-    const em = verifyToken(String(body.token ?? ''));
+    const em = await verifyToken(String(body.token ?? ''));
     if (!em) { res.status(401).json({ error: 'Faça login antes de comprar o passe.' }); return; }
     const season = Math.floor(Number(body.season ?? 0));
     if (!Number.isInteger(season) || season < 1 || season > 9999) { res.status(400).json({ error: 'temporada inválida' }); return; }
@@ -951,7 +978,7 @@ export default async function handler(
   // desbloqueio) antes de marcar 'claimed'; devolve os pedidos (orderId +
   // temporada) e os vouchers pro cliente ligar o premium no save.
   if (action === 'passClaim') {
-    const em = verifyToken(String(body.token ?? ''));
+    const em = await verifyToken(String(body.token ?? ''));
     if (!em) { res.status(401).json({ error: 'Faça login.' }); return; }
     const esql = sql as unknown as SqlTag;
     await ensureUltSchema(esql);
@@ -965,7 +992,7 @@ export default async function handler(
 
   // claim: confirma o pagamento pela sessão do Stripe e marca a conta como paga.
   if (action === 'claim') {
-    const em = verifyToken(String(body.token ?? ''));
+    const em = await verifyToken(String(body.token ?? ''));
     const cs = String(body.cs ?? '').trim();
     if (!em) { res.status(401).json({ error: 'Faça login antes de confirmar o pagamento.' }); return; }
     if (!cs) { res.status(400).json({ error: 'sessão ausente' }); return; }
