@@ -3,7 +3,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { advance, career, patch, quiet, starters } from "../../engine/career/depth/testKit";
 import * as F from "../../engine/career/fmCareer";
+import type { BoardNote } from "../../engine/career/types";
 import { getLocale, LOCALES, setLocale, t } from "../../i18n";
+import BoardFinancePanel from "./BoardFinancePanel";
 import FmSaleDecision, { SaleTerms } from "./FmSaleDecision";
 import { opensText } from "./fmText";
 import { moneyK } from "./fmWeek";
@@ -54,5 +56,38 @@ describe("posso vender um titular com o Major na porta?", () => {
     }
     setLocale("pt-BR");
     expect(opensText(s, F.ourMajorLock(s, own.id)!)).toBe("Reabre segunda da semana 10.");
+  });
+});
+
+describe("por que a confiança caiu?", () => {
+  const facts = { abs: 9, rank: 23, against: 20, wins: 7, series: 16, balanceK: 45 },
+    notes: BoardNote[] = [
+      { ...facts, kind: "MES", delta: -4, weighed: "POSICAO" },
+      { ...facts, kind: "VERMELHO", delta: -8, balanceK: -12 },
+      { ...facts, kind: "CORTE", delta: -4, abs: 6 },
+      { ...facts, kind: "MES", delta: 0, abs: 5 },
+    ],
+    s0 = career(),
+    s = { ...s0, boardroom: { ...s0.boardroom, notes } },
+    page = (x: F.FmCareerState) => text(<BoardFinancePanel s={x} set={noop} />).replaceAll("\u00a0", " ");
+  it("a Diretoria dá uma linha por mês, com as três partes e o que pesou, e conta os dois descontos calados", () => {
+    const said = page(s);
+    for (const line of [
+      "Avaliação do mês: confiança −4 Semana 9. #23 no VRS, esperado #20. 7 de 16 séries vencidas. Caixa de US$ 45 mil. O que mais pesou foi a posição.",
+      "Caixa no vermelho: confiança −8 Semana 9. O mês fechou com o caixa em −US$ 12 mil.",
+      "Fora do Major: confiança −4 Semana 6. O corte fechou em #23, abaixo do #20 do começo do ano.",
+      "Mais 1", "Avaliação do mês: confiança igual Semana 5.",
+      "A próxima avaliação sai na semana 5.",
+    ]) expect(said).toContain(line);
+    // Primeiro mês e save antigo: sem linha, a regra e a data continuam lá.
+    expect(page(s0)).toContain("A próxima avaliação sai na semana 5.");
+    expect(page(s0)).not.toContain("Avaliação do mês");
+  });
+  it("em qualquer idioma", () => {
+    for (const { code } of LOCALES) {
+      setLocale(code);
+      const said = page(s);
+      for (const line of [t("board.nota.MES", { delta: "−4" }), t("board.nota.VERMELHO", { delta: "−8" }), t("board.nota.CORTE", { delta: "−4" }), t("board.nota.igual"), t("board.nota.pesou.POSICAO")]) expect([code, said.includes(line)]).toEqual([code, true]);
+    }
   });
 });

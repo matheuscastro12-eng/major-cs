@@ -21,7 +21,7 @@ import { simulateStatLines } from '../hltv/hltvEngine.ts';
 import { readSave, writeSave } from '../storage.ts';
 import type { SaveStorage } from '../storage.ts';
 import { clubPrizeK, reviewSeason } from './balance.ts';
-import { DEBT_MONTH, fanRevenueK, openBoardYear } from './board.ts';
+import { DEBT_MONTH, fanRevenueK, noteBoard, openBoardYear } from './board.ts';
 import { drawnChance, isUnderdog, mapOfWeek, matchChance, oddsOf, seriesChance } from './chance.ts';
 import type { MatchChance } from './chance.ts';
 import { openDemoReview, rivalLean } from './demo.ts';
@@ -93,7 +93,7 @@ export {
 } from './market.ts';
 export { absWeek, brokenPromises, computeFmTeamRating, getUserClub, MAX_ROSTER, staffLevel, toClubInfo } from './shared.ts';
 export {
-  ADVANCE, askAdvance, boardAdvance, buildFinanceReport, computeOrgPressure, DEBT_MONTH, fanRevenueK, getBoardReport, getDismissalRisk, isMarketFrozen, RISK_LABEL, ULTIMATUM_COST,
+  ADVANCE, askAdvance, boardAdvance, buildFinanceReport, computeOrgPressure, DEBT_MONTH, fanRevenueK, getBoardReport, getDismissalRisk, isMarketFrozen, nextReviewWeek, RISK_LABEL, ULTIMATUM_COST,
 } from './board.ts';
 export type { BoardAdvance, BoardReport, FinanceReport } from './board.ts';
 export { campaignOf, CLUB_PRIZE_SHARE, clubPrizeK, cutLine, entryBar, isTitle, likelyEvent, nextDoor, seasonMajors, seasonTitles, weekCampaigns, weekMoney } from './balance.ts';
@@ -842,11 +842,12 @@ function sendMajorInvites(state: FmCareerState): FmCareerState {
   const user = getUserClub(state);
   const next: FmCareerState = { ...state, majorInvites: { cycle, clubIds } };
   if (!clubIds.includes(user.id)) {
-    return pushNews(shiftBoard(next, user.vrsRank <= state.boardroom.startRank ? 0 : -4), {
+    const { startRank } = state.boardroom;
+    return pushNews(user.vrsRank <= startRank ? next : noteBoard(next, -4, { kind: 'CORTE', against: startRank }), {
       category: 'Circuito', title: 'Fora do Major', body: `O corte do ranking fechou com ${user.name} em #${user.vrsRank}. Os convites vão até o #32.`,
     });
   }
-  return pushNews(completeMilestone(shiftBoard({ ...next, majorSpot: cycle }, 5), 'vaga-major'), {
+  return pushNews(completeMilestone(noteBoard({ ...next, majorSpot: cycle }, 5, { kind: 'VAGA' }), 'vaga-major'), {
     category: 'Circuito', title: 'Vaga no Major garantida', body: `O corte do ranking fechou com ${user.name} em #${user.vrsRank}.`,
   });
 }
@@ -967,7 +968,7 @@ function closeMonth(state: FmCareerState): FmCareerState {
   next = letGo(withDepth(next, { heldContracts: { ...Object.fromEntries(ending.filter(waits).map((p) => [p.id, absWeek(state) + 1])), ...heldContracts } }), ending.filter((p) => !waits(p)));
   next = syncFinances(next);
   if (next.finances.balanceK < 0) {
-    next = pushInbox(shiftBoard(next, -DEBT_MONTH), {
+    next = pushInbox(noteBoard(next, -DEBT_MONTH, { kind: 'VERMELHO' }), {
       from: 'DIRETORIA', senderName: 'Conselho do clube', subject: 'Caixa no vermelho', choices: [],
       body: `Fechamos o mês devendo ${formatMoneyK(-next.finances.balanceK)}. ${shut ? 'Quando o mercado abrir, precisamos cortar folha.' : 'Precisamos cortar folha ou premiar mais.'}`,
     });

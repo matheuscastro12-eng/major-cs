@@ -1,6 +1,7 @@
 import { useI18n, td, tk } from "../../i18n";
 import { decimal, moneyK } from "./fmWeek";
 import BoardAdvance from "./BoardAdvance";
+import { TrustNotes } from "./TrustNotes";
 import { Pressure } from "./Pressure";
 import * as F from "../../engine/career/fmCareer";
 import type { FmLedgerCategory } from "../../engine/career/types";
@@ -76,6 +77,7 @@ export default function BoardFinancePanel({ s, set }: { s: F.FmCareerState; set:
               tone={board.orgPressure > 60 ? "bad" : undefined}
             />
             <p>{t("board.hojeNoVrsEsperadoParaEsta", { expectation: td(s.board.expectation), currentRank: board.currentRank, expectedRank: board.expectedRank })}</p>
+            <TrustNotes s={s} />
           </section>
           <BoardAdvance s={s} set={set} />
         </div>

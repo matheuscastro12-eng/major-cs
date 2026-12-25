@@ -1,0 +1,11 @@
+/* A conta da confiança: o número vem no título de cada linha, e as três partes do mês, embaixo. */
+.fm-shell .trust-notes { margin-top: 20px; }
+.rtm .trust-notes h3 { margin: 0; color: var(--white); font: 700 17px/22px var(--sans); letter-spacing: 0; text-transform: none; }
+.fm-shell .trust-notes p { margin: 2px 0 8px; color: var(--gray); font: 500 14px/20px var(--sans); }
+.trust-notes ul { margin: 0; padding: 0; list-style: none; }
+.trust-notes li { display: grid; gap: 2px; padding: 10px 0; border-top: 1px solid var(--line); }
+.fm-shell .trust-notes li b { color: var(--white); font: 600 14px/20px var(--sans); }
+.fm-shell .trust-notes li b.good { color: var(--positive); }
+.fm-shell .trust-notes li b.bad { color: var(--negative); }
+.fm-shell .trust-notes small { color: var(--gray); font: 500 13px/18px var(--sans); letter-spacing: 0; text-transform: none; }
+.fm-shell .trust-notes summary { display: flex; align-items: center; min-height: 44px; padding: 0; border-top: 1px solid var(--line); color: var(--accent); font: 600 14px/20px var(--sans); }

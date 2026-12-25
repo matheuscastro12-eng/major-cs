@@ -164,6 +164,27 @@ export interface BoardroomState {
   startAbsWeek: number;
   /** Onde a diretoria quer estar depois de uma temporada. */
   expectedRank: number;
+  /** O que mexeu na confiança fora das partidas. Mais recente primeiro; save antigo não tem. */
+  notes?: BoardNote[];
+}
+
+/** O que pesou na avaliação do mês. */
+export type BoardWeight = 'POSICAO' | 'VITORIAS' | 'CAIXA';
+
+/** Uma linha da conta da confiança: a avaliação do mês, o corte do Major e o mês fechado no vermelho. */
+export interface BoardNote {
+  kind: 'MES' | 'VAGA' | 'CORTE' | 'VERMELHO';
+  abs: number;
+  /** Quanto a confiança andou de verdade: no teto e no chão ela anda menos do que a conta manda. */
+  delta: number;
+  rank: number;
+  /** MES: a posição esperada para a data. CORTE: a do começo do ano. */
+  against: number;
+  wins: number;
+  series: number;
+  balanceK: number;
+  /** Só na avaliação que mudou alguma coisa. */
+  weighed?: BoardWeight;
 }
 
 /** O ano que acabou e o que a diretoria pede para o próximo. Taças e Major a tela lê do histórico. */

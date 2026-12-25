@@ -7,7 +7,7 @@ import { clamp, decimalText, formatMoneyK } from '../career.ts';
 import { tellDeadline } from './news.ts';
 import { absWeek, book, getUserClub, mean, pushInbox, pushNews, rungOf, shiftBoard, updateClub, updateUserPlayers, syncFinances, weekOfYear } from './shared.ts';
 import type {
-  BoardroomState, DismissalRisk, FmCareerState, FmLedgerCategory, FmMatchRecord, SponsorGoal, SponsorGoalKind,
+  BoardNote, BoardroomState, BoardWeight, DismissalRisk, FmCareerState, FmLedgerCategory, FmMatchRecord, SponsorGoal, SponsorGoalKind,
 } from './types.ts';
 
 // ─── Splits ──────────────────────────────────────────────────────────────────
@@ -333,13 +333,46 @@ export function expectedRankNow(state: FmCareerState): number {
   return Math.round(startRank + (Math.max(1, expectedRank) - startRank) * progress);
 }
 
-/** Avaliação do mês: puxa a confiança para o que o trabalho mostra, em vez de deixá-la presa no 0 ou no 100. */
+// ─── A conta da confiança ────────────────────────────────────────────────────
+
+const NOTE_LIMIT = 12;
+/** Séries que a diretoria olha ao fechar o mês. */
+const MONTH_SERIES = 16;
+
+/** O que a diretoria vê hoje: posição contra a esperada, as últimas séries e o caixa. */
+const boardFacts = (state: FmCareerState): Pick<BoardNote, 'abs' | 'rank' | 'against' | 'wins' | 'series' | 'balanceK'> => {
+  const { vrsRank: rank, balanceK } = getUserClub(state);
+  const last = state.matchHistory.slice(0, MONTH_SERIES);
+  return { abs: absWeek(state), rank, against: expectedRankNow(state), wins: last.filter((m) => m.result === 'V').length, series: last.length, balanceK };
+};
+
+/** Muda a confiança e deixa a linha que a página da diretoria mostra. */
+export function noteBoard(state: FmCareerState, delta: number, note: Pick<BoardNote, 'kind'> & Partial<BoardNote>): FmCareerState {
+  const next = shiftBoard(state, delta);
+  const line: BoardNote = { ...boardFacts(state), ...note, delta: next.board.confidence - state.board.confidence };
+  return { ...next, boardroom: { ...next.boardroom, notes: [line, ...(next.boardroom.notes ?? [])].slice(0, NOTE_LIMIT) } };
+}
+
+/** Semana absoluta em que sai a próxima avaliação. */
+export const nextReviewWeek = (state: Pick<FmCareerState, 'season' | 'week'>): number => absWeek(state) + 4 - ((absWeek(state) - 1) % 4);
+
+/**
+ * Avaliação do mês: puxa a confiança para o que o trabalho mostra, em vez de deixá-la presa no 0 ou no 100.
+ * Mês bom nunca tira: posição no esperado ou melhor, metade das séries vencidas e caixa no azul.
+ */
 export function reviewBoardMonth(state: FmCareerState): FmCareerState {
-  const last = state.matchHistory.slice(0, 16);
-  const club = getUserClub(state);
-  const formPoints = last.length ? (last.filter((m) => m.result === 'V').length / last.length - 0.5) * 36 : 0;
-  const index = clamp(62 + (rungOf(expectedRankNow(state)) - rungOf(club.vrsRank)) * 3 + formPoints + (club.balanceK < 0 ? -15 : 4), 0, 100);
-  return shiftBoard(state, clamp(Math.round((index - state.board.confidence) * 0.2), -8, 6));
+  const { rank, against, wins, series, balanceK } = boardFacts(state);
+  const parts: { what: BoardWeight; points: number; good: boolean }[] = [
+    { what: 'POSICAO', points: (rungOf(against) - rungOf(rank)) * 3, good: rank <= against },
+    { what: 'VITORIAS', points: series ? (wins / series - 0.5) * 36 : 0, good: wins * 2 >= series },
+    { what: 'CAIXA', points: balanceK < 0 ? -15 : 4, good: balanceK >= 0 },
+  ];
+  const bad = parts.filter((x) => !x.good);
+  const index = clamp(62 + parts.reduce((sum, x) => sum + x.points, 0), 0, 100);
+  const delta = clamp(Math.round((index - state.board.confidence) * 0.2), bad.length ? -8 : 0, 6);
+  // Subir com tudo ruim é só a confiança saindo do fundo: aí nada pesou a favor.
+  const [heaviest] = (delta < 0 ? bad : parts.filter((x) => x.good)).sort((a, b) => Math.abs(b.points) - Math.abs(a.points));
+  return noteBoard(state, delta, { kind: 'MES', weighed: delta && heaviest ? heaviest.what : undefined });
 }
 
 // ─── Finanças ────────────────────────────────────────────────────────────────
