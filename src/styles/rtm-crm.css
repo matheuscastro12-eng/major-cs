@@ -396,7 +396,7 @@
   }
   & .crm-stats {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
     padding: 0;
     gap: 1px;
     background: var(--t-line-subtle);
@@ -613,6 +613,9 @@
     }
     & .crm-stats div {
       padding: 12px;
+      &:last-child:nth-child(odd) {
+        grid-column: 1 / -1;
+      }
     }
     & .crm-stats strong {
       font-size: 20px;

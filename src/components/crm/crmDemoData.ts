@@ -184,7 +184,12 @@ export const demoApi: typeof live = {
           confirmadaVendas: 370,
           estimadaCents: 669760,
           estimadaVendas: 224,
-          totalCents: 1776060,
+          contasCents: 1776060,
+          coinsCents: 135000,
+          passeCents: 180000,
+          pedidosCoins: 135,
+          pedidosPasse: 90,
+          totalCents: 2091060,
         },
       },
     };
@@ -258,13 +263,14 @@ export const demoApi: typeof live = {
       vitPriceCents: 2990,
       visitorsAvailable: true,
       allTime: {
+        totalCents: 2091060,
         vitByMethod: byMethod.map((m) => ({
           ...m,
           cents: m.method === 'admin' ? 0 : m.n * 2990,
         })),
         orders: [
-          { method: 'pix', product: 'Coins', orders: 135, cents: 135000 },
-          { method: 'stripe', product: 'Passe', orders: 90, cents: 180000 },
+          { method: 'pix', product: 'coins', orders: 135, cents: 135000 },
+          { method: 'stripe', product: 'passe', orders: 90, cents: 180000 },
         ],
       },
       funnel: {

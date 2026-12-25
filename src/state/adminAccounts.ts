@@ -22,7 +22,11 @@ export interface AccountsKpis {
   pendentes: number; pagosSemConta: number; semNick: number; semMetodo: number; inconsistentes: number;
   ativos7d: number; ativos30d: number; pagantes: number; cortesias: number; conversaoPct: number;
   porMetodo: { method: string; n: number }[];
-  receita: { precoCents: number; confirmadaCents: number; confirmadaVendas: number; estimadaCents: number; estimadaVendas: number; totalCents: number };
+  /** total = contas + coins + passe. Confirmada e estimada são o que há por dentro das contas. */
+  receita: {
+    totalCents: number; contasCents: number; coinsCents: number; passeCents: number; pedidosCoins: number; pedidosPasse: number;
+    precoCents: number; confirmadaCents: number; confirmadaVendas: number; estimadaCents: number; estimadaVendas: number;
+  };
 }
 export interface OrphanPaid { email: string; created_at: string; }
 export interface TrendPoint { day: string; signups: number; sales: number; }
@@ -122,7 +126,7 @@ export interface RevenueData {
   vitPriceCents: number;
   visitorsAvailable: boolean;
   days: RevenueDay[];
-  allTime: { vitByMethod: (MethodCount & { cents: number })[]; orders: RevenueAllTimeOrder[] };
+  allTime: { totalCents: number; vitByMethod: (MethodCount & { cents: number })[]; orders: RevenueAllTimeOrder[] };
   /** opcional: servidor antigo (sem o funil deployado) não devolve o campo */
   funnel?: { available: boolean; days: FunnelEventDay[]; ab?: { type: string; src: string; variant: string; n: number }[] };
 }

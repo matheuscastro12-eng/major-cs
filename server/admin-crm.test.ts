@@ -10,7 +10,7 @@ import { requestAccess } from '../src/state/beta.js';
 import { adminSessionAlive } from '../src/state/adminSession.js';
 import {
   buildPeople, buildTrend, computeKpis, CRM_FILTERS, FILTER_TESTS, isoDay, lifetimeSales, listPeople, matchesSearch, parseListQuery, planRepairs,
-  salesByMethod, spDay, toIso, type ConfirmedSale, type CrmSnapshot, type Person,
+  salesByMethod, spDay, toIso, type ConfirmedSale, type CrmSnapshot, type OrderTotal, type Person,
 } from './admin-crm.js';
 import { signAdminSession } from './auth.js';
 import { FakeNeonHttp, rateLimitRoute, type Row, type SeenQuery } from './neon-fetch.mock.js';
@@ -115,7 +115,7 @@ test('KPIs batem com os filtros e a conversão conta quem não pagou', () => {
     acc('pix@x.com', { is_founder: true, founder_no: 7 }), acc('card@x.com', { payment_method: 'stripe' }),
     acc('amigo@x.com', { payment_method: 'admin', is_admin: true }), acc('gratis@x.com', { paid: false, payment_method: null }),
   ], { paidEmails: [{ email: 'orfao@x.com', created_at: ago(2) }], pending: Array.from({ length: 4 }, (_, i) => ({ email: `pend${i}@x.com`, created_at: ago(1) })) }));
-  const k = computeKpis(all, 2000, undefined, NOW);
+  const k = computeKpis(all, 2000, undefined, undefined, NOW);
   const facets = listPeople(all, parseListQuery({})).facets;
   assert.deepEqual([k.totalContas, k.premiumAtivos, k.gratuitas, k.fundadores, k.admins, k.pendentes, k.pagosSemConta], [4, 3, 1, 1, 1, 4, 1]);
   assert.deepEqual([facets.todos, facets.premium, facets.gratuito, facets.fundador, facets.admin, facets.pendente, facets.sem_conta], [4, 3, 1, 1, 1, 4, 1]);
@@ -129,13 +129,24 @@ test('KPIs batem com os filtros e a conversão conta quem não pagou', () => {
 const pixOf = (email: string, n = 1) => `rtm-${email}-176640000${n}`;
 const paid = (email: string, cents: number, days = 60, n = 1): { event: Row; sale: ConfirmedSale } =>
   ({ event: { correlation_id: pixOf(email, n), created_at: ago(days) }, sale: { ck: checkoutKey(pixOf(email, n)), day: spDay(ago(days).getTime()), method: 'pix', cents } });
-const receita = (l: Person[], price: number, sales: ConfirmedSale[]) => computeKpis(l, price, lifetimeSales(l, price, sales), NOW).receita;
+const receita = (l: Person[], price: number, sales: ConfirmedSale[], orders: OrderTotal[] = []) => computeKpis(l, price, lifetimeSales(l, price, sales), orders, NOW).receita;
 
 test('receita: valor real das vendas confirmadas + preço atual só pras antigas', () => {
   const real = [paid('p0@x.com', 2000), paid('p1@x.com', 2000)];
   const all = people(synced(Array.from({ length: 5 }, (_, i) => acc(`p${i}@x.com`)), { pixEvents: real.map((r) => r.event) }));
-  assert.deepEqual(receita(all, 3500, real.map((r) => r.sale)), { precoCents: 3500, confirmadaCents: 4000, confirmadaVendas: 2, estimadaCents: 3 * 3500, estimadaVendas: 3, totalCents: 14_500 });
-  assert.equal(computeKpis([], 2000, undefined, NOW).conversaoPct, 0);
+  assert.deepEqual(receita(all, 3500, real.map((r) => r.sale)), {
+    totalCents: 14_500, contasCents: 14_500, coinsCents: 0, passeCents: 0, pedidosCoins: 0, pedidosPasse: 0,
+    precoCents: 3500, confirmadaCents: 4000, confirmadaVendas: 2, estimadaCents: 3 * 3500, estimadaVendas: 3,
+  });
+  assert.equal(computeKpis([], 2000, undefined, undefined, NOW).conversaoPct, 0);
+});
+
+test('receita total = contas + coins + passe, cada um com os seus pedidos', () => {
+  const r = receita(people(synced([acc('a@x.com'), acc('b@x.com', { payment_method: 'admin' })])), 3000, [], [
+    { method: 'pix', product: 'coins', orders: 3, cents: 4000 }, { method: 'stripe', product: 'coins', orders: 1, cents: 1500 }, { method: 'pix', product: 'passe', orders: 2, cents: 6000 },
+  ]);
+  assert.deepEqual([r.contasCents, r.coinsCents, r.passeCents, r.pedidosCoins, r.pedidosPasse], [3000, 5500, 6000, 4, 2]);
+  assert.equal(r.totalCents, r.contasCents + r.coinsCents + r.passeCents);
 });
 
 test('receita: quem foi revogado não some com a venda de outra pessoa', () => {
@@ -167,7 +178,7 @@ test('receita: por dia e por método somam o mesmo total', () => {
   const real = [paid('a@x.com', 2000, 3), paid('b@x.com', 2990, 1)];
   const all = people(synced([acc('a@x.com'), acc('b@x.com'), acc('c@x.com', { payment_method: null }), acc('d@x.com', { payment_method: 'admin' }), acc('e@x.com', { payment_method: 'stripe' })], { pixEvents: real.map((r) => r.event) }));
   const sales = lifetimeSales(all, 3500, real.map((r) => r.sale));
-  const total = computeKpis(all, 3500, sales, NOW).receita.totalCents;
+  const total = computeKpis(all, 3500, sales, undefined, NOW).receita.totalCents;
   assert.equal(total, 2000 + 2990 + 2 * 3500);
   assert.equal(sales.reduce((s, v) => s + v.cents, 0), total);
   assert.deepEqual(salesByMethod(sales), [{ method: 'pix', n: 2, cents: 4990 }, { method: 'desconhecido', n: 1, cents: 3500 }, { method: 'stripe', n: 1, cents: 3500 }]);
@@ -179,7 +190,7 @@ test('método por pessoa: prova de pagamento classifica, e "legacy" aparece como
     acc('card@x.com', { payment_method: null }), acc('pix-a@x.com', { payment_method: null }), acc('nada@x.com', { payment_method: null }), acc('old@x.com', { payment_method: 'legacy' }),
   ], { sessions: [{ email: 'card@x.com', last_at: ago(60) }], pixEvents: [{ correlation_id: 'rtm-Pix-A@x.com-1766400000', created_at: ago(60) }, { correlation_id: 'lixo', created_at: ago(1) }] }));
   assert.deepEqual(all.map((p) => p.method), ['stripe', 'pix', 'desconhecido', 'legacy']);
-  assert.deepEqual(computeKpis(all, 2000, undefined, NOW).porMetodo, [{ method: 'desconhecido', n: 2 }, { method: 'stripe', n: 1 }, { method: 'pix', n: 1 }]);
+  assert.deepEqual(computeKpis(all, 2000, undefined, undefined, NOW).porMetodo, [{ method: 'desconhecido', n: 2 }, { method: 'stripe', n: 1 }, { method: 'pix', n: 1 }]);
 });
 
 test('cortesia sem conta não vira venda; pagamento posterior vira', () => {
@@ -193,7 +204,7 @@ test('ativos 7d/30d: usa o save (ms do cliente) e o streak; relógio no futuro n
   const all = people(synced([acc('s3@x.com'), acc('s20@x.com'), acc('st@x.com', { streak_last_day: '2026-12-21' }), acc('fut@x.com'), acc('nunca@x.com')], {
     saves: [{ email: 's3@x.com', n: 2, last_ms: ago(3).getTime() }, { email: 's20@x.com', n: 1, last_ms: ago(20).getTime() }, { email: 'fut@x.com', n: 1, last_ms: NOW * 2 }],
   }));
-  const k = computeKpis(all, 2000, undefined, NOW);
+  const k = computeKpis(all, 2000, undefined, undefined, NOW);
   assert.deepEqual([k.ativos7d, k.ativos30d], [3, 4]);
   assert.equal(all.find((p) => p.email === 'fut@x.com')?.lastActiveAt, new Date(NOW).toISOString());
   assert.equal(all.find((p) => p.email === 'nunca@x.com')?.lastActiveAt, null);
@@ -310,13 +321,15 @@ test('rota: a mesma venda vale o mesmo em list, finance e revenue', async () => 
     if (q.text.startsWith('SELECT correlation_id, created_at FROM rtm_webhook_events')) return [{ correlation_id: pixOf('real@x.com'), created_at: at }];
     if (q.text.startsWith('SELECT DISTINCT ON')) return [{ ck: checkoutKey(pixOf('real@x.com')), method: 'pix', cents: 1490, created_at: at }];
     if (q.text.startsWith('WITH days AS') && q.text.includes('ordd')) return [{ day, orders: 0, ord_pix_cents: 0, ord_stripe_cents: 0, coins_cents: 0, passe_cents: 0 }];
+    if (q.text.startsWith("SELECT COALESCE(method, 'pix') AS method, CASE")) return [{ method: 'pix', product: 'passe', orders: 1, cents: 3000 }];
     return undefined;
   });
   try {
     const [list, finance, revenue] = [await call({ action: 'list' }), await call({ action: 'finance' }), await call({ action: 'revenue' })].map((r) => r.body as Record<string, Row>);
     const total = 1490 + 2000; // o que entrou + o preço de hoje na venda sem valor gravado
-    assert.equal((list.kpis.receita as Row).totalCents, total);
-    assert.equal(finance.lifetime.revenueCents, total);
+    const { receita } = list.kpis as { receita: Row };
+    assert.deepEqual([receita.contasCents, receita.passeCents, receita.totalCents, revenue.allTime.totalCents], [total, 3000, total + 3000, total + 3000]);
+    assert.equal(finance.lifetime.revenueCents, total, 'finance.lifetime é só a vitalícia');
     const days = revenue.days as unknown as Row[], methods = revenue.allTime.vitByMethod as Row[];
     assert.deepEqual([days[0].vitCents, days[0].vitEstCents, days[0].vitPix, days[0].vitAdmin], [total, 2000, 2, 1]);
     assert.deepEqual(methods, [{ method: 'pix', n: 2, cents: total }, { method: 'admin', n: 1, cents: 0 }]);

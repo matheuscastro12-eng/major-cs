@@ -282,6 +282,8 @@ export function listPeople(people: Person[], q: ListQuery): PeoplePage {
 
 /** venda da vitalícia com o valor que entrou, gravada pelo webhook (purchase_done) */
 export interface ConfirmedSale { ck: string; day: string; method: string; cents: number }
+/** coins e passe pagos (rtm_coin_orders), sempre pelo valor do pedido */
+export interface OrderTotal { method: string; product: 'coins' | 'passe'; orders: number; cents: number }
 /** uma venda da vitalícia. day = null: conta paga sem a data do pagamento */
 export interface LifetimeSale { day: string | null; method: string; cents: number; confirmed: boolean }
 
@@ -321,14 +323,17 @@ export interface CrmKpis {
   conversaoPct: number;
   porMetodo: { method: string; n: number }[];
   receita: {
+    totalCents: number;                                // contas + coins + passe
+    contasCents: number; coinsCents: number; passeCents: number;
+    pedidosCoins: number; pedidosPasse: number;
+    // por dentro das contas (vitalícia)
     precoCents: number;
     confirmadaCents: number; confirmadaVendas: number; // valor real
     estimadaCents: number; estimadaVendas: number;     // sem valor gravado: preço atual
-    totalCents: number;
   };
 }
 
-export function computeKpis(people: Person[], priceCents: number, sales: LifetimeSale[] = lifetimeSales(people, priceCents), now = Date.now()): CrmKpis {
+export function computeKpis(people: Person[], priceCents: number, sales: LifetimeSale[] = lifetimeSales(people, priceCents), orders: OrderTotal[] = [], now = Date.now()): CrmKpis {
   const n = (f: (p: Person) => boolean) => people.filter(f).length;
   const access = people.filter((p) => p.method !== null); // conta paga ou e-mail pago
   const cortesias = access.filter((p) => p.method === 'admin').length;
@@ -340,8 +345,9 @@ export function computeKpis(people: Person[], priceCents: number, sales: Lifetim
     const m = publicMethod(p.method);
     methods.set(m, (methods.get(m) ?? 0) + 1);
   }
-  const cents = (l: LifetimeSale[]) => l.reduce((s, v) => s + v.cents, 0);
+  const cents = (l: { cents: number }[]) => l.reduce((s, v) => s + v.cents, 0);
   const real = sales.filter((s) => s.confirmed), estimated = sales.filter((s) => !s.confirmed);
+  const coins = orders.filter((o) => o.product === 'coins'), passe = orders.filter((o) => o.product === 'passe');
   return {
     totalContas: n(FILTER_TESTS.todos), premiumAtivos: n(FILTER_TESTS.premium), gratuitas: n(FILTER_TESTS.gratuito),
     fundadores: n(FILTER_TESTS.fundador), vagasFundadorUsadas: people.reduce((m, p) => Math.max(m, p.founderNo ?? 0), 0), admins: n(FILTER_TESTS.admin),
@@ -351,7 +357,12 @@ export function computeKpis(people: Person[], priceCents: number, sales: Lifetim
     pagantes, cortesias,
     conversaoPct: leads > 0 ? Math.round((pagantes / leads) * 1000) / 10 : 0,
     porMetodo: [...methods].map(([method, count]) => ({ method, n: count })).sort((a, b) => b.n - a.n),
-    receita: { precoCents: priceCents, confirmadaCents: cents(real), confirmadaVendas: real.length, estimadaCents: cents(estimated), estimadaVendas: estimated.length, totalCents: cents(sales) },
+    receita: {
+      totalCents: cents(sales) + cents(coins) + cents(passe),
+      contasCents: cents(sales), coinsCents: cents(coins), passeCents: cents(passe),
+      pedidosCoins: coins.reduce((s, o) => s + o.orders, 0), pedidosPasse: passe.reduce((s, o) => s + o.orders, 0),
+      precoCents: priceCents, confirmadaCents: cents(real), confirmadaVendas: real.length, estimadaCents: cents(estimated), estimadaVendas: estimated.length,
+    },
   };
 }
 
@@ -447,6 +458,13 @@ export async function loadConfirmedSales(sql: CrmSql): Promise<ConfirmedSale[]> 
     if ((e as { code?: string }).code === '42P01') return [];
     throw e;
   }
+}
+
+export async function loadOrderTotals(sql: CrmSql): Promise<OrderTotal[]> {
+  const r = await sql`SELECT COALESCE(method, 'pix') AS method, CASE WHEN tier LIKE 'pass-%' THEN 'passe' ELSE 'coins' END AS product,
+      count(*)::int AS orders, COALESCE(sum(cents), 0)::bigint AS cents
+    FROM rtm_coin_orders WHERE status IN ('paid','claimed') AND cents > 0 GROUP BY 1, 2`;
+  return r.map((o) => ({ method: String(o.method), product: o.product === 'passe' ? 'passe' : 'coins', orders: Number(o.orders), cents: Number(o.cents) }));
 }
 
 // ------------------------------------------------------------------ ações

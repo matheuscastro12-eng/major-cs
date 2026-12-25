@@ -1,13 +1,39 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useState, type CSSProperties } from 'react';
 import type { AccountsList } from '../../state/adminAccounts';
 import { loading, money, useApi, useLoad } from './api';
+import { count, methodName, num } from './labels';
 const sum = (ns: number[]) => ns.reduce((a, b) => a + b, 0);
+/** Uma faixa de números. `main` é o que a faixa quer dizer. */
+function Stats({
+  label,
+  stats,
+}: {
+  label: string;
+  stats: { name: string; value: string; sub: string; main?: boolean }[];
+}) {
+  return (
+    <section
+      className="crm-stats"
+      aria-label={label}
+      style={{ '--cols': stats.length } as CSSProperties}
+    >
+      {stats.map((s) => (
+        <div key={s.name} className={s.main ? 'crm-achievement' : undefined}>
+          <small>{s.name}</small>
+          <strong>{s.value}</strong>
+          <small>{s.sub}</small>
+        </div>
+      ))}
+    </section>
+  );
+}
 function Chart({
   days,
   series,
 }: {
   days: string[];
-  series: [string, number[]][];
+  /** nome, um valor por dia e quanto deu no período */
+  series: [string, number[], string][];
 }) {
   const max = Math.max(1, ...series.flatMap((s) => s[1])),
     colors = ['var(--t-blue)', 'var(--t-ok)', 'var(--t-danger)'];
@@ -15,12 +41,12 @@ function Chart({
   return (
     <>
       <div className="crm-tools">
-        {series.map(([n], i) => (
+        {series.map(([n, , total], i) => (
           <span
             key={n}
             style={{ borderLeft: '10px solid ' + colors[i], paddingLeft: 6 }}
           >
-            {n}
+            {n} <b>{total}</b>
           </span>
         ))}
       </div>
@@ -99,40 +125,68 @@ export function Overview({
     total = sum(k.porMetodo.map((m) => m.n));
   return (
     <>
-      <section className="crm-stats">
-        {[
-          ['Total de contas', k.totalContas, k.gratuitas + ' gratuitas'],
-          ['Premium ativos', k.premiumAtivos, k.conversaoPct + '% conversão'],
-          [
-            'Fundadores',
-            k.fundadores + ' / ' + k.limiteFundador,
-            'Vagas usadas · ' + k.vagasFundadorUsadas,
-          ],
-          ['Ativos', k.ativos7d + ' / ' + k.ativos30d, '7 dias / 30 dias'],
-          ['Pendentes', k.pendentes, 'Aguardando cadastro'],
-          [
-            'Receita total',
-            money(r.totalCents),
-            money(r.confirmadaCents) +
-              ' confirmada · ' +
-              money(r.estimadaCents) +
-              ' estimada',
-          ],
-        ].map(([n, value, sub]) => (
-          <div
-            key={n}
-            className={
-              n === 'Fundadores' || n === 'Receita total'
-                ? 'crm-achievement'
-                : undefined
-            }
-          >
-            <small>{n}</small>
-            <strong>{value}</strong>
-            <small>{sub}</small>
-          </div>
-        ))}
-      </section>
+      <Stats
+        label="Contas"
+        stats={[
+          {
+            name: 'Total de contas',
+            value: num(k.totalContas),
+            sub: count(k.gratuitas, 'gratuita', 'gratuitas'),
+          },
+          {
+            name: 'Premium ativos',
+            value: num(k.premiumAtivos),
+            sub: num(k.conversaoPct) + '% de conversão',
+          },
+          {
+            name: 'Fundadores',
+            value: num(k.fundadores) + ' / ' + num(k.limiteFundador),
+            sub: 'Vagas usadas · ' + num(k.vagasFundadorUsadas),
+            main: true,
+          },
+          {
+            name: 'Ativos',
+            value: num(k.ativos7d) + ' / ' + num(k.ativos30d),
+            sub: '7 dias / 30 dias',
+          },
+          {
+            name: 'Pendentes',
+            value: num(k.pendentes),
+            sub: 'Cadastro feito, sem pagamento',
+          },
+        ]}
+      />
+      <Stats
+        label="Receita"
+        stats={[
+          {
+            name: 'Receita total',
+            value: money(r.totalCents),
+            sub: 'Contas, coins e passe',
+            main: true,
+          },
+          {
+            name: 'Contas',
+            value: money(r.contasCents),
+            sub:
+              money(r.confirmadaCents) +
+              ' confirmados' +
+              (r.estimadaCents
+                ? ' · ' + money(r.estimadaCents) + ' pelo preço de hoje'
+                : ''),
+          },
+          {
+            name: 'Coins',
+            value: money(r.coinsCents),
+            sub: count(r.pedidosCoins, 'pedido pago', 'pedidos pagos'),
+          },
+          {
+            name: 'Passe',
+            value: money(r.passeCents),
+            sub: count(r.pedidosPasse, 'pedido pago', 'pedidos pagos'),
+          },
+        ]}
+      />
       <div className="crm-split">
         <section>
           <h2>Movimento dos últimos 30 dias</h2>
@@ -140,8 +194,16 @@ export function Overview({
             <Chart
               days={t.map((d) => d.day)}
               series={[
-                ['Cadastros', t.map((d) => d.signups)],
-                ['Vendas', t.map((d) => d.sales)],
+                [
+                  'Cadastros',
+                  t.map((d) => d.signups),
+                  num(sum(t.map((d) => d.signups))),
+                ],
+                [
+                  'Vendas',
+                  t.map((d) => d.sales),
+                  num(sum(t.map((d) => d.sales))),
+                ],
               ]}
             />
           ) : (
@@ -150,25 +212,17 @@ export function Overview({
         </section>
         <section>
           <h2>Métodos de pagamento</h2>
-          {Object.entries({
-            pix: 'Pix',
-            stripe: 'Stripe',
-            admin: 'Admin',
-            desconhecido: 'Legacy / Sem método',
-          }).map(([m, l]) => {
-            const n = sum(
-              k.porMetodo
-                .filter(
-                  (r) =>
-                    (r.method === 'legacy' ? 'desconhecido' : r.method) === m,
-                )
-                .map((r) => r.n),
-            );
+          <small>
+            {num(total)} com pagamento ou cortesia
+            {k.pagosSemConta > 0 && `, ${num(k.pagosSemConta)} ainda sem conta`}
+          </small>
+          {['pix', 'stripe', 'admin', 'desconhecido'].map((m) => {
+            const n = k.porMetodo.find((r) => r.method === m)?.n ?? 0;
             return (
               <div key={m}>
                 <div className="crm-row">
-                  {l}
-                  <b>{n}</b>
+                  {methodName(m)}
+                  <b>{num(n)}</b>
                 </div>
                 <progress value={n} max={total || 1} />
               </div>
@@ -190,6 +244,13 @@ export function Overview({
     </>
   );
 }
+const PRODUCTS: Record<string, string> = {
+  contas: 'Contas',
+  coins: 'Coins',
+  passe: 'Passe',
+};
+const order = (o: { product: string }) =>
+  Object.keys(PRODUCTS).indexOf(o.product);
 export function CrmRevenue() {
   const api = useApi(),
     [windowSize, set] = useState(30);
@@ -227,9 +288,9 @@ export function CrmRevenue() {
         <Chart
           days={days.map((d) => d.day)}
           series={[
-            ['Vitalício', vit.map((n) => n / 100)],
-            ['Coins', coins.map((n) => n / 100)],
-            ['Passe', pass.map((n) => n / 100)],
+            ['Contas', vit.map((n) => n / 100), money(sum(vit))],
+            ['Coins', coins.map((n) => n / 100), money(sum(coins))],
+            ['Passe', pass.map((n) => n / 100), money(sum(pass))],
           ]}
         />
         <small>
@@ -257,28 +318,38 @@ export function CrmRevenue() {
             <tr>
               <th>Produto</th>
               <th>Método</th>
-              <th>Qtd.</th>
+              <th>Vendas</th>
               <th>Receita</th>
             </tr>
           </thead>
           <tbody>
             {[
               ...r.allTime.vitByMethod.map((m) => ({
-                product: 'Vitalício',
+                product: 'contas',
                 method: m.method,
                 orders: m.n,
                 cents: m.cents,
               })),
               ...r.allTime.orders,
-            ].map((o, i) => (
-              <tr key={i}>
-                <td>{o.product}</td>
-                <td>{o.method}</td>
-                <td>{o.orders}</td>
-                <td>{money(o.cents)}</td>
-              </tr>
-            ))}
+            ]
+              .sort((a, b) => order(a) - order(b) || b.cents - a.cents)
+              .map((o) => (
+                <tr key={o.product + o.method}>
+                  <td>{PRODUCTS[o.product] ?? o.product}</td>
+                  <td>{methodName(o.method)}</td>
+                  <td>{num(o.orders)}</td>
+                  <td>{money(o.cents)}</td>
+                </tr>
+              ))}
           </tbody>
+          <tfoot>
+            <tr>
+              <th scope="row" colSpan={3}>
+                Receita total
+              </th>
+              <td>{money(r.allTime.totalCents)}</td>
+            </tr>
+          </tfoot>
         </table>
       </section>
       <section>
