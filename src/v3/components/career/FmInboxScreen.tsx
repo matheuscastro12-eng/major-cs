@@ -35,7 +35,7 @@ const CATEGORY: Record<InboxMessage["from"], { label: string; icon: string }> =
   };
 const LINKS: Record<InboxLink, { href: string; label: string }> = {
   FINANCAS: { href: "#carreira/diretoria", label: tk("inbox.verFinancas") },
-  TATICA: { href: "#carreira/tatica", label: tk("inbox.prepararNaPrancheta") },
+  TATICA: { href: "#carreira/tatica", label: tk("inbox.prepararNaTatica") },
   DEMO: { href: "#carreira/sala", label: tk("inbox.abrirSalaDeDemo") },
   CALENDARIO: { href: "#carreira/calendario", label: tk("inbox.verCalendario") },
   ELENCO: { href: "#carreira/elenco", label: tk("inbox.verElenco") },
@@ -213,8 +213,8 @@ export default function FmInboxScreen({
               </select>
             </div>
             {!s.inbox.length ? (
-              <p className="fm-empty">{t("inbox.nenhumRecadoNestaSemana")}{" "}<a href="#carreira/calendario">{t("career.verAgenda")}</a> ·{" "}
-                <a href="#carreira/tatica">{t("inbox.preparacao")}</a>
+              <p className="fm-empty">{t("inbox.nenhumRecadoNestaSemana")}{" "}<a href="#carreira/calendario">{t("inbox.verCalendario")}</a> ·{" "}
+                <a href="#carreira/tatica">{t("inbox.prepararNaTatica")}</a>
               </p>
             ) : !visible.length ? (
               <p className="fm-empty">{t("inbox.nadaNesteFiltro")}{" "}<button onClick={() => (setFilter("ALL"), setCategory(""))}>{t("inbox.verTodas")}</button>
