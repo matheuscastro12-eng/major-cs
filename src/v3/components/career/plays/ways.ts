@@ -122,19 +122,34 @@ const lateOf = (slot: PlayerRole, mastery: PlayMastery) => LATE[mastery][ORDER.i
 
 /** Uma granada no desenho: quem joga, de onde, onde cai e quando sai da mão. */
 export interface Throw { nade: PlayNade; from: Point; to: Point; at: number }
-/** Se a jogada tem granada de largada e de porta, a da largada sai antes. Crua, quem atrasa joga atrasado. */
+/** Entre duas granadas da mesma mão, em ms. */
+const AGAIN = 360;
+/**
+ * Quando cada granada sai. Se a jogada tem granada de largada e de porta, a da largada sai antes. Crua, quem atrasa joga
+ * atrasado. Uma mão solta uma de cada vez: na largada a segunda espera, e na porta a primeira se adianta.
+ */
+function whenOf({ nades }: Play, mastery: PlayMastery): number[] {
+  const both = nades.some((n) => n.early) && nades.some((n) => !n.early),
+    when = nades.map((nade) => (nade.early && both ? CLOCK.OPEN : CLOCK.DOOR - FLIGHT / 2)
+      + (mastery === "RAW" ? lateOf(nade.by, mastery) : nade.kind === "flash" && mastery === "SHARP" ? 260 : 0));
+  nades.forEach((nade, i) => nades.forEach((next, j) => {
+    if (j <= i || next.by !== nade.by || Math.abs(when[j] - when[i]) >= AGAIN) return;
+    if (nade.early && both) when[j] = when[i] + AGAIN;
+    else when[i] = when[j] - AGAIN;
+  }));
+  return when;
+}
 export function throwsOf(play: Play, spots: Spots, mastery: PlayMastery): Throw[] {
   const { mapId, men } = play,
-    both = play.nades.some((n) => n.early) && play.nades.some((n) => !n.early);
+    when = whenOf(play, mastery);
   return play.nades.map((nade, i) => {
     const line = PLAY_THROWS[play.id]?.[i],
-      late = mastery === "RAW" ? lateOf(nade.by, mastery) : nade.kind === "flash" && mastery === "SHARP" ? 260 : 0,
       stops = [spots[nade.by], ...men[nade.by].slice(1)],
       p = line && { x: line[13], y: line[14] };
     // O lugar do arremesso fica no andar do callout mais perto dele no caminho.
     const near = p && stops.reduce((a, b) => (far(raw(mapId, b), p) < far(raw(mapId, a), p) ? b : a));
     return {
-      nade, to: pointOf(mapId, nade.at), at: (nade.early && both ? CLOCK.OPEN : CLOCK.DOOR - FLIGHT / 2) + late,
+      nade, to: pointOf(mapId, nade.at), at: when[i],
       from: !p ? pointOf(mapId, stops[0]) : upstairs(mapId, near!) ? p : { x: p.x + shiftOf(mapId), y: p.y },
     };
   });

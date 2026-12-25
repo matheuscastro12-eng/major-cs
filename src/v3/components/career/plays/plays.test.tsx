@@ -2,7 +2,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { MAP_IDS, MAP_UNIT_POSITIONS } from "../../../data/maps";
-import { playsOf } from "../../../data/plays";
+import { PLAY_ROLES, playsOf } from "../../../data/plays";
 import { career, quiet, starters } from "../../../engine/career/depth/testKit";
 import * as F from "../../../engine/career/fmCareer";
 import { playName } from "../../../engine/plays";
@@ -16,6 +16,8 @@ import PlayPeek from "./PlayPeek";
 import PlaysScreen from "./PlaysScreen";
 import { planName } from "./playText";
 import SideChoices from "./SideChoices";
+import { CLOCK, filmOf, stopsOf, throwsOf } from "./ways";
+import type { Spots } from "./ways";
 import WeekStrip from "./WeekStrip";
 import WeekTotal from "./WeekTotal";
 
@@ -147,6 +149,27 @@ describe("um nome só por lugar", () => {
         paths = [...html.matchAll(/<small>[^<]* · ([^<]+)<\/small>/g)].map((m) => m[1]);
       expect([id, paths.length]).toEqual([id, 5]);
       expect([id, paths.flatMap((p) => p.split(" → ")).filter((name) => !written.includes(name) && !sites().includes(name))]).toEqual([id, []]);
+    }
+  });
+});
+
+describe("a jogada tocando no mapa", () => {
+  it("o relógio de cada boneco só anda para a frente, e a mesma mão solta uma granada de cada vez", () => {
+    for (const map of MAP_IDS) for (const play of [...playsOf(map, "TR"), ...playsOf(map, "CT")]) for (const mastery of ["RAW", "DRILLED", "SHARP"] as const) {
+      // No lugar de cada um, e com os cinco trocados entre eles.
+      for (const turn of [0, 1, 2]) {
+        const spots = Object.fromEntries(PLAY_ROLES.map((slot, i) => [slot, play.men[PLAY_ROLES[(i + turn) % PLAY_ROLES.length]][0]])) as Spots,
+          throws = throwsOf(play, spots, mastery),
+          stops = stopsOf(play, spots, "A");
+        for (const slot of PLAY_ROLES) {
+          const at = filmOf(map, stops[slot], slot, mastery, throws).map((f) => f.at),
+            mine = throws.filter((x) => x.nade.by === slot).map((x) => x.at).sort((a, b) => a - b),
+            who = [play.id, mastery, turn, slot];
+          // O navegador recusa quadro fora de ordem, e a tela inteira cai.
+          expect([...who, at.findIndex((ms, i) => ms < (at[i - 1] ?? 0) || ms > CLOCK.TOTAL)]).toEqual([...who, -1]);
+          expect([...who, mine.some((ms, i) => i > 0 && ms - mine[i - 1] < 300)]).toEqual([...who, false]);
+        }
+      }
     }
   });
 });
