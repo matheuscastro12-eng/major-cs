@@ -11,7 +11,8 @@ import type { UtMatchResult, UtRival } from './matchFlow.ts';
 import { getRivalsWeek, RIVALS_STREAK_MULTIPLIER, rivalsStreak } from './rivals.ts';
 import type { UtState } from './types.ts';
 
-/** Pontos por vitória contra a casa, sem sequência. */
+/** Por vitória contra a casa. Os pontos, sem sequência. */
+export const RIVALS_HOUSE_COINS = 1_800;
 export const RIVALS_HOUSE_POINTS = 18;
 
 export interface RivalsFixture {
@@ -49,7 +50,7 @@ export function finishRivalsMatch(state: UtState, match: LiveMatchState, now = D
   const streak = rivalsStreak(state);
   // Menos que no PvP ao vivo, que paga 3.500 moedas e 30 pontos. A sequência dobra só os pontos, nunca as moedas.
   const points = won ? RIVALS_HOUSE_POINTS * (streak.bonusActive ? RIVALS_STREAK_MULTIPLIER : 1) : -6;
-  const settled = settleUtMatch(state, match, 'RIVALS', { coins: won ? 1_800 : 500, points }, now);
+  const settled = settleUtMatch(state, match, 'RIVALS', { coins: won ? RIVALS_HOUSE_COINS : 500, points }, now);
   return won && streak.bonusActive ? { ...settled, message: `${settled.message} Sequência de ${streak.current + 1}: pontos em dobro.` } : settled;
 }
 

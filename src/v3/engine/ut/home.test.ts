@@ -26,7 +26,7 @@ const played = (s: UtState): UtState => ({
 });
 const rivalsWeek = (s: UtState, wins: number, now: number, claimed: number[] = []): UtState => ({ ...s, rivalsWeek: { ...U.getRivalsWeek(s, now), wins, claimed } });
 const campaign = (s: UtState, wins: number, losses: number): UtState => {
-  const at = H.enterWeekend(s, FRIDAY);
+  const at = U.enterWeekend(s, FRIDAY);
   const results = Array.from({ length: wins + losses }, (_, i) => ({ matchId: `c${i}`, opponentName: 'Sem Kit', mapId: 'de_mirage' as const, won: i < wins, scoreUser: 13, scoreOpponent: 7 }));
   return { ...at, weekendMajor: { ...at.weekendMajor!, wins, losses, results } };
 };
@@ -69,7 +69,8 @@ describe('o que fazer agora', () => {
       const steps = H.utSteps(rivalsWeek(club(), wins, WEDNESDAY, [...claimed]), WEDNESDAY);
       expect(steps).toMatchObject([{ kind: 'GOAL', milestone }]);
     }
-    expect(kinds(H.utSteps(rivalsWeek(club(), 12, WEDNESDAY, [3, 7, 12]), WEDNESDAY))).toEqual(['RIVALS']);
+    // Com as três pagas, os elencos do dia pagam mais do que o Rivals.
+    expect(kinds(H.utSteps(rivalsWeek(club(), 12, WEDNESDAY, [3, 7, 12]), WEDNESDAY))).toEqual(['BATTLES']);
   });
 
   it('o Weekend Major só aparece com a janela aberta e partida por jogar', () => {

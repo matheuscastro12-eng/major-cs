@@ -23,7 +23,7 @@ import { swissWindow } from './swiss.ts';
 import { teamOfTheWeek, weekOf } from './totw.ts';
 import type { UtAuctionEvent, UtCard, UtDivision, UtPackId, UtResult, UtSquad, UtState } from './types.ts';
 import { autoBuildSquad, cardPoints, clubPower, evenPoints, utMarketValue } from './utEngine.ts';
-import { claimWeekendMajorReward, startWeekendMajor, WEEKEND_MAJOR_MATCHES, weekendMajorFixture, weekendMajorTier } from './weekendMajor.ts';
+import { claimWeekendMajorReward, enterWeekend, WEEKEND_MAJOR_MATCHES, weekendMajorFixture, weekendMajorTier } from './weekendMajor.ts';
 
 // ─── Prêmio pronto ───────────────────────────────────────────────────────────
 
@@ -34,6 +34,9 @@ export type UtDue = { rewards: UtReward[] } & (
   | { id: 'TABLE'; wins: number }
   | { id: 'PASS'; levels: number[] }
 );
+
+/** Dois prêmios do mesmo modo são prêmios diferentes. */
+export const dueKey = (due: UtDue) => `${due.id}-${due.id === 'CHECKPOINT' ? due.division : due.id === 'PASS' ? '' : due.wins}`;
 
 /** Tudo o que o clube já ganhou e ainda não pegou, na ordem em que faz mais falta. */
 export function dueRewards(state: UtState, now = Date.now()): UtDue[] {
@@ -208,20 +211,18 @@ export type UtStep =
   | { kind: 'EVO'; evo: EvoPick }
   /** Meta da semana a uma vitória. */
   | { kind: 'GOAL'; milestone: RivalsMilestone; reward: UtReward }
+  /** Draft já pago: escolha por fazer, ou a próxima rodada da chave. */
+  | { kind: 'DRAFT' }
   | { kind: 'DME'; dme: ReadyDme }
-  | { kind: 'RIVALS' };
+  | { kind: 'RIVALS' }
+  /** As três metas da semana já saíram: os elencos do dia pagam mais do que o Rivals. */
+  | { kind: 'BATTLES' };
 
 /** Packs e cápsulas à espera de abrir, do mais caro ao mais barato. O que saiu do catálogo não abre e não conta. */
 export const waitingPacks = (state: UtState) => UT_PACK_CATALOG.map((p) => [p.id, state.unopenedPacks[p.id] ?? 0] as [UtPackId, number]).filter(([, n]) => n > 0).reverse();
 export const waitingCapsules = (state: UtState) =>
   UT_CAPSULE_CATALOG.map((c) => [c.id, state.unopenedCapsules?.[c.id] ?? 0] as [UtCapsuleId, number]).filter(([, n]) => n > 0).reverse();
 const countOf = (list: [string, number][]) => list.reduce((sum, [, n]) => sum + n, 0);
-
-/** O clube com o Weekend Major deste fim de semana aberto, para ler o próximo rival antes de começar a campanha. */
-export function enterWeekend(state: UtState, now = Date.now()): UtState {
-  const slot = swissWindow(now);
-  return state.weekendMajor?.week === slot.week ? state : startWeekendMajor(state, now).state;
-}
 
 /**
  * O que fazer agora, do mais urgente ao que sempre dá: a primeira é a ação da tela, e as seguintes são o "depois". Prêmio,
@@ -251,10 +252,12 @@ export function utSteps(state: UtState, now = Date.now(), dme: ReadyDme | null =
   const climbing = state.clubCards.some((c) => c.evo && !c.evo.completed);
   if (evo && !climbing) steps.push({ kind: 'EVO', evo });
   const week = getRivalsWeek(state, now);
-  const goal = rivalsLadder(state, now).weekly.find((m) => m.milestone - week.wins === 1);
+  const { weekly } = rivalsLadder(state, now);
+  const goal = weekly.find((m) => m.milestone - week.wins === 1);
   if (goal) steps.push({ kind: 'GOAL', milestone: goal.milestone, reward: goal.current });
+  if (state.draft?.status === 'MONTANDO' || state.draft?.status === 'JOGANDO') steps.push({ kind: 'DRAFT' });
   if (dme) steps.push({ kind: 'DME', dme });
-  if (!goal) steps.push({ kind: 'RIVALS' });
+  if (!goal) steps.push({ kind: weekly.some((m) => m.status === 'BLOQUEADO') ? 'RIVALS' : 'BATTLES' });
   if (evo && climbing) steps.push({ kind: 'EVO', evo });
   return steps;
 }

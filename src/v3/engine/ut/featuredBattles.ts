@@ -193,6 +193,10 @@ export function refreshFeaturedSquads(state: UtState, now = Date.now()): UtResul
   };
 }
 
+/** O clube com elenco por jogar: quem já jogou os quatro entra na rotação seguinte. */
+export const enterBattles = (state: UtState, now = Date.now()): UtState =>
+  (getFeaturedSquads(state, now).some((s) => !s.played) ? state : refreshFeaturedSquads(state, now).state);
+
 // ─── Partida ─────────────────────────────────────────────────────────────────
 
 const matchPrefix = (state: UtState, w: SquadBattlesWeek) => `fsb-${state.seed}-${w.week}-${w.rotation}-`;
@@ -213,6 +217,9 @@ export function createFeaturedMatch(state: UtState, squadId: string, difficulty:
 export const featuredPoints = (won: boolean, scoreUser: number, scoreOpponent: number, multiplier: number): number =>
   Math.round((won ? 1_000 + (scoreUser - scoreOpponent) * 40 : 200 + scoreUser * 20) * multiplier);
 
+/** O que a vitória paga: moedas, e pontos na liga na conta de um 13 a 7. */
+export const featuredPay = (multiplier: number) => ({ coins: Math.round(1_500 * multiplier), points: featuredPoints(true, 13, 7, multiplier) });
+
 export function finishFeaturedMatch(state: UtState, match: LiveMatchState, now = Date.now()): UtMatchResult {
   // A partida pode ter começado antes da virada da semana: vale a semana do save.
   const w = state.featuredBattles && match.id.startsWith(matchPrefix(state, state.featuredBattles)) ? state.featuredBattles : getSquadBattlesWeek(state, now);
@@ -222,7 +229,7 @@ export function finishFeaturedMatch(state: UtState, match: LiveMatchState, now =
   if (!match.id.startsWith(prefix) || !match.finished || !info || !w.squadIds.includes(squadId) || w.played[squadId]) return refuseMatch(state, 'Esta partida não vale pontos.');
   const won = match.winner === 'USER';
   const points = featuredPoints(won, getUserScore(match), getOpponentScore(match), info.multiplier);
-  const settled = settleUtMatch(state, match, 'SQUAD_BATTLE', { coins: Math.round((won ? 1_500 : 500) * info.multiplier), points: won ? Math.round(5 * info.multiplier) : 1 }, now);
+  const settled = settleUtMatch(state, match, 'SQUAD_BATTLE', { coins: won ? featuredPay(info.multiplier).coins : Math.round(500 * info.multiplier), points: won ? Math.round(5 * info.multiplier) : 1 }, now);
   const next: SquadBattlesWeek = {
     ...w, points: w.points + points, wins: w.wins + Number(won), losses: w.losses + Number(!won), played: { ...w.played, [squadId]: { difficulty: info.id, won, points } },
   };
