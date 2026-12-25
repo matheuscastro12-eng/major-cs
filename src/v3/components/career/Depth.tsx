@@ -3,6 +3,7 @@ import { keys } from "./fmText";
 import { moneyK } from "./fmWeek";
 import { useState } from "react";
 import * as F from "../../engine/career/fmCareer";
+import { ageText } from "../../data/realTeams";
 import type { RealPlayer } from "../../data/realTeams";
 import Portrait from "../PlayerJerseyPortrait";
 import { Ledger, People } from "./story/People";
@@ -165,7 +166,7 @@ export function ScoutingPanel({ s, set }: Props) {
           <section key={p.id}>
             <div className="dline">
               <Portrait nick={p.nick} displayClubId={p.clubId} size="sm" />
-              <b>{p.nick}</b>{t("depth.anos", { role: p.role, age: p.age, tag: s.clubs.find((x) => x.id === p.clubId)?.tag ?? t("depth.livre") })}</div>
+              <b>{p.nick}</b>{t("depth.anos", { role: p.role, age: ageText(p), tag: s.clubs.find((x) => x.id === p.clubId)?.tag ?? t("depth.livre") })}</div>
             <Report s={s} set={set} p={p} />
           </section>
         ))}

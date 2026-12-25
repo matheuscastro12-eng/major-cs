@@ -2,6 +2,7 @@ import { useI18n, td, formatNumber } from "../i18n";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { MouseEvent, ReactNode } from "react";
 import * as F from "../engine/career/fmCareer";
+import { ageText } from "../data/realTeams";
 import type { RealPlayer } from "../data/realTeams";
 import { STICKER_SLOTS } from "../engine/immersion/stickers";
 import { RoleBadgeIcon } from "./CsIcons";
@@ -129,7 +130,7 @@ export default function RosterScreen({ s, set }: { s: F.FmCareerState; set: (s: 
           <a className="fm-nick" href={href}>
             {p.nick}
           </a>
-          <small>{t("roster.anos", { nationality: p.nationality, age: p.age, academy: "" })}{group !== "base" && p.academy && <span> {t("roster.base")}</span>}</small>
+          <small>{t("roster.anos", { nationality: p.nationality, age: ageText(p), academy: "" })}{group !== "base" && p.academy && <span> {t("roster.base")}</span>}</small>
         </td>
         <td data-col="role">
           <span className="fm-role" data-role={p.role}>

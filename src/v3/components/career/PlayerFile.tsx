@@ -2,6 +2,7 @@
 import { useState } from "react";
 import type { CSSProperties } from "react";
 import * as F from "../../engine/career/fmCareer";
+import { ageText } from "../../data/realTeams";
 import type { RealPlayer } from "../../data/realTeams";
 import { formatNumber, td, tk, useI18n } from "../../i18n";
 import type { TranslationKey } from "../../i18n";
@@ -54,7 +55,7 @@ export default function PlayerFile({ s, set, id }: Props & { id: string }) {
         <div>
           <h2 tabIndex={-1} data-fm-focus>{p.nick}</h2>
           {p.name && <p>{p.name}</p>}
-          <small>{t("roster.anos2", { nationality: p.nationality, age: p.age, value: mine ? club.tag : t("roster.academia") })}</small>
+          <small>{t("roster.anos2", { nationality: p.nationality, age: ageText(p), value: mine ? club.tag : t("roster.academia") })}</small>
           <span className="fm-role" data-role={p.role}>
             <RoleBadgeIcon role={p.role} /> {td(ROLE[p.role])}
             {p.role === "ANCHOR" && (" " + t("roster.ancoraNaDefesa"))}

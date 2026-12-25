@@ -26,6 +26,8 @@ const hand = new Map(facts.players.map((f) => [`${f.club}/${f.nick}`.toLowerCase
 /** Titular que mudou de time depois da lista, com a fonte no arquivo. */
 const swaps = new Map(facts.swaps.map((s) => [`${s.club}/${s.out}`.toLowerCase(), s.in]));
 
+/** Técnico que mudou depois da ficha do bo3.gg. Nulo: o clube está sem. */
+const NEW_COACHES: Record<string, { nick: string | null } | undefined> = facts.coaches;
 /** Clube com dois elencos na lista: vale o que ainda joga. */
 const rosters: Record<string, number> = facts.rosters;
 const inCircuit = new Set(CIRCUIT_CLUBS.map((c) => c.id));
@@ -49,7 +51,7 @@ for (const club of CIRCUIT_CLUBS) {
     taken.set(nick.toLowerCase(), club.valve);
     return [fact?.shown ?? nick, country, age, fact?.name ?? p?.name ?? null, key];
   });
-  const coach = Object.values(stats.teams).find((t) => t.name.toLowerCase() === club.valve.toLowerCase())?.coaches?.[0]?.nick;
+  const coach = NEW_COACHES[club.valve] ? NEW_COACHES[club.valve]!.nick : Object.values(stats.teams).find((t) => t.name.toLowerCase() === club.valve.toLowerCase())?.coaches?.[0]?.nick;
   out[club.id] = { vrs: [row.rank, row.points], ...(coach ? { coach } : {}), players };
 }
 if (wrong.length) { console.error(wrong.join('\n')); process.exit(1); }

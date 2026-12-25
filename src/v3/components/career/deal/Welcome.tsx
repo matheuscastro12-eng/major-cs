@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import type { ReactNode, RefObject } from "react";
 import { td, useI18n } from "../../../i18n";
 import * as F from "../../../engine/career/fmCareer";
+import { ageText } from "../../../data/realTeams";
 import type { RealPlayer } from "../../../data/realTeams";
 import NumberShift from "../../motion/NumberShift";
 import Portrait, { Logo } from "../../PlayerJerseyPortrait";
@@ -79,7 +80,7 @@ export function Welcome({ s, table, player, fresh, receipt }: { s: F.FmCareerSta
         player={player}
         clubId={user.id}
         kicker={t(renewal ? "mesa.signed.renewal" : loan ? "mesa.signed.loan" : "mesa.signed.new", { club: user.name })}
-        meta={`${t("solo.anos", { role: td(ROLE[player.role]), age: player.age })} · ${loan ? t("mesa.paper.weeks", { n: player.loan?.weeksLeft ?? F.LOAN_WEEKS }) : t("mesa.piece.months", { value: table.player.months })}`}
+        meta={`${t("solo.anos", { role: td(ROLE[player.role]), age: ageText(player) })} · ${loan ? t("mesa.paper.weeks", { n: player.loan?.weeksLeft ?? F.LOAN_WEEKS }) : t("mesa.piece.months", { value: table.player.months })}`}
       >
         <span className="deal-ink" role="img" aria-label={t("mesa.signature", { nick: player.nick })}>
           <svg viewBox="0 0 190 56"><path d={scribble(player.nick)} /></svg>
@@ -136,7 +137,7 @@ export function Farewell({ s, table, player, fresh }: { s: F.FmCareerState; tabl
     balanceK = F.getUserClub(s).balanceK;
   return (
     <div className="deal-welcome" ref={root} data-fresh={fresh || undefined} data-out>
-      <Hero s={s} player={player} clubId={table.clubId} kicker={t("mesa.gone", { club: table.clubName })} meta={t("solo.anos", { role: td(ROLE[player.role]), age: player.age })} />
+      <Hero s={s} player={player} clubId={table.clubId} kicker={t("mesa.gone", { club: table.clubName })} meta={t("solo.anos", { role: td(ROLE[player.role]), age: ageText(player) })} />
       <ul className="deal-receipt">
         <li data-tone="up">
           <span>{t("career.caixa")}</span>
