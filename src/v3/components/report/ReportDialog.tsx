@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { BUILD } from "../../build";
+import { lastLoad } from "../../engine/matchLoad";
 import { lastFps, readGpu } from "../../engine/render3d/device";
 import { getLocale, tk, useI18n } from "../../i18n";
 import { Icon } from "../CsIcons";
@@ -22,6 +23,7 @@ const look = (): Scene => ({
   gpu: readGpu().name,
   graphics: `${sceneQuality() === "high" ? "alto" : "leve"}${readGraphics() === "AUTO" ? " (automático)" : ""}`,
   fps: lastFps(),
+  load: lastLoad(),
   size: `${innerWidth}×${innerHeight}`,
   locale: getLocale(),
 });

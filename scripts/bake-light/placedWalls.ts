@@ -1,0 +1,46 @@
+// Paredes postas à mão nos rombos que matam. Falta na malha o miolo do prédio entre dois corredores, e por ele se atirava de um
+// ao outro: em 20 partidas de cada mapa era uma morte a cada dez rounds, quase sempre entre os lugares de `between`. Pelas outras
+// linhas por fora do mapa ninguém morreu, e fechar todas pediria cinco vezes mais parede.
+//
+// Tudo em metros da engine, e a sala fica à esquerda de quem segue os pontos. Cada parede fica na boca do rombo e vai de uma
+// vizinha à outra, para parecer do mesmo prédio, e só corta linha que sai do mapa. Quem põe na malha é close-walls3d.ts.
+import type { MapId } from '../../src/v3/types.ts';
+import type { Wall } from './walls.ts';
+
+interface Placed {
+  walls: Wall[];
+  /** Os pares de lugares das mortes, cada um em ordem alfabética. */
+  between: string[];
+}
+
+const wall = (low: number, high: number, ...points: [x: number, z: number][]): Wall => ({ points, low, high: points.slice(1).map(() => high), closed: false });
+
+export const PLACED: Partial<Record<MapId, Placed>> = {
+  de_train: {
+    walls: [
+      // Continua o muro do Connector até a quina do beco. Mais adiante cortaria a mira de verdade do Connector para o bomb B.
+      wall(3.45, 8.5, [6.9, 17.4], [8.25, 17.4], [8.25, 12.95], [8.42, 12.95]),
+    ],
+    between: ['Connector|LongDog'],
+  },
+  de_anubis: {
+    walls: [
+      // Fundo do nicho das portas do meio.
+      wall(4.05, 7.45, [15.16, 1.07], [15.16, 3.07]),
+      // O prédio entre o palácio e o meio.
+      wall(4.05, 13.4, [0.9, -17.7], [0.9, -11.7], [1.65, -10.9], [1.5, -9.85], [3.9, -9.85], [3.9, -18.7]),
+    ],
+    between: ['Bricks|Middle', 'Bricks|Walkway', 'MidDoors|PalaceInterior', 'MidDoors|TSideUpper', 'Middle|PalaceInterior', 'PalaceInterior|Walkway'],
+  },
+  de_inferno: {
+    walls: [
+      // Atrás do portão da Banana, a mais de 1,25 m da boca: mais perto o vão deixa de ser buraco e fica sem a folha do portão.
+      wall(3.6, 8, [-1.4, -2.4], [-1.4, 5.1]),
+      // Atrás da porta do alto da Banana e da fresta ao lado dela.
+      wall(4.6, 7.5, [12.3, -11.85], [5.9, -11.85]),
+      // Atrás da janela e da mureta do meio.
+      wall(3.1, 7.1, [3.46, 14.32], [14.46, 14.32]),
+    ],
+    between: ['Apartments|Banana', 'Arch|Banana', 'Arch|Middle', 'BackAlley|Banana', 'Banana|Library', 'Banana|Middle', 'Banana|SecondMid', 'Banana|TopofMid'],
+  },
+};

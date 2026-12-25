@@ -9,6 +9,8 @@ export interface CardData {
   /** Quem não tem arquivo entra com o escudo desenhado. Só vale arquivo do próprio site: de fora, o navegador proíbe salvar a imagem. */
   crests: readonly ((CrestClub & { logoUrl?: string }) | undefined)[];
   photo?: string;
+  /** O retrato desenhado que está na tela, para quem não tem foto. */
+  avatar?: SVGSVGElement | null;
   mapImage: string;
   mapColor: string;
   word: string;
@@ -22,19 +24,28 @@ export interface CardData {
 const [W, H] = [1600, 900];
 const ACCENT = "#83bbff";
 
-const load = (src?: string) =>
+const read = (src: string) =>
   new Promise<HTMLImageElement | null>((done) => {
-    if (!src?.startsWith("/")) return done(null);
     const img = new Image();
     img.onload = () => done(img);
     img.onerror = () => done(null);
     img.src = src;
   });
+const load = async (src?: string) => (src?.startsWith("/") ? read(src) : null);
+
+/** O retrato desenhado como arquivo. O escudo e a sigla do peito ficam de fora: dentro de uma imagem o navegador não busca arquivo nem a fonte do site. */
+export const portraitFile = (svg: string) =>
+  `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
+    svg
+      .replace(/<rect[^>]*><\/rect><image[^>]*><\/image>|<text[^>]*>[^<]*<\/text>/g, "")
+      .replace(/^<svg/, '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="768"'),
+  )}`;
 
 export async function drawMatchCard(d: CardData): Promise<Blob> {
   const face = getComputedStyle(document.querySelector(".rtm") ?? document.body).getPropertyValue("--font-display").trim() || "sans-serif",
     font = (px: number, weight = 800) => `${weight} ${px}px ${face}`;
-  const [photo, map, ...crests] = await Promise.all([d.photo, d.mapImage, ...d.crests.map((club) => club?.logoUrl)].map(load));
+  const [picture, map, ...crests] = await Promise.all([d.photo, d.mapImage, ...d.crests.map((club) => club?.logoUrl)].map(load));
+  const photo = picture ?? (d.avatar ? await read(portraitFile(d.avatar.outerHTML)) : null);
   await Promise.all([600, 800].map((weight) => document.fonts.load(font(80, weight), d.word + d.headline).catch(() => [])));
   const canvas = document.createElement("canvas");
   canvas.width = W;
@@ -64,7 +75,7 @@ export async function drawMatchCard(d: CardData): Promise<Blob> {
   c.globalAlpha = 0.5;
   if (map) c.drawImage(map, 900, 130, 760, (760 * map.height) / map.width);
   c.globalAlpha = 1;
-  if (photo && d.photo) {
+  if (photo) {
     const layer = document.createElement("canvas");
     layer.width = 760;
     layer.height = 760;
@@ -76,7 +87,7 @@ export async function drawMatchCard(d: CardData): Promise<Blob> {
         l.fillStyle = fade;
         l.fillRect(0, 0, 760, 760);
       };
-    if (isEventPhoto(d.photo)) {
+    if (picture && d.photo && isEventPhoto(d.photo)) {
       // Foto de evento tem fundo: entra num círculo que esmaece, com o rosto no meio, como na tela.
       const [x, y, r] = [350, 330, 320],
         ratio = photo.width / photo.height,

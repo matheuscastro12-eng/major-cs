@@ -1,6 +1,7 @@
 // Luz global assada (scripts/bake-light) no lado do jogo: carrega, monta a malha com o atlas de luz e entrega os uniformes.
 import * as THREE from 'three';
 import type { MapId } from '../../types.ts';
+import { sceneSignal } from '../matchLoad.ts';
 import { GI_GAMMA, meshHash, unpackGi } from './giFormat.ts';
 import type { GiData } from './giFormat.ts';
 import type { MapShape } from './navPaths.ts';
@@ -36,9 +37,9 @@ export function giFits(gi: Gi, mesh: ArrayBuffer): boolean {
 
 /** null sem os arquivos ou com versão velha: a cena cai na luz antiga, por volume. */
 export async function loadGi(mapId: MapId): Promise<Gi | null> {
-  const base = `${import.meta.env.BASE_URL}maps3d/${mapId}`;
+  const base = `${import.meta.env.BASE_URL}maps3d/${mapId}`, signal = sceneSignal();
   try {
-    const [packed, image, bend] = await Promise.all([fetch(`${base}_gi.bin`), fetch(`${base}_gi.webp`), fetch(`${base}_wear.webp`)]);
+    const [packed, image, bend] = await Promise.all(['_gi.bin', '_gi.webp', '_wear.webp'].map((file) => fetch(base + file, { signal })));
     const missing = (r: Response) => !r.ok || !r.body || r.headers.get('content-type')?.includes('text/html');
     if (missing(packed) || missing(image)) return null;
     const [raw, atlas, wear] = await Promise.all([
@@ -48,7 +49,7 @@ export async function loadGi(mapId: MapId): Promise<Gi | null> {
     ]);
     return { data: unpackGi(raw), atlas, wear };
   } catch (error) {
-    console.warn(`Sem a luz assada de ${mapId}:`, error);
+    if (!signal.aborted) console.warn(`Sem a luz assada de ${mapId}:`, error);
     return null;
   }
 }

@@ -1,20 +1,22 @@
 /**
  * Fecha a parede que falta nos mapas. A malha de colisão de origem não traz o penhasco nem o miolo de prédio entre um corredor e
  * outro: ali o piso acaba no nada, e na Ancient uma em cada cinco linhas de tiro da engine saía por um lado do mapa e entrava pelo
- * outro (do bomb A até a base TR, por baixo do meio). A regra e a altura das paredes estão em bake-light/walls.ts.
+ * outro (do bomb A até a base TR, por baixo do meio). A regra e a altura das paredes estão em bake-light/walls.ts; onde o mapa tem
+ * cidade em volta elas são postas à mão, em bake-light/placedWalls.ts.
  *
  * As paredes entram na malha antes dos remendos de piso, cada pano com o seu plano em <mapa>_shape.bin: valem para a tela, para
  * a bala e para a visão. Precisa do <mapa>_engine.bin de antes, que diz onde se joga.
  *
  * Rode depois de fill-floors3d.ts e refaça a engine e a luz do mapa em seguida (bake-engine.ts, bake-pro.ts, bake-light.mjs):
  *   node scripts/close-walls3d.ts de_ancient [...]
- * Pode rodar de novo: sem linha por fora do mapa, não muda nada.
+ * Pode rodar de novo: sem linha por fora do mapa, ou com as paredes já postas, não muda nada.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { playedCells } from './bake-light/eyes.ts';
+import { PLACED } from './bake-light/placedWalls.ts';
 import { closeWalls } from './bake-light/walls.ts';
-import type { Eye } from './bake-light/walls.ts';
+import type { Eye, Wall } from './bake-light/walls.ts';
 import { EngineWorld } from '../src/v3/engine/cs/world.ts';
 import { trianglesOf, unpackWorld } from '../src/v3/engine/cs/worldFormat.ts';
 import type { MapId } from '../src/v3/types.ts';
@@ -48,8 +50,18 @@ function close(mapId: MapId): void {
   const draw = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
   const pick = Array.from({ length: EYES }, () => cells[Math.floor(draw() * cells.length)]);
   const eyes = pick.map((c) => { const p = foot(c); return { ...p, y: p.y + (world.isLow(c) ? 1.17 : 1.62) }; });
+  /** Já há parede no meio do primeiro pano? */
+  const stands = ({ points: [[ax, az], [bx, bz]], low, high: [top] }: Wall) => {
+    const long = Math.hypot(bx - ax, bz - az) * 10;
+    const [x, y, z, ox, oz] = [(ax + bx) / 2, (low + top) / 2, (az + bz) / 2, (bz - az) / long, (ax - bx) / long];
+    return !world.clear(x - ox, y, z - oz, x + ox, y, z + oz);
+  };
+  const placed = PLACED[mapId]?.walls.filter((w) => !stands(w));
+  if (placed && !placed.length) { console.log(`${mapId}: as paredes já estão na malha`); return; }
+  const names = pick.map((c) => world.landmarkOf(c));
+  const wanted = (a: number, b: number) => PLACED[mapId]?.between.includes([names[a], names[b]].sort().join('|')) ?? true;
   const made = closeWalls({
-    tris: tris.map((v) => v / m), feet, played: cells.map(foot), eyes, may: (a, b) => world.maySee(pick[a], pick[b]), whole: WHOLE.includes(mapId),
+    tris: tris.map((v) => v / m), feet, played: cells.map(foot), eyes, may: (a, b) => wanted(a, b) && world.maySee(pick[a], pick[b]), whole: WHOLE.includes(mapId), placed,
   });
   console.log(`${mapId}: ${made.before} linhas por fora de ${made.clear} livres (${((100 * made.before) / made.clear).toFixed(1)}%), ${made.open[0]} olhares para o horizonte; com ${made.walls.length} paredes e ${made.tris.length} triângulos sobram ${made.after} e ${made.open[1]}`);
   if (!made.tris.length) return;

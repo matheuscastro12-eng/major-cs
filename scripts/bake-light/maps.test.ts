@@ -23,9 +23,9 @@ const MAPS: MapId[] = ['de_inferno', 'de_mirage', 'de_train', 'de_dust2', 'de_an
 /** m² de piso sem desenho embaixo que ainda se aceita. Na Dust2 sobram a picape entre o Mid e o CT, mais baixa que a colisão, e uma beirada fora do Long. */
 const BARE: Partial<Record<MapId, number>> = { de_dust2: 1.6 };
 /** m² de corredor com uma peça desenhada na frente de quem passa que ainda se aceita: ponta de porta aberta, para-choque, quina de caixote. */
-const SHUT: Partial<Record<MapId, number>> = { de_inferno: 7, de_mirage: 1.5, de_train: 3.5, de_dust2: 5.2, de_nuke: 1.8, de_anubis: 3 };
-/** m² de laje do cenário solta no ar, com o céu por cima e chão jogado embaixo, que ainda se aceita: os mapas que não foram assados depois da regra dela. */
-const LOOSE: Partial<Record<MapId, number>> = { de_anubis: 2.9, de_train: 1.5, de_inferno: 0.9, de_ancient: 0.7, de_mirage: 0.3 };
+const SHUT: Partial<Record<MapId, number>> = { de_mirage: 1.5, de_dust2: 5.2, de_nuke: 1.8 };
+/** m² de laje do cenário solta no ar, com o céu por cima e chão jogado embaixo, que ainda se aceita: os mapas que não foram assados depois da regra dela, e o arremate do topo de uma parede do meio da Inferno. */
+const LOOSE: Partial<Record<MapId, number>> = { de_inferno: 0.55, de_ancient: 0.7, de_mirage: 0.3 };
 const read = (name: string) => readFileSync(new URL(`../../public/maps3d/${name}`, import.meta.url));
 const raw = (b: Uint8Array) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
 const json = <T,>(name: string): T => JSON.parse(read(name).toString('utf8')) as T;

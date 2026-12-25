@@ -56,6 +56,14 @@ describe('resolução do canvas', () => {
     expect(basePixelRatio(3840, 2160, 1, 'high')).toBe(1);
   });
 
+  it('em tela grande o gráfico leve não pinta mais que uma Full HD, e nas outras nada muda', () => {
+    const painted = (w: number, h: number, device: number) => basePixelRatio(w, h, device, 'low') ** 2 * w * h;
+    for (const [w, h, device] of [[2560, 1440, 1], [2560, 1440, 1.5], [3840, 2160, 1], [3440, 1440, 1]]) expect(painted(w, h, device)).toBeCloseTo(1920 * 1080, -1);
+    for (const [w, h, device] of [[1920, 1080, 1], [1366, 768, 1], [1280, 720, 1]]) expect(basePixelRatio(w, h, device, 'low')).toBe(1);
+    // Navegador com o zoom para fora: a tela tem menos de 1 pixel por ponto e continua mandando.
+    expect(basePixelRatio(1920, 1080, 0.8, 'low')).toBe(0.8);
+  });
+
   it('placa lenta perde pixels até fluir', () => {
     const g = new ResolutionGovernor();
     play(g, 20, (scale) => Math.max(16.7, 34 * scale ** 2));
@@ -117,6 +125,17 @@ describe('resolução do canvas', () => {
     fine.start(18);
     expect(weak.scale).toBeLessThan(0.65);
     expect(fine.scale).toBe(1);
+  });
+
+  it('na abertura diz se a placa não é para esta qualidade, nem encolhendo a imagem', () => {
+    const heavy = (ms: number, seen?: boolean) => {
+      const g = new ResolutionGovernor();
+      g.start(ms, seen);
+      return g.heavy;
+    };
+    expect([18, 50, 90, Infinity].map((ms) => heavy(ms))).toEqual([false, false, true, true]);
+    // Aba escondida durante a abertura: o relógio lento não condena a placa.
+    expect(heavy(1000, false)).toBe(false);
   });
 
   it('quando baixar não adianta, não fica trocando de tamanho a partida inteira', () => {
