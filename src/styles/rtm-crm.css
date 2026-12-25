@@ -498,8 +498,9 @@
     color: inherit;
     background: transparent;
   }
-  & :is(td, th):last-child {
+  & :is(td, th).num {
     text-align: right;
+    overflow-wrap: normal;
   }
   & dialog {
     position: fixed;

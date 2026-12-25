@@ -1,7 +1,7 @@
 import { useCallback, useState, type CSSProperties } from 'react';
-import type { AccountsList } from '../../state/adminAccounts';
+import type { AccountsList, RevenueData } from '../../state/adminAccounts';
 import { loading, money, useApi, useLoad } from './api';
-import { count, methodName, num } from './labels';
+import { count, methodName, num, sourceName } from './labels';
 const sum = (ns: number[]) => ns.reduce((a, b) => a + b, 0);
 /** Uma faixa de números. `main` é o que a faixa quer dizer. */
 function Stats({
@@ -244,6 +244,92 @@ export function Overview({
     </>
   );
 }
+const share = (n: number, of: number) =>
+  of > 0 ? num(Math.round((1000 * n) / of) / 10) + '%' : '—';
+/** Do site à compra, e de onde veio quem viu a oferta. Uma pessoa conta uma vez por dia em cada passo. */
+function Funnel({ data: { days, visitorsAvailable, funnel } }: { data: RevenueData }) {
+  if (!funnel?.available || !visitorsAvailable)
+    return (
+      <section>
+        <h2>Funil de conversão · 28 dias</h2>
+        Telemetria indisponível
+      </section>
+    );
+  const month = days.slice(-28),
+    of = (type: string, src?: string) =>
+      sum(
+        funnel.days
+          .filter((d) => d.type === type && (!src || d.src === src))
+          .map((d) => d.n),
+      ),
+    visitors = sum(month.map((d) => d.visitors)),
+    views = of('paywall_view'),
+    opens = of('checkout_open'),
+    bought = sum(month.map((d) => d.vitPix + d.vitStripe + d.vitOther));
+  const steps: [string, number, string][] = [
+    ['Visitaram o site', visitors, 'soma dos visitantes de cada dia'],
+    ['Viram a oferta', views, share(views, visitors) + ' de quem visitou'],
+    ['Abriram o pagamento', opens, share(opens, views) + ' de quem viu'],
+    ['Compraram a conta', bought, share(bought, opens) + ' de quem abriu'],
+  ];
+  const sources = [...new Set(funnel.days.map((d) => d.src))]
+    .map((src) => ({
+      src,
+      views: of('paywall_view', src),
+      opens: of('checkout_open', src),
+    }))
+    .sort((a, b) => b.views - a.views || b.opens - a.opens);
+  return (
+    <>
+      <section>
+        <h2>Funil de conversão · 28 dias</h2>
+        {steps.map(([name, n, sub]) => (
+          <div key={name}>
+            <div className="crm-row">
+              <span>
+                {name}
+                <small>{sub}</small>
+              </span>
+              <b>{num(n)}</b>
+            </div>
+            <progress
+              aria-label={name}
+              value={n}
+              max={Math.max(1, ...steps.map((s) => s[1]))}
+            />
+          </div>
+        ))}
+      </section>
+      <section>
+        <h2>Origem de quem viu a oferta · 28 dias</h2>
+        {sources.length ? (
+          <table>
+            <thead>
+              <tr>
+                <th>Origem</th>
+                <th className="num">Viram a oferta</th>
+                <th className="num">Abriram o pagamento</th>
+                <th className="num">Abriram, de quem viu</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sources.map((s) => (
+                <tr key={s.src}>
+                  <td title={s.src}>{sourceName(s.src)}</td>
+                  <td className="num">{num(s.views)}</td>
+                  <td className="num">{num(s.opens)}</td>
+                  <td className="num">{share(s.opens, s.views)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          'Ninguém viu a oferta nesses dias.'
+        )}
+      </section>
+    </>
+  );
+}
 const PRODUCTS: Record<string, string> = {
   contas: 'Contas',
   coins: 'Coins',
@@ -262,12 +348,6 @@ export function CrmRevenue() {
     estimated = sum(days.map((d) => d.vitEstCents)),
     coins = days.map((d) => d.coinsCents),
     pass = days.map((d) => d.passeCents);
-  const events = (type: string) =>
-      sum(
-        (r.funnel?.days || []).filter((d) => d.type === type).map((d) => d.n),
-      ),
-    views = events('paywall_view'),
-    opens = events('checkout_open');
   return (
     <>
       <section>
@@ -318,8 +398,8 @@ export function CrmRevenue() {
             <tr>
               <th>Produto</th>
               <th>Método</th>
-              <th>Vendas</th>
-              <th>Receita</th>
+              <th className="num">Vendas</th>
+              <th className="num">Receita</th>
             </tr>
           </thead>
           <tbody>
@@ -337,8 +417,8 @@ export function CrmRevenue() {
                 <tr key={o.product + o.method}>
                   <td>{PRODUCTS[o.product] ?? o.product}</td>
                   <td>{methodName(o.method)}</td>
-                  <td>{num(o.orders)}</td>
-                  <td>{money(o.cents)}</td>
+                  <td className="num">{num(o.orders)}</td>
+                  <td className="num">{money(o.cents)}</td>
                 </tr>
               ))}
           </tbody>
@@ -347,22 +427,12 @@ export function CrmRevenue() {
               <th scope="row" colSpan={3}>
                 Receita total
               </th>
-              <td>{money(r.allTime.totalCents)}</td>
+              <td className="num">{money(r.allTime.totalCents)}</td>
             </tr>
           </tfoot>
         </table>
       </section>
-      <section>
-        <h2>Funil de conversão · 28 dias</h2>
-        {r.funnel?.available ? (
-          <p>
-            {views} visualizações da oferta → {opens} aberturas de checkout ·{' '}
-            {views ? ((100 * opens) / views).toFixed(1) + '%' : '—'}
-          </p>
-        ) : (
-          'Telemetria indisponível'
-        )}
-      </section>
+      <Funnel data={r} />
     </>
   );
 }

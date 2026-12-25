@@ -275,12 +275,16 @@ export const demoApi: typeof live = {
       },
       funnel: {
         available: true,
-        days: ['paywall_view', 'checkout_open'].map((type, i) => ({
-          day: ago(1),
-          type,
-          src: 'home',
-          n: i ? 321 : 1850,
-        })),
+        days: [
+          ['v3-hub', 1180, 164],
+          ['v3-temporada-2', 510, 131],
+          ['v3-online', 160, 26],
+        ].flatMap(([src, views, opens]) =>
+          [
+            { type: 'paywall_view', n: Number(views) },
+            { type: 'checkout_open', n: Number(opens) },
+          ].map((e) => ({ day: ago(1), src: String(src), ...e })),
+        ),
       },
     };
   },
