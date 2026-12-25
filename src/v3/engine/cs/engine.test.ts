@@ -2,9 +2,9 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { LiveMatchState, MapId, MapMeta, PlayerRole } from '../../types.ts';
-import { MAP_IDS, MAP_UNIT_POSITIONS } from '../../data/maps.ts';
+import { findPlan, MAP_IDS, MAP_UNIT_POSITIONS } from '../../data/maps.ts';
 import { advanceAhead } from '../lookAhead.ts';
-import { createLiveMatchFromLineups, metresTo, tickLiveMatch } from '../liveMatch.ts';
+import { createLiveMatchFromLineups, getPlanSite, metresTo, ROUND_SECONDS, siteLandmark, startNextRound, tickLiveMatch } from '../liveMatch.ts';
 import { leap, walk } from './body.ts';
 import { DemoLog, F_FLAGS, F_HP, F_X, F_Y, F_Z, FRAME, ON_AIR } from './demo.ts';
 import { drive } from './feet.ts';
@@ -15,6 +15,7 @@ import { cloneSim, createSim, TICK } from './state.ts';
 import type { Report, Stage } from './state.ts';
 import { EngineWorld } from './world.ts';
 import { trianglesOf, unpackWorld } from './worldFormat.ts';
+import { ctRotationDelay } from '../tactics/demoPlaybooks.ts';
 
 const ROLES: PlayerRole[] = ['IGL', 'AWP', 'ENTRY', 'LURKER', 'ANCHOR'];
 const opponent = { id: 'x', name: 'X', tag: 'X' } as unknown as LiveMatchState['opponent'];
@@ -252,6 +253,42 @@ describe('o corpo e o terreno', () => {
     expect(wrong).toBeLessThan(0.5);
     expect(away / seen).toBeLessThan(0.12);
   }, 60_000);
+
+  it.each(MAP_IDS)('%s: o default do livro abre o mapa e, na hora de entrar, fecha junto no bomb', (id) => {
+    const on = metaOf(id, stageOf(id));
+    let [rounds, attackers, closing] = [0, 0, 0];
+    for (let seed = 1; rounds < 6; seed++) {
+      const book = { ctSetup: '2-1-2', trSetup: 'DEFAULT_CONTROL' } as const;
+      let m = startNextRound({ ...start(id, seed), roundPhase: 'ended', round: 3, userSide: 'TR', board: book });
+      if (m.trShape !== 'default') continue;
+      rounds++;
+      while (m.roundPhase === 'setup') m = tickLiveMatch(m, 0.5, on);
+      expect(m.roundPhase).toBe('execute');
+      expect(getPlanSite(findPlan(id, m.roundPlanId)!)).toBe(m.targetSite);
+      for (const u of m.units.filter((x) => x.alive && x.side === 'TR' && x.role !== 'LURKER')) {
+        attackers++;
+        if ((u.route.at(-1) ?? u.targetLandmark) === siteLandmark(id, m.targetSite)) closing++;
+      }
+    }
+    // Antes eram de nenhum a três em cada dez, conforme o mapa: os outros iam primeiro ganhar espaço, até na porta do outro bomb.
+    expect(closing / attackers).toBeGreaterThan(0.5);
+  }, 60_000);
+
+  it('o CT não adivinha o ataque: só roda depois de ver, ouvir ou levar as granadas', () => {
+    // A entrada é marcada com o TR ainda na base, longe de todo mundo.
+    const opening = start('de_dust2', 11);
+    const delay = ctRotationDelay('de_dust2', opening.targetSite);
+    let [blind, early] = [0, 0];
+    const m = play({ ...opening, executeAtClockSec: ROUND_SECONDS }, (x) => x.ctRotated || x.roundPhase === 'ended', (x) => {
+      if ((x.noticedClockSec ?? null) !== null) return;
+      blind += 0.1;
+      if (x.ctRotated) early++;
+    });
+    expect(blind).toBeGreaterThan(delay);
+    expect(early).toBe(0);
+    expect(m.ctRotated).toBe(true);
+    expect(m.noticedClockSec! - m.roundClockSec).toBeGreaterThan(delay * 0.7);
+  });
 
   it('no começo do round nada é exposto; com o tempo, o meio do mapa passa a ser', () => {
     const { ground, world } = stage;

@@ -28,7 +28,7 @@ import { HABIT_ROUNDS, habitRoll, habitSite, habitWindow, hasHabit, hitSite, reh
 import { benchLogit, closePrep, notePrep } from './prep.ts';
 import { readRoundFacts } from './matchCauses.ts';
 import { sightLevel } from './sight.ts';
-import { classifyDemoBuy, EXECUTE_CLOCK_RANGE, ctHolds, ctRotationDelay, demoHeadshotRate, demoZoneOf, executeUtility, lightOn, pickCtSetup, pickTrStrat, postplantHolds, sampleFirstContact, sampleFirstZone, trHolds } from './tactics/demoPlaybooks.ts';
+import { classifyDemoBuy, EXECUTE_CLOCK_RANGE, ctHolds, ctRotationDelay, demoHeadshotRate, demoZoneOf, engineHeadStart, executeUtility, lightOn, pickCtSetup, pickTrStrat, postplantHolds, sampleFirstContact, sampleFirstZone, trHolds } from './tactics/demoPlaybooks.ts';
 import type { DemoBuy, TrShape, TrStrat, Zone } from './tactics/demoPlaybooks.ts';
 
 // ─── Regras ──────────────────────────────────────────────────────────────────
@@ -902,6 +902,20 @@ function doorTo(mapId: MapId, site: 'A' | 'B'): string | undefined {
     .sort((a, b) => pathMetres(mapId, a.k, bomb) - pathMetres(mapId, b.k, bomb))[0]?.k;
 }
 
+/**
+ * O default abre o mapa, e as rotas dele não chegam ao bomb. Na hora de entrar o time fecha pelo plano daquele bomb que
+ * pede menos caminhada a quem está vivo: os cinco vão para as mesmas portas, em vez de um de cada vez por onde estiver.
+ * Só no mapa de verdade: os lados do duelo sorteado foram medidos com cada um entrando por onde estava.
+ */
+function closingPlan(m: LiveMatchState): TacticalPlan {
+  const plan = planOf(m);
+  if (!m.sim || getPlanSite(plan)) return plan;
+  const team = alive(m, 'TR');
+  const walk = (p: TacticalPlan) => team.reduce((sum, u) => sum + Math.min(...p.routes.flat().map((node) => metresTo(m, u, node))), 0);
+  const onSite = MAP_TACTICAL_PLANS[m.mapId].filter((p) => getPlanSite(p) === m.targetSite);
+  return onSite.length ? onSite.reduce((a, b) => (walk(b) < walk(a) ? b : a)) : plan;
+}
+
 function beginExecute(m: LiveMatchState): void {
   m.roundPhase = 'execute';
   // Quem chamou save fica no spawn: a execução programada não puxa ninguém de volta.
@@ -911,7 +925,8 @@ function beginExecute(m: LiveMatchState): void {
     makeCall(m, 'TR', 'FAKE', undefined, true);
     return;
   }
-  const plan = planOf(m);
+  const plan = closingPlan(m);
+  m.roundPlanId = plan.id;
   m.utilityPending = true;
   assignPlanRoutes(m, plan, alive(m, 'TR').filter((u) => !isLurking(m, u)));
   if (outnumbers(m)) sendCarrierToSite(m);
@@ -2129,8 +2144,8 @@ const ENGINE_POINTS_PER_LOGIT = 43.6;
  * quem decide é só o terreno, a arma e a mão.
  */
 export const ENGINE_SIDE: Record<MapId, { hold: number; retake: number }> = {
-  de_mirage: { hold: 0.21, retake: -0.5 }, de_inferno: { hold: 0.14, retake: -0.63 }, de_dust2: { hold: 0.03, retake: -0.29 }, de_ancient: { hold: 0.28, retake: -0.45 },
-  de_anubis: { hold: 0.15, retake: -0.28 }, de_nuke: { hold: 0.14, retake: -0.5 }, de_train: { hold: 0, retake: 0.21 },
+  de_mirage: { hold: 0.3, retake: -0.75 }, de_inferno: { hold: 0.18, retake: -0.5 }, de_dust2: { hold: 0.17, retake: -0.4 }, de_ancient: { hold: 0.17, retake: -0.75 },
+  de_anubis: { hold: 0.18, retake: -0.35 }, de_nuke: { hold: 0.26, retake: -0.55 }, de_train: { hold: 0.06, retake: 0.05 },
 };
 
 /**
@@ -2401,7 +2416,11 @@ function step(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng): void {
     return;
   }
 
-  if (meta.stage && !m.sim && m.roundElapsedSec === 0) m.sim = openRound(m, meta.stage, Math.floor(rng() * 4294967296), headshotBonus);
+  if (meta.stage && !m.sim && m.roundElapsedSec === 0) {
+    m.sim = openRound(m, meta.stage, Math.floor(rng() * 4294967296), headshotBonus);
+    // A hora marcada foi contada nos corredores de linha reta. A pé o time demora mais, e sai antes para plantar na hora das demos.
+    m.executeAtClockSec = Math.min(Math.max(EXECUTE_CLOCK_RANGE.max, m.executeAtClockSec), m.executeAtClockSec + engineHeadStart(m.mapId, m.targetSite));
+  }
 
   m.smokeTimerSec = Math.max(0, m.smokeTimerSec - dt);
   if (m.smokeTimerSec === 0) m.activeSmokes = [];
@@ -2427,13 +2446,15 @@ function step(m: LiveMatchState, dt: number, meta: MapMeta, rng: Rng): void {
   }
   let waiting: LiveUnit[] = m.roundPhase === 'postplant' ? regroupRetake(m, meta) : [];
   if (m.roundPhase === 'execute') {
-    if (m.hushed && noticesMove(m)) {
+    // No mapa de verdade a hora marcada é segredo do TR: o CT descobre o ataque vendo, ouvindo ou levando as granadas.
+    if ((m.hushed || (m.sim && (m.noticedClockSec ?? null) === null)) && noticesMove(m)) {
+      const call = m.hushed ? openCall(m, 'TR') : undefined;
       m.hushed = false;
       m.noticedClockSec = m.roundClockSec;
-      const call = openCall(m, 'TR');
       if (call) noteCall(m, call.id, { noticedAt: m.roundElapsedSec });
     }
-    if (!m.ctRotated && !m.hushed && m.roundClockSec <= (m.noticedClockSec ?? m.executeAtClockSec) - ctRotationDelay(m.mapId, m.targetSite) * readSpeed(m.units, 'CT') * (hasHabit(m, 'ROTACIONA_CEDO', 'CT') ? EARLY_ROTATION : 1)) {
+    const knownAt = m.noticedClockSec ?? (m.sim ? -Infinity : m.executeAtClockSec);
+    if (!m.ctRotated && !m.hushed && m.roundClockSec <= knownAt - ctRotationDelay(m.mapId, m.targetSite) * readSpeed(m.units, 'CT') * (hasHabit(m, 'ROTACIONA_CEDO', 'CT') ? EARLY_ROTATION : 1)) {
       m.ctRotated = true;
       // O plano pode ser do bomb antigo: a tabela dele mandaria a defesa para o lado errado.
       const plan = planOf(m);
