@@ -134,12 +134,14 @@ export const STYLES: Record<MapId, Style> = {
     ...DESERT,
     autoBoxes: false,
     shut: [[-35.9, 6.3, 1.5]],
-    // Borda de cima da rampa do A
-    ledges: [{ a: [34.32, 3.42, -29.5], b: [34.32, 5.36, -36.2], w: 1.09, h: 0.95, side: -1 }, { a: [34.38, 5.22, -36.24], b: [34.38, 5.85, -40.5], w: 1.16, h: 0.62, side: -1 }],
+    // Borda de cima da rampa do A: sobe com ela e deita no alto, sem degrau na emenda
+    ledges: [{ a: [34.35, 3.42, -29.5], b: [34.35, 5.03, -35], w: 1.12, h: 0.95, side: -1 }, { a: [34.35, 5.03, -35], b: [34.35, 5.85, -40.5], w: 1.12, h: 0.62, side: -1 }],
     swaps: [
       // Folhas abertas das portas do meio, do B e da longa
       leaf([-5.38, 0.285, -13.68], 153, 2.26, 4.66, 0.52, 1),
-      leaf([-3.15, 0.285, -14.64], 152, 2.3, 4.63, 0.5, -1),
+      // A ponta livre desta é torta na malha: a tábua acaba onde ela acaba na altura dos olhos, e a sobra de cima só some.
+      { ...leaf([-3.15, 0.285, -14.64], 152, 2.3, 4.63, 0.5, -1), model: '' },
+      { ...leaf([-3.077, 0.285, -14.601], 152, 2.11, 4.63, 0.5, -1), keep: true },
       leaf([-24.77, 2.94, -28.2], 65, 2.28, 4.88, 0.52, 1),
       leaf([-23.9, 2.96, -25.92], 63, 2.3, 4.85, 0.5, -1),
       leaf([18.21, 3.196, 4.85], 31, 1.98, 4.79, 0, 1),
@@ -168,7 +170,7 @@ export const STYLES: Record<MapId, Style> = {
       { near: [-30.7, -16.0], model: 'woodCrate' },
       // Bomb A
       { near: [28.0, -32.8], model: 'woodCrate' },
-      { near: [28.2, -34.4], model: 'woodCrate' },
+      crate([28.148, 5.26, -34.361], -13.6, 1.57, [1.47], 1.62),
       { near: [32.1, -33.8], model: 'woodCrate' },
       { near: [20.8, -39.1], model: 'woodCrate' },
       { near: [12.14, -38.88], box: { at: [12.14, 5.264, -38.88], yaw: 0, w: 3.5, h: 1.2, d: 2.4 }, model: '' },
