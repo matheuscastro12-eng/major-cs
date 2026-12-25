@@ -2,7 +2,7 @@
 // integridade e receita. A lógica mora em server/admin-crm.ts; aqui é só a rota.
 // Credencial: sessão de admin da conta ou senha mestra (server/admin-auth.ts).
 // Ações (POST body.action):
-//   leitura: list | details | finance | revenue | integrity | stripe | abandonedCheckouts
+//   leitura: list | details | orders | finance | revenue | integrity | stripe | abandonedCheckouts
 //   escrita: grant | revoke | setpassword | setnick | setmethod | setfounder | setadmin | repair
 // Erro sempre em { ok:false, error }.
 import { neon } from '@neondatabase/serverless';
@@ -11,8 +11,8 @@ import { accountPriceCents, assignFounderNumbers, cleanEnv, findPaidCheckoutForE
 import { ATTENTION_STATUSES } from '../server/order-settle.js';
 import { authorizeAdmin } from '../server/admin-auth.js';
 import {
-  applyRepairs, buildPeople, buildTrend, computeKpis, DEFAULT_REPAIRS, ensureCrmSchema, grantPremium, isoDay, isPaymentMethod, lifetimeSales, listPeople,
-  loadConfirmedSales, loadCrmSnapshot, loadOrderTotals, parseListQuery, PAYMENT_METHODS, planRepairs, publicMethod, REPAIR_OPS, revokePremium,
+  applyRepairs, buildPeople, buildTrend, computeKpis, DEFAULT_REPAIRS, ensureCrmSchema, grantPremium, isoDay, isPaymentMethod, lifetimeSales, listOrders, listPeople,
+  loadConfirmedSales, loadCrmSnapshot, loadOrders, loadOrderTotals, parseListQuery, PAYMENT_METHODS, planRepairs, publicMethod, REPAIR_OPS, revokePremium,
   salesByMethod, setAdmin, setFounder, setPaymentMethod, spDay, toIso, type ActionResult, type Person, type RepairOp,
 } from '../server/admin-crm.js';
 import { parseJsonBody } from '../server/http.js';
@@ -222,6 +222,13 @@ async function route(req: Req, res: Res) {
     return;
   }
 
+  // orders: { query, filter, page, pageSize } → pedidos de coins e passe em qualquer situação
+  if (action === 'orders') {
+    const { rows, facets, ...page } = listOrders(await loadOrders(sql), body);
+    res.status(200).json({ ok: true, orders: rows, page, facets });
+    return;
+  }
+
   // finance: métricas de receita — contas vitalícias por método de pagamento +
   // compras de coins do Ultimate (total, por método, por tier, recentes, tendência).
   if (action === 'finance') {
@@ -262,6 +269,7 @@ async function route(req: Req, res: Res) {
       FROM days d LEFT JOIN orders o ON o.day = d.day ORDER BY d.day`;
 
     res.status(200).json({
+      kpis: { ...kpis, limiteFundador: FOUNDER_LIMIT },
       lifetime: {
         paid: kpis.premiumAtivos,
         founders: kpis.fundadores,

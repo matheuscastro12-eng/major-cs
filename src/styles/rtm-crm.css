@@ -329,7 +329,7 @@
     border-radius: 4px;
     font: var(--t-type-label);
   }
-  & .crm-grid .issue {
+  & :is(.crm-grid, .crm-profile) .issue {
     color: var(--t-danger);
     background: color-mix(in srgb, var(--t-danger) 10%, var(--t-card));
   }
@@ -401,10 +401,16 @@
   & .crm-row h2 {
     margin: 0;
   }
+  & section > * + h2 {
+    margin-top: 24px;
+  }
+  & section + .crm-tools {
+    margin-top: 12px;
+  }
   & section > :is(.crm-row, .crm-tools):first-child {
     padding-top: 0;
   }
-  & .crm-row .crm-tools {
+  & :is(.crm-row, .crm-tools) .crm-tools {
     padding: 0;
   }
   & .crm-row + .crm-row {
