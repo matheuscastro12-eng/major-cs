@@ -2102,7 +2102,12 @@ export async function createMatchScene(
     }
     governor.start(cost, seen);
     const { onHeavy } = getProps();
-    if (governor.heavy && onHeavy) return onHeavy();
+    if (governor.heavy && onHeavy) {
+      // Largar esta cena e começar a leve prende a página: também espera a entrada dos times assentar.
+      await rehearsal.still();
+      if (!disposed) onHeavy();
+      return;
+    }
     rehearsing = false;
     if (governor.scale < 1) {
       resizeDue = true;
