@@ -289,17 +289,14 @@ export function Overview({
           })}
         </section>
       </div>
-      {(k.inconsistentes > 0 || k.pagosSemConta > 0) && (
+      {k.inconsistentes > 0 && (
         <section className="crm-row notice">
           <span>
             <b>Revisão necessária</b>
             <br />
-            {count(k.inconsistentes, 'inconsistência', 'inconsistências')} ·{' '}
-            {count(
-              k.pagosSemConta,
-              'pagamento sem conta',
-              'pagamentos sem conta',
-            )}
+            {count(k.inconsistentes, 'inconsistência', 'inconsistências')}
+            {k.pagosSemConta > 0 &&
+              `, ${num(k.pagosSemConta)} de quem pagou e ainda não tem conta`}
           </span>
           <button onClick={diagnose}>Abrir Diagnóstico</button>
         </section>
@@ -448,6 +445,9 @@ export function CrmRevenue() {
         : !!f.coins.attention?.length && (
             <section className="notice">
               <h2>Verificar crédito ou reembolso</h2>
+              <small>
+                O dinheiro entrou, mas nada foi liberado. Fica fora da receita.
+              </small>
               {f.coins.attention.map((o, i) => (
                 <div className="crm-row" key={i}>
                   <span>
