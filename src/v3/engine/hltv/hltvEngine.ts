@@ -5,7 +5,7 @@ import type { Rng } from '../../../engine/rng.ts';
 import type { BenchReason } from '../../data/marketNow.ts';
 import type { RealClub, RealPlayer, RegionId } from '../../data/realTeams.ts';
 import type { Tournament, VenueThemeId } from '../../data/tournaments.ts';
-import { getCalendarWeek, SEASON_CALENDAR, SEASON_WEEKS, VENUE_THEMES } from '../../data/tournaments.ts';
+import { getCalendarWeek, SEASON_CALENDAR, SEASON_WEEKS, seriesOf, VENUE_THEMES } from '../../data/tournaments.ts';
 import type { FormResult, LiveMatchState, MapId, PlayerStats, RoundResult } from '../../types.ts';
 import { ATTR, clamp, formatMoneyK, hashSeed, mapDisplayName } from '../career.ts';
 import { MATCH_DAY } from '../career/diary.ts';
@@ -15,7 +15,7 @@ import type { MatchTable } from './newsroom.ts';
 import { openingNews } from './opening.ts';
 import type { OpeningWorld } from './opening.ts';
 import { talkOf } from './talk.ts';
-import { nextVersion, says } from './tale.ts';
+import { nextVersion, plainTitle, says } from './tale.ts';
 import type { HltvTale, HltvTrust } from './tale.ts';
 
 // ─── Contrato ────────────────────────────────────────────────────────────────
@@ -188,8 +188,8 @@ export const hasCrowd = (a: Pick<HltvArticle, 'matchId' | 'kind' | 'weight' | 'c
   !!a.matchId || (a.kind === 'MERCADO' && a.weight >= 2) || (a.weight === 3 && !!clubId && a.clubIds.includes(clubId));
 
 /** Manchete que a lista ainda não tem: outra versão, depois "De novo", e no fim o número da semana. */
-const freshHeadline = (articles: HltvArticle[], options: string[], week: number): string =>
-  [...options, ...options.map((h) => `De novo: ${h}`)].find((h) => articles.every((a) => a.headline !== h)) ?? `Semana ${week}: ${options[0]}`;
+const freshHeadline = (told: string[], options: string[], week: number): string =>
+  [...options, ...options.map((h) => `De novo: ${h}`)].find((h) => !told.includes(h)) ?? `Semana ${week}: ${options[0]}`;
 
 export function publishArticle(portal: HltvPortal, when: When, draft: Draft, mood: keyof typeof COMMENTS = 'NEUTRO'): HltvPortal {
   const id = `hltv-${portal.nextId}`;
@@ -200,8 +200,8 @@ export function publishArticle(portal: HltvPortal, when: When, draft: Draft, moo
   const { kind, weight, clubIds, matchId, fact, star, trust } = draft;
   const article: HltvArticle = {
     id, season: when.season, week: when.week, ...(when.date ? { date: when.date } : when.day !== undefined && { day: when.day }), kind, weight, clubIds, ...(matchId && { matchId }), ...(fact && { fact }), ...(star && { star }), ...(trust && { trust }),
-    ...('tale' in draft ? { tale: { ...draft.tale, v: draft.tale.v ?? nextVersion(portal.articles, draft.tale, Math.floor(rng() * 12)) } }
-      : { headline: freshHeadline(portal.articles, [draft.headline, ...(draft.others ?? [])], when.week) }),
+    ...('tale' in draft ? { tale: { ...draft.tale, v: nextVersion(portal.articles, draft.tale, Math.floor(rng() * 12)) } }
+      : { headline: freshHeadline(portal.articles.map(plainTitle), [draft.headline, ...(draft.others ?? [])], when.week) }),
     ...(draft.lead && { lead: draft.lead, paragraphs: draft.paragraphs }),
     ...(portal.closedWeek === absOf(when) && { late: true as const }), byline: pick(rng, BYLINES),
     // O que é de antes da carreira, e o boato que veio com ela, não tem torcida inventada.
@@ -288,8 +288,8 @@ const winsIn = (form: FormResult[]) => form.filter((r) => r === 'V').length;
 export const streakFact = (clubId: string, form: FormResult[]): HltvFact => ({ kind: 'SEQUENCIA', clubId, form: [...form].reverse() });
 const moved = (r: HltvRankingRow): HltvFact => ({ kind: 'POSICAO', clubId: r.clubId, from: r.previousRank, to: r.rank });
 
-/** Quem levou a última edição de um campeonato, sobre quem, e quantas levou seguidas. */
-export type ReigningOf = (event: string) => { championId: string; runnerUpId: string; times: number } | null;
+/** Quem levou a última edição do evento, sobre quem, e quantas levou seguidas. Recebe o id do campeonato que começa. */
+export type ReigningOf = (eventId: string) => { championId: string; runnerUpId: string; times: number } | null;
 
 /** Vira a semana do ranking e publica o que mudou de verdade. Onde a carreira anda por dia, o resto da pauta espera o dia dele. */
 export function rollRankingWeek(portal: HltvPortal, when: When, clubs: RealClub[], userClubId: string | null, reigningOf?: ReigningOf): HltvPortal {
@@ -369,8 +369,8 @@ function aheadOf(rows: HltvRankingRow[], mine: HltvRankingRow): { above: string;
 }
 
 const opens = (t: Tournament) => !!t.format && !t.opensAt && t.majorStage !== 'LEGENDS';
-/** As semanas da temporada em que o maior campeonato é este e está começando. */
-const stopsOf = (name: string) => SEASON_CALENDAR.filter(({ tournaments: [t] }) => t.name === name && opens(t)).map((w) => w.week);
+/** As semanas da temporada em que o maior campeonato é uma edição deste e está começando. */
+const stopsOf = ({ id }: Tournament) => SEASON_CALENDAR.filter(({ tournaments: [t] }) => seriesOf(t.id) === seriesOf(id) && opens(t)).map((w) => w.week);
 
 /** O campeonato da semana. Sai em toda edição: com ela, a capa nunca é a da semana passada. */
 function weekAgenda(portal: HltvPortal, when: When, rows: HltvRankingRow[], reigningOf?: ReigningOf): Draft | null {
@@ -392,13 +392,14 @@ function weekAgenda(portal: HltvPortal, when: When, rows: HltvRankingRow[], reig
     };
   }
   const teams = FORMATS[main.format].size;
-  const last = reigningOf?.(main.name);
+  const last = reigningOf?.(main.id);
   const [champ, rival] = [last?.championId, last?.runnerUpId].map((id) => rows.find((r) => r.clubId === id));
   // Só defende a taça quem tem ranking para estar lá.
   const holder = last && champ && rival && champ.rank <= teams ? { champ: champ.name, rival: rival.name, times: last.times } : null;
-  const stops = stopsOf(main.name);
+  const stops = stopsOf(main);
   const stop = stops.indexOf(when.week) + 1;
-  const returns = !holder && stop > 1;
+  // "Stage 2" já diz a etapa no nome.
+  const returns = !holder && stop > 1 && !/\d$/.test(main.name);
   return {
     ...base, weight: main.kind === 'MAJOR' ? 3 : 1,
     tale: {

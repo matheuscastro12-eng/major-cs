@@ -757,6 +757,19 @@ header::before {
   object-fit: cover;
   object-position: 50% 15%;
 }
+/* Na carreira, quem não tem recorte entra como credencial: a foto em pé, com borda, da altura dos recortes ao lado.
+   A ficha do clube na escolha, a análise do elenco e o disco do radar já são a moldura: ali a foto enche o quadro. */
+.fm-shell .portrait:has(> .event) {
+  background: none;
+}
+.fm-shell :where(.portrait:is(.sm, .md, .fm-file-head > *, .mkt-hero > *, .deal-them > *, .deal-hero-photo > *):not(.pick-five *, .arr-photo > *, .pl-man > *)) > img.event {
+  width: auto;
+  aspect-ratio: 4 / 5;
+  margin: 0 auto;
+  border-radius: 4px;
+  outline: 1px solid color-mix(in srgb, var(--white) 26%, transparent);
+  outline-offset: -1px;
+}
 .portrait .crest,
 .portrait > b {
   position: absolute;
@@ -6305,6 +6318,12 @@ header .venuePicker span {
   flex-basis: 142px;
   font-size: 13px;
 }
+/* O remetente da coletiva é o campeonato, e o que muda de uma edição para a outra está no fim do nome. */
+@container fm-work (width >= 1120px) {
+  .fm-ov-mail li a > span {
+    flex-basis: 216px;
+  }
+}
 .fm-ov-mail li + li {
   border-top: 1px solid var(--line);
 }
@@ -6511,6 +6530,9 @@ header .venuePicker span {
   border-radius: 4px;
   max-width: none;
 }
+.fm-sale-who > .portrait > .event {
+  margin: 0;
+}
 .fm-sale-who > div > b {
   font: 800 28px/32px var(--display);
 }
@@ -6546,6 +6568,7 @@ header .venuePicker span {
   color: var(--accent);
   flex: none;
 }
+.fm-tournament .fm-page-head h1 { text-wrap: balance; }
 @container fm-work (width >= 960px) {
   .fm-shell :is(.fm-prematch-card, .fm-record-card) .fm-duel {
     min-height: 150px;
@@ -6650,8 +6673,25 @@ header .venuePicker span {
     width: 40px;
     height: 4px;
   }
-  .fm-ov-mail li a > span {
-    flex-basis: 76px;
+  /* O remetente em cima do assunto: ao lado dele, o nome do campeonato não cabe. */
+  .fm-ov-mail li a {
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr) auto 16px;
+    gap: 0 10px;
+    padding-block: 6px;
+  }
+  .fm-ov-mail li a > :is(span, b) {
+    grid-column: 2;
+  }
+  .fm-ov-mail li a > :is(svg, small) {
+    grid-row: 1 / span 2;
+  }
+  .fm-ov-mail li a > svg:last-child {
+    grid-column: 4;
+  }
+  .fm-ov-mail li a > span:first-child,
+  .fm-ov-mail li a > span:first-child + b {
+    grid-column: 1 / -1;
   }
   .fm-shell :is(.fm-ranks h3 a,.fm-textlink,.fm-outline,.fm-lineup-morale,.fm-goto,.fm-back,.fm-reader-foot button) {
     min-width: 44px;
@@ -7160,10 +7200,10 @@ header .venuePicker span {
   width: 34px;
   height: 34px;
 }
+/* A letra encolhe com o nome ("Ninjas in Pyjamas" cabe em 143 px), e só o clube criado passa de uma linha. */
 .fm-club-name {
-  -webkit-line-clamp: 1;
-  font-size: 24px;
-  line-height: 26px;
+  font-size: clamp(18px, 300px / var(--letters), 24px);
+  line-height: 1.08;
 }
 .fm-club dl {
   grid-template-columns: minmax(0, 1fr) auto;
@@ -7688,6 +7728,10 @@ header .venuePicker span {
   .fm-hero-star[data-side="them"] { right: -3cqw; }
   .fm-hero header > div { inset-inline: 70px; }
   .fm-hero header > div b { font-size: 20px; line-height: 22px; }
+  /* O nome do campeonato leva a linha inteira, e os escudos ficam ao lado da arena: nem o mais comprido passa por cima deles. */
+  .fm-prematch:not([data-upset]) .fm-hero header { padding-top: 42px; }
+  .fm-prematch:not([data-upset]) .fm-hero header > div { inset: 14px 14px auto; }
+  .fm-prematch:not([data-upset]) .fm-hero header small { margin-inline: 56px; }
   .fm-shell .fm-hero-club small { display: none; }
   .fm-hero-foot { inset-inline: 14px; gap: 8px; }
   .fm-hero-odds > b { font-size: 52px; }
@@ -8562,16 +8606,17 @@ a:is(.cup-pair, .cup-card):hover { background: var(--raised); }
 .fm-shell .cup-groups h3 { margin: 0 0 6px; font: 700 22px/26px var(--display); }
 .cup-bracket { position: relative; }
 .cup-bracket > svg { position: absolute; inset: 0; pointer-events: none; }
-.cup-bracket path { fill: none; stroke: var(--control-edge); stroke-width: 1; }
-.cup-bracket path[data-open] { stroke-dasharray: 3 4; }
-.cup-bracket path[data-on] { stroke: var(--accent); stroke-width: 2; }
+/* Só as linhas da chave: o escudo desenhado dentro do cartão também é feito de path. */
+.cup-bracket > svg path { fill: none; stroke: var(--control-edge); stroke-width: 1; }
+.cup-bracket > svg path[data-open] { stroke-dasharray: 3 4; }
+.cup-bracket > svg path[data-on] { stroke: var(--accent); stroke-width: 2; }
 .cup-head { position: absolute; overflow: hidden; font: 700 17px/22px var(--display); text-overflow: ellipsis; white-space: nowrap; }
 .cup-head small { color: var(--muted); font: 500 11px/14px var(--sans); }
 .cup-card { display: grid; grid-template-rows: 1fr 1fr; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--text); }
 .cup-bracket .cup-card { position: absolute; }
 .cup-card > span { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 0 10px; }
 .cup-card > span + span { border-top: 1px solid var(--line); }
-.cup-card i { width: 20px; height: 20px; border: 1px dashed var(--control-edge); border-radius: 3px; }
+.cup-card i { width: 20px; height: 20px; border: 1px dashed var(--control-edge); border-radius: 3px; background: none; }
 .cup-card b { overflow: hidden; font: 500 14px/20px var(--sans); text-overflow: ellipsis; white-space: nowrap; }
 .cup-card em { font: 700 18px/20px var(--display); }
 .cup-card[data-mine] { border-color: var(--accent); }

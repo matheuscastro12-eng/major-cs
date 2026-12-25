@@ -1,6 +1,6 @@
 // As contas que a tela mostra depois do jogo: a campanha num evento, o dinheiro da semana, a porta de cada evento, o corte do Major e o ano que acabou.
 // Só leitura: nada aqui muda o save.
-import { getCalendarWeek, getOpenEventsForWeek, MAJOR_FIELD, SEASON_CALENDAR } from '../../data/tournaments.ts';
+import { getCalendarWeek, getOpenEventsForWeek, MAJOR_FIELD, SEASON_CALENDAR, seriesOf } from '../../data/tournaments.ts';
 import type { Tournament } from '../../data/tournaments.ts';
 import { majorIdOf } from './competition.ts';
 import { prizeShare } from './formats.ts';
@@ -92,13 +92,15 @@ export function likelyEvent(state: FmCareerState, week: number): Tournament | nu
     .find((t) => t.kind !== 'PAUSA' && t.kind !== 'MAJOR' && !t.opensAt) ?? null;
 }
 
-/** A próxima posição do ranking que abre eventos novos, e quais são. null para quem já entra em todos. */
+/** A próxima posição do ranking que abre eventos novos, e quais são: a edição seguinte de cada um, da mais perto à mais longe. null para quem já entra em todos. */
 export function nextDoor(state: FmCareerState): { rank: number; points: number; events: string[] } | null {
   const { region, vrsRank } = getUserClub(state);
-  const shut = SEASON_CALENDAR.flatMap((w) => w.tournaments).filter((t) => t.kind !== 'PAUSA' && t.kind !== 'MAJOR' && vrsRank > t.maxVrsRank && (!t.regions.length || t.regions.includes(region)));
+  // Da semana que vem até a volta do calendário: o que já passou neste ano só reabre no próximo.
+  const ahead = [...SEASON_CALENDAR.slice(state.week), ...SEASON_CALENDAR.slice(0, state.week)];
+  const shut = ahead.flatMap((w) => w.tournaments).filter((t) => t.kind !== 'PAUSA' && t.kind !== 'MAJOR' && !t.opensAt && vrsRank > t.maxVrsRank && (!t.regions.length || t.regions.includes(region)));
   if (!shut.length) return null;
-  const rank = Math.max(...shut.map((t) => t.maxVrsRank));
-  return { rank, points: pointsTo(state, rank), events: [...new Set(shut.filter((t) => t.maxVrsRank === rank).map((t) => t.name))] };
+  const rank = Math.max(...shut.map((t) => t.maxVrsRank)), opens = shut.filter((t) => t.maxVrsRank === rank);
+  return { rank, points: pointsTo(state, rank), events: opens.filter((t, i) => opens.findIndex((x) => seriesOf(x.id) === seriesOf(t.id)) === i).map((t) => t.name) };
 }
 
 // ─── Corte do Major ──────────────────────────────────────────────────────────

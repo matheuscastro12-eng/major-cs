@@ -77,16 +77,17 @@ export const quiet = (s: FmCareerState): FmCareerState =>
   ({ ...patch(s, { arcs: [] }), inbox: s.inbox.filter((m) => !m.story), diary: { ...getDiary(s), cooldownUntil: { sale: 1e9, story: 1e9 } } });
 
 /**
- * Segunda-feira da primeira semana (ou da pedida) em que o clube joga este evento. O clube sai do ranking, do primeiro ao
- * último: os dados do mundo mudam, e o teste quer quem passa por ali, não um nome.
+ * Segunda-feira da primeira semana (ou da pedida) em que o clube joga este evento, em qualquer edição dele. O clube sai do
+ * ranking, do primeiro ao último: os dados do mundo mudam, e o teste quer quem passa por ali, não um nome.
  */
 export function atEvent(name: string, week?: number): FmCareerState {
+  const isIt = (event?: { name: string } | null) => !!event?.name.startsWith(name);
   for (const { id } of [...REAL_CLUBS].sort((a, b) => a.vrsRank - b.vrsRank)) {
     const start = quiet(career(id));
-    const due = week ?? SEASON_CALENDAR.find((w) => likelyEvent(start, w.week)?.name === name)?.week;
-    if (!due || likelyEvent(start, due)?.name !== name) continue;
+    const due = week ?? SEASON_CALENDAR.find((w) => isIt(likelyEvent(start, w.week)))?.week;
+    if (!due || !isIt(likelyEvent(start, due))) continue;
     const there = quiet(advance(start, due - 1));
-    if (getActiveTournamentForWeek(there)?.name === name) return there;
+    if (isIt(getActiveTournamentForWeek(there))) return there;
   }
   throw new Error(`Nenhum clube joga ${name}${week ? ` na semana ${week}` : ''}.`);
 }

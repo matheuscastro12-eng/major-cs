@@ -19,8 +19,8 @@ const atRank = (s: FmCareerState, vrsRank: number): FmCareerState => {
 /** Segunda-feira da primeira semana em que o clube joga aquele qualificatório. */
 function atQualifier(id: string, name: string): FmCareerState {
   let s = quiet(career(id));
-  for (let i = 0; i < 26 && active(s)?.name !== name; i++) s = quiet(advance(s));
-  expect(active(s)?.name).toBe(name);
+  for (let i = 0; i < 26 && !active(s)?.name.startsWith(name); i++) s = quiet(advance(s));
+  expect(active(s)?.name).toMatch(new RegExp(`^${name} \\d$`));
   return s;
 }
 /** Segunda-feira da semana em que a vaga vale. */
@@ -39,7 +39,7 @@ describe('o título do qualificatório', () => {
     expect(held.event.id).toBe(offer.prize.event.id);
     expect(F.weekQualifier(champion)!.won).toEqual(held);
     expect(mail(champion, `Vaga garantida: ${held.event.name}`)).toMatchObject({ link: 'CALENDARIO' });
-    expect(mail(champion, 'Vaga garantida')!.body).toContain(`O título do ${name} valeu a vaga`);
+    expect(mail(champion, 'Vaga garantida')!.body).toContain(`O título do ${from.name} valeu a vaga`);
     // Os três leitores do calendário concordam, mesmo que o ranking caia até lá.
     const eve = atEvent(champion, held), sunk = { ...eve, entry: null, clubs: atRank(eve, 38).clubs };
     if (held.spot.season === champion.season) {
@@ -53,7 +53,7 @@ describe('o título do qualificatório', () => {
     expect(new Set(cup.field.map((f) => f.clubId)).size).toBe(cup.field.length);
     // A cota que a tela prometeu entra na segunda, e a carta lembra de onde a vaga veio.
     expect(eve.finances.ledger.find((l) => l.label === `Cota de participação: ${held.event.name}`)).toMatchObject({ season: eve.season, week: eve.week, amountK: offer.prize.feeK });
-    expect(mail(eve, `Chegou a semana do ${held.event.name}`)!.body).toContain(`Entramos pela vaga do ${name}, ganha na semana ${s.week}`);
+    expect(mail(eve, `Chegou a semana do ${held.event.name}`)!.body).toContain(`Entramos pela vaga do ${from.name}, ganha na semana ${s.week}`);
     const out = playWeek(quiet(eve), false);
     expect(out.matchHistory[0].tournamentId).toBe(held.event.id);
     // Vaga usada sai do save.
@@ -87,7 +87,7 @@ describe('o título do qualificatório', () => {
 
   it('a vaga ganha na última semana atravessa a virada da temporada', () => {
     // Quem chega à última semana no Closed muda com a temporada: vale o primeiro da lista que estiver lá.
-    const eve = ['fnatic', 'liquid', 'imperial'].map((id) => quiet(advance(career(id), SEASON_CALENDAR.length - 1))).find((s) => active(s)?.name === 'Closed Qualifier');
+    const eve = ['fnatic', 'liquid', 'imperial'].map((id) => quiet(advance(career(id), SEASON_CALENDAR.length - 1))).find((s) => active(s)?.name.startsWith('Closed Qualifier'));
     const s = playWeek(eve ?? expect.fail('ninguém da lista joga o Closed na última semana'), true), [held] = F.heldSpots(s);
     expect(held.spot.season).toBe(2);
     // A semana do evento depende de quem ganhou: quem já entra na primeira pelo ranking leva a de um maior, mais adiante.
@@ -99,13 +99,13 @@ describe('o título do qualificatório', () => {
 describe('o vice e quem cai antes', () => {
   it('o vice do Open Qualifier entra no próximo Closed Qualifier, que o ranking não abria', () => {
     let s = atQualifier('galorys', 'Open Qualifier');
-    const { second } = F.weekQualifier(s)!;
+    const { second } = F.weekQualifier(s)!, from = active(s)!;
     expect(rankOf(s)).toBeGreaterThan(second!.event.maxVrsRank);
     while (F.currentFixtureNode(s)!.node.round !== 'F') s = playSeries(s, true);
     s = playSeries(s, false);
     const [held] = F.heldSpots(s);
-    expect(held).toMatchObject({ event: { name: 'Closed Qualifier' }, spot: { from: { name: 'Open Qualifier', place: 2 } } });
-    expect(mail(s, 'Vaga garantida: Closed Qualifier')!.body).toContain('Quem vence ali vai ao');
+    expect(held).toMatchObject({ event: { name: expect.stringMatching(/^Closed Qualifier \d$/) }, spot: { from: { name: from.name, place: 2 } } });
+    expect(mail(s, `Vaga garantida: ${held.event.name}`)!.body).toContain('Quem vence ali vai ao');
     expect(active(atEvent(s, held))?.id).toBe(held.event.id);
   });
 
