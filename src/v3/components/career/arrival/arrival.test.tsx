@@ -8,6 +8,7 @@ import * as F from "../../../engine/career/fmCareer";
 import { getLocale, LOCALES, setLocale, t, td } from "../../../i18n";
 import Manager from "../../CareerFmShell";
 import { blockText } from "../deal/dealText";
+import { moneyRange } from "../market/marketText";
 import { monthsText } from "../fmText";
 import { moneyK } from "../fmWeek";
 import { ARRIVAL_STEPS, arrivalHref, fmHref } from "../fmRoutes";
@@ -144,7 +145,7 @@ describe("a decisão", () => {
       text = plain(markup),
       [sale] = preview.sales;
     expect(text).toContain(`${Math.round(preview.chance![1] * 100)}%`);
-    expect(text).toContain(`${sold.nick}: ${moneyK(sale.lowK)}`);
+    expect(text).toContain(`${sold.nick}: ${moneyRange([sale.lowK, sale.highK])}`);
     expect(text).toContain(t("chegada.clubes", { count: sale.clubs }));
     const { rivals } = F.eventOdds(s)!;
     for (const { clubId } of rivals) expect(markup).toContain(`href="${fmHref("hltv", "time", clubId)}"`);

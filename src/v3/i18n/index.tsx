@@ -14,6 +14,7 @@ export {
   formatDate,
   formatDecimal,
   formatMoneyK,
+  formatMoneyRangeK,
   formatNumber,
   formatPercent,
   getLocale,
