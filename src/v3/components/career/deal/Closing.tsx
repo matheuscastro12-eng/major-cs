@@ -4,7 +4,7 @@ import { useI18n } from "../../../i18n";
 import * as F from "../../../engine/career/fmCareer";
 import type { RealPlayer } from "../../../data/realTeams";
 import { clubOf, languageText, saleReason, signed } from "../fmText";
-import { moneyK } from "../fmWeek";
+import { cash as moneyK } from "../spotText";
 import { LEVER, pieceText, ppText, promiseLabel, signProblemText, toneOf, wishText } from "./dealText";
 import { Effect, SaleEffects, WordEffects } from "./Effect";
 import { usePress } from "./press";
@@ -171,7 +171,7 @@ export function SaleClosing({ s, set, table, player }: Props & { set: (next: F.F
         {laterK + sellOnPct > 0 && <p className="fm-note">{t("mesa.sale.later")}</p>}
         <span className="deal-line-blank">{user.name}</span>
         {problem && <p className="deal-warn" role="status">{saleReason(problem)}</p>}
-        <div className="fm-choices">
+        <div className="fm-choices" data-fm-answers>
           <button type="button" className="fm-choice deal-send" data-main disabled={!!problem} {...press(() => set(F.closeSaleTable(s, table.id)))}>
             <span>{t("mesa.sale.sign")}</span>
             <small>{t("mesa.cost.in", { value: moneyK(cashK) })}</small>

@@ -5,9 +5,10 @@ import * as F from "../../../engine/career/fmCareer";
 import type { BenchReason } from "../../../data/marketNow";
 import { marketBuyoutK } from "../../../data/realTeams";
 import type { RealPlayer } from "../../../data/realTeams";
-import { decimal, moneyK, weekOf } from "../fmWeek";
+import { decimal, weekOf } from "../fmWeek";
 import { nickOf, opensText } from "../fmText";
 import { ROLE } from "../roles";
+import { cash as moneyK } from "../spotText";
 
 export type Terms = F.ClubTerms | F.PlayerTerms;
 export const isClubSide = (x: Terms): x is F.ClubTerms => "cashK" in x;

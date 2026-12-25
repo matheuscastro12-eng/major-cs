@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { getLocale, LOCALES, setLocale, t } from "../../../i18n";
 import * as F from "../../../engine/career/fmCareer";
 import { advance, patch, rich } from "../../../engine/career/depth/testKit";
+import { cash } from "../spotText";
 import { isClubSide, leverDefault, lineKey, signProblemText, theirLine, turnText } from "./dealText";
 import type { Voice } from "./dealText";
 import { isDeliberate, SETTLE_MS } from "./press";
@@ -13,7 +14,7 @@ const noop = () => {};
 const s0 = rich(advance(F.createFmCareer("mibr"), 2), 60000);
 const others = s0.clubs.filter((c) => c.id !== s0.userClubId).flatMap((c) => c.players);
 const top = (s: F.FmCareerState) => F.getDepth(s).tables[0];
-const html = (s: F.FmCareerState, id = top(s).id) => renderToStaticMarkup(<TableScene s={s} set={noop} id={id} />);
+const html = (s: F.FmCareerState, id = top(s).id) => renderToStaticMarkup(<TableScene s={s} set={noop} id={id} />).replaceAll("&#x27;", "'");
 const buy = others.map((p) => F.openTable(s0, p.id, "COMPRA")).find((x) => x !== s0)!;
 /** Aceita tudo que pedirem até o aperto de mão. */
 function shake(start: F.FmCareerState): F.FmCareerState {
@@ -75,6 +76,17 @@ describe("a cena da mesa", () => {
     expect(page).not.toContain("NaN");
   });
 
+  it("pedido que soma mais que dinheiro diz que é ao todo", () => {
+    const asked = (club: Partial<F.ClubTerms>) => {
+      const counter = { ...F.NO_CLUB_TERMS, cashK: 100, ...club },
+        s = patch(buy, { tables: [{ ...top(buy), counter }] });
+      return { page: html(s), value: cash(F.forecastTerms(s, top(s).id, counter)!.packK) };
+    };
+    const [plain, mixed] = [asked({}), asked({ laterK: 60 })];
+    expect(plain.page).toContain(`>${t("mesa.ruler.ask", { value: plain.value })}<`);
+    expect(mixed.page).toContain(`>${t("mesa.ruler.askAll", { value: mixed.value })}<`);
+  });
+
   it("aceitar tem cara e texto próprios, e o clique duplo em Enviar não aceita sozinho", () => {
     const { table } = F.getTableView(buy, top(buy).id)!,
       low = { ...(F.baseTerms(table) as F.ClubTerms), cashK: Math.round(table.limitK * 0.8) },
@@ -115,6 +127,8 @@ describe("a cena da mesa", () => {
       talk = F.openSaleTable(offered, F.pendingSale(offered)!.id);
     expect(top(talk)).toMatchObject({ kind: "VENDA", playerId: player.id });
     expect(html(talk)).toContain(t("mesa.send.acceptSale"));
+    // Antes do nosso primeiro pedido a proposta que existe é a deles.
+    expect([html(talk).includes(t("mesa.interest.noAsk")), html(talk).includes(t("mesa.interest.none"))]).toEqual([true, false]);
     const agreed = shake(talk),
       closing = html(agreed);
     for (const key of ["mesa.sale.sign", "mesa.close.field", "mesa.close.payroll"] as const) expect(closing).toContain(t(key));
