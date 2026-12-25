@@ -54,6 +54,15 @@ export interface UpsetView {
   chosen: UpsetOffer | null;
 }
 
+/** A conta que a tela mostra, em pontos inteiros que fecham: a chance de hoje, o que a semana soma, o que o plano soma e onde chega. */
+export interface UpsetSum { now: number; training: number; plan: number; total: number }
+export function upsetSum({ now: today, base }: UpsetView, offer: UpsetOffer | null): UpsetSum {
+  const now = Math.round(today * 100);
+  const total = Math.round((offer ? offer.chance : base) * 100);
+  const training = offer ? Math.round(offer.training) + 0 : total - now;
+  return { now, training, plan: total - now - training, total };
+}
+
 /** A semana jogada até a véspera, como a agenda está. */
 const weekPlayed = (state: FmCareerState): FmCareerState =>
   (canRunSchedule(state) && getDiary(state).day < MATCH_DAY ? finishScheduleWeek((freeDays(state) as FmWorkday[]).reduce(runScheduleDay, state)) : state);
@@ -66,7 +75,8 @@ function fixtureChance(state: FmCareerState, opponent: RealClub): number {
   const won = played.filter((m) => m.scoreUser > m.scoreOpponent).length;
   return raceChance(maps, Math.ceil(maps.length / 2), won, played.length - won);
 }
-const bare = (state: FmCareerState): FmCareerState => (state.upsetPlan ? { ...state, upsetPlan: null } : state);
+/** O mesmo save, sem contar o plano: a chance de hoje. */
+export const withoutUpset = (state: FmCareerState): FmCareerState => (state.upsetPlan ? { ...state, upsetPlan: null } : state);
 
 const MOMENTS: readonly HiddenMoment[] = ['PISTOL', 'LAST', 'POINT'];
 
@@ -96,7 +106,7 @@ function offerOf(state: FmCareerState, opponent: RealClub, path: UpsetPath, now:
     : planDays(state, opponent, path).map(({ day, kind, booked }) => ({ day, kind, state: booked ? 'BOOKED' as const : 'NEW' as const }));
   const played = weekPlayed(takeUpsetPath(state, opponent, path));
   const chance = fixtureChance(played, opponent);
-  const without = fixtureChance(bare(played), opponent);
+  const without = fixtureChance(withoutUpset(played), opponent);
   return {
     path, chance, training: (without - now) * 100, plan: (chance - without) * 100, days, need: programOf(state, opponent, path).length, chosen,
     detail: detailOf(state, opponent, path, played, without),
@@ -115,10 +125,10 @@ export function upsetView(state: FmCareerState): UpsetView | null {
 function readView(state: FmCareerState): UpsetView | null {
   const opponent = state.clubs.find((c) => c.id === state.nextOpponentId);
   if (!opponent || state.liveMatch || state.lastMatchAbsWeek === absWeek(state)) return null;
-  const now = fixtureChance(bare(state), opponent);
+  const now = fixtureChance(withoutUpset(state), opponent);
   if (now >= UNDERDOG && !upsetPlanFor(state, opponent.id)) return null;
   // Sem estudo nem sessão para fazê-lo, não há costume para punir.
   const paths = UPSET_PATHS.filter((path) => path !== 'VICE' || hasStudied(state, opponent.id) || demoSessionsLeft(state) > 0);
   const offers = paths.map((path) => offerOf(state, opponent, path, now)).sort((a, b) => b.chance - a.chance);
-  return { opponent, now, base: fixtureChance(weekPlayed(bare(state)), opponent), offers, chosen: offers.find((o) => o.chosen) ?? null };
+  return { opponent, now, base: fixtureChance(weekPlayed(withoutUpset(state)), opponent), offers, chosen: offers.find((o) => o.chosen) ?? null };
 }

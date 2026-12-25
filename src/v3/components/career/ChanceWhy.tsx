@@ -23,7 +23,7 @@ export default function ChanceWhy({ s, w }: { s: F.FmCareerState; w: FmWeek }) {
     full = Math.max(FULL, ...rows.map(([, n]) => Math.abs(n)));
   return (
     <section className="chance-why" aria-labelledby="chance-title">
-      <h2 id="chance-title">{t("chance.title", { pct: Math.round(chance.chance * 100), map: mapName(w.mapId) })}</h2>
+      <h2 id="chance-title">{t(F.getDayContext(s).day < F.MATCH_DAY ? "chance.titleToday" : "chance.title", { pct: Math.round(chance.chance * 100), map: mapName(w.mapId) })}</h2>
       <p>{t("chance.even")} {(w.series?.bestOf ?? 3) > 1 && t("chance.series", { pct: w.chance })}</p>
       <dl>
         {rows.map(([part, n]) => (

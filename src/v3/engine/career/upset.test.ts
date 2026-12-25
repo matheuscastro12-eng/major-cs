@@ -106,6 +106,12 @@ describe('a escolha', () => {
     expect(view.now).toBeCloseTo(F.estimateFmSeriesProbability(s)!, 6);
     expect(view.offers.map((o) => o.chance)).toEqual(view.offers.map((o) => o.chance).sort((a, b) => b - a));
     for (const o of view.offers) expect(view.now * 100 + o.training + o.plan).toBeCloseTo(o.chance * 100, 6);
+    // Na tela os números são inteiros, e a conta tem de fechar à vista.
+    for (const o of [null, ...view.offers]) {
+      const { now, training, plan, total } = F.upsetSum(view, o);
+      expect([now + training + plan, total]).toEqual([total, Math.round((o?.chance ?? view.base) * 100)]);
+    }
+    expect(F.upsetSum(view, null).plan).toBe(0);
     expect(view.chosen).toBeNull();
   });
 
