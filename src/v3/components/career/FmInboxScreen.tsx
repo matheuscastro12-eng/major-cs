@@ -490,7 +490,7 @@ function Wire({ s, world }: { s: F.FmCareerState; world: PortalWorld }) {
         <div>
           {[...weekArticles(world.hltv.articles, world.absWeek)].sort((x, y) => y.weight - x.weight).slice(0, 4).map((a) => (
             <article key={a.id}>
-              <small>{a.date ? newsWhen(a, world.absWeek) : t("inbox.hltvSemana", { week: a.week })}</small>
+              <small>{newsWhen(a, world)}</small>
               <b><a href={fmHref("hltv", "noticia", a.id)}>{headlineOf(a)}</a></b>
             </article>
           ))}

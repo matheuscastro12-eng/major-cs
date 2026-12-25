@@ -10,9 +10,9 @@ import { signed } from "../career/fmText";
 import { decimal, mapName, moneyK } from "../career/fmWeek";
 import Portrait, { Logo } from "../PlayerJerseyPortrait";
 import ScoreTable from "../ScoreTable";
-import { StoryList } from "./ArticlePage";
 import { Gone, Go, MatchRow, Photo, RivalRow, Score } from "./bits";
 import { Block } from "./Front";
+import { StoryList } from "./StoryList";
 import { clubColor, fieldColor, pageHref, ratingText, stageText, whenText } from "./text";
 import type { PortalWorld } from "./worlds";
 

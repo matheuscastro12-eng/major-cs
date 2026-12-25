@@ -3,10 +3,11 @@ import type { CSSProperties } from "react";
 import { playerPhoto } from "../../data/playerPhotos";
 import { VENUE_THEMES } from "../../data/tournaments";
 import { formatDate, formatDecimal, formatNumber, t, td } from "../../i18n";
-import { absOf, seasonWeekOf } from "../../engine/hltv/desk";
-import type { PortalDeal, PortalEvent, PortalMatch } from "../../engine/hltv/desk";
+import { absOf, ageOf, daysAgo, seasonWeekOf } from "../../engine/hltv/desk";
+import type { NewsAge, PortalDeal, PortalEvent, PortalMatch, Today } from "../../engine/hltv/desk";
 import { editionOf } from "../../engine/hltv/hltvEngine";
 import type { HltvArticle, HltvMetric } from "../../engine/hltv/hltvEngine";
+import { DAYS_PER_WEEK } from "../../engine/career/diary";
 import { roundName, stageName } from "../career/bracket";
 import { dayShort } from "../career/fmText";
 import { moneyK } from "../career/fmWeek";
@@ -24,13 +25,28 @@ export function whenText(abs: number, now: number, day?: number): string {
 }
 
 const calendarDay = (date: string, month: "short" | "long") => formatDate(date, { day: "numeric", month, timeZone: "UTC" });
-/** Quando a notícia saiu, em uma palavra ou duas. O que é de antes da carreira tem data de calendário. */
-export const newsWhen = (a: HltvArticle, now: number): string => (a.date ? calendarDay(a.date, "short") : whenText(editionOf(a), now, a.day));
-/** A data inteira: a semana, quando não é esta, e o dia. */
-export const newsDate = (a: HltvArticle, now: number): string => {
-  const abs = absOf(a);
-  return a.date ? calendarDay(a.date, "long") : [(abs !== now || a.day === undefined) && whenText(abs, now), a.day !== undefined && dayShort(a.day)].filter(Boolean).join(" · ");
+const AGE: Record<NewsAge, () => string> = { HOJE: () => t("hltv.today"), ONTEM: () => t("hltv.yesterday"), ANTES: () => t("hltv.earlier") };
+/** O título de cada parte da lista. */
+export const ageName = (age: NewsAge, { day }: Today): string =>
+  day !== undefined || age === "ANTES" ? AGE[age]() : t(age === "HOJE" ? "hltv.thisWeek" : "hltv.lastWeek");
+/** "Hoje" e "Ontem", onde a carreira anda por dia. */
+const nearDay = (a: HltvArticle, today: Today): string | null => {
+  const age = ageOf(a, today);
+  return today.day === undefined || age === "ANTES" ? null : AGE[age]();
 };
+/** Quando a notícia saiu, em uma palavra ou duas: hoje, ontem, o dia desta última semana ou a semana. O que é de antes da carreira tem data de calendário. */
+export function newsWhen(a: HltvArticle, today: Today): string {
+  if (a.date) return calendarDay(a.date, "short");
+  if (today.day === undefined) return whenText(editionOf(a), today.absWeek);
+  return nearDay(a, today) ?? (a.day !== undefined && daysAgo(a, today) < DAYS_PER_WEEK ? dayShort(a.day) : whenText(absOf(a), today.absWeek));
+}
+/** A data inteira: hoje, ontem ou a semana, quando não é esta, e o dia. */
+export function newsDate(a: HltvArticle, today: Today): string {
+  if (a.date) return calendarDay(a.date, "long");
+  const abs = absOf(a),
+    week = (abs !== today.absWeek || a.day === undefined) && whenText(abs, today.absWeek);
+  return nearDay(a, today) ?? [week, a.day !== undefined && dayShort(a.day)].filter(Boolean).join(" · ");
+}
 
 export const stageText = (m: Pick<PortalMatch, "stage">): string =>
   m.stage ? `${stageName(m.stage)} · ${roundName(m.stage.round)}` : "";

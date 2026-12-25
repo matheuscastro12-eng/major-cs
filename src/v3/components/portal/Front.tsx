@@ -8,7 +8,8 @@ import type { HltvArticle, HltvMetric, HltvRankingRow } from "../../engine/hltv/
 import { dayShort } from "../career/fmText";
 import { moneyK } from "../career/fmWeek";
 import Portrait, { Logo } from "../PlayerJerseyPortrait";
-import { Go, Kicker, MatchGroups, Move, Photo, Score, Trust } from "./bits";
+import { Go, Kicker, MatchGroups, Move, Photo, Score, Talk, Trust } from "./bits";
+import { StoryDays } from "./StoryList";
 import { fieldColor, gapText, hasPhoto, METRIC_LABEL, metricText, newsWhen, pageHref, points, priceText, stageText, weeksText } from "./text";
 import { headlineOf, storyText } from "./tale";
 import type { PortalWorld } from "./worlds";
@@ -128,6 +129,9 @@ export function StoryArt({ a, star, clubId, world, desk, eager }: Page & { a: Hl
   );
 }
 
+/** Quando saiu e quanta gente está comentando. */
+const Stamp = ({ a, world }: { a: HltvArticle; world: PortalWorld }) => <span className="hl-stamp"><span className="hl-when">{newsWhen(a, world)}</span><Talk a={a} today={world} /></span>;
+
 function Lead({ a, star, clubId, ...page }: Page & { a: HltvArticle; star: Star | null; clubId: string | null }) {
   const { world, base, desk } = page;
   return (
@@ -137,7 +141,7 @@ function Lead({ a, star, clubId, ...page }: Page & { a: HltvArticle; star: Star 
           <Kicker fact={factOf(a, desk)} trust={a.trust} clubs={world.clubs} />
           <h2>{headlineOf(a)}</h2>
           <span className="hl-lead-line">{storyText(a).lead}</span>
-          <span className="hl-when">{newsWhen(a, desk.absWeek)}</span>
+          <Stamp a={a} world={world} />
         </span>
         <StoryArt a={a} star={star} clubId={clubId} {...page} eager />
       </span>
@@ -160,27 +164,14 @@ function News(page: Page & { medium: HltvArticle[]; briefs: HltvArticle[]; stori
                   <span className="hl-field" style={fieldColor(world, clubId)}><StoryArt a={a} star={star} clubId={clubId} {...page} /></span>
                   <Kicker fact={factOf(a, desk)} trust={a.trust} clubs={world.clubs} />
                   <h3>{headlineOf(a)}</h3>
-                  <span className="hl-when">{newsWhen(a, desk.absWeek)}</span>
+                  <Stamp a={a} world={world} />
                 </Go>
               </li>
             );
           })}
         </ol>
       )}
-      {briefs.length > 0 && (
-        <ol className="hl-briefs">
-          {briefs.map((a) => (
-            <li key={a.id}>
-              <Go href={pageHref(base, "noticia", a.id)}>
-                <span className="hl-when">{newsWhen(a, desk.absWeek)}</span>
-                <b>{headlineOf(a)}</b>
-                <Trust is={a.trust} />
-                <span className="hl-brief-clubs" aria-hidden="true">{a.clubIds.slice(0, 2).map((id) => <Logo key={id} id={id} clubs={world.clubs} />)}</span>
-              </Go>
-            </li>
-          ))}
-        </ol>
-      )}
+      <StoryDays list={briefs} world={world} base={base} />
       <a className="hl-more" href={base + "arquivo"}>{t("hltv.archive")}</a>
     </div>
   );
@@ -273,7 +264,7 @@ function Stars({ world, base, desk }: Page) {
 export default function Front({ world, base }: { world: PortalWorld; base: string }) {
   const { t } = useI18n(),
     desk = world.desk(),
-    { lead, medium, briefs } = frontPage(world.hltv.articles, world.absWeek, world.clubId),
+    { lead, medium, briefs } = frontPage(world.hltv.articles, world, world.clubId),
     page = { world, base, desk },
     stories = storiesOf(page, [...(lead ? [lead] : []), ...medium]);
   return (

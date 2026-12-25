@@ -10,6 +10,7 @@ import { advanceRumors } from './depth/transfers.ts';
 import { getAdvanceStops, openCalendarStops, syncDecisions } from './decisions.ts';
 import { absDay, addNote, firstDayOf, getDiary, MATCH_DAY, onCooldown, openDecision, setCooldown, wasShown, withDiary } from './diary.ts';
 import { sendFirstPress } from './firstDay.ts';
+import { tellWeekday } from './news.ts';
 import { absWeek, getUserClub } from './shared.ts';
 import { tellStory } from './story/story.ts';
 import type { DecisionRef, FmCareerState } from './types.ts';
@@ -42,12 +43,20 @@ function openFirstPress(state: FmCareerState): FmCareerState {
   return next === state ? state : openStory(next, { kind: 'MAIL', sourceId: next.inbox[0].id });
 }
 
+/** As notícias do circuito de um dia ao outro: o boato que vence e a pauta do dia. */
+export function advanceNews(state: FmCareerState, from = absDay(state), to = from): FmCareerState {
+  const monday = firstDayOf(absWeek(state));
+  let next = state;
+  for (let day = from; day <= to; day++) next = tellWeekday(advanceRumors(next, day), day - monday);
+  return next;
+}
+
 /** Abertura do dia, uma vez: prazos, calendário e, sem trava, os sorteios. */
 export function enterDay(state: FmCareerState): FmCareerState {
   const today = absDay(state);
   if (getDiary(state).enteredThrough >= today) return state;
   // A proposta combinada numa conversa chega mesmo em dia cheio: foi o que a resposta disse.
-  let next = openFirstPress(writeReminders(openCalendarStops(openComingOffer(advanceRumors(advanceTables(syncDecisions(withDiary(state, { enteredThrough: today }))))))));
+  let next = openFirstPress(writeReminders(openCalendarStops(openComingOffer(advanceNews(advanceTables(syncDecisions(withDiary(state, { enteredThrough: today }))))))));
   if (getDiary(next).day < MATCH_DAY && !getAdvanceStops(next).length) {
     next = rollListedSale(next);
     if (!getAdvanceStops(next).length) next = rollIncomingSale(next);
