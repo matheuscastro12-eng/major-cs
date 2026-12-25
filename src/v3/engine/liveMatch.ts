@@ -1052,16 +1052,17 @@ function aimAt(m: LiveMatchState, site: 'A' | 'B'): void {
 /** Quanto depois da flash o CT que avança sai do bomb, e quanto ele fica lá. */
 const PUSH_FLASH_SEC = 1.4;
 const PUSH_STAY_SEC = 16;
-/** Metros até o bomb reforçado em que o primeiro TR faz sair as granadas de quem o esperava. */
-const STACK_NADES_M = 40;
+/** Metros até onde a granada do bomb reforçado cai em que o primeiro TR faz ela sair: abre na frente dele, e cada porta tem a sua hora. */
+const STACK_NADES_M = 22;
 
-/** Quem recuou depois de um abate retoma o lugar dele antes da hora. Cru, o time sai de onde cada um parou. */
+/** Quem recuou depois de um abate retoma o lugar dele antes da hora. Cru, cada um segue de onde parou. */
 function backToPost(m: LiveMatchState, play: Play): void {
-  if (isSaving(m, 'TR') || m.roundElapsedSec < (m.braveAtSec?.TR ?? 0)) return;
-  for (const u of alive(m, 'TR')) {
+  const { side } = play;
+  if (isSaving(m, side) || m.roundElapsedSec < (m.braveAtSec?.[side] ?? 0)) return;
+  for (const u of alive(m, side)) {
     const [spot] = wayOf(m, play, u);
     if (u.progress < 1 || u.route.length || u.id === m.openerId || nodeOf(u) === spot || inContact(m, u)) continue;
-    if (play.kind !== 'DEFAULT' || u !== starOf(m, play)) setRoute(u, m.mapId, quietPath(m.mapId, nodeOf(u), spot));
+    if (play.kind !== 'DEFAULT' || u !== starOf(m, play)) setRoute(u, m.mapId, side === 'TR' ? quietPath(m.mapId, nodeOf(u), spot) : [spot]);
   }
 }
 
@@ -1071,11 +1072,13 @@ function runPlay(m: LiveMatchState): void {
   const play = call && livePlay(m, call.side);
   if (!play || callInForce(m, play.side)) return;
   const setup = m.roundPhase === 'setup';
-  if (setup && play.side === 'TR' && call.mastery !== 'RAW') backToPost(m, play);
+  if (setup && call.mastery !== 'RAW') backToPost(m, play);
   const open = OPENING_SEC[play.kind] ?? Infinity;
   if (setup && play.kind !== 'PUSH' && m.roundElapsedSec >= open) throwNades(m, play.side === 'TR' ? 'EARLY' : 'DOOR');
-  if (play.kind === 'STACK' && m.roundPhase === 'execute' && m.targetSite === play.site
-    && alive(m, 'TR').some((u) => metresTo(m, u, siteLandmark(m.mapId, play.site!)) < STACK_NADES_M)) throwNades(m, 'DOOR');
+  if (play.kind === 'STACK' && m.roundPhase === 'execute' && m.targetSite === play.site) {
+    const tr = alive(m, 'TR');
+    throwNades(m, 'DOOR', false, ({ at }) => tr.some((u) => metresTo(m, u, at) < STACK_NADES_M));
+  }
   if (play.kind !== 'PUSH' || !setup) return;
   const star = starOf(m, play);
   if (!star?.alive) return;
@@ -2487,6 +2490,8 @@ function regroupRetake(m: LiveMatchState, meta: MapMeta): LiveUnit[] {
   const together = retakesTogether(m);
   const going = alive(m, 'CT').filter((u) => nodeOf(u) === site || u.route.includes(site));
   const near = going.filter((u) => metresToBomb(m, u, site, meta) <= (together ? TOGETHER_M : REGROUP_M));
+  // A fumaça da retomada sai assim que quem a guarda chega perto: ela fecha a porta enquanto os outros se juntam. As flashes esperam por todos.
+  if (together) throwNades(m, 'DOOR', false, ({ kind, by }) => kind === 'smoke' && near.some((u) => slotOf(m, u) === by));
   const patience = DEFUSE_SECONDS.bare + REGROUP_M / RUN_SPEED + TAP_SLACK_SECONDS;
   if (near.length >= (together ? 3 : 2) || near.length === going.length || m.c4TimerSec < patience) {
     if (near.length) m.retakeGo = true;

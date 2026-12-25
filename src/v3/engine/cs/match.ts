@@ -14,7 +14,7 @@ import type { LineUp } from './ground.ts';
 import { reaches } from './nades.ts';
 import { tickSim } from './sim.ts';
 import { between, createSim, DOOR_POST, KEPT, roll, TICK } from './state.ts';
-import type { Bot, Report, Sim, Stage, Toss } from './state.ts';
+import type { Ask, Bot, Report, Sim, Stage, Toss } from './state.ts';
 
 /** Passo da partida com a engine: três passos dela. */
 export const ENGINE_STEP = 0.1;
@@ -379,63 +379,86 @@ const AHEAD_SEC = 2;
 
 /** Até quantos metros a pé alguém vai ao lugar ensaiado de uma granada, em vez de jogar de onde está. */
 const PLACE_M = 18;
+/** O dono da granada anda mais: já vai para o lugar dela estes segundos antes da saída, de até tantos metros a pé. */
+const LEAVE_SEC = 9;
+const LEAVE_M = 38;
+/** Quanto tempo depois do pedido o dono, interrompido por uma troca de tiro ou por outra granada, ainda volta à da jogada. */
+const AGAIN_SEC = 4;
+
+/** Quantas granadas deste tipo ele ainda tem. */
+const holds = (b: Bot | undefined, kind: UtilityId): number => (b?.alive ? b.nades.filter((k) => k === kind).length : 0);
 
 /**
- * Cada granada pedida vai para o dono dela ou, sem ele, para quem a tem e está mais perto. A ensaiada sai do lugar dela, e o
- * dono já espera nele quando a hora chega. Quem não joga espera as primeiras fumaças abrirem.
+ * Cada granada pedida vai para o dono dela ou, sem ele, para quem a tem e está mais perto: primeiro cada um com a própria, e só
+ * depois alguém assume a de quem caiu. A ensaiada sai do lugar dela, e o dono já espera nele quando a hora chega. Quem não joga
+ * espera as primeiras fumaças abrirem.
  */
 function hand(s: Sim, st: Stage): void {
   const w = st.world;
   const walk = (b: Bot, pro: LineUp) => w.reach(pro.cell)[w.nodeOf[b.cell]];
-  s.asks = s.asks.filter((ask) => {
+  const own = ({ by = -1, kind }: Ask) => Number(holds(s.bots[by], kind) > 0);
+  const away = ({ by = -1, at = 0, pro }: Ask) => (pro && at <= s.t && s.bots[by]?.alive ? walk(s.bots[by], pro) : 0);
+  s.asks = [...s.asks].sort((a, b) => own(b) - own(a) || away(a) - away(b)).flatMap((ask) => {
     const { side, kind, landmark, by = -1, at = 0, until = 0, hold = kind === 'smoke' ? SMOKE_HOLD_SEC : 0, pro } = ask;
     const owner = s.bots[by];
-    const has = owner?.alive && owner.nades.includes(kind);
+    const held = holds(owner, kind);
+    if (ask.sent !== undefined) {
+      if (held < ask.sent || s.t > until + AGAIN_SEC) return [];
+      if (owner.toss || owner.foe >= 0) return [ask];
+    }
     if (at > s.t) {
       // Com hora marcada, ele sai a tempo de estar lá com ela na mão.
-      if (pro && at < KEPT && has && !owner.toss && owner.foe < 0 && s.t >= at - walk(owner, pro) / RUN_THERE - AHEAD_SEC) {
+      if (pro && at < KEPT && held && !owner.toss && owner.foe < 0 && s.t >= at - walk(owner, pro) / RUN_THERE - AHEAD_SEC) {
         owner.toss = { ...toss(s, kind, pro.px, pro.py, pro.pz, KEPT), pro: { ...pro, from: KEPT } };
       }
-      return true;
+      return [ask];
     }
-    if (has && owner.toss) {
-      // Já no lugar dela, é só soltar. No meio de outro arremesso, o pedido espera por ele, e não por outro.
+    if (held && owner.toss) {
+      // Já no lugar dela, é só soltar.
       if (pro && owner.toss.kind === kind && owner.toss.pro?.from === KEPT) {
         const way = walk(owner, pro) / RUN_THERE;
         owner.toss = { ...owner.toss, by: s.t + way + PLACED_SEC, pro };
         if (hold) s.pack[side] = s.t + way + hold;
-        return false;
+        return [{ ...ask, sent: held }];
       }
-      if (until > s.t) return true;
+      // Um arremesso que ainda nem achou de onde sair dá a vez ao ensaiado; no meio de outro, o pedido espera por ele.
+      if (pro && owner.toss.pro?.until !== KEPT && owner.mode !== 'toss' && walk(owner, pro) <= LEAVE_M) owner.toss = null;
+      else if (until + (pro ? AGAIN_SEC : 0) > s.t) return [ask];
     }
     // Sem jogada, quem pede só diz o callout: a fumaça vai para a porta dele. Já fechada, fica para quem a tem escolher outra.
     const to = kind === 'smoke' && !pro ? st.ground.door(side, landmark, (d) => isShut(s, side, d.x, d.z)) : w.at(w.anchor(landmark));
-    if (!to) return false;
+    if (!to) return [];
     const from = pro ?? to;
     const far = (b: Bot) => Math.hypot(b.x - from.x, b.z - from.z);
-    const free = s.bots.filter((b) => b.alive && b.side === side && !b.toss && b.nades.includes(kind))
-      .sort((a, b) => Number(b === owner) - Number(a === owner) || Number(a.c4) - Number(b.c4) || far(a) - far(b))
+    // O dono que ficou longe demais do lugar passa a vez a quem está perto dele com a mesma granada.
+    const first = owner && !(pro && walk(owner, pro) > LEAVE_M) ? owner : null;
+    const free = s.bots.filter((b) => b.alive && b.side === side && !b.toss && b.nades.includes(kind) && (b === owner || !isKept(s, b, kind)))
+      .sort((a, b) => Number(b === first) - Number(a === first) || Number(a.c4) - Number(b.c4) || far(a) - far(b))
       .find((b) => pro || kind !== 'smoke' || reaches(st, b, { kind, ...to }));
-    if (!free) return until > s.t;
+    if (!free) return until > s.t ? [ask] : [];
     const way = pro ? walk(free, pro) : Infinity;
-    const placed = way <= PLACE_M;
+    const placed = way <= (free === owner ? LEAVE_M : PLACE_M);
     free.toss = pro && placed
       ? { ...toss(s, kind, pro.px, pro.py, pro.pz, way / RUN_THERE + PLACED_SEC), pro }
       : toss(s, kind, to.x, to.y + (kind === 'flash' ? 1.8 : 0), to.z, kind === 'flash' ? 11 : 9);
-    if (hold) s.pack[side] = s.t + hold + (placed ? way / RUN_THERE : 0);
-    return false;
+    if (hold && ask.sent === undefined) s.pack[side] = s.t + hold + (placed ? way / RUN_THERE : 0);
+    return placed && free === owner ? [{ ...ask, sent: held }] : [];
   });
 }
 
 /**
- * O lugar da granada que este guarda para a porta, quando a execução (ou a retomada) já corre e ele está perto: é ali, com a arma
- * na mão, que ele espera a hora.
+ * O lugar da granada que este guarda para a largada ou para a porta: é ali, com a arma na mão, que ele espera a hora. A da
+ * largada, quando o time está para sair; a da porta, com a execução (ou a retomada) já correndo e ele perto.
  */
 function doorSpot(m: LiveMatchState, s: Sim, st: Stage, b: Bot): number {
-  if (b.mode === 'toss') return -1;
-  const pro = s.asks.find((o) => o.by === b.i && o.at === KEPT && m.roundPhase === (o.pro?.after ? 'postplant' : 'execute') && b.nades.includes(o.kind))?.pro;
-  if (!pro) return -1;
-  return (b.post === DOOR_POST && b.goal === pro.cell) || st.world.reach(pro.cell)[st.world.nodeOf[b.cell]] <= PLACE_M ? pro.cell : -1;
+  // No meio de um arremesso, ou com outra da jogada já na mão, essa vem antes.
+  if (b.mode === 'toss' || s.asks.some((o) => o.by === b.i && o.sent !== undefined)) return -1;
+  const leaving = m.roundPhase === 'setup' && m.roundClockSec - m.executeAtClockSec < LEAVE_SEC;
+  const ask = s.asks.find((o) => o.by === b.i && o.at === KEPT && b.nades.includes(o.kind)
+    && (o.early ? leaving : m.roundPhase === (o.pro?.after ? 'postplant' : 'execute')));
+  if (!ask?.pro) return -1;
+  const { cell } = ask.pro;
+  return (b.post === DOOR_POST && b.goal === cell) || st.world.reach(cell)[st.world.nodeOf[b.cell]] <= (ask.early || b.side === 'CT' ? LEAVE_M : PLACE_M) ? cell : -1;
 }
 
 /** Esta granada é de um pedido que ainda não saiu: ele não a gasta antes. */

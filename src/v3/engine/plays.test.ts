@@ -3,7 +3,7 @@ import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { MAP_IDS, MAP_LANES, MAP_UNIT_POSITIONS } from '../data/maps.ts';
 import { MAP_PLAYS, PLAY_ROLES, playById, playsOf } from '../data/plays.ts';
-import type { Play } from '../data/plays.ts';
+import type { Play, PlayNade } from '../data/plays.ts';
 import { PLAY_THROWS } from '../data/playThrows.ts';
 import { RADAR_POINTS } from '../data/radarPoints.ts';
 import type { LiveMatchState, MapId, MapMeta, PlayerRole, PlayMastery, TeamBoard, UtilityId } from '../types.ts';
@@ -136,15 +136,16 @@ function landing(st: Stage, line: LineUp): { x: number; y: number; z: number } |
 }
 
 describe('a jogada na engine', () => {
-  it.each(MAP_IDS)('%s: cada granada prometida tem um lugar de onde ela cai no callout, e a fumaça não apaga o nosso fogo', (mapId) => {
+  it.each(MAP_IDS)('%s: cada granada prometida tem um lugar de onde ela cai no callout, a do stack sai do posto e a fumaça não apaga o nosso fogo', (mapId) => {
     const { meta, world } = stageOf(mapId);
-    for (const { id, nades } of MAP_PLAYS[mapId]) {
+    for (const { id, kind, men, nades } of MAP_PLAYS[mapId]) {
       expect(PLAY_THROWS[id], id).toHaveLength(nades.length);
       const ends = nades.map((nade, k) => {
         const line = playThrow(world, nade, PLAY_THROWS[id][k]);
         const end = landing(meta.stage!, line), at = world.at(world.anchor(nade.at));
         expect(Math.hypot(world.cellX(line.cell) - line.x, world.cellZ(line.cell) - line.z), `${id}: ${nade.by} ${nade.kind}`).toBeLessThan(0.4);
         expect(end && Math.hypot(end.x - at.x, end.z - at.z), `${id}: ${nade.by} ${nade.kind} ${nade.at}`).toBeLessThan(8);
+        if (kind === 'STACK') expect(world.reach(line.cell)[world.nodeOf[world.anchor(men[nade.by][0])]], `${id}: ${nade.by} longe do posto`).toBeLessThan(12);
         return { ...nade, ...end! };
       });
       for (const fire of ends) for (const smoke of ends) if (fire.kind === 'molotov' && smoke.kind === 'smoke' && fire.early === smoke.early) expect(Math.hypot(fire.x - smoke.x, fire.z - smoke.z), `${id}: fogo na fumaça`).toBeGreaterThan(SMOKE_R);
@@ -165,21 +166,30 @@ describe('a jogada na engine', () => {
         for (const n of m.sim?.nades ?? []) seen.set(n.id, n);
         for (const step of Object.keys(m.play!.done ?? {})) if (!due.has(step)) due.set(step, new Set(m.units.filter((u) => u.alive).map((u) => m.play!.men[u.id])));
       }
-      for (const nade of play.nades) {
-        if (!due.get(nade.early ? 'EARLY' : 'DOOR')?.has(nade.by)) continue;
+      const owed = play.nades.filter((nade, k) => {
+        // No stack cada porta tem a sua hora, e na retomada a fumaça sai antes da flash.
+        const hour = `DOOR${k}`;
+        return due.get(nade.early ? 'EARLY' : play.kind === 'STACK' || due.has(hour) ? hour : 'DOOR')?.has(nade.by);
+      });
+      // Uma granada no ar cumpre uma promessa só: primeiro a de quem prometeu, depois a de quem jogou por outro.
+      const air = new Set(seen.values());
+      const kept = (nade: PlayNade, mine: boolean): boolean => {
         const at = world.at(world.anchor(nade.at));
-        const hit = [...seen.values()].filter((n) => n.kind === nade.kind && Math.hypot(n.x - at.x, n.z - at.z) < 9);
-        asked++;
-        thrown += Number(hit.length > 0);
-        own += Number(hit.some((n) => m.play!.men[m.units[n.by].id] === nade.by));
-      }
+        const off = (n: { x: number; z: number }) => Math.hypot(n.x - at.x, n.z - at.z);
+        const [hit] = [...air].filter((n) => n.kind === nade.kind && off(n) < 9 && (!mine || m.play!.men[m.units[n.by].id] === nade.by)).sort((a, b) => off(a) - off(b));
+        return !!hit && air.delete(hit);
+      };
+      const rest = owed.filter((nade) => !kept(nade, true));
+      asked += owed.length;
+      own += owed.length - rest.length;
+      thrown += owed.length - rest.filter((nade) => !kept(nade, false)).length;
       if (play.side === 'CT' || !play.site || !m.c4Site) continue;
       plants++;
       right += Number(m.c4Site === play.site);
     }
     expect(asked).toBeGreaterThan(60);
-    expect(thrown / asked).toBeGreaterThan(0.75);
-    expect(own / asked).toBeGreaterThan(0.7);
+    expect(thrown / asked).toBeGreaterThan(0.88);
+    expect(own / asked).toBeGreaterThan(0.84);
     expect(plants).toBeGreaterThan(8);
     expect(right).toBe(plants);
   }, 120_000);

@@ -332,7 +332,7 @@ export interface BoardPlay {
   spots?: Partial<Record<PlayerRole, string>>;
 }
 
-export type PlayBeat = 'EARLY' | 'DOOR' | 'OUT' | 'BACK';
+export type PlayBeat = 'EARLY' | 'DOOR' | 'OUT' | 'BACK' | `DOOR${number}`;
 
 /** A jogada que o time chamou neste round, e a posição de cada um nela. */
 export interface PlayCall {

@@ -150,7 +150,7 @@ export function keepNades(m: LiveMatchState, { world }: Stage): void {
   if (!play || !m.sim || m.play!.mastery === 'RAW') return;
   const at = OPENING_SEC[play.kind];
   const when = at ? { at, until: at + ASK_SEC, hold: 0 } : { at: KEPT };
-  m.sim.asks.push(...play.nades.map((n, k) => ({ side: play.side, kind: n.kind, landmark: n.at, by: thrower(m, n), ...when, pro: playThrow(world, n, PLAY_THROWS[play.id][k], play.kind === 'RETAKE') })));
+  m.sim.asks.push(...play.nades.map((n, k) => ({ side: play.side, kind: n.kind, landmark: n.at, by: thrower(m, n), ...when, ...(n.early && { early: true }), pro: playThrow(world, n, PLAY_THROWS[play.id][k], play.kind === 'RETAKE') })));
 }
 
 /** Ainda não chegou ao lugar da granada que ele guarda para a porta. */
@@ -159,13 +159,19 @@ export function carriesDoor({ sim, units }: LiveMatchState, u: LiveUnit): boolea
   return !!sim && !atDoor(sim.bots[i]) && sim.asks.some(({ at, by }) => at === KEPT && by === i);
 }
 
-/** Chegou a hora das granadas da largada, ou das da porta. `hold` faz quem entra esperar a fumaça abrir. */
-export function throwNades(m: LiveMatchState, step: 'EARLY' | 'DOOR', hold = false): void {
+/**
+ * Chegou a hora das granadas da largada, ou das da porta. `hold` faz quem entra esperar a fumaça abrir. Com `near`, cada uma
+ * tem a hora dela: sai quando chega alguém na porta que ela fecha.
+ */
+export function throwNades(m: LiveMatchState, step: 'EARLY' | 'DOOR', hold = false, near?: (nade: PlayNade) => boolean): void {
   const play = livePlay(m, m.userSide);
-  if (!play || !m.sim || !beat(m, step)) return;
+  if (!play || !m.sim || !(near || beat(m, step))) return;
   const { t, asks } = m.sim;
   const raw = m.play!.mastery === 'RAW';
-  const due = play.nades.filter((n) => (step === 'EARLY') === (n.early === true)).map((n) => ({ ...n, by: thrower(m, n) }));
+  const due = play.nades
+    .filter((n, k) => (step === 'EARLY') === (n.early === true) && (!near || (near(n) && beat(m, `DOOR${k}`))))
+    .map((n) => ({ ...n, by: thrower(m, n) }));
+  if (!due.length) return;
   const now = (kind: UtilityId) => {
     const at = t + (kind === 'flash' && hold ? craftOf(m, play.side).flash : 0);
     return { at, until: at + ASK_SEC, ...((!hold || raw) && { hold: 0 }) };
