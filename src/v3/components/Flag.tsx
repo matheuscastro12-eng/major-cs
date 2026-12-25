@@ -1,4 +1,5 @@
 import { FLAGS } from "./flags";
+import "./flag.css";
 
 /** A bandeira de um país pelo código de duas letras. País sem desenho mostra o código. Quem usa põe o nome ao lado: ela não fala. */
 export default function Flag({ code }: { code: string }) {

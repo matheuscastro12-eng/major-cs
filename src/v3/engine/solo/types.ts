@@ -42,7 +42,8 @@ export interface SoloPlayer {
   age: number;
   /** ISO de duas letras. */
   nationality: string;
-  city: string;
+  /** Só em save antigo, que a pedia na criação. */
+  city?: string;
   region: RegionId;
   role: PlayerRole;
   archetype: SoloArchetype;
@@ -63,7 +64,7 @@ export interface CreateSoloInput {
   /** 16..19. */
   age: number;
   nationality?: string;
-  city: string;
+  city?: string;
   role: PlayerRole;
   archetype: SoloArchetype;
   appearance?: Partial<SoloAppearance>;

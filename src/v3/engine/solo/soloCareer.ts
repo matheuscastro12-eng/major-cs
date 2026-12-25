@@ -7,7 +7,7 @@ import { MAP_IDS } from '../../data/maps.ts';
 import {
   ACADEMY_PROSPECTS_POOL, buildPlayer, getClubById, marketSalaryK, PLAYER_ROLES, REAL_CLUBS, regionOfNation,
 } from '../../data/realTeams.ts';
-import type { ClubTier, RealClub, RegionId } from '../../data/realTeams.ts';
+import type { ClubTier, RealClub, RealPlayer, RegionId } from '../../data/realTeams.ts';
 import { getActiveTournamentForWeek, getCalendarWeek, MAJOR_FIELD, opensTwoWeeks, SEASON_WEEKS, VENUE_THEMES } from '../../data/tournaments.ts';
 import type { Tournament } from '../../data/tournaments.ts';
 import type { ClubInfo, FormResult, LiveMatchState, MapId, NewsItem, PlayerAttributes, PlayerRole, PrepCard, VetoState } from '../../types.ts';
@@ -25,6 +25,7 @@ import { readSave, writeSave } from '../storage.ts';
 import type { SaveStorage } from '../storage.ts';
 import {
   DEFAULT_APPEARANCE, GEAR_FORM, HOME_MORALE, ROLE_CORE, SCOUTED_MAPS, SOLO_ACTIONS, SOLO_ARCHETYPES, SOLO_BUYS, SOLO_LADDER, SOLO_LIFE_EVENTS, SOLO_PERKS, SOLO_SPONSORS,
+  START_MORALE,
 } from './content.ts';
 import { getSoloAttributes } from './keyMoments.ts';
 import {
@@ -43,10 +44,12 @@ import type {
 export type * from './types.ts';
 export * from './content.ts';
 export {
-  createMomentMinigame, generateSoloKeyMoment, GESTURE_SWING_PCT, gestureChance, getSoloAttributes, MAX_MOMENTS_PER_MATCH, minigameForChoice, momentOutcomes, resolveSoloKeyMoment,
-  STAGE_PRESSURE, STAGE_PUSH, tickSoloMatch,
+  createMomentMinigame, generateSoloKeyMoment, GESTURE_SWING_PCT, gestureChance, getSoloAttributes, MAX_MOMENTS_PER_MATCH, minigameForChoice, momentOdds, momentOutcomes,
+  resolveSoloKeyMoment, tickSoloMatch,
 } from './keyMoments.ts';
 export type { MomentOutcome, ResolvedMoment } from './keyMoments.ts';
+export { homeEvents, isHomeVenue, STAGE_PRESSURE, STAGE_PUSH, stagePoints } from './home.ts';
+export type { HomeEvent } from './home.ts';
 export { computeHltvRace, computeMajorMvpRace } from './race.ts';
 export { getSoloMajorMove, mergeRows, soloSkillLevels } from './receipts.ts';
 export type { SoloMajorMove } from './receipts.ts';
@@ -111,13 +114,26 @@ export function soloStart({ role, archetype, age, seed }: Pick<CreateSoloInput, 
   };
 }
 
-export interface SoloSuitor { clubId: string; clubName: string; /** O titular que ele teria de passar. */ holder: { nick: string; overall: number } }
-/** Quem procura esta função na região: os clubes da base do circuito com o titular mais fraco nela. É por ele que o olheiro mede o jogador. */
-export const soloSuitors = (role: PlayerRole, region: RegionId, count = 3): SoloSuitor[] =>
-  REAL_CLUBS.filter((c) => c.tier === 3 && c.region === region)
-    .map((c) => ({ club: c, holder: c.players.find((p) => p.isStarter && p.role === role)! }))
-    .sort((a, b) => a.holder.overall - b.holder.overall || a.club.vrsRank - b.club.vrsRank).slice(0, count)
-    .map(({ club, holder: { nick, overall } }) => ({ clubId: club.id, clubName: club.name, holder: { nick, overall } }));
+/** O primeiro contrato de quem entra pela academia. */
+export const ACADEMY_DEAL = { salaryK: 0.3, monthsLeft: 12 };
+/** Quem tem academia é a base do circuito. */
+const isAcademy = (c: Pick<RealClub, 'tier' | 'region'>, region: RegionId): boolean => c.tier === 3 && c.region === region;
+/** Em quantos clubes desta região um novato pode começar. */
+export const soloAcademies = (region: RegionId): number => REAL_CLUBS.filter((c) => isAcademy(c, region)).length;
+
+/** O titular da função neste clube: é a vaga dele que o jogador disputa. */
+export const soloHolder = (club: RealClub, role: PlayerRole): RealPlayer => club.players.find((p) => p.isStarter && p.role === role)!;
+
+export interface SoloSuitor { clubId: string; clubName: string; holder: { nick: string; overall: number } }
+/** Quem procura esta função na região: três academias sorteadas entre a metade com o titular mais fraco nela. O primeiro contrato é de uma das três. */
+export function soloSuitors({ role, nationality, seed }: Pick<CreateSoloInput, 'role'> & { nationality: string; seed: number }): SoloSuitor[] {
+  const region = regionOfNation(nationality);
+  const weakest = REAL_CLUBS.filter((c) => isAcademy(c, region)).map((club) => ({ club, holder: soloHolder(club, role) }))
+    .sort((a, b) => a.holder.overall - b.holder.overall || a.club.vrsRank - b.club.vrsRank);
+  return shuffle(makeRng(seed), weakest.slice(0, Math.ceil(weakest.length / 2))).slice(0, 3)
+    .map(({ club, holder: { nick, overall } }) => ({ clubId: club.id, clubName: club.name, holder: { nick, overall } }))
+    .sort((a, b) => a.holder.overall - b.holder.overall);
+}
 
 /** Jogador novo, sem um dólar e com 16 a 19 anos. Nick vazio lança erro. */
 export function createSoloCareer(input: CreateSoloInput): SoloCareerState {
@@ -128,10 +144,10 @@ export function createSoloCareer(input: CreateSoloInput): SoloCareerState {
   const region = regionOfNation(nationality);
   const { age, attributes, overall, potential } = soloStart({ ...input, seed });
   const player: SoloPlayer = {
-    id: SOLO_PLAYER_ID, nick, age, nationality, city: input.city.trim() || 'São Paulo', region, role: input.role,
+    id: SOLO_PLAYER_ID, nick, age, nationality, ...(input.city && { city: input.city }), region, role: input.role,
     archetype: input.archetype, appearance: { ...DEFAULT_APPEARANCE, ...input.appearance },
     attributes, progress: attributes.map(() => 0), overall, potential,
-    perks: [], morale: 78, fatigue: 10,
+    perks: [], morale: START_MORALE, fatigue: 10,
   };
   const clubs: SoloClubStanding[] = REAL_CLUBS.map(({ id, vrsPoints, vrsRank, tier, region: home, form }) =>
     ({ id, vrsPoints, vrsRank, tier, region: home, form: [...form] }));
@@ -145,19 +161,14 @@ export function createSoloCareer(input: CreateSoloInput): SoloCareerState {
     lastMatchAbsWeek: null, liveMatch: null, history: [], news: [], nextSerial: 1,
   };
   if (input.startPath === 'ACADEMIA') {
-    const [club] = shuffle(makeRng(seed), clubs.filter((c) => c.tier === 3 && c.region === region));
-    if (club) {
-      core = {
-        ...core, coachTrust: START_TRUST.ACADEMIA,
-        contract: { clubId: club.id, rolePromise: 'ACADEMIA', salaryK: 0.3, monthsLeft: 12 },
-      };
-    }
+    const { clubId } = pick(makeRng(seed), soloSuitors({ role: input.role, nationality, seed }));
+    core = { ...core, coachTrust: START_TRUST.ACADEMIA, contract: { clubId, rolePromise: 'ACADEMIA', ...ACADEMY_DEAL } };
   }
   const state = migrateSoloCareer(core, radarFacts);
   const home = getSoloClub(state);
   return pushNews(state, {
     category: 'Equipe', title: home ? `${nick} entra na base da ${home.name}` : `${nick} abre a fila da ladder`,
-    body: `${player.city}, ${age} anos. ${home ? 'Uma cadeira na academia e um ano para provar.' : 'Um PC parcelado, um sonho e a fila das duas da manhã.'}`,
+    body: `${age} anos. ${home ? 'Uma cadeira na academia e um ano para provar.' : 'Um PC parcelado, um sonho e a fila das duas da manhã.'}`,
   });
 }
 

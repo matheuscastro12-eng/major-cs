@@ -3,9 +3,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getClubById } from "../../data/realTeams";
 import * as S from "../../engine/solo/soloCareer";
-import { getLocale, LOCALES, setLocale } from "../../i18n";
+import { formatNumber, getLocale, LOCALES, setLocale } from "../../i18n";
 import Solo from "../SoloCareerShell";
-import { nextPoint, signedPoints } from "./soloText";
+import { arenaText, nextPoint, signedPoints } from "./soloText";
 import { weekBeat, weekSteps } from "./weekBeat";
 
 const base = S.createSoloCareer({ nick: "kaue", age: 17, nationality: "BR", city: "Curitiba", archetype: "AGRO_ENTRY", role: "ENTRY", seed: 7 });
@@ -74,6 +74,16 @@ describe("semana do Solo na tela", () => {
     }
     // Sem nenhuma semana em que o sorteio muda, o teste não provaria nada.
     expect(moved).toBeGreaterThan(0);
+  });
+
+  it("arena cheia: o topo diz quanto a torcida soma para quem é do país e quanto tira de quem vem de fora", () => {
+    const full = S.STAGE_PRESSURE.MAXIMA,
+      at = (nationality: string, perks: S.SoloPerkId[] = [], pressure: S.SoloFixture["pressure"] = "MAXIMA") => arenaText({ nationality, perks }, { venue: "rio", pressure });
+    expect(at("BR")).toBe(`Em casa: a torcida soma ${formatNumber(full / 2)} no acerto de cada momento`);
+    expect(at("SE")).toBe(`Arena cheia: ela tira ${full} do acerto de cada momento`);
+    expect(at("SE", ["PULSO_PALCO"])).toBe(`Arena cheia: ela soma ${formatNumber(full / 2)} no acerto de cada momento`);
+    // Sem arena cheia, o topo continua com o palpite da torcida.
+    expect(at("BR", [], "MEDIA")).toBeNull();
   });
 
   it("a imprensa pergunta e a resposta sai ali mesmo, com o que cada uma mexe", () => {

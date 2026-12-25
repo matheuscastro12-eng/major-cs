@@ -3,9 +3,9 @@
   --up-bg: color-mix(in srgb, var(--positive) 12%, var(--panel));
   --down-bg: color-mix(in srgb, var(--negative) 12%, var(--panel));
 }
-.nick-row { display: flex; align-items: baseline; justify-content: space-between; }
-.nick-row small { color: var(--gray); font: 600 13px var(--sans); font-variant-numeric: tabular-nums; letter-spacing: 0; }
-.nick-row small[data-full] { color: var(--orange); }
+/* Sem clube, a marca dele é a bandeira. */
+.clubMark > .flag { width: 57px; height: 38px; }
+@media (max-width: 700px) { .clubMark > .flag { width: 45px; height: 30px; } }
 .soloShell .fm-effects { margin-top: 6px; }
 .soloShell .fm-effects > span { max-width: 100%; white-space: normal; }
 .soloShell .fm-effects > span:not([data-tone]) { padding: 2px 6px; border-radius: 4px; background: var(--raised); color: var(--text); font-weight: 700; }

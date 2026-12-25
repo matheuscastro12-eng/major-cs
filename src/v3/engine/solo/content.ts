@@ -9,35 +9,23 @@ import type {
   SoloEffects, SoloLifeEvent, SoloMomentKind, SoloPerkId, SoloSponsor,
 } from './types.ts';
 
-/** Os países da criação, pela região em que cada um joga (regionOfNation), com sugestões de cidade: a pessoa pode escrever outra. */
-export const SOLO_CITIES: Record<string, string[]> = {
+/** A moral de quem começa a carreira. */
+export const START_MORALE = 78;
+
+/** Os países da criação, pela região em que cada um joga (regionOfNation). */
+export const SOLO_COUNTRIES: readonly string[] = [
   // América do Sul
-  BR: ['São Paulo', 'Rio de Janeiro', 'Belo Horizonte', 'Curitiba', 'Porto Alegre', 'Recife', 'Salvador', 'Fortaleza', 'Brasília', 'Goiânia', 'Manaus'],
-  AR: ['Buenos Aires', 'Córdoba', 'Rosario', 'Mendoza'], UY: ['Montevideo', 'Salto'], CL: ['Santiago', 'Valparaíso', 'Concepción'], PE: ['Lima', 'Arequipa', 'Trujillo'],
-  CO: ['Bogotá', 'Medellín', 'Cali', 'Barranquilla'], PY: ['Asunción', 'Ciudad del Este'], BO: ['La Paz', 'Santa Cruz de la Sierra', 'Cochabamba'],
-  EC: ['Quito', 'Guayaquil', 'Cuenca'], VE: ['Caracas', 'Maracaibo', 'Valencia'], GT: ['Ciudad de Guatemala', 'Quetzaltenango'],
+  'BR', 'AR', 'UY', 'CL', 'PE', 'CO', 'PY', 'BO', 'EC', 'VE', 'GT',
   // CIS
-  RU: ['Moscow', 'Saint Petersburg', 'Novosibirsk', 'Yekaterinburg', 'Kazan'], UA: ['Kyiv', 'Kharkiv', 'Odesa', 'Lviv', 'Dnipro'], KZ: ['Almaty', 'Astana', 'Shymkent', 'Karaganda'],
-  BY: ['Minsk', 'Gomel', 'Brest'], UZ: ['Tashkent', 'Samarkand'], AM: ['Yerevan', 'Gyumri'], AZ: ['Baku', 'Ganja'], KG: ['Bishkek', 'Osh'], GE: ['Tbilisi', 'Batumi', 'Kutaisi'],
+  'RU', 'UA', 'KZ', 'BY', 'UZ', 'AM', 'AZ', 'KG', 'GE',
   // América do Norte
-  US: ['Los Angeles', 'New York', 'Dallas', 'Chicago', 'Seattle'], CA: ['Toronto', 'Montréal', 'Vancouver', 'Calgary'], MX: ['Ciudad de México', 'Guadalajara', 'Monterrey', 'Tijuana'],
+  'US', 'CA', 'MX',
   // Ásia e Oceania
-  CN: ['Shanghai', 'Beijing', 'Chengdu', 'Guangzhou', 'Wuhan'], MN: ['Ulaanbaatar', 'Erdenet', 'Darkhan'], JP: ['Tokyo', 'Osaka', 'Nagoya', 'Fukuoka'], KR: ['Seoul', 'Busan', 'Incheon'],
-  AU: ['Sydney', 'Melbourne', 'Brisbane', 'Perth'], NZ: ['Auckland', 'Wellington', 'Christchurch'], IN: ['Mumbai', 'New Delhi', 'Bengaluru', 'Hyderabad'], ID: ['Jakarta', 'Surabaya', 'Bandung'],
-  MY: ['Kuala Lumpur', 'George Town', 'Johor Bahru'], PK: ['Karachi', 'Lahore', 'Islamabad'], JO: ['Amman', 'Irbid'], LB: ['Beirut', 'Tripoli'], SA: ['Riyadh', 'Jeddah', 'Dammam'],
-  IQ: ['Baghdad', 'Erbil', 'Basra'], PS: ['Ramallah', 'Nablus', 'Gaza'],
+  'CN', 'MN', 'JP', 'KR', 'AU', 'NZ', 'IN', 'ID', 'MY', 'PK', 'JO', 'LB', 'SA', 'IQ', 'PS',
   // Europa, e África, que joga o circuito europeu
-  PT: ['Lisboa', 'Porto', 'Braga', 'Coimbra'], ES: ['Madrid', 'Barcelona', 'Valencia', 'Sevilla'], FR: ['Paris', 'Lyon', 'Marseille', 'Toulouse'], DE: ['Berlin', 'Köln', 'Hamburg', 'München'],
-  GB: ['London', 'Manchester', 'Birmingham', 'Glasgow'], IE: ['Dublin', 'Cork', 'Galway'], NL: ['Amsterdam', 'Rotterdam', 'Utrecht', 'Eindhoven'], BE: ['Bruxelles', 'Antwerpen', 'Gent', 'Liège'],
-  LU: ['Luxembourg', 'Esch-sur-Alzette'], CH: ['Zürich', 'Genève', 'Basel', 'Bern'], AT: ['Wien', 'Graz', 'Salzburg'], IT: ['Milano', 'Roma', 'Torino', 'Napoli'],
-  DK: ['København', 'Aarhus', 'Odense', 'Aalborg'], SE: ['Stockholm', 'Göteborg', 'Malmö', 'Uppsala'], NO: ['Oslo', 'Bergen', 'Trondheim'], FI: ['Helsinki', 'Tampere', 'Turku', 'Oulu'],
-  IS: ['Reykjavík', 'Akureyri'], PL: ['Warszawa', 'Kraków', 'Wrocław', 'Poznań', 'Katowice'], CZ: ['Praha', 'Brno', 'Ostrava'], SK: ['Bratislava', 'Košice', 'Žilina'],
-  HU: ['Budapest', 'Debrecen', 'Szeged'], RO: ['București', 'Cluj-Napoca', 'Timișoara', 'Iași'], MD: ['Chișinău', 'Bălți'], BG: ['Sofia', 'Plovdiv', 'Varna'], GR: ['Athens', 'Thessaloniki', 'Patras'],
-  TR: ['İstanbul', 'Ankara', 'İzmir', 'Antalya'], RS: ['Beograd', 'Novi Sad', 'Niš'], HR: ['Zagreb', 'Split', 'Rijeka'], SI: ['Ljubljana', 'Maribor'], BA: ['Sarajevo', 'Banja Luka', 'Mostar'],
-  MK: ['Skopje', 'Bitola'], ME: ['Podgorica', 'Nikšić'], AL: ['Tiranë', 'Durrës'], XK: ['Prishtinë', 'Prizren'], LT: ['Vilnius', 'Kaunas', 'Klaipėda'], LV: ['Rīga', 'Daugavpils', 'Liepāja'],
-  EE: ['Tallinn', 'Tartu'], IL: ['Tel Aviv', 'Haifa'], ZA: ['Johannesburg', 'Cape Town', 'Durban', 'Pretoria'], AO: ['Luanda', 'Huambo', 'Benguela'], MZ: ['Maputo', 'Beira', 'Nampula'],
-  CV: ['Praia', 'Mindelo'], MA: ['Casablanca', 'Rabat', 'Marrakech'], DZ: ['Alger', 'Oran'], TN: ['Tunis', 'Sfax'], EG: ['Cairo', 'Alexandria', 'Giza'], NG: ['Lagos', 'Abuja'],
-};
+  'PT', 'ES', 'FR', 'DE', 'GB', 'IE', 'NL', 'BE', 'LU', 'CH', 'AT', 'IT', 'DK', 'SE', 'NO', 'FI', 'IS', 'PL', 'CZ', 'SK', 'HU', 'RO', 'MD', 'BG',
+  'GR', 'TR', 'RS', 'HR', 'SI', 'BA', 'MK', 'ME', 'AL', 'XK', 'LT', 'LV', 'EE', 'IL', 'ZA', 'AO', 'MZ', 'CV', 'MA', 'DZ', 'TN', 'EG', 'NG',
+];
 
 /** Do mais claro ao mais escuro. */
 export const SKIN_TONES: SkinTone[] = ['CLARA', 'ROSADA', 'MEDIA', 'DOURADA', 'MORENA', 'PARDA', 'ESCURA', 'NEGRA'];

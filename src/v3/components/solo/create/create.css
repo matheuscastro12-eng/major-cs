@@ -1,0 +1,270 @@
+/* A criação do jogador do Solo e o primeiro contrato: ele à esquerda, no quarto dele, com o botão embaixo; à direita, uma aba de escolhas por vez. */
+main:has(> .cr) { padding-block: 20px 32px; }
+.cr { display: grid; grid-template-columns: 420px minmax(0, 1fr); align-items: start; gap: 0 40px; }
+.cr :is(small, h2, legend, caption, th, dt) { letter-spacing: 0; text-transform: none; }
+.cr em { color: var(--orange); font-style: normal; font-weight: 700; }
+.cr-left { position: sticky; top: 16px; display: grid; gap: 16px; }
+
+/* A câmera: o quarto preenche a janela, e o jogador fica sempre encostado embaixo, com a camisa à vista. */
+.cr-cam { position: relative; overflow: hidden; height: clamp(280px, calc(100dvh - 372px), 480px); background: #10161f; container-type: size; }
+.cr-cam > div { position: absolute; bottom: 0; left: 50%; width: max(100cqw, 87.5cqh); aspect-ratio: 7 / 8; transform: translateX(-50%); }
+.cr-cam .cam-room { display: block; width: 100%; height: 100%; }
+.cr-cam span { position: absolute; bottom: 0; left: 14.286%; width: 71.43%; aspect-ratio: 5 / 6; }
+.cr-cam span > svg { display: block; width: 100%; height: 100%; }
+
+.cr-me { display: grid; gap: 14px; }
+.cr-id { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px 20px; }
+.cr-nick { display: block; color: var(--gray); font: 500 13px/18px var(--sans); }
+.cr-nick > span { display: flex; justify-content: space-between; }
+.cr-nick small { color: inherit; font: inherit; }
+.cr-nick small[data-full] { color: var(--orange); }
+.cr-nick input { width: 100%; height: 48px; min-height: 48px; margin-top: 4px; padding: 0 12px; border-color: var(--control-edge); font: 800 30px/36px var(--display); }
+.cr-id p { grid-row: 2; grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin: 0; color: var(--text); font: 600 15px/20px var(--sans); }
+.cr-id p > span { color: var(--gray); font-weight: 500; }
+.cr-id p > span::before { content: "·"; margin-inline-end: 8px; }
+.cr-id dl { display: flex; gap: 20px; margin: 0; }
+.cr-id dt { color: var(--gray); font: 500 13px/18px var(--sans); }
+.cr-id dd { margin: 4px 0 0; color: var(--text); font: 800 44px/48px var(--display); }
+.cr-id dl > div + div dd { color: var(--gray); }
+.cr-go .action { width: 100%; min-height: 56px; font-size: 20px; }
+
+.cr h1 { margin: 0 0 14px; font: 800 40px/42px var(--display); }
+.cr-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-bottom: 1px solid var(--line); }
+.cr-tabs > button { display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; min-height: 60px; padding: 8px 14px 10px; border: 0; border-radius: 0; background: none; color: var(--text); text-align: start; }
+.cr-tabs b { font: 700 21px/24px var(--display); }
+.cr-tabs > button:has(svg) { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.cr-tabs span { position: relative; overflow: hidden; width: 44px; height: 44px; border-radius: 50%; background: var(--raised); }
+.cr-tabs svg { position: absolute; top: -8px; left: -9px; width: 62px; height: auto; }
+.cr-tabs small { overflow: hidden; color: var(--gray); font: 500 13px/18px var(--sans); text-overflow: ellipsis; white-space: nowrap; }
+.cr-tabs > button[aria-selected="true"] { background: var(--wash); box-shadow: inset 0 -3px var(--orange); }
+.cr-tabs > button[aria-selected="true"] b { color: var(--orange); }
+
+.cr-panel { display: grid; gap: 14px; padding-top: 16px; }
+.cr fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.cr :is(legend, h2, caption) { min-height: 0; margin: 0 0 8px; padding: 0; border: 0; color: var(--text); font: 700 18px/22px var(--display); text-align: start; }
+
+/* Escolha: o rádio cobre o cartão inteiro, e teclado e toque funcionam como em qualquer rádio. */
+.cr-pick { display: grid; gap: 8px; }
+.cr-pick legend { float: inline-start; width: 100%; }
+.cr-pick label { position: relative; display: grid; align-content: center; min-height: 44px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font: 500 14px/20px var(--sans); cursor: pointer; overflow-wrap: break-word; }
+.cr-pick input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; opacity: 0; cursor: inherit; }
+.cr-pick label:hover { border-color: var(--control-edge); }
+.cr-pick label:has(:checked) { border-color: var(--orange); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
+.cr-pick label:has(:focus-visible) { outline: 2px solid var(--orange); outline-offset: 2px; }
+
+.cr-roles { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.cr-roles legend, .cr-styles legend, .cr-ages legend { grid-column: 1 / -1; }
+.cr-roles label { grid-template: "icon name" auto "icon ovr" auto / 30px minmax(0, 1fr); gap: 0 10px; min-height: 60px; padding: 8px 12px; }
+.cr-roles svg { grid-area: icon; align-self: center; color: var(--gray); }
+.cr-roles label > b { grid-area: name; font: 700 21px/24px var(--display); }
+.cr-roles label > span { grid-area: ovr; color: var(--gray); font: 500 13px/18px var(--sans); }
+.cr-roles span b { color: var(--text); font-weight: 700; }
+.cr-roles label:has(:checked) svg { color: var(--orange); }
+.cr .cr-say { margin: 0; color: var(--text); font: 500 16px/24px var(--sans); }
+
+.cr-what { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 32px; }
+.cr-what table { width: 100%; border-collapse: collapse; }
+.cr-what :is(tbody tr, li) { height: 34px; border-top: 1px solid var(--line); }
+.cr-what :is(tr, th, td) { padding: 0; border: 0; background: none; }
+.cr-what thead :is(th, td) { padding-bottom: 4px; color: var(--gray); font: 500 13px/18px var(--sans); text-align: end; }
+.cr-what tbody th { color: var(--text); font: 500 14px/20px var(--sans); text-align: start; }
+.cr-what tbody td { color: var(--text); font: 800 20px/24px var(--display); text-align: end; white-space: nowrap; }
+.cr-what tbody td em { display: inline-block; min-width: 24px; font: 700 14px/20px var(--sans); }
+.cr-what caption { caption-side: top; margin-bottom: 0; }
+.cr-what h2 { display: block; margin: 0; }
+.cr .cr-what p { display: flex; justify-content: space-between; gap: 12px; margin: 0 0 4px; color: var(--gray); font: 500 13px/18px var(--sans); }
+.cr-what ul { margin: 0; padding: 0; list-style: none; }
+.cr-what li { display: grid; grid-template-columns: 26px minmax(0, auto) minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.cr-what li .crest { width: 26px; height: 26px; }
+.cr-what li b { font: 600 14px/20px var(--sans); }
+.cr-what li small { overflow: hidden; color: var(--gray); font: 500 13px/18px var(--sans); text-overflow: ellipsis; white-space: nowrap; }
+.cr-what li strong { font: 800 20px/24px var(--display); }
+
+.cr-styles { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.cr-styles label { align-content: start; gap: 2px; padding: 8px 12px; }
+.cr-styles label > b { font: 600 14px/18px var(--sans); }
+.cr-styles label > span { display: flex; flex-wrap: wrap; gap: 0 8px; color: var(--gray); font: 500 13px/18px var(--sans); }
+
+/* As nove habilidades: a parte acesa é a que o estilo põe. */
+.cr-skills { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 28px; margin: 0; }
+.cr-skills > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 2px 8px; }
+.cr-skills dt { color: var(--text); font: 500 14px/20px var(--sans); }
+.cr-skills dd { margin: 0; font: 800 20px/22px var(--display); }
+.cr-skills dd em { margin-inline-end: 4px; font: 700 14px/20px var(--sans); }
+.cr-skills i { position: relative; grid-column: 1 / -1; display: block; overflow: hidden; width: auto; height: 5px; margin: 0; border-radius: 0; animation: none; background: var(--line); }
+.cr-skills i::before, .cr-skills i::after { content: ""; position: absolute; inset: 0; background: var(--orange); transform: scaleX(var(--v)); transform-origin: 0 50%; transition: transform var(--m-count, 420ms) var(--m-out, ease-out); }
+.cr-skills i::after { background: var(--gray); transform: scaleX(var(--b)); }
+
+.cr-face { position: relative; }
+.cr-shuffle { position: absolute; z-index: 1; top: 8px; right: 0; min-height: 36px; padding: 6px 14px; border-color: var(--control-edge); background: none; color: var(--text); }
+.cr-faces { grid-template-columns: repeat(auto-fill, 78px); }
+.cr-faces legend, .cr-inks legend { grid-column: 1 / -1; }
+.cr-faces label { overflow: hidden; height: 84px; }
+.cr-faces label > span { position: absolute; inset: 0; overflow: hidden; }
+.cr-faces svg { position: absolute; top: -12px; left: 50%; width: 118px; height: auto; transform: translateX(-50%); }
+.cr-faces[data-of="hairStyle"] svg { top: 3px; }
+.cr-faces[data-of="facialHair"] svg { top: -20px; }
+.cr-face { grid-template-columns: 422px minmax(0, 1fr); gap: 14px 16px; }
+.cr-face > fieldset { align-content: start; }
+.cr-face > :is([data-of="face"], [data-of="skinTone"], [data-of="hairStyle"]) { grid-column: 1 / -1; }
+.cr-inks { display: flex; flex-wrap: wrap; align-items: start; }
+.cr-inks legend { flex: 1 0 100%; margin: 0; }
+.cr-inks label { flex: 0 1 52px; min-height: 40px; padding: 5px; }
+.cr-inks i { display: block; width: 100%; height: 28px; margin: 0; border-radius: 0; animation: none; }
+
+.cr-regions { display: grid; grid-template-columns: repeat(5, auto); gap: 8px; }
+.cr-regions button { display: grid; align-content: center; min-height: 60px; padding: 8px 12px; background: var(--panel); color: var(--text); text-align: start; }
+.cr-regions b { font: 700 18px/22px var(--display); }
+.cr-regions small { color: var(--gray); font: 500 13px/18px var(--sans); }
+.cr-regions button[aria-pressed="true"] { border-color: var(--orange); background: var(--wash); }
+.cr-nations { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 2px 8px; }
+.cr-nations legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.cr-nations label { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 4px 8px; border-color: transparent; background: none; }
+.cr .cr-home { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 0 14px; min-height: 60px; margin: 0; color: var(--gray); font: 500 14px/20px var(--sans); }
+.cr-home .flag { width: 36px; height: 24px; }
+.cr-home b { display: block; color: var(--text); font-weight: 600; }
+.cr-home em { font: 800 28px/30px var(--display); }
+.cr-pair > fieldset { align-content: start; }
+.cr-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 32px; }
+.cr-ages { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.cr-ages label { padding: 8px 12px; }
+.cr-ages span b { white-space: nowrap; }
+.cr-ages label > b { font: 800 28px/30px var(--display); }
+.cr-ages label > span { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 6px; color: var(--gray); font: 500 13px/18px var(--sans); }
+.cr-ages span b { color: var(--text); }
+.cr-starts label { padding: 6px 12px; }
+.cr-starts label > b { font: 600 15px/20px var(--sans); }
+.cr-starts label > span { color: var(--gray); font: 500 13px/18px var(--sans); }
+
+/* O primeiro contrato. */
+.cr-name { display: block; overflow: hidden; font: 800 44px/46px var(--display); text-overflow: ellipsis; }
+.cr-sign { align-items: stretch; }
+.cr-sign .cr-left { align-self: start; }
+.cr-deal { position: relative; display: flex; flex-direction: column; justify-content: space-between; padding: 38px 36px 20px; background: var(--panel); }
+.cr-deal::before { content: ""; position: absolute; inset: 0 0 auto; height: 6px; background: var(--club, var(--orange)); transform-origin: 0 50%; }
+.cr-deal-head { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; gap: 6px 24px; }
+.cr-deal-head:has(> span) { grid-template-columns: auto minmax(0, 1fr); }
+.cr-deal-head > span { grid-row: 1 / 3; }
+.cr-deal-head .crest { display: block; width: 128px; height: 128px; margin: 0; }
+.rtm[data-color-mode="dark"] .cr-deal-head .crest[data-light] { padding: 0; background: none; }
+.cr .cr-deal h1 { margin: 0; font: 800 60px/58px var(--display); }
+.cr-deal-head p { margin: 0; color: var(--gray); font: 500 16px/24px var(--sans); }
+.cr-terms { display: flex; flex-wrap: wrap; align-items: end; gap: 16px 48px; margin: 28px 0; }
+.cr-terms dt { color: var(--gray); font: 500 14px/20px var(--sans); }
+.cr-terms dd { margin: 0; font: 800 30px/34px var(--display); }
+.cr-ink { flex: 1 1 180px; max-width: 260px; margin-inline-start: auto; border-bottom: 1px solid var(--control-edge); }
+.cr-ink > span { display: block; overflow: hidden; }
+.cr-ink svg { display: block; width: 100%; height: 64px; }
+.cr-ink path { fill: none; stroke: var(--text); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.cr-next { margin: 0; padding: 0; list-style: none; }
+.cr-next li { display: grid; grid-template: "label num" auto "text num" auto / minmax(0, 1fr) auto; align-items: center; gap: 2px 24px; padding: 14px 0; border-top: 1px solid var(--line); }
+.cr-next li > small { grid-area: label; color: var(--gray); font: 500 14px/20px var(--sans); }
+.cr-next b { grid-area: text; font: 600 16px/22px var(--sans); }
+.cr-next strong { grid-area: num; display: grid; justify-items: end; gap: 0; font: 800 36px/38px var(--display); }
+.cr-next strong small { color: var(--gray); font: 500 13px/18px var(--sans); }
+
+@media (max-width: 1079px) {
+  main:has(> .cr) { padding-block: 0; }
+  .cr { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
+  .cr-left { display: contents; }
+  /* O jogador fica à vista enquanto se escolhe: a câmera encolhe e gruda em cima. */
+  .cr-me { position: sticky; top: 0; z-index: 3; grid-template-columns: 132px minmax(0, 1fr); gap: 14px; margin-inline: calc(-1 * var(--gutter)); padding: 10px var(--gutter); border-bottom: 1px solid var(--line); background: var(--bg); }
+  .cr-cam { height: 148px; }
+  .cr-id { grid-template-columns: minmax(0, 1fr); align-content: space-between; align-items: start; gap: 4px; }
+  .cr-nick > span { display: none; }
+  .cr-nick input { height: 44px; min-height: 44px; margin: 0; padding: 0 10px; font-size: 26px; line-height: 32px; }
+  .cr-id p { grid-row: auto; display: block; font: 600 14px/19px var(--sans); }
+  .cr-id p .flag { width: 21px; height: 14px; margin-inline-end: 6px; vertical-align: -2px; }
+  .cr-id p > span { display: block; }
+  .cr-id p > span::before { content: none; }
+  .cr-id dl > div { display: flex; align-items: baseline; gap: 6px; }
+  .cr-id dt { white-space: nowrap; }
+  .cr-id dd { margin: 0; font-size: 28px; line-height: 30px; }
+  .cr-right { order: 1; padding-top: 14px; }
+  .cr-go { order: 2; position: sticky; bottom: 0; z-index: 3; margin-inline: calc(-1 * var(--gutter)); padding: 8px var(--gutter) max(8px, env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line); background: var(--bg); }
+  .cr h1 { margin-bottom: 8px; font-size: 28px; line-height: 30px; }
+  .cr-panel { padding-bottom: 20px; }
+  .cr-deal { margin-inline: calc(-1 * var(--gutter)); padding: 26px var(--gutter) 20px; }
+}
+@media (max-width: 760px) {
+  .cr-tabs > button { min-height: 52px; padding: 6px 8px 8px; }
+  .cr-tabs small { font-size: 12px; line-height: 16px; }
+  .cr-roles { gap: 6px; }
+  .cr-roles label { grid-template: "icon" auto "name" auto "ovr" auto / minmax(0, 1fr); justify-items: center; gap: 2px; padding: 8px 2px; }
+  .cr-roles label > b { font-size: 17px; line-height: 20px; }
+  .cr-what, .cr-pair { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .cr-what h2 { margin-bottom: 8px; }
+  .cr-what ul { margin: 0; }
+  .cr-what :is(tbody tr, li) { height: 40px; }
+  .cr-styles { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .cr-styles label { grid-template-columns: minmax(min-content, 1fr) auto; align-content: center; align-items: center; gap: 2px 8px; min-height: 46px; }
+  .cr-styles label > span { justify-content: flex-end; }
+  .cr-skills { gap: 10px 16px; }
+  .cr-skills > div { grid-template-columns: minmax(0, 1fr); }
+  .cr-skills dt { overflow: hidden; font-size: 13px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+  .cr-skills dt:lang(ja) { font-size: 12px; letter-spacing: -.02em; }
+  .cr-skills dd { display: flex; flex-direction: row-reverse; justify-content: flex-end; align-items: baseline; gap: 6px; }
+  .cr-nations { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .cr-nations label { min-height: 44px; }
+  .cr-regions { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .cr-regions button { min-height: 52px; }
+  .cr-ages label { padding: 8px; }
+  .cr-face { grid-template-columns: minmax(0, 1fr); }
+  .cr-faces { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+  .cr-faces label { height: 74px; }
+  .cr-faces svg { width: 102px; }
+  .cr-inks { gap: 6px; }
+  .cr-inks label { flex: 1 1 34px; max-width: 52px; min-height: 44px; }
+  .cr-inks i { height: 32px; }
+  .cr-deal-head { gap: 6px 14px; }
+  .cr-deal-head > span { grid-row: 1; }
+  .cr-deal-head .crest { width: 56px; height: 56px; }
+  .cr-deal-head p { grid-column: 1 / -1; }
+  .cr-deal { display: block; }
+  .cr .cr-deal h1 { font-size: 34px; line-height: 35px; }
+  .cr-terms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; margin: 18px 0; }
+  .cr-terms dd { font-size: 24px; line-height: 28px; }
+  .cr-next strong { font-size: 30px; line-height: 32px; }
+}
+@media (max-width: 380px) {
+  .cr-tabs b { font-size: 18px; line-height: 22px; }
+  .cr-tabs span { width: 36px; height: 36px; }
+  .cr-tabs svg { top: -6px; left: -7px; width: 50px; }
+  .cr-skills dt { font-size: 12px; }
+}
+@media (max-width: 340px) {
+  .cr-me { grid-template-columns: 104px minmax(0, 1fr); }
+  .cr-id dl { gap: 12px; }
+  .cr-tabs b { font-size: 17px; }
+  .cr-tabs span { display: none; }
+  .cr-skills { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* Tela baixa: a câmera rola com a página, e só a barra do botão fica. */
+@media (max-width: 1079px) and (max-height: 560px) {
+  .cr-me { position: static; }
+  .cr-go { padding-block: 6px max(6px, env(safe-area-inset-bottom, 0px)); }
+  .cr-go .action { min-height: 44px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Trocou de país ou de função: a bandeira e o cartaz são presos de novo na parede. */
+  .cam-flag, .cam-poster { animation: cr-hang var(--m-move) var(--m-out); }
+  .cr-say { animation: cr-near var(--m-quick) var(--m-out); }
+  /* Assinou: ele levanta já com a camisa, a faixa do clube corre, o nome se escreve, e o resto vem em ordem. */
+  .cr-cam span[data-shirt] { animation: cr-rise var(--m-count) var(--m-out); }
+  .cr-deal::before { animation: cr-run var(--m-count) var(--m-out) backwards; }
+  .cr-deal-head { animation: cr-near var(--m-move) var(--m-out) 80ms backwards; }
+  .cr-terms > div { animation: cr-near var(--m-move) var(--m-out) 180ms backwards; }
+  .cr-next > li { animation: cr-near var(--m-move) var(--m-out) 260ms backwards; }
+  .cr-next > li + li { animation-delay: 300ms; }
+  .cr-next > li + li + li { animation-delay: 340ms; }
+  .cr-ink > span { animation: cr-ink var(--m-scene) linear 380ms backwards; }
+  .cr-ink svg { animation: cr-ink-hold var(--m-scene) linear 380ms backwards; }
+}
+@keyframes cr-hang { from { opacity: 0; transform: translateY(-14px); } }
+@keyframes cr-near { from { opacity: 0; transform: translateY(var(--m-near)); } }
+@keyframes cr-rise { from { transform: translateY(46%); } }
+@keyframes cr-run { from { transform: scaleX(0); } }
+/* A janela anda e o traço fica: o nome aparece da primeira letra à última. */
+@keyframes cr-ink { from { transform: translateX(-100%); } }
+@keyframes cr-ink-hold { from { transform: translateX(100%); } }

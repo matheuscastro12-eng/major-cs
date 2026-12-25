@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { playerPhoto } from "../data/playerPhotos";
 import { REAL_CLUBS } from "../data/realTeams";
-import { DEFAULT_APPEARANCE, FACE_COUNT, FACIAL_HAIRS, HAIR_COLORS, HAIR_STYLES, HEADSET_STYLES, SKIN_TONES, SOLO_CITIES } from "../engine/solo/content";
+import { DEFAULT_APPEARANCE, FACE_COUNT, FACIAL_HAIRS, HAIR_COLORS, HAIR_STYLES, HEADSET_STYLES, SKIN_TONES, SOLO_COUNTRIES } from "../engine/solo/content";
 import type { SoloAppearance } from "../engine/solo/types";
 import AcademyPortraitSvg from "./AcademyPortraitSvg";
 import { FACE_PRESETS } from "./academyFace";
@@ -57,7 +57,7 @@ describe("o rosto de quem a pessoa criou", () => {
   });
 
   it("todo país da criação tem bandeira desenhada", () => {
-    expect(Object.keys(SOLO_CITIES).filter((code) => !FLAGS[code])).toEqual([]);
-    expect(Object.keys(FLAGS).filter((code) => !SOLO_CITIES[code])).toEqual([]);
+    expect(SOLO_COUNTRIES.filter((code) => !FLAGS[code])).toEqual([]);
+    expect(Object.keys(FLAGS).filter((code) => !SOLO_COUNTRIES.includes(code))).toEqual([]);
   });
 });

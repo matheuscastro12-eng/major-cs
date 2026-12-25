@@ -6,27 +6,13 @@ import { ageText } from "../../../data/realTeams";
 import type { RealPlayer } from "../../../data/realTeams";
 import NumberShift from "../../motion/NumberShift";
 import Portrait, { Logo } from "../../PlayerJerseyPortrait";
+import { scribble } from "../../scribble";
 import { fmHref } from "../fmRoutes";
 import { clubOf, dayFull } from "../fmText";
 import { decimal, moneyK } from "../fmWeek";
 import { ROLE } from "../roles";
 import type { Receipt } from "./Closing";
 import { ppRange, ppText } from "./dealText";
-
-/** Cada nome assina do seu jeito: a letra decide a altura e a largura do traço. */
-function scribble(name: string): string {
-  const letters = [...name].slice(0, 9).map((ch) => ch.charCodeAt(0));
-  let x = 8,
-    d = `M8 40`;
-  letters.forEach((code, i) => {
-    const w = 11 + (code % 6) * 1.6,
-      up = i === 0 ? 34 : 9 + (code % 5) * 3.4,
-      dip = 2 + (code % 4);
-    d += ` c${w * 0.1} ${-up * 0.9} ${w * 1.05} ${-up * 1.25} ${w * 0.62} ${-up * 0.2} s${-w * 0.35} ${up * 0.42} ${w * 0.38} ${dip - 2}`;
-    x += w;
-  });
-  return `${d} q18 -6 34 -9 M${x + 26} 49 q${-(x + 10) / 2} -7 ${-(x + 6)} 3`;
-}
 
 /** Clique ou tecla termina a apresentação. O que já foi assinado não espera por ela. */
 function useSkip(ref: RefObject<HTMLElement | null>, on: boolean) {

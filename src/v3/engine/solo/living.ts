@@ -180,7 +180,7 @@ export function spreadSoloMatch(before: SoloCareerState, next: SoloCareerState, 
     hltv = publishArticle(hltv, when, {
       kind: 'EDITORIAL', weight: 1, clubIds: [], matchId: record.id, headline: `Anote o nome: ${player.nick}`,
       others: [`${player.nick} pede passagem: rating ${decimalText(record.rating)}`],
-      lead: `Rating ${decimalText(record.rating)} em ${fixture.tournamentName}. ${player.age} anos, ${player.city}.`, paragraphs: [],
+      lead: `Rating ${decimalText(record.rating)} em ${fixture.tournamentName}. ${player.age} anos${player.city ? `, ${player.city}` : ''}.`, paragraphs: [],
     }, 'BOM');
   }
 

@@ -23,7 +23,7 @@ import type { SoloTold } from "./SoloMoment";
 import { SoloRoutine } from "./SoloPick";
 import { MatchCauses, MatchSheet, ReceiptList } from "./SoloReceipts";
 import SoloSkills from "./SoloSkills";
-import { askFrom, chanceText } from "./soloText";
+import { arenaText, askFrom, chanceText } from "./soloText";
 import SoloTurn from "./SoloTurn";
 import { leaveForLater, putOff, weekBeat, weekSteps } from "./weekBeat";
 import type { WeekStep, WeekView } from "./weekBeat";
@@ -50,7 +50,7 @@ function Head({ s, mapId, title }: { s: S.SoloCareerState; mapId: MapId | null; 
           {m ? t(m.result === "V" ? "solo.rc.won" : "solo.rc.lost", { us: m.scoreUser, them: m.scoreOpponent, name: td(m.fixture.opponentName) })
             : fixture ? t("solo.contra", { opponentName: td(fixture.opponentName), value: "" }) : t("hub.semanaSemPartida")}
         </h1>
-        {!m && <p>{!fixture ? t("solo.chance.none") : fixture.duel ? t("solo.wk.duel", { name: s.nemesis.nick }) : crowd && t("solo.wk.crowd", { pct: formatPercent(crowd.userPct / 100) })}</p>}
+        {!m && <p>{!fixture ? t("solo.chance.none") : fixture.duel ? t("solo.wk.duel", { name: s.nemesis.nick }) : arenaText(s.player, fixture) ?? (crowd && t("solo.wk.crowd", { pct: formatPercent(crowd.userPct / 100) }))}</p>}
       </div>
       {m ? <b>{formatDecimal(m.rating, 2)} <small>{t("solo.rc.rating")}</small></b>
         : map && <img className="solo-map" src={`/maps/mini/${map}.webp`} alt="" />}
