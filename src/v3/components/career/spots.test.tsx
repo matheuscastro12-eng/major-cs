@@ -38,11 +38,9 @@ const closed = atEvent("Closed Qualifier"),
   late = atSpot(last);
 
 describe("as cartas da vaga", () => {
-  const letters = [
-    ...[won, second, last].flatMap((s) => s.inbox.filter((m) => m.subject.startsWith("Vaga garantida"))),
-    ...missed.inbox.filter((m) => m.subject.startsWith("A vaga no")),
-    ...[arrived, late].flatMap((s) => s.inbox.filter((m) => m.subject.startsWith("Chegou a semana do"))),
-  ];
+  // Só a carta desta semana: no circuito de 160 clubes o time já chega aqui com vagas ganhas antes.
+  const fresh = (start: string) => (s: F.FmCareerState) => s.inbox.filter((m) => m.subject.startsWith(start) && m.season === s.season && m.week === s.week);
+  const letters = [...[won, second, last].flatMap(fresh("Vaga garantida")), ...fresh("A vaga no")(missed), ...[arrived, late].flatMap(fresh("Chegou a semana do"))];
 
   it("cobrem o título, o vice, a derrota e a chegada", () => {
     expect(letters.map((m) => m.subject.split(" ").slice(0, 2).join(" "))).toEqual(["Vaga garantida:", "Vaga garantida:", "Vaga garantida:", "A vaga", "Chegou a", "Chegou a"]);
