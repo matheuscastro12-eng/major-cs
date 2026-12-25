@@ -5,6 +5,7 @@ import { advance, career, quiet } from "../../engine/career/depth/testKit";
 import * as F from "../../engine/career/fmCareer";
 import { getLocale, LOCALES, setLocale, td } from "../../i18n";
 import { moneyK } from "./fmWeek";
+import { Academy } from "./market/Market";
 import MarketPanel from "./MarketPanel";
 import { orderText } from "./scoutText";
 
@@ -35,7 +36,9 @@ it("cada resposta mostra a conta antes do clique", () => {
 });
 
 it("o mercado mostra o andamento e, sem trabalho em curso, a oferta de cada nome", () => {
-  const page = (s: F.FmCareerState) => renderToStaticMarkup(<MarketPanel s={s} set={() => {}} focusId="" />);
+  // O bloco da base fica dobrado no fim do Mercado e só é montado para quem abre.
+  expect(renderToStaticMarkup(<MarketPanel s={report} set={() => {}} focusId="" />)).toContain('<details class="mkt-more">');
+  const page = (s: F.FmCareerState) => renderToStaticMarkup(<Academy s={s} set={() => {}} />);
   expect(page(report)).toContain(orderText(report, focusOrder, true));
   const half = page(advance(quiet(focused), 4));
   expect(half).toContain(`Trabalho individual: overall ${kid.overall + F.focusDone(F.focusGain(kid), 4)} de ${kid.overall + F.focusGain(kid)}, faltam 4 sem.`);
