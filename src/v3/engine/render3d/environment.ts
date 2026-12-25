@@ -132,7 +132,16 @@ vSkin = aSkin;
 vLm = aLm;
 #endif
 ${FITTED_VERTEX_BODY}`;
+/**
+ * `lean`: o cenário no gráfico leve. Fica o desenho da foto, a cor, a luz assada e a sombra; saem o relevo miúdo, o reflexo do céu e
+ * quase todo o ruído. É constante, e não uniforme, para o detalhe nem ser compilado: há placa que paga os dois lados do desvio.
+ */
 const LIGHT_HEAD = /* glsl */ `
+#ifdef LEAN
+const bool lean = true;
+#else
+const bool lean = false;
+#endif
 varying vec3 vWPos;
 varying vec3 vWNorm;
 uniform highp sampler3D uLightTex;
@@ -160,6 +169,17 @@ const LIGHT_BODY = /* glsl */ `
   vec3 cell = (vWPos + lightN * 0.7 - uLightMin) / uLightSize;
   vec2 baked = any(lessThan(cell, vec3(0.0))) || any(greaterThan(cell, vec3(1.0))) ? vec2(1.0, 0.25) : texture(uLightTex, cell).rg;
   vec3 fine = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
+  #if defined(LIGHTMAP) || defined(FITTED)
+  if (uGi > 0.5 && lean) {
+    #ifdef LIGHTMAP
+    vec3 incoming = pow(texture2D(uGiAtlas, vLm).rgb, vec3(2.2)) * uGiAtlasScale;
+    #else
+    vec3 incoming = pow(max(vLit.rgb, 0.0), vec3(2.2)) * uFitScale;
+    #endif
+    reflectedLight.indirectDiffuse = incoming * diffuseColor.rgb;
+    reflectedLight.indirectSpecular = vec3(0.0);
+  } else
+  #endif
   if (uGi > 0.5) {
     // Luz assada: o atlas (ou a grade, para quem se move) dá a cor e a força; a direção dela desenha o relevo na sombra.
     vec3 way = giWay(vWPos + lightN * 0.5).xyz;
@@ -242,13 +262,16 @@ vec4 blendSkin(int id, vec3 photo, vec3 far, vec3 r, out vec3 relief) {
 }
 vec4 readSkin(int id, vec2 at, out vec3 relief) {
   vec3 uv = vec3(at / uSkinInfo[id].y, uSkinInfo[id].x);
-  return blendSkin(id, texture(uPhotos, uv).rgb, texture(uPhotos, vec3(SKIN_TURN * uv.xy * 0.23, uv.z)).rgb, texture(uReliefs, uv).rgb, relief);
+  vec3 photo = texture(uPhotos, uv).rgb;
+  if (lean) return blendSkin(id, photo, uSkinMean[id].rgb, vec3(0.5, 0.5, uSkinMean[id].a), relief);
+  return blendSkin(id, photo, texture(uPhotos, vec3(SKIN_TURN * uv.xy * 0.23, uv.z)).rgb, texture(uReliefs, uv).rgb, relief);
 }
 // Dentro de um desvio que muda de um pixel para o outro, a derivada automática não vale: vai o gradiente explícito.
 vec4 readSkin(int id, vec2 at, vec2 dx, vec2 dy, out vec3 relief) {
   vec3 uv = vec3(at / uSkinInfo[id].y, uSkinInfo[id].x);
   dx /= uSkinInfo[id].y;
   dy /= uSkinInfo[id].y;
+  if (lean) return blendSkin(id, textureGrad(uPhotos, uv, dx, dy).rgb, uSkinMean[id].rgb, vec3(0.5, 0.5, uSkinMean[id].a), relief);
   vec3 far = textureGrad(uPhotos, vec3(SKIN_TURN * uv.xy * 0.23, uv.z), SKIN_TURN * dx * 0.23, SKIN_TURN * dy * 0.23).rgb;
   return blendSkin(id, textureGrad(uPhotos, uv, dx, dy).rgb, far, textureGrad(uReliefs, uv, dx, dy).rgb, relief);
 }
@@ -294,13 +317,13 @@ const SURFACE_BODY = /* glsl */ `
     // Barra pintada: a tinta cobre a cor da foto e deixa o relevo.
     float band = peel.z > 0.0 && !flatFace ? 1.0 - smoothstep(peel.z - 0.012, peel.z + 0.012, above + (blotch - 0.5) * 0.02) : 0.0;
     if (band > 0.0) {
-      float worn = smoothstep(0.7, 0.78, vnoise(vWPos * 1.3 / uMetre) * 0.6 + vnoise(vWPos * 5.0 / uMetre) * 0.3 + (top.a - 1.0) * 0.25 + 0.06);
+      float worn = lean ? 0.0 : smoothstep(0.7, 0.78, vnoise(vWPos * 1.3 / uMetre) * 0.6 + vnoise(vWPos * 5.0 / uMetre) * 0.3 + (top.a - 1.0) * 0.25 + 0.06);
       top.rgb = mix(top.rgb, uSkinBand[skin] * mix(1.0, top.a, 0.7), band * (1.0 - 0.75 * worn));
       relief.z = mix(relief.z, 0.55, band * (1.0 - worn));
     }
     // Reboco descascado: onde o ruído do mundo passa do limite, aparece a alvenaria de baixo.
     if (peel.y > 0.0 && !flatFace) {
-      float n3 = vnoise(vWPos * 0.34 / uMetre) * 0.56 + vnoise(vWPos * 1.1 / uMetre + 7.0) * 0.3 + vnoise(vWPos * 4.0 / uMetre + 3.0) * 0.14;
+      float n3 = vnoise(vWPos * 0.34 / uMetre) * 0.56 + (lean ? 0.22 : vnoise(vWPos * 1.1 / uMetre + 7.0) * 0.3 + vnoise(vWPos * 4.0 / uMetre + 3.0) * 0.14);
       // Perto do chão e na quina a massa cai mais.
       float bare = n3 + 0.1 * (1.0 - smoothstep(0.2, 1.6, above)) + edge * 0.12;
       float limit = mix(0.8, 0.5, peel.y);
@@ -318,7 +341,7 @@ const SURFACE_BODY = /* glsl */ `
     if (peel.y > 0.0 && isFloor > 0.5) {
       vec3 deep;
       vec4 under = readSkin(int(peel.x + 0.5), at, deep);
-      float drift = vnoise(vWPos * 0.21 / uMetre + 5.0) * 0.55 + vnoise(vWPos * 0.83 / uMetre) * 0.3 + vnoise(vWPos * 3.3 / uMetre) * 0.15;
+      float drift = vnoise(vWPos * 0.21 / uMetre + 5.0) * 0.55 + (lean ? 0.225 : vnoise(vWPos * 0.83 / uMetre) * 0.3 + vnoise(vWPos * 3.3 / uMetre) * 0.15);
       float sand = drift + corner * 0.4 + (1.0 - min(under.a, 1.3)) * 0.3;
       float limit = mix(0.24, 0.76, peel.y);
       float gone = 1.0 - smoothstep(limit - 0.05, limit + 0.05, sand);
@@ -333,7 +356,7 @@ const SURFACE_BODY = /* glsl */ `
     relief = vec3(mix(texture2D(uWallNormal, at / uTile.x).xy, texture2D(uGroundNormal, at / uTile.y).xy, isFloor) * 2.0 - 1.0, detail.b);
   }
   base *= mix(0.86, 1.14, macro) * mix(0.9, 1.1, blotch) * (flatFace ? 1.0 : 0.92 + facade * 0.16);
-  if (corner + edge > 0.0) {
+  if (corner + edge > 0.0 && !lean) {
     float grit = vnoise(vWPos * 7.0 / uMetre) * 0.6 + vnoise(vWPos * 19.0 / uMetre) * 0.4;
     base *= mix(vec3(1.0), vec3(0.62, 0.56, 0.49), pow(corner, 1.4) * (flatFace ? 0.35 : 0.75) * (0.6 + 0.6 * grit));
     // Quina lascada: pedra clara por baixo, com borda irregular.
@@ -344,7 +367,7 @@ const SURFACE_BODY = /* glsl */ `
   if (!flatFace) {
     // Pé de parede sujo e escorrido que desce da borda de cima.
     float dirt = exp(-above * 3.2) * (0.55 + 0.45 * blotch);
-    float drip = smoothstep(0.62, 0.9, vnoise(vec3(at.x * 3.1 / uMetre, at.y * 0.22 / uMetre, dot(vWPos, n))));
+    float drip = lean ? 0.0 : smoothstep(0.62, 0.9, vnoise(vec3(at.x * 3.1 / uMetre, at.y * 0.22 / uMetre, dot(vWPos, n))));
     base *= (1.0 - 0.42 * dirt) * (1.0 - 0.16 * drip);
   }
   float puddle = 0.0;
@@ -365,6 +388,7 @@ const SURFACE_BODY = /* glsl */ `
   surfaceRough = relief.z;
   // Vão entre as pedras: o que é escuro na foto de cor.
   surfaceAo = mix(1.0, mix(0.72, 1.0, smoothstep(0.25, 0.75, tone)), uPbr * (1.0 - puddle));
+  if (lean) relief.xy = vec2(0.0);
   float lift = sqrt(max(0.05, 1.0 - dot(relief.xy, relief.xy)));
   surfaceNormal = side * relief.x + upSlope * relief.y + n * lift;
 }
@@ -375,7 +399,8 @@ const SURFACE_BODY = /* glsl */ `
  * Essa diferença é a sombra de contato, e é onde a sujeira se junta.
  */
 const CONTACT_BODY = /* glsl */ `
-{
+if (lean) reflectedLight.indirectDiffuse *= surfaceAo;
+else {
   vec3 lightN = normalize(vWNorm) * (gl_FrontFacing ? 1.0 : -1.0);
   float closeSky = texture(uLightTex, (vWPos + lightN * 0.35 - uLightMin) / uLightSize).r;
   float openSky = texture(uLightTex, (vWPos + lightN * 2.0 - uLightMin) / uLightSize).r;
@@ -396,6 +421,22 @@ const SHARE_BODY = /* glsl */ `
 }
 `;
 
+/** Luz direta só difusa: o brilho de cada lâmpada é a conta mais cara do ponto, e parede e chão são foscos. */
+const LEAN_DIRECT = /* glsl */ `
+void directOnStage(const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight) {
+  if (lean) reflectedLight.directDiffuse += saturate(dot(geometryNormal, directLight.direction)) * directLight.color * BRDF_Lambert(material.diffuseContribution) * 0.96;
+  else RE_Direct_Physical(directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+}
+#undef RE_Direct
+#define RE_Direct directOnStage
+`;
+/** O reflexo do céu são várias leituras por ponto, para um brilho que parede e chão quase não têm. Sem luz assada ele ainda ilumina. */
+const LEAN_MAPS = /* glsl */ `
+if (!lean || uGi < 0.5) {
+#include <lights_fragment_maps>
+}
+`;
+
 /** Peças modeladas (dressing/scene.ts): usam as mesmas fotos das superfícies. */
 type PieceUniforms = FittedUniforms & Pick<SurfaceUniforms, 'uMetre' | 'uPbr' | 'uPhotos' | 'uReliefs'>;
 
@@ -409,6 +450,8 @@ export function patchMaterial<T extends THREE.MeshStandardMaterial>(material: T,
       .replace('#include <project_vertex>', `#include <project_vertex>\n${VERTEX_BODY}`);
     let fragment = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${LIGHT_HEAD}${surface ? SURFACE_HEAD : pieces ? FITTED_HEAD : ''}`)
+      .replace('#include <lights_physical_pars_fragment>', `#include <lights_physical_pars_fragment>${surface || pieces ? LEAN_DIRECT : ''}`)
+      .replace('#include <lights_fragment_maps>', surface || pieces ? LEAN_MAPS : '#include <lights_fragment_maps>')
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n${LIGHT_BODY}${surface ? CONTACT_BODY : pieces ? 'reflectedLight.indirectDiffuse *= surfaceAo;\nreflectedLight.indirectSpecular *= surfaceAo;' : ''}${SHARE_BODY}`)
       .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n#ifdef OPAQUE\ngl_FragColor.a = mix(1.0, directShare, uHdr);\n#endif');
     if (surface) {
@@ -427,7 +470,7 @@ export function patchMaterial<T extends THREE.MeshStandardMaterial>(material: T,
     }
     shader.fragmentShader = fragment;
   };
-  const flags = Object.keys(material.defines ?? {}).filter((d) => d === 'DRESSED' || d === 'LIGHTMAP' || d === 'SPRAY').join('-');
+  const flags = Object.keys(material.defines ?? {}).filter((d) => d === 'DRESSED' || d === 'LIGHTMAP' || d === 'SPRAY' || d === 'LEAN').join('-');
   material.customProgramCacheKey = () => `${surface ? 'rtm-surface' : pieces ? 'rtm-pieces' : 'rtm-light'}${flags}`;
   return material;
 }
@@ -1285,6 +1328,11 @@ export function* mapEnvironmentSteps(options: EnvironmentOptions): Generator<voi
   const [wall, ground] = drawnSurfaces(mapId, quality, options.textureSize).map(([kind, side, seed], i) => createSurfaceTextures(kind, side, seed, made?.drawn[i]));
   const gi = options.visual ? null : bake.gi ?? null;
   const lightUniforms = createLightUniforms(bake.light, theme, gi);
+  /** Material do cenário. No gráfico leve o detalhe miúdo nem é compilado. */
+  const dressed = <T extends THREE.MeshStandardMaterial>(material: T, surface?: SurfaceUniforms, pieces?: PieceUniforms): T => {
+    if (quality === 'low') material.defines = { ...material.defines, LEAN: '' };
+    return patchMaterial(material, lightUniforms, surface, pieces);
+  };
   yield;
   // As fotos de todas as superfícies do mapa moram nas mesmas duas texturas em camadas.
   const dress = MAP_DRESS[mapId];
@@ -1322,7 +1370,7 @@ export function* mapEnvironmentSteps(options: EnvironmentOptions): Generator<voi
   ));
   const mapMaterial = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, shadowSide: THREE.DoubleSide });
   mapMaterial.defines = { ...mapMaterial.defines, DRESSED: '' };
-  const mapMesh = new THREE.Mesh(geometry, patchMaterial(mapMaterial, lightUniforms, mapSurface));
+  const mapMesh = new THREE.Mesh(geometry, dressed(mapMaterial, mapSurface));
   mapMesh.name = 'map';
   const mapRay = new MeshRay(geometry.getAttribute('position').array);
   yield;
@@ -1333,7 +1381,7 @@ export function* mapEnvironmentSteps(options: EnvironmentOptions): Generator<voi
   if (pieces) {
     hideTriangles(geometry, pieces.hides);
     for (const { kind, geometry: part } of pieces.parts) {
-      const mesh = new THREE.Mesh(part, patchMaterial(new THREE.MeshStandardMaterial({ vertexColors: true }), lightUniforms, pair(PIECE_SKINS[kind], PIECE_SKINS[kind])));
+      const mesh = new THREE.Mesh(part, dressed(new THREE.MeshStandardMaterial({ vertexColors: true }), pair(PIECE_SKINS[kind], PIECE_SKINS[kind])));
       mesh.name = `piece-${kind}`;
       mesh.castShadow = mesh.receiveShadow = true;
       group.add(mesh);
@@ -1347,7 +1395,7 @@ export function* mapEnvironmentSteps(options: EnvironmentOptions): Generator<voi
     litMaterial.defines = { ...litMaterial.defines, DRESSED: '', LIGHTMAP: '' };
     const position = geometry.getAttribute('position').array;
     const lit = new THREE.Mesh(
-      made?.lit ? openGeometry(made.lit) : giGeometry(position, geometry.getAttribute('aSkin').array, bake.shape ?? null, gi.data), patchMaterial(litMaterial, lightUniforms, mapSurface),
+      made?.lit ? openGeometry(made.lit) : giGeometry(position, geometry.getAttribute('aSkin').array, bake.shape ?? null, gi.data), dressed(litMaterial, mapSurface),
     );
     lit.name = 'map-lit';
     lit.castShadow = lit.receiveShadow = true;
@@ -1364,7 +1412,7 @@ export function* mapEnvironmentSteps(options: EnvironmentOptions): Generator<voi
     const leaves = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, shadowSide: THREE.DoubleSide, alphaMap: createSprayTexture(), alphaTest: 0.42 });
     leaves.defines = { ...leaves.defines, FITTED: '', SPRAY: '' };
     const pieces = { ...mapSurface, ...fitted };
-    dressing = new Dressing(bake.dress, patchMaterial(material, lightUniforms, undefined, pieces), patchMaterial(leaves, lightUniforms, undefined, pieces));
+    dressing = new Dressing(bake.dress, dressed(material, undefined, pieces), dressed(leaves, undefined, pieces));
     group.add(dressing.group);
   }
   if (options.visual) {
@@ -1377,12 +1425,12 @@ export function* mapEnvironmentSteps(options: EnvironmentOptions): Generator<voi
   const levelled = dressing ? bake.dress?.ground : null;
   const heightAt = createTerrainHeight(meta, bake.light, theme.terrain.relief, TERRAIN_SEED, levelled);
   const soil: Skin = { ...dress.skins[dress.ground], photo: theme.terrain.photo, own: 0.5 };
-  const terrainMaterial = patchMaterial(
-    new THREE.MeshStandardMaterial(), lightUniforms, pair({ ...soil, color: theme.terrain.color }, { ...soil, color: theme.terrain.color }, 2),
+  const terrainMaterial = dressed(
+    new THREE.MeshStandardMaterial(), pair({ ...soil, color: theme.terrain.color }, { ...soil, color: theme.terrain.color }, 2),
   );
   // Onde falta piso no mapa é isto que aparece: tem que ser do mesmo material, não capim.
-  const apronMaterial = patchMaterial(
-    new THREE.MeshStandardMaterial(), lightUniforms, pair(dress.skins[dress.ground], dress.skins[dress.ground]),
+  const apronMaterial = dressed(
+    new THREE.MeshStandardMaterial(), pair(dress.skins[dress.ground], dress.skins[dress.ground]),
   );
   group.add(terrainGroup(
     made?.terrain.map(openGeometry) ?? terrainGeometry(meta, heightAt, geometry.getAttribute('position').array, theme.terrain.apron * metre, quality, levelled), apronMaterial, terrainMaterial,
@@ -1390,8 +1438,8 @@ export function* mapEnvironmentSteps(options: EnvironmentOptions): Generator<voi
   yield;
 
   // Cor por vértice manda; a textura de parede entra por cima.
-  const cityMaterial = patchMaterial(
-    new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), lightUniforms, pair({ photo: theme.horizon.photo, color: 0xffffff, own: 0.15 }, { photo: theme.horizon.photo, color: 0xffffff, own: 0.15 }, 1.6),
+  const cityMaterial = dressed(
+    new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide }), pair({ photo: theme.horizon.photo, color: 0xffffff, own: 0.15 }, { photo: theme.horizon.photo, color: 0xffffff, own: 0.15 }, 1.6),
   );
   const city = gi && bake.dress?.vista ? null : createHorizonGeometry(mapId, meta, heightAt, quality);
   if (city) {
@@ -1401,8 +1449,8 @@ export function* mapEnvironmentSteps(options: EnvironmentOptions): Generator<voi
   }
   const roofs = options.visual ? null : createRoofGeometry(bake.nav);
   if (roofs) {
-    const mesh = new THREE.Mesh(roofs, patchMaterial(
-      new THREE.MeshStandardMaterial({ vertexColors: true }), lightUniforms, pair(dress.skins[dress.outside[0][0]], dress.skins[dress.roof]),
+    const mesh = new THREE.Mesh(roofs, dressed(
+      new THREE.MeshStandardMaterial({ vertexColors: true }), pair(dress.skins[dress.outside[0][0]], dress.skins[dress.roof]),
     ));
     mesh.name = 'roofs';
     mesh.receiveShadow = true;
