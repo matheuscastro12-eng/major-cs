@@ -160,7 +160,7 @@ export function itemMissing(s: F.FmCareerState, r: FmRoute): boolean {
         : sub === "celular"
           ? !has(s.immersion.phone.messages, item)
           // Estas têm o próprio aviso: o portal só guarda as últimas semanas.
-          : !["noticia", "partida", "time", "jogador", "arquivo", "partidas"].includes(sub);
+          : !["noticia", "partida", "time", "jogador", "arquivo", "partidas", "jogadores"].includes(sub);
     // O elenco já tem o próprio aviso de jogador ausente.
     default:
       return false;

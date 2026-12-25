@@ -6,9 +6,9 @@ import { getLocale, setLocale, td } from '../../i18n';
 import type { Locale } from '../../i18n';
 import { answerPressConference, getOpenPress } from '../career/depth/press.ts';
 import { pass } from '../career/depth/testKit.ts';
-import { createFmCareer } from '../career/fmCareer.ts';
+import { createFmCareer, MATCH_DAY } from '../career/fmCareer.ts';
 import { advanceSoloWeek, answerSoloInterview, createSoloCareer, respondSoloOffer, simulateSoloMatch } from '../solo/soloCareer.ts';
-import { createHltvPortal, pickCover, publishArticle, publishMatch, ranksOf, rollRankingWeek, weekArticles } from './hltvEngine.ts';
+import { createHltvPortal, isWeekendNews, pickCover, publishArticle, publishMatch, ranksOf, rollRankingWeek, weekArticles } from './hltvEngine.ts';
 import type { HltvArticle, HltvPortal, MatchStory } from './hltvEngine.ts';
 import { textsOf, untranslated } from './testKit.ts';
 
@@ -43,6 +43,7 @@ function follow(steps: Iterable<Reader>) {
   const fresh = new Map<number, Set<string>>();
   const known = new Set<string>();
   const said = new Set<string>();
+  const weekend = new Set<string>();
   const add = (into: Map<number, Set<string>>, week: number, text: string) => into.set(week, (into.get(week) ?? new Set()).add(text));
   for (const { season, week, hltv } of steps) {
     const now = (season - 1) * SEASON_WEEKS + week;
@@ -50,9 +51,10 @@ function follow(steps: Iterable<Reader>) {
     expect([now, headlines.filter((h, i) => headlines.indexOf(h) !== i)]).toEqual([now, []]);
     add(covers, now, pickCover(hltv.articles, now)!.headline);
     for (const a of weekArticles(hltv.articles, now)) add(editions, now, a.headline);
+    for (const a of hltv.articles) if (isWeekendNews(a)) weekend.add(a.headline);
     for (const a of hltv.articles) if (!known.has(a.id)) { known.add(a.id); add(fresh, now, a.headline); for (const x of textsOf(a)) said.add(x); }
   }
-  return { covers, editions, fresh, said };
+  return { covers, editions, fresh, said, weekend };
 }
 const inBoth = (weeks: Map<number, Set<string>>) => [...weeks].flatMap(([week, texts]) => [...texts].filter((x) => weeks.get(week + 1)?.has(x)).map((x) => `${week}: ${x}`));
 
@@ -66,9 +68,11 @@ describe('a manchete não se repete', () => {
   afterAll(() => setLocale(spoken));
 
   it.each(RUNS)('%s: duas temporadas sem manchete em dobro na lista nem em duas semanas seguidas, e tudo traduzido', async (_, play) => {
-    const { covers, editions, fresh, said } = follow(play());
+    const { covers, editions, fresh, said, weekend } = follow(play());
     expect(covers.size).toBe(WEEKS);
-    expect(inBoth(covers)).toEqual([]);
+    // Só a grande notícia do fim de semana segue na capa na segunda-feira, e nenhuma chega à terceira semana.
+    expect(inBoth(covers).filter((x) => !weekend.has(x.slice(x.indexOf(': ') + 2)))).toEqual([]);
+    expect([...covers].flatMap(([week, texts]) => [...texts].filter((x) => covers.get(week + 2)?.has(x)))).toEqual([]);
     expect(inBoth(editions)).toEqual([]);
     // A edição da semana é o que chegou nela, sem sobra da anterior, e toda semana tem notícia, até a parada do circuito.
     expect(editions).toEqual(fresh);
@@ -121,6 +125,10 @@ describe('a manchete não se repete', () => {
     expect(cover([article('zebra', 4, 1, { late: true }), article('grande', 4, 3)], 5)).toBe('zebra');
     // Sem edição nova, vale a mais forte, com um ponto a menos por semana.
     expect(cover([article('nota', 5, 1), article('grande', 4, 3)], 6)).toBe('grande');
+    // Na segunda, a taça de domingo ainda é a capa; quando ele joga de novo, a partida nova assume.
+    const cup = article('taça', 4, 3, { matchId: 'final', day: MATCH_DAY });
+    expect(cover([article('rumor', 5, 3, { day: 0 }), cup], 5)).toBe('taça');
+    expect(cover([article('derrota', 5, 2, { matchId: 'nova', day: MATCH_DAY }), cup], 5)).toBe('derrota');
     // Virada de temporada: a semana 1 vem logo depois da última.
     expect(cover([article('nova', 1, 1, { season: 2 }), article('velha', SEASON_WEEKS, 3)], SEASON_WEEKS + 1)).toBe('nova');
     expect(pickCover([], 5)).toBeNull();

@@ -99,7 +99,7 @@ export {
   getHiddenVices, getRevealedVices, hireLegacyStaff, LEGACY_CATALOG, legacyHireCostK, playerMetaDelta, prepareCounter, rankMetaRoles,
 } from './depthMechanics.ts';
 export {
-  addFmGraffiti, answerFmInterview, answerFmPhone, equipFmSticker, fmPickemWorld, previewFmPhone, readFmPhone, setFmPickem, getFmCoverage, getFmMatchPickem, getFmStatLeaders, getFmWorldRanking, migrateFmCareer,
+  addFmGraffiti, answerFmInterview, answerFmPhone, equipFmSticker, fmPickemWorld, previewFmPhone, readFmPhone, setFmPickem, getFmCoverage, getFmMatchPickem, getFmStatLeaders, getFmStatTable, getFmWorldRanking, migrateFmCareer,
 } from './living.ts';
 
 export * from './depth/index.ts';

@@ -167,7 +167,7 @@ export default function HltvPortalPanel({
       {tab === "arquivo" && <Archive world={world} base={base} topic={itemId} />}
       {tab === "partidas" && <MatchesPage world={world} base={base} week={itemId} />}
       {tab === "ranking" && <RankingPage world={world} base={base} />}
-      {tab === "jogadores" && <PlayersPage world={world} base={base} />}
+      {tab === "jogadores" && <PlayersPage world={world} base={base} metric={itemId} />}
       {tab === "eventos" && <EventsPage world={world} />}
       {tab === "transferencias" && <TransfersPage world={world} base={base} />}
       {tab === "entrevistas" && <Interviews world={world} focusId={itemId} />}
