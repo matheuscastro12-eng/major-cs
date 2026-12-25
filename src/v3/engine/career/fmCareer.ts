@@ -3,7 +3,7 @@
 import { createVetoState } from '../../data/initialState.ts';
 import { MAP_IDS } from '../../data/maps.ts';
 import {
-  ACADEMY_PROSPECTS_POOL, createCustomClub, FREE_AGENTS_BR, marketSalaryK, REAL_CLUBS,
+  ACADEMY_PROSPECTS_POOL, createCustomClub, FREE_AGENTS, marketSalaryK, REAL_CLUBS,
 } from '../../data/realTeams.ts';
 import type { RealClub, RealPlayer } from '../../data/realTeams.ts';
 import { RATINGS_REV } from '../../data/ratingsRebase.ts';
@@ -159,7 +159,7 @@ function enterCustomClub(clubs: RealClub[], custom: RealClub): { clubs: RealClub
 export function createFmCareer(clubIdOrCustom: string, options: CreateFmCareerOptions = {}): FmCareerState {
   const { customClub, careerMode: requested = 'GLOBAL', matchSalt } = options;
   let clubs = structuredClone(REAL_CLUBS);
-  let freeAgents = structuredClone(FREE_AGENTS_BR);
+  let freeAgents = structuredClone(FREE_AGENTS);
   let userClubId = clubIdOrCustom;
   if (customClub) {
     const custom = createCustomClub(
